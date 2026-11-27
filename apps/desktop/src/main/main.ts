@@ -2172,7 +2172,21 @@ function setupIpc(): void {
     const candidate = input as Record<string, unknown>;
     if (typeof candidate.projectId !== 'string' || typeof candidate.repositoryId !== 'string' || typeof candidate.offset !== 'number' || (candidate.ref !== undefined && typeof candidate.ref !== 'string'))
       throw new TypeError('历史请求参数无效。');
-    return requireProjectGitWorkbench(event, false, candidate.projectId).loadHistory(candidate.projectId, candidate.repositoryId, candidate.offset, candidate.ref as string | undefined);
+    return requireProjectGitWorkbench(event, false, candidate.projectId).loadHistory(candidate.projectId, candidate.repositoryId, candidate.offset, candidate.ref as string | undefined, candidate.filters);
+  });
+  /** Log 的路径树、提交详情辅助数据和 Shelf 使用同一项目读权限。 */
+  ipcMain.handle('zeus:project-git:load-log-info', (event, input: unknown) => {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TypeError('Invalid Git Log request.');
+    const { projectId, repositoryId, query } = input as Record<string, unknown>;
+    if (typeof projectId !== 'string' || typeof repositoryId !== 'string') throw new TypeError('Select a project repository.');
+    return requireProjectGitWorkbench(event, false, projectId).loadLogInfo(projectId, repositoryId, query);
+  });
+  /** 双向比较沿用历史读权限，并由仓库服务校验分支与筛选范围。 */
+  ipcMain.handle('zeus:project-git:load-branch-comparison', (event, input: unknown) => {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TypeError('Invalid branch comparison request.');
+    const { projectId, repositoryId, query } = input as Record<string, unknown>;
+    if (typeof projectId !== 'string' || typeof repositoryId !== 'string') throw new TypeError('Select a project repository to compare.');
+    return requireProjectGitWorkbench(event, false, projectId).loadBranchComparison(projectId, repositoryId, query);
   });
   /** 操作历史属于只读入口，仍要求可信主框架和项目身份。 */
   ipcMain.handle('zeus:project-git:load-operations', (event, input: unknown) => {
@@ -2198,10 +2212,17 @@ function setupIpc(): void {
       throw new TypeError('推送预览参数无效。');
     /** 每个输入字段显式检查，不能直接信任类型断言。 */
     const selection = candidate.selection as Record<string, unknown>;
-    if (typeof selection.sourceBranch !== 'string' || typeof selection.remote !== 'string' || typeof selection.targetBranch !== 'string' || (selection.offset !== undefined && typeof selection.offset !== 'number'))
+    if (
+      typeof selection.sourceBranch !== 'string' ||
+      typeof selection.remote !== 'string' ||
+      typeof selection.targetBranch !== 'string' ||
+      (selection.offset !== undefined && typeof selection.offset !== 'number') ||
+      (selection.sourceRevision !== undefined && (typeof selection.sourceRevision !== 'string' || !/^[a-f0-9]{40,64}$/u.test(selection.sourceRevision)))
+    )
       throw new TypeError('推送预览参数无效。');
     return requireProjectGitWorkbench(event, false, candidate.projectId).loadPushPreview(candidate.projectId, candidate.repositoryId, {
       sourceBranch: selection.sourceBranch,
+      sourceRevision: selection.sourceRevision as string | undefined,
       remote: selection.remote,
       targetBranch: selection.targetBranch,
       offset: selection.offset as number | undefined,
@@ -2263,28 +2284,31 @@ function setupIpc(): void {
               (action.type === 'update' && action.strategy === 'reset') ||
               action.type === 'drop_stash' ||
               action.type === 'delete_branch' ||
-              action.type === 'abort_integration';
+              action.type === 'abort_integration' ||
+              action.type === 'skip_integration';
             if (dangerous) {
               const owner = BrowserWindow.fromWebContents(event.sender);
               if (!owner || owner.isDestroyed()) throw new Error('操作窗口已关闭。');
               const effect =
                 action.type === 'subtree'
-                  ? `子树 ${action.operation}：${action.path} ↔ ${action.remote}/${action.branch}。添加和拉取会创建本地提交，推送会修改远端分支。`
+                  ? `Subtree ${action.operation}: ${action.path} ↔ ${action.remote}/${action.branch}. Add and pull create local commits. Push updates the remote branch.`
                   : action.type === 'push'
-                    ? '强制推送可能改写远端提交历史。'
+                    ? 'Force Push may rewrite remote history.'
                     : action.type === 'update'
-                      ? '重置会移动当前分支；未保护的本地修改会丢失。'
+                      ? 'Reset moves the current branch and discards unprotected local changes.'
                       : action.type === 'drop_stash'
-                        ? `删除贮藏 ${action.stashRef} 后无法直接恢复。`
+                        ? `Permanently drop ${action.stashRef}.`
                         : action.type === 'delete_branch'
-                          ? `将删除本地分支 ${action.branchName}。`
-                          : '终止当前合并或变基，并撤销此次冲突解决过程中的修改。';
+                          ? `Delete local branch '${action.branchName}'.`
+                          : action.type === 'skip_integration'
+                            ? `Skip the current ${action.kind} commit and discard its conflict resolution changes.`
+                            : `Abort the current ${action.kind} and discard its conflict resolution changes.`;
               const confirmation = await dialog.showMessageBox(owner, {
                 type: 'warning',
-                title: '确认 Git 操作',
+                title: 'Confirm Git Operation',
                 message: effect,
-                detail: `仓库：${repository.localPath}\n当前分支：${repository.branch}`,
-                buttons: ['取消', '确认执行'],
+                detail: `Repository: ${repository.localPath}\nCurrent branch: ${repository.branch}`,
+                buttons: ['Cancel', 'Confirm'],
                 defaultId: 0,
                 cancelId: 0,
                 noLink: true,
@@ -3156,10 +3180,10 @@ function setupIpc(): void {
       return saveTaskAttachmentPayloads(Array.isArray(resources) ? (resources as TaskResourcePayload[]) : [], command.envelope.commandId);
     });
   });
-  ipcMain.handle('zeus:read-task-clipboard-resources', (event) => {
+  ipcMain.handle('zeus:read-task-clipboard-resources', (event, keepLongText: unknown) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) throw new Error('任务剪贴板读取来自不受信任窗口。');
-    return readTaskClipboardResourcesFromNativeClipboard();
+    return readTaskClipboardResourcesFromNativeClipboard(keepLongText === true);
   });
   ipcMain.handle('zeus:read-task-clipboard-attachments', () => readTaskClipboardAttachmentsFromNativeClipboard());
   ipcMain.handle('zeus:save-task-clipboard-attachments', async (event, request: MainCommandRequest) => {
@@ -3336,6 +3360,7 @@ function setupIpc(): void {
       desktopNotificationsEnabled: typeof settings.desktopNotificationsEnabled === 'boolean' ? settings.desktopNotificationsEnabled : appShellSettings.desktopNotificationsEnabled,
       openAtLoginEnabled: typeof settings.openAtLoginEnabled === 'boolean' ? settings.openAtLoginEnabled : appShellSettings.openAtLoginEnabled,
     };
+    browserHost?.syncPageLanguage();
     /** 同步原生主题，让后续窗口的加载页立即沿用应用选择。 */
     const deliveryAppearance = settings.appearance === 'light' || settings.appearance === 'dark' ? settings.appearance : 'system';
     nativeTheme.themeSource = deliveryAppearance;
@@ -3935,7 +3960,8 @@ function readTaskClipboardAttachmentsFromNativeClipboard(): Promise<TaskClipboar
   );
 }
 
-async function readTaskClipboardResourcesFromNativeClipboard(): Promise<TaskClipboardResourceRead> {
+/** 备注粘贴可保留长文本原文，普通任务输入继续转为附件。 */
+async function readTaskClipboardResourcesFromNativeClipboard(keepLongText = false): Promise<TaskClipboardResourceRead> {
   const clipboardReader = {
     readImage: () => clipboard.readImage(),
     availableFormats: () => clipboard.availableFormats(),
@@ -3959,7 +3985,7 @@ async function readTaskClipboardResourcesFromNativeClipboard(): Promise<TaskClip
   } catch {
     // 剪贴板文字读取失败时按空内容处理，保留用户当前任务表单。
   }
-  if (text.length >= taskLongPasteThreshold) {
+  if (!keepLongText && text.length >= taskLongPasteThreshold) {
     return {
       paths: [],
       attachments: [{ name: 'Pasted text.txt', type: 'text/plain', text, kind: 'pasted_text' }],
@@ -4639,6 +4665,7 @@ async function initializeApplication(): Promise<void> {
       projectGitWorkbench = new ProjectGitWorkbenchService(loadProjectIdentity);
     }
     appShellSettings = await loadMainAppShellSettings(localServerRuntime.config);
+    browserHost?.syncPageLanguage();
     traceApplicationStartup('app_shell_settings_ready');
 
     if (!readOnlyValidationDescriptor) applyLoginItemSettings();

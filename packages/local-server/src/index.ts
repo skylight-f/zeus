@@ -131,7 +131,7 @@ import { type TelegramMessageSender, type TelegramPollingService, type TelegramU
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { createHash, randomUUID } from 'node:crypto';
 import { accessSync, appendFileSync, closeSync, existsSync, constants as fsConstants, mkdirSync, openSync, readSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import type { BrowserAutomationPort } from './browserAutomation.js';
 import { createCodexConfigImportService } from './codexConfigImportService.js';
@@ -593,6 +593,8 @@ export type StartTaskConversationBody = (
       supplementalAttachments?: NativeConversationAttachment[];
       taskContext?: {
         revision: string;
+        /** 指定本次确认发送的备注修订。 */
+        noteRevision?: string;
         parentSelections: TaskPushParentContextSelection[];
         relatedSelections: TaskPushRelatedContextSelection[];
       };
@@ -1952,6 +1954,62 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     syncRetentionTimer.unref();
   }
 
+  /** 按会话内持久正文补登记缺失资源，执行目录优先使用原轮次已接受的上下文。 */
+  async function recoverConversationResources(conversationId: string, entryIds: readonly string[]): Promise<void> {
+    if (readOnlyValidation) return;
+    const conversation = conversations.getRecordById(conversationId);
+    const project = conversation && projects.getById(conversation.projectId);
+    if (!conversation || !project) return;
+    const executionRoot = resolveNativeConversationExecutionRoot(conversation);
+    const needsSave = db.transaction(() => {
+      let attempted = false;
+      for (const entryId of entryIds) {
+        const entry = conversationTranscripts.envelopeForEntry(conversationId, entryId);
+        if (!entry) continue;
+        const providerSource = entry.sources.findLast((source) => source.domain === 'provider_item' && source.facet === 'body');
+        const provider = providerSource && conversationProviderItems.getByProvider(providerSource.scope, providerSource.sourceId);
+        if (provider && (provider.conversationId !== conversationId || provider.itemType !== 'agentMessage' || provider.status !== 'completed')) continue;
+        /** 已确认正文包含预览截断前的完整引用，并可恢复没有原生条目的旧答复。 */
+        const historySource = entry.sources.findLast((source) => source.domain === 'model_history' && source.facet === 'body');
+        const history = historySource && conversationSnapshotV2.readAssistantResourceSource(conversationId, historySource.sourceId);
+        const turnId = provider?.turnId ?? history?.turnId;
+        if (!turnId) continue;
+        const turn = conversationTurns.getById(turnId);
+        if (!turn || turn.conversationId !== conversationId) continue;
+        const text = history?.text ?? provider?.textContent ?? '';
+        if (!text.includes('[')) continue;
+        const submission = turn.clientSubmissionId ? conversationSubmissions.getById(turn.clientSubmissionId) : undefined;
+        const context = submission?.conversationId === conversationId ? parseJsonObject(submission.inputJson).context : null;
+        const storedRoot = isNativeApiRecord(context) && typeof context.projectLocalPath === 'string' && isAbsolute(context.projectLocalPath) ? context.projectLocalPath : null;
+        const projectRoot = storedRoot ?? executionRoot;
+        if (!projectRoot) continue;
+        const item = provider ?? ({ id: entryId, itemType: 'agentMessage', status: 'completed', phase: 'final_answer', payloadJson: '{}' } as const);
+        syncConversationResources(
+          {
+            projectId: project.id,
+            projectRoot,
+            registeredProjectRoot: project.localPath ?? undefined,
+            conversationId,
+            turnId,
+            item,
+            payload: parseJsonObject(item.payloadJson),
+            text,
+            trustedAttachmentRoots: trustedConversationAttachmentRoots,
+            generatedImageRoot,
+            assistantImageArchiveRoot: conversationAttachmentRoot,
+            artifactsDirectory: dataLayout.artifactsDirectory,
+            htmlArtifactsDirectory,
+            now: provider?.updatedAt ?? turn.completedAt ?? turn.updatedAt,
+          },
+          conversationResources,
+        );
+        attempted = true;
+      }
+      return attempted;
+    });
+    if (needsSave) await db.save();
+  }
+
   /** 资源落库与扫描位置同批提交，历史库重启后不会从头扫描。 */
   async function backfillConversationResources(): Promise<void> {
     /** revision 只记录已完成的回填，旧版本也能正确识别尚未完成的任务。 */
@@ -2580,6 +2638,11 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     } catch (error) {
       const failureAt = now().toISOString();
       const currentHead = conversationSubmissions.getById(head.id);
+      // 生命周期已结束失败的切换。队列变更会唤醒下一条消息。
+      if (currentHead?.pausedReason === 'route_switch_failed') {
+        publishNativeConversationEvent('conversation.queue.changed', { conversationId, submissionId: head.id });
+        return;
+      }
       // 并发额度在任何 Provider 写入前拒绝；保留原输入，其他子任务结束后唤醒。
       if (error instanceof Error && 'code' in error && error.code === 'ZEUS_SUBAGENT_CONCURRENCY_LIMIT' && currentHead && !currentHead.providerTurnId) {
         conversationSubmissions.updateStatus(head.id, 'queued', { pausedReason: null, error: { code: error.code, message: error.message }, updatedAt: failureAt });
@@ -2641,16 +2704,30 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
       if (!conversation || conversation.archived || conversation.providerState === 'archived') continue;
       try {
         await codexAppServerManager.ensureReady({ commandPath: currentCodexRuntimeCommandPath(), ...(codexExternalAgentHome ? { externalAgentHome: codexExternalAgentHome } : {}) });
-        const page = await codexAppServerManager.listThreadTurns({ threadId: segment.nativeSessionId, limit: 100, sortDirection: 'desc', itemsView: 'notLoaded' });
-        /** 逐轮读取完整条目以核对原消息身份，命中后停止下载其余历史。 */
-        let matched: (typeof page.data)[number] | undefined;
-        for (const turn of page.data) {
-          turn.items = await readCodexTurnItems(codexAppServerManager, { threadId: segment.nativeSessionId, turnId: turn.id });
-          if (providerTurnClientMessageId(turn) !== submission.clientMessageId) continue;
-          matched = turn;
-          break;
+        /** 只用原候选线程内的消息身份确认接纳。 */
+        let matchedTurnId: string | undefined;
+        let method: 'thread/turns/list' | 'thread/read' = 'thread/turns/list';
+        try {
+          const page = await codexAppServerManager.listThreadTurns({ threadId: segment.nativeSessionId, limit: 100, sortDirection: 'desc', itemsView: 'notLoaded' });
+          for (const turn of page.data) {
+            turn.items = await readCodexTurnItems(codexAppServerManager, { threadId: segment.nativeSessionId, turnId: turn.id });
+            if (providerTurnClientMessageId(turn) !== submission.clientMessageId) continue;
+            matchedTurnId = turn.id;
+            break;
+          }
+        } catch (error) {
+          if (!(error instanceof Error) || !error.message.includes('thread not loaded')) throw error;
+          // 候选线程尚未加载时读取其持久历史，避免重新启动轮次或发送消息。
+          method = 'thread/read';
+          const thread = await codexAppServerManager.readThread({ threadId: segment.nativeSessionId, includeTurns: true });
+          if (thread.id !== segment.nativeSessionId || !Array.isArray(thread.turns)) throw error;
+          for (const turn of thread.turns) {
+            if (!isNativeApiRecord(turn) || typeof turn.id !== 'string' || providerTurnClientMessageId(turn) !== submission.clientMessageId) continue;
+            matchedTurnId = turn.id;
+            break;
+          }
         }
-        if (!matched) {
+        if (!matchedTurnId) {
           conversationExecution.recordRecoveryEvent({
             conversationId: operation.conversationId,
             segmentId: segment.id,
@@ -2665,19 +2742,20 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
         if (conversationExecution.getSwitch(operation.id)?.state !== 'outcome_unknown' || !currentConversation || currentConversation.archived || currentConversation.providerState === 'archived') continue;
         const recoveredAt = now().toISOString();
         const persisted = isNativeApiRecord(JSON.parse(submission.inputJson)) ? (JSON.parse(submission.inputJson) as Record<string, unknown>) : {};
-        const turnId = `conversation_turn_${createHash('sha256').update(`${operation.conversationId}\0${segment.id}\0${matched.id}`).digest('hex').slice(0, 24)}`;
+        const turnId = `conversation_turn_${createHash('sha256').update(`${operation.conversationId}\0${segment.id}\0${matchedTurnId}`).digest('hex').slice(0, 24)}`;
         const commandDelivery = commandDeliveries.getByScope('submission', submission.id);
         const unknownOutbox = commandDelivery?.attempts.at(-1)?.outcome === 'outcome_unknown_after_write' ? commandDelivery.attempts.at(-1) : undefined;
         conversationExecution.acceptSwitchDurably(
           {
             operationId: operation.id,
-            providerTurnId: matched.id,
+            providerTurnId: matchedTurnId,
             turnId,
             acceptanceEvidence: {
               source: 'provider_history_reconciliation',
               nativeSessionId: segment.nativeSessionId,
               clientUserMessageId: submission.clientMessageId,
-              nativeTurnListed: true,
+              method,
+              nativeTurnId: matchedTurnId,
             },
             userHistoryContent: {
               text: typeof persisted.text === 'string' ? persisted.text : '',
@@ -2698,11 +2776,11 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
                     source: 'provider_history_reconciliation',
                     nativeSessionId: segment.nativeSessionId,
                     clientUserMessageId: submission.clientMessageId,
-                    nativeTurnListed: true,
+                    method,
                   },
                   providerId: 'codex',
                   nativeSessionId: segment.nativeSessionId,
-                  nativeTurnId: matched.id,
+                  nativeTurnId: matchedTurnId,
                   occurredAt: recoveredAt,
                 })
             : undefined,
@@ -2714,14 +2792,14 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
           segmentId: segment.id,
           layer: 'runtime_acknowledged',
           configuration: { recovered: true },
-          evidence: { method: 'thread/turns/list', nativeTurnId: matched.id, clientUserMessageId: submission.clientMessageId },
+          evidence: { method, nativeTurnId: matchedTurnId, clientUserMessageId: submission.clientMessageId },
           observedAt: recoveredAt,
         });
         conversationExecution.recordRecoveryEvent({
           conversationId: operation.conversationId,
           segmentId: segment.id,
           eventKind: 'outcome_unknown_accepted',
-          payload: { operationId: operation.id, nativeTurnId: matched.id, clientUserMessageId: submission.clientMessageId },
+          payload: { operationId: operation.id, nativeTurnId: matchedTurnId, clientUserMessageId: submission.clientMessageId },
           occurredAt: recoveredAt,
         });
         publishNativeConversationEvent('conversation.queue.changed', { conversationId: operation.conversationId, submissionId: submission.id, queueDispatchRequested: false });
@@ -3625,6 +3703,7 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     zeusConversationPluginRuntime,
     conversationChoiceQueries,
     conversationExecution,
+    commandDeliveries,
     conversationExperts,
     conversationRuntime,
     conversationExecutionCoordinator,
@@ -4115,6 +4194,8 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     conversationQueueCoreMutations,
     conversationRequests,
     conversationResources,
+    recoverConversationResources,
+    conversationTranscripts,
     conversationSnapshotV2,
     conversationSubmissions,
     conversationSyncProtocol,

@@ -104,8 +104,8 @@ export function createDesktopApi(transport: DesktopTransport) {
   }
 
   /** 读取剪贴板并复用受授权的附件存储链路。 */
-  async function readTaskClipboardResources(): Promise<{ resources: unknown[]; text: string }> {
-    const raw = (await transport.invoke('zeus:read-task-clipboard-resources')) as { paths?: unknown; attachments?: unknown; text?: unknown };
+  async function readTaskClipboardResources(keepLongText = false): Promise<{ resources: unknown[]; text: string }> {
+    const raw = (await transport.invoke('zeus:read-task-clipboard-resources', keepLongText)) as { paths?: unknown; attachments?: unknown; text?: unknown };
     const paths = Array.isArray(raw?.paths) ? raw.paths.filter((path): path is string => typeof path === 'string') : [];
     const attachments = Array.isArray(raw?.attachments) ? raw.attachments : [];
     if (paths.length > 0) {
@@ -309,6 +309,10 @@ export function createDesktopApi(transport: DesktopTransport) {
     loadProjectGitBranches: (projectId: string, includeReferences: boolean) => transport.invoke('zeus:project-git:load-branches', projectId, includeReferences),
     /** 读取项目 Git 历史记录。 */
     loadProjectGitHistory: (input: unknown) => transport.invoke('zeus:project-git:load-history', input),
+    /** 读取 Git Log 选择器和提交辅助信息。 */
+    loadProjectGitLogInfo: (input: unknown) => transport.invoke('zeus:project-git:load-log-info', input),
+    /** 读取与 HEAD 双向比较的提交历史。 */
+    loadProjectGitBranchComparison: (input: unknown) => transport.invoke('zeus:project-git:load-branch-comparison', input),
     /** 分页读取桌面工作台已落盘的操作记录，不触发 Git 执行。 */
     loadProjectGitOperations: (input: unknown) => transport.invoke('zeus:project-git:load-operations', input),
     /** 读取指定 Git 提交的内容。 */
@@ -695,11 +699,6 @@ export function createDesktopApi(transport: DesktopTransport) {
     getBrowserCommentPreview: (path: string) => transport.invoke('zeus:browser:comment-preview', path),
     /** 按会话身份记录批注已发送。 */
     markBrowserCommentsSent: (input: unknown) => invokeBrowserConversationCommand('zeus:browser:mark-comments-sent', 'desktop.browser.mark_comments_sent', input),
-    /** 按审批请求身份提交用户决定。 */
-    respondToBrowserApproval: (input: unknown) => {
-      const candidate = input && typeof input === 'object' && !Array.isArray(input) ? (input as { requestId?: unknown }) : {};
-      return invokeMainCommand('zeus:browser:respond-approval', 'desktop.browser.respond_approval', 'approval', mainCommandScopeId(candidate.requestId, 'browser-approval'), input);
-    },
     /** 读取内置浏览器设置。 */
     getBrowserSettings: () => transport.invoke('zeus:browser:get-settings'),
     /** 读取账号元数据，密码不进入 Renderer。 */

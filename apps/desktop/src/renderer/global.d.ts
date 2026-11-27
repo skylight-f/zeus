@@ -23,7 +23,6 @@ import type {
   TrashProjectSourceEntryInput,
   UsageModelCostBreakdown,
   UsageModelOutputRateBreakdown,
-  ZeusBrowserApprovalDecision,
   ZeusBrowserCommand,
   ZeusBrowserConversationSnapshot,
   ZeusBrowserEvent,
@@ -189,7 +188,17 @@ declare global {
       loadProjectGitBranches: (projectId: string, includeReferences: boolean) => Promise<import('@zeus/git-core').ProjectGitBranchSelection>;
       /** 只读获取当前项目的耐久 Git 操作历史页。 */
       loadProjectGitOperations: (input: { projectId: string; cursor?: string }) => Promise<import('./apiClient.js').ProjectGitOperationPage>;
-      loadProjectGitHistory: (input: { projectId: string; repositoryId: string; offset: number; ref?: string }) => Promise<{ commits: import('./apiClient.js').ProjectGitRepositorySnapshot['recentCommits']; hasMore: boolean }>;
+      loadProjectGitHistory: (input: {
+        projectId: string;
+        repositoryId: string;
+        offset: number;
+        ref?: string;
+        filters?: import('@zeus/git-core').ProjectGitComparisonPageQuery;
+      }) => Promise<{ commits: import('./apiClient.js').ProjectGitRepositorySnapshot['recentCommits']; hasMore: boolean }>;
+      /** Git Log 的只读仓库选择器与检查器。 */
+      loadProjectGitLogInfo: (input: { projectId: string; repositoryId: string; query: import('@zeus/git-core').ProjectGitLogRead }) => Promise<import('@zeus/git-core').ProjectGitLogInfo>;
+      /** 分支比较携带两端固定的提交身份和独立的提交页。 */
+      loadProjectGitBranchComparison: (input: { projectId: string; repositoryId: string; query: import('@zeus/git-core').ProjectGitBranchComparisonQuery }) => Promise<import('@zeus/git-core').ProjectGitBranchComparison>;
       loadProjectGitCommit: (input: { projectId: string; repositoryId: string; commitHash: string }) => Promise<import('./apiClient.js').ProjectGitCommitDetail>;
       /** 按指定远端目标读取待推送范围。 */
       loadProjectGitPushPreview: (input: { projectId: string; repositoryId: string; selection: import('./apiClient.js').ProjectGitPushPreviewInput }) => Promise<import('./apiClient.js').ProjectGitPushPreview>;
@@ -347,7 +356,8 @@ declare global {
           kind?: 'image' | 'file' | 'pasted_text';
         }>,
       ) => Promise<TaskInputResourceBridge[]>;
-      readTaskClipboardResources: () => Promise<{ resources: TaskInputResourceBridge[]; text: string }>;
+      /** 备注保留剪贴板的长文本原文。 */
+      readTaskClipboardResources: (keepLongText?: boolean) => Promise<{ resources: TaskInputResourceBridge[]; text: string }>;
       readTaskClipboardAttachments: () => Promise<Array<{ name: string; type: string; data: ArrayBuffer }>>;
       readTaskClipboardImage: () => Promise<{ name: string; type: 'image/png'; data: ArrayBuffer } | null>;
       writeClipboardText: (text: string) => Promise<{ written: boolean }>;
@@ -515,11 +525,12 @@ declare global {
         bounds: { x: number; y: number; width: number; height: number };
         visible: boolean;
         capturePreview?: boolean;
+        /** 当前标签权限浮窗跟随工具栏锚点，坐标单位与网页视口相同。 */
+        permissionPrompt?: { requestId: string; anchor: { x: number; y: number; width: number; height: number }; focus: boolean };
       }) => Promise<{ applied: boolean; previewImageUrl?: string }>;
       prepareBrowserComments: (input: { conversationId: string; tabId: string; commentIds?: string[] }) => Promise<ZeusBrowserPreparedSubmission>;
       getBrowserCommentPreview: (path: string) => Promise<{ previewUrl: string; mimeType: 'image/png' } | null>;
       markBrowserCommentsSent: (input: { conversationId: string; tabId: string; commentIds: string[] }) => Promise<ZeusBrowserConversationSnapshot>;
-      respondToBrowserApproval: (input: { requestId: string; decision: ZeusBrowserApprovalDecision }) => Promise<{ resolved: boolean }>;
       getBrowserSettings: () => Promise<ZeusBrowserSettings>;
       /** 密码管理只接收元数据、冲突来源与统计回执。 */
       listBrowserPasswords: () => Promise<ZeusBrowserPasswordAccount[]>;

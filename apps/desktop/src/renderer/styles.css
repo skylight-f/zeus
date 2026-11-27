@@ -12245,10 +12245,8 @@ html[data-zeus-theme='dark'] .startup-failure-shell {
   border-radius: 0;
   color: var(--zeus-project-row-muted);
   display: block;
-  fill: currentColor;
   inline-size: 17px;
   min-block-size: 0;
-  stroke: none;
 }
 
 /* 2026-06-27 macOS hidden-titlebar compact top inset final cover：顶部快捷入口必须落在红黄绿窗口按钮下方，但不能再为红绿灯保留大块死空间。 */
@@ -15323,6 +15321,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app {
 }
 
 .macos-ai-app .task-model-push-parent legend label,
+.macos-ai-app .task-model-push-parent.task-model-push-note,
 .macos-ai-app .task-model-push-parent-resources label {
   display: flex;
   min-inline-size: 0;

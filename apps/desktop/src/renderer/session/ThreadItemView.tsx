@@ -244,13 +244,15 @@ function TaskPushMessageContent(
             const missingAttachmentKeys = field.attachmentKeys.filter((key) => !resourcesByKey.has(key) && !pendingAttachmentsByKey.has(key));
             return (
               <section key={field.field} className="session-task-push-field">
-                <strong>{field.label}：</strong>
+                <strong>{field.field === 'note' && props.language === 'en-US' ? 'Notes:' : `${field.label}：`}</strong>
                 {field.text ? (
                   <ConversationMarkdown
                     text={field.text}
                     streamId={`${props.streamIdPrefix}:${block.contextKind}:${block.taskId ?? 'current'}:${field.field}`}
                     phase="final"
                     language={props.language}
+                    documentMode={field.field === 'note'}
+                    showDocumentOutline={false}
                     resources={markdownResources}
                     onOpenResource={props.onOpenResource}
                     onLoadResourcePreview={props.onLoadResourcePreview}
@@ -716,6 +718,7 @@ export const ThreadItemView = memo(function ThreadItemView(props: ThreadItemView
             animateArrival={props.animateEntrance}
             language={props.language}
             resources={props.item.resources}
+            resourceEntryId={props.item.transcript?.placement.entryId}
             onOpenResource={props.onOpenResource}
             onLoadResourcePreview={props.onLoadResourcePreview}
             onVisibleContentChange={props.onVisibleContentChange}
@@ -776,6 +779,7 @@ export const ThreadItemView = memo(function ThreadItemView(props: ThreadItemView
           animateArrival={props.animateEntrance}
           language={props.language}
           resources={props.item.resources}
+          resourceEntryId={props.item.transcript?.placement.entryId}
           onOpenResource={props.onOpenResource}
           onLoadResourcePreview={props.onLoadResourcePreview}
           onVisibleContentChange={props.onVisibleContentChange}

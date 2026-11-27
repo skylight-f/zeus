@@ -13,6 +13,7 @@ import type {
   ConversationTranscriptPlacementBatch,
   NativeTokenUsageSnapshot as SharedNativeTokenUsageSnapshot,
   TaskPushParentContextOption,
+  TaskPushNoteOption,
   TaskPushParentContextSelection,
   TaskPushRelatedContextOption,
   TaskPushRelatedContextSelection,
@@ -834,13 +835,15 @@ export interface NativeConversationResourceV2Item {
   displayName: string;
   /** 已登记文件的项目相对路径；旧缓存缺失时重新读取资源页。 */
   projectRelativePath?: string | null;
+  /** 目录外文件使用完整引用，并交给系统打开。 */
+  externalReference?: string | null;
   /** 已登记网站的 URL；链接标题不作为目标替代值。 */
   url?: string | null;
   mimeType: string | null;
   previewKind: string | null;
   iconKind: string | null;
   attachmentRef?: string | null;
-  /** 图片按原始引用匹配，不能用相同说明串接其他图片。 */
+  /** 文件和图片按原始引用匹配，同名资源仍各自独立。 */
   sourceReference?: string | null;
   taskPushAttachmentKey?: string | null;
   origin?: string | null;
@@ -1181,7 +1184,9 @@ export interface CodexTaskPushCapabilities {
   parentContextRevision: string;
   repositoryRevision: string;
   currentAttachmentOptions: TaskPushParentContextOption['attachments'];
-  /** 服务端已校验的图片来源，按 taskPushAttachmentKey 对应布局，不进入发送内容。 */
+  /** 本次推送可选的备注及对应附件修订。 */
+  currentNote?: TaskPushNoteOption;
+  /** 服务端已校验的附件预览来源，按 taskPushAttachmentKey 对应布局。 */
   attachmentPreviewSources: NativeConversationAttachment[];
   currentConversationOptions: TaskPushParentContextOption['conversations'];
   parentContextOptions: TaskPushParentContextOption[];
@@ -1553,6 +1558,8 @@ export interface StartTaskModelPushRequest {
   supplementalAttachments?: TaskPushSupplementalAttachmentInput[];
   taskContext?: {
     revision: string;
+    /** 用户勾选时传入确认过的备注快照修订。 */
+    noteRevision?: string;
     currentConversationIds: string[];
     parentSelections: TaskPushParentContextSelection[];
     relatedSelections: TaskPushRelatedContextSelection[];

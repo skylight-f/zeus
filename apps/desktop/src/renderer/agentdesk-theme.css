@@ -285,19 +285,7 @@
 }
 
 .macos-ai-app.zeus-shell
-  :where(
-    .task-board-card,
-    .session-resource-card,
-    .session-quick-actions-card,
-    .session-turn-change-card,
-    .browser-approval-card,
-    .git-review-workbench,
-    .project-settings-card,
-    .model-definition-card,
-    .im-connection-card,
-    .codex-usage-section,
-    .memory-record
-  ) {
+  :where(.task-board-card, .session-resource-card, .session-quick-actions-card, .session-turn-change-card, .git-review-workbench, .project-settings-card, .model-definition-card, .im-connection-card, .codex-usage-section, .memory-record) {
   border-radius: var(--agentdesk-radius-card);
 }
 
@@ -889,7 +877,6 @@ body:has(.macos-ai-app.zeus-shell) {
     .im-connection-card,
     .task-board-card,
     .session-resource-card,
-    .browser-approval-card,
     .session-goal-panel
   ) {
   background: var(--zeus-card-background) !important;
@@ -1595,7 +1582,7 @@ body:has(.macos-ai-app.zeus-shell) {
   flex: 1;
   min-height: 0;
 }
-.macos-ai-app.zeus-shell .project-git-browser-content .project-git-inspector {
+.macos-ai-app.zeus-shell :is(.project-git-browser-content, .git-comparison-editor) .project-git-inspector {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, var(--git-details, 55%)) 6px minmax(0, 1fr);
@@ -1679,7 +1666,7 @@ body:has(.macos-ai-app.zeus-shell) {
   grid-column: 3;
   min-height: 0;
 }
-.macos-ai-app.zeus-shell .project-git-browser-content .project-git-inspector {
+.macos-ai-app.zeus-shell :is(.project-git-browser-content, .git-comparison-editor) .project-git-inspector {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, var(--git-details, 55%)) 6px minmax(0, 1fr);
   overflow: hidden;
@@ -2955,14 +2942,6 @@ body:has(.macos-ai-app.zeus-shell) {
   color: inherit;
   display: block;
   inline-size: 19px;
-}
-
-.macos-ai-app.zeus-shell .project-workspace-mode-icon > .project-workspace-mode-line-icon {
-  fill: none;
-  stroke: currentcolor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.45;
 }
 
 /* 仅图标活动栏隐藏文字；上游横向工具栏保留图标与文字。 */
