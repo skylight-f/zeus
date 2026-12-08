@@ -2549,7 +2549,7 @@ body:has(.macos-ai-app.zeus-shell) {
 }
 
 @media (min-width: 760px) {
-  .macos-ai-app.zeus-shell.ai-native-shell.project-navigation-rail-shell {
+  .macos-ai-app.zeus-shell.ai-native-shell.project-navigation-rail-shell:not(:where(.settings-dedicated-shell)) {
     block-size: 100vh;
     grid-template-columns: var(--zeus-project-activity-rail-width) var(--zeus-project-sidebar-width) 1px minmax(0, 1fr) var(--zeus-workspace-right-rail-width);
     grid-template-rows: 44px minmax(0, 1fr) var(--zeus-workspace-status-bar-height);
@@ -3105,7 +3105,7 @@ body:has(.macos-ai-app.zeus-shell) {
 }
 
 @media (max-width: 759px) {
-  .macos-ai-app.zeus-shell.ai-native-shell.project-navigation-rail-shell {
+  .macos-ai-app.zeus-shell.ai-native-shell.project-navigation-rail-shell:not(:where(.settings-dedicated-shell)) {
     --zeus-workspace-right-rail-width: 36px;
     grid-template-columns: minmax(0, 1fr) var(--zeus-workspace-right-rail-width);
     grid-template-rows: 44px 44px minmax(0, 1fr) var(--zeus-workspace-status-bar-height);
@@ -3283,18 +3283,14 @@ body:has(.macos-ai-app.zeus-shell) {
 }
 
 @media (min-width: 760px) {
-  .macos-ai-app.zeus-shell.ai-native-shell.main-layout-upstream[data-project-tools-visible='true'] {
+  .macos-ai-app.zeus-shell.ai-native-shell.main-layout-upstream[data-project-tools-visible='true']:not(:where(.settings-dedicated-shell)) {
     grid-template-columns: var(--zeus-project-sidebar-width) 1px minmax(0, 1fr) var(--zeus-workspace-right-rail-width);
     grid-template-rows: minmax(0, 1fr);
-  }
-
-  .macos-ai-app.zeus-shell.ai-native-shell.main-layout-upstream.settings-dedicated-shell[data-project-tools-visible='true'] {
-    grid-template-columns: minmax(0, 1fr) var(--zeus-workspace-right-rail-width);
   }
 }
 
 @media (max-width: 759px) {
-  .macos-ai-app.zeus-shell.ai-native-shell.main-layout-upstream[data-project-tools-visible='true'] {
+  .macos-ai-app.zeus-shell.ai-native-shell.main-layout-upstream[data-project-tools-visible='true']:not(:where(.settings-dedicated-shell)) {
     --zeus-workspace-right-rail-width: 36px;
     grid-template-columns: minmax(0, 1fr) var(--zeus-workspace-right-rail-width);
     grid-template-rows: auto minmax(0, 1fr);
@@ -3306,10 +3302,6 @@ body:has(.macos-ai-app.zeus-shell) {
 
   .macos-ai-app.zeus-shell.main-layout-upstream[data-project-tools-visible='true'] > .project-sidebar-resizer {
     display: none;
-  }
-
-  .macos-ai-app.zeus-shell.main-layout-upstream.settings-dedicated-shell[data-project-tools-visible='true'] > .ai-workspace {
-    grid-row: 1 / -1;
   }
 }
 

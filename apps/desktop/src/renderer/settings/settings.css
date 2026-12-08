@@ -1,14 +1,19 @@
-/* 设置独立工作面：导航与详情共用布局约束，先避开 56px 的窗口拖拽命中层。 */
-.macos-ai-app.zeus-shell.settings-dedicated-shell {
+/* 设置独占窗口正文，与项目标题栏共用单列网格。 */
+.macos-ai-app.zeus-shell.ai-native-shell.settings-dedicated-shell {
+  block-size: 100dvh;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   --zeus-control-height: 34px;
 }
-.macos-ai-app.zeus-shell.settings-dedicated-shell > .ai-workspace {
+.macos-ai-app.zeus-shell.settings-dedicated-shell > :is(.project-workspace-mode-rail, [data-workspace-tool-slot]) {
+  display: none;
+}
+.macos-ai-app.zeus-shell.ai-native-shell.settings-dedicated-shell > .ai-workspace {
+  grid-column: 1;
+  grid-row: 1;
   min-inline-size: 0;
   min-block-size: 0;
-  block-size: 100dvh;
-  height: 100dvh;
+  block-size: auto;
   overflow: hidden;
   padding: 0 !important;
 }
@@ -2349,7 +2354,12 @@
 }
 
 /* 项目标题栏已提供拖拽区；设置分类和正文共用一个外层工作面。 */
-.macos-ai-app.zeus-shell.settings-dedicated-shell.project-navigation-rail-shell > .ai-workspace {
+.macos-ai-app.zeus-shell.ai-native-shell.settings-dedicated-shell.project-navigation-rail-shell {
+  grid-template-rows: 44px minmax(0, 1fr);
+}
+
+.macos-ai-app.zeus-shell.ai-native-shell.settings-dedicated-shell.project-navigation-rail-shell > .ai-workspace {
+  grid-row: 2;
   padding: 8px !important;
 }
 
