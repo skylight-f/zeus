@@ -20,6 +20,7 @@ export interface ConversationSyncRoutePorts {
   isNativeConversation(conversationId: string, projectId?: string): boolean;
   /** 当前打开的会话按 Provider 水位补齐移动端新轮次与遗漏终态。 */
   synchronizeConversation?(conversationId: string): Promise<void>;
+  needsInitialProviderHistory?(conversationId: string): boolean;
   serverIdentity(): { app: string; host: string; port: number };
 }
 
@@ -71,9 +72,9 @@ export function registerConversationSyncRoutes(ports: ConversationSyncRoutePorts
             catchUpInFlight = false;
           });
       };
-      // 首屏先回放 Zeus 自己的耐久事件；不要在用户刚打开会话、最可能立即续聊时
-      // 同步启动 Provider 历史扫描。跨设备兜底从首个周期开始，最坏延迟 30 秒，
-      // 但不会再把冷恢复的 thread/turns/list 塞进前台发送窗口。
+      // 首次打开只有身份绑定的会话时，立即补读官方正文。其他会话先回放耐久事件，
+      // 后续沿用周期兜底，避免让普通续聊和 Provider 历史扫描争用连接。
+      if (conversationId && ports.needsInitialProviderHistory?.(conversationId)) catchUp();
       const catchUpTimer = conversationId && ports.synchronizeConversation ? setInterval(catchUp, providerCatchUpIntervalMs) : null;
       catchUpTimer?.unref?.();
       subscriber.on('close', () => {

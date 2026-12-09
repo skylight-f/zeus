@@ -1750,6 +1750,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       const conversation = conversations.getRecordById(conversationId);
       return Boolean(conversation && conversation.transportKind === 'codex_native' && (projectId === undefined || conversation.projectId === projectId));
     },
+    needsInitialProviderHistory: (conversationId) => !readOnlyValidation && codexNativeCoordinator.needsInitialProviderHistory(conversationId),
     synchronizeConversation: async (conversationId) => {
       if (readOnlyValidation) return;
       await codexNativeCoordinator.synchronizeOpenConversation({ conversationId });

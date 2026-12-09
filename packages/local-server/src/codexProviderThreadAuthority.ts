@@ -24,6 +24,7 @@ interface CodexProviderThreadAuthorityOptions {
   runStates: Map<string, NativeConversationRunState>;
   /** 当前宿主的实际派发占用；持久状态本身不能证明发送流程仍在运行。 */
   isPreparingDispatch(conversationId: string): boolean;
+  needsInitialProviderHistory?(conversationId: string): boolean;
   getConversation(conversationId: string): ZeusConversationWithMessagesRecord | undefined;
   requireConversation(conversationId: string): ZeusConversationWithMessagesRecord;
   prepareContext(conversationId: string): Promise<ConversationDispatchContext>;
@@ -98,6 +99,8 @@ export function createCodexProviderThreadAuthorityApplication(options: CodexProv
 
   function requiresProviderTurnProjection(conversation: ZeusConversationWithMessagesRecord, providerStatus: CodexThreadRuntimeStatus): boolean {
     if (providerStatus.type === 'active' || providerStatus.type === 'systemError') return true;
+    // 派发会推进轮次水位，必须先读取已绑定但尚未同步的官方历史。
+    if (options.needsInitialProviderHistory?.(conversation.id)) return true;
     // 未知写入需要读取已有轮次寻找原提交身份，不能仅靠线程空闲推断未发送。
     if (options.submissions.listByConversation(conversation.id).some((submission) => submission.submissionOutcome === 'outcome_unknown')) return true;
     const state = options.runStates.get(conversation.id) ?? options.inferRunState(conversation);

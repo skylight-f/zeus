@@ -1,5 +1,6 @@
 import type { CodexBootstrapAdditionalContext } from '@zeus/shared';
 import type {
+  ConversationExecutionRepository,
   ConversationExecutionSnapshotRecord,
   ConversationRepository,
   ConversationSubmissionRepository,
@@ -56,12 +57,55 @@ export function contextFromPersistedSubmission(submission: ZeusConversationSubmi
   };
 }
 
-export function contextFromPersistedConversation(input: { conversation: ZeusConversationWithMessagesRecord; submissions: ZeusConversationSubmissionRecord[]; turns: ZeusConversationTurnRecord[] }): ConversationDispatchContext {
+export function contextFromPersistedConversation(input: {
+  conversation: ZeusConversationWithMessagesRecord;
+  submissions: ZeusConversationSubmissionRecord[];
+  turns: ZeusConversationTurnRecord[];
+  execution: Pick<ConversationExecutionRepository, 'currentSegment' | 'getExecutionSnapshot'>;
+}): ConversationDispatchContext {
   const activeTurn = [...input.turns].reverse().find((turn) => turn.status === 'running' || turn.status === 'waiting' || turn.status === 'dispatching');
   const submission =
     (activeTurn ? input.submissions.find((candidate) => candidate.id === activeTurn.clientSubmissionId) : undefined) ??
     [...input.submissions].sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id)).at(-1);
-  if (!submission) throw coordinatorError('ZEUS_NATIVE_CONTEXT_UNAVAILABLE', 'Native conversation dispatch context is unavailable.');
+  if (!submission) {
+    // 从官方 Codex 发现的会话已有执行快照，第一条 Astra 消息尚未生成提交。
+    const { conversation, execution } = input;
+    const segment = execution.currentSegment(conversation.id);
+    const snapshot = segment?.executionSnapshotId ? execution.getExecutionSnapshot(segment.executionSnapshotId) : undefined;
+    const workspace = parseJsonRecord(snapshot?.workspaceIdentityJson ?? '{}');
+    if (
+      segment?.runtimeKind !== 'codex' ||
+      !segment.nativeSessionId ||
+      segment.nativeSessionId !== conversation.providerThreadId ||
+      snapshot?.runtimeKind !== 'codex' ||
+      snapshot.conversationId !== conversation.id ||
+      workspace.projectId !== conversation.projectId ||
+      workspace.taskId !== null ||
+      workspace.workspaceId !== null ||
+      workspace.environmentId !== null ||
+      typeof workspace.executionRoot !== 'string' ||
+      !workspace.executionRoot
+    ) {
+      throw coordinatorError('ZEUS_NATIVE_CONTEXT_UNAVAILABLE', 'Native conversation dispatch context is unavailable.');
+    }
+    return {
+      contextCapacityTokens: conversation.contextCapacityTokens,
+      projectId: conversation.projectId,
+      projectLocalPath: workspace.executionRoot,
+      taskId: null,
+      executionWorkspaceMode: 'direct',
+      model: snapshot.modelId,
+      modelSourceId: snapshot.connectionId ?? snapshot.runtimeKind,
+      ...(snapshot.effort ? { effort: snapshot.effort } : {}),
+      serviceTier: snapshot.serviceTier,
+      allowCodeChanges: false,
+      allowTests: false,
+      allowGitCommit: false,
+      permissionMode: conversation.permissionMode,
+      workMode: conversation.collaborationMode,
+      applyLegacyTaskGuards: false,
+    };
+  }
   return {
     ...contextFromPersistedSubmission(submission, input.conversation),
     permissionMode: input.conversation.permissionMode,
@@ -75,13 +119,16 @@ export async function prepareRecoveredCodexPlugins(input: {
   conversations: ConversationRepository;
   submissions: ConversationSubmissionRepository;
   turns: ConversationTurnRepository;
+  execution: Pick<ConversationExecutionRepository, 'currentSegment' | 'getExecutionSnapshot'>;
   contexts: Map<string, ConversationDispatchContext>;
 }): Promise<void> {
   if (!input.plugins) return;
   for (const conversationId of input.conversationIds) {
     const conversation = input.conversations.getById(conversationId);
     if (!conversation) continue;
-    const context = input.contexts.get(conversationId) ?? contextFromPersistedConversation({ conversation, submissions: input.submissions.listByConversation(conversationId), turns: input.turns.listByConversation(conversationId) });
+    const context =
+      input.contexts.get(conversationId) ??
+      contextFromPersistedConversation({ conversation, submissions: input.submissions.listByConversation(conversationId), turns: input.turns.listByConversation(conversationId), execution: input.execution });
     input.contexts.set(conversationId, context);
     await input.plugins.prepare({ conversationId, projectId: context.projectId, cwd: context.projectLocalPath, model: context.model, source: 'resume' });
   }

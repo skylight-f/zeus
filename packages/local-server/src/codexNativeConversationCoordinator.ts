@@ -134,6 +134,7 @@ export interface CodexNativeConversationRuntime extends CodexNativeConversationC
   waitForTurnResult(input: WaitForNativeTurnResultInput): Promise<NativeTurnResult>;
   /** 仅依据已持久的终态轮次和精确消息身份收口历史提交，不连接 Provider。 */
   reconcilePersistedTerminalSubmissions(): Promise<number>;
+  needsInitialProviderHistory(conversationId: string): boolean;
   synchronizeOpenConversation(input: { conversationId: string }): Promise<void>;
   synchronizeConversations(input: { conversationIds: readonly string[] }): Promise<void>;
   /** 退出编排专用：中断写入统一 Provider 命令账本，并在有界窗口内只读确认精确 turn 终态。 */
@@ -1444,7 +1445,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
   }
 
   const contextFromConversation = (conversation: ZeusConversationWithMessagesRecord): ConversationDispatchContext =>
-    contextFromPersistedConversation({ conversation, submissions: options.submissions.listByConversation(conversation.id), turns: options.turns.listByConversation(conversation.id) });
+    contextFromPersistedConversation({ conversation, submissions: options.submissions.listByConversation(conversation.id), turns: options.turns.listByConversation(conversation.id), execution: options.execution });
 
   const inferRunState = (conversation: ZeusConversationWithMessagesRecord): NativeConversationRunState =>
     inferNativeConversationRunState(conversation, { submissions: options.submissions, turns: options.turns, requests: options.requests }, isPendingInteractionAuthority);
@@ -2759,7 +2760,15 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
         try {
           await ensureGenerationReconciled([conversationId]);
           assertOpen();
-          await prepareRecoveredCodexPlugins({ plugins: options.plugins, conversationIds: new Set([conversationId]), conversations: options.conversations, submissions: options.submissions, turns: options.turns, contexts });
+          await prepareRecoveredCodexPlugins({
+            plugins: options.plugins,
+            conversationIds: new Set([conversationId]),
+            conversations: options.conversations,
+            submissions: options.submissions,
+            turns: options.turns,
+            execution: options.execution,
+            contexts,
+          });
         } catch (error) {
           if (closing || closed) throw error;
           markConversationRecoveryRequired(conversationId, { code: 'ZEUS_NATIVE_UNKNOWN_DISPATCH_WINDOW', cause: serializeError(error) });
@@ -3086,6 +3095,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     submissions: options.submissions,
     runStates,
     isPreparingDispatch: (conversationId) => isPreparingDispatch(conversationId),
+    needsInitialProviderHistory,
     getConversation: (conversationId) => options.conversations.getById(conversationId),
     requireConversation,
     prepareContext: async (conversationId) => {
@@ -3280,6 +3290,11 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     reconcile: (conversation) => enqueueProviderTurnReconciliation(conversation, { priority: 'control' }),
     persist,
   });
+
+  function needsInitialProviderHistory(conversationId: string): boolean {
+    const checkpoint = options.syncCheckpoints.getByConversation(conversationId);
+    return Boolean(checkpoint && checkpoint.baselineTurnId === null && checkpoint.lastSyncedTurnId === null);
+  }
 
   async function synchronizeOpenConversation(input: { conversationId: string }): Promise<void> {
     if (providerStopRecovery.hasPendingEvidence(input.conversationId)) {
@@ -3597,6 +3612,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     pauseGoal,
     resumeGoal,
     clearGoal,
+    needsInitialProviderHistory,
     synchronizeOpenConversation,
     synchronizeConversations,
     requestProviderTurnStop: (input) => providerStopRecovery.requestStop(input),
