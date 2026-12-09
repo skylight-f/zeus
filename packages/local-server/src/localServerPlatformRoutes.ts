@@ -4934,15 +4934,13 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
           for (const removedStatusId of previousConfig.statuses.map((status) => status.id).filter((statusId) => !nextStatusIds.has(statusId))) {
             const taskCount = tasks.listByProject(project.id, { managementStatus: removedStatusId }).length + tasks.listArchivedByProject(project.id, { managementStatus: removedStatusId }).length;
             if (taskCount > 0 || Object.values(previousConfig.roles).includes(removedStatusId)) {
-              return reply
-                .code(409)
-                .send({
-                  error: 'ASTRA_SETTINGS_IMPORT_STATUS_IN_USE',
-                  message: 'Settings import cannot remove an in-use task management status without an explicit replacement.',
-                  projectId: project.id,
-                  statusId: removedStatusId,
-                  taskCount,
-                });
+              return reply.code(409).send({
+                error: 'ASTRA_SETTINGS_IMPORT_STATUS_IN_USE',
+                message: 'Settings import cannot remove an in-use task management status without an explicit replacement.',
+                projectId: project.id,
+                statusId: removedStatusId,
+                taskCount,
+              });
             }
           }
         }
