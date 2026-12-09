@@ -626,6 +626,7 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
     /** 运行宿主提供当前应用版本，开发环境才读取项目版本。 */
     const configuredCurrentVersion = typeof options.currentAppVersion === 'function' ? options.currentAppVersion().trim() : options.currentAppVersion?.trim();
     return readReleaseUpdateStatus({
+      distribution: options.distribution,
       currentVersion: configuredCurrentVersion || readProjectVersion(projectRoot),
       manifestUrl: releaseUpdateManifestUrl,
       platformArch: resolveReleaseUpdateArch(),

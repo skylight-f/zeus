@@ -220,6 +220,8 @@ export interface ConversationListResult {
 export interface CreateConversationInput {
   id?: string;
   projectId: string;
+  /** 由另一个原生客户端创建的会话保留原始时间。 */
+  createdAt?: string;
   taskId?: string;
   workspaceId?: string;
   environmentId?: string;
@@ -843,7 +845,7 @@ export class ConversationRepository {
       status: input.status ?? 'open',
       stage: 'created',
       stageUpdatedAt: timestamp,
-      createdAt: timestamp,
+      createdAt: input.createdAt ?? timestamp,
       updatedAt: timestamp,
       archived: false,
       transportKind,

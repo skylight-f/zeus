@@ -188,6 +188,7 @@ import { createLocalServerSupportOperations, normalizeTelegramNotificationSettin
 import { applyLocalCorsHeaders, isAllowedLocalAppOrigin, isPathInsideProjectRoot, normalizeHeaderValue, resolveRegisteredRuntimeAdapter } from './localServerPlatformSupport.js';
 import { ManagedPortableContextStore } from './managedPortableContextStore.js';
 import { migrateMisplacedCodexThreadRollouts } from './misplacedCodexThreadMigration.js';
+import { createOfficialCodexConversationDiscovery } from './officialCodexConversationDiscovery.js';
 import { createModelConnectionService } from './modelConnectionService.js';
 import { LocalApiPerformanceCollector } from './performanceObservability.js';
 import { createPiNativeConversationCoordinator } from './piNativeConversationCoordinator.js';
@@ -2114,15 +2115,33 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
   let startupRecoveryStopping = false;
   /** 关闭流程等待本次恢复收口，启动流程不等待远端响应。 */
   let startupRecovery: Promise<void> = Promise.resolve();
+  const officialCodexConversationDiscovery = officialCodexHistoryAvailable
+    ? createOfficialCodexConversationDiscovery({
+        home: officialCodexHome,
+        db,
+        projects,
+        conversations,
+        execution: conversationExecution,
+        checkpoints: conversationProviderSyncCheckpoints,
+        publish: (conversation) =>
+          publishNativeConversationEvent('conversation.thread.changed', {
+            projectId: conversation.projectId,
+            conversationId: conversation.id,
+            threadId: conversation.providerThreadId,
+          }),
+        reportFailure: (error) => server.log.warn({ err: error }, '无法读取官方 Codex 会话目录'),
+      })
+    : undefined;
 
   /** 先停止接纳和结束 Provider 等待，再确认后台恢复不会继续访问数据库。 */
   async function stopStartupProviders(): Promise<void> {
     startupRecoveryStopping = true;
     clearTimeout(syncRetentionTimer);
+    const discoveryStop = officialCodexConversationDiscovery?.close();
     /** 任一步失败都继续关闭其余资源，保留全部失败原因。 */
     const results = await Promise.allSettled([codexNativeCoordinator.close({ mode: settleCodexPendingOnClose ? 'final' : 'handoff' })]);
     if (ownsCodexAppServerManager) results.push(...(await Promise.allSettled([codexAppServerManager.close()])));
-    results.push(...(await Promise.allSettled([startupRecovery, resourceBackfill, syncRetention, storageCompaction])));
+    results.push(...(await Promise.allSettled([startupRecovery, resourceBackfill, syncRetention, storageCompaction, discoveryStop])));
     /** 恢复和关闭均已结束后才向调用方报告失败。 */
     const errors = results.flatMap((result) => (result.status === 'rejected' ? [result.reason] : []));
     if (errors.length > 0) throw new AggregateError(errors, 'Zeus 后台恢复关闭失败。');
@@ -4571,6 +4590,7 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
       resourceBackfill = backfillConversationResources().catch((error: unknown) => console.error('Zeus 历史资源回填中断。', error));
       if (executionHostDispatchMayResume) {
         scheduleConversationSyncRetention(60_000);
+        officialCodexConversationDiscovery?.start();
         storageCompaction = clearMcpStartupHistory(db, () => startupRecoveryStopping)
           .then(() => compactStoredCommandOutputs(db, artifactStore, () => startupRecoveryStopping))
           .then(async () => {

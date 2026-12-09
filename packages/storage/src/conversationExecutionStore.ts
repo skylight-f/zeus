@@ -719,6 +719,18 @@ export class ConversationExecutionRepository {
     return this.getExecutionSnapshot(id)!;
   }
 
+  /** 外部原生会话已经存在，直接建立初始当前分段，无需预造提交或重放消息。 */
+  attachExistingCodexThread(input: { conversationId: string; executionSnapshotId: string; threadId: string; path: string; model: string; createdAt: string }): void {
+    if (this.currentSegment(input.conversationId) || this.segmentByNativeSession(input.threadId)) throw new Error('Codex 原生线程已绑定。');
+    this.db.execute(
+      `INSERT INTO conversation_runtime_segments
+       (id, conversation_id, runtime_kind, state, execution_snapshot_id, provider_id, native_session_id,
+        native_session_path, provider_model, provider_protocol_version, opened_at, accepted_at, created_at, updated_at)
+       VALUES (?, ?, 'codex', 'current', ?, 'codex', ?, ?, ?, 'app-server', ?, ?, ?, ?)`,
+      [`conversation_segment_${randomId(12)}`, input.conversationId, input.executionSnapshotId, input.threadId, input.path, input.model, input.createdAt, input.createdAt, input.createdAt, input.createdAt],
+    );
+  }
+
   getExecutionSnapshot(id: string): ConversationExecutionSnapshotRecord | undefined {
     const row = this.db.get<ExecutionSnapshotRow>(`SELECT * FROM conversation_execution_snapshots WHERE id = ?`, [id]);
     return row ? mapExecutionSnapshot(row) : undefined;
