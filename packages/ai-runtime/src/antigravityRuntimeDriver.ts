@@ -1,7 +1,8 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { existsSync, statSync } from 'node:fs';
 import { mkdtemp, open, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { tokenUsageFields } from '@zeus/shared';
 import type {
@@ -80,9 +81,13 @@ export function createAntigravityRuntimeRegistration(readAccount: () => Antigrav
 export interface AntigravityRuntimeOptions {
   /** 固定的 Zeus 规则真源目录，凭据和 CLI 个人配置沿用原生存储。 */
   agentRulesDirectory: string;
+  /** 正式宿主允许在已初始化的官方桌面端目录创建新会话。 */
+  shareDesktopHistory?: boolean;
   /** 账号探测确认目录变化后再通知选择器失效。 */
   onAccountCatalogChanged(): void;
 }
+
+type AntigravityHistoryStore = 'antigravity-cli' | 'antigravity';
 
 /** 与一条官方 ACP 请求对应的回执。 */
 interface PendingRpc {
@@ -106,6 +111,7 @@ class AcpConnection {
 
   /** 建立子进程读写边界，stderr 可能包含 OAuth 信息，直接消费且不保存。 */
   constructor(
+    readonly historyStore: AntigravityHistoryStore,
     private readonly child: ChildProcessWithoutNullStreams,
     private readonly diagnosticPath: string,
     onMessage: (connection: AcpConnection, message: RpcMessage) => void,
@@ -193,6 +199,7 @@ class AcpConnection {
 /** 本地会话的 ACP 配置与当前轮次。 */
 interface SessionBinding {
   identity: AgentSessionIdentity;
+  connection: AcpConnection;
   config: Record<string, unknown>;
   /** 已收口的轮次仍可能收到后台工具的最终结果。 */
   unfinished: Map<string, { runId: string; call: Record<string, unknown> }>;
@@ -240,10 +247,10 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
   private catalog: AntigravityAccountCatalog = { status: 'idle', models: [] };
   /** Google 生成的验证链接，仅保存在当前 Core 内存。 */
   private verificationUrl: string | null = null;
-  /** 当前 ACP 子进程，关闭后生成新代次。 */
-  private connection: AcpConnection | null = null;
-  /** 同时刷新只启动一个子进程。 */
-  private connecting: Promise<AcpConnection> | null = null;
+  /** 账号和旧会话仍能使用 CLI 目录，桌面端会话使用独立的 ACP 连接。 */
+  private readonly connections = new Map<AntigravityHistoryStore, AcpConnection>();
+  private readonly connecting = new Map<AntigravityHistoryStore, Promise<AcpConnection>>();
+  private readonly loadingSessions = new Map<string, Promise<AgentSessionIdentity>>();
   /** 初始化协商的认证方式。 */
   private authMethods: unknown[] = [];
   /** 账号检查和登录不能并发创建探测会话。 */
@@ -267,6 +274,16 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     private readonly now: () => string,
     private readonly options: AntigravityRuntimeOptions,
   ) {}
+
+  private get connection(): AcpConnection | undefined {
+    return this.connections.get('antigravity-cli');
+  }
+
+  private get desktopHistoryDirectory(): string | null {
+    if (!this.options.shareDesktopHistory) return null;
+    const directory = join(homedir(), '.gemini', 'antigravity', 'conversations');
+    return statSync(directory, { throwIfNoEntry: false })?.isDirectory() ? directory : null;
+  }
 
   /** 读取缓存的状态，无副作用。 */
   readAccount(): AntigravityAccountCatalog {
@@ -299,7 +316,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     if (this.catalog.status === 'verification_required') {
       if ([...this.sessions.values()].some((session) => session.run)) return Promise.resolve(this.catalog);
       // 新进程会重新检查 Google 账号，当前进程的诊断仍保留上一次拒绝。
-      this.connection?.close();
+      this.closeConnections();
     }
     return this.checkAccount(false);
   }
@@ -319,7 +336,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
       this.installationAbort?.abort();
       this.accountOperation = null;
       this.setAccountCatalog({ status: readManagedAntigravity(this.probeDirectory) ? 'sign_in_required' : 'missing_cli', models: [] });
-      this.connection?.close();
+      this.closeConnections();
     }
     return this.catalog;
   }
@@ -336,7 +353,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
       this.googleAccountSelected = false;
       this.verificationUrl = null;
       this.setAccountCatalog({ status: 'sign_in_required', models: [] });
-      this.connection?.close();
+      this.closeConnections();
       return this.catalog;
     })();
     this.accountOperation = operation;
@@ -360,9 +377,10 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     return describeAntigravityRuntime(this.catalog.status === 'ready');
   }
 
-  /** 在项目目录创建独立的原生会话。 */
+  /** 在选定的官方会话目录中创建原生会话。 */
   async openSession(input: OpenAgentSessionInput): Promise<AgentSessionIdentity> {
-    const connection = await this.requireAccount();
+    const cliConnection = await this.requireAccount();
+    const connection = this.desktopHistoryDirectory ? await this.connect('antigravity') : cliConnection;
     const config = record(await connection.request('session/new', { cwd: input.cwd, mcpServers: [] }));
     if (typeof config.sessionId !== 'string' || !config.sessionId) throw agyError('ZEUS_AGY_PROTOCOL', 'Antigravity CLI 未返回会话 ID。');
     return this.bind(connection, config.sessionId, config);
@@ -371,17 +389,48 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
   /** 使用原生会话 ID 恢复，历史展示继续使用 Zeus 已保存的事件。 */
   async resumeSession(input: ResumeAgentSessionInput): Promise<AgentSessionIdentity> {
     if (!input.cwd) throw agyError('ZEUS_AGY_SESSION', 'Antigravity 会话缺少工作目录。');
-    const connection = await this.requireAccount();
-    const present = this.sessions.get(input.nativeSessionId);
-    if (present) return present.identity;
-    const config = record(await connection.request('session/load', { sessionId: input.nativeSessionId, cwd: input.cwd, mcpServers: [] }));
-    return this.bind(connection, input.nativeSessionId, config);
+    const loading = this.loadingSessions.get(input.nativeSessionId);
+    if (loading) return loading;
+    const operation = (async () => {
+      const cliConnection = await this.requireAccount();
+      const present = this.sessions.get(input.nativeSessionId);
+      if (present && !this.needsSessionReload(present.identity)) return present.identity;
+      const connection = present?.connection ?? (this.usesDesktopHistory(input) ? await this.connect('antigravity') : cliConnection);
+      if (present) {
+        await connection.request('session/close', { sessionId: input.nativeSessionId });
+        this.sessions.delete(input.nativeSessionId);
+      }
+      const config = record(await connection.request('session/load', { sessionId: input.nativeSessionId, cwd: input.cwd, mcpServers: [] }));
+      return this.bind(connection, input.nativeSessionId, config);
+    })();
+    const tracked = operation.finally(() => this.loadingSessions.delete(input.nativeSessionId));
+    this.loadingSessions.set(input.nativeSessionId, tracked);
+    return tracked;
+  }
+
+  /** 每次继续前重新加载空闲桌面会话，使最新的桌面端轮次进入模型上下文。 */
+  needsSessionReload(identity: AgentSessionIdentity): boolean {
+    const session = this.sessions.get(identity.nativeSessionId);
+    return !session || session.connection.generationId !== identity.runtimeInstanceId || (session.connection.historyStore === 'antigravity' && !session.run && session.unfinished.size === 0);
+  }
+
+  /** 旧 Zeus 会话以既有 CLI 目录为准，桌面端会话沿用已保存的原生路径。 */
+  private usesDesktopHistory(input: ResumeAgentSessionInput): boolean {
+    const directory = this.desktopHistoryDirectory;
+    if (!directory || !isAntigravitySessionId(input.nativeSessionId)) return false;
+    const database = `${input.nativeSessionId}.db`;
+    const trajectory = `${input.nativeSessionId}.pb`;
+    if (input.nativeSessionPath === join(directory, database) || input.nativeSessionPath === join(directory, trajectory)) return true;
+    const cliDirectory = join(homedir(), '.gemini', 'antigravity-cli', 'conversations');
+    if (existsSync(join(cliDirectory, database)) || existsSync(join(cliDirectory, trajectory))) return false;
+    return existsSync(join(directory, database)) || existsSync(join(directory, trajectory));
   }
 
   /** 模型、操作模式与思考档位确认后才持久接纳并发送提示词。 */
   async startRun(input: StartAgentRunInput): Promise<AcceptedAgentRun> {
-    const connection = await this.requireAccount();
+    await this.requireAccount();
     const session = this.requireSession(input.session);
+    const { connection } = session;
     if (session.run) throw agyError('ZEUS_AGY_BUSY', 'Antigravity 会话已有运行中的轮次。');
     const sessionId = session.identity.nativeSessionId;
     const config = selectConfig(session.config, 'model');
@@ -420,7 +469,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
         if (selectConfig(session.config, thoughtLevelConfig)?.current !== input.thinkingLevel) throw agyError('ZEUS_AGY_EFFORT_UNCONFIRMED', 'Antigravity 未确认所选思考档位，消息尚未发送。');
       }
     }
-    if (connection !== this.connection) throw agyError('ZEUS_AGY_EXIT', 'Antigravity CLI 已断开，消息尚未发送。');
+    if (this.connections.get(connection.historyStore) !== connection) throw agyError('ZEUS_AGY_EXIT', 'Antigravity CLI 已断开，消息尚未发送。');
     const acceptance = { nativeRunId: randomUUID(), acceptedAt: this.now() };
     /** 该轮持有 ACP 原生会话内的正文和工具状态。 */
     const run: NonNullable<SessionBinding['run']> = { id: acceptance.nativeRunId, messageId: randomUUID(), text: '', verificationNotice: null, abort: new AbortController(), tools: new Map() };
@@ -494,7 +543,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     const session = this.requireSession(input.session);
     if (session.run?.id !== input.nativeRunId) return;
     session.run.abort.abort();
-    this.connection!.write({ method: 'session/cancel', params: { sessionId: input.session.nativeSessionId } });
+    session.connection.write({ method: 'session/cancel', params: { sessionId: input.session.nativeSessionId } });
   }
 
   /** 将宿主已经持久接纳的批准或拒绝交回 ACP。 */
@@ -524,7 +573,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     this.disposed = true;
     this.accountRevision++;
     this.installationAbort?.abort();
-    this.connection?.close();
+    this.closeConnections();
     this.catalog = { status: 'idle', models: [] };
   }
 
@@ -676,9 +725,11 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
   }
 
   /** 过滤替代认证环境，使用 Zeus 持有的官方 CLI 启动 ACP。 */
-  private connect(): Promise<AcpConnection> {
-    if (this.connecting) return this.connecting;
-    if (this.connection) return Promise.resolve(this.connection);
+  private connect(historyStore: AntigravityHistoryStore = 'antigravity-cli'): Promise<AcpConnection> {
+    const connecting = this.connecting.get(historyStore);
+    if (connecting) return connecting;
+    const existing = this.connections.get(historyStore);
+    if (existing) return Promise.resolve(existing);
     const operation = (async () => {
       const env = businessProcessEnvironment({ ...process.env, PATH: await resolveCliSearchPath() });
       if (this.disposed) throw agyError('ZEUS_AGY_EXIT', 'Antigravity CLI 已关闭。');
@@ -703,7 +754,9 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
           { mode: 0o400, flag: 'wx' },
         );
         if (this.disposed) throw agyError('ZEUS_AGY_EXIT', 'Antigravity CLI 已关闭。');
-        const invocation = resolveExecutableInvocation(executable, ['acp', '--sandbox', '--add-dir', rulesDirectory, '--log-file', diagnosticPath], { env, cwd: this.probeDirectory });
+        const args = ['acp', '--sandbox', '--add-dir', rulesDirectory, '--log-file', diagnosticPath];
+        if (historyStore === 'antigravity') args.push('--app-data-dir', historyStore);
+        const invocation = resolveExecutableInvocation(executable, args, { env, cwd: this.probeDirectory });
         child = spawn(invocation.command, invocation.args, { cwd: this.probeDirectory, env: invocation.env, windowsHide: true, windowsVerbatimArguments: invocation.windowsVerbatimArguments, stdio: 'pipe' });
       } catch (error) {
         await removeProcessFiles();
@@ -711,31 +764,28 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
       }
       child.once('close', () => void removeProcessFiles());
       const connection = new AcpConnection(
+        historyStore,
         child,
         diagnosticPath,
         (source, message) => this.onMessage(source, message),
         (source, error) => this.onClose(source, error),
       );
-      this.connection = connection;
+      this.connections.set(historyStore, connection);
       try {
         const result = record(await connection.request('initialize', { protocolVersion: 1, clientInfo: { name: 'zeus', version: '0.1.0' }, clientCapabilities: { elicitation: { form: {} } } }));
         if (result.protocolVersion !== 1) throw agyError('ZEUS_AGY_PROTOCOL', '当前 Antigravity CLI 的 ACP 协议不可用。');
-        this.authMethods = Array.isArray(result.authMethods) ? result.authMethods : [];
+        if (historyStore === 'antigravity-cli') this.authMethods = Array.isArray(result.authMethods) ? result.authMethods : [];
         return connection;
       } catch (error) {
         connection.close();
         throw error;
       }
     })();
-    this.connecting = operation;
-    void operation.then(
-      () => {
-        if (this.connecting === operation) this.connecting = null;
-      },
-      () => {
-        if (this.connecting === operation) this.connecting = null;
-      },
-    );
+    this.connecting.set(historyStore, operation);
+    const release = () => {
+      if (this.connecting.get(historyStore) === operation) this.connecting.delete(historyStore);
+    };
+    void operation.then(release, release);
     return operation;
   }
 
@@ -750,14 +800,20 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
   /** 只在同一进程内使用内存中的会话绑定。 */
   private requireSession(identity: AgentSessionIdentity): SessionBinding {
     const binding = this.sessions.get(identity.nativeSessionId);
-    if (!binding || identity.runtimeInstanceId !== this.connection?.generationId) throw agyError('ZEUS_AGY_SESSION', 'Antigravity 连接已变化，请恢复会话后再发送。');
+    if (!binding || identity.runtimeInstanceId !== binding.connection.generationId) throw agyError('ZEUS_AGY_SESSION', 'Antigravity 连接已变化，请恢复会话后再发送。');
     return binding;
   }
 
-  /** 绑定官方会话 ID，ACP 会话不需要本地文件路径。 */
+  /** 保存官方原生身份，避免重启后把桌面端会话发给旧 CLI 目录。 */
   private bind(connection: AcpConnection, nativeSessionId: string, config: Record<string, unknown>): AgentSessionIdentity {
-    const identity = { agentKind: this.kind, runtimeInstanceId: connection.generationId, nativeSessionId, nativeSessionPath: null };
-    this.sessions.set(nativeSessionId, { identity, config, unfinished: new Map() });
+    const directory = connection.historyStore === 'antigravity' ? this.desktopHistoryDirectory : null;
+    const identity = {
+      agentKind: this.kind,
+      runtimeInstanceId: connection.generationId,
+      nativeSessionId,
+      nativeSessionPath: directory && isAntigravitySessionId(nativeSessionId) ? join(directory, `${nativeSessionId}.db`) : null,
+    };
+    this.sessions.set(nativeSessionId, { identity, connection, config, unfinished: new Map() });
     return identity;
   }
 
@@ -769,14 +825,15 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
 
   /** 处理实时文本、工具进度与官方权限请求。 */
   private onMessage(connection: AcpConnection, message: RpcMessage): void {
-    if (connection !== this.connection || !('method' in message)) return;
+    if (this.connections.get(connection.historyStore) !== connection || !('method' in message)) return;
     const params = record(message.params);
     let session = typeof params.sessionId === 'string' ? this.sessions.get(params.sessionId) : undefined;
+    if (session?.connection !== connection) session = undefined;
     if ('id' in message) {
       const form = message.method === 'elicitation/create';
       if (form && params.sessionId === undefined) {
         // 部分 agy 表单省略会话身份，只在同一进程内能唯一归属时交给用户。
-        const active = [...this.sessions.values()].filter((item) => item.run && !item.run.abort.signal.aborted);
+        const active = [...this.sessions.values()].filter((item) => item.connection === connection && item.run && !item.run.abort.signal.aborted);
         const owners = typeof params.toolCallId === 'string' ? active.filter((item) => item.run!.tools.has(params.toolCallId as string)) : [];
         session = owners.length === 1 ? owners[0] : active.length === 1 ? active[0] : undefined;
       }
@@ -908,7 +965,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
         const option = decision === 'accept' || decision === 'decline' ? options.get(decision) : undefined;
         if (option) result = selected(option);
       }
-      live = session.run === run && !run.abort.signal.aborted && connection === this.connection;
+      live = session.run === run && !run.abort.signal.aborted && this.connections.get(connection.historyStore) === connection;
     } catch (error) {
       if (!run.abort.signal.aborted) {
         const failure = error instanceof Error ? error : agyError('ZEUS_AGY_INTERACTION_FAILED', 'Antigravity 的交互请求未能处理。');
@@ -966,13 +1023,18 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
 
   /** 断开只结束原进程的会话，正在进行的请求保留结果未知。 */
   private onClose(connection: AcpConnection, error: Error): void {
-    if (this.connection !== connection) return;
-    this.connection = null;
-    if (this.catalog.status === 'ready') this.setAccountCatalog({ status: 'unavailable', models: [], message: error.message });
-    for (const session of this.sessions.values()) {
+    if (this.connections.get(connection.historyStore) !== connection) return;
+    this.connections.delete(connection.historyStore);
+    if (connection.historyStore === 'antigravity-cli' && this.catalog.status === 'ready') this.setAccountCatalog({ status: 'unavailable', models: [], message: error.message });
+    for (const [id, session] of this.sessions) {
+      if (session.connection !== connection) continue;
       this.finish(session, false, agyError('ZEUS_PROVIDER_WORKER_RESULT_UNKNOWN', 'Antigravity CLI 已断开，此轮结果待核对。'));
+      this.sessions.delete(id);
     }
-    this.sessions.clear();
+  }
+
+  private closeConnections(): void {
+    for (const connection of this.connections.values()) connection.close();
   }
 
   /** 按原生会话与轮次的稳定身份提交事件。 */
@@ -990,6 +1052,10 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
         createdAt: this.now(),
       });
   }
+}
+
+function isAntigravitySessionId(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu.test(value);
 }
 
 /** ACP 的输入和输出包含缓存与推理子项，只有明确收到的分类才标为已知。 */

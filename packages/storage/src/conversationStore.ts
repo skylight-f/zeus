@@ -1454,11 +1454,14 @@ export class ConversationRepository {
     return { ...conversation, messages: this.listMessages(conversation.id) };
   }
 
-  getByProviderThreadId(providerThreadId: string): ZeusConversationWithMessagesRecord | undefined {
+  getRecordByProviderThreadId(providerThreadId: string): ZeusConversationRecord | undefined {
     const row = this.db.get<DbConversationRow>(`SELECT ${selectConversationFields} FROM conversations WHERE provider_thread_id = ? AND archived = 0`, [providerThreadId]);
-    if (!row) return undefined;
-    const conversation = mapConversationRow(row);
-    return { ...conversation, messages: this.listMessages(conversation.id) };
+    return row ? mapConversationRow(row) : undefined;
+  }
+
+  getByProviderThreadId(providerThreadId: string): ZeusConversationWithMessagesRecord | undefined {
+    const conversation = this.getRecordByProviderThreadId(providerThreadId);
+    return conversation ? { ...conversation, messages: this.listMessages(conversation.id) } : undefined;
   }
 
   /** 历史线程文件迁移只读取主记录，避免在应用启动时加载全部会话正文。 */

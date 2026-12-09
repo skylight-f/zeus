@@ -19,7 +19,7 @@ interface ProviderActiveObserver {
 interface CodexProviderThreadAuthorityOptions {
   /** 当前宿主的完整工具目录，恢复时替换旧线程中已过期的目录。 */
   dynamicTools?: CodexDynamicToolSpec[];
-  manager: Pick<CodexAppServerManager, 'generationForThread' | 'readThread' | 'resumeThread'>;
+  manager: Pick<CodexAppServerManager, 'ensureOfficialThreadReady' | 'generationForThread' | 'readThread' | 'resumeThread'>;
   submissions: Pick<ConversationSubmissionRepository, 'listByConversation'>;
   runStates: Map<string, NativeConversationRunState>;
   /** 当前宿主的实际派发占用；持久状态本身不能证明发送流程仍在运行。 */
@@ -217,6 +217,7 @@ export function createCodexProviderThreadAuthorityApplication(options: CodexProv
   async function readAndProject(conversation: ZeusConversationWithMessagesRecord): Promise<ProviderThreadAuthority> {
     assertOpen();
     const providerThreadId = requireString(conversation.providerThreadId, 'provider thread id');
+    await options.manager.ensureOfficialThreadReady?.(providerThreadId);
     /** 在请求发出前固定来源实例，返回后再核对。 */
     const generationId = options.manager.generationForThread(providerThreadId) ?? options.readyGenerationId();
     // 派发门禁属于控制面读取，不能被同一 app-server 的慢过程投影反向阻塞。

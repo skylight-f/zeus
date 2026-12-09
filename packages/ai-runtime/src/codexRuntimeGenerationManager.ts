@@ -20,6 +20,7 @@ interface RuntimeEntry {
   commandPath: string;
   externalAgentHome: string | null;
   remoteControl: boolean;
+  officialHistory: boolean;
   capabilities: CodexCapabilitiesSnapshot;
   threads: Set<string>;
   activeTurns: Map<string, string>;
@@ -31,6 +32,7 @@ interface RuntimeEntry {
   unsubscribeRpcRetry: () => void;
   activationSequence: number;
   inFlightWrites: number;
+  releaseWhenIdle: boolean;
   closing: boolean;
   closePromise: Promise<void> | null;
 }
@@ -114,6 +116,7 @@ export function createCodexRuntimeGenerationManager(
   const externalImportListeners = new Set<(event: ExternalAgentImportEvent) => void>();
   const rpcRetryListeners = new Set<(event: CodexRpcRetryProgress) => void>();
   let activeEntry: RuntimeEntry | null = null;
+  let officialHistory: Parameters<NonNullable<CodexAppServerManager['configureOfficialHistory']>>[0] | undefined;
   let preparingForShutdown = false;
   let closePromise: Promise<void> | null = null;
   let activationChain: Promise<unknown> = Promise.resolve();
@@ -206,11 +209,13 @@ export function createCodexRuntimeGenerationManager(
     return state.generationId;
   }
 
-  function routeThread(threadId: string): RuntimeEntry {
-    const mapped = entriesByThread.get(threadId);
-    if (mapped && mapped.manager.getState().type !== 'closed') return mapped;
+  async function routeThread(threadId: string): Promise<RuntimeEntry> {
+    let mapped = entriesByThread.get(threadId);
+    if (mapped?.closing) await mapped.closePromise;
+    mapped = entriesByThread.get(threadId);
+    if (mapped && !mapped.closing && mapped.manager.getState().type !== 'closed') return mapped;
     if (mapped) entriesByThread.delete(threadId);
-    return requireActiveEntry();
+    return officialHistory?.ownsThread(threadId) ? ensureOfficialHistoryEntry() : requireActiveEntry();
   }
 
   function bindThread(entry: RuntimeEntry, threadId: string): void {
@@ -226,9 +231,10 @@ export function createCodexRuntimeGenerationManager(
       commandPath: string;
       externalAgentHome: string | null;
       remoteControl: boolean;
+      officialHistory: boolean;
     },
   ): boolean {
-    return entry.commandPath === input.commandPath && entry.externalAgentHome === input.externalAgentHome && entry.remoteControl === input.remoteControl;
+    return entry.commandPath === input.commandPath && entry.externalAgentHome === input.externalAgentHome && entry.remoteControl === input.remoteControl && entry.officialHistory === input.officialHistory;
   }
 
   function entryMatchesRuntime(
@@ -237,6 +243,7 @@ export function createCodexRuntimeGenerationManager(
       commandPath: string;
       externalAgentHome: string | null;
       remoteControl: boolean;
+      officialHistory: boolean;
     },
   ): boolean {
     return !entry.closing && entry.manager.getState().type !== 'closed' && sameRuntimeIdentity(entry, input);
@@ -285,7 +292,8 @@ export function createCodexRuntimeGenerationManager(
   }
 
   /** 线程只认仍在运行的同身份实例；没有可用实例时才激活新世代，避免同名线程落在两个进程上。 */
-  function acquireRuntimeForThread(): Promise<RuntimeLease> {
+  function acquireRuntimeForThread(useOfficialHistory = false): Promise<RuntimeLease> {
+    if (useOfficialHistory) return ensureOfficialHistoryEntry().then(retainEntry);
     const acquisition = activationChain.then(async () => {
       const current = requireActiveEntry();
       await activate({
@@ -310,7 +318,7 @@ export function createCodexRuntimeGenerationManager(
       return { lease: retainEntry(mapped), needsResume: false };
     }
     if (mapped) entriesByThread.delete(threadId);
-    return { lease: await acquireRuntimeForThread(), needsResume: true };
+    return { lease: await acquireRuntimeForThread(officialHistory?.ownsThread(threadId)), needsResume: true };
   }
 
   function withThreadOwner<T>(threadId: string, cwd: string | undefined, operation: (entry: RuntimeEntry) => Promise<T>): Promise<T> {
@@ -349,6 +357,8 @@ export function createCodexRuntimeGenerationManager(
     if (entry === activeEntry && (event.method === 'account/updated' || event.method === 'account/login/completed')) scheduleModelCatalogRefresh(100);
     const params = isRecord(event.params) ? event.params : {};
     const threadId = typeof params.threadId === 'string' ? params.threadId : null;
+    const releasesOfficialWriter =
+      entry.officialHistory && Boolean(threadId) && (event.method === 'turn/completed' || event.method === 'thread/goal/cleared' || (event.method === 'thread/goal/updated' && isRecord(params.goal) && params.goal.status !== 'active'));
     if (threadId) bindThread(entry, threadId);
     if (event.method === 'turn/started' && threadId) {
       const turn = isRecord(params.turn) ? params.turn : {};
@@ -402,7 +412,14 @@ export function createCodexRuntimeGenerationManager(
         // 单个消费者异常不能中断其他世代的事件转发。
       }
     }
-    if (pendingDeliveries.length > 0) return Promise.allSettled(pendingDeliveries).then(() => undefined);
+    const releaseOfficialWriter = () => {
+      if (!releasesOfficialWriter) return;
+      // 正式客户端接续需要原生 writer 锁；终态事件先投影，再释放空闲连接。
+      entry.releaseWhenIdle = true;
+      void tryDrain(entry).catch(() => undefined);
+    };
+    if (pendingDeliveries.length > 0) return Promise.allSettled(pendingDeliveries).then(releaseOfficialWriter);
+    releaseOfficialWriter();
   }
 
   function forwardExternalImport(event: ExternalAgentImportEvent): void {
@@ -426,7 +443,7 @@ export function createCodexRuntimeGenerationManager(
   }
 
   /** 按当前配置复用或建立运行实例，启动失败不改变已请求的接管模式。 */
-  async function activate(input: CodexRuntimeActivationInput, forceFreshGeneration = false): Promise<CodexCapabilitiesSnapshot> {
+  async function activate(input: CodexRuntimeActivationInput, forceFreshGeneration = false, officialHome?: string): Promise<RuntimeEntry> {
     if (preparingForShutdown) throw managerError('ZEUS_CODEX_CLOSED', 'Codex runtime generation manager is closing.');
     // 启动回执失败时 daemon 仍可能持有线程；后续省略配置的恢复必须沿用同一传输，不能另起 stdio writer。
     if (input.remoteControl === true) remoteControlEnabled = true;
@@ -438,6 +455,7 @@ export function createCodexRuntimeGenerationManager(
       commandPath: input.commandPath,
       externalAgentHome: requestedHome,
       remoteControl: requestedRemoteControl,
+      officialHistory: Boolean(officialHome),
     };
     let reusable = forceFreshGeneration
       ? null
@@ -456,8 +474,8 @@ export function createCodexRuntimeGenerationManager(
       const capabilities = await reusable.manager.ensureReady(normalizedInput);
       reusable.capabilities = capabilities;
       rememberGeneration(reusable, capabilities.generationId);
-      promoteEntry(reusable, requestedRemoteControl);
-      return capabilities;
+      if (!officialHome) promoteEntry(reusable, requestedRemoteControl);
+      return reusable;
     }
 
     /** 每个新运行实例只解析一次终端路径；版本与实际启动使用相同环境。 */
@@ -466,10 +484,11 @@ export function createCodexRuntimeGenerationManager(
     /** 版本必须来自实际使用的程序，不让 Finder 缺少 PATH 造成版本证据丢失。 */
     const providerVersionFallback = await (options.providerVersionProbe ? options.providerVersionProbe(input.commandPath) : probeCodexProviderVersion(input.commandPath, runtimeEnvironment));
     if (preparingForShutdown) throw managerError('ZEUS_CODEX_CLOSED', 'Codex runtime generation manager is closing.');
-    const appServerFlags = [...nodeReplToolRuntimeFlags(options.codexHome, options.toolRuntimeCodexHome)];
+    const codexHome = officialHome ?? options.codexHome;
+    const appServerFlags = [...nodeReplToolRuntimeFlags(codexHome, options.toolRuntimeCodexHome)];
     const manager = createCodexAppServerManager({
       ...(options.accountFingerprintSalt ? { accountFingerprintSalt: options.accountFingerprintSalt } : {}),
-      ...(options.codexHome ? { codexHome: options.codexHome } : {}),
+      ...(codexHome ? { codexHome } : {}),
       runtimeEnvironment,
       ...(appServerFlags.length > 0 ? { appServerFlags } : {}),
       providerVersionFallback,
@@ -480,6 +499,7 @@ export function createCodexRuntimeGenerationManager(
       commandPath: input.commandPath,
       externalAgentHome: requestedHome,
       remoteControl: requestedRemoteControl,
+      officialHistory: Boolean(officialHome),
       capabilities: {
         generationId: '',
         initializedAt: '',
@@ -505,6 +525,7 @@ export function createCodexRuntimeGenerationManager(
       unsubscribeRpcRetry: () => undefined,
       activationSequence: 0,
       inFlightWrites: 0,
+      releaseWhenIdle: false,
       closing: false,
       closePromise: null,
     };
@@ -517,8 +538,8 @@ export function createCodexRuntimeGenerationManager(
       provisional.capabilities = capabilities;
       rememberGeneration(provisional, capabilities.generationId);
       if (requestedRemoteControl) await manager.enableRemoteControl();
-      promoteEntry(provisional, requestedRemoteControl);
-      return capabilities;
+      if (!officialHome) promoteEntry(provisional, requestedRemoteControl);
+      return provisional;
     } catch (error) {
       provisional.unsubscribe();
       provisional.unsubscribeExternalImport();
@@ -529,10 +550,23 @@ export function createCodexRuntimeGenerationManager(
     }
   }
 
+  /** 复用正式客户端的存储与协议版本，Zeus 受管目录继续服务原有会话。 */
+  function ensureOfficialHistoryEntry(): Promise<RuntimeEntry> {
+    const history = officialHistory;
+    if (!history) return Promise.reject(managerError('ZEUS_CODEX_NOT_READY', '官方 Codex 会话库不可用。'));
+    const activation = activationChain.then(() => activate({ commandPath: history.commandPath(), remoteControl: false }, false, history.home));
+    activationChain = activation.catch(() => undefined);
+    return activation;
+  }
+
+  function usesOfficialHistoryForNewThread(input: { ephemeral?: boolean }): boolean {
+    return Boolean(officialHistory) && !input.ephemeral && !remoteControlEnabled;
+  }
+
   async function tryDrain(entry: RuntimeEntry): Promise<void> {
     /** 排队更新优先取得刚释放的空闲窗口；活动目标仍可在终态前继续运行。 */
     acquireQueuedMaintenanceIfIdle();
-    if (entry === activeEntry || entry.inFlightWrites > 0 || entry.activeTurns.size > 0 || entry.activeGoals.size > 0 || entry.pendingRequests.size > 0) return;
+    if (entry === activeEntry || (entry.officialHistory && !entry.releaseWhenIdle) || entry.inFlightWrites > 0 || entry.activeTurns.size > 0 || entry.activeGoals.size > 0 || entry.pendingRequests.size > 0) return;
     if (entry.closePromise) return entry.closePromise;
     entry.closing = true;
     entry.closePromise = (async () => {
@@ -556,7 +590,7 @@ export function createCodexRuntimeGenerationManager(
 
   /** 把世代切换串到唯一激活链，避免并发启动覆盖当前运行身份。 */
   function appendActivation(input: CodexRuntimeActivationInput, forceFreshGeneration = false): Promise<CodexCapabilitiesSnapshot> {
-    const activation = activationChain.then(() => activate(input, forceFreshGeneration));
+    const activation = activationChain.then(async () => (await activate(input, forceFreshGeneration)).capabilities);
     activationChain = activation.catch(() => undefined);
     return activation;
   }
@@ -574,6 +608,16 @@ export function createCodexRuntimeGenerationManager(
   }
 
   return {
+    configureOfficialHistory(history) {
+      officialHistory = history;
+    },
+    async ensureOfficialThreadReady(threadId) {
+      if (!(entriesByThread.get(threadId)?.officialHistory || officialHistory?.ownsThread(threadId))) return null;
+      return entryGeneration(await ensureOfficialHistoryEntry());
+    },
+    async ensureOfficialThreadStartReady(input) {
+      return usesOfficialHistoryForNewThread(input) ? entryGeneration(await ensureOfficialHistoryEntry()) : null;
+    },
     /** 主动目录读取沿用当前连接，不切换正在执行任务的运行身份。 */
     refreshModels() {
       return requireActiveEntry().manager.refreshModels();
@@ -618,7 +662,7 @@ export function createCodexRuntimeGenerationManager(
       await requireActiveEntry().manager.cancelChatGptLogin(input);
     },
     async startThread(input) {
-      const lease = await acquireRuntimeForThread();
+      const lease = await acquireRuntimeForThread(usesOfficialHistoryForNewThread(input));
       try {
         const thread = await lease.entry.manager.startThread(input);
         bindThread(lease.entry, thread.id);
@@ -649,7 +693,7 @@ export function createCodexRuntimeGenerationManager(
       });
     },
     async unarchiveThread(input) {
-      const active = requireActiveEntry();
+      const active = await routeThread(input.threadId);
       const previous = entriesByThread.get(input.threadId);
       const thread = await active.manager.unarchiveThread(input);
       bindThread(active, thread.id);
@@ -658,7 +702,7 @@ export function createCodexRuntimeGenerationManager(
       return thread;
     },
     async readThread(input) {
-      return routeThread(input.threadId).manager.readThread(input);
+      return (await routeThread(input.threadId)).manager.readThread(input);
     },
     async sampleThread(input) {
       /** 只能租用已加载实例，不能通过会话恢复路径新建连接或恢复父线程。 */
@@ -675,14 +719,14 @@ export function createCodexRuntimeGenerationManager(
     /** 历史查询只能补充本实例已加载的线程，不能迁移现有写入归属。 */
     async listThreads(input) {
       const routeId = input.ancestorThreadId ?? input.parentThreadId;
-      const entry = routeId ? routeThread(routeId) : requireActiveEntry();
+      const entry = routeId ? await routeThread(routeId) : requireActiveEntry();
       const page = await entry.manager.listThreads(input);
       // 历史列表不代表写入所有权；只补充本实例已加载且尚未绑定的线程，保留其他实例的现有归属。
       for (const thread of page.data) if (!entriesByThread.has(thread.id) && thread.status && thread.status.type !== 'notLoaded') bindThread(entry, thread.id);
       return page;
     },
     async readThreadGoal(input) {
-      return routeThread(input.threadId).manager.readThreadGoal(input);
+      return (await routeThread(input.threadId)).manager.readThreadGoal(input);
     },
     async setThreadGoal(input) {
       return withThreadOwner(input.threadId, undefined, async (entry) => {
@@ -700,11 +744,11 @@ export function createCodexRuntimeGenerationManager(
       });
     },
     async listThreadTurns(input) {
-      return routeThread(input.threadId).manager.listThreadTurns(input);
+      return (await routeThread(input.threadId)).manager.listThreadTurns(input);
     },
     /** 正文分页始终交给该线程所属实例，不能读取另一连接的同名线程。 */
     async listThreadItems(input) {
-      return routeThread(input.threadId).manager.listThreadItems(input);
+      return (await routeThread(input.threadId)).manager.listThreadItems(input);
     },
     async listSkills(input) {
       return requireActiveEntry().manager.listSkills(input);
@@ -726,10 +770,10 @@ export function createCodexRuntimeGenerationManager(
       });
     },
     async steerTurn(input) {
-      return routeThread(input.threadId).manager.steerTurn(input);
+      return (await routeThread(input.threadId)).manager.steerTurn(input);
     },
     async interruptTurn(input) {
-      return routeThread(input.threadId).manager.interruptTurn(input);
+      return (await routeThread(input.threadId)).manager.interruptTurn(input);
     },
     async respondToServerRequest(input: CodexServerRequestResponse) {
       const entry = entryForGeneration(input.generationId);
@@ -815,7 +859,7 @@ export function createCodexRuntimeGenerationManager(
       return null;
     },
     generationForThread(threadId) {
-      const entry = entriesByThread.get(threadId) ?? activeEntry;
+      const entry = entriesByThread.get(threadId) ?? (officialHistory?.ownsThread(threadId) ? [...entries].find((candidate) => candidate.officialHistory) : activeEntry);
       return entry ? entryGeneration(entry) : null;
     },
     listRuntimeGenerations() {

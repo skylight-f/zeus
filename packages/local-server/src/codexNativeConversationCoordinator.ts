@@ -2943,24 +2943,28 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
       });
       assertOpen();
       await Promise.all(
-        requestedConversationIds.map((conversationId) => {
-          if (reconciledConversationGenerations.get(conversationId) === capabilities.generationId) return;
+        requestedConversationIds.map(async (conversationId) => {
+          const threadId = options.conversations.getRecordById(conversationId)?.providerThreadId;
+          const officialGenerationId = threadId ? await options.manager.ensureOfficialThreadReady?.(threadId) : null;
+          const generationId = officialGenerationId ?? capabilities.generationId;
+          const currentGeneration = () => (officialGenerationId && threadId ? options.manager.generationForThread(threadId) : readyGenerationId());
+          if (reconciledConversationGenerations.get(conversationId) === generationId) return;
           /** 只有同一会话、同一实例的在途检查可以共享。 */
           const existing = generationReconciliations.get(conversationId);
-          if (existing?.generationId === capabilities.generationId) return existing.promise;
+          if (existing?.generationId === generationId) return existing.promise;
           /** 旧实例的迟到清理不能移除新实例的恢复工作。 */
           const promise = Promise.resolve()
-            .then(() => reconcileBoundConversations(capabilities.generationId, new Set([conversationId])))
+            .then(() => reconcileBoundConversations(generationId, new Set([conversationId]), currentGeneration))
             .then(() => {
               assertOpen();
-              if (readyGenerationId() === capabilities.generationId) reconciledConversationGenerations.set(conversationId, capabilities.generationId);
+              if (currentGeneration() === generationId) reconciledConversationGenerations.set(conversationId, generationId);
             })
             .finally(() => {
               if (generationReconciliations.get(conversationId)?.promise !== promise) return;
               generationReconciliations.delete(conversationId);
               if (!closing && !closed) options.broadcast('conversation.queue.changed', { conversationId, queueDispatchRequested: false });
             });
-          generationReconciliations.set(conversationId, { generationId: capabilities.generationId, promise });
+          generationReconciliations.set(conversationId, { generationId, promise });
           options.broadcast('conversation.queue.changed', { conversationId, queueDispatchRequested: false });
           return promise;
         }),
@@ -2976,7 +2980,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     return !closing && !closed && (generationReconciliations.has(conversationId) || restoringArchivedConversations.has(conversationId) || providerThreadAuthority.isRecovering(conversationId));
   }
 
-  async function reconcileBoundConversations(generationId: string, requestedConversationIds: ReadonlySet<string>): Promise<void> {
+  async function reconcileBoundConversations(generationId: string, requestedConversationIds: ReadonlySet<string>, currentGeneration: () => string | null): Promise<void> {
     assertOpen();
     const boundConversations = options.conversations.listNativeBoundRecords('codex');
     const boundConversationIds = new Set(boundConversations.map((conversation) => conversation.id));
@@ -2989,24 +2993,24 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
       try {
         await interactionRecovery.recoverStaleInteractionRequests(conversation.id, generationId);
         assertOpen();
-        if (readyGenerationId() !== generationId) return;
+        if (currentGeneration() !== generationId) return;
         await ensureConversationExecutionContext(conversation.id, 'reconcile');
         assertOpen();
-        if (readyGenerationId() !== generationId) return;
+        if (currentGeneration() !== generationId) return;
         const contextual = options.submissions.listByConversation(conversation.id).find((submission) => isRecord(parseJsonRecord(submission.inputJson).context));
         if (contextual && !contexts.has(conversation.id)) contexts.set(conversation.id, contextFromSubmission(contextual));
         const context = contexts.get(conversation.id) ?? contextFromConversation(conversation);
         contexts.set(conversation.id, context);
         await providerThreadAuthority.inspect(conversation, context);
         assertOpen();
-        if (readyGenerationId() !== generationId) return;
+        if (currentGeneration() !== generationId) return;
         await externalAnswerRecovery.recoverAll(requireConversation(conversation.id));
         assertOpen();
-        if (readyGenerationId() !== generationId) return;
+        if (currentGeneration() !== generationId) return;
         restoreRecoverableInteractionState(conversation.id);
       } catch (error) {
         if (closing || closed) throw error;
-        if (readyGenerationId() !== generationId) return;
+        if (currentGeneration() !== generationId) return;
         const providerArchived = isProviderThreadArchivedError(error);
         const recoveryPaused = providerArchived ? (markConversationProviderArchived(conversation.id, error), true) : markConversationRecoveryRequired(conversation.id, error);
         options.broadcast(providerArchived ? 'conversation.thread.archived' : recoveryPaused ? 'conversation.native.recovery_failed' : 'conversation.warning.changed', {
@@ -3263,7 +3267,16 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     turns: options.turns,
     getConversation: (conversationId) => options.conversations.getById(conversationId),
     reconcileOutcomeUnknownSwitches: options.reconcileOutcomeUnknownSwitches,
-    ensureGenerationReconciled,
+    async ensureGenerationReconciled(conversationIds) {
+      const managedConversationIds = [];
+      for (const conversationId of conversationIds) {
+        const threadId = options.conversations.getRecordById(conversationId)?.providerThreadId;
+        // 官方会话空闲时同步历史只需读连接，不能为轮询重新接管写入锁。
+        if (threadId && (await options.manager.ensureOfficialThreadReady?.(threadId))) continue;
+        managedConversationIds.push(conversationId);
+      }
+      await ensureGenerationReconciled(managedConversationIds);
+    },
     reconcile: (conversation) => enqueueProviderTurnReconciliation(conversation, { priority: 'control' }),
     persist,
   });

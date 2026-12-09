@@ -319,7 +319,8 @@ export function createCodexNativeDispatchPipeline(dependencies: CodexNativeDispa
       segmentLifecycle?.bindCommandDelivery({ outboxId: preparedDelivery.outbox.id, providerId: 'codex' });
       runStates.set(conversation.id, { type: 'dispatching', submissionId: submission.id });
       let providerThreadId = retryProviderThreadId ?? (segmentLifecycle?.requiresNewSegment ? null : conversation.providerThreadId);
-      commandProviderGenerationId = providerThreadId ? options.manager.generationForThread(providerThreadId) : readyGenerationId();
+      const officialStartGenerationId = providerThreadId ? null : await options.manager.ensureOfficialThreadStartReady?.({ ephemeral: context.ephemeral });
+      commandProviderGenerationId = providerThreadId ? options.manager.generationForThread(providerThreadId) : (officialStartGenerationId ?? readyGenerationId());
       if (!providerThreadId && !commandProviderGenerationId) {
         commandProviderGenerationId = (
           await measureDispatchPhase(conversation.id, submission.id, 'runtime_ready', () => options.manager.ensureReady({ commandPath: commandPath(), ...(options.externalAgentHome ? { externalAgentHome: options.externalAgentHome } : {}) }))

@@ -623,6 +623,7 @@ export async function startOwnedDesktopLocalServer(options: StartDesktopLocalSer
   const dbPath = dataLayout.database;
   const configPath = dataLayout.localConfig;
   const restartDelayMs = 1_000;
+  const shareDesktopHistory = process.platform === 'darwin' && options.dataRootIdentity.profile === 'production' && !options.readOnlyValidation;
   // 内嵌 Local Server 不再经过独立宿主的 spawn 环境，必须让所有运行世代固定使用 Zeus 的 Codex Home。
   const codexAppServerManager = options.readOnlyValidation
     ? createReadOnlyValidationCodexManager()
@@ -693,6 +694,8 @@ export async function startOwnedDesktopLocalServer(options: StartDesktopLocalSer
       codexLegacyImportRoot: options.codexLegacyImportRoot,
       codexHome: options.codexHome,
       codexConfigImportSourceRoot: options.codexConfigImportSourceRoot,
+      shareAntigravityDesktopHistory: shareDesktopHistory,
+      ...(shareDesktopHistory ? { codexDesktopHistoryHome: join(homedir(), '.codex') } : {}),
       releaseUpdateManifestUrl: options.releaseUpdateManifestUrl,
       allowUntrustedReleaseUpdateTest: options.allowUntrustedReleaseUpdateTest,
       taskAttachmentRoot: options.taskAttachmentRoot,

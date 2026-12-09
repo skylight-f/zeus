@@ -1341,7 +1341,7 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
         )
       : null;
     const providerMetadata = { ...piPluginMetadata(pluginPreparation), zeusSkills: skillCatalog };
-    if (runtimeKind === 'antigravity' && context && driver.getRuntimeHealth().generationId !== context.session.runtimeInstanceId) {
+    if (context && antigravityDriver?.needsSessionReload(context.session)) {
       contexts.delete(context.session.nativeSessionId);
       context = undefined;
     }

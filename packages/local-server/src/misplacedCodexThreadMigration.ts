@@ -62,6 +62,19 @@ class ThreadMigrationSkipError extends Error {
   }
 }
 
+/** 按原生 ID 核验并复制原始 Codex 历史，目标已存在时只接纳字节一致的文件。 */
+export async function copyCodexThreadRollout(input: { sourcePath: string; sourceRoot: string; targetRoot: string; providerThreadId: string }): Promise<{ targetPath: string; result: 'copied' | 'existing'; sha256: string }> {
+  const sourceRoot = await realpath(input.sourceRoot);
+  const targetRoot = await realpath(input.targetRoot);
+  if (sourceRoot === targetRoot) throw new ThreadMigrationSkipError('target_aliases_source');
+  const source = await verifySourceFile(input.sourcePath, sourceRoot, input.providerThreadId);
+  const candidate = join(targetRoot, relative(sourceRoot, source.path));
+  const targetDirectory = await prepareTargetDirectory(candidate, targetRoot);
+  const targetPath = join(targetDirectory, basename(candidate));
+  const migrated = await copyOrAdoptThreadFile({ sourcePath: source.path, sourceSnapshot: source.snapshot, targetPath, providerThreadId: input.providerThreadId });
+  return { targetPath, ...migrated };
+}
+
 /**
  * 旧运行时曾把 Zeus 会话写入默认 Codex Home。这里只迁移数据库已经持久化的精确文件，
  * 不扫描目录猜测线程，也不移动或删除源文件。

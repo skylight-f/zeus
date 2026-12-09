@@ -543,6 +543,11 @@ export interface CodexThreadSampleResult {
 }
 
 export interface CodexAppServerManager {
+  /** 仅正式桌面宿主提供官方会话库；管理、安装和账号操作仍归各自宿主。 */
+  configureOfficialHistory?(history: { home: string; commandPath(): string; ownsThread(threadId: string): boolean }): void;
+  ensureOfficialThreadReady?(threadId: string): Promise<string | null>;
+  /** 在首轮预算和回执生成前取得实际承载新线程的世代。 */
+  ensureOfficialThreadStartReady?(input: Pick<CodexThreadStartInput, 'ephemeral'>): Promise<string | null>;
   ensureReady(input: CodexRuntimeActivationInput): Promise<CodexCapabilitiesSnapshot>;
   /** 在运行身份不变时也激活新世代；多世代管理器保留旧活动轮次并让其自然排空。 */
   activateFreshGeneration?(input: CodexRuntimeActivationInput): Promise<CodexCapabilitiesSnapshot>;

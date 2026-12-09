@@ -131,7 +131,7 @@ import { type TelegramMessageSender, type TelegramPollingService, type TelegramU
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { createHash, randomUUID } from 'node:crypto';
 import { accessSync, appendFileSync, closeSync, existsSync, constants as fsConstants, mkdirSync, openSync, readSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import type { BrowserAutomationPort } from './browserAutomation.js';
 import { createCodexConfigImportService } from './codexConfigImportService.js';
@@ -318,6 +318,9 @@ export interface CreateLocalServerOptions {
   codexLegacyImportRoot?: string;
   codexHome?: string;
   codexConfigImportSourceRoot?: string;
+  /** 新 Antigravity 会话使用已初始化的 Google 桌面端会话目录。 */
+  shareAntigravityDesktopHistory?: boolean;
+  codexDesktopHistoryHome?: string;
   releaseUpdateManifestUrl?: string;
   allowUntrustedReleaseUpdateTest?: boolean;
   /** Electron Main 管理的任务附件目录；只允许服务端从任务记录引用。 */
@@ -1629,6 +1632,7 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
         runtimeKind === 'antigravity'
           ? {
               agentRulesDirectory: dataLayout.agentRules,
+              shareDesktopHistory: options.shareAntigravityDesktopHistory,
               onAccountCatalogChanged: () => publishRealtimeEvent('antigravity.models.changed', {}),
             }
           : undefined,
@@ -1811,7 +1815,9 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
         return realpathSync(configuredCodexHome);
       })()
     : undefined;
-  if (codexNativeEnabled && codexHome && options.codexConfigImportSourceRoot) {
+  const officialCodexHome = !readOnlyValidation && codexNativeEnabled ? options.codexDesktopHistoryHome : undefined;
+  const officialCodexHistoryAvailable = officialCodexHome && existsSync(join(officialCodexHome, 'sessions'));
+  if (codexNativeEnabled && codexHome && options.codexConfigImportSourceRoot && !officialCodexHome) {
     try {
       const migration = await migrateMisplacedCodexThreadRollouts({
         db,
@@ -2137,6 +2143,18 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
       ...(codexHome ? { codexHome } : {}),
       toolRuntimeCodexHome: dataLayout.codexToolRuntimeHome,
     });
+  if (officialCodexHome && officialCodexHistoryAvailable) {
+    const home = realpathSync(officialCodexHome);
+    const threadRoots = [join(home, 'sessions') + sep, join(home, 'archived_sessions') + sep];
+    codexAppServerManager.configureOfficialHistory?.({
+      home,
+      commandPath: currentCodexRuntimeCommandPath,
+      ownsThread(threadId) {
+        const path = conversationExecution.segmentByNativeSession(threadId)?.nativeSessionPath ?? conversations.getRecordByProviderThreadId(threadId)?.providerThreadPath;
+        return typeof path === 'string' && isAbsolute(path) && threadRoots.some((root) => resolve(path).startsWith(root));
+      },
+    });
+  }
   const codexPublicCommands = new CodexPublicCommandApplicationService({
     db,
     deliveries: commandDeliveries,
