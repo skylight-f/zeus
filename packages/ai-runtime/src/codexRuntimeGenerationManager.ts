@@ -357,8 +357,9 @@ export function createCodexRuntimeGenerationManager(
     if (entry === activeEntry && (event.method === 'account/updated' || event.method === 'account/login/completed')) scheduleModelCatalogRefresh(100);
     const params = isRecord(event.params) ? event.params : {};
     const threadId = typeof params.threadId === 'string' ? params.threadId : null;
-    const releasesOfficialWriter =
-      entry.officialHistory && Boolean(threadId) && (event.method === 'turn/completed' || event.method === 'thread/goal/cleared' || (event.method === 'thread/goal/updated' && isRecord(params.goal) && params.goal.status !== 'active'));
+    // thread/resume 会为没有目标的线程发送 goal/cleared。只有实际活动目标结束才释放 writer。
+    const endedActiveGoal = threadId && entry.activeGoals.has(threadId) && (event.method === 'thread/goal/cleared' || (event.method === 'thread/goal/updated' && isRecord(params.goal) && params.goal.status !== 'active'));
+    const releasesOfficialWriter = entry.officialHistory && Boolean(threadId) && (event.method === 'turn/completed' || endedActiveGoal);
     if (threadId) bindThread(entry, threadId);
     if (event.method === 'turn/started' && threadId) {
       const turn = isRecord(params.turn) ? params.turn : {};
