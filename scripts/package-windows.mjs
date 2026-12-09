@@ -75,7 +75,7 @@ await run(
   root,
   { ASTRA_VERIFY_INSTALLER: join(output, installerName), ASTRA_VERIFY_APP: unpacked },
 );
-await generateReleaseManifest({ version: manifest.version, platform: 'win32', distDir: output, outputPath: join(output, `astra-release-manifest-win32-${arch}.json`), signed: requireSignature });
+await generateReleaseManifest({ version: manifest.version, platform: 'win32', distDir: output, outputPath: join(output, `zeus-release-manifest-win32-${arch}.json`), signed: requireSignature });
 /** 在最终安装器签名和校验完成后保存对应定位文件。 */
 const symbols = await archivePackageSymbols({ asarPath, outputRoot: output, platform: 'win32', arch, variant: 'release', expectedAppVersion: manifest.version, installerPaths: [join(output, installerName)] });
 console.log(`Astra 定位文件已归档：${symbols}`);

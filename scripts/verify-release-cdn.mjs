@@ -61,7 +61,7 @@ async function prepareCandidate(candidateVersion = version) {
       });
     }
     const manifest = JSON.parse(renderReleaseManifest({ version: candidateVersion, platform, sourceCommit, artifacts, publishedAt: '2026-11-11T00:00:00.000Z', signed: false, notarized: false }));
-    await writeFile(join(directory, platform === 'win32' ? 'astra-release-manifest-win32.json' : 'astra-release-manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+    await writeFile(join(directory, platform === 'win32' ? 'zeus-release-manifest-win32.json' : 'zeus-release-manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
     manifests[platform] = manifest;
   }
   return manifests;
@@ -137,7 +137,7 @@ try {
   /** 两处独立运行边界必须使用同一官方地址。 */
   assert.equal(releaseDownloadBaseUrl, releaseCdnBaseUrl);
   assert.throws(() => releaseCdnConfiguration({}), /配置缺失/u);
-  assert.equal(isTrustedReleaseResponseUrl(new URL(`${releaseCdnBaseUrl}/updates/astra-release-manifest.json`)), true);
+  assert.equal(isTrustedReleaseResponseUrl(new URL(`${releaseCdnBaseUrl}/updates/zeus-release-manifest.json`)), true);
   for (const url of [
     'https://zeus-download.hyphatech.cn.evil.example/astra/releases/a',
     'https://user:secret@astra-download.hyphatech.cn/astra/updates/a',
@@ -331,11 +331,11 @@ try {
     distribution.writes.some((key) => key.startsWith('astra/updates/')),
     false,
   );
-  await verifyPublicCdnManifest(manifest, 'astra-release-manifest.json', distribution.request);
-  await assert.rejects(() => verifyPublicCdnManifest(manifest, 'astra-release-manifest.json', distribution.request, true), /不可用/u);
+  await verifyPublicCdnManifest(manifest, 'zeus-release-manifest.json', distribution.request);
+  await assert.rejects(() => verifyPublicCdnManifest(manifest, 'zeus-release-manifest.json', distribution.request, true), /不可用/u);
   const activated = await publishReleaseCdn({ ...publication, activate: true }, distribution.execute, distribution.request);
   assert.deepEqual(activated.activated, ['darwin', 'win32']);
-  await verifyPublicCdnManifest(manifest, 'astra-release-manifest.json', distribution.request, true);
+  await verifyPublicCdnManifest(manifest, 'zeus-release-manifest.json', distribution.request, true);
   /** 三个固定入口必须返回对应平台制品，并保留实际版本文件名。 */
   for (const [platform, arch, key] of [
     ['darwin', 'arm64', 'astra/updates/Astra-arm64.dmg'],
@@ -370,7 +370,7 @@ try {
   await publishReleaseCdn(publication, distribution.execute, distribution.request);
   await publishReleaseCdn({ ...publication, activate: true }, distribution.execute, distribution.request);
   assert.equal(distribution.writes.length, writes);
-  assert.equal(JSON.parse(await readFile(join(directory, 'astra-release-manifest.json'), 'utf8')).artifacts[0].downloadUrl, artifact.downloadUrl);
+  assert.equal(JSON.parse(await readFile(join(directory, 'zeus-release-manifest.json'), 'utf8')).artifacts[0].downloadUrl, artifact.downloadUrl);
   /** 旧版本补发不会覆盖已有较新的稳定指针。 */
   distribution.state.githubVersion = '1.10.0';
   assert.deepEqual((await publishReleaseCdn({ ...publication, activate: true }, distribution.execute, distribution.request)).activated, []);
@@ -384,7 +384,7 @@ try {
     [...distribution.objects].filter(([key]) => key.startsWith('astra/updates/')).map(([key, object]) => [key, digest(object.bytes)]),
     previous,
   );
-  await assert.rejects(() => verifyPublicCdnManifest(nextManifests.darwin, 'astra-release-manifest.json', distribution.request, true), /候选不一致/u);
+  await assert.rejects(() => verifyPublicCdnManifest(nextManifests.darwin, 'zeus-release-manifest.json', distribution.request, true), /候选不一致/u);
   /** 权限故障不能当作不存在后创建或覆盖对象。 */
   distribution.state.denyHead = true;
   const previousWrites = distribution.writes.length;

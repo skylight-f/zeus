@@ -62,7 +62,7 @@ async function main() {
 
   const architecture = process.arch === 'x64' ? 'x64' : 'arm64';
   const dmgPath = join(releaseOutputDirectory, `${distributionArtifactPrefix}-${expectedVersion}-${architecture}.dmg`);
-  const manifestPath = join(releaseOutputDirectory, 'astra-release-manifest.json');
+  const manifestPath = join(releaseOutputDirectory, 'zeus-release-manifest.json');
   const generatedCaskPath = join(releaseOutputDirectory, 'homebrew', 'astra.rb');
   const appPath = join(releaseOutputDirectory, architecture === 'arm64' ? 'mac-arm64' : 'mac', `${distributionAppName}.app`);
 

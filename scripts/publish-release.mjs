@@ -313,7 +313,7 @@ export async function verifyPublishedRelease(input) {
   if (actualNotes !== expectedNotes) throw new Error('GitHub Release notes 与标签候选的仓库 Release notes 不一致。');
 
   const expectedDmgName = `${distributionArtifactPrefix}-${input.releaseVersion}-arm64.dmg`;
-  const expectedAssets = new Set([expectedDmgName, 'astra-release-manifest.json']);
+  const expectedAssets = new Set([expectedDmgName, 'zeus-release-manifest.json']);
   const actualAssets = input.release.data.assets ?? [];
   const actualAssetNames = new Set(actualAssets.map((asset) => asset.name));
   if (actualAssetNames.size !== expectedAssets.size || [...expectedAssets].some((name) => !actualAssetNames.has(name))) {
@@ -321,7 +321,7 @@ export async function verifyPublishedRelease(input) {
   }
 
   const dmgAsset = actualAssets.find((asset) => asset.name === expectedDmgName);
-  const manifestAsset = actualAssets.find((asset) => asset.name === 'astra-release-manifest.json');
+  const manifestAsset = actualAssets.find((asset) => asset.name === 'zeus-release-manifest.json');
   if (!/^sha256:[a-f0-9]{64}$/u.test(dmgAsset?.digest ?? '') || !Number.isInteger(dmgAsset?.size) || dmgAsset.size <= 0) {
     throw new Error('GitHub DMG 资产缺少可信的服务端 SHA-256 或字节数。');
   }
@@ -331,8 +331,8 @@ export async function verifyPublishedRelease(input) {
 
   const downloadDirectory = mkdtempSync(join(tmpdir(), `astra-release-public-${input.releaseVersion}-`));
   try {
-    downloadReleaseAsset(input.tag, 'astra-release-manifest.json', downloadDirectory, publicVerificationReadOptions(input));
-    const manifestPath = join(downloadDirectory, 'astra-release-manifest.json');
+    downloadReleaseAsset(input.tag, 'zeus-release-manifest.json', downloadDirectory, publicVerificationReadOptions(input));
+    const manifestPath = join(downloadDirectory, 'zeus-release-manifest.json');
     const manifestSha256 = await sha256File(manifestPath);
     const manifestSize = statSync(manifestPath).size;
     if (manifestAsset.size !== manifestSize || manifestAsset.digest !== `sha256:${manifestSha256}`) {

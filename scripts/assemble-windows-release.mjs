@@ -16,10 +16,10 @@ export async function assembleWindowsRelease(directory, version, sourceCommit) {
   const candidates = await waitForReleaseOperations(
     supportedArchitectures.map(async (arch) => {
       /** 每份清单来自对应原生 Windows runner。 */
-      const candidate = JSON.parse(await readFile(join(directory, `astra-release-manifest-win32-${arch}.json`), 'utf8'));
+      const candidate = JSON.parse(await readFile(join(directory, `zeus-release-manifest-win32-${arch}.json`), 'utf8'));
       if (
         candidate.platform !== 'win32' ||
-        candidate.app !== 'Astra' ||
+        candidate.app !== 'Zeus' ||
         candidate.repository !== 'imchenway/zeus' ||
         candidate.version !== version ||
         candidate.channel !== 'stable' ||
@@ -49,7 +49,7 @@ export async function assembleWindowsRelease(directory, version, sourceCommit) {
   if (candidates.some((candidate) => candidate.signed !== signed)) throw new Error('Windows 两个架构的构建清单签名状态不一致。');
   const artifacts = candidates.map((candidate) => candidate.artifact);
   const publishedAt = Math.max(...candidates.map((candidate) => candidate.builtAt));
-  await writeFile(join(directory, 'astra-release-manifest-win32.json'), renderReleaseManifest({ version, sourceCommit, platform: 'win32', signed, artifacts, publishedAt: new Date(publishedAt).toISOString() }));
+  await writeFile(join(directory, 'zeus-release-manifest-win32.json'), renderReleaseManifest({ version, sourceCommit, platform: 'win32', signed, artifacts, publishedAt: new Date(publishedAt).toISOString() }));
 }
 
 /** CI 发布作业只组装本地已下载制品，不创建标签或上传远端。 */

@@ -29,7 +29,7 @@ esac
 dmg="$release_output_dir/${artifact_prefix}-${version}-${package_arch}.dmg"
 homebrew_cask="$(node --input-type=module -e "import { astraDistribution as d } from './scripts/desktop-distribution.mjs'; process.stdout.write(d.cask)")"
 generated_cask="$release_output_dir/homebrew/$homebrew_cask.rb"
-release_manifest="$release_output_dir/astra-release-manifest.json"
+release_manifest="$release_output_dir/zeus-release-manifest.json"
 source_repository="$(node --input-type=module -e "import { astraDistribution as d } from './scripts/desktop-distribution.mjs'; process.stdout.write(d.repository)")"
 homebrew_tap="$(node --input-type=module -e "import { astraDistribution as d } from './scripts/desktop-distribution.mjs'; process.stdout.write(d.homebrewTap)")"
 node scripts/generate-homebrew-cask.mjs "$version" "$package_arch" "$dmg" "$generated_cask"

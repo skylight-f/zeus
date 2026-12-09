@@ -39,7 +39,7 @@ export const releaseDownloadBaseUrl = 'https://zeus-download.hyphatech.cn/zeus';
 
 /** 两个平台共用 CDN 优先、GitHub 备用的固定清单地址。 */
 export function releaseUpdateManifestUrls(platform: ReleaseUpdatePlatform, distribution: DistributionConfig = upstreamDistribution): string[] {
-  const fileName = platform === 'win32' ? 'astra-release-manifest-win32.json' : 'astra-release-manifest.json';
+  const fileName = platform === 'win32' ? 'zeus-release-manifest-win32.json' : 'zeus-release-manifest.json';
   const github = `https://github.com/${distribution.repository}/releases/latest/download/${fileName}`;
   return distribution.repository === upstreamDistribution.repository ? [`${releaseDownloadBaseUrl}/updates/${fileName}`, github] : [github];
 }
@@ -110,7 +110,7 @@ export interface ReleaseUpdateArtifact {
 export interface ReleaseUpdateManifest {
   /** 每个稳定清单只包含同一平台的安装包。 */
   platform?: ReleaseUpdatePlatform;
-  app: 'Astra';
+  app: 'Zeus';
   distributionId: string;
   schemaVersion: 1;
   version: string;
@@ -271,7 +271,7 @@ export function evaluateReleaseUpdateAvailability(input: EvaluateReleaseUpdateAv
 export function parseReleaseUpdateManifest(value: unknown, options: { allowLoopbackDownloadUrls?: boolean; distribution?: DistributionConfig } = {}): ReleaseUpdateManifest {
   const astraDistribution = options.distribution ?? upstreamDistribution;
   if (!isRecord(value)) throw new Error('Release update manifest must be an object.');
-  if (value.app !== 'Astra' || value.schemaVersion !== 1) throw new Error('Release update manifest identity or schema is incompatible.');
+  if (value.app !== 'Zeus' || value.schemaVersion !== 1) throw new Error('Release update manifest identity or schema is incompatible.');
   if (((astraDistribution.requireManifestIdentity || value.distributionId !== undefined) && value.distributionId !== astraDistribution.id) || value.repository !== astraDistribution.repository) throw new Error('更新清单不属于当前发行版。');
   if (value.channel !== astraDistribution.channel) throw new Error('更新清单与当前发行渠道不一致。');
   if (value.channel !== 'stable' && value.channel !== 'preview') throw new Error('Release update manifest channel is invalid.');
@@ -316,7 +316,7 @@ export function parseReleaseUpdateManifest(value: unknown, options: { allowLoopb
     throw new Error('Release update manifest links are invalid.');
   }
   return {
-    app: 'Astra',
+    app: 'Zeus',
     distributionId: astraDistribution.id,
     platform,
     schemaVersion: 1,

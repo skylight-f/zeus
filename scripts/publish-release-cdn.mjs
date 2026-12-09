@@ -23,7 +23,7 @@ import {
 } from './release-script-utils.mjs';
 
 /** 各平台固定清单名同时用于不可变版本目录和可变更新目录。 */
-const manifestNames = { darwin: 'astra-release-manifest.json', win32: 'astra-release-manifest-win32.json' };
+const manifestNames = { darwin: 'zeus-release-manifest.json', win32: 'zeus-release-manifest-win32.json' };
 /** OSS 子进程异步执行，使不同对象的上传与核验可以重叠。 */
 const executeFile = promisify(execFile);
 /** 单条发布命令最多执行三十分钟，诊断日志与执行器共用这一时限。 */
@@ -69,7 +69,7 @@ export async function publishReleaseCdn({ directory, configuration, version, sou
       ['win32', 'arm64'],
     ].find(([platform, arch]) => artifactFileName === `Astra-${version}${platform === 'win32' ? '-win32' : ''}-${arch}.${platform === 'win32' ? 'exe' : 'dmg'}`);
     if (!target) throw new Error(`不属于固定候选的安装包：${artifactFileName}`);
-    targets = [{ platform: target[0], fileName: target[0] === 'win32' ? `astra-release-manifest-win32-${target[1]}.json` : manifestNames.darwin, architectures: [target[1]] }];
+    targets = [{ platform: target[0], fileName: target[0] === 'win32' ? `zeus-release-manifest-win32-${target[1]}.json` : manifestNames.darwin, architectures: [target[1]] }];
   }
   /** 临时目录只保存本次清单和小型回读文件，不保存凭据。 */
   const temporary = await mkdtemp(join(tmpdir(), 'astra-cdn-'));
@@ -81,7 +81,7 @@ export async function publishReleaseCdn({ directory, configuration, version, sou
           /** GitHub 清单保持原样，CDN 清单在临时目录生成。 */
           const manifest = JSON.parse(await readFile(join(directory, fileName), 'utf8'));
           if (
-            manifest.app !== 'Astra' ||
+            manifest.app !== 'Zeus' ||
             manifest.repository !== 'imchenway/zeus' ||
             manifest.channel !== 'stable' ||
             manifest.schemaVersion !== 1 ||
@@ -170,7 +170,7 @@ export async function publishReleaseCdn({ directory, configuration, version, sou
             await runOssutil(['cp', objectUrl(key), previousPath, '--force']);
             const manifest = JSON.parse(await readFile(previousPath, 'utf8'));
             if (
-              manifest.app !== 'Astra' ||
+              manifest.app !== 'Zeus' ||
               manifest.repository !== 'imchenway/zeus' ||
               manifest.channel !== 'stable' ||
               manifest.schemaVersion !== 1 ||

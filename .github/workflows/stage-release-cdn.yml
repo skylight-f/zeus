@@ -71,7 +71,7 @@ jobs:
           path: dist
       - name: 复用已有 Release 的 macOS 制品
         if: ${{ matrix.platform == 'darwin' && inputs.macos_from_release }}
-        run: gh release download "$RELEASE_TAG" --repo imchenway/zeus --pattern "Astra-${RELEASE_TAG#v}-arm64.dmg" --pattern astra-release-manifest.json --dir dist
+        run: gh release download "$RELEASE_TAG" --repo imchenway/zeus --pattern "Astra-${RELEASE_TAG#v}-arm64.dmg" --pattern zeus-release-manifest.json --dir dist
       - uses: actions/setup-node@v4
         with:
           node-version: 24

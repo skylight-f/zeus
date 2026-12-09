@@ -52,7 +52,7 @@ export function renderReleaseManifest(input) {
   const releaseDownloadBaseUrl = `${releaseBaseUrl}/download/${tag}`;
   const manifest = {
     // app 是既有更新协议标识，改名只改变展示字段及安装包名称。
-    app: 'Astra',
+    app: 'Zeus',
     displayName: distributionAppName,
     distributionId: astraDistribution.id,
     platform,
@@ -160,7 +160,7 @@ async function main() {
   const version = process.argv[2] ?? readDistributionVersion();
   const channel = process.argv[3] ?? 'stable';
   const repository = process.argv[4] ?? defaultRepository;
-  const outputPath = process.argv[5] ?? join(rootDir, 'dist', 'astra-release-manifest.json');
+  const outputPath = process.argv[5] ?? join(rootDir, 'dist', 'zeus-release-manifest.json');
   const homebrewTap = process.argv[6] ?? defaultHomebrewTap;
   const signed = parseBoolean('ASTRA_RELEASE_SIGNED', process.argv[7] ?? process.env.ASTRA_RELEASE_SIGNED, false);
   const notarized = parseBoolean('ASTRA_RELEASE_NOTARIZED', process.argv[8] ?? process.env.ASTRA_RELEASE_NOTARIZED, false);

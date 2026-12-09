@@ -24,7 +24,7 @@ export async function waitForReleaseOperations(operations) {
 export async function readReleaseCdnFiles(version, request = fetch) {
   requiredVersion(version);
   /** 安装包可先于平台清单上传，五个固定对象都参与版本占用判断。 */
-  const fileNames = [`Astra-${version}-arm64.dmg`, `Astra-${version}-win32-x64.exe`, `Astra-${version}-win32-arm64.exe`, 'astra-release-manifest.json', 'astra-release-manifest-win32.json'];
+  const fileNames = [`Astra-${version}-arm64.dmg`, `Astra-${version}-win32-x64.exe`, `Astra-${version}-win32-arm64.exe`, 'zeus-release-manifest.json', 'zeus-release-manifest-win32.json'];
   /** 只读取元数据；网络、权限和身份异常均不能被当成版本尚未使用。 */
   const files = await waitForReleaseOperations(
     fileNames.map(async (fileName) => {

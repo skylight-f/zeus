@@ -275,7 +275,7 @@ jobs:
         env:
           RELEASE_COMMIT: ${{ needs.preflight.outputs.commit_sha }}
           RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
-        run: node scripts/distribution-config.mjs --manifest dist/astra-release-manifest.json
+        run: node scripts/distribution-config.mjs --manifest dist/zeus-release-manifest.json
       - name: 保存已验证的 CUA 编译成品
         # 只有通过来源预检的发行分支正式发布保存缓存；已有精确命中不重复上传。
         if: ${{ needs.preflight.outputs.publish == 'true' && github.ref == 'refs/heads/develop' && steps.cua_cache.outputs.cache-hit != 'true' && steps.cua_cache.outputs.cache-primary-key != '' }}
@@ -308,7 +308,7 @@ jobs:
           if-no-files-found: error
           path: |
             dist/*.dmg
-            dist/astra-release-manifest.json
+            dist/zeus-release-manifest.json
             dist/homebrew/${{ needs.preflight.outputs.homebrew_cask }}.rb
       - name: 首次上传失败后安全重试一次
         if: ${{ steps.upload_release_artifact.outcome == 'failure' }}
@@ -318,7 +318,7 @@ jobs:
           if-no-files-found: error
           path: |
             dist/*.dmg
-            dist/astra-release-manifest.json
+            dist/zeus-release-manifest.json
             dist/homebrew/${{ needs.preflight.outputs.homebrew_cask }}.rb
           overwrite: true
 
@@ -356,7 +356,7 @@ jobs:
           node-version: 24
       - name: 复核下载产物的发行归属和提交
         run: |
-          node scripts/distribution-config.mjs --manifest dist/astra-release-manifest.json --check-version
+          node scripts/distribution-config.mjs --manifest dist/zeus-release-manifest.json --check-version
           if [ "$(git ls-remote origin refs/heads/${{ needs.preflight.outputs.release_branch }} | awk '{print $1}')" != "$RELEASE_COMMIT" ]; then
             echo '构建期间发行分支已变化，请重新选择发布候选。' >&2
             exit 1
@@ -382,7 +382,7 @@ jobs:
       - name: 发布或核对 GitHub Release
         run: |
           version="$(node -p "require('./packages/distribution/src/config.json').version")"
-          local_dmg="$(node -e "const m=require('./dist/astra-release-manifest.json'); const a=m.artifacts?.find((x)=>x.kind==='dmg'); if(!a) process.exit(1); process.stdout.write('dist/'+a.fileName)")"
+          local_dmg="$(node -e "const m=require('./dist/zeus-release-manifest.json'); const a=m.artifacts?.find((x)=>x.kind==='dmg'); if(!a) process.exit(1); process.stdout.write('dist/'+a.fileName)")"
           release_notes_file="releases/${RELEASE_TAG}.md"
           if [ ! -s "$release_notes_file" ]; then
             echo "公开发布缺少面向用户的 Release notes：$release_notes_file" >&2
@@ -402,7 +402,7 @@ jobs:
           else
             gh release create "$RELEASE_TAG" \
               dist/*.dmg \
-              dist/astra-release-manifest.json \
+              dist/zeus-release-manifest.json \
               --verify-tag \
               --latest \
               --title "$APP_NAME $RELEASE_TAG" \

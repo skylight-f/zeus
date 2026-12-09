@@ -177,7 +177,7 @@ jobs:
             gh run download "$GITHUB_RUN_ID" --repo imchenway/zeus --name "astra-windows-$RELEASE_COMMIT-$arch" --dir dist &
             pids+=("$!")
           done
-          gh release download "$RELEASE_TAG" --repo imchenway/zeus --pattern "Astra-${RELEASE_TAG#v}-arm64.dmg" --pattern astra-release-manifest.json --dir dist &
+          gh release download "$RELEASE_TAG" --repo imchenway/zeus --pattern "Astra-${RELEASE_TAG#v}-arm64.dmg" --pattern zeus-release-manifest.json --dir dist &
           pids+=("$!")
           status=0
           for pid in "${pids[@]}"; do
