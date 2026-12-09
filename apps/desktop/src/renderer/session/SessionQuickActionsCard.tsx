@@ -18,7 +18,7 @@ import type { CodexConversationCapabilities, ConversationResource, ConversationR
 import type { SessionUiLanguage } from './ThreadItemView.js';
 import { VisibleApplicationError, reportApplicationError } from '../ui/ApplicationErrorDialog.js';
 import type { DashboardClient, ProjectRecord } from '../apiClient.js';
-import type { GitEnvironmentStatus, GitEnvironmentWorkspace } from '@zeus/shared';
+import type { GitEnvironmentStatus, GitEnvironmentWorkspace } from '@astra/shared';
 import { platformShortcutLabel } from '../platform.js';
 import { conversationGitDeliveryTarget } from '../git/conversationGitDeliveryTarget.js';
 import { GitDeliveryProgress } from '../git/GitDeliveryProgress.js';
@@ -223,10 +223,10 @@ export function SessionQuickActionsCard(props: SessionQuickActionsCardProps) {
   /** 返回主窗口或靠近入口时补齐预热；失败仍由真实打开报告。 */
   const preloadDelivery = useCallback(() => {
     if (props.suppressed || !canOpenDelivery) return;
-    void window.zeus?.openTaskGitDeliveryWindow({ ...JSON.parse(deliveryTargetKey), preload: true }).catch(() => undefined);
+    void window.astra?.openTaskGitDeliveryWindow({ ...JSON.parse(deliveryTargetKey), preload: true }).catch(() => undefined);
   }, [props.suppressed, canOpenDelivery, deliveryTargetKey]);
   useEffect(() => {
-    if (props.suppressed || !canOpenDelivery || !window.zeus?.openTaskGitDeliveryWindow) return;
+    if (props.suppressed || !canOpenDelivery || !window.astra?.openTaskGitDeliveryWindow) return;
     /** 首屏渲染后只准备当前会话，真实点击仍负责显示和报告失败。 */
     const idle = window.requestIdleCallback(preloadDelivery, { timeout: 500 });
     window.addEventListener('focus', preloadDelivery);
@@ -315,7 +315,7 @@ export function SessionQuickActionsCard(props: SessionQuickActionsCardProps) {
         });
     };
     /** 只接收当前任务的交付结果，不借用其他任务的状态。 */
-    const unsubscribeDelivery = window.zeus?.onTaskGitDeliveryChanged?.((changedTaskId) => {
+    const unsubscribeDelivery = window.astra?.onTaskGitDeliveryChanged?.((changedTaskId) => {
       if (changedTaskId === taskId) refreshStatus();
     });
     /** 项目内签出分支后复用已有的操作完成通知。 */
@@ -417,8 +417,8 @@ export function SessionQuickActionsCard(props: SessionQuickActionsCardProps) {
     setOpeningDelivery(opening);
     try {
       if (conversationGitClient) {
-        if (!window.zeus?.openTaskGitDeliveryWindow) throw new Error(zh ? '当前环境无法打开代码交付窗口。' : 'The code delivery window is unavailable in this environment.');
-        await window.zeus.openTaskGitDeliveryWindow(target);
+        if (!window.astra?.openTaskGitDeliveryWindow) throw new Error(zh ? '当前环境无法打开代码交付窗口。' : 'The code delivery window is unavailable in this environment.');
+        await window.astra.openTaskGitDeliveryWindow(target);
       } else if (target.taskId && props.onOpenGitDelivery) {
         await props.onOpenGitDelivery(target.taskId, target.workspaceId ?? null);
       }
@@ -506,7 +506,7 @@ export function SessionQuickActionsCard(props: SessionQuickActionsCardProps) {
                     </span>
                     {cwd ? <RuntimeCopyButton text={cwd} label={zh ? '复制工作目录' : 'Copy working directory'} copiedLabel={zh ? '工作目录已复制' : 'Working directory copied'} icon={<HugeiconsIcon name="copy" />} /> : null}
                   </div>
-                  {cwd && window.zeus?.openWorkingDirectory ? (
+                  {cwd && window.astra?.openWorkingDirectory ? (
                     <SessionWorkingDirectoryLauncher
                       key={JSON.stringify([props.conversation.projectId, props.conversation.id, cwd])}
                       projectId={props.conversation.projectId}
@@ -777,8 +777,8 @@ async function loadSourcePreview(source: SourceRow, loadResourcePreview?: (resou
     const preview = await loadResourcePreview(source.resource);
     return preview.kind === 'image' ? preview.dataUrl : null;
   }
-  if (!source.attachment || !window.zeus?.getConversationResourcePreview) return null;
-  const preview = await window.zeus.getConversationResourcePreview({
+  if (!source.attachment || !window.astra?.getConversationResourcePreview) return null;
+  const preview = await window.astra.getConversationResourcePreview({
     ...(source.attachment.localPath ? { localPath: source.attachment.localPath } : {}),
     ...(source.attachment.uploadRef ? { uploadRef: source.attachment.uploadRef } : {}),
   });

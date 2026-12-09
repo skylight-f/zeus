@@ -34,7 +34,7 @@ import {
   type ConversationCodeComment,
   type ConversationCodeCommentSide,
   type UserFacingErrorCause,
-} from '@zeus/shared';
+} from '@astra/shared';
 import { ModalPortal } from '../ui/ModalPortal.js';
 import { Button } from '../ui/Button.js';
 import { MenuSurface } from '../ui/MenuSurface.js';
@@ -105,22 +105,22 @@ export function FileSourceEditButton(props: { request: FilePreviewRequest; zh: b
   const [busy, setBusy] = useState(false);
   /** 源码页保存独立授权后立即释放本次临时预览。 */
   async function openEditor() {
-    if (!window.zeus || busy) return;
+    if (!window.astra || busy) return;
     setBusy(true);
     /** 释放的令牌只来自本次操作，不影响原页面预览。 */
     let ids: string[] = [];
     try {
       /** 主进程重新检查当前文件存在性和工作区边界。 */
-      const items = await window.zeus.loadFilePreview(props.request);
+      const items = await window.astra.loadFilePreview(props.request);
       ids = items.map((item) => item.id).filter(Boolean);
       /** 历史比较优先定位右侧当前工作区。 */
       const item = items.findLast((candidate) => candidate.canEdit);
       if (!item) throw new Error(props.zh ? '此文件没有可编辑的工作区版本。' : 'No editable workspace file is available.');
-      await window.zeus.actOnFilePreview(item.id, 'edit');
+      await window.astra.actOnFilePreview(item.id, 'edit');
     } catch (error) {
       reportApplicationError(error, { language: props.zh ? 'zh-CN' : 'en' });
     } finally {
-      if (ids.length) await window.zeus.releaseFilePreview(ids).catch(() => undefined);
+      if (ids.length) await window.astra.releaseFilePreview(ids).catch(() => undefined);
       setBusy(false);
     }
   }
@@ -333,7 +333,7 @@ function FilePreviewBody(props: {
     /** 卸载后拒绝迟到结果。 */
     let active = true;
     /** 当前窗口的受信主进程桥接。 */
-    const bridge = window.zeus;
+    const bridge = window.astra;
     setError('');
     if (!bridge?.loadFilePreview) {
       setError(props.zh ? '当前环境没有文件预览服务。' : 'File preview service is unavailable.');
@@ -389,7 +389,7 @@ function FilePreviewBody(props: {
       }
       if (shared) return;
       for (const id of ids) ownedIds.current.delete(id);
-      if (ids.length) void window.zeus?.releaseFilePreview(ids).catch(() => undefined);
+      if (ids.length) void window.astra?.releaseFilePreview(ids).catch(() => undefined);
     };
   }, [items]);
   /** 文字默认差异；有媒体时优先展示实际内容。 */
@@ -412,7 +412,7 @@ function FilePreviewBody(props: {
     active.current = true;
     return () => {
       active.current = false;
-      void window.zeus?.releaseFilePreview([...ownedIds.current]).catch(() => undefined);
+      void window.astra?.releaseFilePreview([...ownedIds.current]).catch(() => undefined);
       ownedIds.current.clear();
       for (const release of ownedPreparedReads.current.values()) release();
       ownedPreparedReads.current.clear();
@@ -423,7 +423,7 @@ function FilePreviewBody(props: {
     (result: FilePreviewItem[]) => {
       const ids = result.map((item) => item.id).filter(Boolean);
       if (!active.current) {
-        void window.zeus?.releaseFilePreview(ids).catch(() => undefined);
+        void window.astra?.releaseFilePreview(ids).catch(() => undefined);
         return;
       }
       ++readRevision.current;
@@ -442,8 +442,8 @@ function FilePreviewBody(props: {
   const revertBlock = useCallback(
     async (range: FilePreviewChangeRange) => {
       if (editing.dirty || editing.saving) throw new Error('请先保存或放弃当前草稿。');
-      if (!items?.[0]?.id || !items[1]?.canRevert || !window.zeus?.revertFilePreviewBlock) throw new Error('当前差异没有可恢复的工作区版本。');
-      acceptItems(await window.zeus.revertFilePreviewBlock({ ...range, beforeId: items[0].id, afterId: items[1].id }));
+      if (!items?.[0]?.id || !items[1]?.canRevert || !window.astra?.revertFilePreviewBlock) throw new Error('当前差异没有可恢复的工作区版本。');
+      acceptItems(await window.astra.revertFilePreviewBlock({ ...range, beforeId: items[0].id, afterId: items[1].id }));
     },
     [items, acceptItems, editing.dirty, editing.saving],
   );
@@ -453,7 +453,7 @@ function FilePreviewBody(props: {
       items,
       reverted,
       editing,
-      onRevert: items?.[1]?.canRevert && window.zeus?.revertFilePreviewBlock ? revertBlock : undefined,
+      onRevert: items?.[1]?.canRevert && window.astra?.revertFilePreviewBlock ? revertBlock : undefined,
       full: full && Boolean(fullAvailable),
       zh: props.zh,
       unified,
@@ -476,7 +476,7 @@ function FilePreviewBody(props: {
   async function openAttachment() {
     if (attachment.kind !== 'attachment') return;
     try {
-      if (!(await window.zeus?.openConversationInputResource(attachment))?.opened) throw new Error(props.zh ? '附件无法打开。' : 'Could not open attachment.');
+      if (!(await window.astra?.openConversationInputResource(attachment))?.opened) throw new Error(props.zh ? '附件无法打开。' : 'Could not open attachment.');
     } catch (cause) {
       setError(userFacingErrorCause(cause));
     }
@@ -516,7 +516,7 @@ function FilePreviewBody(props: {
           label={editing.dirty ? (props.zh ? '请先保存或放弃 Diff 草稿' : 'Save or discard the diff draft first') : props.zh ? '在源码页编辑工作区文件' : 'Edit workspace file in Source'}
           disabled={editing.dirty || editing.saving}
           onClick={() => {
-            return window.zeus
+            return window.astra
               ?.actOnFilePreview(editableItem.id, 'edit')
               .then(() => props.onClose?.())
               .catch((cause: unknown) => setError(userFacingErrorCause(cause)));
@@ -639,11 +639,11 @@ export function PreviewImage(props: {
     setMenu(null);
     setError('');
     try {
-      if (!window.zeus) throw new Error(props.zh ? '当前环境不支持图片操作。' : 'Image actions are unavailable in this environment.');
+      if (!window.astra) throw new Error(props.zh ? '当前环境不支持图片操作。' : 'Image actions are unavailable in this environment.');
       if (value === 'open' || value === 'reveal' || (value === 'export' && (props.previewId || props.onFileAction))) {
         if (props.onFileAction) return await props.onFileAction(value);
         if (!props.previewId) throw new Error(props.zh ? '图片没有本地文件。' : 'This image has no local file.');
-        await window.zeus.actOnFilePreview(props.previewId, value);
+        await window.astra.actOnFilePreview(props.previewId, value);
         return;
       }
       /** 重新读取已授权图片，避免直接绘制跨源图片导致画布不可导出。 */
@@ -658,7 +658,7 @@ export function PreviewImage(props: {
         const context = canvas.getContext('2d');
         if (!context) throw new Error(props.zh ? '无法读取图片像素。' : 'Could not read image pixels.');
         context.drawImage(bitmap, 0, 0);
-        await window.zeus.actOnImagePreview(canvas.toDataURL('image/png'), value, `${props.name.replace(/\.[^./\\]+$/u, '') || 'image'}.png`);
+        await window.astra.actOnImagePreview(canvas.toDataURL('image/png'), value, `${props.name.replace(/\.[^./\\]+$/u, '') || 'image'}.png`);
       } finally {
         bitmap.close();
       }
@@ -743,7 +743,7 @@ export function PreviewImage(props: {
       </div>
       {menu
         ? createPortal(
-            <MenuSurface className="zeus-context-menu" aria-label={props.zh ? '图片操作' : 'Image actions'} style={{ left: menu.x, top: menu.y }} onClose={() => setMenu(null)} onContextMenu={(event) => event.preventDefault()}>
+            <MenuSurface className="astra-context-menu" aria-label={props.zh ? '图片操作' : 'Image actions'} style={{ left: menu.x, top: menu.y }} onClose={() => setMenu(null)} onContextMenu={(event) => event.preventDefault()}>
               {actions.map((value) => {
                 /** 图标与当前图片动作对应，按钮名称来自文字。 */
                 const Icon = imagePreviewMenuIcons[value];
@@ -758,7 +758,7 @@ export function PreviewImage(props: {
                 );
               })}
             </MenuSurface>,
-            imageRef.current?.closest('[data-zeus-primitive="modal"], .macos-ai-app') ?? ownerDocument.body,
+            imageRef.current?.closest('[data-astra-primitive="modal"], .macos-ai-app') ?? ownerDocument.body,
           )
         : null}
     </div>
@@ -791,9 +791,9 @@ function FilePreviewContent(props: {
   /** 审阅结果绑定预览令牌，切换文件后不会把旧 Git 信息贴到新正文。 */
   const item = loadedReview?.id === props.item.id ? { ...props.item, review: loadedReview.review } : props.item;
   useEffect(() => {
-    if (props.request.kind !== 'resource' || props.request.comparison || props.item.kind !== 'text' || !props.item.id || !window.zeus?.loadFilePreviewReview) return;
+    if (props.request.kind !== 'resource' || props.request.comparison || props.item.kind !== 'text' || !props.item.id || !window.astra?.loadFilePreviewReview) return;
     let active = true;
-    void window.zeus
+    void window.astra
       .loadFilePreviewReview(props.item.id)
       .then((review) => {
         if (active && review) setLoadedReview({ id: props.item.id, review });
@@ -842,7 +842,7 @@ function FilePreviewContent(props: {
   async function action(value: 'quick-look' | 'open' | 'reveal' | 'export' | 'reveal-directory', directoryPath?: string) {
     setError('');
     try {
-      await window.zeus?.actOnFilePreview(item.id, value, directoryPath);
+      await window.astra?.actOnFilePreview(item.id, value, directoryPath);
     } catch (cause) {
       setError(userFacingErrorCause(cause));
     }

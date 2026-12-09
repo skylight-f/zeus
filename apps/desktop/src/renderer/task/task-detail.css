@@ -1,18 +1,18 @@
 /* 三种详情入口共用内容布局；抽屉只补充编码栏和无内边距的内容容器。 */
-.workspace-drawer-portal-root.macos-ai-app[data-zeus-primitive='drawer'] .task-detail-floating-drawer .workspace-drawer-content {
+.workspace-drawer-portal-root.macos-ai-app[data-astra-primitive='drawer'] .task-detail-floating-drawer .workspace-drawer-content {
   display: flex;
   gap: 0;
   overflow: hidden;
   padding: 0;
 }
 
-.workspace-drawer-portal-root.macos-ai-app[data-zeus-primitive='drawer'] .task-detail-floating-drawer .workspace-drawer-chrome {
+.workspace-drawer-portal-root.macos-ai-app[data-astra-primitive='drawer'] .task-detail-floating-drawer .workspace-drawer-chrome {
   min-block-size: 36px;
   padding: 8px 16px 0 28px;
 }
 
-.workspace-drawer-portal-root.macos-ai-app[data-zeus-primitive='drawer'] .task-detail-floating-drawer .workspace-drawer-chrome strong {
-  color: var(--zeus-product-muted);
+.workspace-drawer-portal-root.macos-ai-app[data-astra-primitive='drawer'] .task-detail-floating-drawer .workspace-drawer-chrome strong {
+  color: var(--astra-product-muted);
   font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.02em;
@@ -29,14 +29,14 @@
   min-block-size: 0;
   overflow: hidden;
   padding: 0;
-  background: var(--zeus-product-panel);
+  background: var(--astra-product-panel);
 }
 
 /* 标题、状态和更多操作同行，正文滚动时保持任务身份和主要操作可见。 */
 .macos-ai-app .task-detail-header {
   flex-shrink: 0;
   padding: 16px 28px 20px;
-  border-block-end: 1px solid var(--zeus-product-line-soft);
+  border-block-end: 1px solid var(--astra-product-line-soft);
 }
 
 .macos-ai-app .task-detail-titlebar {
@@ -71,22 +71,22 @@
 }
 
 /* 常态没有表单边框；悬停、键盘焦点和展开状态仍可辨认。 */
-.macos-ai-app .task-detail-pane-shell .zeus-select[data-zeus-primitive='select'][data-control-size] > .task-detail-property-trigger {
+.macos-ai-app .task-detail-pane-shell .astra-select[data-astra-primitive='select'][data-control-size] > .task-detail-property-trigger {
   background: transparent;
   border-color: transparent;
   box-shadow: none;
   min-block-size: 28px;
   padding: 3px 6px;
   gap: 6px;
-  color: var(--zeus-product-text-subtle);
+  color: var(--astra-product-text-subtle);
   font-size: 13px;
   font-weight: 450;
 }
 
-.macos-ai-app .task-detail-pane-shell .zeus-select[data-zeus-primitive='select'][data-control-size] > .task-detail-property-trigger:hover:not(:disabled),
-.macos-ai-app .task-detail-pane-shell .zeus-select[data-zeus-primitive='select'][data-control-size] > .task-detail-property-trigger[aria-expanded='true'],
+.macos-ai-app .task-detail-pane-shell .astra-select[data-astra-primitive='select'][data-control-size] > .task-detail-property-trigger:hover:not(:disabled),
+.macos-ai-app .task-detail-pane-shell .astra-select[data-astra-primitive='select'][data-control-size] > .task-detail-property-trigger[aria-expanded='true'],
 .macos-ai-app .task-detail-pane-shell .task-detail-linked-task:hover {
-  background: var(--zeus-interaction-hover);
+  background: var(--astra-interaction-hover);
 }
 
 .macos-ai-app .task-detail-pane-shell .task-detail-property-trigger:focus-visible,
@@ -94,25 +94,25 @@
 .macos-ai-app .task-detail-pane-shell .task-detail-more-trigger:focus-visible,
 .macos-ai-app .task-detail-pane-shell .task-detail-linked-task:focus-visible,
 .macos-ai-app .task-detail-pane-shell .task-detail-unlink:focus-visible {
-  outline: 2px solid var(--zeus-accent);
+  outline: 2px solid var(--astra-accent);
   outline-offset: 2px;
 }
 
-.macos-ai-app .task-detail-pane-shell .zeus-button[data-zeus-primitive='button']:is(.task-detail-text-action, .task-detail-more-trigger, .task-detail-unlink) {
+.macos-ai-app .task-detail-pane-shell .astra-button[data-astra-primitive='button']:is(.task-detail-text-action, .task-detail-more-trigger, .task-detail-unlink) {
   background: transparent;
   border-color: transparent;
   box-shadow: none;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 12px;
   font-weight: 450;
 }
 
-.macos-ai-app .task-detail-pane-shell .zeus-button[data-zeus-primitive='button']:is(.task-detail-text-action, .task-detail-more-trigger, .task-detail-unlink):hover:not(:disabled) {
-  background: var(--zeus-interaction-hover);
+.macos-ai-app .task-detail-pane-shell .astra-button[data-astra-primitive='button']:is(.task-detail-text-action, .task-detail-more-trigger, .task-detail-unlink):hover:not(:disabled) {
+  background: var(--astra-interaction-hover);
 }
 
-.macos-ai-app .task-detail-pane-shell .zeus-button.task-detail-more-trigger,
-.macos-ai-app .task-detail-pane-shell .zeus-button.task-detail-unlink {
+.macos-ai-app .task-detail-pane-shell .astra-button.task-detail-more-trigger,
+.macos-ai-app .task-detail-pane-shell .astra-button.task-detail-unlink {
   inline-size: 28px;
   min-inline-size: 28px;
   block-size: 28px;
@@ -123,7 +123,7 @@
 .macos-ai-app .task-detail-attributes {
   margin-block-start: 28px;
   padding-block-start: 20px;
-  border-block-start: 1px solid var(--zeus-product-line-soft);
+  border-block-start: 1px solid var(--astra-product-line-soft);
 }
 
 .macos-ai-app .task-detail-attributes-title {
@@ -147,7 +147,7 @@
 
 .macos-ai-app .task-detail-attribute-label,
 .macos-ai-app .task-detail-provenance dt {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -158,8 +158,8 @@
   max-inline-size: 100%;
 }
 
-.macos-ai-app .task-detail-attribute .zeus-select,
-.macos-ai-app .task-detail-parent > .zeus-select {
+.macos-ai-app .task-detail-attribute .astra-select,
+.macos-ai-app .task-detail-parent > .astra-select {
   inline-size: max-content;
   max-inline-size: 100%;
 }
@@ -168,7 +168,7 @@
   max-inline-size: 210px;
 }
 
-.macos-ai-app .task-detail-attributes .task-deadline-field > .zeus-button[data-zeus-primitive='button'] {
+.macos-ai-app .task-detail-attributes .task-deadline-field > .astra-button[data-astra-primitive='button'] {
   background: transparent;
   border-color: transparent;
   box-shadow: none;
@@ -241,14 +241,14 @@
 .macos-ai-app .task-detail-requirements .task-detail-section-heading strong,
 .macos-ai-app .task-detail-attributes-title,
 .macos-ai-app .task-detail-relations-heading h2 {
-  color: var(--zeus-product-text);
+  color: var(--astra-product-text);
   font-size: 13px;
   font-weight: 600;
   line-height: 1.5;
 }
 
 .macos-ai-app .task-detail-requirements .task-detail-request-text {
-  color: var(--zeus-product-text-subtle);
+  color: var(--astra-product-text-subtle);
   font-size: 14px;
   font-weight: 400;
   line-height: 1.85;
@@ -267,7 +267,7 @@
 }
 
 .task-note-section .task-note-input:is(:focus-within, [data-resource-dragging='true']) {
-  border-color: var(--zeus-product-accent);
+  border-color: var(--astra-product-accent);
   box-shadow: none;
 }
 
@@ -294,7 +294,7 @@
   gap: 16px;
   margin-block-start: 32px;
   padding-block-start: 20px;
-  border-block-start: 1px solid var(--zeus-product-line-soft);
+  border-block-start: 1px solid var(--astra-product-line-soft);
 }
 
 .macos-ai-app .task-detail-relations-heading,
@@ -312,7 +312,7 @@
   gap: 8px;
 }
 
-.macos-ai-app .task-detail-relations-actions > .zeus-select {
+.macos-ai-app .task-detail-relations-actions > .astra-select {
   inline-size: max-content;
   max-inline-size: 100%;
 }
@@ -322,7 +322,7 @@
   margin: 0;
 }
 
-.macos-ai-app .task-detail-link-picker .zeus-select-chevron {
+.macos-ai-app .task-detail-link-picker .astra-select-chevron {
   display: none;
 }
 
@@ -332,12 +332,12 @@
 
 .macos-ai-app .task-detail-parent > small,
 .macos-ai-app .task-detail-linked-group h3 {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 12px;
   font-weight: 400;
 }
 
-.macos-ai-app .task-detail-parent > .zeus-select {
+.macos-ai-app .task-detail-parent > .astra-select {
   max-inline-size: min(100%, 300px);
 }
 
@@ -373,7 +373,7 @@
   border-radius: 6px;
   padding: 8px 4px;
   background: transparent;
-  color: var(--zeus-product-text);
+  color: var(--astra-product-text);
   font: inherit;
   font-size: 13px;
   text-align: start;
@@ -382,7 +382,7 @@
 
 .macos-ai-app .task-detail-linked-task > small {
   flex-shrink: 0;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 11px;
 }
 
@@ -394,7 +394,7 @@
 /* 只读来源与可编辑属性共用标签列，每个字段只保留一个展示位置。 */
 .macos-ai-app .task-detail-provenance {
   margin: 0;
-  color: var(--zeus-product-text-subtle);
+  color: var(--astra-product-text-subtle);
   line-height: 1.6;
 }
 
@@ -408,12 +408,12 @@
 .macos-ai-app .task-detail-activity {
   min-inline-size: 0;
   padding: 28px 20px;
-  border-inline-start: 1px solid var(--zeus-product-line-soft);
-  background: color-mix(in srgb, var(--zeus-product-panel-muted) 45%, var(--zeus-product-panel));
+  border-inline-start: 1px solid var(--astra-product-line-soft);
+  background: color-mix(in srgb, var(--astra-product-panel-muted) 45%, var(--astra-product-panel));
 }
 
 .macos-ai-app .task-detail-activity:focus-visible {
-  outline: 2px solid var(--zeus-accent);
+  outline: 2px solid var(--astra-accent);
   outline-offset: -2px;
 }
 
@@ -441,7 +441,7 @@
   position: absolute;
   inset-inline-start: 3px;
   inset-block: 9px -9px;
-  border-inline-start: 1px solid var(--zeus-product-line);
+  border-inline-start: 1px solid var(--astra-product-line);
 }
 
 .macos-ai-app .task-detail-activity .task-detail-event-row::after {
@@ -452,7 +452,7 @@
   inline-size: 7px;
   block-size: 7px;
   border-radius: 50%;
-  background: var(--zeus-product-line);
+  background: var(--astra-product-line);
 }
 
 .macos-ai-app .task-detail-activity .task-detail-event-row:last-child {
@@ -464,7 +464,7 @@
 }
 
 .macos-ai-app .task-detail-activity .task-detail-event-row:last-child::after {
-  background: var(--zeus-accent);
+  background: var(--astra-accent);
 }
 
 .macos-ai-app .task-detail-activity .task-detail-event-row strong {
@@ -510,7 +510,7 @@
   }
   .macos-ai-app .task-detail-activity {
     border-inline-start: 0;
-    border-block-start: 1px solid var(--zeus-product-line-soft);
+    border-block-start: 1px solid var(--astra-product-line-soft);
   }
 }
 
@@ -535,11 +535,11 @@
   }
 }
 .macos-ai-app .task-detail-more-popover[popover] {
-  background: var(--zeus-popover-bg, var(--zeus-solid-surface-bg));
-  border: 1px solid var(--zeus-popover-line, var(--zeus-product-line-soft));
+  background: var(--astra-popover-bg, var(--astra-solid-surface-bg));
+  border: 1px solid var(--astra-popover-line, var(--astra-product-line-soft));
   border-radius: 10px;
   box-shadow: 0 12px 32px oklch(20% 0.01 255 / 0.16);
-  color: var(--zeus-product-text);
+  color: var(--astra-product-text);
   inline-size: 228px;
   inset: auto;
   margin: 6px 0;
@@ -556,7 +556,7 @@
 }
 
 /* 菜单项复用标准按钮的禁用和焦点行为，仅收敛为文字操作。 */
-.macos-ai-app .task-detail-more-popover > .zeus-button[data-zeus-primitive='button'] {
+.macos-ai-app .task-detail-more-popover > .astra-button[data-astra-primitive='button'] {
   background: transparent;
   border-color: transparent;
   box-shadow: none;
@@ -566,11 +566,11 @@
 }
 
 /* 交互状态独立于页面底色，统一表面后仍能辨识当前位置。 */
-.macos-ai-app .task-detail-more-popover > .zeus-button[data-zeus-primitive='button']:hover:not(:disabled) {
-  background: var(--zeus-interaction-hover);
+.macos-ai-app .task-detail-more-popover > .astra-button[data-astra-primitive='button']:hover:not(:disabled) {
+  background: var(--astra-interaction-hover);
 }
 
-.macos-ai-app .task-detail-more-popover > .zeus-button[data-zeus-primitive='button']:focus-visible {
-  outline: 2px solid var(--zeus-accent);
+.macos-ai-app .task-detail-more-popover > .astra-button[data-astra-primitive='button']:focus-visible {
+  outline: 2px solid var(--astra-accent);
   outline-offset: -2px;
 }

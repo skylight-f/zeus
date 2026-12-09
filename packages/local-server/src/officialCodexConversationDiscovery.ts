@@ -1,7 +1,7 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { basename, isAbsolute, join, sep, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type { ConversationExecutionRepository, ConversationProviderSyncCheckpointRepository, ConversationRepository, ProjectRepository, ZeusConversationRecord, ZeusDatabase } from '@zeus/storage';
+import type { ConversationExecutionRepository, ConversationProviderSyncCheckpointRepository, ConversationRepository, ProjectRepository, AstraConversationRecord, AstraDatabase } from '@astra/storage';
 
 interface OfficialThread {
   id: string;
@@ -44,7 +44,7 @@ export function readOfficialCodexProjectThreads(home: string, projects: ReturnTy
         `SELECT id, rollout_path, cwd, title, name, model, created_at
         FROM threads WHERE archived=0 AND source IN ('cli', 'vscode', 'exec', 'appServer')
           AND (thread_source IS NULL OR thread_source='user')
-          AND lower(coalesce(originator,'')) NOT IN ('zeus','astra')
+          AND lower(coalesce(originator,'')) NOT IN ('astra','astra')
         ORDER BY created_at, id`,
       )
       .all();
@@ -72,12 +72,12 @@ export function readOfficialCodexProjectThreads(home: string, projects: ReturnTy
 
 interface DiscoveryOptions {
   home: string;
-  db: Pick<ZeusDatabase, 'transaction' | 'save'>;
+  db: Pick<AstraDatabase, 'transaction' | 'save'>;
   projects: Pick<ProjectRepository, 'list'>;
   conversations: Pick<ConversationRepository, 'create' | 'getRecordByProviderThreadId'>;
   execution: Pick<ConversationExecutionRepository, 'segmentByNativeSession' | 'createExecutionSnapshot' | 'attachExistingCodexThread'>;
   checkpoints: Pick<ConversationProviderSyncCheckpointRepository, 'initialize'>;
-  publish(conversation: ZeusConversationRecord): void;
+  publish(conversation: AstraConversationRecord): void;
   reportFailure(error: unknown): void;
 }
 
@@ -91,7 +91,7 @@ export function createOfficialCodexConversationDiscovery(options: DiscoveryOptio
   async function refresh(): Promise<void> {
     const threads = readOfficialCodexProjectThreads(options.home, options.projects.list());
     const added = options.db.transaction(() => {
-      const conversations: ZeusConversationRecord[] = [];
+      const conversations: AstraConversationRecord[] = [];
       for (const thread of threads) {
         if (options.conversations.getRecordByProviderThreadId(thread.id) || options.execution.segmentByNativeSession(thread.id)) continue;
         const conversation = options.conversations.create({

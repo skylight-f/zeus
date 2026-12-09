@@ -1,7 +1,7 @@
 import type { AgentRuntimeEvent } from './agentRuntimeContracts.js';
-import { isPerformanceTraceIdentity } from '@zeus/shared';
+import { isPerformanceTraceIdentity } from '@astra/shared';
 
-export const piRuntimeWorkerProtocolVersion = 'zeus.pi-runtime-worker.v1' as const;
+export const piRuntimeWorkerProtocolVersion = 'astra.pi-runtime-worker.v1' as const;
 
 export type PiRuntimeWorkerMethod =
   | 'initialize'
@@ -111,11 +111,11 @@ export function isPiRuntimeCoreToWorkerMessage(value: unknown): value is PiRunti
 const piRuntimeWorkerErrorCodePattern = /^[A-Za-z][A-Za-z0-9_-]{0,119}$/u;
 
 /** 这两个码只表示「Pi 侧失败了」，本身不含原因，因此允许用正文还原更精确的原因。 */
-const piGenericFailureCodes = new Set(['ZEUS_PI_WORKER_OPERATION_FAILED', 'ZEUS_PI_MODEL_REQUEST_FAILED']);
+const piGenericFailureCodes = new Set(['ASTRA_PI_WORKER_OPERATION_FAILED', 'ASTRA_PI_MODEL_REQUEST_FAILED']);
 
 /**
  * Pi 只把供应商的 HTTP 响应压成「状态码: 响应体」纯文本（例如 `400: {"message":"This model's maximum context length is ..."}`），
- * 既不保留供应商错误码，也没有结构化字段。这里按 HTTP 语义还原成 Zeus 已解释的标准码，
+ * 既不保留供应商错误码，也没有结构化字段。这里按 HTTP 语义还原成 Astra 已解释的标准码，
  * 否则上游只会看到笼统的「Pi 失败了」，userFacingError 里超窗、余额、限流、鉴权的文案永远无法命中。
  */
 function piProviderFailureCode(message: string): string | null {
@@ -129,11 +129,11 @@ function piProviderFailureCode(message: string): string | null {
   return null;
 }
 
-/** 保留供应商或 Zeus 自带的精确错误码；只有笼统失败码才回退到按正文还原。 */
+/** 保留供应商或 Astra 自带的精确错误码；只有笼统失败码才回退到按正文还原。 */
 function resolvePiRuntimeWorkerErrorCode(record: Record<string, unknown>, message: string): string {
   const declared = typeof record.code === 'string' && piRuntimeWorkerErrorCodePattern.test(record.code) ? record.code : null;
   if (declared && !piGenericFailureCodes.has(declared)) return declared;
-  return piProviderFailureCode(message) ?? declared ?? 'ZEUS_PI_WORKER_OPERATION_FAILED';
+  return piProviderFailureCode(message) ?? declared ?? 'ASTRA_PI_WORKER_OPERATION_FAILED';
 }
 
 export function serializePiRuntimeWorkerError(error: unknown): PiRuntimeWorkerWireError {

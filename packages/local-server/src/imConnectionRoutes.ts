@@ -1,4 +1,4 @@
-import type { ImAgentPresetRef } from '@zeus/shared';
+import type { ImAgentPresetRef } from '@astra/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { ImTelegramService, stableIdentity } from './imTelegramService.js';
 import { telegramChildOperation, TelegramCommandApplication, telegramCommandHttpError, telegramCommandTypes, type TelegramCommandRequest } from './telegramCommandApplication.js';
@@ -31,12 +31,12 @@ export function registerImConnectionRoutes(options: { server: FastifyInstance; a
       assertOnlyKeys(parsed.input, ['agentPreset', 'botToken', 'projectId', 'useLegacyToken']);
       const projectId = requiredIdentity(parsed.input.projectId, 'projectId');
       const agentPreset = parseAgentPreset(parsed.input.agentPreset);
-      if (parsed.input.useLegacyToken !== undefined && typeof parsed.input.useLegacyToken !== 'boolean') throw routeError('ZEUS_IM_COMMAND_INPUT_INVALID', 'useLegacyToken 必须是布尔值。', 400);
-      if (parsed.input.botToken !== undefined && typeof parsed.input.botToken !== 'string') throw routeError('ZEUS_IM_COMMAND_INPUT_INVALID', 'botToken 必须是字符串。', 400);
+      if (parsed.input.useLegacyToken !== undefined && typeof parsed.input.useLegacyToken !== 'boolean') throw routeError('ASTRA_IM_COMMAND_INPUT_INVALID', 'useLegacyToken 必须是布尔值。', 400);
+      if (parsed.input.botToken !== undefined && typeof parsed.input.botToken !== 'string') throw routeError('ASTRA_IM_COMMAND_INPUT_INVALID', 'botToken 必须是字符串。', 400);
       const useLegacyToken = parsed.input.useLegacyToken === true;
       const botToken = typeof parsed.input.botToken === 'string' ? parsed.input.botToken.trim() : undefined;
-      if (!useLegacyToken && !botToken) throw routeError('ZEUS_IM_TOKEN_REQUIRED', '请输入 BotFather Token。', 400);
-      if (useLegacyToken && botToken) throw routeError('ZEUS_IM_TOKEN_SOURCE_AMBIGUOUS', '迁移旧 Token 与输入新 Token 不能同时使用。', 400);
+      if (!useLegacyToken && !botToken) throw routeError('ASTRA_IM_TOKEN_REQUIRED', '请输入 BotFather Token。', 400);
+      if (useLegacyToken && botToken) throw routeError('ASTRA_IM_TOKEN_SOURCE_AMBIGUOUS', '迁移旧 Token 与输入新 Token 不能同时使用。', 400);
       service.createInputAllowed({ projectId, agentPreset });
       const connectionId = stableIdentity('im_connection', parsed.operationIdentity);
       const execution = await application.executeExternal({
@@ -107,7 +107,7 @@ export function registerImConnectionRoutes(options: { server: FastifyInstance; a
       const expectedRevision = requiredRevision(parsed.input.expectedRevision);
       const agentPreset = parsed.input.agentPreset === undefined ? undefined : parseAgentPreset(parsed.input.agentPreset);
       const remoteApprovalEnabled = parsed.input.remoteApprovalEnabled === undefined ? undefined : requiredBoolean(parsed.input.remoteApprovalEnabled, 'remoteApprovalEnabled');
-      if (!agentPreset && remoteApprovalEnabled === undefined) throw routeError('ZEUS_IM_CONNECTION_UPDATE_EMPTY', '没有可更新的连接配置。', 400);
+      if (!agentPreset && remoteApprovalEnabled === undefined) throw routeError('ASTRA_IM_CONNECTION_UPDATE_EMPTY', '没有可更新的连接配置。', 400);
       const execution = await application.executeExternal({
         parsed,
         destinationId: 'im-telegram-connection-update',
@@ -157,36 +157,36 @@ export function registerImConnectionRoutes(options: { server: FastifyInstance; a
 }
 
 function parseAgentPreset(value: unknown): ImAgentPresetRef {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw routeError('ZEUS_IM_AGENT_PRESET_INVALID', 'Agent Preset 无效。', 400);
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw routeError('ASTRA_IM_AGENT_PRESET_INVALID', 'Agent Preset 无效。', 400);
   const record = value as Record<string, unknown>;
   assertExactKeys(record, ['digitalEmployeeId', 'kind']);
   if (record.kind === 'zeus_default' && record.digitalEmployeeId === null) return { kind: 'zeus_default', digitalEmployeeId: null };
   if (record.kind === 'digital_employee' && typeof record.digitalEmployeeId === 'string' && record.digitalEmployeeId.trim()) return { kind: 'digital_employee', digitalEmployeeId: record.digitalEmployeeId.trim() };
-  throw routeError('ZEUS_IM_AGENT_PRESET_INVALID', 'Agent Preset 无效。', 400);
+  throw routeError('ASTRA_IM_AGENT_PRESET_INVALID', 'Agent Preset 无效。', 400);
 }
 
 function assertExactKeys(value: object, allowed: readonly string[]): void {
   const actual = Object.keys(value).sort();
   const expected = [...allowed].sort();
-  if (actual.length !== expected.length || actual.some((key, index) => key !== expected[index])) throw routeError('ZEUS_IM_COMMAND_INPUT_INVALID', 'IM 命令字段不完整或包含额外字段。', 400);
+  if (actual.length !== expected.length || actual.some((key, index) => key !== expected[index])) throw routeError('ASTRA_IM_COMMAND_INPUT_INVALID', 'IM 命令字段不完整或包含额外字段。', 400);
 }
 
 function assertOnlyKeys(value: object, allowed: readonly string[]): void {
-  if (Object.keys(value).some((key) => !allowed.includes(key))) throw routeError('ZEUS_IM_COMMAND_INPUT_INVALID', 'IM 命令包含额外字段。', 400);
+  if (Object.keys(value).some((key) => !allowed.includes(key))) throw routeError('ASTRA_IM_COMMAND_INPUT_INVALID', 'IM 命令包含额外字段。', 400);
 }
 
 function requiredIdentity(value: unknown, field: string): string {
-  if (typeof value !== 'string' || !value.trim() || value.trim() !== value || value.length > 256) throw routeError('ZEUS_IM_COMMAND_INPUT_INVALID', `${field} 无效。`, 400);
+  if (typeof value !== 'string' || !value.trim() || value.trim() !== value || value.length > 256) throw routeError('ASTRA_IM_COMMAND_INPUT_INVALID', `${field} 无效。`, 400);
   return value;
 }
 
 function requiredRevision(value: unknown): number {
-  if (!Number.isSafeInteger(value) || (value as number) < 0) throw routeError('ZEUS_IM_COMMAND_INPUT_INVALID', 'expectedRevision 无效。', 400);
+  if (!Number.isSafeInteger(value) || (value as number) < 0) throw routeError('ASTRA_IM_COMMAND_INPUT_INVALID', 'expectedRevision 无效。', 400);
   return value as number;
 }
 
 function requiredBoolean(value: unknown, field: string): boolean {
-  if (typeof value !== 'boolean') throw routeError('ZEUS_IM_COMMAND_INPUT_INVALID', `${field} 必须是布尔值。`, 400);
+  if (typeof value !== 'boolean') throw routeError('ASTRA_IM_COMMAND_INPUT_INVALID', `${field} 必须是布尔值。`, 400);
   return value;
 }
 
@@ -194,7 +194,7 @@ function sendError(reply: FastifyReply, error: unknown, redactor: (value: string
   const mapped = telegramCommandHttpError(error);
   if (mapped) return reply.code(mapped.statusCode).send(mapped.payload);
   const statusCode = typeof error === 'object' && error !== null && typeof (error as { statusCode?: unknown }).statusCode === 'number' ? Number((error as { statusCode: number }).statusCode) : 500;
-  const code = typeof error === 'object' && error !== null && typeof (error as { code?: unknown }).code === 'string' ? String((error as { code: string }).code).slice(0, 128) : 'ZEUS_IM_COMMAND_FAILED';
+  const code = typeof error === 'object' && error !== null && typeof (error as { code?: unknown }).code === 'string' ? String((error as { code: string }).code).slice(0, 128) : 'ASTRA_IM_COMMAND_FAILED';
   const message = redactor(error instanceof Error ? error.message : String(error)).text.slice(0, 2_048);
   return reply.code(statusCode).send({ error: code, message });
 }

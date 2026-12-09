@@ -6,12 +6,12 @@ import { readFileSync } from 'node:fs';
 import { mkdir, open, rename } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import type { ToolResult } from '@trycua/cua-driver';
-import type { BrowserAutomationContentItem, BrowserAutomationPort, BrowserAutomationToolCall } from '@zeus/local-server';
-import type { ZeusComputerPreview, ZeusComputerSettings } from '@zeus/shared';
+import type { BrowserAutomationContentItem, BrowserAutomationPort, BrowserAutomationToolCall } from '@astra/local-server';
+import type { AstraComputerPreview, AstraComputerSettings } from '@astra/shared';
 import type { MainCommandLedger, MainCommandRequest } from './mainCommandLedger.js';
 import { ComputerDriverProxy, type ComputerDriver, type ComputerControlEvent } from './computerDriverProxy.js';
 import { computerSdkUrl, computerNativePath } from './computerSdk.js';
-import { runWindowsRuntimeHelper, type WindowsRuntimeIdentity } from '@zeus/ai-runtime';
+import { runWindowsRuntimeHelper, type WindowsRuntimeIdentity } from '@astra/ai-runtime';
 import { projectComputerToolResult } from './computerToolResult.js';
 import { ComputerElectronBridge } from './computerElectronBridge.js';
 
@@ -49,7 +49,7 @@ interface ComputerControlOwner {
   /** 已由本轮成功观察并独占的窗口。 */
   windows: Set<string>;
   /** 会话页仅展示本轮最近一次 CUA 图像。 */
-  preview: ZeusComputerPreview | null;
+  preview: AstraComputerPreview | null;
   /** 停止本轮时一并撤销的原生调用。 */
   controllers: Set<AbortController>;
   /** 每个轮次内部串行，避免动作越过其观察。 */
@@ -82,13 +82,13 @@ const mutatingTools = new Set(['launch_app', 'click', 'drag', 'type_text', 'pres
 const exactWindowTools = new Set(['click', 'drag', 'type_text', 'press_key', 'hotkey', 'set_value', 'scroll', 'invoke_menu', 'verify_state']);
 /** 由宿主强制写入 CUA 精确窗口 target 的输入工具。 */
 const backgroundTargetTools = new Set(['click', 'drag', 'type_text', 'press_key', 'hotkey', 'scroll']);
-/** Zeus 自有启动协议只允许宿主生成，不能由模型附加任意启动参数。 */
-export const computerBackgroundLaunchSwitch = 'zeus-computer-background-launch';
+/** Astra 自有启动协议只允许宿主生成，不能由模型附加任意启动参数。 */
+export const computerBackgroundLaunchSwitch = 'astra-computer-background-launch';
 /** 首个自动化窗口必须在创建前选好非工作屏。 */
-export const computerTargetDisplaySwitch = 'zeus-computer-target-display';
+export const computerTargetDisplaySwitch = 'astra-computer-target-display';
 /** 自带光标主题沿用 CUA 渲染、命中点和点击穿透能力。 */
-const computerCursorThemeId = 'dev.hypha.zeus.cursor';
-/** Zeus 允许模型调用的 CUA 工具白名单。 */
+const computerCursorThemeId = 'dev.hypha.astra.cursor';
+/** Astra 允许模型调用的 CUA 工具白名单。 */
 const supportedComputerTools = new Set(['list_apps', 'launch_app', 'list_windows', 'get_window_state', 'click', 'drag', 'type_text', 'press_key', 'hotkey', 'set_value', 'scroll', 'invoke_menu', 'verify_state']);
 /** 浏览器宿主只能调用 CUA 的页面能力，不能借此调用桌面输入。 */
 const supportedBrowserTools = new Set(['get_browser_state', 'browser_navigate', 'browser_click', 'browser_type', 'browser_pointer', 'browser_dialog']);
@@ -106,7 +106,7 @@ export class ComputerHost implements BrowserAutomationPort {
   /** 规范化后的设置路径。 */
   private readonly statePath: string;
   /** 当前设置页状态。 */
-  private settings: ZeusComputerSettings;
+  private settings: AstraComputerSettings;
   /** IPC 只能注册一次。 */
   private ipcRegistered = false;
   /** 关闭后拒绝任何新调用。 */
@@ -167,12 +167,12 @@ export class ComputerHost implements BrowserAutomationPort {
     screen.on('display-added', this.displayChanged);
     screen.on('display-removed', this.displayChanged);
     screen.on('display-metrics-changed', this.displayChanged);
-    ipcMain.handle('zeus:computer:get-settings', async () => {
+    ipcMain.handle('astra:computer:get-settings', async () => {
       if (this.settings.enabled) await this.refreshPermissions();
       return this.getSettings();
     });
-    ipcMain.handle('zeus:computer:get-preview', (_event, conversationId: unknown, imageId: unknown) => this.getPreview(conversationId, imageId));
-    ipcMain.handle('zeus:computer:update-settings', async (_event, request: MainCommandRequest) => {
+    ipcMain.handle('astra:computer:get-preview', (_event, conversationId: unknown, imageId: unknown) => this.getPreview(conversationId, imageId));
+    ipcMain.handle('astra:computer:update-settings', async (_event, request: MainCommandRequest) => {
       return this.options.mainCommandLedger().execute(request, 'desktop.computer.update_settings', async (input, command) => {
         this.assertWritable();
         await command.markWriteStarted();
@@ -182,7 +182,7 @@ export class ComputerHost implements BrowserAutomationPort {
           ...this.settings,
           enabled,
           serviceState: enabled ? 'idle' : 'disabled',
-          detail: enabled ? 'Computer Use 已启用，等待核对 Zeus 的系统权限。' : 'Computer Use 已关闭。',
+          detail: enabled ? 'Computer Use 已启用，等待核对 Astra 的系统权限。' : 'Computer Use 已关闭。',
         };
         await this.persistSettings();
         if (!enabled) {
@@ -194,24 +194,24 @@ export class ComputerHost implements BrowserAutomationPort {
         return this.getSettings();
       });
     });
-    ipcMain.handle('zeus:computer:request-permissions', async (_event, request: MainCommandRequest) => {
+    ipcMain.handle('astra:computer:request-permissions', async (_event, request: MainCommandRequest) => {
       return this.options.mainCommandLedger().execute(request, 'desktop.computer.request_permissions', async (_input, command) => {
         this.assertWritable();
-        if (!this.settings.enabled) throw computerError('ZEUS_COMPUTER_DISABLED', '请先启用 Computer Use。');
+        if (!this.settings.enabled) throw computerError('ASTRA_COMPUTER_DISABLED', '请先启用 Computer Use。');
         await command.markWriteStarted();
         await this.requestPermissions();
         if (this.hasRequiredPermissions()) await this.ensureDriver();
         return this.getSettings();
       });
     });
-    ipcMain.handle('zeus:computer:open-permission-settings', async (_event, request: MainCommandRequest) => {
+    ipcMain.handle('astra:computer:open-permission-settings', async (_event, request: MainCommandRequest) => {
       return this.options.mainCommandLedger().execute(request, 'desktop.computer.open_permission_settings', async (input, command) => {
         this.assertWritable();
         /** 权限类型来自受控设置页命令。 */
         const permission = computerPermissionKind(input);
         await command.markWriteStarted();
         if (permission === 'screen_capture' && process.platform === 'darwin') {
-          /** 官方 Electron 适配器确保设置入口归属于 Zeus。 */
+          /** 官方 Electron 适配器确保设置入口归属于 Astra。 */
           const cuaElectron = await this.loadCuaElectronModule();
           await cuaElectron.openMacOSScreenRecordingSettings();
         } else {
@@ -220,7 +220,7 @@ export class ComputerHost implements BrowserAutomationPort {
         return { opened: true as const, permission };
       });
     });
-    ipcMain.handle('zeus:computer:stop', async (_event, request: MainCommandRequest) => {
+    ipcMain.handle('astra:computer:stop', async (_event, request: MainCommandRequest) => {
       return this.options.mainCommandLedger().execute(request, 'desktop.computer.stop', async (input, command) => {
         this.assertWritable();
         await command.markWriteStarted();
@@ -232,16 +232,16 @@ export class ComputerHost implements BrowserAutomationPort {
   }
 
   /** 返回不可变的设置页快照。 */
-  getSettings(): ZeusComputerSettings {
+  getSettings(): AstraComputerSettings {
     return { ...this.settings };
   }
 
   /** 复用官方 Driver 和原生光标；调用方必须先通过 BrowserHost 的标签权限检查。 */
   async browserTool(input: BrowserAutomationToolCall, session: string, tool: string, args: Record<string, unknown>, isActive: () => boolean): Promise<ToolResult> {
-    if (this.closed || this.options.readOnlyValidation) throw computerError('ZEUS_BROWSER_CUA_UNAVAILABLE', '当前宿主不能启动 CUA 浏览器控制。');
-    if (!supportedBrowserTools.has(tool)) throw computerError('ZEUS_BROWSER_CUA_TOOL_UNSUPPORTED', '当前宿主未开放此 CUA 浏览器能力。');
+    if (this.closed || this.options.readOnlyValidation) throw computerError('ASTRA_BROWSER_CUA_UNAVAILABLE', '当前宿主不能启动 CUA 浏览器控制。');
+    if (!supportedBrowserTools.has(tool)) throw computerError('ASTRA_BROWSER_CUA_TOOL_UNSUPPORTED', '当前宿主未开放此 CUA 浏览器能力。');
     const driver = await this.ensureDriver();
-    if (!isActive()) throw computerError('ZEUS_BROWSER_CUA_SESSION_ENDED', '浏览器控制会话已经结束。');
+    if (!isActive()) throw computerError('ASTRA_BROWSER_CUA_SESSION_ENDED', '浏览器控制会话已经结束。');
     let current = this.browserSessions.get(session);
     if (!current || current.driver !== driver) {
       current = {
@@ -258,7 +258,7 @@ export class ComputerHost implements BrowserAutomationPort {
       if (this.browserSessions.get(session) === current) this.browserSessions.delete(session);
       throw error;
     }
-    if (!isActive() || this.browserSessions.get(session) !== current || this.driver !== driver) throw computerError('ZEUS_BROWSER_CUA_SESSION_ENDED', '浏览器控制会话已经结束，请重新观察页面。');
+    if (!isActive() || this.browserSessions.get(session) !== current || this.driver !== driver) throw computerError('ASTRA_BROWSER_CUA_SESSION_ENDED', '浏览器控制会话已经结束，请重新观察页面。');
     return this.callWithDeadline(input, undefined, (signal) => driver.callTool(tool, JSON.stringify({ ...args, session }), { signal }));
   }
 
@@ -284,14 +284,14 @@ export class ComputerHost implements BrowserAutomationPort {
 
   /** 读取实际运行库的目录，内置浏览器只暴露已接入的页面工具。 */
   async browserCatalog(): Promise<Record<string, unknown>[]> {
-    if (this.closed || this.options.readOnlyValidation) throw computerError('ZEUS_BROWSER_CUA_UNAVAILABLE', '当前宿主不能启动 CUA 浏览器控制。');
+    if (this.closed || this.options.readOnlyValidation) throw computerError('ASTRA_BROWSER_CUA_UNAVAILABLE', '当前宿主不能启动 CUA 浏览器控制。');
     const driver = await this.ensureDriver();
     const value = JSON.parse(await computerBounded(driver.listToolsJson(), 10_000)) as { tools?: Record<string, unknown>[] };
     return (value.tools ?? []).filter((tool) => supportedBrowserTools.has(String(tool.name)));
   }
 
   /** 只向所属产品会话返回最近一次 CUA 窗口图像。 */
-  getPreview(conversationId: unknown, imageId?: unknown): ZeusComputerPreview | null {
+  getPreview(conversationId: unknown, imageId?: unknown): AstraComputerPreview | null {
     /** 同一会话有多个线程时，展示最近活动的控制身份。 */
     const owner = [...this.owners.values()].filter((candidate) => candidate.input.conversationId === conversationId && candidate.preview).at(-1);
     if (!owner?.preview) return null;
@@ -304,7 +304,7 @@ export class ComputerHost implements BrowserAutomationPort {
     const boundedInput = { ...input, deadlineUnixMs: input.deadlineUnixMs ?? Date.now() + cuaCallTimeoutMs };
     if (boundedInput.namespace !== 'zeus_computer') return computerText(`ComputerHost 不支持命名空间：${String(boundedInput.namespace)}`, false);
     if (this.options.readOnlyValidation) return computerText('只读验证模式禁止启动或调用 Computer Use。', false);
-    if (!this.settings.enabled) return computerText('Zeus Computer Use 尚未在设置中启用。', false);
+    if (!this.settings.enabled) return computerText('Astra Computer Use 尚未在设置中启用。', false);
     if (!supportedComputerTools.has(boundedInput.tool)) return computerText(`Computer Use 方法不受支持：${boundedInput.tool}`, false);
     /** 入队前记录停止世代，停止后的旧调用无法重新取得控制权。 */
     const generation = this.controlGeneration;
@@ -365,29 +365,29 @@ export class ComputerHost implements BrowserAutomationPort {
       this.assertControlAllowed(input, generation);
       /** 在原生调用前拒绝会借用用户焦点的输入路线。 */
       const argumentsValue = this.prepareArguments(input, owner);
-      if (owner?.paused) throw computerError(owner.pauseReason ?? 'ZEUS_COMPUTER_STOPPED', owner.preview?.detail ?? '本轮控制已暂停。继续时需要新指令和新观察。');
+      if (owner?.paused) throw computerError(owner.pauseReason ?? 'ASTRA_COMPUTER_STOPPED', owner.preview?.detail ?? '本轮控制已暂停。继续时需要新指令和新观察。');
       /** 只有显式的新观察才开始恢复捕获故障，旧动作继续保持失效。 */
-      if (owner && input.tool === 'get_window_state' && owner.pauseReason === 'ZEUS_COMPUTER_CAPTURE_UNAVAILABLE') owner.pauseReason = null;
+      if (owner && input.tool === 'get_window_state' && owner.pauseReason === 'ASTRA_COMPUTER_CAPTURE_UNAVAILABLE') owner.pauseReason = null;
       if (owner)
         this.patchPreview(owner, {
           state: owner.paused ? 'paused' : input.tool === 'get_window_state' ? 'observing' : 'working',
           action: input.tool,
           pid: typeof argumentsValue.pid === 'number' ? argumentsValue.pid : (owner.preview?.pid ?? null),
           windowId: typeof argumentsValue.window_id === 'number' ? argumentsValue.window_id : (owner.preview?.windowId ?? null),
-          detail: owner.paused || owner.pauseReason === 'ZEUS_COMPUTER_CAPTURE_UNAVAILABLE' ? (owner.preview?.detail ?? null) : null,
+          detail: owner.paused || owner.pauseReason === 'ASTRA_COMPUTER_CAPTURE_UNAVAILABLE' ? (owner.preview?.detail ?? null) : null,
         });
       if (input.tool === 'get_window_state' && owner) {
         const key = computerWindowKey(argumentsValue);
         const current = this.windowOwners.get(key);
-        if (current && current !== owner.id) throw computerError('ZEUS_COMPUTER_WINDOW_BUSY', '该窗口正在由另一个 Zeus 轮次控制。');
+        if (current && current !== owner.id) throw computerError('ASTRA_COMPUTER_WINDOW_BUSY', '该窗口正在由另一个 Astra 轮次控制。');
         reservation = { key, fresh: !current };
         this.windowOwners.set(key, owner.id);
         owner.windows.delete(key);
       }
       if (exactWindowTools.has(input.tool)) this.assertOwnedWindow(argumentsValue, owner);
       await this.refreshPermissions();
-      if (this.settings.permissionCheckState === 'error') throw computerError('ZEUS_COMPUTER_RUNTIME_UNAVAILABLE', this.settings.detail ?? '无法检查 Computer Use 原生组件和权限。');
-      if (!this.hasRequiredPermissions()) throw computerError('ZEUS_COMPUTER_PERMISSION_REQUIRED', computerPermissionDetail(this.settings.accessibilityTrusted, this.settings.screenCaptureAvailable));
+      if (this.settings.permissionCheckState === 'error') throw computerError('ASTRA_COMPUTER_RUNTIME_UNAVAILABLE', this.settings.detail ?? '无法检查 Computer Use 原生组件和权限。');
+      if (!this.hasRequiredPermissions()) throw computerError('ASTRA_COMPUTER_PERMISSION_REQUIRED', computerPermissionDetail(this.settings.accessibilityTrusted, this.settings.screenCaptureAvailable));
       /** Driver 只在开关和系统权限都满足后初始化。 */
       this.assertControlAllowed(input, generation);
       const driver = await this.ensureDriver(owner);
@@ -424,7 +424,7 @@ export class ComputerHost implements BrowserAutomationPort {
         owner.windows.clear();
         for (const [key, identity] of this.windowOwners) if (identity === owner.id) this.windowOwners.delete(key);
         /** 操作拒绝与恢复失败均给出可执行的下一步，不要求模型调用隐藏的会话工具。 */
-        const detail = 'ZEUS_COMPUTER_OBSERVATION_REQUIRED: 桌面会话已结束，请先调用 get_window_state 重新观察目标窗口；本次操作不会自动重放。';
+        const detail = 'ASTRA_COMPUTER_OBSERVATION_REQUIRED: 桌面会话已结束，请先调用 get_window_state 重新观察目标窗口；本次操作不会自动重放。';
         this.patchPreview(owner, { needsObservation: true, state: 'error', detail });
         if (input.tool !== 'get_window_state' || attempt > 0) return computerText(detail, false);
         /** 恢复仍保留本次观察的窗口预留，异常收尾必须能够释放它。 */
@@ -446,9 +446,9 @@ export class ComputerHost implements BrowserAutomationPort {
       /** 原生故障可能先经事件通道取消调用，不能再用普通取消错误覆盖系统诊断。 */
       const detail = owner?.pauseReason && owner.preview?.detail ? `${owner.pauseReason}: ${owner.preview.detail}` : computerErrorMessage(error);
       if (owner) {
-        if (detail.includes('ZEUS_COMPUTER_SHARING_STOPPED')) this.pauseApplication(owner.preview?.pid ?? null, 'ZEUS_COMPUTER_SHARING_STOPPED');
-        else if (detail.includes('ZEUS_COMPUTER_PERMISSION_REQUIRED')) this.pauseApplication(owner.preview?.pid ?? null, 'ZEUS_COMPUTER_PERMISSION_REQUIRED', detail);
-        else if (detail.includes('ZEUS_COMPUTER_CAPTURE_UNAVAILABLE')) this.pauseApplication(owner.preview?.pid ?? null, 'ZEUS_COMPUTER_CAPTURE_UNAVAILABLE', detail);
+        if (detail.includes('ASTRA_COMPUTER_SHARING_STOPPED')) this.pauseApplication(owner.preview?.pid ?? null, 'ASTRA_COMPUTER_SHARING_STOPPED');
+        else if (detail.includes('ASTRA_COMPUTER_PERMISSION_REQUIRED')) this.pauseApplication(owner.preview?.pid ?? null, 'ASTRA_COMPUTER_PERMISSION_REQUIRED', detail);
+        else if (detail.includes('ASTRA_COMPUTER_CAPTURE_UNAVAILABLE')) this.pauseApplication(owner.preview?.pid ?? null, 'ASTRA_COMPUTER_CAPTURE_UNAVAILABLE', detail);
         if (dispatched && mutatingTools.has(input.tool)) owner.windows.clear();
         this.patchPreview(owner, { state: owner.paused ? 'paused' : 'error', needsObservation: true, detail: owner.pauseReason ? (owner.preview?.detail ?? detail.slice(0, 1000)) : detail.slice(0, 1000) });
       }
@@ -471,9 +471,9 @@ export class ComputerHost implements BrowserAutomationPort {
     const key = computerTurnKey(input);
     const existing = this.owners.get(key);
     if (existing) return existing;
-    /** Zeus 前缀用于光标标识，完整 UUID 保留并行轮次的隔离强度。 */
+    /** Astra 前缀用于光标标识，完整 UUID 保留并行轮次的隔离强度。 */
     const owner: ComputerControlOwner = {
-      id: `Zeus ${randomUUID()}`,
+      id: `Astra ${randomUUID()}`,
       input: { conversationId: input.conversationId, threadId: input.threadId, turnId: input.turnId },
       windows: new Set(),
       preview: null,
@@ -503,7 +503,7 @@ export class ComputerHost implements BrowserAutomationPort {
       if (owner.sessionDriver === driver) await computerBounded(driver.endSession({ session: owner.id }), 1_500);
     } catch {
       if (this.driver === driver) await this.recoverWorker();
-      throw computerError('ZEUS_COMPUTER_RUNTIME_UNAVAILABLE', '旧应用控制未及时释放，已回收驱动。请重新观察新目标。');
+      throw computerError('ASTRA_COMPUTER_RUNTIME_UNAVAILABLE', '旧应用控制未及时释放，已回收驱动。请重新观察新目标。');
     }
     owner.sessionDriver = null;
     owner.sessionStarted = false;
@@ -525,8 +525,8 @@ export class ComputerHost implements BrowserAutomationPort {
 
   /** 每次派发及接收结果都核对控制者，迟到回复不能恢复已暂停或已更换的会话。 */
   private assertCurrentOwner(driver: DestroyableCuaDriver, owner: ComputerControlOwner): void {
-    if (owner.paused) throw computerError(owner.pauseReason ?? 'ZEUS_COMPUTER_STOPPED', owner.preview?.detail ?? '当前控制已暂停。');
-    if (this.driver !== driver || this.owners.get(computerTurnKey(owner.input)) !== owner) throw computerError('ZEUS_COMPUTER_STOPPED', '当前控制已停止或驱动已更换。');
+    if (owner.paused) throw computerError(owner.pauseReason ?? 'ASTRA_COMPUTER_STOPPED', owner.preview?.detail ?? '当前控制已暂停。');
+    if (this.driver !== driver || this.owners.get(computerTurnKey(owner.input)) !== owner) throw computerError('ASTRA_COMPUTER_STOPPED', '当前控制已停止或驱动已更换。');
   }
 
   /** 启动不是只读发现；复用已有窗口，拒绝无法在首帧保护桌面的第三方启动。 */
@@ -537,7 +537,7 @@ export class ComputerHost implements BrowserAutomationPort {
     const matches = apps.filter((candidate) => (typeof args.bundle_id === 'string' ? candidate.bundleId === args.bundle_id : typeof args.name === 'string' && candidate.name.toLowerCase() === args.name.toLowerCase()));
     /** 已运行实例优先，避免同一应用的安装记录造成假歧义。 */
     const running = matches.filter((candidate) => candidate.running && candidate.pid > 0);
-    if (running.length > 1 || (!running.length && matches.length !== 1)) throw computerError('ZEUS_COMPUTER_APP_AMBIGUOUS', '应用不存在或匹配到多个实例，请先用 list_apps、list_windows 确定精确 PID。');
+    if (running.length > 1 || (!running.length && matches.length !== 1)) throw computerError('ASTRA_COMPUTER_APP_AMBIGUOUS', '应用不存在或匹配到多个实例，请先用 list_apps、list_windows 确定精确 PID。');
     /** 选中的应用身份只来自驱动发现。 */
     const target = running[0] ?? matches[0]!;
     /** URL 交接会触发目标应用自己的激活逻辑，不能当成普通复用。 */
@@ -551,7 +551,7 @@ export class ComputerHost implements BrowserAutomationPort {
       return { ...result, structuredJson: JSON.stringify({ ...(isRecord(structured) ? structured : {}), pid: target.pid, bundle_id: target.bundleId, name: target.name, reused: true, launch_state: 'running' }) };
     }
     if (hasUrls || !['dev.hypha.zeus', 'dev.hypha.zeus.test'].includes(target.bundleId ?? '')) {
-      throw computerError('ZEUS_COMPUTER_BACKGROUND_LAUNCH_UNSUPPORTED', '未启动应用：该应用无法保证冷启动、新实例或打开文件时不抢工作屏和焦点。请使用已运行的精确窗口；不要用 shell、open 或前台方式绕过。');
+      throw computerError('ASTRA_COMPUTER_BACKGROUND_LAUNCH_UNSUPPORTED', '未启动应用：该应用无法保证冷启动、新实例或打开文件时不抢工作屏和焦点。请使用已运行的精确窗口；不要用 shell、open 或前台方式绕过。');
     }
     /** 物理指针仅用于判断用户工作屏，绝不移动它。 */
     const workingDisplay = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
@@ -560,7 +560,7 @@ export class ComputerHost implements BrowserAutomationPort {
       .getAllDisplays()
       .filter((candidate) => candidate.id !== workingDisplay.id && candidate.id !== screen.getPrimaryDisplay().id && !candidate.internal && candidate.detected !== false)
       .sort((left, right) => right.workArea.width * right.workArea.height - left.workArea.width * left.workArea.height || left.id - right.id)[0];
-    if (!display) throw computerError('ZEUS_COMPUTER_BACKGROUND_DISPLAY_UNAVAILABLE', '未启动应用：没有可用的非工作外接屏。请使用已运行窗口，避免在当前工作屏弹出新应用。');
+    if (!display) throw computerError('ASTRA_COMPUTER_BACKGROUND_DISPLAY_UNAVAILABLE', '未启动应用：没有可用的非工作外接屏。请使用已运行窗口，避免在当前工作屏弹出新应用。');
     args.bundle_id = target.bundleId;
     args.additional_arguments = [`--${computerBackgroundLaunchSwitch}`, `--${computerTargetDisplaySwitch}=${display.id}`];
   }
@@ -573,18 +573,18 @@ export class ComputerHost implements BrowserAutomationPort {
     for (const key of Object.keys(result)) if (key.startsWith('_')) delete result[key];
     if (owner && input.tool !== 'launch_app') result.session = owner.id;
     if (process.platform === 'darwin' && input.tool === 'invoke_menu') {
-      throw computerError('ZEUS_COMPUTER_BACKGROUND_MENU_UNSUPPORTED', '未执行菜单操作：当前 macOS 驱动会主动激活并抬升目标窗口。请使用已观察到的菜单控件或后台快捷键；不可转用前台操作。');
+      throw computerError('ASTRA_COMPUTER_BACKGROUND_MENU_UNSUPPORTED', '未执行菜单操作：当前 macOS 驱动会主动激活并抬升目标窗口。请使用已观察到的菜单控件或后台快捷键；不可转用前台操作。');
     }
     /** 坐标必须成对出现，像素点击还必须绑定不可变 capture_id。 */
     const hasPixelCoordinates = result.x !== undefined || result.y !== undefined;
-    if (hasPixelCoordinates && (typeof result.x !== 'number' || typeof result.y !== 'number')) throw computerError('ZEUS_COMPUTER_PIXEL_TARGET_INVALID', '像素目标必须同时提供 x 和 y。');
+    if (hasPixelCoordinates && (typeof result.x !== 'number' || typeof result.y !== 'number')) throw computerError('ASTRA_COMPUTER_PIXEL_TARGET_INVALID', '像素目标必须同时提供 x 和 y。');
     if (input.tool === 'click' && hasPixelCoordinates && (typeof result.capture_id !== 'string' || result.capture_id.length === 0)) {
-      throw computerError('ZEUS_COMPUTER_CAPTURE_REQUIRED', '像素点击必须携带同一次 get_window_state 返回的 capture_id。');
+      throw computerError('ASTRA_COMPUTER_CAPTURE_REQUIRED', '像素点击必须携带同一次 get_window_state 返回的 capture_id。');
     }
     /** 无效语义身份不得让 CUA 悄悄降级到像素路线。 */
     const hasSemanticTarget = (typeof result.element_token === 'string' && result.element_token.length > 0) || (typeof result.element_index === 'number' && Number.isSafeInteger(result.element_index) && result.element_index >= 0);
     if (process.platform === 'darwin' && ((input.tool === 'click' && !hasSemanticTarget) || (input.tool === 'type_text' && hasPixelCoordinates))) {
-      throw computerError('ZEUS_COMPUTER_BACKGROUND_FOCUS_UNSUPPORTED', '未执行点击：macOS 像素定位输入可能短暂借用用户的键盘焦点。请重新观察并使用 element_token 或 element_index；没有语义控件时停止，不要改用前台或系统鼠标。');
+      throw computerError('ASTRA_COMPUTER_BACKGROUND_FOCUS_UNSUPPORTED', '未执行点击：macOS 像素定位输入可能短暂借用用户的键盘焦点。请重新观察并使用 element_token 或 element_index；没有语义控件时停止，不要改用前台或系统鼠标。');
     }
     if (backgroundTargetTools.has(input.tool)) {
       /** 工具 Schema 已要求精确数值目标，这里再次在信任边界验证。 */
@@ -599,11 +599,11 @@ export class ComputerHost implements BrowserAutomationPort {
 
   /** 动作只能落在本轮成功观察并独占的精确窗口。 */
   private assertOwnedWindow(argumentsValue: Record<string, unknown>, owner: ComputerControlOwner | undefined): void {
-    if (!owner) throw computerError('ZEUS_COMPUTER_SESSION_REQUIRED', '该窗口动作缺少产品轮次会话。');
+    if (!owner) throw computerError('ASTRA_COMPUTER_SESSION_REQUIRED', '该窗口动作缺少产品轮次会话。');
     /** 所有动作与验证都必须携带精确窗口身份。 */
     const key = computerWindowKey(argumentsValue);
     if (!owner.windows.has(key) || this.windowOwners.get(key) !== owner.id) {
-      throw computerError('ZEUS_COMPUTER_OBSERVATION_REQUIRED', '必须先在当前轮次调用 get_window_state 观察该精确窗口。');
+      throw computerError('ASTRA_COMPUTER_OBSERVATION_REQUIRED', '必须先在当前轮次调用 get_window_state 观察该精确窗口。');
     }
   }
 
@@ -612,7 +612,7 @@ export class ComputerHost implements BrowserAutomationPort {
     /** 窗口键由精确 PID 和原生 window_id 组成。 */
     const key = computerWindowKey(argumentsValue);
     const currentOwner = this.windowOwners.get(key);
-    if (currentOwner && currentOwner !== owner.id) throw computerError('ZEUS_COMPUTER_WINDOW_BUSY', '该窗口正在由另一个 Zeus 轮次控制。');
+    if (currentOwner && currentOwner !== owner.id) throw computerError('ASTRA_COMPUTER_WINDOW_BUSY', '该窗口正在由另一个 Astra 轮次控制。');
     this.windowOwners.set(key, owner.id);
     owner.windows.add(key);
   }
@@ -641,17 +641,17 @@ export class ComputerHost implements BrowserAutomationPort {
       imageId: changedImage ? randomUUID() : (owner.preview?.imageId ?? null),
       capturedAt: image ? (captureDate && Number.isFinite(captureDate.getTime()) ? captureDate.toISOString() : null) : (owner.preview?.capturedAt ?? null),
     });
-    if (isRecord(structured) && isRecord(structured.zeus_control) && structured.zeus_control.paused === true) {
+    if (isRecord(structured) && isRecord(structured.astra_control) && structured.astra_control.paused === true) {
       /** 只接受明确的共享、权限和捕获故障，不根据其他状态推断用户撤销控制。 */
-      const { reason, detail } = structured.zeus_control;
-      if (reason === 'ZEUS_COMPUTER_SHARING_STOPPED' || reason === 'ZEUS_COMPUTER_PERMISSION_REQUIRED' || reason === 'ZEUS_COMPUTER_CAPTURE_UNAVAILABLE') {
+      const { reason, detail } = structured.astra_control;
+      if (reason === 'ASTRA_COMPUTER_SHARING_STOPPED' || reason === 'ASTRA_COMPUTER_PERMISSION_REQUIRED' || reason === 'ASTRA_COMPUTER_CAPTURE_UNAVAILABLE') {
         this.pauseApplication(owner.preview?.pid ?? null, reason, typeof detail === 'string' ? detail : undefined);
       }
     }
   }
 
   /** 合并预览并只广播轻量变化通知，不向每个窗口重复投递图片。 */
-  private patchPreview(owner: ComputerControlOwner, patch: Partial<ZeusComputerPreview>): void {
+  private patchPreview(owner: ComputerControlOwner, patch: Partial<AstraComputerPreview>): void {
     if (this.owners.get(computerTurnKey(owner.input)) !== owner) return;
     /** 目标改变后不再沿用上一窗口的画面、标题和采集时间。 */
     const targetChanged = owner.preview !== null && ((patch.pid !== undefined && patch.pid !== owner.preview.pid) || (patch.windowId !== undefined && patch.windowId !== owner.preview.windowId));
@@ -682,7 +682,7 @@ export class ComputerHost implements BrowserAutomationPort {
 
   /** 订阅通知只携带产品会话身份，图片由所属页面按需读取。 */
   private notifyPreview(conversationId: string): void {
-    for (const window of BrowserWindow.getAllWindows()) if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('zeus:computer:preview-changed', conversationId);
+    for (const window of BrowserWindow.getAllWindows()) if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('astra:computer:preview-changed', conversationId);
   }
 
   /** 撤销应用的全部旧观察；捕获故障可重观察，停止共享或权限不足则暂停当前轮次。 */
@@ -692,7 +692,7 @@ export class ComputerHost implements BrowserAutomationPort {
       if (![...owner.windows].some((key) => key.startsWith(`${pid}:`)) && owner.preview?.pid !== pid) continue;
       if (owner.paused || owner.pauseReason === reason) continue;
       /** 系统捕获失败不代表用户撤销授权，只允许后续新观察恢复输入资格。 */
-      const recoverable = reason === 'ZEUS_COMPUTER_CAPTURE_UNAVAILABLE';
+      const recoverable = reason === 'ASTRA_COMPUTER_CAPTURE_UNAVAILABLE';
       owner.paused = !recoverable;
       owner.pauseReason = reason;
       for (const controller of owner.controllers) controller.abort();
@@ -703,7 +703,7 @@ export class ComputerHost implements BrowserAutomationPort {
         needsObservation: true,
         detail: recoverable
           ? `${detail?.slice(0, 1000) ?? '窗口捕获暂不可用。'} 请调用 get_window_state 重新观察；本次动作不会自动重放。`
-          : reason === 'ZEUS_COMPUTER_PERMISSION_REQUIRED'
+          : reason === 'ASTRA_COMPUTER_PERMISSION_REQUIRED'
             ? `${detail?.slice(0, 1000) ?? '系统未授权窗口捕获。'} 请恢复屏幕录制权限，并发送新指令。`
             : '系统窗口共享已停止，后台输入已暂停。收到新指令后调用 get_window_state 重新观察。',
       });
@@ -724,7 +724,7 @@ export class ComputerHost implements BrowserAutomationPort {
   private async callWithDeadline<T>(input: BrowserAutomationToolCall, owner: ComputerControlOwner | undefined, operation: (signal: AbortSignal) => Promise<T>): Promise<T> {
     /** 调用期限取上游期限和宿主上限中更早者。 */
     const remainingMs = Math.min(cuaCallTimeoutMs, (input.deadlineUnixMs ?? Date.now() + cuaCallTimeoutMs) - Date.now());
-    if (remainingMs <= 0) throw computerError('ZEUS_COMPUTER_DEADLINE_EXCEEDED', 'Computer Use 调用在执行前已超过期限。');
+    if (remainingMs <= 0) throw computerError('ASTRA_COMPUTER_DEADLINE_EXCEEDED', 'Computer Use 调用在执行前已超过期限。');
     /** 每次调用使用独立控制器，停止轮次只撤销自己的操作。 */
     const controller = new AbortController();
     owner?.controllers.add(controller);
@@ -745,7 +745,7 @@ export class ComputerHost implements BrowserAutomationPort {
     };
     controller.signal.addEventListener('abort', cancelNative, { once: true });
     try {
-      if (owner && this.owners.get(computerTurnKey(owner.input)) !== owner) throw computerError('ZEUS_COMPUTER_STOPPED', '当前控制已停止。');
+      if (owner && this.owners.get(computerTurnKey(owner.input)) !== owner) throw computerError('ASTRA_COMPUTER_STOPPED', '当前控制已停止。');
       return await operation(controller.signal);
     } finally {
       clearTimeout(timer);
@@ -765,14 +765,14 @@ export class ComputerHost implements BrowserAutomationPort {
   /** 延迟加载 CUA，且默认关闭嵌入依赖的内容无关遥测。 */
   private loadCuaModule(): Promise<CuaModule> {
     if (!this.cuaModule) {
-      // Zeus 未提供第三方遥测告知与开关，因此在导入原生运行时前明确关闭。
+      // Astra 未提供第三方遥测告知与开关，因此在导入原生运行时前明确关闭。
       process.env.CUA_DRIVER_RS_TELEMETRY_ENABLED = 'false';
       // 主题只从应用自带目录读取，避免写入或共享其他 CUA 应用的用户配置。
       process.env.CUA_DRIVER_CURSOR_THEME_DIR = resolve(app.getAppPath().replace(/\.asar$/u, '.asar.unpacked'), 'assets/computer-cursor');
       this.cuaModule = import(computerSdkUrl('@trycua/cua-driver')).catch((error: unknown) => {
         // 原始加载原因留在开发日志，设置页不把加载失败误报成权限缺失。
         console.error('Computer Use 原生 SDK 加载失败。', error);
-        throw computerError('ZEUS_COMPUTER_RUNTIME_LOAD_FAILED', 'Computer Use 原生组件加载失败，尚未检查系统权限。请使用完整构建的应用包；重复授权不能修复组件加载问题。');
+        throw computerError('ASTRA_COMPUTER_RUNTIME_LOAD_FAILED', 'Computer Use 原生组件加载失败，尚未检查系统权限。请使用完整构建的应用包；重复授权不能修复组件加载问题。');
       }) as Promise<CuaModule>;
     }
     return this.cuaModule;
@@ -820,19 +820,19 @@ export class ComputerHost implements BrowserAutomationPort {
       });
       environment.push({ name: 'CUA_DRIVER_RS_TELEMETRY_ENABLED', value: 'false' });
       /** 通知密钥仅在本次私有进程之间传递，防止应用文本伪造暂停事件。 */
-      environment.push({ name: 'ZEUS_CUA_EVENT_TOKEN', value: randomBytes(32).toString('hex') });
+      environment.push({ name: 'ASTRA_CUA_EVENT_TOKEN', value: randomBytes(32).toString('hex') });
       const browserEndpoint = this.options.browserEndpoint?.();
       if (browserEndpoint) {
-        environment.push({ name: 'ZEUS_CUA_BROWSER_ENDPOINT', value: browserEndpoint });
-        environment.push({ name: 'ZEUS_CUA_BROWSER_PID', value: String(process.pid) });
+        environment.push({ name: 'ASTRA_CUA_BROWSER_ENDPOINT', value: browserEndpoint });
+        environment.push({ name: 'ASTRA_CUA_BROWSER_PID', value: String(process.pid) });
       }
-      if (this.closed || generation !== this.controlGeneration || (owner && this.owners.get(computerTurnKey(owner.input)) !== owner)) throw computerError('ZEUS_COMPUTER_STOPPED', 'Computer Use 已停止。');
+      if (this.closed || generation !== this.controlGeneration || (owner && this.owners.get(computerTurnKey(owner.input)) !== owner)) throw computerError('ASTRA_COMPUTER_STOPPED', 'Computer Use 已停止。');
       /** 同步 FFI 初始化在专用 SDK 进程内执行，主线程保留启动阶段停止能力。 */
       const driver: ComputerDriver =
         process.platform === 'darwin' || process.platform === 'win32'
           ? new ComputerDriverProxy(
               cua.PrivateWorkerOptions.new({
-                binaryPath: computerNativePath(process.platform === 'win32' ? 'cua-driver.exe' : 'ZeusComputerWorker'),
+                binaryPath: computerNativePath(process.platform === 'win32' ? 'cua-driver.exe' : 'AstraComputerWorker'),
                 hostBundleId: this.options.hostBundleId,
                 configuredDriver,
                 environment,
@@ -855,7 +855,7 @@ export class ComputerHost implements BrowserAutomationPort {
           const metadata = await computerBounded(driver.metadata(), 1_500);
           const identity = (await runWindowsRuntimeHelper('info', { pid: metadata.pid })) as WindowsRuntimeIdentity;
           if (identity.pid !== metadata.pid || identity.parentPid !== driver.workerParentPid || identity.imagePath.toLowerCase() !== computerNativePath('cua-driver.exe').toLowerCase())
-            throw computerError('ZEUS_COMPUTER_WORKER_IDENTITY_INVALID', '无法核对本任务私有 worker 身份。');
+            throw computerError('ASTRA_COMPUTER_WORKER_IDENTITY_INVALID', '无法核对本任务私有 worker 身份。');
           this.workerPid = metadata.pid;
         } else if (process.platform === 'darwin') {
           /** 仅核对本次 SDK 创建的真实子进程，不接受模型或页面提供的 PID。 */
@@ -865,10 +865,10 @@ export class ComputerHost implements BrowserAutomationPort {
           const expectedBinary = resolve(app.getAppPath().replace(/\.asar$/u, '.asar.unpacked'), 'dist/native/cua-driver');
           const match = identity.stdout.trim().match(/^(\d+)\s+(.+)$/u);
           if (!Number.isSafeInteger(metadata.pid) || metadata.pid <= 0 || metadata.pid === process.pid || Number(match?.[1]) !== (driver.workerParentPid ?? process.pid) || match?.[2] !== expectedBinary)
-            throw computerError('ZEUS_COMPUTER_WORKER_IDENTITY_INVALID', '无法核对本任务私有 worker 身份。');
+            throw computerError('ASTRA_COMPUTER_WORKER_IDENTITY_INVALID', '无法核对本任务私有 worker 身份。');
           this.workerPid = metadata.pid;
         }
-        if (this.closed || generation !== this.controlGeneration || (owner && this.owners.get(computerTurnKey(owner.input)) !== owner)) throw computerError('ZEUS_COMPUTER_STOPPED', 'Computer Use 已停止。');
+        if (this.closed || generation !== this.controlGeneration || (owner && this.owners.get(computerTurnKey(owner.input)) !== owner)) throw computerError('ASTRA_COMPUTER_STOPPED', 'Computer Use 已停止。');
       } catch (error) {
         if (driver instanceof ComputerDriverProxy) await driver.abortStartup();
         else {
@@ -901,8 +901,8 @@ export class ComputerHost implements BrowserAutomationPort {
     }
   }
 
-  /** 读取 Zeus 当前进程的系统权限，不读取旧 Helper 身份。 */
-  private async refreshPermissions(): Promise<ZeusComputerSettings> {
+  /** 读取 Astra 当前进程的系统权限，不读取旧 Helper 身份。 */
+  private async refreshPermissions(): Promise<AstraComputerSettings> {
     if (process.platform === 'win32') {
       try {
         /** 先确认 SDK 与真实交互桌面；每个目标的权限仍由原生操作准确报告。 */
@@ -950,7 +950,7 @@ export class ComputerHost implements BrowserAutomationPort {
   }
 
   /** 仅由用户设置动作触发 macOS 权限提示。 */
-  private async requestPermissions(): Promise<ZeusComputerSettings> {
+  private async requestPermissions(): Promise<AstraComputerSettings> {
     try {
       if (process.platform === 'darwin') {
         /** 官方适配器同步返回本次请求后的当前权限状态。 */
@@ -979,11 +979,11 @@ export class ComputerHost implements BrowserAutomationPort {
 
   /** 校验迟到调用、关闭状态、轮次撤销与期限。 */
   private assertControlAllowed(input: BrowserAutomationToolCall, generation: number): void {
-    if (this.closed) throw computerError('ZEUS_COMPUTER_CLOSED', 'Computer Use 宿主已关闭。');
-    if (generation !== this.controlGeneration) throw computerError('ZEUS_COMPUTER_STOPPED', 'Computer Use 已被用户停止。');
-    if (this.revokedProductTurns.has(computerProductTurnKey(input))) throw computerError('ZEUS_COMPUTER_TURN_ENDED', '当前轮次的 Computer Use 已结束。');
-    if (this.revokedTurns.has(computerTurnKey(input))) throw computerError('ZEUS_COMPUTER_TURN_ENDED', '当前轮次的 Computer Use 已结束。');
-    if ((input.deadlineUnixMs ?? Number.POSITIVE_INFINITY) <= Date.now()) throw computerError('ZEUS_COMPUTER_DEADLINE_EXCEEDED', 'Computer Use 调用已超过期限。');
+    if (this.closed) throw computerError('ASTRA_COMPUTER_CLOSED', 'Computer Use 宿主已关闭。');
+    if (generation !== this.controlGeneration) throw computerError('ASTRA_COMPUTER_STOPPED', 'Computer Use 已被用户停止。');
+    if (this.revokedProductTurns.has(computerProductTurnKey(input))) throw computerError('ASTRA_COMPUTER_TURN_ENDED', '当前轮次的 Computer Use 已结束。');
+    if (this.revokedTurns.has(computerTurnKey(input))) throw computerError('ASTRA_COMPUTER_TURN_ENDED', '当前轮次的 Computer Use 已结束。');
+    if ((input.deadlineUnixMs ?? Number.POSITIVE_INFINITY) <= Date.now()) throw computerError('ASTRA_COMPUTER_DEADLINE_EXCEEDED', 'Computer Use 调用已超过期限。');
   }
 
   /** 会话按钮只能操作其显示的精确控制身份。 */
@@ -991,7 +991,7 @@ export class ComputerHost implements BrowserAutomationPort {
     /** 设置页传入的控制身份不可信，必须与宿主记录同时匹配。 */
     const record = isRecord(input) ? input : {};
     const owner = [...this.owners.values()].find((candidate) => candidate.id === record.sessionId && candidate.input.conversationId === record.conversationId);
-    if (!owner) throw computerError('ZEUS_COMPUTER_STOPPED', '该会话的屏幕控制已结束或发生变化。');
+    if (!owner) throw computerError('ASTRA_COMPUTER_STOPPED', '该会话的屏幕控制已结束或发生变化。');
     return owner;
   }
 
@@ -1137,7 +1137,7 @@ export class ComputerHost implements BrowserAutomationPort {
 
   /** 只读验证模式拒绝任何设置或原生运行时写动作。 */
   private assertWritable(): void {
-    if (this.options.readOnlyValidation) throw computerError('ZEUS_READ_ONLY_VALIDATION_CAPABILITY_BLOCKED', '只读验证模式禁止修改 Computer Use 设置或启动 CUA。');
+    if (this.options.readOnlyValidation) throw computerError('ASTRA_READ_ONLY_VALIDATION_CAPABILITY_BLOCKED', '只读验证模式禁止修改 Computer Use 设置或启动 CUA。');
   }
 }
 
@@ -1171,7 +1171,7 @@ function computerWorkerFailed(error: unknown, driver: DestroyableCuaDriver | nul
   /** worker 也封装执行前的明确拒绝，不能因此重启其他应用的控制。 */
   /** 原生明确拒绝的原因在回调前收敛为字符串。 */
   const reason = isRecord(error.inner) && typeof error.inner.reason === 'string' ? error.inner.reason : '';
-  if (['ZEUS_COMPUTER_SHARING_STOPPED', 'ZEUS_COMPUTER_PERMISSION_REQUIRED', 'ZEUS_COMPUTER_CAPTURE_UNAVAILABLE', 'ZEUS_COMPUTER_DISPLAY_CHANGED', 'ZEUS_COMPUTER_STOPPED'].some((code) => reason.includes(code))) return false;
+  if (['ASTRA_COMPUTER_SHARING_STOPPED', 'ASTRA_COMPUTER_PERMISSION_REQUIRED', 'ASTRA_COMPUTER_CAPTURE_UNAVAILABLE', 'ASTRA_COMPUTER_DISPLAY_CHANGED', 'ASTRA_COMPUTER_STOPPED'].some((code) => reason.includes(code))) return false;
   return ['Worker', 'Transport', 'Protocol', 'Shutdown'].includes(String(error.tag));
 }
 
@@ -1183,7 +1183,7 @@ async function computerBounded<T>(operation: Promise<T>, milliseconds: number): 
     return await Promise.race([
       operation,
       new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(() => reject(computerError('ZEUS_COMPUTER_WORKER_TIMEOUT', '桌面驱动未及时确认停止。')), milliseconds);
+        timer = setTimeout(() => reject(computerError('ASTRA_COMPUTER_WORKER_TIMEOUT', '桌面驱动未及时确认停止。')), milliseconds);
       }),
     ]);
   } finally {
@@ -1196,7 +1196,7 @@ function computerPermissionKind(value: unknown): ComputerPermissionKind {
   /** IPC 输入必须按未知值处理。 */
   const record = isRecord(value) ? value : {};
   if (record.permission === 'accessibility' || record.permission === 'screen_capture') return record.permission;
-  throw computerError('ZEUS_COMPUTER_PERMISSION_KIND_INVALID', 'Computer Use 权限设置类型无效。');
+  throw computerError('ASTRA_COMPUTER_PERMISSION_KIND_INVALID', 'Computer Use 权限设置类型无效。');
 }
 
 /** 返回系统权限设置 URL。 */
@@ -1204,12 +1204,12 @@ function computerPermissionSettingsUrl(permission: ComputerPermissionKind): stri
   return permission === 'accessibility' ? 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility' : 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture';
 }
 
-/** 生成面向用户的 Zeus 权限状态。 */
+/** 生成面向用户的 Astra 权限状态。 */
 function computerPermissionDetail(accessibilityTrusted: boolean, screenCaptureAvailable: boolean): string {
-  if (accessibilityTrusted && screenCaptureAvailable) return 'Zeus 已获得辅助功能与屏幕录制权限。';
-  if (!accessibilityTrusted && !screenCaptureAvailable) return '请授予 Zeus 辅助功能与屏幕录制权限；授权后需要重新启动 Zeus。';
-  if (!accessibilityTrusted) return '请授予 Zeus 辅助功能权限；授权后需要重新启动 Zeus。';
-  return '请授予 Zeus 屏幕录制权限；授权后需要重新启动 Zeus。';
+  if (accessibilityTrusted && screenCaptureAvailable) return 'Astra 已获得辅助功能与屏幕录制权限。';
+  if (!accessibilityTrusted && !screenCaptureAvailable) return '请授予 Astra 辅助功能与屏幕录制权限；授权后需要重新启动 Astra。';
+  if (!accessibilityTrusted) return '请授予 Astra 辅助功能权限；授权后需要重新启动 Astra。';
+  return '请授予 Astra 屏幕录制权限；授权后需要重新启动 Astra。';
 }
 
 /** 把完整轮次身份编码为本地 Map 键。 */
@@ -1234,7 +1234,7 @@ function computerWindowKey(input: Record<string, unknown>): string {
 /** 校验 CUA 数值身份。 */
 function positiveInteger(value: unknown, name: string): number {
   if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) return value;
-  throw computerError('ZEUS_COMPUTER_EXACT_TARGET_REQUIRED', `${name} 必须是发现工具返回的正整数。`);
+  throw computerError('ASTRA_COMPUTER_EXACT_TARGET_REQUIRED', `${name} 必须是发现工具返回的正整数。`);
 }
 
 /** 尽力从 CUA 输出提取预览应用名。 */

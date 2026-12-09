@@ -1,5 +1,5 @@
-import type { FilePreviewItem, FilePreviewRequest } from '@zeus/shared';
-import { detectSourceLanguage } from '@zeus/shared';
+import type { FilePreviewItem, FilePreviewRequest } from '@astra/shared';
+import { detectSourceLanguage } from '@astra/shared';
 import { loadSourceLanguage } from './sourceLanguageRegistry.js';
 
 /** 缓存与可见预览共享同一次授权；最后一个使用者离开才释放令牌。 */
@@ -24,15 +24,15 @@ export function prepareFilePreview(request: FilePreviewRequest): PreparedFilePre
   const release = () => {
     if (users || !entry.items || released) return;
     released = true;
-    void window.zeus?.releaseFilePreview(entry.items.map((item) => item.id).filter(Boolean)).catch(() => undefined);
+    void window.astra?.releaseFilePreview(entry.items.map((item) => item.id).filter(Boolean)).catch(() => undefined);
   };
   /** 正文和授权令牌始终属于同一次读取。 */
   const entry: PreparedFilePreview = {
     byteLength: 0,
     read: Promise.resolve()
       .then(() => {
-        if (!window.zeus?.loadFilePreview) throw new Error('File preview service is unavailable.');
-        return window.zeus.loadFilePreview(request);
+        if (!window.astra?.loadFilePreview) throw new Error('File preview service is unavailable.');
+        return window.astra.loadFilePreview(request);
       })
       .then(async (items) => {
         // 语言包仍按实际文件加载；失败只保留纯文本，不阻断文件查看。

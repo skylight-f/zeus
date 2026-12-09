@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { constants, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, parse, relative } from 'node:path';
-import { isTaskAttachmentField, type TaskAttachmentField } from '@zeus/shared';
-import { SettingRepository, type ZeusDatabase } from '@zeus/storage';
-import { publishFileSync } from '@zeus/storage/platform-security';
+import { isTaskAttachmentField, type TaskAttachmentField } from '@astra/shared';
+import { SettingRepository, type AstraDatabase } from '@astra/storage';
+import { publishFileSync } from '@astra/storage/platform-security';
 
 export function migrateRuntimeDirectory(legacyPath: string, targetPath: string): string {
   if (!existsSync(targetPath) && existsSync(legacyPath)) {
@@ -35,7 +35,7 @@ export interface GlobalAgentRulesProvision {
 /**
  * 保障全局规则真源存在，并把只读投影布置给按文件读取的运行内核。
  *
- * 真源唯一：Zeus 数据布局里的 agentRules 目录。Codex App Server 只认 CODEX_HOME/AGENTS.md，
+ * 真源唯一：Astra 数据布局里的 agentRules 目录。Codex App Server 只认 CODEX_HOME/AGENTS.md，
  * Windows 使用随保存更新的普通文件投影，其他平台使用相对符号链接；冲突内容先备份。
  */
 export function ensureGlobalAgentRules(input: {
@@ -45,7 +45,7 @@ export function ensureGlobalAgentRules(input: {
   /** 保存前真源摘要，用于识别可直接更新的旧投影；独立修改过的内容仍须备份。 */
   baseRevision?: string | null;
 }): GlobalAgentRulesProvision {
-  /** 真源目录由 Zeus 拥有，缺失时按 0o700 建立。 */
+  /** 真源目录由 Astra 拥有，缺失时按 0o700 建立。 */
   mkdirSync(input.agentRulesDirectory, { recursive: true, mode: 0o700 });
   const sourcePath = join(input.agentRulesDirectory, globalAgentRulesFileName);
   const codexHome = input.codexHome;
@@ -248,7 +248,7 @@ export function resolveCurrentManagedTaskAttachmentPath(attachment: Record<strin
 }
 
 /** 成功记录绑定真实资料根和数据库文件；恢复备份或更换根目录都会重新核验。 */
-export function repairTaskAttachmentReferences(db: ZeusDatabase, taskAttachmentRoot: string | undefined, databasePath?: string): ManagedTaskAttachmentRepairResult {
+export function repairTaskAttachmentReferences(db: AstraDatabase, taskAttachmentRoot: string | undefined, databasePath?: string): ManagedTaskAttachmentRepairResult {
   const settings = new SettingRepository(db);
   const markerKey = 'maintenance.task_attachment_references';
   const root = taskAttachmentRoot ? realpathSync(taskAttachmentRoot) : '';

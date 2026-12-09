@@ -1,21 +1,21 @@
-import type { CodexBootstrapAdditionalContext } from '@zeus/shared';
+import type { CodexBootstrapAdditionalContext } from '@astra/shared';
 import type {
   ConversationExecutionRepository,
   ConversationExecutionSnapshotRecord,
   ConversationRepository,
   ConversationSubmissionRepository,
   ConversationTurnRepository,
-  ZeusConversationSubmissionRecord,
-  ZeusConversationTurnRecord,
-  ZeusConversationWithMessagesRecord,
-} from '@zeus/storage';
+  AstraConversationSubmissionRecord,
+  AstraConversationTurnRecord,
+  AstraConversationWithMessagesRecord,
+} from '@astra/storage';
 import type { ConversationDispatchContext } from './codexNativeConversationContracts.js';
 import { readCodexAdditionalContext } from './codexNativeContextProtocol.js';
 import { coordinatorError, isRecord, parseJsonRecord, permissionModeFromValue } from './codexNativeConversationPolicy.js';
-import type { ZeusConversationPluginRuntime } from './zeusConversationPluginRuntime.js';
+import type { AstraConversationPluginRuntime } from './astraConversationPluginRuntime.js';
 
 /** 读取提交的执行目录和资源；续接时用原执行快照覆盖已冻结的模型与权限。 */
-export function contextFromPersistedSubmission(submission: ZeusConversationSubmissionRecord, conversation: ZeusConversationWithMessagesRecord | undefined, frozen?: ConversationExecutionSnapshotRecord): ConversationDispatchContext {
+export function contextFromPersistedSubmission(submission: AstraConversationSubmissionRecord, conversation: AstraConversationWithMessagesRecord | undefined, frozen?: ConversationExecutionSnapshotRecord): ConversationDispatchContext {
   const parsed = parseJsonRecord(submission.inputJson);
   /** 历史上下文仍保存本轮的目录和资源范围。 */
   const persisted = isRecord(parsed.context) ? parsed.context : {};
@@ -58,9 +58,9 @@ export function contextFromPersistedSubmission(submission: ZeusConversationSubmi
 }
 
 export function contextFromPersistedConversation(input: {
-  conversation: ZeusConversationWithMessagesRecord;
-  submissions: ZeusConversationSubmissionRecord[];
-  turns: ZeusConversationTurnRecord[];
+  conversation: AstraConversationWithMessagesRecord;
+  submissions: AstraConversationSubmissionRecord[];
+  turns: AstraConversationTurnRecord[];
   execution: Pick<ConversationExecutionRepository, 'currentSegment' | 'getExecutionSnapshot'>;
 }): ConversationDispatchContext {
   const activeTurn = [...input.turns].reverse().find((turn) => turn.status === 'running' || turn.status === 'waiting' || turn.status === 'dispatching');
@@ -86,7 +86,7 @@ export function contextFromPersistedConversation(input: {
       typeof workspace.executionRoot !== 'string' ||
       !workspace.executionRoot
     ) {
-      throw coordinatorError('ZEUS_NATIVE_CONTEXT_UNAVAILABLE', 'Native conversation dispatch context is unavailable.');
+      throw coordinatorError('ASTRA_NATIVE_CONTEXT_UNAVAILABLE', 'Native conversation dispatch context is unavailable.');
     }
     return {
       contextCapacityTokens: conversation.contextCapacityTokens,
@@ -114,7 +114,7 @@ export function contextFromPersistedConversation(input: {
 }
 
 export async function prepareRecoveredCodexPlugins(input: {
-  plugins?: ZeusConversationPluginRuntime;
+  plugins?: AstraConversationPluginRuntime;
   conversationIds: Iterable<string>;
   conversations: ConversationRepository;
   submissions: ConversationSubmissionRepository;
@@ -135,7 +135,7 @@ export async function prepareRecoveredCodexPlugins(input: {
 }
 
 export async function emitPluginCompactionHook(input: {
-  plugins?: ZeusConversationPluginRuntime;
+  plugins?: AstraConversationPluginRuntime;
   event: 'PreCompact' | 'PostCompact';
   conversationId: string;
   cwd: string;
@@ -151,7 +151,7 @@ export async function emitPluginCompactionHook(input: {
     turnId: input.turnId,
     payload: { trigger: 'auto' },
   });
-  if (!result.continue) throw coordinatorError('ZEUS_PLUGIN_HOOK_COMPACTION_BLOCKED', result.stopReasons.join('\n') || 'Plugin Hook 已阻断上下文压缩。');
+  if (!result.continue) throw coordinatorError('ASTRA_PLUGIN_HOOK_COMPACTION_BLOCKED', result.stopReasons.join('\n') || 'Plugin Hook 已阻断上下文压缩。');
   if (input.event !== 'PostCompact') return undefined;
   const sessionStart = await input.plugins.emitHook({
     event: 'SessionStart',
@@ -161,12 +161,12 @@ export async function emitPluginCompactionHook(input: {
     turnId: input.turnId,
     payload: { source: 'compact' },
   });
-  if (!sessionStart.continue) throw coordinatorError('ZEUS_PLUGIN_HOOK_COMPACTION_BLOCKED', sessionStart.stopReasons.join('\n') || 'Plugin SessionStart Hook 已停止压缩后的模型续接。');
+  if (!sessionStart.continue) throw coordinatorError('ASTRA_PLUGIN_HOOK_COMPACTION_BLOCKED', sessionStart.stopReasons.join('\n') || 'Plugin SessionStart Hook 已停止压缩后的模型续接。');
   const value = [...sessionStart.systemMessages, ...sessionStart.additionalContext].filter(Boolean).join('\n');
-  return value ? { zeus_plugin_compact_hook_context: { kind: 'application', value } } : undefined;
+  return value ? { astra_plugin_compact_hook_context: { kind: 'application', value } } : undefined;
 }
 
 function requiredString(value: unknown, label: string): string {
-  if (typeof value !== 'string' || !value) throw coordinatorError('ZEUS_NATIVE_PERSISTED_STATE_INVALID', `Missing ${label}.`);
+  if (typeof value !== 'string' || !value) throw coordinatorError('ASTRA_NATIVE_PERSISTED_STATE_INVALID', `Missing ${label}.`);
   return value;
 }

@@ -1,5 +1,5 @@
 import { TaskPushLayoutPreview } from '../../task/TaskModelPushModal.js';
-import { parseModelRef } from '@zeus/shared';
+import { parseModelRef } from '@astra/shared';
 import { ModelProviderBadge } from '../../modelProviderAppearance.js';
 import type { TaskWorkPreview } from './digitalEmployeeContracts.js';
 

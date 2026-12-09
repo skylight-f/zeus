@@ -1,9 +1,9 @@
-/** Zeus Renderer 的稳定双语产品文案；页面与各 feature 只消费此公开模块。 */
+/** Astra Renderer 的稳定双语产品文案；页面与各 feature 只消费此公开模块。 */
 export type AppLanguage = 'zh-CN' | 'en-US';
 
 export const languageCopy = {
   'zh-CN': {
-    shellAriaLabel: 'Zeus 工作台',
+    shellAriaLabel: 'Astra 工作台',
     documentLang: 'zh-CN',
     languages: {
       'zh-CN': '简体中文',
@@ -146,7 +146,7 @@ export const languageCopy = {
       createNamePlaceholder: '选择文件夹后自动填入，可修改',
       createFolderLabel: '项目目录',
       /** 目录说明只保留工作范围，操作文案保持简短。 */
-      createFolderHelp: 'Zeus 将在此文件夹中读取和编辑文件、处理任务。',
+      createFolderHelp: 'Astra 将在此文件夹中读取和编辑文件、处理任务。',
       /** 未选择目录时的控件标题。 */
       createChooseFolder: '选择项目文件夹',
       /** 未选择目录时的行尾操作提示。 */
@@ -170,9 +170,9 @@ export const languageCopy = {
       renameProject: '重命名项目',
       deleteProject: '删除项目',
       confirmDeleteProject: '确认删除项目',
-      deleteProjectHint: '只删除 Zeus 项目记录，不删除本地目录',
+      deleteProjectHint: '只删除 Astra 项目记录，不删除本地目录',
       renameDialogTitle: '重命名项目',
-      renameDialogHelp: '只修改 Zeus 内的显示名称，不更改本地文件夹或仓库路径。',
+      renameDialogHelp: '只修改 Astra 内的显示名称，不更改本地文件夹或仓库路径。',
       renameLabel: '项目显示名称',
       renamePlaceholder: '输入项目名称',
       renameCancel: '取消',
@@ -240,14 +240,14 @@ export const languageCopy = {
       taskCreateThirdPartyParsing: '正在读取任务内容…',
       taskCreateThirdPartyApplied: (title: string, provider: string, attachmentCount = 0, attachmentFailedCount = 0) =>
         `已从 ${provider === 'github' ? 'GitHub Issue' : provider === 'jira' ? 'Jira' : '禅道'} 填入：${title}${attachmentCount > 0 ? `；已带入 ${attachmentCount} 个附件` : provider !== 'zentao' ? '；附件保留为原文链接' : attachmentFailedCount === 0 ? '；未发现可带入的附件' : ''}${attachmentFailedCount > 0 ? `；另有 ${attachmentFailedCount} 个附件下载失败` : ''}`,
-      taskCreateThirdPartyLoginRequired: '需要登录或当前账号没有读取权限。请在 Zeus 中登录有权限的账号，回到这里重新解析。禅道也可在设置中配置账号。',
+      taskCreateThirdPartyLoginRequired: '需要登录或当前账号没有读取权限。请在 Astra 中登录有权限的账号，回到这里重新解析。禅道也可在设置中配置账号。',
       taskCreateThirdPartyCredentialMissing: '该禅道实例已配置但还没有保存密码，无法自动解析。请到设置中补全密码，或在内置浏览器登录后重试。',
       taskCreateThirdPartyAuthFailed: '禅道账号密码验证失败，无法自动解析。请到设置中检查账号密码，或手动填写任务信息。',
       taskCreateThirdPartyUnsupported: '请粘贴 GitHub Issue、Jira 工作项或禅道详情链接；不支持列表页和 Pull Request。',
       /** 第三方读取失败按可行动原因解释，不把错误页面正文回显给用户。 */
       taskCreateThirdPartyFailed: (reason?: string) =>
         reason === 'not_found_or_no_access'
-          ? '工作项不存在或当前账号无权访问。请核对链接，或在 Zeus 登录后重试。'
+          ? '工作项不存在或当前账号无权访问。请核对链接，或在 Astra 登录后重试。'
           : reason === 'rate_limited'
             ? '第三方暂时限制了读取频率，请稍后重试。'
             : reason === 'invalid_response'
@@ -256,7 +256,7 @@ export const languageCopy = {
                 ? '读取超时，请检查网络后重试。'
                 : '读取失败，请检查网络与链接后重试。',
       taskCreateThirdPartyOpenFailed: '无法打开登录窗口，请确认已在设置中启用内置浏览器后重试。',
-      taskCreateThirdPartyOpenLink: '在 Zeus 中打开并登录',
+      taskCreateThirdPartyOpenLink: '在 Astra 中打开并登录',
       taskCreateTypeLabel: '任务类型',
       taskCreateTypePlaceholder: '请选择类型',
       taskCreateTypeOptions: [
@@ -395,7 +395,7 @@ export const languageCopy = {
         exited: '已退出',
         failed: '已失败',
         stopped: '已停止',
-        orphan_detected: '与 Zeus 失去联系的进程',
+        orphan_detected: '与 Astra 失去联系的进程',
         lost: '已丢失',
       },
       telegramEnabled: '已启用',
@@ -486,7 +486,7 @@ export const languageCopy = {
       metadataTitle: '任务信息',
       projectLabel: '项目',
       templateLabel: '模板',
-      cancelConfirm: '确认取消该任务？Zeus 将请求停止正在进行的处理。',
+      cancelConfirm: '确认取消该任务？Astra 将请求停止正在进行的处理。',
       followUpAria: '要求后续变更',
       followUpTitle: '要求后续变更',
       followUpHelp: '补充这项任务的要求，保存后可用于后续处理。',
@@ -499,7 +499,7 @@ export const languageCopy = {
       codeChanges: '代码变更',
       templates: '模板',
       defaultTaskTitle: '分析当前项目结构',
-      defaultTaskDescription: '基于真实扫描和 Git 状态分析当前 Zeus 仓库',
+      defaultTaskDescription: '基于真实扫描和 Git 状态分析当前 Astra 仓库',
       templateTaskTitle: '从模板创建的任务',
       templateTaskGoal: '基于模板补充真实任务目标',
     },
@@ -613,7 +613,7 @@ export const languageCopy = {
           exited: '已退出',
           failed: '失败',
           stopped: '已停止',
-          orphan_detected: '与 Zeus 失去联系的会话',
+          orphan_detected: '与 Astra 失去联系的会话',
           lost: '已丢失',
         },
         runtimeAdaptersAria: 'AI 工具',
@@ -693,7 +693,7 @@ export const languageCopy = {
         stopSession: '停止会话',
         orphanControlsAria: '处理失去联系的会话',
         unknownPid: '未知',
-        orphanTitle: (pid: string | number) => `Zeus 已无法控制进程 ${pid}。`,
+        orphanTitle: (pid: string | number) => `Astra 已无法控制进程 ${pid}。`,
         orphanHelp: '可以结束这个残留进程，但无法在此继续输入或恢复对话。',
         orphanStop: '结束残留进程',
         logsAria: '运行日志',
@@ -762,7 +762,7 @@ export const languageCopy = {
         refresh: '刷新',
         emptyAria: '归档项目空态',
         emptyTitle: '没有归档项目',
-        emptyHelp: '归档后的项目会在这里显示；恢复只恢复 Zeus 的项目记录，不会移动本地目录。',
+        emptyHelp: '归档后的项目会在这里显示；恢复只恢复 Astra 的项目记录，不会移动本地目录。',
         listAria: '归档项目列表',
         restore: '恢复项目',
       },
@@ -772,7 +772,7 @@ export const languageCopy = {
         currentProjectTitle: '当前项目',
         nameAria: '项目名称',
         nameTitle: '项目名称',
-        nameHelp: '只影响 Zeus 内部展示名，不改动本地目录名称。',
+        nameHelp: '只影响 Astra 内部展示名，不改动本地目录名称。',
         pathAria: '项目路径',
         pathTitle: '项目路径',
         pathHelp: '选择项目所在的文件夹，后续扫描将读取此目录。',
@@ -783,7 +783,7 @@ export const languageCopy = {
         save: '保存项目变更',
         deleteAria: '删除项目',
         deleteTitle: '删除项目',
-        deleteHelp: '只删除 Zeus 项目记录，不删除本地目录',
+        deleteHelp: '只删除 Astra 项目记录，不删除本地目录',
         confirmDelete: '确认删除项目',
       },
       projectConfig: {
@@ -799,7 +799,7 @@ export const languageCopy = {
         defaultWorkModeHelp: '新任务默认采用规划、开发、评审或调试模式。',
         primaryLanguageAria: '主语言',
         primaryLanguageTitle: '主语言',
-        primaryLanguageHelp: '项目主要使用的编程语言，帮助 Zeus 理解代码。',
+        primaryLanguageHelp: '项目主要使用的编程语言，帮助 Astra 理解代码。',
         additionalLanguagesAria: '附加语言',
         additionalLanguagesTitle: '附加语言',
         additionalLanguagesHelp: '项目还使用哪些编程语言？多个语言以逗号分隔。',
@@ -850,7 +850,7 @@ export const languageCopy = {
         maintenance: '维护',
       },
       workModeTitle: '工作模式',
-      workModeDescription: '选择 Zeus 默认展示多少技术细节',
+      workModeDescription: '选择 Astra 默认展示多少技术细节',
       engineeringModeTitle: '适用于工程',
       engineeringModeDescription: '显示更多运行记录和高级操作。',
       dailyModeTitle: '适用于日常工作',
@@ -886,7 +886,7 @@ export const languageCopy = {
       },
       generalPaneTitle: '通用设置',
       appLanguageTitle: '应用语言',
-      appLanguageDescription: '选择 Zeus 使用的界面语言',
+      appLanguageDescription: '选择 Astra 使用的界面语言',
       appearanceTitle: '深色/浅色模式',
       appearanceDescription: '界面跟随系统，或固定为浅色、深色',
       desktopNotificationsTitle: '桌面通知',
@@ -989,7 +989,7 @@ export const languageCopy = {
         clearApiKey: '清理接口密钥',
         allowlistAria: 'Telegram 白名单',
         allowlistTitle: 'Telegram 白名单',
-        allowlistDescription: '只有列表中的 Telegram 用户可以远程操作 Zeus。',
+        allowlistDescription: '只有列表中的 Telegram 用户可以远程操作 Astra。',
         allowlistFieldAria: '允许用户 ID',
         allowlistFieldLabel: '允许用户 ID',
         saveAllowlist: '保存白名单',
@@ -1034,7 +1034,7 @@ export const languageCopy = {
         releaseSigningWaiting: '等待 Apple 签名证书',
         releaseNotarizationConfigured: '公证凭据已配置',
         releaseNotarizationWaiting: '等待 Apple 公证凭据',
-        releaseCaskDetected: '已检测到 Casks/zeus.rb',
+        releaseCaskDetected: '已检测到 Casks/astra.rb',
         releaseCaskWaiting: '等待 Homebrew cask 文件',
         unsignedBuildAvailable: '未签名构建可用',
         unsignedBuildUnavailable: '未签名构建不可用',
@@ -1066,7 +1066,7 @@ export const languageCopy = {
           'GitHub Release workflow': '等待 GitHub Release 工作流',
           'signed and notarized artifacts': '需要已签名和公证的发布产物',
         },
-        installHelp: () => '从“Zeus”菜单选择“检查更新”，可在原生窗口中下载；下载完成前不会替换当前 App。',
+        installHelp: () => '从“Astra”菜单选择“检查更新”，可在原生窗口中下载；下载完成前不会替换当前 App。',
         checking: '检查中',
         checkUpdates: '检查更新',
         versionAria: '软件更新版本',
@@ -1231,7 +1231,7 @@ export const languageCopy = {
     },
   },
   'en-US': {
-    shellAriaLabel: 'Zeus workspace',
+    shellAriaLabel: 'Astra workspace',
     documentLang: 'en',
     languages: {
       'zh-CN': 'Simplified Chinese',
@@ -1374,7 +1374,7 @@ export const languageCopy = {
       createNamePlaceholder: 'Filled from the folder; editable',
       createFolderLabel: 'Project folder',
       /** 保留与中文相同的文件操作范围。 */
-      createFolderHelp: 'Zeus will read and edit files and work on tasks in this folder.',
+      createFolderHelp: 'Astra will read and edit files and work on tasks in this folder.',
       /** 未选择目录时的控件标题。 */
       createChooseFolder: 'Choose project folder',
       /** 未选择目录时的行尾操作提示。 */
@@ -1398,9 +1398,9 @@ export const languageCopy = {
       renameProject: 'Rename project',
       deleteProject: 'Delete project',
       confirmDeleteProject: 'Confirm delete project',
-      deleteProjectHint: 'Only removes the Zeus project record, not the local folder',
+      deleteProjectHint: 'Only removes the Astra project record, not the local folder',
       renameDialogTitle: 'Rename project',
-      renameDialogHelp: 'Only changes the display name in Zeus. The local folder and repository path stay unchanged.',
+      renameDialogHelp: 'Only changes the display name in Astra. The local folder and repository path stay unchanged.',
       renameLabel: 'Project display name',
       renamePlaceholder: 'Enter project name',
       renameCancel: 'Cancel',
@@ -1468,14 +1468,14 @@ export const languageCopy = {
       taskCreateThirdPartyParsing: 'Reading task content…',
       taskCreateThirdPartyApplied: (title: string, provider: string, attachmentCount = 0, attachmentFailedCount = 0) =>
         `Filled from ${provider === 'github' ? 'GitHub Issue' : provider === 'jira' ? 'Jira' : 'ZenTao'}: ${title}${attachmentCount > 0 ? `; imported ${attachmentCount} attachment${attachmentCount === 1 ? '' : 's'}` : provider !== 'zentao' ? '; attachments remain source links' : attachmentFailedCount === 0 ? '; no importable attachments found' : ''}${attachmentFailedCount > 0 ? `; ${attachmentFailedCount} attachment${attachmentFailedCount === 1 ? '' : 's'} failed to download` : ''}`,
-      taskCreateThirdPartyLoginRequired: 'Sign in with an account that can access this item through Zeus, then return and retry. ZenTao credentials can also be configured in Settings.',
+      taskCreateThirdPartyLoginRequired: 'Sign in with an account that can access this item through Astra, then return and retry. ZenTao credentials can also be configured in Settings.',
       taskCreateThirdPartyCredentialMissing: 'This ZenTao instance is configured but has no saved password, so automatic parsing is unavailable. Add the password in Settings, or sign in through the built-in browser.',
       taskCreateThirdPartyAuthFailed: 'ZenTao account verification failed, so automatic parsing is unavailable. Check the account and password in Settings, or fill the task manually.',
       taskCreateThirdPartyUnsupported: 'Paste a GitHub Issue, Jira work item, or ZenTao detail link. Lists and pull requests are not supported.',
       /** 英文界面与中文界面使用一致的错误分类。 */
       taskCreateThirdPartyFailed: (reason?: string) =>
         reason === 'not_found_or_no_access'
-          ? 'The item does not exist or your account cannot access it. Check the link or sign in through Zeus and retry.'
+          ? 'The item does not exist or your account cannot access it. Check the link or sign in through Astra and retry.'
           : reason === 'rate_limited'
             ? 'The source is rate limiting requests. Try again later.'
             : reason === 'invalid_response'
@@ -1484,7 +1484,7 @@ export const languageCopy = {
                 ? 'The request timed out. Check your connection and retry.'
                 : 'Could not read the item. Check your connection and link, then retry.',
       taskCreateThirdPartyOpenFailed: 'Could not open the sign-in window. Check that the built-in browser is enabled in Settings and retry.',
-      taskCreateThirdPartyOpenLink: 'Open and sign in through Zeus',
+      taskCreateThirdPartyOpenLink: 'Open and sign in through Astra',
       taskCreateTypeLabel: 'Task type',
       taskCreateTypePlaceholder: 'Choose a type',
       taskCreateTypeOptions: [
@@ -1623,7 +1623,7 @@ export const languageCopy = {
         exited: 'Exited',
         failed: 'Failed',
         stopped: 'Stopped',
-        orphan_detected: 'Process disconnected from Zeus',
+        orphan_detected: 'Process disconnected from Astra',
         lost: 'Lost',
       },
       telegramEnabled: 'Enabled',
@@ -1714,7 +1714,7 @@ export const languageCopy = {
       metadataTitle: 'Task information',
       projectLabel: 'Project',
       templateLabel: 'Template',
-      cancelConfirm: 'Cancel this task? Zeus will ask the active work to stop.',
+      cancelConfirm: 'Cancel this task? Astra will ask the active work to stop.',
       followUpAria: 'Request follow-up',
       followUpTitle: 'Request follow-up',
       followUpHelp: 'Add requirements to this task for future work.',
@@ -1841,7 +1841,7 @@ export const languageCopy = {
           exited: 'Exited',
           failed: 'Failed',
           stopped: 'Stopped',
-          orphan_detected: 'Run disconnected from Zeus',
+          orphan_detected: 'Run disconnected from Astra',
           lost: 'Lost',
         },
         runtimeAdaptersAria: 'AI tools',
@@ -1921,7 +1921,7 @@ export const languageCopy = {
         stopSession: 'Stop session',
         orphanControlsAria: 'Manage disconnected runs',
         unknownPid: 'Unknown',
-        orphanTitle: (pid: string | number) => `Zeus can no longer control process ${pid}.`,
+        orphanTitle: (pid: string | number) => `Astra can no longer control process ${pid}.`,
         orphanHelp: 'You can end the remaining process, but cannot resume input or the conversation here.',
         orphanStop: 'End remaining process',
         logsAria: 'Run logs',
@@ -1990,7 +1990,7 @@ export const languageCopy = {
         refresh: 'Refresh',
         emptyAria: 'Archived projects empty state',
         emptyTitle: 'No archived projects',
-        emptyHelp: 'Archived projects appear here. Restore only restores the Zeus project record and never moves the local folder.',
+        emptyHelp: 'Archived projects appear here. Restore only restores the Astra project record and never moves the local folder.',
         listAria: 'Archived project list',
         restore: 'Restore project',
       },
@@ -2000,7 +2000,7 @@ export const languageCopy = {
         currentProjectTitle: 'Current project',
         nameAria: 'Project name',
         nameTitle: 'Project name',
-        nameHelp: 'Only changes the display name inside Zeus. It does not rename the local folder.',
+        nameHelp: 'Only changes the display name inside Astra. It does not rename the local folder.',
         pathAria: 'Project path',
         pathTitle: 'Project path',
         pathHelp: 'Choose the project folder to use for future scans.',
@@ -2011,7 +2011,7 @@ export const languageCopy = {
         save: 'Save project changes',
         deleteAria: 'Delete project',
         deleteTitle: 'Delete project',
-        deleteHelp: 'Only removes the Zeus project record. It does not delete the local folder.',
+        deleteHelp: 'Only removes the Astra project record. It does not delete the local folder.',
         confirmDelete: 'Confirm delete project',
       },
       projectConfig: {
@@ -2027,7 +2027,7 @@ export const languageCopy = {
         defaultWorkModeHelp: 'The default planning, development, review, or debugging mode for new tasks.',
         primaryLanguageAria: 'Primary language',
         primaryLanguageTitle: 'Primary language',
-        primaryLanguageHelp: 'The project’s main programming language helps Zeus understand its code.',
+        primaryLanguageHelp: 'The project’s main programming language helps Astra understand its code.',
         additionalLanguagesAria: 'Additional languages',
         additionalLanguagesTitle: 'Additional languages',
         additionalLanguagesHelp: 'Other programming languages used in the project, separated by commas.',
@@ -2078,7 +2078,7 @@ export const languageCopy = {
         maintenance: 'Maintenance',
       },
       workModeTitle: 'Work mode',
-      workModeDescription: 'Choose how many technical details Zeus shows by default',
+      workModeDescription: 'Choose how many technical details Astra shows by default',
       engineeringModeTitle: 'For engineering',
       engineeringModeDescription: 'Show more run details and advanced controls.',
       dailyModeTitle: 'For daily work',
@@ -2114,7 +2114,7 @@ export const languageCopy = {
       },
       generalPaneTitle: 'General settings',
       appLanguageTitle: 'App language',
-      appLanguageDescription: 'Choose the interface language Zeus uses',
+      appLanguageDescription: 'Choose the interface language Astra uses',
       appearanceTitle: 'Appearance',
       appearanceDescription: 'Follow system, light, or dark',
       desktopNotificationsTitle: 'Desktop notifications',
@@ -2217,7 +2217,7 @@ export const languageCopy = {
         clearApiKey: 'Clear API Key',
         allowlistAria: 'Telegram allowlist',
         allowlistTitle: 'Telegram allowlist',
-        allowlistDescription: 'Only Telegram users on this list can control Zeus remotely.',
+        allowlistDescription: 'Only Telegram users on this list can control Astra remotely.',
         allowlistFieldAria: 'Allowed User ID',
         allowlistFieldLabel: 'Allowed User ID',
         saveAllowlist: 'Save allowlist',
@@ -2286,7 +2286,7 @@ export const languageCopy = {
           availableManual: 'A new version is available. Homebrew can download and verify it in the background, then wait for your restart confirmation.',
           availableInstallable: 'A new version is available. Homebrew can download and verify it in the background, then wait for your restart confirmation.',
           noArtifact: 'A new version is available, but no macOS artifact matches this Mac architecture.',
-          unavailable: 'Zeus could not read the GitHub Release manifest.',
+          unavailable: 'Astra could not read the GitHub Release manifest.',
         },
         waitingForLabels: {
           'Apple signing certificate': 'Apple signing certificate',
@@ -2294,7 +2294,7 @@ export const languageCopy = {
           'GitHub Release workflow': 'GitHub Release workflow',
           'signed and notarized artifacts': 'signed and notarized artifacts',
         },
-        installHelp: () => 'Choose Check for Updates from the Zeus menu to download in a native window. The current app is not replaced before the download completes.',
+        installHelp: () => 'Choose Check for Updates from the Astra menu to download in a native window. The current app is not replaced before the download completes.',
         checking: 'Checking',
         checkUpdates: 'Check updates',
         versionAria: 'Software update version',
@@ -2328,7 +2328,7 @@ export const languageCopy = {
         paneTitle: 'Cache and data settings',
         portabilityAria: 'Cache and data import and export',
         localLogDirectoryTitle: 'Local log directory',
-        localLogDirectoryDescription: 'Exports are saved locally with secrets redacted. Zeus does not upload business data.',
+        localLogDirectoryDescription: 'Exports are saved locally with secrets redacted. Astra does not upload business data.',
         notImportedExported: 'Not imported or exported yet',
         exportSettings: 'Export settings',
         importSettings: 'Import settings',

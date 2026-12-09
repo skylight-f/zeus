@@ -2,9 +2,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import { constants as fsConstants } from 'node:fs';
 import { chmod, lstat, mkdir, open, readdir, realpath, rename, unlink } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
-import { canonicalCommandInputJson, type CommandEnvelope, parseCommandEnvelope, userFacingErrorCause, type UserFacingErrorCause } from '@zeus/shared';
-import { openRegularFileNoFollow, windowsSecurityRequestAsync } from '@zeus/storage/platform-security';
-import type { ProjectGitConsoleStart, ProjectGitConsoleOutput, ProjectGitOperationRecord } from '@zeus/git-core';
+import { canonicalCommandInputJson, type CommandEnvelope, parseCommandEnvelope, userFacingErrorCause, type UserFacingErrorCause } from '@astra/shared';
+import { openRegularFileNoFollow, windowsSecurityRequestAsync } from '@astra/storage/platform-security';
+import type { ProjectGitConsoleStart, ProjectGitConsoleOutput, ProjectGitOperationRecord } from '@astra/git-core';
 
 export interface MainCommandRequest<TBody = unknown> {
   envelope: unknown;
@@ -109,14 +109,14 @@ export class MainCommandLedgerError extends Error {
 
   constructor(
     readonly code:
-      | 'ZEUS_MAIN_COMMAND_REQUEST_INVALID'
-      | 'ZEUS_MAIN_COMMAND_TYPE_MISMATCH'
-      | 'ZEUS_MAIN_COMMAND_IDENTITY_CONFLICT'
-      | 'ZEUS_MAIN_COMMAND_IN_PROGRESS'
-      | 'ZEUS_MAIN_COMMAND_FAILED_BEFORE_WRITE'
-      | 'ZEUS_MAIN_COMMAND_OUTCOME_UNKNOWN_AFTER_WRITE'
-      | 'ZEUS_MAIN_COMMAND_RECEIPT_CORRUPT'
-      | 'ZEUS_MAIN_COMMAND_RESULT_NOT_REPLAYABLE',
+      | 'ASTRA_MAIN_COMMAND_REQUEST_INVALID'
+      | 'ASTRA_MAIN_COMMAND_TYPE_MISMATCH'
+      | 'ASTRA_MAIN_COMMAND_IDENTITY_CONFLICT'
+      | 'ASTRA_MAIN_COMMAND_IN_PROGRESS'
+      | 'ASTRA_MAIN_COMMAND_FAILED_BEFORE_WRITE'
+      | 'ASTRA_MAIN_COMMAND_OUTCOME_UNKNOWN_AFTER_WRITE'
+      | 'ASTRA_MAIN_COMMAND_RECEIPT_CORRUPT'
+      | 'ASTRA_MAIN_COMMAND_RESULT_NOT_REPLAYABLE',
     message: string,
     readonly details: Readonly<Record<string, string | number | boolean | null>> = {},
     /** 外部命令失败的脱敏原因；读取历史回执时沿用已保存的原因。 */
@@ -161,7 +161,7 @@ export class MainCommandLedger {
     const existingInFlight = this.#inFlight.get(commandId);
     if (existingInFlight) {
       if (existingInFlight.identitySha256 !== identitySha256) {
-        throw new MainCommandLedgerError('ZEUS_MAIN_COMMAND_IDENTITY_CONFLICT', 'Concurrent Main command reuse supplied a different immutable request.', { commandId });
+        throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_IDENTITY_CONFLICT', 'Concurrent Main command reuse supplied a different immutable request.', { commandId });
       }
       return (await existingInFlight.promise) as TResult;
     }
@@ -197,7 +197,7 @@ export class MainCommandLedger {
     /** 原始 Envelope 与载荷摘要共同约束核对范围。 */
     const recorded = await this.#readEnvelopeRecord(this.#envelopePath(commandId), commandId);
     if (recorded.requestSha256 !== requestSha256 || canonicalCommandInputJson(recorded.envelope) !== canonicalCommandInputJson(parsed.envelope))
-      throw new MainCommandLedgerError('ZEUS_MAIN_COMMAND_IDENTITY_CONFLICT', 'Main command reconciliation supplied a different immutable request.', { commandId });
+      throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_IDENTITY_CONFLICT', 'Main command reconciliation supplied a different immutable request.', { commandId });
     /** 仅未知状态可以凭外部完成证据前进。 */
     const outcome = await this.#readOutcome(this.#outcomePath(commandId), commandId);
     if (outcome.state === 'receipted' && outcome.result) return (await this.#loadResult(outcome.result)) as TResult;
@@ -224,7 +224,7 @@ export class MainCommandLedger {
     entries.sort(compareHistoryCursors);
     /** 游标必须属于同一查询范围，避免跨项目拼接历史。 */
     const cursorIndex = input.cursor ? entries.findIndex((entry) => entry.commandId === input.cursor!.commandId && entry.acceptedAt === input.cursor!.acceptedAt) : -1;
-    if (input.cursor && cursorIndex < 0) throw new MainCommandLedgerError('ZEUS_MAIN_COMMAND_REQUEST_INVALID', '历史分页位置已失效，请刷新记录。');
+    if (input.cursor && cursorIndex < 0) throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_REQUEST_INVALID', '历史分页位置已失效，请刷新记录。');
     /** 先固定本页边界，读取期间新增的命令不会挤动后续分页。 */
     const page = entries.slice(cursorIndex + 1, cursorIndex + 1 + historyPageSize);
     /** 返回值只保存调用方需要的展示信息。 */
@@ -266,7 +266,7 @@ export class MainCommandLedger {
     if (!created) {
       const existingEnvelope = await this.#readEnvelopeRecord(envelopePath, envelope.commandId);
       if (canonicalCommandInputJson(existingEnvelope) !== canonicalCommandInputJson(envelopeRecord)) {
-        throw new MainCommandLedgerError('ZEUS_MAIN_COMMAND_IDENTITY_CONFLICT', 'Main command identity was already used with a different immutable request.', {
+        throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_IDENTITY_CONFLICT', 'Main command identity was already used with a different immutable request.', {
           commandId: envelope.commandId,
         });
       }
@@ -291,7 +291,7 @@ export class MainCommandLedger {
     /** 增量绑定到同一操作及命令位置，更新后才对读取方可见。 */
     const recordLog = (update: (log: NonNullable<MainCommandOutcome['commandLog']>) => MainCommandOutcome['commandLog']) => {
       commandRecording = commandRecording.then(async () => {
-        if (!writeStarted) throw new MainCommandLedgerError('ZEUS_MAIN_COMMAND_REQUEST_INVALID', '执行命令尚未进入执行阶段。');
+        if (!writeStarted) throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_REQUEST_INVALID', '执行命令尚未进入执行阶段。');
         const commandLog = update(outcome.commandLog ?? { commands: [], truncated: false });
         if (!commandLog || commandLog === outcome.commandLog) return;
         const next = { ...outcome, commandLog };
@@ -307,7 +307,7 @@ export class MainCommandLedger {
       externalOperationId,
       /** 只有已通过写出门禁的调用才能追加命令，终态仍由原执行流程决定。 */
       recordExecutionCommand: async (command, start) => {
-        if (typeof command !== 'string' || !command.trim() || command.includes('\0')) throw new MainCommandLedgerError('ZEUS_MAIN_COMMAND_REQUEST_INVALID', '执行命令记录无效。');
+        if (typeof command !== 'string' || !command.trim() || command.includes('\0')) throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_REQUEST_INVALID', '执行命令记录无效。');
         let index = -1;
         await recordLog((log) => {
           if (log.truncated) return undefined;
@@ -364,7 +364,7 @@ export class MainCommandLedger {
       const result = await effect(body, context);
       await commandRecording;
       if (!writeStarted && !readOnlyCompletionCommandTypes.has(envelope.commandType)) {
-        throw new MainCommandLedgerError('ZEUS_MAIN_COMMAND_REQUEST_INVALID', 'Main mutation completed without a durable pre-write marker.', {
+        throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_REQUEST_INVALID', 'Main mutation completed without a durable pre-write marker.', {
           commandId: envelope.commandId,
           commandType: envelope.commandType,
         });
@@ -394,7 +394,7 @@ export class MainCommandLedger {
       if (!writeStarted) throw error;
       const errorCode = error && typeof error === 'object' && 'code' in error && typeof (error as { code?: unknown }).code === 'string' ? (error as { code: string }).code : '';
       throw new MainCommandLedgerError(
-        'ZEUS_MAIN_COMMAND_OUTCOME_UNKNOWN_AFTER_WRITE',
+        'ASTRA_MAIN_COMMAND_OUTCOME_UNKNOWN_AFTER_WRITE',
         // Electron IPC 只保证传递 message；附件错误同时携带已脱敏原因，仍保留禁止自动重试的状态。
         envelope.commandType.startsWith('desktop.conversation_resources.')
           ? `附件处理未完成，操作结果尚未确认，未自动重试。${userFacingErrorCause(error).message.slice(0, 512)}`
@@ -404,7 +404,7 @@ export class MainCommandLedger {
           commandType: envelope.commandType,
           externalOperationId,
         },
-        errorCode.startsWith('ZEUS_GIT_') ? userFacingErrorCause(error) : undefined,
+        errorCode.startsWith('ASTRA_GIT_') ? userFacingErrorCause(error) : undefined,
       );
     }
   }
@@ -424,28 +424,28 @@ export class MainCommandLedger {
       } satisfies MainCommandOutcome);
       // 同一进程内补齐的孤立记录也须通过身份校验进入历史索引。
       await this.#readOutcome(outcomePath, envelope.commandId);
-      throw new MainCommandLedgerError('ZEUS_MAIN_COMMAND_FAILED_BEFORE_WRITE', 'Main command replay recovered an immutable envelope that never reached its initial outcome.', {
+      throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_FAILED_BEFORE_WRITE', 'Main command replay recovered an immutable envelope that never reached its initial outcome.', {
         commandId: envelope.commandId,
         commandType: envelope.commandType,
       });
     }
     const outcome = await this.#readOutcome(outcomePath, envelope.commandId);
     if (outcome.commandType !== envelope.commandType || outcome.requestSha256 !== requestSha256) {
-      throw new MainCommandLedgerError('ZEUS_MAIN_COMMAND_IDENTITY_CONFLICT', 'Main command receipt does not match the immutable request identity.', { commandId: envelope.commandId });
+      throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_IDENTITY_CONFLICT', 'Main command receipt does not match the immutable request identity.', { commandId: envelope.commandId });
     }
     if (outcome.state === 'receipted' && outcome.result) return (await this.#loadResult(outcome.result)) as TResult;
     if (outcome.state === 'unknown_after_write' || (outcome.state === 'accepted' && outcome.writeMarker)) {
       throw new MainCommandLedgerError(
-        'ZEUS_MAIN_COMMAND_OUTCOME_UNKNOWN_AFTER_WRITE',
+        'ASTRA_MAIN_COMMAND_OUTCOME_UNKNOWN_AFTER_WRITE',
         'Main command may have written externally; automatic retry is forbidden.',
         { commandId: envelope.commandId, commandType: envelope.commandType },
         outcome.failure,
       );
     }
     if (outcome.state === 'failed_before_write') {
-      throw new MainCommandLedgerError('ZEUS_MAIN_COMMAND_FAILED_BEFORE_WRITE', 'Main command failed before its durable write marker.', { commandId: envelope.commandId, commandType: envelope.commandType }, outcome.failure);
+      throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_FAILED_BEFORE_WRITE', 'Main command failed before its durable write marker.', { commandId: envelope.commandId, commandType: envelope.commandType }, outcome.failure);
     }
-    throw new MainCommandLedgerError('ZEUS_MAIN_COMMAND_IN_PROGRESS', 'Main command is already accepted and has no terminal receipt yet.', { commandId: envelope.commandId });
+    throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_IN_PROGRESS', 'Main command is already accepted and has no terminal receipt yet.', { commandId: envelope.commandId });
   }
 
   async #storeResult(commandId: string, result: unknown): Promise<MainCommandStoredResult | MainCommandStoredArtifactResult | MainCommandOmittedResult> {
@@ -467,7 +467,7 @@ export class MainCommandLedger {
     if (!created) {
       const existing = await readBoundedBytes(path, maximumArtifactReceiptBytes);
       if (existing.byteLength !== bytes.byteLength || !existing.equals(bytes)) {
-        throw new MainCommandLedgerError('ZEUS_MAIN_COMMAND_RECEIPT_CORRUPT', 'Existing Main command result artifact does not match its content-addressed identity.');
+        throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_RECEIPT_CORRUPT', 'Existing Main command result artifact does not match its content-addressed identity.');
       }
     }
     return {
@@ -486,16 +486,16 @@ export class MainCommandLedger {
   async #loadResult(result: MainCommandStoredResult | MainCommandStoredArtifactResult | MainCommandOmittedResult): Promise<unknown> {
     if (result.kind === 'inline') return structuredClone(result.value);
     if (result.kind === 'result_omitted') {
-      throw new MainCommandLedgerError('ZEUS_MAIN_COMMAND_RESULT_NOT_REPLAYABLE', 'Main command completed, but its result exceeded the replay artifact budget.', {
+      throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_RESULT_NOT_REPLAYABLE', 'Main command completed, but its result exceeded the replay artifact budget.', {
         byteLength: result.byteLength,
         sha256: result.sha256,
       });
     }
     const path = resolve(this.#root, result.artifactRef.relativePath);
-    if (!isPathInside(path, this.#artifactRoot)) throw new MainCommandLedgerError('ZEUS_MAIN_COMMAND_RECEIPT_CORRUPT', 'Main command ArtifactRef escaped the ledger root.');
+    if (!isPathInside(path, this.#artifactRoot)) throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_RECEIPT_CORRUPT', 'Main command ArtifactRef escaped the ledger root.');
     const bytes = await readBoundedBytes(path, maximumArtifactReceiptBytes);
     if (bytes.byteLength !== result.artifactRef.byteLength || createHash('sha256').update(bytes).digest('hex') !== result.artifactRef.sha256) {
-      throw new MainCommandLedgerError('ZEUS_MAIN_COMMAND_RECEIPT_CORRUPT', 'Main command ArtifactRef hash or size does not match its receipt.');
+      throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_RECEIPT_CORRUPT', 'Main command ArtifactRef hash or size does not match its receipt.');
     }
     return parseLedgerJson(bytes, path);
   }
@@ -600,12 +600,12 @@ function compareHistoryCursors(left: MainCommandHistoryCursor, right: MainComman
 
 export function parseMainCommandRequest<TBody>(value: unknown, expectedCommandType: string): { envelope: CommandEnvelope; body: TBody } {
   if (!value || typeof value !== 'object' || Array.isArray(value) || !('envelope' in value) || !('body' in value)) {
-    throw new MainCommandLedgerError('ZEUS_MAIN_COMMAND_REQUEST_INVALID', 'Main mutation IPC requires an immutable Command Envelope and body.');
+    throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_REQUEST_INVALID', 'Main mutation IPC requires an immutable Command Envelope and body.');
   }
   const request = value as { envelope: unknown; body: TBody };
   const envelope = parseCommandEnvelope(request.envelope);
   if (envelope.commandType !== expectedCommandType) {
-    throw new MainCommandLedgerError('ZEUS_MAIN_COMMAND_TYPE_MISMATCH', 'Main command type does not match the IPC boundary.', {
+    throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_TYPE_MISMATCH', 'Main command type does not match the IPC boundary.', {
       expectedCommandType,
       actualCommandType: envelope.commandType,
     });
@@ -837,7 +837,7 @@ function isSafeByteLength(value: unknown): value is number {
 }
 
 function receiptCorrupt(message: string, path?: string): MainCommandLedgerError {
-  return new MainCommandLedgerError('ZEUS_MAIN_COMMAND_RECEIPT_CORRUPT', message, path ? { file: basename(path) } : {});
+  return new MainCommandLedgerError('ASTRA_MAIN_COMMAND_RECEIPT_CORRUPT', message, path ? { file: basename(path) } : {});
 }
 
 function canonicalMainCommandBody(value: unknown): Buffer {
@@ -846,17 +846,17 @@ function canonicalMainCommandBody(value: unknown): Buffer {
   const append = (value: string | Buffer): void => {
     const chunk = typeof value === 'string' ? Buffer.from(value, 'utf8') : value;
     totalBytes += chunk.byteLength;
-    if (totalBytes > 512 * 1024 * 1024) throw new MainCommandLedgerError('ZEUS_MAIN_COMMAND_REQUEST_INVALID', 'Main command body exceeds the hashing byte budget.');
+    if (totalBytes > 512 * 1024 * 1024) throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_REQUEST_INVALID', 'Main command body exceeds the hashing byte budget.');
     chunks.push(chunk);
   };
   const visit = (entry: unknown, depth: number, seen: Set<object>): void => {
-    if (depth > 32) throw new MainCommandLedgerError('ZEUS_MAIN_COMMAND_REQUEST_INVALID', 'Main command body exceeds the nesting budget.');
+    if (depth > 32) throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_REQUEST_INVALID', 'Main command body exceeds the nesting budget.');
     if (entry === null) return append('null;');
     if (entry === undefined) return append('undefined;');
     if (typeof entry === 'string') return append(`string:${Buffer.byteLength(entry)}:${entry};`);
     if (typeof entry === 'boolean') return append(entry ? 'boolean:1;' : 'boolean:0;');
     if (typeof entry === 'number') {
-      if (!Number.isFinite(entry)) throw new MainCommandLedgerError('ZEUS_MAIN_COMMAND_REQUEST_INVALID', 'Main command body contains a non-finite number.');
+      if (!Number.isFinite(entry)) throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_REQUEST_INVALID', 'Main command body contains a non-finite number.');
       return append(`number:${Object.is(entry, -0) ? '-0' : String(entry)};`);
     }
     if (entry instanceof ArrayBuffer) {
@@ -871,8 +871,8 @@ function canonicalMainCommandBody(value: unknown): Buffer {
       append(bytes);
       return append(';');
     }
-    if (!entry || typeof entry !== 'object') throw new MainCommandLedgerError('ZEUS_MAIN_COMMAND_REQUEST_INVALID', 'Main command body contains unsupported data.');
-    if (seen.has(entry)) throw new MainCommandLedgerError('ZEUS_MAIN_COMMAND_REQUEST_INVALID', 'Main command body contains a cycle.');
+    if (!entry || typeof entry !== 'object') throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_REQUEST_INVALID', 'Main command body contains unsupported data.');
+    if (seen.has(entry)) throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_REQUEST_INVALID', 'Main command body contains a cycle.');
     seen.add(entry);
     try {
       if (Array.isArray(entry)) {
@@ -881,7 +881,7 @@ function canonicalMainCommandBody(value: unknown): Buffer {
         return append('];');
       }
       const prototype = Object.getPrototypeOf(entry);
-      if (prototype !== Object.prototype && prototype !== null) throw new MainCommandLedgerError('ZEUS_MAIN_COMMAND_REQUEST_INVALID', 'Main command body contains a non-plain object.');
+      if (prototype !== Object.prototype && prototype !== null) throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_REQUEST_INVALID', 'Main command body contains a non-plain object.');
       const record = entry as Record<string, unknown>;
       const keys = Object.keys(record).sort();
       append(`object:${keys.length}:{`);
@@ -899,10 +899,10 @@ function canonicalMainCommandBody(value: unknown): Buffer {
 }
 
 function boundedFailure(error: unknown, root: string, afterWrite: boolean): MainCommandOutcome['failure'] {
-  const rawCode = error && typeof error === 'object' && 'code' in error && typeof (error as { code?: unknown }).code === 'string' ? (error as { code: string }).code : 'ZEUS_MAIN_COMMAND_EFFECT_FAILED';
+  const rawCode = error && typeof error === 'object' && 'code' in error && typeof (error as { code?: unknown }).code === 'string' ? (error as { code: string }).code : 'ASTRA_MAIN_COMMAND_EFFECT_FAILED';
   const rawMessage = error instanceof Error ? error.message : String(error);
   const redacted = rawMessage
-    .replaceAll(root, '<zeus-data-root>')
+    .replaceAll(root, '<astra-data-root>')
     .replace(/Bearer\s+[A-Za-z0-9._~+/-]+/giu, 'Bearer <redacted>')
     .replace(/(?:token|password|secret|authorization)\s*[:=]\s*[^\s,;]+/giu, '$1=<redacted>')
     .replace(/(?:^|\s)(\/(?!\/)[^\s,;]*)/gu, (match, absolutePath: string) => match.replace(absolutePath, '<absolute-path>'))
@@ -1008,7 +1008,7 @@ async function fsyncDirectory(path: string): Promise<void> {
   const handle = await open(path, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW);
   try {
     const directory = await handle.stat();
-    if (!directory.isDirectory()) throw new MainCommandLedgerError('ZEUS_MAIN_COMMAND_RECEIPT_CORRUPT', 'Main command ledger parent is not a directory.');
+    if (!directory.isDirectory()) throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_RECEIPT_CORRUPT', 'Main command ledger parent is not a directory.');
     await handle.sync();
   } finally {
     await handle.close();
@@ -1017,7 +1017,7 @@ async function fsyncDirectory(path: string): Promise<void> {
 
 async function readBoundedJson<T>(path: string, maximumBytes: number): Promise<T> {
   const bytes = await readBoundedBytes(path, maximumBytes);
-  if (bytes.byteLength <= 0) throw new MainCommandLedgerError('ZEUS_MAIN_COMMAND_RECEIPT_CORRUPT', 'Main command ledger file is empty.', { file: basename(path) });
+  if (bytes.byteLength <= 0) throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_RECEIPT_CORRUPT', 'Main command ledger file is empty.', { file: basename(path) });
   return parseLedgerJson(bytes, path) as T;
 }
 
@@ -1033,7 +1033,7 @@ async function readBoundedBytes(path: string, maximumBytes: number): Promise<Buf
     const before = await handle.stat();
     assertSecureRegularStat(before, path);
     if (before.size < 0 || before.size > maximumBytes) {
-      throw new MainCommandLedgerError('ZEUS_MAIN_COMMAND_RECEIPT_CORRUPT', 'Main command ledger file exceeds its bounded read budget.', { file: basename(path), bytes: before.size, maximumBytes });
+      throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_RECEIPT_CORRUPT', 'Main command ledger file exceeds its bounded read budget.', { file: basename(path), bytes: before.size, maximumBytes });
     }
     const chunks: Buffer[] = [];
     let totalBytes = 0;
@@ -1044,7 +1044,7 @@ async function readBoundedBytes(path: string, maximumBytes: number): Promise<Buf
       chunks.push(chunk.subarray(0, bytesRead));
       totalBytes += bytesRead;
       if (totalBytes > maximumBytes) {
-        throw new MainCommandLedgerError('ZEUS_MAIN_COMMAND_RECEIPT_CORRUPT', 'Main command ledger file grew beyond its bounded read budget.', { file: basename(path), maximumBytes });
+        throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_RECEIPT_CORRUPT', 'Main command ledger file grew beyond its bounded read budget.', { file: basename(path), maximumBytes });
       }
     }
     const [after, pathStatus] = await Promise.all([handle.stat(), lstat(path)]);
@@ -1092,13 +1092,13 @@ async function ensureSecureDirectory(path: string): Promise<void> {
       throw error;
     });
     if (status) {
-      if (!status.isDirectory() || status.isSymbolicLink()) throw new MainCommandLedgerError('ZEUS_MAIN_COMMAND_RECEIPT_CORRUPT', 'Main command ledger path contains a non-directory or symbolic link.', { path: cursor });
-      if ((await realpath(cursor)) !== cursor) throw new MainCommandLedgerError('ZEUS_MAIN_COMMAND_RECEIPT_CORRUPT', 'Main command ledger ancestor is not canonical.', { path: cursor });
+      if (!status.isDirectory() || status.isSymbolicLink()) throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_RECEIPT_CORRUPT', 'Main command ledger path contains a non-directory or symbolic link.', { path: cursor });
+      if ((await realpath(cursor)) !== cursor) throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_RECEIPT_CORRUPT', 'Main command ledger ancestor is not canonical.', { path: cursor });
       break;
     }
     missing.push(cursor);
     const parent = dirname(cursor);
-    if (parent === cursor) throw new MainCommandLedgerError('ZEUS_MAIN_COMMAND_RECEIPT_CORRUPT', 'Main command ledger has no secure existing ancestor.');
+    if (parent === cursor) throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_RECEIPT_CORRUPT', 'Main command ledger has no secure existing ancestor.');
     cursor = parent;
   }
   for (const directory of missing.reverse()) {
@@ -1107,7 +1107,7 @@ async function ensureSecureDirectory(path: string): Promise<void> {
     });
     const status = await lstat(directory);
     if (!status.isDirectory() || status.isSymbolicLink() || (await realpath(directory)) !== directory) {
-      throw new MainCommandLedgerError('ZEUS_MAIN_COMMAND_RECEIPT_CORRUPT', 'Main command ledger directory creation crossed an unsafe path.', { path: directory });
+      throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_RECEIPT_CORRUPT', 'Main command ledger directory creation crossed an unsafe path.', { path: directory });
     }
     await chmod(directory, 0o700);
     await fsyncDirectory(dirname(directory));
@@ -1144,7 +1144,7 @@ async function assertSecureRegularFile(path: string): Promise<void> {
     return;
   }
   const status = await lstat(path);
-  if (status.isSymbolicLink()) throw new MainCommandLedgerError('ZEUS_MAIN_COMMAND_RECEIPT_CORRUPT', 'Main command ledger refuses symbolic-link files.', { file: basename(path) });
+  if (status.isSymbolicLink()) throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_RECEIPT_CORRUPT', 'Main command ledger refuses symbolic-link files.', { file: basename(path) });
   assertSecureRegularStat(status, path);
 }
 
@@ -1154,7 +1154,7 @@ function assertSecureRegularStat(status: Awaited<ReturnType<typeof lstat>>, path
   const mode = Number(status.mode) & 0o777;
   const uid = Number(status.uid);
   if (!status.isFile() || (process.platform !== 'win32' && mode !== 0o600) || (currentUid !== null && uid !== currentUid)) {
-    throw new MainCommandLedgerError('ZEUS_MAIN_COMMAND_RECEIPT_CORRUPT', 'Main command ledger file must be a current-user regular file with mode 0600.', {
+    throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_RECEIPT_CORRUPT', 'Main command ledger file must be a current-user regular file with mode 0600.', {
       file: basename(path),
       mode,
       ownerMatches: currentUid === null || uid === currentUid,
@@ -1202,7 +1202,7 @@ function isAtomicLedgerTempFile(file: string): boolean {
 }
 
 function assertSafeCommandId(value: string): string {
-  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,255}$/u.test(value)) throw new MainCommandLedgerError('ZEUS_MAIN_COMMAND_REQUEST_INVALID', 'Main command id is not filesystem safe.');
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,255}$/u.test(value)) throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_REQUEST_INVALID', 'Main command id is not filesystem safe.');
   return value;
 }
 

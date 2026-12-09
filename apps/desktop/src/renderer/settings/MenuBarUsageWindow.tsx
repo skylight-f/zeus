@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { formatZeusDateTime, formatCodexCredits, hasPositiveCodexCredits, isCodexSubscriptionUsage } from '@zeus/shared';
-import type { CodexOfficialRateWindow, KiloAccountUsage, UsageModelCostBreakdown, UsageModelOutputRateBreakdown, UsageOverviewRange, UsageOverviewSnapshot, UsageProviderSummary } from '@zeus/shared';
+import { formatAstraDateTime, formatCodexCredits, hasPositiveCodexCredits, isCodexSubscriptionUsage } from '@astra/shared';
+import type { CodexOfficialRateWindow, KiloAccountUsage, UsageModelCostBreakdown, UsageModelOutputRateBreakdown, UsageOverviewRange, UsageOverviewSnapshot, UsageProviderSummary } from '@astra/shared';
 import type { AppShellSettings, DashboardClient } from '../apiClient.js';
 import { compareModelNames } from '../modelOptionPresentation.js';
 import { ModelProviderBadge, useModelProviderAppearances } from '../modelProviderAppearance.js';
-import type { UsageModelProviderAppearance } from '@zeus/shared';
+import type { UsageModelProviderAppearance } from '@astra/shared';
 import { VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
 import './MenuBarUsageWindow.css';
 import { Button } from '../ui/Button.js';
@@ -26,7 +26,7 @@ const overviewRangeOrder: UsageOverviewRange[] = ['today', '7d', '30d', 'all'];
 /** 柱图统计维度；费用只能来自本地账本估算，官方账户历史没有模型维度。 */
 type ChartDimension = 'tokens' | 'cost';
 
-/** Codex 柱图统计来源；其他供应商始终使用 Zeus 本地账本。 */
+/** Codex 柱图统计来源；其他供应商始终使用 Astra 本地账本。 */
 type ChartSource = 'local' | 'account';
 
 /** 柱图槽位：日期、数值与完整性，数值为 null 表示当天没有可用数据。 */
@@ -83,7 +83,7 @@ const copy = {
     /** 订阅费用明细沿用相同的等价金额口径。 */
     equivalentCostDetail: '模型等价费用明细',
     /** 等价费用说明保持本地估算与官方扣款的区别。 */
-    equivalentCostHint: '按已知模型费率估算 Zeus 本地等价费用，非实际扣款。',
+    equivalentCostHint: '按已知模型费率估算 Astra 本地等价费用，非实际扣款。',
     /** 官方账户剩余点数与订阅额度分别展示。 */
     remainingCredits: '剩余点数',
     costDetail: '模型费用明细',
@@ -109,9 +109,9 @@ const copy = {
     dimensionTokens: 'Token',
     dimensionCost: '费用',
     statisticsSource: '统计来源',
-    zeusLocalUsage: 'Zeus 本地统计',
-    zeusLocalUsageHint: '只统计在 Zeus 中产生的用量；费用由本地账本按模型单价计算。',
-    costEstimateHint: '费用由 Zeus 本地账本按请求单价计算，只合计已计价部分；覆盖率按可计费 Token 计算，不代表费用比例。',
+    astraLocalUsage: 'Astra 本地统计',
+    astraLocalUsageHint: '只统计在 Astra 中产生的用量；费用由本地账本按模型单价计算。',
+    costEstimateHint: '费用由 Astra 本地账本按请求单价计算，只合计已计价部分；覆盖率按可计费 Token 计算，不代表费用比例。',
     noPrice: '暂无价格',
     recentUsage: '每日 Token',
     accountUsage: 'Codex 账户统计',
@@ -119,8 +119,8 @@ const copy = {
     insufficientHistory: '用量积累后显示趋势',
     missingDay: '暂无数据',
     fullStatistics: '用量详情',
-    showZeus: '显示 Zeus',
-    quitZeus: '退出 Zeus',
+    showAstra: '显示 Astra',
+    quitAstra: '退出 Astra',
     retry: '重新读取',
     failed: '暂时无法更新用量',
     failedDetail: '未能读取本地用量数据，请重试。',
@@ -141,7 +141,7 @@ const copy = {
     noProviders: 'No usage recorded yet',
     noProvidersDetail: 'Usage for each AI service appears here after you use it.',
     quota: 'Quota remaining',
-    /** Summary counts usage recorded in Zeus across the visible providers. */
+    /** Summary counts usage recorded in Astra across the visible providers. */
     todayLocalTokens: 'Today’s local tokens',
     localTokens: 'Local tokens',
     /** 统计不完整时，供应商数只表示当前已记录的下限。 */
@@ -170,7 +170,7 @@ const copy = {
     /** 英文订阅费用明细标题。 */
     equivalentCostDetail: 'Model equivalent cost details',
     /** 英文等价费用与实际扣款的边界说明。 */
-    equivalentCostHint: 'Zeus-local equivalent cost estimated at known model rates; not actual charges.',
+    equivalentCostHint: 'Astra-local equivalent cost estimated at known model rates; not actual charges.',
     /** 英文官方剩余点数标签。 */
     remainingCredits: 'Credits remaining',
     costDetail: 'Model cost details',
@@ -196,8 +196,8 @@ const copy = {
     dimensionTokens: 'Tokens',
     dimensionCost: 'Cost',
     statisticsSource: 'Statistics source',
-    zeusLocalUsage: 'Zeus local stats',
-    zeusLocalUsageHint: 'Includes usage generated in Zeus only; cost is calculated from the local ledger using model rates.',
+    astraLocalUsage: 'Astra local stats',
+    astraLocalUsageHint: 'Includes usage generated in Astra only; cost is calculated from the local ledger using model rates.',
     costEstimateHint: 'The local ledger sums priced requests only. Coverage measures billable tokens, not the share of total cost.',
     noPrice: 'No pricing',
     recentUsage: 'Daily tokens',
@@ -206,8 +206,8 @@ const copy = {
     insufficientHistory: 'A trend appears after usage is recorded',
     missingDay: 'No data',
     fullStatistics: 'Usage details',
-    showZeus: 'Show Zeus',
-    quitZeus: 'Quit Zeus',
+    showAstra: 'Show Astra',
+    quitAstra: 'Quit Astra',
     retry: 'Reload',
     failed: 'Usage cannot be updated',
     failedDetail: 'Local usage data could not be read. Please retry.',
@@ -235,11 +235,11 @@ export function MenuBarUsageWindow(props: { client: UsageClient; language: Langu
   /** 读取实际内容高度，使无额度页和较短的列表自然收起。 */
   const surfaceRef = useRef<HTMLElement>(null);
 
-  useEffect(() => window.zeus?.onMenuBarUsageSettingsChanged?.(setSurfaceSettings), []);
+  useEffect(() => window.astra?.onMenuBarUsageSettingsChanged?.(setSurfaceSettings), []);
 
   useEffect(() => {
     /** 只有原生浮窗调整窗口；浏览器预览继续使用自身视口。 */
-    const resizeWindow = window.zeus?.resizeMenuBarUsage;
+    const resizeWindow = window.astra?.resizeMenuBarUsage;
     const surface = surfaceRef.current;
     const content = surface?.querySelector<HTMLElement>('.menu-bar-usage-content');
     const body = content?.firstElementChild;
@@ -290,7 +290,7 @@ export function MenuBarUsageWindow(props: { client: UsageClient; language: Langu
     /** 打开时检查过期官方数据，普通事件只读取本地快照。 */
     let refresh: 'if-stale' | undefined = 'if-stale';
     /** 仅可见窗口允许提交请求；原生初始隐藏窗口也必须已经取得焦点。 */
-    const visible = () => document.visibilityState === 'visible' && (!window.zeus || document.hasFocus());
+    const visible = () => document.visibilityState === 'visible' && (!window.astra || document.hasFocus());
     /** 订阅退出后，不允许在途请求重新安排任务。 */
     let disposed = false;
     /** 一个短暂合并窗口，不建立持续轮询。 */
@@ -333,7 +333,7 @@ export function MenuBarUsageWindow(props: { client: UsageClient; language: Langu
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
-      void window.zeus?.hideMenuBarUsage?.();
+      void window.astra?.hideMenuBarUsage?.();
     };
     window.addEventListener('focus', refreshWhenShown);
     document.addEventListener('visibilitychange', refreshWhenShown);
@@ -400,12 +400,12 @@ export function MenuBarUsageWindow(props: { client: UsageClient; language: Langu
   const freshness = updatedAt ? formatUpdatedAt(updatedAt, surfaceSettings.language) : loading ? text.loading : error ? text.failed : text.loading;
 
   return (
-    <main className="menu-bar-usage-root" data-appearance={surfaceSettings.appearance} lang={surfaceSettings.language} aria-label={surfaceSettings.language === 'zh-CN' ? 'Zeus 菜单栏用量浮窗' : 'Zeus menu bar usage'}>
+    <main className="menu-bar-usage-root" data-appearance={surfaceSettings.appearance} lang={surfaceSettings.language} aria-label={surfaceSettings.language === 'zh-CN' ? 'Astra 菜单栏用量浮窗' : 'Astra menu bar usage'}>
       <section ref={surfaceRef} className="menu-bar-usage-surface">
         <header className="menu-bar-usage-header">
           <span className="menu-bar-usage-identity">
             <span className="menu-bar-usage-mark" aria-hidden="true" />
-            <strong>Zeus</strong>
+            <strong>Astra</strong>
           </span>
           <span className="menu-bar-usage-refresh-status">
             <small className="menu-bar-usage-freshness" aria-live="polite" data-icon-tooltip={freshness}>
@@ -470,14 +470,14 @@ export function MenuBarUsageWindow(props: { client: UsageClient; language: Langu
         </div>
 
         <footer className="menu-bar-usage-actions">
-          <Button unstyled className="menu-bar-usage-primary-action" type="button" onClick={() => window.zeus?.openMenuBarUsageSettings?.('usage')}>
+          <Button unstyled className="menu-bar-usage-primary-action" type="button" onClick={() => window.astra?.openMenuBarUsageSettings?.('usage')}>
             {text.fullStatistics}
           </Button>
-          <Button unstyled type="button" onClick={() => window.zeus?.showMainWindowFromMenuBarUsage?.()}>
-            {text.showZeus}
+          <Button unstyled type="button" onClick={() => window.astra?.showMainWindowFromMenuBarUsage?.()}>
+            {text.showAstra}
           </Button>
-          <Button unstyled type="button" onClick={() => window.zeus?.quitFromMenuBarUsage?.()}>
-            {text.quitZeus}
+          <Button unstyled type="button" onClick={() => window.astra?.quitFromMenuBarUsage?.()}>
+            {text.quitAstra}
           </Button>
         </footer>
       </section>
@@ -863,7 +863,7 @@ function KiloAccountSummary(props: { account: KiloAccountUsage; language: Langua
 
 /** Codex 可切换本地或账户来源；其他供应商固定使用本地日用量。 */
 function DailyBars(props: { provider: UsageProviderSummary; language: Language }) {
-  /** Codex 才显示来源选择，首次打开固定使用 Zeus 本地统计。 */
+  /** Codex 才显示来源选择，首次打开固定使用 Astra 本地统计。 */
   const text = copy[props.language];
   const sourceSelectable = props.provider.providerId === 'codex';
   /** Codex 订阅趋势和按钮与概览使用同一等价费用文案。 */
@@ -876,9 +876,9 @@ function DailyBars(props: { provider: UsageProviderSummary; language: Language }
   const dimension: ChartDimension = accountSource ? 'tokens' : localDimension;
   /** 费用维度只来自本地账本，官方账户历史没有模型维度，无法换算金额。 */
   const costDimension = dimension === 'cost';
-  const label = costDimension ? costLabel : accountSource ? text.accountUsage : sourceSelectable ? text.zeusLocalUsage : text.recentUsage;
+  const label = costDimension ? costLabel : accountSource ? text.accountUsage : sourceSelectable ? text.astraLocalUsage : text.recentUsage;
   /** 图注口径随维度切换，避免两种数据源被当成同一份统计。 */
-  const sourceHint = accountSource ? text.accountUsageHint : sourceSelectable ? (isCodexSubscriptionUsage(props.provider) ? text.equivalentCostHint : text.zeusLocalUsageHint) : costDimension ? text.costEstimateHint : null;
+  const sourceHint = accountSource ? text.accountUsageHint : sourceSelectable ? (isCodexSubscriptionUsage(props.provider) ? text.equivalentCostHint : text.astraLocalUsageHint) : costDimension ? text.costEstimateHint : null;
   /** 维度偏好写入本地存储，重开浮窗保持一致。 */
   const selectDimension = (next: ChartDimension) => {
     setLocalDimension(next);
@@ -907,7 +907,7 @@ function DailyBars(props: { provider: UsageProviderSummary; language: Language }
             <label className="menu-bar-usage-source-select">
               <span className="menu-bar-usage-sr-only">{text.statisticsSource}</span>
               <select aria-label={text.statisticsSource} value={source} onChange={(event) => setSource(event.currentTarget.value === 'account' ? 'account' : 'local')}>
-                <option value="local">{text.zeusLocalUsage}</option>
+                <option value="local">{text.astraLocalUsage}</option>
                 <option value="account">{text.accountUsage}</option>
               </select>
             </label>
@@ -978,7 +978,7 @@ function Metric(props: MetricValue & { language: Language; provider: UsageProvid
 }
 
 /** 独立指标明细窗口使用的桥接数据类型。 */
-type MenuBarUsageCostDetailPayload = Awaited<ReturnType<NonNullable<Window['zeus']>['getMenuBarUsageCostDetail']>>;
+type MenuBarUsageCostDetailPayload = Awaited<ReturnType<NonNullable<Window['astra']>['getMenuBarUsageCostDetail']>>;
 
 /** 指标说明在独立透明窗口中从鼠标左下方展开，不改变菜单栏原生宽度。 */
 function MetricDetailPopover(props: { detail: MetricDetail; language: Language; provider: UsageProviderSummary }) {
@@ -1001,7 +1001,7 @@ function MetricDetailPopover(props: { detail: MetricDetail; language: Language; 
   const showCostDetail = useCallback(
     (pinned: boolean) => {
       /** 浏览器预览没有 Electron 桥接，只保留静态触发器。 */
-      const showWindow = window.zeus?.showMenuBarUsageCostDetail;
+      const showWindow = window.astra?.showMenuBarUsageCostDetail;
       if (!showWindow) return;
       /** 键盘打开时以图标右下角作为等价屏幕锚点。 */
       const trigger = triggerRef.current;
@@ -1027,7 +1027,7 @@ function MetricDetailPopover(props: { detail: MetricDetail; language: Language; 
 
   useEffect(() => {
     /** 主进程是跨窗口可见性的唯一事实源，切换到其他指标时同步重置本地固定状态。 */
-    const subscribe = window.zeus?.onMenuBarUsageCostDetailChanged;
+    const subscribe = window.astra?.onMenuBarUsageCostDetailChanged;
     if (!subscribe) return;
     return subscribe((payload) => {
       /** 只有当前指标身份匹配时才保持展开。 */
@@ -1045,13 +1045,13 @@ function MetricDetailPopover(props: { detail: MetricDetail; language: Language; 
       event.preventDefault();
       event.stopImmediatePropagation();
       pinnedRef.current = false;
-      void window.zeus?.hideMenuBarUsageCostDetail?.();
+      void window.astra?.hideMenuBarUsageCostDetail?.();
     };
     /** 点击当前触发器之外的菜单栏内容时关闭已固定明细。 */
     const closeOnOutsidePointer = (event: globalThis.PointerEvent) => {
       if (controlRef.current?.contains(event.target as Node)) return;
       pinnedRef.current = false;
-      void window.zeus?.hideMenuBarUsageCostDetail?.();
+      void window.astra?.hideMenuBarUsageCostDetail?.();
     };
     window.addEventListener('keydown', closeOnEscape, true);
     document.addEventListener('pointerdown', closeOnOutsidePointer, true);
@@ -1064,21 +1064,21 @@ function MetricDetailPopover(props: { detail: MetricDetail; language: Language; 
   /** 悬停时记录真实屏幕锚点并立即打开明细，保留已有固定状态。 */
   const showFromPointer = (event: { screenX: number; screenY: number }) => {
     pointerAnchorRef.current = { x: event.screenX, y: event.screenY };
-    void window.zeus?.cancelHideMenuBarUsageCostDetail?.();
+    void window.astra?.cancelHideMenuBarUsageCostDetail?.();
     showCostDetail(pinnedRef.current);
   };
 
   /** 未固定时由主进程延迟关闭，允许鼠标跨过两个原生窗口之间的间距。 */
   const scheduleHoverClose = () => {
     if (pinnedRef.current) return;
-    void window.zeus?.scheduleHideMenuBarUsageCostDetail?.();
+    void window.astra?.scheduleHideMenuBarUsageCostDetail?.();
   };
 
   /** 点击在固定与关闭之间切换。 */
   const togglePinned = () => {
     if (pinnedRef.current) {
       pinnedRef.current = false;
-      void window.zeus?.hideMenuBarUsageCostDetail?.();
+      void window.astra?.hideMenuBarUsageCostDetail?.();
       return;
     }
     pointerAnchorRef.current = null;
@@ -1115,7 +1115,7 @@ export function MenuBarUsageCostDetailWindow(props: { initialPayload: MenuBarUsa
   /** 根节点尺寸包含面板阴影留白，是原生窗口唯一的尺寸依据。 */
   const surfaceRef = useRef<HTMLElement>(null);
 
-  useEffect(() => window.zeus?.onMenuBarUsageCostDetailChanged?.(setPayload), []);
+  useEffect(() => window.astra?.onMenuBarUsageCostDetailChanged?.(setPayload), []);
 
   useEffect(() => {
     if (payload) document.title = payload.label;
@@ -1126,7 +1126,7 @@ export function MenuBarUsageCostDetailWindow(props: { initialPayload: MenuBarUsa
     const closeOnEscape = (event: globalThis.KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
-      void window.zeus?.hideMenuBarUsageCostDetail?.();
+      void window.astra?.hideMenuBarUsageCostDetail?.();
     };
     window.addEventListener('keydown', closeOnEscape);
     return () => window.removeEventListener('keydown', closeOnEscape);
@@ -1135,7 +1135,7 @@ export function MenuBarUsageCostDetailWindow(props: { initialPayload: MenuBarUsa
   useEffect(() => {
     /** 窗口隐藏时 payload 会被清空，不再发送无意义的尺寸请求。 */
     const surface = surfaceRef.current;
-    const resizeWindow = window.zeus?.resizeMenuBarUsageCostDetail;
+    const resizeWindow = window.astra?.resizeMenuBarUsageCostDetail;
     if (!payload || !surface || !resizeWindow) return;
     /** 内容、字体或滚动区变化后按实际外框尺寸同步原生窗口。 */
     const updateSize = () => {
@@ -1158,8 +1158,8 @@ export function MenuBarUsageCostDetailWindow(props: { initialPayload: MenuBarUsa
       className="menu-bar-usage-root menu-bar-usage-cost-detail-window-root"
       data-appearance={payload.appearance}
       lang={payload.language}
-      onPointerEnter={() => window.zeus?.cancelHideMenuBarUsageCostDetail?.()}
-      onPointerLeave={() => window.zeus?.scheduleHideMenuBarUsageCostDetail?.()}
+      onPointerEnter={() => window.astra?.cancelHideMenuBarUsageCostDetail?.()}
+      onPointerLeave={() => window.astra?.scheduleHideMenuBarUsageCostDetail?.()}
     >
       <MetricDetailPanel payload={payload} />
     </main>
@@ -1518,12 +1518,12 @@ function formatIncompleteUsd(value: number, complete: boolean, language: Languag
 
 /** 直接显示本地日期和时间，跨日重置无需悬停猜测。 */
 function formatReset(timestamp: number, language: Language, prefix: string): string {
-  return `${prefix} ${formatZeusDateTime(timestamp * 1_000, language, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
+  return `${prefix} ${formatAstraDateTime(timestamp * 1_000, language, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
 }
 
 /** 顶部更新时间只显示时间，过期状态继续由颜色和完整提示表达。 */
 function formatUpdatedAt(value: string, language: Language): string {
-  return formatZeusDateTime(value, language, { hour: '2-digit', minute: '2-digit' });
+  return formatAstraDateTime(value, language, { hour: '2-digit', minute: '2-digit' });
 }
 
 function formatShortDate(value: string, language: Language): string {

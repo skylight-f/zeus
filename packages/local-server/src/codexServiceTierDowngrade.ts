@@ -1,5 +1,5 @@
-import type { ConversationRepository, ConversationSubmissionRepository, ZeusConversationSubmissionRecord, ZeusDatabase } from '@zeus/storage';
-import { isCodexServiceTierId, normalizeCodexPricingServiceTier, type CodexServiceTierId } from '@zeus/shared';
+import type { ConversationRepository, ConversationSubmissionRepository, AstraConversationSubmissionRecord, AstraDatabase } from '@astra/storage';
+import { isCodexServiceTierId, normalizeCodexPricingServiceTier, type CodexServiceTierId } from '@astra/shared';
 import type { ConversationDispatchContext } from './codexNativeConversationContracts.js';
 import { isRecord, parseJsonRecord } from './codexNativeConversationPolicy.js';
 
@@ -8,17 +8,17 @@ type ServiceTierDowngradeReason = 'model_unsupported' | 'app_server_rejected' | 
 
 /** 记录会话选中的速度与实际派发或执行速度之间的差异。 */
 export function createCodexServiceTierDowngrade(options: {
-  db: ZeusDatabase;
+  db: AstraDatabase;
   conversations: ConversationRepository;
   submissions: ConversationSubmissionRepository;
   broadcast: (event: string, payload: Record<string, unknown>) => void;
   now: () => string;
-  contextFromSubmission: (submission: ZeusConversationSubmissionRecord) => ConversationDispatchContext;
+  contextFromSubmission: (submission: AstraConversationSubmissionRecord) => ConversationDispatchContext;
   conversationMessageClientId: (message: { clientMessageId: string | null; metadataJson: string }) => string | null;
 }) {
   /** 按提交记录原档位和实际档位，恢复时复用同一条系统消息。 */
-  function persistNotice(conversationId: string, submission: ZeusConversationSubmissionRecord, context: ConversationDispatchContext, reason: ServiceTierDowngradeReason, actualServiceTier: string | null): void {
-    const providerItemId = `zeus-service-tier-downgrade:${submission.id}:${reason}`;
+  function persistNotice(conversationId: string, submission: AstraConversationSubmissionRecord, context: ConversationDispatchContext, reason: ServiceTierDowngradeReason, actualServiceTier: string | null): void {
+    const providerItemId = `astra-service-tier-downgrade:${submission.id}:${reason}`;
     const conversation = options.conversations.getById(conversationId);
     if (conversation?.messages.some((message) => message.providerItemId === providerItemId)) return;
     /** 早期的降级记录只用于 Fast，部分记录未保存原档位。 */
@@ -72,7 +72,7 @@ export function createCodexServiceTierDowngrade(options: {
     });
   }
 
-  function record(conversationId: string, submission: ZeusConversationSubmissionRecord, context: ConversationDispatchContext, reason: ServiceTierDowngradeReason, actualServiceTier: string | null = null): void {
+  function record(conversationId: string, submission: AstraConversationSubmissionRecord, context: ConversationDispatchContext, reason: ServiceTierDowngradeReason, actualServiceTier: string | null = null): void {
     const current = options.submissions.getById(submission.id) ?? submission;
     const input = parseJsonRecord(current.inputJson);
     const marker = isRecord(input.serviceTierDowngrade) ? input.serviceTierDowngrade : null;
@@ -83,13 +83,13 @@ export function createCodexServiceTierDowngrade(options: {
   }
 
   /** 保存重试上下文时保留被拒绝的加速档位，供后续提示使用。 */
-  function persistSubmissionDispatchContext(submission: ZeusConversationSubmissionRecord, context: ConversationDispatchContext, rejectedServiceTier: CodexServiceTierId): void {
+  function persistSubmissionDispatchContext(submission: AstraConversationSubmissionRecord, context: ConversationDispatchContext, rejectedServiceTier: CodexServiceTierId): void {
     const current = options.submissions.getById(submission.id) ?? submission;
     const input = parseJsonRecord(current.inputJson);
     options.db.execute(`UPDATE conversation_submissions SET input_json = ?, updated_at = ? WHERE id = ?`, [JSON.stringify({ ...input, context, requestedServiceTier: rejectedServiceTier }), options.now(), current.id]);
   }
 
-  function flushNotice(submission: ZeusConversationSubmissionRecord | undefined): void {
+  function flushNotice(submission: AstraConversationSubmissionRecord | undefined): void {
     if (!submission) return;
     const current = options.submissions.getById(submission.id) ?? submission;
     const marker = parseJsonRecord(current.inputJson).serviceTierDowngrade;
@@ -99,7 +99,7 @@ export function createCodexServiceTierDowngrade(options: {
   }
 
   /** 仅当 Provider 回报了已知的较低档位时记录本次降级。 */
-  function persistProviderReported(conversationId: string, submission: ZeusConversationSubmissionRecord, context: ConversationDispatchContext, actualServiceTier: string | null): void {
+  function persistProviderReported(conversationId: string, submission: AstraConversationSubmissionRecord, context: ConversationDispatchContext, actualServiceTier: string | null): void {
     /** 提交记录明确选择的档位必须和发送档位一致。 */
     const requestedServiceTier = parseJsonRecord(submission.inputJson).requestedServiceTier;
     if (!isCodexServiceTierId(requestedServiceTier) || context.serviceTier !== requestedServiceTier) return;
@@ -123,7 +123,7 @@ function formatServiceTier(id: string | null): string {
 /** 只在错误明确指向服务档位时按标准速度重试。 */
 export function isServiceTierUnavailableError(error: unknown, requestedServiceTier: CodexServiceTierId): boolean {
   if (!isRecord(error)) return false;
-  if (error.code === 'ZEUS_CODEX_SERVICE_TIER_UNAVAILABLE') return true;
+  if (error.code === 'ASTRA_CODEX_SERVICE_TIER_UNAVAILABLE') return true;
   const code = error.code;
   if (code !== -32602 && code !== -32000 && code !== 'INVALID_PARAMS' && code !== 'UNSUPPORTED_CONFIG') return false;
   const evidence = `${error instanceof Error ? error.message : ''} ${safeErrorDataText(error.data)}`.toLowerCase();

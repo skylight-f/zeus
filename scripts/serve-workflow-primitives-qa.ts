@@ -2,17 +2,17 @@ import { constants as fsConstants } from 'node:fs';
 import { mkdtemp, mkdir, writeFile, copyFile, chmod } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createZeusDatabase, DigitalTeamWorkflowTemplateRepository, ProjectRepository, DigitalEmployeeTemplateRepository } from '../packages/storage/src/index.js';
+import { createAstraDatabase, DigitalTeamWorkflowTemplateRepository, ProjectRepository, DigitalEmployeeTemplateRepository } from '../packages/storage/src/index.js';
 import { digitalTeamWorkflowSchemaGeneration, normalizeDigitalTeamWorkflowDefinition, type DigitalTeamNode } from '../packages/shared/src/index.js';
 import { createLocalServer } from '../packages/local-server/src/index.js';
 
 /** 验收服务全部使用临时数据、独立 Keychain 命名和禁用的模型入口。 */
-const root = process.argv[2] ?? (await mkdtemp(join(tmpdir(), 'zeus-1035-http-qa-')));
+const root = process.argv[2] ?? (await mkdtemp(join(tmpdir(), 'astra-1035-http-qa-')));
 /** 隔离项目路径，当前工作区不作为用户任务的修改目标。 */
 const workspace = join(root, 'workspace');
 await mkdir(workspace, { recursive: true });
 /** 服务启动前通过真实仓储准备可重复操作的配置。 */
-const db = await createZeusDatabase(join(root, 'zeus.db'));
+const db = await createAstraDatabase(join(root, 'astra.db'));
 /** 单一隔离验收项目。 */
 const project = process.argv[2] ? new ProjectRepository(db).getById(db.get<{ id: string }>('SELECT id FROM projects LIMIT 1')!.id)! : new ProjectRepository(db).create({ name: 'ZEUS-1035 节点联调', localPath: workspace });
 if (!process.argv[2]) {
@@ -67,13 +67,13 @@ if (!process.argv[2]) {
 await db.save();
 await db.close();
 /** 仅限本次 loopback 临时环境的鉴权值，不使用任何用户账号或密钥。 */
-const apiToken = 'zeus-1035-isolated-loopback-qa';
+const apiToken = 'astra-1035-isolated-loopback-qa';
 /** 只有显式联调参数才复用已授权账户，默认演示环境始终不启动真实模型。 */
 const liveCodex = process.argv.includes('--live-codex');
 if (liveCodex) {
   /** 凭据只进入权限隔离的临时目录，不复制用户 MCP、通知、插件或会话历史。 */
-  const source = process.env.ZEUS_QA_CODEX_SOURCE;
-  if (!source) throw new Error('真实 Codex 联调需要明确指定 ZEUS_QA_CODEX_SOURCE。');
+  const source = process.env.ASTRA_QA_CODEX_SOURCE;
+  if (!source) throw new Error('真实 Codex 联调需要明确指定 ASTRA_QA_CODEX_SOURCE。');
   const target = join(root, 'codex');
   await mkdir(join(target, 'packages', 'standalone', 'current', 'bin'), { recursive: true, mode: 0o700 });
   await copyFile(join(source, 'auth.json'), join(target, 'auth.json'));
@@ -87,9 +87,9 @@ if (liveCodex) {
 }
 /** 完整生产 HTTP/Core/调度链，只有显式参数才启用真实 Provider。 */
 const server = await createLocalServer({
-  dbPath: join(root, 'zeus.db'),
+  dbPath: join(root, 'astra.db'),
   apiToken,
-  keychainService: 'dev.hypha.zeus.test.ZEUS1035',
+  keychainService: 'dev.hypha.zeus.test.ASTRA1035',
   localConfigPath: join(root, 'local-server.json'),
   codexHome: join(root, 'codex'),
   codexConfigImportSourceRoot: join(root, 'no-import'),
@@ -99,5 +99,5 @@ const server = await createLocalServer({
 server.get('/qa-fixture', async () => ({ project, apiToken, root }));
 await writeFile('apps/desktop/qa/.workflow-fixture.json', JSON.stringify({ project, apiToken, root }));
 await server.listen({ host: '127.0.0.1', port: 18535 });
-await writeFile('/tmp/zeus-1035-http-root', root);
+await writeFile('/tmp/astra-1035-http-root', root);
 process.stdout.write(`${JSON.stringify({ ready: true, port: 18535, root })}\n`);

@@ -8,9 +8,9 @@ import { validateCommandDefinitionInput } from '../packages/shared/dist/index.js
 import { parseBoolean } from './release-script-utils.mjs';
 
 const repositoryRoot = resolve(import.meta.dirname, '..');
-const manifestPath = join(import.meta.dirname, 'zeus-release-command-definitions.json');
-const expectedCommandNames = ['zeus-release'];
-const legacyCommandNames = ['zeus-release-notes', 'zeus-release-prepare', 'zeus-release-gate', 'zeus-release-publish'];
+const manifestPath = join(import.meta.dirname, 'astra-release-command-definitions.json');
+const expectedCommandNames = ['astra-release'];
+const legacyCommandNames = ['astra-release-notes', 'astra-release-prepare', 'astra-release-gate', 'astra-release-publish'];
 
 main().catch((error) => {
   console.error(redactError(error));
@@ -26,43 +26,43 @@ async function main() {
 
   if (validateOnly) {
     if (applyCommands) throw new Error('VALIDATE_ONLY=true 时不能同时设置 APPLY_COMMANDS=true。');
-    const reportPath = join(outputDirectory, 'Zeus-release-command-definitions-validation.md');
+    const reportPath = join(outputDirectory, 'Astra-release-command-definitions-validation.md');
     writeFileSync(reportPath, buildValidationReport(manifest), { mode: 0o600 });
     console.log(`一键发布命令定义验证通过：${reportPath}`);
-    console.log(`ZEUS_ARTIFACT_FILE=${reportPath}`);
+    console.log(`ASTRA_ARTIFACT_FILE=${reportPath}`);
     return;
   }
 
-  const apiBaseUrl = requiredLoopbackBaseUrl(process.env.ZEUS_API_BASE_URL);
-  const apiToken = requiredSecret(process.env.ZEUS_API_TOKEN, 'ZEUS_API_TOKEN');
-  const projectId = requiredValue(process.env.ZEUS_PROJECT_ID, 'ZEUS_PROJECT_ID');
+  const apiBaseUrl = requiredLoopbackBaseUrl(process.env.ASTRA_API_BASE_URL);
+  const apiToken = requiredSecret(process.env.ASTRA_API_TOKEN, 'ASTRA_API_TOKEN');
+  const projectId = requiredValue(process.env.ASTRA_PROJECT_ID, 'ASTRA_PROJECT_ID');
   const api = createApiClient(apiBaseUrl, apiToken);
 
   const health = await api.get('/health', false);
-  if (health?.ok !== true || health?.app !== 'Zeus') {
-    throw new Error('目标地址没有返回可确认的 Zeus 健康状态，拒绝同步命令。');
+  if (health?.ok !== true || health?.app !== 'Astra') {
+    throw new Error('目标地址没有返回可确认的 Astra 健康状态，拒绝同步命令。');
   }
 
   const project = await api.get(`/api/projects/${encodeURIComponent(projectId)}`);
   assertMatchingProject(project, projectId);
   const currentCommands = await api.get(`/api/projects/${encodeURIComponent(projectId)}/commands`);
-  if (!Array.isArray(currentCommands)) throw new Error('Zeus 命令列表响应格式无效。');
+  if (!Array.isArray(currentCommands)) throw new Error('Astra 命令列表响应格式无效。');
 
   const plan = buildSyncPlan(manifest.commands, currentCommands, projectId);
-  const planPath = join(outputDirectory, `Zeus-release-command-sync-${applyCommands ? 'result' : 'plan'}.md`);
+  const planPath = join(outputDirectory, `Astra-release-command-sync-${applyCommands ? 'result' : 'plan'}.md`);
 
   if (plan.blockers.length > 0) {
     writeFileSync(planPath, buildPlanReport({ apiBaseUrl, project, applyCommands, plan, result: '已阻断，未写入' }), { mode: 0o600 });
     console.log(`命令同步存在阻断项：${planPath}`);
-    console.log(`ZEUS_ARTIFACT_FILE=${planPath}`);
-    throw new Error(`命令同步被 ${plan.blockers.length} 个冲突阻断；未修改 Zeus 命令定义。`);
+    console.log(`ASTRA_ARTIFACT_FILE=${planPath}`);
+    throw new Error(`命令同步被 ${plan.blockers.length} 个冲突阻断；未修改 Astra 命令定义。`);
   }
 
   if (!applyCommands) {
     writeFileSync(planPath, buildPlanReport({ apiBaseUrl, project, applyCommands, plan, result: '只读预览，未写入' }), { mode: 0o600 });
     console.log(`命令同步计划已生成：${planPath}`);
     console.log(`待创建 ${plan.creates.length} 条、更新 ${plan.updates.length} 条、移除旧命令 ${plan.deletes.length} 条、保持 ${plan.unchanged.length} 条。`);
-    console.log(`ZEUS_ARTIFACT_FILE=${planPath}`);
+    console.log(`ASTRA_ARTIFACT_FILE=${planPath}`);
     return;
   }
 
@@ -82,7 +82,7 @@ async function main() {
   }
 
   const commandsAfter = await api.get(`/api/projects/${encodeURIComponent(projectId)}/commands`);
-  if (!Array.isArray(commandsAfter)) throw new Error('同步后 Zeus 命令列表响应格式无效。');
+  if (!Array.isArray(commandsAfter)) throw new Error('同步后 Astra 命令列表响应格式无效。');
   const verification = buildSyncPlan(manifest.commands, commandsAfter, projectId);
   if (verification.blockers.length > 0 || verification.creates.length > 0 || verification.updates.length > 0 || verification.deletes.length > 0) {
     throw new Error('同步请求已返回，但回读结果与声明文件不一致；请保留现场后重新执行只读预览。');
@@ -100,7 +100,7 @@ async function main() {
     { mode: 0o600 },
   );
   console.log(`一键发布命令已同步并回读验证：${planPath}`);
-  console.log(`ZEUS_ARTIFACT_FILE=${planPath}`);
+  console.log(`ASTRA_ARTIFACT_FILE=${planPath}`);
 }
 
 function readManifest() {
@@ -201,14 +201,14 @@ function buildSyncPlan(definitions, currentCommands, projectId) {
 
 function assertMatchingProject(project, projectId) {
   if (!project || typeof project !== 'object' || project.id !== projectId || typeof project.localPath !== 'string') {
-    throw new Error('ZEUS_PROJECT_ID 对应的项目响应格式无效。');
+    throw new Error('ASTRA_PROJECT_ID 对应的项目响应格式无效。');
   }
-  if (project.archivedAt) throw new Error('目标 Zeus 项目已归档，拒绝同步命令。');
-  if (!existsSync(project.localPath)) throw new Error(`目标 Zeus 项目目录不存在：${project.localPath}`);
+  if (project.archivedAt) throw new Error('目标 Astra 项目已归档，拒绝同步命令。');
+  if (!existsSync(project.localPath)) throw new Error(`目标 Astra 项目目录不存在：${project.localPath}`);
   const actualProjectRoot = realpathSync(project.localPath);
   const expectedProjectRoot = realpathSync(repositoryRoot);
   if (actualProjectRoot !== expectedProjectRoot) {
-    throw new Error(`目标 Zeus 项目不是当前仓库：expected=${expectedProjectRoot} actual=${actualProjectRoot}`);
+    throw new Error(`目标 Astra 项目不是当前仓库：expected=${expectedProjectRoot} actual=${actualProjectRoot}`);
   }
 }
 
@@ -230,7 +230,7 @@ function createApiClient(baseUrl, token) {
       if (!response.ok) {
         const code = typeof payload?.error === 'string' ? payload.error : `HTTP_${response.status}`;
         const message = typeof payload?.message === 'string' ? payload.message : response.statusText;
-        throw new Error(`Zeus API 请求失败：${method} ${path}，${code}，${message}`);
+        throw new Error(`Astra API 请求失败：${method} ${path}，${code}，${message}`);
       }
       return payload;
     } finally {
@@ -247,14 +247,14 @@ function createApiClient(baseUrl, token) {
 
 function buildValidationReport(manifest) {
   return [
-    '# Zeus 发布命令声明验证',
+    '# Astra 发布命令声明验证',
     '',
     `- 用途：${manifest.purpose}`,
     `- 声明文件：${manifestPath}`,
     `- 命令数量：${manifest.commands.length}`,
-    '- Zeus 命令定义校验：通过。',
+    '- Astra 命令定义校验：通过。',
     '- 名称与别名内部冲突检查：通过。',
-    '- 本次模式：仅验证声明文件，没有连接或修改 Zeus 运行数据。',
+    '- 本次模式：仅验证声明文件，没有连接或修改 Astra 运行数据。',
     '',
     '## 命令',
     '',
@@ -265,11 +265,11 @@ function buildValidationReport(manifest) {
 
 function buildPlanReport(input) {
   return [
-    `# Zeus 发布命令同步${input.applyCommands ? '结果' : '计划'}`,
+    `# Astra 发布命令同步${input.applyCommands ? '结果' : '计划'}`,
     '',
     '## 目标',
     '',
-    `- Zeus API：${input.apiBaseUrl}`,
+    `- Astra API：${input.apiBaseUrl}`,
     `- 项目：${input.project.name ?? input.project.id}`,
     `- 项目 ID：${input.project.id}`,
     `- 项目目录：${input.project.localPath}`,
@@ -299,16 +299,16 @@ function formatNames(actions) {
 }
 
 function requiredLoopbackBaseUrl(rawValue) {
-  const value = requiredValue(rawValue, 'ZEUS_API_BASE_URL');
+  const value = requiredValue(rawValue, 'ASTRA_API_BASE_URL');
   let url;
   try {
     url = new URL(value);
   } catch {
-    throw new Error('ZEUS_API_BASE_URL 必须是有效 URL。');
+    throw new Error('ASTRA_API_BASE_URL 必须是有效 URL。');
   }
   const loopbackHosts = new Set(['localhost', '127.0.0.1', '[::1]']);
   if (url.protocol !== 'http:' || !loopbackHosts.has(url.hostname) || !url.port || url.username || url.password || url.search || url.hash) {
-    throw new Error('ZEUS_API_BASE_URL 只接受带端口的本机 HTTP 地址，例如 http://127.0.0.1:43123。');
+    throw new Error('ASTRA_API_BASE_URL 只接受带端口的本机 HTTP 地址，例如 http://127.0.0.1:43123。');
   }
   url.pathname = '/';
   return url.href;
@@ -327,8 +327,8 @@ function requiredSecret(rawValue, name) {
 }
 
 function resolveOutputDirectory() {
-  const commandRunDirectory = process.env.ZEUS_COMMAND_RUN_DIR?.trim();
-  return commandRunDirectory ? resolve(commandRunDirectory) : mkdtempSync(join(tmpdir(), 'zeus-release-command-sync-'));
+  const commandRunDirectory = process.env.ASTRA_COMMAND_RUN_DIR?.trim();
+  return commandRunDirectory ? resolve(commandRunDirectory) : mkdtempSync(join(tmpdir(), 'astra-release-command-sync-'));
 }
 
 function normalizeToken(value) {
@@ -339,6 +339,6 @@ function normalizeToken(value) {
 
 function redactError(error) {
   const message = error instanceof Error ? error.message : String(error);
-  const token = process.env.ZEUS_API_TOKEN?.trim();
+  const token = process.env.ASTRA_API_TOKEN?.trim();
   return token ? message.split(token).join('[REDACTED]') : message;
 }

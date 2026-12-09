@@ -1,5 +1,5 @@
 import { useLayoutEffect, type RefObject } from 'react';
-import { browserAnnotationOverlayRootId } from '@zeus/shared';
+import { browserAnnotationOverlayRootId } from '@astra/shared';
 
 /** 活动模态层按打开顺序排列，只有最上层接受键盘焦点。 */
 const layersByDocument = new WeakMap<Document, HTMLElement[]>();

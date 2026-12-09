@@ -1,4 +1,4 @@
-import type { ConversationFileLocation, ConversationOpenTarget, ConversationResourceOpenTarget } from '@zeus/shared';
+import type { ConversationFileLocation, ConversationOpenTarget, ConversationResourceOpenTarget } from '@astra/shared';
 
 export interface MainAppShellSettingsChange {
   appLanguage: 'zh-CN' | 'en-US';
@@ -55,7 +55,7 @@ export interface ProjectRevealResult {
 }
 
 export interface AppShellBridgeWindow {
-  zeus?: {
+  astra?: {
     notifyAppShellSettingsChanged?: (settings: MainAppShellSettingsChange) => Promise<{ applied: boolean }>;
     notifyTaskTableLayoutDirty?: (dirty: boolean) => void;
     resolveTaskTableLayoutCloseRequest?: (proceed: boolean) => void;
@@ -90,67 +90,67 @@ export interface AppShellBridgeWindow {
 }
 
 /** Renderer 保存设置后通知 Electron Main，使菜单、多窗口、后台驻留、系统通知和登录项策略立即生效。 */
-export async function notifyMainAppShellSettingsChanged(input: { zeus: AppShellBridgeWindow['zeus']; settings: MainAppShellSettingsChange }): Promise<{ applied: boolean }> {
-  if (!input.zeus?.notifyAppShellSettingsChanged) return { applied: false };
-  return input.zeus.notifyAppShellSettingsChanged(input.settings);
+export async function notifyMainAppShellSettingsChanged(input: { astra: AppShellBridgeWindow['astra']; settings: MainAppShellSettingsChange }): Promise<{ applied: boolean }> {
+  if (!input.astra?.notifyAppShellSettingsChanged) return { applied: false };
+  return input.astra.notifyAppShellSettingsChanged(input.settings);
 }
 
 /** 从 Renderer 请求 Electron Main 打开源码文件；非 Electron 环境返回 no-op，供浏览器预览安全降级。 */
-export async function openSourceInMain(input: { zeus: AppShellBridgeWindow['zeus']; source: SourceOpenRequest }): Promise<SourceOpenResult> {
-  if (!input.zeus?.openSource)
+export async function openSourceInMain(input: { astra: AppShellBridgeWindow['astra']; source: SourceOpenRequest }): Promise<SourceOpenResult> {
+  if (!input.astra?.openSource)
     return {
       opened: false,
       filePath: null,
       lineStart: input.source.lineStart ?? null,
     };
-  return input.zeus.openSource(input.source);
+  return input.astra.openSource(input.source);
 }
 
 /** Renderer 先拒绝非 HTTPS/含凭据 URL；Main 进程仍会独立复验后才打开系统浏览器。 */
-export async function openExternalHttpsUrlInMain(input: { zeus: AppShellBridgeWindow['zeus']; url: unknown }): Promise<ExternalHttpsOpenResult> {
+export async function openExternalHttpsUrlInMain(input: { astra: AppShellBridgeWindow['astra']; url: unknown }): Promise<ExternalHttpsOpenResult> {
   const url = normalizeRendererExternalHttpsUrl(input.url);
   if (!url) return { opened: false, error: 'external_url_not_allowed' };
-  if (!input.zeus?.openExternalHttpsUrl) return { opened: false, error: 'external_open_unavailable' };
-  return input.zeus.openExternalHttpsUrl(url);
+  if (!input.astra?.openExternalHttpsUrl) return { opened: false, error: 'external_open_unavailable' };
+  return input.astra.openExternalHttpsUrl(url);
 }
 
-/** 外部登录完成后只激活发起请求的受信 Zeus 窗口；非 Electron 预览环境安全降级。 */
-export async function activateRequestingZeusWindowInMain(input: { zeus: AppShellBridgeWindow['zeus'] }): Promise<RequestingWindowActivationResult> {
-  if (!input.zeus?.activateRequestingWindow) return { activated: false, error: 'window_activation_unavailable' };
-  return input.zeus.activateRequestingWindow();
+/** 外部登录完成后只激活发起请求的受信 Astra 窗口；非 Electron 预览环境安全降级。 */
+export async function activateRequestingAstraWindowInMain(input: { astra: AppShellBridgeWindow['astra'] }): Promise<RequestingWindowActivationResult> {
+  if (!input.astra?.activateRequestingWindow) return { activated: false, error: 'window_activation_unavailable' };
+  return input.astra.activateRequestingWindow();
 }
 
-export async function loadAutomaticUpdateIndicatorFromMain(input: { zeus: AppShellBridgeWindow['zeus'] }): Promise<AutomaticUpdateIndicatorState | null> {
-  return input.zeus?.getAutomaticUpdateIndicator ? input.zeus.getAutomaticUpdateIndicator() : null;
+export async function loadAutomaticUpdateIndicatorFromMain(input: { astra: AppShellBridgeWindow['astra'] }): Promise<AutomaticUpdateIndicatorState | null> {
+  return input.astra?.getAutomaticUpdateIndicator ? input.astra.getAutomaticUpdateIndicator() : null;
 }
 
-export async function openAutomaticUpdateIndicatorInMain(input: { zeus: AppShellBridgeWindow['zeus'] }): Promise<{ opened: boolean }> {
-  return input.zeus?.openAutomaticUpdateIndicator ? input.zeus.openAutomaticUpdateIndicator() : { opened: false };
+export async function openAutomaticUpdateIndicatorInMain(input: { astra: AppShellBridgeWindow['astra'] }): Promise<{ opened: boolean }> {
+  return input.astra?.openAutomaticUpdateIndicator ? input.astra.openAutomaticUpdateIndicator() : { opened: false };
 }
 
-export async function recordManualUpdateCheckInMain(input: { zeus: AppShellBridgeWindow['zeus'] }): Promise<{ recorded: boolean }> {
-  return input.zeus?.recordManualUpdateCheck ? input.zeus.recordManualUpdateCheck() : { recorded: false };
+export async function recordManualUpdateCheckInMain(input: { astra: AppShellBridgeWindow['astra'] }): Promise<{ recorded: boolean }> {
+  return input.astra?.recordManualUpdateCheck ? input.astra.recordManualUpdateCheck() : { recorded: false };
 }
 
 export async function listConversationResourceOpenTargetsInMain(input: {
-  zeus: AppShellBridgeWindow['zeus'];
+  astra: AppShellBridgeWindow['astra'];
   projectId: string;
   conversationId: string;
   resourceId: string;
 }): Promise<{ resourceId: string; targets: ConversationResourceOpenTarget[] }> {
-  if (!input.zeus?.listConversationResourceOpenTargets) return { resourceId: input.resourceId, targets: [] };
-  return input.zeus.listConversationResourceOpenTargets({
+  if (!input.astra?.listConversationResourceOpenTargets) return { resourceId: input.resourceId, targets: [] };
+  return input.astra.listConversationResourceOpenTargets({
     projectId: input.projectId,
     conversationId: input.conversationId,
     resourceId: input.resourceId,
   });
 }
 
-export async function openConversationResourceInMain(input: { zeus: AppShellBridgeWindow['zeus']; projectId: string; conversationId: string; resourceId: string; target: ConversationOpenTarget; location?: ConversationFileLocation }) {
-  if (!input.zeus?.openConversationResource) {
+export async function openConversationResourceInMain(input: { astra: AppShellBridgeWindow['astra']; projectId: string; conversationId: string; resourceId: string; target: ConversationOpenTarget; location?: ConversationFileLocation }) {
+  if (!input.astra?.openConversationResource) {
     return { opened: false, resourceId: input.resourceId, target: input.target, error: 'conversation_resource_open_unavailable' } as const;
   }
-  return input.zeus.openConversationResource({
+  return input.astra.openConversationResource({
     projectId: input.projectId,
     conversationId: input.conversationId,
     resourceId: input.resourceId,
@@ -160,7 +160,7 @@ export async function openConversationResourceInMain(input: { zeus: AppShellBrid
 }
 
 export async function openTurnChangeFileInMain(input: {
-  zeus: AppShellBridgeWindow['zeus'];
+  astra: AppShellBridgeWindow['astra'];
   projectId: string;
   conversationId: string;
   turnId: string;
@@ -169,10 +169,10 @@ export async function openTurnChangeFileInMain(input: {
   target: ConversationOpenTarget;
   location?: ConversationFileLocation;
 }) {
-  if (!input.zeus?.openTurnChangeFile) {
+  if (!input.astra?.openTurnChangeFile) {
     return { opened: false, resourceId: `turn_change_file_open_${input.fileId}`, target: input.target, error: 'turn_change_file_open_unavailable' } as const;
   }
-  return input.zeus.openTurnChangeFile({
+  return input.astra.openTurnChangeFile({
     projectId: input.projectId,
     conversationId: input.conversationId,
     turnId: input.turnId,
@@ -184,11 +184,11 @@ export async function openTurnChangeFileInMain(input: {
 }
 
 /** 项目菜单只接受绝对本地路径；Main 进程会再次校验目录存在且请求来自受信窗口。 */
-export async function revealProjectInFinderInMain(input: { zeus: AppShellBridgeWindow['zeus']; projectPath: unknown }): Promise<ProjectRevealResult> {
+export async function revealProjectInFinderInMain(input: { astra: AppShellBridgeWindow['astra']; projectPath: unknown }): Promise<ProjectRevealResult> {
   const projectPath = normalizeRendererProjectPath(input.projectPath);
   if (!projectPath) return { revealed: false, error: 'project_path_not_allowed' };
-  if (!input.zeus?.revealProjectInFinder) return { revealed: false, error: 'project_reveal_unavailable' };
-  return input.zeus.revealProjectInFinder(projectPath);
+  if (!input.astra?.revealProjectInFinder) return { revealed: false, error: 'project_reveal_unavailable' };
+  return input.astra.revealProjectInFinder(projectPath);
 }
 
 function normalizeRendererExternalHttpsUrl(value: unknown): string | null {

@@ -147,8 +147,8 @@ export function StructuredComposerInput(props: StructuredComposerInputProps) {
 
   useEffect(() => {
     let active = true;
-    if (!window.zeus?.getComputerSettings) return () => undefined;
-    void window.zeus
+    if (!window.astra?.getComputerSettings) return () => undefined;
+    void window.astra
       .getComputerSettings()
       .then((settings) => {
         if (active) setComputerEnabled(settings.enabled);

@@ -1,7 +1,7 @@
 import type { NativeConversationChoice } from '../session/sessionTypes.js';
 
 /** 会话按钮与快捷键共用原生交付窗口的范围类型。 */
-type ConversationGitDeliveryTarget = Parameters<NonNullable<Window['zeus']>['openTaskGitDeliveryWindow']>[0];
+type ConversationGitDeliveryTarget = Parameters<NonNullable<Window['astra']>['openTaskGitDeliveryWindow']>[0];
 
 /** 当前目录保留会话身份与项目仓库范围，任务工作树继续使用任务定位。 */
 export function conversationGitDeliveryTarget(

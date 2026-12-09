@@ -5,7 +5,7 @@ import { createReadStream } from 'node:fs';
 import { lstat, mkdtemp, readlink, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
-import { parseGitPorcelainStatus } from '@zeus/git-core';
+import { parseGitPorcelainStatus } from '@astra/git-core';
 
 const execute = promisify(execFile);
 async function git(cwd: string, args: string[], index?: string, allowDiff = false) {
@@ -83,7 +83,7 @@ export async function readSelectedCommitFingerprint(cwd: string, selected: strin
 export async function readSelectedGitCommitChanges(cwd: string, selected: string[]) {
   const paths = await resolveSelection(cwd, selected);
   const before = await fingerprint(cwd, paths);
-  const directory = await mkdtemp(join(tmpdir(), 'zeus-commit-context-'));
+  const directory = await mkdtemp(join(tmpdir(), 'astra-commit-context-'));
   const index = join(directory, 'index');
   try {
     await git(cwd, ['read-tree', ...(before.head ? [before.head] : ['--empty'])], index);

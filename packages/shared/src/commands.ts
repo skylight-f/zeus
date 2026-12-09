@@ -147,7 +147,7 @@ export function commandNeedsHighRiskConfirmation(riskFlags: CommandRiskFlags): b
   return riskFlags.gitWrite || riskFlags.outsideProjectWrite || riskFlags.externalServiceWrite;
 }
 
-/** 与 Vibego 命令定义限制保持一致，并补充 Zeus 声明式环境变量约束。 */
+/** 与 Vibego 命令定义限制保持一致，并补充 Astra 声明式环境变量约束。 */
 export function validateCommandDefinitionInput(input: CommandDefinitionInput): CommandValidationIssue[] {
   const issues: CommandValidationIssue[] = [];
   if (input.shell !== undefined && !isCommandShell(input.shell)) issues.push({ field: 'shell', message: '请选择受支持的命令解释器。' });
@@ -189,7 +189,7 @@ export function validateCommandDefinitionInput(input: CommandDefinitionInput): C
     if (!commandParameterKeyPattern.test(key)) {
       issues.push({ field: 'parameters', message: `参数 ${key || '（空）'} 必须使用大写环境变量格式。` });
     }
-    if (key.startsWith('ZEUS_')) issues.push({ field: 'parameters', message: `参数 ${key} 不能覆盖 ZEUS_* 保留变量。` });
+    if (key.startsWith('ASTRA_')) issues.push({ field: 'parameters', message: `参数 ${key} 不能覆盖 ASTRA_* 保留变量。` });
     if (parameterKeys.has(key)) issues.push({ field: 'parameters', message: `参数 ${key} 重复。` });
     parameterKeys.add(key);
     if (!parameter.label?.trim() || parameter.label.trim().length > 80) {

@@ -8,7 +8,7 @@ use windows_sys::Win32::{Foundation::*, Security::*, Security::Authorization::{C
 /// generation 是随机 UUID，不能包含路径或命名空间控制字符。
 fn pipe_name(token: &str) -> Result<Vec<u16>, Box<dyn std::error::Error>> {
     if !valid_generation(token) { return Err("原生进程身份无效".into()); }
-    wide(format!(r"\\.\pipe\Zeus.Runtime.{token}"))
+    wide(format!(r"\\.\pipe\Astra.Runtime.{token}"))
 }
 
 /// 持有后台控制线程，关闭时等待它释放管道与 Job 引用。

@@ -15,4 +15,7 @@ const transport: DesktopTransport = {
   getPathForFile: (file) => webUtils.getPathForFile(file),
 };
 
-contextBridge.exposeInMainWorld('zeus', createDesktopApi(transport));
+const desktopApi = createDesktopApi(transport);
+contextBridge.exposeInMainWorld('astra', desktopApi);
+// Existing desktop integrations can continue to use the original bridge name.
+contextBridge.exposeInMainWorld('zeus', desktopApi);

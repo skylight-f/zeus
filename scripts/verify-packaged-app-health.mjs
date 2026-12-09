@@ -11,13 +11,13 @@ import { distributionPackageIdentity, readDistributionVersion } from './desktop-
 
 /** 只读取完整包的身份，不执行包内程序；打包和运行验收共用这一检查。 */
 function verifyPackagedAppIdentity(appPath, variant) {
-  if (!['test', 'release'].includes(variant)) throw new Error('只接受标准 Zeus 或 Zeus Test 应用包。');
+  if (!['test', 'release'].includes(variant)) throw new Error('只接受标准 Astra 或 Zeus Test 应用包。');
   /** 通过系统属性表工具读取真实包元信息。 */
   const readInfo = (key) => {
     try {
       return execFileSync('/usr/bin/plutil', ['-extract', key, 'raw', '-o', '-', join(appPath, 'Contents', 'Info.plist')], { encoding: 'utf8', stdio: 'pipe', timeout: 5_000 }).trim();
     } catch {
-      throw new Error(`Zeus 应用包缺少有效的 ${key}；请使用 pnpm package:mac 构建完整测试包。`);
+      throw new Error(`Astra 应用包缺少有效的 ${key}；请使用 pnpm package:mac 构建完整测试包。`);
     }
   };
   /** 测试身份的包名、进程名和应用身份必须保持一致。 */
@@ -25,15 +25,15 @@ function verifyPackagedAppIdentity(appPath, variant) {
   /** 同时读取用户可见版本和构建版本，禁止验收样本只改其中之一。 */
   const actual = { bundleId: readInfo('CFBundleIdentifier'), name: readInfo('CFBundleName'), executable: readInfo('CFBundleExecutable'), version: readInfo('CFBundleShortVersionString'), buildVersion: readInfo('CFBundleVersion') };
   if (basename(appPath) !== `${expected.name}.app` || actual.bundleId !== expected.bundleId || actual.name !== expected.name || actual.executable !== expected.executable || actual.version !== actual.buildVersion) {
-    throw new Error(`Zeus 应用包身份不一致：variant=${variant} actual=${JSON.stringify(actual)}；请使用 pnpm package:mac 构建完整测试包。`);
+    throw new Error(`Astra 应用包身份不一致：variant=${variant} actual=${JSON.stringify(actual)}；请使用 pnpm package:mac 构建完整测试包。`);
   }
   /** 只接受包内图标文件名，避免错误的元信息把校验指向包外资源。 */
   const iconFile = readInfo('CFBundleIconFile');
-  if (basename(iconFile) !== iconFile) throw new Error('Zeus 应用包的 CFBundleIconFile 必须是资源文件名。');
+  if (basename(iconFile) !== iconFile) throw new Error('Astra 应用包的 CFBundleIconFile 必须是资源文件名。');
   /** 校验真实容器与声明长度，拦截把 PNG 改名为 ICNS 后直接打包的错误。 */
   const icon = readFileSync(join(appPath, 'Contents', 'Resources', iconFile));
   if (icon.length < 16 || icon.toString('ascii', 0, 4) !== 'icns' || icon.readUInt32BE(4) !== icon.length) {
-    throw new Error(`Zeus 应用图标不是完整的 ICNS 文件：${iconFile}；请用 iconutil 从源图生成，不能直接改扩展名。`);
+    throw new Error(`Astra 应用图标不是完整的 ICNS 文件：${iconFile}；请用 iconutil 从源图生成，不能直接改扩展名。`);
   }
   return actual;
 }
@@ -124,8 +124,8 @@ export function assertPackagedRendererEntrypoint(asarPath) {
   }
 
   const forbiddenStartupCopy = ['正在启动本地服务', '正在连接本地服务', '本地服务连接失败', '本机 API 暂不可用', 'Connecting local service', 'Local service unavailable', 'Local API temporarily unavailable'];
-  if (!html.includes('zeus-startup-loader') || !html.includes('prefers-reduced-motion')) {
-    throw new Error('packaged renderer is missing the Zeus startup shell contract');
+  if (!html.includes('astra-startup-loader') || !html.includes('prefers-reduced-motion')) {
+    throw new Error('packaged renderer is missing the Astra startup shell contract');
   }
   const assetRefs = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map((match) => match[1]).filter((ref) => ref.includes('assets/'));
   if (assetRefs.length === 0) {
@@ -172,7 +172,7 @@ export function assertPackagedPreloadEntrypoint(asarPath) {
   return { preloadPath: preloadPaths[0], browserPagePreloadPath: preloadPaths[1] };
 }
 
-/** Zeus 只依赖用户本机安装的 Codex，正式包不得重新夹带二进制或供应链元数据。 */
+/** Astra 只依赖用户本机安装的 Codex，正式包不得重新夹带二进制或供应链元数据。 */
 export function assertNoPackagedCodexRuntime(appRoot) {
   const runtimeRoot = join(appRoot, 'Contents/Resources/codex');
   if (existsSync(runtimeRoot)) throw new Error(`packaged app must not contain Codex runtime resources: ${runtimeRoot}`);
@@ -181,7 +181,7 @@ export function assertNoPackagedCodexRuntime(appRoot) {
 
 /** 更新流程依赖独立 AppKit 辅助程序，打包产物必须包含可执行文件，避免菜单进入后才失败。 */
 export function assertPackagedUpdateProgressHelper(appRoot) {
-  const helperPath = join(appRoot, 'Contents/Resources/app.asar.unpacked/dist/native/ZeusUpdateProgress');
+  const helperPath = join(appRoot, 'Contents/Resources/app.asar.unpacked/dist/native/AstraUpdateProgress');
   if (!existsSync(helperPath)) {
     throw new Error(`packaged app is missing native update progress helper: ${helperPath}`);
   }
@@ -211,7 +211,7 @@ function assertPackagedComputerSdk(appRoot) {
     join(unpacked, 'dist/native/node_modules/@ubjs/node/typescript/dist/resolve-lib.js'),
     join(unpacked, `dist/native/node_modules/@trycua/cua-driver-darwin-${process.arch}/libcua_driver_sdk.dylib`),
     join(unpacked, `dist/native/node_modules/@trycua/cua-driver-darwin-${process.arch}/cua_driver_node_runtime.node`),
-    join(unpacked, 'dist/native/ZeusComputerWorker'),
+    join(unpacked, 'dist/native/AstraComputerWorker'),
     join(unpacked, 'dist/native/cua-driver'),
   ];
   for (const path of required) if (!statSync(path).isFile()) throw new Error(`Computer Use 打包文件不完整：${path}`);
@@ -243,13 +243,13 @@ export function verifyPackagedApp(appPath, { expectedElectronVersion } = {}) {
     encoding: 'utf8',
     timeout: 5_000,
   }).trim();
-  if (expectedElectronVersion && electronVersion !== expectedElectronVersion) throw new Error(`Zeus 打包 Electron 版本不符：expected=${expectedElectronVersion} actual=${electronVersion}`);
+  if (expectedElectronVersion && electronVersion !== expectedElectronVersion) throw new Error(`Astra 打包 Electron 版本不符：expected=${expectedElectronVersion} actual=${electronVersion}`);
   const asarPath = join(appRoot, 'Contents/Resources/app.asar');
   const renderer = assertPackagedRendererEntrypoint(asarPath);
   const preload = assertPackagedPreloadEntrypoint(asarPath);
   const mainPackage = JSON.parse(readAsarTextFile(asarPath, 'package.json'));
-  if (mainPackage?.name !== '@zeus/desktop' || mainPackage?.main !== 'dist/main/main.js' || mainPackage?.version !== identity.version) {
-    throw new Error(`Zeus 包内代码与应用身份不一致：${JSON.stringify({ name: mainPackage?.name, main: mainPackage?.main, codeVersion: mainPackage?.version, appVersion: identity.version })}`);
+  if (mainPackage?.name !== '@astra/desktop' || mainPackage?.main !== 'dist/main/main.js' || mainPackage?.version !== identity.version) {
+    throw new Error(`Astra 包内代码与应用身份不一致：${JSON.stringify({ name: mainPackage?.name, main: mainPackage?.main, codeVersion: mainPackage?.version, appVersion: identity.version })}`);
   }
   readAsarTextFile(asarPath, mainPackage.main);
   const codex = assertNoPackagedCodexRuntime(appRoot);
@@ -304,7 +304,7 @@ export async function verifyRunningTestApp(appPath, userDataPath, pid, developme
   /** 复用现有安全发现文件读取和控制协议，不另建模拟接口。 */
   const protocol = await import('../apps/desktop/dist/main/executionHostProtocol.js');
   /** 复用持久数据根身份核验；默认拒绝正式数据，显式正式验收仍拒绝跨根宿主。 */
-  const { verifyZeusDataRootHostIdentity } = await import('../apps/desktop/dist/main/dataRootIdentity.js');
+  const { verifyAstraDataRootHostIdentity } = await import('../apps/desktop/dist/main/dataRootIdentity.js');
   /** 数据根由启动本次测试应用时明确指定。 */
   const root = resolve(userDataPath);
   /** 首次观察锁定真实宿主和连接，后续观察不接受被替换的实例。 */
@@ -312,7 +312,7 @@ export async function verifyRunningTestApp(appPath, userDataPath, pid, developme
   if (!rendezvous || rendezvous.dataRootIdentity.profile !== identity.profile || rendezvous.dataRootIdentity.bundleId !== identity.bundleId || rendezvous.pid === pid) {
     throw new Error('未找到独立测试数据目录对应的真实执行宿主。');
   }
-  verifyZeusDataRootHostIdentity({ rootPath: root, expected: rendezvous.dataRootIdentity });
+  verifyAstraDataRootHostIdentity({ rootPath: root, expected: rendezvous.dataRootIdentity });
   /** 连接地址只能是本机控制端口，禁止把发现文件中的凭据发送到外部地址。 */
   const address = new URL(rendezvous.controlUrl);
   if (address.protocol !== 'http:' || address.hostname !== '127.0.0.1' || !address.port || address.username || address.password || address.pathname !== '/' || address.search || address.hash) {

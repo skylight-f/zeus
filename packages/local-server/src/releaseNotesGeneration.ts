@@ -1,4 +1,4 @@
-import { isOfficialDeepSeekApiConnection, type ModelConnectionRecord } from '@zeus/ai-runtime';
+import { isOfficialDeepSeekApiConnection, type ModelConnectionRecord } from '@astra/ai-runtime';
 import type { ModelConnectionService } from './modelConnectionService.js';
 
 export interface ReleaseNotesGenerationOutput {
@@ -25,17 +25,17 @@ export function resolveReleaseNotesModel(connections: Array<ModelConnectionRecor
   return null;
 }
 
-/** 使用 Zeus SecretStore 中的 DeepSeek 连接生成发布说明，API Key 不进入命令环境或响应。 */
+/** 使用 Astra SecretStore 中的 DeepSeek 连接生成发布说明，API Key 不进入命令环境或响应。 */
 export async function generateReleaseNotesWithDeepSeek(modelConnections: ModelConnectionService, input: { prompt: string }): Promise<{ model: string; output: ReleaseNotesGenerationOutput }> {
   const prompt = input.prompt.trim();
   if (!prompt || prompt.length > 400_000) {
-    throw generationError('ZEUS_RELEASE_NOTES_PROMPT_INVALID', '发布说明证据不能为空且不能超过 400,000 字符。', 400);
+    throw generationError('ASTRA_RELEASE_NOTES_PROMPT_INVALID', '发布说明证据不能为空且不能超过 400,000 字符。', 400);
   }
 
   const connections = await modelConnections.loadRuntimeConnections();
   const resolved = resolveReleaseNotesModel(connections);
   if (!resolved) {
-    throw generationError('ZEUS_RELEASE_NOTES_MODEL_UNAVAILABLE', '请先启用一个指向 api.deepseek.com 的 DeepSeek 连接、配置 API Key，并至少启用一个模型。', 409);
+    throw generationError('ASTRA_RELEASE_NOTES_MODEL_UNAVAILABLE', '请先启用一个指向 api.deepseek.com 的 DeepSeek 连接、配置 API Key，并至少启用一个模型。', 409);
   }
   const { modelId: releaseNotesModel, baseUrl, apiKey } = resolved;
 
@@ -54,7 +54,7 @@ export async function generateReleaseNotesWithDeepSeek(modelConnections: ModelCo
         messages: [
           {
             role: 'system',
-            content: '你是 Zeus 发布说明生成器。只根据用户提供的证据生成简体中文 Release notes，并只返回 JSON 对象。JSON 必须包含 markdown、confidence、uncertainties 三个字段。',
+            content: '你是 Astra 发布说明生成器。只根据用户提供的证据生成简体中文 Release notes，并只返回 JSON 对象。JSON 必须包含 markdown、confidence、uncertainties 三个字段。',
           },
           { role: 'user', content: prompt },
         ],
@@ -68,16 +68,16 @@ export async function generateReleaseNotesWithDeepSeek(modelConnections: ModelCo
     const payload: unknown = await response.json().catch(() => null);
     if (!response.ok) {
       const providerMessage = readProviderMessage(payload);
-      throw generationError('ZEUS_RELEASE_NOTES_PROVIDER_FAILED', `DeepSeek 发布说明请求失败，HTTP ${response.status}${providerMessage ? `：${providerMessage}` : '。'}`, 502);
+      throw generationError('ASTRA_RELEASE_NOTES_PROVIDER_FAILED', `DeepSeek 发布说明请求失败，HTTP ${response.status}${providerMessage ? `：${providerMessage}` : '。'}`, 502);
     }
     const content = readAssistantContent(payload);
     if (!content) {
-      throw generationError('ZEUS_RELEASE_NOTES_RESPONSE_INVALID', 'DeepSeek 没有返回发布说明正文。', 502);
+      throw generationError('ASTRA_RELEASE_NOTES_RESPONSE_INVALID', 'DeepSeek 没有返回发布说明正文。', 502);
     }
     return { model: releaseNotesModel, output: parseReleaseNotesOutput(content) };
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') {
-      throw generationError('ZEUS_RELEASE_NOTES_TIMEOUT', 'DeepSeek 发布说明请求在 80 秒内没有完成。', 504);
+      throw generationError('ASTRA_RELEASE_NOTES_TIMEOUT', 'DeepSeek 发布说明请求在 80 秒内没有完成。', 504);
     }
     throw error;
   } finally {
@@ -90,17 +90,17 @@ function parseReleaseNotesOutput(content: string): ReleaseNotesGenerationOutput 
   try {
     value = JSON.parse(content);
   } catch {
-    throw generationError('ZEUS_RELEASE_NOTES_RESPONSE_INVALID', 'DeepSeek 返回的发布说明不是有效 JSON。', 502);
+    throw generationError('ASTRA_RELEASE_NOTES_RESPONSE_INVALID', 'DeepSeek 返回的发布说明不是有效 JSON。', 502);
   }
   if (!isRecord(value) || typeof value.markdown !== 'string') {
-    throw generationError('ZEUS_RELEASE_NOTES_RESPONSE_INVALID', 'DeepSeek 发布说明缺少 markdown 字段。', 502);
+    throw generationError('ASTRA_RELEASE_NOTES_RESPONSE_INVALID', 'DeepSeek 发布说明缺少 markdown 字段。', 502);
   }
   const confidence = value.confidence;
   if (confidence !== 'high' && confidence !== 'medium' && confidence !== 'low') {
-    throw generationError('ZEUS_RELEASE_NOTES_RESPONSE_INVALID', 'DeepSeek 发布说明缺少有效 confidence 字段。', 502);
+    throw generationError('ASTRA_RELEASE_NOTES_RESPONSE_INVALID', 'DeepSeek 发布说明缺少有效 confidence 字段。', 502);
   }
   if (!Array.isArray(value.uncertainties) || value.uncertainties.some((item) => typeof item !== 'string')) {
-    throw generationError('ZEUS_RELEASE_NOTES_RESPONSE_INVALID', 'DeepSeek 发布说明缺少有效 uncertainties 字段。', 502);
+    throw generationError('ASTRA_RELEASE_NOTES_RESPONSE_INVALID', 'DeepSeek 发布说明缺少有效 uncertainties 字段。', 502);
   }
   return {
     markdown: value.markdown,

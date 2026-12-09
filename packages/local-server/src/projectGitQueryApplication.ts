@@ -1,8 +1,8 @@
 import { resolve } from 'node:path';
-import type { GitDiffSummary, GitStatusSummary, ProjectGitRepositorySnapshot } from '@zeus/git-core';
-import type { ProjectGitPushPreviewInput } from '@zeus/git-core';
-import type { GitEnvironmentSummary } from '@zeus/shared';
-import type { ProjectRepository, ProjectRepositoryRegistrationRepository, ZeusProjectRecord } from '@zeus/storage';
+import type { GitDiffSummary, GitStatusSummary, ProjectGitRepositorySnapshot } from '@astra/git-core';
+import type { ProjectGitPushPreviewInput } from '@astra/git-core';
+import type { GitEnvironmentSummary } from '@astra/shared';
+import type { ProjectRepository, ProjectRepositoryRegistrationRepository, AstraProjectRecord } from '@astra/storage';
 import { mapWithConcurrency } from './localServerPlatformSupport.js';
 
 export interface ProjectGitReadEffectPort {
@@ -26,13 +26,13 @@ interface ProjectGitQueryPorts {
   now(): Date;
   /** 会话工作区可能包含多个仓库，查询列表保留完整成员。 */
   resolveConversationWorkspace(
-    project: ZeusProjectRecord,
+    project: AstraProjectRecord,
     conversationId: string,
   ): Promise<{ repositories: Array<{ id: string; name: string; relativePath: string; localPath: string }>; sourceBranches?: GitEnvironmentSummary['sourceBranches']; unavailableRepositories?: string[] }>;
-  resolveConversationRepository(project: ZeusProjectRecord, conversationId: string): Promise<{ id: string; name: string; relativePath: string; localPath: string }>;
+  resolveConversationRepository(project: AstraProjectRecord, conversationId: string): Promise<{ id: string; name: string; relativePath: string; localPath: string }>;
   /** 回收历史仅供交付读视图使用，来源路径不作为会话执行位置。 */
   resolveRecoveredConversationRepositories(
-    project: ZeusProjectRecord,
+    project: AstraProjectRecord,
     key: { conversationId: string } | { repositoryKey: string },
   ): Promise<Array<{ id: string; name: string; relativePath: string; localPath: string; branchName: string; headSha: string; sourceHeadSha: string | null }>>;
 }
@@ -50,7 +50,7 @@ export class ProjectGitQueryApplication {
   async readDiff(projectId: string): Promise<GitDiffSummary> {
     const project = this.requireProject(projectId);
     const scope = this.resolveProjectScope(project);
-    if ('limitation' in scope) throw queryError('ZEUS_PROJECT_GIT_SCOPE_UNSUPPORTED', scope.limitation, 409);
+    if ('limitation' in scope) throw queryError('ASTRA_PROJECT_GIT_SCOPE_UNSUPPORTED', scope.limitation, 409);
     return this.ports.effects.readDiff(scope.path);
   }
 
@@ -106,9 +106,9 @@ export class ProjectGitQueryApplication {
   async readComparison(projectId: string, repositoryId: string, rawRef: string | undefined, rawMode: string | undefined, path?: string, summaryOnly = false): Promise<unknown> {
     const project = this.requireProject(projectId);
     const ref = rawRef?.trim();
-    if (!ref) throw queryError('ZEUS_GIT_REF_REQUIRED', 'A comparison branch is required.');
+    if (!ref) throw queryError('ASTRA_GIT_REF_REQUIRED', 'A comparison branch is required.');
     const mode = rawMode ?? 'current';
-    if (mode !== 'current' && mode !== 'working-tree' && mode !== 'staged' && mode !== 'unstaged') throw queryError('ZEUS_GIT_COMPARISON_MODE_INVALID', 'Git 比较范围无效。');
+    if (mode !== 'current' && mode !== 'working-tree' && mode !== 'staged' && mode !== 'unstaged') throw queryError('ASTRA_GIT_COMPARISON_MODE_INVALID', 'Git 比较范围无效。');
     let repository;
     try {
       repository = await this.requireRepository(project, repositoryId);
@@ -118,7 +118,7 @@ export class ProjectGitQueryApplication {
       if (!recovered) throw error;
       /** 清单和单文件比较由同一回收记录提供两端提交。 */
       const base = recovered.sourceHeadSha;
-      if (!base || ref !== base) throw queryError('ZEUS_GIT_REF_REQUIRED', '无法确认已提交成果的比较基线。', 409);
+      if (!base || ref !== base) throw queryError('ASTRA_GIT_REF_REQUIRED', '无法确认已提交成果的比较基线。', 409);
       return this.ports.effects.readComparison(recovered.localPath, base, 'current', path, summaryOnly, recovered.headSha);
     }
     return this.ports.effects.readComparison(repository.localPath, ref, mode, path, summaryOnly);
@@ -126,12 +126,12 @@ export class ProjectGitQueryApplication {
 
   async readHistory(projectId: string, repositoryId: string, offset: number, ref?: string) {
     const repository = await this.requireRepository(this.requireProject(projectId), repositoryId);
-    if (!Number.isSafeInteger(offset) || offset < 0) throw queryError('ZEUS_GIT_OFFSET_INVALID', '历史分页位置无效。');
+    if (!Number.isSafeInteger(offset) || offset < 0) throw queryError('ASTRA_GIT_OFFSET_INVALID', '历史分页位置无效。');
     return this.ports.effects.readHistory(repository.localPath, offset, ref);
   }
 
   /** 旧项目级 Git 页面没有仓库选择器；多仓配置下必须明确暴露能力边界。 */
-  resolveProjectScope(project: ZeusProjectRecord): { path: string } | { limitation: string } {
+  resolveProjectScope(project: AstraProjectRecord): { path: string } | { limitation: string } {
     const repositories = this.ports.repositories.listByProject(project.id);
     if (repositories.length === 0) {
       if (!this.ports.effects.workspaceHasGitDirectory(project.localPath)) {
@@ -157,23 +157,23 @@ export class ProjectGitQueryApplication {
     };
   }
 
-  private requireProject(projectId: string): ZeusProjectRecord {
+  private requireProject(projectId: string): AstraProjectRecord {
     const project = this.ports.projects.getById(projectId);
-    if (!project) throw queryError('ZEUS_PROJECT_NOT_FOUND', 'Project not found', 404);
+    if (!project) throw queryError('ASTRA_PROJECT_NOT_FOUND', 'Project not found', 404);
     return project;
   }
 
-  private async requireRepository(project: ZeusProjectRecord, repositoryId: string) {
+  private async requireRepository(project: AstraProjectRecord, repositoryId: string) {
     if (repositoryId.startsWith('conversation:')) return this.ports.resolveConversationRepository(project, repositoryId.slice('conversation:'.length));
     const repository = this.ports.repositories.listByProject(project.id).find((candidate) => candidate.id === repositoryId);
-    if (!repository) throw queryError('ZEUS_GIT_REPOSITORY_NOT_FOUND', 'The selected repository is no longer part of this project.');
+    if (!repository) throw queryError('ASTRA_GIT_REPOSITORY_NOT_FOUND', 'The selected repository is no longer part of this project.');
     return repository;
   }
 }
 
 /** 只有工作树不可用时才尝试读取回收记录。 */
 function isConversationWorktreeUnavailable(error: unknown): boolean {
-  return (error as { code?: string } | null)?.code === 'ZEUS_CONVERSATION_WORKTREE_UNAVAILABLE';
+  return (error as { code?: string } | null)?.code === 'ASTRA_CONVERSATION_WORKTREE_UNAVAILABLE';
 }
 
 /** 回收结果只展示持久提交；工作树、分支动作和暂存字段没有数据。 */

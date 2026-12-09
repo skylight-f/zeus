@@ -11,5 +11,5 @@ export const browserOsUpstream = Object.freeze({
   /** 上游根许可声明；生成的清单不授予额外许可。 */
   license: 'AGPL-3.0',
   /** 复用现有 React 界面的受控 WebUI 地址。 */
-  webUiOrigin: 'chrome://zeus',
+  webUiOrigin: 'chrome://astra',
 });

@@ -6,7 +6,7 @@ import { resolveModelCapability } from './modelSelection.js';
 import type { SessionUiLanguage } from './ThreadItemView.js';
 import { Button } from '../ui/Button.js';
 import { ModalPortal } from '../ui/ModalPortal.js';
-import { ZeusSelect } from '../ZeusSelect.js';
+import { AstraSelect } from '../AstraSelect.js';
 import { readConversationRuntimePreferences, writeConversationRuntimePreferences } from './conversationRuntimePreferences.js';
 import { presentModelOptions } from '../modelOptionPresentation.js';
 import { VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
@@ -191,7 +191,7 @@ export function SessionCodeReviewDialog(props: SessionCodeReviewDialogProps) {
 
   return (
     <ModalPortal rootClassName="session-code-review-portal-root" dismissDisabled={busy} onDismiss={close} role="dialog" aria-labelledby="session-code-review-title">
-      <Form className="session-code-review-modal zeus-solid-form-surface" onSubmit={(event) => submit(event)} data-modal-surface="dialog">
+      <Form className="session-code-review-modal astra-solid-form-surface" onSubmit={(event) => submit(event)} data-modal-surface="dialog">
         <header>
           <span>
             <strong id="session-code-review-title">{zh ? '开始代码审查' : 'Start code review'}</strong>
@@ -233,7 +233,7 @@ export function SessionCodeReviewDialog(props: SessionCodeReviewDialogProps) {
           <section className="session-code-review-config" aria-label={zh ? '模型配置' : 'Model configuration'}>
             <label>
               <span>{zh ? '模型' : 'Model'}</span>
-              <ZeusSelect
+              <AstraSelect
                 size="regular"
                 ariaLabel={zh ? '代码审查模型' : 'Code review model'}
                 value={modelPresentation.selectedId || form?.model || ''}
@@ -261,7 +261,7 @@ export function SessionCodeReviewDialog(props: SessionCodeReviewDialogProps) {
             {selectedModel && selectedModel.supportedReasoningEfforts.length > 0 ? (
               <label>
                 <span>{zh ? '推理强度' : 'Reasoning effort'}</span>
-                <ZeusSelect
+                <AstraSelect
                   size="regular"
                   ariaLabel={zh ? '代码审查推理强度' : 'Code review reasoning effort'}
                   value={form?.effort ?? ''}
@@ -274,7 +274,7 @@ export function SessionCodeReviewDialog(props: SessionCodeReviewDialogProps) {
             ) : null}
             <label>
               <span>{zh ? '速度' : 'Speed'}</span>
-              <ZeusSelect
+              <AstraSelect
                 size="regular"
                 ariaLabel={zh ? '代码审查速度' : 'Code review speed'}
                 value={serviceTierPickerValue(form?.serviceTierSelection ?? { type: 'standard' }, selectedModel)}
@@ -310,7 +310,7 @@ export function SessionCodeReviewDialog(props: SessionCodeReviewDialogProps) {
                 : 'The review conversation opens when preparation is complete.'
               : zh
                 ? '确认后会切换到新建的审查会话。'
-                : 'After confirmation, Zeus switches to the new review conversation.'}
+                : 'After confirmation, Astra switches to the new review conversation.'}
           </small>
           <span>
             <Button type="button" size="compact" onClick={close} disabled={busy}>

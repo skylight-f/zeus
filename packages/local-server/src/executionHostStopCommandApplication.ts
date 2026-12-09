@@ -1,4 +1,4 @@
-import { userFacingErrorCause, type UserFacingErrorCause } from '@zeus/shared';
+import { userFacingErrorCause, type UserFacingErrorCause } from '@astra/shared';
 import { createHash } from 'node:crypto';
 import {
   canonicalCommandInputJson,
@@ -10,8 +10,8 @@ import {
   type ExecutionHostStopActiveCommandResponse,
   type ExecutionHostStopActiveInput,
   type ExecutionHostStopActiveResult,
-} from '@zeus/shared';
-import { CommandDeliveryRepository, CommandDeliveryStoreError, type CommandDeliveryOutcome, type CommandDeliveryReceiptRecord, type CommandOutboxRecord, type ZeusDatabase } from '@zeus/storage';
+} from '@astra/shared';
+import { CommandDeliveryRepository, CommandDeliveryStoreError, type CommandDeliveryOutcome, type CommandDeliveryReceiptRecord, type CommandOutboxRecord, type AstraDatabase } from '@astra/storage';
 import { createCommandValidation } from './commandApplicationPrimitives.js';
 
 export interface ParsedExecutionHostStopActiveCommand {
@@ -38,7 +38,7 @@ export class ExecutionHostStopCommandApplicationError extends Error {
   readonly name = 'ExecutionHostStopCommandApplicationError';
 
   constructor(
-    readonly code: 'ZEUS_EXECUTION_HOST_STOP_COMMAND_INVALID' | 'ZEUS_EXECUTION_HOST_STOP_RESULT_INVALID' | 'ZEUS_EXECUTION_HOST_STOP_RESULT_MISSING' | 'ZEUS_EXECUTION_HOST_STOP_OUTCOME_UNKNOWN',
+    readonly code: 'ASTRA_EXECUTION_HOST_STOP_COMMAND_INVALID' | 'ASTRA_EXECUTION_HOST_STOP_RESULT_INVALID' | 'ASTRA_EXECUTION_HOST_STOP_RESULT_MISSING' | 'ASTRA_EXECUTION_HOST_STOP_OUTCOME_UNKNOWN',
     message: string,
     readonly statusCode: 400 | 409 | 500,
     readonly recoveryRequired = false,
@@ -70,7 +70,7 @@ export class ExecutionHostStopCommandApplication {
 
   constructor(
     private readonly options: {
-      db: ZeusDatabase;
+      db: AstraDatabase;
       deliveries: CommandDeliveryRepository;
       redactSensitiveText(value: string): { text: string };
       now(): Date;
@@ -189,7 +189,7 @@ export class ExecutionHostStopCommandApplication {
       });
       return { state: 'prepared', parsed, outbox: delivery.outbox };
     } catch (error) {
-      if (!isCommandDeliveryError(error) || error.code !== 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED') throw error;
+      if (!isCommandDeliveryError(error) || error.code !== 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED') throw error;
       const latest = this.options.deliveries.get(parsed.command.commandId)?.attempts.at(-1);
       if (!latest?.receipt || latest.outcome !== 'accepted') throw error;
       return { state: 'accepted_replay', parsed, outbox: latest, receipt: latest.receipt };
@@ -322,28 +322,28 @@ function boundedScalar(value: string | number): string | number {
 }
 
 function invalidCommand(message: string): ExecutionHostStopCommandApplicationError {
-  return new ExecutionHostStopCommandApplicationError('ZEUS_EXECUTION_HOST_STOP_COMMAND_INVALID', message, 400);
+  return new ExecutionHostStopCommandApplicationError('ASTRA_EXECUTION_HOST_STOP_COMMAND_INVALID', message, 400);
 }
 
 function invalidResult(message: string): ExecutionHostStopCommandApplicationError {
-  return new ExecutionHostStopCommandApplicationError('ZEUS_EXECUTION_HOST_STOP_RESULT_INVALID', message, 500);
+  return new ExecutionHostStopCommandApplicationError('ASTRA_EXECUTION_HOST_STOP_RESULT_INVALID', message, 500);
 }
 
 function missingResult(commandId: string): ExecutionHostStopCommandApplicationError {
-  return new ExecutionHostStopCommandApplicationError('ZEUS_EXECUTION_HOST_STOP_RESULT_MISSING', `Accepted Execution Host stop command ${commandId} is missing its immutable result.`, 500);
+  return new ExecutionHostStopCommandApplicationError('ASTRA_EXECUTION_HOST_STOP_RESULT_MISSING', `Accepted Execution Host stop command ${commandId} is missing its immutable result.`, 500);
 }
 
 function outcomeUnknown(cause: unknown, redactSensitiveText: (value: string) => { text: string }): ExecutionHostStopCommandApplicationError {
   const detail = boundedErrorMessage(cause instanceof Error ? cause.message : String(cause), redactSensitiveText);
-  return new ExecutionHostStopCommandApplicationError('ZEUS_EXECUTION_HOST_STOP_OUTCOME_UNKNOWN', `Execution Host stop result is unknown after external write started: ${detail}`, 409, true, userFacingErrorCause(cause));
+  return new ExecutionHostStopCommandApplicationError('ASTRA_EXECUTION_HOST_STOP_OUTCOME_UNKNOWN', `Execution Host stop result is unknown after external write started: ${detail}`, 409, true, userFacingErrorCause(cause));
 }
 
 function isCommandDeliveryError(error: unknown): error is CommandDeliveryStoreError {
-  return Boolean(error) && typeof error === 'object' && typeof (error as { code?: unknown }).code === 'string' && (error as { code: string }).code.startsWith('ZEUS_COMMAND_DELIVERY_');
+  return Boolean(error) && typeof error === 'object' && typeof (error as { code?: unknown }).code === 'string' && (error as { code: string }).code.startsWith('ASTRA_COMMAND_DELIVERY_');
 }
 
 function isReceiptConflict(error: unknown): boolean {
-  return isCommandDeliveryError(error) && error.code === 'ZEUS_COMMAND_DELIVERY_RECEIPT_CONFLICT';
+  return isCommandDeliveryError(error) && error.code === 'ASTRA_COMMAND_DELIVERY_RECEIPT_CONFLICT';
 }
 
 export function executionHostStopCommandHttpError(error: unknown): { statusCode: number; payload: { error: string; message: string; recoveryRequired?: true; cause?: UserFacingErrorCause } } | null {
@@ -352,7 +352,7 @@ export function executionHostStopCommandHttpError(error: unknown): { statusCode:
   }
   if (error instanceof CommandEnvelopeError) return { statusCode: 400, payload: { error: error.code, message: error.message } };
   if (!isCommandDeliveryError(error)) return null;
-  const recoveryRequired = error.code === 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED';
-  const statusCode = error.code === 'ZEUS_COMMAND_DELIVERY_NOT_FOUND' ? 404 : error.code === 'ZEUS_COMMAND_DELIVERY_INVALID_ARGUMENT' ? 400 : error.code === 'ZEUS_COMMAND_DELIVERY_SCHEMA_CONFLICT' ? 500 : 409;
+  const recoveryRequired = error.code === 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED';
+  const statusCode = error.code === 'ASTRA_COMMAND_DELIVERY_NOT_FOUND' ? 404 : error.code === 'ASTRA_COMMAND_DELIVERY_INVALID_ARGUMENT' ? 400 : error.code === 'ASTRA_COMMAND_DELIVERY_SCHEMA_CONFLICT' ? 500 : 409;
   return { statusCode, payload: { error: error.code, message: error.message, cause: userFacingErrorCause(error).cause, ...(recoveryRequired ? { recoveryRequired: true as const } : {}) } };
 }

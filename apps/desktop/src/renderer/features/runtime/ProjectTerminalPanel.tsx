@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { isInteractiveShellSession } from '@zeus/shared';
+import { isInteractiveShellSession } from '@astra/shared';
 import type { AiRuntimeSession, DashboardClient, ProjectRecord } from '../../apiClient.js';
 import { HugeiconsIcon } from '../../ui/HugeiconsIcon.js';
 import '../../commandCenter.css';
@@ -310,7 +310,7 @@ export function ProjectTerminalPanel(props: {
                   setHeightShare((current) => Math.min(70, Math.max(25, current + (event.key === 'ArrowUp' ? 2 : -2))));
                 }}
               />
-              <header className="zeus-terminal-toolbar">
+              <header className="astra-terminal-toolbar">
                 <TerminalTabs
                   sessions={sessions.slice().reverse()}
                   activeId={selectedId}
@@ -328,12 +328,12 @@ export function ProjectTerminalPanel(props: {
                 <TerminalSearchButton search={search} language={props.language} />
                 {selected ? (
                   <>
-                    <Button unstyled className="zeus-terminal-action" type="button" data-icon-tooltip={zh ? '重新连接' : 'Reconnect'} aria-label={zh ? '重新连接' : 'Reconnect'} onClick={() => setConnection((value) => value + 1)}>
+                    <Button unstyled className="astra-terminal-action" type="button" data-icon-tooltip={zh ? '重新连接' : 'Reconnect'} aria-label={zh ? '重新连接' : 'Reconnect'} onClick={() => setConnection((value) => value + 1)}>
                       <ArrowClockwise aria-hidden="true" />
                     </Button>
                     <Button
                       unstyled
-                      className="zeus-terminal-action"
+                      className="astra-terminal-action"
                       type="button"
                       data-icon-tooltip={zh ? '结束会话' : 'End session'}
                       aria-label={zh ? '结束会话' : 'End session'}
@@ -344,7 +344,7 @@ export function ProjectTerminalPanel(props: {
                     </Button>
                   </>
                 ) : null}
-                <Button unstyled className="zeus-terminal-action" type="button" data-icon-tooltip={zh ? '收起终端' : 'Hide terminal'} aria-label={zh ? '收起终端' : 'Hide terminal'} onClick={hide}>
+                <Button unstyled className="astra-terminal-action" type="button" data-icon-tooltip={zh ? '收起终端' : 'Hide terminal'} aria-label={zh ? '收起终端' : 'Hide terminal'} onClick={hide}>
                   <X aria-hidden="true" />
                 </Button>
               </header>
@@ -382,7 +382,7 @@ function TerminalDock(props: { open: boolean; heightShare: number; label: string
     <section
       ref={ref}
       className="project-terminal"
-      data-zeus-primitive="overlay"
+      data-astra-primitive="overlay"
       aria-label={props.label}
       tabIndex={-1}
       aria-hidden={!props.open}
@@ -546,7 +546,7 @@ function InteractiveTerminalPane(props: { client: DashboardClient; session: AiRu
 
   return (
     <>
-      <div className="zeus-terminal-screen" ref={containerRef} />
+      <div className="astra-terminal-screen" ref={containerRef} />
       {state !== 'ready' || props.session.status !== 'running' ? (
         <p role="status">
           {state === 'input_failed'

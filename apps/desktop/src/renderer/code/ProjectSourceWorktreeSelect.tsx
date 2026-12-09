@@ -1,7 +1,7 @@
-import type { FilePreviewSourceWorkspace, ProjectSourceWorktree } from '@zeus/shared';
+import type { FilePreviewSourceWorkspace, ProjectSourceWorktree } from '@astra/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { GitBranchIcon } from '@phosphor-icons/react/dist/csr/GitBranch';
-import { ZeusSelect } from '../ZeusSelect.js';
+import { AstraSelect } from '../AstraSelect.js';
 import { VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
 import { refreshMissingSourceTrees } from './projectSourceTreeCache.js';
 
@@ -42,8 +42,8 @@ export function ProjectSourceWorktreeSelect(props: {
     /** Git 查询失败时也由磁盘逐个核实，空清单本身不触发删除。 */
     let choices: ProjectSourceWorktree[] = [];
     try {
-      if (!window.zeus) throw new Error('源码工作目录服务不可用。');
-      choices = await window.zeus.listProjectSourceWorktrees(props.projectId);
+      if (!window.astra) throw new Error('源码工作目录服务不可用。');
+      choices = await window.astra.listProjectSourceWorktrees(props.projectId);
       if (version !== revision.current) return;
       setWorktrees(choices);
       setLoadError(null);
@@ -83,13 +83,13 @@ export function ProjectSourceWorktreeSelect(props: {
     <span
       className="project-source-worktree-control"
       onPointerDownCapture={(event) => {
-        if (!selecting && event.target instanceof Element && event.target.closest('.zeus-select-trigger')) void reload();
+        if (!selecting && event.target instanceof Element && event.target.closest('.astra-select-trigger')) void reload();
       }}
       onFocusCapture={(event) => {
-        if (!selecting && event.target instanceof Element && event.target.closest('.zeus-select-trigger')) void reload();
+        if (!selecting && event.target instanceof Element && event.target.closest('.astra-select-trigger')) void reload();
       }}
     >
-      <ZeusSelect
+      <AstraSelect
         ariaLabel={zh ? '源码工作目录' : 'Source working directory'}
         className="project-source-worktree-select"
         value={current?.id ?? (props.currentRoot ? '' : 'project')}
@@ -104,14 +104,14 @@ export function ProjectSourceWorktreeSelect(props: {
         ]}
         onChange={(worktreeId) => {
           if (selecting || current?.id === worktreeId) return;
-          if (!window.zeus) {
+          if (!window.astra) {
             setSelectionError(new Error('源码工作目录服务不可用。'));
             return;
           }
           const version = revision.current;
           setSelecting(true);
           setSelectionError(null);
-          void window.zeus
+          void window.astra
             .selectProjectSourceWorktree({ projectId: props.projectId, worktreeId })
             .then((workspace) => {
               if (version === revision.current) props.onSelect(workspace);

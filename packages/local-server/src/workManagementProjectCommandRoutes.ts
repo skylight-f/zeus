@@ -38,7 +38,7 @@ export function registerWorkManagementProjectCommandRoutes(options: {
         expectedScopeId: ({ operationIdentity }) => operationIdentity,
       });
       if (parsed.command.expectedRevision !== null || !/^project_[A-Za-z0-9-]{16,160}$/u.test(parsed.operationIdentity)) {
-        throw new WorkManagementCommandApplicationError('ZEUS_WORK_MANAGEMENT_COMMAND_INVALID', 'Project create requires expectedRevision=null and a stable project operation identity.', 409);
+        throw new WorkManagementCommandApplicationError('ASTRA_WORK_MANAGEMENT_COMMAND_INVALID', 'Project create requires expectedRevision=null and a stable project operation identity.', 409);
       }
       const replay = options.application.replayAcceptedCore<CreateProjectCommandInput, unknown>({ parsed, destinationId: projectDestinationId, resourceId: parsed.operationIdentity });
       if (replay) return reply.code(201).send(replay.result);
@@ -63,7 +63,7 @@ export function registerWorkManagementProjectCommandRoutes(options: {
   registerProjectMutation(options, 'post', '/api/projects/:projectId/archive', workManagementCommandTypes.projectArchive, (projectId) => options.archive(projectId));
   registerProjectMutation(options, 'post', '/api/projects/:projectId/restore', workManagementCommandTypes.projectRestore, (projectId) => options.restore(projectId));
   // 旧客户端收到明确退役结果，不能再创建项目默认模板命令。
-  options.server.put('/api/projects/:projectId/default-template', async (_request, reply) => reply.code(410).send({ error: 'ZEUS_PROJECT_SETTING_RETIRED', message: 'Project default task template is no longer supported.' }));
+  options.server.put('/api/projects/:projectId/default-template', async (_request, reply) => reply.code(410).send({ error: 'ASTRA_PROJECT_SETTING_RETIRED', message: 'Project default task template is no longer supported.' }));
 
   options.server.post('/api/projects/:projectId/archive-confirmation', async (request: FastifyRequest<{ Params: { projectId: string } }>, reply) => {
     try {
@@ -88,7 +88,7 @@ function registerProjectMutation(
   options.server[method](path, async (request: FastifyRequest<{ Params: { projectId: string }; Body: WorkManagementMutationRequest<object> }>, reply) => {
     try {
       const parsed = options.application.parse<object>({ value: request.body, commandType, scopeKind: 'project', expectedScopeId: () => request.params.projectId });
-      if (parsed.command.expectedRevision !== null) throw new WorkManagementCommandApplicationError('ZEUS_WORK_MANAGEMENT_COMMAND_INVALID', `${commandType} currently requires expectedRevision=null.`, 409);
+      if (parsed.command.expectedRevision !== null) throw new WorkManagementCommandApplicationError('ASTRA_WORK_MANAGEMENT_COMMAND_INVALID', `${commandType} currently requires expectedRevision=null.`, 409);
       const replay = options.application.replayAcceptedCore<object, unknown>({ parsed, destinationId: projectDestinationId, resourceId: request.params.projectId });
       if (replay) return replay.result;
       return options.application.executeCore({

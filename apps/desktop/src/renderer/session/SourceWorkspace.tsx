@@ -1,4 +1,4 @@
-import type { ConversationResource, ConversationFileLocation } from '@zeus/shared';
+import type { ConversationResource, ConversationFileLocation } from '@astra/shared';
 import { CopyIcon as Copy } from '@phosphor-icons/react/dist/csr/Copy';
 import { AppWindowIcon as AppWindow } from '@phosphor-icons/react/dist/csr/AppWindow';
 import { FolderOpenIcon as FolderOpen } from '@phosphor-icons/react/dist/csr/FolderOpen';
@@ -10,7 +10,7 @@ import { ArrowClockwiseIcon as ArrowClockwise } from '@phosphor-icons/react/dist
 import { OpenWithMenu } from './ConversationResources.js';
 import { VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
 import { Button } from '../ui/Button.js';
-import type { ConversationOpenTarget, ConversationResourceOpenTarget } from '@zeus/shared';
+import type { ConversationOpenTarget, ConversationResourceOpenTarget } from '@astra/shared';
 import { listConversationResourceOpenTargetsInMain } from '../appShellBridge.js';
 import { FilePreview, FileReviewContent, FileSourceEditButton, PreviewImage } from '../code/FilePreview.js';
 import { FileFindButton, fileFindShortcut, openFileFindIn } from '../code/fileFind.js';
@@ -27,7 +27,7 @@ import { XIcon as X } from '@phosphor-icons/react/dist/csr/X';
 import type { ConversationResourcePreview } from './sessionTypes.js';
 import { copyText, type SessionUiLanguage } from './ThreadItemView.js';
 import { ConversationMarkdown } from './ConversationMarkdown.js';
-import type { FilePreviewItem, FilePreviewRequest, ConversationCodeComment } from '@zeus/shared';
+import type { FilePreviewItem, FilePreviewRequest, ConversationCodeComment } from '@astra/shared';
 import { ReadingStateScope, useReadingScroll } from '../ui/readingState.js';
 /** 与项目源码编辑器一样按需加载，避免会话首屏加载编辑器和评论运行时。 */
 const CommentableSourceCodePreview = lazy(() => import('./CommentableSourceCodePreview.js').then((module) => ({ default: module.CommentableSourceCodePreview })));
@@ -153,7 +153,7 @@ export function SourceWorkspace(
   }
   useEffect(
     () =>
-      window.zeus?.onNativeCloseActiveContextTab?.((owner) => {
+      window.astra?.onNativeCloseActiveContextTab?.((owner) => {
         /** 以实际承载会话为准，资源引用可以来自另一条消息。 */
         const workspace = workspaceRef.current;
         if (!workspace?.getClientRects().length || workspace.closest('[hidden], [inert], [data-tool-covered="true"]')) return;
@@ -232,7 +232,7 @@ function SourceWorkspaceView(props: {
     let active = true;
     setOpenTargets([]);
     setOpenTarget(null);
-    void listConversationResourceOpenTargetsInMain({ zeus: window.zeus, projectId: props.preview.resource.projectId, conversationId: props.preview.resource.conversationId, resourceId: props.preview.resource.id })
+    void listConversationResourceOpenTargetsInMain({ astra: window.astra, projectId: props.preview.resource.projectId, conversationId: props.preview.resource.conversationId, resourceId: props.preview.resource.id })
       .then((result) => {
         if (!active) return;
         setOpenTargets(result.targets);
@@ -291,7 +291,7 @@ function SourceWorkspaceView(props: {
   /** 图片和文件操作只使用宿主发放的文件令牌，操作结束撤销全部令牌。 */
   async function fileAction(action: 'export' | 'open' | 'reveal' | 'reveal-directory', directoryPath?: string): Promise<void> {
     /** 当前受信桥接同时负责授权读取、系统操作和授权释放。 */
-    const bridge = window.zeus;
+    const bridge = window.astra;
     if (!bridge) {
       setOpenError(new Error(zh ? '当前环境没有文件操作服务。' : 'File actions are unavailable in this environment.'));
       return;
@@ -339,13 +339,13 @@ function SourceWorkspaceView(props: {
           zh={zh}
           onSelect={(preview) => props.onSelectTab?.(preview)}
           renderTab={(preview) => (
-            <div className="zeus-workspace-tab-shell" data-active={sourceWorkspaceTabId(preview) === tabId || undefined} key={sourceWorkspaceTabId(preview)}>
+            <div className="astra-workspace-tab-shell" data-active={sourceWorkspaceTabId(preview) === tabId || undefined} key={sourceWorkspaceTabId(preview)}>
               <Button
                 unstyled
                 type="button"
                 ref={sourceWorkspaceTabId(preview) === tabId ? titleRef : undefined}
                 role="tab"
-                className="zeus-workspace-tab"
+                className="astra-workspace-tab"
                 tabIndex={sourceWorkspaceTabId(preview) === tabId ? 0 : -1}
                 aria-selected={sourceWorkspaceTabId(preview) === tabId}
                 data-file-path={preview.resource.kind === 'file' ? preview.resource.projectRelativePath : preview.resource.displayName}
@@ -359,7 +359,7 @@ function SourceWorkspaceView(props: {
               <Button
                 unstyled
                 type="button"
-                className="zeus-workspace-tab-close"
+                className="astra-workspace-tab-close"
                 aria-label={`${zh ? '关闭' : 'Close'} ${preview.resource.displayName}`}
                 data-icon-tooltip={`${zh ? '关闭' : 'Close'} ${preview.resource.displayName}`}
                 onClick={() => (props.onCloseTab ? props.onCloseTab(preview) : props.onClose())}
@@ -604,12 +604,12 @@ export function FilePreviewWorkspace(props: {
     const header = (
       <header className="session-context-workspace-header session-source-header">
         <div className="session-source-tabs file-workspace-tab-list" role="tablist" aria-label={zh ? '已打开文件' : 'Open files'}>
-          <div className="zeus-workspace-tab-shell" data-active="true">
-            <Button unstyled type="button" role="tab" aria-selected="true" className="zeus-workspace-tab" ref={titleRef} data-icon-tooltip={name} data-file-name={name} data-file-path={path}>
+          <div className="astra-workspace-tab-shell" data-active="true">
+            <Button unstyled type="button" role="tab" aria-selected="true" className="astra-workspace-tab" ref={titleRef} data-icon-tooltip={name} data-file-name={name} data-file-path={path}>
               <FileTypeIcon path={path ?? name} size={14} />
               <span data-file-status={item?.review?.status}>{name}</span>
             </Button>
-            <Button unstyled type="button" className="zeus-workspace-tab-close" aria-label={`${zh ? '关闭' : 'Close'} ${name}`} data-icon-tooltip={`${zh ? '关闭' : 'Close'} ${name}`} onClick={props.onClose}>
+            <Button unstyled type="button" className="astra-workspace-tab-close" aria-label={`${zh ? '关闭' : 'Close'} ${name}`} data-icon-tooltip={`${zh ? '关闭' : 'Close'} ${name}`} onClick={props.onClose}>
               <X aria-hidden="true" />
             </Button>
           </div>

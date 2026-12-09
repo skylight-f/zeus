@@ -14,7 +14,7 @@ let removeNativeCloseListener: (() => void) | undefined;
 /** 原生 Cmd+W 只关闭当前最上层注册对象，不穿透到下面的模态层、内容标签或窗口。 */
 export function initializeNativeCloseLayerRouting(): void {
   if (removeNativeCloseListener) return;
-  removeNativeCloseListener = window.zeus?.onNativeCloseFrontmostLayer?.(() => {
+  removeNativeCloseListener = window.astra?.onNativeCloseFrontmostLayer?.(() => {
     closeDocumentLayer(document);
   });
   syncNativeCloseLayerActivity();
@@ -30,7 +30,7 @@ export function useNativeCloseLayer(active: boolean, close: () => void): void {
   useEffect(() => {
     if (!active) return;
     const entry: NativeCloseLayerEntry = {
-      id: Symbol('zeus-native-close-layer'),
+      id: Symbol('astra-native-close-layer'),
       close: () => closeRef.current(),
       document: ownerDocument,
     };
@@ -50,5 +50,5 @@ export function closeDocumentLayer(ownerDocument: Document): void {
 }
 
 function syncNativeCloseLayerActivity(): void {
-  window.zeus?.notifyAppCloseLayerActivity?.(closeLayers.some((entry) => entry.document === document));
+  window.astra?.notifyAppCloseLayerActivity?.(closeLayers.some((entry) => entry.document === document));
 }

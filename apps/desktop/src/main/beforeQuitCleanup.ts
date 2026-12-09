@@ -56,7 +56,7 @@ export function createBeforeQuitCleanupHandler(resources: BeforeQuitCleanupResou
           } catch (error) {
             cleanupErrors.push(error);
           }
-          if (cleanupErrors.length > 0) throw new AggregateError(cleanupErrors, 'Zeus 退出资源清理未完整成功。');
+          if (cleanupErrors.length > 0) throw new AggregateError(cleanupErrors, 'Astra 退出资源清理未完整成功。');
           resources.exitApp(0);
           return;
         } catch (error) {

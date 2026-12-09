@@ -1,11 +1,11 @@
-import type { ZeusRealtimeConnectionState, ZeusRealtimeEvent } from './dashboardClientContracts.js';
+import type { AstraRealtimeConnectionState, AstraRealtimeEvent } from './dashboardClientContracts.js';
 import type { LocalApiTransport } from './localApiTransport.js';
 
 /**
  * 本机事件流的唯一重连策略。领域 client 只接收事件，不掌握 token、端口刷新或退避时钟。
  */
 export function createLocalApiEventSubscription(input: { transport: LocalApiTransport; refreshConnection?: () => Promise<void> }) {
-  return (onEvent: (event: ZeusRealtimeEvent) => void, onConnectionState: (state: ZeusRealtimeConnectionState) => void, options?: { path: string }): (() => void) => {
+  return (onEvent: (event: AstraRealtimeEvent) => void, onConnectionState: (state: AstraRealtimeConnectionState) => void, options?: { path: string }): (() => void) => {
     let active = true;
     let socket: WebSocket | null = null;
     let retryTimer: number | undefined;
@@ -53,7 +53,7 @@ export function createLocalApiEventSubscription(input: { transport: LocalApiTran
       }
       if (!active || quitting || generation !== connectionGeneration) return;
       try {
-        const nextSocket = input.transport.connectEvents<ZeusRealtimeEvent>((event) => {
+        const nextSocket = input.transport.connectEvents<AstraRealtimeEvent>((event) => {
           if (!active || generation !== connectionGeneration || socket !== nextSocket) return;
           if (event.type === 'server.connected') {
             if (openTimer !== undefined) window.clearTimeout(openTimer);
@@ -103,7 +103,7 @@ export function createLocalApiEventSubscription(input: { transport: LocalApiTran
     window.addEventListener('online', restoreConnection);
     window.addEventListener('focus', restoreConnection);
     /** 桌面退出信号先关闭订阅，避免服务主动断开被识别为连接故障。 */
-    const unsubscribeQuitState = window.zeus?.onQuitStateChanged((state) => {
+    const unsubscribeQuitState = window.astra?.onQuitStateChanged((state) => {
       if (!active || quitting === state) return;
       quitting = state;
       closeConnection();

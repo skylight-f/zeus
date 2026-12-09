@@ -52,12 +52,12 @@ export function TaskGitDeliveryWindow(props: { client: DashboardClient; scope: G
     /** 任务和会话交付都等待正式打开；订阅后补读可能错过的打开状态。 */
     let needsContext = (props.scope.kind === 'task' || props.scope.kind === 'conversation') && props.initialCurrentContext.opened === false;
     /** 同一条广播更新会话范围和正式打开状态，避免用旧范围加载文件。 */
-    const unsubscribe = window.zeus?.onTaskGitDeliveryCurrentContext?.((context) => {
+    const unsubscribe = window.astra?.onTaskGitDeliveryCurrentContext?.((context) => {
       needsContext = false;
       setCurrentContext(context);
     });
     if (needsContext) {
-      void window.zeus
+      void window.astra
         ?.getTaskGitDeliveryCurrentContext?.()
         .then((context) => {
           if (needsContext) setCurrentContext(context);
@@ -69,21 +69,21 @@ export function TaskGitDeliveryWindow(props: { client: DashboardClient; scope: G
       unsubscribe?.();
     };
   }, [props.scope.kind, props.initialCurrentContext.opened]);
-  useEffect(() => window.zeus?.onTaskGitDeliveryAppearance?.(setSurfaceSettings), []);
+  useEffect(() => window.astra?.onTaskGitDeliveryAppearance?.(setSurfaceSettings), []);
   useEffect(() => {
     /** 原生系统窗口与页面使用同一外观，不另建内嵌弹窗。 */
     const root = document.documentElement;
-    root.dataset.zeusTheme = surfaceSettings.appearance;
+    root.dataset.astraTheme = surfaceSettings.appearance;
     document.title = `${surfaceSettings.language === 'zh-CN' ? '代码交付' : 'Code Delivery'} · ${scopeTitle}`;
     return () => {
-      if (root.dataset.zeusTheme === surfaceSettings.appearance) delete root.dataset.zeusTheme;
+      if (root.dataset.astraTheme === surfaceSettings.appearance) delete root.dataset.astraTheme;
     };
   }, [scopeTitle, surfaceSettings.appearance, surfaceSettings.language]);
 
   /** 仅向同任务交付页传递真实会话工作区。 */
   const currentConversationWorkspaceId = props.scope.kind === 'task' && currentContext.taskId === props.scope.task.id ? currentContext.workspaceId : null;
   return (
-    <main className={`task-git-delivery-window-root macos-ai-app zeus-shell theme-${surfaceSettings.appearance}`}>
+    <main className={`task-git-delivery-window-root macos-ai-app astra-shell theme-${surfaceSettings.appearance}`}>
       <GitDeliveryCommandRunContext.Provider
         value={
           project
@@ -103,12 +103,12 @@ export function TaskGitDeliveryWindow(props: { client: DashboardClient; scope: G
               currentConversationWorkspaceId={currentConversationWorkspaceId}
               client={props.client}
               onChanged={() => {
-                if (props.scope.kind === 'task') window.zeus?.notifyTaskGitDeliveryChanged?.(props.scope.task.id);
+                if (props.scope.kind === 'task') window.astra?.notifyTaskGitDeliveryChanged?.(props.scope.task.id);
               }}
               onOpenConversation={async (taskId, conversationId) => {
-                await window.zeus?.openTaskGitDeliveryConversation?.({ taskId, conversationId });
+                await window.astra?.openTaskGitDeliveryConversation?.({ taskId, conversationId });
               }}
-              onClose={() => void window.zeus?.closeTaskGitDeliveryWindow?.()}
+              onClose={() => void window.astra?.closeTaskGitDeliveryWindow?.()}
             />
           ) : props.scope.kind === 'repository' || props.scope.kind === 'project' ? (
             <RepositoryGitDeliveryContent
@@ -118,10 +118,10 @@ export function TaskGitDeliveryWindow(props: { client: DashboardClient; scope: G
               pathPrefix={pathPrefix}
               onClearPathPrefix={() => setPathPrefix(undefined)}
               language={surfaceSettings.language}
-              onClose={() => void window.zeus?.closeTaskGitDeliveryWindow?.()}
+              onClose={() => void window.astra?.closeTaskGitDeliveryWindow?.()}
             />
           ) : currentContext.opened !== false ? (
-            <ConversationGitDeliveryContent client={scopedClient} project={props.scope.project} conversation={props.scope.conversation} language={surfaceSettings.language} onClose={() => void window.zeus?.closeTaskGitDeliveryWindow?.()} />
+            <ConversationGitDeliveryContent client={scopedClient} project={props.scope.project} conversation={props.scope.conversation} language={surfaceSettings.language} onClose={() => void window.astra?.closeTaskGitDeliveryWindow?.()} />
           ) : null}
         </MotionPresence>
       </GitDeliveryCommandRunContext.Provider>

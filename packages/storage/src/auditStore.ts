@@ -1,7 +1,7 @@
 import { randomId } from './randomId.js';
-import type { ZeusDatabasePort } from './databasePort.js';
+import type { AstraDatabasePort } from './databasePort.js';
 
-export interface ZeusGitSnapshotRecord {
+export interface AstraGitSnapshotRecord {
   id: string;
   taskId: string;
   projectId: string;
@@ -13,7 +13,7 @@ export interface ZeusGitSnapshotRecord {
   createdAt: string;
 }
 
-export interface ZeusGitChangeRecord {
+export interface AstraGitChangeRecord {
   id: string;
   taskId: string;
   projectId: string;
@@ -47,7 +47,7 @@ export interface CreateGitChangeInput {
   createdAt: string;
 }
 
-export interface ZeusAuditLogRecord {
+export interface AstraAuditLogRecord {
   id: string;
   actorType: string;
   actorRef: string | null;
@@ -69,10 +69,10 @@ export interface AppendAuditLogInput {
 }
 
 export class GitSnapshotRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
-  createSnapshot(input: CreateGitSnapshotInput): ZeusGitSnapshotRecord {
-    const record: ZeusGitSnapshotRecord = {
+  createSnapshot(input: CreateGitSnapshotInput): AstraGitSnapshotRecord {
+    const record: AstraGitSnapshotRecord = {
       id: `git_snapshot_${randomId(12)}`,
       taskId: input.taskId,
       projectId: input.projectId,
@@ -91,8 +91,8 @@ export class GitSnapshotRepository {
     return record;
   }
 
-  createChange(input: CreateGitChangeInput): ZeusGitChangeRecord {
-    const record: ZeusGitChangeRecord = {
+  createChange(input: CreateGitChangeInput): AstraGitChangeRecord {
+    const record: AstraGitChangeRecord = {
       id: `git_change_${randomId(12)}`,
       taskId: input.taskId,
       projectId: input.projectId,
@@ -111,7 +111,7 @@ export class GitSnapshotRepository {
     return record;
   }
 
-  listSnapshots(taskId: string): ZeusGitSnapshotRecord[] {
+  listSnapshots(taskId: string): AstraGitSnapshotRecord[] {
     return this.db
       .select<DbGitSnapshotRow>(
         `SELECT id, task_id, project_id, snapshot_type, branch, head_sha, status_json, diff_text_path, created_at
@@ -121,7 +121,7 @@ export class GitSnapshotRepository {
       .map(mapGitSnapshotRow);
   }
 
-  listChanges(taskId: string): ZeusGitChangeRecord[] {
+  listChanges(taskId: string): AstraGitChangeRecord[] {
     return this.db
       .select<DbGitChangeRow>(
         `SELECT id, task_id, project_id, file_path, change_type, additions, deletions, diff_hunk_path, created_at
@@ -134,10 +134,10 @@ export class GitSnapshotRepository {
 
 /** 审计日志仓储记录真实本地/远程动作，payload 由调用方传入且不写入默认假数据。 */
 export class AuditLogRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
-  append(input: AppendAuditLogInput): ZeusAuditLogRecord {
-    const record: ZeusAuditLogRecord = {
+  append(input: AppendAuditLogInput): AstraAuditLogRecord {
+    const record: AstraAuditLogRecord = {
       id: `audit_log_${randomId(12)}`,
       actorType: input.actorType,
       actorRef: input.actorRef ?? null,
@@ -155,7 +155,7 @@ export class AuditLogRepository {
     return record;
   }
 
-  listRecent(limit = 20): ZeusAuditLogRecord[] {
+  listRecent(limit = 20): AstraAuditLogRecord[] {
     return this.db
       .select<DbAuditLogRow>(
         `SELECT id, actor_type, actor_ref, action, resource_type, resource_id, payload_json, created_at
@@ -201,7 +201,7 @@ interface DbAuditLogRow {
   created_at: string;
 }
 
-function mapGitSnapshotRow(row: DbGitSnapshotRow): ZeusGitSnapshotRecord {
+function mapGitSnapshotRow(row: DbGitSnapshotRow): AstraGitSnapshotRecord {
   return {
     id: row.id,
     taskId: row.task_id,
@@ -215,7 +215,7 @@ function mapGitSnapshotRow(row: DbGitSnapshotRow): ZeusGitSnapshotRecord {
   };
 }
 
-function mapGitChangeRow(row: DbGitChangeRow): ZeusGitChangeRecord {
+function mapGitChangeRow(row: DbGitChangeRow): AstraGitChangeRecord {
   return {
     id: row.id,
     taskId: row.task_id,
@@ -229,7 +229,7 @@ function mapGitChangeRow(row: DbGitChangeRow): ZeusGitChangeRecord {
   };
 }
 
-function mapAuditLogRow(row: DbAuditLogRow): ZeusAuditLogRecord {
+function mapAuditLogRow(row: DbAuditLogRow): AstraAuditLogRecord {
   return {
     id: row.id,
     actorType: row.actor_type,

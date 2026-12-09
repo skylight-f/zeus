@@ -1,8 +1,8 @@
-import type { ConversationSubmissionRepository, ZeusConversationSubmissionRecord } from '@zeus/storage';
+import type { ConversationSubmissionRepository, AstraConversationSubmissionRecord } from '@astra/storage';
 import type { NativeConversationRunState, NativeQueueSnapshot } from './codexNativeConversationContracts.js';
 import type { ConversationQueueCoreMutationApplication } from './conversationQueueCoreMutationApplication.js';
 
-export function hasRecoveredUnsentSubmission(submissions: readonly ZeusConversationSubmissionRecord[]): boolean {
+export function hasRecoveredUnsentSubmission(submissions: readonly AstraConversationSubmissionRecord[]): boolean {
   return submissions.some((submission) => submission.status === 'paused' && !submission.providerTurnId && submission.pausedReason === 'recovered_unsent');
 }
 

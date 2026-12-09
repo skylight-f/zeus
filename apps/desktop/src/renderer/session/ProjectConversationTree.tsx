@@ -13,7 +13,7 @@ import { ShieldCheckIcon as ShieldCheck } from '@phosphor-icons/react/dist/csr/S
 import { WarningIcon as Warning } from '@phosphor-icons/react/dist/csr/Warning';
 import { WarningCircleIcon as WarningCircle } from '@phosphor-icons/react/dist/csr/WarningCircle';
 import type { NativeConversationChoice, NativeSessionState } from './sessionTypes.js';
-import { compareConversationWorkStartedDesc, parseModelRef } from '@zeus/shared';
+import { compareConversationWorkStartedDesc, parseModelRef } from '@astra/shared';
 import type { SessionUiLanguage } from './ThreadItemView.js';
 import { conversationDisplayTitle } from './conversationDisplayTitle.js';
 import { hasPendingAsyncQuestion } from './AsyncQuestionMessage.js';

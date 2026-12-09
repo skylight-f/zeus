@@ -60,7 +60,7 @@ export function showBrowserPasswordPicker(options: BrowserPasswordPickerOptions)
     let finished = false;
     /** 窗口或页面失去交互条件时取消选择。 */
     const close = (): void => finish(null);
-    /** 点击弹层外先收起候选，原点击仍交给网页或 Zeus 工作区。 */
+    /** 点击弹层外先收起候选，原点击仍交给网页或 Astra 工作区。 */
     const closeOnOutsideClick = (_event: unknown, input: { type: string }): void => {
       if (input.type === 'mouseDown') close();
     };
@@ -96,7 +96,7 @@ export function showBrowserPasswordPicker(options: BrowserPasswordPickerOptions)
     }
     picker.once('blur', close);
     picker.once('closed', close);
-    contents.ipc.on('zeus:browser-prompt:choose', (event, index: unknown) => {
+    contents.ipc.on('astra:browser-prompt:choose', (event, index: unknown) => {
       if (event.senderFrame !== contents.mainFrame) return;
       if (index === null) {
         close();
@@ -122,7 +122,7 @@ function browserPasswordPickerHtml({ title, origin, labels, emptyLabel, closeLab
 <meta charset="utf-8">
 <meta name="color-scheme" content="light dark">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
-<title>Zeus</title>
+<title>Astra</title>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; min-height: 100vh; padding: 4px; font: 13px/1.4 -apple-system, "Segoe UI", sans-serif; color: #24252a; background: #fff; }
@@ -161,13 +161,13 @@ function browserPasswordPickerHtml({ title, origin, labels, emptyLabel, closeLab
   const list = document.getElementById('accounts');
   const close = document.getElementById('close');
   close.setAttribute('aria-label', data.closeLabel);
-  close.onclick = () => window.zeusBrowserPrompt.choose(null);
+  close.onclick = () => window.astraBrowserPrompt.choose(null);
   const choices = data.labels.map((label, index) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'account';
     button.textContent = label;
-    button.onclick = () => window.zeusBrowserPrompt.choose(index);
+    button.onclick = () => window.astraBrowserPrompt.choose(index);
     list.append(button);
     return button;
   });

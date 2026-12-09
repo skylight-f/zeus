@@ -19,8 +19,8 @@ const arch = process.arch;
 const pnpmEntry = process.env.npm_execpath;
 /** 当前包使用的 Electron 版本及应用版本只有根清单这一来源。 */
 const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
-/** Windows 安装器统一使用正式 Zeus 身份和输出目录。 */
-const output = resolve(root, process.env.ZEUS_PACKAGE_OUTPUT_DIR || 'dist');
+/** Windows 安装器统一使用正式 Astra 身份和输出目录。 */
+const output = resolve(root, process.env.ASTRA_PACKAGE_OUTPUT_DIR || 'dist');
 /** 签名取决于实际凭据，不决定产品身份；显式配置的凭据失败时禁止降级。 */
 const requireSignature = Boolean(process.env.WIN_CSC_LINK?.trim() || process.env.CSC_LINK?.trim());
 
@@ -52,7 +52,7 @@ await run(
   join(root, 'apps/desktop'),
 );
 /** 安装器必须实际存在且非空；原生资源必须出现在解包后的物理目录。 */
-const installerName = `Zeus-${manifest.version}-win32-${arch}.exe`;
+const installerName = `Astra-${manifest.version}-win32-${arch}.exe`;
 if ((await stat(join(output, installerName))).size === 0) throw new Error('Windows 安装器为空。');
 /** electron-builder 对非 x64 目标使用架构后缀。 */
 const unpacked = join(output, arch === 'x64' ? 'win-unpacked' : `win-${arch}-unpacked`);
@@ -61,8 +61,8 @@ const asarPath = join(unpacked, 'resources/app.asar');
 assertPackagedRendererEntrypoint(asarPath);
 assertPackagedPreloadEntrypoint(asarPath);
 await assertNativeArchitecture(join(unpacked, 'resources/native'));
-await assertPeArchitecture(join(unpacked, 'Zeus.exe'), arch);
-/** 产品身份始终为 Zeus；使用当前 PowerShell 自带模块，避免继承其他版本的模块路径。 */
+await assertPeArchitecture(join(unpacked, 'Astra.exe'), arch);
+/** 产品身份始终为 Astra；使用当前 PowerShell 自带模块，避免继承其他版本的模块路径。 */
 await run(
   'powershell.exe',
   [
@@ -70,22 +70,22 @@ await run(
     '-NoProfile',
     '-NonInteractive',
     '-Command',
-    `$ErrorActionPreference='Stop'; $env:PSModulePath=[IO.Path]::Combine($PSHOME,'Modules'); $requireSignature=${requireSignature ? '$true' : '$false'}; $main=Get-Item -LiteralPath (Join-Path $env:ZEUS_VERIFY_APP 'Zeus.exe'); if ($main.VersionInfo.ProductName -cne 'Zeus') { throw 'Windows installer must use the Zeus product identity' }; $files=@($env:ZEUS_VERIFY_INSTALLER,$main.FullName); if ($requireSignature) { $files+=@(Get-ChildItem -LiteralPath (Join-Path $env:ZEUS_VERIFY_APP 'resources/native') -Recurse -File | Where-Object { $_.Extension -in '.exe','.dll','.node' } | ForEach-Object { $_.FullName }); $subject=$null; foreach($file in $files) { $s=Get-AuthenticodeSignature -LiteralPath $file; if ($s.Status -ne 'Valid') { throw ('Windows signature is invalid: '+$file) }; if ($null -eq $subject) { $subject=$s.SignerCertificate.Subject }; if ($s.SignerCertificate.Subject -ne $subject) { throw ('Windows publisher mismatch: '+$file) } } } else { foreach($file in $files) { if ((Get-AuthenticodeSignature -LiteralPath $file).Status -ne 'NotSigned') { throw ('Windows unsigned artifact has an unexpected signature: '+$file) } } }; $runtime=Get-Item -LiteralPath (Join-Path $env:ZEUS_VERIFY_APP 'resources/native/ZeusWindowsRuntime.exe'); if ($runtime.VersionInfo.InternalName -cne 'ZeusWindowsRuntime') { throw 'Windows runtime component identity is invalid' }`,
+    `$ErrorActionPreference='Stop'; $env:PSModulePath=[IO.Path]::Combine($PSHOME,'Modules'); $requireSignature=${requireSignature ? '$true' : '$false'}; $main=Get-Item -LiteralPath (Join-Path $env:ASTRA_VERIFY_APP 'Astra.exe'); if ($main.VersionInfo.ProductName -cne 'Astra') { throw 'Windows installer must use the Astra product identity' }; $files=@($env:ASTRA_VERIFY_INSTALLER,$main.FullName); if ($requireSignature) { $files+=@(Get-ChildItem -LiteralPath (Join-Path $env:ASTRA_VERIFY_APP 'resources/native') -Recurse -File | Where-Object { $_.Extension -in '.exe','.dll','.node' } | ForEach-Object { $_.FullName }); $subject=$null; foreach($file in $files) { $s=Get-AuthenticodeSignature -LiteralPath $file; if ($s.Status -ne 'Valid') { throw ('Windows signature is invalid: '+$file) }; if ($null -eq $subject) { $subject=$s.SignerCertificate.Subject }; if ($s.SignerCertificate.Subject -ne $subject) { throw ('Windows publisher mismatch: '+$file) } } } else { foreach($file in $files) { if ((Get-AuthenticodeSignature -LiteralPath $file).Status -ne 'NotSigned') { throw ('Windows unsigned artifact has an unexpected signature: '+$file) } } }; $runtime=Get-Item -LiteralPath (Join-Path $env:ASTRA_VERIFY_APP 'resources/native/AstraWindowsRuntime.exe'); if ($runtime.VersionInfo.InternalName -cne 'AstraWindowsRuntime') { throw 'Windows runtime component identity is invalid' }`,
   ],
   root,
-  { ZEUS_VERIFY_INSTALLER: join(output, installerName), ZEUS_VERIFY_APP: unpacked },
+  { ASTRA_VERIFY_INSTALLER: join(output, installerName), ASTRA_VERIFY_APP: unpacked },
 );
-await generateReleaseManifest({ version: manifest.version, platform: 'win32', distDir: output, outputPath: join(output, `zeus-release-manifest-win32-${arch}.json`), signed: requireSignature });
+await generateReleaseManifest({ version: manifest.version, platform: 'win32', distDir: output, outputPath: join(output, `astra-release-manifest-win32-${arch}.json`), signed: requireSignature });
 /** 在最终安装器签名和校验完成后保存对应定位文件。 */
 const symbols = await archivePackageSymbols({ asarPath, outputRoot: output, platform: 'win32', arch, variant: 'release', expectedAppVersion: manifest.version, installerPaths: [join(output, installerName)] });
-console.log(`Zeus 定位文件已归档：${symbols}`);
-console.log(`Windows Zeus ${requireSignature ? '已签名' : '未签名'}正式安装包已生成：${join(output, installerName)}`);
+console.log(`Astra 定位文件已归档：${symbols}`);
+console.log(`Windows Astra ${requireSignature ? '已签名' : '未签名'}正式安装包已生成：${join(output, installerName)}`);
 
 /** 构建命令直接传参，输出由调用方保存到构建日志。 */
 async function run(command, args, cwd = root, extraEnvironment = {}) {
   await new Promise((resolveRun, rejectRun) => {
     /** 无证书时关闭自动证书发现；正式产品身份与签名状态分别设置。 */
-    const environment = { ...process.env, ...extraEnvironment, ...(requireSignature ? {} : { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }), ZEUS_PACKAGE_VARIANT: 'release', ZEUS_RELEASE_BUILD: '1' };
+    const environment = { ...process.env, ...extraEnvironment, ...(requireSignature ? {} : { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }), ASTRA_PACKAGE_VARIANT: 'release', ASTRA_RELEASE_BUILD: '1' };
     /** 当前步骤拥有的唯一构建进程。 */
     const child = spawn(command, args, { cwd, env: environment, stdio: 'inherit', windowsHide: true });
     child.once('error', rejectRun);
@@ -95,7 +95,7 @@ async function run(command, args, cwd = root, extraEnvironment = {}) {
 
 /** 编译检查和正式打包共用相同原生资源架构门禁。 */
 async function assertNativeArchitecture(directory) {
-  for (const name of ['ZeusWindowsRuntime.exe', 'zeus-windows-security.exe', 'ZeusGitAskpass.exe', 'cua-driver.exe']) await assertPeArchitecture(join(directory, name), arch);
+  for (const name of ['AstraWindowsRuntime.exe', 'astra-windows-security.exe', 'AstraGitAskpass.exe', 'cua-driver.exe']) await assertPeArchitecture(join(directory, name), arch);
   for (const name of ['cua_driver_sdk.dll', 'cua_driver_node_runtime.node']) await assertPeArchitecture(join(directory, `node_modules/@trycua/cua-driver-win32-${arch}-msvc`, name), arch);
 }
 

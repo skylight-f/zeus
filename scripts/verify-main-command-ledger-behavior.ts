@@ -10,7 +10,7 @@ import { hashMainCommandBody, MainCommandLedger, MainCommandLedgerError, type Ma
 import { ProjectGitWorkbenchService } from '../apps/desktop/src/main/projectGitWorkbench.js';
 import { executeProjectGitAction } from '../packages/git-core/src/index.js';
 
-const rawProbeRoot = await mkdtemp(join(tmpdir(), 'zeus-main-command-ledger-'));
+const rawProbeRoot = await mkdtemp(join(tmpdir(), 'astra-main-command-ledger-'));
 const probeRoot = await realpath(rawProbeRoot);
 const observed: Record<string, unknown> = {};
 let clockTick = 0;
@@ -49,7 +49,7 @@ try {
     return { completed: false };
   });
   const concurrentConflict = await captureError(() => ledger.execute(commandRequest('concurrent-command', 'desktop.probe.concurrent', { value: 'different' }), 'desktop.probe.concurrent', async () => ({ completed: false })));
-  assertProbe(concurrentConflict instanceof MainCommandLedgerError && concurrentConflict.code === 'ZEUS_MAIN_COMMAND_IDENTITY_CONFLICT', 'in-flight 合流必须核验 request identity，不同正文必须立即冲突。');
+  assertProbe(concurrentConflict instanceof MainCommandLedgerError && concurrentConflict.code === 'ASTRA_MAIN_COMMAND_IDENTITY_CONFLICT', 'in-flight 合流必须核验 request identity，不同正文必须立即冲突。');
   releaseConcurrentEffect();
   const [concurrentFirstResult, concurrentSameResult] = await Promise.all([concurrentFirst, concurrentSame]);
   assertProbe(concurrentEffects === 1 && JSON.stringify(concurrentFirstResult) === JSON.stringify(concurrentSameResult), '相同 in-flight identity 只能共享一次 effect。');
@@ -63,7 +63,7 @@ try {
   const beforeWriteOutcome = await ledger.inspect('before-write-command');
   const beforeWriteReplay = await captureError(() => ledger.execute(beforeWriteRequest, 'desktop.probe.before_write', async () => ({ impossible: true })));
   assertProbe(beforeWriteError instanceof Error && beforeWriteOutcome?.state === 'failed_before_write', 'marker 前失败必须耐久收敛为 failed_before_write。');
-  assertProbe(beforeWriteReplay instanceof MainCommandLedgerError && beforeWriteReplay.code === 'ZEUS_MAIN_COMMAND_FAILED_BEFORE_WRITE', 'failed_before_write 重放不得暗中再次执行。');
+  assertProbe(beforeWriteReplay instanceof MainCommandLedgerError && beforeWriteReplay.code === 'ASTRA_MAIN_COMMAND_FAILED_BEFORE_WRITE', 'failed_before_write 重放不得暗中再次执行。');
 
   const unknownRequest = commandRequest('unknown-command', 'desktop.probe.unknown', { value: true });
   let unknownEffects = 0;
@@ -81,8 +81,8 @@ try {
       return { impossible: true };
     }),
   );
-  assertProbe(unknownFirst instanceof MainCommandLedgerError && unknownFirst.code === 'ZEUS_MAIN_COMMAND_OUTCOME_UNKNOWN_AFTER_WRITE', 'marker 后异常必须向调用方返回 unknown-after-write。');
-  assertProbe(unknownReplay instanceof MainCommandLedgerError && unknownReplay.code === 'ZEUS_MAIN_COMMAND_OUTCOME_UNKNOWN_AFTER_WRITE' && unknownEffects === 1, 'unknown-after-write 必须阻止盲重试。');
+  assertProbe(unknownFirst instanceof MainCommandLedgerError && unknownFirst.code === 'ASTRA_MAIN_COMMAND_OUTCOME_UNKNOWN_AFTER_WRITE', 'marker 后异常必须向调用方返回 unknown-after-write。');
+  assertProbe(unknownReplay instanceof MainCommandLedgerError && unknownReplay.code === 'ASTRA_MAIN_COMMAND_OUTCOME_UNKNOWN_AFTER_WRITE' && unknownEffects === 1, 'unknown-after-write 必须阻止盲重试。');
   assertProbe(
     unknownOutcome?.state === 'unknown_after_write' && !unknownOutcome.failure?.message.includes(probeRoot) && !unknownOutcome.failure?.message.includes('super-secret-token') && (unknownOutcome.failure?.message.length ?? 0) <= 640,
     'failure receipt 必须有界并脱敏路径与 bearer token。',
@@ -105,7 +105,7 @@ try {
   assertProbe(isDeepStrictEqual(artifactReplay, artifactValue), '合法 ArtifactRef receipt 必须可重放原结果。');
   await writeFile(artifactPath, '{"tampered":true}', { mode: 0o600 });
   const tamperedReplay = await captureError(() => new MainCommandLedger({ root: ledgerRoot, now }).execute(artifactRequest, 'desktop.probe.artifact', async () => ({ impossible: true })));
-  assertProbe(tamperedReplay instanceof MainCommandLedgerError && tamperedReplay.code === 'ZEUS_MAIN_COMMAND_RECEIPT_CORRUPT', 'ArtifactRef 被篡改后必须失败关闭。');
+  assertProbe(tamperedReplay instanceof MainCommandLedgerError && tamperedReplay.code === 'ASTRA_MAIN_COMMAND_RECEIPT_CORRUPT', 'ArtifactRef 被篡改后必须失败关闭。');
 
   const oversizedRequest = commandRequest('oversized-command', 'desktop.probe.oversized', { value: 'large' });
   const oversizedValue = { payload: 'z'.repeat(64 * 1024 * 1024 + 1) };
@@ -116,7 +116,7 @@ try {
   const oversizedOutcome = await ledger.inspect('oversized-command');
   const oversizedReplay = await captureError(() => new MainCommandLedger({ root: ledgerRoot, now }).execute(oversizedRequest, 'desktop.probe.oversized', async () => ({ impossible: true })));
   assertProbe((oversizedOutcome?.result as { kind?: string } | undefined)?.kind === 'result_omitted', '超过 64 MiB artifact budget 的结果必须明确记录 result_omitted。');
-  assertProbe(oversizedReplay instanceof MainCommandLedgerError && oversizedReplay.code === 'ZEUS_MAIN_COMMAND_RESULT_NOT_REPLAYABLE', 'result_omitted 重放必须明确失败，不能用摘要冒充原结果。');
+  assertProbe(oversizedReplay instanceof MainCommandLedgerError && oversizedReplay.code === 'ASTRA_MAIN_COMMAND_RESULT_NOT_REPLAYABLE', 'result_omitted 重放必须明确失败，不能用摘要冒充原结果。');
 
   const markerFailureRoot = join(probeRoot, 'marker-failure-ledger');
   const markerFailureLedger = new MainCommandLedger({ root: markerFailureRoot, now });
@@ -151,7 +151,7 @@ try {
   const orphanOutcome = await orphanLedger.inspect('orphan-command');
   const orphanReplay = await captureError(() => orphanLedger.execute(orphanRequest, 'desktop.probe.orphan', async () => ({ impossible: true })));
   assertProbe(
-    orphanOutcome?.state === 'failed_before_write' && orphanReplay instanceof MainCommandLedgerError && orphanReplay.code === 'ZEUS_MAIN_COMMAND_FAILED_BEFORE_WRITE',
+    orphanOutcome?.state === 'failed_before_write' && orphanReplay instanceof MainCommandLedgerError && orphanReplay.code === 'ASTRA_MAIN_COMMAND_FAILED_BEFORE_WRITE',
     '启动时必须将只有 immutable envelope 的崩溃孤儿封口，不得永久 IN_PROGRESS。',
   );
 
@@ -162,27 +162,27 @@ try {
   const replayOrphanError = await captureError(() => ledger.execute(replayOrphanRequest, 'desktop.probe.replay_orphan', async () => ({ impossible: true })));
   const replayOrphanOutcome = await ledger.inspect('replay-orphan-command');
   assertProbe(
-    replayOrphanError instanceof MainCommandLedgerError && replayOrphanError.code === 'ZEUS_MAIN_COMMAND_FAILED_BEFORE_WRITE' && replayOrphanOutcome?.state === 'failed_before_write',
+    replayOrphanError instanceof MainCommandLedgerError && replayOrphanError.code === 'ASTRA_MAIN_COMMAND_FAILED_BEFORE_WRITE' && replayOrphanOutcome?.state === 'failed_before_write',
     '同进程 replay 遇到 Envelope/Outcome 间崩溃也必须立即封口，不得依赖重启。',
   );
 
   const malformedJsonError = await corruptOutcomeProbe(probeRoot, now, 'malformed-json', async (path) => writeFile(path, '{', { mode: 0o600 }));
-  assertProbe(malformedJsonError instanceof MainCommandLedgerError && malformedJsonError.code === 'ZEUS_MAIN_COMMAND_RECEIPT_CORRUPT', 'Outcome JSON parse 失败必须统一映射为 receipt corrupt。');
+  assertProbe(malformedJsonError instanceof MainCommandLedgerError && malformedJsonError.code === 'ASTRA_MAIN_COMMAND_RECEIPT_CORRUPT', 'Outcome JSON parse 失败必须统一映射为 receipt corrupt。');
 
   const extraKeyError = await corruptOutcomeProbe(probeRoot, now, 'extra-key', async (path) => {
     const record = JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>;
     await writeFile(path, `${JSON.stringify({ ...record, unexpected: true })}\n`, { mode: 0o600 });
   });
-  assertProbe(extraKeyError instanceof MainCommandLedgerError && extraKeyError.code === 'ZEUS_MAIN_COMMAND_RECEIPT_CORRUPT', 'Outcome 必须精确 key 校验，额外字段必须失败关闭。');
+  assertProbe(extraKeyError instanceof MainCommandLedgerError && extraKeyError.code === 'ASTRA_MAIN_COMMAND_RECEIPT_CORRUPT', 'Outcome 必须精确 key 校验，额外字段必须失败关闭。');
 
   const pathIdentityError = await corruptOutcomeProbe(probeRoot, now, 'path-identity', async (path) => {
     const record = JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>;
     await writeFile(path, `${JSON.stringify({ ...record, commandId: 'another-command' })}\n`, { mode: 0o600 });
   });
-  assertProbe(pathIdentityError instanceof MainCommandLedgerError && pathIdentityError.code === 'ZEUS_MAIN_COMMAND_RECEIPT_CORRUPT', 'Outcome commandId 必须与文件名、分片及 Envelope 一致。');
+  assertProbe(pathIdentityError instanceof MainCommandLedgerError && pathIdentityError.code === 'ASTRA_MAIN_COMMAND_RECEIPT_CORRUPT', 'Outcome commandId 必须与文件名、分片及 Envelope 一致。');
 
   const boundedReadError = await corruptOutcomeProbe(probeRoot, now, 'bounded-read', async (path) => writeFile(path, Buffer.alloc(2 * 1024 * 1024 + 1, 0x20), { mode: 0o600 }));
-  assertProbe(boundedReadError instanceof MainCommandLedgerError && boundedReadError.code === 'ZEUS_MAIN_COMMAND_RECEIPT_CORRUPT', '超出 Outcome 读取预算的文件必须在有界读取中被拒绝。');
+  assertProbe(boundedReadError instanceof MainCommandLedgerError && boundedReadError.code === 'ASTRA_MAIN_COMMAND_RECEIPT_CORRUPT', '超出 Outcome 读取预算的文件必须在有界读取中被拒绝。');
 
   const growingReadRoot = join(probeRoot, 'growing-read-ledger');
   const growingReadLedger = new MainCommandLedger({ root: growingReadRoot, now, inlineReceiptByteLimit: 1_900 * 1024 });
@@ -203,7 +203,7 @@ try {
   keepGrowing = false;
   await growthLoop;
   assertProbe(
-    growingReadError instanceof MainCommandLedgerError && growingReadError.code === 'ZEUS_MAIN_COMMAND_RECEIPT_CORRUPT' && growingReadError.message.includes('changed while it was being read'),
+    growingReadError instanceof MainCommandLedgerError && growingReadError.code === 'ASTRA_MAIN_COMMAND_RECEIPT_CORRUPT' && growingReadError.message.includes('changed while it was being read'),
     '分块读取期间并发增长的 ledger 文件必须通过同 fd 前后身份/大小校验被检出。',
   );
 
@@ -221,7 +221,7 @@ try {
   artifactPathOutcome.result.artifactRef.relativePath = '../../escaped.json';
   await writeFile(artifactPathOutcomePath, `${JSON.stringify(artifactPathOutcome)}\n`, { mode: 0o600 });
   const artifactPathError = await captureError(() => new MainCommandLedger({ root: artifactPathRoot, now }).inspect('artifact-path-command'));
-  assertProbe(artifactPathError instanceof MainCommandLedgerError && artifactPathError.code === 'ZEUS_MAIN_COMMAND_RECEIPT_CORRUPT', 'ArtifactRef relativePath 必须由内容摘要精确派生，不得越界。');
+  assertProbe(artifactPathError instanceof MainCommandLedgerError && artifactPathError.code === 'ASTRA_MAIN_COMMAND_RECEIPT_CORRUPT', 'ArtifactRef relativePath 必须由内容摘要精确派生，不得越界。');
 
   const mainSource = await readFile(join(process.cwd(), 'apps/desktop/src/main/main.ts'), 'utf8');
   const taskClipboardReadBody = namedFunctionBody(mainSource, 'readTaskClipboardResourcesFromNativeClipboard');
@@ -347,7 +347,7 @@ try {
       return { impossible: true };
     }),
   );
-  assertProbe(symlinkError instanceof MainCommandLedgerError && symlinkError.code === 'ZEUS_MAIN_COMMAND_RECEIPT_CORRUPT', 'ledger 根或祖先为符号链接时必须在任何 effect 前失败关闭。');
+  assertProbe(symlinkError instanceof MainCommandLedgerError && symlinkError.code === 'ASTRA_MAIN_COMMAND_RECEIPT_CORRUPT', 'ledger 根或祖先为符号链接时必须在任何 effect 前失败关闭。');
 
   observed.replay = { effects: replayEffects, stableReceipt: true };
   observed.concurrent = { effects: concurrentEffects, differentIdentityRejected: true };
@@ -501,7 +501,7 @@ async function verifyGitOperationHistory(root: string): Promise<Record<string, u
   await running;
 
   /** 冲突由隔离仓库真实合并产生，所有提交仅用于此临时探针。 */
-  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Zeus history probe', '-c', 'user.email=history-probe@localhost', '-c', 'commit.gpgSign=false', ...args], { cwd: projects[0]!.localPath, stdio: 'ignore' });
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Astra history probe', '-c', 'user.email=history-probe@localhost', '-c', 'commit.gpgSign=false', ...args], { cwd: projects[0]!.localPath, stdio: 'ignore' });
   git('commit', '-m', 'base');
   git('checkout', '-b', 'history-left');
   await writeFile(join(projects[0]!.localPath, 'sample.txt'), 'left\n');

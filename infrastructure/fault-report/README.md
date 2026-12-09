@@ -1,4 +1,4 @@
-# Zeus 故障上报
+# Astra 故障上报
 
 客户端点击上报后先保存本机脱敏副本，再 POST 到 `https://zeus-report.hyphatech.cn/reports`。FC 把诊断保存到私有 OSS，并将报告 ID 放入 FC 原生异步队列。客户端收到回执后显示“已上报”，GitHub App 在云端创建 Issue；失败时可重试上报。用户无需授权或手动检查建单进度。
 
@@ -38,7 +38,7 @@
 - `POST /reports/<ID>/evidence/<SHA256>`：只接收原报告清单中已声明的附件；正文是 `name`、`bytes`、`sha256`、`gzip`（base64 编码）。每个附件原始上限 16 MiB，gzip 上限 2 MiB，每份报告最多 8 个附件。接收端限制解压大小并核对原始字节 SHA-256，使用固定私有对象键保存 `.gz`，重试不能覆盖已有对象。
 - 附件返回 `{reportId, sha256}` 才算确认；400 表示数据或摘要不匹配，404 表示未声明附件，413 表示超过大小限制，503 表示存储或服务异常。摘要接收和附件接收是不同事实，不能混写成功状态。
 - 普通错误报告包含错误原文与原因链、请求 trace ID、HTTP 状态、操作、环境和故障前后五分钟内最多 60 条关联宿主事件。另采集同一 trace 的服务端请求、最多 50 条 Runtime 系统日志，以及上报时刻的会话、运行分段、轮次错误和进程状态。此基础采集不读取对话正文、工作区文件、命令正文、stdout、stderr 或截图；卡死和崩溃的原生附件按上文单独处理。
-- 公开 Issue 包含固定错误说明、操作类别、Zeus 调用位置、事件摘要、构建 SHA-256 和私有诊断入口。错误原文及日志详情只保存在私有包。
+- 公开 Issue 包含固定错误说明、操作类别、Astra 调用位置、事件摘要、构建 SHA-256 和私有诊断入口。错误原文及日志详情只保存在私有包。
 - 新现场另包含 `diagnostics.scene` 和可选的 `diagnostics.reproduction`。原生附件不受主 JSON 的 128 KiB 上限限制，单独受上述附件预算限制；公开 Issue 只提供需要维护者权限的私有附件入口。
 - Issue 创建结果未知时只查询原 Issue，避免重复建单；GitHub 搜索索引未更新时保留待确认状态。
 
@@ -59,7 +59,7 @@
 5. `diagnostics.build.sha256` 是安装包 ASAR 的原始 SHA-256，可与候选客户端产物核对；开发服务器模式会明确提示指纹未覆盖 Renderer 源码。
 6. 原生附件位于 `reports/<ID>/evidence/<SHA256>.gz`，下载后解压并核对原始 SHA-256。清单存在不等于附件已上传；主包创建 Issue 可以早于附件接收。
 7. 对卡死报告先比较 `diagnostics.scene.detectedAt`、各进程 `lastHeartbeatAt`、操作轨迹和线程采样；对崩溃报告读取 minidump / Node 诊断，并使用同版本、同系统和架构的 Electron 调试符号。转储缺失不能反推没有崩溃。
-8. Renderer 构建生成隐藏 source map，主进程沿用现有 TypeScript source map。macOS／Windows 打包完成后，自动将运行脚本、原始 `.map`、包内已有的 `zeus-source.tar.gz` 和 `manifest.json` 保存到安装包旁的 `symbols/<ASAR-SHA256>-<构建后缀>/`。清单记录平台、架构、应用／Electron 版本、脚本与 map 哈希、ASAR 指纹及最终 DMG／EXE 指纹；只生成 `.app` 时安装器列表为空。脚本必须与 ASAR 内实际内容逐字节一致；缺少主进程／preload／工作区包的 map、Renderer 完全没有 map、map 无效或归档失败都会阻止打包成功。Vite／Rolldown 没有为部分生成助手提供 map，这类 Renderer 脚本仍保存原文和指纹，并以空映射字段及 `sourceMapNote` 明确记录，不能当作有源码映射。现有安装包仍排除 `.map`，归档不写入应用，不被旧安装包清理逻辑删除。
+8. Renderer 构建生成隐藏 source map，主进程沿用现有 TypeScript source map。macOS／Windows 打包完成后，自动将运行脚本、原始 `.map`、包内已有的 `astra-source.tar.gz` 和 `manifest.json` 保存到安装包旁的 `symbols/<ASAR-SHA256>-<构建后缀>/`。清单记录平台、架构、应用／Electron 版本、脚本与 map 哈希、ASAR 指纹及最终 DMG／EXE 指纹；只生成 `.app` 时安装器列表为空。脚本必须与 ASAR 内实际内容逐字节一致；缺少主进程／preload／工作区包的 map、Renderer 完全没有 map、map 无效或归档失败都会阻止打包成功。Vite／Rolldown 没有为部分生成助手提供 map，这类 Renderer 脚本仍保存原文和指纹，并以空映射字段及 `sourceMapNote` 明确记录，不能当作有源码映射。现有安装包仍排除 `.map`，归档不写入应用，不被旧安装包清理逻辑删除。
 9. AI 或维护者按报告的 `diagnostics.build.sha256` 查找对应目录，先核对清单中的脚本与 map 哈希，再读取 source map；TypeScript map 不含原文时，从同目录源码包读取对应源文件。归档包含源码，本地保存在构建输出目录；CI 将 `dist/symbols/` 加入现有 macOS／Windows 构建附件，macOS 上传重试也保留该目录。附件沿用仓库保留期，期满后无法再从该附件取回，不能视为永久存储。公开 Release 仍只上传指定的安装器和发布清单，不上传定位目录。Electron 原生调试符号仍须按清单中的 Electron 版本、系统和架构另行取得，不能使用其他构建的文件还原位置。
 
 维护者必须有该桶 `reports/*` 的只读权限；普通用户无需授权。匿名 `/reports/<ID>` 仍只返回回执，不提供诊断下载。旧报告无法补回当时没有采集的日志。

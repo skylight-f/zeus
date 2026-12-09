@@ -8,10 +8,10 @@ import { logger, LogLevel } from './upstream/libs/log.js';
 export { translationSourceElement };
 
 /** Source-only annotation extraction excludes page-runtime UI. */
-const excludedText = '.kiss-translator-wrapper, .kiss-translator-hover-bubble, #zeus-browser-annotation-root, script, style, noscript, template';
+const excludedText = '.kiss-translator-wrapper, .kiss-translator-hover-bubble, #astra-browser-annotation-root, script, style, noscript, template';
 /** Inputs, source code and navigation are not reading paragraphs; button labels remain eligible. */
 const ignoredContent =
-  'header:not(article header), nav, footer, pre, code, math, script, style, noscript, template, textarea, input, select, option, img, svg, canvas, [hidden], [inert], [aria-hidden="true"], [contenteditable]:not([contenteditable="false"]), [translate="no"], .notranslate, #zeus-browser-annotation-root';
+  'header:not(article header), nav, footer, pre, code, math, script, style, noscript, template, textarea, input, select, option, img, svg, canvas, [hidden], [inert], [aria-hidden="true"], [contenteditable]:not([contenteditable="false"]), [translate="no"], .notranslate, #astra-browser-annotation-root';
 
 /** Prefer the upstream local site rules; remote subscription code is not loaded. */
 export function createPageTranslator(host) {
@@ -23,11 +23,11 @@ export function createPageTranslator(host) {
   };
   /** Match only static upstream rule data and discard inheritance markers. */
   const site = BUILTIN_RULES.find((rule) => rule.pattern.split(',').some((pattern) => isMatch(location.href, pattern.trim()))) ?? {};
-  /** The Zeus transport intentionally accepts plain text, not provider-specific HTML placeholders. */
+  /** The Astra transport intentionally accepts plain text, not provider-specific HTML placeholders. */
   const rule = {
     ...GLOBLA_RULE,
     ...Object.fromEntries(Object.entries(site).filter(([, value]) => value !== '*')),
-    apiSlug: 'zeus',
+    apiSlug: 'astra',
     fromLang: 'auto',
     toLang: 'zh-CN',
     transOpen: 'true',
@@ -52,7 +52,7 @@ export function createPageTranslator(host) {
     rule,
     setting: {
       uiLang: 'zh',
-      transApis: [{ apiSlug: 'zeus', apiType: 'zeus', isDisabled: false, placeholder: '{{ }}', placetag: 'i' }],
+      transApis: [{ apiSlug: 'astra', apiType: 'astra', isDisabled: false, placeholder: '{{ }}', placetag: 'i' }],
       mouseHoverSetting: { ...DEFAULT_MOUSE_HOVER_SETTING, useMouseHover: false },
       skipLangs: ['zh-CN', 'zh-TW'],
       translateVariants: false,

@@ -26,7 +26,7 @@ export interface RuntimeApiClient {
   loadRuntimeStatus: () => Promise<RuntimeStatusSnapshot>;
   loadRuntimeAdapters: () => Promise<AiRuntimeAdapterDescriptor[]>;
   checkRuntimeAdapter: (adapterId: string) => Promise<AiRuntimeAdapterStatus>;
-  /** 只检查 Zeus 当前实际使用的 Codex 稳定版更新。 */
+  /** 只检查 Astra 当前实际使用的 Codex 稳定版更新。 */
   checkCodexUpdate: () => Promise<CodexRuntimeUpdateStatus>;
   /** 只安装用户已看到并确认的受管 Codex 版本。 */
   /** 用户显式触发首次安装，等待受管程序的真实回执。 */

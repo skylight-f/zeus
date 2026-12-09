@@ -1,5 +1,5 @@
 import { CaretRightIcon as CaretRight } from '@phosphor-icons/react/dist/csr/CaretRight';
-import type { ProjectSourceEntryKind } from '@zeus/shared';
+import type { ProjectSourceEntryKind } from '@astra/shared';
 import type { ReactNode } from 'react';
 import { Button, type ButtonProps } from '../ui/Button.js';
 import { FileTypeIcon } from './FileTypeIcon.js';

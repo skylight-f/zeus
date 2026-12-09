@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
-import { canonicalCommandInputJson, CommandEnvelopeError, parseCommandEnvelope, userFacingErrorCause, type CommandEnvelope, type CommandScopeKind } from '@zeus/shared';
-import { ArtifactStore, CommandDeliveryRepository, CommandDeliveryStoreError, type ArtifactRef, type CommandDeliveryOutcome, type CommandDeliveryReceiptRecord, type CommandOutboxRecord, type ZeusDatabase } from '@zeus/storage';
+import { canonicalCommandInputJson, CommandEnvelopeError, parseCommandEnvelope, userFacingErrorCause, type CommandEnvelope, type CommandScopeKind } from '@astra/shared';
+import { ArtifactStore, CommandDeliveryRepository, CommandDeliveryStoreError, type ArtifactRef, type CommandDeliveryOutcome, type CommandDeliveryReceiptRecord, type CommandOutboxRecord, type AstraDatabase } from '@astra/storage';
 import { createCommandValidation } from './commandApplicationPrimitives.js';
-import { NetworkProxySettingsError } from '@zeus/shared';
+import { NetworkProxySettingsError } from '@astra/shared';
 
 export const settingsCommandTypes = {
   projectDatabaseSecretPut: 'settings.project_database_secret.put',
@@ -81,15 +81,15 @@ export class SettingsCommandApplicationError extends Error {
 
   constructor(
     readonly code:
-      | 'ZEUS_SETTINGS_COMMAND_INVALID'
-      | 'ZEUS_SETTINGS_COMMAND_RESULT_MISSING'
-      | 'ZEUS_SETTINGS_COMMAND_RESULT_TOO_LARGE'
-      | 'ZEUS_SETTINGS_COMMAND_OUTCOME_UNKNOWN'
-      | 'ZEUS_SETTINGS_COMMAND_EXPLICITLY_REJECTED'
+      | 'ASTRA_SETTINGS_COMMAND_INVALID'
+      | 'ASTRA_SETTINGS_COMMAND_RESULT_MISSING'
+      | 'ASTRA_SETTINGS_COMMAND_RESULT_TOO_LARGE'
+      | 'ASTRA_SETTINGS_COMMAND_OUTCOME_UNKNOWN'
+      | 'ASTRA_SETTINGS_COMMAND_EXPLICITLY_REJECTED'
       // 显式终端配置使用了宿主保留字段，保存前拒绝并指明字段名。
-      | 'ZEUS_RUNTIME_ENVIRONMENT_RESERVED'
-      | 'ZEUS_MODEL_SETUP_INVALID'
-      | 'ZEUS_TASK_BRANCH_PREFIX_INVALID',
+      | 'ASTRA_RUNTIME_ENVIRONMENT_RESERVED'
+      | 'ASTRA_MODEL_SETUP_INVALID'
+      | 'ASTRA_TASK_BRANCH_PREFIX_INVALID',
     message: string,
     readonly statusCode: 400 | 409 | 413 | 500,
     readonly recoveryRequired = false,
@@ -104,7 +104,7 @@ export class SettingsExternalOperationRejectedError extends Error {
 
   constructor(
     message: string,
-    readonly code = 'ZEUS_SETTINGS_EXTERNAL_OPERATION_REJECTED',
+    readonly code = 'ASTRA_SETTINGS_EXTERNAL_OPERATION_REJECTED',
   ) {
     super(message);
   }
@@ -125,7 +125,7 @@ export class SettingsCommandApplication {
 
   constructor(
     private readonly options: {
-      db: ZeusDatabase;
+      db: AstraDatabase;
       deliveries: CommandDeliveryRepository;
       artifacts: ArtifactStore;
       redactSensitiveText(value: string): { text: string };
@@ -201,7 +201,7 @@ export class SettingsCommandApplication {
     return this.options.artifacts.putJson({
       value: input.value,
       owner: { kind: 'settings_command_import', id: input.parsed.command.commandId, generationId: importArtifactGeneration },
-      mimeType: input.kind === 'settings' ? 'application/vnd.zeus.settings-import+json' : 'application/vnd.zeus.business-data-import+json',
+      mimeType: input.kind === 'settings' ? 'application/vnd.astra.settings-import+json' : 'application/vnd.astra.business-data-import+json',
       compression: 'gzip-v1',
       createdAt: this.options.now().toISOString(),
     });
@@ -241,7 +241,7 @@ export class SettingsCommandApplication {
       const resultArtifact = await this.options.artifacts.putJson({
         value: result,
         owner: resultOwner(input.parsed.command.commandId),
-        mimeType: 'application/vnd.zeus.settings-command-result+json',
+        mimeType: 'application/vnd.astra.settings-command-result+json',
         compression: 'gzip-v1',
         createdAt: this.options.now().toISOString(),
       });
@@ -259,7 +259,7 @@ export class SettingsCommandApplication {
       const outcome: Exclude<CommandDeliveryOutcome, 'accepted' | 'failed_before_write'> = error instanceof SettingsExternalOperationRejectedError ? 'explicitly_rejected' : 'outcome_unknown_after_write';
       this.recordFailure(preparation, outcome, error, input.sensitiveValues);
       if (outcome === 'outcome_unknown_after_write') throw outcomeUnknown(error, this.options.redactSensitiveText, input.sensitiveValues);
-      throw new SettingsCommandApplicationError('ZEUS_SETTINGS_COMMAND_EXPLICITLY_REJECTED', boundedErrorMessage(error instanceof Error ? error.message : String(error), this.options.redactSensitiveText, input.sensitiveValues), 409);
+      throw new SettingsCommandApplicationError('ASTRA_SETTINGS_COMMAND_EXPLICITLY_REJECTED', boundedErrorMessage(error instanceof Error ? error.message : String(error), this.options.redactSensitiveText, input.sensitiveValues), 409);
     }
   }
 
@@ -276,7 +276,7 @@ export class SettingsCommandApplication {
       });
       return { state: 'prepared', parsed: input.parsed, outbox: delivery.outbox };
     } catch (error) {
-      if (!isCommandDeliveryError(error) || error.code !== 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED') throw error;
+      if (!isCommandDeliveryError(error) || error.code !== 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED') throw error;
       const latest = this.options.deliveries.get(input.parsed.command.commandId)?.attempts.at(-1);
       if (!latest?.receipt || latest.outcome !== 'accepted') throw error;
       return { state: 'accepted_replay', parsed: input.parsed, outbox: latest, receipt: latest.receipt };
@@ -338,10 +338,10 @@ export function settingsCommandHttpError(error: unknown, redactSensitiveText: (v
   }
   if (error instanceof CommandEnvelopeError) return { statusCode: 400, body: { error: error.code, message: boundedErrorMessage(error.message, redactSensitiveText), details: error.details } };
   if (isCommandDeliveryError(error)) {
-    const recoveryRequired = error.code === 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED';
+    const recoveryRequired = error.code === 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED';
     return { statusCode: recoveryRequired ? 409 : 400, body: { error: error.code, message: boundedErrorMessage(error.message, redactSensitiveText), cause: userFacingErrorCause(error).cause, recoveryRequired } };
   }
-  return { statusCode: 500, body: { error: 'ZEUS_SETTINGS_COMMAND_FAILED', message: boundedErrorMessage(error instanceof Error ? error.message : String(error), redactSensitiveText) } };
+  return { statusCode: 500, body: { error: 'ASTRA_SETTINGS_COMMAND_FAILED', message: boundedErrorMessage(error instanceof Error ? error.message : String(error), redactSensitiveText) } };
 }
 
 function acceptedEvidence(parsed: ParsedSettingsCommand<object>, externalOperationId: string | null, artifact: ArtifactRef): Record<string, unknown> {
@@ -371,7 +371,7 @@ function readInlineResult<TResult>(receipt: CommandDeliveryReceiptRecord, comman
 
 function assertJsonBudget(value: unknown, maximumBytes: number, label: string): void {
   const serialized = JSON.stringify(value);
-  if (serialized === undefined || Buffer.byteLength(serialized, 'utf8') > maximumBytes) throw new SettingsCommandApplicationError('ZEUS_SETTINGS_COMMAND_RESULT_TOO_LARGE', `${label} exceeds the ${maximumBytes}-byte budget.`, 413);
+  if (serialized === undefined || Buffer.byteLength(serialized, 'utf8') > maximumBytes) throw new SettingsCommandApplicationError('ASTRA_SETTINGS_COMMAND_RESULT_TOO_LARGE', `${label} exceeds the ${maximumBytes}-byte budget.`, 413);
 }
 
 const { requireRecord, assertExactKeys, boundedIdentity, validSha256 } = createCommandValidation(invalidCommand);
@@ -385,16 +385,16 @@ function serializeError(error: unknown, redactSensitiveText: (value: string) => 
 }
 
 function invalidCommand(message: string): SettingsCommandApplicationError {
-  return new SettingsCommandApplicationError('ZEUS_SETTINGS_COMMAND_INVALID', message, 400);
+  return new SettingsCommandApplicationError('ASTRA_SETTINGS_COMMAND_INVALID', message, 400);
 }
 
 function missingResult(commandId: string): SettingsCommandApplicationError {
-  return new SettingsCommandApplicationError('ZEUS_SETTINGS_COMMAND_RESULT_MISSING', `Accepted Settings command ${commandId} is missing its immutable result.`, 500);
+  return new SettingsCommandApplicationError('ASTRA_SETTINGS_COMMAND_RESULT_MISSING', `Accepted Settings command ${commandId} is missing its immutable result.`, 500);
 }
 
 function outcomeUnknown(cause: unknown, redactSensitiveText: (value: string) => { text: string }, sensitiveValues: readonly string[] = []): SettingsCommandApplicationError {
   const detail = boundedErrorMessage(cause instanceof Error ? cause.message : String(cause), redactSensitiveText, sensitiveValues);
-  return new SettingsCommandApplicationError('ZEUS_SETTINGS_COMMAND_OUTCOME_UNKNOWN', `Settings command result is unknown after write started: ${detail}`, 409, true);
+  return new SettingsCommandApplicationError('ASTRA_SETTINGS_COMMAND_OUTCOME_UNKNOWN', `Settings command result is unknown after write started: ${detail}`, 409, true);
 }
 
 function boundedErrorMessage(value: string, redactSensitiveText: (value: string) => { text: string }, sensitiveValues: readonly string[] = []): string {
@@ -413,9 +413,9 @@ function boundedScalar(value: string | number): string | number {
 }
 
 function isCommandDeliveryError(error: unknown): error is CommandDeliveryStoreError {
-  return Boolean(error) && typeof error === 'object' && typeof (error as { code?: unknown }).code === 'string' && (error as { code: string }).code.startsWith('ZEUS_COMMAND_DELIVERY_');
+  return Boolean(error) && typeof error === 'object' && typeof (error as { code?: unknown }).code === 'string' && (error as { code: string }).code.startsWith('ASTRA_COMMAND_DELIVERY_');
 }
 
 function isReceiptConflict(error: unknown): boolean {
-  return isCommandDeliveryError(error) && error.code === 'ZEUS_COMMAND_DELIVERY_RECEIPT_CONFLICT';
+  return isCommandDeliveryError(error) && error.code === 'ASTRA_COMMAND_DELIVERY_RECEIPT_CONFLICT';
 }

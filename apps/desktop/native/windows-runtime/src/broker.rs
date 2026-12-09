@@ -86,15 +86,15 @@ impl Instance {
         Ok(instance)
     }
     /// 固定前缀和摘要不会出现命令行或 SCM 名称注入。
-    fn service(&self) -> String { format!("ZeusRuntimeBroker.{}", self.id) }
+    fn service(&self) -> String { format!("AstraRuntimeBroker.{}", self.id) }
     /// 管道以实例身份隔离，不允许其他数据根串用登记。
-    fn pipe(&self) -> Result<Vec<u16>> { wide(format!(r"\\.\pipe\Zeus.RuntimeBroker.{}", self.id)) }
+    fn pipe(&self) -> Result<Vec<u16>> { wide(format!(r"\\.\pipe\Astra.RuntimeBroker.{}", self.id)) }
     /// 二进制目录只允许系统和管理员写，注册用户只读执行。
-    fn binary_directory(&self) -> Result<PathBuf> { Ok(known_folder(&FOLDERID_ProgramFiles)?.join("ZeusRuntimeBroker").join(&self.id)) }
+    fn binary_directory(&self) -> Result<PathBuf> { Ok(known_folder(&FOLDERID_ProgramFiles)?.join("AstraRuntimeBroker").join(&self.id)) }
     /// 服务端日志和配置不向普通用户开放。
-    fn data_directory(&self) -> Result<PathBuf> { Ok(known_folder(&FOLDERID_ProgramData)?.join("ZeusRuntimeBroker").join(&self.id)) }
+    fn data_directory(&self) -> Result<PathBuf> { Ok(known_folder(&FOLDERID_ProgramData)?.join("AstraRuntimeBroker").join(&self.id)) }
     /// 服务只运行自己的固定组件，不允许请求提供可执行文件。
-    fn executable(&self) -> Result<PathBuf> { Ok(self.binary_directory()?.join("ZeusWindowsRuntime.exe")) }
+    fn executable(&self) -> Result<PathBuf> { Ok(self.binary_directory()?.join("AstraWindowsRuntime.exe")) }
     /// SCM 命令行只包含受保护的固定路径和纯十六进制摘要。
     fn command(&self) -> Result<String> { Ok(format!("\"{}\" broker-service {}", self.executable()?.display(), self.id)) }
 }
@@ -451,8 +451,8 @@ fn publish(path: &Path, bytes: &[u8]) -> Result<()> {
 /// 固定服务安装/升级只在 UAC 后运行；不接受其他可执行文件、命令或配置。
 fn install(instance: &Instance) -> Result<()> {
     enable_privileges()?;
-    let binary_parent = known_folder(&FOLDERID_ProgramFiles)?.join("ZeusRuntimeBroker");
-    let data_parent = known_folder(&FOLDERID_ProgramData)?.join("ZeusRuntimeBroker");
+    let binary_parent = known_folder(&FOLDERID_ProgramFiles)?.join("AstraRuntimeBroker");
+    let data_parent = known_folder(&FOLDERID_ProgramData)?.join("AstraRuntimeBroker");
     secure_directory(&binary_parent, Some("S-1-5-32-545"))?;
     secure_directory(&data_parent, None)?;
     secure_directory(&instance.binary_directory()?, Some(&instance.user))?;
@@ -483,7 +483,7 @@ fn install(instance: &Instance) -> Result<()> {
     let service = if let Some(service) = existing { service } else {
         unsafe {
             let manager = service_handle(OpenSCManagerW(null(), null(), SC_MANAGER_CREATE_SERVICE))?;
-            service_handle(CreateServiceW(manager.0, wide(instance.service())?.as_ptr(), wide(format!("Zeus runtime journal ({})", &instance.id[..12]))?.as_ptr(), SERVICE_ALL_ACCESS, SERVICE_WIN32_OWN_PROCESS, SERVICE_DEMAND_START, SERVICE_ERROR_NORMAL, wide(instance.command()?)?.as_ptr(), null(), null_mut(), null(), null(), null()))?
+            service_handle(CreateServiceW(manager.0, wide(instance.service())?.as_ptr(), wide(format!("Astra runtime journal ({})", &instance.id[..12]))?.as_ptr(), SERVICE_ALL_ACCESS, SERVICE_WIN32_OWN_PROCESS, SERVICE_DEMAND_START, SERVICE_ERROR_NORMAL, wide(instance.command()?)?.as_ptr(), null(), null_mut(), null(), null(), null()))?
         }
     };
     unsafe {
@@ -566,7 +566,7 @@ pub fn entry(action: &str) -> Result<()> {
     if std::env::args().nth(3).is_some() { return Err("系统服务入口不接收额外参数".into()); }
     if action == "broker-service" {
         if argument.len() != 64 || !argument.bytes().all(|byte| byte.is_ascii_hexdigit()) || current_user_sid()? != "S-1-5-18" { return Err("系统服务启动身份无效".into()); }
-        let path = known_folder(&FOLDERID_ProgramData)?.join("ZeusRuntimeBroker").join(&argument).join("instance.json");
+        let path = known_folder(&FOLDERID_ProgramData)?.join("AstraRuntimeBroker").join(&argument).join("instance.json");
         let mut bytes = Vec::new(); locked_file(&path)?.take(MESSAGE_LIMIT as u64 + 1).read_to_end(&mut bytes)?;
         if bytes.len() > MESSAGE_LIMIT { return Err("系统服务配置过大".into()); }
         let instance: Instance = serde_json::from_slice(&bytes)?;

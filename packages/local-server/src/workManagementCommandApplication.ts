@@ -1,7 +1,7 @@
-import { userFacingErrorCause, type UserFacingErrorCause } from '@zeus/shared';
+import { userFacingErrorCause, type UserFacingErrorCause } from '@astra/shared';
 import { createHash } from 'node:crypto';
-import { canonicalCommandInputJson, CommandEnvelopeError, commandEnvelopeSchemaGeneration, parseCommandEnvelope, type CommandEnvelope, type CommandScopeKind } from '@zeus/shared';
-import { CommandDeliveryRepository, CommandDeliveryStoreError, type CommandDeliveryOutcome, type CommandDeliveryReceiptRecord, type CommandOutboxRecord, type ZeusDatabase } from '@zeus/storage';
+import { canonicalCommandInputJson, CommandEnvelopeError, commandEnvelopeSchemaGeneration, parseCommandEnvelope, type CommandEnvelope, type CommandScopeKind } from '@astra/shared';
+import { CommandDeliveryRepository, CommandDeliveryStoreError, type CommandDeliveryOutcome, type CommandDeliveryReceiptRecord, type CommandOutboxRecord, type AstraDatabase } from '@astra/storage';
 import { createCommandValidation } from './commandApplicationPrimitives.js';
 
 export const workManagementCommandTypes = {
@@ -161,7 +161,7 @@ export class WorkManagementCommandApplicationError extends Error {
   readonly name = 'WorkManagementCommandApplicationError';
 
   constructor(
-    readonly code: 'ZEUS_WORK_MANAGEMENT_COMMAND_INVALID' | 'ZEUS_WORK_MANAGEMENT_RESULT_MISSING',
+    readonly code: 'ASTRA_WORK_MANAGEMENT_COMMAND_INVALID' | 'ASTRA_WORK_MANAGEMENT_RESULT_MISSING',
     message: string,
     readonly statusCode: 400 | 409 | 500,
   ) {
@@ -178,7 +178,7 @@ export class WorkManagementCommandApplication {
 
   constructor(
     private readonly options: {
-      db: ZeusDatabase;
+      db: AstraDatabase;
       deliveries: CommandDeliveryRepository;
       redactSensitiveText(value: string): { text: string };
       now(): Date;
@@ -470,7 +470,7 @@ export class WorkManagementCommandApplication {
       });
       return { state: 'prepared', parsed: input.parsed, outbox: delivery.outbox };
     } catch (error) {
-      if (!isCommandDeliveryStoreError(error) || error.code !== 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED') throw error;
+      if (!isCommandDeliveryStoreError(error) || error.code !== 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED') throw error;
       const latest = this.options.deliveries.get(input.parsed.command.commandId)?.attempts.at(-1);
       if (!latest?.receipt || latest.outcome !== 'accepted') throw error;
       return { state: 'accepted_replay', parsed: input.parsed, outbox: latest, result: readWorkManagementResult<TResult>(latest.receipt, input.parsed.command.commandType) };
@@ -550,7 +550,7 @@ function boundedTaskStatus(value: string): string {
 function boundedReplayResult<TResult>(result: TResult, commandId: string): TResult {
   const json = JSON.stringify(result);
   if (json === undefined || Buffer.byteLength(json, 'utf8') > maximumReplayResultBytes) {
-    throw new WorkManagementCommandApplicationError('ZEUS_WORK_MANAGEMENT_RESULT_MISSING', `Work-management command ${commandId} result exceeds the bounded inline replay budget; use an ArtifactRef.`, 500);
+    throw new WorkManagementCommandApplicationError('ASTRA_WORK_MANAGEMENT_RESULT_MISSING', `Work-management command ${commandId} result exceeds the bounded inline replay budget; use an ArtifactRef.`, 500);
   }
   return JSON.parse(json) as TResult;
 }
@@ -578,27 +578,27 @@ function boundedScalar(value: string | number): string | number {
 }
 
 function invalidCommand(message: string): WorkManagementCommandApplicationError {
-  return new WorkManagementCommandApplicationError('ZEUS_WORK_MANAGEMENT_COMMAND_INVALID', message, 400);
+  return new WorkManagementCommandApplicationError('ASTRA_WORK_MANAGEMENT_COMMAND_INVALID', message, 400);
 }
 
 function missingResult(commandId: string): WorkManagementCommandApplicationError {
-  return new WorkManagementCommandApplicationError('ZEUS_WORK_MANAGEMENT_RESULT_MISSING', `Accepted work-management command ${commandId} is missing its immutable result.`, 500);
+  return new WorkManagementCommandApplicationError('ASTRA_WORK_MANAGEMENT_RESULT_MISSING', `Accepted work-management command ${commandId} is missing its immutable result.`, 500);
 }
 
 function isCommandDeliveryStoreError(error: unknown): error is CommandDeliveryStoreError {
-  return Boolean(error) && typeof error === 'object' && typeof (error as { code?: unknown }).code === 'string' && (error as { code: string }).code.startsWith('ZEUS_COMMAND_DELIVERY_');
+  return Boolean(error) && typeof error === 'object' && typeof (error as { code?: unknown }).code === 'string' && (error as { code: string }).code.startsWith('ASTRA_COMMAND_DELIVERY_');
 }
 
 function isReceiptConflict(error: unknown): boolean {
-  return isCommandDeliveryStoreError(error) && error.code === 'ZEUS_COMMAND_DELIVERY_RECEIPT_CONFLICT';
+  return isCommandDeliveryStoreError(error) && error.code === 'ASTRA_COMMAND_DELIVERY_RECEIPT_CONFLICT';
 }
 
 export function workManagementCommandHttpError(error: unknown): { statusCode: number; payload: { error: string; message: string; recoveryRequired?: true; cause?: UserFacingErrorCause } } | null {
   if (error instanceof WorkManagementCommandApplicationError) return { statusCode: error.statusCode, payload: { error: error.code, message: error.message } };
   if (error instanceof CommandEnvelopeError) return { statusCode: 400, payload: { error: error.code, message: error.message } };
   if (!isCommandDeliveryStoreError(error)) return null;
-  const recoveryRequired = error.code === 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED';
-  const statusCode = error.code === 'ZEUS_COMMAND_DELIVERY_NOT_FOUND' ? 404 : error.code === 'ZEUS_COMMAND_DELIVERY_INVALID_ARGUMENT' ? 400 : error.code === 'ZEUS_COMMAND_DELIVERY_SCHEMA_CONFLICT' ? 500 : 409;
+  const recoveryRequired = error.code === 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED';
+  const statusCode = error.code === 'ASTRA_COMMAND_DELIVERY_NOT_FOUND' ? 404 : error.code === 'ASTRA_COMMAND_DELIVERY_INVALID_ARGUMENT' ? 400 : error.code === 'ASTRA_COMMAND_DELIVERY_SCHEMA_CONFLICT' ? 500 : 409;
   return { statusCode, payload: { error: error.code, message: error.message, cause: userFacingErrorCause(error).cause, ...(recoveryRequired ? { recoveryRequired: true as const } : {}) } };
 }
 

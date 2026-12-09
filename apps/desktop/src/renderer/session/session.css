@@ -44,7 +44,7 @@
 }
 /* 无图和加载失败时为操作保留空间，说明文字不与按钮重叠。 */
 .session-computer-preview-image > p {
-  background: light-dark(color-mix(in srgb, var(--session-text) 3%, var(--session-canvas)), var(--zeus-dark-surface));
+  background: light-dark(color-mix(in srgb, var(--session-text) 3%, var(--session-canvas)), var(--astra-dark-surface));
   border-radius: inherit;
   min-block-size: 104px;
   margin: 0;
@@ -189,8 +189,8 @@
 }
 /* 环境卡使用细边框，屏幕画面在卡片边界外独立展示。 */
 .session-codex-parity-v1 .session-quick-actions-card {
-  background: var(--zeus-popover-bg, var(--session-control));
-  border: 1px solid var(--zeus-card-border, var(--session-line));
+  background: var(--astra-popover-bg, var(--session-control));
+  border: 1px solid var(--astra-card-border, var(--session-line));
   border-radius: 18px;
   box-sizing: border-box;
   box-shadow: none;
@@ -202,14 +202,14 @@
   z-index: 80;
 }
 
-.session-codex-parity-v1 .session-quick-actions-card[data-sources-expanded='true'] > [data-zeus-primitive='collapsible'] > div {
+.session-codex-parity-v1 .session-quick-actions-card[data-sources-expanded='true'] > [data-astra-primitive='collapsible'] > div {
   display: flex;
   flex-direction: column;
   overflow-y: hidden;
 }
 
-.session-codex-parity-v1 .session-quick-actions-card[data-sources-expanded='true'] > [data-zeus-primitive='collapsible'] > div > header,
-.session-codex-parity-v1 .session-quick-actions-card[data-sources-expanded='true'] > [data-zeus-primitive='collapsible'] > div > .session-quick-actions-list,
+.session-codex-parity-v1 .session-quick-actions-card[data-sources-expanded='true'] > [data-astra-primitive='collapsible'] > div > header,
+.session-codex-parity-v1 .session-quick-actions-card[data-sources-expanded='true'] > [data-astra-primitive='collapsible'] > div > .session-quick-actions-list,
 .session-codex-parity-v1 .session-quick-actions-card[data-sources-expanded='true'] .session-quick-actions-sources > header,
 .session-codex-parity-v1 .session-quick-actions-card[data-sources-expanded='true'] .session-quick-actions-view-all {
   flex: 0 0 auto;
@@ -237,7 +237,7 @@
   overflow: clip;
   pointer-events: none;
   position: relative;
-  transition: flex-basis 180ms var(--zeus-motion-ease-out);
+  transition: flex-basis 180ms var(--astra-motion-ease-out);
   z-index: 30;
 }
 
@@ -245,19 +245,19 @@
   flex-basis: 332px;
 }
 
-.session-codex-parity-v1 .session-quick-actions-card > [data-zeus-primitive='collapsible'] > div > header,
+.session-codex-parity-v1 .session-quick-actions-card > [data-astra-primitive='collapsible'] > div > header,
 .session-codex-parity-v1 .session-quick-actions-sources > header {
   align-items: center;
   display: flex;
   justify-content: space-between;
 }
 
-.session-codex-parity-v1 .session-quick-actions-card > [data-zeus-primitive='collapsible'] > div > header {
+.session-codex-parity-v1 .session-quick-actions-card > [data-astra-primitive='collapsible'] > div > header {
   min-block-size: 32px;
   padding: 0 2px 6px;
 }
 
-.session-codex-parity-v1 .session-quick-actions-card > [data-zeus-primitive='collapsible'] > div > header > strong,
+.session-codex-parity-v1 .session-quick-actions-card > [data-astra-primitive='collapsible'] > div > header > strong,
 .session-codex-parity-v1 .session-quick-actions-sources > header > strong {
   font-size: 13px;
   font-weight: 640;
@@ -352,7 +352,7 @@
   object-fit: contain;
 }
 
-.session-codex-parity-v1 .session-working-directory-launcher .session-working-directory-apps[data-control-size] > .zeus-select-trigger {
+.session-codex-parity-v1 .session-working-directory-launcher .session-working-directory-apps[data-control-size] > .astra-select-trigger {
   background: transparent;
   block-size: 100%;
   border: 0;
@@ -368,12 +368,12 @@
 
 /* 悬停与展开由整行着色，子按钮只在键盘焦点时显示各自的轮廓。 */
 .session-codex-parity-v1 .session-working-directory-launcher button.session-working-directory-open:hover:not(:disabled):not([aria-disabled='true']),
-.session-codex-parity-v1 .session-working-directory-launcher .session-working-directory-apps[data-control-size] > .zeus-select-trigger:is(:hover, [aria-expanded='true']) {
+.session-codex-parity-v1 .session-working-directory-launcher .session-working-directory-apps[data-control-size] > .astra-select-trigger:is(:hover, [aria-expanded='true']) {
   background: transparent;
 }
 
-.session-codex-parity-v1 .session-working-directory-launcher :is(.session-working-directory-open, .session-working-directory-apps[data-control-size] > .zeus-select-trigger):focus-visible {
-  outline: 2px solid var(--zeus-brand-text);
+.session-codex-parity-v1 .session-working-directory-launcher :is(.session-working-directory-open, .session-working-directory-apps[data-control-size] > .astra-select-trigger):focus-visible {
+  outline: 2px solid var(--astra-brand-text);
   outline-offset: -2px;
 }
 
@@ -613,11 +613,11 @@
 }
 
 .macos-ai-app .session-code-review-modal {
-  background: var(--zeus-product-panel);
-  border: 1px solid var(--zeus-product-line);
+  background: var(--astra-product-panel);
+  border: 1px solid var(--astra-product-line);
   border-radius: 16px;
   box-shadow: 0 24px 64px oklch(20% 0.01 255 / 0.25);
-  color: var(--zeus-product-text);
+  color: var(--astra-product-text);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   inline-size: min(620px, calc(100vw - 40px));
@@ -631,7 +631,7 @@
   display: flex;
   gap: 12px;
   justify-content: space-between;
-  padding-inline: var(--zeus-solid-surface-edge);
+  padding-inline: var(--astra-solid-surface-edge);
 }
 
 .macos-ai-app .session-code-review-modal > header {
@@ -651,14 +651,14 @@
 .macos-ai-app .session-code-review-modal > footer small,
 .macos-ai-app .session-code-review-tier-note,
 .macos-ai-app .session-code-review-message {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
 }
 
 .macos-ai-app .session-code-review-modal > header > button {
   background: transparent;
   border: 0;
   border-radius: 8px;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 20px;
   inline-size: 30px;
   min-block-size: 30px;
@@ -666,8 +666,8 @@
 }
 
 .macos-ai-app .session-code-review-modal > header > button:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--zeus-control-bg-hover);
-  color: var(--zeus-product-text);
+  background: var(--astra-control-bg-hover);
+  color: var(--astra-product-text);
 }
 
 .macos-ai-app .session-code-review-body {
@@ -676,11 +676,11 @@
   min-block-size: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  padding: 12px var(--zeus-solid-surface-edge);
+  padding: 12px var(--astra-solid-surface-edge);
 }
 
 .macos-ai-app .session-code-review-scope {
-  background: var(--zeus-product-panel-muted);
+  background: var(--astra-product-panel-muted);
   border: 0;
   border-radius: 12px;
   display: grid;
@@ -696,7 +696,7 @@
 .macos-ai-app .session-code-review-scope > span small,
 .macos-ai-app .session-code-review-scope dt,
 .macos-ai-app .session-code-review-scope > p {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
 }
 
 .macos-ai-app .session-code-review-scope dl {
@@ -739,7 +739,7 @@
 }
 
 .macos-ai-app .session-code-review-config > label {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   display: grid;
   font-size: 12px;
   gap: 6px;
@@ -747,7 +747,7 @@
 }
 
 .macos-ai-app .session-code-review-error {
-  color: var(--zeus-product-danger, rgb(148 55 55));
+  color: var(--astra-product-danger, rgb(148 55 55));
 }
 
 .macos-ai-app .session-code-review-modal > footer > span {
@@ -771,7 +771,7 @@
 }
 
 /* ZEUS-0215：会话标题状态复用任务状态下拉，颜色和选项继续来自项目配置。 */
-.session-codex-parity-v1 .session-thread-task-status.zeus-select,
+.session-codex-parity-v1 .session-thread-task-status.astra-select,
 .session-codex-parity-v1 .session-thread-task-status.task-status-chip {
   flex: 0 0 auto;
   inline-size: auto;
@@ -783,7 +783,7 @@
 }
 
 /* 标题栏是紧凑工具区，不继承表单下拉填满容器的宽度。 */
-.session-codex-parity-v1 .session-thread-task-status.zeus-select > .zeus-select-trigger {
+.session-codex-parity-v1 .session-thread-task-status.astra-select > .astra-select-trigger {
   inline-size: auto;
   min-inline-size: 0;
 }
@@ -926,9 +926,9 @@
   min-inline-size: 0;
   overflow: hidden;
   transition:
-    grid-template-rows var(--zeus-motion-duration-layer-exit) var(--zeus-motion-ease-out),
-    opacity var(--zeus-motion-duration-layer-exit) var(--zeus-motion-ease-out),
-    translate var(--zeus-motion-duration-layer-exit) var(--zeus-motion-ease-out);
+    grid-template-rows var(--astra-motion-duration-layer-exit) var(--astra-motion-ease-out),
+    opacity var(--astra-motion-duration-layer-exit) var(--astra-motion-ease-out),
+    translate var(--astra-motion-duration-layer-exit) var(--astra-motion-ease-out);
 }
 
 /* 最后一条触发退出时即收起队列，回退时从当前高度反向展开。 */
@@ -949,8 +949,8 @@
 
 /* 编辑态只在队列外沿标明焦点，避免表单和正文叠加多层输入边框。 */
 .session-codex-parity-v1 .session-queued-messages:has(.session-queued-message-editor textarea:focus-visible) {
-  border-color: var(--zeus-field-focus-line);
-  box-shadow: var(--zeus-field-focus);
+  border-color: var(--astra-field-focus-line);
+  box-shadow: var(--astra-field-focus);
 }
 
 .session-codex-parity-v1 .session-queued-messages-header {
@@ -991,8 +991,8 @@
   grid-template-rows: 1fr;
   min-inline-size: 0;
   transition:
-    grid-template-rows var(--zeus-motion-duration-layer-exit) var(--zeus-motion-ease-out),
-    opacity var(--zeus-motion-duration-layer-exit) var(--zeus-motion-ease-out);
+    grid-template-rows var(--astra-motion-duration-layer-exit) var(--astra-motion-ease-out),
+    opacity var(--astra-motion-duration-layer-exit) var(--astra-motion-ease-out);
 }
 
 .session-codex-parity-v1 .session-queued-messages > ol > li[data-queue-exiting='true'] {
@@ -1013,7 +1013,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   min-inline-size: 0;
   padding: 7px 8px 7px 10px;
-  transition: padding-block var(--zeus-motion-duration-layer-exit) var(--zeus-motion-ease-out);
+  transition: padding-block var(--astra-motion-duration-layer-exit) var(--astra-motion-ease-out);
 }
 
 .session-codex-parity-v1 .session-queued-message[data-editing='true'] {
@@ -1158,14 +1158,14 @@
   display: inline-flex;
   justify-content: center;
   transition:
-    background-color var(--zeus-button-motion),
-    color var(--zeus-button-motion);
+    background-color var(--astra-button-motion),
+    color var(--astra-button-motion);
 }
 
 .session-codex-parity-v1 .session-queued-message-actions button > svg {
   block-size: 15px;
   inline-size: 15px;
-  transition: scale var(--zeus-button-motion);
+  transition: scale var(--astra-button-motion);
 }
 
 /* 按压只改变图标，按钮热区保持原尺寸。 */
@@ -1220,7 +1220,7 @@
 
 .session-codex-parity-v1 .session-queued-message-editor {
   /* 外层队列已提供边界；表单仅负责附件、正文和操作的排布。 */
-  animation: zeus-object-enter var(--zeus-motion-duration-object) var(--zeus-motion-ease-out) both;
+  animation: astra-object-enter var(--astra-motion-duration-object) var(--astra-motion-ease-out) both;
   background: transparent;
   border: 0;
   border-radius: 0;
@@ -1309,7 +1309,7 @@
 }
 
 .session-codex-parity-v1 .session-queued-message-editor .session-queued-message-editor-save {
-  background: var(--zeus-brand-primary);
+  background: var(--astra-brand-primary);
   color: white;
   font-weight: 620;
   padding-inline: 14px;
@@ -1317,22 +1317,22 @@
 
 .session-codex-parity-v1 .session-queued-message-editor .session-queued-message-editor-save:hover:not(:disabled),
 .session-codex-parity-v1 .session-queued-message-editor .session-queued-message-editor-save:focus-visible:not(:disabled) {
-  background: var(--zeus-interaction-primary-hover);
+  background: var(--astra-interaction-primary-hover);
   color: white;
 }
 
 .session-codex-parity-v1 .session-queued-message-editor .session-queued-message-editor-save:active:not(:disabled) {
-  background: var(--zeus-interaction-primary-pressed);
+  background: var(--astra-interaction-primary-pressed);
 }
 
 .session-codex-parity-v1 .session-queued-message-editor .session-queued-message-editor-save:focus-visible {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--zeus-brand-primary) 20%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--astra-brand-primary) 20%, transparent);
   outline: 0;
 }
 
 .session-codex-parity-v1 .session-queued-message-editor .session-queued-message-editor-save:disabled {
-  background: color-mix(in srgb, var(--zeus-brand-primary) 14%, var(--session-canvas));
-  color: color-mix(in srgb, var(--zeus-brand-primary) 58%, var(--session-text-muted));
+  background: color-mix(in srgb, var(--astra-brand-primary) 14%, var(--session-canvas));
+  color: color-mix(in srgb, var(--astra-brand-primary) 58%, var(--session-text-muted));
 }
 
 .session-codex-parity-v1 .session-queued-message-error {
@@ -1346,7 +1346,7 @@
   background: color-mix(in srgb, var(--session-accent) 12%, transparent);
   border: 1px solid color-mix(in srgb, var(--session-accent) 26%, transparent);
   border-radius: 999px;
-  color: var(--zeus-brand-text);
+  color: var(--astra-brand-text);
   padding: 2px 8px;
 }
 
@@ -1412,7 +1412,7 @@
   background: transparent;
   border: 0;
   border-radius: 5px;
-  color: var(--zeus-brand-text);
+  color: var(--astra-brand-text);
   display: inline-flex;
   font: inherit;
   font-size: 12px;
@@ -1692,7 +1692,7 @@
 
 /* 鼠标悬停与键盘焦点保持可见，避免弱化边框后难以辨认可操作区域。 */
 .session-codex-parity-v1 .session-async-question .session-message-delivery-actions button:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--zeus-interaction-hover);
+  background: var(--astra-interaction-hover);
 }
 
 .session-codex-parity-v1 .session-async-question .session-message-delivery-actions button:focus-visible {
@@ -1831,10 +1831,10 @@
 }
 
 .session-goal-status-dot.is-active {
-  background: var(--zeus-brand-primary);
+  background: var(--astra-brand-primary);
 }
 .session-goal-status-dot.is-complete {
-  background: var(--zeus-brand-primary);
+  background: var(--astra-brand-primary);
 }
 .session-goal-status-dot.is-blocked,
 .session-goal-status-dot.is-usageLimited,
@@ -1853,7 +1853,7 @@
 .session-goal-rail-copy strong {
   flex: 0 0 auto;
   font-size: 12px;
-  color: var(--zeus-product-text);
+  color: var(--astra-product-text);
 }
 .session-goal-rail-copy span {
   overflow: hidden;
@@ -1865,7 +1865,7 @@
   flex-shrink: 0;
   font-size: 11px;
   white-space: nowrap;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
 }
 
 .session-goal-portal-root {
@@ -1879,7 +1879,7 @@
 .session-goal-panel {
   box-sizing: border-box;
   width: min(520px, calc(100vw - 32px));
-  color: var(--zeus-product-text);
+  color: var(--astra-product-text);
   font-size: 13px;
   max-height: min(760px, calc(100vh - 40px));
   overflow: auto;
@@ -1909,25 +1909,25 @@
   padding: 4px 9px;
   border-radius: 999px;
   font-size: 12px;
-  background: var(--zeus-product-panel-muted);
+  background: var(--astra-product-panel-muted);
 }
 .session-goal-status.is-active {
-  color: var(--zeus-brand-text);
-  background: color-mix(in srgb, var(--zeus-brand-primary) 12%, transparent);
+  color: var(--astra-brand-text);
+  background: color-mix(in srgb, var(--astra-brand-primary) 12%, transparent);
 }
 .session-goal-status.is-complete {
-  color: var(--zeus-brand-text);
-  background: color-mix(in srgb, var(--zeus-brand-primary) 12%, transparent);
+  color: var(--astra-brand-text);
+  background: color-mix(in srgb, var(--astra-brand-primary) 12%, transparent);
 }
 /* 受阻与额度限制使用提示色，和运行中的品牌色区分。 */
 .session-goal-status:is(.is-blocked, .is-usageLimited, .is-budgetLimited) {
-  color: var(--zeus-product-text);
-  background: var(--zeus-warning-bg);
+  color: var(--astra-product-text);
+  background: var(--astra-warning-bg);
 }
 .session-goal-description {
   margin: 14px 0 18px;
   line-height: 1.55;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
 }
 
 .session-goal-objective-field {
@@ -1940,10 +1940,10 @@
   min-height: 96px;
   resize: vertical;
   padding: 12px;
-  border: 1px solid var(--zeus-product-line);
+  border: 1px solid var(--astra-product-line);
   border-radius: 8px;
-  background: var(--zeus-product-panel-muted);
-  color: var(--zeus-product-text);
+  background: var(--astra-product-panel-muted);
+  color: var(--astra-product-text);
   font: inherit;
   font-size: 13px;
   font-weight: 400;
@@ -1952,7 +1952,7 @@
 .session-goal-objective-field small {
   justify-self: end;
   font-weight: 400;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
 }
 
 .session-goal-metrics {
@@ -1973,12 +1973,12 @@
 }
 .session-goal-metrics dt {
   font-size: 11px;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
 }
 .session-goal-metrics dd {
   margin: 4px 0 0;
   font-size: 13px;
-  color: var(--zeus-product-text);
+  color: var(--astra-product-text);
 }
 
 .session-goal-timeline {
@@ -2004,10 +2004,10 @@
 .session-goal-timeline time {
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
 }
 .session-goal-error {
-  color: var(--zeus-control-danger-text);
+  color: var(--astra-control-danger-text);
   font-size: 12px;
 }
 .session-goal-clear-confirm {
@@ -2026,7 +2026,7 @@
 .session-goal-clear-confirm p {
   font-size: 12px;
   line-height: 1.5;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
 }
 /* 删除目标与普通操作分开，操作状态交给公共按钮组件。 */
 .session-goal-panel-actions {
@@ -2039,7 +2039,7 @@
   margin-inline-end: auto;
 }
 .session-goal-objective-field small.is-invalid {
-  color: var(--zeus-control-danger-text);
+  color: var(--astra-control-danger-text);
 }
 
 @media (max-width: 720px) {
@@ -2084,7 +2084,7 @@
 }
 
 /* 会话标记相对所选文字偏移；浏览器批注按页面坐标独立定位。 */
-.macos-ai-app.zeus-shell .session-response-annotation-marker {
+.macos-ai-app.astra-shell .session-response-annotation-marker {
   transform: translate(5px, -5px);
 }
 
@@ -2173,7 +2173,7 @@
   border: 1px solid var(--session-line);
   border-radius: 12px;
   bottom: calc(100% + 6px);
-  box-shadow: var(--zeus-card-shadow);
+  box-shadow: var(--astra-card-shadow);
   box-sizing: border-box;
   color: var(--session-text);
   display: grid;
@@ -2350,7 +2350,7 @@
 
 .session-codex-parity-v1 .session-code-comment-add:hover:not(:disabled):not([aria-disabled='true']),
 .session-codex-parity-v1 .session-code-comment-add:focus-visible {
-  background: var(--zeus-product-accent);
+  background: var(--astra-product-accent);
   color: #fff;
 }
 
@@ -3092,7 +3092,7 @@
   appearance: none;
   background: transparent;
   border: 0;
-  color: var(--zeus-brand-text);
+  color: var(--astra-brand-text);
   cursor: pointer;
   font: inherit;
   max-inline-size: min(72ch, 100%);
@@ -3849,8 +3849,8 @@
 
 .session-answered-request-options > li.is-selected .session-answered-request-option-marker {
   /* 实心选中标记使用品牌主色与白字，避免深色主题下勾选变暗。 */
-  background: var(--zeus-brand-primary);
-  border-color: var(--zeus-brand-primary);
+  background: var(--astra-brand-primary);
+  border-color: var(--astra-brand-primary);
   color: white;
 }
 
@@ -3916,8 +3916,8 @@
 }
 
 .session-codex-parity-v1 .session-answered-request-preview-dialog::backdrop {
-  backdrop-filter: var(--zeus-overlay-backdrop-filter);
-  background: var(--zeus-overlay-backdrop-bg);
+  backdrop-filter: var(--astra-overlay-backdrop-filter);
+  background: var(--astra-overlay-backdrop-bg);
 }
 
 .session-codex-parity-v1 .session-answered-request-preview-sheet {
@@ -4019,7 +4019,7 @@
 }
 .session-codex-parity-v1 {
   /* 所有常驻表面跟随侧栏主题，不再维护控件、代码与标题各自的灰阶。 */
-  --session-canvas: var(--zeus-card-background, #fff);
+  --session-canvas: var(--astra-card-background, #fff);
   /* 问答面板沿用同色投影；消息气泡仅用极淡底色，不制造浮起效果。 */
   --session-message-background: color-mix(in srgb, var(--session-text) 3%, var(--session-canvas));
   /* 深色用户消息用略亮的底色标出气泡范围。 */
@@ -4031,17 +4031,17 @@
   --session-line: rgb(227 228 229);
   --session-line-soft: rgb(238 239 240);
   --session-control: var(--session-canvas);
-  --session-control-hover: var(--zeus-interaction-hover);
-  --session-focus: color-mix(in srgb, var(--zeus-brand-primary) 16%, transparent);
-  --session-focus-outline: var(--zeus-brand-text);
+  --session-control-hover: var(--astra-interaction-hover);
+  --session-focus: color-mix(in srgb, var(--astra-brand-primary) 16%, transparent);
+  --session-focus-outline: var(--astra-brand-text);
   --session-divider: rgb(205 207 210);
   --session-divider-active: rgb(126 130 136);
-  --session-accent: var(--zeus-product-accent);
+  --session-accent: var(--astra-product-accent);
   --session-message-action: rgb(139 143 148);
   --session-danger: rgb(148 55 55);
   --session-warning: rgb(126 85 30);
   /* 完成和已回答状态直接跟随当前主题的品牌文字色。 */
-  --session-success: var(--zeus-brand-text);
+  --session-success: var(--astra-brand-text);
   --session-header: var(--session-canvas);
   --session-code: var(--session-canvas);
   --session-shimmer: rgb(255 255 255 / 0.72);
@@ -4055,22 +4055,22 @@
   --session-composer-max: var(--session-thread-max);
   --session-ease-out: cubic-bezier(0.19, 1, 0.22, 1);
   /* 会话页的全局 source rail 与 native thread 共用同一套明暗 token，避免 dark shell 仍消费旧浅色产品变量。 */
-  --zeus-product-canvas: var(--session-canvas);
-  --zeus-product-panel: var(--session-sidebar);
-  --zeus-product-panel-muted: var(--session-control);
-  --zeus-product-list: var(--session-sidebar);
-  --zeus-product-line: var(--session-line);
-  --zeus-product-line-soft: var(--session-line-soft);
-  --zeus-product-text: var(--session-text);
-  --zeus-product-muted: var(--session-text-muted);
-  --zeus-product-subtle: var(--session-text-muted);
-  --zeus-product-text-subtle: var(--session-text-muted);
-  --zeus-product-selected: var(--agentdesk-selection, var(--zeus-interaction-hover));
-  --zeus-source-sidebar: var(--session-sidebar);
-  --zeus-source-list-selected: var(--agentdesk-selection, var(--zeus-interaction-hover));
-  --zeus-native-row-hover: var(--zeus-interaction-hover);
-  --zeus-project-menu-selected-bg: var(--agentdesk-selection, var(--zeus-interaction-hover));
-  --zeus-project-menu-line: var(--session-line);
+  --astra-product-canvas: var(--session-canvas);
+  --astra-product-panel: var(--session-sidebar);
+  --astra-product-panel-muted: var(--session-control);
+  --astra-product-list: var(--session-sidebar);
+  --astra-product-line: var(--session-line);
+  --astra-product-line-soft: var(--session-line-soft);
+  --astra-product-text: var(--session-text);
+  --astra-product-muted: var(--session-text-muted);
+  --astra-product-subtle: var(--session-text-muted);
+  --astra-product-text-subtle: var(--session-text-muted);
+  --astra-product-selected: var(--agentdesk-selection, var(--astra-interaction-hover));
+  --astra-source-sidebar: var(--session-sidebar);
+  --astra-source-list-selected: var(--agentdesk-selection, var(--astra-interaction-hover));
+  --astra-native-row-hover: var(--astra-interaction-hover);
+  --astra-project-menu-selected-bg: var(--agentdesk-selection, var(--astra-interaction-hover));
+  --astra-project-menu-line: var(--session-line);
 }
 
 .session-codex-parity-v1 :where(.ai-workspace, .session-workspace-root) {
@@ -4096,20 +4096,20 @@
 /* 会话嵌入抽屉或弹窗后，从全局主题读取明暗，复用主会话的颜色与输入控件规则。 */
 .theme-dark.session-codex-parity-v1,
 .theme-dark .session-codex-parity-v1,
-html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
-  --session-canvas: var(--zeus-dark-canvas);
-  --session-sidebar: var(--zeus-dark-surface);
-  --session-text: var(--zeus-dark-text);
-  --session-text-muted: var(--zeus-dark-muted);
-  --session-line: var(--zeus-dark-line);
-  --session-line-soft: var(--zeus-dark-line-soft);
-  --session-control-hover: var(--zeus-interaction-hover);
-  --session-focus: color-mix(in srgb, var(--zeus-brand-primary) 16%, transparent);
-  --session-focus-outline: var(--zeus-brand-text);
-  --session-divider: var(--zeus-dark-line);
-  --session-divider-active: var(--zeus-dark-muted);
-  --session-accent: var(--zeus-product-accent);
-  --session-message-action: var(--zeus-dark-muted);
+html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
+  --session-canvas: var(--astra-dark-canvas);
+  --session-sidebar: var(--astra-dark-surface);
+  --session-text: var(--astra-dark-text);
+  --session-text-muted: var(--astra-dark-muted);
+  --session-line: var(--astra-dark-line);
+  --session-line-soft: var(--astra-dark-line-soft);
+  --session-control-hover: var(--astra-interaction-hover);
+  --session-focus: color-mix(in srgb, var(--astra-brand-primary) 16%, transparent);
+  --session-focus-outline: var(--astra-brand-text);
+  --session-divider: var(--astra-dark-line);
+  --session-divider-active: var(--astra-dark-muted);
+  --session-accent: var(--astra-product-accent);
+  --session-message-action: var(--astra-dark-muted);
   --session-danger: rgb(246 157 157);
   --session-warning: rgb(234 190 119);
 
@@ -4117,26 +4117,26 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   --session-shadow: rgb(0 0 0 / 0.32);
   --session-shadow-soft: rgb(0 0 0 / 0.2);
   /* 正文、标题、代码块与信息卡保持同色，输入单独提亮。 */
-  --session-control: var(--zeus-dark-surface);
-  --session-header: var(--zeus-dark-canvas);
-  --session-code: var(--zeus-dark-canvas);
-  --session-message-background: var(--zeus-dark-canvas);
+  --session-control: var(--astra-dark-surface);
+  --session-header: var(--astra-dark-canvas);
+  --session-code: var(--astra-dark-canvas);
+  --session-message-background: var(--astra-dark-canvas);
 }
 
-.macos-ai-app.zeus-shell.theme-dark.session-codex-parity-v1 :where(input:not([type='radio']):not([type='checkbox']), textarea),
-.macos-ai-app.zeus-shell.theme-dark .session-codex-parity-v1 :where(input:not([type='radio']):not([type='checkbox']), textarea),
-html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 :where(input:not([type='radio']):not([type='checkbox']), textarea) {
+.macos-ai-app.astra-shell.theme-dark.session-codex-parity-v1 :where(input:not([type='radio']):not([type='checkbox']), textarea),
+.macos-ai-app.astra-shell.theme-dark .session-codex-parity-v1 :where(input:not([type='radio']):not([type='checkbox']), textarea),
+html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 :where(input:not([type='radio']):not([type='checkbox']), textarea) {
   background: var(--session-control);
   border-color: var(--session-line);
   color: var(--session-text);
 }
 
-.macos-ai-app.zeus-shell.theme-dark.session-codex-parity-v1 .session-composer-input-frame > textarea,
-.macos-ai-app.zeus-shell.theme-dark .session-codex-parity-v1 .session-composer-input-frame > textarea,
-.macos-ai-app.zeus-shell.theme-dark.session-codex-parity-v1 .session-user-message-editor > textarea,
-.macos-ai-app.zeus-shell.theme-dark .session-codex-parity-v1 .session-user-message-editor > textarea,
-html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .session-composer-input-frame > textarea,
-html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .session-user-message-editor > textarea {
+.macos-ai-app.astra-shell.theme-dark.session-codex-parity-v1 .session-composer-input-frame > textarea,
+.macos-ai-app.astra-shell.theme-dark .session-codex-parity-v1 .session-composer-input-frame > textarea,
+.macos-ai-app.astra-shell.theme-dark.session-codex-parity-v1 .session-user-message-editor > textarea,
+.macos-ai-app.astra-shell.theme-dark .session-codex-parity-v1 .session-user-message-editor > textarea,
+html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .session-composer-input-frame > textarea,
+html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .session-user-message-editor > textarea {
   background: transparent;
   border: 0;
 }
@@ -4144,20 +4144,20 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 @media (prefers-color-scheme: dark) {
   .theme-system.session-codex-parity-v1,
   .theme-system .session-codex-parity-v1,
-  html[data-zeus-theme='system'] body > .macos-ai-app .session-codex-parity-v1 {
-    --session-canvas: var(--zeus-dark-canvas);
-    --session-sidebar: var(--zeus-dark-surface);
-    --session-text: var(--zeus-dark-text);
-    --session-text-muted: var(--zeus-dark-muted);
-    --session-line: var(--zeus-dark-line);
-    --session-line-soft: var(--zeus-dark-line-soft);
-    --session-control-hover: var(--zeus-interaction-hover);
-    --session-focus: color-mix(in srgb, var(--zeus-brand-primary) 16%, transparent);
-    --session-focus-outline: var(--zeus-brand-text);
-    --session-divider: var(--zeus-dark-line);
-    --session-divider-active: var(--zeus-dark-muted);
-    --session-accent: var(--zeus-product-accent);
-    --session-message-action: var(--zeus-dark-muted);
+  html[data-astra-theme='system'] body > .macos-ai-app .session-codex-parity-v1 {
+    --session-canvas: var(--astra-dark-canvas);
+    --session-sidebar: var(--astra-dark-surface);
+    --session-text: var(--astra-dark-text);
+    --session-text-muted: var(--astra-dark-muted);
+    --session-line: var(--astra-dark-line);
+    --session-line-soft: var(--astra-dark-line-soft);
+    --session-control-hover: var(--astra-interaction-hover);
+    --session-focus: color-mix(in srgb, var(--astra-brand-primary) 16%, transparent);
+    --session-focus-outline: var(--astra-brand-text);
+    --session-divider: var(--astra-dark-line);
+    --session-divider-active: var(--astra-dark-muted);
+    --session-accent: var(--astra-product-accent);
+    --session-message-action: var(--astra-dark-muted);
     --session-danger: rgb(246 157 157);
     --session-warning: rgb(234 190 119);
 
@@ -4165,26 +4165,26 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
     --session-shadow: rgb(0 0 0 / 0.32);
     --session-shadow-soft: rgb(0 0 0 / 0.2);
     /* 正文、标题、代码块与信息卡保持同色，输入单独提亮。 */
-    --session-control: var(--zeus-dark-surface);
-    --session-header: var(--zeus-dark-canvas);
-    --session-code: var(--zeus-dark-canvas);
-    --session-message-background: var(--zeus-dark-canvas);
+    --session-control: var(--astra-dark-surface);
+    --session-header: var(--astra-dark-canvas);
+    --session-code: var(--astra-dark-canvas);
+    --session-message-background: var(--astra-dark-canvas);
   }
 
-  .macos-ai-app.zeus-shell.theme-system.session-codex-parity-v1 :where(input:not([type='radio']):not([type='checkbox']), textarea),
-  .macos-ai-app.zeus-shell.theme-system .session-codex-parity-v1 :where(input:not([type='radio']):not([type='checkbox']), textarea),
-  html[data-zeus-theme='system'] body > .macos-ai-app .session-codex-parity-v1 :where(input:not([type='radio']):not([type='checkbox']), textarea) {
+  .macos-ai-app.astra-shell.theme-system.session-codex-parity-v1 :where(input:not([type='radio']):not([type='checkbox']), textarea),
+  .macos-ai-app.astra-shell.theme-system .session-codex-parity-v1 :where(input:not([type='radio']):not([type='checkbox']), textarea),
+  html[data-astra-theme='system'] body > .macos-ai-app .session-codex-parity-v1 :where(input:not([type='radio']):not([type='checkbox']), textarea) {
     background: var(--session-control);
     border-color: var(--session-line);
     color: var(--session-text);
   }
 
-  .macos-ai-app.zeus-shell.theme-system.session-codex-parity-v1 .session-composer-input-frame > textarea,
-  .macos-ai-app.zeus-shell.theme-system .session-codex-parity-v1 .session-composer-input-frame > textarea,
-  .macos-ai-app.zeus-shell.theme-system.session-codex-parity-v1 .session-user-message-editor > textarea,
-  .macos-ai-app.zeus-shell.theme-system .session-codex-parity-v1 .session-user-message-editor > textarea,
-  html[data-zeus-theme='system'] body > .macos-ai-app .session-codex-parity-v1 .session-composer-input-frame > textarea,
-  html[data-zeus-theme='system'] body > .macos-ai-app .session-codex-parity-v1 .session-user-message-editor > textarea {
+  .macos-ai-app.astra-shell.theme-system.session-codex-parity-v1 .session-composer-input-frame > textarea,
+  .macos-ai-app.astra-shell.theme-system .session-codex-parity-v1 .session-composer-input-frame > textarea,
+  .macos-ai-app.astra-shell.theme-system.session-codex-parity-v1 .session-user-message-editor > textarea,
+  .macos-ai-app.astra-shell.theme-system .session-codex-parity-v1 .session-user-message-editor > textarea,
+  html[data-astra-theme='system'] body > .macos-ai-app .session-codex-parity-v1 .session-composer-input-frame > textarea,
+  html[data-astra-theme='system'] body > .macos-ai-app .session-codex-parity-v1 .session-user-message-editor > textarea {
     background: transparent;
     border: 0;
   }
@@ -4200,7 +4200,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
   box-sizing: border-box;
 }
 
-.macos-ai-app.zeus-shell.session-codex-parity-v1 .project-first-sidebar .project-sidebar-list {
+.macos-ai-app.astra-shell.session-codex-parity-v1 .project-first-sidebar .project-sidebar-list {
   overflow-x: hidden;
   overflow-y: auto;
 }
@@ -4247,7 +4247,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 /* 标题工具共用顶栏，以留白衔接正文，不绘制横向装饰分隔线。 */
 .session-codex-parity-v1 .session-thread-header {
   align-items: center;
-  background: var(--zeus-card-background, var(--session-header));
+  background: var(--astra-card-background, var(--session-header));
   border-block-end: 0;
   display: grid;
   flex: 0 0 auto;
@@ -4588,7 +4588,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 }
 
 /* 会话信息入口与任务状态共用 24px 高度，图标沿用标题的 15px 字号。 */
-.session-thread-title-row .session-thread-task-status.zeus-select[data-zeus-primitive='select'][data-control-size='compact'] > .zeus-select-trigger {
+.session-thread-title-row .session-thread-task-status.astra-select[data-astra-primitive='select'][data-control-size='compact'] > .astra-select-trigger {
   block-size: 24px;
   min-block-size: 24px;
   font-size: 11px;
@@ -4790,7 +4790,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
   background: transparent;
   color: inherit;
   display: inline-flex;
-  font-family: var(--zeus-mono-font, 'SFMono-Regular', 'SF Mono', Consolas, monospace);
+  font-family: var(--astra-mono-font, 'SFMono-Regular', 'SF Mono', Consolas, monospace);
   font-size: inherit;
   min-inline-size: 0;
   overflow: hidden;
@@ -4934,13 +4934,13 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 /* 编辑态只有一层输入表面；焦点落在外框，避免灰气泡内再套一圈输入框。 */
 .session-codex-parity-v1 .session-thread-item-user.is-editing {
   background: var(--session-control);
-  border: 1px solid var(--zeus-card-border, var(--session-line));
+  border: 1px solid var(--astra-card-border, var(--session-line));
   border-radius: 12px;
   padding: 12px 14px;
 }
 
 .session-codex-parity-v1 .session-thread-item-user.is-editing:focus-within {
-  border-color: var(--zeus-control-accent);
+  border-color: var(--astra-control-accent);
 }
 
 /* 用户消息复用排队消息的气泡与操作栏分层，正文与操作独立占位。 */
@@ -5121,12 +5121,12 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 
 .session-codex-parity-v1 .session-user-message-editor > footer .session-user-message-editor-submit {
   background: var(--session-text);
-  color: var(--zeus-card-background, var(--session-canvas));
+  color: var(--astra-card-background, var(--session-canvas));
 }
 
 .session-codex-parity-v1 .session-user-message-editor > footer .session-user-message-editor-submit:hover:not(:disabled):not([aria-disabled='true']) {
   background: color-mix(in srgb, var(--session-text) 88%, var(--session-canvas));
-  color: var(--zeus-card-background, var(--session-canvas));
+  color: var(--astra-card-background, var(--session-canvas));
 }
 
 .session-codex-parity-v1 .session-markdown :where(h1, h2, h3, h4, p, ul, ol, blockquote, pre) {
@@ -5324,7 +5324,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 }
 
 .session-codex-parity-v1 .session-markdown a {
-  color: var(--zeus-brand-text);
+  color: var(--astra-brand-text);
   text-decoration-thickness: 1px;
   text-underline-offset: 2px;
 }
@@ -5459,7 +5459,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 /* 键盘聚焦时保留明确轮廓，与悬停说明共同标识当前指标。 */
 .session-codex-parity-v1 .session-message-turn-usage > span:focus-visible {
   border-radius: 3px;
-  outline: 2px solid var(--zeus-control-accent);
+  outline: 2px solid var(--astra-control-accent);
   outline-offset: 2px;
 }
 
@@ -5781,7 +5781,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 
 /* 新操作随容器高度一起形成，历史记录和普通重渲染不重复播放。 */
 .session-codex-parity-v1 .session-activity-body > ol > li.is-entering {
-  animation: zeus-object-enter var(--zeus-motion-duration-object) var(--zeus-motion-ease-out) both;
+  animation: astra-object-enter var(--astra-motion-duration-object) var(--astra-motion-ease-out) both;
   transform-origin: left center;
 }
 
@@ -5925,7 +5925,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 
 .session-codex-parity-v1 .session-plan-trigger > svg:first-child {
   block-size: 19px;
-  color: var(--zeus-brand-text);
+  color: var(--astra-brand-text);
   inline-size: 19px;
 }
 
@@ -5994,7 +5994,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 
 .session-codex-parity-v1 .session-plan-body li[data-status='inProgress'] > svg {
   animation: session-spinner 1200ms linear infinite;
-  color: var(--zeus-brand-text);
+  color: var(--astra-brand-text);
 }
 
 .session-codex-parity-v1 .session-plan-body li > span {
@@ -6354,7 +6354,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 
 /* 完全访问沿用权限选择器的警示语义，说明由标题旁图标展开。 */
 .session-codex-parity-v1 .session-approval-grant-menu button[data-danger] {
-  color: var(--zeus-danger-text);
+  color: var(--astra-danger-text);
 }
 
 .session-codex-parity-v1 .session-rui-question {
@@ -6377,7 +6377,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 }
 
 .session-codex-parity-v1 .session-rui-options label:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--zeus-interaction-hover);
+  background: var(--astra-interaction-hover);
 }
 
 .session-codex-parity-v1 .session-rui-options label span {
@@ -6478,11 +6478,11 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 
 @media (prefers-reduced-motion: no-preference) {
   .session-codex-parity-v1 .session-interaction-dock[data-plan-refinement-exiting] {
-    animation: session-plan-refinement-exit var(--zeus-motion-duration-layer-enter) var(--zeus-motion-ease-out) both;
+    animation: session-plan-refinement-exit var(--astra-motion-duration-layer-enter) var(--astra-motion-ease-out) both;
   }
 
   .session-codex-parity-v1 .session-bottom-input[data-plan-refinement-transition] > .session-composer-stack {
-    animation: zeus-object-enter var(--zeus-motion-duration-layer-enter) var(--zeus-motion-ease-out) both;
+    animation: astra-object-enter var(--astra-motion-duration-layer-enter) var(--astra-motion-ease-out) both;
   }
 }
 
@@ -6534,8 +6534,8 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 }
 
 .session-codex-parity-v1 .session-composer-input-frame {
-  background: var(--zeus-product-panel);
-  border: 1px solid var(--zeus-product-line);
+  background: var(--astra-product-panel);
+  border: 1px solid var(--astra-product-line);
   border-radius: 14px;
   box-shadow:
     0 8px 28px var(--session-shadow),
@@ -6590,24 +6590,24 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
   cursor: pointer;
 }
 
-.session-codex-parity-v1 .session-suggestion-action > .zeus-icon-tooltip-trigger > .session-suggestion-button {
+.session-codex-parity-v1 .session-suggestion-action > .astra-icon-tooltip-trigger > .session-suggestion-button {
   anchor-name: --session-input-suggestion;
 }
 
 /* 候选状态突出原入口，收起后可重开，展开时可重新生成。 */
 .session-codex-parity-v1 .session-suggestion-button[data-ready='true'] {
-  background: var(--zeus-interaction-hover);
+  background: var(--astra-interaction-hover);
   color: var(--session-focus-outline);
 }
 
 .session-codex-parity-v1 .session-suggestion-button:not(:disabled):hover {
-  background: var(--zeus-interaction-hover);
+  background: var(--astra-interaction-hover);
   color: var(--session-text);
 }
 
 /* 失败仍占用原图标区域，可重试时显示箭头，错误原因由共享提示显示。 */
 .session-codex-parity-v1 .session-suggestion-button[data-error='true'] {
-  color: var(--zeus-control-error-text);
+  color: var(--astra-control-error-text);
 }
 
 .session-codex-parity-v1 .session-suggestion-button:focus-visible {
@@ -6642,13 +6642,13 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
   border-radius: 14px;
   /* 两层背景分别绘制轻染色表面与渐变细边，明暗主题共用品牌色。 */
   background:
-    linear-gradient(135deg, color-mix(in srgb, var(--zeus-brand-primary) 7%, var(--zeus-product-panel)), color-mix(in srgb, var(--zeus-brand-highlight) 3%, var(--zeus-product-panel))) padding-box,
-    linear-gradient(135deg, color-mix(in srgb, var(--zeus-brand-primary) 32%, var(--zeus-product-line)), color-mix(in srgb, var(--zeus-brand-highlight) 16%, var(--zeus-product-line))) border-box;
+    linear-gradient(135deg, color-mix(in srgb, var(--astra-brand-primary) 7%, var(--astra-product-panel)), color-mix(in srgb, var(--astra-brand-highlight) 3%, var(--astra-product-panel))) padding-box,
+    linear-gradient(135deg, color-mix(in srgb, var(--astra-brand-primary) 32%, var(--astra-product-line)), color-mix(in srgb, var(--astra-brand-highlight) 16%, var(--astra-product-line))) border-box;
   color: var(--session-text);
   font-size: 13px;
   box-shadow:
     0 12px 32px var(--session-shadow-soft),
-    0 3px 10px color-mix(in srgb, var(--zeus-brand-primary) 8%, transparent);
+    0 3px 10px color-mix(in srgb, var(--astra-brand-primary) 8%, transparent);
   transition: box-shadow 140ms ease-out;
 }
 
@@ -6663,7 +6663,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 .session-codex-parity-v1 .session-suggestion-preview:has(.session-suggestion-preview-text:hover) {
   box-shadow:
     0 14px 36px var(--session-shadow-soft),
-    0 4px 16px color-mix(in srgb, var(--zeus-brand-primary) 14%, transparent);
+    0 4px 16px color-mix(in srgb, var(--astra-brand-primary) 14%, transparent);
 }
 
 .session-codex-parity-v1 .session-suggestion-preview-text {
@@ -6692,8 +6692,8 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
   border-radius: 3px;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
-  background: color-mix(in srgb, var(--zeus-brand-primary) 9%, transparent);
-  color: var(--zeus-brand-text);
+  background: color-mix(in srgb, var(--astra-brand-primary) 9%, transparent);
+  color: var(--astra-brand-text);
   font-weight: 550;
   text-decoration: none;
 }
@@ -6733,7 +6733,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
   /* 上方小星收拢时向左下移动，长度单位为 SVG 用户单位。 */
   --session-suggestion-sparkle-gather-x: -22px;
   --session-suggestion-sparkle-gather-y: 24px;
-  fill: var(--zeus-brand-highlight);
+  fill: var(--astra-brand-highlight);
   animation: session-suggestion-sparkle-shine var(--session-suggestion-sparkle-cycle) ease-in-out infinite both;
 }
 
@@ -6925,8 +6925,8 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 
 /* 工具栏悬停使用品牌前景色，避免正文黑色覆盖模式状态；权限警示色由触发器变量保留。 */
 .session-codex-parity-v1 .session-composer-dropdown-trigger:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--zeus-interaction-hover);
-  color: var(--zeus-brand-text);
+  background: var(--astra-interaction-hover);
+  color: var(--astra-brand-text);
 }
 
 .session-codex-parity-v1 .session-composer-dropdown-trigger[aria-expanded='true'] {
@@ -6943,6 +6943,119 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 .session-codex-parity-v1 .session-composer-dropdown-trigger:disabled {
   cursor: default;
   opacity: 0.55;
+}
+
+.session-codex-parity-v1 .session-effort-control > .session-composer-dropdown-trigger {
+  min-block-size: var(--session-composer-icon-width, 28px);
+  padding: 0 6px;
+}
+
+.session-effort-popover {
+  app-region: no-drag;
+  -webkit-app-region: no-drag;
+  background: var(--session-sidebar);
+  border: 1px solid var(--session-line);
+  border-radius: 10px;
+  box-shadow: 0 8px 26px var(--session-shadow-soft);
+  box-sizing: border-box;
+  color: var(--session-text);
+  font-size: 12px;
+  inline-size: min(216px, calc(100vw - 24px));
+  margin: 6px 0;
+  padding: 10px 12px 8px;
+  position-area: top span-left;
+  position-try-fallbacks: flip-inline, flip-block, flip-inline flip-block;
+}
+
+.session-effort-popover > header,
+.session-effort-endpoints {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+
+.session-effort-popover > header > strong {
+  color: var(--astra-brand-text);
+  text-align: end;
+}
+
+.session-effort-slider {
+  --session-effort-thumb-size: 16px;
+  --session-effort-track-size: 4px;
+  display: grid;
+  min-block-size: 32px;
+  place-items: center stretch;
+}
+
+.session-effort-track {
+  align-items: center;
+  background: linear-gradient(to right, var(--session-accent) var(--session-effort-progress), var(--session-line) var(--session-effort-progress));
+  block-size: var(--session-effort-track-size);
+  border-radius: 999px;
+  display: flex;
+  grid-area: 1 / 1;
+  justify-content: space-between;
+  margin-inline: calc(var(--session-effort-thumb-size) / 2);
+  pointer-events: none;
+}
+
+.session-effort-track > span {
+  background: var(--session-text-muted);
+  block-size: 4px;
+  border-radius: 50%;
+  flex: 0 0 4px;
+}
+
+.session-effort-track > span:first-child {
+  transform: translateX(-50%);
+}
+
+.session-effort-track > span:last-child {
+  transform: translateX(50%);
+}
+
+.session-effort-slider > input[type='range'] {
+  appearance: none;
+  background: transparent;
+  block-size: 100%;
+  border: 0;
+  box-shadow: none;
+  cursor: pointer;
+  grid-area: 1 / 1;
+  inline-size: 100%;
+  margin: 0;
+  padding: 0;
+  z-index: 1;
+}
+
+.session-effort-slider > input[type='range']::-webkit-slider-runnable-track {
+  block-size: var(--session-effort-track-size);
+}
+
+.session-effort-slider > input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  background: var(--session-sidebar);
+  block-size: var(--session-effort-thumb-size);
+  border: 2px solid var(--session-accent);
+  border-radius: 50%;
+  inline-size: var(--session-effort-thumb-size);
+  margin-block-start: calc((var(--session-effort-track-size) - var(--session-effort-thumb-size)) / 2);
+}
+
+.session-effort-slider > input[type='range']:focus-visible {
+  box-shadow: none;
+  outline: none;
+}
+
+.session-effort-slider > input[type='range']:focus-visible::-webkit-slider-thumb {
+  outline: 1px solid var(--session-focus-outline);
+  outline-offset: 2px;
+}
+
+.session-effort-endpoints {
+  color: var(--session-text-muted);
+  font-size: 11px;
 }
 
 .session-codex-parity-v1 .session-permission-control {
@@ -6969,7 +7082,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 .session-codex-parity-v1 .session-primary-command-slot button,
 .session-codex-parity-v1 .session-active-draft-submit {
   align-items: center;
-  background: var(--zeus-brand-primary) !important;
+  background: var(--astra-brand-primary) !important;
   border: 0;
   border-radius: 999px !important;
   color: white !important;
@@ -6981,11 +7094,11 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 /* 发送与停止共用品牌反馈，通过箭头、实心方块及等待动效区分动作。 */
 .session-codex-parity-v1 .session-primary-command-slot button:hover:not(:disabled),
 .session-codex-parity-v1 .session-active-draft-submit:hover:not(:disabled) {
-  background: var(--zeus-interaction-primary-hover) !important;
+  background: var(--astra-interaction-primary-hover) !important;
 }
 .session-codex-parity-v1 .session-primary-command-slot button:active:not(:disabled),
 .session-codex-parity-v1 .session-active-draft-submit:active:not(:disabled) {
-  background: var(--zeus-interaction-primary-pressed) !important;
+  background: var(--astra-interaction-primary-pressed) !important;
 }
 
 .session-codex-parity-v1 .session-queue ol {
@@ -7356,7 +7469,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 .session-codex-parity-v1 .session-plan-summary {
   background: var(--session-canvas);
   /* 计划正文与页面同色时保留主题细边框，避免圆角卡片边缘消失。 */
-  border: 1px solid var(--zeus-card-border, var(--session-line));
+  border: 1px solid var(--astra-card-border, var(--session-line));
   border-radius: 10px;
   box-shadow: none;
   color: var(--session-text);
@@ -7656,7 +7769,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 
 .session-codex-parity-v1 .session-question-option:hover:not(:disabled):not([aria-disabled='true']),
 .session-codex-parity-v1 .session-question-option:focus-visible {
-  background: var(--zeus-interaction-hover);
+  background: var(--astra-interaction-hover);
 }
 
 .session-codex-parity-v1 .session-question-option.is-primary,
@@ -7845,20 +7958,20 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 }
 
 /* 卡片内部输入由外框提供边界，避免嵌套边框与主题内阴影。 */
-.macos-ai-app.zeus-shell .session-plan-refinement > textarea,
-.macos-ai-app.zeus-shell .session-question-answer-editor > textarea,
-.macos-ai-app.zeus-shell .session-question-freeform-editor > textarea {
+.macos-ai-app.astra-shell .session-plan-refinement > textarea,
+.macos-ai-app.astra-shell .session-question-answer-editor > textarea,
+.macos-ai-app.astra-shell .session-question-freeform-editor > textarea {
   border: 0;
   box-shadow: none;
   outline: 0;
 }
 
-.macos-ai-app.zeus-shell .session-plan-refinement > textarea:focus {
+.macos-ai-app.astra-shell .session-plan-refinement > textarea:focus {
   background: var(--session-message-background);
 }
 
 /* 回答框沿用透明正文背景，通过外框轮廓保留鼠标和键盘焦点提示。 */
-.macos-ai-app.zeus-shell .session-question-answer-editor:focus-within {
+.macos-ai-app.astra-shell .session-question-answer-editor:focus-within {
   outline: 2px solid var(--session-focus-outline);
   outline-offset: 2px;
 }
@@ -7912,13 +8025,13 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 }
 
 .session-codex-parity-v1 .session-collaboration-mode:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--zeus-interaction-hover);
-  color: var(--zeus-brand-text);
+  background: var(--astra-interaction-hover);
+  color: var(--astra-brand-text);
 }
 
 /* 开启状态由品牌色和图标字重表达，键盘焦点沿用通用规则。 */
 .session-codex-parity-v1 .session-collaboration-mode[data-active='true'] {
-  color: var(--zeus-brand-text);
+  color: var(--astra-brand-text);
 }
 
 .session-codex-parity-v1 .session-collaboration-mode > svg {
@@ -8095,7 +8208,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 .session-codex-parity-v1 .session-quick-actions-trigger:focus-visible,
 .session-codex-parity-v1 .browser-tab-strip button:focus-visible,
 .session-codex-parity-v1 .browser-workspace button:focus-visible {
-  box-shadow: var(--zeus-control-focus);
+  box-shadow: var(--astra-control-focus);
   outline: 0;
 }
 
@@ -8106,7 +8219,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 
 .session-codex-parity-v1 .browser-workspace {
   /* 浏览器外壳沿用会话底色，避免导航栏在分栏交界处形成白色台阶。 */
-  background: var(--zeus-card-background, var(--session-canvas));
+  background: var(--astra-card-background, var(--session-canvas));
   color: var(--session-text);
   container: browser-workspace / inline-size;
   display: flex;
@@ -8135,7 +8248,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 
 .session-codex-parity-v1 .browser-tab-strip {
   align-items: center;
-  background: var(--zeus-card-background, var(--session-header));
+  background: var(--astra-card-background, var(--session-header));
   border-block-end: 0;
   display: flex;
   flex: 0 0 40px;
@@ -8330,7 +8443,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 .session-codex-parity-v1 .browser-annotate-button.selected {
   background: color-mix(in oklab, var(--session-accent) 15%, var(--session-control));
   border-color: color-mix(in oklab, var(--session-accent) 55%, var(--session-line));
-  color: var(--zeus-brand-text);
+  color: var(--astra-brand-text);
 }
 
 .session-codex-parity-v1 .browser-comments-toggle {
@@ -8496,7 +8609,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 
 .session-codex-parity-v1 .session-sidecar-layout {
   /* 顶栏、正文和原生视区共用每一帧的分栏宽度。 */
-  transition: --session-context-width 180ms var(--zeus-motion-ease-out);
+  transition: --session-context-width 180ms var(--astra-motion-ease-out);
 }
 
 .session-codex-parity-v1 .session-sidecar-layout[data-context-resizing='true'],
@@ -8569,7 +8682,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 .session-codex-parity-v1 .session-browser-sidecar,
 .session-codex-parity-v1 .session-browser-pane {
   /* 外壳与会话连续，网页自己的背景仍由原生页面负责。 */
-  background: var(--zeus-card-background, var(--session-canvas));
+  background: var(--astra-card-background, var(--session-canvas));
 }
 
 /* 会话资源保持 Codex 的“正文内引用 + 独立资源卡”两种密度，不把路径退化成裸文本。 */
@@ -8600,7 +8713,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
   border: 0;
   border-radius: 3px;
   /* 按确认的轻量样式降低强调，颜色仍跟随当前主题。 */
-  color: color-mix(in srgb, var(--zeus-brand-text) 75%, var(--session-text-muted));
+  color: color-mix(in srgb, var(--astra-brand-text) 75%, var(--session-text-muted));
   text-decoration: none;
   cursor: pointer;
   display: inline-flex;
@@ -8626,7 +8739,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 
 .session-codex-parity-v1 .session-inline-resource:hover:not(:disabled):not([aria-disabled='true']):not([data-error='true']) {
   /* 悬停加深文字，打开失败的红色状态仍由现有错误规则决定。 */
-  color: color-mix(in srgb, var(--zeus-brand-text) 70%, var(--session-text));
+  color: color-mix(in srgb, var(--astra-brand-text) 70%, var(--session-text));
 }
 
 /* 悬停只给文件名和位置加细线，图标不参与下划线绘制。 */
@@ -8833,7 +8946,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 .session-codex-parity-v1 .session-resource-card[data-web-page] .session-resource-card-icon {
   background: color-mix(in srgb, var(--session-canvas) 85%, var(--session-accent));
   border-radius: 9px;
-  color: var(--zeus-brand-text);
+  color: var(--astra-brand-text);
   flex-basis: 36px;
   block-size: 36px;
 }
@@ -8876,7 +8989,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 }
 
 .session-codex-parity-v1 .session-resource-card-main:hover:not(:disabled):not([aria-disabled='true']) .session-resource-card-copy strong {
-  color: var(--zeus-brand-text);
+  color: var(--astra-brand-text);
 }
 
 .session-codex-parity-v1 .session-resource-card-main:focus-visible,
@@ -8890,7 +9003,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
   align-items: center;
   background: transparent;
   border-radius: 11px;
-  color: var(--zeus-brand-text);
+  color: var(--astra-brand-text);
   display: inline-flex;
   flex: 0 0 32px;
   justify-content: center;
@@ -9041,7 +9154,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 .session-codex-parity-v1 .session-turn-change-card {
   background: var(--session-canvas);
   /* 会话画布与卡片同色时，沿用环境信息卡片的细边线保持完整轮廓。 */
-  border: 1px solid var(--zeus-card-border, var(--session-line));
+  border: 1px solid var(--astra-card-border, var(--session-line));
   border-radius: 13px;
   box-sizing: border-box;
   box-shadow: none;
@@ -9133,7 +9246,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 }
 
 .session-codex-parity-v1 .session-change-added {
-  color: var(--zeus-code-addition-text);
+  color: var(--astra-code-addition-text);
 }
 
 .session-codex-parity-v1 .session-change-deleted {
@@ -9450,17 +9563,17 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 
 /* 源码选中行与其他列表共用中性底色。 */
 .session-codex-parity-v1 .session-source-code-preview .cm-line[data-selected='true'] {
-  background: var(--zeus-source-list-selected);
+  background: var(--astra-source-list-selected);
 }
 
 /* 已保存的文件文字评论保持轻量高亮，焦点离开代码后仍能看出评论范围。 */
 .session-codex-parity-v1 .session-source-code-preview .session-source-comment-range {
-  background: color-mix(in srgb, var(--zeus-brand-primary) 14%, transparent);
-  box-shadow: inset 0 -1px color-mix(in srgb, var(--zeus-brand-primary) 48%, transparent);
+  background: color-mix(in srgb, var(--astra-brand-primary) 14%, transparent);
+  box-shadow: inset 0 -1px color-mix(in srgb, var(--astra-brand-primary) 48%, transparent);
 }
 
 /* 文件评论标记进入文档顶层，固定定位避免被 CodeMirror 滚动区裁剪。 */
-.macos-ai-app.zeus-shell .session-response-annotation-marker.session-source-annotation-marker {
+.macos-ai-app.astra-shell .session-response-annotation-marker.session-source-annotation-marker {
   position: fixed;
 }
 
@@ -9720,7 +9833,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 }
 
 .session-codex-parity-v1 button.session-diff-line-number:hover:not(:disabled):not([aria-disabled='true']) {
-  color: var(--zeus-brand-text);
+  color: var(--astra-brand-text);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -9776,7 +9889,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 .session-codex-parity-v1 .session-browser-resizer:hover:not(:disabled):not([aria-disabled='true'])::before,
 .session-codex-parity-v1 .session-browser-resizer:focus-visible::before,
 .session-codex-parity-v1 .session-conversation-browser-layout[data-browser-resizing='true'] .session-browser-resizer::before {
-  background: var(--zeus-product-accent);
+  background: var(--astra-product-accent);
   inline-size: 2px;
 }
 
@@ -9833,7 +9946,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 .session-codex-parity-v1 .browser-address-form {
   /* 地址框与工具栏同色，用一条细边框标识输入范围，保持扁平。 */
   background: var(--session-control);
-  border: 1px solid var(--zeus-card-border, var(--session-line));
+  border: 1px solid var(--astra-card-border, var(--session-line));
   border-radius: 8px;
   justify-self: stretch;
   min-inline-size: 0;
@@ -10108,12 +10221,12 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 }
 
 /* 添加评论与会话确认按钮复用品牌色；数量和文字固定分隔，避免悬停样式覆盖主操作。 */
-.macos-ai-app.zeus-shell .browser-annotation-actions > .browser-stage-comments {
+.macos-ai-app.astra-shell .browser-annotation-actions > .browser-stage-comments {
   align-items: center;
   display: inline-flex;
   flex-shrink: 0;
   gap: 6px;
-  background: var(--zeus-brand-primary);
+  background: var(--astra-brand-primary);
   border: 0;
   border-radius: 999px;
   color: white;
@@ -10124,12 +10237,12 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
   white-space: nowrap;
 }
 
-.macos-ai-app.zeus-shell .browser-annotation-actions > .browser-stage-comments:hover:not(:disabled) {
-  background: var(--zeus-interaction-primary-hover);
+.macos-ai-app.astra-shell .browser-annotation-actions > .browser-stage-comments:hover:not(:disabled) {
+  background: var(--astra-interaction-primary-hover);
   color: white;
 }
 
-.macos-ai-app.zeus-shell .browser-annotation-actions > .browser-stage-comments:disabled {
+.macos-ai-app.astra-shell .browser-annotation-actions > .browser-stage-comments:disabled {
   opacity: 0.42;
 }
 
@@ -10194,7 +10307,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 }
 
 .session-codex-parity-v1 .session-rui-request .session-question-option:active:not(:disabled) {
-  background-color: var(--zeus-interaction-pressed);
+  background-color: var(--astra-interaction-pressed);
 }
 
 .session-codex-parity-v1 .session-rui-request .session-question-option.is-recommended:not(:hover):not(:focus-visible):not([aria-pressed='true']),
@@ -10480,8 +10593,8 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 }
 
 .session-codex-parity-v1 .session-rui-inline-actions button[type='submit'] {
-  background: var(--zeus-product-accent);
-  border-color: var(--zeus-product-accent);
+  background: var(--astra-product-accent);
+  border-color: var(--astra-product-accent);
   color: white;
 }
 
@@ -10528,11 +10641,11 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 }
 
 .session-codex-parity-v1 .session-rui-inline-actions button:active:not(:disabled) {
-  background-color: var(--zeus-interaction-pressed);
+  background-color: var(--astra-interaction-pressed);
 }
 
 .session-codex-parity-v1 .session-rui-inline-actions button[type='submit']:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--zeus-interaction-primary-hover);
+  background: var(--astra-interaction-primary-hover);
   color: white;
 }
 
@@ -10752,11 +10865,11 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 
 /* 高亮属于整个选项行，说明图标与标题共用同一底色。 */
 .session-codex-parity-v1 .session-approval-grant-menu-row:is(:hover, :focus-within) {
-  background: var(--zeus-interaction-hover);
+  background: var(--astra-interaction-hover);
 }
 
 .session-codex-parity-v1 .session-approval-grant-menu-row:has(> button[data-danger]):is(:hover, :focus-within) {
-  background: var(--zeus-control-danger-bg-hover);
+  background: var(--astra-control-danger-bg-hover);
 }
 
 /* 覆盖通用菜单按钮高亮，避免整行底色之上再叠一块文字底色。 */
@@ -10766,7 +10879,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 
 /* 主操作的键盘焦点与整行高亮共用边界，说明按钮保留独立焦点。 */
 .macos-ai-app .session-codex-parity-v1 .session-approval-grant-menu-row:has(> button:focus-visible) {
-  outline: 2px solid var(--zeus-focus-line);
+  outline: 2px solid var(--astra-focus-line);
   outline-offset: -2px;
 }
 
@@ -10778,7 +10891,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 /* 说明入口是独立操作，使用自身的中性焦点边界。 */
 .macos-ai-app .session-codex-parity-v1 .session-approval-grant-info:focus-visible {
   box-shadow: none;
-  outline: 2px solid var(--zeus-focus-line);
+  outline: 2px solid var(--astra-focus-line);
   outline-offset: 0;
 }
 
@@ -10870,7 +10983,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 
 /* 活动轮次的行保留稳定布局层，由合成器承接同一状态行在时间线中的位置变化。 */
 .session-codex-parity-v1 .session-live-turn-row {
-  animation: zeus-object-enter var(--zeus-motion-duration-object) var(--zeus-motion-ease-out) both;
+  animation: astra-object-enter var(--astra-motion-duration-object) var(--astra-motion-ease-out) both;
   display: grid;
   inline-size: 100%;
   min-inline-size: 0;
@@ -11282,11 +11395,11 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 }
 
 .macos-ai-app .session-permission-dialog {
-  background: var(--zeus-solid-surface-bg);
-  border: 1px solid var(--zeus-product-line);
+  background: var(--astra-solid-surface-bg);
+  border: 1px solid var(--astra-product-line);
   border-radius: 18px;
   box-shadow: 0 28px 70px oklch(24% 0.008 255 / 0.22);
-  color: var(--zeus-product-text);
+  color: var(--astra-product-text);
   display: grid;
   gap: 18px;
   inline-size: min(620px, calc(100vw - 32px));
@@ -11304,7 +11417,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 
 .macos-ai-app .session-permission-dialog-header > svg {
   block-size: 27px;
-  color: var(--zeus-danger-text);
+  color: var(--astra-danger-text);
   flex: 0 0 auto;
   inline-size: 27px;
 }
@@ -11318,14 +11431,14 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 
 .macos-ai-app .session-permission-dialog-introduction,
 .macos-ai-app .session-permission-dialog-risk {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 14px;
   line-height: 21px;
   margin: 0;
 }
 
 .macos-ai-app .session-permission-dialog-capabilities {
-  background: var(--zeus-product-panel-muted);
+  background: var(--astra-product-panel-muted);
   border: 0;
   border-radius: 14px;
   overflow: hidden;
@@ -11356,13 +11469,13 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 
 .macos-ai-app .session-permission-dialog-capability-icon[data-kind='files'],
 .macos-ai-app .session-permission-dialog-capability-icon[data-kind='internet'] {
-  background: color-mix(in oklch, var(--zeus-product-accent) 10%, transparent);
-  color: var(--zeus-brand-text);
+  background: color-mix(in oklch, var(--astra-product-accent) 10%, transparent);
+  color: var(--astra-brand-text);
 }
 
 .macos-ai-app .session-permission-dialog-capability-icon[data-kind='terminal'] {
-  background: color-mix(in oklch, var(--zeus-product-text) 8%, transparent);
-  color: var(--zeus-product-muted);
+  background: color-mix(in oklch, var(--astra-product-text) 8%, transparent);
+  color: var(--astra-product-muted);
 }
 
 .macos-ai-app .session-permission-dialog-capability-icon > svg {
@@ -11383,7 +11496,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 }
 
 .macos-ai-app .session-permission-dialog-capability small {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 13px;
   line-height: 19px;
   overflow-wrap: anywhere;
@@ -11400,15 +11513,15 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
   justify-content: flex-end;
 }
 
-.macos-ai-app .session-permission-dialog-actions > .zeus-button {
+.macos-ai-app .session-permission-dialog-actions > .astra-button {
   min-inline-size: 108px;
 }
 
-.macos-ai-app .session-permission-dialog-actions > .zeus-button[data-button-variant='danger'] {
+.macos-ai-app .session-permission-dialog-actions > .astra-button[data-button-variant='danger'] {
   gap: 6px;
 }
 
-.macos-ai-app .session-permission-dialog-actions > .zeus-button svg {
+.macos-ai-app .session-permission-dialog-actions > .astra-button svg {
   block-size: 16px;
   inline-size: 16px;
 }
@@ -11440,7 +11553,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .macos-ai-app .session-permission-dialog-actions > .zeus-button {
+  .macos-ai-app .session-permission-dialog-actions > .astra-button {
     inline-size: 100%;
     min-inline-size: 0;
   }
@@ -11527,7 +11640,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
   text-decoration: line-through;
 }
 .session-codex-parity-v1 .composer-md-link {
-  color: var(--zeus-brand-text);
+  color: var(--astra-brand-text);
   text-decoration: underline;
 }
 .session-codex-parity-v1 .composer-md-code,
@@ -11591,7 +11704,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
   color: inherit;
   font: inherit;
   text-align: inherit;
-  outline: 1px solid var(--zeus-control-focus);
+  outline: 1px solid var(--astra-control-focus);
   outline-offset: 3px;
 }
 
@@ -11641,8 +11754,8 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 }
 
 .session-codex-parity-v1 .structured-composer-menu {
-  background: color-mix(in srgb, var(--zeus-product-panel) 96%, transparent);
-  border: 1px solid var(--zeus-product-line);
+  background: color-mix(in srgb, var(--astra-product-panel) 96%, transparent);
+  border: 1px solid var(--astra-product-line);
   border-radius: 12px;
   bottom: calc(100% + 8px);
   box-shadow:
@@ -11800,14 +11913,14 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .sess
 
 .theme-dark.session-codex-parity-v1,
 .theme-dark .session-codex-parity-v1,
-html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
+html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   --session-answer-text: var(--session-text);
 }
 
 @media (prefers-color-scheme: dark) {
   .theme-system.session-codex-parity-v1,
   .theme-system .session-codex-parity-v1,
-  html[data-zeus-theme='system'] body > .macos-ai-app .session-codex-parity-v1 {
+  html[data-astra-theme='system'] body > .macos-ai-app .session-codex-parity-v1 {
     --session-answer-text: var(--session-text);
   }
 }
@@ -11876,7 +11989,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 }
 
 .session-codex-parity-v1 .session-context-usage-indicator:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--zeus-interaction-hover);
+  background: var(--astra-interaction-hover);
 }
 
 .session-codex-parity-v1 .session-context-usage-indicator:focus-visible {
@@ -12013,32 +12126,32 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 }
 
 .session-codex-parity-v1 .session-service-tier-toggle[data-active='true'] {
-  color: var(--zeus-brand-text);
+  color: var(--astra-brand-text);
 }
 
 .session-codex-parity-v1 .session-service-tier-toggle:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--zeus-interaction-hover) !important;
-  color: var(--zeus-brand-text);
+  background: var(--astra-interaction-hover) !important;
+  color: var(--astra-brand-text);
 }
 
 /* 目录档位共用闪电强调色，标准速度沿用输入栏图标色。 */
-.session-codex-parity-v1 .session-service-tier-dropdown[data-value]:not([data-value='__zeus_standard__']) {
-  --session-composer-trigger-color: var(--zeus-brand-text);
+.session-codex-parity-v1 .session-service-tier-dropdown[data-value]:not([data-value='__astra_standard__']) {
+  --session-composer-trigger-color: var(--astra-brand-text);
 }
 
 /* 完全访问沿用确认弹窗的警示色，由通用触发器读取，避免悬停或展开时被中性色覆盖。 */
 .session-codex-parity-v1 .session-permission-dropdown[data-value='full-access'] {
-  --session-composer-trigger-color: var(--zeus-danger-text);
-  --session-composer-trigger-active-bg: color-mix(in srgb, var(--zeus-danger-text) 10%, transparent);
+  --session-composer-trigger-color: var(--astra-danger-text);
+  --session-composer-trigger-active-bg: color-mix(in srgb, var(--astra-danger-text) 10%, transparent);
 }
 
 /* 菜单通过共享浮层渲染；副标题统一弱化，仅完全访问的标题、勾选和交互底色带警示语义。 */
-.macos-ai-app .session-permission-popover .zeus-select-option {
+.macos-ai-app .session-permission-popover .astra-select-option {
   padding-block: 10px;
 }
 
-.macos-ai-app .session-permission-popover .zeus-select-option .zeus-select-option-description {
-  color: color-mix(in srgb, var(--zeus-product-subtle) 72%, transparent);
+.macos-ai-app .session-permission-popover .astra-select-option .astra-select-option-description {
+  color: color-mix(in srgb, var(--astra-product-subtle) 72%, transparent);
   font-size: 12px;
   line-height: 1.5;
   margin-block-start: 3px;
@@ -12047,10 +12160,10 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   white-space: normal;
 }
 
-.macos-ai-app .session-permission-popover .zeus-select-option[data-value='full-access'] {
-  --zeus-product-text: var(--zeus-danger-text);
-  --zeus-select-check: var(--zeus-danger-text);
-  --zeus-select-option-hover-bg: color-mix(in srgb, var(--zeus-danger-text) 10%, transparent);
+.macos-ai-app .session-permission-popover .astra-select-option[data-value='full-access'] {
+  --astra-product-text: var(--astra-danger-text);
+  --astra-select-check: var(--astra-danger-text);
+  --astra-select-option-hover-bg: color-mix(in srgb, var(--astra-danger-text) 10%, transparent);
 }
 
 .session-codex-parity-v1 .session-collaboration-mode {
@@ -12064,11 +12177,11 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 }
 
 .session-codex-parity-v1 .session-collaboration-mode[data-active='true'] {
-  color: var(--zeus-brand-text);
+  color: var(--astra-brand-text);
 }
 
 .session-codex-parity-v1 .session-collaboration-mode:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--zeus-interaction-hover) !important;
+  background: var(--astra-interaction-hover) !important;
 }
 
 .session-codex-parity-v1 .session-collaboration-mode-icon {
@@ -12088,14 +12201,14 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 }
 
 .session-codex-parity-v1 .session-attachment-button:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--zeus-interaction-hover);
-  color: var(--zeus-brand-text);
+  background: var(--astra-interaction-hover);
+  color: var(--astra-brand-text);
 }
 
 /* 两个会话入口的普通图标共用尺寸；下拉箭头和发送、停止图形保留各自语义比例。 */
 .session-codex-parity-v1
   .session-composer-command-row
-  :is(.session-attachment-button, .zeus-select-trigger-icon, .session-collaboration-mode-icon, .session-goal-trigger, .session-context-usage-indicator, .session-service-tier-toggle)
+  :is(.session-attachment-button, .astra-select-trigger-icon, .session-collaboration-mode-icon, .session-goal-trigger, .session-context-usage-indicator, .session-service-tier-toggle)
   > svg {
   block-size: 20px;
   flex: 0 0 auto;
@@ -12116,13 +12229,13 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 }
 
 .session-codex-parity-v1 .session-goal-trigger:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--zeus-interaction-hover) !important;
-  color: var(--zeus-brand-text);
+  background: var(--astra-interaction-hover) !important;
+  color: var(--astra-brand-text);
 }
 
 .session-codex-parity-v1 .session-goal-trigger[data-active='true'] {
   background: color-mix(in srgb, var(--session-accent) 10%, transparent) !important;
-  color: var(--zeus-brand-text);
+  color: var(--astra-brand-text);
 }
 
 .session-codex-parity-v1 .session-composer-input-frame[data-goal-input='true'] {
@@ -12131,7 +12244,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 
 .session-codex-parity-v1 .session-goal-compose-context {
   align-items: center;
-  color: var(--zeus-brand-text);
+  color: var(--astra-brand-text);
   display: flex;
   font-size: 12px;
   gap: 6px;
@@ -12176,7 +12289,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 }
 
 .session-codex-parity-v1 .session-goal-compose-context > button:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--zeus-interaction-hover);
+  background: var(--astra-interaction-hover);
   color: var(--session-text);
 }
 
@@ -12216,15 +12329,15 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   opacity: 1;
 }
 
-/* ZEUS-0294：会话页只定义触发器布局，浮层、搜索、选项和滚动统一复用 ZeusSelect。 */
-.session-codex-parity-v1 .session-new-conversation-context-select.zeus-select,
-.session-codex-parity-v1 .session-composer-dropdown.zeus-select {
+/* ZEUS-0294：会话页只定义触发器布局，浮层、搜索、选项和滚动统一复用 AstraSelect。 */
+.session-codex-parity-v1 .session-new-conversation-context-select.astra-select,
+.session-codex-parity-v1 .session-composer-dropdown.astra-select {
   display: inline-grid;
   inline-size: auto;
   min-inline-size: 0;
 }
 
-.session-codex-parity-v1 .session-new-conversation-context-select.zeus-select[data-zeus-primitive='select'][data-control-size='compact'] > .zeus-select-trigger {
+.session-codex-parity-v1 .session-new-conversation-context-select.astra-select[data-astra-primitive='select'][data-control-size='compact'] > .astra-select-trigger {
   background: transparent;
   border: 0;
   border-radius: 8px;
@@ -12239,24 +12352,24 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   padding: 0 8px;
 }
 
-.session-codex-parity-v1 .session-new-conversation-context-select.zeus-select[data-zeus-primitive='select'][data-control-size='compact'] > .zeus-select-trigger:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--zeus-interaction-hover);
+.session-codex-parity-v1 .session-new-conversation-context-select.astra-select[data-astra-primitive='select'][data-control-size='compact'] > .astra-select-trigger:hover:not(:disabled):not([aria-disabled='true']) {
+  background: var(--astra-interaction-hover);
 }
-.session-codex-parity-v1 .session-new-conversation-context-select.zeus-select[data-zeus-primitive='select'][data-control-size='compact'][data-open='true'] > .zeus-select-trigger {
+.session-codex-parity-v1 .session-new-conversation-context-select.astra-select[data-astra-primitive='select'][data-control-size='compact'][data-open='true'] > .astra-select-trigger {
   background: color-mix(in srgb, var(--session-canvas) 72%, transparent);
 }
 
-.session-codex-parity-v1 .session-new-conversation-context-select.zeus-select[data-zeus-primitive='select'][data-control-size='compact'] > .zeus-select-trigger:focus-visible {
+.session-codex-parity-v1 .session-new-conversation-context-select.astra-select[data-astra-primitive='select'][data-control-size='compact'] > .astra-select-trigger:focus-visible {
   border: 0;
   box-shadow: 0 0 0 2px var(--session-focus-outline);
 }
 
-.session-codex-parity-v1 .session-new-conversation-context-select .zeus-select-trigger-icon > svg {
+.session-codex-parity-v1 .session-new-conversation-context-select .astra-select-trigger-icon > svg {
   block-size: 17px;
   inline-size: 17px;
 }
 
-.session-codex-parity-v1 .session-composer-dropdown.zeus-select[data-zeus-primitive='select'][data-control-size='compact'] > .session-composer-dropdown-trigger {
+.session-codex-parity-v1 .session-composer-dropdown.astra-select[data-astra-primitive='select'][data-control-size='compact'] > .session-composer-dropdown-trigger {
   background: transparent;
   border: 0;
   border-radius: 7px;
@@ -12276,31 +12389,31 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 }
 
 /* 直接约束共享下拉框的真实触发器，避免通用文字入口规则覆盖权限按钮的宽度和内边距。 */
-.session-codex-parity-v1 .session-composer-dropdown.zeus-select[data-zeus-primitive='select'][data-control-size='compact'][data-icon-only='true'] > .session-composer-dropdown-trigger {
+.session-codex-parity-v1 .session-composer-dropdown.astra-select[data-astra-primitive='select'][data-control-size='compact'][data-icon-only='true'] > .session-composer-dropdown-trigger {
   border-radius: 999px;
   inline-size: var(--session-composer-icon-width, 32px);
   justify-content: center;
   padding: 0;
 }
 
-.session-codex-parity-v1 .session-composer-dropdown.zeus-select[data-zeus-primitive='select'][data-control-size='compact'] > .session-composer-dropdown-trigger:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--session-composer-trigger-active-bg, var(--zeus-interaction-hover));
-  color: var(--session-composer-trigger-color, var(--zeus-brand-text));
+.session-codex-parity-v1 .session-composer-dropdown.astra-select[data-astra-primitive='select'][data-control-size='compact'] > .session-composer-dropdown-trigger:hover:not(:disabled):not([aria-disabled='true']) {
+  background: var(--session-composer-trigger-active-bg, var(--astra-interaction-hover));
+  color: var(--session-composer-trigger-color, var(--astra-brand-text));
 }
 
-.session-codex-parity-v1 .session-composer-dropdown.zeus-select[data-zeus-primitive='select'][data-control-size='compact'][data-open='true'] > .session-composer-dropdown-trigger {
+.session-codex-parity-v1 .session-composer-dropdown.astra-select[data-astra-primitive='select'][data-control-size='compact'][data-open='true'] > .session-composer-dropdown-trigger {
   background: var(--session-composer-trigger-active-bg, var(--session-canvas));
   color: var(--session-composer-trigger-color, var(--session-text));
 }
 
-.session-codex-parity-v1 .session-composer-dropdown > .session-composer-dropdown-trigger .zeus-select-value {
+.session-codex-parity-v1 .session-composer-dropdown > .session-composer-dropdown-trigger .astra-select-value {
   min-inline-size: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.session-codex-parity-v1 .session-composer-model-dropdown.zeus-select {
+.session-codex-parity-v1 .session-composer-model-dropdown.astra-select {
   max-inline-size: min(420px, 46vw);
 }
 
@@ -12309,11 +12422,11 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 }
 
 /* 模型名截断时保留供应商图标的完整宽度。 */
-.session-codex-parity-v1 .session-composer-model-dropdown .zeus-select-trigger-icon {
+.session-codex-parity-v1 .session-composer-model-dropdown .astra-select-trigger-icon {
   flex: none;
 }
 
-.session-codex-parity-v1 .session-composer-dropdown[data-icon-only='true'] > .session-composer-dropdown-trigger .zeus-select-chevron {
+.session-codex-parity-v1 .session-composer-dropdown[data-icon-only='true'] > .session-composer-dropdown-trigger .astra-select-chevron {
   display: none;
 }
 
@@ -12322,8 +12435,8 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   flex: 0 1 auto;
   max-inline-size: 25%;
 }
-.session-codex-parity-v1 .session-new-conversation-context-control > .zeus-select,
-.session-codex-parity-v1 .session-new-conversation-context-control > .session-new-conversation-context-select.zeus-select[data-zeus-primitive='select'][data-control-size='compact'] > .zeus-select-trigger {
+.session-codex-parity-v1 .session-new-conversation-context-control > .astra-select,
+.session-codex-parity-v1 .session-new-conversation-context-control > .session-new-conversation-context-select.astra-select[data-astra-primitive='select'][data-control-size='compact'] > .astra-select-trigger {
   max-inline-size: 100%;
   min-inline-size: 0;
 }
@@ -12354,14 +12467,14 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   place-items: center;
   flex: 0 0 28px;
   block-size: 28px;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   background: transparent;
   border: 0;
   border-radius: 6px;
   padding: 0;
 }
 .session-new-branch-refresh:hover:not(:disabled, [aria-disabled='true']) {
-  background: var(--zeus-interaction-hover);
+  background: var(--astra-interaction-hover);
 }
 .session-new-branch-refresh:disabled {
   opacity: 0.5;
@@ -12376,7 +12489,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   align-items: center;
   gap: 8px;
   padding: 16px 12px;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 13px;
 }
 .session-new-branch-menu-status > :is(svg, button) {
@@ -12421,20 +12534,20 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 
 /* 模型入口收为固定点击宽度，权限、计划、目标、运行设置和发送保持单行。 */
 @container session-composer (max-width: 560px) {
-  .session-codex-parity-v1 .session-composer-model-dropdown.zeus-select {
+  .session-codex-parity-v1 .session-composer-model-dropdown.astra-select {
     flex: 0 0 var(--session-composer-icon-width, 32px);
     inline-size: var(--session-composer-icon-width, 32px);
     max-inline-size: var(--session-composer-icon-width, 32px);
   }
 
-  .session-codex-parity-v1 .session-composer-model-dropdown.zeus-select[data-zeus-primitive='select'][data-control-size='compact'] > .session-composer-dropdown-trigger {
+  .session-codex-parity-v1 .session-composer-model-dropdown.astra-select[data-astra-primitive='select'][data-control-size='compact'] > .session-composer-dropdown-trigger {
     inline-size: var(--session-composer-icon-width, 32px);
     justify-content: center;
     padding: 0;
   }
 
-  .session-codex-parity-v1 .session-composer-model-dropdown .zeus-select-value,
-  .session-codex-parity-v1 .session-composer-model-dropdown .zeus-select-chevron {
+  .session-codex-parity-v1 .session-composer-model-dropdown .astra-select-value,
+  .session-codex-parity-v1 .session-composer-model-dropdown .astra-select-chevron {
     display: none;
   }
 }
@@ -12461,7 +12574,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
     gap: 0;
   }
 
-  .session-codex-parity-v1 .session-composer-runtime-settings > .session-composer-dropdown.zeus-select[data-zeus-primitive='select'][data-control-size='compact'] > .session-composer-dropdown-trigger {
+  .session-codex-parity-v1 .session-composer-runtime-settings > .session-composer-dropdown.astra-select[data-astra-primitive='select'][data-control-size='compact'] > .session-composer-dropdown-trigger {
     gap: 0;
     padding: 0;
   }
@@ -13228,8 +13341,8 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 
 .conversation-rename-dialog-body input:focus {
   /* 重命名输入沿用单层焦点，避免与公共焦点边界叠加。 */
-  border-color: var(--zeus-field-focus-line);
-  box-shadow: var(--zeus-field-focus);
+  border-color: var(--astra-field-focus-line);
+  box-shadow: var(--astra-field-focus);
   outline: none;
 }
 
@@ -13246,12 +13359,12 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   padding-inline: 0;
 }
 
-.session-codex-parity-v1 .session-extension-mention-selector .zeus-select-value {
+.session-codex-parity-v1 .session-extension-mention-selector .astra-select-value {
   display: none;
 }
 
 .session-codex-parity-v1 .session-mcp-app {
-  background: var(--zeus-product-panel-muted);
+  background: var(--astra-product-panel-muted);
   border: 0;
   border-radius: 14px;
   display: grid;
@@ -13270,7 +13383,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 }
 
 .session-codex-parity-v1 .session-mcp-app > header span {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 11px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -13278,13 +13391,13 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 }
 
 .session-codex-parity-v1 .session-mcp-app > header em {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 10px;
   font-style: normal;
 }
 
 .session-codex-parity-v1 .session-mcp-app > header em[data-state='rejected'] {
-  color: var(--zeus-control-danger-text);
+  color: var(--astra-control-danger-text);
 }
 
 .session-codex-parity-v1 .session-mcp-app iframe {
@@ -13295,7 +13408,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 }
 
 .session-codex-parity-v1 .session-mcp-app-error {
-  color: var(--zeus-control-danger-text);
+  color: var(--astra-control-danger-text);
 }
 
 .session-codex-parity-v1 .session-recovered-request {
@@ -13636,7 +13749,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 
 /* 主提交控件的按下反馈保持品牌色和白字对比。 */
 .session-codex-parity-v1 .session-rui-inline-actions button[type='submit']:active:not(:disabled) {
-  background: var(--zeus-interaction-primary-pressed);
+  background: var(--astra-interaction-primary-pressed);
   color: white;
 }
 
@@ -13871,7 +13984,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   align-self: center;
   border: 0;
   border-radius: 12px;
-  background: light-dark(color-mix(in srgb, var(--session-text) 5%, var(--session-canvas)), var(--zeus-dark-canvas));
+  background: light-dark(color-mix(in srgb, var(--session-text) 5%, var(--session-canvas)), var(--astra-dark-canvas));
   padding: 8px 10px;
 }
 .session-source-header .session-context-workspace-title > span {
@@ -13884,7 +13997,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   border: 1px solid var(--session-line);
   border-radius: 999px;
   overflow: hidden;
-  block-size: var(--zeus-control-height);
+  block-size: var(--astra-control-height);
   background: var(--session-canvas);
   box-shadow: 0 2px 8px color-mix(in srgb, var(--session-text) 3%, transparent);
 }
@@ -13926,7 +14039,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   padding: 0 var(--file-action-padding, 10px);
 }
 .session-source-open-group button:focus-visible {
-  outline: 2px solid var(--zeus-control-accent);
+  outline: 2px solid var(--astra-control-accent);
   outline-offset: -2px;
 }
 
@@ -13971,9 +14084,9 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 }
 /* 文件标签独立承载文件名，窄面板优先留出当前标签。 */
 .session-codex-parity-v1 .session-source-header {
-  background: light-dark(color-mix(in srgb, var(--session-text) 2%, var(--session-canvas)), var(--zeus-dark-canvas));
+  background: light-dark(color-mix(in srgb, var(--session-text) 2%, var(--session-canvas)), var(--astra-dark-canvas));
 }
-.session-codex-parity-v1 .session-source-tabs .zeus-workspace-tab-shell {
+.session-codex-parity-v1 .session-source-tabs .astra-workspace-tab-shell {
   inline-size: clamp(140px, 35cqw, 288px);
   max-inline-size: 288px;
   flex: 0 1 auto;
@@ -13981,7 +14094,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   border-radius: 10px;
   font-size: 14px;
 }
-.session-codex-parity-v1 .session-source-tabs .zeus-workspace-tab {
+.session-codex-parity-v1 .session-source-tabs .astra-workspace-tab {
   flex: 1;
 }
 .session-source-tabs {
@@ -14070,7 +14183,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
 }
 
 .session-conversation-workspace-icon svg {
@@ -14079,7 +14192,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 }
 
 .session-conversation-workspace-icon[data-workspace-mode='worktree'] {
-  color: var(--zeus-product-accent);
+  color: var(--astra-product-accent);
 }
 
 .session-worktree-branch-popover .session-new-worktree-fields,
@@ -14088,7 +14201,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   gap: 8px;
   padding: 12px 8px 4px;
   margin-block-start: 6px;
-  border-block-start: 1px solid var(--zeus-product-border);
+  border-block-start: 1px solid var(--astra-product-border);
 }
 
 .session-new-worktree-fields > label {
@@ -14103,21 +14216,21 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   min-inline-size: 0;
   min-block-size: 34px;
   padding: 6px 10px;
-  color: var(--zeus-product-text);
-  background: var(--zeus-product-panel);
-  border: 1px solid var(--zeus-product-border);
+  color: var(--astra-product-text);
+  background: var(--astra-product-panel);
+  border: 1px solid var(--astra-product-border);
   border-radius: 8px;
 }
 
 .session-new-worktree-fields > small,
 .session-new-worktree-fields > label > span {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 12px;
 }
 
 .session-new-worktree-fields > [role='alert'] {
   margin: 0;
-  color: var(--zeus-control-danger-text, #b33a3a);
+  color: var(--astra-control-danger-text, #b33a3a);
   font-size: 12px;
 }
 
@@ -14149,8 +14262,8 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 }
 .session-markdown-outline {
   align-self: start;
-  background: var(--zeus-product-panel);
-  border: 1px solid var(--zeus-product-border);
+  background: var(--astra-product-panel);
+  border: 1px solid var(--astra-product-border);
   border-radius: 8px;
   box-sizing: border-box;
   font-size: 12px;
@@ -14190,10 +14303,10 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   margin: 8px 12px 16px;
 }
 /* 目录复用统一列表行，只省去文件图标列，标题层级由列表缩进表达。 */
-.session-markdown-outline .zeus-source-list-row-icon {
+.session-markdown-outline .astra-source-list-row-icon {
   display: none;
 }
-.session-conversation-markdown .session-markdown-outline .zeus-source-list-row[data-source-list-level='nested'] .zeus-source-list-row-main {
+.session-conversation-markdown .session-markdown-outline .astra-source-list-row[data-source-list-level='nested'] .astra-source-list-row-main {
   font-weight: 400;
   grid-template-columns: minmax(0, 1fr);
   inline-size: 100%;
@@ -14270,7 +14383,7 @@ html[data-zeus-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 }
 
 .session-side-question-header > nav > button:focus-visible {
-  outline: 2px solid var(--zeus-brand-primary);
+  outline: 2px solid var(--astra-brand-primary);
   outline-offset: 2px;
 }
 

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import type { DigitalTeamDefectSubmission, DigitalTeamRepositoryResult, DigitalTeamRunRuntimeState } from '@zeus/shared';
-import type { ZeusDatabasePort } from './databasePort.js';
+import type { DigitalTeamDefectSubmission, DigitalTeamRepositoryResult, DigitalTeamRunRuntimeState } from '@astra/shared';
+import type { AstraDatabasePort } from './databasePort.js';
 
 /** 正式缺陷的持久状态，只有父流程复验或明确风险决定可以关闭。 */
 export type DefectWorkflowStatus = 'open' | 'repairing' | 'awaiting_retest' | 'accepted' | 'risk_accepted' | 'blocked';
@@ -34,7 +34,7 @@ export interface DefectWorkflowRecord extends DigitalTeamDefectSubmission {
 }
 
 /** 迁移仅创建缺陷账本，既有任务和运行快照保持原值。 */
-export function migrateDefectWorkflowSchema(db: ZeusDatabasePort): void {
+export function migrateDefectWorkflowSchema(db: AstraDatabasePort): void {
   db.execute('CREATE TABLE IF NOT EXISTS digital_team_task_repair_budgets (task_id TEXT PRIMARY KEY REFERENCES tasks(id), used_rounds INTEGER NOT NULL DEFAULT 0 CHECK(used_rounds >= 0))');
   db.execute(`CREATE TABLE IF NOT EXISTS defect_workflow_records (
     id TEXT PRIMARY KEY, parent_task_id TEXT NOT NULL REFERENCES tasks(id), defect_task_id TEXT NOT NULL REFERENCES tasks(id),
@@ -51,7 +51,7 @@ export function migrateDefectWorkflowSchema(db: ZeusDatabasePort): void {
 /** 复用问题身份与修复关系的正式缺陷仓库。 */
 export class DefectWorkflowRepository {
   /** 使用与任务、流程相同的 SQLite 事务边界。 */
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   /** 额度归属原任务，同一问题重新建运行也不能归零。 */
   getRepairRounds(taskId: string): number {

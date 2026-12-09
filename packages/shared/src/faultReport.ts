@@ -117,7 +117,7 @@ export function isFaultReportId(value: unknown): value is string {
 /** 复用现有秘密清理规则，诊断场景保留有界堆栈。 */
 export function redactFaultReportText(value: unknown, maxLength = 16000): string {
   const text =
-    typeof value === 'string' ? value.slice(0, faultReportMaxBytes).replace(/(?:file:\/\/)?(?:\/[^\n()]*|[A-Za-z]:\\[^\n()]*)[\\/]app\.asar[\\/](dist[\\/][^\s)]+)/gu, (_match, path: string) => `zeus://${path.replace(/\\/gu, '/')}`) : '';
+    typeof value === 'string' ? value.slice(0, faultReportMaxBytes).replace(/(?:file:\/\/)?(?:\/[^\n()]*|[A-Za-z]:\\[^\n()]*)[\\/]app\.asar[\\/](dist[\\/][^\s)]+)/gu, (_match, path: string) => `astra://${path.replace(/\\/gu, '/')}`) : '';
   return redactUserFacingErrorDetails(text, { includeStack: true, maxLength })
     .replace(/\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|LTAI[A-Za-z0-9]{12,}|AKIA[A-Z0-9]{16})\b/gu, '[REDACTED]')
     .replace(/\baccess[_-]?key(?:[_-]?(?:id|secret))?\s*["']?\s*[:=]\s*["']?[^\s,;"']+/giu, 'AccessKey=[REDACTED]')

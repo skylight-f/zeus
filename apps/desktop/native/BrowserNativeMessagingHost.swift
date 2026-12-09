@@ -9,7 +9,7 @@ private struct Rendezvous: Decodable {
 }
 
 @main
-private struct ZeusBrowserNativeMessagingHost {
+private struct AstraBrowserNativeMessagingHost {
     static func main() {
         do {
             let executable = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL
@@ -22,11 +22,11 @@ private struct ZeusBrowserNativeMessagingHost {
         } catch {
             let payload = (try? JSONSerialization.data(withJSONObject: [
                 "type": "host_error",
-                "code": "ZEUS_BROWSER_NATIVE_HOST_FAILED",
-                "message": "Zeus rejected the Native Messaging rendezvous.",
+                "code": "ASTRA_BROWSER_NATIVE_HOST_FAILED",
+                "message": "Astra rejected the Native Messaging rendezvous.",
             ])) ?? Data("{\"type\":\"host_error\"}".utf8)
             try? writeNativeMessage(payload)
-            FileHandle.standardError.write(Data("Zeus Browser Native Host failed.\n".utf8))
+            FileHandle.standardError.write(Data("Astra Browser Native Host failed.\n".utf8))
             exit(1)
         }
     }
@@ -40,7 +40,7 @@ private struct ZeusBrowserNativeMessagingHost {
               values.isSymbolicLink != true,
               owner == getuid(),
               permissions.map({ $0 & 0o777 }) == 0o600 else {
-            throw NSError(domain: "ZeusBrowserNativeHost", code: 6, userInfo: nil)
+            throw NSError(domain: "AstraBrowserNativeHost", code: 6, userInfo: nil)
         }
         let config = try JSONDecoder().decode(Rendezvous.self, from: Data(contentsOf: configURL, options: [.mappedIfSafe]))
         let allowedTokenBytes = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
@@ -50,7 +50,7 @@ private struct ZeusBrowserNativeMessagingHost {
               config.token.unicodeScalars.allSatisfy({ allowedTokenBytes.contains($0) }),
               config.pid > 1,
               kill(config.pid, 0) == 0 else {
-            throw NSError(domain: "ZeusBrowserNativeHost", code: 7, userInfo: nil)
+            throw NSError(domain: "AstraBrowserNativeHost", code: 7, userInfo: nil)
         }
         guard let endpoint = URL(string: config.endpoint),
               endpoint.scheme == "http",
@@ -61,7 +61,7 @@ private struct ZeusBrowserNativeMessagingHost {
               endpoint.password == nil,
               endpoint.query == nil,
               endpoint.fragment == nil else {
-            throw NSError(domain: "ZeusBrowserNativeHost", code: 8, userInfo: nil)
+            throw NSError(domain: "AstraBrowserNativeHost", code: 8, userInfo: nil)
         }
         return config
     }
@@ -71,7 +71,7 @@ private struct ZeusBrowserNativeMessagingHost {
         let bytes = [UInt8](header)
         let length = Int(bytes[0]) | Int(bytes[1]) << 8 | Int(bytes[2]) << 16 | Int(bytes[3]) << 24
         guard length >= 0, length <= 16 * 1024 * 1024 else {
-            throw NSError(domain: "ZeusBrowserNativeHost", code: 1, userInfo: [NSLocalizedDescriptionKey: "Native Messaging frame is too large."])
+            throw NSError(domain: "AstraBrowserNativeHost", code: 1, userInfo: [NSLocalizedDescriptionKey: "Native Messaging frame is too large."])
         }
         return try readExact(count: length) ?? Data()
     }
@@ -89,7 +89,7 @@ private struct ZeusBrowserNativeMessagingHost {
 
     private static func writeNativeMessage(_ message: Data) throws {
         guard message.count <= 16 * 1024 * 1024 else {
-            throw NSError(domain: "ZeusBrowserNativeHost", code: 2, userInfo: [NSLocalizedDescriptionKey: "Native Messaging response is too large."])
+            throw NSError(domain: "AstraBrowserNativeHost", code: 2, userInfo: [NSLocalizedDescriptionKey: "Native Messaging response is too large."])
         }
         let length = UInt32(message.count).littleEndian
         var header = length
@@ -99,7 +99,7 @@ private struct ZeusBrowserNativeMessagingHost {
 
     private static func exchange(message: Data, rendezvous: Rendezvous) throws -> Data {
         guard let endpoint = URL(string: rendezvous.endpoint), endpoint.host == "127.0.0.1" else {
-            throw NSError(domain: "ZeusBrowserNativeHost", code: 3, userInfo: [NSLocalizedDescriptionKey: "Rendezvous endpoint is invalid."])
+            throw NSError(domain: "AstraBrowserNativeHost", code: 3, userInfo: [NSLocalizedDescriptionKey: "Rendezvous endpoint is invalid."])
         }
         var request = URLRequest(url: endpoint)
         request.httpMethod = "POST"
@@ -107,7 +107,7 @@ private struct ZeusBrowserNativeMessagingHost {
         request.httpBody = message
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(rendezvous.token)", forHTTPHeaderField: "Authorization")
-        request.setValue(rendezvous.surface, forHTTPHeaderField: "X-Zeus-Browser-Surface")
+        request.setValue(rendezvous.surface, forHTTPHeaderField: "X-Astra-Browser-Surface")
 
         let semaphore = DispatchSemaphore(value: 0)
         var responseData: Data?
@@ -116,13 +116,13 @@ private struct ZeusBrowserNativeMessagingHost {
             defer { semaphore.signal() }
             if let error { responseError = error; return }
             guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-                responseError = NSError(domain: "ZeusBrowserNativeHost", code: 4, userInfo: [NSLocalizedDescriptionKey: "Zeus rendezvous rejected the native host."])
+                responseError = NSError(domain: "AstraBrowserNativeHost", code: 4, userInfo: [NSLocalizedDescriptionKey: "Astra rendezvous rejected the native host."])
                 return
             }
             responseData = data
         }.resume()
         guard semaphore.wait(timeout: .now() + 26) == .success else {
-            throw NSError(domain: "ZeusBrowserNativeHost", code: 5, userInfo: [NSLocalizedDescriptionKey: "Zeus rendezvous timed out."])
+            throw NSError(domain: "AstraBrowserNativeHost", code: 5, userInfo: [NSLocalizedDescriptionKey: "Astra rendezvous timed out."])
         }
         if let responseError { throw responseError }
         return responseData ?? Data("{\"type\":\"noop\"}".utf8)

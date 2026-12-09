@@ -60,7 +60,7 @@ export interface ProjectDocumentPage {
   sha256: string;
 }
 
-export type ContextSourceCatalogErrorCode = 'ZEUS_CONTEXT_SOURCE_INVALID_ARGUMENT' | 'ZEUS_CONTEXT_SOURCE_ROOT_NOT_FOUND' | 'ZEUS_CONTEXT_SOURCE_PATH_INVALID' | 'ZEUS_CONTEXT_SOURCE_NOT_FOUND' | 'ZEUS_CONTEXT_SOURCE_CHANGED';
+export type ContextSourceCatalogErrorCode = 'ASTRA_CONTEXT_SOURCE_INVALID_ARGUMENT' | 'ASTRA_CONTEXT_SOURCE_ROOT_NOT_FOUND' | 'ASTRA_CONTEXT_SOURCE_PATH_INVALID' | 'ASTRA_CONTEXT_SOURCE_NOT_FOUND' | 'ASTRA_CONTEXT_SOURCE_CHANGED';
 
 export class ContextSourceCatalogError extends Error {
   readonly name = 'ContextSourceCatalogError';
@@ -118,7 +118,7 @@ export class ContextSourceCatalog {
         };
         return { primary, candidates: [primary], truncatedDirectory: false };
       } catch (error) {
-        if (errorCode(error) !== 'ENOENT' && !(error instanceof ContextSourceCatalogError && error.code === 'ZEUS_CONTEXT_SOURCE_NOT_FOUND')) throw error;
+        if (errorCode(error) !== 'ENOENT' && !(error instanceof ContextSourceCatalogError && error.code === 'ASTRA_CONTEXT_SOURCE_NOT_FOUND')) throw error;
       }
       const directory = await opendir(docsPath);
       let scannedEntries = 0;
@@ -247,7 +247,7 @@ export class ContextSourceCatalog {
     if (!globalFile && !projectFile && indexed.length === 0) return { fragment: null, globalFile: null, projectFile: null, indexedRuleCount: 0 };
     const listed = indexed.slice(0, maximumAgentRuleIndexEntries);
     const sections: string[] = ['# 规则来源与优先级', '', '以下规则由外向内排列：全局规则适用于所有项目，项目规则适用于当前仓库。同一主题冲突时以更靠后的项目规则为准；标题含 Hard boundaries 的条目任何情况下不得违反。'];
-    if (globalFile) sections.push('', '# 全局规则（Zeus）', '', globalFile.content);
+    if (globalFile) sections.push('', '# 全局规则（Astra）', '', globalFile.content);
     if (projectFile) sections.push('', '# 项目规则（当前仓库根目录）', '', projectFile.content);
     if (listed.length > 0) {
       sections.push('', '# 更深层级的规则文件索引', '', '下面是本仓库中同样生效、但未展开注入的规则文件；修改对应目录前先读取它：', '');
@@ -283,7 +283,7 @@ export class ContextSourceCatalog {
   private requireRoot(rootId: string): ContextSourceRoot {
     const id = boundedText(rootId, 'rootId', 1, 256);
     const root = this.roots.get(id);
-    if (!root) throw new ContextSourceCatalogError('ZEUS_CONTEXT_SOURCE_ROOT_NOT_FOUND', '受控上下文来源根目录未登记。', { rootId: id });
+    if (!root) throw new ContextSourceCatalogError('ASTRA_CONTEXT_SOURCE_ROOT_NOT_FOUND', '受控上下文来源根目录未登记。', { rootId: id });
     return root;
   }
 }
@@ -364,7 +364,7 @@ async function canonicalRoot(root: ContextSourceRoot): Promise<string> {
     return path;
   } catch (error) {
     if (error instanceof ContextSourceCatalogError) throw error;
-    throw new ContextSourceCatalogError('ZEUS_CONTEXT_SOURCE_ROOT_NOT_FOUND', '受控上下文来源根目录不存在或不可读取。', { rootId: root.id });
+    throw new ContextSourceCatalogError('ASTRA_CONTEXT_SOURCE_ROOT_NOT_FOUND', '受控上下文来源根目录不存在或不可读取。', { rootId: root.id });
   }
 }
 
@@ -374,7 +374,7 @@ async function resolveOwnedFile(root: ContextSourceRoot, relativePath: string): 
   const candidate = resolve(rootPath, normalizedRelative);
   assertPathInside(rootPath, candidate, root.id);
   const candidateStatus = await lstat(candidate).catch((error: unknown) => {
-    if (errorCode(error) === 'ENOENT') throw new ContextSourceCatalogError('ZEUS_CONTEXT_SOURCE_NOT_FOUND', '上下文来源文件不存在。', { rootId: root.id, relativePath: normalizedRelative });
+    if (errorCode(error) === 'ENOENT') throw new ContextSourceCatalogError('ASTRA_CONTEXT_SOURCE_NOT_FOUND', '上下文来源文件不存在。', { rootId: root.id, relativePath: normalizedRelative });
     throw error;
   });
   if (candidateStatus.isSymbolicLink() || !candidateStatus.isFile()) throw pathError('上下文来源必须是非符号链接普通文件。', { rootId: root.id, relativePath: normalizedRelative });
@@ -476,13 +476,13 @@ function errorCode(error: unknown): string | undefined {
 }
 
 function invalidArgument(message: string, details: Readonly<Record<string, string | number | boolean | null>>): ContextSourceCatalogError {
-  return new ContextSourceCatalogError('ZEUS_CONTEXT_SOURCE_INVALID_ARGUMENT', message, details);
+  return new ContextSourceCatalogError('ASTRA_CONTEXT_SOURCE_INVALID_ARGUMENT', message, details);
 }
 
 function pathError(message: string, details: Readonly<Record<string, string | number | boolean | null>>): ContextSourceCatalogError {
-  return new ContextSourceCatalogError('ZEUS_CONTEXT_SOURCE_PATH_INVALID', message, details);
+  return new ContextSourceCatalogError('ASTRA_CONTEXT_SOURCE_PATH_INVALID', message, details);
 }
 
 function sourceChanged(message: string, details: Readonly<Record<string, string | number | boolean | null>>): ContextSourceCatalogError {
-  return new ContextSourceCatalogError('ZEUS_CONTEXT_SOURCE_CHANGED', message, details);
+  return new ContextSourceCatalogError('ASTRA_CONTEXT_SOURCE_CHANGED', message, details);
 }

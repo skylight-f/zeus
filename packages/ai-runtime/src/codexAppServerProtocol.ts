@@ -158,7 +158,7 @@ export class CodexJsonLineDecoder {
   push(chunk: Buffer): CodexDecodedFrame[] {
     /** 本次读取产出的完整消息和诊断。 */
     const frames: CodexDecodedFrame[] = [];
-    for (let offset = 0; offset < chunk.length; ) {
+    for (let offset = 0; offset < chunk.length;) {
       /** 在当前分块中寻找帧边界，无换行时只保存剩余片段。 */
       const lf = chunk.indexOf(0x0a, offset);
       /** 同一帧的本次片段。 */
@@ -337,5 +337,5 @@ function protocolBigInt(value: unknown, label: string): bigint {
 }
 
 function protocolShapeError(message: string): Error & { code: string } {
-  return Object.assign(new Error(message), { code: 'ZEUS_CODEX_INVALID_RESPONSE' });
+  return Object.assign(new Error(message), { code: 'ASTRA_CODEX_INVALID_RESPONSE' });
 }

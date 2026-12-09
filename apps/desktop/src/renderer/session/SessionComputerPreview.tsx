@@ -1,6 +1,6 @@
-import { formatZeusDateTime } from '@zeus/shared';
+import { formatAstraDateTime } from '@astra/shared';
 import { useEffect, useId, useRef, useState } from 'react';
-import type { ZeusComputerPreview } from '@zeus/shared';
+import type { AstraComputerPreview } from '@astra/shared';
 import type { SessionUiLanguage } from './ThreadItemView.js';
 import { VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
 import { XIcon as X } from '@phosphor-icons/react/dist/csr/X';
@@ -15,7 +15,7 @@ export function SessionComputerPreview(props: { conversationId: string; language
   /** 每个预览独立关联原生详情浮层，浏览器以触发按钮作为定位锚点。 */
   const infoId = useId();
   /** 仅保留本会话最新的有界缩略图。 */
-  const [preview, setPreview] = useState<ZeusComputerPreview | null>(null);
+  const [preview, setPreview] = useState<AstraComputerPreview | null>(null);
   /** 完整预览固定用户点击时的画面，后续观察不会替换正在审阅的图片。 */
   const [expanded, setExpanded] = useState<{ url: string; name: string } | null>(null);
   /** 画面解码失败时就地降级，新观察图片到达后自动恢复。 */
@@ -36,13 +36,13 @@ export function SessionComputerPreview(props: { conversationId: string; language
   const errorMessage = error?.conversationId === props.conversationId && (!preview || error.sessionId === preview.sessionId) ? error.message : null;
 
   useEffect(() => {
-    const bridge = window.zeus;
+    const bridge = window.astra;
     if (!props.active || !bridge?.getComputerPreview) return;
     // 同一图片只传一次；合并读取期间的通知，隐藏页面恢复可见时再更新。
     let disposed = false;
     let reading = false;
     let dirty = false;
-    let cached: ZeusComputerPreview | null = null;
+    let cached: AstraComputerPreview | null = null;
     setPreview(null);
     setReadFailed(false);
     /** 每次读取前重新核对页面可见性，隐藏后不补发图像请求。 */
@@ -90,13 +90,13 @@ export function SessionComputerPreview(props: { conversationId: string; language
 
   /** 使用画面所属的控制身份，迟到的按钮操作不能影响另一轮。 */
   async function stopControl(): Promise<void> {
-    if (!preview || !window.zeus) return;
+    if (!preview || !window.astra) return;
     const identity = { conversationId: preview.conversationId, sessionId: preview.sessionId };
     stopRequest.current = identity;
     setStopping(identity);
     setError(null);
     try {
-      await window.zeus.stopComputerUse(identity);
+      await window.astra.stopComputerUse(identity);
       await props.onStopOperationAgent?.();
       setPreview((current) => (current?.conversationId === identity.conversationId && current.sessionId === identity.sessionId ? null : current));
     } catch (failure) {
@@ -176,7 +176,7 @@ export function SessionComputerPreview(props: { conversationId: string; language
                 <span>
                   {status} · {preview.action}
                 </span>
-                {preview.capturedAt ? <time dateTime={preview.capturedAt}>{formatZeusDateTime(preview.capturedAt, props.language, { timeStyle: 'medium' })}</time> : null}
+                {preview.capturedAt ? <time dateTime={preview.capturedAt}>{formatAstraDateTime(preview.capturedAt, props.language, { timeStyle: 'medium' })}</time> : null}
                 {errorMessage ? <VisibleApplicationError error={errorMessage} language={zh ? 'zh-CN' : 'en'} summary={zh ? '未能停止屏幕控制。' : 'Screen control could not be stopped.'} /> : null}
                 {/* 失败诊断按需打开；用户接管等正常说明保留原意，不误报成错误。 */}
                 {preview.detail ? preview.state === 'error' ? <VisibleApplicationError error={preview.detail} language={zh ? 'zh-CN' : 'en'} summary={zh ? '控制说明' : 'Control information'} /> : <span>{preview.detail}</span> : null}

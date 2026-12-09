@@ -1,8 +1,8 @@
 import { accessSync, constants as fsConstants, existsSync, mkdirSync, realpathSync, statSync } from 'node:fs';
-import { temporaryWorkspaceId } from '@zeus/shared';
+import { temporaryWorkspaceId } from '@astra/shared';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { createDefaultProjectConfig, type ProjectConfigSnapshot } from './projectCore.js';
-import type { AppendAuditLogInput, ProjectRepository, ProjectSharedPathRepository, ZeusProjectRecord, ZeusProjectSharedPathRecord } from '@zeus/storage';
+import type { AppendAuditLogInput, ProjectRepository, ProjectSharedPathRepository, AstraProjectRecord, AstraProjectSharedPathRecord } from '@astra/storage';
 import type { WorkManagementTaskCommandContext } from './workManagementTaskCommandRoutes.js';
 import { WorkManagementRouteError } from './workManagementCoreCommandRoutes.js';
 import type { ProjectRepositoryDiscoveryService } from './projectRepositoryDiscovery.js';
@@ -42,19 +42,19 @@ interface ProjectOperationPorts {
 export class WorkManagementProjectOperations {
   constructor(private readonly ports: ProjectOperationPorts) {}
 
-  create(input: CreateProjectCommandInput, projectId: string, context: WorkManagementTaskCommandContext): ZeusProjectRecord {
+  create(input: CreateProjectCommandInput, projectId: string, context: WorkManagementTaskCommandContext): AstraProjectRecord {
     // 旧项目默认模板已退役，拒绝新写入，历史引用只保留在数据导出中。
-    if (input && Object.prototype.hasOwnProperty.call(input, 'defaultTemplateId')) throw routeError(400, 'ZEUS_PROJECT_SETTING_RETIRED', 'Project default task template is no longer supported.');
+    if (input && Object.prototype.hasOwnProperty.call(input, 'defaultTemplateId')) throw routeError(400, 'ASTRA_PROJECT_SETTING_RETIRED', 'Project default task template is no longer supported.');
     if (input?.temporary === true) {
       const directory = this.ports.temporaryWorkspaceDirectory;
-      if (!directory) throw routeError(503, 'ZEUS_TEMPORARY_WORKSPACE_UNAVAILABLE', 'Temporary workspace is unavailable');
+      if (!directory) throw routeError(503, 'ASTRA_TEMPORARY_WORKSPACE_UNAVAILABLE', 'Temporary workspace is unavailable');
       mkdirSync(directory, { recursive: true });
       const existing = this.ports.projects.getById(temporaryWorkspaceId);
       if (existing) return existing;
       projectId = temporaryWorkspaceId;
       input = { ...input, name: '临时会话', localPath: directory };
     }
-    if (!input?.name || !input.localPath) throw routeError(400, 'ZEUS_INVALID_PROJECT', 'Project name and localPath are required');
+    if (!input?.name || !input.localPath) throw routeError(400, 'ASTRA_INVALID_PROJECT', 'Project name and localPath are required');
     const localPath = requireReadableProjectDirectory(input.localPath);
     /** 仓库信息来自目录检测，项目不再保存独立工作偏好。 */
     const projectConfig = detectProjectConfigFromLocalFiles(projectId, localPath);
@@ -69,9 +69,9 @@ export class WorkManagementProjectOperations {
     return project;
   }
 
-  update(projectId: string, input: UpdateProjectCommandInput, context: WorkManagementTaskCommandContext): ZeusProjectRecord {
+  update(projectId: string, input: UpdateProjectCommandInput, context: WorkManagementTaskCommandContext): AstraProjectRecord {
     // 普通项目更新不能绕过已退役的默认模板入口。
-    if (input && Object.prototype.hasOwnProperty.call(input, 'defaultTemplateId')) throw routeError(400, 'ZEUS_PROJECT_SETTING_RETIRED', 'Project default task template is no longer supported.');
+    if (input && Object.prototype.hasOwnProperty.call(input, 'defaultTemplateId')) throw routeError(400, 'ASTRA_PROJECT_SETTING_RETIRED', 'Project default task template is no longer supported.');
     const existing = this.requireMutableProject(projectId);
     const localPath = typeof input.localPath === 'string' && input.localPath !== existing.localPath ? requireReadableProjectDirectory(input.localPath) : undefined;
     const updated = this.ports.projects.update(existing.id, { ...input, localPath });
@@ -81,7 +81,7 @@ export class WorkManagementProjectOperations {
     return updated;
   }
 
-  updateWorkspace(projectId: string, input: UpdateProjectWorkspaceCommandInput, context: WorkManagementTaskCommandContext): { projectId: string; containerPath: string; sharedWritablePaths: ZeusProjectSharedPathRecord[] } {
+  updateWorkspace(projectId: string, input: UpdateProjectWorkspaceCommandInput, context: WorkManagementTaskCommandContext): { projectId: string; containerPath: string; sharedWritablePaths: AstraProjectSharedPathRecord[] } {
     const project = this.requireMutableProject(projectId);
     const sharedPaths = normalizeProjectMemberDirectories(project, input.sharedWritablePaths);
     assertPathsDoNotOverlap(sharedPaths.map((entry) => entry.localPath));
@@ -98,7 +98,7 @@ export class WorkManagementProjectOperations {
     return this.ports.repositoryDiscovery.request(this.requireProject(projectId), context.commandId);
   }
 
-  remove(projectId: string, context: WorkManagementTaskCommandContext): ZeusProjectRecord {
+  remove(projectId: string, context: WorkManagementTaskCommandContext): AstraProjectRecord {
     const existing = this.requireMutableProject(projectId);
     const deleted = this.ports.projects.delete(existing.id);
     this.audit(context, 'project.deleted', deleted, { name: deleted.name, localPath: deleted.localPath });
@@ -110,31 +110,31 @@ export class WorkManagementProjectOperations {
     return this.ports.projects.prepareArchive(this.requireMutableProject(projectId).id);
   }
 
-  archive(projectId: string): ZeusProjectRecord {
+  archive(projectId: string): AstraProjectRecord {
     const archived = this.ports.projects.archive(this.requireMutableProject(projectId).id);
     this.ports.afterCommit(() => this.ports.publishRealtimeEvent('project.archived', { projectId: archived.id }));
     return archived;
   }
 
-  restore(projectId: string): ZeusProjectRecord {
+  restore(projectId: string): AstraProjectRecord {
     const restored = this.ports.projects.restore(this.requireMutableProject(projectId).id);
     this.ports.afterCommit(() => this.ports.publishRealtimeEvent('project.restored', { projectId: restored.id }));
     return restored;
   }
 
   /** 默认工作区只禁止用户修改容器，仓库发现等正常初始化仍可读取。 */
-  private requireMutableProject(projectId: string): ZeusProjectRecord {
-    if (projectId === temporaryWorkspaceId) throw routeError(409, 'ZEUS_TEMPORARY_WORKSPACE_MANAGED', 'Temporary workspace is managed by Zeus');
+  private requireMutableProject(projectId: string): AstraProjectRecord {
+    if (projectId === temporaryWorkspaceId) throw routeError(409, 'ASTRA_TEMPORARY_WORKSPACE_MANAGED', 'Temporary workspace is managed by Astra');
     return this.requireProject(projectId);
   }
 
-  private requireProject(projectId: string): ZeusProjectRecord {
+  private requireProject(projectId: string): AstraProjectRecord {
     const project = this.ports.projects.getById(projectId);
-    if (!project) throw routeError(404, 'ZEUS_PROJECT_NOT_FOUND', 'Project not found');
+    if (!project) throw routeError(404, 'ASTRA_PROJECT_NOT_FOUND', 'Project not found');
     return project;
   }
 
-  private audit(context: WorkManagementTaskCommandContext, action: string, project: ZeusProjectRecord, payload: Record<string, unknown>): void {
+  private audit(context: WorkManagementTaskCommandContext, action: string, project: AstraProjectRecord, payload: Record<string, unknown>): void {
     this.ports.appendAuditLog({
       actorType: context.actor.kind,
       ...(context.actor.id ? { actorRef: context.actor.id } : {}),
@@ -149,32 +149,32 @@ export class WorkManagementProjectOperations {
 function requireReadableProjectDirectory(value: string): string {
   try {
     const canonicalPath = normalizeProjectDirectoryPath(value);
-    if (!statSync(canonicalPath).isDirectory()) throw routeError(400, 'ZEUS_INVALID_PROJECT_PATH', 'Project localPath must point to an existing directory');
+    if (!statSync(canonicalPath).isDirectory()) throw routeError(400, 'ASTRA_INVALID_PROJECT_PATH', 'Project localPath must point to an existing directory');
     accessSync(canonicalPath, fsConstants.R_OK);
     return canonicalPath;
   } catch (error) {
     if (error instanceof WorkManagementRouteError) throw error;
-    throw routeError(400, 'ZEUS_INVALID_PROJECT_PATH', 'Project localPath must exist and be readable');
+    throw routeError(400, 'ASTRA_INVALID_PROJECT_PATH', 'Project localPath must exist and be readable');
   }
 }
 
-function normalizeProjectMemberDirectories(project: ZeusProjectRecord, values: Array<{ localPath?: unknown }> | undefined): Array<{ localPath: string; relativePath: string }> {
-  if (!Array.isArray(values)) throw routeError(400, 'ZEUS_PROJECT_WORKSPACE_CONFIG_INVALID', 'sharedWritablePaths must be an array.');
+function normalizeProjectMemberDirectories(project: AstraProjectRecord, values: Array<{ localPath?: unknown }> | undefined): Array<{ localPath: string; relativePath: string }> {
+  if (!Array.isArray(values)) throw routeError(400, 'ASTRA_PROJECT_WORKSPACE_CONFIG_INVALID', 'sharedWritablePaths must be an array.');
   const projectRoot = realpathSync(project.localPath);
   const seen = new Set<string>();
   return values.map((value, index) => {
-    if (!value || typeof value.localPath !== 'string' || !value.localPath.trim()) throw routeError(400, 'ZEUS_PROJECT_WORKSPACE_PATH_REQUIRED', `Workspace path ${index + 1} is required.`);
+    if (!value || typeof value.localPath !== 'string' || !value.localPath.trim()) throw routeError(400, 'ASTRA_PROJECT_WORKSPACE_PATH_REQUIRED', `Workspace path ${index + 1} is required.`);
     const requestedPath = isAbsolute(value.localPath.trim()) ? value.localPath.trim() : join(projectRoot, value.localPath.trim());
     let localPath: string;
     try {
       localPath = realpathSync(requestedPath);
     } catch {
-      throw routeError(400, 'ZEUS_PROJECT_WORKSPACE_PATH_INVALID', `Workspace path does not exist: ${value.localPath}`);
+      throw routeError(400, 'ASTRA_PROJECT_WORKSPACE_PATH_INVALID', `Workspace path does not exist: ${value.localPath}`);
     }
     if (!statSync(localPath).isDirectory() || !isPathInsideRoot(localPath, projectRoot))
-      throw routeError(400, 'ZEUS_PROJECT_WORKSPACE_PATH_OUTSIDE_CONTAINER', `Workspace path must be a directory inside the project container: ${value.localPath}`);
-    if (localPath === projectRoot) throw routeError(400, 'ZEUS_PROJECT_SHARED_PATH_TOO_BROAD', 'The whole project container cannot be registered as a shared writable path.');
-    if (seen.has(localPath)) throw routeError(400, 'ZEUS_PROJECT_WORKSPACE_PATH_DUPLICATE', `Workspace path is duplicated: ${value.localPath}`);
+      throw routeError(400, 'ASTRA_PROJECT_WORKSPACE_PATH_OUTSIDE_CONTAINER', `Workspace path must be a directory inside the project container: ${value.localPath}`);
+    if (localPath === projectRoot) throw routeError(400, 'ASTRA_PROJECT_SHARED_PATH_TOO_BROAD', 'The whole project container cannot be registered as a shared writable path.');
+    if (seen.has(localPath)) throw routeError(400, 'ASTRA_PROJECT_WORKSPACE_PATH_DUPLICATE', `Workspace path is duplicated: ${value.localPath}`);
     seen.add(localPath);
     return { localPath, relativePath: relative(projectRoot, localPath).split(sep).join('/') || '.' };
   });
@@ -185,7 +185,7 @@ function assertPathsDoNotOverlap(paths: string[]): void {
     for (let candidateIndex = index + 1; candidateIndex < paths.length; candidateIndex += 1) {
       const left = paths[index]!;
       const right = paths[candidateIndex]!;
-      if (isPathInsideRoot(left, right) || isPathInsideRoot(right, left)) throw routeError(400, 'ZEUS_PROJECT_WORKSPACE_PATH_OVERLAP', 'Shared writable paths cannot contain one another.');
+      if (isPathInsideRoot(left, right) || isPathInsideRoot(right, left)) throw routeError(400, 'ASTRA_PROJECT_WORKSPACE_PATH_OVERLAP', 'Shared writable paths cannot contain one another.');
     }
   }
 }

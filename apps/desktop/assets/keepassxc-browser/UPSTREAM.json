@@ -91,6 +91,6 @@
     "path": "background/page.js",
     "sha": "f29716b481fa8922ebda4654bd779ed38d876dbb"
   },
-  "integration": "Source files are stored byte-for-byte as .txt resources and imported with Vite's existing ?raw support. Zeus replaces extension transport and the auto-start hook; field detection, observers, site rules, visibility checks and filling remain upstream code. Extension UI, password saving, TOTP, passkeys and automatic submission are disabled using upstream settings.",
+  "integration": "Source files are stored byte-for-byte as .txt resources and imported with Vite's existing ?raw support. Astra replaces extension transport and the auto-start hook; field detection, observers, site rules, visibility checks and filling remain upstream code. Extension UI, password saving, TOTP, passkeys and automatic submission are disabled using upstream settings.",
   "platformBoundary": "Only top-level HTTP(S) documents are connected to the credential bridge. Electron's DOM bridge provides open Shadow DOM roots; Chrome's privileged closed-shadow-root extension API is not exposed."
 }

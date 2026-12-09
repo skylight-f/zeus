@@ -90,10 +90,10 @@
 
 .source-git-preview {
   overflow: hidden;
-  border: 1px solid var(--zeus-control-border);
+  border: 1px solid var(--astra-control-border);
   border-radius: 6px;
-  background: var(--zeus-solid-surface-bg, var(--zeus-product-panel));
-  color: var(--zeus-product-text);
+  background: var(--astra-solid-surface-bg, var(--astra-product-panel));
+  color: var(--astra-product-text);
 }
 
 .source-git-preview .source-git-preview-toolbar {
@@ -105,7 +105,7 @@
 }
 
 .source-git-preview-label {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
 }
 
 .source-git-preview-actions {
@@ -153,7 +153,7 @@
 .source-git-current-word,
 .source-git-original mark {
   border-radius: 2px;
-  background: color-mix(in srgb, var(--diff-replacement) 78%, var(--zeus-control-accent));
+  background: color-mix(in srgb, var(--diff-replacement) 78%, var(--astra-control-accent));
   color: inherit;
 }
 

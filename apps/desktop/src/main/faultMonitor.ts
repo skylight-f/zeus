@@ -2,7 +2,7 @@ import { app, BrowserWindow, type IpcMainEvent } from 'electron';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { faultReportContext, faultReportDetails, redactFaultReportText, type FaultProcessSnapshot, type FaultReportEvent, type FaultReportScene } from '@zeus/shared';
+import { faultReportContext, faultReportDetails, redactFaultReportText, type FaultProcessSnapshot, type FaultReportEvent, type FaultReportScene } from '@astra/shared';
 import type { FaultReportOptions } from './faultReporting.js';
 import { withCloseTimeout } from './executionHostClosePlan.js';
 
@@ -74,12 +74,12 @@ export function startFaultMonitor(
   const windows = new Map<number, { nonce: string; startedAt: string; lastHeartbeatAt: string; context: Record<string, string>; unresponsiveSince?: string; ready?: boolean }>();
   /** Electron 的 Node 模式已有执行宿主先例，不增加可执行文件或构建入口配置。 */
   const child: ChildProcess = spawn(process.execPath, [fileURLToPath(new URL('./faultWatchdog.js', import.meta.url))], {
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', ZEUS_FAULT_WATCHDOG: '1' },
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', ASTRA_FAULT_WATCHDOG: '1' },
     detached: true,
     windowsHide: true,
     stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
   });
-  child.stderr?.on('data', (chunk: Buffer) => console.error('Zeus 独立故障监控诊断。', redactFaultReportText(chunk.toString('utf8'), 2000)));
+  child.stderr?.on('data', (chunk: Buffer) => console.error('Astra 独立故障监控诊断。', redactFaultReportText(chunk.toString('utf8'), 2000)));
   child.unref();
   child.channel?.unref();
   /** 干净退出后不把正常关闭误判成进程崩溃。 */
@@ -106,12 +106,12 @@ export function startFaultMonitor(
   }
   /** 心跳失败只写本机错误，避免故障提示递归触发自身。 */
   child.on('error', (error) => {
-    console.error('Zeus 独立故障监控启动失败。', error);
+    console.error('Astra 独立故障监控启动失败。', error);
     reportUnavailable();
   });
   child.on('exit', (code) => {
     if (!closed) {
-      console.error('Zeus 独立故障监控已退出。', code);
+      console.error('Astra 独立故障监控已退出。', code);
       reportUnavailable();
     }
   });
@@ -159,7 +159,7 @@ export function startFaultMonitor(
         windows.set(window.id, state);
       }
       state.nonce = randomUUID();
-      window.webContents.send('zeus:health-ping', state.nonce);
+      window.webContents.send('astra:health-ping', state.nonce);
       return {
         id: window.id,
         pid: window.webContents.getOSProcessId(),

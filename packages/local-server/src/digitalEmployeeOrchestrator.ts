@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { isManagedAgentKind } from '@zeus/ai-runtime';
+import { isManagedAgentKind } from '@astra/ai-runtime';
 import {
   type AutomationActionConfig,
   type AutomationExecutionReference,
@@ -8,9 +8,9 @@ import {
   type CommandEnvelope,
   commandEnvelopeSchemaGeneration,
   type CommandScopeKind,
-  splitZeusSkillIds,
+  splitAstraSkillIds,
   type TaskManagementStatus,
-} from '@zeus/shared';
+} from '@astra/shared';
 import {
   CommandRunRepository,
   ConversationRepository,
@@ -30,11 +30,11 @@ import {
   TaskRepository,
   TaskStageRepository,
   TaskWorkspaceRepository,
-  type ZeusProjectRecord,
-  type ZeusTaskRecord,
-  type ZeusTaskStageRecord,
-  type ZeusTaskWorkspaceRecord,
-} from '@zeus/storage';
+  type AstraProjectRecord,
+  type AstraTaskRecord,
+  type AstraTaskStageRecord,
+  type AstraTaskWorkspaceRecord,
+} from '@astra/storage';
 import type { FastifyInstance } from 'fastify';
 import { commandCenterCommandTypes, commandCenterInputSha256 } from './commandCenterCommandApplication.js';
 import { resolveModelCapability, type ConversationCapabilityModel, type ConversationCapabilityQueryApplication } from './conversationCapabilityQueryApplication.js';
@@ -93,12 +93,12 @@ interface DigitalEmployeeOrchestratorOptions {
   commandRuns: CommandRunRepository;
   conversationCapabilities: ConversationCapabilityQueryApplication;
   taskWorkManagement: TaskWorkManagementController;
-  executeTaskConversationIdempotent(project: ZeusProjectRecord, task: ZeusTaskRecord, body: Record<string, unknown>, idempotencyKey: string): Promise<{ statusCode: number; body: unknown }>;
-  readTaskWorkspaceSnapshot(project: ZeusProjectRecord, workspace: ZeusTaskWorkspaceRecord): Promise<Record<string, unknown>>;
-  createTask(input: CreateUserTaskInput, taskId: string, context: { commandId: string; operationIdentity: string; actor: CommandActor }): ZeusTaskRecord;
+  executeTaskConversationIdempotent(project: AstraProjectRecord, task: AstraTaskRecord, body: Record<string, unknown>, idempotencyKey: string): Promise<{ statusCode: number; body: unknown }>;
+  readTaskWorkspaceSnapshot(project: AstraProjectRecord, workspace: AstraTaskWorkspaceRecord): Promise<Record<string, unknown>>;
+  createTask(input: CreateUserTaskInput, taskId: string, context: { commandId: string; operationIdentity: string; actor: CommandActor }): AstraTaskRecord;
   resolveDefaultManagementStatus(projectId: string): TaskManagementStatus;
   resolveCompletedManagementStatus(projectId: string): TaskManagementStatus;
-  isTaskTerminal(task: ZeusTaskRecord): boolean;
+  isTaskTerminal(task: AstraTaskRecord): boolean;
   appendAuditLog(input: { actorType: string; actorRef?: string; action: string; resourceType: string; resourceId?: string; payload: Record<string, unknown>; createdAt?: string }): void;
   publishRealtimeEvent(type: string, payload: Record<string, unknown>): unknown;
   save(): Promise<void>;
@@ -108,7 +108,7 @@ interface DigitalEmployeeOrchestratorOptions {
 
 export interface DigitalEmployeeOrchestrator {
   /** 统一自动化按规则筛选领取已有任务，不创建替代任务。 */
-  selectEligibleAutomationTask(projectId: string, employeeId: string, taskId?: string, filter?: AutomationActionConfig['taskFilter']): ZeusTaskRecord | null;
+  selectEligibleAutomationTask(projectId: string, employeeId: string, taskId?: string, filter?: AutomationActionConfig['taskFilter']): AstraTaskRecord | null;
   /** 普通自动化复用员工工作接纳，返回真实执行关联。 */
   queueAutomatedAssignment(input: {
     projectId: string;
@@ -192,7 +192,7 @@ export function createDigitalEmployeeOrchestrator(options: DigitalEmployeeOrches
 
   async function queueExecution(input: {
     employee: DigitalEmployeeRecord;
-    task: ZeusTaskRecord;
+    task: AstraTaskRecord;
     automation?: DigitalEmployeeAutomationRecord;
     source: DigitalEmployeeExecutionSource;
     sourceRef: string;
@@ -207,7 +207,7 @@ export function createDigitalEmployeeOrchestrator(options: DigitalEmployeeOrches
     assertCanAccept: () => void;
   }): Promise<AutomationExecutionReference | null> {
     if (input.employee.entrypoint?.kind !== 'agent' || input.employee.entrypointMigrationState !== 'ready') {
-      throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_AGENT_ENTRYPOINT_REQUIRED', '数字员工必须通过 Agent 会话执行；自动化不会运行旧版入口配置。', false);
+      throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_AGENT_ENTRYPOINT_REQUIRED', '数字员工必须通过 Agent 会话执行；自动化不会运行旧版入口配置。', false);
     }
     if (!input.bypassWorkflow && options.acceptProjectWorkflowAssignment) {
       const accepted = await options.acceptProjectWorkflowAssignment({
@@ -270,9 +270,9 @@ export function createDigitalEmployeeOrchestrator(options: DigitalEmployeeOrches
     const workflowRunId = execution.deliveryState.projectWorkflowRunId;
     if (typeof workflowRunId === 'string') {
       const state = options.readProjectWorkflowRun?.(workflowRunId);
-      if (!state || state.status === 'outcome_unknown') throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_WORKFLOW_OUTCOME_UNKNOWN', '项目流程的执行结果未知，不能重复指派。', true);
+      if (!state || state.status === 'outcome_unknown') throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_WORKFLOW_OUTCOME_UNKNOWN', '项目流程的执行结果未知，不能重复指派。', true);
       if (state.status === 'running') return;
-      if (state.status !== 'completed') throw orchestratorError(state.errorCode ?? 'ZEUS_DIGITAL_EMPLOYEE_WORKFLOW_FAILED', state.errorMessage ?? '项目流程未完成交付。', false);
+      if (state.status !== 'completed') throw orchestratorError(state.errorCode ?? 'ASTRA_DIGITAL_EMPLOYEE_WORKFLOW_FAILED', state.errorMessage ?? '项目流程未完成交付。', false);
       if (execution.status !== 'delivery_pending') options.executions.update(execution.id, { status: 'delivery_pending' });
       options.executions.update(execution.id, { status: 'delivered', completedAt: now().toISOString() });
       return;
@@ -292,7 +292,7 @@ export function createDigitalEmployeeOrchestrator(options: DigitalEmployeeOrches
   async function dispatchExecution(execution: DigitalEmployeeExecutionRecord): Promise<void> {
     const task = options.tasks.getById(execution.taskId);
     const project = task ? options.projects.getById(task.projectId) : undefined;
-    if (!task || !project || task.projectId !== execution.projectId) throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_TASK_UNAVAILABLE', '数字员工要处理的任务或项目已经不存在。', false);
+    if (!task || !project || task.projectId !== execution.projectId) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_TASK_UNAVAILABLE', '数字员工要处理的任务或项目已经不存在。', false);
     /** 已开始的历史会话继续冻结配置，仅仍未提交的工作接纳项目流程。 */
     if (!execution.conversationId && options.acceptProjectWorkflowAssignment) {
       const accepted = await options.acceptProjectWorkflowAssignment({
@@ -310,8 +310,8 @@ export function createDigitalEmployeeOrchestrator(options: DigitalEmployeeOrches
       }
     }
     const snapshot = execution.employeeSnapshot;
-    const skillSelection = splitZeusSkillIds(snapshot.skillIds);
-    if (skillSelection.invalidIds.length > 0) throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_SKILL_INVALID', '数字员工执行快照包含无效的 Skill 身份。', false);
+    const skillSelection = splitAstraSkillIds(snapshot.skillIds);
+    if (skillSelection.invalidIds.length > 0) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_SKILL_INVALID', '数字员工执行快照包含无效的 Skill 身份。', false);
     const nativeSkillId = skillSelection.nativeSkillIds[0] ?? null;
     const capability = await options.conversationCapabilities.readTaskPush(project.id, task.id);
     const models = Array.isArray(capability.models) ? capability.models.filter(isCapabilityModel) : [];
@@ -323,7 +323,7 @@ export function createDigitalEmployeeOrchestrator(options: DigitalEmployeeOrches
       ? (models.find((candidate) => candidate.id === configuredModel) ?? resolveModelCapability(compatibleModels, configuredModel))
       : (resolveModelCapability(models, preferredModel) ?? compatibleModels.find((candidate) => candidate.available) ?? null);
     if (!model || model.available === false) {
-      throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_MODEL_UNAVAILABLE', snapshot.model ? `数字员工配置的模型当前不可用：${snapshot.model}` : '当前项目没有可供数字员工运行的模型。', false);
+      throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_MODEL_UNAVAILABLE', snapshot.model ? `数字员工配置的模型当前不可用：${snapshot.model}` : '当前项目没有可供数字员工运行的模型。', false);
     }
 
     const repositories = Array.isArray(capability.repositories) ? capability.repositories.filter(isRepositoryCapability) : [];
@@ -336,34 +336,34 @@ export function createDigitalEmployeeOrchestrator(options: DigitalEmployeeOrches
     if (execution.environmentId) {
       workspace = { mode: 'existing', environmentId: execution.environmentId };
     } else if (repositories.length > 0) {
-      if (!repositoryRevision) throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_REPOSITORY_REVISION_REQUIRED', '项目仓库清单缺少稳定版本，无法创建隔离工作区。', true);
+      if (!repositoryRevision) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_REPOSITORY_REVISION_REQUIRED', '项目仓库清单缺少稳定版本，无法创建隔离工作区。', true);
       workspace = {
         mode: 'create',
         repositoryRevision,
         repositories: repositories.map((repository) => {
           const current = repository.sourceRefs.find((source) => source.current) ?? repository.sourceRefs.find((source) => source.kind === 'local');
-          if (!current) throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_SOURCE_REF_UNAVAILABLE', `仓库 ${repository.name} 没有可用来源分支。`, false);
+          if (!current) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_SOURCE_REF_UNAVAILABLE', `仓库 ${repository.name} 没有可用来源分支。`, false);
           return { repositoryId: repository.id, sourceRef: current.ref, branchName: repository.suggestedBranchName };
         }),
       };
     } else {
       const activeWritable = typeof directWorkspace.activeWritableConversationCount === 'number' ? directWorkspace.activeWritableConversationCount : 0;
-      if (writeEnabled && activeWritable > 0) throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_DIRECT_WORKSPACE_BUSY', '项目目录已有可写会话；数字员工不会自动确认并发直接写入。', true);
+      if (writeEnabled && activeWritable > 0) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_DIRECT_WORKSPACE_BUSY', '项目目录已有可写会话；数字员工不会自动确认并发直接写入。', true);
       workspace = { mode: 'direct' };
     }
 
     const permissionMode = execution.source === 'exploration' || (!allowCodeChanges && !allowTests) ? 'read-only' : snapshot.permissionMode;
     const reworkReason = typeof execution.deliveryState.reason === 'string' ? execution.deliveryState.reason.trim() : '';
     const supplementalInfo = [buildEmployeeSupplementalInfo(execution, snapshot, { allowCodeChanges, allowTests }), reworkReason ? `## 用户要求完善的内容\n\n${reworkReason}` : ''].filter(Boolean).join('\n\n');
-    let taskStage: ZeusTaskStageRecord | null = null;
+    let taskStage: AstraTaskStageRecord | null = null;
     if (execution.executionMode === 'staged') {
-      if (!execution.currentStageId || !execution.workflowId) throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_STAGE_MISSING', '阶段化工作执行缺少当前阶段身份。', true);
+      if (!execution.currentStageId || !execution.workflowId) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_STAGE_MISSING', '阶段化工作执行缺少当前阶段身份。', true);
       taskStage = options.stages.getStage(execution.currentStageId);
-      if (!taskStage || taskStage.taskId !== task.id || taskStage.workflowId !== execution.workflowId) throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_STAGE_MISSING', '阶段化工作执行的当前阶段已经不可用。', true);
-      if (taskStage.employeeMode !== 'explicit' || taskStage.employeeId !== snapshot.id) throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_STAGE_EMPLOYEE_CONFLICT', '当前阶段指派与工作执行员工快照不一致。', true);
+      if (!taskStage || taskStage.taskId !== task.id || taskStage.workflowId !== execution.workflowId) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_STAGE_MISSING', '阶段化工作执行的当前阶段已经不可用。', true);
+      if (taskStage.employeeMode !== 'explicit' || taskStage.employeeId !== snapshot.id) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_STAGE_EMPLOYEE_CONFLICT', '当前阶段指派与工作执行员工快照不一致。', true);
       const stagePermissionMode = taskStage.kind === 'plan' || taskStage.kind === 'code_review' ? 'read-only' : permissionMode;
       // 阶段交付物必须由一次可自然结束的独立会话生成。Codex 的 PLAN 模式会停在
-      // “实施此计划？”内部审批，和 Zeus 的阶段交接确认形成重复且不可见的门禁。
+      // “实施此计划？”内部审批，和 Astra 的阶段交接确认形成重复且不可见的门禁。
       const stageWorkMode = taskStage.kind === 'plan' || taskStage.kind === 'code_review' ? 'default' : snapshot.workMode;
       if (taskStage.status === 'running') {
         const frozenMatches =
@@ -373,7 +373,7 @@ export function createDigitalEmployeeOrchestrator(options: DigitalEmployeeOrches
           taskStage.serviceTier === snapshot.serviceTier &&
           taskStage.workMode === stageWorkMode &&
           taskStage.permissionMode === stagePermissionMode;
-        if (!frozenMatches) throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_STAGE_CONFIGURATION_CONFLICT', '已启动阶段的冻结配置与当前派发意图不一致。', true);
+        if (!frozenMatches) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_STAGE_CONFIGURATION_CONFLICT', '已启动阶段的冻结配置与当前派发意图不一致。', true);
       } else {
         const configured = options.stages.assignEmployee(taskStage.id, {
           expectedRevision: taskStage.revision,
@@ -388,7 +388,7 @@ export function createDigitalEmployeeOrchestrator(options: DigitalEmployeeOrches
           prompt: taskStage.prompt,
         });
         taskStage = configured.stages.find((stage) => stage.id === taskStage!.id) ?? null;
-        if (!taskStage) throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_STAGE_MISSING', '更新阶段执行配置后无法读取当前阶段。', true);
+        if (!taskStage) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_STAGE_MISSING', '更新阶段执行配置后无法读取当前阶段。', true);
       }
     }
     const effectivePermissionMode = taskStage?.kind === 'plan' || taskStage?.kind === 'code_review' ? 'read-only' : permissionMode;
@@ -442,9 +442,9 @@ export function createDigitalEmployeeOrchestrator(options: DigitalEmployeeOrches
     const acceptance = isRecord(accepted.body) ? accepted.body : null;
     const conversationProjection = acceptance && isRecord(acceptance.conversation) ? acceptance.conversation : null;
     const conversationId = conversationProjection && typeof conversationProjection.id === 'string' ? conversationProjection.id : null;
-    if (!conversationId) throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_ACCEPTANCE_NOT_DURABLE', '任务推送没有返回耐久会话身份。', true);
+    if (!conversationId) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_ACCEPTANCE_NOT_DURABLE', '任务推送没有返回耐久会话身份。', true);
     const conversation = options.conversations.getById(conversationId);
-    if (!conversation || conversation.taskId !== task.id || conversation.projectId !== project.id) throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_ACCEPTANCE_NOT_DURABLE', '任务推送返回的会话与任务身份不一致。', true);
+    if (!conversation || conversation.taskId !== task.id || conversation.projectId !== project.id) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_ACCEPTANCE_NOT_DURABLE', '任务推送返回的会话与任务身份不一致。', true);
     const updated = options.executions.update(execution.id, {
       status: 'running',
       conversationId: conversation.id,
@@ -455,7 +455,7 @@ export function createDigitalEmployeeOrchestrator(options: DigitalEmployeeOrches
     if (taskStage) {
       const attempt = options.stages.getAttemptByConversation(conversation.id);
       if (!attempt || attempt.stageId !== taskStage.id || attempt.workExecutionId !== execution.id || attempt.employeeId !== snapshot.id) {
-        throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_STAGE_ATTEMPT_NOT_DURABLE', '阶段会话没有冻结到当前工作执行和员工快照。', true);
+        throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_STAGE_ATTEMPT_NOT_DURABLE', '阶段会话没有冻结到当前工作执行和员工快照。', true);
       }
     }
     options.taskEvents.create({
@@ -475,9 +475,9 @@ export function createDigitalEmployeeOrchestrator(options: DigitalEmployeeOrches
   }
 
   async function monitorConversation(execution: DigitalEmployeeExecutionRecord): Promise<void> {
-    if (!execution.conversationId) throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_CONVERSATION_MISSING', '数字员工执行缺少关联会话身份。', true);
+    if (!execution.conversationId) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_CONVERSATION_MISSING', '数字员工执行缺少关联会话身份。', true);
     const conversation = options.conversations.getById(execution.conversationId);
-    if (!conversation || conversation.taskId !== execution.taskId || conversation.projectId !== execution.projectId) throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_CONVERSATION_MISSING', '数字员工关联会话已经不可用。', true);
+    if (!conversation || conversation.taskId !== execution.taskId || conversation.projectId !== execution.projectId) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_CONVERSATION_MISSING', '数字员工关联会话已经不可用。', true);
     if (execution.executionMode === 'staged' && execution.status === 'waiting') {
       const candidateId = typeof execution.deliveryState.candidateDeliverableId === 'string' ? execution.deliveryState.candidateDeliverableId : null;
       const candidate = candidateId ? options.stages.getDeliverable(candidateId) : null;
@@ -504,17 +504,17 @@ export function createDigitalEmployeeOrchestrator(options: DigitalEmployeeOrches
       return;
     }
     if (execution.executionMode === 'staged') {
-      if (!execution.currentStageId) throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_STAGE_MISSING', '阶段化工作执行缺少当前阶段身份。', true);
+      if (!execution.currentStageId) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_STAGE_MISSING', '阶段化工作执行缺少当前阶段身份。', true);
       const attempt = options.stages.getAttemptByConversation(conversation.id);
       if (!attempt || attempt.stageId !== execution.currentStageId || attempt.workExecutionId !== execution.id) {
-        throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_STAGE_ATTEMPT_NOT_DURABLE', '已完成会话不属于当前阶段尝试。', true);
+        throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_STAGE_ATTEMPT_NOT_DURABLE', '已完成会话不属于当前阶段尝试。', true);
       }
       const workflow = await options.taskStageApplication.captureLatestConversationOutput(execution.taskId, execution.currentStageId, {
         operationIdentity: `digital-employee-final-output:${execution.id}:${execution.currentStageId}:${attempt.attemptNumber}`,
       });
       const stage = workflow.stages.find((candidate) => candidate.id === execution.currentStageId);
       const deliverable = stage?.deliverables.filter((candidate) => candidate.attemptId === attempt.id).sort((left, right) => right.version - left.version)[0];
-      if (!deliverable || deliverable.status !== 'submitted') throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_DELIVERABLE_NOT_DURABLE', '数字员工最终回复未能固化为待确认交付物。', true);
+      if (!deliverable || deliverable.status !== 'submitted') throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_DELIVERABLE_NOT_DURABLE', '数字员工最终回复未能固化为待确认交付物。', true);
       const waiting = options.executions.update(execution.id, {
         status: 'waiting',
         completedAt: now().toISOString(),
@@ -549,14 +549,14 @@ export function createDigitalEmployeeOrchestrator(options: DigitalEmployeeOrches
   async function processDelivery(execution: DigitalEmployeeExecutionRecord): Promise<void> {
     const task = options.tasks.getById(execution.taskId);
     const project = task ? options.projects.getById(task.projectId) : undefined;
-    if (!task || !project) throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_TASK_UNAVAILABLE', '交付目标任务或项目已不存在。', false);
+    if (!task || !project) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_TASK_UNAVAILABLE', '交付目标任务或项目已不存在。', false);
     const stage = execution.deliveryStage === 'none' ? firstDeliveryStage(execution) : execution.deliveryStage;
     if (stage === 'done') {
       await markDelivered(execution, '所有已授权交付动作均已完成。');
       return;
     }
     if ((stage === 'commit' || stage === 'push' || stage === 'merge') && !execution.environmentId) {
-      throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_ISOLATED_WORKSPACE_REQUIRED', `自动${deliveryStageLabel(stage)}只允许在本次执行的隔离任务环境中运行。`, false);
+      throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_ISOLATED_WORKSPACE_REQUIRED', `自动${deliveryStageLabel(stage)}只允许在本次执行的隔离任务环境中运行。`, false);
     }
 
     if (stage === 'commit') await deliverCommit(execution, project, task);
@@ -575,19 +575,19 @@ export function createDigitalEmployeeOrchestrator(options: DigitalEmployeeOrches
     if (next === 'done') await markDelivered(updated, '所有已授权交付动作均已完成。');
   }
 
-  async function deliverCommit(execution: DigitalEmployeeExecutionRecord, project: ZeusProjectRecord, task: ZeusTaskRecord): Promise<void> {
+  async function deliverCommit(execution: DigitalEmployeeExecutionRecord, project: AstraProjectRecord, task: AstraTaskRecord): Promise<void> {
     for (const workspace of requireGitWorkspaces(execution)) {
       if (!workspace.worktreePath || workspace.state !== 'ready') {
-        throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_WORKSPACE_NOT_READY', `仓库 ${workspace.repositoryName} 的隔离任务工作区不可提交：${workspace.state}。`, false);
+        throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_WORKSPACE_NOT_READY', `仓库 ${workspace.repositoryName} 的隔离任务工作区不可提交：${workspace.state}。`, false);
       }
       const snapshot = await options.readTaskWorkspaceSnapshot(project, workspace);
       const review = isRecord(snapshot.review) ? snapshot.review : null;
-      if (!review) throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_GIT_REVIEW_UNAVAILABLE', `无法读取仓库 ${workspace.repositoryName} 的提交现场。`, true);
+      if (!review) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_GIT_REVIEW_UNAVAILABLE', `无法读取仓库 ${workspace.repositoryName} 的提交现场。`, true);
       const conflictFiles = filePaths(review.conflictFiles);
-      if (conflictFiles.length > 0) throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_GIT_CONFLICTED', `仓库 ${workspace.repositoryName} 存在冲突，已停止自动交付。`, false);
+      if (conflictFiles.length > 0) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_GIT_CONFLICTED', `仓库 ${workspace.repositoryName} 存在冲突，已停止自动交付。`, false);
       if (review.clean === true) continue;
       const selectedPaths = [...new Set([...filePaths(review.stagedFiles), ...filePaths(review.unstagedFiles), ...filePaths(review.untrackedFiles)])];
-      if (selectedPaths.length === 0) throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_GIT_PATHS_UNAVAILABLE', `仓库 ${workspace.repositoryName} 有变化但无法解析精确文件清单。`, true);
+      if (selectedPaths.length === 0) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_GIT_PATHS_UNAVAILABLE', `仓库 ${workspace.repositoryName} 有变化但无法解析精确文件清单。`, true);
       await executeGit({
         execution,
         commandType: workspaceGitCommandTypes.taskWorkspaceCommit,
@@ -599,17 +599,17 @@ export function createDigitalEmployeeOrchestrator(options: DigitalEmployeeOrches
     }
   }
 
-  async function deliverTaskBranchPush(execution: DigitalEmployeeExecutionRecord, task: ZeusTaskRecord): Promise<void> {
+  async function deliverTaskBranchPush(execution: DigitalEmployeeExecutionRecord, task: AstraTaskRecord): Promise<void> {
     for (const workspace of requireGitWorkspaces(execution)) {
       if (!workspace.worktreePath || workspace.state !== 'ready') {
-        throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_WORKSPACE_NOT_READY', `仓库 ${workspace.repositoryName} 的隔离任务工作区不可推送：${workspace.state}。`, false);
+        throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_WORKSPACE_NOT_READY', `仓库 ${workspace.repositoryName} 的隔离任务工作区不可推送：${workspace.state}。`, false);
       }
-      if (!workspace.remoteName) throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_GIT_REMOTE_UNAVAILABLE', `仓库 ${workspace.repositoryName} 没有配置远端，无法完成已授权推送。`, false);
+      if (!workspace.remoteName) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_GIT_REMOTE_UNAVAILABLE', `仓库 ${workspace.repositoryName} 没有配置远端，无法完成已授权推送。`, false);
       await executeGit({ execution, commandType: workspaceGitCommandTypes.taskWorkspacePush, scopeKind: 'task_workspace', scopeId: workspace.id, ids: { taskId: task.id, workspaceId: workspace.id }, value: {} });
     }
   }
 
-  async function deliverMerge(execution: DigitalEmployeeExecutionRecord, task: ZeusTaskRecord): Promise<void> {
+  async function deliverMerge(execution: DigitalEmployeeExecutionRecord, task: AstraTaskRecord): Promise<void> {
     const workspaces = requireGitWorkspaces(execution);
     const persistedIntegrationIds = isRecord(execution.deliveryState.integrationIds) ? execution.deliveryState.integrationIds : {};
     const integrationIds: Record<string, string> = Object.fromEntries(Object.entries(persistedIntegrationIds).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
@@ -617,7 +617,7 @@ export function createDigitalEmployeeOrchestrator(options: DigitalEmployeeOrches
     for (const workspace of workspaces) {
       if (workspace.state === 'merged') {
         const recovered = integrationIds[workspace.id] ?? taskIntegrations.find((integration) => integration.workspaceId === workspace.id && integration.targetBranch === workspace.sourceBranch && integration.state === 'merged')?.id;
-        if (!recovered) throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_MERGE_EVIDENCE_MISSING', `仓库 ${workspace.repositoryName} 已显示合入，但缺少可审计的合入记录。`, true);
+        if (!recovered) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_MERGE_EVIDENCE_MISSING', `仓库 ${workspace.repositoryName} 已显示合入，但缺少可审计的合入记录。`, true);
         integrationIds[workspace.id] = recovered;
         continue;
       }
@@ -638,11 +638,11 @@ export function createDigitalEmployeeOrchestrator(options: DigitalEmployeeOrches
         options.executions.update(execution.id, { deliveryState: { ...execution.deliveryState, integrationIds } });
       }
       if (response.statusCode === 202 || integrationState === 'conflicted' || integrationState === 'pending_local_sync') {
-        throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_MERGE_BLOCKED', `仓库 ${workspace.repositoryName} 的合入需要人工处理冲突或本地同步，数字员工不会盲目重试。`, false);
+        throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_MERGE_BLOCKED', `仓库 ${workspace.repositoryName} 的合入需要人工处理冲突或本地同步，数字员工不会盲目重试。`, false);
       }
-      if (response.statusCode >= 400 || integrationState !== 'merged') throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_MERGE_FAILED', `仓库 ${workspace.repositoryName} 未完成来源分支合入。`, false);
+      if (response.statusCode >= 400 || integrationState !== 'merged') throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_MERGE_FAILED', `仓库 ${workspace.repositoryName} 未完成来源分支合入。`, false);
     }
-    if (Object.keys(integrationIds).length !== workspaces.length) throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_MERGE_EVIDENCE_MISSING', '部分仓库缺少可审计的合入记录，已停止后续交付。', true);
+    if (Object.keys(integrationIds).length !== workspaces.length) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_MERGE_EVIDENCE_MISSING', '部分仓库缺少可审计的合入记录，已停止后续交付。', true);
     const currentState = options.executions.getById(execution.id)?.deliveryState ?? execution.deliveryState;
     const state: Record<string, unknown> = { ...currentState, integrationIds };
     options.executions.update(execution.id, { deliveryState: state });
@@ -659,19 +659,19 @@ export function createDigitalEmployeeOrchestrator(options: DigitalEmployeeOrches
 
   async function deliverDeploy(execution: DigitalEmployeeExecutionRecord): Promise<boolean> {
     const commandId = execution.employeeSnapshot.deployCommandId;
-    if (!commandId) throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_DEPLOY_COMMAND_REQUIRED', '数字员工执行快照没有已授权部署命令。', false);
+    if (!commandId) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_DEPLOY_COMMAND_REQUIRED', '数字员工执行快照没有已授权部署命令。', false);
     const deliveryState = options.executions.getById(execution.id)?.deliveryState ?? execution.deliveryState;
     const existingRunId = typeof deliveryState.deployRunId === 'string' ? deliveryState.deployRunId : null;
     if (existingRunId) {
       const run = options.commandRuns.getById(existingRunId);
-      if (!run) throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_DEPLOY_RUN_MISSING', '部署命令运行记录已经不可用。', true);
+      if (!run) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_DEPLOY_RUN_MISSING', '部署命令运行记录已经不可用。', true);
       if (run.status === 'starting' || run.status === 'running' || run.status === 'stopping') return true;
       if (run.status === 'pending_confirmation') {
-        options.executions.update(execution.id, { deliveryState: nextDeployRunRound(deliveryState, 'ZEUS_COMMAND_CONFIRMATION_STALE') });
+        options.executions.update(execution.id, { deliveryState: nextDeployRunRound(deliveryState, 'ASTRA_COMMAND_CONFIRMATION_STALE') });
         return true;
       }
       if (run.status !== 'succeeded') {
-        throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_DEPLOY_OUTCOME_UNKNOWN', `部署命令已经启动但未成功，可能产生了部分外部效果，禁止自动重发：${run.failureReason ?? run.status}`, true);
+        throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_DEPLOY_OUTCOME_UNKNOWN', `部署命令已经启动但未成功，可能产生了部分外部效果，禁止自动重发：${run.failureReason ?? run.status}`, true);
       }
       return false;
     }
@@ -688,13 +688,13 @@ export function createDigitalEmployeeOrchestrator(options: DigitalEmployeeOrches
     });
     if (confirmationResponse.statusCode !== 201) {
       throw httpOrchestratorError(
-        confirmationResponse.statusCode >= 500 ? 'ZEUS_DIGITAL_EMPLOYEE_DEPLOY_CONFIRMATION_OUTCOME_UNKNOWN' : 'ZEUS_DIGITAL_EMPLOYEE_DEPLOY_CONFIRMATION_FAILED',
+        confirmationResponse.statusCode >= 500 ? 'ASTRA_DIGITAL_EMPLOYEE_DEPLOY_CONFIRMATION_OUTCOME_UNKNOWN' : 'ASTRA_DIGITAL_EMPLOYEE_DEPLOY_CONFIRMATION_FAILED',
         confirmationResponse,
         confirmationResponse.statusCode >= 500,
       );
     }
     const confirmation = confirmationResponse.json() as unknown;
-    if (!isRecord(confirmation) || typeof confirmation.id !== 'string') throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_DEPLOY_CONFIRMATION_FAILED', '部署命令确认没有返回稳定身份。', true);
+    if (!isRecord(confirmation) || typeof confirmation.id !== 'string') throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_DEPLOY_CONFIRMATION_FAILED', '部署命令确认没有返回稳定身份。', true);
 
     const runInput = { runId, confirmationId: confirmation.id, parameters: {} };
     const runBody = commandCenterEnvelope({ commandType: commandCenterCommandTypes.runStart, scopeKind: 'command_run', scopeId: runId, operationIdentity: `${runId}_start`, input: runInput, actorId: execution.employeeId });
@@ -706,17 +706,17 @@ export function createDigitalEmployeeOrchestrator(options: DigitalEmployeeOrches
     });
     if (runResponse.statusCode !== 201) {
       const responseCode = httpErrorCode(runResponse);
-      if (responseCode === 'ZEUS_COMMAND_CONFIRMATION_REQUIRED' || responseCode === 'ZEUS_COMMAND_CONFIRMATION_STALE') {
+      if (responseCode === 'ASTRA_COMMAND_CONFIRMATION_REQUIRED' || responseCode === 'ASTRA_COMMAND_CONFIRMATION_STALE') {
         options.executions.update(execution.id, { deliveryState: nextDeployRunRound(deliveryState, responseCode) });
         return true;
       }
-      throw httpOrchestratorError(runResponse.statusCode >= 500 ? 'ZEUS_DIGITAL_EMPLOYEE_DEPLOY_START_OUTCOME_UNKNOWN' : 'ZEUS_DIGITAL_EMPLOYEE_DEPLOY_START_FAILED', runResponse, runResponse.statusCode >= 500);
+      throw httpOrchestratorError(runResponse.statusCode >= 500 ? 'ASTRA_DIGITAL_EMPLOYEE_DEPLOY_START_OUTCOME_UNKNOWN' : 'ASTRA_DIGITAL_EMPLOYEE_DEPLOY_START_FAILED', runResponse, runResponse.statusCode >= 500);
     }
     options.executions.update(execution.id, { deliveryState: { ...deliveryState, deployRunId: runId, deployRunRound } });
     return true;
   }
 
-  async function deliverTaskCompletion(execution: DigitalEmployeeExecutionRecord, task: ZeusTaskRecord): Promise<void> {
+  async function deliverTaskCompletion(execution: DigitalEmployeeExecutionRecord, task: AstraTaskRecord): Promise<void> {
     const status = options.resolveCompletedManagementStatus(task.projectId);
     const input = { status, expectedUpdatedAt: task.updatedAt, confirmWorktreeCleanup: true };
     const operationIdentity = stableIdentity('digital_employee_task_complete', `${execution.id}\0${execution.attempt}`);
@@ -735,7 +735,7 @@ export function createDigitalEmployeeOrchestrator(options: DigitalEmployeeOrches
       payload: body,
     });
     if (response.statusCode !== 200) {
-      throw httpOrchestratorError(response.statusCode >= 500 ? 'ZEUS_DIGITAL_EMPLOYEE_TASK_COMPLETE_OUTCOME_UNKNOWN' : 'ZEUS_DIGITAL_EMPLOYEE_TASK_COMPLETE_FAILED', response, response.statusCode >= 500);
+      throw httpOrchestratorError(response.statusCode >= 500 ? 'ASTRA_DIGITAL_EMPLOYEE_TASK_COMPLETE_OUTCOME_UNKNOWN' : 'ASTRA_DIGITAL_EMPLOYEE_TASK_COMPLETE_FAILED', response, response.statusCode >= 500);
     }
   }
 
@@ -767,7 +767,7 @@ export function createDigitalEmployeeOrchestrator(options: DigitalEmployeeOrches
     });
     if (executed.result.statusCode >= 400) {
       const body = isRecord(executed.result.body) ? executed.result.body : null;
-      throw orchestratorError(typeof body?.error === 'string' ? body.error : 'ZEUS_DIGITAL_EMPLOYEE_GIT_FAILED', typeof body?.message === 'string' ? body.message : `Git 交付动作失败：${input.commandType}`, false);
+      throw orchestratorError(typeof body?.error === 'string' ? body.error : 'ASTRA_DIGITAL_EMPLOYEE_GIT_FAILED', typeof body?.message === 'string' ? body.message : `Git 交付动作失败：${input.commandType}`, false);
     }
     return executed.result;
   }
@@ -827,33 +827,33 @@ export function createDigitalEmployeeOrchestrator(options: DigitalEmployeeOrches
     await options.save();
   }
 
-  function reviewSourceConversation(stage: ZeusTaskStageRecord) {
+  function reviewSourceConversation(stage: AstraTaskStageRecord) {
     const workflow = options.stages.getWorkflowByTask(stage.taskId);
     const implementation = workflow?.stages.filter((candidate) => candidate.sequence < stage.sequence && candidate.kind === 'implementation').sort((left, right) => right.sequence - left.sequence)[0];
     const accepted = implementation?.deliverables.filter((deliverable) => deliverable.status === 'accepted').sort((left, right) => right.version - left.version)[0];
     const attempt = accepted ? implementation?.attempts.find((candidate) => candidate.id === accepted.attemptId) : null;
-    if (!attempt?.conversationId) throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_REVIEW_SOURCE_MISSING', '代码审查阶段缺少已确认实施交付物的精确会话。', false);
+    if (!attempt?.conversationId) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_REVIEW_SOURCE_MISSING', '代码审查阶段缺少已确认实施交付物的精确会话。', false);
     const conversation = options.conversations.getById(attempt.conversationId);
     if (!conversation || conversation.taskId !== stage.taskId) {
-      throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_REVIEW_SOURCE_MISSING', '代码审查阶段的实施来源会话已经不可用。', false);
+      throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_REVIEW_SOURCE_MISSING', '代码审查阶段的实施来源会话已经不可用。', false);
     }
     return conversation;
   }
 
-  function executionWorkspaces(execution: DigitalEmployeeExecutionRecord): ZeusTaskWorkspaceRecord[] {
+  function executionWorkspaces(execution: DigitalEmployeeExecutionRecord): AstraTaskWorkspaceRecord[] {
     if (!execution.environmentId) return [];
     return options.taskWorkspaces.listByEnvironment(execution.environmentId).filter((workspace) => workspace.taskId === execution.taskId && workspace.projectId === execution.projectId && workspace.kind === 'task');
   }
 
-  function requireGitWorkspaces(execution: DigitalEmployeeExecutionRecord): ZeusTaskWorkspaceRecord[] {
+  function requireGitWorkspaces(execution: DigitalEmployeeExecutionRecord): AstraTaskWorkspaceRecord[] {
     const workspaces = executionWorkspaces(execution);
     if (workspaces.length === 0) {
-      throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_ISOLATED_WORKSPACE_REQUIRED', '已授权的 Git 交付动作没有对应的隔离任务工作区，不能声明交付成功。', false);
+      throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_ISOLATED_WORKSPACE_REQUIRED', '已授权的 Git 交付动作没有对应的隔离任务工作区，不能声明交付成功。', false);
     }
     return workspaces;
   }
 
-  function selectEligibleTask(employee: DigitalEmployeeRecord, filter: AutomationActionConfig['taskFilter']): ZeusTaskRecord | null {
+  function selectEligibleTask(employee: DigitalEmployeeRecord, filter: AutomationActionConfig['taskFilter']): AstraTaskRecord | null {
     return (
       options.tasks
         .listByProject(employee.projectId)
@@ -866,7 +866,7 @@ export function createDigitalEmployeeOrchestrator(options: DigitalEmployeeOrches
     );
   }
 
-  function taskMatchesAutomation(task: ZeusTaskRecord, employee: DigitalEmployeeRecord, filter: AutomationActionConfig['taskFilter']): boolean {
+  function taskMatchesAutomation(task: AstraTaskRecord, employee: DigitalEmployeeRecord, filter: AutomationActionConfig['taskFilter']): boolean {
     if (task.projectId !== employee.projectId || options.isTaskTerminal(task) || task.status === 'completed' || task.status === 'cancelled') return false;
     if (!filter) return true;
     if (filter.managementStatuses.length > 0 && !filter.managementStatuses.includes(task.managementStatus)) return false;
@@ -892,16 +892,16 @@ export function createDigitalEmployeeOrchestrator(options: DigitalEmployeeOrches
     selectEligibleAutomationTask: (projectId, employeeId, taskId, filter) => {
       /** 员工身份只用于指派，领取条件来自本次自动化规则。 */
       const employee = options.employees.ensureProjectEmployee(projectId, employeeId);
-      if (!employee.enabled) throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_DISABLED', '自动化选择的员工未启用。', false);
+      if (!employee.enabled) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_DISABLED', '自动化选择的员工未启用。', false);
       /** 指定任务与事件任务同样遵守规则筛选条件。 */
       const task = taskId ? options.tasks.getById(taskId) : selectEligibleTask(employee, filter);
       return task && taskMatchesAutomation(task, employee, filter) ? task : null;
     },
     queueAutomatedAssignment: async (input) => {
       const task = options.tasks.getById(input.taskId);
-      if (!task || task.projectId !== input.projectId) throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_TASK_UNAVAILABLE', '自动化目标任务已不可用。', false);
+      if (!task || task.projectId !== input.projectId) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_TASK_UNAVAILABLE', '自动化目标任务已不可用。', false);
       const employee = options.employees.ensureProjectEmployee(input.projectId, input.employeeId);
-      if (!employee.enabled) throw orchestratorError('ZEUS_DIGITAL_EMPLOYEE_DISABLED', '自动化选择的员工未启用。', false);
+      if (!employee.enabled) throw orchestratorError('ASTRA_DIGITAL_EMPLOYEE_DISABLED', '自动化选择的员工未启用。', false);
       return queueExecution({
         employee,
         task,
@@ -1001,15 +1001,15 @@ function buildEmployeeSupplementalInfo(execution: DigitalEmployeeExecutionRecord
       : Object.entries(execution.deliveryGrantsSnapshot)
           .filter(([, value]) => value)
           .map(([key]) => key);
-  const skillInstruction = employee.skillIds[0] ? 'Zeus 已按本次执行快照解析并加载员工的默认 Skill；Skill 只提供执行说明和资源，不授予工具、凭据或额外副作用权限。' : '未为该员工配置默认 Skill。';
+  const skillInstruction = employee.skillIds[0] ? 'Astra 已按本次执行快照解析并加载员工的默认 Skill；Skill 只提供执行说明和资源，不授予工具、凭据或额外副作用权限。' : '未为该员工配置默认 Skill。';
   return [
-    `你正在以 Zeus 数字员工“${employee.name}”身份工作。岗位：${employee.role}；业务领域：${employee.domain || '通用'}。`,
+    `你正在以 Astra 数字员工“${employee.name}”身份工作。岗位：${employee.role}；业务领域：${employee.domain || '通用'}。`,
     skillInstruction,
     `员工提示词：${employee.prompt}`,
     execution.source === 'exploration'
       ? '本次属于自主探索：权限固定为只读，只能查看已分配项目中的任务、代码和文档；不得扫描其他项目、本机任意目录或未授权外部系统。输出有证据的候选任务，不执行代码或交付写操作。'
       : `本次工作来源：${execution.source}。员工授权与任务权限取交集后，代码修改权限：${effectivePermissions.allowCodeChanges ? '允许' : '不允许'}；验证权限：${effectivePermissions.allowTests ? '允许' : '不允许'}。`,
-    grants.length > 0 ? `提交、推送、合入、部署和任务完结由 Zeus 在会话完成后依据执行快照统一编排；本会话不要自行执行这些动作。已授权动作：${grants.join('、')}。` : '本次未授权自动提交、推送、合入、部署或任务完结；不要自行执行这些动作。',
+    grants.length > 0 ? `提交、推送、合入、部署和任务完结由 Astra 在会话完成后依据执行快照统一编排；本会话不要自行执行这些动作。已授权动作：${grants.join('、')}。` : '本次未授权自动提交、推送、合入、部署或任务完结；不要自行执行这些动作。',
     '必须区分已证实结果、理论风险与现场未验证项；遇到用户确认、审批、冲突或结果未知时停下并等待，不得盲目重试。',
   ].join('\n\n');
 }
@@ -1072,11 +1072,11 @@ function orchestratorError(code: string, message: string, recoveryRequired: bool
 function normalizeOrchestratorError(error: unknown): { code: string; message: string; recoveryRequired: boolean; blocked: boolean } {
   if (error instanceof Error) {
     const candidate = error as Error & { code?: unknown; recoveryRequired?: unknown; blocked?: unknown };
-    const code = typeof candidate.code === 'string' ? candidate.code : 'ZEUS_DIGITAL_EMPLOYEE_EXECUTION_FAILED';
+    const code = typeof candidate.code === 'string' ? candidate.code : 'ASTRA_DIGITAL_EMPLOYEE_EXECUTION_FAILED';
     const outcomeUnknown = code.includes('OUTCOME_UNKNOWN') || candidate.recoveryRequired === true;
     return { code, message: error.message || '数字员工执行失败。', recoveryRequired: outcomeUnknown, blocked: candidate.blocked === true };
   }
-  return { code: 'ZEUS_DIGITAL_EMPLOYEE_EXECUTION_FAILED', message: '数字员工执行失败。', recoveryRequired: false, blocked: false };
+  return { code: 'ASTRA_DIGITAL_EMPLOYEE_EXECUTION_FAILED', message: '数字员工执行失败。', recoveryRequired: false, blocked: false };
 }
 
 function httpOrchestratorError(code: string, response: { statusCode: number; body: string }, recoveryRequired: boolean): OrchestratorFailure {
@@ -1110,9 +1110,9 @@ function retryWouldDuplicateUnknownWork(code: string): boolean {
   return (
     code.includes('OUTCOME_UNKNOWN') ||
     code.includes('ACCEPTANCE_NOT_DURABLE') ||
-    code === 'ZEUS_DIGITAL_EMPLOYEE_CONVERSATION_MISSING' ||
-    code === 'ZEUS_DIGITAL_EMPLOYEE_MERGE_EVIDENCE_MISSING' ||
-    code === 'ZEUS_DIGITAL_EMPLOYEE_DEPLOY_RUN_MISSING'
+    code === 'ASTRA_DIGITAL_EMPLOYEE_CONVERSATION_MISSING' ||
+    code === 'ASTRA_DIGITAL_EMPLOYEE_MERGE_EVIDENCE_MISSING' ||
+    code === 'ASTRA_DIGITAL_EMPLOYEE_DEPLOY_RUN_MISSING'
   );
 }
 

@@ -1,8 +1,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import type { ModelConnectionRecord } from '@zeus/ai-runtime';
+import type { ModelConnectionRecord } from '@astra/ai-runtime';
 import type { SecretPresenceLabel, SecretStore } from './securityCore.js';
-import type { SaveZentaoInstanceRequest, ZentaoInstanceRecord } from '@zeus/shared';
-import type { AppendAuditLogInput, ProjectRepository } from '@zeus/storage';
+import type { SaveZentaoInstanceRequest, ZentaoInstanceRecord } from '@astra/shared';
+import type { AppendAuditLogInput, ProjectRepository } from '@astra/storage';
 import { IntegrationCommandApplication, integrationCommandHttpError, integrationCommandTypes, type IntegrationCommandRequest, type ParsedIntegrationCommand } from './integrationCommandApplication.js';
 import type { ModelCapabilityProbeSummary, ModelCatalogRefreshResult, ModelConnectionDiagnostic, ModelConnectionService, SaveModelConnectionRequest } from './modelConnectionService.js';
 import type { ZentaoCredentialService } from './zentaoCredentialService.js';
@@ -432,7 +432,7 @@ function registerSecretPutRoute(
       assertExactKeys(parsed.input, [route.inputKey], parsed.command.commandType);
       const rawSecret = (parsed.input as Record<string, unknown>)[route.inputKey];
       const secret = typeof rawSecret === 'string' ? rawSecret.trim() : '';
-      if (!secret) throw routeError('ZEUS_INVALID_SECRET', 'Secret value is required.', 400);
+      if (!secret) throw routeError('ASTRA_INVALID_SECRET', 'Secret value is required.', 400);
       const mutation = await options.application.executeExternal({
         parsed,
         destinationId: 'secret_store',
@@ -553,18 +553,18 @@ function assertZentaoInput(input: SaveZentaoInstanceRequest): void {
 
 function assertAllowedKeys(value: object, allowed: readonly string[], label: string): void {
   const unexpected = Object.keys(value).filter((key) => !allowed.includes(key));
-  if (unexpected.length > 0) throw routeError('ZEUS_INTEGRATION_COMMAND_INVALID', `${label} contains unsupported fields: ${unexpected.join(', ')}.`, 400);
+  if (unexpected.length > 0) throw routeError('ASTRA_INTEGRATION_COMMAND_INVALID', `${label} contains unsupported fields: ${unexpected.join(', ')}.`, 400);
 }
 
 function assertExactKeys(value: object, expected: readonly string[], label: string): void {
   const actual = Object.keys(value).sort();
   const normalized = [...expected].sort();
   if (actual.length === normalized.length && actual.every((key, index) => key === normalized[index])) return;
-  throw routeError('ZEUS_INTEGRATION_COMMAND_INVALID', `${label} input must contain exactly: ${normalized.join(', ')}.`, 400);
+  throw routeError('ASTRA_INTEGRATION_COMMAND_INVALID', `${label} input must contain exactly: ${normalized.join(', ')}.`, 400);
 }
 
 function requireIdentityPrefix(value: string, prefix: string): void {
-  if (!value.startsWith(prefix)) throw routeError('ZEUS_INTEGRATION_COMMAND_INVALID', `Create operationIdentity must start with ${prefix}.`, 400);
+  if (!value.startsWith(prefix)) throw routeError('ASTRA_INTEGRATION_COMMAND_INVALID', `Create operationIdentity must start with ${prefix}.`, 400);
 }
 
 function sensitiveValues(...values: unknown[]): string[] {
@@ -579,7 +579,7 @@ function sendIntegrationError(reply: FastifyReply, error: unknown, redactSensiti
   const commandError = integrationCommandHttpError(error);
   if (commandError) return reply.code(commandError.statusCode).send(commandError.payload);
   const candidate = error as { code?: unknown; statusCode?: unknown; message?: unknown };
-  const code = typeof candidate?.code === 'string' ? candidate.code : 'ZEUS_INTEGRATION_COMMAND_FAILED';
+  const code = typeof candidate?.code === 'string' ? candidate.code : 'ASTRA_INTEGRATION_COMMAND_FAILED';
   const statusCode = typeof candidate?.statusCode === 'number' && candidate.statusCode >= 400 && candidate.statusCode <= 599 ? candidate.statusCode : code.endsWith('_NOT_FOUND') ? 404 : 400;
   const rawMessage = typeof candidate?.message === 'string' && candidate.message.trim() ? candidate.message : fallback;
   const message = boundUtf8(redactSensitiveText(rawMessage).text, 2048);

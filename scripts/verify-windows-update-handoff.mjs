@@ -67,7 +67,7 @@ async function checkCancellation(failPersistence) {
   /** 检查取消只能发起一次并必须等到真实 exit。 */
   const operation = launch(
     {
-      currentExecutablePath: 'Zeus.exe',
+      currentExecutablePath: 'Astra.exe',
       onInstallReady: async (activate, cancel) => {
         activateAgain = activate;
         await activate();
@@ -117,19 +117,19 @@ if (process.platform === 'win32') {
   /** 读取同一条 NSIS 常量并还原美元符号，避免另写一份判定逻辑。 */
   const installerSource = await readFile(new URL('../apps/desktop/native/windows-installer.nsh', import.meta.url), 'utf8');
   /** NSIS 的双美元符号在运行时表示单个美元符号。 */
-  const command = installerSource.match(/^!define ZEUS_CHECK_APP_PROCESS `(.*)`$/mu)?.[1].replaceAll('$$', '$');
+  const command = installerSource.match(/^!define ASTRA_CHECK_APP_PROCESS `(.*)`$/mu)?.[1].replaceAll('$$', '$');
   assert.ok(command, '缺少安装器进程路径查询');
   /** 名字和路径中的特殊字符始终作为数据传入。 */
-  const target = String.raw`C:\用户\O'Brien & 空格\Zeus\Zeus.exe`;
+  const target = String.raw`C:\用户\O'Brien & 空格\Astra\Astra.exe`;
   /** 各种进程身份只提供数据，断言执行生产查询的实际退出码。 */
   const cases = [
     { label: '没有应用进程', entries: [], expected: 1 },
-    { label: '只有同名安装器', entries: [{ Name: 'Zeus.exe', ExecutablePath: String.raw`C:\下载\Zeus.exe` }], expected: 1 },
-    { label: '相邻目录前缀相同', entries: [{ Name: 'Zeus.exe', ExecutablePath: target.replace('Zeus\\Zeus.exe', 'Zeus-other\\Zeus.exe') }], expected: 1 },
+    { label: '只有同名安装器', entries: [{ Name: 'Astra.exe', ExecutablePath: String.raw`C:\下载\Astra.exe` }], expected: 1 },
+    { label: '相邻目录前缀相同', entries: [{ Name: 'Astra.exe', ExecutablePath: target.replace('Astra\\Astra.exe', 'Astra-other\\Astra.exe') }], expected: 1 },
     { label: '独立测试包正在运行', entries: [{ Name: 'Zeus Test.exe', ExecutablePath: String.raw`C:\Zeus Test\Zeus Test.exe` }], expected: 1 },
     { label: '独立测试包匹配自己的安装目录', target: String.raw`C:\Zeus Test\Zeus Test.exe`, entries: [{ Name: 'Zeus Test.exe', ExecutablePath: String.raw`C:\Zeus Test\Zeus Test.exe` }], expected: 0 },
-    { label: '目标应用正在运行', entries: [{ Name: 'zeus.exe', ExecutablePath: target.toLowerCase() }], expected: 0 },
-    { label: '同名进程路径无法读取', entries: [{ Name: 'Zeus.exe', ExecutablePath: null }], expected: 2 },
+    { label: '目标应用正在运行', entries: [{ Name: 'astra.exe', ExecutablePath: target.toLowerCase() }], expected: 0 },
+    { label: '同名进程路径无法读取', entries: [{ Name: 'Astra.exe', ExecutablePath: null }], expected: 2 },
     { label: '目标路径缺失', target: '', entries: [], expected: 2 },
     { label: '查询失败', entries: null, expected: 2 },
   ];
@@ -138,8 +138,8 @@ if (process.platform === 'win32') {
     /** CIM 替身只在本次 PowerShell 子进程存在，错误交给生产查询处理。 */
     const result = spawnSync(
       join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'),
-      ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', `function Get-CimInstance { if ($env:ZEUS_CHECK_PROCESSES -eq 'null') { throw 'CIM unavailable' }; ConvertFrom-Json $env:ZEUS_CHECK_PROCESSES }; ${command}`],
-      { env: { ...process.env, ZEUS_INSTALLER_TARGET: checkTarget, ZEUS_CHECK_PROCESSES: JSON.stringify(entries) }, encoding: 'utf8', timeout: 15_000, windowsHide: true },
+      ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', `function Get-CimInstance { if ($env:ASTRA_CHECK_PROCESSES -eq 'null') { throw 'CIM unavailable' }; ConvertFrom-Json $env:ASTRA_CHECK_PROCESSES }; ${command}`],
+      { env: { ...process.env, ASTRA_INSTALLER_TARGET: checkTarget, ASTRA_CHECK_PROCESSES: JSON.stringify(entries) }, encoding: 'utf8', timeout: 15_000, windowsHide: true },
     );
     assert.ifError(result.error);
     assert.equal(result.status, expected, `${label}：${result.stderr}`);

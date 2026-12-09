@@ -7,12 +7,12 @@ import type { ProjectSourceWorkspaceHandle } from '../../code/ProjectSourceWorks
 import type { GitBranchComparisonEditor, GitBranchComparisonTarget, GitSourceEditorTarget } from '../../git/gitWorkbenchTypes.js';
 import { isMacOSPlatform, platformShortcutLabel } from '../../platform.js';
 import { toolPages } from '../../tooling/index.js';
-import { compareConversationWorkStartedDesc, faultReportContext, temporaryWorkspaceId, type CommandRun } from '@zeus/shared';
+import { compareConversationWorkStartedDesc, faultReportContext, temporaryWorkspaceId, type CommandRun } from '@astra/shared';
 import { MotionPresence } from '../../ui/MotionPresence.js';
 import { SettingsSaveStatus, useSettingsAutosave, type SettingsSaveState } from '../../settings/useSettingsAutosave.js';
 import { FileTextIcon } from '@phosphor-icons/react/dist/csr/FileText';
 import type { UpdateAppShellSettingsRequest } from '../settings/settingsContracts.js';
-import type { ProjectSourceContentMatch, SidebarConversationFilters } from '@zeus/shared';
+import type { ProjectSourceContentMatch, SidebarConversationFilters } from '@astra/shared';
 import { reportApplicationError, setApplicationErrorContext, VisibleApplicationError } from '../../ui/ApplicationErrorDialog.js';
 import { RuntimeXtermPane } from '../runtime/RuntimeXtermPane.js';
 import { handleInlineRailKeyboardNavigation } from './workspaceSupport.js';
@@ -48,7 +48,7 @@ import { ZentaoImportModal } from '../../task/ZentaoSyncModal.js';
 import { useZentaoInstances } from '../../task/useZentaoInstances.js';
 import { SettingsPagination, settingsPage, settingsPageSize } from '../../settings/SettingsPagination.js';
 import { defaultTaskTableEnumSortOrders, normalizeTaskTableEnumSortOrders } from '../../task/taskWorkspaceModel.js';
-import { ZeusSelect } from '../../ZeusSelect.js';
+import { AstraSelect } from '../../AstraSelect.js';
 import { Button } from '../../ui/Button.js';
 import { ModalPortal } from '../../ui/ModalPortal.js';
 import { GitDeliveryCommandRunContext } from '../../git/GitDeliveryProgress.js';
@@ -157,7 +157,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     language: state.appShellSettings.appLanguage,
     visibleConversationId: state.selectedNativeConversation?.id ?? null,
     visibleProjectId: state.selectedNativeConversation?.projectId ?? null,
-    contentVisible: state.zeusWindowForeground && state.latestConversationContentVisible && state.nativeConversationStatusSyncState === 'connected',
+    contentVisible: state.astraWindowForeground && state.latestConversationContentVisible && state.nativeConversationStatusSyncState === 'connected',
     onOpenConversation: async (item) => {
       if (!item.conversationId || !state.props.nativeConversationClient) throw new Error('会话服务尚未连接。');
       /** 从真实会话选择接口读取准确项目和会话，再沿用工作台导航。 */
@@ -166,7 +166,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     },
     visibleTaskId: state.taskDetail && state.taskDetail.id === state.taskDetailPaneTaskId ? state.taskDetail.id : null,
     visibleTaskProjectId: state.taskDetail?.projectId ?? null,
-    taskContentVisible: state.zeusWindowForeground && state.activeNavTarget === 'projects' && state.activeProjectSection === 'tasks' && state.activeProjectId === state.taskDetail?.projectId,
+    taskContentVisible: state.astraWindowForeground && state.activeNavTarget === 'projects' && state.activeProjectSection === 'tasks' && state.activeProjectId === state.taskDetail?.projectId,
     onOpenTask: async (item) => {
       /** 点击时重新核对任务及项目，已删除或移动的记录不误导航。 */
       const client = state.props.nativeConversationClient?.tasks;
@@ -176,7 +176,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
       openSearchedTask(task.id, task.projectId);
     },
     visibleCommandRun: visibleNotificationCommandRun,
-    commandContentVisible: state.zeusWindowForeground && Boolean(commandRunTarget && commandRunProject),
+    commandContentVisible: state.astraWindowForeground && Boolean(commandRunTarget && commandRunProject),
     /** 只叠加原详情弹窗，同一已打开执行保留真实可见回执。 */
     onOpenCommand: async (item) => {
       if (!state.props.commandClient) throw new Error('命令服务尚未连接。');
@@ -186,9 +186,9 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
   });
   useEffect(
     () =>
-      window.zeus?.onOpenTaskNotification?.((target) => {
+      window.astra?.onOpenTaskNotification?.((target) => {
         if (!target.taskId || !target.projectId) {
-          window.dispatchEvent(new Event('zeus:task-reminders:show'));
+          window.dispatchEvent(new Event('astra:task-reminders:show'));
           return;
         }
         // 系统点击复用通知列表中的准确身份，成功显示详情后再确认。
@@ -206,7 +206,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
             cursor = page.nextCursor ?? undefined;
           } while (cursor);
           openSearchedTask(target.taskId!, target.projectId!);
-        })().catch(() => window.dispatchEvent(new Event('zeus:task-reminders:show')));
+        })().catch(() => window.dispatchEvent(new Event('astra:task-reminders:show')));
       }),
     [state.props.nativeConversationClient, notifications],
   );
@@ -578,7 +578,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
   /** 文件预览编辑统一导航到现有源码页，切换工作树仍经过未保存保护。 */
   useEffect(
     () =>
-      window.zeus?.onFilePreviewSourceWorkspaceRequested?.((workspace) => {
+      window.astra?.onFilePreviewSourceWorkspaceRequested?.((workspace) => {
         /** 业务项目必须仍在当前工作台，临时作用域不能伪装成新项目。 */
         const project = snapshot.projects.find((candidate) => candidate.id === workspace.ownerProjectId);
         if (!project) {
@@ -935,7 +935,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
   /** 会话与停靠侧栏中的命令详情共用工作台弹窗。 */
   const workspace = (
     <main
-      className={`zeus-shell ai-native-shell macos-ai-app codex-thread-workbench workspace-product-shell theme-${appShellSettings.appearance}${upstreamMainLayout ? ' main-layout-upstream' : ' main-layout-current'}${activeNavTarget === 'settings' ? ' settings-dedicated-shell' : ''}${activeNavTarget === 'skills' ? ' skills-dedicated-shell' : ''}${activeNavTarget === 'digital-teams' ? ' digital-teams-dedicated-shell' : ''}${activeNavTarget === 'automations' ? ' automations-dedicated-shell' : ''}${sessionCodexParityVisible ? ' session-codex-parity-v1' : ''}${projectSessionSourceListVisible ? ' project-session-source-list-shell' : ''}${projectWorkspaceNavigationVisible ? ' project-navigation-rail-shell' : ''}`}
+      className={`astra-shell ai-native-shell macos-ai-app codex-thread-workbench workspace-product-shell theme-${appShellSettings.appearance}${upstreamMainLayout ? ' main-layout-upstream' : ' main-layout-current'}${activeNavTarget === 'settings' ? ' settings-dedicated-shell' : ''}${activeNavTarget === 'skills' ? ' skills-dedicated-shell' : ''}${activeNavTarget === 'digital-teams' ? ' digital-teams-dedicated-shell' : ''}${activeNavTarget === 'automations' ? ' automations-dedicated-shell' : ''}${sessionCodexParityVisible ? ' session-codex-parity-v1' : ''}${projectSessionSourceListVisible ? ' project-session-source-list-shell' : ''}${projectWorkspaceNavigationVisible ? ' project-navigation-rail-shell' : ''}`}
       data-theme={appShellSettings.appearance}
       data-language={appShellSettings.appLanguage}
       data-main-layout={appShellSettings.mainLayout}
@@ -1029,11 +1029,11 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
           body={
             appShellSettings.appLanguage === 'zh-CN'
               ? storageRecoveryFault.readsAvailable
-                ? 'Zeus 仍可读取现有数据。检查通过后将重启全部相关进程。'
-                : 'Zeus 已停止读写。检查通过后将重启全部相关进程。'
+                ? 'Astra 仍可读取现有数据。检查通过后将重启全部相关进程。'
+                : 'Astra 已停止读写。检查通过后将重启全部相关进程。'
               : storageRecoveryFault.readsAvailable
-                ? 'Existing data is still readable. Zeus will restart all related processes after the check succeeds.'
-                : 'Reads and writes have stopped. Zeus will restart all related processes after the check succeeds.'
+                ? 'Existing data is still readable. Astra will restart all related processes after the check succeeds.'
+                : 'Reads and writes have stopped. Astra will restart all related processes after the check succeeds.'
           }
           actions={[
             {
@@ -1190,7 +1190,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
           onCompleteTask={props.onUpdateTaskManagementStatus ? completeSidebarTask : undefined}
           onRenameConversation={props.nativeConversationClient ? renameConversation : undefined}
           onNavigate={handleMainNavigate}
-          onOpenAutomaticUpdate={() => openAutomaticUpdateIndicatorInMain({ zeus: globalThis.window.zeus })}
+          onOpenAutomaticUpdate={() => openAutomaticUpdateIndicatorInMain({ astra: globalThis.window.astra })}
           onOpenProjectSection={openProjectSection}
           onTogglePinnedProject={togglePinnedProject}
           onToggleProjectCollapsed={(projectId) => toggleCollapsedProject(projectId)}
@@ -2429,7 +2429,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                             </span>
                             <span className="settings-row-field" />
                             <span className="settings-row-action-rail">
-                              <Button unstyled type="button" onClick={clearNetworkCache} disabled={!window.zeus?.clearNetworkCache || loadingRuntimeBusy} {...controlBusyProps(loadingRuntimeBusy)}>
+                              <Button unstyled type="button" onClick={clearNetworkCache} disabled={!window.astra?.clearNetworkCache || loadingRuntimeBusy} {...controlBusyProps(loadingRuntimeBusy)}>
                                 {settingsWorkspaceCopy.data.clearNetworkCache}
                               </Button>
                             </span>
@@ -2441,7 +2441,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                             <small>{settingsWorkspaceCopy.data.archivedConversationsDescription}</small>
                           </span>
                           <div className="settings-archive-filters">
-                            <ZeusSelect
+                            <AstraSelect
                               size="regular"
                               ariaLabel={appShellSettings.appLanguage === 'zh-CN' ? '筛选归档项目' : 'Filter archived projects'}
                               value={archiveProjectId}

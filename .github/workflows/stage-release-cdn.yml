@@ -33,22 +33,22 @@ jobs:
         include:
           - platform: darwin
             arch: arm64
-            artifact: zeus-macos
+            artifact: astra-macos
             suffix: ''
             installer: arm64.dmg
           - platform: win32
             arch: x64
-            artifact: zeus-windows
+            artifact: astra-windows
             suffix: -x64
             installer: win32-x64.exe
           - platform: win32
             arch: arm64
-            artifact: zeus-windows
+            artifact: astra-windows
             suffix: -arm64
             installer: win32-arm64.exe
     concurrency:
       # 不同文件并发；同版本同文件由两个发布入口共同串行保护。
-      group: zeus-release-artifact-${{ inputs.tag }}-${{ matrix.platform }}-${{ matrix.arch }}
+      group: astra-release-artifact-${{ inputs.tag }}-${{ matrix.platform }}-${{ matrix.arch }}
       cancel-in-progress: false
     env:
       GH_TOKEN: ${{ github.token }}
@@ -56,9 +56,9 @@ jobs:
       RELEASE_TAG: ${{ inputs.tag }}
       ALIYUN_OIDC_PROVIDER_ARN: ${{ vars.ALIYUN_OIDC_PROVIDER_ARN }}
       ALIYUN_ROLE_ARN: ${{ vars.ALIYUN_ROLE_ARN }}
-      ZEUS_OSS_BUCKET: ${{ vars.ZEUS_OSS_BUCKET }}
-      ZEUS_OSS_REGION: ${{ vars.ZEUS_OSS_REGION }}
-      ZEUS_DOWNLOAD_BASE_URL: ${{ vars.ZEUS_DOWNLOAD_BASE_URL }}
+      ASTRA_OSS_BUCKET: ${{ vars.ZEUS_OSS_BUCKET }}
+      ASTRA_OSS_REGION: ${{ vars.ZEUS_OSS_REGION }}
+      ASTRA_DOWNLOAD_BASE_URL: ${{ vars.ZEUS_DOWNLOAD_BASE_URL }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -71,7 +71,7 @@ jobs:
           path: dist
       - name: 复用已有 Release 的 macOS 制品
         if: ${{ matrix.platform == 'darwin' && inputs.macos_from_release }}
-        run: gh release download "$RELEASE_TAG" --repo imchenway/zeus --pattern "Zeus-${RELEASE_TAG#v}-arm64.dmg" --pattern zeus-release-manifest.json --dir dist
+        run: gh release download "$RELEASE_TAG" --repo imchenway/zeus --pattern "Astra-${RELEASE_TAG#v}-arm64.dmg" --pattern astra-release-manifest.json --dir dist
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -92,4 +92,4 @@ jobs:
           OSS_ACCESS_KEY_SECRET: ${{ steps.oss_identity.outputs.aliyun-access-key-secret }}
           OSS_SESSION_TOKEN: ${{ steps.oss_identity.outputs.aliyun-security-token }}
           INSTALLER: ${{ matrix.installer }}
-        run: node scripts/publish-release-cdn.mjs stage dist "Zeus-${RELEASE_TAG#v}-$INSTALLER"
+        run: node scripts/publish-release-cdn.mjs stage dist "Astra-${RELEASE_TAG#v}-$INSTALLER"

@@ -5,7 +5,7 @@ import { constants as fileConstants, createReadStream } from 'node:fs';
 import { copyFile, mkdir, open, rename, rm, stat } from 'node:fs/promises';
 import { execFile as execFileCallback } from 'node:child_process';
 import { promisify } from 'node:util';
-import { ensurePrivatePathSync, publishFileSync } from '@zeus/storage/platform-security';
+import { ensurePrivatePathSync, publishFileSync } from '@astra/storage/platform-security';
 import { createServer, type Server, type ServerResponse } from 'node:http';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -21,8 +21,8 @@ import {
   type BrowserAutomationContentItem,
   type BrowserAutomationPort,
   type BrowserAutomationToolCall,
-} from '@zeus/local-server';
-import type { ZeusBrowserSettings } from '@zeus/shared';
+} from '@astra/local-server';
+import type { AstraBrowserSettings } from '@astra/shared';
 import { closeLocalHttpServer } from './closeLocalHttpServer.js';
 
 type ExternalSurface = 'chrome' | 'edge';
@@ -93,8 +93,8 @@ export class ExternalBrowserHost implements BrowserAutomationPort {
 
   constructor(private readonly options: CreateExternalBrowserHostOptions) {}
 
-  async configure(settings: Pick<ZeusBrowserSettings, 'externalChromeEnabled' | 'externalEdgeEnabled'>): Promise<{
-    state: NonNullable<ZeusBrowserSettings['externalConnectionState']>;
+  async configure(settings: Pick<AstraBrowserSettings, 'externalChromeEnabled' | 'externalEdgeEnabled'>): Promise<{
+    state: NonNullable<AstraBrowserSettings['externalConnectionState']>;
     detail?: string;
   }> {
     if (this.closed) throw new Error('外部浏览器宿主已关闭。');
@@ -105,8 +105,8 @@ export class ExternalBrowserHost implements BrowserAutomationPort {
   }
 
   /** 只处理本次冻结的设置；失败不会重放，后续显式设置可以独立执行。 */
-  private async applyConfiguration(settings: Pick<ZeusBrowserSettings, 'externalChromeEnabled' | 'externalEdgeEnabled'>): Promise<{
-    state: NonNullable<ZeusBrowserSettings['externalConnectionState']>;
+  private async applyConfiguration(settings: Pick<AstraBrowserSettings, 'externalChromeEnabled' | 'externalEdgeEnabled'>): Promise<{
+    state: NonNullable<AstraBrowserSettings['externalConnectionState']>;
     detail?: string;
   }> {
     if (this.closed) throw new Error('外部浏览器宿主已关闭。');
@@ -149,9 +149,9 @@ export class ExternalBrowserHost implements BrowserAutomationPort {
     const surface = input.arguments.surface;
     if (surface !== 'chrome' && surface !== 'edge') return textResult('外部浏览器调用必须明确指定 chrome 或 edge surface。', false);
     const runtime = this.surfaces[surface];
-    if (!runtime.enabled) return textResult(`Zeus ${surface} 原生桥尚未在设置中启用。`, false);
-    if (!runtime.expectedExtensionId) return textResult(`Zeus ${surface} 生产扩展 ID 尚未绑定，禁止使用通配 allowed_origins。`, false);
-    if (!this.isConnected(surface)) return textResult(`Zeus ${surface} 扩展未连接。请确认扩展已加载且 Native Messaging Host 可用。`, false);
+    if (!runtime.enabled) return textResult(`Astra ${surface} 原生桥尚未在设置中启用。`, false);
+    if (!runtime.expectedExtensionId) return textResult(`Astra ${surface} 生产扩展 ID 尚未绑定，禁止使用通配 allowed_origins。`, false);
+    if (!this.isConnected(surface)) return textResult(`Astra ${surface} 扩展未连接。请确认扩展已加载且 Native Messaging Host 可用。`, false);
     if (input.tool === 'catalog') return this.catalog(surface, input.arguments);
     if (input.tool === 'clipboard') return this.performClipboard(input.arguments);
     if (input.tool === 'invoke') {
@@ -181,7 +181,7 @@ export class ExternalBrowserHost implements BrowserAutomationPort {
       });
     } catch (error) {
       const record = asRecord(error);
-      const code = typeof record.code === 'string' ? record.code : 'ZEUS_BROWSER_EXTENSION_REQUEST_FAILED';
+      const code = typeof record.code === 'string' ? record.code : 'ASTRA_BROWSER_EXTENSION_REQUEST_FAILED';
       return textResult(`${code}: ${error instanceof Error ? error.message : String(error)}`, false);
     }
   }
@@ -202,7 +202,7 @@ export class ExternalBrowserHost implements BrowserAutomationPort {
     }
     for (const [id, pending] of this.pending) {
       clearTimeout(pending.timer);
-      pending.resolve(textResult('Zeus 外部浏览器宿主已关闭。', false));
+      pending.resolve(textResult('Astra 外部浏览器宿主已关闭。', false));
       this.pending.delete(id);
     }
   }
@@ -223,7 +223,7 @@ export class ExternalBrowserHost implements BrowserAutomationPort {
       clipboard.writeText(typeof args.text === 'string' ? args.text : '');
       return jsonResult({ written: true, format: 'text/plain' });
     }
-    return textResult(`ZEUS_BROWSER_ARGUMENT_INVALID: unsupported clipboard action ${action}.`, false);
+    return textResult(`ASTRA_BROWSER_ARGUMENT_INVALID: unsupported clipboard action ${action}.`, false);
   }
 
   private async performAdvancedClipboard(surface: ExternalSurface, input: BrowserAutomationToolCall, path: string, args: Record<string, unknown>): Promise<{ contentItems: BrowserAutomationContentItem[]; success: boolean }> {
@@ -253,7 +253,7 @@ export class ExternalBrowserHost implements BrowserAutomationPort {
     if (path === 'TabClipboardAPI.write') {
       const items = Array.isArray(args.items) ? args.items.map(asRecord) : [];
       const entries = items.flatMap((item) => (Array.isArray(item.entries) ? item.entries.map(asRecord) : []));
-      if (entries.length === 0) return textResult('ZEUS_BROWSER_CLIPBOARD_FORMAT_INVALID: at least one clipboard entry is required.', false);
+      if (entries.length === 0) return textResult('ASTRA_BROWSER_CLIPBOARD_FORMAT_INVALID: at least one clipboard entry is required.', false);
       const data: Electron.Data = {};
       const custom: Array<{ mimeType: string; bytes: Buffer }> = [];
       for (const entry of entries) {
@@ -270,7 +270,7 @@ export class ExternalBrowserHost implements BrowserAutomationPort {
       for (const entry of custom) clipboard.writeBuffer(entry.mimeType, entry.bytes);
       return jsonResult({ written: true, formats: entries.map((entry) => entry.mimeType) });
     }
-    return textResult(`ZEUS_BROWSER_METHOD_NOT_IMPLEMENTED: ${path}`, false);
+    return textResult(`ASTRA_BROWSER_METHOD_NOT_IMPLEMENTED: ${path}`, false);
   }
 
   private async ensureServer(): Promise<void> {
@@ -282,7 +282,7 @@ export class ExternalBrowserHost implements BrowserAutomationPort {
       server.listen(0, '127.0.0.1', () => resolveListen());
     });
     const address = server.address() as AddressInfo | null;
-    if (!address) throw new Error('Zeus 无法获得外部浏览器 rendezvous 端口。');
+    if (!address) throw new Error('Astra 无法获得外部浏览器 rendezvous 端口。');
     this.server = server;
     this.port = address.port;
     for (const surface of ['chrome', 'edge'] as const) {
@@ -306,10 +306,10 @@ export class ExternalBrowserHost implements BrowserAutomationPort {
   }
 
   private async installSurface(surface: ExternalSurface, extensionId: string): Promise<void> {
-    if (!this.port) throw new Error('Zeus 外部浏览器 rendezvous 尚未启动。');
+    if (!this.port) throw new Error('Astra 外部浏览器 rendezvous 尚未启动。');
     const runtime = this.surfaces[surface];
     const surfaceRoot = resolve(this.options.runtimeRoot, surface);
-    const helperPath = join(surfaceRoot, process.platform === 'win32' ? 'ZeusBrowserNativeHost.exe' : 'ZeusBrowserNativeHost');
+    const helperPath = join(surfaceRoot, process.platform === 'win32' ? 'AstraBrowserNativeHost.exe' : 'AstraBrowserNativeHost');
     await mkdir(surfaceRoot, { recursive: true, mode: 0o700 });
     if (process.platform === 'win32') {
       ensurePrivatePathSync(surfaceRoot, 'directory');
@@ -334,7 +334,7 @@ export class ExternalBrowserHost implements BrowserAutomationPort {
     await mkdir(manifestDirectory, { recursive: true, mode: 0o700 });
     await atomicJson(join(manifestDirectory, `${this.nativeHostName()}.json`), {
       name: this.nativeHostName(),
-      description: `Zeus ${surface} native browser host`,
+      description: `Astra ${surface} native browser host`,
       path: helperPath,
       type: 'stdio',
       allowed_origins: [`chrome-extension://${extensionId}/`],
@@ -413,7 +413,7 @@ export class ExternalBrowserHost implements BrowserAutomationPort {
         if (pending) {
           clearTimeout(pending.timer);
           this.pending.delete(next.id);
-          pending.resolve(textResult('ZEUS_BROWSER_CALL_EXPIRED: 扩展请求已过期，未发送的动作已取消。', false));
+          pending.resolve(textResult('ASTRA_BROWSER_CALL_EXPIRED: 扩展请求已过期，未发送的动作已取消。', false));
         }
         next = runtime.queue.shift();
       }
@@ -442,7 +442,7 @@ export class ExternalBrowserHost implements BrowserAutomationPort {
         /** 未送出的请求在超时后必须从队列中移除。 */
         const queuedIndex = runtime.queue.findIndex((queued) => queued.id === command.id);
         if (queuedIndex >= 0) runtime.queue.splice(queuedIndex, 1);
-        resolveCommand(textResult(`ZEUS_BROWSER_EXTENSION_TIMEOUT: ${surface} 扩展调用超时。${queuedIndex >= 0 ? '尚未发送的动作已取消。' : '动作结果未知，请先观察页面，不要自动重放。'}`, false));
+        resolveCommand(textResult(`ASTRA_BROWSER_EXTENSION_TIMEOUT: ${surface} 扩展调用超时。${queuedIndex >= 0 ? '尚未发送的动作已取消。' : '动作结果未知，请先观察页面，不要自动重放。'}`, false));
       }, timeoutMs);
       timer.unref();
       this.pending.set(command.id, { resolve: resolveCommand, timer });
@@ -459,13 +459,13 @@ export class ExternalBrowserHost implements BrowserAutomationPort {
     this.pending.delete(String(record.id));
     if (record.success !== true) {
       const error = asRecord(record.error);
-      pending.resolve(textResult(`${typeof error.code === 'string' ? error.code : 'ZEUS_BROWSER_EXTENSION_OPERATION_FAILED'}: ${typeof error.message === 'string' ? error.message : 'External browser operation failed.'}`, false));
+      pending.resolve(textResult(`${typeof error.code === 'string' ? error.code : 'ASTRA_BROWSER_EXTENSION_OPERATION_FAILED'}: ${typeof error.message === 'string' ? error.message : 'External browser operation failed.'}`, false));
       return;
     }
     const items: BrowserAutomationContentItem[] = [];
     let value = record.value;
     if (Array.isArray(record.artifacts) && record.artifacts.length > 0) {
-      const primaryArtifact = asRecord(value).__zeusPrimaryArtifact === true;
+      const primaryArtifact = asRecord(value).__astraPrimaryArtifact === true;
       const directoryPath = join(resolve(this.options.artifactRoot), 'external-browser-assets', `${surface}-${Date.now()}-${randomUUID()}`);
       await mkdir(directoryPath, { recursive: true, mode: 0o700 });
       const artifacts: Array<Record<string, unknown>> = [];
@@ -580,7 +580,7 @@ export class ExternalBrowserHost implements BrowserAutomationPort {
 
   private collectSecureCredentials(origin: string, fields: Record<string, unknown>[], options: Record<string, unknown>[]): Promise<{ status: 'submitted' | 'cancelled'; values: Record<string, string>; selectedOption?: string }> {
     const token = randomUUID();
-    const channel = `zeus:external-browser-auth:${token}`;
+    const channel = `astra:external-browser-auth:${token}`;
     const parent = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows().find((window) => !window.isDestroyed());
     const window = new BrowserWindow({
       ...(parent ? { parent, modal: true } : {}),
@@ -590,7 +590,7 @@ export class ExternalBrowserHost implements BrowserAutomationPort {
       resizable: false,
       minimizable: false,
       maximizable: false,
-      title: this.options.language?.() === 'en-US' ? 'Sign in with Zeus' : '通过 Zeus 登录',
+      title: this.options.language?.() === 'en-US' ? 'Sign in with Astra' : '通过 Astra 登录',
       webPreferences: { contextIsolation: false, nodeIntegration: true, sandbox: false, devTools: false },
     });
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -698,7 +698,7 @@ function withoutSurface(value: Record<string, unknown>): Record<string, unknown>
 }
 
 function requireString(value: unknown, name: string): string {
-  if (typeof value !== 'string' || !value.trim()) throw Object.assign(new Error(`${name} is required.`), { code: 'ZEUS_BROWSER_ARGUMENT_REQUIRED' });
+  if (typeof value !== 'string' || !value.trim()) throw Object.assign(new Error(`${name} is required.`), { code: 'ASTRA_BROWSER_ARGUMENT_REQUIRED' });
   return value;
 }
 

@@ -7,11 +7,11 @@ import type { LocalApiTransport } from '../apps/desktop/src/renderer/transport/l
 import { chmod, lstat, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import Fastify from 'fastify';
 import { registerGlobalAgentSettingsRoutes } from '../packages/local-server/src/globalAgentSettings.js';
-import type { GlobalAgentSettingsSnapshot } from '@zeus/shared';
+import type { GlobalAgentSettingsSnapshot } from '@astra/shared';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { commandEnvelopeSchemaGeneration, type CommandEnvelope } from '../packages/shared/src/commandEnvelope.js';
-import { ArtifactStore, CommandDeliveryRepository, createZeusDatabase } from '../packages/storage/src/index.js';
+import { ArtifactStore, CommandDeliveryRepository, createAstraDatabase } from '../packages/storage/src/index.js';
 import {
   SettingsCommandApplication,
   SettingsExternalOperationRejectedError,
@@ -24,7 +24,7 @@ import {
   type SettingsCommandType,
 } from '../packages/local-server/src/settingsCommandApplication.js';
 
-const probeRoot = await mkdtemp(join(tmpdir(), 'zeus-settings-command-probe-'));
+const probeRoot = await mkdtemp(join(tmpdir(), 'astra-settings-command-probe-'));
 const secretSentinel = 'settings-probe-secret-never-persist';
 const observed: Record<string, unknown> = {};
 let clockMs = Date.parse('2026-08-21T20:00:00.000Z');
@@ -63,9 +63,9 @@ try {
   /** 检测值与安装意图分开保存，覆盖检测后上游再次发布的变化。 */
   const codexUpdate = { managedInstallation: true, status: 'available' as const, currentVersion: '0.150.1', latestVersion: '0.151.0' };
   assert.doesNotThrow(() => assertCodexUpdateTarget(codexUpdate, '0.151.0'));
-  assert.throws(() => assertCodexUpdateTarget(codexUpdate, undefined), { code: 'ZEUS_CODEX_UPDATE_CONFIRMATION_REQUIRED' });
-  assert.throws(() => assertCodexUpdateTarget({ ...codexUpdate, managedInstallation: false }, '0.151.0'), { code: 'ZEUS_CODEX_UPDATE_EXTERNAL_INSTALLATION' });
-  assert.throws(() => assertCodexUpdateTarget({ ...codexUpdate, latestVersion: '0.152.0' }, '0.151.0'), { code: 'ZEUS_CODEX_UPDATE_TARGET_CHANGED' });
+  assert.throws(() => assertCodexUpdateTarget(codexUpdate, undefined), { code: 'ASTRA_CODEX_UPDATE_CONFIRMATION_REQUIRED' });
+  assert.throws(() => assertCodexUpdateTarget({ ...codexUpdate, managedInstallation: false }, '0.151.0'), { code: 'ASTRA_CODEX_UPDATE_EXTERNAL_INSTALLATION' });
+  assert.throws(() => assertCodexUpdateTarget({ ...codexUpdate, latestVersion: '0.152.0' }, '0.151.0'), { code: 'ASTRA_CODEX_UPDATE_TARGET_CHANGED' });
   assert.doesNotThrow(() => assertCodexUpdateTarget({ ...codexUpdate, status: 'up_to_date', currentVersion: '0.151.0' }, '0.151.0'));
   /** 记录客户端真实生成的请求，确认只读检查不会接续写入。 */
   const codexRequests: Array<{ path: string; method: string; body: unknown }> = [];
@@ -83,7 +83,7 @@ try {
   assert.deepEqual((codexRequests[1]?.body as { input: unknown }).input, { targetVersion: '0.151.0' });
   observed.codexUpdate = { checkIsReadOnly: true, externalInstallationProtected: true, confirmedTargetRequired: true, targetChangeRejected: true };
 
-  const db = await createZeusDatabase(join(probeRoot, 'probe.db'));
+  const db = await createAstraDatabase(join(probeRoot, 'probe.db'));
   try {
     db.execute(`CREATE TABLE settings_probe (id TEXT PRIMARY KEY, value_json TEXT NOT NULL)`);
     const deliveries = new CommandDeliveryRepository(db);
@@ -423,7 +423,7 @@ try {
       failedAttempt.receipt.outcome === 'failed_before_write' && explicitAttempt.receipt.outcome === 'explicitly_rejected' && unknownAttempt.receipt.outcome === 'outcome_unknown_after_write',
       'External operation four-state outcomes must remain distinct.',
     );
-    assertProbe(unknownInvocations === 1 && unknownCode === 'ZEUS_SETTINGS_COMMAND_OUTCOME_UNKNOWN' && replayCode === 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED', 'Unknown after write must block automatic resend.');
+    assertProbe(unknownInvocations === 1 && unknownCode === 'ASTRA_SETTINGS_COMMAND_OUTCOME_UNKNOWN' && replayCode === 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED', 'Unknown after write must block automatic resend.');
     assertProbe(secretWrites === 1 && !durableText.includes(secretSentinel) && !unknownAttempt.receipt.evidenceJson.includes(secretSentinel), 'Secret plaintext must not enter durable command evidence.');
     assertProbe(
       settingsCommandRoutePolicy.externalOperations.includes('POST /api/runtime/adapters/codex/update') && settingsCommandRoutePolicy.externalOperations.includes('PUT /api/settings/agents'),

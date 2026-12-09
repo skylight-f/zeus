@@ -8,9 +8,9 @@ export type {
   ImTelegramConnectionCreated,
   ImTelegramConnectionLogEntry,
   UpdateTelegramImConnectionInput,
-} from '@zeus/shared';
+} from '@astra/shared';
 
-import type { ImAgentPresetRef } from '@zeus/shared';
+import type { ImAgentPresetRef } from '@astra/shared';
 
 export interface ImProjectSelectionOption {
   id: string;

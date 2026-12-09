@@ -1,4 +1,4 @@
-import { classifyAssistantMessage } from '@zeus/shared';
+import { classifyAssistantMessage } from '@astra/shared';
 import type { NativeSessionItemBuffer, NativeSessionState } from './sessionTypes.js';
 import { isSubmissionWaitingInQueue } from './conversationQueuePresentation.js';
 

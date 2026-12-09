@@ -1,4 +1,4 @@
-import type { ProjectSourceDirectorySnapshot, ProjectSourceWorktree } from '@zeus/shared';
+import type { ProjectSourceDirectorySnapshot, ProjectSourceWorktree } from '@astra/shared';
 import { ExternalStore } from '../externalStore.js';
 
 /** 已读目录的相对路径以工作树根目录为起点。 */
@@ -69,10 +69,10 @@ export function forgetRemovedSourceWorktree(root: string): void {
 export async function refreshMissingSourceTrees(ownerProjectId: string, worktrees: ProjectSourceWorktree[]): Promise<void> {
   const listedRoots = new Set(worktrees.map((worktree) => worktree.localPath));
   const candidates = [...trees.values()].filter((tree) => tree.ownerProjectId === ownerProjectId && !listedRoots.has(tree.worktreeRoot));
-  if (!candidates.length || !window.zeus) return;
+  if (!candidates.length || !window.astra) return;
   /** IPC 未确认时保留所有候选，后续清单刷新会再次核对。 */
   const missing = new Set(
-    await window.zeus
+    await window.astra
       .findMissingProjectSourceWorktrees(
         ownerProjectId,
         candidates.map((tree) => tree.projectId),

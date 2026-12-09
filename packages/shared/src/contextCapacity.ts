@@ -17,10 +17,10 @@ export function contextCapacityUnavailableReason(capability: ContextCapacityCapa
   return capability?.choices.length ? '当前模型不支持所选上下文容量，请选择可用容量或默认。' : (capability?.reason ?? '当前接入的上下文容量未知，请使用默认。');
 }
 
-/** 空值撤销 Zeus 容量覆盖；拒绝字符串、非整数及非法数值。 */
+/** 空值撤销 Astra 容量覆盖；拒绝字符串、非整数及非法数值。 */
 export function assertContextCapacity(value: unknown): asserts value is number | null {
   if (value === null || (typeof value === 'number' && Number.isSafeInteger(value) && value > 0)) return;
-  throw Object.assign(new Error('上下文容量必须为正整数 Token 或默认。'), { code: 'ZEUS_CONTEXT_CAPACITY_INVALID', statusCode: 400 });
+  throw Object.assign(new Error('上下文容量必须为正整数 Token 或默认。'), { code: 'ASTRA_CONTEXT_CAPACITY_INVALID', statusCode: 400 });
 }
 
 /** 只验证窗口容量，不减去或设置引擎的压缩预留。 */
@@ -28,7 +28,7 @@ export function assertContextCapacitySupported(capacity: number | null, maximum:
   assertContextCapacity(capacity);
   if (capacity === null) return;
   if (!Number.isSafeInteger(maximum) || maximum! <= 0 || capacity > maximum!) {
-    throw Object.assign(new Error('当前模型容量未知或不足，请选择更小容量或默认。'), { code: 'ZEUS_CONTEXT_CAPACITY_UNSUPPORTED', statusCode: 400 });
+    throw Object.assign(new Error('当前模型容量未知或不足，请选择更小容量或默认。'), { code: 'ASTRA_CONTEXT_CAPACITY_UNSUPPORTED', statusCode: 400 });
   }
 }
 

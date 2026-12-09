@@ -1,8 +1,8 @@
-import type { ConversationSystemMessage, ConversationSystemMessagePage } from '@zeus/shared';
-import type { ConversationWorktreeOptions } from '@zeus/shared';
-import type { ConversationFeatureCatalog } from '@zeus/shared';
-import type { AssistantMessageMetadata, AsyncQuestionAnswer, AsyncQuestionResponse } from '@zeus/shared';
-import type { UserFacingErrorCause } from '@zeus/shared';
+import type { ConversationSystemMessage, ConversationSystemMessagePage } from '@astra/shared';
+import type { ConversationWorktreeOptions } from '@astra/shared';
+import type { ConversationFeatureCatalog } from '@astra/shared';
+import type { AssistantMessageMetadata, AsyncQuestionAnswer, AsyncQuestionResponse } from '@astra/shared';
+import type { UserFacingErrorCause } from '@astra/shared';
 import type {
   ConversationContextDraft,
   ConversationResource,
@@ -18,12 +18,12 @@ import type {
   TaskPushRelatedContextOption,
   TaskPushRelatedContextSelection,
   TurnChangeSet,
-  ZeusBrowserComment,
-  ZeusBrowserPreparedSubmission,
-} from '@zeus/shared';
-import type { ConversationListingScope } from '@zeus/storage';
+  AstraBrowserComment,
+  AstraBrowserPreparedSubmission,
+} from '@astra/shared';
+import type { ConversationListingScope } from '@astra/storage';
 
-export type { ConversationResource, ConversationResourcePreview, TurnChangeSet, TurnChangeSetOperationResult } from '@zeus/shared';
+export type { ConversationResource, ConversationResourcePreview, TurnChangeSet, TurnChangeSetOperationResult } from '@astra/shared';
 
 export type TransportState = 'disconnected' | 'connecting' | 'hydrating' | 'ready' | 'reconnecting' | 'failed';
 
@@ -225,7 +225,7 @@ export interface NativeRuntimeDetailsSnapshot {
     contextWindow: NativeRuntimeFact<number>;
     cacheHitRate: NativeRuntimeFact<number>;
     /** 原币会话估算，缺失时兼容历史美元记录。 */
-    costs?: import('@zeus/shared').EstimatedMoney[];
+    costs?: import('@astra/shared').EstimatedMoney[];
     apiEquivalentUsd: NativeRuntimeFact<number>;
     priceCoverage: NativeRuntimeFact<number>;
     pricingCatalogDate: NativeRuntimeFact<string>;
@@ -297,7 +297,7 @@ export interface NativeQueuedSubmission {
   status: string;
   delivery?: 'queue' | 'steer_now';
   attachments?: NativeConversationAttachment[];
-  browserComments?: ZeusBrowserComment[];
+  browserComments?: AstraBrowserComment[];
   browserCommentContent?: string;
   conversationContext?: ConversationContextDraft;
   expectedTurnId?: string | null;
@@ -499,10 +499,10 @@ export interface NativeContextCompactionStatus {
 export interface NativeSessionMetricsSnapshot {
   usage: NativeUnifiedUsageSnapshot;
   /** 持久轮次与实时轮次共用的账本摘要；无账本时保留缺项。 */
-  turnUsage?: Record<string, import('@zeus/shared').ConversationTurnUsage>;
+  turnUsage?: Record<string, import('@astra/shared').ConversationTurnUsage>;
   cost: {
     /** 供应商原币估算。 */
-    costs?: import('@zeus/shared').EstimatedMoney[];
+    costs?: import('@astra/shared').EstimatedMoney[];
     apiEquivalentUsd: number | null;
     priceCoverage: number | null;
     pricingCatalogDate: string | null;
@@ -556,7 +556,7 @@ export interface NativeConversationSnapshot {
   /** 会话下次执行使用的容量，与本轮实际用量分开显示。 */
   contextCapacityTokens?: number | null;
   /** 原生窗口配置的最近发送或读回证据。 */
-  contextCapacityEvidence?: import('@zeus/shared').ContextCapacityEvidence | null;
+  contextCapacityEvidence?: import('@astra/shared').ContextCapacityEvidence | null;
   conversationSchemaGeneration: '2026-08-16-unified-conversation-segments';
   syncStreamGeneration: 'zeus-conversation-sync-v2';
   throughEventSeq: number;
@@ -699,7 +699,7 @@ export interface NativeConversationSnapshotV2 {
     /** 会话下一轮使用的窗口容量。 */
     contextCapacityTokens?: number | null;
     /** 原生窗口配置的最近发送或读回证据。 */
-    contextCapacityEvidence?: import('@zeus/shared').ContextCapacityEvidence | null;
+    contextCapacityEvidence?: import('@astra/shared').ContextCapacityEvidence | null;
     id: string;
     projectId: string;
     taskId: string | null;
@@ -1089,7 +1089,7 @@ export interface ArchivedConversationChoicesSnapshot {
 
 export interface CodexTaskPushModelCapability {
   /** 按引擎能力和模型目录筛选的容量。 */
-  contextCapacity?: import('@zeus/shared').ContextCapacityCapability;
+  contextCapacity?: import('@astra/shared').ContextCapacityCapability;
   id: string;
   model: string;
   displayName?: string;
@@ -1174,7 +1174,7 @@ export interface CodexChatGptLoginStatus {
 
 export interface CodexTaskPushCapabilities {
   /** 本地仓库发现与模型加载分别表达；完成后的空清单才表示没有仓库。 */
-  repositoryDiscovery: import('@zeus/shared').ProjectRepositoryDiscovery;
+  repositoryDiscovery: import('@astra/shared').ProjectRepositoryDiscovery;
   generationId: string;
   initializedAt: string;
   projectId: string;
@@ -1332,7 +1332,7 @@ export interface TaskWorkspaceReview {
 
 export interface TaskWorkspaceSnapshot extends TaskWorkspaceRecord {
   /** 从真实冲突状态和原会话关联读取的继续处理入口。 */
-  conflictRecovery?: import('@zeus/shared').TaskWorkspaceConflictRecovery | null;
+  conflictRecovery?: import('@astra/shared').TaskWorkspaceConflictRecovery | null;
   activeConversationCount: number;
   primaryBranch: string | null;
   localBranches: string[];
@@ -1463,7 +1463,7 @@ export interface TaskIntegrationResult {
 }
 
 /** 合入可能停在原命名工作区的新冲突，不一定生成独立合入候选。 */
-export type TaskIntegrationStartResponse = { integration: TaskIntegrationRecord; result?: TaskIntegrationResult } | { conflictRecovery: import('@zeus/shared').TaskWorkspaceConflictRecovery | null };
+export type TaskIntegrationStartResponse = { integration: TaskIntegrationRecord; result?: TaskIntegrationResult } | { conflictRecovery: import('@astra/shared').TaskWorkspaceConflictRecovery | null };
 
 export interface TaskIntegrationConflictFile {
   path: string;
@@ -1571,7 +1571,7 @@ export interface StartTaskModelPushRequest {
 export type StartNativeConversationRequest =
   | {
       /** 首条消息的结构化网页批注，复用后续消息的处理链路。 */
-      browserComments?: ZeusBrowserComment[];
+      browserComments?: AstraBrowserComment[];
       /** 首条消息的网页批注提示词。 */
       browserCommentContent?: string;
       /** 本次创建选择的上下文窗口容量。 */
@@ -1627,7 +1627,7 @@ export interface StartProjectConversationRequest {
   /** 首发与后续消息共用选区评论，保留原文与用户问题。 */
   conversationContext?: ConversationContextDraft;
   /** 首条消息的结构化网页批注，复用后续消息的处理链路。 */
-  browserComments?: ZeusBrowserComment[];
+  browserComments?: AstraBrowserComment[];
   /** 首条消息的网页批注提示词。 */
   browserCommentContent?: string;
   /** 上下文窗口容量；空值使用默认。 */
@@ -1667,7 +1667,7 @@ export interface SendNativeMessageRequest {
   displayText?: string;
   composerDraft?: string;
   attachments: NativeConversationAttachment[];
-  browserComments?: ZeusBrowserComment[];
+  browserComments?: AstraBrowserComment[];
   browserCommentContent?: string;
   conversationContext?: ConversationContextDraft;
   delivery: 'queue' | 'steer_now';
@@ -2014,7 +2014,7 @@ export interface NativeSessionState {
   lastEventId: string | null;
   draft: string;
   attachments: NativeConversationAttachment[];
-  browserSubmission: ZeusBrowserPreparedSubmission | null;
+  browserSubmission: AstraBrowserPreparedSubmission | null;
   contextDraft: ConversationContextDraft;
   transcriptRevision: number;
   /** 最近内容批次的有界变更记录；结构变化会中断连续修订。 */

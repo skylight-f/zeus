@@ -1,7 +1,7 @@
-import { userFacingErrorCause, type UserFacingErrorCause } from '@zeus/shared';
+import { userFacingErrorCause, type UserFacingErrorCause } from '@astra/shared';
 import { createHash } from 'node:crypto';
-import { canonicalCommandInputJson, CommandEnvelopeError, parseCommandEnvelope, type CommandEnvelope } from '@zeus/shared';
-import { CommandDeliveryRepository, CommandDeliveryStoreError, type CommandDeliveryOutcome, type CommandDeliveryReceiptRecord, type CommandOutboxRecord, type ZeusDatabase } from '@zeus/storage';
+import { canonicalCommandInputJson, CommandEnvelopeError, parseCommandEnvelope, type CommandEnvelope } from '@astra/shared';
+import { CommandDeliveryRepository, CommandDeliveryStoreError, type CommandDeliveryOutcome, type CommandDeliveryReceiptRecord, type CommandOutboxRecord, type AstraDatabase } from '@astra/storage';
 
 export const telegramCommandTypes = {
   securityReset: 'security.reset',
@@ -90,7 +90,7 @@ export class TelegramCommandApplicationError extends Error {
   readonly name = 'TelegramCommandApplicationError';
 
   constructor(
-    readonly code: 'ZEUS_TELEGRAM_COMMAND_INVALID' | 'ZEUS_TELEGRAM_COMMAND_RESULT_MISSING' | 'ZEUS_TELEGRAM_COMMAND_RESULT_TOO_LARGE' | 'ZEUS_TELEGRAM_COMMAND_OUTCOME_UNKNOWN' | 'ZEUS_TELEGRAM_POLL_CAPACITY_EXCEEDED',
+    readonly code: 'ASTRA_TELEGRAM_COMMAND_INVALID' | 'ASTRA_TELEGRAM_COMMAND_RESULT_MISSING' | 'ASTRA_TELEGRAM_COMMAND_RESULT_TOO_LARGE' | 'ASTRA_TELEGRAM_COMMAND_OUTCOME_UNKNOWN' | 'ASTRA_TELEGRAM_POLL_CAPACITY_EXCEEDED',
     message: string,
     readonly statusCode: 400 | 409 | 429 | 500,
     readonly recoveryRequired = false,
@@ -114,7 +114,7 @@ export class TelegramCommandApplication {
 
   constructor(
     private readonly options: {
-      db: ZeusDatabase;
+      db: AstraDatabase;
       deliveries: CommandDeliveryRepository;
       redactSensitiveText(value: string): { text: string };
       now(): Date;
@@ -288,7 +288,7 @@ export class TelegramCommandApplication {
       });
       return { state: 'prepared', parsed: input.parsed, outbox: delivery.outbox };
     } catch (error) {
-      if (!isCommandDeliveryError(error) || error.code !== 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED') throw error;
+      if (!isCommandDeliveryError(error) || error.code !== 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED') throw error;
       const latest = this.options.deliveries.get(input.parsed.command.commandId)?.attempts.at(-1);
       if (!latest?.receipt || latest.outcome !== 'accepted') throw error;
       return { state: 'accepted_replay', parsed: input.parsed, outbox: latest, receipt: latest.receipt };
@@ -300,7 +300,7 @@ export class TelegramCommandApplication {
     const entries = this.activeCapacityGroups.get(group) ?? new Set<string>();
     const maximum = this.options.pollingOnceMaximumActive ?? telegramCommandRoutePolicy.pollingOnceMaximumActive;
     if (!entries.has(identity) && entries.size >= maximum) {
-      throw new TelegramCommandApplicationError('ZEUS_TELEGRAM_POLL_CAPACITY_EXCEEDED', 'Telegram poll-once 并发容量已满，请稍后使用新的用户意图重试。', 429);
+      throw new TelegramCommandApplicationError('ASTRA_TELEGRAM_POLL_CAPACITY_EXCEEDED', 'Telegram poll-once 并发容量已满，请稍后使用新的用户意图重试。', 429);
     }
     entries.add(identity);
     this.activeCapacityGroups.set(group, entries);
@@ -332,13 +332,13 @@ export function telegramCommandHttpError(error: unknown): { statusCode: number; 
     return { statusCode: error.statusCode, payload: { error: error.code, message: error.message, cause: error.cause, recoveryRequired: error.recoveryRequired } };
   }
   if (error instanceof CommandEnvelopeError)
-    return { statusCode: error.code === 'ZEUS_COMMAND_EXPECTED_REVISION_CONFLICT' ? 409 : 400, payload: { error: error.code, message: error.message, cause: userFacingErrorCause(error).cause, details: error.details } };
+    return { statusCode: error.code === 'ASTRA_COMMAND_EXPECTED_REVISION_CONFLICT' ? 409 : 400, payload: { error: error.code, message: error.message, cause: userFacingErrorCause(error).cause, details: error.details } };
   if (isCommandDeliveryError(error)) {
-    const statusCode = error.code === 'ZEUS_COMMAND_DELIVERY_IDEMPOTENCY_CONFLICT' || error.code === 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED' || error.code === 'ZEUS_COMMAND_DELIVERY_STATE_CONFLICT' ? 409 : 500;
-    return { statusCode, payload: { error: error.code, message: error.message, cause: userFacingErrorCause(error).cause, details: error.details, recoveryRequired: error.code === 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED' } };
+    const statusCode = error.code === 'ASTRA_COMMAND_DELIVERY_IDEMPOTENCY_CONFLICT' || error.code === 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED' || error.code === 'ASTRA_COMMAND_DELIVERY_STATE_CONFLICT' ? 409 : 500;
+    return { statusCode, payload: { error: error.code, message: error.message, cause: userFacingErrorCause(error).cause, details: error.details, recoveryRequired: error.code === 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED' } };
   }
   if (isExplicitTelegramRejection(error)) {
-    return { statusCode: 502, payload: { error: 'ZEUS_TELEGRAM_EXPLICITLY_REJECTED', message: 'Telegram 已明确拒绝该操作，本次未自动重试。', recoveryRequired: false } };
+    return { statusCode: 502, payload: { error: 'ASTRA_TELEGRAM_EXPLICITLY_REJECTED', message: 'Telegram 已明确拒绝该操作，本次未自动重试。', recoveryRequired: false } };
   }
   return undefined;
 }
@@ -375,7 +375,7 @@ function readResult<TResult>(receipt: CommandDeliveryReceiptRecord, commandType:
 function assertReceiptBudget(value: unknown): void {
   const bytes = Buffer.byteLength(JSON.stringify(value), 'utf8');
   if (bytes > telegramCommandRoutePolicy.maximumReceiptBytes) {
-    throw new TelegramCommandApplicationError('ZEUS_TELEGRAM_COMMAND_RESULT_TOO_LARGE', 'Telegram command receipt exceeds the bounded evidence budget.', 500, true);
+    throw new TelegramCommandApplicationError('ASTRA_TELEGRAM_COMMAND_RESULT_TOO_LARGE', 'Telegram command receipt exceeds the bounded evidence budget.', 500, true);
   }
 }
 
@@ -388,7 +388,7 @@ function serializeError(error: unknown, redactor: (value: string) => { text: str
 
 function outcomeUnknown(error: unknown, redactor: (value: string) => { text: string }): TelegramCommandApplicationError {
   const message = serializeError(error, redactor).message;
-  return new TelegramCommandApplicationError('ZEUS_TELEGRAM_COMMAND_OUTCOME_UNKNOWN', `Telegram 外部操作写出后结果未知，已阻断自动重试：${String(message)}`, 409, true, userFacingErrorCause(error));
+  return new TelegramCommandApplicationError('ASTRA_TELEGRAM_COMMAND_OUTCOME_UNKNOWN', `Telegram 外部操作写出后结果未知，已阻断自动重试：${String(message)}`, 409, true, userFacingErrorCause(error));
 }
 
 function isExplicitTelegramRejection(error: unknown): boolean {
@@ -396,7 +396,7 @@ function isExplicitTelegramRejection(error: unknown): boolean {
 }
 
 function isReceiptConflict(error: unknown): boolean {
-  return isCommandDeliveryError(error) && error.code === 'ZEUS_COMMAND_DELIVERY_RECEIPT_CONFLICT';
+  return isCommandDeliveryError(error) && error.code === 'ASTRA_COMMAND_DELIVERY_RECEIPT_CONFLICT';
 }
 
 function isCommandDeliveryError(error: unknown): error is CommandDeliveryStoreError {
@@ -436,9 +436,9 @@ function truncateUtf8(value: string, maximumBytes: number): string {
 }
 
 function invalidCommand(message: string): TelegramCommandApplicationError {
-  return new TelegramCommandApplicationError('ZEUS_TELEGRAM_COMMAND_INVALID', message, 400);
+  return new TelegramCommandApplicationError('ASTRA_TELEGRAM_COMMAND_INVALID', message, 400);
 }
 
 function missingResult(commandId: string): TelegramCommandApplicationError {
-  return new TelegramCommandApplicationError('ZEUS_TELEGRAM_COMMAND_RESULT_MISSING', `Telegram command ${commandId} has no replayable accepted result.`, 500, true);
+  return new TelegramCommandApplicationError('ASTRA_TELEGRAM_COMMAND_RESULT_MISSING', `Telegram command ${commandId} has no replayable accepted result.`, 500, true);
 }

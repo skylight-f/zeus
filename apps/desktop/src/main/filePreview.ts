@@ -1,5 +1,5 @@
 import { activeSystemWindow, ownedSystemWindow } from './systemWindows.js';
-import { openRegularFileNoFollow } from '@zeus/storage/platform-security';
+import { openRegularFileNoFollow } from '@astra/storage/platform-security';
 import { BrowserWindow, clipboard, dialog, ipcMain, nativeImage, protocol, shell, webFrameMain, WebContentsView } from 'electron';
 import { execFile, spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
@@ -26,10 +26,10 @@ import {
   filePreviewRevision,
   type FileReview,
   type GitDeliveryFileActionInput,
-} from '@zeus/shared';
+} from '@astra/shared';
 import { ProjectSourceWorkspaceService } from './projectSourceWorkspace.js';
 import type { MainCommandLedger, MainCommandRequest } from './mainCommandLedger.js';
-import { executeProjectGitAction, getFilePreviewBlame, getFileReview, getGitStatus, withGitRepositoryOperation } from '@zeus/git-core';
+import { executeProjectGitAction, getFilePreviewBlame, getFileReview, getGitStatus, withGitRepositoryOperation } from '@astra/git-core';
 
 /** Chromium 内置 PDF 阅读器的受信页面，页面来源不经过文件内容或渲染层。 */
 const chromiumPdfViewerUrl = 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html';
@@ -78,9 +78,9 @@ async function loadPdfDocument(contents: Electron.WebContents, url: string): Pro
 
 /** 只读媒体协议必须在 Electron 就绪前登记；不允许任意 file URL。 */
 protocol.registerSchemesAsPrivileged([
-  { scheme: 'zeus-preview', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
+  { scheme: 'astra-preview', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
   // 源码效果预览使用独立页面源，不向 HTML 暴露主窗口或桌面桥接。
-  { scheme: 'zeus-source-preview', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
+  { scheme: 'astra-source-preview', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
 ]);
 
 /** 系统图片解码异步执行并限制超时，不阻塞主进程或调用 shell。 */
@@ -233,7 +233,7 @@ export function registerFilePreview(services: {
     });
   }
 
-  ipcMain.handle('zeus:file-preview:watch', async (event, input: FilePreviewRequest, previewIds?: unknown, expectedRevision?: unknown): Promise<FilePreviewWatch | null> => {
+  ipcMain.handle('astra:file-preview:watch', async (event, input: FilePreviewRequest, previewIds?: unknown, expectedRevision?: unknown): Promise<FilePreviewWatch | null> => {
     const window = services.requireWindow(event);
     retainOwner(window);
     /** 已读取的文件从当前窗口的预览令牌取得路径和版本，省去再次解析业务授权。 */
@@ -262,7 +262,7 @@ export function registerFilePreview(services: {
       for (const path of new Set(paths)) {
         /** 监听父目录，文件被删除后重建或原子替换时仍能收到通知。 */
         const watcher = watch(dirname(path), (_kind, name) => {
-          if ((!name || name.toString() === basename(path)) && !window.isDestroyed()) window.webContents.send('zeus:file-preview:changed', id);
+          if ((!name || name.toString() === basename(path)) && !window.isDestroyed()) window.webContents.send('astra:file-preview:changed', id);
         });
         watcher.on('error', (error) => {
           watcher.close();
@@ -293,11 +293,11 @@ export function registerFilePreview(services: {
   }
 
   /** 协议只接受活动令牌和 GET/HEAD，分段响应支持 PDF 与媒体拖动。 */
-  protocol.handle('zeus-preview', async (request) => {
+  protocol.handle('astra-preview', async (request) => {
     /** 只向自身文件窗口或明确配置的开发页面开放读取，不使用通配来源。 */
     const origin = request.headers.get('origin');
     /** 开发入口只接受配置中的精确来源。 */
-    const developmentOrigin = process.env.ZEUS_DEV_SERVER_URL ? new URL(process.env.ZEUS_DEV_SERVER_URL).origin : '';
+    const developmentOrigin = process.env.ASTRA_DEV_SERVER_URL ? new URL(process.env.ASTRA_DEV_SERVER_URL).origin : '';
     /** 不向任意网页开放资源读取。 */
     const cors: Record<string, string> = origin === 'file://' || (origin && origin === developmentOrigin) ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {};
     try {
@@ -532,7 +532,7 @@ export function registerFilePreview(services: {
             }
           }
           item.id = randomUUID();
-          if (['image', 'pdf', 'audio', 'video', 'spreadsheet'].includes(item.kind)) item.url = `zeus-preview://${item.id}/${encodeURIComponent(basename(source.name))}`;
+          if (['image', 'pdf', 'audio', 'video', 'spreadsheet'].includes(item.kind)) item.url = `astra-preview://${item.id}/${encodeURIComponent(basename(source.name))}`;
           grants.set(item.id, { owner: window.id, batch, request: input, source, path: previewPath, temporary, identity, item, image });
           return item;
         } catch (error) {
@@ -585,7 +585,7 @@ export function registerFilePreview(services: {
   }
 
   /** 将 Chromium 的 PDF 阅读和匹配限制在当前文件授权内。 */
-  ipcMain.handle('zeus:file-preview:pdf', async (event, id: string, command: PdfPreviewCommand): Promise<void> => {
+  ipcMain.handle('astra:file-preview:pdf', async (event, id: string, command: PdfPreviewCommand): Promise<void> => {
     const owner = services.requireWindow(event);
     const grant = grants.get(id);
     if (grant?.owner !== owner.id || grant.item.kind !== 'pdf' || !grant.item.url) return;
@@ -614,7 +614,7 @@ export function registerFilePreview(services: {
         };
         /** 系统窗 React 门户在原窗口执行，事件发回同一个桥。 */
         const notify = (notice: PdfPreviewEvent): void => {
-          if (!owner.isDestroyed()) owner.webContents.send('zeus:file-preview:pdf-event', notice);
+          if (!owner.isDestroyed()) owner.webContents.send('astra:file-preview:pdf-event', notice);
         };
         contents.setWindowOpenHandler(() => ({ action: 'deny' }));
         contents.on('will-navigate', (navigation) => navigation.preventDefault());
@@ -675,10 +675,10 @@ export function registerFilePreview(services: {
     }
   });
 
-  ipcMain.handle('zeus:file-preview:load', (event, input: FilePreviewRequest) => loadPreview(input, services.requireWindow(event)));
+  ipcMain.handle('astra:file-preview:load', (event, input: FilePreviewRequest) => loadPreview(input, services.requireWindow(event)));
 
   // 三种交付入口共用身份解析、命令回执和 Git 仓库锁。
-  ipcMain.handle('zeus:git-delivery:file-action', (event, request: MainCommandRequest<GitDeliveryFileActionInput>) => {
+  ipcMain.handle('astra:git-delivery:file-action', (event, request: MainCommandRequest<GitDeliveryFileActionInput>) => {
     /** 授权固定在发起操作的窗口。 */
     const window = services.requireWindow(event);
     return services.commandLedger().execute(request, 'desktop.git_delivery.file_action', async (input, command) => {
@@ -743,7 +743,7 @@ export function registerFilePreview(services: {
 
   /** 同一文件的页内保存和区块恢复共用写锁，跨窗口也不能并发覆盖。 */
   const reverting = new Set<string>();
-  ipcMain.handle('zeus:file-preview:revert-block', (event, request: MainCommandRequest<FilePreviewRevertInput>) => {
+  ipcMain.handle('astra:file-preview:revert-block', (event, request: MainCommandRequest<FilePreviewRevertInput>) => {
     /** 命令执行前固定发起窗口。 */
     const window = services.requireWindow(event);
     return services.commandLedger().execute(request, 'desktop.file_preview.revert_block', async (input, command) => {
@@ -790,7 +790,7 @@ export function registerFilePreview(services: {
   });
 
   /** 页内编辑按读取时的授权版本保存，不能将历史副本或任意路径作为目标。 */
-  ipcMain.handle('zeus:file-preview:save', (event, request: MainCommandRequest<FilePreviewSaveInput>) => {
+  ipcMain.handle('astra:file-preview:save', (event, request: MainCommandRequest<FilePreviewSaveInput>) => {
     /** 保存始终绑定受信发起窗口。 */
     const window = services.requireWindow(event);
     return services.commandLedger().execute(request, 'desktop.file_preview.save', async (input, command) => {
@@ -825,13 +825,13 @@ export function registerFilePreview(services: {
     });
   });
 
-  ipcMain.handle('zeus:file-preview:release', (event, ids: unknown) => {
+  ipcMain.handle('astra:file-preview:release', (event, ids: unknown) => {
     /** 发起操作的受信窗口。 */
     const window = services.requireWindow(event);
     return release(Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [], window.id);
   });
 
-  ipcMain.handle('zeus:file-preview:review', async (event, id: string) => {
+  ipcMain.handle('astra:file-preview:review', async (event, id: string) => {
     const window = services.requireWindow(event);
     const grant = grants.get(id);
     if (!grant || grant.owner !== window.id) throw new Error('预览授权已失效。');
@@ -847,7 +847,7 @@ export function registerFilePreview(services: {
     return grant.reviewRead;
   });
 
-  ipcMain.handle('zeus:file-preview:blame', async (event, id: string) => {
+  ipcMain.handle('astra:file-preview:blame', async (event, id: string) => {
     /** 归属读取只能使用当前窗口持有的版本令牌。 */
     const window = services.requireWindow(event);
     /** 查不到授权、截断文本和未记录 Git 身份的快照都不能借用其他版本。 */
@@ -868,7 +868,7 @@ export function registerFilePreview(services: {
   });
 
   /** 图片像素仅由受信窗口提交；不接受任意路径或通过 URL 读取本机文件。 */
-  ipcMain.handle('zeus:image-preview:action', async (event, dataUrl: unknown, action: unknown, name: unknown) => {
+  ipcMain.handle('astra:image-preview:action', async (event, dataUrl: unknown, action: unknown, name: unknown) => {
     /** 对话框归属发起操作的受信窗口。 */
     const window = services.requireWindow(event);
     if ((action !== 'copy' && action !== 'export') || typeof name !== 'string' || !name || name.length > 255) throw new Error('图片操作无效。');
@@ -890,7 +890,7 @@ export function registerFilePreview(services: {
   });
 
   /** 目录定位只接受现有预览授权及其文件的相对父目录。 */
-  ipcMain.handle('zeus:file-preview:action', async (event, id: string, action: 'quick-look' | 'open' | 'reveal' | 'export' | 'edit' | 'reveal-directory', directoryPath?: unknown) => {
+  ipcMain.handle('astra:file-preview:action', async (event, id: string, action: 'quick-look' | 'open' | 'reveal' | 'export' | 'edit' | 'reveal-directory', directoryPath?: unknown) => {
     /** 发起操作的受信窗口。 */
     const window = services.requireWindow(event);
     /** 读取期间切换焦点不改变原来发起操作的预览窗口。 */

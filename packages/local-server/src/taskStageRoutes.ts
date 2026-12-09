@@ -1,4 +1,4 @@
-import type { UpdateTaskStageInput, ZeusTaskWorkflowSnapshot } from '@zeus/storage';
+import type { UpdateTaskStageInput, AstraTaskWorkflowSnapshot } from '@astra/storage';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { TaskStageApplication, taskStageApplicationError, type CaptureTaskStageDeliverableInput, type CreateManualTaskStageDeliverableInput, type InitializeTaskWorkflowInput } from './taskStageApplication.js';
 import { WorkManagementCommandApplication, type WorkManagementCommandType, type WorkManagementMutationRequest, workManagementCommandHttpError, workManagementCommandTypes } from './workManagementCommandApplication.js';
@@ -75,11 +75,11 @@ async function executeMutation<TInput extends object>(
   commandType: WorkManagementCommandType,
   destinationId: string,
   resourceId: string,
-  operation: (input: TInput) => Promise<ZeusTaskWorkflowSnapshot> | ZeusTaskWorkflowSnapshot,
+  operation: (input: TInput) => Promise<AstraTaskWorkflowSnapshot> | AstraTaskWorkflowSnapshot,
 ): Promise<unknown> {
   try {
     const parsed = options.commands.parse<TInput>({ value: body, commandType, scopeKind: 'task', expectedScopeId: () => taskId });
-    const replay = options.commands.replayAcceptedCore<TInput, ZeusTaskWorkflowSnapshot>({ parsed, destinationId, resourceId });
+    const replay = options.commands.replayAcceptedCore<TInput, AstraTaskWorkflowSnapshot>({ parsed, destinationId, resourceId });
     if (replay) return replay.result;
     const result = await operation(parsed.input);
     const mutation = options.commands.executeCore({ parsed, destinationId, resourceId, mutateBusinessState: () => result });

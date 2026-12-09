@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import type { GitDeliveryRun } from '@zeus/shared';
+import type { GitDeliveryRun } from '@astra/shared';
 import type { DashboardClient } from '../apiClient.js';
 import { Button } from '../ui/Button.js';
 import { FormDialog } from '../ui/FormDialog.js';

@@ -122,7 +122,7 @@ export async function diffTurnWorkspaceFile(path: string, before: TurnWorkspaceF
   const post = after.bytes ?? Buffer.alloc(0);
   if (!isUtf8(pre) || !isUtf8(post) || pre.includes(0) || post.includes(0)) return `${header}Binary files ${oldName} and ${newName} differ\n`;
   /** 临时文件仅服务一次比较，结束后必须移除。 */
-  const directory = await mkdtemp(join(tmpdir(), 'zeus-turn-diff-'));
+  const directory = await mkdtemp(join(tmpdir(), 'astra-turn-diff-'));
   try {
     await Promise.all([writeFile(join(directory, 'before'), pre, { mode: 0o600 }), writeFile(join(directory, 'after'), post, { mode: 0o600 })]);
     /** Git 差异返回 1 表示发现变化，不是执行失败。 */

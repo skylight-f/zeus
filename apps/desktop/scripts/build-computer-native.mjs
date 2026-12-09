@@ -70,6 +70,8 @@ export async function resolveComputerNativeBuildInputs(desktopRoot, cacheRoot = 
   /** 补丁是应用审查过的唯一原生源码变更。 */
   /** Windows 补丁依赖共享补丁的私有 worker 上下文，顺序也参与缓存身份。 */
   const patches = [resolve(desktopRoot, 'native/cua-desktop.patch'), ...(process.platform === 'win32' ? [resolve(desktopRoot, 'native/cua-windows.patch')] : [])];
+  // macOS 27 会拒绝旧版 Rust 剥离调试段后生成的 proc-macro 库。
+  const buildDependencyStrip = process.env.CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP ?? (process.platform === 'darwin' ? 'none' : '');
   /** 编译选项不随外层 Swift 构建或 SDK 文件组装变化。 */
   const configuration = {
     /** 操作系统限定原生中间结果的适用平台。 */
@@ -85,7 +87,10 @@ export async function resolveComputerNativeBuildInputs(desktopRoot, cacheRoot = 
     /** 系统、SDK、Clang、Rust 和 Cargo 的真实版本集合。 */
     toolchain: toolchain.map((result) => result.stdout.trim()),
     /** 调用者覆盖的编译配置只参与摘要，不进入工作流输出。 */
-    environment: Object.fromEntries(computerNativeCompilerEnvironment.map((name) => [name, process.env[name] ?? ''])),
+    environment: {
+      ...Object.fromEntries(computerNativeCompilerEnvironment.map((name) => [name, process.env[name] ?? ''])),
+      CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP: buildDependencyStrip,
+    },
   };
   /** 中间缓存只在工具链、依赖和构建参数兼容时允许回退恢复。 */
   const cargoCompatibilitySha256 = hashComputerNativeBytes(JSON.stringify(configuration));
@@ -105,11 +110,11 @@ export async function resolveComputerNativeBuildInputs(desktopRoot, cacheRoot = 
     /** 成品凭证必须精确匹配的输入摘要。 */
     nativeInputSha256,
     /** 两份成品在 CI 中共用的精确主键。 */
-    nativeCacheKey: `zeus-cua-native-${process.platform}-${process.arch}-${nativeInputSha256}`,
+    nativeCacheKey: `astra-cua-native-${process.platform}-${process.arch}-${nativeInputSha256}`,
     /** 每次原生输入变化保存新的中间缓存快照。 */
-    cargoCacheKey: `zeus-cua-cargo-${process.platform}-${process.arch}-${cargoCompatibilitySha256}-${nativeInputSha256}`,
+    cargoCacheKey: `astra-cua-cargo-${process.platform}-${process.arch}-${cargoCompatibilitySha256}-${nativeInputSha256}`,
     /** 只回退到工具链与依赖兼容的中间快照。 */
-    cargoRestoreKey: `zeus-cua-cargo-${process.platform}-${process.arch}-${cargoCompatibilitySha256}-`,
+    cargoRestoreKey: `astra-cua-cargo-${process.platform}-${process.arch}-${cargoCompatibilitySha256}-`,
     /** 当前精确输入独占的两份成品目录。 */
     artifactDirectory,
     /** 从固定提交检出的原始源码，不写入补丁。 */
@@ -117,7 +122,8 @@ export async function resolveComputerNativeBuildInputs(desktopRoot, cacheRoot = 
     /** 稳定工作副本路径避免补丁摘要变化使 Cargo 路径失效。 */
     workspace: resolve(cacheRoot, `cua-native-workspace-${computerNativeRevision}-${process.platform}-${process.arch}`),
     /** 本地与 CI 恢复的 release 中间产物根目录。 */
-    targetDirectory: resolve(cacheRoot, `cua-driver-target-${process.platform}-${process.arch}`),
+    targetDirectory: resolve(cacheRoot, `astra-cua-driver-target-${process.platform}-${process.arch}`),
+    buildDependencyStrip,
     /** 受控 worker 可执行文件。 */
     workerPath: resolve(artifactDirectory, process.platform === 'win32' ? 'cua-driver.exe' : 'cua-driver'),
     /** 与 worker 同次构建的 SDK 原生库。 */
@@ -246,7 +252,9 @@ export async function prepareComputerNativeArtifacts(inputs) {
     console.log('CUA 原生成品缓存未命中：合并构建 worker 与 SDK，由 Cargo 复核中间缓存。');
     await new Promise((resolveBuild, rejectBuild) => {
       /** 同一调用解析两个生产包，日志保留 Cargo 的实际编译时间。 */
-      const child = spawn('cargo', computerNativeCargoArguments, { cwd: inputs.workspace, env: { ...process.env, CARGO_TARGET_DIR: inputs.targetDirectory }, stdio: 'inherit' });
+      const environment = { ...process.env, CARGO_TARGET_DIR: inputs.targetDirectory };
+      if (inputs.buildDependencyStrip) environment.CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP = inputs.buildDependencyStrip;
+      const child = spawn('cargo', computerNativeCargoArguments, { cwd: inputs.workspace, env: environment, stdio: 'inherit' });
       child.once('error', rejectBuild);
       child.once('exit', (code, signal) => (code === 0 ? resolveBuild() : rejectBuild(new Error(`CUA 原生源码构建失败：${signal ? `signal=${signal}` : `code=${code}`}`))));
     });

@@ -1,7 +1,7 @@
 import { GitPaneSeparator } from './GitPaneSeparator.js';
-import { ZeusSelect } from '../ZeusSelect.js';
+import { AstraSelect } from '../AstraSelect.js';
 import { FilePreview, FilePreviewDataContext, PreviewIconButton, fileDiffEmptyMessage } from '../code/FilePreview.js';
-import type { FilePreviewRequest, FilePreviewItem } from '@zeus/shared';
+import type { FilePreviewRequest, FilePreviewItem } from '@astra/shared';
 import { lazy, Suspense, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { fullFileDiff, refreshedFileDiff } from '../code/fullFileDiff.js';
 import { FileTypeIcon } from '../code/FileTypeIcon.js';
@@ -60,14 +60,14 @@ export function ProjectGitDiffWindow(props: {
   const zh = props.source.kind !== 'project-git' && props.language === 'zh-CN';
   /** 初始设置用于首帧，后续变化沿用既有窗口通知机制。 */
   const [appearance, setAppearance] = useState(props.appearance);
-  useEffect(() => window.zeus?.onProjectGitDiffAppearance?.(setAppearance), []);
+  useEffect(() => window.astra?.onProjectGitDiffAppearance?.(setAppearance), []);
   /** 将主题同步给正文之外的菜单和错误弹层。 */
   useEffect(() => {
     /** 文档主题使门户内容与独立窗口保持一致。 */
     const root = document.documentElement;
-    root.dataset.zeusTheme = appearance;
+    root.dataset.astraTheme = appearance;
     return () => {
-      if (root.dataset.zeusTheme === appearance) delete root.dataset.zeusTheme;
+      if (root.dataset.astraTheme === appearance) delete root.dataset.astraTheme;
     };
   }, [appearance]);
   const [diff, setDiff] = useState<GitDiffSummary | null>(null);
@@ -173,7 +173,7 @@ export function ProjectGitDiffWindow(props: {
     ) : null;
 
   return (
-    <main className={`macos-ai-app zeus-shell theme-${appearance} project-git-diff-window`} aria-label={zh ? 'Git 差异窗口' : 'Git diff window'}>
+    <main className={`macos-ai-app astra-shell theme-${appearance} project-git-diff-window`} aria-label={zh ? 'Git 差异窗口' : 'Git diff window'}>
       <SystemWindowTitleBar title={windowTitle} />
       {error != null ? (
         <div className="project-git-diff-window-error">
@@ -297,7 +297,7 @@ function TextSideBySideDiff(props: SideBySideDiffProps & { /** 共享文件操�
             {!props.previewRequest ? <p role="status">{props.zh ? '此快照仅包含差异片段。' : 'This snapshot contains changed sections only.'}</p> : null}
             {selectedHunk && props.onHunkAction && !props.items?.some((item) => item.submodule) ? (
               <div className="project-git-diff-hunk-commands">
-                <ZeusSelect
+                <AstraSelect
                   ariaLabel={props.zh ? '选择改动片段' : 'Select changed section'}
                   value={String(selectedIndex)}
                   size="compact"

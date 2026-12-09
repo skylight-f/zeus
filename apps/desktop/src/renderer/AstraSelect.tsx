@@ -6,7 +6,7 @@ import { useMotionPresence } from './ui/useMotionPresence.js';
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { Button } from './ui/Button.js';
 
-export interface ZeusSelectOption<T extends string> {
+export interface AstraSelectOption<T extends string> {
   value: T;
   label: string;
   /** 身份类选项可提供头像，名称仍作为搜索与无障碍标签。 */
@@ -22,7 +22,7 @@ export interface ZeusSelectOption<T extends string> {
 }
 
 /** 可选的本机置顶偏好；相同存储键的选择入口共用顺序。 */
-export interface ZeusSelectPinning {
+export interface AstraSelectPinning {
   /** 持久化完整选项身份，不按显示名称合并。 */
   storageKey: string;
   /** 顶部分组标题。 */
@@ -35,12 +35,12 @@ export interface ZeusSelectPinning {
   saveErrorLabel: string;
 }
 
-export interface ZeusSelectProps<T extends string> {
+export interface AstraSelectProps<T extends string> {
   ariaLabel: string;
   ariaDescribedBy?: string;
   value: T;
   selectedValues?: readonly T[];
-  options: readonly ZeusSelectOption<T>[];
+  options: readonly AstraSelectOption<T>[];
   onChange: (value: T) => void;
   triggerLabel?: string;
   triggerIcon?: ReactNode;
@@ -62,7 +62,7 @@ export interface ZeusSelectProps<T extends string> {
   /** 浮层箭头对齐触发器的起始、中部或末端交互区。 */
   popoverArrowAlignment?: 'start' | 'center' | 'end';
   /** 启用后使用包含选择与置顶按钮的对话框，避免在选项内嵌套按钮。 */
-  pinning?: ZeusSelectPinning;
+  pinning?: AstraSelectPinning;
   /** 弹层的局部外观，不影响同一选择器的其他使用位置。 */
   popoverClassName?: string;
   /** 列表之外的标题和操作区域，清除操作不应作为可选值。 */
@@ -76,7 +76,7 @@ export interface ZeusSelectProps<T extends string> {
   onOpenChange?: (open: boolean) => void;
 }
 
-interface ZeusSelectPopoverLayout {
+interface AstraSelectPopoverLayout {
   top: number;
   left: number;
   width: number;
@@ -103,7 +103,7 @@ function readPinnedValues(storageKey: string): string[] {
   }
 }
 
-function filterSelectOptions<T extends string>(options: readonly ZeusSelectOption<T>[], query: string): readonly ZeusSelectOption<T>[] {
+function filterSelectOptions<T extends string>(options: readonly AstraSelectOption<T>[], query: string): readonly AstraSelectOption<T>[] {
   const normalizedQuery = query.trim().toLocaleLowerCase();
   if (!normalizedQuery) return options;
   return options.filter((option) => `${option.group ?? ''} ${option.label} ${option.searchText ?? ''} ${option.value}`.toLocaleLowerCase().includes(normalizedQuery));
@@ -118,16 +118,16 @@ function measurePopoverContentWidth(popover: HTMLElement, maxWidth: number): num
   const previousWidth = popover.style.width;
   const previousMinWidth = popover.style.minWidth;
   const previousMaxWidth = popover.style.maxWidth;
-  const previousMeasuringState = popover.dataset.zeusSelectMeasuring;
+  const previousMeasuringState = popover.dataset.astraSelectMeasuring;
   const labelMeasurements: Array<{ option: HTMLElement; clone: HTMLElement }> = [];
-  popover.dataset.zeusSelectMeasuring = 'true';
+  popover.dataset.astraSelectMeasuring = 'true';
   popover.style.width = 'max-content';
   popover.style.minWidth = '0px';
   popover.style.maxWidth = `${maxWidth}px`;
 
   try {
-    for (const label of popover.querySelectorAll<HTMLElement>('.zeus-select-option-label')) {
-      const option = label.closest<HTMLElement>('.zeus-select-option');
+    for (const label of popover.querySelectorAll<HTMLElement>('.astra-select-option-label')) {
+      const option = label.closest<HTMLElement>('.astra-select-option');
       if (!option) continue;
       const clone = label.cloneNode(true) as HTMLElement;
       clone.style.inlineSize = 'max-content';
@@ -145,12 +145,12 @@ function measurePopoverContentWidth(popover: HTMLElement, maxWidth: number): num
 
     const popoverStyle = popover.ownerDocument.defaultView!.getComputedStyle(popover);
     const popoverHorizontalInset = parseCssPixel(popoverStyle.paddingInlineStart) + parseCssPixel(popoverStyle.paddingInlineEnd) + parseCssPixel(popoverStyle.borderInlineStartWidth) + parseCssPixel(popoverStyle.borderInlineEndWidth);
-    const searchRow = popover.querySelector<HTMLElement>('.zeus-select-search-row');
-    const searchMeasure = popover.querySelector<HTMLElement>('.zeus-select-search-width-measure');
+    const searchRow = popover.querySelector<HTMLElement>('.astra-select-search-row');
+    const searchMeasure = popover.querySelector<HTMLElement>('.astra-select-search-width-measure');
     let searchRowWidth = 0;
     if (searchRow && searchMeasure) {
       const searchRowStyle = searchRow.ownerDocument.defaultView!.getComputedStyle(searchRow);
-      const searchIcon = searchRow.querySelector<HTMLElement>('.zeus-select-search-icon');
+      const searchIcon = searchRow.querySelector<HTMLElement>('.astra-select-search-icon');
       const firstGridTrack = searchRowStyle.gridTemplateColumns.split(' ')[0];
       const searchIconWidth = Math.max(searchIcon?.getBoundingClientRect().width ?? 0, parseCssPixel(firstGridTrack));
       searchRowWidth = parseCssPixel(searchRowStyle.paddingInlineStart) + parseCssPixel(searchRowStyle.paddingInlineEnd) + searchIconWidth + parseCssPixel(searchRowStyle.columnGap) + searchMeasure.getBoundingClientRect().width;
@@ -158,13 +158,13 @@ function measurePopoverContentWidth(popover: HTMLElement, maxWidth: number): num
     let optionWidth = 0;
     for (const { option, clone } of labelMeasurements) {
       const optionStyle = option.ownerDocument.defaultView!.getComputedStyle(option);
-      const hasColor = option.querySelector('.zeus-select-option-color') !== null;
+      const hasColor = option.querySelector('.astra-select-option-color') !== null;
       const markerWidth = hasColor ? 10 : 0;
       // 标记可在文字前后展示，宽度不再依赖最后一列的位置。
-      const checkWidth = Math.max(16, option.querySelector('.zeus-select-option-check')?.getBoundingClientRect().width ?? 0);
+      const checkWidth = Math.max(16, option.querySelector('.astra-select-option-check')?.getBoundingClientRect().width ?? 0);
       const gapCount = hasColor ? 2 : 1;
       /** 置顶按钮占据独立列，测量时为图钉和列间距预留空间。 */
-      const pinWidth = option.parentElement?.classList.contains('zeus-select-option-row') ? 32 : 0;
+      const pinWidth = option.parentElement?.classList.contains('astra-select-option-row') ? 32 : 0;
       const rowWidth =
         parseCssPixel(optionStyle.paddingInlineStart) + parseCssPixel(optionStyle.paddingInlineEnd) + markerWidth + checkWidth + parseCssPixel(optionStyle.columnGap) * gapCount + clone.getBoundingClientRect().width + pinWidth;
       optionWidth = Math.max(optionWidth, rowWidth);
@@ -176,12 +176,12 @@ function measurePopoverContentWidth(popover: HTMLElement, maxWidth: number): num
     popover.style.width = previousWidth;
     popover.style.minWidth = previousMinWidth;
     popover.style.maxWidth = previousMaxWidth;
-    if (previousMeasuringState === undefined) delete popover.dataset.zeusSelectMeasuring;
-    else popover.dataset.zeusSelectMeasuring = previousMeasuringState;
+    if (previousMeasuringState === undefined) delete popover.dataset.astraSelectMeasuring;
+    else popover.dataset.astraSelectMeasuring = previousMeasuringState;
   }
 }
 
-export function ZeusSelect<T extends string>(props: ZeusSelectProps<T>) {
+export function AstraSelect<T extends string>(props: AstraSelectProps<T>) {
   /** 下拉的定位、键盘和外部点击使用触发器所在系统窗口。 */
   const document = useWindowDocument();
   /** 业务桥接仍由原 Renderer 管理，这里仅使用目标窗口的 DOM 能力。 */
@@ -208,7 +208,7 @@ export function ZeusSelect<T extends string>(props: ZeusSelectProps<T>) {
   const [pinnedValues, setPinnedValues] = useState<string[]>([]);
   /** 只有持久化成功才更新置顶状态。 */
   const [pinSaveFailed, setPinSaveFailed] = useState(false);
-  const [popoverLayout, setPopoverLayout] = useState<ZeusSelectPopoverLayout | null>(null);
+  const [popoverLayout, setPopoverLayout] = useState<AstraSelectPopoverLayout | null>(null);
   /** 已不可用的身份只保留偏好，不重新插入当前可选目录。 */
   const pinnedOptions = useMemo(() => {
     if (!props.pinning) return [];
@@ -220,7 +220,7 @@ export function ZeusSelect<T extends string>(props: ZeusSelectProps<T>) {
   const orderedOptions = useMemo(() => [...pinnedOptions, ...props.options.filter((option) => !pinnedOptions.includes(option))], [pinnedOptions, props.options]);
   const visibleOptions = useMemo(() => (searchable ? filterSelectOptions(orderedOptions, query) : orderedOptions), [orderedOptions, query, searchable]);
   const enabledVisibleOptions = useMemo(() => visibleOptions.filter((option) => !option.disabled), [visibleOptions]);
-  const rootId = `zeus-select-${generatedId}`;
+  const rootId = `astra-select-${generatedId}`;
   const listboxId = `${rootId}-listbox`;
   const activeOptionIndex = visibleOptions.findIndex((option) => option.value === activeValue);
   const activeOptionId = activeOptionIndex >= 0 ? `${listboxId}-option-${activeOptionIndex}` : undefined;
@@ -272,7 +272,7 @@ export function ZeusSelect<T extends string>(props: ZeusSelectProps<T>) {
     const availableBottomHeight = Math.max(0, window.innerHeight - bottomTop - viewportPadding);
     const placement = popoverHeight > 0 && popoverHeight > availableBottomHeight ? 'top' : 'bottom';
     const top = Math.max(viewportPadding, placement === 'top' ? triggerRect.top - popoverGap - popoverHeight : bottomTop);
-    const nextLayout: ZeusSelectPopoverLayout = {
+    const nextLayout: AstraSelectPopoverLayout = {
       top,
       left,
       width,
@@ -321,7 +321,7 @@ export function ZeusSelect<T extends string>(props: ZeusSelectProps<T>) {
   };
 
   /** 置顶只保存显示偏好，不触发模型切换，也不关闭浮层。 */
-  const togglePin = (option: ZeusSelectOption<T>, button: HTMLButtonElement) => {
+  const togglePin = (option: AstraSelectOption<T>, button: HTMLButtonElement) => {
     if (!props.pinning || !option.value || option.disabled) return;
     /** 写入前读取最新偏好，保留其他入口或项目中暂不可见的置顶。 */
     const current = readPinnedValues(props.pinning.storageKey);
@@ -334,7 +334,7 @@ export function ZeusSelect<T extends string>(props: ZeusSelectProps<T>) {
       window.requestAnimationFrame(() => {
         button.focus({ preventScroll: true });
         // 新置顶先展示顶部分组；大量置顶时仍确保当前图钉处于可见区域。
-        if (next.includes(option.value)) popoverRef.current?.querySelector('.zeus-select-listbox')?.scrollTo({ top: 0 });
+        if (next.includes(option.value)) popoverRef.current?.querySelector('.astra-select-listbox')?.scrollTo({ top: 0 });
         button.scrollIntoView({ block: 'nearest' });
       });
     } catch {
@@ -395,7 +395,7 @@ export function ZeusSelect<T extends string>(props: ZeusSelectProps<T>) {
     }
   };
 
-  const handleOptionKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, option: ZeusSelectOption<T>) => {
+  const handleOptionKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, option: AstraSelectOption<T>) => {
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
@@ -507,36 +507,36 @@ export function ZeusSelect<T extends string>(props: ZeusSelectProps<T>) {
 
   const portalHost = typeof document === 'undefined' ? null : (rootRef.current?.closest('.macos-ai-app') ?? document.body);
   const popover = popoverPresent ? (
-    <span className={portalHost === document.body ? 'macos-ai-app zeus-select-portal-root' : 'zeus-select-portal-root'} data-zeus-primitive="select-popover" data-control-size={props.size} inert={!open} aria-hidden={!open}>
+    <span className={portalHost === document.body ? 'macos-ai-app astra-select-portal-root' : 'astra-select-portal-root'} data-astra-primitive="select-popover" data-control-size={props.size} inert={!open} aria-hidden={!open}>
       <span
         ref={popoverRef}
         id={props.pinning ? `${rootId}-dialog` : undefined}
         role={props.pinning ? 'dialog' : undefined}
         aria-label={props.pinning ? props.ariaLabel : undefined}
-        className={`zeus-select-popover${props.popoverClassName ? ` ${props.popoverClassName}` : ''}`}
+        className={`astra-select-popover${props.popoverClassName ? ` ${props.popoverClassName}` : ''}`}
         data-pinnable={props.pinning ? 'true' : undefined}
         onKeyDown={handlePopoverKeyDown}
         data-motion-surface="popover"
         data-motion-state={open ? 'open' : 'closing'}
-        data-zeus-select-placement={popoverLayout?.placement ?? 'bottom'}
+        data-astra-select-placement={popoverLayout?.placement ?? 'bottom'}
         style={
           popoverLayout
             ? ({
                 top: popoverLayout.top,
                 left: popoverLayout.left,
                 width: popoverLayout.width,
-                '--zeus-select-arrow-left': `${popoverLayout.arrowLeft}px`,
+                '--astra-select-arrow-left': `${popoverLayout.arrowLeft}px`,
               } as CSSProperties)
             : { visibility: 'hidden' }
         }
       >
-        {props.header ? <span className="zeus-select-header">{props.header}</span> : null}
+        {props.header ? <span className="astra-select-header">{props.header}</span> : null}
         {searchable ? (
-          <span className="zeus-select-search-row">
-            <span className="zeus-select-search-icon" aria-hidden="true" />
+          <span className="astra-select-search-row">
+            <span className="astra-select-search-icon" aria-hidden="true" />
             <input
               ref={searchRef}
-              className="zeus-select-search-input"
+              className="astra-select-search-input"
               type="search"
               aria-label={searchPlaceholder}
               aria-controls={listboxId}
@@ -545,17 +545,17 @@ export function ZeusSelect<T extends string>(props: ZeusSelectProps<T>) {
               onChange={(event) => handleSearchChange(event.currentTarget.value)}
               onKeyDown={handleSearchKeyDown}
             />
-            <span className="zeus-select-search-width-measure" aria-hidden="true">
+            <span className="astra-select-search-width-measure" aria-hidden="true">
               {searchPlaceholder}
             </span>
           </span>
         ) : null}
         {pinSaveFailed ? (
-          <span className="zeus-select-empty" role="alert">
+          <span className="astra-select-empty" role="alert">
             {props.pinning?.saveErrorLabel}
           </span>
         ) : null}
-        <span id={listboxId} className="zeus-select-listbox" role={props.pinning ? 'list' : 'listbox'} aria-label={props.ariaLabel} aria-multiselectable={(!props.pinning && multiple) || undefined}>
+        <span id={listboxId} className="astra-select-listbox" role={props.pinning ? 'list' : 'listbox'} aria-label={props.ariaLabel} aria-multiselectable={(!props.pinning && multiple) || undefined}>
           {visibleOptions.length > 0 ? (
             visibleOptions.map((option, index) => {
               const selected = multiple ? selectedValues.has(option.value) : option.value === props.value;
@@ -568,12 +568,12 @@ export function ZeusSelect<T extends string>(props: ZeusSelectProps<T>) {
               return (
                 <Fragment key={option.value}>
                   {group && (index === 0 || pinned !== pinnedOptions.includes(visibleOptions[index - 1]!) || (!pinned && visibleOptions[index - 1]?.group !== group)) ? (
-                    <span className="zeus-select-option-group" role="presentation">
+                    <span className="astra-select-option-group" role="presentation">
                       {pinned ? <PushPinIcon size={12} weight="fill" aria-hidden="true" /> : null}
                       {group}
                     </span>
                   ) : null}
-                  <span className={props.pinning ? 'zeus-select-option-row' : undefined} role={props.pinning ? 'listitem' : 'presentation'}>
+                  <span className={props.pinning ? 'astra-select-option-row' : undefined} role={props.pinning ? 'listitem' : 'presentation'}>
                     <Button
                       unstyled
                       ref={(element) => {
@@ -582,7 +582,7 @@ export function ZeusSelect<T extends string>(props: ZeusSelectProps<T>) {
                       }}
                       id={`${listboxId}-option-${index}`}
                       type="button"
-                      className="zeus-select-option"
+                      className="astra-select-option"
                       role={props.pinning ? undefined : 'option'}
                       aria-label={optionLabel}
                       aria-selected={props.pinning ? undefined : selected}
@@ -598,16 +598,16 @@ export function ZeusSelect<T extends string>(props: ZeusSelectProps<T>) {
                       onKeyDown={(event) => handleOptionKeyDown(event, option)}
                     >
                       {option.icon ? (
-                        <span className="zeus-select-option-icon" aria-hidden="true">
+                        <span className="astra-select-option-icon" aria-hidden="true">
                           {option.icon}
                         </span>
                       ) : null}
-                      {option.color ? <span className="zeus-select-option-color" style={{ backgroundColor: option.color }} aria-hidden="true" /> : null}
-                      <span className="zeus-select-option-label">
+                      {option.color ? <span className="astra-select-option-color" style={{ backgroundColor: option.color }} aria-hidden="true" /> : null}
+                      <span className="astra-select-option-label">
                         {option.label}
-                        {option.description || (pinned && option.group) ? <small className="zeus-select-option-description">{option.description ?? option.group}</small> : null}
+                        {option.description || (pinned && option.group) ? <small className="astra-select-option-description">{option.description ?? option.group}</small> : null}
                       </span>
-                      <span className="zeus-select-option-check" aria-hidden="true">
+                      <span className="astra-select-option-check" aria-hidden="true">
                         {selected ? '✓' : ''}
                       </span>
                     </Button>
@@ -615,7 +615,7 @@ export function ZeusSelect<T extends string>(props: ZeusSelectProps<T>) {
                       <Button
                         unstyled
                         type="button"
-                        className="zeus-select-pin"
+                        className="astra-select-pin"
                         aria-label={`${pinned ? props.pinning.unpinLabel : props.pinning.pinLabel} ${optionLabel}`}
                         data-icon-tooltip={`${pinned ? props.pinning.unpinLabel : props.pinning.pinLabel} ${optionLabel}`}
                         data-icon-tooltip-provider={option.showIconInTrigger ? 'parent' : undefined}
@@ -630,21 +630,21 @@ export function ZeusSelect<T extends string>(props: ZeusSelectProps<T>) {
               );
             })
           ) : (
-            <span className="zeus-select-empty" role="status">
+            <span className="astra-select-empty" role="status">
               {emptyLabel}
             </span>
           )}
         </span>
-        {props.footer ? <span className="zeus-select-footer">{props.footer}</span> : null}
+        {props.footer ? <span className="astra-select-footer">{props.footer}</span> : null}
       </span>
     </span>
   ) : null;
 
   return (
     <span
-      className={props.className ? `zeus-select ${props.className}` : 'zeus-select'}
-      data-zeus-primitive="select"
-      data-zeus-select-placement={open ? (popoverLayout?.placement ?? 'bottom') : 'bottom'}
+      className={props.className ? `astra-select ${props.className}` : 'astra-select'}
+      data-astra-primitive="select"
+      data-astra-select-placement={open ? (popoverLayout?.placement ?? 'bottom') : 'bottom'}
       data-control-size={props.size}
       data-open={open || undefined}
       data-value={props.value}
@@ -657,7 +657,7 @@ export function ZeusSelect<T extends string>(props: ZeusSelectProps<T>) {
         unstyled
         ref={triggerRef}
         type="button"
-        className={props.triggerClassName ? `zeus-select-trigger ${props.triggerClassName}` : 'zeus-select-trigger'}
+        className={props.triggerClassName ? `astra-select-trigger ${props.triggerClassName}` : 'astra-select-trigger'}
         role={props.pinning ? undefined : 'combobox'}
         aria-label={props.ariaLabel}
         aria-describedby={props.ariaDescribedBy}
@@ -672,13 +672,13 @@ export function ZeusSelect<T extends string>(props: ZeusSelectProps<T>) {
         onKeyDown={handleTriggerKeyDown}
       >
         {triggerIcon ? (
-          <span className="zeus-select-trigger-icon" aria-hidden="true">
+          <span className="astra-select-trigger-icon" aria-hidden="true">
             {triggerIcon}
           </span>
         ) : null}
-        {selectedOption?.color ? <span className="zeus-select-value-color" style={{ backgroundColor: selectedOption.color }} aria-hidden="true" /> : null}
-        {props.hideSelectedLabel ? null : <span className="zeus-select-value">{props.triggerLabel ?? selectedOption?.label ?? props.value}</span>}
-        <span className="zeus-select-chevron" aria-hidden="true" />
+        {selectedOption?.color ? <span className="astra-select-value-color" style={{ backgroundColor: selectedOption.color }} aria-hidden="true" /> : null}
+        {props.hideSelectedLabel ? null : <span className="astra-select-value">{props.triggerLabel ?? selectedOption?.label ?? props.value}</span>}
+        <span className="astra-select-chevron" aria-hidden="true" />
       </Button>
       {popover && portalHost ? createPortal(popover, portalHost) : popover}
     </span>

@@ -48,7 +48,7 @@ export function registerConversationAudio(helperPath: string, accepts: (event: I
       const rms = Number(level);
       if (!powers || !Number.isFinite(hzPerBin) || hzPerBin <= 0 || !Number.isFinite(rms) || rms < 0) return;
       for (const contents of subscribers.keys()) {
-        if (!contents.isDestroyed()) contents.send('zeus:conversation-audio:frame', { hzPerBin, rms, powers });
+        if (!contents.isDestroyed()) contents.send('astra:conversation-audio:frame', { hzPerBin, rms, powers });
       }
     });
     current.once('close', () => {
@@ -56,12 +56,12 @@ export function registerConversationAudio(helperPath: string, accepts: (event: I
       if (helper !== current) return;
       helper = undefined;
       for (const contents of subscribers.keys()) {
-        if (!contents.isDestroyed()) contents.send('zeus:conversation-audio:unavailable');
+        if (!contents.isDestroyed()) contents.send('astra:conversation-audio:unavailable');
       }
     });
   }
 
-  ipcMain.handle('zeus:conversation-audio:subscribe', (event, active: unknown) => {
+  ipcMain.handle('astra:conversation-audio:subscribe', (event, active: unknown) => {
     if (!accepts(event) || !supportsSystemPlayback() || typeof active !== 'boolean') return;
     const contents = event.sender;
     if (!active) {

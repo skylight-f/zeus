@@ -1,6 +1,6 @@
 import { usePresenceOpen } from '../ui/MotionPresence.js';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { buildTaskCommitMessageSuggestion } from '@zeus/shared';
+import { buildTaskCommitMessageSuggestion } from '@astra/shared';
 import { type DashboardClient, type TaskRecord } from '../apiClient.js';
 import type { BatchTaskWorkspaceResponse, TaskGitDiffSummary, TaskGitFileStatus, TaskWorkspaceIndexCollection, TaskWorkspaceIndexSnapshot, TaskWorkspaceSnapshot } from '../session/sessionTypes.js';
 import { Button } from '../ui/Button.js';

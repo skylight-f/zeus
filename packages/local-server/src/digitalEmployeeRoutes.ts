@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { splitZeusSkillIds } from '@zeus/shared';
+import { splitAstraSkillIds } from '@astra/shared';
 import {
   ConversationRepository,
   DigitalEmployeeAutomationRepository,
@@ -21,9 +21,9 @@ import {
   type UpdateDigitalEmployeeAutomationInput,
   type UpdateDigitalEmployeeInput,
   type UpdateDigitalEmployeeTemplateInput,
-  type ZeusTaskRecord,
-  type ZeusTaskStageRecord,
-} from '@zeus/storage';
+  type AstraTaskRecord,
+  type AstraTaskStageRecord,
+} from '@astra/storage';
 import { WorkManagementCommandApplication, type ParsedWorkManagementMutation, type WorkManagementMutationRequest, workManagementCommandHttpError, workManagementCommandTypes } from './workManagementCommandApplication.js';
 import type { TaskStageApplication } from './taskStageApplication.js';
 
@@ -45,7 +45,7 @@ interface DigitalEmployeeRouteOptions {
   taskStageApplication: TaskStageApplication;
   appendAuditLog(input: Omit<AppendAuditLogInput, 'createdAt'> & { createdAt?: string }): void;
   publishRealtimeEvent(type: string, payload: Record<string, unknown>): unknown;
-  isTaskTerminal(task: ZeusTaskRecord): boolean;
+  isTaskTerminal(task: AstraTaskRecord): boolean;
   save(): Promise<void>;
   kick(): void;
 }
@@ -257,7 +257,7 @@ function registerAutomationRoutes(options: DigitalEmployeeRouteOptions): void {
     runRoute(reply, async () => {
       const project = requireProject(options, request.params.projectId, reply);
       if (!project) return;
-      return reply.code(410).send({ error: 'ZEUS_DIGITAL_EMPLOYEE_AUTOMATION_MIGRATED', message: '员工自动化已统一，请通过自动化页面或 /api/automations 创建规则。', automationApi: '/api/automations' });
+      return reply.code(410).send({ error: 'ASTRA_DIGITAL_EMPLOYEE_AUTOMATION_MIGRATED', message: '员工自动化已统一，请通过自动化页面或 /api/automations 创建规则。', automationApi: '/api/automations' });
     }),
   );
 
@@ -266,7 +266,7 @@ function registerAutomationRoutes(options: DigitalEmployeeRouteOptions): void {
     async (request: FastifyRequest<{ Params: { taskId: string; executionId: string }; Body: WorkManagementMutationRequest<AdoptLegacyExecutionBody> }>, reply) =>
       runRoute(reply, async () => {
         const current = requireExecution(options, request.params.executionId);
-        if (!current || current.taskId !== request.params.taskId) throw new DigitalEmployeeStoreError('ZEUS_DIGITAL_EMPLOYEE_EXECUTION_NOT_FOUND', '数字员工工作执行不存在。', { statusCode: 404 });
+        if (!current || current.taskId !== request.params.taskId) throw new DigitalEmployeeStoreError('ASTRA_DIGITAL_EMPLOYEE_EXECUTION_NOT_FOUND', '数字员工工作执行不存在。', { statusCode: 404 });
         const parsed = options.application.parse<AdoptLegacyExecutionBody>({
           value: request.body,
           commandType: workManagementCommandTypes.digitalEmployeeExecutionAdoptLegacy,
@@ -351,7 +351,7 @@ function registerAutomationRoutes(options: DigitalEmployeeRouteOptions): void {
       runRoute(reply, async () => {
         const current = requireAutomation(options, request.params.projectId, request.params.automationId, reply);
         if (!current) return;
-        if (!current.enabled) return reply.code(409).send({ error: 'ZEUS_DIGITAL_EMPLOYEE_AUTOMATION_DISABLED', message: '自动化规则已停用；启用后才能请求立即运行。' });
+        if (!current.enabled) return reply.code(409).send({ error: 'ASTRA_DIGITAL_EMPLOYEE_AUTOMATION_DISABLED', message: '自动化规则已停用；启用后才能请求立即运行。' });
         const employee = requireEmployee(options, current.projectId, current.employeeId);
         validateAutomationEmployee(employee!, current.actionKind);
         const parsed = options.application.parse<Record<string, never>>({ value: request.body, commandType: workManagementCommandTypes.digitalEmployeeAutomationRun, scopeKind: 'project', expectedScopeId: () => current.projectId });
@@ -377,7 +377,7 @@ function registerExecutionRoutes(options: DigitalEmployeeRouteOptions): void {
     runRoute(reply, async () => {
       if (!requireTask(options, request.params.taskId, reply)) return;
       return reply.code(410).send({
-        error: 'ZEUS_TASK_WORK_MANAGEMENT_V2_REQUIRED',
+        error: 'ASTRA_TASK_WORK_MANAGEMENT_V2_REQUIRED',
         message: '新指派已迁移到“预览 → 工作项”v2 接口；该旧入口只保留历史读取与兼容执行，不再创建单会话或固定阶段记录。',
       });
     }),
@@ -388,7 +388,7 @@ function registerExecutionRoutes(options: DigitalEmployeeRouteOptions): void {
     options.server.post(`/api/tasks/:taskId/digital-employee-executions/:executionId/${action}`, async (request: FastifyRequest<{ Params: { taskId: string; executionId: string } }>, reply) =>
       runRoute(reply, async () => {
         requireOwnedStagedExecution(options, request.params.taskId, request.params.executionId);
-        return reply.code(410).send({ error: 'ZEUS_DIGITAL_EMPLOYEE_ASSIGNMENT_MIGRATED', message: '旧阶段交接、返工和新尝试入口已停用；请从任务重新指派数字员工，或按数字团队流程执行。' });
+        return reply.code(410).send({ error: 'ASTRA_DIGITAL_EMPLOYEE_ASSIGNMENT_MIGRATED', message: '旧阶段交接、返工和新尝试入口已停用；请从任务重新指派数字员工，或按数字团队流程执行。' });
       }),
     );
   }
@@ -461,23 +461,23 @@ function registerExecutionRoutes(options: DigitalEmployeeRouteOptions): void {
 }
 
 function createEmployee(options: DigitalEmployeeRouteOptions, projectId: string, id: string, input: CreateEmployeeBody) {
-  if (Object.keys(input).some((key) => key !== 'globalEmployeeId' && key !== 'templateId')) throw new DigitalEmployeeStoreError('ZEUS_DIGITAL_EMPLOYEE_INVALID', '项目只保留员工关联，请在数字员工中修改职责和经验。');
+  if (Object.keys(input).some((key) => key !== 'globalEmployeeId' && key !== 'templateId')) throw new DigitalEmployeeStoreError('ASTRA_DIGITAL_EMPLOYEE_INVALID', '项目只保留员工关联，请在数字员工中修改职责和经验。');
   /** 新入口表达全局员工身份，原 templateId 入口保留同一创建语义。 */
   const templateId = typeof input.globalEmployeeId === 'string' ? input.globalEmployeeId : typeof input.templateId === 'string' ? input.templateId : undefined;
   if (templateId) {
     const template = options.templates.getById(templateId);
-    if (!template) throw new DigitalEmployeeStoreError('ZEUS_DIGITAL_EMPLOYEE_TEMPLATE_NOT_FOUND', '数字员工模板不存在。');
+    if (!template) throw new DigitalEmployeeStoreError('ASTRA_DIGITAL_EMPLOYEE_TEMPLATE_NOT_FOUND', '数字员工模板不存在。');
     return options.employees.createFromTemplate({
       projectId,
       template,
       id,
     });
   }
-  throw new DigitalEmployeeStoreError('ZEUS_DIGITAL_EMPLOYEE_GLOBAL_UNAVAILABLE', '请选择已经创建的全局数字员工。');
+  throw new DigitalEmployeeStoreError('ASTRA_DIGITAL_EMPLOYEE_GLOBAL_UNAVAILABLE', '请选择已经创建的全局数字员工。');
 }
 
 function validateEmployeeEntrypoint(employee: DigitalEmployeeRecord): void {
-  if (employee.entrypoint?.kind !== 'agent') throw new DigitalEmployeeStoreError('ZEUS_DIGITAL_EMPLOYEE_AGENT_ENTRYPOINT_REQUIRED', '数字员工必须通过 Agent 会话执行；命令只是受权限约束的一项运行能力。');
+  if (employee.entrypoint?.kind !== 'agent') throw new DigitalEmployeeStoreError('ASTRA_DIGITAL_EMPLOYEE_AGENT_ENTRYPOINT_REQUIRED', '数字员工必须通过 Agent 会话执行；命令只是受权限约束的一项运行能力。');
 }
 
 function ensureDigitalEmployeeWorkflow(options: DigitalEmployeeRouteOptions, taskId: string) {
@@ -529,7 +529,7 @@ function ensureDigitalEmployeeWorkflow(options: DigitalEmployeeRouteOptions, tas
   });
 }
 
-function stageEmployeeInput(stage: ZeusTaskStageRecord, employee: DigitalEmployeeRecord, modelRef = employee.model ?? stage.modelRef) {
+function stageEmployeeInput(stage: AstraTaskStageRecord, employee: DigitalEmployeeRecord, modelRef = employee.model ?? stage.modelRef) {
   const constrained = stage.kind === 'plan' || stage.kind === 'code_review';
   return {
     expectedRevision: stage.revision,
@@ -547,17 +547,17 @@ function stageEmployeeInput(stage: ZeusTaskStageRecord, employee: DigitalEmploye
 
 async function adoptLegacyExecution(options: DigitalEmployeeRouteOptions, execution: DigitalEmployeeExecutionRecord, input: AdoptLegacyExecutionBody, operationIdentity: string) {
   if (execution.executionMode !== 'legacy_single_conversation' || !execution.conversationId) {
-    throw new DigitalEmployeeStoreError('ZEUS_DIGITAL_EMPLOYEE_LEGACY_EXECUTION', '只有保留真实会话的旧版执行可以接入阶段链。', { statusCode: 409 });
+    throw new DigitalEmployeeStoreError('ASTRA_DIGITAL_EMPLOYEE_LEGACY_EXECUTION', '只有保留真实会话的旧版执行可以接入阶段链。', { statusCode: 409 });
   }
-  if (execution.revision !== input.expectedExecutionRevision) throw new DigitalEmployeeStoreError('ZEUS_DIGITAL_EMPLOYEE_REVISION_CONFLICT', '旧版执行已更新，请刷新后重试。', { statusCode: 409 });
+  if (execution.revision !== input.expectedExecutionRevision) throw new DigitalEmployeeStoreError('ASTRA_DIGITAL_EMPLOYEE_REVISION_CONFLICT', '旧版执行已更新，请刷新后重试。', { statusCode: 409 });
   const conversation = options.conversations.getById(execution.conversationId);
   if (!conversation || conversation.taskId !== execution.taskId || conversation.projectId !== execution.projectId || conversation.stage !== 'completed') {
-    throw new DigitalEmployeeStoreError('ZEUS_DIGITAL_EMPLOYEE_LEGACY_OUTPUT_UNAVAILABLE', '旧版执行没有可确认的已完成真实会话输出。', { statusCode: 409 });
+    throw new DigitalEmployeeStoreError('ASTRA_DIGITAL_EMPLOYEE_LEGACY_OUTPUT_UNAVAILABLE', '旧版执行没有可确认的已完成真实会话输出。', { statusCode: 409 });
   }
   const deliverableOperation = `legacy-adoption-output:${execution.id}`;
   let workflow = ensureDigitalEmployeeWorkflow(options, execution.taskId);
   let stage = workflow.stages[0];
-  if (!stage) throw new DigitalEmployeeStoreError('ZEUS_TASK_STAGE_NOT_FOUND', '接入阶段链缺少起始阶段。', { statusCode: 409 });
+  if (!stage) throw new DigitalEmployeeStoreError('ASTRA_TASK_STAGE_NOT_FOUND', '接入阶段链缺少起始阶段。', { statusCode: 409 });
   let deliverable = options.stages.getDeliverableByOperation(deliverableOperation);
   if (!deliverable) {
     const conversationModel = conversation.modelId ?? conversation.providerModel ?? execution.employeeSnapshot.model ?? '';
@@ -570,7 +570,7 @@ async function adoptLegacyExecution(options: DigitalEmployeeRouteOptions, execut
       employeeId: execution.employeeId,
       employeeRevision: execution.employeeSnapshot.revision,
       employeeSnapshot: { ...execution.employeeSnapshot },
-      skillId: splitZeusSkillIds(execution.employeeSnapshot.skillIds).nativeSkillIds[0] ?? null,
+      skillId: splitAstraSkillIds(execution.employeeSnapshot.skillIds).nativeSkillIds[0] ?? null,
       effectivePermissions: {
         permissionMode: conversation.permissionMode ?? execution.employeeSnapshot.permissionMode,
         allowCodeChanges: execution.employeeSnapshot.allowCodeChanges,
@@ -588,7 +588,7 @@ async function adoptLegacyExecution(options: DigitalEmployeeRouteOptions, execut
     workflow = await options.taskStageApplication.captureLatestConversationOutput(execution.taskId, stage.id, { operationIdentity: deliverableOperation, title: '旧版执行交接起点' });
     deliverable = workflow.stages.flatMap((candidate) => candidate.deliverables).find((candidate) => candidate.operationIdentity === deliverableOperation) ?? null;
   }
-  if (!deliverable || deliverable.status !== 'submitted') throw new DigitalEmployeeStoreError('ZEUS_DIGITAL_EMPLOYEE_LEGACY_OUTPUT_UNAVAILABLE', '旧版真实输出未能固化为待确认交付物。', { statusCode: 409 });
+  if (!deliverable || deliverable.status !== 'submitted') throw new DigitalEmployeeStoreError('ASTRA_DIGITAL_EMPLOYEE_LEGACY_OUTPUT_UNAVAILABLE', '旧版真实输出未能固化为待确认交付物。', { statusCode: 409 });
   const updated = options.executions.adoptLegacyAsStaged(execution.id, {
     expectedRevision: input.expectedExecutionRevision,
     workflowId: stage.workflowId,
@@ -610,9 +610,9 @@ function finalizeExecution(options: DigitalEmployeeRouteOptions, execution: Digi
   const source = requireCandidateDeliverable(options, execution, input);
   const workflow = options.stages.getWorkflowByTask(execution.taskId);
   const hasFollowingStage = workflow?.stages.some((stage) => stage.sequence > source.stage.sequence && stage.status !== 'skipped') ?? false;
-  if (hasFollowingStage) throw new DigitalEmployeeStoreError('ZEUS_DIGITAL_EMPLOYEE_HANDOFF_REQUIRED', '当前阶段之后仍有协作阶段，请先选择下一位数字员工。', { statusCode: 409 });
+  if (hasFollowingStage) throw new DigitalEmployeeStoreError('ASTRA_DIGITAL_EMPLOYEE_HANDOFF_REQUIRED', '当前阶段之后仍有协作阶段，请先选择下一位数字员工。', { statusCode: 409 });
   const accepted = options.stages.acceptDeliverable(source.deliverable.id, input.expectedSourceStageRevision);
-  if (accepted.workflow.status !== 'completed') throw new DigitalEmployeeStoreError('ZEUS_DIGITAL_EMPLOYEE_WORKFLOW_INCOMPLETE', '阶段工作流尚未完成，不能进入外部交付。', { statusCode: 409 });
+  if (accepted.workflow.status !== 'completed') throw new DigitalEmployeeStoreError('ASTRA_DIGITAL_EMPLOYEE_WORKFLOW_INCOMPLETE', '阶段工作流尚未完成，不能进入外部交付。', { statusCode: 409 });
   const updated = options.executions.finalizeStaged(execution.id, input.expectedExecutionRevision);
   options.taskEvents.create({
     taskId: execution.taskId,
@@ -628,24 +628,24 @@ function requireCandidateDeliverable(
   execution: DigitalEmployeeExecutionRecord,
   input: Pick<FinalizeExecutionBody, 'sourceStageId' | 'deliverableId' | 'deliverableVersion' | 'expectedExecutionRevision'>,
 ) {
-  if (execution.status !== 'waiting') throw new DigitalEmployeeStoreError('ZEUS_DIGITAL_EMPLOYEE_EXECUTION_ACTIVE', '当前阶段尚未完成，不能交接或返工。', { statusCode: 409 });
-  if (execution.revision !== input.expectedExecutionRevision) throw new DigitalEmployeeStoreError('ZEUS_DIGITAL_EMPLOYEE_REVISION_CONFLICT', '协作执行已更新，请刷新后重试。', { statusCode: 409 });
-  if (execution.currentStageId !== input.sourceStageId) throw new DigitalEmployeeStoreError('ZEUS_DIGITAL_EMPLOYEE_STAGE_CONFLICT', '提交的源阶段不是当前活动阶段。', { statusCode: 409 });
+  if (execution.status !== 'waiting') throw new DigitalEmployeeStoreError('ASTRA_DIGITAL_EMPLOYEE_EXECUTION_ACTIVE', '当前阶段尚未完成，不能交接或返工。', { statusCode: 409 });
+  if (execution.revision !== input.expectedExecutionRevision) throw new DigitalEmployeeStoreError('ASTRA_DIGITAL_EMPLOYEE_REVISION_CONFLICT', '协作执行已更新，请刷新后重试。', { statusCode: 409 });
+  if (execution.currentStageId !== input.sourceStageId) throw new DigitalEmployeeStoreError('ASTRA_DIGITAL_EMPLOYEE_STAGE_CONFLICT', '提交的源阶段不是当前活动阶段。', { statusCode: 409 });
   const stage = options.stages.getStage(input.sourceStageId);
   const deliverable = options.stages.getDeliverable(input.deliverableId);
   if (!stage || stage.taskId !== execution.taskId || !deliverable || deliverable.taskId !== execution.taskId || deliverable.stageId !== stage.id) {
-    throw new DigitalEmployeeStoreError('ZEUS_TASK_STAGE_DELIVERABLE_NOT_FOUND', '待确认交付物不存在或不属于当前阶段。', { statusCode: 404 });
+    throw new DigitalEmployeeStoreError('ASTRA_TASK_STAGE_DELIVERABLE_NOT_FOUND', '待确认交付物不存在或不属于当前阶段。', { statusCode: 404 });
   }
   if (deliverable.version !== input.deliverableVersion || deliverable.status !== 'submitted' || stage.status !== 'awaiting_acceptance') {
-    throw new DigitalEmployeeStoreError('ZEUS_TASK_STAGE_DELIVERABLE_CONFLICT', '交付物版本或阶段状态已变化，请刷新后重试。', { statusCode: 409 });
+    throw new DigitalEmployeeStoreError('ASTRA_TASK_STAGE_DELIVERABLE_CONFLICT', '交付物版本或阶段状态已变化，请刷新后重试。', { statusCode: 409 });
   }
   return { stage, deliverable };
 }
 
 function requireOwnedStagedExecution(options: DigitalEmployeeRouteOptions, taskId: string, executionId: string): DigitalEmployeeExecutionRecord {
   const execution = requireExecution(options, executionId);
-  if (!execution || execution.taskId !== taskId) throw new DigitalEmployeeStoreError('ZEUS_DIGITAL_EMPLOYEE_EXECUTION_NOT_FOUND', '数字员工工作执行不存在。', { statusCode: 404 });
-  if (execution.executionMode !== 'staged') throw new DigitalEmployeeStoreError('ZEUS_DIGITAL_EMPLOYEE_LEGACY_EXECUTION', '旧版单会话执行需要先显式接入阶段链。', { statusCode: 409 });
+  if (!execution || execution.taskId !== taskId) throw new DigitalEmployeeStoreError('ASTRA_DIGITAL_EMPLOYEE_EXECUTION_NOT_FOUND', '数字员工工作执行不存在。', { statusCode: 404 });
+  if (execution.executionMode !== 'staged') throw new DigitalEmployeeStoreError('ASTRA_DIGITAL_EMPLOYEE_LEGACY_EXECUTION', '旧版单会话执行需要先显式接入阶段链。', { statusCode: 409 });
   return execution;
 }
 
@@ -688,9 +688,9 @@ function readCollaborationProjection(options: DigitalEmployeeRouteOptions, taskI
 }
 
 function validateAutomationEmployee(employee: DigitalEmployeeRecord, actionKind: CreateDigitalEmployeeAutomationInput['actionKind']): void {
-  if (!employee.enabled) throw new DigitalEmployeeStoreError('ZEUS_DIGITAL_EMPLOYEE_DISABLED', '数字员工已停用，不能创建或运行自动化。');
+  if (!employee.enabled) throw new DigitalEmployeeStoreError('ASTRA_DIGITAL_EMPLOYEE_DISABLED', '数字员工已停用，不能创建或运行自动化。');
   if (actionKind === 'explore_project' && !employee.autonomousExploration) {
-    throw new DigitalEmployeeStoreError('ZEUS_DIGITAL_EMPLOYEE_EXPLORATION_DISABLED', '数字员工未开启只读自主探索，不能配置项目探索自动化。');
+    throw new DigitalEmployeeStoreError('ASTRA_DIGITAL_EMPLOYEE_EXPLORATION_DISABLED', '数字员工未开启只读自主探索，不能配置项目探索自动化。');
   }
 }
 
@@ -700,23 +700,23 @@ function isProjectEventTrigger(value: CreateDigitalEmployeeAutomationInput['trig
 
 function requireProject(options: DigitalEmployeeRouteOptions, projectId: string, reply?: FastifyReply) {
   const project = options.projects.getById(projectId);
-  if (!project && reply) void reply.code(404).send({ error: 'ZEUS_PROJECT_NOT_FOUND', message: 'Project not found' });
-  if (!project && !reply) throw new DigitalEmployeeStoreError('ZEUS_PROJECT_NOT_FOUND', '项目不存在。', { statusCode: 404 });
+  if (!project && reply) void reply.code(404).send({ error: 'ASTRA_PROJECT_NOT_FOUND', message: 'Project not found' });
+  if (!project && !reply) throw new DigitalEmployeeStoreError('ASTRA_PROJECT_NOT_FOUND', '项目不存在。', { statusCode: 404 });
   return project;
 }
 
 function requireTask(options: DigitalEmployeeRouteOptions, taskId: string, reply?: FastifyReply) {
   const task = options.tasks.getById(taskId);
-  if (!task && reply) void reply.code(404).send({ error: 'ZEUS_TASK_NOT_FOUND', message: 'Task not found' });
-  if (!task && !reply) throw new DigitalEmployeeStoreError('ZEUS_TASK_NOT_FOUND', '任务不存在。', { statusCode: 404 });
+  if (!task && reply) void reply.code(404).send({ error: 'ASTRA_TASK_NOT_FOUND', message: 'Task not found' });
+  if (!task && !reply) throw new DigitalEmployeeStoreError('ASTRA_TASK_NOT_FOUND', '任务不存在。', { statusCode: 404 });
   return task;
 }
 
 function requireEmployee(options: DigitalEmployeeRouteOptions, projectId: string, employeeId: string, reply?: FastifyReply): DigitalEmployeeRecord | undefined {
   const employee = employeeId ? options.employees.resolveProjectEmployee(projectId, employeeId) : undefined;
   if (!employee || employee.projectId !== projectId) {
-    if (reply) void reply.code(404).send({ error: 'ZEUS_DIGITAL_EMPLOYEE_NOT_FOUND', message: '数字员工不存在。' });
-    else throw new DigitalEmployeeStoreError('ZEUS_DIGITAL_EMPLOYEE_NOT_FOUND', '数字员工不存在。', { statusCode: 404 });
+    if (reply) void reply.code(404).send({ error: 'ASTRA_DIGITAL_EMPLOYEE_NOT_FOUND', message: '数字员工不存在。' });
+    else throw new DigitalEmployeeStoreError('ASTRA_DIGITAL_EMPLOYEE_NOT_FOUND', '数字员工不存在。', { statusCode: 404 });
     return undefined;
   }
   return employee;
@@ -726,19 +726,19 @@ function requireEmployee(options: DigitalEmployeeRouteOptions, projectId: string
 function requireAutomation(options: DigitalEmployeeRouteOptions, projectId: string, automationId: string, reply?: FastifyReply) {
   const automation = options.automations.getById(automationId);
   if (!automation || automation.projectId !== projectId) {
-    if (reply) void reply.code(404).send({ error: 'ZEUS_DIGITAL_EMPLOYEE_AUTOMATION_NOT_FOUND', message: '数字员工自动化不存在。' });
-    else throw new DigitalEmployeeStoreError('ZEUS_DIGITAL_EMPLOYEE_AUTOMATION_NOT_FOUND', '数字员工自动化不存在。', { statusCode: 404 });
+    if (reply) void reply.code(404).send({ error: 'ASTRA_DIGITAL_EMPLOYEE_AUTOMATION_NOT_FOUND', message: '数字员工自动化不存在。' });
+    else throw new DigitalEmployeeStoreError('ASTRA_DIGITAL_EMPLOYEE_AUTOMATION_NOT_FOUND', '数字员工自动化不存在。', { statusCode: 404 });
     return undefined;
   }
   if (options.isAutomationMigrated(automation.id)) {
     if (reply)
       void reply.code(410).send({
-        error: 'ZEUS_DIGITAL_EMPLOYEE_AUTOMATION_MIGRATED',
+        error: 'ASTRA_DIGITAL_EMPLOYEE_AUTOMATION_MIGRATED',
         message: '该规则已移交统一自动化，请通过自动化页面或统一 API 修改、删除或运行。',
         automationId: automation.id,
         automationApi: `/api/automations/${encodeURIComponent(automation.id)}`,
       });
-    else throw new DigitalEmployeeStoreError('ZEUS_DIGITAL_EMPLOYEE_AUTOMATION_MIGRATED', '该规则已移交统一自动化，请使用 /api/automations。', { statusCode: 410 });
+    else throw new DigitalEmployeeStoreError('ASTRA_DIGITAL_EMPLOYEE_AUTOMATION_MIGRATED', '该规则已移交统一自动化，请使用 /api/automations。', { statusCode: 410 });
     return undefined;
   }
   return automation;
@@ -747,8 +747,8 @@ function requireAutomation(options: DigitalEmployeeRouteOptions, projectId: stri
 function requireExecution(options: DigitalEmployeeRouteOptions, executionId: string, reply?: FastifyReply) {
   const execution = options.executions.getById(executionId);
   if (!execution) {
-    if (reply) void reply.code(404).send({ error: 'ZEUS_DIGITAL_EMPLOYEE_EXECUTION_NOT_FOUND', message: '数字员工工作执行不存在。' });
-    else throw new DigitalEmployeeStoreError('ZEUS_DIGITAL_EMPLOYEE_EXECUTION_NOT_FOUND', '数字员工工作执行不存在。', { statusCode: 404 });
+    if (reply) void reply.code(404).send({ error: 'ASTRA_DIGITAL_EMPLOYEE_EXECUTION_NOT_FOUND', message: '数字员工工作执行不存在。' });
+    else throw new DigitalEmployeeStoreError('ASTRA_DIGITAL_EMPLOYEE_EXECUTION_NOT_FOUND', '数字员工工作执行不存在。', { statusCode: 404 });
     return undefined;
   }
   return execution;

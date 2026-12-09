@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useState } from 'react';
-import type { FilePreviewRequest } from '@zeus/shared';
+import type { FilePreviewRequest } from '@astra/shared';
 import type { GitDiffSummary } from '../apiClient.js';
 import { prepareFilePreview, type PreparedFilePreview } from '../code/preparedFilePreview.js';
 

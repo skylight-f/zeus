@@ -1,4 +1,4 @@
-import { type CommandEnvelope, conversationDispatchWireCommandTypes, type ConversationDispatchWireCommandType, type ConversationDispatchWirePayload, type ConversationDispatchWireScopeKind } from '@zeus/shared';
+import { type CommandEnvelope, conversationDispatchWireCommandTypes, type ConversationDispatchWireCommandType, type ConversationDispatchWirePayload, type ConversationDispatchWireScopeKind } from '@astra/shared';
 import { commandInputSha256, createRendererCommandEnvelope, randomIdentity, type RendererCommandPayload } from '../../commandRequest.js';
 import { durableConversationCommandEnvelope, forgetDurableConversationCommandEnvelope } from './durableCommandEnvelopeCache.js';
 
@@ -69,7 +69,7 @@ function createConversationDispatchCommandEnvelope(
     operationIdentity,
     inputSha256,
     commandIdPrefix: 'command_conversation_dispatch_',
-    actorId: 'zeus-desktop-conversation-dispatch',
+    actorId: 'astra-desktop-conversation-dispatch',
     expectedRevision: null,
   });
 }

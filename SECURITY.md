@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Zeus is pre-1.0. Security fixes target the latest `main` branch and the latest GitHub Release artifacts.
+Astra is pre-1.0. Security fixes target the latest `main` branch and the latest GitHub Release artifacts.
 
 ## Reporting a Vulnerability
 
@@ -12,7 +12,7 @@ Do not paste secrets, API keys, Bot Tokens, certificate material, private reposi
 
 ## Scope
 
-Zeus is local-first. Security-sensitive areas include:
+Astra is local-first. Security-sensitive areas include:
 
 - local Fastify API and WebSocket token handling;
 - macOS Keychain secret state;

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { ZeusDatabasePort } from './databasePort.js';
+import type { AstraDatabasePort } from './databasePort.js';
 import { migrateDigitalTeamProjectEmployeeReferences } from './digitalTeamWorkflowStore.js';
 import { migrateAutomationProjectEmployeeReferences } from './automationEmployeeMigration.js';
 
@@ -7,7 +7,7 @@ import { migrateAutomationProjectEmployeeReferences } from './automationEmployee
 const employeeIdentityMigrationId = '20261005_digital_employee_identity';
 
 /** 将历史项目有效配置冻结成显式覆盖，只关联确实存在的已创建全局员工。 */
-export function migrateDigitalEmployeeIdentity(db: ZeusDatabasePort): void {
+export function migrateDigitalEmployeeIdentity(db: AstraDatabasePort): void {
   /** 结构与迁移规则的固定签名。 */
   const checksum = `sha256:${createHash('sha256').update('employee_identity:global_reference,explicit_project_overrides,project_instructions,global_defaults').digest('hex')}`;
   db.transaction(() => {
@@ -47,7 +47,7 @@ export function migrateDigitalEmployeeIdentity(db: ZeusDatabasePort): void {
 }
 
 /** 扩展已存在的数据表，保留历史字段与记录身份。 */
-function addIdentityColumn(db: ZeusDatabasePort, table: string, column: string, definition: string): void {
+function addIdentityColumn(db: AstraDatabasePort, table: string, column: string, definition: string): void {
   /** SQLite 表结构中已登记的字段。 */
   const columns = db.select<{ name: string }>(`PRAGMA table_info(${table})`);
   if (!columns.some((entry) => entry.name === column)) db.execute(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
@@ -80,7 +80,7 @@ interface LegacyProjectIdentityRow extends LegacyEmployeeIdentityRow {
 }
 
 /** 已存在的项目有效身份无损迁移，禁止按姓名合并或改写冻结执行。 */
-export function migrateDigitalEmployeeGlobalIdentity(db: ZeusDatabasePort): void {
+export function migrateDigitalEmployeeGlobalIdentity(db: AstraDatabasePort): void {
   /** 独立账本不改变旧身份迁移已经保存的校验和。 */
   const checksum = `sha256:${createHash('sha256').update('employee_global_identity:preserve_binding,promote_effective_identity,freeze_existing_memory_ids,retain_template_source,pin_project_workflow_and_automation_references').digest('hex')}`;
   db.transaction(() => {

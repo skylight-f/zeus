@@ -1,11 +1,11 @@
-import { describeUserFacingError } from '@zeus/shared';
+import { describeUserFacingError } from '@astra/shared';
 import { Profiler, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RendererErrorBoundary } from './ErrorBoundary.js';
 import { distributionAppName } from './tooling/distribution.js';
 import { ModelProviderAppearanceScope } from './modelProviderAppearance.js';
 import './modelProviderAppearance.css';
-import { createDashboardClient, type DashboardClient, type WorkspaceSnapshot, type ExecutionHostTransition, type ReadOnlyValidationIdentity, ZeusApiError } from './apiClient.js';
+import { createDashboardClient, type DashboardClient, type WorkspaceSnapshot, type ExecutionHostTransition, type ReadOnlyValidationIdentity, AstraApiError } from './apiClient.js';
 import { openSourceInMain, revealProjectInFinderInMain } from './appShellBridge.js';
 import { initializeNativeCloseLayerRouting } from './ui/nativeCloseLayer.js';
 import { ApplicationErrorDialogHost, reportApplicationError } from './ui/ApplicationErrorDialog.js';
@@ -32,7 +32,7 @@ window.addEventListener('pagehide', disposeMarkdownListInput, { once: true });
 const rendererPerformance = new RendererPerformanceCollector();
 const rendererHydrationStartedAt = performance.now();
 rendererPerformance.install();
-Object.defineProperty(window, '__zeusPerformanceSnapshot', {
+Object.defineProperty(window, '__astraPerformanceSnapshot', {
   configurable: false,
   enumerable: false,
   value: () => rendererPerformance.snapshot(),
@@ -52,17 +52,17 @@ async function renderWithClient(
     (() => {
       const startedAt = performance.now();
       return client.loadHome().then((home) => {
-        window.zeus?.reportStartupSpan?.({ stage: 'home_query', durationMs: performance.now() - startedAt });
+        window.astra?.reportStartupSpan?.({ stage: 'home_query', durationMs: performance.now() - startedAt });
         return home;
       });
     })(),
-    window.zeus?.getStartupSettings?.().then((settings) => settings ?? client.settings.loadAppShellSettings()) ?? client.settings.loadAppShellSettings(),
+    window.astra?.getStartupSettings?.().then((settings) => settings ?? client.settings.loadAppShellSettings()) ?? client.settings.loadAppShellSettings(),
   ]);
   const { App, buildProjectDirectoryResolution, buildTemplateTaskDraft } = appModule;
   /** 命令回执提供精确变更，工作台自己维护已经加载的项目和分页。 */
   const changed = (change: Partial<Pick<WorkspaceSnapshot, 'projects' | 'tasks' | 'removedProjectIds' | 'removedTaskIds'>>): WorkspaceSnapshot => ({ ...snapshot, kind: 'change', projects: [], tasks: [], ...change });
   const root = document.getElementById('root');
-  if (!root) throw new Error('Zeus renderer root element is missing');
+  if (!root) throw new Error('Astra renderer root element is missing');
   const reactRoot = createRoot(root);
   startupLanguage = appShellSettings.appLanguage;
   const errorLanguage = appShellSettings.appLanguage === 'zh-CN' ? 'zh-CN' : 'en';
@@ -70,7 +70,7 @@ async function renderWithClient(
     <ModelProviderAppearanceScope client={client}>
       {readOnlyValidation ? (
         <aside
-          data-zeus-read-only-validation="true"
+          data-astra-read-only-validation="true"
           style={{
             position: 'fixed',
             zIndex: 2147483647,
@@ -109,7 +109,7 @@ async function renderWithClient(
             nativeConversationClient={client}
             commandClient={client}
             onChooseProjectDirectory={async () => {
-              const selectedPath = await window.zeus?.chooseProjectDirectory?.();
+              const selectedPath = await window.astra?.chooseProjectDirectory?.();
               // 选择真实仓库失败或取消时保留现有列表；开源分发包不能内置维护者本机路径。
               const resolved = buildProjectDirectoryResolution(selectedPath, appShellSettings.appLanguage);
               return resolved.path;
@@ -131,7 +131,7 @@ async function renderWithClient(
             onUpdateProject={async (projectId, input) => {
               return changed({ projects: [await client.projects.updateProject(projectId, input)] });
             }}
-            onRevealProjectInFinder={(projectPath) => revealProjectInFinderInMain({ zeus: window.zeus, projectPath })}
+            onRevealProjectInFinder={(projectPath) => revealProjectInFinderInMain({ astra: window.astra, projectPath })}
             onDeleteProject={async (projectId) => {
               await client.projects.deleteProject(projectId);
               return changed({ removedProjectIds: [projectId] });
@@ -142,12 +142,12 @@ async function renderWithClient(
             }}
             onLoadArchivedProjects={() => client.projects.loadArchivedProjects()}
             onLoadArchivedTasks={(projectId) => client.tasks.loadArchivedTasks(projectId)}
-            onAuthorizeTaskFiles={(files, source) => window.zeus?.authorizeTaskFiles?.(files, source) ?? Promise.resolve({ resources: [], failedCount: files.length })}
-            onMaterializeTaskResources={(resources) => window.zeus?.materializeTaskResources?.(resources) ?? Promise.resolve([])}
-            onReadTaskClipboardResources={(keepLongText) => window.zeus?.readTaskClipboardResources?.(keepLongText) ?? Promise.resolve({ resources: [], text: '' })}
-            onParseThirdPartyTaskLink={(url, onMetadata) => window.zeus?.parseThirdPartyTaskLink?.(url, onMetadata) ?? Promise.resolve({ kind: 'unsupported', sourceUrl: url })}
-            onLoadTaskAttachmentPreview={(path) => window.zeus?.getTaskAttachmentPreview?.(path) ?? Promise.resolve(null)}
-            onOpenTaskAttachment={(path) => window.zeus?.openTaskAttachment?.(path) ?? Promise.resolve({ opened: false, error: 'open_attachment_unavailable' })}
+            onAuthorizeTaskFiles={(files, source) => window.astra?.authorizeTaskFiles?.(files, source) ?? Promise.resolve({ resources: [], failedCount: files.length })}
+            onMaterializeTaskResources={(resources) => window.astra?.materializeTaskResources?.(resources) ?? Promise.resolve([])}
+            onReadTaskClipboardResources={(keepLongText) => window.astra?.readTaskClipboardResources?.(keepLongText) ?? Promise.resolve({ resources: [], text: '' })}
+            onParseThirdPartyTaskLink={(url, onMetadata) => window.astra?.parseThirdPartyTaskLink?.(url, onMetadata) ?? Promise.resolve({ kind: 'unsupported', sourceUrl: url })}
+            onLoadTaskAttachmentPreview={(path) => window.astra?.getTaskAttachmentPreview?.(path) ?? Promise.resolve(null)}
+            onOpenTaskAttachment={(path) => window.astra?.openTaskAttachment?.(path) ?? Promise.resolve({ opened: false, error: 'open_attachment_unavailable' })}
             onCreateTaskFromTemplate={async (templateId, projectId, idempotencyKey) => {
               const templateTaskDraft = buildTemplateTaskDraft(appShellSettings.appLanguage);
               const task = await client.createTaskFromTemplate(templateId, {
@@ -161,8 +161,8 @@ async function renderWithClient(
               });
               return changed({ tasks: [task] });
             }}
-            onChooseConversationResources={() => window.zeus?.chooseConversationResources?.() ?? Promise.resolve([])}
-            onChooseTaskAttachments={() => window.zeus?.chooseTaskAttachments?.() ?? Promise.resolve([])}
+            onChooseConversationResources={() => window.astra?.chooseConversationResources?.() ?? Promise.resolve([])}
+            onChooseTaskAttachments={() => window.astra?.chooseTaskAttachments?.() ?? Promise.resolve([])}
             onCreateTaskDraft={async (projectId, draft, idempotencyKey) => {
               const task = await client.tasks.createTask({
                 idempotencyKey,
@@ -243,11 +243,11 @@ async function renderWithClient(
             onLoadLegacyConversation={(projectId, conversationId) => client.loadLegacyConversation(projectId, conversationId)}
             onSendConversationMessage={(projectId, conversationId, content) => client.sendConversationMessage(projectId, conversationId, content)}
             onSubscribeRealtimeEvents={(onEvent, onConnectionState) => client.subscribeEvents(onEvent, onConnectionState)}
-            onOpenSource={(source) => openSourceInMain({ zeus: window.zeus, source })}
+            onOpenSource={(source) => openSourceInMain({ astra: window.astra, source })}
             onLoadTaskTemplates={(projectId) => client.loadTaskTemplates(projectId)}
             onLoadGitDiff={() => client.git.loadGitDiff()}
             onExportGitPatch={() => client.git.exportGitPatch()}
-            onExportPatchFile={(patch) => window.zeus?.exportPatchToFile?.(patch) ?? Promise.resolve({ saved: false, filePath: null })}
+            onExportPatchFile={(patch) => window.astra?.exportPatchToFile?.(patch) ?? Promise.resolve({ saved: false, filePath: null })}
             onLoadRuntimeStatus={() => client.loadRuntimeStatus()}
             onLoadReleaseStatus={() => client.loadReleaseStatus()}
             onLoadReleaseUpdateStatus={() => client.loadReleaseUpdateStatus()}
@@ -262,10 +262,10 @@ async function renderWithClient(
             onImportLocalSettings={(input) => client.settings.importLocalSettings(input)}
             onExportLocalBusinessData={() => client.exportLocalBusinessData()}
             onImportLocalBusinessData={(input) => client.importLocalBusinessData(input)}
-            onExportSettingsFile={(snapshot) => window.zeus?.exportSettingsSnapshotToFile?.(snapshot) ?? Promise.resolve({ saved: false, filePath: null })}
-            onExportBusinessDataFile={(snapshot) => window.zeus?.exportSettingsSnapshotToFile?.(snapshot) ?? Promise.resolve({ saved: false, filePath: null })}
-            onImportSettingsFile={() => window.zeus?.importSettingsSnapshotFromFile?.() ?? Promise.resolve({ imported: false, filePath: null })}
-            onImportBusinessDataFile={() => window.zeus?.importBusinessDataSnapshotFromFile?.() ?? Promise.resolve({ imported: false, filePath: null })}
+            onExportSettingsFile={(snapshot) => window.astra?.exportSettingsSnapshotToFile?.(snapshot) ?? Promise.resolve({ saved: false, filePath: null })}
+            onExportBusinessDataFile={(snapshot) => window.astra?.exportSettingsSnapshotToFile?.(snapshot) ?? Promise.resolve({ saved: false, filePath: null })}
+            onImportSettingsFile={() => window.astra?.importSettingsSnapshotFromFile?.() ?? Promise.resolve({ imported: false, filePath: null })}
+            onImportBusinessDataFile={() => window.astra?.importBusinessDataSnapshotFromFile?.() ?? Promise.resolve({ imported: false, filePath: null })}
             onLoadRuntimeAdapters={() => client.loadRuntimeAdapters()}
             onCheckRuntimeAdapter={(adapterId) => client.checkRuntimeAdapter(adapterId)}
             onLoadRuntimeSessions={(input) => client.loadRuntimeSessions(input)}
@@ -346,7 +346,7 @@ async function renderMenuBarUsageWithClient(client: DashboardClient): Promise<vo
     client.settings.loadAppShellSettings().catch(() => ({ appLanguage: 'zh-CN' as const, appearance: 'system' as const })),
   ]);
   const root = document.getElementById('root');
-  if (!root) throw new Error('Zeus renderer root element is missing');
+  if (!root) throw new Error('Astra renderer root element is missing');
   document.body.dataset.surface = 'menu-bar-usage';
   startupLanguage = appShellSettings.appLanguage;
   const errorLanguage = appShellSettings.appLanguage === 'zh-CN' ? 'zh-CN' : 'en';
@@ -363,10 +363,10 @@ async function renderMenuBarUsageWithClient(client: DashboardClient): Promise<vo
 
 /** 独立用量明细只依赖主进程桥接数据，不启动 Dashboard API 客户端。 */
 async function renderMenuBarUsageCostDetail(): Promise<void> {
-  const [{ MenuBarUsageCostDetailWindow }, initialPayload = null] = await Promise.all([import('./settings/MenuBarUsageWindow.js'), window.zeus?.getMenuBarUsageCostDetail?.()]);
+  const [{ MenuBarUsageCostDetailWindow }, initialPayload = null] = await Promise.all([import('./settings/MenuBarUsageWindow.js'), window.astra?.getMenuBarUsageCostDetail?.()]);
   /** 独立窗口使用自己的透明 surface，避免继承菜单栏主体尺寸。 */
   const root = document.getElementById('root');
-  if (!root) throw new Error('Zeus renderer root element is missing');
+  if (!root) throw new Error('Astra renderer root element is missing');
   document.body.dataset.surface = 'menu-bar-usage-cost-detail';
   /** 首次悬停可能在窗口加载完成前结束；无载荷时保持空白并等待下一次主进程广播。 */
   const initialLanguage = initialPayload?.language ?? startupLanguage;
@@ -406,12 +406,12 @@ async function renderTaskGitDeliveryWithClient(client: DashboardClient, paramete
     taskRecord,
     projectId && conversationId ? client.loadNativeConversationChoice(projectId, conversationId) : Promise.resolve(null),
     projectId ? client.projects.loadProject(projectId) : taskRecord.then((record) => (record ? client.projects.loadProject(record.projectId) : null)),
-    window.zeus?.getStartupSettings?.().then((settings) => settings ?? client.settings.loadAppShellSettings()) ?? client.settings.loadAppShellSettings(),
-    window.zeus?.getTaskGitDeliveryCurrentContext?.() ?? Promise.resolve({ taskId: null, workspaceId: null }),
+    window.astra?.getStartupSettings?.().then((settings) => settings ?? client.settings.loadAppShellSettings()) ?? client.settings.loadAppShellSettings(),
+    window.astra?.getTaskGitDeliveryCurrentContext?.() ?? Promise.resolve({ taskId: null, workspaceId: null }),
   ]);
   /** 所有窗口使用同一 React 根及启动错误边界。 */
   const root = document.getElementById('root');
-  if (!root) throw new Error('Zeus renderer root element is missing');
+  if (!root) throw new Error('Astra renderer root element is missing');
   /** 不接受从其他项目借用的会话或缺失记录。 */
   if (project && project.id !== (task?.projectId ?? projectId)) throw new Error('代码交付项目归属无效，请从当前项目重新打开。');
   if (!task && !project) throw new Error('代码交付项目不存在，请从当前项目重新打开。');
@@ -446,7 +446,7 @@ async function renderProjectGitDiffWithClient(client: DashboardClient, parameter
   /** 快照来源由主进程固定到当前窗口，不从地址栏接收补丁正文。 */
   const snapshotMode = parameters.get('snapshot') === 'true';
   /** 系统窗口只读取自己的预览快照，保留推送时的比较范围。 */
-  const snapshot = snapshotMode ? await window.zeus?.loadProjectGitDiffSnapshot?.() : undefined;
+  const snapshot = snapshotMode ? await window.astra?.loadProjectGitDiffSnapshot?.() : undefined;
   if (snapshotMode && !snapshot) throw new Error('当前桌面窗口无法读取差异快照。');
   const projectId = parameters.get('projectId')?.trim();
   const repositoryId = parameters.get('repositoryId')?.trim();
@@ -463,7 +463,7 @@ async function renderProjectGitDiffWithClient(client: DashboardClient, parameter
   if (!snapshot && (taskId ? !workspaceId || !filePath || (scope !== 'working' && scope !== 'committed') : !projectId || !repositoryId)) throw new Error('差异窗口缺少有效的读取身份。');
   const stage = parameters.get('stage') === 'staged' || parameters.get('stage') === 'unstaged' ? (parameters.get('stage') as 'staged' | 'unstaged') : 'combined';
   const root = document.getElementById('root');
-  if (!root) throw new Error('Zeus renderer root element is missing');
+  if (!root) throw new Error('Astra renderer root element is missing');
   document.body.dataset.surface = 'project-git-diff';
   startupLanguage = appShellSettings.appLanguage;
   const errorLanguage = appShellSettings.appLanguage === 'zh-CN' ? 'zh-CN' : 'en';
@@ -507,7 +507,7 @@ async function renderProjectGitDiffWithClient(client: DashboardClient, parameter
 /** React 首次 commit 后再通知 Main；在此之前的模块、加载和渲染异常都由启动监控器兜底。 */
 function RendererBootstrapReady(): null {
   useEffect(() => {
-    window.zeus?.reportRendererBootstrapReady?.();
+    window.astra?.reportRendererBootstrapReady?.();
     let contentFrame: number | null = null;
     const frame = requestAnimationFrame(() => {
       contentFrame = requestAnimationFrame(() => rendererPerformance.recordFirstContentFrame(rendererHydrationStartedAt));
@@ -522,8 +522,8 @@ function RendererBootstrapReady(): null {
 
 /** 显示当前启动阶段和步数，光带在整个启动期间持续播放。 */
 function showStartupStep(step: 1 | 2 | 3, label: string): void {
-  const loader = document.querySelector('.zeus-startup-loader');
-  const stage = loader?.querySelector('#zeus-startup-stage');
+  const loader = document.querySelector('.astra-startup-loader');
+  const stage = loader?.querySelector('#astra-startup-stage');
   const stepLabel = loader?.querySelector('[data-startup-step]');
   if (stage) stage.textContent = label;
   if (stepLabel) stepLabel.textContent = startupLanguage === 'zh-CN' ? `第 ${step} 步，共 3 步` : `Step ${step} of 3`;
@@ -544,7 +544,7 @@ function gitOperationReason(operation: string): string {
 }
 
 async function hydrateRenderer(): Promise<void> {
-  if (!window.zeus?.getLocalServerConfig) throw new Error('Electron 本地桥接未就绪');
+  if (!window.astra?.getLocalServerConfig) throw new Error('Electron 本地桥接未就绪');
   const parameters = new URLSearchParams(window.location.search);
   const surface = parameters.get('surface');
   /** 明细窗口不依赖本地服务或数据库迁移，避免无关启动状态阻塞短时悬浮展示。 */
@@ -560,37 +560,37 @@ async function hydrateRenderer(): Promise<void> {
     ? undefined
     : {
         appModule: import('./App.js').then((module) => {
-          window.zeus?.reportStartupSpan?.({ stage: 'app_module', durationMs: performance.now() - appModuleStartedAt });
+          window.astra?.reportStartupSpan?.({ stage: 'app_module', durationMs: performance.now() - appModuleStartedAt });
           return module;
         }),
       };
-  const executionHostMaintenance = await window.zeus.getExecutionHostMaintenanceStatus?.();
+  const executionHostMaintenance = await window.astra.getExecutionHostMaintenanceStatus?.();
   if (executionHostMaintenance) {
     renderExecutionHostMaintenance(executionHostMaintenance);
-    window.zeus.reportRendererBootstrapReady?.();
+    window.astra.reportRendererBootstrapReady?.();
     return;
   }
-  const config = await window.zeus.getLocalServerConfig();
+  const config = await window.astra.getLocalServerConfig();
   showStartupStep(3, startupLanguage === 'zh-CN' ? (surface ? '正在打开窗口' : '正在打开工作区') : surface ? 'Opening the window' : 'Opening your workspace');
   const client = createDashboardClient({
     ...config,
     onPerformanceSpan: (span) => {
       rendererPerformance.onApiSpan(span);
-      if (span.operation === 'GET /api/task-summaries') window.zeus?.reportStartupSpan?.({ stage: 'task_page', durationMs: span.durationMs });
+      if (span.operation === 'GET /api/task-summaries') window.astra?.reportStartupSpan?.({ stage: 'task_page', durationMs: span.durationMs });
     },
-    refreshLocalServerConfig: window.zeus.getLocalServerConfig,
-    ...(window.zeus.loadProjectGitWorkbench
+    refreshLocalServerConfig: window.astra.getLocalServerConfig,
+    ...(window.astra.loadProjectGitWorkbench
       ? {
           projectGitWorkbench: {
-            loadWorkbench: window.zeus.loadProjectGitWorkbench,
-            loadBranches: window.zeus.loadProjectGitBranches,
+            loadWorkbench: window.astra.loadProjectGitWorkbench,
+            loadBranches: window.astra.loadProjectGitBranches,
             /** 桌面历史与动作执行使用同一主进程。 */
-            loadOperations: (projectId, cursor) => window.zeus!.loadProjectGitOperations({ projectId, cursor }),
-            loadCommit: (projectId, repositoryId, commitHash) => window.zeus!.loadProjectGitCommit({ projectId, repositoryId, commitHash }),
+            loadOperations: (projectId, cursor) => window.astra!.loadProjectGitOperations({ projectId, cursor }),
+            loadCommit: (projectId, repositoryId, commitHash) => window.astra!.loadProjectGitCommit({ projectId, repositoryId, commitHash }),
             /** 推送预览与实际操作使用同一桌面仓库解析器。 */
-            loadPushPreview: (projectId, repositoryId, selection) => window.zeus!.loadProjectGitPushPreview({ projectId, repositoryId, selection }),
-            loadComparison: (projectId, repositoryId, ref, mode, path, summaryOnly) => window.zeus!.loadProjectGitComparisonDiff({ projectId, repositoryId, ref, mode, path, summaryOnly }),
-            execute: (projectId, repositoryId, action) => window.zeus!.executeProjectGitAction({ projectId, repositoryId, action }),
+            loadPushPreview: (projectId, repositoryId, selection) => window.astra!.loadProjectGitPushPreview({ projectId, repositoryId, selection }),
+            loadComparison: (projectId, repositoryId, ref, mode, path, summaryOnly) => window.astra!.loadProjectGitComparisonDiff({ projectId, repositoryId, ref, mode, path, summaryOnly }),
+            execute: (projectId, repositoryId, action) => window.astra!.executeProjectGitAction({ projectId, repositoryId, action }),
           },
         }
       : {}),
@@ -610,8 +610,8 @@ async function hydrateRenderer(): Promise<void> {
   await renderWithClient(client, config.executionHostTransition, config.readOnlyValidation, mainWindowBootstrap);
 }
 
-function renderExecutionHostMaintenance(status: NonNullable<Awaited<ReturnType<NonNullable<Window['zeus']>['getExecutionHostMaintenanceStatus']>>>): void {
-  const summary = status.code === 'ZEUS_EXECUTION_HOST_STARTUP_TIMEOUT' ? (startupLanguage === 'zh-CN' ? '准备项目和会话超时。' : 'Preparing projects and chats took too long.') : undefined;
+function renderExecutionHostMaintenance(status: NonNullable<Awaited<ReturnType<NonNullable<Window['astra']>['getExecutionHostMaintenanceStatus']>>>): void {
+  const summary = status.code === 'ASTRA_EXECUTION_HOST_STARTUP_TIMEOUT' ? (startupLanguage === 'zh-CN' ? '准备项目和会话超时。' : 'Preparing projects and chats took too long.') : undefined;
   renderStartupFailure(status, summary);
 }
 
@@ -660,10 +660,10 @@ function renderStartupFailure(error: unknown, summary?: string): void {
 
   const actions = document.createElement('div');
   actions.className = 'startup-failure-actions';
-  const openReport = window.zeus?.openStartupFaultReport;
+  const openReport = window.astra?.openStartupFaultReport;
   const restart = startupFailureButton(zh ? '重新启动' : 'Restart', !openReport);
   /** 预加载缺失时，按钮不能接纳一个永远不会执行的操作。 */
-  const restartAction = window.zeus?.restartAfterStartupFailure;
+  const restartAction = window.astra?.restartAfterStartupFailure;
   restart.disabled = !restartAction;
   restart.onclick = async () => {
     if (!restartAction) return;
@@ -682,7 +682,7 @@ function renderStartupFailure(error: unknown, summary?: string): void {
   };
   const exit = startupFailureButton(zh ? `退出 ${distributionAppName}` : `Quit ${distributionAppName}`, false);
   /** 网页降级面板没有原生退出能力时保持明确的不可用状态。 */
-  const exitAction = window.zeus?.exitAfterStartupFailure;
+  const exitAction = window.astra?.exitAfterStartupFailure;
   exit.disabled = !exitAction;
   exit.onclick = async () => {
     if (!exitAction) return;
@@ -729,7 +729,7 @@ function startupFailureButton(label: string, primary: boolean): HTMLButtonElemen
 }
 
 async function waitForConversationStoreMigration(): Promise<void> {
-  const bridge = window.zeus;
+  const bridge = window.astra;
   if (!bridge?.getConversationStoreMigrationStatus) return;
   await new Promise((resolve) => setTimeout(resolve, 180));
   let status = await bridge.getConversationStoreMigrationStatus();
@@ -757,7 +757,7 @@ async function hydrateRendererWithExecutionHostRecovery(): Promise<void> {
     } catch (error) {
       // 跨版本持久化交接会暂时拒绝普通 API。它不是 Renderer 模块、React 或本地数据库启动失败，
       // 不能上报给 Main 的 fatal startup 路径（该路径会用同步系统弹窗阻塞心跳，反过来拖死交接）。
-      if (!(error instanceof ZeusApiError) || error.error !== 'ZEUS_EXECUTION_HOST_DRAINING' || Date.now() >= deadline) throw error;
+      if (!(error instanceof AstraApiError) || error.error !== 'ASTRA_EXECUTION_HOST_DRAINING' || Date.now() >= deadline) throw error;
       await new Promise((resolve) => globalThis.setTimeout(resolve, 500));
     }
   }
@@ -777,21 +777,21 @@ hydrateRendererWithExecutionHostRecovery()
     const auxiliarySurface = surface === 'menu-bar-usage' || surface === 'menu-bar-usage-cost-detail' || surface === 'task-git-delivery' || surface === 'project-git-diff';
     console.error(
       surface === 'menu-bar-usage'
-        ? 'Zeus menu bar usage hydration failed'
+        ? 'Astra menu bar usage hydration failed'
         : surface === 'menu-bar-usage-cost-detail'
-          ? 'Zeus menu bar usage cost detail hydration failed'
+          ? 'Astra menu bar usage cost detail hydration failed'
           : surface === 'task-git-delivery'
-            ? 'Zeus task Git delivery hydration failed'
-            : 'Zeus dashboard hydration failed',
+            ? 'Astra task Git delivery hydration failed'
+            : 'Astra dashboard hydration failed',
       error,
     );
     renderStartupFailure(error);
-    if (!auxiliarySurface) window.zeus?.reportRendererBootstrapReady?.();
+    if (!auxiliarySurface) window.astra?.reportRendererBootstrapReady?.();
   })
   .finally(() => window.clearInterval(startupElapsedTimer));
 
 function reportSurfaceFatalError(error: Error, language: 'zh-CN' | 'en', source: string): void {
-  console.error(`Zeus ${source} render failed`, error);
+  console.error(`Astra ${source} render failed`, error);
   reportApplicationError(error, {
     language,
   });

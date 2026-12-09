@@ -1,12 +1,12 @@
-import { formatZeusDateTime, formatCodexCredits, formatEstimatedCosts, hasPositiveCodexCredits, isCodexSubscriptionUsage } from '@zeus/shared';
+import { formatAstraDateTime, formatCodexCredits, formatEstimatedCosts, hasPositiveCodexCredits, isCodexSubscriptionUsage } from '@astra/shared';
 import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { calculateUncachedInputTokens, type CodexLocalUsageDay, type CodexLocalUsageGroup, type CodexOfficialUsageSnapshot, type CodexUsageRange, type UsageAnalyticsSnapshot, type UsageProviderAnalytics } from '@zeus/shared';
+import { calculateUncachedInputTokens, type CodexLocalUsageDay, type CodexLocalUsageGroup, type CodexOfficialUsageSnapshot, type CodexUsageRange, type UsageAnalyticsSnapshot, type UsageProviderAnalytics } from '@astra/shared';
 import { CalendarDotsIcon as CalendarDots } from '@phosphor-icons/react/dist/csr/CalendarDots';
 import { GaugeIcon as Gauge } from '@phosphor-icons/react/dist/csr/Gauge';
 import { VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
 import { Button } from '../ui/Button.js';
-import { ZeusSelect } from '../ZeusSelect.js';
+import { AstraSelect } from '../AstraSelect.js';
 import { compareModelNames, modelProviderOption } from '../modelOptionPresentation.js';
 import { ModelProviderBadge } from '../modelProviderAppearance.js';
 import { SettingsPagination, settingsPage, settingsPageSize } from './SettingsPagination.js';
@@ -25,13 +25,13 @@ const text = {
   'zh-CN': {
     title: '用量详情',
     official: 'Codex 账户总览',
-    officialHelp: '全部 Codex 客户端的官方账户数据，不与 Zeus 本地明细相加。',
+    officialHelp: '全部 Codex 客户端的官方账户数据，不与 Astra 本地明细相加。',
     /** 仅解释官方扣费规则，不保证所有限制都能用点数解除。 */
     creditsHelp: '订阅额度用完后，可用点数可按 OpenAI 的规则继续使用；实际扣费和使用限制以官方账户为准。',
     local: '供应商本地使用明细',
-    localHelp: '仅统计 Zeus 本地记录；费用由已知模型单价估算，非实际账单。',
+    localHelp: '仅统计 Astra 本地记录；费用由已知模型单价估算，非实际账单。',
     allClients: '全部 Codex 客户端',
-    onlyZeus: '仅 Zeus 本地记录',
+    onlyAstra: '仅 Astra 本地记录',
     allProviders: '全部供应商',
     provider: '供应商',
     subscription: '订阅供应商',
@@ -39,7 +39,7 @@ const text = {
     loading: '正在读取用量…',
     unavailable: '不可用',
     signedOut: '尚未登录 Codex ChatGPT 账户。',
-    unsupported: '当前登录方式不提供 ChatGPT 官方账户统计；本地 Zeus 明细仍可用。',
+    unsupported: '当前登录方式不提供 ChatGPT 官方账户统计；本地 Astra 明细仍可用。',
     stale: '本次刷新未完成，当前显示上次成功读取的数据。',
     empty: '尚无可展示的用量数据。',
     range: '时间范围',
@@ -51,13 +51,13 @@ const text = {
   'en-US': {
     title: 'Usage details',
     official: 'Codex account overview',
-    officialHelp: 'Official account data across all Codex clients. It is never added to Zeus-local usage.',
+    officialHelp: 'Official account data across all Codex clients. It is never added to Astra-local usage.',
     /** 英文官方点数扣费说明。 */
     creditsHelp: 'After included limits are reached, available credits can extend usage under OpenAI rules. Official account billing and usage limits apply.',
     local: 'Provider-local usage details',
-    localHelp: 'Zeus local records only. Costs use known model rates, not actual bills.',
+    localHelp: 'Astra local records only. Costs use known model rates, not actual bills.',
     allClients: 'All Codex clients',
-    onlyZeus: 'Zeus local records',
+    onlyAstra: 'Astra local records',
     allProviders: 'All providers',
     provider: 'Provider',
     subscription: 'Subscription provider',
@@ -65,7 +65,7 @@ const text = {
     loading: 'Loading usage…',
     unavailable: 'Unavailable',
     signedOut: 'No Codex ChatGPT account is signed in.',
-    unsupported: 'This sign-in method does not provide official ChatGPT account analytics. Zeus-local detail remains available.',
+    unsupported: 'This sign-in method does not provide official ChatGPT account analytics. Astra-local detail remains available.',
     stale: 'Refresh did not complete. Showing the last successful snapshot.',
     empty: 'No usage data is available yet.',
     range: 'Range',
@@ -198,7 +198,7 @@ export function CodexUsageSettingsPane(props: { client: UsageClient | null; lang
           <div className="codex-usage-filters" aria-label={copy.local}>
             <div>
               <span>{copy.provider}</span>
-              <ZeusSelect
+              <AstraSelect
                 size="regular"
                 ariaLabel={copy.provider}
                 value={selectedProvider?.provider.providerId ?? 'all'}
@@ -212,7 +212,7 @@ export function CodexUsageSettingsPane(props: { client: UsageClient | null; lang
             </div>
             <div>
               <span>{copy.range}</span>
-              <ZeusSelect<CodexUsageRange>
+              <AstraSelect<CodexUsageRange>
                 size="regular"
                 ariaLabel={copy.range}
                 value={range}
@@ -227,11 +227,11 @@ export function CodexUsageSettingsPane(props: { client: UsageClient | null; lang
             </div>
             <div>
               <span>{copy.project}</span>
-              <ZeusSelect size="regular" ariaLabel={copy.project} value={projectId} onChange={setProjectId} searchable options={[{ value: '', label: copy.all }, ...projects.map((group) => ({ value: group.id, label: group.label }))]} />
+              <AstraSelect size="regular" ariaLabel={copy.project} value={projectId} onChange={setProjectId} searchable options={[{ value: '', label: copy.all }, ...projects.map((group) => ({ value: group.id, label: group.label }))]} />
             </div>
             <div>
               <span>{copy.model}</span>
-              <ZeusSelect
+              <AstraSelect
                 size="regular"
                 ariaLabel={copy.model}
                 value={model}
@@ -289,7 +289,7 @@ function AllProvidersOverview(props: { providers: UsageProviderAnalytics[]; lang
     <section className="codex-usage-provider-overview" aria-label={copy.allProviders}>
       <div className="codex-usage-table-scroll">
         <table className="codex-usage-provider-table">
-          <caption>{props.language === 'zh-CN' ? 'Zeus 本地统计 · 按当前范围 Token 排序' : 'Zeus local usage · ordered by tokens in this range'}</caption>
+          <caption>{props.language === 'zh-CN' ? 'Astra 本地统计 · 按当前范围 Token 排序' : 'Astra local usage · ordered by tokens in this range'}</caption>
           <thead>
             <tr>
               <th scope="col">{copy.provider}</th>
@@ -445,7 +445,7 @@ function LocalUsageTabs(props: { analytics: UsageProviderAnalytics; language: La
           ))}
         </nav>
         <em>
-          {copy.onlyZeus}
+          {copy.onlyAstra}
           {props.analytics.local.complete === false ? (props.language === 'zh-CN' ? ' · 统计不完整' : ' · Incomplete usage') : ''}
         </em>
       </header>
@@ -543,7 +543,7 @@ function LocalOverview(props: { analytics: UsageProviderAnalytics; language: Lan
       {totals.turnCount === 0 && !local.incompleteDates?.length ? (
         <p className="codex-usage-state">{text[props.language].empty}</p>
       ) : (
-        <UsageCalendarCard days={local.daily} incompleteDates={local.incompleteDates} range={props.analytics.range} label={text[props.language].onlyZeus} language={props.language} />
+        <UsageCalendarCard days={local.daily} incompleteDates={local.incompleteDates} range={props.analytics.range} label={text[props.language].onlyAstra} language={props.language} />
       )}
       {totals.turnCount > 0 ? (
         <section className="codex-usage-token-detail" aria-label={props.language === 'zh-CN' ? 'Token 构成' : 'Token breakdown'}>
@@ -924,12 +924,12 @@ function formatWindow(minutes: number | null, language: Language): string {
 
 /** 官方时间戳转换为账户额度重置时间。 */
 function formatReset(timestamp: number, language: Language): string {
-  return `${language === 'zh-CN' ? '重置于' : 'Resets'} ${formatZeusDateTime(timestamp * 1000, language, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
+  return `${language === 'zh-CN' ? '重置于' : 'Resets'} ${formatAstraDateTime(timestamp * 1000, language, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
 }
 
 /** 更新时间采用界面语言的日期格式。 */
 function formatDateTime(value: string, language: Language): string {
-  return formatZeusDateTime(value, language, { dateStyle: 'medium', timeStyle: 'short' });
+  return formatAstraDateTime(value, language, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
 /** 刷新时间保持次级说明，不当作告警。 */

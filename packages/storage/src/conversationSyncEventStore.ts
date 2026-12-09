@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { ZeusDatabasePort } from './databasePort.js';
+import type { AstraDatabasePort } from './databasePort.js';
 
 export const conversationSyncEventSchemaMigrationId = '20260821_0315_conversation_sync_events_v3';
 export const conversationSyncProtocolV2MigrationId = '20260826_0001_conversation_sync_protocol_v2';
@@ -10,11 +10,11 @@ export const defaultConversationSyncEventPageBytes = 256 * 1024;
 export const maximumConversationSyncEventPageBytes = 4 * 1024 * 1024;
 
 export type ConversationSyncEventStoreErrorCode =
-  | 'ZEUS_CONVERSATION_SYNC_EVENT_INVALID_ARGUMENT'
-  | 'ZEUS_CONVERSATION_SYNC_EVENT_IDENTITY_CONFLICT'
-  | 'ZEUS_CONVERSATION_SYNC_EVENT_SEQUENCE_GAP'
-  | 'ZEUS_CONVERSATION_SYNC_EVENT_STREAM_GENERATION_CONFLICT'
-  | 'ZEUS_CONVERSATION_SYNC_EVENT_SCHEMA_CONFLICT';
+  | 'ASTRA_CONVERSATION_SYNC_EVENT_INVALID_ARGUMENT'
+  | 'ASTRA_CONVERSATION_SYNC_EVENT_IDENTITY_CONFLICT'
+  | 'ASTRA_CONVERSATION_SYNC_EVENT_SEQUENCE_GAP'
+  | 'ASTRA_CONVERSATION_SYNC_EVENT_STREAM_GENERATION_CONFLICT'
+  | 'ASTRA_CONVERSATION_SYNC_EVENT_SCHEMA_CONFLICT';
 
 export class ConversationSyncEventStoreError extends Error {
   readonly name = 'ConversationSyncEventStoreError';
@@ -28,7 +28,7 @@ export class ConversationSyncEventStoreError extends Error {
   }
 }
 
-/** generationId 是 Zeus 增量协议流代次；Provider runtime generation 应作为 payload 字段保存。 */
+/** generationId 是 Astra 增量协议流代次；Provider runtime generation 应作为 payload 字段保存。 */
 export interface OpenConversationSyncEventStreamInput {
   conversationId: string;
   generationId: string;
@@ -144,7 +144,7 @@ interface ConversationSyncEventMetadataRow {
 }
 
 /** 建立独立于旧会话计数器的协议事件流；迁移不伪造任何历史事件或 baseline。 */
-export function migrateConversationSyncEventStoreSchema(db: ZeusDatabasePort): void {
+export function migrateConversationSyncEventStoreSchema(db: AstraDatabasePort): void {
   const checksumSource =
     'conversation_sync_event_streams:conversation_id,generation_id,base_sequence,latest_sequence,established_at,retired_at,is_current;conversation_sync_events:conversation_id,generation_id,sequence,event_id,content_sha256,payload_json,payload_byte_length,occurred_at;append-next-protocol-stream:v3';
   const checksum = `sha256:${createHash('sha256').update(checksumSource).digest('hex')}`;
@@ -266,7 +266,7 @@ export function migrateConversationSyncEventStoreSchema(db: ZeusDatabasePort): v
  * V2 把旧的无界事件流退役为历史协议代次，并为已有会话建立空 baseline。
  * 这里只更新每会话一行的流元数据；17 GB 的旧事件由显式离线候选维护回收，普通启动绝不扫描或删除大表。
  */
-export function migrateConversationSyncProtocolV2(db: ZeusDatabasePort): void {
+export function migrateConversationSyncProtocolV2(db: AstraDatabasePort): void {
   const checksumSource = 'conversation_sync_protocol:v2:retire-current-v1,open-empty-v2-baseline:no-event-table-scan';
   const checksum = `sha256:${createHash('sha256').update(checksumSource).digest('hex')}`;
   db.transaction(() => {
@@ -323,11 +323,11 @@ export function migrateConversationSyncProtocolV2(db: ZeusDatabasePort): void {
  * 归档只回收可由权威快照重建的短期追赶日志，不删除正文、轮次或 Provider 事实。
  * 当前流保留单行水位；恢复后旧客户端会触发 baseline_required 并重新读取权威快照。
  */
-export function pruneArchivedConversationSyncEvents(db: ZeusDatabasePort, conversationIdValue: string): PruneArchivedConversationSyncEventsResult {
+export function pruneArchivedConversationSyncEvents(db: AstraDatabasePort, conversationIdValue: string): PruneArchivedConversationSyncEventsResult {
   const conversationId = requiredIdentity(conversationIdValue, 'conversationId');
   return db.transaction(() => {
     const archived = db.get<{ archived: number }>(`SELECT archived FROM conversations WHERE id = ?`, [conversationId]);
-    if (!archived || archived.archived !== 1) throw new ConversationSyncEventStoreError('ZEUS_CONVERSATION_SYNC_EVENT_INVALID_ARGUMENT', '只能回收已归档会话的同步事件。', { conversationId });
+    if (!archived || archived.archived !== 1) throw new ConversationSyncEventStoreError('ASTRA_CONVERSATION_SYNC_EVENT_INVALID_ARGUMENT', '只能回收已归档会话的同步事件。', { conversationId });
     const pruned = db.get<{ event_count: number; byte_count: number }>(
       `SELECT COUNT(*) AS event_count, COALESCE(SUM(payload_byte_length), 0) AS byte_count
          FROM conversation_sync_events
@@ -355,7 +355,7 @@ export function pruneArchivedConversationSyncEvents(db: ZeusDatabasePort, conver
 
 /** Repository 不自行 commit，业务投影、回执和 sync event 可由调用方在同一事务提交。 */
 export class ConversationSyncEventRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   /** 按会话 ID 分页读取非空同步流的末条事件，避免读取事件正文。 */
   listStreamActivityAfter(afterConversationId: string, limit: number): { conversationId: string; generationId: string; latestSequence: number; occurredAt: string }[] {
@@ -396,7 +396,7 @@ export class ConversationSyncEventRepository {
     return mapStream(row);
   }
 
-  /** 显式开启新的 Zeus 协议流代次；已退役 generation 不可重新成为当前流。 */
+  /** 显式开启新的 Astra 协议流代次；已退役 generation 不可重新成为当前流。 */
   openStream(input: OpenConversationSyncEventStreamInput): ConversationSyncEventStreamRecord {
     const conversationId = requiredIdentity(input.conversationId, 'conversationId');
     const generationId = requiredIdentity(input.generationId, 'generationId');
@@ -461,7 +461,7 @@ export class ConversationSyncEventRepository {
         stream = this.requireStream(prepared.conversationId, prepared.generationId);
       }
       if (stream.generation_id !== prepared.generationId) {
-        throw streamGenerationConflict('appendNext 的 generation 不是当前 Zeus 协议流；必须先显式 openStream，不能由迟到事件切换代次。', {
+        throw streamGenerationConflict('appendNext 的 generation 不是当前 Astra 协议流；必须先显式 openStream，不能由迟到事件切换代次。', {
           conversationId: prepared.conversationId,
           requestedGenerationId: prepared.generationId,
           currentGenerationId: stream.generation_id,
@@ -725,7 +725,7 @@ function assertIdempotentEvent(existing: ConversationSyncEventRecord, candidate:
       latestSequence: stream.latest_sequence,
     };
   }
-  throw syncEventError('ZEUS_CONVERSATION_SYNC_EVENT_IDENTITY_CONFLICT', '同一会话、协议 generation 和 eventId 已经绑定到不同事件内容。', {
+  throw syncEventError('ASTRA_CONVERSATION_SYNC_EVENT_IDENTITY_CONFLICT', '同一会话、协议 generation 和 eventId 已经绑定到不同事件内容。', {
     conversationId: candidate.conversationId,
     generationId: candidate.generationId,
     eventId: candidate.eventId,
@@ -737,7 +737,7 @@ function assertIdempotentEvent(existing: ConversationSyncEventRecord, candidate:
 function assertContiguousPage(metadata: readonly ConversationSyncEventMetadataRow[], afterSequence: number, throughSequence: number, conversationId: string, generationId: string): void {
   let expectedSequence = afterSequence + 1;
   if (metadata.length === 0 && expectedSequence <= throughSequence) {
-    throw syncEventError('ZEUS_CONVERSATION_SYNC_EVENT_SEQUENCE_GAP', `会话增量协议流存在真实内部缺口：期望 ${expectedSequence}，但该事件不存在。`, {
+    throw syncEventError('ASTRA_CONVERSATION_SYNC_EVENT_SEQUENCE_GAP', `会话增量协议流存在真实内部缺口：期望 ${expectedSequence}，但该事件不存在。`, {
       conversationId,
       generationId,
       expectedSequence,
@@ -746,7 +746,7 @@ function assertContiguousPage(metadata: readonly ConversationSyncEventMetadataRo
   }
   for (const row of metadata) {
     if (row.sequence !== expectedSequence) {
-      throw syncEventError('ZEUS_CONVERSATION_SYNC_EVENT_SEQUENCE_GAP', `会话增量协议流存在真实内部缺口：期望 ${expectedSequence}，实际 ${row.sequence}。`, {
+      throw syncEventError('ASTRA_CONVERSATION_SYNC_EVENT_SEQUENCE_GAP', `会话增量协议流存在真实内部缺口：期望 ${expectedSequence}，实际 ${row.sequence}。`, {
         conversationId,
         generationId,
         expectedSequence,
@@ -792,7 +792,7 @@ function eventSelectSql(): string {
             FROM conversation_sync_events`;
 }
 
-function assertRequiredColumns(db: ZeusDatabasePort, table: string, requiredColumns: readonly string[]): void {
+function assertRequiredColumns(db: AstraDatabasePort, table: string, requiredColumns: readonly string[]): void {
   const columns = new Set(db.select<{ name: string }>(`PRAGMA table_info(${table})`).map((column) => column.name));
   const missing = requiredColumns.filter((column) => !columns.has(column));
   if (missing.length > 0) {
@@ -871,15 +871,15 @@ function serializeJsonPrimitive(value: string | number | boolean | null, path: s
 }
 
 function invalidArgument(message: string, details: Readonly<Record<string, string | number | boolean | null>>): ConversationSyncEventStoreError {
-  return syncEventError('ZEUS_CONVERSATION_SYNC_EVENT_INVALID_ARGUMENT', message, details);
+  return syncEventError('ASTRA_CONVERSATION_SYNC_EVENT_INVALID_ARGUMENT', message, details);
 }
 
 function streamGenerationConflict(message: string, details: Readonly<Record<string, string | number | boolean | null>>): ConversationSyncEventStoreError {
-  return syncEventError('ZEUS_CONVERSATION_SYNC_EVENT_STREAM_GENERATION_CONFLICT', message, details);
+  return syncEventError('ASTRA_CONVERSATION_SYNC_EVENT_STREAM_GENERATION_CONFLICT', message, details);
 }
 
 function schemaConflict(message: string, details: Readonly<Record<string, string | number | boolean | null>>): ConversationSyncEventStoreError {
-  return syncEventError('ZEUS_CONVERSATION_SYNC_EVENT_SCHEMA_CONFLICT', message, details);
+  return syncEventError('ASTRA_CONVERSATION_SYNC_EVENT_SCHEMA_CONFLICT', message, details);
 }
 
 function syncEventError(code: ConversationSyncEventStoreErrorCode, message: string, details: Readonly<Record<string, string | number | boolean | null>> = {}): ConversationSyncEventStoreError {

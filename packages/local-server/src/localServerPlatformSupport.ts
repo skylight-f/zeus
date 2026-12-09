@@ -1,7 +1,7 @@
-import { listAiCliAdapters, resolveInteractiveShell, type AiCliAdapterDescriptor } from '@zeus/ai-runtime';
-import { type CommandEnvelope, commandEnvelopeSchemaGeneration } from '@zeus/shared';
+import { listAiCliAdapters, resolveInteractiveShell, type AiCliAdapterDescriptor } from '@astra/ai-runtime';
+import { type CommandEnvelope, commandEnvelopeSchemaGeneration } from '@astra/shared';
 import type { FastifyReply } from 'fastify';
-import { pathIsInside } from '@zeus/storage/platform-security';
+import { pathIsInside } from '@astra/storage/platform-security';
 import { stableIdentity } from './imTelegramService.js';
 
 /** 将 IM 平台输入封装为可审计的内部命令。 */
@@ -33,8 +33,8 @@ export function imInternalCommandRequest<TInput extends object>(input: {
 /** 判断来源是否属于现有桌面、指定 Chromium WebUI 或本机开发环境；授权令牌仍由请求入口校验。 */
 export function isAllowedLocalAppOrigin(origin: string | undefined): boolean {
   if (!origin || origin === 'null') return true;
-  // 仅放行 Zeus 的精确 WebUI origin，不向其他 chrome:// 页面或扩展开放。
-  if (origin === 'chrome://zeus') return true;
+  // 仅放行 Astra 的精确 WebUI origin，不向其他 chrome:// 页面或扩展开放。
+  if (origin === 'chrome://astra') return true;
   try {
     const parsed = new URL(origin);
     if (parsed.protocol === 'file:' || parsed.protocol === 'app:') return true;

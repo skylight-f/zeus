@@ -144,7 +144,7 @@ function ComposerTableEditor(props: ComponentProps<typeof TableNode>) {
 }
 
 /** 输入框仅替换表格，其余安全节点与会话正文完全一致。 */
-const composerMarkdownId = 'zeus-composer-markdown';
+const composerMarkdownId = 'astra-composer-markdown';
 setCustomComponents(composerMarkdownId, { ...conversationMarkdownComponents, table: ComposerTableEditor } as CustomComponentMap);
 
 /** 根节点跟随 DOM 而非短生命周期的装饰对象，输入时保留 React 状态与横向滚动。 */

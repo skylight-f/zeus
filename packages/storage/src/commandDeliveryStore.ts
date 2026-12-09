@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { assertDomainStateTransition, defineDomainStateMachine, normalizeCommandDeliveryDiagnostic, parseCommandEnvelope, type CommandEnvelope, type UserFacingErrorCause } from '@zeus/shared';
-import type { ZeusDatabasePort } from './databasePort.js';
+import { assertDomainStateTransition, defineDomainStateMachine, normalizeCommandDeliveryDiagnostic, parseCommandEnvelope, type CommandEnvelope, type UserFacingErrorCause } from '@astra/shared';
+import type { AstraDatabasePort } from './databasePort.js';
 
 export const commandDeliverySchemaMigrationId = '20260821_031_transactional_command_delivery_v4';
 
@@ -28,13 +28,13 @@ export const commandDeliveryAttemptStateMachine = defineDomainStateMachine({
 });
 
 export type CommandDeliveryStoreErrorCode =
-  | 'ZEUS_COMMAND_DELIVERY_INVALID_ARGUMENT'
-  | 'ZEUS_COMMAND_DELIVERY_IDEMPOTENCY_CONFLICT'
-  | 'ZEUS_COMMAND_DELIVERY_NOT_FOUND'
-  | 'ZEUS_COMMAND_DELIVERY_STATE_CONFLICT'
-  | 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED'
-  | 'ZEUS_COMMAND_DELIVERY_RECEIPT_CONFLICT'
-  | 'ZEUS_COMMAND_DELIVERY_SCHEMA_CONFLICT';
+  | 'ASTRA_COMMAND_DELIVERY_INVALID_ARGUMENT'
+  | 'ASTRA_COMMAND_DELIVERY_IDEMPOTENCY_CONFLICT'
+  | 'ASTRA_COMMAND_DELIVERY_NOT_FOUND'
+  | 'ASTRA_COMMAND_DELIVERY_STATE_CONFLICT'
+  | 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED'
+  | 'ASTRA_COMMAND_DELIVERY_RECEIPT_CONFLICT'
+  | 'ASTRA_COMMAND_DELIVERY_SCHEMA_CONFLICT';
 
 export class CommandDeliveryStoreError extends Error {
   readonly name = 'CommandDeliveryStoreError';
@@ -203,7 +203,7 @@ interface CommandDeliveryReceiptRow {
 }
 
 /** 建立统一命令接纳、Provider 待派发尝试和不可变回执；不回填或猜测历史派发。 */
-export function migrateCommandDeliverySchema(db: ZeusDatabasePort): void {
+export function migrateCommandDeliverySchema(db: AstraDatabasePort): void {
   const checksumSource =
     'command_inbox:v1;command_outbox:v4-external-operation-owned-by-one-command-with-safe-attempt-retry;command_delivery_receipts:v3-operation-identity-unique;destinations:provider-turn,provider-session,provider-runtime,core-application,external-operation;outcomes:failed-before-write,explicitly-rejected,outcome-unknown-after-write,accepted';
   const checksum = `sha256:${createHash('sha256').update(checksumSource).digest('hex')}`;
@@ -211,7 +211,7 @@ export function migrateCommandDeliverySchema(db: ZeusDatabasePort): void {
   db.transaction(() => {
     const existing = db.get<{ checksum: string }>(`SELECT checksum FROM schema_migrations WHERE migration_id = ?`, [commandDeliverySchemaMigrationId]);
     if (existing && existing.checksum !== checksum) {
-      throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_SCHEMA_CONFLICT', '命令派发迁移账本与当前结构定义不一致，已拒绝继续打开数据库。', {
+      throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_SCHEMA_CONFLICT', '命令派发迁移账本与当前结构定义不一致，已拒绝继续打开数据库。', {
         migrationId: commandDeliverySchemaMigrationId,
       });
     }
@@ -408,7 +408,7 @@ export function migrateCommandDeliverySchema(db: ZeusDatabasePort): void {
  * Repository 与 SQLite trigger 都会阻断新 attempt，必须先由恢复流程取得原生证据。
  */
 export class CommandDeliveryRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   executeCoreApplication(input: ExecuteCoreApplicationCommandInput): ExecuteCoreApplicationCommandResult {
     const envelope = parseCommandEnvelope(input.envelope);
@@ -428,14 +428,14 @@ export class CommandDeliveryRepository {
         if (latest.outcome === 'accepted' && receipt?.operationIdentity === operationIdentity) {
           return { inbox: this.requireInbox(envelope.commandId), outbox: latest, receipt, created: false };
         }
-        throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_STATE_CONFLICT', 'Core Application 命令已有非同一 accepted operation 回执，拒绝重复执行业务 mutation。', {
+        throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_STATE_CONFLICT', 'Core Application 命令已有非同一 accepted operation 回执，拒绝重复执行业务 mutation。', {
           commandId: envelope.commandId,
           outboxId: latest.id,
         });
       }
       const operationOwner = this.receiptByOperationIdentity(operationIdentity);
       if (operationOwner) {
-        throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_IDEMPOTENCY_CONFLICT', 'Core operationIdentity 已绑定另一 Command，拒绝重复执行业务 mutation。', {
+        throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_IDEMPOTENCY_CONFLICT', 'Core operationIdentity 已绑定另一 Command，拒绝重复执行业务 mutation。', {
           commandId: envelope.commandId,
           existingCommandId: operationOwner.commandId,
           operationIdentity,
@@ -477,10 +477,10 @@ export class CommandDeliveryRepository {
     const resourceId = boundedIdentity(input.resourceId, 'resourceId');
     const externalOperationId = boundedOptionalIdentity(input.externalOperationId, 'externalOperationId');
     if (destinationKind === 'external_operation' ? !externalOperationId : externalOperationId !== null) {
-      throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_INVALID_ARGUMENT', '只有 external_operation 必须且只能携带稳定 externalOperationId。', { destinationKind });
+      throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_INVALID_ARGUMENT', '只有 external_operation 必须且只能携带稳定 externalOperationId。', { destinationKind });
     }
     if (destinationKind === 'core_application') {
-      throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_INVALID_ARGUMENT', 'core_application 必须通过 executeCoreApplication 原子接纳，不能停留在 prepared。', { destinationKind });
+      throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_INVALID_ARGUMENT', 'core_application 必须通过 executeCoreApplication 原子接纳，不能停留在 prepared。', { destinationKind });
     }
     const occurredAt = validTimestamp(input.occurredAt, 'occurredAt');
     const envelopeJson = canonicalJson(envelope);
@@ -490,7 +490,7 @@ export class CommandDeliveryRepository {
     if (destinationKind === 'external_operation' && externalOperationId) {
       const operationOwner = this.outboxByExternalOperation(destinationId, externalOperationId);
       if (operationOwner && operationOwner.commandId !== envelope.commandId) {
-        throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_IDEMPOTENCY_CONFLICT', 'External operation identity 已绑定另一 Command，禁止二次写出。', {
+        throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_IDEMPOTENCY_CONFLICT', 'External operation identity 已绑定另一 Command，禁止二次写出。', {
           commandId: envelope.commandId,
           existingCommandId: operationOwner.commandId,
           destinationId,
@@ -511,7 +511,7 @@ export class CommandDeliveryRepository {
       throw this.replayBlocked(latest, 'Provider 写出后结果未知或已接纳，禁止自动创建新的派发尝试。');
     }
     if (latest && latest.outcome !== 'failed_before_write' && latest.outcome !== 'explicitly_rejected') {
-      throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_STATE_CONFLICT', '命令最新派发尝试没有可证明安全的重试结论。', {
+      throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_STATE_CONFLICT', '命令最新派发尝试没有可证明安全的重试结论。', {
         commandId: envelope.commandId,
         outboxId: latest.id,
         outcome: latest.outcome,
@@ -543,13 +543,13 @@ export class CommandDeliveryRepository {
     const occurredAt = validTimestamp(input.occurredAt, 'occurredAt');
     const outbox = this.requireOutbox(boundedIdentity(input.outboxId, 'outboxId'));
     if (outbox.destinationKind === 'core_application') {
-      throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_STATE_CONFLICT', 'core_application 没有外部写出阶段，必须在同一事务直接形成 accepted 回执。', { outboxId: outbox.id });
+      throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_STATE_CONFLICT', 'core_application 没有外部写出阶段，必须在同一事务直接形成 accepted 回执。', { outboxId: outbox.id });
     }
     if (outbox.state === 'provider_write_started') return outbox;
     if (outbox.state === 'resolved') {
       const message = '已收口的派发尝试不能重新标记为 Provider 写出。';
       if (outbox.outcome === 'outcome_unknown_after_write' || outbox.outcome === 'accepted') throw this.replayBlocked(outbox, message, { outboxId: outbox.id, outcome: outbox.outcome });
-      throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_STATE_CONFLICT', message, { outboxId: outbox.id, outcome: outbox.outcome });
+      throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_STATE_CONFLICT', message, { outboxId: outbox.id, outcome: outbox.outcome });
     }
     assertDomainStateTransition(commandDeliveryAttemptStateMachine, 'prepared', 'provider_write_started');
     this.db.execute(
@@ -585,7 +585,7 @@ export class CommandDeliveryRepository {
     const occurredAt = validTimestamp(input.occurredAt, 'occurredAt');
     const evidenceJson = canonicalJson(input.evidence);
     if (Buffer.byteLength(evidenceJson, 'utf8') > 1024 * 1024) {
-      throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_INVALID_ARGUMENT', 'Provider 回执证据超过 1 MiB，必须改存 ArtifactRef。', { outboxId: outbox.id });
+      throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_INVALID_ARGUMENT', 'Provider 回执证据超过 1 MiB，必须改存 ArtifactRef。', { outboxId: outbox.id });
     }
     const evidenceSha256 = sha256(evidenceJson);
     const existing = this.receiptByOutbox(outbox.id);
@@ -603,7 +603,7 @@ export class CommandDeliveryRepository {
         return existing;
       }
       if (!reconcilingUnknown) {
-        throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_RECEIPT_CONFLICT', '同一派发尝试已经存在不同的不可变回执。', {
+        throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_RECEIPT_CONFLICT', '同一派发尝试已经存在不同的不可变回执。', {
           outboxId: outbox.id,
           existingOutcome: existing.outcome,
           attemptedOutcome: outcome,
@@ -611,7 +611,7 @@ export class CommandDeliveryRepository {
       }
     }
     if (outbox.state === 'resolved' && !reconcilingUnknown) {
-      throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_RECEIPT_CONFLICT', '派发尝试已收口但缺少可核对的同一回执。', { outboxId: outbox.id, outcome: outbox.outcome });
+      throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_RECEIPT_CONFLICT', '派发尝试已收口但缺少可核对的同一回执。', { outboxId: outbox.id, outcome: outbox.outcome });
     }
     const fromState = reconcilingUnknown ? 'outcome_unknown_after_write' : outbox.state === 'prepared' ? 'prepared' : 'provider_write_started';
     assertDomainStateTransition(commandDeliveryAttemptStateMachine, fromState, outcome);
@@ -623,22 +623,22 @@ export class CommandDeliveryRepository {
     if (outcome === 'accepted') {
       if (outbox.destinationKind === 'provider_runtime') {
         if (!nativeSessionId || nativeTurnId || operationIdentity) {
-          throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_INVALID_ARGUMENT', 'Provider Runtime 已接纳回执必须携带新 generation 的 nativeSessionId，且不能伪装为 nativeTurnId。', { outboxId: outbox.id });
+          throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_INVALID_ARGUMENT', 'Provider Runtime 已接纳回执必须携带新 generation 的 nativeSessionId，且不能伪装为 nativeTurnId。', { outboxId: outbox.id });
         }
       } else if (outbox.destinationKind === 'provider_session') {
-        if (!nativeSessionId || nativeTurnId || operationIdentity) throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_INVALID_ARGUMENT', 'Provider session 已接纳回执必须只携带真实 nativeSessionId。', { outboxId: outbox.id });
+        if (!nativeSessionId || nativeTurnId || operationIdentity) throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_INVALID_ARGUMENT', 'Provider session 已接纳回执必须只携带真实 nativeSessionId。', { outboxId: outbox.id });
       } else if (outbox.destinationKind === 'provider_turn') {
         if (!nativeSessionId || !nativeTurnId || operationIdentity)
-          throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_INVALID_ARGUMENT', 'Provider turn 已接纳回执必须携带真实 nativeSessionId 与 native run/turn 身份。', { outboxId: outbox.id });
+          throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_INVALID_ARGUMENT', 'Provider turn 已接纳回执必须携带真实 nativeSessionId 与 native run/turn 身份。', { outboxId: outbox.id });
       } else if (outbox.destinationKind === 'core_application') {
         if (!operationIdentity || nativeSessionId || nativeTurnId) {
-          throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_INVALID_ARGUMENT', 'Core Application 已接纳回执必须只携带稳定 operationIdentity。', { outboxId: outbox.id });
+          throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_INVALID_ARGUMENT', 'Core Application 已接纳回执必须只携带稳定 operationIdentity。', { outboxId: outbox.id });
         }
       } else if (!outbox.externalOperationId || operationIdentity || nativeSessionId || nativeTurnId) {
-        throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_INVALID_ARGUMENT', 'External operation 已接纳回执必须由 Outbox 的稳定 externalOperationId 证明，不能伪装 Provider/Core 身份。', { outboxId: outbox.id });
+        throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_INVALID_ARGUMENT', 'External operation 已接纳回执必须由 Outbox 的稳定 externalOperationId 证明，不能伪装 Provider/Core 身份。', { outboxId: outbox.id });
       }
     } else if (operationIdentity) {
-      throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_INVALID_ARGUMENT', '只有 core_application accepted 回执可以携带 operationIdentity。', { outboxId: outbox.id });
+      throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_INVALID_ARGUMENT', '只有 core_application accepted 回执可以携带 operationIdentity。', { outboxId: outbox.id });
     }
     const autoRetryPermitted = outcome === 'failed_before_write' || outcome === 'explicitly_rejected';
     const sequence = (existing?.sequence ?? 0) + 1;
@@ -709,7 +709,7 @@ export class CommandDeliveryRepository {
 
   listRecoveryRequired(limit = 100): CommandDeliverySnapshot[] {
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1_000) {
-      throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_INVALID_ARGUMENT', '恢复扫描 limit 必须是 1 到 1000 的安全整数。', { limit });
+      throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_INVALID_ARGUMENT', '恢复扫描 limit 必须是 1 到 1000 的安全整数。', { limit });
     }
     return this.db
       .select<{ command_id: string }>(
@@ -730,7 +730,7 @@ export class CommandDeliveryRepository {
     const normalizedDestinationId = boundedIdentity(destinationId, 'destinationId');
     const normalizedAfterCommandId = afterCommandId === null ? null : boundedIdentity(afterCommandId, 'afterCommandId');
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1_000) {
-      throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_INVALID_ARGUMENT', 'prepared 外部操作扫描 limit 必须是 1 到 1000 的安全整数。', { limit });
+      throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_INVALID_ARGUMENT', 'prepared 外部操作扫描 limit 必须是 1 到 1000 的安全整数。', { limit });
     }
     return this.db
       .select<{ command_id: string }>(
@@ -788,7 +788,7 @@ export class CommandDeliveryRepository {
     const existing = byIdentity ?? byIdempotency;
     if (existing) {
       if (existing.command_id !== envelope.commandId || existing.envelope_sha256 !== envelopeSha256 || existing.request_sha256 !== requestSha256) {
-        throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_IDEMPOTENCY_CONFLICT', 'Command ID 或 scope 幂等键已经绑定不同请求。', {
+        throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_IDEMPOTENCY_CONFLICT', 'Command ID 或 scope 幂等键已经绑定不同请求。', {
           commandId: envelope.commandId,
           existingCommandId: existing.command_id,
           scopeKind: envelope.scope.kind,
@@ -846,7 +846,7 @@ export class CommandDeliveryRepository {
       outcome: outbox.outcome,
       receipt: receipt ?? null,
     });
-    return new CommandDeliveryStoreError('ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED', message, details, commandDelivery ? { message: '', commandDelivery } : undefined);
+    return new CommandDeliveryStoreError('ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED', message, details, commandDelivery ? { message: '', commandDelivery } : undefined);
   }
 
   private receiptByOutbox(outboxId: string): CommandDeliveryReceiptRecord | undefined {
@@ -876,19 +876,19 @@ export class CommandDeliveryRepository {
 
   private requireInbox(commandId: string): CommandInboxRecord {
     const row = this.db.get<CommandInboxRow>(`SELECT * FROM command_inbox WHERE command_id = ?`, [commandId]);
-    if (!row) throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_NOT_FOUND', 'Command Inbox 记录不存在。', { commandId });
+    if (!row) throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_NOT_FOUND', 'Command Inbox 记录不存在。', { commandId });
     return mapInbox(row);
   }
 
   private requireOutbox(outboxId: string): CommandOutboxRecord {
     const row = this.db.get<CommandOutboxRow>(`SELECT * FROM command_outbox WHERE id = ?`, [outboxId]);
-    if (!row) throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_NOT_FOUND', 'Command Outbox 记录不存在。', { outboxId });
+    if (!row) throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_NOT_FOUND', 'Command Outbox 记录不存在。', { outboxId });
     return mapOutbox(row);
   }
 
   private requireReceipt(receiptId: string): CommandDeliveryReceiptRecord {
     const row = this.db.get<CommandDeliveryReceiptRow>(`SELECT * FROM command_delivery_receipts WHERE id = ?`, [receiptId]);
-    if (!row) throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_NOT_FOUND', 'Command Provider 回执不存在。', { receiptId });
+    if (!row) throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_NOT_FOUND', 'Command Provider 回执不存在。', { receiptId });
     return mapReceipt(row);
   }
 }
@@ -953,7 +953,7 @@ function mapReceipt(row: CommandDeliveryReceiptRow): CommandDeliveryReceiptRecor
 
 function assertSameDeliveryIdentity(outbox: CommandOutboxRecord, destinationKind: CommandDeliveryDestinationKind, destinationId: string, resourceId: string, externalOperationId: string | null): void {
   if (outbox.destinationKind === destinationKind && outbox.destinationId === destinationId && outbox.resourceId === resourceId && outbox.externalOperationId === externalOperationId) return;
-  throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_IDEMPOTENCY_CONFLICT', '活动 Outbox 已绑定不同的目的地或资源身份。', {
+  throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_IDEMPOTENCY_CONFLICT', '活动 Outbox 已绑定不同的目的地或资源身份。', {
     outboxId: outbox.id,
     commandId: outbox.commandId,
   });
@@ -961,23 +961,23 @@ function assertSameDeliveryIdentity(outbox: CommandOutboxRecord, destinationKind
 
 function validDestinationKind(value: unknown): CommandDeliveryDestinationKind {
   if (value === 'provider_turn' || value === 'provider_session' || value === 'provider_runtime' || value === 'core_application' || value === 'external_operation') return value;
-  throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_INVALID_ARGUMENT', 'destinationKind 必须是已治理命令目的地之一。', { destinationKind: typeof value === 'string' ? value : null });
+  throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_INVALID_ARGUMENT', 'destinationKind 必须是已治理命令目的地之一。', { destinationKind: typeof value === 'string' ? value : null });
 }
 
 function validOutcome(value: unknown): CommandDeliveryOutcome {
   if (typeof value === 'string' && commandDeliveryOutcomes.includes(value as CommandDeliveryOutcome)) return value as CommandDeliveryOutcome;
-  throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_INVALID_ARGUMENT', 'Provider 派发结果不在允许的四态集合中。', { outcome: typeof value === 'string' ? value : null });
+  throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_INVALID_ARGUMENT', 'Provider 派发结果不在允许的四态集合中。', { outcome: typeof value === 'string' ? value : null });
 }
 
 function validSha256(value: unknown, field: string): string {
   if (typeof value === 'string' && /^[0-9a-f]{64}$/u.test(value)) return value;
   if (typeof value === 'string' && /^sha256:[0-9a-f]{64}$/u.test(value)) return value.slice('sha256:'.length);
-  throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_INVALID_ARGUMENT', `${field} 必须是小写 SHA-256。`, { field });
+  throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_INVALID_ARGUMENT', `${field} 必须是小写 SHA-256。`, { field });
 }
 
 function boundedIdentity(value: unknown, field: string): string {
   if (typeof value !== 'string' || value.trim() !== value || value.length < 1 || value.length > 512 || Array.from(value).some(isControlCharacter)) {
-    throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_INVALID_ARGUMENT', `${field} 不是有效的稳定身份。`, { field });
+    throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_INVALID_ARGUMENT', `${field} 不是有效的稳定身份。`, { field });
   }
   return value;
 }
@@ -994,25 +994,25 @@ function boundedOptionalIdentity(value: unknown, field: string): string | null {
 
 function validTimestamp(value: unknown, field: string): string {
   const timestamp = boundedIdentity(value, field);
-  if (Number.isNaN(Date.parse(timestamp))) throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_INVALID_ARGUMENT', `${field} 必须是有效时间。`, { field });
+  if (Number.isNaN(Date.parse(timestamp))) throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_INVALID_ARGUMENT', `${field} 必须是有效时间。`, { field });
   return timestamp;
 }
 
 function canonicalJson(value: unknown): string {
   const encoded = JSON.stringify(canonicalValue(value, new Set(), 0));
-  if (encoded === undefined) throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_INVALID_ARGUMENT', '命令或回执证据不是可持久化 JSON。');
+  if (encoded === undefined) throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_INVALID_ARGUMENT', '命令或回执证据不是可持久化 JSON。');
   return encoded;
 }
 
 function canonicalValue(value: unknown, stack: Set<object>, depth: number): unknown {
-  if (depth > 32) throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_INVALID_ARGUMENT', '命令或回执证据超过最大嵌套深度。');
+  if (depth > 32) throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_INVALID_ARGUMENT', '命令或回执证据超过最大嵌套深度。');
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
   if (typeof value === 'number') {
-    if (!Number.isFinite(value)) throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_INVALID_ARGUMENT', '命令或回执证据包含非有限数字。');
+    if (!Number.isFinite(value)) throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_INVALID_ARGUMENT', '命令或回执证据包含非有限数字。');
     return value;
   }
   if (Array.isArray(value)) {
-    if (stack.has(value)) throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_INVALID_ARGUMENT', '命令或回执证据包含循环引用。');
+    if (stack.has(value)) throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_INVALID_ARGUMENT', '命令或回执证据包含循环引用。');
     stack.add(value);
     try {
       return value.map((entry) => (entry === undefined ? null : canonicalValue(entry, stack, depth + 1)));
@@ -1022,8 +1022,8 @@ function canonicalValue(value: unknown, stack: Set<object>, depth: number): unkn
   }
   if (typeof value === 'object') {
     const prototype = Object.getPrototypeOf(value);
-    if (prototype !== Object.prototype && prototype !== null) throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_INVALID_ARGUMENT', '命令或回执证据包含非普通对象。');
-    if (stack.has(value)) throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_INVALID_ARGUMENT', '命令或回执证据包含循环引用。');
+    if (prototype !== Object.prototype && prototype !== null) throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_INVALID_ARGUMENT', '命令或回执证据包含非普通对象。');
+    if (stack.has(value)) throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_INVALID_ARGUMENT', '命令或回执证据包含循环引用。');
     stack.add(value);
     const result: Record<string, unknown> = {};
     try {
@@ -1031,7 +1031,7 @@ function canonicalValue(value: unknown, stack: Set<object>, depth: number): unkn
         const candidate = (value as Record<string, unknown>)[key];
         if (candidate === undefined) continue;
         if (typeof candidate === 'function' || typeof candidate === 'symbol' || typeof candidate === 'bigint') {
-          throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_INVALID_ARGUMENT', '命令或回执证据包含非 JSON 字段。', { field: key });
+          throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_INVALID_ARGUMENT', '命令或回执证据包含非 JSON 字段。', { field: key });
         }
         result[key] = canonicalValue(candidate, stack, depth + 1);
       }
@@ -1040,7 +1040,7 @@ function canonicalValue(value: unknown, stack: Set<object>, depth: number): unkn
     }
     return result;
   }
-  throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_INVALID_ARGUMENT', '命令或回执证据不是可持久化 JSON。');
+  throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_INVALID_ARGUMENT', '命令或回执证据不是可持久化 JSON。');
 }
 
 function sha256(value: string): string {
@@ -1055,11 +1055,11 @@ function stableReceiptId(outboxId: string, sequence: number): string {
   return `command_receipt_${createHash('sha256').update(`${outboxId}\0${sequence}`).digest('hex').slice(0, 32)}`;
 }
 
-function assertRequiredColumns(db: ZeusDatabasePort, table: string, columns: readonly string[]): void {
+function assertRequiredColumns(db: AstraDatabasePort, table: string, columns: readonly string[]): void {
   const present = new Set(db.select<{ name: string }>(`PRAGMA table_info(${table})`).map((column) => column.name));
   const missing = columns.filter((column) => !present.has(column));
   if (missing.length > 0) {
-    throw commandDeliveryError('ZEUS_COMMAND_DELIVERY_SCHEMA_CONFLICT', '命令派发表结构不完整，已拒绝猜测迁移。', { table, missingColumns: missing.join(',') });
+    throw commandDeliveryError('ASTRA_COMMAND_DELIVERY_SCHEMA_CONFLICT', '命令派发表结构不完整，已拒绝猜测迁移。', { table, missingColumns: missing.join(',') });
   }
 }
 

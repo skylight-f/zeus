@@ -132,7 +132,7 @@ async function installationToken(): Promise<string> {
   const payload = Buffer.from(JSON.stringify({ iat: now - 60, exp: now + 540, iss: process.env.GITHUB_APP_ID })).toString('base64url');
   const unsigned = `${header}.${payload}`;
   const jwt = `${unsigned}.${createSign('RSA-SHA256').update(unsigned).sign(process.env.GITHUB_APP_PRIVATE_KEY!, 'base64url')}`;
-  const result = await github(`/app/installations/${process.env.GITHUB_INSTALLATION_ID}/access_tokens`, jwt, { method: 'POST', body: JSON.stringify({ repositories: ['zeus'], permissions: { issues: 'write' } }) });
+  const result = await github(`/app/installations/${process.env.GITHUB_INSTALLATION_ID}/access_tokens`, jwt, { method: 'POST', body: JSON.stringify({ repositories: ['astra'], permissions: { issues: 'write' } }) });
   if (!result.ok) throw new Error(`GitHub token ${result.status}`);
   return ((await result.json()) as { token: string }).token;
 }
@@ -141,7 +141,7 @@ async function installationToken(): Promise<string> {
 function github(path: string, token: string, options: RequestInit = {}): Promise<Response> {
   return fetch(`https://api.github.com${path}`, {
     ...options,
-    headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'User-Agent': 'Zeus-Fault-Reports', 'X-GitHub-Api-Version': '2022-11-28' },
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'User-Agent': 'Astra-Fault-Reports', 'X-GitHub-Api-Version': '2022-11-28' },
     signal: AbortSignal.timeout(12000),
     redirect: 'error',
   }).catch((error: unknown) => {
@@ -162,7 +162,7 @@ async function reconcileIssue(context: FunctionContext, key: string, stored: Rep
   const query = encodeURIComponent(`repo:${repository} in:body "${stored.value.packet.reportId}"`);
   const response = await github(`/search/issues?q=${query}&per_page=10`, token);
   if (!response.ok) return receipt(stored.value);
-  const marker = `<!-- zeus-report:${stored.value.packet.reportId} -->`;
+  const marker = `<!-- astra-report:${stored.value.packet.reportId} -->`;
   // 搜索索引迟到时继续保留待确认状态，不能重新发送创建请求。
   const issue = ((await response.json()) as { items: Array<{ body: string; html_url: string }> }).items.find((item) => item.body?.includes(marker));
   if (issue) {
@@ -181,7 +181,7 @@ async function createIssue(context: FunctionContext, key: string, stored: Report
   const packet = stored.value.packet;
   const code = /^[A-Z][A-Z0-9_]{1,159}$/u.test(packet.code) ? packet.code : 'RUNTIME_ERROR';
   const operation = /^[\w.:-]{1,160}$/u.test(packet.operation) ? packet.operation : /^(GET|POST|PUT|PATCH|DELETE) /u.test(packet.operation) ? `HTTP_${packet.operation.split(' ')[0]}` : 'unknown';
-  const frames = [...packet.stack.matchAll(/zeus:\/\/dist\/[\w./-]+:\d+(?::\d+)?/gu)].slice(0, 12).map((match) => `at ${match[0]}`);
+  const frames = [...packet.stack.matchAll(/astra:\/\/dist\/[\w./-]+:\d+(?::\d+)?/gu)].slice(0, 12).map((match) => `at ${match[0]}`);
   const timeline = [...packet.events, ...(packet.diagnostics?.logs ?? [])]
     .sort((left, right) => left.timestamp.localeCompare(right.timestamp))
     .slice(-12)
@@ -199,19 +199,19 @@ async function createIssue(context: FunctionContext, key: string, stored: Report
   const diagnosticUrl = `https://oss.console.aliyun.com/bucket/oss-${region}/${bucket}/object?path=${encodeURIComponent(key)}`;
   const build = packet.diagnostics?.build;
   const issueBody = [
-    `<!-- zeus-report:${packet.reportId} -->`,
+    `<!-- astra-report:${packet.reportId} -->`,
     `### 故障摘要\n${describeUserFacingError({ code }, 'zh-CN').message}`,
     '',
     `- 报告 ID：\`${packet.reportId}\``,
     `- 时间：${packet.occurredAt}`,
     `- 错误码：\`${code}\``,
     `- 操作：\`${operation}\``,
-    `- Zeus：${packet.appVersion}`,
+    `- Astra：${packet.appVersion}`,
     `- 系统：${packet.platform} / ${packet.architecture} / ${packet.osVersion}`,
     `- 构建 SHA-256：\`${build?.sha256 && /^[a-f0-9]{64}$/u.test(build.sha256) ? build.sha256 : '未采集'}\``,
     '',
-    '### Zeus 调用位置',
-    frames.length ? ['```text', ...frames, '```'].join('\n') : '未提供可公开的 Zeus 调用位置。错误原文、堆栈及原因链见私有诊断。',
+    '### Astra 调用位置',
+    frames.length ? ['```text', ...frames, '```'].join('\n') : '未提供可公开的 Astra 调用位置。错误原文、堆栈及原因链见私有诊断。',
     '',
     '### 关联事件',
     timeline.length ? ['```text', ...timeline, '```'].join('\n') : '故障时间窗口内未采集到关联宿主事件。',
@@ -227,7 +227,7 @@ async function createIssue(context: FunctionContext, key: string, stored: Report
     ),
     '- 完整脱敏错误、原因链与运行诊断保留在私有包；公开页面不放对话正文、工作区文件或终端输出。',
   ].join('\n');
-  const response = await github(`/repos/${repository}/issues`, token, { method: 'POST', body: JSON.stringify({ title: `[Zeus 故障] ${code} · ${packet.appVersion}`.slice(0, 240), body: issueBody }) }).catch(async (error: unknown) => {
+  const response = await github(`/repos/${repository}/issues`, token, { method: 'POST', body: JSON.stringify({ title: `[Astra 故障] ${code} · ${packet.appVersion}`.slice(0, 240), body: issueBody }) }).catch(async (error: unknown) => {
     // 连接尚未建立的错误没有发送请求；其他超时仍保留待核对状态。
     if (error instanceof Error && /^GitHub network (ENOTFOUND|ECONNREFUSED|UND_ERR_CONNECT_TIMEOUT)$/u.test(error.message)) await appendReportState(context, key, claimed, { state: 'received' });
     throw error;

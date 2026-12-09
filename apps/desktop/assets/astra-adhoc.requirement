@@ -1,4 +1,4 @@
-// 生产 ad-hoc 包保持 Zeus 主 App 与其嵌套代码的稳定 designated requirement。
+// 生产 ad-hoc 包保持 Astra 主 App 与其嵌套代码的稳定 designated requirement。
 designated => (
   (
     info [CFBundlePackageType] = "APPL"

@@ -6,7 +6,7 @@ import { useMemoryFeatureController } from './useMemoryFeatureController.js';
 import { formatVisibleApplicationError, VisibleApplicationError } from '../../ui/ApplicationErrorDialog.js';
 import { ModalPortal } from '../../ui/ModalPortal.js';
 import { Button } from '../../ui/Button.js';
-import { ZeusSelect } from '../../ZeusSelect.js';
+import { AstraSelect } from '../../AstraSelect.js';
 import { SettingsSaveStatus } from '../../settings/useSettingsAutosave.js';
 import './memorySettingsPane.css';
 
@@ -125,7 +125,7 @@ export function MemorySettingsPane(props: {
             {zh ? '项目' : 'Project'}
           </Button>
           {scopeKind === 'project' ? (
-            <ZeusSelect
+            <AstraSelect
               size="regular"
               className="memory-project-select"
               ariaLabel={zh ? '选择记忆项目' : 'Choose memory project'}
@@ -142,7 +142,7 @@ export function MemorySettingsPane(props: {
 
       <MotionPresence>
         {editor ? (
-          <ModalPortal rootClassName="zeus-shell settings-editor-portal" dismissDisabled={busy} onDismiss={() => setEditor(null)} role="dialog" aria-labelledby="memory-editor-title">
+          <ModalPortal rootClassName="astra-shell settings-editor-portal" dismissDisabled={busy} onDismiss={() => setEditor(null)} role="dialog" aria-labelledby="memory-editor-title">
             <div className="settings-reference-shell">
               <section className="settings-editor-dialog settings-content-column" data-modal-surface="dialog">
                 <header className="settings-page-heading">
@@ -329,7 +329,7 @@ function MemoryEditor(props: {
       </label>
       <label>
         <span>{zh ? '类型' : 'Kind'}</span>
-        <ZeusSelect
+        <AstraSelect
           size="regular"
           ariaLabel={zh ? '记忆类型' : 'Memory kind'}
           value={props.draft.candidateKind}
@@ -346,7 +346,7 @@ function MemoryEditor(props: {
       </label>
       <label>
         <span>{zh ? '影响' : 'Effect'}</span>
-        <ZeusSelect
+        <AstraSelect
           size="regular"
           ariaLabel={zh ? '记忆影响' : 'Memory effect'}
           value={props.draft.effect}
@@ -414,7 +414,7 @@ function emptyDraft(): MemoryDraft {
     effect: 'advisory',
     confidence: '1',
     reviewAfter: reviewDate.toISOString().slice(0, 10),
-    sourceReference: 'Zeus Memory 管理页用户明确输入',
+    sourceReference: 'Astra Memory 管理页用户明确输入',
     externalStateConfirmed: false,
   };
 }

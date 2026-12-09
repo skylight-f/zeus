@@ -1,18 +1,18 @@
-import { assistantMessageMetadata, classifyAssistantMessage } from '@zeus/shared';
-import type { CodexAppServerEvent, CodexThreadGoal } from '@zeus/ai-runtime';
-import { calculateCacheHitRate, codexUsageObservationIdentity, parseCanonicalRequestUserInputQuestions, type ConversationResource, type NativeTokenUsageSnapshot } from '@zeus/shared';
+import { assistantMessageMetadata, classifyAssistantMessage } from '@astra/shared';
+import type { CodexAppServerEvent, CodexThreadGoal } from '@astra/ai-runtime';
+import { calculateCacheHitRate, codexUsageObservationIdentity, parseCanonicalRequestUserInputQuestions, type ConversationResource, type NativeTokenUsageSnapshot } from '@astra/shared';
 import {
   isProviderBlockingTurnFailure,
   projectConversationTurnFailure,
   conversationModelRequestId,
-  type ZeusConversationGoalRecord,
-  type ZeusConversationItemRecord,
-  type ZeusConversationPlanActionRecord,
-  type ZeusConversationServerRequestRecord,
-  type ZeusConversationSubmissionRecord,
-  type ZeusConversationTurnRecord,
-  type ZeusConversationWithMessagesRecord,
-} from '@zeus/storage';
+  type AstraConversationGoalRecord,
+  type AstraConversationItemRecord,
+  type AstraConversationPlanActionRecord,
+  type AstraConversationServerRequestRecord,
+  type AstraConversationSubmissionRecord,
+  type AstraConversationTurnRecord,
+  type AstraConversationWithMessagesRecord,
+} from '@astra/storage';
 import { sanitizeConversationItemPayload } from './conversationResources.js';
 import { codexProviderEventIdentity, isCodexReadableItemTextDeltaEvent } from './codexProviderEventFlow.js';
 import { interruptedQueueSubmissions } from './codexNativeRunStateProjection.js';
@@ -74,28 +74,28 @@ export interface CodexProviderEventProjectionDependencies {
 
   clearAutoResolutionTimer(requestId: string): void;
 
-  contextFromConversation(conversation: ZeusConversationWithMessagesRecord): ConversationDispatchContext;
+  contextFromConversation(conversation: AstraConversationWithMessagesRecord): ConversationDispatchContext;
 
-  contextFromSubmission(submission: ZeusConversationSubmissionRecord): ConversationDispatchContext;
+  contextFromSubmission(submission: AstraConversationSubmissionRecord): ConversationDispatchContext;
 
   drainQueuedSubmissions(): Promise<void>;
 
   ensurePlanImplementationRequest(
     conversationId: string,
-    turn: ZeusConversationTurnRecord,
-    submission: ZeusConversationSubmissionRecord | undefined,
+    turn: AstraConversationTurnRecord,
+    submission: AstraConversationSubmissionRecord | undefined,
     timestamp: string,
-    recoveredPlanItem?: ZeusConversationItemRecord | null,
-  ): ZeusConversationPlanActionRecord | null;
+    recoveredPlanItem?: AstraConversationItemRecord | null,
+  ): AstraConversationPlanActionRecord | null;
 
   executeTurnCommand: NativeTurnCommandExecutor;
 
   failInvalidInteractionAuthority(input: {
-    conversation: ZeusConversationWithMessagesRecord;
+    conversation: AstraConversationWithMessagesRecord;
     threadId: string;
     providerTurnId: string | null;
-    turn: ZeusConversationTurnRecord | undefined;
-    request: Pick<ZeusConversationServerRequestRecord, 'id' | 'status' | 'createdAt' | 'transportGenerationId'>;
+    turn: AstraConversationTurnRecord | undefined;
+    request: Pick<AstraConversationServerRequestRecord, 'id' | 'status' | 'createdAt' | 'transportGenerationId'>;
     error: Record<string, unknown>;
     timestamp: string;
   }): Promise<Record<string, unknown>>;
@@ -108,7 +108,7 @@ export interface CodexProviderEventProjectionDependencies {
   markScheduledPersistDirty(): void;
 
   persistProviderUserMessage(
-    conversation: ZeusConversationWithMessagesRecord,
+    conversation: AstraConversationWithMessagesRecord,
     itemPayload: Record<string, unknown>,
     projection: NativeUserMessageProjection,
     providerTurnId: string,
@@ -117,9 +117,9 @@ export interface CodexProviderEventProjectionDependencies {
     createdAt: string,
   ): string | null;
 
-  persistProviderReportedServiceTierDowngrade(conversationId: string, submission: ZeusConversationSubmissionRecord, context: ConversationDispatchContext, actualServiceTier: string | null): void;
+  persistProviderReportedServiceTierDowngrade(conversationId: string, submission: AstraConversationSubmissionRecord, context: ConversationDispatchContext, actualServiceTier: string | null): void;
 
-  projectGoal(conversationId: string, goal: CodexThreadGoal, providerTurnId: string | null, occurredAt: string): ZeusConversationGoalRecord;
+  projectGoal(conversationId: string, goal: CodexThreadGoal, providerTurnId: string | null, occurredAt: string): AstraConversationGoalRecord;
 
   projectProcessItem(input: {
     conversationId: string;
@@ -134,8 +134,8 @@ export interface CodexProviderEventProjectionDependencies {
   }): void;
 
   projectProviderUserMessage(
-    conversation: ZeusConversationWithMessagesRecord,
-    turn: ZeusConversationTurnRecord,
+    conversation: AstraConversationWithMessagesRecord,
+    turn: AstraConversationTurnRecord,
     itemPayload: Record<string, unknown>,
     providerContent: string,
     providerItemId: string,
@@ -143,23 +143,23 @@ export interface CodexProviderEventProjectionDependencies {
   ): NativeUserMessageProjection | null;
 
   reconcileTerminalTurnSubmissions(
-    conversation: ZeusConversationWithMessagesRecord,
-    turn: ZeusConversationTurnRecord,
+    conversation: AstraConversationWithMessagesRecord,
+    turn: AstraConversationTurnRecord,
     timestamp: string,
     failure?: unknown,
   ): {
-    primarySubmission: ZeusConversationSubmissionRecord | undefined;
-    recoveryRequired: ZeusConversationSubmissionRecord[];
+    primarySubmission: AstraConversationSubmissionRecord | undefined;
+    recoveryRequired: AstraConversationSubmissionRecord[];
     reconciledCount: number;
   };
 
   recoverExternalRequestUserInputAnswer(
-    conversation: ZeusConversationWithMessagesRecord,
-    request: ZeusConversationServerRequestRecord,
+    conversation: AstraConversationWithMessagesRecord,
+    request: AstraConversationServerRequestRecord,
     resolvedAt: string,
-  ): Promise<{ request: ZeusConversationServerRequestRecord; recovery: CodexRolloutRequestUserInputRecovery }>;
+  ): Promise<{ request: AstraConversationServerRequestRecord; recovery: CodexRolloutRequestUserInputRecovery }>;
 
-  recoverExternallyResolvedRequestUserInputAnswers(conversation: ZeusConversationWithMessagesRecord, providerTurnId?: string): Promise<number>;
+  recoverExternallyResolvedRequestUserInputAnswers(conversation: AstraConversationWithMessagesRecord, providerTurnId?: string): Promise<number>;
 
   /** 回复流断开后只读核对 Provider 权威状态，不自动重放原轮次。 */
   recoverProviderStreamFailure(conversationId: string, providerThreadId: string, providerTurnId: string): void;
@@ -176,15 +176,15 @@ export interface CodexProviderEventProjectionDependencies {
 
   respondToRequest(input: RespondNativeRequestInput): Promise<NativeAcceptedOperation>;
 
-  scheduleAutoResolution(request: ZeusConversationServerRequestRecord): void;
+  scheduleAutoResolution(request: AstraConversationServerRequestRecord): void;
 
   scheduleExternalAnswerRecovery(conversationId: string, requestId: string, attempt?: number): void;
 
   schedulePersist(): void;
 
-  submissionPresentation(conversationId: string, turn: ZeusConversationTurnRecord, itemPayload: Record<string, unknown>): Record<string, unknown>;
+  submissionPresentation(conversationId: string, turn: AstraConversationTurnRecord, itemPayload: Record<string, unknown>): Record<string, unknown>;
 
-  syncItemResources(conversation: ZeusConversationWithMessagesRecord, turn: ZeusConversationTurnRecord, item: ZeusConversationItemRecord, payload: Record<string, unknown>, text: string, timestamp: string): ConversationResource[];
+  syncItemResources(conversation: AstraConversationWithMessagesRecord, turn: AstraConversationTurnRecord, item: AstraConversationItemRecord, payload: Record<string, unknown>, text: string, timestamp: string): ConversationResource[];
 }
 
 export async function projectCodexProviderEvent(dependencies: CodexProviderEventProjectionDependencies, event: CodexAppServerEvent, receiptEvents: readonly CodexAppServerEvent[] = [event]): Promise<void> {
@@ -334,7 +334,7 @@ export async function projectCodexProviderEvent(dependencies: CodexProviderEvent
   let drainAfterTurn = false;
   let queueChangedAfterTurn = false;
   let sessionMetricsChanged = false;
-  let createdPlanImplementationRequest: ZeusConversationPlanActionRecord | null = null;
+  let createdPlanImplementationRequest: AstraConversationPlanActionRecord | null = null;
   /** 当前事件需要在耐久失败记录发布后启动的只读连接恢复。 */
   let providerStreamRecovery: { conversationId: string; providerThreadId: string; providerTurnId: string } | null = null;
 
@@ -385,7 +385,7 @@ export async function projectCodexProviderEvent(dependencies: CodexProviderEvent
       });
   } else if (event.method === 'serverRequest/resolved') {
     const providerRequestId = typeof params.requestId === 'string' || typeof params.requestId === 'number' ? params.requestId : null;
-    if (providerRequestId === null) throw coordinatorError('ZEUS_NATIVE_PROVIDER_EVENT_INVALID', 'Codex serverRequest/resolved omitted requestId.');
+    if (providerRequestId === null) throw coordinatorError('ASTRA_NATIVE_PROVIDER_EVENT_INVALID', 'Codex serverRequest/resolved omitted requestId.');
     const request = options.requests.getByProvider(event.generationId, providerRequestId);
     if (request?.status === 'pending') {
       const durableConversation = options.conversations.getById(request.conversationId);
@@ -457,7 +457,7 @@ export async function projectCodexProviderEvent(dependencies: CodexProviderEvent
           turn,
           request,
           error: {
-            error: 'ZEUS_CODEX_SERVER_REQUEST_IDENTITY_CONFLICT',
+            error: 'ASTRA_CODEX_SERVER_REQUEST_IDENTITY_CONFLICT',
             message: 'The provider reused one generation-scoped request identity with conflicting method or payload authority.',
             recoveryRequired: false,
             generationId: event.generationId,
@@ -708,7 +708,7 @@ export async function projectCodexProviderEvent(dependencies: CodexProviderEvent
       runStates.set(conversation.id, { type: 'paused', reason: 'recovery_required' });
     } else if (interrupted) {
       const interruptedQueue = interruptedQueueSubmissions(submissions);
-      for (const queued of interruptedQueue.filter((entry: ZeusConversationSubmissionRecord) => entry.status === 'queued')) options.submissions.updateStatus(queued.id, 'paused', { pausedReason: 'interrupted' });
+      for (const queued of interruptedQueue.filter((entry: AstraConversationSubmissionRecord) => entry.status === 'queued')) options.submissions.updateStatus(queued.id, 'paused', { pausedReason: 'interrupted' });
       const hasInterruptedQueue = interruptedQueue.length > 0;
       runStates.set(conversation.id, hasInterruptedQueue ? { type: 'paused', reason: 'interrupted' } : { type: 'idle' });
     } else {
@@ -1325,7 +1325,7 @@ export async function projectCodexProviderEvent(dependencies: CodexProviderEvent
     }
     const settings = options.conversations.getProviderSettingsSnapshot(conversation.id);
     const model = typeof params.model === 'string' ? params.model : (context?.model ?? settings?.model ?? conversation.providerModel);
-    if (!model) throw coordinatorError('ZEUS_NATIVE_PROVIDER_EVENT_INVALID', 'Raw response event cannot resolve its model.');
+    if (!model) throw coordinatorError('ASTRA_NATIVE_PROVIDER_EVENT_INVALID', 'Raw response event cannot resolve its model.');
     const usage = isRecord(params.usage) ? tokenUsageBreakdown(params.usage) : null;
     /** 原始响应按真实请求身份固定费用，后续累计通知不能重定价。 */
     const requestEstimate =
@@ -1415,7 +1415,7 @@ export async function projectCodexProviderEvent(dependencies: CodexProviderEvent
     const eventServiceTier = Object.prototype.hasOwnProperty.call(tokenUsage, 'serviceTier') && (tokenUsage.serviceTier === null || typeof tokenUsage.serviceTier === 'string') ? tokenUsage.serviceTier : undefined;
     const actualServiceTier = eventServiceTier !== undefined ? eventServiceTier : settings && Object.prototype.hasOwnProperty.call(settings, 'serviceTier') ? (settings.serviceTier ?? null) : (context?.serviceTier ?? null);
     const model = typeof tokenUsage.model === 'string' ? tokenUsage.model : (context?.model ?? settings?.model ?? conversation.providerModel);
-    if (!model) throw coordinatorError('ZEUS_NATIVE_PROVIDER_EVENT_INVALID', 'Token usage event cannot resolve its model.');
+    if (!model) throw coordinatorError('ASTRA_NATIVE_PROVIDER_EVENT_INVALID', 'Token usage event cannot resolve its model.');
     const modelContextWindow = tokenUsage.modelContextWindow === null || tokenUsage.modelContextWindow === undefined ? null : requireNumber(tokenUsage.modelContextWindow, 'modelContextWindow');
     /** 用原生线程和累计进度固化身份，容量通知和事件重放不能再产生新费用。 */
     const observationId = codexUsageObservationIdentity(requireString(threadId, 'provider thread id'), providerTurnId, total);
@@ -1477,7 +1477,7 @@ export async function projectCodexProviderEvent(dependencies: CodexProviderEvent
       const recordedRequests = options.execution.listModelRequestsForTurn(conversation.id, turn.id);
       // 用最近的模型产物划分请求边界；同轮曾经压缩不代表后续正常回答也是压缩。
       const turnModelItems = options.providerItems.listByConversation(conversation.id).filter((item) => item.turnId === turn.id && item.itemType !== 'userMessage');
-      const latestModelItem = turnModelItems.reduce<ZeusConversationItemRecord | undefined>((latest, item) => (!latest || item.updatedAt > latest.updatedAt ? item : latest), undefined);
+      const latestModelItem = turnModelItems.reduce<AstraConversationItemRecord | undefined>((latest, item) => (!latest || item.updatedAt > latest.updatedAt ? item : latest), undefined);
       const contextCompactionRequest = turnModelItems.some((item) => item.itemType === 'contextCompaction' && item.status === 'in_progress') || latestModelItem?.itemType === 'contextCompaction';
       /** 复用两类事件已经对齐的内部请求身份。 */
       const observationIdentity = `codex-request:${threadId}:${canonicalRequestId}`;
@@ -1576,7 +1576,7 @@ export async function projectCodexProviderEvent(dependencies: CodexProviderEvent
           turn,
           request,
           error: {
-            error: 'ZEUS_CODEX_REQUEST_USER_INPUT_ENVELOPE_INVALID',
+            error: 'ASTRA_CODEX_REQUEST_USER_INPUT_ENVELOPE_INVALID',
             message: canonicalRui.message,
             recoveryRequired: false,
             generationId: event.generationId,
@@ -1587,7 +1587,7 @@ export async function projectCodexProviderEvent(dependencies: CodexProviderEvent
         broadcast = { type: 'conversation.native.error', payload: { conversationId: conversation.id, providerThreadId: threadId, providerTurnId, ...recoveryError } };
       } else if (!options.manager.hasGeneration(event.generationId)) {
         const recoveryError = {
-          error: 'ZEUS_CODEX_REQUEST_GENERATION_STALE',
+          error: 'ASTRA_CODEX_REQUEST_GENERATION_STALE',
           message: 'The provider request arrived from a retired app-server generation and cannot become interaction authority.',
           recoveryRequired: true,
           requestGenerationId: event.generationId,
@@ -1611,7 +1611,7 @@ export async function projectCodexProviderEvent(dependencies: CodexProviderEvent
           });
         } else if (request.containsSecret) {
           const recoveryError: Record<string, unknown> = {
-            error: 'ZEUS_CODEX_SECRET_REQUEST_REPLAY_UNAVAILABLE',
+            error: 'ASTRA_CODEX_SECRET_REQUEST_REPLAY_UNAVAILABLE',
             message: 'A resolved secret request was delivered again, but its redacted answer cannot be replayed safely.',
             recoveryRequired: true,
             generationId: event.generationId,
@@ -1687,7 +1687,7 @@ export async function projectCodexProviderEvent(dependencies: CodexProviderEvent
                 candidate.providerTurnId === providerTurnId &&
                 candidate.status === 'paused' &&
                 candidate.pausedReason === 'recovery_required' &&
-                parseJsonRecord(candidate.errorJson ?? '{}').code === 'ZEUS_PROVIDER_INTERACTION_AUTHORITY_MISSING',
+                parseJsonRecord(candidate.errorJson ?? '{}').code === 'ASTRA_PROVIDER_INTERACTION_AUTHORITY_MISSING',
             );
           if (pausedSubmission) options.submissions.updateStatus(pausedSubmission.id, 'active', { providerTurnId, updatedAt: event.receivedAt });
           options.execution.resolveWarning(conversation.id, 'provider_interaction_authority_missing', event.receivedAt);

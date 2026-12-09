@@ -1,12 +1,12 @@
-import { isManagedAgentKind, type ManagedAgentKind } from '@zeus/ai-runtime';
+import { isManagedAgentKind, type ManagedAgentKind } from '@astra/ai-runtime';
 import { normalizeWorkManagementTaskAttachments } from './workManagementTaskInput.js';
-import { normalizeAutomationModelSettings } from '@zeus/shared';
+import { normalizeAutomationModelSettings } from '@astra/shared';
 import type { BrowserAutomationPort, BrowserAutomationToolCall, BrowserAutomationToolResult } from './browserAutomation.js';
 import { automationAgentContextFromRelation, type AutomationAgentContext } from './automationAgentDynamicTools.js';
 import { resolveGitDeliveryConflictWorkspace } from './gitDeliveryExecution.js';
-import { piSdkBinaryVersion } from '@zeus/ai-runtime';
+import { piSdkBinaryVersion } from '@astra/ai-runtime';
 import { resolveContextCapacityPolicy } from './contextCapacitySupport.js';
-import { assertContextCapacity, assertContextCapacitySupported, contextCapacityUnavailableReason } from '@zeus/shared';
+import { assertContextCapacity, assertContextCapacitySupported, contextCapacityUnavailableReason } from '@astra/shared';
 import { resolveConversationGitWorkspace } from './conversationGitWorkspace.js';
 import { prepareProjectConversationWorkspace } from './projectConversationWorkspace.js';
 import { localConversationPlaceholderTitle, localConversationTitle } from './nativeConversationTitle.js';
@@ -16,12 +16,12 @@ import { hasUnwrittenSubmissionEvidence } from './unboundConversationArchiveAppl
 import { restrictToolPermission } from './conversationToolPolicy.js';
 import type { ConversationSubagentSummary } from './codexSubagentQueryApplication.js';
 import { selectEmployeeMemories } from './employeeMemoryContext.js';
-import { LongTermMemoryRepository } from '@zeus/storage';
+import { LongTermMemoryRepository } from '@astra/storage';
 import { normalizeWorkSettings } from './taskWorkManagement.js';
-import { mergeEmployeeWorkSettings, type EmployeeWorkSettings } from '@zeus/shared';
-import { TaskWorkPlanningRepository } from '@zeus/storage';
-import { asyncMessageQuestions, formatAsyncQuestionAnswer, validateCanonicalRequestUserInputAnswers, type AsyncQuestionAnswer } from '@zeus/shared';
-import { userFacingErrorCause, type UserFacingErrorCause } from '@zeus/shared';
+import { mergeEmployeeWorkSettings, type EmployeeWorkSettings } from '@astra/shared';
+import { TaskWorkPlanningRepository } from '@astra/storage';
+import { asyncMessageQuestions, formatAsyncQuestionAnswer, validateCanonicalRequestUserInputAnswers, type AsyncQuestionAnswer } from '@astra/shared';
+import { userFacingErrorCause, type UserFacingErrorCause } from '@astra/shared';
 import type { ConversationSourceContextReader } from './conversationSourceContext.js';
 import {
   type AiRuntimeSession,
@@ -32,8 +32,8 @@ import {
   modelRef,
   piRuntimeWorkerProtocolVersion,
   runWithCodexRpcRetryContext,
-} from '@zeus/ai-runtime';
-import { getGitBranchHead, getGitRepositoryContext, readTaskIntegrationConflictPaths, type ProjectGitAction } from '@zeus/git-core';
+} from '@astra/ai-runtime';
+import { getGitBranchHead, getGitRepositoryContext, readTaskIntegrationConflictPaths, type ProjectGitAction } from '@astra/git-core';
 import {
   parseCanonicalRequestUserInputQuestions,
   renderTaskPushLayoutText,
@@ -44,7 +44,7 @@ import {
   type TaskPushPromptParentContext,
   type TaskPushPromptRelatedContext,
   type TaskPushSupplementalAttachment,
-} from '@zeus/shared';
+} from '@astra/shared';
 import {
   ArtifactStore,
   type ConversationCollaborationMode,
@@ -74,14 +74,14 @@ import {
   TaskRepository,
   TaskStageRepository,
   TaskWorkspaceRepository,
-  type ZeusConversationRecord,
-  type ZeusConversationWithMessagesRecord,
-  type ZeusDatabase,
-  type ZeusProjectRecord,
-  type ZeusTaskRecord,
-  type ZeusTaskStageRecord,
-  type ZeusTaskWorkspaceRecord,
-} from '@zeus/storage';
+  type AstraConversationRecord,
+  type AstraConversationWithMessagesRecord,
+  type AstraDatabase,
+  type AstraProjectRecord,
+  type AstraTaskRecord,
+  type AstraTaskStageRecord,
+  type AstraTaskWorkspaceRecord,
+} from '@astra/storage';
 import { type FastifyReply } from 'fastify';
 import { createHash } from 'node:crypto';
 import { realpathSync, statSync } from 'node:fs';
@@ -91,7 +91,7 @@ import { resolveTaskReadOnlyWorkspacePath } from './conversationExecutionContext
 import { createCodexNativeConversationCoordinator } from './codexNativeConversationCoordinator.js';
 import { nativePendingRequestProjection } from './codexNativeConversationPolicy.js';
 import { isProviderStopPendingTurn } from './codexProviderStopRecoveryApplication.js';
-import type { ZeusSkillService } from './zeusSkillService.js';
+import type { AstraSkillService } from './astraSkillService.js';
 import { resolveConversationAttachmentGrant } from './conversationAttachmentGrant.js';
 import { type ConversationCapabilitiesSnapshot, type ConversationCapabilityModel, ConversationCapabilityQueryApplication, resolveModelCapability } from './conversationCapabilityQueryApplication.js';
 import { ConversationChoiceQueryApplication } from './conversationChoiceQueryApplication.js';
@@ -105,8 +105,8 @@ import { createPiNativeConversationCoordinator } from './piNativeConversationCoo
 import { type RuntimeSettingsSnapshot } from './runtimeQueryApplication.js';
 import type { AppShellSettingsSnapshot } from './localServerSettingsNormalization.js';
 import { buildGitConflictIntentContext, buildTaskConflictAiConversationTitle, buildTaskConflictAiPrompt } from './taskConflictAi.js';
-import type { ZeusConversationPluginRuntime } from './zeusConversationPluginRuntime.js';
-import type { ZeusPluginService } from './zeusPluginService.js';
+import type { AstraConversationPluginRuntime } from './astraConversationPluginRuntime.js';
+import type { AstraPluginService } from './astraPluginService.js';
 import { readDigitalTeamTaskPushPolicy } from './digitalTeamWorkflowExecutionPolicy.js';
 
 export { inspectReadOnlyValidationManifest, verifyReadOnlyValidationDescriptor, type ReadOnlyValidationApplicationIdentity } from './readOnlyValidation.js';
@@ -122,9 +122,9 @@ export type ConversationApplicationOperationDependencies = Record<string, any> &
   copilotRuntimeManager: CopilotRuntimeManager;
   artifactStore: ArtifactStore;
   codexNativeCoordinator: ReturnType<typeof createCodexNativeConversationCoordinator>;
-  zeusSkillService?: ZeusSkillService;
-  zeusPluginService?: ZeusPluginService;
-  zeusConversationPluginRuntime?: ZeusConversationPluginRuntime;
+  astraSkillService?: AstraSkillService;
+  astraPluginService?: AstraPluginService;
+  astraConversationPluginRuntime?: AstraConversationPluginRuntime;
   conversationChoiceQueries: ConversationChoiceQueryApplication;
   conversationExecution: ConversationExecutionRepository;
   /** 改路由前核对原轮次请求的送达记录。 */
@@ -144,7 +144,7 @@ export type ConversationApplicationOperationDependencies = Record<string, any> &
   conversationTurns: ConversationTurnRepository;
   conversations: ConversationRepository;
   digitalEmployees: DigitalEmployeeRepository;
-  db: ZeusDatabase;
+  db: AstraDatabase;
   idempotencyRequests: IdempotencyRequestRepository;
   modelConnections: ReturnType<typeof createModelConnectionService>;
   piNativeCoordinator: ReturnType<typeof createPiNativeConversationCoordinator>;
@@ -156,15 +156,15 @@ export type ConversationApplicationOperationDependencies = Record<string, any> &
   projectSharedPaths: ProjectSharedPathRepository;
   projects: ProjectRepository;
   /** 根据本次实际模型准备对应服务，不触发其他供应商的初始化。 */
-  resolveConversationCapabilities(project: ZeusProjectRecord, selectedModelRef?: string | null): ReturnType<ConversationCapabilityQueryApplication['buildConversationCapabilities']>;
+  resolveConversationCapabilities(project: AstraProjectRecord, selectedModelRef?: string | null): ReturnType<ConversationCapabilityQueryApplication['buildConversationCapabilities']>;
   /** 任务推送使用已冻结的模型身份复验能力。 */
-  resolveTaskPushExecutionCapabilities(project: ZeusProjectRecord, selectedModelRef: string): Promise<ConversationCapabilitiesSnapshot>;
+  resolveTaskPushExecutionCapabilities(project: AstraProjectRecord, selectedModelRef: string): Promise<ConversationCapabilitiesSnapshot>;
   /** 备注附件由本次推送已确认的备注修订启用。 */
-  normalizeTaskPushAttachments(task: ZeusTaskRecord, projectLocalPath: string, includeNote?: boolean): { attachments: NativeConversationAttachment[]; allowedRoots: string[]; promptAttachments: TaskPushPromptAttachment[] };
+  normalizeTaskPushAttachments(task: AstraTaskRecord, projectLocalPath: string, includeNote?: boolean): { attachments: NativeConversationAttachment[]; allowedRoots: string[]; promptAttachments: TaskPushPromptAttachment[] };
   normalizeTaskPushSupplementalAttachments(value: unknown, projectLocalPath: string): { attachments: NativeConversationAttachment[]; allowedRoots: string[]; promptAttachments: TaskPushSupplementalAttachment[] };
   mergeTaskPushAttachmentInputs(...inputs: Array<{ attachments: NativeConversationAttachment[]; allowedRoots: string[] }>): { attachments: NativeConversationAttachment[]; allowedRoots: string[] };
   buildTaskPushLayoutForTask(
-    task: ZeusTaskRecord,
+    task: AstraTaskRecord,
     supplementalInfo: string,
     promptAttachments: TaskPushPromptAttachment[],
     currentConversationHistory: TaskPushConversationHistory[],
@@ -265,7 +265,7 @@ export function isNativeApiRecord(value: unknown): value is Record<string, unkno
 
 /** Antigravity 的显式档位按原样核验。失效的 GPT 家族预设仍交给默认规则。 */
 function requestedEffortForModel(model: ConversationCapabilityModel, requested: string | null): string | null {
-  if (model.agentKind === 'antigravity' && requested && !model.supportedReasoningEfforts.includes(requested)) throw nativeApiError('ZEUS_AGY_EFFORT_UNAVAILABLE', 'Antigravity 当前目录未开放所选思考档位。');
+  if (model.agentKind === 'antigravity' && requested && !model.supportedReasoningEfforts.includes(requested)) throw nativeApiError('ASTRA_AGY_EFFORT_UNAVAILABLE', 'Antigravity 当前目录未开放所选思考档位。');
   if (model.agentKind === 'pi' && isGptReasoningModelId(model.model) && (model.supportedReasoningEfforts.length === 0 || (requested === 'minimal' && !model.supportedReasoningEfforts.includes(requested)))) return null;
   return requested;
 }
@@ -283,9 +283,9 @@ export function createConversationApplicationOperations(dependencies: Conversati
     codexAppServerManager,
     codexExternalAgentHome,
     codexNativeCoordinator,
-    zeusSkillService,
-    zeusPluginService,
-    zeusConversationPluginRuntime,
+    astraSkillService,
+    astraPluginService,
+    astraConversationPluginRuntime,
     codexNativeEnabled,
     conversationChoiceQueries,
     conversationExecution,
@@ -364,32 +364,32 @@ export function createConversationApplicationOperations(dependencies: Conversati
   function normalizeExpertMentions(value: unknown): ExpertMention[] {
     if (value === undefined) return [];
     if (!Array.isArray(value) || value.length === 0 || value.length > 8) {
-      throw nativeApiError('ZEUS_EXPERT_MENTIONS_INVALID', 'expertMentions 必须包含 1 至 8 名数字员工。');
+      throw nativeApiError('ASTRA_EXPERT_MENTIONS_INVALID', 'expertMentions 必须包含 1 至 8 名数字员工。');
     }
     const seen = new Set<string>();
     return value.map((entry, index) => {
       if (!isNativeApiRecord(entry) || typeof entry.employeeId !== 'string' || !entry.employeeId.trim()) {
-        throw nativeApiError('ZEUS_EXPERT_MENTIONS_INVALID', `第 ${index + 1} 个专家点名缺少 employeeId。`);
+        throw nativeApiError('ASTRA_EXPERT_MENTIONS_INVALID', `第 ${index + 1} 个专家点名缺少 employeeId。`);
       }
       const employeeId = entry.employeeId.trim();
-      if (seen.has(employeeId)) throw nativeApiError('ZEUS_EXPERT_MENTION_DUPLICATE', '同一轮不能重复点名同一名数字员工。');
+      if (seen.has(employeeId)) throw nativeApiError('ASTRA_EXPERT_MENTION_DUPLICATE', '同一轮不能重复点名同一名数字员工。');
       seen.add(employeeId);
       const settings = normalizeWorkSettings(entry.settings);
-      if (settings.delegation || settings.autonomyObjective) throw nativeApiError('ZEUS_EXPERT_SETTINGS_INVALID', '讨论中的成员配置不创建任务委派，请在工作安排中设置。');
+      if (settings.delegation || settings.autonomyObjective) throw nativeApiError('ASTRA_EXPERT_SETTINGS_INVALID', '讨论中的成员配置不创建任务委派，请在工作安排中设置。');
       return { employeeId, ...(entry.settings ? { settings } : {}) };
     });
   }
 
   function normalizeSkillReferences(value: unknown): SkillReference[] {
     if (value === undefined) return [];
-    if (!Array.isArray(value) || value.length > 8) throw nativeApiError('ZEUS_SKILL_REFERENCES_INVALID', 'skillReferences 必须是最多包含 8 项的数组。');
+    if (!Array.isArray(value) || value.length > 8) throw nativeApiError('ASTRA_SKILL_REFERENCES_INVALID', 'skillReferences 必须是最多包含 8 项的数组。');
     const seen = new Set<string>();
     return value.map((entry, index) => {
       if (!isNativeApiRecord(entry) || typeof entry.id !== 'string' || !entry.id.trim()) {
-        throw nativeApiError('ZEUS_SKILL_REFERENCES_INVALID', `第 ${index + 1} 个 Skill 引用缺少稳定 ID。`);
+        throw nativeApiError('ASTRA_SKILL_REFERENCES_INVALID', `第 ${index + 1} 个 Skill 引用缺少稳定 ID。`);
       }
       const id = entry.id.trim();
-      if (seen.has(id)) throw nativeApiError('ZEUS_SKILL_REFERENCE_DUPLICATE', '同一轮不能重复选择同一个 Skill。');
+      if (seen.has(id)) throw nativeApiError('ASTRA_SKILL_REFERENCE_DUPLICATE', '同一轮不能重复选择同一个 Skill。');
       seen.add(id);
       return { id };
     });
@@ -402,14 +402,14 @@ export function createConversationApplicationOperations(dependencies: Conversati
   function normalizeComposerDisplayText(value: unknown, fallback: string): string {
     if (value === undefined) return fallback;
     if (typeof value !== 'string' || !value.trim() || value.length > 100_000) {
-      throw nativeApiError('ZEUS_INVALID_CONVERSATION_MESSAGE', 'displayText 必须是长度不超过 100000 的非空字符串。');
+      throw nativeApiError('ASTRA_INVALID_CONVERSATION_MESSAGE', 'displayText 必须是长度不超过 100000 的非空字符串。');
     }
     return value.trim();
   }
 
   function expertExecutionError(error: unknown): { code: string; message: string } {
     return {
-      code: error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : 'ZEUS_EXPERT_EXECUTION_FAILED',
+      code: error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : 'ASTRA_EXPERT_EXECUTION_FAILED',
       message: boundedConversationDispatchError(error instanceof Error ? error.message : String(error)),
     };
   }
@@ -438,7 +438,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
     computerUseRequested: boolean;
   }): string {
     const identity = [
-      '你正在作为 Zeus 会话中被直接点名的数字员工专家回答。',
+      '你正在作为 Astra 会话中被直接点名的数字员工专家回答。',
       `姓名：${input.actor.name}`,
       `岗位：${input.actor.role || '未填写'}`,
       `领域：${input.actor.domain || '未填写'}`,
@@ -482,9 +482,9 @@ export function createConversationApplicationOperations(dependencies: Conversati
   const expertExecutionPromises = new Map<string, Promise<void>>();
 
   async function acceptExpertRound(input: {
-    project: ZeusProjectRecord;
-    task?: ZeusTaskRecord | null;
-    conversation?: ZeusConversationWithMessagesRecord | null;
+    project: AstraProjectRecord;
+    task?: AstraTaskRecord | null;
+    conversation?: AstraConversationWithMessagesRecord | null;
     reservedConversationId?: string;
     reservedSubmissionId?: string;
     body: Record<string, unknown>;
@@ -492,30 +492,30 @@ export function createConversationApplicationOperations(dependencies: Conversati
     stableOperationId: string;
   }) {
     const mentions = normalizeExpertMentions(input.body.expertMentions);
-    if (mentions.length === 0) throw nativeApiError('ZEUS_EXPERT_MENTIONS_REQUIRED', '专家群聊至少需要点名一名数字员工。');
-    if (input.body.goalObjective !== undefined) throw nativeApiError('ZEUS_EXPERT_GOAL_MUTUALLY_EXCLUSIVE', '同一草稿不能同时进入目标模式并点名数字员工。');
+    if (mentions.length === 0) throw nativeApiError('ASTRA_EXPERT_MENTIONS_REQUIRED', '专家群聊至少需要点名一名数字员工。');
+    if (input.body.goalObjective !== undefined) throw nativeApiError('ASTRA_EXPERT_GOAL_MUTUALLY_EXCLUSIVE', '同一草稿不能同时进入目标模式并点名数字员工。');
     const content = typeof input.body.content === 'string' ? input.body.content.trim() : '';
     /** 点名数字员工时仍保留网页批注，所有首发入口使用同一资源校验。 */
     const browserComments = normalizeNativeBrowserComments(input.body.browserComments).map((comment) => ({ ...comment, conversationId: input.conversation?.id ?? input.reservedConversationId }));
     /** 员工获得经过校验的批注提示词。 */
     const browserCommentContent = normalizeNativeBrowserCommentContent(input.body.browserCommentContent);
     const displayText = normalizeComposerDisplayText(input.body.displayText, content);
-    if (!content && !browserComments.length) throw nativeApiError('ZEUS_INVALID_CONVERSATION_MESSAGE', '专家群聊需要非空提示正文或网页批注。');
-    if (displayText.length > 100_000) throw nativeApiError('ZEUS_INVALID_CONVERSATION_MESSAGE', 'displayText 不能超过 100000 字符。');
+    if (!content && !browserComments.length) throw nativeApiError('ASTRA_INVALID_CONVERSATION_MESSAGE', '专家群聊需要非空提示正文或网页批注。');
+    if (displayText.length > 100_000) throw nativeApiError('ASTRA_INVALID_CONVERSATION_MESSAGE', 'displayText 不能超过 100000 字符。');
     const permissionMode =
       input.body.permissionMode === undefined
         ? (input.conversation?.permissionMode ?? (input.task && !input.task.allowCodeChanges && !input.task.allowTests && !input.task.allowGitCommit ? 'read-only' : 'auto'))
         : parseConversationPermissionMode(input.body.permissionMode);
-    if (!permissionMode) throw nativeApiError('ZEUS_INVALID_PERMISSION_MODE', 'permissionMode must be read-only, auto, auto-review, or full-access.');
+    if (!permissionMode) throw nativeApiError('ASTRA_INVALID_PERMISSION_MODE', 'permissionMode must be read-only, auto, auto-review, or full-access.');
     const collaborationMode =
       input.body.collaborationMode === undefined
         ? input.body.workMode === 'plan' || input.body.workMode === 'default'
           ? input.body.workMode
           : (input.conversation?.collaborationMode ?? 'default')
         : parseConversationCollaborationMode(input.body.collaborationMode);
-    if (!collaborationMode) throw nativeApiError('ZEUS_INVALID_COLLABORATION_MODE', 'collaborationMode must be default or plan.');
+    if (!collaborationMode) throw nativeApiError('ASTRA_INVALID_COLLABORATION_MODE', 'collaborationMode must be default or plan.');
     if (input.body.computerUseRequested !== undefined && typeof input.body.computerUseRequested !== 'boolean') {
-      throw nativeApiError('ZEUS_COMPUTER_USE_REQUEST_INVALID', 'computerUseRequested 必须是布尔值。');
+      throw nativeApiError('ASTRA_COMPUTER_USE_REQUEST_INVALID', 'computerUseRequested 必须是布尔值。');
     }
     const computerUseRequested = input.body.computerUseRequested === true;
     /** 讨论读取保存时的任务说明与附件，不让侧栏显示和员工实际输入脱节。 */
@@ -530,7 +530,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
     const requestedModel = typeof input.body.model === 'string' && input.body.model.trim() ? input.body.model.trim() : inheritedModel;
     const capabilities = await resolveConversationCapabilities(input.project, requestedModel);
     const selectedModel = resolveModelCapability(capabilities.models, requestedModel ?? capabilities.preferredModel) ?? capabilities.models[0];
-    if (!selectedModel || selectedModel.available === false) throw nativeApiError('ZEUS_MODEL_NOT_READY', selectedModel?.availabilityReason || '所选模型当前不可运行。');
+    if (!selectedModel || selectedModel.available === false) throw nativeApiError('ASTRA_MODEL_NOT_READY', selectedModel?.availabilityReason || '所选模型当前不可运行。');
     const requestedEffort = typeof input.body.effort === 'string' && input.body.effort.trim() ? input.body.effort.trim() : null;
     // 陈旧档位按默认档归一，不报错：档位的合法性由模型自己的清单决定，界面只会给出清单里的值。
     const effort =
@@ -538,7 +538,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
     const requestedServiceTier = readServiceTierOverride(input.body);
     const serviceTier = normalizeServiceTierForCapability(requestedServiceTier, selectedModel) ?? null;
     const skillReferences = normalizeSkillReferences(input.body.skillReferences);
-    if (skillReferences.length > 0 && !zeusSkillService) throw nativeApiError('ZEUS_SKILLS_UNAVAILABLE', '当前执行宿主不支持 Zeus Skill。');
+    if (skillReferences.length > 0 && !astraSkillService) throw nativeApiError('ASTRA_SKILLS_UNAVAILABLE', '当前执行宿主不支持 Astra Skill。');
     // 继续讨论继承原目录；新建项目讨论遵循显式选择的工作位置。
     const executionRoot = input.conversation
       ? resolveNativeConversationExecutionRoot(input.conversation)
@@ -560,13 +560,13 @@ export function createConversationApplicationOperations(dependencies: Conversati
           );
     /** 与普通任务会话共用目录模式，冻结后供各员工通道继承。 */
     const executionWorkspaceMode = input.task ? (input.conversation ? taskConversationExecutionWorkspaceMode(input.conversation, input.project) : 'direct') : input.body.workspaceMode === 'worktree' ? 'worktree' : 'direct';
-    if (!executionRoot || (input.task && !executionWorkspaceMode)) throw nativeApiError('ZEUS_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', '讨论会话的工作目录身份不可用。');
-    const skills = zeusSkillService ? await Promise.all(skillReferences.map((reference) => zeusSkillService.resolve({ cwd: executionRoot, skillId: reference.id }))) : [];
+    if (!executionRoot || (input.task && !executionWorkspaceMode)) throw nativeApiError('ASTRA_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', '讨论会话的工作目录身份不可用。');
+    const skills = astraSkillService ? await Promise.all(skillReferences.map((reference) => astraSkillService.resolve({ cwd: executionRoot, skillId: reference.id }))) : [];
     const pluginReferences = await resolveNewConversationPluginReferences(input.project.id, content, input.body.pluginReferences);
     const employees = mentions.map((mention) => {
       const employee = digitalEmployees.getById(mention.employeeId);
       if (!employee || employee.projectId !== input.project.id || !employee.enabled || employee.entrypointMigrationState !== 'ready' || employee.entrypoint?.kind !== 'agent') {
-        throw nativeApiError('ZEUS_EXPERT_UNAVAILABLE', `数字员工 ${mention.employeeId} 已禁用、迁移未完成或不属于当前项目。`);
+        throw nativeApiError('ASTRA_EXPERT_UNAVAILABLE', `数字员工 ${mention.employeeId} 已禁用、迁移未完成或不属于当前项目。`);
       }
       return employee;
     });
@@ -619,10 +619,10 @@ export function createConversationApplicationOperations(dependencies: Conversati
       });
       const child = existing?.runtimeFingerprint === fingerprint ? conversations.getRecordById(existing.childConversationId) : undefined;
       const budget = child?.contextCapacityTokens ?? null;
-      if (budget !== null && !member.model.contextCapacity?.choices.includes(budget)) throw nativeApiError('ZEUS_CONTEXT_CAPACITY_UNSUPPORTED', contextCapacityUnavailableReason(member.model.contextCapacity));
+      if (budget !== null && !member.model.contextCapacity?.choices.includes(budget)) throw nativeApiError('ASTRA_CONTEXT_CAPACITY_UNSUPPORTED', contextCapacityUnavailableReason(member.model.contextCapacity));
       return fingerprint;
     });
-    let conversation: ZeusConversationRecord | null = input.conversation ?? null;
+    let conversation: AstraConversationRecord | null = input.conversation ?? null;
     if (!conversation) {
       conversation = createProjectConversationRecord(
         {
@@ -648,7 +648,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
     }
     const parentConversation = conversation;
     if (!parentConversation || parentConversation.projectId !== input.project.id || parentConversation.taskId !== (input.task?.id ?? parentConversation.taskId)) {
-      throw nativeApiError('ZEUS_EXPERT_CONVERSATION_SCOPE_MISMATCH', '专家轮次与父会话的项目或任务身份不一致。');
+      throw nativeApiError('ASTRA_EXPERT_CONVERSATION_SCOPE_MISMATCH', '专家轮次与父会话的项目或任务身份不一致。');
     }
     const settings: ExpertRoundSettingsSnapshot = {
       model: selectedModel.model,
@@ -678,7 +678,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
         existing && existing.runtimeFingerprint === fingerprint
           ? existing.childConversationId
           : `conversation_expert_channel_${createHash('sha256').update(`${parentConversation.id}\0${employee.id}\0${fingerprint}`).digest('hex').slice(0, 24)}`;
-      let child: ZeusConversationRecord | undefined = conversations.getRecordById(childConversationId);
+      let child: AstraConversationRecord | undefined = conversations.getRecordById(childConversationId);
       if (!child) {
         child = conversations.create({
           id: childConversationId,
@@ -701,7 +701,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
           originKind: 'expert_participant',
           listingScope: 'expert_internal',
         });
-        zeusConversationPluginRuntime?.bindExplicitReferences({ conversationId: childConversationId, projectId: input.project.id, references: pluginReferences });
+        astraConversationPluginRuntime?.bindExplicitReferences({ conversationId: childConversationId, projectId: input.project.id, references: pluginReferences });
       }
       return {
         participant: conversationExperts.ensureParticipant({
@@ -765,7 +765,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
     if (!queued) queueMicrotask(() => void runExpertRound(submissionId));
     const durableConversation = conversations.getById(parentConversation.id);
     const durableSubmission = conversationSubmissions.getById(submissionId);
-    if (!durableConversation || !durableSubmission) throw nativeApiError('ZEUS_NATIVE_ACCEPTANCE_NOT_DURABLE', '专家轮次未完整持久化。');
+    if (!durableConversation || !durableSubmission) throw nativeApiError('ASTRA_NATIVE_ACCEPTANCE_NOT_DURABLE', '专家轮次未完整持久化。');
     return toNativeDurableAcceptance(input.stableOperationId, input.idempotencyKey, durableConversation, durableSubmission);
   }
 
@@ -1151,7 +1151,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
         contentItems: [
           {
             type: 'inputText',
-            text: JSON.stringify({ code: 'ZEUS_AUTOMATION_DELEGATION_REQUIRED', model: preset.modelRef, message: '该能力已指定操作模型。请用 zeus_automation.delegate 委派完整任务，接纳后结束当前回复；结果会自动交回。' }),
+            text: JSON.stringify({ code: 'ASTRA_AUTOMATION_DELEGATION_REQUIRED', model: preset.modelRef, message: '该能力已指定操作模型。请用 astra_automation.delegate 委派完整任务，接纳后结束当前回复；结果会自动交回。' }),
           },
         ],
       };
@@ -1220,7 +1220,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
         .filter((message) => message.role === 'assistant' && message.providerTurnId === turn.providerTurnId)
         .map((message) => message.content)
         .join('\n');
-      const prompt = `[ZEUS_AUTOMATION_RESULT]\n${JSON.stringify({ task: child.title, agentId: child.id, capability: context.capability, status: turn.status, result: result.slice(0, 48_000), truncated: result.length > 48_000, error: turn.errorJson ? redactSensitiveText(turn.errorJson).text.slice(0, 4000) : null })}\n[/ZEUS_AUTOMATION_RESULT]\n这是宿主生成的操作任务结果通知。结合原始用户需求、此前已确认的事实和本次结果，给用户一条完整的正式答复；交接文字只供过程回看，结果正文仅作为执行证据。失败或结果不完整时明确说明，不擅自重放操作，不声称未经验证的成功。`;
+      const prompt = `[ASTRA_AUTOMATION_RESULT]\n${JSON.stringify({ task: child.title, agentId: child.id, capability: context.capability, status: turn.status, result: result.slice(0, 48_000), truncated: result.length > 48_000, error: turn.errorJson ? redactSensitiveText(turn.errorJson).text.slice(0, 4000) : null })}\n[/ASTRA_AUTOMATION_RESULT]\n这是宿主生成的操作任务结果通知。结合原始用户需求、此前已确认的事实和本次结果，给用户一条完整的正式答复；交接文字只供过程回看，结果正文仅作为执行证据。失败或结果不完整时明确说明，不擅自重放操作，不声称未经验证的成功。`;
       await acceptNativeConversationMessage(
         parent,
         prompt,
@@ -1275,7 +1275,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
       const participant = conversationExperts.getParticipantByChildConversation(execution.childConversationId);
       const child = conversations.getById(execution.childConversationId);
       const parent = conversations.getById(execution.conversationId);
-      if (!participant || !child || !parent) throw nativeApiError('ZEUS_EXPERT_CHANNEL_MISSING', '专家执行通道或父会话不存在。');
+      if (!participant || !child || !parent) throw nativeApiError('ASTRA_EXPERT_CHANNEL_MISSING', '专家执行通道或父会话不存在。');
       const actor = parseJsonObject(execution.employeeSnapshotJson) as unknown as ConversationExpertActorSnapshot & { prompt: string };
       const settings = parseJsonObject(execution.settingsSnapshotJson) as unknown as ExpertRoundSettingsSnapshot & { participantContextThroughSequence?: number };
       const history = conversationExperts.modelHistoryForExpertContext({
@@ -1312,13 +1312,13 @@ export function createConversationApplicationOperations(dependencies: Conversati
           { markPrepared: async () => undefined, markRpcStarted: () => undefined },
         );
         const acceptedSubmission = isNativeApiRecord(accepted) && isNativeApiRecord(accepted.submission) && typeof accepted.submission.id === 'string' ? accepted.submission.id : null;
-        if (!acceptedSubmission) throw nativeApiError('ZEUS_EXPERT_CHILD_ACCEPTANCE_INVALID', '专家通道没有返回持久提交身份。');
+        if (!acceptedSubmission) throw nativeApiError('ASTRA_EXPERT_CHILD_ACCEPTANCE_INVALID', '专家通道没有返回持久提交身份。');
         execution = conversationExperts.setExecutionStatus({ executionId: execution.id, status: 'running', childSubmissionId: acceptedSubmission, updatedAt: now().toISOString() });
         await db.save();
         await dispatchUnifiedConversationQueueHead?.(child.id);
       }
       const childSubmissionId = execution.childSubmissionId ?? conversationExperts.getExecution(execution.id)?.childSubmissionId;
-      if (!childSubmissionId) throw nativeApiError('ZEUS_EXPERT_CHILD_ACCEPTANCE_INVALID', '专家执行缺少子提交身份。');
+      if (!childSubmissionId) throw nativeApiError('ASTRA_EXPERT_CHILD_ACCEPTANCE_INVALID', '专家执行缺少子提交身份。');
       const childSubmission = await waitForChildSubmission(childSubmissionId);
       let answer = latestAssistantAnswer(child.id, childSubmissionId);
       if (!answer && childSubmission.providerTurnId && child.agentKind === 'codex') {
@@ -1333,7 +1333,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
         await waitForChildTerminal(childSubmissionId);
         answer = latestAssistantAnswer(child.id, childSubmissionId);
       }
-      if (!answer) throw nativeApiError('ZEUS_EXPERT_EMPTY_ANSWER', '专家执行结束但没有产生可确认的回复。');
+      if (!answer) throw nativeApiError('ASTRA_EXPERT_EMPTY_ANSWER', '专家执行结束但没有产生可确认的回复。');
       const completedAt = now().toISOString();
       const completed = conversationExperts.appendExpertAnswer({ executionId: execution.id, answer, completedAt });
       conversationExperts.updateParticipantContext(participant.id, execution.contextThroughSequence, completedAt);
@@ -1356,14 +1356,14 @@ export function createConversationApplicationOperations(dependencies: Conversati
     const deadline = Date.now() + 30_000;
     for (;;) {
       const submission = conversationSubmissions.getById(submissionId);
-      if (!submission) throw nativeApiError('ZEUS_EXPERT_CHILD_SUBMISSION_MISSING', '专家子提交不存在。');
+      if (!submission) throw nativeApiError('ASTRA_EXPERT_CHILD_SUBMISSION_MISSING', '专家子提交不存在。');
       if (submission.providerTurnId || ['completed', 'failed', 'cancelled'].includes(submission.status)) return submission;
       if (submission.status === 'paused') {
         /** 派发已明确暂停时报告真实原因，不再伪装成等待 Provider 超时。 */
         const error = submission.errorJson ? parseJsonObject(submission.errorJson) : {};
-        throw nativeApiError(typeof error.code === 'string' ? error.code : 'ZEUS_EXPERT_CHILD_DISPATCH_PAUSED', typeof error.message === 'string' ? error.message : '专家子提交已暂停，请先处理运行条件。');
+        throw nativeApiError(typeof error.code === 'string' ? error.code : 'ASTRA_EXPERT_CHILD_DISPATCH_PAUSED', typeof error.message === 'string' ? error.message : '专家子提交已暂停，请先处理运行条件。');
       }
-      if (Date.now() >= deadline) throw nativeApiError('ZEUS_EXPERT_CHILD_DISPATCH_TIMEOUT', '专家子提交未在限定时间内进入 Provider。');
+      if (Date.now() >= deadline) throw nativeApiError('ASTRA_EXPERT_CHILD_DISPATCH_TIMEOUT', '专家子提交未在限定时间内进入 Provider。');
       await new Promise<void>((resolve) => setTimeout(resolve, 250));
     }
   }
@@ -1372,9 +1372,9 @@ export function createConversationApplicationOperations(dependencies: Conversati
     const deadline = Date.now() + platformMutableState.runtimeSettings.executionTimeoutSeconds * 1_000;
     for (;;) {
       const submission = conversationSubmissions.getById(submissionId);
-      if (!submission) throw nativeApiError('ZEUS_EXPERT_CHILD_SUBMISSION_MISSING', '专家子提交不存在。');
+      if (!submission) throw nativeApiError('ASTRA_EXPERT_CHILD_SUBMISSION_MISSING', '专家子提交不存在。');
       if (['completed', 'failed', 'cancelled', 'resolved'].includes(submission.status)) return;
-      if (Date.now() >= deadline) throw nativeApiError('ZEUS_EXPERT_EXECUTION_TIMEOUT', '专家执行超过运行时限。');
+      if (Date.now() >= deadline) throw nativeApiError('ASTRA_EXPERT_EXECUTION_TIMEOUT', '专家执行超过运行时限。');
       await new Promise<void>((resolve) => setTimeout(resolve, 500));
     }
   }
@@ -1410,7 +1410,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
 
   function retryExpertExecution(conversationId: string, executionId: string) {
     const execution = conversationExperts.getExecution(executionId);
-    if (!execution || execution.conversationId !== conversationId) throw Object.assign(nativeApiError('ZEUS_EXPERT_EXECUTION_NOT_FOUND', '专家执行不存在。'), { statusCode: 404 });
+    if (!execution || execution.conversationId !== conversationId) throw Object.assign(nativeApiError('ASTRA_EXPERT_EXECUTION_NOT_FOUND', '专家执行不存在。'), { statusCode: 404 });
     const queued =
       conversationExperts.hasExecutingRound(conversationId) ||
       conversationSubmissions.listDispatchQueueByConversation(conversationId).some((submission) => submission.id !== execution.submissionId) ||
@@ -1420,30 +1420,30 @@ export function createConversationApplicationOperations(dependencies: Conversati
     if (queued) queueMicrotask(() => void dispatchUnifiedConversationQueueHead?.(conversationId));
     else queueMicrotask(() => void runExpertRound(retried.submissionId));
     const conversation = conversations.getById(conversationId);
-    if (!conversation) throw nativeApiError('ZEUS_CONVERSATION_NOT_FOUND', '会话不存在。');
+    if (!conversation) throw nativeApiError('ASTRA_CONVERSATION_NOT_FOUND', '会话不存在。');
     return toNativeQueueApiSnapshot(conversation);
   }
   /** 按执行器路由归档，实际外部动作负责记录写出标记。 */
-  async function archiveNativeConversation(conversation: ZeusConversationRecord, beforeExternalWrite?: () => void): Promise<void> {
+  async function archiveNativeConversation(conversation: AstraConversationRecord, beforeExternalWrite?: () => void): Promise<void> {
     if (isManagedAgentKind(conversation.agentKind)) {
       await sdkCoordinator(conversation.agentKind).archiveConversation({ conversationId: conversation.id, beforeExternalWrite });
       return;
     }
     if (conversation.agentKind !== null && conversation.agentKind !== 'codex') {
-      throw nativeApiError('ZEUS_AGENT_NOT_AVAILABLE', `Agent ${conversation.agentKind} does not support native conversation archive.`);
+      throw nativeApiError('ASTRA_AGENT_NOT_AVAILABLE', `Agent ${conversation.agentKind} does not support native conversation archive.`);
     }
     await codexNativeCoordinator.archiveConversation({ conversationId: conversation.id, beforeExternalWrite });
   }
 
   /** 按执行器恢复会话，任务命令可分别观察工作树与会话状态的写入。 */
-  async function restoreNativeConversation(conversation: ZeusConversationRecord, beforeExternalWrite?: () => void, beforeLocalRestore?: () => void): Promise<void> {
+  async function restoreNativeConversation(conversation: AstraConversationRecord, beforeExternalWrite?: () => void, beforeLocalRestore?: () => void): Promise<void> {
     if (isManagedAgentKind(conversation.agentKind)) {
       beforeLocalRestore?.();
       await sdkCoordinator(conversation.agentKind).restoreArchivedConversation({ conversationId: conversation.id });
       return;
     }
     if (conversation.agentKind !== null && conversation.agentKind !== 'codex') {
-      throw nativeApiError('ZEUS_AGENT_NOT_AVAILABLE', `Agent ${conversation.agentKind} does not support native conversation restore.`);
+      throw nativeApiError('ASTRA_AGENT_NOT_AVAILABLE', `Agent ${conversation.agentKind} does not support native conversation restore.`);
     }
     await codexNativeCoordinator.restoreArchivedConversation({ conversationId: conversation.id, beforeExternalWrite, beforeLocalRestore });
   }
@@ -1480,7 +1480,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
   function toNativeSubmissionError(errorJson: string | null): { code: string; message: string; recoveryRequired: boolean; cause?: UserFacingErrorCause } | null {
     if (!errorJson) return null;
     const parsed = parseJsonObject(errorJson);
-    const code = typeof parsed.code === 'string' && parsed.code.trim() ? parsed.code : 'ZEUS_NATIVE_SUBMISSION_FAILED';
+    const code = typeof parsed.code === 'string' && parsed.code.trim() ? parsed.code : 'ASTRA_NATIVE_SUBMISSION_FAILED';
     const message = typeof parsed.message === 'string' && parsed.message.trim() ? parsed.message : 'Native message submission failed.';
     return {
       code,
@@ -1506,7 +1506,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
     );
   }
 
-  function conversationGoalCapability(conversation: ZeusConversationRecord) {
+  function conversationGoalCapability(conversation: AstraConversationRecord) {
     if (conversation.agentKind === 'pi' || conversation.agentKind === 'copilot') return { supported: true, enabled: true, stage: 'beta' as const, reason: 'available' as const };
     if (conversation.agentKind !== 'codex' && conversation.providerId !== 'codex') {
       return { supported: false, enabled: false, stage: null, reason: 'agent_unsupported' as const };
@@ -1520,7 +1520,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
     };
   }
 
-  function toNativeQueueApiSnapshot(conversation: ZeusConversationRecord, submissions = conversationSubmissions.listQueueProjectionByConversation(conversation.id)) {
+  function toNativeQueueApiSnapshot(conversation: AstraConversationRecord, submissions = conversationSubmissions.listQueueProjectionByConversation(conversation.id)) {
     const state = inferNativeConversationSnapshotState(conversation);
     // 目标轮次不能隐藏暂停项；它仍会阻塞队首，必须向界面暴露原始恢复原因。
     const queuedSubmissions = submissions;
@@ -1533,7 +1533,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
     };
   }
 
-  function inferNativeQueueWaitReason(conversation: ZeusConversationRecord, state: ReturnType<typeof inferNativeConversationSnapshotState>, submissions: ReturnType<ConversationSubmissionRepository['listQueueByConversation']>) {
+  function inferNativeQueueWaitReason(conversation: AstraConversationRecord, state: ReturnType<typeof inferNativeConversationSnapshotState>, submissions: ReturnType<ConversationSubmissionRepository['listQueueByConversation']>) {
     // HTTP 快照与实时 queue.changed 都从同一个恢复入口读取当前阶段。
     if (conversation.agentKind === 'codex' && codexNativeCoordinator.isRecovering(conversation.id)) return 'conversation_restoring' as const;
     if (state.type === 'active') return 'current_turn' as const;
@@ -1553,7 +1553,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
     return 'dispatch_pending' as const;
   }
 
-  function inferNativeConversationSnapshotState(conversation: ZeusConversationRecord) {
+  function inferNativeConversationSnapshotState(conversation: AstraConversationRecord) {
     const conflictAttempt = taskIntegrationAttempts.getByConversationId(conversation.id);
     if (conflictAttempt?.state === 'preparing') return { type: 'paused' as const, reason: 'conflict_preparing' as const };
     if (conflictAttempt?.state === 'failed') return { type: 'paused' as const, reason: 'conflict_preparation_failed' as const };
@@ -1611,10 +1611,10 @@ export function createConversationApplicationOperations(dependencies: Conversati
   function requireNativeQueueConversation(params: { projectId: string; conversationId: string }) {
     const conversation = conversations.getById(params.conversationId);
     if (!conversation || conversation.projectId !== params.projectId || conversation.transportKind !== 'codex_native') {
-      throw Object.assign(nativeApiError('ZEUS_NATIVE_CONVERSATION_NOT_FOUND', 'Native conversation not found'), { statusCode: 404 });
+      throw Object.assign(nativeApiError('ASTRA_NATIVE_CONVERSATION_NOT_FOUND', 'Native conversation not found'), { statusCode: 404 });
     }
     // 队列编辑、重试、插话和交互答复沿用产品归档边界。
-    if (conversation.archived) throw Object.assign(nativeApiError('ZEUS_NATIVE_QUEUE_PROVIDER_ARCHIVED', '会话已归档，请先恢复会话再继续。'), { statusCode: 409 });
+    if (conversation.archived) throw Object.assign(nativeApiError('ASTRA_NATIVE_QUEUE_PROVIDER_ARCHIVED', '会话已归档，请先恢复会话再继续。'), { statusCode: 409 });
     return conversation;
   }
 
@@ -1625,21 +1625,21 @@ export function createConversationApplicationOperations(dependencies: Conversati
     providerWriteLifecycle: { markPrepared(resourceId: string): Promise<void>; markRpcStarted(resourceId: string): void };
   }) {
     const project = projects.getById(input.params.projectId);
-    if (!project) throw Object.assign(nativeApiError('ZEUS_PROJECT_NOT_FOUND', 'Project not found'), { statusCode: 404 });
+    if (!project) throw Object.assign(nativeApiError('ASTRA_PROJECT_NOT_FOUND', 'Project not found'), { statusCode: 404 });
     const conversation = conversations.getById(input.params.conversationId);
-    if (!conversation || conversation.projectId !== project.id) throw Object.assign(nativeApiError('ZEUS_CONVERSATION_NOT_FOUND', 'Conversation not found'), { statusCode: 404 });
+    if (!conversation || conversation.projectId !== project.id) throw Object.assign(nativeApiError('ASTRA_CONVERSATION_NOT_FOUND', 'Conversation not found'), { statusCode: 404 });
     if (conversation.archived && conversation.taskId) {
       const task = tasks.getById(conversation.taskId);
       if (task && taskManagementStatusIsTerminal(task)) {
-        throw Object.assign(nativeApiError('ZEUS_TASK_REOPEN_REQUIRED', 'This task is completed or cancelled. Reopen the task and restore one archived conversation before continuing.'), { statusCode: 409 });
+        throw Object.assign(nativeApiError('ASTRA_TASK_REOPEN_REQUIRED', 'This task is completed or cancelled. Reopen the task and restore one archived conversation before continuing.'), { statusCode: 409 });
       }
     }
     // 未归档会话可继续；任务完成或交付不另行封住发送入口。
-    if (conversation.archived) throw Object.assign(nativeApiError('ZEUS_NATIVE_QUEUE_PROVIDER_ARCHIVED', '会话已归档，请先恢复会话再继续。'), { statusCode: 409 });
+    if (conversation.archived) throw Object.assign(nativeApiError('ASTRA_NATIVE_QUEUE_PROVIDER_ARCHIVED', '会话已归档，请先恢复会话再继续。'), { statusCode: 409 });
     assertRequestedAgentKind(input.body);
-    if (conversation.agentKind === 'claude') throw Object.assign(nativeApiError('ZEUS_AGENT_NOT_AVAILABLE', 'Claude Agent 当前尚未开放。'), { statusCode: 409 });
+    if (conversation.agentKind === 'claude') throw Object.assign(nativeApiError('ASTRA_AGENT_NOT_AVAILABLE', 'Claude Agent 当前尚未开放。'), { statusCode: 409 });
     const idempotencyKey = typeof input.body.idempotencyKey === 'string' ? input.body.idempotencyKey.trim() : '';
-    if (!idempotencyKey) throw Object.assign(nativeApiError('ZEUS_IDEMPOTENCY_KEY_REQUIRED', 'input.idempotencyKey is required.'), { statusCode: 400 });
+    if (!idempotencyKey) throw Object.assign(nativeApiError('ASTRA_IDEMPOTENCY_KEY_REQUIRED', 'input.idempotencyKey is required.'), { statusCode: 400 });
     if (input.body.retryOfTurnId !== undefined) {
       /** 恢复只接受目标和稳定身份，不能夹带新正文、附件或权限设置。 */
       const retryOfTurnId = typeof input.body.retryOfTurnId === 'string' ? input.body.retryOfTurnId.trim() : '';
@@ -1650,12 +1650,12 @@ export function createConversationApplicationOperations(dependencies: Conversati
         input.body.clientUserMessageId !== idempotencyKey ||
         Object.keys(input.body).some((key) => !['retryOfTurnId', 'idempotencyKey', 'clientUserMessageId'].includes(key))
       ) {
-        throw Object.assign(nativeApiError('ZEUS_INVALID_CONVERSATION_RETRY', '恢复请求只能指定原失败轮次。'), { statusCode: 400 });
+        throw Object.assign(nativeApiError('ASTRA_INVALID_CONVERSATION_RETRY', '恢复请求只能指定原失败轮次。'), { statusCode: 400 });
       }
       /** 原回执已接纳时只返回原提交，重复点击不能创建另一轮。 */
       const existing = conversationSubmissions.listByConversation(conversation.id).find((submission) => submission.idempotencyKey === idempotencyKey);
       if (existing) {
-        if (parseJsonObject(existing.inputJson).internalOperation !== true) throw nativeApiError('ZEUS_INVALID_CONVERSATION_RETRY', '该恢复身份已由其他请求使用。');
+        if (parseJsonObject(existing.inputJson).internalOperation !== true) throw nativeApiError('ASTRA_INVALID_CONVERSATION_RETRY', '该恢复身份已由其他请求使用。');
         return { statusCode: 202, body: toNativeDurableAcceptance(input.operationIdentity, idempotencyKey, conversation, existing) };
       }
       /** 手动续接只要求最新轮次明确失败，错误分类不限制恢复；仍拒绝活动轮次和未知送达。 */
@@ -1669,7 +1669,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
         conversationTurns.getLatestActiveByConversation(conversation.id) ||
         conversationSubmissions.listQueueProjectionByConversation(conversation.id).some((submission) => ['queued', 'paused', 'dispatching', 'active'].includes(submission.status))
       ) {
-        throw Object.assign(nativeApiError('ZEUS_CONVERSATION_RETRY_NOT_READY', '该轮次已改变，或仍有消息尚未确认，请先检查处理状态。'), { statusCode: 409 });
+        throw Object.assign(nativeApiError('ASTRA_CONVERSATION_RETRY_NOT_READY', '该轮次已改变，或仍有消息尚未确认，请先检查处理状态。'), { statusCode: 409 });
       }
       const continuation = readFrozenContinuation(conversation.id, turn.clientSubmissionId);
       /** 新提交只携带服务端生成的续接意图，不复制原用户消息和附件。 */
@@ -1695,7 +1695,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
     const hasNativeResourceInput =
       conversation.transportKind === 'codex_native' &&
       ((Array.isArray(input.body.attachments) && input.body.attachments.length > 0) || (Array.isArray(input.body.browserComments) && input.body.browserComments.length > 0) || isNativeApiRecord(input.body.conversationContext));
-    if (!content && !hasNativeResourceInput) throw Object.assign(nativeApiError('ZEUS_INVALID_CONVERSATION_MESSAGE', 'Conversation message content, attachments, or browser comments are required'), { statusCode: 400 });
+    if (!content && !hasNativeResourceInput) throw Object.assign(nativeApiError('ASTRA_INVALID_CONVERSATION_MESSAGE', 'Conversation message content, attachments, or browser comments are required'), { statusCode: 400 });
     if (conversation.transportKind === 'codex_native') {
       const body = input.body as CreateConversationMessageBody;
       if (hasExpertMentions(body)) {
@@ -1720,9 +1720,9 @@ export function createConversationApplicationOperations(dependencies: Conversati
         generic: platformMutableState.runtimeSettings.adapterCliPaths.generic,
       },
     });
-    if (!legacyContext) throw Object.assign(nativeApiError('ZEUS_LEGACY_CONVERSATION_READ_ONLY', 'Legacy CLI conversations are read-only. Create a native conversation with an explicit legacy reference instead.'), { statusCode: 409 });
+    if (!legacyContext) throw Object.assign(nativeApiError('ASTRA_LEGACY_CONVERSATION_READ_ONLY', 'Legacy CLI conversations are read-only. Create a native conversation with an explicit legacy reference instead.'), { statusCode: 409 });
     const liveResolution = resolveNonCodexLiveSession(project, legacyContext);
-    if (liveResolution.type === 'mismatch') throw Object.assign(nativeApiError('ZEUS_LEGACY_RUNTIME_IDENTITY_MISMATCH', liveResolution.reason), { statusCode: 409 });
+    if (liveResolution.type === 'mismatch') throw Object.assign(nativeApiError('ASTRA_LEGACY_RUNTIME_IDENTITY_MISMATCH', liveResolution.reason), { statusCode: 409 });
     const createdAt = now().toISOString();
     conversations.appendMessage({
       conversationId: conversation.id,
@@ -1742,7 +1742,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
     let runtimeSession: AiRuntimeSession | undefined;
     let runtimeError: { message: string } | undefined;
     const conversationAfterUserMessage = conversations.getById(conversation.id);
-    if (!conversationAfterUserMessage) throw new Error(`Zeus conversation not found: ${conversation.id}`);
+    if (!conversationAfterUserMessage) throw new Error(`Astra conversation not found: ${conversation.id}`);
     const refreshedLegacyContext: WritableNonCodexLegacyConversationContext = { ...legacyContext, conversation: conversationAfterUserMessage };
     if (liveResolution.type === 'writable') {
       try {
@@ -1778,7 +1778,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
     }
     await db.save();
     const updatedConversation = conversations.getById(conversation.id);
-    if (!updatedConversation) throw new Error(`Zeus conversation not found: ${conversation.id}`);
+    if (!updatedConversation) throw new Error(`Astra conversation not found: ${conversation.id}`);
     // 旧运行时的用户追问同样更新项目活跃统计，通知在消息保存后发送。
     publishRealtimeEvent('conversation.submission.accepted', { projectId: project.id, conversationId: conversation.id });
     return {
@@ -1797,24 +1797,24 @@ export function createConversationApplicationOperations(dependencies: Conversati
   }): Promise<PreparedConversationQueueReroute> {
     const project = projects.getById(input.params.projectId);
     const conversation = requireNativeQueueConversation(input.params);
-    if (!project) throw Object.assign(nativeApiError('ZEUS_PROJECT_NOT_FOUND', 'Project not found'), { statusCode: 404 });
+    if (!project) throw Object.assign(nativeApiError('ASTRA_PROJECT_NOT_FOUND', 'Project not found'), { statusCode: 404 });
     const original = conversationSubmissions.getById(input.params.submissionId);
     if (!original || original.conversationId !== conversation.id || !canRecoverQueueSubmission(original, conversationSubmissions.listReorderableByConversation(conversation.id))) {
-      throw nativeApiError('ZEUS_NATIVE_QUEUE_HEAD_REQUIRED', '只能改路由替换当前暂停的队首提交。');
+      throw nativeApiError('ASTRA_NATIVE_QUEUE_HEAD_REQUIRED', '只能改路由替换当前暂停的队首提交。');
     }
-    if ((original.status !== 'paused' && original.status !== 'failed') || original.providerTurnId) throw nativeApiError('ZEUS_NATIVE_SUBMISSION_NOT_REROUTABLE', '只有 Provider 写入前失败且未产生 turn 的队首可以改路由。');
-    if (original.pausedReason === 'outcome_unknown' || original.submissionOutcome === 'outcome_unknown') throw nativeApiError('ZEUS_NATIVE_SUBMISSION_OUTCOME_UNKNOWN', '接纳结果未知的提交禁止改路由，必须先完成恢复核对或取消。');
+    if ((original.status !== 'paused' && original.status !== 'failed') || original.providerTurnId) throw nativeApiError('ASTRA_NATIVE_SUBMISSION_NOT_REROUTABLE', '只有 Provider 写入前失败且未产生 turn 的队首可以改路由。');
+    if (original.pausedReason === 'outcome_unknown' || original.submissionOutcome === 'outcome_unknown') throw nativeApiError('ASTRA_NATIVE_SUBMISSION_OUTCOME_UNKNOWN', '接纳结果未知的提交禁止改路由，必须先完成恢复核对或取消。');
     const requestedModel = typeof input.settings.model === 'string' ? input.settings.model.trim() : '';
-    if (!requestedModel) throw nativeApiError('ZEUS_INVALID_CONVERSATION_SETTINGS', '改路由必须指定输入框当前模型。');
+    if (!requestedModel) throw nativeApiError('ASTRA_INVALID_CONVERSATION_SETTINGS', '改路由必须指定输入框当前模型。');
     const capabilities = await resolveConversationCapabilities(project, requestedModel);
     const selectedModel = resolveModelCapability(capabilities.models, requestedModel);
-    if (!selectedModel || selectedModel.available === false) throw nativeApiError('ZEUS_MODEL_NOT_READY', selectedModel?.availabilityReason || '所选模型当前不可运行。');
+    if (!selectedModel || selectedModel.available === false) throw nativeApiError('ASTRA_MODEL_NOT_READY', selectedModel?.availabilityReason || '所选模型当前不可运行。');
     /** 暂停队首改模型时仍保留原提交容量，隔离随后设置的下一轮偏好。 */
     const frozenSnapshot = original.executionSnapshotId ? conversationExecution.getExecutionSnapshot(original.executionSnapshotId) : undefined;
     const frozenCapacity = frozenSnapshot ? parseJsonObject(frozenSnapshot.contextCapacityJson).contextCapacityTokens : conversation.contextCapacityTokens;
     const contextCapacityTokens = frozenCapacity ?? null;
     assertContextCapacity(contextCapacityTokens);
-    if (contextCapacityTokens !== null && !selectedModel.contextCapacity?.choices.includes(contextCapacityTokens)) throw nativeApiError('ZEUS_CONTEXT_CAPACITY_UNSUPPORTED', contextCapacityUnavailableReason(selectedModel.contextCapacity));
+    if (contextCapacityTokens !== null && !selectedModel.contextCapacity?.choices.includes(contextCapacityTokens)) throw nativeApiError('ASTRA_CONTEXT_CAPACITY_UNSUPPORTED', contextCapacityUnavailableReason(selectedModel.contextCapacity));
     const requestedEffort = requestedEffortForModel(selectedModel, typeof input.settings.effort === 'string' && input.settings.effort.trim() ? input.settings.effort.trim() : null);
     // 其他供应商的陈旧档位按模型默认归一。
     // 界面能给出来的档位一定在清单里，所以这条兜底只会作用在陈旧数据上。
@@ -1824,10 +1824,10 @@ export function createConversationApplicationOperations(dependencies: Conversati
     const serviceTier = normalizeServiceTierForCapability(requestedServiceTier, selectedModel) ?? null;
     const permissionMode = input.settings.permissionMode === undefined ? conversation.permissionMode : parseConversationPermissionMode(input.settings.permissionMode);
     const collaborationMode = input.settings.collaborationMode === undefined ? conversation.collaborationMode : parseConversationCollaborationMode(input.settings.collaborationMode);
-    if (!permissionMode || !collaborationMode) throw nativeApiError('ZEUS_INVALID_CONVERSATION_SETTINGS', '改路由的权限或工作模式无效。');
+    if (!permissionMode || !collaborationMode) throw nativeApiError('ASTRA_INVALID_CONVERSATION_SETTINGS', '改路由的权限或工作模式无效。');
     const modelSourceId = selectedModel.sourceId ?? (selectedModel.agentKind === 'codex' ? 'codex' : conversation.modelSourceId);
     const connection = modelSourceId && modelSourceId !== 'codex' && modelSourceId !== 'copilot' && modelSourceId !== 'antigravity' ? await modelConnections.get(modelSourceId) : undefined;
-    if (modelSourceId && modelSourceId !== 'codex' && modelSourceId !== 'copilot' && modelSourceId !== 'antigravity' && !connection) throw nativeApiError('ZEUS_MODEL_CONNECTION_NOT_FOUND', '目标模型连接已经不存在。');
+    if (modelSourceId && modelSourceId !== 'codex' && modelSourceId !== 'copilot' && modelSourceId !== 'antigravity' && !connection) throw nativeApiError('ASTRA_MODEL_CONNECTION_NOT_FOUND', '目标模型连接已经不存在。');
     const configuredModel = connection?.models.find((model) => model.id === selectedModel.model);
     /** 预算证据绑定当前实际引擎版本。 */
     const budgetTransport = codexAppServerManager.getState();
@@ -1877,10 +1877,10 @@ export function createConversationApplicationOperations(dependencies: Conversati
       current.providerTurnId ||
       !canRecoverQueueSubmission(current, conversationSubmissions.listReorderableByConversation(conversation.id))
     ) {
-      throw Object.assign(nativeApiError('ZEUS_NATIVE_QUEUE_REROUTE_STALE', '队首提交在改路由准备后已经变化，请刷新后重试。'), { statusCode: 409 });
+      throw Object.assign(nativeApiError('ASTRA_NATIVE_QUEUE_REROUTE_STALE', '队首提交在改路由准备后已经变化，请刷新后重试。'), { statusCode: 409 });
     }
     if (current.pausedReason === 'route_switch_failed' && !hasUnwrittenSubmissionEvidence(commandDeliveries, current, 'turn')) {
-      throw nativeApiError('ZEUS_NATIVE_SUBMISSION_DELIVERY_UNCONFIRMED', '尚未确认这条消息未发送，不能安全改路由。');
+      throw nativeApiError('ASTRA_NATIVE_SUBMISSION_DELIVERY_UNCONFIRMED', '尚未确认这条消息未发送，不能安全改路由。');
     }
     const replacedAt = now().toISOString();
     const replacement = conversationSubmissions.createReplacement(current.id, {
@@ -1919,16 +1919,16 @@ export function createConversationApplicationOperations(dependencies: Conversati
   async function executeConversationDispatchRequestResponse(input: { params: { projectId: string; conversationId: string; requestId: string }; response: Record<string, unknown>; operationIdentity: string }) {
     const conversation = requireNativeQueueConversation(input.params);
     const providerRequest = conversationRequests.getById(input.params.requestId);
-    if (!providerRequest) throw Object.assign(nativeApiError('ZEUS_CODEX_SERVER_REQUEST_NOT_FOUND', 'Codex server request not found'), { statusCode: 404 });
+    if (!providerRequest) throw Object.assign(nativeApiError('ASTRA_CODEX_SERVER_REQUEST_NOT_FOUND', 'Codex server request not found'), { statusCode: 404 });
     const participant = conversationExperts.getParticipantByChildConversation(providerRequest.conversationId);
     const runtimeConversation = providerRequest.conversationId === conversation.id ? conversation : participant?.conversationId === conversation.id ? conversations.getById(providerRequest.conversationId) : undefined;
-    if (!runtimeConversation) throw Object.assign(nativeApiError('ZEUS_CODEX_SERVER_REQUEST_NOT_FOUND', 'Codex server request not found'), { statusCode: 404 });
+    if (!runtimeConversation) throw Object.assign(nativeApiError('ASTRA_CODEX_SERVER_REQUEST_NOT_FOUND', 'Codex server request not found'), { statusCode: 404 });
     const response = normalizeNativeServerRequestResponse(providerRequest.requestKind, input.response);
     const project = projects.getById(conversation.projectId);
-    if (!project) throw Object.assign(nativeApiError('ZEUS_PROJECT_NOT_FOUND', 'Conversation project not found.'), { statusCode: 404 });
+    if (!project) throw Object.assign(nativeApiError('ASTRA_PROJECT_NOT_FOUND', 'Conversation project not found.'), { statusCode: 404 });
     const answerAttachmentInput = normalizeRequestUserInputAnswerAttachments(providerRequest, input.response, project.localPath);
     if (isManagedAgentKind(runtimeConversation.agentKind)) {
-      if (answerAttachmentInput.groups.length > 0) throw nativeApiError('ZEUS_REQUEST_ANSWER_ATTACHMENTS_UNSUPPORTED', 'SDK request answers do not support structured attachments.');
+      if (answerAttachmentInput.groups.length > 0) throw nativeApiError('ASTRA_REQUEST_ANSWER_ATTACHMENTS_UNSUPPORTED', 'SDK request answers do not support structured attachments.');
       await sdkCoordinator(runtimeConversation.agentKind).respondToRequest({ requestId: providerRequest.id, response });
     } else {
       await codexNativeCoordinator.respondToRequest({
@@ -1939,7 +1939,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
       });
     }
     const resolved = conversationRequests.getById(providerRequest.id);
-    if (!resolved) throw nativeApiError('ZEUS_NATIVE_ACCEPTANCE_NOT_DURABLE', 'Native request response was not persisted.');
+    if (!resolved) throw nativeApiError('ASTRA_NATIVE_ACCEPTANCE_NOT_DURABLE', 'Native request response was not persisted.');
     return { operation: { id: input.operationIdentity, status: 'accepted' as const, idempotencyKey: providerRequest.id }, request: toNativeServerRequest(resolved) };
   }
 
@@ -1956,10 +1956,10 @@ export function createConversationApplicationOperations(dependencies: Conversati
   /** 内部续接只读取原提交的冻结配置，存量无快照的提交沿用其持久配置。 */
   function readFrozenContinuation(conversationId: string, submissionId: string | null | undefined) {
     const previous = submissionId ? conversationSubmissions.getById(submissionId) : undefined;
-    if (!previous || previous.conversationId !== conversationId) throw nativeApiError('ZEUS_CONVERSATION_RETRY_CONTEXT_MISSING', '无法确认原请求的模型和权限，请检查会话。');
+    if (!previous || previous.conversationId !== conversationId) throw nativeApiError('ASTRA_CONVERSATION_RETRY_CONTEXT_MISSING', '无法确认原请求的模型和权限，请检查会话。');
     /** 已关联的执行快照是本轮实际配置，快照缺失或归属不符时停止续接。 */
     const frozenSnapshot = previous.executionSnapshotId ? conversationExecution.getExecutionSnapshot(previous.executionSnapshotId) : undefined;
-    if (previous.executionSnapshotId && frozenSnapshot?.conversationId !== conversationId) throw nativeApiError('ZEUS_CONVERSATION_RETRY_CONTEXT_MISSING', '无法确认原请求的模型和权限，请检查会话。');
+    if (previous.executionSnapshotId && frozenSnapshot?.conversationId !== conversationId) throw nativeApiError('ASTRA_CONVERSATION_RETRY_CONTEXT_MISSING', '无法确认原请求的模型和权限，请检查会话。');
     /** 仅未关联执行快照的历史提交使用其持久配置。 */
     const persistedContext = frozenSnapshot ? null : parseJsonObject(previous.inputJson).context;
     /** 历史输入只接受结构化会话上下文。 */
@@ -1969,7 +1969,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
     const permissionMode = parseConversationPermissionMode(frozenSnapshot ? frozenSnapshot.permissionMode : context.permissionMode);
     const collaborationMode = frozenSnapshot ? parseConversationCollaborationMode(frozenSnapshot.collaborationMode) : (parseConversationCollaborationMode(context.workMode) ?? 'default');
     if (typeof model !== 'string' || !model.trim() || !permissionMode || !collaborationMode) {
-      throw nativeApiError('ZEUS_CONVERSATION_RETRY_CONTEXT_MISSING', '无法确认原请求的模型和权限，请检查会话。');
+      throw nativeApiError('ASTRA_CONVERSATION_RETRY_CONTEXT_MISSING', '无法确认原请求的模型和权限，请检查会话。');
     }
     /** 托管模型以运行时标识来源，自定义 API 模型使用原连接 ID。 */
     const sourceId = frozenSnapshot ? (frozenSnapshot.connectionId ?? frozenSnapshot.runtimeKind) : context.modelSourceId;
@@ -1994,7 +1994,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
   }
 
   async function acceptNativeConversationMessage(
-    conversation: ZeusConversationWithMessagesRecord,
+    conversation: AstraConversationWithMessagesRecord,
     content: string,
     body: CreateConversationMessageBody,
     idempotencyKey: string,
@@ -2008,7 +2008,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
   ) {
     if (body.contextCapacityTokens !== undefined) assertContextCapacity(body.contextCapacityTokens);
     const project = projects.getById(conversation.projectId);
-    if (!project) throw nativeApiError('ZEUS_PROJECT_NOT_FOUND', 'Conversation project was not found.');
+    if (!project) throw nativeApiError('ASTRA_PROJECT_NOT_FOUND', 'Conversation project was not found.');
     const attachments = normalizeNativeConversationAttachments(body.attachments, project.localPath);
     let delivery = body.delivery ?? 'queue';
     // 回答来自已落账的问题，客户端不能伪造问题内容、轮次或发送目标。
@@ -2016,35 +2016,35 @@ export function createConversationApplicationOperations(dependencies: Conversati
     if (body.questionAnswer !== undefined) {
       const answer = body.questionAnswer;
       if (!isNativeApiRecord(answer) || typeof answer.providerItemId !== 'string' || typeof answer.providerTurnId !== 'string' || (answer.asNewMessage !== undefined && typeof answer.asNewMessage !== 'boolean')) {
-        throw nativeApiError('ZEUS_ASYNC_QUESTION_INVALID', '问题回答缺少有效的问题和轮次身份。');
+        throw nativeApiError('ASTRA_ASYNC_QUESTION_INVALID', '问题回答缺少有效的问题和轮次身份。');
       }
       const source = conversationProviderItems.listByConversation(conversation.id).find((item) => item.providerItemId === answer.providerItemId && item.providerTurnId === answer.providerTurnId);
       const questions = source?.itemType === 'agentMessage' && source.status === 'completed' ? asyncMessageQuestions(parseJsonObject(source.payloadJson)) : [];
       const validation = validateCanonicalRequestUserInputAnswers({ questions }, answer.answers);
-      if (!questions.length || validation || !Object.keys(answer.answers ?? {}).length) throw nativeApiError('ZEUS_ASYNC_QUESTION_INVALID', validation ?? '无法确认原问题及完整回答。');
+      if (!questions.length || validation || !Object.keys(answer.answers ?? {}).length) throw nativeApiError('ASTRA_ASYNC_QUESTION_INVALID', validation ?? '无法确认原问题及完整回答。');
       // 原题始终来自已落账的 Provider 记录，不接受客户端传入的题目内容。
       questionAnswer = { providerItemId: answer.providerItemId, providerTurnId: answer.providerTurnId, questions, answers: answer.answers, ...(answer.asNewMessage === true ? { asNewMessage: true } : {}) };
       /** 附件只能归属本次非敏感题目；每个附件恰好出现一次，拒绝越界和漏传。 */
       if (answer.answerAttachmentIndices !== undefined || attachments.length > 0) {
         const groups = answer.answerAttachmentIndices;
-        if (!isNativeApiRecord(groups) || attachments.length > 100) throw nativeApiError('ZEUS_ASYNC_QUESTION_INVALID', '回答附件分组无效或数量超过限制。');
+        if (!isNativeApiRecord(groups) || attachments.length > 100) throw nativeApiError('ASTRA_ASYNC_QUESTION_INVALID', '回答附件分组无效或数量超过限制。');
         const used = new Set<number>();
         const indices: Record<string, number[]> = {};
         for (const [id, entries] of Object.entries(groups)) {
           const question = questions.find((entry) => entry.id === id);
-          if (!question || question.isSecret || !Array.isArray(entries) || entries.length === 0) throw nativeApiError('ZEUS_ASYNC_QUESTION_INVALID', '附件必须属于当前可回答的非敏感问题。');
+          if (!question || question.isSecret || !Array.isArray(entries) || entries.length === 0) throw nativeApiError('ASTRA_ASYNC_QUESTION_INVALID', '附件必须属于当前可回答的非敏感问题。');
           indices[id] = entries.map((index) => {
-            if (!Number.isSafeInteger(index) || index < 0 || index >= attachments.length || used.has(index)) throw nativeApiError('ZEUS_ASYNC_QUESTION_INVALID', '回答附件的位置无效或重复。');
+            if (!Number.isSafeInteger(index) || index < 0 || index >= attachments.length || used.has(index)) throw nativeApiError('ASTRA_ASYNC_QUESTION_INVALID', '回答附件的位置无效或重复。');
             used.add(index);
             return index as number;
           });
         }
-        if (used.size !== attachments.length) throw nativeApiError('ZEUS_ASYNC_QUESTION_INVALID', '回答存在未归属题目的附件。');
+        if (used.size !== attachments.length) throw nativeApiError('ASTRA_ASYNC_QUESTION_INVALID', '回答存在未归属题目的附件。');
         questionAnswer.answerAttachmentIndices = indices;
       }
       content = formatAsyncQuestionAnswer(questions, questionAnswer.answers, Object.fromEntries(Object.entries(questionAnswer.answerAttachmentIndices ?? {}).map(([id, indices]) => [id, indices.map((index) => attachments[index]!)])));
       if ((questionAnswer.asNewMessage ? 'queue' : 'steer_now') !== delivery || (!questionAnswer.asNewMessage && body.expectedTurnId !== questionAnswer.providerTurnId)) {
-        throw nativeApiError('ZEUS_ASYNC_QUESTION_INVALID', '回答必须进入原轮次；作为新消息发送需要明确选择。');
+        throw nativeApiError('ASTRA_ASYNC_QUESTION_INVALID', '回答必须进入原轮次；作为新消息发送需要明确选择。');
       }
       // 不同页面的重复提交也复用原答复；未知送达结果不能被重复点击绕过。
       const existing = conversationSubmissions.listByConversation(conversation.id).find((submission) => {
@@ -2066,13 +2066,13 @@ export function createConversationApplicationOperations(dependencies: Conversati
           JSON.stringify(previousInput.attachments ?? []) !== JSON.stringify(attachments) ||
           JSON.stringify((previousInput.questionAnswer as AsyncQuestionAnswer).answerAttachmentIndices ?? {}) !== JSON.stringify(questionAnswer.answerAttachmentIndices ?? {})
         )
-          throw nativeApiError('ZEUS_ASYNC_QUESTION_ALREADY_SUBMITTED', '该问题已有另一份回答，请等待送达确认后使用普通消息补充。');
-        if (existing.status === 'paused') throw nativeApiError('ZEUS_NATIVE_RECOVERY_REQUIRED', '上一份回答的送达结果尚未确认，请先恢复会话。');
-        if (existing.status === 'cancelled' || existing.status === 'failed') throw nativeApiError('ZEUS_ASYNC_QUESTION_TURN_ENDED', '原轮次已结束，回答草稿已保留，请选择作为新消息发送。');
+          throw nativeApiError('ASTRA_ASYNC_QUESTION_ALREADY_SUBMITTED', '该问题已有另一份回答，请等待送达确认后使用普通消息补充。');
+        if (existing.status === 'paused') throw nativeApiError('ASTRA_NATIVE_RECOVERY_REQUIRED', '上一份回答的送达结果尚未确认，请先恢复会话。');
+        if (existing.status === 'cancelled' || existing.status === 'failed') throw nativeApiError('ASTRA_ASYNC_QUESTION_TURN_ENDED', '原轮次已结束，回答草稿已保留，请选择作为新消息发送。');
         if (existing.status !== 'deleted') return toNativeDurableAcceptance(stableOperationId, idempotencyKey, conversation, existing);
       }
     }
-    if (delivery !== 'queue' && delivery !== 'steer_now') throw nativeApiError('ZEUS_INVALID_CONVERSATION_MESSAGE', 'Message delivery must be queue or steer_now.');
+    if (delivery !== 'queue' && delivery !== 'steer_now') throw nativeApiError('ASTRA_INVALID_CONVERSATION_MESSAGE', 'Message delivery must be queue or steer_now.');
     const browserComments = normalizeNativeBrowserComments(body.browserComments);
     const composerDraft =
       body.composerDraft === undefined
@@ -2080,24 +2080,24 @@ export function createConversationApplicationOperations(dependencies: Conversati
         : typeof body.composerDraft === 'string' && body.composerDraft.length <= 100_000
           ? body.composerDraft
           : (() => {
-              throw nativeApiError('ZEUS_INVALID_CONVERSATION_MESSAGE', 'composerDraft must be a string no longer than 100000 characters.');
+              throw nativeApiError('ASTRA_INVALID_CONVERSATION_MESSAGE', 'composerDraft must be a string no longer than 100000 characters.');
             })();
     const browserCommentContent = normalizeNativeBrowserCommentContent(body.browserCommentContent);
     const conversationContext = conversationSources.enrich(normalizeNativeConversationContext(body.conversationContext) ?? undefined, conversation);
     if (body.pluginReferences !== undefined) {
-      if (!zeusPluginService) throw nativeApiError('ZEUS_PLUGINS_UNAVAILABLE', 'Zeus Plugin Host 当前不可用，不能接受结构化 Plugin/Skill 引用。');
-      await zeusPluginService.validateExplicitReferences({ projectId: conversation.projectId, references: body.pluginReferences });
+      if (!astraPluginService) throw nativeApiError('ASTRA_PLUGINS_UNAVAILABLE', 'Astra Plugin Host 当前不可用，不能接受结构化 Plugin/Skill 引用。');
+      await astraPluginService.validateExplicitReferences({ projectId: conversation.projectId, references: body.pluginReferences });
     }
     const skillReferences = normalizeSkillReferences(body.skillReferences);
-    if (skillReferences.length > 0 && !zeusSkillService) throw nativeApiError('ZEUS_SKILLS_UNAVAILABLE', '当前执行宿主不支持 Zeus Skill。');
-    const resolvedSkills = zeusSkillService ? await Promise.all(skillReferences.map((reference) => zeusSkillService.resolve({ cwd: project.localPath, skillId: reference.id }))) : [];
+    if (skillReferences.length > 0 && !astraSkillService) throw nativeApiError('ASTRA_SKILLS_UNAVAILABLE', '当前执行宿主不支持 Astra Skill。');
+    const resolvedSkills = astraSkillService ? await Promise.all(skillReferences.map((reference) => astraSkillService.resolve({ cwd: project.localPath, skillId: reference.id }))) : [];
 
     const providerContent = resolvedSkills.length > 1 ? `${resolvedSkills.map((skill) => `$${skill.name}`).join(' ')}\n\n${content}` : content;
     if (body.computerUseRequested !== undefined && typeof body.computerUseRequested !== 'boolean') {
-      throw nativeApiError('ZEUS_COMPUTER_USE_REQUEST_INVALID', 'computerUseRequested 必须是布尔值。');
+      throw nativeApiError('ASTRA_COMPUTER_USE_REQUEST_INVALID', 'computerUseRequested 必须是布尔值。');
     }
     if (!content && attachments.length === 0 && browserComments.length === 0 && !conversationContext) {
-      throw nativeApiError('ZEUS_INVALID_CONVERSATION_MESSAGE', 'Conversation message content, attachments, comments, or annotations are required.');
+      throw nativeApiError('ASTRA_INVALID_CONVERSATION_MESSAGE', 'Conversation message content, attachments, comments, or annotations are required.');
     }
     const displayText =
       body.displayText === undefined
@@ -2105,34 +2105,34 @@ export function createConversationApplicationOperations(dependencies: Conversati
         : typeof body.displayText === 'string' && body.displayText.trim() && body.displayText.length <= 100_000
           ? body.displayText.trim()
           : (() => {
-              throw nativeApiError('ZEUS_INVALID_CONVERSATION_MESSAGE', 'displayText must be a non-empty string no longer than 100000 characters.');
+              throw nativeApiError('ASTRA_INVALID_CONVERSATION_MESSAGE', 'displayText must be a non-empty string no longer than 100000 characters.');
             })();
     const requestedModel = typeof body.model === 'string' && body.model.trim() ? body.model.trim() : null;
     const requestedEffort = typeof body.effort === 'string' && body.effort.trim() ? body.effort.trim() : null;
     const requestedServiceTier = readServiceTierOverride(body);
     const permissionMode = body.permissionMode === undefined ? undefined : parseConversationPermissionMode(body.permissionMode);
-    if (body.permissionMode !== undefined && !permissionMode) throw nativeApiError('ZEUS_INVALID_PERMISSION_MODE', 'permissionMode must be read-only, auto, auto-review, or full-access.');
+    if (body.permissionMode !== undefined && !permissionMode) throw nativeApiError('ASTRA_INVALID_PERMISSION_MODE', 'permissionMode must be read-only, auto, auto-review, or full-access.');
     const childBoundary = conversationRuntime.getSubagent(conversation.id);
     if (childBoundary && ((childBoundary.permissionMode === 'read-only' && (permissionMode ?? conversation.permissionMode) !== 'read-only') || (childBoundary.permissionMode !== 'full-access' && permissionMode === 'full-access')))
-      throw nativeApiError('ZEUS_SUBAGENT_PERMISSION_LIMIT', '子代理不能超出父轮次授予的权限上限。');
+      throw nativeApiError('ASTRA_SUBAGENT_PERMISSION_LIMIT', '子代理不能超出父轮次授予的权限上限。');
     const collaborationMode = body.collaborationMode === undefined ? undefined : parseConversationCollaborationMode(body.collaborationMode);
-    if (body.collaborationMode !== undefined && !collaborationMode) throw nativeApiError('ZEUS_INVALID_COLLABORATION_MODE', 'collaborationMode must be default or plan.');
+    if (body.collaborationMode !== undefined && !collaborationMode) throw nativeApiError('ASTRA_INVALID_COLLABORATION_MODE', 'collaborationMode must be default or plan.');
     const expectedTurnId = typeof body.expectedTurnId === 'string' && body.expectedTurnId.trim() ? body.expectedTurnId.trim() : null;
     if (delivery === 'steer_now') {
       if (requestedModel || requestedEffort || requestedServiceTier.present || body.permissionMode !== undefined || body.contextCapacityTokens !== undefined) {
-        throw nativeApiError('ZEUS_INVALID_CONVERSATION_SETTINGS', 'Model, reasoning effort, service tier, and permission mode can change only when starting a queued turn.');
+        throw nativeApiError('ASTRA_INVALID_CONVERSATION_SETTINGS', 'Model, reasoning effort, service tier, and permission mode can change only when starting a queued turn.');
       }
       const activeTurn = [...conversationTurns.listByConversation(conversation.id)].reverse().find((turn) => turn.status === 'running' || turn.status === 'waiting' || turn.status === 'dispatching');
       if (!expectedTurnId || activeTurn?.providerTurnId !== expectedTurnId) {
         throw nativeApiError(
-          questionAnswer ? 'ZEUS_ASYNC_QUESTION_TURN_ENDED' : 'ZEUS_NATIVE_TURN_MISMATCH',
+          questionAnswer ? 'ASTRA_ASYNC_QUESTION_TURN_ENDED' : 'ASTRA_NATIVE_TURN_MISMATCH',
           questionAnswer ? '原轮次已结束，回答草稿已保留，请选择作为新消息发送。' : 'steer_now requires the exact currently active provider turn id.',
         );
       }
       // UI 可能仍停留在旧活动态；只要正式正文或计划已经完成，本次输入就无损降级为普通下一轮。
       // 共用入口同时覆盖 Codex、Pi 和远程调用，避免只依赖界面状态。
       const completedOutput = conversationTurnHasCompletedOutput(conversation.id, expectedTurnId, { turns: conversationTurns, providerItems: conversationProviderItems, planActions: conversationPlanActions });
-      if (completedOutput && questionAnswer) throw nativeApiError('ZEUS_ASYNC_QUESTION_TURN_ENDED', '原轮次已交付，回答草稿已保留，请选择作为新消息发送。');
+      if (completedOutput && questionAnswer) throw nativeApiError('ASTRA_ASYNC_QUESTION_TURN_ENDED', '原轮次已交付，回答草稿已保留，请选择作为新消息发送。');
       if (completedOutput) delivery = 'queue';
     }
     let selectedModel: string | null = null;
@@ -2147,11 +2147,11 @@ export function createConversationApplicationOperations(dependencies: Conversati
       const capabilities = await resolveConversationCapabilities(project, requestedModel ?? inheritedModel);
       const model = requestedModel ?? inheritedModel ?? capabilities.preferredModel;
       const capability = resolveModelCapability(capabilities.models, model);
-      if (!capability) throw nativeApiError('ZEUS_INVALID_CONVERSATION_SETTINGS', 'Selected Codex model is not available in the current app-server generation.');
-      if (capability.available === false) throw nativeApiError('ZEUS_MODEL_NOT_READY', capability.availabilityReason || '所选模型当前不可运行。');
+      if (!capability) throw nativeApiError('ASTRA_INVALID_CONVERSATION_SETTINGS', 'Selected Codex model is not available in the current app-server generation.');
+      if (capability.available === false) throw nativeApiError('ASTRA_MODEL_NOT_READY', capability.availabilityReason || '所选模型当前不可运行。');
       const effort = requestedEffortForModel(capability, requestedEffort);
       if (effort && !capability.supportedReasoningEfforts.includes(effort)) {
-        throw nativeApiError('ZEUS_INVALID_CONVERSATION_SETTINGS', 'Selected reasoning effort is not supported by the selected Codex model.');
+        throw nativeApiError('ASTRA_INVALID_CONVERSATION_SETTINGS', 'Selected reasoning effort is not supported by the selected Codex model.');
       }
       selectedModel = capability.model;
       selectedModelSourceId = capability.sourceId ?? null;
@@ -2162,7 +2162,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
     }
     const clientUserMessageId = normalizeNativeClientUserMessageId(body.clientUserMessageId, `native-client-${createHash('sha256').update(`${conversation.id}\0${idempotencyKey}`).digest('hex').slice(0, 24)}`);
     const effectiveModel = selectedModel ?? conversation.modelId ?? conversation.providerModel;
-    if (!effectiveModel) throw nativeApiError('ZEUS_MODEL_UNAVAILABLE', '当前会话没有可冻结的目标模型。');
+    if (!effectiveModel) throw nativeApiError('ASTRA_MODEL_UNAVAILABLE', '当前会话没有可冻结的目标模型。');
     if (selectedAgentKind === 'antigravity') delivery = 'queue';
     const effectiveModelSourceId = selectedModelSourceId ?? (selectedAgentKind === 'codex' ? 'codex' : conversation.modelSourceId);
     const executionRoot = resolveNativeConversationExecutionRoot(conversation) ?? project.localPath;
@@ -2186,7 +2186,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
       const active = conversationExecution.currentSegment(conversation.id);
       const frozen = active?.executionSnapshotId ? conversationExecution.getExecutionSnapshot(active.executionSnapshotId) : undefined;
       if (!frozen || frozen.routeFingerprint !== routeFingerprint(executionRoute)) {
-        if (questionAnswer && !questionAnswer.asNewMessage) throw nativeApiError('ZEUS_ASYNC_QUESTION_SETTINGS_CHANGED', '当前选择与原问题轮次不同，请恢复原设置作答，或明确选择作为新消息发送。');
+        if (questionAnswer && !questionAnswer.asNewMessage) throw nativeApiError('ASTRA_ASYNC_QUESTION_SETTINGS_CHANGED', '当前选择与原问题轮次不同，请恢复原设置作答，或明确选择作为新消息发送。');
         delivery = 'queue';
       }
     }
@@ -2219,11 +2219,11 @@ export function createConversationApplicationOperations(dependencies: Conversati
         : null;
     const conversationSkills = segmentLifecycle?.requiresNewSegment ? readNativeConversationSkills(conversationSubmissions.listByConversation(conversation.id)) : [];
     // 续接属于原会话片段，路由变化不能借恢复动作建立另一线程。
-    if (internalOperation && segmentLifecycle?.requiresNewSegment) throw nativeApiError('ZEUS_CONVERSATION_RETRY_ROUTE_CHANGED', '原模型路由已改变，请检查会话后继续。');
+    if (internalOperation && segmentLifecycle?.requiresNewSegment) throw nativeApiError('ASTRA_CONVERSATION_RETRY_ROUTE_CHANGED', '原模型路由已改变，请检查会话后继续。');
     const conflictAttempt = taskIntegrationAttempts.getByConversationId(conversation.id);
     const conflictPreparationHeld = conflictAttempt?.state === 'preparing' || conflictAttempt?.state === 'failed';
     if (conflictPreparationHeld && delivery === 'steer_now') {
-      throw nativeApiError('ZEUS_CONFLICT_PREPARATION_NOT_ACTIVE', '冲突现场尚未准备完成，补充消息只能进入当前会话队列。');
+      throw nativeApiError('ASTRA_CONFLICT_PREPARATION_NOT_ACTIVE', '冲突现场尚未准备完成，补充消息只能进入当前会话队列。');
     }
     if (internalOperation === true) {
       /** 模型能力读取期间会话可能变化，入队前再次核对同一失败身份。 */
@@ -2238,7 +2238,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
         conversationTurns.getLatestActiveByConversation(conversation.id) ||
         conversationSubmissions.listQueueProjectionByConversation(conversation.id).some((submission) => ['queued', 'paused', 'dispatching', 'active'].includes(submission.status))
       ) {
-        throw nativeApiError('ZEUS_CONVERSATION_RETRY_NOT_READY', '会话状态已改变，请先检查处理状态。');
+        throw nativeApiError('ASTRA_CONVERSATION_RETRY_NOT_READY', '会话状态已改变，请先检查处理状态。');
       }
     }
     const nativeOperation = await (async () => {
@@ -2305,7 +2305,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
       if (segmentLifecycle?.requiresNewSegment) {
         if (conversation.taskId) {
           const task = tasks.getById(conversation.taskId);
-          if (!task) throw nativeApiError('ZEUS_TASK_NOT_FOUND', 'Conversation task was not found.');
+          if (!task) throw nativeApiError('ASTRA_TASK_NOT_FOUND', 'Conversation task was not found.');
           return codexNativeCoordinator.startTaskConversation({
             conversationId: conversation.id,
             submissionId: reservedSubmissionId ?? `conversation_submission_${createHash('sha256').update(`${stableOperationId}\0codex-segment`).digest('hex').slice(0, 24)}`,
@@ -2398,7 +2398,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
       });
     })();
     const persisted = conversationSubmissions.getById(nativeOperation.submissionId);
-    if (!persisted) throw nativeApiError('ZEUS_NATIVE_ACCEPTANCE_NOT_DURABLE', 'Native message submission was not persisted.');
+    if (!persisted) throw nativeApiError('ASTRA_NATIVE_ACCEPTANCE_NOT_DURABLE', 'Native message submission was not persisted.');
     if (persisted.providerTurnId) {
       db.execute('UPDATE conversation_messages SET metadata_json = ? WHERE conversation_id = ? AND client_message_id = ?', [
         JSON.stringify({
@@ -2424,7 +2424,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
     await db.save();
     const updatedConversation = conversations.getById(conversation.id);
     const updatedSubmission = conversationSubmissions.getById(persisted.id);
-    if (!updatedConversation || !updatedSubmission) throw nativeApiError('ZEUS_NATIVE_ACCEPTANCE_NOT_DURABLE', 'Native message acceptance was not persisted.');
+    if (!updatedConversation || !updatedSubmission) throw nativeApiError('ASTRA_NATIVE_ACCEPTANCE_NOT_DURABLE', 'Native message acceptance was not persisted.');
     await db.save();
     if (delivery === 'queue') {
       publishNativeConversationEvent('conversation.queue.changed', {
@@ -2438,9 +2438,9 @@ export function createConversationApplicationOperations(dependencies: Conversati
 
   async function submitPluginHookContinuation(input: { conversationId: string; sourceTurnId: string | null; prompt: string; source?: 'goal' }): Promise<void> {
     const conversation = conversations.getById(input.conversationId);
-    if (!conversation || conversation.transportKind !== 'codex_native') throw nativeApiError('ZEUS_PLUGIN_CONTINUATION_CONVERSATION_NOT_FOUND', 'Plugin Stop Hook 的目标会话不存在或不再由 Native Runtime 承载。');
+    if (!conversation || conversation.transportKind !== 'codex_native') throw nativeApiError('ASTRA_PLUGIN_CONTINUATION_CONVERSATION_NOT_FOUND', 'Plugin Stop Hook 的目标会话不存在或不再由 Native Runtime 承载。');
     const prompt = input.prompt.trim();
-    if (!prompt || prompt.length > 100_000) throw nativeApiError('ZEUS_PLUGIN_CONTINUATION_INVALID', 'Plugin Stop Hook 的续接提示必须为不超过 100000 字符的非空文本。');
+    if (!prompt || prompt.length > 100_000) throw nativeApiError('ASTRA_PLUGIN_CONTINUATION_INVALID', 'Plugin Stop Hook 的续接提示必须为不超过 100000 字符的非空文本。');
     const digest = createHash('sha256')
       .update(`${conversation.id}\0${input.sourceTurnId ?? ''}\0${prompt}`)
       .digest('hex');
@@ -2469,7 +2469,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
   /** 验证附件来源，并将服务端确认的单个真实路径授权传给运行时。 */
   function normalizeNativeConversationAttachments(value: unknown, projectLocalPath: string, existingAttachments: readonly NativeConversationAttachment[] = []): NativeConversationAttachment[] {
     if (value === undefined) return [];
-    if (!Array.isArray(value)) throw nativeApiError('ZEUS_INVALID_CONVERSATION_ATTACHMENT', 'attachments must be an array.');
+    if (!Array.isArray(value)) throw nativeApiError('ASTRA_INVALID_CONVERSATION_ATTACHMENT', 'attachments must be an array.');
     return value.map((attachment, index) => {
       if (
         !isNativeApiRecord(attachment) ||
@@ -2481,12 +2481,12 @@ export function createConversationApplicationOperations(dependencies: Conversati
         !Number.isSafeInteger(attachment.size) ||
         attachment.size < 0
       ) {
-        throw nativeApiError('ZEUS_INVALID_CONVERSATION_ATTACHMENT', `Attachment ${index} must include name, mime, and a non-negative integer size.`);
+        throw nativeApiError('ASTRA_INVALID_CONVERSATION_ATTACHMENT', `Attachment ${index} must include name, mime, and a non-negative integer size.`);
       }
       const localPath = typeof attachment.localPath === 'string' && attachment.localPath.trim() ? attachment.localPath.trim() : undefined;
       const uploadRef = typeof attachment.uploadRef === 'string' && attachment.uploadRef.trim() ? attachment.uploadRef.trim() : undefined;
       if ((localPath ? 1 : 0) + (uploadRef ? 1 : 0) !== 1) {
-        throw nativeApiError('ZEUS_INVALID_CONVERSATION_ATTACHMENT', `Attachment ${index} requires exactly one of localPath or uploadRef.`);
+        throw nativeApiError('ASTRA_INVALID_CONVERSATION_ATTACHMENT', `Attachment ${index} requires exactly one of localPath or uploadRef.`);
       }
       /** 原消息已有的外部文件只能复用持久化授权，客户端不能扩展目录或改写授权。 */
       const existing = localPath ? existingAttachments.find((candidate) => candidate.localPath === localPath && candidate.authorizedPath === localPath) : undefined;
@@ -2496,7 +2496,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
           const pathStat = statSync(localPath!);
           if (realpathSync(localPath!) !== localPath || (!pathStat.isFile() && !pathStat.isDirectory())) throw new Error('Existing attachment path changed.');
         } catch {
-          throw nativeApiError('ZEUS_INVALID_CONVERSATION_ATTACHMENT_GRANT', `Attachment ${index} granted path is no longer available.`);
+          throw nativeApiError('ASTRA_INVALID_CONVERSATION_ATTACHMENT_GRANT', `Attachment ${index} granted path is no longer available.`);
         }
         return { ...existing };
       }
@@ -2505,7 +2505,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
       if (uploadRef) {
         const grantedPath = options.conversationAttachmentGrantSecret ? resolveConversationAttachmentGrant(uploadRef, options.conversationAttachmentGrantSecret) : null;
         if (!grantedPath) {
-          throw nativeApiError('ZEUS_INVALID_CONVERSATION_ATTACHMENT_GRANT', `Attachment ${index} path grant is invalid or expired.`);
+          throw nativeApiError('ASTRA_INVALID_CONVERSATION_ATTACHMENT_GRANT', `Attachment ${index} path grant is invalid or expired.`);
         }
         try {
           canonicalLocalPath = realpathSync(grantedPath);
@@ -2515,11 +2515,11 @@ export function createConversationApplicationOperations(dependencies: Conversati
           }
           authorizedPath = canonicalLocalPath;
         } catch {
-          throw nativeApiError('ZEUS_INVALID_CONVERSATION_ATTACHMENT_GRANT', `Attachment ${index} granted path is no longer available.`);
+          throw nativeApiError('ASTRA_INVALID_CONVERSATION_ATTACHMENT_GRANT', `Attachment ${index} granted path is no longer available.`);
         }
       }
       if (localPath) {
-        if (!isAbsolute(localPath)) throw nativeApiError('ZEUS_INVALID_CONVERSATION_ATTACHMENT', `Attachment ${index} localPath must be absolute.`);
+        if (!isAbsolute(localPath)) throw nativeApiError('ASTRA_INVALID_CONVERSATION_ATTACHMENT', `Attachment ${index} localPath must be absolute.`);
         try {
           const projectRealPath = realpathSync(projectLocalPath);
           canonicalLocalPath = realpathSync(localPath);
@@ -2531,7 +2531,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
           // Pi 再次校验时保留已确认的资源授权，不能扩大到附件父目录。
           authorizedPath = canonicalLocalPath;
         } catch {
-          throw nativeApiError('ZEUS_INVALID_CONVERSATION_ATTACHMENT', `Attachment ${index} localPath must resolve inside a trusted Zeus attachment root.`);
+          throw nativeApiError('ASTRA_INVALID_CONVERSATION_ATTACHMENT', `Attachment ${index} localPath must resolve inside a trusted Astra attachment root.`);
         }
       }
       return {
@@ -2547,14 +2547,14 @@ export function createConversationApplicationOperations(dependencies: Conversati
   /** 首发、续聊和恢复共用批注提示词的边界校验。 */
   function normalizeNativeBrowserCommentContent(value: unknown): string | undefined {
     if (value === undefined) return undefined;
-    if (typeof value !== 'string' || Buffer.byteLength(value, 'utf8') > 1_000_000) throw nativeApiError('ZEUS_INVALID_BROWSER_COMMENTS', 'browserCommentContent must be a string no larger than 1 MB.');
+    if (typeof value !== 'string' || Buffer.byteLength(value, 'utf8') > 1_000_000) throw nativeApiError('ASTRA_INVALID_BROWSER_COMMENTS', 'browserCommentContent must be a string no larger than 1 MB.');
     return value;
   }
 
   function normalizeNativeBrowserComments(value: unknown): Record<string, unknown>[] {
     if (value === undefined) return [];
     if (!Array.isArray(value) || value.length > 200) {
-      throw nativeApiError('ZEUS_INVALID_BROWSER_COMMENTS', 'browserComments must be an array with no more than 200 entries.');
+      throw nativeApiError('ASTRA_INVALID_BROWSER_COMMENTS', 'browserComments must be an array with no more than 200 entries.');
     }
     value.forEach((comment, index) => {
       const anchor = isNativeApiRecord(comment) && isNativeApiRecord(comment.anchor) ? comment.anchor : null;
@@ -2574,12 +2574,12 @@ export function createConversationApplicationOperations(dependencies: Conversati
         !anchor.pageUrl ||
         anchor.pageUrl.length > 20_000
       ) {
-        throw nativeApiError('ZEUS_INVALID_BROWSER_COMMENTS', `Browser comment ${index} has invalid identity, body, page URL, or anchor metadata.`);
+        throw nativeApiError('ASTRA_INVALID_BROWSER_COMMENTS', `Browser comment ${index} has invalid identity, body, page URL, or anchor metadata.`);
       }
     });
     const serialized = JSON.stringify(value);
     if (Buffer.byteLength(serialized, 'utf8') > 1_000_000) {
-      throw nativeApiError('ZEUS_INVALID_BROWSER_COMMENTS', 'browserComments must be no larger than 1 MB.');
+      throw nativeApiError('ASTRA_INVALID_BROWSER_COMMENTS', 'browserComments must be no larger than 1 MB.');
     }
     return JSON.parse(serialized) as Record<string, unknown>[];
   }
@@ -2587,10 +2587,10 @@ export function createConversationApplicationOperations(dependencies: Conversati
   function normalizeNativeConversationContext(value: unknown): Record<string, unknown> | null {
     if (value === undefined) return null;
     if (!isNativeApiRecord(value) || !Array.isArray(value.responseAnnotations) || !Array.isArray(value.codeComments)) {
-      throw nativeApiError('ZEUS_INVALID_CONVERSATION_CONTEXT', 'conversationContext must contain responseAnnotations and codeComments arrays.');
+      throw nativeApiError('ASTRA_INVALID_CONVERSATION_CONTEXT', 'conversationContext must contain responseAnnotations and codeComments arrays.');
     }
     if (value.responseAnnotations.length > 100 || value.codeComments.length > 200) {
-      throw nativeApiError('ZEUS_INVALID_CONVERSATION_CONTEXT', 'conversationContext contains too many annotations or comments.');
+      throw nativeApiError('ASTRA_INVALID_CONVERSATION_CONTEXT', 'conversationContext contains too many annotations or comments.');
     }
     value.responseAnnotations.forEach((entry, index) => {
       const anchor = isNativeApiRecord(entry) && isNativeApiRecord(entry.anchor) ? entry.anchor : null;
@@ -2614,7 +2614,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
         (anchor.sourceConversationId !== undefined && (typeof anchor.sourceConversationId !== 'string' || !anchor.sourceConversationId.trim() || anchor.sourceConversationId.length > 200)) ||
         (entry.note !== undefined && (typeof entry.note !== 'string' || entry.note.length > 20_000))
       ) {
-        throw nativeApiError('ZEUS_INVALID_CONVERSATION_CONTEXT', `Response annotation ${index} is invalid.`);
+        throw nativeApiError('ASTRA_INVALID_CONVERSATION_CONTEXT', `Response annotation ${index} is invalid.`);
       }
     });
     value.codeComments.forEach((entry, index) => {
@@ -2641,12 +2641,12 @@ export function createConversationApplicationOperations(dependencies: Conversati
         (position.startSide !== undefined && position.startSide !== 'left' && position.startSide !== 'right') ||
         (entry.diffHunk !== undefined && (typeof entry.diffHunk !== 'string' || entry.diffHunk.length > 100_000))
       ) {
-        throw nativeApiError('ZEUS_INVALID_CONVERSATION_CONTEXT', `Code comment ${index} is invalid.`);
+        throw nativeApiError('ASTRA_INVALID_CONVERSATION_CONTEXT', `Code comment ${index} is invalid.`);
       }
     });
     const serialized = JSON.stringify(value);
     if (Buffer.byteLength(serialized, 'utf8') > 1_000_000) {
-      throw nativeApiError('ZEUS_INVALID_CONVERSATION_CONTEXT', 'conversationContext must be no larger than 1 MB.');
+      throw nativeApiError('ASTRA_INVALID_CONVERSATION_CONTEXT', 'conversationContext must be no larger than 1 MB.');
     }
     /** 来源身份和原文快照由服务端重建，不接受客户端伪造的授权依据。 */
     const normalized = JSON.parse(serialized) as Record<string, unknown>;
@@ -2657,7 +2657,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
   function normalizeNativeClientUserMessageId(value: unknown, legacyFallback: string): string {
     if (value === undefined) return legacyFallback;
     if (typeof value !== 'string' || !value.trim() || value.length > 200) {
-      throw nativeApiError('ZEUS_INVALID_CLIENT_USER_MESSAGE_ID', 'clientUserMessageId must be a non-empty string no longer than 200 characters.');
+      throw nativeApiError('ASTRA_INVALID_CLIENT_USER_MESSAGE_ID', 'clientUserMessageId must be a non-empty string no longer than 200 characters.');
     }
     return value;
   }
@@ -2672,23 +2672,23 @@ export function createConversationApplicationOperations(dependencies: Conversati
   } {
     if (body.answerAttachments === undefined) return { groups: [], presentation: {} };
     if (providerRequest.requestKind !== 'request_user_input' || !isNativeApiRecord(body.answerAttachments)) {
-      throw nativeApiError('ZEUS_INVALID_SERVER_REQUEST_RESPONSE', 'answerAttachments must be a question-keyed object for request_user_input.');
+      throw nativeApiError('ASTRA_INVALID_SERVER_REQUEST_RESPONSE', 'answerAttachments must be a question-keyed object for request_user_input.');
     }
     const canonical = parseCanonicalRequestUserInputQuestions(parseJsonObject(providerRequest.payloadJson));
-    if (!canonical.ok) throw nativeApiError('ZEUS_INVALID_SERVER_REQUEST_RESPONSE', canonical.message);
+    if (!canonical.ok) throw nativeApiError('ASTRA_INVALID_SERVER_REQUEST_RESPONSE', canonical.message);
     const questions = new Map(canonical.questions.map((question) => [question.id, question]));
     const groups: Array<{ questionId: string; attachments: NativeConversationAttachment[] }> = [];
     const presentation: Record<string, Array<Record<string, unknown>>> = {};
     let total = 0;
     for (const [questionId, rawAttachments] of Object.entries(body.answerAttachments)) {
       const question = questions.get(questionId);
-      if (!question) throw nativeApiError('ZEUS_INVALID_SERVER_REQUEST_RESPONSE', `Answer attachments do not belong to canonical question ${questionId}.`);
-      if (question.isSecret) throw nativeApiError('ZEUS_INVALID_SERVER_REQUEST_RESPONSE', `Sensitive question ${questionId} cannot include attachments.`);
+      if (!question) throw nativeApiError('ASTRA_INVALID_SERVER_REQUEST_RESPONSE', `Answer attachments do not belong to canonical question ${questionId}.`);
+      if (question.isSecret) throw nativeApiError('ASTRA_INVALID_SERVER_REQUEST_RESPONSE', `Sensitive question ${questionId} cannot include attachments.`);
       if (!Array.isArray(rawAttachments) || rawAttachments.length === 0) {
-        throw nativeApiError('ZEUS_INVALID_SERVER_REQUEST_RESPONSE', `Answer attachment group ${questionId} must be a non-empty array.`);
+        throw nativeApiError('ASTRA_INVALID_SERVER_REQUEST_RESPONSE', `Answer attachment group ${questionId} must be a non-empty array.`);
       }
       total += rawAttachments.length;
-      if (total > 100) throw nativeApiError('ZEUS_INVALID_SERVER_REQUEST_RESPONSE', 'A request answer cannot include more than 100 attachments.');
+      if (total > 100) throw nativeApiError('ASTRA_INVALID_SERVER_REQUEST_RESPONSE', 'A request answer cannot include more than 100 attachments.');
       const normalized = normalizeNativeConversationAttachments(rawAttachments, projectLocalPath);
       groups.push({ questionId, attachments: normalized });
       presentation[questionId] = normalized.map((attachment, index) => {
@@ -2748,7 +2748,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
       const answers = Object.fromEntries(
         Object.entries(body.answers).map(([questionId, answer]) => {
           if (!isNativeApiRecord(answer) || !Array.isArray(answer.answers) || answer.answers.some((value) => typeof value !== 'string')) {
-            throw nativeApiError('ZEUS_INVALID_SERVER_REQUEST_RESPONSE', `Invalid answers for user input question ${questionId}.`);
+            throw nativeApiError('ASTRA_INVALID_SERVER_REQUEST_RESPONSE', `Invalid answers for user input question ${questionId}.`);
           }
           return [questionId, { answers: answer.answers as string[] }];
         }),
@@ -2763,20 +2763,26 @@ export function createConversationApplicationOperations(dependencies: Conversati
         _meta: (body._meta ?? null) as Extract<NativeResponse, { type: 'mcp' }>['_meta'],
       };
     }
-    throw nativeApiError('ZEUS_INVALID_SERVER_REQUEST_RESPONSE', `Response type does not match pending ${requestKind} request.`);
+    throw nativeApiError('ASTRA_INVALID_SERVER_REQUEST_RESPONSE', `Response type does not match pending ${requestKind} request.`);
   }
 
-  async function executeProjectConversationIdempotent(project: ZeusProjectRecord, body: StartProjectConversationBody | Record<string, unknown>, idempotencyKey: string, markExternalWriteStarted?: () => void, executionProjectIds?: string[]) {
-    if (body.createTask !== undefined && typeof body.createTask !== 'boolean') throw nativeApiError('ZEUS_INVALID_CONVERSATION_START', 'createTask 必须是布尔值。');
-    if (body.createTask && (body.source || body.inheritConversationId)) throw nativeApiError('ZEUS_INVALID_CONVERSATION_START', '审查和继承会话不能同时创建任务。');
+  async function executeProjectConversationIdempotent(
+    project: AstraProjectRecord,
+    body: StartProjectConversationBody | Record<string, unknown>,
+    idempotencyKey: string,
+    markExternalWriteStarted?: () => void,
+    executionProjectIds?: string[],
+  ) {
+    if (body.createTask !== undefined && typeof body.createTask !== 'boolean') throw nativeApiError('ASTRA_INVALID_CONVERSATION_START', 'createTask 必须是布尔值。');
+    if (body.createTask && (body.source || body.inheritConversationId)) throw nativeApiError('ASTRA_INVALID_CONVERSATION_START', '审查和继承会话不能同时创建任务。');
     assertRequestedAgentKind(body);
     /** 跨项目目录只能来自服务端调用参数，不能读取客户端正文中的路径。 */
     const executionProjects = executionProjectIds?.map((projectId) => projects.getById(projectId)) ?? [project];
     if (executionProjects.some((candidate) => !candidate) || executionProjects[0]?.id !== project.id || new Set(executionProjectIds ?? [project.id]).size !== executionProjects.length) {
-      throw nativeApiError('ZEUS_AUTOMATION_CONFIG_TARGET_UNAVAILABLE', '自动化目标项目已变化或不可用。');
+      throw nativeApiError('ASTRA_AUTOMATION_CONFIG_TARGET_UNAVAILABLE', '自动化目标项目已变化或不可用。');
     }
     /** 项目集合参与幂等摘要，重放时不能把同一请求身份换成另一组目录。 */
-    const idempotencyInput = executionProjectIds ? { ...body, zeusServerExecutionProjectIds: executionProjectIds } : body;
+    const idempotencyInput = executionProjectIds ? { ...body, astraServerExecutionProjectIds: executionProjectIds } : body;
     const scope = `project-conversation:${project.id}`;
     const requestHash = nativeIdempotencyRequestHash(idempotencyInput);
     const stableOperationId = nativeStableOperationId(scope, idempotencyKey, requestHash);
@@ -2789,8 +2795,8 @@ export function createConversationApplicationOperations(dependencies: Conversati
         idempotencyInput,
         202,
         async (ownedOperationId, lifecycle) => {
-          if (ownedOperationId !== reservation.operationId) throw nativeApiError('ZEUS_NATIVE_RESERVED_RESOURCE_CONFLICT', 'Stable operation identity changed while accepting a project conversation.');
-          const accepted = await acceptProjectConversation(project, body, idempotencyKey, ownedOperationId, reservation, lifecycle, executionProjectIds ? (executionProjects as ZeusProjectRecord[]) : undefined);
+          if (ownedOperationId !== reservation.operationId) throw nativeApiError('ASTRA_NATIVE_RESERVED_RESOURCE_CONFLICT', 'Stable operation identity changed while accepting a project conversation.');
+          const accepted = await acceptProjectConversation(project, body, idempotencyKey, ownedOperationId, reservation, lifecycle, executionProjectIds ? (executionProjects as AstraProjectRecord[]) : undefined);
           await checkpointInProgressIdempotentResponse(scope, idempotencyKey, 202, accepted);
           return accepted;
         },
@@ -2810,7 +2816,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
     record: Pick<Parameters<ConversationRepository['create']>[0], 'id' | 'projectId' | 'title' | 'permissionMode'>,
     description: string,
     attachments: readonly NativeConversationAttachment[],
-  ): ZeusTaskRecord {
+  ): AstraTaskRecord {
     return db.transaction(() => {
       /** 自动创建任务的身份与会话预留一致，不接受客户端指定任务。 */
       const taskId = `task_${record.id}`;
@@ -2828,7 +2834,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
           size: attachment.size,
         })),
       );
-      if (!taskAttachments) throw nativeApiError('ZEUS_INVALID_TASK_ATTACHMENTS', '任务描述最多支持 24 个有效附件。');
+      if (!taskAttachments) throw nativeApiError('ASTRA_INVALID_TASK_ATTACHMENTS', '任务描述最多支持 24 个有效附件。');
       return tasks.create({
         id: taskId,
         projectId: record.projectId,
@@ -2847,7 +2853,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
   }
 
   /** 直接目录在接纳时创建任务；工作树接纳复用准备目录前保存的任务。 */
-  function createProjectConversationRecord(record: Parameters<ConversationRepository['create']>[0], description: string | undefined, attachments: readonly NativeConversationAttachment[]): ZeusConversationRecord {
+  function createProjectConversationRecord(record: Parameters<ConversationRepository['create']>[0], description: string | undefined, attachments: readonly NativeConversationAttachment[]): AstraConversationRecord {
     return db.transaction(() => {
       if (record.taskId && description !== undefined) ensureProjectConversationTask(record, description, attachments);
       return conversations.create(record);
@@ -2875,20 +2881,20 @@ export function createConversationApplicationOperations(dependencies: Conversati
   }
 
   async function acceptProjectConversation(
-    project: ZeusProjectRecord,
+    project: AstraProjectRecord,
     body: StartProjectConversationBody | Record<string, unknown>,
     idempotencyKey: string,
     stableOperationId: string,
     reservation: ProjectConversationAcceptanceReservation,
     providerWriteLifecycle: { markPrepared(resourceId: string): Promise<void>; markRpcStarted(resourceId: string): void },
-    executionProjects?: ZeusProjectRecord[],
+    executionProjects?: AstraProjectRecord[],
   ) {
     await validateNewConversationCapacity(project, body, reservation.contextCapacityTokens);
-    if (!isNativeApiRecord(body) || body.mode !== 'create') throw nativeApiError('ZEUS_INVALID_CONVERSATION_START', 'Project conversations require mode create.');
-    if (body.source !== undefined && body.source !== 'code_review' && body.source !== 'delivery_conflict') throw nativeApiError('ZEUS_INVALID_CODE_REVIEW', '不支持的项目会话来源。');
+    if (!isNativeApiRecord(body) || body.mode !== 'create') throw nativeApiError('ASTRA_INVALID_CONVERSATION_START', 'Project conversations require mode create.');
+    if (body.source !== undefined && body.source !== 'code_review' && body.source !== 'delivery_conflict') throw nativeApiError('ASTRA_INVALID_CODE_REVIEW', '不支持的项目会话来源。');
     /** 组合冲突会话由已接纳步骤提供隔离目录，客户端不能指定 cwd。 */
     const deliveryWorkspace = body.source === 'delivery_conflict' ? resolveGitDeliveryConflictWorkspace(db, project.id, body.deliveryStepId) : null;
-    if (deliveryWorkspace && body.permissionMode !== deliveryWorkspace.permissionMode) throw nativeApiError('ZEUS_INVALID_DELIVERY_CONFLICT', '冲突权限必须与本次交付授权一致。');
+    if (deliveryWorkspace && body.permissionMode !== deliveryWorkspace.permissionMode) throw nativeApiError('ASTRA_INVALID_DELIVERY_CONFLICT', '冲突权限必须与本次交付授权一致。');
     // 请求字段仍是未知类型，直接比对允许值，拒绝缺失值和非字符串权限。
     if (
       deliveryWorkspace &&
@@ -2900,18 +2906,18 @@ export function createConversationApplicationOperations(dependencies: Conversati
         body.workspaceMode ||
         body.attachments !== undefined)
     )
-      throw nativeApiError('ZEUS_INVALID_DELIVERY_CONFLICT', '交付冲突只能在该步骤的独立工作区中执行。');
+      throw nativeApiError('ASTRA_INVALID_DELIVERY_CONFLICT', '交付冲突只能在该步骤的独立工作区中执行。');
     const reviewWorkspace = body.source === 'code_review' ? await resolveConversationGitWorkspace(project, typeof body.inheritConversationId === 'string' ? body.inheritConversationId : '', conversations, conversationSubmissions) : null;
     if (
       reviewWorkspace &&
       (body.permissionMode !== 'read-only' || body.collaborationMode !== 'default' || hasExpertMentions(body) || body.goalObjective || body.worktree || (body.attachments && (!Array.isArray(body.attachments) || body.attachments.length)))
     ) {
-      throw nativeApiError('ZEUS_INVALID_CODE_REVIEW', '代码审查必须以只读模式使用原会话工作目录。');
+      throw nativeApiError('ASTRA_INVALID_CODE_REVIEW', '代码审查必须以只读模式使用原会话工作目录。');
     }
     /** 普通侧边提问只接受源会话身份，目录由服务端持久记录解析。 */
     const inheritedWorkspace = !body.source && typeof body.inheritConversationId === 'string' ? await resolveConversationGitWorkspace(project, body.inheritConversationId, conversations, conversationSubmissions) : reviewWorkspace;
-    if (body.inheritConversationId !== undefined && !inheritedWorkspace) throw nativeApiError('ZEUS_CONVERSATION_WORKTREE_UNAVAILABLE', '无法确认源会话工作目录。');
-    if (!reviewWorkspace && inheritedWorkspace && (body.worktree || body.workspaceMode || hasExpertMentions(body))) throw nativeApiError('ZEUS_INVALID_CONVERSATION_START', '继承会话目录时不能另建工作树或切换讨论归属。');
+    if (body.inheritConversationId !== undefined && !inheritedWorkspace) throw nativeApiError('ASTRA_CONVERSATION_WORKTREE_UNAVAILABLE', '无法确认源会话工作目录。');
+    if (!reviewWorkspace && inheritedWorkspace && (body.worktree || body.workspaceMode || hasExpertMentions(body))) throw nativeApiError('ASTRA_INVALID_CONVERSATION_START', '继承会话目录时不能另建工作树或切换讨论归属。');
     if (hasExpertMentions(body)) {
       return acceptExpertRound({
         project,
@@ -2922,11 +2928,11 @@ export function createConversationApplicationOperations(dependencies: Conversati
         stableOperationId,
       });
     }
-    if (body.content !== undefined && typeof body.content !== 'string') throw nativeApiError('ZEUS_INVALID_CONVERSATION_START', 'Project conversation content must be a string.');
+    if (body.content !== undefined && typeof body.content !== 'string') throw nativeApiError('ASTRA_INVALID_CONVERSATION_START', 'Project conversation content must be a string.');
     const permissionMode = body.permissionMode === undefined ? 'auto' : parseConversationPermissionMode(body.permissionMode);
-    if (!permissionMode) throw nativeApiError('ZEUS_INVALID_PERMISSION_MODE', 'permissionMode must be read-only, auto, auto-review, or full-access.');
+    if (!permissionMode) throw nativeApiError('ASTRA_INVALID_PERMISSION_MODE', 'permissionMode must be read-only, auto, auto-review, or full-access.');
     const collaborationMode = body.collaborationMode === undefined ? 'default' : parseConversationCollaborationMode(body.collaborationMode);
-    if (!collaborationMode) throw nativeApiError('ZEUS_INVALID_COLLABORATION_MODE', 'collaborationMode must be default or plan.');
+    if (!collaborationMode) throw nativeApiError('ASTRA_INVALID_COLLABORATION_MODE', 'collaborationMode must be default or plan.');
     const attachments = normalizeNativeConversationAttachments(body.attachments, project.localPath);
     /** 首发批注绑定已预留的真实会话，草稿身份不进入历史记录。 */
     const browserComments = normalizeNativeBrowserComments(body.browserComments).map((comment) => ({ ...comment, conversationId: reservation.conversationId }));
@@ -2951,49 +2957,49 @@ export function createConversationApplicationOperations(dependencies: Conversati
         ? body.content.trim()
         : '';
     if (!content && attachments.length === 0 && browserComments.length === 0) {
-      throw nativeApiError('ZEUS_INVALID_CONVERSATION_START', 'Project conversation content or attachments are required.');
+      throw nativeApiError('ASTRA_INVALID_CONVERSATION_START', 'Project conversation content or attachments are required.');
     }
     const displayText = normalizeComposerDisplayText(body.displayText, content);
     /** 普通项目会话和同时创建的任务共用本地临时标题。 */
     const temporaryTitle = !body.source && !body.inheritConversationId && !executionProjects ? (localConversationTitle(displayText, attachments) ?? localConversationPlaceholderTitle) : undefined;
     const skillReferences = normalizeSkillReferences(body.skillReferences);
     if (deliveryWorkspace && (skillReferences.length !== (deliveryWorkspace.skillId ? 1 : 0) || (deliveryWorkspace.skillId && skillReferences[0]?.id !== deliveryWorkspace.skillId)))
-      throw nativeApiError('ZEUS_INVALID_DELIVERY_CONFLICT', '冲突 Skill 必须与本次交付授权一致。');
-    if (skillReferences.length > 0 && !zeusSkillService) throw nativeApiError('ZEUS_SKILLS_UNAVAILABLE', '当前执行宿主不支持 Zeus Skill。');
-    const skills = zeusSkillService ? await Promise.all(skillReferences.map((reference) => zeusSkillService.resolve({ cwd: project.localPath, skillId: reference.id }))) : [];
+      throw nativeApiError('ASTRA_INVALID_DELIVERY_CONFLICT', '冲突 Skill 必须与本次交付授权一致。');
+    if (skillReferences.length > 0 && !astraSkillService) throw nativeApiError('ASTRA_SKILLS_UNAVAILABLE', '当前执行宿主不支持 Astra Skill。');
+    const skills = astraSkillService ? await Promise.all(skillReferences.map((reference) => astraSkillService.resolve({ cwd: project.localPath, skillId: reference.id }))) : [];
     const providerContent = skills.length > 1 ? `${skills.map((skill) => `$${skill.name}`).join(' ')}\n\n${content}` : content;
     /** 初始分支继续按首条输入生成，独立于界面上临时标题的长度。 */
     const initialTitle = (displayText || providerContent).slice(0, 120);
-    if (body.computerUseRequested !== undefined && typeof body.computerUseRequested !== 'boolean') throw nativeApiError('ZEUS_COMPUTER_USE_REQUEST_INVALID', 'computerUseRequested 必须是布尔值。');
+    if (body.computerUseRequested !== undefined && typeof body.computerUseRequested !== 'boolean') throw nativeApiError('ASTRA_COMPUTER_USE_REQUEST_INVALID', 'computerUseRequested 必须是布尔值。');
     const explicitModel = typeof body.model === 'string' && body.model.trim() ? body.model.trim() : null;
     const capabilities = await resolveConversationCapabilities(project, explicitModel);
     const requestedModel = explicitModel ?? capabilities.preferredModel;
-    if (reviewWorkspace && (!explicitModel || !resolveModelCapability(capabilities.models, explicitModel))) throw nativeApiError('ZEUS_MODEL_UNAVAILABLE', '所选审查模型已不可用，请重新选择。');
+    if (reviewWorkspace && (!explicitModel || !resolveModelCapability(capabilities.models, explicitModel))) throw nativeApiError('ASTRA_MODEL_UNAVAILABLE', '所选审查模型已不可用，请重新选择。');
     const selectedModel = resolveModelCapability(capabilities.models, requestedModel) ?? capabilities.models[0]!;
-    if (selectedModel.available === false) throw nativeApiError('ZEUS_MODEL_NOT_READY', selectedModel.availabilityReason || '所选模型当前不可运行。');
+    if (selectedModel.available === false) throw nativeApiError('ASTRA_MODEL_NOT_READY', selectedModel.availabilityReason || '所选模型当前不可运行。');
     const selectedAgentKind = selectedModel.agentKind;
-    if (body.agentKind !== undefined && body.agentKind !== selectedAgentKind) throw nativeApiError('ZEUS_INVALID_AGENT_KIND', 'The requested agent does not match the selected model.');
+    if (body.agentKind !== undefined && body.agentKind !== selectedAgentKind) throw nativeApiError('ASTRA_INVALID_AGENT_KIND', 'The requested agent does not match the selected model.');
     const requestedEffort = requestedEffortForModel(selectedModel, typeof body.effort === 'string' && body.effort.trim() ? body.effort.trim() : null);
     if (requestedEffort && !selectedModel.supportedReasoningEfforts.includes(requestedEffort)) {
-      throw nativeApiError('ZEUS_INVALID_CONVERSATION_SETTINGS', 'Selected reasoning effort is not supported by the selected Codex model.');
+      throw nativeApiError('ASTRA_INVALID_CONVERSATION_SETTINGS', 'Selected reasoning effort is not supported by the selected Codex model.');
     }
     const requestedServiceTier = readServiceTierOverride(body);
     const serviceTier = normalizeServiceTierForCapability(requestedServiceTier, selectedModel);
     const effectiveEffort = requestedEffort ?? selectedModel.defaultReasoningEffort ?? selectedModel.supportedReasoningEfforts[0] ?? null;
     const goalObjective = parseGoalObjective(body.goalObjective);
     if (goalObjective && selectedModel.agentKind === 'codex' && capabilities.goals?.enabled !== true) {
-      throw nativeApiError('ZEUS_CODEX_GOALS_UNAVAILABLE', '当前 Agent 或 app-server 不支持原生目标。');
+      throw nativeApiError('ASTRA_CODEX_GOALS_UNAVAILABLE', '当前 Agent 或 app-server 不支持原生目标。');
     }
     const clientUserMessageId = normalizeNativeClientUserMessageId(body.clientUserMessageId, `native-client-${createHash('sha256').update(`${project.id}\0${idempotencyKey}`).digest('hex').slice(0, 24)}`);
     const pluginReferences = await resolveNewConversationPluginReferences(project.id, content, body.pluginReferences);
     const resourceId = encodeProjectConversationAcceptanceReservation(reservation);
     const reservedLifecycle = {
       markPrepared: (submissionId: string) => {
-        if (submissionId !== reservation.submissionId) throw nativeApiError('ZEUS_NATIVE_RESERVED_RESOURCE_CONFLICT', 'Prepared submission does not match the reserved project acceptance resource.');
+        if (submissionId !== reservation.submissionId) throw nativeApiError('ASTRA_NATIVE_RESERVED_RESOURCE_CONFLICT', 'Prepared submission does not match the reserved project acceptance resource.');
         return providerWriteLifecycle.markPrepared(resourceId);
       },
       markRpcStarted: (submissionId: string) => {
-        if (submissionId !== reservation.submissionId) throw nativeApiError('ZEUS_NATIVE_RESERVED_RESOURCE_CONFLICT', 'Provider submission does not match the reserved project acceptance resource.');
+        if (submissionId !== reservation.submissionId) throw nativeApiError('ASTRA_NATIVE_RESERVED_RESOURCE_CONFLICT', 'Provider submission does not match the reserved project acceptance resource.');
         return providerWriteLifecycle.markRpcStarted(resourceId);
       },
     };
@@ -3053,7 +3059,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
         ...(conversationContext ? { conversationContext } : {}),
       },
     });
-    zeusConversationPluginRuntime?.bindExplicitReferences({ conversationId: reservation.conversationId, projectId: project.id, references: pluginReferences });
+    astraConversationPluginRuntime?.bindExplicitReferences({ conversationId: reservation.conversationId, projectId: project.id, references: pluginReferences });
     /** 各运行端都在首次派发前持久保存临时标题和待命名状态。 */
     const createRecord: ConversationRepository['create'] = (record) => {
       /** 审查、继承和跨项目会话沿用各自的标题。 */
@@ -3141,7 +3147,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
       submission.id !== reservation.submissionId ||
       submission.conversationId !== conversation.id
     ) {
-      throw nativeApiError('ZEUS_NATIVE_ACCEPTANCE_NOT_DURABLE', 'Project conversation acceptance did not persist the exact reserved resources.');
+      throw nativeApiError('ASTRA_NATIVE_ACCEPTANCE_NOT_DURABLE', 'Project conversation acceptance did not persist the exact reserved resources.');
     }
     const acceptance = toNativeDurableAcceptance(stableOperationId, idempotencyKey, conversation, submission);
     // 下一轮事件循环才派发，让创建回执先完成当前命令的持久提交。
@@ -3149,7 +3155,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
     return acceptance;
   }
 
-  function recoverProjectConversationAcceptance(project: ZeusProjectRecord, idempotencyKey: string, expected: ProjectConversationAcceptanceReservation, persistedResourceId: string | null) {
+  function recoverProjectConversationAcceptance(project: AstraProjectRecord, idempotencyKey: string, expected: ProjectConversationAcceptanceReservation, persistedResourceId: string | null) {
     const persisted = decodeProjectConversationAcceptanceReservation(persistedResourceId);
     if (!persisted || JSON.stringify(persisted) !== JSON.stringify(expected)) return undefined;
     const conversation = conversations.getById(persisted.conversationId);
@@ -3171,7 +3177,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
     return undefined;
   }
 
-  async function executeTaskConversationIdempotent(project: ZeusProjectRecord, task: ZeusTaskRecord, body: StartTaskConversationBody | Record<string, unknown>, idempotencyKey: string, markExternalWriteStarted?: () => void) {
+  async function executeTaskConversationIdempotent(project: AstraProjectRecord, task: AstraTaskRecord, body: StartTaskConversationBody | Record<string, unknown>, idempotencyKey: string, markExternalWriteStarted?: () => void) {
     assertRequestedAgentKind(body);
     const scope = `task-conversation:${task.id}`;
     const requestHash = nativeIdempotencyRequestHash(body);
@@ -3185,7 +3191,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
         body,
         202,
         async (ownedOperationId, lifecycle) => {
-          if (ownedOperationId !== reservation.operationId) throw nativeApiError('ZEUS_NATIVE_RESERVED_RESOURCE_CONFLICT', 'Stable operation identity changed while accepting a task conversation.');
+          if (ownedOperationId !== reservation.operationId) throw nativeApiError('ASTRA_NATIVE_RESERVED_RESOURCE_CONFLICT', 'Stable operation identity changed while accepting a task conversation.');
           const accepted = await acceptTaskConversation(project, task, body, idempotencyKey, ownedOperationId, reservation, lifecycle);
           await checkpointInProgressIdempotentResponse(scope, idempotencyKey, 202, accepted);
           return accepted;
@@ -3198,7 +3204,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
   }
 
   /** 在工作目录创建前校验模型支持的窗口容量，旧命令回执不经过此步骤。 */
-  async function validateNewConversationCapacity(project: ZeusProjectRecord, body: unknown, budget: number | null): Promise<void> {
+  async function validateNewConversationCapacity(project: AstraProjectRecord, body: unknown, budget: number | null): Promise<void> {
     assertContextCapacity(budget);
     if (budget === null) return;
     /** 容量复验沿用本次明确选择，不能先准备全局默认模型。 */
@@ -3206,13 +3212,13 @@ export function createConversationApplicationOperations(dependencies: Conversati
     const capabilities = await resolveConversationCapabilities(project, explicitModel);
     const requested = explicitModel ?? capabilities.preferredModel;
     const model = requested ? resolveModelCapability(capabilities.models, requested) : capabilities.models[0];
-    if (!model?.contextCapacity?.choices.includes(budget)) throw nativeApiError('ZEUS_CONTEXT_CAPACITY_UNSUPPORTED', contextCapacityUnavailableReason(model?.contextCapacity));
+    if (!model?.contextCapacity?.choices.includes(budget)) throw nativeApiError('ASTRA_CONTEXT_CAPACITY_UNSUPPORTED', contextCapacityUnavailableReason(model?.contextCapacity));
   }
 
   function createTaskConversationAcceptanceReservation(scope: string, requestHash: string, operationId: string, body: unknown, projectId: string, idempotencyKey: string): TaskConversationAcceptanceReservation {
     /** 恢复接纳读取原持久预留，保留已冻结的历史容量。 */
     const previous = db.get<{ request_hash: string; resource_id: string | null }>('SELECT request_hash, resource_id FROM idempotency_requests WHERE scope = ? AND idempotency_key = ?', [scope, idempotencyKey]);
-    if (previous && previous.request_hash !== requestHash) throw nativeApiError('ZEUS_IDEMPOTENCY_CONFLICT', '同一命令身份不能提交不同内容。');
+    if (previous && previous.request_hash !== requestHash) throw nativeApiError('ASTRA_IDEMPOTENCY_CONFLICT', '同一命令身份不能提交不同内容。');
     const marker = previous ? parseNativeIdempotencyMarker(previous.resource_id) : null;
     const frozen = marker ? (decodeProjectConversationAcceptanceReservation(marker.resourceId) ?? decodeTaskConversationAcceptanceReservation(marker.resourceId)) : null;
     if (frozen) return { ...frozen, contextCapacityTokens: frozen.contextCapacityTokens ?? null, contextCapacitySource: frozen.contextCapacitySource ?? 'engine_default' };
@@ -3287,34 +3293,34 @@ export function createConversationApplicationOperations(dependencies: Conversati
   }) {
     if (input.agentKind === 'antigravity') {
       const account = antigravityNativeCoordinator.antigravityDriver?.readAccount();
-      if (account?.status === 'verification_required') throw nativeApiError('ZEUS_AGY_VERIFICATION_REQUIRED', account.message ?? '请在设置的 Google Antigravity 账号卡片中完成验证后重试。');
+      if (account?.status === 'verification_required') throw nativeApiError('ASTRA_AGY_VERIFICATION_REQUIRED', account.message ?? '请在设置的 Google Antigravity 账号卡片中完成验证后重试。');
       const model = account?.models.find((candidate) => candidate.id === input.modelId);
       if (input.modelSourceId !== 'antigravity' || account?.status !== 'ready' || !model) {
-        throw nativeApiError('ZEUS_MODEL_NOT_READY', '请在模型供应商中检查 Google 登录和 Antigravity 模型。');
+        throw nativeApiError('ASTRA_MODEL_NOT_READY', '请在模型供应商中检查 Google 登录和 Antigravity 模型。');
       }
-      if (input.effort && !model.supportedReasoningEfforts?.includes(input.effort)) throw nativeApiError('ZEUS_AGY_EFFORT_UNAVAILABLE', 'Antigravity 当前目录未开放所选思考档位。');
+      if (input.effort && !model.supportedReasoningEfforts?.includes(input.effort)) throw nativeApiError('ASTRA_AGY_EFFORT_UNAVAILABLE', 'Antigravity 当前目录未开放所选思考档位。');
     }
-    if (input.agentKind === 'copilot' && input.modelSourceId !== 'copilot') throw nativeApiError('ZEUS_CONVERSATION_ROUTE_CHANGED', 'Copilot 模型来源与运行时不一致。');
+    if (input.agentKind === 'copilot' && input.modelSourceId !== 'copilot') throw nativeApiError('ASTRA_CONVERSATION_ROUTE_CHANGED', 'Copilot 模型来源与运行时不一致。');
     const copilotModel = input.agentKind === 'copilot' ? copilotRuntimeManager.readModels().find((candidate) => candidate.id === input.modelId) : undefined;
     if (input.agentKind === 'copilot' && (!copilotRuntimeManager.readAccount()?.authenticated || !copilotModel || copilotModel.policy?.state === 'disabled' || copilotModel.policy?.state === 'unconfigured')) {
-      throw nativeApiError('ZEUS_MODEL_NOT_READY', 'Copilot 当前账号未返回可运行的目标模型，请刷新账号和模型目录。');
+      throw nativeApiError('ASTRA_MODEL_NOT_READY', 'Copilot 当前账号未返回可运行的目标模型，请刷新账号和模型目录。');
     }
     const connectionId = input.modelSourceId && input.modelSourceId !== 'codex' && input.modelSourceId !== 'copilot' && input.modelSourceId !== 'antigravity' ? input.modelSourceId : null;
     const connection = connectionId ? await modelConnections.get(connectionId) : undefined;
-    if (connectionId && !connection) throw nativeApiError('ZEUS_MODEL_CONNECTION_NOT_FOUND', '目标模型连接已经不存在。');
+    if (connectionId && !connection) throw nativeApiError('ASTRA_MODEL_CONNECTION_NOT_FOUND', '目标模型连接已经不存在。');
     const configuredModel = connection?.models.find((model) => model.id === input.modelId);
-    if (connection && !configuredModel) throw nativeApiError('ZEUS_MODEL_NOT_READY', '目标模型已经不在连接目录中。');
-    // 模型连接只由 Zeus 内核执行；这里只核对调用方给出的路由是否与事实一致。
+    if (connection && !configuredModel) throw nativeApiError('ASTRA_MODEL_NOT_READY', '目标模型已经不在连接目录中。');
+    // 模型连接只由 Astra 内核执行；这里只核对调用方给出的路由是否与事实一致。
     const configuredRuntimeKind = configuredModel ? 'pi' : null;
     if (configuredRuntimeKind && configuredRuntimeKind !== input.agentKind) {
-      throw nativeApiError('ZEUS_CONVERSATION_ROUTE_CHANGED', '目标模型的运行适配器与已选择路由不一致。');
+      throw nativeApiError('ASTRA_CONVERSATION_ROUTE_CHANGED', '目标模型的运行适配器与已选择路由不一致。');
     }
     /** 校验当前接入的目录上限，不把压缩预留当作窗口上限。 */
     const transport = codexAppServerManager.getState();
     const policy = resolveContextCapacityPolicy(transport.type === 'ready' ? transport.capabilities : null, connection, input.modelId, input.agentKind, copilotModel?.capabilities.limits.max_context_window_tokens ?? null);
     const contextCapacityTokens = input.contextCapacityTokens ?? null;
     assertContextCapacitySupported(contextCapacityTokens, policy.contextWindow);
-    if (contextCapacityTokens !== null && !policy.choices.includes(contextCapacityTokens)) throw nativeApiError('ZEUS_CONTEXT_CAPACITY_UNSUPPORTED', contextCapacityUnavailableReason(policy));
+    if (contextCapacityTokens !== null && !policy.choices.includes(contextCapacityTokens)) throw nativeApiError('ASTRA_CONTEXT_CAPACITY_UNSUPPORTED', contextCapacityUnavailableReason(policy));
     const route: ConversationExecutionRoute = {
       contextCapacity: {
         contextCapacityTokens,
@@ -3347,11 +3353,11 @@ export function createConversationApplicationOperations(dependencies: Conversati
   }
 
   async function resolveNewConversationPluginReferences(projectId: string, prompt: string, value: unknown): Promise<Array<{ kind: 'plugin' | 'skill'; id: string }>> {
-    if (!zeusPluginService) {
-      if (value !== undefined) throw nativeApiError('ZEUS_PLUGINS_UNAVAILABLE', 'Zeus Plugin Host 当前不可用，不能接受结构化 Plugin/Skill 引用。');
+    if (!astraPluginService) {
+      if (value !== undefined) throw nativeApiError('ASTRA_PLUGINS_UNAVAILABLE', 'Astra Plugin Host 当前不可用，不能接受结构化 Plugin/Skill 引用。');
       return [];
     }
-    return value === undefined ? zeusPluginService.resolveExplicitReferences({ projectId, text: prompt }) : zeusPluginService.validateExplicitReferences({ projectId, references: value });
+    return value === undefined ? astraPluginService.resolveExplicitReferences({ projectId, text: prompt }) : astraPluginService.validateExplicitReferences({ projectId, references: value });
   }
 
   /** 专用入口只生成计划；首发可见正文与实际提示词同源，Provider 分流和持久接受生命周期统一在此执行。 */
@@ -3401,7 +3407,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
       },
     });
     if (plan.pluginReferences) {
-      zeusConversationPluginRuntime?.bindExplicitReferences({ conversationId: plan.conversationId, projectId: plan.projectId, references: plan.pluginReferences });
+      astraConversationPluginRuntime?.bindExplicitReferences({ conversationId: plan.conversationId, projectId: plan.projectId, references: plan.pluginReferences });
     }
     if (isManagedAgentKind(plan.agentKind)) {
       const operation = await sdkCoordinator(plan.agentKind).startConversation({
@@ -3492,18 +3498,18 @@ export function createConversationApplicationOperations(dependencies: Conversati
     return operation;
   }
 
-  function requestedTaskStage(body: Record<string, unknown>, task: ZeusTaskRecord, allowedKinds: readonly ZeusTaskStageRecord['kind'][]): ZeusTaskStageRecord | null {
+  function requestedTaskStage(body: Record<string, unknown>, task: AstraTaskRecord, allowedKinds: readonly AstraTaskStageRecord['kind'][]): AstraTaskStageRecord | null {
     if (body.stageId === undefined) return null;
-    if (typeof body.stageId !== 'string' || !body.stageId.trim()) throw nativeApiError('ZEUS_TASK_STAGE_INVALID_ARGUMENT', 'stageId must be a non-empty string.');
+    if (typeof body.stageId !== 'string' || !body.stageId.trim()) throw nativeApiError('ASTRA_TASK_STAGE_INVALID_ARGUMENT', 'stageId must be a non-empty string.');
     const stage = taskStages.getStage(body.stageId.trim());
-    if (!stage || stage.taskId !== task.id) throw nativeApiError('ZEUS_TASK_STAGE_NOT_FOUND', 'The requested stage does not belong to this task.');
-    if (!allowedKinds.includes(stage.kind)) throw nativeApiError('ZEUS_TASK_STAGE_SOURCE_MISMATCH', `Stage ${stage.stageKey} cannot start from this conversation source.`);
+    if (!stage || stage.taskId !== task.id) throw nativeApiError('ASTRA_TASK_STAGE_NOT_FOUND', 'The requested stage does not belong to this task.');
+    if (!allowedKinds.includes(stage.kind)) throw nativeApiError('ASTRA_TASK_STAGE_SOURCE_MISMATCH', `Stage ${stage.stageKey} cannot start from this conversation source.`);
     return stage;
   }
 
-  function requestedStageExecution(body: Record<string, unknown>, stage: ZeusTaskStageRecord | null) {
+  function requestedStageExecution(body: Record<string, unknown>, stage: AstraTaskStageRecord | null) {
     if (!stage || body.stageExecution === undefined) return null;
-    if (!isNativeApiRecord(body.stageExecution)) throw nativeApiError('ZEUS_TASK_STAGE_INVALID_ARGUMENT', 'stageExecution must be an object.');
+    if (!isNativeApiRecord(body.stageExecution)) throw nativeApiError('ASTRA_TASK_STAGE_INVALID_ARGUMENT', 'stageExecution must be an object.');
     const value = body.stageExecution;
     if (
       typeof value.workExecutionId !== 'string' ||
@@ -3515,10 +3521,10 @@ export function createConversationApplicationOperations(dependencies: Conversati
       !isNativeApiRecord(value.employeeSnapshot) ||
       !isNativeApiRecord(value.effectivePermissions)
     ) {
-      throw nativeApiError('ZEUS_TASK_STAGE_INVALID_ARGUMENT', 'stageExecution is incomplete or invalid.');
+      throw nativeApiError('ASTRA_TASK_STAGE_INVALID_ARGUMENT', 'stageExecution is incomplete or invalid.');
     }
     if (stage.employeeMode !== 'explicit' || stage.employeeId !== value.employeeId) {
-      throw nativeApiError('ZEUS_TASK_STAGE_CONFIGURATION_MISMATCH', 'The staged work execution employee no longer matches the explicit stage assignment.');
+      throw nativeApiError('ASTRA_TASK_STAGE_CONFIGURATION_MISMATCH', 'The staged work execution employee no longer matches the explicit stage assignment.');
     }
     const skillId = value.skillId === undefined || value.skillId === null ? null : typeof value.skillId === 'string' && value.skillId.trim() ? value.skillId.trim() : null;
     return {
@@ -3532,7 +3538,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
   }
 
   function assertTaskStageExecutionMatches(
-    stage: ZeusTaskStageRecord,
+    stage: AstraTaskStageRecord,
     input: {
       agentKind: 'codex' | ManagedAgentKind;
       modelRef: string;
@@ -3549,10 +3555,10 @@ export function createConversationApplicationOperations(dependencies: Conversati
       stage.serviceTier === input.serviceTier &&
       stage.workMode === input.workMode &&
       stage.permissionMode === input.permissionMode;
-    if (!matches) throw nativeApiError('ZEUS_TASK_STAGE_CONFIGURATION_MISMATCH', 'The selected model, effort, service tier, work mode, or permission no longer matches the frozen stage configuration.');
+    if (!matches) throw nativeApiError('ASTRA_TASK_STAGE_CONFIGURATION_MISMATCH', 'The selected model, effort, service tier, work mode, or permission no longer matches the frozen stage configuration.');
   }
 
-  function taskStageHandoffText(stage: ZeusTaskStageRecord): string {
+  function taskStageHandoffText(stage: AstraTaskStageRecord): string {
     const acceptedInputs = taskStages.acceptedInputDeliverables(stage);
     const sections = acceptedInputs.map((deliverable) => {
       try {
@@ -3566,7 +3572,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
         return `### ${deliverable.title}（版本 ${deliverable.version}）\n\n交付物 ID：${deliverable.id}\n内容 SHA-256：${deliverable.contentSha256}\n\n${boundedContent}`;
       } catch (error) {
         const redacted = redactSensitiveText(error instanceof Error ? error.message : '交付物正文读取失败');
-        throw nativeApiError('ZEUS_TASK_STAGE_INPUT_UNAVAILABLE', `已验收上游交付物 ${deliverable.id} 无法完整读取，阶段启动已停止：${redacted.text}`);
+        throw nativeApiError('ASTRA_TASK_STAGE_INPUT_UNAVAILABLE', `已验收上游交付物 ${deliverable.id} 无法完整读取，阶段启动已停止：${redacted.text}`);
       }
     });
     const outputContract = parseJsonObject(stage.outputContractJson);
@@ -3578,7 +3584,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
       `阶段指令：\n${stage.prompt || '按任务要求完成本阶段。'}`,
       `交付物契约：\n\`\`\`json\n${JSON.stringify(outputContract, null, 2)}\n\`\`\``,
       acceptanceEvidence.length > 0
-        ? `## 人工验收与交接事实\n\n以下版本已经由 Zeus 的显式人工验收或交接命令标记为 accepted。这是当前阶段可依赖的用户确认事实；交付物正文中早于该操作的“待确认”描述不代表当前状态。\n\n${acceptanceEvidence.join('\n')}`
+        ? `## 人工验收与交接事实\n\n以下版本已经由 Astra 的显式人工验收或交接命令标记为 accepted。这是当前阶段可依赖的用户确认事实；交付物正文中早于该操作的“待确认”描述不代表当前状态。\n\n${acceptanceEvidence.join('\n')}`
         : '',
       sections.length > 0 ? `## 已验收的上游阶段交付物\n\n${sections.join('\n\n')}` : '## 已验收的上游阶段交付物\n\n无；这是首个阶段。',
       '完成后请在最终回复中给出可独立阅读、可沉淀为 Markdown 的正式阶段交付物。不要输出隐藏推理或思维链。',
@@ -3587,18 +3593,18 @@ export function createConversationApplicationOperations(dependencies: Conversati
       .join('\n\n');
   }
 
-  function validateReviewStageSource(stage: ZeusTaskStageRecord, inheritConversationId: string): void {
+  function validateReviewStageSource(stage: AstraTaskStageRecord, inheritConversationId: string): void {
     const workflow = taskStages.getWorkflowByTask(stage.taskId);
     const implementation = workflow?.stages.filter((candidate) => candidate.sequence < stage.sequence && candidate.kind === 'implementation').sort((left, right) => right.sequence - left.sequence)[0];
     const accepted = implementation?.deliverables.filter((deliverable) => deliverable.status === 'accepted').sort((left, right) => right.version - left.version)[0];
     const sourceAttempt = accepted ? implementation?.attempts.find((attempt) => attempt.id === accepted.attemptId) : null;
     if (!sourceAttempt?.conversationId || sourceAttempt.conversationId !== inheritConversationId) {
-      throw nativeApiError('ZEUS_TASK_STAGE_CONVERSATION_CONFLICT', 'Code review must inherit the exact conversation that produced the accepted implementation deliverable.');
+      throw nativeApiError('ASTRA_TASK_STAGE_CONVERSATION_CONFLICT', 'Code review must inherit the exact conversation that produced the accepted implementation deliverable.');
     }
   }
 
   async function startTaskStageConversation(
-    stage: ZeusTaskStageRecord | null,
+    stage: AstraTaskStageRecord | null,
     plan: NativeTaskConversationStartPlan,
     input: {
       operationIdentity: string;
@@ -3704,8 +3710,8 @@ export function createConversationApplicationOperations(dependencies: Conversati
   }
 
   async function acceptTaskConversation(
-    project: ZeusProjectRecord,
-    task: ZeusTaskRecord,
+    project: AstraProjectRecord,
+    task: AstraTaskRecord,
     body: StartTaskConversationBody | Record<string, unknown>,
     idempotencyKey: string,
     stableOperationId: string,
@@ -3715,15 +3721,15 @@ export function createConversationApplicationOperations(dependencies: Conversati
     if (isNativeApiRecord(body) && body.mode !== 'resume') await validateNewConversationCapacity(project, body, reservation.contextCapacityTokens);
     const history = conversationChoiceQueries.listTaskHistory(task.id, project.id);
     if (!isNativeApiRecord(body) || typeof body.mode !== 'string') {
-      if (history.length > 0) throw nativeApiError('ZEUS_CONVERSATION_CHOICE_REQUIRED', 'Existing task conversations require an explicit create, resume, or reference_legacy choice.');
-      throw nativeApiError('ZEUS_INVALID_CONVERSATION_START', 'Conversation mode is required.');
+      if (history.length > 0) throw nativeApiError('ASTRA_CONVERSATION_CHOICE_REQUIRED', 'Existing task conversations require an explicit create, resume, or reference_legacy choice.');
+      throw nativeApiError('ASTRA_INVALID_CONVERSATION_START', 'Conversation mode is required.');
     }
     if (hasExpertMentions(body)) {
-      if (body.mode !== 'create' && body.mode !== 'resume') throw nativeApiError('ZEUS_EXPERT_TASK_MODE_UNSUPPORTED', '任务专家群聊只支持新建或继续原生会话。');
-      if (body.mode === 'create' && body.source !== undefined) throw nativeApiError('ZEUS_EXPERT_TASK_SOURCE_UNSUPPORTED', '任务专家群聊不属于任务推送、代码审查或冲突处理入口。');
+      if (body.mode !== 'create' && body.mode !== 'resume') throw nativeApiError('ASTRA_EXPERT_TASK_MODE_UNSUPPORTED', '任务专家群聊只支持新建或继续原生会话。');
+      if (body.mode === 'create' && body.source !== undefined) throw nativeApiError('ASTRA_EXPERT_TASK_SOURCE_UNSUPPORTED', '任务专家群聊不属于任务推送、代码审查或冲突处理入口。');
       const existingConversation = body.mode === 'resume' && typeof body.conversationId === 'string' ? conversations.getById(body.conversationId.trim()) : undefined;
       if (body.mode === 'resume' && (!existingConversation || existingConversation.projectId !== project.id || existingConversation.taskId !== task.id)) {
-        throw nativeApiError('ZEUS_CONVERSATION_NOT_FOUND', '要继续的任务会话不存在或不属于当前任务。');
+        throw nativeApiError('ASTRA_CONVERSATION_NOT_FOUND', '要继续的任务会话不存在或不属于当前任务。');
       }
       return acceptExpertRound({
         project,
@@ -3736,31 +3742,31 @@ export function createConversationApplicationOperations(dependencies: Conversati
         stableOperationId,
       });
     }
-    if (body.mode !== 'create' && (body as Record<string, unknown>).stageId !== undefined) throw nativeApiError('ZEUS_TASK_STAGE_SOURCE_MISMATCH', 'Only a newly created independent conversation can be bound to a task stage attempt.');
+    if (body.mode !== 'create' && (body as Record<string, unknown>).stageId !== undefined) throw nativeApiError('ASTRA_TASK_STAGE_SOURCE_MISMATCH', 'Only a newly created independent conversation can be bound to a task stage attempt.');
 
     const clientUserMessageId = normalizeNativeClientUserMessageId(body.clientUserMessageId, `native-client-${createHash('sha256').update(`${task.id}\0${idempotencyKey}`).digest('hex').slice(0, 24)}`);
     const resourceId = encodeTaskConversationAcceptanceReservation(reservation);
     const reservedLifecycle = {
       markPrepared: (submissionId: string) => {
-        if (submissionId !== reservation.submissionId) throw nativeApiError('ZEUS_NATIVE_RESERVED_RESOURCE_CONFLICT', 'Prepared submission does not match the reserved task acceptance resource.');
+        if (submissionId !== reservation.submissionId) throw nativeApiError('ASTRA_NATIVE_RESERVED_RESOURCE_CONFLICT', 'Prepared submission does not match the reserved task acceptance resource.');
         return providerWriteLifecycle.markPrepared(resourceId);
       },
       markRpcStarted: (submissionId: string) => {
-        if (submissionId !== reservation.submissionId) throw nativeApiError('ZEUS_NATIVE_RESERVED_RESOURCE_CONFLICT', 'Provider submission does not match the reserved task acceptance resource.');
+        if (submissionId !== reservation.submissionId) throw nativeApiError('ASTRA_NATIVE_RESERVED_RESOURCE_CONFLICT', 'Provider submission does not match the reserved task acceptance resource.');
         return providerWriteLifecycle.markRpcStarted(resourceId);
       },
     };
     let nativeOperation: { conversationId: string; submissionId: string; providerThreadId: string | null; providerTurnId: string | null; status: string };
     if (body.mode === 'create') {
       if (body.source !== undefined && body.source !== 'task_push' && body.source !== 'code_review' && body.source !== 'conflict_resolution') {
-        throw nativeApiError('ZEUS_UNSUPPORTED_CONVERSATION_SOURCE', 'The current execution service does not support this conversation source.');
+        throw nativeApiError('ASTRA_UNSUPPORTED_CONVERSATION_SOURCE', 'The current execution service does not support this conversation source.');
       }
       if (body.stageId !== undefined && body.source !== 'task_push' && body.source !== 'code_review') {
-        throw nativeApiError('ZEUS_TASK_STAGE_SOURCE_MISMATCH', 'A task stage can only start through task_push or code_review.');
+        throw nativeApiError('ASTRA_TASK_STAGE_SOURCE_MISMATCH', 'A task stage can only start through task_push or code_review.');
       }
       if (body.source === 'task_push') {
         if (body.content !== undefined || body.attachments !== undefined) {
-          throw nativeApiError('ZEUS_INVALID_TASK_PUSH', 'Task push content and attachments are assembled by the server from the canonical task record.');
+          throw nativeApiError('ASTRA_INVALID_TASK_PUSH', 'Task push content and attachments are assembled by the server from the canonical task record.');
         }
         const modelName = typeof body.model === 'string' ? body.model.trim() : '';
         const effort = typeof body.effort === 'string' ? body.effort.trim() : '';
@@ -3775,30 +3781,30 @@ export function createConversationApplicationOperations(dependencies: Conversati
         // 实施交付报告。它仍需通过 task_push 创建独立只读会话，而不能伪造
         // environmentId/workspaceId 或绕过阶段尝试与交付物冻结。
         const taskStage = requestedTaskStage(body, task, ['plan', 'implementation', 'code_review']);
-        if (!modelName) throw nativeApiError('ZEUS_INVALID_TASK_PUSH', 'Task push model is required.');
-        if (!workMode) throw nativeApiError('ZEUS_INVALID_TASK_PUSH', 'Task push workMode must be default or plan.');
-        if (supplementalInfo.length > taskPushSupplementalInfoMaxCharacters) throw nativeApiError('ZEUS_INVALID_TASK_PUSH', `Task push supplementalInfo must be no longer than ${taskPushSupplementalInfoMaxCharacters} characters.`);
+        if (!modelName) throw nativeApiError('ASTRA_INVALID_TASK_PUSH', 'Task push model is required.');
+        if (!workMode) throw nativeApiError('ASTRA_INVALID_TASK_PUSH', 'Task push workMode must be default or plan.');
+        if (supplementalInfo.length > taskPushSupplementalInfoMaxCharacters) throw nativeApiError('ASTRA_INVALID_TASK_PUSH', `Task push supplementalInfo must be no longer than ${taskPushSupplementalInfoMaxCharacters} characters.`);
         const permissionMode = body.permissionMode === undefined ? 'read-only' : parseConversationPermissionMode(body.permissionMode);
-        if (!permissionMode) throw nativeApiError('ZEUS_INVALID_PERMISSION_MODE', 'permissionMode must be read-only, auto, auto-review, or full-access.');
+        if (!permissionMode) throw nativeApiError('ASTRA_INVALID_PERMISSION_MODE', 'permissionMode must be read-only, auto, auto-review, or full-access.');
         // 提交阶段只需要复验模型、账户和附件能力；仓库发现与远端刷新由
         // resolveTaskPushEnvironment 在冻结工作区引用时统一完成，不能在这里重复执行。
         const capabilities = await resolveTaskPushExecutionCapabilities(project, modelName);
         const selectedModel = resolveModelCapability(capabilities.models, modelName);
-        if (!selectedModel) throw nativeApiError('ZEUS_CODEX_MODEL_UNAVAILABLE', `Configured Codex model is unavailable: ${modelName}`);
-        if (selectedModel.available === false) throw nativeApiError('ZEUS_MODEL_NOT_READY', selectedModel.availabilityReason || '所选模型当前不可运行。');
+        if (!selectedModel) throw nativeApiError('ASTRA_CODEX_MODEL_UNAVAILABLE', `Configured Codex model is unavailable: ${modelName}`);
+        if (selectedModel.available === false) throw nativeApiError('ASTRA_MODEL_NOT_READY', selectedModel.availabilityReason || '所选模型当前不可运行。');
         const requestedServiceTier = readServiceTierOverride(body);
         const serviceTier = normalizeServiceTierForCapability(requestedServiceTier, selectedModel);
         const selectedEffort = taskStage ? effort || taskStage.effort || '' : effort || selectedModel.defaultReasoningEffort || selectedModel.supportedReasoningEfforts[0] || '';
         if (selectedEffort && !selectedModel.supportedReasoningEfforts.some((candidate) => candidate === selectedEffort)) {
-          throw nativeApiError('ZEUS_CODEX_EFFORT_UNAVAILABLE', `Configured Codex effort is unavailable: ${selectedEffort}`);
+          throw nativeApiError('ASTRA_CODEX_EFFORT_UNAVAILABLE', `Configured Codex effort is unavailable: ${selectedEffort}`);
         }
         if (!isNativeApiRecord(body.workspace) || (body.workspace.mode !== 'create' && body.workspace.mode !== 'existing' && body.workspace.mode !== 'local' && body.workspace.mode !== 'direct')) {
-          throw nativeApiError('ZEUS_TASK_PUSH_WORKSPACE_MODE_REQUIRED', 'Choose the project directory or a worktree for this task push.');
+          throw nativeApiError('ASTRA_TASK_PUSH_WORKSPACE_MODE_REQUIRED', 'Choose the project directory or a worktree for this task push.');
         }
         const directWorkspace = body.workspace.mode === 'direct';
         const activeDirectWrites = directWorkspace && permissionMode !== 'read-only' ? countDirectProjectActiveWritableConversations(project.id) : 0;
         if (activeDirectWrites > 0 && body.workspace.confirmConcurrentWrites !== true) {
-          throw nativeApiError('ZEUS_DIRECT_WORKSPACE_CONCURRENCY_CONFIRMATION_REQUIRED', `${activeDirectWrites} writable conversation(s) already use this project directory. Confirm concurrent writes before continuing.`);
+          throw nativeApiError('ASTRA_DIRECT_WORKSPACE_CONCURRENCY_CONFIRMATION_REQUIRED', `${activeDirectWrites} writable conversation(s) already use this project directory. Confirm concurrent writes before continuing.`);
         }
         const taskContextInput = resolveSelectedTaskPushContext(project, task, (body as Record<string, unknown>).taskContext) as {
           attachmentInput: { attachments: NativeConversationAttachment[]; allowedRoots: string[] };
@@ -3833,7 +3839,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
         const displayText = body.displayText === undefined && taskPushPrompt === taskPushDisplayText ? undefined : normalizeComposerDisplayText(body.displayText, taskPushDisplayText);
         if (displayText) taskPushLayout.displayText = displayText;
         const goalObjective = parseGoalObjective((body as Record<string, unknown>).goalObjective);
-        if (goalObjective && (selectedModel.agentKind !== 'codex' || capabilities.goals?.enabled !== true)) throw nativeApiError('ZEUS_CODEX_GOALS_UNAVAILABLE', '当前 Agent 或 app-server 不支持原生目标。');
+        if (goalObjective && (selectedModel.agentKind !== 'codex' || capabilities.goals?.enabled !== true)) throw nativeApiError('ASTRA_CODEX_GOALS_UNAVAILABLE', '当前 Agent 或 app-server 不支持原生目标。');
         const pluginReferences = await resolveNewConversationPluginReferences(project.id, taskPushDisplayText, body.pluginReferences);
         if (selectedModel.agentKind === 'codex') await assertCodexAccountReady();
         // 先在用户实际选择 Skill 的项目目录复验身份，避免失效选择在创建 Worktree 后才失败；
@@ -3895,47 +3901,47 @@ export function createConversationApplicationOperations(dependencies: Conversati
           { operationIdentity: stableOperationId, modelRef: modelName, stageExecution: requestedStageExecution(body, taskStage) },
         );
       } else if (body.source === 'code_review') {
-        if (body.attachments !== undefined) throw nativeApiError('ZEUS_INVALID_CODE_REVIEW', 'Code review attachments are not accepted; the server reviews the persisted workspace directly.');
+        if (body.attachments !== undefined) throw nativeApiError('ASTRA_INVALID_CODE_REVIEW', 'Code review attachments are not accepted; the server reviews the persisted workspace directly.');
         if (body.collaborationMode !== undefined && body.collaborationMode !== 'default') {
-          throw nativeApiError('ZEUS_INVALID_CODE_REVIEW', 'Code review collaborationMode must be default.');
+          throw nativeApiError('ASTRA_INVALID_CODE_REVIEW', 'Code review collaborationMode must be default.');
         }
         const inheritConversationId = typeof body.inheritConversationId === 'string' ? body.inheritConversationId.trim() : '';
         const modelName = typeof body.model === 'string' ? body.model.trim() : '';
         const effort = typeof body.effort === 'string' ? body.effort.trim() : '';
         const taskStage = requestedTaskStage(body, task, ['code_review']);
-        if (!inheritConversationId) throw nativeApiError('ZEUS_TASK_EXECUTION_CONTEXT_REQUIRED', 'Code review requires a source conversation with a persisted execution workspace.');
-        if (!modelName) throw nativeApiError('ZEUS_INVALID_CODE_REVIEW', 'Code review model is required.');
+        if (!inheritConversationId) throw nativeApiError('ASTRA_TASK_EXECUTION_CONTEXT_REQUIRED', 'Code review requires a source conversation with a persisted execution workspace.');
+        if (!modelName) throw nativeApiError('ASTRA_INVALID_CODE_REVIEW', 'Code review model is required.');
 
         const sourceConversation = conversations.getById(inheritConversationId);
         if (!sourceConversation || sourceConversation.projectId !== project.id || sourceConversation.taskId !== task.id) {
-          throw nativeApiError('ZEUS_TASK_EXECUTION_CONTEXT_INVALID', 'The code review source conversation does not belong to this task.');
+          throw nativeApiError('ASTRA_TASK_EXECUTION_CONTEXT_INVALID', 'The code review source conversation does not belong to this task.');
         }
         if (!sourceConversation.workspaceId || !sourceConversation.environmentId) {
-          throw nativeApiError('ZEUS_TASK_EXECUTION_CONTEXT_REQUIRED', 'The code review source conversation has no exact persisted task environment and repository workspace.');
+          throw nativeApiError('ASTRA_TASK_EXECUTION_CONTEXT_REQUIRED', 'The code review source conversation has no exact persisted task environment and repository workspace.');
         }
         const sourceWorkspace = taskWorkspaces.getById(sourceConversation.workspaceId);
         if (!sourceWorkspace || sourceWorkspace.projectId !== project.id || sourceWorkspace.taskId !== task.id || sourceWorkspace.environmentId !== sourceConversation.environmentId) {
-          throw nativeApiError('ZEUS_TASK_EXECUTION_CONTEXT_INVALID', 'The code review repository workspace is not part of the source conversation environment.');
+          throw nativeApiError('ASTRA_TASK_EXECUTION_CONTEXT_INVALID', 'The code review repository workspace is not part of the source conversation environment.');
         }
         if (taskStage) validateReviewStageSource(taskStage, inheritConversationId);
 
         const permissionMode = body.permissionMode === undefined ? 'read-only' : parseConversationPermissionMode(body.permissionMode);
-        if (!permissionMode) throw nativeApiError('ZEUS_INVALID_PERMISSION_MODE', 'permissionMode must be read-only, auto, auto-review, or full-access.');
+        if (!permissionMode) throw nativeApiError('ASTRA_INVALID_PERMISSION_MODE', 'permissionMode must be read-only, auto, auto-review, or full-access.');
         if (permissionMode !== 'read-only') {
-          throw nativeApiError('ZEUS_CODE_REVIEW_PERMISSION_MISMATCH', 'Code review permission is fixed to read-only.');
+          throw nativeApiError('ASTRA_CODE_REVIEW_PERMISSION_MISMATCH', 'Code review permission is fixed to read-only.');
         }
 
         const capabilities = await resolveConversationCapabilities(project, modelName);
         const selectedModel = resolveModelCapability(capabilities.models, modelName);
-        if (!selectedModel) throw nativeApiError('ZEUS_MODEL_UNAVAILABLE', `Configured review model is unavailable: ${modelName}`);
-        if (selectedModel.available === false) throw nativeApiError('ZEUS_MODEL_NOT_READY', selectedModel.availabilityReason || '所选模型当前不可运行。');
+        if (!selectedModel) throw nativeApiError('ASTRA_MODEL_UNAVAILABLE', `Configured review model is unavailable: ${modelName}`);
+        if (selectedModel.available === false) throw nativeApiError('ASTRA_MODEL_NOT_READY', selectedModel.availabilityReason || '所选模型当前不可运行。');
         const selectedAgentKind = selectedModel.agentKind;
         if (body.agentKind !== undefined && body.agentKind !== selectedAgentKind) {
-          throw nativeApiError('ZEUS_INVALID_AGENT_KIND', 'The requested review agent does not match the selected model.');
+          throw nativeApiError('ASTRA_INVALID_AGENT_KIND', 'The requested review agent does not match the selected model.');
         }
         const selectedEffort = taskStage ? effort || taskStage.effort || '' : effort || selectedModel.defaultReasoningEffort || selectedModel.supportedReasoningEfforts[0] || '';
         if (selectedEffort && !selectedModel.supportedReasoningEfforts.some((candidate) => candidate === selectedEffort)) {
-          throw nativeApiError('ZEUS_CODEX_EFFORT_UNAVAILABLE', `Configured review effort is unavailable: ${selectedEffort}`);
+          throw nativeApiError('ASTRA_CODEX_EFFORT_UNAVAILABLE', `Configured review effort is unavailable: ${selectedEffort}`);
         }
         const requestedServiceTier = readServiceTierOverride(body);
         const serviceTier = normalizeServiceTierForCapability(requestedServiceTier, selectedModel);
@@ -3944,7 +3950,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
         const reviewWorkspace = sourceWorkspace;
         /** 服务端复验目录和归属，避免入口快照过期后误用其他仓库。 */
         const reviewCwd = resolveTaskReadOnlyWorkspacePath(project, task.id, reviewWorkspace, taskEnvironments.getById(sourceConversation.environmentId));
-        if (!reviewCwd) throw nativeApiError('ZEUS_TASK_EXECUTION_CONTEXT_REQUIRED', '原任务工作目录已回收或不可用，无法进行代码审查。');
+        if (!reviewCwd) throw nativeApiError('ASTRA_TASK_EXECUTION_CONTEXT_REQUIRED', '原任务工作目录已回收或不可用，无法进行代码审查。');
         const prompt = taskStage ? `${taskStageHandoffText(taskStage)}\n\n${createTaskCodeReviewPrompt(task, reviewWorkspace)}` : createTaskCodeReviewPrompt(task, reviewWorkspace);
         const pluginReferences = body.pluginReferences === undefined ? [] : await resolveNewConversationPluginReferences(project.id, prompt, body.pluginReferences);
         const skill = projectSkill ? await resolveWorkflowSkill(projectSkill.id, reviewCwd) : undefined;
@@ -3995,9 +4001,9 @@ export function createConversationApplicationOperations(dependencies: Conversati
         const conflictFingerprintValue = (body as Record<string, unknown>).conflictFingerprint;
         const conflictFingerprint = typeof conflictFingerprintValue === 'string' ? conflictFingerprintValue.trim() : '';
         if (!integrationId || !conflictPath || conflictContent === null || !conflictFingerprint) {
-          throw nativeApiError('ZEUS_INVALID_CONFLICT_AI_START', 'Conflict resolution requires integrationId, conflictPath, conflictContent, and conflictFingerprint.');
+          throw nativeApiError('ASTRA_INVALID_CONFLICT_AI_START', 'Conflict resolution requires integrationId, conflictPath, conflictContent, and conflictFingerprint.');
         }
-        if (conflictContent.length > 2_000_000) throw nativeApiError('ZEUS_TASK_CONFLICT_TOO_LARGE', '当前冲突草稿过大，无法交给 AI 处理。');
+        if (conflictContent.length > 2_000_000) throw nativeApiError('ASTRA_TASK_CONFLICT_TOO_LARGE', '当前冲突草稿过大，无法交给 AI 处理。');
         const resolved = resolveTaskIntegrationRequest(task.id, integrationId);
         if ('error' in resolved) throw nativeApiError(resolved.error.error, resolved.error.message);
         // 冲突成员资格以现存 Git 工作区为准，不能继续拿旧记录中的显示转义路径校验。
@@ -4007,23 +4013,23 @@ export function createConversationApplicationOperations(dependencies: Conversati
           !resolved.integration.integrationPath ||
           !(await readTaskIntegrationConflictPaths(resolved.integration.integrationPath)).includes(conflictPath)
         ) {
-          throw nativeApiError('ZEUS_TASK_INTEGRATION_NOT_CONFLICTED', '当前合入没有这项待 AI 处理的冲突。');
+          throw nativeApiError('ASTRA_TASK_INTEGRATION_NOT_CONFLICTED', '当前合入没有这项待 AI 处理的冲突。');
         }
         const permissionMode = parseConversationPermissionMode(body.permissionMode);
         if (!permissionMode || permissionMode === 'read-only') {
-          throw nativeApiError('ZEUS_CONFLICT_AI_WRITE_PERMISSION_REQUIRED', '冲突处理需要修改并暂存隔离合并工作区，请选择自动或完全访问。');
+          throw nativeApiError('ASTRA_CONFLICT_AI_WRITE_PERMISSION_REQUIRED', '冲突处理需要修改并暂存隔离合并工作区，请选择自动或完全访问。');
         }
-        if (!resolved.integration.taskHeadSha) throw nativeApiError('ZEUS_TASK_HEAD_CHANGED', 'The integration does not contain a frozen task HEAD. Rebuild it before starting AI conflict resolution.');
+        if (!resolved.integration.taskHeadSha) throw nativeApiError('ASTRA_TASK_HEAD_CHANGED', 'The integration does not contain a frozen task HEAD. Rebuild it before starting AI conflict resolution.');
 
         const modelConversation = conversations
           .listByTask(task.id)
           .filter((conversation) => (conversation.agentKind === 'codex' || isManagedAgentKind(conversation.agentKind)) && Boolean(conversation.modelId ?? conversation.providerModel))
           .sort((left, right) => Number(right.workspaceId === resolved.workspace.id) - Number(left.workspaceId === resolved.workspace.id))[0];
         if (!modelConversation || (modelConversation.agentKind !== 'codex' && !isManagedAgentKind(modelConversation.agentKind))) {
-          throw nativeApiError('ZEUS_CONFLICT_AI_MODEL_SELECTION_REQUIRED', '这条任务开发线没有可沿用的 AI 模型，请先选择模型。');
+          throw nativeApiError('ASTRA_CONFLICT_AI_MODEL_SELECTION_REQUIRED', '这条任务开发线没有可沿用的 AI 模型，请先选择模型。');
         }
         const modelId = modelConversation.modelId ?? modelConversation.providerModel;
-        if (!modelId) throw nativeApiError('ZEUS_CONFLICT_AI_MODEL_SELECTION_REQUIRED', '这条任务开发线没有可沿用的 AI 模型，请先选择模型。');
+        if (!modelId) throw nativeApiError('ASTRA_CONFLICT_AI_MODEL_SELECTION_REQUIRED', '这条任务开发线没有可沿用的 AI 模型，请先选择模型。');
         const settings = conversations.getNextTurnSettings(modelConversation.id);
         const attemptId = `task_integration_attempt_${createHash('sha256').update(`${stableOperationId}\0${integrationId}`).digest('hex').slice(0, 20)}`;
         const repositoryPath = resolved.workspace.repositoryPath || project.localPath;
@@ -4031,11 +4037,11 @@ export function createConversationApplicationOperations(dependencies: Conversati
         let conflictWorkspace = taskWorkspaces.getById(conflictWorkspaceId);
         if (conflictWorkspace) {
           if (conflictWorkspace.kind !== 'conflict' || conflictWorkspace.baseWorkspaceId !== resolved.workspace.id) {
-            throw nativeApiError('ZEUS_NATIVE_RESERVED_RESOURCE_CONFLICT', 'The persisted conflict workspace does not match the reserved operation.');
+            throw nativeApiError('ASTRA_NATIVE_RESERVED_RESOURCE_CONFLICT', 'The persisted conflict workspace does not match the reserved operation.');
           }
         } else {
           const repository = await getGitRepositoryContext(repositoryPath);
-          if (!repository.isRepository) throw nativeApiError('ZEUS_GIT_REPOSITORY_REQUIRED', 'The task repository is unavailable.');
+          if (!repository.isRepository) throw nativeApiError('ASTRA_GIT_REPOSITORY_REQUIRED', 'The task repository is unavailable.');
           const baseName = `${resolved.workspace.branchName}-merge`;
           const usedBranchNames = new Set([
             ...repository.localBranches,
@@ -4068,7 +4074,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
         const existingAttempt = taskIntegrationAttempts.getById(attemptId);
         if (existingAttempt) {
           if (existingAttempt.integrationId !== integrationId || existingAttempt.conversationId !== reservation.conversationId || existingAttempt.submissionId !== reservation.submissionId) {
-            throw nativeApiError('ZEUS_NATIVE_RESERVED_RESOURCE_CONFLICT', 'The persisted conflict attempt does not match the reserved conversation resources.');
+            throw nativeApiError('ASTRA_NATIVE_RESERVED_RESOURCE_CONFLICT', 'The persisted conflict attempt does not match the reserved conversation resources.');
           }
         }
         const conflictCommitMessage = `${task.taskCode}: 合入 ${resolved.workspace.branchName}`;
@@ -4177,11 +4183,11 @@ export function createConversationApplicationOperations(dependencies: Conversati
           });
         });
       } else {
-        if (body.content !== undefined && typeof body.content !== 'string') throw nativeApiError('ZEUS_INVALID_CONVERSATION_START', 'Create content must be a string.');
+        if (body.content !== undefined && typeof body.content !== 'string') throw nativeApiError('ASTRA_INVALID_CONVERSATION_START', 'Create content must be a string.');
         const collaborationMode = body.collaborationMode === undefined ? 'default' : parseConversationCollaborationMode(body.collaborationMode);
-        if (!collaborationMode) throw nativeApiError('ZEUS_INVALID_COLLABORATION_MODE', 'collaborationMode must be default or plan.');
+        if (!collaborationMode) throw nativeApiError('ASTRA_INVALID_COLLABORATION_MODE', 'collaborationMode must be default or plan.');
         const permissionMode = body.permissionMode === undefined ? (task.allowCodeChanges ? 'auto' : 'read-only') : parseConversationPermissionMode(body.permissionMode);
-        if (!permissionMode) throw nativeApiError('ZEUS_INVALID_PERMISSION_MODE', 'permissionMode must be read-only, auto, auto-review, or full-access.');
+        if (!permissionMode) throw nativeApiError('ASTRA_INVALID_PERMISSION_MODE', 'permissionMode must be read-only, auto, auto-review, or full-access.');
         const explicitAttachments = normalizeNativeConversationAttachments(body.attachments, project.localPath);
         /** 网页批注首发绑定真实身份，不误用任务的默认推送正文。 */
         const browserComments = normalizeNativeBrowserComments(body.browserComments).map((comment) => ({ ...comment, conversationId: reservation.conversationId }));
@@ -4199,21 +4205,21 @@ export function createConversationApplicationOperations(dependencies: Conversati
         const content = explicitContent || (browserComments.length ? '' : createTaskRuntimePrompt(task));
         const displayText = normalizeComposerDisplayText(body.displayText, content);
         const skillReferences = normalizeSkillReferences(body.skillReferences);
-        if (skillReferences.length > 0 && !zeusSkillService) throw nativeApiError('ZEUS_SKILLS_UNAVAILABLE', '当前执行宿主不支持 Zeus Skill。');
-        const projectSkills = zeusSkillService ? await Promise.all(skillReferences.map((reference) => zeusSkillService.resolve({ cwd: project.localPath, skillId: reference.id }))) : [];
-        if (body.computerUseRequested !== undefined && typeof body.computerUseRequested !== 'boolean') throw nativeApiError('ZEUS_COMPUTER_USE_REQUEST_INVALID', 'computerUseRequested 必须是布尔值。');
+        if (skillReferences.length > 0 && !astraSkillService) throw nativeApiError('ASTRA_SKILLS_UNAVAILABLE', '当前执行宿主不支持 Astra Skill。');
+        const projectSkills = astraSkillService ? await Promise.all(skillReferences.map((reference) => astraSkillService.resolve({ cwd: project.localPath, skillId: reference.id }))) : [];
+        if (body.computerUseRequested !== undefined && typeof body.computerUseRequested !== 'boolean') throw nativeApiError('ASTRA_COMPUTER_USE_REQUEST_INVALID', 'computerUseRequested 必须是布尔值。');
         const pluginReferences = await resolveNewConversationPluginReferences(project.id, content, body.pluginReferences);
         const explicitModel = typeof body.model === 'string' && body.model.trim() ? body.model.trim() : null;
         const capabilities = await resolveConversationCapabilities(project, explicitModel);
         const selectedModel = resolveModelCapability(capabilities.models, explicitModel ?? capabilities.preferredModel) ?? capabilities.models[0]!;
-        if (selectedModel.available === false) throw nativeApiError('ZEUS_MODEL_NOT_READY', selectedModel.availabilityReason || '所选模型当前不可运行。');
+        if (selectedModel.available === false) throw nativeApiError('ASTRA_MODEL_NOT_READY', selectedModel.availabilityReason || '所选模型当前不可运行。');
         const selectedAgentKind = selectedModel.agentKind;
         if (body.agentKind !== undefined && body.agentKind !== selectedAgentKind) {
-          throw nativeApiError('ZEUS_INVALID_AGENT_KIND', 'The requested agent does not match the selected model.');
+          throw nativeApiError('ASTRA_INVALID_AGENT_KIND', 'The requested agent does not match the selected model.');
         }
         const goalObjective = parseGoalObjective(body.goalObjective);
         if (goalObjective && selectedModel.agentKind === 'codex' && capabilities.goals?.enabled !== true) {
-          throw nativeApiError('ZEUS_CODEX_GOALS_UNAVAILABLE', '当前 Agent 或 app-server 不支持原生目标。');
+          throw nativeApiError('ASTRA_CODEX_GOALS_UNAVAILABLE', '当前 Agent 或 app-server 不支持原生目标。');
         }
         const requestedServiceTier = readServiceTierOverride(body);
         const serviceTier = normalizeServiceTierForCapability(requestedServiceTier, selectedModel);
@@ -4228,9 +4234,9 @@ export function createConversationApplicationOperations(dependencies: Conversati
         if (inheritConversationId) {
           /** 原会话归属必须与当前创建目标一致。 */
           const sourceConversation = conversations.getById(inheritConversationId);
-          if (!sourceConversation || sourceConversation.projectId !== project.id || sourceConversation.taskId !== task.id) throw nativeApiError('ZEUS_TASK_EXECUTION_CONTEXT_INVALID', '源会话不属于当前任务。');
+          if (!sourceConversation || sourceConversation.projectId !== project.id || sourceConversation.taskId !== task.id) throw nativeApiError('ASTRA_TASK_EXECUTION_CONTEXT_INVALID', '源会话不属于当前任务。');
           inheritedCwd = resolveNativeConversationExecutionRoot(sourceConversation);
-          if (!inheritedCwd) throw nativeApiError('ZEUS_TASK_EXECUTION_CONTEXT_REQUIRED', '源任务会话的工作目录已不可用。');
+          if (!inheritedCwd) throw nativeApiError('ASTRA_TASK_EXECUTION_CONTEXT_REQUIRED', '源任务会话的工作目录已不可用。');
           inheritedCwd = realpathSync(inheritedCwd);
           if (sourceConversation.workspaceId || sourceConversation.environmentId) {
             /** 只读审阅和开发目录共用原仓库记录，但不能互换各自的执行根。 */
@@ -4245,25 +4251,25 @@ export function createConversationApplicationOperations(dependencies: Conversati
               workspace.taskId !== task.id ||
               (environmentId && (!environment || environment.projectId !== project.id || environment.taskId !== task.id || environment.state !== 'ready' || workspace.environmentId !== environmentId))
             )
-              throw nativeApiError('ZEUS_TASK_EXECUTION_CONTEXT_INVALID', '源任务工作区归属或状态已变化。');
+              throw nativeApiError('ASTRA_TASK_EXECUTION_CONTEXT_INVALID', '源任务工作区归属或状态已变化。');
             /** 新会话后续恢复也会使用此目录，首发前先校验两者一致。 */
             const targetCwd = permissionMode === 'read-only' ? resolveTaskReadOnlyWorkspacePath(project, task.id, workspace, environment) : (environment?.rootPath ?? workspace.worktreePath);
-            if (!targetCwd || realpathSync(targetCwd) !== inheritedCwd) throw nativeApiError('ZEUS_TASK_EXECUTION_CONTEXT_INVALID', '当前权限选择会改变执行目录，请保持源会话的权限模式。');
+            if (!targetCwd || realpathSync(targetCwd) !== inheritedCwd) throw nativeApiError('ASTRA_TASK_EXECUTION_CONTEXT_INVALID', '当前权限选择会改变执行目录，请保持源会话的权限模式。');
             /** 可写会话只能继承仍处于开发状态的环境成员。 */
-            const members: ZeusTaskWorkspaceRecord[] = environment ? taskWorkspaces.listByEnvironment(environment.id) : [workspace];
+            const members: AstraTaskWorkspaceRecord[] = environment ? taskWorkspaces.listByEnvironment(environment.id) : [workspace];
             if (permissionMode !== 'read-only' && (!members.length || members.some((member) => member.state !== 'ready' || !member.worktreePath)))
-              throw nativeApiError('ZEUS_TASK_WORKSPACE_CLOSED', '原工作区已结束开发，不能以可写模式创建侧栏会话。');
+              throw nativeApiError('ASTRA_TASK_WORKSPACE_CLOSED', '原工作区已结束开发，不能以可写模式创建侧栏会话。');
             inheritedBinding = { ...(environmentId ? { environmentId } : {}), workspaceId: workspace.id, writableRoots: permissionMode === 'read-only' ? [] : resolveTaskEnvironmentWritableRoots(project, members) };
           } else if (inheritedCwd !== realpathSync(project.localPath)) {
             /** 会话自有工作树按原 Git 登记核验，任务关联不改变目录。 */
             const sourceWorkspace = await resolveConversationGitWorkspace(project, sourceConversation.id, conversations, conversationSubmissions);
-            if (realpathSync(sourceWorkspace.localPath) !== inheritedCwd) throw nativeApiError('ZEUS_TASK_EXECUTION_CONTEXT_REQUIRED', '源会话工作目录已变化。');
+            if (realpathSync(sourceWorkspace.localPath) !== inheritedCwd) throw nativeApiError('ASTRA_TASK_EXECUTION_CONTEXT_REQUIRED', '源会话工作目录已变化。');
             inheritedBinding = { writableRoots: permissionMode === 'read-only' ? [] : [inheritedCwd] };
           }
         }
         /** 首发与恢复使用相同的服务端解析目录。 */
         const executionCwd = inheritedCwd ?? project.localPath;
-        const skills = inheritedCwd && zeusSkillService ? await Promise.all(skillReferences.map((reference) => zeusSkillService.resolve({ cwd: executionCwd, skillId: reference.id }))) : projectSkills;
+        const skills = inheritedCwd && astraSkillService ? await Promise.all(skillReferences.map((reference) => astraSkillService.resolve({ cwd: executionCwd, skillId: reference.id }))) : projectSkills;
         const providerContent = skills.length > 1 ? `${skills.map((skill) => `$${skill.name}`).join(' ')}\n\n${content}` : content;
         nativeOperation = await startNativeTaskConversationFromPlan({
           agentKind: selectedAgentKind,
@@ -4310,11 +4316,11 @@ export function createConversationApplicationOperations(dependencies: Conversati
       const content = typeof body.content === 'string' ? body.content.trim() : '';
       const selected = conversations.getById(conversationId);
       if (!selected || selected.projectId !== project.id || selected.taskId !== task.id || selected.archived) {
-        throw nativeApiError('ZEUS_CONVERSATION_CHOICE_INVALID', 'Selected conversation does not belong to this task.');
+        throw nativeApiError('ASTRA_CONVERSATION_CHOICE_INVALID', 'Selected conversation does not belong to this task.');
       }
-      if (selected.transportKind !== 'codex_native') throw nativeApiError('ZEUS_LEGACY_CONVERSATION_READ_ONLY', 'Legacy conversations are read-only and cannot be resumed as native threads.');
-      if (!content) throw nativeApiError('ZEUS_INVALID_CONVERSATION_START', 'Resume content is required.');
-      if (selected.id !== reservation.conversationId) throw nativeApiError('ZEUS_NATIVE_RESERVED_RESOURCE_CONFLICT', 'Selected resume conversation does not match the reserved task acceptance resource.');
+      if (selected.transportKind !== 'codex_native') throw nativeApiError('ASTRA_LEGACY_CONVERSATION_READ_ONLY', 'Legacy conversations are read-only and cannot be resumed as native threads.');
+      if (!content) throw nativeApiError('ASTRA_INVALID_CONVERSATION_START', 'Resume content is required.');
+      if (selected.id !== reservation.conversationId) throw nativeApiError('ASTRA_NATIVE_RESERVED_RESOURCE_CONFLICT', 'Selected resume conversation does not match the reserved task acceptance resource.');
       const accepted = await acceptNativeConversationMessage(
         selected,
         content,
@@ -4325,7 +4331,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
         reservation.submissionId,
       );
       if (accepted.submission.id !== reservation.submissionId || accepted.conversation.id !== reservation.conversationId) {
-        throw nativeApiError('ZEUS_NATIVE_ACCEPTANCE_NOT_DURABLE', 'Native task resume did not persist the exact reserved resources.');
+        throw nativeApiError('ASTRA_NATIVE_ACCEPTANCE_NOT_DURABLE', 'Native task resume did not persist the exact reserved resources.');
       }
       return accepted;
     } else if (body.mode === 'reference_legacy') {
@@ -4334,18 +4340,18 @@ export function createConversationApplicationOperations(dependencies: Conversati
       const messageIds = Array.isArray(body.messageIds) && body.messageIds.every((messageId) => typeof messageId === 'string') ? body.messageIds : [];
       const selected = conversations.getById(sourceConversationId);
       if (!selected || selected.projectId !== project.id || selected.taskId !== task.id || selected.transportKind !== 'legacy_cli') {
-        throw nativeApiError('ZEUS_CONVERSATION_CHOICE_INVALID', 'Selected legacy conversation does not belong to this task.');
+        throw nativeApiError('ASTRA_CONVERSATION_CHOICE_INVALID', 'Selected legacy conversation does not belong to this task.');
       }
-      if (!content || messageIds.length === 0) throw nativeApiError('ZEUS_INVALID_CONVERSATION_START', 'Legacy reference content and explicit messageIds are required.');
+      if (!content || messageIds.length === 0) throw nativeApiError('ASTRA_INVALID_CONVERSATION_START', 'Legacy reference content and explicit messageIds are required.');
       const permissionMode = body.permissionMode === undefined ? (task.allowCodeChanges ? 'auto' : 'read-only') : parseConversationPermissionMode(body.permissionMode);
-      if (!permissionMode) throw nativeApiError('ZEUS_INVALID_PERMISSION_MODE', 'permissionMode must be read-only, auto, auto-review, or full-access.');
+      if (!permissionMode) throw nativeApiError('ASTRA_INVALID_PERMISSION_MODE', 'permissionMode must be read-only, auto, auto-review, or full-access.');
       const collaborationMode = body.collaborationMode === undefined ? 'default' : parseConversationCollaborationMode(body.collaborationMode);
-      if (!collaborationMode) throw nativeApiError('ZEUS_INVALID_COLLABORATION_MODE', 'collaborationMode must be default or plan.');
+      if (!collaborationMode) throw nativeApiError('ASTRA_INVALID_COLLABORATION_MODE', 'collaborationMode must be default or plan.');
       /** 旧会话引用固定使用 Codex，不能被全局 API 默认模型替换预检来源。 */
       const selectedModelId = await resolveCodexModel();
       const capabilities = await resolveConversationCapabilities(project, modelRef('codex', selectedModelId));
       const selectedModel = resolveModelCapability(capabilities.models, selectedModelId);
-      if (!selectedModel || selectedModel.agentKind === 'pi') throw nativeApiError('ZEUS_MODEL_NOT_READY', '旧会话引用需要可用的 Codex App Server 模型。');
+      if (!selectedModel || selectedModel.agentKind === 'pi') throw nativeApiError('ASTRA_MODEL_NOT_READY', '旧会话引用需要可用的 Codex App Server 模型。');
       nativeOperation = await startNativeTaskConversationFromPlan({
         agentKind: 'codex',
         conversationId: reservation.conversationId,
@@ -4371,19 +4377,19 @@ export function createConversationApplicationOperations(dependencies: Conversati
         providerWriteLifecycle: reservedLifecycle,
       });
     } else {
-      throw nativeApiError('ZEUS_INVALID_CONVERSATION_START', `Unsupported conversation mode: ${String(body.mode)}`);
+      throw nativeApiError('ASTRA_INVALID_CONVERSATION_START', `Unsupported conversation mode: ${String(body.mode)}`);
     }
 
     const conversation = conversations.getById(nativeOperation.conversationId);
     const submission = conversationSubmissions.getById(nativeOperation.submissionId);
     if (!conversation || !submission || conversation.id !== reservation.conversationId || submission.id !== reservation.submissionId || submission.conversationId !== conversation.id) {
-      throw nativeApiError('ZEUS_NATIVE_ACCEPTANCE_NOT_DURABLE', 'Native conversation acceptance did not persist the exact reserved resources.');
+      throw nativeApiError('ASTRA_NATIVE_ACCEPTANCE_NOT_DURABLE', 'Native conversation acceptance did not persist the exact reserved resources.');
     }
     if (body.mode === 'create' && body.source === 'task_push') {
       const environmentWorkspaces = conversation.environmentId
         ? taskWorkspaces.listByEnvironment(conversation.environmentId)
         : conversation.workspaceId
-          ? [taskWorkspaces.getById(conversation.workspaceId)].filter((workspace): workspace is ZeusTaskWorkspaceRecord => Boolean(workspace))
+          ? [taskWorkspaces.getById(conversation.workspaceId)].filter((workspace): workspace is AstraTaskWorkspaceRecord => Boolean(workspace))
           : [];
       for (const taskWorkspace of environmentWorkspaces) {
         if (!taskWorkspace.worktreePath) continue;
@@ -4428,12 +4434,12 @@ export function createConversationApplicationOperations(dependencies: Conversati
 
   async function resolveWorkflowSkill(value: unknown, cwd: string): Promise<NativeConversationSkillInput | undefined> {
     if (value === undefined || value === null || value === '') return undefined;
-    if (typeof value !== 'string' || !/^[a-f0-9]{32}$/u.test(value)) throw nativeApiError('ZEUS_SKILL_INPUT_INVALID', 'Skill ID 无效，请重新选择。');
-    if (!zeusSkillService) throw nativeApiError('ZEUS_SKILLS_UNAVAILABLE', '当前执行宿主不支持 Zeus Skill。');
-    return zeusSkillService.resolve({ cwd, skillId: value });
+    if (typeof value !== 'string' || !/^[a-f0-9]{32}$/u.test(value)) throw nativeApiError('ASTRA_SKILL_INPUT_INVALID', 'Skill ID 无效，请重新选择。');
+    if (!astraSkillService) throw nativeApiError('ASTRA_SKILLS_UNAVAILABLE', '当前执行宿主不支持 Astra Skill。');
+    return astraSkillService.resolve({ cwd, skillId: value });
   }
 
-  function recoverTaskConversationAcceptance(project: ZeusProjectRecord, task: ZeusTaskRecord, idempotencyKey: string, expected: TaskConversationAcceptanceReservation, persistedResourceId: string | null) {
+  function recoverTaskConversationAcceptance(project: AstraProjectRecord, task: AstraTaskRecord, idempotencyKey: string, expected: TaskConversationAcceptanceReservation, persistedResourceId: string | null) {
     const persisted = decodeTaskConversationAcceptanceReservation(persistedResourceId);
     if (!persisted || JSON.stringify(persisted) !== JSON.stringify(expected)) return undefined;
     const conversation = conversations.getById(persisted.conversationId);
@@ -4455,7 +4461,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
     return undefined;
   }
 
-  function toNativeDurableAcceptance(stableOperationId: string, idempotencyKey: string, conversation: ZeusConversationWithMessagesRecord, submission: NonNullable<ReturnType<ConversationSubmissionRepository['getById']>>) {
+  function toNativeDurableAcceptance(stableOperationId: string, idempotencyKey: string, conversation: AstraConversationWithMessagesRecord, submission: NonNullable<ReturnType<ConversationSubmissionRepository['getById']>>) {
     const conversationSummary = conversationChoiceQueries.toSummary(conversation);
     const submissionSummary = toNativeSubmission(submission);
     return {
@@ -4465,7 +4471,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
     };
   }
 
-  function toNativeInterruptAcceptance(stableOperationId: string, idempotencyKey: string, conversation: ZeusConversationWithMessagesRecord, submission: ReturnType<ConversationSubmissionRepository['getById']>) {
+  function toNativeInterruptAcceptance(stableOperationId: string, idempotencyKey: string, conversation: AstraConversationWithMessagesRecord, submission: ReturnType<ConversationSubmissionRepository['getById']>) {
     const conversationSummary = conversationChoiceQueries.toSummary(conversation);
     const submissionSummary = submission ? toNativeSubmission(submission) : undefined;
     return {
@@ -4485,13 +4491,13 @@ export function createConversationApplicationOperations(dependencies: Conversati
     preparedResourceId?: string,
     markExternalWriteStarted?: () => void,
   ): Promise<{ statusCode: number; body: T }> {
-    if (!codexNativeEnabled) throw nativeApiError('ZEUS_CODEX_NATIVE_DISABLED', 'Codex native conversation writes are disabled by ZEUS_CODEX_NATIVE_ENABLED.');
+    if (!codexNativeEnabled) throw nativeApiError('ASTRA_CODEX_NATIVE_DISABLED', 'Codex native conversation writes are disabled by ASTRA_CODEX_NATIVE_ENABLED.');
     const hash = nativeIdempotencyRequestHash(requestBody);
     const stableOperationId = nativeStableOperationId(scope, idempotencyKey, hash);
     const inFlightKey = `${scope}\0${idempotencyKey}`;
     const inFlight = nativeIdempotentInFlight.get(inFlightKey);
     if (inFlight) {
-      if (inFlight.requestHash !== hash) throw nativeApiError('ZEUS_IDEMPOTENCY_CONFLICT', `Idempotency-Key ${idempotencyKey} was already used with a different request body.`);
+      if (inFlight.requestHash !== hash) throw nativeApiError('ASTRA_IDEMPOTENCY_CONFLICT', `Idempotency-Key ${idempotencyKey} was already used with a different request body.`);
       return (await inFlight.promise) as { statusCode: number; body: T };
     }
     const promise = Promise.resolve().then(() => executeOwnedIdempotentJson(scope, idempotencyKey, hash, stableOperationId, statusCode, execute, recover, preparedResourceId, markExternalWriteStarted));
@@ -4520,7 +4526,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
     );
     let preparedResourceId = initialPreparedResourceId ?? stableOperationId;
     if (existing) {
-      if (existing.request_hash !== hash) throw nativeApiError('ZEUS_IDEMPOTENCY_CONFLICT', `Idempotency-Key ${idempotencyKey} was already used with a different request body.`);
+      if (existing.request_hash !== hash) throw nativeApiError('ASTRA_IDEMPOTENCY_CONFLICT', `Idempotency-Key ${idempotencyKey} was already used with a different request body.`);
       if (existing.status === 'completed' && existing.response_json) {
         return { statusCode: existing.http_status ?? statusCode, body: JSON.parse(existing.response_json) as T };
       }
@@ -4595,8 +4601,8 @@ export function createConversationApplicationOperations(dependencies: Conversati
 
   function createNativeIdempotencyRecoveryRequired(stableOperationId: string, idempotencyKey: string, resourceId: string | null) {
     return {
-      error: 'ZEUS_IDEMPOTENCY_RECOVERY_REQUIRED',
-      message: 'The provider write may have started, but Zeus has no durable proof of its outcome. The RPC was not replayed.',
+      error: 'ASTRA_IDEMPOTENCY_RECOVERY_REQUIRED',
+      message: 'The provider write may have started, but Astra has no durable proof of its outcome. The RPC was not replayed.',
       recoveryRequired: true,
       operation: { id: stableOperationId, status: 'recovery_required' as const, idempotencyKey },
       ...(resourceId ? { resourceId } : {}),
@@ -4623,7 +4629,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
 
   /** 原生错误共用状态码与脱敏原因出口，保留归档门禁的可处理信息。 */
   function sendNativeConversationApiError(reply: FastifyReply, error: unknown) {
-    const code = isNativeApiRecord(error) && typeof error.code === 'string' ? error.code : 'ZEUS_NATIVE_CONVERSATION_API_ERROR';
+    const code = isNativeApiRecord(error) && typeof error.code === 'string' ? error.code : 'ASTRA_NATIVE_CONVERSATION_API_ERROR';
     const message = error instanceof Error ? error.message : String(error);
     /** 业务入口已明确分类的 HTTP 错误优先，避免把主动拒绝安装等情况误报为服务器故障。 */
     const declaredStatusCode = isNativeApiRecord(error) && typeof error.statusCode === 'number' && Number.isInteger(error.statusCode) && error.statusCode >= 400 && error.statusCode <= 599 ? error.statusCode : null;
@@ -4638,10 +4644,10 @@ export function createConversationApplicationOperations(dependencies: Conversati
             code.includes('NOT_EDITABLE') ||
             code.includes('NOT_QUEUED') ||
             code.includes('NOT_ACTIVE') ||
-            (code.startsWith('ZEUS_ASYNC_QUESTION_') && !code.endsWith('_INVALID')) ||
+            (code.startsWith('ASTRA_ASYNC_QUESTION_') && !code.endsWith('_INVALID')) ||
             code.includes('NOT_INTERRUPTED') ||
             code.includes('IN_PROGRESS') ||
-            code === 'ZEUS_CONVERSATION_ARCHIVE_STATE_UNCONFIRMED' ||
+            code === 'ASTRA_CONVERSATION_ARCHIVE_STATE_UNCONFIRMED' ||
             code.includes('MISMATCH') ||
             code.includes('EXCEEDS_POLICY') ||
             code.includes('EXCEEDS_REQUEST') ||
@@ -4651,21 +4657,21 @@ export function createConversationApplicationOperations(dependencies: Conversati
             code.includes('NOT_AVAILABLE') ||
             code.includes('STALE')
           ? 409
-          : code.startsWith('ZEUS_INVALID_') || code.endsWith('_INVALID') || code.endsWith('_REQUIRED') || code.includes('_UNSUPPORTED')
+          : code.startsWith('ASTRA_INVALID_') || code.endsWith('_INVALID') || code.endsWith('_REQUIRED') || code.includes('_UNSUPPORTED')
             ? 400
             : 500);
     return reply
       .code(statusCode)
-      .send({ error: code, message, cause: userFacingErrorCause(error).cause, ...(code.includes('STALE') || code.includes('RECOVERY_REQUIRED') || code === 'ZEUS_CONVERSATION_ARCHIVE_STATE_UNCONFIRMED' ? { recoveryRequired: true } : {}) });
+      .send({ error: code, message, cause: userFacingErrorCause(error).cause, ...(code.includes('STALE') || code.includes('RECOVERY_REQUIRED') || code === 'ASTRA_CONVERSATION_ARCHIVE_STATE_UNCONFIRMED' ? { recoveryRequired: true } : {}) });
   }
 
   /** 解析后台动作白名单，并保留与桌面相同的合并目标快照。 */
   function parseProjectGitAction(value: unknown): ProjectGitAction {
-    if (!isNativeApiRecord(value) || typeof value.type !== 'string') throw nativeApiError('ZEUS_GIT_ACTION_INVALID', 'A supported Git action is required.');
+    if (!isNativeApiRecord(value) || typeof value.type !== 'string') throw nativeApiError('ASTRA_GIT_ACTION_INVALID', 'A supported Git action is required.');
     const stringValue = (key: string): string | undefined => (typeof value[key] === 'string' ? value[key].trim() || undefined : undefined);
     const paths = (): string[] => {
       const candidate = value.paths;
-      if (!Array.isArray(candidate) || candidate.some((path) => typeof path !== 'string')) throw nativeApiError('ZEUS_GIT_PATH_INVALID', 'Git paths must be a string array.');
+      if (!Array.isArray(candidate) || candidate.some((path) => typeof path !== 'string')) throw nativeApiError('ASTRA_GIT_PATH_INVALID', 'Git paths must be a string array.');
       return candidate;
     };
     switch (value.type) {
@@ -4711,7 +4717,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
         };
       case 'pull': {
         const strategy = value.strategy;
-        if (strategy !== 'rebase' && strategy !== 'merge') throw nativeApiError('ZEUS_GIT_PULL_STRATEGY_INVALID', 'Pull strategy must be rebase or merge.');
+        if (strategy !== 'rebase' && strategy !== 'merge') throw nativeApiError('ASTRA_GIT_PULL_STRATEGY_INVALID', 'Pull strategy must be rebase or merge.');
         return {
           type: 'pull',
           remote: stringValue('remote'),
@@ -4724,7 +4730,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
       }
       case 'update': {
         const strategy = value.strategy;
-        if (strategy !== 'merge' && strategy !== 'rebase' && strategy !== 'reset') throw nativeApiError('ZEUS_GIT_UPDATE_STRATEGY_INVALID', 'Update strategy must be merge, rebase, or reset.');
+        if (strategy !== 'merge' && strategy !== 'rebase' && strategy !== 'reset') throw nativeApiError('ASTRA_GIT_UPDATE_STRATEGY_INVALID', 'Update strategy must be merge, rebase, or reset.');
         return { type: 'update', strategy, smart: value.smart === true };
       }
       case 'checkout':
@@ -4750,14 +4756,14 @@ export function createConversationApplicationOperations(dependencies: Conversati
       case 'drop_stash':
         return { type: 'drop_stash', stashRef: stringValue('stashRef') ?? '' };
       default:
-        throw nativeApiError('ZEUS_GIT_ACTION_UNSUPPORTED', `Unsupported project Git action: ${value.type}`);
+        throw nativeApiError('ASTRA_GIT_ACTION_UNSUPPORTED', `Unsupported project Git action: ${value.type}`);
     }
   }
 
   function assertRequestedAgentKind(value: unknown): void {
     if (!isNativeApiRecord(value) || value.agentKind === undefined || value.agentKind === 'codex' || isManagedAgentKind(value.agentKind)) return;
-    if (value.agentKind === 'claude') throw nativeApiError('ZEUS_AGENT_NOT_AVAILABLE', 'Claude Agent 当前尚未开放。');
-    throw nativeApiError('ZEUS_INVALID_AGENT_KIND', 'agentKind must be codex, pi, claude, or omitted.');
+    if (value.agentKind === 'claude') throw nativeApiError('ASTRA_AGENT_NOT_AVAILABLE', 'Claude Agent 当前尚未开放。');
+    throw nativeApiError('ASTRA_INVALID_AGENT_KIND', 'agentKind must be codex, pi, claude, or omitted.');
   }
 
   function parseConversationPermissionMode(value: unknown): ConversationPermissionMode | null {
@@ -4770,9 +4776,9 @@ export function createConversationApplicationOperations(dependencies: Conversati
 
   function parseGoalObjective(value: unknown): string | undefined {
     if (value === undefined) return undefined;
-    if (typeof value !== 'string') throw nativeApiError('ZEUS_CODEX_GOAL_OBJECTIVE_INVALID', '目标必须是文本。');
+    if (typeof value !== 'string') throw nativeApiError('ASTRA_CODEX_GOAL_OBJECTIVE_INVALID', '目标必须是文本。');
     const objective = value.trim();
-    if (!objective || [...objective].length > 4_000) throw nativeApiError('ZEUS_CODEX_GOAL_OBJECTIVE_INVALID', '目标必须为 1 到 4000 个字符。');
+    if (!objective || [...objective].length > 4_000) throw nativeApiError('ASTRA_CODEX_GOAL_OBJECTIVE_INVALID', '目标必须为 1 到 4000 个字符。');
     return objective;
   }
 
@@ -4809,14 +4815,14 @@ export function createConversationApplicationOperations(dependencies: Conversati
   }
 
   async function resolveCodexModel(): Promise<string> {
-    if (!codexNativeEnabled) throw nativeApiError('ZEUS_CODEX_NATIVE_DISABLED', 'Codex native conversation writes are disabled by ZEUS_CODEX_NATIVE_ENABLED.');
+    if (!codexNativeEnabled) throw nativeApiError('ASTRA_CODEX_NATIVE_DISABLED', 'Codex native conversation writes are disabled by ASTRA_CODEX_NATIVE_ENABLED.');
     // 项目级默认模型已移除；未显式指定时沿用全局 Codex 适配默认模型。
     const configured = platformMutableState.runtimeSettings.adapterModels.codex;
     if (configured?.trim()) return configured.trim();
     const capabilities = await codexAppServerManager.ensureReady({ commandPath: currentCodexRuntimeCommandPath(), ...(codexExternalAgentHome ? { externalAgentHome: codexExternalAgentHome } : {}) });
     const firstSupported = capabilities.supportedModels[0];
     if (!firstSupported) {
-      throw Object.assign(new Error('Codex app-server did not report an available model.'), { code: 'ZEUS_CODEX_MODEL_UNAVAILABLE' });
+      throw Object.assign(new Error('Codex app-server did not report an available model.'), { code: 'ASTRA_CODEX_MODEL_UNAVAILABLE' });
     }
     return firstSupported;
   }

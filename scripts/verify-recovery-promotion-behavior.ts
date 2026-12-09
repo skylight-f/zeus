@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import {
   createEncryptedRecoveryBackup,
-  createZeusDatabase,
+  createAstraDatabase,
   promoteValidatedRecoveryCandidate,
   recoverInterruptedRecoveryPromotion,
   RecoveryBackupError,
@@ -15,7 +15,7 @@ import {
   type RecoveryPromotionOfflineLeasePort,
 } from '../packages/storage/src/index.js';
 
-const probeRoot = await mkdtemp(join(tmpdir(), 'zeus-recovery-promotion-probe-'));
+const probeRoot = await mkdtemp(join(tmpdir(), 'astra-recovery-promotion-probe-'));
 const sourceDatabasePath = join(probeRoot, 'source.db');
 const successfulTargetPath = join(probeRoot, 'successful-target.db');
 const failingTargetPath = join(probeRoot, 'failing-target.db');
@@ -24,8 +24,8 @@ const isolationDirectoryPath = join(probeRoot, 'isolation');
 const successfulRollbackPath = join(probeRoot, 'rollback-success');
 const failingRollbackPath = join(probeRoot, 'rollback-failure');
 const assetPath = join(probeRoot, 'asset.txt');
-const secret = Buffer.from('zeus-recovery-probe-secret-0001', 'utf8');
-const wrongSecret = Buffer.from('zeus-recovery-probe-wrong--0002', 'utf8');
+const secret = Buffer.from('astra-recovery-probe-secret-0001', 'utf8');
+const wrongSecret = Buffer.from('astra-recovery-probe-wrong--0002', 'utf8');
 const observed: Record<string, unknown> = {};
 
 try {
@@ -169,9 +169,9 @@ try {
     managed: [...failingManagedData.events],
   };
 
-  assertProbe(observed.wrongSecret === 'ZEUS_RECOVERY_BACKUP_DECRYPTION_FAILED', '错误密钥不得产生可提升候选');
+  assertProbe(observed.wrongSecret === 'ASTRA_RECOVERY_BACKUP_DECRYPTION_FAILED', '错误密钥不得产生可提升候选');
   assertProbe(candidate.quickCheck === 'ok' && candidate.promotable && readProbeFact(candidate.databasePath) === 'candidate', '隔离候选必须通过哈希与 quick_check');
-  assertProbe(observed.invalidConfirmation === 'ZEUS_RECOVERY_PROMOTION_CONFIRMATION_REQUIRED', '提升必须使用包哈希精确确认');
+  assertProbe(observed.invalidConfirmation === 'ASTRA_RECOVERY_PROMOTION_CONFIRMATION_REQUIRED', '提升必须使用包哈希精确确认');
   assertProbe(promoted.phase === 'completed' && (observed.successfulPromotion as { targetFact: string }).targetFact === 'candidate', '提升必须原子发布候选数据库');
   assertProbe((observed.successfulPromotion as { rollbackFact: string }).rollbackFact === 'original-success', '提升前必须保留原数据库回退副本');
   assertProbe(interruptedRecovery.status === 'rolled_back' && readProbeFact(successfulTargetPath) === 'original-success', '未完成日志必须固定回退到晋升前数据库');
@@ -185,7 +185,7 @@ try {
 console.log(JSON.stringify({ status: 'passed', observed }, null, 2));
 
 async function createProbeDatabase(path: string, fact: string): Promise<void> {
-  const database = await createZeusDatabase(path);
+  const database = await createAstraDatabase(path);
   try {
     database.execute(`CREATE TABLE recovery_probe (singleton INTEGER PRIMARY KEY CHECK (singleton = 1), fact TEXT NOT NULL)`);
     database.execute(`INSERT INTO recovery_probe (singleton, fact) VALUES (1, ?)`, [fact]);

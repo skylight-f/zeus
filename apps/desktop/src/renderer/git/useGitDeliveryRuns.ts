@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { GitDeliveryRun } from '@zeus/shared';
+import type { GitDeliveryRun } from '@astra/shared';
 import type { DashboardClient } from '../apiClient.js';
 
 /** 进度只读取持久交付记录及其变化事件。 */

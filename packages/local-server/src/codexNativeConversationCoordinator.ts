@@ -1,25 +1,25 @@
-import { type AsyncQuestionAnswer } from '@zeus/shared';
-import { type CodexAppServerEvent, type CodexServerRequestResponse, type CodexThreadGoal, modelRef, parseModelRef } from '@zeus/ai-runtime';
-import { buildTaskPushInputParts, type CodexAdditionalContextEntry, parseCanonicalRequestUserInputQuestions, type TaskPushMessageLayout, validateCanonicalRequestUserInputAnswers } from '@zeus/shared';
+import { type AsyncQuestionAnswer } from '@astra/shared';
+import { type CodexAppServerEvent, type CodexServerRequestResponse, type CodexThreadGoal, modelRef, parseModelRef } from '@astra/ai-runtime';
+import { buildTaskPushInputParts, type CodexAdditionalContextEntry, parseCanonicalRequestUserInputQuestions, type TaskPushMessageLayout, validateCanonicalRequestUserInputAnswers } from '@astra/shared';
 import {
   type ConversationCollaborationMode,
   type ConversationNextTurnSettings,
   ConversationProviderItemRepository,
   ConversationTranscriptRepository,
   ConversationServerRequestRepository,
-  type ZeusConversationItemRecord,
-  type ZeusConversationServerRequestRecord,
-  type ZeusConversationSubmissionRecord,
-  type ZeusConversationTurnRecord,
-  type ZeusConversationWithMessagesRecord,
+  type AstraConversationItemRecord,
+  type AstraConversationServerRequestRecord,
+  type AstraConversationSubmissionRecord,
+  type AstraConversationTurnRecord,
+  type AstraConversationWithMessagesRecord,
   isQueueMemberStatus,
-} from '@zeus/storage';
+} from '@astra/storage';
 import { randomUUID } from 'node:crypto';
 import { ConversationQueueDispatchScheduler } from './conversationQueueDispatchScheduler.js';
 import { realpathSync, statSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { createCodexDynamicToolApplication } from './codexDynamicToolApplication.js';
-import { createZeusToolBroker } from './zeusToolRegistry.js';
+import { createAstraToolBroker } from './astraToolRegistry.js';
 import { finalizeCodexPendingInteractionsForShutdown } from './codexFinalShutdownApplication.js';
 import { codexGoalEventKind, createCodexGoalApplication } from './codexGoalApplication.js';
 import { createCodexInteractionRecoveryApplication, isInteractionRecoveryCheckpointRequest } from './codexInteractionRecoveryApplication.js';
@@ -96,7 +96,7 @@ import { mergeCodexAdditionalContext } from './codexNativeContextProtocol.js';
 import { contextFromPersistedConversation, contextFromPersistedSubmission, prepareRecoveredCodexPlugins } from './codexConversationDispatchContext.js';
 import { createCodexNativeConversationAccess } from './codexNativeConversationAccess.js';
 import { codexConversationDynamicTools, createCodexNativeDispatchPipeline } from './codexNativeDispatchPipeline.js';
-import { codexPluginDynamicTools } from './zeusConversationPluginRuntime.js';
+import { codexPluginDynamicTools } from './astraConversationPluginRuntime.js';
 import {
   appendConversationResourceContext,
   conversationTurnHasCompletedOutput,
@@ -212,18 +212,18 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     broadcast: options.broadcast,
     setRunState: (conversationId, state) => runStates.set(conversationId, state),
   });
-  const zeusToolBroker =
+  const astraToolBroker =
     options.browserAutomation || options.workTools || options.sourceContexts || options.automationAgents
-      ? createZeusToolBroker(options.browserAutomation, { audit: options.auditNativeTool, work: options.workTools, sources: options.sourceContexts, automationAgents: options.automationAgents })
+      ? createAstraToolBroker(options.browserAutomation, { audit: options.auditNativeTool, work: options.workTools, sources: options.sourceContexts, automationAgents: options.automationAgents })
       : undefined;
   /** 来源读取启用时，旧线程恢复也使用新建线程的完整工具目录。 */
-  const resumeDynamicTools = options.sourceContexts ? codexConversationDynamicTools(zeusToolBroker, options.plugins ? codexPluginDynamicTools : []) : undefined;
+  const resumeDynamicTools = options.sourceContexts ? codexConversationDynamicTools(astraToolBroker, options.plugins ? codexPluginDynamicTools : []) : undefined;
   const handleDynamicToolRequest = createCodexDynamicToolApplication({
     manager: options.manager,
     providerCommands,
     toolResults: options.toolResults,
     ...(options.plugins ? { plugins: options.plugins } : {}),
-    ...(zeusToolBroker ? { toolBroker: zeusToolBroker } : {}),
+    ...(astraToolBroker ? { toolBroker: astraToolBroker } : {}),
     findConversation: (threadId) => options.conversations.getByProviderThreadId(threadId),
     turns: options.turns,
     execution: options.execution,
@@ -278,18 +278,18 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     enqueueBarrier: (work) => providerEvents.enqueueBarrier(work),
     isClosed: () => closing || closed,
   });
-  const enqueueProviderTurnReconciliation = (conversation: ZeusConversationWithMessagesRecord, input: { priority?: 'control' } = {}): Promise<void> =>
+  const enqueueProviderTurnReconciliation = (conversation: AstraConversationWithMessagesRecord, input: { priority?: 'control' } = {}): Promise<void> =>
     providerEvents.enqueueBarrier(() => reconcileProviderTurnsSinceCheckpoint(conversation, input));
   function assertOpen(): void {
-    if (closing || closed) throw coordinatorError('ZEUS_CODEX_COORDINATOR_CLOSED', 'Codex native conversation coordinator is closed.');
-    if (options.enabled === false) throw coordinatorError('ZEUS_CODEX_NATIVE_DISABLED', 'Codex native conversation writes are disabled by ZEUS_CODEX_NATIVE_ENABLED.');
+    if (closing || closed) throw coordinatorError('ASTRA_CODEX_COORDINATOR_CLOSED', 'Codex native conversation coordinator is closed.');
+    if (options.enabled === false) throw coordinatorError('ASTRA_CODEX_NATIVE_DISABLED', 'Codex native conversation writes are disabled by ASTRA_CODEX_NATIVE_ENABLED.');
   }
   /** 每次跨过等待或准备写入时，都以持久提交状态确认仍允许派发。 */
   function assertSubmissionDispatchable(submissionId: string): void {
     assertOpen();
     const current = options.submissions.getById(submissionId);
     if (current && options.conversations.getRecordById(current.conversationId)?.archived) {
-      throw coordinatorError('ZEUS_NATIVE_QUEUE_PROVIDER_ARCHIVED', '会话已归档，请先恢复会话再继续。');
+      throw coordinatorError('ASTRA_NATIVE_QUEUE_PROVIDER_ARCHIVED', '会话已归档，请先恢复会话再继续。');
     }
     if (current?.status === 'paused') {
       /** 恢复核对可能已暂停本次提交，派发检查必须保留真实原因和恢复属性。 */
@@ -297,7 +297,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
       if (failure) throw Object.assign(new Error(failure.message), failure);
     }
     if (!current || current.providerTurnId || (current.status !== 'queued' && current.status !== 'dispatching')) {
-      throw coordinatorError('ZEUS_NATIVE_SUBMISSION_NOT_QUEUED', '消息状态已更新，请重新检查发送结果。');
+      throw coordinatorError('ASTRA_NATIVE_SUBMISSION_NOT_QUEUED', '消息状态已更新，请重新检查发送结果。');
     }
   }
   async function persist(): Promise<void> {
@@ -327,7 +327,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
 
   function reportScheduledPersistFailure(error: unknown): void {
     options.broadcast('codex.native.error', {
-      error: 'ZEUS_CODEX_PERSIST_FAILED',
+      error: 'ASTRA_CODEX_PERSIST_FAILED',
       message: error instanceof Error ? error.message : String(error),
     });
   }
@@ -352,8 +352,8 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
   }
 
   function syncItemResources(
-    conversation: ZeusConversationWithMessagesRecord,
-    turn: ZeusConversationTurnRecord,
+    conversation: AstraConversationWithMessagesRecord,
+    turn: AstraConversationTurnRecord,
     item: ReturnType<ConversationProviderItemRepository['getByProvider']> extends infer RecordType ? Exclude<RecordType, undefined> : never,
     payload: Record<string, unknown>,
     text: string,
@@ -443,7 +443,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     return planActions.listByConversation(conversationId).some((request) => request.status === 'pending');
   }
 
-  const contextFromSubmission = (submission: ZeusConversationSubmissionRecord): ConversationDispatchContext => contextFromPersistedSubmission(submission, options.conversations.getById(submission.conversationId));
+  const contextFromSubmission = (submission: AstraConversationSubmissionRecord): ConversationDispatchContext => contextFromPersistedSubmission(submission, options.conversations.getById(submission.conversationId));
 
   async function ensureConversationExecutionContext(conversationId: string, mode: 'reconcile' | 'submit' | 'dispatch' | 'recover_queue' | 'restore', allowProductConversation = false, beforeWorkspaceWrite?: () => void): Promise<void> {
     await transcriptInitialization.waitUntilReady(conversationId);
@@ -471,25 +471,25 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     }
   }
 
-  function submissionText(submission: ZeusConversationSubmissionRecord): string {
+  function submissionText(submission: AstraConversationSubmissionRecord): string {
     const text = parseJsonRecord(submission.inputJson).text;
-    if (typeof text !== 'string') throw coordinatorError('ZEUS_NATIVE_PERSISTED_STATE_INVALID', 'Persisted submission text is invalid.');
+    if (typeof text !== 'string') throw coordinatorError('ASTRA_NATIVE_PERSISTED_STATE_INVALID', 'Persisted submission text is invalid.');
     return text;
   }
 
-  function submissionGoalObjective(submission: ZeusConversationSubmissionRecord): string | null {
+  function submissionGoalObjective(submission: AstraConversationSubmissionRecord): string | null {
     const value = parseJsonRecord(submission.inputJson).goalObjective;
     if (value === undefined) return null;
     if (typeof value !== 'string' || !value.trim() || [...value.trim()].length > 4_000) {
-      throw coordinatorError('ZEUS_CODEX_GOAL_OBJECTIVE_INVALID', '目标必须为 1 到 4000 个字符。');
+      throw coordinatorError('ASTRA_CODEX_GOAL_OBJECTIVE_INVALID', '目标必须为 1 到 4000 个字符。');
     }
     return value.trim();
   }
 
-  function submissionAttachments(submission: ZeusConversationSubmissionRecord): NativeConversationAttachmentInput[] {
+  function submissionAttachments(submission: AstraConversationSubmissionRecord): NativeConversationAttachmentInput[] {
     const value = parseJsonRecord(submission.inputJson).attachments;
     if (value === undefined) return [];
-    if (!Array.isArray(value)) throw coordinatorError('ZEUS_NATIVE_ATTACHMENT_INPUT_INVALID', 'Durable native attachment input is invalid.');
+    if (!Array.isArray(value)) throw coordinatorError('ASTRA_NATIVE_ATTACHMENT_INPUT_INVALID', 'Durable native attachment input is invalid.');
     return value.map((attachment) => {
       if (
         !isRecord(attachment) ||
@@ -501,13 +501,13 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
         !Number.isSafeInteger(attachment.size) ||
         attachment.size < 0
       ) {
-        throw coordinatorError('ZEUS_NATIVE_ATTACHMENT_INPUT_INVALID', 'Durable native attachment metadata is invalid.');
+        throw coordinatorError('ASTRA_NATIVE_ATTACHMENT_INPUT_INVALID', 'Durable native attachment metadata is invalid.');
       }
       const localPath = typeof attachment.localPath === 'string' && attachment.localPath ? attachment.localPath : undefined;
       const uploadRef = typeof attachment.uploadRef === 'string' && attachment.uploadRef ? attachment.uploadRef : undefined;
-      if ((localPath ? 1 : 0) + (uploadRef ? 1 : 0) !== 1) throw coordinatorError('ZEUS_NATIVE_ATTACHMENT_INPUT_INVALID', 'Durable native attachment identity is invalid.');
+      if ((localPath ? 1 : 0) + (uploadRef ? 1 : 0) !== 1) throw coordinatorError('ASTRA_NATIVE_ATTACHMENT_INPUT_INVALID', 'Durable native attachment identity is invalid.');
       const authorizedPath = typeof attachment.authorizedPath === 'string' && attachment.authorizedPath ? attachment.authorizedPath : undefined;
-      if (authorizedPath && (!localPath || uploadRef)) throw coordinatorError('ZEUS_NATIVE_ATTACHMENT_INPUT_INVALID', 'Durable native attachment path authority is invalid.');
+      if (authorizedPath && (!localPath || uploadRef)) throw coordinatorError('ASTRA_NATIVE_ATTACHMENT_INPUT_INVALID', 'Durable native attachment path authority is invalid.');
       const taskPushAttachmentKey = typeof attachment.taskPushAttachmentKey === 'string' && attachment.taskPushAttachmentKey.trim() ? attachment.taskPushAttachmentKey.trim() : undefined;
       return {
         name: attachment.name,
@@ -521,39 +521,39 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     });
   }
 
-  function submissionBrowserComments(submission: ZeusConversationSubmissionRecord): Record<string, unknown>[] {
+  function submissionBrowserComments(submission: AstraConversationSubmissionRecord): Record<string, unknown>[] {
     const value = parseJsonRecord(submission.inputJson).browserComments;
     if (value === undefined) return [];
     if (!Array.isArray(value) || !value.every(isRecord)) {
-      throw coordinatorError('ZEUS_NATIVE_BROWSER_COMMENTS_INVALID', 'Durable browser comment metadata is invalid.');
+      throw coordinatorError('ASTRA_NATIVE_BROWSER_COMMENTS_INVALID', 'Durable browser comment metadata is invalid.');
     }
     return value;
   }
 
-  function submissionConversationContext(submission: ZeusConversationSubmissionRecord): Record<string, unknown> | null {
+  function submissionConversationContext(submission: AstraConversationSubmissionRecord): Record<string, unknown> | null {
     const value = parseJsonRecord(submission.inputJson).conversationContext;
     if (value === undefined) return null;
     if (!isRecord(value) || !Array.isArray(value.responseAnnotations) || !Array.isArray(value.codeComments)) {
-      throw coordinatorError('ZEUS_NATIVE_CONVERSATION_CONTEXT_INVALID', 'Durable conversation context metadata is invalid.');
+      throw coordinatorError('ASTRA_NATIVE_CONVERSATION_CONTEXT_INVALID', 'Durable conversation context metadata is invalid.');
     }
     return value;
   }
 
-  function submissionProviderInput(submission: ZeusConversationSubmissionRecord, context: ConversationDispatchContext): Array<Record<string, unknown>> {
+  function submissionProviderInput(submission: AstraConversationSubmissionRecord, context: ConversationDispatchContext): Array<Record<string, unknown>> {
     const text = volatileSubmissionText.get(submission.id) ?? submissionText(submission);
     const attachments = submissionAttachments(submission);
     const allowedRoots = [...(context.allowedAttachmentRoots?.length ? context.allowedAttachmentRoots : [context.projectLocalPath]), ...options.trustedAttachmentRoots]
       .map(existingDirectoryRealpath)
       .filter((root, index, roots): root is string => Boolean(root) && roots.indexOf(root) === index);
     if (allowedRoots.length === 0 && attachments.length > 0) {
-      throw coordinatorError('ZEUS_NATIVE_ATTACHMENT_PROJECT_UNAVAILABLE', 'No trusted attachment root can be resolved.');
+      throw coordinatorError('ASTRA_NATIVE_ATTACHMENT_PROJECT_UNAVAILABLE', 'No trusted attachment root can be resolved.');
     }
     const providerAttachment = (attachment: NativeConversationAttachmentInput): Array<Record<string, unknown>> => {
       if (attachment.uploadRef) {
-        throw coordinatorError('ZEUS_NATIVE_ATTACHMENT_UPLOAD_UNSUPPORTED', 'Native attachment uploadRef has no provider resolver.');
+        throw coordinatorError('ASTRA_NATIVE_ATTACHMENT_UPLOAD_UNSUPPORTED', 'Native attachment uploadRef has no provider resolver.');
       }
       const localPath = attachment.localPath;
-      if (!localPath || !isAbsolute(localPath)) throw coordinatorError('ZEUS_NATIVE_ATTACHMENT_INPUT_INVALID', 'Native attachment localPath must be absolute.');
+      if (!localPath || !isAbsolute(localPath)) throw coordinatorError('ASTRA_NATIVE_ATTACHMENT_INPUT_INVALID', 'Native attachment localPath must be absolute.');
       let canonicalPath: string;
       let attachmentKind: 'file' | 'directory';
       try {
@@ -565,13 +565,13 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
         }
         attachmentKind = pathStat.isDirectory() ? 'directory' : 'file';
       } catch {
-        throw coordinatorError('ZEUS_NATIVE_ATTACHMENT_PATH_UNAVAILABLE', 'Native attachment must resolve to an authorized file or directory.');
+        throw coordinatorError('ASTRA_NATIVE_ATTACHMENT_PATH_UNAVAILABLE', 'Native attachment must resolve to an authorized file or directory.');
       }
       if (isSupportedLocalImageAttachment(attachment, canonicalPath)) return [{ type: 'localImage', path: canonicalPath }];
       return [
         {
           type: 'text',
-          text: `<zeus_attachment>\n${JSON.stringify({ kind: attachmentKind, name: attachment.name, path: canonicalPath })}\n</zeus_attachment>`,
+          text: `<astra_attachment>\n${JSON.stringify({ kind: attachmentKind, name: attachment.name, path: canonicalPath })}\n</astra_attachment>`,
         },
         { type: 'mention', name: attachment.name, path: canonicalPath },
       ];
@@ -587,7 +587,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
           continue;
         }
         const attachment = attachmentsByKey.get(part.attachmentKey);
-        if (!attachment) throw coordinatorError('ZEUS_NATIVE_PERSISTED_STATE_INVALID', `Task push attachment placement is missing: ${part.attachmentKey}`);
+        if (!attachment) throw coordinatorError('ASTRA_NATIVE_PERSISTED_STATE_INVALID', `Task push attachment placement is missing: ${part.attachmentKey}`);
         inputs.push(...providerAttachment(attachment));
       }
     } else {
@@ -608,7 +608,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     );
     const supplementary = combinedText.slice(existingText.length).trim();
     if (supplementary) inputs.push({ type: 'text', text: supplementary });
-    if (inputs.length === 0) throw coordinatorError('ZEUS_INVALID_CONVERSATION_MESSAGE', 'Native submission requires text or attachments.');
+    if (inputs.length === 0) throw coordinatorError('ASTRA_INVALID_CONVERSATION_MESSAGE', 'Native submission requires text or attachments.');
     return inputs;
   }
 
@@ -659,7 +659,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     };
   }
 
-  function queueWaitReason(conversationId: string, state: NativeConversationRunState, entries: readonly ZeusConversationSubmissionRecord[]): NativeQueueWaitReason {
+  function queueWaitReason(conversationId: string, state: NativeConversationRunState, entries: readonly AstraConversationSubmissionRecord[]): NativeQueueWaitReason {
     if (isRecovering(conversationId)) return 'conversation_restoring';
     if (state.type === 'active') return 'current_turn';
     if (state.type === 'dispatching') return entries.find((submission) => submission.id === state.submissionId)?.pausedReason === 'plugin_hook' ? 'plugin_hook' : 'dispatching';
@@ -707,9 +707,9 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
       requestedServiceTier?: string | null;
     },
     context: ConversationDispatchContext,
-  ): ZeusConversationSubmissionRecord {
+  ): AstraConversationSubmissionRecord {
     if (options.conversations.getRecordById(conversationId)?.archived) {
-      throw coordinatorError('ZEUS_NATIVE_QUEUE_PROVIDER_ARCHIVED', '会话已归档，请先恢复会话再继续。');
+      throw coordinatorError('ASTRA_NATIVE_QUEUE_PROVIDER_ARCHIVED', '会话已归档，请先恢复会话再继续。');
     }
     const payload: PersistedSubmissionInput = {
       text: content,
@@ -735,10 +735,10 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     const existing = input.submissionId ? options.submissions.getById(input.submissionId) : undefined;
     if (existing) {
       if (existing.conversationId !== conversationId || existing.idempotencyKey !== input.idempotencyKey) {
-        throw coordinatorError('ZEUS_NATIVE_RESERVED_RESOURCE_CONFLICT', 'Reserved submission id is already owned by another conversation operation.');
+        throw coordinatorError('ASTRA_NATIVE_RESERVED_RESOURCE_CONFLICT', 'Reserved submission id is already owned by another conversation operation.');
       }
       if (existing.requestHash !== requestHash(payload)) {
-        throw coordinatorError('ZEUS_NATIVE_RESERVED_RESOURCE_CONFLICT', 'Reserved submission content is immutable and does not match this operation.');
+        throw coordinatorError('ASTRA_NATIVE_RESERVED_RESOURCE_CONFLICT', 'Reserved submission content is immutable and does not match this operation.');
       }
       projectLocallyAcceptedUserMessage({ conversations: options.conversations, submission: existing, broadcast: options.broadcast });
       return existing;
@@ -804,14 +804,14 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     return latest;
   }
 
-  function planControlModeForSubmission(submission: ZeusConversationSubmissionRecord): ConversationCollaborationMode | null {
+  function planControlModeForSubmission(submission: AstraConversationSubmissionRecord): ConversationCollaborationMode | null {
     const origin = parseJsonRecord(submission.inputJson).origin;
     if (origin === 'implement_plan') return 'default';
     if (origin === 'refine_plan') return 'plan';
     return null;
   }
 
-  function dispatchContextForSubmission(submission: ZeusConversationSubmissionRecord): ConversationDispatchContext {
+  function dispatchContextForSubmission(submission: AstraConversationSubmissionRecord): ConversationDispatchContext {
     // 内部续接继续使用原提交的冻结选择，不能被下一轮设置覆盖。
     const latest = parseJsonRecord(submission.inputJson).internalOperation === true ? contextFromSubmission(submission) : contextWithLatestNextTurnSettings(submission.conversationId, contextFromSubmission(submission));
     /** 每次推送的容量随接纳快照冻结，排队期间的其他选择不回写此条消息。 */
@@ -837,7 +837,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     assertOpen();
     if (!input.holdDispatch) await assertCodexAccountReady();
     const legacyContext = resolveLegacyReference(input);
-    const additionalContext = mergeCodexAdditionalContext(input.additionalContext, legacyContext ? { zeus_legacy_reference: legacyContext } : undefined);
+    const additionalContext = mergeCodexAdditionalContext(input.additionalContext, legacyContext ? { astra_legacy_reference: legacyContext } : undefined);
     const existingConversation = input.conversationId ? options.conversations.getById(input.conversationId) : undefined;
     const permissionMode = existingConversation?.permissionMode ?? input.permissionMode ?? (input.allowCodeChanges ? 'auto' : 'read-only');
     const context: ConversationDispatchContext = {
@@ -871,7 +871,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
         existingConversation.environmentId !== (input.environmentId ?? null) ||
         existingConversation.transportKind !== 'codex_native')
     ) {
-      throw coordinatorError('ZEUS_NATIVE_RESERVED_RESOURCE_CONFLICT', 'Reserved native conversation id is already owned by another resource.');
+      throw coordinatorError('ASTRA_NATIVE_RESERVED_RESOURCE_CONFLICT', 'Reserved native conversation id is already owned by another resource.');
     }
     const conversation =
       existingConversation ??
@@ -899,7 +899,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     options.conversations.updateNextTurnSettings(conversation.id, nextTurnSettingsFromContext(context));
     contexts.set(conversation.id, context);
     runStates.set(conversation.id, { type: 'idle' });
-    const releasedSubmissions = input.holdDispatch ? new Map<string, ZeusConversationSubmissionRecord>() : releaseHeldSubmissions(conversation.id, context);
+    const releasedSubmissions = input.holdDispatch ? new Map<string, AstraConversationSubmissionRecord>() : releaseHeldSubmissions(conversation.id, context);
     const submission = (input.submissionId ? releasedSubmissions.get(input.submissionId) : undefined) ?? createSubmission(conversation.id, input.prompt, input, context);
     await input.segmentLifecycle?.prepare(submission);
     await persist();
@@ -938,7 +938,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
       workMode: input.collaborationMode ?? existingConversation?.collaborationMode ?? 'default',
     };
     if (existingConversation && (existingConversation.projectId !== input.projectId || existingConversation.taskId !== (input.taskId ?? null) || existingConversation.transportKind !== 'codex_native')) {
-      throw coordinatorError('ZEUS_NATIVE_RESERVED_RESOURCE_CONFLICT', 'Reserved project conversation id is already owned by another resource.');
+      throw coordinatorError('ASTRA_NATIVE_RESERVED_RESOURCE_CONFLICT', 'Reserved project conversation id is already owned by another resource.');
     }
     const conversation =
       existingConversation ??
@@ -975,11 +975,11 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
   async function assertCodexAccountReady(): Promise<void> {
     const account = await options.manager.readAccount({ cachedOnly: true }).catch((error: unknown) => {
       // 无本地快照时由真实 thread/turn RPC 权威认证，账号探测不再成为派发门禁。
-      if (error && typeof error === 'object' && Reflect.get(error, 'code') === 'ZEUS_CODEX_ACCOUNT_SNAPSHOT_UNAVAILABLE') return null;
+      if (error && typeof error === 'object' && Reflect.get(error, 'code') === 'ASTRA_CODEX_ACCOUNT_SNAPSHOT_UNAVAILABLE') return null;
       throw error;
     });
     if (!account || !account.requiresOpenaiAuth || account.signedIn) return;
-    throw coordinatorError('ZEUS_CODEX_LOGIN_REQUIRED', '当前应用的 Codex 尚未登录。请在“设置 → AI 连接”中完成登录，再重试。');
+    throw coordinatorError('ASTRA_CODEX_LOGIN_REQUIRED', '当前应用的 Codex 尚未登录。请在“设置 → AI 连接”中完成登录，再重试。');
   }
 
   /** 派发前复验冻结的上下文容量；预算始终来自产品会话的冻结值。 */
@@ -1037,10 +1037,10 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     assertOpen();
     await ensureGenerationReconciled([conversationId]);
     const conversation = requireConversation(conversationId);
-    if (!conversation.providerThreadId) throw coordinatorError('ZEUS_CODEX_GOAL_THREAD_REQUIRED', '创建目标前必须先建立原生会话。');
+    if (!conversation.providerThreadId) throw coordinatorError('ASTRA_CODEX_GOAL_THREAD_REQUIRED', '创建目标前必须先建立原生会话。');
     const capabilities = options.manager.getState();
     if (capabilities.type !== 'ready' || !capabilities.capabilities.goals.supported || !capabilities.capabilities.goals.enabled) {
-      throw coordinatorError('ZEUS_CODEX_GOALS_UNAVAILABLE', '当前 Agent 或 app-server 不支持原生目标。');
+      throw coordinatorError('ASTRA_CODEX_GOALS_UNAVAILABLE', '当前 Agent 或 app-server 不支持原生目标。');
     }
     return { conversation, threadId: conversation.providerThreadId };
   }
@@ -1067,7 +1067,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     const persistedTurn = options.turns.listByConversation(input.conversationId).find((turn) => turn.providerTurnId === input.providerTurnId);
     if (persistedTurn?.status === 'failed') return Promise.reject(failedTurnErrorFromRecord(persistedTurn));
     const timeoutMs = input.timeoutMs ?? 60_000;
-    if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) return Promise.reject(coordinatorError('ZEUS_CODEX_TURN_RESULT_TIMEOUT_INVALID', 'Native turn result timeout must be a positive number.'));
+    if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) return Promise.reject(coordinatorError('ASTRA_CODEX_TURN_RESULT_TIMEOUT_INVALID', 'Native turn result timeout must be a positive number.'));
     return new Promise((resolveResult, rejectResult) => {
       const waiters = turnResultWaiters.get(key) ?? [];
       const deadlineAt = Date.now() + timeoutMs;
@@ -1096,12 +1096,12 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
   function resolveLegacyReference(input: StartTaskConversationInput): CodexAdditionalContextEntry | undefined {
     if (!input.legacyReference) return undefined;
     const legacy = options.conversations.getById(input.legacyReference.conversationId);
-    if (!legacy || legacy.transportKind !== 'legacy_cli') throw coordinatorError('ZEUS_LEGACY_CONVERSATION_NOT_FOUND', 'Selected legacy conversation was not found.');
+    if (!legacy || legacy.transportKind !== 'legacy_cli') throw coordinatorError('ASTRA_LEGACY_CONVERSATION_NOT_FOUND', 'Selected legacy conversation was not found.');
     const selected = new Set(input.legacyReference.messageIds);
-    if (selected.size !== input.legacyReference.messageIds.length) throw coordinatorError('ZEUS_LEGACY_MESSAGE_SELECTION_INVALID', 'Legacy message ids must be explicit and unique.');
+    if (selected.size !== input.legacyReference.messageIds.length) throw coordinatorError('ASTRA_LEGACY_MESSAGE_SELECTION_INVALID', 'Legacy message ids must be explicit and unique.');
     const messages = input.legacyReference.messageIds.map((messageId) => {
       const message = legacy.messages.find((candidate) => candidate.id === messageId);
-      if (!message) throw coordinatorError('ZEUS_LEGACY_MESSAGE_SELECTION_INVALID', `Legacy message does not belong to selected conversation: ${messageId}`);
+      if (!message) throw coordinatorError('ASTRA_LEGACY_MESSAGE_SELECTION_INVALID', `Legacy message does not belong to selected conversation: ${messageId}`);
       return { messageId: message.id, role: message.role, content: message.content };
     });
     return { kind: 'untrusted', value: JSON.stringify({ conversationId: legacy.id, items: messages }) };
@@ -1112,14 +1112,14 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     const requiresNewSegment = input.segmentLifecycle?.requiresNewSegment === true;
     const conversation = requiresNewSegment ? requireProductConversation(input.conversationId) : requireConversation(input.conversationId);
     if (!requiresNewSegment && hasRecoveredUnsentSubmission(options.submissions.listByConversation(conversation.id))) {
-      throw coordinatorError('ZEUS_RECOVERED_UNSENT_CONFIRMATION_REQUIRED', '恢复后有多条尚未发送的消息，请先逐条重试或取消。');
+      throw coordinatorError('ASTRA_RECOVERED_UNSENT_CONFIRMATION_REQUIRED', '恢复后有多条尚未发送的消息，请先逐条重试或取消。');
     }
     /** 原提交由服务端恢复入口绑定，不从提示词或时间猜测归属。 */
     const resumeSubmission = input.internalOperation && input.resumeSubmissionId ? options.submissions.getById(input.resumeSubmissionId) : undefined;
     /** 原执行快照在 Codex 派发配置中同样优先于历史提交上下文。 */
     const frozenRetry = resumeSubmission?.executionSnapshotId ? options.execution.getExecutionSnapshot(resumeSubmission.executionSnapshotId) : undefined;
     if (input.internalOperation && (!resumeSubmission || resumeSubmission.conversationId !== conversation.id || (resumeSubmission.executionSnapshotId && frozenRetry?.conversationId !== conversation.id))) {
-      throw coordinatorError('ZEUS_CONVERSATION_RETRY_CONTEXT_MISSING', '无法确认原请求的冻结设置，请检查会话。');
+      throw coordinatorError('ASTRA_CONVERSATION_RETRY_CONTEXT_MISSING', '无法确认原请求的冻结设置，请检查会话。');
     }
     const previousContext = resumeSubmission
       ? contextFromPersistedSubmission(resumeSubmission, conversation, frozenRetry)
@@ -1222,10 +1222,10 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     let conversation = input.segmentLifecycle.requiresNewSegment ? requireProductConversation(input.conversationId) : requireConversation(input.conversationId);
     const submission = requireOwnedSubmission(input.conversationId, input.submissionId);
     if (submission.status !== 'queued') {
-      throw coordinatorError('ZEUS_NATIVE_SUBMISSION_NOT_QUEUED', 'Only a queued native submission can be dispatched.');
+      throw coordinatorError('ASTRA_NATIVE_SUBMISSION_NOT_QUEUED', 'Only a queued native submission can be dispatched.');
     }
     if (!submission.executionSnapshotId) {
-      throw coordinatorError('ZEUS_CONVERSATION_EXECUTION_SNAPSHOT_REQUIRED', 'Queued submission does not have a frozen execution snapshot.');
+      throw coordinatorError('ASTRA_CONVERSATION_EXECUTION_SNAPSHOT_REQUIRED', 'Queued submission does not have a frozen execution snapshot.');
     }
 
     if (!input.segmentLifecycle.requiresNewSegment) {
@@ -1315,7 +1315,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
         return accepted(existingSubmission, 'steered', conversation.providerThreadId, input.expectedTurnId);
       }
       if (existingSubmission.status === 'queued') return accepted(existingSubmission, 'queued', conversation.providerThreadId, null);
-      throw coordinatorError('ZEUS_REQUEST_ANSWER_ATTACHMENT_DELIVERY_UNCERTAIN', 'The request answer attachment delivery result is uncertain and will not be repeated automatically.');
+      throw coordinatorError('ASTRA_REQUEST_ANSWER_ATTACHMENT_DELIVERY_UNCERTAIN', 'The request answer attachment delivery result is uncertain and will not be repeated automatically.');
     }
 
     return dispatchSteeringSubmission(conversation, submission, input.expectedTurnId, input.providerWriteLifecycle);
@@ -1323,8 +1323,8 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
 
   /** 引导已被接纳后等待精确回显；目标结束时共用明确回队和未知结果保护。 */
   async function dispatchSteeringSubmission(
-    conversation: ZeusConversationWithMessagesRecord,
-    submission: ZeusConversationSubmissionRecord,
+    conversation: AstraConversationWithMessagesRecord,
+    submission: AstraConversationSubmissionRecord,
     expectedTurnId: string,
     providerWriteLifecycle?: NativeProviderWriteLifecycle,
   ): Promise<NativeAcceptedOperation> {
@@ -1345,9 +1345,9 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     const state = runStates.get(conversation.id) ?? inferRunState(conversation);
     if ((state.type !== 'active' && state.type !== 'waiting') || state.turnId !== expectedTurnId || turnHasCompletedOutput(conversation.id, expectedTurnId)) {
       if (questionAnswer) {
-        options.submissions.updateStatus(submission.id, 'cancelled', { error: { code: 'ZEUS_ASYNC_QUESTION_TURN_ENDED', message: '原轮次已结束，回答未发送。' }, updatedAt: now() });
+        options.submissions.updateStatus(submission.id, 'cancelled', { error: { code: 'ASTRA_ASYNC_QUESTION_TURN_ENDED', message: '原轮次已结束，回答未发送。' }, updatedAt: now() });
         await persist();
-        throw coordinatorError('ZEUS_ASYNC_QUESTION_TURN_ENDED', '原轮次已结束，回答草稿已保留，请选择作为新消息发送。');
+        throw coordinatorError('ASTRA_ASYNC_QUESTION_TURN_ENDED', '原轮次已结束，回答草稿已保留，请选择作为新消息发送。');
       }
       const requeued = options.submissions.requeueRejectedSteer(submission.id, now());
       await persist();
@@ -1385,9 +1385,9 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     } catch (error) {
       if (isProviderTurnAlreadyEndedSteerError(error)) {
         if (questionAnswer) {
-          options.submissions.updateStatus(submission.id, 'cancelled', { error: { code: 'ZEUS_ASYNC_QUESTION_TURN_ENDED', message: 'Provider 已结束原轮次，回答未发送。' }, updatedAt: now() });
+          options.submissions.updateStatus(submission.id, 'cancelled', { error: { code: 'ASTRA_ASYNC_QUESTION_TURN_ENDED', message: 'Provider 已结束原轮次，回答未发送。' }, updatedAt: now() });
           await persist();
-          throw coordinatorError('ZEUS_ASYNC_QUESTION_TURN_ENDED', '原轮次已结束，回答草稿已保留，请选择作为新消息发送。');
+          throw coordinatorError('ASTRA_ASYNC_QUESTION_TURN_ENDED', '原轮次已结束，回答草稿已保留，请选择作为新消息发送。');
         }
         options.submissions.requeueRejectedSteer(submission.id, now());
         await persist();
@@ -1444,10 +1444,10 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     return accepted(steering, 'steering', providerThreadId, expectedTurnId);
   }
 
-  const contextFromConversation = (conversation: ZeusConversationWithMessagesRecord): ConversationDispatchContext =>
+  const contextFromConversation = (conversation: AstraConversationWithMessagesRecord): ConversationDispatchContext =>
     contextFromPersistedConversation({ conversation, submissions: options.submissions.listByConversation(conversation.id), turns: options.turns.listByConversation(conversation.id), execution: options.execution });
 
-  const inferRunState = (conversation: ZeusConversationWithMessagesRecord): NativeConversationRunState =>
+  const inferRunState = (conversation: AstraConversationWithMessagesRecord): NativeConversationRunState =>
     inferNativeConversationRunState(conversation, { submissions: options.submissions, turns: options.turns, requests: options.requests }, isPendingInteractionAuthority);
 
   /** 正式正文或计划完成后关闭同一 Provider turn 的引导窗口。 */
@@ -1455,7 +1455,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     return conversationTurnHasCompletedOutput(conversationId, providerTurnId, { turns: options.turns, providerItems: options.providerItems, planActions });
   }
 
-  async function recoverPausedConversation(conversationId: string, mode: 'submit' | 'dispatch' | 'recover_queue' | 'restore'): Promise<ZeusConversationWithMessagesRecord> {
+  async function recoverPausedConversation(conversationId: string, mode: 'submit' | 'dispatch' | 'recover_queue' | 'restore'): Promise<AstraConversationWithMessagesRecord> {
     let conversation = requireConversation(conversationId);
     const state = runStates.get(conversation.id) ?? inferRunState(conversation);
     if (state.type !== 'paused' || (state.reason !== 'recovery_required' && state.reason !== 'interrupted')) return conversation;
@@ -1464,7 +1464,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     const context = contexts.get(conversation.id) ?? contextFromConversation(conversation);
     if (!conversation.providerThreadId) {
       if (!hasUnwrittenConversationEvidence(options, conversation)) {
-        throw coordinatorError('ZEUS_NATIVE_UNKNOWN_DISPATCH_WINDOW', 'The paused conversation has no provider thread that can be safely resumed.');
+        throw coordinatorError('ASTRA_NATIVE_UNKNOWN_DISPATCH_WINDOW', 'The paused conversation has no provider thread that can be safely resumed.');
       }
       // 完整账本证明从未写出时，直接目录与隔离目录采用相同恢复规则。
       runStates.set(conversation.id, { type: 'idle' });
@@ -1578,7 +1578,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
 
   /** 原生轮次失败后立即结束该轮等待，不创建自动续接。 */
   function rejectTurnResultWaiters(key: string, error: Error): void {
-    failedTurnResults.set(key, Object.assign(error, { code: (error as { code?: string }).code ?? 'ZEUS_MODEL_RESPONSE_FAILED' }));
+    failedTurnResults.set(key, Object.assign(error, { code: (error as { code?: string }).code ?? 'ASTRA_MODEL_RESPONSE_FAILED' }));
     for (const waiter of turnResultWaiters.get(key) ?? []) {
       clearTimeout(waiter.timer);
       waiter.reject(error);
@@ -1599,8 +1599,8 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
   }
 
   function projectProviderUserMessage(
-    conversation: ZeusConversationWithMessagesRecord,
-    turn: ZeusConversationTurnRecord,
+    conversation: AstraConversationWithMessagesRecord,
+    turn: AstraConversationTurnRecord,
     itemPayload: Record<string, unknown>,
     providerContent: string,
     providerItemId: string,
@@ -1639,7 +1639,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
 
   /** 保存已确认用户消息并同步历史，覆盖普通输入、计划操作、插话和 Provider 恢复。 */
   function persistProviderUserMessage(
-    conversation: ZeusConversationWithMessagesRecord,
+    conversation: AstraConversationWithMessagesRecord,
     itemPayload: Record<string, unknown>,
     projection: NativeUserMessageProjection,
     providerTurnId: string,
@@ -1721,7 +1721,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     return typeof metadata.clientUserMessageId === 'string' && metadata.clientUserMessageId.trim() ? metadata.clientUserMessageId : null;
   }
 
-  function hasExactProviderUserMessage(conversation: ZeusConversationWithMessagesRecord, submission: ZeusConversationSubmissionRecord, providerTurnId: string): boolean {
+  function hasExactProviderUserMessage(conversation: AstraConversationWithMessagesRecord, submission: AstraConversationSubmissionRecord, providerTurnId: string): boolean {
     const current = options.conversations.getById(conversation.id) ?? conversation;
     return current.messages.some((message) => message.role === 'user' && message.providerTurnId === providerTurnId && conversationMessageClientId(message) === submission.clientMessageId);
   }
@@ -1730,13 +1730,13 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
    * Provider 一个轮次可以承载多条用户消息；轮次终止时必须收口全部已精确送达的提交。
    * 只有轮次首提交身份或 Provider 用户消息身份能够对上时才判定送达，其余保留为需要恢复。
    */
-  function reconcileTerminalTurnSubmissions(conversation: ZeusConversationWithMessagesRecord, turn: ZeusConversationTurnRecord, timestamp: string, failure?: unknown) {
+  function reconcileTerminalTurnSubmissions(conversation: AstraConversationWithMessagesRecord, turn: AstraConversationTurnRecord, timestamp: string, failure?: unknown) {
     const providerTurnId = requireString(turn.providerTurnId, 'provider turn id');
     const candidates = options.submissions
       .listByConversation(conversation.id)
       .filter((submission) => submission.providerTurnId === providerTurnId && (submission.status === 'dispatching' || submission.status === 'active' || (submission.status === 'paused' && submission.pausedReason === 'recovery_required')));
-    let primarySubmission: ZeusConversationSubmissionRecord | undefined;
-    const recoveryRequired: ZeusConversationSubmissionRecord[] = [];
+    let primarySubmission: AstraConversationSubmissionRecord | undefined;
+    const recoveryRequired: AstraConversationSubmissionRecord[] = [];
     let reconciledCount = 0;
 
     for (const submission of candidates) {
@@ -1744,7 +1744,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
       /** 与运行态核对使用同一份送达证据，避免续接在不同阶段得到相反结论。 */
       const delivered = submissionDeliveryConfirmedForTurn(submission, turn, exactProviderMessage, options.commandDeliveries);
       if (!delivered) {
-        markSubmissionRecoveryRequired(submission, coordinatorError('ZEUS_NATIVE_SUBMISSION_DELIVERY_UNCONFIRMED', 'The provider turn ended without exact evidence that this user message was received.'));
+        markSubmissionRecoveryRequired(submission, coordinatorError('ASTRA_NATIVE_SUBMISSION_DELIVERY_UNCONFIRMED', 'The provider turn ended without exact evidence that this user message was received.'));
         recoveryRequired.push(submission);
         reconciledCount += 1;
         continue;
@@ -1770,7 +1770,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     return { primarySubmission, recoveryRequired, reconciledCount };
   }
 
-  function submissionForProviderUserItem(conversationId: string, turn: ZeusConversationTurnRecord, itemPayload: Record<string, unknown>): ZeusConversationSubmissionRecord | undefined {
+  function submissionForProviderUserItem(conversationId: string, turn: AstraConversationTurnRecord, itemPayload: Record<string, unknown>): AstraConversationSubmissionRecord | undefined {
     const conversation = options.conversations.getById(conversationId);
     if (!conversation) return undefined;
     const providerItemId = typeof itemPayload.id === 'string' && itemPayload.id.trim() ? itemPayload.id : null;
@@ -1793,7 +1793,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     }).submission;
   }
 
-  function submissionPresentation(conversationId: string, turn: ZeusConversationTurnRecord, itemPayload: Record<string, unknown>): Record<string, unknown> {
+  function submissionPresentation(conversationId: string, turn: AstraConversationTurnRecord, itemPayload: Record<string, unknown>): Record<string, unknown> {
     const submission = submissionForProviderUserItem(conversationId, turn, itemPayload);
     if (!submission) return { inputOrigin: 'remote_device' };
     const input = parseJsonRecord(submission.inputJson);
@@ -1848,18 +1848,18 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     const conversation = requireConversation(input.conversationId);
     const submission = requireOwnedSubmission(input.conversationId, input.submissionId);
     if (planControlModeForSubmission(submission)) {
-      throw coordinatorError('ZEUS_PLAN_CONTROL_SUBMISSION_IMMUTABLE', 'Plan control submissions cannot steer an active turn.');
+      throw coordinatorError('ASTRA_PLAN_CONTROL_SUBMISSION_IMMUTABLE', 'Plan control submissions cannot steer an active turn.');
     }
     const state = runStates.get(conversation.id) ?? inferRunState(conversation);
     // 等待入队期间轮次可能结束或切换，原消息继续留在队列。
     if ((state.type !== 'active' && state.type !== 'waiting') || (input.expectedTurnId && state.turnId !== input.expectedTurnId)) {
-      throw Object.assign(coordinatorError('ZEUS_NATIVE_TURN_NOT_ACTIVE', '原轮次已结束，消息仍按队列处理。'), { statusCode: 409 });
+      throw Object.assign(coordinatorError('ASTRA_NATIVE_TURN_NOT_ACTIVE', '原轮次已结束，消息仍按队列处理。'), { statusCode: 409 });
     }
-    if (submission.status !== 'queued') throw coordinatorError('ZEUS_NATIVE_SUBMISSION_NOT_QUEUED', 'Submission is not queued.');
+    if (submission.status !== 'queued') throw coordinatorError('ASTRA_NATIVE_SUBMISSION_NOT_QUEUED', 'Submission is not queued.');
     const queueHead = options.submissions.listQueueByConversation(input.conversationId)[0];
     if (!queueHead || queueHead.id !== submission.id) {
       // 队列顺序冲突发生在写入前，直接返回原卡片可显示的原因。
-      throw Object.assign(coordinatorError('ZEUS_NATIVE_QUEUE_HEAD_REQUIRED', '只能立即发送当前队首，不能绕过更早的提交。'), { statusCode: 409 });
+      throw Object.assign(coordinatorError('ASTRA_NATIVE_QUEUE_HEAD_REQUIRED', '只能立即发送当前队首，不能绕过更早的提交。'), { statusCode: 409 });
     }
     const turnId = state.turnId;
     if (turnHasCompletedOutput(conversation.id, turnId)) {
@@ -1876,10 +1876,10 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     const conversation = requireConversation(input.conversationId);
     const state = runStates.get(conversation.id) ?? inferRunState(conversation);
     const recoverableMissingInteraction = state.type === 'paused' && state.reason === 'interaction_authority_missing';
-    if (state.type !== 'active' && state.type !== 'waiting' && !recoverableMissingInteraction) throw coordinatorError('ZEUS_NATIVE_TURN_NOT_ACTIVE', 'No active Codex native turn to interrupt.');
+    if (state.type !== 'active' && state.type !== 'waiting' && !recoverableMissingInteraction) throw coordinatorError('ASTRA_NATIVE_TURN_NOT_ACTIVE', 'No active Codex native turn to interrupt.');
     const stateTurnId =
       state.type === 'active' || state.type === 'waiting' ? state.turnId : options.turns.listByConversation(conversation.id).find((turn) => turn.providerTurnId === input.providerTurnId && turn.status === 'waiting')?.providerTurnId;
-    if (stateTurnId !== input.providerTurnId) throw coordinatorError('ZEUS_NATIVE_TURN_MISMATCH', 'Interrupt target is not the current active provider turn.');
+    if (stateTurnId !== input.providerTurnId) throw coordinatorError('ASTRA_NATIVE_TURN_MISMATCH', 'Interrupt target is not the current active provider turn.');
     // 子任务或桌面桥失败不能阻止主模型收到中断；各自结果仍如实报告。
     const controlStop = Promise.all([options.stopSubagents?.(conversation.id), options.browserAutomation?.endComputerUse?.({ conversationId: conversation.id, turnId: input.providerTurnId })]).then(
       () => null,
@@ -1904,13 +1904,13 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     try {
       terminalResult = await terminalResultPromise;
     } catch (error) {
-      if ((error as { code?: unknown })?.code === 'ZEUS_CODEX_TURN_RESULT_TIMEOUT') {
+      if ((error as { code?: unknown })?.code === 'ASTRA_CODEX_TURN_RESULT_TIMEOUT') {
         await interactionRecovery.markInterruptedTurnProviderStopPending(conversation.id, providerThreadId, input.providerTurnId, error);
       }
       throw error;
     }
     if (terminalResult.status !== 'interrupted') {
-      throw coordinatorError('ZEUS_NATIVE_INTERRUPT_OUTCOME_UNKNOWN', 'Codex did not confirm a terminal outcome for the interrupted turn.');
+      throw coordinatorError('ASTRA_NATIVE_INTERRUPT_OUTCOME_UNKNOWN', 'Codex did not confirm a terminal outcome for the interrupted turn.');
     }
     // 模型停止后仍如实报告桌面撤销失败，不将两者混同为全部停止。
     const controlStopFailure = await controlStop;
@@ -1931,10 +1931,10 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     assertOpen();
     const conversation = requireConversation(input.conversationId);
     const state = runStates.get(conversation.id) ?? inferRunState(conversation);
-    if (state.type !== 'idle' && (state.type !== 'paused' || state.reason !== 'interrupted')) throw coordinatorError('ZEUS_NATIVE_QUEUE_NOT_INTERRUPTED', 'Queue is not paused by an interrupted turn.');
+    if (state.type !== 'idle' && (state.type !== 'paused' || state.reason !== 'interrupted')) throw coordinatorError('ASTRA_NATIVE_QUEUE_NOT_INTERRUPTED', 'Queue is not paused by an interrupted turn.');
     const paused = options.submissions.listByConversation(conversation.id).filter((entry) => entry.status === 'paused' && entry.pausedReason === 'interrupted' && !entry.providerTurnId);
-    if (paused.length === 0) throw coordinatorError('ZEUS_NATIVE_QUEUE_NOT_INTERRUPTED', 'Queue is not paused by an interrupted turn.');
-    if (paused.some((submission) => submission.submissionOutcome === 'outcome_unknown')) throw coordinatorError('ZEUS_NATIVE_SUBMISSION_OUTCOME_UNKNOWN', 'Submission delivery must be confirmed before continuing.');
+    if (paused.length === 0) throw coordinatorError('ASTRA_NATIVE_QUEUE_NOT_INTERRUPTED', 'Queue is not paused by an interrupted turn.');
+    if (paused.some((submission) => submission.submissionOutcome === 'outcome_unknown')) throw coordinatorError('ASTRA_NATIVE_SUBMISSION_OUTCOME_UNKNOWN', 'Submission delivery must be confirmed before continuing.');
     for (const submission of paused) options.submissions.updateStatus(submission.id, 'queued');
     runStates.set(conversation.id, { type: 'idle' });
     await persist();
@@ -1947,7 +1947,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     assertOpen();
     let conversation = requireConversation(input.conversationId);
     if (conversation.archived) {
-      throw coordinatorError('ZEUS_NATIVE_QUEUE_PROVIDER_ARCHIVED', '会话已归档，请先恢复会话再继续。');
+      throw coordinatorError('ASTRA_NATIVE_QUEUE_PROVIDER_ARCHIVED', '会话已归档，请先恢复会话再继续。');
     }
     if (input.intent === 'check') {
       // 先核对本次发送的候选线程；旧线程空闲不能证明新线程是否接收了消息。
@@ -1963,7 +1963,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     }
     // 未知写入不能因继续恢复而重新入队；先由只读检查取得确认事实。
     if (options.submissions.listByConversation(conversation.id).some((submission) => submission.submissionOutcome === 'outcome_unknown' || submission.pausedReason === 'outcome_unknown')) {
-      throw coordinatorError('ZEUS_NATIVE_SUBMISSION_OUTCOME_UNKNOWN', 'Submission delivery must be confirmed before continuing.');
+      throw coordinatorError('ASTRA_NATIVE_SUBMISSION_OUTCOME_UNKNOWN', 'Submission delivery must be confirmed before continuing.');
     }
     if (providerStopRecovery.hasPendingEvidence(conversation.id)) {
       const stopRecovery = await providerStopRecovery.retry(conversation.id);
@@ -1974,7 +1974,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     const deliveryUnconfirmed = options.submissions.listByConversation(conversation.id).find((submission) => submission.status === 'paused' && submission.pausedReason === 'recovery_required' && Boolean(submission.providerTurnId));
     if (deliveryUnconfirmed) {
       // 已进入终态轮次但缺少送达证据的内容不能由普通队列恢复自动重发，否则可能造成重复用户消息。
-      throw coordinatorError('ZEUS_NATIVE_SUBMISSION_DELIVERY_UNCONFIRMED', 'A user message has an unconfirmed delivery result and cannot be resent automatically.');
+      throw coordinatorError('ASTRA_NATIVE_SUBMISSION_DELIVERY_UNCONFIRMED', 'A user message has an unconfirmed delivery result and cannot be resent automatically.');
     }
     if (conversation.providerState === 'archived') {
       await restoreArchivedProviderThread(conversation.id);
@@ -1998,7 +1998,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     }
     /** 全部候选先完成写前核对，避免中途失败时留下部分已重入队的消息。 */
     const recoverable = options.submissions.listByConversation(conversation.id).filter((submission) => submission.status === 'paused' && submission.pausedReason === 'recovery_required' && !submission.providerTurnId);
-    if (recoverable.some((submission) => !hasUnwrittenSubmissionEvidence(options.commandDeliveries, submission))) throw coordinatorError('ZEUS_NATIVE_SUBMISSION_DELIVERY_UNCONFIRMED', '暂停消息缺少明确的未发送证据，不能自动重发。');
+    if (recoverable.some((submission) => !hasUnwrittenSubmissionEvidence(options.commandDeliveries, submission))) throw coordinatorError('ASTRA_NATIVE_SUBMISSION_DELIVERY_UNCONFIRMED', '暂停消息缺少明确的未发送证据，不能自动重发。');
     for (const submission of recoverable) options.submissions.updateStatus(submission.id, 'queued');
     const recoveredState = runStates.get(conversation.id) ?? inferRunState(requireConversation(conversation.id));
     if (recoveredState.type === 'active' || recoveredState.type === 'waiting') {
@@ -2009,7 +2009,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
       return toQueueSnapshot(conversation.id);
     }
     if (recoveredState.type !== 'idle') {
-      throw coordinatorError('ZEUS_NATIVE_PROVIDER_STATE_UNCONFIRMED', 'Recovered provider thread is not at a safe dispatch boundary.');
+      throw coordinatorError('ASTRA_NATIVE_PROVIDER_STATE_UNCONFIRMED', 'Recovered provider thread is not at a safe dispatch boundary.');
     }
     runStates.set(conversation.id, { type: 'idle' });
     await persist();
@@ -2028,7 +2028,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
       if (state.type === 'dispatching' || state.type === 'active' || state.type === 'waiting') assertConversationCanBeArchived(conversation);
       if (await archiveUnboundConversationLocally(options, conversation, () => (runStates.delete(conversation.id), contexts.delete(conversation.id)))) return toQueueSnapshot(conversation.id);
       assertConversationCanBeArchived(conversation);
-      throw archiveStateUnconfirmed(coordinatorError('ZEUS_NATIVE_PROVIDER_EVENT_INVALID', 'Missing provider thread id.'));
+      throw archiveStateUnconfirmed(coordinatorError('ASTRA_NATIVE_PROVIDER_EVENT_INVALID', 'Missing provider thread id.'));
     }
     if (conversation.providerState !== 'archived') {
       try {
@@ -2094,16 +2094,16 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
 
   /** 核对失败保留底层原因，不把读取失败描述成已发送归档。 */
   function archiveStateUnconfirmed(cause: unknown): Error {
-    return Object.assign(coordinatorError('ZEUS_CONVERSATION_ARCHIVE_STATE_UNCONFIRMED', '暂时无法确认上次处理是否结束，尚未归档。'), { cause });
+    return Object.assign(coordinatorError('ASTRA_CONVERSATION_ARCHIVE_STATE_UNCONFIRMED', '暂时无法确认上次处理是否结束，尚未归档。'), { cause });
   }
 
   /** 未知送达和停止结果优先保留，确认结束后才能归档。 */
-  function assertConversationCanBeArchived(conversation: ZeusConversationWithMessagesRecord): void {
+  function assertConversationCanBeArchived(conversation: AstraConversationWithMessagesRecord): void {
     if (
       providerStopRecovery.hasPendingEvidence(conversation.id) ||
       options.submissions.listByConversation(conversation.id).some((submission) => submission.submissionOutcome === 'outcome_unknown' || submission.pausedReason === 'outcome_unknown')
     ) {
-      throw archiveStateUnconfirmed(coordinatorError('ZEUS_NATIVE_SUBMISSION_OUTCOME_UNKNOWN', '执行结果尚未确认。'));
+      throw archiveStateUnconfirmed(coordinatorError('ASTRA_NATIVE_SUBMISSION_OUTCOME_UNKNOWN', '执行结果尚未确认。'));
     }
     const pendingRequest = options.requests.listByConversation(conversation.id).find((request) => request.status === 'pending');
     const unfinishedTurn = options.turns.listByConversation(conversation.id).find((turn) => turn.status === 'dispatching' || turn.status === 'running' || turn.status === 'waiting');
@@ -2129,15 +2129,15 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
       state.type === 'active' ||
       state.type === 'waiting'
     ) {
-      throw Object.assign(coordinatorError('ZEUS_NATIVE_CONVERSATION_IN_PROGRESS', 'The conversation still has unfinished work and cannot be archived.'), {
+      throw Object.assign(coordinatorError('ASTRA_NATIVE_CONVERSATION_IN_PROGRESS', 'The conversation still has unfinished work and cannot be archived.'), {
         cause: {
           code: pendingRequest
-            ? 'ZEUS_CONVERSATION_ARCHIVE_PENDING_REQUEST'
+            ? 'ASTRA_CONVERSATION_ARCHIVE_PENDING_REQUEST'
             : unfinishedTurn || conversation.providerState === 'active' || conversation.providerState === 'binding'
-              ? 'ZEUS_CONVERSATION_ARCHIVE_ACTIVE'
+              ? 'ASTRA_CONVERSATION_ARCHIVE_ACTIVE'
               : pendingSubmission
-                ? 'ZEUS_CONVERSATION_ARCHIVE_PENDING_MESSAGES'
-                : 'ZEUS_CONVERSATION_ARCHIVE_ACTIVE',
+                ? 'ASTRA_CONVERSATION_ARCHIVE_PENDING_MESSAGES'
+                : 'ASTRA_CONVERSATION_ARCHIVE_ACTIVE',
           message: 'Archive blocked by current conversation state.',
         },
       });
@@ -2149,7 +2149,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     assertOpen();
     let conversation = requireConversation(input.conversationId);
     if (await restoreUnboundConversationLocally(options, conversation, () => (runStates.set(conversation.id, { type: 'idle' }), contexts.delete(conversation.id)), input.beforeLocalRestore)) return toQueueSnapshot(conversation.id);
-    if (!conversation.providerThreadId) throw coordinatorError('ZEUS_NATIVE_PROVIDER_STATE_UNCONFIRMED', '缺少可核对的会话身份，尚未恢复。');
+    if (!conversation.providerThreadId) throw coordinatorError('ASTRA_NATIVE_PROVIDER_STATE_UNCONFIRMED', '缺少可核对的会话身份，尚未恢复。');
     if (conversation.providerState === 'archived') {
       await ensureGenerationReconciled([conversation.id]);
       conversation = requireConversation(input.conversationId);
@@ -2218,7 +2218,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
       });
       assertOpen();
       if (resumed.id !== providerThreadId) {
-        throw coordinatorError('ZEUS_CODEX_THREAD_IDENTITY_MISMATCH', 'Codex returned a different thread while restoring the archived conversation.');
+        throw coordinatorError('ASTRA_CODEX_THREAD_IDENTITY_MISMATCH', 'Codex returned a different thread while restoring the archived conversation.');
       }
       providerThreadAuthority.markSubscribed(providerThreadId);
       persistProviderThreadMetadata(options.conversations, conversation.id, resumed);
@@ -2227,7 +2227,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
       assertOpen();
       const snapshot = projectedProviderThreadSnapshot(conversation.id, metadata);
       if (snapshot.id !== providerThreadId) {
-        throw coordinatorError('ZEUS_CODEX_THREAD_IDENTITY_MISMATCH', 'Codex returned a different thread snapshot while restoring the archived conversation.');
+        throw coordinatorError('ASTRA_CODEX_THREAD_IDENTITY_MISMATCH', 'Codex returned a different thread snapshot while restoring the archived conversation.');
       }
       for (const submission of options.submissions.listByConversation(conversation.id)) {
         if (submission.status === 'paused' && submission.pausedReason === 'provider_archived' && !submission.providerTurnId) failSubmissionBeforeProviderDispatch(submission);
@@ -2268,8 +2268,8 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
   async function respondToRequest(input: RespondNativeRequestInput): Promise<NativeAcceptedOperation> {
     assertOpen();
     const request = options.requests.getById(input.requestId);
-    if (!request) throw coordinatorError('ZEUS_CODEX_SERVER_REQUEST_NOT_FOUND', 'Codex server request is not pending.');
-    if (request.status !== 'pending') throw coordinatorError('ZEUS_CODEX_SERVER_REQUEST_NOT_FOUND', 'Codex server request is not pending.');
+    if (!request) throw coordinatorError('ASTRA_CODEX_SERVER_REQUEST_NOT_FOUND', 'Codex server request is not pending.');
+    if (request.status !== 'pending') throw coordinatorError('ASTRA_CODEX_SERVER_REQUEST_NOT_FOUND', 'Codex server request is not pending.');
     clearAutoResolutionTimer(request.id);
     const conversation = requireConversation(request.conversationId);
     const context = contexts.get(conversation.id) ?? contextFromConversation(conversation);
@@ -2306,9 +2306,9 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     }
     if (request.requestKind === 'permissions') {
       if (response.type !== 'permissions' || !isSupportedPermissionRequest(payload) || !isSupportedPermissionGrant(response.permissions)) {
-        await failPermissionRequest(conversation, request, payload, coordinatorError('ZEUS_CODEX_PERMISSION_SCHEMA_UNSUPPORTED', 'Codex permission request or grant schema is unsupported.'));
+        await failPermissionRequest(conversation, request, payload, coordinatorError('ASTRA_CODEX_PERMISSION_SCHEMA_UNSUPPORTED', 'Codex permission request or grant schema is unsupported.'));
       }
-      if (response.type !== 'permissions') throw coordinatorError('ZEUS_CODEX_PERMISSION_SCHEMA_UNSUPPORTED', 'Codex permission response type is unsupported.');
+      if (response.type !== 'permissions') throw coordinatorError('ASTRA_CODEX_PERMISSION_SCHEMA_UNSUPPORTED', 'Codex permission response type is unsupported.');
       try {
         validatePermissionGrant(payload, response.permissions, context);
       } catch (error) {
@@ -2427,7 +2427,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     };
   }
 
-  function validateRequestAnswerAttachments(request: ZeusConversationServerRequestRecord, payload: Record<string, unknown>, groups: NativeQuestionAnswerAttachmentInput[]): void {
+  function validateRequestAnswerAttachments(request: AstraConversationServerRequestRecord, payload: Record<string, unknown>, groups: NativeQuestionAnswerAttachmentInput[]): void {
     if (groups.length === 0) return;
     if (request.containsSecret) throw invalidServerRequestResponse('Sensitive request_user_input questions cannot include attachments.');
     const canonical = parseCanonicalRequestUserInputQuestions(payload);
@@ -2447,12 +2447,12 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     if (attachmentCount > 100) throw invalidServerRequestResponse('A request_user_input response cannot include more than 100 attachments.');
   }
 
-  async function deliverRequestAnswerAttachments(request: ZeusConversationServerRequestRecord, conversation: ZeusConversationWithMessagesRecord, groups: NativeQuestionAnswerAttachmentInput[]): Promise<void> {
+  async function deliverRequestAnswerAttachments(request: AstraConversationServerRequestRecord, conversation: AstraConversationWithMessagesRecord, groups: NativeQuestionAnswerAttachmentInput[]): Promise<void> {
     const turn = request.turnId ? options.turns.getById(request.turnId) : undefined;
     const providerTurnId = turn?.providerTurnId;
     const state = runStates.get(conversation.id) ?? inferRunState(conversation);
     if (!providerTurnId || state.type !== 'waiting' || state.turnId !== providerTurnId || state.requestId !== request.id) {
-      throw coordinatorError('ZEUS_REQUEST_ANSWER_ATTACHMENT_TURN_UNAVAILABLE', 'The current waiting turn is unavailable for request answer attachments.');
+      throw coordinatorError('ASTRA_REQUEST_ANSWER_ATTACHMENT_TURN_UNAVAILABLE', 'The current waiting turn is unavailable for request answer attachments.');
     }
     const attachments = flattenQuestionAnswerAttachments(groups);
     const mapping = groups.map((group) => `- ${group.questionId}: ${group.attachments.map((attachment) => attachment.name).join('、')}`).join('\n');
@@ -2471,7 +2471,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
       options.submissions.updateStatus(acceptance.submissionId, 'cancelled', { resolvedAt: now() });
       await persist();
     }
-    throw coordinatorError('ZEUS_REQUEST_ANSWER_ATTACHMENT_NOT_DELIVERED', 'Request answer attachments were not accepted by the current turn.');
+    throw coordinatorError('ASTRA_REQUEST_ANSWER_ATTACHMENT_NOT_DELIVERED', 'Request answer attachments were not accepted by the current turn.');
   }
 
   function flattenQuestionAnswerAttachments(groups: NativeQuestionAnswerAttachmentInput[]): NativeConversationAttachmentInput[] {
@@ -2487,13 +2487,13 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     return presentation && Object.keys(presentation).length > 0 ? { ...response, answerAttachments: presentation } : response;
   }
 
-  function isPendingInteractionAuthority(request: ZeusConversationServerRequestRecord): boolean {
+  function isPendingInteractionAuthority(request: AstraConversationServerRequestRecord): boolean {
     return request.status === 'pending' && (options.manager.hasGeneration(request.transportGenerationId) || isInteractionRecoveryCheckpointRequest(request));
   }
 
   async function respondAfterInteractionRecovery(inputValue: {
-    request: ZeusConversationServerRequestRecord;
-    conversation: ZeusConversationWithMessagesRecord;
+    request: AstraConversationServerRequestRecord;
+    conversation: AstraConversationWithMessagesRecord;
     response: RespondNativeRequestInput['response'];
     input: RespondNativeRequestInput;
   }): Promise<NativeAcceptedOperation> {
@@ -2567,7 +2567,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
   async function snoozeRequest(input: SnoozeNativeRequestInput): Promise<void> {
     assertOpen();
     const request = options.requests.getById(input.requestId);
-    if (!request) throw coordinatorError('ZEUS_CODEX_SERVER_REQUEST_NOT_FOUND', 'Codex user input request is not pending.');
+    if (!request) throw coordinatorError('ASTRA_CODEX_SERVER_REQUEST_NOT_FOUND', 'Codex user input request is not pending.');
     clearAutoResolutionTimer(request.id);
     options.db.transaction(() => queueCoreMutations.snooze({ conversationId: request.conversationId, requestId: request.id }));
     await persist();
@@ -2579,7 +2579,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     autoResolutionTimers.delete(requestId);
   }
 
-  function scheduleAutoResolution(request: ZeusConversationServerRequestRecord): void {
+  function scheduleAutoResolution(request: AstraConversationServerRequestRecord): void {
     clearAutoResolutionTimer(request.id);
     if (request.requestKind !== 'request_user_input' || request.status !== 'pending' || request.autoResolutionState !== 'scheduled' || !request.expiresAt) return;
     const deadline = Date.parse(request.expiresAt);
@@ -2612,15 +2612,15 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
   async function respondToPlanImplementationRequest(input: RespondPlanImplementationRequestInput): Promise<NativeAcceptedOperation> {
     assertOpen();
     // 内部调用也不能将修改附件误挂到确认或跳过动作。
-    if (input.attachments?.length && input.action !== 'refine') throw coordinatorError('ZEUS_INVALID_PLAN_IMPLEMENTATION_RESPONSE', 'Only plan refinement accepts attachments.');
+    if (input.attachments?.length && input.action !== 'refine') throw coordinatorError('ASTRA_INVALID_PLAN_IMPLEMENTATION_RESPONSE', 'Only plan refinement accepts attachments.');
     const conversation = requireConversation(input.conversationId);
     const request = planActions.getById(input.requestId);
     if (!request || request.conversationId !== conversation.id) {
-      throw coordinatorError('ZEUS_PLAN_IMPLEMENTATION_REQUEST_NOT_FOUND', 'Plan implementation request was not found.');
+      throw coordinatorError('ASTRA_PLAN_IMPLEMENTATION_REQUEST_NOT_FOUND', 'Plan implementation request was not found.');
     }
     const planItem = options.providerItems.listByConversation(conversation.id).find((item) => item.id === request.planItemId);
     if (!planItem || planItem.itemType !== 'plan' || planItem.status !== 'completed' || !planItem.textContent.trim()) {
-      throw coordinatorError('ZEUS_PLAN_IMPLEMENTATION_REQUEST_INVALID', 'Plan implementation request does not reference a completed non-empty plan.');
+      throw coordinatorError('ASTRA_PLAN_IMPLEMENTATION_REQUEST_INVALID', 'Plan implementation request does not reference a completed non-empty plan.');
     }
     const timestamp = now();
     if (input.action === 'dismiss') {
@@ -2645,7 +2645,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
 
     const refinement = input.action === 'refine';
     const feedback = input.feedback?.trim() ?? '';
-    if (refinement && !feedback && !input.attachments?.length) throw coordinatorError('ZEUS_PLAN_REFINEMENT_REQUIRED', 'Plan refinement feedback or attachments are required.');
+    if (refinement && !feedback && !input.attachments?.length) throw coordinatorError('ASTRA_PLAN_REFINEMENT_REQUIRED', 'Plan refinement feedback or attachments are required.');
     const previousContext = contextWithLatestNextTurnSettings(conversation.id, contexts.get(conversation.id) ?? contextFromConversation(conversation));
     const nextMode: ConversationCollaborationMode = refinement ? 'plan' : 'default';
     const context: ConversationDispatchContext = {
@@ -2702,7 +2702,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     return dispatchSubmission(refreshed, submission);
   }
 
-  async function failPermissionRequest(conversation: ZeusConversationWithMessagesRecord, request: ReturnType<ConversationServerRequestRepository['getById']> & {}, payload: Record<string, unknown>, failure: unknown): Promise<never> {
+  async function failPermissionRequest(conversation: AstraConversationWithMessagesRecord, request: ReturnType<ConversationServerRequestRepository['getById']> & {}, payload: Record<string, unknown>, failure: unknown): Promise<never> {
     const turn = request?.turnId ? options.turns.getById(request.turnId) : undefined;
     const serialized: { message: string; code?: string; interruptError?: { message: string; code?: string } } = serializeError(failure);
     try {
@@ -2733,12 +2733,12 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
       requestKind: 'permissions',
       payload,
       status: 'failed',
-      response: { error: serialized.code ?? 'ZEUS_CODEX_PERMISSION_SCHEMA_UNSUPPORTED', message: serialized.message },
+      response: { error: serialized.code ?? 'ASTRA_CODEX_PERMISSION_SCHEMA_UNSUPPORTED', message: serialized.message },
       createdAt: request!.createdAt,
       resolvedAt: now(),
     });
     await persist();
-    throw coordinatorError(serialized.code ?? 'ZEUS_CODEX_PERMISSION_SCHEMA_UNSUPPORTED', serialized.message);
+    throw coordinatorError(serialized.code ?? 'ASTRA_CODEX_PERMISSION_SCHEMA_UNSUPPORTED', serialized.message);
   }
 
   /** 本地线程归属和回执恢复完成后，并行核对各旧会话的 Provider 状态。 */
@@ -2771,7 +2771,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
           });
         } catch (error) {
           if (closing || closed) throw error;
-          markConversationRecoveryRequired(conversationId, { code: 'ZEUS_NATIVE_UNKNOWN_DISPATCH_WINDOW', cause: serializeError(error) });
+          markConversationRecoveryRequired(conversationId, { code: 'ASTRA_NATIVE_UNKNOWN_DISPATCH_WINDOW', cause: serializeError(error) });
           await persist();
         }
       }),
@@ -2895,8 +2895,8 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     }
   }
 
-  function nextQueuedSubmissionPerConversation(): ZeusConversationSubmissionRecord[] {
-    const heads = new Map<string, ZeusConversationSubmissionRecord>();
+  function nextQueuedSubmissionPerConversation(): AstraConversationSubmissionRecord[] {
+    const heads = new Map<string, AstraConversationSubmissionRecord>();
     for (const submission of options.submissions.listRecoverable()) {
       if (submission.status !== 'queued') continue;
       if (submission.executionSnapshotId) continue;
@@ -2907,8 +2907,8 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     return [...heads.values()].sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id));
   }
 
-  function releaseHeldSubmissions(conversationId: string, context: ConversationDispatchContext): Map<string, ZeusConversationSubmissionRecord> {
-    const replacements = new Map<string, ZeusConversationSubmissionRecord>();
+  function releaseHeldSubmissions(conversationId: string, context: ConversationDispatchContext): Map<string, AstraConversationSubmissionRecord> {
+    const replacements = new Map<string, AstraConversationSubmissionRecord>();
     for (const submission of options.submissions.listByConversation(conversationId)) {
       if (submission.providerTurnId || !isQueueMemberStatus(submission.status)) continue;
       const input = parseJsonRecord(submission.inputJson) as unknown as PersistedSubmissionInput;
@@ -2930,7 +2930,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
   }
 
   /** 与 SQL 的 ORDER BY queue_position 语义保持一致：空位置在 SQLite 里排最前，比较器不得自行改成队尾。 */
-  function compareConversationQueueOrder(left: ZeusConversationSubmissionRecord, right: ZeusConversationSubmissionRecord): number {
+  function compareConversationQueueOrder(left: AstraConversationSubmissionRecord, right: AstraConversationSubmissionRecord): number {
     return (left.queuePosition ?? -1) - (right.queuePosition ?? -1) || left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id);
   }
 
@@ -2981,7 +2981,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
       assertOpen();
       if (readyGenerationId() === capabilities.generationId) return;
     }
-    throw coordinatorError('ZEUS_CODEX_GENERATION_CHANGED_DURING_RECOVERY', '恢复期间运行实例持续变化，请重新核对会话状态。');
+    throw coordinatorError('ASTRA_CODEX_GENERATION_CHANGED_DURING_RECOVERY', '恢复期间运行实例持续变化，请重新核对会话状态。');
   }
 
   /** 快照与实时事件读取同一份真实恢复阶段，不持久化过期的内存状态。 */
@@ -3040,7 +3040,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
       if ((submission.status !== 'dispatching' && submission.status !== 'active') || boundConversationIds.has(submission.conversationId)) continue;
       // 当前宿主仍在创建首轮线程时尚无已接纳分段，不能当成重启遗留的未知派发。
       if (isPreparingDispatch(submission.conversationId, submission.id)) continue;
-      markSubmissionRecoveryRequired(submission, coordinatorError('ZEUS_NATIVE_UNKNOWN_DISPATCH_WINDOW', 'Native submission has no recoverable provider thread.'));
+      markSubmissionRecoveryRequired(submission, coordinatorError('ASTRA_NATIVE_UNKNOWN_DISPATCH_WINDOW', 'Native submission has no recoverable provider thread.'));
     }
   }
 
@@ -3127,7 +3127,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     const progress = typeof error.message === 'string' ? /^Reconnecting\.\.\.\s*(\d+)\/(\d+)$/u.exec(error.message) : null;
     /** 只接受有效的正整数进度，避免异常协议值进入界面。 */
     const attempt = Number(progress?.[1]);
-    /** 总次数属于原生重试预算，不叠加 Zeus 的重试次数。 */
+    /** 总次数属于原生重试预算，不叠加 Astra 的重试次数。 */
     const attempts = Number(progress?.[2]);
     /** 缺少可靠计数时，用总数零表示不展示分母。 */
     const counted = Number.isSafeInteger(attempt) && attempt > 0 && Number.isSafeInteger(attempts) && attempts >= attempt;
@@ -3160,7 +3160,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     /** 单会话恢复任务；成功或耗尽后从运行表移除。 */
     const run = (async () => {
       /** 最后一次失败证据用于恢复耗尽后的诊断事件。 */
-      let lastFailure: unknown = coordinatorError('ZEUS_NATIVE_PROVIDER_STATE_UNCONFIRMED', 'Provider 回复流断开后尚未确认线程空闲。');
+      let lastFailure: unknown = coordinatorError('ASTRA_NATIVE_PROVIDER_STATE_UNCONFIRMED', 'Provider 回复流断开后尚未确认线程空闲。');
       for (let index = 0; index < providerStreamRecoveryDelaysMs.length; index += 1) {
         if (closing || closed) return;
         /** 每次等待前重新读取会话，避免旧恢复链跨线程或覆盖其他恢复入口。 */
@@ -3172,7 +3172,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
           /** 权威读取只同步远端线程状态，不恢复订阅或重新执行模型请求。 */
           const authority = await providerThreadAuthority.inspect(requireConversation(conversationId), null, { readOnly: true });
           if (authority.type !== 'idle') {
-            lastFailure = coordinatorError('ZEUS_NATIVE_PROVIDER_STATE_UNCONFIRMED', 'Provider 回复流断开后仍报告活动轮次。');
+            lastFailure = coordinatorError('ASTRA_NATIVE_PROVIDER_STATE_UNCONFIRMED', 'Provider 回复流断开后仍报告活动轮次。');
             continue;
           }
           await persist();
@@ -3204,7 +3204,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     runStates,
     contexts,
     volatileSubmissionText,
-    zeusToolBroker,
+    astraToolBroker,
     accepted,
     dispatchContextForSubmission,
     ensureConversationExecutionContext,
@@ -3319,7 +3319,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     await remoteControlConversationSync.synchronizeConversations({ conversationIds: ordinaryConversationIds });
   }
 
-  function failSubmissionBeforeProviderDispatch(submission: ZeusConversationSubmissionRecord): void {
+  function failSubmissionBeforeProviderDispatch(submission: AstraConversationSubmissionRecord): void {
     const timestamp = now();
     options.submissions.updateStatus(submission.id, 'failed', {
       pausedReason: null,
@@ -3328,7 +3328,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
       ...(submission.errorJson
         ? { preserveError: true }
         : {
-            error: serializeError(coordinatorError('ZEUS_NATIVE_SUBMISSION_NOT_DISPATCHED', 'The submission was not dispatched to the provider.')),
+            error: serializeError(coordinatorError('ASTRA_NATIVE_SUBMISSION_NOT_DISPATCHED', 'The submission was not dispatched to the provider.')),
           }),
       // 写入结果未知时必须保留 outcome_unknown，禁止 retry API 把同一提交重放给 Provider。
       preserveSubmissionOutcome: true,
@@ -3343,16 +3343,16 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
   }
 
   function upsertRecoveredTurn(
-    existing: ZeusConversationTurnRecord | undefined,
+    existing: AstraConversationTurnRecord | undefined,
     input: {
       conversationId: string;
       providerThreadId: string;
       providerTurnId: string;
       clientSubmissionId: string | null;
-      status: ZeusConversationTurnRecord['status'];
+      status: AstraConversationTurnRecord['status'];
       timestamp: string;
     },
-  ): ZeusConversationTurnRecord {
+  ): AstraConversationTurnRecord {
     return options.turns.upsert({
       ...(existing ? { id: existing.id } : {}),
       conversationId: input.conversationId,
@@ -3367,7 +3367,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     });
   }
 
-  async function pauseQueueAfterDispatchFailure(conversation: ZeusConversationWithMessagesRecord, submission: ZeusConversationSubmissionRecord, error: unknown): Promise<NativeAcceptedOperation> {
+  async function pauseQueueAfterDispatchFailure(conversation: AstraConversationWithMessagesRecord, submission: AstraConversationSubmissionRecord, error: unknown): Promise<NativeAcceptedOperation> {
     // 关闭和终态提交的迟到错误不能重新暂停会话或复活队列。
     const current = options.submissions.getById(submission.id);
     if (closing || closed || !current || current.status === 'cancelled' || current.status === 'deleted') return accepted(current ?? submission, 'interrupted', conversation.providerThreadId, null);
@@ -3387,7 +3387,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     return accepted(options.submissions.getById(submission.id) ?? submission, 'recovery_required', conversation.providerThreadId, null);
   }
 
-  function ensurePlanImplementationRequest(conversationId: string, turn: ZeusConversationTurnRecord, submission: ZeusConversationSubmissionRecord | undefined, timestamp: string, recoveredPlanItem?: ZeusConversationItemRecord | null) {
+  function ensurePlanImplementationRequest(conversationId: string, turn: AstraConversationTurnRecord, submission: AstraConversationSubmissionRecord | undefined, timestamp: string, recoveredPlanItem?: AstraConversationItemRecord | null) {
     if (!submission || contextFromSubmission(submission).workMode !== 'plan') return null;
     const planItem = recoveredPlanItem === undefined ? options.providerItems.getLatestCompletedPlanByTurn(turn.id) : recoveredPlanItem;
     if (!planItem) return null;
@@ -3434,8 +3434,8 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
         projectProcessItem,
         projectProviderUserMessage,
         reconcileTerminalTurnSubmissions,
-        recoverExternalRequestUserInputAnswer: (conversation: ZeusConversationWithMessagesRecord, request: ZeusConversationServerRequestRecord, resolvedAt: string) => externalAnswerRecovery.recover(conversation, request, resolvedAt),
-        recoverExternallyResolvedRequestUserInputAnswers: (conversation: ZeusConversationWithMessagesRecord, providerTurnId?: string) => externalAnswerRecovery.recoverAll(conversation, providerTurnId),
+        recoverExternalRequestUserInputAnswer: (conversation: AstraConversationWithMessagesRecord, request: AstraConversationServerRequestRecord, resolvedAt: string) => externalAnswerRecovery.recover(conversation, request, resolvedAt),
+        recoverExternallyResolvedRequestUserInputAnswers: (conversation: AstraConversationWithMessagesRecord, providerTurnId?: string) => externalAnswerRecovery.recoverAll(conversation, providerTurnId),
         recoverProviderStreamFailure: scheduleProviderStreamRecovery,
         reportProviderConnectionRetry,
         finishProviderConnectionRetry,
@@ -3606,7 +3606,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
         requestIdentity: { status: 'paused' },
         invoke: (traceIdentity) => options.manager.setThreadGoal({ threadId: input.threadId, status: 'paused', traceIdentity }),
       });
-      if (paused.status !== 'paused') throw coordinatorError('ZEUS_GOAL_HANDOFF_UNCONFIRMED', '旧目标控制器尚未确认停止，不能切换执行链。');
+      if (paused.status !== 'paused') throw coordinatorError('ASTRA_GOAL_HANDOFF_UNCONFIRMED', '旧目标控制器尚未确认停止，不能切换执行链。');
     },
     readGoal,
     pauseGoal,
@@ -3620,11 +3620,11 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     close(input = { mode: 'final' }) {
       if (input.mode === 'handoff') {
         if (finalizationPromise) return finalizationPromise;
-        return beginHandoff(coordinatorError('ZEUS_CODEX_SERVER_RESTARTING', '本地服务正在重启，请在重新连接后检查会话状态。'));
+        return beginHandoff(coordinatorError('ASTRA_CODEX_SERVER_RESTARTING', '本地服务正在重启，请在重新连接后检查会话状态。'));
       }
       if (finalizationPromise) return finalizationPromise;
       finalizationPromise = (async () => {
-        const error = coordinatorError('ZEUS_CODEX_COORDINATOR_CLOSED', 'Codex native conversation coordinator is closed.');
+        const error = coordinatorError('ASTRA_CODEX_COORDINATOR_CLOSED', 'Codex native conversation coordinator is closed.');
         pluginToolApprovals.close();
         for (const requestId of [...autoResolutionTimers.keys()]) clearAutoResolutionTimer(requestId);
         externalAnswerRecovery.close();
@@ -3711,7 +3711,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
                           traceIdentity,
                         }),
                     })
-                  : Promise.reject(coordinatorError('ZEUS_CODEX_SERVER_REQUEST_TURN_REQUIRED', 'Pending Codex request lacks auditable native turn identity.'))
+                  : Promise.reject(coordinatorError('ASTRA_CODEX_SERVER_REQUEST_TURN_REQUIRED', 'Pending Codex request lacks auditable native turn identity.'))
                 )
                   .then(() => {
                     providerActionEvidence.set(request.id, { requestCancellation: 'accepted' });
@@ -3776,7 +3776,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     },
   };
 
-  function accepted(submission: ZeusConversationSubmissionRecord, status: NativeAcceptedOperation['status'], providerThreadId: string | null, providerTurnId: string | null): NativeAcceptedOperation {
+  function accepted(submission: AstraConversationSubmissionRecord, status: NativeAcceptedOperation['status'], providerThreadId: string | null, providerTurnId: string | null): NativeAcceptedOperation {
     return { operationId: operationId(), conversationId: submission.conversationId, submissionId: submission.id, status, providerThreadId, providerTurnId };
   }
 }

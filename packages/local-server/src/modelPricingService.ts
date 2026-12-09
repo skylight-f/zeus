@@ -1,8 +1,8 @@
 import { bailianCachePricingUrl, parseBuiltInModelPrices, readBuiltInPricingPage } from './builtInModelPricing.js';
 import { createHash } from 'node:crypto';
-import { isOfficialBailianBeijingConnection, modelConnectionTemplates, type ModelConnectionRecord } from '@zeus/ai-runtime';
-import { estimateModelPrice, isMeteredCatalogPrice, parseModelPricingProfile, type ModelPrice, type ModelPricingCatalog, type TokenUsageBreakdown } from '@zeus/shared';
-import type { SettingRepository } from '@zeus/storage';
+import { isOfficialBailianBeijingConnection, modelConnectionTemplates, type ModelConnectionRecord } from '@astra/ai-runtime';
+import { estimateModelPrice, isMeteredCatalogPrice, parseModelPricingProfile, type ModelPrice, type ModelPricingCatalog, type TokenUsageBreakdown } from '@astra/shared';
+import type { SettingRepository } from '@astra/storage';
 import { normalizePricingUrl, readPricingDocument } from './modelPricingDocument.js';
 import { readMappedPriceDocument, readUnifiedPriceDocument } from './structuredModelPricing.js';
 import { isKiloConnection, kiloModelsUrl } from './kiloAccountUsage.js';

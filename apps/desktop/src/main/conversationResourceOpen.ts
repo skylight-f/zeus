@@ -1,12 +1,12 @@
-import { isConversationSourcePreviewable } from '@zeus/shared';
-import { getFileBlame } from '@zeus/git-core';
+import { isConversationSourcePreviewable } from '@astra/shared';
+import { getFileBlame } from '@astra/git-core';
 import { createReadStream } from 'node:fs';
 import { basename, delimiter, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { readdir, stat } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import type { ConversationFileLocation, ConversationOpenTarget, ConversationResourceOpenTarget, ZeusBrowserSettings } from '@zeus/shared';
+import type { ConversationFileLocation, ConversationOpenTarget, ConversationResourceOpenTarget, AstraBrowserSettings } from '@astra/shared';
 import type { RendererLocalServerConfig } from './localServerRuntime.js';
 
 interface ConversationResourceOpenIntent {
@@ -31,7 +31,7 @@ export interface ConversationResourceRequest {
 /** 沿用资源授权解析真实工作树，不以项目主目录替代会话文件。 */
 export async function loadConversationSourceBlame(request: ConversationResourceRequest & { expectedSha256: string }, services: ConversationResourceOpenServices) {
   const intent = await loadConversationResourceIntent(request, services);
-  if (intent.kind !== 'file') throw resourceOpenError('ZEUS_CONVERSATION_RESOURCE_PATH_INVALID', '仅源码文件支持查看归属。');
+  if (intent.kind !== 'file') throw resourceOpenError('ASTRA_CONVERSATION_RESOURCE_PATH_INVALID', '仅源码文件支持查看归属。');
   const file = await authorizedFile(intent);
   return getFileBlame(file.allowedRoot, relative(file.allowedRoot, file.absolutePath).split(sep).join('/'), undefined, request.expectedSha256);
 }
@@ -90,7 +90,7 @@ export interface ConversationResourceOpenServices {
   openBrowser: (input: { conversationId: string; url: string }) => Promise<unknown>;
   executeFile: (file: string, args: string[], options?: { cwd?: string }) => Promise<unknown>;
   applicationHome: string;
-  getSettings: () => ZeusBrowserSettings;
+  getSettings: () => AstraBrowserSettings;
 }
 
 /** 编辑器只在本机真实安装后展示，不用品牌图标冒充可用应用。 */
@@ -215,27 +215,27 @@ export async function openConversationWorkingDirectory(request: unknown, service
   const conversationId = requireIdentifier(conversation, 'conversationId');
   /** 渲染层提供的标识只能指向受支持的编辑器。 */
   const editor = workingDirectoryEditorTargets.find((candidate) => candidate.id === target);
-  if (!editor && target !== 'file_manager') throw resourceOpenError('ZEUS_CONVERSATION_RESOURCE_TARGET_UNAVAILABLE', 'The selected open target is unavailable for this resource.');
+  if (!editor && target !== 'file_manager') throw resourceOpenError('ASTRA_CONVERSATION_RESOURCE_TARGET_UNAVAILABLE', 'The selected open target is unavailable for this resource.');
   if (typeof displayedPath !== 'string' || displayedPath.includes('\0') || !isAbsolute(displayedPath)) {
-    throw resourceOpenError('ZEUS_WORKING_DIRECTORY_UNAVAILABLE', 'The conversation working directory is unavailable or has changed.');
+    throw resourceOpenError('ASTRA_WORKING_DIRECTORY_UNAVAILABLE', 'The conversation working directory is unavailable or has changed.');
   }
   /** Core 按直接目录、任务工作树或独立会话环境返回真实执行目录。 */
   const url = new URL(`/api/projects/${encodeURIComponent(projectId)}/conversations/${encodeURIComponent(conversationId)}/execution-context`, services.config.baseUrl);
   /** 采用执行根目录，忽略单次命令临时使用的路径。 */
   const { cwd } = asRecord(await services.fetchJson(url.href, { headers: { authorization: `Bearer ${services.config.apiToken}` } }));
   if (typeof cwd !== 'string' || !isAbsolute(cwd) || relative(cwd, displayedPath) || !(await stat(cwd).catch(() => null))?.isDirectory()) {
-    throw resourceOpenError('ZEUS_WORKING_DIRECTORY_UNAVAILABLE', 'The conversation working directory is unavailable or has changed.');
+    throw resourceOpenError('ASTRA_WORKING_DIRECTORY_UNAVAILABLE', 'The conversation working directory is unavailable or has changed.');
   }
   if (editor) {
     /** 点击时重新探测，卸载后的菜单项不能启动其他应用。 */
     const applicationPath = await findInstalledApplication(editor, services);
-    if (!applicationPath) throw resourceOpenError('ZEUS_CONVERSATION_RESOURCE_TARGET_UNAVAILABLE', 'The selected editor is not installed.');
+    if (!applicationPath) throw resourceOpenError('ASTRA_CONVERSATION_RESOURCE_TARGET_UNAVAILABLE', 'The selected editor is not installed.');
     await openPathInApplication(applicationPath, cwd, services);
     return;
   }
   /** 文件管理器进入工作目录，显示其中的文件。 */
   const error = await services.openPath(cwd);
-  if (error) throw resourceOpenError('ZEUS_CONVERSATION_RESOURCE_SYSTEM_OPEN_FAILED', error);
+  if (error) throw resourceOpenError('ASTRA_CONVERSATION_RESOURCE_SYSTEM_OPEN_FAILED', error);
 }
 
 /** 直接传递文件或目录路径，macOS 通过系统打开已登记的应用包。 */
@@ -257,7 +257,7 @@ async function listOpenTargetsForIntent(intent: ConversationResourceOpenIntent, 
       const browserEnabled = services.getSettings().enabled;
       targets.push({
         id: 'zeus_browser',
-        label: 'Zeus Browser',
+        label: 'Astra Browser',
         available: browserEnabled,
         exactLocation: false,
         ...(!browserEnabled ? { reason: 'built_in_browser_disabled' } : {}),
@@ -283,7 +283,7 @@ async function listOpenTargetsForIntent(intent: ConversationResourceOpenIntent, 
   if (sourcePreviewable || imagePreviewable) {
     targets.push({
       id: 'zeus_source',
-      label: sourcePreviewable ? 'Zeus source preview' : 'Zeus image preview',
+      label: sourcePreviewable ? 'Astra source preview' : 'Astra image preview',
       available: true,
       exactLocation: sourcePreviewable,
     });
@@ -292,7 +292,7 @@ async function listOpenTargetsForIntent(intent: ConversationResourceOpenIntent, 
     const browserEnabled = services.getSettings().enabled;
     targets.push({
       id: 'zeus_browser',
-      label: 'Zeus Browser',
+      label: 'Astra Browser',
       available: browserEnabled,
       exactLocation: false,
       ...(!browserEnabled ? { reason: 'built_in_browser_disabled' } : {}),
@@ -353,7 +353,7 @@ async function openResourceIntent(
   const preferredAvailable = available.targets.some((candidate) => candidate.id === preferredTarget && candidate.available);
   const target = request.target === 'preferred' && !preferredAvailable ? fallbackOpenTarget(intent, available.targets) : preferredAvailable ? preferredTarget : null;
   if (!target) {
-    throw resourceOpenError('ZEUS_CONVERSATION_RESOURCE_TARGET_UNAVAILABLE', 'The selected open target is unavailable for this resource.');
+    throw resourceOpenError('ASTRA_CONVERSATION_RESOURCE_TARGET_UNAVAILABLE', 'The selected open target is unavailable for this resource.');
   }
 
   if (intent.kind === 'website') {
@@ -383,7 +383,7 @@ async function openResourceIntent(
   }
   if (target === 'system_default') {
     const error = await services.openPath(file.absolutePath);
-    if (error) throw resourceOpenError('ZEUS_CONVERSATION_RESOURCE_SYSTEM_OPEN_FAILED', error);
+    if (error) throw resourceOpenError('ASTRA_CONVERSATION_RESOURCE_SYSTEM_OPEN_FAILED', error);
     return { opened: true, resourceId: intent.id, target, mode: 'file' };
   }
   if (target === 'file_manager') {
@@ -398,7 +398,7 @@ async function openResourceIntent(
     /** 目标固定在受支持应用列表内，目录来自宿主复验后的文件。 */
     const terminal = terminalTargets.find((candidate) => candidate.id === target);
     const applicationPath = terminal ? await findInstalledApplication(terminal, services) : null;
-    if (!terminal || !applicationPath) throw resourceOpenError('ZEUS_CONVERSATION_RESOURCE_TARGET_UNAVAILABLE', 'The selected terminal is not installed.');
+    if (!terminal || !applicationPath) throw resourceOpenError('ASTRA_CONVERSATION_RESOURCE_TARGET_UNAVAILABLE', 'The selected terminal is not installed.');
     if (process.platform === 'win32') {
       await services.executeFile(applicationPath, target === 'terminal:windows-terminal' ? ['-d', dirname(file.absolutePath)] : ['-NoLogo', '-NoExit'], { cwd: dirname(file.absolutePath) });
     } else {
@@ -412,7 +412,7 @@ async function openResourceIntent(
     /** 打开前重新核对，避免菜单展示后应用被删除。 */
     const applicationPath = editor ? await findInstalledApplication(editor, services) : null;
     if (!editor || !applicationPath) {
-      throw resourceOpenError('ZEUS_CONVERSATION_RESOURCE_TARGET_UNAVAILABLE', 'The selected editor is not installed.');
+      throw resourceOpenError('ASTRA_CONVERSATION_RESOURCE_TARGET_UNAVAILABLE', 'The selected editor is not installed.');
     }
     if (editor.supportsGoto === false) {
       await openPathInApplication(applicationPath, file.absolutePath, services);
@@ -424,15 +424,15 @@ async function openResourceIntent(
     /** 使用所选应用自己的 CLI，不依赖 PATH 或只对首次启动生效的 open --args。 */
     const command = process.platform === 'win32' ? applicationPath : editor.macosCliName ? join(applicationPath, 'Contents', 'Resources', 'app', 'bin', editor.macosCliName) : null;
     if (!command || !(await services.pathExists(command))) {
-      throw resourceOpenError('ZEUS_CONVERSATION_RESOURCE_TARGET_UNAVAILABLE', 'The selected editor command-line launcher is unavailable.');
+      throw resourceOpenError('ASTRA_CONVERSATION_RESOURCE_TARGET_UNAVAILABLE', 'The selected editor command-line launcher is unavailable.');
     }
     await services.executeFile(command, location?.line ? ['--goto', targetPath] : [file.absolutePath]);
     return { opened: true, resourceId: intent.id, target, mode: 'file' };
   }
-  throw resourceOpenError('ZEUS_CONVERSATION_RESOURCE_TARGET_UNAVAILABLE', 'The selected open target is unavailable for this resource.');
+  throw resourceOpenError('ASTRA_CONVERSATION_RESOURCE_TARGET_UNAVAILABLE', 'The selected open target is unavailable for this resource.');
 }
 
-function preferredOpenTarget(intent: ConversationResourceOpenIntent, settings: ZeusBrowserSettings): ConversationOpenTarget {
+function preferredOpenTarget(intent: ConversationResourceOpenIntent, settings: AstraBrowserSettings): ConversationOpenTarget {
   if (intent.kind === 'website') {
     const url = authorizedWebsiteUrl(intent);
     if (url.protocol === 'mailto:') return 'system_default';
@@ -463,7 +463,7 @@ async function loadConversationResourceIntent(request: ConversationResourceReque
     (intent.kind !== 'file' && intent.kind !== 'website' && intent.kind !== 'attachment') ||
     (intent.presentation !== 'inline' && intent.presentation !== 'card')
   ) {
-    throw resourceOpenError('ZEUS_CONVERSATION_RESOURCE_AUTHORITY_INVALID', 'The local resource authority response is invalid.');
+    throw resourceOpenError('ASTRA_CONVERSATION_RESOURCE_AUTHORITY_INVALID', 'The local resource authority response is invalid.');
   }
   return {
     id: resourceId,
@@ -493,7 +493,7 @@ async function loadTurnChangeFileIntent(request: TurnChangeFileRequest, services
   const intent = asRecord(raw);
   const expectedResourceId = `turn_change_file_open_${fileId}`;
   if (intent.id !== expectedResourceId || intent.projectId !== projectId || intent.conversationId !== conversationId || intent.kind !== 'file' || intent.presentation !== 'inline') {
-    throw resourceOpenError('ZEUS_TURN_CHANGE_FILE_AUTHORITY_INVALID', 'The local changed-file authority response is invalid.');
+    throw resourceOpenError('ASTRA_TURN_CHANGE_FILE_AUTHORITY_INVALID', 'The local changed-file authority response is invalid.');
   }
   return {
     id: expectedResourceId,
@@ -511,28 +511,28 @@ async function loadTurnChangeFileIntent(request: TurnChangeFileRequest, services
 
 function authorizedWebsiteUrl(intent: ConversationResourceOpenIntent): URL {
   if (intent.kind !== 'website' || typeof intent.target.url !== 'string' || intent.target.url.length > 8_192) {
-    throw resourceOpenError('ZEUS_CONVERSATION_RESOURCE_URL_INVALID', 'Conversation website resource URL is invalid.');
+    throw resourceOpenError('ASTRA_CONVERSATION_RESOURCE_URL_INVALID', 'Conversation website resource URL is invalid.');
   }
   const url = new URL(intent.target.url);
   if (!['http:', 'https:', 'mailto:'].includes(url.protocol) || url.username || url.password) {
-    throw resourceOpenError('ZEUS_CONVERSATION_RESOURCE_URL_FORBIDDEN', 'Conversation website resource URL is not allowed.');
+    throw resourceOpenError('ASTRA_CONVERSATION_RESOURCE_URL_FORBIDDEN', 'Conversation website resource URL is not allowed.');
   }
   return url;
 }
 
 async function authorizedFile(intent: ConversationResourceOpenIntent): Promise<{ absolutePath: string; allowedRoot: string }> {
   if (intent.kind === 'website' || typeof intent.target.absolutePath !== 'string' || typeof intent.authority.allowedRoot !== 'string') {
-    throw resourceOpenError('ZEUS_CONVERSATION_RESOURCE_PATH_INVALID', 'Conversation file resource path authority is invalid.');
+    throw resourceOpenError('ASTRA_CONVERSATION_RESOURCE_PATH_INVALID', 'Conversation file resource path authority is invalid.');
   }
   const absolutePath = resolve(intent.target.absolutePath);
   const allowedRoot = resolve(intent.authority.allowedRoot);
   if (!isAbsolute(intent.target.absolutePath) || !isAbsolute(intent.authority.allowedRoot) || absolutePath === allowedRoot || !isInsideRoot(absolutePath, allowedRoot)) {
-    throw resourceOpenError('ZEUS_CONVERSATION_RESOURCE_PATH_FORBIDDEN', 'Conversation file resource is outside its authorized root.');
+    throw resourceOpenError('ASTRA_CONVERSATION_RESOURCE_PATH_FORBIDDEN', 'Conversation file resource is outside its authorized root.');
   }
   const [rootRealPath, fileRealPath] = await Promise.all([realPath(allowedRoot), realPath(absolutePath)]);
-  if (!rootRealPath || !fileRealPath) throw resourceOpenError('ZEUS_CONVERSATION_RESOURCE_PATH_UNAVAILABLE', 'The conversation file or its folder is unavailable.');
+  if (!rootRealPath || !fileRealPath) throw resourceOpenError('ASTRA_CONVERSATION_RESOURCE_PATH_UNAVAILABLE', 'The conversation file or its folder is unavailable.');
   if (!isInsideRoot(fileRealPath, rootRealPath)) {
-    throw resourceOpenError('ZEUS_CONVERSATION_RESOURCE_PATH_FORBIDDEN', 'Conversation file resource resolves outside its authorized root.');
+    throw resourceOpenError('ASTRA_CONVERSATION_RESOURCE_PATH_FORBIDDEN', 'Conversation file resource resolves outside its authorized root.');
   }
   return { absolutePath: fileRealPath, allowedRoot: rootRealPath };
 }
@@ -540,11 +540,11 @@ async function authorizedFile(intent: ConversationResourceOpenIntent): Promise<{
 /** 系统只打开实际存在的本机文件或目录，路径来自当前会话的资源登记。 */
 async function systemFileLinkPath(target: unknown): Promise<string> {
   if (typeof target !== 'string' || !isAbsolute(target)) {
-    throw resourceOpenError('ZEUS_CONVERSATION_RESOURCE_PATH_INVALID', 'Conversation file link is not an absolute path.');
+    throw resourceOpenError('ASTRA_CONVERSATION_RESOURCE_PATH_INVALID', 'Conversation file link is not an absolute path.');
   }
   /** 复用原生文件与目录类型检查，过期引用在点击时反馈。 */
   const absolutePath = await realPath(target);
-  if (!absolutePath) throw resourceOpenError('ZEUS_CONVERSATION_RESOURCE_PATH_UNAVAILABLE', 'The conversation file or its folder is unavailable.');
+  if (!absolutePath) throw resourceOpenError('ASTRA_CONVERSATION_RESOURCE_PATH_UNAVAILABLE', 'The conversation file or its folder is unavailable.');
   return absolutePath;
 }
 
@@ -576,8 +576,8 @@ const executeApplicationProbe = promisify(execFile);
 async function findWindowsApplication(editor: Pick<EditorTargetDescriptor, 'windowsExecutables' | 'windowsDirectories'>, services: ConversationResourceOpenServices): Promise<string | null> {
   const executables = editor.windowsExecutables ?? [];
   if (executables.length === 0) return null;
-  const helper = process.env.ZEUS_WINDOWS_SECURITY_HELPER;
-  if (!helper || !isAbsolute(helper)) throw resourceOpenError('ZEUS_CONVERSATION_RESOURCE_TARGET_UNAVAILABLE', 'Windows application discovery is not configured.');
+  const helper = process.env.ASTRA_WINDOWS_SECURITY_HELPER;
+  if (!helper || !isAbsolute(helper)) throw resourceOpenError('ASTRA_CONVERSATION_RESOURCE_TARGET_UNAVAILABLE', 'Windows application discovery is not configured.');
   const { stdout } = await executeApplicationProbe(helper, ['--find-application', ...executables], { windowsHide: true, timeout: 5000, maxBuffer: 64 * 1024 });
   const registered: unknown = JSON.parse(stdout);
   if (!Array.isArray(registered) || registered.some((path) => typeof path !== 'string' || !isAbsolute(path))) throw new Error('Windows application registry returned invalid paths.');
@@ -626,7 +626,7 @@ async function validateLocation(path: string, line: number | undefined): Promise
     /** 流未设置编码，保留原始字节以完整检查二进制内容。 */
     const bytes = chunk as Buffer;
     if (bytes.includes(0)) {
-      throw resourceOpenError('ZEUS_CONVERSATION_RESOURCE_LOCATION_INVALID', 'A source line cannot be opened in a binary file.');
+      throw resourceOpenError('ASTRA_CONVERSATION_RESOURCE_LOCATION_INVALID', 'A source line cannot be opened in a binary file.');
     }
     for (const byte of bytes) {
       if (byte === 13 || (byte === 10 && !previousCarriageReturn)) lineCount += 1;
@@ -636,7 +636,7 @@ async function validateLocation(path: string, line: number | undefined): Promise
   }
   lineCount = Math.max(1, lineCount + (endsWithNewline ? 0 : 1));
   if (line > lineCount) {
-    throw resourceOpenError('ZEUS_CONVERSATION_RESOURCE_LOCATION_INVALID', `Requested source line ${line} exceeds the file length ${lineCount}.`);
+    throw resourceOpenError('ASTRA_CONVERSATION_RESOURCE_LOCATION_INVALID', `Requested source line ${line} exceeds the file length ${lineCount}.`);
   }
 }
 
@@ -664,7 +664,7 @@ function isInsideRoot(candidate: string, root: string): boolean {
 
 function requireIdentifier(value: unknown, label: string): string {
   if (typeof value !== 'string' || !value.trim() || value.length > 256 || value.includes('\0')) {
-    throw resourceOpenError('ZEUS_CONVERSATION_RESOURCE_REQUEST_INVALID', `${label} is invalid.`);
+    throw resourceOpenError('ASTRA_CONVERSATION_RESOURCE_REQUEST_INVALID', `${label} is invalid.`);
   }
   return value;
 }

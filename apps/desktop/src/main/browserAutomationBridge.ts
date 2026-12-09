@@ -1,10 +1,10 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { BrowserAutomationPort, BrowserAutomationToolCall } from '@zeus/local-server';
+import type { BrowserAutomationPort, BrowserAutomationToolCall } from '@astra/local-server';
 import { closeLocalHttpServer } from './closeLocalHttpServer.js';
-import { browserAutomationDeadline, remainingBrowserAutomationTime } from '@zeus/local-server';
-import { codexRemoteControlBootstrapTimeoutMs } from '@zeus/ai-runtime';
+import { browserAutomationDeadline, remainingBrowserAutomationTime } from '@astra/local-server';
+import { codexRemoteControlBootstrapTimeoutMs } from '@astra/ai-runtime';
 
 export interface DesktopBrowserAutomationBridge {
   baseUrl: string;
@@ -55,7 +55,7 @@ export function createReconnectableBrowserAutomationProxy(): ReconnectableBrowse
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         waiters.delete(onRegistration);
-        reject(Object.assign(new Error('Zeus 界面尚未重新连接浏览器自动化宿主。'), { code: 'ZEUS_BROWSER_AUTOMATION_UI_OFFLINE' }));
+        reject(Object.assign(new Error('Astra 界面尚未重新连接浏览器自动化宿主。'), { code: 'ASTRA_BROWSER_AUTOMATION_UI_OFFLINE' }));
       }, waitTimeoutMs);
       timer.unref();
       const onRegistration = (value: { leaseId: string; baseUrl: string; token: string }) => {
@@ -72,7 +72,7 @@ export function createReconnectableBrowserAutomationProxy(): ReconnectableBrowse
     async ensureCodexRemoteControl(retryProxyHandoff) {
       /** 一次请求只绑定当前 Main 租约，失败后不跨实例重放。 */
       const current = registration;
-      if (!current) throw new Error('Zeus 界面离线，无法准备 Codex 远程接管守护进程。');
+      if (!current) throw new Error('Astra 界面离线，无法准备 Codex 远程接管守护进程。');
       /** 请求不带命令、路径或环境，程序身份由 Main 自身配置决定。 */
       const response = await fetch(`${current.baseUrl}/applications/codex/remote-control`, {
         method: 'POST',
@@ -89,7 +89,7 @@ export function createReconnectableBrowserAutomationProxy(): ReconnectableBrowse
     async ensureWechatApplication(input) {
       /** 请求始终绑定发起时的 Main，不能因界面重连换目标。 */
       const current = registration;
-      if (!current) throw new Error('Zeus 界面离线，无法准备微信开发者工具。命令尚未启动。');
+      if (!current) throw new Error('Astra 界面离线，无法准备微信开发者工具。命令尚未启动。');
       /** 固定应用操作沿用回环鉴权桥，不接受可执行文件或环境参数。 */
       const response = await fetch(`${current.baseUrl}/applications/wechat/open`, {
         method: 'POST',
@@ -105,7 +105,7 @@ export function createReconnectableBrowserAutomationProxy(): ReconnectableBrowse
     },
     async readPricingPage(input) {
       const current = registration;
-      if (!current) throw new Error('Zeus 界面离线，暂时无法读取动态价格页面。');
+      if (!current) throw new Error('Astra 界面离线，暂时无法读取动态价格页面。');
       const response = await fetch(`${current.baseUrl}/pricing/read`, {
         method: 'POST',
         headers: { authorization: `Bearer ${current.token}`, 'content-type': 'application/json' },
@@ -151,7 +151,7 @@ export function createReconnectableBrowserAutomationProxy(): ReconnectableBrowse
         });
       } catch (error) {
         /** 浏览器和桌面动作都可能已执行，连接失败只能报告未知结果。 */
-        const code = input.namespace === 'zeus_computer' ? 'ZEUS_COMPUTER_EFFECT_UNKNOWN' : 'ZEUS_BROWSER_EFFECT_UNKNOWN';
+        const code = input.namespace === 'zeus_computer' ? 'ASTRA_COMPUTER_EFFECT_UNKNOWN' : 'ASTRA_BROWSER_EFFECT_UNKNOWN';
         throw Object.assign(new Error(`自动化桥连接中断，动作结果未知。请先检查目标，不要自动重放：${error instanceof Error ? error.message : String(error)}`), { code });
       }
       try {
@@ -159,15 +159,15 @@ export function createReconnectableBrowserAutomationProxy(): ReconnectableBrowse
         const payload = (await response.json()) as unknown;
         if (!response.ok) {
           const detail = isRecord(payload) && typeof payload.message === 'string' ? payload.message : `HTTP ${response.status}`;
-          throw Object.assign(new Error(`Zeus BrowserHost bridge failed: ${detail}`), { code: isRecord(payload) && typeof payload.error === 'string' ? payload.error : 'ZEUS_BROWSER_BRIDGE_INVOKE_FAILED' });
+          throw Object.assign(new Error(`Astra BrowserHost bridge failed: ${detail}`), { code: isRecord(payload) && typeof payload.error === 'string' ? payload.error : 'ASTRA_BROWSER_BRIDGE_INVOKE_FAILED' });
         }
-        if (!isBrowserAutomationResult(payload)) throw new Error('Zeus BrowserHost bridge returned an invalid result.');
+        if (!isBrowserAutomationResult(payload)) throw new Error('Astra BrowserHost bridge returned an invalid result.');
         return payload;
       } catch (error) {
         // 浏览器和桌面动作都可能已执行；失败直接返回，不能在当前或新租约自动重放。
         if (isRecord(error) && typeof error.code === 'string') throw error;
         throw Object.assign(new Error(`自动化桥未返回可确认的结果，请先检查目标，不要自动重放：${error instanceof Error ? error.message : String(error)}`), {
-          code: input.namespace === 'zeus_computer' ? 'ZEUS_COMPUTER_EFFECT_UNKNOWN' : 'ZEUS_BROWSER_EFFECT_UNKNOWN',
+          code: input.namespace === 'zeus_computer' ? 'ASTRA_COMPUTER_EFFECT_UNKNOWN' : 'ASTRA_BROWSER_EFFECT_UNKNOWN',
         });
       }
     },
@@ -176,11 +176,11 @@ export function createReconnectableBrowserAutomationProxy(): ReconnectableBrowse
 
 async function handleDesktopBrowserBridgeRequest(request: IncomingMessage, response: ServerResponse, token: string, browserAutomation: BrowserAutomationPort): Promise<void> {
   if (!isAuthorized(request, token)) {
-    sendJson(response, 401, { error: 'ZEUS_BROWSER_BRIDGE_UNAUTHORIZED', message: '浏览器自动化桥凭据无效。' });
+    sendJson(response, 401, { error: 'ASTRA_BROWSER_BRIDGE_UNAUTHORIZED', message: '浏览器自动化桥凭据无效。' });
     return;
   }
   if (request.method !== 'POST' || !['/invoke', '/computer/end', '/pricing/read', '/applications/wechat/open', '/applications/codex/remote-control'].includes(request.url ?? '')) {
-    sendJson(response, 404, { error: 'ZEUS_BROWSER_BRIDGE_NOT_FOUND', message: '浏览器自动化桥路径不存在。' });
+    sendJson(response, 404, { error: 'ASTRA_BROWSER_BRIDGE_NOT_FOUND', message: '浏览器自动化桥路径不存在。' });
     return;
   }
   try {
@@ -220,7 +220,7 @@ async function handleDesktopBrowserBridgeRequest(request: IncomingMessage, respo
       return;
     }
     if (!isBrowserAutomationToolCall(input)) {
-      sendJson(response, 400, { error: 'ZEUS_BROWSER_BRIDGE_INPUT_INVALID', message: '浏览器自动化请求格式无效。' });
+      sendJson(response, 400, { error: 'ASTRA_BROWSER_BRIDGE_INPUT_INVALID', message: '浏览器自动化请求格式无效。' });
       return;
     }
     /** 宿主在分发前拒绝过期调用，避免外层停止等待后仍开始操作。 */
@@ -229,7 +229,7 @@ async function handleDesktopBrowserBridgeRequest(request: IncomingMessage, respo
     sendJson(response, 200, await browserAutomation.invoke({ ...input, deadlineUnixMs }));
   } catch (error) {
     sendJson(response, 500, {
-      error: isRecord(error) && typeof error.code === 'string' ? error.code : 'ZEUS_BROWSER_BRIDGE_INVOKE_FAILED',
+      error: isRecord(error) && typeof error.code === 'string' ? error.code : 'ASTRA_BROWSER_BRIDGE_INVOKE_FAILED',
       message: error instanceof Error ? error.message : '浏览器自动化调用失败。',
     });
   }

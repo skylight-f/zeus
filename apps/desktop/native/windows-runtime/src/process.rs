@@ -146,7 +146,7 @@ pub fn terminate_child(request: &Value) -> Result<Value, Box<dyn std::error::Err
 /// 私有 Job 名称与随机任务身份绑定，恢复可查询内核对象而不是猜测后代 PID。
 pub fn job_name(generation: &str) -> Result<Vec<u16>, Box<dyn std::error::Error>> {
     if !valid_generation(generation) { return Err("Job 身份无效".into()); }
-    wide(format!("Global\\Zeus.RuntimeJob.{}.{}", current_user_sid()?, generation))
+    wide(format!("Global\\Astra.RuntimeJob.{}.{}", current_user_sid()?, generation))
 }
 /// 先终止整棵 Job 进程树并等待内核确认；未确认就不能撤销 ACL 或删除 profile。
 pub fn terminate_job(job: &OwnedHandle) -> Result<(), Box<dyn std::error::Error>> {
@@ -171,7 +171,7 @@ unsafe extern "system" fn console_control(event: u32) -> BOOL {
 /// 在恢复通道与 Job 就绪之后创建命令，任何失败均不放行到普通 spawn。
 pub fn serve(request: LaunchRequest) -> Result<i32, Box<dyn std::error::Error>> {
     if !valid_generation(&request.generation) || !request.cwd.is_absolute() || request.command.is_empty() || request.args.len() > 32768 { return Err("原生启动描述无效".into()); }
-    std::env::remove_var("ZEUS_RUNTIME_PROCESS_IDENTITY_TOKEN");
+    std::env::remove_var("ASTRA_RUNTIME_PROCESS_IDENTITY_TOKEN");
     let cancelled = Arc::new(AtomicBool::new(false));
     unsafe {
         if request.terminal && SetConsoleCtrlHandler(Some(console_control), 1) == 0 { return Err(io::Error::last_os_error().into()); }

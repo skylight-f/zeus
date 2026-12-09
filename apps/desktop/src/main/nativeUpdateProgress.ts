@@ -56,10 +56,10 @@ export async function createNativeUpdateProgressHost(options: CreateNativeUpdate
   let stopping = false;
 
   child.on('error', (error) => {
-    console.warn('Zeus 原生更新进度窗口运行失败。', error);
+    console.warn('Astra 原生更新进度窗口运行失败。', error);
   });
   child.stdin.on('error', (error) => {
-    if ((error as NodeJS.ErrnoException).code !== 'EPIPE') console.warn('Zeus 无法向原生更新进度窗口发送状态。', error);
+    if ((error as NodeJS.ErrnoException).code !== 'EPIPE') console.warn('Astra 无法向原生更新进度窗口发送状态。', error);
   });
 
   const stdout = createInterface({ input: child.stdout });
@@ -84,10 +84,10 @@ export async function createNativeUpdateProgressHost(options: CreateNativeUpdate
     }
     /** 助手提前退出不能被误认为窗口正常关闭。 */
     function onEarlyExit(): void {
-      finish(new Error('原生更新窗口在就绪前退出，请检查 Zeus 安装和运行日志。'));
+      finish(new Error('原生更新窗口在就绪前退出，请检查 Astra 安装和运行日志。'));
     }
     /** 冷启动最多等待十秒，不让用户点击后无限等待。 */
-    const timeout = setTimeout(() => finish(new Error('原生更新窗口启动超时，请检查 Zeus 安装和运行日志。')), 10_000);
+    const timeout = setTimeout(() => finish(new Error('原生更新窗口启动超时，请检查 Astra 安装和运行日志。')), 10_000);
     stdout.on('line', onReady);
     child.once('error', onError);
     child.once('exit', onEarlyExit);
@@ -99,7 +99,7 @@ export async function createNativeUpdateProgressHost(options: CreateNativeUpdate
   });
   child.stderr.on('data', (chunk: Buffer) => {
     const message = chunk.toString('utf8').trim();
-    if (message) console.warn('Zeus 原生更新进度窗口输出了错误信息。', message);
+    if (message) console.warn('Astra 原生更新进度窗口输出了错误信息。', message);
   });
   child.once('exit', () => {
     closed = true;
@@ -159,7 +159,7 @@ export async function createNativeUpdateProgressHost(options: CreateNativeUpdate
           child.kill('SIGKILL');
           timeout = setTimeout(() => {
             child.removeListener('exit', onExit);
-            rejectExit(new Error('Zeus 更新窗口尚未退出，未确认资源已释放。'));
+            rejectExit(new Error('Astra 更新窗口尚未退出，未确认资源已释放。'));
           }, 3_000);
         }, 10_000);
         child.once('exit', onExit);

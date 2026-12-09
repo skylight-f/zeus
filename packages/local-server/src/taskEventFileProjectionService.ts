@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { constants as fsConstants } from 'node:fs';
 import { chmod, lstat, mkdir, open, opendir, unlink, type FileHandle } from 'node:fs/promises';
-import { openRegularFileNoFollow, publishFile, windowsSecurityRequestAsync } from '@zeus/storage/platform-security';
+import { openRegularFileNoFollow, publishFile, windowsSecurityRequestAsync } from '@astra/storage/platform-security';
 import { join } from 'node:path';
-import { TaskEventFileProjectionRepository, TaskEventRepository, type ZeusDatabase, type ZeusTaskEventRecord } from '@zeus/storage';
+import { TaskEventFileProjectionRepository, TaskEventRepository, type AstraDatabase, type AstraTaskEventRecord } from '@astra/storage';
 
 type ProjectionFileKind = 'events' | 'timeline';
 
@@ -22,7 +22,7 @@ export class TaskEventFileProjectionService {
 
   constructor(
     private readonly options: {
-      db: ZeusDatabase;
+      db: AstraDatabase;
       outbox: TaskEventFileProjectionRepository;
       events: Pick<TaskEventRepository, 'getProjectionCursor' | 'listProjectionBatch'>;
       localLogDirectory: string;
@@ -92,7 +92,7 @@ export class TaskEventFileProjectionService {
   }
 
   private pump(): void {
-    // ZeusDatabase 是单一 WAL writer；claim/receipt 使用同步耐久事务，默认串行派发避免与 save loop 争抢。
+    // AstraDatabase 是单一 WAL writer；claim/receipt 使用同步耐久事务，默认串行派发避免与 save loop 争抢。
     const concurrency = Math.max(1, Math.min(8, this.options.projectionConcurrency ?? 1));
     while (!this.closed && this.active.size < concurrency && this.queued.size > 0) {
       const taskId = this.queued.values().next().value as string;
@@ -322,7 +322,7 @@ async function readProjectionCursor(path: string, kind: ProjectionFileKind): Pro
   }
 }
 
-function formatProjectionLine(kind: ProjectionFileKind, event: ZeusTaskEventRecord): string {
+function formatProjectionLine(kind: ProjectionFileKind, event: AstraTaskEventRecord): string {
   if (kind === 'events') return `${JSON.stringify(event)}\n`;
   return `${event.createdAt} [eventId=${event.id}] [${singleLineProjectionField(event.eventType, 512)}] ${singleLineProjectionField(event.title, 2 * 1024)} taskId=${singleLineProjectionField(event.taskId, 512)} payload=${event.payloadJson}\n`;
 }

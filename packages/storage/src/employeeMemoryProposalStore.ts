@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { ZeusDatabasePort } from './databasePort.js';
+import type { AstraDatabasePort } from './databasePort.js';
 import { LongTermMemoryRepository, LongTermMemoryStoreError, type LongTermMemoryKind } from './longTermMemoryStore.js';
 import { TaskWorkStoreError } from './taskWorkStore.js';
 
@@ -36,7 +36,7 @@ export interface EmployeeMemoryProposal {
 }
 
 /** 候选账本独立于生效记忆，迁移不会自动接纳任何历史输出。 */
-export function migrateEmployeeMemoryProposalSchema(db: ZeusDatabasePort): void {
+export function migrateEmployeeMemoryProposalSchema(db: AstraDatabasePort): void {
   /** 迁移身份用于恢复时避免重复建表。 */
   const id = '20260910_employee_memory_proposals';
   if (db.get('SELECT migration_id FROM schema_migrations WHERE migration_id = ?', [id])) return;
@@ -53,7 +53,7 @@ export function migrateEmployeeMemoryProposalSchema(db: ZeusDatabasePort): void 
 export class EmployeeMemoryProposalRepository {
   /** 复用原数据库和业务时钟。 */
   constructor(
-    private readonly db: ZeusDatabasePort,
+    private readonly db: AstraDatabasePort,
     private readonly now: () => string = () => new Date().toISOString(),
   ) {}
 
@@ -95,7 +95,7 @@ export class EmployeeMemoryProposalRepository {
         input.taskId,
         input.employeeId,
       ]);
-      if (!run) throw new TaskWorkStoreError('ZEUS_EMPLOYEE_MEMORY_PROPOSAL_SCOPE', '经验建议与来源工作不匹配。');
+      if (!run) throw new TaskWorkStoreError('ASTRA_EMPLOYEE_MEMORY_PROPOSAL_SCOPE', '经验建议与来源工作不匹配。');
       const proposal: EmployeeMemoryProposal = { ...input, status: 'pending', memoryId: null, revision: 1, createdAt: this.now() };
       this.db.execute("INSERT INTO employee_memory_proposals(id, project_id, employee_id, task_id, run_id, proposal_json, status, revision, created_at) VALUES (?, ?, ?, ?, ?, ?, 'pending', 1, ?)", [
         proposal.id,
@@ -144,16 +144,16 @@ export class EmployeeMemoryProposalRepository {
   ): EmployeeMemoryProposal {
     return this.db.transaction(() => {
       const proposal = this.list(projectId, employeeId).find((record) => record.id === id);
-      if (!proposal || proposal.status !== 'pending' || proposal.revision !== input.expectedRevision) throw new TaskWorkStoreError('ZEUS_EMPLOYEE_MEMORY_PROPOSAL_CHANGED', '经验建议已处理或发生变化，请重新读取。');
+      if (!proposal || proposal.status !== 'pending' || proposal.revision !== input.expectedRevision) throw new TaskWorkStoreError('ASTRA_EMPLOYEE_MEMORY_PROPOSAL_CHANGED', '经验建议已处理或发生变化，请重新读取。');
       let memoryId: string | null = null;
       if (input.accept) {
         /** 建议属于提出时的员工，项目改绑不能转移个人经验。 */
         const source = this.db.get<{ employee_snapshot_json: string }>('SELECT employee_snapshot_json FROM task_work_runs WHERE id=? AND employee_id=? AND project_id=?', [proposal.runId, employeeId, projectId]);
-        if (!source) throw new TaskWorkStoreError('ZEUS_EMPLOYEE_MEMORY_PROPOSAL_SOURCE_MISSING', '经验建议的来源运行不存在。');
+        if (!source) throw new TaskWorkStoreError('ASTRA_EMPLOYEE_MEMORY_PROPOSAL_SOURCE_MISSING', '经验建议的来源运行不存在。');
         const frozenEmployee = JSON.parse(source.employee_snapshot_json) as { globalEmployeeId?: string | null; templateId?: string | null };
         const globalEmployeeId = frozenEmployee.globalEmployeeId === undefined ? frozenEmployee.templateId : frozenEmployee.globalEmployeeId;
         const current = this.db.get<{ global_employee_id: string | null }>('SELECT global_employee_id FROM digital_employees WHERE id=?', [employeeId]);
-        if (!globalEmployeeId && current?.global_employee_id) throw new TaskWorkStoreError('ZEUS_EMPLOYEE_MEMORY_PROPOSAL_IDENTITY_CHANGED', '原独立员工已改绑，请核对建议归属后再处理。');
+        if (!globalEmployeeId && current?.global_employee_id) throw new TaskWorkStoreError('ASTRA_EMPLOYEE_MEMORY_PROPOSAL_IDENTITY_CHANGED', '原独立员工已改绑，请核对建议归属后再处理。');
         /** 同主题的明确项目或全局规则冲突时保留待处理建议，不借员工优先级隐式覆盖。 */
         const effective = new LongTermMemoryRepository(this.db).resolveForContext({ projectId, employeeId, globalEmployeeId, asOf: this.now() }).selected;
         const conflict = effective.find((record) => record.memoryKey === input.topic && record.content.trim() !== input.content.trim());
@@ -186,10 +186,10 @@ export class EmployeeMemoryProposalRepository {
             reviewAfter: input.reviewAfter,
             recordedAt: this.now(),
           });
-          if (!result.accepted) throw new TaskWorkStoreError('ZEUS_EMPLOYEE_MEMORY_PROPOSAL_INVALID', '该内容不属于可长期使用的经验。');
+          if (!result.accepted) throw new TaskWorkStoreError('ASTRA_EMPLOYEE_MEMORY_PROPOSAL_INVALID', '该内容不属于可长期使用的经验。');
           memoryId = result.record.id;
         } catch (error) {
-          if (!(error instanceof LongTermMemoryStoreError) || error.code !== 'ZEUS_LONG_TERM_MEMORY_HEAD_CONFLICT') throw error;
+          if (!(error instanceof LongTermMemoryStoreError) || error.code !== 'ASTRA_LONG_TERM_MEMORY_HEAD_CONFLICT') throw error;
           /** 已确认规则发生冲突时保留建议和原经验，交给用户明确修正。 */
           this.db.execute('UPDATE employee_memory_proposals SET proposal_json=?,revision=revision+1 WHERE id=? AND revision=?', [JSON.stringify({ ...proposal, conflictReason: error.message }), id, input.expectedRevision]);
           return this.list(projectId, employeeId).find((record) => record.id === id)!;

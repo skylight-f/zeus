@@ -5,7 +5,7 @@ import * as https from 'node:https';
 import * as net from 'node:net';
 import * as tls from 'node:tls';
 import type { Duplex } from 'node:stream';
-import { networkProxyEnvironment, networkProxyFailureHeader } from '@zeus/shared';
+import { networkProxyEnvironment, networkProxyFailureHeader } from '@astra/shared';
 import { resolveSystemProxyRoutes, type SystemProxyRoute } from './systemProxyResolver.js';
 
 /** 代理建连及 SOCKS 握手的最长等待时间，单位毫秒。 */
@@ -229,7 +229,7 @@ export async function startSystemProxyBridge(resolveRoutes: (target: URL) => Pro
   /** 代理认证密码只属于当前宿主，不写入配置或日志。 */
   const password = randomBytes(32).toString('hex');
   /** 每个宿主独立持有随机认证值，网页不能把回环端口当成开放代理。 */
-  const credential = `Basic ${Buffer.from(`zeus:${password}`).toString('base64')}`;
+  const credential = `Basic ${Buffer.from(`astra:${password}`).toString('base64')}`;
   /** 正向连接和 CONNECT 都需要在退出时收口。 */
   const sockets = new Set<net.Socket>();
   /** CONNECT 和 WebSocket 共用透明转发，任一端关闭都会回收另一端。 */
@@ -252,7 +252,7 @@ export async function startSystemProxyBridge(resolveRoutes: (target: URL) => Pro
   /** 只向客户端返回固定分类，不带代理地址、认证值或目标请求内容。 */
   const server = http.createServer((request, response) => {
     if (!authorized(request)) {
-      response.writeHead(407, { 'proxy-authenticate': 'Basic realm="Zeus system proxy"' });
+      response.writeHead(407, { 'proxy-authenticate': 'Basic realm="Astra system proxy"' });
       response.end();
       return;
     }
@@ -301,7 +301,7 @@ export async function startSystemProxyBridge(resolveRoutes: (target: URL) => Pro
   /** 明文 WebSocket 使用 HTTP Upgrade，不能当作普通响应或 TLS 隧道处理。 */
   server.on('upgrade', (request, client, head) => {
     if (!authorized(request)) {
-      client.end('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="Zeus system proxy"\r\nConnection: close\r\n\r\n');
+      client.end('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="Astra system proxy"\r\nConnection: close\r\n\r\n');
       return;
     }
     void (async () => {
@@ -321,7 +321,7 @@ export async function startSystemProxyBridge(resolveRoutes: (target: URL) => Pro
   });
   server.on('connect', (request, client, head) => {
     if (!authorized(request)) {
-      client.end('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="Zeus system proxy"\r\nConnection: close\r\n\r\n');
+      client.end('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="Astra system proxy"\r\nConnection: close\r\n\r\n');
       return;
     }
     void (async () => {
@@ -345,7 +345,7 @@ export async function startSystemProxyBridge(resolveRoutes: (target: URL) => Pro
   const address = server.address() as net.AddressInfo;
   /** 随机凭据只通过模型进程环境传递，不保存到用户设置。 */
   const url = new URL(`http://127.0.0.1:${address.port}`);
-  url.username = 'zeus';
+  url.username = 'astra';
   url.password = password;
   return {
     url: url.href,

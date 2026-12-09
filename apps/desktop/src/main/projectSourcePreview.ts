@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { realpath, stat } from 'node:fs/promises';
-import { openRegularFileNoFollow } from '@zeus/storage/platform-security';
+import { openRegularFileNoFollow } from '@astra/storage/platform-security';
 import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
-import { filePreviewLimits, filePreviewMime, projectSourcePreviewKind, type ProjectSourcePreviewGrant, type ProjectSourcePreviewRequest } from '@zeus/shared';
+import { filePreviewLimits, filePreviewMime, projectSourcePreviewKind, type ProjectSourcePreviewGrant, type ProjectSourcePreviewRequest } from '@astra/shared';
 
 /** 只向页面提供已知的静态资源，不把目录浏览或任意文件读取作为预览能力。 */
 const resourceMimeTypes: Record<string, string> = {
@@ -65,9 +65,9 @@ export class ProjectSourcePreviewService {
     /** 逐段编码避免文件名中的空格、井号改变 URL。 */
     const encoded = normalized.split('/').map(encodeURIComponent).join('/');
     /** 宿主只替换传输地址，不改变资源权限。 */
-    const url = this.services.resourceUrl?.(id, encoded) ?? `zeus-source-preview://${id}/${encoded}`;
+    const url = this.services.resourceUrl?.(id, encoded) ?? `astra-source-preview://${id}/${encoded}`;
     /** 项目根 URL 不含资源路径，不把验证宿主的路由当成项目文件。 */
-    const rootUrl = this.services.resourceUrl?.(id, '') ?? `zeus-source-preview://${id}/`;
+    const rootUrl = this.services.resourceUrl?.(id, '') ?? `astra-source-preview://${id}/`;
     /** 上限覆盖源码页的二十个标签，阻止异常调用无限保留草稿。 */
     const owned = [...this.grants.values()].filter((grant) => grant.owner === owner);
     if (owned.length >= 24) this.grants.delete(owned[0]!.id);
@@ -136,7 +136,7 @@ export class ProjectSourcePreviewService {
       /** 授权可能在异步读取期间被撤销。 */
       if (this.grants.get(id) !== grant) return new Response(null, { status: 410 });
       /** 页面可执行自己的脚本，但不能访问桌面桥接或其他框架。 */
-      const source = this.services.resourceSource ?? 'zeus-source-preview:';
+      const source = this.services.resourceSource ?? 'astra-source-preview:';
       /** CSP 由独立页面响应提供，不继承源码编辑器的脚本能力。 */
       const csp = `default-src 'none'; script-src 'unsafe-inline' ${source} https:; style-src 'unsafe-inline' ${source} https:; img-src ${source} data: blob: https:; font-src ${source} data: https:; media-src ${source}; connect-src ${source}; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; sandbox allow-scripts`;
       return new Response(request.method === 'HEAD' ? null : new Uint8Array(bytes), {

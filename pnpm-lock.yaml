@@ -64,7 +64,7 @@ importers:
       '@vitejs/plugin-react':
         specifier: ^6.1.1
         version: 6.1.1(vite@8.3.1(@types/node@24.19.0)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))
-      '@zeus/distribution':
+      '@astra/distribution':
         specifier: workspace:*
         version: link:packages/distribution
       electron:
@@ -103,25 +103,25 @@ importers:
       '@xyflow/react':
         specifier: ^12.12.0
         version: 12.12.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@zeus/ai-runtime':
+      '@astra/ai-runtime':
         specifier: workspace:*
         version: link:../../packages/ai-runtime
-      '@zeus/browser-translation':
+      '@astra/browser-translation':
         specifier: workspace:*
         version: link:../../packages/browser-translation
-      '@zeus/distribution':
+      '@astra/distribution':
         specifier: workspace:*
         version: link:../../packages/distribution
-      '@zeus/git-core':
+      '@astra/git-core':
         specifier: workspace:*
         version: link:../../packages/git-core
-      '@zeus/local-server':
+      '@astra/local-server':
         specifier: workspace:*
         version: link:../../packages/local-server
-      '@zeus/shared':
+      '@astra/shared':
         specifier: workspace:*
         version: link:../../packages/shared
-      '@zeus/storage':
+      '@astra/storage':
         specifier: workspace:*
         version: link:../../packages/storage
       ag-grid-community:
@@ -260,7 +260,7 @@ importers:
       '@github/copilot-sdk':
         specifier: 1.0.29
         version: 1.0.29
-      '@zeus/shared':
+      '@astra/shared':
         specifier: workspace:*
         version: link:../shared
       cross-spawn:
@@ -287,16 +287,16 @@ importers:
 
   packages/distribution:
     dependencies:
-      '@zeus/shared':
+      '@astra/shared':
         specifier: workspace:*
         version: link:../shared
 
   packages/git-core:
     dependencies:
-      '@zeus/ai-runtime':
+      '@astra/ai-runtime':
         specifier: workspace:*
         version: link:../ai-runtime
-      '@zeus/shared':
+      '@astra/shared':
         specifier: workspace:*
         version: link:../shared
 
@@ -314,16 +314,16 @@ importers:
       '@modelcontextprotocol/client':
         specifier: ^2.2.0
         version: 2.2.0
-      '@zeus/ai-runtime':
+      '@astra/ai-runtime':
         specifier: workspace:*
         version: link:../ai-runtime
-      '@zeus/git-core':
+      '@astra/git-core':
         specifier: workspace:*
         version: link:../git-core
-      '@zeus/shared':
+      '@astra/shared':
         specifier: workspace:*
         version: link:../shared
-      '@zeus/storage':
+      '@astra/storage':
         specifier: workspace:*
         version: link:../storage
       fastify:
@@ -341,7 +341,7 @@ importers:
 
   packages/storage:
     dependencies:
-      '@zeus/shared':
+      '@astra/shared':
         specifier: workspace:*
         version: link:../shared
 

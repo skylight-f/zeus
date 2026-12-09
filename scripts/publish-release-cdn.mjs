@@ -23,7 +23,7 @@ import {
 } from './release-script-utils.mjs';
 
 /** 各平台固定清单名同时用于不可变版本目录和可变更新目录。 */
-const manifestNames = { darwin: 'zeus-release-manifest.json', win32: 'zeus-release-manifest-win32.json' };
+const manifestNames = { darwin: 'astra-release-manifest.json', win32: 'astra-release-manifest-win32.json' };
 /** OSS 子进程异步执行，使不同对象的上传与核验可以重叠。 */
 const executeFile = promisify(execFile);
 /** 单条发布命令最多执行三十分钟，诊断日志与执行器共用这一时限。 */
@@ -40,9 +40,9 @@ const releaseUploadStallTimeoutMs = 4 * 60_000;
 /** CI 的非密钥配置必须指向官方域名和有效的 OSS 空间，不允许临时镜像替代官方来源。 */
 export function releaseCdnConfiguration(env = process.env) {
   /** Bucket 与地域仅参与官方 OSS 地址和已授权对象前缀的构造。 */
-  const bucket = env.ZEUS_OSS_BUCKET?.trim();
-  const region = env.ZEUS_OSS_REGION?.trim();
-  const baseUrl = env.ZEUS_DOWNLOAD_BASE_URL?.trim().replace(/\/$/u, '');
+  const bucket = env.ASTRA_OSS_BUCKET?.trim();
+  const region = env.ASTRA_OSS_REGION?.trim();
+  const baseUrl = env.ASTRA_DOWNLOAD_BASE_URL?.trim().replace(/\/$/u, '');
   if (!bucket || !/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/u.test(bucket) || !region || !/^[a-z]+(?:-[a-z0-9]+)+$/u.test(region) || baseUrl !== releaseCdnBaseUrl) throw new Error('OSS 发布配置缺失或不属于官方 CDN。');
   /** 上传角色和 OIDC 提供商必须属于同一账号，配置缺失时在公开发布前失败。 */
   const providerAccount = env.ALIYUN_OIDC_PROVIDER_ARN?.match(/^acs:ram::(\d+):oidc-provider\/[\w.-]+$/u)?.[1];
@@ -67,12 +67,12 @@ export async function publishReleaseCdn({ directory, configuration, version, sou
       ['darwin', 'arm64'],
       ['win32', 'x64'],
       ['win32', 'arm64'],
-    ].find(([platform, arch]) => artifactFileName === `Zeus-${version}${platform === 'win32' ? '-win32' : ''}-${arch}.${platform === 'win32' ? 'exe' : 'dmg'}`);
+    ].find(([platform, arch]) => artifactFileName === `Astra-${version}${platform === 'win32' ? '-win32' : ''}-${arch}.${platform === 'win32' ? 'exe' : 'dmg'}`);
     if (!target) throw new Error(`不属于固定候选的安装包：${artifactFileName}`);
-    targets = [{ platform: target[0], fileName: target[0] === 'win32' ? `zeus-release-manifest-win32-${target[1]}.json` : manifestNames.darwin, architectures: [target[1]] }];
+    targets = [{ platform: target[0], fileName: target[0] === 'win32' ? `astra-release-manifest-win32-${target[1]}.json` : manifestNames.darwin, architectures: [target[1]] }];
   }
   /** 临时目录只保存本次清单和小型回读文件，不保存凭据。 */
-  const temporary = await mkdtemp(join(tmpdir(), 'zeus-cdn-'));
+  const temporary = await mkdtemp(join(tmpdir(), 'astra-cdn-'));
   try {
     /** 平台清单和各安装包独立校验；任何失败均先等待其他操作结束。 */
     const files = (
@@ -81,7 +81,7 @@ export async function publishReleaseCdn({ directory, configuration, version, sou
           /** GitHub 清单保持原样，CDN 清单在临时目录生成。 */
           const manifest = JSON.parse(await readFile(join(directory, fileName), 'utf8'));
           if (
-            manifest.app !== 'Zeus' ||
+            manifest.app !== 'Astra' ||
             manifest.repository !== 'imchenway/zeus' ||
             manifest.channel !== 'stable' ||
             manifest.schemaVersion !== 1 ||
@@ -96,7 +96,7 @@ export async function publishReleaseCdn({ directory, configuration, version, sou
           const artifacts = await waitForReleaseOperations(
             architectures.map(async (arch) => {
               /** 名称严格由候选版本、平台和架构产生，不能将其他本地文件上传到 OSS。 */
-              const expectedName = `Zeus-${version}${currentPlatform === 'win32' ? '-win32' : ''}-${arch}.${currentPlatform === 'win32' ? 'exe' : 'dmg'}`;
+              const expectedName = `Astra-${version}${currentPlatform === 'win32' ? '-win32' : ''}-${arch}.${currentPlatform === 'win32' ? 'exe' : 'dmg'}`;
               const artifact = manifest.artifacts.find((entry) => entry.arch === arch);
               if (
                 !artifact ||
@@ -112,14 +112,14 @@ export async function publishReleaseCdn({ directory, configuration, version, sou
               const [information, digest] = await Promise.all([stat(path), sha256File(path)]);
               const size = information.size;
               if (!Number.isSafeInteger(artifact.sizeBytes) || artifact.sizeBytes !== size || size <= 0 || size > 2 * 1024 ** 3 || digest !== artifact.sha256) throw new Error(`OSS 安装包大小或 SHA-256 不符：${expectedName}`);
-              return { path, fileName: expectedName, sha256: artifact.sha256, size, key: `zeus/releases/${version}/${expectedName}`, contentType: 'application/octet-stream' };
+              return { path, fileName: expectedName, sha256: artifact.sha256, size, key: `astra/releases/${version}/${expectedName}`, contentType: 'application/octet-stream' };
             }),
           );
           if (artifactFileName !== undefined) return artifacts;
           /** 保留原始发布时间及字段顺序，使同候选重跑产生相同清单字节。 */
           const path = join(temporary, fileName);
           await writeFile(path, `${JSON.stringify(cdnReleaseManifest(manifest), null, 2)}\n`, { mode: 0o600 });
-          return [...artifacts, { path, fileName, sha256: await sha256File(path), size: (await stat(path)).size, key: `zeus/releases/${version}/${fileName}`, contentType: 'application/json', platform: currentPlatform, manifest }];
+          return [...artifacts, { path, fileName, sha256: await sha256File(path), size: (await stat(path)).size, key: `astra/releases/${version}/${fileName}`, contentType: 'application/json', platform: currentPlatform, manifest }];
         }),
       )
     ).flat();
@@ -159,7 +159,7 @@ export async function publishReleaseCdn({ directory, configuration, version, sou
         .filter((entry) => entry.platform)
         .map(async (file) => {
           /** 指针写入由两个工作流共同的 publish 并发组串行保护。 */
-          const key = `zeus/updates/${file.fileName}`;
+          const key = `astra/updates/${file.fileName}`;
           const previous = await headObject(key);
           /** 同版重跑仍修补安装包入口，不重复覆盖已经核对的稳定清单。 */
           let sameVersion = false;
@@ -170,7 +170,7 @@ export async function publishReleaseCdn({ directory, configuration, version, sou
             await runOssutil(['cp', objectUrl(key), previousPath, '--force']);
             const manifest = JSON.parse(await readFile(previousPath, 'utf8'));
             if (
-              manifest.app !== 'Zeus' ||
+              manifest.app !== 'Astra' ||
               manifest.repository !== 'imchenway/zeus' ||
               manifest.channel !== 'stable' ||
               manifest.schemaVersion !== 1 ||
@@ -190,7 +190,7 @@ export async function publishReleaseCdn({ directory, configuration, version, sou
           await waitForReleaseOperations(
             file.manifest.artifacts.map(async (artifact) => {
               const installer = files.find((entry) => entry.fileName === artifact.fileName);
-              const downloadKey = `zeus/updates/${stableReleaseArtifactFileName(version, artifact.fileName)}`;
+              const downloadKey = `astra/updates/${stableReleaseArtifactFileName(version, artifact.fileName)}`;
               /** 同版完整对象直接复用；缺失、旧版本或缓存属性不符时才重新复制。 */
               let headers = await headObject(downloadKey);
               if (!storedFileMatches(installer, headers) || headers['cache-control'] !== releaseCdnStableCacheControl || headers['content-disposition'] !== `attachment; filename="${installer.fileName}"`) {
@@ -245,9 +245,9 @@ export async function publishReleaseCdn({ directory, configuration, version, sou
     return execute('ossutil', commandArgs, uploadInstaller);
   }
 
-  /** 所有操作只能落在已授权的 zeus 对象前缀内。 */
+  /** 所有操作只能落在已授权的 astra 对象前缀内。 */
   function objectUrl(key) {
-    if (!key.startsWith('zeus/') || key.includes('..')) throw new Error('OSS 对象路径越界。');
+    if (!key.startsWith('astra/') || key.includes('..')) throw new Error('OSS 对象路径越界。');
     return `oss://${configuration.bucket}/${key}`;
   }
 

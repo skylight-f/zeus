@@ -1,10 +1,10 @@
 {
-  "name": "@zeus/browser-translation",
+  "name": "@astra/browser-translation",
   "version": "0.4.4",
   "private": true,
   "type": "module",
   "license": "GPL-3.0-only",
-  "description": "KISS Translator page runtime with Zeus translation and annotation ports",
+  "description": "KISS Translator page runtime with Astra translation and annotation ports",
   "exports": {
     ".": {
       "types": "./src/index.d.ts",

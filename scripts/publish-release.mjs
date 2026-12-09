@@ -2,7 +2,7 @@
 import { distributionAppName, distributionArtifactPrefix } from './desktop-distribution.mjs';
 import { releaseTag, assertDistributionVersions } from './desktop-distribution.mjs';
 /* global console, process */
-import { zeusDistribution } from './desktop-distribution.mjs';
+import { astraDistribution } from './desktop-distribution.mjs';
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -25,8 +25,8 @@ import {
 
 /** 从当前脚本位置固定源码和本地证据的根目录。 */
 const repositoryRoot = resolve(import.meta.dirname, '..');
-const repository = zeusDistribution.repository;
-const homebrewRepository = zeusDistribution.homebrewRepository;
+const repository = astraDistribution.repository;
+const homebrewRepository = astraDistribution.homebrewRepository;
 
 // 直接运行才进入发布编排；导入回验函数不会触发远端写入。
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -71,7 +71,7 @@ async function main() {
   const preflight = collectPreflight({ releaseVersion, tag, requireAppleDistribution, localGateSummaryPath });
   const planPath = join(outputDirectory, `${distributionArtifactPrefix}-${releaseVersion}-publish-${applyRemote ? 'execution' : 'plan'}.md`);
   writeFileSync(planPath, buildPlan(preflight, { releaseVersion, tag, applyRemote, requireAppleDistribution, waitForCompletion }), { mode: 0o600 });
-  console.log(`ZEUS_ARTIFACT_FILE=${planPath}`);
+  console.log(`ASTRA_ARTIFACT_FILE=${planPath}`);
 
   if (!applyRemote) {
     console.log(`公开发布计划：${planPath}`);
@@ -121,7 +121,7 @@ async function main() {
     const resultPath = join(outputDirectory, `${distributionArtifactPrefix}-${releaseVersion}-publish-dispatched.md`);
     writeFileSync(resultPath, buildDispatchedResult({ releaseVersion, tag, headSha: preflight.headSha, workflowRun }), { mode: 0o600 });
     console.log(`Release Workflow 已触发：${workflowRun.url}`);
-    console.log(`ZEUS_ARTIFACT_FILE=${resultPath}`);
+    console.log(`ASTRA_ARTIFACT_FILE=${resultPath}`);
     return;
   }
 
@@ -142,7 +142,7 @@ function writePublishResult(verification, outputDirectory) {
   writeFileSync(resultPath, buildPublishResult(verification), { mode: 0o600 });
   console.log(`公开发布与${verification.deepVerified ? '完整 DMG' : '轻量资产'}对账通过：${resultPath}`);
   for (const path of [resultPath, verification.releaseNotesSnapshotPath, verification.manifestSnapshotPath, verification.caskSnapshotPath]) {
-    console.log(`ZEUS_ARTIFACT_FILE=${path}`);
+    console.log(`ASTRA_ARTIFACT_FILE=${path}`);
   }
 }
 
@@ -153,7 +153,7 @@ function collectPreflight(input) {
   const branch = git(['branch', '--show-current']) || '(detached HEAD)';
   const worktreeStatus = git(['status', '--short']);
   const originUrl = git(['remote', 'get-url', 'origin']);
-  const remoteMainSha = resolveRemoteReference(`refs/heads/${zeusDistribution.releaseBranch}`);
+  const remoteMainSha = resolveRemoteReference(`refs/heads/${astraDistribution.releaseBranch}`);
   const localTagSha = resolveLocalTagSha(input.tag);
   const remoteTagSha = resolveRemoteTagSha(input.tag);
   const ghAuth = captureRemoteRead('检查 GitHub CLI 登录状态', 'gh', ['auth', 'status', '--hostname', 'github.com'], { allowFailure: true });
@@ -165,7 +165,7 @@ function collectPreflight(input) {
   const releaseNotesPath = join(repositoryRoot, 'releases', `${input.tag}.md`);
   let distributionVersion = null;
 
-  if (branch !== zeusDistribution.releaseBranch) blockers.push(`当前分支必须是配置的发行分支，实际为 ${branch}`);
+  if (branch !== astraDistribution.releaseBranch) blockers.push(`当前分支必须是配置的发行分支，实际为 ${branch}`);
   if (worktreeStatus) blockers.push('工作区必须干净');
   if (!isExpectedOrigin(originUrl)) blockers.push(`origin 不是 ${repository}：${originUrl}`);
   if (!remoteMainSha) blockers.push('无法读取 origin 的发行分支远程提交');
@@ -199,7 +199,7 @@ function collectPreflight(input) {
   if (secretsRead.error) {
     blockers.push(`无法读取 GitHub Actions Secrets：${secretsRead.error}`);
   } else {
-    if (zeusDistribution.homebrewEnabled && !secretNames.has('HOMEBREW_TAP_TOKEN')) blockers.push('GitHub Actions 缺少 HOMEBREW_TAP_TOKEN');
+    if (astraDistribution.homebrewEnabled && !secretNames.has('HOMEBREW_TAP_TOKEN')) blockers.push('GitHub Actions 缺少 HOMEBREW_TAP_TOKEN');
     if (input.requireAppleDistribution) {
       for (const name of ['MACOS_CERTIFICATE', 'MACOS_CERTIFICATE_PASSWORD']) {
         if (!secretNames.has(name)) blockers.push(`严格 Apple 分发缺少 ${name}`);
@@ -313,7 +313,7 @@ export async function verifyPublishedRelease(input) {
   if (actualNotes !== expectedNotes) throw new Error('GitHub Release notes 与标签候选的仓库 Release notes 不一致。');
 
   const expectedDmgName = `${distributionArtifactPrefix}-${input.releaseVersion}-arm64.dmg`;
-  const expectedAssets = new Set([expectedDmgName, 'zeus-release-manifest.json']);
+  const expectedAssets = new Set([expectedDmgName, 'astra-release-manifest.json']);
   const actualAssets = input.release.data.assets ?? [];
   const actualAssetNames = new Set(actualAssets.map((asset) => asset.name));
   if (actualAssetNames.size !== expectedAssets.size || [...expectedAssets].some((name) => !actualAssetNames.has(name))) {
@@ -321,7 +321,7 @@ export async function verifyPublishedRelease(input) {
   }
 
   const dmgAsset = actualAssets.find((asset) => asset.name === expectedDmgName);
-  const manifestAsset = actualAssets.find((asset) => asset.name === 'zeus-release-manifest.json');
+  const manifestAsset = actualAssets.find((asset) => asset.name === 'astra-release-manifest.json');
   if (!/^sha256:[a-f0-9]{64}$/u.test(dmgAsset?.digest ?? '') || !Number.isInteger(dmgAsset?.size) || dmgAsset.size <= 0) {
     throw new Error('GitHub DMG 资产缺少可信的服务端 SHA-256 或字节数。');
   }
@@ -329,17 +329,17 @@ export async function verifyPublishedRelease(input) {
     throw new Error('GitHub manifest 资产缺少可信的服务端 SHA-256 或字节数。');
   }
 
-  const downloadDirectory = mkdtempSync(join(tmpdir(), `zeus-release-public-${input.releaseVersion}-`));
+  const downloadDirectory = mkdtempSync(join(tmpdir(), `astra-release-public-${input.releaseVersion}-`));
   try {
-    downloadReleaseAsset(input.tag, 'zeus-release-manifest.json', downloadDirectory, publicVerificationReadOptions(input));
-    const manifestPath = join(downloadDirectory, 'zeus-release-manifest.json');
+    downloadReleaseAsset(input.tag, 'astra-release-manifest.json', downloadDirectory, publicVerificationReadOptions(input));
+    const manifestPath = join(downloadDirectory, 'astra-release-manifest.json');
     const manifestSha256 = await sha256File(manifestPath);
     const manifestSize = statSync(manifestPath).size;
     if (manifestAsset.size !== manifestSize || manifestAsset.digest !== `sha256:${manifestSha256}`) {
       throw new Error('GitHub manifest 资产元数据与下载文件不一致。');
     }
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
-    if (manifest.distributionId !== zeusDistribution.id || manifest.repository !== repository || manifest.sourceCommit !== input.headSha || manifest.channel !== zeusDistribution.channel)
+    if (manifest.distributionId !== astraDistribution.id || manifest.repository !== repository || manifest.sourceCommit !== input.headSha || manifest.channel !== astraDistribution.channel)
       throw new Error('公开清单不属于当前发行版或候选提交。');
     const manifestArtifact = manifest.artifacts?.find((artifact) => artifact.arch === 'arm64' && artifact.kind === 'dmg' && artifact.fileName === expectedDmgName);
     if (manifest.version !== input.releaseVersion || manifest.channel !== 'stable' || !manifestArtifact) {
@@ -365,11 +365,11 @@ export async function verifyPublishedRelease(input) {
       }
     }
 
-    const cask = zeusDistribution.homebrewEnabled
-      ? gh(['api', '-H', 'Accept: application/vnd.github.raw+json', `repos/${homebrewRepository}/contents/Casks/${zeusDistribution.cask}.rb?ref=main`], publicVerificationReadOptions(input))
+    const cask = astraDistribution.homebrewEnabled
+      ? gh(['api', '-H', 'Accept: application/vnd.github.raw+json', `repos/${homebrewRepository}/contents/Casks/${astraDistribution.cask}.rb?ref=main`], publicVerificationReadOptions(input))
       : '# 当前发行版未启用 Homebrew Tap\n';
     for (const expected of [`version "${input.releaseVersion}"`, `sha256 "${dmgSha256}"`, 'depends_on arch: :arm64']) {
-      if (zeusDistribution.homebrewEnabled && !cask.includes(expected)) throw new Error(`Homebrew Tap Cask 与公开 DMG 不一致，缺少：${expected}`);
+      if (astraDistribution.homebrewEnabled && !cask.includes(expected)) throw new Error(`Homebrew Tap Cask 与公开 DMG 不一致，缺少：${expected}`);
     }
 
     const releaseNotesSnapshotPath = join(input.outputDirectory, `${input.tag}-release-notes.md`);
@@ -415,7 +415,7 @@ function buildPublishResult(input) {
     `- DMG：${input.dmgName}，${input.dmgSize} 字节，SHA-256 ${input.dmgSha256}`,
     `- manifest：${input.manifestSize} 字节，SHA-256 ${input.manifestSha256}`,
     `- Release notes SHA-256：${input.releaseNotesSha256}`,
-    zeusDistribution.homebrewEnabled ? `- Homebrew Cask SHA-256：${input.caskSha256}` : '- Homebrew：当前发行版未启用',
+    astraDistribution.homebrewEnabled ? `- Homebrew Cask SHA-256：${input.caskSha256}` : '- Homebrew：当前发行版未启用',
     `- Developer ID 签名：${input.signed ? '是' : '否'}`,
     `- Apple 公证：${input.notarized ? '是' : '否'}`,
     input.deepVerified ? '- 公开 DMG 已回下载并通过 `hdiutil verify`。' : '- 默认快速模式未回下载完整 DMG；正式 DMG 已在上传前通过 `hdiutil verify`。',
@@ -444,7 +444,7 @@ function validateLocalGateSummary(path, version, headSha) {
 
 function findSuccessfulCiRun(headSha) {
   const result = ghJson(
-    ['run', 'list', '--repo', repository, '--workflow', 'CI', '--branch', zeusDistribution.releaseBranch, '--commit', headSha, '--limit', '20', '--json', 'databaseId,status,conclusion,event,headSha,url,createdAt,workflowName'],
+    ['run', 'list', '--repo', repository, '--workflow', 'CI', '--branch', astraDistribution.releaseBranch, '--commit', headSha, '--limit', '20', '--json', 'databaseId,status,conclusion,event,headSha,url,createdAt,workflowName'],
     true,
   );
   if (!result.ok || !Array.isArray(result.value)) return null;
@@ -542,7 +542,7 @@ function dispatchReleaseWorkflow(tag, commitSha, requireAppleDistribution) {
     '--repo',
     repository,
     '--ref',
-    zeusDistribution.releaseBranch,
+    astraDistribution.releaseBranch,
     '--field',
     `commit_sha=${commitSha}`,
     '--field',
@@ -788,9 +788,9 @@ function isExpectedOrigin(url) {
 }
 
 function resolveOutputDirectory(version) {
-  const commandRunDirectory = process.env.ZEUS_COMMAND_RUN_DIR?.trim();
+  const commandRunDirectory = process.env.ASTRA_COMMAND_RUN_DIR?.trim();
   if (commandRunDirectory) return resolve(commandRunDirectory);
-  return mkdtempSync(join(tmpdir(), `zeus-release-publish-${version}-`));
+  return mkdtempSync(join(tmpdir(), `astra-release-publish-${version}-`));
 }
 
 function git(args) {

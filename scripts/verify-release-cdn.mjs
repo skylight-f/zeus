@@ -18,17 +18,17 @@ import { publishReleaseCdn, releaseCdnConfiguration } from './publish-release-cd
 import { cdnReleaseManifest, releaseCdnBaseUrl, renderCdnReleaseNotes, sha256Text, verifyPublicCdnDownload, verifyPublicCdnManifest } from './release-script-utils.mjs';
 
 /** 所有制品、网络和 OSS 操作均隔离在临时目录及内存，不连接真实发布服务。 */
-const directory = await mkdtemp(join(tmpdir(), 'zeus-release-cdn-check-'));
+const directory = await mkdtemp(join(tmpdir(), 'astra-release-cdn-check-'));
 /** 固定候选身份用于检测跨版本、跨提交的清单混用。 */
 const version = '1.2.3';
 const sourceCommit = 'a'.repeat(40);
 /** 与阿里云分支信任及目录约束同形的非敏感配置。 */
 const configuration = releaseCdnConfiguration({
   ALIYUN_OIDC_PROVIDER_ARN: 'acs:ram::1234567890123456:oidc-provider/github-actions',
-  ALIYUN_ROLE_ARN: 'acs:ram::1234567890123456:role/zeus-release-uploader',
-  ZEUS_OSS_BUCKET: 'imchenway-zeus',
-  ZEUS_OSS_REGION: 'cn-hangzhou',
-  ZEUS_DOWNLOAD_BASE_URL: releaseCdnBaseUrl,
+  ALIYUN_ROLE_ARN: 'acs:ram::1234567890123456:role/astra-release-uploader',
+  ASTRA_OSS_BUCKET: 'imchenway-astra',
+  ASTRA_OSS_REGION: 'cn-hangzhou',
+  ASTRA_DOWNLOAD_BASE_URL: releaseCdnBaseUrl,
 });
 
 /** 使用真实文件字节计算摘要，便于检测完整性错误而不依赖字符串匹配源码。 */
@@ -47,7 +47,7 @@ async function prepareCandidate(candidateVersion = version) {
   for (const platform of ['darwin', 'win32']) {
     const artifacts = [];
     for (const arch of platform === 'win32' ? ['x64', 'arm64'] : ['arm64']) {
-      const fileName = `Zeus-${candidateVersion}${platform === 'win32' ? '-win32' : ''}-${arch}.${platform === 'win32' ? 'exe' : 'dmg'}`;
+      const fileName = `Astra-${candidateVersion}${platform === 'win32' ? '-win32' : ''}-${arch}.${platform === 'win32' ? 'exe' : 'dmg'}`;
       const bytes = Buffer.from(`isolated-release-${candidateVersion}-${platform}-${arch}`);
       await writeFile(join(directory, fileName), bytes);
       artifacts.push({
@@ -61,7 +61,7 @@ async function prepareCandidate(candidateVersion = version) {
       });
     }
     const manifest = JSON.parse(renderReleaseManifest({ version: candidateVersion, platform, sourceCommit, artifacts, publishedAt: '2026-11-11T00:00:00.000Z', signed: false, notarized: false }));
-    await writeFile(join(directory, platform === 'win32' ? 'zeus-release-manifest-win32.json' : 'zeus-release-manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+    await writeFile(join(directory, platform === 'win32' ? 'astra-release-manifest-win32.json' : 'astra-release-manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
     manifests[platform] = manifest;
   }
   return manifests;
@@ -137,12 +137,12 @@ try {
   /** 两处独立运行边界必须使用同一官方地址。 */
   assert.equal(releaseDownloadBaseUrl, releaseCdnBaseUrl);
   assert.throws(() => releaseCdnConfiguration({}), /配置缺失/u);
-  assert.equal(isTrustedReleaseResponseUrl(new URL(`${releaseCdnBaseUrl}/updates/zeus-release-manifest.json`)), true);
+  assert.equal(isTrustedReleaseResponseUrl(new URL(`${releaseCdnBaseUrl}/updates/astra-release-manifest.json`)), true);
   for (const url of [
-    'https://zeus-download.hyphatech.cn.evil.example/zeus/releases/a',
-    'https://user:secret@zeus-download.hyphatech.cn/zeus/updates/a',
-    'http://zeus-download.hyphatech.cn/zeus/updates/a',
-    'https://zeus-download.hyphatech.cn:8443/zeus/updates/a',
+    'https://zeus-download.hyphatech.cn.evil.example/astra/releases/a',
+    'https://user:secret@astra-download.hyphatech.cn/astra/updates/a',
+    'http://zeus-download.hyphatech.cn/astra/updates/a',
+    'https://zeus-download.hyphatech.cn:8443/astra/updates/a',
     'https://zeus-download.hyphatech.cn/private/a',
   ])
     assert.equal(isTrustedReleaseResponseUrl(new URL(url)), false);
@@ -328,19 +328,19 @@ try {
   const staged = await publishReleaseCdn(publication, distribution.execute, distribution.request);
   assert.equal(staged.files, 5);
   assert.equal(
-    distribution.writes.some((key) => key.startsWith('zeus/updates/')),
+    distribution.writes.some((key) => key.startsWith('astra/updates/')),
     false,
   );
-  await verifyPublicCdnManifest(manifest, 'zeus-release-manifest.json', distribution.request);
-  await assert.rejects(() => verifyPublicCdnManifest(manifest, 'zeus-release-manifest.json', distribution.request, true), /不可用/u);
+  await verifyPublicCdnManifest(manifest, 'astra-release-manifest.json', distribution.request);
+  await assert.rejects(() => verifyPublicCdnManifest(manifest, 'astra-release-manifest.json', distribution.request, true), /不可用/u);
   const activated = await publishReleaseCdn({ ...publication, activate: true }, distribution.execute, distribution.request);
   assert.deepEqual(activated.activated, ['darwin', 'win32']);
-  await verifyPublicCdnManifest(manifest, 'zeus-release-manifest.json', distribution.request, true);
+  await verifyPublicCdnManifest(manifest, 'astra-release-manifest.json', distribution.request, true);
   /** 三个固定入口必须返回对应平台制品，并保留实际版本文件名。 */
   for (const [platform, arch, key] of [
-    ['darwin', 'arm64', 'zeus/updates/Zeus-arm64.dmg'],
-    ['win32', 'x64', 'zeus/updates/Zeus-win32-x64.exe'],
-    ['win32', 'arm64', 'zeus/updates/Zeus-win32-arm64.exe'],
+    ['darwin', 'arm64', 'astra/updates/Astra-arm64.dmg'],
+    ['win32', 'x64', 'astra/updates/Astra-win32-x64.exe'],
+    ['win32', 'arm64', 'astra/updates/Astra-win32-arm64.exe'],
   ]) {
     const candidate = manifests[platform];
     const installer = candidate.artifacts.find((entry) => entry.arch === arch);
@@ -350,7 +350,7 @@ try {
     await verifyPublicCdnDownload(candidate, installer, distribution.request);
   }
   /** 同版重跑只修补缺失入口，完整的其他对象不能重复写入。 */
-  const repairKey = 'zeus/updates/Zeus-win32-arm64.exe';
+  const repairKey = 'astra/updates/Astra-win32-arm64.exe';
   distribution.objects.delete(repairKey);
   const beforeRepair = distribution.writes.length;
   await publishReleaseCdn({ ...publication, activate: true }, distribution.execute, distribution.request);
@@ -370,21 +370,21 @@ try {
   await publishReleaseCdn(publication, distribution.execute, distribution.request);
   await publishReleaseCdn({ ...publication, activate: true }, distribution.execute, distribution.request);
   assert.equal(distribution.writes.length, writes);
-  assert.equal(JSON.parse(await readFile(join(directory, 'zeus-release-manifest.json'), 'utf8')).artifacts[0].downloadUrl, artifact.downloadUrl);
+  assert.equal(JSON.parse(await readFile(join(directory, 'astra-release-manifest.json'), 'utf8')).artifacts[0].downloadUrl, artifact.downloadUrl);
   /** 旧版本补发不会覆盖已有较新的稳定指针。 */
   distribution.state.githubVersion = '1.10.0';
   assert.deepEqual((await publishReleaseCdn({ ...publication, activate: true }, distribution.execute, distribution.request)).activated, []);
   assert.equal(distribution.writes.length, writes);
   /** 任一安装包上传失败，两个现有稳定清单都保持原来的字节。 */
-  const previous = [...distribution.objects].filter(([key]) => key.startsWith('zeus/updates/')).map(([key, object]) => [key, digest(object.bytes)]);
+  const previous = [...distribution.objects].filter(([key]) => key.startsWith('astra/updates/')).map(([key, object]) => [key, digest(object.bytes)]);
   const nextManifests = await prepareCandidate('1.2.4');
-  distribution.state.failKey = 'zeus/releases/1.2.4/Zeus-1.2.4-win32-arm64.exe';
+  distribution.state.failKey = 'astra/releases/1.2.4/Astra-1.2.4-win32-arm64.exe';
   await assert.rejects(() => publishReleaseCdn({ ...publication, version: '1.2.4' }, distribution.execute, distribution.request), /upload interrupted/u);
   assert.deepEqual(
-    [...distribution.objects].filter(([key]) => key.startsWith('zeus/updates/')).map(([key, object]) => [key, digest(object.bytes)]),
+    [...distribution.objects].filter(([key]) => key.startsWith('astra/updates/')).map(([key, object]) => [key, digest(object.bytes)]),
     previous,
   );
-  await assert.rejects(() => verifyPublicCdnManifest(nextManifests.darwin, 'zeus-release-manifest.json', distribution.request, true), /候选不一致/u);
+  await assert.rejects(() => verifyPublicCdnManifest(nextManifests.darwin, 'astra-release-manifest.json', distribution.request, true), /候选不一致/u);
   /** 权限故障不能当作不存在后创建或覆盖对象。 */
   distribution.state.denyHead = true;
   const previousWrites = distribution.writes.length;
@@ -392,10 +392,10 @@ try {
   assert.equal(distribution.writes.length, previousWrites);
   distribution.state.denyHead = false;
   distribution.state.failKey = '';
-  distribution.state.corruptKey = 'zeus/releases/1.2.4/Zeus-1.2.4-arm64.dmg';
+  distribution.state.corruptKey = 'astra/releases/1.2.4/Astra-1.2.4-arm64.dmg';
   await assert.rejects(() => publishReleaseCdn({ ...publication, version: '1.2.4' }, distribution.execute, distribution.request), /已存制品与固定候选不一致/u);
   /** CDN 链接正文可重跑且不会改变说明的其他内容。 */
-  const notes = `# Zeus ${version} 更新内容\n\n原有发布说明\n`;
+  const notes = `# Astra ${version} 更新内容\n\n原有发布说明\n`;
   const rendered = renderCdnReleaseNotes(notes, version);
   assert.equal(renderCdnReleaseNotes(rendered, version), rendered);
   assert.equal(rendered.includes('原有发布说明'), true);
@@ -409,10 +409,10 @@ try {
     ...process.env,
     RELEASE_TAG: `v${version}`,
     ALIYUN_OIDC_PROVIDER_ARN: 'acs:ram::1234567890123456:oidc-provider/github-actions',
-    ALIYUN_ROLE_ARN: 'acs:ram::1234567890123456:role/zeus-release-uploader',
-    ZEUS_OSS_BUCKET: configuration.bucket,
-    ZEUS_OSS_REGION: configuration.region,
-    ZEUS_DOWNLOAD_BASE_URL: configuration.baseUrl,
+    ALIYUN_ROLE_ARN: 'acs:ram::1234567890123456:role/astra-release-uploader',
+    ASTRA_OSS_BUCKET: configuration.bucket,
+    ASTRA_OSS_REGION: configuration.region,
+    ASTRA_DOWNLOAD_BASE_URL: configuration.baseUrl,
   };
   await writeFile(candidateNotesPath, notes);
   assert.throws(() => execFileSync(process.execPath, [validationScript, 'validate'], { cwd: directory, env: validationEnvironment, stdio: 'pipe' }), /缺少完整 CDN 下载区块/u);

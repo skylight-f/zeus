@@ -1,6 +1,6 @@
 import { readPublicPricingPage } from './pricingPageReader.js';
-import type { BrowserAutomationPort, BrowserAutomationToolCall } from '@zeus/local-server';
-import { createBrowserAutomationFlow, remainingBrowserAutomationTime } from '@zeus/local-server';
+import type { BrowserAutomationPort, BrowserAutomationToolCall } from '@astra/local-server';
+import { createBrowserAutomationFlow, remainingBrowserAutomationTime } from '@astra/local-server';
 
 interface NativeAutomationHostOptions {
   browser: BrowserAutomationPort;
@@ -30,7 +30,7 @@ export function createNativeAutomationHost(options: NativeAutomationHostOptions)
       await options.beforeExternalBrowser?.();
       remainingBrowserAutomationTime(deadlineUnixMs);
       if (options.externalBrowser) return options.externalBrowser.invoke({ ...input, namespace: 'zeus_browser' });
-      return { contentItems: [{ type: 'inputText', text: `Zeus ${surface} 扩展宿主当前不可用。` }], success: false };
+      return { contentItems: [{ type: 'inputText', text: `Astra ${surface} 扩展宿主当前不可用。` }], success: false };
     }
     return options.browser.invoke({ ...input, namespace: 'zeus_browser' });
   });
@@ -48,7 +48,7 @@ export function createNativeAutomationHost(options: NativeAutomationHostOptions)
     async invoke(input: BrowserAutomationToolCall) {
       if (input.namespace === 'zeus_computer') return options.computer.invoke(input);
       if (input.namespace && input.namespace !== 'zeus_browser') {
-        return Promise.resolve({ contentItems: [{ type: 'inputText', text: `Zeus 原生自动化命名空间不存在：${input.namespace}` }], success: false });
+        return Promise.resolve({ contentItems: [{ type: 'inputText', text: `Astra 原生自动化命名空间不存在：${input.namespace}` }], success: false });
       }
       return invokeBrowser({ ...input, namespace: 'zeus_browser' });
     },

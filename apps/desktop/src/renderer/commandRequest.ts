@@ -1,4 +1,4 @@
-import { canonicalCommandInputJson, type CommandEnvelope, commandEnvelopeSchemaGeneration, parseCommandEnvelope, type CommandScopeKind } from '@zeus/shared';
+import { canonicalCommandInputJson, type CommandEnvelope, commandEnvelopeSchemaGeneration, parseCommandEnvelope, type CommandScopeKind } from '@astra/shared';
 import { durableConversationCommandEnvelope, forgetDurableConversationCommandEnvelope } from './features/conversations/durableCommandEnvelopeCache.js';
 
 /** 未得到确定结果的命令按业务输入保留身份，重试不能创建第二次写入。 */

@@ -11,7 +11,7 @@ import { createCodexAppServerManager } from '../packages/ai-runtime/src/codexApp
 import { isInteractiveShellSession } from '../packages/shared/src/terminalOutput.js';
 import { validateCommandDefinitionInput } from '../packages/shared/src/commands.js';
 import { CommandDefinitionRepository, CommandRunRepository, migrateCommandCenterSchema } from '../packages/storage/src/commands.js';
-import type { SqlValue, ZeusDatabasePort } from '../packages/storage/src/databasePort.js';
+import type { SqlValue, AstraDatabasePort } from '../packages/storage/src/databasePort.js';
 import { builtinWechatInvocation } from '../packages/local-server/src/builtinWechatCommands.js';
 
 /** 验证 Windows 环境覆盖不留下 Path/PATH 两份相互冲突的定义。 */
@@ -20,18 +20,21 @@ assert.equal(environment.PATH, 'new');
 assert.equal(Object.keys(environment).filter((key) => key.toUpperCase() === 'PATH').length, 1);
 assert.equal(normalizeProcessEnvironment({ Path: 'old', PATH: undefined }, 'win32').PATH, undefined);
 /** 未登记宿主字段包括未来新增字段，不能因名称变化泄露给命令；业务凭据只保留显式原环境。 */
-assert.deepEqual(businessProcessEnvironment({ ZEUS_TELEGRAM_BOT_TOKEN: 'fixture', zeus_execution_host_bootstrap_path: 'fixture', ZEUS_FUTURE_CONTROL_TOKEN: 'fixture', ZEUS_PROJECT_ROOT: 'project', OPENAI_API_KEY: 'fixture-provider' }), {
-  ZEUS_PROJECT_ROOT: 'project',
-  OPENAI_API_KEY: 'fixture-provider',
-});
-assert.match(codexInstallationCommand('C:\\Zeus 中文', 'win32'), /C:\\Zeus 中文\\bin/u);
+assert.deepEqual(
+  businessProcessEnvironment({ ASTRA_TELEGRAM_BOT_TOKEN: 'fixture', astra_execution_host_bootstrap_path: 'fixture', ASTRA_FUTURE_CONTROL_TOKEN: 'fixture', ASTRA_PROJECT_ROOT: 'project', OPENAI_API_KEY: 'fixture-provider' }),
+  {
+    ASTRA_PROJECT_ROOT: 'project',
+    OPENAI_API_KEY: 'fixture-provider',
+  },
+);
+assert.match(codexInstallationCommand('C:\\Astra 中文', 'win32'), /C:\\Astra 中文\\bin/u);
 assert.match(codexInstallationCommand(undefined, 'win32'), /install\.ps1/u);
 assert.match(codexInstallationCommand(undefined, 'darwin'), /install\.sh/u);
 assert.ok(isInteractiveShellSession({ command: 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', args: ['-NoLogo', '-NoExit'] }));
 assert.ok(isInteractiveShellSession({ command: 'C:\\Windows\\System32\\cmd.exe', args: ['/d', '/k'] }));
 assert.equal(isInteractiveShellSession({ command: 'powershell.exe', args: ['-Command', 'Remove-Item'] }), false);
 assert.equal(findExecutable(process.execPath), process.execPath);
-assert.throws(() => resolveExecutableInvocation('zeus-missing-executable-0098', []), /尚未启动/u);
+assert.throws(() => resolveExecutableInvocation('astra-missing-executable-0098', []), /尚未启动/u);
 if (process.platform !== 'win32') assert.throws(() => resolveCommandInvocation('powershell', 'Get-Date'), /Windows/u);
 assert.equal(builtinWechatInvocation('preview', 'win32').shell, 'powershell');
 assert.equal(builtinWechatInvocation('preview', 'darwin').shell, 'sh');
@@ -42,7 +45,7 @@ assert.ok(validateCommandDefinitionInput({ name: 'example', title: 'Example', co
 const sqlite = new DatabaseSync(':memory:');
 sqlite.exec('CREATE TABLE schema_migrations (migration_id TEXT PRIMARY KEY, description TEXT, checksum TEXT, applied_at TEXT)');
 /** 适配真实 SQLite 事务，不用对象假实现代替数据库约束。 */
-const database: ZeusDatabasePort = {
+const database: AstraDatabasePort = {
   /** 执行本次内存数据库的写入。 */
   execute(sql: string, values: SqlValue[] = []) {
     sqlite.prepare(sql).run(...values);
@@ -106,9 +109,13 @@ sqlite.close();
 const argumentsValue = ['空 格', 'a"b', '%PATH%', '!bang!', 'x&y', '$(echo unexpected)'];
 const child = spawnManagedProcess(
   process.execPath,
-  ['-e', 'if(process.env.ZEUS_TELEGRAM_BOT_TOKEN || process.env.ZEUS_EXECUTION_HOST_BOOTSTRAP_PATH || process.env.ZEUS_FUTURE_CONTROL_TOKEN) process.exit(23); process.stdout.write(JSON.stringify(process.argv.slice(1)))', ...argumentsValue],
+  [
+    '-e',
+    'if(process.env.ASTRA_TELEGRAM_BOT_TOKEN || process.env.ASTRA_EXECUTION_HOST_BOOTSTRAP_PATH || process.env.ASTRA_FUTURE_CONTROL_TOKEN) process.exit(23); process.stdout.write(JSON.stringify(process.argv.slice(1)))',
+    ...argumentsValue,
+  ],
   {
-    env: { ...process.env, ZEUS_TELEGRAM_BOT_TOKEN: 'fixture', ZEUS_EXECUTION_HOST_BOOTSTRAP_PATH: 'fixture', ZEUS_FUTURE_CONTROL_TOKEN: 'fixture' },
+    env: { ...process.env, ASTRA_TELEGRAM_BOT_TOKEN: 'fixture', ASTRA_EXECUTION_HOST_BOOTSTRAP_PATH: 'fixture', ASTRA_FUTURE_CONTROL_TOKEN: 'fixture' },
   },
 );
 let output = '';
@@ -122,15 +129,15 @@ assert.equal(exitCode, 0);
 assert.deepEqual(JSON.parse(output), argumentsValue);
 if (process.platform === 'win32') {
   /** 实机路径覆盖带空格和中文的 npm 式批处理 shim，结束后删除全部夹具。 */
-  const directory = mkdtempSync(join(tmpdir(), 'Zeus 中文 shim '));
+  const directory = mkdtempSync(join(tmpdir(), 'Astra 中文 shim '));
   try {
     writeFileSync(join(directory, 'argv.cjs'), 'process.stdout.write(JSON.stringify(process.argv.slice(2)))');
-    writeFileSync(join(directory, 'zeus-check.cmd'), `@"${process.execPath}" "%~dp0argv.cjs" %*\r\n`);
-    writeFileSync(join(directory, 'zeus-check'), '#!/bin/sh\nexit 1\n');
-    assert.equal(findExecutable('zeus-check', { ...process.env, PATH: directory, PATHEXT: '.COM;.EXE;.BAT;.CMD' }), join(directory, 'zeus-check.cmd'));
+    writeFileSync(join(directory, 'astra-check.cmd'), `@"${process.execPath}" "%~dp0argv.cjs" %*\r\n`);
+    writeFileSync(join(directory, 'astra-check'), '#!/bin/sh\nexit 1\n');
+    assert.equal(findExecutable('astra-check', { ...process.env, PATH: directory, PATHEXT: '.COM;.EXE;.BAT;.CMD' }), join(directory, 'astra-check.cmd'));
     /** 当前主机才验证真实 cmd、PowerShell 和原生 Job，其他平台不伪造这些证据。 */
     for (const invocation of [
-      resolveExecutableInvocation(join(directory, 'zeus-check.cmd'), argumentsValue),
+      resolveExecutableInvocation(join(directory, 'astra-check.cmd'), argumentsValue),
       resolveCommandInvocation('powershell', "[Console]::Write('中文 & % !')"),
       resolveCommandInvocation('cmd', 'echo Windows原生命令'),
     ]) {
@@ -141,7 +148,7 @@ if (process.platform === 'win32') {
       processHandle.stdin.end();
       assert.equal((await closed)[0], 0);
       const actual = Buffer.concat(stdout).toString('utf8');
-      if (invocation.windowsVerbatimArguments && invocation.args.join(' ').includes('zeus-check.cmd')) assert.deepEqual(JSON.parse(actual), argumentsValue);
+      if (invocation.windowsVerbatimArguments && invocation.args.join(' ').includes('astra-check.cmd')) assert.deepEqual(JSON.parse(actual), argumentsValue);
       else if (!invocation.windowsVerbatimArguments) assert.equal(actual, '中文 & % !');
       else assert.match(actual, /Windows/u);
     }
@@ -168,7 +175,7 @@ const manager = createCodexAppServerManager({
 });
 try {
   Object.defineProperty(process, 'platform', { ...platformDescriptor, value: 'win32' });
-  await assert.rejects(manager.ensureReady({ commandPath: process.execPath, remoteControl: true }), { code: 'ZEUS_CODEX_REMOTE_CONTROL_BOOTSTRAP_FAILED', message: '启动结果未知' });
+  await assert.rejects(manager.ensureReady({ commandPath: process.execPath, remoteControl: true }), { code: 'ASTRA_CODEX_REMOTE_CONTROL_BOOTSTRAP_FAILED', message: '启动结果未知' });
   assert.equal(bootstrapCalls, 1);
   assert.equal(scheduledRestarts, 0);
   await assert.rejects(manager.ensureReady({ commandPath: process.execPath, remoteControl: true }), /启动结果未知/u);

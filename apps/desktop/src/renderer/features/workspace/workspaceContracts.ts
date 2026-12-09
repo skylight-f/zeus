@@ -1,4 +1,4 @@
-import { type ThirdPartyTaskExtract } from '@zeus/shared';
+import { type ThirdPartyTaskExtract } from '@astra/shared';
 import type { NativeConversationAttachment, NativeConversationChoicesSnapshot, NativeProjectConversationChoicesSnapshot } from '../../session/sessionTypes.js';
 import { type TaskResourceAuthorizationResult, type TaskResourcePayload } from '../../task/taskAttachments.js';
 import {
@@ -56,8 +56,8 @@ import {
   type TelegramTestConnectionResult,
   type UpdateTaskRelationshipsRequest,
   type UpdateTaskRequest,
-  type ZeusRealtimeConnectionState,
-  type ZeusRealtimeEvent,
+  type AstraRealtimeConnectionState,
+  type AstraRealtimeEvent,
 } from '../../apiClient.js';
 import {
   type AppShellSettingsSavePayload,
@@ -81,7 +81,7 @@ export type WorkspacePageProps = {
   initialNativeConversationChoices?: NativeConversationChoicesSnapshot[];
   initialNativeProjectConversationChoices?: NativeProjectConversationChoicesSnapshot[];
   initialSelectedNativeConversationId?: string;
-  onSubscribeRealtimeEvents?: (onEvent: (event: ZeusRealtimeEvent) => void, onConnectionState: (state: ZeusRealtimeConnectionState) => void) => (() => void) | void;
+  onSubscribeRealtimeEvents?: (onEvent: (event: AstraRealtimeEvent) => void, onConnectionState: (state: AstraRealtimeConnectionState) => void) => (() => void) | void;
   onChooseProjectDirectory?: () => Promise<string | null>;
   onCreateCurrentProject?: (request: CreateProjectRequest) => Promise<WorkspaceSnapshot>;
   onLoadProjects?: (query?: string) => Promise<ProjectRecord[]>;

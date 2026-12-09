@@ -1,8 +1,8 @@
-import { filePreviewMime, filePreviewKind, filePreviewLimits, userFacingErrorCause } from '@zeus/shared';
+import { filePreviewMime, filePreviewKind, filePreviewLimits, userFacingErrorCause } from '@astra/shared';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { chmod, link, mkdir, open, readFile, realpath, stat, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
-import { createConversationAttachmentGrant, resolveConversationAttachmentGrant } from '@zeus/local-server/conversation-attachment-grant';
+import { createConversationAttachmentGrant, resolveConversationAttachmentGrant } from '@astra/local-server/conversation-attachment-grant';
 import {
   buildTaskAttachmentPreviewDataUrl,
   coerceTaskClipboardAttachmentBuffer,

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { modelRef } from '@zeus/ai-runtime';
-import type { ConversationRepository } from '@zeus/storage';
+import { modelRef } from '@astra/ai-runtime';
+import type { ConversationRepository } from '@astra/storage';
 import { isNativeApiRecord, nativeApiError, type createConversationApplicationOperations } from './conversationApplicationOperations.js';
 import type { ModelConnectionService } from './modelConnectionService.js';
 import type { AutomationSchedulerOptions } from './automationScheduler.js';
@@ -20,8 +20,8 @@ export function createAutomationConversationDispatch(options: {
     const digest = createHash('sha256').update(run.id).digest('hex').slice(0, 24);
     if (snapshot.conversationMode === 'original') {
       const originalConversation = snapshot.originalConversationId ? conversations.getById(snapshot.originalConversationId) : undefined;
-      if (!originalConversation || originalConversation.projectId !== project.id) throw nativeApiError('ZEUS_AUTOMATION_CONFIG_ORIGINAL_CONVERSATION_UNAVAILABLE', '原会话已不存在或不属于目标项目。');
-      if (originalConversation.archived) throw nativeApiError('ZEUS_AUTOMATION_DISPATCH_ORIGINAL_CONVERSATION_ARCHIVED', '原会话已归档，自动化不会自行恢复。');
+      if (!originalConversation || originalConversation.projectId !== project.id) throw nativeApiError('ASTRA_AUTOMATION_CONFIG_ORIGINAL_CONVERSATION_UNAVAILABLE', '原会话已不存在或不属于目标项目。');
+      if (originalConversation.archived) throw nativeApiError('ASTRA_AUTOMATION_DISPATCH_ORIGINAL_CONVERSATION_ARCHIVED', '原会话已归档，自动化不会自行恢复。');
       const response = await executeConversationDispatchMessage({
         params: { projectId: project.id, conversationId: originalConversation.id },
         body: {
@@ -43,7 +43,7 @@ export function createAutomationConversationDispatch(options: {
     const content = automationTurnPrompt(snapshot.prompt, projects);
     const connection = snapshot.modelSourceId === 'codex' ? undefined : modelConnections.listMetadata().find((candidate: { id: string }) => candidate.id === snapshot.modelSourceId);
     const configuredModel = connection?.models.find((candidate: { id: string }) => candidate.id === snapshot.modelId);
-    // 命中的是模型连接就走 Zeus 内核；只有 Codex 订阅来源才交给 app-server。
+    // 命中的是模型连接就走 Astra 内核；只有 Codex 订阅来源才交给 app-server。
     const runtimeKind = configuredModel ? 'pi' : 'codex';
     const result = await executeProjectConversationIdempotent(
       project,
@@ -83,7 +83,7 @@ export function createAutomationConversationDispatch(options: {
 /** 把服务端冻结的项目顺序写进本轮指令，模型不得再把项目拆成会话。 */
 function automationTurnPrompt(prompt: string, projects: Array<{ id: string; name: string; localPath: string }>): string {
   if (projects.length === 0) {
-    return ['你正在执行一次无项目自动化。本次触发只有一个会话和一个轮次。', '本次运行未选择任何用户项目。不要读取、修改或推断任何用户项目；仅在 Zeus 临时工作区内完成不依赖项目的工作。', '', '用户指令：', prompt].join('\n');
+    return ['你正在执行一次无项目自动化。本次触发只有一个会话和一个轮次。', '本次运行未选择任何用户项目。不要读取、修改或推断任何用户项目；仅在 Astra 临时工作区内完成不依赖项目的工作。', '', '用户指令：', prompt].join('\n');
   }
   /** 目标清单保留用户配置顺序，避免模型自行重排。 */
   const targets = projects.map((project, index) => `${index + 1}. ${project.name}\n   目录：${project.localPath}`).join('\n');
@@ -103,6 +103,6 @@ function readAcceptance(value: unknown): { conversationId: string; submissionId:
   const body: Record<string, unknown> = isNativeApiRecord(value) ? value : {};
   const conversation: Record<string, unknown> = isNativeApiRecord(body.conversation) ? body.conversation : {};
   const submission: Record<string, unknown> = isNativeApiRecord(body.submission) ? body.submission : {};
-  if (typeof conversation.id !== 'string' || typeof submission.id !== 'string') throw nativeApiError('ZEUS_AUTOMATION_ACCEPTANCE_INVALID', '自动化会话接收结果缺少持久身份。');
+  if (typeof conversation.id !== 'string' || typeof submission.id !== 'string') throw nativeApiError('ASTRA_AUTOMATION_ACCEPTANCE_INVALID', '自动化会话接收结果缺少持久身份。');
   return { conversationId: conversation.id, submissionId: submission.id };
 }

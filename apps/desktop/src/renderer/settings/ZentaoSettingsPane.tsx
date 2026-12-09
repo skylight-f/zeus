@@ -2,7 +2,7 @@ import { SettingsSaveStatus, type SettingsSaveState } from './useSettingsAutosav
 import { useEffect, useRef, useState } from 'react';
 import { EyeIcon } from '@phosphor-icons/react/dist/csr/Eye';
 import { EyeSlashIcon } from '@phosphor-icons/react/dist/csr/EyeSlash';
-import type { SaveZentaoInstanceRequest, ZentaoInstanceRecord, ZentaoInstanceVerifyResult } from '@zeus/shared';
+import type { SaveZentaoInstanceRequest, ZentaoInstanceRecord, ZentaoInstanceVerifyResult } from '@astra/shared';
 import type { DashboardClient } from '../apiClient.js';
 import { Button } from '../ui/Button.js';
 import { formatVisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
@@ -163,7 +163,7 @@ export function ZentaoSettingsPane(props: { language: 'zh-CN' | 'en-US'; client:
           ? zh
             ? '已通过禅道登录验证。'
             : 'ZenTao sign-in verified.'
-          : formatVisibleApplicationError({ ...result, cause: result.cause ?? { code: `ZEUS_ZENTAO_${result.code.toUpperCase()}`, message: result.message } }, zh ? 'zh-CN' : 'en'),
+          : formatVisibleApplicationError({ ...result, cause: result.cause ?? { code: `ASTRA_ZENTAO_${result.code.toUpperCase()}`, message: result.message } }, zh ? 'zh-CN' : 'en'),
       );
     } catch (error) {
       setMessage(formatVisibleApplicationError(error, zh ? 'zh-CN' : 'en'));

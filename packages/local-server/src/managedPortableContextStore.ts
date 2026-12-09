@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { ArtifactRef, ArtifactStore, ConversationExecutionRepository } from '@zeus/storage';
+import type { ArtifactRef, ArtifactStore, ConversationExecutionRepository } from '@astra/storage';
 
 export const portableContextArtifactGeneration = '2026-08-21-portable-context-artifact-v1';
 

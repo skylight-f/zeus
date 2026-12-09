@@ -1,6 +1,6 @@
 import { BrowserWindow, session } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { readPricingDocument } from '@zeus/local-server';
+import { readPricingDocument } from '@astra/local-server';
 
 /** 动态价目使用一次性无凭据浏览器，所有联网仍经过固定公网地址的读取器。 */
 export async function readPublicPricingPage(input: { url: string }): Promise<string> {

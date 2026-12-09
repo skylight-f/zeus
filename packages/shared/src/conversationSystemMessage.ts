@@ -2,7 +2,7 @@ import type { ConversationTranscriptEnvelope } from './conversationTranscriptWir
 import { normalizePerformanceTraceIdentity } from './commandEnvelope.js';
 import { normalizeCommandDeliveryDiagnostic, type CommandDeliveryDiagnostic } from './commandDeliveryDiagnostic.js';
 
-/** Zeus 系统消息只描述产品行为，不属于模型输入或输出。 */
+/** Astra 系统消息只描述产品行为，不属于模型输入或输出。 */
 export interface ConversationSystemMessageInput {
   /** 客户端首次记录时生成；重连、草稿迁移和恢复沿用同一身份。 */
   id: string;
@@ -59,7 +59,7 @@ export function parseConversationSystemMessage(value: unknown): ConversationSyst
   ] as const) {
     if (typeof input[key] !== 'string' || !input[key].trim() || input[key].length > limit) throw new Error('系统消息内容或身份无效。');
   }
-  if (!/^zeus-system-[a-zA-Z0-9-]+$/.test(input.id as string)) throw new Error('系统消息身份无效。');
+  if (!/^astra-system-[a-zA-Z0-9-]+$/.test(input.id as string)) throw new Error('系统消息身份无效。');
   if (input.errorCode !== undefined && (typeof input.errorCode !== 'string' || !/^[A-Z][A-Z0-9_]{1,159}$/u.test(input.errorCode))) throw new Error('系统消息错误码无效。');
   if (input.traceId !== undefined && !normalizePerformanceTraceIdentity(input.traceId)) throw new Error('系统消息请求身份无效。');
   if (!['navigation', 'navigation_body', 'input_resource', 'message_send', 'conversation_start', 'model_capabilities', 'browser_close', 'input_validation'].includes(String(input.operation))) throw new Error('系统消息操作无效。');

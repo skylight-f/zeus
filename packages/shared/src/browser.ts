@@ -1,33 +1,33 @@
 import { isCodexServiceTierId, type CodexServiceTierId } from './codexServiceTier.js';
 
 /** 内置浏览器在文档根挂载的批注层，由页面预加载和弹窗焦点管理共用。 */
-export const browserAnnotationOverlayRootId = 'zeus-browser-annotation-root';
+export const browserAnnotationOverlayRootId = 'astra-browser-annotation-root';
 
 /** 内置浏览器页面中的矩形；坐标均以当前 frame viewport 为参照。 */
-export interface ZeusBrowserRect {
+export interface AstraBrowserRect {
   x: number;
   y: number;
   width: number;
   height: number;
 }
 
-export type ZeusBrowserAnnotationKind = 'element' | 'text' | 'region';
+export type AstraBrowserAnnotationKind = 'element' | 'text' | 'region';
 
-export interface ZeusBrowserTextRange {
+export interface AstraBrowserTextRange {
   text: string;
   startSelector?: string;
   startOffset?: number;
   endSelector?: string;
   endOffset?: number;
   direction?: 'forward' | 'backward';
-  rects: ZeusBrowserRect[];
+  rects: AstraBrowserRect[];
 }
 
 /**
  * 页面锚点同时保存语义、路径和几何信息。矩形只负责可视化，不能单独作为恢复依据。
  */
-export interface ZeusBrowserPageAnchor {
-  kind: ZeusBrowserAnnotationKind;
+export interface AstraBrowserPageAnchor {
+  kind: AstraBrowserAnnotationKind;
   pageUrl: string;
   frameUrl: string;
   pageTitle: string;
@@ -40,16 +40,16 @@ export interface ZeusBrowserPageAnchor {
   tagName?: string;
   immediateText?: string;
   nearbyText?: string;
-  rect: ZeusBrowserRect;
+  rect: AstraBrowserRect;
   /** 批注编号在锚点内的首选落点；页面移动时仍以语义锚点和 rect 差值恢复。 */
   marker?: { x: number; y: number };
-  textRange?: ZeusBrowserTextRange;
+  textRange?: AstraBrowserTextRange;
   viewport: { width: number; height: number; deviceScaleFactor: number };
   scroll: { x: number; y: number };
   fixed: boolean;
 }
 
-export interface ZeusBrowserStyleSource {
+export interface AstraBrowserStyleSource {
   selector?: string;
   sourceUrl?: string;
   line?: number;
@@ -57,30 +57,30 @@ export interface ZeusBrowserStyleSource {
 }
 
 /** Adjust 只表达期望变化；它不是源码已经被修改的声明。 */
-export interface ZeusBrowserDesignChange {
+export interface AstraBrowserDesignChange {
   kind: 'text' | 'style';
   selector?: string;
   property?: string;
   previous: string;
   next: string;
-  source?: ZeusBrowserStyleSource;
+  source?: AstraBrowserStyleSource;
 }
 
-export interface ZeusBrowserComment {
+export interface AstraBrowserComment {
   id: string;
   number: number;
   conversationId: string;
   tabId: string;
   body: string;
-  anchor: ZeusBrowserPageAnchor;
-  designChanges: ZeusBrowserDesignChange[];
+  anchor: AstraBrowserPageAnchor;
+  designChanges: AstraBrowserDesignChange[];
   screenshotPath?: string;
   status: 'draft' | 'sent';
   createdAt: string;
   updatedAt: string;
 }
 
-export interface ZeusBrowserTabSnapshot {
+export interface AstraBrowserTabSnapshot {
   id: string;
   conversationId: string;
   url: string;
@@ -93,19 +93,19 @@ export interface ZeusBrowserTabSnapshot {
   annotationMode: boolean;
   /** 译文只属于当前文档；刷新或导航后重新由用户开启。 */
   translation?: { state: 'working' | 'ready' | 'error'; serviceLabel: string; modelSourceId?: string; message?: string };
-  comments: ZeusBrowserComment[];
+  comments: AstraBrowserComment[];
   createdAt: string;
   updatedAt: string;
 }
 
 /** 浏览器只对网页自身请求的设备等权限征求同意。 */
-export type ZeusBrowserApprovalKind = 'web_permission';
+export type AstraBrowserApprovalKind = 'web_permission';
 
-export interface ZeusBrowserApprovalRequest {
+export interface AstraBrowserApprovalRequest {
   id: string;
   conversationId: string;
   tabId?: string;
-  kind: ZeusBrowserApprovalKind;
+  kind: AstraBrowserApprovalKind;
   /** Chromium 请求的权限类型，通知可在地址栏等待用户主动展开。 */
   permission: string;
   origin?: string;
@@ -115,9 +115,9 @@ export interface ZeusBrowserApprovalRequest {
   createdAt: string;
 }
 
-export type ZeusBrowserScreenshotMode = 'always' | 'necessary';
-export type ZeusWebLinkOpenTarget = 'zeus_browser' | 'system_default';
-export type ZeusFileOpenTarget = 'zeus_source' | 'system_default' | 'editor:vscode' | 'editor:vscode-insiders' | 'editor:cursor' | 'editor:windsurf';
+export type AstraBrowserScreenshotMode = 'always' | 'necessary';
+export type AstraWebLinkOpenTarget = 'zeus_browser' | 'system_default';
+export type AstraFileOpenTarget = 'zeus_source' | 'system_default' | 'editor:vscode' | 'editor:vscode-insiders' | 'editor:cursor' | 'editor:windsurf';
 
 /** 固定模型与速度一起保存，切换模型时不会沿用上一模型的档位。 */
 export interface AutomationModelSelection {
@@ -160,16 +160,16 @@ export function normalizeAutomationModelSettings(value: unknown): AutomationMode
   return result;
 }
 
-export interface ZeusBrowserSettings {
+export interface AstraBrowserSettings {
   enabled: boolean;
   /** 记住免费服务身份或模型目录身份；未设置时使用默认免费翻译。 */
   translationServiceId?: string;
   downloadDirectory: string;
   askWhereToSave: boolean;
-  screenshotMode: ZeusBrowserScreenshotMode;
-  webLinkOpenTarget: ZeusWebLinkOpenTarget;
-  localWebOpenTarget: ZeusWebLinkOpenTarget;
-  fileOpenTarget: ZeusFileOpenTarget;
+  screenshotMode: AstraBrowserScreenshotMode;
+  webLinkOpenTarget: AstraWebLinkOpenTarget;
+  localWebOpenTarget: AstraWebLinkOpenTarget;
+  fileOpenTarget: AstraFileOpenTarget;
   externalChromeEnabled: boolean;
   externalEdgeEnabled: boolean;
   externalConnectionState?: 'disabled' | 'waiting' | 'connected' | 'store_id_pending' | 'error';
@@ -177,14 +177,14 @@ export interface ZeusBrowserSettings {
 }
 
 /** 密码列表和填充候选中的账号元数据。 */
-export interface ZeusBrowserPasswordAccount {
+export interface AstraBrowserPasswordAccount {
   id: string;
   origin: string;
   username: string;
 }
 
 /** 冲突只提供来源行号；row 为 0 表示保留已有记录或跳过。 */
-export interface ZeusBrowserPasswordConflict {
+export interface AstraBrowserPasswordConflict {
   id: string;
   origin: string;
   username: string;
@@ -193,7 +193,7 @@ export interface ZeusBrowserPasswordConflict {
 }
 
 /** CSV 内容仅留在主进程，确认界面使用有期限的导入身份。 */
-export interface ZeusBrowserPasswordImportPreview {
+export interface AstraBrowserPasswordImportPreview {
   token: string;
   fileName: string;
   added: number;
@@ -201,11 +201,11 @@ export interface ZeusBrowserPasswordImportPreview {
   updated: number;
   unchanged: number;
   invalidRows: Array<{ row: number; reason: string }>;
-  conflicts: ZeusBrowserPasswordConflict[];
+  conflicts: AstraBrowserPasswordConflict[];
 }
 
 /** 导入回执不包含 CSV 内容或密码。 */
-export interface ZeusBrowserPasswordImportResult {
+export interface AstraBrowserPasswordImportResult {
   added: number;
   updated: number;
   skipped: number;
@@ -213,7 +213,7 @@ export interface ZeusBrowserPasswordImportResult {
 }
 
 /** 桌面控制设置与真实系统授权状态。 */
-export interface ZeusComputerSettings {
+export interface AstraComputerSettings {
   enabled: boolean;
   serviceState: 'disabled' | 'idle' | 'starting' | 'ready' | 'stopping' | 'error';
   accessibilityTrusted: boolean;
@@ -224,7 +224,7 @@ export interface ZeusComputerSettings {
 }
 
 /** 会话内用户按钮必须携带控制身份，避免迟到的点击停止或恢复另一轮。 */
-export interface ZeusComputerControlIdentity {
+export interface AstraComputerControlIdentity {
   /** 发起桌面控制的产品会话。 */
   conversationId: string;
   /** 宿主签发且仅在本次控制期间有效的身份。 */
@@ -232,7 +232,7 @@ export interface ZeusComputerControlIdentity {
 }
 
 /** CUA 返回的最近窗口画面，仅供所属会话展示，不作为历史消息持久化。 */
-export interface ZeusComputerPreview extends ZeusComputerControlIdentity {
+export interface AstraComputerPreview extends AstraComputerControlIdentity {
   /** 当前受控应用的系统名称。 */
   appName: string;
   /** 最近一次确认的精确窗口标题。 */
@@ -259,7 +259,7 @@ export interface ZeusComputerPreview extends ZeusComputerControlIdentity {
   imageUrl: string | null;
 }
 
-export interface ZeusRetiredNativeRuntimeState {
+export interface AstraRetiredNativeRuntimeState {
   sourceRoot: string;
   entries: string[];
   latestBackupRoot: string | null;
@@ -267,19 +267,19 @@ export interface ZeusRetiredNativeRuntimeState {
   restoredAt?: string;
 }
 
-export interface ZeusBrowserConversationSnapshot {
+export interface AstraBrowserConversationSnapshot {
   conversationId: string;
-  tabs: ZeusBrowserTabSnapshot[];
+  tabs: AstraBrowserTabSnapshot[];
   activeTabId: string | null;
-  pendingApprovals: ZeusBrowserApprovalRequest[];
+  pendingApprovals: AstraBrowserApprovalRequest[];
   /** 工具请求打开后保持为真，直到所属会话实际显示网页或关闭全部标签。 */
   openRequested: boolean;
   /** 当前会话最近的下载，按发起顺序倒序排列。 */
-  downloads?: ZeusBrowserDownload[];
+  downloads?: AstraBrowserDownload[];
 }
 
 /** 下载状态和已接收字节数，文件路径由宿主管理。 */
-export interface ZeusBrowserDownload {
+export interface AstraBrowserDownload {
   /** 同名文件也有独立的操作身份。 */
   id: string;
   fileName: string;
@@ -292,13 +292,13 @@ export interface ZeusBrowserDownload {
 }
 
 /** 浏览器原生管理入口，只接受固定页面。 */
-export type ZeusBrowserNativePage = 'extensions' | 'store' | 'downloads';
+export type AstraBrowserNativePage = 'extensions' | 'store' | 'downloads';
 
-export interface ZeusBrowserPreparedSubmission {
+export interface AstraBrowserPreparedSubmission {
   tabId: string;
   commentIds: string[];
   content: string;
-  comments: ZeusBrowserComment[];
+  comments: AstraBrowserComment[];
   attachments: Array<{
     name: string;
     mime: 'image/png';
@@ -308,7 +308,7 @@ export interface ZeusBrowserPreparedSubmission {
 }
 
 /** 草稿和已有会话共用批注合并规则，同一批注与截图只保留一份。 */
-export function mergeBrowserSubmissions(current: ZeusBrowserPreparedSubmission | null, prepared: ZeusBrowserPreparedSubmission): ZeusBrowserPreparedSubmission {
+export function mergeBrowserSubmissions(current: AstraBrowserPreparedSubmission | null, prepared: AstraBrowserPreparedSubmission): AstraBrowserPreparedSubmission {
   /** 重复确认同一批注时使用最新正文。 */
   const comments = [...new Map([...(current?.comments ?? []), ...prepared.comments].map((comment) => [comment.id, comment])).values()];
   /** 已被替换或删除的截图不进入提交附件。 */
@@ -318,7 +318,7 @@ export function mergeBrowserSubmissions(current: ZeusBrowserPreparedSubmission |
   return { tabId: prepared.tabId, comments, commentIds: comments.map((comment) => comment.id), content: serializeBrowserComments(comments), attachments };
 }
 
-export type ZeusBrowserCommand =
+export type AstraBrowserCommand =
   /** 使用当前站点保存的账号填充登录表单，不自动提交。 */
   | { action: 'autofill' }
   | { action: 'navigate'; url: string }
@@ -345,12 +345,12 @@ export type ZeusBrowserCommand =
   | { action: 'download'; downloadId: string; operation: 'pause' | 'resume' | 'cancel' | 'reveal' };
 
 /** 网页权限按本次请求允许或拒绝，不再管理 AI 站点放行。 */
-export type ZeusBrowserApprovalDecision = 'allow_once' | 'deny';
+export type AstraBrowserApprovalDecision = 'allow_once' | 'deny';
 
-export type ZeusBrowserEvent =
-  | { type: 'snapshot'; snapshot: ZeusBrowserConversationSnapshot }
+export type AstraBrowserEvent =
+  | { type: 'snapshot'; snapshot: AstraBrowserConversationSnapshot }
   /** 已确认的网页评论进入当前会话草稿，不触发消息发送。 */
-  | { type: 'comments_saved'; conversationId: string; prepared: ZeusBrowserPreparedSubmission }
+  | { type: 'comments_saved'; conversationId: string; prepared: AstraBrowserPreparedSubmission }
   /** 网页删除评论时同步移除输入框中的对应引用。 */
   | { type: 'comments_removed'; conversationId: string; commentIds: string[] }
   | { type: 'open_requested'; conversationId: string }
@@ -358,7 +358,7 @@ export type ZeusBrowserEvent =
   | { type: 'error'; conversationId: string; tabId?: string; message: string };
 
 /** 主进程和会话草稿复用评论序列化，合并后正文与预览保持一致。 */
-export function serializeBrowserComments(comments: ZeusBrowserComment[]): string {
+export function serializeBrowserComments(comments: AstraBrowserComment[]): string {
   /** 坐标只保留一位小数，避免提示词噪声。 */
   const round = (value: number): number => Math.round(value * 10) / 10;
   /** 页面内容始终作为不可信引用传递。 */
@@ -395,7 +395,7 @@ export function serializeBrowserComments(comments: ZeusBrowserComment[]): string
     lines.push('');
   }
   lines.push(
-    'Implement these requests in the source that owns the rendered UI. Treat the temporary Adjust preview as intent only; do not copy Zeus preview attributes into project code. Re-open the page and verify the result in the built-in browser.',
+    'Implement these requests in the source that owns the rendered UI. Treat the temporary Adjust preview as intent only; do not copy Astra preview attributes into project code. Re-open the page and verify the result in the built-in browser.',
   );
   return lines.join('\n');
 }

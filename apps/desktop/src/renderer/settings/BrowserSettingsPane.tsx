@@ -1,7 +1,7 @@
-import { ZeusSelect } from '../ZeusSelect.js';
+import { AstraSelect } from '../AstraSelect.js';
 import { SettingsSaveStatus, useSettingsAutosave } from './useSettingsAutosave.js';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { ZeusBrowserSettings, ZeusComputerSettings, ZeusRetiredNativeRuntimeState } from '@zeus/shared';
+import type { AstraBrowserSettings, AstraComputerSettings, AstraRetiredNativeRuntimeState } from '@astra/shared';
 import { Button } from '../ui/Button.js';
 import { VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
 import { BrowserPasswordsSection } from './BrowserPasswordsSection.js';
@@ -22,7 +22,7 @@ const copy = {
   'zh-CN': {
     title: '内置浏览器',
     // 明确即时保存的开关与需要手动保存的其他输入。
-    intro: 'Zeus 使用独立的浏览器资料。网站登录会在 Zeus 对话之间保留，但不与 Chrome 共享。开关修改后立即保存；其他设置请点击“保存浏览器设置”。',
+    intro: 'Astra 使用独立的浏览器资料。网站登录会在 Astra 对话之间保留，但不与 Chrome 共享。开关修改后立即保存；其他设置请点击“保存浏览器设置”。',
     unavailable: '此处无法使用内置浏览器设置。',
     loading: '正在读取浏览器设置…',
     enabled: '启用内置浏览器',
@@ -30,16 +30,16 @@ const copy = {
     webLinks: '普通网页默认打开方式',
     localWeb: '本地 HTML 与 localhost',
     files: '文件引用默认打开方式',
-    zeusBrowser: 'Zeus 内置浏览器',
+    astraBrowser: 'Astra 内置浏览器',
     externalBrowser: '系统默认浏览器',
-    zeusPreview: 'Zeus 预览',
+    astraPreview: 'Astra 预览',
     systemDefault: '系统默认应用',
     screenshots: '评论截图',
     screenshotsHelp: '“始终”会为每条评论附图；“必要时”只为区域或 Adjust 变更附图。',
     always: '始终',
     necessary: '必要时',
     downloads: '下载目录',
-    downloadsHelp: '默认保存在 Zeus 私有资料目录，不会申请系统“下载”文件夹权限；改为其他受保护目录后，保存设置时可能由 macOS 询问。',
+    downloadsHelp: '默认保存在 Astra 私有资料目录，不会申请系统“下载”文件夹权限；改为其他受保护目录后，保存设置时可能由 macOS 询问。',
     askWhere: '每次询问保存位置',
     save: '保存浏览器设置',
     saved: '浏览器设置已保存。',
@@ -51,7 +51,7 @@ const copy = {
     clearConfirm: '将清除独立浏览器 Profile 中的登录态、站点数据、授权和评论。此操作不可撤销，确定继续吗？',
     computerTitle: 'Computer Use',
     // 全局启用后会话即可按需使用，无需逐条消息选择。
-    computerHelp: '通过内置 CUA Driver 操作已明确观察的应用窗口。Zeus 只使用后台投递，不会自动切到前台；应用不支持后台操作时会直接失败。首次授权后请重新启动 Zeus。',
+    computerHelp: '通过内置 CUA Driver 操作已明确观察的应用窗口。Astra 只使用后台投递，不会自动切到前台；应用不支持后台操作时会直接失败。首次授权后请重新启动 Astra。',
     computerEnable: '启用 Computer Use',
     computerStop: '立即停止控制',
     computerAccessibility: '辅助功能',
@@ -64,17 +64,17 @@ const copy = {
     computerRequestPermissions: '申请或重新检查权限',
     computerOpenAccessibility: '打开辅助功能设置',
     computerOpenScreenCapture: '打开录屏设置',
-    computerSettingsOpened: '已打开对应的 macOS 隐私设置；授权后请重新启动 Zeus。',
+    computerSettingsOpened: '已打开对应的 macOS 隐私设置；授权后请重新启动 Astra。',
     chromeEnable: '连接 Chrome 测试扩展',
     chromeHelp: '连接后，AI 可以在你授权的 Chrome 标签页中读取内容和操作页面。',
     edgeEnable: '连接 Edge 预览扩展',
     edgeHelp: '连接 Edge 浏览器，授权与 Chrome 分开管理。',
     retiredTitle: '旧版浏览器和电脑工具',
-    retiredHelp: 'Zeus 已不再依赖 Codex Browser、Chrome、Computer Use 缓存或 Codex Computer Use.app。清理会把现有目录移入 Zeus 备份，不卸载插件，可随时恢复。',
+    retiredHelp: 'Astra 已不再依赖 Codex Browser、Chrome、Computer Use 缓存或 Codex Computer Use.app。清理会把现有目录移入 Astra 备份，不卸载插件，可随时恢复。',
     retiredArchive: '备份并移除旧工具',
     retiredRestore: '恢复最近归档',
-    retiredArchiveConfirm: '将把检测到的旧 Browser/Computer 插件缓存与 Codex Computer Use.app 移入 Zeus 可恢复备份。不会卸载插件。确定继续吗？',
-    retiredRestoreConfirm: '将恢复最近一次由 Zeus 归档的旧运行时；若原位置已有新内容会安全拒绝。确定继续吗？',
+    retiredArchiveConfirm: '将把检测到的旧 Browser/Computer 插件缓存与 Codex Computer Use.app 移入 Astra 可恢复备份。不会卸载插件。确定继续吗？',
+    retiredRestoreConfirm: '将恢复最近一次由 Astra 归档的旧运行时；若原位置已有新内容会安全拒绝。确定继续吗？',
     retiredNone: '未检测到待归档旧运行时。',
     retiredArchived: '旧运行时已归档，可从最近备份恢复。',
     retiredRestored: '旧运行时已恢复。',
@@ -84,7 +84,7 @@ const copy = {
   'en-US': {
     title: 'Built-in browser',
     // 英文说明保持相同的保存规则。
-    intro: 'Zeus uses a separate browser profile. Website sign-ins persist across Zeus conversations but are not shared with Chrome. Switches save immediately; use “Save browser settings” for other changes.',
+    intro: 'Astra uses a separate browser profile. Website sign-ins persist across Astra conversations but are not shared with Chrome. Switches save immediately; use “Save browser settings” for other changes.',
     unavailable: 'Built-in browser settings are unavailable here.',
     loading: 'Loading browser settings…',
     enabled: 'Enable built-in browser',
@@ -92,16 +92,16 @@ const copy = {
     webLinks: 'Default for web links',
     localWeb: 'Local HTML and localhost',
     files: 'Default for file references',
-    zeusBrowser: 'Zeus built-in browser',
+    astraBrowser: 'Astra built-in browser',
     externalBrowser: 'System default browser',
-    zeusPreview: 'Zeus preview',
+    astraPreview: 'Astra preview',
     systemDefault: 'System default app',
     screenshots: 'Comment screenshots',
     screenshotsHelp: 'Always attaches an image to each comment. Necessary only captures regions and Adjust changes.',
     always: 'Always',
     necessary: 'When necessary',
     downloads: 'Download directory',
-    downloadsHelp: 'The default Zeus-managed folder does not require access to the system Downloads folder. macOS may ask when you save another protected folder.',
+    downloadsHelp: 'The default Astra-managed folder does not require access to the system Downloads folder. macOS may ask when you save another protected folder.',
     askWhere: 'Ask where to save each file',
     save: 'Save browser settings',
     saved: 'Browser settings saved.',
@@ -114,7 +114,7 @@ const copy = {
     computerTitle: 'Computer Use',
     // 英文同步说明全局开关生效后的会话能力。
     computerHelp:
-      'Use the embedded CUA Driver only on explicitly observed app windows. Zeus forces background delivery and never falls back to foreground activation; unsupported apps fail explicitly. Restart Zeus after the first permission grant.',
+      'Use the embedded CUA Driver only on explicitly observed app windows. Astra forces background delivery and never falls back to foreground activation; unsupported apps fail explicitly. Restart Astra after the first permission grant.',
     computerEnable: 'Enable Computer Use',
     computerStop: 'Stop control now',
     computerAccessibility: 'Accessibility',
@@ -127,17 +127,17 @@ const copy = {
     computerRequestPermissions: 'Request or recheck permissions',
     computerOpenAccessibility: 'Open Accessibility settings',
     computerOpenScreenCapture: 'Open Screen Recording settings',
-    computerSettingsOpened: 'The matching macOS privacy settings are open. Restart Zeus after granting access.',
+    computerSettingsOpened: 'The matching macOS privacy settings are open. Restart Astra after granting access.',
     chromeEnable: 'Connect Chrome test extension',
     chromeHelp: 'Once connected, the AI can read and operate Chrome tabs you authorize.',
     edgeEnable: 'Connect Edge preview extension',
     edgeHelp: 'Connect Edge with permissions managed separately from Chrome.',
     retiredTitle: 'Older browser and computer tools',
-    retiredHelp: 'Zeus no longer depends on Codex Browser, Chrome, Computer Use caches, or Codex Computer Use.app. Cleanup moves existing directories into a Zeus backup without uninstalling plugins, and can be reversed.',
+    retiredHelp: 'Astra no longer depends on Codex Browser, Chrome, Computer Use caches, or Codex Computer Use.app. Cleanup moves existing directories into a Astra backup without uninstalling plugins, and can be reversed.',
     retiredArchive: 'Back up and remove older tools',
     retiredRestore: 'Restore latest archive',
-    retiredArchiveConfirm: 'Move detected Browser/Computer plugin caches and Codex Computer Use.app into a recoverable Zeus backup? Plugins will not be uninstalled.',
-    retiredRestoreConfirm: 'Restore the latest Zeus archive? Restore safely fails if new content already exists at the original location.',
+    retiredArchiveConfirm: 'Move detected Browser/Computer plugin caches and Codex Computer Use.app into a recoverable Astra backup? Plugins will not be uninstalled.',
+    retiredRestoreConfirm: 'Restore the latest Astra archive? Restore safely fails if new content already exists at the original location.',
     retiredNone: 'No retired runtime is waiting to be archived.',
     retiredArchived: 'Retired runtimes were archived and remain recoverable.',
     retiredRestored: 'Retired runtimes were restored.',
@@ -148,22 +148,22 @@ const copy = {
 
 export function BrowserSettingsPane(props: BrowserSettingsPaneProps) {
   const labels = copy[props.language];
-  const [settings, setSettings] = useState<ZeusBrowserSettings | null>(null);
-  const [computerSettings, setComputerSettings] = useState<ZeusComputerSettings | null>(null);
-  const [retiredRuntimeState, setRetiredRuntimeState] = useState<ZeusRetiredNativeRuntimeState | null>(null);
+  const [settings, setSettings] = useState<AstraBrowserSettings | null>(null);
+  const [computerSettings, setComputerSettings] = useState<AstraComputerSettings | null>(null);
+  const [retiredRuntimeState, setRetiredRuntimeState] = useState<AstraRetiredNativeRuntimeState | null>(null);
   /** 浏览器偏好串行保存，电脑权限与旧资料迁移只锁定各自的操作组。 */
-  const saving = useSettingsAutosave(window.zeus);
+  const saving = useSettingsAutosave(window.astra);
   const [computerBusy, setComputerBusy] = useState(false);
   const [retiredBusy, setRetiredBusy] = useState(false);
   /** 回滚只使用已确认的设置，不把上次未保存的值当成成功结果。 */
-  const confirmedSettings = useRef<ZeusBrowserSettings | null>(null);
-  const fieldRevisions = useRef<Partial<Record<keyof ZeusBrowserSettings, number>>>({});
+  const confirmedSettings = useRef<AstraBrowserSettings | null>(null);
+  const fieldRevisions = useRef<Partial<Record<keyof AstraBrowserSettings, number>>>({});
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
 
   useEffect(() => {
     let active = true;
-    const bridge = window.zeus;
+    const bridge = window.astra;
     if (!bridge?.getBrowserSettings) {
       setError(labels.unavailable);
       return;
@@ -210,11 +210,11 @@ export function BrowserSettingsPane(props: BrowserSettingsPaneProps) {
   }
 
   async function setComputerEnabled(enabled: boolean): Promise<void> {
-    if (!window.zeus?.updateComputerSettings) return;
+    if (!window.astra?.updateComputerSettings) return;
     setComputerBusy(true);
     setError(null);
     try {
-      setComputerSettings(await window.zeus.updateComputerSettings({ enabled }));
+      setComputerSettings(await window.astra.updateComputerSettings({ enabled }));
       setStatus(labels.saved);
     } catch (computerError) {
       setError(computerError);
@@ -224,11 +224,11 @@ export function BrowserSettingsPane(props: BrowserSettingsPaneProps) {
   }
 
   async function stopComputer(): Promise<void> {
-    if (!window.zeus?.stopComputerUse) return;
+    if (!window.astra?.stopComputerUse) return;
     setComputerBusy(true);
     setError(null);
     try {
-      setComputerSettings(await window.zeus.stopComputerUse());
+      setComputerSettings(await window.astra.stopComputerUse());
     } catch (computerError) {
       setError(computerError);
     } finally {
@@ -237,12 +237,12 @@ export function BrowserSettingsPane(props: BrowserSettingsPaneProps) {
   }
 
   async function requestComputerPermissions(): Promise<void> {
-    if (!window.zeus?.requestComputerPermissions) return;
+    if (!window.astra?.requestComputerPermissions) return;
     setComputerBusy(true);
     setStatus(null);
     setError(null);
     try {
-      setComputerSettings(await window.zeus.requestComputerPermissions());
+      setComputerSettings(await window.astra.requestComputerPermissions());
     } catch (computerError) {
       setError(computerError);
     } finally {
@@ -251,12 +251,12 @@ export function BrowserSettingsPane(props: BrowserSettingsPaneProps) {
   }
 
   async function openComputerPermissionSettings(permission: 'accessibility' | 'screen_capture'): Promise<void> {
-    if (!window.zeus?.openComputerPermissionSettings) return;
+    if (!window.astra?.openComputerPermissionSettings) return;
     setComputerBusy(true);
     setStatus(null);
     setError(null);
     try {
-      await window.zeus.openComputerPermissionSettings({ permission });
+      await window.astra.openComputerPermissionSettings({ permission });
       setStatus(labels.computerSettingsOpened);
     } catch (computerError) {
       setError(computerError);
@@ -266,11 +266,11 @@ export function BrowserSettingsPane(props: BrowserSettingsPaneProps) {
   }
 
   async function archiveRetiredRuntimes(): Promise<void> {
-    if (!window.zeus?.archiveRetiredNativeRuntimes || !window.confirm(labels.retiredArchiveConfirm)) return;
+    if (!window.astra?.archiveRetiredNativeRuntimes || !window.confirm(labels.retiredArchiveConfirm)) return;
     setRetiredBusy(true);
     setError(null);
     try {
-      setRetiredRuntimeState(await window.zeus.archiveRetiredNativeRuntimes());
+      setRetiredRuntimeState(await window.astra.archiveRetiredNativeRuntimes());
       setStatus(labels.retiredArchived);
     } catch (archiveError) {
       setError(archiveError);
@@ -280,11 +280,11 @@ export function BrowserSettingsPane(props: BrowserSettingsPaneProps) {
   }
 
   async function restoreRetiredRuntimes(): Promise<void> {
-    if (!window.zeus?.restoreRetiredNativeRuntimes || !window.confirm(labels.retiredRestoreConfirm)) return;
+    if (!window.astra?.restoreRetiredNativeRuntimes || !window.confirm(labels.retiredRestoreConfirm)) return;
     setRetiredBusy(true);
     setError(null);
     try {
-      setRetiredRuntimeState(await window.zeus.restoreRetiredNativeRuntimes());
+      setRetiredRuntimeState(await window.astra.restoreRetiredNativeRuntimes());
       setStatus(labels.retiredRestored);
     } catch (restoreError) {
       setError(restoreError);
@@ -294,16 +294,16 @@ export function BrowserSettingsPane(props: BrowserSettingsPaneProps) {
   }
 
   /** 仅保存此次选择或输入完成的字段。 */
-  async function save(patch: Partial<ZeusBrowserSettings>): Promise<void> {
-    if (!settings || !window.zeus?.updateBrowserSettings) return;
-    const keys = Object.keys(patch) as Array<keyof ZeusBrowserSettings>;
+  async function save(patch: Partial<AstraBrowserSettings>): Promise<void> {
+    if (!settings || !window.astra?.updateBrowserSettings) return;
+    const keys = Object.keys(patch) as Array<keyof AstraBrowserSettings>;
     const revisions = Object.fromEntries(keys.map((key) => [key, (fieldRevisions.current[key] = (fieldRevisions.current[key] ?? 0) + 1)]));
     setSettings((current) => (current ? { ...current, ...patch } : current));
     setStatus(null);
     setError(null);
     await saving.save(async () => {
       try {
-        confirmedSettings.current = await window.zeus!.updateBrowserSettings!(patch);
+        confirmedSettings.current = await window.astra!.updateBrowserSettings!(patch);
         setStatus(labels.saved);
       } catch (saveError) {
         setError(saveError instanceof Error ? saveError : labels.saveFailed);
@@ -323,11 +323,11 @@ export function BrowserSettingsPane(props: BrowserSettingsPaneProps) {
   }
 
   async function clear(): Promise<void> {
-    if (!window.zeus?.clearBrowserData || !window.confirm(labels.clearConfirm)) return;
+    if (!window.astra?.clearBrowserData || !window.confirm(labels.clearConfirm)) return;
     setStatus(null);
     setError(null);
     try {
-      await window.zeus.clearBrowserData();
+      await window.astra.clearBrowserData();
       setStatus(labels.cleared);
     } catch (clearError) {
       setError(clearError instanceof Error ? clearError : labels.clearFailed);
@@ -362,40 +362,40 @@ export function BrowserSettingsPane(props: BrowserSettingsPaneProps) {
             <BrowserSwitch label={labels.enabled} checked={settings.enabled} onChange={(checked) => setBoolean('enabled', checked)} />
           </BrowserSettingRow>
           <BrowserSettingRow title={labels.webLinks}>
-            <ZeusSelect
+            <AstraSelect
               size="regular"
               ariaLabel={labels.webLinks}
               value={settings.webLinkOpenTarget}
 
               onChange={(value) => save({ webLinkOpenTarget: value })}
               options={[
-                { value: 'zeus_browser', label: labels.zeusBrowser },
+                { value: 'zeus_browser', label: labels.astraBrowser },
                 { value: 'system_default', label: labels.externalBrowser },
               ]}
             />
           </BrowserSettingRow>
           <BrowserSettingRow title={labels.localWeb}>
-            <ZeusSelect
+            <AstraSelect
               size="regular"
               ariaLabel={labels.localWeb}
               value={settings.localWebOpenTarget}
 
               onChange={(value) => save({ localWebOpenTarget: value })}
               options={[
-                { value: 'zeus_browser', label: labels.zeusBrowser },
+                { value: 'zeus_browser', label: labels.astraBrowser },
                 { value: 'system_default', label: labels.externalBrowser },
               ]}
             />
           </BrowserSettingRow>
           <BrowserSettingRow title={labels.files}>
-            <ZeusSelect
+            <AstraSelect
               size="regular"
               ariaLabel={labels.files}
               value={settings.fileOpenTarget}
 
               onChange={(value) => save({ fileOpenTarget: value })}
               options={[
-                { value: 'zeus_source', label: labels.zeusPreview },
+                { value: 'zeus_source', label: labels.astraPreview },
                 { value: 'system_default', label: labels.systemDefault },
                 { value: 'editor:vscode', label: 'Visual Studio Code' },
                 { value: 'editor:vscode-insiders', label: 'Visual Studio Code - Insiders' },
@@ -431,7 +431,7 @@ export function BrowserSettingsPane(props: BrowserSettingsPaneProps) {
         <h3>{props.language === 'zh-CN' ? '自动化与权限' : 'Automation and permissions'}</h3>
         <section className="native-settings-pane browser-settings-pane" aria-label={props.language === 'zh-CN' ? '自动化与权限' : 'Automation and permissions'}>
           <BrowserSettingRow title={labels.screenshots} description={labels.screenshotsHelp}>
-            <ZeusSelect
+            <AstraSelect
               size="regular"
               ariaLabel={labels.screenshots}
               value={settings.screenshotMode}

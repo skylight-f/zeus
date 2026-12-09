@@ -1,4 +1,4 @@
-import { taskDeadlineTimes } from '@zeus/shared';
+import { taskDeadlineTimes } from '@astra/shared';
 import {
   formatTaskManagementStatusLabel,
   taskTypeOrder,
@@ -15,7 +15,7 @@ import {
   type TaskBoardSortRule,
   type TaskBoardViewSettings,
   type TaskManagementStatusDefinition,
-} from '@zeus/shared';
+} from '@astra/shared';
 import type { TaskAgentRunStatus, TaskRecord } from '../apiClient.js';
 import { taskAgentRunStatusLabels } from './TaskRunStatusChip.js';
 import { formatTaskType, type TaskBranchStatus } from './taskWorkspaceModel.js';

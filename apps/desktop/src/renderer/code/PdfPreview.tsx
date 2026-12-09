@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { PdfPreviewCommand } from '@zeus/shared';
+import type { PdfPreviewCommand } from '@astra/shared';
 import { nativeViewportOccluded, nativeViewportOverlaysChanged, nativeViewportPopoverSelector } from '../ui/nativeViewport.js';
 import { ResourceLoading } from '../ui/ResourceLoading.js';
 import { FileFindControls, FileFindMatchCase } from './fileFind.js';
@@ -22,7 +22,7 @@ export function PdfPreview(props: { id: string; name: string; zh: boolean; searc
   useEffect(() => {
     const element = body.current;
     const view = element?.ownerDocument.defaultView;
-    const bridge = window.zeus;
+    const bridge = window.astra;
     if (!element || !view || !bridge) return;
     const target = view === window ? '' : view.name;
     let active = true;
@@ -86,7 +86,7 @@ export function PdfPreview(props: { id: string; name: string; zh: boolean; searc
 
   /** Electron 查找只发送关键字和导航，文件内容留在阅读器进程。 */
   function send(command: PdfPreviewCommand): void {
-    void window.zeus?.updatePdfPreview(props.id, command).catch(() => setState('error'));
+    void window.astra?.updatePdfPreview(props.id, command).catch(() => setState('error'));
   }
 
   /** 后续跳转继续当前原生查找会话。 */
@@ -103,7 +103,7 @@ export function PdfPreview(props: { id: string; name: string; zh: boolean; searc
   }
 
   useEffect(() =>
-    window.zeus?.onPdfPreviewEvent((event) => {
+    window.astra?.onPdfPreviewEvent((event) => {
       if (event.id !== props.id) return;
       if (event.action === 'open-find') props.onOpenFind();
       else if (event.action === 'close-find' && openFind) closeFind();

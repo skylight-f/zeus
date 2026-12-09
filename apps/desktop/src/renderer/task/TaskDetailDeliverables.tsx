@@ -277,7 +277,7 @@ function StageDeliverableReader(props: { taskId: string; client: DashboardClient
 
   return (
     <ModalPortal rootClassName="task-deliverable-reader-root" backdropClassName="task-work-decision-backdrop" onDismiss={props.onClose} role="dialog" aria-labelledby={titleId}>
-      <section className="task-deliverable-reader zeus-solid-form-surface" data-modal-surface="dialog">
+      <section className="task-deliverable-reader astra-solid-form-surface" data-modal-surface="dialog">
         <header>
           <strong id={titleId}>{props.item.title}</strong>
           <Button variant="secondary" size="compact" onClick={props.onClose}>

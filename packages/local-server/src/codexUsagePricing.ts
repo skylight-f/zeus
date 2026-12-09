@@ -1,4 +1,4 @@
-import { estimateCodexUsageWithRateSnapshot, isCodexServiceTierId, normalizeCodexPricingServiceTier, type CodexUsageEstimate, type CodexUsageRateSnapshot, type TokenUsageBreakdown } from '@zeus/shared';
+import { estimateCodexUsageWithRateSnapshot, isCodexServiceTierId, normalizeCodexPricingServiceTier, type CodexUsageEstimate, type CodexUsageRateSnapshot, type TokenUsageBreakdown } from '@astra/shared';
 
 /** 自动跟踪仅访问官方公开文档，不发送账户凭据。 */
 export const codexPricingUrl = 'https://developers.openai.com/api/docs/pricing.md';

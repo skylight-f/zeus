@@ -1,4 +1,4 @@
-import { buildTaskEnvironmentRootPath, cleanupPreparedTaskWorktree, getGitRepositoryContext, prepareTaskWorktree } from '@zeus/git-core';
+import { buildTaskEnvironmentRootPath, cleanupPreparedTaskWorktree, getGitRepositoryContext, managedWorktreeContainer, prepareTaskWorktree } from '@astra/git-core';
 import { restoreConversationWorktrees } from './conversationWorktreeLifecycle.js';
 import {
   ConversationExpertRepository,
@@ -12,16 +12,16 @@ import {
   TaskIntegrationRepository,
   TaskRepository,
   TaskWorkspaceRepository,
-  type ZeusConversationRecord,
-  type ZeusDatabase,
-  type ZeusProjectRecord,
-  type ZeusProjectRepositoryRecord,
-  type ZeusProjectSharedPathRecord,
-  type ZeusTaskIntegrationRecord,
-  type ZeusTaskEnvironmentRecord,
-  type ZeusTaskRecord,
-  type ZeusTaskWorkspaceRecord,
-} from '@zeus/storage';
+  type AstraConversationRecord,
+  type AstraDatabase,
+  type AstraProjectRecord,
+  type AstraProjectRepositoryRecord,
+  type AstraProjectSharedPathRecord,
+  type AstraTaskIntegrationRecord,
+  type AstraTaskEnvironmentRecord,
+  type AstraTaskRecord,
+  type AstraTaskWorkspaceRecord,
+} from '@astra/storage';
 import { existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { mapWithConcurrency, parseJsonObject } from './localServerPlatformSupport.js';
@@ -30,13 +30,13 @@ import { matchesTaskConflictAiConversationTitle } from './taskConflictAi.js';
 export { inspectReadOnlyValidationManifest, verifyReadOnlyValidationDescriptor, type ReadOnlyValidationApplicationIdentity } from './readOnlyValidation.js';
 
 /** 只读会话沿用原仓库目录，交付状态不影响读取，也不恢复目录或重开开发线。 */
-export function resolveTaskReadOnlyWorkspacePath(project: ZeusProjectRecord, taskId: string, workspace: ZeusTaskWorkspaceRecord | undefined, environment: ZeusTaskEnvironmentRecord | undefined): string | null {
+export function resolveTaskReadOnlyWorkspacePath(project: AstraProjectRecord, taskId: string, workspace: AstraTaskWorkspaceRecord | undefined, environment: AstraTaskEnvironmentRecord | undefined): string | null {
   if (!workspace || workspace.projectId !== project.id || workspace.taskId !== taskId || !['ready', 'merged'].includes(workspace.state) || !workspace.worktreePath) return null;
   if (environment && environment.id !== workspace.environmentId) return null;
   if (workspace.environmentId && (!environment || environment.id !== workspace.environmentId || environment.projectId !== project.id || environment.taskId !== taskId || environment.state !== 'ready')) return null;
   /** 保留精确仓库路径，多仓库审查不能退回环境根目录或项目主目录。 */
   const cwd = resolve(workspace.worktreePath);
-  if (cwd === resolve(project.localPath) || !isPathInsideRoot(cwd, join(dirname(resolve(project.localPath)), '.zeus-worktrees'))) return null;
+  if (cwd === resolve(project.localPath) || !isPathInsideRoot(cwd, managedWorktreeContainer(project.localPath, cwd))) return null;
   return existsSync(cwd) && statSync(cwd).isDirectory() ? cwd : null;
 }
 // 拆分期间保留结构化工厂依赖，后续按领域端口继续收窄。
@@ -46,7 +46,7 @@ export type ConversationExecutionContextDependencies = Record<string, any> & {
   conversationExperts: ConversationExpertRepository;
   conversationSubmissions: ConversationSubmissionRepository;
   conversations: ConversationRepository;
-  db: ZeusDatabase;
+  db: AstraDatabase;
   isNativeApiRecord(value: unknown): value is Record<string, unknown>;
   projectRepositories: ProjectRepositoryRegistrationRepository;
   projectSharedPaths: ProjectSharedPathRepository;
@@ -81,13 +81,13 @@ export function createConversationExecutionContextOperations(dependencies: Conve
     taskWorkspaces,
     tasks,
   } = dependencies;
-  function taskManagementStatusIsTerminal(task: Pick<ZeusTaskRecord, 'projectId' | 'managementStatus'>): boolean {
+  function taskManagementStatusIsTerminal(task: Pick<AstraTaskRecord, 'projectId' | 'managementStatus'>): boolean {
     const config = resolveTaskManagementStatusConfigForProject(task.projectId);
     return task.managementStatus === config.roles.completedStatusId || task.managementStatus === config.roles.cancelledStatusId;
   }
 
   /** 从新对话建立的任务保留会话自有目录；已有任务工作区仍走任务恢复链路。 */
-  function usesProjectConversationWorkspace(conversation: ZeusConversationRecord): boolean {
+  function usesProjectConversationWorkspace(conversation: AstraConversationRecord): boolean {
     if (!conversation.taskId) return true;
     if (conversation.workspaceId || conversation.environmentId) return false;
     /** 任务来源绑定最初会话，专家子通道共用同一目录归属。 */
@@ -97,7 +97,7 @@ export function createConversationExecutionContextOperations(dependencies: Conve
     const root = typeof source.conversationId === 'string' ? conversations.getRecordById(source.conversationId) : undefined;
     return root?.taskId === task.id && root.projectId === conversation.projectId;
   }
-  function taskConflictExecutionForConversation(conversation: ZeusConversationRecord): { operationId: string; integration: ZeusTaskIntegrationRecord; worktreePath: string } | null {
+  function taskConflictExecutionForConversation(conversation: AstraConversationRecord): { operationId: string; integration: AstraTaskIntegrationRecord; worktreePath: string } | null {
     const persistedAttempt = taskIntegrationAttempts.getByConversationId(conversation.id);
     if (persistedAttempt) {
       const integration = taskIntegrations.getById(persistedAttempt.integrationId);
@@ -129,7 +129,7 @@ export function createConversationExecutionContextOperations(dependencies: Conve
     return integration?.integrationPath ? { operationId: integration.id, integration, worktreePath: integration.integrationPath } : null;
   }
 
-  function taskConversationExecutionWorkspaceMode(conversation: ZeusConversationRecord, project: ZeusProjectRecord | undefined): 'direct' | 'worktree' | null {
+  function taskConversationExecutionWorkspaceMode(conversation: AstraConversationRecord, project: AstraProjectRecord | undefined): 'direct' | 'worktree' | null {
     const submissions = [...conversationSubmissions.listByConversation(conversation.id)].sort((left, right) => right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id));
     for (const submission of submissions) {
       const input = parseJsonObject(submission.inputJson);
@@ -165,7 +165,7 @@ export function createConversationExecutionContextOperations(dependencies: Conve
   }
 
   /** 明确恢复时可定位已回收的原环境；普通只读操作仍要求原仓库可读。 */
-  function resolveNativeConversationExecutionRoot(conversation: ZeusConversationRecord, restoreWorkspace = false): string | null {
+  function resolveNativeConversationExecutionRoot(conversation: AstraConversationRecord, restoreWorkspace = false): string | null {
     const contextualSubmission = conversationSubmissions.listByConversation(conversation.id).find((submission) => {
       const context = parseJsonObject(submission.inputJson).context;
       return isNativeApiRecord(context) && typeof context.projectLocalPath === 'string' && Boolean(context.projectLocalPath.trim());
@@ -196,7 +196,7 @@ export function createConversationExecutionContextOperations(dependencies: Conve
       if (conversation.permissionMode === 'read-only' && !restoreWorkspace) return resolveTaskReadOnlyWorkspacePath(project, task.id, workspace, environment);
       /** 和实际恢复采用同一原路径或确定性重建路径。 */
       const executionRoot = resolve(environment?.rootPath || (!environment ? workspace.worktreePath : null) || buildTaskEnvironmentRootPath(project.localPath, project.slug, task.taskCode, environment?.id ?? workspace.id));
-      return executionRoot !== resolve(project.localPath) && isPathInsideRoot(executionRoot, join(dirname(resolve(project.localPath)), '.zeus-worktrees')) ? executionRoot : null;
+      return executionRoot !== resolve(project.localPath) && isPathInsideRoot(executionRoot, managedWorktreeContainer(project.localPath, executionRoot)) ? executionRoot : null;
     }
     return isNativeApiRecord(persistedContext) && typeof persistedContext.projectLocalPath === 'string' && persistedContext.projectLocalPath.trim()
       ? persistedContext.projectLocalPath
@@ -210,7 +210,7 @@ export function createConversationExecutionContextOperations(dependencies: Conve
   }
 
   /** 项目会话只恢复服务端登记过的冻结目录，拒绝数据库外路径扩大权限。 */
-  function resolveProjectConversationWritableRoots(conversation: ZeusConversationRecord, executionRoot: string): string[] {
+  function resolveProjectConversationWritableRoots(conversation: AstraConversationRecord, executionRoot: string): string[] {
     /** 当前项目登记表是恢复权限的唯一可信来源。 */
     const registeredRoots = new Set(projects.list().map((project) => resolve(project.localPath)));
     /** 首条带目录上下文的提交记录保存原始冻结范围。 */
@@ -238,11 +238,11 @@ export function createConversationExecutionContextOperations(dependencies: Conve
     if (lockConversation.contextCapacityTokens != null && input.mode !== 'dispatch' && input.mode !== 'submit') dependencies.validateContextCapacity(lockConversation);
     // 共用目录准备可以合并，但各会话自己的归档边界不能被另一条会话的并发恢复绕过。
     if (lockConversation.archived) {
-      if (input.mode !== 'restore') throw nativeApiError('ZEUS_NATIVE_QUEUE_PROVIDER_ARCHIVED', '会话已归档，请先恢复会话再继续。');
+      if (input.mode !== 'restore') throw nativeApiError('ASTRA_NATIVE_QUEUE_PROVIDER_ARCHIVED', '会话已归档，请先恢复会话再继续。');
       /** 已归档会话仍沿用任务重新打开流程。 */
       const task = lockConversation.taskId ? tasks.getById(lockConversation.taskId) : undefined;
       if (task && taskManagementStatusIsTerminal(task) && !taskConversationReopenInProgressIds.has(lockConversation.id)) {
-        throw nativeApiError('ZEUS_TASK_REOPEN_REQUIRED', '请先重新打开任务并恢复这条已归档会话。');
+        throw nativeApiError('ASTRA_TASK_REOPEN_REQUIRED', '请先重新打开任务并恢复这条已归档会话。');
       }
     }
     /** 只读任务仅在明确恢复时允许重建原环境，普通审查仍只读取原仓库。 */
@@ -271,7 +271,7 @@ export function createConversationExecutionContextOperations(dependencies: Conve
         ['ready', 'merged', 'reclaimed'].includes(workspace.state) &&
         (!environment || environment.id === workspace.environmentId) &&
         (!workspace.environmentId || (environment && environment.projectId === project.id && environment.taskId === readOnlyTask.taskId && ['ready', 'reclaimed'].includes(environment.state)));
-      if (input.mode !== 'restore' || !restorable) throw nativeApiError('ZEUS_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', '原任务工作目录已回收或不可用，无法进行只读审查。');
+      if (input.mode !== 'restore' || !restorable) throw nativeApiError('ASTRA_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', '原任务工作目录已回收或不可用，无法进行只读审查。');
     }
     const lockKey = `${lockConversation?.projectId ?? 'conversation'}:${lockConversation?.environmentId ?? lockConversation?.workspaceId ?? input.conversationId}`;
     const existing = taskConversationExecutionContextPromises.get(lockKey);
@@ -280,12 +280,12 @@ export function createConversationExecutionContextOperations(dependencies: Conve
       const conversation = conversations.getById(input.conversationId);
       if (!conversation) return null;
       // 归档是产品会话的继续边界；Provider 内部归档和任务状态不代替这个判断。
-      if (conversation.archived && input.mode !== 'restore') throw nativeApiError('ZEUS_NATIVE_QUEUE_PROVIDER_ARCHIVED', '会话已归档，请先恢复会话再继续。');
+      if (conversation.archived && input.mode !== 'restore') throw nativeApiError('ASTRA_NATIVE_QUEUE_PROVIDER_ARCHIVED', '会话已归档，请先恢复会话再继续。');
       if (usesProjectConversationWorkspace(conversation)) {
         await restoreConversationWorktrees({ db, projects, conversations, conversationSubmissions }, conversation, input.beforeWorkspaceWrite);
         /** 项目会话同样使用所属项目或已记录的路径，Pi 重启后不能退回宿主启动目录。 */
         const executionRoot = resolveNativeConversationExecutionRoot(conversation);
-        if (!executionRoot || !existsSync(executionRoot) || !statSync(executionRoot).isDirectory()) throw nativeApiError('ZEUS_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', '会话工作目录不存在或不可用。');
+        if (!executionRoot || !existsSync(executionRoot) || !statSync(executionRoot).isDirectory()) throw nativeApiError('ASTRA_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', '会话工作目录不存在或不可用。');
         return {
           projectLocalPath: resolve(executionRoot),
           writableRoots: resolveProjectConversationWritableRoots(conversation, executionRoot),
@@ -298,16 +298,16 @@ export function createConversationExecutionContextOperations(dependencies: Conve
       const environmentId = conversation.environmentId ?? workspace?.environmentId ?? null;
       const environment = environmentId ? taskEnvironments.getById(environmentId) : undefined;
       if (!project || !task) {
-        throw nativeApiError('ZEUS_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', 'The task conversation no longer has a recoverable task workspace.');
+        throw nativeApiError('ASTRA_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', 'The task conversation no longer has a recoverable task workspace.');
       }
       const executionMode = taskConversationExecutionWorkspaceMode(conversation, project);
       if (executionMode === 'direct') {
         if (workspace || environment) {
-          throw nativeApiError('ZEUS_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', 'The direct-directory conversation conflicts with a persisted task workspace.');
+          throw nativeApiError('ASTRA_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', 'The direct-directory conversation conflicts with a persisted task workspace.');
         }
         const projectPath = resolve(project.localPath);
         if (!existsSync(projectPath) || !statSync(projectPath).isDirectory()) {
-          throw nativeApiError('ZEUS_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', 'The direct project directory is unavailable for this conversation.');
+          throw nativeApiError('ASTRA_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', 'The direct project directory is unavailable for this conversation.');
         }
         return {
           projectLocalPath: projectPath,
@@ -316,11 +316,11 @@ export function createConversationExecutionContextOperations(dependencies: Conve
         };
       }
       if (!workspace || executionMode !== 'worktree') {
-        throw nativeApiError('ZEUS_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', 'The task conversation no longer has a recoverable task workspace.');
+        throw nativeApiError('ASTRA_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', 'The task conversation no longer has a recoverable task workspace.');
       }
       const conflictExecution = taskConflictExecutionForConversation(conversation);
       if (conflictExecution && !existsSync(conflictExecution.worktreePath)) {
-        throw nativeApiError('ZEUS_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', 'The isolated conflict attempt is no longer writable.');
+        throw nativeApiError('ASTRA_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', 'The isolated conflict attempt is no longer writable.');
       }
       if (conflictExecution) {
         const latestSubmission = conversationSubmissions.listByConversation(conversation.id).at(-1);
@@ -346,19 +346,19 @@ export function createConversationExecutionContextOperations(dependencies: Conve
         };
       }
       if (workspace.state === 'discarded' || environment?.state === 'failed') {
-        throw nativeApiError('ZEUS_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', 'The task workspace was discarded and cannot be restored for this conversation.');
+        throw nativeApiError('ASTRA_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', 'The task workspace was discarded and cannot be restored for this conversation.');
       }
       const members = environment ? taskWorkspaces.listByEnvironment(environment.id) : [workspace];
       if (members.length === 0 || members.some((member) => member.state === 'discarded')) {
-        throw nativeApiError('ZEUS_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', 'The task environment has no recoverable repository workspace.');
+        throw nativeApiError('ASTRA_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', 'The task environment has no recoverable repository workspace.');
       }
       const projectRoot = resolve(project.localPath);
-      const worktreeContainerRoot = resolve(join(dirname(projectRoot), '.zeus-worktrees'));
       /** 与入队时冻结的路径一致，旧式单仓会话也优先沿用登记的工作区。 */
       const environmentRoot = resolveNativeConversationExecutionRoot(conversation, input.mode === 'restore');
-      if (!environmentRoot || environmentRoot === projectRoot || !isPathInsideRoot(environmentRoot, worktreeContainerRoot)) {
-        throw nativeApiError('ZEUS_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', 'The recorded task workspace path is unsafe; Zeus will not use the project root as a fallback.');
+      if (!environmentRoot || environmentRoot === projectRoot || !isPathInsideRoot(environmentRoot, managedWorktreeContainer(projectRoot, environmentRoot))) {
+        throw nativeApiError('ASTRA_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', 'The recorded task workspace path is unsafe; Astra will not use the project root as a fallback.');
       }
+      const worktreeContainerRoot = managedWorktreeContainer(projectRoot, environmentRoot);
 
       const registeredRepositories = projectRepositories.listByProject(project.id);
       // 继续会话只恢复环境已有成员，新增仓库不自动扩大隔离与写入范围。
@@ -370,18 +370,18 @@ export function createConversationExecutionContextOperations(dependencies: Conve
         const repositoryPath = resolve(member.repositoryPath || project.localPath);
         const repositoryContext = await getGitRepositoryContext(repositoryPath);
         if (!repositoryContext.isRepository || realpathSync(repositoryContext.topLevel) !== realpathSync(repositoryPath)) {
-          throw nativeApiError('ZEUS_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', `任务工作目录的来源仓库已不可用：${member.repositoryRelativePath || '.'}`);
+          throw nativeApiError('ASTRA_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', `任务工作目录的来源仓库已不可用：${member.repositoryRelativePath || '.'}`);
         }
         const memberRelativePath = member.repositoryRelativePath || '.';
         const memberWorktreePath = resolve(join(environmentRoot, memberRelativePath));
         if (memberWorktreePath === projectRoot || !isPathInsideRoot(memberWorktreePath, worktreeContainerRoot)) {
-          throw nativeApiError('ZEUS_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', `Task workspace path is outside the isolated worktree root: ${memberRelativePath}`);
+          throw nativeApiError('ASTRA_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', `Task workspace path is outside the isolated worktree root: ${memberRelativePath}`);
         }
         const sourceRef = member.sourceHeadSha || member.headSha;
-        if (!sourceRef) throw nativeApiError('ZEUS_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', `Task workspace has no recoverable source commit: ${member.branchName}`);
+        if (!sourceRef) throw nativeApiError('ASTRA_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', `Task workspace has no recoverable source commit: ${member.branchName}`);
         return { member, repositoryPath, repositoryContext, memberWorktreePath, sourceRef };
       });
-      const prepared: Array<{ workspace: ZeusTaskWorkspaceRecord; prepared: Awaited<ReturnType<typeof prepareTaskWorktree>> }> = [];
+      const prepared: Array<{ workspace: AstraTaskWorkspaceRecord; prepared: Awaited<ReturnType<typeof prepareTaskWorktree>> }> = [];
       input.beforeWorkspaceWrite?.();
       try {
         if (createdEnvironmentRoot) {
@@ -431,7 +431,7 @@ export function createConversationExecutionContextOperations(dependencies: Conve
         }
         if (createdEnvironmentRoot) rmSync(environmentRoot, { recursive: true, force: true });
         const detail = error instanceof Error ? error.message : String(error);
-        throw Object.assign(nativeApiError('ZEUS_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', `The task conversation worktree could not be restored: ${detail}`), { cause: error });
+        throw Object.assign(nativeApiError('ASTRA_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', `The task conversation worktree could not be restored: ${detail}`), { cause: error });
       }
 
       const updatedWorkspaces = db.transaction(() => {
@@ -468,7 +468,7 @@ export function createConversationExecutionContextOperations(dependencies: Conve
         const workspace = taskWorkspaces.getById(readOnlyTask.workspaceId);
         const environment = workspace?.environmentId ? taskEnvironments.getById(workspace.environmentId) : undefined;
         const cwd = project ? resolveTaskReadOnlyWorkspacePath(project, readOnlyTask.taskId, workspace, environment) : null;
-        if (!cwd) throw nativeApiError('ZEUS_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', '原任务工作目录无法恢复，无法进行只读审查。');
+        if (!cwd) throw nativeApiError('ASTRA_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', '原任务工作目录无法恢复，无法进行只读审查。');
         return { projectLocalPath: cwd, writableRoots: [], executionWorkspaceMode: 'worktree' as const };
       }
       return context;
@@ -477,7 +477,7 @@ export function createConversationExecutionContextOperations(dependencies: Conve
     }
   }
 
-  function resolveTaskEnvironmentWritableRoots(project: ZeusProjectRecord, workspaces: ZeusTaskWorkspaceRecord[]): string[] {
+  function resolveTaskEnvironmentWritableRoots(project: AstraProjectRecord, workspaces: AstraTaskWorkspaceRecord[]): string[] {
     const repositoryRoots = workspaces.flatMap((workspace) => (workspace.worktreePath ? [workspace.worktreePath] : []));
     const sharedRoots = projectSharedPaths.listByProject(project.id).map((entry) => entry.localPath);
     return Array.from(new Set(workspaces.length === 0 ? [project.localPath, ...sharedRoots] : [...repositoryRoots, ...sharedRoots]));
@@ -499,7 +499,7 @@ export function createConversationExecutionContextOperations(dependencies: Conve
  * 在任务环境中保留项目容器的相对布局：仓库位置留给 Git worktree，
  * 共享可写目录和其他非 Git 内容使用符号链接保持单一真实来源。
  */
-export function mirrorTaskEnvironmentContainer(project: ZeusProjectRecord, environmentRoot: string, repositories: ReadonlyArray<Pick<ZeusProjectRepositoryRecord, 'relativePath'>>, sharedPaths: ZeusProjectSharedPathRecord[]): void {
+export function mirrorTaskEnvironmentContainer(project: AstraProjectRecord, environmentRoot: string, repositories: ReadonlyArray<Pick<AstraProjectRepositoryRecord, 'relativePath'>>, sharedPaths: AstraProjectSharedPathRecord[]): void {
   const repositoryPaths = new Set(repositories.map((entry) => entry.relativePath));
   const sharedByPath = new Map(sharedPaths.map((entry) => [entry.relativePath, entry]));
   const memberPaths = [...repositoryPaths, ...sharedByPath.keys()];
@@ -523,7 +523,7 @@ export function mirrorTaskEnvironmentContainer(project: ZeusProjectRecord, envir
     }
     mkdirSync(targetPath, { recursive: true });
     for (const entry of readdirSync(sourcePath, { withFileTypes: true })) {
-      if (entry.name === '.git' || entry.name === '.zeus-worktrees') continue;
+      if (entry.name === '.git' || entry.name === '.astra-worktrees' || entry.name === '.zeus-worktrees') continue;
       const childRelativePath = normalizedRelativePath === '.' ? entry.name : `${normalizedRelativePath}/${entry.name}`;
       visit(join(sourcePath, entry.name), join(targetPath, entry.name), childRelativePath);
     }
@@ -533,7 +533,7 @@ export function mirrorTaskEnvironmentContainer(project: ZeusProjectRecord, envir
 }
 
 /** 共享目录覆盖任务 worktree 中的同名路径，始终指向项目里的持久真实目录。 */
-export function overlayTaskEnvironmentSharedPaths(environmentRoot: string, sharedPaths: ZeusProjectSharedPathRecord[]): void {
+export function overlayTaskEnvironmentSharedPaths(environmentRoot: string, sharedPaths: AstraProjectSharedPathRecord[]): void {
   for (const sharedPath of sharedPaths) {
     const targetPath = join(environmentRoot, sharedPath.relativePath);
     rmSync(targetPath, { recursive: true, force: true });

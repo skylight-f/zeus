@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
-import type { InputSuggestionRequest, InputSuggestionResult, InputSuggestionSettings } from '@zeus/shared';
+import type { InputSuggestionRequest, InputSuggestionResult, InputSuggestionSettings } from '@astra/shared';
 import type { NativeSessionState } from './sessionTypes.js';
 import { getAutomaticInputSuggestionSession, getInputSuggestionSession, inputSuggestionIdentity, synchronizeInputSuggestionSettings } from './inputSuggestionStore.js';
 import { useDraftCompletion } from './useDraftCompletion.js';

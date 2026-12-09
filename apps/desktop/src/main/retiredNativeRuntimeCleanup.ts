@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import type { ZeusRetiredNativeRuntimeState } from '@zeus/shared';
+import type { AstraRetiredNativeRuntimeState } from '@astra/shared';
 
 const retiredEntries = ['computer-use/Codex Computer Use.app', 'plugins/cache/openai-bundled/browser', 'plugins/cache/openai-bundled/chrome', 'plugins/cache/openai-bundled/computer-use'] as const;
 
 interface RetiredRuntimeManifest {
-  kind: 'zeus-retired-native-runtime-backup';
+  kind: 'astra-retired-native-runtime-backup';
   sourceRoot: string;
   backupRoot: string;
   entries: string[];
@@ -28,7 +28,7 @@ export class RetiredNativeRuntimeCleanup {
     if (this.sourceRoot === this.backupRoot || isInside(this.sourceRoot, this.backupRoot) || isInside(this.backupRoot, this.sourceRoot)) throw new Error('旧 runtime 来源与备份目录必须隔离。');
   }
 
-  async inspect(): Promise<ZeusRetiredNativeRuntimeState> {
+  async inspect(): Promise<AstraRetiredNativeRuntimeState> {
     const entries = await this.existingSourceEntries();
     const latest = await this.latestManifest();
     return {
@@ -40,7 +40,7 @@ export class RetiredNativeRuntimeCleanup {
     };
   }
 
-  async archive(): Promise<ZeusRetiredNativeRuntimeState> {
+  async archive(): Promise<AstraRetiredNativeRuntimeState> {
     const entries = await this.existingSourceEntries();
     if (entries.length === 0) return this.inspect();
     const archivedAt = this.now();
@@ -54,7 +54,7 @@ export class RetiredNativeRuntimeCleanup {
         await rename(join(this.sourceRoot, entry), target);
         moved.push(entry);
       }
-      const manifest: RetiredRuntimeManifest = { kind: 'zeus-retired-native-runtime-backup', sourceRoot: this.sourceRoot, backupRoot: transactionRoot, entries: moved, archivedAt };
+      const manifest: RetiredRuntimeManifest = { kind: 'astra-retired-native-runtime-backup', sourceRoot: this.sourceRoot, backupRoot: transactionRoot, entries: moved, archivedAt };
       await writeFile(join(transactionRoot, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
     } catch (error) {
       for (const entry of [...moved].reverse()) {
@@ -66,12 +66,12 @@ export class RetiredNativeRuntimeCleanup {
     return this.inspect();
   }
 
-  async restoreLatest(): Promise<ZeusRetiredNativeRuntimeState> {
+  async restoreLatest(): Promise<AstraRetiredNativeRuntimeState> {
     const manifest = await this.latestManifest();
     if (!manifest || manifest.restoredAt) return this.inspect();
     for (const entry of manifest.entries) {
-      if (await exists(join(this.sourceRoot, entry))) throw Object.assign(new Error(`无法恢复旧 runtime，目标已存在：${entry}`), { code: 'ZEUS_RETIRED_RUNTIME_RESTORE_CONFLICT' });
-      if (!(await exists(join(manifest.backupRoot, entry)))) throw Object.assign(new Error(`旧 runtime 备份不完整：${entry}`), { code: 'ZEUS_RETIRED_RUNTIME_BACKUP_INCOMPLETE' });
+      if (await exists(join(this.sourceRoot, entry))) throw Object.assign(new Error(`无法恢复旧 runtime，目标已存在：${entry}`), { code: 'ASTRA_RETIRED_RUNTIME_RESTORE_CONFLICT' });
+      if (!(await exists(join(manifest.backupRoot, entry)))) throw Object.assign(new Error(`旧 runtime 备份不完整：${entry}`), { code: 'ASTRA_RETIRED_RUNTIME_BACKUP_INCOMPLETE' });
     }
     const restored: string[] = [];
     try {
@@ -98,7 +98,7 @@ export class RetiredNativeRuntimeCleanup {
       const path = join(this.sourceRoot, entry);
       const candidate = await lstat(path).catch((error: NodeJS.ErrnoException) => (error.code === 'ENOENT' ? null : Promise.reject(error)));
       if (!candidate) continue;
-      if (candidate.isSymbolicLink()) throw Object.assign(new Error(`拒绝归档符号链接旧 runtime：${entry}`), { code: 'ZEUS_RETIRED_RUNTIME_SYMLINK_BLOCKED' });
+      if (candidate.isSymbolicLink()) throw Object.assign(new Error(`拒绝归档符号链接旧 runtime：${entry}`), { code: 'ASTRA_RETIRED_RUNTIME_SYMLINK_BLOCKED' });
       entries.push(entry);
     }
     return entries;
@@ -110,7 +110,7 @@ export class RetiredNativeRuntimeCleanup {
       const root = join(this.backupRoot, name);
       try {
         const manifest = JSON.parse(await readFile(join(root, 'manifest.json'), 'utf8')) as RetiredRuntimeManifest;
-        if (manifest.kind !== 'zeus-retired-native-runtime-backup' || resolve(manifest.backupRoot) !== resolve(root) || resolve(manifest.sourceRoot) !== this.sourceRoot) continue;
+        if (manifest.kind !== 'astra-retired-native-runtime-backup' || resolve(manifest.backupRoot) !== resolve(root) || resolve(manifest.sourceRoot) !== this.sourceRoot) continue;
         if (!Array.isArray(manifest.entries) || manifest.entries.some((entry) => !retiredEntries.includes(entry as (typeof retiredEntries)[number]))) continue;
         return manifest;
       } catch {

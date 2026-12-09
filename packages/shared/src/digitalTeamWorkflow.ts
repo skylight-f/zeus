@@ -697,19 +697,19 @@ export class DigitalTeamWorkflowValidationError extends Error {
 function validateGraphReferences(nodes: DigitalTeamNode[], edges: DigitalTeamEdge[], issues: DigitalTeamWorkflowValidationIssue[]): void {
   const nodeById = new Map<string, DigitalTeamNode>();
   for (const node of nodes) {
-    if (nodeById.has(node.id)) issues.push({ code: 'ZEUS_DIGITAL_TEAM_WORKFLOW_NODE_DUPLICATE', message: '节点身份不能重复。', nodeId: node.id });
+    if (nodeById.has(node.id)) issues.push({ code: 'ASTRA_DIGITAL_TEAM_WORKFLOW_NODE_DUPLICATE', message: '节点身份不能重复。', nodeId: node.id });
     nodeById.set(node.id, node);
   }
   const edgeIds = new Set<string>();
   const edgePairs = new Set<string>();
   for (const edge of edges) {
-    if (edgeIds.has(edge.id)) issues.push({ code: 'ZEUS_DIGITAL_TEAM_WORKFLOW_EDGE_DUPLICATE', message: '连线身份不能重复。', edgeId: edge.id });
+    if (edgeIds.has(edge.id)) issues.push({ code: 'ASTRA_DIGITAL_TEAM_WORKFLOW_EDGE_DUPLICATE', message: '连线身份不能重复。', edgeId: edge.id });
     edgeIds.add(edge.id);
     const pair = `${edge.source}\0${edge.target}`;
-    if (edgePairs.has(pair)) issues.push({ code: 'ZEUS_DIGITAL_TEAM_WORKFLOW_EDGE_DUPLICATE', message: '同一对节点不能重复连线。', edgeId: edge.id });
+    if (edgePairs.has(pair)) issues.push({ code: 'ASTRA_DIGITAL_TEAM_WORKFLOW_EDGE_DUPLICATE', message: '同一对节点不能重复连线。', edgeId: edge.id });
     edgePairs.add(pair);
     if (!nodeById.has(edge.source) || !nodeById.has(edge.target) || edge.source === edge.target) {
-      issues.push({ code: 'ZEUS_DIGITAL_TEAM_WORKFLOW_EDGE_ENDPOINT_INVALID', message: '连线必须连接两个不同的现有节点。', edgeId: edge.id });
+      issues.push({ code: 'ASTRA_DIGITAL_TEAM_WORKFLOW_EDGE_ENDPOINT_INVALID', message: '连线必须连接两个不同的现有节点。', edgeId: edge.id });
     }
   }
 }
@@ -717,39 +717,39 @@ function validateGraphReferences(nodes: DigitalTeamNode[], edges: DigitalTeamEdg
 /** 校验工作依赖与已选能力；返回空数组表示可以创建运行。 */
 export function validateDigitalTeamWorkflowDefinition(value: unknown): DigitalTeamWorkflowValidationIssue[] {
   if (!isRecord(value) || !Array.isArray(value.nodes) || !Array.isArray(value.edges) || !isViewport(value.viewport)) {
-    return [{ code: 'ZEUS_DIGITAL_TEAM_WORKFLOW_SHAPE_INVALID', message: '团队编排缺少受支持的结构身份、员工分工或依赖关系。' }];
+    return [{ code: 'ASTRA_DIGITAL_TEAM_WORKFLOW_SHAPE_INVALID', message: '团队编排缺少受支持的结构身份、员工分工或依赖关系。' }];
   }
   if (value.schemaGeneration === legacyDigitalTeamWorkflowSchemaGeneration) return validateLegacyDigitalTeamWorkflowDefinition(value);
   if (value.schemaGeneration !== digitalTeamWorkflowSchemaGeneration) {
-    return [{ code: 'ZEUS_DIGITAL_TEAM_WORKFLOW_SHAPE_INVALID', message: '团队编排使用了不受支持的结构身份。' }];
+    return [{ code: 'ASTRA_DIGITAL_TEAM_WORKFLOW_SHAPE_INVALID', message: '团队编排使用了不受支持的结构身份。' }];
   }
   const issues: DigitalTeamWorkflowValidationIssue[] = [];
   if (value.projectMemoryPolicy !== undefined && (!isRecord(value.projectMemoryPolicy) || typeof value.projectMemoryPolicy.autoApplyStableExperience !== 'boolean'))
-    issues.push({ code: 'ZEUS_DIGITAL_TEAM_MEMORY_POLICY_INVALID', message: '项目经验自动生效规则需要明确开启或关闭。' });
+    issues.push({ code: 'ASTRA_DIGITAL_TEAM_MEMORY_POLICY_INVALID', message: '项目经验自动生效规则需要明确开启或关闭。' });
   if (value.nodes.length < 1 || value.nodes.length > 128 || value.edges.length > 512) {
-    issues.push({ code: 'ZEUS_DIGITAL_TEAM_WORKFLOW_SIZE_INVALID', message: '请配置 1 到 128 份员工分工，依赖关系不能超过 512 条。' });
+    issues.push({ code: 'ASTRA_DIGITAL_TEAM_WORKFLOW_SIZE_INVALID', message: '请配置 1 到 128 份员工分工，依赖关系不能超过 512 条。' });
   }
   const nodes = value.nodes.filter(isCurrentNode);
   const edges = value.edges.filter(isEdge);
-  if (nodes.length !== value.nodes.length) issues.push({ code: 'ZEUS_DIGITAL_TEAM_WORKFLOW_NODE_INVALID', message: '流程包含配置不完整的调用或控制节点。' });
-  if (edges.length !== value.edges.length) issues.push({ code: 'ZEUS_DIGITAL_TEAM_WORKFLOW_EDGE_INVALID', message: '团队包含字段不完整的依赖关系。' });
+  if (nodes.length !== value.nodes.length) issues.push({ code: 'ASTRA_DIGITAL_TEAM_WORKFLOW_NODE_INVALID', message: '流程包含配置不完整的调用或控制节点。' });
+  if (edges.length !== value.edges.length) issues.push({ code: 'ASTRA_DIGITAL_TEAM_WORKFLOW_EDGE_INVALID', message: '团队包含字段不完整的依赖关系。' });
   validateGraphReferences(nodes, edges, issues);
-  if (issues.some((issue) => ['ZEUS_DIGITAL_TEAM_WORKFLOW_NODE_INVALID', 'ZEUS_DIGITAL_TEAM_WORKFLOW_EDGE_INVALID', 'ZEUS_DIGITAL_TEAM_WORKFLOW_EDGE_ENDPOINT_INVALID'].includes(issue.code))) return issues;
-  if (hasCycle(nodes, adjacency(nodes, edges, 'outgoing'))) issues.push({ code: 'ZEUS_DIGITAL_TEAM_WORKFLOW_CYCLE', message: '员工分工的依赖关系不能形成循环。' });
-  if (value.repairEmployeeId !== undefined && !isIdentity(value.repairEmployeeId)) issues.push({ code: 'ZEUS_DIGITAL_TEAM_REPAIR_EMPLOYEE_INVALID', message: '修复员工身份无效。' });
+  if (issues.some((issue) => ['ASTRA_DIGITAL_TEAM_WORKFLOW_NODE_INVALID', 'ASTRA_DIGITAL_TEAM_WORKFLOW_EDGE_INVALID', 'ASTRA_DIGITAL_TEAM_WORKFLOW_EDGE_ENDPOINT_INVALID'].includes(issue.code))) return issues;
+  if (hasCycle(nodes, adjacency(nodes, edges, 'outgoing'))) issues.push({ code: 'ASTRA_DIGITAL_TEAM_WORKFLOW_CYCLE', message: '员工分工的依赖关系不能形成循环。' });
+  if (value.repairEmployeeId !== undefined && !isIdentity(value.repairEmployeeId)) issues.push({ code: 'ASTRA_DIGITAL_TEAM_REPAIR_EMPLOYEE_INVALID', message: '修复员工身份无效。' });
   if (value.maxRepairRounds !== undefined && (!Number.isSafeInteger(value.maxRepairRounds) || (value.maxRepairRounds as number) < 0 || (value.maxRepairRounds as number) > 20))
-    issues.push({ code: 'ZEUS_DIGITAL_TEAM_REPAIR_LIMIT_INVALID', message: '自动修复额度需要在零到二十轮之间。' });
+    issues.push({ code: 'ASTRA_DIGITAL_TEAM_REPAIR_LIMIT_INVALID', message: '自动修复额度需要在零到二十轮之间。' });
   issues.push(...validateWorkflowPrimitives(value as unknown as DigitalTeamWorkflowDefinition));
   for (const node of nodes) {
     if (node.type !== 'employee') continue;
-    if (!node.data.instructions.trim()) issues.push({ code: 'ZEUS_DIGITAL_TEAM_WORKFLOW_INSTRUCTIONS_MISSING', message: '请填写这份分工需要完成的工作。', nodeId: node.id });
-    if (!node.data.acceptanceCriteria?.length) issues.push({ code: 'ZEUS_DIGITAL_TEAM_WORKFLOW_ACCEPTANCE_MISSING', message: '请填写至少一项完成标准。', nodeId: node.id });
-    if (!node.data.expectedDeliverables?.length) issues.push({ code: 'ZEUS_DIGITAL_TEAM_WORKFLOW_DELIVERABLE_MISSING', message: '请填写至少一项预期交付物。', nodeId: node.id });
-    if (node.data.settings?.delegation) issues.push({ code: 'ZEUS_DIGITAL_TEAM_WORKFLOW_DELEGATION_INVALID', message: '团队分工请直接添加员工，不在员工节点中再次委派。', nodeId: node.id });
-    if (node.data.assignmentEntry !== undefined && typeof node.data.assignmentEntry !== 'boolean') issues.push({ code: 'ZEUS_DIGITAL_TEAM_ENTRY_INVALID', message: '指派入口配置无效。', nodeId: node.id });
+    if (!node.data.instructions.trim()) issues.push({ code: 'ASTRA_DIGITAL_TEAM_WORKFLOW_INSTRUCTIONS_MISSING', message: '请填写这份分工需要完成的工作。', nodeId: node.id });
+    if (!node.data.acceptanceCriteria?.length) issues.push({ code: 'ASTRA_DIGITAL_TEAM_WORKFLOW_ACCEPTANCE_MISSING', message: '请填写至少一项完成标准。', nodeId: node.id });
+    if (!node.data.expectedDeliverables?.length) issues.push({ code: 'ASTRA_DIGITAL_TEAM_WORKFLOW_DELIVERABLE_MISSING', message: '请填写至少一项预期交付物。', nodeId: node.id });
+    if (node.data.settings?.delegation) issues.push({ code: 'ASTRA_DIGITAL_TEAM_WORKFLOW_DELEGATION_INVALID', message: '团队分工请直接添加员工，不在员工节点中再次委派。', nodeId: node.id });
+    if (node.data.assignmentEntry !== undefined && typeof node.data.assignmentEntry !== 'boolean') issues.push({ code: 'ASTRA_DIGITAL_TEAM_ENTRY_INVALID', message: '指派入口配置无效。', nodeId: node.id });
     for (const key of ['triggerStatusId', 'startStatusId', 'completionStatusId'])
-      if (node.data[key] !== undefined && !isIdentity(node.data[key])) issues.push({ code: 'ZEUS_DIGITAL_TEAM_STATUS_INVALID', message: '流程状态需要使用项目真实状态身份。', nodeId: node.id });
-    if (node.data.executionMode === 'candidate_read_only' && node.data.purpose !== 'verify') issues.push({ code: 'ZEUS_DIGITAL_TEAM_VERIFY_MODE_INVALID', message: '候选只读现场只能用于测试验收分工。', nodeId: node.id });
+      if (node.data[key] !== undefined && !isIdentity(node.data[key])) issues.push({ code: 'ASTRA_DIGITAL_TEAM_STATUS_INVALID', message: '流程状态需要使用项目真实状态身份。', nodeId: node.id });
+    if (node.data.executionMode === 'candidate_read_only' && node.data.purpose !== 'verify') issues.push({ code: 'ASTRA_DIGITAL_TEAM_VERIFY_MODE_INVALID', message: '候选只读现场只能用于测试验收分工。', nodeId: node.id });
   }
   /** 并行分支不争抢任务阶段；只有明确汇合后的单一阶段可以推进。 */
   for (const node of nodes)
@@ -758,7 +758,7 @@ export function validateDigitalTeamWorkflowDefinition(value: unknown): DigitalTe
       (node.data.startStatusId || node.data.completionStatusId) &&
       nodes.some((other) => other.id !== node.id && !reachable(node.id, adjacency(nodes, edges, 'outgoing')).has(other.id) && !reachable(other.id, adjacency(nodes, edges, 'outgoing')).has(node.id))
     )
-      issues.push({ code: 'ZEUS_DIGITAL_TEAM_PARALLEL_STATUS_CONFLICT', message: '并行分工不能分别推进任务状态，请在汇合分工设置状态。', nodeId: node.id });
+      issues.push({ code: 'ASTRA_DIGITAL_TEAM_PARALLEL_STATUS_CONFLICT', message: '并行分工不能分别推进任务状态，请在汇合分工设置状态。', nodeId: node.id });
   return issues;
 }
 
@@ -768,10 +768,10 @@ export function validateDigitalTeamProjectWorkflowStatuses(definition: DigitalTe
   for (const node of definition.nodes) {
     if (node.type !== 'employee') continue;
     for (const statusId of [node.data.triggerStatusId, node.data.startStatusId, node.data.completionStatusId])
-      if (statusId && !statuses.hasStatus(statusId)) issues.push({ code: 'ZEUS_DIGITAL_TEAM_STATUS_INVALID', message: '流程状态不属于当前项目，请完成状态映射。', nodeId: node.id });
-    if (node.data.startStatusId && statuses.isCompletedStatus(node.data.startStatusId)) issues.push({ code: 'ZEUS_DIGITAL_TEAM_COMPLETION_STATUS_INVALID', message: '开始工作不能把任务推进到完成状态。', nodeId: node.id });
+      if (statusId && !statuses.hasStatus(statusId)) issues.push({ code: 'ASTRA_DIGITAL_TEAM_STATUS_INVALID', message: '流程状态不属于当前项目，请完成状态映射。', nodeId: node.id });
+    if (node.data.startStatusId && statuses.isCompletedStatus(node.data.startStatusId)) issues.push({ code: 'ASTRA_DIGITAL_TEAM_COMPLETION_STATUS_INVALID', message: '开始工作不能把任务推进到完成状态。', nodeId: node.id });
     if (node.data.completionStatusId && statuses.isCompletedStatus(node.data.completionStatusId) && definition.edges.some((edge) => edge.source === node.id))
-      issues.push({ code: 'ZEUS_DIGITAL_TEAM_COMPLETION_STATUS_INVALID', message: '有后继分工的节点不能提前完成任务，请在汇合终点配置完成状态。', nodeId: node.id });
+      issues.push({ code: 'ASTRA_DIGITAL_TEAM_COMPLETION_STATUS_INVALID', message: '有后继分工的节点不能提前完成任务，请在汇合终点配置完成状态。', nodeId: node.id });
   }
   return issues;
 }
@@ -780,28 +780,28 @@ export function validateDigitalTeamProjectWorkflowStatuses(definition: DigitalTe
 function validateLegacyDigitalTeamWorkflowDefinition(value: Record<string, unknown>): DigitalTeamWorkflowValidationIssue[] {
   const issues: DigitalTeamWorkflowValidationIssue[] = [];
   if (value.schemaGeneration !== legacyDigitalTeamWorkflowSchemaGeneration || !Array.isArray(value.nodes) || !Array.isArray(value.edges) || !isViewport(value.viewport)) {
-    return [{ code: 'ZEUS_DIGITAL_TEAM_WORKFLOW_SHAPE_INVALID', message: '历史流程定义缺少受支持的结构身份、节点或连线。' }];
+    return [{ code: 'ASTRA_DIGITAL_TEAM_WORKFLOW_SHAPE_INVALID', message: '历史流程定义缺少受支持的结构身份、节点或连线。' }];
   }
   if (value.nodes.length < 2 || value.nodes.length > 128 || value.edges.length > 512) {
-    issues.push({ code: 'ZEUS_DIGITAL_TEAM_WORKFLOW_SIZE_INVALID', message: '历史流程需要 2 到 128 个节点，连线不能超过 512 条。' });
+    issues.push({ code: 'ASTRA_DIGITAL_TEAM_WORKFLOW_SIZE_INVALID', message: '历史流程需要 2 到 128 个节点，连线不能超过 512 条。' });
   }
   const nodes = value.nodes.filter(isNode);
   const edges = value.edges.filter(isEdge);
-  if (nodes.length !== value.nodes.length) issues.push({ code: 'ZEUS_DIGITAL_TEAM_WORKFLOW_NODE_INVALID', message: '历史流程包含字段不完整或配置无效的节点。' });
-  if (edges.length !== value.edges.length) issues.push({ code: 'ZEUS_DIGITAL_TEAM_WORKFLOW_EDGE_INVALID', message: '历史流程包含字段不完整的连线。' });
+  if (nodes.length !== value.nodes.length) issues.push({ code: 'ASTRA_DIGITAL_TEAM_WORKFLOW_NODE_INVALID', message: '历史流程包含字段不完整或配置无效的节点。' });
+  if (edges.length !== value.edges.length) issues.push({ code: 'ASTRA_DIGITAL_TEAM_WORKFLOW_EDGE_INVALID', message: '历史流程包含字段不完整的连线。' });
   validateGraphReferences(nodes, edges, issues);
-  if (issues.some((issue) => ['ZEUS_DIGITAL_TEAM_WORKFLOW_NODE_INVALID', 'ZEUS_DIGITAL_TEAM_WORKFLOW_EDGE_INVALID', 'ZEUS_DIGITAL_TEAM_WORKFLOW_EDGE_ENDPOINT_INVALID'].includes(issue.code))) return issues;
+  if (issues.some((issue) => ['ASTRA_DIGITAL_TEAM_WORKFLOW_NODE_INVALID', 'ASTRA_DIGITAL_TEAM_WORKFLOW_EDGE_INVALID', 'ASTRA_DIGITAL_TEAM_WORKFLOW_EDGE_ENDPOINT_INVALID'].includes(issue.code))) return issues;
 
   const starts = nodes.filter((node) => node.type === 'start');
   const ends = nodes.filter((node) => node.type === 'end');
   /** 起止节点是内部结构约束；业务职责只在配置了对应步骤时校验。 */
   const plans = employeesByPurpose(nodes, 'plan');
   const integrations = nodes.filter((node) => node.type === 'code_integration');
-  requireExactlyOne(issues, starts, 'ZEUS_DIGITAL_TEAM_WORKFLOW_START_COUNT', '流程需要一个开始节点。');
-  requireExactlyOne(issues, ends, 'ZEUS_DIGITAL_TEAM_WORKFLOW_END_COUNT', '流程需要一个结束节点。');
-  if (!nodes.some((node) => node.type === 'employee')) issues.push({ code: 'ZEUS_DIGITAL_TEAM_WORKFLOW_EMPLOYEE_MISSING', message: '请添加至少一位负责工作的员工。' });
-  if (plans.length > 1) issues.push({ code: 'ZEUS_DIGITAL_TEAM_WORKFLOW_PLAN_COUNT', message: '同一份协作安排只需要一位规划负责人。' });
-  if (integrations.length > 1) issues.push({ code: 'ZEUS_DIGITAL_TEAM_WORKFLOW_INTEGRATION_COUNT', message: '同一份代码候选只能由一个集成步骤生成。' });
+  requireExactlyOne(issues, starts, 'ASTRA_DIGITAL_TEAM_WORKFLOW_START_COUNT', '流程需要一个开始节点。');
+  requireExactlyOne(issues, ends, 'ASTRA_DIGITAL_TEAM_WORKFLOW_END_COUNT', '流程需要一个结束节点。');
+  if (!nodes.some((node) => node.type === 'employee')) issues.push({ code: 'ASTRA_DIGITAL_TEAM_WORKFLOW_EMPLOYEE_MISSING', message: '请添加至少一位负责工作的员工。' });
+  if (plans.length > 1) issues.push({ code: 'ASTRA_DIGITAL_TEAM_WORKFLOW_PLAN_COUNT', message: '同一份协作安排只需要一位规划负责人。' });
+  if (integrations.length > 1) issues.push({ code: 'ASTRA_DIGITAL_TEAM_WORKFLOW_INTEGRATION_COUNT', message: '同一份代码候选只能由一个集成步骤生成。' });
   if (starts.length !== 1 || ends.length !== 1) return issues;
 
   /** 全部连接表示必须完成的依赖，不表示互斥分支。 */
@@ -809,30 +809,30 @@ function validateLegacyDigitalTeamWorkflowDefinition(value: Record<string, unkno
   const incoming = adjacency(nodes, edges, 'incoming');
   const start = starts[0]!;
   const end = ends[0]!;
-  if ((incoming.get(start.id)?.size ?? 0) > 0 || (outgoing.get(end.id)?.size ?? 0) > 0) issues.push({ code: 'ZEUS_DIGITAL_TEAM_WORKFLOW_TERMINAL_EDGE_INVALID', message: '开始不能有上游，结束不能有下游。' });
-  if (hasCycle(nodes, outgoing)) issues.push({ code: 'ZEUS_DIGITAL_TEAM_WORKFLOW_CYCLE', message: '工作依赖不能形成循环。' });
+  if ((incoming.get(start.id)?.size ?? 0) > 0 || (outgoing.get(end.id)?.size ?? 0) > 0) issues.push({ code: 'ASTRA_DIGITAL_TEAM_WORKFLOW_TERMINAL_EDGE_INVALID', message: '开始不能有上游，结束不能有下游。' });
+  if (hasCycle(nodes, outgoing)) issues.push({ code: 'ASTRA_DIGITAL_TEAM_WORKFLOW_CYCLE', message: '工作依赖不能形成循环。' });
   const fromStart = reachable(start.id, outgoing);
   const toEnd = reachable(end.id, incoming);
   for (const node of nodes) {
-    if (!fromStart.has(node.id) || !toEnd.has(node.id)) issues.push({ code: 'ZEUS_DIGITAL_TEAM_WORKFLOW_NODE_ORPHANED', message: '请把这一步连接到完整的工作流程。', nodeId: node.id });
+    if (!fromStart.has(node.id) || !toEnd.has(node.id)) issues.push({ code: 'ASTRA_DIGITAL_TEAM_WORKFLOW_NODE_ORPHANED', message: '请把这一步连接到完整的工作流程。', nodeId: node.id });
     if (node.type !== 'employee') continue;
-    if (node.data.settings?.delegation && node.data.purpose !== 'plan') issues.push({ code: 'ZEUS_DIGITAL_TEAM_WORKFLOW_DELEGATION_INVALID', message: '新增分工由规划负责人统一安排，请把成员范围移到规划步骤。', nodeId: node.id });
+    if (node.data.settings?.delegation && node.data.purpose !== 'plan') issues.push({ code: 'ASTRA_DIGITAL_TEAM_WORKFLOW_DELEGATION_INVALID', message: '新增分工由规划负责人统一安排，请把成员范围移到规划步骤。', nodeId: node.id });
     if (['plan', 'summary'].includes(node.data.purpose) && node.data.executionMode !== 'read_only')
-      issues.push({ code: 'ZEUS_DIGITAL_TEAM_WORKFLOW_CTO_MODE_INVALID', message: '规划和汇总保持只读；需要修改文件时请使用执行步骤。', nodeId: node.id });
+      issues.push({ code: 'ASTRA_DIGITAL_TEAM_WORKFLOW_CTO_MODE_INVALID', message: '规划和汇总保持只读；需要修改文件时请使用执行步骤。', nodeId: node.id });
     if (node.data.executionMode === 'candidate_read_only') {
-      if (integrations.length !== 1) issues.push({ code: 'ZEUS_DIGITAL_TEAM_WORKFLOW_CANDIDATE_MISSING', message: '核对代码候选前，请配置代码集成步骤。', nodeId: node.id });
-      else requireAncestor(issues, integrations[0]!.id, node.id, outgoing, 'ZEUS_DIGITAL_TEAM_WORKFLOW_VERIFICATION_BYPASS', '核对代码候选必须等待集成完成。', node.id);
+      if (integrations.length !== 1) issues.push({ code: 'ASTRA_DIGITAL_TEAM_WORKFLOW_CANDIDATE_MISSING', message: '核对代码候选前，请配置代码集成步骤。', nodeId: node.id });
+      else requireAncestor(issues, integrations[0]!.id, node.id, outgoing, 'ASTRA_DIGITAL_TEAM_WORKFLOW_VERIFICATION_BYPASS', '核对代码候选必须等待集成完成。', node.id);
     }
   }
   for (const approval of approvalsByPurpose(nodes, 'plan_approval')) {
-    if (plans.length !== 1) issues.push({ code: 'ZEUS_DIGITAL_TEAM_WORKFLOW_PLAN_MISSING', message: '批准计划前，请配置规划负责人。', nodeId: approval.id });
-    else requireAncestor(issues, plans[0]!.id, approval.id, outgoing, 'ZEUS_DIGITAL_TEAM_WORKFLOW_PLAN_APPROVAL_BYPASS', '批准计划必须等待规划完成。', approval.id);
+    if (plans.length !== 1) issues.push({ code: 'ASTRA_DIGITAL_TEAM_WORKFLOW_PLAN_MISSING', message: '批准计划前，请配置规划负责人。', nodeId: approval.id });
+    else requireAncestor(issues, plans[0]!.id, approval.id, outgoing, 'ASTRA_DIGITAL_TEAM_WORKFLOW_PLAN_APPROVAL_BYPASS', '批准计划必须等待规划完成。', approval.id);
   }
   for (const integration of integrations) {
     /** 集成只接受真正写入代码的上游，普通报告不需要这个步骤。 */
     const writers = nodes.filter((node): node is DigitalTeamEmployeeNode => node.type === 'employee' && node.data.executionMode === 'isolated_write');
-    if (!writers.length) issues.push({ code: 'ZEUS_DIGITAL_TEAM_WORKFLOW_INTEGRATION_INPUT_MISSING', message: '代码集成需要至少一份代码工作；普通协作可移除此步骤。', nodeId: integration.id });
-    for (const writer of writers) requireAncestor(issues, writer.id, integration.id, outgoing, 'ZEUS_DIGITAL_TEAM_WORKFLOW_INTEGRATION_BYPASS', '代码集成必须等待全部代码工作完成。', writer.id);
+    if (!writers.length) issues.push({ code: 'ASTRA_DIGITAL_TEAM_WORKFLOW_INTEGRATION_INPUT_MISSING', message: '代码集成需要至少一份代码工作；普通协作可移除此步骤。', nodeId: integration.id });
+    for (const writer of writers) requireAncestor(issues, writer.id, integration.id, outgoing, 'ASTRA_DIGITAL_TEAM_WORKFLOW_INTEGRATION_BYPASS', '代码集成必须等待全部代码工作完成。', writer.id);
   }
   return issues;
 }
@@ -903,7 +903,7 @@ export function resolveDigitalTeamAssignmentEntry(definition: DigitalTeamWorkflo
   const selected = marked.length === 1 ? marked[0] : candidates.length === 1 ? candidates[0] : undefined;
   if (!selected || marked.length > 1)
     throw new DigitalTeamWorkflowValidationError([
-      { code: candidates.length ? 'ZEUS_DIGITAL_TEAM_ENTRY_AMBIGUOUS' : 'ZEUS_DIGITAL_TEAM_ENTRY_NOT_FOUND', message: candidates.length ? '该员工在项目流程中承担多份分工，请明确唯一指派入口。' : '该员工没有对应的项目流程入口。' },
+      { code: candidates.length ? 'ASTRA_DIGITAL_TEAM_ENTRY_AMBIGUOUS' : 'ASTRA_DIGITAL_TEAM_ENTRY_NOT_FOUND', message: candidates.length ? '该员工在项目流程中承担多份分工，请明确唯一指派入口。' : '该员工没有对应的项目流程入口。' },
     ]);
   return selected;
 }

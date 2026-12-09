@@ -7,9 +7,9 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  color: var(--zeus-product-text);
-  background: var(--zeus-product-panel);
-  border: 1px solid var(--zeus-product-line);
+  color: var(--astra-product-text);
+  background: var(--astra-product-panel);
+  border: 1px solid var(--astra-product-line);
   border-radius: 12px;
 }
 
@@ -49,11 +49,11 @@
   height: 18px;
 }
 .project-code-search-dialog button:focus-visible {
-  outline: 2px solid var(--zeus-control-accent);
+  outline: 2px solid var(--astra-control-accent);
   outline-offset: -2px;
 }
 .project-code-search-dialog button:hover {
-  background: var(--zeus-interaction-hover);
+  background: var(--astra-interaction-hover);
 }
 
 /* 检索输入和匹配选项保持可见，长结果不会把它们滚出屏幕。 */
@@ -66,11 +66,11 @@
   gap: 8px;
   min-height: 40px;
   padding: 0 10px;
-  border: 1px solid var(--zeus-product-line);
+  border: 1px solid var(--astra-product-line);
   border-radius: 7px;
 }
 .project-code-search-field:focus-within {
-  outline: 2px solid var(--zeus-control-accent);
+  outline: 2px solid var(--astra-control-accent);
   outline-offset: -1px;
 }
 .project-code-search-field input {
@@ -101,7 +101,7 @@
 .project-code-search-options button {
   margin-left: auto;
   padding: 4px 8px;
-  border: 1px solid var(--zeus-product-line);
+  border: 1px solid var(--astra-product-line);
   border-radius: 5px;
   background: transparent;
   color: inherit;
@@ -117,7 +117,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 11px;
 }
 
@@ -138,17 +138,17 @@
   border: 0;
   border-radius: 5px;
   background: transparent;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font: inherit;
   font-size: 12px;
   padding: 5px 10px;
   cursor: pointer;
 }
 .workspace-search-scopes > button[aria-pressed='true'] {
-  background: var(--zeus-interaction-hover);
-  color: var(--zeus-control-accent);
+  background: var(--astra-interaction-hover);
+  color: var(--astra-control-accent);
 }
-.workspace-search-filters > .zeus-select {
+.workspace-search-filters > .astra-select {
   margin-inline-start: auto;
   max-inline-size: min(240px, 100%);
   min-inline-size: 120px;
@@ -157,7 +157,7 @@
 /* 项目、任务和会话共用双行结果，来源文字不改变结果列表宽度。 */
 .workspace-search-group {
   padding: 12px 20px 6px;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 11px;
   font-weight: 600;
 }
@@ -176,7 +176,7 @@
   font-weight: 500;
 }
 .workspace-search-item > small {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 11px;
 }
 
@@ -191,7 +191,7 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  border-block: 1px solid var(--zeus-product-line);
+  border-block: 1px solid var(--astra-product-line);
 }
 .project-code-search-file {
   display: flex;
@@ -220,12 +220,12 @@
   cursor: pointer;
 }
 .project-code-search-match[aria-selected='true'] {
-  background: var(--zeus-interaction-hover);
-  box-shadow: inset 3px 0 var(--zeus-control-accent);
+  background: var(--astra-interaction-hover);
+  box-shadow: inset 3px 0 var(--astra-control-accent);
 }
 .project-code-search-line {
   flex: 0 0 64px;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   text-align: right;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
@@ -239,7 +239,7 @@
 }
 .project-code-search-match mark {
   color: inherit;
-  background: color-mix(in srgb, var(--zeus-control-accent) 25%, transparent);
+  background: color-mix(in srgb, var(--astra-control-accent) 25%, transparent);
   border-radius: 2px;
 }
 .project-code-search-footer {
@@ -249,12 +249,12 @@
   gap: 6px 16px;
   padding: 12px 20px;
   font-size: 11px;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
 }
 .project-code-search-footer p {
   flex: 0 0 100%;
   margin: 0 0 4px;
-  color: var(--zeus-product-text);
+  color: var(--astra-product-text);
 }
 
 /* 窄窗口保留单列结果与全部控件，缩小留白而不设置横向最小宽度。 */

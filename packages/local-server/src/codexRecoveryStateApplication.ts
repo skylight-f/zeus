@@ -1,4 +1,4 @@
-import { isInFlightSubmission, type ConversationExecutionRepository, type ConversationRepository, type ConversationSubmissionRepository, type ConversationTurnRepository, type ZeusConversationSubmissionRecord } from '@zeus/storage';
+import { isInFlightSubmission, type ConversationExecutionRepository, type ConversationRepository, type ConversationSubmissionRepository, type ConversationTurnRepository, type AstraConversationSubmissionRecord } from '@astra/storage';
 import type { NativeConversationRunState } from './codexNativeConversationContracts.js';
 import { serializeError, toRecoverySubmissionError } from './codexNativeConversationPolicy.js';
 import { interruptUnconfirmedConversationTurns } from './codexRecoveryTurnState.js';
@@ -18,7 +18,7 @@ interface CodexRecoveryStateApplicationOptions {
  * 不能由协调器的多个调用点分别拼接。
  */
 export function createCodexRecoveryStateApplication(options: CodexRecoveryStateApplicationOptions) {
-  function markSubmissionRecoveryRequired(submission: ZeusConversationSubmissionRecord, error: unknown): void {
+  function markSubmissionRecoveryRequired(submission: AstraConversationSubmissionRecord, error: unknown): void {
     options.submissions.updateStatus(submission.id, 'paused', {
       pausedReason: 'recovery_required',
       error: toRecoverySubmissionError(error),
@@ -69,7 +69,7 @@ export function createCodexRecoveryStateApplication(options: CodexRecoveryStateA
     const conversation = options.conversations.getById(conversationId);
     if (!conversation?.providerThreadId) return;
     const archivedError = {
-      code: 'ZEUS_CODEX_THREAD_ARCHIVED',
+      code: 'ASTRA_CODEX_THREAD_ARCHIVED',
       message: 'The Codex provider thread is archived.',
       cause: serializeError(error),
     };

@@ -23,11 +23,11 @@ export function useGitDeliveryWindowFrame(ready: boolean, kind: 'surface' | 'win
       cancelAnimationFrame(second);
       if (document.visibilityState !== 'visible') return;
       first = requestAnimationFrame(() => {
-        second = requestAnimationFrame(() => window.zeus?.reportGitDeliveryFrame?.({ kind, reduceMotion: motion.matches }));
+        second = requestAnimationFrame(() => window.astra?.reportGitDeliveryFrame?.({ kind, reduceMotion: motion.matches }));
       });
     };
     report();
-    const unsubscribe = window.zeus?.onGitDeliveryFrameRequested?.(report);
+    const unsubscribe = window.astra?.onGitDeliveryFrameRequested?.(report);
     motion.addEventListener('change', report);
     document.addEventListener('visibilitychange', report);
     window.addEventListener('focus', report);
@@ -54,9 +54,9 @@ export function useGitDiffContentFrame(path: string, ready: boolean): void {
         selection = undefined;
         const durationMs = performance.now() - pending.startedAt;
         // Performance Timeline 只保留最近一次选择，历史数值由现有宿主日志接收。
-        performance.clearMeasures('zeus.git-diff.click-to-content');
-        performance.measure('zeus.git-diff.click-to-content', { start: pending.startedAt, duration: durationMs });
-        window.zeus?.reportGitDeliveryFrame?.({ kind: 'diff', durationMs });
+        performance.clearMeasures('astra.git-diff.click-to-content');
+        performance.measure('astra.git-diff.click-to-content', { start: pending.startedAt, duration: durationMs });
+        window.astra?.reportGitDeliveryFrame?.({ kind: 'diff', durationMs });
       });
     });
     return () => {

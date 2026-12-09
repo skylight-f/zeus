@@ -16,9 +16,9 @@ import {
   type TaskManagementStatusConfig,
   type TaskPageViewMode,
   type TaskStatusFilter,
-} from '@zeus/shared';
-import type { TaskManagementStatus, TaskPriority } from '@zeus/storage';
-import { isBusinessProcessEnvironmentKey, listAiCliAdapters, type AiCliAdapterDescriptor } from '@zeus/ai-runtime';
+} from '@astra/shared';
+import type { TaskManagementStatus, TaskPriority } from '@astra/storage';
+import { isBusinessProcessEnvironmentKey, listAiCliAdapters, type AiCliAdapterDescriptor } from '@astra/ai-runtime';
 import { parse, isAbsolute } from 'node:path';
 import type { RuntimeAutoConfirmationPolicy, RuntimeSettingsSnapshot } from './runtimeQueryApplication.js';
 import { SettingsCommandApplicationError } from './settingsCommandApplication.js';
@@ -329,9 +329,9 @@ export function migrateLegacyTaskTableColumnKeys(value: unknown): unknown {
 
 export interface AppShellSettingsSnapshot {
   /** 操作任务的独立模型；空值跟随主会话。 */
-  automationModels?: import('@zeus/shared').AutomationModelSettings;
+  automationModels?: import('@astra/shared').AutomationModelSettings;
   /** 旧设置缺省关闭，不随主会话模型变化。 */
-  inputSuggestions?: import('@zeus/shared').InputSuggestionSettings;
+  inputSuggestions?: import('@astra/shared').InputSuggestionSettings;
   /** 完全退出并重开应用后使用的网络代理。 */
   networkProxy?: NetworkProxySettings;
   /** 首次接入状态；旧资料未记录时不自动弹出引导。 */
@@ -378,9 +378,9 @@ export interface AppShellSettingsSnapshot {
 
 export interface UpdateAppShellSettingsBody {
   /** 只更新操作模型，不改变主会话的模型偏好。 */
-  automationModels?: Partial<import('@zeus/shared').AutomationModelSettings>;
+  automationModels?: Partial<import('@astra/shared').AutomationModelSettings>;
   /** 只更新专用建议设置，不改变 Provider 配置。 */
-  inputSuggestions?: import('@zeus/shared').InputSuggestionSettings;
+  inputSuggestions?: import('@astra/shared').InputSuggestionSettings;
   /** 省略时保留当前代理；显式提交和导入均经过相同校验。 */
   networkProxy?: NetworkProxySettings;
   /** 首次接入状态；旧资料未记录时不自动弹出引导。 */
@@ -420,7 +420,7 @@ export interface UpdateAppShellSettingsBody {
 }
 
 export interface LocalSettingsExportSnapshot {
-  app: 'Zeus';
+  app: 'Astra';
   schemaVersion: 1;
   exportedAt: string;
   redaction: {
@@ -577,11 +577,11 @@ export function patchAppShellSettings(current: AppShellSettingsSnapshot, input: 
   if (input.automationModels !== undefined) normalizeAutomationModelSettings(input.automationModels);
   // 接入设置只接受显式合法值；普通设置省略字段时保留原状态。
   if (input.modelSetupStatus !== undefined && input.modelSetupStatus !== null && !['pending', 'skipped', 'completed'].includes(input.modelSetupStatus)) {
-    throw new SettingsCommandApplicationError('ZEUS_MODEL_SETUP_INVALID', '模型接入状态无效。', 400);
+    throw new SettingsCommandApplicationError('ASTRA_MODEL_SETUP_INVALID', '模型接入状态无效。', 400);
   }
   /** 显式保存无效前缀必须报错，不能静默恢复默认值并让用户误以为已生效。 */
   const taskBranchPrefix = input.taskBranchPrefix === undefined ? current.taskBranchPrefix : normalizeTaskBranchPrefix(input.taskBranchPrefix);
-  if (!taskBranchPrefix) throw new SettingsCommandApplicationError('ZEUS_TASK_BRANCH_PREFIX_INVALID', '分支前缀不符合 Git 命名要求。', 400);
+  if (!taskBranchPrefix) throw new SettingsCommandApplicationError('ASTRA_TASK_BRANCH_PREFIX_INVALID', '分支前缀不符合 Git 命名要求。', 400);
   return normalizeAppShellSettings(
     {
       ...current,
@@ -738,7 +738,7 @@ export function normalizeRuntimeAdapterCliPaths(value: unknown): RuntimeSettings
   for (const [adapterId, rawPath] of Object.entries(value)) {
     if (!isRuntimeAdapterId(adapterId) || adapterId === 'generic') return null;
     if (typeof rawPath !== 'string') return null;
-    /** Codex 始终使用 Zeus 受管程序，旧的全局路径不再参与运行设置。 */
+    /** Codex 始终使用 Astra 受管程序，旧的全局路径不再参与运行设置。 */
     if (adapterId === 'codex') continue;
     const cliPath = rawPath.trim();
     if (!cliPath) continue;
@@ -761,7 +761,7 @@ export function normalizeRuntimeAdapterCliPaths(value: unknown): RuntimeSettings
 export function assertRuntimeTerminalEnvironment(value: RuntimeSettingsSnapshot['terminalEnv']): void {
   /** 历史配置仍能显示和修正；校验只放在设置写入前，不打断已经准备的任务状态。 */
   const reservedKeys = Object.keys(value).filter((key) => !isBusinessProcessEnvironmentKey(key));
-  if (reservedKeys.length > 0) throw new SettingsCommandApplicationError('ZEUS_RUNTIME_ENVIRONMENT_RESERVED', `环境变量使用了 Zeus 保留字段：${reservedKeys.join('、')}。请删除这些字段；自定义业务变量请使用其他前缀。`, 400);
+  if (reservedKeys.length > 0) throw new SettingsCommandApplicationError('ASTRA_RUNTIME_ENVIRONMENT_RESERVED', `环境变量使用了 Astra 保留字段：${reservedKeys.join('、')}。请删除这些字段；自定义业务变量请使用其他前缀。`, 400);
 }
 
 /** 读取历史配置时只核对文本格式，保留字段留给保存及执行边界明确报告。 */

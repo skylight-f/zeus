@@ -1,4 +1,4 @@
-import type { DigitalEmployeeRecord, LongTermMemoryRecord, LongTermMemoryRepository } from '@zeus/storage';
+import type { DigitalEmployeeRecord, LongTermMemoryRecord, LongTermMemoryRepository } from '@astra/storage';
 
 /** 工作与讨论共用员工经验检索，预算限制总输入且不截断单条经验。 */
 export function selectEmployeeMemories(repository: LongTermMemoryRepository, employee: DigitalEmployeeRecord, projectId: string, query: string, asOf: string): LongTermMemoryRecord[] {

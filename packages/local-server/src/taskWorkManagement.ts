@@ -1,16 +1,16 @@
-import { isManagedAgentKind } from '@zeus/ai-runtime';
-import { ConversationGoalRepository, taskWorkSkillReferenceGeneration } from '@zeus/storage';
+import { isManagedAgentKind } from '@astra/ai-runtime';
+import { ConversationGoalRepository, taskWorkSkillReferenceGeneration } from '@astra/storage';
 import { restrictToolPermission } from './conversationToolPolicy.js';
 import { conversationCommandTypes, conversationInputSha256 } from './conversationCommandApplication.js';
-import { EmployeeMemoryProposalRepository } from '@zeus/storage';
+import { EmployeeMemoryProposalRepository } from '@astra/storage';
 import { isProviderStopPendingTurn } from './codexProviderStopRecoveryApplication.js';
 import { resolveEmployeeMemories } from './employeeMemoryContext.js';
 import type { TaskWorkToolPort } from './taskWorkDynamicTools.js';
 import { captureTaskWorkEvidence, captureDeploymentCommands } from './taskWorkEvidenceCapture.js';
 import { reworkReviewPath, type WorkArtifactDelivery } from './workArtifactDelivery.js';
-import type { AutomationExecutionReference, DigitalTeamStructuredResult } from '@zeus/shared';
-import { mergeEmployeeWorkSettings, type EmployeeWorkSettings, type EmployeeWorkStageInput, type EmployeeTeamRecipe } from '@zeus/shared';
-import { LongTermMemoryRepository, TaskWorkReviewRepository, TaskWorkDeploymentRepository, TurnChangeSetRepository, ConversationProviderItemRepository, TaskWorkPlanningRepository } from '@zeus/storage';
+import type { AutomationExecutionReference, DigitalTeamStructuredResult } from '@astra/shared';
+import { mergeEmployeeWorkSettings, type EmployeeWorkSettings, type EmployeeWorkStageInput, type EmployeeTeamRecipe } from '@astra/shared';
+import { LongTermMemoryRepository, TaskWorkReviewRepository, TaskWorkDeploymentRepository, TurnChangeSetRepository, ConversationProviderItemRepository, TaskWorkPlanningRepository } from '@astra/storage';
 import { createHash } from 'node:crypto';
 import { attachDigitalTeamTaskPushPolicy } from './digitalTeamWorkflowExecutionPolicy.js';
 import { readFileSync } from 'node:fs';
@@ -23,11 +23,11 @@ import {
   type CommandEnvelope,
   commandEnvelopeSchemaGeneration,
   commandParameterValueMatchesType,
-  splitZeusSkillIds,
+  splitAstraSkillIds,
   taskPushSupplementalInfoMaxCharacters,
   type TaskPushMessageLayout,
   type TaskPushSupplementalAttachment,
-} from '@zeus/shared';
+} from '@astra/shared';
 import {
   type AgentEntrypointV2,
   ArtifactStore,
@@ -56,18 +56,18 @@ import {
   TaskWorkStoreError,
   type TaskWorkWorkspaceSnapshot,
   type WorkContextManifestV1,
-  type ZeusConversationSubmissionRecord,
-  type ZeusProjectRecord,
-  type ZeusTaskRecord,
-} from '@zeus/storage';
+  type AstraConversationSubmissionRecord,
+  type AstraProjectRecord,
+  type AstraTaskRecord,
+} from '@astra/storage';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { commandCenterCommandTypes, commandCenterInputSha256 } from './commandCenterCommandApplication.js';
 import { conversationDispatchCommandTypes, conversationDispatchInputSha256 } from './conversationDispatchCommandApplication.js';
 import type { ConversationCapabilityModel, ConversationCapabilityQueryApplication } from './conversationCapabilityQueryApplication.js';
 import { conversationWorkExecutionState } from './conversationWorkExecutionState.js';
 import { WorkManagementCommandApplication, workManagementInputSha256, workManagementCommandHttpError, workManagementCommandTypes, type WorkManagementMutationRequest } from './workManagementCommandApplication.js';
-import type { ZeusPluginService } from './zeusPluginService.js';
-import type { ZeusSkillService } from './zeusSkillService.js';
+import type { AstraPluginService } from './astraPluginService.js';
+import type { AstraSkillService } from './astraSkillService.js';
 
 const previewTtlMs = 10 * 60 * 1_000;
 const tickMs = 2_500;
@@ -238,12 +238,12 @@ interface TaskWorkManagementOptions {
   commandDefinitions: CommandDefinitionRepository;
   commandRuns: CommandRunRepository;
   artifacts: ArtifactStore;
-  skills: ZeusSkillService | null;
-  plugins: Pick<ZeusPluginService, 'listSkills'> | null;
+  skills: AstraSkillService | null;
+  plugins: Pick<AstraPluginService, 'listSkills'> | null;
   conversationCapabilities: ConversationCapabilityQueryApplication;
   normalizeTaskPushSupplementalAttachments(value: unknown, projectLocalPath: string): { promptAttachments: TaskPushSupplementalAttachment[] };
-  executeTaskConversationIdempotent(project: ZeusProjectRecord, task: ZeusTaskRecord, body: Record<string, unknown>, idempotencyKey: string): Promise<{ statusCode: number; body: unknown }>;
-  isTaskTerminal(task: ZeusTaskRecord): boolean;
+  executeTaskConversationIdempotent(project: AstraProjectRecord, task: AstraTaskRecord, body: Record<string, unknown>, idempotencyKey: string): Promise<{ statusCode: number; body: unknown }>;
+  isTaskTerminal(task: AstraTaskRecord): boolean;
   taskEvents: TaskEventRepository;
   publishRealtimeEvent(type: string, payload: Record<string, unknown>): unknown;
   /** 成果清单、运行状态和验收待办共用同一个数据库事务。 */
@@ -258,7 +258,7 @@ export interface TaskWorkManagementController {
   workTools: TaskWorkToolPort;
   kick(): void;
   /** 同一会话的续跑进入派发前，恢复仍归属于此会话的失败工作。 */
-  resumeFailedAgentWork(submission: ZeusConversationSubmissionRecord): Promise<void>;
+  resumeFailedAgentWork(submission: AstraConversationSubmissionRecord): Promise<void>;
   hasAutomationSource(sourceRef: string): boolean;
   /** 默认任务池不重复承接已有明确安排的完整任务。 */
   hasExistingTaskWork(taskId: string): boolean;
@@ -377,14 +377,14 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
       async (request: FastifyRequest<{ Params: { taskId: string }; Body: WorkManagementMutationRequest<{ expectedRevision: number | null; stages: EmployeeWorkStageInput[]; settings: EmployeeWorkSettings }> }>, reply) =>
         route(reply, async () => {
           const task = requireTaskOrThrow(options, request.params.taskId);
-          if (options.isTaskTerminal(task)) throw new TaskWorkStoreError('ZEUS_TASK_WORK_TASK_TERMINAL', '重新打开任务后才能安排工作。');
+          if (options.isTaskTerminal(task)) throw new TaskWorkStoreError('ASTRA_TASK_WORK_TASK_TERMINAL', '重新打开任务后才能安排工作。');
           const parsed = options.application.parse({ value: request.body, commandType: workManagementCommandTypes.taskWorkPlanSave, scopeKind: 'task', expectedScopeId: () => task.id });
           const result = options.application.executeCore({
             parsed,
             destinationId: 'task-work-planning-repository',
             resourceId: `task:${task.id}`,
             mutateBusinessState: () => {
-              throw new TaskWorkStoreError('ZEUS_TASK_WORK_PLAN_MOVED', '新工作安排已统一到数字团队，请从任务的数字团队入口创建。', 409);
+              throw new TaskWorkStoreError('ASTRA_TASK_WORK_PLAN_MOVED', '新工作安排已统一到数字团队，请从任务的数字团队入口创建。', 409);
             },
           });
           await options.save();
@@ -399,13 +399,13 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
           const task = requireTaskOrThrow(options, request.params.taskId);
           const parsed = options.application.parse({ value: request.body, commandType: workManagementCommandTypes.taskWorkPlanControl, scopeKind: 'task', expectedScopeId: () => task.id });
           const input = parsed.input as typeof request.body.input;
-          if (!['running', 'paused', 'cancelled'].includes(input.state) || (options.isTaskTerminal(task) && input.state === 'running')) throw new TaskWorkStoreError('ZEUS_TASK_WORK_PLAN_INVALID', '当前任务不能执行该安排操作。', 400);
+          if (!['running', 'paused', 'cancelled'].includes(input.state) || (options.isTaskTerminal(task) && input.state === 'running')) throw new TaskWorkStoreError('ASTRA_TASK_WORK_PLAN_INVALID', '当前任务不能执行该安排操作。', 400);
           const result = options.application.executeCore({
             parsed,
             destinationId: 'task-work-planning-repository',
             resourceId: `task:${task.id}`,
             mutateBusinessState: () => {
-              if (input.state === 'running' && options.planning.get(task.id)?.state === 'draft') throw new TaskWorkStoreError('ZEUS_TASK_WORK_PLAN_MOVED', '这份草稿已保留为数字团队模板，请从数字团队入口开始。', 409);
+              if (input.state === 'running' && options.planning.get(task.id)?.state === 'draft') throw new TaskWorkStoreError('ASTRA_TASK_WORK_PLAN_MOVED', '这份草稿已保留为数字团队模板，请从数字团队入口开始。', 409);
               const plan = options.planning.control(task.id, input.expectedRevision, input.state);
               for (const stage of plan.stages)
                 for (const item of stage.items) {
@@ -426,7 +426,7 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
         route(reply, async () => {
           const task = requireTaskOrThrow(options, request.params.taskId);
           const item = options.items.getById(request.params.workItemId);
-          if (!item || item.taskId !== task.id || options.isTaskTerminal(task)) throw new TaskWorkStoreError('ZEUS_TASK_WORK_ITEM_NOT_FOUND', '当前任务没有可调整的这份工作。', 404);
+          if (!item || item.taskId !== task.id || options.isTaskTerminal(task)) throw new TaskWorkStoreError('ASTRA_TASK_WORK_ITEM_NOT_FOUND', '当前任务没有可调整的这份工作。', 404);
           const parsed = options.application.parse({ value: request.body, commandType: workManagementCommandTypes.taskWorkItemAssign, scopeKind: 'task', expectedScopeId: () => task.id });
           const input = parsed.input as typeof request.body.input;
           const result = options.application.executeCore({
@@ -467,7 +467,7 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
                 ['cancelled', 'completed'].includes(plan.state) ||
                 options.isTaskTerminal(requireTaskOrThrow(options, item.taskId))
               )
-                throw new TaskWorkStoreError('ZEUS_TASK_WORK_ASSIGNMENT_CONFLICT', '该分工已开始执行或发生变化，请重新读取。');
+                throw new TaskWorkStoreError('ASTRA_TASK_WORK_ASSIGNMENT_CONFLICT', '该分工已开始执行或发生变化，请重新读取。');
               options.planning.updateArrangement(current, { ...current.arrangement, settings, blockedReason: undefined });
               return options.items.getById(current.id)!;
             },
@@ -503,12 +503,12 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
           const employee = requireEmployeeOrThrow(options, request.params.projectId, request.params.employeeId);
           const parsed = options.application.parse({ value: request.body, commandType: workManagementCommandTypes.employeeMemoryDecide, scopeKind: 'project', expectedScopeId: () => employee.projectId });
           const input = parsed.input as typeof request.body.input;
-          if (typeof input.accept !== 'boolean') throw new TaskWorkStoreError('ZEUS_EMPLOYEE_MEMORY_PROPOSAL_INVALID', '请选择接纳或拒绝建议。', 400);
+          if (typeof input.accept !== 'boolean') throw new TaskWorkStoreError('ASTRA_EMPLOYEE_MEMORY_PROPOSAL_INVALID', '请选择接纳或拒绝建议。', 400);
           if (input.accept) {
             requiredText(input.topic, '请填写经验主题。', 160);
             requiredText(input.content, '请填写经验正文。', 8000);
             if (typeof input.reviewAfter !== 'string' || !Number.isFinite(Date.parse(input.reviewAfter)) || Date.parse(input.reviewAfter) <= options.now().getTime())
-              throw new TaskWorkStoreError('ZEUS_EMPLOYEE_MEMORY_PROPOSAL_INVALID', '请选择未来的复核日期。', 400);
+              throw new TaskWorkStoreError('ASTRA_EMPLOYEE_MEMORY_PROPOSAL_INVALID', '请选择未来的复核日期。', 400);
           }
           const result = options.application.executeCore({
             parsed,
@@ -526,13 +526,13 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
       route(reply, async () => {
         const parsed = options.application.parse({ value: request.body, commandType: workManagementCommandTypes.employeeTeamRecipeSave, scopeKind: 'project', expectedScopeId: () => request.params.projectId });
         const input = parsed.input as EmployeeTeamRecipe;
-        if (input.projectId !== request.params.projectId || !options.projects.getById(input.projectId)) throw new TaskWorkStoreError('ZEUS_PROJECT_NOT_FOUND', '项目不存在。', 404);
+        if (input.projectId !== request.params.projectId || !options.projects.getById(input.projectId)) throw new TaskWorkStoreError('ASTRA_PROJECT_NOT_FOUND', '项目不存在。', 404);
         const result = options.application.executeCore({
           parsed,
           destinationId: 'task-work-planning-repository',
           resourceId: `employee_team_recipe:${input.id}`,
           mutateBusinessState: () => {
-            throw new TaskWorkStoreError('ZEUS_TASK_WORK_PLAN_MOVED', '团队模板已统一到数字团队，请在数字团队中保存。', 409);
+            throw new TaskWorkStoreError('ASTRA_TASK_WORK_PLAN_MOVED', '团队模板已统一到数字团队，请在数字团队中保存。', 409);
           },
         });
         await options.save();
@@ -553,7 +553,7 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
       async (request: FastifyRequest<{ Params: { taskId: string; deliverableId: string }; Body: WorkManagementMutationRequest<{ contentSha256: string; anchor: string; content: string; blocking: boolean }> }>, reply) =>
         route(reply, async () => {
           const task = requireTaskOrThrow(options, request.params.taskId);
-          if (options.isTaskTerminal(task)) throw new TaskWorkStoreError('ZEUS_TASK_WORK_TASK_TERMINAL', '终态任务不能追加审查。');
+          if (options.isTaskTerminal(task)) throw new TaskWorkStoreError('ASTRA_TASK_WORK_TASK_TERMINAL', '终态任务不能追加审查。');
           const deliverable = requireOwnedDeliverable(options, task.id, request.params.deliverableId);
           const parsed = options.application.parse({ value: request.body, commandType: workManagementCommandTypes.taskWorkReviewAdd, scopeKind: 'task', expectedScopeId: () => task.id });
           const input = parsed.input as typeof request.body.input;
@@ -572,11 +572,11 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
       async (request: FastifyRequest<{ Params: { taskId: string; deliverableId: string; noteId: string }; Body: WorkManagementMutationRequest<{ expectedRevision: number; resolved: boolean }> }>, reply) =>
         route(reply, async () => {
           const task = requireTaskOrThrow(options, request.params.taskId);
-          if (options.isTaskTerminal(task)) throw new TaskWorkStoreError('ZEUS_TASK_WORK_TASK_TERMINAL', '终态任务不能更改审查。');
+          if (options.isTaskTerminal(task)) throw new TaskWorkStoreError('ASTRA_TASK_WORK_TASK_TERMINAL', '终态任务不能更改审查。');
           const deliverable = requireOwnedDeliverable(options, task.id, request.params.deliverableId);
           const parsed = options.application.parse({ value: request.body, commandType: workManagementCommandTypes.taskWorkReviewResolve, scopeKind: 'task', expectedScopeId: () => task.id });
           const input = parsed.input as typeof request.body.input;
-          if (typeof input.resolved !== 'boolean') throw new TaskWorkStoreError('ZEUS_TASK_WORK_REVIEW_INVALID', '审查处理状态无效。', 400);
+          if (typeof input.resolved !== 'boolean') throw new TaskWorkStoreError('ASTRA_TASK_WORK_REVIEW_INVALID', '审查处理状态无效。', 400);
           const result = options.application.executeCore({
             parsed,
             destinationId: 'task-work-review-repository',
@@ -595,7 +595,7 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
       const deliverable = requireOwnedDeliverable(options, request.params.taskId, request.params.deliverableId);
       const stored = await options.artifacts.readAuthorized({ sha256: deliverable.artifactSha256, owner: { kind: 'task_work_deliverable', id: deliverable.id }, maximumContentBytes: 16 * 1024 * 1024 });
       const content = Buffer.from(stored.bytes).toString('utf8');
-      if (sha256(content) !== deliverable.contentSha256) throw new TaskWorkStoreError('ZEUS_TASK_WORK_DELIVERABLE_CORRUPT', '交付物正文完整性校验失败。');
+      if (sha256(content) !== deliverable.contentSha256) throw new TaskWorkStoreError('ASTRA_TASK_WORK_DELIVERABLE_CORRUPT', '交付物正文完整性校验失败。');
       return { deliverableId: deliverable.id, version: deliverable.version, contentSha256: deliverable.contentSha256, content };
     }),
   );
@@ -606,7 +606,7 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
       route(reply, async () => {
         const task = requireTaskOrThrow(options, request.params.taskId);
         const input = request.body;
-        if (!isRecord(input)) throw new TaskWorkStoreError('ZEUS_TASK_WORK_SELECTION_INVALID', '节点配置格式无效。', 400);
+        if (!isRecord(input)) throw new TaskWorkStoreError('ASTRA_TASK_WORK_SELECTION_INVALID', '节点配置格式无效。', 400);
         const executionMode = optionalMember(input.executionMode, ['read_only', 'isolated_write', 'candidate_read_only'] as const, 'executionMode') ?? 'read_only';
         const selection = normalizeSelection({
           ...normalizeWorkSettings(input.settings ?? {}),
@@ -616,7 +616,7 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
         // 节点只读现场由服务端确定，不扩大普通指派的公开现场选择。
         selection.workspace = { mode: executionMode === 'isolated_write' ? 'create' : 'direct' };
         const employee = options.employees.previewProjectEmployee(task.projectId, selection.employeeId);
-        if (!employee) throw new TaskWorkStoreError('ZEUS_DIGITAL_EMPLOYEE_NOT_FOUND', '数字员工不存在。', 404);
+        if (!employee) throw new TaskWorkStoreError('ASTRA_DIGITAL_EMPLOYEE_NOT_FOUND', '数字员工不存在。', 404);
         return resolvePreview(options, task, selection, undefined, executionMode);
       }),
   );
@@ -647,7 +647,7 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
           resourceId: `task_work_item:${parsed.operationIdentity}`,
         });
         if (replay) return reply.code(202).send({ ...replay.result, replayed: true });
-        if (parsed.input.selection.plannedWorkItemId) throw new TaskWorkStoreError('ZEUS_TASK_WORK_PLAN_START_REQUIRED', '请从工作安排启动或继续执行，已有分工不会重复创建。');
+        if (parsed.input.selection.plannedWorkItemId) throw new TaskWorkStoreError('ASTRA_TASK_WORK_PLAN_START_REQUIRED', '请从工作安排启动或继续执行，已有分工不会重复创建。');
         const preview = await resolvePreview(options, task, normalizeSelection(parsed.input.selection));
         assertPreviewFresh(preview, parsed.input);
         /** 同一接纳入口负责重复指派及入口缺失，不能静默创建独立工作。 */
@@ -668,25 +668,25 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
           return reply.code(202).send(workflow);
         }
         if (preview.selection.replaceActiveWork) {
-          if (!['user', 'local_api', 'remote_control'].includes(parsed.command.actor.kind)) throw new TaskWorkStoreError('ZEUS_TASK_WORK_HANDOFF_ACTOR_REQUIRED', '更换任务执行人需要用户操作。', 400);
-          if (options.planning.get(task.id)?.state === 'running') throw new TaskWorkStoreError('ZEUS_TASK_WORK_HANDOFF_PLAN_ACTIVE', '请先暂停当前工作安排，再更换独立执行人。');
+          if (!['user', 'local_api', 'remote_control'].includes(parsed.command.actor.kind)) throw new TaskWorkStoreError('ASTRA_TASK_WORK_HANDOFF_ACTOR_REQUIRED', '更换任务执行人需要用户操作。', 400);
+          if (options.planning.get(task.id)?.state === 'running') throw new TaskWorkStoreError('ASTRA_TASK_WORK_HANDOFF_PLAN_ACTIVE', '请先暂停当前工作安排，再更换独立执行人。');
           /** 未确认结果也必须参与停止校验，不能被活动数量过滤掉。 */
           const previousItems = options.items.listByTask(task.id).filter((item) => {
             const run = item.currentRunId ? options.runs.getById(item.currentRunId) : undefined;
             return run && ['prepared', 'dispatching', 'active', 'waiting_input', 'outcome_unknown'].includes(run.status);
           });
           for (const previous of previousItems) {
-            if (isDigitalTeamWorkItem(previous)) throw new TaskWorkStoreError('ZEUS_TASK_WORK_HANDOFF_TEAM_REQUIRED', '原团队工作尚未收口，请从原团队处理。');
+            if (isDigitalTeamWorkItem(previous)) throw new TaskWorkStoreError('ASTRA_TASK_WORK_HANDOFF_TEAM_REQUIRED', '原团队工作尚未收口，请从原团队处理。');
             const stopped = await stopWorkItemRuntime(options, previous, `handoff:${parsed.operationIdentity}:${previous.id}`);
             /** 停止期间若换代或仍有未知结果，不得取消新工作或接纳新执行。 */
             const run = stopped.currentRunId ? options.runs.getById(stopped.currentRunId) : undefined;
-            if (stopped.currentRunId !== previous.currentRunId || run?.status === 'outcome_unknown') throw new TaskWorkStoreError('ZEUS_TASK_WORK_STOP_STATE_CHANGED', '原工作的停止结果尚未确认，请核对原会话。');
+            if (stopped.currentRunId !== previous.currentRunId || run?.status === 'outcome_unknown') throw new TaskWorkStoreError('ASTRA_TASK_WORK_STOP_STATE_CHANGED', '原工作的停止结果尚未确认，请核对原会话。');
             if (!['completed', 'failed', 'cancelled'].includes(stopped.status)) cancelWorkItem(options, stopped, stopped.revision);
             await options.save();
             publishChanged(options, task.id, stopped.id, 'cancelled');
           }
           /** 并发接纳的新工作不能被本次换人覆盖；此检查到创建之间不再等待。 */
-          if (activeTaskWorkItems(options, task.id).length) throw new TaskWorkStoreError('ZEUS_TASK_WORK_HANDOFF_CONFLICT', '任务已有新的执行，请刷新后再选择执行人。');
+          if (activeTaskWorkItems(options, task.id).length) throw new TaskWorkStoreError('ASTRA_TASK_WORK_HANDOFF_CONFLICT', '任务已有新的执行，请刷新后再选择执行人。');
         }
         const created = options.application.executeCore({
           parsed,
@@ -695,7 +695,7 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
           mutateBusinessState: () => {
             /** 能力读取期间身份若已变化，保留用户原预览并要求重读。 */
             const current = options.employees.previewProjectEmployee(task.projectId, preview.employee.id);
-            if (!current || sha256(canonicalJson(current)) !== preview.employee.configurationSha256) throw new TaskWorkStoreError('ZEUS_TASK_WORK_PREVIEW_STALE', '数字员工已变化，请重新预览后指派。');
+            if (!current || sha256(canonicalJson(current)) !== preview.employee.configurationSha256) throw new TaskWorkStoreError('ASTRA_TASK_WORK_PREVIEW_STALE', '数字员工已变化，请重新预览后指派。');
             /** 只有实际接纳建立绑定，工作与员工关系在同一事务保存。 */
             const employee = options.employees.ensureProjectEmployee(task.projectId, preview.employee.id);
             return createWorkItemFromPreview(options, task, employee, preview, parsed.operationIdentity, { source: 'manual', sourceRef: `manual:${parsed.operationIdentity}` });
@@ -819,13 +819,13 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
           expectedScopeId: () => decision.taskId,
         });
         const response = request.body?.runtime?.response;
-        if (!isRecord(response) || sha256(canonicalJson(response)) !== parsed.input.responseSha256) throw new TaskWorkStoreError('ZEUS_TASK_WORK_DECISION_RESPONSE_INVALID', '待办回复摘要与本次输入不一致。', 400);
+        if (!isRecord(response) || sha256(canonicalJson(response)) !== parsed.input.responseSha256) throw new TaskWorkStoreError('ASTRA_TASK_WORK_DECISION_RESPONSE_INVALID', '待办回复摘要与本次输入不一致。', 400);
         if (decision.kind === 'input_required' || decision.kind === 'authorization') {
-          throw new TaskWorkStoreError('ZEUS_TASK_WORK_CONVERSATION_REQUEST_SUPERSEDED', '该历史待办已由原任务会话接管，请在会话中处理。', 409);
+          throw new TaskWorkStoreError('ASTRA_TASK_WORK_CONVERSATION_REQUEST_SUPERSEDED', '该历史待办已由原任务会话接管，请在会话中处理。', 409);
         } else if (decision.kind === 'command_confirmation') {
           await confirmAutomatedCommand(options, decision, response);
         } else if (decision.kind !== 'outcome_unknown' && decision.kind !== 'command_failure') {
-          throw new TaskWorkStoreError('ZEUS_TASK_WORK_DECISION_KIND_INVALID', '该待办必须通过交付物验收动作处置。');
+          throw new TaskWorkStoreError('ASTRA_TASK_WORK_DECISION_KIND_INVALID', '该待办必须通过交付物验收动作处置。');
         }
         const result = options.application.executeCore({
           parsed,
@@ -933,7 +933,7 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
     freezeWorkflowConfiguration: async (projectId, employeeId, settings, taskId) => {
       settings = mergeEmployeeWorkSettings(taskId ? options.planning.get(taskId)?.settings : undefined, settings);
       const employee = options.employees.previewProjectEmployee(projectId, employeeId);
-      if (!employee) throw new TaskWorkStoreError('ZEUS_DIGITAL_EMPLOYEE_NOT_FOUND', '数字员工不存在。', 404);
+      if (!employee) throw new TaskWorkStoreError('ASTRA_DIGITAL_EMPLOYEE_NOT_FOUND', '数字员工不存在。', 404);
       /** 节点冻结只读取项目模型能力，已有任务与新建任务共用同一路径。 */
       const capability = await options.conversationCapabilities.readConversation(projectId, { readProviderAccount: false });
       const blockers: TaskWorkPreview['blockers'] = [];
@@ -945,10 +945,10 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
       const selected = (Array.isArray(capability.models) ? capability.models.filter(isCapabilityModel) : []).find((item) => item.id === model?.id);
       checkWorkflowToolSupport(selected, blockers);
       if (permissionMode === 'auto-review' && (!selected || ['unsupported', 'needs_configuration'].includes(selected.features?.autoReview?.state ?? '')))
-        blockers.push({ code: 'ZEUS_TASK_WORK_AUTO_REVIEW_UNAVAILABLE', message: '当前模型不支持替我批准。' });
+        blockers.push({ code: 'ASTRA_TASK_WORK_AUTO_REVIEW_UNAVAILABLE', message: '当前模型不支持替我批准。' });
       if ((selection.workMode ?? employee.workMode) === 'plan' && selected?.features && !['available', 'unknown'].includes(selected.features.plan.state))
-        blockers.push({ code: 'ZEUS_TASK_WORK_PLAN_UNAVAILABLE', message: '当前模型不支持计划模式。' });
-      if (blockers.length || !model) throw new TaskWorkStoreError(blockers[0]?.code ?? 'ZEUS_TASK_WORK_MODEL_UNAVAILABLE', blockers[0]?.message ?? '模型不可用。');
+        blockers.push({ code: 'ASTRA_TASK_WORK_PLAN_UNAVAILABLE', message: '当前模型不支持计划模式。' });
+      if (blockers.length || !model) throw new TaskWorkStoreError(blockers[0]?.code ?? 'ASTRA_TASK_WORK_MODEL_UNAVAILABLE', blockers[0]?.message ?? '模型不可用。');
       return {
         ...normalizeWorkSettings(settings),
         modelOverride: String(model.id),
@@ -967,7 +967,7 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
         if (run) return { item: replay, run };
       }
       const task = requireTaskOrThrow(options, taskId);
-      if (employeeSnapshot.id !== employeeId || employeeSnapshot.projectId !== task.projectId) throw new TaskWorkStoreError('ZEUS_DIGITAL_TEAM_EMPLOYEE_SNAPSHOT_INVALID', '冻结员工配置与当前节点不一致。');
+      if (employeeSnapshot.id !== employeeId || employeeSnapshot.projectId !== task.projectId) throw new TaskWorkStoreError('ASTRA_DIGITAL_TEAM_EMPLOYEE_SNAPSHOT_INVALID', '冻结员工配置与当前节点不一致。');
       const employee = structuredClone(employeeSnapshot);
       /** 团队节点覆盖启动时冻结的员工默认，后续员工修改不影响本次运行。 */
       const preview = await resolvePreview(options, task, { ...settings, ...normalizeWorkSettings(settings), employeeId, supplementalInfo, workspace }, employee, executionMode);
@@ -977,10 +977,10 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
       for (const id of upstreamDeliverableIds ?? []) {
         const deliverable = options.deliverables.getById(id);
         if (!deliverable || deliverable.projectId !== task.projectId || (deliverable.taskId !== task.id && !options.workArtifacts.canPrepareRepairHandoff(task.id, sourceRef, id)))
-          throw new TaskWorkStoreError('ZEUS_DIGITAL_TEAM_UPSTREAM_SCOPE', '上游成果不属于本任务或正式缺陷修复交接。');
+          throw new TaskWorkStoreError('ASTRA_DIGITAL_TEAM_UPSTREAM_SCOPE', '上游成果不属于本任务或正式缺陷修复交接。');
       }
       if (projectMemoryPolicy && (typeof projectMemoryPolicy.autoApplyStableExperience !== 'boolean' || !Number.isSafeInteger(projectMemoryPolicy.workflowTemplateRevision) || projectMemoryPolicy.workflowTemplateRevision < 1))
-        throw new TaskWorkStoreError('ZEUS_EMPLOYEE_MEMORY_POLICY_INVALID', '冻结项目经验规则没有有效保存身份。');
+        throw new TaskWorkStoreError('ASTRA_EMPLOYEE_MEMORY_POLICY_INVALID', '冻结项目经验规则没有有效保存身份。');
       preview.entrypoint = {
         ...(preview.entrypoint ?? {}),
         digitalTeamPurpose: purpose,
@@ -1006,7 +1006,7 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
     dispatchWorkflowRun: async (runId) => {
       let run = options.runs.getById(runId);
       const item = run ? options.items.getById(run.workItemId) : undefined;
-      if (!run || !item || !isDigitalTeamWorkItem(item)) throw new TaskWorkStoreError('ZEUS_DIGITAL_TEAM_WORK_RUN_NOT_FOUND', '数字团队工作运行不存在。', 404);
+      if (!run || !item || !isDigitalTeamWorkItem(item)) throw new TaskWorkStoreError('ASTRA_DIGITAL_TEAM_WORK_RUN_NOT_FOUND', '数字团队工作运行不存在。', 404);
       if (run.status === 'prepared') run = prepareAgentDispatch(options, run);
       const dispatched = await dispatchAgent(options, run, false);
       const currentItem = options.items.getById(item.id);
@@ -1019,10 +1019,10 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
     settleWorkflowWorkItem: (workRunId, outcome, message) => {
       const run = options.runs.getById(workRunId);
       const item = run ? options.items.getById(run.workItemId) : undefined;
-      if (!run || !item || !isDigitalTeamWorkItem(item)) throw new TaskWorkStoreError('ZEUS_DIGITAL_TEAM_WORK_RUN_NOT_FOUND', '数字团队工作运行不存在。', 404);
+      if (!run || !item || !isDigitalTeamWorkItem(item)) throw new TaskWorkStoreError('ASTRA_DIGITAL_TEAM_WORK_RUN_NOT_FOUND', '数字团队工作运行不存在。', 404);
       const completedAt = options.now().toISOString();
       if (!['succeeded', 'failed'].includes(run.status))
-        options.runs.update(run.id, { status: outcome, completedAt, ...(outcome === 'failed' ? { errorCode: 'ZEUS_DIGITAL_TEAM_RESULT_FAILED', errorMessage: message ?? '数字团队节点结果未通过验真。' } : {}) });
+        options.runs.update(run.id, { status: outcome, completedAt, ...(outcome === 'failed' ? { errorCode: 'ASTRA_DIGITAL_TEAM_RESULT_FAILED', errorMessage: message ?? '数字团队节点结果未通过验真。' } : {}) });
       const currentItem = options.items.getById(item.id)!;
       if (currentItem.status === 'queued') options.items.update(currentItem.id, { status: 'active' });
       const activeItem = options.items.getById(item.id)!;
@@ -1043,7 +1043,7 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
   };
 
   /** 续跑复用原运行身份，保留会话中的失败轮次与冻结的工作上下文。 */
-  async function resumeFailedAgentWork(submission: ZeusConversationSubmissionRecord): Promise<void> {
+  async function resumeFailedAgentWork(submission: AstraConversationSubmissionRecord): Promise<void> {
     if (closed || options.readOnlyValidation) return;
     const conversation = options.conversations.getRecordById(submission.conversationId);
     const task = conversation?.taskId ? options.tasks.getById(conversation.taskId) : undefined;
@@ -1080,20 +1080,20 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
     try {
       /** 结构化计划与结果只由数字团队 attempt 账本判定归属。 */
       if (call.tool === 'submit_team_plan' || call.tool === 'submit_team_result') {
-        if (!digitalTeamTools) throw new TaskWorkStoreError('ZEUS_DIGITAL_TEAM_TOOL_UNAVAILABLE', '数字团队协调器尚未就绪。');
+        if (!digitalTeamTools) throw new TaskWorkStoreError('ASTRA_DIGITAL_TEAM_TOOL_UNAVAILABLE', '数字团队协调器尚未就绪。');
         return digitalTeamTools.invoke(call);
       }
       /** 从原会话及轮次核对工具来源。 */
       const conversation = options.conversations.getRecordById(call.conversationId);
       const turn = options.conversationTurns.listByConversation(call.conversationId).find((candidate) => candidate.providerThreadId === call.threadId && candidate.providerTurnId === call.turnId);
-      if (!conversation?.taskId || !turn || conversation.providerThreadId !== call.threadId) throw new TaskWorkStoreError('ZEUS_TASK_WORK_TOOL_SCOPE', '当前会话没有可核对的任务工作轮次。');
+      if (!conversation?.taskId || !turn || conversation.providerThreadId !== call.threadId) throw new TaskWorkStoreError('ASTRA_TASK_WORK_TOOL_SCOPE', '当前会话没有可核对的任务工作轮次。');
       const run = options.runs.listByTask(conversation.taskId).find((candidate) => candidate.conversationId === call.conversationId);
       const item = run ? options.items.getById(run.workItemId) : null;
       if (!run && ['inspect', 'assign'].includes(call.tool)) {
         const result = await invokeDiscussionWorkTool(call, conversation.taskId, turn.id, turn.clientSubmissionId);
         return { success: true, contentItems: [{ type: 'inputText', text: JSON.stringify(result) }] };
       }
-      if (!run || !item || item.currentRunId !== run.id) throw new TaskWorkStoreError('ZEUS_TASK_WORK_TOOL_SCOPE', '该会话不是当前工作运行。');
+      if (!run || !item || item.currentRunId !== run.id) throw new TaskWorkStoreError('ASTRA_TASK_WORK_TOOL_SCOPE', '该会话不是当前工作运行。');
       /** 权限来自启动时冻结的安排，员工默认不能扩大本轮委派范围。 */
       const policy = normalizeWorkSettings({ ...(run.entrypointSnapshot.delegationPolicy ? { delegation: run.entrypointSnapshot.delegationPolicy } : {}) }).delegation;
       let result: unknown;
@@ -1132,7 +1132,7 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
         assertCurrentWorkToolTurn(options, call.conversationId, turn.id);
         if (call.tool === 'list_artifacts') result = options.workArtifacts.list(run);
         else if (call.tool === 'publish_artifact') {
-          if (options.readOnlyValidation || options.isTaskTerminal(requireTaskOrThrow(options, item.taskId))) throw new TaskWorkStoreError('ZEUS_WORK_ARTIFACT_CLOSED', '当前任务不能继续提交成果文件。');
+          if (options.readOnlyValidation || options.isTaskTerminal(requireTaskOrThrow(options, item.taskId))) throw new TaskWorkStoreError('ASTRA_WORK_ARTIFACT_CLOSED', '当前任务不能继续提交成果文件。');
           const file = await options.workArtifacts.submit(run, requiredText(call.arguments.relativePath, '请提供当前工作区内的文件相对路径。', 1024));
           result = { ...file.ref, path: file.path };
           await options.save();
@@ -1140,7 +1140,7 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
           /** 只接受固定成果身份及目录路径；业务服务再次核对冻结授权。 */
           const input = { deliverableId: requiredText(call.arguments.deliverableId, '请提供正式成果身份。', 256), path: optionalText(call.arguments.path, 1024) ?? undefined };
           if (call.tool === 'materialize_artifact') {
-            if (options.readOnlyValidation) throw new TaskWorkStoreError('ZEUS_WORK_ARTIFACT_CLOSED', '只读检查不能写出成果文件。');
+            if (options.readOnlyValidation) throw new TaskWorkStoreError('ASTRA_WORK_ARTIFACT_CLOSED', '只读检查不能写出成果文件。');
             result = options.workArtifacts.materialize(run, input);
           } else
             result = options.workArtifacts.read(run, {
@@ -1161,10 +1161,10 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
           deploymentCommandId: requiredText(call.arguments.deploymentCommandId, '请选择部署命令来源。', 256),
           verificationCommandId: optionalText(call.arguments.verificationCommandId, 256) ?? undefined,
         };
-        if (!input.outcome || !/^https?:\/\//u.test(input.url)) throw new TaskWorkStoreError('ZEUS_TASK_WORK_DEPLOYMENT_INVALID', '请提供明确结果和 HTTP 或 HTTPS 部署地址。', 400);
+        if (!input.outcome || !/^https?:\/\//u.test(input.url)) throw new TaskWorkStoreError('ASTRA_TASK_WORK_DEPLOYMENT_INVALID', '请提供明确结果和 HTTP 或 HTTPS 部署地址。', 400);
         /** 拒绝在地址内夹带凭据，展示只允许普通网页地址。 */
         const url = new URL(input.url);
-        if (url.username || url.password) throw new TaskWorkStoreError('ZEUS_TASK_WORK_DEPLOYMENT_INVALID', '部署地址不能包含账户凭据。', 400);
+        if (url.username || url.password) throw new TaskWorkStoreError('ASTRA_TASK_WORK_DEPLOYMENT_INVALID', '部署地址不能包含账户凭据。', 400);
         const identity = sha256([call.conversationId, call.threadId, call.turnId, call.callId].join('\0'));
         const parsed = options.application.parse({
           value: commandEnvelope(workManagementCommandTypes.taskWorkDeploymentRecord, 'task', item.taskId, identity, input, workManagementInputSha256(input)),
@@ -1178,7 +1178,7 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
           resourceId: `task_work_run:${run.id}`,
           mutateBusinessState: () => {
             assertCurrentWorkToolTurn(options, call.conversationId, turn.id);
-            if (options.readOnlyValidation || options.isTaskTerminal(requireTaskOrThrow(options, item.taskId))) throw new TaskWorkStoreError('ZEUS_TASK_WORK_DEPLOYMENT_CLOSED', '任务已结束或处于只读检查。');
+            if (options.readOnlyValidation || options.isTaskTerminal(requireTaskOrThrow(options, item.taskId))) throw new TaskWorkStoreError('ASTRA_TASK_WORK_DEPLOYMENT_CLOSED', '任务已结束或处于只读检查。');
             const commands = captureDeploymentCommands(run, options.providerItems, input, options.artifacts);
             return options.deployments.record({ environment: input.environment, revision: input.revision, url: input.url, outcome: input.outcome, summary: input.summary, id: identity, runId: run.id, commands });
           },
@@ -1187,14 +1187,14 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
         publishChanged(options, item.taskId, item.id, 'deployment_recorded');
       } else if (call.tool === 'propose_memory') {
         if (options.readOnlyValidation || !['active', 'waiting_input'].includes(run.status) || options.isTaskTerminal(requireTaskOrThrow(options, item.taskId)))
-          throw new TaskWorkStoreError('ZEUS_EMPLOYEE_MEMORY_PROPOSAL_CLOSED', '当前工作已经结束，不能新增经验建议。');
+          throw new TaskWorkStoreError('ASTRA_EMPLOYEE_MEMORY_PROPOSAL_CLOSED', '当前工作已经结束，不能新增经验建议。');
         const input = {
           topic: requiredText(call.arguments.topic, '请填写经验主题。', 160),
           kind: optionalMember(call.arguments.kind, ['domain_knowledge', 'stable_workflow', 'preference'] as const, '请选择可复用经验类别。')!,
           content: requiredText(call.arguments.content, '请填写可复用经验。', 8_000),
           reason: requiredText(call.arguments.reason, '请说明依据、适用范围与例外。', 2_000),
         };
-        if (!input.kind) throw new TaskWorkStoreError('ZEUS_EMPLOYEE_MEMORY_PROPOSAL_INVALID', '经验类别不能为空。', 400);
+        if (!input.kind) throw new TaskWorkStoreError('ASTRA_EMPLOYEE_MEMORY_PROPOSAL_INVALID', '经验类别不能为空。', 400);
         const identity = sha256([call.conversationId, call.threadId, call.turnId, call.callId].join('\0'));
         const parsed = options.application.parse({
           value: commandEnvelope(workManagementCommandTypes.employeeMemoryPropose, 'task', item.taskId, identity, input, workManagementInputSha256(input)),
@@ -1214,7 +1214,7 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
         await options.save();
       } else if (call.tool === 'delegate') {
         if (options.readOnlyValidation || !policy || !['active', 'waiting_input'].includes(run.status) || options.isTaskTerminal(requireTaskOrThrow(options, item.taskId)))
-          throw new TaskWorkStoreError('ZEUS_TASK_WORK_DELEGATION_NOT_ALLOWED', '当前工作没有正在生效的委派授权。');
+          throw new TaskWorkStoreError('ASTRA_TASK_WORK_DELEGATION_NOT_ALLOWED', '当前工作没有正在生效的委派授权。');
         /** 每个工具调用使用原始身份去重，未知结果重新核对时不会再次创建。 */
         const input = {
           employeeId: requiredText(call.arguments.employeeId, '请选择允许的员工。', 256),
@@ -1243,7 +1243,7 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
         publishChanged(options, item.taskId, item.id, 'delegated');
         if (!(await pauseTaskWorkGoal(options, run, `goal-delegated:${run.id}`))) result = { work: result, message: '子工作已保存。自主目标暂停尚未确认，请查看原会话目标状态，不要重复委派。' };
         kick();
-      } else throw new TaskWorkStoreError('ZEUS_TASK_WORK_TOOL_UNKNOWN', '不支持该工作操作。');
+      } else throw new TaskWorkStoreError('ASTRA_TASK_WORK_TOOL_UNKNOWN', '不支持该工作操作。');
       return { success: true, contentItems: [{ type: 'inputText', text: JSON.stringify(result) }] };
     } catch (cause) {
       return { success: false, contentItems: [{ type: 'inputText', text: JSON.stringify(serializeError(cause)) }] };
@@ -1287,7 +1287,7 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
       workItemId: optionalText(call.arguments.workItemId, 256) ?? null,
       expectedRevision: call.arguments.expectedRevision === undefined ? null : Number(call.arguments.expectedRevision),
     };
-    if (!submission || submission.conversationId !== call.conversationId || input.sourceRequestId !== submission.id) throw new TaskWorkStoreError('ZEUS_TASK_DISCUSSION_REQUEST_SCOPE', '指派必须来自当前用户请求，不能引用历史或其他会话。');
+    if (!submission || submission.conversationId !== call.conversationId || input.sourceRequestId !== submission.id) throw new TaskWorkStoreError('ASTRA_TASK_DISCUSSION_REQUEST_SCOPE', '指派必须来自当前用户请求，不能引用历史或其他会话。');
     /** 确认摘要覆盖员工、范围、来源请求与所选已有工作，不接受修改参数后的旧确认。 */
     const assignmentInputSha256 = workManagementInputSha256(call.arguments);
     /** 消息归属仅证明来源；实际指派还须有本次调用、相同参数的用户确认。 */
@@ -1298,7 +1298,7 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
       const approval = isRecord(payload) ? payload.taskWorkAssignment : null;
       return isRecord(approval) && approval.callId === call.callId && approval.inputSha256 === assignmentInputSha256 && isRecord(response) && response.decision === 'accept' && !response.reviewer;
     });
-    if (!assignmentApproved) throw new TaskWorkStoreError('ZEUS_TASK_DISCUSSION_ASSIGNMENT_APPROVAL_REQUIRED', '尚未取得当前用户对本次数字员工安排的确认；普通修复指令不能自动创建独立工作。');
+    if (!assignmentApproved) throw new TaskWorkStoreError('ASTRA_TASK_DISCUSSION_ASSIGNMENT_APPROVAL_REQUIRED', '尚未取得当前用户对本次数字员工安排的确认；普通修复指令不能自动创建独立工作。');
     /** 权限取用户提交时的冻结值，不使用会话后来修改的设置扩大权限。 */
     const permissionMode = readWorkToolPermission(options, call.conversationId, submission.id);
     const identity = sha256([call.conversationId, call.threadId, call.turnId, call.callId].join('\0'));
@@ -1335,8 +1335,8 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
     let preview: TaskWorkPreview | null = null;
     if (!input.workItemId && !existing) {
       assertCurrentWorkToolTurn(options, call.conversationId, turnId);
-      if (options.readOnlyValidation || options.isTaskTerminal(requireTaskOrThrow(options, taskId))) throw new TaskWorkStoreError('ZEUS_TASK_DISCUSSION_CLOSED', '任务已结束或当前处于只读检查。');
-      if (plan) throw new TaskWorkStoreError('ZEUS_TASK_DISCUSSION_PLAN_EXISTS', '任务已有工作安排，请指派其中尚未开始的分工，避免重复执行。');
+      if (options.readOnlyValidation || options.isTaskTerminal(requireTaskOrThrow(options, taskId))) throw new TaskWorkStoreError('ASTRA_TASK_DISCUSSION_CLOSED', '任务已结束或当前处于只读检查。');
+      if (plan) throw new TaskWorkStoreError('ASTRA_TASK_DISCUSSION_PLAN_EXISTS', '任务已有工作安排，请指派其中尚未开始的分工，避免重复执行。');
       preview = await resolvePreview(options, task, { employeeId: input.employeeId, supplementalInfo: `${input.title}\n\n${input.description}\n\n来源：任务讨论中的用户请求 ${submission.id}`, permissionMode, workspace: { mode: 'create' } });
       if (preview.blockers.length) throw new TaskWorkStoreError(preview.blockers[0]!.code, preview.blockers[0]!.message);
     }
@@ -1346,12 +1346,12 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
       resourceId: `task:${taskId}`,
       mutateBusinessState: () => {
         assertCurrentWorkToolTurn(options, call.conversationId, turnId);
-        if (options.readOnlyValidation || options.isTaskTerminal(requireTaskOrThrow(options, taskId))) throw new TaskWorkStoreError('ZEUS_TASK_DISCUSSION_CLOSED', '任务已结束或当前处于只读检查。');
+        if (options.readOnlyValidation || options.isTaskTerminal(requireTaskOrThrow(options, taskId))) throw new TaskWorkStoreError('ASTRA_TASK_DISCUSSION_CLOSED', '任务已结束或当前处于只读检查。');
         const currentPlan = options.planning.get(taskId);
         if (input.workItemId) {
           const target = currentPlan?.stages.flatMap((stage) => stage.items).find((item) => item.id === input.workItemId);
           if (!currentPlan || ['cancelled', 'completed'].includes(currentPlan.state) || !target?.arrangement || !Number.isInteger(input.expectedRevision))
-            throw new TaskWorkStoreError('ZEUS_TASK_DISCUSSION_ASSIGNMENT_CONFLICT', '请读取现行安排并选择尚未开始的分工。');
+            throw new TaskWorkStoreError('ASTRA_TASK_DISCUSSION_ASSIGNMENT_CONFLICT', '请读取现行安排并选择尚未开始的分工。');
           const assigned = options.planning.assign(target.id, input.expectedRevision!, input.employeeId);
           /** 指派不扩大原安排已明确选择的权限，也不突破当前请求权限。 */
           const stage = currentPlan.stages.find((candidate) => candidate.id === assigned.arrangement!.stageId);
@@ -1362,11 +1362,11 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
         }
         const duplicate = options.items.getBySource('manual', sourceRef);
         if (duplicate) {
-          if (duplicate.title !== input.title || duplicate.description !== input.description) throw new TaskWorkStoreError('ZEUS_TASK_DISCUSSION_ASSIGNMENT_CONFLICT', '这个请求已为该员工创建工作，请继续原工作，或通过新的用户请求调整。');
+          if (duplicate.title !== input.title || duplicate.description !== input.description) throw new TaskWorkStoreError('ASTRA_TASK_DISCUSSION_ASSIGNMENT_CONFLICT', '这个请求已为该员工创建工作，请继续原工作，或通过新的用户请求调整。');
           return { item: duplicate, message: '此请求已有正式工作，请继续查看原工作。' };
         }
         if (currentPlan || !preview || task.updatedAt !== options.tasks.getById(taskId)?.updatedAt || preview.expectedEmployeeRevision !== options.employees.getById(input.employeeId)?.revision)
-          throw new TaskWorkStoreError('ZEUS_TASK_DISCUSSION_ASSIGNMENT_CONFLICT', '任务、员工或安排在预检后发生变化，请重新读取。');
+          throw new TaskWorkStoreError('ASTRA_TASK_DISCUSSION_ASSIGNMENT_CONFLICT', '任务、员工或安排在预检后发生变化，请重新读取。');
         const created = createWorkItemFromPreview(options, task, requireEmployeeOrThrow(options, task.projectId, input.employeeId), preview, stableIdentity('task_work_item', sourceRef), {
           source: 'manual',
           sourceRef,
@@ -1385,16 +1385,16 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
   /** 团队停止和历史残留恢复共用确认后收口，不改变已经提交的正式结果。 */
   async function stopWorkflowWorkItem(workItemId: string, operationIdentity: string): Promise<void> {
     const item = options.items.getById(workItemId);
-    if (!item || !isDigitalTeamWorkItem(item)) throw new TaskWorkStoreError('ZEUS_DIGITAL_TEAM_WORK_ITEM_NOT_FOUND', '数字团队工作项不存在。', 404);
+    if (!item || !isDigitalTeamWorkItem(item)) throw new TaskWorkStoreError('ASTRA_DIGITAL_TEAM_WORK_ITEM_NOT_FOUND', '数字团队工作项不存在。', 404);
     const previousRunId = item.currentRunId;
     const previousRun = previousRunId ? options.runs.getById(previousRunId) : undefined;
     /** 已收口运行不重复停止，也不覆盖正式成功或失败结果。 */
     if (previousRun && (['succeeded', 'failed'].includes(previousRun.status) || (previousRun.status === 'cancelled' && item.status === 'cancelled'))) return;
     const current = await stopWorkItemRuntime(options, item, operationIdentity);
     /** Provider 停止期间若工作已换代，不可取消后来接纳的新运行。 */
-    if (current.currentRunId !== previousRunId) throw new TaskWorkStoreError('ZEUS_TASK_WORK_STOP_STATE_CHANGED', '停止期间工作运行已经变化，请核对当前运行。');
+    if (current.currentRunId !== previousRunId) throw new TaskWorkStoreError('ASTRA_TASK_WORK_STOP_STATE_CHANGED', '停止期间工作运行已经变化，请核对当前运行。');
     const run = current.currentRunId ? options.runs.getById(current.currentRunId) : undefined;
-    if (run?.status === 'outcome_unknown') throw new TaskWorkStoreError('ZEUS_TASK_WORK_STOP_OUTCOME_UNKNOWN', '此工作仍有未知外部结果，不能记为取消完成。');
+    if (run?.status === 'outcome_unknown') throw new TaskWorkStoreError('ASTRA_TASK_WORK_STOP_OUTCOME_UNKNOWN', '此工作仍有未知外部结果，不能记为取消完成。');
     if ((run && (['succeeded', 'failed'].includes(run.status) || (run.status === 'cancelled' && current.status === 'cancelled'))) || ['completed', 'failed'].includes(current.status)) return;
     /** 与普通取消共用同一收口；成果、命令和失败证据均保留。 */
     cancelWorkItem(options, current, current.revision);
@@ -1513,17 +1513,17 @@ export function registerTaskWorkManagement(options: TaskWorkManagementOptions): 
 /** 能力目录在预览、团队接纳和实际派发前使用同一校验。 */
 async function resolveEmployeeSkills(options: TaskWorkManagementOptions, projectId: string, selectedSkillIds: string[], blockers: TaskWorkPreview['blockers']): Promise<TaskWorkPreview['skills']> {
   const skills: TaskWorkPreview['skills'] = [];
-  const selectionBySource = splitZeusSkillIds(selectedSkillIds);
-  if (selectionBySource.invalidIds.length > 0) blockers.push({ code: 'ZEUS_TASK_WORK_SKILL_INVALID', message: '指派包含无效的 Skill 身份。' });
-  if (selectionBySource.nativeSkillIds.length > 0 && !options.skills) blockers.push({ code: 'ZEUS_TASK_WORK_SKILL_CATALOG_UNAVAILABLE', message: 'Zeus Skill 目录当前不可用。' });
-  if (selectionBySource.pluginReferences.length > 0 && !options.plugins) blockers.push({ code: 'ZEUS_TASK_WORK_PLUGIN_SKILL_CATALOG_UNAVAILABLE', message: 'Zeus Plugin Skill 目录当前不可用。' });
+  const selectionBySource = splitAstraSkillIds(selectedSkillIds);
+  if (selectionBySource.invalidIds.length > 0) blockers.push({ code: 'ASTRA_TASK_WORK_SKILL_INVALID', message: '指派包含无效的 Skill 身份。' });
+  if (selectionBySource.nativeSkillIds.length > 0 && !options.skills) blockers.push({ code: 'ASTRA_TASK_WORK_SKILL_CATALOG_UNAVAILABLE', message: 'Astra Skill 目录当前不可用。' });
+  if (selectionBySource.pluginReferences.length > 0 && !options.plugins) blockers.push({ code: 'ASTRA_TASK_WORK_PLUGIN_SKILL_CATALOG_UNAVAILABLE', message: 'Astra Plugin Skill 目录当前不可用。' });
   if (options.skills) {
     for (const skillId of selectionBySource.nativeSkillIds) {
       try {
         const resolvedSkill = await options.skills.resolve({ cwd: options.projects.getById(projectId)!.localPath, skillId });
         skills.push(await snapshotSkill(resolvedSkill));
       } catch (error) {
-        blockers.push({ code: 'ZEUS_TASK_WORK_SKILL_UNAVAILABLE', message: serializeError(error).message });
+        blockers.push({ code: 'ASTRA_TASK_WORK_SKILL_UNAVAILABLE', message: serializeError(error).message });
       }
     }
   }
@@ -1532,11 +1532,11 @@ async function resolveEmployeeSkills(options: TaskWorkManagementOptions, project
       const available = await options.plugins.listSkills({ projectId: projectId });
       for (const reference of selectionBySource.pluginReferences) {
         const skill = available.find((candidate) => candidate.id === reference.id);
-        if (!skill) blockers.push({ code: 'ZEUS_TASK_WORK_SKILL_UNAVAILABLE', message: `Plugin Skill ${reference.id} 在当前项目不可用。` });
+        if (!skill) blockers.push({ code: 'ASTRA_TASK_WORK_SKILL_UNAVAILABLE', message: `Plugin Skill ${reference.id} 在当前项目不可用。` });
         else skills.push({ source: 'plugin', id: skill.id, name: skill.namespace, description: skill.description, pluginId: skill.pluginId, pluginRevisionId: skill.pluginRevisionId });
       }
     } catch (error) {
-      blockers.push({ code: 'ZEUS_TASK_WORK_SKILL_UNAVAILABLE', message: serializeError(error).message });
+      blockers.push({ code: 'ASTRA_TASK_WORK_SKILL_UNAVAILABLE', message: serializeError(error).message });
     }
   }
   return skills;
@@ -1544,7 +1544,7 @@ async function resolveEmployeeSkills(options: TaskWorkManagementOptions, project
 
 async function resolvePreview(
   options: TaskWorkManagementOptions,
-  task: ZeusTaskRecord,
+  task: AstraTaskRecord,
   selection: TaskWorkPreviewSelection,
   employeeSnapshot?: DigitalEmployeeRecord,
   executionMode?: 'read_only' | 'isolated_write' | 'candidate_read_only',
@@ -1553,7 +1553,7 @@ async function resolvePreview(
   const requestedSelection = structuredClone(selection);
   /** 对照分工身份解析每一层配置，独立会话不会虚构阶段。 */
   const planned = selection.plannedWorkItemId ? options.items.getById(selection.plannedWorkItemId) : null;
-  if (selection.plannedWorkItemId && (!planned || planned.taskId !== task.id || planned.employeeId !== selection.employeeId)) throw new TaskWorkStoreError('ZEUS_TASK_WORK_ASSIGNMENT_CONFLICT', '分工或执行人已经改变，请重新读取。');
+  if (selection.plannedWorkItemId && (!planned || planned.taskId !== task.id || planned.employeeId !== selection.employeeId)) throw new TaskWorkStoreError('ASTRA_TASK_WORK_ASSIGNMENT_CONFLICT', '分工或执行人已经改变，请重新读取。');
   /** 已领取分工优先使用接纳时保存的指令。 */
   const automationInstruction = planned?.arrangement?.automationInstruction ?? selection.automationInstruction;
   const plan = employeeSnapshot ? null : options.planning.get(task.id);
@@ -1570,7 +1570,7 @@ async function resolvePreview(
       document: '成果说明',
       code: '实际代码差异',
       verification: '实际执行的验证记录',
-      deployment: '部署及部署后验证凭证：使用 zeus_work.inspect 读取命令身份，再用 record_deployment 保存环境、修订、地址和结果；未知结果不能声明成功',
+      deployment: '部署及部署后验证凭证：使用 astra_work.inspect 读取命令身份，再用 record_deployment 保存环境、修订、地址和结果；未知结果不能声明成功',
     };
     selection.supplementalInfo = [
       planned.title,
@@ -1605,11 +1605,11 @@ async function resolvePreview(
   }
   const blockers: TaskWorkPreview['blockers'] = [];
   const employee = employeeSnapshot ?? options.employees.previewProjectEmployee(task.projectId, selection.employeeId);
-  if (!employee || employee.projectId !== task.projectId) throw new TaskWorkStoreError('ZEUS_DIGITAL_EMPLOYEE_NOT_FOUND', '数字员工不存在。', 404);
-  if (options.isTaskTerminal(task) || task.status === 'completed' || task.status === 'cancelled') blockers.push({ code: 'ZEUS_TASK_WORK_TASK_TERMINAL', message: '终态任务不能创建新工作项。' });
-  if (!employee.enabled) blockers.push({ code: 'ZEUS_DIGITAL_EMPLOYEE_DISABLED', message: '数字员工已停用。' });
+  if (!employee || employee.projectId !== task.projectId) throw new TaskWorkStoreError('ASTRA_DIGITAL_EMPLOYEE_NOT_FOUND', '数字员工不存在。', 404);
+  if (options.isTaskTerminal(task) || task.status === 'completed' || task.status === 'cancelled') blockers.push({ code: 'ASTRA_TASK_WORK_TASK_TERMINAL', message: '终态任务不能创建新工作项。' });
+  if (!employee.enabled) blockers.push({ code: 'ASTRA_DIGITAL_EMPLOYEE_DISABLED', message: '数字员工已停用。' });
   if (employee.entrypoint?.kind !== 'agent' || employee.entrypointMigrationState !== 'ready') {
-    blockers.push({ code: 'ZEUS_DIGITAL_EMPLOYEE_AGENT_ENTRYPOINT_REQUIRED', message: '该记录不是可执行的 Agent 数字员工，请先在员工设置中保存为当前配置。' });
+    blockers.push({ code: 'ASTRA_DIGITAL_EMPLOYEE_AGENT_ENTRYPOINT_REQUIRED', message: '该记录不是可执行的 Agent 数字员工，请先在员工设置中保存为当前配置。' });
   }
   const context = resolveContextManifest(options, task, selection.selectedDeliverableIds ?? [], blockers);
   let model: Record<string, unknown> | null = null;
@@ -1620,7 +1620,7 @@ async function resolvePreview(
   let workspace: TaskWorkWorkspaceSnapshot | null = null;
   let promptPreview: TaskPushMessageLayout | null = null;
   const project = options.projects.getById(task.projectId);
-  if (!project) throw new TaskWorkStoreError('ZEUS_PROJECT_NOT_FOUND', '项目不存在。', 404);
+  if (!project) throw new TaskWorkStoreError('ASTRA_PROJECT_NOT_FOUND', '项目不存在。', 404);
   const supplementalAttachments = resolveTaskWorkSupplementalAttachments(options, selection.supplementalAttachments, project.localPath);
 
   if (employee.entrypoint?.kind === 'agent') {
@@ -1663,10 +1663,10 @@ async function resolvePreview(
     const selectedCapability = (Array.isArray(capability.models) ? capability.models.filter(isCapabilityModel) : []).find((candidate) => candidate.id === model?.id);
     if (executionMode) checkWorkflowToolSupport(selectedCapability, blockers);
     if (authority.permissionMode === 'auto-review' && (!selectedCapability || ['unsupported', 'needs_configuration'].includes(selectedCapability.features?.autoReview?.state ?? '')))
-      blockers.push({ code: 'ZEUS_TASK_WORK_AUTO_REVIEW_UNAVAILABLE', message: '当前模型不支持替我批准，请选择其他权限模式。' });
-    if (workMode === 'plan' && selectedCapability?.features && !['available', 'unknown'].includes(selectedCapability.features.plan.state)) blockers.push({ code: 'ZEUS_TASK_WORK_PLAN_UNAVAILABLE', message: '当前模型不支持计划模式。' });
+      blockers.push({ code: 'ASTRA_TASK_WORK_AUTO_REVIEW_UNAVAILABLE', message: '当前模型不支持替我批准，请选择其他权限模式。' });
+    if (workMode === 'plan' && selectedCapability?.features && !['available', 'unknown'].includes(selectedCapability.features.plan.state)) blockers.push({ code: 'ASTRA_TASK_WORK_PLAN_UNAVAILABLE', message: '当前模型不支持计划模式。' });
     if (effective.autonomyObjective && !(selectedCapability?.features ? ['available', 'unknown'].includes(selectedCapability.features.goals.state) : isRecord(capability.goals) && capability.goals.enabled === true))
-      blockers.push({ code: 'ZEUS_TASK_WORK_GOAL_UNAVAILABLE', message: '该模型尚不支持自主目标，请切换支持的模型或清空此目标后执行。' });
+      blockers.push({ code: 'ASTRA_TASK_WORK_GOAL_UNAVAILABLE', message: '该模型尚不支持自主目标，请切换支持的模型或清空此目标后执行。' });
     workspace = resolveTaskWorkWorkspaceSnapshot(selection.workspace, capability, blockers);
     if (model && typeof model.agentKind === 'string') entrypoint = { ...entrypoint, agentKind: model.agentKind };
     /** Skill 显式空集合不继承员工选择，阶段必需 Skill 仍是执行约束。 */
@@ -1680,7 +1680,7 @@ async function resolvePreview(
       pagedAcceptedDeliverables: true,
     });
     if (supplementalInfo.trim().length > taskPushSupplementalInfoMaxCharacters)
-      blockers.push({ code: 'ZEUS_INVALID_TASK_PUSH', message: `员工提示、工作上下文与补充信息合计不能超过 ${taskPushSupplementalInfoMaxCharacters} 字符。请减少本次补充信息或调整员工配置。` });
+      blockers.push({ code: 'ASTRA_INVALID_TASK_PUSH', message: `员工提示、工作上下文与补充信息合计不能超过 ${taskPushSupplementalInfoMaxCharacters} 字符。请减少本次补充信息或调整员工配置。` });
     promptPreview = buildTaskWorkPromptPreview(task, automationInstruction ? `${supplementalInfo}\n\n## 本次自动化指令\n\n${automationInstruction}` : supplementalInfo, supplementalAttachments);
   }
 
@@ -1731,36 +1731,36 @@ function resolveTaskWorkWorkspaceSnapshot(choice: TaskWorkWorkspaceChoice | unde
   /** 规划和汇总只读会话可明确使用项目目录，不提前创建任务分支。 */
   if (choice?.mode === 'direct') return { mode: 'direct' };
   if (repositories.length === 0) {
-    if (choice?.mode === 'existing' || choice?.mode === 'local') blockers.push({ code: 'ZEUS_TASK_WORK_ENVIRONMENT_INVALID', message: '当前任务没有可继续的任务分支。' });
+    if (choice?.mode === 'existing' || choice?.mode === 'local') blockers.push({ code: 'ASTRA_TASK_WORK_ENVIRONMENT_INVALID', message: '当前任务没有可继续的任务分支。' });
     return { mode: 'direct' };
   }
 
   if (choice?.mode === 'existing') {
     const environments = Array.isArray(capabilities.existingEnvironments) ? capabilities.existingEnvironments.filter(isRecord) : [];
     const environment = environments.find((candidate) => candidate.id === choice.environmentId);
-    if (!environment) blockers.push({ code: 'ZEUS_TASK_WORK_ENVIRONMENT_INVALID', message: '所选任务环境不属于当前任务。' });
+    if (!environment) blockers.push({ code: 'ASTRA_TASK_WORK_ENVIRONMENT_INVALID', message: '所选任务环境不属于当前任务。' });
     else if (environment.available !== true)
       blockers.push({
-        code: environment.unavailableReason === 'closed_workspace' ? 'ZEUS_TASK_WORK_ENVIRONMENT_CLOSED' : 'ZEUS_TASK_WORK_ENVIRONMENT_BUSY',
+        code: environment.unavailableReason === 'closed_workspace' ? 'ASTRA_TASK_WORK_ENVIRONMENT_CLOSED' : 'ASTRA_TASK_WORK_ENVIRONMENT_BUSY',
         message: environment.unavailableReason === 'closed_workspace' ? '所选任务环境已经部分关闭。' : '所选任务环境正被其他会话使用。',
       });
     return { mode: 'existing', environmentId: choice.environmentId };
   }
 
   const repositoryRevision = typeof capabilities.repositoryRevision === 'string' ? capabilities.repositoryRevision : '';
-  if (!repositoryRevision) blockers.push({ code: 'ZEUS_TASK_WORK_REPOSITORY_REVISION_REQUIRED', message: '项目仓库清单缺少稳定版本。' });
+  if (!repositoryRevision) blockers.push({ code: 'ASTRA_TASK_WORK_REPOSITORY_REVISION_REQUIRED', message: '项目仓库清单缺少稳定版本。' });
   if (choice?.mode === 'local') {
     const resolvedRepositories = repositories.flatMap((repository) => {
       if (typeof repository.id !== 'string') {
-        blockers.push({ code: 'ZEUS_TASK_WORK_LOCAL_BRANCH_INVALID', message: '项目仓库缺少稳定身份。' });
+        blockers.push({ code: 'ASTRA_TASK_WORK_LOCAL_BRANCH_INVALID', message: '项目仓库缺少稳定身份。' });
         return [];
       }
       const candidates = Array.isArray(repository.localTaskBranches) ? repository.localTaskBranches.filter(isRecord) : [];
       const candidate = candidates.find((entry) => entry.branchName === choice.branchName);
-      if (!candidate) blockers.push({ code: 'ZEUS_TASK_WORK_LOCAL_BRANCH_INVALID', message: `本地任务分支在仓库中不可用：${choice.branchName}` });
+      if (!candidate) blockers.push({ code: 'ASTRA_TASK_WORK_LOCAL_BRANCH_INVALID', message: `本地任务分支在仓库中不可用：${choice.branchName}` });
       else if (candidate.available !== true) {
         blockers.push({
-          code: candidate.unavailableReason === 'checked_out' ? 'ZEUS_TASK_WORK_LOCAL_BRANCH_CHECKED_OUT' : 'ZEUS_TASK_WORK_LOCAL_BRANCH_MANAGED',
+          code: candidate.unavailableReason === 'checked_out' ? 'ASTRA_TASK_WORK_LOCAL_BRANCH_CHECKED_OUT' : 'ASTRA_TASK_WORK_LOCAL_BRANCH_MANAGED',
           message: candidate.unavailableReason === 'checked_out' ? `本地任务分支已被其他 worktree 检出：${choice.branchName}` : `本地任务分支已经由任务环境管理：${choice.branchName}`,
         });
       }
@@ -1773,7 +1773,7 @@ function resolveTaskWorkWorkspaceSnapshot(choice: TaskWorkWorkspaceChoice | unde
     const sourceRefs = Array.isArray(repository.sourceRefs) ? repository.sourceRefs.filter(isRecord) : [];
     const source = sourceRefs.find((candidate) => candidate.current === true) ?? sourceRefs.find((candidate) => candidate.kind === 'local');
     if (!source || typeof repository.id !== 'string' || typeof source.ref !== 'string' || typeof repository.suggestedBranchName !== 'string') {
-      blockers.push({ code: 'ZEUS_TASK_WORK_SOURCE_REF_UNAVAILABLE', message: '项目仓库没有可用的来源分支。' });
+      blockers.push({ code: 'ASTRA_TASK_WORK_SOURCE_REF_UNAVAILABLE', message: '项目仓库没有可用的来源分支。' });
       return [];
     }
     return [{ repositoryId: repository.id, sourceRef: source.ref, branchName: repository.suggestedBranchName }];
@@ -1784,14 +1784,14 @@ function resolveTaskWorkWorkspaceSnapshot(choice: TaskWorkWorkspaceChoice | unde
 /** 从已核对预览创建工作，并只保存 Skill 审计引用。 */
 function createWorkItemFromPreview(
   options: TaskWorkManagementOptions,
-  task: ZeusTaskRecord,
+  task: AstraTaskRecord,
   employee: DigitalEmployeeRecord,
   preview: TaskWorkPreview,
   operationIdentity: string,
   source: { source: 'manual' | 'automation'; sourceRef: string; title?: string; description?: string } = { source: 'manual', sourceRef: `manual:${operationIdentity}` },
 ): { item: TaskWorkItemRecord; run: TaskWorkRunRecord } {
-  if (employee.entrypoint?.kind !== 'agent') throw new TaskWorkStoreError('ZEUS_DIGITAL_EMPLOYEE_AGENT_ENTRYPOINT_REQUIRED', '数字员工必须通过 Agent 会话执行。');
-  if (!preview.workspace) throw new TaskWorkStoreError('ZEUS_TASK_WORK_WORKSPACE_MISSING', 'Agent 运行缺少已解析代码现场。');
+  if (employee.entrypoint?.kind !== 'agent') throw new TaskWorkStoreError('ASTRA_DIGITAL_EMPLOYEE_AGENT_ENTRYPOINT_REQUIRED', '数字员工必须通过 Agent 会话执行。');
+  if (!preview.workspace) throw new TaskWorkStoreError('ASTRA_TASK_WORK_WORKSPACE_MISSING', 'Agent 运行缺少已解析代码现场。');
   const item = options.items.create({
     id: operationIdentity,
     projectId: task.projectId,
@@ -1886,10 +1886,10 @@ async function processAgentRun(options: TaskWorkManagementOptions, run: TaskWork
     publishChanged(options, run.taskId, item.id, 'checks_accepted');
     return;
   }
-  if (!run.conversationId) throw new TaskWorkStoreError('ZEUS_TASK_WORK_CONVERSATION_MISSING', 'Agent 工作运行缺少会话身份。');
+  if (!run.conversationId) throw new TaskWorkStoreError('ASTRA_TASK_WORK_CONVERSATION_MISSING', 'Agent 工作运行缺少会话身份。');
   recordActuallyEnabledSkills(options, run);
   const conversation = options.conversations.getById(run.conversationId);
-  if (!conversation || conversation.taskId !== run.taskId || conversation.projectId !== run.projectId) throw new TaskWorkStoreError('ZEUS_TASK_WORK_CONVERSATION_MISSING', 'Agent 工作运行的会话已不可用。');
+  if (!conversation || conversation.taskId !== run.taskId || conversation.projectId !== run.projectId) throw new TaskWorkStoreError('ASTRA_TASK_WORK_CONVERSATION_MISSING', 'Agent 工作运行的会话已不可用。');
   const executionState = conversationWorkExecutionState(conversation, options.conversationSubmissions.listByConversation(conversation.id), options.conversationTurns.listByConversation(conversation.id));
   if (executionState.type === 'cancelled') {
     const item = options.items.getById(run.workItemId)!;
@@ -1983,9 +1983,9 @@ async function processAgentRun(options: TaskWorkManagementOptions, run: TaskWork
 async function dispatchAgent(options: TaskWorkManagementOptions, run: TaskWorkRunRecord, processAttached = true): Promise<{ run: TaskWorkRunRecord; submissionId: string | null }> {
   const task = requireTaskOrThrow(options, run.taskId);
   const project = options.projects.getById(run.projectId);
-  if (!project) throw new TaskWorkStoreError('ZEUS_PROJECT_NOT_FOUND', '项目不存在。', 404);
+  if (!project) throw new TaskWorkStoreError('ASTRA_PROJECT_NOT_FOUND', '项目不存在。', 404);
   const model = run.modelSnapshot;
-  if (!model || typeof model.id !== 'string' || typeof model.agentKind !== 'string') throw new TaskWorkStoreError('ZEUS_TASK_WORK_MODEL_MISSING', 'Agent 运行缺少已解析模型快照。');
+  if (!model || typeof model.id !== 'string' || typeof model.agentKind !== 'string') throw new TaskWorkStoreError('ASTRA_TASK_WORK_MODEL_MISSING', 'Agent 运行缺少已解析模型快照。');
   const currentSkills = await resolveCurrentRunSkills(options, run);
   const pluginReferences = currentSkills.pluginSkills.map((skill) => ({ kind: 'skill' as const, id: skill.id }));
   options.runs.update(run.id, { skillSnapshot: skillReferencesFromPreview([...currentSkills.nativeSkills, ...currentSkills.pluginSkills]) });
@@ -2022,7 +2022,7 @@ async function dispatchAgent(options: TaskWorkManagementOptions, run: TaskWorkRu
     ...(typeof run.entrypointSnapshot.automationInstruction === 'string' ? { automationInstruction: run.entrypointSnapshot.automationInstruction } : {}),
     ...(typeof reworkReview === 'string' && typeof reworkDeliverableId === 'string'
       ? {
-          reworkReviewHandoff: `## 管理者要求修改\n\n请使用 zeus_work.read_artifact 读取前次成果 ${reworkDeliverableId} 的 ${reworkReviewPath}，按 nextOffset 读完所有意见，并核对该成果的正文和附件。`,
+          reworkReviewHandoff: `## 管理者要求修改\n\n请使用 astra_work.read_artifact 读取前次成果 ${reworkDeliverableId} 的 ${reworkReviewPath}，按 nextOffset 读完所有意见，并核对该成果的正文和附件。`,
         }
       : {}),
     ...(displayText?.trim() ? { displayText } : {}),
@@ -2049,17 +2049,17 @@ async function dispatchAgent(options: TaskWorkManagementOptions, run: TaskWorkRu
   /** 派发前复核任务终态与当前权限，覆盖预检期间发生的任务变化。 */
   const currentTask = requireRunnableTask(options, run.taskId);
   /** 需求字段沿用运行快照。任务状态与授权字段取当前记录。 */
-  const executionTask: ZeusTaskRecord = {
+  const executionTask: AstraTaskRecord = {
     ...currentTask,
     title: run.contextManifest.task.title,
     description: run.contextManifest.task.description,
-    taskType: run.contextManifest.task.taskType as ZeusTaskRecord['taskType'],
+    taskType: run.contextManifest.task.taskType as AstraTaskRecord['taskType'],
     tags: [...run.contextManifest.task.tags],
   };
   /** 已接纳的运行先重放原回执，目录占用仅在接纳新会话时检查。 */
   const accepted = await options.executeTaskConversationIdempotent(project, executionTask, body, `task-work-run:${run.id}`).catch((error: unknown) => {
-    if (isRecord(error) && error.code === 'ZEUS_DIRECT_WORKSPACE_CONCURRENCY_CONFIRMATION_REQUIRED') {
-      throw new TaskWorkStoreError('ZEUS_TASK_WORK_DIRECT_WORKSPACE_BUSY', '项目目录已有可写会话，新运行不会隐式共享写入现场。');
+    if (isRecord(error) && error.code === 'ASTRA_DIRECT_WORKSPACE_CONCURRENCY_CONFIRMATION_REQUIRED') {
+      throw new TaskWorkStoreError('ASTRA_TASK_WORK_DIRECT_WORKSPACE_BUSY', '项目目录已有可写会话，新运行不会隐式共享写入现场。');
     }
     throw error;
   });
@@ -2069,12 +2069,12 @@ async function dispatchAgent(options: TaskWorkManagementOptions, run: TaskWorkRu
   const submissionProjection = isRecord(response.submission) ? response.submission : {};
   const submissionId = typeof submissionProjection.id === 'string' ? submissionProjection.id : null;
   const conversationId = typeof projection.id === 'string' ? projection.id : null;
-  if (!conversationId) throw new TaskWorkStoreError('ZEUS_TASK_WORK_ACCEPTANCE_NOT_DURABLE', '任务推送没有返回耐久会话身份。');
+  if (!conversationId) throw new TaskWorkStoreError('ASTRA_TASK_WORK_ACCEPTANCE_NOT_DURABLE', '任务推送没有返回耐久会话身份。');
   const persistedConversation = options.conversations.getById(conversationId);
   const environmentId = typeof projection.environmentId === 'string' ? projection.environmentId : (persistedConversation?.environmentId ?? null);
-  if (workspace.mode === 'existing' && environmentId !== workspace.environmentId) throw new TaskWorkStoreError('ZEUS_TASK_WORK_ENVIRONMENT_MISMATCH', '新会话没有绑定所选任务环境。');
-  if ((workspace.mode === 'create' || workspace.mode === 'local') && !environmentId) throw new TaskWorkStoreError('ZEUS_TASK_WORK_ENVIRONMENT_MISSING', '任务分支没有返回任务环境身份。');
-  if (workspace.mode === 'direct' && environmentId) throw new TaskWorkStoreError('ZEUS_TASK_WORK_ENVIRONMENT_MISMATCH', '项目目录直连会话意外绑定了任务环境。');
+  if (workspace.mode === 'existing' && environmentId !== workspace.environmentId) throw new TaskWorkStoreError('ASTRA_TASK_WORK_ENVIRONMENT_MISMATCH', '新会话没有绑定所选任务环境。');
+  if ((workspace.mode === 'create' || workspace.mode === 'local') && !environmentId) throw new TaskWorkStoreError('ASTRA_TASK_WORK_ENVIRONMENT_MISSING', '任务分支没有返回任务环境身份。');
+  if (workspace.mode === 'direct' && environmentId) throw new TaskWorkStoreError('ASTRA_TASK_WORK_ENVIRONMENT_MISMATCH', '项目目录直连会话意外绑定了任务环境。');
   const attached = options.runs.update(run.id, { status: 'active', conversationId, environmentId });
   publishChanged(options, run.taskId, run.workItemId, 'agent_started');
   if (processAttached) await processAgentRun(options, attached);
@@ -2094,7 +2094,7 @@ function blockAgentRunForUnknownOutcome(options: TaskWorkManagementOptions, run:
     deliverableId: null,
     kind: 'outcome_unknown',
     title: '核对 Agent 会话派发结果',
-    prompt: '会话可能已经写入 Provider，Zeus 不会自动重发。请核对会话现场后处置。',
+    prompt: '会话可能已经写入 Provider，Astra 不会自动重发。请核对会话现场后处置。',
     requestPayload: { code, message, conversationId: run.conversationId },
     operationIdentity: `agent-outcome:${run.id}`,
     expiresAt: null,
@@ -2120,7 +2120,7 @@ function blockAgentRunForProviderFailure(options: TaskWorkManagementOptions, run
 /** 持久化已有的会话输出字节，供正式交付事务引用。 */
 async function prepareAgentDeliverable(options: TaskWorkManagementOptions, run: TaskWorkRunRecord, messages: Array<{ id: string; role: string; content: string }>) {
   const message = [...messages].reverse().find((candidate) => candidate.role === 'assistant' && candidate.content.trim());
-  if (!message) throw new TaskWorkStoreError('ZEUS_TASK_WORK_DELIVERABLE_EMPTY', 'Agent 会话已结束，但没有可沉淀的正式输出。');
+  if (!message) throw new TaskWorkStoreError('ASTRA_TASK_WORK_DELIVERABLE_EMPTY', 'Agent 会话已结束，但没有可沉淀的正式输出。');
   const deliverableId = stableIdentity('task_work_deliverable', run.id);
   /** 本次提交冻结说明、真实变更与明确的运行结果。 */
   const evidence = captureTaskWorkEvidence({
@@ -2193,7 +2193,7 @@ async function submitAgentDeliverable(options: TaskWorkManagementOptions, run: T
   try {
     options.workArtifacts.exportDocs(deliverable);
   } catch (error) {
-    console.error('Zeus 工作成果目录导出状态保存失败。', error);
+    console.error('Astra 工作成果目录导出状态保存失败。', error);
   }
   publishChanged(options, run.taskId, run.workItemId, 'deliverable_submitted');
 }
@@ -2208,7 +2208,7 @@ async function freezeWorkflowDeliverable(
   const item = run ? options.items.getById(run.workItemId) : undefined;
   const turn = run?.conversationId ? options.conversationTurns.listByConversation(run.conversationId).find((candidate) => candidate.id === input.turnId) : undefined;
   if (!run || !item || !isDigitalTeamWorkItem(item) || item.currentRunId !== run.id || !turn || turn.status !== 'completed')
-    throw new TaskWorkStoreError('ZEUS_DIGITAL_TEAM_DELIVERABLE_SCOPE', '正式成果没有绑定当前工作已完成的准确执行轮次。');
+    throw new TaskWorkStoreError('ASTRA_DIGITAL_TEAM_DELIVERABLE_SCOPE', '正式成果没有绑定当前工作已完成的准确执行轮次。');
   const id = stableIdentity('task_work_deliverable', run.id);
   const existing = options.deliverables.getById(id);
   if (existing) {
@@ -2224,10 +2224,10 @@ async function freezeWorkflowDeliverable(
   const ownFiles = options.workArtifacts.list(run).flatMap((publication) => (Array.isArray(publication.files) ? publication.files : []));
   for (const reference of submitted) {
     if (typeof reference.sha256 !== 'string' || !isRecord(reference.owner) || typeof reference.owner.kind !== 'string' || typeof reference.owner.id !== 'string')
-      throw new TaskWorkStoreError('ZEUS_DIGITAL_TEAM_ARTIFACT_SCOPE', '正式成果包含不完整文件引用。');
+      throw new TaskWorkStoreError('ASTRA_DIGITAL_TEAM_ARTIFACT_SCOPE', '正式成果包含不完整文件引用。');
     const resolved = await options.artifacts.resolveAuthorized({ sha256: reference.sha256, owner: { kind: reference.owner.kind, id: reference.owner.id }, verifyHash: true });
     if (resolved.ref.owner.projectId !== run.projectId || (resolved.ref.owner.conversationId !== run.conversationId && !ownFiles.some((file) => isRecord(file) && file.sha256 === resolved.ref.contentSha256)))
-      throw new TaskWorkStoreError('ZEUS_DIGITAL_TEAM_ARTIFACT_SCOPE', '文件没有来自本轮工作或明确交接的正式成果。');
+      throw new TaskWorkStoreError('ASTRA_DIGITAL_TEAM_ARTIFACT_SCOPE', '文件没有来自本轮工作或明确交接的正式成果。');
     options.workArtifacts.includeReferencedFile(run, resolved.ref);
   }
   const captured = captureTaskWorkEvidence({
@@ -2242,7 +2242,7 @@ async function freezeWorkflowDeliverable(
     requiredKinds: item.arrangement?.outputKinds,
   });
   const content = `${captured.content}\n\n## 原执行身份\n\n工作运行：${run.id}\n\n准确轮次：${turn.id}\n\n## 结构化交付声明\n\n${JSON.stringify(input.structuredResult, null, 2)}\n`;
-  if (Buffer.byteLength(content) > 12 * 1024 * 1024) throw new TaskWorkStoreError('ZEUS_DIGITAL_TEAM_DELIVERABLE_TOO_LARGE', '正式成果超过正文上限，请整理文件引用后提交。');
+  if (Buffer.byteLength(content) > 12 * 1024 * 1024) throw new TaskWorkStoreError('ASTRA_DIGITAL_TEAM_DELIVERABLE_TOO_LARGE', '正式成果超过正文上限，请整理文件引用后提交。');
   const artifact = await options.artifacts.putText({
     text: content,
     mimeType: 'text/markdown',
@@ -2278,7 +2278,7 @@ async function freezeWorkflowDeliverable(
 }
 
 async function startCommandRun(options: TaskWorkManagementOptions, item: TaskWorkItemRecord, run: TaskWorkRunRecord, parameters: Record<string, unknown>, preview: TaskWorkPreview): Promise<void> {
-  if (!preview.command) throw new TaskWorkStoreError('ZEUS_TASK_WORK_COMMAND_UNAVAILABLE', '命令预览不可用。');
+  if (!preview.command) throw new TaskWorkStoreError('ASTRA_TASK_WORK_COMMAND_UNAVAILABLE', '命令预览不可用。');
   const commandId = preview.command.id;
   const commandRunId = stableIdentity('command_run_task_work', run.id);
   const confirmationInput = { parameters, trigger: 'desktop' };
@@ -2294,7 +2294,7 @@ async function startCommandRun(options: TaskWorkManagementOptions, item: TaskWor
   }
   const confirmationBody: unknown = confirmation.json();
   const confirmationId = isRecord(confirmationBody) && typeof confirmationBody.id === 'string' ? confirmationBody.id : null;
-  if (!confirmationId) throw new TaskWorkStoreError('ZEUS_TASK_WORK_COMMAND_CONFIRMATION_INVALID', '命令确认没有返回稳定身份。');
+  if (!confirmationId) throw new TaskWorkStoreError('ASTRA_TASK_WORK_COMMAND_CONFIRMATION_INVALID', '命令确认没有返回稳定身份。');
   options.runs.update(run.id, { status: 'active', commandRunId, startedAt: run.startedAt ?? options.now().toISOString() });
   if (item.status !== 'active') options.items.update(item.id, { status: 'active' });
   const runInput = { runId: commandRunId, confirmationId, parameters };
@@ -2314,7 +2314,7 @@ async function startCommandRun(options: TaskWorkManagementOptions, item: TaskWor
 
 async function commandStartFailure(options: TaskWorkManagementOptions, item: TaskWorkItemRecord, run: TaskWorkRunRecord, statusCode: number, message: string, phase: string): Promise<void> {
   if (statusCode >= 500) {
-    options.runs.update(run.id, { status: 'outcome_unknown', errorCode: 'ZEUS_TASK_WORK_COMMAND_OUTCOME_UNKNOWN', errorMessage: message, completedAt: options.now().toISOString() });
+    options.runs.update(run.id, { status: 'outcome_unknown', errorCode: 'ASTRA_TASK_WORK_COMMAND_OUTCOME_UNKNOWN', errorMessage: message, completedAt: options.now().toISOString() });
     options.items.update(item.id, { status: 'blocked' });
     options.decisions.create({
       projectId: run.projectId,
@@ -2324,13 +2324,13 @@ async function commandStartFailure(options: TaskWorkManagementOptions, item: Tas
       deliverableId: null,
       kind: 'outcome_unknown',
       title: '处置命令未知结果',
-      prompt: '命令可能已产生外部效果，Zeus 不会自动重发。请核对现场后处置。',
+      prompt: '命令可能已产生外部效果，Astra 不会自动重发。请核对现场后处置。',
       requestPayload: { phase, statusCode },
       operationIdentity: `command-outcome:${run.id}:${phase}`,
       expiresAt: null,
     });
   } else {
-    options.runs.update(run.id, { status: 'failed', errorCode: 'ZEUS_TASK_WORK_COMMAND_START_FAILED', errorMessage: message, completedAt: options.now().toISOString() });
+    options.runs.update(run.id, { status: 'failed', errorCode: 'ASTRA_TASK_WORK_COMMAND_START_FAILED', errorMessage: message, completedAt: options.now().toISOString() });
     options.items.update(item.id, { status: 'failed' });
     createCommandFailureDecision(options, run, message, phase);
   }
@@ -2341,9 +2341,9 @@ async function processCommandRun(options: TaskWorkManagementOptions, run: TaskWo
   // `waiting_input` 且尚未生成 commandRunId 表示 Command 工作项正在等待管理者
   // 首次确认或显式重试确认。此时命令尚未开始，不能把“没有运行身份”误判为失败。
   if (run.status === 'waiting_input' && !run.commandRunId) return;
-  if (!run.commandRunId) throw new TaskWorkStoreError('ZEUS_TASK_WORK_COMMAND_RUN_MISSING', 'Command 工作运行缺少命令运行身份。');
+  if (!run.commandRunId) throw new TaskWorkStoreError('ASTRA_TASK_WORK_COMMAND_RUN_MISSING', 'Command 工作运行缺少命令运行身份。');
   const commandRun = options.commandRuns.getById(run.commandRunId);
-  if (!commandRun) throw new TaskWorkStoreError('ZEUS_TASK_WORK_COMMAND_RUN_MISSING', '命令运行记录已不可用。');
+  if (!commandRun) throw new TaskWorkStoreError('ASTRA_TASK_WORK_COMMAND_RUN_MISSING', '命令运行记录已不可用。');
   if (commandRun.status === 'starting' || commandRun.status === 'running' || commandRun.status === 'stopping') return;
   const item = options.items.getById(run.workItemId)!;
   if (commandRun.status === 'succeeded') {
@@ -2373,7 +2373,7 @@ async function processCommandRun(options: TaskWorkManagementOptions, run: TaskWo
   }
   options.runs.update(run.id, {
     status: commandRun.status === 'cancelled' ? 'cancelled' : 'failed',
-    errorCode: 'ZEUS_TASK_WORK_COMMAND_FAILED',
+    errorCode: 'ASTRA_TASK_WORK_COMMAND_FAILED',
     errorMessage: commandRun.failureReason ?? commandRun.status,
     completedAt: commandRun.endedAt ?? options.now().toISOString(),
   });
@@ -2391,7 +2391,7 @@ function createCommandFailureDecision(options: TaskWorkManagementOptions, run: T
     deliverableId: null,
     kind: 'command_failure',
     title: '处置失败的项目命令',
-    prompt: '命令已明确失败。请检查日志后取消工作项或显式创建一次新尝试；Zeus 不会自动重发。',
+    prompt: '命令已明确失败。请检查日志后取消工作项或显式创建一次新尝试；Astra 不会自动重发。',
     requestPayload: { phase, message },
     operationIdentity: `command-failure:${run.id}:${phase}`,
     expiresAt: null,
@@ -2406,12 +2406,12 @@ function acceptDeliverable(options: TaskWorkManagementOptions, deliverable: Task
   const missing = item.arrangement?.outputKinds.filter((kind) => !(deliverable.bundle?.availableKinds ?? ['document']).includes(kind)) ?? [];
   if (missing.length)
     throw new TaskWorkStoreError(
-      'ZEUS_TASK_WORK_OUTPUTS_MISSING',
+      'ASTRA_TASK_WORK_OUTPUTS_MISSING',
       `尚缺少安排要求的成果：${missing.map((kind) => ({ document: '成果说明', code: '代码差异', verification: '运行验证', deployment: '部署及后续验证凭证' })[kind]).join('、')}。请要求员工补充后再验收。`,
     );
-  if (options.reviews.list(deliverable.id).some((note) => note.blocking && note.status === 'open')) throw new TaskWorkStoreError('ZEUS_TASK_WORK_REVIEW_UNRESOLVED', '这份成果仍有未解决的阻塞审查意见，请处理后再验收。');
+  if (options.reviews.list(deliverable.id).some((note) => note.blocking && note.status === 'open')) throw new TaskWorkStoreError('ASTRA_TASK_WORK_REVIEW_UNRESOLVED', '这份成果仍有未解决的阻塞审查意见，请处理后再验收。');
   if (options.items.listByTask(deliverable.taskId).some((item) => item.arrangement?.parentWorkItemId === deliverable.workItemId && item.status !== 'completed'))
-    throw new TaskWorkStoreError('ZEUS_TASK_WORK_CHILDREN_PENDING', '子工作尚未全部通过审查，请完成子工作后再验收汇总。');
+    throw new TaskWorkStoreError('ASTRA_TASK_WORK_CHILDREN_PENDING', '子工作尚未全部通过审查，请完成子工作后再验收汇总。');
   const accepted = options.deliverables.transition(deliverable.id, expectedRevision, 'accepted');
   options.workArtifacts.markExportPending(accepted);
   options.runs.update(run.id, { status: 'succeeded', completedAt: options.now().toISOString() });
@@ -2442,7 +2442,7 @@ function requestDeliverableChanges(
   options.workArtifacts.markExportPending(changed);
   const closedRun = options.runs.update(previousRun.id, {
     status: 'failed',
-    errorCode: 'ZEUS_TASK_WORK_CHANGES_REQUESTED',
+    errorCode: 'ASTRA_TASK_WORK_CHANGES_REQUESTED',
     errorMessage: reason,
     completedAt: options.now().toISOString(),
   });
@@ -2492,16 +2492,16 @@ function requireReviewableWork(options: TaskWorkManagementOptions, deliverable: 
     item.arrangement?.cancellationRequested ||
     options.isTaskTerminal(requireTaskOrThrow(options, deliverable.taskId))
   )
-    throw new TaskWorkStoreError('ZEUS_TASK_WORK_REVIEW_CLOSED', '这份成果不再属于当前待审工作，请重新读取任务。');
+    throw new TaskWorkStoreError('ASTRA_TASK_WORK_REVIEW_CLOSED', '这份成果不再属于当前待审工作，请重新读取任务。');
   return { run, item };
 }
 
 /** 显式重试创建新运行，并在同一事务中关闭该工作的旧待办。 */
 function retryWorkItem(options: TaskWorkManagementOptions, item: TaskWorkItemRecord, expectedRevision: number, replacement?: Extract<TaskWorkWorkspaceSnapshot, { mode: 'create' }>): TaskWorkRunReceipt {
-  if (item.revision !== expectedRevision) throw new TaskWorkStoreError('ZEUS_TASK_WORK_REVISION_CONFLICT', '工作项已更新，请刷新后重试。');
-  if (!['failed', 'blocked'].includes(item.status)) throw new TaskWorkStoreError('ZEUS_TASK_WORK_NOT_RETRYABLE', '只有失败或已明确解除阻塞的工作项可以重试。');
+  if (item.revision !== expectedRevision) throw new TaskWorkStoreError('ASTRA_TASK_WORK_REVISION_CONFLICT', '工作项已更新，请刷新后重试。');
+  if (!['failed', 'blocked'].includes(item.status)) throw new TaskWorkStoreError('ASTRA_TASK_WORK_NOT_RETRYABLE', '只有失败或已明确解除阻塞的工作项可以重试。');
   const previous = item.currentRunId ? options.runs.getById(item.currentRunId) : undefined;
-  if (!previous || previous.status === 'outcome_unknown') throw new TaskWorkStoreError('ZEUS_TASK_WORK_OUTCOME_UNKNOWN', '结果未知的运行不能自动重发。');
+  if (!previous || previous.status === 'outcome_unknown') throw new TaskWorkStoreError('ASTRA_TASK_WORK_OUTCOME_UNKNOWN', '结果未知的运行不能自动重发。');
   /** 失败轮次可能尚未绑定会话，需同时检查它保存的原环境。 */
   const workspace = resolveTaskWorkContinuationWorkspace(options, previous, replacement);
   const next = cloneRun(options, item, previous, undefined, undefined, workspace);
@@ -2534,7 +2534,7 @@ function readRunReceipt(options: TaskWorkManagementOptions, taskId: string, rece
   if ('run' in receipt) return receipt;
   const item = requireOwnedItem(options, taskId, receipt.workItemId);
   const run = options.runs.getById(receipt.runId);
-  if (!run || run.taskId !== taskId || run.workItemId !== item.id) throw new TaskWorkStoreError('ZEUS_TASK_WORK_RUN_NOT_FOUND', '回执对应的工作运行不存在。', 404);
+  if (!run || run.taskId !== taskId || run.workItemId !== item.id) throw new TaskWorkStoreError('ASTRA_TASK_WORK_RUN_NOT_FOUND', '回执对应的工作运行不存在。', 404);
   if (!receipt.deliverableId) return { item, run };
   return { item, run, deliverable: requireOwnedDeliverable(options, taskId, receipt.deliverableId) };
 }
@@ -2542,14 +2542,14 @@ function readRunReceipt(options: TaskWorkManagementOptions, taskId: string, rece
 /** 用户选择的新分支沿用任务工作区解析，缺少仓库时不能转为项目目录直连。 */
 async function prepareReplacementTaskWorkWorkspace(options: TaskWorkManagementOptions, taskId: string, createWorkspace: unknown): Promise<Extract<TaskWorkWorkspaceSnapshot, { mode: 'create' }> | undefined> {
   if (createWorkspace === undefined) return undefined;
-  if (createWorkspace !== true) throw new TaskWorkStoreError('ZEUS_TASK_WORK_WORKSPACE_INVALID', '新建任务分支选择无效。', 400);
+  if (createWorkspace !== true) throw new TaskWorkStoreError('ASTRA_TASK_WORK_WORKSPACE_INVALID', '新建任务分支选择无效。', 400);
   /** 新的分支来源取当前项目仓库的标准创建配置。 */
   const task = requireRunnableTask(options, taskId);
   const capabilities = await options.conversationCapabilities.readTaskPush(task.projectId, task.id);
   const blockers: TaskWorkPreview['blockers'] = [];
   const workspace = resolveTaskWorkWorkspaceSnapshot({ mode: 'create' }, capabilities, blockers);
   if (blockers[0]) throw new TaskWorkStoreError(blockers[0].code, blockers[0].message);
-  if (workspace.mode !== 'create') throw new TaskWorkStoreError('ZEUS_TASK_WORK_WORKSPACE_INVALID', '当前没有可新建任务分支的仓库。');
+  if (workspace.mode !== 'create') throw new TaskWorkStoreError('ASTRA_TASK_WORK_WORKSPACE_INVALID', '当前没有可新建任务分支的仓库。');
   return workspace;
 }
 
@@ -2570,11 +2570,11 @@ function resolveTaskWorkContinuationWorkspace(options: TaskWorkManagementOptions
   const availability = readTaskWorkContinuationEnvironment(options, run, workspace);
   if (availability === 'closed') {
     if (replacement) return replacement;
-    throw new TaskWorkStoreError('ZEUS_TASK_WORK_ENVIRONMENT_CLOSED', '原任务环境已关闭。请刷新后选择新建任务分支。');
+    throw new TaskWorkStoreError('ASTRA_TASK_WORK_ENVIRONMENT_CLOSED', '原任务环境已关闭。请刷新后选择新建任务分支。');
   }
-  if (availability === 'busy') throw new TaskWorkStoreError('ZEUS_TASK_WORK_ENVIRONMENT_BUSY', '原任务环境正被其他会话使用。请稍后重试。');
-  if (availability === 'invalid') throw new TaskWorkStoreError('ZEUS_TASK_WORK_ENVIRONMENT_INVALID', '原任务环境已无法核对。请刷新工作项。');
-  if (replacement) throw new TaskWorkStoreError('ZEUS_TASK_WORK_WORKSPACE_INVALID', '当前工作无需切换环境。请刷新工作项。');
+  if (availability === 'busy') throw new TaskWorkStoreError('ASTRA_TASK_WORK_ENVIRONMENT_BUSY', '原任务环境正被其他会话使用。请稍后重试。');
+  if (availability === 'invalid') throw new TaskWorkStoreError('ASTRA_TASK_WORK_ENVIRONMENT_INVALID', '原任务环境已无法核对。请刷新工作项。');
+  if (replacement) throw new TaskWorkStoreError('ASTRA_TASK_WORK_WORKSPACE_INVALID', '当前工作无需切换环境。请刷新工作项。');
   return workspace;
 }
 
@@ -2590,7 +2590,7 @@ function cloneRun(
   requireRunnableTask(options, item.taskId);
   /** 再次运行重核员工可用性；经验身份、模型与权限继续使用原冻结值。 */
   const employee = requireEmployeeOrThrow(options, previous.projectId, previous.employeeId);
-  if (!employee.enabled) throw new TaskWorkStoreError('ZEUS_DIGITAL_EMPLOYEE_UNAVAILABLE', '执行人已停用，请重新指派可用员工。');
+  if (!employee.enabled) throw new TaskWorkStoreError('ASTRA_DIGITAL_EMPLOYEE_UNAVAILABLE', '执行人已停用，请重新指派可用员工。');
   const entrypointSnapshot = { ...structuredClone(previous.entrypointSnapshot), ...entrypointPatch };
   if (typeof entrypointSnapshot.memoryPromptBase === 'string') {
     const frozen = Array.isArray(entrypointSnapshot.memorySnapshot) ? entrypointSnapshot.memorySnapshot : [];
@@ -2664,7 +2664,7 @@ function activeTaskWorkItems(options: TaskWorkManagementOptions, taskId: string)
 
 function assertPreviewFresh(preview: TaskWorkPreview, input: TaskWorkCreateInput): void {
   if (preview.previewSha256 !== input.previewSha256 || preview.expectedTaskRevision !== input.expectedTaskRevision || preview.expectedEmployeeRevision !== input.expectedEmployeeRevision) {
-    throw new TaskWorkStoreError('ZEUS_TASK_WORK_PREVIEW_STALE', '任务、员工或能力来源已变化，请重新预览后再指派。');
+    throw new TaskWorkStoreError('ASTRA_TASK_WORK_PREVIEW_STALE', '任务、员工或能力来源已变化，请重新预览后再指派。');
   }
   if (preview.blockers.length > 0) throw new TaskWorkStoreError(preview.blockers[0]!.code, preview.blockers[0]!.message);
 }
@@ -2683,7 +2683,7 @@ function readWorkToolPermission(options: TaskWorkManagementOptions, conversation
 
 /** 新写入只接纳当前进行中的原生轮次，旧轮次只允许读取已接纳回执。 */
 function assertCurrentWorkToolTurn(options: TaskWorkManagementOptions, conversationId: string, turnId: string): void {
-  if (options.conversationTurns.getLatestActiveByConversation(conversationId)?.id !== turnId) throw new TaskWorkStoreError('ZEUS_TASK_WORK_TOOL_TURN_CLOSED', '该轮次已经结束，不能新增工作操作。');
+  if (options.conversationTurns.getLatestActiveByConversation(conversationId)?.id !== turnId) throw new TaskWorkStoreError('ASTRA_TASK_WORK_TOOL_TURN_CLOSED', '该轮次已经结束，不能新增工作操作。');
 }
 
 /** 停止与等待子成果时暂停原生目标，失败只留下待核对状态，不造新的目标控制器。 */
@@ -2705,10 +2705,10 @@ async function pauseTaskWorkGoal(options: TaskWorkManagementOptions, run: TaskWo
 /** 在外部停止及本地收口之前核对版本、运行身份和未知结果，防止旧请求影响新运行。 */
 function assertWorkItemCancellationSnapshot(options: TaskWorkManagementOptions, item: TaskWorkItemRecord, expectedRevision: number): void {
   const current = options.items.getById(item.id);
-  if (!current || current.currentRunId !== item.currentRunId) throw new TaskWorkStoreError('ZEUS_TASK_WORK_STOP_STATE_CHANGED', '工作运行已经变化，请刷新后重试。');
-  if (current.revision !== expectedRevision) throw new TaskWorkStoreError('ZEUS_TASK_WORK_REVISION_CONFLICT', '工作项已更新，请刷新后重试。');
+  if (!current || current.currentRunId !== item.currentRunId) throw new TaskWorkStoreError('ASTRA_TASK_WORK_STOP_STATE_CHANGED', '工作运行已经变化，请刷新后重试。');
+  if (current.revision !== expectedRevision) throw new TaskWorkStoreError('ASTRA_TASK_WORK_REVISION_CONFLICT', '工作项已更新，请刷新后重试。');
   const run = current.currentRunId ? options.runs.getById(current.currentRunId) : undefined;
-  if (run?.status === 'outcome_unknown') throw new TaskWorkStoreError('ZEUS_TASK_WORK_STOP_OUTCOME_UNKNOWN', '此工作仍有未知外部结果，请先核对原会话的实际状态。');
+  if (run?.status === 'outcome_unknown') throw new TaskWorkStoreError('ASTRA_TASK_WORK_STOP_OUTCOME_UNKNOWN', '此工作仍有未知外部结果，请先核对原会话的实际状态。');
 }
 
 /** 停止始终绑定传入运行；返回停止后的快照，供各入口在收口前再次校验。 */
@@ -2716,7 +2716,7 @@ async function stopWorkItemRuntime(options: TaskWorkManagementOptions, item: Tas
   assertWorkItemCancellationSnapshot(options, item, item.revision);
   await interruptWorkItemRuntime(options, item, operationIdentity);
   const current = options.items.getById(item.id);
-  if (!current || current.currentRunId !== item.currentRunId) throw new TaskWorkStoreError('ZEUS_TASK_WORK_STOP_STATE_CHANGED', '停止期间工作运行已经变化，请核对当前运行。');
+  if (!current || current.currentRunId !== item.currentRunId) throw new TaskWorkStoreError('ASTRA_TASK_WORK_STOP_STATE_CHANGED', '停止期间工作运行已经变化，请核对当前运行。');
   assertWorkItemCancellationSnapshot(options, current, current.revision);
   return current;
 }
@@ -2727,24 +2727,24 @@ async function interruptWorkItemRuntime(options: TaskWorkManagementOptions, item
   const stoppableStatuses = ['dispatching', 'active', 'waiting_input'];
   let run = item.currentRunId ? options.runs.getById(item.currentRunId) : undefined;
   if (!run || !stoppableStatuses.includes(run.status)) return;
-  if (!(await pauseTaskWorkGoal(options, run, `goal-stop:${run.id}`))) throw new TaskWorkStoreError('ZEUS_TASK_WORK_STOP_OUTCOME_UNKNOWN', '自主目标暂停尚未确认，请在原会话核对目标状态。');
+  if (!(await pauseTaskWorkGoal(options, run, `goal-stop:${run.id}`))) throw new TaskWorkStoreError('ASTRA_TASK_WORK_STOP_OUTCOME_UNKNOWN', '自主目标暂停尚未确认，请在原会话核对目标状态。');
   /** 暂停目标需要等待外部响应；继续停止前重新核对原运行并读取其最新状态。 */
   const current = options.items.getById(item.id);
   assertWorkItemCancellationSnapshot(options, item, current?.revision ?? item.revision);
   run = item.currentRunId ? options.runs.getById(item.currentRunId) : undefined;
-  if (run?.status === 'outcome_unknown') throw new TaskWorkStoreError('ZEUS_TASK_WORK_STOP_OUTCOME_UNKNOWN', '此工作仍有未知外部结果，请先核对原会话的实际状态。');
+  if (run?.status === 'outcome_unknown') throw new TaskWorkStoreError('ASTRA_TASK_WORK_STOP_OUTCOME_UNKNOWN', '此工作仍有未知外部结果，请先核对原会话的实际状态。');
   if (!run || !stoppableStatuses.includes(run.status)) return;
   if (run.entrypointKind === 'agent') {
     if (!run.conversationId) {
-      throw new TaskWorkStoreError('ZEUS_TASK_WORK_STOP_OUTCOME_UNKNOWN', 'Agent 尚无可核对的耐久会话身份；结果确认前不能记为取消完成。');
+      throw new TaskWorkStoreError('ASTRA_TASK_WORK_STOP_OUTCOME_UNKNOWN', 'Agent 尚无可核对的耐久会话身份；结果确认前不能记为取消完成。');
     }
     const turns = options.conversationTurns.listByConversation(run.conversationId);
     const providerTurns = [...turns].reverse().filter((candidate) => candidate.providerTurnId);
-    if (providerTurns.some(isProviderStopPendingTurn)) throw new TaskWorkStoreError('ZEUS_TASK_WORK_STOP_OUTCOME_UNKNOWN', '停止请求已保存，正在等待 Provider 确认原轮次终态。');
+    if (providerTurns.some(isProviderStopPendingTurn)) throw new TaskWorkStoreError('ASTRA_TASK_WORK_STOP_OUTCOME_UNKNOWN', '停止请求已保存，正在等待 Provider 确认原轮次终态。');
     const turn = providerTurns.find((candidate) => ['dispatching', 'running', 'waiting'].includes(candidate.status));
     if (!turn?.providerTurnId) {
       if (providerTurns[0] && ['interrupted', 'completed', 'failed'].includes(providerTurns[0].status)) return;
-      throw new TaskWorkStoreError('ZEUS_TASK_WORK_STOP_STATE_CHANGED', 'Agent 已不在可中断状态，请刷新任务后重试。');
+      throw new TaskWorkStoreError('ASTRA_TASK_WORK_STOP_STATE_CHANGED', 'Agent 已不在可中断状态，请刷新任务后重试。');
     }
     const input = {};
     const response = await options.server.inject({
@@ -2753,16 +2753,16 @@ async function interruptWorkItemRuntime(options: TaskWorkManagementOptions, item
       headers: { authorization: `Bearer ${options.apiToken}` },
       payload: commandEnvelope(conversationDispatchCommandTypes.turnInterrupt, 'turn', turn.providerTurnId, operationIdentity, input, conversationDispatchInputSha256(input)),
     });
-    if (response.statusCode !== 202) throw new TaskWorkStoreError(response.statusCode >= 500 ? 'ZEUS_TASK_WORK_STOP_OUTCOME_UNKNOWN' : 'ZEUS_TASK_WORK_STOP_REJECTED', safeHttpMessage(response));
+    if (response.statusCode !== 202) throw new TaskWorkStoreError(response.statusCode >= 500 ? 'ASTRA_TASK_WORK_STOP_OUTCOME_UNKNOWN' : 'ASTRA_TASK_WORK_STOP_REJECTED', safeHttpMessage(response));
     const confirmed = options.conversationTurns.listByConversation(run.conversationId).find((candidate) => candidate.id === turn.id);
-    if (!confirmed || isProviderStopPendingTurn(confirmed) || !['completed', 'interrupted', 'failed'].includes(confirmed.status)) throw new TaskWorkStoreError('ZEUS_TASK_WORK_STOP_OUTCOME_UNKNOWN', '停止已请求，原轮次终态尚待确认。');
+    if (!confirmed || isProviderStopPendingTurn(confirmed) || !['completed', 'interrupted', 'failed'].includes(confirmed.status)) throw new TaskWorkStoreError('ASTRA_TASK_WORK_STOP_OUTCOME_UNKNOWN', '停止已请求，原轮次终态尚待确认。');
     return;
   }
   if (!run.commandRunId) return;
   const commandRun = options.commandRuns.getById(run.commandRunId);
   if (!commandRun || commandRun.status === 'cancelled') return;
-  if (commandRun.status === 'stopping') throw new TaskWorkStoreError('ZEUS_TASK_WORK_STOP_OUTCOME_UNKNOWN', '命令仍在停止中，结果确认前不会启动新的数字员工。');
-  if (commandRun.status !== 'running') throw new TaskWorkStoreError('ZEUS_TASK_WORK_STOP_STATE_CHANGED', 'Command 已不在可停止状态，请刷新任务后重试。');
+  if (commandRun.status === 'stopping') throw new TaskWorkStoreError('ASTRA_TASK_WORK_STOP_OUTCOME_UNKNOWN', '命令仍在停止中，结果确认前不会启动新的数字员工。');
+  if (commandRun.status !== 'running') throw new TaskWorkStoreError('ASTRA_TASK_WORK_STOP_STATE_CHANGED', 'Command 已不在可停止状态，请刷新任务后重试。');
   const input = {};
   const response = await options.server.inject({
     method: 'POST',
@@ -2770,18 +2770,18 @@ async function interruptWorkItemRuntime(options: TaskWorkManagementOptions, item
     headers: { authorization: `Bearer ${options.apiToken}` },
     payload: commandEnvelope(commandCenterCommandTypes.runStop, 'command_run', run.commandRunId, operationIdentity, input, commandCenterInputSha256(input)),
   });
-  if (response.statusCode !== 200) throw new TaskWorkStoreError(response.statusCode >= 500 ? 'ZEUS_TASK_WORK_STOP_OUTCOME_UNKNOWN' : 'ZEUS_TASK_WORK_STOP_REJECTED', safeHttpMessage(response));
-  if (options.commandRuns.getById(run.commandRunId)?.status !== 'cancelled') throw new TaskWorkStoreError('ZEUS_TASK_WORK_STOP_OUTCOME_UNKNOWN', '命令停止已请求，正在核对实际结果。');
+  if (response.statusCode !== 200) throw new TaskWorkStoreError(response.statusCode >= 500 ? 'ASTRA_TASK_WORK_STOP_OUTCOME_UNKNOWN' : 'ASTRA_TASK_WORK_STOP_REJECTED', safeHttpMessage(response));
+  if (options.commandRuns.getById(run.commandRunId)?.status !== 'cancelled') throw new TaskWorkStoreError('ASTRA_TASK_WORK_STOP_OUTCOME_UNKNOWN', '命令停止已请求，正在核对实际结果。');
 }
 
 async function confirmAutomatedCommand(options: TaskWorkManagementOptions, decision: TaskWorkDecisionRecord, response: Record<string, unknown>): Promise<void> {
   const run = decision.runId ? options.runs.getById(decision.runId) : undefined;
   const item = options.items.getById(decision.workItemId);
-  if (!run || !item || run.entrypointKind !== 'command' || run.status !== 'waiting_input') throw new TaskWorkStoreError('ZEUS_TASK_WORK_COMMAND_CONFIRMATION_STALE', '命令工作项已变化，请刷新后重试。');
+  if (!run || !item || run.entrypointKind !== 'command' || run.status !== 'waiting_input') throw new TaskWorkStoreError('ASTRA_TASK_WORK_COMMAND_CONFIRMATION_STALE', '命令工作项已变化，请刷新后重试。');
   const commandId = typeof run.entrypointSnapshot.commandId === 'string' ? run.entrypointSnapshot.commandId : null;
   const commandRevision = typeof run.entrypointSnapshot.commandRevision === 'number' ? run.entrypointSnapshot.commandRevision : null;
   const definition = commandId ? options.commandDefinitions.getById(commandId) : undefined;
-  if (!definition || !definition.enabled || definition.revision !== commandRevision) throw new TaskWorkStoreError('ZEUS_TASK_WORK_COMMAND_CHANGED', '命令定义已变化，请取消当前工作项并重新指派。');
+  if (!definition || !definition.enabled || definition.revision !== commandRevision) throw new TaskWorkStoreError('ASTRA_TASK_WORK_COMMAND_CHANGED', '命令定义已变化，请取消当前工作项并重新指派。');
   const parameters = isRecord(response.parameters) ? response.parameters : response;
   const blockers: TaskWorkPreview['blockers'] = [];
   const command = resolveCommandPreview(definition, parameters, blockers);
@@ -2793,7 +2793,7 @@ async function confirmAutomatedCommand(options: TaskWorkManagementOptions, decis
 function resolveUnknownOutcome(options: TaskWorkManagementOptions, decision: TaskWorkDecisionRecord, response: Record<string, unknown>): void {
   const run = decision.runId ? options.runs.getById(decision.runId) : undefined;
   const item = options.items.getById(decision.workItemId);
-  if (!run || !item || item.currentRunId !== run.id || run.status !== 'outcome_unknown' || item.status !== 'blocked') throw new TaskWorkStoreError('ZEUS_TASK_WORK_OUTCOME_DECISION_STALE', '未知结果工作项已变化，请刷新后重试。');
+  if (!run || !item || item.currentRunId !== run.id || run.status !== 'outcome_unknown' || item.status !== 'blocked') throw new TaskWorkStoreError('ASTRA_TASK_WORK_OUTCOME_DECISION_STALE', '未知结果工作项已变化，请刷新后重试。');
   if (response.action === 'mark_succeeded') {
     if (run.entrypointKind === 'agent') {
       requireRunnableTask(options, run.taskId);
@@ -2805,7 +2805,7 @@ function resolveUnknownOutcome(options: TaskWorkManagementOptions, decision: Tas
         conversation.projectId !== run.projectId ||
         conversationWorkExecutionState(conversation, options.conversationSubmissions.listByConversation(conversation.id), options.conversationTurns.listByConversation(conversation.id)).type !== 'completed'
       )
-        throw new TaskWorkStoreError('ZEUS_TASK_WORK_AGENT_OUTCOME_UNCONFIRMED', '原 Agent 会话尚未确认完成，请先在原会话核对并恢复。');
+        throw new TaskWorkStoreError('ASTRA_TASK_WORK_AGENT_OUTCOME_UNCONFIRMED', '原 Agent 会话尚未确认完成，请先在原会话核对并恢复。');
       /** 核对成功只恢复原运行的结果收集，后续仍检查自主目标、子工作和成果验收。 */
       options.runs.update(run.id, { status: 'active', errorCode: null, errorMessage: null, completedAt: null });
       options.items.update(item.id, { status: 'active', completedAt: null });
@@ -2818,13 +2818,13 @@ function resolveUnknownOutcome(options: TaskWorkManagementOptions, decision: Tas
     options.items.update(item.id, { status: 'failed' });
     if (run.entrypointKind === 'command') createCommandFailureDecision(options, run, '管理者核对现场后确认该命令失败。', 'outcome_reconciled');
   } else {
-    throw new TaskWorkStoreError('ZEUS_TASK_WORK_OUTCOME_ACTION_INVALID', '请选择“确认成功”或“确认失败”；处置不会自动重发本次执行。', 400);
+    throw new TaskWorkStoreError('ASTRA_TASK_WORK_OUTCOME_ACTION_INVALID', '请选择“确认成功”或“确认失败”；处置不会自动重发本次执行。', 400);
   }
 }
 
 function retryFailedCommand(options: TaskWorkManagementOptions, decision: TaskWorkDecisionRecord, response: Record<string, unknown>): void {
   const item = options.items.getById(decision.workItemId);
-  if (!item || item.status !== 'failed') throw new TaskWorkStoreError('ZEUS_TASK_WORK_COMMAND_FAILURE_STALE', '失败工作项已变化，请刷新后重试。');
+  if (!item || item.status !== 'failed') throw new TaskWorkStoreError('ASTRA_TASK_WORK_COMMAND_FAILURE_STALE', '失败工作项已变化，请刷新后重试。');
   if (response.action === 'cancel') {
     options.items.update(item.id, { expectedRevision: item.revision, status: 'cancelled' });
     return;
@@ -2833,7 +2833,7 @@ function retryFailedCommand(options: TaskWorkManagementOptions, decision: TaskWo
     retryWorkItem(options, item, item.revision);
     return;
   }
-  throw new TaskWorkStoreError('ZEUS_TASK_WORK_COMMAND_FAILURE_ACTION_INVALID', '请选择取消工作项或显式创建新尝试。', 400);
+  throw new TaskWorkStoreError('ASTRA_TASK_WORK_COMMAND_FAILURE_ACTION_INVALID', '请选择取消工作项或显式创建新尝试。', 400);
 }
 
 function commandDecisionSnapshot(options: TaskWorkManagementOptions, run: TaskWorkRunRecord): Record<string, unknown> | null {
@@ -2865,7 +2865,7 @@ function resolveAcceptanceDecision(options: TaskWorkManagementOptions, deliverab
   if (decision) options.decisions.resolve(decision.id, decision.revision, response);
 }
 
-function workManagementProjection(options: TaskWorkManagementOptions, task: ZeusTaskRecord) {
+function workManagementProjection(options: TaskWorkManagementOptions, task: AstraTaskRecord) {
   const items = options.items.listByTask(task.id);
   const runs = options.runs.listByTask(task.id);
   const activeItems = activeTaskWorkItems(options, task.id);
@@ -2936,13 +2936,13 @@ function workManagementProjection(options: TaskWorkManagementOptions, task: Zeus
   };
 }
 
-function resolveContextManifest(options: TaskWorkManagementOptions, task: ZeusTaskRecord, selectedIds: string[], blockers: TaskWorkPreview['blockers']): WorkContextManifestV1 {
+function resolveContextManifest(options: TaskWorkManagementOptions, task: AstraTaskRecord, selectedIds: string[], blockers: TaskWorkPreview['blockers']): WorkContextManifestV1 {
   const selected = normalizeIdentities(selectedIds);
   const accepted = options.deliverables.listAcceptedByTask(task.id);
   const deliverables = selected.flatMap((id) => {
     const deliverable = accepted.find((candidate) => candidate.id === id);
     if (!deliverable) {
-      blockers.push({ code: 'ZEUS_TASK_WORK_CONTEXT_DELIVERABLE_INVALID', message: `上下文交付物 ${id} 未验收或不属于当前任务。` });
+      blockers.push({ code: 'ASTRA_TASK_WORK_CONTEXT_DELIVERABLE_INVALID', message: `上下文交付物 ${id} 未验收或不属于当前任务。` });
       return [];
     }
     return [{ deliverableId: deliverable.id, version: deliverable.version, contentSha256: deliverable.contentSha256, title: deliverable.title }];
@@ -2976,19 +2976,19 @@ function resolveAgentModel(
   /** 同名连接不能按目录顺序猜测。 */
   const namedModels = requested && !exactModel ? models.filter((candidate) => candidate.model === requested) : [];
   if (namedModels.length > 1) {
-    blockers.push({ code: 'ZEUS_TASK_WORK_MODEL_AMBIGUOUS', message: `模型 ${requested} 对应多个连接，请重新选择具体模型。` });
+    blockers.push({ code: 'ASTRA_TASK_WORK_MODEL_AMBIGUOUS', message: `模型 ${requested} 对应多个连接，请重新选择具体模型。` });
     return null;
   }
   const model = requested ? (exactModel ?? namedModels[0]) : models.find((candidate) => candidate.available);
   if (!model || !model.available) {
-    blockers.push({ code: 'ZEUS_TASK_WORK_MODEL_UNAVAILABLE', message: requested ? `模型 ${requested} 当前不可用。` : '项目当前没有可用模型。' });
+    blockers.push({ code: 'ASTRA_TASK_WORK_MODEL_UNAVAILABLE', message: requested ? `模型 ${requested} 当前不可用。` : '项目当前没有可用模型。' });
     return null;
   }
   /** 空值按原冻结语义使用模型推荐档，缺省才读取历史员工偏好。 */
   const requestedEffort = frozenSettings?.reasoningEffort === null ? null : frozenSettings?.reasoningEffort?.trim() || employeeSnapshot?.reasoningEffort || null;
   /** 显式档位失效时阻止派发，避免静默替换用户选择。 */
   if (requestedEffort && !model.supportedReasoningEfforts.includes(requestedEffort)) {
-    blockers.push({ code: 'ZEUS_TASK_WORK_REASONING_EFFORT_UNAVAILABLE', message: `模型 ${model.displayName ?? model.model} 不支持推理级别 ${requestedEffort}，请重新选择。` });
+    blockers.push({ code: 'ASTRA_TASK_WORK_REASONING_EFFORT_UNAVAILABLE', message: `模型 ${model.displayName ?? model.model} 不支持推理级别 ${requestedEffort}，请重新选择。` });
     return null;
   }
   /** 未指定时使用能力目录的默认推理档位。 */
@@ -2996,10 +2996,10 @@ function resolveAgentModel(
   /** 已冻结节点显式标准档不重新继承员工速率。 */
   const selectedTier = frozenSettings?.serviceTier !== undefined ? frozenSettings.serviceTier : employeeSnapshot?.serviceTier;
   const serviceTier = selectedTier === undefined ? model.defaultServiceTier : selectedTier;
-  if (serviceTier && !model.serviceTiers.some((tier) => tier.id === serviceTier)) blockers.push({ code: 'ZEUS_TASK_WORK_SERVICE_TIER_NOT_ALLOWED', message: '冻结节点的服务速率不受当前模型支持。' });
+  if (serviceTier && !model.serviceTiers.some((tier) => tier.id === serviceTier)) blockers.push({ code: 'ASTRA_TASK_WORK_SERVICE_TIER_NOT_ALLOWED', message: '冻结节点的服务速率不受当前模型支持。' });
   /** 容量选择复用会话能力目录，拒绝不可用的显式值。 */
   const contextCapacityTokens = frozenSettings?.contextCapacityTokens !== undefined ? frozenSettings.contextCapacityTokens : (employeeSnapshot?.contextCapacityTokens ?? null);
-  if (contextCapacityTokens !== null && !model.contextCapacity?.choices.includes(contextCapacityTokens)) blockers.push({ code: 'ZEUS_CONTEXT_CAPACITY_UNSUPPORTED', message: '当前模型不支持所选上下文容量，请重新选择。' });
+  if (contextCapacityTokens !== null && !model.contextCapacity?.choices.includes(contextCapacityTokens)) blockers.push({ code: 'ASTRA_CONTEXT_CAPACITY_UNSUPPORTED', message: '当前模型不支持所选上下文容量，请重新选择。' });
   return {
     contextCapacityTokens,
     id: model.id,
@@ -3015,7 +3015,7 @@ function resolveAgentModel(
 }
 
 /** 默认权限来自任务实际授权，自动化与流程节点可以进一步收紧。 */
-function resolveRunAuthority(requestedPermission: TaskWorkPreviewSelection['permissionMode'], task: ZeusTaskRecord): Record<string, unknown> {
+function resolveRunAuthority(requestedPermission: TaskWorkPreviewSelection['permissionMode'], task: AstraTaskRecord): Record<string, unknown> {
   /** 权限偏好不授予独立动作权限，仍需核对真实任务授权。 */
   const permissionMode = requestedPermission ?? (task.allowCodeChanges || task.allowTests || task.allowGitCommit ? 'auto' : 'read-only');
   /** 只读模式不能获得任务已授予的写入与交付能力。 */
@@ -3039,18 +3039,18 @@ function resolveCommandPreview(definition: CommandDefinition, raw: Record<string
   for (const parameter of definition.parameters) {
     const candidate = raw[parameter.key] ?? parameter.defaultValue;
     if (candidate === undefined) {
-      if (parameter.required) blockers.push({ code: 'ZEUS_TASK_WORK_COMMAND_PARAMETER_REQUIRED', message: `命令参数 ${parameter.label} 为必填项。` });
+      if (parameter.required) blockers.push({ code: 'ASTRA_TASK_WORK_COMMAND_PARAMETER_REQUIRED', message: `命令参数 ${parameter.label} 为必填项。` });
       continue;
     }
     if (!commandParameterValueMatchesType(candidate, parameter.type)) {
-      blockers.push({ code: 'ZEUS_TASK_WORK_COMMAND_PARAMETER_INVALID', message: `命令参数 ${parameter.label} 类型无效。` });
+      blockers.push({ code: 'ASTRA_TASK_WORK_COMMAND_PARAMETER_INVALID', message: `命令参数 ${parameter.label} 类型无效。` });
       continue;
     }
     normalized[parameter.key] = candidate;
     if (!parameter.sensitive) safe[parameter.key] = candidate;
   }
   const extras = Object.keys(raw).filter((key) => !definition.parameters.some((parameter) => parameter.key === key));
-  if (extras.length > 0) blockers.push({ code: 'ZEUS_TASK_WORK_COMMAND_PARAMETER_UNKNOWN', message: `命令包含未定义参数：${extras.join('、')}。` });
+  if (extras.length > 0) blockers.push({ code: 'ASTRA_TASK_WORK_COMMAND_PARAMETER_UNKNOWN', message: `命令包含未定义参数：${extras.join('、')}。` });
   return {
     id: definition.id,
     title: definition.title,
@@ -3088,7 +3088,7 @@ function skillReferencesFromPreview(skills: TaskWorkPreview['skills']): Record<s
 /** 兼容读取旧运行时只提取身份字段，主动丢弃 Artifact 与物化路径。 */
 function nativeSkillReferences(values: unknown[]): TaskWorkNativeSkillPreview[] {
   return values.map((value) => {
-    if (!isRecord(value) || typeof value.id !== 'string') throw new TaskWorkStoreError('ZEUS_TASK_WORK_SKILL_REFERENCE_INVALID', '运行缺少可信的 Skill 身份。');
+    if (!isRecord(value) || typeof value.id !== 'string') throw new TaskWorkStoreError('ASTRA_TASK_WORK_SKILL_REFERENCE_INVALID', '运行缺少可信的 Skill 身份。');
     return {
       source: 'skill',
       id: value.id,
@@ -3103,7 +3103,7 @@ function nativeSkillReferences(values: unknown[]): TaskWorkNativeSkillPreview[] 
 /** Plugin Skill 同样只继承身份，修订由下一次派发读取当前目录。 */
 function pluginSkillReferences(values: unknown[]): TaskWorkPluginSkillPreview[] {
   return values.map((value) => {
-    if (!isRecord(value) || typeof value.id !== 'string') throw new TaskWorkStoreError('ZEUS_TASK_WORK_PLUGIN_SKILL_REFERENCE_INVALID', '运行缺少可信的 Plugin Skill 身份。');
+    if (!isRecord(value) || typeof value.id !== 'string') throw new TaskWorkStoreError('ASTRA_TASK_WORK_PLUGIN_SKILL_REFERENCE_INVALID', '运行缺少可信的 Plugin Skill 身份。');
     return {
       source: 'plugin',
       id: value.id,
@@ -3131,18 +3131,18 @@ async function resolveCurrentRunSkills(options: TaskWorkManagementOptions, run: 
   const selected = isRecord(run.skillSnapshot) && Array.isArray(run.skillSnapshot.selected) ? nativeSkillReferences(run.skillSnapshot.selected) : [];
   const selectedPlugins = isRecord(run.skillSnapshot) && Array.isArray(run.skillSnapshot.pluginSkills) ? pluginSkillReferences(run.skillSnapshot.pluginSkills) : [];
   const project = options.projects.getById(run.projectId);
-  if (!project) throw new TaskWorkStoreError('ZEUS_PROJECT_NOT_FOUND', '项目不存在。', 404);
-  if (selected.length > 0 && !options.skills) throw new TaskWorkStoreError('ZEUS_TASK_WORK_SKILL_CATALOG_UNAVAILABLE', 'Zeus Skill 目录当前不可用。');
+  if (!project) throw new TaskWorkStoreError('ASTRA_PROJECT_NOT_FOUND', '项目不存在。', 404);
+  if (selected.length > 0 && !options.skills) throw new TaskWorkStoreError('ASTRA_TASK_WORK_SKILL_CATALOG_UNAVAILABLE', 'Astra Skill 目录当前不可用。');
   const nativeSkills: TaskWorkNativeSkillPreview[] = [];
   for (const reference of selected) {
     const current = await options.skills!.resolve({ cwd: project.localPath, skillId: reference.id });
     nativeSkills.push(await snapshotSkill(current));
   }
-  if (selectedPlugins.length > 0 && !options.plugins) throw new TaskWorkStoreError('ZEUS_TASK_WORK_PLUGIN_SKILL_CATALOG_UNAVAILABLE', 'Zeus Plugin Skill 目录当前不可用。');
+  if (selectedPlugins.length > 0 && !options.plugins) throw new TaskWorkStoreError('ASTRA_TASK_WORK_PLUGIN_SKILL_CATALOG_UNAVAILABLE', 'Astra Plugin Skill 目录当前不可用。');
   const availablePlugins = selectedPlugins.length > 0 ? await options.plugins!.listSkills({ projectId: run.projectId }) : [];
   const pluginSkills = selectedPlugins.map((reference) => {
     const current = availablePlugins.find((candidate) => candidate.id === reference.id);
-    if (!current) throw new TaskWorkStoreError('ZEUS_TASK_WORK_PLUGIN_SKILL_UNAVAILABLE', `Plugin Skill ${reference.id} 在当前项目不可用。`);
+    if (!current) throw new TaskWorkStoreError('ASTRA_TASK_WORK_PLUGIN_SKILL_UNAVAILABLE', `Plugin Skill ${reference.id} 在当前项目不可用。`);
     return { source: 'plugin' as const, id: current.id, name: current.namespace, description: current.description, pluginId: current.pluginId, pluginRevisionId: current.pluginRevisionId };
   });
   return { nativeSkills, pluginSkills };
@@ -3195,13 +3195,13 @@ async function buildAgentSupplementalInfoSnapshot(
   for (const ref of input.context.acceptedDeliverables) {
     const deliverable = options.deliverables.getById(ref.deliverableId);
     if (!deliverable || deliverable.status !== 'accepted' || deliverable.version !== ref.version || deliverable.contentSha256 !== ref.contentSha256)
-      throw new TaskWorkStoreError('ZEUS_TASK_WORK_CONTEXT_CHANGED', '已选上下文交付物与运行快照不一致。');
+      throw new TaskWorkStoreError('ASTRA_TASK_WORK_CONTEXT_CHANGED', '已选上下文交付物与运行快照不一致。');
     if (input.pagedAcceptedDeliverables) continue;
     const stored = await options.artifacts.readAuthorized({ sha256: deliverable.artifactSha256, owner: { kind: 'task_work_deliverable', id: deliverable.id }, maximumContentBytes: 16 * 1024 * 1024 });
     selectedContent.push(`## 已选且已验收的交付物：${deliverable.title}（v${deliverable.version}）\n\n${Buffer.from(stored.bytes).toString('utf8')}`);
   }
   return [
-    `你正在以 Zeus 数字员工“${String(input.employee.name ?? '')}”身份处理一个独立工作项。执行配置已按员工默认及任务、阶段、分工覆盖解析；以当前任务要求和用户明确授权为行动边界。`,
+    `你正在以 Astra 数字员工“${String(input.employee.name ?? '')}”身份处理一个独立工作项。执行配置已按员工默认及任务、阶段、分工覆盖解析；以当前任务要求和用户明确授权为行动边界。`,
     typeof input.entrypoint.supplementalInfo === 'string' && input.entrypoint.supplementalInfo ? `## 本次补充信息\n\n${input.entrypoint.supplementalInfo}` : '',
     typeof input.entrypoint.prompt === 'string' && input.entrypoint.prompt ? `## 员工提示\n\n${input.entrypoint.prompt}` : '',
     `## 冻结的上下文清单\n\n${JSON.stringify(input.context, null, 2)}`,
@@ -3209,11 +3209,11 @@ async function buildAgentSupplementalInfoSnapshot(
       ? `## 当前可用的 Skill 元数据\n\n${JSON.stringify(input.skills, null, 2)}\n\nSkill 必须从这里列出的当前路径或当前 Plugin 目录读取。删除或停用后不得从历史副本恢复，且 Skill 不授予额外权限。`
       : '本次运行未选择 Skill。',
     input.pagedAcceptedDeliverables && input.context.acceptedDeliverables.length > 0
-      ? '## 参考已验收成果\n\n使用 zeus_work.list_artifacts 查找冻结上下文清单中的已选成果。用 zeus_work.read_artifact 读取交接正文及所需附件，按 nextOffset 继续读取。二进制附件使用 zeus_work.materialize_artifact。'
+      ? '## 参考已验收成果\n\n使用 astra_work.list_artifacts 查找冻结上下文清单中的已选成果。用 astra_work.read_artifact 读取交接正文及所需附件，按 nextOffset 继续读取。二进制附件使用 astra_work.materialize_artifact。'
       : '',
     ...selectedContent,
     input.entrypoint.delegationPolicy
-      ? `## 团队委派范围\n\n${JSON.stringify(input.entrypoint.delegationPolicy)}\n使用 zeus_work.inspect 核对当前分工，使用 delegate 创建真实子工作。拆分后结束当前轮次即可等待子成果审查；系统将在子工作通过后准备汇总运行。不得用其他通道重复指派。`
+      ? `## 团队委派范围\n\n${JSON.stringify(input.entrypoint.delegationPolicy)}\n使用 astra_work.inspect 核对当前分工，使用 delegate 创建真实子工作。拆分后结束当前轮次即可等待子成果审查；系统将在子工作通过后准备汇总运行。不得用其他通道重复指派。`
       : '',
     /** 已经派发的旧轮次保留原任务正文，以便接纳回执按原摘要重放。 */
     typeof input.entrypoint.reworkReason === 'string'
@@ -3225,7 +3225,7 @@ async function buildAgentSupplementalInfoSnapshot(
     .join('\n\n');
 }
 
-function buildTaskWorkPromptPreview(task: ZeusTaskRecord, supplementalInfo: string, supplementalAttachments: TaskPushSupplementalAttachment[]): TaskPushMessageLayout {
+function buildTaskWorkPromptPreview(task: AstraTaskRecord, supplementalInfo: string, supplementalAttachments: TaskPushSupplementalAttachment[]): TaskPushMessageLayout {
   return buildTaskPushLayout({
     taskId: task.id,
     taskCode: task.taskCode,
@@ -3254,8 +3254,8 @@ function projectRuleMetadata(projectPath: string): Array<{ identity: string; sha
 }
 
 function normalizeSelection(value: unknown): TaskWorkPreviewSelection {
-  if (!isRecord(value)) throw new TaskWorkStoreError('ZEUS_TASK_WORK_PREVIEW_INVALID', '指派预览参数必须是对象。', 400);
-  if (value.replaceActiveWork !== undefined && typeof value.replaceActiveWork !== 'boolean') throw new TaskWorkStoreError('ZEUS_TASK_WORK_PREVIEW_INVALID', '换人标记必须为布尔值。', 400);
+  if (!isRecord(value)) throw new TaskWorkStoreError('ASTRA_TASK_WORK_PREVIEW_INVALID', '指派预览参数必须是对象。', 400);
+  if (value.replaceActiveWork !== undefined && typeof value.replaceActiveWork !== 'boolean') throw new TaskWorkStoreError('ASTRA_TASK_WORK_PREVIEW_INVALID', '换人标记必须为布尔值。', 400);
   /** 手动指派与任务安排共用覆盖参数校验，并保留显式清空。 */
   const modelSettings = normalizeWorkSettings(Object.fromEntries(['modelOverride', 'reasoningEffort', 'contextCapacityTokens', 'serviceTier', 'workMode', 'skillIds'].filter((key) => key in value).map((key) => [key, value[key]])));
   return {
@@ -3274,7 +3274,7 @@ function normalizeSelection(value: unknown): TaskWorkPreviewSelection {
 
 function optionalSupplementalAttachments(value: unknown): TaskWorkSupplementalAttachmentInput[] | undefined {
   if (value === undefined) return undefined;
-  if (!Array.isArray(value) || value.length > 100) throw new TaskWorkStoreError('ZEUS_TASK_WORK_INPUT_INVALID', '补充附件必须是不超过 100 项的数组。', 400);
+  if (!Array.isArray(value) || value.length > 100) throw new TaskWorkStoreError('ASTRA_TASK_WORK_INPUT_INVALID', '补充附件必须是不超过 100 项的数组。', 400);
   return structuredClone(value) as TaskWorkSupplementalAttachmentInput[];
 }
 
@@ -3282,13 +3282,13 @@ function resolveTaskWorkSupplementalAttachments(options: TaskWorkManagementOptio
   try {
     return options.normalizeTaskPushSupplementalAttachments(value, projectLocalPath).promptAttachments;
   } catch (error) {
-    throw new TaskWorkStoreError('ZEUS_TASK_WORK_INPUT_INVALID', serializeError(error).message, 400);
+    throw new TaskWorkStoreError('ASTRA_TASK_WORK_INPUT_INVALID', serializeError(error).message, 400);
   }
 }
 
 function normalizeTaskWorkWorkspaceChoice(value: unknown): TaskWorkWorkspaceChoice | undefined {
   if (value === undefined) return undefined;
-  if (!isRecord(value) || (value.mode !== 'create' && value.mode !== 'existing' && value.mode !== 'local')) throw new TaskWorkStoreError('ZEUS_TASK_WORK_WORKSPACE_INVALID', '代码现场选择无效。', 400);
+  if (!isRecord(value) || (value.mode !== 'create' && value.mode !== 'existing' && value.mode !== 'local')) throw new TaskWorkStoreError('ASTRA_TASK_WORK_WORKSPACE_INVALID', '代码现场选择无效。', 400);
   if (value.mode === 'create') return { mode: 'create' };
   if (value.mode === 'local') return { mode: 'local', branchName: requiredText(value.branchName, '请选择已有本地任务分支。', 512) };
   return { mode: 'existing', environmentId: requiredText(value.environmentId, '请选择已有任务环境。', 512) };
@@ -3325,40 +3325,40 @@ function commandEnvelope<T extends object>(
 function publishChanged(options: TaskWorkManagementOptions, taskId: string, workItemId: string, reason: string): void {
   options.publishRealtimeEvent('task.work_management.changed', { taskId, workItemId, reason });
 }
-function requireTask(options: TaskWorkManagementOptions, taskId: string, reply: FastifyReply): ZeusTaskRecord | undefined {
+function requireTask(options: TaskWorkManagementOptions, taskId: string, reply: FastifyReply): AstraTaskRecord | undefined {
   const task = options.tasks.getById(taskId);
-  if (!task) void reply.code(404).send({ error: 'ZEUS_TASK_NOT_FOUND', message: '任务不存在。' });
+  if (!task) void reply.code(404).send({ error: 'ASTRA_TASK_NOT_FOUND', message: '任务不存在。' });
   return task;
 }
-function requireTaskOrThrow(options: TaskWorkManagementOptions, taskId: string): ZeusTaskRecord {
+function requireTaskOrThrow(options: TaskWorkManagementOptions, taskId: string): AstraTaskRecord {
   const task = options.tasks.getById(taskId);
-  if (!task) throw new TaskWorkStoreError('ZEUS_TASK_NOT_FOUND', '任务不存在。', 404);
+  if (!task) throw new TaskWorkStoreError('ASTRA_TASK_NOT_FOUND', '任务不存在。', 404);
   return task;
 }
 /** 新尝试和派发必须使用未结束的任务，重试不能绕过重新打开流程。 */
-function requireRunnableTask(options: TaskWorkManagementOptions, taskId: string): ZeusTaskRecord {
+function requireRunnableTask(options: TaskWorkManagementOptions, taskId: string): AstraTaskRecord {
   const task = requireTaskOrThrow(options, taskId);
-  if (options.isTaskTerminal(task) || task.status === 'completed' || task.status === 'cancelled') throw new TaskWorkStoreError('ZEUS_TASK_WORK_TASK_TERMINAL', '重新打开任务后才能启动或重试工作。');
+  if (options.isTaskTerminal(task) || task.status === 'completed' || task.status === 'cancelled') throw new TaskWorkStoreError('ASTRA_TASK_WORK_TASK_TERMINAL', '重新打开任务后才能启动或重试工作。');
   return task;
 }
 function requireEmployeeOrThrow(options: TaskWorkManagementOptions, projectId: string, employeeId: string): DigitalEmployeeRecord {
   const employee = options.employees.getById(employeeId);
-  if (!employee || employee.projectId !== projectId) throw new TaskWorkStoreError('ZEUS_DIGITAL_EMPLOYEE_NOT_FOUND', '数字员工不存在。', 404);
+  if (!employee || employee.projectId !== projectId) throw new TaskWorkStoreError('ASTRA_DIGITAL_EMPLOYEE_NOT_FOUND', '数字员工不存在。', 404);
   return employee;
 }
 function requireOwnedItem(options: TaskWorkManagementOptions, taskId: string, itemId: string): TaskWorkItemRecord {
   const item = options.items.getById(itemId);
-  if (!item || item.taskId !== taskId) throw new TaskWorkStoreError('ZEUS_TASK_WORK_ITEM_NOT_FOUND', '工作项不存在。', 404);
+  if (!item || item.taskId !== taskId) throw new TaskWorkStoreError('ASTRA_TASK_WORK_ITEM_NOT_FOUND', '工作项不存在。', 404);
   return item;
 }
 function requireOwnedDeliverable(options: TaskWorkManagementOptions, taskId: string, deliverableId: string): TaskWorkDeliverableRecord {
   const deliverable = options.deliverables.getById(deliverableId);
-  if (!deliverable || deliverable.taskId !== taskId) throw new TaskWorkStoreError('ZEUS_TASK_WORK_DELIVERABLE_NOT_FOUND', '交付物不存在。', 404);
+  if (!deliverable || deliverable.taskId !== taskId) throw new TaskWorkStoreError('ASTRA_TASK_WORK_DELIVERABLE_NOT_FOUND', '交付物不存在。', 404);
   return deliverable;
 }
 function requireOwnedDecision(options: TaskWorkManagementOptions, taskId: string, decisionId: string): TaskWorkDecisionRecord {
   const decision = options.decisions.getById(decisionId);
-  if (!decision || decision.taskId !== taskId) throw new TaskWorkStoreError('ZEUS_TASK_WORK_DECISION_NOT_FOUND', '管理者待办不存在。', 404);
+  if (!decision || decision.taskId !== taskId) throw new TaskWorkStoreError('ASTRA_TASK_WORK_DECISION_NOT_FOUND', '管理者待办不存在。', 404);
   return decision;
 }
 
@@ -3387,9 +3387,9 @@ function isCapabilityModel(value: unknown): value is ConversationCapabilityModel
   );
 }
 
-/** 团队节点通过 Zeus 工具提交结构化结果，普通会话式交付不依赖该通道。 */
+/** 团队节点通过 Astra 工具提交结构化结果，普通会话式交付不依赖该通道。 */
 function checkWorkflowToolSupport(model: ConversationCapabilityModel | undefined, blockers: TaskWorkPreview['blockers']): void {
-  if (model?.features?.mcp.state === 'unsupported') blockers.push({ code: 'ZEUS_DIGITAL_TEAM_TOOL_UNAVAILABLE', message: '当前运行时无法调用数字团队的结构化提交工具，请选择支持该工具的模型。' });
+  if (model?.features?.mcp.state === 'unsupported') blockers.push({ code: 'ASTRA_DIGITAL_TEAM_TOOL_UNAVAILABLE', message: '当前运行时无法调用数字团队的结构化提交工具，请选择支持该工具的模型。' });
 }
 function normalizeIdentities(value: unknown[]): string[] {
   return [...new Set(value.map((entry) => requiredText(entry, '身份无效。', 512)))];
@@ -3399,7 +3399,7 @@ function isDigitalTeamWorkItem(item: TaskWorkItemRecord): boolean {
   return item.source === 'manual' && item.sourceRef?.startsWith('digital-team:') === true;
 }
 function requiredText(value: unknown, message: string, maximum: number): string {
-  if (typeof value !== 'string' || !value.trim() || value.trim().length > maximum) throw new TaskWorkStoreError('ZEUS_TASK_WORK_INPUT_INVALID', message, 400);
+  if (typeof value !== 'string' || !value.trim() || value.trim().length > maximum) throw new TaskWorkStoreError('ASTRA_TASK_WORK_INPUT_INVALID', message, 400);
   return value.trim();
 }
 function optionalText(value: unknown, maximum: number): string | null | undefined {
@@ -3410,7 +3410,7 @@ function optionalText(value: unknown, maximum: number): string | null | undefine
 function optionalMember<const Values extends readonly string[]>(value: unknown, values: Values, message: string): Values[number] | null | undefined {
   if (value === undefined) return undefined;
   if (value === null || value === '') return null;
-  if (typeof value !== 'string' || !values.includes(value)) throw new TaskWorkStoreError('ZEUS_TASK_WORK_INPUT_INVALID', message, 400);
+  if (typeof value !== 'string' || !values.includes(value)) throw new TaskWorkStoreError('ASTRA_TASK_WORK_INPUT_INVALID', message, 400);
   return value as Values[number];
 }
 function stableIdentity(prefix: string, seed: string): string {
@@ -3444,8 +3444,8 @@ function safeJsonParse(value: string): unknown {
   }
 }
 function serializeError(error: unknown): { code: string; message: string } {
-  if (error instanceof Error) return { code: typeof Reflect.get(error, 'code') === 'string' ? String(Reflect.get(error, 'code')) : 'ZEUS_TASK_WORK_FAILED', message: error.message.slice(0, 4_000) };
-  return { code: 'ZEUS_TASK_WORK_FAILED', message: String(error).slice(0, 4_000) };
+  if (error instanceof Error) return { code: typeof Reflect.get(error, 'code') === 'string' ? String(Reflect.get(error, 'code')) : 'ASTRA_TASK_WORK_FAILED', message: error.message.slice(0, 4_000) };
+  return { code: 'ASTRA_TASK_WORK_FAILED', message: String(error).slice(0, 4_000) };
 }
 function safeHttpMessage(response: { body: string; statusCode: number }): string {
   try {
@@ -3460,9 +3460,9 @@ function safeHttpMessage(response: { body: string; statusCode: number }): string
 /** 配置只接纳实际支持的字段，不将未知 JSON 当作权限或执行能力。 */
 export function normalizeWorkSettings(value: unknown): EmployeeWorkSettings {
   if (value === undefined || value === null) return {};
-  if (!isRecord(value)) throw new TaskWorkStoreError('ZEUS_TASK_WORK_SETTINGS_INVALID', '工作配置必须是有效对象。', 400);
+  if (!isRecord(value)) throw new TaskWorkStoreError('ASTRA_TASK_WORK_SETTINGS_INVALID', '工作配置必须是有效对象。', 400);
   const allowed = ['autonomyObjective', 'delegation', 'modelOverride', 'reasoningEffort', 'contextCapacityTokens', 'serviceTier', 'workMode', 'permissionMode', 'skillIds', 'promptOverride'];
-  if (Object.keys(value).some((key) => !allowed.includes(key))) throw new TaskWorkStoreError('ZEUS_TASK_WORK_SETTINGS_INVALID', '工作配置包含不支持的选项。', 400);
+  if (Object.keys(value).some((key) => !allowed.includes(key))) throw new TaskWorkStoreError('ASTRA_TASK_WORK_SETTINGS_INVALID', '工作配置包含不支持的选项。', 400);
   const result: EmployeeWorkSettings = {};
   if (value.delegation !== undefined) {
     /** 委派范围与拆分预算必须显式提供；空成员表示本层关闭委派。 */
@@ -3478,7 +3478,7 @@ export function normalizeWorkSettings(value: unknown): EmployeeWorkSettings {
       Number(policy.maxWorkItems) < 1 ||
       Number(policy.maxWorkItems) > 48
     )
-      throw new TaskWorkStoreError('ZEUS_TASK_WORK_SETTINGS_INVALID', '委派需要明确成员、1 到 4 层拆分和 1 到 48 份分工预算。', 400);
+      throw new TaskWorkStoreError('ASTRA_TASK_WORK_SETTINGS_INVALID', '委派需要明确成员、1 到 4 层拆分和 1 到 48 份分工预算。', 400);
     result.delegation = { employeeIds: normalizeIdentities(policy.employeeIds), maxDepth: Number(policy.maxDepth), maxWorkItems: Number(policy.maxWorkItems) };
   }
   /** 保存默认执行参数的显式覆盖，空值保留清空继承的语义。 */
@@ -3489,9 +3489,9 @@ export function normalizeWorkSettings(value: unknown): EmployeeWorkSettings {
   }
   if (value.workMode !== undefined) result.workMode = optionalMember(value.workMode, ['default', 'plan'] as const, '工作模式无效。') ?? undefined;
   if (value.skillIds !== undefined) {
-    if (!Array.isArray(value.skillIds) || value.skillIds.length > 64) throw new TaskWorkStoreError('ZEUS_TASK_WORK_SKILL_INVALID', 'Skill 必须是最多 64 项的身份列表。', 400);
+    if (!Array.isArray(value.skillIds) || value.skillIds.length > 64) throw new TaskWorkStoreError('ASTRA_TASK_WORK_SKILL_INVALID', 'Skill 必须是最多 64 项的身份列表。', 400);
     result.skillIds = normalizeIdentities(value.skillIds);
-    if (splitZeusSkillIds(result.skillIds).invalidIds.length) throw new TaskWorkStoreError('ZEUS_TASK_WORK_SKILL_INVALID', 'Skill 身份无效。', 400);
+    if (splitAstraSkillIds(result.skillIds).invalidIds.length) throw new TaskWorkStoreError('ASTRA_TASK_WORK_SKILL_INVALID', 'Skill 身份无效。', 400);
   }
   /** 业务要求继续使用独立的文本长度约束。 */
   for (const key of ['autonomyObjective', 'promptOverride'] as const) if (key in value) result[key] = value[key] === null ? null : requiredText(value[key], '配置文本无效。', key === 'promptOverride' ? 20_000 : 4_000);

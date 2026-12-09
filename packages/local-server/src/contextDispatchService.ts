@@ -1,6 +1,6 @@
-import type { AgentPreflightTokenCountCapability, AgentPreflightTokenCountResult } from '@zeus/ai-runtime';
-import type { CodexBootstrapAdditionalContext } from '@zeus/shared';
-import { LongTermMemoryRepository, type LongTermMemoryResolution } from '@zeus/storage';
+import type { AgentPreflightTokenCountCapability, AgentPreflightTokenCountResult } from '@astra/ai-runtime';
+import type { CodexBootstrapAdditionalContext } from '@astra/shared';
+import { LongTermMemoryRepository, type LongTermMemoryResolution } from '@astra/storage';
 import {
   compileContext,
   defaultContextTokenCounter,
@@ -172,7 +172,7 @@ export type ProviderDispatchContextCompiler = (input: ProviderDispatchContextCom
 /**
  * 真实派发的 Context Application Service。
  *
- * 它只读取当前项目 `/docs` 主文档和 Zeus 自己治理的 Memory；代码、已证实历史、运行证据与
+ * 它只读取当前项目 `/docs` 主文档和 Astra 自己治理的 Memory；代码、已证实历史、运行证据与
  * 冷证据必须由各自 owner 有界选择后显式传入，构造服务和普通派发都不会扫描 rollout/history。
  */
 export class ContextDispatchApplicationService {
@@ -183,7 +183,7 @@ export class ContextDispatchApplicationService {
   }
 
   async compileForDispatch(input: CompileDispatchContextInput): Promise<ContextDispatchEnvelope> {
-    if (!this.options.audit) throw dispatchError('ZEUS_CONTEXT_AUDIT_UNAVAILABLE', '真实派发必须配置可耐久提交的 Context 审计端口。');
+    if (!this.options.audit) throw dispatchError('ASTRA_CONTEXT_AUDIT_UNAVAILABLE', '真实派发必须配置可耐久提交的 Context 审计端口。');
     return this.compile(input, true);
   }
 
@@ -195,7 +195,7 @@ export class ContextDispatchApplicationService {
     const memory = this.options.memory.resolveForContext({ projectId: project.id, asOf, minimumConfidence: input.minimumMemoryConfidence });
     const rootId = `project:${project.id}`;
     /** 全局规则真源目录作为独立受控根登记；未配置时不注入全局规则。 */
-    const globalRulesRootId = 'zeus:agent-rules';
+    const globalRulesRootId = 'astra:agent-rules';
     const agentRulesRoot = this.options.agentRulesDirectory ? [{ id: globalRulesRootId, path: this.options.agentRulesDirectory }] : [];
     const catalog = new ContextSourceCatalog([...agentRulesRoot, { id: rootId, path: project.localPath }]);
     const agentRules = await catalog.agentRulesFragment({
@@ -324,21 +324,21 @@ function normalizeRequestAccounting(value: ContextDispatchRequestAccountingInput
 }
 
 function boundedAuditText(value: string, field: string): string {
-  if (typeof value !== 'string' || value.length < 1 || value.length > 512 || value.includes('\0')) throw dispatchError('ZEUS_CONTEXT_INVALID_ARGUMENT', `${field} 无效。`);
+  if (typeof value !== 'string' || value.length < 1 || value.length > 512 || value.includes('\0')) throw dispatchError('ASTRA_CONTEXT_INVALID_ARGUMENT', `${field} 无效。`);
   return value;
 }
 
 function toCodexAdditionalContext(rendered: ReturnType<typeof renderCompiledContext>): CodexBootstrapAdditionalContext {
   const result: CodexBootstrapAdditionalContext = {
-    zeus_context_manifest: { kind: 'application', value: rendered.manifest },
+    astra_context_manifest: { kind: 'application', value: rendered.manifest },
   };
-  if (rendered.application) result.zeus_application_context = { kind: 'application', value: rendered.application };
-  if (rendered.untrusted) result.zeus_untrusted_context = { kind: 'untrusted', value: rendered.untrusted };
+  if (rendered.application) result.astra_application_context = { kind: 'application', value: rendered.application };
+  if (rendered.untrusted) result.astra_untrusted_context = { kind: 'untrusted', value: rendered.untrusted };
   return result;
 }
 
 function normalizeProject(project: ContextDispatchProject): ContextDispatchProject {
-  if (!project || typeof project !== 'object') throw dispatchError('ZEUS_CONTEXT_INVALID_ARGUMENT', 'project is required.');
+  if (!project || typeof project !== 'object') throw dispatchError('ASTRA_CONTEXT_INVALID_ARGUMENT', 'project is required.');
   const id = boundedText(project.id, 'project.id', 512);
   const localPath = boundedText(project.localPath, 'project.localPath', 16_384);
   return { id, localPath };
@@ -351,10 +351,10 @@ function normalizeTask(task: ContextDispatchTask | null | undefined): ContextDis
 
 function normalizeSelectedFragments(fragments: ContextFragment[] | undefined): ContextFragment[] {
   if (fragments === undefined) return [];
-  if (!Array.isArray(fragments)) throw dispatchError('ZEUS_CONTEXT_INVALID_ARGUMENT', 'selectedFragments 必须是数组。');
+  if (!Array.isArray(fragments)) throw dispatchError('ASTRA_CONTEXT_INVALID_ARGUMENT', 'selectedFragments 必须是数组。');
   for (const fragment of fragments) {
     if (isApplicationContextCategory(fragment.category)) {
-      throw dispatchError('ZEUS_CONTEXT_AUTHORITY_SPOOFING', 'selectedFragments 不能覆盖安全边界、全局规则、任务主文档或长期记忆；这些来源只能由其 owner 组装。');
+      throw dispatchError('ASTRA_CONTEXT_AUTHORITY_SPOOFING', 'selectedFragments 不能覆盖安全边界、全局规则、任务主文档或长期记忆；这些来源只能由其 owner 组装。');
     }
   }
   return fragments;
@@ -370,16 +370,16 @@ function preflightWatermark(capability: AgentPreflightTokenCountCapability): str
 
 function boundedText(value: string, field: string, maximum: number): string {
   if (typeof value !== 'string' || value.length === 0 || value.length > maximum || value.includes('\0')) {
-    throw dispatchError('ZEUS_CONTEXT_INVALID_ARGUMENT', `${field} 必须是 1 到 ${maximum} 个字符且不含 NUL 的字符串。`);
+    throw dispatchError('ASTRA_CONTEXT_INVALID_ARGUMENT', `${field} 必须是 1 到 ${maximum} 个字符且不含 NUL 的字符串。`);
   }
   return value;
 }
 
 function nonNegativeSafeInteger(value: number, field: string): number {
-  if (!Number.isSafeInteger(value) || value < 0) throw dispatchError('ZEUS_CONTEXT_INVALID_ARGUMENT', `${field} 必须是非负安全整数。`);
+  if (!Number.isSafeInteger(value) || value < 0) throw dispatchError('ASTRA_CONTEXT_INVALID_ARGUMENT', `${field} 必须是非负安全整数。`);
   return value;
 }
 
-function dispatchError(code: 'ZEUS_CONTEXT_INVALID_ARGUMENT' | 'ZEUS_CONTEXT_AUTHORITY_SPOOFING' | 'ZEUS_CONTEXT_AUDIT_UNAVAILABLE', message: string): Error & { code: string } {
+function dispatchError(code: 'ASTRA_CONTEXT_INVALID_ARGUMENT' | 'ASTRA_CONTEXT_AUTHORITY_SPOOFING' | 'ASTRA_CONTEXT_AUDIT_UNAVAILABLE', message: string): Error & { code: string } {
   return Object.assign(new Error(message), { code });
 }

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { commandEnvelopeSchemaGeneration, parseCommandEnvelope, userFacingErrorCause, type CommandEnvelope, type CommandScopeKind } from '@zeus/shared';
-import { currentDatabasePerformanceTraceId, type CommandDeliveryReceiptRecord, type CommandDeliveryRepository, type ZeusDatabase } from '@zeus/storage';
+import { commandEnvelopeSchemaGeneration, parseCommandEnvelope, userFacingErrorCause, type CommandEnvelope, type CommandScopeKind } from '@astra/shared';
+import { currentDatabasePerformanceTraceId, type CommandDeliveryReceiptRecord, type CommandDeliveryRepository, type AstraDatabase } from '@astra/storage';
 
 export type CodexProviderCommandOperation = 'thread_start' | 'thread_archive' | 'thread_unarchive' | 'thread_compact' | 'turn_start' | 'turn_steer' | 'turn_interrupt' | 'goal_set' | 'goal_clear' | 'server_request_response';
 
@@ -50,7 +50,7 @@ interface CodexProviderCommandPayload extends Record<string, unknown> {
 /** Codex thread/session 与 turn 写操作的统一 prepare → write marker → 四态回执边界。 */
 export class CodexProviderCommandApplicationService {
   constructor(
-    private readonly db: ZeusDatabase,
+    private readonly db: AstraDatabase,
     private readonly commandDeliveries: CommandDeliveryRepository,
     private readonly now: () => string,
   ) {}
@@ -59,7 +59,7 @@ export class CodexProviderCommandApplicationService {
     const attempt = this.prepare(input, 'provider_session');
     if (attempt.state === 'accepted_replay') {
       const nativeSessionId = requiredIdentity(attempt.receipt.nativeSessionId, 'nativeSessionId');
-      if (!input.recoverAccepted) throw commandError('ZEUS_CODEX_PROVIDER_ACCEPTED_RECOVERY_REQUIRED', 'Codex Provider 子命令已接纳，但调用方没有提供只读恢复路径。');
+      if (!input.recoverAccepted) throw commandError('ASTRA_CODEX_PROVIDER_ACCEPTED_RECOVERY_REQUIRED', 'Codex Provider 子命令已接纳，但调用方没有提供只读恢复路径。');
       return input.recoverAccepted(nativeSessionId, attempt.receipt);
     }
     let writeStarted = false;
@@ -100,7 +100,7 @@ export class CodexProviderCommandApplicationService {
     if (attempt.state === 'accepted_replay') {
       const nativeSessionId = requiredIdentity(attempt.receipt.nativeSessionId, 'nativeSessionId');
       const nativeTurnId = requiredIdentity(attempt.receipt.nativeTurnId, 'nativeTurnId');
-      if (!input.recoverAccepted) throw commandError('ZEUS_CODEX_PROVIDER_ACCEPTED_RECOVERY_REQUIRED', 'Codex Provider turn 已接纳，必须通过 turn 对账恢复，禁止重放。');
+      if (!input.recoverAccepted) throw commandError('ASTRA_CODEX_PROVIDER_ACCEPTED_RECOVERY_REQUIRED', 'Codex Provider turn 已接纳，必须通过 turn 对账恢复，禁止重放。');
       return input.recoverAccepted(nativeSessionId, nativeTurnId, attempt.receipt);
     }
     let writeStarted = false;
@@ -148,7 +148,7 @@ export class CodexProviderCommandApplicationService {
       schemaGeneration: commandEnvelopeSchemaGeneration,
       commandId,
       commandType: commandType(input.operation),
-      actor: { kind: 'local_api', id: 'zeus-local-server' },
+      actor: { kind: 'local_api', id: 'astra-local-server' },
       scope: input.scope,
       expectedRevision: null,
       idempotencyKey: `codex:${input.operation}:${sha256(input.idempotencyKey)}`,
@@ -169,7 +169,7 @@ export class CodexProviderCommandApplicationService {
       });
       return { state: 'prepared', outboxId: prepared.outbox.id, traceIdentity: envelope.traceIdentity ?? null };
     } catch (error) {
-      if (readErrorCode(error) !== 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED') throw error;
+      if (readErrorCode(error) !== 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED') throw error;
       const latest = this.commandDeliveries.get(commandId)?.attempts.at(-1);
       if (latest?.outcome !== 'accepted' || !latest.receipt) throw error;
       return { state: 'accepted_replay', receipt: latest.receipt };
@@ -188,7 +188,7 @@ export class CodexProviderCommandApplicationService {
         occurredAt: this.now(),
       });
     } catch (receiptError) {
-      if (readErrorCode(receiptError) !== 'ZEUS_COMMAND_DELIVERY_RECEIPT_CONFLICT') throw new AggregateError([error, receiptError], 'Codex Provider 操作与失败回执同时未能收口。');
+      if (readErrorCode(receiptError) !== 'ASTRA_COMMAND_DELIVERY_RECEIPT_CONFLICT') throw new AggregateError([error, receiptError], 'Codex Provider 操作与失败回执同时未能收口。');
     }
   }
 }
@@ -206,7 +206,7 @@ function parseStoredEnvelope(serialized: string, expected: CommandEnvelope<Codex
     parsed.payload.resourceId !== expected.payload.resourceId ||
     parsed.payload.requestSha256 !== expected.payload.requestSha256
   ) {
-    throw commandError('ZEUS_CODEX_PROVIDER_COMMAND_IDENTITY_CONFLICT', '既有 Codex Provider 命令与当前请求身份不一致，拒绝重放。');
+    throw commandError('ASTRA_CODEX_PROVIDER_COMMAND_IDENTITY_CONFLICT', '既有 Codex Provider 命令与当前请求身份不一致，拒绝重放。');
   }
   return parsed;
 }
@@ -236,7 +236,7 @@ function sha256(value: string): string {
 }
 
 function requiredIdentity(value: unknown, field: string): string {
-  if (typeof value !== 'string' || value.length === 0) throw commandError('ZEUS_CODEX_PROVIDER_IDENTITY_MISSING', `Codex Provider accepted 缺少 ${field}。`);
+  if (typeof value !== 'string' || value.length === 0) throw commandError('ASTRA_CODEX_PROVIDER_IDENTITY_MISSING', `Codex Provider accepted 缺少 ${field}。`);
   return value;
 }
 

@@ -1,9 +1,9 @@
 import { constants } from 'node:fs';
 import { chmod, lstat, mkdir, readdir, unlink, writeFile } from 'node:fs/promises';
-import { openRegularFileNoFollow, publishFile, windowsSecurityRequestAsync } from '@zeus/storage/platform-security';
+import { openRegularFileNoFollow, publishFile, windowsSecurityRequestAsync } from '@astra/storage/platform-security';
 import { createHash, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { sessionViewCacheSchemaGeneration } from '@zeus/shared';
+import { sessionViewCacheSchemaGeneration } from '@astra/shared';
 
 /** 只接纳已分离执行原文的显示缓存，旧缓存可从权威数据重建。 */
 const cacheSchema = sessionViewCacheSchemaGeneration;

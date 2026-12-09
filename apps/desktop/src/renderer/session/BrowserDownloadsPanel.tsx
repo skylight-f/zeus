@@ -3,7 +3,7 @@ import { PauseIcon as Pause } from '@phosphor-icons/react/dist/csr/Pause';
 import { PlayIcon as Play } from '@phosphor-icons/react/dist/csr/Play';
 import { XIcon as X } from '@phosphor-icons/react/dist/csr/X';
 import { useLayoutEffect, useRef } from 'react';
-import type { ZeusBrowserCommand, ZeusBrowserDownload } from '@zeus/shared';
+import type { AstraBrowserCommand, AstraBrowserDownload } from '@astra/shared';
 import { FileTypeIcon } from '../code/FileTypeIcon.js';
 import { Button } from '../ui/Button.js';
 
@@ -42,7 +42,7 @@ const labelsByLanguage = {
 } as const;
 
 /** 面板操作复用当前浏览器命令入口。 */
-type DownloadCommand = Extract<ZeusBrowserCommand, { action: 'download' }>;
+type DownloadCommand = Extract<AstraBrowserCommand, { action: 'download' }>;
 
 /** 下载面板占用实际布局空间，原生网页可继续操作。 */
 export function BrowserDownloadsPanel({
@@ -54,7 +54,7 @@ export function BrowserDownloadsPanel({
 }: {
   id: string;
   language: keyof typeof labelsByLanguage;
-  downloads: ZeusBrowserDownload[];
+  downloads: AstraBrowserDownload[];
   onClose: () => void;
   onCommand: (command: DownloadCommand) => Promise<void>;
 }) {

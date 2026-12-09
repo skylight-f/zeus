@@ -16,7 +16,7 @@ import {
 import { createPlatformSecretStore } from '../packages/local-server/src/securityCore.js';
 
 /** 所有读写仅发生在本次创建的临时目录，不接触现有用户数据或钥匙串。 */
-const root = mkdtempSync(join(tmpdir(), 'zeus-platform-security-'));
+const root = mkdtempSync(join(tmpdir(), 'astra-platform-security-'));
 try {
   ensurePrivatePathSync(root, 'directory');
   assertPrivatePathSync(root, 'directory');
@@ -73,8 +73,8 @@ try {
   if (process.platform === 'win32') {
     assert.equal(pathIsInside('D:\\outside', 'C:\\allowed'), false);
     /** Windows 以真实 DPAPI 检查长凭据、命名空间隔离和删除；不会使用系统正式账户。 */
-    const primary = createPlatformSecretStore({ service: 'Zeus Verification A', dataRootPath: root });
-    const isolated = createPlatformSecretStore({ service: 'Zeus Verification B', dataRootPath: root });
+    const primary = createPlatformSecretStore({ service: 'Astra Verification A', dataRootPath: root });
+    const isolated = createPlatformSecretStore({ service: 'Astra Verification B', dataRootPath: root });
     const secret = '中'.repeat(32 * 1024);
     assert.equal(await primary.getSecret('verification.token'), undefined);
     assert.equal(existsSync(join(root, 'runtime', 'secrets')), false, '读取缺项不得创建凭据目录');

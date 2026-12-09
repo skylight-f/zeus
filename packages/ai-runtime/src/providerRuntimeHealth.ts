@@ -24,7 +24,7 @@ export function readCodexProviderRuntimeHealth(manager: Pick<CodexAppServerManag
       state.type === 'restarting'
         ? {
             kind: 'process_exit',
-            code: 'ZEUS_CODEX_GENERATION_EXITED',
+            code: 'ASTRA_CODEX_GENERATION_EXITED',
             message: 'Codex app-server 世代已退出。',
             occurredAt: checkedAt,
             resultUnknown: true,

@@ -4,7 +4,7 @@ import { dirname, resolve, sep } from 'node:path';
 import { backup, DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { createZeusDatabase, migrateLegacyConversationItemsCandidate } from '../packages/storage/src/index.js';
+import { createAstraDatabase, migrateLegacyConversationItemsCandidate } from '../packages/storage/src/index.js';
 
 interface Arguments {
   sourcePath: string;
@@ -46,7 +46,7 @@ async function main(): Promise<void> {
   }
 
   const rollbackSha256 = await sha256File(input.rollbackPath);
-  const candidate = await createZeusDatabase(input.candidatePath);
+  const candidate = await createAstraDatabase(input.candidatePath);
   let receipt;
   try {
     receipt = migrateLegacyConversationItemsCandidate(candidate, {

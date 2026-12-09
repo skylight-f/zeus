@@ -1,5 +1,5 @@
 import { createContext, type Dispatch, type SetStateAction } from 'react';
-import { defaultGitDeliverySettings, type GitDeliverySettings } from '@zeus/shared';
+import { defaultGitDeliverySettings, type GitDeliverySettings } from '@astra/shared';
 
 /** 项目里两个收尾选项的选择值和启用状态。 */
 export interface GitDeliveryFollowUpPreferences {

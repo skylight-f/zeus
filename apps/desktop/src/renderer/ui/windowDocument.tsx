@@ -9,8 +9,8 @@ export const systemWindowDocuments = new Set<Document>();
 export function focusTaskPushWindow(): boolean {
   /** 窗口身份由受信门户登记，不从页面文本推断。 */
   const target = [...systemWindowDocuments].find((candidate) => candidate.body.dataset.systemWindow === 'task-push');
-  if (!target?.defaultView || !window.zeus?.updateSystemWindow) return false;
-  void window.zeus.updateSystemWindow(target.defaultView.name, 'show').catch(() => undefined);
+  if (!target?.defaultView || !window.astra?.updateSystemWindow) return false;
+  void window.astra.updateSystemWindow(target.defaultView.name, 'show').catch(() => undefined);
   return true;
 }
 

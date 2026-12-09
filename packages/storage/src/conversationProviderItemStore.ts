@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import type { ZeusDatabasePort } from './databasePort.js';
-import type { ConversationAgentKind, ConversationItemPhase, ConversationItemStatus, ConversationItemType, ZeusConversationItemRecord } from './conversationItemTypes.js';
+import type { AstraDatabasePort } from './databasePort.js';
+import type { ConversationAgentKind, ConversationItemPhase, ConversationItemStatus, ConversationItemType, AstraConversationItemRecord } from './conversationItemTypes.js';
 import { ConversationTranscriptRepository, hashConversationTranscriptContent, providerEntryId, providerFacet } from './conversationTranscriptStore.js';
 
 export const conversationProviderItemStoreGeneration = '2026-08-25-provider-item-ingestion-v2';
@@ -20,7 +20,7 @@ export function scopedSnapshotProviderItemId(providerTurnId: string, providerIte
  * 已落库的首个兼容快照条目继续沿用旧身份，避免升级时重写消息、模型历史和资源引用；
  * 只有同一原生 item-N 被另一轮复用时才创建 turn-scoped 身份。
  */
-export function resolveSnapshotProviderItemId(providerTurnId: string, providerItemId: string, existingRaw?: Pick<ZeusConversationItemRecord, 'providerTurnId'>): string {
+export function resolveSnapshotProviderItemId(providerTurnId: string, providerItemId: string, existingRaw?: Pick<AstraConversationItemRecord, 'providerTurnId'>): string {
   if (!compatibilitySnapshotItemIdPattern.test(providerItemId) || !existingRaw || existingRaw.providerTurnId === providerTurnId) return providerItemId;
   return scopedSnapshotProviderItemId(providerTurnId, providerItemId);
 }
@@ -65,7 +65,7 @@ interface ProviderItemRow {
  * Renderer、项目/任务/归档和远程入口只能读取 Snapshot V2；Snapshot V2 可在活动轮次内
  * 把尚未进入确认历史的可见 item 转为有界、脱敏的首屏投影，禁止原样暴露本表。
  */
-export function migrateConversationProviderItemStoreSchema(db: ZeusDatabasePort): void {
+export function migrateConversationProviderItemStoreSchema(db: AstraDatabasePort): void {
   db.execute(`
     CREATE TABLE IF NOT EXISTS conversation_provider_item_states (
       id TEXT PRIMARY KEY,
@@ -105,7 +105,7 @@ export function migrateConversationProviderItemStoreSchema(db: ZeusDatabasePort)
  * 将每轮最终计划投影为普通模型历史产物，并同时补齐 turn.plan_json；序号只决定分页身份，Renderer
  * 仍按 confirmed_at 把计划放回原轮次的真实时间位置。
  */
-export function migrateCompletedProviderPlansToConversationHistory(db: ZeusDatabasePort): void {
+export function migrateCompletedProviderPlansToConversationHistory(db: AstraDatabasePort): void {
   if (db.get<{ present: number }>(`SELECT 1 AS present FROM schema_migrations WHERE migration_id = ?`, [completedPlanHistoryMigrationId])) return;
   const plans = db.select<{
     conversation_id: string;
@@ -193,7 +193,7 @@ export function migrateCompletedProviderPlansToConversationHistory(db: ZeusDatab
   ]);
 }
 
-function nextModelHistorySequence(db: ZeusDatabasePort, conversationId: string): number {
+function nextModelHistorySequence(db: AstraDatabasePort, conversationId: string): number {
   db.execute(`INSERT OR IGNORE INTO conversation_sequence_counters (conversation_id) VALUES (?)`, [conversationId]);
   db.execute(`UPDATE conversation_sequence_counters SET model_history_sequence = model_history_sequence + 1 WHERE conversation_id = ?`, [conversationId]);
   return db.get<{ model_history_sequence: number }>(`SELECT model_history_sequence FROM conversation_sequence_counters WHERE conversation_id = ?`, [conversationId])!.model_history_sequence;
@@ -208,11 +208,11 @@ export class ConversationProviderItemRepository {
   private readonly transcript: ConversationTranscriptRepository;
 
   /** 绑定共享 SQLite，使活动内容与其显示位置共享事务。 */
-  constructor(private readonly db: ZeusDatabasePort) {
+  constructor(private readonly db: AstraDatabasePort) {
     this.transcript = new ConversationTranscriptRepository(db);
   }
 
-  appendDelta(input: ProviderItemBaseInput & { delta: string; status?: ConversationItemStatus }): ZeusConversationItemRecord {
+  appendDelta(input: ProviderItemBaseInput & { delta: string; status?: ConversationItemStatus }): AstraConversationItemRecord {
     const existing = this.getByProvider(input.providerThreadId, input.providerItemId);
     assertProviderItemIdentity(existing, input);
     if (existing?.status === 'completed') return existing;
@@ -225,7 +225,7 @@ export class ConversationProviderItemRepository {
     });
   }
 
-  upsertProgress(input: ProviderItemBaseInput & { textContent: string; status?: ConversationItemStatus }): ZeusConversationItemRecord {
+  upsertProgress(input: ProviderItemBaseInput & { textContent: string; status?: ConversationItemStatus }): AstraConversationItemRecord {
     const existing = this.getByProvider(input.providerThreadId, input.providerItemId);
     assertProviderItemIdentity(existing, input);
     if (existing?.status === 'completed') return existing;
@@ -238,14 +238,14 @@ export class ConversationProviderItemRepository {
     });
   }
 
-  upsertCompleted(input: ProviderItemBaseInput & { textContent: string; completedAt: string | null; status?: ConversationItemStatus }): ZeusConversationItemRecord {
+  upsertCompleted(input: ProviderItemBaseInput & { textContent: string; completedAt: string | null; status?: ConversationItemStatus }): AstraConversationItemRecord {
     const existing = this.getByProvider(input.providerThreadId, input.providerItemId);
     assertProviderItemIdentity(existing, input);
     if (existing?.status === 'completed' && existing.itemType === input.itemType) return existing;
     return this.write({ ...input, status: input.status ?? 'completed', textContent: input.textContent, startedAt: existing?.startedAt ?? input.startedAt ?? null });
   }
 
-  replaceCompletedPiAgentMessage(input: { providerThreadId: string; providerItemId: string; textContent: string; updatedAt: string }): ZeusConversationItemRecord | undefined {
+  replaceCompletedPiAgentMessage(input: { providerThreadId: string; providerItemId: string; textContent: string; updatedAt: string }): AstraConversationItemRecord | undefined {
     const existing = this.getByProvider(input.providerThreadId, input.providerItemId);
     if (!existing || existing.itemType !== 'agentMessage' || existing.status !== 'completed' || existing.agentKind !== 'pi') return existing;
     return this.write({
@@ -267,18 +267,18 @@ export class ConversationProviderItemRepository {
     });
   }
 
-  getByProvider(providerThreadId: string, providerItemId: string): ZeusConversationItemRecord | undefined {
+  getByProvider(providerThreadId: string, providerItemId: string): AstraConversationItemRecord | undefined {
     const row = this.db.get<ProviderItemRow>(`SELECT * FROM conversation_provider_item_states WHERE provider_thread_id = ? AND provider_item_id = ?`, [providerThreadId, providerItemId]);
     return row ? mapRow(row) : undefined;
   }
 
-  getById(id: string): ZeusConversationItemRecord | undefined {
+  getById(id: string): AstraConversationItemRecord | undefined {
     const row = this.db.get<ProviderItemRow>(`SELECT * FROM conversation_provider_item_states WHERE id = ?`, [id]);
     return row ? mapRow(row) : undefined;
   }
 
   /** 在来源会话内解析显示身份，兼容同一产品会话的不同原生运行分段。 */
-  getByConversationItemId(conversationId: string, itemId: string): ZeusConversationItemRecord | undefined {
+  getByConversationItemId(conversationId: string, itemId: string): AstraConversationItemRecord | undefined {
     const row = this.db.get<ProviderItemRow>(`SELECT * FROM conversation_provider_item_states WHERE conversation_id = ? AND (id = ? OR provider_item_id = ?) ORDER BY CASE WHEN id = ? THEN 0 ELSE 1 END, updated_at DESC LIMIT 1`, [
       conversationId,
       itemId,
@@ -288,7 +288,7 @@ export class ConversationProviderItemRepository {
     return row ? mapRow(row) : undefined;
   }
 
-  listByConversation(conversationId: string): ZeusConversationItemRecord[] {
+  listByConversation(conversationId: string): AstraConversationItemRecord[] {
     return this.db.select<ProviderItemRow>(`SELECT * FROM conversation_provider_item_states WHERE conversation_id = ? ORDER BY updated_at, id`, [conversationId]).map(mapRow);
   }
 
@@ -319,7 +319,7 @@ export class ConversationProviderItemRepository {
   }
 
   /** 先限制扫描条数，再筛选资源候选，避免一页没有匹配时遍历余下全部历史。 */
-  readResourceBackfillPage(afterId: string, includeLegacy: boolean): { endId: string; items: ZeusConversationItemRecord[] } | null {
+  readResourceBackfillPage(afterId: string, includeLegacy: boolean): { endId: string; items: AstraConversationItemRecord[] } | null {
     /** 主键不会随条目状态修改，已提交的扫描位置可在重启后继续使用。 */
     const endId = this.db.select<{ id: string }>(`SELECT id FROM conversation_provider_item_states WHERE id > ? ORDER BY id LIMIT 64`, [afterId]).at(-1)?.id;
     if (endId === undefined) return null;
@@ -347,7 +347,7 @@ export class ConversationProviderItemRepository {
     return { endId, items };
   }
 
-  getLatestCompletedPlanByTurn(turnId: string): ZeusConversationItemRecord | undefined {
+  getLatestCompletedPlanByTurn(turnId: string): AstraConversationItemRecord | undefined {
     const row = this.db.get<ProviderItemRow>(
       `SELECT *
          FROM conversation_provider_item_states
@@ -359,7 +359,7 @@ export class ConversationProviderItemRepository {
     return row ? mapRow(row) : undefined;
   }
 
-  listLatestCompletedPlansByTurns(turnIds: readonly string[]): ZeusConversationItemRecord[] {
+  listLatestCompletedPlansByTurns(turnIds: readonly string[]): AstraConversationItemRecord[] {
     const uniqueTurnIds = [...new Set(turnIds)];
     if (uniqueTurnIds.length === 0) return [];
     const rows = this.db
@@ -372,7 +372,7 @@ export class ConversationProviderItemRepository {
         uniqueTurnIds,
       )
       .map(mapRow);
-    const latest = new Map<string, ZeusConversationItemRecord>();
+    const latest = new Map<string, AstraConversationItemRecord>();
     for (const row of rows) if (!latest.has(row.turnId)) latest.set(row.turnId, row);
     return [...latest.values()];
   }
@@ -384,7 +384,7 @@ export class ConversationProviderItemRepository {
       startedAt: string | null;
       completedAt: string | null;
     },
-  ): ZeusConversationItemRecord {
+  ): AstraConversationItemRecord {
     return this.db.transaction(() => {
       assertItemInput(input);
       assertProviderItemIdentity(this.getByProvider(input.providerThreadId, input.providerItemId), input);
@@ -442,7 +442,7 @@ export class ConversationProviderItemRepository {
   }
 
   /** 首次 Provider 可见项确定位置，后续进度和终态只更新来源修订。 */
-  private registerTranscript(record: ZeusConversationItemRecord): void {
+  private registerTranscript(record: AstraConversationItemRecord): void {
     const segmentId =
       this.db.get<{ id: string }>(
         `SELECT id FROM conversation_runtime_segments
@@ -465,7 +465,7 @@ export class ConversationProviderItemRepository {
           [record.conversationId, record.providerThreadId, record.providerItemId, record.conversationId, record.providerThreadId, record.providerItemId],
         )
       : [];
-    if (userIdentities.length > 1) throw Object.assign(new Error(`Provider 回显关联到不同提交：${record.providerItemId}`), { code: 'ZEUS_CONVERSATION_TRANSCRIPT_IDENTITY_CONFLICT' });
+    if (userIdentities.length > 1) throw Object.assign(new Error(`Provider 回显关联到不同提交：${record.providerItemId}`), { code: 'ASTRA_CONVERSATION_TRANSCRIPT_IDENTITY_CONFLICT' });
     /** 与历史重建一致，单一显式关联才可采用本地输入身份。 */
     const clientMessageId = userIdentities[0]?.client_message_id ?? null;
     this.transcript.registerSource({
@@ -487,11 +487,11 @@ export class ConversationProviderItemRepository {
   }
 }
 
-function assertProviderItemIdentity(existing: ZeusConversationItemRecord | undefined, input: Pick<ProviderItemBaseInput, 'conversationId' | 'turnId' | 'providerThreadId' | 'providerTurnId' | 'providerItemId'>): void {
+function assertProviderItemIdentity(existing: AstraConversationItemRecord | undefined, input: Pick<ProviderItemBaseInput, 'conversationId' | 'turnId' | 'providerThreadId' | 'providerTurnId' | 'providerItemId'>): void {
   if (!existing) return;
   if (existing.conversationId === input.conversationId && existing.turnId === input.turnId && existing.providerTurnId === input.providerTurnId) return;
   throw Object.assign(new Error(`Provider item identity crossed turn boundary: ${input.providerThreadId}/${input.providerItemId}`), {
-    code: 'ZEUS_PROVIDER_ITEM_IDENTITY_CONFLICT' as const,
+    code: 'ASTRA_PROVIDER_ITEM_IDENTITY_CONFLICT' as const,
   });
 }
 
@@ -557,7 +557,7 @@ function parseProjectionJson(value: string): unknown {
   }
 }
 
-function mapRow(row: ProviderItemRow): ZeusConversationItemRecord {
+function mapRow(row: ProviderItemRow): AstraConversationItemRecord {
   return {
     id: row.id,
     conversationId: row.conversation_id,

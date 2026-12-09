@@ -10,7 +10,7 @@ const execute = promisify(execFile);
 /** 嵌套的同一操作可重入；并行用户动作不共享所有权。 */
 const ownership = new AsyncLocalStorage<ReadonlyArray<{ directory: string; active: boolean }>>();
 /** 准备目录携带完整所有者身份，尚未发布时不会占用正式锁。 */
-const pendingDirectoryPrefix = 'zeus-operation-pending-';
+const pendingDirectoryPrefix = 'astra-operation-pending-';
 
 /** 只有身份完整且进程已不存在的所有者可回收；权限不足和 PID 复用均保守保留。 */
 function ownerProcessHasExited(owner: string): boolean {
@@ -77,7 +77,7 @@ async function recoverPendingLockDirectories(commonDirectory: string): Promise<v
 
 /** 返回可由桌面与后台入口共同识别的仓库竞争结果。 */
 function repositoryBusyError(): Error & { code: string; statusCode: number } {
-  return Object.assign(new Error('该仓库已有 Git 操作正在执行，请等待完成后继续。'), { code: 'ZEUS_GIT_BUSY', statusCode: 409 });
+  return Object.assign(new Error('该仓库已有 Git 操作正在执行，请等待完成后继续。'), { code: 'ASTRA_GIT_BUSY', statusCode: 409 });
 }
 
 /** 完整所有者目录一次发布为锁，多宿主互斥且不暴露初始化中的空目录。 */
@@ -87,7 +87,7 @@ export async function withGitRepositoryOperation<T>(cwd: string, operation: () =
   /** 同一仓库全部工作树与路径别名共用真实 Git 目录。 */
   const commonDirectory = await realpath(result.stdout.trim());
   /** 正式锁固定名称，使全部宿主争用同一位置。 */
-  const directory = join(commonDirectory, 'zeus-operation-lock');
+  const directory = join(commonDirectory, 'astra-operation-lock');
   if (ownership.getStore()?.some((lease) => lease.active && lease.directory === directory)) return operation();
   await recoverPendingLockDirectories(commonDirectory);
   /** 随机身份确保回收者只删除自己观察到的所有者文件。 */

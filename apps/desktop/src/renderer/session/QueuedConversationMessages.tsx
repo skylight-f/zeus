@@ -13,7 +13,7 @@ import { useQueuedMessageReorder, type ReorderQueuedMessages } from './useQueued
 import type { NativeConversationAttachment, NativeQueuedSubmission, NativeSessionState } from './sessionTypes.js';
 import type { SessionUiLanguage } from './ThreadItemView.js';
 import { useConversationInputResources } from './useConversationInputResources.js';
-import { formatAsyncQuestionAnswer } from '@zeus/shared';
+import { formatAsyncQuestionAnswer } from '@astra/shared';
 import { Form } from '../ui/Form.js';
 import { Button } from '../ui/Button.js';
 import { queuedSubmissionIdentity } from './conversationQueuePresentation.js';

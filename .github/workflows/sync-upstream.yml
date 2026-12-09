@@ -29,7 +29,7 @@ jobs:
         id: upstream
         env:
           GH_TOKEN: ${{ github.token }}
-          ZEUS_UPSTREAM_SYNC: ${{ vars.ZEUS_UPSTREAM_SYNC }}
+          ASTRA_UPSTREAM_SYNC: ${{ vars.ZEUS_UPSTREAM_SYNC }}
         run: node scripts/sync-upstream.mjs
       - name: 创建待审阅的同步 PR
         if: steps.upstream.outputs.changed == 'true'

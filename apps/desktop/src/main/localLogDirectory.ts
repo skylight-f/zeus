@@ -12,7 +12,7 @@ export interface OpenLocalLogDirectoryResult {
 }
 
 /**
- * 打开 Zeus 本机日志目录前先确保目录存在；日志只留在本机，不上传到远端渠道。
+ * 打开 Astra 本机日志目录前先确保目录存在；日志只留在本机，不上传到远端渠道。
  */
 export async function openLocalLogDirectory(input: OpenLocalLogDirectoryInput): Promise<OpenLocalLogDirectoryResult> {
   const logsPath = input.dbPath ? `${input.dbPath}.logs` : input.fallbackLogsPath;

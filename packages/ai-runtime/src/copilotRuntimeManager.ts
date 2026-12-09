@@ -53,7 +53,7 @@ export interface CopilotLoginStep {
   message?: string;
 }
 
-/** 以 Zeus 专属数据根托管 Copilot CLI，并复用 SDK 的原生会话和认证。 */
+/** 以 Astra 专属数据根托管 Copilot CLI，并复用 SDK 的原生会话和认证。 */
 export class CopilotRuntimeManager {
   private client: CopilotClient | null = null;
   private starting: Promise<CopilotClient> | null = null;
@@ -263,7 +263,7 @@ export class CopilotRuntimeManager {
     const starting = this.ensureReady()
       .then((client) =>
         client.createSession({
-          sessionId: `zeus-copilot-login-${randomUUID()}`,
+          sessionId: `astra-copilot-login-${randomUUID()}`,
           workingDirectory: this.workingDirectory,
           availableTools: [],
         }),

@@ -1,4 +1,4 @@
-import { type CommandEnvelope, type CommandScopeKind, parseCommandEnvelope } from '@zeus/shared';
+import { type CommandEnvelope, type CommandScopeKind, parseCommandEnvelope } from '@astra/shared';
 
 export type DurableConversationCommandPayload = Record<string, unknown> & {
   operationIdentity: string;
@@ -75,7 +75,7 @@ async function loadOrCreateCommand(identity: string, input: Parameters<typeof du
     try {
       storage.setItem(key, JSON.stringify(record));
     } catch (error) {
-      throw Object.assign(new Error(error instanceof Error ? error.message : String(error)), { code: 'ZEUS_CONVERSATION_COMMAND_PERSIST_FAILED' });
+      throw Object.assign(new Error(error instanceof Error ? error.message : String(error)), { code: 'ASTRA_CONVERSATION_COMMAND_PERSIST_FAILED' });
     }
     return command;
   }
@@ -114,7 +114,7 @@ function browserLocalStorage(): Storage | null {
   try {
     return window.localStorage;
   } catch (error) {
-    throw Object.assign(new Error(error instanceof Error ? error.message : String(error)), { code: 'ZEUS_CONVERSATION_COMMAND_STORAGE_UNAVAILABLE' });
+    throw Object.assign(new Error(error instanceof Error ? error.message : String(error)), { code: 'ASTRA_CONVERSATION_COMMAND_STORAGE_UNAVAILABLE' });
   }
 }
 

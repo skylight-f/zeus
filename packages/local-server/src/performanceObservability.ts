@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
-import { enterDatabasePerformanceTrace } from '@zeus/storage';
-import { normalizePerformanceTraceIdentity } from '@zeus/shared';
+import { enterDatabasePerformanceTrace } from '@astra/storage';
+import { normalizePerformanceTraceIdentity } from '@astra/shared';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
 const defaultSampleCapacity = 4_096;
@@ -109,7 +109,7 @@ export class LocalApiPerformanceCollector {
     if (!trace) return;
     trace.responseBytes = payloadByteLength(payload, reply);
     const elapsed = performance.now() - trace.startedAt;
-    reply.header('server-timing', `zeus_core;dur=${elapsed.toFixed(2)}`);
+    reply.header('server-timing', `astra_core;dur=${elapsed.toFixed(2)}`);
     reply.header('x-zeus-trace-id', trace.traceId);
   }
 

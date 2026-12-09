@@ -1,10 +1,10 @@
-# Zeus Product Context
+# Astra Product Context
 
 register: product
 
 ## 产品定位
 
-Zeus 是一款 AI 研发工作台，将项目与任务管理、Coding Agent 会话、代码理解、Git 变更审查和自动化协作整合在同一个工作空间中。
+Astra 是一款 AI 研发工作台，将项目与任务管理、Coding Agent 会话、代码理解、Git 变更审查和自动化协作整合在同一个工作空间中。
 
 ## 用户与场景
 
@@ -18,7 +18,7 @@ Zeus 是一款 AI 研发工作台，将项目与任务管理、Coding Agent 会�
 
 ## 当前已验证边界
 
-- Zeus 当前已覆盖 Electron 桌面应用、app-server、SQLite 存储、任务管理、AI Runtime（node-pty + xterm.js）、Git Diff、Telegram long polling、安全与发布打包。当前公开安装包为 Apple Silicon macOS 版本，这是发布边界，不是产品平台定位。
+- Astra 当前已覆盖 Electron 桌面应用、app-server、SQLite 存储、任务管理、AI Runtime（node-pty + xterm.js）、Git Diff、Telegram long polling、安全与发布打包。当前公开安装包为 Apple Silicon macOS 版本，这是发布边界，不是产品平台定位。
 - 当前发布证据链包含 lint、typecheck、build、package:mac、DMG/ZIP、Homebrew cask、包内 Electron 可执行文件加载及必要的真实运行验收；各阶段证据不得互相替代。
 - 缺少真实数据时，产品展示空态、失败态、未配置态或外部配置等待项，不用 seed 数据伪造繁荣度。
 

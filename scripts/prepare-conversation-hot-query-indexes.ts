@@ -4,7 +4,7 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { CONVERSATION_HOT_QUERY_INDEX_MIGRATION_ID, conversationHotQueryIndexes, createZeusDatabase } from '../packages/storage/src/index.js';
+import { CONVERSATION_HOT_QUERY_INDEX_MIGRATION_ID, conversationHotQueryIndexes, createAstraDatabase } from '../packages/storage/src/index.js';
 
 const FREE_SPACE_RESERVE_BYTES = 512 * 1024 * 1024;
 
@@ -21,15 +21,15 @@ function parseArguments(arguments_: string[]): Arguments {
   return { databasePath: resolve(values.db), apply: values.apply ?? false };
 }
 
-function assertOutsideZeusDataRoot(databasePath: string): void {
-  const zeusDataRoot = resolve(join(homedir(), '.zeus'));
-  if (databasePath === zeusDataRoot || databasePath.startsWith(`${zeusDataRoot}${sep}`)) {
-    throw new Error('候选库索引维护拒绝 ~/.zeus 内的任何路径；请先复制到独立且已停止写入的候选目录。');
+function assertOutsideAstraDataRoot(databasePath: string): void {
+  const astraDataRoot = resolve(join(homedir(), '.astra'));
+  if (databasePath === astraDataRoot || databasePath.startsWith(`${astraDataRoot}${sep}`)) {
+    throw new Error('候选库索引维护拒绝 ~/.astra 内的任何路径；请先复制到独立且已停止写入的候选目录。');
   }
 }
 
 async function assertNotFormalDatabaseHardLink(databaseStats: Awaited<ReturnType<typeof stat>>): Promise<void> {
-  for (const formalPath of [join(homedir(), '.zeus', 'data', 'zeus.db'), join(homedir(), '.zeus', 'zeus.db')]) {
+  for (const formalPath of [join(homedir(), '.astra', 'data', 'astra.db'), join(homedir(), '.astra', 'astra.db')]) {
     try {
       const formalStats = await stat(formalPath);
       if (formalStats.dev === databaseStats.dev && formalStats.ino === databaseStats.ino) {
@@ -98,12 +98,12 @@ function inspectReadOnly(
 }
 
 const arguments_ = parseArguments(process.argv.slice(2));
-assertOutsideZeusDataRoot(arguments_.databasePath);
+assertOutsideAstraDataRoot(arguments_.databasePath);
 
 const pathStats = await lstat(arguments_.databasePath);
 if (pathStats.isSymbolicLink()) throw new Error('候选数据库路径不能是符号链接。');
 const canonicalDatabasePath = await realpath(arguments_.databasePath);
-assertOutsideZeusDataRoot(canonicalDatabasePath);
+assertOutsideAstraDataRoot(canonicalDatabasePath);
 const databaseStats = await stat(arguments_.databasePath);
 if (!databaseStats.isFile()) throw new Error('候选数据库路径不是普通文件。');
 await assertNotFormalDatabaseHardLink(databaseStats);
@@ -148,7 +148,7 @@ if (freeBytes < requiredFreeBytes) {
   throw new Error(`候选库所在卷可用空间不足：需要至少 ${requiredFreeBytes} bytes，当前 ${freeBytes} bytes。`);
 }
 
-const database = await createZeusDatabase(arguments_.databasePath, {
+const database = await createAstraDatabase(arguments_.databasePath, {
   applyDeferredConversationHotQueryIndexes: true,
   onConversationHotQueryIndexProgress: (progress) => {
     console.error(`[${progress.index}/${progress.total}] ${progress.name}: ${progress.status}`);

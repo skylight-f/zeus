@@ -86,7 +86,7 @@ export function networkProxySettingsFromFields(mode: NetworkProxySettings['mode'
 /** 输入错误不携带原始地址，防止账号密码进入日志。 */
 export class NetworkProxySettingsError extends Error {
   /** 供设置接口区分输入错误与保存失败。 */
-  readonly code = 'ZEUS_NETWORK_PROXY_INVALID';
+  readonly code = 'ASTRA_NETWORK_PROXY_INVALID';
 }
 
 /** 设置保存、导入与启动共用校验，拒绝无法跨网络通道一致执行的规则。 */

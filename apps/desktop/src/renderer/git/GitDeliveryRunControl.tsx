@@ -1,7 +1,7 @@
 import { useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { GitDeliveryCombinationContext, writeGitDeliveryFollowUps, writeGitDeliverySettings, type GitDeliveryFollowUpPreferences } from './gitDeliverySettings.js';
-import { formatTaskManagementStatusLabel, type CommandDefinition, type GitDeliveryInput, type GitDeliveryRun, type GitDeliverySettings, type GitDeliveryStep, type TaskManagementStatusDefinition } from '@zeus/shared';
+import { formatTaskManagementStatusLabel, type CommandDefinition, type GitDeliveryInput, type GitDeliveryRun, type GitDeliverySettings, type GitDeliveryStep, type TaskManagementStatusDefinition } from '@astra/shared';
 import type { DashboardClient } from '../apiClient.js';
 import { Button } from '../ui/Button.js';
 import { FormDialog } from '../ui/FormDialog.js';
@@ -37,7 +37,7 @@ export type GitDeliveryClient = Pick<
 export { readGitDeliverySettings } from './gitDeliverySettings.js';
 
 /** 下拉打开时，选项可能移到浮层 DOM 之外的选择器 portal。 */
-const OPEN_SELECT_TRIGGER = '.zeus-select-trigger[aria-expanded="true"]';
+const OPEN_SELECT_TRIGGER = '.astra-select-trigger[aria-expanded="true"]';
 
 /** 组合配置随按钮悬停和键盘焦点打开，按钮负责启动当前组合。 */
 function GitDeliveryCombinationPopover(props: {
@@ -95,7 +95,7 @@ function GitDeliveryCombinationPopover(props: {
       /** 外部点击由实际命中的 DOM 节点判断。 */
       const target = event.target;
       if (!(target instanceof Element) || trigger.current?.contains(target) || options.contains(target)) return;
-      if (target.closest('.zeus-select-portal-root') && options.querySelector(OPEN_SELECT_TRIGGER)) return;
+      if (target.closest('.astra-select-portal-root') && options.querySelector(OPEN_SELECT_TRIGGER)) return;
       setOpen(false);
     }
 
@@ -316,7 +316,7 @@ export function GitDeliveryRunControl(props: {
         postPushCommands: executionSettings.push ? (executionSettings.postPushCommandIds ?? []).map((commandId) => ({ commandId, expectedRevision: commands.find((command) => command.id === commandId)?.revision ?? 0 })) : [],
         settings: executionSettings,
       });
-      await window.zeus?.setTaskGitDeliverySubmissionState?.('pending');
+      await window.astra?.setTaskGitDeliverySubmissionState?.('pending');
       if (request.current?.sourceJson !== sourceJson) {
         /** 模型参数随运行冻结，之后修改项目偏好不影响已接纳步骤。 */
         const input = JSON.parse(sourceJson) as GitDeliveryInput;
@@ -349,7 +349,7 @@ export function GitDeliveryRunControl(props: {
         setError(props.zh ? '组合已开始运行，但项目偏好保存失败。' : 'The combination started, but its project preference could not be saved.');
         return;
       }
-      await window.zeus?.setTaskGitDeliverySubmissionState?.('accepted');
+      await window.astra?.setTaskGitDeliverySubmissionState?.('accepted');
       props.onAccepted();
       dismissed = true;
     } catch (reason) {
@@ -357,7 +357,7 @@ export function GitDeliveryRunControl(props: {
     } finally {
       pending.current = false;
       setBusy(false);
-      if (!dismissed) await window.zeus?.setTaskGitDeliverySubmissionState?.('failed').catch((reason: unknown) => setError(reason));
+      if (!dismissed) await window.astra?.setTaskGitDeliverySubmissionState?.('failed').catch((reason: unknown) => setError(reason));
     }
   }
 
@@ -386,8 +386,8 @@ export function GitDeliveryRunControl(props: {
   /** 打开已经存在的原冲突会话，不重复创建。 */
   async function openConversation(run: GitDeliveryRun, conversationId: string): Promise<void> {
     try {
-      if (!window.zeus?.openTaskGitDeliveryConversation) throw new Error(props.zh ? '会话导航暂不可用。' : 'Conversation navigation is unavailable.');
-      await window.zeus.openTaskGitDeliveryConversation(run.scope.kind === 'task' ? { taskId: run.scope.taskId, conversationId } : { projectId: run.projectId, conversationId });
+      if (!window.astra?.openTaskGitDeliveryConversation) throw new Error(props.zh ? '会话导航暂不可用。' : 'Conversation navigation is unavailable.');
+      await window.astra.openTaskGitDeliveryConversation(run.scope.kind === 'task' ? { taskId: run.scope.taskId, conversationId } : { projectId: run.projectId, conversationId });
       props.onAccepted();
     } catch (reason) {
       setError(reason);

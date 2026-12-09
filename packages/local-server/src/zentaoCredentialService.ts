@@ -1,8 +1,8 @@
-import { userFacingErrorCause, type UserFacingErrorCause } from '@zeus/shared';
+import { userFacingErrorCause, type UserFacingErrorCause } from '@astra/shared';
 import { randomUUID } from 'node:crypto';
-import { parseZentaoInstanceBaseUrl, zentaoInstanceApiBase, zentaoSecretAccount, type SaveZentaoInstanceRequest, type ZentaoInstanceRecord, type ZentaoInstanceVerifyCode, type ZentaoInstanceVerifyResult } from '@zeus/shared';
+import { parseZentaoInstanceBaseUrl, zentaoInstanceApiBase, zentaoSecretAccount, type SaveZentaoInstanceRequest, type ZentaoInstanceRecord, type ZentaoInstanceVerifyCode, type ZentaoInstanceVerifyResult } from '@astra/shared';
 import type { SecretStore } from './securityCore.js';
-import type { SettingRepository } from '@zeus/storage';
+import type { SettingRepository } from '@astra/storage';
 
 /** 实例设置的持久化键，不保存登录令牌。 */
 const zentaoInstancesSettingKey = 'zentao.instances';
@@ -104,15 +104,15 @@ export function createZentaoCredentialService(options: { settings: SettingReposi
   async function requireInstance(id: string): Promise<ZentaoInstanceRecord> {
     /** 元数据查找不触发其他实例的安全存储访问。 */
     const record = readStored().find((candidate) => candidate.id === id);
-    if (!record) throw serviceError('ZEUS_ZENTAO_INSTANCE_NOT_FOUND', '禅道实例不存在。', 404);
+    if (!record) throw serviceError('ASTRA_ZENTAO_INSTANCE_NOT_FOUND', '禅道实例不存在。', 404);
     return (await hydrate([record]))[0]!;
   }
 
   function normalizeInput(input: SaveZentaoInstanceRequest): { host: string; basePath: string; account: string; password: string | undefined } {
     const parsed = parseZentaoInstanceBaseUrl(typeof input.baseUrl === 'string' ? input.baseUrl : '');
-    if (!parsed) throw serviceError('ZEUS_ZENTAO_BASE_URL_INVALID', '实例地址必须是有效的 http/https 地址，且不包含账号、查询参数或片段。', 400);
+    if (!parsed) throw serviceError('ASTRA_ZENTAO_BASE_URL_INVALID', '实例地址必须是有效的 http/https 地址，且不包含账号、查询参数或片段。', 400);
     const account = typeof input.account === 'string' ? input.account.trim() : '';
-    if (account.length > zentaoAccountMaxLength) throw serviceError('ZEUS_ZENTAO_ACCOUNT_INVALID', `账号长度不能超过 ${zentaoAccountMaxLength} 个字符。`, 400);
+    if (account.length > zentaoAccountMaxLength) throw serviceError('ASTRA_ZENTAO_ACCOUNT_INVALID', `账号长度不能超过 ${zentaoAccountMaxLength} 个字符。`, 400);
     // 允许只配置地址不配置账号：解析回退 HTML 抓取；无账号时密码没有意义，忽略输入。
     const password = account && typeof input.password === 'string' && input.password.trim() ? input.password : undefined;
     return { host: parsed.host, basePath: parsed.basePath, account, password };
@@ -123,7 +123,7 @@ export function createZentaoCredentialService(options: { settings: SettingReposi
     const normalized = normalizeInput(input);
     const records = readStored();
     const duplicate = records.find((candidate) => candidate.host === normalized.host && candidate.id !== id);
-    if (duplicate) throw serviceError('ZEUS_ZENTAO_DUPLICATE_HOST', `实例地址 ${normalized.host} 已配置。`, 409);
+    if (duplicate) throw serviceError('ASTRA_ZENTAO_DUPLICATE_HOST', `实例地址 ${normalized.host} 已配置。`, 409);
     const record: ZentaoInstanceRecord = {
       id,
       host: normalized.host,
@@ -156,18 +156,19 @@ export function createZentaoCredentialService(options: { settings: SettingReposi
       });
       if (response.status === 404) return { code: 'api_unavailable', message: '该实例未开启禅道 REST 接口（/api.php/v1/tokens 不存在）。' };
       if (response.status === 400 || response.status === 401 || response.status === 403)
-        return { code: 'auth_failed', cause: { code: `ZEUS_ZENTAO_HTTP_${response.status}`, message: `HTTP ${response.status}` }, message: '账号或密码不正确，无法换取访问令牌。' };
-      if (!response.ok) return { code: 'network_failed', cause: { code: 'ZEUS_ZENTAO_HTTP_FAILED', message: `HTTP ${response.status}` }, message: `换取访问令牌失败，HTTP ${response.status}。` };
+        return { code: 'auth_failed', cause: { code: `ASTRA_ZENTAO_HTTP_${response.status}`, message: `HTTP ${response.status}` }, message: '账号或密码不正确，无法换取访问令牌。' };
+      if (!response.ok) return { code: 'network_failed', cause: { code: 'ASTRA_ZENTAO_HTTP_FAILED', message: `HTTP ${response.status}` }, message: `换取访问令牌失败，HTTP ${response.status}。` };
       const payload = (await response.json().catch(() => ({}))) as Record<string, unknown>;
       const token = typeof payload.token === 'string' && payload.token.trim() ? payload.token.trim() : '';
-      if (!token) return { code: 'auth_failed', cause: { code: 'ZEUS_ZENTAO_TOKEN_MISSING', message: 'The response did not include a token' }, message: '禅道没有返回访问令牌，请检查账号密码与实例配置。' };
+      if (!token) return { code: 'auth_failed', cause: { code: 'ASTRA_ZENTAO_TOKEN_MISSING', message: 'The response did not include a token' }, message: '禅道没有返回访问令牌，请检查账号密码与实例配置。' };
       return { token };
     } catch (error) {
       const message = error instanceof Error && error.name === 'AbortError' ? '连接禅道实例超时，请检查地址与网络。' : '无法连接禅道实例，请检查地址与网络。';
       return {
         code: 'network_failed',
         message,
-        cause: error instanceof Error && error.name === 'AbortError' ? { code: 'ZEUS_ZENTAO_TIMEOUT', message: 'Request timed out' } : { code: 'ZEUS_ZENTAO_CONNECT_FAILED', message: 'Connection failed', cause: userFacingErrorCause(error) },
+        cause:
+          error instanceof Error && error.name === 'AbortError' ? { code: 'ASTRA_ZENTAO_TIMEOUT', message: 'Request timed out' } : { code: 'ASTRA_ZENTAO_CONNECT_FAILED', message: 'Connection failed', cause: userFacingErrorCause(error) },
       };
     } finally {
       clearTimeout(timer);
@@ -176,9 +177,9 @@ export function createZentaoCredentialService(options: { settings: SettingReposi
 
   async function readResponsePayload(response: Response): Promise<unknown> {
     const contentLength = Number(response.headers.get('content-length') ?? '0');
-    if (Number.isFinite(contentLength) && contentLength > 4 * 1024 * 1024) throw serviceError('ZEUS_ZENTAO_RESPONSE_TOO_LARGE', '禅道响应超过安全大小限制。', 502);
+    if (Number.isFinite(contentLength) && contentLength > 4 * 1024 * 1024) throw serviceError('ASTRA_ZENTAO_RESPONSE_TOO_LARGE', '禅道响应超过安全大小限制。', 502);
     const text = await response.text();
-    if (text.length > 4 * 1024 * 1024) throw serviceError('ZEUS_ZENTAO_RESPONSE_TOO_LARGE', '禅道响应超过安全大小限制。', 502);
+    if (text.length > 4 * 1024 * 1024) throw serviceError('ASTRA_ZENTAO_RESPONSE_TOO_LARGE', '禅道响应超过安全大小限制。', 502);
     if (!text.trim()) return null;
     try {
       return JSON.parse(text) as unknown;
@@ -192,7 +193,7 @@ export function createZentaoCredentialService(options: { settings: SettingReposi
 
   /** 复用登录令牌；拒绝的旧令牌只触发一次共享验证，不覆盖较新的令牌。 */
   async function requireToken(id: string, generation: number, rejectedToken?: string): Promise<string> {
-    if ((generations.get(id) ?? 0) !== generation) throw serviceError('ZEUS_ZENTAO_CREDENTIALS_CHANGED', '禅道凭据已变更，请重新读取。', 409);
+    if ((generations.get(id) ?? 0) !== generation) throw serviceError('ASTRA_ZENTAO_CREDENTIALS_CHANGED', '禅道凭据已变更，请重新读取。', 409);
     if (rejectedToken && tokens.get(id) === rejectedToken) {
       tokens.delete(id);
       invalidateMyWork(id);
@@ -200,12 +201,12 @@ export function createZentaoCredentialService(options: { settings: SettingReposi
     if (!tokens.has(id)) {
       /** 业务读取和设置页验证共享同一次登录，避免两路列表重复换取令牌。 */
       const result = await verify(id);
-      if (!result.ok) throw serviceError(`ZEUS_ZENTAO_${result.code.toUpperCase()}`, result.message, result.code === 'auth_failed' ? 401 : 502);
+      if (!result.ok) throw serviceError(`ASTRA_ZENTAO_${result.code.toUpperCase()}`, result.message, result.code === 'auth_failed' ? 401 : 502);
     }
-    if ((generations.get(id) ?? 0) !== generation) throw serviceError('ZEUS_ZENTAO_CREDENTIALS_CHANGED', '禅道凭据已变更，请重新读取。', 409);
+    if ((generations.get(id) ?? 0) !== generation) throw serviceError('ASTRA_ZENTAO_CREDENTIALS_CHANGED', '禅道凭据已变更，请重新读取。', 409);
     /** 只取当前凭据的令牌，验证期间的凭据变更不能恢复旧令牌。 */
     const token = tokens.get(id);
-    if (!token) throw serviceError('ZEUS_ZENTAO_AUTH_FAILED', '禅道登录已失效，请重新登录。', 401);
+    if (!token) throw serviceError('ASTRA_ZENTAO_AUTH_FAILED', '禅道登录已失效，请重新登录。', 401);
     return token;
   }
 
@@ -214,8 +215,8 @@ export function createZentaoCredentialService(options: { settings: SettingReposi
     /** 捕获当前凭据代次，异步请求不能恢复旧登录。 */
     const generation = generations.get(id) ?? 0;
     const instance = await requireInstance(id);
-    if (!instance.account) throw serviceError('ZEUS_ZENTAO_ACCOUNT_MISSING', '请先为禅道实例配置账号。', 400);
-    if (!instance.passwordConfigured) throw serviceError('ZEUS_ZENTAO_PASSWORD_MISSING', '请先为禅道实例保存密码。', 401);
+    if (!instance.account) throw serviceError('ASTRA_ZENTAO_ACCOUNT_MISSING', '请先为禅道实例配置账号。', 400);
+    if (!instance.passwordConfigured) throw serviceError('ASTRA_ZENTAO_PASSWORD_MISSING', '请先为禅道实例保存密码。', 401);
     /** 保留本次实际发送的令牌，较晚返回的失败不能撤销后来换取的令牌。 */
     let token = await requireToken(id, generation);
 
@@ -224,7 +225,7 @@ export function createZentaoCredentialService(options: { settings: SettingReposi
       token = await requireToken(id, generation, token);
       result = await send(instance, token);
     }
-    if ((generations.get(id) ?? 0) !== generation) throw serviceError('ZEUS_ZENTAO_CREDENTIALS_CHANGED', '禅道凭据已变更，请重新读取。', 409);
+    if ((generations.get(id) ?? 0) !== generation) throw serviceError('ASTRA_ZENTAO_CREDENTIALS_CHANGED', '禅道凭据已变更，请重新读取。', 409);
     if (result.status === 401 && tokens.get(id) === token) {
       tokens.delete(id);
       invalidateMyWork(id);
@@ -267,7 +268,7 @@ export function createZentaoCredentialService(options: { settings: SettingReposi
 
   /** REST 读写共用登录，写入成功后立即撤销列表复用。 */
   async function request(id: string, input: { path: string; method?: 'GET' | 'POST' | 'PUT'; body?: Record<string, unknown> }): Promise<ZentaoCredentialResponse> {
-    if (!input.path.startsWith('/') || input.path.includes('://')) throw serviceError('ZEUS_ZENTAO_PATH_INVALID', '禅道接口路径无效。', 400);
+    if (!input.path.startsWith('/') || input.path.includes('://')) throw serviceError('ASTRA_ZENTAO_PATH_INVALID', '禅道接口路径无效。', 400);
     /** 保留远端写入状态，成功后使任务归属和状态的后续读取重新访问禅道。 */
     const result = await withToken(id, async (instance, token) => {
       const controller = new AbortController();
@@ -286,9 +287,9 @@ export function createZentaoCredentialService(options: { settings: SettingReposi
         });
         return { status: response.status, payload: await readResponsePayload(response) };
       } catch (error) {
-        if (error instanceof Error && error.name === 'AbortError') throw serviceError('ZEUS_ZENTAO_TIMEOUT', '连接禅道实例超时，请检查地址与网络。', 504);
+        if (error instanceof Error && error.name === 'AbortError') throw serviceError('ASTRA_ZENTAO_TIMEOUT', '连接禅道实例超时，请检查地址与网络。', 504);
         if (error && typeof error === 'object' && 'statusCode' in error) throw error;
-        throw serviceError('ZEUS_ZENTAO_NETWORK_FAILED', '无法连接禅道实例，请检查地址与网络。', 502);
+        throw serviceError('ASTRA_ZENTAO_NETWORK_FAILED', '无法连接禅道实例，请检查地址与网络。', 502);
       } finally {
         clearTimeout(timer);
       }
@@ -326,9 +327,9 @@ export function createZentaoCredentialService(options: { settings: SettingReposi
         });
         return { status: response.status, payload: await readResponsePayload(response) };
       } catch (error) {
-        if (error instanceof Error && error.name === 'AbortError') throw serviceError('ZEUS_ZENTAO_TIMEOUT', '连接禅道实例超时，请检查地址与网络。', 504);
+        if (error instanceof Error && error.name === 'AbortError') throw serviceError('ASTRA_ZENTAO_TIMEOUT', '连接禅道实例超时，请检查地址与网络。', 504);
         if (error && typeof error === 'object' && 'statusCode' in error) throw error;
-        throw serviceError('ZEUS_ZENTAO_NETWORK_FAILED', '无法连接禅道实例，请检查地址与网络。', 502);
+        throw serviceError('ASTRA_ZENTAO_NETWORK_FAILED', '无法连接禅道实例，请检查地址与网络。', 502);
       } finally {
         clearTimeout(timer);
       }
@@ -372,8 +373,8 @@ export function createZentaoCredentialService(options: { settings: SettingReposi
       return saveInstance(`zentao_instance_${randomUUID().replace(/-/gu, '')}`, input);
     },
     async createWithId(id, input) {
-      if (!/^zentao_instance_[a-zA-Z0-9_-]{8,200}$/u.test(id)) throw serviceError('ZEUS_ZENTAO_INSTANCE_ID_INVALID', '禅道实例身份无效。', 400);
-      if (readStored().some((candidate) => candidate.id === id)) throw serviceError('ZEUS_ZENTAO_INSTANCE_ALREADY_EXISTS', '禅道实例已存在。', 409);
+      if (!/^zentao_instance_[a-zA-Z0-9_-]{8,200}$/u.test(id)) throw serviceError('ASTRA_ZENTAO_INSTANCE_ID_INVALID', '禅道实例身份无效。', 400);
+      if (readStored().some((candidate) => candidate.id === id)) throw serviceError('ASTRA_ZENTAO_INSTANCE_ALREADY_EXISTS', '禅道实例已存在。', 409);
       return saveInstance(id, input);
     },
     async update(id, input) {

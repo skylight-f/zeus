@@ -1,7 +1,7 @@
 import { distributionAppName } from '../../tooling/distribution.js';
 import { MotionPresence } from '../../ui/MotionPresence.js';
 import { isMacOSPlatform, platformShortcutLabel } from '../../platform.js';
-import { temporaryWorkspaceId, normalizeSidebarConversationFilters, sidebarConversationRunStatusGroup, sidebarConversationRunStatusGroups, type SidebarConversationFilters } from '@zeus/shared';
+import { temporaryWorkspaceId, normalizeSidebarConversationFilters, sidebarConversationRunStatusGroup, sidebarConversationRunStatusGroups, type SidebarConversationFilters } from '@astra/shared';
 import { Collapsible } from '../../ui/Collapsible.js';
 import { HugeiconsIcon } from '../../ui/HugeiconsIcon.js';
 import { FileTypeIcon } from '../../code/FileTypeIcon.js';
@@ -36,7 +36,7 @@ import {
 import type { NativeConversationChoice } from '../../session/sessionTypes.js';
 import { type AppLanguage } from './workspaceCopy.js';
 import { Button } from '../../ui/Button.js';
-import { ZeusSelect } from '../../ZeusSelect.js';
+import { AstraSelect } from '../../AstraSelect.js';
 import { ModalPortal } from '../../ui/ModalPortal.js';
 import { formatVisibleApplicationError } from '../../ui/ApplicationErrorDialog.js';
 import { MenuSurface } from '../../ui/MenuSurface.js';
@@ -145,7 +145,7 @@ export function ProjectCreateDialog(props: {
       aria-labelledby="project-create-dialog-title"
       aria-describedby={describedBy}
     >
-      <Form className="project-create-dialog zeus-solid-form-surface" onSubmit={props.onSubmit} data-modal-surface="dialog">
+      <Form className="project-create-dialog astra-solid-form-surface" onSubmit={props.onSubmit} data-modal-surface="dialog">
         <header className="project-create-dialog-header">
           <strong id="project-create-dialog-title">{props.copy.createDialogTitle}</strong>
           <Button unstyled type="button" className="project-create-dialog-close" aria-label={props.copy.createCancel} onClick={props.onClose} disabled={interactionBusy}>
@@ -246,7 +246,7 @@ export function ProjectRenameDialog(props: {
       aria-describedby={describedBy}
     >
       <Form
-        className="project-rename-dialog zeus-solid-form-surface"
+        className="project-rename-dialog astra-solid-form-surface"
         onSubmit={props.onSubmit}
         onKeyDown={(event) => {
           if (event.key !== 'Escape' || props.busy) return;
@@ -399,7 +399,7 @@ export function ProjectWorkspaceNavigation(props: {
                       if (slotProject && slotProject.id !== props.project.id) return props.onSelectProject(slotProject);
                     }}
                   />
-                  <ZeusSelect
+                  <AstraSelect
                     ariaLabel={zh ? `更改第 ${index + 1} 个项目` : `Change project ${index + 1}`}
                     value={slot.projectId || emptyValue}
                     options={[
@@ -456,7 +456,7 @@ export function ProjectWorkspaceNavigation(props: {
               );
             })}
           </nav>
-          <ZeusSelect
+          <AstraSelect
             className="project-workspace-add-project-select"
             ariaLabel={zh ? '打开项目菜单' : 'Open project menu'}
             value={props.project.id}
@@ -863,11 +863,11 @@ export function SidebarNav(props: {
   const hasTrafficLights = isMacOSPlatform();
   /** 会话顶栏用横向安全区安放应用入口，正文从整条顶栏下方开始。 */
   const titlebarProtectedSidebarStyle = {
-    '--zeus-hidden-titlebar-safe-top': props.headerSearch ? 'calc(var(--zeus-session-topbar-height) + 8px)' : hasTrafficLights ? (props.mainLayout === 'upstream' ? '44px' : '20px') : '8px',
-    '--zeus-traffic-light-no-content-zone': hasTrafficLights ? '44px' : '0px',
-    '--zeus-sidebar-brand-inset': hasTrafficLights ? '76px' : '14px',
-    paddingBlockStart: 'var(--zeus-hidden-titlebar-safe-top, 44px)',
-    paddingTop: 'var(--zeus-hidden-titlebar-safe-top, 44px)',
+    '--astra-hidden-titlebar-safe-top': props.headerSearch ? 'calc(var(--astra-session-topbar-height) + 8px)' : hasTrafficLights ? (props.mainLayout === 'upstream' ? '44px' : '20px') : '8px',
+    '--astra-traffic-light-no-content-zone': hasTrafficLights ? '44px' : '0px',
+    '--astra-sidebar-brand-inset': hasTrafficLights ? '76px' : '14px',
+    paddingBlockStart: 'var(--astra-hidden-titlebar-safe-top, 44px)',
+    paddingTop: 'var(--astra-hidden-titlebar-safe-top, 44px)',
   } as CSSProperties;
   /** 品牌和通知在经典布局各页面共用，只有会话页加入搜索。 */
   const brandRow = (
@@ -877,10 +877,10 @@ export function SidebarNav(props: {
       {props.notificationCenter}
     </div>
   );
-  const projectMenuPortalHost = typeof document === 'undefined' ? undefined : (document.querySelector<HTMLElement>('.macos-ai-app.zeus-shell') ?? undefined);
+  const projectMenuPortalHost = typeof document === 'undefined' ? undefined : (document.querySelector<HTMLElement>('.macos-ai-app.astra-shell') ?? undefined);
 
   return (
-    <aside className="zeus-sidebar ai-sidebar project-first-sidebar zeus-titlebar-protected-source-list" aria-label={copy.ariaLabel} style={titlebarProtectedSidebarStyle}>
+    <aside className="astra-sidebar ai-sidebar project-first-sidebar astra-titlebar-protected-source-list" aria-label={copy.ariaLabel} style={titlebarProtectedSidebarStyle}>
       <div className="project-window-control-reserved-space" aria-hidden="true" />
       {props.headerSearch ? brandRow : null}
       {props.mainLayout === 'upstream' ? (
@@ -955,7 +955,7 @@ export function SidebarNav(props: {
         </nav>
       )}
       {/* 项目分组始终保留新建入口，空列表也可直接创建项目。 */}
-      <section className="project-sidebar-list zeus-source-list" role="navigation" data-source-list-keyboard="vertical" aria-label={copy.projectListLabel} onKeyDown={handleSourceListKeyboardNavigation} onScroll={handleSidebarScroll}>
+      <section className="project-sidebar-list astra-source-list" role="navigation" data-source-list-keyboard="vertical" aria-label={copy.projectListLabel} onKeyDown={handleSourceListKeyboardNavigation} onScroll={handleSidebarScroll}>
         {/* 整栏切换分组，筛选和新建作为独立按钮覆盖在右侧。 */}
         <div className="project-quick-actions codex-source-list-quick-actions project-sidebar-group-header">
           <Button
@@ -974,7 +974,7 @@ export function SidebarNav(props: {
           </Button>
           <span className="project-sidebar-heading-actions">
             {showConversationNavigation ? (
-              <ZeusSelect
+              <AstraSelect
                 ariaLabel={copy.filterConversationsByTaskStatus}
                 value={activeStatusFilters[0] ?? statusFilterOptions[0]!.value}
                 selectedValues={activeStatusFilters}
@@ -1091,7 +1091,7 @@ export function SidebarNav(props: {
                   <MenuSurface
                     onClose={() => closeProjectContextMenu()}
                     id={`project-more-menu-${project.id}`}
-                    className="zeus-context-menu project-more-popover"
+                    className="astra-context-menu project-more-popover"
                     aria-label={`${project.name} ${copy.moreProjectActionsPrefix}`}
                     style={{ left: menuPosition.left, top: menuPosition.top }}
                   >
@@ -1173,7 +1173,7 @@ export function SidebarNav(props: {
                     rowProps={{
                       ref: (row) => {
                         /** 菜单关闭后返回整行按钮，继续支持键盘展开与收起。 */
-                        const anchor = row?.querySelector<HTMLButtonElement>('.zeus-source-list-row-main');
+                        const anchor = row?.querySelector<HTMLButtonElement>('.astra-source-list-row-main');
                         if (anchor) projectMenuAnchorRefs.current.set(project.id, anchor);
                         else projectMenuAnchorRefs.current.delete(project.id);
                       },
@@ -1198,7 +1198,7 @@ export function SidebarNav(props: {
                     level="root"
                     surface="fill"
                     expanded={showConversationNavigation ? expanded : undefined}
-                    icon={<HugeiconsIcon name="folder" className="native-folder-icon zeus-avatar-token" />}
+                    icon={<HugeiconsIcon name="folder" className="native-folder-icon astra-avatar-token" />}
                     label={<strong>{projectLabel}</strong>}
                     buttonProps={{
                       type: 'button',
@@ -1337,27 +1337,27 @@ export function AutomaticUpdateIndicatorButton(props: { state: AutomaticUpdateIn
   const label =
     props.state.phase === 'ready'
       ? zh
-        ? `Zeus ${version} 等待重启`
-        : `Zeus ${version} ready to restart`
+        ? `Astra ${version} 等待重启`
+        : `Astra ${version} ready to restart`
       : props.state.phase === 'downloaded'
         ? zh
-          ? `Zeus ${version} 等待手动安装`
-          : `Zeus ${version} ready for manual installation`
+          ? `Astra ${version} 等待手动安装`
+          : `Astra ${version} ready for manual installation`
         : props.state.phase === 'manual'
           ? zh
-            ? `Zeus ${version} · 下载新版`
-            : `Zeus ${version} · Download new version`
+            ? `Astra ${version} · 下载新版`
+            : `Astra ${version} · Download new version`
           : props.state.phase === 'retrying'
             ? zh
-              ? `Zeus ${version} 等待重试`
-              : `Zeus ${version} waiting to retry`
+              ? `Astra ${version} 等待重试`
+              : `Astra ${version} waiting to retry`
             : props.state.phase === 'preparing'
               ? zh
-                ? `正在下载 Zeus ${version}${progress ? ` · ${progress}` : ''}`
-                : `Downloading Zeus ${version}${progress ? ` · ${progress}` : ''}`
+                ? `正在下载 Astra ${version}${progress ? ` · ${progress}` : ''}`
+                : `Downloading Astra ${version}${progress ? ` · ${progress}` : ''}`
               : zh
-                ? `Zeus ${version} 可用`
-                : `Zeus ${version} available`;
+                ? `Astra ${version} 可用`
+                : `Astra ${version} available`;
   const icon =
     props.state.phase === 'ready' || props.state.phase === 'downloaded' ? (
       <CheckCircle aria-hidden="true" weight="fill" />

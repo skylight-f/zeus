@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { ZeusDatabasePort } from './databasePort.js';
+import type { AstraDatabasePort } from './databasePort.js';
 
 export const digitalEmployeeCapabilityMigrationId = '20260829_0002_digital_employee_capability_v2';
 
@@ -7,7 +7,7 @@ export const digitalEmployeeCapabilityMigrationId = '20260829_0002_digital_emplo
  * v2 主入口只写入项目数字员工；旧执行快照与内置模板原样保留。
  * 同时存在 Agent 配置和部署命令的旧员工必须由管理者选择主入口。
  */
-export function migrateDigitalEmployeeCapabilitySchema(db: ZeusDatabasePort): void {
+export function migrateDigitalEmployeeCapabilitySchema(db: AstraDatabasePort): void {
   const checksumSource = 'digital_employees:entrypoint_kind,entrypoint_migration_state,model_policy_json,skill_policy_json,authority_policy_json,command_id:v2';
   const checksum = `sha256:${createHash('sha256').update(checksumSource).digest('hex')}`;
   db.transaction(() => {
@@ -54,7 +54,7 @@ export function migrateDigitalEmployeeCapabilitySchema(db: ZeusDatabasePort): vo
   });
 }
 
-function addColumn(db: ZeusDatabasePort, table: string, column: string, definition: string): void {
+function addColumn(db: AstraDatabasePort, table: string, column: string, definition: string): void {
   const columns = db.select<{ name: string }>(`PRAGMA table_info(${table})`);
   if (!columns.some((candidate) => candidate.name === column)) db.execute(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
 }

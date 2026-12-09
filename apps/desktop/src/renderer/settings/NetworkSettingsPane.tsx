@@ -4,7 +4,7 @@ import { notifyMainAppShellSettingsChanged } from '../appShellBridge.js';
 import { Button } from '../ui/Button.js';
 import { NetworkProxySettingsFields } from './NetworkProxySettingsFields.js';
 import { SettingsSaveStatus } from './useSettingsAutosave.js';
-import type { NetworkProxySettings } from '@zeus/shared';
+import type { NetworkProxySettings } from '@astra/shared';
 
 /** 网络页只依赖代理保存与两类现有模型连接诊断。 */
 type NetworkSettingsClient = Pick<DashboardClient, 'loadModelConnections' | 'diagnoseModelConnection' | 'diagnoseCodexConnection'> & {
@@ -97,7 +97,7 @@ export function NetworkSettingsPane(props: {
         if (!sameNetworkProxy(applied, networkProxy)) {
           /** 只提交本页拥有的字段，避免覆盖其他设置。 */
           const saved = await props.client.settings.saveAppShellSettings({ networkProxy });
-          await notifyMainAppShellSettingsChanged({ zeus: window.zeus, settings: saved });
+          await notifyMainAppShellSettingsChanged({ astra: window.astra, settings: saved });
           applied = await props.client.settings.loadActiveNetworkProxy();
         }
         if (!sameNetworkProxy(applied, networkProxy)) throw new Error(zh ? '代理配置尚未生效，请重试。' : 'Proxy settings have not been applied. Please retry.');

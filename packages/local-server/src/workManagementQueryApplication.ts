@@ -1,6 +1,6 @@
-import { isTaskDeadlineFilter, type TaskDeadlineFilter } from '@zeus/shared';
-import type { TaskStatus } from '@zeus/shared';
-import type { ProjectRepository, TaskBoardRepository, TaskEventRepository, TaskManagementStatus, TaskRepository, TaskTemplateRepository, ZeusTaskRecord } from '@zeus/storage';
+import { isTaskDeadlineFilter, type TaskDeadlineFilter } from '@astra/shared';
+import type { TaskStatus } from '@astra/shared';
+import type { ProjectRepository, TaskBoardRepository, TaskEventRepository, TaskManagementStatus, TaskRepository, TaskTemplateRepository, AstraTaskRecord } from '@astra/storage';
 
 export interface ListWorkManagementTasksQuery {
   /** 服务端在返回列表前执行时间条件。 */
@@ -28,14 +28,14 @@ interface WorkManagementQueryPorts {
 export class WorkManagementQueryApplication {
   constructor(private readonly ports: WorkManagementQueryPorts) {}
 
-  readTask(taskId: string): ZeusTaskRecord {
+  readTask(taskId: string): AstraTaskRecord {
     const task = this.ports.tasks.getById(taskId, { includeNote: true });
-    if (!task) throw queryError('ZEUS_TASK_NOT_FOUND', 'Task not found', 404);
+    if (!task) throw queryError('ASTRA_TASK_NOT_FOUND', 'Task not found', 404);
     return task;
   }
 
   readTaskBoard(projectId: string): ReturnType<TaskBoardRepository['getSnapshot']> {
-    if (!this.ports.projects.getById(projectId)) throw queryError('ZEUS_PROJECT_NOT_FOUND', 'Project not found', 404);
+    if (!this.ports.projects.getById(projectId)) throw queryError('ASTRA_PROJECT_NOT_FOUND', 'Project not found', 404);
     return this.ports.taskBoards.getSnapshot(projectId);
   }
 
@@ -44,10 +44,10 @@ export class WorkManagementQueryApplication {
     return this.ports.taskEvents.listByTask(taskId);
   }
 
-  listTasks(query: ListWorkManagementTasksQuery): ZeusTaskRecord[] {
+  listTasks(query: ListWorkManagementTasksQuery): AstraTaskRecord[] {
     const projectId = query.projectId;
-    if (!projectId) throw queryError('ZEUS_PROJECT_REQUIRED', 'projectId is required', 400);
-    if (query.deadlineFilter !== undefined && !isTaskDeadlineFilter(query.deadlineFilter)) throw queryError('ZEUS_TASK_DEADLINE_FILTER_INVALID', '截止时间筛选无效。', 400);
+    if (!projectId) throw queryError('ASTRA_PROJECT_REQUIRED', 'projectId is required', 400);
+    if (query.deadlineFilter !== undefined && !isTaskDeadlineFilter(query.deadlineFilter)) throw queryError('ASTRA_TASK_DEADLINE_FILTER_INVALID', '截止时间筛选无效。', 400);
     return this.ports.tasks.listByProject(projectId, {
       deadlineFilter: query.deadlineFilter,
       terminalStatuses: this.ports.terminalStatuses?.(projectId),
@@ -70,8 +70,8 @@ export class WorkManagementQueryApplication {
       (query.cursor !== undefined && typeof query.cursor !== 'string') ||
       (query.query !== undefined && (typeof query.query !== 'string' || query.query.length > 2000))
     )
-      throw queryError('ZEUS_TASK_SUMMARY_QUERY_INVALID', '任务摘要查询无效。', 400);
-    if (!this.ports.projects.getById(query.projectId)) throw queryError('ZEUS_PROJECT_NOT_FOUND', 'Project not found', 404);
+      throw queryError('ASTRA_TASK_SUMMARY_QUERY_INVALID', '任务摘要查询无效。', 400);
+    if (!this.ports.projects.getById(query.projectId)) throw queryError('ASTRA_PROJECT_NOT_FOUND', 'Project not found', 404);
     return this.ports.tasks.listSummaryPage(query.projectId, {
       cursor: query.cursor,
       query: query.query,
@@ -81,8 +81,8 @@ export class WorkManagementQueryApplication {
     });
   }
 
-  listArchivedTasks(projectId?: string): ZeusTaskRecord[] {
-    if (!projectId) throw queryError('ZEUS_PROJECT_REQUIRED', 'projectId is required', 400);
+  listArchivedTasks(projectId?: string): AstraTaskRecord[] {
+    if (!projectId) throw queryError('ASTRA_PROJECT_REQUIRED', 'projectId is required', 400);
     return this.ports.tasks.listArchivedByProject(projectId);
   }
 

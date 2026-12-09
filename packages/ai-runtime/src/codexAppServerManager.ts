@@ -1,4 +1,4 @@
-import { assertContextCapacity, redactUserFacingErrorDetails } from '@zeus/shared';
+import { assertContextCapacity, redactUserFacingErrorDetails } from '@astra/shared';
 import { spawnManagedProcess } from './managedProcess.js';
 import { codexInstallationCommand } from './codexInstallation.js';
 import { createHash, randomUUID } from 'node:crypto';
@@ -9,7 +9,7 @@ import { Duplex } from 'node:stream';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { isAbsolute } from 'node:path';
 import { type RawData, WebSocket } from 'ws';
-import type { CodexBootstrapAdditionalContext } from '@zeus/shared';
+import type { CodexBootstrapAdditionalContext } from '@astra/shared';
 import {
   CodexJsonLineDecoder,
   codexMaximumFrameBytes,
@@ -212,7 +212,7 @@ export interface CodexDynamicToolNamespaceSpec {
 export type CodexDynamicToolSpec = CodexDynamicToolFunctionSpec | CodexDynamicToolNamespaceSpec;
 
 export interface CodexPerformanceTraceContext {
-  /** Zeus 内部短期性能身份；不序列化到 Codex app-server params。 */
+  /** Astra 内部短期性能身份；不序列化到 Codex app-server params。 */
   traceIdentity?: string | null;
 }
 
@@ -355,13 +355,13 @@ export async function readCodexTurnItems(provider: Pick<CodexAppServerManager, '
     /** 每页只读取 32 条完整内容，避免把大量轮次正文塞入一个帧。 */
     const page = await provider.listThreadItems({ ...input, cursor, limit: 32, sortDirection: 'asc' });
     for (const entry of page.data) {
-      if (entry.turnId !== input.turnId || typeof entry.item.id !== 'string' || !entry.item.id || seenItems.has(entry.item.id)) throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex 内容分页出现不匹配或重复的条目身份。');
+      if (entry.turnId !== input.turnId || typeof entry.item.id !== 'string' || !entry.item.id || seenItems.has(entry.item.id)) throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex 内容分页出现不匹配或重复的条目身份。');
       seenItems.add(entry.item.id);
       items.push(entry.item);
     }
     cursor = page.nextCursor;
     if (cursor) {
-      if (seenCursors.has(cursor)) throw managerError('ZEUS_NATIVE_SYNC_CURSOR_INVALID', 'Codex 内容分页重复返回同一游标。');
+      if (seenCursors.has(cursor)) throw managerError('ASTRA_NATIVE_SYNC_CURSOR_INVALID', 'Codex 内容分页重复返回同一游标。');
       seenCursors.add(cursor);
     }
   } while (cursor);
@@ -722,11 +722,11 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
   const requestTimeoutMs = options.requestTimeoutMs ?? 30_000;
   const eventReplayLimit = options.eventReplayLimit ?? 1_024;
   const shutdownTimeoutMs = Math.max(0, options.shutdownTimeoutMs ?? 5_000);
-  const accountFingerprintSalt = options.accountFingerprintSalt?.trim() || 'zeus-local-account-scope';
+  const accountFingerprintSalt = options.accountFingerprintSalt?.trim() || 'astra-local-account-scope';
   const runtimeEnvironment = { ...options.runtimeEnvironment };
   const codexHome = options.codexHome?.trim() || null;
   const providerVersionFallback = normalizeProviderVersion(options.providerVersionFallback);
-  if (codexHome !== null && !isAbsolute(codexHome)) throw managerError('ZEUS_CODEX_HOME_INVALID', 'Codex home must be an absolute path.');
+  if (codexHome !== null && !isAbsolute(codexHome)) throw managerError('ASTRA_CODEX_HOME_INVALID', 'Codex home must be an absolute path.');
   const listeners = new Set<(event: CodexAppServerEvent) => void | Promise<void>>();
   const externalAgentImportListeners = new Set<(event: ExternalAgentImportEvent) => void>();
   const rpcRetryListeners = new Set<(event: CodexRpcRetryProgress) => void>();
@@ -789,7 +789,7 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
   }
 
   function currentGenerationId(): string {
-    if (state.type === 'idle' || state.type === 'closed') throw managerError('ZEUS_CODEX_NOT_READY', 'Codex app-server is not ready.');
+    if (state.type === 'idle' || state.type === 'closed') throw managerError('ASTRA_CODEX_NOT_READY', 'Codex app-server is not ready.');
     return state.generationId;
   }
 
@@ -797,7 +797,7 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
   async function start(command: string, requireFreshModels = false, retryProxyHandoff = false): Promise<CodexCapabilitiesSnapshot> {
     /** 上层已解析时直接复用；独立调用只在启动时读取终端目录。 */
     const searchPath = runtimeEnvironment.PATH ?? (await resolveCliSearchPath());
-    if (preparingForShutdown || state.type === 'closed') throw managerError('ZEUS_CODEX_CLOSED', 'Codex app-server manager is closing.');
+    if (preparingForShutdown || state.type === 'closed') throw managerError('ASTRA_CODEX_CLOSED', 'Codex app-server manager is closing.');
     const generationId = makeGenerationId();
     modelAccountRevision += 1;
     modelRefreshInFlight = null;
@@ -818,7 +818,7 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
       ...runtimeEnvironment,
       PATH: expandCliSearchPath(searchPath),
       ...(codexHome === null ? {} : { CODEX_HOME: codexHome }),
-      ...(externalAgentHome === null ? {} : { ZEUS_CODEX_EXTERNAL_AGENT_HOME: externalAgentHome }),
+      ...(externalAgentHome === null ? {} : { ASTRA_CODEX_EXTERNAL_AGENT_HOME: externalAgentHome }),
     };
     // `-c/--config` 是 Codex 根命令参数，必须位于 app-server 子命令之前。
     const remote = remoteControlTransport ? spawnRemoteControlCodexAppServer(command, { env }, retryProxyHandoff, options.ensureRemoteControlDaemon) : null;
@@ -837,7 +837,7 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
             requestMethods: [...new Set([...pendingRequests.values()].filter((request) => request.generationId === generationId).map((request) => request.method))].slice(0, 16).join(', '),
           };
           // 坏回包无法可靠关联请求；结束本连接的全部待定等待，写入结果仍由上层核对，不能自动重发。
-          rejectGeneration(generationId, Object.assign(managerError('ZEUS_CODEX_RPC_PROTOCOL_ERROR', 'Codex 响应无法读取，已结束待定请求；已发出的操作需要核对结果。'), { protocolError: frame.error, details }));
+          rejectGeneration(generationId, Object.assign(managerError('ASTRA_CODEX_RPC_PROTOCOL_ERROR', 'Codex 响应无法读取，已结束待定请求；已发出的操作需要核对结果。'), { protocolError: frame.error, details }));
           emitEvent(generationId, 'transport/protocol_error', { ...frame.error, ...details });
         } else {
           handleWireMessage(generationId, frame.message);
@@ -866,14 +866,14 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
     });
     spawned.on('exit', (code, signal) => {
       markProcessExited(spawned);
-      handleProcessExit(spawned, generationId, managerError('ZEUS_CODEX_GENERATION_EXITED', `Codex app-server generation exited (${String(code ?? signal ?? 'unknown')}).`));
+      handleProcessExit(spawned, generationId, managerError('ASTRA_CODEX_GENERATION_EXITED', `Codex app-server generation exited (${String(code ?? signal ?? 'unknown')}).`));
     });
 
     const handshake = (async () => {
       /** 守护进程交接有自己的时限，initialize 从接入新控制端点开始计时。 */
       if (remote) await remote.bootstrap;
       const initializeResponse = await rpc(generationId, 'initialize', {
-        clientInfo: { name: 'zeus', title: 'Zeus', version: '0.1.0' },
+        clientInfo: { name: 'astra', title: 'Astra', version: '0.1.0' },
         capabilities: { experimentalApi: true, requestAttestation: false },
       });
       write({ method: 'initialized' });
@@ -910,7 +910,7 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
         },
         goals,
       };
-      if (child !== spawned) throw managerError('ZEUS_CODEX_GENERATION_EXITED', 'Codex app-server generation changed during initialization.');
+      if (child !== spawned) throw managerError('ASTRA_CODEX_GENERATION_EXITED', 'Codex app-server generation changed during initialization.');
       state = { type: 'ready', generationId, capabilities };
       restartAttempt = 0;
       return capabilities;
@@ -921,11 +921,11 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
         spawned.kill('SIGTERM');
       }
       /** 启动未知必须保持原诊断，不能改写为依赖缺失或建议重新安装。 */
-      if ('code' in failure && failure.code === 'ZEUS_CODEX_REMOTE_CONTROL_BOOTSTRAP_FAILED') throw failure;
-      const unavailableReason = remoteControlTransport ? `Zeus 无法启动会话远程接管所需的 Codex Remote Control（${command}）：${failure.message}` : `Zeus 管理的 Codex 无法启动兼容的 app-server（${command}）：${failure.message}`;
+      if ('code' in failure && failure.code === 'ASTRA_CODEX_REMOTE_CONTROL_BOOTSTRAP_FAILED') throw failure;
+      const unavailableReason = remoteControlTransport ? `Astra 无法启动会话远程接管所需的 Codex Remote Control（${command}）：${failure.message}` : `Astra 管理的 Codex 无法启动兼容的 app-server（${command}）：${failure.message}`;
       const recoveryGuidance = codexRuntimeRecoveryGuidance(env);
-      if (failure.message.startsWith('ZEUS_CODEX_MODEL_') || ('code' in failure && typeof failure.code === 'string' && failure.code.startsWith('ZEUS_CODEX_MODEL_'))) throw failure;
-      throw managerError('ZEUS_CODEX_DEPENDENCY_UNAVAILABLE', `${unavailableReason}。${recoveryGuidance}`);
+      if (failure.message.startsWith('ASTRA_CODEX_MODEL_') || ('code' in failure && typeof failure.code === 'string' && failure.code.startsWith('ASTRA_CODEX_MODEL_'))) throw failure;
+      throw managerError('ASTRA_CODEX_DEPENDENCY_UNAVAILABLE', `${unavailableReason}。${recoveryGuidance}`);
     });
   }
 
@@ -945,17 +945,17 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
       /** 每页使用相同的可见模型范围。 */
       const response = asRecord(await retryableReadRpc(generationId, 'model/list', { limit: 100, includeHidden: false, ...(cursor ? { cursor } : {}) }));
       for (const model of parseModels(response)) {
-        if (!model.model.trim() || !model.id.trim() || identifiers.has(model.model) || displayIdentifiers.has(model.id)) throw managerError('ZEUS_CODEX_MODEL_SYNC_FAILED', '模型目录分页包含空白或重复条目，未更新列表。');
+        if (!model.model.trim() || !model.id.trim() || identifiers.has(model.model) || displayIdentifiers.has(model.id)) throw managerError('ASTRA_CODEX_MODEL_SYNC_FAILED', '模型目录分页包含空白或重复条目，未更新列表。');
         identifiers.add(model.model);
         displayIdentifiers.add(model.id);
         models.push(model);
       }
       if (response.nextCursor === null || response.nextCursor === undefined) return models;
-      if (typeof response.nextCursor !== 'string' || !response.nextCursor || cursors.has(response.nextCursor)) throw managerError('ZEUS_CODEX_MODEL_SYNC_FAILED', '模型目录分页游标无效，未更新列表。');
+      if (typeof response.nextCursor !== 'string' || !response.nextCursor || cursors.has(response.nextCursor)) throw managerError('ASTRA_CODEX_MODEL_SYNC_FAILED', '模型目录分页游标无效，未更新列表。');
       cursor = response.nextCursor;
       cursors.add(cursor);
     }
-    throw managerError('ZEUS_CODEX_MODEL_SYNC_FAILED', '模型目录超出有界读取范围，未更新列表。');
+    throw managerError('ASTRA_CODEX_MODEL_SYNC_FAILED', '模型目录超出有界读取范围，未更新列表。');
   }
 
   /** 速度选择和派发共用当前连接的模型目录与 Codex 功能开关。 */
@@ -986,7 +986,7 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
     /** 此处只观察官方缓存，不删除、修改或复制它。 */
     const cache = readCodexModelCatalogCache(codexHome, providerVersion);
     if (!cache || cache.fetchedAtMs < minimumFetchedAt || models.length !== cache.visibleModels.size || models.some((model) => !cache.visibleModels.has(model.model))) {
-      throw managerError('ZEUS_CODEX_MODEL_SYNC_FAILED', '账号已登录，但尚未确认订阅模型目录同步成功。请检查网络及模型来源配置后重试。');
+      throw managerError('ASTRA_CODEX_MODEL_SYNC_FAILED', '账号已登录，但尚未确认订阅模型目录同步成功。请检查网络及模型来源配置后重试。');
     }
   }
 
@@ -1001,14 +1001,14 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
     do {
       accountRevision = modelAccountRevision;
       account = parseAccountSnapshot(await retryableReadRpc(generationId, 'account/read', { refreshToken: false }), generationId, accountFingerprintSalt);
-      if (Date.now() >= accountDeadline && modelAccountRevision !== accountRevision) throw managerError('ZEUS_CODEX_MODEL_SYNC_FAILED', '账号状态持续变化，无法确认订阅模型目录。');
+      if (Date.now() >= accountDeadline && modelAccountRevision !== accountRevision) throw managerError('ASTRA_CODEX_MODEL_SYNC_FAILED', '账号状态持续变化，无法确认订阅模型目录。');
     } while (modelAccountRevision !== accountRevision);
-    if (!account.signedIn || account.accountType !== 'chatgpt') throw managerError('ZEUS_CODEX_MODEL_SYNC_FAILED', '当前连接尚未确认订阅账号，无法同步订阅模型。');
+    if (!account.signedIn || account.accountType !== 'chatgpt') throw managerError('ASTRA_CODEX_MODEL_SYNC_FAILED', '当前连接尚未确认订阅账号，无法同步订阅模型。');
     /** 显式固定目录不会访问远端，必须给出可操作的原因。 */
     const configResponse = asRecord(await retryableReadRpc(generationId, 'config/read', { includeLayers: false }));
     const config = asRecord(configResponse.config);
     if (typeof config.model_catalog_json === 'string' && config.model_catalog_json.trim()) {
-      throw managerError('ZEUS_CODEX_MODEL_CATALOG_FIXED', '账号已登录，但配置指定了固定的本地模型目录。取消 model_catalog_json 配置后再同步订阅模型。');
+      throw managerError('ASTRA_CODEX_MODEL_CATALOG_FIXED', '账号已登录，但配置指定了固定的本地模型目录。取消 model_catalog_json 配置后再同步订阅模型。');
     }
     if (remoteControlTransport) {
       // 远程接管复用常驻进程，不会因重连触发启动预取；独立短连接负责这次目录同步。
@@ -1023,14 +1023,14 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
     const deadline = Date.now() + MODEL_CATALOG_SYNC_TIMEOUT_MS;
     /** 等待期间持续核对连接所有权；同一账号的重复通知只更新修订，不误报失败。 */
     while (Date.now() < deadline) {
-      if (preparingForShutdown || generationId !== currentGenerationId()) throw managerError('ZEUS_CODEX_MODEL_SYNC_FAILED', '目录同步期间连接已改变，请重试。');
+      if (preparingForShutdown || generationId !== currentGenerationId()) throw managerError('ASTRA_CODEX_MODEL_SYNC_FAILED', '目录同步期间连接已改变，请重试。');
       if (modelAccountRevision !== accountRevision) {
         /** 账号通知本身不代表换号；重新读取并比较脱敏身份后继续等待。 */
         const revisedAt = modelAccountRevision;
         const revisedAccount = parseAccountSnapshot(await retryableReadRpc(generationId, 'account/read', { refreshToken: false }), generationId, accountFingerprintSalt);
         if (modelAccountRevision !== revisedAt) continue;
         if (!revisedAccount.signedIn || revisedAccount.accountType !== 'chatgpt' || revisedAccount.accountScopeId !== account.accountScopeId) {
-          throw managerError('ZEUS_CODEX_MODEL_SYNC_FAILED', '目录同步期间账号已改变，请重试。');
+          throw managerError('ASTRA_CODEX_MODEL_SYNC_FAILED', '目录同步期间账号已改变，请重试。');
         }
         accountRevision = revisedAt;
       }
@@ -1038,7 +1038,7 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
       if (cache && cache.fetchedAtMs >= freshSince && modelAccountRevision === accountRevision) return;
       await waitFor(100);
     }
-    throw managerError('ZEUS_CODEX_MODEL_SYNC_FAILED', '账号已登录，但本次模型目录更新超时；旧目录未被当作同步成功。');
+    throw managerError('ASTRA_CODEX_MODEL_SYNC_FAILED', '账号已登录，但本次模型目录更新超时；旧目录未被当作同步成功。');
   }
 
   /** 合并同代际刷新并整体替换目录，发送中的调用仍持有原有快照。 */
@@ -1054,11 +1054,11 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
       const checkedAt = now();
       const modelBudgets = await resolveModelBudgetSnapshotAfterBoundedRetry({ codexHome, generationId: capabilities.generationId, initializedAt: checkedAt, providerVersion: capabilities.providerVersion, models });
       if (preparingForShutdown || state.type !== 'ready' || state.generationId !== capabilities.generationId || modelAccountRevision !== accountRevision)
-        throw managerError('ZEUS_CODEX_STALE_GENERATION', '模型刷新结果所属的连接或账号已改变。');
+        throw managerError('ASTRA_CODEX_STALE_GENERATION', '模型刷新结果所属的连接或账号已改变。');
       const updated = { ...state.capabilities, models, supportedModels: models.map((model) => model.model), modelBudgets };
       state = { type: 'ready', generationId: capabilities.generationId, capabilities: updated };
       lastModelSyncError = null;
-      emitEvent(capabilities.generationId, 'zeus/models/updated', { checkedAt, modelCount: models.length });
+      emitEvent(capabilities.generationId, 'astra/models/updated', { checkedAt, modelCount: models.length });
       return updated;
     })();
     modelRefreshInFlight = request;
@@ -1072,7 +1072,7 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
         const message = summarizeStderr(asError(error).message);
         if (message === lastModelSyncError) return;
         lastModelSyncError = message;
-        emitEvent(state.generationId, 'zeus/models/sync_failed', { message });
+        emitEvent(state.generationId, 'astra/models/sync_failed', { message });
       },
     );
     return request;
@@ -1113,7 +1113,7 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
     }
     if (preparingForShutdown || state.type === 'closed') return;
     /** 启动错误交还本次调用，后续显式连接重新取结果；生命周期命令不在这里自动重放。 */
-    if ('code' in error && error.code === 'ZEUS_CODEX_REMOTE_CONTROL_BOOTSTRAP_FAILED') {
+    if ('code' in error && error.code === 'ASTRA_CODEX_REMOTE_CONTROL_BOOTSTRAP_FAILED') {
       state = { type: 'idle' };
       readyPromise = null;
       return;
@@ -1132,7 +1132,7 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
         restartTimer = null;
         rejectScheduledRestart = null;
         if (preparingForShutdown || state.type === 'closed' || commandPath === null) {
-          reject(managerError('ZEUS_CODEX_CLOSED', 'Codex app-server manager is closing.'));
+          reject(managerError('ASTRA_CODEX_CLOSED', 'Codex app-server manager is closing.'));
           return;
         }
         start(commandPath).then(resolve, reject);
@@ -1142,7 +1142,7 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
   }
 
   function write(message: unknown, completed?: (error?: Error) => void, beforeWrite?: () => void): void {
-    if (child === null) throw managerError('ZEUS_CODEX_NOT_READY', 'Codex app-server process is unavailable.');
+    if (child === null) throw managerError('ASTRA_CODEX_NOT_READY', 'Codex app-server process is unavailable.');
     /** 序列化失败时没有可发送的帧，不能提前记录外发。 */
     const frame = `${JSON.stringify(message)}\n`;
     beforeWrite?.();
@@ -1164,9 +1164,9 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
       signal?: AbortSignal;
     } = {},
   ): Promise<unknown> {
-    if (preparingForShutdown || state.type === 'closed') return Promise.reject(managerError('ZEUS_CODEX_CLOSED', 'Codex app-server manager is closing.'));
-    if (generationId !== currentGenerationId()) return Promise.reject(managerError('ZEUS_CODEX_STALE_GENERATION', 'Codex app-server generation is stale.'));
-    if (input.signal?.aborted) return Promise.reject(managerError('ZEUS_CODEX_RPC_ABORTED', `Codex app-server request was cancelled: ${method}`));
+    if (preparingForShutdown || state.type === 'closed') return Promise.reject(managerError('ASTRA_CODEX_CLOSED', 'Codex app-server manager is closing.'));
+    if (generationId !== currentGenerationId()) return Promise.reject(managerError('ASTRA_CODEX_STALE_GENERATION', 'Codex app-server generation is stale.'));
+    if (input.signal?.aborted) return Promise.reject(managerError('ASTRA_CODEX_RPC_ABORTED', `Codex app-server request was cancelled: ${method}`));
     const id = `${generationId}:${++requestSequence}`;
     return new Promise((resolve, reject) => {
       // 官方 stdio 协议把 RPC 回包与过程通知复用在同一条 JSONL stdout 上。
@@ -1183,7 +1183,7 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
         if (pending.timeout) clearTimeout(pending.timeout);
         pendingRequests.delete(key);
         if (method === 'thread/sample') void rpc(generationId, 'thread/sample/cancel', { requestId: id }).catch(() => {});
-        pending.reject(managerError('ZEUS_CODEX_RPC_ABORTED', `Codex app-server request was cancelled: ${method}`));
+        pending.reject(managerError('ASTRA_CODEX_RPC_ABORTED', `Codex app-server request was cancelled: ${method}`));
       };
       /** null 只供无法安全按时限判错的 RPC 使用；其余请求保留原有超时。 */
       const timeout =
@@ -1194,7 +1194,7 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
                 const pending = pendingRequests.get(key);
                 pendingRequests.delete(key);
                 if (pending && method === 'thread/sample') void rpc(generationId, 'thread/sample/cancel', { requestId: id }).catch(() => {});
-                if (pending) pending.reject(managerError('ZEUS_CODEX_RPC_TIMEOUT', `Codex app-server request timed out: ${method}`));
+                if (pending) pending.reject(managerError('ASTRA_CODEX_RPC_TIMEOUT', `Codex app-server request timed out: ${method}`));
               },
               Math.max(1, input.timeoutMs ?? requestTimeoutMs),
             );
@@ -1242,7 +1242,7 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
 
   async function retryableReadRpc(generationId: string, method: string, params: unknown, input: { traceIdentity?: string | null; timeoutMs?: number } = {}): Promise<unknown> {
     const approved = SAFE_READ_RPC_METHODS.has(method) && (method !== 'account/read' || (isRecord(params) && params.refreshToken !== true));
-    if (!approved) throw managerError('ZEUS_CODEX_RPC_RETRY_METHOD_UNSAFE', `Codex RPC is not approved for automatic retry: ${method}`);
+    if (!approved) throw managerError('ASTRA_CODEX_RPC_RETRY_METHOD_UNSAFE', `Codex RPC is not approved for automatic retry: ${method}`);
     const deadline = Date.now() + SAFE_READ_RPC_DEADLINE_MS;
     let lastTimeout: unknown;
     for (let attempt = 0; attempt <= SAFE_READ_RPC_MAX_RETRIES; attempt += 1) {
@@ -1527,14 +1527,14 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
   async function awaitCapabilities(): Promise<CodexCapabilitiesSnapshot> {
     if (state.type === 'ready') return state.capabilities;
     if (readyPromise) return readyPromise;
-    throw managerError('ZEUS_CODEX_NOT_READY', 'Call ensureReady before using Codex app-server.');
+    throw managerError('ASTRA_CODEX_NOT_READY', 'Call ensureReady before using Codex app-server.');
   }
 
   function requireModel(capabilities: CodexCapabilitiesSnapshot, modelName: string): CodexModelCapability {
     const model = capabilities.models.find((candidate) => candidate.model === modelName || candidate.id === modelName);
     if (!model) {
       throw Object.assign(new Error(`Configured Codex model is unavailable: ${modelName}`), {
-        code: 'ZEUS_CODEX_MODEL_UNAVAILABLE',
+        code: 'ASTRA_CODEX_MODEL_UNAVAILABLE',
         supportedModels: [...capabilities.supportedModels],
       });
     }
@@ -1549,7 +1549,7 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
     const collaborationEffort = collaborationMode.settings.reasoning_effort;
     if (collaborationEffort === null || collaborationModel.supportedReasoningEfforts.includes(collaborationEffort)) return;
     throw Object.assign(new Error(`Configured Codex effort is unavailable: ${collaborationEffort}`), {
-      code: 'ZEUS_CODEX_EFFORT_UNAVAILABLE',
+      code: 'ASTRA_CODEX_EFFORT_UNAVAILABLE',
       supportedEfforts: [...collaborationModel.supportedReasoningEfforts],
     });
   }
@@ -1557,20 +1557,20 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
   return {
     refreshModels,
     ensureReady(input) {
-      if (state.type === 'closed' || preparingForShutdown) return Promise.reject(managerError('ZEUS_CODEX_CLOSED', 'Codex app-server manager is closing.'));
+      if (state.type === 'closed' || preparingForShutdown) return Promise.reject(managerError('ASTRA_CODEX_CLOSED', 'Codex app-server manager is closing.'));
       if (commandPath !== null && commandPath !== input.commandPath) {
-        return Promise.reject(managerError('ZEUS_CODEX_COMMAND_PATH_CHANGED', 'Codex command path cannot change while the manager is active.'));
+        return Promise.reject(managerError('ASTRA_CODEX_COMMAND_PATH_CHANGED', 'Codex command path cannot change while the manager is active.'));
       }
       const requestedExternalAgentHome = input.externalAgentHome ?? null;
       if (requestedExternalAgentHome !== null && !isAbsolute(requestedExternalAgentHome)) {
-        return Promise.reject(managerError('ZEUS_CODEX_EXTERNAL_AGENT_HOME_INVALID', 'Codex external-agent home must be an absolute path.'));
+        return Promise.reject(managerError('ASTRA_CODEX_EXTERNAL_AGENT_HOME_INVALID', 'Codex external-agent home must be an absolute path.'));
       }
       if (commandPath !== null && externalAgentHome !== requestedExternalAgentHome) {
-        return Promise.reject(managerError('ZEUS_CODEX_EXTERNAL_AGENT_HOME_CHANGED', 'Codex external-agent home cannot change while the manager is active.'));
+        return Promise.reject(managerError('ASTRA_CODEX_EXTERNAL_AGENT_HOME_CHANGED', 'Codex external-agent home cannot change while the manager is active.'));
       }
       const requestedRemoteControlTransport = input.remoteControl === true;
       if (commandPath !== null && remoteControlTransport !== requestedRemoteControlTransport) {
-        return Promise.reject(managerError('ZEUS_CODEX_REMOTE_CONTROL_TRANSPORT_CHANGED', 'Codex remote-control transport cannot change while the manager is active.'));
+        return Promise.reject(managerError('ASTRA_CODEX_REMOTE_CONTROL_TRANSPORT_CHANGED', 'Codex remote-control transport cannot change while the manager is active.'));
       }
       commandPath = input.commandPath;
       externalAgentHome = requestedExternalAgentHome;
@@ -1599,7 +1599,7 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
       // 目录展示只观察同代缓存，不能在世代切换时等待握手或访问远端。
       if (input.cachedOnly === true) {
         if (state.type === 'ready' && lastAccountSnapshot?.value.generationId === state.generationId) return lastAccountSnapshot.value;
-        throw managerError('ZEUS_CODEX_ACCOUNT_SNAPSHOT_UNAVAILABLE', '当前 app-server 世代还没有可复用的账号快照。');
+        throw managerError('ASTRA_CODEX_ACCOUNT_SNAPSHOT_UNAVAILABLE', '当前 app-server 世代还没有可复用的账号快照。');
       }
       const capabilities = await awaitCapabilities();
       /** 读取回执必须仍属于同一登录状态。 */
@@ -1629,7 +1629,7 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
             if (refreshToken) break;
             revision = modelAccountRevision;
           }
-          throw managerError('ZEUS_CODEX_ACCOUNT_CHANGED', '账户状态已变化，请重新检查。');
+          throw managerError('ASTRA_CODEX_ACCOUNT_CHANGED', '账户状态已变化，请重新检查。');
         })();
         accountReadInFlight.set(flightKey, request);
         const clearFlight = () => {
@@ -1655,7 +1655,7 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
       if (existing) return existing;
       const request: Promise<CodexAccountRateLimitsSnapshot> = (async () => {
         const snapshot = parseAccountRateLimitsSnapshot(await retryableReadRpc(capabilities.generationId, 'account/rateLimits/read', {}, { timeoutMs: Math.min(requestTimeoutMs, 8_000) }), capabilities.generationId);
-        if (accountRevision !== modelAccountRevision) throw managerError('ZEUS_CODEX_ACCOUNT_CHANGED', '账户状态已变化，请重新检查。');
+        if (accountRevision !== modelAccountRevision) throw managerError('ASTRA_CODEX_ACCOUNT_CHANGED', '账户状态已变化，请重新检查。');
         lastAccountRateLimitsSnapshot = { value: snapshot, cachedAt: Date.now() };
         return snapshot;
       })().finally(() => {
@@ -1674,7 +1674,7 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
       if (existing) return existing;
       const request: Promise<CodexAccountUsageSnapshot> = (async () => {
         const snapshot = parseAccountUsageSnapshot(await retryableReadRpc(capabilities.generationId, 'account/usage/read', {}, { timeoutMs: Math.min(requestTimeoutMs, 8_000) }), capabilities.generationId);
-        if (accountRevision !== modelAccountRevision) throw managerError('ZEUS_CODEX_ACCOUNT_CHANGED', '账户状态已变化，请重新检查。');
+        if (accountRevision !== modelAccountRevision) throw managerError('ASTRA_CODEX_ACCOUNT_CHANGED', '账户状态已变化，请重新检查。');
         lastAccountUsageSnapshot = { value: snapshot, cachedAt: Date.now() };
         return snapshot;
       })().finally(() => {
@@ -1691,7 +1691,7 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
       const login = parseChatGptLogin(
         await rpc(capabilities.generationId, 'account/login/start', {
           type: 'chatgpt',
-          // Zeus 自己轮询权威登录状态并回到原窗口；不让托管成功页把本次流程收口到 ChatGPT。
+          // Astra 自己轮询权威登录状态并回到原窗口；不让托管成功页把本次流程收口到 ChatGPT。
           useHostedLoginSuccessPage: false,
           appBrand: 'chatgpt',
         }),
@@ -1707,13 +1707,13 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
       /** 未记录或已过期的编号不能伪装成待完成登录。 */
       const status = chatGptLoginStatuses.get(input.loginId);
       if (capabilities.generationId !== input.generationId || status?.generationId !== input.generationId) {
-        throw managerError('ZEUS_CODEX_LOGIN_UNAVAILABLE', '这次 Codex 登录已失效，请重新发起登录。');
+        throw managerError('ASTRA_CODEX_LOGIN_UNAVAILABLE', '这次 Codex 登录已失效，请重新发起登录。');
       }
       return { ...status };
     },
     async cancelChatGptLogin(input) {
       const capabilities = await awaitCapabilities();
-      if (!input.loginId.trim()) throw managerError('ZEUS_CODEX_LOGIN_ID_INVALID', 'Codex login id is required.');
+      if (!input.loginId.trim()) throw managerError('ASTRA_CODEX_LOGIN_ID_INVALID', 'Codex login id is required.');
       await rpc(capabilities.generationId, 'account/login/cancel', { loginId: input.loginId });
     },
     async startThread(input) {
@@ -1721,7 +1721,7 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
       /** 只有订阅目录里的模型会走这条链路，档位必须先通过 Codex 自己的目录校验。 */
       const model = requireModel(capabilities, input.model);
       validateServiceTier(model, input.serviceTier);
-      if (input.config !== undefined) throw managerError('ZEUS_CODEX_CONFIG_UNAVAILABLE', 'Raw Codex thread config overrides are not supported.');
+      if (input.config !== undefined) throw managerError('ASTRA_CODEX_CONFIG_UNAVAILABLE', 'Raw Codex thread config overrides are not supported.');
       validateDynamicTools(input.dynamicTools);
       const sandbox = normalizeThreadSandbox(input.sandbox);
       const response = asRecord(
@@ -1753,7 +1753,7 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
               'agents.max_depth': 2,
               // 普通模式也使用原生问题卡，避免切换模型后只能在计划模式提问。
               'features.default_mode_request_user_input': true,
-              // 只为 Zeus 管理的线程开启原生步骤计划，不修改用户终端的 Codex 配置。
+              // 只为 Astra 管理的线程开启原生步骤计划，不修改用户终端的 Codex 配置。
               'tools.update_plan.enabled': true,
             },
           }),
@@ -1761,7 +1761,7 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
         ),
       );
       if (input.approvalsReviewer === 'auto_review' && response.approvalsReviewer !== 'auto_review' && response.approvalsReviewer !== 'guardian_subagent') {
-        throw managerError('ZEUS_AUTO_REVIEW_UNAVAILABLE', '当前 Codex 未启用自动审批，请更新 Codex 或选择其他权限模式。');
+        throw managerError('ASTRA_AUTO_REVIEW_UNAVAILABLE', '当前 Codex 未启用自动审批，请更新 Codex 或选择其他权限模式。');
       }
       const thread = parseThread(response.thread);
       const responseModel = typeof response.model === 'string' ? response.model : input.model;
@@ -1786,10 +1786,10 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
             // 当前引擎约一分钟后卸载；只读确认完成后再恢复，不能把接纳配置误报为已生效。
             const deadline = Date.now() + 90_000;
             while (true) {
-              if (input.signal?.aborted) throw managerError('ZEUS_CONTEXT_CAPACITY_CANCELLED', '上下文容量更新已取消。');
+              if (input.signal?.aborted) throw managerError('ASTRA_CONTEXT_CAPACITY_CANCELLED', '上下文容量更新已取消。');
               const current = asRecord(await rpc(capabilities.generationId, 'thread/read', { threadId: input.threadId, includeTurns: false }));
               if (parseThread(current.thread).status?.type === 'notLoaded') break;
-              if (Date.now() >= deadline) throw managerError('ZEUS_CONTEXT_CAPACITY_PENDING', 'Codex 尚未释放空闲会话，请稍后重试容量更新。');
+              if (Date.now() >= deadline) throw managerError('ASTRA_CONTEXT_CAPACITY_PENDING', 'Codex 尚未释放空闲会话，请稍后重试容量更新。');
               await new Promise<void>((resolve) => setTimeout(resolve, 1_000));
             }
           }
@@ -1850,7 +1850,7 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
     },
     async sampleThread(input) {
       if (!input.threadId.trim() || !input.expectedTurnId.trim() || !input.prompt.trim() || Buffer.byteLength(input.prompt, 'utf8') > 4_000)
-        throw managerError('ZEUS_CODEX_INVALID_REQUEST', 'Codex 预测需要来源轮次和不超过 4,000 字节的提示词。');
+        throw managerError('ASTRA_CODEX_INVALID_REQUEST', 'Codex 预测需要来源轮次和不超过 4,000 字节的提示词。');
       /** 只复用当前已激活连接，不初始化另一代进程。 */
       const capabilities = await awaitCapabilities();
       /** 沿用普通轮次的推理档位映射，避免把界面 off 值直接传给协议。 */
@@ -1863,14 +1863,14 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
           { signal: input.signal, timeoutMs: 20_000 },
         ),
       );
-      if (response.sourceTurnId !== input.expectedTurnId || (response.text !== null && typeof response.text !== 'string')) throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex 预测返回了无效的轮次或正文。');
+      if (response.sourceTurnId !== input.expectedTurnId || (response.text !== null && typeof response.text !== 'string')) throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex 预测返回了无效的轮次或正文。');
       return { sourceTurnId: response.sourceTurnId, text: response.text as string | null };
     },
     async listThreads(input) {
       const capabilities = await awaitCapabilities();
       const response = asRecord(await retryableReadRpc(capabilities.generationId, 'thread/list', compactObject({ ...input })));
       if (!Array.isArray(response.data) || (response.nextCursor !== null && typeof response.nextCursor !== 'string')) {
-        throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex thread/list returned an invalid page.');
+        throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex thread/list returned an invalid page.');
       }
       return {
         data: response.data.map(parseThread),
@@ -1896,7 +1896,7 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
       const capabilities = await awaitCapabilities();
       assertGoalsEnabled(capabilities);
       const response = asRecord(await rpc(capabilities.generationId, 'thread/goal/clear', { threadId: input.threadId }, { traceIdentity: input.traceIdentity }));
-      if (typeof response.cleared !== 'boolean') throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex thread/goal/clear response omitted cleared.');
+      if (typeof response.cleared !== 'boolean') throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex thread/goal/clear response omitted cleared.');
       return { cleared: response.cleared };
     },
     async listThreadTurns(input) {
@@ -1915,7 +1915,7 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
         ),
       );
       if (!Array.isArray(response.data) || (response.nextCursor !== null && typeof response.nextCursor !== 'string')) {
-        throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex thread/turns/list returned an invalid page.');
+        throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex thread/turns/list returned an invalid page.');
       }
       return {
         data: response.data.map((turn) => parseTurn(turn, input.threadId)),
@@ -1930,14 +1930,14 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
       const response = asRecord(
         await retryableReadRpc(capabilities.generationId, 'thread/items/list', compactObject({ threadId: input.threadId, turnId: input.turnId, cursor: input.cursor, limit: input.limit, sortDirection: input.sortDirection })),
       );
-      if (!Array.isArray(response.data) || (response.nextCursor != null && typeof response.nextCursor !== 'string')) throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex 内容分页缺少条目或有效游标。');
+      if (!Array.isArray(response.data) || (response.nextCursor != null && typeof response.nextCursor !== 'string')) throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex 内容分页缺少条目或有效游标。');
       return {
         data: response.data.map((value) => {
           /** 原生包装记录声明每条内容所属轮次。 */
           const entry = asRecord(value);
           /** 条目身份必须真实存在，禁止补造或合并不同身份。 */
           const item = asRecord(entry.item);
-          if (entry.turnId !== input.turnId || typeof item.id !== 'string' || !item.id) throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex 内容分页返回了不匹配的轮次或无效条目。');
+          if (entry.turnId !== input.turnId || typeof item.id !== 'string' || !item.id) throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex 内容分页返回了不匹配的轮次或无效条目。');
           return { turnId: input.turnId, item };
         }),
         nextCursor: response.nextCursor ?? null,
@@ -1977,13 +1977,13 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
         const supportedEfforts = model?.supportedReasoningEfforts ?? [];
         if (!model || !supportedEfforts.includes(wireEffort)) {
           throw Object.assign(new Error(`Configured Codex effort is unavailable: ${wireEffort}`), {
-            code: 'ZEUS_CODEX_EFFORT_UNAVAILABLE',
+            code: 'ASTRA_CODEX_EFFORT_UNAVAILABLE',
             supportedEfforts: [...supportedEfforts],
           });
         }
       }
       if (input.serviceTier !== undefined) {
-        if (!model) throw managerError('ZEUS_CODEX_MODEL_UNAVAILABLE', 'Codex service tier validation requires a known model.');
+        if (!model) throw managerError('ASTRA_CODEX_MODEL_UNAVAILABLE', 'Codex service tier validation requires a known model.');
         validateServiceTier(model, input.serviceTier);
       }
       if (wireCollaborationMode) validateCodexCollaborationMode(capabilities, wireCollaborationMode);
@@ -2029,7 +2029,7 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
           { traceIdentity: input.traceIdentity },
         ),
       );
-      if (typeof response.turnId !== 'string') throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex turn/steer response omitted turnId.');
+      if (typeof response.turnId !== 'string') throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex turn/steer response omitted turnId.');
       return { turnId: response.turnId };
     },
     async interruptTurn(input) {
@@ -2038,7 +2038,7 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
       if (!startedTurns.has(key)) {
         // 本连接尚未观察到 turn/started 有两种完全不同的含义：
         // 1. turn/start RPC 仍在途，此时要保留 pendingInterrupt，等 started 事件后立即停止；
-        // 2. Zeus 重启后重新连到仍存活的 Remote Control daemon，活动 turn 属于旧连接。
+        // 2. Astra 重启后重新连到仍存活的 Remote Control daemon，活动 turn 属于旧连接。
         // 第二种若也只记内存 pending，会把“未发出中断”误报成成功，随后 thread/resume
         // 又会撞上 daemon 自己持有的 active writer。先读取 daemon 权威状态，活动时直接中断。
         const thread = parseThread(asRecord(await retryableReadRpc(capabilities.generationId, 'thread/read', { threadId: input.threadId, includeTurns: false }, { traceIdentity: input.traceIdentity })).thread);
@@ -2051,14 +2051,14 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
     },
     async respondToServerRequest(input) {
       const generationId = currentGenerationId();
-      if (input.generationId !== generationId) throw managerError('ZEUS_CODEX_STALE_GENERATION', 'Cannot respond to a server request from another generation.');
+      if (input.generationId !== generationId) throw managerError('ASTRA_CODEX_STALE_GENERATION', 'Cannot respond to a server request from another generation.');
       const key = serverRequestKey(generationId, input.requestId);
       const request = serverRequests.get(key);
-      if (!request) throw managerError('ZEUS_CODEX_SERVER_REQUEST_NOT_FOUND', 'Codex server request is not pending.');
-      if (request.state === 'conflicted') throw managerError('ZEUS_CODEX_SERVER_REQUEST_IDENTITY_CONFLICT', 'Codex server request identity is conflicted.');
-      if (request.state !== 'pending') throw managerError('ZEUS_CODEX_SERVER_REQUEST_NOT_FOUND', 'Codex server request is not pending.');
+      if (!request) throw managerError('ASTRA_CODEX_SERVER_REQUEST_NOT_FOUND', 'Codex server request is not pending.');
+      if (request.state === 'conflicted') throw managerError('ASTRA_CODEX_SERVER_REQUEST_IDENTITY_CONFLICT', 'Codex server request identity is conflicted.');
+      if (request.state !== 'pending') throw managerError('ASTRA_CODEX_SERVER_REQUEST_NOT_FOUND', 'Codex server request is not pending.');
       const expectedMethod = serverMethodForResponse(input.type);
-      if (request.method !== expectedMethod) throw managerError('ZEUS_CODEX_SERVER_REQUEST_TYPE_MISMATCH', `Expected ${request.method}, received ${input.type}.`);
+      if (request.method !== expectedMethod) throw managerError('ASTRA_CODEX_SERVER_REQUEST_TYPE_MISMATCH', `Expected ${request.method}, received ${input.type}.`);
       validateServerResponse(input);
       let result: Record<string, unknown>;
       switch (input.type) {
@@ -2105,7 +2105,7 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
     async readRemoteControlPairingStatus(input) {
       const capabilities = await awaitCapabilities();
       const response = asRecord(await retryableReadRpc(capabilities.generationId, 'remoteControl/pairing/status', compactObject(input)));
-      if (typeof response.claimed !== 'boolean') throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex remote pairing status omitted claimed.');
+      if (typeof response.claimed !== 'boolean') throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex remote pairing status omitted claimed.');
       return { claimed: response.claimed };
     },
     async listRemoteControlClients(input) {
@@ -2190,7 +2190,7 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
         clearTimeout(restartTimer);
         restartTimer = null;
       }
-      rejectScheduledRestart?.(managerError('ZEUS_CODEX_CLOSED', 'Codex app-server manager is closing.'));
+      rejectScheduledRestart?.(managerError('ASTRA_CODEX_CLOSED', 'Codex app-server manager is closing.'));
       rejectScheduledRestart = null;
     },
     close() {
@@ -2201,12 +2201,12 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
           clearTimeout(restartTimer);
           restartTimer = null;
         }
-        rejectScheduledRestart?.(managerError('ZEUS_CODEX_CLOSED', 'Codex app-server manager closed.'));
+        rejectScheduledRestart?.(managerError('ASTRA_CODEX_CLOSED', 'Codex app-server manager closed.'));
         rejectScheduledRestart = null;
         const process = child;
         const previousGeneration = state.type === 'idle' || state.type === 'closed' ? null : state.generationId;
         state = { type: 'closed' };
-        if (previousGeneration) rejectGeneration(previousGeneration, managerError('ZEUS_CODEX_CLOSED', 'Codex app-server manager closed.'));
+        if (previousGeneration) rejectGeneration(previousGeneration, managerError('ASTRA_CODEX_CLOSED', 'Codex app-server manager closed.'));
         if (process) await terminateProcess(process);
         if (child === process) child = null;
         listeners.clear();
@@ -2237,7 +2237,7 @@ function spawnNodeCodexAppServer(command: string, args: string[], options?: Code
 
 /**
  * 连接官方 Remote Control 守护进程，并把 WebSocket 文本帧适配为现有 JSONL 传输。
- * 守护进程由官方 CLI 管理；Zeus 退出只断开自己的控制连接，不擅自停止用户已启用的远程宿主。
+ * 守护进程由官方 CLI 管理；Astra 退出只断开自己的控制连接，不擅自停止用户已启用的远程宿主。
  */
 /** 将官方 daemon 的生命周期命令与后续 JSON-RPC 套接字分开等待。 */
 /** 将远程接管的控制套接字适配为当前运行实例的 RPC 传输。 */
@@ -2296,7 +2296,7 @@ function spawnRemoteControlCodexAppServer(
   }
 
   const processAdapter: CodexAppServerProcess = {
-    // 守护进程由官方 CLI 管理，Zeus 只持有 WebSocket，不能把自身 PID 伪装成 Codex 子进程。
+    // 守护进程由官方 CLI 管理，Astra 只持有 WebSocket，不能把自身 PID 伪装成 Codex 子进程。
     stdin: {
       write(chunk) {
         inputBuffer += typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8');
@@ -2317,9 +2317,9 @@ function spawnRemoteControlCodexAppServer(
     kill(signal = 'SIGTERM') {
       if (stopping || exited) return false;
       stopping = true;
-      bootstrapCancellation.abort(managerError('ZEUS_CODEX_CLOSED', 'Codex 守护进程接入已取消。'));
+      bootstrapCancellation.abort(managerError('ASTRA_CODEX_CLOSED', 'Codex 守护进程接入已取消。'));
       if (socket && socket.readyState === WebSocket.OPEN) {
-        socket.close(1000, 'Zeus transport closed');
+        socket.close(1000, 'Astra transport closed');
         const forceClose = setTimeout(() => socket?.terminate(), 500);
         forceClose.unref();
       } else {
@@ -2335,11 +2335,11 @@ function spawnRemoteControlCodexAppServer(
     const daemon =
       process.platform === 'win32'
         ? await (ensureDaemon ? ensureDaemon(retryProxyHandoff) : Promise.reject(new Error('Windows Codex 守护进程宿主不可用，尚未启动远程接管。'))).catch((error: unknown) => {
-            throw managerError('ZEUS_CODEX_REMOTE_CONTROL_BOOTSTRAP_FAILED', asError(error).message);
+            throw managerError('ASTRA_CODEX_REMOTE_CONTROL_BOOTSTRAP_FAILED', asError(error).message);
           })
         : await ensureCodexRemoteControlDaemon(options.env, (args) => spawnManagedProcess(command, args, { env: options.env }), bootstrapCancellation.signal, retryProxyHandoff);
     if (!isAbsolute(daemon.socketPath)) throw new Error('Codex 守护进程返回了无效套接字路径。');
-    if (stopping || exited) throw managerError('ZEUS_CODEX_CLOSED', 'Codex 守护进程接入已取消。');
+    if (stopping || exited) throw managerError('ASTRA_CODEX_CLOSED', 'Codex 守护进程接入已取消。');
     socket = new WebSocket('ws://localhost/rpc', {
       createConnection: () => {
         if (process.platform !== 'win32') return createConnection({ path: daemon.socketPath });
@@ -2415,14 +2415,14 @@ export async function waitForCodexDaemonCommands(home: string): Promise<void> {
   await codexDaemonProxyBindings.get(home)?.pending;
 }
 
-/** 通过官方生命周期命令，让受管 daemon 有序退出后用当前 Zeus 回环代理启动。 */
+/** 通过官方生命周期命令，让受管 daemon 有序退出后用当前 Astra 回环代理启动。 */
 export async function ensureCodexRemoteControlDaemon(env: NodeJS.ProcessEnv, spawn: (args: string[]) => ChildProcessWithoutNullStreams, signal?: AbortSignal, retryProxyHandoff = false): Promise<{ socketPath: string }> {
   /** 官方 remote-control start 将生命周期回执放在 daemon 字段中。 */
   const start = async () => {
     signal?.throwIfAborted();
     return asRecord((await runCodexDaemonCommand(spawn, ['remote-control', 'start', '--json'], codexDaemonStartTimeoutMs)).daemon);
   };
-  /** 只管理 Zeus 创建的认证回环代理，独立 CLI 和其他代理沿用原有启动方式。 */
+  /** 只管理 Astra 创建的认证回环代理，独立 CLI 和其他代理沿用原有启动方式。 */
   const proxy = URL.parse(env.https_proxy ?? env.HTTPS_PROXY ?? '');
   const home = env.CODEX_HOME;
   if (!home || !isAbsolute(home)) return codexDaemonSocket(await start());
@@ -2430,7 +2430,7 @@ export async function ensureCodexRemoteControlDaemon(env: NodeJS.ProcessEnv, spa
   return enqueueCodexDaemonCommand(home, async (binding) => {
     const started = await start();
     const socket = codexDaemonSocket(started);
-    if (!proxy || proxy.protocol !== 'http:' || proxy.hostname !== '127.0.0.1' || proxy.username !== 'zeus' || !proxy.password || !proxy.port) return socket;
+    if (!proxy || proxy.protocol !== 'http:' || proxy.hostname !== '127.0.0.1' || proxy.username !== 'astra' || !proxy.password || !proxy.port) return socket;
     /** 即使系统重用了端口，每次创建桥的随机凭据也能区分两次代理绑定。 */
     const proxyIdentity = createHash('sha256').update(proxy.href).digest('hex');
     if (binding.confirmedProxy === proxyIdentity) return socket;
@@ -2441,7 +2441,7 @@ export async function ensureCodexRemoteControlDaemon(env: NodeJS.ProcessEnv, spa
       if (!retryProxyHandoff && binding.unconfirmedRestart?.proxyIdentity === proxyIdentity) throw binding.unconfirmedRestart.error;
       try {
         const restarted = await runCodexDaemonCommand(spawn, ['app-server', 'daemon', 'restart'], codexDaemonRestartTimeoutMs);
-        if (restarted.status !== 'restarted') throw managerError('ZEUS_CODEX_REMOTE_CONTROL_BOOTSTRAP_FAILED', '无法确认 Codex 已切换到当前网络代理。');
+        if (restarted.status !== 'restarted') throw managerError('ASTRA_CODEX_REMOTE_CONTROL_BOOTSTRAP_FAILED', '无法确认 Codex 已切换到当前网络代理。');
         const replacement = codexDaemonSocket(restarted);
         binding.confirmedProxy = proxyIdentity;
         binding.unconfirmedRestart = undefined;
@@ -2451,7 +2451,7 @@ export async function ensureCodexRemoteControlDaemon(env: NodeJS.ProcessEnv, spa
         throw error;
       }
     }
-    if (started.status !== 'started' && started.status !== 'bootstrapped') throw managerError('ZEUS_CODEX_REMOTE_CONTROL_BOOTSTRAP_FAILED', '无法确认 Codex 守护进程已使用当前网络代理。');
+    if (started.status !== 'started' && started.status !== 'bootstrapped') throw managerError('ASTRA_CODEX_REMOTE_CONTROL_BOOTSTRAP_FAILED', '无法确认 Codex 守护进程已使用当前网络代理。');
     binding.confirmedProxy = proxyIdentity;
     binding.unconfirmedRestart = undefined;
     return socket;
@@ -2461,7 +2461,7 @@ export async function ensureCodexRemoteControlDaemon(env: NodeJS.ProcessEnv, spa
 /** 套接字必须是官方进程报告的绝对路径。 */
 function codexDaemonSocket(result: Record<string, unknown>): { socketPath: string } {
   const socketPath = result.socketPath;
-  if (typeof socketPath !== 'string' || !isAbsolute(socketPath)) throw managerError('ZEUS_CODEX_REMOTE_CONTROL_BOOTSTRAP_FAILED', 'Codex 守护进程未返回有效的控制套接字。');
+  if (typeof socketPath !== 'string' || !isAbsolute(socketPath)) throw managerError('ASTRA_CODEX_REMOTE_CONTROL_BOOTSTRAP_FAILED', 'Codex 守护进程未返回有效的控制套接字。');
   return { socketPath };
 }
 
@@ -2470,7 +2470,7 @@ export function stopManagedCodexAppServer(home: string, spawn: (args: string[]) 
   return enqueueCodexDaemonCommand(home, async (binding) => {
     const result = await runCodexDaemonCommand(spawn, ['app-server', 'daemon', 'stop'], codexDaemonRestartTimeoutMs);
     if (result.status !== 'stopped' && result.status !== 'notRunning') {
-      throw managerError('ZEUS_CODEX_REMOTE_CONTROL_BOOTSTRAP_FAILED', '无法确认旧 Codex 守护进程已经退出。');
+      throw managerError('ASTRA_CODEX_REMOTE_CONTROL_BOOTSTRAP_FAILED', '无法确认旧 Codex 守护进程已经退出。');
     }
     binding.confirmedProxy = undefined;
     binding.unconfirmedRestart = undefined;
@@ -2491,7 +2491,7 @@ function runCodexDaemonCommand(spawn: (args: string[]) => ChildProcessWithoutNul
     /** CLI 超限或超时时，结束命令并等待子进程退出，守护进程结果仍未知。 */
     function abort(message: string): void {
       if (failure) return;
-      failure = managerError('ZEUS_CODEX_REMOTE_CONTROL_BOOTSTRAP_FAILED', message);
+      failure = managerError('ASTRA_CODEX_REMOTE_CONTROL_BOOTSTRAP_FAILED', message);
       child.kill('SIGKILL');
     }
     /** stdout 和 stderr 共用上限，避免子进程输出挤占宿主内存。 */
@@ -2510,7 +2510,7 @@ function runCodexDaemonCommand(spawn: (args: string[]) => ChildProcessWithoutNul
     child.stdout.on('data', (chunk: Buffer | string) => collect(stdout, chunk));
     child.stderr.on('data', (chunk: Buffer | string) => collect(stderr, chunk));
     child.on('error', (error) => {
-      failure ??= managerError('ZEUS_CODEX_REMOTE_CONTROL_BOOTSTRAP_FAILED', redactUserFacingErrorDetails(error.message));
+      failure ??= managerError('ASTRA_CODEX_REMOTE_CONTROL_BOOTSTRAP_FAILED', redactUserFacingErrorDetails(error.message));
     });
     child.once('close', (code, signal) => {
       clearTimeout(timeout);
@@ -2520,13 +2520,13 @@ function runCodexDaemonCommand(spawn: (args: string[]) => ChildProcessWithoutNul
       }
       if (code !== 0) {
         const diagnostic = redactUserFacingErrorDetails(Buffer.concat(stderr).toString('utf8'), { maxLength: 4000 });
-        reject(managerError('ZEUS_CODEX_REMOTE_CONTROL_BOOTSTRAP_FAILED', `Codex 守护进程命令失败（${String(code ?? signal ?? 'unknown')}）：${diagnostic || '没有返回诊断信息'}。`));
+        reject(managerError('ASTRA_CODEX_REMOTE_CONTROL_BOOTSTRAP_FAILED', `Codex 守护进程命令失败（${String(code ?? signal ?? 'unknown')}）：${diagnostic || '没有返回诊断信息'}。`));
         return;
       }
       try {
         resolve(parseLastJsonObject(Buffer.concat(stdout).toString('utf8')));
       } catch {
-        reject(managerError('ZEUS_CODEX_REMOTE_CONTROL_BOOTSTRAP_FAILED', 'Codex 守护进程命令回执无法确认。'));
+        reject(managerError('ASTRA_CODEX_REMOTE_CONTROL_BOOTSTRAP_FAILED', 'Codex 守护进程命令回执无法确认。'));
       }
     });
   });
@@ -2561,31 +2561,31 @@ function parseLastJsonObject(value: string): Record<string, unknown> {
   throw new Error('Codex CLI 没有返回 JSON 启动结果。');
 }
 
-/** 启动失败时只提供当前 Zeus 受管目录的修复方式。 */
+/** 启动失败时只提供当前 Astra 受管目录的修复方式。 */
 function codexRuntimeRecoveryGuidance(env: NodeJS.ProcessEnv): string {
   /** 安装目标与进程运行目录一致，不能引导用户安装另一份全局程序。 */
   const codexHome = env.CODEX_HOME?.trim();
   if (!codexHome || !isAbsolute(codexHome)) {
-    return 'Zeus 的 Codex 数据目录不可用，请检查当前数据目录配置。';
+    return 'Astra 的 Codex 数据目录不可用，请检查当前数据目录配置。';
   }
   /** 官方安装器同时用于首次准备与修复受管程序。 */
   const installCommand = codexInstallationCommand(codexHome);
-  return `请使用 ${installCommand} 准备或修复 Zeus 专属目录中的 Codex，然后回到 Zeus 重新检测。`;
+  return `请使用 ${installCommand} 准备或修复 Astra 专属目录中的 Codex，然后回到 Astra 重新检测。`;
 }
 
 function parseModels(value: unknown): CodexModelCapability[] {
   const response = asRecord(value);
-  if (!Array.isArray(response.data)) throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex model/list response omitted data.');
+  if (!Array.isArray(response.data)) throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex model/list response omitted data.');
   return response.data.map((entry) => {
     const model = asRecord(entry);
-    if (typeof model.id !== 'string' || typeof model.model !== 'string') throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex model/list returned an invalid model.');
+    if (typeof model.id !== 'string' || typeof model.model !== 'string') throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex model/list returned an invalid model.');
     const effortEntries = Array.isArray(model.supportedReasoningEfforts) ? model.supportedReasoningEfforts : [];
     const supportedReasoningEfforts = effortEntries.map((effort) => (isRecord(effort) && typeof effort.reasoningEffort === 'string' ? effort.reasoningEffort : null)).filter((effort): effort is string => effort !== null);
     const serviceTierEntries = model.serviceTiers === undefined ? [] : model.serviceTiers;
-    if (!Array.isArray(serviceTierEntries)) throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex model/list returned invalid service tiers.');
+    if (!Array.isArray(serviceTierEntries)) throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex model/list returned invalid service tiers.');
     const serviceTiers = serviceTierEntries.map((entry) => {
       if (!isRecord(entry) || typeof entry.id !== 'string' || !entry.id || typeof entry.name !== 'string' || !entry.name || typeof entry.description !== 'string') {
-        throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex model/list returned an invalid service tier.');
+        throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex model/list returned an invalid service tier.');
       }
       return { id: entry.id, name: entry.name, description: entry.description };
     });
@@ -2604,11 +2604,11 @@ function parseModels(value: unknown): CodexModelCapability[] {
 
 function parseSkillsList(value: unknown): CodexSkillsListEntry[] {
   const response = asRecord(value);
-  if (!Array.isArray(response.data)) throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex skills/list response omitted data.');
+  if (!Array.isArray(response.data)) throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex skills/list response omitted data.');
   return response.data.map((rawEntry) => {
     const entry = asRecord(rawEntry);
     if (typeof entry.cwd !== 'string' || !Array.isArray(entry.skills) || !Array.isArray(entry.errors)) {
-      throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex skills/list returned an invalid entry.');
+      throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex skills/list returned an invalid entry.');
     }
     const skills = entry.skills.map((rawSkill) => {
       const skill = asRecord(rawSkill);
@@ -2620,7 +2620,7 @@ function parseSkillsList(value: unknown): CodexSkillsListEntry[] {
         (skill.scope !== 'user' && skill.scope !== 'repo' && skill.scope !== 'system' && skill.scope !== 'admin') ||
         typeof skill.enabled !== 'boolean'
       ) {
-        throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex skills/list returned invalid skill metadata.');
+        throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex skills/list returned invalid skill metadata.');
       }
       const scope: CodexSkillScope = skill.scope;
       return {
@@ -2643,7 +2643,7 @@ function validateServiceTier(model: CodexModelCapability, serviceTier: string | 
   if (serviceTier === undefined || serviceTier === null) return;
   if (model.serviceTiers.some((tier) => tier.id === serviceTier)) return;
   throw Object.assign(new Error(`Configured Codex service tier is unavailable: ${serviceTier}`), {
-    code: 'ZEUS_CODEX_SERVICE_TIER_UNAVAILABLE',
+    code: 'ASTRA_CODEX_SERVICE_TIER_UNAVAILABLE',
     supportedServiceTiers: model.serviceTiers.map((tier) => tier.id),
   });
 }
@@ -2687,7 +2687,7 @@ function attachThreadProviderSettings(thread: CodexThreadSnapshot, generationId:
 
 function parseThread(value: unknown): CodexThreadSnapshot {
   const thread = asRecord(value);
-  if (typeof thread.id !== 'string') throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex thread response omitted id.');
+  if (typeof thread.id !== 'string') throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex thread response omitted id.');
   const status = parseThreadRuntimeStatus(thread.status);
   return { ...thread, id: thread.id, ...(status ? { status } : {}) };
 }
@@ -2700,24 +2700,24 @@ function parseThreadRuntimeStatus(value: unknown): CodexThreadRuntimeStatus | un
   if (status.type === 'active' && Array.isArray(status.activeFlags) && status.activeFlags.every((flag) => typeof flag === 'string')) {
     return { type: 'active', activeFlags: [...status.activeFlags] };
   }
-  throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex thread response returned an unknown runtime status.');
+  throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex thread response returned an unknown runtime status.');
 }
 
 function parseTurn(value: unknown, threadId: string): CodexTurnSnapshot {
   const turn = asRecord(value);
-  if (typeof turn.id !== 'string') throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex turn response omitted id.');
+  if (typeof turn.id !== 'string') throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex turn response omitted id.');
   return { ...turn, id: turn.id, threadId };
 }
 
 function assertGoalsEnabled(capabilities: CodexCapabilitiesSnapshot): void {
   if (capabilities.goals.supported && capabilities.goals.enabled) return;
-  throw managerError('ZEUS_CODEX_GOALS_UNAVAILABLE', '当前 Codex app-server 未启用原生目标能力。');
+  throw managerError('ASTRA_CODEX_GOALS_UNAVAILABLE', '当前 Codex app-server 未启用原生目标能力。');
 }
 
 function validateGoalObjective(objective: string): void {
   const normalized = objective.trim();
   if (!normalized || [...normalized].length > 4_000) {
-    throw managerError('ZEUS_CODEX_GOAL_OBJECTIVE_INVALID', '目标必须为 1 到 4000 个字符。');
+    throw managerError('ASTRA_CODEX_GOAL_OBJECTIVE_INVALID', '目标必须为 1 到 4000 个字符。');
   }
 }
 
@@ -2737,7 +2737,7 @@ function parseThreadGoal(value: unknown): CodexThreadGoal {
     typeof goal.createdAt !== 'number' ||
     typeof goal.updatedAt !== 'number'
   ) {
-    throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex thread goal response is invalid.');
+    throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex thread goal response is invalid.');
   }
   return {
     threadId: goal.threadId,
@@ -2754,10 +2754,10 @@ function parseThreadGoal(value: unknown): CodexThreadGoal {
 function parseAccountSnapshot(value: unknown, generationId: string, accountFingerprintSalt: string): CodexAccountSnapshot {
   const response = asRecord(value);
   if (typeof response.requiresOpenaiAuth !== 'boolean') {
-    throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex account/read response omitted requiresOpenaiAuth.');
+    throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex account/read response omitted requiresOpenaiAuth.');
   }
   if (response.account !== null && !isRecord(response.account)) {
-    throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex account/read returned an invalid account.');
+    throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex account/read returned an invalid account.');
   }
   const account = isRecord(response.account) ? response.account : null;
   const accountType = account && typeof account.type === 'string' ? account.type : null;
@@ -2769,7 +2769,7 @@ function parseAccountSnapshot(value: unknown, generationId: string, accountFinge
     signedIn: account !== null,
     accountType,
     planType,
-    accountScopeId: createHash('sha256').update(`zeus:codex:account:${accountFingerprintSalt}:${identity}`).digest('hex'),
+    accountScopeId: createHash('sha256').update(`astra:codex:account:${accountFingerprintSalt}:${identity}`).digest('hex'),
   };
 }
 
@@ -2810,7 +2810,7 @@ function parseRateLimitCredits(value: unknown): CodexRateLimitBucketSnapshot['cr
   if (value === null || value === undefined) return null;
   const credits = asRecord(value);
   if (typeof credits.hasCredits !== 'boolean' || typeof credits.unlimited !== 'boolean' || (credits.balance !== null && typeof credits.balance !== 'string')) {
-    throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex rate limits returned invalid credits.');
+    throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex rate limits returned invalid credits.');
   }
   return { hasCredits: credits.hasCredits, unlimited: credits.unlimited, balance: credits.balance };
 }
@@ -2820,11 +2820,11 @@ function parseAccountUsageSnapshot(value: unknown, generationId: string): CodexA
   const summary = asRecord(response.summary);
   let dailyUsageBuckets: CodexAccountUsageSnapshot['dailyUsageBuckets'] = null;
   if (response.dailyUsageBuckets !== null && response.dailyUsageBuckets !== undefined) {
-    if (!Array.isArray(response.dailyUsageBuckets)) throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex account usage returned invalid daily buckets.');
+    if (!Array.isArray(response.dailyUsageBuckets)) throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex account usage returned invalid daily buckets.');
     dailyUsageBuckets = response.dailyUsageBuckets.map((entry) => {
       const bucket = asRecord(entry);
       if (typeof bucket.startDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/u.test(bucket.startDate)) {
-        throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex account usage returned an invalid bucket date.');
+        throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex account usage returned an invalid bucket date.');
       }
       return { startDate: bucket.startDate, tokens: nonNegativeSafeInteger(bucket.tokens, 'daily usage tokens') };
     });
@@ -2844,12 +2844,12 @@ function parseAccountUsageSnapshot(value: unknown, generationId: string): CodexA
 
 function nullableString(value: unknown): string | null {
   if (value === null || value === undefined) return null;
-  if (typeof value !== 'string') throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex response returned an invalid string field.');
+  if (typeof value !== 'string') throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex response returned an invalid string field.');
   return value;
 }
 
 function nonNegativeNumber(value: unknown, label: string): number {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw managerError('ZEUS_CODEX_INVALID_RESPONSE', `Codex response returned invalid ${label}.`);
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw managerError('ASTRA_CODEX_INVALID_RESPONSE', `Codex response returned invalid ${label}.`);
   return value;
 }
 
@@ -2859,7 +2859,7 @@ function nullableNonNegativeNumber(value: unknown, label: string): number | null
 }
 
 function nonNegativeSafeInteger(value: unknown, label: string): number {
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw managerError('ZEUS_CODEX_INVALID_RESPONSE', `Codex response returned invalid ${label}.`);
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw managerError('ASTRA_CODEX_INVALID_RESPONSE', `Codex response returned invalid ${label}.`);
   return value;
 }
 
@@ -2871,16 +2871,16 @@ function nullableNonNegativeSafeInteger(value: unknown, label: string): number |
 function parseChatGptLogin(value: unknown, generationId: string): CodexChatGptLogin {
   const response = asRecord(value);
   if (response.type !== 'chatgpt' || typeof response.loginId !== 'string' || !response.loginId || typeof response.authUrl !== 'string') {
-    throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex account/login/start returned an invalid account login.');
+    throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex account/login/start returned an invalid account login.');
   }
   let authUrl: URL;
   try {
     authUrl = new URL(response.authUrl);
   } catch {
-    throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex account/login/start returned an invalid login URL.');
+    throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex account/login/start returned an invalid login URL.');
   }
   if (authUrl.protocol !== 'https:') {
-    throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex account/login/start returned a non-HTTPS login URL.');
+    throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex account/login/start returned a non-HTTPS login URL.');
   }
   return {
     generationId,
@@ -2892,10 +2892,10 @@ function parseChatGptLogin(value: unknown, generationId: string): CodexChatGptLo
 function parseRemoteControlStatus(value: unknown): CodexRemoteControlStatus {
   const response = asRecord(value);
   if (!['disabled', 'connecting', 'connected', 'errored'].includes(String(response.status))) {
-    throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex remote control returned an invalid status.');
+    throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex remote control returned an invalid status.');
   }
   if (typeof response.serverName !== 'string' || typeof response.installationId !== 'string' || (response.environmentId !== null && typeof response.environmentId !== 'string')) {
-    throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex remote control returned an invalid identity.');
+    throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex remote control returned an invalid identity.');
   }
   return {
     status: response.status as CodexRemoteControlConnectionStatus,
@@ -2914,7 +2914,7 @@ function parseRemoteControlPairing(value: unknown): CodexRemoteControlPairing {
     typeof response.expiresAt !== 'number' ||
     !Number.isSafeInteger(response.expiresAt)
   ) {
-    throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex remote control returned invalid pairing data.');
+    throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex remote control returned invalid pairing data.');
   }
   return {
     pairingCode: response.pairingCode,
@@ -2927,17 +2927,17 @@ function parseRemoteControlPairing(value: unknown): CodexRemoteControlPairing {
 function parseRemoteControlClients(value: unknown): CodexRemoteControlClientsPage {
   const response = asRecord(value);
   if (!Array.isArray(response.data) || (response.nextCursor !== null && typeof response.nextCursor !== 'string')) {
-    throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex remote control returned an invalid client list.');
+    throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex remote control returned an invalid client list.');
   }
   return {
     data: response.data.map((value) => {
       const client = asRecord(value);
-      if (typeof client.clientId !== 'string') throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex remote control returned an invalid client.');
+      if (typeof client.clientId !== 'string') throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex remote control returned an invalid client.');
       for (const key of ['displayName', 'deviceType', 'platform', 'osVersion', 'deviceModel', 'appVersion'] as const) {
-        if (client[key] !== null && typeof client[key] !== 'string') throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex remote control returned invalid client metadata.');
+        if (client[key] !== null && typeof client[key] !== 'string') throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex remote control returned invalid client metadata.');
       }
       if (client.lastSeenAt !== null && (typeof client.lastSeenAt !== 'number' || !Number.isSafeInteger(client.lastSeenAt))) {
-        throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex remote control returned an invalid client timestamp.');
+        throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex remote control returned an invalid client timestamp.');
       }
       return {
         clientId: client.clientId,
@@ -2955,18 +2955,18 @@ function parseRemoteControlClients(value: unknown): CodexRemoteControlClientsPag
 }
 
 function normalizeThreadSandbox(sandbox: CodexSandboxPolicy): { mode: 'read-only' | 'workspace-write' | 'danger-full-access'; runtimeWorkspaceRoots?: string[] } {
-  if (!isRecord(sandbox)) throw managerError('ZEUS_CODEX_SANDBOX_UNAVAILABLE', 'Codex sandbox is invalid.');
+  if (!isRecord(sandbox)) throw managerError('ASTRA_CODEX_SANDBOX_UNAVAILABLE', 'Codex sandbox is invalid.');
   if (sandbox.type === 'readOnly' && sandbox.networkAccess === false) return { mode: 'read-only' };
   if (sandbox.type === 'dangerFullAccess' && Object.keys(sandbox).length === 1) return { mode: 'danger-full-access' };
   if (sandbox.type === 'workspaceWrite' && sandbox.networkAccess === false && validWritableRoots(sandbox.writableRoots)) {
     return { mode: 'workspace-write', runtimeWorkspaceRoots: [...sandbox.writableRoots] };
   }
-  throw managerError('ZEUS_CODEX_SANDBOX_UNAVAILABLE', 'Codex sandbox must be read-only, workspace-write, or danger-full-access.');
+  throw managerError('ASTRA_CODEX_SANDBOX_UNAVAILABLE', 'Codex sandbox must be read-only, workspace-write, or danger-full-access.');
 }
 
 /** 每轮明确收回临时目录的隐式写权限，工作区授权只来自提交快照。 */
 function normalizeTurnSandbox(sandbox: CodexSandboxPolicy): Record<string, unknown> {
-  if (!isRecord(sandbox)) throw managerError('ZEUS_CODEX_SANDBOX_UNAVAILABLE', 'Codex sandbox is invalid.');
+  if (!isRecord(sandbox)) throw managerError('ASTRA_CODEX_SANDBOX_UNAVAILABLE', 'Codex sandbox is invalid.');
   if (sandbox.type === 'readOnly' && sandbox.networkAccess === false) return { type: 'readOnly', networkAccess: false };
   if (sandbox.type === 'dangerFullAccess' && Object.keys(sandbox).length === 1) return { type: 'dangerFullAccess' };
   if (sandbox.type === 'workspaceWrite' && sandbox.networkAccess === false && validWritableRoots(sandbox.writableRoots)) {
@@ -2978,7 +2978,7 @@ function normalizeTurnSandbox(sandbox: CodexSandboxPolicy): Record<string, unkno
       excludeSlashTmp: true,
     };
   }
-  throw managerError('ZEUS_CODEX_SANDBOX_UNAVAILABLE', 'Codex sandbox must be read-only, workspace-write, or danger-full-access.');
+  throw managerError('ASTRA_CODEX_SANDBOX_UNAVAILABLE', 'Codex sandbox must be read-only, workspace-write, or danger-full-access.');
 }
 
 function validWritableRoots(value: unknown): value is string[] {
@@ -2987,22 +2987,22 @@ function validWritableRoots(value: unknown): value is string[] {
 
 function validateServerResponse(input: CodexServerRequestResponse): void {
   if (input.type === 'command') {
-    if (!isCommandApprovalDecision(input.decision)) throw managerError('ZEUS_CODEX_SERVER_RESPONSE_INVALID', 'Codex command approval decision is invalid.');
+    if (!isCommandApprovalDecision(input.decision)) throw managerError('ASTRA_CODEX_SERVER_RESPONSE_INVALID', 'Codex command approval decision is invalid.');
     return;
   }
   if (input.type === 'file') {
-    if (!['accept', 'acceptForSession', 'decline', 'cancel'].includes(input.decision)) throw managerError('ZEUS_CODEX_SERVER_RESPONSE_INVALID', 'Codex file approval decision is invalid.');
+    if (!['accept', 'acceptForSession', 'decline', 'cancel'].includes(input.decision)) throw managerError('ASTRA_CODEX_SERVER_RESPONSE_INVALID', 'Codex file approval decision is invalid.');
     return;
   }
   if (input.type === 'permissions') {
     if ((input.scope !== 'turn' && input.scope !== 'session') || !isPermissionProfile(input.permissions) || (input.strictAutoReview !== undefined && typeof input.strictAutoReview !== 'boolean')) {
-      throw managerError('ZEUS_CODEX_SERVER_RESPONSE_INVALID', 'Codex permissions response is invalid.');
+      throw managerError('ASTRA_CODEX_SERVER_RESPONSE_INVALID', 'Codex permissions response is invalid.');
     }
     return;
   }
   if (input.type === 'request_user_input') {
     if (!isRecord(input.answers) || !Object.values(input.answers).every((answer) => isRecord(answer) && Array.isArray(answer.answers) && answer.answers.every((entry) => typeof entry === 'string'))) {
-      throw managerError('ZEUS_CODEX_SERVER_RESPONSE_INVALID', 'Codex request_user_input response is invalid.');
+      throw managerError('ASTRA_CODEX_SERVER_RESPONSE_INVALID', 'Codex request_user_input response is invalid.');
     }
     return;
   }
@@ -3012,12 +3012,12 @@ function validateServerResponse(input: CodexServerRequestResponse): void {
       !Array.isArray(input.contentItems) ||
       !input.contentItems.every((item) => (item.type === 'inputText' && typeof item.text === 'string') || (item.type === 'inputImage' && typeof item.imageUrl === 'string' && item.imageUrl.startsWith('data:image/')))
     ) {
-      throw managerError('ZEUS_CODEX_SERVER_RESPONSE_INVALID', 'Codex dynamic tool response is invalid.');
+      throw managerError('ASTRA_CODEX_SERVER_RESPONSE_INVALID', 'Codex dynamic tool response is invalid.');
     }
     return;
   }
   if (!['accept', 'decline', 'cancel'].includes(input.action) || !isJsonValue(input.content) || !isJsonValue(input._meta)) {
-    throw managerError('ZEUS_CODEX_SERVER_RESPONSE_INVALID', 'Codex MCP response is invalid.');
+    throw managerError('ASTRA_CODEX_SERVER_RESPONSE_INVALID', 'Codex MCP response is invalid.');
   }
 }
 
@@ -3095,7 +3095,7 @@ function providerVersionFromInitialize(value: unknown): string | null {
     if (typeof candidate === 'string' && candidate.trim()) return candidate.trim().slice(0, 120);
   }
   if (typeof response.userAgent === 'string') {
-    const match = response.userAgent.match(/(?:^|\s|\/)(?:zeus|codex|codex-cli|codex\s+desktop)[/@]([A-Za-z0-9_.+-]{1,120})/iu);
+    const match = response.userAgent.match(/(?:^|\s|\/)(?:astra|codex|codex-cli|codex\s+desktop)[/@]([A-Za-z0-9_.+-]{1,120})/iu);
     if (match?.[1]) return match[1];
   }
   return null;
@@ -3122,21 +3122,21 @@ function validateDynamicTools(specs: readonly CodexDynamicToolSpec[] | undefined
   const rootNames = new Set<string>();
   for (const spec of specs ?? []) {
     const name = spec.name.trim();
-    if (!name || rootNames.has(name)) throw managerError('ZEUS_CODEX_DYNAMIC_TOOL_INVALID', `Codex dynamic tool root name is missing or duplicated: ${name || '<empty>'}.`);
+    if (!name || rootNames.has(name)) throw managerError('ASTRA_CODEX_DYNAMIC_TOOL_INVALID', `Codex dynamic tool root name is missing or duplicated: ${name || '<empty>'}.`);
     rootNames.add(name);
     if (spec.type === 'function') {
-      if (spec.deferLoading) throw managerError('ZEUS_CODEX_DYNAMIC_TOOL_NAMESPACE_REQUIRED', `Deferred Codex dynamic tool must belong to a namespace: ${name}.`);
+      if (spec.deferLoading) throw managerError('ASTRA_CODEX_DYNAMIC_TOOL_NAMESPACE_REQUIRED', `Deferred Codex dynamic tool must belong to a namespace: ${name}.`);
       continue;
     }
     /** 按 Unicode 码点计数，与 Codex 的字符上限保持一致，不能使用 UTF-16 长度。 */
     const descriptionLength = Array.from(spec.description).length;
     if (descriptionLength > 1024) {
-      throw managerError('ZEUS_CODEX_DYNAMIC_TOOL_INVALID', `工具组「${name}」的说明为 ${descriptionLength} 个字符，超过 1024 字符上限；请将完整规则放入具体工具说明。`);
+      throw managerError('ASTRA_CODEX_DYNAMIC_TOOL_INVALID', `工具组「${name}」的说明为 ${descriptionLength} 个字符，超过 1024 字符上限；请将完整规则放入具体工具说明。`);
     }
     const toolNames = new Set<string>();
     for (const tool of spec.tools) {
       const toolName = tool.name.trim();
-      if (!toolName || toolNames.has(toolName)) throw managerError('ZEUS_CODEX_DYNAMIC_TOOL_INVALID', `Codex dynamic tool name is missing or duplicated in namespace ${name}: ${toolName || '<empty>'}.`);
+      if (!toolName || toolNames.has(toolName)) throw managerError('ASTRA_CODEX_DYNAMIC_TOOL_INVALID', `Codex dynamic tool name is missing or duplicated in namespace ${name}: ${toolName || '<empty>'}.`);
       toolNames.add(toolName);
     }
   }
@@ -3156,7 +3156,7 @@ function canonicalJson(value: unknown): string {
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
-  if (!isRecord(value)) throw managerError('ZEUS_CODEX_INVALID_RESPONSE', 'Codex app-server returned an invalid object.');
+  if (!isRecord(value)) throw managerError('ASTRA_CODEX_INVALID_RESPONSE', 'Codex app-server returned an invalid object.');
   return value;
 }
 
@@ -3184,7 +3184,7 @@ function managerError(code: string, message: string): Error {
 }
 
 function isCodexRpcTimeout(error: unknown): boolean {
-  return !!error && typeof error === 'object' && 'code' in error && error.code === 'ZEUS_CODEX_RPC_TIMEOUT';
+  return !!error && typeof error === 'object' && 'code' in error && error.code === 'ASTRA_CODEX_RPC_TIMEOUT';
 }
 
 function waitFor(delayMs: number): Promise<void> {
@@ -3212,10 +3212,10 @@ function isAccountReadTransportFailure(error: unknown): boolean {
   if (!error || typeof error !== 'object' || !('code' in error)) return false;
   const code = error.code;
   return (
-    code === 'ZEUS_CODEX_RPC_TIMEOUT' ||
-    code === 'ZEUS_CODEX_NOT_READY' ||
-    code === 'ZEUS_CODEX_STALE_GENERATION' ||
-    code === 'ZEUS_CODEX_GENERATION_EXITED' ||
+    code === 'ASTRA_CODEX_RPC_TIMEOUT' ||
+    code === 'ASTRA_CODEX_NOT_READY' ||
+    code === 'ASTRA_CODEX_STALE_GENERATION' ||
+    code === 'ASTRA_CODEX_GENERATION_EXITED' ||
     code === 'EPIPE' ||
     code === 'ECONNRESET' ||
     code === 'ECONNREFUSED' ||

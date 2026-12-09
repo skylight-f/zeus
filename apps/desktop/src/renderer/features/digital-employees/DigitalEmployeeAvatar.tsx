@@ -1,4 +1,4 @@
-import { digitalEmployeeAvatarIds, type DigitalEmployeeAvatarId } from '@zeus/shared';
+import { digitalEmployeeAvatarIds, type DigitalEmployeeAvatarId } from '@astra/shared';
 import { Button } from '../../ui/Button.js';
 /** 由构建器解析的本地头像地址。 */
 const loki = new URL('../../assets/digital-employees/loki.png', import.meta.url).href;

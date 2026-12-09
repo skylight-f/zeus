@@ -9,7 +9,7 @@ import {
   userFacingNetworkIssue,
   type ConversationSystemMessage,
   type ConversationSystemMessageInput,
-} from '@zeus/shared';
+} from '@astra/shared';
 
 /** 原消息已承载的发送错误不再生成第二条系统消息；弱引用不延长错误对象寿命。 */
 export const handledMessageDeliveryErrors = new WeakSet<object>();
@@ -119,7 +119,7 @@ export function recordSystemMessage(scope: string, error: unknown, operation: Co
   if (previous) return previous.id;
   /** 客户端身份在草稿迁移、断连和命令重放期间保持不变。 */
   const message: ConversationSystemMessageInput = {
-    id: `zeus-system-${crypto.randomUUID()}`,
+    id: `astra-system-${crypto.randomUUID()}`,
     operation,
     summary,
     detail: detail || '未知错误',

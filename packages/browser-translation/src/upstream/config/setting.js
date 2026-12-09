@@ -1,4 +1,4 @@
-/* Modified for Zeus on 2026-11-04; see UPSTREAM.md for host adaptations. */
+/* Modified for Astra on 2026-11-04; see UPSTREAM.md for host adaptations. */
 /**
  * @file setting.js
  * @description 应用默认全局设置定义模块。定义快捷键、默认输入框即时翻译规则、划词翻译与词典面板配置、字幕样式及同步 WebDAV 基础结构。
@@ -176,7 +176,7 @@ export const DEFAULT_SUBTITLE_SETTING = {
 };
 
 // 预设配置规则的在线订阅 URL 地址列表 (从服务器拉取全球主流网站的最优适配 CSS 选择器规则)
-export const DEFAULT_SUBRULES_LIST = []; // Zeus uses the pinned local rules only.
+export const DEFAULT_SUBRULES_LIST = []; // Astra uses the pinned local rules only.
 
 export const DEFAULT_MOUSEHOVER_KEY = ['ControlLeft']; // 默认触发悬停翻译的触发按键 (左 Ctrl 键)
 export const OPT_MOUSE_HOVER_DISPLAY_BILINGUAL = 'bilingual'; // 鼠标悬停翻译：把译文插入页面形成双语对照

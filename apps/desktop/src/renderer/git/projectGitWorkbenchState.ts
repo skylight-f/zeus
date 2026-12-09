@@ -1,5 +1,5 @@
 import type { GitFileStatusSummary, ProjectGitRepositoryWorkbenchItem, ProjectGitWorkbenchSnapshot } from '../apiClient.js';
-import type { ProjectGitBranchSelection } from '@zeus/git-core';
+import type { ProjectGitBranchSelection } from '@astra/git-core';
 import { CachedQuery } from '../cachedQuery.js';
 
 /** 工作台只展示可核验的仓库，提示被跳过的相对路径和交付限制。 */
@@ -99,7 +99,7 @@ export function subscribeProjectGitRefresh(projectId: string, refresh: (force?: 
   };
   /** 界面内的 Git 操作完成后沿用既有的合并刷新。 */
   const unsubscribeChange = subscribeProjectGitChanged(projectId, () => schedule(true));
-  const unsubscribe = window.zeus?.onProjectSourceEvent?.((event) => {
+  const unsubscribe = window.astra?.onProjectSourceEvent?.((event) => {
     if (event.projectId === projectId) schedule(true);
   });
   const wake = () => schedule();
@@ -120,12 +120,12 @@ export function subscribeProjectGitChanged(projectId: string, refresh: () => voi
   const changed = (event: Event) => {
     if ((event as CustomEvent<string>).detail === projectId) refresh();
   };
-  window.addEventListener('zeus:git-workbench-changed', changed);
-  return () => window.removeEventListener('zeus:git-workbench-changed', changed);
+  window.addEventListener('astra:git-workbench-changed', changed);
+  return () => window.removeEventListener('astra:git-workbench-changed', changed);
 }
 
 export function notifyProjectGitChanged(projectId: string): void {
-  window.dispatchEvent(new CustomEvent('zeus:git-workbench-changed', { detail: projectId }));
+  window.dispatchEvent(new CustomEvent('astra:git-workbench-changed', { detail: projectId }));
 }
 
 /** 已识别的嵌套仓库由自己的分组管理，不把目录占位项作为父仓库的新文件。 */

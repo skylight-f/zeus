@@ -3,27 +3,27 @@ import { chmod, copyFile, lstat, mkdir, mkdtemp, readFile, readlink, realpath, r
 import { tmpdir } from 'node:os';
 import { basename, join, relative } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { createZeusDataLayout } from '../packages/local-server/src/zeusDataLayout.ts';
-import { createZeusDatabase, assertReadOnlyValidationDatabaseIdentityStable, captureReadOnlyValidationDatabasePathIdentity } from '../packages/storage/src/index.ts';
+import { createAstraDataLayout } from '../packages/local-server/src/astraDataLayout.ts';
+import { createAstraDatabase, assertReadOnlyValidationDatabaseIdentityStable, captureReadOnlyValidationDatabasePathIdentity } from '../packages/storage/src/index.ts';
 import type { ReadOnlyValidationDescriptor } from '../packages/shared/src/readOnlyValidation.ts';
 import { executionHostProtocolVersion, readExecutionHostBootstrap, writeExecutionHostBootstrap, type ExecutionHostBootstrap } from '../apps/desktop/src/main/executionHostProtocol.ts';
 import { assertReadOnlyValidationDesktopOptions } from '../apps/desktop/src/main/localServerRuntime.ts';
 import { assertDesktopReadOnlyValidationTrustBoundary } from '../apps/desktop/src/main/readOnlyValidationManifest.ts';
 import { resolveDesktopKeychainService } from '../apps/desktop/src/main/secretServiceIdentity.ts';
-import { expectedBundleIdForDataRootProfile, publishProvisionedZeusDataRootIdentity, zeusDataRootHostIdentity, type ZeusDataRootHostIdentity } from '../apps/desktop/src/main/dataRootIdentity.ts';
+import { expectedBundleIdForDataRootProfile, publishProvisionedAstraDataRootIdentity, astraDataRootHostIdentity, type AstraDataRootHostIdentity } from '../apps/desktop/src/main/dataRootIdentity.ts';
 
-const probeRoot = await realpath(await mkdtemp(join(tmpdir(), 'zeus-read-only-bootstrap-security-')));
+const probeRoot = await realpath(await mkdtemp(join(tmpdir(), 'astra-read-only-bootstrap-security-')));
 const homeDirectory = join(probeRoot, 'home');
 const testIsolationBase = join(probeRoot, 'test-instance');
 const runId = randomUUID();
 const validationRoot = join(testIsolationBase, 'read-only-validation', runId);
 const sourceRoot = join(probeRoot, 'formal-source');
-const sourceDatabasePath = join(sourceRoot, 'data', 'zeus.db');
+const sourceDatabasePath = join(sourceRoot, 'data', 'astra.db');
 const alternateRoot = join(probeRoot, 'alternate-writable-root');
-const productionRoot = join(homeDirectory, '.zeus');
-const layout = createZeusDataLayout(validationRoot);
+const productionRoot = join(homeDirectory, '.astra');
+const layout = createAstraDataLayout(validationRoot);
 const keychainService = resolveDesktopKeychainService({ profile: 'test', dataRootPath: validationRoot });
-let dataRootIdentity: ZeusDataRootHostIdentity;
+let dataRootIdentity: AstraDataRootHostIdentity;
 const observed: Record<string, unknown> = {};
 
 try {
@@ -31,8 +31,8 @@ try {
     await mkdir(directory, { recursive: true, mode: 0o700 });
     await chmod(directory, 0o700);
   }
-  dataRootIdentity = zeusDataRootHostIdentity(
-    publishProvisionedZeusDataRootIdentity({
+  dataRootIdentity = astraDataRootHostIdentity(
+    publishProvisionedAstraDataRootIdentity({
       rootPath: validationRoot,
       profile: 'test',
       bundleId: expectedBundleIdForDataRootProfile('test'),
@@ -41,7 +41,7 @@ try {
     }),
   );
 
-  const source = await createZeusDatabase(sourceDatabasePath);
+  const source = await createAstraDatabase(sourceDatabasePath);
   source.execute(`CREATE TABLE bootstrap_security_probe (id INTEGER PRIMARY KEY, fact TEXT NOT NULL)`);
   source.execute(`INSERT INTO bootstrap_security_probe (id, fact) VALUES (1, 'stable')`);
   await source.save();
@@ -127,8 +127,8 @@ try {
 
   const mutationCases: Array<[string, (candidate: ExecutionHostBootstrap) => void]> = [
     ['legacy_layout', (candidate) => (candidate.dataLayoutKind = 'legacy-flat')],
-    ['database', (candidate) => (candidate.databasePath = join(validationRoot, 'zeus.db'))],
-    ['descriptor_database', (candidate) => ((candidate.readOnlyValidation!.database as { path: string }).path = join(validationRoot, 'zeus.db'))],
+    ['database', (candidate) => (candidate.databasePath = join(validationRoot, 'astra.db'))],
+    ['descriptor_database', (candidate) => ((candidate.readOnlyValidation!.database as { path: string }).path = join(validationRoot, 'astra.db'))],
     ['execution_host', (candidate) => (candidate.executionHostDirectoryPath = join(validationRoot, 'execution-host'))],
     ['project', (candidate) => (candidate.projectRoot = sourceRoot)],
     ['task_attachments', (candidate) => (candidate.taskAttachmentRoot = sourceRoot)],
@@ -138,7 +138,7 @@ try {
     ['codex_home', (candidate) => (candidate.codexHome = join(sourceRoot, 'codex'))],
     ['legacy_import', (candidate) => (candidate.codexLegacyImportRoot = join(sourceRoot, 'legacy-import'))],
     ['config_import', (candidate) => (candidate.codexConfigImportSourceRoot = join(sourceRoot, '.codex'))],
-    ['keychain', (candidate) => (candidate.keychainService = 'Zeus')],
+    ['keychain', (candidate) => (candidate.keychainService = 'Astra')],
     ['codex_native', (candidate) => (candidate.codexNativeEnabled = true)],
     ['release_url', (candidate) => (candidate.releaseUpdateManifestUrl = 'https://example.invalid/manifest.json')],
     ['untrusted_release', (candidate) => (candidate.allowUntrustedReleaseUpdateTest = true)],
@@ -200,7 +200,7 @@ try {
   });
   assertProbe(sourceTreeOverlapRejected, 'validationRoot 与显式来源数据树重叠必须同步拒绝。');
 
-  const validStorage = await createZeusDatabase(layout.database, { readOnlyValidation: descriptor });
+  const validStorage = await createAstraDatabase(layout.database, { readOnlyValidation: descriptor });
   const storedFact = validStorage.get<{ fact: string }>(`SELECT fact FROM bootstrap_security_probe WHERE id = 1`)?.fact ?? null;
   await validStorage.close();
   assertProbe(storedFact === 'stable', '合法 descriptor 必须允许 Storage 打开同一只读副本。');
@@ -213,7 +213,7 @@ try {
   const replacementDatabasePath = `${layout.database}.replacement`;
   await copyFile(layout.database, replacementDatabasePath, 0);
   await chmod(replacementDatabasePath, 0o600);
-  const runtimeSwapStorage = await createZeusDatabase(layout.database, { readOnlyValidation: descriptor });
+  const runtimeSwapStorage = await createAstraDatabase(layout.database, { readOnlyValidation: descriptor });
   await rename(layout.database, retiredDatabasePath);
   await rename(replacementDatabasePath, layout.database);
   const pathSwapRejected = await captureRejection(async () => {
@@ -248,7 +248,7 @@ try {
 }
 
 function createBootstrap(descriptor: ReadOnlyValidationDescriptor, keychainService: string, root = validationRoot): ExecutionHostBootstrap {
-  const candidateLayout = createZeusDataLayout(root);
+  const candidateLayout = createAstraDataLayout(root);
   return {
     protocolVersion: executionHostProtocolVersion,
     requestedInstanceId: randomUUID(),

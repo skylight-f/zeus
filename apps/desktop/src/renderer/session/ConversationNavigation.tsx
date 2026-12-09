@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useId, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import type { ConversationNavigationEntry, ConversationNavigationSnapshot } from '@zeus/shared';
+import type { ConversationNavigationEntry, ConversationNavigationSnapshot } from '@astra/shared';
 import { useMotionPresence } from '../ui/useMotionPresence.js';
 import { Button } from '../ui/Button.js';
 import { useConversationAudio } from './conversationAudio.js';

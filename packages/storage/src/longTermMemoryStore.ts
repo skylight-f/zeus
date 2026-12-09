@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { SqlValue, ZeusDatabasePort } from './databasePort.js';
+import type { SqlValue, AstraDatabasePort } from './databasePort.js';
 
 export const longTermMemorySchemaMigrationId = '20260821_0501_long_term_memory_governance';
 
@@ -14,12 +14,12 @@ export type LongTermMemoryConfirmationLevel = 'observed' | 'confirmed' | 'explic
 export type LongTermMemorySourceKind = 'user_explicit' | 'project_instruction' | 'repeated_confirmation' | 'manual_import';
 
 export type LongTermMemoryStoreErrorCode =
-  | 'ZEUS_LONG_TERM_MEMORY_INVALID_ARGUMENT'
-  | 'ZEUS_LONG_TERM_MEMORY_CANDIDATE_REJECTED'
-  | 'ZEUS_LONG_TERM_MEMORY_CONFIRMATION_REQUIRED'
-  | 'ZEUS_LONG_TERM_MEMORY_HEAD_CONFLICT'
-  | 'ZEUS_LONG_TERM_MEMORY_NOT_FOUND'
-  | 'ZEUS_LONG_TERM_MEMORY_SCHEMA_CONFLICT';
+  | 'ASTRA_LONG_TERM_MEMORY_INVALID_ARGUMENT'
+  | 'ASTRA_LONG_TERM_MEMORY_CANDIDATE_REJECTED'
+  | 'ASTRA_LONG_TERM_MEMORY_CONFIRMATION_REQUIRED'
+  | 'ASTRA_LONG_TERM_MEMORY_HEAD_CONFLICT'
+  | 'ASTRA_LONG_TERM_MEMORY_NOT_FOUND'
+  | 'ASTRA_LONG_TERM_MEMORY_SCHEMA_CONFLICT';
 
 export class LongTermMemoryStoreError extends Error {
   readonly name = 'LongTermMemoryStoreError';
@@ -135,9 +135,9 @@ interface LongTermMemoryRow {
 }
 
 /**
- * 建立 Zeus 自己拥有的稳定偏好记忆表。迁移不读取、不导入也不改写 Codex Home 中的 Memory。
+ * 建立 Astra 自己拥有的稳定偏好记忆表。迁移不读取、不导入也不改写 Codex Home 中的 Memory。
  */
-export function migrateLongTermMemorySchema(db: ZeusDatabasePort): void {
+export function migrateLongTermMemorySchema(db: AstraDatabasePort): void {
   const checksumSource = [
     'long_term_memories:id,memory_key,scope_kind,scope_id,memory_kind,content,content_sha256,effect',
     'source_kind,source_ref,source_observed_at,source_content_sha256,confirmation_level,confidence',
@@ -149,7 +149,7 @@ export function migrateLongTermMemorySchema(db: ZeusDatabasePort): void {
   db.transaction(() => {
     const existing = db.get<{ checksum: string }>(`SELECT checksum FROM schema_migrations WHERE migration_id = ?`, [longTermMemorySchemaMigrationId]);
     if (existing && existing.checksum !== checksum) {
-      throw memoryError('ZEUS_LONG_TERM_MEMORY_SCHEMA_CONFLICT', '长期记忆迁移账本与当前结构定义不一致，已拒绝继续打开数据库。', { migrationId: longTermMemorySchemaMigrationId });
+      throw memoryError('ASTRA_LONG_TERM_MEMORY_SCHEMA_CONFLICT', '长期记忆迁移账本与当前结构定义不一致，已拒绝继续打开数据库。', { migrationId: longTermMemorySchemaMigrationId });
     }
 
     db.execute(`
@@ -209,7 +209,7 @@ export function migrateLongTermMemorySchema(db: ZeusDatabasePort): void {
 
 /** 长期记忆写入只接受显式候选；不会从会话、rollout 或任务文档自动抽取。 */
 export class LongTermMemoryRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   recordCandidate(input: RecordLongTermMemoryCandidateInput): RecordLongTermMemoryCandidateResult {
     const candidateKind = validCandidateKind(input.candidateKind);
@@ -223,18 +223,18 @@ export class LongTermMemoryRepository {
       if (!binding && !global) throw invalidArgument('员工记忆必须属于现有员工。', { employeeId: prepared.scope.id });
       if (input.projectLimitId === undefined && binding) prepared.projectLimitId = binding.project_id;
       if (prepared.projectLimitId && !this.db.get('SELECT id FROM projects WHERE id=?', [prepared.projectLimitId])) throw invalidArgument('员工经验限制必须指向实际项目。', { projectId: prepared.projectLimitId });
-      if (!prepared.projectLimitId && prepared.confirmationLevel !== 'explicit') throw memoryError('ZEUS_LONG_TERM_MEMORY_CONFIRMATION_REQUIRED', '跨项目通用员工经验必须经过明确确认。');
+      if (!prepared.projectLimitId && prepared.confirmationLevel !== 'explicit') throw memoryError('ASTRA_LONG_TERM_MEMORY_CONFIRMATION_REQUIRED', '跨项目通用员工经验必须经过明确确认。');
     }
     return this.db.transaction(() => {
       const existingId = this.getById(prepared.id);
       if (existingId) {
         if (sameRecord(existingId, prepared)) return { accepted: true, record: existingId };
-        throw memoryError('ZEUS_LONG_TERM_MEMORY_HEAD_CONFLICT', '长期记忆 ID 已绑定到不同内容。', { id: prepared.id });
+        throw memoryError('ASTRA_LONG_TERM_MEMORY_HEAD_CONFLICT', '长期记忆 ID 已绑定到不同内容。', { id: prepared.id });
       }
 
       const currentHead = this.currentHead(prepared.scope, prepared.memoryKey, prepared.projectLimitId);
       if (currentHead && prepared.supersedesId !== currentHead.id) {
-        throw memoryError('ZEUS_LONG_TERM_MEMORY_HEAD_CONFLICT', '同一 scope 与 memory key 已有当前版本，修正时必须显式 supersede 当前 head。', {
+        throw memoryError('ASTRA_LONG_TERM_MEMORY_HEAD_CONFLICT', '同一 scope 与 memory key 已有当前版本，修正时必须显式 supersede 当前 head。', {
           scopeKind: prepared.scope.kind,
           scopeId: prepared.scope.id,
           memoryKey: prepared.memoryKey,
@@ -242,7 +242,7 @@ export class LongTermMemoryRepository {
         });
       }
       if (!currentHead && prepared.supersedesId) {
-        throw memoryError('ZEUS_LONG_TERM_MEMORY_HEAD_CONFLICT', 'supersedes 指向的记录不是该 scope 与 memory key 的当前 head。', { supersedesId: prepared.supersedesId });
+        throw memoryError('ASTRA_LONG_TERM_MEMORY_HEAD_CONFLICT', 'supersedes 指向的记录不是该 scope 与 memory key 的当前 head。', { supersedesId: prepared.supersedesId });
       }
       this.insert(prepared);
       return { accepted: true, record: prepared };
@@ -251,10 +251,10 @@ export class LongTermMemoryRepository {
 
   supersede(previousId: string, input: Omit<RecordLongTermMemoryCandidateInput, 'supersedesId' | 'scope' | 'memoryKey'>): LongTermMemoryRecord {
     const previous = this.getById(requiredIdentity(previousId, 'previousId'));
-    if (!previous) throw memoryError('ZEUS_LONG_TERM_MEMORY_NOT_FOUND', '要修正的长期记忆不存在。', { id: previousId });
+    if (!previous) throw memoryError('ASTRA_LONG_TERM_MEMORY_NOT_FOUND', '要修正的长期记忆不存在。', { id: previousId });
     const result = this.recordCandidate({ ...input, scope: previous.scope, projectLimitId: previous.projectLimitId ?? null, memoryKey: previous.memoryKey, supersedesId: previous.id });
     if (!result.accepted) {
-      throw memoryError('ZEUS_LONG_TERM_MEMORY_CANDIDATE_REJECTED', '任务事实、一次性结果和运行证据不能修正为长期记忆。', { candidateKind: result.reason });
+      throw memoryError('ASTRA_LONG_TERM_MEMORY_CANDIDATE_REJECTED', '任务事实、一次性结果和运行证据不能修正为长期记忆。', { candidateKind: result.reason });
     }
     return result.record;
   }
@@ -265,7 +265,7 @@ export class LongTermMemoryRepository {
     const reason = boundedText(input.reason, 'reason', 1, 2_048);
     return this.db.transaction(() => {
       const record = this.getById(memoryId);
-      if (!record) throw memoryError('ZEUS_LONG_TERM_MEMORY_NOT_FOUND', '要停用或删除的长期记忆不存在。', { id: memoryId });
+      if (!record) throw memoryError('ASTRA_LONG_TERM_MEMORY_NOT_FOUND', '要停用或删除的长期记忆不存在。', { id: memoryId });
       if (record.tombstone) return record;
       if (at.localeCompare(record.updatedAt) < 0) throw invalidArgument('墓碑时间不能早于记忆更新时间。', { id: memoryId });
       this.db.execute(`UPDATE long_term_memories SET tombstone = 1, tombstoned_at = ?, tombstone_reason = ?, updated_at = ? WHERE id = ?`, [at, reason, at, memoryId]);
@@ -387,7 +387,7 @@ export class LongTermMemoryRepository {
       [scope.kind, scope.id, memoryKey, projectLimitId ?? null],
     );
     if (rows.length > 1) {
-      throw memoryError('ZEUS_LONG_TERM_MEMORY_HEAD_CONFLICT', '同一 scope 与 memory key 存在多个未被 supersede 的 head，必须先人工修复。', { scopeKind: scope.kind, scopeId: scope.id, memoryKey });
+      throw memoryError('ASTRA_LONG_TERM_MEMORY_HEAD_CONFLICT', '同一 scope 与 memory key 存在多个未被 supersede 的 head，必须先人工修复。', { scopeKind: scope.kind, scopeId: scope.id, memoryKey });
     }
     return rows[0] ? mapMemory(rows[0]) : undefined;
   }
@@ -444,7 +444,7 @@ function prepareCandidate(input: RecordLongTermMemoryCandidateInput, kind: LongT
   const effect = validEffect(input.effect);
   const confirmationLevel = validConfirmationLevel(input.confirmationLevel);
   if (effect === 'external_state' && (confirmationLevel !== 'explicit' || (source.kind !== 'user_explicit' && source.kind !== 'project_instruction'))) {
-    throw memoryError('ZEUS_LONG_TERM_MEMORY_CONFIRMATION_REQUIRED', '会影响外部状态的长期规则必须来自用户或项目指令，并具有 explicit 确认等级。', {
+    throw memoryError('ASTRA_LONG_TERM_MEMORY_CONFIRMATION_REQUIRED', '会影响外部状态的长期规则必须来自用户或项目指令，并具有 explicit 确认等级。', {
       effect,
       sourceKind: source.kind,
       confirmationLevel,
@@ -591,7 +591,7 @@ function boundedInteger(value: number, field: string, minimum: number, maximum: 
 }
 
 function invalidArgument(message: string, details: Readonly<Record<string, string | number | boolean | null>>): LongTermMemoryStoreError {
-  return memoryError('ZEUS_LONG_TERM_MEMORY_INVALID_ARGUMENT', message, details);
+  return memoryError('ASTRA_LONG_TERM_MEMORY_INVALID_ARGUMENT', message, details);
 }
 
 function memoryError(code: LongTermMemoryStoreErrorCode, message: string, details: Readonly<Record<string, string | number | boolean | null>> = {}): LongTermMemoryStoreError {

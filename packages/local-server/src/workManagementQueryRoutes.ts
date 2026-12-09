@@ -1,4 +1,4 @@
-import type { TaskDeadlineFilter } from '@zeus/shared';
+import type { TaskDeadlineFilter } from '@astra/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { sendNativeQueryRouteError } from './nativeQueryRouteError.js';
 import type { ListWorkManagementTasksQuery, WorkManagementQueryApplication } from './workManagementQueryApplication.js';

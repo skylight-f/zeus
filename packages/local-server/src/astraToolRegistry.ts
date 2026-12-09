@@ -1,37 +1,37 @@
-import { zeusWorkDynamicTools, type TaskWorkToolPort } from './taskWorkDynamicTools.js';
-import type { CodexDynamicToolNamespaceSpec, CodexDynamicToolSpec, PiZeusToolDefinitionSpec } from '@zeus/ai-runtime';
+import { astraWorkDynamicTools, type TaskWorkToolPort } from './taskWorkDynamicTools.js';
+import type { CodexDynamicToolNamespaceSpec, CodexDynamicToolSpec, PiAstraToolDefinitionSpec } from '@astra/ai-runtime';
 import { isBrowserCuaPointerMethod, type BrowserAutomationPort, type BrowserAutomationToolCall, type BrowserAutomationToolResult } from './browserAutomation.js';
 import { browserFrozenContractEntry, browserFrozenContractVersion, browserFrozenMethodSupportsSurface, validateBrowserFrozenArguments } from './browserFrozenContract.js';
-import { zeusBrowserDynamicTools } from './browserDynamicTools.js';
-import { zeusComputerDynamicTools } from './computerDynamicTools.js';
+import { astraBrowserDynamicTools } from './browserDynamicTools.js';
+import { astraComputerDynamicTools } from './computerDynamicTools.js';
 import { conversationSourceDynamicTools, type ConversationSourceContextReader } from './conversationSourceContext.js';
 import { browserAutomationDeadline, remainingBrowserAutomationTime } from './browserAutomationFlow.js';
 import { automationAgentDynamicTools } from './automationAgentDynamicTools.js';
 
 /** 注册、调用分派和 Pi 名称映射共用的原生工具归属集合。 */
-export const zeusNativeToolNamespaces = ['zeus_browser', 'zeus_computer', 'zeus_work', 'zeus_conversation', 'zeus_automation'] as const;
-export type ZeusNativeToolNamespace = (typeof zeusNativeToolNamespaces)[number];
+export const astraNativeToolNamespaces = ['zeus_browser', 'zeus_computer', 'zeus_work', 'zeus_conversation', 'zeus_automation'] as const;
+export type AstraNativeToolNamespace = (typeof astraNativeToolNamespaces)[number];
 
-export interface ZeusToolRegistry {
+export interface AstraToolRegistry {
   codexTools: CodexDynamicToolSpec[];
-  piTools: PiZeusToolDefinitionSpec[];
-  resolvePiTool(name: string): { namespace: ZeusNativeToolNamespace; tool: string } | null;
-  has(namespace: ZeusNativeToolNamespace, tool: string): boolean;
+  piTools: PiAstraToolDefinitionSpec[];
+  resolvePiTool(name: string): { namespace: AstraNativeToolNamespace; tool: string } | null;
+  has(namespace: AstraNativeToolNamespace, tool: string): boolean;
 }
 
-export interface ZeusToolBroker {
-  readonly registry: ZeusToolRegistry;
-  invoke(input: BrowserAutomationToolCall & { namespace: ZeusNativeToolNamespace }): Promise<BrowserAutomationToolResult>;
+export interface AstraToolBroker {
+  readonly registry: AstraToolRegistry;
+  invoke(input: BrowserAutomationToolCall & { namespace: AstraNativeToolNamespace }): Promise<BrowserAutomationToolResult>;
   invokePi(input: Omit<BrowserAutomationToolCall, 'tool'> & { toolName: string }): Promise<BrowserAutomationToolResult>;
 }
 
-export interface ZeusToolAuditEvent {
+export interface AstraToolAuditEvent {
   phase: 'started' | 'completed' | 'failed';
   conversationId: string;
   threadId: string;
   turnId: string;
   callId: string;
-  namespace: ZeusNativeToolNamespace;
+  namespace: AstraNativeToolNamespace;
   tool: string;
   surface: string;
   durationMs?: number;
@@ -40,7 +40,7 @@ export interface ZeusToolAuditEvent {
   errorCode?: string;
 }
 
-export interface CreateZeusToolBrokerOptions {
+export interface CreateAstraToolBrokerOptions {
   /** 操作模型委派在 Core 复用普通子代理。 */
   automationAgents?: Pick<BrowserAutomationPort, 'invoke'>;
   /** 来源历史由产品查询执行，不转交桌面自动化宿主。 */
@@ -48,20 +48,20 @@ export interface CreateZeusToolBrokerOptions {
   /** 工作工具由本地业务服务执行，不转交浏览器宿主。 */
   work?: TaskWorkToolPort;
   timeoutMs?: number;
-  audit?: (event: ZeusToolAuditEvent) => void | Promise<void>;
+  audit?: (event: AstraToolAuditEvent) => void | Promise<void>;
 }
 
-export function createZeusToolRegistry(options: { automation?: boolean; automationAgents?: boolean; work?: boolean; sources?: boolean } = {}): ZeusToolRegistry {
+export function createAstraToolRegistry(options: { automation?: boolean; automationAgents?: boolean; work?: boolean; sources?: boolean } = {}): AstraToolRegistry {
   const codexTools = [
-    ...(options.automation !== false ? [...zeusBrowserDynamicTools(), ...zeusComputerDynamicTools()] : []),
+    ...(options.automation !== false ? [...astraBrowserDynamicTools(), ...astraComputerDynamicTools()] : []),
     ...(options.automationAgents ? automationAgentDynamicTools() : []),
-    ...(options.work ? zeusWorkDynamicTools() : []),
+    ...(options.work ? astraWorkDynamicTools() : []),
     ...(options.sources ? conversationSourceDynamicTools() : []),
   ];
-  const mapping = new Map<string, { namespace: ZeusNativeToolNamespace; tool: string }>();
-  const piTools: PiZeusToolDefinitionSpec[] = [];
+  const mapping = new Map<string, { namespace: AstraNativeToolNamespace; tool: string }>();
+  const piTools: PiAstraToolDefinitionSpec[] = [];
   for (const namespace of codexTools.filter(isNamespace)) {
-    if (!isZeusNativeToolNamespace(namespace.name)) continue;
+    if (!isAstraNativeToolNamespace(namespace.name)) continue;
     for (const tool of namespace.tools) {
       const name = `${namespace.name}_${tool.name}`;
       mapping.set(name, { namespace: namespace.name, tool: tool.name });
@@ -83,12 +83,12 @@ export function createZeusToolRegistry(options: { automation?: boolean; automati
   };
 }
 
-export function createZeusToolBroker(automation: BrowserAutomationPort | undefined, options: CreateZeusToolBrokerOptions = {}): ZeusToolBroker {
-  const registry = createZeusToolRegistry({ automation: Boolean(automation), automationAgents: Boolean(options.automationAgents), work: Boolean(options.work), sources: Boolean(options.sources) });
+export function createAstraToolBroker(automation: BrowserAutomationPort | undefined, options: CreateAstraToolBrokerOptions = {}): AstraToolBroker {
+  const registry = createAstraToolRegistry({ automation: Boolean(automation), automationAgents: Boolean(options.automationAgents), work: Boolean(options.work), sources: Boolean(options.sources) });
   const timeoutMs = options.timeoutMs ?? 120_000;
-  const invoke = async (input: BrowserAutomationToolCall & { namespace: ZeusNativeToolNamespace }): Promise<BrowserAutomationToolResult> => {
+  const invoke = async (input: BrowserAutomationToolCall & { namespace: AstraNativeToolNamespace }): Promise<BrowserAutomationToolResult> => {
     validateToolIdentity(input);
-    if (!registry.has(input.namespace, input.tool)) throw Object.assign(new Error(`Zeus 原生工具不存在：${input.namespace}.${input.tool}`), { code: 'ZEUS_NATIVE_TOOL_UNSUPPORTED' });
+    if (!registry.has(input.namespace, input.tool)) throw Object.assign(new Error(`Astra 原生工具不存在：${input.namespace}.${input.tool}`), { code: 'ASTRA_NATIVE_TOOL_UNSUPPORTED' });
     const surface =
       input.namespace === 'zeus_automation'
         ? 'automation'
@@ -104,7 +104,7 @@ export function createZeusToolBroker(automation: BrowserAutomationPort | undefin
       const path = String(input.arguments.path);
       const browserSurface = surface === 'chrome' || surface === 'edge' ? surface : 'built_in';
       if (!browserFrozenMethodSupportsSurface(path, browserSurface)) {
-        throw Object.assign(new Error(`unsupported_surface: Browser ${browserFrozenContractVersion} does not expose ${path} on ${browserSurface}.`), { code: 'ZEUS_BROWSER_UNSUPPORTED_SURFACE' });
+        throw Object.assign(new Error(`unsupported_surface: Browser ${browserFrozenContractVersion} does not expose ${path} on ${browserSurface}.`), { code: 'ASTRA_BROWSER_UNSUPPORTED_SURFACE' });
       }
     }
     const startedAt = Date.now();
@@ -116,7 +116,7 @@ export function createZeusToolBroker(automation: BrowserAutomationPort | undefin
       /** 排队与桥接继续沿用此绝对期限。 */
       const remainingMs = remainingBrowserAutomationTime(deadlineUnixMs);
       const timeout = new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(() => reject(Object.assign(new Error(`Zeus 原生工具调用超时：${input.namespace}.${input.tool}。已发出的动作可能已执行，请先观察，不要自动重放。`), { code: 'ZEUS_NATIVE_TOOL_TIMEOUT' })), remainingMs);
+        timer = setTimeout(() => reject(Object.assign(new Error(`Astra 原生工具调用超时：${input.namespace}.${input.tool}。已发出的动作可能已执行，请先观察，不要自动重放。`), { code: 'ASTRA_NATIVE_TOOL_TIMEOUT' })), remainingMs);
         timer.unref();
       });
       /** 宿主共用本次截止时间，外层超时后不得遗留可执行的确认框。 */
@@ -157,7 +157,7 @@ export function createZeusToolBroker(automation: BrowserAutomationPort | undefin
         surface,
         durationMs: Date.now() - startedAt,
         success: false,
-        errorCode: typeof record.code === 'string' ? record.code : 'ZEUS_NATIVE_TOOL_FAILED',
+        errorCode: typeof record.code === 'string' ? record.code : 'ASTRA_NATIVE_TOOL_FAILED',
       });
       throw error;
     } finally {
@@ -169,13 +169,13 @@ export function createZeusToolBroker(automation: BrowserAutomationPort | undefin
     invoke,
     invokePi(input) {
       const resolved = registry.resolvePiTool(input.toolName);
-      if (!resolved) throw Object.assign(new Error(`Zeus 原生工具不存在：${input.toolName}`), { code: 'ZEUS_NATIVE_TOOL_UNSUPPORTED' });
+      if (!resolved) throw Object.assign(new Error(`Astra 原生工具不存在：${input.toolName}`), { code: 'ASTRA_NATIVE_TOOL_UNSUPPORTED' });
       return invoke({ ...input, namespace: resolved.namespace, tool: resolved.tool });
     },
   };
 }
 
-export function isZeusNativeToolMutation(namespace: ZeusNativeToolNamespace, tool: string, args: Record<string, unknown>): boolean {
+export function isAstraNativeToolMutation(namespace: AstraNativeToolNamespace, tool: string, args: Record<string, unknown>): boolean {
   // 委派不授予额外操作权限，实际动作仍在子轮次逐项校验。
   if (namespace === 'zeus_automation') return false;
   if (namespace === 'zeus_conversation') return false;
@@ -196,23 +196,23 @@ function validateAdvancedBrowserCall(input: Record<string, unknown>, surface: st
   if (surface === 'built_in' && isBrowserCuaPointerMethod(input.path)) {
     const args = input.arguments;
     if (args !== undefined && (!args || typeof args !== 'object' || Array.isArray(args))) {
-      throw Object.assign(new Error('CUA 指针操作的参数必须为对象。'), { code: 'ZEUS_BROWSER_ARGUMENT_INVALID' });
+      throw Object.assign(new Error('CUA 指针操作的参数必须为对象。'), { code: 'ASTRA_BROWSER_ARGUMENT_INVALID' });
     }
     return;
   }
   if (!path || !browserFrozenContractEntry(path)) {
-    throw Object.assign(new Error(`Browser ${browserFrozenContractVersion} 冻结契约未注册方法：${path || '<empty>'}`), { code: 'ZEUS_BROWSER_METHOD_NOT_ALLOWLISTED' });
+    throw Object.assign(new Error(`Browser ${browserFrozenContractVersion} 冻结契约未注册方法：${path || '<empty>'}`), { code: 'ASTRA_BROWSER_METHOD_NOT_ALLOWLISTED' });
   }
   const methodArguments = input.arguments === undefined ? {} : input.arguments;
   const issues = validateBrowserFrozenArguments(path, methodArguments);
   if (issues.length > 0) {
-    throw Object.assign(new Error(`Browser ${path} 参数不符合冻结契约：${issues.join('；')}`), { code: 'ZEUS_BROWSER_ARGUMENT_INVALID', issues });
+    throw Object.assign(new Error(`Browser ${path} 参数不符合冻结契约：${issues.join('；')}`), { code: 'ASTRA_BROWSER_ARGUMENT_INVALID', issues });
   }
 }
 
 function validateToolIdentity(input: BrowserAutomationToolCall): void {
   for (const [name, value] of Object.entries({ conversationId: input.conversationId, threadId: input.threadId, turnId: input.turnId, callId: input.callId })) {
-    if (typeof value !== 'string' || !value.trim()) throw Object.assign(new Error(`Zeus 原生工具缺少调用身份：${name}`), { code: 'ZEUS_NATIVE_TOOL_IDENTITY_INVALID' });
+    if (typeof value !== 'string' || !value.trim()) throw Object.assign(new Error(`Astra 原生工具缺少调用身份：${name}`), { code: 'ASTRA_NATIVE_TOOL_IDENTITY_INVALID' });
   }
 }
 
@@ -220,15 +220,15 @@ function isNamespace(spec: CodexDynamicToolSpec): spec is CodexDynamicToolNamesp
   return spec.type === 'namespace';
 }
 
-function isZeusNativeToolNamespace(value: string): value is ZeusNativeToolNamespace {
-  return (zeusNativeToolNamespaces as readonly string[]).includes(value);
+function isAstraNativeToolNamespace(value: string): value is AstraNativeToolNamespace {
+  return (astraNativeToolNamespaces as readonly string[]).includes(value);
 }
 
 function asSchemaRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : { type: 'object', properties: {}, additionalProperties: false };
 }
 
-function isSequentialTool(namespace: ZeusNativeToolNamespace, tool: string): boolean {
+function isSequentialTool(namespace: AstraNativeToolNamespace, tool: string): boolean {
   if (namespace === 'zeus_automation') return !['settings', 'list'].includes(tool);
   if (namespace === 'zeus_conversation') return false;
   if (namespace === 'zeus_work') return tool !== 'inspect';
@@ -236,7 +236,7 @@ function isSequentialTool(namespace: ZeusNativeToolNamespace, tool: string): boo
   return !['list_tabs', 'snapshot', 'element', 'wait', 'screenshot', 'downloads', 'catalog'].includes(tool);
 }
 
-function piToolLabel(namespace: ZeusNativeToolNamespace, tool: string): string {
+function piToolLabel(namespace: AstraNativeToolNamespace, tool: string): string {
   const prefix = namespace === 'zeus_automation' ? '操作智能体' : namespace === 'zeus_conversation' ? '会话来源' : namespace === 'zeus_work' ? '任务工作' : namespace === 'zeus_browser' ? '浏览器' : '电脑';
   return `${prefix} · ${tool}`;
 }

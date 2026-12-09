@@ -20,13 +20,13 @@ import {
 /** 子进程调用统一使用无 shell 的参数数组，避免路径被二次解释。 */
 const executeFile = promisify(execFile);
 /** 清理计划格式使用日期代次，避免把未来布局误认为当前布局。 */
-const planFormat = 'zeus-generated-data-cleanup-2026-10-21';
+const planFormat = 'astra-generated-data-cleanup-2026-10-21';
 /** 只有终态任务允许进入历史 worktree 清理计划。 */
 const terminalTaskStatuses = new Set(['completed', 'cancelled']);
-/** 这些目录是 Zeus 构建入口生成、删除后可重新生成的缓存。 */
+/** 这些目录是 Astra 构建入口生成、删除后可重新生成的缓存。 */
 const rebuildableCacheNames = ['cargo-target', 'cua-driver-target-arm64', 'cua-driver-target-darwin-arm64', 'electron-dist', 'rust-toolchains', 'clang-module-cache', 'codex-runtime'] as const;
 /** 发布失败现场可能仍有恢复价值，必须通过独立参数纳入计划。 */
-const releaseRecoveryDirectoryName = 'zeus-release-isolated';
+const releaseRecoveryDirectoryName = 'astra-release-isolated';
 /** Windows 删除刚释放的 SQLite 或 Chromium 文件时允许短暂重试。 */
 const deletionRetryCount = 40;
 /** 每次 Windows 删除重试间隔四分之一秒。 */
@@ -293,7 +293,7 @@ async function resolveRepositoryRoot(repositoryPath: string): Promise<string> {
   const commonDirectory = resolve(result.stdout.trim());
   const root = basename(commonDirectory) === '.git' ? dirname(commonDirectory) : resolve(repositoryPath);
   const packageJson = JSON.parse(await readFile(join(root, 'package.json'), 'utf8')) as { name?: unknown };
-  if (packageJson.name !== 'zeus') throw new Error(`清理脚本只能从 Zeus 主仓运行：${root}`);
+  if (packageJson.name !== 'astra') throw new Error(`清理脚本只能从 Astra 主仓运行：${root}`);
   return realpath(root);
 }
 
@@ -306,7 +306,7 @@ function parseGitWorktreePaths(output: string): Set<string> {
   return paths;
 }
 
-/** 读取仓库根、Zeus 容器边界和 Git 登记，供同仓候选复用。 */
+/** 读取仓库根、Astra 容器边界和 Git 登记，供同仓候选复用。 */
 async function readRepositoryContext(repositoryPath: string): Promise<RepositoryContext> {
   const topLevelResult = await executeFile('git', ['-C', repositoryPath, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', maxBuffer: 1024 * 1024 });
   const topLevel = await realpath(resolve(topLevelResult.stdout.trim()));
@@ -329,7 +329,7 @@ function activeTaskIds(database: DatabaseSync): Set<string> {
 
 /** 定位实际容器，兼容项目祖先下的多仓工作区，不推测或扩大到普通目录。 */
 function findManagedWorktreeContainer(path: string): string | null {
-  for (let parent = dirname(path); dirname(parent) !== parent; parent = dirname(parent)) if (basename(parent) === '.zeus-worktrees') return parent;
+  for (let parent = dirname(path); dirname(parent) !== parent; parent = dirname(parent)) if (basename(parent) === '.astra-worktrees') return parent;
   return null;
 }
 
@@ -461,7 +461,7 @@ async function inspectObsoleteWorktrees(databasePath: string, repositoryRoot: st
 function readWorktreeDrafts(databasePath: string, cacheOnly = false): { drafts: WorktreeDraft[]; protected: ProtectedEntry[] } {
   return readOnlyDatabase(databasePath, (database) => {
     for (const table of ['projects', 'tasks', 'task_workspaces', 'task_integrations', 'task_integration_attempts']) {
-      if (!tableExists(database, table)) throw new Error(`数据库尚未完成升级，缺少 ${table}。请先启动升级后的 Zeus。`);
+      if (!tableExists(database, table)) throw new Error(`数据库尚未完成升级，缺少 ${table}。请先启动升级后的 Astra。`);
     }
     const repositoryExpression = columnExists(database, 'task_workspaces', 'repository_path') ? "COALESCE(NULLIF(w.repository_path, ''), NULLIF(p.git_root, ''), p.local_path)" : "COALESCE(NULLIF(p.git_root, ''), p.local_path)";
     const drafts = new Map<string, WorktreeDraft>();
@@ -562,7 +562,7 @@ async function inspectWorktreeCandidates(databasePath: string, selectedPaths: st
       const candidatePath = resolve(draft.path);
       /** 容器以实际受管祖先为准，Git 登记和数据库 owner 仍必须同时匹配。 */
       const container = findManagedWorktreeContainer(candidatePath);
-      if (!container) throw new Error('路径没有受管 .zeus-worktrees 祖先。');
+      if (!container) throw new Error('路径没有受管 .astra-worktrees 祖先。');
       await requireMaintenanceDirectory(container);
       const identity = await readPathIdentity(candidatePath);
       const registered = context.worktrees.has(candidatePath);
@@ -678,7 +678,7 @@ async function inspectUnownedWorktreePaths(databasePath: string): Promise<Protec
   const containers = new Set<string>();
   for (const path of owners)
     for (let parent = dirname(path); dirname(parent) !== parent; parent = dirname(parent)) {
-      if (basename(parent) === '.zeus-worktrees') {
+      if (basename(parent) === '.astra-worktrees') {
         containers.add(parent);
         break;
       }
@@ -732,7 +732,7 @@ async function inspectUnownedWorktreePaths(databasePath: string): Promise<Protec
   return entries;
 }
 
-/** 验证并枚举标准 `.zeus-test` 历史只读验收根。 */
+/** 验证并枚举标准 `.astra-test` 历史只读验收根。 */
 async function inspectValidationSnapshots(testRoot: string, include: boolean): Promise<{ candidates: CleanupCandidate[]; protected: ProtectedEntry[] }> {
   const candidates: CleanupCandidate[] = [];
   const protectedEntries: ProtectedEntry[] = [];
@@ -764,20 +764,20 @@ async function inspectValidationSnapshots(testRoot: string, include: boolean): P
       try {
         const status = await lstat(root);
         if (!status.isDirectory() || status.isSymbolicLink() || (await realpath(root)) !== root) throw new Error('验收根不是物理目录。');
-        const manifestPath = join(root, 'data', 'zeus.db.read-only-validation.json');
+        const manifestPath = join(root, 'data', 'astra.db.read-only-validation.json');
         const metadata = await readMaintenanceMetadata(manifestPath);
         const manifest = JSON.parse(metadata.text) as Record<string, unknown>;
         const database = manifest.database as Record<string, unknown> | undefined;
         if (manifest.format !== 'zeus-read-only-validation-manifest' || manifest.mode !== 'read_only_validation' || manifest.validationRoot !== root || manifest.runId !== run.name) throw new Error('manifest 与验收根身份不匹配。');
-        if (database?.path !== join(root, 'data', 'zeus.db')) throw new Error('manifest 数据库路径不匹配。');
+        if (database?.path !== join(root, 'data', 'astra.db')) throw new Error('manifest 数据库路径不匹配。');
         if (typeof manifest.manifestHash !== 'string' || !/^[a-f0-9]{64}$/u.test(manifest.manifestHash)) throw new Error('manifest 摘要无效。');
         /** 自签摘要只核对内容完整性，路径和固定 runId 仍单独检查。 */
         const payload = { ...manifest };
         delete payload.manifestHash;
         if (createHash('sha256').update(JSON.stringify(payload)).digest('hex') !== manifest.manifestHash) throw new Error('验收 manifest 内容与摘要不匹配。');
-        const databaseStatus = await lstat(join(root, 'data', 'zeus.db'));
-        if (!databaseStatus.isFile() || databaseStatus.isSymbolicLink() || databaseStatus.nlink !== 1 || (await realpath(join(root, 'data', 'zeus.db'))) !== join(root, 'data', 'zeus.db')) throw new Error('验收数据库不是独立普通文件。');
-        if (include) candidates.push({ kind: 'validation_snapshot', path: root, identity: await readPathIdentity(root), manifestSha256: metadata.sha256, validationDatabaseIdentity: await readPathIdentity(join(root, 'data', 'zeus.db')) });
+        const databaseStatus = await lstat(join(root, 'data', 'astra.db'));
+        if (!databaseStatus.isFile() || databaseStatus.isSymbolicLink() || databaseStatus.nlink !== 1 || (await realpath(join(root, 'data', 'astra.db'))) !== join(root, 'data', 'astra.db')) throw new Error('验收数据库不是独立普通文件。');
+        if (include) candidates.push({ kind: 'validation_snapshot', path: root, identity: await readPathIdentity(root), manifestSha256: metadata.sha256, validationDatabaseIdentity: await readPathIdentity(join(root, 'data', 'astra.db')) });
         else protectedEntries.push({ kind: 'validation_snapshot', path: root, reason: '只读验收证据默认保留；需要 --include-validation-snapshots 才纳入确认计划。' });
       } catch (error) {
         protectedEntries.push({ kind: 'validation_snapshot', path: root, reason: errorMessage(error) });
@@ -881,7 +881,7 @@ async function inspectRepositoryCaches(repositoryRoot: string, includeReleaseRec
         continue;
       }
       if (isRebuildableCacheName(entry.name)) await inspect(path, 'rebuildable_cache', true);
-      else if (entry.name === 'zeus-release') await inspect(path, 'release_artifacts', includeReleaseArtifacts);
+      else if (entry.name === 'astra-release') await inspect(path, 'release_artifacts', includeReleaseArtifacts);
       else if (entry.name === 'release-candidate-v0.2.8') await inspect(path, 'release_copy', includeReleaseRecovery);
       else if (entry.name === releaseRecoveryDirectoryName) {
         await requireMaintenanceDirectory(path);
@@ -998,7 +998,7 @@ function inspectConversationSync(databasePath: string): ConversationSyncFacts {
 
 /** 创建确定性计划；同一路径只允许出现一次。 */
 async function createPlan(arguments_: CleanupArguments): Promise<CleanupPlan> {
-  const databasePath = resolve(arguments_.dataRoot, 'data', 'zeus.db');
+  const databasePath = resolve(arguments_.dataRoot, 'data', 'astra.db');
   await requireMaintenanceDirectory(arguments_.dataRoot);
   const repositoryRoot = await resolveRepositoryRoot(arguments_.repositoryPath);
   const external = arguments_.scope !== 'internal';
@@ -1011,7 +1011,7 @@ async function createPlan(arguments_: CleanupArguments): Promise<CleanupPlan> {
   /** 缓存子目录与整棵工作树共用计划、确认和执行保护。 */
   const worktreeCaches = external && arguments_.includeWorktreeCaches ? await inspectWorktreeCaches(databasePath, arguments_.selectedPaths, worktrees.candidates) : { candidates: [], protected: [] };
   /** 历史重复 home 根只在当前平台能形成合法路径时盘点；Windows 不能包含第二个盘符。 */
-  const standardTestRoot = join(homedir(), '.zeus-test');
+  const standardTestRoot = join(homedir(), '.astra-test');
   const legacyTestRoot = join(homedir(), standardTestRoot);
   const testRoots = [...new Set([standardTestRoot, ...(process.platform !== 'win32' || !relative(homedir(), legacyTestRoot).includes(':') ? [legacyTestRoot] : [])])];
   const validationGroups = external && !arguments_.discardObsoleteWorktrees ? await Promise.all(testRoots.map((root) => inspectValidationSnapshots(root, arguments_.includeValidationSnapshots))) : [];
@@ -1204,8 +1204,8 @@ async function removeObsoleteWorktree(database: DatabaseSync, candidate: Cleanup
 async function removeDirectoryCandidate(candidate: CleanupCandidate, plan: CleanupPlan): Promise<void> {
   await assertCandidateIdentity(candidate);
   if (!candidate.identity.present) return;
-  if (candidate.manifestSha256 && (await readMaintenanceMetadata(join(candidate.path, 'data', 'zeus.db.read-only-validation.json'))).sha256 !== candidate.manifestSha256) throw new Error('验收清单在确认后已变化。');
-  if (candidate.validationDatabaseIdentity && JSON.stringify(await readPathIdentity(join(candidate.path, 'data', 'zeus.db'))) !== JSON.stringify(candidate.validationDatabaseIdentity)) throw new Error('验收数据库在确认后已变化。');
+  if (candidate.manifestSha256 && (await readMaintenanceMetadata(join(candidate.path, 'data', 'astra.db.read-only-validation.json'))).sha256 !== candidate.manifestSha256) throw new Error('验收清单在确认后已变化。');
+  if (candidate.validationDatabaseIdentity && JSON.stringify(await readPathIdentity(join(candidate.path, 'data', 'astra.db'))) !== JSON.stringify(candidate.validationDatabaseIdentity)) throw new Error('验收数据库在确认后已变化。');
   if (candidate.treeFacts && JSON.stringify(await inspectMaintenanceTree(candidate.path)) !== JSON.stringify(candidate.treeFacts)) throw new Error('历史材料的深层内容在确认后已变化。');
   if (candidate.kind === 'release_copy') {
     const facts = await inspectCleanGitFacts(candidate.path, candidate.repositoryPath!, true);
@@ -1332,7 +1332,7 @@ async function parseArguments(values: string[]): Promise<CleanupArguments> {
   const selectedPaths = await readMaintenanceAllowlist(parsed['paths-file'] ?? null);
   if (parsed.apply && !selectedPaths) throw new Error('执行删除必须提供已经审阅的 --paths-file。');
   if (parsed['discard-obsolete-worktrees'] && (!selectedPaths || parsed['include-worktree-caches'])) throw new Error('丢弃工作树必须提供精确路径清单，不能混用工作树缓存清理。');
-  const dataRoot = resolve(parsed['data-root'] ?? join(homedir(), '.zeus'));
+  const dataRoot = resolve(parsed['data-root'] ?? join(homedir(), '.astra'));
   const repositoryPath = resolve(parsed.repository ?? process.cwd());
   return {
     allowOnline: parsed['allow-online'] ?? false,
@@ -1373,7 +1373,7 @@ async function main(): Promise<void> {
     candidates: plan.candidates,
   };
   const planHash = createHash('sha256').update(JSON.stringify(approvalFacts)).digest('hex');
-  const expectedConfirmation = `DELETE ZEUS ${planHash}`;
+  const expectedConfirmation = `DELETE ASTRA ${planHash}`;
   if (!arguments_.apply || arguments_.confirmation !== expectedConfirmation) {
     process.stdout.write(
       `${JSON.stringify({ status: 'confirmation_required', summary: { candidates: plan.candidates.length, protected: plan.protected.length, protectedByKind: Object.fromEntries([...new Set(plan.protected.map((entry) => entry.kind))].sort().map((kind) => [kind, plan.protected.filter((entry) => entry.kind === kind).length])) }, plan, planHash, expectedConfirmation }, null, 2)}\n`,

@@ -16,8 +16,8 @@ import {
   type AssistantMessageMetadata,
   type AsyncQuestionAnswer,
   type AsyncQuestionResponse,
-} from '@zeus/shared';
-import { userFacingErrorCause, type UserFacingErrorCause } from '@zeus/shared';
+} from '@astra/shared';
+import { userFacingErrorCause, type UserFacingErrorCause } from '@astra/shared';
 import {
   conversationSnapshotV2StructureGeneration,
   type ConversationSnapshotV2BoundedContent,
@@ -27,8 +27,8 @@ import {
   type ConversationTranscriptEnvelope,
   type ConversationTranscriptPlacement,
   type ConversationTranscriptPlacementBatch,
-} from '@zeus/shared';
-import type { ZeusDatabasePort } from './databasePort.js';
+} from '@astra/shared';
+import type { AstraDatabasePort } from './databasePort.js';
 import { type ArtifactRef, type ArtifactStore, artifactStoreGeneration } from './artifactStore.js';
 import { conversationResourceCapturePrefix, conversationSchemaGeneration, type ConversationSessionMetricsSnapshot, modelHistoryContentWithToolProjectionSql, readConversationSessionMetrics } from './conversationExecutionStore.js';
 import { ConversationTranscriptRepository, modelHistoryVisibleInTranscriptSql, providerFacet } from './conversationTranscriptStore.js';
@@ -81,7 +81,7 @@ interface ConversationNavigationPlacementRow {
 /** 将目录联查结果还原为共享位置；缺失别名仍按原契约拒绝整份损坏目录。 */
 function conversationNavigationPlacement(row: ConversationNavigationPlacementRow, orderEpoch: number): ConversationTranscriptPlacement {
   if (!row.transcript_entry_id || row.transcript_placement_revision === null) {
-    throw snapshotError('ZEUS_CONVERSATION_SNAPSHOT_V2_CONTENT_CHANGED', '会话显示位置尚未覆盖当前条目，请稍后重试。', 409);
+    throw snapshotError('ASTRA_CONVERSATION_SNAPSHOT_V2_CONTENT_CHANGED', '会话显示位置尚未覆盖当前条目，请稍后重试。', 409);
   }
   return {
     entryId: row.transcript_entry_id,
@@ -331,15 +331,15 @@ const modelHistoryFormalPlanSql = `CASE
   ELSE 0
 END`;
 export type ConversationSnapshotV2ErrorCode =
-  | 'ZEUS_CONVERSATION_SNAPSHOT_V2_INVALID_ARGUMENT'
-  | 'ZEUS_CONVERSATION_SNAPSHOT_V2_INVALID_CURSOR'
-  | 'ZEUS_CONVERSATION_SNAPSHOT_V2_NOT_FOUND'
-  | 'ZEUS_CONVERSATION_SNAPSHOT_V2_TURN_NOT_FOUND'
-  | 'ZEUS_CONVERSATION_SNAPSHOT_V2_CHANGE_SET_NOT_FOUND'
-  | 'ZEUS_CONVERSATION_SNAPSHOT_V2_CONTENT_NOT_FOUND'
-  | 'ZEUS_CONVERSATION_SNAPSHOT_V2_CONTENT_CHANGED'
-  | 'ZEUS_CONVERSATION_SNAPSHOT_V2_CONTENT_TRANSITIONING'
-  | 'ZEUS_CONVERSATION_SNAPSHOT_V2_BYTE_BUDGET_EXHAUSTED';
+  | 'ASTRA_CONVERSATION_SNAPSHOT_V2_INVALID_ARGUMENT'
+  | 'ASTRA_CONVERSATION_SNAPSHOT_V2_INVALID_CURSOR'
+  | 'ASTRA_CONVERSATION_SNAPSHOT_V2_NOT_FOUND'
+  | 'ASTRA_CONVERSATION_SNAPSHOT_V2_TURN_NOT_FOUND'
+  | 'ASTRA_CONVERSATION_SNAPSHOT_V2_CHANGE_SET_NOT_FOUND'
+  | 'ASTRA_CONVERSATION_SNAPSHOT_V2_CONTENT_NOT_FOUND'
+  | 'ASTRA_CONVERSATION_SNAPSHOT_V2_CONTENT_CHANGED'
+  | 'ASTRA_CONVERSATION_SNAPSHOT_V2_CONTENT_TRANSITIONING'
+  | 'ASTRA_CONVERSATION_SNAPSHOT_V2_BYTE_BUDGET_EXHAUSTED';
 
 export class ConversationSnapshotV2Error extends Error {
   readonly name = 'ConversationSnapshotV2Error';
@@ -444,7 +444,7 @@ export interface ConversationSnapshotV2 {
     /** 下一轮上下文容量，不作为当前请求的实际用量分母。 */
     contextCapacityTokens: number | null;
     /** 最近的预算发送或原生读回证据。 */
-    contextCapacityEvidence: import('@zeus/shared').ContextCapacityEvidence | null;
+    contextCapacityEvidence: import('@astra/shared').ContextCapacityEvidence | null;
     id: string;
     projectId: string;
     taskId: string | null;
@@ -843,7 +843,7 @@ export class ConversationSnapshotV2Repository {
   private readonly transcript: ConversationTranscriptRepository;
 
   constructor(
-    private readonly db: ZeusDatabasePort,
+    private readonly db: AstraDatabasePort,
     private readonly artifactStore?: ArtifactStore,
   ) {
     this.transcript = new ConversationTranscriptRepository(db);
@@ -1219,7 +1219,7 @@ export class ConversationSnapshotV2Repository {
         WHERE id = ?`,
       [conversationId],
     );
-    if (!conversation) throw snapshotError('ZEUS_CONVERSATION_SNAPSHOT_V2_NOT_FOUND', '会话不存在。', 404);
+    if (!conversation) throw snapshotError('ASTRA_CONVERSATION_SNAPSHOT_V2_NOT_FOUND', '会话不存在。', 404);
 
     // 每个状态只从既有 (conversation_id, status, created_at, id) 索引取少量候选，
     // 避免离线热索引尚未切换时为 IN + 跨状态排序扫描全部历史 turn。
@@ -1374,7 +1374,7 @@ export class ConversationSnapshotV2Repository {
                                                                     WHERE id = ?`,
       [conversationId],
     );
-    if (!conversation) throw snapshotError('ZEUS_CONVERSATION_SNAPSHOT_V2_NOT_FOUND', '会话不存在。', 404);
+    if (!conversation) throw snapshotError('ASTRA_CONVERSATION_SNAPSHOT_V2_NOT_FOUND', '会话不存在。', 404);
     const activeTurnCandidate = this.latestTurnsByStatus(conversationId, ['running', 'dispatching', 'waiting'], 1)[0];
     const activeTurn = conversation.provider_state === 'active' || conversation.provider_state === 'waiting' || this.hasActiveExpertExecution(conversationId) ? activeTurnCandidate : undefined;
     return readConversationSessionMetrics(this.db, conversationId, activeTurn?.id ?? null);
@@ -1674,7 +1674,7 @@ export class ConversationSnapshotV2Repository {
     /** 结束边界可以来自同会话的下一轮，但必须严格晚于当前起点。 */
     const before = input.beforeEntryId === undefined ? null : this.transcript.envelopeForEntry(conversationId, requiredIdentity(input.beforeEntryId, 'beforeEntryId'))?.placement;
     if ((input.afterEntryId !== undefined && (!after || after.turnId !== turnId || after.order === null)) || (input.beforeEntryId !== undefined && (!after || !before || before.order === null || before.order <= after.order!)))
-      throw snapshotError('ZEUS_CONVERSATION_SNAPSHOT_V2_INVALID_ARGUMENT', '操作组边界无效，请重新读取会话目录。', 400);
+      throw snapshotError('ASTRA_CONVERSATION_SNAPSHOT_V2_INVALID_ARGUMENT', '操作组边界无效，请重新读取会话目录。', 400);
     /** 游标绑定起点，后续沟通可以收紧结束边界，但不能换到其他组。 */
     const scope = `${turnId}\0${kind ?? '*'}${after ? `\0${after.entryId}` : ''}`;
     /** 源别名连接到持久顺序，读取范围不依赖已挂载的界面元素。 */
@@ -1981,7 +1981,7 @@ export class ConversationSnapshotV2Repository {
         GROUP BY change_set.id`,
       [conversationId, turnId],
     );
-    if (!row) throw snapshotError('ZEUS_CONVERSATION_SNAPSHOT_V2_CHANGE_SET_NOT_FOUND', '轮次变更集不存在。', 404);
+    if (!row) throw snapshotError('ASTRA_CONVERSATION_SNAPSHOT_V2_CHANGE_SET_NOT_FOUND', '轮次变更集不存在。', 404);
     return {
       id: row.id,
       projectId: row.project_id,
@@ -2007,7 +2007,7 @@ export class ConversationSnapshotV2Repository {
     const turnId = this.requireTurn(conversationId, input.turnId);
     const changeSetId = requiredIdentity(input.changeSetId, 'changeSetId');
     const changeSet = this.db.get<{ id: string; state: string; updated_at: string }>(`SELECT id, state, updated_at FROM turn_change_sets WHERE id = ? AND conversation_id = ? AND turn_id = ?`, [changeSetId, conversationId, turnId]);
-    if (!changeSet) throw snapshotError('ZEUS_CONVERSATION_SNAPSHOT_V2_CHANGE_SET_NOT_FOUND', '轮次变更集不存在或不属于当前会话。', 404);
+    if (!changeSet) throw snapshotError('ASTRA_CONVERSATION_SNAPSHOT_V2_CHANGE_SET_NOT_FOUND', '轮次变更集不存在或不属于当前会话。', 404);
     const limits = normalizePageLimits(input.entryLimit, input.byteLimit);
     const scope = `${turnId}\0${changeSetId}`;
     const decoded = input.cursor ? decodeCursor(input.cursor) : null;
@@ -2166,15 +2166,15 @@ export class ConversationSnapshotV2Repository {
     const offset = boundedInteger(input.offset ?? 0, 'offset', 0, Number.MAX_SAFE_INTEGER);
     const byteLimit = boundedInteger(input.byteLimit ?? conversationSnapshotV2Limits.content.defaultByteLimit, 'byteLimit', conversationSnapshotV2Limits.content.minimumByteLimit, conversationSnapshotV2Limits.content.maximumByteLimit);
     const row = this.readContentSlice(payload, offset, byteLimit, input.dialogueOnly);
-    if (!row) throw snapshotError('ZEUS_CONVERSATION_SNAPSHOT_V2_CONTENT_NOT_FOUND', '正文句柄指向的内容不存在或不属于当前会话。', 404);
+    if (!row) throw snapshotError('ASTRA_CONVERSATION_SNAPSHOT_V2_CONTENT_NOT_FOUND', '正文句柄指向的内容不存在或不属于当前会话。', 404);
     if (row.total_characters !== payload.totalCharacters || row.total_bytes !== payload.totalBytes || row.revision !== payload.revision) {
-      throw snapshotError('ZEUS_CONVERSATION_SNAPSHOT_V2_CONTENT_CHANGED', '正文在分页期间发生变化，请刷新摘要并使用新句柄读取。', 409);
+      throw snapshotError('ASTRA_CONVERSATION_SNAPSHOT_V2_CONTENT_CHANGED', '正文在分页期间发生变化，请刷新摘要并使用新句柄读取。', 409);
     }
     if (payload.kind === 'process_detail' && row.transitioning === 1) {
-      throw snapshotError('ZEUS_CONVERSATION_SNAPSHOT_V2_CONTENT_TRANSITIONING', '进行中的处理过程正文不能使用稳定分页句柄。', 409);
+      throw snapshotError('ASTRA_CONVERSATION_SNAPSHOT_V2_CONTENT_TRANSITIONING', '进行中的处理过程正文不能使用稳定分页句柄。', 409);
     }
     if (payload.kind === 'change_file_diff' && row.transitioning === 1) {
-      throw snapshotError('ZEUS_CONVERSATION_SNAPSHOT_V2_CONTENT_TRANSITIONING', '变更集正在切换状态，请完成后重新获取 diff 句柄。', 409);
+      throw snapshotError('ASTRA_CONVERSATION_SNAPSHOT_V2_CONTENT_TRANSITIONING', '变更集正在切换状态，请完成后重新获取 diff 句柄。', 409);
     }
     const bounded = takeCodePointPrefixByBytes(row.content_slice, byteLimit);
     const redacted = redactSensitivePreview(bounded.text);
@@ -2626,7 +2626,7 @@ export class ConversationSnapshotV2Repository {
   /** 缺少位置身份说明写入链路未接入，不能再以时间戳静默猜测顺序。 */
   private requiredTranscriptEnvelope(input: { conversationId: string; sourceDomain: string; sourceScope: string; sourceId: string; facet: string }): ConversationTranscriptEnvelope {
     const envelope = this.transcript.envelopeForSource(input);
-    if (!envelope) throw snapshotError('ZEUS_CONVERSATION_SNAPSHOT_V2_CONTENT_CHANGED', '会话显示位置尚未覆盖当前条目，请稍后重试。', 409);
+    if (!envelope) throw snapshotError('ASTRA_CONVERSATION_SNAPSHOT_V2_CONTENT_CHANGED', '会话显示位置尚未覆盖当前条目，请稍后重试。', 409);
     return envelope;
   }
 
@@ -2669,7 +2669,7 @@ export class ConversationSnapshotV2Repository {
 
   private requireTurn(conversationId: string, turnIdValue: string): string {
     const turnId = this.resolveTurnId(conversationId, turnIdValue);
-    if (!turnId) throw snapshotError('ZEUS_CONVERSATION_SNAPSHOT_V2_TURN_NOT_FOUND', '轮次不存在或不属于当前会话。', 404);
+    if (!turnId) throw snapshotError('ASTRA_CONVERSATION_SNAPSHOT_V2_TURN_NOT_FOUND', '轮次不存在或不属于当前会话。', 404);
     return turnId;
   }
 
@@ -2796,9 +2796,9 @@ export class ConversationSnapshotV2Repository {
   }
 
   private readChangeFileArtifact(ref: ArtifactRef, changeFileId: string): string {
-    if (!this.artifactStore) throw snapshotError('ZEUS_CONVERSATION_SNAPSHOT_V2_CONTENT_NOT_FOUND', 'diff ArtifactRef 存储未接入。', 404);
+    if (!this.artifactStore) throw snapshotError('ASTRA_CONVERSATION_SNAPSHOT_V2_CONTENT_NOT_FOUND', 'diff ArtifactRef 存储未接入。', 404);
     if (ref.owner.kind !== 'turn_change_file_diff' || ref.owner.id !== changeFileId) {
-      throw snapshotError('ZEUS_CONVERSATION_SNAPSHOT_V2_CONTENT_NOT_FOUND', 'diff ArtifactRef owner 与内容句柄不匹配。', 404);
+      throw snapshotError('ASTRA_CONVERSATION_SNAPSHOT_V2_CONTENT_NOT_FOUND', 'diff ArtifactRef owner 与内容句柄不匹配。', 404);
     }
     const { bytes } = this.artifactStore.readAuthorizedSync({
       sha256: ref.sha256,
@@ -3036,7 +3036,7 @@ export function projectConversationTurnFailure(value: unknown): ConversationSnap
         ? { cause: userFacingErrorCause({ code: providerInfo, message, ...(diagnosticDetails.length > 0 ? { details: diagnosticDetails.join('\n') } : {}) }) }
         : {}),
     category: classifyTurnFailure(providerInfo ?? boundedFailureIdentity(typeof failure.code === 'string' ? failure.code : null), providerIdentity.httpStatusCode, message, !providerIdentity.structured),
-    code: capacity ? 'ZEUS_CODEX_MODEL_AT_CAPACITY' : boundedFailureIdentity(typeof failure.code === 'string' ? failure.code : null),
+    code: capacity ? 'ASTRA_CODEX_MODEL_AT_CAPACITY' : boundedFailureIdentity(typeof failure.code === 'string' ? failure.code : null),
     message,
     providerStatus: boundedFailureIdentity(typeof failure.providerStatus === 'string' ? failure.providerStatus : null),
     additionalDetails: diagnosticDetails,
@@ -3080,10 +3080,10 @@ function classifyTurnFailure(code: string | null, httpStatusCode: number | null,
   )
     return 'rate_limit';
   if (
-    code === 'ZEUS_SESSION_CONNECTION_RETRIES_EXHAUSTED' ||
-    code === 'ZEUS_MODEL_RESPONSE_TIMEOUT' ||
-    code === 'ZEUS_MODEL_RESPONSE_RETRYING' ||
-    code === 'ZEUS_MODEL_RESPONSE_FAILED' ||
+    code === 'ASTRA_SESSION_CONNECTION_RETRIES_EXHAUSTED' ||
+    code === 'ASTRA_MODEL_RESPONSE_TIMEOUT' ||
+    code === 'ASTRA_MODEL_RESPONSE_RETRYING' ||
+    code === 'ASTRA_MODEL_RESPONSE_FAILED' ||
     code === 'httpConnectionFailed' ||
     code === 'responseStreamConnectionFailed' ||
     code === 'responseStreamDisconnected' ||
@@ -3204,7 +3204,7 @@ function buildReverseSequencePage(input: {
     selected.pop();
   } while (selected.length > 0);
   if (input.candidates.length === 0) return response!;
-  throw snapshotError('ZEUS_CONVERSATION_SNAPSHOT_V2_BYTE_BUDGET_EXHAUSTED', '单条摘要超过分页响应字节预算。', 413);
+  throw snapshotError('ASTRA_CONVERSATION_SNAPSHOT_V2_BYTE_BUDGET_EXHAUSTED', '单条摘要超过分页响应字节预算。', 413);
 }
 
 function buildCompositePage<T>(input: {
@@ -3244,7 +3244,7 @@ function buildCompositePage<T>(input: {
     selected.pop();
   } while (selected.length > 0);
   if (input.candidates.length === 0) return response!;
-  throw snapshotError('ZEUS_CONVERSATION_SNAPSHOT_V2_BYTE_BUDGET_EXHAUSTED', '单条摘要超过分页响应字节预算。', 413);
+  throw snapshotError('ASTRA_CONVERSATION_SNAPSHOT_V2_BYTE_BUDGET_EXHAUSTED', '单条摘要超过分页响应字节预算。', 413);
 }
 
 function emptyPage<T>(conversationId: string, kind: ConversationPageKind, throughEventSeq: number, orderEpoch: number, limits: { entryLimit: number; byteLimit: number }): ConversationSnapshotV2Page<T> {
@@ -3265,7 +3265,7 @@ function emptyPage<T>(conversationId: string, kind: ConversationPageKind, throug
 
 function finalizeBoundedResponse<T extends { limits: { responseBytes: number } }>(value: T, byteLimit: number, message: string): T {
   const response = stableResponseBytes(value);
-  if (response.limits.responseBytes > byteLimit) throw snapshotError('ZEUS_CONVERSATION_SNAPSHOT_V2_BYTE_BUDGET_EXHAUSTED', message, 413);
+  if (response.limits.responseBytes > byteLimit) throw snapshotError('ASTRA_CONVERSATION_SNAPSHOT_V2_BYTE_BUDGET_EXHAUSTED', message, 413);
   return response;
 }
 
@@ -3288,27 +3288,27 @@ function normalizePageLimits(entryLimitValue: number | undefined, byteLimitValue
 
 function boundedInteger(value: number, name: string, minimum: number, maximum: number): number {
   if (!Number.isSafeInteger(value) || value < minimum || value > maximum) {
-    throw snapshotError('ZEUS_CONVERSATION_SNAPSHOT_V2_INVALID_ARGUMENT', `${name} 必须是 ${minimum} 到 ${maximum} 之间的安全整数。`, 400);
+    throw snapshotError('ASTRA_CONVERSATION_SNAPSHOT_V2_INVALID_ARGUMENT', `${name} 必须是 ${minimum} 到 ${maximum} 之间的安全整数。`, 400);
   }
   return value;
 }
 
 function requiredIdentity(value: string, name: string): string {
   if (typeof value !== 'string' || !value.trim() || value.length > 1_024) {
-    throw snapshotError('ZEUS_CONVERSATION_SNAPSHOT_V2_INVALID_ARGUMENT', `${name} 必须是非空且长度受控的字符串。`, 400);
+    throw snapshotError('ASTRA_CONVERSATION_SNAPSHOT_V2_INVALID_ARGUMENT', `${name} 必须是非空且长度受控的字符串。`, 400);
   }
   return value;
 }
 
 function processKind(value: string): ConversationProcessKind {
   if (['reasoning', 'tool', 'command', 'retry', 'context_compaction', 'context_update', 'waiting', 'warning'].includes(value)) return value as ConversationProcessKind;
-  throw snapshotError('ZEUS_CONVERSATION_SNAPSHOT_V2_INVALID_ARGUMENT', '过程类型无效。', 400);
+  throw snapshotError('ASTRA_CONVERSATION_SNAPSHOT_V2_INVALID_ARGUMENT', '过程类型无效。', 400);
 }
 
 function numericIdentity(value: string): number {
   const parsed = Number(value);
   if (!Number.isSafeInteger(parsed) || parsed < 0 || String(parsed) !== value) {
-    throw snapshotError('ZEUS_CONVERSATION_SNAPSHOT_V2_INVALID_CURSOR', '正文句柄中的序号无效。', 400);
+    throw snapshotError('ASTRA_CONVERSATION_SNAPSHOT_V2_INVALID_CURSOR', '正文句柄中的序号无效。', 400);
   }
   return parsed;
 }
@@ -3319,14 +3319,14 @@ function encodeCursor(payload: CursorPayload): string {
 
 function decodeCursor(value: string): CursorPayload {
   if (typeof value !== 'string' || !value || value.length > maximumCursorLength || !/^[A-Za-z0-9_-]+$/u.test(value)) {
-    throw snapshotError('ZEUS_CONVERSATION_SNAPSHOT_V2_INVALID_CURSOR', '分页游标格式无效。', 400);
+    throw snapshotError('ASTRA_CONVERSATION_SNAPSHOT_V2_INVALID_CURSOR', '分页游标格式无效。', 400);
   }
   try {
     const parsed = JSON.parse(Buffer.from(value, 'base64url').toString('utf8')) as unknown;
     if (!isRecord(parsed) || parsed.version !== 2 || typeof parsed.type !== 'string') throw new Error('invalid cursor envelope');
     return parsed as unknown as CursorPayload;
   } catch {
-    throw snapshotError('ZEUS_CONVERSATION_SNAPSHOT_V2_INVALID_CURSOR', '分页游标无法解析。', 400);
+    throw snapshotError('ASTRA_CONVERSATION_SNAPSHOT_V2_INVALID_CURSOR', '分页游标无法解析。', 400);
   }
 }
 
@@ -3343,7 +3343,7 @@ function requireSequenceCursor(payload: CursorPayload, conversationId: string, k
     !validNonNegativeSequence(payload.throughEventSeq) ||
     payload.afterSequence > payload.throughSequence
   ) {
-    throw snapshotError('ZEUS_CONVERSATION_SNAPSHOT_V2_INVALID_CURSOR', '分页游标与当前会话、集合或读取上界不匹配。', 400);
+    throw snapshotError('ASTRA_CONVERSATION_SNAPSHOT_V2_INVALID_CURSOR', '分页游标与当前会话、集合或读取上界不匹配。', 400);
   }
   return payload;
 }
@@ -3359,7 +3359,7 @@ function requireReverseSequenceCursor(payload: CursorPayload, conversationId: st
     !validNonNegativeSequence(payload.throughEventSeq) ||
     payload.beforeSequence > payload.throughSequence + 1
   ) {
-    throw snapshotError('ZEUS_CONVERSATION_SNAPSHOT_V2_INVALID_CURSOR', '尾部历史游标与当前会话或读取上界不匹配。', 400);
+    throw snapshotError('ASTRA_CONVERSATION_SNAPSHOT_V2_INVALID_CURSOR', '尾部历史游标与当前会话或读取上界不匹配。', 400);
   }
   return payload;
 }
@@ -3375,7 +3375,7 @@ function requireResourceCursor(payload: CursorPayload, conversationId: string): 
     !validNonNegativeSequence(payload.throughEventSeq) ||
     compareResourceOrderKey(payload.after, payload.through) > 0
   ) {
-    throw snapshotError('ZEUS_CONVERSATION_SNAPSHOT_V2_INVALID_CURSOR', '资源分页游标与当前会话不匹配。', 400);
+    throw snapshotError('ASTRA_CONVERSATION_SNAPSHOT_V2_INVALID_CURSOR', '资源分页游标与当前会话不匹配。', 400);
   }
   return payload;
 }
@@ -3391,7 +3391,7 @@ function requireChangeFileCursor(payload: CursorPayload, conversationId: string,
     !validNonNegativeSequence(payload.throughEventSeq) ||
     compareChangeFileOrderKey(payload.after, payload.through) > 0
   ) {
-    throw snapshotError('ZEUS_CONVERSATION_SNAPSHOT_V2_INVALID_CURSOR', '变更文件分页游标与当前会话或变更集不匹配。', 400);
+    throw snapshotError('ASTRA_CONVERSATION_SNAPSHOT_V2_INVALID_CURSOR', '变更文件分页游标与当前会话或变更集不匹配。', 400);
   }
   return payload;
 }
@@ -3408,7 +3408,7 @@ function requireContentHandle(payload: CursorPayload, conversationId: string): C
     !validNonNegativeSequence(payload.totalCharacters) ||
     !validNonNegativeSequence(payload.totalBytes)
   ) {
-    throw snapshotError('ZEUS_CONVERSATION_SNAPSHOT_V2_INVALID_CURSOR', '正文句柄与当前会话不匹配。', 400);
+    throw snapshotError('ASTRA_CONVERSATION_SNAPSHOT_V2_INVALID_CURSOR', '正文句柄与当前会话不匹配。', 400);
   }
   return payload;
 }
@@ -3419,7 +3419,7 @@ function parseSnapshotArtifactRef(value: string | null): ArtifactRef | null {
   try {
     parsed = JSON.parse(value) as Partial<ArtifactRef>;
   } catch {
-    throw snapshotError('ZEUS_CONVERSATION_SNAPSHOT_V2_CONTENT_NOT_FOUND', 'diff ArtifactRef 无法解析。', 404);
+    throw snapshotError('ASTRA_CONVERSATION_SNAPSHOT_V2_CONTENT_NOT_FOUND', 'diff ArtifactRef 无法解析。', 404);
   }
   if (
     parsed.storageGeneration !== artifactStoreGeneration ||
@@ -3436,7 +3436,7 @@ function parseSnapshotArtifactRef(value: string | null): ArtifactRef | null {
     typeof parsed.owner.kind !== 'string' ||
     typeof parsed.owner.id !== 'string'
   ) {
-    throw snapshotError('ZEUS_CONVERSATION_SNAPSHOT_V2_CONTENT_NOT_FOUND', 'diff ArtifactRef 字段不完整。', 404);
+    throw snapshotError('ASTRA_CONVERSATION_SNAPSHOT_V2_CONTENT_NOT_FOUND', 'diff ArtifactRef 字段不完整。', 404);
   }
   return parsed as ArtifactRef;
 }

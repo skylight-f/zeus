@@ -12,8 +12,8 @@ import {
   type WorkflowValue,
   type WorkflowToolReference,
   type WorkflowDataContract,
-} from '@zeus/shared';
-import type { DigitalTeamNodeAttemptRepository, DigitalTeamWorkflowRunRepository, DigitalTeamWorkflowRunRecord } from '@zeus/storage';
+} from '@astra/shared';
+import type { DigitalTeamNodeAttemptRepository, DigitalTeamWorkflowRunRepository, DigitalTeamWorkflowRunRecord } from '@astra/storage';
 import { DigitalTeamWorkflowRouteError, type DigitalTeamApprovalInput, type DigitalTeamCommandContext } from './digitalTeamWorkflowRoutes.js';
 import { advanceWorkflowGraph } from './workflowGraphEngine.js';
 
@@ -68,7 +68,7 @@ export class WorkflowPrimitiveRuntime {
         continue;
       }
       if (attempt.status === 'dispatching' && !this.active.has(attempt.id))
-        this.update(attempt, { status: 'outcome_unknown', error: { code: 'ZEUS_WORKFLOW_OUTCOME_UNKNOWN', message: '外部动作缺少已确认回执，请先核对结果，不能自动重发。' } });
+        this.update(attempt, { status: 'outcome_unknown', error: { code: 'ASTRA_WORKFLOW_OUTCOME_UNKNOWN', message: '外部动作缺少已确认回执，请先核对结果，不能自动重发。' } });
       if (attempt.status === 'active' && !this.active.has(attempt.id)) {
         this.finish(attempt, attempt.execution!.input);
         continue;
@@ -107,7 +107,7 @@ export class WorkflowPrimitiveRuntime {
     let run = this.run(runId);
     const attempts = this.current(runId);
     if (attempts.some((attempt) => attempt.status === 'outcome_unknown')) {
-      if (run.status !== 'outcome_unknown') this.options.runs.update(run.id, { expectedRevision: run.revision, status: 'outcome_unknown', error: { code: 'ZEUS_WORKFLOW_OUTCOME_UNKNOWN', message: '存在结果未知的动作，已停止派发。' } });
+      if (run.status !== 'outcome_unknown') this.options.runs.update(run.id, { expectedRevision: run.revision, status: 'outcome_unknown', error: { code: 'ASTRA_WORKFLOW_OUTCOME_UNKNOWN', message: '存在结果未知的动作，已停止派发。' } });
       return;
     }
     if (run.controlState !== 'running') return;
@@ -117,7 +117,7 @@ export class WorkflowPrimitiveRuntime {
           expectedRevision: run.revision,
           status: 'failed',
           completedAt: this.options.now().toISOString(),
-          error: { code: 'ZEUS_WORKFLOW_NODE_FAILED', message: '流程包含失败节点，请查看节点原因后返工。' },
+          error: { code: 'ASTRA_WORKFLOW_NODE_FAILED', message: '流程包含失败节点，请查看节点原因后返工。' },
         });
       return;
     }
@@ -158,19 +158,19 @@ export class WorkflowPrimitiveRuntime {
     const node = digitalTeamExecutionDefinition(run).nodes.find((item) => item.id === input.nodeId);
     const attempt = this.options.attempts.getCurrentByNode(runId, input.nodeId);
     if (!attempt || attempt.status !== 'waiting' || attempt.attempt !== input.attempt || !attempt.execution?.wait || input.waitId !== attempt.execution.wait.id || input.inputSha256 !== attempt.inputSha256 || run.controlState !== 'running')
-      throw new DigitalTeamWorkflowRouteError(409, 'ZEUS_WORKFLOW_RESPONSE_INVALID', '等待已变化、未运行或不属于本次准确输入，请刷新后回应。');
+      throw new DigitalTeamWorkflowRouteError(409, 'ASTRA_WORKFLOW_RESPONSE_INVALID', '等待已变化、未运行或不属于本次准确输入，请刷新后回应。');
     const wait = attempt.execution.wait;
-    if (Date.parse(wait.deadline) <= this.options.now().getTime() || wait.respondedBy) throw new DigitalTeamWorkflowRouteError(409, 'ZEUS_WORKFLOW_RESPONSE_INVALID', '等待已到期或已被回应。');
+    if (Date.parse(wait.deadline) <= this.options.now().getTime() || wait.respondedBy) throw new DigitalTeamWorkflowRouteError(409, 'ASTRA_WORKFLOW_RESPONSE_INVALID', '等待已到期或已被回应。');
     const allowed = (wait.kind === 'tool_approval' ? [run.runtimeState.graph?.ownerActorId] : node?.type === 'await' ? node.data.actorIds : []).map((id) => (id === 'initiator' ? run.runtimeState.graph?.ownerActorId : id));
-    if (!context.actor.id || !allowed.includes(context.actor.id)) throw new DigitalTeamWorkflowRouteError(409, 'ZEUS_WORKFLOW_RESPONSE_INVALID', '当前主体没有回应此等待的权限。');
+    if (!context.actor.id || !allowed.includes(context.actor.id)) throw new DigitalTeamWorkflowRouteError(409, 'ASTRA_WORKFLOW_RESPONSE_INVALID', '当前主体没有回应此等待的权限。');
     if (node?.type === 'await' && (node.data.mode === 'timer' || (node.data.mode === 'event' && input.eventKey !== node.data.eventKey)))
-      throw new DigitalTeamWorkflowRouteError(409, 'ZEUS_WORKFLOW_RESPONSE_INVALID', '等待来源或外部事件关联不匹配。');
+      throw new DigitalTeamWorkflowRouteError(409, 'ASTRA_WORKFLOW_RESPONSE_INVALID', '等待来源或外部事件关联不匹配。');
     if ((wait.kind === 'tool_approval' || (node?.type === 'await' && node.data.mode === 'human')) && !['user', 'local_api', 'remote_control'].includes(context.actor.kind))
-      throw new DigitalTeamWorkflowRouteError(409, 'ZEUS_WORKFLOW_RESPONSE_INVALID', '此等待必须由真实用户回应。');
+      throw new DigitalTeamWorkflowRouteError(409, 'ASTRA_WORKFLOW_RESPONSE_INVALID', '此等待必须由真实用户回应。');
     const output = wait.kind === 'tool_approval' ? { approved: input.approved } : input.response !== undefined ? input.response : { approved: input.approved, reason: input.reason };
     if (node && (node.data as WorkflowDataContract).outputSchema && wait.kind !== 'tool_approval') {
       const issue = workflowValueIssue(output, (node.data as WorkflowDataContract).outputSchema!);
-      if (issue) throw new DigitalTeamWorkflowRouteError(409, 'ZEUS_WORKFLOW_RESPONSE_INVALID', issue);
+      if (issue) throw new DigitalTeamWorkflowRouteError(409, 'ASTRA_WORKFLOW_RESPONSE_INVALID', issue);
     }
     this.update(attempt, {
       execution: { ...attempt.execution, output, wait: { ...wait, respondedBy: context.actor.id, responseCommandId: context.commandId } },
@@ -315,13 +315,13 @@ export class WorkflowPrimitiveRuntime {
         const latest = this.options.attempts.getById(dispatching.id)!;
         if (!['active', 'dispatching', 'outcome_unknown'].includes(latest.status)) return;
         if (
-          (error as { code?: string }).code === 'ZEUS_WORKFLOW_TOOL_REJECTED' ||
-          ['ZEUS_PLUGIN_MCP_TOOL_CHANGED', 'ZEUS_PLUGIN_ACTIVATION_MISSING', 'ZEUS_PLUGIN_MCP_SERVER_NOT_FOUND', 'ZEUS_PLUGIN_MCP_TOOL_DENIED', 'ZEUS_PLUGIN_MCP_APPROVAL_STALE', 'ZEUS_PLUGIN_MCP_APPROVAL_REQUIRED'].includes(
+          (error as { code?: string }).code === 'ASTRA_WORKFLOW_TOOL_REJECTED' ||
+          ['ASTRA_PLUGIN_MCP_TOOL_CHANGED', 'ASTRA_PLUGIN_ACTIVATION_MISSING', 'ASTRA_PLUGIN_MCP_SERVER_NOT_FOUND', 'ASTRA_PLUGIN_MCP_TOOL_DENIED', 'ASTRA_PLUGIN_MCP_APPROVAL_STALE', 'ASTRA_PLUGIN_MCP_APPROVAL_REQUIRED'].includes(
             String((error as { code?: string }).code),
           )
         )
           this.fail(latest, error instanceof Error ? error.message : String(error));
-        else this.update(latest, { status: 'outcome_unknown', error: { code: 'ZEUS_WORKFLOW_TOOL_UNKNOWN', message: error instanceof Error ? error.message : String(error) } });
+        else this.update(latest, { status: 'outcome_unknown', error: { code: 'ASTRA_WORKFLOW_TOOL_UNKNOWN', message: error instanceof Error ? error.message : String(error) } });
       } finally {
         await this.options.save();
       }
@@ -363,7 +363,7 @@ export class WorkflowPrimitiveRuntime {
 
   /** 明确失败保留原因，不能用跳过掩盖失败。 */
   private fail(attempt: DigitalTeamNodeAttemptRecord, message: string): void {
-    this.update(attempt, { status: 'failed', error: { code: 'ZEUS_WORKFLOW_NODE_FAILED', message }, completedAt: this.options.now().toISOString() });
+    this.update(attempt, { status: 'failed', error: { code: 'ASTRA_WORKFLOW_NODE_FAILED', message }, completedAt: this.options.now().toISOString() });
   }
 
   /** 所有变更使用准确修订，拒绝过期回执覆盖返工。 */
@@ -393,7 +393,7 @@ export class WorkflowPrimitiveRuntime {
       return false;
     }
     if (count >= (budgetRun.runtimeState.graph?.maxNodeAttempts ?? 512)) {
-      this.options.runs.update(budgetRun.id, { expectedRevision: budgetRun.revision, controlState: 'paused', error: { code: 'ZEUS_WORKFLOW_BUDGET_EXHAUSTED', message: '本流程及子流程已达到共享节点执行额度。' } });
+      this.options.runs.update(budgetRun.id, { expectedRevision: budgetRun.revision, controlState: 'paused', error: { code: 'ASTRA_WORKFLOW_BUDGET_EXHAUSTED', message: '本流程及子流程已达到共享节点执行额度。' } });
       if (run.id !== budgetRun.id) this.options.runs.update(run.id, { expectedRevision: run.revision, controlState: 'paused' });
       return false;
     }

@@ -14,12 +14,12 @@ const repositoryRoot = resolve(desktopRoot, '../..');
 const upstreamRoot = join(repositoryRoot, '.tmp/browseros/upstream');
 /** 只缓存固定修订且摘要匹配的 Chromium 原始文件。 */
 const cacheRoot = join(repositoryRoot, '.tmp/browseros/chromium-api');
-/** 当前 Zeus 界面的独立构建产物。 */
+/** 当前 Astra 界面的独立构建产物。 */
 const uiRoot = join(desktopRoot, 'dist/chromium-ui');
 /** 可供原生源码接入的覆盖文件包；不属于可运行安装包。 */
 const outputRoot = join(desktopRoot, 'dist/browseros-webui');
 /** C++ 文件在 Chromium 源码树内的固定地址。 */
-const nativePrefix = 'chrome/browser/ui/webui/zeus';
+const nativePrefix = 'chrome/browser/ui/webui/astra';
 
 /** 计算实际字节的 SHA-256，不依赖文件时间或 Git 工作区状态。 */
 function digest(bytes) {
@@ -74,7 +74,7 @@ const upstreamRevision = execFileSync('git', ['-C', upstreamRoot, 'rev-parse', '
 if (upstreamRevision !== browserOsUpstream.revision) throw new Error('BrowserOS 源码修订与目标不一致。');
 /** 上游身份也记录在 UI 产物内，拒绝把旧 UI 拼入新的原生源码。 */
 const uiUpstream = JSON.parse(await readRegular(uiRoot, 'browseros-upstream.json'));
-if (JSON.stringify(uiUpstream) !== JSON.stringify(browserOsUpstream)) throw new Error('Zeus 界面产物对应另一上游，请重新构建。');
+if (JSON.stringify(uiUpstream) !== JSON.stringify(browserOsUpstream)) throw new Error('Astra 界面产物对应另一上游，请重新构建。');
 /** 资源与原生头分别纳入完整性校验。 */
 const resourceManifest = JSON.parse(await readRegular(uiRoot, 'resource-manifest.json'));
 if (resourceManifest.artifactKind !== 'chromium-webui-resources' || !Array.isArray(resourceManifest.nativeFiles)) {
@@ -92,7 +92,7 @@ try {
   ownsLock = true;
   /** 每个输出文件记录当前摘要；已有源码另记录 BrowserOS 修改后的前置摘要。 */
   const files = [];
-  // Git apply 仅在独立临时仓库中执行，避免向 Zeus 当前工作树应用补丁。
+  // Git apply 仅在独立临时仓库中执行，避免向 Astra 当前工作树应用补丁。
   execFileSync('git', ['-c', 'init.templateDir=', 'init', '--quiet', stagingRoot]);
   for (const input of [...webUiOverlayInputs, ...downloadIconOverlayInputs]) {
     /** Chromium 原文总是核对固定摘要。 */
@@ -105,7 +105,7 @@ try {
       if (digest(patch) !== input.patchSha256) throw new Error(`BrowserOS 补丁摘要不符：${input.path}`);
       execFileSync('git', ['-C', stagingRoot, 'apply', '--whitespace=nowarn', '-'], { input: patch });
     }
-    /** 应用 Zeus 之前必须保留 BrowserOS 已有修改。 */
+    /** 应用 Astra 之前必须保留 BrowserOS 已有修改。 */
     const before = await readFile(join(stagingRoot, input.path));
     /** 只插入已核对的唯一锚点，不用模糊匹配或全局替换。 */
     let source = before.toString('utf8');

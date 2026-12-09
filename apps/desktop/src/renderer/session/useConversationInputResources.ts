@@ -53,22 +53,22 @@ export interface ConversationInputResourceHandlers {
 const conversationResourceBackend: ComposerResourceBackend<NativeConversationAttachment> = {
   describe: (attachment) => ({ id: attachment.localPath ?? attachment.uploadRef, name: attachment.name, kind: attachment.kind ?? 'file' }),
   choose: async () => {
-    const bridge = window.zeus?.chooseConversationResources;
+    const bridge = window.astra?.chooseConversationResources;
     if (!bridge) throw new Error('当前应用版本未提供会话附件选择能力。');
     return bridge();
   },
   authorizeFiles: async (files, source) => {
-    const bridge = window.zeus?.authorizeConversationFiles;
+    const bridge = window.astra?.authorizeConversationFiles;
     if (!bridge) throw new Error('当前应用版本未提供会话附件导入能力。');
     return bridge(files, source);
   },
   readClipboard: async () => {
-    const bridge = window.zeus?.readConversationClipboardResources;
+    const bridge = window.astra?.readConversationClipboardResources;
     if (!bridge) throw new Error('当前应用版本未提供原生剪贴板附件读取能力。');
     return bridge();
   },
   materializeLongText: async (text) => {
-    const bridge = window.zeus?.materializeConversationResources;
+    const bridge = window.astra?.materializeConversationResources;
     if (!bridge) throw new Error('当前应用版本未提供长文本转附件能力。');
     return bridge([{ name: 'Pasted text.txt', type: 'text/plain', text, source: 'paste', kind: 'pasted_text' }]);
   },

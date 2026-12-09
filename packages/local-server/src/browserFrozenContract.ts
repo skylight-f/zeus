@@ -39,7 +39,7 @@ const methods = (interfaceName: string, group: string, risk: BrowserFrozenContra
 
 /**
  * 净室冻结目录只记录公开可观察的接口事实，不包含原插件源码、文档正文或私有实现。
- * 参数在 Zeus catalog 中使用独立 JSON Schema；真正调用仍由每个 surface 的适配器校验。
+ * 参数在 Astra catalog 中使用独立 JSON Schema；真正调用仍由每个 surface 的适配器校验。
  */
 export const browserFrozenContractEntries: readonly BrowserFrozenContractEntry[] = [
   ...properties('Agent', 'agent', ['browsers', 'documentation']),

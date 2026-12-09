@@ -1,4 +1,4 @@
-import type { AutomationDispatchTarget, AutomationActionConfig, AutomationExecutionReference, AutomationSourceEvent } from '@zeus/shared';
+import type { AutomationDispatchTarget, AutomationActionConfig, AutomationExecutionReference, AutomationSourceEvent } from '@astra/shared';
 
 export type AutomationStatus = 'active' | 'paused' | 'deleted';
 export type AutomationTriggerKind = 'manual' | 'once' | 'interval' | 'daily' | 'weekly' | 'rrule' | 'event';

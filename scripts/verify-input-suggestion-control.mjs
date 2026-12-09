@@ -25,7 +25,7 @@ assert.equal(inputSuggestionRetryDelay({ reason: 'failed' }, 2), null);
 for (const reason of ['no_change', 'context_unavailable', 'model_unavailable', 'effort_unavailable', 'service_tier_unavailable', 'cancelled']) {
   assert.equal(inputSuggestionRetryDelay({ reason }, 0), null);
 }
-for (const code of ['ZEUS_MODEL_HTTP_401', 'ZEUS_MODEL_TEXT_OUTPUT_LIMIT', 'ZEUS_INPUT_SUGGESTION_INVALID', 'ZEUS_INPUT_SUGGESTION_OUTPUT_INVALID', 'UNKNOWN_CONFIGURATION']) {
+for (const code of ['ASTRA_MODEL_HTTP_401', 'ASTRA_MODEL_TEXT_OUTPUT_LIMIT', 'ASTRA_INPUT_SUGGESTION_INVALID', 'ASTRA_INPUT_SUGGESTION_OUTPUT_INVALID', 'UNKNOWN_CONFIGURATION']) {
   assert.equal(inputSuggestionRetryDelay({ reason: 'failed', cause: { message: '生成未完成', cause: { code, message: '不可自动恢复' } } }, 0), null);
 }
 
@@ -48,7 +48,7 @@ const suggestion = {
 for (const state of [
   { pending: true },
   { pending: true, retryAttempt: 1, retryAt: 1 },
-  { reason: 'failed', cause: { code: 'ZEUS_MODEL_TEXT_OUTPUT_LIMIT', message: '模型文本生成结果不完整。' } },
+  { reason: 'failed', cause: { code: 'ASTRA_MODEL_TEXT_OUTPUT_LIMIT', message: '模型文本生成结果不完整。' } },
   { reason: 'timed_out' },
   { reason: 'service_tier_unavailable' },
   { reason: 'no_change' },

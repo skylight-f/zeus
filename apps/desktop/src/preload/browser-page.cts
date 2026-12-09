@@ -5,10 +5,10 @@ import { installMarkdownListInput } from './markdownListInput.js';
 import { selectionCommentIcons } from './selectionCommentIcons.js';
 import selectionCommentStyles from '../renderer/session/selectionComment.css?inline';
 import { createBrowserPageTranslation, translationSourceElement, sourceText, isTranslationNode } from './browserTranslation.js';
-import { browserAnnotationOverlayRootId as overlayRootId, type BrowserTranslationSegment } from '@zeus/shared';
+import { browserAnnotationOverlayRootId as overlayRootId, type BrowserTranslationSegment } from '@astra/shared';
 import { installBrowserPasswordAutofill } from './browserPasswordAutofill.js';
 
-function invokeBrowserPageCommand(commandType: string, body: unknown, channel = 'zeus:browser-page:save-comment'): Promise<unknown> {
+function invokeBrowserPageCommand(commandType: string, body: unknown, channel = 'astra:browser-page:save-comment'): Promise<unknown> {
   /** HTTP 页面也要生成命令标识；随机数接口在非安全上下文中可用。 */
   const commandId = globalThis.crypto.randomUUID?.() ?? globalThis.crypto.getRandomValues(new Uint32Array(4)).join('-');
   const envelope = Object.freeze({
@@ -16,7 +16,7 @@ function invokeBrowserPageCommand(commandType: string, body: unknown, channel = 
     commandId,
     commandType,
     actor: Object.freeze({ kind: 'user', id: 'desktop-browser-page-user' }),
-    scope: Object.freeze({ kind: 'artifact', id: channel === 'zeus:browser-page:save-comment' ? 'browser-page-comment' : 'browser-passwords' }),
+    scope: Object.freeze({ kind: 'artifact', id: channel === 'astra:browser-page:save-comment' ? 'browser-page-comment' : 'browser-passwords' }),
     expectedRevision: null,
     idempotencyKey: `desktop-browser-page:${commandId}`,
     issuedAt: new Date().toISOString(),
@@ -26,15 +26,15 @@ function invokeBrowserPageCommand(commandType: string, body: unknown, channel = 
 }
 
 /** 原生弹层复用沙箱 preload，只在宿主创建的本地文档中安装选择接口。 */
-const isBrowserPrompt = process.isMainFrame && location.protocol === 'data:' && process.argv.includes('--zeus-browser-prompt');
+const isBrowserPrompt = process.isMainFrame && location.protocol === 'data:' && process.argv.includes('--astra-browser-prompt');
 if (isBrowserPrompt) {
-  contextBridge.exposeInMainWorld('zeusBrowserPrompt', {
+  contextBridge.exposeInMainWorld('astraBrowserPrompt', {
     /** 回传选择序号，关闭弹层时回传空选择。 */
-    choose: (index: number | null) => ipcRenderer.send('zeus:browser-prompt:choose', index),
+    choose: (index: number | null) => ipcRenderer.send('astra:browser-prompt:choose', index),
   });
 } else {
   /** Electron 的会话设置只修改请求头。页面及各 frame 同步读取相同的首选语言。 */
-  const languages = ipcRenderer.sendSync('zeus:browser-page:languages') as string[] | null;
+  const languages = ipcRenderer.sendSync('astra:browser-page:languages') as string[] | null;
   if (languages) {
     contextBridge.executeInMainWorld({
       /** 在网页脚本开始前安装当前文档的语言偏好，刷新时重新读取。 */
@@ -49,7 +49,7 @@ if (isBrowserPrompt) {
       args: [languages],
     });
   }
-  installBrowserPasswordAutofill((documentId) => invokeBrowserPageCommand('desktop.browser.autofill', { documentId }, 'zeus:browser-page:show-passwords'));
+  installBrowserPasswordAutofill((documentId) => invokeBrowserPageCommand('desktop.browser.autofill', { documentId }, 'astra:browser-page:show-passwords'));
 }
 
 type Rect = { x: number; y: number; width: number; height: number };
@@ -135,11 +135,11 @@ let speechRecognition: SpeechRecognitionLike | null = null;
 const pageTranslation = createBrowserPageTranslation({
   translate: async (runId, segments) => {
     /** 业务错误不带 Electron IPC 前缀，工具栏直接显示可操作的原因。 */
-    const result = (await ipcRenderer.invoke('zeus:browser-page:translate', { runId, segments })) as { segments?: BrowserTranslationSegment[]; error?: string };
+    const result = (await ipcRenderer.invoke('astra:browser-page:translate', { runId, segments })) as { segments?: BrowserTranslationSegment[]; error?: string };
     if (!result.segments) throw new Error(result.error || '翻译失败，请重试。');
     return result.segments;
   },
-  report: (runId, state, message) => ipcRenderer.send('zeus:browser-page:translation-state', { runId, state, message }),
+  report: (runId, state, message) => ipcRenderer.send('astra:browser-page:translation-state', { runId, state, message }),
   onLayout: () => render(),
 });
 function install(): void {
@@ -150,7 +150,7 @@ function install(): void {
   shadow = rootHost.attachShadow({ mode: 'closed' });
   /** 评论浮层使用共享提示机制，监听只作用于自己的 ShadowRoot。 */
   const disposeIconTooltips = installIconTooltips(shadow);
-  /** 仅增强 Zeus 评论影子根，不修改所浏览网站自己的输入框。 */
+  /** 仅增强 Astra 评论影子根，不修改所浏览网站自己的输入框。 */
   const disposeListInput = installMarkdownListInput(shadow);
   window.addEventListener('pagehide', disposeIconTooltips, { once: true });
   window.addEventListener('pagehide', disposeListInput, { once: true });
@@ -195,7 +195,7 @@ function install(): void {
       if (!(event.metaKey || event.ctrlKey) || event.key !== '.') return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      void ipcRenderer.invoke('zeus:browser-page:set-annotation-mode', !state.enabled);
+      void ipcRenderer.invoke('astra:browser-page:set-annotation-mode', !state.enabled);
     },
     true,
   );
@@ -210,7 +210,7 @@ function install(): void {
 
 async function hydrateFromHost(): Promise<void> {
   try {
-    const message = (await ipcRenderer.invoke('zeus:browser-page:get-state')) as { comments?: unknown; annotationMode?: unknown };
+    const message = (await ipcRenderer.invoke('astra:browser-page:get-state')) as { comments?: unknown; annotationMode?: unknown };
     state.enabled = message.annotationMode === true;
     hydrateComments(Array.isArray(message.comments) ? (message.comments as BrowserComment[]) : []);
   } catch {
@@ -279,7 +279,7 @@ function handleClick(event: MouseEvent): void {
   if (externalUrl) {
     event.preventDefault();
     event.stopImmediatePropagation();
-    void ipcRenderer.invoke('zeus:browser-page:open-system-browser-link', externalUrl).catch(() => undefined);
+    void ipcRenderer.invoke('astra:browser-page:open-system-browser-link', externalUrl).catch(() => undefined);
     return;
   }
   if (!state.enabled || isOverlayEvent(event)) return;
@@ -909,7 +909,7 @@ function handleBrowserPageCommand(_event: unknown, message: unknown): void {
 
 if (process.isMainFrame && !isBrowserPrompt) {
   window.addEventListener('pagehide', () => pageTranslation.stop(), { once: true });
-  ipcRenderer.on('zeus-browser-page:command', handleBrowserPageCommand);
+  ipcRenderer.on('astra-browser-page:command', handleBrowserPageCommand);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', install, { once: true });
   else install();
 }

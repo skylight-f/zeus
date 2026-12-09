@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import type { GitEnvironmentScope, GitEnvironmentSummary } from '@zeus/shared';
+import type { GitEnvironmentScope, GitEnvironmentSummary } from '@astra/shared';
 import type { DashboardClient } from '../apiClient.js';
 
 /** 所有交付范围沿用环境摘要的真实目录监听，不自行轮询或接收客户端路径。 */

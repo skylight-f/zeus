@@ -20,7 +20,7 @@ diff --git a/chrome/browser/resources/downloads/icon_loader.ts b/chrome/browser/
  import {getFileIconUrl} from 'chrome://resources/js/icon.js';
  import {PromiseResolver} from 'chrome://resources/js/promise_resolver.js';
  
-+/** The packaged Zeus file matcher is served by this downloads page. */
++/** The packaged Astra file matcher is served by this downloads page. */
 +const materialModuleUrl =
 +    new URL('/file-type-icons/download-icons.js', document.baseURI).href;
 +
@@ -60,7 +60,7 @@ diff --git a/chrome/browser/ui/webui/downloads/downloads_ui.cc b/chrome/browser/
  #include "chrome/browser/ui/webui/managed_ui_handler.h"
  #include "chrome/browser/ui/webui/metrics_handler.h"
  #include "chrome/browser/ui/webui/theme_source.h"
-+#include "chrome/browser/ui/webui/zeus/resources/zeus_download_icon_resources.h"
++#include "chrome/browser/ui/webui/astra/resources/astra_download_icon_resources.h"
  #include "chrome/common/buildflags.h"
  #include "chrome/common/chrome_switches.h"
  #include "chrome/common/url_constants.h"
@@ -69,7 +69,7 @@ diff --git a/chrome/browser/ui/webui/downloads/downloads_ui.cc b/chrome/browser/
    webui::SetupWebUIDataSource(source, kDownloadsResources,
                                IDR_DOWNLOADS_DOWNLOADS_HTML);
 +  // Serve the shared file icon assets from the downloads origin.
-+  source->AddResourcePaths(kZeusDownloadIconResources);
++  source->AddResourcePaths(kAstraDownloadIconResources);
  
    bool requests_ap_verdicts =
        safe_browsing::AdvancedProtectionStatusManagerFactory::GetForProfile(
@@ -80,7 +80,7 @@ diff --git a/chrome/browser/ui/webui/downloads/BUILD.gn b/chrome/browser/ui/webu
      "downloads_dom_handler.cc",
      "downloads_list_tracker.cc",
      "downloads_ui.cc",
-+    "//chrome/browser/ui/webui/zeus/resources/zeus_download_icon_resources.h",
++    "//chrome/browser/ui/webui/astra/resources/astra_download_icon_resources.h",
    ]
    public = [
      "downloads_dom_handler.h",
@@ -88,7 +88,7 @@ diff --git a/chrome/browser/ui/webui/downloads/BUILD.gn b/chrome/browser/ui/webu
      "//chrome/browser/ui/webui:managed_ui_handler",
      "//chrome/browser/ui/webui:metrics_handler",
      "//chrome/browser/ui/webui:theme_source",
-+    "//chrome/browser/ui/webui/zeus:resources",
++    "//chrome/browser/ui/webui/astra:resources",
    ]
  
    if (!is_chromeos) {

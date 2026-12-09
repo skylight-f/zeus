@@ -16,13 +16,13 @@ import { StopIcon as Stop } from '@phosphor-icons/react/dist/csr/Stop';
 import { TrashIcon as Trash } from '@phosphor-icons/react/dist/csr/Trash';
 import { TerminalWindowIcon as TerminalWindow } from '@phosphor-icons/react/dist/csr/TerminalWindow';
 import { WarningCircleIcon as WarningCircle } from '@phosphor-icons/react/dist/csr/WarningCircle';
-import { formatZeusDateTime, commandNeedsHighRiskConfirmation, commandShells, type CommandShell, type CommandRiskFlags } from '@zeus/shared';
-import { ZeusSelect } from './ZeusSelect.js';
-import { projectTerminalOutput } from '@zeus/shared';
+import { formatAstraDateTime, commandNeedsHighRiskConfirmation, commandShells, type CommandShell, type CommandRiskFlags } from '@astra/shared';
+import { AstraSelect } from './AstraSelect.js';
+import { projectTerminalOutput } from '@astra/shared';
 import { FileTypeIcon } from './code/FileTypeIcon.js';
 import {
   isLikelyLocalServerConnectionError,
-  ZeusApiError,
+  AstraApiError,
   type CommandArtifact,
   type CommandDefinition,
   type CommandDefinitionInput,
@@ -33,7 +33,7 @@ import {
   type ProjectConfig,
   type ProjectRecord,
   type SaveProjectConfigRequest,
-  type ZeusRealtimeEvent,
+  type AstraRealtimeEvent,
 } from './apiClient.js';
 import { Button } from './ui/Button.js';
 import { ModalPortal } from './ui/ModalPortal.js';
@@ -59,7 +59,7 @@ export interface CommandCenterPanelProps {
 export function ProjectCommandDialog(props: Omit<CommandCenterPanelProps, 'mode'> & { project: ProjectRecord; onClose: () => void }) {
   return (
     <ModalPortal role="dialog" aria-label={`${props.project.name} · ${props.language === 'zh-CN' ? '命令' : 'Commands'}`} rootClassName="project-command-portal" onDismiss={props.onClose}>
-      <section className="project-command-dialog zeus-solid-form-surface" data-modal-surface="dialog">
+      <section className="project-command-dialog astra-solid-form-surface" data-modal-surface="dialog">
         <CommandCenterPanel {...props} mode="project" />
       </section>
     </ModalPortal>
@@ -199,7 +199,7 @@ function CommandRunFileActions(props: { artifacts: CommandArtifact[]; client: Da
       return;
     }
     /** 优先复用所属弹窗的门户，确保菜单仍在当前模态操作范围内。 */
-    menuHostRef.current = trigger.closest<HTMLElement>('.zeus-modal-portal-root') ?? document.body;
+    menuHostRef.current = trigger.closest<HTMLElement>('.astra-modal-portal-root') ?? document.body;
     /** 浮层宽度与定位使用同一配置。 */
     const bounds = trigger.getBoundingClientRect();
     setDownloadFailed(false);
@@ -377,7 +377,7 @@ function CommandRunLog(props: { runId: string; content: string; ariaLabel: strin
       if (!output.content || !(await writeCommandRunClipboard(output.content))) throw new Error('Clipboard write failed');
       setCopyState('copied');
     } catch (error) {
-      setCopyState(error instanceof ZeusApiError && error.error === 'ZEUS_COMMAND_RUN_LOG_COPY_TOO_LARGE' ? 'too_large' : 'failed');
+      setCopyState(error instanceof AstraApiError && error.error === 'ASTRA_COMMAND_RUN_LOG_COPY_TOO_LARGE' ? 'too_large' : 'failed');
     }
   }
 
@@ -450,7 +450,7 @@ function CommandRunLog(props: { runId: string; content: string; ariaLabel: strin
 
 async function writeCommandRunClipboard(content: string): Promise<boolean> {
   try {
-    const result = await window.zeus?.writeClipboardText?.(content);
+    const result = await window.astra?.writeClipboardText?.(content);
     if (result?.written) return true;
   } catch {
     // Electron 原生桥不可用时再尝试 Web Clipboard API。
@@ -1218,7 +1218,7 @@ function CommandRunHistoryModal(props: {
   ) : null;
   return (
     <ModalPortal rootClassName="command-modal-portal-root" backdropClassName="command-modal-backdrop" dismissDisabled={props.busy} onDismiss={props.onClose} role="dialog" aria-labelledby="command-history-modal-title">
-      <div className="command-modal command-history-modal zeus-solid-form-surface" data-modal-surface="dialog">
+      <div className="command-modal command-history-modal astra-solid-form-surface" data-modal-surface="dialog">
         <header className="command-modal-header">
           <span>
             <h3 id="command-history-modal-title">{zh ? `${command.title} · 执行历史` : `${command.title} · Run history`}</h3>
@@ -1376,7 +1376,7 @@ function CommandDefinitionModal(props: {
     );
   return (
     <ModalPortal rootClassName="command-modal-portal-root" backdropClassName="command-modal-backdrop" dismissDisabled={props.busy} onDismiss={props.onClose} role="dialog" aria-labelledby="command-definition-modal-title">
-      <Form className="command-modal command-definition-modal command-editor-form zeus-solid-form-surface" onSubmit={props.onSubmit} data-modal-surface="dialog">
+      <Form className="command-modal command-definition-modal command-editor-form astra-solid-form-surface" onSubmit={props.onSubmit} data-modal-surface="dialog">
         <header className="command-modal-header">
           <span>
             <h3 id="command-definition-modal-title">{props.title}</h3>
@@ -1416,7 +1416,7 @@ function CommandDefinitionModal(props: {
             </label>
             <div>
               <span>{zh ? '命令解释器' : 'Command shell'}</span>
-              <ZeusSelect<CommandShell>
+              <AstraSelect<CommandShell>
                 ariaLabel={zh ? '命令解释器' : 'Command shell'}
                 size="regular"
                 value={props.draft.shell}
@@ -1442,7 +1442,7 @@ function CommandDefinitionModal(props: {
             <header>
               <span>
                 <strong id="command-parameter-heading">{zh ? '运行参数' : 'Run parameters'}</strong>
-                <small>{zh ? '参数以环境变量注入；ZEUS_* 为保留名称。' : 'Parameters are injected as environment variables; ZEUS_* is reserved.'}</small>
+                <small>{zh ? '参数以环境变量注入；ASTRA_* 为保留名称。' : 'Parameters are injected as environment variables; ASTRA_* is reserved.'}</small>
               </span>
               <Button size="compact" onClick={() => update('parameters', [...props.draft.parameters, newParameter()])}>
                 <Plus aria-hidden="true" />
@@ -1540,7 +1540,7 @@ function CommandPermissionModal(props: { request: CommandPermissionRequest; proj
       aria-labelledby="command-permission-modal-title"
       aria-describedby="command-permission-modal-description"
     >
-      <div className="command-modal command-permission-modal zeus-solid-form-surface" data-modal-surface="dialog">
+      <div className="command-modal command-permission-modal astra-solid-form-surface" data-modal-surface="dialog">
         <header className="command-modal-header">
           <span>
             <h3 id="command-permission-modal-title">{zh ? '开启项目命令权限' : 'Enable project command permissions'}</h3>
@@ -1620,7 +1620,7 @@ function CommandRunModal(props: {
       aria-labelledby="command-run-modal-title"
       aria-describedby={highRisk ? `${fieldPrefix}-risk` : undefined}
     >
-      <Form className="command-modal command-run-modal command-run-form zeus-solid-form-surface" onSubmit={props.onSubmit} data-modal-surface="dialog">
+      <Form className="command-modal command-run-modal command-run-form astra-solid-form-surface" onSubmit={props.onSubmit} data-modal-surface="dialog">
         <header className="command-modal-header">
           <span>
             <h3 id="command-run-modal-title">{props.command.title}</h3>
@@ -1766,7 +1766,7 @@ function commandRiskLabels(riskFlags: CommandRiskFlags, zh: boolean): string[] {
   return labels;
 }
 
-function commandRunRealtimeEventMatches(event: ZeusRealtimeEvent, runId: string, runtimeSessionId: string | null): boolean {
+function commandRunRealtimeEventMatches(event: AstraRealtimeEvent, runId: string, runtimeSessionId: string | null): boolean {
   return event.payload.runId === runId || (runtimeSessionId !== null && (event.payload.sessionId === runtimeSessionId || event.payload.runtimeSessionId === runtimeSessionId));
 }
 
@@ -1860,7 +1860,7 @@ function joinRuntimeLogEntries(logs: CommandRunDetail['logs']): string {
 }
 
 function formatRunTime(value: string): string {
-  return formatZeusDateTime(value, undefined, { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+  return formatAstraDateTime(value, undefined, { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
 
 function formatRunDuration(run: CommandRun, nowMs: number, zh: boolean): string {

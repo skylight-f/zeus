@@ -34,7 +34,7 @@ async function readApplicationIcon(path: string): Promise<string | undefined> {
       if (!name || basename(name) !== name) throw new Error('应用图标资源名无效。');
       /** 部分应用省略默认的 ICNS 扩展名。 */
       const iconPath = join(path, 'Contents', 'Resources', extname(name) ? name : `${name}.icns`);
-      temporaryDirectory = await mkdtemp(join(tmpdir(), 'zeus-application-icon-'));
+      temporaryDirectory = await mkdtemp(join(tmpdir(), 'astra-application-icon-'));
       /** PNG 是 Electron 可直接解码的格式，不将 ICNS 当作图片地址交给渲染层。 */
       const pngPath = join(temporaryDirectory, 'icon.png');
       await execFile('/usr/bin/sips', ['-s', 'format', 'png', iconPath, '--out', pngPath], { timeout: 3000 });

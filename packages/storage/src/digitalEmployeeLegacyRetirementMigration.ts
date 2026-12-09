@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { ZeusDatabasePort } from './databasePort.js';
+import type { AstraDatabasePort } from './databasePort.js';
 
 export const digitalEmployeeLegacyRetirementMigrationId = '20260901_0001_digital_employee_legacy_runtime_retired';
 
@@ -7,7 +7,7 @@ export const digitalEmployeeLegacyRetirementMigrationId = '20260901_0001_digital
  * 旧执行表继续作为只读历史证据保留；这里只收口已经没有活动提交的陈旧状态，
  * 不删除会话、提交、员工快照或交付状态，也不把历史输出冒充为已交付。
  */
-export function migrateDigitalEmployeeLegacyRetirement(db: ZeusDatabasePort): void {
+export function migrateDigitalEmployeeLegacyRetirement(db: AstraDatabasePort): void {
   const checksumSource = ['digital_employee_executions:retire-legacy-runtime', 'preserve-all-legacy-evidence', 'cancel-only-without-nonterminal-submission'].join(';');
   const checksum = `sha256:${createHash('sha256').update(checksumSource).digest('hex')}`;
 
@@ -20,7 +20,7 @@ export function migrateDigitalEmployeeLegacyRetirement(db: ZeusDatabasePort): vo
     db.execute(
       `UPDATE digital_employee_executions
           SET status = 'cancelled',
-              error_code = 'ZEUS_DIGITAL_EMPLOYEE_LEGACY_RUNTIME_RETIRED',
+              error_code = 'ASTRA_DIGITAL_EMPLOYEE_LEGACY_RUNTIME_RETIRED',
               error_message = '旧版单会话执行器已停用；历史会话、提交与执行快照仍保留为只读证据。',
               completed_at = COALESCE(completed_at, ?),
               finalized_at = COALESCE(finalized_at, ?),

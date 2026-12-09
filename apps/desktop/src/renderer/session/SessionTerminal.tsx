@@ -5,7 +5,7 @@ import { PlusIcon as Plus } from '@phosphor-icons/react/dist/csr/Plus';
 import { TerminalIcon as TerminalGlyph } from '@phosphor-icons/react/dist/csr/Terminal';
 import { WarningCircleIcon as WarningCircle } from '@phosphor-icons/react/dist/csr/WarningCircle';
 import { XIcon as X } from '@phosphor-icons/react/dist/csr/X';
-import { interactiveTerminalInitialSize } from '@zeus/shared';
+import { interactiveTerminalInitialSize } from '@astra/shared';
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type {
   AiRuntimeSession,
@@ -15,8 +15,8 @@ import type {
   RuntimeOperationConfirmation,
   RuntimeStatusSnapshot,
   StartRuntimeSessionRequest,
-  ZeusRealtimeConnectionState,
-  ZeusRealtimeEvent,
+  AstraRealtimeConnectionState,
+  AstraRealtimeEvent,
 } from '../apiClient.js';
 
 import { TerminalTabs } from '../features/runtime/TerminalTabs.js';
@@ -61,7 +61,7 @@ export interface SessionTerminalClient {
   resizeRuntimeSession: (sessionId: string, size: { cols: number; rows: number }) => Promise<AiRuntimeSession>;
   loadProjectConfig: (projectId: string) => Promise<ProjectConfig>;
   enableProjectShell?: (projectId: string) => Promise<ProjectConfig>;
-  subscribeRealtimeEvents?: (onEvent: (event: ZeusRealtimeEvent) => void, onConnectionState: (state: ZeusRealtimeConnectionState) => void) => (() => void) | void;
+  subscribeRealtimeEvents?: (onEvent: (event: AstraRealtimeEvent) => void, onConnectionState: (state: AstraRealtimeConnectionState) => void) => (() => void) | void;
 }
 
 export interface SessionTerminalPanelProps {
@@ -81,7 +81,7 @@ interface TerminalSurfaceHandle {
   sessionId: string;
   focus(): void;
   refresh(): void;
-  write(event: ZeusRealtimeEvent): void;
+  write(event: AstraRealtimeEvent): void;
 }
 
 type TerminalPanelPhase = { kind: 'loading' } | { kind: 'ready'; shellAllowed: boolean } | { kind: 'unavailable'; reason: string } | { kind: 'failed'; message: string };
@@ -492,7 +492,7 @@ export function SessionTerminalPanel(props: SessionTerminalPanelProps) {
           }
         }}
       />
-      <header className="zeus-terminal-toolbar">
+      <header className="astra-terminal-toolbar">
         <TerminalTabs
           sessions={sessions}
           activeId={activeSessionId}
@@ -508,10 +508,10 @@ export function SessionTerminalPanel(props: SessionTerminalPanelProps) {
           onClose={requestCloseSession}
         />
         <TerminalSearchButton search={search} language={props.language} />
-        <Button unstyled type="button" className="zeus-terminal-action" aria-label={moveLabel} data-icon-tooltip={moveLabel} onClick={togglePosition}>
+        <Button unstyled type="button" className="astra-terminal-action" aria-label={moveLabel} data-icon-tooltip={moveLabel} onClick={togglePosition}>
           {right ? <Rows aria-hidden="true" /> : <SidebarSimple aria-hidden="true" style={{ transform: 'scaleX(-1)' }} />}
         </Button>
-        <Button unstyled type="button" className="zeus-terminal-action" aria-label={copy.closePanel} data-icon-tooltip={copy.closePanel} onClick={props.onClose}>
+        <Button unstyled type="button" className="astra-terminal-action" aria-label={copy.closePanel} data-icon-tooltip={copy.closePanel} onClick={props.onClose}>
           <X aria-hidden="true" />
         </Button>
       </header>
@@ -640,7 +640,7 @@ function TerminalViewport(props: {
     /** 当前会话挂载时已经用该尺寸创建 PTY，无需再发送一次相同 resize。 */
     const initialSize = initialSizeRef.current;
     let lastSentResize: { cols: number; rows: number } | null = initialSize;
-    const bufferedEvents: ZeusRealtimeEvent[] = [];
+    const bufferedEvents: AstraRealtimeEvent[] = [];
     const seenLogIds = new Set<string>();
     const io = createTerminalIoPump(props.client, props.session.id, (ioError) => {
       if (!disposed) onErrorRef.current(terminalErrorMessage(ioError, props.language, copy.startupFailed));
@@ -833,7 +833,7 @@ function TerminalViewport(props: {
     terminalRef.current?.focus();
   }, [props.focusRequest]);
 
-  return <div ref={hostRef} className="zeus-terminal-screen" aria-label={copy.terminalAria} data-terminal-status={props.session.status} />;
+  return <div ref={hostRef} className="astra-terminal-screen" aria-label={copy.terminalAria} data-terminal-status={props.session.status} />;
 }
 
 function TerminalEmptyState(props: { icon: ReactNode; title: string; detail?: string; action?: ReactNode }) {
@@ -887,7 +887,7 @@ async function measureTerminalSize(container: HTMLElement | null): Promise<{ col
   const [{ Terminal }, { FitAddon }] = await Promise.all([import('@xterm/xterm'), import('@xterm/addon-fit')]);
   /** 临时节点只复用正式终端的几何样式，不进入可见布局。 */
   const host = document.createElement('div');
-  host.className = 'zeus-terminal-screen';
+  host.className = 'astra-terminal-screen';
   host.style.position = 'fixed';
   host.style.left = '-10000px';
   host.style.top = '0';
@@ -1055,7 +1055,7 @@ function requestLiveTerminalRedraw(terminal: import('@xterm/xterm').Terminal, io
   }, 250);
 }
 
-function writeRealtimeEvent(terminal: import('@xterm/xterm').Terminal, event: ZeusRealtimeEvent, seenLogIds: Set<string>): void {
+function writeRealtimeEvent(terminal: import('@xterm/xterm').Terminal, event: AstraRealtimeEvent, seenLogIds: Set<string>): void {
   const logId = typeof event.payload.logId === 'string' ? event.payload.logId : null;
   if (logId && seenLogIds.has(logId)) return;
   if (logId) seenLogIds.add(logId);
@@ -1116,10 +1116,10 @@ function maximumTerminalHeight(rootHeight: number): number {
 
 function terminalErrorMessage(error: unknown, language: 'zh-CN' | 'en-US', fallback: string): string {
   const code = error && typeof error === 'object' && 'error' in error && typeof error.error === 'string' ? error.error : null;
-  if (code === 'ZEUS_RUNTIME_SHELL_PERMISSION_REQUIRED') {
+  if (code === 'ASTRA_RUNTIME_SHELL_PERMISSION_REQUIRED') {
     return language === 'zh-CN' ? '请先允许此项目使用 Shell，再启动终端。' : 'Allow Shell for this project before starting a terminal.';
   }
-  if (code === 'ZEUS_RUNTIME_CWD_OUTSIDE_PROJECT') {
+  if (code === 'ASTRA_RUNTIME_CWD_OUTSIDE_PROJECT') {
     return language === 'zh-CN' ? '当前会话工作目录不在项目范围内，无法启动终端。' : 'The conversation working folder is outside the project, so the terminal cannot start.';
   }
   if (error instanceof Error && error.message.trim()) return error.message;

@@ -1,7 +1,7 @@
-import { commandEnvelopeSchemaGeneration, normalizePerformanceTraceIdentity, parseCommandEnvelope, userFacingErrorCause, type UserFacingErrorCause } from '@zeus/shared';
+import { commandEnvelopeSchemaGeneration, normalizePerformanceTraceIdentity, parseCommandEnvelope, userFacingErrorCause, type UserFacingErrorCause } from '@astra/shared';
 import { currentConversationNavigationTraceId, markConversationNavigationSnapshotSettled } from '../performanceTraceContext.js';
 import { prepareRendererCommandRequest, settleRendererCommandRequest, type RendererCommandPayload } from '../commandRequest.js';
-import type { CommandEnvelope } from '@zeus/shared';
+import type { CommandEnvelope } from '@astra/shared';
 
 /**
  * Renderer 各 bounded context 共享的公开传输端口。
@@ -32,7 +32,7 @@ export interface LocalApiConnection {
   apiToken: string;
 }
 
-export interface ZeusClientPerformanceSpan {
+export interface AstraClientPerformanceSpan {
   traceId: string;
   attempt: number;
   operation: string;
@@ -47,7 +47,7 @@ export interface ZeusClientPerformanceSpan {
   completedAt: string;
 }
 
-export class ZeusApiError extends Error {
+export class AstraApiError extends Error {
   /** 服务端要求再次读取前等待的毫秒数，重读策略由业务恢复流程决定。 */
   readonly retryAfterMs?: number;
   readonly status: number;
@@ -58,7 +58,7 @@ export class ZeusApiError extends Error {
 
   constructor(input: { status: number; error?: string | null; message: string; recoveryRequired?: boolean; cause?: UserFacingErrorCause; retryAfterMs?: number }) {
     super(input.message);
-    this.name = 'ZeusApiError';
+    this.name = 'AstraApiError';
     this.status = input.status;
     this.error = input.error ?? null;
     this.recoveryRequired = input.recoveryRequired ?? false;
@@ -74,7 +74,7 @@ const localApiWriteAcceptanceTimeoutMs = 20_000;
 /** 写入后的传输中断必须保留原操作身份，不能被当作明确拒绝。 */
 class LocalApiWriteOutcomeUnknownError extends Error {
   /** 显示送达待核对状态，避免把超时当作明确写入失败。 */
-  readonly code = 'ZEUS_LOCAL_API_WRITE_OUTCOME_UNKNOWN';
+  readonly code = 'ASTRA_LOCAL_API_WRITE_OUTCOME_UNKNOWN';
   constructor(cause: unknown) {
     super('暂未取得操作结果，操作可能已执行。请先核对状态，再重试原操作。', { cause });
     this.name = 'LocalApiWriteOutcomeUnknownError';
@@ -90,16 +90,16 @@ const localApiZentaoReadTimeoutMs = 40_000;
 /** 读取超时保留脱敏路由与同次 HTTP 请求的 trace 身份，供服务端日志关联。 */
 class LocalApiReadTimeoutError extends Error {
   /** 沿用稳定错误码，保持现有提示与手动重读策略。 */
-  readonly code = 'ZEUS_LOCAL_API_READ_TIMEOUT';
+  readonly code = 'ASTRA_LOCAL_API_READ_TIMEOUT';
 
   /** 诊断详情只包含路由模板和已校验的 trace，不包含查询参数。 */
   constructor(path: string, traceId: string) {
-    super(`Zeus 本地服务读取超时：GET ${apiRouteTemplate(path)}；traceId=${traceId}`);
+    super(`Astra 本地服务读取超时：GET ${apiRouteTemplate(path)}；traceId=${traceId}`);
     this.name = 'LocalApiReadTimeoutError';
   }
 }
 
-export function createLocalApiTransport(options: { getConnection(): LocalApiConnection; refreshConnection?: () => Promise<LocalApiConnection>; onPerformanceSpan?: (span: ZeusClientPerformanceSpan) => void }): LocalApiTransport {
+export function createLocalApiTransport(options: { getConnection(): LocalApiConnection; refreshConnection?: () => Promise<LocalApiConnection>; onPerformanceSpan?: (span: AstraClientPerformanceSpan) => void }): LocalApiTransport {
   const request = async <T>(path: string, init?: LocalApiRequestInit): Promise<T> => {
     /** 诊断属性只映射到既有 trace 头，不进入业务正文或 fetch 扩展参数。 */
     const { traceId: suppliedTraceId, commandEnvelope, waitForLateReceipt, ...rawRequestInit } = init ?? {};
@@ -127,7 +127,7 @@ export function createLocalApiTransport(options: { getConnection(): LocalApiConn
         return result;
       }
     } catch (error) {
-      if (error instanceof ZeusApiError && error.status >= 400 && error.status < 500 && ![408, 429].includes(error.status) && !error.recoveryRequired) await settleRendererCommandRequest(idempotencyKey);
+      if (error instanceof AstraApiError && error.status >= 400 && error.status < 500 && ![408, 429].includes(error.status) && !error.recoveryRequired) await settleRendererCommandRequest(idempotencyKey);
       throw error;
     } finally {
       // 重连的两个网络 attempt 属于同一个逻辑请求；只有最终结果才能结束 Snapshot 导航阶段。
@@ -180,7 +180,7 @@ export function createLocalApiTransport(options: { getConnection(): LocalApiConn
     if (eventOptions?.conversationId) wsUrl.searchParams.set('conversationId', eventOptions.conversationId);
     if (eventOptions?.afterSequence !== undefined) wsUrl.searchParams.set('afterSequence', String(eventOptions.afterSequence));
     if (eventOptions?.syncStreamGeneration) wsUrl.searchParams.set('syncStreamGeneration', eventOptions.syncStreamGeneration);
-    const socket = new WebSocket(wsUrl.toString(), buildZeusWebSocketProtocol(connection.apiToken));
+    const socket = new WebSocket(wsUrl.toString(), buildAstraWebSocketProtocol(connection.apiToken));
     socket.addEventListener('message', (message) => {
       void decodeWebSocketMessage(message.data).then((text) => {
         if (!text) return;
@@ -254,7 +254,7 @@ async function requestOnce<T>(
   init: RequestInit | undefined,
   traceId: string,
   attempt: number,
-  observer: ((span: ZeusClientPerformanceSpan) => void) | undefined,
+  observer: ((span: AstraClientPerformanceSpan) => void) | undefined,
   waitForLateReceipt = false,
 ): Promise<T> {
   const headers = new Headers(init?.headers);
@@ -284,7 +284,7 @@ async function requestOnce<T>(
     completedSuccessfully = true;
     return result;
   } catch (error) {
-    const failure = !['GET', 'HEAD'].includes((init?.method ?? 'GET').toUpperCase()) && !(error instanceof ZeusApiError) && !(error instanceof LocalApiWriteOutcomeUnknownError) ? new LocalApiWriteOutcomeUnknownError(error) : error;
+    const failure = !['GET', 'HEAD'].includes((init?.method ?? 'GET').toUpperCase()) && !(error instanceof AstraApiError) && !(error instanceof LocalApiWriteOutcomeUnknownError) ? new LocalApiWriteOutcomeUnknownError(error) : error;
     // 错误沿用原身份和原因，补上同次请求的关联信息供故障报告取证。
     if (failure instanceof Error) Object.assign(failure, { traceId, operation: `${init?.method ?? 'GET'} ${path.split('?')[0]}`, ...(readState.response ? { statusCode: readState.response.status } : {}) });
     throw failure;
@@ -309,7 +309,7 @@ async function requestOnce<T>(
   }
 }
 
-async function responseError(response: Response, path: string): Promise<ZeusApiError> {
+async function responseError(response: Response, path: string): Promise<AstraApiError> {
   const payload = (await response.json().catch(() => null)) as {
     error?: string;
     message?: string;
@@ -317,13 +317,13 @@ async function responseError(response: Response, path: string): Promise<ZeusApiE
     cause?: UserFacingErrorCause;
     operation?: { status?: string };
   } | null;
-  const recoveryRequired = payload?.recoveryRequired === true || payload?.error === 'ZEUS_IDEMPOTENCY_RECOVERY_REQUIRED' || payload?.operation?.status === 'recovery_required';
+  const recoveryRequired = payload?.recoveryRequired === true || payload?.error === 'ASTRA_IDEMPOTENCY_RECOVERY_REQUIRED' || payload?.operation?.status === 'recovery_required';
   return Object.assign(
-    new ZeusApiError({
+    new AstraApiError({
       status: response.status,
       error: payload?.error,
       ...(payload?.cause ? { cause: userFacingErrorCause(payload.cause) } : {}),
-      message: payload?.message ?? `Zeus local API request failed: ${path} ${response.status}`,
+      message: payload?.message ?? `Astra local API request failed: ${path} ${response.status}`,
       recoveryRequired,
       retryAfterMs: parseRetryAfterMs(response.headers.get('retry-after')),
     }),
@@ -339,7 +339,7 @@ function parseRetryAfterMs(value: string | null): number | undefined {
   return Number.isFinite(milliseconds) && milliseconds >= 0 ? milliseconds : undefined;
 }
 
-function blobPerformanceSpan(response: Response | null, traceId: string, attempt: number, startedAt: number, success: boolean): ZeusClientPerformanceSpan {
+function blobPerformanceSpan(response: Response | null, traceId: string, attempt: number, startedAt: number, success: boolean): AstraClientPerformanceSpan {
   const completedAt = performance.now();
   return {
     traceId,
@@ -361,7 +361,7 @@ export function isLikelyLocalServerConnectionError(error: unknown): boolean {
   if (error instanceof LocalApiWriteOutcomeUnknownError) return isLikelyLocalServerConnectionError(error.cause);
   // 持久化升级交接中的 503 表示当前连接正在退出，不是业务失败。刷新 Main
   // 提供的连接并复用同一逻辑读取一次，避免把瞬时交接窗口展示成 Git/会话错误。
-  if (error instanceof ZeusApiError) return error.error === 'ZEUS_EXECUTION_HOST_DRAINING';
+  if (error instanceof AstraApiError) return error.error === 'ASTRA_EXECUTION_HOST_DRAINING';
   if (error instanceof LocalApiReadTimeoutError) return true;
   if (error instanceof TypeError) return true;
   if (!(error instanceof Error)) return false;
@@ -382,10 +382,10 @@ async function runWithRequestTimeout<T>(init: RequestInit, path: string, traceId
   const startedAt = performance.now();
   /** 路由已移除查询和业务编号，轨迹不包含请求头或正文。 */
   const details = { operation: `${method} ${apiRouteTemplate(path)}` };
-  if (typeof window !== 'undefined') window.zeus?.reportFaultBreadcrumb?.({ event: 'local_api.request_started', context: { traceId }, details });
+  if (typeof window !== 'undefined') window.astra?.reportFaultBreadcrumb?.({ event: 'local_api.request_started', context: { traceId }, details });
   /** 无论成功或中断都记录结束，不改变写操作结果未知和迟到回执语义。 */
   const finished = (): void => {
-    if (typeof window !== 'undefined') window.zeus?.reportFaultBreadcrumb?.({ event: 'local_api.request_finished', context: { traceId }, details: { ...details, durationMs: performance.now() - startedAt } });
+    if (typeof window !== 'undefined') window.astra?.reportFaultBreadcrumb?.({ event: 'local_api.request_finished', context: { traceId }, details: { ...details, durationMs: performance.now() - startedAt } });
   };
   if (waitForLateReceipt && method !== 'GET' && method !== 'HEAD') return operation(init).finally(finished);
 
@@ -454,9 +454,9 @@ function apiRouteFamily(path: string, method?: string): string {
   return `${(method ?? 'GET').toUpperCase()} ${family}`;
 }
 
-function recordClientPerformanceSpan(observer: ((span: ZeusClientPerformanceSpan) => void) | undefined, span: ZeusClientPerformanceSpan): void {
+function recordClientPerformanceSpan(observer: ((span: AstraClientPerformanceSpan) => void) | undefined, span: AstraClientPerformanceSpan): void {
   try {
-    performance.measure('zeus.api.request', {
+    performance.measure('astra.api.request', {
       start: Math.max(0, performance.now() - span.durationMs),
       duration: span.durationMs,
       detail: span,
@@ -479,7 +479,7 @@ function parseNonNegativeIntegerHeader(value: string | null): number | null {
 
 function parseServerDuration(value: string | null): number | null {
   if (!value) return null;
-  const match = /(?:^|,)\s*zeus_core;dur=([0-9]+(?:\.[0-9]+)?)/u.exec(value);
+  const match = /(?:^|,)\s*astra_core;dur=([0-9]+(?:\.[0-9]+)?)/u.exec(value);
   if (!match?.[1]) return null;
   const parsed = Number(match[1]);
   return Number.isFinite(parsed) && parsed >= 0 ? roundClientMetric(parsed) : null;
@@ -497,11 +497,11 @@ async function decodeWebSocketMessage(data: MessageEvent['data']): Promise<strin
   return null;
 }
 
-function buildZeusWebSocketProtocol(apiToken: string): string {
-  if (typeof Buffer !== 'undefined') return `zeus-token.${Buffer.from(apiToken, 'utf8').toString('base64url')}`;
+function buildAstraWebSocketProtocol(apiToken: string): string {
+  if (typeof Buffer !== 'undefined') return `astra-token.${Buffer.from(apiToken, 'utf8').toString('base64url')}`;
   const encoded = btoa(String.fromCharCode(...new TextEncoder().encode(apiToken)))
     .replace(/\+/gu, '-')
     .replace(/\//gu, '_')
     .replace(/=+$/u, '');
-  return `zeus-token.${encoded}`;
+  return `astra-token.${encoded}`;
 }

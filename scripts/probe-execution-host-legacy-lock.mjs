@@ -10,14 +10,14 @@ import { pathToFileURL } from 'node:url';
 const repositoryRoot = resolve(import.meta.dirname, '..');
 const runtimeModulePath = join(repositoryRoot, 'apps/desktop/dist/main/localServerRuntime.js');
 const protocolModulePath = join(repositoryRoot, 'apps/desktop/dist/main/executionHostProtocol.js');
-const dataMigrationModulePath = join(repositoryRoot, 'apps/desktop/dist/main/zeusDataMigration.js');
+const dataMigrationModulePath = join(repositoryRoot, 'apps/desktop/dist/main/astraDataMigration.js');
 const dataRootIdentityModulePath = join(repositoryRoot, 'apps/desktop/dist/main/dataRootIdentity.js');
 const secretServiceIdentityModulePath = join(repositoryRoot, 'apps/desktop/dist/main/secretServiceIdentity.js');
 await Promise.all([access(runtimeModulePath), access(protocolModulePath), access(dataMigrationModulePath), access(dataRootIdentityModulePath), access(secretServiceIdentityModulePath)]).catch(() => {
   throw new Error('旧版 Execution Host 互斥探针要求先完成 Desktop build。');
 });
 
-const [{ startDesktopLocalServer }, protocol, { prepareZeusDataRoot }, dataRootIdentity, { resolveDesktopKeychainService }] = await Promise.all([
+const [{ startDesktopLocalServer }, protocol, { prepareAstraDataRoot }, dataRootIdentity, { resolveDesktopKeychainService }] = await Promise.all([
   import(pathToFileURL(runtimeModulePath).href),
   import(pathToFileURL(protocolModulePath).href),
   import(pathToFileURL(dataMigrationModulePath).href),
@@ -25,8 +25,8 @@ const [{ startDesktopLocalServer }, protocol, { prepareZeusDataRoot }, dataRootI
   import(pathToFileURL(secretServiceIdentityModulePath).href),
 ]);
 
-const probeRoot = await realpath(await mkdtemp(join(tmpdir(), 'zeus-legacy-host-lock-probe-')));
-const flatProbeRoot = await realpath(await mkdtemp(join(tmpdir(), 'zeus-legacy-flat-layout-probe-')));
+const probeRoot = await realpath(await mkdtemp(join(tmpdir(), 'astra-legacy-host-lock-probe-')));
+const flatProbeRoot = await realpath(await mkdtemp(join(tmpdir(), 'astra-legacy-flat-layout-probe-')));
 const codexHome = join(probeRoot, 'codex-home');
 const codexImportRoot = join(probeRoot, 'codex-import');
 const grantSecretPath = join(probeRoot, 'conversation-attachment-grant-secret');
@@ -36,21 +36,21 @@ const activeRuntimes = [];
 
 try {
   const flatIdentityOptions = identityOptionsFor(flatProbeRoot);
-  dataRootIdentity.prepareZeusDataRootIdentity({ rootPath: flatProbeRoot, ...flatIdentityOptions });
+  dataRootIdentity.prepareAstraDataRootIdentity({ rootPath: flatProbeRoot, ...flatIdentityOptions });
   await mkdir(join(flatProbeRoot, 'execution-host'), { recursive: true, mode: 0o700 });
-  await Promise.all([writeFile(join(flatProbeRoot, 'zeus.db'), '', { mode: 0o600 }), writeFile(join(flatProbeRoot, 'execution-host', 'host.lock'), '', { mode: 0o600 })]);
-  const blockedFlatMigration = prepareZeusDataRoot(flatProbeRoot, [], flatIdentityOptions);
+  await Promise.all([writeFile(join(flatProbeRoot, 'astra.db'), '', { mode: 0o600 }), writeFile(join(flatProbeRoot, 'execution-host', 'host.lock'), '', { mode: 0o600 })]);
+  const blockedFlatMigration = prepareAstraDataRoot(flatProbeRoot, [], flatIdentityOptions);
   observed.flatMigrationFence = {
     status: blockedFlatMigration.status,
     layoutKind: blockedFlatMigration.layout.kind,
-    layeredDatabaseCreated: await pathExists(join(flatProbeRoot, 'data', 'zeus.db')),
+    layeredDatabaseCreated: await pathExists(join(flatProbeRoot, 'data', 'astra.db')),
   };
   assertProbe(blockedFlatMigration.status === 'legacy-host-active' && blockedFlatMigration.layout.kind === 'legacy-flat', '平铺根存在空/未确认 host.lock 时必须阻断目录迁移');
   assertProbe(!observed.flatMigrationFence.layeredDatabaseCreated, '被宿主围栏阻断时不得创建分层数据库');
 
   const identityOptions = identityOptionsFor(probeRoot);
-  const prepared = prepareZeusDataRoot(probeRoot, [], identityOptions);
-  const hostDataRootIdentity = dataRootIdentity.zeusDataRootHostIdentity(prepared.rootIdentity);
+  const prepared = prepareAstraDataRoot(probeRoot, [], identityOptions);
+  const hostDataRootIdentity = dataRootIdentity.astraDataRootHostIdentity(prepared.rootIdentity);
   assertProbe(prepared.status === 'initialized' && prepared.layout.kind === 'layered', '探针必须使用隔离分层资料根');
   await Promise.all([mkdir(codexHome, { mode: 0o700 }), mkdir(codexImportRoot, { mode: 0o700 })]);
   await writeFile(grantSecretPath, '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n', { mode: 0o600 });
@@ -100,7 +100,7 @@ try {
   }
   const preservedLegacyLock = JSON.parse(await readFile(lockPath, 'utf8'));
   observed.atomicLegacyCollision = { collisionCode, preservedPid: preservedLegacyLock.pid };
-  assertProbe(collisionCode === 'ZEUS_EXECUTION_HOST_LEGACY_LOCK_HELD', '新 Host 必须在 no-replace 原子发布时输给存活旧 lock');
+  assertProbe(collisionCode === 'ASTRA_EXECUTION_HOST_LEGACY_LOCK_HELD', '新 Host 必须在 no-replace 原子发布时输给存活旧 lock');
   assertProbe(preservedLegacyLock.pid === legacyFixture.pid, '新 Host 不得覆盖旧 Host 身份');
 
   await stopFixture(legacyFixture);
@@ -113,7 +113,7 @@ try {
     lockPreserved: (await protocol.readExecutionHostLockObservation(probeRoot)).kind === 'legacy',
     rendezvousCreated: Boolean(await protocol.readExecutionHostRendezvous(probeRoot)),
   };
-  assertProbe(staleError?.code === 'ZEUS_EXECUTION_HOST_DATA_ROOT_IDENTITY_MISMATCH', '旧 lock PID 已退出但缺少 v2 数据根身份时必须在 Browser/Core 前进入结构化维护态');
+  assertProbe(staleError?.code === 'ASTRA_EXECUTION_HOST_DATA_ROOT_IDENTITY_MISMATCH', '旧 lock PID 已退出但缺少 v2 数据根身份时必须在 Browser/Core 前进入结构化维护态');
   assertProbe(observed.staleLegacyLock.lockPreserved && !observed.staleLegacyLock.rendezvousCreated, '维护态不得删 lock 或启动第二 Host');
 
   // 仅清理本探针自己在临时根中创建、且已确认子进程退出的 fixture lock。
@@ -128,7 +128,7 @@ try {
     observation: emptyObservation,
     lockBytes: (await readFile(lockPath)).byteLength,
   };
-  assertProbe(emptyError?.code === 'ZEUS_EXECUTION_HOST_DATA_ROOT_IDENTITY_MISMATCH', '旧 Host open(wx) 后的空 lock 窗口缺少 v2 数据根身份，必须失败关闭');
+  assertProbe(emptyError?.code === 'ASTRA_EXECUTION_HOST_DATA_ROOT_IDENTITY_MISMATCH', '旧 Host open(wx) 后的空 lock 窗口缺少 v2 数据根身份，必须失败关闭');
   assertProbe(emptyObservation.kind === 'unconfirmed' && observed.emptyLegacyWindow.lockBytes === 0, '空 lock 不得被当成 absent 或自动删除');
   await unlink(lockPath);
 

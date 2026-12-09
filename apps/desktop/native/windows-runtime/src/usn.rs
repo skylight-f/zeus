@@ -101,7 +101,7 @@ fn job_active(registration: &Registration, caller: Option<&Value>) -> Result<boo
             }
         }
     }
-    let name = wide(format!("Global\\Zeus.RuntimeJob.{}.{}", registration.user, registration.generation))?;
+    let name = wide(format!("Global\\Astra.RuntimeJob.{}.{}", registration.user, registration.generation))?;
     unsafe {
         let raw = OpenJobObjectW(JOB_OBJECT_QUERY, 0, name.as_ptr());
         if raw.is_null() { return if GetLastError() == ERROR_FILE_NOT_FOUND { Ok(false) } else { Err(io::Error::last_os_error().into()) }; }

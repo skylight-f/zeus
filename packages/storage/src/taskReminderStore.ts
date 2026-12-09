@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
-import { compareNotificationPositions, type NotificationPosition, type TaskDeadline, type TaskReminder, type TaskReminderPage } from '@zeus/shared';
-import type { ZeusDatabasePort } from './databasePort.js';
+import { compareNotificationPositions, type NotificationPosition, type TaskDeadline, type TaskReminder, type TaskReminderPage } from '@astra/shared';
+import type { AstraDatabasePort } from './databasePort.js';
 
 /** 截止时间及提醒修订与任务共用事务，不依赖 Renderer 存活。 */
-export function migrateTaskReminders(db: ZeusDatabasePort): void {
+export function migrateTaskReminders(db: AstraDatabasePort): void {
   /** 迁移账本身份固定，重复启动不会修改已有提醒。 */
   const migrationId = '20261014_0639_task_deadlines';
   if (db.get('SELECT 1 FROM schema_migrations WHERE migration_id = ?', [migrationId])) return;
@@ -66,7 +66,7 @@ interface ReminderCandidate {
 export class TaskReminderRepository {
   /** 调用方提供耐久事务以及项目的完成、取消角色。 */
   constructor(
-    private readonly db: ZeusDatabasePort,
+    private readonly db: AstraDatabasePort,
     private readonly terminalStatuses: (projectId: string) => readonly string[],
   ) {}
 

@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer';
 import { getNextTaskStatus } from './taskCore.js';
-import { type CommandActor, isTaskNote, type TaskBoardViewUpdateRequest, type TaskManagementStatus, taskNoteMaxLength } from '@zeus/shared';
+import { type CommandActor, isTaskNote, type TaskBoardViewUpdateRequest, type TaskManagementStatus, taskNoteMaxLength } from '@astra/shared';
 import {
   type AppendAuditLogInput,
   type ConversationRepository,
@@ -11,9 +11,9 @@ import {
   type TaskBoardRepository,
   type TaskRepository,
   type TaskTemplateRepository,
-  type ZeusProjectRecord,
-  type ZeusTaskRecord,
-} from '@zeus/storage';
+  type AstraProjectRecord,
+  type AstraTaskRecord,
+} from '@astra/storage';
 import { type CreateTaskFromTemplateInput, type CreateTaskTemplateInput, type CreateUserTaskInput, type WorkManagementCommandActor, WorkManagementRouteError } from './workManagementCoreCommandRoutes.js';
 import { normalizeWorkManagementTaskAttachments } from './workManagementTaskInput.js';
 
@@ -49,30 +49,30 @@ interface WorkManagementCoreOperationPorts {
 export class WorkManagementCoreOperations {
   constructor(private readonly ports: WorkManagementCoreOperationPorts) {}
 
-  createUserTask(input: CreateUserTaskInput, taskId: string, context: CoreOperationContext): ZeusTaskRecord {
-    if (!input?.projectId || !input.title || !isTaskType(input.taskType)) throw routeError(400, 'ZEUS_INVALID_TASK', 'projectId, title and taskType are required');
-    if (input.note !== undefined && !isTaskNote(input.note)) throw routeError(400, 'ZEUS_INVALID_TASK_NOTE', `Task note must be a string of at most ${taskNoteMaxLength} characters.`);
+  createUserTask(input: CreateUserTaskInput, taskId: string, context: CoreOperationContext): AstraTaskRecord {
+    if (!input?.projectId || !input.title || !isTaskType(input.taskType)) throw routeError(400, 'ASTRA_INVALID_TASK', 'projectId, title and taskType are required');
+    if (input.note !== undefined && !isTaskNote(input.note)) throw routeError(400, 'ASTRA_INVALID_TASK_NOTE', `Task note must be a string of at most ${taskNoteMaxLength} characters.`);
     if (
       [input.description, input.defectCurrentState, input.defectExpectedOutcome, input.defectReproductionSteps, input.optimizationCurrentState, input.optimizationExpectedOutcome].some(
         (value) => value !== undefined && typeof value !== 'string',
       )
     ) {
-      throw routeError(400, 'ZEUS_INVALID_TASK_CONTENT', 'Task type content fields must be strings when provided');
+      throw routeError(400, 'ASTRA_INVALID_TASK_CONTENT', 'Task type content fields must be strings when provided');
     }
-    if (input.parentTaskId !== undefined && input.parentTaskId !== null && typeof input.parentTaskId !== 'string') throw routeError(400, 'ZEUS_INVALID_TASK_PARENT', 'parentTaskId must be a string or null.');
+    if (input.parentTaskId !== undefined && input.parentTaskId !== null && typeof input.parentTaskId !== 'string') throw routeError(400, 'ASTRA_INVALID_TASK_PARENT', 'parentTaskId must be a string or null.');
     if ([input.allowCodeChanges, input.allowTests, input.allowGitCommit].some((value) => value !== undefined && typeof value !== 'boolean')) {
-      throw routeError(400, 'ZEUS_INVALID_TASK_PERMISSIONS', 'allowCodeChanges, allowTests and allowGitCommit must be booleans when provided');
+      throw routeError(400, 'ASTRA_INVALID_TASK_PERMISSIONS', 'allowCodeChanges, allowTests and allowGitCommit must be booleans when provided');
     }
-    if (input.priority !== undefined && !isTaskPriority(input.priority)) throw routeError(400, 'ZEUS_INVALID_TASK_PRIORITY', 'priority must be one of p0, p1, p2, p3 or p4');
+    if (input.priority !== undefined && !isTaskPriority(input.priority)) throw routeError(400, 'ASTRA_INVALID_TASK_PRIORITY', 'priority must be one of p0, p1, p2, p3 or p4');
     if (input.sourceContext !== undefined && (!input.sourceContext || typeof input.sourceContext !== 'object' || Array.isArray(input.sourceContext))) {
-      throw routeError(400, 'ZEUS_INVALID_TASK_SOURCE_CONTEXT', 'Task source context must be an object.');
+      throw routeError(400, 'ASTRA_INVALID_TASK_SOURCE_CONTEXT', 'Task source context must be an object.');
     }
     const sourceContext = { ...(input.sourceContext ?? {}) };
     /** 内部流程创建保留真实来源；普通用户不能用正文冒充系统来源。 */
     const internalSource = context.taskOrigin ?? (context.actor.kind === 'system' && ['automation', 'digital_team_workflow'].includes(String(sourceContext.type)) ? String(sourceContext.type) : null);
     if (Object.prototype.hasOwnProperty.call(sourceContext, 'attachments')) {
       const attachments = normalizeWorkManagementTaskAttachments(sourceContext.attachments);
-      if (attachments === null) throw routeError(400, 'ZEUS_INVALID_TASK_ATTACHMENTS', 'Task attachments must contain at most 24 valid field-owned attachment references.');
+      if (attachments === null) throw routeError(400, 'ASTRA_INVALID_TASK_ATTACHMENTS', 'Task attachments must contain at most 24 valid field-owned attachment references.');
       sourceContext.attachments = attachments;
     }
     const task = this.ports.tasks.create({
@@ -111,8 +111,8 @@ export class WorkManagementCoreOperations {
 
   updateTaskBoard(projectId: string, input: TaskBoardViewUpdateRequest, context: CoreOperationContext) {
     const project = this.requireProject(projectId);
-    if (!Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 0) throw routeError(400, 'ZEUS_TASK_BOARD_REVISION_REQUIRED', 'expectedRevision is required when updating the task board.');
-    if (!isPlainRecord(input.settings)) throw routeError(400, 'ZEUS_TASK_BOARD_SETTINGS_REQUIRED', 'Task board settings are required.');
+    if (!Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 0) throw routeError(400, 'ASTRA_TASK_BOARD_REVISION_REQUIRED', 'expectedRevision is required when updating the task board.');
+    if (!isPlainRecord(input.settings)) throw routeError(400, 'ASTRA_TASK_BOARD_SETTINGS_REQUIRED', 'Task board settings are required.');
     try {
       const updated = this.ports.taskBoards.updateSettings(project.id, input.expectedRevision, input.settings);
       this.audit(context.actor, 'task.board.settings.updated', 'project', project.id, {
@@ -125,7 +125,7 @@ export class WorkManagementCoreOperations {
       return updated;
     } catch (error) {
       const details = error as { code?: string; currentRevision?: number };
-      if (details.code === 'ZEUS_TASK_BOARD_REVISION_CONFLICT') {
+      if (details.code === 'ASTRA_TASK_BOARD_REVISION_CONFLICT') {
         throw new WorkManagementRouteError(409, {
           error: details.code,
           message: 'Task board changed after editing started.',
@@ -137,13 +137,13 @@ export class WorkManagementCoreOperations {
     }
   }
 
-  retryTask(taskId: string, context: CoreOperationContext): ZeusTaskRecord {
+  retryTask(taskId: string, context: CoreOperationContext): AstraTaskRecord {
     const task = this.requireTask(taskId);
-    let nextStatus: ZeusTaskRecord['status'];
+    let nextStatus: AstraTaskRecord['status'];
     try {
       nextStatus = getNextTaskStatus(task.status, 'ready');
     } catch (error) {
-      throw routeError(409, 'ZEUS_INVALID_TASK_TRANSITION', error instanceof Error ? error.message : 'Invalid task transition');
+      throw routeError(409, 'ASTRA_INVALID_TASK_TRANSITION', error instanceof Error ? error.message : 'Invalid task transition');
     }
     const updated = this.ports.tasks.updateStatus(task.id, nextStatus);
     this.ports.recordTaskEvent({ taskId: updated.id, eventType: 'task.runtime.retry', title: '任务已重试', payload: { from: task.status, to: updated.status } });
@@ -169,7 +169,7 @@ export class WorkManagementCoreOperations {
     const category = optionalText(input.category, 512, 'category');
     if (input.projectId) this.requireProject(input.projectId);
     if (input.defaultOptions !== undefined && (!isPlainRecord(input.defaultOptions) || jsonBytes(input.defaultOptions) > 8 * 1024)) {
-      throw routeError(400, 'ZEUS_INVALID_TEMPLATE', 'defaultOptions must be a plain object within 8 KiB.');
+      throw routeError(400, 'ASTRA_INVALID_TEMPLATE', 'defaultOptions must be a plain object within 8 KiB.');
     }
     const template = this.ports.taskTemplates.createCustom({
       id: templateId,
@@ -184,11 +184,11 @@ export class WorkManagementCoreOperations {
     return template;
   }
 
-  createTaskFromTemplate(templateId: string, input: CreateTaskFromTemplateInput, taskId: string, context: CoreOperationContext): ZeusTaskRecord {
+  createTaskFromTemplate(templateId: string, input: CreateTaskFromTemplateInput, taskId: string, context: CoreOperationContext): AstraTaskRecord {
     const projectId = requiredText(input.projectId, 512, 'projectId');
     const project = this.requireProject(projectId);
     const template = this.ports.taskTemplates.getById(templateId);
-    if (!template || (template.projectId && template.projectId !== project.id)) throw routeError(404, 'ZEUS_TEMPLATE_NOT_FOUND', 'Task template not found for this project');
+    if (!template || (template.projectId && template.projectId !== project.id)) throw routeError(404, 'ASTRA_TEMPLATE_NOT_FOUND', 'Task template not found for this project');
     const title = optionalText(input.title, 2 * 1024, 'title');
     const variables = normalizeTemplateVariables(input.variables);
     const task = this.ports.tasks.createFromTemplate({
@@ -205,15 +205,15 @@ export class WorkManagementCoreOperations {
     return task;
   }
 
-  private requireProject(projectId: string): ZeusProjectRecord {
+  private requireProject(projectId: string): AstraProjectRecord {
     const project = this.ports.projects.getById(projectId);
-    if (!project) throw routeError(404, 'ZEUS_PROJECT_NOT_FOUND', 'Project not found');
+    if (!project) throw routeError(404, 'ASTRA_PROJECT_NOT_FOUND', 'Project not found');
     return project;
   }
 
-  private requireTask(taskId: string): ZeusTaskRecord {
+  private requireTask(taskId: string): AstraTaskRecord {
     const task = this.ports.tasks.getById(taskId);
-    if (!task) throw routeError(404, 'ZEUS_TASK_NOT_FOUND', 'Task not found');
+    if (!task) throw routeError(404, 'ASTRA_TASK_NOT_FOUND', 'Task not found');
     return task;
   }
 
@@ -221,7 +221,7 @@ export class WorkManagementCoreOperations {
     this.ports.appendAuditLog({ actorType: actor.kind, ...(actor.id ? { actorRef: actor.id } : {}), action, resourceType, resourceId, payload });
   }
 
-  private afterTaskCreated(task: ZeusTaskRecord, source: string): void {
+  private afterTaskCreated(task: AstraTaskRecord, source: string): void {
     this.ports.afterCommit(() => this.ports.publishRealtimeEvent('task.created', { taskId: task.id, projectId: task.projectId, title: task.title, status: task.status, priority: task.priority, source }));
   }
 }
@@ -232,7 +232,7 @@ function routeError(statusCode: number, error: string, message: string): WorkMan
 
 function requiredText(value: unknown, maximumBytes: number, field: string): string {
   if (typeof value !== 'string' || !value.trim() || value.trim() !== value || Buffer.byteLength(value, 'utf8') > maximumBytes) {
-    throw routeError(400, 'ZEUS_WORK_MANAGEMENT_INPUT_INVALID', `${field} must be a non-empty string within ${maximumBytes} UTF-8 bytes.`);
+    throw routeError(400, 'ASTRA_WORK_MANAGEMENT_INPUT_INVALID', `${field} must be a non-empty string within ${maximumBytes} UTF-8 bytes.`);
   }
   return value;
 }
@@ -240,20 +240,20 @@ function requiredText(value: unknown, maximumBytes: number, field: string): stri
 function optionalText(value: unknown, maximumBytes: number, field: string): string | undefined {
   if (value === undefined || value === null) return undefined;
   if (typeof value !== 'string' || Buffer.byteLength(value, 'utf8') > maximumBytes) {
-    throw routeError(400, 'ZEUS_WORK_MANAGEMENT_INPUT_INVALID', `${field} must be a string within ${maximumBytes} UTF-8 bytes.`);
+    throw routeError(400, 'ASTRA_WORK_MANAGEMENT_INPUT_INVALID', `${field} must be a string within ${maximumBytes} UTF-8 bytes.`);
   }
   return value;
 }
 
 function normalizeTemplateVariables(value: unknown): Record<string, string> | undefined {
   if (value === undefined) return undefined;
-  if (!isPlainRecord(value)) throw routeError(400, 'ZEUS_INVALID_TEMPLATE_VARIABLES', 'variables must be a plain object.');
+  if (!isPlainRecord(value)) throw routeError(400, 'ASTRA_INVALID_TEMPLATE_VARIABLES', 'variables must be a plain object.');
   const entries = Object.entries(value);
-  if (entries.length > 32) throw routeError(400, 'ZEUS_INVALID_TEMPLATE_VARIABLES', 'variables may contain at most 32 entries.');
+  if (entries.length > 32) throw routeError(400, 'ASTRA_INVALID_TEMPLATE_VARIABLES', 'variables may contain at most 32 entries.');
   const normalized: Record<string, string> = {};
   for (const [key, item] of entries) {
     if (Buffer.byteLength(key, 'utf8') > 128 || typeof item !== 'string' || Buffer.byteLength(item, 'utf8') > 4 * 1024) {
-      throw routeError(400, 'ZEUS_INVALID_TEMPLATE_VARIABLES', 'variable names and values exceed the bounded input budget.');
+      throw routeError(400, 'ASTRA_INVALID_TEMPLATE_VARIABLES', 'variable names and values exceed the bounded input budget.');
     }
     normalized[key] = item;
   }

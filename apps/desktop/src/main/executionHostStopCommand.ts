@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { canonicalCommandInputJson, commandEnvelopeSchemaGeneration, executionHostStopActiveCommandType, executionHostStopActiveScopeId, type ExecutionHostStopActiveCommandRequest, type ExecutionHostStopActiveInput } from '@zeus/shared';
+import { canonicalCommandInputJson, commandEnvelopeSchemaGeneration, executionHostStopActiveCommandType, executionHostStopActiveScopeId, type ExecutionHostStopActiveCommandRequest, type ExecutionHostStopActiveInput } from '@astra/shared';
 
 /**
  * Main 是用户退出意图的唯一命令身份创建者。调用方必须复用返回对象完成 control/Core 网络重试，

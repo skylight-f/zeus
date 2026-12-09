@@ -19,7 +19,7 @@ export async function readDesktopBridgeContract(desktopRoot) {
 
   /** 固定通道必须使用源码中的字面量；动态参数仅由共用包装函数转发。 */
   function addChannel(kind, argument) {
-    if (argument && ts.isStringLiteral(argument) && argument.text.startsWith('zeus:')) channels[kind].add(argument.text);
+    if (argument && ts.isStringLiteral(argument) && argument.text.startsWith('astra:')) channels[kind].add(argument.text);
   }
 
   /** 遍历实际调用位置，同时保留资源授权包装器的两条动态分支。 */
@@ -45,7 +45,7 @@ export async function readDesktopBridgeContract(desktopRoot) {
       }
     }
     // 启动报告器的失败通知通过局部变量发送，类型声明明确列出允许的两个通道。
-    if (ts.isStringLiteral(node) && ['zeus:renderer-bootstrap-failed', 'zeus:renderer-runtime-failed'].includes(node.text)) channels.send.add(node.text);
+    if (ts.isStringLiteral(node) && ['astra:renderer-bootstrap-failed', 'astra:renderer-runtime-failed'].includes(node.text)) channels.send.add(node.text);
     ts.forEachChild(node, visit);
   }
 

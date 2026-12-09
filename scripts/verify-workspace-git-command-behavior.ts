@@ -8,7 +8,7 @@ import { commandEnvelopeSchemaGeneration, type CommandEnvelope, type CommandScop
 import {
   ArtifactStore,
   CommandDeliveryRepository,
-  createZeusDatabase,
+  createAstraDatabase,
   ConversationRepository,
   ConversationSubmissionRepository,
   ProjectRepository,
@@ -19,8 +19,8 @@ import {
   TaskEnvironmentRepository,
   TaskIntegrationRepository,
   TaskIntegrationAttemptRepository,
-  type ZeusDatabase,
-  type ZeusProjectRecord,
+  type AstraDatabase,
+  type AstraProjectRecord,
 } from '../packages/storage/src/index.js';
 import {
   startTaskBranchIntegration,
@@ -51,12 +51,12 @@ import { registerWorkspaceGitCommandRoutes, workspaceGitCommandRoutePolicy } fro
 import { resolveConversationGitWorkspace } from '../packages/local-server/src/conversationGitWorkspace.js';
 import { inspectConversationWorktrees } from '../packages/local-server/src/conversationWorktreeLifecycle.js';
 
-const probeRoot = await mkdtemp(join(tmpdir(), 'zeus-workspace-git-command-probe-'));
+const probeRoot = await mkdtemp(join(tmpdir(), 'astra-workspace-git-command-probe-'));
 const observed: Record<string, unknown> = {};
 const clockMs = Date.parse('2026-08-21T20:00:00.000Z');
 
 try {
-  const db = await createZeusDatabase(join(probeRoot, 'probe.db'));
+  const db = await createAstraDatabase(join(probeRoot, 'probe.db'));
   const server = Fastify({ logger: false });
   try {
     db.execute(`CREATE TABLE workspace_git_probe_business (id TEXT PRIMARY KEY, value TEXT NOT NULL)`);
@@ -78,13 +78,13 @@ try {
         execute: async ({ commandType }) => {
           invocations.set(commandType, (invocations.get(commandType) ?? 0) + 1);
           if (commandType === workspaceGitCommandTypes.taskWorkspacePush) {
-            throw Object.assign(new Error(`/secret/worktree: ${'unknown-output '.repeat(512)}`), { code: 'ZEUS_PROBE_EXTERNAL_OUTCOME_UNKNOWN' });
+            throw Object.assign(new Error(`/secret/worktree: ${'unknown-output '.repeat(512)}`), { code: 'ASTRA_PROBE_EXTERNAL_OUTCOME_UNKNOWN' });
           }
           if (commandType === workspaceGitCommandTypes.taskWorkspaceDiscard) {
             throw Object.assign(new Error('Independent dangerous confirmation was rejected.'), {
               workspaceGitExplicitRejection: true as const,
               statusCode: 409,
-              payload: { error: 'ZEUS_PROBE_CONFIRMATION_REJECTED', message: 'Independent dangerous confirmation was rejected.' },
+              payload: { error: 'ASTRA_PROBE_CONFIRMATION_REJECTED', message: 'Independent dangerous confirmation was rejected.' },
             });
           }
           return {
@@ -180,8 +180,8 @@ try {
     assertProbe(rowCount('workspace_git_probe_business') === 1 && acceptedAttempt.receipt.outcome === 'accepted', 'Core 投影与 accepted receipt 必须在同一事务提交一次。');
     assertProbe((acceptedEvidence.resultArtifact?.contentByteLength ?? 0) > 1_000_000 && acceptedEvidence.resultArtifact?.generationId === 'workspace-git-command-result-v1', '大型结果必须进入 ArtifactRef。');
     assertProbe(Buffer.byteLength(acceptedAttempt.receipt.evidenceJson, 'utf8') < 16_384, 'receipt evidence 只能保存有界 ArtifactRef。');
-    assertProbe(unknownFirst.body.error === 'ZEUS_WORKSPACE_GIT_COMMAND_OUTCOME_UNKNOWN' && unknownFirst.body.recoveryRequired === true, 'write marker 后异常必须标为 unknown。');
-    assertProbe(unknownReplay.body.error === 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED' && invocations.get(workspaceGitCommandTypes.taskWorkspacePush) === 1, 'unknown 必须阻断自动重发。');
+    assertProbe(unknownFirst.body.error === 'ASTRA_WORKSPACE_GIT_COMMAND_OUTCOME_UNKNOWN' && unknownFirst.body.recoveryRequired === true, 'write marker 后异常必须标为 unknown。');
+    assertProbe(unknownReplay.body.error === 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED' && invocations.get(workspaceGitCommandTypes.taskWorkspacePush) === 1, 'unknown 必须阻断自动重发。');
     assertProbe(unknownAttempt.receipt.outcome === 'outcome_unknown_after_write' && unknownAttempt.attempt.providerWriteStartedAt !== null, 'unknown receipt 必须保留 write marker。');
     assertProbe(
       (unknownEvidence.error?.message ?? '').length > 0 && Buffer.byteLength(unknownEvidence.error?.message ?? '', 'utf8') <= 2_048 && !(unknownEvidence.error?.message ?? '').includes('/secret/worktree'),
@@ -261,15 +261,15 @@ function assertProbe(condition: unknown, message: string): asserts condition {
 
 /** 在临时仓库验证数字团队候选只生成隔离提交，不更新 main 或访问远端。 */
 /** 用真实磁盘、Git 和耐久命令验证本地仓库与带远端仓库采用同一任务交付规则。 */
-async function verifyRepositoryAttachment(db: ZeusDatabase, application: WorkspaceGitCommandApplication) {
+async function verifyRepositoryAttachment(db: AstraDatabase, application: WorkspaceGitCommandApplication) {
   /** 所有分支、文件与数据库仅存在于探针临时根目录。 */
   const root = join(probeRoot, 'attachment-project');
-  const environmentRoot = join(probeRoot, '.zeus-worktrees', 'attachment', 'task');
+  const environmentRoot = join(probeRoot, '.astra-worktrees', 'attachment', 'task');
   const execute = promisify(execFile);
   /** 禁用外部 Git 配置、签名及钩子，不联系任何网络。 */
   const git = async (cwd: string, ...args: string[]) =>
     (
-      await execute('git', ['-c', 'user.name=Zeus Probe', '-c', 'user.email=probe@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], {
+      await execute('git', ['-c', 'user.name=Astra Probe', '-c', 'user.email=probe@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], {
         cwd,
         env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' },
       })
@@ -284,7 +284,7 @@ async function verifyRepositoryAttachment(db: ZeusDatabase, application: Workspa
   const project = projects.create({ name: '仓库一致性探针', localPath: root });
   const task = tasks.create({ projectId: project.id, title: '仓库补入', taskType: 'defect', description: '', createdFrom: 'probe', sourceContext: {} });
   const environment = environments.create({ projectId: project.id, taskId: task.id, rootPath: environmentRoot });
-  const branchName = 'zeus/attachment-task-01';
+  const branchName = 'astra/attachment-task-01';
   /** 既有目录、有远端的新目录、镜像链接分别覆盖三种补入现场。 */
   const names = ['baseline', 'local', 'remote', 'linked'];
   for (const name of names) {
@@ -530,7 +530,7 @@ async function verifyRepositoryAttachment(db: ZeusDatabase, application: Workspa
 }
 
 /** 沿用既有临时仓库，检查普通目录、工作树及持久目录的越界拒绝。 */
-async function verifyConversationGitDirectories(db: ZeusDatabase, project: ZeusProjectRecord, worktreePath: string, foreignPath: string) {
+async function verifyConversationGitDirectories(db: AstraDatabase, project: AstraProjectRecord, worktreePath: string, foreignPath: string) {
   /** 所有会话和提交凭证仅写入探针数据库。 */
   const conversations = new ConversationRepository(db),
     submissions = new ConversationSubmissionRepository(db);
@@ -581,7 +581,7 @@ async function verifyConversationGitDirectories(db: ZeusDatabase, project: ZeusP
     const externalWorktree = join(worktreePath, 'late-external-worktree');
     const execute = promisify(execFile);
     await execute('git', ['init', externalPath]);
-    await execute('git', ['-C', externalPath, '-c', 'user.name=Zeus Probe', '-c', 'user.email=probe@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', 'commit', '--allow-empty', '-m', 'initial']);
+    await execute('git', ['-C', externalPath, '-c', 'user.name=Astra Probe', '-c', 'user.email=probe@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', 'commit', '--allow-empty', '-m', 'initial']);
     await execute('git', ['-C', externalPath, 'worktree', 'add', '--detach', externalWorktree]);
     try {
       const external = (await resolveConversationGitWorkspace(project, worktreeConversation.id, conversations, submissions)).repositories.find((member) => member.relativePath === 'late-external-worktree');
@@ -603,7 +603,7 @@ async function verifyConversationGitDirectories(db: ZeusDatabase, project: ZeusP
     try {
       await resolveConversationGitWorkspace(project, conversation.id, conversations, submissions);
     } catch (error) {
-      rejected = (error as { code?: string }).code === 'ZEUS_CONVERSATION_WORKTREE_UNAVAILABLE';
+      rejected = (error as { code?: string }).code === 'ASTRA_CONVERSATION_WORKTREE_UNAVAILABLE';
     }
     assertProbe(rejected, `${title}必须拒绝且保留稳定错误身份。`);
     if (mode === 'worktree' && title === '工作树越界') {
@@ -624,14 +624,14 @@ async function verifyWorkflowCandidate() {
   /** 统一执行临时仓库命令并返回规范化输出。 */
   const git = async (cwd: string, ...args: string[]): Promise<string> =>
     (
-      await execute('git', ['-c', 'user.name=Zeus Probe', '-c', 'user.email=probe@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], {
+      await execute('git', ['-c', 'user.name=Astra Probe', '-c', 'user.email=probe@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], {
         cwd,
         env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' },
       })
     ).stdout.trim();
   await mkdir(repositoryPath);
   await git(repositoryPath, 'init', '-b', 'main');
-  await git(repositoryPath, 'config', 'user.name', 'Zeus Probe');
+  await git(repositoryPath, 'config', 'user.name', 'Astra Probe');
   await git(repositoryPath, 'config', 'user.email', 'probe@example.invalid');
   await git(repositoryPath, 'config', 'commit.gpgsign', 'false');
   await git(repositoryPath, 'config', 'core.hooksPath', '/dev/null');
@@ -664,7 +664,7 @@ async function verifyWorkflowCandidate() {
     repositoryPath,
     projectSlug: 'workflow-candidate-probe',
     candidateId: 'ready-candidate',
-    branchName: 'zeus/workflow-candidate-ready',
+    branchName: 'astra/workflow-candidate-ready',
     baseSha,
     upstreamCommitShas: [commitA, commitB],
   };
@@ -693,7 +693,7 @@ async function verifyWorkflowCandidate() {
     repositoryPath,
     projectSlug: 'workflow-candidate-probe',
     candidateId: 'conflict-candidate',
-    branchName: 'zeus/workflow-candidate-conflict',
+    branchName: 'astra/workflow-candidate-conflict',
     baseSha,
     upstreamCommitShas: [commitA, conflictCommit],
   };
@@ -715,7 +715,7 @@ async function verifyWorkflowCandidate() {
 }
 
 /** 在临时仓库执行真实冲突交付；只使用本探针数据，不启动 Provider 或访问远端。 */
-async function verifyConflictDelivery(db: ZeusDatabase, application: WorkspaceGitCommandApplication, deliveries: CommandDeliveryRepository) {
+async function verifyConflictDelivery(db: AstraDatabase, application: WorkspaceGitCommandApplication, deliveries: CommandDeliveryRepository) {
   /** 临时仓库的所有 Git 命令都隔离用户配置、签名及钩子。 */
   const execute = promisify(execFile);
   /** 主仓库位于探针独立临时根。 */
@@ -725,14 +725,14 @@ async function verifyConflictDelivery(db: ZeusDatabase, application: WorkspaceGi
   /** 隔离运行 Git 并返回规范化标准输出。 */
   const git = async (cwd: string, ...args: string[]): Promise<string> =>
     (
-      await execute('git', ['-c', 'user.name=Zeus Probe', '-c', 'user.email=probe@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], {
+      await execute('git', ['-c', 'user.name=Astra Probe', '-c', 'user.email=probe@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], {
         cwd,
         env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' },
       })
     ).stdout.trim();
   await mkdir(repositoryPath);
   await git(repositoryPath, 'init', '-b', 'main');
-  await git(repositoryPath, 'config', 'user.name', 'Zeus Probe');
+  await git(repositoryPath, 'config', 'user.name', 'Astra Probe');
   await git(repositoryPath, 'config', 'user.email', 'probe@example.invalid');
   await git(repositoryPath, 'config', 'commit.gpgsign', 'false');
   await git(repositoryPath, 'config', 'core.hooksPath', '/dev/null');
@@ -882,7 +882,7 @@ async function verifyConflictDelivery(db: ZeusDatabase, application: WorkspaceGi
   try {
     await invoke('conflict-preflight', workspaceGitCommandTypes.taskWorkspaceCommit, { message: '不应提交', selectedPaths: paths });
   } catch (error) {
-    rejected = operations.isWorkspaceGitExplicitRejection(error) && error.payload.error === 'ZEUS_TASK_WORKSPACE_CONFLICTED';
+    rejected = operations.isWorkspaceGitExplicitRejection(error) && error.payload.error === 'ASTRA_TASK_WORKSPACE_CONFLICTED';
   }
   assertProbe(rejected && requiredAttempt(deliveries, 'command_workspace_git_probe_conflict-preflight').receipt.outcome === 'explicitly_rejected', '冲突拒绝不能归为写入结果未知。');
   assertProbe(
@@ -893,7 +893,7 @@ async function verifyConflictDelivery(db: ZeusDatabase, application: WorkspaceGi
   const otherPath = join(probeRoot, 'other-repository');
   await mkdir(otherPath);
   await git(otherPath, 'init', '-b', 'other-task');
-  await git(otherPath, 'config', 'user.name', 'Zeus Probe');
+  await git(otherPath, 'config', 'user.name', 'Astra Probe');
   await git(otherPath, 'config', 'user.email', 'probe@example.invalid');
   await git(otherPath, 'config', 'commit.gpgsign', 'false');
   await writeFile(join(otherPath, 'other.txt'), 'before\n');
@@ -928,7 +928,7 @@ async function verifyConflictDelivery(db: ZeusDatabase, application: WorkspaceGi
     try {
       await invoke('real-write-unknown', workspaceGitCommandTypes.taskWorkspaceCommit, { message: '钩子拒绝', selectedPaths: ['other.txt'] }, other.id);
     } catch (error) {
-      unknown = error instanceof Error && ['ZEUS_WORKSPACE_GIT_COMMAND_OUTCOME_UNKNOWN', 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED'].includes((error as Error & { code?: string }).code ?? '');
+      unknown = error instanceof Error && ['ASTRA_WORKSPACE_GIT_COMMAND_OUTCOME_UNKNOWN', 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED'].includes((error as Error & { code?: string }).code ?? '');
     }
     assertProbe(unknown && requiredAttempt(deliveries, 'command_workspace_git_probe_real-write-unknown').receipt.outcome === 'outcome_unknown_after_write', '实际暂存后的失败及重放必须保留结果未知。');
     assertProbe((await git(otherPath, 'show', ':other.txt')) === 'after' && (await git(otherPath, 'rev-parse', 'HEAD')) === otherHead, '未知失败必须保留已暂存内容且不产生提交。');

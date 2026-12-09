@@ -12,7 +12,7 @@ import { mergeTaskPushSupplementalAttachments, taskPushEnvironmentLabel, taskPus
 import { TaskPushSupplementalAttachmentCards } from '../../task/TaskPushSupplementalAttachmentCards.js';
 import { Button } from '../../ui/Button.js';
 import { ModalPortal } from '../../ui/ModalPortal.js';
-import { ZeusSelect } from '../../ZeusSelect.js';
+import { AstraSelect } from '../../AstraSelect.js';
 import type { DigitalEmployeeApiClient } from './digitalEmployeeApiClient.js';
 import type { CommandRunDetail } from '../runtime/runtimeContracts.js';
 import type { DigitalEmployeeRecord, TaskWorkConversationRequestRecord, TaskWorkDecisionRecord, TaskWorkDeliverableRecord, TaskWorkItemRecord, TaskWorkManagementProjection, TaskWorkPreview } from './digitalEmployeeContracts.js';
@@ -23,7 +23,7 @@ import { TaskConversationPane } from './TaskConversationPane.js';
 import { TaskDeliverableReader, TaskDeliverableContent, readTaskDeliverableContent } from './TaskDeliverableReader.js';
 import { TaskWorkReviewPanel } from './TaskWorkReviewPanel.js';
 import { TaskWorkPlanPanel } from './TaskWorkPlanPanel.js';
-import { digitalTeamExecutionDefinition, type DigitalTeamWorkflowTemplateRecord, type EmployeeWorkSettings } from '@zeus/shared';
+import { digitalTeamExecutionDefinition, type DigitalTeamWorkflowTemplateRecord, type EmployeeWorkSettings } from '@astra/shared';
 import type { DigitalTeamApiClient, DigitalTeamRunProjection } from '../digital-teams/digitalTeamApiClient.js';
 import type { DigitalTeamProgressSubscription } from '../digital-teams/TaskDigitalTeamProgress.js';
 import { buildTaskConversationNavigation, isCurrentTaskTeam } from './taskConversationNavigation.js';
@@ -300,7 +300,7 @@ export function useTaskDigitalEmployeeManagement(
         return true;
       } catch (cause) {
         /** 原环境可能刚被交付关闭，刷新动作文案并保留失败提示与审批草稿。 */
-        if (isRecord(cause) && (cause.error === 'ZEUS_TASK_WORK_ENVIRONMENT_CLOSED' || cause.error === 'ZEUS_TASK_WORK_WORKSPACE_INVALID')) await load();
+        if (isRecord(cause) && (cause.error === 'ASTRA_TASK_WORK_ENVIRONMENT_CLOSED' || cause.error === 'ASTRA_TASK_WORK_WORKSPACE_INVALID')) await load();
         errorOperation.current = identity;
         setError(errorMessage(cause, zh ? 'zh-CN' : 'en'));
         return false;
@@ -820,7 +820,7 @@ export function TaskDigitalEmployeeExecutor(props: {
           <span>{zh ? '暂无执行人' : 'No current employee'}</span>
         )
       ) : runnableEmployees.length > 0 ? (
-        <ZeusSelect
+        <AstraSelect
           size="regular"
           ariaLabel={zh ? '指派任务工作' : 'Assign task work'}
           value={assignedEmployees.length === 1 ? (runnableEmployees.find(isAssigned)?.id ?? assignedEmployees[0].id) : ''}
@@ -1078,7 +1078,7 @@ function TaskEmployeeRunDialog(props: {
 
   return (
     <ModalPortal rootClassName="task-work-run-root" backdropClassName="task-work-run-backdrop" dismissDisabled={props.busy} onDismiss={props.onDismiss} role="dialog" aria-labelledby="task-work-run-title">
-      <section className="task-work-run-dialog zeus-solid-form-surface" data-modal-surface="dialog">
+      <section className="task-work-run-dialog astra-solid-form-surface" data-modal-surface="dialog">
         <header>
           <span>
             <strong id="task-work-run-title">{zh ? '指派工作' : 'Assign work'}</strong>
@@ -1159,7 +1159,7 @@ function TaskEmployeeRunDialog(props: {
               </label>
               {workspaceMode === 'continue' ? (
                 <section className="task-model-push-existing-environment" aria-label={zh ? '选择已有任务分支' : 'Choose existing task branches'}>
-                  <ZeusSelect
+                  <AstraSelect
                     size="regular"
                     ariaLabel={zh ? '选择已有任务分支' : 'Choose existing task branches'}
                     value={workspaceTarget}
@@ -1363,7 +1363,7 @@ function CommandEvidenceDialog(props: { runId: string; client: DigitalEmployeeAp
   }, [props.client, props.runId, zh]);
   return (
     <ModalPortal rootClassName="task-work-decision-root" backdropClassName="task-work-decision-backdrop" onDismiss={props.onDismiss} role="dialog" aria-labelledby="task-work-command-evidence-title">
-      <section className="task-work-decision-dialog zeus-solid-form-surface" data-modal-surface="dialog">
+      <section className="task-work-decision-dialog astra-solid-form-surface" data-modal-surface="dialog">
         <header>
           <span>
             <strong id="task-work-command-evidence-title">{zh ? '命令运行证据' : 'Command run evidence'}</strong>
@@ -1485,7 +1485,7 @@ export function DecisionDialog(props: {
   }, [deliverable?.id, deliverable?.version, deliverable?.contentSha256, props.client, props.taskId, zh, contentRetry]);
   return (
     <ModalPortal rootClassName="task-work-decision-root" backdropClassName="task-work-decision-backdrop" dismissDisabled={props.busy} onDismiss={props.onDismiss} role="dialog" aria-labelledby="task-work-decision-title">
-      <section className={`task-work-decision-dialog zeus-solid-form-surface${deliverable ? ' task-work-deliverable-review' : ''}`} data-modal-surface="dialog">
+      <section className={`task-work-decision-dialog astra-solid-form-surface${deliverable ? ' task-work-deliverable-review' : ''}`} data-modal-surface="dialog">
         <header>
           <span>
             <strong id="task-work-decision-title">{decisionCopy(props.decision, 'title', zh)}</strong>
@@ -1558,7 +1558,7 @@ export function DecisionDialog(props: {
                       {parameter.required === true ? ' *' : ''}
                     </span>
                     {kind === 'boolean' ? (
-                      <ZeusSelect
+                      <AstraSelect
                         size="regular"
                         ariaLabel={label}
                         value={String(commandParameters[key] ?? '')}
@@ -1592,8 +1592,8 @@ export function DecisionDialog(props: {
             <p className="digital-employee-feedback is-error">
               <WarningCircle size={18} />
               {zh
-                ? 'Zeus 无法确定命令是否执行成功。请检查命令日志和目标应用的实际结果，再确认成功或失败。确认不会再次执行命令。'
-                : 'Zeus cannot determine whether the command succeeded. Check the command logs and the result in the target app before confirming success or failure. Confirmation will not run the command again.'}
+                ? 'Astra 无法确定命令是否执行成功。请检查命令日志和目标应用的实际结果，再确认成功或失败。确认不会再次执行命令。'
+                : 'Astra cannot determine whether the command succeeded. Check the command logs and the result in the target app before confirming success or failure. Confirmation will not run the command again.'}
             </p>
           ) : null}
           {props.decision.kind === 'command_failure' ? (
@@ -1681,7 +1681,7 @@ function workItemStatus(status: TaskWorkItemRecord['status'], language: DigitalE
 }
 /** 根据真实终止原因区分业务返工和技术失败。 */
 function runStatus(status: TaskWorkItemRecord['runs'][number]['status'], language: DigitalEmployeeLanguage, errorCode?: string | null): string {
-  if (status === 'failed' && errorCode === 'ZEUS_TASK_WORK_CHANGES_REQUESTED') return language === 'zh-CN' ? '已要求修改' : 'Changes requested';
+  if (status === 'failed' && errorCode === 'ASTRA_TASK_WORK_CHANGES_REQUESTED') return language === 'zh-CN' ? '已要求修改' : 'Changes requested';
   const zh = language === 'zh-CN';
   const labels = zh
     ? { prepared: '已准备', dispatching: '正在启动', active: '执行中', waiting_input: '等待输入', runtime_completed: '待验收', succeeded: '已成功', failed: '失败', outcome_unknown: '结果未知', cancelled: '已取消' }
@@ -1710,15 +1710,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-/** 只翻译 Zeus 固定的管理提示，AI 问题和用户文本保持原文。 */
+/** 只翻译 Astra 固定的管理提示，AI 问题和用户文本保持原文。 */
 const decisionText: Readonly<Record<string, readonly [string, string]>> = {
   '核对 Agent 会话派发结果': ['检查 AI 是否已开始处理', 'Check whether AI processing started'],
   处置命令未知结果: ['检查命令执行结果', 'Check the command result'],
-  '会话可能已经写入 Provider，Zeus 不会自动重发。请核对会话现场后处置。': [
+  '会话可能已经写入 Provider，Astra 不会自动重发。请核对会话现场后处置。': [
     '尚未确认 AI 是否已开始处理。请先打开会话检查，再确认结果，避免重复执行。',
     'It is not yet confirmed whether the AI started. Open the conversation and check before confirming the result to avoid duplicate work.',
   ],
-  '命令可能已产生外部效果，Zeus 不会自动重发。请核对现场后处置。': [
+  '命令可能已产生外部效果，Astra 不会自动重发。请核对现场后处置。': [
     '尚未确认命令是否已执行。请先检查文件、应用或服务中的实际结果，再确认成功或失败。',
     'It is not yet confirmed whether the command ran. Check the actual result in the files, app, or service before confirming success or failure.',
   ],
@@ -1730,7 +1730,7 @@ const decisionText: Readonly<Record<string, readonly [string, string]>> = {
     'The previous approval expired or the command changed. Review the current command and parameters before confirming again.',
   ],
   处置失败的项目命令: ['处理失败的命令', 'Handle the failed command'],
-  '命令已明确失败。请检查日志后取消工作项或显式创建一次新尝试；Zeus 不会自动重发。': [
+  '命令已明确失败。请检查日志后取消工作项或显式创建一次新尝试；Astra 不会自动重发。': [
     '命令执行失败。请查看日志，选择取消工作项或开始新的尝试。新的尝试会再次执行命令。',
     'The command failed. Check its logs, then cancel the work item or start a new attempt. A new attempt runs the command again.',
   ],

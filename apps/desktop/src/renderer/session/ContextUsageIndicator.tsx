@@ -10,7 +10,7 @@ type ContextUsageSeverity = 'unavailable' | 'normal' | 'warning' | 'danger';
 /** 显示真实上下文占用，容量与使用量共用名称和值的列表格式。 */
 export function ContextUsageIndicator(props: {
   /** 下一轮选择的容量，独立于真实使用量。 */ contextCapacityTokens?: number | null;
-  contextCapacityEvidence?: import('@zeus/shared').ContextCapacityEvidence | null;
+  contextCapacityEvidence?: import('@astra/shared').ContextCapacityEvidence | null;
   unifiedUsage: NativeUnifiedUsageSnapshot | null;
   language: SessionUiLanguage;
 }) {
@@ -168,7 +168,7 @@ function contextUsageTooltipPositionStyle(position: { left: number; top: number 
 }
 
 function contextUsagePortalClassName(indicator: HTMLElement | null): string {
-  const app = indicator?.closest('.session-codex-parity-v1') ?? document.querySelector('.macos-ai-app.zeus-shell');
+  const app = indicator?.closest('.session-codex-parity-v1') ?? document.querySelector('.macos-ai-app.astra-shell');
   const theme = app?.classList.contains('theme-dark') ? 'theme-dark' : app?.classList.contains('theme-light') ? 'theme-light' : 'theme-system';
   return `macos-ai-app session-context-usage-tooltip-portal session-codex-parity-v1 ${theme}`;
 }

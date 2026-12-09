@@ -15,7 +15,7 @@ const artifactRoot = 'https://storage.googleapis.com/antigravity-public/antigrav
 /** 官方独立 CLI 下载的最大字节数，限制暂存空间。 */
 const maximumBinaryBytes = 512 * 1024 * 1024;
 
-/** Zeus 仅使用自己的 agy 路径，避免与用户通过 PATH 安装的版本冲突。 */
+/** Astra 仅使用自己的 agy 路径，避免与用户通过 PATH 安装的版本冲突。 */
 function managedCommand(dataRoot: string): string {
   return join(dataRoot, 'antigravity', 'bin', process.platform === 'win32' ? 'agy.exe' : 'agy');
 }
@@ -28,7 +28,7 @@ export function readManagedAntigravity(dataRoot: string): string | null {
 /** 下载时报告实际字节数，未知总量用 null。 */
 export type AntigravityInstallProgress = { stage: 'preparing' | 'verifying' | 'installing' } | { stage: 'downloading'; receivedBytes: number; totalBytes: number | null };
 
-/** 获取官方资产并校验 SHA-512，同一磁盘上原子发布到 Zeus 的安装目录。 */
+/** 获取官方资产并校验 SHA-512，同一磁盘上原子发布到 Astra 的安装目录。 */
 export async function installManagedAntigravity(dataRoot: string, cancellation: AbortSignal, report: (progress: AntigravityInstallProgress) => void): Promise<void> {
   if (readManagedAntigravity(dataRoot)) return;
   if (!['darwin', 'win32'].includes(process.platform) || !['arm64', 'x64'].includes(process.arch)) {

@@ -5,12 +5,12 @@
   gap: 6px;
   min-inline-size: 0;
 }
-.macos-ai-app .task-deadline-field > .zeus-button {
+.macos-ai-app .task-deadline-field > .astra-button {
   background: transparent;
   border-color: transparent;
   box-shadow: none;
 }
-.macos-ai-app .task-deadline-field > .zeus-button.task-deadline-value {
+.macos-ai-app .task-deadline-field > .astra-button.task-deadline-value {
   display: block;
   flex: 1;
   min-inline-size: 0;
@@ -27,7 +27,7 @@
   inline-size: 32px;
   block-size: 32px;
   padding: 0;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
 }
 .task-deadline-reminder svg {
   inline-size: 16px;

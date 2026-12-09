@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { parentPort, workerData } from 'node:worker_threads';
-import { getGitDiff, getGitStatus } from '@zeus/git-core';
+import { getGitDiff, getGitStatus } from '@astra/git-core';
 import { heavyWorkerProtocolVersion, type GitDiffHeavyWorkerResult, type GitStatusHeavyWorkerResult, type HeavyWorkerInput, type HeavyWorkerMessage, type HeavyWorkerProgressStage, type HeavyWorkerResult } from './heavyWorkerContracts.js';
 
 function post(message: HeavyWorkerMessage): void {
@@ -13,7 +13,7 @@ function progress(input: HeavyWorkerInput, stage: HeavyWorkerProgressStage, comp
 }
 
 function parseInput(value: unknown): HeavyWorkerInput {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw workerError('ZEUS_HEAVY_WORKER_INPUT_INVALID', 'Heavy Worker 输入不是对象。');
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw workerError('ASTRA_HEAVY_WORKER_INPUT_INVALID', 'Heavy Worker 输入不是对象。');
   const input = value as Partial<HeavyWorkerInput>;
   if (
     input.protocolVersion !== heavyWorkerProtocolVersion ||
@@ -26,7 +26,7 @@ function parseInput(value: unknown): HeavyWorkerInput {
     !Number.isSafeInteger(input.maxResultBytes) ||
     input.maxResultBytes <= 0
   ) {
-    throw workerError('ZEUS_HEAVY_WORKER_INPUT_INVALID', 'Heavy Worker 输入身份、类型或预算无效。');
+    throw workerError('ASTRA_HEAVY_WORKER_INPUT_INVALID', 'Heavy Worker 输入身份、类型或预算无效。');
   }
   return input as HeavyWorkerInput;
 }
@@ -36,7 +36,7 @@ function workerError(code: string, message: string): Error & { code: string } {
 }
 
 function errorCode(error: unknown): string {
-  return error && typeof error === 'object' && 'code' in error && typeof error.code === 'string' ? error.code : 'ZEUS_HEAVY_WORKER_FAILED';
+  return error && typeof error === 'object' && 'code' in error && typeof error.code === 'string' ? error.code : 'ASTRA_HEAVY_WORKER_FAILED';
 }
 
 async function run(): Promise<void> {
@@ -80,7 +80,7 @@ function withVerifiedResultRef(input: HeavyWorkerInput, projection: Record<strin
   const serialized = JSON.stringify(projection);
   const byteLength = Buffer.byteLength(serialized);
   if (byteLength > input.maxResultBytes) {
-    throw workerError('ZEUS_HEAVY_WORKER_RESULT_TOO_LARGE', `Heavy Worker 结果 ${byteLength} bytes 超过 ${input.maxResultBytes} bytes 预算。`);
+    throw workerError('ASTRA_HEAVY_WORKER_RESULT_TOO_LARGE', `Heavy Worker 结果 ${byteLength} bytes 超过 ${input.maxResultBytes} bytes 预算。`);
   }
   return {
     ...projection,

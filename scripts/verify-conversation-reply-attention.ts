@@ -3,7 +3,7 @@ import { registerHooks } from 'node:module';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createZeusDatabase, ProjectRepository, ConversationRepository, ConversationSubmissionRepository, ConversationSnapshotV2Repository } from '../packages/storage/src/index.js';
+import { createAstraDatabase, ProjectRepository, ConversationRepository, ConversationSubmissionRepository, ConversationSnapshotV2Repository } from '../packages/storage/src/index.js';
 import { createInitialSessionState } from '../apps/desktop/src/renderer/session/sessionReducer.js';
 import type { NativeConversationChoice, NativeSessionItemBuffer } from '../apps/desktop/src/renderer/session/sessionTypes.js';
 
@@ -58,9 +58,9 @@ assert.equal(summarizeProjectConversationStatuses([{ projectId: 'project', proje
 choice.hasPendingAsyncQuestion = false;
 assert.equal(resolveConversationTreeRuntimeState(choice, { conversation: 'streaming' }), 'streaming');
 /** 真实仓储在临时目录检查 SQL，不读取或写入用户数据库。 */
-const root = await mkdtemp(join(tmpdir(), 'zeus-0859-reply-'));
+const root = await mkdtemp(join(tmpdir(), 'astra-0859-reply-'));
 /** 检查结束后关闭并删除隔离数据库。 */
-const db = await createZeusDatabase(join(root, 'zeus.db'));
+const db = await createAstraDatabase(join(root, 'astra.db'));
 try {
   /** 两个项目用于检查查询范围。 */
   const projects = new ProjectRepository(db);

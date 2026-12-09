@@ -83,9 +83,9 @@ export function runGitStatusHeavyJob(rootPath: string, signal?: AbortSignal): Pr
 }
 
 function enqueueHeavyJob<Result extends HeavyWorkerResult>(input: HeavyWorkerInput, guard: (value: unknown, jobId: string) => value is Result, signal?: AbortSignal): Promise<Result> {
-  if (closed) return Promise.reject(heavyWorkerError('ZEUS_HEAVY_WORKER_POOL_CLOSED', 'Heavy Worker 池已经关闭。'));
-  if (signal?.aborted) return Promise.reject(heavyWorkerError('ZEUS_HEAVY_WORKER_CANCELLED', 'Heavy Worker 作业在排队前已取消。'));
-  if (queue.length >= heavyWorkerQueueLimit) return Promise.reject(heavyWorkerError('ZEUS_HEAVY_WORKER_QUEUE_FULL', 'Heavy Worker 队列已达到高水位，请稍后重试。'));
+  if (closed) return Promise.reject(heavyWorkerError('ASTRA_HEAVY_WORKER_POOL_CLOSED', 'Heavy Worker 池已经关闭。'));
+  if (signal?.aborted) return Promise.reject(heavyWorkerError('ASTRA_HEAVY_WORKER_CANCELLED', 'Heavy Worker 作业在排队前已取消。'));
+  if (queue.length >= heavyWorkerQueueLimit) return Promise.reject(heavyWorkerError('ASTRA_HEAVY_WORKER_QUEUE_FULL', 'Heavy Worker 队列已达到高水位，请稍后重试。'));
   return new Promise<Result>((resolve, reject) => {
     const job: QueuedHeavyJob = {
       jobId: input.jobId,
@@ -93,7 +93,7 @@ function enqueueHeavyJob<Result extends HeavyWorkerResult>(input: HeavyWorkerInp
       ...(signal ? { signal } : {}),
       resolve: (value) => {
         if (!guard(value, input.jobId)) {
-          reject(heavyWorkerError('ZEUS_HEAVY_WORKER_RESULT_INVALID', 'Heavy Worker 返回了不符合当前作业类型的投影。'));
+          reject(heavyWorkerError('ASTRA_HEAVY_WORKER_RESULT_INVALID', 'Heavy Worker 返回了不符合当前作业类型的投影。'));
           return;
         }
         resolve(value);
@@ -102,7 +102,7 @@ function enqueueHeavyJob<Result extends HeavyWorkerResult>(input: HeavyWorkerInp
       settled: false,
     };
     if (signal) {
-      job.abortListener = () => cancelJob(job, 'ZEUS_HEAVY_WORKER_CANCELLED', 'Heavy Worker 作业已取消。');
+      job.abortListener = () => cancelJob(job, 'ASTRA_HEAVY_WORKER_CANCELLED', 'Heavy Worker 作业已取消。');
       signal.addEventListener('abort', job.abortListener, { once: true });
     }
     queue.push(job);
@@ -133,7 +133,7 @@ export function heavyWorkerPoolSnapshot(): HeavyWorkerPoolSnapshot {
 /** 同一 Node 进程创建新的 Core generation 时显式重开池；旧 generation 的作业必须已经全部退出。 */
 export function activateHeavyWorkerJobs(): void {
   if (!closed) return;
-  if (active.size > 0 || queue.length > 0) throw heavyWorkerError('ZEUS_HEAVY_WORKER_GENERATION_BUSY', '旧 Core generation 的 Heavy Worker 尚未全部退出。');
+  if (active.size > 0 || queue.length > 0) throw heavyWorkerError('ASTRA_HEAVY_WORKER_GENERATION_BUSY', '旧 Core generation 的 Heavy Worker 尚未全部退出。');
   closed = false;
   queueHighWater = 0;
   completedJobs = 0;
@@ -148,8 +148,8 @@ export function activateHeavyWorkerJobs(): void {
 export async function closeHeavyWorkerJobs(): Promise<void> {
   closed = true;
   await Promise.all([
-    ...[...queue].map((job) => cancelJob(job, 'ZEUS_HEAVY_WORKER_POOL_CLOSED', 'Core 正在关闭，排队中的 Heavy Worker 作业已取消。')),
-    ...[...active.values()].map((job) => cancelJob(job, 'ZEUS_HEAVY_WORKER_POOL_CLOSED', 'Core 正在关闭，运行中的 Heavy Worker 作业已取消。')),
+    ...[...queue].map((job) => cancelJob(job, 'ASTRA_HEAVY_WORKER_POOL_CLOSED', 'Core 正在关闭，排队中的 Heavy Worker 作业已取消。')),
+    ...[...active.values()].map((job) => cancelJob(job, 'ASTRA_HEAVY_WORKER_POOL_CLOSED', 'Core 正在关闭，运行中的 Heavy Worker 作业已取消。')),
   ]);
 }
 
@@ -183,13 +183,13 @@ function startJob(job: QueuedHeavyJob): void {
   active.set(job.jobId, job);
   job.timeout = setTimeout(() => {
     timedOutJobs += 1;
-    void cancelJob(job, 'ZEUS_HEAVY_WORKER_TIMEOUT', 'Heavy Worker 作业超过 15 分钟资源预算。');
+    void cancelJob(job, 'ASTRA_HEAVY_WORKER_TIMEOUT', 'Heavy Worker 作业超过 15 分钟资源预算。');
   }, heavyWorkerTimeoutMs);
   job.timeout.unref();
   worker.on('message', (message: unknown) => handleMessage(job, message));
   worker.on('error', (error) => void finishJob(job, 'failed', undefined, error));
   worker.on('exit', (code) => {
-    if (!job.settled) void finishJob(job, 'failed', undefined, heavyWorkerError('ZEUS_HEAVY_WORKER_EXITED', `Heavy Worker 在返回结果前退出，exitCode=${code}。`));
+    if (!job.settled) void finishJob(job, 'failed', undefined, heavyWorkerError('ASTRA_HEAVY_WORKER_EXITED', `Heavy Worker 在返回结果前退出，exitCode=${code}。`));
   });
 }
 
@@ -208,7 +208,7 @@ function handleMessage(job: QueuedHeavyJob, value: unknown): void {
   }
   if (message.type === 'failed' && 'error' in message && message.error && typeof message.error === 'object') {
     const error = message.error as { code?: unknown; message?: unknown };
-    void finishJob(job, 'failed', undefined, heavyWorkerError(typeof error.code === 'string' ? error.code : 'ZEUS_HEAVY_WORKER_FAILED', typeof error.message === 'string' ? error.message : 'Heavy Worker 执行失败。'));
+    void finishJob(job, 'failed', undefined, heavyWorkerError(typeof error.code === 'string' ? error.code : 'ASTRA_HEAVY_WORKER_FAILED', typeof error.message === 'string' ? error.message : 'Heavy Worker 执行失败。'));
     return;
   }
   if (message.type !== 'completed' || !('result' in message) || !isHeavyWorkerResult(message.result, job.input)) return;
@@ -251,7 +251,7 @@ async function cancelJob(job: QueuedHeavyJob, code: string, message: string): Pr
   if (job.settled) return job.finalization ?? Promise.resolve();
   const queuedIndex = queue.indexOf(job);
   if (queuedIndex >= 0) queue.splice(queuedIndex, 1);
-  if (code === 'ZEUS_HEAVY_WORKER_CANCELLED') cancelledJobs += 1;
+  if (code === 'ASTRA_HEAVY_WORKER_CANCELLED') cancelledJobs += 1;
   return finishJob(job, 'failed', undefined, heavyWorkerError(code, message));
 }
 
@@ -269,7 +269,7 @@ function finishJob(job: QueuedHeavyJob, outcome: 'completed' | 'failed', result?
       job.resolve(result);
     } else {
       failedJobs += 1;
-      job.reject(error ?? heavyWorkerError('ZEUS_HEAVY_WORKER_FAILED', 'Heavy Worker 执行失败。'));
+      job.reject(error ?? heavyWorkerError('ASTRA_HEAVY_WORKER_FAILED', 'Heavy Worker 执行失败。'));
     }
     pump();
   };

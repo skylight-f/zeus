@@ -1,4 +1,4 @@
-import type { AntigravityAccountCatalog } from '@zeus/ai-runtime';
+import type { AntigravityAccountCatalog } from '@astra/ai-runtime';
 import { codexCapabilitiesChangedEvent } from '../integrations/modelCatalogEvents.js';
 import type {
   AgentCatalogSnapshot,
@@ -24,15 +24,15 @@ import type {
   TaskWorkspaceSnapshotResponse,
   TaskWorkspacesSnapshot,
 } from '../../session/sessionTypes.js';
-import type { CodexSubscriptionConnectionDiagnostic, CodexUsageAnalyticsSnapshot, CodexUsageRange, CodexUsageSummarySnapshot, UsageAnalyticsSnapshot, UsageOverviewSnapshot } from '@zeus/shared';
+import type { CodexSubscriptionConnectionDiagnostic, CodexUsageAnalyticsSnapshot, CodexUsageRange, CodexUsageSummarySnapshot, UsageAnalyticsSnapshot, UsageOverviewSnapshot } from '@astra/shared';
 import type { CodexConfigActivationResult, CodexConfigImportPreview, CodexConfigImportResult, CodexLegacyImportResult, CodexLegacyImportSnapshot, SkillCatalog, SkillInstallResult, SkillInstallSource } from './codexContracts.js';
 import { buildCodexPublicCommandRequest, codexPublicClientCommandTypes, codexPublicClientScopeIds } from './codexPublicCommandClient.js';
 import { buildConversationStartCommandRequest, conversationStartClientCommandTypes } from '../conversations/conversationStartCommandClient.js';
 import { buildWorkspaceGitCommandRequest, workspaceGitClientCommandTypes } from '../git/workspaceGitCommandClient.js';
-import { type LocalApiTransport, ZeusApiError } from '../../transport/localApiTransport.js';
+import { type LocalApiTransport, AstraApiError } from '../../transport/localApiTransport.js';
 
-/** Zeus 只接收 agy 公开的连接状态和模型目录。 */
-export type { AntigravityAccountCatalog } from '@zeus/ai-runtime';
+/** Astra 只接收 agy 公开的连接状态和模型目录。 */
+export type { AntigravityAccountCatalog } from '@astra/ai-runtime';
 
 /** Copilot 账号身份只取自托管 SDK 当前登录状态。 */
 export interface CopilotAccountStatus {
@@ -76,10 +76,10 @@ export interface CopilotAccountCatalog {
 export { codexCapabilitiesChangedEvent } from '../integrations/modelCatalogEvents.js';
 
 /** Codex 更新阶段通过窗口事件同步给设置页，不创建第二条轮询链路。 */
-export const codexRuntimeUpdateProgressEvent = 'zeus:codex-runtime-update-progress';
+export const codexRuntimeUpdateProgressEvent = 'astra:codex-runtime-update-progress';
 
 /** 后台只读检查的结果与设置页共用，不代表已经安装或验证兼容性。 */
-export const codexRuntimeUpdateCheckedEvent = 'zeus:codex-runtime-update-checked';
+export const codexRuntimeUpdateCheckedEvent = 'astra:codex-runtime-update-checked';
 
 /** 只接受服务端定义的更新阶段。 */
 export function isCodexRuntimeUpdateStage(value: unknown): value is CodexRuntimeUpdateProgress['stage'] {
@@ -105,7 +105,7 @@ export interface CodexApiClient {
   startAntigravityLogin: () => Promise<AntigravityAccountCatalog>;
   /** 停止当前尚未完成的授权。 */
   cancelAntigravityLogin: () => Promise<AntigravityAccountCatalog>;
-  /** 退出当前 Zeus 的 Antigravity 账号接入。 */
+  /** 退出当前 Astra 的 Antigravity 账号接入。 */
   logoutAntigravityAccount: () => Promise<AntigravityAccountCatalog>;
   /** 只读已缓存的 Copilot 登录和模型状态。 */
   loadCopilotAccount: () => Promise<CopilotAccountCatalog>;
@@ -135,7 +135,7 @@ export interface CodexApiClient {
   /** 只读取指定实例和登录编号对应的结果。 */
   loadCodexChatGptLoginStatus: (login: Pick<CodexChatGptLogin, 'generationId' | 'loginId'>) => Promise<CodexChatGptLoginStatus>;
   cancelCodexChatGptLogin: (loginId: string) => Promise<void>;
-  /** 退出 Zeus 当前账户，外部命令不自动重放。 */
+  /** 退出 Astra 当前账户，外部命令不自动重放。 */
   logoutCodexAccount: () => Promise<void>;
   startTaskModelPush: (
     taskId: string,
@@ -235,7 +235,7 @@ export function createCodexApiClient(transport: LocalApiTransport): CodexApiClie
     try {
       return await transport.request<UsageOverviewSnapshot>(refresh ? '/api/usage-overview/refresh' : '/api/usage-overview', refresh ? { method: 'POST', body: JSON.stringify({ force: refresh === 'force' }) } : undefined);
     } catch (error) {
-      if (!(error instanceof ZeusApiError) || error.status !== 404) throw error;
+      if (!(error instanceof AstraApiError) || error.status !== 404) throw error;
       const analytics = await transport.request<CodexUsageAnalyticsSnapshot>('/api/codex/usage-analytics?range=7d');
       return normalizeLegacyCodexUsageOverview(analytics);
     }

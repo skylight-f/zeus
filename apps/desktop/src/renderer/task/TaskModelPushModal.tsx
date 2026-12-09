@@ -3,7 +3,7 @@ import { usePresenceOpen } from '../ui/MotionPresence.js';
 import { BranchPicker } from '../git/GitRepositoryControls.js';
 import { type Dispatch, type FormEvent, type SetStateAction, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  formatZeusDateTime,
+  formatAstraDateTime,
   buildTaskPushLayout,
   type TaskPushContextConversationOption,
   type TaskPushConversationHistory,
@@ -16,7 +16,7 @@ import {
   type TaskPushPromptRelatedContext,
   type TaskPushRelatedContextOption,
   type TaskPushSupplementalAttachment,
-} from '@zeus/shared';
+} from '@astra/shared';
 import type { TaskRecord } from '../apiClient.js';
 import { ConversationComposerAttachments } from '../session/ConversationComposerAttachments.js';
 import { ConversationMarkdown } from '../session/ConversationMarkdown.js';
@@ -38,7 +38,7 @@ import { hasAvailableConversationModel, resolveModelCapability } from '../sessio
 import { Button } from '../ui/Button.js';
 import { ModalPortal } from '../ui/ModalPortal.js';
 import { VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
-import { ZeusSelect } from '../ZeusSelect.js';
+import { AstraSelect } from '../AstraSelect.js';
 import { modelProviderOptionForRef, presentModelOptions } from '../modelOptionPresentation.js';
 import { TaskPushSupplementalAttachmentCards } from './TaskPushSupplementalAttachmentCards.js';
 import { SkillSelector } from '../features/skills/SkillSelector.js';
@@ -334,7 +334,7 @@ function TaskPushCurrentConversationPicker(props: { options: TaskPushContextConv
                       <strong>{conversation.title}</strong>
                       <small>
                         {props.zh ? '最后更新：' : 'Last updated: '}
-                        <time dateTime={conversation.activityAt}>{formatZeusDateTime(conversation.activityAt, props.zh ? 'zh-CN' : 'en-US', { dateStyle: 'medium', timeStyle: 'medium' })}</time>
+                        <time dateTime={conversation.activityAt}>{formatAstraDateTime(conversation.activityAt, props.zh ? 'zh-CN' : 'en-US', { dateStyle: 'medium', timeStyle: 'medium' })}</time>
                       </small>
                       {conversation.archived || conversation.unavailableReason ? <small>{[conversation.archived ? (props.zh ? '已归档' : 'Archived') : '', conversation.unavailableReason].filter(Boolean).join(' · ')}</small> : null}
                     </span>
@@ -425,7 +425,7 @@ function TaskPushContextPicker(props: {
                             <strong>{conversation.title}</strong>
                             <small>
                               {props.zh ? '最后更新：' : 'Last updated: '}
-                              <time dateTime={conversation.activityAt}>{formatZeusDateTime(conversation.activityAt, props.zh ? 'zh-CN' : 'en-US', { dateStyle: 'medium', timeStyle: 'medium' })}</time>
+                              <time dateTime={conversation.activityAt}>{formatAstraDateTime(conversation.activityAt, props.zh ? 'zh-CN' : 'en-US', { dateStyle: 'medium', timeStyle: 'medium' })}</time>
                             </small>
                             {conversation.archived || conversation.unavailableReason ? <small>{[conversation.archived ? (props.zh ? '已归档' : 'Archived') : '', conversation.unavailableReason].filter(Boolean).join(' · ')}</small> : null}
                           </span>
@@ -891,7 +891,7 @@ export function TaskModelPushModal(props: {
       aria-labelledby="task-model-push-title"
     >
       <Form
-        className="task-model-push-modal zeus-solid-form-surface"
+        className="task-model-push-modal astra-solid-form-surface"
         aria-busy={props.status === 'loading' || undefined}
         onSubmit={props.onSubmit}
         onFocusCapture={(event) => {
@@ -958,7 +958,7 @@ export function TaskModelPushModal(props: {
             <div className="task-model-push-config-grid" role="group" aria-labelledby="task-model-push-model-heading">
               <label className="task-model-push-model-field">
                 <span>{zh ? '模型' : 'Model'}</span>
-                <ZeusSelect
+                <AstraSelect
                   size="regular"
                   ariaLabel={zh ? '模型' : 'Model'}
                   value={modelValue}
@@ -974,7 +974,7 @@ export function TaskModelPushModal(props: {
               </label>
               <label className="task-model-push-model-field">
                 <span>{zh ? '上下文容量' : 'Context capacity'}</span>
-                <ZeusSelect
+                <AstraSelect
                   size="regular"
                   ariaLabel={zh ? '上下文容量' : 'Context capacity'}
                   value={contextCapacitySelectionValue(props.form.contextCapacityTokens)}
@@ -985,7 +985,7 @@ export function TaskModelPushModal(props: {
               </label>
               <label className="task-model-push-effort-field">
                 <span>{zh ? '模型等级' : 'Reasoning effort'}</span>
-                <ZeusSelect
+                <AstraSelect
                   size="regular"
                   ariaLabel={zh ? '模型等级' : 'Reasoning effort'}
                   value={props.form.effort}
@@ -1001,7 +1001,7 @@ export function TaskModelPushModal(props: {
               </label>
               <label>
                 <span>{zh ? '速度' : 'Speed'}</span>
-                <ZeusSelect
+                <AstraSelect
                   size="regular"
                   ariaLabel={zh ? '速度' : 'Speed'}
                   value={serviceTierPickerValue(props.form.serviceTier, selectedModel)}
@@ -1033,7 +1033,7 @@ export function TaskModelPushModal(props: {
               </label>
               <label>
                 <span>{zh ? '工作模式' : 'Work mode'}</span>
-                <ZeusSelect
+                <AstraSelect
                   size="regular"
                   ariaLabel={zh ? '工作模式' : 'Work mode'}
                   value={props.form.workMode}
@@ -1048,7 +1048,7 @@ export function TaskModelPushModal(props: {
               </label>
               <label>
                 <span>{zh ? '权限模式' : 'Permission mode'}</span>
-                <ZeusSelect<NativePermissionMode>
+                <AstraSelect<NativePermissionMode>
                   size="regular"
                   ariaLabel={zh ? '权限模式' : 'Permission mode'}
                   value={props.form.permissionMode}
@@ -1280,7 +1280,7 @@ export function TaskModelPushModal(props: {
                   <strong id="task-model-push-existing-environment-title">{zh ? '选择已有任务分支' : 'Choose existing task branches'}</strong>
                   <small>{zh ? '多仓库任务会继续使用原来的全部工作目录' : 'Tasks with multiple repositories will keep using all their original working folders'}</small>
                 </span>
-                <ZeusSelect
+                <AstraSelect
                   size="regular"
                   ariaLabel={zh ? '选择已有任务分支' : 'Choose existing task branches'}
                   value={props.form.environmentId}

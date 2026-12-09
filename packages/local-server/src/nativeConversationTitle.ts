@@ -36,5 +36,5 @@ export function projectNativeConversationTitle(prompt: string, attachments: Nati
   if (firstLine) return [...firstLine].slice(0, 48).join('');
   const attachmentName = attachments?.find((attachment) => attachment.name.trim())?.name.trim();
   if (attachmentName) return [...attachmentName].slice(0, 48).join('');
-  throw Object.assign(new Error('Project conversation content or attachments are required.'), { code: 'ZEUS_INVALID_CONVERSATION_START' });
+  throw Object.assign(new Error('Project conversation content or attachments are required.'), { code: 'ASTRA_INVALID_CONVERSATION_START' });
 }

@@ -173,7 +173,7 @@ export const commandGovernanceStateMachines = [
   {
     id: 'storage_health',
     category: 'recovery',
-    stateType: { file: 'packages/storage/src/index.ts', exportName: 'ZeusStorageHealthState' },
+    stateType: { file: 'packages/storage/src/index.ts', exportName: 'AstraStorageHealthState' },
     states: ['writable', 'read_only_fault', 'read_only_validation'],
     transitions: {
       writable: ['read_only_fault'],
@@ -209,7 +209,7 @@ export const commandConcurrencyPolicies = [
     category: 'command',
     kind: 'immutable_identity',
     sourceFiles: ['packages/shared/src/commandEnvelope.ts', 'packages/storage/src/commandDeliveryStore.ts'],
-    evidenceMarkers: ['commandId', 'idempotencyKey', 'envelopeSha256', 'requestSha256', 'ZEUS_COMMAND_DELIVERY_IDEMPOTENCY_CONFLICT'],
+    evidenceMarkers: ['commandId', 'idempotencyKey', 'envelopeSha256', 'requestSha256', 'ASTRA_COMMAND_DELIVERY_IDEMPOTENCY_CONFLICT'],
     semantics: '同一 commandId 只接受同一规范信封与请求摘要；冲突身份立即拒绝。',
   },
   {
@@ -217,7 +217,7 @@ export const commandConcurrencyPolicies = [
     category: 'command',
     kind: 'state_cas',
     sourceFiles: ['packages/storage/src/commandDeliveryStore.ts'],
-    evidenceMarkers: ['assertDomainStateTransition', "WHERE id = ? AND state = 'prepared'", 'ZEUS_COMMAND_DELIVERY_STATE_CONFLICT'],
+    evidenceMarkers: ['assertDomainStateTransition', "WHERE id = ? AND state = 'prepared'", 'ASTRA_COMMAND_DELIVERY_STATE_CONFLICT'],
     semantics: 'prepare/write marker/outcome 只能从允许状态推进；unknown 禁止盲重放。',
   },
   {
@@ -225,7 +225,7 @@ export const commandConcurrencyPolicies = [
     category: 'command',
     kind: 'expected_revision',
     sourceFiles: ['packages/shared/src/commandEnvelope.ts', 'packages/local-server/src/conversationCommandRoutes.ts'],
-    evidenceMarkers: ['expectedRevision', 'assertExpectedRevision', 'ZEUS_COMMAND_EXPECTED_REVISION_CONFLICT', 'ZEUS_INVALID_ATTENTION_REVISION'],
+    evidenceMarkers: ['expectedRevision', 'assertExpectedRevision', 'ASTRA_COMMAND_EXPECTED_REVISION_CONFLICT', 'ASTRA_INVALID_ATTENTION_REVISION'],
     semantics: '有数值 revision 的领域必须精确 CAS；create 或无 revision 的外部能力显式使用 null。',
   },
   {
@@ -233,7 +233,7 @@ export const commandConcurrencyPolicies = [
     category: 'command',
     kind: 'expected_updated_at',
     sourceFiles: ['packages/local-server/src/workManagementTaskOperations.ts', 'packages/storage/src/workManagementStore.ts'],
-    evidenceMarkers: ['expectedUpdatedAt', 'ZEUS_TASK_EDIT_VERSION_REQUIRED', 'existing.updatedAt !== input.expectedUpdatedAt', 'updated_at = ?'],
+    evidenceMarkers: ['expectedUpdatedAt', 'ASTRA_TASK_EDIT_VERSION_REQUIRED', 'existing.updatedAt !== input.expectedUpdatedAt', 'updated_at = ?'],
     semantics: '任务编辑使用持久 updatedAt 作为版本令牌，陈旧编辑返回冲突而不覆盖新事实。',
   },
   {

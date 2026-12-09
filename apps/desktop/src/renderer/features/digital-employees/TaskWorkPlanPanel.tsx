@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button } from '../../ui/Button.js';
-import { ZeusSelect } from '../../ZeusSelect.js';
+import { AstraSelect } from '../../AstraSelect.js';
 import { DigitalEmployeeAvatar } from './DigitalEmployeeAvatar.js';
 import type { DigitalEmployeeApiClient } from './digitalEmployeeApiClient.js';
 import type { DigitalEmployeeRecord, TaskWorkPlan } from './digitalEmployeeContracts.js';
@@ -150,7 +150,7 @@ function EmployeePicker(props: { employeeId: string | null; employees: DigitalEm
   /** 保留历史已选项名称，同时禁止重新指派停用员工。 */
   const selected = props.employees.find((employee) => employee.id === props.employeeId);
   return (
-    <ZeusSelect
+    <AstraSelect
       size="regular"
       ariaLabel="分工执行人"
       value={props.employeeId ?? ''}

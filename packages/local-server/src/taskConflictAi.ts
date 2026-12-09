@@ -1,5 +1,5 @@
-import { gitConflictPreservationInstructions } from '@zeus/shared';
-import type { ConversationRepository } from '@zeus/storage';
+import { gitConflictPreservationInstructions } from '@astra/shared';
+import type { ConversationRepository } from '@astra/storage';
 
 /** 生成稳定、简短的冲突处理会话标题。 */
 export function buildTaskConflictAiConversationTitle(input: { taskTitle: string }): string {

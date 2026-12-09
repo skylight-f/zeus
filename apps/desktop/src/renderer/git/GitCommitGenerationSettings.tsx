@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { isCodexServiceTierId } from '@zeus/shared';
+import { isCodexServiceTierId } from '@astra/shared';
 import { GearSixIcon } from '@phosphor-icons/react/dist/csr/GearSix';
 import type { GitCommitModelOption } from '../features/git/gitApiClient.js';
-import { ZeusSelect } from '../ZeusSelect.js';
+import { AstraSelect } from '../AstraSelect.js';
 import { modelProviderOption } from '../modelOptionPresentation.js';
 import { Button } from '../ui/Button.js';
 import { FormDialog } from '../ui/FormDialog.js';
@@ -89,7 +89,7 @@ export function GitCommitGenerationSettingsButton(props: { client: GitCommitMode
         >
           <label>
             <span>{props.zh ? '保存范围' : 'Save scope'}</span>
-            <ZeusSelect
+            <AstraSelect
               size="compact"
               ariaLabel={props.zh ? 'AI 生成设置保存范围' : 'AI generation settings scope'}
               value={scope}
@@ -113,7 +113,7 @@ export function GitCommitGenerationSettingsButton(props: { client: GitCommitMode
           </label>
           <label>
             <span>{props.zh ? '模型' : 'Model'}</span>
-            <ZeusSelect
+            <AstraSelect
               size="compact"
               ariaLabel={props.zh ? '提交说明模型' : 'Commit message model'}
               value={settings?.modelRef ?? ''}
@@ -130,7 +130,7 @@ export function GitCommitGenerationSettingsButton(props: { client: GitCommitMode
           </label>
           <label>
             <span>{props.zh ? '推理深度' : 'Reasoning effort'}</span>
-            <ZeusSelect
+            <AstraSelect
               size="compact"
               ariaLabel={props.zh ? '提交说明推理深度' : 'Commit message reasoning effort'}
               value={settings?.effort ?? ''}
@@ -142,7 +142,7 @@ export function GitCommitGenerationSettingsButton(props: { client: GitCommitMode
           </label>
           <label>
             <span>{props.zh ? '速率' : 'Speed'}</span>
-            <ZeusSelect
+            <AstraSelect
               size="compact"
               ariaLabel={props.zh ? '提交说明速率' : 'Commit message speed'}
               value={serviceTierSelectionValue(settings?.serviceTier ? { type: 'catalog', id: settings.serviceTier } : { type: 'standard' })}

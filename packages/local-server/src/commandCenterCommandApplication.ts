@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { commandEnvelopeSchemaGeneration, CommandEnvelopeError, parseCommandEnvelope, type CommandActor, type CommandEnvelope, type CommandScopeKind } from '@zeus/shared';
-import { CommandDeliveryRepository, CommandDeliveryStoreError, type CommandDeliveryOutcome, type CommandDeliveryReceiptRecord, type CommandOutboxRecord, type ZeusDatabase } from '@zeus/storage';
+import { commandEnvelopeSchemaGeneration, CommandEnvelopeError, parseCommandEnvelope, type CommandActor, type CommandEnvelope, type CommandScopeKind } from '@astra/shared';
+import { CommandDeliveryRepository, CommandDeliveryStoreError, type CommandDeliveryOutcome, type CommandDeliveryReceiptRecord, type CommandOutboxRecord, type AstraDatabase } from '@astra/storage';
 import { createCommandValidation } from './commandApplicationPrimitives.js';
 
 export const commandCenterCommandTypes = {
@@ -56,7 +56,7 @@ export class CommandCenterCommandApplicationError extends Error {
   readonly name = 'CommandCenterCommandApplicationError';
 
   constructor(
-    readonly code: 'ZEUS_COMMAND_CENTER_COMMAND_INVALID' | 'ZEUS_COMMAND_CENTER_RESULT_MISSING',
+    readonly code: 'ASTRA_COMMAND_CENTER_COMMAND_INVALID' | 'ASTRA_COMMAND_CENTER_RESULT_MISSING',
     message: string,
     readonly statusCode: 400 | 409 | 500,
   ) {
@@ -73,7 +73,7 @@ const { requireRecord, assertExactKeys, boundedIdentity, validSha256 } = createC
 export class CommandCenterCommandApplication {
   constructor(
     private readonly options: {
-      db: ZeusDatabase;
+      db: AstraDatabase;
       deliveries: CommandDeliveryRepository;
       now(): Date;
     },
@@ -166,7 +166,7 @@ export class CommandCenterCommandApplication {
         replayedPreparation: !delivery.created,
       };
     } catch (error) {
-      if (!isCommandDeliveryStoreError(error) || error.code !== 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED') throw error;
+      if (!isCommandDeliveryStoreError(error) || error.code !== 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED') throw error;
       const snapshot = this.options.deliveries.get(input.parsed.command.commandId);
       const accepted = snapshot?.attempts.at(-1);
       if (!accepted?.receipt || accepted.outcome !== 'accepted') throw error;
@@ -191,7 +191,7 @@ export class CommandCenterCommandApplication {
     if (input.outcome === 'accepted') {
       const attempt = this.options.deliveries.get(input.preparation.parsed.command.commandId)?.attempts.find((candidate) => candidate.id === input.preparation.outbox.id);
       if (!attempt?.providerWriteStartedAt) {
-        throw new CommandDeliveryStoreError('ZEUS_COMMAND_DELIVERY_STATE_CONFLICT', 'External operation 只有在耐久 write marker 之后才能记录 accepted。', {
+        throw new CommandDeliveryStoreError('ASTRA_COMMAND_DELIVERY_STATE_CONFLICT', 'External operation 只有在耐久 write marker 之后才能记录 accepted。', {
           commandId: input.preparation.parsed.command.commandId,
           outboxId: input.preparation.outbox.id,
         });
@@ -310,11 +310,11 @@ function readCommandCenterResult<TResult>(receipt: CommandDeliveryReceiptRecord)
 }
 
 function invalidCommand(message: string): CommandCenterCommandApplicationError {
-  return new CommandCenterCommandApplicationError('ZEUS_COMMAND_CENTER_COMMAND_INVALID', message, 400);
+  return new CommandCenterCommandApplicationError('ASTRA_COMMAND_CENTER_COMMAND_INVALID', message, 400);
 }
 
 function missingResult(commandId: string): CommandCenterCommandApplicationError {
-  return new CommandCenterCommandApplicationError('ZEUS_COMMAND_CENTER_RESULT_MISSING', `Accepted Command Center command ${commandId} is missing its immutable result.`, 500);
+  return new CommandCenterCommandApplicationError('ASTRA_COMMAND_CENTER_RESULT_MISSING', `Accepted Command Center command ${commandId} is missing its immutable result.`, 500);
 }
 
 export function isCommandCenterCommandError(error: unknown): error is CommandCenterCommandApplicationError | CommandEnvelopeError | CommandDeliveryStoreError {
@@ -322,10 +322,10 @@ export function isCommandCenterCommandError(error: unknown): error is CommandCen
     error instanceof CommandCenterCommandApplicationError ||
     error instanceof CommandEnvelopeError ||
     error instanceof CommandDeliveryStoreError ||
-    (Boolean(error) && typeof error === 'object' && typeof (error as { code?: unknown }).code === 'string' && /^ZEUS_(?:COMMAND|DOMAIN)_/u.test((error as { code: string }).code))
+    (Boolean(error) && typeof error === 'object' && typeof (error as { code?: unknown }).code === 'string' && /^ASTRA_(?:COMMAND|DOMAIN)_/u.test((error as { code: string }).code))
   );
 }
 
 function isCommandDeliveryStoreError(error: unknown): error is CommandDeliveryStoreError {
-  return Boolean(error) && typeof error === 'object' && typeof (error as { code?: unknown }).code === 'string' && (error as { code: string }).code.startsWith('ZEUS_COMMAND_DELIVERY_');
+  return Boolean(error) && typeof error === 'object' && typeof (error as { code?: unknown }).code === 'string' && (error as { code: string }).code.startsWith('ASTRA_COMMAND_DELIVERY_');
 }

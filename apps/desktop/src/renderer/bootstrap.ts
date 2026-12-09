@@ -2,6 +2,6 @@
 void import('./main.js').catch((error: unknown) => {
   /** 保留原始错误供开发者检查，跨 IPC 只传递错误说明。 */
   const detail = error instanceof Error ? error.message : String(error);
-  console.error('Zeus renderer entry failed', error);
-  window.zeus?.reportRendererFatalFailure?.(detail);
+  console.error('Astra renderer entry failed', error);
+  window.astra?.reportRendererFatalFailure?.(detail);
 });

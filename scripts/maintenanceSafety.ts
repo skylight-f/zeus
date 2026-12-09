@@ -142,7 +142,7 @@ async function maintenanceProcesses(): Promise<Array<{ pid: number; parentPid: n
   });
 }
 
-/** 离线删除拒绝运行中的 Zeus、Provider、构建器及指向候选的进程，错误只报告 PID。 */
+/** 离线删除拒绝运行中的 Astra、Provider、构建器及指向候选的进程，错误只报告 PID。 */
 export async function assertOfflineMaintenance(dataRoot: string, candidatePaths: string[]): Promise<void> {
   const processes = await maintenanceProcesses();
   /** 仅当前维护脚本的启动包装器可忽略，其他维护进程不能放行。 */
@@ -154,13 +154,13 @@ export async function assertOfflineMaintenance(dataRoot: string, candidatePaths:
   const relatedPaths = [dataRoot, ...candidatePaths].map((path) => path.replaceAll('\\', '/').toLowerCase());
   const blockers = processes.filter(({ pid, command }) => {
     if (pid === process.pid) return false;
-    /** 仅忽略正在承载同一维护脚本的启动包装器，不能忽略作为父进程的 Zeus。 */
+    /** 仅忽略正在承载同一维护脚本的启动包装器，不能忽略作为父进程的 Astra。 */
     if (ancestors.has(pid) && process.argv[1] && command.includes(basename(process.argv[1]))) return false;
     const normalized = command.replaceAll('\\', '/').toLowerCase();
     /** macOS 由下方 lsof 核对实际占用；其他平台缺少该检查时仍保守阻止未归属的 Codex。 */
     const unscopedProvider = process.platform !== 'darwin' && /(?:^|[\s/])codex(?:\.exe)?(?:\s|$)/u.test(normalized);
     return (
-      /\/zeus(?: test)?\.app\/contents\/|(?:^|[\s/])zeus(?: test)?\.exe(?:\s|$)|scripts\/release-all\.mjs|electron-builder|(?:^|\s)cargo(?:\.exe)?\s+(?:build|run)|package-(?:mac|windows)\.mjs/u.test(normalized) ||
+      /\/astra(?: test)?\.app\/contents\/|(?:^|[\s/])astra(?: test)?\.exe(?:\s|$)|scripts\/release-all\.mjs|electron-builder|(?:^|\s)cargo(?:\.exe)?\s+(?:build|run)|package-(?:mac|windows)\.mjs/u.test(normalized) ||
       unscopedProvider ||
       relatedPaths.some((path) => normalized.includes(path))
     );
@@ -182,7 +182,7 @@ export async function assertMaintenancePathsNotOpen(paths: string[]): Promise<vo
   }
 }
 
-/** 显式在线回收只保护目标本身，不因正式 Zeus 使用其他目录而阻止历史材料回收。 */
+/** 显式在线回收只保护目标本身，不因正式 Astra 使用其他目录而阻止历史材料回收。 */
 export async function assertHistoricalCleanupAvailable(paths: string[]): Promise<void> {
   if (paths.some((path) => maintenancePathContains(path, process.cwd()))) throw new Error('维护进程的工作目录位于删除目标内。');
   const normalizedPaths = paths.map((path) => path.replaceAll('\\', '/').toLowerCase());
@@ -203,7 +203,7 @@ export async function withMaintenanceLease<T>(dataRoot: string, operation: () =>
   /** 操作结果和租约释放错误分别保存，不能覆盖未知操作的真实错误。 */
   let outcome: { value: T } | { error: unknown };
   try {
-    await handle.writeFile(`${JSON.stringify({ format: 'zeus-offline-maintenance-2026-10-19', pid: process.pid, startedAt: new Date().toISOString(), script: process.argv[1] })}\n`);
+    await handle.writeFile(`${JSON.stringify({ format: 'astra-offline-maintenance-2026-10-19', pid: process.pid, startedAt: new Date().toISOString(), script: process.argv[1] })}\n`);
     await handle.sync();
     outcome = { value: await operation() };
   } catch (error) {

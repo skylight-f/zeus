@@ -120,7 +120,7 @@ export function AntigravityAccountSettings({
   /** 复用显式刷新，确保界面和模型目录消费同一次 Core 检查。 */
   const refreshAfterVerification = useEffectEvent(() => changeAccount('refresh'));
   useEffect(() => {
-    const bridge = window.zeus;
+    const bridge = window.astra;
     if (!client || !bridge?.getRequestingWindowForeground || !bridge.onRequestingWindowForegroundChanged) return;
     let active = true;
     let foreground: boolean | undefined;
@@ -171,7 +171,7 @@ export function AntigravityAccountSettings({
       const { url } = await client.loadAntigravityVerification();
       if (!url) throw new Error(zh ? '验证链接已失效，请刷新状态。' : 'The verification link is unavailable. Refresh status.');
       awaitingVerification.current = true;
-      const result = await openExternalHttpsUrlInMain({ zeus: window.zeus, url });
+      const result = await openExternalHttpsUrlInMain({ astra: window.astra, url });
       if (!result.opened) throw new Error(zh ? '无法打开 Google 验证页面。' : 'Could not open the Google verification page.');
     } catch (cause) {
       awaitingVerification.current = false;

@@ -1,5 +1,5 @@
-import { discoverGitRepositories, getGitCommonDirectory, getGitRepositoryContext } from '@zeus/git-core';
-import type { ProjectSourceWorktree } from '@zeus/shared';
+import { discoverGitRepositories, getGitCommonDirectory, getGitRepositoryContext } from '@astra/git-core';
+import type { ProjectSourceWorktree } from '@astra/shared';
 import { createHash } from 'node:crypto';
 import { lstat, realpath, stat } from 'node:fs/promises';
 import { join } from 'node:path';

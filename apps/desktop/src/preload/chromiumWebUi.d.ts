@@ -15,5 +15,5 @@ declare module 'chrome://resources/js/cr.js' {
   export function removeWebUiListener(listener: WebUiListener): boolean;
 }
 
-/** 构建时注入现有 Zeus 界面入口地址；不包含账号或访问令牌。 */
-declare const __ZEUS_RENDERER_ENTRY__: string;
+/** 构建时注入现有 Astra 界面入口地址；不包含账号或访问令牌。 */
+declare const __ASTRA_RENDERER_ENTRY__: string;

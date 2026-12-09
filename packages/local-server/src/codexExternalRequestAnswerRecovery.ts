@@ -1,5 +1,5 @@
-import { validateCanonicalRequestUserInputAnswers } from '@zeus/shared';
-import { type ConversationRepository, type ConversationServerRequestRepository, type ConversationTurnRepository, type ZeusConversationServerRequestRecord, type ZeusConversationWithMessagesRecord } from '@zeus/storage';
+import { validateCanonicalRequestUserInputAnswers } from '@astra/shared';
+import { type ConversationRepository, type ConversationServerRequestRepository, type ConversationTurnRepository, type AstraConversationServerRequestRecord, type AstraConversationWithMessagesRecord } from '@astra/storage';
 import { nativePendingRequestProjection, isRecord, parseJsonRecord, requireString } from './codexNativeConversationPolicy.js';
 import { recoverRequestUserInputAnswersFromCodexRollout, type CodexRolloutRequestUserInputRecovery } from './codexRolloutRequestUserInput.js';
 
@@ -15,8 +15,8 @@ export interface CodexExternalRequestAnswerRecoveryOptions {
 }
 
 export interface CodexExternalRequestAnswerRecovery {
-  recover(conversation: ZeusConversationWithMessagesRecord, request: ZeusConversationServerRequestRecord, resolvedAt: string): Promise<{ request: ZeusConversationServerRequestRecord; recovery: CodexRolloutRequestUserInputRecovery }>;
-  recoverAll(conversation: ZeusConversationWithMessagesRecord, providerTurnId?: string): Promise<number>;
+  recover(conversation: AstraConversationWithMessagesRecord, request: AstraConversationServerRequestRecord, resolvedAt: string): Promise<{ request: AstraConversationServerRequestRecord; recovery: CodexRolloutRequestUserInputRecovery }>;
+  recoverAll(conversation: AstraConversationWithMessagesRecord, providerTurnId?: string): Promise<number>;
   schedule(conversationId: string, requestId: string, attempt?: number): void;
   close(): void;
 }
@@ -32,7 +32,7 @@ export function createCodexExternalRequestAnswerRecovery(options: CodexExternalR
     timers.delete(requestId);
   }
 
-  function hasExternalResolution(request: ZeusConversationServerRequestRecord): boolean {
+  function hasExternalResolution(request: AstraConversationServerRequestRecord): boolean {
     if (request.status !== 'resolved' || !request.responseJson) return false;
     try {
       const response = JSON.parse(request.responseJson) as unknown;
@@ -43,10 +43,10 @@ export function createCodexExternalRequestAnswerRecovery(options: CodexExternalR
   }
 
   async function recover(
-    conversation: ZeusConversationWithMessagesRecord,
-    request: ZeusConversationServerRequestRecord,
+    conversation: AstraConversationWithMessagesRecord,
+    request: AstraConversationServerRequestRecord,
     resolvedAt: string,
-  ): Promise<{ request: ZeusConversationServerRequestRecord; recovery: CodexRolloutRequestUserInputRecovery }> {
+  ): Promise<{ request: AstraConversationServerRequestRecord; recovery: CodexRolloutRequestUserInputRecovery }> {
     const turn = request.turnId ? options.turns.getById(request.turnId) : undefined;
     const recovery = await recoverRequestUserInputAnswersFromCodexRollout({
       rolloutPath: conversation.nativeSessionPath,
@@ -70,7 +70,7 @@ export function createCodexExternalRequestAnswerRecovery(options: CodexExternalR
     };
   }
 
-  async function recoverAll(conversation: ZeusConversationWithMessagesRecord, providerTurnId?: string): Promise<number> {
+  async function recoverAll(conversation: AstraConversationWithMessagesRecord, providerTurnId?: string): Promise<number> {
     let recoveredCount = 0;
     for (const request of options.requests.listByConversation(conversation.id)) {
       if (request.requestKind !== 'request_user_input' || !hasExternalResolution(request)) continue;
@@ -123,7 +123,7 @@ export function createCodexExternalRequestAnswerRecovery(options: CodexExternalR
           options.broadcast('codex.native.error', {
             conversationId,
             requestId,
-            error: 'ZEUS_CODEX_EXTERNAL_ANSWER_RECOVERY_FAILED',
+            error: 'ASTRA_CODEX_EXTERNAL_ANSWER_RECOVERY_FAILED',
             message: error instanceof Error ? error.message : String(error),
           });
         });

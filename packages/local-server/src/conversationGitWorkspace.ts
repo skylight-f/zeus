@@ -1,6 +1,6 @@
-import { discoverGitRepositories, discoverGitRepositoryRoots, projectGitRepositoryId, readGitBranchSource, readGitBranchSourceHead, withLocalGitObjects } from '@zeus/git-core';
-import type { GitEnvironmentSummary } from '@zeus/shared';
-import type { ConversationRepository, ConversationSubmissionRepository, ConversationWorktreeRecovery, ConversationWorktreeRecoveryRepository, ZeusProjectRecord } from '@zeus/storage';
+import { discoverGitRepositories, discoverGitRepositoryRoots, projectGitRepositoryId, readGitBranchSource, readGitBranchSourceHead, withLocalGitObjects } from '@astra/git-core';
+import type { GitEnvironmentSummary } from '@astra/shared';
+import type { ConversationRepository, ConversationSubmissionRepository, ConversationWorktreeRecovery, ConversationWorktreeRecoveryRepository, AstraProjectRecord } from '@astra/storage';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
@@ -35,14 +35,14 @@ export function conversationExecutionWorkspace(conversationId: string, submissio
 
 /** 只认服务端持久化的会话目录；命令 cwd 和客户端路径不能改变 Git 操作范围。 */
 export async function resolveConversationGitWorkspace(
-  project: ZeusProjectRecord,
+  project: AstraProjectRecord,
   conversationId: string,
   conversations: Pick<ConversationRepository, 'getRecordById' | 'getDeliveryConflictOrigin'>,
   submissions: Pick<ConversationSubmissionRepository, 'listByConversation'>,
   allowPartialRead = false,
 ) {
   /** 会话目录的业务错误码供交付、归档和恢复识别。 */
-  const unavailableCode = 'ZEUS_CONVERSATION_WORKTREE_UNAVAILABLE';
+  const unavailableCode = 'ASTRA_CONVERSATION_WORKTREE_UNAVAILABLE';
   /** HTTP 409 保留失败原因，供既有私有故障上报链路采集。 */
   const unavailable = (cause?: unknown) => Object.assign(new Error('会话工作目录不存在、已回收或不属于当前项目。', { cause }), { code: unavailableCode, statusCode: 409 });
   const conversation = conversations.getRecordById(conversationId);
@@ -170,7 +170,7 @@ export function matchesConversationRepositoryId(repositoryId: string, conversati
 
 /** 恢复引用按项目与原工作树隔离。 */
 export function recoveryReferencePrefix(plan: ConversationWorktreeRecovery): string {
-  return `refs/zeus/conversation-recovery/${createHash('sha256')
+  return `refs/astra/conversation-recovery/${createHash('sha256')
     .update(JSON.stringify([plan.projectId, plan.worktreePath]))
     .digest('hex')}/`;
 }
@@ -205,7 +205,7 @@ async function readRecoveredSourceHead(plan: ConversationWorktreeRecovery): Prom
 
 /** 回收记录仅为 Git 只读比较指向项目来源仓库，执行与清理仍要求真实工作树。 */
 export async function resolveRecoveredConversationGitRepositories(
-  project: ZeusProjectRecord,
+  project: AstraProjectRecord,
   conversationKey: { conversationId: string } | { repositoryKey: string },
   conversations: Pick<ConversationRepository, 'getRecordById'>,
   submissions: Pick<ConversationSubmissionRepository, 'listByConversation'>,
@@ -254,7 +254,7 @@ function conversationForRepositoryKey(repositoryKey: string, conversations: Pick
 
 /** 文件和 Git 操作只接受环境内一个已验证仓库，不能向容器目录执行仓库命令。 */
 export async function resolveConversationGitRepository(
-  project: ZeusProjectRecord,
+  project: AstraProjectRecord,
   repositoryKey: string,
   conversations: Pick<ConversationRepository, 'getRecordById' | 'getDeliveryConflictOrigin'>,
   submissions: Pick<ConversationSubmissionRepository, 'listByConversation'>,
@@ -263,6 +263,6 @@ export async function resolveConversationGitRepository(
   const conversationId = conversationForRepositoryKey(repositoryKey, conversations)?.id ?? repositoryKey;
   const workspace = await resolveConversationGitWorkspace(project, conversationId, conversations, submissions, allowPartialRead);
   const repository = workspace.repositories.find((member) => matchesConversationRepositoryId(`${conversationGitRepositoryPrefix}${repositoryKey}`, conversationId, member));
-  if (!repository) throw Object.assign(new Error('仓库已不存在或不属于当前会话工作目录。'), { code: 'ZEUS_CONVERSATION_WORKTREE_UNAVAILABLE', statusCode: 409 });
+  if (!repository) throw Object.assign(new Error('仓库已不存在或不属于当前会话工作目录。'), { code: 'ASTRA_CONVERSATION_WORKTREE_UNAVAILABLE', statusCode: 409 });
   return repository;
 }

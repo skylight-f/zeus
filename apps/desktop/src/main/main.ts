@@ -1,4 +1,4 @@
-import { distributionAppName, distributionVersion, isZeusReleaseUrl } from './desktopDistribution.js';
+import { distributionAppName, distributionVersion, isAstraReleaseUrl } from './desktopDistribution.js';
 import { applyMenuBarTray, hideMenuBarPopover, showMenuBarPopover, updateMenuBarPopoverAppearance } from './menuBarAppearance.js';
 import { findMissingSourceRoots, listProjectSourceWorktrees } from './projectSourceWorktrees.js';
 import { registerFilePreview } from './filePreview.js';
@@ -23,7 +23,7 @@ import {
   userFacingErrorCause,
   type ZentaoInstanceRecord,
   zentaoSecretAccount,
-} from '@zeus/shared';
+} from '@astra/shared';
 import { app, BrowserWindow, clipboard, crashReporter, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, protocol, screen, session, shell, Tray } from 'electron';
 import { execFile as execFileCallback, spawn } from 'node:child_process';
 import { constants as fsConstants, existsSync, type FSWatcher, mkdtempSync } from 'node:fs';
@@ -41,7 +41,7 @@ import { desktopExecutionHostCloseTimeoutMs, withCloseTimeout } from './executio
 import type { DesktopLocalServerRuntime, ExecutionHostMaintenanceStatus } from './localServerRuntime.js';
 import { createStartupCoordinator } from './startupCoordinator.js';
 import { createRendererBootstrapMonitor } from './rendererBootstrapMonitor.js';
-import { ensureWindowsCodexRemoteControl, stopZeusCodexAppServer } from './codexRemoteControlBootstrap.js';
+import { ensureWindowsCodexRemoteControl, stopAstraCodexAppServer } from './codexRemoteControlBootstrap.js';
 import { exportPatchToFile } from './patchExport.js';
 import { exportRuntimeLogsToFile } from './runtimeLogExport.js';
 import { exportFaultReport, submitFaultReport } from './faultReporting.js';
@@ -102,16 +102,16 @@ import {
 } from './conversationInputResources.js';
 import { cleanupStaleReleaseBackups, createReleaseUpdateService, readDesktopReleaseUpdateStatus, type ReleaseUpdateService } from './releaseUpdateService.js';
 import { completeWindowsReleaseInstall } from './windowsReleaseInstaller.js';
-import { publishFile, windowsSecurityRequestAsync } from '@zeus/storage/platform-security';
-import { businessProcessEnvironment, codexRemoteControlBootstrapTimeoutMs, normalizeModelConnectionIcon, runWindowsRuntimeHelper } from '@zeus/ai-runtime';
+import { publishFile, windowsSecurityRequestAsync } from '@astra/storage/platform-security';
+import { businessProcessEnvironment, codexRemoteControlBootstrapTimeoutMs, normalizeModelConnectionIcon, runWindowsRuntimeHelper } from '@astra/ai-runtime';
 import { createHomebrewUpdateService } from './homebrewUpdateService.js';
 import { createHomebrewUpdateController, type HomebrewUpdateController, type HomebrewUpdateIndicatorState } from './homebrewUpdateController.js';
 import { type AutomaticUpdateScheduler, createAutomaticUpdateScheduler, isAutomaticCodexUpdateTarget, type ReserveAutomaticCodexUpdate } from './automaticUpdateScheduler.js';
-import { createZeusDataLayout, type ZeusDataLayout } from '@zeus/local-server/zeus-data-layout';
-import { closeNetworkProxyRuntime, createInputSuggestionDiagnosticLog, createPlatformSecretStore, readUnifiedConversationStoreMigrationStatus } from '@zeus/local-server';
-import { getFileBlame, type GitDiffSummary, parseGitUnifiedDiff } from '@zeus/git-core';
+import { createAstraDataLayout, createLegacyFlatAstraDataLayout, type AstraDataLayout } from '@astra/local-server/astra-data-layout';
+import { closeNetworkProxyRuntime, createInputSuggestionDiagnosticLog, createPlatformSecretStore, readUnifiedConversationStoreMigrationStatus } from '@astra/local-server';
+import { getFileBlame, type GitDiffSummary, parseGitUnifiedDiff } from '@astra/git-core';
 import { applyDesktopNetworkProxy, checkNetworkProxyConnection, parseDesktopNetworkProxyAddress } from './networkProxy.js';
-import { prepareZeusDataRoot } from './zeusDataMigration.js';
+import { prepareAstraDataRoot } from './astraDataMigration.js';
 import { loadDesktopReadOnlyValidationDescriptor, readOnlyValidationManifestEnvironmentName, readPackagedDesktopApplicationId, resolveDesktopTestDataRoot, verifyDesktopReadOnlyValidationDescriptor } from './readOnlyValidationManifest.js';
 import { installReadOnlyValidationIpcFence } from './readOnlyValidationIpcFence.js';
 import { ProjectSourceWorkspaceService } from './projectSourceWorkspace.js';
@@ -122,18 +122,18 @@ import { resolveDesktopKeychainService } from './secretServiceIdentity.js';
 import { createSystemMainCommandEnvelope, type MainCommandExecutionContext, MainCommandLedger, type MainCommandRequest } from './mainCommandLedger.js';
 import { StorageRecoveryRestartCoordinator } from './storageRecoveryRestartCoordinator.js';
 import { assertTestDataRootIsolation } from './testDataRootIsolation.js';
-import { expectedBundleIdForDataRootProfile, readAndVerifyZeusDataRootIdentity, zeusDataRootHostIdentity, type ZeusDataRootIdentityMarker, type ZeusDataRootProfile } from './dataRootIdentity.js';
+import { expectedBundleIdForDataRootProfile, readAndVerifyAstraDataRootIdentity, astraDataRootHostIdentity, type AstraDataRootIdentityMarker, type AstraDataRootProfile } from './dataRootIdentity.js';
 
 /** 读取真实资源包属性，避免 Electron 将 asar 虚拟目录的缓存当成磁盘事实。 */
 const resourceFileSystem = createRequire(import.meta.url)('original-fs') as typeof import('node:fs');
 /** 启动时固定资源包身份，运行期间禁止混用替换后的网页与旧进程。 */
 const startupResourceIdentity = app.isPackaged ? readPackagedResourceIdentity() : null;
 /** Computer Use 的后台启动意图覆盖完整首次启动周期，初始化后的二次展示也不能抢前台。 */
-let pendingComputerUseBackgroundLaunch = process.env.ZEUS_COMPUTER_BACKGROUND_LAUNCH === '1' || app.commandLine.hasSwitch(computerBackgroundLaunchSwitch);
+let pendingComputerUseBackgroundLaunch = process.env.ASTRA_COMPUTER_BACKGROUND_LAUNCH === '1' || app.commandLine.hasSwitch(computerBackgroundLaunchSwitch);
 /** CUA 启动参数在构造首个窗口前生效，不能先在主屏显示再搬走。 */
-const computerUseTargetDisplayId = process.env.ZEUS_COMPUTER_TARGET_DISPLAY_ID ?? app.commandLine.getSwitchValue(computerTargetDisplaySwitch);
-delete process.env.ZEUS_COMPUTER_BACKGROUND_LAUNCH;
-delete process.env.ZEUS_COMPUTER_TARGET_DISPLAY_ID;
+const computerUseTargetDisplayId = process.env.ASTRA_COMPUTER_TARGET_DISPLAY_ID ?? app.commandLine.getSwitchValue(computerTargetDisplaySwitch);
+delete process.env.ASTRA_COMPUTER_BACKGROUND_LAUNCH;
+delete process.env.ASTRA_COMPUTER_TARGET_DISPLAY_ID;
 let mainWindow: BrowserWindow | undefined;
 const windows = new Set<BrowserWindow>();
 /** 独立故障监控不依赖任何业务窗口的 Renderer。 */
@@ -210,9 +210,9 @@ let computerHost: ComputerHost | undefined;
 let externalBrowserHost: ExternalBrowserHost | undefined;
 let conversationInputResources: ConversationInputResourceBroker | undefined;
 let systemNotificationBridge: SystemNotificationBridge | undefined;
-let zeusDataRootPath: string | undefined;
-let zeusDataLayout: ZeusDataLayout | undefined;
-let zeusDataRootIdentity: ZeusDataRootIdentityMarker | undefined;
+let astraDataRootPath: string | undefined;
+let astraDataLayout: AstraDataLayout | undefined;
+let astraDataRootIdentity: AstraDataRootIdentityMarker | undefined;
 let dataRootPreparationError: unknown;
 let readOnlyValidationDescriptor: ReadOnlyValidationDescriptor | undefined;
 /** 只读验收副本销毁助手每个应用进程只能启动一次。 */
@@ -251,10 +251,10 @@ let startupDiagnosticWrites: Promise<void> = Promise.resolve();
 function traceApplicationStartup(stage: string, detail?: string, windowId?: number): void {
   /** 全部阶段共用进程内单调时钟，不受系统时间调整影响。 */
   const elapsedMs = Math.round(performance.now() - applicationStartupStartedAt);
-  if (process.env.ZEUS_STARTUP_TIMING === '1') console.info(`[Zeus app startup] ${stage} ${elapsedMs}ms`);
+  if (process.env.ASTRA_STARTUP_TIMING === '1') console.info(`[Astra app startup] ${stage} ${elapsedMs}ms`);
   if (readOnlyValidationDescriptor) return;
   /** 数据根尚未核验时不写诊断；已确认准备失败才使用 Electron 的日志目录。 */
-  const logDirectory = zeusDataLayout?.localLogs ?? (dataRootPreparationError !== undefined ? app.getPath('logs') : undefined);
+  const logDirectory = astraDataLayout?.localLogs ?? (dataRootPreparationError !== undefined ? app.getPath('logs') : undefined);
   if (!logDirectory) return;
   /** 只记录阶段与宿主、窗口身份；错误说明由调用方先脱敏。 */
   const record = {
@@ -273,17 +273,17 @@ function traceApplicationStartup(stage: string, detail?: string, windowId?: numb
       await mkdir(logDirectory, { recursive: true });
       await appendFile(join(logDirectory, 'desktop-startup.log'), `${JSON.stringify(record)}\n`, { encoding: 'utf8', mode: 0o600 });
     })
-    .catch((error: unknown) => console.warn('Zeus 无法保存启动诊断。', error));
+    .catch((error: unknown) => console.warn('Astra 无法保存启动诊断。', error));
 }
 
 function activeMainCommandLedger(): MainCommandLedger {
   if (readOnlyValidationDescriptor) {
     throw Object.assign(new Error('只读验证模式禁止创建 Main Command ledger。'), {
-      code: 'ZEUS_READ_ONLY_VALIDATION_CAPABILITY_BLOCKED',
+      code: 'ASTRA_READ_ONLY_VALIDATION_CAPABILITY_BLOCKED',
       statusCode: 503,
     });
   }
-  mainCommandLedger ??= new MainCommandLedger({ root: join(activeZeusDataLayout().root, 'main-command-ledger-v1') });
+  mainCommandLedger ??= new MainCommandLedger({ root: join(activeAstraDataLayout().root, 'main-command-ledger-v1') });
   return mainCommandLedger;
 }
 traceApplicationStartup('main_module_loaded');
@@ -406,7 +406,7 @@ function scheduleExactAppRelaunchAfterCurrentProcessExit(): void {
     [
       '-c',
       'old_pid="$1"; shift; attempts=0; while kill -0 "$old_pid" 2>/dev/null && [ "$attempts" -lt 600 ]; do sleep 0.1; attempts=$((attempts + 1)); done; kill -0 "$old_pid" 2>/dev/null && exit 1; exec "$@"',
-      'zeus-relaunch',
+      'astra-relaunch',
       String(process.pid),
       process.execPath,
       ...process.argv.slice(1),
@@ -482,7 +482,7 @@ type MenuBarUsageCostDetailPayload = {
   /** 明确传递 Codex 订阅的等价费用口径，独立明细窗口不猜测标题语义。 */
   equivalentCost: boolean;
   /** 模型用量表的供应商身份及可选本地图标。 */
-  provider?: import('@zeus/shared').UsageModelProviderAppearance;
+  provider?: import('@astra/shared').UsageModelProviderAppearance;
 };
 
 /** 托盘所在屏幕、锚点来源和计算后的原生窗口边界。 */
@@ -508,14 +508,14 @@ type GitDeliveryWindowTarget =
   | { taskId?: never; projectId: string; conversationId?: never; repositoryId: string; pathPrefix?: string };
 
 /** macOS 以应用是否活跃为准；其他平台退化为是否存在聚焦窗口。 */
-function isZeusApplicationForeground(): boolean {
+function isAstraApplicationForeground(): boolean {
   if (process.platform === 'darwin') return app.isActive();
   return BrowserWindow.getAllWindows().some((window) => !window.isDestroyed() && window.isFocused());
 }
 
-/** 已读还要求当前 Renderer 所属窗口本身就是 Zeus 的前台窗口。 */
+/** 已读还要求当前 Renderer 所属窗口本身就是 Astra 的前台窗口。 */
 function isRequestingWindowForeground(window: BrowserWindow | null): boolean {
-  return Boolean(window && !window.isDestroyed() && isZeusApplicationForeground() && window.isFocused());
+  return Boolean(window && !window.isDestroyed() && isAstraApplicationForeground() && window.isFocused());
 }
 
 function isTestDistribution(): boolean {
@@ -538,11 +538,11 @@ function broadcastAutomaticUpdateIndicator(state: HomebrewUpdateIndicatorState |
   automaticUpdateIndicatorState = state ? { ...state } : undefined;
   for (const window of windows) {
     if (window.isDestroyed() || window.webContents.isDestroyed()) continue;
-    window.webContents.send('zeus:automatic-update-indicator:changed', automaticUpdateIndicatorState ?? null);
+    window.webContents.send('astra:automatic-update-indicator:changed', automaticUpdateIndicatorState ?? null);
   }
 }
 
-function automaticUpdateTiming(defaultValue: number, environmentName: 'ZEUS_AUTO_UPDATE_INTERVAL_MS' | 'ZEUS_AUTO_UPDATE_INITIAL_DELAY_MS', allowTestOverride: boolean): number {
+function automaticUpdateTiming(defaultValue: number, environmentName: 'ASTRA_AUTO_UPDATE_INTERVAL_MS' | 'ASTRA_AUTO_UPDATE_INITIAL_DELAY_MS', allowTestOverride: boolean): number {
   if (!allowTestOverride) return defaultValue;
   const value = Number(process.env[environmentName]);
   return Number.isSafeInteger(value) && value >= 250 ? value : defaultValue;
@@ -552,11 +552,11 @@ function handleAutomaticUpdateResume(): void {
   automaticUpdateScheduler?.checkIfDue();
 }
 
-/** 后台仅自动更新 Zeus 管理的 Codex，活动任务和授权由既有维护门禁安全排空。 */
+/** 后台仅自动更新 Astra 管理的 Codex，活动任务和授权由既有维护门禁安全排空。 */
 async function updateCodexAutomatically(reserveUpdate: ReserveAutomaticCodexUpdate): Promise<void> {
   /** 固定本轮服务身份，检查期间宿主更换时不向另一实例提交安装。 */
   const runtime = localServerRuntime;
-  if (!runtime || isZeusApplicationForeground()) return;
+  if (!runtime || isAstraApplicationForeground()) return;
   /** Detached Core 可能刚完成切换，发送前刷新最新地址和令牌。 */
   const config = await runtime.refreshConfig();
   /** 检测始终走只读入口，同时向已打开的设置页发布版本提示。 */
@@ -583,7 +583,7 @@ async function updateCodexAutomatically(reserveUpdate: ReserveAutomaticCodexUpda
       schemaGeneration: commandEnvelopeSchemaGeneration,
       commandId: `command_settings_${randomUUID()}`,
       commandType: 'settings.codex_runtime.update',
-      actor: { kind: 'local_api', id: 'zeus-desktop-automatic-update' },
+      actor: { kind: 'local_api', id: 'astra-desktop-automatic-update' },
       scope: { kind: 'settings', id: 'codex-runtime-update' },
       expectedRevision: null,
       idempotencyKey: `settings.codex_runtime.update:${operationIdentity}`,
@@ -594,7 +594,7 @@ async function updateCodexAutomatically(reserveUpdate: ReserveAutomaticCodexUpda
   });
   /** 公网检查期间服务地址可能变化，冻结命令后再次获取当前连接。 */
   const updateConfig = await runtime.refreshConfig();
-  if (!(await reserveUpdate(target, () => localServerRuntime === runtime && !isZeusApplicationForeground()))) return;
+  if (!(await reserveUpdate(target, () => localServerRuntime === runtime && !isAstraApplicationForeground()))) return;
   /** 门禁已确认记录落盘且仍在后台；不增加超时重发或另一条安装链。 */
   const updated = await fetch(`${updateConfig.baseUrl}/api/runtime/adapters/codex/update`, {
     method: 'POST',
@@ -607,7 +607,7 @@ async function updateCodexAutomatically(reserveUpdate: ReserveAutomaticCodexUpda
 
 /**
  * 移除 Chromium Safe Storage 对 macOS 钥匙串的读取申请。
- * 用户已明确要求 Zeus 不再弹出 `@zeus/desktop Safe Storage` 授权框；
+ * 用户已明确要求 Astra 不再弹出 `@astra/desktop Safe Storage` 授权框；
  * 代价是 Chromium profile 内依赖系统钥匙串加密的浏览器态会降级为 mock keychain。
  */
 function disableChromiumSafeStorageKeychainPrompt(): void {
@@ -618,10 +618,10 @@ function disableChromiumSafeStorageKeychainPrompt(): void {
 disableChromiumSafeStorageKeychainPrompt();
 
 function applyExplicitUserDataDirectory(): void {
-  // Electron 源码宿主默认继承 Electron.app 的名称；启动准备阶段先覆盖，避免 Dock、菜单与正式 Zeus 混淆。
+  // Electron 源码宿主默认继承 Electron.app 的名称；启动准备阶段先覆盖，避免 Dock、菜单与正式 Astra 混淆。
   app.setName(desktopDisplayName());
 
-  const configured = process.env.ZEUS_USER_DATA_DIR?.trim();
+  const configured = process.env.ASTRA_USER_DATA_DIR?.trim() || process.env.ZEUS_USER_DATA_DIR?.trim();
   readOnlyValidationDescriptor = loadDesktopReadOnlyValidationDescriptor({
     manifestPath: process.env[readOnlyValidationManifestEnvironmentName],
     packaged: app.isPackaged,
@@ -629,8 +629,8 @@ function applyExplicitUserDataDirectory(): void {
   });
   if (readOnlyValidationDescriptor) {
     if (!configured || resolve(configured) !== readOnlyValidationDescriptor.validationRoot) {
-      throw Object.assign(new Error('只读验证要求 ZEUS_USER_DATA_DIR 与 manifest 的 validationRoot 完全一致。'), {
-        code: 'ZEUS_READ_ONLY_VALIDATION_ROOT_MISMATCH',
+      throw Object.assign(new Error('只读验证要求 ASTRA_USER_DATA_DIR 与 manifest 的 validationRoot 完全一致。'), {
+        code: 'ASTRA_READ_ONLY_VALIDATION_ROOT_MISMATCH',
         failClosed: true as const,
       });
     }
@@ -645,14 +645,11 @@ function applyExplicitUserDataDirectory(): void {
 
   const profileName = activeDataRootProfile();
   /** Test 与验收 manifest 共用同一个绝对根解析器，home 只拼接一次。 */
-  const target = profileName === 'test' ? resolveDesktopTestDataRoot(process.execPath) : join(homedir(), profileName === 'production' ? '.zeus' : '.zeus-development');
-  const legacyCandidates =
-    profileName === 'production'
-      ? [join(app.getPath('appData'), '@zeus', 'desktop'), join(app.getPath('appData'), distributionAppName), join(app.getPath('appData'), 'Zeus')].filter((path, index, paths) => paths.indexOf(path) === index)
-      : [];
-  const targetInitialized = profileName === 'production' ? existsSync(join(target, 'data', 'zeus.db')) || existsSync(join(target, 'zeus.db')) || existsSync(join(target, 'zeus.config.json')) : existsSync(target);
-  const legacy = legacyCandidates.find((path) => existsSync(join(path, 'zeus.db')) || existsSync(join(path, 'zeus.config.json')));
-  if (app.isPackaged && !targetInitialized && legacy) {
+  const target = profileName === 'test' ? resolveDesktopTestDataRoot(process.execPath) : join(homedir(), profileName === 'production' ? '.astra' : '.astra-development');
+  const legacyCandidates = profileName === 'production' ? knownProductionDataRoots().filter((root) => root !== target) : profileName === 'development' ? [join(homedir(), '.zeus-development')] : [];
+  const targetInitialized = profileName === 'production' ? hasExistingDesktopData(target) : existsSync(target);
+  const legacy = legacyCandidates.find(hasExistingDesktopData);
+  if (!targetInitialized && legacy) {
     // 跨根目录的原始递归复制无法与 WAL 写入、平铺/分层宿主身份及控制凭据做原子仲裁。
     // 兼容发布先继续使用唯一旧根；后续只允许显式维护流程通过 SQLite Backup API
     // 生成一致候选库、校验资产清单后再切换，启动链不再拷贝活动数据或 runtime token。
@@ -663,17 +660,17 @@ function applyExplicitUserDataDirectory(): void {
 }
 
 function applyReadOnlyValidationDataRoot(descriptor: ReadOnlyValidationDescriptor): void {
-  const layout = createZeusDataLayout(descriptor.validationRoot);
-  if (layout.database !== descriptor.database.path) throw new Error('只读验证 manifest 与 Zeus 分层数据路径不一致。');
+  const layout = createAstraDataLayout(descriptor.validationRoot);
+  if (layout.database !== descriptor.database.path) throw new Error('只读验证 manifest 与 Astra 分层数据路径不一致。');
   const keychainService = resolveDesktopKeychainService({ profile: 'test', dataRootPath: layout.root });
-  zeusDataRootIdentity = readAndVerifyZeusDataRootIdentity(layout.root, {
+  astraDataRootIdentity = readAndVerifyAstraDataRootIdentity(layout.root, {
     profile: 'test',
     bundleId: expectedBundleIdForDataRootProfile('test'),
     keychainService,
   });
-  zeusDataRootPath = layout.root;
-  zeusDataLayout = layout;
-  // 不调用 prepareZeusDataRoot：验证进程禁止迁移、chmod、复制或创建正式数据目录。
+  astraDataRootPath = layout.root;
+  astraDataLayout = layout;
+  // 不调用 prepareAstraDataRoot：验证进程禁止迁移、chmod、复制或创建正式数据目录。
   app.setPath('userData', layout.electronUserData);
 }
 
@@ -699,63 +696,69 @@ function applyPreparedDataRoot(root: string, legacyRoots: readonly string[] = []
   const keychainService = resolveDesktopKeychainService({ profile, dataRootPath: root });
   /** 源码启动已经明确选择该根，可在无活动 Host 时为旧开发目录补发身份；打包身份不进入此分支。 */
   const knownDevelopmentAdoptionRoots = profile === 'development' ? [root] : [];
-  const preparation = prepareZeusDataRoot(root, legacyRoots, {
+  const preparation = prepareAstraDataRoot(root, legacyRoots, {
     profile,
     bundleId: expectedBundleIdForDataRootProfile(profile),
     keychainService,
     knownProductionAdoptionRoots,
     knownDevelopmentAdoptionRoots,
   });
-  zeusDataRootPath = preparation.layout.root;
-  zeusDataLayout = preparation.layout;
-  zeusDataRootIdentity = preparation.rootIdentity;
+  astraDataRootPath = preparation.layout.root;
+  astraDataLayout = preparation.layout;
+  astraDataRootIdentity = preparation.rootIdentity;
   app.setPath('userData', preparation.layout.electronUserData);
 }
 
-function activeZeusDataLayout(): ZeusDataLayout {
-  if (!zeusDataLayout || !zeusDataRootPath) throw new Error('Zeus 本机数据目录尚未准备完成。');
-  return zeusDataLayout;
+function activeAstraDataLayout(): AstraDataLayout {
+  if (!astraDataLayout || !astraDataRootPath) throw new Error('Astra 本机数据目录尚未准备完成。');
+  return astraDataLayout;
 }
 
-function activeDataRootIdentity(): ZeusDataRootIdentityMarker {
-  if (!zeusDataRootIdentity) throw new Error('Zeus 本机数据根身份尚未准备完成。');
-  return zeusDataRootIdentity;
+function activeDataRootIdentity(): AstraDataRootIdentityMarker {
+  if (!astraDataRootIdentity) throw new Error('Astra 本机数据根身份尚未准备完成。');
+  return astraDataRootIdentity;
 }
 
-function activeDataRootProfile(): ZeusDataRootProfile {
+function activeDataRootProfile(): AstraDataRootProfile {
   return isTestDistribution() ? 'test' : app.isPackaged ? 'production' : 'development';
 }
 
 function knownProductionDataRoots(): string[] {
   if (activeDataRootProfile() !== 'production') return [];
-  return [join(homedir(), '.zeus'), join(app.getPath('appData'), '@zeus', 'desktop'), join(app.getPath('appData'), 'Zeus')].map((path) => resolve(path));
+  const appData = app.getPath('appData');
+  return [join(homedir(), '.astra'), join(homedir(), '.zeus'), join(appData, '@astra', 'desktop'), join(appData, 'Astra'), join(appData, '@zeus', 'desktop'), join(appData, 'Zeus')].map((path) => resolve(path));
 }
 
-/** 正式版固定复用历史 `Zeus` service；Test 只按已规范化的数据根派生隔离 service。 */
+function hasExistingDesktopData(root: string): boolean {
+  if (!existsSync(root)) return false;
+  return [createAstraDataLayout(root), createLegacyFlatAstraDataLayout(root)].some((layout) => [layout.rootIdentity, layout.database, layout.localConfig].some(existsSync));
+}
+
+/** 存量数据沿用原钥匙串；Test 按已规范化的数据根派生隔离 service。 */
 function activeDesktopKeychainService(): string {
   return resolveDesktopKeychainService({
     profile: activeDataRootIdentity().profile,
-    dataRootPath: activeZeusDataLayout().root,
+    dataRootPath: activeAstraDataLayout().root,
   });
 }
 
-// 打包验收可用隔离资料目录运行，禁止污染用户正在使用的 Zeus 数据。
+// 打包验收可用隔离资料目录运行，禁止污染用户正在使用的 Astra 数据。
 traceApplicationStartup('data_root_preparation_started');
 try {
   // 平台组件在数据根和凭据校验之前定位，后台宿主继承同一组随包绝对路径。
   if (process.platform === 'win32') {
-    process.env.ZEUS_WINDOWS_SECURITY_HELPER = nativeDesktopHelperPath('zeus-windows-security.exe');
-    process.env.ZEUS_WINDOWS_RUNTIME_HELPER = nativeDesktopHelperPath('ZeusWindowsRuntime.exe');
+    process.env.ASTRA_WINDOWS_SECURITY_HELPER = nativeDesktopHelperPath('astra-windows-security.exe');
+    process.env.ASTRA_WINDOWS_RUNTIME_HELPER = nativeDesktopHelperPath('AstraWindowsRuntime.exe');
     if (app.isPackaged) {
-      // 产品身份决定数据根，签名状态不改变正式 Zeus 身份；只读验收另行保持严格验签。
+      // 产品身份决定数据根，签名状态不改变正式 Astra 身份；只读验收另行保持严格验签。
       const applicationId = readPackagedDesktopApplicationId(process.execPath, true, true);
-      if (applicationId !== expectedBundleIdForDataRootProfile(activeDataRootProfile())) throw new Error('Zeus 安装包产品身份与运行环境不符。');
+      if (applicationId !== expectedBundleIdForDataRootProfile(activeDataRootProfile())) throw new Error('Astra 安装包产品身份与运行环境不符。');
     }
   }
   applyExplicitUserDataDirectory();
   if (process.platform === 'win32') {
     // 隔离配置跟随已核验的数据根，正式、验收与开发互不共用授权日志。
-    process.env.ZEUS_WINDOWS_SANDBOX_HOME = join(activeZeusDataLayout().executionHost, 'windows-sandbox');
+    process.env.ASTRA_WINDOWS_SANDBOX_HOME = join(activeAstraDataLayout().executionHost, 'windows-sandbox');
     app.setAppUserModelId(expectedBundleIdForDataRootProfile(activeDataRootProfile()));
   }
   traceApplicationStartup('data_root_ready');
@@ -763,14 +766,14 @@ try {
   dataRootPreparationError = error;
   // 数据根准备发生在 app.whenReady() 之前；这里不能把异常交给 Electron 的原生阻塞弹窗。
   // 使用一次性 Chromium profile 只承载统一“启动失败”页，绝不读写用户业务数据。
-  const failureProfile = mkdtempSync(join(tmpdir(), 'zeus-startup-failure-'));
+  const failureProfile = mkdtempSync(join(tmpdir(), 'astra-startup-failure-'));
   app.setPath('userData', failureProfile);
   traceApplicationStartup('data_root_preparation_failed', sanitizeRendererRuntimeLogDetail(error instanceof Error ? error.message : String(error)));
-  console.error('Zeus data root preparation failed', error);
+  console.error('Astra data root preparation failed', error);
 }
 
 function desktopRoot(): string {
-  return process.env.ZEUS_DESKTOP_DIR ?? app.getAppPath();
+  return process.env.ASTRA_DESKTOP_DIR ?? app.getAppPath();
 }
 
 /** 测试包与源码宿主优先使用开发标识图标，正式包使用产品图标。 */
@@ -787,28 +790,28 @@ function applyApplicationVisualIdentity(): void {
   const iconPath = applicationIconPath();
   /** 先解码并校验图片，禁止向 Dock 写入空图标。 */
   const icon = nativeImage.createFromPath(iconPath);
-  if (icon.isEmpty()) throw new Error(`Zeus 图标无法读取：${iconPath}`);
+  if (icon.isEmpty()) throw new Error(`Astra 图标无法读取：${iconPath}`);
   /** Electron 提供的 macOS Dock 控制入口。 */
   const dock = app.dock;
-  if (!dock) throw new Error('Zeus 无法访问 macOS Dock。');
+  if (!dock) throw new Error('Astra 无法访问 macOS Dock。');
   dock.setIcon(icon);
 }
 
-/** 只要主进程仍在运行，macOS 就保持 Zeus 为普通应用并保留 Dock 图标。 */
+/** 只要主进程仍在运行，macOS 就保持 Astra 为普通应用并保留 Dock 图标。 */
 function ensureMacOSDockIconVisible(): void {
   if (process.platform !== 'darwin' || !app.isReady()) return;
   app.setActivationPolicy('regular');
   const dock = app.dock;
   if (!dock) return;
   void dock.show().catch((error: unknown) => {
-    console.error('Zeus 无法保持 macOS Dock 图标可见。', error);
+    console.error('Astra 无法保持 macOS Dock 图标可见。', error);
   });
 }
 
 function nativeUpdateProgressHelperPath(): string {
   const root = desktopRoot();
-  if (app.isPackaged && basename(root) === 'app.asar') return join(dirname(root), 'app.asar.unpacked', 'dist', 'native', 'ZeusUpdateProgress');
-  return join(root, 'dist', 'native', 'ZeusUpdateProgress');
+  if (app.isPackaged && basename(root) === 'app.asar') return join(dirname(root), 'app.asar.unpacked', 'dist', 'native', 'AstraUpdateProgress');
+  return join(root, 'dist', 'native', 'AstraUpdateProgress');
 }
 
 /** 原生程序始终从真实文件系统启动，按平台使用对应打包位置。 */
@@ -822,7 +825,7 @@ function nativeDesktopHelperPath(name: string): string {
 
 /** Windows 浏览器桥共用已签名的系统组件，复制后的名称选择 Native Messaging 入口。 */
 function browserNativeMessagingHelperPath(): string {
-  return nativeDesktopHelperPath(process.platform === 'win32' ? 'zeus-windows-security.exe' : 'ZeusBrowserNativeHost');
+  return nativeDesktopHelperPath(process.platform === 'win32' ? 'astra-windows-security.exe' : 'AstraBrowserNativeHost');
 }
 
 function currentAppBundlePath(): string {
@@ -832,13 +835,13 @@ function currentAppBundlePath(): string {
     if (candidate.endsWith('.app')) return candidate;
     candidate = dirname(candidate);
   }
-  throw new Error('Zeus 无法定位当前 App bundle。');
+  throw new Error('Astra 无法定位当前 App bundle。');
 }
 
 /** 默认项目根必须是实际目录；安装资源中的 ASAR 只能用于读资源，不能用作原生进程的工作目录。 */
 function resolveMainProjectRoot(): string {
   // 两端打包版都使用真实资源目录，也避免 Finder 启动时把 scan-current 兜底到整机根目录。
-  return process.env.ZEUS_PROJECT_ROOT ?? (app.isPackaged ? process.resourcesPath : process.cwd());
+  return process.env.ASTRA_PROJECT_ROOT ?? (app.isPackaged ? process.resourcesPath : process.cwd());
 }
 
 function mainWindowStatePath(): string {
@@ -848,7 +851,7 @@ function mainWindowStatePath(): string {
 /** 开发与测试窗口直接按指定外接屏创建，无需在首次启动前写入数据根。 */
 async function resolveMainWindowStateForLaunch(persisted: PersistedMainWindowState | undefined): Promise<ResolvedMainWindowState> {
   const displays = screen.getAllDisplays();
-  const requestedTestDisplayId = pendingComputerUseBackgroundLaunch && computerUseTargetDisplayId ? computerUseTargetDisplayId : activeDataRootProfile() !== 'production' ? process.env.ZEUS_TEST_DISPLAY_ID : undefined;
+  const requestedTestDisplayId = pendingComputerUseBackgroundLaunch && computerUseTargetDisplayId ? computerUseTargetDisplayId : activeDataRootProfile() !== 'production' ? process.env.ASTRA_TEST_DISPLAY_ID : undefined;
   if (pendingComputerUseBackgroundLaunch && requestedTestDisplayId === undefined) throw new Error('Computer Use 后台启动缺少目标外接屏，拒绝在工作屏创建窗口。');
   if (requestedTestDisplayId !== undefined) {
     const placement = resolveTestDisplayPlacement({
@@ -960,14 +963,14 @@ function configureWindowSecurity(window: BrowserWindow, rendererUrl: string): vo
     rendererBootstrapMonitor.fail(window, new Error(`Renderer failed to load ${validatedUrl}: ${errorDescription} (${errorCode})`));
   });
   window.once('closed', () => rendererBootstrapMonitor.dispose(window));
-  // Renderer 只允许 Zeus 自身入口导航；所有外部链接必须走显式 shell.openExternal 审计路径。
+  // Renderer 只允许 Astra 自身入口导航；所有外部链接必须走显式 shell.openExternal 审计路径。
   window.webContents.setWindowOpenHandler(systemWindowOpenHandler(window));
   window.webContents.on('will-navigate', (event, targetUrl) => {
     if (!isAllowedRendererNavigation(targetUrl, rendererUrl)) {
       event.preventDefault();
     }
   });
-  // Zeus 不需要摄像头、麦克风、定位等浏览器权限；默认拒绝可避免第三方内容误触权限弹窗。
+  // Astra 不需要摄像头、麦克风、定位等浏览器权限；默认拒绝可避免第三方内容误触权限弹窗。
   window.webContents.session.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
 }
 
@@ -985,9 +988,9 @@ function readPackagedResourceIdentity(): string | null {
 /** 各类窗口在创建前统一核对资源，避免把新包的二进制片段读成网页。 */
 function rendererEntryUrl(surface?: 'menu-bar-usage' | 'menu-bar-usage-cost-detail' | 'task-git-delivery' | 'project-git-diff', parameters?: Record<string, string>): string {
   if (app.isPackaged && (!startupResourceIdentity || readPackagedResourceIdentity() !== startupResourceIdentity)) {
-    throw new Error(nativeText('应用文件已更新或暂时不可用。请重新启动 Zeus 后再打开窗口。', 'Application files have changed or are unavailable. Restart Zeus before opening this window.'));
+    throw new Error(nativeText('应用文件已更新或暂时不可用。请重新启动 Astra 后再打开窗口。', 'Application files have changed or are unavailable. Restart Astra before opening this window.'));
   }
-  const url = new URL(process.env.ZEUS_DEV_SERVER_URL ?? pathToFileURL(join(desktopRoot(), 'dist/renderer/index.html')).toString());
+  const url = new URL(process.env.ASTRA_DEV_SERVER_URL ?? pathToFileURL(join(desktopRoot(), 'dist/renderer/index.html')).toString());
   if (surface) url.searchParams.set('surface', surface);
   for (const [key, value] of Object.entries(parameters ?? {})) url.searchParams.set(key, value);
   return url.toString();
@@ -997,7 +1000,7 @@ function rendererEntryUrl(surface?: 'menu-bar-usage' | 'menu-bar-usage-cost-deta
 async function openFileSourceWorkspace(parent: BrowserWindow, target: { root: string; path: string; directoryPath?: string }, request: FilePreviewRequest): Promise<void> {
   /** 优先返回发起操作的主窗口；独立交付窗口回到现有应用主窗口。 */
   const owner = windows.has(parent) ? parent : [...windows].find((candidate) => !candidate.isDestroyed());
-  if (!owner || owner.isDestroyed()) throw new Error('主窗口不可用，请先打开 Zeus 主界面。');
+  if (!owner || owner.isDestroyed()) throw new Error('主窗口不可用，请先打开 Astra 主界面。');
   /** 来源身份由预览授权保留，不从工作树路径推断所属项目。 */
   let projectId = 'projectId' in request ? request.projectId : undefined;
   if (projectId?.startsWith('file-source:')) projectId = fileSourceWorkspaces.get(parent)?.workspaces.get(projectId)?.ownerProjectId;
@@ -1021,7 +1024,7 @@ async function openFileSourceWorkspace(parent: BrowserWindow, target: { root: st
   /** 定位目录只改变文件树选中状态。 */
   const workspace = await registerSourceWorkspace(owner, project, target.root, target.directoryPath ? '' : relativePath);
   if (owner.isDestroyed()) throw new Error('主窗口已关闭。');
-  owner.webContents.send('zeus:file-preview:source-open-workspace', { ...workspace, directoryPath: target.directoryPath });
+  owner.webContents.send('astra:file-preview:source-open-workspace', { ...workspace, directoryPath: target.directoryPath });
   owner.show();
   owner.focus();
 }
@@ -1163,7 +1166,7 @@ function normalizeTaskGitDeliveryContext(value: unknown): TaskGitDeliveryCurrent
 function broadcastTaskGitDeliveryCurrentContext(context: TaskGitDeliveryCurrentContext): void {
   currentTaskGitDeliveryContext = context;
   for (const window of taskGitDeliveryWindows.values()) {
-    if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('zeus:task-git-delivery:current-context', taskGitDeliveryWindowContext(window));
+    if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('astra:task-git-delivery:current-context', taskGitDeliveryWindowContext(window));
   }
 }
 
@@ -1193,7 +1196,7 @@ function initialTaskGitDeliveryWindowBounds(parent: BrowserWindow): Electron.Rec
 /** 先更新授权范围，再按最终尺寸显示交付窗口的首个可绘制界面。 */
 function revealTaskGitDeliveryWindow(window: BrowserWindow): void {
   if (window.isDestroyed() || window.webContents.isDestroyed() || window.webContents.isLoadingMainFrame()) return;
-  window.webContents.send('zeus:task-git-delivery:current-context', taskGitDeliveryWindowContext(window));
+  window.webContents.send('astra:task-git-delivery:current-context', taskGitDeliveryWindowContext(window));
   taskGitDeliveryPresentations.get(window)?.open();
 }
 
@@ -1206,7 +1209,7 @@ function parkTaskGitDeliveryWindow(window: BrowserWindow): void {
 
 /** 未指定任务工作区时，自动创建任务沿用持久来源会话的目录和窗口身份。 */
 async function resolveTaskGitDeliveryTarget(taskId: string): Promise<GitDeliveryWindowTarget> {
-  if (!localServerRuntime) throw new Error('Zeus local server is not ready.');
+  if (!localServerRuntime) throw new Error('Astra local server is not ready.');
   /** 记录从当前宿主读取，客户端不能指定来源会话或本机目录。 */
   const config = await localServerRuntime.refreshConfig();
   /** 读取任务及来源会话时保留接口失败，不降级到其他工作目录。 */
@@ -1329,7 +1332,7 @@ async function openTaskGitDeliveryWindow(parent: BrowserWindow, target: GitDeliv
     if (taskGitDeliveryWindows.get(key) === window) taskGitDeliveryWindows.delete(key);
   });
   window.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedUrl, isMainFrame) => {
-    if (isMainFrame && errorCode !== -3) console.warn(`Zeus 代码交付窗口加载失败：${validatedUrl} ${errorDescription} (${errorCode})`);
+    if (isMainFrame && errorCode !== -3) console.warn(`Astra 代码交付窗口加载失败：${validatedUrl} ${errorDescription} (${errorCode})`);
   });
   configureWindowSecurity(window, rendererUrl);
   window.webContents.on('render-process-gone', (_event, details) => {
@@ -1347,7 +1350,7 @@ async function openTaskGitDeliveryWindow(parent: BrowserWindow, target: GitDeliv
   return { ...target, opened: window.isVisible(), reused: false };
 }
 
-/** 创建 Zeus 主窗口；preload 会读取 Main 中启动的本地服务配置。 */
+/** 创建 Astra 主窗口；preload 会读取 Main 中启动的本地服务配置。 */
 async function createWindow(): Promise<void> {
   traceApplicationStartup('window_creation_started');
   // 后台自动化窗口预先启用 Electron 原生辅助功能，无需先切前台才能提供网页控件。
@@ -1401,18 +1404,18 @@ async function createWindow(): Promise<void> {
     if (taskTableLayoutQuitApproved || taskTableLayoutCloseApprovedWindowIds.has(window.id) || !taskTableLayoutDirtyWindowIds.has(window.id)) return;
     event.preventDefault();
     pendingTaskTableLayoutWindowCloseIds.add(window.id);
-    window.webContents.send('zeus:unsaved-changes-close-requested');
+    window.webContents.send('astra:unsaved-changes-close-requested');
   });
 
   windows.add(window);
   mainWindow = window;
   window.on('focus', () => {
-    window.webContents.send('zeus:requesting-window-foreground-changed', true);
+    window.webContents.send('astra:requesting-window-foreground-changed', true);
     const context = mainWindowTaskGitContexts.get(window.id);
     if (context) broadcastTaskGitDeliveryCurrentContext(context);
   });
   window.on('blur', () => {
-    window.webContents.send('zeus:requesting-window-foreground-changed', false);
+    window.webContents.send('astra:requesting-window-foreground-changed', false);
   });
   const sourceWatcherKey = window.webContents.id;
   window.on('closed', () => {
@@ -1448,7 +1451,7 @@ async function createWindow(): Promise<void> {
     /** 共用入口负责恢复与保存，主窗口额外保留启动落屏日志。 */
     const placement = reveal(() => (revealInBackground ? revealMainWindowInBackground(window) : revealMainWindow(window)));
     console.info(
-      'Zeus main window restoration',
+      'Astra main window restoration',
       JSON.stringify({
         matchKind: restoredWindowState.matchKind,
         targetDisplayId: restoredWindowState.targetDisplayId ?? null,
@@ -1463,7 +1466,7 @@ async function createWindow(): Promise<void> {
   window.once('ready-to-show', revealMainWindowOnce);
   configureWindowSecurity(window, rendererUrl);
   traceApplicationStartup('renderer_load_started');
-  if (process.env.ZEUS_DEV_SERVER_URL) {
+  if (process.env.ASTRA_DEV_SERVER_URL) {
     await window.loadURL(rendererUrl);
   } else {
     await window.loadURL(rendererUrl);
@@ -1528,23 +1531,23 @@ function closeFocusedWindowOrContextTab(): void {
   const window = BrowserWindow.getFocusedWindow();
   if (!window || window.isDestroyed()) return;
   if (appCloseLayerActivityByWindow.get(window.id)) {
-    window.webContents.send('zeus:app-close-frontmost-layer');
+    window.webContents.send('astra:app-close-frontmost-layer');
     return;
   }
   const contextActivity = sessionContextActivityByWindow.get(window.id);
   if (terminalActivityByWindow.get(window.id) && !browserHost?.isVisibleTabFocused(window)) {
-    window.webContents.send('zeus:terminal-close-active-tab');
+    window.webContents.send('astra:terminal-close-active-tab');
     return;
   }
   if (browserHost?.closeActiveContextTab(window, contextActivity?.active && contextActivity.kind === 'browser' ? contextActivity.ownerConversationId : undefined)) return;
   if (browserHost?.isVisibleTabFocused(window) || contextActivity?.active) {
-    window.webContents.send('zeus:session-context-close-active-tab', contextActivity?.ownerConversationId);
+    window.webContents.send('astra:session-context-close-active-tab', contextActivity?.ownerConversationId);
     return;
   }
   window.close();
 }
 
-function isTrustedZeusRendererWindow(window: BrowserWindow): boolean {
+function isTrustedAstraRendererWindow(window: BrowserWindow): boolean {
   return windows.has(window) || fileSourceWorkspaces.has(window) || taskGitDeliveryTargetByWindowId.has(window.id) || projectGitDiffWindows.has(window) || menuBarUsageWindow === window || menuBarUsageCostDetailWindow === window;
 }
 
@@ -1552,7 +1555,7 @@ function isTrustedZeusRendererWindow(window: BrowserWindow): boolean {
 async function startNewConversationFromMenu(): Promise<void> {
   await requestMainWindow();
   if (fatalStartup) return;
-  mainWindow?.webContents.send('zeus:native-new-conversation');
+  mainWindow?.webContents.send('astra:native-new-conversation');
 }
 
 /** 从 macOS 原生 Settings 菜单进入设置区域；只跳转页面锚点，不伪造任何设置状态。 */
@@ -1575,8 +1578,8 @@ function showUpdateOpenFailure(error: unknown): { opened: false } {
   if (desktopShutdown.signal.aborted) return { opened: false };
   /** 共用错误说明负责脱敏，并保留结果未知时不得自动重试的语义。 */
   const failure = describeUserFacingError(error, appShellSettings.appLanguage);
-  console.warn('Zeus 无法打开更新窗口。', failure.details);
-  void homebrewUpdateController?.reportOpenFailure(error).catch((reportError: unknown) => console.warn('Zeus 无法更新检查失败状态。', reportError));
+  console.warn('Astra 无法打开更新窗口。', failure.details);
+  void homebrewUpdateController?.reportOpenFailure(error).catch((reportError: unknown) => console.warn('Astra 无法更新检查失败状态。', reportError));
   dialog.showErrorBox(appShellSettings.appLanguage === 'zh-CN' ? '无法检查更新' : 'Unable to Check for Updates', failure.message);
   return { opened: false };
 }
@@ -1585,7 +1588,7 @@ function showUpdateOpenFailure(error: unknown): { opened: false } {
 async function checkForUpdatesFromMenu(): Promise<void> {
   if (desktopShutdown.signal.aborted) return;
   await requestMainWindow();
-  if (fatalStartup) throw new Error('Zeus 启动失败，无法检查更新。');
+  if (fatalStartup) throw new Error('Astra 启动失败，无法检查更新。');
   await openAutomaticUpdateWindow('desktop.automatic_update.menu_check', { envelope: createSystemMainCommandEnvelope('desktop.automatic_update.menu_check', 'desktop-update'), body: null });
 }
 
@@ -1595,7 +1598,7 @@ async function openAutomaticUpdateWindow(commandType: 'desktop.automatic_update.
   if (desktopShutdown.signal.aborted) return { opened: false };
   /** 窗口反馈先于账本写入，版本检查仍在命令门禁通过后执行。 */
   const controller = homebrewUpdateController;
-  if (!controller) throw new Error(nativeText('Zeus 更新控制器尚未就绪。', 'The Zeus update controller is unavailable.'));
+  if (!controller) throw new Error(nativeText('Astra 更新控制器尚未就绪。', 'The Astra update controller is unavailable.'));
   await controller.show();
   if (desktopShutdown.signal.aborted) return { opened: false };
   return activeMainCommandLedger().execute(request, commandType, async (_body, command) => {
@@ -1611,10 +1614,10 @@ async function recoverWindowsUpdateFromMenu(): Promise<void> {
   const envelope = createSystemMainCommandEnvelope('desktop.release.recover', 'desktop-update');
   await activeMainCommandLedger().execute({ envelope, body: null }, 'desktop.release.recover', async (_body, command) => {
     await auxiliaryServicesReady;
-    if (!releaseUpdateService) throw new Error('Zeus 更新服务尚未就绪。');
+    if (!releaseUpdateService) throw new Error('Astra 更新服务尚未就绪。');
     const answer = await dialog.showMessageBox({
       type: 'question',
-      title: '恢复 Zeus 安装',
+      title: '恢复 Astra 安装',
       message: '重新安装上次保留的已校验版本？',
       detail: '用户数据会保留。正在执行的工作仍需先停止；无法验证的安装包不会运行。',
       buttons: ['取消', '恢复安装'],
@@ -1630,7 +1633,7 @@ async function recoverWindowsUpdateFromMenu(): Promise<void> {
 
 /** 显示真实隔离状态；用户取消不会初始化或放宽任何权限。 */
 async function manageWindowsSandboxFromMenu(): Promise<void> {
-  const home = join(activeZeusDataLayout().executionHost, 'windows-sandbox');
+  const home = join(activeAstraDataLayout().executionHost, 'windows-sandbox');
   const raw = await runWindowsRuntimeHelper('status', { home });
   if (!raw || typeof raw !== 'object') throw new Error('Windows 隔离组件返回了无效状态。');
   const status = raw as { configured?: unknown; activeSessions?: unknown; recoveryPending?: unknown; detail?: unknown };
@@ -1638,8 +1641,8 @@ async function manageWindowsSandboxFromMenu(): Promise<void> {
   const setup = !status.configured || status.recoveryPending;
   const title = nativeText('Windows 受限执行', 'Windows Restricted Execution');
   const detail = nativeText(
-    `当前运行中的受限任务：${status.activeSessions}。\n初始化或更新权限恢复组件需要 Windows 授权，用于异常退出后的授权清理；取消授权会保持未配置。日常命令仍以普通用户运行，并在当前 Zeus 数据目录保存私有配置。每次执行创建临时隔离身份，授予已授权目录权限，并提供独立的临时工作目录和 AppContainer 私有存储。退出后清理本次身份、授权和临时空间。受限命令不能访问网络。\n清理会移除此数据目录的隔离配置、残留授权和对应恢复组件；有任务运行或恢复未完成时拒绝卸载。不会自动改为完整权限。`,
-    `Active restricted tasks: ${status.activeSessions}.\nSetup or a recovery component update requests Windows permission. The component removes remaining permissions after an unexpected exit. Cancelling leaves setup incomplete. Daily commands still run as the standard user, with private configuration in this Zeus data directory. Each run creates a temporary isolation identity, grants access to authorized directories, and provides a separate scratch directory and private AppContainer storage. Its identity, grants, and temporary storage are removed after exit. Restricted commands cannot access the network.\nCleanup removes the configuration, remaining grants, and recovery component for this data directory. Removal is refused while tasks are running or recovery is incomplete. Full access is never enabled as a fallback.`,
+    `当前运行中的受限任务：${status.activeSessions}。\n初始化或更新权限恢复组件需要 Windows 授权，用于异常退出后的授权清理；取消授权会保持未配置。日常命令仍以普通用户运行，并在当前 Astra 数据目录保存私有配置。每次执行创建临时隔离身份，授予已授权目录权限，并提供独立的临时工作目录和 AppContainer 私有存储。退出后清理本次身份、授权和临时空间。受限命令不能访问网络。\n清理会移除此数据目录的隔离配置、残留授权和对应恢复组件；有任务运行或恢复未完成时拒绝卸载。不会自动改为完整权限。`,
+    `Active restricted tasks: ${status.activeSessions}.\nSetup or a recovery component update requests Windows permission. The component removes remaining permissions after an unexpected exit. Cancelling leaves setup incomplete. Daily commands still run as the standard user, with private configuration in this Astra data directory. Each run creates a temporary isolation identity, grants access to authorized directories, and provides a separate scratch directory and private AppContainer storage. Its identity, grants, and temporary storage are removed after exit. Restricted commands cannot access the network.\nCleanup removes the configuration, remaining grants, and recovery component for this data directory. Removal is refused while tasks are running or recovery is incomplete. Full access is never enabled as a fallback.`,
   );
   const answer = await dialog.showMessageBox({
     type: 'info',
@@ -1668,7 +1671,7 @@ async function manageWindowsSandboxFromMenu(): Promise<void> {
 async function openLogsDirectoryFromMenu(): Promise<void> {
   await openLocalLogDirectory({
     // 与设置页和 Core 使用同一个数据布局，不再拼接旧的数据库日志路径。
-    fallbackLogsPath: dataRootPreparationError === undefined ? activeZeusDataLayout().localLogs : app.getPath('logs'),
+    fallbackLogsPath: dataRootPreparationError === undefined ? activeAstraDataLayout().localLogs : app.getPath('logs'),
     ensureDirectory: async (path, options) => {
       await mkdir(path, options);
     },
@@ -1691,7 +1694,7 @@ async function revealProjectPathInFinder(value: unknown): Promise<{ revealed: tr
 }
 
 function conversationResourceOpenServices(requestingWindow: BrowserWindow) {
-  if (!localServerRuntime) throw new Error('Zeus local server is not ready.');
+  if (!localServerRuntime) throw new Error('Astra local server is not ready.');
   return {
     config: localServerRuntime.config,
     fetchJson: async (url: string, init: { headers: Record<string, string> }) => {
@@ -1700,7 +1703,7 @@ function conversationResourceOpenServices(requestingWindow: BrowserWindow) {
       if (!response.ok) {
         const record = payload && typeof payload === 'object' && !Array.isArray(payload) ? (payload as Record<string, unknown>) : {};
         throw Object.assign(new Error(typeof record.message === 'string' ? record.message : `Local resource authority failed with HTTP ${response.status}.`), {
-          code: typeof record.error === 'string' ? record.error : 'ZEUS_CONVERSATION_RESOURCE_AUTHORITY_FAILED',
+          code: typeof record.error === 'string' ? record.error : 'ASTRA_CONVERSATION_RESOURCE_AUTHORITY_FAILED',
         });
       }
       return payload;
@@ -1720,13 +1723,13 @@ function conversationResourceOpenServices(requestingWindow: BrowserWindow) {
     /** 只读取宿主已确认的本机应用图标，失败时由菜单展示通用图标。 */
     getApplicationIcon,
     openBrowser: async (input: { conversationId: string; url: string }) => {
-      if (!browserHost) throw new Error('Zeus BrowserHost is not ready.');
+      if (!browserHost) throw new Error('Astra BrowserHost is not ready.');
       return browserHost.openConversationResource(requestingWindow, input);
     },
     executeFile: launchConversationApplication,
     applicationHome: app.getPath('home'),
     getSettings: () => {
-      if (!browserHost) throw new Error('Zeus BrowserHost is not ready.');
+      if (!browserHost) throw new Error('Astra BrowserHost is not ready.');
       return browserHost.getSettings();
     },
   };
@@ -1753,7 +1756,7 @@ async function loadProjectRootForSourceWorkspace(projectId: string): Promise<str
 }
 
 async function loadProjectIdentity(projectId: string): Promise<ProjectGitProjectIdentity> {
-  if (!localServerRuntime) throw new Error('Zeus local server is not ready.');
+  if (!localServerRuntime) throw new Error('Astra local server is not ready.');
   const config = await localServerRuntime.refreshConfig();
   const response = await fetch(`${config.baseUrl}/api/projects/${encodeURIComponent(projectId)}`, {
     headers: { authorization: `Bearer ${config.apiToken}` },
@@ -1761,7 +1764,7 @@ async function loadProjectIdentity(projectId: string): Promise<ProjectGitProject
   const payload = (await response.json().catch(() => ({}))) as Record<string, unknown>;
   if (!response.ok) {
     throw Object.assign(new Error(typeof payload.message === 'string' ? payload.message : '项目不存在。'), {
-      code: typeof payload.error === 'string' ? payload.error : 'ZEUS_PROJECT_NOT_FOUND',
+      code: typeof payload.error === 'string' ? payload.error : 'ASTRA_PROJECT_NOT_FOUND',
     });
   }
   if (payload.id !== projectId || typeof payload.name !== 'string' || !payload.name.trim() || typeof payload.localPath !== 'string' || !payload.localPath.trim()) throw new Error('项目身份或项目目录不可用。');
@@ -1770,7 +1773,7 @@ async function loadProjectIdentity(projectId: string): Promise<ProjectGitProject
 
 async function loadZentaoExtractServices(command: MainCommandExecutionContext): Promise<ZentaoExtractServices | undefined> {
   if (!localServerRuntime) return undefined;
-  const secretStore = createPlatformSecretStore({ service: activeDesktopKeychainService(), dataRootPath: activeZeusDataLayout().root });
+  const secretStore = createPlatformSecretStore({ service: activeDesktopKeychainService(), dataRootPath: activeAstraDataLayout().root });
   return {
     loadInstances: async () => {
       if (!localServerRuntime) return [];
@@ -1848,102 +1851,102 @@ function sanitizeRendererRuntimeLogDetail(message: unknown): string {
 
 function setupIpc(): void {
   registerSystemWindowIpc();
-  registerConversationAudio(nativeDesktopHelperPath('ZeusConversationAudio'), (event) => {
-    /** Only the main frame of a conversation-capable Zeus window may request the tap. */
+  registerConversationAudio(nativeDesktopHelperPath('AstraConversationAudio'), (event) => {
+    /** Only the main frame of a conversation-capable Astra window may request the tap. */
     const window = BrowserWindow.fromWebContents(event.sender);
     return Boolean(window && windows.has(window) && event.senderFrame === event.sender.mainFrame && !readOnlyValidationDescriptor);
   });
-  ipcMain.handle('zeus:conversation-store-migration:get-status', () => {
+  ipcMain.handle('astra:conversation-store-migration:get-status', () => {
     if (dataRootPreparationError !== undefined) return null;
-    return readUnifiedConversationStoreMigrationStatus(activeZeusDataLayout());
+    return readUnifiedConversationStoreMigrationStatus(activeAstraDataLayout());
   });
-  ipcMain.handle('zeus:conversation-store-migration:retry', async (_event, request: MainCommandRequest) => {
+  ipcMain.handle('astra:conversation-store-migration:retry', async (_event, request: MainCommandRequest) => {
     const status = await activeMainCommandLedger().execute(request, 'desktop.conversation_store_migration.retry', async (_body, command) => {
       const { prepareDesktopConversationStoreMigration } = await import('./localServerRuntime.js');
       await command.markWriteStarted();
-      return prepareDesktopConversationStoreMigration(activeZeusDataLayout().root, zeusDataRootHostIdentity(activeDataRootIdentity()), activeZeusDataLayout());
+      return prepareDesktopConversationStoreMigration(activeAstraDataLayout().root, astraDataRootHostIdentity(activeDataRootIdentity()), activeAstraDataLayout());
     });
     if (status.phase === 'completed' || status.phase === 'not_required') {
       requestFullAppRestart();
     }
     return status;
   });
-  ipcMain.handle('zeus:conversation-store-migration:open-diagnostics', async () => {
-    const status = readUnifiedConversationStoreMigrationStatus(activeZeusDataLayout());
+  ipcMain.handle('astra:conversation-store-migration:open-diagnostics', async () => {
+    const status = readUnifiedConversationStoreMigrationStatus(activeAstraDataLayout());
     if (!status) throw new Error('统一会话迁移诊断尚不存在。');
     return shell.showItemInFolder(status.diagnosticPath);
   });
-  ipcMain.handle('zeus:conversation-store-migration:exit', () => app.quit());
-  ipcMain.handle('zeus:execution-host-maintenance:get-status', async () => {
+  ipcMain.handle('astra:conversation-store-migration:exit', () => app.quit());
+  ipcMain.handle('astra:execution-host-maintenance:get-status', async () => {
     if (dataRootPreparationError !== undefined) return null;
     await rendererStartupDisposition;
     return executionHostMaintenance;
   });
-  ipcMain.handle('zeus:execution-host-maintenance:retry', (event) => {
+  ipcMain.handle('astra:execution-host-maintenance:retry', (event) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
-    if (!requestingWindow || requestingWindow.isDestroyed() || !isTrustedZeusRendererWindow(requestingWindow) || !executionHostMaintenance) {
+    if (!requestingWindow || requestingWindow.isDestroyed() || !isTrustedAstraRendererWindow(requestingWindow) || !executionHostMaintenance) {
       throw new Error('执行宿主维护重试来自不受信任窗口或当前不在维护模式。');
     }
     requestFullAppRestart();
   });
-  ipcMain.handle('zeus:execution-host-maintenance:exit', (event) => {
+  ipcMain.handle('astra:execution-host-maintenance:exit', (event) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
-    if (!requestingWindow || requestingWindow.isDestroyed() || !isTrustedZeusRendererWindow(requestingWindow) || !executionHostMaintenance) {
+    if (!requestingWindow || requestingWindow.isDestroyed() || !isTrustedAstraRendererWindow(requestingWindow) || !executionHostMaintenance) {
       throw new Error('执行宿主维护退出来自不受信任窗口或当前不在维护模式。');
     }
     app.quit();
   });
-  ipcMain.handle('zeus:startup-failure:restart', (event) => {
+  ipcMain.handle('astra:startup-failure:restart', (event) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
-    if (!requestingWindow || requestingWindow.isDestroyed() || !isTrustedZeusRendererWindow(requestingWindow)) {
+    if (!requestingWindow || requestingWindow.isDestroyed() || !isTrustedAstraRendererWindow(requestingWindow)) {
       throw new Error('启动恢复请求来自不受信任窗口。');
     }
     requestFullAppRestart();
   });
-  ipcMain.handle('zeus:startup-failure:exit', (event) => {
+  ipcMain.handle('astra:startup-failure:exit', (event) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
-    if (!requestingWindow || requestingWindow.isDestroyed() || !isTrustedZeusRendererWindow(requestingWindow)) {
+    if (!requestingWindow || requestingWindow.isDestroyed() || !isTrustedAstraRendererWindow(requestingWindow)) {
       throw new Error('启动失败退出请求来自不受信任窗口。');
     }
     app.quit();
   });
   /** 启动失败页走独立监控，Core 未启动时也能打开已保存现场。 */
-  ipcMain.handle('zeus:startup-failure:report', (event, detail: unknown) => {
+  ipcMain.handle('astra:startup-failure:report', (event, detail: unknown) => {
     const owner = BrowserWindow.fromWebContents(event.sender);
-    if (!owner || !isTrustedZeusRendererWindow(owner) || event.senderFrame !== event.sender.mainFrame || readOnlyValidationDescriptor) throw new Error('Fault reporting is unavailable in this window.');
+    if (!owner || !isTrustedAstraRendererWindow(owner) || event.senderFrame !== event.sender.mainFrame || readOnlyValidationDescriptor) throw new Error('Fault reporting is unavailable in this window.');
     if (!desktopFaultMonitor) throw new Error(nativeText('本机故障监控不可用。', 'Local fault monitoring is unavailable.'));
     desktopFaultMonitor.openStartupReport(owner, typeof detail === 'string' ? sanitizeRendererRuntimeLogDetail(detail) : '');
   });
-  ipcMain.handle('zeus:startup-settings:get', async () => {
+  ipcMain.handle('astra:startup-settings:get', async () => {
     const runtime = localServerRuntime ?? (await rendererRuntimeReady);
     return loadStartupSettings(runtime.config);
   });
-  ipcMain.handle('zeus:get-local-server-config', async () => {
+  ipcMain.handle('astra:get-local-server-config', async () => {
     const runtime = localServerRuntime ?? (await rendererRuntimeReady);
     return runtime.refreshConfig();
   });
-  ipcMain.handle('zeus:session-view-cache:load', async (event, identity: unknown) => {
+  ipcMain.handle('astra:session-view-cache:load', async (event, identity: unknown) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
-    if (!requestingWindow || requestingWindow.isDestroyed() || !isTrustedZeusRendererWindow(requestingWindow) || readOnlyValidationDescriptor || dataRootPreparationError !== undefined) return null;
+    if (!requestingWindow || requestingWindow.isDestroyed() || !isTrustedAstraRendererWindow(requestingWindow) || readOnlyValidationDescriptor || dataRootPreparationError !== undefined) return null;
     const startedAt = performance.now();
-    const cache = await readSessionViewCache(join(activeZeusDataLayout().electronUserData, 'session-view-cache'), identity);
+    const cache = await readSessionViewCache(join(activeAstraDataLayout().electronUserData, 'session-view-cache'), identity);
     traceApplicationStartup(cache ? 'session_view_cache_loaded' : 'session_view_cache_missed');
-    if (process.env.ZEUS_STARTUP_TIMING === '1') console.info(`[Zeus startup span] session_cache ${Math.round(performance.now() - startedAt)}ms`);
+    if (process.env.ASTRA_STARTUP_TIMING === '1') console.info(`[Astra startup span] session_cache ${Math.round(performance.now() - startedAt)}ms`);
     return cache;
   });
-  ipcMain.on('zeus:session-view-cache:persist', (event, value: unknown) => {
+  ipcMain.on('astra:session-view-cache:persist', (event, value: unknown) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
-    if (!requestingWindow || requestingWindow.isDestroyed() || !isTrustedZeusRendererWindow(requestingWindow) || readOnlyValidationDescriptor || dataRootPreparationError !== undefined) return;
-    void writeSessionViewCache(join(activeZeusDataLayout().electronUserData, 'session-view-cache'), value);
+    if (!requestingWindow || requestingWindow.isDestroyed() || !isTrustedAstraRendererWindow(requestingWindow) || readOnlyValidationDescriptor || dataRootPreparationError !== undefined) return;
+    void writeSessionViewCache(join(activeAstraDataLayout().electronUserData, 'session-view-cache'), value);
   });
-  ipcMain.handle('zeus:storage-recovery:preflight-and-restart', async (event, request: MainCommandRequest) => {
+  ipcMain.handle('astra:storage-recovery:preflight-and-restart', async (event, request: MainCommandRequest) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
-    if (!requestingWindow || requestingWindow.isDestroyed() || !isTrustedZeusRendererWindow(requestingWindow)) {
-      throw new Error('存储恢复请求来自不受信任的 Zeus 窗口。');
+    if (!requestingWindow || requestingWindow.isDestroyed() || !isTrustedAstraRendererWindow(requestingWindow)) {
+      throw new Error('存储恢复请求来自不受信任的 Astra 窗口。');
     }
     try {
       return await activeMainCommandLedger().execute(request, 'desktop.storage_recovery.preflight_restart', async (_body, command) => {
-        if (storageRecoveryRestart.isRequested()) throw new Error('Zeus Core 恢复重启已经安排。');
+        if (storageRecoveryRestart.isRequested()) throw new Error('Astra Core 恢复重启已经安排。');
         const runtime = localServerRuntime ?? (await rendererRuntimeReady);
         const config = await runtime.refreshConfig();
         await command.markWriteStarted();
@@ -1984,7 +1987,7 @@ function setupIpc(): void {
           payload.faultId.length > 0 &&
           typeof payload.checkedAt === 'string';
         if (!eligible) {
-          throw new Error('存储恢复预检未全部通过；Zeus 将继续保持只读，不会退出或重启 Core。');
+          throw new Error('存储恢复预检未全部通过；Astra 将继续保持只读，不会退出或重启 Core。');
         }
         storageRecoveryRestart.request();
         return {
@@ -2015,7 +2018,7 @@ function setupIpc(): void {
       });
     }
   });
-  ipcMain.handle('zeus:task-git-delivery:open', async (event, input: unknown) => {
+  ipcMain.handle('astra:task-git-delivery:open', async (event, input: unknown) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow) || event.senderFrame !== event.sender.mainFrame) throw new Error('代码交付窗口请求来自不受信任的主窗口。');
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TypeError('代码交付窗口请求无效。');
@@ -2076,7 +2079,7 @@ function setupIpc(): void {
     return open(typeof candidate.workspaceId === 'string' ? { taskId: candidate.taskId } : await resolveTaskGitDeliveryTarget(candidate.taskId));
   });
   /** 受信任页面只上报实际绘制帧，毫秒值写入现有诊断日志。 */
-  ipcMain.on('zeus:task-git-delivery:frame', (event, input: { kind?: unknown; durationMs?: unknown; reduceMotion?: unknown }) => {
+  ipcMain.on('astra:task-git-delivery:frame', (event, input: { kind?: unknown; durationMs?: unknown; reduceMotion?: unknown }) => {
     const window = BrowserWindow.fromWebContents(event.sender);
     if (!window || window.isDestroyed() || event.senderFrame !== event.sender.mainFrame || (!windows.has(window) && !taskGitDeliveryTargetByWindowId.has(window.id) && !projectGitDiffWindows.has(window)) || !input) return;
     if (input.kind === 'surface' || input.kind === 'window') {
@@ -2092,7 +2095,7 @@ function setupIpc(): void {
     }
   });
   /** 仅主窗口或当前任务的交付窗口可以打开任务文件差异。 */
-  ipcMain.handle('zeus:task-git-diff:open', async (event, input: unknown) => {
+  ipcMain.handle('astra:task-git-diff:open', async (event, input: unknown) => {
     /** 校验来源主框架，防止子框架借用窗口权限。 */
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || event.senderFrame !== event.sender.mainFrame) throw new Error('任务差异请求来自不受信任的窗口。');
@@ -2106,7 +2109,7 @@ function setupIpc(): void {
     if (!windows.has(requestingWindow) && taskGitDeliveryTargetByWindowId.get(requestingWindow.id)?.taskId !== candidate.taskId) throw new Error('任务差异请求与交付窗口任务不符。');
     return openProjectGitDiffWindow(requestingWindow, { kind: 'task-git', taskId: candidate.taskId as string, workspaceId: candidate.workspaceId as string, path: candidate.path as string, scope: candidate.scope });
   });
-  ipcMain.handle('zeus:project-git-diff:open', async (event, input: unknown) => {
+  ipcMain.handle('astra:project-git-diff:open', async (event, input: unknown) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || event.senderFrame !== event.sender.mainFrame) throw new Error('仓库差异窗口请求来自不受信任的窗口。');
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TypeError('仓库差异窗口请求无效。');
@@ -2149,7 +2152,7 @@ function setupIpc(): void {
       snapshot,
     );
   });
-  ipcMain.handle('zeus:project-git-diff:load-snapshot', (event) => {
+  ipcMain.handle('astra:project-git-diff:load-snapshot', (event) => {
     /** 快照只能由所属系统窗口的主框架读取，调用方不能指定其他窗口。 */
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || event.senderFrame !== event.sender.mainFrame) throw new Error('差异快照请求来自不受信任窗口。');
@@ -2158,16 +2161,16 @@ function setupIpc(): void {
     if (!snapshot) throw new Error('当前窗口没有差异快照。');
     return snapshot;
   });
-  ipcMain.handle('zeus:project-git:load-workbench', (event, projectId: unknown, includePatches: unknown = true) => {
+  ipcMain.handle('astra:project-git:load-workbench', (event, projectId: unknown, includePatches: unknown = true) => {
     if (typeof projectId !== 'string' || typeof includePatches !== 'boolean') throw new TypeError('项目 Git 工作台请求缺少项目身份或读取范围无效。');
     return requireProjectGitWorkbench(event, false, projectId).loadWorkbench(projectId, includePatches);
   });
   /** 分支查询沿用项目 Git 的可信窗口与项目归属校验。 */
-  ipcMain.handle('zeus:project-git:load-branches', (event, projectId: unknown, includeReferences: unknown) => {
+  ipcMain.handle('astra:project-git:load-branches', (event, projectId: unknown, includeReferences: unknown) => {
     if (typeof projectId !== 'string' || typeof includeReferences !== 'boolean') throw new TypeError('项目 Git 分支请求缺少项目身份或读取范围无效。');
     return requireProjectGitWorkbench(event, false, projectId).loadBranches(projectId, includeReferences);
   });
-  ipcMain.handle('zeus:project-git:load-history', (event, input: unknown) => {
+  ipcMain.handle('astra:project-git:load-history', (event, input: unknown) => {
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TypeError('历史请求无效。');
     const candidate = input as Record<string, unknown>;
     if (typeof candidate.projectId !== 'string' || typeof candidate.repositoryId !== 'string' || typeof candidate.offset !== 'number' || (candidate.ref !== undefined && typeof candidate.ref !== 'string'))
@@ -2175,21 +2178,21 @@ function setupIpc(): void {
     return requireProjectGitWorkbench(event, false, candidate.projectId).loadHistory(candidate.projectId, candidate.repositoryId, candidate.offset, candidate.ref as string | undefined, candidate.filters);
   });
   /** Log 的路径树、提交详情辅助数据和 Shelf 使用同一项目读权限。 */
-  ipcMain.handle('zeus:project-git:load-log-info', (event, input: unknown) => {
+  ipcMain.handle('astra:project-git:load-log-info', (event, input: unknown) => {
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TypeError('Invalid Git Log request.');
     const { projectId, repositoryId, query } = input as Record<string, unknown>;
     if (typeof projectId !== 'string' || typeof repositoryId !== 'string') throw new TypeError('Select a project repository.');
     return requireProjectGitWorkbench(event, false, projectId).loadLogInfo(projectId, repositoryId, query);
   });
   /** 双向比较沿用历史读权限，并由仓库服务校验分支与筛选范围。 */
-  ipcMain.handle('zeus:project-git:load-branch-comparison', (event, input: unknown) => {
+  ipcMain.handle('astra:project-git:load-branch-comparison', (event, input: unknown) => {
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TypeError('Invalid branch comparison request.');
     const { projectId, repositoryId, query } = input as Record<string, unknown>;
     if (typeof projectId !== 'string' || typeof repositoryId !== 'string') throw new TypeError('Select a project repository to compare.');
     return requireProjectGitWorkbench(event, false, projectId).loadBranchComparison(projectId, repositoryId, query);
   });
   /** 操作历史属于只读入口，仍要求可信主框架和项目身份。 */
-  ipcMain.handle('zeus:project-git:load-operations', (event, input: unknown) => {
+  ipcMain.handle('astra:project-git:load-operations', (event, input: unknown) => {
     /** 与现有工作台读取共用发送者验证。 */
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TypeError('操作历史请求无效。');
     /** Renderer 只允许指定项目和服务端签发的分页位置。 */
@@ -2197,14 +2200,14 @@ function setupIpc(): void {
     if (typeof candidate.projectId !== 'string' || (candidate.cursor !== undefined && typeof candidate.cursor !== 'string')) throw new TypeError('操作历史请求参数无效。');
     return requireProjectGitWorkbench(event, false, candidate.projectId).loadOperations(candidate.projectId, candidate.cursor as string | undefined, activeMainCommandLedger());
   });
-  ipcMain.handle('zeus:project-git:load-commit', (event, input: unknown) => {
+  ipcMain.handle('astra:project-git:load-commit', (event, input: unknown) => {
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TypeError('项目 Git 提交请求无效。');
     const candidate = input as Record<string, unknown>;
     if (typeof candidate.projectId !== 'string' || typeof candidate.repositoryId !== 'string' || typeof candidate.commitHash !== 'string') throw new TypeError('项目 Git 提交请求身份无效。');
     return requireProjectGitWorkbench(event, false, candidate.projectId).loadCommit(candidate.projectId, candidate.repositoryId, candidate.commitHash);
   });
   /** 推送预览只允许受信窗口读取，并在 IPC 边界拒绝畸形输入。 */
-  ipcMain.handle('zeus:project-git:load-push-preview', (event, input: unknown) => {
+  ipcMain.handle('astra:project-git:load-push-preview', (event, input: unknown) => {
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TypeError('推送预览请求无效。');
     /** 项目和仓库身份必须由已有解析器核对。 */
     const candidate = input as Record<string, unknown>;
@@ -2228,7 +2231,7 @@ function setupIpc(): void {
       offset: selection.offset as number | undefined,
     });
   });
-  ipcMain.handle('zeus:project-git:load-comparison', (event, input: unknown) => {
+  ipcMain.handle('astra:project-git:load-comparison', (event, input: unknown) => {
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TypeError('项目 Git 比较请求无效。');
     const candidate = input as Record<string, unknown>;
     if (
@@ -2249,14 +2252,14 @@ function setupIpc(): void {
       candidate.summaryOnly as boolean | undefined,
     );
   });
-  ipcMain.handle('zeus:project-git:cancel-action', (event, repositoryId: unknown) => {
+  ipcMain.handle('astra:project-git:cancel-action', (event, repositoryId: unknown) => {
     requireProjectGitWorkbench(event, true);
     if (typeof repositoryId !== 'string') throw new TypeError('仓库身份无效。');
     const controller = projectGitOperations.get(event.sender.id)?.get(repositoryId);
     controller?.abort();
     return { cancelled: Boolean(controller) };
   });
-  ipcMain.handle('zeus:project-git:execute-action', (event, request: MainCommandRequest) => {
+  ipcMain.handle('astra:project-git:execute-action', (event, request: MainCommandRequest) => {
     const workbench = requireProjectGitWorkbench(event, true);
     return activeMainCommandLedger().execute(request, 'desktop.project_git.execute_action', async (input, command) => {
       if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TypeError('项目 Git 动作请求无效。');
@@ -2330,7 +2333,7 @@ function setupIpc(): void {
     });
   });
   /** 隐藏窗口保留接纳请求，接纳成功后允许关闭，失败时恢复原窗口。 */
-  ipcMain.handle('zeus:task-git-delivery:submission-state', (event, state: unknown) => {
+  ipcMain.handle('astra:task-git-delivery:submission-state', (event, state: unknown) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     /** 只允许创建时绑定的交付窗口改变自身可见性。 */
     const target = requestingWindow ? taskGitDeliveryTargetByWindowId.get(requestingWindow.id) : undefined;
@@ -2344,7 +2347,7 @@ function setupIpc(): void {
     } else if (taskGitDeliverySubmissions.delete(requestingWindow.id)) revealTaskGitDeliveryWindow(requestingWindow);
     return { state };
   });
-  ipcMain.handle('zeus:task-git-delivery:close', (event) => {
+  ipcMain.handle('astra:task-git-delivery:close', (event) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     /** 关闭操作使用创建时范围，所有交付窗口采用同一行为。 */
     const target = requestingWindow ? taskGitDeliveryTargetByWindowId.get(requestingWindow.id) : undefined;
@@ -2352,27 +2355,27 @@ function setupIpc(): void {
     requestingWindow.close();
     return { ...target, closed: true };
   });
-  ipcMain.handle('zeus:task-git-delivery:get-current-context', (event) => {
+  ipcMain.handle('astra:task-git-delivery:get-current-context', (event) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !taskGitDeliveryTargetByWindowId.has(requestingWindow.id) || event.senderFrame !== event.sender.mainFrame) throw new Error('当前会话上下文请求来自不受信任的代码交付窗口。');
     return taskGitDeliveryWindowContext(requestingWindow);
   });
-  ipcMain.on('zeus:task-git-delivery:current-context-changed', (event, value: unknown) => {
+  ipcMain.on('astra:task-git-delivery:current-context-changed', (event, value: unknown) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     const context = normalizeTaskGitDeliveryContext(value);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow) || !context) return;
     mainWindowTaskGitContexts.set(requestingWindow.id, context);
     if (requestingWindow.isFocused() || requestingWindow === mainWindow) broadcastTaskGitDeliveryCurrentContext(context);
   });
-  ipcMain.on('zeus:task-git-delivery:changed', (event, taskId: unknown) => {
+  ipcMain.on('astra:task-git-delivery:changed', (event, taskId: unknown) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     const ownedTaskId = requestingWindow ? taskGitDeliveryTargetByWindowId.get(requestingWindow.id)?.taskId : undefined;
     if (!ownedTaskId || taskId !== ownedTaskId) return;
     for (const window of windows) {
-      if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('zeus:task-git-delivery:changed', ownedTaskId);
+      if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('astra:task-git-delivery:changed', ownedTaskId);
     }
   });
-  ipcMain.handle('zeus:task-git-delivery:open-conversation', async (event, input: unknown) => {
+  ipcMain.handle('astra:task-git-delivery:open-conversation', async (event, input: unknown) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     /** 只能从实际交付窗口打开同一任务或项目的冲突会话。 */
     const owned = requestingWindow ? taskGitDeliveryTargetByWindowId.get(requestingWindow.id) : undefined;
@@ -2381,19 +2384,19 @@ function setupIpc(): void {
     if (typeof candidate.conversationId !== 'string' || !candidate.conversationId.trim() || (owned.taskId !== undefined ? candidate.taskId !== owned.taskId : candidate.projectId !== owned.projectId))
       throw new TypeError('冲突处理会话身份无效。');
     await requestMainWindow();
-    if (!mainWindow || mainWindow.isDestroyed()) throw new Error('Zeus 主窗口当前不可用。');
+    if (!mainWindow || mainWindow.isDestroyed()) throw new Error('Astra 主窗口当前不可用。');
     revealMainWindow(mainWindow);
-    if (owned.taskId !== undefined) mainWindow.webContents.send('zeus:task-git-delivery:open-conversation', { taskId: owned.taskId, conversationId: candidate.conversationId });
-    else mainWindow.webContents.send('zeus:conversation-notification:open', { projectId: owned.projectId, conversationId: candidate.conversationId });
+    if (owned.taskId !== undefined) mainWindow.webContents.send('astra:task-git-delivery:open-conversation', { taskId: owned.taskId, conversationId: candidate.conversationId });
+    else mainWindow.webContents.send('astra:conversation-notification:open', { projectId: owned.projectId, conversationId: candidate.conversationId });
     return { opened: true };
   });
-  ipcMain.handle('zeus:menu-bar-usage:hide', (event) => {
+  ipcMain.handle('astra:menu-bar-usage:hide', (event) => {
     requireMenuBarUsageWindow(event);
     hideMenuBarUsageWindow();
     return { hidden: true };
   });
   // 只有自己的用量浮窗能更新托盘，限制资源类型、长度及像素尺寸。
-  ipcMain.handle('zeus:menu-bar-usage:tray', (event, input: unknown) => {
+  ipcMain.handle('astra:menu-bar-usage:tray', (event, input: unknown) => {
     requireMenuBarUsageWindow(event);
     if (process.platform !== 'darwin') return;
     if (!input || typeof input !== 'object') throw new TypeError('状态栏图像无效');
@@ -2415,7 +2418,7 @@ function setupIpc(): void {
     updateMenuBarClassicImage();
   });
   /** 只接受浮窗的内容高度，尺寸与位置都由托盘锚点和屏幕可用区域决定。 */
-  ipcMain.handle('zeus:menu-bar-usage:resize', (event, requestedHeight: unknown) => {
+  ipcMain.handle('astra:menu-bar-usage:resize', (event, requestedHeight: unknown) => {
     const window = requireMenuBarUsageWindow(event);
     if (typeof requestedHeight !== 'number' || !Number.isFinite(requestedHeight) || requestedHeight <= 0) throw new TypeError('菜单栏用量浮窗高度无效。');
     /** 隐藏窗口也可先测量内容，打开时再按点击所在的屏幕定位。 */
@@ -2427,7 +2430,7 @@ function setupIpc(): void {
     return { width, height };
   });
   /** 菜单栏窗口负责提供明细内容和屏幕锚点，主进程创建独立透明窗口。 */
-  ipcMain.handle('zeus:menu-bar-usage:cost-detail-show', async (event, input: unknown) => {
+  ipcMain.handle('astra:menu-bar-usage:cost-detail-show', async (event, input: unknown) => {
     requireMenuBarUsageWindow(event);
     const payload = normalizeMenuBarUsageCostDetailPayload(input);
     cancelMenuBarUsageCostDetailHide();
@@ -2445,59 +2448,59 @@ function setupIpc(): void {
     return { shown: true };
   });
   /** 两个费用浮层相关窗口均可延迟关闭，主进程统一处理跨窗口指针间隙。 */
-  ipcMain.handle('zeus:menu-bar-usage:cost-detail-schedule-hide', (event) => {
+  ipcMain.handle('astra:menu-bar-usage:cost-detail-schedule-hide', (event) => {
     requireMenuBarUsageCostDetailParticipant(event);
     scheduleMenuBarUsageCostDetailHide();
     return { scheduled: true };
   });
   /** 指针进入触发器或明细窗口时取消尚未执行的关闭。 */
-  ipcMain.handle('zeus:menu-bar-usage:cost-detail-cancel-hide', (event) => {
+  ipcMain.handle('astra:menu-bar-usage:cost-detail-cancel-hide', (event) => {
     requireMenuBarUsageCostDetailParticipant(event);
     cancelMenuBarUsageCostDetailHide();
     return { cancelled: true };
   });
   /** 点击取消固定、按下 Escape 或外部点击时立即关闭费用明细。 */
-  ipcMain.handle('zeus:menu-bar-usage:cost-detail-hide', (event) => {
+  ipcMain.handle('astra:menu-bar-usage:cost-detail-hide', (event) => {
     requireMenuBarUsageCostDetailParticipant(event);
     hideMenuBarUsageCostDetailWindow();
     return { hidden: true };
   });
   /** 独立费用窗口启动时读取当前内容；其他窗口不能获取该数据。 */
-  ipcMain.handle('zeus:menu-bar-usage:cost-detail-get', (event) => {
+  ipcMain.handle('astra:menu-bar-usage:cost-detail-get', (event) => {
     requireMenuBarUsageCostDetailWindow(event);
     return menuBarUsageCostDetailPayload ?? null;
   });
   /** Renderer 按真实内容请求窗口尺寸，主进程负责限制尺寸并按屏幕锚点定位。 */
-  ipcMain.handle('zeus:menu-bar-usage:cost-detail-resize', (event, requestedWidth: unknown, requestedHeight: unknown) => {
+  ipcMain.handle('astra:menu-bar-usage:cost-detail-resize', (event, requestedWidth: unknown, requestedHeight: unknown) => {
     const window = requireMenuBarUsageCostDetailWindow(event);
     return resizeMenuBarUsageCostDetailWindow(window, requestedWidth, requestedHeight);
   });
-  ipcMain.handle('zeus:menu-bar-usage:show-main', async (event) => {
+  ipcMain.handle('astra:menu-bar-usage:show-main', async (event) => {
     requireMenuBarUsageWindow(event);
     hideMenuBarUsageWindow();
     await requestMainWindow();
     return { shown: !fatalStartup };
   });
-  ipcMain.handle('zeus:menu-bar-usage:open-settings', async (event, category: unknown) => {
+  ipcMain.handle('astra:menu-bar-usage:open-settings', async (event, category: unknown) => {
     requireMenuBarUsageWindow(event);
     if (category !== 'usage' && category !== 'runtime') throw new TypeError('菜单栏用量浮窗设置目标无效。');
     await openSettingsFromMenuBarUsage(category);
     return { opened: !fatalStartup, category };
   });
-  ipcMain.handle('zeus:menu-bar-usage:quit', (event) => {
+  ipcMain.handle('astra:menu-bar-usage:quit', (event) => {
     requireMenuBarUsageWindow(event);
     hideMenuBarUsageWindow();
     app.quit();
     return { quitting: true };
   });
   /** 工作树清单来自实际 Git 登记；只允许主窗口使用项目源码入口。 */
-  ipcMain.handle('zeus:project-source:list-worktrees', async (event, projectId: unknown) => {
+  ipcMain.handle('astra:project-source:list-worktrees', async (event, projectId: unknown) => {
     requireProjectSourceWorkspace(event);
     if (typeof projectId !== 'string' || !projectId.trim()) throw new TypeError('项目身份无效。');
     return listProjectSourceWorktrees(await loadProjectIdentity(projectId));
   });
   /** 只核对本窗口已获授权的项目或工作树身份，磁盘路径取自主进程。 */
-  ipcMain.handle('zeus:project-source:missing-worktrees', async (event, projectId: unknown, sourceIds: unknown) => {
+  ipcMain.handle('astra:project-source:missing-worktrees', async (event, projectId: unknown, sourceIds: unknown) => {
     requireProjectSourceWorkspace(event);
     if (typeof projectId !== 'string' || !projectId.trim() || !Array.isArray(sourceIds) || !sourceIds.every((id) => typeof id === 'string')) throw new TypeError('源码工作树身份无效。');
     const owner = BrowserWindow.fromWebContents(event.sender);
@@ -2511,7 +2514,7 @@ function setupIpc(): void {
     return findMissingSourceRoots(roots);
   });
   /** 切换只登记目录身份，不产生文件修改或 Git checkout。 */
-  ipcMain.handle('zeus:project-source:select-worktree', async (event, input: { projectId?: unknown; worktreeId?: unknown }) => {
+  ipcMain.handle('astra:project-source:select-worktree', async (event, input: { projectId?: unknown; worktreeId?: unknown }) => {
     requireProjectSourceWorkspace(event);
     if (typeof input?.projectId !== 'string' || typeof input.worktreeId !== 'string') throw new TypeError('工作树选择无效。');
     /** 目录授权始终属于发起选择的主窗口。 */
@@ -2527,37 +2530,37 @@ function setupIpc(): void {
     if (owner.isDestroyed()) throw new Error('源码窗口已关闭。');
     return registerSourceWorkspace(owner, project, choice.localPath, '');
   });
-  ipcMain.handle('zeus:project-source:list-directory', (event, input: { projectId?: unknown; relativePath?: unknown }) => {
+  ipcMain.handle('astra:project-source:list-directory', (event, input: { projectId?: unknown; relativePath?: unknown }) => {
     const service = requireProjectSourceWorkspace(event);
     if (typeof input?.projectId !== 'string' || (input.relativePath !== undefined && typeof input.relativePath !== 'string')) throw new TypeError('项目源码目录请求无效。');
     return service.listDirectory(input.projectId, input.relativePath ?? '');
   });
-  ipcMain.handle('zeus:project-source:search', (event, input: { projectId?: unknown; query?: unknown }) => {
+  ipcMain.handle('astra:project-source:search', (event, input: { projectId?: unknown; query?: unknown }) => {
     const service = requireProjectSourceWorkspace(event);
     if (typeof input?.projectId !== 'string' || typeof input.query !== 'string') throw new TypeError('项目源码搜索请求无效。');
     return service.search(input.projectId, input.query);
   });
-  ipcMain.handle('zeus:project-source:search-content', (event, input: { projectId?: unknown; query?: unknown; contentOnly?: unknown; caseSensitive?: unknown; wholeWord?: unknown }) => {
+  ipcMain.handle('astra:project-source:search-content', (event, input: { projectId?: unknown; query?: unknown; contentOnly?: unknown; caseSensitive?: unknown; wholeWord?: unknown }) => {
     /** 搜索继续使用原窗口的项目文件访问授权。 */
     const service = requireProjectSourceWorkspace(event);
     if (typeof input?.projectId !== 'string' || typeof input.query !== 'string') throw new TypeError('项目源码内容搜索请求无效。');
     for (const option of [input.contentOnly, input.caseSensitive, input.wholeWord]) if (option !== undefined && typeof option !== 'boolean') throw new TypeError('项目源码内容搜索选项无效。');
     return service.searchContent(input.projectId, input.query, { contentOnly: input.contentOnly === true, caseSensitive: input.caseSensitive === true, wholeWord: input.wholeWord === true });
   });
-  ipcMain.handle('zeus:project-source:read-file', (event, input: { projectId?: unknown; relativePath?: unknown }) => {
+  ipcMain.handle('astra:project-source:read-file', (event, input: { projectId?: unknown; relativePath?: unknown }) => {
     const service = requireProjectSourceWorkspace(event);
     if (typeof input?.projectId !== 'string' || typeof input.relativePath !== 'string') throw new TypeError('项目源码读取请求无效。');
     return service.readFile(input.projectId, input.relativePath);
   });
   /** 源码变更标记只读取当前窗口授权的文件基线。 */
-  ipcMain.handle('zeus:project-source:git-baseline', (event, input: { projectId?: unknown; relativePath?: unknown }) => {
+  ipcMain.handle('astra:project-source:git-baseline', (event, input: { projectId?: unknown; relativePath?: unknown }) => {
     if (event.senderFrame !== event.sender.mainFrame) throw new Error('源码基线请求来自不受信框架。');
     /** 使用源码服务解析项目或窗口内的工作树身份。 */
     const service = requireProjectSourceWorkspace(event);
     if (typeof input?.projectId !== 'string' || typeof input.relativePath !== 'string') throw new TypeError('项目源码基线读取请求无效。');
     return service.readGitBaseline(input.projectId, input.relativePath);
   });
-  ipcMain.handle('zeus:project-source:prepare-preview', async (event, input: import('@zeus/shared').ProjectSourcePreviewRequest) => {
+  ipcMain.handle('astra:project-source:prepare-preview', async (event, input: import('@astra/shared').ProjectSourcePreviewRequest) => {
     requireProjectSourceWorkspace(event);
     /** 预览能力只提供给受信主框架，iframe 不能申请项目授权。 */
     const window = BrowserWindow.fromWebContents(event.sender);
@@ -2579,7 +2582,7 @@ function setupIpc(): void {
     }
     return grant;
   });
-  ipcMain.handle('zeus:project-source:release-preview', (event, ids: string[]) => {
+  ipcMain.handle('astra:project-source:release-preview', (event, ids: string[]) => {
     requireProjectSourceWorkspace(event);
     /** 释放请求不能撤销其他窗口的资源。 */
     const window = BrowserWindow.fromWebContents(event.sender);
@@ -2587,7 +2590,7 @@ function setupIpc(): void {
     fileSourceWorkspaces.get(window)?.previews.release(window.id, ids);
     projectSourcePreviews.release(window.id, ids);
   });
-  ipcMain.handle('zeus:project-source:blame', async (event, input: { projectId?: unknown; relativePath?: unknown; ref?: unknown; expectedSha256?: unknown }) => {
+  ipcMain.handle('astra:project-source:blame', async (event, input: { projectId?: unknown; relativePath?: unknown; ref?: unknown; expectedSha256?: unknown }) => {
     requireProjectSourceWorkspace(event);
     if (typeof input?.projectId !== 'string' || typeof input.relativePath !== 'string' || (input.ref !== undefined && typeof input.ref !== 'string') || (input.expectedSha256 !== undefined && typeof input.expectedSha256 !== 'string')) {
       throw new TypeError('项目源码 blame 请求无效。');
@@ -2597,13 +2600,13 @@ function setupIpc(): void {
     const projectRoot = await (fileSourceWorkspaces.get(window)?.loadRoot ?? loadProjectRootForSourceWorkspace)(input.projectId);
     return getFileBlame(projectRoot, input.relativePath, typeof input.ref === 'string' && input.ref.trim() ? input.ref : undefined, input.expectedSha256);
   });
-  ipcMain.handle('zeus:conversation-resource:blame', (event, input: ConversationResourceRequest & { expectedSha256: string }) => {
+  ipcMain.handle('astra:conversation-resource:blame', (event, input: ConversationResourceRequest & { expectedSha256: string }) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow) || event.senderFrame !== event.sender.mainFrame) throw new Error('源码归属请求来自不受信窗口。');
     if (!input || typeof input.expectedSha256 !== 'string' || !/^[a-f0-9]{64}$/u.test(input.expectedSha256)) throw new TypeError('源码版本校验参数无效。');
     return loadConversationSourceBlame(input, conversationResourceOpenServices(requestingWindow));
   });
-  ipcMain.handle('zeus:project-source:save-file', (event, request: MainCommandRequest<SaveProjectSourceFileInput>) => {
+  ipcMain.handle('astra:project-source:save-file', (event, request: MainCommandRequest<SaveProjectSourceFileInput>) => {
     const workspace = requireProjectSourceWorkspace(event);
     return activeMainCommandLedger().execute(request, 'desktop.project_source.save_file', async (input, command) => {
       if (!input || typeof input.projectId !== 'string' || typeof input.relativePath !== 'string' || typeof input.content !== 'string' || !input.expectedRevision || typeof input.expectedRevision.sha256 !== 'string') {
@@ -2612,7 +2615,7 @@ function setupIpc(): void {
       return workspace.saveFile(input, () => command.markWriteStarted());
     });
   });
-  ipcMain.handle('zeus:project-source:create-entry', async (event, request: MainCommandRequest<CreateProjectSourceEntryInput>) => {
+  ipcMain.handle('astra:project-source:create-entry', async (event, request: MainCommandRequest<CreateProjectSourceEntryInput>) => {
     const workspace = requireProjectSourceWorkspace(event);
     return activeMainCommandLedger().execute(request, 'desktop.project_source.create_entry', async (input, command) => {
       if (!input || typeof input.projectId !== 'string' || typeof input.parentRelativePath !== 'string' || typeof input.name !== 'string' || (input.kind !== 'file' && input.kind !== 'directory')) {
@@ -2623,7 +2626,7 @@ function setupIpc(): void {
       return entry;
     });
   });
-  ipcMain.handle('zeus:project-source:move-entry', async (event, request: MainCommandRequest<MoveProjectSourceEntryInput>) => {
+  ipcMain.handle('astra:project-source:move-entry', async (event, request: MainCommandRequest<MoveProjectSourceEntryInput>) => {
     const workspace = requireProjectSourceWorkspace(event);
     return activeMainCommandLedger().execute(request, 'desktop.project_source.move_entry', async (input, command) => {
       if (!input || typeof input.projectId !== 'string' || typeof input.relativePath !== 'string' || typeof input.targetParentRelativePath !== 'string' || typeof input.targetName !== 'string') {
@@ -2634,7 +2637,7 @@ function setupIpc(): void {
       return entry;
     });
   });
-  ipcMain.handle('zeus:project-source:trash-entry', async (event, request: MainCommandRequest<TrashProjectSourceEntryInput>) => {
+  ipcMain.handle('astra:project-source:trash-entry', async (event, request: MainCommandRequest<TrashProjectSourceEntryInput>) => {
     const workspace = requireProjectSourceWorkspace(event);
     return activeMainCommandLedger().execute(request, 'desktop.project_source.trash_entry', async (input, command) => {
       if (!input || typeof input.projectId !== 'string' || typeof input.relativePath !== 'string') throw new TypeError('项目源码删除请求无效。');
@@ -2643,14 +2646,14 @@ function setupIpc(): void {
       return result;
     });
   });
-  ipcMain.handle('zeus:project-source:reveal-entry', async (event, input: { projectId?: unknown; relativePath?: unknown }) => {
+  ipcMain.handle('astra:project-source:reveal-entry', async (event, input: { projectId?: unknown; relativePath?: unknown }) => {
     const service = requireProjectSourceWorkspace(event);
     if (typeof input?.projectId !== 'string' || typeof input.relativePath !== 'string') throw new TypeError('项目源码定位请求无效。');
     const path = await service.revealPath(input.projectId, input.relativePath);
     shell.showItemInFolder(path);
     return { revealed: true, relativePath: input.relativePath };
   });
-  ipcMain.handle('zeus:project-source:open-external', async (event, input: { projectId?: unknown; relativePath?: unknown }) => {
+  ipcMain.handle('astra:project-source:open-external', async (event, input: { projectId?: unknown; relativePath?: unknown }) => {
     const service = requireProjectSourceWorkspace(event);
     if (typeof input?.projectId !== 'string' || typeof input.relativePath !== 'string') throw new TypeError('项目源码外部打开请求无效。');
     const path = await service.revealPath(input.projectId, input.relativePath);
@@ -2658,34 +2661,34 @@ function setupIpc(): void {
     if (error) throw new Error(error);
     return { opened: true, relativePath: input.relativePath };
   });
-  ipcMain.handle('zeus:project-source:watch', async (event, projectId: unknown) => {
+  ipcMain.handle('astra:project-source:watch', async (event, projectId: unknown) => {
     const service = requireProjectSourceWorkspace(event);
     if (typeof projectId !== 'string') throw new TypeError('项目源码监听请求无效。');
     projectSourceWatchers.get(event.sender.id)?.watcher.close();
     const watcher = await service.watch(projectId, (sourceEvent) => {
-      if (!event.sender.isDestroyed()) event.sender.send('zeus:project-source-event', sourceEvent);
+      if (!event.sender.isDestroyed()) event.sender.send('astra:project-source-event', sourceEvent);
     });
     projectSourceWatchers.set(event.sender.id, { projectId, watcher });
     return { watching: true, projectId };
   });
-  ipcMain.handle('zeus:project-source:unwatch', (event) => {
+  ipcMain.handle('astra:project-source:unwatch', (event) => {
     requireProjectSourceWorkspace(event);
     projectSourceWatchers.get(event.sender.id)?.watcher.close();
     projectSourceWatchers.delete(event.sender.id);
     return { watching: false };
   });
-  ipcMain.on('zeus:renderer-bootstrap-failed', (event, message: unknown) => {
+  ipcMain.on('astra:renderer-bootstrap-failed', (event, message: unknown) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
-    if (!requestingWindow || requestingWindow.isDestroyed() || !isTrustedZeusRendererWindow(requestingWindow) || event.senderFrame !== event.sender.mainFrame) return;
+    if (!requestingWindow || requestingWindow.isDestroyed() || !isTrustedAstraRendererWindow(requestingWindow) || event.senderFrame !== event.sender.mainFrame) return;
     const detail = typeof message === 'string' && message.trim() ? message.trim().slice(0, 500) : 'Renderer bootstrap failed without detail';
     rendererBootstrapMonitor.fail(requestingWindow, new Error(`Renderer bootstrap failed: ${detail}`));
   });
-  ipcMain.on('zeus:renderer-startup-span', (event, input: { stage?: unknown; durationMs?: unknown }) => {
+  ipcMain.on('astra:renderer-startup-span', (event, input: { stage?: unknown; durationMs?: unknown }) => {
     const window = BrowserWindow.fromWebContents(event.sender);
     if (
       !window ||
       !windows.has(window) ||
-      process.env.ZEUS_STARTUP_TIMING !== '1' ||
+      process.env.ASTRA_STARTUP_TIMING !== '1' ||
       !input ||
       !['app_module', 'home_query', 'task_page', 'session_cache'].includes(String(input.stage)) ||
       typeof input.durationMs !== 'number' ||
@@ -2693,32 +2696,32 @@ function setupIpc(): void {
       input.durationMs < 0
     )
       return;
-    console.info(`[Zeus startup span] ${input.stage} ${Math.round(input.durationMs)}ms`);
+    console.info(`[Astra startup span] ${input.stage} ${Math.round(input.durationMs)}ms`);
   });
-  ipcMain.on('zeus:renderer-home-interactive', (event) => {
+  ipcMain.on('astra:renderer-home-interactive', (event) => {
     const window = BrowserWindow.fromWebContents(event.sender);
     if (window && windows.has(window)) traceApplicationStartup('renderer_home_interactive');
   });
-  ipcMain.on('zeus:renderer-bootstrap-ready', (event) => {
+  ipcMain.on('astra:renderer-bootstrap-ready', (event) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
-    if (!requestingWindow || requestingWindow.isDestroyed() || !isTrustedZeusRendererWindow(requestingWindow) || event.senderFrame !== event.sender.mainFrame) return;
+    if (!requestingWindow || requestingWindow.isDestroyed() || !isTrustedAstraRendererWindow(requestingWindow) || event.senderFrame !== event.sender.mainFrame) return;
     desktopFaultMonitor?.ready(requestingWindow);
     // 失败后的迟到通知与重复通知均不能确认 Windows 升级成功。
     if (!rendererBootstrapMonitor.markReady(requestingWindow)) return;
     traceApplicationStartup('renderer_bootstrap_ready');
     if (windows.has(requestingWindow) && process.platform === 'win32' && app.isPackaged && !readOnlyValidationDescriptor) {
       // 界面和后台宿主均实际就绪后才确认升级，启动失败保留未完成事务。
-      void rendererRuntimeReady.then(() => completeWindowsReleaseInstall(activeZeusDataLayout().root, desktopDisplayVersion())).catch((error: unknown) => console.error('Zeus 更新完成记录写入失败。', error));
+      void rendererRuntimeReady.then(() => completeWindowsReleaseInstall(activeAstraDataLayout().root, desktopDisplayVersion())).catch((error: unknown) => console.error('Astra 更新完成记录写入失败。', error));
     }
   });
-  ipcMain.on('zeus:renderer-runtime-failed', (event, message: unknown) => {
+  ipcMain.on('astra:renderer-runtime-failed', (event, message: unknown) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow) || !rendererBootstrapMonitor.isReady(requestingWindow)) return;
     const detail = typeof message === 'string' && message.trim() ? message.trim().slice(0, 500) : 'Renderer runtime failed without detail';
     // 界面已完成启动后，运行期错误交给 Renderer 的可恢复页处理；主进程不得把它误判为启动失败并退出整个应用。
     console.error(`Renderer runtime failed: ${detail}`);
   });
-  ipcMain.on('zeus:renderer-runtime-log', (event, message: unknown) => {
+  ipcMain.on('astra:renderer-runtime-log', (event, message: unknown) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) return;
     const detail = sanitizeRendererRuntimeLogDetail(message);
@@ -2733,7 +2736,7 @@ function setupIpc(): void {
     if (eventName === 'conversation_delivery') console.info(`Renderer delivery: ${detail}`);
     else console.error(`Renderer operation failed: ${detail}`);
     if (readOnlyValidationDescriptor || dataRootPreparationError !== undefined) return;
-    const logDirectory = activeZeusDataLayout().executionHost;
+    const logDirectory = activeAstraDataLayout().executionHost;
     void mkdir(logDirectory, { recursive: true })
       .then(() =>
         appendFile(
@@ -2747,19 +2750,19 @@ function setupIpc(): void {
           { encoding: 'utf8', mode: 0o600 },
         ),
       )
-      .catch((error) => console.error('Zeus Renderer 运行日志写入失败。', error));
+      .catch((error) => console.error('Astra Renderer 运行日志写入失败。', error));
   });
-  ipcMain.on('zeus:input-suggestion-diagnostic', (event, value: unknown) => {
+  ipcMain.on('astra:input-suggestion-diagnostic', (event, value: unknown) => {
     /** 只接收本应用拥有的窗口，不接受网页或外部窗口伪造记录。 */
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow) || readOnlyValidationDescriptor || dataRootPreparationError !== undefined) return;
     /** IPC 白名单只保留已知状态、字数和本次点击的随机身份。 */
     const entry = normalizeInputSuggestionUiDiagnostic(value);
     if (!entry) return;
-    inputSuggestionUiDiagnostics ??= createInputSuggestionDiagnosticLog({ directory: activeZeusDataLayout().localLogs, source: 'desktop', appVersion: desktopDisplayVersion() });
+    inputSuggestionUiDiagnostics ??= createInputSuggestionDiagnosticLog({ directory: activeAstraDataLayout().localLogs, source: 'desktop', appVersion: desktopDisplayVersion() });
     inputSuggestionUiDiagnostics.record({ ...entry });
   });
-  ipcMain.on('zeus:task-table-layout-dirty-changed', (event, dirty: unknown) => {
+  ipcMain.on('astra:task-table-layout-dirty-changed', (event, dirty: unknown) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) return;
     const keys = unsavedChangeKeysByWindow.get(requestingWindow.id) ?? new Set<string>();
@@ -2773,7 +2776,7 @@ function setupIpc(): void {
       taskTableLayoutDirtyWindowIds.delete(requestingWindow.id);
     }
   });
-  ipcMain.on('zeus:unsaved-change-state', (event, payload: unknown) => {
+  ipcMain.on('astra:unsaved-change-state', (event, payload: unknown) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || (!windows.has(requestingWindow) && !fileSourceWorkspaces.has(requestingWindow)) || !payload || typeof payload !== 'object') return;
     const key = typeof (payload as { key?: unknown }).key === 'string' ? (payload as { key: string }).key.trim() : '';
@@ -2789,7 +2792,7 @@ function setupIpc(): void {
       taskTableLayoutDirtyWindowIds.delete(requestingWindow.id);
     }
   });
-  ipcMain.on('zeus:sensitive-request-draft-changed', (event, payload: unknown) => {
+  ipcMain.on('astra:sensitive-request-draft-changed', (event, payload: unknown) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow) || !payload || typeof payload !== 'object') return;
     const requestId = typeof (payload as { requestId?: unknown }).requestId === 'string' ? (payload as { requestId: string }).requestId.trim() : '';
@@ -2802,13 +2805,13 @@ function setupIpc(): void {
     else sensitiveRequestDraftIdsByWindow.delete(requestingWindow.id);
   });
   // 只接收可信主窗口的终端焦点通知，避免影响其他窗口。
-  ipcMain.on('zeus:terminal-activity-changed', (event, active: unknown) => {
+  ipcMain.on('astra:terminal-activity-changed', (event, active: unknown) => {
     /** 按 Renderer 所属窗口隔离快捷键归属。 */
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow) || typeof active !== 'boolean') return;
     terminalActivityByWindow.set(requestingWindow.id, active);
   });
-  ipcMain.on('zeus:session-context-activity-changed', (event, payload: unknown) => {
+  ipcMain.on('astra:session-context-activity-changed', (event, payload: unknown) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow) || !payload || typeof payload !== 'object') return;
     const value = payload as { active?: unknown; kind?: unknown; ownerConversationId?: unknown };
@@ -2820,13 +2823,13 @@ function setupIpc(): void {
       ...(typeof value.ownerConversationId === 'string' && value.ownerConversationId.length <= 200 ? { ownerConversationId: value.ownerConversationId } : {}),
     });
   });
-  ipcMain.on('zeus:app-close-layer-activity-changed', (event, active: unknown) => {
+  ipcMain.on('astra:app-close-layer-activity-changed', (event, active: unknown) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
-    if (!requestingWindow || requestingWindow.isDestroyed() || !isTrustedZeusRendererWindow(requestingWindow) || typeof active !== 'boolean') return;
+    if (!requestingWindow || requestingWindow.isDestroyed() || !isTrustedAstraRendererWindow(requestingWindow) || typeof active !== 'boolean') return;
     if (active) appCloseLayerActivityByWindow.set(requestingWindow.id, true);
     else appCloseLayerActivityByWindow.delete(requestingWindow.id);
   });
-  ipcMain.on('zeus:task-table-layout-close-resolution', (event, resolution: unknown) => {
+  ipcMain.on('astra:task-table-layout-close-resolution', (event, resolution: unknown) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) return;
     const proceed = Boolean(resolution && typeof resolution === 'object' && (resolution as { proceed?: unknown }).proceed === true);
@@ -2849,7 +2852,7 @@ function setupIpc(): void {
     }
     if (pendingTaskTableLayoutWindowCloseIds.delete(requestingWindow.id)) requestingWindow.close();
   });
-  ipcMain.on('zeus:unsaved-changes-close-resolution', (event, resolution: unknown) => {
+  ipcMain.on('astra:unsaved-changes-close-resolution', (event, resolution: unknown) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || (!windows.has(requestingWindow) && !fileSourceWorkspaces.has(requestingWindow))) return;
     const proceed = Boolean(resolution && typeof resolution === 'object' && (resolution as { proceed?: unknown }).proceed === true);
@@ -2872,7 +2875,7 @@ function setupIpc(): void {
     }
     if (pendingTaskTableLayoutWindowCloseIds.delete(requestingWindow.id)) requestingWindow.close();
   });
-  ipcMain.handle('zeus:open-external-https-url', (event, url: unknown) => {
+  ipcMain.handle('astra:open-external-https-url', (event, url: unknown) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) return { opened: false, error: 'external_open_untrusted_sender' };
     return openExternalHttpsUrl({
@@ -2880,7 +2883,7 @@ function setupIpc(): void {
       openExternal: (url) => shell.openExternal(url),
     });
   });
-  ipcMain.handle('zeus:activate-requesting-window', (event) => {
+  ipcMain.handle('astra:activate-requesting-window', (event) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) return { activated: false, error: 'window_activation_untrusted_sender' };
     // 只允许 Renderer 激活自身所属窗口，登录完成后不能借 IPC 指定或抢占其他窗口。
@@ -2888,41 +2891,41 @@ function setupIpc(): void {
     return { activated: true };
   });
   /** 设置页与原生更新窗口共用系统网络读取清单，不把地址或代理选择交给 Renderer。 */
-  ipcMain.handle('zeus:release:check-update', async (event) => {
+  ipcMain.handle('astra:release:check-update', async (event) => {
     /** 只有本应用窗口可以发起官方清单读取。 */
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) throw new Error('Release update request came from an untrusted window.');
     if (readOnlyValidationDescriptor) throw new Error('Release update checks are unavailable in read-only validation.');
     await auxiliaryServicesReady;
     /** 本机清单覆盖仅限测试发行且显式启用，正式发行不能改写官方地址。 */
-    const allowUntrustedReleaseUpdateTest = isTestDistribution() && process.env.ZEUS_ALLOW_UNTRUSTED_UPDATE_TEST === '1';
+    const allowUntrustedReleaseUpdateTest = isTestDistribution() && process.env.ASTRA_ALLOW_UNTRUSTED_UPDATE_TEST === '1';
     return readDesktopReleaseUpdateStatus({
       currentAppVersion: desktopDisplayVersion(),
       localServerConfig: () => {
-        if (!localServerRuntime) throw new Error('Zeus local server is not ready.');
+        if (!localServerRuntime) throw new Error('Astra local server is not ready.');
         return localServerRuntime.config;
       },
       testMode: isTestDistribution(),
       allowUntrustedTestUpdate: allowUntrustedReleaseUpdateTest,
-      releaseUpdateManifestUrl: allowUntrustedReleaseUpdateTest ? process.env.ZEUS_RELEASE_UPDATE_MANIFEST_URL : undefined,
+      releaseUpdateManifestUrl: allowUntrustedReleaseUpdateTest ? process.env.ASTRA_RELEASE_UPDATE_MANIFEST_URL : undefined,
     });
   });
-  ipcMain.handle('zeus:release:download-update', async (event, request: MainCommandRequest) => {
+  ipcMain.handle('astra:release:download-update', async (event, request: MainCommandRequest) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) throw new Error('Release update request came from an untrusted window.');
     await auxiliaryServicesReady;
-    if (!releaseUpdateService) throw new Error('Zeus release update service is not ready.');
+    if (!releaseUpdateService) throw new Error('Astra release update service is not ready.');
     const service = releaseUpdateService;
     return activeMainCommandLedger().execute(request, 'desktop.release.download_update', async (_body, command) => {
       await command.markWriteStarted();
       return service.download();
     });
   });
-  ipcMain.handle('zeus:release:install-update', async (event, request: MainCommandRequest) => {
+  ipcMain.handle('astra:release:install-update', async (event, request: MainCommandRequest) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) throw new Error('Release update request came from an untrusted window.');
     await auxiliaryServicesReady;
-    if (!releaseUpdateService) throw new Error('Zeus release update service is not ready.');
+    if (!releaseUpdateService) throw new Error('Astra release update service is not ready.');
     assertUpdateCanInstall();
     const service = releaseUpdateService;
     const result = await activeMainCommandLedger().execute(request, 'desktop.release.install_update', async (_body, command) => {
@@ -2931,19 +2934,19 @@ function setupIpc(): void {
     });
     return result;
   });
-  ipcMain.handle('zeus:automatic-update-indicator:get', async (event) => {
+  ipcMain.handle('astra:automatic-update-indicator:get', async (event) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) throw new Error('Automatic update status request came from an untrusted window.');
     if (!desktopShutdown.signal.aborted) await auxiliaryServicesReady;
     if (desktopShutdown.signal.aborted) return null;
     return automaticUpdateIndicatorState ?? homebrewUpdateController?.getIndicatorState() ?? null;
   });
-  ipcMain.handle('zeus:automatic-update-indicator:open', async (event, request: MainCommandRequest) => {
+  ipcMain.handle('astra:automatic-update-indicator:open', async (event, request: MainCommandRequest) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) throw new Error('Automatic update open request came from an untrusted window.');
     return openAutomaticUpdateWindow('desktop.automatic_update.open', request).catch(showUpdateOpenFailure);
   });
-  ipcMain.handle('zeus:automatic-update-indicator:record-manual-check', async (event, request: MainCommandRequest) => {
+  ipcMain.handle('astra:automatic-update-indicator:record-manual-check', async (event, request: MainCommandRequest) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) throw new Error('Automatic update scheduling request came from an untrusted window.');
     await auxiliaryServicesReady;
@@ -2955,22 +2958,22 @@ function setupIpc(): void {
       return { recorded: true };
     });
   });
-  ipcMain.handle('zeus:conversation-resource:list-open-targets', (event, request: ConversationResourceRequest) => {
+  ipcMain.handle('astra:conversation-resource:list-open-targets', (event, request: ConversationResourceRequest) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) {
       throw new Error('Conversation resource request came from an untrusted window.');
     }
     return listConversationResourceOpenTargets(request, conversationResourceOpenServices(requestingWindow));
   });
-  ipcMain.handle('zeus:conversation-resource:open', (event, request: OpenConversationResourceRequest) => {
+  ipcMain.handle('astra:conversation-resource:open', (event, request: OpenConversationResourceRequest) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) {
       throw new Error('Conversation resource request came from an untrusted window.');
     }
     return openConversationResource(request, conversationResourceOpenServices(requestingWindow));
   });
-  /** 安装信息仅交给 Zeus 窗口的主框架。 */
-  ipcMain.handle('zeus:working-directory:list-open-targets', (event) => {
+  /** 安装信息仅交给 Astra 窗口的主框架。 */
+  ipcMain.handle('astra:working-directory:list-open-targets', (event) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow) || event.senderFrame !== event.sender.mainFrame) {
       throw new Error('Working directory request came from an untrusted window.');
@@ -2978,21 +2981,21 @@ function setupIpc(): void {
     return listWorkingDirectoryOpenTargets(conversationResourceOpenServices(requestingWindow));
   });
   /** 会话入口可以打开目录，程序路径始终由主进程解析。 */
-  ipcMain.handle('zeus:working-directory:open', (event, request: unknown) => {
+  ipcMain.handle('astra:working-directory:open', (event, request: unknown) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow) || event.senderFrame !== event.sender.mainFrame) {
       throw new Error('Working directory request came from an untrusted window.');
     }
     return openConversationWorkingDirectory(request, conversationResourceOpenServices(requestingWindow));
   });
-  ipcMain.handle('zeus:turn-change-file:open', (event, request: OpenTurnChangeFileRequest) => {
+  ipcMain.handle('astra:turn-change-file:open', (event, request: OpenTurnChangeFileRequest) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) {
       throw new Error('Turn change file request came from an untrusted window.');
     }
     return openTurnChangeFile(request, conversationResourceOpenServices(requestingWindow));
   });
-  ipcMain.handle('zeus:window-drag-start', (event, point: unknown) => {
+  ipcMain.handle('astra:window-drag-start', (event, point: unknown) => {
     const window = BrowserWindow.fromWebContents(event.sender);
     const dragPoint = normalizeDragPoint(point);
     if (!window || window.isDestroyed() || window.isFullScreen() || !dragPoint) return { dragging: false };
@@ -3007,7 +3010,7 @@ function setupIpc(): void {
     });
     return { dragging: true };
   });
-  ipcMain.handle('zeus:window-drag-move', (event, point: unknown) => {
+  ipcMain.handle('astra:window-drag-move', (event, point: unknown) => {
     const window = BrowserWindow.fromWebContents(event.sender);
     const dragPoint = normalizeDragPoint(point);
     const dragState = manualWindowDragStates.get(event.sender.id);
@@ -3017,11 +3020,11 @@ function setupIpc(): void {
     window.setPosition(nextX, nextY, false);
     return { dragging: true, x: nextX, y: nextY };
   });
-  ipcMain.handle('zeus:window-drag-end', (event) => {
+  ipcMain.handle('astra:window-drag-end', (event) => {
     manualWindowDragStates.delete(event.sender.id);
     return { dragging: false };
   });
-  ipcMain.handle('zeus:choose-project-directory', (event) => {
+  ipcMain.handle('astra:choose-project-directory', (event) => {
     /** 目录选择器归属发起操作的受信工作窗口，避免独立面板漂离应用。 */
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) {
@@ -3034,7 +3037,7 @@ function setupIpc(): void {
       }),
     );
   });
-  ipcMain.handle('zeus:reveal-project-in-finder', (event, projectPath: unknown) => {
+  ipcMain.handle('astra:reveal-project-in-finder', (event, projectPath: unknown) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) {
       throw new Error('Project reveal request came from an untrusted window.');
@@ -3042,7 +3045,7 @@ function setupIpc(): void {
     return revealProjectPathInFinder(projectPath);
   });
   // 选图会保存受管副本，选择器和落盘使用同一命令回执。
-  ipcMain.handle('zeus:choose-conversation-resources', async (event, request: MainCommandRequest) => {
+  ipcMain.handle('astra:choose-conversation-resources', async (event, request: MainCommandRequest) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow) || !conversationInputResources) {
       throw new Error('Conversation resource picker is unavailable for this window.');
@@ -3064,7 +3067,7 @@ function setupIpc(): void {
     });
   });
   // 路径图片与剪贴板二进制都经命令账本保存，结果未知时不自动重放。
-  ipcMain.handle('zeus:authorize-conversation-files', async (event, request: MainCommandRequest) => {
+  ipcMain.handle('astra:authorize-conversation-files', async (event, request: MainCommandRequest) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow) || !conversationInputResources) {
       throw new Error('Conversation file authorization is unavailable for this window.');
@@ -3083,7 +3086,7 @@ function setupIpc(): void {
       return broker.describePaths(filePaths, normalizedSource, command, null);
     });
   });
-  ipcMain.handle('zeus:materialize-conversation-resources', async (event, request: MainCommandRequest) => {
+  ipcMain.handle('astra:materialize-conversation-resources', async (event, request: MainCommandRequest) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow) || !conversationInputResources) {
       throw new Error('Conversation resource materialization is unavailable for this window.');
@@ -3096,7 +3099,7 @@ function setupIpc(): void {
       return broker.materialize(normalized, command);
     });
   });
-  ipcMain.handle('zeus:read-conversation-clipboard-resources', async (event, request: MainCommandRequest) => {
+  ipcMain.handle('astra:read-conversation-clipboard-resources', async (event, request: MainCommandRequest) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow) || !conversationInputResources) {
       throw new Error('Conversation clipboard access is unavailable for this window.');
@@ -3107,7 +3110,7 @@ function setupIpc(): void {
     });
   });
   // 回执核对独立于导入执行，调用此入口永远不会打开选择器或再次读取来源。
-  ipcMain.handle('zeus:reconcile-conversation-resources', async (event, request: MainCommandRequest) => {
+  ipcMain.handle('astra:reconcile-conversation-resources', async (event, request: MainCommandRequest) => {
     /** 仅允许原受信应用窗口检查附件命令。 */
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow) || !conversationInputResources) throw new Error('附件结果核对来自不受信任窗口。');
@@ -3124,7 +3127,7 @@ function setupIpc(): void {
     if (result === null) return { recovered: false };
     return result.ok ? { recovered: true, value: result.value } : { recovered: true, error: result.error };
   });
-  ipcMain.handle('zeus:get-conversation-resource-preview', async (event, resource: unknown) => {
+  ipcMain.handle('astra:get-conversation-resource-preview', async (event, resource: unknown) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow) || !conversationInputResources) {
       throw new Error('Conversation resource preview is unavailable for this window.');
@@ -3132,7 +3135,7 @@ function setupIpc(): void {
     const record = resource && typeof resource === 'object' && !Array.isArray(resource) ? (resource as { localPath?: string; uploadRef?: string }) : {};
     return conversationInputResources.preview(record);
   });
-  ipcMain.handle('zeus:open-conversation-input-resource', async (event, resource: unknown) => {
+  ipcMain.handle('astra:open-conversation-input-resource', async (event, resource: unknown) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow) || !conversationInputResources) {
       return { opened: false, error: 'conversation_input_resource_unavailable' };
@@ -3147,7 +3150,7 @@ function setupIpc(): void {
       return { opened: false, error: error instanceof Error ? error.message : 'open_conversation_input_resource_failed' };
     }
   });
-  ipcMain.handle('zeus:choose-task-attachments', async (event, request: MainCommandRequest) => {
+  ipcMain.handle('astra:choose-task-attachments', async (event, request: MainCommandRequest) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) throw new Error('任务附件选择来自不受信任窗口。');
     return activeMainCommandLedger().execute(request, 'desktop.task_resources.choose', async (_body, command) => {
@@ -3159,12 +3162,12 @@ function setupIpc(): void {
       if (selected.canceled) return [];
       const resources = await saveTaskResourcePaths(selected.filePaths, command.envelope.commandId);
       if (selected.filePaths.length > 0 && resources.length === 0) {
-        throw new Error('No selected task resources could be copied into Zeus storage.');
+        throw new Error('No selected task resources could be copied into Astra storage.');
       }
       return resources;
     });
   });
-  ipcMain.handle('zeus:store-task-resource-paths', (event, request: MainCommandRequest) => {
+  ipcMain.handle('astra:store-task-resource-paths', (event, request: MainCommandRequest) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) throw new Error('任务附件存储来自不受信任窗口。');
     return activeMainCommandLedger().execute(request, 'desktop.task_resources.store_paths', async (paths, command) => {
@@ -3172,7 +3175,7 @@ function setupIpc(): void {
       return saveTaskResourcePaths(Array.isArray(paths) ? paths.filter((path): path is string => typeof path === 'string') : [], command.envelope.commandId);
     });
   });
-  ipcMain.handle('zeus:materialize-task-resources', (event, request: MainCommandRequest) => {
+  ipcMain.handle('astra:materialize-task-resources', (event, request: MainCommandRequest) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) throw new Error('任务附件物化来自不受信任窗口。');
     return activeMainCommandLedger().execute(request, 'desktop.task_resources.materialize', async (resources, command) => {
@@ -3180,13 +3183,13 @@ function setupIpc(): void {
       return saveTaskAttachmentPayloads(Array.isArray(resources) ? (resources as TaskResourcePayload[]) : [], command.envelope.commandId);
     });
   });
-  ipcMain.handle('zeus:read-task-clipboard-resources', (event, keepLongText: unknown) => {
+  ipcMain.handle('astra:read-task-clipboard-resources', (event, keepLongText: unknown) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) throw new Error('任务剪贴板读取来自不受信任窗口。');
     return readTaskClipboardResourcesFromNativeClipboard(keepLongText === true);
   });
-  ipcMain.handle('zeus:read-task-clipboard-attachments', () => readTaskClipboardAttachmentsFromNativeClipboard());
-  ipcMain.handle('zeus:save-task-clipboard-attachments', async (event, request: MainCommandRequest) => {
+  ipcMain.handle('astra:read-task-clipboard-attachments', () => readTaskClipboardAttachmentsFromNativeClipboard());
+  ipcMain.handle('astra:save-task-clipboard-attachments', async (event, request: MainCommandRequest) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) throw new Error('任务剪贴板存储来自不受信任窗口。');
     return activeMainCommandLedger().execute(request, 'desktop.task_resources.save_clipboard', async (_body, command) => {
@@ -3197,16 +3200,16 @@ function setupIpc(): void {
       return [];
     });
   });
-  ipcMain.handle('zeus:write-clipboard-text', (_event, text: unknown) => {
+  ipcMain.handle('astra:write-clipboard-text', (_event, text: unknown) => {
     if (typeof text !== 'string') throw new TypeError('Clipboard text must be a string.');
     clipboard.writeText(text);
     return { written: clipboard.readText() === text };
   });
-  ipcMain.handle('zeus:read-task-clipboard-image', async () => {
+  ipcMain.handle('astra:read-task-clipboard-image', async () => {
     const [firstAttachment] = await readTaskClipboardAttachmentsFromNativeClipboard();
     return firstAttachment ?? null;
   });
-  ipcMain.handle('zeus:save-task-pasted-attachments', async (event, request: MainCommandRequest<TaskResourcePayload[]>) => {
+  ipcMain.handle('astra:save-task-pasted-attachments', async (event, request: MainCommandRequest<TaskResourcePayload[]>) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) throw new Error('任务粘贴附件存储来自不受信任窗口。');
     return activeMainCommandLedger().execute(request, 'desktop.task_resources.save_pasted', async (attachments, command) => {
@@ -3214,17 +3217,17 @@ function setupIpc(): void {
       return saveTaskAttachmentPayloads(Array.isArray(attachments) ? attachments : [], command.envelope.commandId);
     });
   });
-  ipcMain.handle('zeus:get-task-attachment-preview', (_event, path: string) => loadSavedTaskAttachmentPreview(path));
-  ipcMain.handle('zeus:open-task-attachment', (_event, path: string) => openSavedTaskAttachment(path));
+  ipcMain.handle('astra:get-task-attachment-preview', (_event, path: string) => loadSavedTaskAttachmentPreview(path));
+  ipcMain.handle('astra:open-task-attachment', (_event, path: string) => openSavedTaskAttachment(path));
   // 登录页只可由受信任务窗口打开，且与读取任务使用同一浏览器会话。
-  ipcMain.handle('zeus:third-party-task:open-login', async (event, url: unknown) => {
-    /** 当前发起登录的 Zeus 窗口。 */
+  ipcMain.handle('astra:third-party-task:open-login', async (event, url: unknown) => {
+    /** 当前发起登录的 Astra 窗口。 */
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) throw new Error('第三方登录来自不受信任窗口。');
     if (typeof url !== 'string' || !browserHost?.getSettings().enabled) return false;
     return openThirdPartyTaskLogin(requestingWindow, url);
   });
-  ipcMain.handle('zeus:third-party-task:parse-link', async (event, request: MainCommandRequest<{ url: string; requestId: string }>) => {
+  ipcMain.handle('astra:third-party-task:parse-link', async (event, request: MainCommandRequest<{ url: string; requestId: string }>) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) throw new Error('第三方任务解析来自不受信任窗口。');
     return activeMainCommandLedger().execute(request, 'desktop.task_resources.import_third_party', async (input, command) => {
@@ -3232,7 +3235,7 @@ function setupIpc(): void {
       const requestId = input && typeof input === 'object' && typeof input.requestId === 'string' && /^[a-zA-Z0-9-]{16,80}$/u.test(input.requestId) ? input.requestId : null;
       const result = url
         ? await extractThirdPartyTaskInfo(url, await loadZentaoExtractServices(command), (metadata) => {
-            if (requestId && !requestingWindow.isDestroyed()) requestingWindow.webContents.send('zeus:third-party-task:metadata', { requestId, result: metadata });
+            if (requestId && !requestingWindow.isDestroyed()) requestingWindow.webContents.send('astra:third-party-task:metadata', { requestId, result: metadata });
           })
         : { kind: 'unsupported' as const, sourceUrl: url };
       // 无附件的成功解析也要生成可重放回执；附件路径已在首次写入前标记。
@@ -3240,66 +3243,66 @@ function setupIpc(): void {
       return result;
     });
   });
-  ipcMain.handle('zeus:export-settings-snapshot', (_event, snapshot: unknown) =>
+  ipcMain.handle('astra:export-settings-snapshot', (_event, snapshot: unknown) =>
     exportSettingsSnapshotToFile({
       snapshot,
       chooseFile: () =>
         dialog.showSaveDialog({
-          title: nativeText('导出 Zeus 设置', 'Export Zeus settings'),
-          defaultPath: 'zeus-settings.json',
-          filters: [{ name: 'Zeus Settings JSON', extensions: ['json'] }],
+          title: nativeText('导出 Astra 设置', 'Export Astra settings'),
+          defaultPath: 'astra-settings.json',
+          filters: [{ name: 'Astra Settings JSON', extensions: ['json'] }],
         }),
       writeTextFile: (path, content) => writeFile(path, content, 'utf8'),
     }),
   );
-  ipcMain.handle('zeus:import-settings-snapshot', () =>
+  ipcMain.handle('astra:import-settings-snapshot', () =>
     importSettingsSnapshotFromFile({
       chooseFile: () =>
         dialog.showOpenDialog({
-          title: nativeText('导入 Zeus 设置', 'Import Zeus settings'),
+          title: nativeText('导入 Astra 设置', 'Import Astra settings'),
           properties: ['openFile'],
-          filters: [{ name: 'Zeus Settings JSON', extensions: ['json'] }],
+          filters: [{ name: 'Astra Settings JSON', extensions: ['json'] }],
         }),
       readTextFile: (path) => readFile(path, 'utf8'),
     }),
   );
-  ipcMain.handle('zeus:import-business-data-snapshot', () =>
+  ipcMain.handle('astra:import-business-data-snapshot', () =>
     importBusinessDataSnapshotFromFile({
       chooseFile: () =>
         dialog.showOpenDialog({
-          title: nativeText('导入 Zeus 数据备份', 'Import a Zeus data backup'),
+          title: nativeText('导入 Astra 数据备份', 'Import a Astra data backup'),
           properties: ['openFile'],
-          filters: [{ name: 'Zeus Business Data JSON', extensions: ['json'] }],
+          filters: [{ name: 'Astra Business Data JSON', extensions: ['json'] }],
         }),
       readTextFile: (path) => readFile(path, 'utf8'),
     }),
   );
-  ipcMain.handle('zeus:clear-network-cache', async (event) => {
+  ipcMain.handle('astra:clear-network-cache', async (event) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) throw new Error('Network cache cleanup is unavailable for this window.');
     await session.defaultSession.clearCache();
     return { cleared: true, clearedAt: new Date().toISOString() };
   });
   // 仅主设置窗口可以检查网络，网页子框架不能借此发起任意请求。
-  ipcMain.handle('zeus:network-proxy:check', (event, address: unknown, checkTarget: unknown) => {
+  ipcMain.handle('astra:network-proxy:check', (event, address: unknown, checkTarget: unknown) => {
     /** 绑定实际请求窗口和顶层页面，不接受调用方提供的窗口身份。 */
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow) || event.senderFrame !== event.sender.mainFrame) throw new Error('当前窗口不能检查网络代理。');
     return checkNetworkProxyConnection(address, checkTarget, session.fromPartition(browserPartition));
   });
-  ipcMain.handle('zeus:export-patch', (_event, patch: unknown) =>
+  ipcMain.handle('astra:export-patch', (_event, patch: unknown) =>
     exportPatchToFile({
       patch: patch as { fileName: string; mimeType: string; patchText: string },
       chooseFile: () =>
         dialog.showSaveDialog({
           title: nativeText('导出代码修改补丁', 'Export a code patch'),
-          defaultPath: (patch as { fileName?: string }).fileName ?? 'zeus-diff.patch',
+          defaultPath: (patch as { fileName?: string }).fileName ?? 'astra-diff.patch',
           filters: [{ name: 'Patch File', extensions: ['patch'] }],
         }),
       writeTextFile: (path, content) => writeFile(path, content, 'utf8'),
     }),
   );
-  ipcMain.handle('zeus:open-source', (_event, source: SourceLocation) =>
+  ipcMain.handle('astra:open-source', (_event, source: SourceLocation) =>
     openSourceLocation({
       projectRoot: resolveMainProjectRoot(),
       source,
@@ -3309,10 +3312,10 @@ function setupIpc(): void {
     }),
   );
   /** 故障包只由可信主界面发起；采集不依赖 Core 仍可运行。 */
-  ipcMain.handle('zeus:submit-fault-report', async (event, input: unknown) => {
+  ipcMain.handle('astra:submit-fault-report', async (event, input: unknown) => {
     const owner = BrowserWindow.fromWebContents(event.sender);
-    if (!owner || !isTrustedZeusRendererWindow(owner) || event.senderFrame !== event.sender.mainFrame || readOnlyValidationDescriptor) throw new Error('Fault reporting is unavailable in this window');
-    const layout = activeZeusDataLayout();
+    if (!owner || !isTrustedAstraRendererWindow(owner) || event.senderFrame !== event.sender.mainFrame || readOnlyValidationDescriptor) throw new Error('Fault reporting is unavailable in this window');
+    const layout = activeAstraDataLayout();
     return submitFaultReport(input, {
       directory: join(layout.localLogs, 'fault-reports'),
       hostLog: join(layout.executionHost, 'host.log'),
@@ -3322,15 +3325,15 @@ function setupIpc(): void {
     });
   });
   /** 导出失败报告沿用系统保存窗口，不暴露任意本地文件读取。 */
-  ipcMain.handle('zeus:export-fault-report', async (event, reportId: unknown) => {
+  ipcMain.handle('astra:export-fault-report', async (event, reportId: unknown) => {
     const owner = BrowserWindow.fromWebContents(event.sender);
-    if (!owner || !isTrustedZeusRendererWindow(owner) || event.senderFrame !== event.sender.mainFrame || readOnlyValidationDescriptor) throw new Error('Fault export is unavailable in this window');
+    if (!owner || !isTrustedAstraRendererWindow(owner) || event.senderFrame !== event.sender.mainFrame || readOnlyValidationDescriptor) throw new Error('Fault export is unavailable in this window');
     const target = await dialog.showSaveDialog(owner, { title: nativeText('保存故障报告', 'Save fault report'), defaultPath: 'zeus-fault-report.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
     if (target.canceled || !target.filePath) return { saved: false };
-    await exportFaultReport(reportId, join(activeZeusDataLayout().localLogs, 'fault-reports'), target.filePath);
+    await exportFaultReport(reportId, join(activeAstraDataLayout().localLogs, 'fault-reports'), target.filePath);
     return { saved: true };
   });
-  ipcMain.handle('zeus:export-runtime-logs', (_event, payload: unknown) =>
+  ipcMain.handle('astra:export-runtime-logs', (_event, payload: unknown) =>
     exportRuntimeLogsToFile({
       payload: payload as {
         fileName: string;
@@ -3341,8 +3344,8 @@ function setupIpc(): void {
       },
       chooseFile: () =>
         dialog.showSaveDialog({
-          title: nativeText('导出 Zeus 运行日志', 'Export Zeus run logs'),
-          defaultPath: (payload as { fileName?: string }).fileName ?? 'zeus-runtime.log',
+          title: nativeText('导出 Astra 运行日志', 'Export Astra run logs'),
+          defaultPath: (payload as { fileName?: string }).fileName ?? 'astra-runtime.log',
           filters: [{ name: 'Runtime Log', extensions: ['log', 'txt'] }],
         }),
       isAllowedSourceFile: isRuntimeLogSourcePathAllowed,
@@ -3350,7 +3353,7 @@ function setupIpc(): void {
       writeTextFile: (path, content) => writeFile(path, content, 'utf8'),
     }),
   );
-  ipcMain.handle('zeus:app-shell-settings-changed', (_event, settings: Partial<MainAppShellSettings> & { appearance?: unknown }) => {
+  ipcMain.handle('astra:app-shell-settings-changed', (_event, settings: Partial<MainAppShellSettings> & { appearance?: unknown }) => {
     startupSettings = undefined;
     appShellSettings = {
       appLanguage: settings.appLanguage === 'en-US' ? 'en-US' : 'zh-CN',
@@ -3367,15 +3370,15 @@ function setupIpc(): void {
     /** 差异窗口保留当前文件和滚动位置，只更新主题。 */
     if (menuBarUsageWindow && !menuBarUsageWindow.isDestroyed()) updateMenuBarPopoverAppearance(menuBarUsageWindow);
     for (const window of projectGitDiffWindows) {
-      if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('zeus:project-git-diff:appearance', deliveryAppearance);
+      if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('astra:project-git-diff:appearance', deliveryAppearance);
     }
     for (const window of taskGitDeliveryWindows.values()) {
       if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
-        window.webContents.send('zeus:task-git-delivery:appearance', { language: appShellSettings.appLanguage, appearance: deliveryAppearance });
+        window.webContents.send('astra:task-git-delivery:appearance', { language: appShellSettings.appLanguage, appearance: deliveryAppearance });
       }
     }
     if (menuBarUsageWindow && !menuBarUsageWindow.isDestroyed() && !menuBarUsageWindow.webContents.isDestroyed()) {
-      menuBarUsageWindow.webContents.send('zeus:menu-bar-usage:settings', { language: appShellSettings.appLanguage, appearance: deliveryAppearance });
+      menuBarUsageWindow.webContents.send('astra:menu-bar-usage:settings', { language: appShellSettings.appLanguage, appearance: deliveryAppearance });
     }
     if (menuBarUsageCostDetailPayload) {
       menuBarUsageCostDetailPayload = { ...menuBarUsageCostDetailPayload, language: appShellSettings.appLanguage, appearance: deliveryAppearance };
@@ -3387,7 +3390,7 @@ function setupIpc(): void {
     applyLoginItemSettings();
     return { applied: true };
   });
-  ipcMain.handle('zeus:requesting-window-foreground', (event) => ({
+  ipcMain.handle('astra:requesting-window-foreground', (event) => ({
     foreground: isRequestingWindowForeground(BrowserWindow.fromWebContents(event.sender)),
   }));
   browserHost?.registerIpc();
@@ -3476,7 +3479,7 @@ function requireMenuBarUsageCostDetailParticipant(event: Electron.IpcMainInvokeE
 /** 同步当前明细给菜单栏主体和独立明细窗口，保证 aria 状态与内容一致。 */
 function broadcastMenuBarUsageCostDetailPayload(payload: MenuBarUsageCostDetailPayload | null): void {
   for (const window of [menuBarUsageWindow, menuBarUsageCostDetailWindow]) {
-    if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('zeus:menu-bar-usage:cost-detail-changed', payload);
+    if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('astra:menu-bar-usage:cost-detail-changed', payload);
   }
 }
 
@@ -3669,7 +3672,7 @@ async function createMenuBarUsageCostDetailWindow(): Promise<BrowserWindow> {
   window.setVisibleOnAllWorkspaces(true, {
     // 费用明细在全屏空间中仍跟随菜单栏浮窗显示。
     visibleOnFullScreen: true,
-    // 保持 Zeus 的普通应用身份，避免 Electron 切换进程类型时隐藏 Dock 图标。
+    // 保持 Astra 的普通应用身份，避免 Electron 切换进程类型时隐藏 Dock 图标。
     skipTransformProcessType: true,
   });
   /** 用户进入明细窗口后取消父窗口的失焦关闭，保留键盘与文本选择。 */
@@ -3683,7 +3686,7 @@ async function createMenuBarUsageCostDetailWindow(): Promise<BrowserWindow> {
     broadcastMenuBarUsageCostDetailPayload(null);
   });
   window.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedUrl, isMainFrame) => {
-    if (isMainFrame && errorCode !== -3) console.warn(`Zeus 菜单栏费用明细加载失败：${validatedUrl} ${errorDescription} (${errorCode})`);
+    if (isMainFrame && errorCode !== -3) console.warn(`Astra 菜单栏费用明细加载失败：${validatedUrl} ${errorDescription} (${errorCode})`);
   });
   configureWindowSecurity(window, rendererUrl);
   try {
@@ -3731,7 +3734,7 @@ async function createMenuBarUsageWindow(): Promise<BrowserWindow> {
   window.setVisibleOnAllWorkspaces(true, {
     // 菜单栏浮窗需要在全屏空间中保持可用。
     visibleOnFullScreen: true,
-    // 保持 Zeus 的普通应用身份，避免 Electron 切换进程类型时隐藏 Dock 图标。
+    // 保持 Astra 的普通应用身份，避免 Electron 切换进程类型时隐藏 Dock 图标。
     skipTransformProcessType: true,
   });
   window.on('blur', () => scheduleMenuBarUsageWindowBlurHide(window));
@@ -3750,7 +3753,7 @@ async function createMenuBarUsageWindow(): Promise<BrowserWindow> {
     updateTrayTooltip();
   });
   window.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedUrl, isMainFrame) => {
-    if (isMainFrame && errorCode !== -3) console.warn(`Zeus 菜单栏用量浮窗加载失败：${validatedUrl} ${errorDescription} (${errorCode})`);
+    if (isMainFrame && errorCode !== -3) console.warn(`Astra 菜单栏用量浮窗加载失败：${validatedUrl} ${errorDescription} (${errorCode})`);
   });
   configureWindowSecurity(window, rendererUrl);
   try {
@@ -3780,7 +3783,7 @@ async function toggleMenuBarUsageWindow(anchor?: MenuBarUsageClickAnchor): Promi
   if (!anchor) return;
   const placement = resolveMenuBarUsageWindowPlacement(anchor, menuBarUsageLayout.contentHeight);
   if (!placement) {
-    console.warn('Zeus 菜单栏用量浮窗无法解析本次点击位置。', { bounds: anchor.bounds, position: anchor.position });
+    console.warn('Astra 菜单栏用量浮窗无法解析本次点击位置。', { bounds: anchor.bounds, position: anchor.position });
     return;
   }
   const wasVisible = window.isVisible();
@@ -3793,7 +3796,7 @@ async function toggleMenuBarUsageWindow(anchor?: MenuBarUsageClickAnchor): Promi
   window.show();
   window.focus();
   console.info(
-    'Zeus menu bar usage window placement',
+    'Astra menu bar usage window placement',
     JSON.stringify({
       action: wasVisible ? 'move' : 'show',
       targetDisplayId: placement.display.id,
@@ -3836,7 +3839,7 @@ function setupTray(): void {
     const trayIconPath = process.platform === 'win32' ? applicationIconPath() : join(desktopRoot(), 'assets/trayTemplate.png');
     /** 按路径同时加载 18×18 原图和 36×36 的 @2x 副本，让系统按屏幕密度选择清晰资源。 */
     const trayIcon = nativeImage.createFromPath(trayIconPath);
-    if (trayIcon.isEmpty()) throw new Error(`Zeus tray icon is empty: ${trayIconPath}`);
+    if (trayIcon.isEmpty()) throw new Error(`Astra tray icon is empty: ${trayIconPath}`);
     trayIcon.setTemplateImage(false);
     tray = new Tray(process.platform === 'win32' ? trayIcon.resize({ width: 32, height: 32 }) : trayIcon);
     if (process.platform === 'darwin') tray.setIgnoreDoubleClickEvents(true);
@@ -3868,7 +3871,7 @@ function setupTray(): void {
       bounds: { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height },
       position: { x: position.x, y: position.y },
     };
-    void toggleMenuBarUsageWindow(clickAnchor).catch((error: unknown) => console.warn('Zeus 菜单栏用量浮窗无法打开。', error));
+    void toggleMenuBarUsageWindow(clickAnchor).catch((error: unknown) => console.warn('Astra 菜单栏用量浮窗无法打开。', error));
   });
   tray.on('right-click', () => {
     hideMenuBarUsageWindow();
@@ -3885,7 +3888,7 @@ function setupTraySafely(): void {
   } catch (error) {
     tray = undefined;
     // 托盘图标缺失或 macOS 拒绝创建 Tray 时，不阻断设置保存和主窗口功能。
-    console.warn('Zeus tray is unavailable; continuing without menu bar tray.', error);
+    console.warn('Astra tray is unavailable; continuing without menu bar tray.', error);
   }
 }
 
@@ -3925,7 +3928,7 @@ const maximumTaskRestorableTextCharacters = 25_000;
 const taskLongPasteThreshold = 5_000;
 
 function taskAttachmentDirectory(): string {
-  return activeZeusDataLayout().taskAttachments;
+  return activeAstraDataLayout().taskAttachments;
 }
 
 function isInsideTaskAttachmentDirectory(filePath: string): boolean {
@@ -4008,7 +4011,7 @@ function readTaskClipboardResidualText(referencedPaths: readonly string[]): stri
 /** 按系统读取原生文件剪贴板，禁止把资源管理器文件图标当成附件图片。 */
 async function readSystemClipboardFileReferences(): Promise<string[]> {
   if (process.platform === 'win32') {
-    const { stdout } = await execFile(nativeDesktopHelperPath('zeus-windows-security.exe'), ['--clipboard-files'], { timeout: 3000, maxBuffer: 1024 * 1024, windowsHide: true });
+    const { stdout } = await execFile(nativeDesktopHelperPath('astra-windows-security.exe'), ['--clipboard-files'], { timeout: 3000, maxBuffer: 1024 * 1024, windowsHide: true });
     const paths: unknown = JSON.parse(stdout);
     if (!Array.isArray(paths) || paths.length > 128 || paths.some((path) => typeof path !== 'string' || !isAbsolute(path))) throw new Error('Windows 文件剪贴板返回了无效路径。');
     return paths as string[];
@@ -4344,7 +4347,7 @@ async function saveTaskAttachmentPayloads(attachments: TaskResourcePayload[], co
 function applyStartupAppearance(): void {
   if (dataRootPreparationError !== undefined) return;
   /** 与执行宿主使用同一个经过身份核对的数据根。 */
-  const databasePath = activeZeusDataLayout().database;
+  const databasePath = activeAstraDataLayout().database;
   if (!existsSync(databasePath)) return;
   try {
     /** 启动外观只读一条设置，不建库、不迁移、不修改业务数据。 */
@@ -4358,7 +4361,7 @@ function applyStartupAppearance(): void {
     }
   } catch {
     // 数据库尚未迁移、损坏或不可读时仍允许启动恢复页，具体错误交给既有启动链报告。
-    console.warn('Zeus 启动主题暂不可读，首屏跟随系统。');
+    console.warn('Astra 启动主题暂不可读，首屏跟随系统。');
   }
 }
 
@@ -4366,7 +4369,7 @@ async function initializeApplication(): Promise<void> {
   traceApplicationStartup('initialization_started');
   await app.whenReady();
   /** 协议页面由受信资源服务响应，页面自身不持有桌面 IPC 能力。 */
-  protocol.handle('zeus-source-preview', (request) => {
+  protocol.handle('astra-source-preview', (request) => {
     const url = new URL(request.url);
     /** 根据不可猜测的预览令牌定位所属工作树，不按 URL 接受任意根目录。 */
     const previews = [...fileSourceWorkspaces.values()].find((scope) => scope.previews.owns(url.hostname))?.previews ?? projectSourcePreviews;
@@ -4383,13 +4386,13 @@ async function initializeApplication(): Promise<void> {
   }
   if (!readOnlyValidationDescriptor && !desktopFaultMonitor) {
     /** 崩溃转储先保存在同一数据根，只有用户选择上报才上传。 */
-    const layout = activeZeusDataLayout();
+    const layout = activeAstraDataLayout();
     const crashDirectory = join(layout.localLogs, 'crashes');
     await mkdir(crashDirectory, { recursive: true, mode: 0o700 });
     await mkdir(join(layout.localLogs, 'fault-reports'), { recursive: true, mode: 0o700 });
     app.setPath('crashDumps', crashDirectory);
     const runId = randomUUID();
-    crashReporter.start({ uploadToServer: false, compress: true, extra: { zeusRunId: runId } });
+    crashReporter.start({ uploadToServer: false, compress: true, extra: { astraRunId: runId } });
     process.report.directory = crashDirectory;
     process.report.filename = `main-fatal-${process.pid}.json`;
     process.report.excludeEnv = true;
@@ -4410,12 +4413,12 @@ async function initializeApplication(): Promise<void> {
       args: process.argv.slice(1),
       dataRoot: layout.root,
       databasePath: layout.database,
-      helperPath: process.platform === 'win32' ? nativeDesktopHelperPath('zeus-windows-security.exe') : nativeUpdateProgressHelperPath(),
+      helperPath: process.platform === 'win32' ? nativeDesktopHelperPath('astra-windows-security.exe') : nativeUpdateProgressHelperPath(),
       crashDirectory,
       reports: reports(),
       language: appShellSettings.appLanguage,
       appearance: nativeTheme.shouldUseDarkColors ? 'dark' : 'light',
-      windows: () => BrowserWindow.getAllWindows().filter(isTrustedZeusRendererWindow),
+      windows: () => BrowserWindow.getAllWindows().filter(isTrustedAstraRendererWindow),
       isReady: (window) => rendererBootstrapMonitor.isReady(window),
       onUnavailable: () => {
         void dialog
@@ -4423,8 +4426,8 @@ async function initializeApplication(): Promise<void> {
             type: 'warning',
             title: nativeText('故障恢复监控不可用', 'Fault recovery monitoring is unavailable'),
             message: nativeText(
-              'Zeus 无法启动独立故障监控。卡死或崩溃时可能无法自动保存现场，请重新启动应用。',
-              'Zeus could not start its independent fault monitor. Evidence may not be saved automatically if the app freezes or crashes. Restart the application.',
+              'Astra 无法启动独立故障监控。卡死或崩溃时可能无法自动保存现场，请重新启动应用。',
+              'Astra could not start its independent fault monitor. Evidence may not be saved automatically if the app freezes or crashes. Restart the application.',
             ),
             buttons: [nativeText('关闭', 'Close')],
             noLink: true,
@@ -4447,9 +4450,9 @@ async function initializeApplication(): Promise<void> {
           : {}),
       }),
     });
-    ipcMain.on('zeus:renderer-health', (event, nonce: unknown) => desktopFaultMonitor?.heartbeat(event, nonce));
-    ipcMain.on('zeus:fault-context', (event, context: unknown) => desktopFaultMonitor?.context(event, context));
-    ipcMain.on('zeus:fault-breadcrumb', (event, entry: unknown) => desktopFaultMonitor?.breadcrumb(event, entry));
+    ipcMain.on('astra:renderer-health', (event, nonce: unknown) => desktopFaultMonitor?.heartbeat(event, nonce));
+    ipcMain.on('astra:fault-context', (event, context: unknown) => desktopFaultMonitor?.context(event, context));
+    ipcMain.on('astra:fault-breadcrumb', (event, entry: unknown) => desktopFaultMonitor?.breadcrumb(event, entry));
     powerMonitor.on('resume', () => desktopFaultMonitor?.resume());
     app.once('will-quit', () => desktopFaultMonitor?.close());
     process.on('uncaughtExceptionMonitor', (error) => desktopFaultMonitor?.fault('main_exception', undefined, error.stack ?? error.message));
@@ -4460,7 +4463,7 @@ async function initializeApplication(): Promise<void> {
     temporaryRoot: join(app.getPath('userData'), 'cache', 'file-previews', String(process.pid)),
     requireWindow: (event) => {
       const window = BrowserWindow.fromWebContents(event.sender);
-      if (!window || window.isDestroyed() || !isTrustedZeusRendererWindow(window) || event.senderFrame !== event.sender.mainFrame) throw new Error('文件预览请求来自不受信窗口。');
+      if (!window || window.isDestroyed() || !isTrustedAstraRendererWindow(window) || event.senderFrame !== event.sender.mainFrame) throw new Error('文件预览请求来自不受信窗口。');
       return window;
     },
     resolve: async (input, window) => {
@@ -4506,7 +4509,7 @@ async function initializeApplication(): Promise<void> {
       await initialWindowPromise;
       throw dataRootPreparationError;
     }
-    const dataLayout = activeZeusDataLayout();
+    const dataLayout = activeAstraDataLayout();
     const userDataPath = dataLayout.root;
     const browserAttachmentRoot = dataLayout.browserComments;
     const conversationAttachmentRoot = dataLayout.conversationAttachments;
@@ -4543,8 +4546,8 @@ async function initializeApplication(): Promise<void> {
       helperExecutable: browserNativeMessagingHelperPath(),
       testDistribution: isTestDistribution(),
       readOnlyValidation: Boolean(readOnlyValidationDescriptor),
-      productionChromeExtensionId: process.env.ZEUS_CHROME_EXTENSION_ID,
-      productionEdgeExtensionId: process.env.ZEUS_EDGE_EXTENSION_ID,
+      productionChromeExtensionId: process.env.ASTRA_CHROME_EXTENSION_ID,
+      productionEdgeExtensionId: process.env.ASTRA_EDGE_EXTENSION_ID,
     });
     browserHost = createBrowserHost({
       passwords: new BrowserPasswordStore(join(dirname(dataLayout.browserState), 'passwords', 'passwords.enc'), createPlatformSecretStore({ service: activeDesktopKeychainService(), dataRootPath: dataLayout.root })),
@@ -4602,12 +4605,12 @@ async function initializeApplication(): Promise<void> {
     });
     traceApplicationStartup('local_resources_ready');
     const mainProjectRoot = readOnlyValidationDescriptor?.validationRoot ?? resolveMainProjectRoot();
-    const codexNativeEnabled = !readOnlyValidationDescriptor && process.env.ZEUS_CODEX_NATIVE_ENABLED !== '0';
-    const allowUntrustedReleaseUpdateTest = !readOnlyValidationDescriptor && isTestDistribution() && process.env.ZEUS_ALLOW_UNTRUSTED_UPDATE_TEST === '1';
+    const codexNativeEnabled = !readOnlyValidationDescriptor && process.env.ASTRA_CODEX_NATIVE_ENABLED !== '0';
+    const allowUntrustedReleaseUpdateTest = !readOnlyValidationDescriptor && isTestDistribution() && process.env.ASTRA_ALLOW_UNTRUSTED_UPDATE_TEST === '1';
     const keychainService = activeDesktopKeychainService();
     // 认证辅助程序随包长期存在；Core、交付任务与模型命令继承同一入口和凭据隔离身份。
-    if (!readOnlyValidationDescriptor) configureProjectGitAuthentication(nativeDesktopHelperPath(process.platform === 'win32' ? 'ZeusGitAskpass.exe' : 'ZeusGitAskpass'), keychainService);
-    // Main 只持有窗口、BrowserHost 与短期连接凭据；独立 Zeus Core 是唯一业务 SQLite 写入者。
+    if (!readOnlyValidationDescriptor) configureProjectGitAuthentication(nativeDesktopHelperPath(process.platform === 'win32' ? 'AstraGitAskpass.exe' : 'AstraGitAskpass'), keychainService);
+    // Main 只持有窗口、BrowserHost 与短期连接凭据；独立 Astra Core 是唯一业务 SQLite 写入者。
     const { startDesktopLocalServer } = await import('./localServerRuntime.js');
     traceApplicationStartup('local_server_module_ready', sanitizeRendererRuntimeLogDetail(`Core 项目根目录：${mainProjectRoot}`));
     localServerStartup = startDesktopLocalServer({
@@ -4615,16 +4618,16 @@ async function initializeApplication(): Promise<void> {
       shutdownSignal: desktopShutdown.signal,
       dataLayout,
       projectRoot: mainProjectRoot,
-      dataRootIdentity: zeusDataRootHostIdentity(activeDataRootIdentity()),
+      dataRootIdentity: astraDataRootHostIdentity(activeDataRootIdentity()),
       appVersion: desktopDisplayVersion(),
       keychainService,
-      telegramToken: readOnlyValidationDescriptor ? undefined : process.env.ZEUS_TELEGRAM_BOT_TOKEN,
-      telegramAllowedUserIds: readOnlyValidationDescriptor ? undefined : parseTelegramAllowedUserIds(process.env.ZEUS_TELEGRAM_ALLOWED_USER_IDS),
+      telegramToken: readOnlyValidationDescriptor ? undefined : process.env.ASTRA_TELEGRAM_BOT_TOKEN,
+      telegramAllowedUserIds: readOnlyValidationDescriptor ? undefined : parseTelegramAllowedUserIds(process.env.ASTRA_TELEGRAM_ALLOWED_USER_IDS),
       codexNativeEnabled,
       codexLegacyImportRoot: readOnlyValidationDescriptor ? undefined : dataLayout.codexLegacyImports,
       codexHome: readOnlyValidationDescriptor ? undefined : dataLayout.codexHome,
       codexConfigImportSourceRoot: readOnlyValidationDescriptor ? undefined : join(homedir(), '.codex'),
-      releaseUpdateManifestUrl: allowUntrustedReleaseUpdateTest ? process.env.ZEUS_RELEASE_UPDATE_MANIFEST_URL : undefined,
+      releaseUpdateManifestUrl: allowUntrustedReleaseUpdateTest ? process.env.ASTRA_RELEASE_UPDATE_MANIFEST_URL : undefined,
       allowUntrustedReleaseUpdateTest,
       taskAttachmentRoot: dataLayout.taskAttachments,
       browserAttachmentRoot,
@@ -4687,14 +4690,14 @@ async function initializeApplication(): Promise<void> {
             currentExecutablePath: process.execPath,
             currentAppVersion: desktopDisplayVersion(),
             localServerConfig: () => {
-              if (!localServerRuntime) throw new Error('Zeus local server is not ready.');
+              if (!localServerRuntime) throw new Error('Astra local server is not ready.');
               return localServerRuntime.config;
             },
             isPackaged: true,
             testMode: isTestDistribution(),
             allowUntrustedTestUpdate: allowUntrustedReleaseUpdateTest,
-            releaseUpdateManifestUrl: allowUntrustedReleaseUpdateTest ? process.env.ZEUS_RELEASE_UPDATE_MANIFEST_URL : undefined,
-            /** Windows 权限受限时先定位文件，退出 Zeus 后用户仍能找到安装器；macOS 保留 DMG 安全检查。 */
+            releaseUpdateManifestUrl: allowUntrustedReleaseUpdateTest ? process.env.ASTRA_RELEASE_UPDATE_MANIFEST_URL : undefined,
+            /** Windows 权限受限时先定位文件，退出 Astra 后用户仍能找到安装器；macOS 保留 DMG 安全检查。 */
             openDownloadedArtifact: async (path) => {
               if (process.platform === 'win32') {
                 shell.showItemInFolder(path);
@@ -4708,17 +4711,17 @@ async function initializeApplication(): Promise<void> {
             onInstallReady: requestUpgradeHandoffQuit,
           });
           homebrewUpdateController = createHomebrewUpdateController({
-            helperPath: process.platform === 'win32' ? nativeDesktopHelperPath('zeus-windows-security.exe') : nativeUpdateProgressHelperPath(),
+            helperPath: process.platform === 'win32' ? nativeDesktopHelperPath('astra-windows-security.exe') : nativeUpdateProgressHelperPath(),
             language: () => appShellSettings.appLanguage,
             loadUpdateStatus: () => {
-              if (!releaseUpdateService) throw new Error('Zeus 发布更新服务尚未就绪。');
+              if (!releaseUpdateService) throw new Error('Astra 发布更新服务尚未就绪。');
               return releaseUpdateService.check();
             },
             direct: releaseUpdateService,
-            /** 发布清单中的链接也必须属于 Zeus 官方发布目录。 */
+            /** 发布清单中的链接也必须属于 Astra 官方发布目录。 */
             openDownloadPage: async (value) => {
               const url = new URL(value);
-              if (!isZeusReleaseUrl(url.toString())) throw new Error('更新下载页面不属于当前发行渠道。');
+              if (!isAstraReleaseUrl(url.toString())) throw new Error('更新下载页面不属于当前发行渠道。');
               const result = await openExternalHttpsUrl({ url: value, openExternal: (target) => shell.openExternal(target) });
               if (!result.opened) throw new Error('无法打开更新下载页面，请稍后重试。');
             },
@@ -4736,35 +4739,35 @@ async function initializeApplication(): Promise<void> {
             onInstallReady: (_protocolVersion, activate, prepare) => requestUpgradeHandoffQuit(activate, undefined, prepare),
           });
           // Windows 原生窗口冷启动移到后台；预热失败保留菜单点击时的正常重试。
-          if (process.platform === 'win32') void homebrewUpdateController.warmup().catch((error: unknown) => console.warn('Zeus 更新窗口预热失败。', error));
+          if (process.platform === 'win32') void homebrewUpdateController.warmup().catch((error: unknown) => console.warn('Astra 更新窗口预热失败。', error));
         }
       } catch (error) {
         releaseUpdateService = undefined;
         homebrewUpdateController = undefined;
-        console.warn('Zeus 更新服务初始化失败，继续启动。', error);
+        console.warn('Astra 更新服务初始化失败，继续启动。', error);
       }
       // 自动检查启动失败不能影响本地服务与主界面就绪。
       try {
         if (homebrewUpdateController && (!isTestDistribution() || allowUntrustedReleaseUpdateTest)) {
           automaticUpdateScheduler = createAutomaticUpdateScheduler({
             statePath: join(dataLayout.releaseUpdates, 'automatic-update-state.json'),
-            intervalMs: automaticUpdateTiming(automaticUpdateIntervalMs, 'ZEUS_AUTO_UPDATE_INTERVAL_MS', allowUntrustedReleaseUpdateTest),
-            initialDelayMs: automaticUpdateTiming(automaticUpdateInitialDelayMs, 'ZEUS_AUTO_UPDATE_INITIAL_DELAY_MS', allowUntrustedReleaseUpdateTest),
+            intervalMs: automaticUpdateTiming(automaticUpdateIntervalMs, 'ASTRA_AUTO_UPDATE_INTERVAL_MS', allowUntrustedReleaseUpdateTest),
+            initialDelayMs: automaticUpdateTiming(automaticUpdateInitialDelayMs, 'ASTRA_AUTO_UPDATE_INITIAL_DELAY_MS', allowUntrustedReleaseUpdateTest),
             controller: homebrewUpdateController,
             updateCodexAutomatically,
             onIndicatorChange: broadcastAutomaticUpdateIndicator,
             notifyReady: (latestVersion, showProgress, manualInstall) => {
-              if (desktopShutdown.signal.aborted || isZeusApplicationForeground() || !appShellSettings.desktopNotificationsEnabled || !Notification.isSupported()) return false;
+              if (desktopShutdown.signal.aborted || isAstraApplicationForeground() || !appShellSettings.desktopNotificationsEnabled || !Notification.isSupported()) return false;
               const notification = new Notification({
-                title: appShellSettings.appLanguage === 'zh-CN' ? 'Zeus 更新已下载' : 'Zeus Update Downloaded',
+                title: appShellSettings.appLanguage === 'zh-CN' ? 'Astra 更新已下载' : 'Astra Update Downloaded',
                 body:
                   appShellSettings.appLanguage === 'zh-CN'
                     ? manualInstall
-                      ? `Zeus ${latestVersion} 已下载。打开安装包完成安装。`
-                      : `Zeus ${latestVersion} 已下载。重启后可安装更新。`
+                      ? `Astra ${latestVersion} 已下载。打开安装包完成安装。`
+                      : `Astra ${latestVersion} 已下载。重启后可安装更新。`
                     : manualInstall
-                      ? `Zeus ${latestVersion} is downloaded. Open the installer to install the update.`
-                      : `Zeus ${latestVersion} is downloaded. Restart to install the update.`,
+                      ? `Astra ${latestVersion} is downloaded. Open the installer to install the update.`
+                      : `Astra ${latestVersion} is downloaded. Restart to install the update.`,
               });
               notification.on('click', () => {
                 if (!desktopShutdown.signal.aborted) void showProgress().catch(showUpdateOpenFailure);
@@ -4779,7 +4782,7 @@ async function initializeApplication(): Promise<void> {
       } catch (error) {
         automaticUpdateScheduler?.stop();
         automaticUpdateScheduler = undefined;
-        console.warn('Zeus 自动更新调度初始化失败，继续启动。', error);
+        console.warn('Astra 自动更新调度初始化失败，继续启动。', error);
       }
       traceApplicationStartup('update_scheduler_ready');
     });
@@ -4788,14 +4791,14 @@ async function initializeApplication(): Promise<void> {
     traceApplicationStartup('initialization_finished');
   } catch (error) {
     if (isConversationStoreMigrationError(error)) {
-      console.error('Zeus unified conversation store migration paused startup', error);
+      console.error('Astra unified conversation store migration paused startup', error);
       return;
     }
     const maintenance = normalizeExecutionHostMaintenanceStatus(error);
     if (maintenance) {
       executionHostMaintenance = maintenance;
       resolveRendererStartupDisposition();
-      console.error('Zeus execution-host protocol is incompatible; startup entered maintenance mode', maintenance);
+      console.error('Astra execution-host protocol is incompatible; startup entered maintenance mode', maintenance);
       await initialWindowPromise;
       traceApplicationStartup('execution_host_maintenance_ready');
       return;
@@ -4810,11 +4813,11 @@ function normalizeExecutionHostMaintenanceStatus(error: unknown): ExecutionHostM
   if (!error || typeof error !== 'object' || Array.isArray(error)) return null;
   const candidate = error as { code?: unknown; maintenance?: unknown };
   const maintenanceCodes = new Set([
-    'ZEUS_EXECUTION_HOST_PROTOCOL_INCOMPATIBLE',
-    'ZEUS_EXECUTION_HOST_DATA_ROOT_IDENTITY_MISMATCH',
-    'ZEUS_EXECUTION_HOST_OWNER_METADATA_CONFLICT',
-    'ZEUS_EXECUTION_HOST_OWNER_UNCONFIRMED',
-    'ZEUS_EXECUTION_HOST_STARTUP_TIMEOUT',
+    'ASTRA_EXECUTION_HOST_PROTOCOL_INCOMPATIBLE',
+    'ASTRA_EXECUTION_HOST_DATA_ROOT_IDENTITY_MISMATCH',
+    'ASTRA_EXECUTION_HOST_OWNER_METADATA_CONFLICT',
+    'ASTRA_EXECUTION_HOST_OWNER_UNCONFIRMED',
+    'ASTRA_EXECUTION_HOST_STARTUP_TIMEOUT',
   ]);
   if (typeof candidate.code !== 'string' || !maintenanceCodes.has(candidate.code) || !candidate.maintenance || typeof candidate.maintenance !== 'object' || Array.isArray(candidate.maintenance)) return null;
   const maintenance = candidate.maintenance as Record<string, unknown>;
@@ -4837,7 +4840,7 @@ function normalizeExecutionHostMaintenanceStatus(error: unknown): ExecutionHostM
 }
 
 function isConversationStoreMigrationError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string' && error.code.startsWith('ZEUS_CONVERSATION_MIGRATION_');
+  return typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string' && error.code.startsWith('ASTRA_CONVERSATION_MIGRATION_');
 }
 
 function handleFatalStartupError(error: unknown): void {
@@ -4846,9 +4849,9 @@ function handleFatalStartupError(error: unknown): void {
   traceApplicationStartup('initialization_failed', sanitizeRendererRuntimeLogDetail(error instanceof Error ? error.message : String(error)));
   // Renderer 已通过被拒绝的启动配置进入唯一“启动失败”页；Main 只记录日志，
   // 不再叠加原生错误弹窗或主动退出造成白屏。
-  console.error('Zeus startup failed', error);
+  console.error('Astra startup failed', error);
   void revealOrCreateMainWindow().catch((windowError) => {
-    console.error('Zeus 启动失败页无法创建窗口。', windowError);
+    console.error('Astra 启动失败页无法创建窗口。', windowError);
     app.exit(1);
   });
 }
@@ -4857,7 +4860,7 @@ function handleFatalStartupError(error: unknown): void {
 async function showRendererBootstrapFailure(window: BrowserWindow, error: unknown): Promise<void> {
   /** 复用运行日志脱敏，避免启动错误中的凭据进入日志或系统对话框。 */
   const detail = sanitizeRendererRuntimeLogDetail(error instanceof Error ? error.message : String(error));
-  console.error('Zeus renderer bootstrap failed', detail);
+  console.error('Astra renderer bootstrap failed', detail);
   traceApplicationStartup('renderer_bootstrap_failed', detail, window.id);
   while (!window.isDestroyed()) {
     /** 只有主窗口失败才退出整个应用；辅助窗口保留其他正在运行的窗口。 */
@@ -4866,9 +4869,9 @@ async function showRendererBootstrapFailure(window: BrowserWindow, error: unknow
     const answer = await dialog.showMessageBox(window, {
       type: 'error',
       title: desktopDisplayName(),
-      message: nativeText('Zeus 窗口无法加载', 'Zeus could not load this window'),
+      message: nativeText('Astra 窗口无法加载', 'Astra could not load this window'),
       detail: `${detail}\n\n${nativeText('重新启动会中断仍在运行的工作。', 'Restarting will interrupt any work still running.')}`,
-      buttons: [isMainWindow ? nativeText('退出 Zeus', 'Quit Zeus') : nativeText('关闭窗口', 'Close Window'), nativeText('打开运行日志', 'Open Logs'), nativeText('重新启动', 'Restart')],
+      buttons: [isMainWindow ? nativeText('退出 Astra', 'Quit Astra') : nativeText('关闭窗口', 'Close Window'), nativeText('打开运行日志', 'Open Logs'), nativeText('重新启动', 'Restart')],
       defaultId: 1,
       cancelId: 0,
       noLink: true,
@@ -4897,7 +4900,7 @@ const rendererBootstrapMonitor = createRendererBootstrapMonitor<BrowserWindow>({
     // 辅助窗口失败不能把整个应用标为启动失败。
     if (windows.has(window)) void startupCoordinator.fail(error);
     if (desktopFaultMonitor) desktopFaultMonitor.fault('startup_failed', window, error instanceof Error ? (error.stack ?? error.message) : String(error));
-    else void showRendererBootstrapFailure(window, error).catch((recoveryError: unknown) => console.error('Zeus 无法显示窗口加载错误。', recoveryError));
+    else void showRendererBootstrapFailure(window, error).catch((recoveryError: unknown) => console.error('Astra 无法显示窗口加载错误。', recoveryError));
   },
 });
 
@@ -4948,7 +4951,7 @@ async function resolveDesktopQuitMode(): Promise<DesktopLocalServerCloseMode | '
     const confirmed = await confirmRequestedRestart(
       nativeText(
         '无法确认哪些工作仍在运行。重启可能中断对话、待回答或待授权的请求，以及正在运行的工具和命令。',
-        'Zeus cannot determine which work is still active. Restarting may interrupt conversations, pending answers or approvals, and running tools or commands.',
+        'Astra cannot determine which work is still active. Restarting may interrupt conversations, pending answers or approvals, and running tools or commands.',
       ),
     );
     if (!confirmed) return cancelRequestedRestart();
@@ -4957,7 +4960,7 @@ async function resolveDesktopQuitMode(): Promise<DesktopLocalServerCloseMode | '
     try {
       await runtime.stopActiveWork();
     } catch (error) {
-      console.error('Zeus 停止活动工作未取得回执，将在退出阶段继续关闭旧宿主。', error);
+      console.error('Astra 停止活动工作未取得回执，将在退出阶段继续关闭旧宿主。', error);
     }
     return requestedRestartQuitMode();
   }
@@ -4966,7 +4969,7 @@ async function resolveDesktopQuitMode(): Promise<DesktopLocalServerCloseMode | '
     const effectfulTurnDetail =
       typeof status.effectfulTurnCount === 'number'
         ? nativeText(`其中 ${status.effectfulTurnCount} 个已开始执行可能修改文件或其他应用的操作`, `${status.effectfulTurnCount} have started actions that may change files or other apps`)
-        : nativeText('无法确认其中多少个已开始修改文件或其他应用', 'Zeus cannot confirm how many have started changing files or other apps');
+        : nativeText('无法确认其中多少个已开始修改文件或其他应用', 'Astra cannot confirm how many have started changing files or other apps');
     const confirmed = await confirmRequestedRestart(
       nativeText(
         `重启会停止 ${status.activeTurnCount} 个正在处理的请求（${effectfulTurnDetail}）、${status.waitingRequestCount} 个等待回答或授权的请求、${status.activeRuntimeCount} 个其他运行中的工具，以及 ${status.activeCommandRunCount} 个命令。`,
@@ -4978,7 +4981,7 @@ async function resolveDesktopQuitMode(): Promise<DesktopLocalServerCloseMode | '
     try {
       await runtime.stopActiveWork();
     } catch (error) {
-      console.error('Zeus 停止活动工作未取得回执，将在退出阶段继续关闭旧宿主。', error);
+      console.error('Astra 停止活动工作未取得回执，将在退出阶段继续关闭旧宿主。', error);
     }
     return requestedRestartQuitMode();
   }
@@ -4998,7 +5001,7 @@ async function requestedRestartQuitMode(): Promise<'upgrade_shutdown' | 'final_q
       await handoff.prepare?.();
       if (process.platform === 'win32') await handoff.activate();
     } catch (error) {
-      console.error('Zeus 无法在确认后准备升级接力；已取消重启。', error);
+      console.error('Astra 无法在确认后准备升级接力；已取消重启。', error);
       await showRestartCancelled(nativeText('更新安装准备失败，本次重启已取消。', 'The update could not be prepared. Restarting was cancelled.'));
       return cancelRequestedRestart();
     }
@@ -5020,8 +5023,8 @@ async function cancelRequestedRestart(): Promise<'cancel'> {
         handoff.cancellationErrorShown = true;
         await showRestartCancelled(
           nativeText(
-            `安装器取消结果无法确认，Zeus 已阻止继续退出。请保留当前窗口并检查更新记录。${error instanceof Error ? `\n${error.message}` : ''}`,
-            `The installer cancellation could not be confirmed. Zeus has blocked shutdown. Keep this window open and check the update records.${error instanceof Error ? `\n${error.message}` : ''}`,
+            `安装器取消结果无法确认，Astra 已阻止继续退出。请保留当前窗口并检查更新记录。${error instanceof Error ? `\n${error.message}` : ''}`,
+            `The installer cancellation could not be confirmed. Astra has blocked shutdown. Keep this window open and check the update records.${error instanceof Error ? `\n${error.message}` : ''}`,
           ),
         );
       }
@@ -5040,7 +5043,7 @@ async function confirmRequestedRestart(detail: string): Promise<boolean> {
   const options = {
     type: 'warning' as const,
     title: nativeText('重启会停止正在运行的工作', 'Restarting will stop active work'),
-    message: nativeText('停止正在运行的工作并重启 Zeus？', 'Stop active work and restart Zeus?'),
+    message: nativeText('停止正在运行的工作并重启 Astra？', 'Stop active work and restart Astra?'),
     detail,
     buttons: [nativeText('停止工作并重启', 'Stop work and restart'), nativeText('取消', 'Cancel')],
     defaultId: 1,
@@ -5078,7 +5081,7 @@ app.on(
       taskTableLayoutQuitPending = true;
       for (const window of windows) {
         if (!window.isDestroyed() && taskTableLayoutDirtyWindowIds.has(window.id)) {
-          window.webContents.send('zeus:unsaved-changes-close-requested');
+          window.webContents.send('astra:unsaved-changes-close-requested');
         }
       }
     },
@@ -5087,7 +5090,7 @@ app.on(
         systemNotificationBridge?.close();
       } catch (error) {
         if (!upgradeHandoffRequested) throw error;
-        console.error('Zeus 系统通知资源关闭失败，将继续升级退出流程。', error);
+        console.error('Astra 系统通知资源关闭失败，将继续升级退出流程。', error);
       } finally {
         systemNotificationBridge = undefined;
       }
@@ -5099,7 +5102,7 @@ app.on(
       if (!quitting && desktopShutdown.signal.aborted) setupMenu();
       desktopFaultMonitor?.quitting(quitting);
       for (const window of BrowserWindow.getAllWindows()) {
-        if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('zeus:quit-state-changed', quitting);
+        if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('astra:quit-state-changed', quitting);
       }
     },
     closeLocalServer: async (mode) => {
@@ -5110,12 +5113,12 @@ app.on(
       /** 默认等待五秒；Core 和原生助手使用各自的退出时限，单位为毫秒。 */
       const attemptCleanup = async (label: string, operation: () => void | Promise<void>, timeoutMs = 5_000): Promise<void> => {
         try {
-          await withCloseTimeout(Promise.resolve().then(operation), timeoutMs, `Zeus 退出清理超时：${label}`);
+          await withCloseTimeout(Promise.resolve().then(operation), timeoutMs, `Astra 退出清理超时：${label}`);
         } catch (error) {
-          cleanupErrors.push(Object.assign(new Error(`Zeus 退出清理失败：${label}`), { cause: error }));
+          cleanupErrors.push(Object.assign(new Error(`Astra 退出清理失败：${label}`), { cause: error }));
         }
       };
-      /** Windows 安装器等待旧 Zeus 退出，准备窗口覆盖这段等待。 */
+      /** Windows 安装器等待旧 Astra 退出，准备窗口覆盖这段等待。 */
       const keepUpdateProgress = process.platform === 'win32' && mode === 'upgrade_shutdown';
       /** 完整重启与安装升级需要确认独立 Core 和专属模型进程都已退出。 */
       const cleanRestart = !readOnlyValidationDescriptor && (mode === 'upgrade_shutdown' || (fullRestartRequested && !storageRecoveryRestart.isRequested()));
@@ -5172,15 +5175,15 @@ app.on(
             const runtime = localServerRuntime;
             if (mode === 'upgrade_shutdown') {
               /** 安装器接手前，优雅退出超时使用同一宿主身份执行强制关闭。 */
-              await withCloseTimeout(runtime.close(mode), desktopExecutionHostCloseTimeoutMs, 'Zeus Core 正常退出超时。').catch((error: unknown) => {
-                console.error('Zeus Core 正常退出未完成，尝试强制关闭。', error);
-                return withCloseTimeout(runtime.close('force_quit'), 10_000, 'Zeus Core 强制退出超过十秒。');
+              await withCloseTimeout(runtime.close(mode), desktopExecutionHostCloseTimeoutMs, 'Astra Core 正常退出超时。').catch((error: unknown) => {
+                console.error('Astra Core 正常退出未完成，尝试强制关闭。', error);
+                return withCloseTimeout(runtime.close('force_quit'), 10_000, 'Astra Core 强制退出超过十秒。');
               });
             } else await runtime.close(mode);
           } else if (cleanRestart) {
             /** 启动期重启可能还没取得句柄，按当前数据根回收已登记的独立 Core。 */
             const { retireDetachedExecutionHost } = await import('./localServerRuntime.js');
-            await retireDetachedExecutionHost(activeZeusDataLayout().root, zeusDataRootHostIdentity(activeDataRootIdentity()));
+            await retireDetachedExecutionHost(activeAstraDataLayout().root, astraDataRootHostIdentity(activeDataRootIdentity()));
           }
           localServerRuntime = undefined;
           coreStopped = true;
@@ -5189,7 +5192,7 @@ app.on(
       );
       /** Core 已退出后才停止专属 Codex，避免旧 Core 的自动重连重新拉起它。 */
       if (cleanRestart && coreStopped) {
-        await attemptCleanup('Zeus 专属 Codex 守护进程', () => stopZeusCodexAppServer(activeZeusDataLayout().codexHome), codexRemoteControlBootstrapTimeoutMs);
+        await attemptCleanup('Astra 专属 Codex 守护进程', () => stopAstraCodexAppServer(activeAstraDataLayout().codexHome), codexRemoteControlBootstrapTimeoutMs);
       }
       await attemptCleanup('Main 网络代理连接', closeNetworkProxyRuntime);
       if (process.platform === 'darwin' && !readOnlyValidationDescriptor && (mode === 'final_quit' || mode === 'force_quit') && app.isPackaged) {
@@ -5205,7 +5208,7 @@ app.on(
       if (upgradeCoreClosed || cleanupErrors.length === 0) await attemptCleanup('独立故障监控', () => desktopFaultMonitor?.closeAndWait(), 30_000);
       if (keepUpdateProgress) await closeUpdateController();
       if (cleanupErrors.length > 0) {
-        const error = new AggregateError(cleanupErrors, 'Zeus 退出时一个或多个资源未能完整关闭。');
+        const error = new AggregateError(cleanupErrors, 'Astra 退出时一个或多个资源未能完整关闭。');
         if (!upgradeCoreClosed) throw error;
         console.error('旧 Core 已退出，继续安装。其余退出清理错误：', error);
       }
@@ -5220,23 +5223,23 @@ app.on(
       if (quitMode === 'upgrade_shutdown' || (process.platform === 'win32' && pendingUpgradeHandoff)) {
         console.error('升级未能完成退出清理或启动安装接力；保留当前应用。', error);
         await cancelRequestedRestart();
-        await showRestartCancelled(nativeText('请退出 Zeus，重新打开后再试。', 'Quit and reopen Zeus, then try again.'), nativeText('更新未完成', 'Update incomplete'));
+        await showRestartCancelled(nativeText('请退出 Astra，重新打开后再试。', 'Quit and reopen Astra, then try again.'), nativeText('更新未完成', 'Update incomplete'));
         return 'keep_open';
       }
       // 正常 close 的等待超时后，强制关闭必须绕开原有 Promise，回收同一身份的 Core 进程树。
       try {
         if (localServerRuntime) {
-          await withCloseTimeout(localServerRuntime.close('force_quit'), 10_000, 'Zeus Core 强制退出超过十秒。');
+          await withCloseTimeout(localServerRuntime.close('force_quit'), 10_000, 'Astra Core 强制退出超过十秒。');
           localServerRuntime = undefined;
           /** 前一阶段未确认 Core 退出时，专属 Codex 的关闭留到这里补齐。 */
           if (fullRestartRequested && !readOnlyValidationDescriptor && !storageRecoveryRestart.isRequested()) {
-            await withCloseTimeout(stopZeusCodexAppServer(activeZeusDataLayout().codexHome), codexRemoteControlBootstrapTimeoutMs, 'Zeus 专属 Codex 退出超时。');
+            await withCloseTimeout(stopAstraCodexAppServer(activeAstraDataLayout().codexHome), codexRemoteControlBootstrapTimeoutMs, 'Astra 专属 Codex 退出超时。');
           }
         }
       } catch (forceError) {
-        console.error('Zeus 后台进程强制退出清理未完整完成。', forceError);
+        console.error('Astra 后台进程强制退出清理未完整完成。', forceError);
       }
-      console.error('Zeus 退出清理未完整成功，将结束剩余主进程资源。', error);
+      console.error('Astra 退出清理未完整成功，将结束剩余主进程资源。', error);
       return 'force_quit';
     },
     exitApp: (code) => {
@@ -5330,7 +5333,7 @@ async function loadMainAppShellSettings(config: { baseUrl: string; apiToken: str
 /** 限制 Renderer 传入的 Runtime 日志源路径，避免借导出能力读取任意本机敏感文件。 */
 function isRuntimeLogSourcePathAllowed(sourceFilePath: string): boolean {
   if (!localServerRuntime) return false;
-  const sessionsRoot = activeZeusDataLayout().runtimeSessions;
+  const sessionsRoot = activeAstraDataLayout().runtimeSessions;
   const resolvedSourcePath = resolve(sourceFilePath);
   return basename(resolvedSourcePath) === 'terminal.normalized.log' && resolvedSourcePath.startsWith(`${sessionsRoot}${sep}`);
 }
@@ -5351,11 +5354,11 @@ function applySystemNotificationBridge(): void {
     systemNotificationBridge = startSystemNotificationBridge(localServerRuntime.config);
   } catch (error) {
     systemNotificationBridge = undefined;
-    console.warn('Zeus 系统通知初始化失败，继续运行。', error);
+    console.warn('Astra 系统通知初始化失败，继续运行。', error);
   }
 }
 
-/** 将本机开机启动偏好应用到 macOS 登录项；失败不影响 Zeus 主流程启动。 */
+/** 将本机开机启动偏好应用到 macOS 登录项；失败不影响 Astra 主流程启动。 */
 function applyLoginItemSettings(): void {
   try {
     app.setLoginItemSettings(
@@ -5365,7 +5368,7 @@ function applyLoginItemSettings(): void {
     );
   } catch (error) {
     // 系统拒绝登录项时保留用户偏好，当前进程继续运行。
-    console.warn('Zeus 登录项设置失败，继续运行。', error);
+    console.warn('Astra 登录项设置失败，继续运行。', error);
   }
 }
 
@@ -5394,7 +5397,7 @@ function startSystemNotificationBridge(config: { baseUrl: string; apiToken: stri
         /** 本地请求带上已有认证，超时后留到下次重试。 */
         const response = await fetch(`${config.baseUrl}/api/task-reminders/system-pending`, { headers: { authorization: `Bearer ${config.apiToken}` }, signal: AbortSignal.timeout(10000) });
         if (!response.ok) throw new Error(`读取任务提醒失败：${response.status}`);
-        return response.json() as Promise<{ ids: string[]; first: import('@zeus/shared').TaskReminder | null }>;
+        return response.json() as Promise<{ ids: string[]; first: import('@astra/shared').TaskReminder | null }>;
       },
       /** 精确确认已处理的身份，应用内未读保持独立。 */
       acknowledgeTaskReminders: async (ids) => {
@@ -5415,7 +5418,7 @@ function startSystemNotificationBridge(config: { baseUrl: string; apiToken: stri
             void requestMainWindow().then(() => {
               if (!mainWindow || mainWindow.isDestroyed()) return;
               revealMainWindow(mainWindow);
-              mainWindow.webContents.send('zeus:task-notification:open', { projectId: payload.projectId, taskId: payload.taskId, reminderId: payload.reminderId });
+              mainWindow.webContents.send('astra:task-notification:open', { projectId: payload.projectId, taskId: payload.taskId, reminderId: payload.reminderId });
             });
           });
         } else if (payload.projectId && payload.conversationId) {
@@ -5423,7 +5426,7 @@ function startSystemNotificationBridge(config: { baseUrl: string; apiToken: stri
             void requestMainWindow().then(() => {
               if (!mainWindow || mainWindow.isDestroyed()) return;
               revealMainWindow(mainWindow);
-              mainWindow.webContents.send('zeus:conversation-notification:open', {
+              mainWindow.webContents.send('astra:conversation-notification:open', {
                 projectId: payload.projectId,
                 conversationId: payload.conversationId,
               });
@@ -5432,10 +5435,10 @@ function startSystemNotificationBridge(config: { baseUrl: string; apiToken: stri
         }
         notification.show();
       },
-      shouldNotify: () => !isZeusApplicationForeground(),
+      shouldNotify: () => !isAstraApplicationForeground(),
     });
   } catch (error) {
-    console.warn('Zeus 系统通知连接失败，继续运行。', error);
+    console.warn('Astra 系统通知连接失败，继续运行。', error);
     return undefined;
   }
 }

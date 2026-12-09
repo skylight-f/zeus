@@ -38,9 +38,9 @@ export function createDashboardApiClient(transport: LocalApiTransport): Dashboar
     loadSecurityAuditLogs: () => transport.request<SecurityAuditLogEntry[]>('/api/security/audit-logs'),
     loadReleaseStatus: () => transport.request<ReleaseStatusSnapshot>('/api/release/status'),
     /** 桌面统一使用系统网络；独立 Web 界面由 Core 读取清单。 */
-    loadReleaseUpdateStatus: () => globalThis.window?.zeus?.checkReleaseUpdate?.() ?? transport.request<ReleaseUpdateStatusSnapshot>('/api/release/update-status'),
+    loadReleaseUpdateStatus: () => globalThis.window?.astra?.checkReleaseUpdate?.() ?? transport.request<ReleaseUpdateStatusSnapshot>('/api/release/update-status'),
     checkReleaseUpdate: () =>
-      globalThis.window?.zeus?.checkReleaseUpdate?.() ??
+      globalThis.window?.astra?.checkReleaseUpdate?.() ??
       transport.request<ReleaseUpdateStatusSnapshot>('/api/release/check-update', {
         method: 'POST',
       }),
@@ -70,7 +70,7 @@ export function normalizeDashboardSnapshot(snapshot: DashboardSnapshot): Dashboa
 /** 首次渲染兜底 snapshot，不包含任何假业务记录。 */
 export function createEmptyDashboardSnapshot(): DashboardSnapshot {
   return {
-    app: 'Zeus',
+    app: 'Astra',
     localServer: { host: '127.0.0.1', port: null },
     projects: [],
     tasks: [],
@@ -79,7 +79,7 @@ export function createEmptyDashboardSnapshot(): DashboardSnapshot {
     runtime: {
       aiCli: {
         available: false,
-        reason: 'Zeus 不会在启动时扫描或执行外部 CLI；请在 Runtime 适配器中手动检查。',
+        reason: 'Astra 不会在启动时扫描或执行外部 CLI；请在 Runtime 适配器中手动检查。',
       },
       telegram: { enabled: false, reason: 'Telegram Bot Token 未配置。' },
     },
@@ -98,5 +98,5 @@ export function createEmptyDashboardSnapshot(): DashboardSnapshot {
 
 /** 未加载数据使用 null，不能显示为“未配置”或“没有仓库”。 */
 export function createEmptyWorkspaceSnapshot(): WorkspaceSnapshot {
-  return { app: 'Zeus', kind: 'home', localServer: { host: '127.0.0.1', port: null }, projects: [], tasks: [], conversationAttentionByProject: {}, conversationUnreadCountByProject: {}, runtime: null, git: null };
+  return { app: 'Astra', kind: 'home', localServer: { host: '127.0.0.1', port: null }, projects: [], tasks: [], conversationAttentionByProject: {}, conversationUnreadCountByProject: {}, runtime: null, git: null };
 }

@@ -1,6 +1,6 @@
-import type { TaskDeadlineFilter, TaskReminderPage } from '@zeus/shared';
+import type { TaskDeadlineFilter, TaskReminderPage } from '@astra/shared';
 import type { TaskSummaryPage, TaskTemplateRecord, CreateTaskTemplateRequest, CreateTaskFromTemplateRequest } from './taskContracts.js';
-import type { TaskBoardMoveRequest, TaskBoardViewSettings, TaskBoardViewSnapshot, TaskManagementStatus } from '@zeus/shared';
+import type { TaskBoardMoveRequest, TaskBoardViewSettings, TaskBoardViewSnapshot, TaskManagementStatus } from '@astra/shared';
 import type {
   CreateTaskRequest,
   CreateTaskStageRequest,

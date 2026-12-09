@@ -1,4 +1,4 @@
-import { formatZeusDateTime } from '@zeus/shared';
+import { formatAstraDateTime } from '@astra/shared';
 import { Collapsible } from '../../ui/Collapsible.js';
 import { formatVisibleApplicationError } from '../../ui/ApplicationErrorDialog.js';
 import { SettingsSaveStatus, type SettingsSaveState } from '../../settings/useSettingsAutosave.js';
@@ -338,7 +338,7 @@ export function ImRobotSettingsPane(props: ImRobotSettingsPaneProps) {
       {!props.client || error ? (
         <div className="im-state-message danger" role="alert">
           <WarningCircle aria-hidden="true" />
-          {error ?? (zh ? '无法连接 Zeus 后台，暂时不能读取机器人状态。' : 'Zeus cannot connect to its background service to load the bot status.')}
+          {error ?? (zh ? '无法连接 Astra 后台，暂时不能读取机器人状态。' : 'Astra cannot connect to its background service to load the bot status.')}
         </div>
       ) : null}
       {notice ? (
@@ -401,7 +401,7 @@ export function ImRobotSettingsPane(props: ImRobotSettingsPaneProps) {
                     </span>
                   </label>
                 </div>
-                {!options.length ? <p className="im-field-hint">{zh ? '请先在 Zeus 中添加项目，再回来连接机器人。' : 'Add a project in Zeus before connecting your bot.'}</p> : null}
+                {!options.length ? <p className="im-field-hint">{zh ? '请先在 Astra 中添加项目，再回来连接机器人。' : 'Add a project in Astra before connecting your bot.'}</p> : null}
               </div>
             </li>
             <li>
@@ -759,7 +759,7 @@ function formatCountdown(seconds: number): string {
 /** 用本地日期格式显示检查时间与日志时间。 */
 function formatDateTime(value: string): string {
   const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : formatZeusDateTime(parsed, undefined, { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return Number.isNaN(parsed.getTime()) ? value : formatAstraDateTime(parsed, undefined, { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
 /** 显示当前语言的原因，并保留可展开的原始详情。 */

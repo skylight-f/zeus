@@ -19,8 +19,8 @@ import {
   type Viewport,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import type { DigitalTeamEdge, DigitalTeamExecutionMode, DigitalTeamNode, DigitalTeamNodeType, DigitalTeamWorkflowDefinition, DigitalTeamWorkflowValidationIssue } from '@zeus/shared';
-import { digitalTeamNodeTypes } from '@zeus/shared';
+import type { DigitalTeamEdge, DigitalTeamExecutionMode, DigitalTeamNode, DigitalTeamNodeType, DigitalTeamWorkflowDefinition, DigitalTeamWorkflowValidationIssue } from '@astra/shared';
+import { digitalTeamNodeTypes } from '@astra/shared';
 import { useEffect, type DragEvent as ReactDragEvent } from 'react';
 
 /** 数字团队跨组件拖放使用的受限数据类型。 */

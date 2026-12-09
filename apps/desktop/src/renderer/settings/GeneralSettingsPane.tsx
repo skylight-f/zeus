@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { modelProviderOption, modelProviderOptionForRef } from '../modelOptionPresentation.js';
-import { defaultInputSuggestionSettings, isCodexServiceTierId, normalizeTaskBranchPrefix, type InputSuggestionModelOption } from '@zeus/shared';
+import { defaultInputSuggestionSettings, isCodexServiceTierId, normalizeTaskBranchPrefix, type InputSuggestionModelOption } from '@astra/shared';
 import { codexCapabilitiesChangedEvent } from '../features/codex/codexApiClient.js';
 import type { AppShellSettings } from '../apiClient.js';
 import type { SettingsApiClient } from '../features/settings/settingsApiClient.js';
 import { NativeControlRow, NativeSettingsPane } from '../features/workspace/workspaceSupport.js';
 import { notifyMainAppShellSettingsChanged } from '../appShellBridge.js';
 import { Button } from '../ui/Button.js';
-import { ZeusSelect } from '../ZeusSelect.js';
+import { AstraSelect } from '../AstraSelect.js';
 import { SettingsSaveStatus } from './useSettingsAutosave.js';
 import { selectionFromEffectiveServiceTier, serviceTierOptions, serviceTierPickerValue, serviceTierSelectionValue } from '../session/serviceTierSelection.js';
 
@@ -115,7 +115,7 @@ export function GeneralSettingsPane(props: {
       if (!props.client) throw new Error(zh ? '本地设置服务暂不可用。' : 'Settings service is unavailable.');
       /** 服务端校验后再通知桌面宿主，通知失败也明确报告。 */
       const saved = await props.client.saveAppShellSettings(input);
-      await notifyMainAppShellSettingsChanged({ zeus: window.zeus, settings: saved });
+      await notifyMainAppShellSettingsChanged({ astra: window.astra, settings: saved });
       if (currentRevision === revision.current) setStatus('saved');
     } catch {
       if (currentRevision === revision.current) {
@@ -143,7 +143,7 @@ export function GeneralSettingsPane(props: {
         <h3>{zh ? '界面与通知' : 'Appearance and notifications'}</h3>
         <NativeSettingsPane label={zh ? '界面与通知' : 'Appearance and notifications'}>
           <NativeControlRow title={zh ? '应用语言' : 'Language'}>
-            <ZeusSelect
+            <AstraSelect
               size="regular"
               ariaLabel={zh ? '应用语言' : 'Language'}
               value={props.value.appLanguage}
@@ -155,7 +155,7 @@ export function GeneralSettingsPane(props: {
             />
           </NativeControlRow>
           <NativeControlRow title={zh ? '外观' : 'Appearance'}>
-            <ZeusSelect
+            <AstraSelect
               size="regular"
               ariaLabel={zh ? '外观' : 'Appearance'}
               value={props.value.appearance}
@@ -168,7 +168,7 @@ export function GeneralSettingsPane(props: {
             />
           </NativeControlRow>
           <NativeControlRow title={zh ? '主界面布局' : 'Main layout'}>
-            <ZeusSelect
+            <AstraSelect
               size="regular"
               ariaLabel={zh ? '主界面布局' : 'Main layout'}
               value={props.value.mainLayout}
@@ -210,7 +210,7 @@ export function GeneralSettingsPane(props: {
             </label>
           </NativeControlRow>
           <NativeControlRow title={zh ? '建议模型' : 'Suggestion model'}>
-            <ZeusSelect
+            <AstraSelect
               size="regular"
               ariaLabel={zh ? '输入建议模型' : 'Input suggestion model'}
               value={suggestionModelValue}
@@ -241,7 +241,7 @@ export function GeneralSettingsPane(props: {
           {suggestions.followConversationModel || !suggestions.modelRef ? null : (
             <>
               <NativeControlRow title={zh ? '推理深度' : 'Reasoning effort'} description={zh ? '较高档位可能更慢、用量更多。' : 'Higher effort may take longer and use more tokens.'}>
-                <ZeusSelect
+                <AstraSelect
                   size="regular"
                   ariaLabel={zh ? '输入建议推理深度' : 'Input suggestion reasoning effort'}
                   value={suggestions.effort ?? ''}
@@ -256,7 +256,7 @@ export function GeneralSettingsPane(props: {
                 />
               </NativeControlRow>
               <NativeControlRow title={zh ? '生成速度' : 'Generation speed'} description={zh ? '速度档位取决于所选模型，可能影响用量或费用。' : 'Available speeds depend on the model and may affect usage or cost.'}>
-                <ZeusSelect
+                <AstraSelect
                   size="regular"
                   ariaLabel={zh ? '输入建议生成速度' : 'Input suggestion generation speed'}
                   value={serviceTierSelectionValue(savedSuggestionSpeed)}
@@ -293,7 +293,7 @@ export function GeneralSettingsPane(props: {
               aria-invalid={Boolean(taskBranchPrefixError)}
               autoComplete="off"
               spellCheck={false}
-              placeholder="zeus"
+              placeholder="astra"
               defaultValue={props.value.taskBranchPrefix}
               disabled={!props.client}
               onChange={() => setTaskBranchPrefixError(null)}

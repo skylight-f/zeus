@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { GitRebasePlanEntry, ProjectGitHistoryAction, ProjectGitLogInfo } from '@zeus/git-core';
+import type { GitRebasePlanEntry, ProjectGitHistoryAction, ProjectGitLogInfo } from '@astra/git-core';
 import type { ProjectGitRepositoryWorkbenchItem } from '../apiClient.js';
 import { FilePreview } from '../code/FilePreview.js';
 import { Button } from '../ui/Button.js';

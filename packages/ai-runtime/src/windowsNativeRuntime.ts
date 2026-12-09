@@ -26,11 +26,11 @@ export interface WindowsRuntimeSandboxPolicy {
 }
 
 /** 宿主与 helper 共用的内部环境字段；进入用户命令前必须移除。 */
-export const windowsRuntimePolicyEnvironmentKey = 'ZEUS_WINDOWS_SANDBOX_POLICY';
+export const windowsRuntimePolicyEnvironmentKey = 'ASTRA_WINDOWS_SANDBOX_POLICY';
 
 /** 从启动器注入的绝对路径读取原生组件，禁止搜索 PATH 或降级执行。 */
-export function resolveWindowsRuntimeHelper(configuredPath = process.env.ZEUS_WINDOWS_RUNTIME_HELPER): string {
-  if (!configuredPath || !isAbsolute(configuredPath) || !existsSync(configuredPath)) throw new Error('Windows 原生执行组件不可用，请修复 Zeus 安装；命令尚未执行。');
+export function resolveWindowsRuntimeHelper(configuredPath = process.env.ASTRA_WINDOWS_RUNTIME_HELPER): string {
+  if (!configuredPath || !isAbsolute(configuredPath) || !existsSync(configuredPath)) throw new Error('Windows 原生执行组件不可用，请修复 Astra 安装；命令尚未执行。');
   return configuredPath;
 }
 
@@ -42,15 +42,15 @@ export function createWindowsNativeRuntimeSpawn(configuration: { helperPath?: st
     const environment = normalizeProcessEnvironment(options.env);
     const policy = options.windowsSandboxPolicy;
     /** 私有配置只能来自宿主启动环境，普通命令自定义 env 无权替换。 */
-    for (const key of Object.keys(environment)) if (['ZEUS_WINDOWS_RUNTIME_HELPER', 'ZEUS_WINDOWS_SANDBOX_HOME', 'ZEUS_WINDOWS_SANDBOX_POLICY', 'ZEUS_WINDOWS_RUNTIME_REQUEST'].includes(key.toUpperCase())) delete environment[key];
-    if (process.env.ZEUS_WINDOWS_SANDBOX_HOME) environment.ZEUS_WINDOWS_SANDBOX_HOME = process.env.ZEUS_WINDOWS_SANDBOX_HOME;
-    environment.ZEUS_WINDOWS_RUNTIME_HELPER = helperPath;
+    for (const key of Object.keys(environment)) if (['ASTRA_WINDOWS_RUNTIME_HELPER', 'ASTRA_WINDOWS_SANDBOX_HOME', 'ASTRA_WINDOWS_SANDBOX_POLICY', 'ASTRA_WINDOWS_RUNTIME_REQUEST'].includes(key.toUpperCase())) delete environment[key];
+    if (process.env.ASTRA_WINDOWS_SANDBOX_HOME) environment.ASTRA_WINDOWS_SANDBOX_HOME = process.env.ASTRA_WINDOWS_SANDBOX_HOME;
+    environment.ASTRA_WINDOWS_RUNTIME_HELPER = helperPath;
     /** 普通 Provider 探针同样有独立 generation，不借用另一命令的身份。 */
-    const generation = environment.ZEUS_RUNTIME_PROCESS_IDENTITY_TOKEN ?? randomUUID();
+    const generation = environment.ASTRA_RUNTIME_PROCESS_IDENTITY_TOKEN ?? randomUUID();
     if (!/^[0-9a-f-]{36}$/iu.test(generation)) throw new Error('Windows Runtime 进程身份无效。');
     const terminal = options.terminal ?? configuration.terminal ?? false;
-    environment.ZEUS_WINDOWS_RUNTIME_REQUEST = JSON.stringify({ command, args, cwd: options.cwd, generation, terminal, windowsVerbatimArguments: options.windowsVerbatimArguments ?? false, policy });
-    if (environment.ZEUS_WINDOWS_RUNTIME_REQUEST.length > 32_000) throw new Error('Windows 命令与参数超出原生启动描述上限；命令尚未执行，请将长脚本保存为文件再执行。');
+    environment.ASTRA_WINDOWS_RUNTIME_REQUEST = JSON.stringify({ command, args, cwd: options.cwd, generation, terminal, windowsVerbatimArguments: options.windowsVerbatimArguments ?? false, policy });
+    if (environment.ASTRA_WINDOWS_RUNTIME_REQUEST.length > 32_000) throw new Error('Windows 命令与参数超出原生启动描述上限；命令尚未执行，请将长脚本保存为文件再执行。');
     const events = new EventEmitter();
     /** helper 出错由现有 Runtime 记录；不自动换后端或重复执行。 */
     const notifyError = (error: unknown): void => {
@@ -120,7 +120,7 @@ export function createWindowsNativeRuntimeSpawn(configuration: { helperPath?: st
 /** Core 的 Job 由独立 helper 持有，stderr 继承 Main 预先打开的私有文件句柄。 */
 export function spawnDetachedWindowsRuntime(command: string, args: string[], options: { cwd: string; env: NodeJS.ProcessEnv; generation: string; stderr: number }) {
   /** Bootstrap 已冻结本轮身份，控制通道使用相同 UUID。 */
-  const environment = { ...options.env, ZEUS_WINDOWS_RUNTIME_REQUEST: JSON.stringify({ command, args, cwd: options.cwd, generation: options.generation, terminal: false, windowsVerbatimArguments: false }) };
+  const environment = { ...options.env, ASTRA_WINDOWS_RUNTIME_REQUEST: JSON.stringify({ command, args, cwd: options.cwd, generation: options.generation, terminal: false, windowsVerbatimArguments: false }) };
   return spawn(resolveWindowsRuntimeHelper(), ['serve'], { cwd: options.cwd, env: environment, stdio: ['ignore', 'ignore', options.stderr], detached: true, windowsHide: true });
 }
 

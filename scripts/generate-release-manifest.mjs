@@ -2,7 +2,7 @@
 import { distributionAppName, distributionArtifactPrefix, readDistributionVersion } from './desktop-distribution.mjs';
 import { releaseTag } from './desktop-distribution.mjs';
 /* global console, process */
-import { zeusDistribution } from './desktop-distribution.mjs';
+import { astraDistribution } from './desktop-distribution.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
@@ -11,8 +11,8 @@ import { parseBoolean, sha256File } from './release-script-utils.mjs';
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const rootDir = resolve(scriptDir, '..');
-const defaultRepository = zeusDistribution.repository;
-const defaultHomebrewTap = zeusDistribution.homebrewTap;
+const defaultRepository = astraDistribution.repository;
+const defaultHomebrewTap = astraDistribution.homebrewTap;
 const currentExecutionHostProtocolVersion = 2;
 
 function normalizeVersion(version) {
@@ -42,8 +42,8 @@ export function renderReleaseManifest(input) {
   const version = normalizeVersion(input.version);
   const repository = normalizeRepository(input.repository);
   const homebrewTap = normalizeHomebrewTap(input.homebrewTap);
-  if (repository !== zeusDistribution.repository || homebrewTap !== zeusDistribution.homebrewTap) throw new Error('发布来源与发行配置不一致。');
-  if ((input.channel ?? 'stable') !== zeusDistribution.channel) throw new Error('发布渠道与发行配置不一致。');
+  if (repository !== astraDistribution.repository || homebrewTap !== astraDistribution.homebrewTap) throw new Error('发布来源与发行配置不一致。');
+  if ((input.channel ?? 'stable') !== astraDistribution.channel) throw new Error('发布渠道与发行配置不一致。');
   const tag = releaseTag(version);
   /** 同一发布生成独立平台清单，避免破坏已安装 macOS 客户端。 */
   const platform = input.platform ?? 'darwin';
@@ -52,9 +52,9 @@ export function renderReleaseManifest(input) {
   const releaseDownloadBaseUrl = `${releaseBaseUrl}/download/${tag}`;
   const manifest = {
     // app 是既有更新协议标识，改名只改变展示字段及安装包名称。
-    app: 'Zeus',
+    app: 'Astra',
     displayName: distributionAppName,
-    distributionId: zeusDistribution.id,
+    distributionId: astraDistribution.id,
     platform,
     // 保留固定候选身份，发布时复核制品确实来自本次提交。
     sourceCommit: input.sourceCommit ?? null,
@@ -84,11 +84,11 @@ export function renderReleaseManifest(input) {
     homebrew:
       platform === 'darwin'
         ? {
-            enabled: zeusDistribution.homebrewEnabled,
+            enabled: astraDistribution.homebrewEnabled,
             tap: homebrewTap,
-            cask: zeusDistribution.cask,
-            installCommand: `brew install --cask ${homebrewTap}/${zeusDistribution.cask}`,
-            upgradeCommand: `brew upgrade --cask ${homebrewTap}/${zeusDistribution.cask}`,
+            cask: astraDistribution.cask,
+            installCommand: `brew install --cask ${homebrewTap}/${astraDistribution.cask}`,
+            upgradeCommand: `brew upgrade --cask ${homebrewTap}/${astraDistribution.cask}`,
           }
         : null,
   };
@@ -137,7 +137,7 @@ export async function generateReleaseManifest({
   });
   const sourceCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: rootDir, encoding: 'utf8' }).trim();
   // 上游自身不产生同步基线；派生发行仍须读取真实记录，缺失或损坏时阻断发布。
-  const upstream = zeusDistribution.repository === zeusDistribution.upstreamRepository ? null : JSON.parse(await readFile(join(rootDir, 'releases/upstream-baseline.json'), 'utf8'));
+  const upstream = astraDistribution.repository === astraDistribution.upstreamRepository ? null : JSON.parse(await readFile(join(rootDir, 'releases/upstream-baseline.json'), 'utf8'));
   const content = renderReleaseManifest({
     sourceCommit,
     upstream,
@@ -160,11 +160,11 @@ async function main() {
   const version = process.argv[2] ?? readDistributionVersion();
   const channel = process.argv[3] ?? 'stable';
   const repository = process.argv[4] ?? defaultRepository;
-  const outputPath = process.argv[5] ?? join(rootDir, 'dist', 'zeus-release-manifest.json');
+  const outputPath = process.argv[5] ?? join(rootDir, 'dist', 'astra-release-manifest.json');
   const homebrewTap = process.argv[6] ?? defaultHomebrewTap;
-  const signed = parseBoolean('ZEUS_RELEASE_SIGNED', process.argv[7] ?? process.env.ZEUS_RELEASE_SIGNED, false);
-  const notarized = parseBoolean('ZEUS_RELEASE_NOTARIZED', process.argv[8] ?? process.env.ZEUS_RELEASE_NOTARIZED, false);
-  const distDir = resolve(rootDir, process.env.ZEUS_RELEASE_OUTPUT_DIR?.trim() || 'dist');
+  const signed = parseBoolean('ASTRA_RELEASE_SIGNED', process.argv[7] ?? process.env.ASTRA_RELEASE_SIGNED, false);
+  const notarized = parseBoolean('ASTRA_RELEASE_NOTARIZED', process.argv[8] ?? process.env.ASTRA_RELEASE_NOTARIZED, false);
+  const distDir = resolve(rootDir, process.env.ASTRA_RELEASE_OUTPUT_DIR?.trim() || 'dist');
   const result = await generateReleaseManifest({
     version,
     channel,
@@ -175,7 +175,7 @@ async function main() {
     signed,
     notarized,
   });
-  console.log(`Zeus release manifest generated: ${result.outputPath}; artifacts=${result.artifactCount}`);
+  console.log(`Astra release manifest generated: ${result.outputPath}; artifacts=${result.artifactCount}`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

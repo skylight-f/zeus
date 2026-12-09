@@ -1,7 +1,7 @@
-import type { CommandDefinition } from '@zeus/shared';
+import type { CommandDefinition } from '@astra/shared';
 import { ArrowUpIcon } from '@phosphor-icons/react/dist/csr/ArrowUp';
 import { ArrowDownIcon } from '@phosphor-icons/react/dist/csr/ArrowDown';
-import { ZeusSelect } from '../ZeusSelect.js';
+import { AstraSelect } from '../AstraSelect.js';
 import { Button } from '../ui/Button.js';
 
 /** 命令多选与执行顺序共用已配置命令身份，不复制命令内容。 */
@@ -39,7 +39,7 @@ export function GitDeliveryCommandSelect(props: {
   }
 
   return (
-    <ZeusSelect
+    <AstraSelect
       size="compact"
       value=""
       selectedValues={props.selectedIds}

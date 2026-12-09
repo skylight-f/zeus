@@ -1,4 +1,4 @@
-import { classifyAssistantMessage } from '@zeus/shared';
+import { classifyAssistantMessage } from '@astra/shared';
 import { type HTMLAttributes, type KeyboardEvent, type RefObject, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useHoverIntent } from '../ui/useHoverIntent.js';
 import { ChatCircleIcon as ChatCircle } from '@phosphor-icons/react/dist/csr/ChatCircle';
@@ -9,7 +9,7 @@ import { PaperclipIcon as Paperclip } from '@phosphor-icons/react/dist/csr/Paper
 import { SquareIcon as Square } from '@phosphor-icons/react/dist/csr/Square';
 import { TargetIcon as Target } from '@phosphor-icons/react/dist/csr/Target';
 import { XIcon as X } from '@phosphor-icons/react/dist/csr/X';
-import type { ConversationContextDraft, ZeusBrowserPreparedSubmission } from '@zeus/shared';
+import type { ConversationContextDraft, AstraBrowserPreparedSubmission } from '@astra/shared';
 import type {
   CodexConversationCapabilities,
   NativeCollaborationMode,
@@ -21,6 +21,7 @@ import type {
   NativeTurnSettingsSelection,
 } from './sessionTypes.js';
 import { ComposerDropdown } from './ComposerDropdown.js';
+import { ReasoningEffortControl } from './ReasoningEffortControl.js';
 import { PermissionModeControl } from './PermissionModeControl.js';
 import type { SessionUiLanguage } from './ThreadItemView.js';
 import { CollaborationModeControl } from './CollaborationModeControl.js';
@@ -56,9 +57,9 @@ export interface ComposerRuntimeSettings {
 
 export interface ConversationComposerProps {
   /** 主输入框独享建议设置；答题和其他复用输入框保持原有行为。 */
-  inputSuggestionSettings?: import('@zeus/shared').InputSuggestionSettings;
+  inputSuggestionSettings?: import('@astra/shared').InputSuggestionSettings;
   /** 生成灰字或润色候选，不提交下一轮或改变执行队列。 */
-  onGenerateInputSuggestion?: (input: import('@zeus/shared').InputSuggestionRequest, signal: AbortSignal, diagnosticId?: string) => Promise<import('@zeus/shared').InputSuggestionResult>;
+  onGenerateInputSuggestion?: (input: import('@astra/shared').InputSuggestionRequest, signal: AbortSignal, diagnosticId?: string) => Promise<import('@astra/shared').InputSuggestionResult>;
   state: NativeSessionState;
   language: SessionUiLanguage;
   textareaRef?: RefObject<ComposerInputHandle | null>;
@@ -208,7 +209,7 @@ export function ConversationComposer(props: ConversationComposerProps) {
   const modelSelectionWritable = !settingsLoading && props.readOnly !== true && props.inputBlocked !== true && modelPresentation.options.length > 0;
   const modelOptions = modelPresentation.options;
   const selectedModelLabel = settingsLoading && !selectedModel ? (props.language === 'zh-CN' ? '读取中…' : 'Loading…') : modelPresentation.triggerLabel || copy.unsynced;
-  const effortOptions = selectedCapability?.supportedReasoningEfforts.map((effort) => ({ value: effort, label: effort })) ?? [];
+  const efforts = selectedCapability?.supportedReasoningEfforts ?? [];
   const inputResources = useConversationInputResources({
     attachments: props.state.attachments,
     language: props.language === 'zh-CN' ? 'zh-CN' : 'en',
@@ -683,12 +684,11 @@ export function ConversationComposer(props: ConversationComposerProps) {
                   });
                 }}
               />
-              {effortOptions.length > 0 ? (
-                <ComposerDropdown
+              {efforts.length > 0 ? (
+                <ReasoningEffortControl
                   label={copy.effort}
-                  triggerLabel={`${copy.effort}：${selectedEffort || '…'}`}
                   value={selectedEffort}
-                  options={effortOptions}
+                  efforts={efforts}
                   disabled={!settingsWritable}
                   onChange={(effort) => {
                     setSelectedEffort(effort);
@@ -865,7 +865,7 @@ function ContextDraftAttachment(props: { draft: ConversationContextDraft; langua
 }
 
 /** 网页评论沿用回答评论的摘要气泡，悬停或聚焦后查看原文与评论。 */
-export function BrowserSubmissionAttachment(props: { submission: ZeusBrowserPreparedSubmission; language: SessionUiLanguage; disabled: boolean; onRemove?: () => void }) {
+export function BrowserSubmissionAttachment(props: { submission: AstraBrowserPreparedSubmission; language: SessionUiLanguage; disabled: boolean; onRemove?: () => void }) {
   /** 网页评论与代码评论使用同一个展开规则。 */
   const preview = useContextDraftPreview();
   /** 详情与当前气泡一一关联，支持键盘聚焦。 */

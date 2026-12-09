@@ -1,11 +1,11 @@
-/* Modified for Zeus on 2026-11-04; initialize styles only after the page DOM exists. */
+/* Modified for Astra on 2026-11-04; initialize styles only after the page DOM exists. */
 import createEmotion from '@emotion/css/create-instance';
 
 /** Electron preload executes before document.head exists; create the cache on use. */
 let emotion;
 /** The page owns one style cache after translation is explicitly enabled. */
 function pageStyles() {
-  if (!emotion) emotion = createEmotion({ key: 'zeus-kiss', container: document.head || document.documentElement });
+  if (!emotion) emotion = createEmotion({ key: 'astra-kiss', container: document.head || document.documentElement });
   return emotion;
 }
 import {

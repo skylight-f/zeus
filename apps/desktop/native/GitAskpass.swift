@@ -6,7 +6,7 @@ import Security
 
 /** Git 和本地模型共用的原生认证入口；秘密只经系统钥匙串与匿名管道传递。 */
 @main
-private struct ZeusGitAskpass {
+private struct AstraGitAskpass {
     /** 与 OpenSSH askpass 的单行输入上限保持一致，预留换行和结束字符。 */
     private static let maximumSecretBytes = 1022
 
@@ -16,7 +16,7 @@ private struct ZeusGitAskpass {
               CommandLine.arguments[1].utf8.count <= 8192 else { exit(1) }
         /** Git 提供的提示只作为文本显示，不参与命令拼接。 */
         let prompt = CommandLine.arguments[1].trimmingCharacters(in: .whitespacesAndNewlines)
-        if ProcessInfo.processInfo.environment["ZEUS_GIT_ASKPASS_STDIN"] == "1" {
+        if ProcessInfo.processInfo.environment["ASTRA_GIT_ASKPASS_STDIN"] == "1" {
             /** 验证期间只回传父进程管道中的一次口令，错误口令的再次读取会得到 EOF。 */
             let data = FileHandle.standardInput.readData(ofLength: maximumSecretBytes + 1)
             guard let secret = String(data: data, encoding: .utf8), validSecret(secret) else { exit(1) }
@@ -29,7 +29,7 @@ private struct ZeusGitAskpass {
             /** 仅真实存在的本地私钥提示可记住；HTTPS 密码继续由 Git 凭据管理器维护。 */
             let key = privateKeyPath(prompt)
             /** 沿用正式、开发和验收环境已有的系统凭据身份。 */
-            let service = ProcessInfo.processInfo.environment["ZEUS_GIT_ASKPASS_SERVICE"]
+            let service = ProcessInfo.processInfo.environment["ASTRA_GIT_ASKPASS_SERVICE"]
             /** 同一密钥的并发请求共用锁；取得锁后再次读取钥匙串，避免重复弹窗。 */
             let lock = try key.flatMap { key in try service.map { try lockCredential(service: $0, key: key) } }
             defer { if let lock { flock(lock, LOCK_UN); close(lock) } }
@@ -44,7 +44,7 @@ private struct ZeusGitAskpass {
             if prompt.contains("yes/no") {
                 /** 服务器信任仍需独立确认，默认拒绝；不会由“记住口令”绕过。 */
                 let alert = NSAlert()
-                alert.messageText = "Zeus · 核对 Git 服务器指纹"
+                alert.messageText = "Astra · 核对 Git 服务器指纹"
                 alert.informativeText = prompt
                 alert.addButton(withTitle: "取消")
                 alert.addButton(withTitle: "信任此服务器")
@@ -71,7 +71,7 @@ private struct ZeusGitAskpass {
                     catch {
                         /** 保存失败必须明确显示，用户仍可选择仅用于当前操作。 */
                         let alert = NSAlert()
-                        alert.messageText = "Zeus · 口令未能保存"
+                        alert.messageText = "Astra · 口令未能保存"
                         alert.informativeText = "系统钥匙串未能保存口令。可以仅用于本次操作，下次仍可能询问。"
                         alert.addButton(withTitle: "取消")
                         alert.addButton(withTitle: "仅本次继续")
@@ -115,7 +115,7 @@ private struct ZeusGitAskpass {
     private static func ask(prompt: String, canRemember: Bool, remember: Bool) -> (secret: String, remember: Bool)? {
         /** 本次原生认证窗口。 */
         let alert = NSAlert()
-        alert.messageText = prompt.contains("Username") ? "Zeus · Git 用户名" : "Zeus · Git 密码或密钥口令"
+        alert.messageText = prompt.contains("Username") ? "Astra · Git 用户名" : "Astra · Git 密码或密钥口令"
         alert.informativeText = prompt
         alert.addButton(withTitle: "继续")
         alert.addButton(withTitle: "取消")
@@ -146,7 +146,7 @@ private struct ZeusGitAskpass {
     private static func inform(_ message: String) {
         /** 当前提示不包含异常对象、口令或命令输出。 */
         let alert = NSAlert()
-        alert.messageText = "Zeus · SSH 认证"
+        alert.messageText = "Astra · SSH 认证"
         alert.informativeText = message
         alert.addButton(withTitle: "确定")
         _ = show(alert)
@@ -167,8 +167,8 @@ private struct ZeusGitAskpass {
         var environment = ProcessInfo.processInfo.environment
         environment["SSH_ASKPASS"] = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL.path
         environment["SSH_ASKPASS_REQUIRE"] = "force"
-        environment["DISPLAY"] = "zeus"
-        environment["ZEUS_GIT_ASKPASS_STDIN"] = "1"
+        environment["DISPLAY"] = "astra"
+        environment["ASTRA_GIT_ASKPASS_STDIN"] = "1"
         process.environment = environment
         /** 有界等待防止损坏的密钥或异常子进程阻塞 Git。 */
         let finished = DispatchSemaphore(value: 0)
@@ -179,7 +179,7 @@ private struct ZeusGitAskpass {
         if finished.wait(timeout: .now() + 15) == .timedOut {
             kill(process.processIdentifier, SIGKILL)
             process.waitUntilExit()
-            throw NSError(domain: "ZeusGitAskpass", code: 1)
+            throw NSError(domain: "AstraGitAskpass", code: 1)
         }
         return process.terminationStatus == 0
     }
@@ -197,7 +197,7 @@ private struct ZeusGitAskpass {
         var query = secretQuery(service: service, key: key)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
-        /** 系统只向当前辅助程序返回凭据，不经过 Zeus 数据库或模型。 */
+        /** 系统只向当前辅助程序返回凭据，不经过 Astra 数据库或模型。 */
         var result: CFTypeRef?
         /** 区分不存在、拒绝与成功。 */
         let status = SecItemCopyMatching(query as CFDictionary, &result)
@@ -220,7 +220,7 @@ private struct ZeusGitAskpass {
         if status == errSecItemNotFound {
             /** 显示名称帮助用户在“钥匙串访问”中找到并移除这项授权。 */
             var item = query.merging(update) { _, value in value }
-            item[kSecAttrLabel as String] = "Zeus SSH · \(URL(fileURLWithPath: key).lastPathComponent)"
+            item[kSecAttrLabel as String] = "Astra SSH · \(URL(fileURLWithPath: key).lastPathComponent)"
             status = SecItemAdd(item as CFDictionary, nil)
         }
         guard status == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
@@ -238,14 +238,14 @@ private struct ZeusGitAskpass {
     /** 同一用户、同一密钥串行询问；锁文件不含任何秘密。 */
     private static func lockCredential(service: String, key: String) throws -> Int32 {
         /** 用户专属目录拒绝符号链接和其他用户拥有的既有目录。 */
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("zeus-git-askpass-\(getuid())")
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("astra-git-askpass-\(getuid())")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         /** 读取真实目录属性，防止锁文件被重定向。 */
         let attributes = try FileManager.default.attributesOfItem(atPath: directory.path)
         guard attributes[.type] as? FileAttributeType == .typeDirectory,
               (attributes[.ownerAccountID] as? NSNumber)?.uint32Value == getuid(),
               ((attributes[.posixPermissions] as? NSNumber)?.intValue ?? 0) & 0o777 == 0o700 else {
-            throw NSError(domain: "ZeusGitAskpass", code: 2)
+            throw NSError(domain: "AstraGitAskpass", code: 2)
         }
         /** 哈希只用于锁文件名，私钥内容不会读取或写入。 */
         let name = SHA256.hash(data: Data("\(service)\0\(key)".utf8)).map { String(format: "%02x", $0) }.joined()
@@ -258,6 +258,6 @@ private struct ZeusGitAskpass {
             Thread.sleep(forTimeInterval: 0.2)
         }
         close(descriptor)
-        throw NSError(domain: "ZeusGitAskpass", code: 3)
+        throw NSError(domain: "AstraGitAskpass", code: 3)
     }
 }

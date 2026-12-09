@@ -51,62 +51,62 @@ let blockedHandleCalls = 0;
 let allowedEventCalls = 0;
 let blockedEventCalls = 0;
 let blockedAliasCalls = 0;
-fakeIpcMain.handle('zeus:browser:get-snapshot', () => {
+fakeIpcMain.handle('astra:browser:get-snapshot', () => {
   allowedHandleCalls += 1;
   return { allowed: true };
 });
-fakeIpcMain.handle('zeus:new-side-effect-added-after-fence', () => {
+fakeIpcMain.handle('astra:new-side-effect-added-after-fence', () => {
   blockedHandleCalls += 1;
   return { forbidden: true };
 });
-fakeIpcMain.on('zeus:renderer-bootstrap-ready', () => {
+fakeIpcMain.on('astra:renderer-bootstrap-ready', () => {
   allowedEventCalls += 1;
 });
-fakeIpcMain.on('zeus:new-fire-and-forget-side-effect', () => {
+fakeIpcMain.on('astra:new-fire-and-forget-side-effect', () => {
   blockedEventCalls += 1;
 });
-fakeIpcMain.handleOnce('zeus:new-handle-once-side-effect', () => {
+fakeIpcMain.handleOnce('astra:new-handle-once-side-effect', () => {
   blockedAliasCalls += 1;
 });
-fakeIpcMain.addListener('zeus:new-add-listener-side-effect', () => {
+fakeIpcMain.addListener('astra:new-add-listener-side-effect', () => {
   blockedAliasCalls += 1;
 });
-fakeIpcMain.once('zeus:new-once-side-effect', () => {
+fakeIpcMain.once('astra:new-once-side-effect', () => {
   blockedAliasCalls += 1;
 });
-fakeIpcMain.prependListener('zeus:new-prepend-listener-side-effect', () => {
+fakeIpcMain.prependListener('astra:new-prepend-listener-side-effect', () => {
   blockedAliasCalls += 1;
 });
-fakeIpcMain.prependOnceListener('zeus:new-prepend-once-listener-side-effect', () => {
+fakeIpcMain.prependOnceListener('astra:new-prepend-once-listener-side-effect', () => {
   blockedAliasCalls += 1;
 });
 
-const allowedResult = await handles.get('zeus:browser:get-snapshot')!({} as IpcMainInvokeEvent);
+const allowedResult = await handles.get('astra:browser:get-snapshot')!({} as IpcMainInvokeEvent);
 let blockedError: unknown;
 try {
-  await handles.get('zeus:new-side-effect-added-after-fence')!({} as IpcMainInvokeEvent);
+  await handles.get('astra:new-side-effect-added-after-fence')!({} as IpcMainInvokeEvent);
 } catch (error) {
   blockedError = error;
 }
-events.get('zeus:renderer-bootstrap-ready')!({} as IpcMainEvent);
-events.get('zeus:new-fire-and-forget-side-effect')!({} as IpcMainEvent);
+events.get('astra:renderer-bootstrap-ready')!({} as IpcMainEvent);
+events.get('astra:new-fire-and-forget-side-effect')!({} as IpcMainEvent);
 let blockedHandleOnceError: unknown;
 try {
-  await oneShotHandles.get('zeus:new-handle-once-side-effect')!({} as IpcMainInvokeEvent);
+  await oneShotHandles.get('astra:new-handle-once-side-effect')!({} as IpcMainInvokeEvent);
 } catch (error) {
   blockedHandleOnceError = error;
 }
-addedEvents.get('zeus:new-add-listener-side-effect')!({} as IpcMainEvent);
-oneShotEvents.get('zeus:new-once-side-effect')!({} as IpcMainEvent);
-prependedEvents.get('zeus:new-prepend-listener-side-effect')!({} as IpcMainEvent);
-prependedOneShotEvents.get('zeus:new-prepend-once-listener-side-effect')!({} as IpcMainEvent);
+addedEvents.get('astra:new-add-listener-side-effect')!({} as IpcMainEvent);
+oneShotEvents.get('astra:new-once-side-effect')!({} as IpcMainEvent);
+prependedEvents.get('astra:new-prepend-listener-side-effect')!({} as IpcMainEvent);
+prependedOneShotEvents.get('astra:new-prepend-once-listener-side-effect')!({} as IpcMainEvent);
 
 assertProbe(isRecord(allowedResult) && allowedResult.allowed === true && allowedHandleCalls === 1, '显式允许的只读 handle 必须执行一次。');
 assertProbe(
   blockedHandleCalls === 0 &&
     blockedError instanceof Error &&
     isRecord(blockedError) &&
-    blockedError.code === 'ZEUS_READ_ONLY_VALIDATION_CAPABILITY_BLOCKED' &&
+    blockedError.code === 'ASTRA_READ_ONLY_VALIDATION_CAPABILITY_BLOCKED' &&
     blockedError.runId === descriptor.runId &&
     blockedError.manifestHash === descriptor.manifestHash &&
     blockedError.recoveryRequired === false,
@@ -115,10 +115,10 @@ assertProbe(
 assertProbe(allowedEventCalls === 1, '显式允许的进程内 UI event 必须执行一次。');
 assertProbe(blockedEventCalls === 0, '未知 fire-and-forget event 必须被静默丢弃，不能执行 listener。');
 assertProbe(
-  blockedAliasCalls === 0 && isRecord(blockedHandleOnceError) && blockedHandleOnceError.code === 'ZEUS_READ_ONLY_VALIDATION_CAPABILITY_BLOCKED',
+  blockedAliasCalls === 0 && isRecord(blockedHandleOnceError) && blockedHandleOnceError.code === 'ASTRA_READ_ONLY_VALIDATION_CAPABILITY_BLOCKED',
   'handleOnce/addListener/once/prependListener/prependOnceListener 别名不得绕过默认拒绝 Fence。',
 );
-assertProbe(!readOnlyValidationAllowedIpcChannels().includes('zeus:new-side-effect-added-after-fence'), '默认拒绝策略不得自动收录后来新增的 channel。');
+assertProbe(!readOnlyValidationAllowedIpcChannels().includes('astra:new-side-effect-added-after-fence'), '默认拒绝策略不得自动收录后来新增的 channel。');
 
 console.log(
   JSON.stringify(

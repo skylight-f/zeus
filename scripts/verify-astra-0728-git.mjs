@@ -18,7 +18,7 @@ import {
 /** Promise 形式的进程执行入口。 */
 const execFileAsync = promisify(execFile);
 /** 所有场景共用且退出时删除的临时根目录。 */
-const probeRoot = await mkdtemp(join(tmpdir(), 'zeus-0728-git-'));
+const probeRoot = await mkdtemp(join(tmpdir(), 'astra-0728-git-'));
 
 try {
   /** 无关文件继续走 Git 原生快进。 */
@@ -45,11 +45,11 @@ async function createScenario(name, baseContent = 'base\n') {
   /** 任务分支独立 worktree。 */
   const taskWorktreePath = join(scenarioRoot, 'task');
   /** 当前场景任务分支名。 */
-  const taskBranch = `zeus/ZEUS-0728-${name}`;
+  const taskBranch = `astra/ZEUS-0728-${name}`;
   await mkdir(repositoryPath, { recursive: true });
   await git(repositoryPath, 'init', '-b', 'main');
-  await git(repositoryPath, 'config', 'user.name', 'Zeus Verification');
-  await git(repositoryPath, 'config', 'user.email', 'zeus-verification@example.invalid');
+  await git(repositoryPath, 'config', 'user.name', 'Astra Verification');
+  await git(repositoryPath, 'config', 'user.email', 'astra-verification@example.invalid');
   await writeFile(join(repositoryPath, 'shared.txt'), baseContent);
   await writeFile(join(repositoryPath, 'source-only.txt'), 'base\n');
   await git(repositoryPath, 'add', '.');
@@ -71,7 +71,7 @@ async function startIntegration(scenario) {
   const integrationId = `integration-${scenario.name}`;
   return startTaskBranchIntegration({
     repositoryPath: scenario.repositoryPath,
-    projectSlug: `zeus-0728-${scenario.name}`,
+    projectSlug: `astra-0728-${scenario.name}`,
     integrationId,
     targetBranch: 'main',
     taskBranch: scenario.taskBranch,
@@ -169,14 +169,14 @@ async function verifyAiLocalConflictAttempt() {
   /** AI 使用的独立命名冲突分支。 */
   const attempt = await startTaskIntegrationAttempt({
     repositoryPath: prepared.scenario.repositoryPath,
-    projectSlug: 'zeus-0728-ai',
+    projectSlug: 'astra-0728-ai',
     integrationId: 'integration-ai',
     attemptId: 'attempt-ai',
     targetBranch: 'main',
     targetHeadSha: prepared.started.targetHeadSha,
     taskBranch: prepared.scenario.taskBranch,
     taskHeadSha: await git(prepared.scenario.taskWorktreePath, 'rev-parse', 'HEAD'),
-    conflictBranch: 'zeus/ZEUS-0728-ai-merge',
+    conflictBranch: 'astra/ZEUS-0728-ai-merge',
     mode: 'merge',
     commitMessage: 'AI 解决来源草稿冲突',
     localChangesFromPath: prepared.started.integrationPath,
@@ -210,7 +210,7 @@ async function verifyConcurrentSourceChange() {
   try {
     await finalizeIntegration(prepared.scenario, prepared.started, prepared.started.integrationPath, commit.resultHeadSha);
   } catch (error) {
-    rejected = error instanceof Error && error.code === 'ZEUS_TARGET_WORKTREE_CHANGED';
+    rejected = error instanceof Error && error.code === 'ASTRA_TARGET_WORKTREE_CHANGED';
   }
   assertProbe(rejected, '来源现场变化后必须拒绝落地');
   assertProbe((await readFile(join(prepared.scenario.repositoryPath, 'shared.txt'), 'utf8')) === 'new concurrent edit\n', '并发来源编辑必须原样保留');

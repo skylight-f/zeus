@@ -1,4 +1,4 @@
-import type { ConversationResource, ConversationTranscriptEnvelope } from '@zeus/shared';
+import type { ConversationResource, ConversationTranscriptEnvelope } from '@astra/shared';
 import type { NativeItemSnapshot } from './sessionTypes.js';
 
 /** 一次统一合并的可观察结果，供快照接管决定最小刷新范围。 */

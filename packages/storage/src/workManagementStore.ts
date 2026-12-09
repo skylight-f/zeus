@@ -17,12 +17,12 @@ import {
   type TaskManagementStatus,
   type TaskPriority,
   type TaskType,
-} from '@zeus/shared';
-import type { ZeusDatabasePort } from './databasePort.js';
+} from '@astra/shared';
+import type { AstraDatabasePort } from './databasePort.js';
 import { canonicalJson, type CodexRateLimitsSnapshot, shouldAcceptProviderSnapshot, validateRateLimitsSnapshot } from './conversationStore.js';
 
-export { isTaskManagementStatus, isTaskPriority, isTaskType } from '@zeus/shared';
-export type { TaskManagementStatus, TaskPriority, TaskType } from '@zeus/shared';
+export { isTaskManagementStatus, isTaskPriority, isTaskType } from '@astra/shared';
+export type { TaskManagementStatus, TaskPriority, TaskType } from '@astra/shared';
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -33,7 +33,7 @@ function assertEnum<const T extends readonly string[]>(value: unknown, allowed: 
   return value as T[number];
 }
 
-export interface ZeusProjectRecord {
+export interface AstraProjectRecord {
   id: string;
   name: string;
   slug: string;
@@ -51,7 +51,7 @@ export interface ZeusProjectRecord {
 }
 
 /** 项目容器内完整发现并登记的真实 Git 仓库。 */
-export interface ZeusProjectRepositoryRecord {
+export interface AstraProjectRepositoryRecord {
   id: string;
   projectId: string;
   name: string;
@@ -62,7 +62,7 @@ export interface ZeusProjectRepositoryRecord {
 }
 
 /** 项目容器内允许任务直接持久写入的非 Git 目录。 */
-export interface ZeusProjectSharedPathRecord {
+export interface AstraProjectSharedPathRecord {
   id: string;
   projectId: string;
   relativePath: string;
@@ -71,7 +71,7 @@ export interface ZeusProjectSharedPathRecord {
   updatedAt: string;
 }
 
-export interface ZeusTaskRecord {
+export interface AstraTaskRecord {
   /** 截止日期、具体时间、时区及提醒方式。 */
   deadline?: TaskDeadline | null;
   /** 任务备注的 Markdown 原文，仅在任务详情查询中返回。 */
@@ -109,7 +109,7 @@ export type TaskWorkspaceKind = 'task' | 'conflict';
 export type TaskEnvironmentState = 'ready' | 'reclaimed' | 'failed';
 
 /** 一次任务推送的内部聚合记录，用于关联多个仓库工作区。 */
-export interface ZeusTaskEnvironmentRecord {
+export interface AstraTaskEnvironmentRecord {
   id: string;
   projectId: string;
   taskId: string;
@@ -124,7 +124,7 @@ export interface ZeusTaskEnvironmentRecord {
  * 任务工作区代表一次任务推送创建的独立任务开发线。
  * 会话结束不会删除工作区；只有任务完成、取消或显式清理才会回收 worktree。
  */
-export interface ZeusTaskWorkspaceRecord {
+export interface AstraTaskWorkspaceRecord {
   id: string;
   projectId: string;
   taskId: string;
@@ -211,7 +211,7 @@ export type TaskIntegrationState = 'preparing' | 'conflicted' | 'pending_local_s
 export type TaskIntegrationLocalSyncStatus = 'synced' | 'pending';
 export type TaskIntegrationAttemptState = 'preparing' | 'active' | 'completed' | 'failed' | 'stale';
 
-export interface ZeusTaskIntegrationRecord {
+export interface AstraTaskIntegrationRecord {
   id: string;
   projectId: string;
   taskId: string;
@@ -256,7 +256,7 @@ export interface UpdateTaskIntegrationInput {
   lastError?: string | null;
 }
 
-export interface ZeusTaskIntegrationAttemptRecord {
+export interface AstraTaskIntegrationAttemptRecord {
   id: string;
   integrationId: string;
   conversationId: string;
@@ -291,7 +291,7 @@ export interface UpdateTaskIntegrationAttemptInput {
   lastError?: string | null;
 }
 
-export interface ZeusTaskTemplateRecord {
+export interface AstraTaskTemplateRecord {
   id: string;
   name: string;
   description: string;
@@ -304,7 +304,7 @@ export interface ZeusTaskTemplateRecord {
   updatedAt: string;
 }
 
-export interface ZeusSettingRecord {
+export interface AstraSettingRecord {
   key: string;
   valueJson: string;
   updatedAt: string;
@@ -374,7 +374,7 @@ export interface DeleteTaskInput {
 }
 
 export interface DeleteTaskResult {
-  task: ZeusTaskRecord;
+  task: AstraTaskRecord;
   deletedTaskIds: string[];
   movedChildTaskIds: string[];
 }
@@ -392,20 +392,20 @@ export interface CreateTaskTemplateInput {
 export interface CreateTaskFromTemplateInput {
   id?: string;
   projectId: string;
-  template: ZeusTaskTemplateRecord;
+  template: AstraTaskTemplateRecord;
   managementStatus?: TaskManagementStatus;
   title?: string;
   variables?: Record<string, string>;
 }
 
 /** 列表只携带排序、筛选与入口字段；正文和来源上下文仍由详情查询返回。 */
-export type ZeusTaskSummary = Pick<
-  ZeusTaskRecord,
+export type AstraTaskSummary = Pick<
+  AstraTaskRecord,
   'id' | 'projectId' | 'taskCode' | 'taskSequence' | 'parentTaskId' | 'relatedTaskIds' | 'title' | 'taskType' | 'managementStatus' | 'status' | 'priority' | 'tags' | 'createdAt' | 'updatedAt' | 'createdFrom' | 'templateId' | 'deadline'
 > & { contentPreview: string; matchedQuery?: string };
 /** 游标绑定项目和排序条件，不能跨查询使用。 */
 export interface TaskSummaryPage {
-  items: ZeusTaskSummary[];
+  items: AstraTaskSummary[];
   nextCursor: string | null;
   hasMore: boolean;
 }
@@ -431,7 +431,7 @@ export interface TaskListOptions {
   /** 一次查询冻结时刻。 */
   now?: number;
   query?: string;
-  status?: ZeusTaskRecord['status'];
+  status?: AstraTaskRecord['status'];
   managementStatus?: TaskManagementStatus;
   tag?: string;
   sortBy?: 'createdAt' | 'updatedAt' | 'title' | 'taskType' | 'status' | 'managementStatus';
@@ -493,7 +493,7 @@ export interface UpdateTaskContentInput extends UpdateTaskInput {
 export interface UpdateTaskContentResult {
   /** 跨项目时解除关系的其他任务，用于刷新打开的列表和详情。 */
   detachedTaskIds: string[];
-  task: ZeusTaskRecord;
+  task: AstraTaskRecord;
   changedFields: TaskEditableField[];
   tagCountBefore: number;
   tagCountAfter: number;
@@ -502,7 +502,7 @@ export interface UpdateTaskContentResult {
   previousUpdatedAt: string;
 }
 
-export interface ZeusTaskEventRecord {
+export interface AstraTaskEventRecord {
   id: string;
   taskId: string;
   eventType: string;
@@ -543,9 +543,9 @@ function normalizeProjectLocalPath(localPath: string): string {
   return trimmed.replace(/\/+$/u, '');
 }
 
-function dedupeProjectsByLocalPath(projects: ZeusProjectRecord[]): ZeusProjectRecord[] {
+function dedupeProjectsByLocalPath(projects: AstraProjectRecord[]): AstraProjectRecord[] {
   const seen = new Set<string>();
-  const deduped: ZeusProjectRecord[] = [];
+  const deduped: AstraProjectRecord[] = [];
   for (const project of projects) {
     const localPathKey = normalizeProjectLocalPath(project.localPath);
     if (seen.has(localPathKey)) {
@@ -566,7 +566,7 @@ function normalizeTags(tags: string[]): string[] {
 }
 
 function formatTaskCode(sequence: number): string {
-  return `ZEUS-${String(sequence).padStart(4, '0')}`;
+  return `ASTRA-${String(sequence).padStart(4, '0')}`;
 }
 
 function normalizeTaskSequence(value: unknown): number | null {
@@ -577,7 +577,7 @@ function normalizeTaskCode(value: unknown, sequence: number | null): string {
   if (typeof value === 'string') {
     const code = value.trim();
     // 只保留至少四位的统一格式；旧库编码由回填逻辑按原序号重新格式化。
-    if (/^ZEUS-\d{4,}$/u.test(code)) return code;
+    if (/^ASTRA-\d{4,}$/u.test(code)) return code;
   }
   return formatTaskCode(sequence ?? 1);
 }
@@ -605,13 +605,13 @@ function countTaskAttachmentReferences(sourceContext: Record<string, unknown>): 
 }
 
 function throwTaskEditConflict(taskId: string, currentUpdatedAt: string): never {
-  throw Object.assign(new Error(`Zeus task changed after editing started: ${taskId}`), {
-    code: 'ZEUS_TASK_EDIT_CONFLICT' as const,
+  throw Object.assign(new Error(`Astra task changed after editing started: ${taskId}`), {
+    code: 'ASTRA_TASK_EDIT_CONFLICT' as const,
     currentUpdatedAt,
   });
 }
 
-function filterAndSortTasks(records: ZeusTaskRecord[], options: TaskListOptions): ZeusTaskRecord[] {
+function filterAndSortTasks(records: AstraTaskRecord[], options: TaskListOptions): AstraTaskRecord[] {
   const query = options.query?.trim().toLowerCase();
   const tag = options.tag?.trim();
   const filtered = records.filter((record) => {
@@ -653,7 +653,7 @@ function filterAndSortTasks(records: ZeusTaskRecord[], options: TaskListOptions)
 }
 
 export class SettingRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   getJson<T>(key: string): T | undefined {
     const row = this.db.get<DbSettingRow>(`SELECT key, value_json, updated_at FROM settings WHERE key = ?`, [key]);
@@ -665,8 +665,8 @@ export class SettingRepository {
     }
   }
 
-  setJson(key: string, value: unknown): ZeusSettingRecord {
-    const record: ZeusSettingRecord = {
+  setJson(key: string, value: unknown): AstraSettingRecord {
+    const record: AstraSettingRecord = {
       key,
       valueJson: JSON.stringify(value),
       updatedAt: nowIso(),
@@ -724,19 +724,19 @@ const projectSelectFields = `id, name, slug, local_path, description, note, crea
 
 /** 项目仓储只保存用户明确创建的真实路径，并统一查询、去重和活跃排序。 */
 export class ProjectRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   /**
    * 创建项目时以规范化后的本地路径作为唯一事实源；同一路径重复创建直接返回已有项目。
    */
-  create(input: CreateProjectInput): ZeusProjectRecord {
+  create(input: CreateProjectInput): AstraProjectRecord {
     const localPath = normalizeProjectLocalPath(input.localPath);
     const existing = this.findByLocalPath(localPath);
     if (existing) {
       return existing;
     }
     const timestamp = nowIso();
-    const record: ZeusProjectRecord = {
+    const record: AstraProjectRecord = {
       id: input.id ?? `project_${randomId(12)}`,
       name: input.name,
       slug: `${slugifyProjectName(input.name)}-${randomId(6)}`,
@@ -754,11 +754,11 @@ export class ProjectRepository {
     return record;
   }
 
-  list(): ZeusProjectRecord[] {
+  list(): AstraProjectRecord[] {
     return this.search();
   }
 
-  search(options: ProjectSearchOptions = {}): ZeusProjectRecord[] {
+  search(options: ProjectSearchOptions = {}): AstraProjectRecord[] {
     const query = options.query?.trim().toLowerCase();
     const projects = this.db
       .select<DbProjectRow>(
@@ -774,7 +774,7 @@ export class ProjectRepository {
     return dedupeProjectsByLocalPath(projects).sort((left, right) => (right.hourlyUserMessageCount ?? 0) - (left.hourlyUserMessageCount ?? 0) || left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id));
   }
 
-  getById(projectId: string): ZeusProjectRecord | undefined {
+  getById(projectId: string): AstraProjectRecord | undefined {
     const row = this.db.get<DbProjectRow>(
       `SELECT ${projectSelectFields}
        FROM projects WHERE id = ? AND deleted_at IS NULL`,
@@ -783,17 +783,17 @@ export class ProjectRepository {
     return row ? mapProjectRow(row) : undefined;
   }
 
-  update(projectId: string, input: UpdateProjectInput): ZeusProjectRecord {
+  update(projectId: string, input: UpdateProjectInput): AstraProjectRecord {
     const existing = this.getById(projectId);
     if (!existing) {
-      throw new Error(`Zeus project not found: ${projectId}`);
+      throw new Error(`Astra project not found: ${projectId}`);
     }
     const localPath = input.localPath === undefined ? existing.localPath : normalizeProjectLocalPath(input.localPath);
     // 只有真实修改本地路径时才执行唯一性校验；显示名称等元数据更新不应被历史重复路径数据阻断。
     if (input.localPath !== undefined && localPath !== existing.localPath) {
       const duplicated = this.findByLocalPath(localPath, projectId);
       if (duplicated) {
-        throw new Error(`Zeus project localPath already exists: ${localPath}`);
+        throw new Error(`Astra project localPath already exists: ${localPath}`);
       }
     }
     const timestamp = nowIso();
@@ -807,7 +807,7 @@ export class ProjectRepository {
     ]);
     const updated = this.getById(projectId);
     if (!updated) {
-      throw new Error(`Zeus project not found: ${projectId}`);
+      throw new Error(`Astra project not found: ${projectId}`);
     }
     return updated;
   }
@@ -815,7 +815,7 @@ export class ProjectRepository {
   /**
    * 按规范化路径查找未删除项目，包含归档项目，保证归档态也不会被重复创建绕过。
    */
-  private findByLocalPath(localPath: string, excludeProjectId?: string): ZeusProjectRecord | undefined {
+  private findByLocalPath(localPath: string, excludeProjectId?: string): AstraProjectRecord | undefined {
     return this.db
       .select<DbProjectRow>(
         `SELECT ${projectSelectFields}
@@ -828,7 +828,7 @@ export class ProjectRepository {
   prepareArchive(projectId: string): ProjectArchiveConfirmation {
     const existing = this.getById(projectId);
     if (!existing) {
-      throw new Error(`Zeus project not found: ${projectId}`);
+      throw new Error(`Astra project not found: ${projectId}`);
     }
     return {
       projectId,
@@ -837,10 +837,10 @@ export class ProjectRepository {
     };
   }
 
-  delete(projectId: string): ZeusProjectRecord {
+  delete(projectId: string): AstraProjectRecord {
     const existing = this.getById(projectId);
     if (!existing) {
-      throw new Error(`Zeus project not found: ${projectId}`);
+      throw new Error(`Astra project not found: ${projectId}`);
     }
     const timestamp = nowIso();
     // 删除采用软删除，保留审计链路和关联任务来源，避免误删真实项目历史。
@@ -848,27 +848,27 @@ export class ProjectRepository {
     return existing;
   }
 
-  archive(projectId: string): ZeusProjectRecord {
+  archive(projectId: string): AstraProjectRecord {
     const timestamp = nowIso();
     this.db.execute(`UPDATE projects SET archived = 1, updated_at = ? WHERE id = ? AND deleted_at IS NULL`, [timestamp, projectId]);
     const archived = this.getById(projectId);
     if (!archived) {
-      throw new Error(`Zeus project not found: ${projectId}`);
+      throw new Error(`Astra project not found: ${projectId}`);
     }
     return archived;
   }
 
-  restore(projectId: string): ZeusProjectRecord {
+  restore(projectId: string): AstraProjectRecord {
     const timestamp = nowIso();
     this.db.execute(`UPDATE projects SET archived = 0, updated_at = ? WHERE id = ? AND deleted_at IS NULL`, [timestamp, projectId]);
     const restored = this.getById(projectId);
     if (!restored) {
-      throw new Error(`Zeus project not found: ${projectId}`);
+      throw new Error(`Astra project not found: ${projectId}`);
     }
     return restored;
   }
 
-  listArchived(): ZeusProjectRecord[] {
+  listArchived(): AstraProjectRecord[] {
     return this.db
       .select<DbProjectRow>(
         `SELECT ${projectSelectFields}
@@ -885,7 +885,7 @@ const selectTaskFields = `id, project_id, task_code, task_sequence, parent_task_
 
 /** 任务仓储保存真实任务定义，初始状态统一为 ready，等待用户或 runtime 执行。 */
 export class TaskRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   /** 已删除任务仍可能被分支、工作区和历史文档引用，分配新编号时继续保留其序号。 */
   private nextTaskSequence(projectId: string): number {
@@ -895,16 +895,16 @@ export class TaskRepository {
   }
 
   /** 新建及复制任务都只允许落到仍可用的项目中。 */
-  create(input: CreateTaskInput): ZeusTaskRecord {
+  create(input: CreateTaskInput): AstraTaskRecord {
     return this.db.transaction(() => {
       if (!this.db.get(`SELECT id FROM projects WHERE id = ? AND archived = 0 AND deleted_at IS NULL`, [input.projectId])) {
-        throw Object.assign(new Error('目标项目不存在或已归档。'), { code: 'ZEUS_PROJECT_NOT_FOUND', statusCode: 404 });
+        throw Object.assign(new Error('目标项目不存在或已归档。'), { code: 'ASTRA_PROJECT_NOT_FOUND', statusCode: 404 });
       }
       const timestamp = nowIso();
       const taskSequence = this.nextTaskSequence(input.projectId);
       const parentTaskId = input.parentTaskId ?? null;
       if (parentTaskId) this.assertValidParent(input.projectId, '__new_task__', parentTaskId);
-      const record: ZeusTaskRecord = {
+      const record: AstraTaskRecord = {
         id: input.id ?? `task_${randomId(12)}`,
         projectId: input.projectId,
         taskCode: formatTaskCode(taskSequence),
@@ -983,7 +983,7 @@ export class TaskRepository {
     this.db.execute('UPDATE tasks SET deadline_json = ?, deadline_at = ?, reminder_at = ? WHERE id = ?', [deadline ? JSON.stringify(deadline) : null, times?.dueAt ?? null, times?.remindAt ?? null, taskId]);
   }
 
-  createFromTemplate(input: CreateTaskFromTemplateInput): ZeusTaskRecord {
+  createFromTemplate(input: CreateTaskFromTemplateInput): AstraTaskRecord {
     const variables = input.variables ?? {};
     const description = renderPromptTemplate(input.template.promptTemplate, variables);
     return this.create({
@@ -1006,7 +1006,7 @@ export class TaskRepository {
 
   /** 按身份读取任务；后台操作可限定未归档的任务。 */
   /** 备注按需读取，避免正文进入任务列表、运行时上下文及命令回执。 */
-  getById(taskId: string, { includeArchived = true, includeNote = false }: { includeArchived?: boolean; includeNote?: boolean } = {}): ZeusTaskRecord | undefined {
+  getById(taskId: string, { includeArchived = true, includeNote = false }: { includeArchived?: boolean; includeNote?: boolean } = {}): AstraTaskRecord | undefined {
     const row = this.db.get<DbTaskRow>(
       `SELECT ${selectTaskFields}${includeNote ? ', note' : ''}
        FROM tasks WHERE id = ? AND deleted_at IS NULL${includeArchived ? '' : ' AND archived = 0'}`,
@@ -1015,48 +1015,48 @@ export class TaskRepository {
     return row ? this.withRelatedTaskIds(mapTaskRow(row)) : undefined;
   }
 
-  archive(taskId: string): ZeusTaskRecord {
+  archive(taskId: string): AstraTaskRecord {
     const existing = this.getById(taskId);
-    if (!existing) throw new Error(`Zeus task not found: ${taskId}`);
+    if (!existing) throw new Error(`Astra task not found: ${taskId}`);
     const timestamp = nextIsoTimestamp(existing.updatedAt);
     this.db.execute(`UPDATE tasks SET archived = 1, updated_at = ? WHERE id = ? AND deleted_at IS NULL`, [timestamp, taskId]);
     const archived = this.getById(taskId);
     if (!archived) {
-      throw new Error(`Zeus task not found: ${taskId}`);
+      throw new Error(`Astra task not found: ${taskId}`);
     }
     return archived;
   }
 
-  restore(taskId: string): ZeusTaskRecord {
+  restore(taskId: string): AstraTaskRecord {
     const existing = this.getById(taskId);
-    if (!existing) throw new Error(`Zeus task not found: ${taskId}`);
+    if (!existing) throw new Error(`Astra task not found: ${taskId}`);
     const timestamp = nextIsoTimestamp(existing.updatedAt);
     // 恢复只切换归档标记，保留任务状态与时间线来源，避免丢失真实执行上下文。
     this.db.execute(`UPDATE tasks SET archived = 0, updated_at = ? WHERE id = ? AND deleted_at IS NULL`, [timestamp, taskId]);
     const restored = this.getById(taskId);
     if (!restored) {
-      throw new Error(`Zeus task not found: ${taskId}`);
+      throw new Error(`Astra task not found: ${taskId}`);
     }
     return restored;
   }
 
-  updateStatus(taskId: string, status: ZeusTaskRecord['status']): ZeusTaskRecord {
+  updateStatus(taskId: string, status: AstraTaskRecord['status']): AstraTaskRecord {
     const existing = this.getById(taskId);
-    if (!existing) throw new Error(`Zeus task not found: ${taskId}`);
+    if (!existing) throw new Error(`Astra task not found: ${taskId}`);
     if (status === 'completed') this.assertCanComplete(taskId);
     const timestamp = nextIsoTimestamp(existing.updatedAt);
     this.db.execute(`UPDATE tasks SET status = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL`, [status, timestamp, taskId]);
     const updated = this.getById(taskId);
     if (!updated) {
-      throw new Error(`Zeus task not found: ${taskId}`);
+      throw new Error(`Astra task not found: ${taskId}`);
     }
     return updated;
   }
 
-  updateManagementStatus(taskId: string, managementStatus: TaskManagementStatus, expectedUpdatedAt?: string): ZeusTaskRecord {
-    if (!isTaskManagementStatus(managementStatus)) throw new Error(`Unknown Zeus task management status: ${String(managementStatus)}`);
+  updateManagementStatus(taskId: string, managementStatus: TaskManagementStatus, expectedUpdatedAt?: string): AstraTaskRecord {
+    if (!isTaskManagementStatus(managementStatus)) throw new Error(`Unknown Astra task management status: ${String(managementStatus)}`);
     const existing = this.getById(taskId);
-    if (!existing) throw new Error(`Zeus task not found: ${taskId}`);
+    if (!existing) throw new Error(`Astra task not found: ${taskId}`);
     if (managementStatus === 'completed') this.assertCanComplete(taskId);
     if (expectedUpdatedAt && existing.updatedAt !== expectedUpdatedAt) throwTaskEditConflict(taskId, existing.updatedAt);
     if (existing.managementStatus === managementStatus) return existing;
@@ -1068,12 +1068,12 @@ export class TaskRepository {
       throwTaskEditConflict(taskId, current?.updatedAt ?? existing.updatedAt);
     }
     const updated = this.getById(taskId);
-    if (!updated) throw new Error(`Zeus task not found: ${taskId}`);
+    if (!updated) throw new Error(`Astra task not found: ${taskId}`);
     return updated;
   }
 
-  replaceManagementStatusForProject(projectId: string, fromStatus: TaskManagementStatus, toStatus: TaskManagementStatus): ZeusTaskRecord[] {
-    if (!isTaskManagementStatus(fromStatus) || !isTaskManagementStatus(toStatus)) throw new Error('Unknown Zeus task management status replacement.');
+  replaceManagementStatusForProject(projectId: string, fromStatus: TaskManagementStatus, toStatus: TaskManagementStatus): AstraTaskRecord[] {
+    if (!isTaskManagementStatus(fromStatus) || !isTaskManagementStatus(toStatus)) throw new Error('Unknown Astra task management status replacement.');
     if (fromStatus === toStatus) return [];
     return this.db.transaction(() => {
       const taskIds = this.db.select<{ id: string }>(`SELECT id FROM tasks WHERE project_id = ? AND management_status = ? AND deleted_at IS NULL ORDER BY created_at ASC`, [projectId, fromStatus]).map((row) => row.id);
@@ -1083,12 +1083,12 @@ export class TaskRepository {
     });
   }
 
-  update(taskId: string, input: UpdateTaskInput): ZeusTaskRecord {
+  update(taskId: string, input: UpdateTaskInput): AstraTaskRecord {
     // 内容和截止配置共用事务，写入失败不能留下部分更新。
     return this.db.transaction(() => {
       const existing = this.getById(taskId);
       if (!existing) {
-        throw new Error(`Zeus task not found: ${taskId}`);
+        throw new Error(`Astra task not found: ${taskId}`);
       }
       /** 内部更新仍沿用截止校验，避免导入路径写入无效配置。 */
       const deadline = input.deadline === undefined ? (existing.deadline ?? null) : normalizeTaskDeadline(input.deadline);
@@ -1114,7 +1114,7 @@ export class TaskRepository {
       if (input.deadline !== undefined) this.writeDeadline(taskId, deadline);
       const updated = this.getById(taskId);
       if (!updated) {
-        throw new Error(`Zeus task not found: ${taskId}`);
+        throw new Error(`Astra task not found: ${taskId}`);
       }
       return updated;
     });
@@ -1125,7 +1125,7 @@ export class TaskRepository {
     return this.db.transaction(() => {
       const existing = this.getById(taskId);
       if (!existing) {
-        throw new Error(`Zeus task not found: ${taskId}`);
+        throw new Error(`Astra task not found: ${taskId}`);
       }
       if (existing.updatedAt !== input.expectedUpdatedAt) {
         throwTaskEditConflict(taskId, existing.updatedAt);
@@ -1139,7 +1139,7 @@ export class TaskRepository {
       const detachedTaskIds = new Set<string>();
       if (projectChanged) {
         if (!this.db.get(`SELECT id FROM projects WHERE id = ? AND archived = 0 AND deleted_at IS NULL`, [projectId])) {
-          throw Object.assign(new Error('目标项目不存在或已归档。'), { code: 'ZEUS_PROJECT_NOT_FOUND', statusCode: 404 });
+          throw Object.assign(new Error('目标项目不存在或已归档。'), { code: 'ASTRA_PROJECT_NOT_FOUND', statusCode: 404 });
         }
         // 执行记录绑定原项目环境；包含归档历史，避免恢复会话时进入错误仓库。
         for (const table of [
@@ -1156,11 +1156,11 @@ export class TaskRepository {
           'task_stage_deliverables',
         ]) {
           if (this.db.get(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`, [table]) && this.db.get(`SELECT task_id FROM ${table} WHERE task_id = ? LIMIT 1`, [taskId])) {
-            throw Object.assign(new Error('此任务已有会话或执行资源，无法直接修改项目。请使用“复制到其他项目”，保留原任务的执行历史。'), { code: 'ZEUS_TASK_PROJECT_CHANGE_UNAVAILABLE' });
+            throw Object.assign(new Error('此任务已有会话或执行资源，无法直接修改项目。请使用“复制到其他项目”，保留原任务的执行历史。'), { code: 'ASTRA_TASK_PROJECT_CHANGE_UNAVAILABLE' });
           }
         }
         if (existing.status === 'running' || existing.status === 'paused') {
-          throw Object.assign(new Error('此任务仍在执行中，请使用“复制到其他项目”。'), { code: 'ZEUS_TASK_PROJECT_CHANGE_UNAVAILABLE' });
+          throw Object.assign(new Error('此任务仍在执行中，请使用“复制到其他项目”。'), { code: 'ASTRA_TASK_PROJECT_CHANGE_UNAVAILABLE' });
         }
         for (const child of this.listDirectChildren(taskId)) detachedTaskIds.add(child.id);
         for (const relatedId of existing.relatedTaskIds) detachedTaskIds.add(relatedId);
@@ -1169,11 +1169,11 @@ export class TaskRepository {
 
       const title = input.title === undefined ? existing.title : input.title.trim();
       if (!title) {
-        throw Object.assign(new Error('Task title is required.'), { code: 'ZEUS_TASK_TITLE_REQUIRED' as const });
+        throw Object.assign(new Error('Task title is required.'), { code: 'ASTRA_TASK_TITLE_REQUIRED' as const });
       }
       const taskType = input.taskType ?? existing.taskType;
       if (!isTaskType(taskType)) {
-        throw Object.assign(new Error('Task type is required.'), { code: 'ZEUS_INVALID_TASK_TYPE' as const });
+        throw Object.assign(new Error('Task type is required.'), { code: 'ASTRA_INVALID_TASK_TYPE' as const });
       }
       const description = input.description ?? existing.description;
       const defectCurrentState = input.defectCurrentState ?? existing.defectCurrentState;
@@ -1197,7 +1197,7 @@ export class TaskRepository {
         const otherAttachments = Array.isArray(baseSourceContext.attachments) ? baseSourceContext.attachments.filter((attachment) => !isPlainRecord(attachment) || attachment.field !== 'note') : [];
         const notePaths = new Set(input.noteAttachments.map((attachment) => attachment.path));
         if (otherAttachments.length + input.noteAttachments.length > taskAttachmentLimit || otherAttachments.some((attachment) => isPlainRecord(attachment) && typeof attachment.path === 'string' && notePaths.has(attachment.path))) {
-          throw Object.assign(new Error('任务附件超过数量上限，或已有其他字段关联了同一附件。'), { code: 'ZEUS_INVALID_TASK_ATTACHMENTS' });
+          throw Object.assign(new Error('任务附件超过数量上限，或已有其他字段关联了同一附件。'), { code: 'ASTRA_INVALID_TASK_ATTACHMENTS' });
         }
         sourceContext = { ...baseSourceContext, attachments: [...otherAttachments, ...input.noteAttachments] };
       }
@@ -1290,30 +1290,30 @@ export class TaskRepository {
       if (changedFields.includes('deadline')) this.writeDeadline(taskId, deadline);
       const updated = this.getById(taskId);
       if (!updated) {
-        throw new Error(`Zeus task not found after update: ${taskId}`);
+        throw new Error(`Astra task not found after update: ${taskId}`);
       }
       return { task: updated, changedFields, ...resultBase };
     });
   }
 
-  updateTags(taskId: string, tags: string[]): ZeusTaskRecord {
+  updateTags(taskId: string, tags: string[]): AstraTaskRecord {
     const existing = this.getById(taskId);
     if (!existing) {
-      throw new Error(`Zeus task not found: ${taskId}`);
+      throw new Error(`Astra task not found: ${taskId}`);
     }
     const timestamp = nextIsoTimestamp(existing.updatedAt);
     this.db.execute(`UPDATE tasks SET tags_json = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL`, [JSON.stringify(normalizeTags(tags)), timestamp, taskId]);
     const updated = this.getById(taskId);
     if (!updated) {
-      throw new Error(`Zeus task not found: ${taskId}`);
+      throw new Error(`Astra task not found: ${taskId}`);
     }
     return updated;
   }
 
-  updateRelationships(taskId: string, input: UpdateTaskRelationshipsInput): ZeusTaskRecord {
+  updateRelationships(taskId: string, input: UpdateTaskRelationshipsInput): AstraTaskRecord {
     return this.db.transaction(() => {
       const existing = this.getById(taskId);
-      if (!existing) throw new Error(`Zeus task not found: ${taskId}`);
+      if (!existing) throw new Error(`Astra task not found: ${taskId}`);
       if (existing.updatedAt !== input.expectedUpdatedAt) throwTaskEditConflict(taskId, existing.updatedAt);
       const parentTaskId = input.parentTaskId === undefined ? existing.parentTaskId : input.parentTaskId;
       const relatedTaskIds = input.relatedTaskIds === undefined ? existing.relatedTaskIds : [...new Set(input.relatedTaskIds)];
@@ -1332,7 +1332,7 @@ export class TaskRepository {
         }
       }
       const updated = this.getById(taskId);
-      if (!updated) throw new Error(`Zeus task not found after relationship update: ${taskId}`);
+      if (!updated) throw new Error(`Astra task not found after relationship update: ${taskId}`);
       return updated;
     });
   }
@@ -1340,21 +1340,21 @@ export class TaskRepository {
   /** 看板跨泳道移动写入前先复用任务关系约束做只读校验，避免多字段移动出现部分成功。 */
   validateParentChange(taskId: string, parentTaskId: string | null): void {
     const existing = this.getById(taskId);
-    if (!existing) throw Object.assign(new Error('Task not found.'), { code: 'ZEUS_TASK_NOT_FOUND' as const });
+    if (!existing) throw Object.assign(new Error('Task not found.'), { code: 'ASTRA_TASK_NOT_FOUND' as const });
     this.assertValidParent(existing.projectId, taskId, parentTaskId);
   }
 
   delete(taskId: string, input: DeleteTaskInput = {}): DeleteTaskResult {
     return this.db.transaction(() => {
       if (input.childStrategy && !['reparent', 'delete_descendants', 'make_roots'].includes(input.childStrategy)) {
-        throw Object.assign(new Error('Unknown child handling strategy.'), { code: 'ZEUS_TASK_DELETE_STRATEGY_INVALID' as const });
+        throw Object.assign(new Error('Unknown child handling strategy.'), { code: 'ASTRA_TASK_DELETE_STRATEGY_INVALID' as const });
       }
       const existing = this.getById(taskId);
-      if (!existing) throw new Error(`Zeus task not found: ${taskId}`);
+      if (!existing) throw new Error(`Astra task not found: ${taskId}`);
       const directChildren = this.listDirectChildren(taskId);
       if (directChildren.length > 0 && !input.childStrategy) {
         throw Object.assign(new Error('Deleting this task requires a child handling strategy.'), {
-          code: 'ZEUS_TASK_DELETE_RELATIONSHIP_CONFIRMATION_REQUIRED' as const,
+          code: 'ASTRA_TASK_DELETE_RELATIONSHIP_CONFIRMATION_REQUIRED' as const,
           childCount: directChildren.length,
           descendantCount: this.listDescendantIds(taskId).length,
         });
@@ -1364,9 +1364,9 @@ export class TaskRepository {
       let movedChildTaskIds: string[] = [];
       if (directChildren.length > 0 && input.childStrategy === 'reparent') {
         const replacementParentTaskId = input.replacementParentTaskId?.trim();
-        if (!replacementParentTaskId) throw Object.assign(new Error('A replacement parent task is required.'), { code: 'ZEUS_TASK_REPLACEMENT_PARENT_REQUIRED' as const });
+        if (!replacementParentTaskId) throw Object.assign(new Error('A replacement parent task is required.'), { code: 'ASTRA_TASK_REPLACEMENT_PARENT_REQUIRED' as const });
         const descendantIds = new Set(this.listDescendantIds(taskId));
-        if (descendantIds.has(replacementParentTaskId)) throw Object.assign(new Error('The replacement parent cannot be inside the deleted task branch.'), { code: 'ZEUS_TASK_PARENT_CYCLE' as const });
+        if (descendantIds.has(replacementParentTaskId)) throw Object.assign(new Error('The replacement parent cannot be inside the deleted task branch.'), { code: 'ASTRA_TASK_PARENT_CYCLE' as const });
         for (const child of directChildren) this.assertValidParent(existing.projectId, child.id, replacementParentTaskId);
         for (const child of directChildren) {
           this.db.execute(`UPDATE tasks SET parent_task_id = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL`, [replacementParentTaskId, nextIsoTimestamp(child.updatedAt), child.id]);
@@ -1388,7 +1388,7 @@ export class TaskRepository {
     });
   }
 
-  listAll(options: TaskListOptions = {}): ZeusTaskRecord[] {
+  listAll(options: TaskListOptions = {}): AstraTaskRecord[] {
     const records = this.db
       .select<DbTaskRow>(
         `SELECT ${selectTaskFields}
@@ -1399,7 +1399,7 @@ export class TaskRepository {
     return filterAndSortTasks(records, options);
   }
 
-  listByProject(projectId: string, options: TaskListOptions = {}): ZeusTaskRecord[] {
+  listByProject(projectId: string, options: TaskListOptions = {}): AstraTaskRecord[] {
     const records = this.db
       .select<DbTaskRow>(
         `SELECT ${selectTaskFields}
@@ -1465,8 +1465,8 @@ export class TaskRepository {
   }
 
   /** 会话入口补齐分页之外的任务，不读取正文或丢失活动与未读入口。 */
-  summariesByIds(projectId: string, taskIds: readonly string[]): ZeusTaskSummary[] {
-    const result: ZeusTaskSummary[] = [];
+  summariesByIds(projectId: string, taskIds: readonly string[]): AstraTaskSummary[] {
+    const result: AstraTaskSummary[] = [];
     for (let offset = 0; offset < taskIds.length; offset += 200) {
       const batch = taskIds.slice(offset, offset + 200);
       result.push(...this.readSummaries(`project_id = ? AND deleted_at IS NULL AND id IN (${batch.map(() => '?').join(',')})`, [projectId, ...batch]));
@@ -1475,8 +1475,8 @@ export class TaskRepository {
   }
 
   /** 所有摘要入口共用字段映射与任务关系读取。 */
-  private readSummaries(where: string, values: Array<string | number>): ZeusTaskSummary[] {
-    const rows = this.db.select<Omit<ZeusTaskSummary, 'tags' | 'relatedTaskIds' | 'deadline'> & { tagsJson: string; deadlineJson: string | null }>(
+  private readSummaries(where: string, values: Array<string | number>): AstraTaskSummary[] {
+    const rows = this.db.select<Omit<AstraTaskSummary, 'tags' | 'relatedTaskIds' | 'deadline'> & { tagsJson: string; deadlineJson: string | null }>(
       `SELECT id, project_id AS projectId, task_code AS taskCode, task_sequence AS taskSequence, parent_task_id AS parentTaskId, title, task_type AS taskType, management_status AS managementStatus, status, priority, deadline_json AS deadlineJson, tags_json AS tagsJson, created_from AS createdFrom, template_id AS templateId, substr(CASE task_type WHEN 'defect' THEN defect_current_state WHEN 'optimization' THEN optimization_current_state ELSE description END, 1, 160) AS contentPreview, created_at AS createdAt, updated_at AS updatedAt FROM tasks WHERE ${where}`,
       values,
     );
@@ -1485,7 +1485,7 @@ export class TaskRepository {
     return summaries;
   }
 
-  listArchivedByProject(projectId: string, options: TaskListOptions = {}): ZeusTaskRecord[] {
+  listArchivedByProject(projectId: string, options: TaskListOptions = {}): AstraTaskRecord[] {
     const records = this.db
       .select<DbTaskRow>(
         `SELECT ${selectTaskFields}
@@ -1497,7 +1497,7 @@ export class TaskRepository {
     return filterAndSortTasks(records, options);
   }
 
-  private listDirectChildren(taskId: string): ZeusTaskRecord[] {
+  private listDirectChildren(taskId: string): AstraTaskRecord[] {
     const rows = this.db.select<DbTaskRow>(`SELECT ${selectTaskFields} FROM tasks WHERE parent_task_id = ? AND deleted_at IS NULL ORDER BY created_at ASC`, [taskId]).map(mapTaskRow);
     this.attachRelatedTaskIds(rows);
     return rows;
@@ -1523,44 +1523,44 @@ export class TaskRepository {
     if (!this.db.get(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'defect_workflow_records'`)) return;
     /** 父任务及缺陷自身都必须经过复验或明确接受风险后才能完成。 */
     const blocker = this.db.get<{ id: string }>(`SELECT id FROM defect_workflow_records WHERE (parent_task_id = ? OR defect_task_id = ?) AND status NOT IN ('accepted', 'risk_accepted') LIMIT 1`, [taskId, taskId]);
-    if (blocker) throw Object.assign(new Error('存在尚未通过复验的阻塞缺陷，请完成复验或登记接受风险的理由。'), { code: 'ZEUS_TASK_BLOCKING_DEFECT', statusCode: 409, defectId: blocker.id });
+    if (blocker) throw Object.assign(new Error('存在尚未通过复验的阻塞缺陷，请完成复验或登记接受风险的理由。'), { code: 'ASTRA_TASK_BLOCKING_DEFECT', statusCode: 409, defectId: blocker.id });
   }
 
   /** 父子关系只限制同项目与无循环，层数由用户实际组织需要决定。 */
   private assertValidParent(projectId: string, taskId: string, parentTaskId: string | null): void {
     if (!parentTaskId) return;
-    if (parentTaskId === taskId) throw Object.assign(new Error('A task cannot be its own parent.'), { code: 'ZEUS_TASK_PARENT_CYCLE' as const });
+    if (parentTaskId === taskId) throw Object.assign(new Error('A task cannot be its own parent.'), { code: 'ASTRA_TASK_PARENT_CYCLE' as const });
     let cursor: string | null = parentTaskId;
     const visited = new Set<string>();
     while (cursor) {
-      if (cursor === taskId || visited.has(cursor)) throw Object.assign(new Error('Task parent relationship would create a cycle.'), { code: 'ZEUS_TASK_PARENT_CYCLE' as const });
+      if (cursor === taskId || visited.has(cursor)) throw Object.assign(new Error('Task parent relationship would create a cycle.'), { code: 'ASTRA_TASK_PARENT_CYCLE' as const });
       visited.add(cursor);
       const parent: { project_id: string; parent_task_id: string | null } | undefined = this.db.get<{ project_id: string; parent_task_id: string | null }>(`SELECT project_id, parent_task_id FROM tasks WHERE id = ? AND deleted_at IS NULL`, [
         cursor,
       ]);
-      if (!parent) throw Object.assign(new Error('Parent task not found.'), { code: 'ZEUS_TASK_PARENT_NOT_FOUND' as const });
-      if (parent.project_id !== projectId) throw Object.assign(new Error('Parent task must belong to the same project.'), { code: 'ZEUS_TASK_RELATION_PROJECT_MISMATCH' as const });
+      if (!parent) throw Object.assign(new Error('Parent task not found.'), { code: 'ASTRA_TASK_PARENT_NOT_FOUND' as const });
+      if (parent.project_id !== projectId) throw Object.assign(new Error('Parent task must belong to the same project.'), { code: 'ASTRA_TASK_RELATION_PROJECT_MISMATCH' as const });
       cursor = parent.parent_task_id;
     }
   }
 
-  private assertValidRelatedTasks(task: ZeusTaskRecord, relatedTaskIds: string[]): void {
+  private assertValidRelatedTasks(task: AstraTaskRecord, relatedTaskIds: string[]): void {
     for (const relatedTaskId of relatedTaskIds) {
-      if (relatedTaskId === task.id) throw Object.assign(new Error('A task cannot relate to itself.'), { code: 'ZEUS_TASK_SELF_RELATION' as const });
+      if (relatedTaskId === task.id) throw Object.assign(new Error('A task cannot relate to itself.'), { code: 'ASTRA_TASK_SELF_RELATION' as const });
       const related = this.db.get<{ project_id: string }>(`SELECT project_id FROM tasks WHERE id = ? AND deleted_at IS NULL`, [relatedTaskId]);
-      if (!related) throw Object.assign(new Error('Related task not found.'), { code: 'ZEUS_TASK_RELATED_NOT_FOUND' as const });
-      if (related.project_id !== task.projectId) throw Object.assign(new Error('Related task must belong to the same project.'), { code: 'ZEUS_TASK_RELATION_PROJECT_MISMATCH' as const });
+      if (!related) throw Object.assign(new Error('Related task not found.'), { code: 'ASTRA_TASK_RELATED_NOT_FOUND' as const });
+      if (related.project_id !== task.projectId) throw Object.assign(new Error('Related task must belong to the same project.'), { code: 'ASTRA_TASK_RELATION_PROJECT_MISMATCH' as const });
     }
   }
 
-  private withRelatedTaskIds(task: ZeusTaskRecord): ZeusTaskRecord {
+  private withRelatedTaskIds(task: AstraTaskRecord): AstraTaskRecord {
     task.relatedTaskIds = this.db
       .select<{ related_task_id: string }>(`SELECT CASE WHEN left_task_id = ? THEN right_task_id ELSE left_task_id END AS related_task_id FROM task_relations WHERE left_task_id = ? OR right_task_id = ?`, [task.id, task.id, task.id])
       .map((row) => row.related_task_id);
     return task;
   }
 
-  private attachRelatedTaskIds(tasks: Array<Pick<ZeusTaskRecord, 'id' | 'relatedTaskIds'>>): void {
+  private attachRelatedTaskIds(tasks: Array<Pick<AstraTaskRecord, 'id' | 'relatedTaskIds'>>): void {
     if (tasks.length === 0) return;
     const taskById = new Map(tasks.map((task) => [task.id, task]));
     const placeholders = tasks.map(() => '?').join(', ');
@@ -1594,7 +1594,7 @@ interface DbTaskBoardPositionRow {
 }
 
 /** 按原状态一次映射看板泳道，保留rank；映射碰撞时保留最近保存的位置。 */
-export function migrateTaskBoardStatusPositions(db: ZeusDatabasePort, projectId: string, replacements: Record<string, string>): void {
+export function migrateTaskBoardStatusPositions(db: AstraDatabasePort, projectId: string, replacements: Record<string, string>): void {
   const positions = db.select<DbTaskBoardPositionRow>('SELECT * FROM task_board_positions WHERE project_id = ? ORDER BY updated_at ASC, rank ASC', [projectId]);
   const changed = positions.some((row) => {
     const [groupBy, subgroupBy] = row.layout_key.split(':');
@@ -1623,7 +1623,7 @@ export function migrateTaskBoardStatusPositions(db: ZeusDatabasePort, projectId:
 /** 看板修订冲突继续使用既有明确错误，避免覆盖其它窗口保存。 */
 function taskBoardRevisionConflict(currentRevision: number): Error {
   return Object.assign(new Error('Task board changed after editing started.'), {
-    code: 'ZEUS_TASK_BOARD_REVISION_CONFLICT' as const,
+    code: 'ASTRA_TASK_BOARD_REVISION_CONFLICT' as const,
     currentRevision,
   });
 }
@@ -1633,7 +1633,7 @@ const globalTaskBoardViewSettingsKey = 'task-board.global-display';
 
 /** 看板显示设置统一全局，真实任务卡片顺序继续属于原项目。 */
 export class TaskBoardRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   getSnapshot(projectId: string): TaskBoardViewSnapshot {
     const view = this.db.get<DbTaskBoardViewRow>(`SELECT project_id, settings_json, revision, created_at, updated_at FROM task_board_views WHERE project_id = ?`, [projectId]);
@@ -1805,18 +1805,18 @@ const selectProjectRepositoryFields = `id, project_id, name, relative_path, loca
 
 /** 项目仓库登记保存完整发现结果；同一路径复用身份，失败扫描不得替换清单。 */
 export class ProjectRepositoryRegistrationRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
-  listByProject(projectId: string): ZeusProjectRepositoryRecord[] {
+  listByProject(projectId: string): AstraProjectRepositoryRecord[] {
     return this.db.select<DbProjectRepositoryRow>(`SELECT ${selectProjectRepositoryFields} FROM project_repositories WHERE project_id = ? ORDER BY relative_path, id`, [projectId]).map(mapProjectRepositoryRow);
   }
 
-  getById(repositoryId: string): ZeusProjectRepositoryRecord | undefined {
+  getById(repositoryId: string): AstraProjectRepositoryRecord | undefined {
     const row = this.db.get<DbProjectRepositoryRow>(`SELECT ${selectProjectRepositoryFields} FROM project_repositories WHERE id = ?`, [repositoryId]);
     return row ? mapProjectRepositoryRow(row) : undefined;
   }
 
-  replaceForProject(projectId: string, inputs: CreateProjectRepositoryInput[]): ZeusProjectRepositoryRecord[] {
+  replaceForProject(projectId: string, inputs: CreateProjectRepositoryInput[]): AstraProjectRepositoryRecord[] {
     return this.db.transaction(() => {
       const existing = new Map(this.listByProject(projectId).map((record) => [record.localPath, record]));
       this.db.execute(`DELETE FROM project_repositories WHERE project_id = ?`, [projectId]);
@@ -1842,13 +1842,13 @@ const selectProjectSharedPathFields = `id, project_id, relative_path, local_path
 
 /** 共享可写目录必须由用户显式登记；默认不存在隐式写入根。 */
 export class ProjectSharedPathRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
-  listByProject(projectId: string): ZeusProjectSharedPathRecord[] {
+  listByProject(projectId: string): AstraProjectSharedPathRecord[] {
     return this.db.select<DbProjectSharedPathRow>(`SELECT ${selectProjectSharedPathFields} FROM project_shared_paths WHERE project_id = ? ORDER BY relative_path, id`, [projectId]).map(mapProjectSharedPathRow);
   }
 
-  replaceForProject(projectId: string, inputs: CreateProjectSharedPathInput[]): ZeusProjectSharedPathRecord[] {
+  replaceForProject(projectId: string, inputs: CreateProjectSharedPathInput[]): AstraProjectSharedPathRecord[] {
     return this.db.transaction(() => {
       const existing = new Map(this.listByProject(projectId).map((record) => [record.localPath, record]));
       this.db.execute(`DELETE FROM project_shared_paths WHERE project_id = ?`, [projectId]);
@@ -1873,11 +1873,11 @@ const selectTaskEnvironmentFields = `id, project_id, task_id, root_path, state, 
 
 /** 任务环境保存多仓工作区的共同根和整体生命周期。 */
 export class TaskEnvironmentRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
-  create(input: CreateTaskEnvironmentInput): ZeusTaskEnvironmentRecord {
+  create(input: CreateTaskEnvironmentInput): AstraTaskEnvironmentRecord {
     const timestamp = nowIso();
-    const record: ZeusTaskEnvironmentRecord = {
+    const record: AstraTaskEnvironmentRecord = {
       id: input.id ?? `task_environment_${randomId(12)}`,
       projectId: input.projectId,
       taskId: input.taskId,
@@ -1899,18 +1899,18 @@ export class TaskEnvironmentRepository {
     return record;
   }
 
-  getById(environmentId: string): ZeusTaskEnvironmentRecord | undefined {
+  getById(environmentId: string): AstraTaskEnvironmentRecord | undefined {
     const row = this.db.get<DbTaskEnvironmentRow>(`SELECT ${selectTaskEnvironmentFields} FROM task_environments WHERE id = ?`, [environmentId]);
     return row ? mapTaskEnvironmentRow(row) : undefined;
   }
 
-  listByTask(taskId: string): ZeusTaskEnvironmentRecord[] {
+  listByTask(taskId: string): AstraTaskEnvironmentRecord[] {
     return this.db.select<DbTaskEnvironmentRow>(`SELECT ${selectTaskEnvironmentFields} FROM task_environments WHERE task_id = ? ORDER BY updated_at DESC, id`, [taskId]).map(mapTaskEnvironmentRow);
   }
 
-  update(environmentId: string, input: UpdateTaskEnvironmentInput): ZeusTaskEnvironmentRecord {
+  update(environmentId: string, input: UpdateTaskEnvironmentInput): AstraTaskEnvironmentRecord {
     const existing = this.getById(environmentId);
-    if (!existing) throw new Error(`Zeus task environment not found: ${environmentId}`);
+    if (!existing) throw new Error(`Astra task environment not found: ${environmentId}`);
     const state = input.state ? assertEnum(input.state, ['ready', 'reclaimed', 'failed'] as const, 'task environment state') : existing.state;
     this.db.execute(`UPDATE task_environments SET root_path = ?, state = ?, last_error = ?, updated_at = ? WHERE id = ?`, [
       'rootPath' in input ? (input.rootPath ?? null) : existing.rootPath,
@@ -1933,12 +1933,12 @@ const selectTaskWorkspaceFields = `id, project_id, task_id, workspace_kind, base
 
 /** 任务工作区仓储只记录 Git 身份与生命周期，不代替 Git 本身作为分支状态真相源。 */
 export class TaskWorkspaceRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
-  create(input: CreateTaskWorkspaceInput): ZeusTaskWorkspaceRecord {
+  create(input: CreateTaskWorkspaceInput): AstraTaskWorkspaceRecord {
     const timestamp = nowIso();
     const state = assertEnum(input.state ?? 'ready', ['ready', 'reclaimed', 'merged', 'discarded', 'failed'] as const, 'task workspace state');
-    const record: ZeusTaskWorkspaceRecord = {
+    const record: AstraTaskWorkspaceRecord = {
       id: input.id ?? `task_workspace_${randomId(12)}`,
       projectId: input.projectId,
       taskId: input.taskId,
@@ -1993,36 +1993,36 @@ export class TaskWorkspaceRepository {
     return record;
   }
 
-  getById(workspaceId: string): ZeusTaskWorkspaceRecord | undefined {
+  getById(workspaceId: string): AstraTaskWorkspaceRecord | undefined {
     const row = this.db.get<DbTaskWorkspaceRow>(`SELECT ${selectTaskWorkspaceFields} FROM task_workspaces WHERE id = ?`, [workspaceId]);
     return row ? mapTaskWorkspaceRow(row) : undefined;
   }
 
-  getByProjectBranch(projectId: string, branchName: string): ZeusTaskWorkspaceRecord | undefined {
+  getByProjectBranch(projectId: string, branchName: string): AstraTaskWorkspaceRecord | undefined {
     const row = this.db.get<DbTaskWorkspaceRow>(`SELECT ${selectTaskWorkspaceFields} FROM task_workspaces WHERE project_id = ? AND branch_name = ?`, [projectId, branchName]);
     return row ? mapTaskWorkspaceRow(row) : undefined;
   }
 
-  getByRepositoryBranch(repositoryId: string, branchName: string): ZeusTaskWorkspaceRecord | undefined {
+  getByRepositoryBranch(repositoryId: string, branchName: string): AstraTaskWorkspaceRecord | undefined {
     const row = this.db.get<DbTaskWorkspaceRow>(`SELECT ${selectTaskWorkspaceFields} FROM task_workspaces WHERE repository_id = ? AND branch_name = ?`, [repositoryId, branchName]);
     return row ? mapTaskWorkspaceRow(row) : undefined;
   }
 
-  listByEnvironment(environmentId: string): ZeusTaskWorkspaceRecord[] {
+  listByEnvironment(environmentId: string): AstraTaskWorkspaceRecord[] {
     return this.db.select<DbTaskWorkspaceRow>(`SELECT ${selectTaskWorkspaceFields} FROM task_workspaces WHERE environment_id = ? ORDER BY repository_relative_path, id`, [environmentId]).map(mapTaskWorkspaceRow);
   }
 
-  listByTask(taskId: string): ZeusTaskWorkspaceRecord[] {
+  listByTask(taskId: string): AstraTaskWorkspaceRecord[] {
     return this.db.select<DbTaskWorkspaceRow>(`SELECT ${selectTaskWorkspaceFields} FROM task_workspaces WHERE task_id = ? ORDER BY created_at, id`, [taskId]).map(mapTaskWorkspaceRow);
   }
 
-  listByProject(projectId: string): ZeusTaskWorkspaceRecord[] {
+  listByProject(projectId: string): AstraTaskWorkspaceRecord[] {
     return this.db.select<DbTaskWorkspaceRow>(`SELECT ${selectTaskWorkspaceFields} FROM task_workspaces WHERE project_id = ? ORDER BY updated_at DESC, id`, [projectId]).map(mapTaskWorkspaceRow);
   }
 
-  update(workspaceId: string, input: UpdateTaskWorkspaceInput): ZeusTaskWorkspaceRecord {
+  update(workspaceId: string, input: UpdateTaskWorkspaceInput): AstraTaskWorkspaceRecord {
     const existing = this.getById(workspaceId);
-    if (!existing) throw new Error(`Zeus task workspace not found: ${workspaceId}`);
+    if (!existing) throw new Error(`Astra task workspace not found: ${workspaceId}`);
     const state = input.state ? assertEnum(input.state, ['ready', 'reclaimed', 'merged', 'discarded', 'failed'] as const, 'task workspace state') : existing.state;
     this.db.execute(
       `UPDATE task_workspaces
@@ -2052,13 +2052,13 @@ const selectTaskIntegrationFields = `id, project_id, task_id, workspace_id, targ
 
 /** 合入记录保存隔离集成 worktree 的恢复身份，使冲突处理可以跨应用重启继续。 */
 export class TaskIntegrationRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
-  create(input: CreateTaskIntegrationInput): ZeusTaskIntegrationRecord {
+  create(input: CreateTaskIntegrationInput): AstraTaskIntegrationRecord {
     const timestamp = nowIso();
     const mode = assertEnum(input.mode, ['merge', 'squash'] as const, 'task integration mode');
     const state = assertEnum(input.state ?? 'preparing', ['preparing', 'conflicted', 'pending_local_sync', 'merged', 'failed'] as const, 'task integration state');
-    const record: ZeusTaskIntegrationRecord = {
+    const record: AstraTaskIntegrationRecord = {
       id: input.id ?? `task_integration_${randomId(12)}`,
       projectId: input.projectId,
       taskId: input.taskId,
@@ -2089,12 +2089,12 @@ export class TaskIntegrationRepository {
     return record;
   }
 
-  getById(integrationId: string): ZeusTaskIntegrationRecord | undefined {
+  getById(integrationId: string): AstraTaskIntegrationRecord | undefined {
     const row = this.db.get<DbTaskIntegrationRow>(`SELECT ${selectTaskIntegrationFields} FROM task_integrations WHERE id = ?`, [integrationId]);
     return row ? mapTaskIntegrationRow(row) : undefined;
   }
 
-  findActive(workspaceId: string, targetBranch: string): ZeusTaskIntegrationRecord | undefined {
+  findActive(workspaceId: string, targetBranch: string): AstraTaskIntegrationRecord | undefined {
     const row = this.db.get<DbTaskIntegrationRow>(
       `SELECT ${selectTaskIntegrationFields} FROM task_integrations WHERE workspace_id = ? AND target_branch = ? AND state IN ('preparing', 'conflicted', 'pending_local_sync') ORDER BY updated_at DESC LIMIT 1`,
       [workspaceId, targetBranch],
@@ -2102,13 +2102,13 @@ export class TaskIntegrationRepository {
     return row ? mapTaskIntegrationRow(row) : undefined;
   }
 
-  listByTask(taskId: string): ZeusTaskIntegrationRecord[] {
+  listByTask(taskId: string): AstraTaskIntegrationRecord[] {
     return this.db.select<DbTaskIntegrationRow>(`SELECT ${selectTaskIntegrationFields} FROM task_integrations WHERE task_id = ? ORDER BY updated_at DESC, id`, [taskId]).map(mapTaskIntegrationRow);
   }
 
-  update(integrationId: string, input: UpdateTaskIntegrationInput): ZeusTaskIntegrationRecord {
+  update(integrationId: string, input: UpdateTaskIntegrationInput): AstraTaskIntegrationRecord {
     const existing = this.getById(integrationId);
-    if (!existing) throw new Error(`Zeus task integration not found: ${integrationId}`);
+    if (!existing) throw new Error(`Astra task integration not found: ${integrationId}`);
     const state = input.state ? assertEnum(input.state, ['preparing', 'conflicted', 'pending_local_sync', 'merged', 'failed'] as const, 'task integration state') : existing.state;
     this.db.execute(
       `UPDATE task_integrations
@@ -2137,9 +2137,9 @@ const selectTaskIntegrationAttemptFields = `id, integration_id, conversation_id,
 
 /** 每次显式 AI 冲突处理都拥有独立 worktree；记录用于重启后的恢复与过期判定。 */
 export class TaskIntegrationAttemptRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
-  create(input: CreateTaskIntegrationAttemptInput): ZeusTaskIntegrationAttemptRecord {
+  create(input: CreateTaskIntegrationAttemptInput): AstraTaskIntegrationAttemptRecord {
     const timestamp = nowIso();
     const state = assertEnum(input.state ?? 'preparing', ['preparing', 'active', 'completed', 'failed', 'stale'] as const, 'task integration attempt state');
     this.db.execute(
@@ -2152,28 +2152,28 @@ export class TaskIntegrationAttemptRepository {
     return this.getById(input.id)!;
   }
 
-  getById(attemptId: string): ZeusTaskIntegrationAttemptRecord | undefined {
+  getById(attemptId: string): AstraTaskIntegrationAttemptRecord | undefined {
     const row = this.db.get<DbTaskIntegrationAttemptRow>(`SELECT ${selectTaskIntegrationAttemptFields} FROM task_integration_attempts WHERE id = ?`, [attemptId]);
     return row ? mapTaskIntegrationAttemptRow(row) : undefined;
   }
 
-  getByConversationId(conversationId: string): ZeusTaskIntegrationAttemptRecord | undefined {
+  getByConversationId(conversationId: string): AstraTaskIntegrationAttemptRecord | undefined {
     const row = this.db.get<DbTaskIntegrationAttemptRow>(`SELECT ${selectTaskIntegrationAttemptFields} FROM task_integration_attempts WHERE conversation_id = ?`, [conversationId]);
     return row ? mapTaskIntegrationAttemptRow(row) : undefined;
   }
 
-  listByIntegration(integrationId: string): ZeusTaskIntegrationAttemptRecord[] {
+  listByIntegration(integrationId: string): AstraTaskIntegrationAttemptRecord[] {
     return this.db.select<DbTaskIntegrationAttemptRow>(`SELECT ${selectTaskIntegrationAttemptFields} FROM task_integration_attempts WHERE integration_id = ? ORDER BY created_at, id`, [integrationId]).map(mapTaskIntegrationAttemptRow);
   }
 
-  listByState(stateValue: TaskIntegrationAttemptState): ZeusTaskIntegrationAttemptRecord[] {
+  listByState(stateValue: TaskIntegrationAttemptState): AstraTaskIntegrationAttemptRecord[] {
     const state = assertEnum(stateValue, ['preparing', 'active', 'completed', 'failed', 'stale'] as const, 'task integration attempt state');
     return this.db.select<DbTaskIntegrationAttemptRow>(`SELECT ${selectTaskIntegrationAttemptFields} FROM task_integration_attempts WHERE state = ? ORDER BY created_at, id`, [state]).map(mapTaskIntegrationAttemptRow);
   }
 
-  update(attemptId: string, input: UpdateTaskIntegrationAttemptInput): ZeusTaskIntegrationAttemptRecord {
+  update(attemptId: string, input: UpdateTaskIntegrationAttemptInput): AstraTaskIntegrationAttemptRecord {
     const existing = this.getById(attemptId);
-    if (!existing) throw new Error(`Zeus task integration attempt not found: ${attemptId}`);
+    if (!existing) throw new Error(`Astra task integration attempt not found: ${attemptId}`);
     const state = input.state ? assertEnum(input.state, ['preparing', 'active', 'completed', 'failed', 'stale'] as const, 'task integration attempt state') : existing.state;
     this.db.execute(`UPDATE task_integration_attempts SET worktree_path = ?, target_head_sha = ?, task_head_sha = ?, state = ?, result_head_sha = ?, last_error = ?, updated_at = ? WHERE id = ?`, [
       input.worktreePath ?? existing.worktreePath,
@@ -2191,11 +2191,11 @@ export class TaskIntegrationAttemptRepository {
 
 /** 任务模板是产品 prompt 定义，不是项目、任务、会话或执行结果数据。 */
 export class TaskTemplateRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
-  createCustom(input: CreateTaskTemplateInput): ZeusTaskTemplateRecord {
+  createCustom(input: CreateTaskTemplateInput): AstraTaskTemplateRecord {
     const timestamp = nowIso();
-    const record: ZeusTaskTemplateRecord = {
+    const record: AstraTaskTemplateRecord = {
       id: input.id ?? `task_template_${randomId(12)}`,
       name: input.name,
       description: input.description,
@@ -2215,7 +2215,7 @@ export class TaskTemplateRepository {
     return record;
   }
 
-  getById(templateId: string): ZeusTaskTemplateRecord | undefined {
+  getById(templateId: string): AstraTaskTemplateRecord | undefined {
     const row = this.db.get<DbTaskTemplateRow>(
       `SELECT id, name, description, category, prompt_template, default_options_json, project_id, built_in, created_at, updated_at
        FROM task_templates WHERE id = ? AND deleted_at IS NULL`,
@@ -2224,7 +2224,7 @@ export class TaskTemplateRepository {
     return row ? mapTaskTemplateRow(row) : undefined;
   }
 
-  listBuiltIn(): ZeusTaskTemplateRecord[] {
+  listBuiltIn(): AstraTaskTemplateRecord[] {
     return this.db
       .select<DbTaskTemplateRow>(
         `SELECT id, name, description, category, prompt_template, default_options_json, project_id, built_in, created_at, updated_at
@@ -2233,7 +2233,7 @@ export class TaskTemplateRepository {
       .map(mapTaskTemplateRow);
   }
 
-  listAll(): ZeusTaskTemplateRecord[] {
+  listAll(): AstraTaskTemplateRecord[] {
     return this.db
       .select<DbTaskTemplateRow>(
         `SELECT id, name, description, category, prompt_template, default_options_json, project_id, built_in, created_at, updated_at
@@ -2242,7 +2242,7 @@ export class TaskTemplateRepository {
       .map(mapTaskTemplateRow);
   }
 
-  listForProject(projectId: string): ZeusTaskTemplateRecord[] {
+  listForProject(projectId: string): AstraTaskTemplateRecord[] {
     return this.db
       .select<DbTaskTemplateRow>(
         `SELECT id, name, description, category, prompt_template, default_options_json, project_id, built_in, created_at, updated_at
@@ -2257,10 +2257,10 @@ export class TaskTemplateRepository {
 
 /** 任务事件仓储记录真实任务时间线，供任务详情和远程入口复用。 */
 export class TaskEventRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
-  create(input: CreateTaskEventInput): ZeusTaskEventRecord {
-    const record: ZeusTaskEventRecord = {
+  create(input: CreateTaskEventInput): AstraTaskEventRecord {
+    const record: AstraTaskEventRecord = {
       id: `task_event_${randomId(12)}`,
       taskId: input.taskId,
       eventType: input.eventType,
@@ -2272,7 +2272,7 @@ export class TaskEventRepository {
     return record;
   }
 
-  listByTask(taskId: string): ZeusTaskEventRecord[] {
+  listByTask(taskId: string): AstraTaskEventRecord[] {
     return this.db.select<DbTaskEventRow>(`SELECT id, task_id, event_type, title, payload_json, created_at FROM task_events WHERE task_id = ? ORDER BY rowid ASC`, [taskId]).map(mapTaskEventRow);
   }
 
@@ -2295,7 +2295,7 @@ export class TaskEventRepository {
     return row ? { id: row.id, taskId: row.task_id, sequence: row.event_sequence } : null;
   }
 
-  listProjectionBatch(input: { taskId: string; afterSequence: number; throughSequence: number; limit: number }): Array<{ event: ZeusTaskEventRecord; sequence: number }> {
+  listProjectionBatch(input: { taskId: string; afterSequence: number; throughSequence: number; limit: number }): Array<{ event: AstraTaskEventRecord; sequence: number }> {
     return this.db
       .select<DbTaskEventRow & { event_sequence: number }>(
         `SELECT id, task_id, event_type, title, payload_json, created_at, rowid AS event_sequence
@@ -2389,7 +2389,7 @@ interface DbTaskRow {
   optimization_current_state: string;
   optimization_expected_outcome: string;
   management_status: string;
-  status: ZeusTaskRecord['status'];
+  status: AstraTaskRecord['status'];
   priority: string;
   tags_json: string;
   template_id: string | null;
@@ -2475,7 +2475,7 @@ interface DbTaskTemplateRow {
   updated_at: string;
 }
 
-function mapTaskEventRow(row: DbTaskEventRow): ZeusTaskEventRecord {
+function mapTaskEventRow(row: DbTaskEventRow): AstraTaskEventRecord {
   return {
     id: row.id,
     taskId: row.task_id,
@@ -2486,7 +2486,7 @@ function mapTaskEventRow(row: DbTaskEventRow): ZeusTaskEventRecord {
   };
 }
 
-function mapProjectRow(row: DbProjectRow): ZeusProjectRecord {
+function mapProjectRow(row: DbProjectRow): AstraProjectRecord {
   return {
     id: row.id,
     name: row.name,
@@ -2503,7 +2503,7 @@ function mapProjectRow(row: DbProjectRow): ZeusProjectRecord {
   };
 }
 
-function mapProjectRepositoryRow(row: DbProjectRepositoryRow): ZeusProjectRepositoryRecord {
+function mapProjectRepositoryRow(row: DbProjectRepositoryRow): AstraProjectRepositoryRecord {
   return {
     id: row.id,
     projectId: row.project_id,
@@ -2515,7 +2515,7 @@ function mapProjectRepositoryRow(row: DbProjectRepositoryRow): ZeusProjectReposi
   };
 }
 
-function mapProjectSharedPathRow(row: DbProjectSharedPathRow): ZeusProjectSharedPathRecord {
+function mapProjectSharedPathRow(row: DbProjectSharedPathRow): AstraProjectSharedPathRecord {
   return {
     id: row.id,
     projectId: row.project_id,
@@ -2526,7 +2526,7 @@ function mapProjectSharedPathRow(row: DbProjectSharedPathRow): ZeusProjectShared
   };
 }
 
-function mapTaskEnvironmentRow(row: DbTaskEnvironmentRow): ZeusTaskEnvironmentRecord {
+function mapTaskEnvironmentRow(row: DbTaskEnvironmentRow): AstraTaskEnvironmentRecord {
   return {
     id: row.id,
     projectId: row.project_id,
@@ -2539,7 +2539,7 @@ function mapTaskEnvironmentRow(row: DbTaskEnvironmentRow): ZeusTaskEnvironmentRe
   };
 }
 
-function mapTaskRow(row: DbTaskRow): ZeusTaskRecord {
+function mapTaskRow(row: DbTaskRow): AstraTaskRecord {
   const sequence = normalizeTaskSequence(row.task_sequence);
   return {
     id: row.id,
@@ -2572,7 +2572,7 @@ function mapTaskRow(row: DbTaskRow): ZeusTaskRecord {
   };
 }
 
-function mapTaskWorkspaceRow(row: DbTaskWorkspaceRow): ZeusTaskWorkspaceRecord {
+function mapTaskWorkspaceRow(row: DbTaskWorkspaceRow): AstraTaskWorkspaceRecord {
   return {
     id: row.id,
     projectId: row.project_id,
@@ -2598,7 +2598,7 @@ function mapTaskWorkspaceRow(row: DbTaskWorkspaceRow): ZeusTaskWorkspaceRecord {
   };
 }
 
-function mapTaskIntegrationRow(row: DbTaskIntegrationRow): ZeusTaskIntegrationRecord {
+function mapTaskIntegrationRow(row: DbTaskIntegrationRow): AstraTaskIntegrationRecord {
   let conflictFiles: string[] = [];
   try {
     const parsed = JSON.parse(row.conflict_files_json) as unknown;
@@ -2628,7 +2628,7 @@ function mapTaskIntegrationRow(row: DbTaskIntegrationRow): ZeusTaskIntegrationRe
   };
 }
 
-function mapTaskIntegrationAttemptRow(row: DbTaskIntegrationAttemptRow): ZeusTaskIntegrationAttemptRecord {
+function mapTaskIntegrationAttemptRow(row: DbTaskIntegrationAttemptRow): AstraTaskIntegrationAttemptRecord {
   return {
     id: row.id,
     integrationId: row.integration_id,
@@ -2645,7 +2645,7 @@ function mapTaskIntegrationAttemptRow(row: DbTaskIntegrationAttemptRow): ZeusTas
   };
 }
 
-function mapTaskTemplateRow(row: DbTaskTemplateRow): ZeusTaskTemplateRecord {
+function mapTaskTemplateRow(row: DbTaskTemplateRow): AstraTaskTemplateRecord {
   return {
     id: row.id,
     name: row.name,

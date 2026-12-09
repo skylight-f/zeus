@@ -1,11 +1,11 @@
-import { isTaskNote, normalizeTaskDeadline, taskDeadlineTimes, type TaskDeadline } from '@zeus/shared';
+import { isTaskNote, normalizeTaskDeadline, taskDeadlineTimes, type TaskDeadline } from '@astra/shared';
 import { statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
-import { type CommandDefinition, isTaskAttachmentField, type TaskAttachmentField, validateCommandDefinitionInput } from '@zeus/shared';
-import { CommandDefinitionRepository, isTaskManagementStatus, isTaskType, type TaskManagementStatus, type TaskType, type ZeusDatabase } from '@zeus/storage';
+import { type CommandDefinition, isTaskAttachmentField, type TaskAttachmentField, validateCommandDefinitionInput } from '@astra/shared';
+import { CommandDefinitionRepository, isTaskManagementStatus, isTaskType, type TaskManagementStatus, type TaskType, type AstraDatabase } from '@astra/storage';
 
 export interface LocalDataExportSnapshot {
-  app: 'Zeus';
+  app: 'Astra';
   schemaVersion: 1 | 2;
   exportedAt: string;
   redaction: {
@@ -95,7 +95,7 @@ export interface PortableTaskTemplateRecord {
   updatedAt: string;
 }
 
-export function exportLocalBusinessData(db: ZeusDatabase, exportedAt: string): LocalDataExportSnapshot {
+export function exportLocalBusinessData(db: AstraDatabase, exportedAt: string): LocalDataExportSnapshot {
   const projects = db
     .select<PortableProjectDbRow>(
       `SELECT id, name, slug, local_path, description, note, default_template_id, created_at, updated_at
@@ -150,7 +150,7 @@ export function exportLocalBusinessData(db: ZeusDatabase, exportedAt: string): L
   const commandDefinitions = new CommandDefinitionRepository(db);
   const portableCommands = [...commandDefinitions.listGlobal(), ...projects.flatMap((project) => commandDefinitions.listProject(project.id))];
   return {
-    app: 'Zeus',
+    app: 'Astra',
     schemaVersion: 2,
     exportedAt,
     redaction: { secretsRedacted: true },
@@ -159,7 +159,7 @@ export function exportLocalBusinessData(db: ZeusDatabase, exportedAt: string): L
 }
 
 /** 导入计划必须在任何 Artifact/SQLite mutation 之前完整验证，不能再静默 filter 非法记录。 */
-export function validateLocalBusinessDataImport(db: ZeusDatabase, snapshot: LocalDataExportSnapshot): string | null {
+export function validateLocalBusinessDataImport(db: AstraDatabase, snapshot: LocalDataExportSnapshot): string | null {
   if (!Array.isArray(snapshot.data.projects) || !snapshot.data.projects.every(isPortableProjectRecord)) return 'data.projects contains an invalid project record';
   if (!Array.isArray(snapshot.data.tasks) || !snapshot.data.tasks.every(isPortableTaskRecord)) return 'data.tasks contains an invalid task record';
   if (!Array.isArray(snapshot.data.taskEvents) || !snapshot.data.taskEvents.every(isPortableTaskEventRecord)) return 'data.taskEvents contains an invalid task event record';
@@ -204,7 +204,7 @@ export function plannedLocalBusinessDataImportCounts(snapshot: LocalDataExportSn
   };
 }
 
-export function importLocalBusinessData(db: ZeusDatabase, snapshot: LocalDataExportSnapshot): ImportLocalDataResult['importedCounts'] {
+export function importLocalBusinessData(db: AstraDatabase, snapshot: LocalDataExportSnapshot): ImportLocalDataResult['importedCounts'] {
   // 导入内容进入同一事务后使历史核验失效，下一次核验按当前资料根重新登记。
   db.execute("DELETE FROM settings WHERE key = 'maintenance.task_attachment_references'");
   const projects = Array.isArray(snapshot.data.projects) ? snapshot.data.projects.filter(isPortableProjectRecord) : [];

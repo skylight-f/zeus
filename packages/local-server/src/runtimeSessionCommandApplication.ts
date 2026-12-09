@@ -1,7 +1,7 @@
-import { userFacingErrorCause, type UserFacingErrorCause } from '@zeus/shared';
+import { userFacingErrorCause, type UserFacingErrorCause } from '@astra/shared';
 import { createHash, randomUUID } from 'node:crypto';
-import { canonicalCommandInputJson, CommandEnvelopeError, parseCommandEnvelope, type CommandEnvelope, type CommandScopeKind } from '@zeus/shared';
-import { CommandDeliveryRepository, CommandDeliveryStoreError, type CommandDeliveryOutcome, type CommandDeliveryReceiptRecord, type CommandOutboxRecord, type ZeusDatabase } from '@zeus/storage';
+import { canonicalCommandInputJson, CommandEnvelopeError, parseCommandEnvelope, type CommandEnvelope, type CommandScopeKind } from '@astra/shared';
+import { CommandDeliveryRepository, CommandDeliveryStoreError, type CommandDeliveryOutcome, type CommandDeliveryReceiptRecord, type CommandOutboxRecord, type AstraDatabase } from '@astra/storage';
 import { createCommandValidation } from './commandApplicationPrimitives.js';
 
 export const runtimeSessionCommandTypes = {
@@ -60,7 +60,7 @@ export class RuntimeSessionCommandApplicationError extends Error {
   readonly name = 'RuntimeSessionCommandApplicationError';
 
   constructor(
-    readonly code: 'ZEUS_RUNTIME_COMMAND_INVALID' | 'ZEUS_RUNTIME_COMMAND_RESULT_MISSING',
+    readonly code: 'ASTRA_RUNTIME_COMMAND_INVALID' | 'ASTRA_RUNTIME_COMMAND_RESULT_MISSING',
     message: string,
     readonly statusCode: 400 | 409 | 500,
   ) {
@@ -74,7 +74,7 @@ export class RuntimeSessionCommandApplication {
 
   constructor(
     private readonly options: {
-      db: ZeusDatabase;
+      db: AstraDatabase;
       deliveries: CommandDeliveryRepository;
       redactSensitiveText(value: string): { text: string };
       now(): Date;
@@ -241,7 +241,7 @@ export class RuntimeSessionCommandApplication {
       });
       return { state: 'prepared', parsed: input.parsed, outbox: delivery.outbox };
     } catch (error) {
-      if (!isCommandDeliveryStoreError(error) || error.code !== 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED') throw error;
+      if (!isCommandDeliveryStoreError(error) || error.code !== 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED') throw error;
       const latest = this.options.deliveries.get(input.parsed.command.commandId)?.attempts.at(-1);
       if (!latest?.receipt || latest.outcome !== 'accepted') throw error;
       return { state: 'accepted_replay', parsed: input.parsed, outbox: latest, result: readRuntimeResult<TResult>(latest.receipt, input.parsed.command.commandType) };
@@ -296,7 +296,7 @@ export class RuntimeBoundedEphemeralReplayService {
     const existing = this.records.get(parsed.command.commandId);
     if (existing) {
       if (existing.inputSha256 !== parsed.inputSha256 || existing.operationIdentity !== parsed.operationIdentity) {
-        throw new RuntimeEphemeralCapabilityError('ZEUS_RUNTIME_EPHEMERAL_SEQUENCE_CONFLICT', 'Runtime ephemeral request identity was reused with different input.', 409);
+        throw new RuntimeEphemeralCapabilityError('ASTRA_RUNTIME_EPHEMERAL_SEQUENCE_CONFLICT', 'Runtime ephemeral request identity was reused with different input.', 409);
       }
       return {
         commandId: parsed.command.commandId,
@@ -326,7 +326,7 @@ export class RuntimeEphemeralCapabilityError extends Error {
   readonly name = 'RuntimeEphemeralCapabilityError';
 
   constructor(
-    readonly code: 'ZEUS_RUNTIME_EPHEMERAL_INVALID' | 'ZEUS_RUNTIME_EPHEMERAL_LEASE_REQUIRED' | 'ZEUS_RUNTIME_EPHEMERAL_LEASE_EXPIRED' | 'ZEUS_RUNTIME_EPHEMERAL_SEQUENCE_GAP' | 'ZEUS_RUNTIME_EPHEMERAL_SEQUENCE_CONFLICT',
+    readonly code: 'ASTRA_RUNTIME_EPHEMERAL_INVALID' | 'ASTRA_RUNTIME_EPHEMERAL_LEASE_REQUIRED' | 'ASTRA_RUNTIME_EPHEMERAL_LEASE_EXPIRED' | 'ASTRA_RUNTIME_EPHEMERAL_SEQUENCE_GAP' | 'ASTRA_RUNTIME_EPHEMERAL_SEQUENCE_CONFLICT',
     message: string,
     readonly statusCode: 400 | 409,
   ) {
@@ -379,21 +379,21 @@ export class RuntimeEphemeralCapabilityService {
     const value = requireRecord(body.input, 'Body.input') as TInput;
     const lease = this.leases.get(input.sessionId);
     if (!lease || lease.leaseId !== leaseId || lease.clientId !== clientId) {
-      throw new RuntimeEphemeralCapabilityError('ZEUS_RUNTIME_EPHEMERAL_LEASE_REQUIRED', 'Runtime ephemeral lease is missing or no longer owns this session.', 409);
+      throw new RuntimeEphemeralCapabilityError('ASTRA_RUNTIME_EPHEMERAL_LEASE_REQUIRED', 'Runtime ephemeral lease is missing or no longer owns this session.', 409);
     }
     const nowMs = this.options.nowMs();
     if (lease.expiresAtMs <= nowMs) {
       this.leases.delete(input.sessionId);
-      throw new RuntimeEphemeralCapabilityError('ZEUS_RUNTIME_EPHEMERAL_LEASE_EXPIRED', 'Runtime ephemeral lease expired before the operation was accepted.', 409);
+      throw new RuntimeEphemeralCapabilityError('ASTRA_RUNTIME_EPHEMERAL_LEASE_EXPIRED', 'Runtime ephemeral lease expired before the operation was accepted.', 409);
     }
     const inputSha256 = runtimeSessionInputSha256({ kind: input.kind, input: value });
     const replay = lease.recent.get(sequence);
     if (replay) {
-      if (replay.inputSha256 !== inputSha256) throw new RuntimeEphemeralCapabilityError('ZEUS_RUNTIME_EPHEMERAL_SEQUENCE_CONFLICT', 'Runtime ephemeral sequence was reused with different input.', 409);
+      if (replay.inputSha256 !== inputSha256) throw new RuntimeEphemeralCapabilityError('ASTRA_RUNTIME_EPHEMERAL_SEQUENCE_CONFLICT', 'Runtime ephemeral sequence was reused with different input.', 409);
       return { result: replay.result as TResult, replayed: true };
     }
     if (sequence !== lease.lastSequence + 1) {
-      throw new RuntimeEphemeralCapabilityError('ZEUS_RUNTIME_EPHEMERAL_SEQUENCE_GAP', `Runtime ephemeral sequence must be ${lease.lastSequence + 1}.`, 409);
+      throw new RuntimeEphemeralCapabilityError('ASTRA_RUNTIME_EPHEMERAL_SEQUENCE_GAP', `Runtime ephemeral sequence must be ${lease.lastSequence + 1}.`, 409);
     }
     const result = input.invoke(value);
     lease.lastSequence = sequence;
@@ -457,7 +457,7 @@ function cloneReplayResult<TResult>(value: TResult): TResult {
 const { requireRecord, assertExactKeys, boundedIdentity, validSha256 } = createCommandValidation(invalidCommand);
 
 function positiveSequence(value: unknown): number {
-  if (!Number.isSafeInteger(value) || Number(value) < 1) throw new RuntimeEphemeralCapabilityError('ZEUS_RUNTIME_EPHEMERAL_INVALID', 'Runtime ephemeral sequence must be a positive safe integer.', 400);
+  if (!Number.isSafeInteger(value) || Number(value) < 1) throw new RuntimeEphemeralCapabilityError('ASTRA_RUNTIME_EPHEMERAL_INVALID', 'Runtime ephemeral sequence must be a positive safe integer.', 400);
   return Number(value);
 }
 
@@ -467,7 +467,7 @@ const maximumErrorMessageBytes = 2 * 1024;
 function boundedReplayResult<TResult>(result: TResult, commandId: string): TResult {
   const json = JSON.stringify(result);
   if (json === undefined || Buffer.byteLength(json, 'utf8') > maximumReplayResultBytes) {
-    throw new RuntimeSessionCommandApplicationError('ZEUS_RUNTIME_COMMAND_RESULT_MISSING', `Runtime command ${commandId} result exceeds the bounded inline replay budget; use an ArtifactRef.`, 500);
+    throw new RuntimeSessionCommandApplicationError('ASTRA_RUNTIME_COMMAND_RESULT_MISSING', `Runtime command ${commandId} result exceeds the bounded inline replay budget; use an ArtifactRef.`, 500);
   }
   return JSON.parse(json) as TResult;
 }
@@ -495,26 +495,26 @@ function boundedScalar(value: string | number): string | number {
 }
 
 function invalidCommand(message: string): RuntimeSessionCommandApplicationError {
-  return new RuntimeSessionCommandApplicationError('ZEUS_RUNTIME_COMMAND_INVALID', message, 400);
+  return new RuntimeSessionCommandApplicationError('ASTRA_RUNTIME_COMMAND_INVALID', message, 400);
 }
 
 function missingResult(commandId: string): RuntimeSessionCommandApplicationError {
-  return new RuntimeSessionCommandApplicationError('ZEUS_RUNTIME_COMMAND_RESULT_MISSING', `Accepted Runtime command ${commandId} is missing its immutable result.`, 500);
+  return new RuntimeSessionCommandApplicationError('ASTRA_RUNTIME_COMMAND_RESULT_MISSING', `Accepted Runtime command ${commandId} is missing its immutable result.`, 500);
 }
 
 function isCommandDeliveryStoreError(error: unknown): error is CommandDeliveryStoreError {
-  return Boolean(error) && typeof error === 'object' && typeof (error as { code?: unknown }).code === 'string' && (error as { code: string }).code.startsWith('ZEUS_COMMAND_DELIVERY_');
+  return Boolean(error) && typeof error === 'object' && typeof (error as { code?: unknown }).code === 'string' && (error as { code: string }).code.startsWith('ASTRA_COMMAND_DELIVERY_');
 }
 
 function isReceiptConflict(error: unknown): boolean {
-  return isCommandDeliveryStoreError(error) && error.code === 'ZEUS_COMMAND_DELIVERY_RECEIPT_CONFLICT';
+  return isCommandDeliveryStoreError(error) && error.code === 'ASTRA_COMMAND_DELIVERY_RECEIPT_CONFLICT';
 }
 
 export function runtimeSessionCommandHttpError(error: unknown): { statusCode: number; payload: { error: string; message: string; recoveryRequired?: true; cause?: UserFacingErrorCause } } | null {
   if (error instanceof RuntimeSessionCommandApplicationError || error instanceof RuntimeEphemeralCapabilityError) return { statusCode: error.statusCode, payload: { error: error.code, message: error.message } };
   if (error instanceof CommandEnvelopeError) return { statusCode: 400, payload: { error: error.code, message: error.message } };
   if (!isCommandDeliveryStoreError(error)) return null;
-  const recoveryRequired = error.code === 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED';
-  const statusCode = error.code === 'ZEUS_COMMAND_DELIVERY_NOT_FOUND' ? 404 : error.code === 'ZEUS_COMMAND_DELIVERY_INVALID_ARGUMENT' ? 400 : error.code === 'ZEUS_COMMAND_DELIVERY_SCHEMA_CONFLICT' ? 500 : 409;
+  const recoveryRequired = error.code === 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED';
+  const statusCode = error.code === 'ASTRA_COMMAND_DELIVERY_NOT_FOUND' ? 404 : error.code === 'ASTRA_COMMAND_DELIVERY_INVALID_ARGUMENT' ? 400 : error.code === 'ASTRA_COMMAND_DELIVERY_SCHEMA_CONFLICT' ? 500 : 409;
   return { statusCode, payload: { error: error.code, message: error.message, cause: userFacingErrorCause(error).cause, ...(recoveryRequired ? { recoveryRequired: true as const } : {}) } };
 }

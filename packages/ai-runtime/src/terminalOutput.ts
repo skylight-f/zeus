@@ -1,4 +1,4 @@
-export { projectTerminalOutput } from '@zeus/shared';
+export { projectTerminalOutput } from '@astra/shared';
 
 export function normalizeTerminalChunk(chunk: unknown): string {
   const text = chunk instanceof Uint8Array ? Buffer.from(chunk).toString('utf8') : String(chunk);

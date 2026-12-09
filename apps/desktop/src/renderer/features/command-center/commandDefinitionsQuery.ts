@@ -1,5 +1,5 @@
 import { CachedQuery } from '../../cachedQuery.js';
-import type { CommandDefinition } from '@zeus/shared';
+import type { CommandDefinition } from '@astra/shared';
 import type { CommandCenterApiClient } from './commandCenterApiClient.js';
 
 /** 命令定义缓存只属于当前客户端，跨项目最多保留十六个目录。 */

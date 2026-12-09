@@ -9,14 +9,14 @@ import {
   DigitalEmployeeRepository,
   DigitalEmployeeTemplateRepository,
   DigitalEmployeeExecutionRepository,
-  createZeusDatabase,
+  createAstraDatabase,
   ProjectRepository,
   RuntimeSessionRepository,
   TaskEventFileProjectionRepository,
   TaskEventRepository,
   TaskRepository,
-  ZeusDatabase,
-  type ZeusTaskRecord,
+  AstraDatabase,
+  type AstraTaskRecord,
 } from '../packages/storage/src/index.js';
 import { createGitIntegrationOperations, type GitIntegrationOperationDependencies } from '../packages/local-server/src/gitIntegrationOperations.js';
 import { runtimeSessionIsConfirmedTerminal } from '../packages/local-server/src/runtimeQueryApplication.js';
@@ -52,7 +52,7 @@ import { registerDigitalEmployeeRoutes } from '../packages/local-server/src/digi
 import { digitalTeamWorkflowSchemaGeneration, type DigitalTeamWorkflowDefinition } from '../packages/shared/src/digitalTeamWorkflow.js';
 import { mergeEmployeeWorkSettings } from '../packages/shared/src/employeeWorkPlanning.js';
 
-const probeRoot = await mkdtemp(join(tmpdir(), 'zeus-work-management-command-probe-'));
+const probeRoot = await mkdtemp(join(tmpdir(), 'astra-work-management-command-probe-'));
 const observed: Record<string, unknown> = {};
 
 /** 新工作保留完整配置；权限选择和实际动作授权分别核对。 */
@@ -79,7 +79,7 @@ assertProbe(
 assertProbe(mergeEmployeeWorkSettings(savedSettings, {}).serviceTier === 'priority' && mergeEmployeeWorkSettings(savedSettings, { contextCapacityTokens: null }).contextCapacityTokens === null, '缺省跟随和模型默认容量必须区分');
 
 try {
-  const db = await createZeusDatabase(join(probeRoot, 'probe.db'));
+  const db = await createAstraDatabase(join(probeRoot, 'probe.db'));
   try {
     const deliveries = new CommandDeliveryRepository(db);
     const projects = new ProjectRepository(db);
@@ -149,7 +149,7 @@ try {
         resourceId: parsedTask.operationIdentity,
         mutateBusinessState: () => {
           tasks.create({ id: parsedTask.operationIdentity, ...taskInput, createdFrom: 'probe', sourceContext: {} });
-          throw Object.assign(new Error('domain rejected'), { code: 'ZEUS_WORK_MANAGEMENT_PROBE_REJECTED' });
+          throw Object.assign(new Error('domain rejected'), { code: 'ASTRA_WORK_MANAGEMENT_PROBE_REJECTED' });
         },
       }),
     );
@@ -255,7 +255,7 @@ try {
           projectionOutbox.enqueue(updated.id, event.id, event.createdAt);
           const child = application.enqueueTaskStatusTelegramEffectInCurrentTransaction({ parent: parsedRunningStatus, taskId: updated.id, status: updated.status });
           rolledBackChildCommandId = child.parsed.command.commandId;
-          throw Object.assign(new Error('rollback status with child outbox'), { code: 'ZEUS_STATUS_CHILD_ROLLBACK_PROBE' });
+          throw Object.assign(new Error('rollback status with child outbox'), { code: 'ASTRA_STATUS_CHILD_ROLLBACK_PROBE' });
         },
       }),
     );
@@ -285,7 +285,7 @@ try {
         effect: runningTelegramEffect!,
         beforeWrite: async () => undefined,
         invoke: async () => {
-          throw Object.assign(new Error(`probe-secret ${'x'.repeat(1_100_000)}`), { code: 'ZEUS_TELEGRAM_CONNECTION_LOST' });
+          throw Object.assign(new Error(`probe-secret ${'x'.repeat(1_100_000)}`), { code: 'ASTRA_TELEGRAM_CONNECTION_LOST' });
         },
         mutateAcceptedBusinessState: (result) => result,
         mutateFailureBusinessState: () => undefined,
@@ -352,7 +352,7 @@ try {
         resourceId: beforeWrite.command.scope.id,
         externalOperationId: 'task-integration-start:integration-probe-before-write',
         beforeWrite: async () => {
-          throw Object.assign(new Error('preflight rejected'), { code: 'ZEUS_PROBE_PREFLIGHT_REJECTED' });
+          throw Object.assign(new Error('preflight rejected'), { code: 'ASTRA_PROBE_PREFLIGHT_REJECTED' });
         },
         invoke: async () => ({ state: 'must-not-run' }),
         mutateAcceptedBusinessState: (result) => result,
@@ -377,10 +377,10 @@ try {
         resourceId: explicit.command.scope.id,
         externalOperationId: 'task-integration-finalize:integration-probe-explicit',
         invoke: async () => {
-          throw Object.assign(new Error('target rejected'), { code: 'ZEUS_PROBE_EXPLICIT_REJECTION' });
+          throw Object.assign(new Error('target rejected'), { code: 'ASTRA_PROBE_EXPLICIT_REJECTION' });
         },
         mutateAcceptedBusinessState: (result) => result,
-        isExplicitRejection: (error) => captureCodeValue(error) === 'ZEUS_PROBE_EXPLICIT_REJECTION',
+        isExplicitRejection: (error) => captureCodeValue(error) === 'ASTRA_PROBE_EXPLICIT_REJECTION',
       }),
     );
     observed.explicitOutcome = deliveries.get(explicit.command.commandId)?.attempts.at(-1)?.outcome ?? null;
@@ -393,7 +393,7 @@ try {
         resourceId: unknown.command.scope.id,
         externalOperationId: 'task-integration-push:integration-probe-unknown',
         invoke: async () => {
-          throw Object.assign(new Error('connection lost'), { code: 'ZEUS_PROBE_CONNECTION_LOST' });
+          throw Object.assign(new Error('connection lost'), { code: 'ASTRA_PROBE_CONNECTION_LOST' });
         },
         mutateAcceptedBusinessState: (result) => result,
       }),
@@ -563,7 +563,7 @@ try {
     await db.save();
     const cleanupClaim = projectionOutbox.claim(highVolumeTask.id, new Date((clock += 1_000)).toISOString());
     if (!cleanupClaim) throw new Error('Work Management Command 行为探针无法建立遗留临时文件的 write_started 恢复现场。');
-    projectionOutbox.markRetryable(highVolumeTask.id, cleanupClaim.targetRevision, { code: 'ZEUS_PROBE_REBUILD_INTERRUPTED' }, new Date((clock += 1_000)).toISOString());
+    projectionOutbox.markRetryable(highVolumeTask.id, cleanupClaim.targetRevision, { code: 'ASTRA_PROBE_REBUILD_INTERRUPTED' }, new Date((clock += 1_000)).toISOString());
     const cleanupProjection = projectionService({ db, projectionOutbox, taskEvents, localLogDirectory });
     cleanupProjection.schedule(highVolumeTask.id);
     await cleanupProjection.drain();
@@ -594,7 +594,7 @@ try {
     await db.save();
     const symlinkClaim = projectionOutbox.claim(highVolumeTask.id, new Date((clock += 1_000)).toISOString());
     if (!symlinkClaim) throw new Error('Work Management Command 行为探针无法建立遗留符号链接的 write_started 恢复现场。');
-    projectionOutbox.markRetryable(highVolumeTask.id, symlinkClaim.targetRevision, { code: 'ZEUS_PROBE_REBUILD_SYMLINK' }, new Date((clock += 1_000)).toISOString());
+    projectionOutbox.markRetryable(highVolumeTask.id, symlinkClaim.targetRevision, { code: 'ASTRA_PROBE_REBUILD_SYMLINK' }, new Date((clock += 1_000)).toISOString());
     const symlinkProjection = projectionService({ db, projectionOutbox, taskEvents, localLogDirectory, reportError: () => undefined });
     symlinkProjection.schedule(highVolumeTask.id);
     await symlinkProjection.drain();
@@ -662,29 +662,29 @@ try {
     observed.quickCheck = db.get<{ quick_check: string }>(`PRAGMA quick_check`)?.quick_check ?? null;
 
     assertProbe(createCalls === 1 && replay.replayed && observed.immutableReplayName === projectInput.name && observed.currentProjectName === '后续真实修改', 'Core accepted replay 必须只 mutation 一次并返回不可变结果');
-    assertProbe(observed.rollbackError === 'ZEUS_WORK_MANAGEMENT_PROBE_REJECTED' && observed.rollbackTaskRows === 0 && observed.rollbackInboxRows === 0, '领域拒绝必须整体回滚业务事实与命令账本');
+    assertProbe(observed.rollbackError === 'ASTRA_WORK_MANAGEMENT_PROBE_REJECTED' && observed.rollbackTaskRows === 0 && observed.rollbackInboxRows === 0, '领域拒绝必须整体回滚业务事实与命令账本');
     assertProbe(observed.acceptedTaskId === parsedTask.operationIdentity, '回滚后的同一命令必须仍可首次成功接纳');
     assertProbe(observed.statusCoreAtomic === true && observed.statusChildEnvelopeSensitive === false, 'Task status、TaskEvent、投影 outbox、父 receipt 与无敏感正文的 Telegram 子 outbox 必须原子接纳');
     assertProbe(observed.telegramAcceptedReplay === true, 'Telegram 子效果 accepted replay 必须保持不可变且只写出一次');
     assertProbe(
-      observed.statusAtomicRollback === 'ZEUS_STATUS_CHILD_ROLLBACK_PROBE' &&
+      observed.statusAtomicRollback === 'ASTRA_STATUS_CHILD_ROLLBACK_PROBE' &&
         JSON.stringify(observed.statusRollbackFacts) === JSON.stringify({ status: 'ready', taskEventCount: taskEventCountBeforeRollback, expectedTaskEventCount: taskEventCountBeforeRollback, parentInboxRows: 0, childInboxRows: 0 }),
       '父 Task status 失败必须整体回滚任务事实、TaskEvent、投影 outbox、父账本与子外部 outbox',
     );
     assertProbe(
-      observed.telegramUnknownError === 'ZEUS_TELEGRAM_CONNECTION_LOST' &&
+      observed.telegramUnknownError === 'ASTRA_TELEGRAM_CONNECTION_LOST' &&
         observed.telegramUnknownOutcome === 'outcome_unknown_after_write' &&
-        observed.telegramUnknownReplay === 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED' &&
+        observed.telegramUnknownReplay === 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED' &&
         observed.telegramUnknownEvidenceRedacted === true &&
         typeof observed.telegramUnknownEvidenceBytes === 'number' &&
         observed.telegramUnknownEvidenceBytes <= 3_000,
       'Telegram 写出后错误必须有界脱敏、保守 unknown 并阻断盲目重放',
     );
-    assertProbe(observed.tamperedInput === 'ZEUS_WORK_MANAGEMENT_COMMAND_INVALID', '正文摘要不匹配必须在写入前拒绝');
+    assertProbe(observed.tamperedInput === 'ASTRA_WORK_MANAGEMENT_COMMAND_INVALID', '正文摘要不匹配必须在写入前拒绝');
     assertProbe(observed.externalAccepted === 'merged' && observed.externalAcceptedReplay === true && acceptedInvocations === 1, 'external accepted replay 必须返回不可变结果且不二次调用');
-    assertProbe(observed.failedBeforeWrite === 'ZEUS_PROBE_PREFLIGHT_REJECTED' && observed.failedBeforeWriteAttempts === 2 && observed.failedBeforeWriteRetry === 'prepared', 'failed_before_write 必须允许安全 attempt 2');
-    assertProbe(observed.explicitRejection === 'ZEUS_PROBE_EXPLICIT_REJECTION' && observed.explicitOutcome === 'explicitly_rejected', '外部明确拒绝必须形成 explicitly_rejected 回执');
-    assertProbe(observed.unknownFailure === 'ZEUS_PROBE_CONNECTION_LOST' && observed.unknownOutcome === 'outcome_unknown_after_write' && observed.unknownReplay === 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED', '写出后未知必须阻断自动重放');
+    assertProbe(observed.failedBeforeWrite === 'ASTRA_PROBE_PREFLIGHT_REJECTED' && observed.failedBeforeWriteAttempts === 2 && observed.failedBeforeWriteRetry === 'prepared', 'failed_before_write 必须允许安全 attempt 2');
+    assertProbe(observed.explicitRejection === 'ASTRA_PROBE_EXPLICIT_REJECTION' && observed.explicitOutcome === 'explicitly_rejected', '外部明确拒绝必须形成 explicitly_rejected 回执');
+    assertProbe(observed.unknownFailure === 'ASTRA_PROBE_CONNECTION_LOST' && observed.unknownOutcome === 'outcome_unknown_after_write' && observed.unknownReplay === 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED', '写出后未知必须阻断自动重放');
     assertProbe(observed.projectionBacklogAccepted === 257, '启动恢复必须分页处理超过 256 个任务的 outbox backlog');
     assertProbe(observed.projectionIncrementalMode === 'append' && typeof observed.projectionIncrementalRowsRead === 'number' && observed.projectionIncrementalRowsRead <= 4, '一万事件后的正常新事件必须只读取并追加游标增量');
     assertProbe(observed.projectionConcurrentHighWater === true, '投影写出期间的新事件必须通过 requested/applied 高水位继续收敛');
@@ -709,7 +709,7 @@ try {
 console.log(JSON.stringify({ status: 'passed', observed }, null, 2));
 
 /** 用真实子进程检查任务结束能一次完成停止、归档和状态保存，不要求用户重试。 */
-async function verifyTaskTerminalCleanup(db: ZeusDatabase, application: WorkManagementCommandApplication, task: ZeusTaskRecord) {
+async function verifyTaskTerminalCleanup(db: AstraDatabase, application: WorkManagementCommandApplication, task: AstraTaskRecord) {
   /** 临时数据库保存真实运行状态，退出回调沿用产品的持久化顺序。 */
   const runtimeSessions = new RuntimeSessionRepository(db);
   /** 进程只在本探针的隔离目录启动。 */
@@ -817,7 +817,7 @@ function externalRequest(label: string) {
 }
 
 function projectionService(input: {
-  db: Awaited<ReturnType<typeof createZeusDatabase>>;
+  db: Awaited<ReturnType<typeof createAstraDatabase>>;
   projectionOutbox: TaskEventFileProjectionRepository;
   taskEvents: Pick<TaskEventRepository, 'getProjectionCursor' | 'listProjectionBatch'>;
   localLogDirectory: string;
@@ -877,7 +877,7 @@ function captureCodeValue(error: unknown): string {
 }
 
 /** 员工身份探针沿用现有临时数据库，所有配置变化均走实际 Repository。 */
-async function verifyEmployeeIdentity(db: ZeusDatabase, projects: ProjectRepository, tasks: TaskRepository, firstProjectId: string): Promise<void> {
+async function verifyEmployeeIdentity(db: AstraDatabase, projects: ProjectRepository, tasks: TaskRepository, firstProjectId: string): Promise<void> {
   /** 全局目录、项目绑定与冻结执行使用真实存储实现。 */
   const templates = new DigitalEmployeeTemplateRepository(db);
   const employees = new DigitalEmployeeRepository(db);
@@ -932,7 +932,7 @@ async function verifyEmployeeIdentity(db: ZeusDatabase, projects: ProjectReposit
   /** JSON 调用方即使注入身份字段，也不能改变已经授权的项目与员工来源。 */
   const scoped = employees.createFromTemplate({ projectId: firstProjectId, template: sameName, globalEmployeeId: global.id } as never);
   assertProbe(scoped.projectId === firstProjectId && scoped.globalEmployeeId === sameName.id, '项目覆盖不能扩大授权范围或替换全局员工来源。');
-  assertProbe(captureCode(() => employees.update(first.id, { expectedRevision: first.revision, projectOverrides: { memoryEnabled: true } } as never)) === 'ZEUS_DIGITAL_EMPLOYEE_INVALID', '已经退役的项目覆盖不能继续写入。');
+  assertProbe(captureCode(() => employees.update(first.id, { expectedRevision: first.revision, projectOverrides: { memoryEnabled: true } } as never)) === 'ASTRA_DIGITAL_EMPLOYEE_INVALID', '已经退役的项目覆盖不能继续写入。');
   assertProbe(employees.ensureProjectEmployee(firstProjectId, global.id).id === first.id && employees.resolveProjectEmployee(firstProjectId, second.id) === undefined, '重复绑定必须复用稳定 ID，其他项目的绑定不能被读取。');
   /** 已启动执行冻结旧的模型与权限。 */
   const task = tasks.create({ projectId: firstProjectId, title: '员工身份冻结探针', taskType: 'requirement', description: '', createdFrom: 'probe', sourceContext: {} });
@@ -966,7 +966,7 @@ async function verifyEmployeeIdentity(db: ZeusDatabase, projects: ProjectReposit
   );
   /** 项目关联不允许再次维护职责、经验或停启。 */
   for (const input of [{ projectInstructions: '保存后的项目要求' }, { memoryEnabled: true }, { enabled: false }]) {
-    assertProbe(captureCode(() => employees.update(first.id, { expectedRevision: inherited.revision, ...input } as never)) === 'ZEUS_DIGITAL_EMPLOYEE_INVALID', '项目独立配置写入必须明确拒绝。');
+    assertProbe(captureCode(() => employees.update(first.id, { expectedRevision: inherited.revision, ...input } as never)) === 'ASTRA_DIGITAL_EMPLOYEE_INVALID', '项目独立配置写入必须明确拒绝。');
   }
   assertProbe(JSON.stringify(readHistoricalActions()) === historicalActionsBefore, '当前配置保存不能改写历史员工动作授权或部署命令。');
   assertProbe(
@@ -976,11 +976,11 @@ async function verifyEmployeeIdentity(db: ZeusDatabase, projects: ProjectReposit
   );
   /** 内置模板只有创建用途，不能从工作入口直接绑定。 */
   const builtIn = templates.list().find((employee) => employee.builtIn)!;
-  assertProbe(captureCode(() => employees.ensureProjectEmployee(secondProject.id, builtIn.id)) === 'ZEUS_DIGITAL_EMPLOYEE_GLOBAL_UNAVAILABLE', '模板不允许成为可指派员工。');
+  assertProbe(captureCode(() => employees.ensureProjectEmployee(secondProject.id, builtIn.id)) === 'ASTRA_DIGITAL_EMPLOYEE_GLOBAL_UNAVAILABLE', '模板不允许成为可指派员工。');
   /** 构造真实历史项目配置，再运行相同迁移逻辑。 */
   const legacy = employees.create({ projectId: secondProject.id, templateId: builtIn.id, name: '历史项目员工', role: '开发', prompt: '历史项目要求', memoryEnabled: false });
   /** 只复制身份、项目范围与冻结数据验证迁移，不绕过正式库降级保护。 */
-  const migrationDb = new ZeusDatabase(new DatabaseSync(':memory:', { enableForeignKeyConstraints: false }), join(probeRoot, 'employee-legacy-probe.db'));
+  const migrationDb = new AstraDatabase(new DatabaseSync(':memory:', { enableForeignKeyConstraints: false }), join(probeRoot, 'employee-legacy-probe.db'));
   try {
     migrationDb.execute('CREATE TABLE schema_migrations (migration_id TEXT PRIMARY KEY, description TEXT NOT NULL, checksum TEXT NOT NULL, applied_at TEXT NOT NULL)');
     /** 自动化当前定义与历史修订使用同一真实结构，便于身份迁移固定原执行人。 */
@@ -1223,7 +1223,7 @@ async function verifyEmployeeIdentity(db: ZeusDatabase, projects: ProjectReposit
   /** 记录两个关联的全部原值，不能只检查是否仍能读取。 */
   const bindingsBeforeDelete = JSON.stringify(db.select('SELECT * FROM digital_employees WHERE global_employee_id = ? ORDER BY id', [deletable.id]));
   assertProbe(
-    captureCode(() => templates.delete(deletable.id, deletable.revision)) === 'ZEUS_DIGITAL_EMPLOYEE_ACTIVE' &&
+    captureCode(() => templates.delete(deletable.id, deletable.revision)) === 'ASTRA_DIGITAL_EMPLOYEE_ACTIVE' &&
       JSON.stringify(db.select('SELECT * FROM digital_employees WHERE global_employee_id = ? ORDER BY id', [deletable.id])) === bindingsBeforeDelete &&
       Boolean(templates.getById(deletable.id)),
     '活动工作阻止删除时，两个项目关联和全局身份必须全部保留。',
@@ -1244,7 +1244,7 @@ async function verifyEmployeeIdentity(db: ZeusDatabase, projects: ProjectReposit
 }
 
 /** 用真实数据库和文件检查冻结、按需读取、跨目录交接与独立导出恢复。 */
-async function verifyWorkArtifactDelivery(db: ZeusDatabase, projects: ProjectRepository, tasks: TaskRepository): Promise<void> {
+async function verifyWorkArtifactDelivery(db: AstraDatabase, projects: ProjectRepository, tasks: TaskRepository): Promise<void> {
   /** 所有现场都属于本探针，退出时由既有 finally 清理。 */
   const root = join(probeRoot, 'artifact-project');
   const receiverRoot = join(probeRoot, 'artifact-receiver');
@@ -1271,7 +1271,7 @@ async function verifyWorkArtifactDelivery(db: ZeusDatabase, projects: ProjectRep
     workspaceId?: string,
     projectMemoryPolicy?: Record<string, unknown>,
     sourceRef: string | null = null,
-    runTask: ZeusTaskRecord = task,
+    runTask: AstraTaskRecord = task,
     prepared = false,
   ): TaskWorkRunRecord => {
     const item = items.create({ id: `artifact_item_${suffix}`, projectId: project.id, taskId: runTask.id, employeeId: employee.id, title: suffix, description: '', source: 'manual', sourceRef, entrypointKind: 'agent', status: 'queued' });
@@ -1302,9 +1302,9 @@ async function verifyWorkArtifactDelivery(db: ZeusDatabase, projects: ProjectRep
   const source = createRun('source');
   await writeFile(join(root, '交付.md'), '固定原文。');
   await service.submit(source, '交付.md');
-  assertProbe((await captureAsyncCode(() => service.submit(source, '../外部文档.md'))) === 'ZEUS_WORK_ARTIFACT_SCOPE', '成果提交必须拒绝相对路径越界。');
+  assertProbe((await captureAsyncCode(() => service.submit(source, '../外部文档.md'))) === 'ASTRA_WORK_ARTIFACT_SCOPE', '成果提交必须拒绝相对路径越界。');
   await symlink(join(root, '交付.md'), join(root, '链接.md'));
-  assertProbe((await captureAsyncCode(() => service.submit(source, '链接.md'))) === 'ZEUS_WORK_ARTIFACT_SCOPE', '成果提交必须拒绝符号链接来源。');
+  assertProbe((await captureAsyncCode(() => service.submit(source, '链接.md'))) === 'ASTRA_WORK_ARTIFACT_SCOPE', '成果提交必须拒绝符号链接来源。');
   await writeFile(join(root, '交付.md'), '后续修改。');
   const artifact = await artifacts.putText({
     text: '交接摘要与真实失败现场。',
@@ -1360,7 +1360,7 @@ async function verifyWorkArtifactDelivery(db: ZeusDatabase, projects: ProjectRep
   const selection = await catalog.discoverTaskDocuments({ rootId: 'artifact-root', projectId: project.id, taskCode: task.taskCode });
   assertProbe(selection.primary?.relativePath === `docs/${task.taskCode}/README.md`, '上下文读取器必须优先固定 README。');
   const denied = createRun('denied');
-  assertProbe(captureCode(() => service.read(denied, { deliverableId: deliverable.id, path: '交接.md' })) === 'ZEUS_WORK_ARTIFACT_SCOPE', '同任务未交接成果也必须拒绝读取。');
+  assertProbe(captureCode(() => service.read(denied, { deliverableId: deliverable.id, path: '交接.md' })) === 'ASTRA_WORK_ARTIFACT_SCOPE', '同任务未交接成果也必须拒绝读取。');
   const workspace = workspaces.create({ projectId: project.id, taskId: task.id, branchName: 'artifact-receiver', sourceBranch: 'main', sourceHeadSha: 'a'.repeat(40), worktreePath: receiverRoot });
   const receiver = createRun('receiver', [deliverable.id], workspace.id);
   const page = service.read(receiver, { deliverableId: deliverable.id, path: '交接.md', limit: 4 });
@@ -1656,7 +1656,7 @@ async function verifyWorkArtifactDelivery(db: ZeusDatabase, projects: ProjectRep
       payload: { runId: next.id, previousRunId: source.id, workItemId: source.workItemId, deliverableId: deliverable.id },
     });
     assertProbe(
-      captureCode(() => publications.restorePreparedReworkHandoff(next.id)) === 'ZEUS_TASK_WORK_REWORK_HANDOFF_UNRESOLVED' && !runs.getById(next.id)!.entrypointSnapshot.reworkDeliverableId,
+      captureCode(() => publications.restorePreparedReworkHandoff(next.id)) === 'ASTRA_TASK_WORK_REWORK_HANDOFF_UNRESOLVED' && !runs.getById(next.id)!.entrypointSnapshot.reworkDeliverableId,
       '返工来源不唯一时必须阻塞并保留原冻结范围。',
     );
     db.execute('DELETE FROM task_events WHERE id=?', [duplicate.id]);
@@ -1894,21 +1894,21 @@ async function verifyWorkArtifactDelivery(db: ZeusDatabase, projects: ProjectRep
       '确认 Provider 停止后团队运行与工作项必须幂等收口。',
     );
     const pendingStop = createRun('pending-stop', [], undefined, undefined, 'digital-team:stop-probe:pending');
-    writeTurn(pendingStop, 'interrupted', { code: 'ZEUS_PROVIDER_STOP_PENDING', providerStopPending: true, providerOutcomeUnconfirmed: true });
+    writeTurn(pendingStop, 'interrupted', { code: 'ASTRA_PROVIDER_STOP_PENDING', providerStopPending: true, providerOutcomeUnconfirmed: true });
     assertProbe(
-      (await captureAsyncCode(() => controller.stopWorkflowWorkItem(pendingStop.workItemId, 'pending-stop'))) === 'ZEUS_TASK_WORK_STOP_OUTCOME_UNKNOWN' && runs.getById(pendingStop.id)?.status === 'active',
+      (await captureAsyncCode(() => controller.stopWorkflowWorkItem(pendingStop.workItemId, 'pending-stop'))) === 'ASTRA_TASK_WORK_STOP_OUTCOME_UNKNOWN' && runs.getById(pendingStop.id)?.status === 'active',
       '待确认停止不能伪装为取消终态。',
     );
     const acknowledgedStop = createRun('acknowledged-stop', [], undefined, undefined, 'digital-team:stop-probe:acknowledged');
     writeTurn(acknowledgedStop, 'running');
     assertProbe(
-      (await captureAsyncCode(() => controller.stopWorkflowWorkItem(acknowledgedStop.workItemId, 'acknowledged-stop'))) === 'ZEUS_TASK_WORK_STOP_OUTCOME_UNKNOWN' && runs.getById(acknowledgedStop.id)?.status === 'active',
+      (await captureAsyncCode(() => controller.stopWorkflowWorkItem(acknowledgedStop.workItemId, 'acknowledged-stop'))) === 'ASTRA_TASK_WORK_STOP_OUTCOME_UNKNOWN' && runs.getById(acknowledgedStop.id)?.status === 'active',
       '接口接纳停止但未终结真实轮次时不能取消。',
     );
     const unknownStop = createRun('unknown-stop', [], undefined, undefined, 'digital-team:stop-probe:unknown');
     runs.update(unknownStop.id, { status: 'outcome_unknown' });
     assertProbe(
-      (await captureAsyncCode(() => controller.stopWorkflowWorkItem(unknownStop.workItemId, 'unknown-stop'))) === 'ZEUS_TASK_WORK_STOP_OUTCOME_UNKNOWN' && runs.getById(unknownStop.id)?.status === 'outcome_unknown',
+      (await captureAsyncCode(() => controller.stopWorkflowWorkItem(unknownStop.workItemId, 'unknown-stop'))) === 'ASTRA_TASK_WORK_STOP_OUTCOME_UNKNOWN' && runs.getById(unknownStop.id)?.status === 'outcome_unknown',
       '未知外部结果保持未知，不能当作停止完成。',
     );
   } finally {
@@ -1995,7 +1995,7 @@ async function verifyWorkArtifactDelivery(db: ZeusDatabase, projects: ProjectRep
   });
   defectRecords.bindRepair(defect.id, repairTeam.id);
   const parentReceiver = createRun('repair-return-reader', [acceptedRepair.id], undefined, undefined, `digital-team:${parentTeam.id}:handoff`);
-  assertProbe(captureCode(() => service.read(parentReceiver, { deliverableId: acceptedRepair.id, path: '交接.md' })) === 'ZEUS_WORK_ARTIFACT_SCOPE', '尚未提交正式修复时父流程不能读取子任务成果。');
+  assertProbe(captureCode(() => service.read(parentReceiver, { deliverableId: acceptedRepair.id, path: '交接.md' })) === 'ASTRA_WORK_ARTIFACT_SCOPE', '尚未提交正式修复时父流程不能读取子任务成果。');
   defectRecords.submitRepair(defect.id, repairTeam.id, [{ repositoryId: 'fixture-repository', baseSha: 'a'.repeat(40), headSha: 'b'.repeat(40) }]);
   assertProbe(
     service.canPrepareRepairHandoff(task.id, `digital-team:${parentTeam.id}:handoff`, acceptedRepair.id) && service.read(parentReceiver, { deliverableId: acceptedRepair.id, path: '交接.md' }).content === '已核验修复的固定正文。',
@@ -2003,7 +2003,7 @@ async function verifyWorkArtifactDelivery(db: ZeusDatabase, projects: ProjectRep
   );
   const unrelatedReceiver = createRun('unrelated-repair-reader', [acceptedRepair.id], undefined, undefined, 'digital-team:other-parent:handoff');
   assertProbe(
-    captureCode(() => service.read(unrelatedReceiver, { deliverableId: acceptedRepair.id, path: '交接.md' })) === 'ZEUS_WORK_ARTIFACT_SCOPE' && !service.canPrepareRepairHandoff(task.id, 'manual:known-owner', acceptedRepair.id),
+    captureCode(() => service.read(unrelatedReceiver, { deliverableId: acceptedRepair.id, path: '交接.md' })) === 'ASTRA_WORK_ARTIFACT_SCOPE' && !service.canPrepareRepairHandoff(task.id, 'manual:known-owner', acceptedRepair.id),
     '知道成果身份的其他流程和普通任务不能读取修复子任务。',
   );
   observed.artifactDelivery = {

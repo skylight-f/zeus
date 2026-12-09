@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Fastify from 'fastify';
 import { type CommandEnvelope, commandEnvelopeSchemaGeneration } from '../packages/shared/src/commandEnvelope.js';
-import { CommandDeliveryRepository, DigitalEmployeeRepository, DigitalEmployeeTemplateRepository, ImRepository, ProjectRepository, createZeusDatabase, type ZeusDatabase } from '../packages/storage/src/index.js';
+import { CommandDeliveryRepository, DigitalEmployeeRepository, DigitalEmployeeTemplateRepository, ImRepository, ProjectRepository, createAstraDatabase, type AstraDatabase } from '../packages/storage/src/index.js';
 import { ImTelegramService } from '../packages/local-server/src/imTelegramService.js';
 import type { TelegramPollingService } from '../packages/local-server/src/telegramAdapter.js';
 import {
@@ -18,13 +18,13 @@ import {
 } from '../packages/local-server/src/telegramCommandApplication.js';
 import { registerTelegramPollingApi } from '../packages/local-server/src/telegramPollingApi.js';
 
-const probeRoot = await mkdtemp(join(tmpdir(), 'zeus-telegram-command-probe-'));
+const probeRoot = await mkdtemp(join(tmpdir(), 'astra-telegram-command-probe-'));
 const secretSentinel = 'telegram-secret-probe-never-persist';
 const fixedNow = new Date('2026-08-21T20:00:00.000Z');
 const observed: Record<string, unknown> = {};
 
 try {
-  const db = await createZeusDatabase(join(probeRoot, 'probe.db'));
+  const db = await createAstraDatabase(join(probeRoot, 'probe.db'));
   const deliveries = new CommandDeliveryRepository(db);
   const application = new TelegramCommandApplication({ db, deliveries, redactSensitiveText, now: () => fixedNow, pollingOnceMaximumActive: 1 });
   const server = Fastify({ logger: false });
@@ -168,7 +168,7 @@ try {
         resourceId: 'security.reset',
         children: failedChildren,
         beforeWrite: async () => {
-          throw Object.assign(new Error('configuration unavailable'), { code: 'ZEUS_PROBE_BEFORE_WRITE' });
+          throw Object.assign(new Error('configuration unavailable'), { code: 'ASTRA_PROBE_BEFORE_WRITE' });
         },
         invoke: async () => {
           failedBeforeWriteInvocations += 1;
@@ -264,12 +264,12 @@ try {
     assertProbe(coreWrites === 1 && coreReplay.replayed && telegramCommandInputSha256(coreFirst.result) === telegramCommandInputSha256(coreReplay.result), 'Core 设置与 accepted receipt 必须原子提交，replay 不得重做 mutation。');
     assertProbe(acceptedInvocations === 1 && acceptedReplay.replayed && acceptedFirst.result.body === acceptedReplay.result.body, 'accepted external replay 必须返回同一有界结果且不得二次写出。');
     assertProbe(acceptedAttempt.attempt.providerWriteStartedAt !== null && (acceptedEvidence.childOperations?.length ?? 0) === 2, '外部组合命令必须保留父 write marker 与稳定 child identities。');
-    assertProbe(unknownFirstCode === 'ZEUS_TELEGRAM_COMMAND_OUTCOME_UNKNOWN' && unknownReplayCode === 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED' && unknownInvocations === 1, 'unknown 后必须阻断自动重发。');
+    assertProbe(unknownFirstCode === 'ASTRA_TELEGRAM_COMMAND_OUTCOME_UNKNOWN' && unknownReplayCode === 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED' && unknownInvocations === 1, 'unknown 后必须阻断自动重发。');
     assertProbe(unknownAttempt.receipt.outcome === 'outcome_unknown_after_write' && !unknownAttempt.receipt.evidenceJson.includes(secretSentinel), 'unknown 回执必须脱敏且保留保守结论。');
     assertProbe(observed.explicitlyRejected === 'explicitly_rejected' && failedOutcome === 'failed_before_write', '四态协议必须区分明确拒绝与写出前失败。');
     assertProbe(failedRetry.result.reset && failedBeforeWriteInvocations === 1, '只有 failed_before_write 可以用相同 immutable command 安全重试。');
     assertProbe(
-      pollInvocations === 1 && capacityCode === 'ZEUS_TELEGRAM_POLL_CAPACITY_EXCEEDED' && requiredLatestAttempt(deliveries, pollB.commandId).receipt.outcome === 'failed_before_write',
+      pollInvocations === 1 && capacityCode === 'ASTRA_TELEGRAM_POLL_CAPACITY_EXCEEDED' && requiredLatestAttempt(deliveries, pollB.commandId).receipt.outcome === 'failed_before_write',
       'poll-once 必须 singleflight 且在第二个网络写出前执行硬容量拒绝。',
     );
     assertProbe(aliasStartResponse.statusCode === 200 && aliasStopResponse.statusCode === 200, 'Telegram start/stop 兼容 alias 必须经过统一命令应用。');
@@ -309,7 +309,7 @@ function commandRequest<TInput extends object>(label: string, commandType: Teleg
 }
 
 /** 员工预设使用真实项目与员工存储，预检不会连接 Telegram 或模型。 */
-function verifyEmployeePresetDefaults(db: ZeusDatabase): void {
+function verifyEmployeePresetDefaults(db: AstraDatabase): void {
   /** 本轮临时库中的隔离项目。 */
   const projects = new ProjectRepository(db);
   /** 预设只读取项目身份，不访问该目录。 */
@@ -347,7 +347,7 @@ function verifyEmployeePresetDefaults(db: ZeusDatabase): void {
       selected.workMode === defaults.workMode &&
       selected.skillId === null &&
       selected.pluginReferences.length === 0,
-    '员工退役执行字段不能覆盖 Zeus 默认或阻断新接入。',
+    '员工退役执行字段不能覆盖 Astra 默认或阻断新接入。',
   );
   assertProbe(
     service.selectionOptions()[0]?.presets.some((preset) => preset.ref.digitalEmployeeId === employee.id),

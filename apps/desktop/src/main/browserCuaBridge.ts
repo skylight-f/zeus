@@ -7,7 +7,7 @@ import { closeLocalHttpServer } from './closeLocalHttpServer.js';
 
 /** 一个 CUA 会话只能访问宿主登记的网页及其子 frame。 */
 export interface BrowserCuaSurface {
-  /** Zeus 自己创建的网页，不接纳模型提供的 WebContents 身份。 */
+  /** Astra 自己创建的网页，不接纳模型提供的 WebContents 身份。 */
   contents: WebContents;
   /** 每次命令重新核对标签归属、存活状态及承载窗口。 */
   window(): BrowserWindow;
@@ -19,7 +19,7 @@ export interface BrowserCuaSurface {
   pendingDialog?(): Record<string, unknown> | undefined;
   /** 应用窗口只开放已绑定控件的文本输入，不开放通用 CDP。 */
   textInputOnly?: boolean;
-  /** 导航沿用 Zeus 的页面访问边界。 */
+  /** 导航沿用 Astra 的页面访问边界。 */
   allowUrl(url: string): void;
 }
 
@@ -27,7 +27,7 @@ export interface BrowserCuaSurface {
 export class BrowserCuaBridge {
   /** 私有地址只交给 CUA 子进程，不进入工具参数或模型输出。 */
   private readonly secret = randomBytes(32).toString('hex');
-  /** 生命周期由 Zeus 轮次拥有，关闭后旧地址立即失效。 */
+  /** 生命周期由 Astra 轮次拥有，关闭后旧地址立即失效。 */
   private readonly surfaces = new Map<string, BrowserCuaSurface>();
   /** 会话撤销时同时断开它的 CDP 连接。 */
   private readonly clients = new Map<string, Set<WebSocket>>();
@@ -162,7 +162,7 @@ export class BrowserCuaBridge {
           if (request.sessionId && !sessions.has(request.sessionId)) throw new Error('CDP 会话不属于当前网页。');
           const params = request.params ?? {};
           if (surface.textInputOnly) {
-            if (request.method !== 'Zeus.insertText' || request.sessionId) throw new Error('应用窗口只允许后台文本输入。');
+            if (request.method !== 'Astra.insertText' || request.sessionId) throw new Error('应用窗口只允许后台文本输入。');
             const result = await this.insertText(surface, params);
             send({ id, result });
             return;
@@ -172,7 +172,7 @@ export class BrowserCuaBridge {
           targets.add(root.targetId);
           let result: unknown;
           if (request.method === 'Target.getTargets') result = { targetInfos: [root] };
-          else if (request.method === 'Zeus.getBrowserSurface') {
+          else if (request.method === 'Astra.getBrowserSurface') {
             const content = window.getContentBounds();
             const bounds = surface.bounds();
             result = {

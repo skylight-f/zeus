@@ -1,6 +1,6 @@
 import { useContext, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { defaultGitDeliverySettings, type GitDeliveryRun, type GitDeliveryStep } from '@zeus/shared';
+import { defaultGitDeliverySettings, type GitDeliveryRun, type GitDeliveryStep } from '@astra/shared';
 import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder';
 import { GitBranchIcon } from '@phosphor-icons/react/dist/csr/GitBranch';
 import { GithubLogoIcon } from '@phosphor-icons/react/dist/csr/GithubLogo';
@@ -14,7 +14,7 @@ import { GitDeliveryCommandSelect } from '../src/renderer/git/GitDeliveryCommand
 import { GitDeliveryCombinationContext } from '../src/renderer/git/gitDeliverySettings.js';
 import { Button } from '../src/renderer/ui/Button.js';
 import { FormDialog } from '../src/renderer/ui/FormDialog.js';
-import { ZeusSelect } from '../src/renderer/ZeusSelect.js';
+import { AstraSelect } from '../src/renderer/AstraSelect.js';
 import { installIconTooltips } from '../src/preload/iconTooltip.js';
 import '../src/renderer/styles.css';
 import '../src/renderer/session/session.css';
@@ -33,7 +33,7 @@ function PreviewCompletion() {
   const [status, setStatus] = useState('completed');
   /** 演示目录只有名称和身份，不能发起真实命令。 */
   const commands = [
-    { id: 'release', title: '一键升级发布 Zeus' },
+    { id: 'release', title: '一键升级发布 Astra' },
     { id: 'package', title: '生成桌面安装包' },
     { id: 'changelog', title: '生成更新日志' },
   ];
@@ -50,7 +50,7 @@ function PreviewCompletion() {
       <section className="git-delivery-completion">
         <div className="task-git-delivery-field-row">
           <span>交付后状态</span>
-          <ZeusSelect
+          <AstraSelect
             size="compact"
             ariaLabel="交付后任务状态"
             value={status}
@@ -86,7 +86,7 @@ function PreviewCompletion() {
         >
           <label>
             <span>AI 冲突处理权限</span>
-            <ZeusSelect
+            <AstraSelect
               ariaLabel="AI 冲突处理权限"
               value={combination.settings.permissionMode}
               options={[
@@ -120,8 +120,8 @@ function DeliveryPreview() {
   const steps: GitDeliveryStep[] = (['commit', 'merge', 'push', 'task_status'] as const).map((action, index) => ({
     id: `preview-${action}`,
     action,
-    repositoryId: action === 'task_status' ? null : 'zeus',
-    repositoryName: action === 'task_status' ? '' : 'Zeus',
+    repositoryId: action === 'task_status' ? null : 'astra',
+    repositoryName: action === 'task_status' ? '' : 'Astra',
     state: phase === 'succeeded' ? 'succeeded' : phase === 'queued' ? 'pending' : phase === 'attention' ? (index === 0 ? 'succeeded' : index === 1 ? 'attention' : 'pending') : index < 3 ? 'succeeded' : 'running',
     message: phase === 'attention' && index === 1 ? '目标分支存在冲突，请先处理冲突后继续交付。' : null,
     conversationId: null,
@@ -139,14 +139,14 @@ function DeliveryPreview() {
     steps,
   };
   return (
-    <main className={`preview-app macos-ai-app zeus-shell session-codex-parity-v1 theme-${theme}`} data-narrow={narrow}>
+    <main className={`preview-app macos-ai-app astra-shell session-codex-parity-v1 theme-${theme}`} data-narrow={narrow}>
       <header className="preview-toolbar">
         <div>
           <h1>环境卡片与代码交付</h1>
           <p>样式预览 · 演示数据</p>
         </div>
         <nav aria-label="预览设置">
-          <ZeusSelect
+          <AstraSelect
             size="compact"
             ariaLabel="预览状态"
             value={phase}
@@ -185,7 +185,7 @@ function DeliveryPreview() {
               <div className="session-quick-actions-row is-static">
                 <GitBranchIcon aria-hidden="true" />
                 <span className="session-quick-actions-copy">
-                  <strong>zeus/ZEUS-1037</strong>
+                  <strong>astra/ZEUS-1037</strong>
                   <small>来源分支 main</small>
                 </span>
               </div>
@@ -235,7 +235,7 @@ function DeliveryPreview() {
               zh
               busyAction={null}
               generationClient={null}
-              projectId="zeus-1037-layout-preview"
+              projectId="astra-1037-layout-preview"
               canGenerate={false}
               onGenerate={displayAction}
               message={message}
@@ -243,7 +243,7 @@ function DeliveryPreview() {
               generationFeedback=""
               commitCount={1}
               onCommit={displayAction}
-              mergeTargets={[{ repositoryId: 'zeus', label: 'Zeus', value: branch, branches: ['main', 'develop'] }]}
+              mergeTargets={[{ repositoryId: 'astra', label: 'Astra', value: branch, branches: ['main', 'develop'] }]}
               onMergeTargetChange={(_id, value) => setBranch(value)}
               mergeDisabled={false}
               mode={mode}

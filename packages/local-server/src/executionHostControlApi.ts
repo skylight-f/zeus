@@ -1,7 +1,15 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import type { AiRuntimeSessionManager, CodexAppServerManager } from '@zeus/ai-runtime';
-import type { ExecutionHostStopActiveCommandRequest, ExecutionHostStopActiveFailure, ExecutionHostStopActiveResult } from '@zeus/shared';
-import { ConversationGoalRepository, ConversationRepository, ConversationServerRequestRepository, ConversationSubmissionRepository, ConversationTurnRepository, ExecutionHostWorkRepository, type ZeusConversationRecord } from '@zeus/storage';
+import type { AiRuntimeSessionManager, CodexAppServerManager } from '@astra/ai-runtime';
+import type { ExecutionHostStopActiveCommandRequest, ExecutionHostStopActiveFailure, ExecutionHostStopActiveResult } from '@astra/shared';
+import {
+  ConversationGoalRepository,
+  ConversationRepository,
+  ConversationServerRequestRepository,
+  ConversationSubmissionRepository,
+  ConversationTurnRepository,
+  ExecutionHostWorkRepository,
+  type AstraConversationRecord,
+} from '@astra/storage';
 import type { CommandCenterController } from './commandCenter.js';
 import { providerStopPendingError, type CodexProviderStopRequestResult } from './codexProviderStopRecoveryApplication.js';
 import { ExecutionHostStopCommandApplication, executionHostStopCommandHttpError, executionHostStopCommandPolicy, type ParsedExecutionHostStopActiveCommand } from './executionHostStopCommandApplication.js';
@@ -47,8 +55,8 @@ interface ExecutionHostControlApiOptions {
     pauseGoal(input: { conversationId: string }): Promise<unknown>;
     requestProviderTurnStop(input: { conversationId: string; providerThreadId: string; providerTurnId: string; stopCommandId: string; confirmationTimeoutMs: number }): Promise<CodexProviderStopRequestResult>;
   };
-  piCoordinator: { interruptTurn(input: { conversation: ZeusConversationRecord; providerTurnId: string }): Promise<unknown> };
-  copilotCoordinator: { interruptTurn(input: { conversation: ZeusConversationRecord; providerTurnId: string }): Promise<unknown> };
+  piCoordinator: { interruptTurn(input: { conversation: AstraConversationRecord; providerTurnId: string }): Promise<unknown> };
+  copilotCoordinator: { interruptTurn(input: { conversation: AstraConversationRecord; providerTurnId: string }): Promise<unknown> };
   goals: ConversationGoalRepository;
   conversations: ConversationRepository;
   turns: ConversationTurnRepository;
@@ -146,7 +154,7 @@ interface StopActiveWorkPlan {
     conversationId: string;
     providerThreadId: string;
     providerTurnId: string;
-    agentKind: ZeusConversationRecord['agentKind'];
+    agentKind: AstraConversationRecord['agentKind'];
     invoke(): Promise<CodexProviderStopRequestResult>;
   }>;
 }
@@ -253,8 +261,8 @@ async function stopActiveWork(options: ExecutionHostControlApiOptions, plan: Sto
   });
 
   const forcedExitError = {
-    code: 'ZEUS_FORCED_QUIT_INTERRUPTED',
-    message: '用户停止活动工作并退出 Zeus。',
+    code: 'ASTRA_FORCED_QUIT_INTERRUPTED',
+    message: '用户停止活动工作并退出 Astra。',
     providerOutcomeUnconfirmed: false,
     stopCommandId: plan.parsed.command.commandId,
   };
@@ -308,7 +316,7 @@ async function stopActiveWork(options: ExecutionHostControlApiOptions, plan: Sto
     options.conversations.updateAgentRuntime(conversationId, { providerState: providerStopPendingConversationIds.has(conversationId) ? 'paused' : 'ready', status: 'open' });
   }
 
-  const stoppedCommandRunCount = options.commandCenter.stopActiveRuns('用户停止活动工作并退出 Zeus');
+  const stoppedCommandRunCount = options.commandCenter.stopActiveRuns('用户停止活动工作并退出 Astra');
   for (const session of plan.activeRuntimeSessions) {
     options.runtimeManager.stopSession(session.id);
     options.runtimeManager.killSession(session.id, 'SIGKILL');

@@ -6,9 +6,9 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { pathToFileURL } from 'node:url';
 import { backup, DatabaseSync } from 'node:sqlite';
 import { parseArgs } from 'node:util';
-import { expectedBundleIdForDataRootProfile, publishProvisionedZeusDataRootIdentity, zeusDataRootHostIdentity, zeusDataRootIdentityPath } from '../apps/desktop/src/main/dataRootIdentity.js';
+import { expectedBundleIdForDataRootProfile, publishProvisionedAstraDataRootIdentity, astraDataRootHostIdentity, astraDataRootIdentityPath } from '../apps/desktop/src/main/dataRootIdentity.js';
 import { resolveDesktopKeychainService } from '../apps/desktop/src/main/secretServiceIdentity.js';
-import { createZeusDatabase } from '../packages/storage/src/index.js';
+import { createAstraDatabase } from '../packages/storage/src/index.js';
 
 const formatVersion = 1;
 const strictValidationManifestFormatVersion = 2;
@@ -22,11 +22,11 @@ const requestedDestinationPath = resolve(arguments_.destinationPath);
 const destinationDirectoryPath = await requireDestinationDirectory(dirname(requestedDestinationPath));
 // 后续所有核对和发布都使用真实父目录下的规范路径，避免父目录软链接在计划与执行间改变目标。
 const destinationPath = join(destinationDirectoryPath, basename(requestedDestinationPath));
-const expectedDestinationPath = join(validationRoot, 'data', 'zeus.db');
-if (destinationPath !== expectedDestinationPath) fail('ZEUS_TEST_DATABASE_COPY_INVALID_DESTINATION', `只读验证数据库必须位于 ${expectedDestinationPath}。`);
+const expectedDestinationPath = join(validationRoot, 'data', 'astra.db');
+if (destinationPath !== expectedDestinationPath) fail('ASTRA_TEST_DATABASE_COPY_INVALID_DESTINATION', `只读验证数据库必须位于 ${expectedDestinationPath}。`);
 const validationManifestPath = `${destinationPath}.read-only-validation.json`;
-const dataRootIdentityPath = zeusDataRootIdentityPath(validationRoot);
-if (sourcePath === destinationPath) fail('ZEUS_TEST_DATABASE_COPY_SAME_PATH', '源数据库与 Test 目标数据库不能是同一路径。');
+const dataRootIdentityPath = astraDataRootIdentityPath(validationRoot);
+if (sourcePath === destinationPath) fail('ASTRA_TEST_DATABASE_COPY_SAME_PATH', '源数据库与 Test 目标数据库不能是同一路径。');
 await requireMissingPath(destinationPath, '目标数据库');
 await requireMissingPath(validationManifestPath, '只读验证 manifest');
 await requireMissingPath(dataRootIdentityPath, 'Test 数据根身份');
@@ -36,10 +36,10 @@ const isolatedValidationLayout = arguments_.requireSourceTreeImmutable || argume
 const sourceStats = await lstat(sourcePath, { bigint: true });
 const plannedSourceTreeSnapshot = arguments_.requireSourceTreeImmutable ? await captureSourceTreeSnapshot(sourcePath) : null;
 if (plannedSourceTreeSnapshot && (plannedSourceTreeSnapshot.database.device !== sourceStats.dev.toString() || plannedSourceTreeSnapshot.database.inode !== sourceStats.ino.toString())) {
-  fail('ZEUS_TEST_DATABASE_COPY_SOURCE_NOT_QUIESCENT', '正式源数据库在计划身份读取与源树摘要之间发生变化。');
+  fail('ASTRA_TEST_DATABASE_COPY_SOURCE_NOT_QUIESCENT', '正式源数据库在计划身份读取与源树摘要之间发生变化。');
 }
 const plan = {
-  format: 'zeus-test-database-copy-plan',
+  format: 'astra-test-database-copy-plan',
   formatVersion,
   sourcePath,
   sourceDevice: sourceStats.dev.toString(),
@@ -76,7 +76,7 @@ async function executeCopy(): Promise<void> {
   await requireProvisionableValidationRoot(validationRoot);
   const currentSourceStats = await lstat(sourcePath, { bigint: true });
   if (currentSourceStats.dev !== sourceStats.dev || currentSourceStats.ino !== sourceStats.ino || !currentSourceStats.isFile() || currentSourceStats.isSymbolicLink()) {
-    fail('ZEUS_TEST_DATABASE_COPY_SOURCE_IDENTITY_CHANGED', '确认后源数据库文件身份发生变化，拒绝复制。');
+    fail('ASTRA_TEST_DATABASE_COPY_SOURCE_IDENTITY_CHANGED', '确认后源数据库文件身份发生变化，拒绝复制。');
   }
   if (plannedSourceTreeSnapshot) {
     assertSourceTreeSnapshot(plannedSourceTreeSnapshot, await captureSourceTreeSnapshot(sourcePath), '确认后正式源数据库树发生变化');
@@ -100,10 +100,10 @@ async function executeCopy(): Promise<void> {
     const availableBytes = await availableFilesystemBytes(destinationDirectoryPath);
     const requiredBytes = safeAdd(sourceLogicalBytes, reserveBytes);
     if (availableBytes < requiredBytes) {
-      fail('ZEUS_TEST_DATABASE_COPY_INSUFFICIENT_SPACE', `Test 目标卷至少需要 ${requiredBytes} 字节可用空间，当前只有 ${availableBytes} 字节。`);
+      fail('ASTRA_TEST_DATABASE_COPY_INSUFFICIENT_SPACE', `Test 目标卷至少需要 ${requiredBytes} 字节可用空间，当前只有 ${availableBytes} 字节。`);
     }
 
-    stagingDirectoryPath = await mkdtemp(join(destinationDirectoryPath, '.zeus-test-database-copy-'));
+    stagingDirectoryPath = await mkdtemp(join(destinationDirectoryPath, '.astra-test-database-copy-'));
     ensurePrivatePathSync(stagingDirectoryPath, 'directory');
     const stagingPath = join(stagingDirectoryPath, `${basename(destinationPath)}.${randomUUID()}.staging`);
     let lastProgress: { totalPages: number; remainingPages: number } | null = null;
@@ -115,8 +115,8 @@ async function executeCopy(): Promise<void> {
         if (arguments_.emitProgress) {
           process.stderr.write(`${JSON.stringify({ event: 'sqlite_backup_progress', planHash, ...progress })}\n`);
         }
-        if (process.env.ZEUS_TEST_DATABASE_COPY_PROBE_MODE === '1' && process.env.ZEUS_TEST_DATABASE_COPY_PROBE_ABORT_AFTER_PROGRESS === '1') {
-          fail('ZEUS_TEST_DATABASE_COPY_PROBE_INTERRUPTED', '合成探针在 Backup API 进度回调中注入异常中断。');
+        if (process.env.ASTRA_TEST_DATABASE_COPY_PROBE_MODE === '1' && process.env.ASTRA_TEST_DATABASE_COPY_PROBE_ABORT_AFTER_PROGRESS === '1') {
+          fail('ASTRA_TEST_DATABASE_COPY_PROBE_INTERRUPTED', '合成探针在 Backup API 进度回调中注入异常中断。');
         }
       },
     });
@@ -127,7 +127,7 @@ async function executeCopy(): Promise<void> {
       transferredPages !== backupTarget.pageCount ||
       (lastProgress && (lastProgress.totalPages !== backupTarget.pageCount || lastProgress.remainingPages <= 0 || lastProgress.remainingPages > arguments_.backupRatePages))
     ) {
-      fail('ZEUS_TEST_DATABASE_COPY_PAGE_BOUNDARY_MISMATCH', 'SQLite Backup API 进度与 Test 候选数据库页边界不一致。');
+      fail('ASTRA_TEST_DATABASE_COPY_PAGE_BOUNDARY_MISMATCH', 'SQLite Backup API 进度与 Test 候选数据库页边界不一致。');
     }
 
     const sourcePageCountAfter = readPositivePragma(sourceDatabase, 'page_count');
@@ -135,7 +135,7 @@ async function executeCopy(): Promise<void> {
     const sourceSchemaSha256After = schemaSha256(sourceDatabase);
     const sourcePathStatsAfter = await lstat(sourcePath, { bigint: true });
     if (sourcePathStatsAfter.dev !== sourceStats.dev || sourcePathStatsAfter.ino !== sourceStats.ino || !sourcePathStatsAfter.isFile() || sourcePathStatsAfter.isSymbolicLink()) {
-      fail('ZEUS_TEST_DATABASE_COPY_SOURCE_IDENTITY_CHANGED', 'Backup API 读取期间正式源数据库路径身份发生变化，拒绝发布副本。');
+      fail('ASTRA_TEST_DATABASE_COPY_SOURCE_IDENTITY_CHANGED', 'Backup API 读取期间正式源数据库路径身份发生变化，拒绝发布副本。');
     }
     // 正式应用可能继续合法写入；Backup API 已给出一致快照，复制结束后的源端前进只作为证据记录。
     const sourceAdvancedAfterBackup = sourceDataVersionAfter !== sourceDataVersionBefore || sourcePageCountAfter !== backupTarget.pageCount || sourceSchemaSha256After !== backupTarget.schemaSha256;
@@ -161,7 +161,7 @@ async function executeCopy(): Promise<void> {
     const digest = await digestFile(stagingPath);
     const stagingStats = await lstat(stagingPath, { bigint: true });
     if (stagingStats.dev.toString() === sourceManifestEvidence.device && stagingStats.ino.toString() === sourceManifestEvidence.inode) {
-      fail('ZEUS_TEST_DATABASE_COPY_SOURCE_DESTINATION_OVERLAP', 'Backup API 候选与正式源数据库拥有相同 device/inode，拒绝发布硬链接冒充的副本。');
+      fail('ASTRA_TEST_DATABASE_COPY_SOURCE_DESTINATION_OVERLAP', 'Backup API 候选与正式源数据库拥有相同 device/inode，拒绝发布硬链接冒充的副本。');
     }
     const validationManifestPayload = {
       format: 'zeus-read-only-validation-manifest',
@@ -206,19 +206,19 @@ async function executeCopy(): Promise<void> {
     try {
       publishFileSync(stagingPath, destinationPath, { replace: false });
     } catch (error) {
-      if (isNodeError(error, 'EEXIST')) fail('ZEUS_TEST_DATABASE_COPY_DESTINATION_EXISTS', 'Test 目标数据库已经存在，拒绝覆盖。');
+      if (isNodeError(error, 'EEXIST')) fail('ASTRA_TEST_DATABASE_COPY_DESTINATION_EXISTS', 'Test 目标数据库已经存在，拒绝覆盖。');
       throw error;
     }
     destinationPublished = true;
     try {
       publishFileSync(stagingManifestPath, validationManifestPath, { replace: false });
     } catch (error) {
-      if (isNodeError(error, 'EEXIST')) fail('ZEUS_TEST_DATABASE_COPY_DESTINATION_EXISTS', '只读验证 manifest 已经存在，拒绝覆盖。');
+      if (isNodeError(error, 'EEXIST')) fail('ASTRA_TEST_DATABASE_COPY_DESTINATION_EXISTS', '只读验证 manifest 已经存在，拒绝覆盖。');
       throw error;
     }
     await rm(stagingDirectoryPath, { recursive: true, force: false });
     stagingDirectoryPath = null;
-    const dataRootIdentity = publishProvisionedZeusDataRootIdentity({
+    const dataRootIdentity = publishProvisionedAstraDataRootIdentity({
       rootPath: validationRoot,
       profile: 'test',
       bundleId: expectedBundleIdForDataRootProfile('test'),
@@ -227,7 +227,7 @@ async function executeCopy(): Promise<void> {
     });
     const publishedStats = await lstat(destinationPath, { bigint: true });
     if (publishedStats.dev.toString() !== validationManifestPayload.database.device || publishedStats.ino.toString() !== validationManifestPayload.database.inode || publishedStats.nlink !== 1n) {
-      fail('ZEUS_TEST_DATABASE_COPY_DESTINATION_IDENTITY_CHANGED', 'Test 副本发布后的 device/inode/nlink 不符合唯一普通文件身份。');
+      fail('ASTRA_TEST_DATABASE_COPY_DESTINATION_IDENTITY_CHANGED', 'Test 副本发布后的 device/inode/nlink 不符合唯一普通文件身份。');
     }
     if (plannedSourceTreeSnapshot) {
       assertSourceTreeSnapshot(plannedSourceTreeSnapshot, await captureSourceTreeSnapshot(sourcePath), 'Test 副本发布期间正式源数据库树发生变化');
@@ -277,7 +277,7 @@ async function executeCopy(): Promise<void> {
           },
           dataRootIdentity: {
             path: dataRootIdentityPath,
-            ...zeusDataRootHostIdentity(dataRootIdentity),
+            ...astraDataRootHostIdentity(dataRootIdentity),
             mode: '0600',
           },
         },
@@ -301,7 +301,7 @@ function prepareReadOnlyValidationJournal(path: string): 'delete' {
   try {
     const row = database.prepare('PRAGMA journal_mode = DELETE').get() as { journal_mode?: unknown } | undefined;
     if (String(row?.journal_mode ?? '').toLowerCase() !== 'delete') {
-      fail('ZEUS_TEST_DATABASE_COPY_JOURNAL_MODE_FAILED', 'Test 候选数据库无法转换为 rollback journal；只读启动可能创建 WAL/SHM，已拒绝发布。');
+      fail('ASTRA_TEST_DATABASE_COPY_JOURNAL_MODE_FAILED', 'Test 候选数据库无法转换为 rollback journal；只读启动可能创建 WAL/SHM，已拒绝发布。');
     }
     database.exec('PRAGMA synchronous = FULL');
     return 'delete';
@@ -359,7 +359,7 @@ async function migrateOfflineCandidate(
 }> {
   const startedAt = new Date().toISOString();
   // 此时正式来源连接已关闭；唯一 writer 是尚未发布的 staging 候选，正式库本身即回退窗口。
-  const database = await createZeusDatabase(path, {
+  const database = await createAstraDatabase(path, {
     applyDeferredConversationHotQueryIndexes: true,
     offlineCandidateSourceAlreadySealed: true,
   });
@@ -428,21 +428,21 @@ function parseArguments(values: string[]): ParsedArguments {
   };
   if (!parsed.sourcePath || !parsed.destinationPath || !parsed.validationRootPath) {
     fail(
-      'ZEUS_TEST_DATABASE_COPY_INVALID_ARGUMENT',
-      '用法：--source <正式 zeus.db> --validation-root <仅含空 data/ 的全新 Test ZEUS_USER_DATA_DIR> --destination <root/data/zeus.db> [--confirmation "COPY <planHash>"] [--progress] [--backup-rate-pages <1..8192>] [(--require-source-tree-immutable|--online-backup-snapshot [--migrate-offline-candidate]) --validation-base <Test 实例基座>]',
+      'ASTRA_TEST_DATABASE_COPY_INVALID_ARGUMENT',
+      '用法：--source <正式 astra.db> --validation-root <仅含空 data/ 的全新 Test ASTRA_USER_DATA_DIR> --destination <root/data/astra.db> [--confirmation "COPY <planHash>"] [--progress] [--backup-rate-pages <1..8192>] [(--require-source-tree-immutable|--online-backup-snapshot [--migrate-offline-candidate]) --validation-base <Test 实例基座>]',
     );
   }
   if (parsed.requireSourceTreeImmutable && parsed.onlineBackupSnapshot) {
-    fail('ZEUS_TEST_DATABASE_COPY_INVALID_ARGUMENT', '静止源树与在线 WAL 快照模式不能同时启用。');
+    fail('ASTRA_TEST_DATABASE_COPY_INVALID_ARGUMENT', '静止源树与在线 WAL 快照模式不能同时启用。');
   }
   if (parsed.migrateOfflineCandidate && !parsed.onlineBackupSnapshot) {
-    fail('ZEUS_TEST_DATABASE_COPY_INVALID_ARGUMENT', '--migrate-offline-candidate 只允许用于在线 WAL 快照，且迁移只发生在来源连接关闭后的未发布候选库。');
+    fail('ASTRA_TEST_DATABASE_COPY_INVALID_ARGUMENT', '--migrate-offline-candidate 只允许用于在线 WAL 快照，且迁移只发生在来源连接关闭后的未发布候选库。');
   }
   if ((parsed.requireSourceTreeImmutable || parsed.onlineBackupSnapshot) && !parsed.validationBasePath) {
-    fail('ZEUS_TEST_DATABASE_COPY_INVALID_ARGUMENT', '隔离只读验证模式必须提供 --validation-base <Zeus Test 专用实例基座>。');
+    fail('ASTRA_TEST_DATABASE_COPY_INVALID_ARGUMENT', '隔离只读验证模式必须提供 --validation-base <Zeus Test 专用实例基座>。');
   }
   if (!parsed.requireSourceTreeImmutable && !parsed.onlineBackupSnapshot && parsed.validationBasePath) {
-    fail('ZEUS_TEST_DATABASE_COPY_INVALID_ARGUMENT', '--validation-base 只允许与隔离只读验证模式一起使用。');
+    fail('ASTRA_TEST_DATABASE_COPY_INVALID_ARGUMENT', '--validation-base 只允许与隔离只读验证模式一起使用。');
   }
   return parsed;
 }
@@ -450,7 +450,7 @@ function parseArguments(values: string[]): ParsedArguments {
 function requireIntegerArgument(value: string | undefined, flag: string, minimum: number, maximum: number): number {
   const parsed = Number(value);
   if (!Number.isSafeInteger(parsed) || parsed < minimum || parsed > maximum) {
-    fail('ZEUS_TEST_DATABASE_COPY_INVALID_ARGUMENT', `${flag} 必须是 ${minimum}..${maximum} 的整数。`);
+    fail('ASTRA_TEST_DATABASE_COPY_INVALID_ARGUMENT', `${flag} 必须是 ${minimum}..${maximum} 的整数。`);
   }
   return parsed;
 }
@@ -458,14 +458,14 @@ function requireIntegerArgument(value: string | undefined, flag: string, minimum
 async function requireRegularFile(pathValue: string, field: string): Promise<string> {
   const path = resolve(pathValue);
   const stats = await lstat(path);
-  if (!stats.isFile() || stats.isSymbolicLink()) fail('ZEUS_TEST_DATABASE_COPY_INVALID_SOURCE', `${field} 必须是已有普通文件，不能是软链接。`);
+  if (!stats.isFile() || stats.isSymbolicLink()) fail('ASTRA_TEST_DATABASE_COPY_INVALID_SOURCE', `${field} 必须是已有普通文件，不能是软链接。`);
   return realpath(path);
 }
 
 async function requireDestinationDirectory(pathValue: string): Promise<string> {
   const path = resolve(pathValue);
   const stats = await lstat(path);
-  if (!stats.isDirectory() || stats.isSymbolicLink()) fail('ZEUS_TEST_DATABASE_COPY_INVALID_DESTINATION', 'Test 目标父目录必须是已经存在的真实目录，不能是软链接。');
+  if (!stats.isDirectory() || stats.isSymbolicLink()) fail('ASTRA_TEST_DATABASE_COPY_INVALID_DESTINATION', 'Test 目标父目录必须是已经存在的真实目录，不能是软链接。');
   return realpath(path);
 }
 
@@ -473,18 +473,18 @@ async function requireIsolatedValidationLayout(input: { sourcePath: string; vali
   const validationBase = await requireDestinationDirectory(input.validationBasePath);
   const runId = basename(input.validationRoot);
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(runId)) {
-    fail('ZEUS_TEST_DATABASE_COPY_INVALID_DESTINATION', '隔离只读验证 root 末级必须是 UUID runId。');
+    fail('ASTRA_TEST_DATABASE_COPY_INVALID_DESTINATION', '隔离只读验证 root 末级必须是 UUID runId。');
   }
   const expectedRoot = join(validationBase, 'read-only-validation', runId);
   if (input.validationRoot !== expectedRoot) {
-    fail('ZEUS_TEST_DATABASE_COPY_INVALID_DESTINATION', `隔离只读验证 root 必须精确位于 ${join(validationBase, 'read-only-validation', '<runId>')}。`);
+    fail('ASTRA_TEST_DATABASE_COPY_INVALID_DESTINATION', `隔离只读验证 root 必须精确位于 ${join(validationBase, 'read-only-validation', '<runId>')}。`);
   }
   for (const path of [validationBase, dirname(input.validationRoot), input.validationRoot, join(input.validationRoot, 'data')]) {
     await requirePrivateOwnedDirectory(path);
   }
   const inferredSourceDataRoot = inferSourceDataRoot(input.sourcePath);
   if (pathsOverlap(input.validationRoot, inferredSourceDataRoot)) {
-    fail('ZEUS_TEST_DATABASE_COPY_SOURCE_DESTINATION_OVERLAP', '隔离只读验证 root 与正式源数据库数据树发生祖先/后代重叠，拒绝复制。');
+    fail('ASTRA_TEST_DATABASE_COPY_SOURCE_DESTINATION_OVERLAP', '隔离只读验证 root 与正式源数据库数据树发生祖先/后代重叠，拒绝复制。');
   }
   return { validationBase, runId };
 }
@@ -492,11 +492,11 @@ async function requireIsolatedValidationLayout(input: { sourcePath: string; vali
 async function requireProvisionableValidationRoot(root: string): Promise<void> {
   const rootEntries = await readdir(root, { withFileTypes: true });
   if (rootEntries.length !== 1 || rootEntries[0]?.name !== 'data' || !rootEntries[0].isDirectory() || rootEntries[0].isSymbolicLink()) {
-    fail('ZEUS_TEST_DATABASE_COPY_VALIDATION_ROOT_NOT_PRISTINE', 'Test validationRoot 必须全新且只含一个空 data/ 目录；预置 profile、config、marker 或其他文件都拒绝认领。');
+    fail('ASTRA_TEST_DATABASE_COPY_VALIDATION_ROOT_NOT_PRISTINE', 'Test validationRoot 必须全新且只含一个空 data/ 目录；预置 profile、config、marker 或其他文件都拒绝认领。');
   }
   const dataEntries = await readdir(join(root, 'data'));
   if (dataEntries.length !== 0) {
-    fail('ZEUS_TEST_DATABASE_COPY_VALIDATION_ROOT_NOT_PRISTINE', 'Test validationRoot 的 data/ 必须为空，不能认领已有数据库或伴随文件。');
+    fail('ASTRA_TEST_DATABASE_COPY_VALIDATION_ROOT_NOT_PRISTINE', 'Test validationRoot 的 data/ 必须为空，不能认领已有数据库或伴随文件。');
   }
 }
 
@@ -509,12 +509,12 @@ async function requirePrivateOwnedDirectory(path: string): Promise<void> {
   if (process.platform === 'win32') assertPrivatePathSync(path, 'directory');
   const stats = await lstat(path, { bigint: true });
   if (!stats.isDirectory() || stats.isSymbolicLink() || (process.platform !== 'win32' && Number(stats.mode & 0o777n) !== 0o700)) {
-    fail('ZEUS_TEST_DATABASE_COPY_INVALID_DESTINATION', `严格只读验证目录必须是 0700 普通目录且不能是软链接：${path}`);
+    fail('ASTRA_TEST_DATABASE_COPY_INVALID_DESTINATION', `严格只读验证目录必须是 0700 普通目录且不能是软链接：${path}`);
   }
   if (typeof process.getuid === 'function' && stats.uid !== BigInt(process.getuid())) {
-    fail('ZEUS_TEST_DATABASE_COPY_INVALID_DESTINATION', `严格只读验证目录不属于当前用户：${path}`);
+    fail('ASTRA_TEST_DATABASE_COPY_INVALID_DESTINATION', `严格只读验证目录不属于当前用户：${path}`);
   }
-  if ((await realpath(path)) !== path) fail('ZEUS_TEST_DATABASE_COPY_INVALID_DESTINATION', `严格只读验证目录必须是规范真实路径：${path}`);
+  if ((await realpath(path)) !== path) fail('ASTRA_TEST_DATABASE_COPY_INVALID_DESTINATION', `严格只读验证目录必须是规范真实路径：${path}`);
 }
 
 function pathsOverlap(left: string, right: string): boolean {
@@ -529,7 +529,7 @@ function isPathWithin(candidate: string, root: string): boolean {
 async function requireMissingPath(path: string, label: string): Promise<void> {
   try {
     await lstat(path);
-    fail('ZEUS_TEST_DATABASE_COPY_DESTINATION_EXISTS', `${label}已经存在，拒绝覆盖。`);
+    fail('ASTRA_TEST_DATABASE_COPY_DESTINATION_EXISTS', `${label}已经存在，拒绝覆盖。`);
   } catch (error) {
     if (!isNodeError(error, 'ENOENT')) throw error;
   }
@@ -538,7 +538,7 @@ async function requireMissingPath(path: string, label: string): Promise<void> {
 async function requireMissingCompanionPath(path: string, kind: 'WAL' | 'SHM' | 'rollback journal'): Promise<void> {
   try {
     await lstat(path);
-    fail('ZEUS_TEST_DATABASE_COPY_JOURNAL_MODE_FAILED', `Test 候选数据库转换后仍存在 ${kind} 伴随文件，已拒绝发布。`);
+    fail('ASTRA_TEST_DATABASE_COPY_JOURNAL_MODE_FAILED', `Test 候选数据库转换后仍存在 ${kind} 伴随文件，已拒绝发布。`);
   } catch (error) {
     if (!isNodeError(error, 'ENOENT')) throw error;
   }
@@ -546,14 +546,14 @@ async function requireMissingCompanionPath(path: string, kind: 'WAL' | 'SHM' | '
 
 function readQuickCheck(database: DatabaseSync, label: string): 'ok' {
   const row = database.prepare('PRAGMA quick_check').get() as { quick_check?: unknown } | undefined;
-  if (String(row?.quick_check ?? '').toLowerCase() !== 'ok') fail('ZEUS_TEST_DATABASE_COPY_INTEGRITY_FAILED', `${label} quick_check 未通过。`);
+  if (String(row?.quick_check ?? '').toLowerCase() !== 'ok') fail('ASTRA_TEST_DATABASE_COPY_INTEGRITY_FAILED', `${label} quick_check 未通过。`);
   return 'ok';
 }
 
 function readPositivePragma(database: DatabaseSync, name: 'page_count' | 'page_size'): number {
   const row = database.prepare(`PRAGMA ${name}`).get() as Record<string, unknown> | undefined;
   const value = Number(row?.[name]);
-  if (!Number.isSafeInteger(value) || value <= 0) fail('ZEUS_TEST_DATABASE_COPY_INTEGRITY_FAILED', `${name} 不是正安全整数。`);
+  if (!Number.isSafeInteger(value) || value <= 0) fail('ASTRA_TEST_DATABASE_COPY_INTEGRITY_FAILED', `${name} 不是正安全整数。`);
   return value;
 }
 
@@ -634,12 +634,12 @@ async function captureSourceTreeSnapshot(path: string): Promise<SourceTreeSnapsh
   const database = await immutableFileSnapshot(path);
   if (process.platform === 'win32') assertPrivatePathSync(path, 'file');
   if ((process.platform !== 'win32' && database.mode !== '0600') || database.nlink !== '1' || (typeof process.getuid === 'function' && database.uid !== String(process.getuid()))) {
-    fail('ZEUS_TEST_DATABASE_COPY_INVALID_SOURCE', '严格源树零写模式要求正式源数据库是当前用户私有、nlink=1 的普通文件。');
+    fail('ASTRA_TEST_DATABASE_COPY_INVALID_SOURCE', '严格源树零写模式要求正式源数据库是当前用户私有、nlink=1 的普通文件。');
   }
   await requireSourceCompanionsMissing(path);
   const directoryAfter = await immutableDirectorySnapshot(directoryPath);
   if (JSON.stringify(directoryBefore) !== JSON.stringify(directoryAfter)) {
-    fail('ZEUS_TEST_DATABASE_COPY_SOURCE_NOT_QUIESCENT', '正式源数据库目录在静止性核对期间发生变化，拒绝打开 SQLite 或发布副本。');
+    fail('ASTRA_TEST_DATABASE_COPY_SOURCE_NOT_QUIESCENT', '正式源数据库目录在静止性核对期间发生变化，拒绝打开 SQLite 或发布副本。');
   }
   return {
     database,
@@ -650,7 +650,7 @@ async function captureSourceTreeSnapshot(path: string): Promise<SourceTreeSnapsh
 
 function sourceEvidenceFromImmutableSnapshot(snapshot: SourceTreeSnapshot): ValidationManifestSourceEvidence {
   const bytes = Number(snapshot.database.bytes);
-  if (!Number.isSafeInteger(bytes) || bytes <= 0) fail('ZEUS_TEST_DATABASE_COPY_SIZE_OVERFLOW', '正式源数据库大小超出 manifest 安全整数范围。');
+  if (!Number.isSafeInteger(bytes) || bytes <= 0) fail('ASTRA_TEST_DATABASE_COPY_SIZE_OVERFLOW', '正式源数据库大小超出 manifest 安全整数范围。');
   return {
     path: sourcePath,
     inferredDataRoot: inferSourceDataRoot(sourcePath),
@@ -667,7 +667,7 @@ async function captureNonStrictSourceEvidence(path: string): Promise<ValidationM
   const digest = await digestFile(path);
   const after = await lstat(path, { bigint: true });
   if (!sameImmutableIdentity(before, after) || BigInt(digest.bytes) !== after.size) {
-    fail('ZEUS_TEST_DATABASE_COPY_SOURCE_IDENTITY_CHANGED', '生成普通 Backup API 来源证据期间主数据库路径发生变化，拒绝发布。');
+    fail('ASTRA_TEST_DATABASE_COPY_SOURCE_IDENTITY_CHANGED', '生成普通 Backup API 来源证据期间主数据库路径发生变化，拒绝发布。');
   }
   return {
     path,
@@ -695,7 +695,7 @@ async function immutableFileSnapshot(path: string): Promise<ImmutableFileSnapsho
   const hash = createHash('sha256');
   try {
     const before = await handle.stat({ bigint: true });
-    if (!before.isFile() || before.isSymbolicLink()) fail('ZEUS_TEST_DATABASE_COPY_INVALID_SOURCE', '正式源数据库必须是普通文件且不能是软链接。');
+    if (!before.isFile() || before.isSymbolicLink()) fail('ASTRA_TEST_DATABASE_COPY_INVALID_SOURCE', '正式源数据库必须是普通文件且不能是软链接。');
     const buffer = Buffer.allocUnsafe(4 * 1024 * 1024);
     let bytesReadTotal = 0;
     while (true) {
@@ -707,7 +707,7 @@ async function immutableFileSnapshot(path: string): Promise<ImmutableFileSnapsho
     const after = await handle.stat({ bigint: true });
     const pathStats = await lstat(path, { bigint: true });
     if (!sameImmutableIdentity(before, after) || !sameImmutableIdentity(after, pathStats) || BigInt(bytesReadTotal) !== after.size) {
-      fail('ZEUS_TEST_DATABASE_COPY_SOURCE_NOT_QUIESCENT', '正式源数据库在有界摘要读取期间发生变化，拒绝打开 SQLite 或发布副本。');
+      fail('ASTRA_TEST_DATABASE_COPY_SOURCE_NOT_QUIESCENT', '正式源数据库在有界摘要读取期间发生变化，拒绝打开 SQLite 或发布副本。');
     }
     return {
       device: after.dev.toString(),
@@ -727,7 +727,7 @@ async function immutableFileSnapshot(path: string): Promise<ImmutableFileSnapsho
 
 async function immutableDirectorySnapshot(path: string): Promise<ImmutableDirectorySnapshot> {
   const stats = await lstat(path, { bigint: true });
-  if (!stats.isDirectory() || stats.isSymbolicLink()) fail('ZEUS_TEST_DATABASE_COPY_SOURCE_NOT_QUIESCENT', '正式源数据库父目录必须是普通目录且不能是软链接。');
+  if (!stats.isDirectory() || stats.isSymbolicLink()) fail('ASTRA_TEST_DATABASE_COPY_SOURCE_NOT_QUIESCENT', '正式源数据库父目录必须是普通目录且不能是软链接。');
   return {
     path,
     device: stats.dev.toString(),
@@ -747,7 +747,7 @@ async function requireSourceCompanionsMissing(path: string): Promise<void> {
     ['-journal', 'rollback journal'],
   ] as const) {
     if (await pathExists(`${path}${suffix}`)) {
-      fail('ZEUS_TEST_DATABASE_COPY_SOURCE_NOT_QUIESCENT', `正式源数据库存在 ${label} 伴随文件；严格零写验收会在打开 SQLite 前拒绝。`);
+      fail('ASTRA_TEST_DATABASE_COPY_SOURCE_NOT_QUIESCENT', `正式源数据库存在 ${label} 伴随文件；严格零写验收会在打开 SQLite 前拒绝。`);
     }
   }
 }
@@ -768,22 +768,22 @@ function sameImmutableIdentity(left: Awaited<ReturnType<typeof lstat>>, right: A
 
 function assertSourceTreeSnapshot(expected: SourceTreeSnapshot, actual: SourceTreeSnapshot, message: string): void {
   if (JSON.stringify(expected) !== JSON.stringify(actual)) {
-    fail('ZEUS_TEST_DATABASE_COPY_SOURCE_NOT_QUIESCENT', `${message}，严格零写验收失败关闭。`);
+    fail('ASTRA_TEST_DATABASE_COPY_SOURCE_NOT_QUIESCENT', `${message}，严格零写验收失败关闭。`);
   }
 }
 
 async function availableFilesystemBytes(path: string): Promise<number> {
-  if (process.env.ZEUS_TEST_DATABASE_COPY_PROBE_MODE === '1') {
-    const override = process.env.ZEUS_TEST_DATABASE_COPY_PROBE_AVAILABLE_BYTES;
+  if (process.env.ASTRA_TEST_DATABASE_COPY_PROBE_MODE === '1') {
+    const override = process.env.ASTRA_TEST_DATABASE_COPY_PROBE_AVAILABLE_BYTES;
     if (override !== undefined) {
       const bytes = Number(override);
-      if (!Number.isSafeInteger(bytes) || bytes < 0) fail('ZEUS_TEST_DATABASE_COPY_SPACE_UNKNOWN', '合成探针提供的可用空间覆盖值无效。');
+      if (!Number.isSafeInteger(bytes) || bytes < 0) fail('ASTRA_TEST_DATABASE_COPY_SPACE_UNKNOWN', '合成探针提供的可用空间覆盖值无效。');
       return bytes;
     }
   }
   const stats = await statfs(path);
   const bytes = stats.bavail * stats.bsize;
-  if (!Number.isSafeInteger(bytes) || bytes < 0) fail('ZEUS_TEST_DATABASE_COPY_SPACE_UNKNOWN', '无法读取 Test 目标卷可用空间。');
+  if (!Number.isSafeInteger(bytes) || bytes < 0) fail('ASTRA_TEST_DATABASE_COPY_SPACE_UNKNOWN', '无法读取 Test 目标卷可用空间。');
   return bytes;
 }
 
@@ -804,13 +804,13 @@ function sha256Json(value: unknown): string {
 
 function safeAdd(...values: number[]): number {
   const total = values.reduce((sum, value) => sum + value, 0);
-  if (!Number.isSafeInteger(total) || total < 0) fail('ZEUS_TEST_DATABASE_COPY_SIZE_OVERFLOW', '数据库大小计算超出安全整数范围。');
+  if (!Number.isSafeInteger(total) || total < 0) fail('ASTRA_TEST_DATABASE_COPY_SIZE_OVERFLOW', '数据库大小计算超出安全整数范围。');
   return total;
 }
 
 function safeMultiply(left: number, right: number): number {
   const total = left * right;
-  if (!Number.isSafeInteger(total) || total < 0) fail('ZEUS_TEST_DATABASE_COPY_SIZE_OVERFLOW', '数据库页大小计算超出安全整数范围。');
+  if (!Number.isSafeInteger(total) || total < 0) fail('ASTRA_TEST_DATABASE_COPY_SIZE_OVERFLOW', '数据库页大小计算超出安全整数范围。');
   return total;
 }
 

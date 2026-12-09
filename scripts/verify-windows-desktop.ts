@@ -8,7 +8,7 @@ import { openSourceLocation } from '../apps/desktop/src/main/sourceOpen.js';
 import { extractTaskClipboardFileReferences, readTaskClipboardAttachmentsFromClipboard, readTaskClipboardFileReferencesFromClipboard, type NativeTaskClipboardReader } from '../apps/desktop/src/main/taskClipboard.js';
 
 // 真实临时目录验证路径边界，不读取或修改用户项目。
-const directory = await mkdtemp(join(tmpdir(), 'zeus-windows-desktop-'));
+const directory = await mkdtemp(join(tmpdir(), 'astra-windows-desktop-'));
 try {
   // 特殊字符和中文路径必须保持完整，文件 URL 只解码一次。
   const project = join(directory, '项目 目录');

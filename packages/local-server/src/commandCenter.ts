@@ -21,8 +21,8 @@ import {
   type CommandRun,
   type CommandRunTrigger,
   type CommandScope,
-} from '@zeus/shared';
-import { projectTerminalOutput, resolveCommandInvocation, type AiRuntimeLogEntry, type AiRuntimeSession, type AiRuntimeSessionManager } from '@zeus/ai-runtime';
+} from '@astra/shared';
+import { projectTerminalOutput, resolveCommandInvocation, type AiRuntimeLogEntry, type AiRuntimeSession, type AiRuntimeSessionManager } from '@astra/ai-runtime';
 import {
   CommandArtifactRepository,
   CommandDeliveryRepository,
@@ -32,10 +32,10 @@ import {
   type AppendAuditLogInput,
   type ProjectRepository,
   type RuntimeSessionRepository,
-  type ZeusDatabase,
-  type ZeusRuntimeLogRecord,
-  type ZeusRuntimeSessionRecord,
-} from '@zeus/storage';
+  type AstraDatabase,
+  type AstraRuntimeLogRecord,
+  type AstraRuntimeSessionRecord,
+} from '@astra/storage';
 import {
   CommandCenterCommandApplication,
   CommandCenterCommandApplicationError,
@@ -51,7 +51,7 @@ const COMMAND_RUN_LOG_COPY_PAGE_SIZE = 2_000;
 
 interface CommandCenterOptions {
   server: FastifyInstance;
-  db: ZeusDatabase;
+  db: AstraDatabase;
   commandDeliveries: CommandDeliveryRepository;
   artifactStore: ArtifactStore;
   projects: ProjectRepository;
@@ -171,7 +171,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
     const { cursor } = request.query;
     /** 空游标、重复参数和其他命令的游标均视为读取失败。 */
     const page = cursor === undefined || (typeof cursor === 'string' && cursor.length > 0) ? runs.listByCommand(projectId, commandId, cursor) : null;
-    if (!page) return reply.code(400).send({ error: 'ZEUS_INVALID_COMMAND_RUN_CURSOR', message: 'Command run history cursor is invalid' });
+    if (!page) return reply.code(400).send({ error: 'ASTRA_INVALID_COMMAND_RUN_CURSOR', message: 'Command run history cursor is invalid' });
     return page;
   });
 
@@ -183,7 +183,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
 
   options.server.get('/api/command-runs/:runId', async (request: FastifyRequest<{ Params: { runId: string }; Querystring: { afterSeq?: string; logLimit?: string; tail?: string } }>, reply) => {
     const run = runs.getById(request.params.runId);
-    if (!run) return notFound(reply, 'ZEUS_COMMAND_RUN_NOT_FOUND', 'Command run not found');
+    if (!run) return notFound(reply, 'ASTRA_COMMAND_RUN_NOT_FOUND', 'Command run not found');
     const afterSeq = parseBoundedCommandRunInteger(request.query.afterSeq, 0, 0, Number.MAX_SAFE_INTEGER);
     const logLimit = parseBoundedCommandRunInteger(request.query.logLimit, 200, 1, 2_000);
     const tail = run.status !== 'running' && afterSeq === 0 && request.query.tail === 'true';
@@ -206,12 +206,12 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
 
   options.server.get('/api/command-runs/:runId/terminal-output', async (request: FastifyRequest<{ Params: { runId: string } }>, reply) => {
     const run = runs.getById(request.params.runId);
-    if (!run) return notFound(reply, 'ZEUS_COMMAND_RUN_NOT_FOUND', 'Command run not found');
+    if (!run) return notFound(reply, 'ASTRA_COMMAND_RUN_NOT_FOUND', 'Command run not found');
     if (!run.runtimeSessionId) return { content: '', byteLength: 0 };
     const projection = projectCompleteCommandRunOutput(options.runtimeSessions, run.runtimeSessionId, MAX_COMMAND_RUN_CLIPBOARD_BYTES);
     if (projection.exceeded) {
       return reply.code(413).send({
-        error: 'ZEUS_COMMAND_RUN_LOG_COPY_TOO_LARGE',
+        error: 'ASTRA_COMMAND_RUN_LOG_COPY_TOO_LARGE',
         message: 'Command run output exceeds the 32 MiB clipboard limit. Export the complete Runtime log instead.',
       });
     }
@@ -224,9 +224,9 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
 
   options.server.get('/api/command-artifacts/:artifactId/content', async (request: FastifyRequest<{ Params: { artifactId: string } }>, reply) => {
     const artifact = findArtifactById(request.params.artifactId);
-    if (!artifact) return notFound(reply, 'ZEUS_COMMAND_ARTIFACT_NOT_FOUND', 'Command artifact not found');
+    if (!artifact) return notFound(reply, 'ASTRA_COMMAND_ARTIFACT_NOT_FOUND', 'Command artifact not found');
     const run = runs.getById(artifact.runId);
-    if (!run) return notFound(reply, 'ZEUS_COMMAND_RUN_NOT_FOUND', 'Command run not found');
+    if (!run) return notFound(reply, 'ASTRA_COMMAND_RUN_NOT_FOUND', 'Command run not found');
     if (artifact.artifactRef) {
       const resolved = await options.artifactStore.readAuthorized({
         sha256: artifact.artifactRef.sha256,
@@ -237,7 +237,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
       return reply.send(Buffer.from(resolved.bytes));
     }
     const verified = verifyArtifactPath(artifact.absolutePath, commandRunDirectory(run.id));
-    if (!verified) return reply.code(410).send({ error: 'ZEUS_COMMAND_ARTIFACT_UNAVAILABLE', message: 'Command artifact is no longer available' });
+    if (!verified) return reply.code(410).send({ error: 'ASTRA_COMMAND_ARTIFACT_UNAVAILABLE', message: 'Command artifact is no longer available' });
     reply.type(artifact.mimeType ?? 'application/octet-stream');
     return reply.send(readFileSync(verified));
   });
@@ -264,7 +264,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
     });
     if (conflicts.length > 0) {
       return reply.code(409).send({
-        error: 'ZEUS_COMMAND_TOKEN_CONFLICT',
+        error: 'ASTRA_COMMAND_TOKEN_CONFLICT',
         message: `名称或别名与 ${conflicts[0]!.commandName} 冲突。`,
         conflicts,
       });
@@ -310,7 +310,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
     if (replay) return replay.result;
     const existing = definitions.getById(commandId);
     if (!existing || existing.scope !== expectedScope || existing.projectId !== expectedProjectId) {
-      return notFound(reply, 'ZEUS_COMMAND_NOT_FOUND', 'Command definition not found');
+      return notFound(reply, 'ASTRA_COMMAND_NOT_FOUND', 'Command definition not found');
     }
     assertExpectedRevision(existing.revision, parsed.command.expectedRevision, parsed.command.scope);
     const patch = parsed.input;
@@ -337,7 +337,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
     });
     if (conflicts.length > 0) {
       return reply.code(409).send({
-        error: 'ZEUS_COMMAND_TOKEN_CONFLICT',
+        error: 'ASTRA_COMMAND_TOKEN_CONFLICT',
         message: `名称或别名与 ${conflicts[0]!.commandName} 冲突。`,
         conflicts,
       });
@@ -378,7 +378,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
     if (replay) return replay.result;
     const existing = definitions.getById(commandId);
     if (!existing || existing.scope !== expectedScope || existing.projectId !== expectedProjectId) {
-      return notFound(reply, 'ZEUS_COMMAND_NOT_FOUND', 'Command definition not found');
+      return notFound(reply, 'ASTRA_COMMAND_NOT_FOUND', 'Command definition not found');
     }
     assertExpectedRevision(existing.revision, parsed.command.expectedRevision, parsed.command.scope);
     const mutation = commandApplication.executeCore({
@@ -419,14 +419,14 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
     if (!project) return;
     const command = definitions.getById(commandId);
     if (!command || (command.scope === 'project' && command.projectId !== projectId)) {
-      return notFound(reply, 'ZEUS_COMMAND_NOT_FOUND', 'Command definition not found');
+      return notFound(reply, 'ASTRA_COMMAND_NOT_FOUND', 'Command definition not found');
     }
-    if (!command.enabled) return reply.code(409).send({ error: 'ZEUS_COMMAND_DISABLED', message: 'Command is disabled' });
-    if (parsed.input.expectedRevision !== undefined && parsed.input.expectedRevision !== command.revision) return reply.code(409).send({ error: 'ZEUS_COMMAND_REVISION_CHANGED', message: '命令已修改，请重新审阅后运行。' });
+    if (!command.enabled) return reply.code(409).send({ error: 'ASTRA_COMMAND_DISABLED', message: 'Command is disabled' });
+    if (parsed.input.expectedRevision !== undefined && parsed.input.expectedRevision !== command.revision) return reply.code(409).send({ error: 'ASTRA_COMMAND_REVISION_CHANGED', message: '命令已修改，请重新审阅后运行。' });
     const permissionError = commandPermissionError(projectId, command);
     if (permissionError) return reply.code(403).send(permissionError);
     const parameters = normalizeCommandRunParameters(command.parameters, parsed.input.parameters ?? {});
-    if ('issues' in parameters) return reply.code(400).send({ error: 'ZEUS_INVALID_COMMAND_PARAMETERS', message: 'Command parameters are invalid', issues: parameters.issues });
+    if ('issues' in parameters) return reply.code(400).send({ error: 'ASTRA_INVALID_COMMAND_PARAMETERS', message: 'Command parameters are invalid', issues: parameters.issues });
     const riskLevel = commandNeedsHighRiskConfirmation(command.riskFlags) ? 'high' : 'normal';
     const trigger = parsed.input.trigger === 'telegram' ? 'telegram' : 'desktop';
     const parameterSnapshot = nonSensitiveParameterSnapshot(command.parameters, parameters.values);
@@ -501,7 +501,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
       scopeKind: 'command_run',
     });
     const runId = requiredInputIdentity(parsed.input.runId, 'input.runId');
-    if (parsed.command.scope.id !== runId) throw new CommandCenterCommandApplicationError('ZEUS_COMMAND_CENTER_COMMAND_INVALID', 'Run start command scope must match input.runId.', 400);
+    if (parsed.command.scope.id !== runId) throw new CommandCenterCommandApplicationError('ASTRA_COMMAND_CENTER_COMMAND_INVALID', 'Run start command scope must match input.runId.', 400);
     assertCreateRevision(parsed);
     const externalOperationId = `command-run-start:${runId}`;
     const acceptedReplay = replayAcceptedExternalCommand<CommandRun>(parsed, runId, externalOperationId);
@@ -510,7 +510,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
     if (!project) return;
     const command = definitions.getById(commandId);
     if (!command || (command.scope === 'project' && command.projectId !== projectId)) {
-      return notFound(reply, 'ZEUS_COMMAND_NOT_FOUND', 'Command definition not found');
+      return notFound(reply, 'ASTRA_COMMAND_NOT_FOUND', 'Command definition not found');
     }
     const confirmationId = requiredInputIdentity(parsed.input.confirmationId, 'input.confirmationId');
     const confirmation = confirmations.get(confirmationId);
@@ -520,10 +520,10 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
         parsed,
         run: pendingRun,
         externalOperationId,
-        error: 'ZEUS_COMMAND_CONFIRMATION_REQUIRED',
+        error: 'ASTRA_COMMAND_CONFIRMATION_REQUIRED',
         message: 'A valid command confirmation is required',
         statusCode: 400,
-        reason: '命令确认不存在或 Zeus 重启后已失效',
+        reason: '命令确认不存在或 Astra 重启后已失效',
         reply,
       });
     }
@@ -533,7 +533,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
         run: pendingRun,
         confirmation,
         externalOperationId,
-        error: 'ZEUS_COMMAND_CONFIRMATION_STALE',
+        error: 'ASTRA_COMMAND_CONFIRMATION_STALE',
         message: 'Command confirmation does not match the addressed run',
         statusCode: 409,
         reason: '命令确认与执行身份不一致',
@@ -546,7 +546,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
         run: pendingRun,
         confirmation,
         externalOperationId,
-        error: 'ZEUS_COMMAND_CONFIRMATION_STALE',
+        error: 'ASTRA_COMMAND_CONFIRMATION_STALE',
         message: 'Command confirmation has expired',
         statusCode: 409,
         reason: '命令确认已过期',
@@ -560,7 +560,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
         run: pendingRun,
         confirmation,
         externalOperationId,
-        error: 'ZEUS_INVALID_COMMAND_PARAMETERS',
+        error: 'ASTRA_INVALID_COMMAND_PARAMETERS',
         message: 'Command parameters are invalid',
         statusCode: 400,
         reason: '命令参数已变化',
@@ -581,7 +581,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
         run: pendingRun,
         confirmation,
         externalOperationId,
-        error: 'ZEUS_COMMAND_CONFIRMATION_STALE',
+        error: 'ASTRA_COMMAND_CONFIRMATION_STALE',
         message: 'Command confirmation is no longer valid',
         statusCode: 409,
         reason: '命令、项目、目录或参数在确认后发生变化',
@@ -615,7 +615,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
         run: pendingRun,
         confirmation,
         externalOperationId,
-        error: 'ZEUS_COMMAND_SHELL_UNAVAILABLE',
+        error: 'ASTRA_COMMAND_SHELL_UNAVAILABLE',
         message: error instanceof Error ? error.message : String(error),
         statusCode: 400,
         reason: '命令解释器不可用，命令尚未启动',
@@ -646,18 +646,18 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
       const environment: NodeJS.ProcessEnv = {
         ...options.buildRuntimeProcessEnv(),
         ...parameterEnvironment(command.parameters, parameters.values),
-        ZEUS_PROJECT_ROOT: project.localPath,
-        ZEUS_COMMAND_SCRIPTS_DIR: options.commandScriptsDirectory,
-        ZEUS_COMMAND_RUN_DIR: runDirectory,
-        ZEUS_COMMAND_ID: command.id,
-        ZEUS_COMMAND_RUN_ID: runId,
+        ASTRA_PROJECT_ROOT: project.localPath,
+        ASTRA_COMMAND_SCRIPTS_DIR: options.commandScriptsDirectory,
+        ASTRA_COMMAND_RUN_DIR: runDirectory,
+        ASTRA_COMMAND_ID: command.id,
+        ASTRA_COMMAND_RUN_ID: runId,
         // 随包的运行时和微信入口使用绝对路径，不依赖用户安装 Node.js 或复制脚本。
-        ZEUS_BUILTIN_NODE: process.execPath,
-        ZEUS_BUILTIN_WECHAT: fileURLToPath(new URL('./wechatCommandRunner.js', import.meta.url)),
+        ASTRA_BUILTIN_NODE: process.execPath,
+        ASTRA_BUILTIN_WECHAT: fileURLToPath(new URL('./wechatCommandRunner.js', import.meta.url)),
         ...(releaseNotesCapability
           ? {
-              ZEUS_RELEASE_NOTES_API_URL: releaseNotesCapability.url,
-              ZEUS_RELEASE_NOTES_CAPABILITY: releaseNotesCapability.token,
+              ASTRA_RELEASE_NOTES_API_URL: releaseNotesCapability.url,
+              ASTRA_RELEASE_NOTES_CAPABILITY: releaseNotesCapability.token,
             }
           : {}),
       };
@@ -697,7 +697,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
       });
       publishRun('command.run.start_outcome_unknown', unknown.result);
       await options.save();
-      return reply.code(503).send({ error: 'ZEUS_COMMAND_RUN_OUTCOME_UNKNOWN', message: unknown.result.failureReason, run: unknown.result });
+      return reply.code(503).send({ error: 'ASTRA_COMMAND_RUN_OUTCOME_UNKNOWN', message: unknown.result.failureReason, run: unknown.result });
     }
     const startedAt = now().toISOString();
     const accepted = commandApplication.resolveExternal({
@@ -729,9 +729,9 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
     const acceptedReplay = replayAcceptedExternalCommand<CommandRun>(parsed, runId, externalOperationId);
     if (acceptedReplay) return acceptedReplay.result;
     const run = runs.getById(runId);
-    if (!run) return notFound(reply, 'ZEUS_COMMAND_RUN_NOT_FOUND', 'Command run not found');
+    if (!run) return notFound(reply, 'ASTRA_COMMAND_RUN_NOT_FOUND', 'Command run not found');
     if (run.status !== 'running' || !run.runtimeSessionId) {
-      return reply.code(409).send({ error: 'ZEUS_COMMAND_RUN_NOT_RUNNING', message: 'Command run is not running' });
+      return reply.code(409).send({ error: 'ASTRA_COMMAND_RUN_NOT_RUNNING', message: 'Command run is not running' });
     }
     const runtimeSessionId = run.runtimeSessionId;
     const preparation = commandApplication.prepareExternal<EmptyCommandCenterInput, CommandRun>({
@@ -766,7 +766,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
       });
       publishRun('command.run.stop_outcome_unknown', unknown.result);
       await options.save();
-      return reply.code(503).send({ error: 'ZEUS_COMMAND_RUN_OUTCOME_UNKNOWN', message: unknown.result.failureReason, run: unknown.result });
+      return reply.code(503).send({ error: 'ASTRA_COMMAND_RUN_OUTCOME_UNKNOWN', message: unknown.result.failureReason, run: unknown.result });
     }
     const endedAt = now().toISOString();
     const accepted = commandApplication.resolveExternal({
@@ -855,7 +855,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
     if (!run) return;
     const buffered = `${artifactBuffers.get(log.sessionId) ?? ''}${log.text}`.slice(-8192);
     artifactBuffers.set(log.sessionId, buffered);
-    for (const marker of buffered.matchAll(/(?:^|\r?\n)ZEUS_ARTIFACT_FILE=([^\r\n]+)/gu)) {
+    for (const marker of buffered.matchAll(/(?:^|\r?\n)ASTRA_ARTIFACT_FILE=([^\r\n]+)/gu)) {
       const rawPath = marker[1]?.trim().replace(/^['"]|['"]$/gu, '');
       if (!rawPath) continue;
       registerArtifact(run, rawPath);
@@ -993,7 +993,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
       return reply.code(statusCode).send({
         error: error.code,
         message: error.message,
-        ...(error.code === 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED' ? { cause: userFacingErrorCause(error).cause } : {}),
+        ...(error.code === 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED' ? { cause: userFacingErrorCause(error).cause } : {}),
         ...('details' in error ? { details: error.details } : {}),
       });
     }
@@ -1043,7 +1043,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
   function requireProject(projectId: string, reply: FastifyReply) {
     const project = options.projects.getById(projectId);
     if (!project) {
-      notFound(reply, 'ZEUS_PROJECT_NOT_FOUND', 'Project not found');
+      notFound(reply, 'ASTRA_PROJECT_NOT_FOUND', 'Project not found');
       return undefined;
     }
     return project;
@@ -1052,10 +1052,10 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
   function commandPermissionError(projectId: string, command: CommandDefinition): { error: string; message: string } | null {
     const security = options.readProjectSecurity(projectId);
     if (!security.allowShell) {
-      return { error: 'ZEUS_COMMAND_SHELL_PERMISSION_REQUIRED', message: 'Project must enable allowShell before commands can run' };
+      return { error: 'ASTRA_COMMAND_SHELL_PERMISSION_REQUIRED', message: 'Project must enable allowShell before commands can run' };
     }
     if (command.riskFlags.gitWrite && !security.allowGitWrite) {
-      return { error: 'ZEUS_COMMAND_GIT_WRITE_PERMISSION_REQUIRED', message: 'Project must enable allowGitWrite before this command can run' };
+      return { error: 'ASTRA_COMMAND_GIT_WRITE_PERMISSION_REQUIRED', message: 'Project must enable allowGitWrite before this command can run' };
     }
     return null;
   }
@@ -1109,7 +1109,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
         const updated = runs.update(run.id, {
           status: 'rejected',
           endedAt,
-          failureReason: 'Zeus 重启后原确认已失效',
+          failureReason: 'Astra 重启后原确认已失效',
         });
         appendRunAudit('command.run.rejected', updated);
         publishRun('command.run.rejected', updated);
@@ -1120,7 +1120,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
       const updated = runs.update(run.id, {
         status: 'failed',
         endedAt,
-        failureReason: `Zeus 重启中断执行${runtimeStatus ? `（Runtime：${runtimeStatus}）` : ''}`,
+        failureReason: `Astra 重启中断执行${runtimeStatus ? `（Runtime：${runtimeStatus}）` : ''}`,
       });
       appendRunAudit('command.run.failed', updated);
       publishRun('command.run.failed', updated);
@@ -1191,7 +1191,7 @@ function definitionCreateScopeId(scope: CommandScope, projectId: string | null, 
 
 function assertCreateRevision(parsed: ParsedCommandCenterMutation<object>): void {
   if (parsed.command.expectedRevision === null) return;
-  throw new CommandCenterCommandApplicationError('ZEUS_COMMAND_CENTER_COMMAND_INVALID', 'Create/action Command expectedRevision must be null.', 409);
+  throw new CommandCenterCommandApplicationError('ASTRA_COMMAND_CENTER_COMMAND_INVALID', 'Create/action Command expectedRevision must be null.', 409);
 }
 
 function requiredInputIdentity(value: unknown, field: string): string {
@@ -1205,7 +1205,7 @@ function requiredInputIdentity(value: unknown, field: string): string {
       return codePoint !== undefined && (codePoint <= 0x1f || codePoint === 0x7f);
     })
   ) {
-    throw new CommandCenterCommandApplicationError('ZEUS_COMMAND_CENTER_COMMAND_INVALID', `${field} is invalid.`, 400);
+    throw new CommandCenterCommandApplicationError('ASTRA_COMMAND_CENTER_COMMAND_INVALID', `${field} is invalid.`, 400);
   }
   return value;
 }
@@ -1223,10 +1223,10 @@ function commandAuditActor(parsed: ParsedCommandCenterMutation<object>): { actor
 
 function commandCenterCommandErrorStatus(error: { code: string }): 400 | 404 | 409 | 500 | 503 {
   if (error instanceof CommandCenterCommandApplicationError) return error.statusCode;
-  if (error.code === 'ZEUS_COMMAND_ENVELOPE_INVALID' || error.code === 'ZEUS_COMMAND_ENVELOPE_SCHEMA_MISMATCH' || error.code === 'ZEUS_COMMAND_DELIVERY_INVALID_ARGUMENT') return 400;
-  if (error.code === 'ZEUS_COMMAND_DELIVERY_NOT_FOUND') return 404;
-  if (error.code === 'ZEUS_COMMAND_DELIVERY_SCHEMA_CONFLICT') return 503;
-  return error.code === 'ZEUS_COMMAND_CENTER_RESULT_MISSING' ? 500 : 409;
+  if (error.code === 'ASTRA_COMMAND_ENVELOPE_INVALID' || error.code === 'ASTRA_COMMAND_ENVELOPE_SCHEMA_MISMATCH' || error.code === 'ASTRA_COMMAND_DELIVERY_INVALID_ARGUMENT') return 400;
+  if (error.code === 'ASTRA_COMMAND_DELIVERY_NOT_FOUND') return 404;
+  if (error.code === 'ASTRA_COMMAND_DELIVERY_SCHEMA_CONFLICT') return 503;
+  return error.code === 'ASTRA_COMMAND_CENTER_RESULT_MISSING' ? 500 : 409;
 }
 
 /** 保留发布的阶段化结论，未确认结果不被通用命令错误覆盖。 */
@@ -1335,7 +1335,7 @@ function toPublicConfirmation(confirmation: StoredCommandConfirmation): CommandC
   };
 }
 
-function toPublicRuntimeSession(record: ZeusRuntimeSessionRecord | undefined): AiRuntimeSession | null {
+function toPublicRuntimeSession(record: AstraRuntimeSessionRecord | undefined): AiRuntimeSession | null {
   if (!record) return null;
   let args: string[] = [];
   try {
@@ -1392,7 +1392,7 @@ function definitionEventPayload(definition: CommandDefinition): Record<string, u
 }
 
 function invalidDefinition(reply: FastifyReply, issues: Array<{ field: string; message: string }>) {
-  return reply.code(400).send({ error: 'ZEUS_INVALID_COMMAND_DEFINITION', message: 'Command definition is invalid', issues });
+  return reply.code(400).send({ error: 'ASTRA_INVALID_COMMAND_DEFINITION', message: 'Command definition is invalid', issues });
 }
 
 function notFound(reply: FastifyReply, error: string, message: string) {
@@ -1413,9 +1413,9 @@ function verifyArtifactPath(candidatePath: string, runDirectory: string): string
 }
 
 /** 命令详情是高频轻量投影；巨型原始日志只留在 Runtime，避免单次响应压垮 renderer。 */
-function boundCommandRunLogs(items: ZeusRuntimeLogRecord[], afterSeq: number, nextSeq: number): { items: ZeusRuntimeLogRecord[]; truncated: boolean } {
+function boundCommandRunLogs(items: AstraRuntimeLogRecord[], afterSeq: number, nextSeq: number): { items: AstraRuntimeLogRecord[]; truncated: boolean } {
   const contentBudget = MAX_COMMAND_RUN_LOG_PAYLOAD_BYTES - 1_024;
-  const selected: ZeusRuntimeLogRecord[] = [];
+  const selected: AstraRuntimeLogRecord[] = [];
   let usedBytes = 0;
   let skippedCount = 0;
   for (let index = items.length - 1; index >= 0; index -= 1) {

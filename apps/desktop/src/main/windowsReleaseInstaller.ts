@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { access, copyFile, mkdir, open, readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { ensurePrivatePathSync, readPrivateFileSync, publishFileSync, windowsSecurityRequestAsync } from '@zeus/storage/platform-security';
+import { ensurePrivatePathSync, readPrivateFileSync, publishFileSync, windowsSecurityRequestAsync } from '@astra/storage/platform-security';
 import type { CreateReleaseUpdateServiceOptions, DesktopReleaseUpdateStatus } from './releaseUpdateService.js';
 import { releaseUpdateDirectory } from './releaseInstallerProtocol.js';
 
@@ -21,7 +21,7 @@ interface WindowsReleaseSignature {
   status: number;
   /** 已验证的签名证书主体（应用发行者）；没有有效签名时为空。 */
   subject: string | null;
-  /** PE 的产品名称，仅用于配合清单与摘要核对 Zeus 产物。 */
+  /** PE 的产品名称，仅用于配合清单与摘要核对 Astra 产物。 */
   productName: string | null;
 }
 
@@ -48,7 +48,7 @@ export function readWindowsReleaseSignature(path: string): Promise<WindowsReleas
 
 /** 产品字段由原生助手的空证书表检查提供，不能把损坏或不可信签名当成未签名。 */
 function isUnsignedWindowsRelease(signature: WindowsReleaseSignature): boolean {
-  return signature.valid === false && signature.status === unsignedWindowsSignatureStatus && signature.productName === 'Zeus';
+  return signature.valid === false && signature.status === unsignedWindowsSignatureStatus && signature.productName === 'Astra';
 }
 
 /** 核验发行者并返回所需安装方式；真正未签名的当前应用只能通过显式交互安装升级。 */
@@ -57,10 +57,10 @@ export async function verifyWindowsReleaseSignature(installerPath: string, execu
   const [installer, application] = await Promise.all([readWindowsReleaseSignature(installerPath), readWindowsReleaseSignature(executablePath)]);
   if (installer.valid === true && installer.status === 0 && typeof installer.subject === 'string' && installer.subject.trim()) {
     if (application.valid === true && application.status === 0 && installer.subject === application.subject) return 'automatic';
-    // 未签名旧版升级到有效签名的 Zeus 仍保留交互界面，不能静默安装。
-    if (manual && isUnsignedWindowsRelease(application) && installer.productName === 'Zeus') return 'interactive';
+    // 未签名旧版升级到有效签名的 Astra 仍保留交互界面，不能静默安装。
+    if (manual && isUnsignedWindowsRelease(application) && installer.productName === 'Astra') return 'interactive';
   }
-  // 明确允许未签名交互安装时，双方必须都是真正未签名的 Zeus，不能放行坏签名。
+  // 明确允许未签名交互安装时，双方必须都是真正未签名的 Astra，不能放行坏签名。
   if (manual?.allowUnsignedInstaller && isUnsignedWindowsRelease(application) && isUnsignedWindowsRelease(installer)) return 'interactive';
   throw new Error('更新包签名无效或发行者与当前应用不同。');
 }
@@ -161,16 +161,16 @@ async function launchWindowsInstaller(options: CreateReleaseUpdateServiceOptions
   try {
     accepted = await options.onInstallReady(async () => {
       if (cancellation) throw new Error('本次 Windows 安装已撤销，不能重新启动安装器。');
-      /** NSIS 使用独立 exe，不能以待替换的 Zeus.exe 运行 JS 助手。 */
+      /** NSIS 使用独立 exe，不能以待替换的 Astra.exe 运行 JS 助手。 */
       const child = spawn(
         installerPath,
         [
           ...(transaction.interactive ? [] : ['/S']),
           '--force-run',
-          `/ZEUS-PID=${process.pid}`,
-          `/ZEUS-TRANSACTION=${transaction.transactionId}`,
-          `/ZEUS-RESULT=${transaction.resultPath}`,
-          `/ZEUS-TARGET=${resolve(options.currentExecutablePath)}`,
+          `/ASTRA-PID=${process.pid}`,
+          `/ASTRA-TRANSACTION=${transaction.transactionId}`,
+          `/ASTRA-RESULT=${transaction.resultPath}`,
+          `/ASTRA-TARGET=${resolve(options.currentExecutablePath)}`,
         ],
         { detached: true, stdio: 'ignore', windowsHide: !transaction.interactive },
       );
@@ -202,7 +202,7 @@ async function launchWindowsInstaller(options: CreateReleaseUpdateServiceOptions
           if (result.transactionId !== transaction.transactionId) throw new Error('Windows 安装器事务身份不匹配。');
           if (result.status === 'ready') return;
           if (result.status === 'failed') throw new Error('Windows 安装器未能安全准备升级。');
-          if (result.status === 'cancelled') throw new Error('Windows 安装已取消，Zeus 将保持运行。');
+          if (result.status === 'cancelled') throw new Error('Windows 安装已取消，Astra 将保持运行。');
         } catch (error) {
           if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
         }

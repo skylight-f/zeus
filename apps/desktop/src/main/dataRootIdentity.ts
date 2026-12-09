@@ -1,4 +1,5 @@
-import { assertOwnedPathSync, ensurePrivatePathSync, openRegularFileNoFollowSync, publishFileSync, readPrivateFileSync, windowsSecurityRequest } from '@zeus/storage/platform-security';
+import { assertOwnedPathSync, ensurePrivatePathSync, openRegularFileNoFollowSync, publishFileSync, readPrivateFileSync, windowsSecurityRequest } from '@astra/storage/platform-security';
+import { astraDataRootIdentityPath, usesLegacyAstraDataNames } from '@astra/local-server/astra-data-layout';
 import { createHash, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { closeSync, constants as fsConstants, existsSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, unlinkSync, writeFileSync, type BigIntStats } from 'node:fs';
@@ -7,10 +8,10 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { DatabaseSync } from 'node:sqlite';
 import { resolveDesktopKeychainService } from './secretServiceIdentity.js';
 import { assertTestDataRootIsolation } from './testDataRootIsolation.js';
-import { canonicalizeZeusDataRootPath } from './zeusDataRootPath.js';
+import { canonicalizeAstraDataRootPath } from './astraDataRootPath.js';
 
-export const zeusDataRootIdentityFileName = '.zeus-root-identity.json';
-export const zeusDataRootIdentitySchemaGeneration = 1;
+export { astraDataRootIdentityFileName, astraDataRootIdentityPath } from '@astra/local-server/astra-data-layout';
+export const astraDataRootIdentitySchemaGeneration = 1;
 
 const markerFormat = 'zeus-data-root-identity';
 const markerFormatVersion = 1;
@@ -23,23 +24,23 @@ const dataRootPreparationTimeoutMs = 15_000;
 const dataRootPreparationWaitBuffer = new Int32Array(new SharedArrayBuffer(4));
 const executionHostMetadataNames = new Set(['host.lock', 'rendezvous.json', 'startup.json', 'owner-lease.sqlite']);
 
-export type ZeusDataRootProfile = 'production' | 'test' | 'development';
-export type ZeusDataRootBundleIdentityKind = 'code_sign_bundle_id' | 'authenticode_application_id' | 'development_distribution_label';
+export type AstraDataRootProfile = 'production' | 'test' | 'development';
+export type AstraDataRootBundleIdentityKind = 'code_sign_bundle_id' | 'authenticode_application_id' | 'development_distribution_label';
 
-interface ZeusDataRootIdentityPayload {
+interface AstraDataRootIdentityPayload {
   format: typeof markerFormat;
   formatVersion: typeof markerFormatVersion;
   rootId: string;
-  profile: ZeusDataRootProfile;
+  profile: AstraDataRootProfile;
   bundleId: string;
-  bundleIdentityKind: ZeusDataRootBundleIdentityKind;
-  schemaGeneration: typeof zeusDataRootIdentitySchemaGeneration;
+  bundleIdentityKind: AstraDataRootBundleIdentityKind;
+  schemaGeneration: typeof astraDataRootIdentitySchemaGeneration;
   canonicalRoot: string;
   keychainServiceIdentitySha256: string;
   claimedAt: string;
 }
 
-export interface ZeusDataRootIdentityMarker extends ZeusDataRootIdentityPayload {
+export interface AstraDataRootIdentityMarker extends AstraDataRootIdentityPayload {
   integritySha256: string;
 }
 
@@ -47,24 +48,24 @@ export interface ZeusDataRootIdentityMarker extends ZeusDataRootIdentityPayload 
  * Execution Host 元数据只携带完成 attach 判定所需的稳定身份；不携带 Keychain service 明文。
  * markerIntegritySha256 是误配置/损坏检测，不是抵抗同 UID 篡改的签名或信任根。
  */
-export interface ZeusDataRootHostIdentity {
+export interface AstraDataRootHostIdentity {
   rootId: string;
-  profile: ZeusDataRootProfile;
+  profile: AstraDataRootProfile;
   bundleId: string;
-  bundleIdentityKind: ZeusDataRootBundleIdentityKind;
-  schemaGeneration: typeof zeusDataRootIdentitySchemaGeneration;
+  bundleIdentityKind: AstraDataRootBundleIdentityKind;
+  schemaGeneration: typeof astraDataRootIdentitySchemaGeneration;
   canonicalRootSha256: string;
   markerIntegritySha256: string;
   keychainServiceIdentitySha256: string;
 }
 
-export interface ExpectedZeusDataRootIdentity {
-  profile: ZeusDataRootProfile;
+export interface ExpectedAstraDataRootIdentity {
+  profile: AstraDataRootProfile;
   bundleId: string;
   keychainService: string;
 }
 
-export interface PrepareZeusDataRootIdentityInput extends ExpectedZeusDataRootIdentity {
+export interface PrepareAstraDataRootIdentityInput extends ExpectedAstraDataRootIdentity {
   rootPath: string;
   /** 只允许 Main 在已持有数据根准备锁且确认无 writer 时传入。 */
   knownProductionAdoptionRoots?: readonly string[];
@@ -73,23 +74,23 @@ export interface PrepareZeusDataRootIdentityInput extends ExpectedZeusDataRootId
   writerAbsenceConfirmed?: boolean;
 }
 
-export type ZeusDataRootOfflineAdoptionProfile = Extract<ZeusDataRootProfile, 'production' | 'test'>;
+export type AstraDataRootOfflineAdoptionProfile = Extract<AstraDataRootProfile, 'production' | 'test'>;
 
-export interface ZeusDataRootOfflineAdoptionRequest {
-  /** 必须由操作者逐字提供；没有默认值，也不会回退到 ~/.zeus。 */
+export interface AstraDataRootOfflineAdoptionRequest {
+  /** 必须由操作者逐字提供；没有默认值，也不会回退到 ~/.astra。 */
   rootPath: string;
-  profile: ZeusDataRootOfflineAdoptionProfile;
+  profile: AstraDataRootOfflineAdoptionProfile;
   /** production/test 对应的精确 distribution/bundle label。 */
   distributionLabel: string;
 }
 
-export interface ZeusDataRootOfflineAdoptionPlan {
+export interface AstraDataRootOfflineAdoptionPlan {
   format: 'zeus-data-root-offline-adoption-plan';
   formatVersion: 1;
   canonicalRoot: string;
-  profile: ZeusDataRootOfflineAdoptionProfile;
+  profile: AstraDataRootOfflineAdoptionProfile;
   distributionLabel: string;
-  bundleIdentityKind: Exclude<ZeusDataRootBundleIdentityKind, 'development_distribution_label'>;
+  bundleIdentityKind: Exclude<AstraDataRootBundleIdentityKind, 'development_distribution_label'>;
   layoutKind: 'layered' | 'legacy-flat';
   markerPath: string;
   rootDevice: string;
@@ -104,7 +105,7 @@ export interface ZeusDataRootOfflineAdoptionPlan {
 
 interface NormalizedOfflineAdoptionRequest {
   root: string;
-  profile: ZeusDataRootOfflineAdoptionProfile;
+  profile: AstraDataRootOfflineAdoptionProfile;
   distributionLabel: string;
   expected: ReturnType<typeof normalizeExpectedIdentity>;
 }
@@ -118,31 +119,31 @@ interface OfflineAdoptionInspection {
   layoutKind: 'layered' | 'legacy-flat';
 }
 
-export function expectedBundleIdForDataRootProfile(profile: ZeusDataRootProfile): string {
+export function expectedBundleIdForDataRootProfile(profile: AstraDataRootProfile): string {
   if (profile === 'production') return 'dev.hypha.zeus';
   if (profile === 'test') return 'dev.hypha.zeus.test';
-  // 开发态通常运行于共享 Electron.app，没有 Zeus 独立 code-sign bundle ID。
+  // 开发态通常运行于共享 Electron.app，没有 Astra 独立 code-sign bundle ID。
   // 该值只是一项显式 distribution label，marker 的 bundleIdentityKind 会防止把它误述为签名身份。
   return 'dev.hypha.zeus.development';
 }
 
-export function bundleIdentityKindForDataRootProfile(profile: ZeusDataRootProfile): ZeusDataRootBundleIdentityKind {
+export function bundleIdentityKindForDataRootProfile(profile: AstraDataRootProfile): AstraDataRootBundleIdentityKind {
   return profile === 'development' ? 'development_distribution_label' : process.platform === 'win32' ? 'authenticode_application_id' : 'code_sign_bundle_id';
 }
 
 export function keychainServiceIdentitySha256(keychainService: string): string {
   const value = keychainService.trim();
-  if (!value || value.length > 255) throw dataRootIdentityError('ZEUS_DATA_ROOT_KEYCHAIN_IDENTITY_INVALID', 'Zeus Keychain service 身份为空或超出长度上限。');
+  if (!value || value.length > 255) throw dataRootIdentityError('ASTRA_DATA_ROOT_KEYCHAIN_IDENTITY_INVALID', 'Astra Keychain service 身份为空或超出长度上限。');
   return sha256(value);
 }
 
 /**
  * 在数据根准备锁内执行。空根可以认领；非空无标记根只有 Main 明确选择且无 writer 的正式/开发根可安全补标。
  */
-export function prepareZeusDataRootIdentity(input: PrepareZeusDataRootIdentityInput): ZeusDataRootIdentityMarker {
+export function prepareAstraDataRootIdentity(input: PrepareAstraDataRootIdentityInput): AstraDataRootIdentityMarker {
   const root = normalizeRoot(input.rootPath);
   const expected = normalizeExpectedIdentity(input);
-  if (existsSync(zeusDataRootIdentityPath(root))) return readAndVerifyZeusDataRootIdentity(root, expected);
+  if (existsSync(astraDataRootIdentityPath(root))) return readAndVerifyAstraDataRootIdentity(root, expected);
 
   const rootExists = existsSync(root);
   if (rootExists) assertCanonicalOwnedRoot(root);
@@ -156,11 +157,14 @@ export function prepareZeusDataRootIdentity(input: PrepareZeusDataRootIdentityIn
   if (existingEntries.length > 0 && !mayAdoptKnownRoot) {
     if (expected.profile === 'development') {
       throw dataRootIdentityError(
-        'ZEUS_DATA_ROOT_OFFLINE_ADOPTION_REQUIRED',
-        `开发数据目录 ${root} 已有文件，但缺少身份标记，无法确认归属。请保留原目录，将 ZEUS_USER_DATA_DIR 指向新的空目录后重新启动；已有数据需要单独确认迁移，当前离线认领工具不支持开发目录。首次指定外接屏请使用 ZEUS_TEST_DISPLAY_ID，无需提前写入窗口位置文件。仅点击重新启动不会解决此问题。`,
+        'ASTRA_DATA_ROOT_OFFLINE_ADOPTION_REQUIRED',
+        `开发数据目录 ${root} 已有文件，但缺少身份标记，无法确认归属。请保留原目录，将 ASTRA_USER_DATA_DIR 指向新的空目录后重新启动；已有数据需要单独确认迁移，当前离线认领工具不支持开发目录。首次指定外接屏请使用 ASTRA_TEST_DISPLAY_ID，无需提前写入窗口位置文件。仅点击重新启动不会解决此问题。`,
       );
     }
-    throw dataRootIdentityError('ZEUS_DATA_ROOT_OFFLINE_ADOPTION_REQUIRED', `Zeus 数据根 ${root} 非空但缺少持久身份标记。为避免 Test/正式资料互认，必须在所有 Zeus/Provider/Execution Host 退出后执行显式离线 adoption；启动链不会自动猜测。`);
+    throw dataRootIdentityError(
+      'ASTRA_DATA_ROOT_OFFLINE_ADOPTION_REQUIRED',
+      `Astra 数据根 ${root} 非空但缺少持久身份标记。为避免 Test/正式资料互认，必须在所有 Astra/Provider/Execution Host 退出后执行显式离线 adoption；启动链不会自动猜测。`,
+    );
   }
 
   if (!rootExists) createCanonicalPrivateRoot(root);
@@ -171,9 +175,9 @@ export function prepareZeusDataRootIdentity(input: PrepareZeusDataRootIdentityIn
  * 离线 adoption 的第一阶段：只检查操作者明确给出的根，不猜测任何默认路径。
  * 计划令牌绑定 canonical root、production/test 语义和当前目录 inventory；目录发生变化后必须重新计划。
  */
-export function planZeusDataRootOfflineAdoption(input: ZeusDataRootOfflineAdoptionRequest): ZeusDataRootOfflineAdoptionPlan {
+export function planAstraDataRootOfflineAdoption(input: AstraDataRootOfflineAdoptionRequest): AstraDataRootOfflineAdoptionPlan {
   const normalized = normalizeOfflineAdoptionRequest(input);
-  return withZeusDataRootPreparationLock(normalized.root, () => {
+  return withAstraDataRootPreparationLock(normalized.root, () => {
     const first = inspectOfflineAdoptionRoot(normalized.root);
     assertNoObservableDataRootUser(normalized.root);
     const second = inspectOfflineAdoptionRoot(normalized.root);
@@ -186,16 +190,16 @@ export function planZeusDataRootOfflineAdoption(input: ZeusDataRootOfflineAdopti
  * 离线 adoption 的第二阶段。确认令牌必须来自相同根、profile、distribution label 和未变化 inventory。
  * 成功时唯一写入目标根的内容是 0600、hard-link no-replace 发布的身份 marker。
  */
-export function adoptZeusDataRootOffline(input: ZeusDataRootOfflineAdoptionRequest & { confirmationToken: string }): ZeusDataRootIdentityMarker {
+export function adoptAstraDataRootOffline(input: AstraDataRootOfflineAdoptionRequest & { confirmationToken: string }): AstraDataRootIdentityMarker {
   const normalized = normalizeOfflineAdoptionRequest(input);
-  return withZeusDataRootPreparationLock(normalized.root, () => {
+  return withAstraDataRootPreparationLock(normalized.root, () => {
     const first = inspectOfflineAdoptionRoot(normalized.root);
     assertNoObservableDataRootUser(normalized.root);
     const second = inspectOfflineAdoptionRoot(normalized.root);
     assertStableOfflineInventory(first, second);
     const plan = createOfflineAdoptionPlan(normalized, second);
     if (input.confirmationToken !== plan.confirmationToken) {
-      throw dataRootIdentityError('ZEUS_DATA_ROOT_OFFLINE_CONFIRMATION_MISMATCH', '离线 adoption 确认令牌与当前 canonical root、profile、distribution label 或目录 inventory 不匹配；请重新执行 --plan。');
+      throw dataRootIdentityError('ASTRA_DATA_ROOT_OFFLINE_CONFIRMATION_MISMATCH', '离线 adoption 确认令牌与当前 canonical root、profile、distribution label 或目录 inventory 不匹配；请重新执行 --plan。');
     }
 
     // 缩短“确认 writer 缺席”到 marker 发布的窗口；这仍不是抵抗同 UID 恶意竞态的系统安全边界。
@@ -205,14 +209,14 @@ export function adoptZeusDataRootOffline(input: ZeusDataRootOfflineAdoptionReque
     const marker = publishNewMarker(normalized.root, normalized.expected);
     const rootAfterPublish = lstatSync(normalized.root, { bigint: true });
     if (rootAfterPublish.dev.toString() !== finalInspection.rootDevice || rootAfterPublish.ino.toString() !== finalInspection.rootInode || realpathSync(normalized.root) !== normalized.root) {
-      throw dataRootIdentityError('ZEUS_DATA_ROOT_OFFLINE_ROOT_IDENTITY_CHANGED', '身份 marker 发布期间数据根 device/inode/canonical path 发生变化，拒绝继续使用。');
+      throw dataRootIdentityError('ASTRA_DATA_ROOT_OFFLINE_ROOT_IDENTITY_CHANGED', '身份 marker 发布期间数据根 device/inode/canonical path 发生变化，拒绝继续使用。');
     }
     return marker;
   });
 }
 
 /** 与 Main 的启动/迁移使用同一 sibling SQLite lease；锁文件不位于数据根内。 */
-export function withZeusDataRootPreparationLock<T>(rootPath: string, operation: () => T): T {
+export function withAstraDataRootPreparationLock<T>(rootPath: string, operation: () => T): T {
   const root = normalizeRoot(rootPath);
   const release = acquireDataRootPreparationLock(root);
   try {
@@ -223,26 +227,26 @@ export function withZeusDataRootPreparationLock<T>(rootPath: string, operation: 
 }
 
 /** 供 Backup API 复制编排在全新 validationRoot 中发布 test 身份；不提供一般自定义根 adoption。 */
-export function publishProvisionedZeusDataRootIdentity(
-  input: ExpectedZeusDataRootIdentity & {
+export function publishProvisionedAstraDataRootIdentity(
+  input: ExpectedAstraDataRootIdentity & {
     rootPath: string;
     /** Backup/验证编排已经发布的精确相对路径；任何预置 profile/config/未知文件都会失败关闭。 */
     allowedExistingRelativePaths: readonly string[];
   },
-): ZeusDataRootIdentityMarker {
+): AstraDataRootIdentityMarker {
   const root = normalizeRoot(input.rootPath);
   assertCanonicalOwnedRoot(root);
-  if (existsSync(zeusDataRootIdentityPath(root))) {
-    throw dataRootIdentityError('ZEUS_DATA_ROOT_IDENTITY_EXISTS', `Zeus 数据根身份已经存在，拒绝覆盖：${root}`);
+  if (existsSync(astraDataRootIdentityPath(root))) {
+    throw dataRootIdentityError('ASTRA_DATA_ROOT_IDENTITY_EXISTS', `Astra 数据根身份已经存在，拒绝覆盖：${root}`);
   }
   assertExactProvisioningInventory(root, input.allowedExistingRelativePaths);
   return publishNewMarker(root, normalizeExpectedIdentity(input));
 }
 
-export function readAndVerifyZeusDataRootIdentity(rootPath: string, expected?: ExpectedZeusDataRootIdentity): ZeusDataRootIdentityMarker {
+export function readAndVerifyAstraDataRootIdentity(rootPath: string, expected?: ExpectedAstraDataRootIdentity): AstraDataRootIdentityMarker {
   const root = normalizeRoot(rootPath);
   assertCanonicalOwnedRoot(root);
-  const markerPath = zeusDataRootIdentityPath(root);
+  const markerPath = astraDataRootIdentityPath(root);
   if (process.platform === 'win32') return parseAndVerifyMarker(readPrivateFileSync(markerPath, maximumMarkerBytes), root, expected);
   const descriptor = openSync(markerPath, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW);
   try {
@@ -261,7 +265,7 @@ export function readAndVerifyZeusDataRootIdentity(rootPath: string, expected?: E
       before.mtimeNs !== after.mtimeNs ||
       before.ctimeNs !== after.ctimeNs
     ) {
-      throw dataRootIdentityError('ZEUS_DATA_ROOT_IDENTITY_CHANGED', 'Zeus 数据根身份标记在读取期间发生变化。');
+      throw dataRootIdentityError('ASTRA_DATA_ROOT_IDENTITY_CHANGED', 'Astra 数据根身份标记在读取期间发生变化。');
     }
     return parseAndVerifyMarker(serialized, root, expected);
   } finally {
@@ -270,22 +274,22 @@ export function readAndVerifyZeusDataRootIdentity(rootPath: string, expected?: E
 }
 
 /** 读取完成后共同核对 marker 字段、目录绑定和 profile 身份。 */
-function parseAndVerifyMarker(serialized: Buffer, root: string, expected?: ExpectedZeusDataRootIdentity): ZeusDataRootIdentityMarker {
+function parseAndVerifyMarker(serialized: Buffer, root: string, expected?: ExpectedAstraDataRootIdentity): AstraDataRootIdentityMarker {
   let value: unknown;
   try {
     value = JSON.parse(serialized.toString('utf8')) as unknown;
   } catch (error) {
-    throw dataRootIdentityError('ZEUS_DATA_ROOT_IDENTITY_INVALID', 'Zeus 数据根身份标记不是有效 JSON。', error);
+    throw dataRootIdentityError('ASTRA_DATA_ROOT_IDENTITY_INVALID', 'Astra 数据根身份标记不是有效 JSON。', error);
   }
   const marker = parseMarker(value);
   if (marker.canonicalRoot !== root) {
-    throw dataRootIdentityError('ZEUS_DATA_ROOT_IDENTITY_REUSED', `Zeus 数据根 rootId ${marker.rootId} 绑定 ${marker.canonicalRoot}，不能复用于 ${root}。`);
+    throw dataRootIdentityError('ASTRA_DATA_ROOT_IDENTITY_REUSED', `Astra 数据根 rootId ${marker.rootId} 绑定 ${marker.canonicalRoot}，不能复用于 ${root}。`);
   }
   if (expected) assertMarkerMatchesExpected(marker, normalizeExpectedIdentity(expected));
   return Object.freeze(marker);
 }
 
-export function zeusDataRootHostIdentity(marker: ZeusDataRootIdentityMarker): ZeusDataRootHostIdentity {
+export function astraDataRootHostIdentity(marker: AstraDataRootIdentityMarker): AstraDataRootHostIdentity {
   return Object.freeze({
     rootId: marker.rootId,
     profile: marker.profile,
@@ -298,16 +302,16 @@ export function zeusDataRootHostIdentity(marker: ZeusDataRootIdentityMarker): Ze
   });
 }
 
-export function verifyZeusDataRootHostIdentity(input: { rootPath: string; expected: ZeusDataRootHostIdentity; keychainService?: string }): ZeusDataRootIdentityMarker {
-  const marker = readAndVerifyZeusDataRootIdentity(input.rootPath);
-  const actual = zeusDataRootHostIdentity(marker);
-  if (!sameZeusDataRootHostIdentity(actual, input.expected) || (input.keychainService !== undefined && actual.keychainServiceIdentitySha256 !== keychainServiceIdentitySha256(input.keychainService))) {
-    throw dataRootIdentityError('ZEUS_DATA_ROOT_HOST_IDENTITY_MISMATCH', 'Zeus 数据根、distribution/profile 或 Keychain service 身份与 Execution Host 绑定不一致。');
+export function verifyAstraDataRootHostIdentity(input: { rootPath: string; expected: AstraDataRootHostIdentity; keychainService?: string }): AstraDataRootIdentityMarker {
+  const marker = readAndVerifyAstraDataRootIdentity(input.rootPath);
+  const actual = astraDataRootHostIdentity(marker);
+  if (!sameAstraDataRootHostIdentity(actual, input.expected) || (input.keychainService !== undefined && actual.keychainServiceIdentitySha256 !== keychainServiceIdentitySha256(input.keychainService))) {
+    throw dataRootIdentityError('ASTRA_DATA_ROOT_HOST_IDENTITY_MISMATCH', 'Astra 数据根、distribution/profile 或 Keychain service 身份与 Execution Host 绑定不一致。');
   }
   return marker;
 }
 
-export function sameZeusDataRootHostIdentity(left: ZeusDataRootHostIdentity | undefined, right: ZeusDataRootHostIdentity | undefined): boolean {
+export function sameAstraDataRootHostIdentity(left: AstraDataRootHostIdentity | undefined, right: AstraDataRootHostIdentity | undefined): boolean {
   if (!left || !right) return left === right;
   return (
     left.rootId === right.rootId &&
@@ -321,7 +325,7 @@ export function sameZeusDataRootHostIdentity(left: ZeusDataRootHostIdentity | un
   );
 }
 
-export function isZeusDataRootHostIdentity(value: unknown): value is ZeusDataRootHostIdentity {
+export function isAstraDataRootHostIdentity(value: unknown): value is AstraDataRootHostIdentity {
   if (!isRecord(value)) return false;
   return (
     typeof value.rootId === 'string' &&
@@ -330,7 +334,7 @@ export function isZeusDataRootHostIdentity(value: unknown): value is ZeusDataRoo
     typeof value.bundleId === 'string' &&
     value.bundleId === expectedBundleIdForDataRootProfile(value.profile) &&
     value.bundleIdentityKind === bundleIdentityKindForDataRootProfile(value.profile) &&
-    value.schemaGeneration === zeusDataRootIdentitySchemaGeneration &&
+    value.schemaGeneration === astraDataRootIdentitySchemaGeneration &&
     typeof value.canonicalRootSha256 === 'string' &&
     sha256Pattern.test(value.canonicalRootSha256) &&
     typeof value.markerIntegritySha256 === 'string' &&
@@ -340,18 +344,14 @@ export function isZeusDataRootHostIdentity(value: unknown): value is ZeusDataRoo
   );
 }
 
-export function zeusDataRootIdentityPath(rootPath: string): string {
-  return join(normalizeRoot(rootPath), zeusDataRootIdentityFileName);
-}
-
-function normalizeOfflineAdoptionRequest(input: ZeusDataRootOfflineAdoptionRequest): NormalizedOfflineAdoptionRequest {
+function normalizeOfflineAdoptionRequest(input: AstraDataRootOfflineAdoptionRequest): NormalizedOfflineAdoptionRequest {
   const root = normalizeRoot(input.rootPath);
   if (input.profile !== 'production' && input.profile !== 'test') {
-    throw dataRootIdentityError('ZEUS_DATA_ROOT_OFFLINE_PROFILE_INVALID', '离线 adoption 只接受显式 production 或 test profile；development 不在该迁移边界内。');
+    throw dataRootIdentityError('ASTRA_DATA_ROOT_OFFLINE_PROFILE_INVALID', '离线 adoption 只接受显式 production 或 test profile；development 不在该迁移边界内。');
   }
   const expectedDistributionLabel = expectedBundleIdForDataRootProfile(input.profile);
   if (input.distributionLabel !== expectedDistributionLabel) {
-    throw dataRootIdentityError('ZEUS_DATA_ROOT_OFFLINE_DISTRIBUTION_MISMATCH', `离线 adoption 的 distribution label 必须精确为 ${expectedDistributionLabel}，收到 ${input.distributionLabel || '<empty>'}。`);
+    throw dataRootIdentityError('ASTRA_DATA_ROOT_OFFLINE_DISTRIBUTION_MISMATCH', `离线 adoption 的 distribution label 必须精确为 ${expectedDistributionLabel}，收到 ${input.distributionLabel || '<empty>'}。`);
   }
   assertOfflineAdoptionProfilePathIsolation(root, input.profile);
   const expected = normalizeExpectedIdentity({
@@ -362,7 +362,7 @@ function normalizeOfflineAdoptionRequest(input: ZeusDataRootOfflineAdoptionReque
   return { root, profile: input.profile, distributionLabel: input.distributionLabel, expected };
 }
 
-function assertOfflineAdoptionProfilePathIsolation(root: string, profile: ZeusDataRootOfflineAdoptionProfile): void {
+function assertOfflineAdoptionProfilePathIsolation(root: string, profile: AstraDataRootOfflineAdoptionProfile): void {
   // 使用系统账号数据库中的 home，而不是可被 CLI 调用方改写的 HOME 环境变量。
   const homeDirectory = userInfo().homedir;
   const appDataDirectory = join(homeDirectory, 'Library', 'Application Support');
@@ -370,21 +370,21 @@ function assertOfflineAdoptionProfilePathIsolation(root: string, profile: ZeusDa
     assertTestDataRootIsolation({ requestedRoot: root, homeDirectory, appDataDirectory });
     return;
   }
-  const protectedNonProductionRoots = [join(homeDirectory, '.zeus-test'), join(homeDirectory, '.zeus-development')].map(canonicalizePotentialPathForComparison);
+  const protectedNonProductionRoots = ['.astra-test', '.astra-development', '.zeus-test', '.zeus-development'].map((name) => canonicalizePotentialPathForComparison(join(homeDirectory, name)));
   const conflicting = protectedNonProductionRoots.find((candidate) => pathsOverlap(root, candidate));
   if (conflicting) {
-    throw dataRootIdentityError('ZEUS_DATA_ROOT_OFFLINE_PROFILE_PATH_MISMATCH', `production adoption 不能认领 Test/development 路径或其父子目录：${conflicting}`);
+    throw dataRootIdentityError('ASTRA_DATA_ROOT_OFFLINE_PROFILE_PATH_MISMATCH', `production adoption 不能认领 Test/development 路径或其父子目录：${conflicting}`);
   }
 }
 
 function inspectOfflineAdoptionRoot(root: string): OfflineAdoptionInspection {
   assertCanonicalOwnedRoot(root);
-  if (pathEntryExistsNoFollow(zeusDataRootIdentityPath(root))) {
-    throw dataRootIdentityError('ZEUS_DATA_ROOT_IDENTITY_EXISTS', `Zeus 数据根身份已经存在，离线 adoption 拒绝覆盖：${root}`);
+  if (pathEntryExistsNoFollow(astraDataRootIdentityPath(root))) {
+    throw dataRootIdentityError('ASTRA_DATA_ROOT_IDENTITY_EXISTS', `Astra 数据根身份已经存在，离线 adoption 拒绝覆盖：${root}`);
   }
   const rootEntries = readdirSync(root);
   if (rootEntries.length === 0) {
-    throw dataRootIdentityError('ZEUS_DATA_ROOT_OFFLINE_ADOPTION_NOT_REQUIRED', '空数据根应由正常启动链认领，不得使用非空根离线 adoption。');
+    throw dataRootIdentityError('ASTRA_DATA_ROOT_OFFLINE_ADOPTION_NOT_REQUIRED', '空数据根应由正常启动链认领，不得使用非空根离线 adoption。');
   }
 
   const rootStats = lstatSync(root, { bigint: true });
@@ -396,7 +396,7 @@ function inspectOfflineAdoptionRoot(root: string): OfflineAdoptionInspection {
       const relativePath = prefix ? join(prefix, name) : name;
       const stats = lstatSync(path, { bigint: true });
       if (stats.isSymbolicLink()) {
-        throw dataRootIdentityError('ZEUS_DATA_ROOT_OFFLINE_SYMLINK_REJECTED', `离线 adoption 不允许数据根内存在符号链接：${relativePath}`);
+        throw dataRootIdentityError('ASTRA_DATA_ROOT_OFFLINE_SYMLINK_REJECTED', `离线 adoption 不允许数据根内存在符号链接：${relativePath}`);
       }
       assertNotOfflineAdoptionBlocker(relativePath);
       if (stats.isDirectory()) {
@@ -405,10 +405,10 @@ function inspectOfflineAdoptionRoot(root: string): OfflineAdoptionInspection {
         continue;
       }
       if (!stats.isFile()) {
-        throw dataRootIdentityError('ZEUS_DATA_ROOT_OFFLINE_SPECIAL_FILE_REJECTED', `离线 adoption 不允许数据根内存在非普通文件：${relativePath}`);
+        throw dataRootIdentityError('ASTRA_DATA_ROOT_OFFLINE_SPECIAL_FILE_REJECTED', `离线 adoption 不允许数据根内存在非普通文件：${relativePath}`);
       }
       if (stats.nlink !== 1n) {
-        throw dataRootIdentityError('ZEUS_DATA_ROOT_OFFLINE_HARDLINK_REJECTED', `离线 adoption 不允许业务文件通过硬链接复用其他数据根 inode：${relativePath}`);
+        throw dataRootIdentityError('ASTRA_DATA_ROOT_OFFLINE_HARDLINK_REJECTED', `离线 adoption 不允许业务文件通过硬链接复用其他数据根 inode：${relativePath}`);
       }
       inventory.push(offlineInventoryRecord(relativePath, stats));
       if (hasSqliteHeader(path)) sqliteDatabasePaths.push(path);
@@ -444,25 +444,25 @@ function offlineInventoryRecord(relativePath: string, stats: BigIntStats): strin
 }
 
 function classifyOfflineAdoptionLayout(root: string, sqliteDatabasePaths: readonly string[]): 'layered' | 'legacy-flat' {
-  const layeredDatabase = join(root, 'data', 'zeus.db');
-  const flatDatabase = join(root, 'zeus.db');
+  const layeredDatabase = join(root, 'data', 'astra.db');
+  const flatDatabase = join(root, 'astra.db');
   const hasLayeredDatabase = pathEntryExistsNoFollow(layeredDatabase);
   const hasFlatDatabase = pathEntryExistsNoFollow(flatDatabase);
   if (hasLayeredDatabase && hasFlatDatabase) {
-    throw dataRootIdentityError('ZEUS_DATA_ROOT_OFFLINE_LAYOUT_AMBIGUOUS', '离线 adoption 同时发现分层和平铺 zeus.db，不能判断业务权威布局。');
+    throw dataRootIdentityError('ASTRA_DATA_ROOT_OFFLINE_LAYOUT_AMBIGUOUS', '离线 adoption 同时发现分层和平铺 astra.db，不能判断业务权威布局。');
   }
   for (const database of [layeredDatabase, flatDatabase]) {
     if (pathEntryExistsNoFollow(database) && !sqliteDatabasePaths.includes(database)) {
-      throw dataRootIdentityError('ZEUS_DATA_ROOT_OFFLINE_DATABASE_INVALID', `Zeus 主数据库没有有效 SQLite 文件头，拒绝 adoption：${database}`);
+      throw dataRootIdentityError('ASTRA_DATA_ROOT_OFFLINE_DATABASE_INVALID', `Astra 主数据库没有有效 SQLite 文件头，拒绝 adoption：${database}`);
     }
   }
 
-  const hasLayeredEvidence = hasLayeredDatabase || pathEntryExistsNoFollow(join(root, 'data', 'zeus.config.json'));
-  const hasFlatEvidence = hasFlatDatabase || pathEntryExistsNoFollow(join(root, 'zeus.config.json'));
+  const hasLayeredEvidence = hasLayeredDatabase || pathEntryExistsNoFollow(join(root, 'data', 'astra.config.json'));
+  const hasFlatEvidence = hasFlatDatabase || pathEntryExistsNoFollow(join(root, 'astra.config.json'));
   if (hasLayeredEvidence === hasFlatEvidence) {
     throw dataRootIdentityError(
-      hasLayeredEvidence ? 'ZEUS_DATA_ROOT_OFFLINE_LAYOUT_AMBIGUOUS' : 'ZEUS_DATA_ROOT_OFFLINE_NOT_ZEUS_ROOT',
-      hasLayeredEvidence ? '离线 adoption 同时发现分层和平铺 Zeus 权威证据，拒绝猜测布局。' : '目录非空但没有分层或平铺 zeus.db/zeus.config.json 证据，拒绝把普通目录认领为 Zeus 数据根。',
+      hasLayeredEvidence ? 'ASTRA_DATA_ROOT_OFFLINE_LAYOUT_AMBIGUOUS' : 'ASTRA_DATA_ROOT_OFFLINE_NOT_ASTRA_ROOT',
+      hasLayeredEvidence ? '离线 adoption 同时发现分层和平铺 Astra 权威证据，拒绝猜测布局。' : '目录非空但没有分层或平铺 astra.db/astra.config.json 证据，拒绝把普通目录认领为 Astra 数据根。',
     );
   }
   return hasLayeredEvidence ? 'layered' : 'legacy-flat';
@@ -473,10 +473,10 @@ function assertNotOfflineAdoptionBlocker(relativePath: string): void {
   const name = pathParts.at(-1) ?? relativePath;
   if (pathParts.includes('execution-host') && name !== 'execution-host') {
     const evidenceKind = executionHostMetadataNames.has(name) ? name : '未知/临时 Host 条目';
-    throw dataRootIdentityError('ZEUS_DATA_ROOT_OFFLINE_HOST_METADATA_PRESENT', `离线 adoption 检测到 ${evidenceKind}，Execution Host 目录必须为空：${relativePath}`);
+    throw dataRootIdentityError('ASTRA_DATA_ROOT_OFFLINE_HOST_METADATA_PRESENT', `离线 adoption 检测到 ${evidenceKind}，Execution Host 目录必须为空：${relativePath}`);
   }
   if (/(?:-wal|-shm|-journal)$/u.test(name)) {
-    throw dataRootIdentityError('ZEUS_DATA_ROOT_OFFLINE_SQLITE_SIDECAR_PRESENT', `离线 adoption 检测到 SQLite WAL/SHM/journal，不能证明数据根静止：${relativePath}`);
+    throw dataRootIdentityError('ASTRA_DATA_ROOT_OFFLINE_SQLITE_SIDECAR_PRESENT', `离线 adoption 检测到 SQLite WAL/SHM/journal，不能证明数据根静止：${relativePath}`);
   }
 }
 
@@ -498,7 +498,7 @@ function assertNoObservableDataRootUser(root: string): void {
   }
   const lsofPath = ['/usr/sbin/lsof', '/usr/bin/lsof'].find((candidate) => existsSync(candidate));
   if (!lsofPath) {
-    throw dataRootIdentityError('ZEUS_DATA_ROOT_OFFLINE_WRITER_CHECK_UNAVAILABLE', '找不到系统 lsof，无法证明离线数据根没有可观察 writer，拒绝 adoption。');
+    throw dataRootIdentityError('ASTRA_DATA_ROOT_OFFLINE_WRITER_CHECK_UNAVAILABLE', '找不到系统 lsof，无法证明离线数据根没有可观察 writer，拒绝 adoption。');
   }
   const result = spawnSync(lsofPath, ['-n', '-P', '-F', 'pcfn', '+D', root], {
     encoding: 'utf8',
@@ -507,11 +507,11 @@ function assertNoObservableDataRootUser(root: string): void {
   });
   if (result.stdout.trim()) {
     const evidence = result.stdout.trim().split('\n').slice(0, 12).join(' ');
-    throw dataRootIdentityError('ZEUS_DATA_ROOT_OFFLINE_WRITER_OBSERVED', `离线 adoption 检测到仍在使用数据根的进程或句柄：${evidence}`);
+    throw dataRootIdentityError('ASTRA_DATA_ROOT_OFFLINE_WRITER_OBSERVED', `离线 adoption 检测到仍在使用数据根的进程或句柄：${evidence}`);
   }
   if (result.error || result.signal || (result.status !== 0 && result.status !== 1) || result.stderr.trim()) {
     const failureDetail = result.error?.message ?? (result.stderr.trim() || `lsof exit=${String(result.status)} signal=${String(result.signal)}`);
-    throw dataRootIdentityError('ZEUS_DATA_ROOT_OFFLINE_WRITER_CHECK_FAILED', `无法完整检查数据根的打开文件/目录句柄，拒绝 adoption：${failureDetail}`, result.error);
+    throw dataRootIdentityError('ASTRA_DATA_ROOT_OFFLINE_WRITER_CHECK_FAILED', `无法完整检查数据根的打开文件/目录句柄，拒绝 adoption：${failureDetail}`, result.error);
   }
 }
 
@@ -525,11 +525,11 @@ function assertStableOfflineInventory(left: OfflineAdoptionInspection, right: Of
     left.sqliteDatabasePaths.length !== right.sqliteDatabasePaths.length ||
     left.sqliteDatabasePaths.some((path, index) => path !== right.sqliteDatabasePaths[index])
   ) {
-    throw dataRootIdentityError('ZEUS_DATA_ROOT_OFFLINE_INVENTORY_CHANGED', '离线 adoption 检查期间目录 inventory 发生变化，可能仍有 writer；拒绝发布身份。');
+    throw dataRootIdentityError('ASTRA_DATA_ROOT_OFFLINE_INVENTORY_CHANGED', '离线 adoption 检查期间目录 inventory 发生变化，可能仍有 writer；拒绝发布身份。');
   }
 }
 
-function createOfflineAdoptionPlan(normalized: NormalizedOfflineAdoptionRequest, inspection: OfflineAdoptionInspection): ZeusDataRootOfflineAdoptionPlan {
+function createOfflineAdoptionPlan(normalized: NormalizedOfflineAdoptionRequest, inspection: OfflineAdoptionInspection): AstraDataRootOfflineAdoptionPlan {
   const tokenPayload = {
     version: offlineAdoptionConfirmationVersion,
     canonicalRoot: normalized.root,
@@ -549,9 +549,9 @@ function createOfflineAdoptionPlan(normalized: NormalizedOfflineAdoptionRequest,
     canonicalRoot: normalized.root,
     profile: normalized.profile,
     distributionLabel: normalized.distributionLabel,
-    bundleIdentityKind: bundleIdentityKindForDataRootProfile(normalized.profile) as Exclude<ZeusDataRootBundleIdentityKind, 'development_distribution_label'>,
+    bundleIdentityKind: bundleIdentityKindForDataRootProfile(normalized.profile) as Exclude<AstraDataRootBundleIdentityKind, 'development_distribution_label'>,
     layoutKind: inspection.layoutKind,
-    markerPath: zeusDataRootIdentityPath(normalized.root),
+    markerPath: astraDataRootIdentityPath(normalized.root),
     rootDevice: inspection.rootDevice,
     rootInode: inspection.rootInode,
     inventoryEntryCount: inspection.inventoryEntryCount,
@@ -564,7 +564,8 @@ function createOfflineAdoptionPlan(normalized: NormalizedOfflineAdoptionRequest,
 }
 
 function acquireDataRootPreparationLock(root: string): () => void {
-  const lockPath = join(dirname(root), `.${basename(root)}.zeus-data-preparation-lock.sqlite`);
+  const appName = usesLegacyAstraDataNames(root) ? 'zeus' : 'astra';
+  const lockPath = join(dirname(root), `.${basename(root)}.${appName}-data-preparation-lock.sqlite`);
   mkdirSync(dirname(lockPath), { recursive: true, mode: 0o700 });
   const deadline = Date.now() + dataRootPreparationTimeoutMs;
 
@@ -590,7 +591,7 @@ function acquireDataRootPreparationLock(root: string): () => void {
     }
   }
 
-  throw dataRootIdentityError('ZEUS_DATA_ROOT_PREPARATION_BUSY', `Zeus 数据根正在被另一个进程准备：${root}`);
+  throw dataRootIdentityError('ASTRA_DATA_ROOT_PREPARATION_BUSY', `Astra 数据根正在被另一个进程准备：${root}`);
 }
 
 function isSqliteBusy(error: unknown): boolean {
@@ -610,22 +611,22 @@ function pathEntryExistsNoFollow(path: string): boolean {
   }
 }
 
-function publishNewMarker(root: string, expected: ReturnType<typeof normalizeExpectedIdentity>): ZeusDataRootIdentityMarker {
+function publishNewMarker(root: string, expected: ReturnType<typeof normalizeExpectedIdentity>): AstraDataRootIdentityMarker {
   assertCanonicalOwnedRoot(root);
-  const payload: ZeusDataRootIdentityPayload = {
+  const payload: AstraDataRootIdentityPayload = {
     format: markerFormat,
     formatVersion: markerFormatVersion,
     rootId: randomUUID(),
     profile: expected.profile,
     bundleId: expected.bundleId,
     bundleIdentityKind: expected.bundleIdentityKind,
-    schemaGeneration: zeusDataRootIdentitySchemaGeneration,
+    schemaGeneration: astraDataRootIdentitySchemaGeneration,
     canonicalRoot: root,
     keychainServiceIdentitySha256: expected.keychainServiceIdentitySha256,
     claimedAt: new Date().toISOString(),
   };
-  const marker: ZeusDataRootIdentityMarker = { ...payload, integritySha256: markerIntegrity(payload) };
-  const target = zeusDataRootIdentityPath(root);
+  const marker: AstraDataRootIdentityMarker = { ...payload, integritySha256: markerIntegrity(payload) };
+  const target = astraDataRootIdentityPath(root);
   const temporary = join(root, `.${basename(target)}.${randomUUID()}.tmp`);
   let temporaryPresent = false;
   try {
@@ -640,7 +641,7 @@ function publishNewMarker(root: string, expected: ReturnType<typeof normalizeExp
     ensurePrivatePathSync(temporary, 'file');
     publishFileSync(temporary, target, { replace: false });
     temporaryPresent = false;
-    return readAndVerifyZeusDataRootIdentity(root, {
+    return readAndVerifyAstraDataRootIdentity(root, {
       profile: expected.profile,
       bundleId: expected.bundleId,
       keychainService: expected.keychainService,
@@ -654,18 +655,18 @@ function publishNewMarker(root: string, expected: ReturnType<typeof normalizeExp
       }
     }
     if (isNodeError(error, 'EEXIST')) {
-      throw dataRootIdentityError('ZEUS_DATA_ROOT_IDENTITY_EXISTS', `Zeus 数据根身份发布发生并发冲突，拒绝覆盖：${root}`, error);
+      throw dataRootIdentityError('ASTRA_DATA_ROOT_IDENTITY_EXISTS', `Astra 数据根身份发布发生并发冲突，拒绝覆盖：${root}`, error);
     }
     throw error;
   }
 }
 
-function parseMarker(value: unknown): ZeusDataRootIdentityMarker {
-  if (!isRecord(value)) throw dataRootIdentityError('ZEUS_DATA_ROOT_IDENTITY_INVALID', 'Zeus 数据根身份标记必须是对象。');
+function parseMarker(value: unknown): AstraDataRootIdentityMarker {
+  if (!isRecord(value)) throw dataRootIdentityError('ASTRA_DATA_ROOT_IDENTITY_INVALID', 'Astra 数据根身份标记必须是对象。');
   const keys = Object.keys(value).sort();
   const expectedKeys = ['bundleId', 'bundleIdentityKind', 'canonicalRoot', 'claimedAt', 'format', 'formatVersion', 'integritySha256', 'keychainServiceIdentitySha256', 'profile', 'rootId', 'schemaGeneration'].sort();
   if (keys.length !== expectedKeys.length || keys.some((key, index) => key !== expectedKeys[index])) {
-    throw dataRootIdentityError('ZEUS_DATA_ROOT_IDENTITY_INVALID', 'Zeus 数据根身份标记字段集合不符合当前 schema。');
+    throw dataRootIdentityError('ASTRA_DATA_ROOT_IDENTITY_INVALID', 'Astra 数据根身份标记字段集合不符合当前 schema。');
   }
   if (
     value.format !== markerFormat ||
@@ -676,7 +677,7 @@ function parseMarker(value: unknown): ZeusDataRootIdentityMarker {
     typeof value.bundleId !== 'string' ||
     value.bundleId !== expectedBundleIdForDataRootProfile(value.profile) ||
     value.bundleIdentityKind !== bundleIdentityKindForDataRootProfile(value.profile) ||
-    value.schemaGeneration !== zeusDataRootIdentitySchemaGeneration ||
+    value.schemaGeneration !== astraDataRootIdentitySchemaGeneration ||
     typeof value.canonicalRoot !== 'string' ||
     !isAbsolute(value.canonicalRoot) ||
     resolve(value.canonicalRoot) !== value.canonicalRoot ||
@@ -687,9 +688,9 @@ function parseMarker(value: unknown): ZeusDataRootIdentityMarker {
     typeof value.integritySha256 !== 'string' ||
     !sha256Pattern.test(value.integritySha256)
   ) {
-    throw dataRootIdentityError('ZEUS_DATA_ROOT_IDENTITY_INVALID', 'Zeus 数据根身份标记字段值不符合当前 schema。');
+    throw dataRootIdentityError('ASTRA_DATA_ROOT_IDENTITY_INVALID', 'Astra 数据根身份标记字段值不符合当前 schema。');
   }
-  const payload: ZeusDataRootIdentityPayload = {
+  const payload: AstraDataRootIdentityPayload = {
     format: value.format,
     formatVersion: value.formatVersion,
     rootId: value.rootId,
@@ -702,20 +703,20 @@ function parseMarker(value: unknown): ZeusDataRootIdentityMarker {
     claimedAt: value.claimedAt,
   };
   if (markerIntegrity(payload) !== value.integritySha256) {
-    throw dataRootIdentityError('ZEUS_DATA_ROOT_IDENTITY_INTEGRITY_MISMATCH', 'Zeus 数据根身份标记完整性摘要不匹配。');
+    throw dataRootIdentityError('ASTRA_DATA_ROOT_IDENTITY_INTEGRITY_MISMATCH', 'Astra 数据根身份标记完整性摘要不匹配。');
   }
   return { ...payload, integritySha256: value.integritySha256 };
 }
 
-function assertMarkerMatchesExpected(marker: ZeusDataRootIdentityMarker, expected: ReturnType<typeof normalizeExpectedIdentity>): void {
+function assertMarkerMatchesExpected(marker: AstraDataRootIdentityMarker, expected: ReturnType<typeof normalizeExpectedIdentity>): void {
   if (marker.profile !== expected.profile || marker.bundleId !== expected.bundleId || marker.keychainServiceIdentitySha256 !== expected.keychainServiceIdentitySha256) {
-    throw dataRootIdentityError('ZEUS_DATA_ROOT_PROFILE_MISMATCH', `Zeus 数据根 ${marker.canonicalRoot} 已绑定 ${marker.profile}/${marker.bundleId}，不能由 ${expected.profile}/${expected.bundleId} 使用。`);
+    throw dataRootIdentityError('ASTRA_DATA_ROOT_PROFILE_MISMATCH', `Astra 数据根 ${marker.canonicalRoot} 已绑定 ${marker.profile}/${marker.bundleId}，不能由 ${expected.profile}/${expected.bundleId} 使用。`);
   }
 }
 
-function normalizeExpectedIdentity(input: ExpectedZeusDataRootIdentity): ExpectedZeusDataRootIdentity & { bundleIdentityKind: ZeusDataRootBundleIdentityKind; keychainServiceIdentitySha256: string } {
+function normalizeExpectedIdentity(input: ExpectedAstraDataRootIdentity): ExpectedAstraDataRootIdentity & { bundleIdentityKind: AstraDataRootBundleIdentityKind; keychainServiceIdentitySha256: string } {
   if (!isDataRootProfile(input.profile) || input.bundleId !== expectedBundleIdForDataRootProfile(input.profile)) {
-    throw dataRootIdentityError('ZEUS_DATA_ROOT_PROFILE_INVALID', 'Zeus distribution/profile 与 bundle ID 组合无效。');
+    throw dataRootIdentityError('ASTRA_DATA_ROOT_PROFILE_INVALID', 'Astra distribution/profile 与 bundle ID 组合无效。');
   }
   return {
     profile: input.profile,
@@ -734,7 +735,7 @@ function assertExactProvisioningInventory(root: string, allowedExistingRelativeP
       const relativePath = prefix ? join(prefix, entry) : entry;
       const path = join(directory, entry);
       const stats = lstatSync(path);
-      if (stats.isSymbolicLink()) throw dataRootIdentityError('ZEUS_DATA_ROOT_PROVISIONING_INVENTORY_MISMATCH', `Zeus validationRoot 预置了符号链接，拒绝认领：${relativePath}`);
+      if (stats.isSymbolicLink()) throw dataRootIdentityError('ASTRA_DATA_ROOT_PROVISIONING_INVENTORY_MISMATCH', `Astra validationRoot 预置了符号链接，拒绝认领：${relativePath}`);
       actual.push(relativePath);
       if (stats.isDirectory()) visit(path, relativePath);
     }
@@ -742,34 +743,34 @@ function assertExactProvisioningInventory(root: string, allowedExistingRelativeP
   visit(root, '');
   actual.sort();
   if (actual.length !== allowed.length || actual.some((path, index) => path !== allowed[index])) {
-    throw dataRootIdentityError('ZEUS_DATA_ROOT_PROVISIONING_INVENTORY_MISMATCH', `Zeus validationRoot 不是编排声明的全新目录；expected=${allowed.join(',') || '<empty>'} actual=${actual.join(',') || '<empty>'}`);
+    throw dataRootIdentityError('ASTRA_DATA_ROOT_PROVISIONING_INVENTORY_MISMATCH', `Astra validationRoot 不是编排声明的全新目录；expected=${allowed.join(',') || '<empty>'} actual=${actual.join(',') || '<empty>'}`);
   }
 }
 
 function normalizeProvisioningRelativePath(root: string, path: string): string {
-  if (!path || isAbsolute(path)) throw dataRootIdentityError('ZEUS_DATA_ROOT_PROVISIONING_INVENTORY_MISMATCH', 'Zeus validationRoot inventory 必须使用非空相对路径。');
+  if (!path || isAbsolute(path)) throw dataRootIdentityError('ASTRA_DATA_ROOT_PROVISIONING_INVENTORY_MISMATCH', 'Astra validationRoot inventory 必须使用非空相对路径。');
   const normalized = relative(root, resolve(root, path));
   if (!normalized || normalized.startsWith('..') || isAbsolute(normalized)) {
-    throw dataRootIdentityError('ZEUS_DATA_ROOT_PROVISIONING_INVENTORY_MISMATCH', `Zeus validationRoot inventory 路径逃逸：${path}`);
+    throw dataRootIdentityError('ASTRA_DATA_ROOT_PROVISIONING_INVENTORY_MISMATCH', `Astra validationRoot inventory 路径逃逸：${path}`);
   }
   return normalized;
 }
 
 function assertPrivateMarkerStats(stats: BigIntStats): void {
-  if (!stats.isFile() || stats.isSymbolicLink()) throw dataRootIdentityError('ZEUS_DATA_ROOT_IDENTITY_UNSAFE', 'Zeus 数据根身份标记必须是普通文件且不能是符号链接。');
-  if (Number(stats.mode & 0o777n) !== 0o600) throw dataRootIdentityError('ZEUS_DATA_ROOT_IDENTITY_UNSAFE', 'Zeus 数据根身份标记权限必须精确为 0600。');
-  if (stats.nlink !== 1n) throw dataRootIdentityError('ZEUS_DATA_ROOT_IDENTITY_REUSED', 'Zeus 数据根身份标记不能使用硬链接复用。');
-  if (typeof process.getuid === 'function' && stats.uid !== BigInt(process.getuid())) throw dataRootIdentityError('ZEUS_DATA_ROOT_IDENTITY_UNSAFE', 'Zeus 数据根身份标记不属于当前用户。');
-  if (stats.size <= 0n || stats.size > BigInt(maximumMarkerBytes)) throw dataRootIdentityError('ZEUS_DATA_ROOT_IDENTITY_INVALID', 'Zeus 数据根身份标记超出有界读取范围。');
+  if (!stats.isFile() || stats.isSymbolicLink()) throw dataRootIdentityError('ASTRA_DATA_ROOT_IDENTITY_UNSAFE', 'Astra 数据根身份标记必须是普通文件且不能是符号链接。');
+  if (Number(stats.mode & 0o777n) !== 0o600) throw dataRootIdentityError('ASTRA_DATA_ROOT_IDENTITY_UNSAFE', 'Astra 数据根身份标记权限必须精确为 0600。');
+  if (stats.nlink !== 1n) throw dataRootIdentityError('ASTRA_DATA_ROOT_IDENTITY_REUSED', 'Astra 数据根身份标记不能使用硬链接复用。');
+  if (typeof process.getuid === 'function' && stats.uid !== BigInt(process.getuid())) throw dataRootIdentityError('ASTRA_DATA_ROOT_IDENTITY_UNSAFE', 'Astra 数据根身份标记不属于当前用户。');
+  if (stats.size <= 0n || stats.size > BigInt(maximumMarkerBytes)) throw dataRootIdentityError('ASTRA_DATA_ROOT_IDENTITY_INVALID', 'Astra 数据根身份标记超出有界读取范围。');
 }
 
 /** 数据根只校验目录归属与真实路径；私有权限由敏感文件和专用子目录各自保证。 */
 function assertCanonicalOwnedRoot(root: string): void {
   if (process.platform === 'win32') assertOwnedPathSync(root, 'directory');
   const stats = lstatSync(root);
-  if (!stats.isDirectory() || stats.isSymbolicLink()) throw dataRootIdentityError('ZEUS_DATA_ROOT_PATH_UNSAFE', `Zeus 数据根必须是普通目录且不能是符号链接：${root}`);
-  if (typeof process.getuid === 'function' && stats.uid !== process.getuid()) throw dataRootIdentityError('ZEUS_DATA_ROOT_PATH_UNSAFE', `Zeus 数据根不属于当前用户：${root}`);
-  if (realpathSync(root) !== root) throw dataRootIdentityError('ZEUS_DATA_ROOT_PATH_DRIFT', `Zeus 数据根包含符号链接或规范路径漂移：${root}`);
+  if (!stats.isDirectory() || stats.isSymbolicLink()) throw dataRootIdentityError('ASTRA_DATA_ROOT_PATH_UNSAFE', `Astra 数据根必须是普通目录且不能是符号链接：${root}`);
+  if (typeof process.getuid === 'function' && stats.uid !== process.getuid()) throw dataRootIdentityError('ASTRA_DATA_ROOT_PATH_UNSAFE', `Astra 数据根不属于当前用户：${root}`);
+  if (realpathSync(root) !== root) throw dataRootIdentityError('ASTRA_DATA_ROOT_PATH_DRIFT', `Astra 数据根包含符号链接或规范路径漂移：${root}`);
 }
 
 function createCanonicalPrivateRoot(root: string): void {
@@ -779,13 +780,13 @@ function createCanonicalPrivateRoot(root: string): void {
     if (parent === ancestor) break;
     ancestor = parent;
   }
-  if (realpathSync(ancestor) !== ancestor) throw dataRootIdentityError('ZEUS_DATA_ROOT_PATH_DRIFT', `Zeus 数据根父路径包含符号链接：${ancestor}`);
+  if (realpathSync(ancestor) !== ancestor) throw dataRootIdentityError('ASTRA_DATA_ROOT_PATH_DRIFT', `Astra 数据根父路径包含符号链接：${ancestor}`);
   mkdirSync(root, { recursive: true, mode: 0o700 });
   ensurePrivatePathSync(root, 'directory');
   assertCanonicalOwnedRoot(root);
 }
 
-function markerIntegrity(payload: ZeusDataRootIdentityPayload): string {
+function markerIntegrity(payload: AstraDataRootIdentityPayload): string {
   return sha256(JSON.stringify(payload));
 }
 
@@ -794,7 +795,7 @@ function sha256(value: string): string {
 }
 
 function normalizeRoot(rootPath: string): string {
-  return canonicalizeZeusDataRootPath(rootPath);
+  return canonicalizeAstraDataRootPath(rootPath);
 }
 
 function canonicalizePotentialPathForComparison(value: string): string {
@@ -820,7 +821,7 @@ function sameOrInside(candidate: string, root: string): boolean {
   return nested !== '' && nested !== '..' && !nested.startsWith(`..${sep}`) && !isAbsolute(nested);
 }
 
-function isDataRootProfile(value: unknown): value is ZeusDataRootProfile {
+function isDataRootProfile(value: unknown): value is AstraDataRootProfile {
   return value === 'production' || value === 'test' || value === 'development';
 }
 

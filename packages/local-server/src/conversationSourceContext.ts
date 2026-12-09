@@ -1,6 +1,6 @@
-import type { CodexDynamicToolSpec } from '@zeus/ai-runtime';
-import type { ConversationContextDraft } from '@zeus/shared';
-import type { ConversationProviderItemRepository, ConversationRepository, ConversationSnapshotV2Repository, ConversationSubmissionRepository } from '@zeus/storage';
+import type { CodexDynamicToolSpec } from '@astra/ai-runtime';
+import type { ConversationContextDraft } from '@astra/shared';
+import type { ConversationProviderItemRepository, ConversationRepository, ConversationSnapshotV2Repository, ConversationSubmissionRepository } from '@astra/storage';
 import type { BrowserAutomationToolCall, BrowserAutomationToolResult } from './browserAutomation.js';
 import { coordinatorError, isRecord, parseJsonRecord } from './codexNativeConversationPolicy.js';
 
@@ -30,13 +30,13 @@ export class ConversationSourceContextReader {
     /** 目录继承身份与引用身份必须指向同一个来源。 */
     const sourceIds = new Set([inheritedSourceId, ...draft.responseAnnotations.map((entry) => entry.anchor.sourceConversationId)].filter((id): id is string => Boolean(id)));
     if (!sourceIds.size) return context;
-    if (sourceIds.size !== 1) throw coordinatorError('ZEUS_CONVERSATION_SOURCE_MISMATCH', '同一次侧栏引用必须来自同一会话。');
+    if (sourceIds.size !== 1) throw coordinatorError('ASTRA_CONVERSATION_SOURCE_MISMATCH', '同一次侧栏引用必须来自同一会话。');
     /** 使用稳定产品身份，不借用当前 Provider 的 thread 身份。 */
     const sourceId = [...sourceIds][0]!;
-    if (sourceId === owner.id) throw coordinatorError('ZEUS_CONVERSATION_SOURCE_MISMATCH', '侧栏来源不能指向当前会话自身。');
+    if (sourceId === owner.id) throw coordinatorError('ASTRA_CONVERSATION_SOURCE_MISMATCH', '侧栏来源不能指向当前会话自身。');
     /** 已建立的侧栏关系不能在后续消息中换成其他会话。 */
     const previous = this.sourceMetadata(owner.id);
-    if (previous && previous.id !== sourceId) throw coordinatorError('ZEUS_CONVERSATION_SOURCE_MISMATCH', '当前侧栏已关联其他来源会话。');
+    if (previous && previous.id !== sourceId) throw coordinatorError('ASTRA_CONVERSATION_SOURCE_MISMATCH', '当前侧栏已关联其他来源会话。');
     /** 会话归属检查同时覆盖首发和后续引用。 */
     const source = this.requireSource(owner, sourceId);
     /** 每次提交冻结当时可读原文；后续来源变化不会重写已发送引用。 */
@@ -67,27 +67,27 @@ export class ConversationSourceContextReader {
     });
     /** 补充原文后仍遵守公开上下文的总字节上限。 */
     const enriched = { ...draft, sourceConversation: { id: source.id, title: source.title, references } };
-    if (Buffer.byteLength(JSON.stringify(enriched), 'utf8') > 1_000_000) throw coordinatorError('ZEUS_INVALID_CONVERSATION_CONTEXT', '来源原文与评论合计不能超过 1 MB。');
+    if (Buffer.byteLength(JSON.stringify(enriched), 'utf8') > 1_000_000) throw coordinatorError('ASTRA_INVALID_CONVERSATION_CONTEXT', '来源原文与评论合计不能超过 1 MB。');
     return enriched;
   }
 
   /** 模型只能读取当前侧栏已持久关联的来源，不能指定任意会话或文件路径。 */
   async invoke(input: BrowserAutomationToolCall): Promise<BrowserAutomationToolResult> {
-    if (input.tool !== 'read_source') throw coordinatorError('ZEUS_NATIVE_TOOL_UNSUPPORTED', '来源会话工具不存在。');
+    if (input.tool !== 'read_source') throw coordinatorError('ASTRA_NATIVE_TOOL_UNSUPPORTED', '来源会话工具不存在。');
     /** 公共工具参数在执行边界再次校验，不依赖模型遵守 schema。 */
     const args = input.arguments;
-    if (Object.keys(args).some((key) => !['scope', 'itemId', 'cursor', 'handle', 'offset'].includes(key))) throw coordinatorError('ZEUS_CONVERSATION_SOURCE_ARGUMENT_INVALID', '来源读取包含未知参数。');
+    if (Object.keys(args).some((key) => !['scope', 'itemId', 'cursor', 'handle', 'offset'].includes(key))) throw coordinatorError('ASTRA_CONVERSATION_SOURCE_ARGUMENT_INVALID', '来源读取包含未知参数。');
     for (const key of ['itemId', 'cursor', 'handle'] as const) {
-      if (args[key] !== undefined && (typeof args[key] !== 'string' || !args[key].trim() || args[key].length > 8192)) throw coordinatorError('ZEUS_CONVERSATION_SOURCE_ARGUMENT_INVALID', `${key} 必须是非空且有界的字符串。`);
+      if (args[key] !== undefined && (typeof args[key] !== 'string' || !args[key].trim() || args[key].length > 8192)) throw coordinatorError('ASTRA_CONVERSATION_SOURCE_ARGUMENT_INVALID', `${key} 必须是非空且有界的字符串。`);
     }
-    if (args.scope !== undefined && args.scope !== 'turn' && args.scope !== 'history') throw coordinatorError('ZEUS_CONVERSATION_SOURCE_ARGUMENT_INVALID', 'scope 必须为 turn 或 history。');
+    if (args.scope !== undefined && args.scope !== 'turn' && args.scope !== 'history') throw coordinatorError('ASTRA_CONVERSATION_SOURCE_ARGUMENT_INVALID', 'scope 必须为 turn 或 history。');
     if (args.offset !== undefined && (typeof args.offset !== 'number' || !Number.isSafeInteger(args.offset) || args.offset < 0 || !args.handle))
-      throw coordinatorError('ZEUS_CONVERSATION_SOURCE_ARGUMENT_INVALID', 'offset 必须与正文句柄一起使用，且为非负整数。');
+      throw coordinatorError('ASTRA_CONVERSATION_SOURCE_ARGUMENT_INVALID', 'offset 必须与正文句柄一起使用，且为非负整数。');
     /** 调用身份来自工具宿主，不接受模型参数覆盖。 */
     const owner = this.conversations.getRecordById(input.conversationId);
     /** 读取首次来源提交，可在重启或切换 Provider 后恢复关系。 */
     const metadata = this.sourceMetadata(input.conversationId);
-    if (!owner || !metadata) throw coordinatorError('ZEUS_CONVERSATION_SOURCE_UNAVAILABLE', '当前会话尚未保存可读取的来源；可从主会话重新引用一次以建立关系。');
+    if (!owner || !metadata) throw coordinatorError('ASTRA_CONVERSATION_SOURCE_UNAVAILABLE', '当前会话尚未保存可读取的来源；可从主会话重新引用一次以建立关系。');
     /** 每次读取都重新检查来源的实际归属，不能只依赖旧标题或文件路径。 */
     const source = this.requireSource(owner, metadata.id);
     /** 正文句柄由已有历史查询生成，并继续绑定来源会话身份。 */
@@ -110,7 +110,7 @@ export class ConversationSourceContextReader {
   private requireSource(owner: { projectId: string; taskId: string | null }, sourceId: string) {
     /** 只读取轻量记录，避免为了校验加载整段消息。 */
     const source = this.conversations.getRecordById(sourceId);
-    if (!source || source.projectId !== owner.projectId || source.taskId !== owner.taskId) throw coordinatorError('ZEUS_CONVERSATION_SOURCE_FORBIDDEN', '来源会话不属于当前项目或任务。');
+    if (!source || source.projectId !== owner.projectId || source.taskId !== owner.taskId) throw coordinatorError('ASTRA_CONVERSATION_SOURCE_FORBIDDEN', '来源会话不属于当前项目或任务。');
     return source;
   }
 
@@ -134,7 +134,7 @@ export class ConversationSourceContextReader {
     /** 默认引用没有位置时明确失败，不退回任意一轮历史。 */
     const id = itemId ?? metadata.references[0]?.itemId;
     /** 产品或原生回答身份都必须解析到来源会话内。 */
-    if (!id) throw coordinatorError('ZEUS_CONVERSATION_SOURCE_ITEM_NOT_FOUND', '来源回答已不可用。');
+    if (!id) throw coordinatorError('ASTRA_CONVERSATION_SOURCE_ITEM_NOT_FOUND', '来源回答已不可用。');
     return this.sourceAnswer(sourceId, id).turnId;
   }
 
@@ -142,7 +142,7 @@ export class ConversationSourceContextReader {
   private sourceAnswer(sourceId: string, itemId: string) {
     /** 查询绑定来源身份，不能凭原生条目 ID 跨会话读取。 */
     const item = this.providerItems.getByConversationItemId(sourceId, itemId);
-    if (!item || item.itemType.toLowerCase() !== 'agentmessage' || !item.textContent.trim()) throw coordinatorError('ZEUS_CONVERSATION_SOURCE_ITEM_NOT_FOUND', '来源回答已不可用，无法定位本次引用。');
+    if (!item || item.itemType.toLowerCase() !== 'agentmessage' || !item.textContent.trim()) throw coordinatorError('ASTRA_CONVERSATION_SOURCE_ITEM_NOT_FOUND', '来源回答已不可用，无法定位本次引用。');
     return item;
   }
 }

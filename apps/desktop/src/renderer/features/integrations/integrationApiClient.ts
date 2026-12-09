@@ -1,4 +1,4 @@
-import type { SaveZentaoInstanceRequest, ZentaoInstanceRecord, ZentaoInstanceVerifyResult, ZentaoRemoteKind, ZentaoTaskSyncRequest, ZentaoTaskEffortRequest, ZentaoTaskEffortsResult } from '@zeus/shared';
+import type { SaveZentaoInstanceRequest, ZentaoInstanceRecord, ZentaoInstanceVerifyResult, ZentaoRemoteKind, ZentaoTaskSyncRequest, ZentaoTaskEffortRequest, ZentaoTaskEffortsResult } from '@astra/shared';
 import type {
   ModelCapabilityProbeSummary,
   ModelReasoningAuditResult,
@@ -16,12 +16,12 @@ import type {
   ZentaoRemoteProjectSummary,
   ZentaoTaskSyncResult,
 } from './integrationContracts.js';
-import { jsonRequest, ZeusApiError, type LocalApiTransport } from '../../transport/localApiTransport.js';
+import { jsonRequest, AstraApiError, type LocalApiTransport } from '../../transport/localApiTransport.js';
 import { buildIntegrationCommandRequest, integrationClientCommandTypes } from './integrationCommandClient.js';
 import { codexCapabilitiesChangedEvent, notifyModelProviderAppearanceChanged } from './modelCatalogEvents.js';
 
 /** 禅道配置或认证结果变化后，工作区重新读取同一服务端状态。 */
-export const zentaoInstancesChangedEvent = 'zeus-zentao-instances-changed';
+export const zentaoInstancesChangedEvent = 'astra-zentao-instances-changed';
 
 export interface IntegrationApiClient {
   /** 自动识别整份价格页面，返回只读结果。 */
@@ -81,7 +81,7 @@ export function createIntegrationApiClient(transport: LocalApiTransport): Integr
   async function retainedCommand(key: string | null, value: object, prepare: () => Promise<object>, path: string, method: 'POST' | 'PUT' | 'DELETE', waitForLateReceipt = false): Promise<unknown> {
     const signature = JSON.stringify(value);
     const previous = key ? pendingIntegrationWrites.get(key) : undefined;
-    if (previous && previous.signature !== signature) throw new ZeusApiError({ status: 409, error: 'ZEUS_INTEGRATION_COMMAND_OUTCOME_UNKNOWN', recoveryRequired: true, message: '前次操作结果尚未确认，请先核对状态，勿重复提交。' });
+    if (previous && previous.signature !== signature) throw new AstraApiError({ status: 409, error: 'ASTRA_INTEGRATION_COMMAND_OUTCOME_UNKNOWN', recoveryRequired: true, message: '前次操作结果尚未确认，请先核对状态，勿重复提交。' });
     const pending = previous ?? { signature, body: prepare() };
     if (key) pendingIntegrationWrites.set(key, pending);
     let sent = false;
@@ -92,7 +92,7 @@ export function createIntegrationApiClient(transport: LocalApiTransport): Integr
       if (key && pendingIntegrationWrites.get(key) === pending) pendingIntegrationWrites.delete(key);
       return result;
     } catch (error) {
-      if (key && pendingIntegrationWrites.get(key) === pending && (!sent || (error instanceof ZeusApiError && error.status < 500 && !error.recoveryRequired && error.error !== 'ZEUS_INTEGRATION_COMMAND_OUTCOME_UNKNOWN')))
+      if (key && pendingIntegrationWrites.get(key) === pending && (!sent || (error instanceof AstraApiError && error.status < 500 && !error.recoveryRequired && error.error !== 'ASTRA_INTEGRATION_COMMAND_OUTCOME_UNKNOWN')))
         pendingIntegrationWrites.delete(key);
       throw error;
     }

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { ZeusDatabasePort } from './databasePort.js';
+import type { AstraDatabasePort } from './databasePort.js';
 import { randomId } from './randomId.js';
 import { TaskWorkStoreError, TaskWorkDeliverableRepository } from './taskWorkStore.js';
 import type { TaskWorkDeploymentReceipt } from './taskWorkDeploymentStore.js';
@@ -41,7 +41,7 @@ export interface TaskWorkDeliverableBundle {
 }
 
 /** 新增审查账本，不修改历史正文及其内容摘要。 */
-export function migrateTaskWorkReviewSchema(db: ZeusDatabasePort): void {
+export function migrateTaskWorkReviewSchema(db: AstraDatabasePort): void {
   /** 阶段规划与成果审查分别记录迁移完成。 */
   const migrationId = '20260910_task_work_review';
   if (db.get('SELECT migration_id FROM schema_migrations WHERE migration_id = ?', [migrationId])) return;
@@ -64,7 +64,7 @@ export function migrateTaskWorkReviewSchema(db: ZeusDatabasePort): void {
 export class TaskWorkReviewRepository {
   /** 与工作交付物共享事务和时钟。 */
   constructor(
-    private readonly db: ZeusDatabasePort,
+    private readonly db: AstraDatabasePort,
     private readonly now: () => string = () => new Date().toISOString(),
   ) {}
   /** 按实际成果身份读取审查历史。 */
@@ -99,10 +99,10 @@ export class TaskWorkReviewRepository {
   add(deliverableId: string, contentSha256: string, input: { anchor: string; content: string; blocking: boolean }): TaskWorkReviewNote {
     /** 固定的源成果必须仍存在。 */
     const deliverable = new TaskWorkDeliverableRepository(this.db, this.now).getById(deliverableId);
-    if (!deliverable || deliverable.contentSha256 !== contentSha256) throw new TaskWorkStoreError('ZEUS_TASK_WORK_REVIEW_CONFLICT', '成果内容已改变，请重新读取。');
-    if (deliverable.status !== 'submitted') throw new TaskWorkStoreError('ZEUS_TASK_WORK_REVIEW_CLOSED', '这份成果已完成审查，请在当前待审成果中提出修改。');
+    if (!deliverable || deliverable.contentSha256 !== contentSha256) throw new TaskWorkStoreError('ASTRA_TASK_WORK_REVIEW_CONFLICT', '成果内容已改变，请重新读取。');
+    if (deliverable.status !== 'submitted') throw new TaskWorkStoreError('ASTRA_TASK_WORK_REVIEW_CLOSED', '这份成果已完成审查，请在当前待审成果中提出修改。');
     if (typeof input.blocking !== 'boolean' || typeof input.content !== 'string' || !input.content.trim() || input.content.length > 8000 || typeof input.anchor !== 'string' || input.anchor.length > 1000)
-      throw new TaskWorkStoreError('ZEUS_TASK_WORK_REVIEW_INVALID', '请填写有效的审查意见。', 400);
+      throw new TaskWorkStoreError('ASTRA_TASK_WORK_REVIEW_INVALID', '请填写有效的审查意见。', 400);
     /** 每次被命令账本接纳的意见拥有独立身份。 */
     const id = `task_work_review_${randomId(16)}`;
     /** 同一操作的创建和更新时间一致。 */
@@ -123,8 +123,8 @@ export class TaskWorkReviewRepository {
   resolve(deliverableId: string, noteId: string, expectedRevision: number, resolved: boolean): TaskWorkReviewNote {
     /** 只允许处理同一成果的意见。 */
     const note = this.list(deliverableId).find((candidate) => candidate.id === noteId);
-    if (!note || note.revision !== expectedRevision) throw new TaskWorkStoreError('ZEUS_TASK_WORK_REVIEW_CONFLICT', '审查意见已被处理，请重新读取。');
-    if (new TaskWorkDeliverableRepository(this.db, this.now).getById(deliverableId)?.status !== 'submitted') throw new TaskWorkStoreError('ZEUS_TASK_WORK_REVIEW_CLOSED', '已验收成果的审查记录保持冻结。');
+    if (!note || note.revision !== expectedRevision) throw new TaskWorkStoreError('ASTRA_TASK_WORK_REVIEW_CONFLICT', '审查意见已被处理，请重新读取。');
+    if (new TaskWorkDeliverableRepository(this.db, this.now).getById(deliverableId)?.status !== 'submitted') throw new TaskWorkStoreError('ASTRA_TASK_WORK_REVIEW_CLOSED', '已验收成果的审查记录保持冻结。');
     this.db.execute('UPDATE task_work_review_notes SET status = ?, revision = revision + 1, updated_at = ? WHERE id = ? AND revision = ?', [resolved ? 'resolved' : 'open', this.now(), note.id, expectedRevision]);
     return this.list(deliverableId).find((candidate) => candidate.id === note.id)!;
   }

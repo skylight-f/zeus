@@ -1,5 +1,5 @@
-import type { AgentRuntimeEvent, ModelProtocolFamily } from '@zeus/ai-runtime';
-import type { ConversationExecutionRepository, ConversationProcessItemRecord, ConversationProcessKind, ConversationRuntimeSegmentRecord } from '@zeus/storage';
+import type { AgentRuntimeEvent, ModelProtocolFamily } from '@astra/ai-runtime';
+import type { ConversationExecutionRepository, ConversationProcessItemRecord, ConversationProcessKind, ConversationRuntimeSegmentRecord } from '@astra/storage';
 import type { CodexRolloutRequestUserInputEvidence } from './codexRolloutRequestUserInput.js';
 
 interface TurnIdentity {
@@ -8,7 +8,7 @@ interface TurnIdentity {
   segment: ConversationRuntimeSegmentRecord;
 }
 
-/** SDK 事件进入 Zeus 会话语义时携带冻结协议与展示阶段。 */
+/** SDK 事件进入 Astra 会话语义时携带冻结协议与展示阶段。 */
 interface PiTurnIdentity extends TurnIdentity {
   /** 本次执行快照冻结的线协议族。 */
   protocolFamily: ModelProtocolFamily | 'copilot_sdk' | 'antigravity_acp';

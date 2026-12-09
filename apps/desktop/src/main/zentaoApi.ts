@@ -1,6 +1,6 @@
 import { net } from 'electron';
 import { createHash } from 'node:crypto';
-import { zentaoInstanceApiBase, type ZentaoLinkKind } from '@zeus/shared';
+import { zentaoInstanceApiBase, type ZentaoLinkKind } from '@astra/shared';
 
 const ZENTAO_API_TIMEOUT_MS = 12_000;
 /** 导入与连续读取复用短时令牌；凭据指纹变化或认证失败后重新交换。 */
@@ -68,7 +68,7 @@ async function requestZentaoToken(endpoint: ZentaoRestEndpoint): Promise<string>
       headers: {
         Accept: 'application/json',
         'Content-Type': 'application/json',
-        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Zeus/1.0 Safari/537.36',
+        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Astra/1.0 Safari/537.36',
       },
       body: JSON.stringify({ account: endpoint.account, password: endpoint.password }),
     });
@@ -101,7 +101,7 @@ export async function fetchZentaoDetail(endpoint: ZentaoRestEndpoint, zentaoKind
       headers: {
         Accept: 'application/json',
         Token: token,
-        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Zeus/1.0 Safari/537.36',
+        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Astra/1.0 Safari/537.36',
       },
     });
     if (response.status === 401 || response.status === 403) throw new ZentaoApiError('auth_failed', '访问令牌无效或已过期。');
@@ -153,7 +153,7 @@ export async function downloadZentaoRestFile(endpoint: ZentaoRestEndpoint, fileI
       headers: {
         Accept: 'application/octet-stream,*/*;q=0.8',
         Token: token,
-        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Zeus/1.0 Safari/537.36',
+        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Astra/1.0 Safari/537.36',
       },
     });
     if (response.status === 401 || response.status === 403) throw new ZentaoApiError('auth_failed', '访问令牌无法下载附件。');

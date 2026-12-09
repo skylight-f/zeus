@@ -11,11 +11,11 @@
 .file-workspace-tabs {
   flex: 1 1 0;
 }
-.macos-ai-app .file-workspace-tab-list > .zeus-workspace-tab-shell {
+.macos-ai-app .file-workspace-tab-list > .astra-workspace-tab-shell {
   min-inline-size: 0;
   flex-shrink: 1;
 }
-.macos-ai-app .file-workspace-tab-list > .zeus-workspace-tab-shell:not([data-active]) {
+.macos-ai-app .file-workspace-tab-list > .astra-workspace-tab-shell:not([data-active]) {
   flex-shrink: 3;
 }
 .file-workspace-tab-picker {
@@ -27,10 +27,10 @@
   border-radius: 6px;
 }
 .file-workspace-tab-picker:hover {
-  background: var(--zeus-interaction-hover);
+  background: var(--astra-interaction-hover);
 }
 .file-workspace-tab-picker:focus-within {
-  outline: 2px solid var(--zeus-control-accent);
+  outline: 2px solid var(--astra-control-accent);
   outline-offset: -2px;
 }
 .file-workspace-tab-picker > svg {
@@ -50,26 +50,26 @@
 
 /* 文件操作沿用紧凑控件高度；文字与图标入口共用外框尺寸，宽度按内容保留。 */
 .session-source-actions > button,
-.macos-ai-app .session-source-actions > .zeus-button[data-zeus-primitive='button'][data-button-size] {
+.macos-ai-app .session-source-actions > .astra-button[data-astra-primitive='button'][data-button-size] {
   appearance: none;
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  border: 1px solid var(--session-line-soft, var(--zeus-control-border));
-  background: var(--session-canvas, var(--zeus-product-panel));
+  border: 1px solid var(--session-line-soft, var(--astra-control-border));
+  background: var(--session-canvas, var(--astra-product-panel));
   color: inherit;
   font: inherit;
   cursor: pointer;
   padding: 0 var(--file-action-padding, 12px);
   border-radius: 999px;
-  min-block-size: var(--zeus-control-height, 32px);
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--session-text, var(--zeus-control-text)) 3%, transparent);
+  min-block-size: var(--astra-control-height, 32px);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--session-text, var(--astra-control-text)) 3%, transparent);
   white-space: nowrap;
 }
 /* 仅旧图标按钮使用方形点击区，共用按钮保留图标与文字所需宽度。 */
-.session-source-actions > button:not([data-zeus-primitive='button']):has(> svg:only-child) {
+.session-source-actions > button:not([data-astra-primitive='button']):has(> svg:only-child) {
   inline-size: var(--file-action-icon-width, 40px);
   padding: 0;
 }
@@ -113,7 +113,7 @@
   min-inline-size: 0;
   align-items: center;
   gap: 8px;
-  color: var(--session-text-muted, var(--zeus-control-muted-text));
+  color: var(--session-text-muted, var(--astra-control-muted-text));
 }
 .session-source-breadcrumbs > span[data-abbreviate] {
   flex: 1 1 0;
@@ -121,7 +121,7 @@
   max-inline-size: max-content;
 }
 .session-source-breadcrumbs > span[aria-current='page'] {
-  color: var(--session-text, var(--zeus-control-text));
+  color: var(--session-text, var(--astra-control-text));
 }
 /* 原文保留在 DOM 中，仅当起始文本被压缩时显示省略号。 */
 .file-path-label {
@@ -153,11 +153,11 @@
   cursor: pointer;
 }
 .session-source-breadcrumbs .file-path-directory:hover {
-  color: var(--session-text, var(--zeus-control-text));
+  color: var(--session-text, var(--astra-control-text));
   text-decoration: underline;
 }
 .session-source-breadcrumbs .file-path-directory:focus-visible {
-  outline: 2px solid var(--zeus-control-accent);
+  outline: 2px solid var(--astra-control-accent);
   outline-offset: 2px;
 }
 .session-source-actions {
@@ -171,19 +171,19 @@
   flex: 0 0 auto;
 }
 .session-source-actions > button:hover {
-  background: var(--session-hover, var(--zeus-control-bg-hover));
+  background: var(--session-hover, var(--astra-control-bg-hover));
 }
 .session-source-actions > button[aria-pressed='true'] {
-  color: var(--zeus-control-accent);
-  background: color-mix(in srgb, var(--zeus-control-accent) 10%, transparent);
+  color: var(--astra-control-accent);
+  background: color-mix(in srgb, var(--astra-control-accent) 10%, transparent);
 }
 .session-source-actions > button:focus-visible,
 .session-source-breadcrumbs:focus-visible {
-  outline: 2px solid var(--zeus-control-accent);
+  outline: 2px solid var(--astra-control-accent);
   outline-offset: 2px;
 }
 .session-source-actions .session-open-with-trigger {
-  border: 1px solid var(--session-line, var(--zeus-control-border));
+  border: 1px solid var(--session-line, var(--astra-control-border));
   border-radius: 999px;
   padding: 7px 10px;
 }

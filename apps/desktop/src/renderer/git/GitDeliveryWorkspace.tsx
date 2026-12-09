@@ -1,5 +1,5 @@
 import { useDeliveryFileMenu } from './DeliveryFileMenu.js';
-import type { FilePreviewRequest, GitDeliveryInput, GitDeliverySettings } from '@zeus/shared';
+import type { FilePreviewRequest, GitDeliveryInput, GitDeliverySettings } from '@astra/shared';
 import { groupRepositoriesByBranch } from './repositoryBranchGroups.js';
 import { GitDeliveryCombinationContext, readGitDeliveryFollowUps, readGitDeliverySettings } from './gitDeliverySettings.js';
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type ComponentProps } from 'react';

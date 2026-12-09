@@ -18,7 +18,7 @@ internal static class WindowsGitAskpass
         catch
         {
             // 原生错误只显示非敏感说明，不把进程参数或系统凭据传到模型日志。
-            MessageBoxW(IntPtr.Zero, "无法完成系统认证。请检查系统凭据管理器和 SSH 密钥文件，然后重试。", "Zeus · SSH 认证", 0);
+            MessageBoxW(IntPtr.Zero, "无法完成系统认证。请检查系统凭据管理器和 SSH 密钥文件，然后重试。", "Astra · SSH 认证", 0);
             return 1;
         }
     }
@@ -27,7 +27,7 @@ internal static class WindowsGitAskpass
     private static int RunPrompt(string[] args)
     {
         if (args.Length != 1 || string.IsNullOrWhiteSpace(args[0]) || args[0].Length > 8192) return 1;
-        if (Environment.GetEnvironmentVariable("ZEUS_GIT_ASKPASS_STDIN") == "1")
+        if (Environment.GetEnvironmentVariable("ASTRA_GIT_ASKPASS_STDIN") == "1")
         {
             // 管道有界读取，重复请求只会遇到 EOF，不会再弹出密码框。
             char[] buffer = new char[MaximumSecretBytes + 1];
@@ -41,14 +41,14 @@ internal static class WindowsGitAskpass
         // 路径只从标准 SSH 提示中读取；未知提示保留当次输入能力。
         string prompt = args[0].Trim();
         string? key = PrivateKeyPath(prompt);
-        string? service = Environment.GetEnvironmentVariable("ZEUS_GIT_ASKPASS_SERVICE");
+        string? service = Environment.GetEnvironmentVariable("ASTRA_GIT_ASKPASS_SERVICE");
         // 凭据目标按产品身份和密钥路径隔离，不按可变的仓库名缓存。
         string? target = key is not null && !string.IsNullOrEmpty(service)
-            ? "Zeus.Git.SSH:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(service + "\0" + key.ToUpperInvariant())))
+            ? "Astra.Git.SSH:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(service + "\0" + key.ToUpperInvariant())))
             : null;
         if (target is null) return Prompt(prompt, null, null);
         // 命名锁只覆盖同一 Windows 用户和同一密钥；不包含口令。
-        using Mutex mutex = new(false, @"Local\ZeusGitAskpass-" + WindowsIdentity.GetCurrent().User!.Value + "-" + target["Zeus.Git.SSH:".Length..]);
+        using Mutex mutex = new(false, @"Local\AstraGitAskpass-" + WindowsIdentity.GetCurrent().User!.Value + "-" + target["Astra.Git.SSH:".Length..]);
         bool locked = false;
         try
         {
@@ -100,7 +100,7 @@ internal static class WindowsGitAskpass
         if (prompt.Contains("yes/no", StringComparison.OrdinalIgnoreCase))
         {
             // 服务器指纹仍独立确认且默认拒绝，记住口令不会扩大服务器信任。
-            int answer = MessageBoxW(IntPtr.Zero, prompt, "Zeus · 核对 Git 服务器指纹", 0x00000004 | 0x00000030 | 0x00000100);
+            int answer = MessageBoxW(IntPtr.Zero, prompt, "Astra · 核对 Git 服务器指纹", 0x00000004 | 0x00000030 | 0x00000100);
             if (answer != 6) return 1;
             Console.Write("yes");
             return 0;
@@ -111,34 +111,34 @@ internal static class WindowsGitAskpass
         {
             // 用户名继续显示为普通输入；密码使用系统遮蔽控件。
             bool usernameRequested = prompt.Contains("Username", StringComparison.OrdinalIgnoreCase);
-            CredentialUiInfo info = new() { Size = Marshal.SizeOf<CredentialUiInfo>(), Message = prompt, Caption = "Zeus · Git 凭据" };
+            CredentialUiInfo info = new() { Size = Marshal.SizeOf<CredentialUiInfo>(), Message = prompt, Caption = "Astra · Git 凭据" };
             StringBuilder username = new(513);
             StringBuilder password = new(513);
             if (!usernameRequested) username.Append("Git");
             // 系统窗口只返回勾选结果；本地密钥验证通过后才显式写入凭据管理器。
             uint flags = 0x00040000 | 0x00000080 | 0x00000002 | (target is null ? 0u : 0x00000040);
-            uint status = CredUIPromptForCredentialsW(ref info, key is null ? "Zeus Git" : "Zeus SSH · " + Path.GetFileName(key), IntPtr.Zero, 0, username, username.Capacity, password, password.Capacity, ref save, flags);
+            uint status = CredUIPromptForCredentialsW(ref info, key is null ? "Astra Git" : "Astra SSH · " + Path.GetFileName(key), IntPtr.Zero, 0, username, username.Capacity, password, password.Capacity, ref save, flags);
             if (status != 0) return 1;
             string secret = usernameRequested ? username.ToString() : password.ToString();
             username.Clear();
             password.Clear();
             if (!ValidSecret(secret))
             {
-                MessageBoxW(IntPtr.Zero, "输入过长或包含换行，请重新输入。", "Zeus · SSH 认证", 0);
+                MessageBoxW(IntPtr.Zero, "输入过长或包含换行，请重新输入。", "Astra · SSH 认证", 0);
                 continue;
             }
             if (save && target is not null && key is not null)
             {
                 if (!Accepts(secret, key))
                 {
-                    MessageBoxW(IntPtr.Zero, "口令未通过这把密钥的校验，未保存。请重新输入。", "Zeus · SSH 认证", 0);
+                    MessageBoxW(IntPtr.Zero, "口令未通过这把密钥的校验，未保存。请重新输入。", "Astra · SSH 认证", 0);
                     continue;
                 }
                 try { SaveSecret(target, secret, key); }
                 catch
                 {
                     // 保存失败必须告知用户；只有明确选择后才继续当前操作。
-                    if (MessageBoxW(IntPtr.Zero, "系统凭据管理器未能保存口令。是否仅用于本次操作？下次仍可能询问。", "Zeus · 口令未能保存", 0x00000004 | 0x00000100) != 6) return 1;
+                    if (MessageBoxW(IntPtr.Zero, "系统凭据管理器未能保存口令。是否仅用于本次操作？下次仍可能询问。", "Astra · 口令未能保存", 0x00000004 | 0x00000100) != 6) return 1;
                 }
             }
             Console.Write(secret);
@@ -166,8 +166,8 @@ internal static class WindowsGitAskpass
         start.ArgumentList.Add(key);
         start.Environment["SSH_ASKPASS"] = Environment.ProcessPath!;
         start.Environment["SSH_ASKPASS_REQUIRE"] = "force";
-        start.Environment["DISPLAY"] = "zeus";
-        start.Environment["ZEUS_GIT_ASKPASS_STDIN"] = "1";
+        start.Environment["DISPLAY"] = "astra";
+        start.Environment["ASTRA_GIT_ASKPASS_STDIN"] = "1";
         using Process process = Process.Start(start) ?? throw new InvalidOperationException();
         // 输出直接丢弃，公钥和错误正文不进入模型日志；同时排空两条管道防止阻塞。
         Task output = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null);
@@ -202,7 +202,7 @@ internal static class WindowsGitAskpass
         finally { CredFree(pointer); }
     }
 
-    /// <summary>让 Windows 凭据管理器负责持久保存，不写 Zeus 数据库或普通文件。</summary>
+    /// <summary>让 Windows 凭据管理器负责持久保存，不写 Astra 数据库或普通文件。</summary>
     private static void SaveSecret(string target, string secret, string key)
     {
         // Windows 通用凭据按当前用户加密保存，程序命令行不携带口令。
@@ -211,7 +211,7 @@ internal static class WindowsGitAskpass
         try
         {
             Marshal.Copy(bytes, 0, blob, bytes.Length);
-            Credential credential = new() { Type = 1, TargetName = target, Comment = "Zeus SSH · " + key, CredentialBlobSize = (uint)bytes.Length, CredentialBlob = blob, Persist = 2, UserName = "Git" };
+            Credential credential = new() { Type = 1, TargetName = target, Comment = "Astra SSH · " + key, CredentialBlobSize = (uint)bytes.Length, CredentialBlob = blob, Persist = 2, UserName = "Git" };
             if (!CredWriteW(ref credential, 0)) throw new Win32Exception();
         }
         finally

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { defaultTaskManagementStatusLabels, taskManagementStatusDefinitionsEquivalent, taskManagementStatusOrder, type TaskBoardFilterGroup, type TaskBoardViewSettings, type TaskManagementStatusConfig } from '@zeus/shared';
-import { migrateTaskBoardStatusPositions, SettingRepository, type ZeusDatabasePort } from '@zeus/storage';
+import { defaultTaskManagementStatusLabels, taskManagementStatusDefinitionsEquivalent, taskManagementStatusOrder, type TaskBoardFilterGroup, type TaskBoardViewSettings, type TaskManagementStatusConfig } from '@astra/shared';
+import { migrateTaskBoardStatusPositions, SettingRepository, type AstraDatabasePort } from '@astra/storage';
 import type { AppShellSettingsSnapshot } from './localServerSettingsNormalization.js';
 
 /** 原始项目配置及冻结来源保持不变，准确别名只用于解释已统一的状态。 */
@@ -104,7 +104,7 @@ function mapTaskStatusBoardSettings(source: TaskBoardViewSettings, replacements:
 /** 一次事务纠正可编辑引用；冻结规则、运行、事件和原迁移归档均保留原文。 */
 export function repairGeneratedTaskManagementStatuses(input: {
   /** 当前宿主的真实存储事务。 */
-  db: ZeusDatabasePort;
+  db: AstraDatabasePort;
   /** 生效的全局设置快照。 */
   appShellSettings: AppShellSettingsSnapshot;
   /** 本轮统一的更新时间。 */

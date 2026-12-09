@@ -82,7 +82,7 @@ export function ProjectToolsWorkspace(props: ProjectToolsWorkspaceProps) {
     }
     returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     // 项目工具接管焦点后，原生关闭网页快捷键不再指向被覆盖的会话网页。
-    window.zeus?.notifySessionContextActivity?.({ active: false, kind: 'none' });
+    window.astra?.notifySessionContextActivity?.({ active: false, kind: 'none' });
     panelRef.current?.focus({ preventScroll: true });
   }, [open]);
   useLayoutEffect(() => {
@@ -110,7 +110,7 @@ export function ProjectToolsWorkspace(props: ProjectToolsWorkspaceProps) {
           id="project-tool-panel"
           ref={panelRef}
           className="project-tools-panel"
-          data-zeus-primitive="overlay"
+          data-astra-primitive="overlay"
           role="region"
           aria-label={`${props.project?.name ?? ''} · Git`}
           hidden={!open}

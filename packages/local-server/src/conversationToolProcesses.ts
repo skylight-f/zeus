@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import { accessSync, constants, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { resolveCommandInvocation, type WindowsRuntimeSandboxPolicy, type AiRuntimeSessionManager } from '@zeus/ai-runtime';
-import { ensurePrivatePathSync } from '@zeus/storage/platform-security';
-import type { ConversationPermissionMode, ConversationRuntimeRepository, RuntimeSessionRepository, TerminalEventRepository } from '@zeus/storage';
+import { resolveCommandInvocation, type WindowsRuntimeSandboxPolicy, type AiRuntimeSessionManager } from '@astra/ai-runtime';
+import { ensurePrivatePathSync } from '@astra/storage/platform-security';
+import type { ConversationPermissionMode, ConversationRuntimeRepository, RuntimeSessionRepository, TerminalEventRepository } from '@astra/storage';
 import { canonicalToolPath, conversationSandboxProfile, restrictToolPermission, toolSandboxMode } from './conversationToolPolicy.js';
 
 /** 进程归属使用会话身份，生命周期和输出沿用宿主 Runtime。 */

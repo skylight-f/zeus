@@ -1,4 +1,4 @@
-import { type CommandEnvelope, type CommandScopeKind } from '@zeus/shared';
+import { type CommandEnvelope, type CommandScopeKind } from '@astra/shared';
 import { buildRendererCommandRequest, randomIdentity, type RendererCommandPayload } from '../../commandRequest.js';
 
 export const integrationClientCommandTypes = {
@@ -42,7 +42,7 @@ export async function buildIntegrationCommandRequest<TInput extends object>(inpu
     scopeId: input.scopeId(operationIdentity),
     operationIdentity,
     commandIdPrefix: 'command_integration_',
-    actorId: 'zeus-desktop-integrations',
+    actorId: 'astra-desktop-integrations',
     expectedRevision: null,
   });
 }

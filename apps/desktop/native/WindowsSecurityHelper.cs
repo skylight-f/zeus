@@ -72,7 +72,7 @@ internal static class WindowsSecurityHelper
         FileNotFoundException or DirectoryNotFoundException => "ENOENT",
         UnauthorizedAccessException => "EACCES",
         Win32Exception native => native.NativeErrorCode switch { 2 or 3 => "ENOENT", 80 or 183 => "EEXIST", 5 => "EACCES", 32 or 33 => "EBUSY", _ => $"WIN32_{native.NativeErrorCode}" },
-        _ => "ZEUS_WINDOWS_SECURITY_FAILED",
+        _ => "ASTRA_WINDOWS_SECURITY_FAILED",
     };
 
     /// <summary>有界读取单行请求，不接受尾随第二条命令。</summary>

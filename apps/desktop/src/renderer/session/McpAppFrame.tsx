@@ -42,7 +42,7 @@ export function McpAppFrame(props: { value: unknown; context: Record<string, unk
             id,
             result: {
               protocolVersion: '2025-06-18',
-              hostInfo: { name: 'zeus-plugin-host', version: '0.3.74' },
+              hostInfo: { name: 'astra-plugin-host', version: '0.3.74' },
               hostCapabilities: { openLinks: false, toolCalls: true, serverTools: true },
               context: { resourceUri: app.resourceUri, displayMode: 'inline' },
             },
@@ -70,7 +70,7 @@ export function McpAppFrame(props: { value: unknown; context: Record<string, unk
         return;
       }
       if (id !== null) {
-        frame.contentWindow?.postMessage({ jsonrpc: '2.0', id, error: { code: -32601, message: 'Zeus MCP App Host Bridge does not permit this method from the renderer.' } }, '*');
+        frame.contentWindow?.postMessage({ jsonrpc: '2.0', id, error: { code: -32601, message: 'Astra MCP App Host Bridge does not permit this method from the renderer.' } }, '*');
         setBridgeState('rejected');
       }
     };
@@ -87,8 +87,8 @@ export function McpAppFrame(props: { value: unknown; context: Record<string, unk
         <em data-state={bridgeState}>
           {bridgeState === 'ready'
             ? props.language === 'zh-CN'
-              ? '已连接 Zeus'
-              : 'Connected to Zeus'
+              ? '已连接 Astra'
+              : 'Connected to Astra'
             : bridgeState === 'rejected'
               ? props.language === 'zh-CN'
                 ? '已阻止未经授权的操作'

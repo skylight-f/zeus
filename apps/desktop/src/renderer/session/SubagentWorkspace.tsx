@@ -1,4 +1,4 @@
-import { conversationUsedResources } from '@zeus/shared';
+import { conversationUsedResources } from '@astra/shared';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeftIcon as ArrowLeft } from '@phosphor-icons/react/dist/csr/ArrowLeft';

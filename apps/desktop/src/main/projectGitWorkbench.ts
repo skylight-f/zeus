@@ -1,4 +1,4 @@
-import type { FilePreviewIntent, FilePreviewRequest } from '@zeus/shared';
+import type { FilePreviewIntent, FilePreviewRequest } from '@astra/shared';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { MainCommandHistoryCursor, MainCommandLedger, MainCommandOutcome } from './mainCommandLedger.js';
@@ -33,7 +33,7 @@ import {
   type ProjectGitRepositorySnapshot,
   type ProjectGitOperationPage,
   type ProjectGitOperationRecord,
-} from '@zeus/git-core';
+} from '@astra/git-core';
 
 export interface ProjectGitProjectIdentity {
   id: string;
@@ -131,7 +131,7 @@ export class ProjectGitWorkbenchService {
       ['ref', 'before'].some((key) => value[key] !== undefined && !validText(value[key])) ||
       (value.offset !== undefined && typeof value.offset !== 'number')
     )
-      throw projectGitError('ZEUS_GIT_LOG_REQUEST', 'Invalid Git Log request.');
+      throw projectGitError('ASTRA_GIT_LOG_REQUEST', 'Invalid Git Log request.');
     const resolved = await this.resolveRepository(projectId, repositoryId);
     return getProjectGitLogInfo(resolved.repository.localPath, value as unknown as ProjectGitLogRead);
   }
@@ -160,7 +160,7 @@ export class ProjectGitWorkbenchService {
 
   async loadCommit(projectId: string, repositoryId: string, commitHash: string): Promise<ProjectGitCommitDetail> {
     const resolved = await this.resolveRepository(projectId, repositoryId);
-    if (!commitHash.trim()) throw projectGitError('ZEUS_GIT_COMMIT_REQUIRED', '必须选择一个提交。');
+    if (!commitHash.trim()) throw projectGitError('ASTRA_GIT_COMMIT_REQUIRED', '必须选择一个提交。');
     return getProjectGitCommitDetail(resolved.repository.localPath, commitHash);
   }
 
@@ -173,7 +173,7 @@ export class ProjectGitWorkbenchService {
 
   async loadComparison(projectId: string, repositoryId: string, ref: string, mode: 'current' | 'working-tree' | 'staged' | 'unstaged', path?: string, summaryOnly = false): Promise<GitDiffSummary> {
     const resolved = await this.resolveRepository(projectId, repositoryId);
-    if (!ref.trim()) throw projectGitError('ZEUS_GIT_REF_REQUIRED', '必须选择一个比较分支。');
+    if (!ref.trim()) throw projectGitError('ASTRA_GIT_REF_REQUIRED', '必须选择一个比较分支。');
     return getProjectGitComparisonDiff(resolved.repository.localPath, ref, mode, path, summaryOnly);
   }
 
@@ -203,7 +203,7 @@ export class ProjectGitWorkbenchService {
     const resolved = await this.resolveRepository(projectId, repositoryId);
     const action = parseProjectGitAction(value);
     const repositoryPath = resolved.repository.localPath;
-    if (this.activeRepositories.has(repositoryPath)) throw projectGitError('ZEUS_GIT_BUSY', '该仓库已有 Git 操作正在执行，请等待完成。');
+    if (this.activeRepositories.has(repositoryPath)) throw projectGitError('ASTRA_GIT_BUSY', '该仓库已有 Git 操作正在执行，请等待完成。');
     this.activeRepositories.add(repositoryPath);
     try {
       // 锁竞争必须发生在耐久写标记之前；底层 Git 执行器复用同一锁的可重入所有权。
@@ -214,7 +214,7 @@ export class ProjectGitWorkbenchService {
         /** 只有 Git 明确保护性拒绝且 HEAD 与当前分支仍一致时，才返回可继续的 Checkout。 */
         const checkout = action.type === 'checkout' || action.type === 'checkout_revision' || (action.type === 'create_branch' && action.checkout !== false);
         const result = await executeProjectGitAction(repositoryPath, action, signal, undefined, onCommand).catch((error: unknown) => {
-          if (!checkout || signal?.aborted || !isRecord(error) || error.code !== 'ZEUS_GIT_CHECKOUT_BLOCKED') throw error;
+          if (!checkout || signal?.aborted || !isRecord(error) || error.code !== 'ASTRA_GIT_CHECKOUT_BLOCKED') throw error;
           return { error };
         });
         const snapshot = await getProjectGitRepositorySnapshot(repositoryPath);
@@ -250,15 +250,15 @@ export class ProjectGitWorkbenchService {
       const message = redactGitOutput(error instanceof Error ? error.message : String(error));
       const code = isRecord(error) && typeof error.code === 'string' ? error.code : '';
       const details = isRecord(error) && typeof error.details === 'string' ? error.details : undefined;
-      if (signal?.aborted) throw projectGitError('ZEUS_GIT_CANCELLED', `Git 操作已中止，请刷新核对仓库状态。已完成的写入不会自动撤销；推送结果需要核对远端。\n${message}`);
+      if (signal?.aborted) throw projectGitError('ASTRA_GIT_CANCELLED', `Git 操作已中止，请刷新核对仓库状态。已完成的写入不会自动撤销；推送结果需要核对远端。\n${message}`);
       if (/authentication failed|could not read Username|terminal prompts disabled|permission denied.*publickey/iu.test(message)) {
-        throw projectGitError('ZEUS_GIT_AUTH_REQUIRED', `Git 鉴权失败。请检查系统凭据管理器、SSH agent 和仓库访问权限后重试。\n${message}`);
+        throw projectGitError('ASTRA_GIT_AUTH_REQUIRED', `Git 鉴权失败。请检查系统凭据管理器、SSH agent 和仓库访问权限后重试。\n${message}`);
       }
-      if (/host key verification failed/iu.test(message)) throw projectGitError('ZEUS_GIT_HOST_UNVERIFIED', `SSH 主机验证失败，请核对服务器指纹和 known_hosts 后重试。\n${message}`);
-      if (/SIGKILL|ETIMEDOUT/iu.test(message)) throw projectGitError('ZEUS_GIT_TIMEOUT', 'Git 操作超过两分钟，已停止等待。请刷新仓库核对操作结果；推送结果也需要核对远端。');
+      if (/host key verification failed/iu.test(message)) throw projectGitError('ASTRA_GIT_HOST_UNVERIFIED', `SSH 主机验证失败，请核对服务器指纹和 known_hosts 后重试。\n${message}`);
+      if (/SIGKILL|ETIMEDOUT/iu.test(message)) throw projectGitError('ASTRA_GIT_TIMEOUT', 'Git 操作超过两分钟，已停止等待。请刷新仓库核对操作结果；推送结果也需要核对远端。');
       // Git Core 已经识别出的可处理原因不能再次降级成通用失败，否则界面会丢失具体提示。
-      if (code.startsWith('ZEUS_GIT_') && code !== 'ZEUS_GIT_COMMAND_FAILED') throw projectGitError(code, message, details);
-      throw projectGitError('ZEUS_GIT_ACTION_FAILED', message, details);
+      if (code.startsWith('ASTRA_GIT_') && code !== 'ASTRA_GIT_COMMAND_FAILED') throw projectGitError(code, message, details);
+      throw projectGitError('ASTRA_GIT_ACTION_FAILED', message, details);
     } finally {
       this.activeRepositories.delete(repositoryPath);
     }
@@ -266,10 +266,10 @@ export class ProjectGitWorkbenchService {
 
   private async requireProject(projectId: string): Promise<ProjectGitProjectIdentity> {
     const normalized = projectId.trim();
-    if (!normalized) throw projectGitError('ZEUS_PROJECT_ID_REQUIRED', '项目身份不能为空。');
+    if (!normalized) throw projectGitError('ASTRA_PROJECT_ID_REQUIRED', '项目身份不能为空。');
     const project = await this.loadProject(normalized);
     if (project.id !== normalized || !project.name.trim() || !project.localPath.trim()) {
-      throw projectGitError('ZEUS_PROJECT_NOT_FOUND', '项目不存在或项目目录不可用。');
+      throw projectGitError('ASTRA_PROJECT_NOT_FOUND', '项目不存在或项目目录不可用。');
     }
     return project;
   }
@@ -277,10 +277,10 @@ export class ProjectGitWorkbenchService {
   private async resolveRepository(projectId: string, repositoryId: string): Promise<ResolvedProjectGitRepository> {
     const project = await this.requireProject(projectId);
     const normalizedRepositoryId = repositoryId.trim();
-    if (!normalizedRepositoryId) throw projectGitError('ZEUS_GIT_REPOSITORY_REQUIRED', '必须选择一个项目仓库。');
+    if (!normalizedRepositoryId) throw projectGitError('ASTRA_GIT_REPOSITORY_REQUIRED', '必须选择一个项目仓库。');
     const repositories = await discoverGitRepositories(project.localPath);
     const repository = repositories.find((candidate) => projectGitRepositoryId(project.id, candidate.relativePath) === normalizedRepositoryId);
-    if (!repository) throw projectGitError('ZEUS_GIT_REPOSITORY_NOT_FOUND', '所选仓库已不属于当前项目，请刷新 Git 工作台。');
+    if (!repository) throw projectGitError('ASTRA_GIT_REPOSITORY_NOT_FOUND', '所选仓库已不属于当前项目，请刷新 Git 工作台。');
     return { id: normalizedRepositoryId, project, repository };
   }
 }
@@ -288,7 +288,7 @@ export class ProjectGitWorkbenchService {
 /** 游标只是只读翻页位置，长度、格式及所属项目均须在进入账本前核对。 */
 function parseOperationCursor(projectId: string, cursor: string | undefined): MainCommandHistoryCursor | undefined {
   if (cursor === undefined) return undefined;
-  if (!cursor || cursor.length > 2048 || !/^[A-Za-z0-9_-]+$/u.test(cursor)) throw projectGitError('ZEUS_GIT_HISTORY_CURSOR_INVALID', '操作记录分页位置无效，请刷新。');
+  if (!cursor || cursor.length > 2048 || !/^[A-Za-z0-9_-]+$/u.test(cursor)) throw projectGitError('ASTRA_GIT_HISTORY_CURSOR_INVALID', '操作记录分页位置无效，请刷新。');
   try {
     /** 不透明游标只包含项目、接纳时间和命令身份。 */
     const value: unknown = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
@@ -304,7 +304,7 @@ function parseOperationCursor(projectId: string, cursor: string | undefined): Ma
       throw new Error('invalid cursor');
     return { acceptedAt: value[1], commandId: value[2] };
   } catch {
-    throw projectGitError('ZEUS_GIT_HISTORY_CURSOR_INVALID', '操作记录分页位置无效或属于其他项目，请刷新。');
+    throw projectGitError('ASTRA_GIT_HISTORY_CURSOR_INVALID', '操作记录分页位置无效或属于其他项目，请刷新。');
   }
 }
 
@@ -316,7 +316,7 @@ function projectOperationRecord(projectId: string, repositoryId: string, reposit
   /** 完整历史结果必须与当前查询身份相符。 */
   const response = isRecord(value) ? value : null;
   if (response && ((response.projectId !== undefined && response.projectId !== projectId) || (response.repositoryId !== undefined && response.repositoryId !== repositoryId)))
-    throw projectGitError('ZEUS_GIT_HISTORY_IDENTITY_INVALID', '操作记录身份与当前仓库不符。');
+    throw projectGitError('ASTRA_GIT_HISTORY_IDENTITY_INVALID', '操作记录身份与当前仓库不符。');
   /** 部分旧记录没有结构化结果，只保留账本已知事实。 */
   const result = response && isRecord(response.result) ? response.result : null;
   /** 未保存动作名称时保留空值，由界面明确说明。 */
@@ -367,7 +367,7 @@ function projectOperationRecord(projectId: string, repositoryId: string, reposit
 /** 比较范围和过滤器由桌面入口校验，日期只接受日历选择值。 */
 function parseBranchComparisonQuery(value: unknown): ProjectGitBranchComparisonQuery {
   if (!isRecord(value) || !validText(value.branchRef) || !validText(value.headRef) || (!value.branch && !value.head)) {
-    throw projectGitError('ZEUS_GIT_COMPARE_INVALID', 'Select a branch and HEAD to compare.');
+    throw projectGitError('ASTRA_GIT_COMPARE_INVALID', 'Select a branch and HEAD to compare.');
   }
   return { branchRef: value.branchRef, headRef: value.headRef, branch: value.branch === undefined ? undefined : parseGitHistoryFilters(value.branch), head: value.head === undefined ? undefined : parseGitHistoryFilters(value.head) };
 }
@@ -384,7 +384,7 @@ function parseGitHistoryFilters(page: unknown): ProjectGitComparisonPageQuery {
     (page.sort !== undefined && page.sort !== 'date' && page.sort !== 'topo') ||
     ['since', 'until'].some((key) => page[key] !== undefined && (typeof page[key] !== 'string' || page[key].length > 35 || !Number.isFinite(Date.parse(page[key]))))
   ) {
-    throw projectGitError('ZEUS_GIT_COMPARE_FILTER_INVALID', 'Invalid Git Log filters.');
+    throw projectGitError('ASTRA_GIT_COMPARE_FILTER_INVALID', 'Invalid Git Log filters.');
   }
   return page as ProjectGitComparisonPageQuery;
 }
@@ -396,11 +396,11 @@ function validText(value: unknown): value is string {
 
 /** 解析桌面动作白名单，并保留用户确认的目标快照供共享 Git 层核验。 */
 function parseProjectGitAction(value: unknown): ProjectGitAction {
-  if (!isRecord(value) || typeof value.type !== 'string') throw projectGitError('ZEUS_GIT_ACTION_INVALID', '必须选择受支持的 Git 动作。');
+  if (!isRecord(value) || typeof value.type !== 'string') throw projectGitError('ASTRA_GIT_ACTION_INVALID', '必须选择受支持的 Git 动作。');
   const stringValue = (key: string): string | undefined => (typeof value[key] === 'string' ? value[key].trim() || undefined : undefined);
   const paths = (): string[] => {
     const candidate = value.paths;
-    if (!Array.isArray(candidate) || candidate.some((path) => typeof path !== 'string')) throw projectGitError('ZEUS_GIT_PATH_INVALID', 'Git 路径必须是字符串数组。');
+    if (!Array.isArray(candidate) || candidate.some((path) => typeof path !== 'string')) throw projectGitError('ASTRA_GIT_PATH_INVALID', 'Git 路径必须是字符串数组。');
     return candidate;
   };
   switch (value.type) {
@@ -423,7 +423,7 @@ function parseProjectGitAction(value: unknown): ProjectGitAction {
                 (entry.action === 'reword' && !validText(entry.message)),
             )))
       ) {
-        throw projectGitError('ZEUS_GIT_HISTORY_ACTION_INVALID', 'Invalid Git history action.');
+        throw projectGitError('ASTRA_GIT_HISTORY_ACTION_INVALID', 'Invalid Git history action.');
       }
       return value as unknown as ProjectGitHistoryAction;
     }
@@ -434,14 +434,14 @@ function parseProjectGitAction(value: unknown): ProjectGitAction {
     case 'delete_shelf':
       return { type: value.type, shelfRef: stringValue('shelfRef') ?? '', revision: stringValue('revision') ?? '' };
     case 'subtree':
-      if (value.operation !== 'add' && value.operation !== 'pull' && value.operation !== 'push') throw projectGitError('ZEUS_GIT_ACTION_INVALID', '不支持的子树操作。');
+      if (value.operation !== 'add' && value.operation !== 'pull' && value.operation !== 'push') throw projectGitError('ASTRA_GIT_ACTION_INVALID', '不支持的子树操作。');
       return { type: 'subtree', operation: value.operation, path: typeof value.path === 'string' ? value.path : '', remote: stringValue('remote') ?? '', branch: stringValue('branch') ?? '' };
     case 'submodule_update':
       return { type: 'submodule_update', path: typeof value.path === 'string' ? value.path : '' };
     case 'continue_integration':
     case 'skip_integration':
     case 'abort_integration':
-      if (value.kind !== 'merge' && value.kind !== 'rebase' && value.kind !== 'cherry-pick' && value.kind !== 'revert') throw projectGitError('ZEUS_GIT_ACTION_INVALID', 'Select a valid Git operation.');
+      if (value.kind !== 'merge' && value.kind !== 'rebase' && value.kind !== 'cherry-pick' && value.kind !== 'revert') throw projectGitError('ASTRA_GIT_ACTION_INVALID', 'Select a valid Git operation.');
       return { type: value.type, kind: value.kind };
     case 'fetch':
       return { type: 'fetch', remote: stringValue('remote') };
@@ -487,7 +487,7 @@ function parseProjectGitAction(value: unknown): ProjectGitAction {
         pushAllTags: value.pushAllTags === true,
       };
     case 'pull': {
-      if (value.strategy !== 'rebase' && value.strategy !== 'merge') throw projectGitError('ZEUS_GIT_PULL_STRATEGY_INVALID', '拉取策略必须是 merge 或 rebase。');
+      if (value.strategy !== 'rebase' && value.strategy !== 'merge') throw projectGitError('ASTRA_GIT_PULL_STRATEGY_INVALID', '拉取策略必须是 merge 或 rebase。');
       return {
         type: 'pull',
         remote: stringValue('remote'),
@@ -499,11 +499,11 @@ function parseProjectGitAction(value: unknown): ProjectGitAction {
       };
     }
     case 'update': {
-      if (value.strategy !== 'merge' && value.strategy !== 'rebase' && value.strategy !== 'reset') throw projectGitError('ZEUS_GIT_UPDATE_STRATEGY_INVALID', '更新策略必须是 merge、rebase 或 reset。');
+      if (value.strategy !== 'merge' && value.strategy !== 'rebase' && value.strategy !== 'reset') throw projectGitError('ASTRA_GIT_UPDATE_STRATEGY_INVALID', '更新策略必须是 merge、rebase 或 reset。');
       return { type: 'update', strategy: value.strategy, smart: value.smart === true };
     }
     case 'update_branch':
-      if (value.strategy !== 'merge' && value.strategy !== 'rebase') throw projectGitError('ZEUS_GIT_UPDATE_STRATEGY_INVALID', 'Select Merge or Rebase.');
+      if (value.strategy !== 'merge' && value.strategy !== 'rebase') throw projectGitError('ASTRA_GIT_UPDATE_STRATEGY_INVALID', 'Select Merge or Rebase.');
       return { type: 'update_branch', branchName: stringValue('branchName') ?? '', strategy: value.strategy };
     case 'checkout':
       return { type: 'checkout', branchName: stringValue('branchName') ?? '', smart: value.smart === true };
@@ -530,7 +530,7 @@ function parseProjectGitAction(value: unknown): ProjectGitAction {
     case 'drop_stash':
       return { type: 'drop_stash', stashRef: stringValue('stashRef') ?? '' };
     default:
-      throw projectGitError('ZEUS_GIT_ACTION_UNSUPPORTED', `不支持的项目 Git 动作：${value.type}`);
+      throw projectGitError('ASTRA_GIT_ACTION_UNSUPPORTED', `不支持的项目 Git 动作：${value.type}`);
   }
 }
 

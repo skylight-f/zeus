@@ -16,7 +16,7 @@ const systemWindows = new Map<string, { owner: BrowserWindow; window: BrowserWin
 /** 独立工作窗口与门户窗口使用同一外观更新入口。 */
 const styledWindows = new Set<BrowserWindow>();
 
-/** 首帧底色与窗口按钮对比度跟随 Zeus 当前的明暗主题。 */
+/** 首帧底色与窗口按钮对比度跟随 Astra 当前的明暗主题。 */
 function systemWindowPalette() {
   return nativeTheme.shouldUseDarkColors ? { backgroundColor: '#181818', symbolColor: '#f4f4f5' } : { backgroundColor: '#f7f8fa', symbolColor: '#27272a' };
 }
@@ -55,7 +55,7 @@ export function ownedSystemWindow(owner: BrowserWindow, name: string): BrowserWi
 export function systemWindowOpenHandler(owner: BrowserWindow): Parameters<Electron.WebContents['setWindowOpenHandler']>[0] {
   return (details) => {
     /** 随机名称区分同类窗口，类型限定尺寸记忆与可打开的界面。 */
-    const match = /^zeus-system:([a-z-]+):[0-9a-f-]{36}$/u.exec(details.frameName);
+    const match = /^astra-system:([a-z-]+):[0-9a-f-]{36}$/u.exec(details.frameName);
     /** 尺寸只来自主进程白名单。 */
     const kind = match?.[1] as keyof typeof windowSizes | undefined;
     if (details.url !== 'about:blank' || !kind || !Object.hasOwn(windowSizes, kind) || details.postBody || systemWindows.has(details.frameName)) return { action: 'deny' };
@@ -81,7 +81,7 @@ export function systemWindowOpenHandler(owner: BrowserWindow): Parameters<Electr
           parent: owner,
           modal: false,
           show: false,
-          title: 'Zeus',
+          title: 'Astra',
           ...systemWindowChrome(),
           resizable: true,
           minimizable: true,
@@ -109,7 +109,7 @@ export function systemWindowOpenHandler(owner: BrowserWindow): Parameters<Electr
         window.on('close', (event) => {
           if (closing || owner.isDestroyed()) return;
           event.preventDefault();
-          owner.webContents.send('zeus:system-window:close-request', details.frameName);
+          owner.webContents.send('astra:system-window:close-request', details.frameName);
         });
         /** 主窗口退出时不留下无业务状态的空白子窗口。 */
         const destroy = (): void => {
@@ -147,7 +147,7 @@ export function registerSystemWindowIpc(): void {
       if (process.platform !== 'darwin') window.setTitleBarOverlay({ symbolColor });
     }
   });
-  ipcMain.handle('zeus:system-window:update', (event, name: unknown, action: unknown) => {
+  ipcMain.handle('astra:system-window:update', (event, name: unknown, action: unknown) => {
     /** 页面不能通过猜测名称管理其他工作区窗口。 */
     const entry = typeof name === 'string' ? systemWindows.get(name) : undefined;
     if (!entry || entry.owner.webContents !== event.sender || event.senderFrame !== event.sender.mainFrame || entry.window.isDestroyed()) throw new Error('系统窗口归属已失效。');

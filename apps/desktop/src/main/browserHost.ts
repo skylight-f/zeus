@@ -23,27 +23,27 @@ import {
   WebContentsView,
 } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { publishFile } from '@zeus/storage/platform-security';
+import { publishFile } from '@astra/storage/platform-security';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, open, readFile, realpath, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
-import { defaultBrowserTranslationService, isFreeBrowserTranslationService, parseModelRef, serializeBrowserComments, validBrowserTranslationSegments } from '@zeus/shared';
-import { normalizeModelConnectionIcon } from '@zeus/ai-runtime';
+import { defaultBrowserTranslationService, isFreeBrowserTranslationService, parseModelRef, serializeBrowserComments, validBrowserTranslationSegments } from '@astra/shared';
+import { normalizeModelConnectionIcon } from '@astra/ai-runtime';
 import type { createBrowserTranslationClient } from './browserTranslationClient.js';
 import type {
-  ZeusBrowserApprovalDecision,
-  ZeusBrowserApprovalRequest,
-  ZeusBrowserCommand,
-  ZeusBrowserComment,
-  ZeusBrowserConversationSnapshot,
-  ZeusBrowserDesignChange,
-  ZeusBrowserDownload,
-  ZeusBrowserEvent,
-  ZeusBrowserPageAnchor,
-  ZeusBrowserPreparedSubmission,
-  ZeusBrowserSettings,
-  ZeusBrowserTabSnapshot,
-} from '@zeus/shared';
+  AstraBrowserApprovalDecision,
+  AstraBrowserApprovalRequest,
+  AstraBrowserCommand,
+  AstraBrowserComment,
+  AstraBrowserConversationSnapshot,
+  AstraBrowserDesignChange,
+  AstraBrowserDownload,
+  AstraBrowserEvent,
+  AstraBrowserPageAnchor,
+  AstraBrowserPreparedSubmission,
+  AstraBrowserSettings,
+  AstraBrowserTabSnapshot,
+} from '@astra/shared';
 import {
   browserFrozenContractEntries,
   browserFrozenArgumentSchema,
@@ -55,7 +55,7 @@ import {
   type BrowserAutomationPort,
   type BrowserAutomationToolCall,
   type BrowserFrozenContractEntry,
-} from '@zeus/local-server';
+} from '@astra/local-server';
 import { googleWorkspaceExportRequest, sanitizeBrowserArtifactName } from './browserArtifactExport.js';
 import { createSystemMainCommandEnvelope, type MainCommandLedger, type MainCommandRequest } from './mainCommandLedger.js';
 import type { RetiredNativeRuntimeCleanup } from './retiredNativeRuntimeCleanup.js';
@@ -68,7 +68,7 @@ import type { BrowserPasswordAnchor, BrowserPasswordFrameProbe, BrowserPasswordF
 /** 保存浏览器偏好、书签和近期下载；标签随本次应用运行结束。 */
 interface PersistedBrowserState {
   version: 1;
-  settings: ZeusBrowserSettings;
+  settings: AstraBrowserSettings;
   managementBookmarks?: ManagedBrowserBookmark[];
   managementAudit?: ManagedBrowserAuditEntry[];
   /** 旧资料可能没有历史下载。 */
@@ -82,7 +82,7 @@ interface LiveBrowserTab {
   passwordPicker?: AbortController;
   /** 当前标签的权限浮窗及相对工具栏的锚点。 */
   permissionPrompt?: { requestId: string; popup: BrowserWindow; anchor: Rectangle };
-  snapshot: ZeusBrowserTabSnapshot;
+  snapshot: AstraBrowserTabSnapshot;
   view?: WebContentsView;
   ownerWindowId?: number;
   documentGeneration: number;
@@ -125,17 +125,17 @@ interface PageAssetInventory {
 }
 
 interface PendingApproval {
-  request: ZeusBrowserApprovalRequest;
+  request: AstraBrowserApprovalRequest;
   /** 设备请求的音视频类型，用打开浮窗时的应用语言生成标题。 */
   media: readonly string[];
-  resolve: (decision: ZeusBrowserApprovalDecision) => void;
+  resolve: (decision: AstraBrowserApprovalDecision) => void;
   /** 用户已提交决定，等待命令账本确认期间不再展示。 */
   deciding?: boolean;
   timer: ReturnType<typeof setTimeout>;
 }
 
 /** 保留文件落盘路径和原始会话归属，界面只传下载身份。 */
-interface BrowserDownload extends ZeusBrowserDownload {
+interface BrowserDownload extends AstraBrowserDownload {
   conversationId: string;
   tabId: string;
   path?: string;
@@ -198,8 +198,8 @@ interface CreateBrowserHostOptions {
   legacySystemDownloadDirectory?: string;
   /** 正式数据隔离副本只读取设置；禁止创建 WebContentsView、导航、下载或持久化。 */
   readOnlyValidation?: boolean;
-  configureExternalBrowsers?: (settings: Pick<ZeusBrowserSettings, 'externalChromeEnabled' | 'externalEdgeEnabled'>) => Promise<{
-    state: NonNullable<ZeusBrowserSettings['externalConnectionState']>;
+  configureExternalBrowsers?: (settings: Pick<AstraBrowserSettings, 'externalChromeEnabled' | 'externalEdgeEnabled'>) => Promise<{
+    state: NonNullable<AstraBrowserSettings['externalConnectionState']>;
     detail?: string;
   }>;
   retiredNativeRuntimeCleanup?: RetiredNativeRuntimeCleanup;
@@ -220,7 +220,7 @@ const maxDraftCommentsPerTab = 200;
 const maxCommentBodyLength = 20_000;
 const approvalTimeoutMs = 5 * 60_000;
 
-function defaultSettings(options: CreateBrowserHostOptions): ZeusBrowserSettings {
+function defaultSettings(options: CreateBrowserHostOptions): AstraBrowserSettings {
   return {
     enabled: true,
     downloadDirectory: options.defaultDownloadDirectory,
@@ -235,7 +235,7 @@ function defaultSettings(options: CreateBrowserHostOptions): ZeusBrowserSettings
   };
 }
 
-function emptyTabSnapshot(input: { id: string; conversationId: string; url: string; now: string }): ZeusBrowserTabSnapshot {
+function emptyTabSnapshot(input: { id: string; conversationId: string; url: string; now: string }): AstraBrowserTabSnapshot {
   return {
     id: input.id,
     conversationId: input.conversationId,
@@ -253,7 +253,7 @@ function emptyTabSnapshot(input: { id: string; conversationId: string; url: stri
 }
 
 export class BrowserHost implements BrowserAutomationPort {
-  /** 页面自动化复用 CUA，Zeus 只保留标签与应用生命周期。 */
+  /** 页面自动化复用 CUA，Astra 只保留标签与应用生命周期。 */
   private readonly cua: BrowserCuaHost;
   readonly attachmentRoot: string;
   private readonly now: () => string;
@@ -282,7 +282,7 @@ export class BrowserHost implements BrowserAutomationPort {
   private readonly managementTabGroups = new Map<string, ManagedBrowserTabGroup>();
   private readonly managementAudit: ManagedBrowserAuditEntry[] = [];
   private cdpSequence = 0;
-  private settings: ZeusBrowserSettings;
+  private settings: AstraBrowserSettings;
   private persistenceTimer: ReturnType<typeof setTimeout> | undefined;
   private persistenceChain: Promise<void> = Promise.resolve();
   private closed = false;
@@ -355,7 +355,7 @@ export class BrowserHost implements BrowserAutomationPort {
     /** 关闭最后一页时先让 Renderer 收拢承载它的分栏。 */
     if (this.snapshotFor(tab.snapshot.conversationId).tabs.length === 1) {
       if (this.isVisibleTabFocused(window)) window.webContents.focus();
-      window.webContents.send('zeus:session-context-close-active-tab', tab.snapshot.conversationId);
+      window.webContents.send('astra:session-context-close-active-tab', tab.snapshot.conversationId);
       return true;
     }
     this.closeTab(window, tab.snapshot.conversationId, tab.snapshot.id);
@@ -365,12 +365,12 @@ export class BrowserHost implements BrowserAutomationPort {
   registerIpc(): void {
     if (this.ipcRegistered) return;
     this.ipcRegistered = true;
-    ipcMain.handle('zeus:browser:get-snapshot', (event, conversationId: unknown) => {
+    ipcMain.handle('astra:browser:get-snapshot', (event, conversationId: unknown) => {
       this.requireRendererWindow(event);
       return this.snapshotFor(requireNonEmptyString(conversationId, 'conversationId'));
     });
     // 系统菜单覆盖原生网页，选择结果仍交回现有操作入口执行。
-    ipcMain.handle('zeus:browser:show-menu', async (event, input: unknown) => {
+    ipcMain.handle('astra:browser:show-menu', async (event, input: unknown) => {
       /** 菜单只允许本应用渲染器打开，位置限制在所属窗口内。 */
       const window = this.requireRendererWindow(event);
       const value = asRecord(input);
@@ -470,7 +470,7 @@ export class BrowserHost implements BrowserAutomationPort {
         });
       });
     });
-    ipcMain.handle('zeus:browser:open-tab', async (event, input: unknown) => {
+    ipcMain.handle('astra:browser:open-tab', async (event, input: unknown) => {
       const window = this.requireRendererWindow(event);
       const value = asRecord(input);
       return this.openTab(window, {
@@ -479,7 +479,7 @@ export class BrowserHost implements BrowserAutomationPort {
       });
     });
     /** 首发受理后迁移草稿网页；只允许当前窗口接管自己创建的草稿标签。 */
-    ipcMain.handle('zeus:browser:adopt-draft', (event, input: unknown) => {
+    ipcMain.handle('astra:browser:adopt-draft', (event, input: unknown) => {
       /** 请求必须来自已注册的应用窗口。 */
       const window = this.requireRendererWindow(event);
       /** 草稿与真实会话身份分别校验，不接受空值或任意会话迁移。 */
@@ -512,19 +512,19 @@ export class BrowserHost implements BrowserAutomationPort {
       this.emitSnapshot(target);
       return this.snapshotFor(target);
     });
-    ipcMain.handle('zeus:browser:activate-tab', async (event, input: unknown) => {
+    ipcMain.handle('astra:browser:activate-tab', async (event, input: unknown) => {
       const window = this.requireRendererWindow(event);
       const value = asRecord(input);
       return this.activateTab(window, requireNonEmptyString(value.conversationId, 'conversationId'), requireNonEmptyString(value.tabId, 'tabId'));
     });
-    ipcMain.handle('zeus:browser:close-tab', async (event, input: unknown) => {
+    ipcMain.handle('astra:browser:close-tab', async (event, input: unknown) => {
       const window = this.requireRendererWindow(event);
       const value = asRecord(input);
       await this.closeTab(window, requireNonEmptyString(value.conversationId, 'conversationId'), requireNonEmptyString(value.tabId, 'tabId'));
       return this.snapshotFor(requireNonEmptyString(value.conversationId, 'conversationId'));
     });
     // 明确关闭浏览器时释放当前会话的全部标签；切换工作面只隐藏视图。
-    ipcMain.handle('zeus:browser:close-conversation', (event, conversationId: unknown) => {
+    ipcMain.handle('astra:browser:close-conversation', (event, conversationId: unknown) => {
       /** 关闭范围只取经过校验的会话身份和主进程实时标签。 */
       const window = this.requireRendererWindow(event);
       const id = requireNonEmptyString(conversationId, 'conversationId');
@@ -532,19 +532,19 @@ export class BrowserHost implements BrowserAutomationPort {
       for (const tab of this.snapshotFor(id).tabs) this.closeTab(window, id, tab.id);
       return this.snapshotFor(id);
     });
-    ipcMain.handle('zeus:browser:command', async (event, request: MainCommandRequest) => {
+    ipcMain.handle('astra:browser:command', async (event, request: MainCommandRequest) => {
       const window = this.requireRendererWindow(event);
       return this.options.mainCommandLedger().execute(request, 'desktop.browser.command', async (input, command) => {
         const value = asRecord(input);
         const conversationId = requireNonEmptyString(value.conversationId, 'conversationId');
         const tabId = requireNonEmptyString(value.tabId, 'tabId');
         await command.markWriteStarted();
-        await this.runManualCommand(window, conversationId, tabId, value.command as ZeusBrowserCommand);
+        await this.runManualCommand(window, conversationId, tabId, value.command as AstraBrowserCommand);
         await this.flushPersistence();
         return this.snapshotFor(conversationId);
       });
     });
-    ipcMain.handle('zeus:browser:set-layout', async (event, input: unknown) => {
+    ipcMain.handle('astra:browser:set-layout', async (event, input: unknown) => {
       const window = this.requireRendererWindow(event);
       const value = asRecord(input);
       const conversationId = requireNonEmptyString(value.conversationId, 'conversationId');
@@ -571,7 +571,7 @@ export class BrowserHost implements BrowserAutomationPort {
       const previewImageUrl = await preview;
       return { applied, ...(previewImageUrl ? { previewImageUrl } : {}) };
     });
-    ipcMain.handle('zeus:browser:prepare-comments', async (event, input: unknown) => {
+    ipcMain.handle('astra:browser:prepare-comments', async (event, input: unknown) => {
       this.requireRendererWindow(event);
       const value = asRecord(input);
       return this.prepareComments(
@@ -580,11 +580,11 @@ export class BrowserHost implements BrowserAutomationPort {
         Array.isArray(value.commentIds) ? value.commentIds.filter((id): id is string => typeof id === 'string') : undefined,
       );
     });
-    ipcMain.handle('zeus:browser:comment-preview', async (event, path: unknown) => {
+    ipcMain.handle('astra:browser:comment-preview', async (event, path: unknown) => {
       this.requireRendererWindow(event);
       return this.loadCommentPreview(path);
     });
-    ipcMain.handle('zeus:browser:mark-comments-sent', async (event, request: MainCommandRequest) => {
+    ipcMain.handle('astra:browser:mark-comments-sent', async (event, request: MainCommandRequest) => {
       this.requireRendererWindow(event);
       return this.options.mainCommandLedger().execute(request, 'desktop.browser.mark_comments_sent', async (input, command) => {
         const value = asRecord(input);
@@ -596,16 +596,16 @@ export class BrowserHost implements BrowserAutomationPort {
         return this.snapshotFor(conversationId);
       });
     });
-    ipcMain.handle('zeus:browser:get-settings', (event) => {
+    ipcMain.handle('astra:browser:get-settings', (event) => {
       this.requireRendererWindow(event);
       return { ...this.settings };
     });
-    ipcMain.handle('zeus:browser:list-passwords', (event) => {
+    ipcMain.handle('astra:browser:list-passwords', (event) => {
       this.requireRendererWindow(event);
       return this.options.passwords.list();
     });
-    /** 仅前台 Zeus 主界面的显式查看返回所选账号的密码。 */
-    ipcMain.handle('zeus:browser:reveal-password', async (event, origin: unknown, id: unknown) => {
+    /** 仅前台 Astra 主界面的显式查看返回所选账号的密码。 */
+    ipcMain.handle('astra:browser:reveal-password', async (event, origin: unknown, id: unknown) => {
       const window = this.requireRendererWindow(event);
       this.assertWritableBrowserCapability();
       if (event.sender !== window.webContents || event.senderFrame !== event.sender.mainFrame || !window.isFocused()) {
@@ -616,7 +616,7 @@ export class BrowserHost implements BrowserAutomationPort {
       if (window.isDestroyed() || !window.isFocused() || event.senderFrame !== event.sender.mainFrame) throw new Error(this.text('请在前台设置窗口查看密码。', 'Open the settings window to view the password.'));
       return credential.password;
     });
-    ipcMain.handle('zeus:browser:prepare-password-import', async (event) => {
+    ipcMain.handle('astra:browser:prepare-password-import', async (event) => {
       const window = this.requireRendererWindow(event);
       this.assertWritableBrowserCapability();
       const picked = await dialog.showOpenDialog(window, { properties: ['openFile'], filters: [{ name: 'Chrome CSV', extensions: ['csv'] }] });
@@ -628,10 +628,10 @@ export class BrowserHost implements BrowserAutomationPort {
       }
       return preview;
     });
-    ipcMain.handle('zeus:browser:cancel-password-import', (event, token: unknown) => {
+    ipcMain.handle('astra:browser:cancel-password-import', (event, token: unknown) => {
       this.options.passwords.cancel(this.requireRendererWindow(event).id, requireNonEmptyString(token, 'token'));
     });
-    ipcMain.handle('zeus:browser:commit-password-import', (event, request: MainCommandRequest) => {
+    ipcMain.handle('astra:browser:commit-password-import', (event, request: MainCommandRequest) => {
       const window = this.requireRendererWindow(event);
       return this.options.mainCommandLedger().execute(request, 'desktop.browser.import_passwords', async (input, command) => {
         this.assertWritableBrowserCapability();
@@ -641,7 +641,7 @@ export class BrowserHost implements BrowserAutomationPort {
         return this.options.passwords.commit(window.id, requireNonEmptyString(value.token, 'token'), choices as Record<string, number>, () => command.markWriteStarted());
       });
     });
-    ipcMain.handle('zeus:browser:delete-password', (event, request: MainCommandRequest) => {
+    ipcMain.handle('astra:browser:delete-password', (event, request: MainCommandRequest) => {
       this.requireRendererWindow(event);
       return this.options.mainCommandLedger().execute(request, 'desktop.browser.delete_password', async (input, command) => {
         this.assertWritableBrowserCapability();
@@ -650,18 +650,18 @@ export class BrowserHost implements BrowserAutomationPort {
       });
     });
     /** 页面脚本执行前同步读取语言。通道只向内置网页返回公开语言偏好。 */
-    ipcMain.on('zeus:browser-page:languages', (event) => {
+    ipcMain.on('astra:browser-page:languages', (event) => {
       event.returnValue = this.tabFromWebContents(event.sender) ? this.pageLanguages() : null;
     });
     /** 各 frame 只读取自身的运行身份，凭据由原生菜单在用户选择后交接。 */
-    ipcMain.handle('zeus:browser-page:autofill-runtime', (event) => {
+    ipcMain.handle('astra:browser-page:autofill-runtime', (event) => {
       this.requirePageTab(event);
       this.assertWritableBrowserCapability();
       const origin = browserPasswordFrameOrigin(event.sender, event.senderFrame);
       if (!origin || !this.settings.enabled) return null;
       return { origin, language: this.options.language?.() ?? 'zh-CN', tabId: event.sender.id };
     });
-    ipcMain.handle('zeus:browser-page:show-passwords', async (event, request: MainCommandRequest) => {
+    ipcMain.handle('astra:browser-page:show-passwords', async (event, request: MainCommandRequest) => {
       const tab = this.requirePageTab(event);
       const frame = event.senderFrame;
       const origin = browserPasswordFrameOrigin(event.sender, frame);
@@ -682,7 +682,7 @@ export class BrowserHost implements BrowserAutomationPort {
         this.emitError(tab, error);
       }
     });
-    ipcMain.handle('zeus:browser:update-settings', async (event, request: MainCommandRequest) => {
+    ipcMain.handle('astra:browser:update-settings', async (event, request: MainCommandRequest) => {
       this.requireRendererWindow(event);
       return this.options.mainCommandLedger().execute(request, 'desktop.browser.update_settings', async (input, command) => {
         await command.markWriteStarted();
@@ -691,7 +691,7 @@ export class BrowserHost implements BrowserAutomationPort {
         return { ...this.settings };
       });
     });
-    ipcMain.handle('zeus:browser:clear-data', async (event, request: MainCommandRequest) => {
+    ipcMain.handle('astra:browser:clear-data', async (event, request: MainCommandRequest) => {
       this.requireRendererWindow(event);
       return this.options.mainCommandLedger().execute(request, 'desktop.browser.clear_data', async (_body, command) => {
         await command.markWriteStarted();
@@ -699,11 +699,11 @@ export class BrowserHost implements BrowserAutomationPort {
         return { cleared: true };
       });
     });
-    ipcMain.handle('zeus:browser:get-retired-runtime-state', async (event) => {
+    ipcMain.handle('astra:browser:get-retired-runtime-state', async (event) => {
       this.requireRendererWindow(event);
       return this.options.retiredNativeRuntimeCleanup?.inspect() ?? { sourceRoot: '', entries: [], latestBackupRoot: null };
     });
-    ipcMain.handle('zeus:browser:archive-retired-runtimes', async (event, request: MainCommandRequest) => {
+    ipcMain.handle('astra:browser:archive-retired-runtimes', async (event, request: MainCommandRequest) => {
       this.requireRendererWindow(event);
       return this.options.mainCommandLedger().execute(request, 'desktop.browser.archive_retired_runtimes', async (_body, command) => {
         this.assertWritableBrowserCapability();
@@ -712,7 +712,7 @@ export class BrowserHost implements BrowserAutomationPort {
         return this.options.retiredNativeRuntimeCleanup.archive();
       });
     });
-    ipcMain.handle('zeus:browser:restore-retired-runtimes', async (event, request: MainCommandRequest) => {
+    ipcMain.handle('astra:browser:restore-retired-runtimes', async (event, request: MainCommandRequest) => {
       this.requireRendererWindow(event);
       return this.options.mainCommandLedger().execute(request, 'desktop.browser.restore_retired_runtimes', async (_body, command) => {
         this.assertWritableBrowserCapability();
@@ -721,7 +721,7 @@ export class BrowserHost implements BrowserAutomationPort {
         return this.options.retiredNativeRuntimeCleanup.restoreLatest();
       });
     });
-    ipcMain.handle('zeus:browser-page:translate', async (event, input: unknown) => {
+    ipcMain.handle('astra:browser-page:translate', async (event, input: unknown) => {
       /** 仅当前顶层文档的隔离预加载可以请求已开启的翻译。 */
       const tab = this.requirePageTab(event);
       const value = asRecord(input);
@@ -738,7 +738,7 @@ export class BrowserHost implements BrowserAutomationPort {
         run.busy = false;
       }
     });
-    ipcMain.on('zeus:browser-page:translation-state', (event, input: unknown) => {
+    ipcMain.on('astra:browser-page:translation-state', (event, input: unknown) => {
       /** 迟到的文档状态不能影响新页面或另一标签。 */
       const tab = this.tabFromWebContents(event.sender);
       const value = asRecord(input);
@@ -754,17 +754,17 @@ export class BrowserHost implements BrowserAutomationPort {
       };
       this.emitSnapshot(tab.snapshot.conversationId);
     });
-    ipcMain.handle('zeus:browser-page:get-state', (event) => {
+    ipcMain.handle('astra:browser-page:get-state', (event) => {
       const tab = this.requirePageTab(event);
       return {
         comments: tab.snapshot.comments.filter((comment) => comment.status === 'draft'),
         annotationMode: tab.snapshot.annotationMode,
       };
     });
-    ipcMain.handle('zeus:browser-page:set-annotation-mode', (event, enabled: unknown) => {
+    ipcMain.handle('astra:browser-page:set-annotation-mode', (event, enabled: unknown) => {
       const tab = this.requirePageTab(event);
       tab.snapshot = { ...tab.snapshot, annotationMode: enabled === true, updatedAt: this.now() };
-      tab.view?.webContents.send('zeus-browser-page:command', {
+      tab.view?.webContents.send('astra-browser-page:command', {
         type: 'set_annotation_mode',
         enabled: tab.snapshot.annotationMode,
       });
@@ -772,7 +772,7 @@ export class BrowserHost implements BrowserAutomationPort {
       this.emitSnapshot(tab.snapshot.conversationId);
       return { annotationMode: tab.snapshot.annotationMode };
     });
-    ipcMain.handle('zeus:browser-page:save-comment', async (event, request: MainCommandRequest<BrowserPageCommentInput>) => {
+    ipcMain.handle('astra:browser-page:save-comment', async (event, request: MainCommandRequest<BrowserPageCommentInput>) => {
       const tab = this.requirePageTab(event);
       return this.options.mainCommandLedger().execute(request, 'desktop.browser.save_comment', async (input, command) => {
         await command.markWriteStarted();
@@ -783,7 +783,7 @@ export class BrowserHost implements BrowserAutomationPort {
         return comment;
       });
     });
-    ipcMain.handle('zeus:browser-page:open-system-browser-link', async (event, input: unknown) => {
+    ipcMain.handle('astra:browser-page:open-system-browser-link', async (event, input: unknown) => {
       this.requirePageTab(event);
       this.assertWritableBrowserCapability();
       const url = normalizeExternalWebUrl(input);
@@ -797,7 +797,7 @@ export class BrowserHost implements BrowserAutomationPort {
     });
   }
 
-  getSettings(): ZeusBrowserSettings {
+  getSettings(): AstraBrowserSettings {
     return { ...this.settings };
   }
 
@@ -807,7 +807,7 @@ export class BrowserHost implements BrowserAutomationPort {
       conversationId: string;
       url: string;
     },
-  ): Promise<ZeusBrowserConversationSnapshot> {
+  ): Promise<AstraBrowserConversationSnapshot> {
     await this.openTab(window, input);
     this.emitOpenRequested(input.conversationId);
     return this.snapshotFor(input.conversationId);
@@ -834,7 +834,7 @@ export class BrowserHost implements BrowserAutomationPort {
     success: boolean;
   }> {
     if (input.namespace && input.namespace !== 'zeus_browser') return toolText(`Unsupported automation namespace for BrowserHost: ${input.namespace}`, false);
-    if (!this.settings.enabled) return toolText('The Zeus built-in browser is disabled in Settings.', false);
+    if (!this.settings.enabled) return toolText('The Astra built-in browser is disabled in Settings.', false);
     const args = input.arguments;
     if (input.tool === 'catalog') return this.invokeAdvancedCatalog(args);
     if (input.tool === 'release_handles') {
@@ -920,7 +920,7 @@ export class BrowserHost implements BrowserAutomationPort {
       case 'developer':
         return this.invokeDeveloperTool(input, tab);
       default:
-        return toolText(`Unsupported Zeus browser tool: ${input.tool}`, false);
+        return toolText(`Unsupported Astra browser tool: ${input.tool}`, false);
     }
   }
 
@@ -1132,7 +1132,7 @@ export class BrowserHost implements BrowserAutomationPort {
 
   private requireRendererWindow(event: IpcMainInvokeEvent): BrowserWindow {
     const window = BrowserWindow.fromWebContents(event.sender);
-    if (!window || window.isDestroyed() || !this.windows.has(window.id)) throw new Error('Browser request came from an untrusted Zeus window.');
+    if (!window || window.isDestroyed() || !this.windows.has(window.id)) throw new Error('Browser request came from an untrusted Astra window.');
     return window;
   }
 
@@ -1146,7 +1146,7 @@ export class BrowserHost implements BrowserAutomationPort {
     const ownedTab = [...this.tabs.values()].find((tab) => tab.snapshot.conversationId === conversationId && tab.ownerWindowId && this.windows.has(tab.ownerWindowId));
     const preferred = ownedTab?.ownerWindowId ? this.windows.get(ownedTab.ownerWindowId) : undefined;
     const window = preferred ?? BrowserWindow.getFocusedWindow() ?? [...this.windows.values()][0];
-    if (!window || window.isDestroyed()) throw new Error('No Zeus window is available for the built-in browser.');
+    if (!window || window.isDestroyed()) throw new Error('No Astra window is available for the built-in browser.');
     return window;
   }
 
@@ -1157,7 +1157,7 @@ export class BrowserHost implements BrowserAutomationPort {
       conversationId: string;
       url?: string;
     },
-  ): Promise<ZeusBrowserConversationSnapshot> {
+  ): Promise<AstraBrowserConversationSnapshot> {
     if (!this.settings.enabled) throw new Error('The built-in browser is disabled in Settings.');
     /** 沿用统一地址校验与规范化，保留查询参数和锚点的页面语义。 */
     const url = input.url ? normalizeBrowserUrl(input.url) : 'about:blank';
@@ -1194,7 +1194,7 @@ export class BrowserHost implements BrowserAutomationPort {
     return this.snapshotFor(input.conversationId);
   }
 
-  private async activateTab(window: BrowserWindow, conversationId: string, tabId: string): Promise<ZeusBrowserConversationSnapshot> {
+  private async activateTab(window: BrowserWindow, conversationId: string, tabId: string): Promise<AstraBrowserConversationSnapshot> {
     const tab = this.requireConversationTab(conversationId, tabId);
     if (tab.ownerWindowId !== undefined && tab.ownerWindowId !== window.id) this.detachTab(tabId);
     tab.ownerWindowId = window.id;
@@ -1289,7 +1289,7 @@ export class BrowserHost implements BrowserAutomationPort {
   private ensureView(tab: LiveBrowserTab, loadSnapshotUrl = true): WebContentsView {
     if (this.options.readOnlyValidation) {
       throw Object.assign(new Error('只读验证模式禁止创建浏览器 WebContentsView 或访问网页。'), {
-        code: 'ZEUS_READ_ONLY_VALIDATION_CAPABILITY_BLOCKED',
+        code: 'ASTRA_READ_ONLY_VALIDATION_CAPABILITY_BLOCKED',
         statusCode: 503,
       });
     }
@@ -1398,7 +1398,7 @@ export class BrowserHost implements BrowserAutomationPort {
     void this.ensureCdpMonitor(tab)
       .then((debuggerApi) => debuggerApi.sendCommand('Page.enable'))
       .catch((error) => {
-        tab.consoleLogs.push({ level: 2, message: `Zeus dialog monitor unavailable: ${error instanceof Error ? error.message : String(error)}`, line: 0, sourceId: 'zeus-browser', createdAt: this.now() });
+        tab.consoleLogs.push({ level: 2, message: `Astra dialog monitor unavailable: ${error instanceof Error ? error.message : String(error)}`, line: 0, sourceId: 'astra-browser', createdAt: this.now() });
       });
     // 恢复持久化空白标签时，同样建立可读取的文档和预加载环境。
     if (loadSnapshotUrl && tab.snapshot.url) {
@@ -1510,7 +1510,7 @@ export class BrowserHost implements BrowserAutomationPort {
     }
   }
 
-  private async runManualCommand(window: BrowserWindow, conversationId: string, tabId: string, command: ZeusBrowserCommand): Promise<void> {
+  private async runManualCommand(window: BrowserWindow, conversationId: string, tabId: string, command: AstraBrowserCommand): Promise<void> {
     if (!this.settings.enabled) throw new Error('The built-in browser is disabled in Settings.');
     const tab = this.requireConversationTab(conversationId, tabId);
     if (tab.ownerWindowId !== undefined && tab.ownerWindowId !== window.id) this.detachTab(tabId);
@@ -1593,7 +1593,7 @@ export class BrowserHost implements BrowserAutomationPort {
         break;
       case 'set_annotation_mode':
         tab.snapshot = { ...tab.snapshot, annotationMode: command.enabled, updatedAt: this.now() };
-        view.webContents.send('zeus-browser-page:command', { type: 'set_annotation_mode', enabled: command.enabled });
+        view.webContents.send('astra-browser-page:command', { type: 'set_annotation_mode', enabled: command.enabled });
         this.emitSnapshot(conversationId);
         break;
       case 'clear_comments': {
@@ -1627,7 +1627,7 @@ export class BrowserHost implements BrowserAutomationPort {
         break;
       }
       case 'focus_comment':
-        view.webContents.send('zeus-browser-page:command', { type: 'focus_comment', commentId: command.commentId });
+        view.webContents.send('astra-browser-page:command', { type: 'focus_comment', commentId: command.commentId });
         break;
       default:
         throw new TypeError('不支持的浏览器操作。');
@@ -1635,7 +1635,7 @@ export class BrowserHost implements BrowserAutomationPort {
   }
 
   /** 下载动作按会话及下载身份查找，渲染端不能提交文件路径。 */
-  private async runDownloadCommand(conversationId: string, command: Extract<ZeusBrowserCommand, { action: 'download' }>): Promise<void> {
+  private async runDownloadCommand(conversationId: string, command: Extract<AstraBrowserCommand, { action: 'download' }>): Promise<void> {
     this.assertWritableBrowserCapability();
     const download = this.downloads.find((candidate) => candidate.id === command.downloadId && candidate.conversationId === conversationId);
     if (!download) throw new Error(this.text('此下载记录已不存在。', 'This download is no longer available.'));
@@ -1721,7 +1721,7 @@ export class BrowserHost implements BrowserAutomationPort {
       }
       if (run.controller.signal.aborted || tab.translation !== run) return;
       tab.snapshot = { ...tab.snapshot, translation: { state: 'working', serviceLabel: label, modelSourceId: isFreeBrowserTranslationService(serviceId) ? undefined : parseModelRef(serviceId)?.sourceId } };
-      tab.view!.webContents.send('zeus-browser-page:command', { type: 'start_translation', runId: run.id, serviceId });
+      tab.view!.webContents.send('astra-browser-page:command', { type: 'start_translation', runId: run.id, serviceId });
       this.emitSnapshot(tab.snapshot.conversationId);
     } catch (error) {
       if (tab.translation !== run) return;
@@ -1736,11 +1736,11 @@ export class BrowserHost implements BrowserAutomationPort {
     tab.translation?.controller.abort();
     tab.translation = undefined;
     tab.snapshot = { ...tab.snapshot, translation: undefined };
-    if (tab.view && !tab.view.webContents.isDestroyed()) tab.view.webContents.send('zeus-browser-page:command', { type: 'stop_translation' });
+    if (tab.view && !tab.view.webContents.isDestroyed()) tab.view.webContents.send('astra-browser-page:command', { type: 'stop_translation' });
     this.emitSnapshot(tab.snapshot.conversationId);
   }
 
-  private async savePageComment(tab: LiveBrowserTab, input: BrowserPageCommentInput): Promise<ZeusBrowserComment> {
+  private async savePageComment(tab: LiveBrowserTab, input: BrowserPageCommentInput): Promise<AstraBrowserComment> {
     this.assertWritableBrowserCapability();
     /** 只允许更新当前标签中仍未发送的评论。 */
     const existing = typeof input.commentId === 'string' ? tab.snapshot.comments.find((comment) => comment.id === input.commentId && comment.status === 'draft') : undefined;
@@ -1751,7 +1751,7 @@ export class BrowserHost implements BrowserAutomationPort {
     const anchor = normalizePageAnchor(input.anchor);
     const designChanges = normalizeDesignChanges(input.designChanges);
     const timestamp = this.now();
-    const comment: ZeusBrowserComment = {
+    const comment: AstraBrowserComment = {
       id: existing?.id ?? `browser-comment-${randomUUID()}`,
       number: existing?.number ?? nextCommentNumber(tab.snapshot.comments),
       conversationId: tab.snapshot.conversationId,
@@ -1816,12 +1816,12 @@ export class BrowserHost implements BrowserAutomationPort {
     }
   }
 
-  private async prepareComments(conversationId: string, tabId: string, requestedIds?: string[]): Promise<ZeusBrowserPreparedSubmission> {
+  private async prepareComments(conversationId: string, tabId: string, requestedIds?: string[]): Promise<AstraBrowserPreparedSubmission> {
     const tab = this.requireConversationTab(conversationId, tabId);
     const requested = requestedIds?.length ? new Set(requestedIds) : null;
     const comments = tab.snapshot.comments.filter((comment) => comment.status === 'draft' && (!requested || requested.has(comment.id)));
     if (comments.length === 0) throw new Error('There are no unsent browser comments.');
-    const attachments: ZeusBrowserPreparedSubmission['attachments'] = [];
+    const attachments: AstraBrowserPreparedSubmission['attachments'] = [];
     const seenPaths = new Set<string>();
     for (const comment of comments) {
       if (!comment.screenshotPath || seenPaths.has(comment.screenshotPath)) continue;
@@ -1884,14 +1884,14 @@ export class BrowserHost implements BrowserAutomationPort {
 
   private syncPageComments(tab: LiveBrowserTab): void {
     if (!tab.view || tab.view.webContents.isDestroyed()) return;
-    tab.view.webContents.send('zeus-browser-page:command', {
+    tab.view.webContents.send('astra-browser-page:command', {
       type: 'hydrate_comments',
       comments: tab.snapshot.comments.filter((comment) => comment.status === 'draft'),
       annotationMode: tab.snapshot.annotationMode,
     });
   }
 
-  private snapshotFor(conversationId: string): ZeusBrowserConversationSnapshot {
+  private snapshotFor(conversationId: string): AstraBrowserConversationSnapshot {
     const tabs = [...this.tabs.values()]
       .filter((tab) => tab.snapshot.conversationId === conversationId)
       .map((tab) => structuredClone(tab.snapshot))
@@ -1949,9 +1949,9 @@ export class BrowserHost implements BrowserAutomationPort {
     });
   }
 
-  private emit(event: ZeusBrowserEvent): void {
+  private emit(event: AstraBrowserEvent): void {
     for (const window of this.windows.values()) {
-      if (!window.isDestroyed()) window.webContents.send('zeus:browser-event', event);
+      if (!window.isDestroyed()) window.webContents.send('astra:browser-event', event);
     }
   }
 
@@ -2058,7 +2058,7 @@ export class BrowserHost implements BrowserAutomationPort {
   }
 
   /** 用户在原生弹层中提交决定，沿用网页授权的命令账本和请求身份。 */
-  private submitPermissionDecision(tab: LiveBrowserTab, pending: PendingApproval, decision: ZeusBrowserApprovalDecision): void {
+  private submitPermissionDecision(tab: LiveBrowserTab, pending: PendingApproval, decision: AstraBrowserApprovalDecision): void {
     const requestId = pending.request.id;
     if (pending.deciding || this.pendingApprovals.get(requestId) !== pending) return;
     pending.deciding = true;
@@ -2090,8 +2090,8 @@ export class BrowserHost implements BrowserAutomationPort {
   }
 
   /** 仅处理网页自身申请的设备等权限，不接收 AI 操作授权。 */
-  private requestApproval(input: Omit<ZeusBrowserApprovalRequest, 'id' | 'createdAt'>, media: readonly string[]): Promise<ZeusBrowserApprovalDecision> {
-    const request: ZeusBrowserApprovalRequest = {
+  private requestApproval(input: Omit<AstraBrowserApprovalRequest, 'id' | 'createdAt'>, media: readonly string[]): Promise<AstraBrowserApprovalDecision> {
+    const request: AstraBrowserApprovalRequest = {
       ...input,
       id: `browser-approval-${randomUUID()}`,
       createdAt: this.now(),
@@ -2104,7 +2104,7 @@ export class BrowserHost implements BrowserAutomationPort {
     });
   }
 
-  private respondToApproval(requestId: string, decision: ZeusBrowserApprovalDecision): { resolved: boolean } {
+  private respondToApproval(requestId: string, decision: AstraBrowserApprovalDecision): { resolved: boolean } {
     const pending = this.pendingApprovals.get(requestId);
     if (!pending) return { resolved: false };
     clearTimeout(pending.timer);
@@ -2281,8 +2281,8 @@ export class BrowserHost implements BrowserAutomationPort {
       case 'Browsers.list':
         return toolJson([
           {
-            id: 'zeus-built-in',
-            name: 'Zeus Built-in Browser',
+            id: 'astra-built-in',
+            name: 'Astra Built-in Browser',
             family: 'chromium',
             type: 'iab',
             capabilities: this.advancedCapabilities(),
@@ -2292,9 +2292,9 @@ export class BrowserHost implements BrowserAutomationPort {
       case 'Browsers.get':
       case 'Browsers.getDefault':
       case 'Browsers.getForUrl':
-        return toolJson(this.createAdvancedHandle(input, 'Browser', undefined, { browserId: 'zeus-built-in' }));
+        return toolJson(this.createAdvancedHandle(input, 'Browser', undefined, { browserId: 'astra-built-in' }));
       case 'Browser.browserId':
-        return toolJson('zeus-built-in');
+        return toolJson('astra-built-in');
       case 'Browser.capabilities':
         return toolJson(this.createAdvancedHandle(input, 'BrowserCapabilityCollection'));
       case 'Browser.tabs':
@@ -2485,19 +2485,19 @@ export class BrowserHost implements BrowserAutomationPort {
     if (method === 'exportYouTubeTranscript') {
       const url = new URL(tab.snapshot.url);
       if (url.protocol !== 'https:' || !['youtube.com', 'www.youtube.com'].includes(url.hostname) || url.pathname !== '/watch') {
-        return toolText('ZEUS_BROWSER_YOUTUBE_TRANSCRIPT_UNSUPPORTED_URL: transcript export requires an HTTPS youtube.com/watch tab.', false);
+        return toolText('ASTRA_BROWSER_YOUTUBE_TRANSCRIPT_UNSUPPORTED_URL: transcript export requires an HTTPS youtube.com/watch tab.', false);
       }
       const transcript = (await this.ensureView(tab).webContents.executeJavaScript(`(${exportYouTubeTranscriptScript})()`, true)) as Record<string, unknown>;
       const text = typeof transcript.text === 'string' ? transcript.text.trim() : '';
-      if (!text) return toolText('ZEUS_BROWSER_YOUTUBE_TRANSCRIPT_UNAVAILABLE: open the transcript panel or choose a video with an available transcript.', false);
+      if (!text) return toolText('ASTRA_BROWSER_YOUTUBE_TRANSCRIPT_UNAVAILABLE: open the transcript panel or choose a video with an available transcript.', false);
       return toolJson(await this.writeBrowserExport('youtube-transcript.txt', Buffer.from(text, 'utf8')));
     }
     if (method === 'exportGsuite') {
       const type = requireNonEmptyString(args.type, 'type').toLocaleLowerCase();
       const exportRequest = googleWorkspaceExportRequest(tab.snapshot.url, type);
-      if (!exportRequest) return toolText(`ZEUS_BROWSER_GSUITE_EXPORT_UNSUPPORTED: ${type} is not valid for this Google Workspace URL.`, false);
+      if (!exportRequest) return toolText(`ASTRA_BROWSER_GSUITE_EXPORT_UNSUPPORTED: ${type} is not valid for this Google Workspace URL.`, false);
       const response = await this.browserSession.fetch(exportRequest.url, { method: 'GET', credentials: 'include', redirect: 'follow' });
-      if (!response.ok) return toolText(`ZEUS_BROWSER_GSUITE_EXPORT_FAILED: HTTP ${response.status}.`, false);
+      if (!response.ok) return toolText(`ASTRA_BROWSER_GSUITE_EXPORT_FAILED: HTTP ${response.status}.`, false);
       const bytes = Buffer.from(await response.arrayBuffer());
       return toolJson(await this.writeBrowserExport(`google-workspace.${exportRequest.extension}`, bytes));
     }
@@ -2519,7 +2519,7 @@ export class BrowserHost implements BrowserAutomationPort {
           captureBeyondViewport: true,
           clip: { x: finiteNumber(size.x, 0), y: finiteNumber(size.y, 0), width: Math.max(1, finiteNumber(size.width, 1)), height: Math.max(1, finiteNumber(size.height, 1)), scale: 1 },
         })) as { data?: string };
-        if (!result.data) return toolText('ZEUS_BROWSER_SCREENSHOT_FAILED: CDP returned no screenshot bytes.', false);
+        if (!result.data) return toolText('ASTRA_BROWSER_SCREENSHOT_FAILED: CDP returned no screenshot bytes.', false);
         const artifactPath = await this.writeBrowserExport('screenshot.png', Buffer.from(result.data, 'base64'));
         return {
           contentItems: [
@@ -2548,7 +2548,7 @@ export class BrowserHost implements BrowserAutomationPort {
   }
 
   private async writeBrowserExport(name: string, bytes: Buffer): Promise<string> {
-    if (bytes.byteLength > 128 * 1024 * 1024) throw Object.assign(new Error('Browser export exceeds 128 MiB.'), { code: 'ZEUS_BROWSER_EXPORT_TOO_LARGE' });
+    if (bytes.byteLength > 128 * 1024 * 1024) throw Object.assign(new Error('Browser export exceeds 128 MiB.'), { code: 'ASTRA_BROWSER_EXPORT_TOO_LARGE' });
     const directoryPath = join(this.attachmentRoot, 'browser-exports', `${Date.now()}-${randomUUID()}`);
     await mkdir(directoryPath, { recursive: true, mode: 0o700 });
     const path = join(directoryPath, sanitizeBrowserArtifactName(name, 'browser-export.bin'));
@@ -2585,7 +2585,7 @@ export class BrowserHost implements BrowserAutomationPort {
     }
     const items = Array.isArray(args.items) ? args.items.map(asRecord) : [];
     const entries = items.flatMap((item) => (Array.isArray(item.entries) ? item.entries.map(asRecord) : []));
-    if (entries.length === 0) return toolText('ZEUS_BROWSER_CLIPBOARD_FORMAT_INVALID: at least one clipboard entry is required.', false);
+    if (entries.length === 0) return toolText('ASTRA_BROWSER_CLIPBOARD_FORMAT_INVALID: at least one clipboard entry is required.', false);
     const data: Electron.Data = {};
     const custom: Array<{ mimeType: string; bytes: Buffer }> = [];
     for (const entry of entries) {
@@ -2684,7 +2684,7 @@ export class BrowserHost implements BrowserAutomationPort {
     const payload = asRecord(handle.payload);
     const active = this.activeJsDialogs.get(tab.snapshot.id);
     if (!active || active.kind !== kind || active.sequence !== payload.sequence) {
-      return toolText('ZEUS_BROWSER_DIALOG_STALE: The JavaScript dialog was already handled or replaced.', false);
+      return toolText('ASTRA_BROWSER_DIALOG_STALE: The JavaScript dialog was already handled or replaced.', false);
     }
     if (method === 'type') return toolJson(active.type);
     const accept = method === 'accept';
@@ -2757,7 +2757,7 @@ export class BrowserHost implements BrowserAutomationPort {
     const inventoryId = requireNonEmptyString(args.inventoryId, 'inventoryId');
     const inventory = this.pageAssetInventories.get(inventoryId);
     if (!inventory || inventory.conversationId !== input.conversationId || inventory.turnId !== input.turnId || inventory.tabId !== tab.snapshot.id || inventory.documentGeneration !== tab.documentGeneration) {
-      return toolText('ZEUS_BROWSER_ASSET_INVENTORY_STALE: Refresh the asset inventory after navigation or turn change.', false);
+      return toolText('ASTRA_BROWSER_ASSET_INVENTORY_STALE: Refresh the asset inventory after navigation or turn change.', false);
     }
     const requestedIds = Array.isArray(args.assetIds) ? new Set(args.assetIds.filter((value): value is string => typeof value === 'string')) : null;
     const requestedKinds = Array.isArray(args.kinds) ? new Set(args.kinds.filter((value): value is string => typeof value === 'string')) : null;
@@ -2902,7 +2902,7 @@ export class BrowserHost implements BrowserAutomationPort {
   ): Promise<{ status: 'submitted' | 'cancelled'; values: Record<string, string>; selectedOption?: string }> {
     const parent = this.preferredWindow(conversationId);
     const token = randomUUID();
-    const channel = `zeus:browser-auth:${token}`;
+    const channel = `astra:browser-auth:${token}`;
     const authWindow = new BrowserWindow({
       parent,
       modal: true,
@@ -2912,7 +2912,7 @@ export class BrowserHost implements BrowserAutomationPort {
       resizable: false,
       minimizable: false,
       maximizable: false,
-      title: this.text('通过 Zeus 登录', 'Sign in with Zeus'),
+      title: this.text('通过 Astra 登录', 'Sign in with Astra'),
       webPreferences: { contextIsolation: false, nodeIntegration: true, sandbox: false, devTools: false },
     });
     authWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -2995,7 +2995,7 @@ export class BrowserHost implements BrowserAutomationPort {
     if (method === 'create') {
       const details = asRecord(values[0]);
       const parentId = optionalString(details.parentId) ?? '0';
-      if (parentId !== '0' && !this.managementBookmarks.has(parentId)) return toolText('ZEUS_BROWSER_BOOKMARK_PARENT_MISSING: The requested bookmark parent does not exist.', false);
+      if (parentId !== '0' && !this.managementBookmarks.has(parentId)) return toolText('ASTRA_BROWSER_BOOKMARK_PARENT_MISSING: The requested bookmark parent does not exist.', false);
       const before = children(parentId);
       const entry: ManagedBrowserBookmark = {
         id: `bookmark-${randomUUID()}`,
@@ -3012,12 +3012,12 @@ export class BrowserHost implements BrowserAutomationPort {
     }
     const id = requireNonEmptyString(values[0], 'args[0]');
     const entry = this.managementBookmarks.get(id);
-    if (!entry) return toolText('ZEUS_BROWSER_BOOKMARK_MISSING: The requested bookmark no longer exists.', false);
+    if (!entry) return toolText('ASTRA_BROWSER_BOOKMARK_MISSING: The requested bookmark no longer exists.', false);
     const before = { ...entry };
     if (method === 'move') {
       const destination = asRecord(values[1]);
       const parentId = optionalString(destination.parentId) ?? entry.parentId ?? '0';
-      if (parentId !== '0' && !this.managementBookmarks.has(parentId)) return toolText('ZEUS_BROWSER_BOOKMARK_PARENT_MISSING: The requested bookmark parent does not exist.', false);
+      if (parentId !== '0' && !this.managementBookmarks.has(parentId)) return toolText('ASTRA_BROWSER_BOOKMARK_PARENT_MISSING: The requested bookmark parent does not exist.', false);
       entry.parentId = parentId;
       entry.index = boundedInteger(destination.index, children(parentId).length, 0, children(parentId).length);
     } else if (method === 'update') {
@@ -3025,7 +3025,7 @@ export class BrowserHost implements BrowserAutomationPort {
       if (typeof changes.title === 'string') entry.title = changes.title.slice(0, 1_000);
       if (typeof changes.url === 'string') entry.url = normalizeBrowserUrl(changes.url);
     } else if (method === 'remove' || method === 'removeTree') {
-      if (method === 'remove' && children(id).length > 0) return toolText('ZEUS_BROWSER_BOOKMARK_NOT_EMPTY: Use removeTree for a bookmark folder with children.', false);
+      if (method === 'remove' && children(id).length > 0) return toolText('ASTRA_BROWSER_BOOKMARK_NOT_EMPTY: Use removeTree for a bookmark folder with children.', false);
       const removeIds = new Set<string>([id]);
       if (method === 'removeTree') {
         let changed = true;
@@ -3041,7 +3041,7 @@ export class BrowserHost implements BrowserAutomationPort {
       for (const removeId of removeIds) this.managementBookmarks.delete(removeId);
       this.recordBuiltInManagement('bookmarks', method, values, before, { removed: [...removeIds] });
       return toolJson(null);
-    } else return toolText(`ZEUS_BROWSER_MANAGEMENT_METHOD_BLOCKED: Bookmark method is not allowlisted: ${method}`, false);
+    } else return toolText(`ASTRA_BROWSER_MANAGEMENT_METHOD_BLOCKED: Bookmark method is not allowlisted: ${method}`, false);
     this.recordBuiltInManagement('bookmarks', method, values, before, entry);
     return toolJson(entry);
   }
@@ -3059,7 +3059,7 @@ export class BrowserHost implements BrowserAutomationPort {
     }
     const id = String(values[0] ?? '');
     const group = this.managementTabGroups.get(id);
-    if (!group) return toolText('ZEUS_BROWSER_TAB_GROUP_MISSING: The requested tab group no longer exists.', false);
+    if (!group) return toolText('ASTRA_BROWSER_TAB_GROUP_MISSING: The requested tab group no longer exists.', false);
     if (method === 'get') return toolJson(projection(group));
     const before = projection(group);
     if (method === 'move') group.index = boundedInteger(asRecord(values[1]).index, group.index, 0, 10_000);
@@ -3068,7 +3068,7 @@ export class BrowserHost implements BrowserAutomationPort {
       if (typeof changes.title === 'string') group.title = changes.title.slice(0, 1_000);
       if (typeof changes.color === 'string') group.color = changes.color;
       if (typeof changes.collapsed === 'boolean') group.collapsed = changes.collapsed;
-    } else return toolText(`ZEUS_BROWSER_MANAGEMENT_METHOD_BLOCKED: Tab-group method is not allowlisted: ${method}`, false);
+    } else return toolText(`ASTRA_BROWSER_MANAGEMENT_METHOD_BLOCKED: Tab-group method is not allowlisted: ${method}`, false);
     this.recordBuiltInManagement('tabGroups', method, values, before, projection(group));
     return toolJson(projection(group));
   }
@@ -3127,7 +3127,7 @@ export class BrowserHost implements BrowserAutomationPort {
         await this.waitForTabReady(tab, 30_000);
       }
       if (changes.active === true) this.activeTabByConversation.set(input.conversationId, tab.snapshot.id);
-    } else if (method !== 'move') return toolText(`ZEUS_BROWSER_MANAGEMENT_METHOD_BLOCKED: Tab method is not allowlisted: ${method}`, false);
+    } else if (method !== 'move') return toolText(`ASTRA_BROWSER_MANAGEMENT_METHOD_BLOCKED: Tab method is not allowlisted: ${method}`, false);
     const after = projection(tab);
     this.recordBuiltInManagement('tabs', method, values, before, after);
     return toolJson(after);
@@ -3142,13 +3142,13 @@ export class BrowserHost implements BrowserAutomationPort {
   private requireAdvancedHandle(input: BrowserAutomationToolCall, id: string): AdvancedBrowserHandle {
     const handle = this.advancedHandles.get(id);
     if (!handle || handle.conversationId !== input.conversationId || handle.turnId !== input.turnId) {
-      throw Object.assign(new Error('The Browser remote handle is missing, released, or belongs to another turn.'), { code: 'ZEUS_BROWSER_HANDLE_STALE' });
+      throw Object.assign(new Error('The Browser remote handle is missing, released, or belongs to another turn.'), { code: 'ASTRA_BROWSER_HANDLE_STALE' });
     }
     if (handle.tabId) {
       const tab = this.tabs.get(handle.tabId);
       if (!tab || handle.documentGeneration !== tab.documentGeneration) {
         this.advancedHandles.delete(id);
-        throw Object.assign(new Error('The Browser remote handle became stale after navigation or tab close.'), { code: 'ZEUS_BROWSER_HANDLE_STALE' });
+        throw Object.assign(new Error('The Browser remote handle became stale after navigation or tab close.'), { code: 'ASTRA_BROWSER_HANDLE_STALE' });
       }
     }
     return handle;
@@ -3180,8 +3180,8 @@ export class BrowserHost implements BrowserAutomationPort {
 
   private builtInBrowserCapabilities(): Array<{ id: string; description: string }> {
     return [
-      { id: 'management', description: 'Allowlisted Zeus bookmark, tab-group, and tab organization with a persistent audit trail.' },
-      { id: 'visibility', description: 'Present or hide the Zeus built-in browser.' },
+      { id: 'management', description: 'Allowlisted Astra bookmark, tab-group, and tab organization with a persistent audit trail.' },
+      { id: 'visibility', description: 'Present or hide the Astra built-in browser.' },
       { id: 'viewport', description: 'Apply a temporary Chromium viewport override.' },
     ];
   }
@@ -3228,7 +3228,7 @@ export class BrowserHost implements BrowserAutomationPort {
         id: claim.tabId,
         providerTabId: claim.tabId,
         lastOpened: tab.snapshot.updatedAt,
-        browserId: 'zeus-built-in',
+        browserId: 'astra-built-in',
         tabId: claim.tabId,
         title: claim.title,
         url: claim.url,
@@ -3246,7 +3246,7 @@ export class BrowserHost implements BrowserAutomationPort {
     const exact =
       claim &&
       Date.now() - claim.createdAt <= 30_000 &&
-      (requested.providerTabId === undefined || requested.providerTabId === 'zeus-built-in') &&
+      (requested.providerTabId === undefined || requested.providerTabId === 'astra-built-in') &&
       (requested.claimToken === undefined || requested.claimToken === claim.claimToken) &&
       (requested.title === undefined || requested.title === claim.title) &&
       (requested.url === undefined || requested.url === claim.url) &&
@@ -3254,14 +3254,14 @@ export class BrowserHost implements BrowserAutomationPort {
       tab.snapshot.title === claim.title &&
       tab.snapshot.url === claim.url &&
       tab.documentGeneration === claim.documentGeneration;
-    if (!exact) throw Object.assign(new Error('The tab identity no longer matches the latest openTabs result.'), { code: 'ZEUS_BROWSER_TAB_CLAIM_STALE' });
+    if (!exact) throw Object.assign(new Error('The tab identity no longer matches the latest openTabs result.'), { code: 'ASTRA_BROWSER_TAB_CLAIM_STALE' });
     this.advancedTabClaims.delete(`${input.conversationId}:${tabId}`);
     return toolJson(this.createAdvancedHandle(input, 'Tab', tab));
   }
 
   private async extractTemporaryTabsContent(input: BrowserAutomationToolCall, options: Record<string, unknown>): Promise<Array<Record<string, unknown>>> {
     const urls = Array.isArray(options.urls) ? options.urls.filter((value): value is string => typeof value === 'string').slice(0, 20) : [];
-    if (urls.length === 0) throw Object.assign(new Error('Tabs.content requires at least one URL.'), { code: 'ZEUS_BROWSER_ARGUMENT_INVALID' });
+    if (urls.length === 0) throw Object.assign(new Error('Tabs.content requires at least one URL.'), { code: 'ASTRA_BROWSER_ARGUMENT_INVALID' });
     const contentType = ['html', 'text', 'domSnapshot'].includes(String(options.contentType)) ? String(options.contentType) : 'text';
     const timeoutMs = boundedInteger(options.timeoutMs, 30_000, 0, 120_000);
     const window = this.preferredWindow(input.conversationId);
@@ -3311,7 +3311,7 @@ export class BrowserHost implements BrowserAutomationPort {
   private async waitForTabReady(tab: LiveBrowserTab, timeoutMs: number): Promise<void> {
     const startedAt = Date.now();
     while (tab.snapshot.loading || this.ensureView(tab).webContents.isLoading()) {
-      if (Date.now() - startedAt >= timeoutMs) throw Object.assign(new Error(`Timed out waiting for browser tab ${tab.snapshot.id} to finish loading.`), { code: 'ZEUS_BROWSER_LOAD_TIMEOUT' });
+      if (Date.now() - startedAt >= timeoutMs) throw Object.assign(new Error(`Timed out waiting for browser tab ${tab.snapshot.id} to finish loading.`), { code: 'ASTRA_BROWSER_LOAD_TIMEOUT' });
       await new Promise((resolveDelay) => setTimeout(resolveDelay, 50));
     }
   }
@@ -3422,7 +3422,7 @@ export class BrowserHost implements BrowserAutomationPort {
   private assertWritableBrowserCapability(): void {
     if (!this.options.readOnlyValidation) return;
     throw Object.assign(new Error('只读验证模式禁止浏览器导航、下载、自动化和状态修改。'), {
-      code: 'ZEUS_READ_ONLY_VALIDATION_CAPABILITY_BLOCKED',
+      code: 'ASTRA_READ_ONLY_VALIDATION_CAPABILITY_BLOCKED',
       statusCode: 503,
     });
   }
@@ -3433,20 +3433,20 @@ export function createBrowserHost(options: CreateBrowserHostOptions): BrowserHos
 }
 
 /** 浏览器工具与原下载事件沿用已有的三种状态。 */
-function legacyDownloadState(state: ZeusBrowserDownload['state'], canResume: boolean): 'started' | 'completed' | 'failed' {
+function legacyDownloadState(state: AstraBrowserDownload['state'], canResume: boolean): 'started' | 'completed' | 'failed' {
   if (state === 'completed') return 'completed';
   return state === 'failed' || state === 'cancelled' || (state === 'interrupted' && !canResume) ? 'failed' : 'started';
 }
 
 /**
  * 用户主动打开的网页由 Chromium 自己呈现网络、证书和协议失败页。
- * `loadURL` 对同一次失败还会拒绝 Promise；这里消费该拒绝，避免把页面级错误重复提升为 Zeus 全局错误弹窗。
+ * `loadURL` 对同一次失败还会拒绝 Promise；这里消费该拒绝，避免把页面级错误重复提升为 Astra 全局错误弹窗。
  */
 async function loadUserFacingBrowserUrl(webContents: WebContents, url: string): Promise<void> {
   try {
     await webContents.loadURL(url);
   } catch {
-    // 浏览器页面已经展示可诊断的失败状态，Zeus 不再叠加模态遮罩。
+    // 浏览器页面已经展示可诊断的失败状态，Astra 不再叠加模态遮罩。
   }
 }
 
@@ -3493,7 +3493,7 @@ function normalizeBounds(value: unknown): Rectangle {
   return { x, y, width, height };
 }
 
-function normalizeSettings(value: unknown, fallback: ZeusBrowserSettings): ZeusBrowserSettings {
+function normalizeSettings(value: unknown, fallback: AstraBrowserSettings): AstraBrowserSettings {
   const record = value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
   const downloadDirectory = typeof record.downloadDirectory === 'string' && isAbsolute(record.downloadDirectory.trim()) ? resolve(record.downloadDirectory.trim()) : fallback.downloadDirectory;
   return {
@@ -3517,15 +3517,15 @@ function normalizeSettings(value: unknown, fallback: ZeusBrowserSettings): ZeusB
   };
 }
 
-function webLinkOpenTarget(value: unknown): ZeusBrowserSettings['webLinkOpenTarget'] | null {
+function webLinkOpenTarget(value: unknown): AstraBrowserSettings['webLinkOpenTarget'] | null {
   return value === 'zeus_browser' || value === 'system_default' ? value : null;
 }
 
-function fileOpenTarget(value: unknown): ZeusBrowserSettings['fileOpenTarget'] | null {
+function fileOpenTarget(value: unknown): AstraBrowserSettings['fileOpenTarget'] | null {
   return value === 'zeus_source' || value === 'system_default' || value === 'editor:vscode' || value === 'editor:vscode-insiders' || value === 'editor:cursor' || value === 'editor:windsurf' ? value : null;
 }
 
-function normalizePageAnchor(value: unknown): ZeusBrowserPageAnchor {
+function normalizePageAnchor(value: unknown): AstraBrowserPageAnchor {
   const record = asRecord(value);
   const kind = record.kind === 'text' || record.kind === 'region' ? record.kind : record.kind === 'element' ? 'element' : null;
   if (!kind) throw new TypeError('Browser page anchor kind is invalid.');
@@ -3597,7 +3597,7 @@ function normalizeAnchorRect(value: unknown) {
   };
 }
 
-function normalizeDesignChanges(value: unknown): ZeusBrowserDesignChange[] {
+function normalizeDesignChanges(value: unknown): AstraBrowserDesignChange[] {
   if (!Array.isArray(value)) return [];
   return value.slice(0, 100).flatMap((entry) => {
     if (!entry || typeof entry !== 'object') return [];
@@ -3616,7 +3616,7 @@ function normalizeDesignChanges(value: unknown): ZeusBrowserDesignChange[] {
   });
 }
 
-function nextCommentNumber(comments: ZeusBrowserComment[]): number {
+function nextCommentNumber(comments: AstraBrowserComment[]): number {
   return comments.reduce((maximum, comment) => Math.max(maximum, comment.number), 0) + 1;
 }
 
@@ -3664,7 +3664,7 @@ function requestBrowserPasswordFrame(frame: WebFrameMain, request: BrowserPasswo
     port1.once('close', () => finish('unavailable'));
     port1.start();
     try {
-      frame.postMessage('zeus:browser-page:password-frame', request, [port2]);
+      frame.postMessage('astra:browser-page:password-frame', request, [port2]);
     } catch {
       port2.close();
       finish('unavailable');

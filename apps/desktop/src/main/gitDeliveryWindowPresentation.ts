@@ -76,7 +76,7 @@ export function createGitDeliveryWindowPresentation(window: BrowserWindow, owner
       if (phase === 'visible') {
         if (window.isMinimized()) window.restore();
         focus();
-        window.webContents.send('zeus:task-git-delivery:request-frame');
+        window.webContents.send('astra:task-git-delivery:request-frame');
         return;
       }
       /** 快速重开沿用正在退出的画面，隐藏后重开再从透明开始。 */
@@ -90,7 +90,7 @@ export function createGitDeliveryWindowPresentation(window: BrowserWindow, owner
       if (window.isMinimized()) window.restore();
       restore(() => window.showInactive());
       revealDeadline = setTimeout(present, 1200);
-      window.webContents.send('zeus:task-git-delivery:request-frame');
+      window.webContents.send('astra:task-git-delivery:request-frame');
     },
     /** 窗口外壳已经绘制时即可呈现，稍后到达的内容帧由窗口状态去重。 */
     frame(prefersReducedMotion: boolean): void {

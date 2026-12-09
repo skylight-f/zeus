@@ -1,4 +1,4 @@
-import type { AppendAuditLogInput } from '@zeus/storage';
+import type { AppendAuditLogInput } from '@astra/storage';
 import type { ContextDispatchAuditPort, ContextDispatchAuditRecord, ContextProviderPreflightAuditRecord } from './contextDispatchService.js';
 
 export interface CreateContextDispatchAuditPortOptions {

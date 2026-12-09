@@ -29,14 +29,14 @@ const rendererCrashCopy: Record<
   }
 > = {
   'zh-CN': {
-    ariaLabel: 'Zeus 界面错误',
+    ariaLabel: 'Astra 界面错误',
     status: '详细信息已写入本机运行日志',
     title: '页面无法显示',
     description: '当前窗口发生界面错误。重新加载窗口可尝试恢复，后台工作会继续运行。',
     reload: '重新加载窗口',
   },
   'en-US': {
-    ariaLabel: 'Zeus interface error',
+    ariaLabel: 'Astra interface error',
     status: 'Details were written to the local runtime log',
     title: 'This page could not be displayed',
     description: 'An interface error occurred in this window. Try reloading it. Background work will continue.',
@@ -66,7 +66,7 @@ export class RendererErrorBoundary extends Component<RendererErrorBoundaryProps,
   /** 记录异常供本地排查，保持后台进程不受界面错误影响。 */
   componentDidCatch(error: Error, info: ErrorInfo): void {
     // 错误详情只写入本地开发控制台，不进入 DOM，避免 token、路径或堆栈被用户复制到报告中。
-    console.error('Zeus renderer crashed', {
+    console.error('Astra renderer crashed', {
       message: error.message,
       componentStack: info.componentStack,
     });

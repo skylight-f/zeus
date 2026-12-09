@@ -44,9 +44,9 @@ export function observeTerminalTheme(terminal: Terminal, host: HTMLElement): () 
   }
   /** 根节点和工作台的主题标记都可能变化。 */
   const observer = new MutationObserver(applyTheme);
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-zeus-theme'] });
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-astra-theme'] });
   /** 终端位于真实工作台内部，主题类从最近的工作台读取。 */
-  const shell = host.closest('.zeus-shell');
+  const shell = host.closest('.astra-shell');
   if (shell) observer.observe(shell, { attributes: true, attributeFilter: ['class'] });
   systemTheme.addEventListener('change', applyTheme);
   applyTheme();

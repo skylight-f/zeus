@@ -24,7 +24,7 @@ export const SessionReasoningSummary = memo(function SessionReasoningSummary(pro
 
   return (
     <p className="session-reasoning-summary" data-status={props.status} data-motion-active={props.motionActive || undefined} aria-label={`${statusLabel}：${sourceText}`}>
-      <SessionSweepText className="zeus-fidelity-text" text={adaptiveText.text} active={props.status === 'active'} />
+      <SessionSweepText className="astra-fidelity-text" text={adaptiveText.text} active={props.status === 'active'} />
     </p>
   );
 });

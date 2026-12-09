@@ -1,5 +1,5 @@
 // 将桌面会话附着在原生窗口内容上，并在转发前核对共用消息格式。
-#include "chrome/browser/ui/webui/zeus/zeus_desktop_session.h"
+#include "chrome/browser/ui/webui/astra/astra_desktop_session.h"
 
 #include <algorithm>
 #include <cmath>
@@ -11,11 +11,11 @@
 #include "base/base64.h"
 #include "base/check.h"
 #include "base/strings/utf_string_conversions.h"
-#include "chrome/browser/ui/webui/zeus/resources/zeus_desktop_contract.h"
+#include "chrome/browser/ui/webui/astra/resources/astra_desktop_contract.h"
 #include "content/public/browser/browser_thread.h"
 #include "content/public/browser/web_contents.h"
 
-namespace zeus {
+namespace astra {
 namespace {
 
 // 本进程唯一的用户数据键，网页无法构造同一原生地址。
@@ -156,51 +156,51 @@ bool IsValidDesktopArguments(const base::Value& value) {
 
 bool IsDesktopChannel(std::string_view kind, std::string_view channel) {
   if (kind == "invoke") {
-    return std::ranges::find(kZeusInvokeChannels, channel) != std::end(kZeusInvokeChannels);
+    return std::ranges::find(kAstraInvokeChannels, channel) != std::end(kAstraInvokeChannels);
   }
   if (kind == "send") {
-    return std::ranges::find(kZeusSendChannels, channel) != std::end(kZeusSendChannels);
+    return std::ranges::find(kAstraSendChannels, channel) != std::end(kAstraSendChannels);
   }
   return kind == "subscribe" &&
-         std::ranges::find(kZeusSubscribeChannels, channel) != std::end(kZeusSubscribeChannels);
+         std::ranges::find(kAstraSubscribeChannels, channel) != std::end(kAstraSubscribeChannels);
 }
 
-ZeusDesktopSession::ZeusDesktopSession(Invoke invoke, Send send)
+AstraDesktopSession::AstraDesktopSession(Invoke invoke, Send send)
     : invoke_(std::move(invoke)), send_(std::move(send)) {
   CHECK(invoke_);
   CHECK(send_);
 }
 
-ZeusDesktopSession::~ZeusDesktopSession() = default;
+AstraDesktopSession::~AstraDesktopSession() = default;
 
-void ZeusDesktopSession::Bind(content::WebContents* contents, Invoke invoke, Send send) {
+void AstraDesktopSession::Bind(content::WebContents* contents, Invoke invoke, Send send) {
   DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
   CHECK(contents);
   contents->SetUserData(&kDesktopSessionKey,
-      std::unique_ptr<ZeusDesktopSession>(new ZeusDesktopSession(std::move(invoke), std::move(send))));
+      std::unique_ptr<AstraDesktopSession>(new AstraDesktopSession(std::move(invoke), std::move(send))));
 }
 
-void ZeusDesktopSession::Revoke(content::WebContents* contents) {
+void AstraDesktopSession::Revoke(content::WebContents* contents) {
   DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
   contents->RemoveUserData(&kDesktopSessionKey);
 }
 
-ZeusDesktopSession* ZeusDesktopSession::Get(content::WebContents* contents) {
+AstraDesktopSession* AstraDesktopSession::Get(content::WebContents* contents) {
   DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
-  return static_cast<ZeusDesktopSession*>(contents->GetUserData(&kDesktopSessionKey));
+  return static_cast<AstraDesktopSession*>(contents->GetUserData(&kDesktopSessionKey));
 }
 
-void ZeusDesktopSession::InvokeChannel(std::string channel, base::Value arguments, Reply reply) {
+void AstraDesktopSession::InvokeChannel(std::string channel, base::Value arguments, Reply reply) {
   DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
   invoke_.Run(std::move(channel), std::move(arguments), std::move(reply));
 }
 
-void ZeusDesktopSession::SendChannel(std::string channel, base::Value arguments) {
+void AstraDesktopSession::SendChannel(std::string channel, base::Value arguments) {
   DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
   send_.Run(std::move(channel), std::move(arguments));
 }
 
-bool ZeusDesktopSession::Publish(std::string_view channel, const base::Value& payload) {
+bool AstraDesktopSession::Publish(std::string_view channel, const base::Value& payload) {
   DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
   if (!IsDesktopChannel("subscribe", channel) || !IsValidDesktopWire(payload)) {
     return false;
@@ -209,14 +209,14 @@ bool ZeusDesktopSession::Publish(std::string_view channel, const base::Value& pa
   return true;
 }
 
-base::CallbackListSubscription ZeusDesktopSession::Subscribe(Event event) {
+base::CallbackListSubscription AstraDesktopSession::Subscribe(Event event) {
   DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
   return events_.Add(std::move(event));
 }
 
-base::WeakPtr<ZeusDesktopSession> ZeusDesktopSession::GetWeakPtr() {
+base::WeakPtr<AstraDesktopSession> AstraDesktopSession::GetWeakPtr() {
   DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
   return weak_factory_.GetWeakPtr();
 }
 
-}  // namespace zeus
+}  // namespace astra

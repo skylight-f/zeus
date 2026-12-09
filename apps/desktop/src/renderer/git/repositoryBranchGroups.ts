@@ -1,4 +1,4 @@
-import type { ProjectGitBranchRepository } from '@zeus/git-core';
+import type { ProjectGitBranchRepository } from '@astra/git-core';
 import type { ExecutionOutcome } from './gitWorkbenchTypes.js';
 
 /** 交付文件树和分支范围选择共用分组顺序，不重新排列仓库。 */

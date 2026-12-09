@@ -20,7 +20,7 @@ const summary = statuses
   .join(';');
 
 if (statuses.some((status) => status.authStatus === 'authenticated')) {
-  throw new Error('Zeus AI CLI adapter probe must not fabricate authenticated state.');
+  throw new Error('Astra AI CLI adapter probe must not fabricate authenticated state.');
 }
 
 console.log(`ai-cli-adapters=checked;${summary};authStatus=real-probe-or-unknown`);

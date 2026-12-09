@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { randomId } from './randomId.js';
-import type { ZeusDatabasePort } from './databasePort.js';
+import type { AstraDatabasePort } from './databasePort.js';
 
-export const pluginStoreSchemaMigrationId = '20260829_0001_zeus_plugin_host';
+export const pluginStoreSchemaMigrationId = '20260829_0001_astra_plugin_host';
 export const pluginStoreSourceIdentityMigrationId = '20260829_0002_plugin_source_identity';
 /** 清除旧会话保存的 Plugin 可执行快照，后续只解析当前启用状态。 */
 export const pluginStoreCurrentActivationMigrationId = '20261018_0003_remove_conversation_plugin_activations';
@@ -127,7 +127,7 @@ export interface RecordPluginInstallationInput {
   createdAt?: string;
 }
 
-export function migratePluginStoreSchema(db: ZeusDatabasePort): void {
+export function migratePluginStoreSchema(db: AstraDatabasePort): void {
   const checksumSource = [
     'plugin_registrations:v1',
     'plugin_revisions:v1',
@@ -245,7 +245,7 @@ export function migratePluginStoreSchema(db: ZeusDatabasePort): void {
     if (!existing) {
       db.execute(`INSERT INTO schema_migrations (migration_id, description, checksum, applied_at) VALUES (?, ?, ?, ?)`, [
         pluginStoreSchemaMigrationId,
-        '新增 Zeus-owned Plugin 注册、不可变修订、Hook 信任、Connector、MCP 策略与会话快照',
+        '新增 Astra-owned Plugin 注册、不可变修订、Hook 信任、Connector、MCP 策略与会话快照',
         checksum,
         new Date().toISOString(),
       ]);
@@ -297,7 +297,7 @@ export function migratePluginStoreSchema(db: ZeusDatabasePort): void {
 }
 
 export class PluginRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   list(input: { projectId?: string | null } = {}): PluginRegistrationRecord[] {
     const rows = input.projectId
@@ -415,7 +415,7 @@ export class PluginRepository {
 
   setEnabled(id: string, enabled: boolean, expectedRevision?: number): PluginRegistrationRecord {
     const existing = this.require(id);
-    if (expectedRevision !== undefined && expectedRevision !== existing.revision) throw pluginStoreError('ZEUS_PLUGIN_REVISION_CONFLICT', 'Plugin 已被其他操作更新。');
+    if (expectedRevision !== undefined && expectedRevision !== existing.revision) throw pluginStoreError('ASTRA_PLUGIN_REVISION_CONFLICT', 'Plugin 已被其他操作更新。');
     const timestamp = nextTimestamp(existing.updatedAt);
     this.db.execute(`UPDATE plugin_registrations SET enabled = ?, revision = revision + 1, updated_at = ? WHERE id = ? AND revision = ? AND deleted_at IS NULL`, [enabled ? 1 : 0, timestamp, id, existing.revision]);
     assertChanged(this.db, 'Plugin 已被其他操作更新。');
@@ -438,7 +438,7 @@ export class PluginRepository {
 
   remove(id: string, expectedRevision?: number): PluginRegistrationRecord {
     const existing = this.require(id);
-    if (expectedRevision !== undefined && expectedRevision !== existing.revision) throw pluginStoreError('ZEUS_PLUGIN_REVISION_CONFLICT', 'Plugin 已被其他操作更新。');
+    if (expectedRevision !== undefined && expectedRevision !== existing.revision) throw pluginStoreError('ASTRA_PLUGIN_REVISION_CONFLICT', 'Plugin 已被其他操作更新。');
     const timestamp = nextTimestamp(existing.updatedAt);
     this.db.execute(`UPDATE plugin_registrations SET enabled = 0, deleted_at = ?, revision = revision + 1, updated_at = ? WHERE id = ? AND revision = ? AND deleted_at IS NULL`, [timestamp, timestamp, id, existing.revision]);
     assertChanged(this.db, 'Plugin 已被其他操作更新。');
@@ -451,7 +451,7 @@ export class PluginRepository {
 
   trustHook(pluginRevisionId: string, hookId: string, trusted: boolean): PluginHookTrustRecord {
     const existing = this.db.get<PluginHookTrustRow>(`SELECT * FROM plugin_hook_trust WHERE plugin_revision_id = ? AND hook_id = ?`, [pluginRevisionId, hookId]);
-    if (!existing) throw pluginStoreError('ZEUS_PLUGIN_HOOK_NOT_FOUND', 'Plugin Hook 不存在。');
+    if (!existing) throw pluginStoreError('ASTRA_PLUGIN_HOOK_NOT_FOUND', 'Plugin Hook 不存在。');
     const timestamp = new Date().toISOString();
     this.db.execute(`UPDATE plugin_hook_trust SET trusted_definition_sha256 = ?, trusted_at = ?, updated_at = ? WHERE plugin_revision_id = ? AND hook_id = ?`, [
       trusted ? existing.definition_sha256 : null,
@@ -465,7 +465,7 @@ export class PluginRepository {
 
   setHookEnabled(pluginRevisionId: string, hookId: string, enabled: boolean): PluginHookTrustRecord {
     const existing = this.db.get<PluginHookTrustRow>(`SELECT * FROM plugin_hook_trust WHERE plugin_revision_id = ? AND hook_id = ?`, [pluginRevisionId, hookId]);
-    if (!existing) throw pluginStoreError('ZEUS_PLUGIN_HOOK_NOT_FOUND', 'Plugin Hook 不存在。');
+    if (!existing) throw pluginStoreError('ASTRA_PLUGIN_HOOK_NOT_FOUND', 'Plugin Hook 不存在。');
     const timestamp = new Date().toISOString();
     this.db.execute(`UPDATE plugin_hook_trust SET enabled = ?, updated_at = ? WHERE plugin_revision_id = ? AND hook_id = ?`, [enabled ? 1 : 0, timestamp, pluginRevisionId, hookId]);
     return mapHookTrust(this.db.get<PluginHookTrustRow>(`SELECT * FROM plugin_hook_trust WHERE plugin_revision_id = ? AND hook_id = ?`, [pluginRevisionId, hookId])!);
@@ -528,7 +528,7 @@ export class PluginRepository {
 
   removeMarketplace(id: string): PluginMarketplaceRecord {
     const existing = this.getMarketplace(id);
-    if (!existing) throw pluginStoreError('ZEUS_PLUGIN_MARKETPLACE_NOT_FOUND', 'Plugin Marketplace 不存在。');
+    if (!existing) throw pluginStoreError('ASTRA_PLUGIN_MARKETPLACE_NOT_FOUND', 'Plugin Marketplace 不存在。');
     const timestamp = nextTimestamp(existing.updatedAt);
     this.db.execute(`UPDATE plugin_marketplaces SET enabled = 0, deleted_at = ?, revision = revision + 1, updated_at = ? WHERE id = ? AND deleted_at IS NULL`, [timestamp, timestamp, id]);
     return existing;
@@ -585,7 +585,7 @@ export class PluginRepository {
 
   private require(id: string): PluginRegistrationRecord {
     const existing = this.get(id);
-    if (!existing) throw pluginStoreError('ZEUS_PLUGIN_NOT_FOUND', 'Plugin 不存在。');
+    if (!existing) throw pluginStoreError('ASTRA_PLUGIN_NOT_FOUND', 'Plugin 不存在。');
     return existing;
   }
 }
@@ -779,7 +779,7 @@ function mapMcpPolicy(row: PluginMcpPolicyRow): PluginMcpPolicyRecord {
 function parseComponents(value: string): PluginComponentSnapshot {
   const parsed = parseRecord(value, 'plugin.components');
   if (!Array.isArray(parsed.skills) || !Array.isArray(parsed.hooks) || !Array.isArray(parsed.mcpServers) || !Array.isArray(parsed.apps) || !Array.isArray(parsed.assets) || typeof parsed.hasMcpAppUi !== 'boolean') {
-    throw pluginStoreError('ZEUS_PLUGIN_STORED_COMPONENTS_INVALID', 'Plugin 组件快照无效。', 500);
+    throw pluginStoreError('ASTRA_PLUGIN_STORED_COMPONENTS_INVALID', 'Plugin 组件快照无效。', 500);
   }
   return parsed as unknown as PluginComponentSnapshot;
 }
@@ -790,29 +790,29 @@ function parseRecord(value: string, label: string): Record<string, unknown> {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not an object');
     return parsed as Record<string, unknown>;
   } catch (error) {
-    throw pluginStoreError('ZEUS_PLUGIN_STORED_JSON_INVALID', `${label} JSON 无效：${error instanceof Error ? error.message : String(error)}`, 500);
+    throw pluginStoreError('ASTRA_PLUGIN_STORED_JSON_INVALID', `${label} JSON 无效：${error instanceof Error ? error.message : String(error)}`, 500);
   }
 }
 
 function serializeRecord(value: object, label: string, maximumBytes: number): string {
   const serialized = JSON.stringify(value);
-  if (Buffer.byteLength(serialized, 'utf8') > maximumBytes) throw pluginStoreError('ZEUS_PLUGIN_RECORD_TOO_LARGE', `${label} 超出存储上限。`);
+  if (Buffer.byteLength(serialized, 'utf8') > maximumBytes) throw pluginStoreError('ASTRA_PLUGIN_RECORD_TOO_LARGE', `${label} 超出存储上限。`);
   return serialized;
 }
 
 function requiredPluginName(value: string): string {
   const name = boundedText(value, 'plugin.name', 1, 120);
-  if (!/^[a-z0-9](?:[a-z0-9-]{0,118}[a-z0-9])?$/u.test(name)) throw pluginStoreError('ZEUS_PLUGIN_NAME_INVALID', 'Plugin name 必须使用小写字母、数字和连字符。');
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,118}[a-z0-9])?$/u.test(name)) throw pluginStoreError('ASTRA_PLUGIN_NAME_INVALID', 'Plugin name 必须使用小写字母、数字和连字符。');
   return name;
 }
 
 function requiredIdentity(value: unknown, label: string): string {
-  if (typeof value !== 'string' || !value.trim() || value.length > 512) throw pluginStoreError('ZEUS_PLUGIN_IDENTITY_INVALID', `${label} 无效。`);
+  if (typeof value !== 'string' || !value.trim() || value.length > 512) throw pluginStoreError('ASTRA_PLUGIN_IDENTITY_INVALID', `${label} 无效。`);
   return value.trim();
 }
 
 function requiredSha256(value: string): string {
-  if (!/^[a-f0-9]{64}$/u.test(value)) throw pluginStoreError('ZEUS_PLUGIN_SHA256_INVALID', 'Plugin SHA-256 无效。');
+  if (!/^[a-f0-9]{64}$/u.test(value)) throw pluginStoreError('ASTRA_PLUGIN_SHA256_INVALID', 'Plugin SHA-256 无效。');
   return value;
 }
 
@@ -822,19 +822,19 @@ function optionalText(value: string | null | undefined, maximum: number): string
 }
 
 function boundedText(value: string, label: string, minimum: number, maximum: number): string {
-  if (typeof value !== 'string') throw pluginStoreError('ZEUS_PLUGIN_TEXT_INVALID', `${label} 必须是字符串。`);
+  if (typeof value !== 'string') throw pluginStoreError('ASTRA_PLUGIN_TEXT_INVALID', `${label} 必须是字符串。`);
   const text = value.trim();
-  if (text.length < minimum || text.length > maximum) throw pluginStoreError('ZEUS_PLUGIN_TEXT_INVALID', `${label} 长度无效。`);
+  if (text.length < minimum || text.length > maximum) throw pluginStoreError('ASTRA_PLUGIN_TEXT_INVALID', `${label} 长度无效。`);
   return text;
 }
 
 function oneOf<T extends string>(value: unknown, values: readonly T[], label: string): T {
-  if (typeof value !== 'string' || !values.includes(value as T)) throw pluginStoreError('ZEUS_PLUGIN_ENUM_INVALID', `${label} 无效。`);
+  if (typeof value !== 'string' || !values.includes(value as T)) throw pluginStoreError('ASTRA_PLUGIN_ENUM_INVALID', `${label} 无效。`);
   return value as T;
 }
 
 function nonNegativeInteger(value: number, label: string): number {
-  if (!Number.isSafeInteger(value) || value < 0) throw pluginStoreError('ZEUS_PLUGIN_INTEGER_INVALID', `${label} 无效。`, 500);
+  if (!Number.isSafeInteger(value) || value < 0) throw pluginStoreError('ASTRA_PLUGIN_INTEGER_INVALID', `${label} 无效。`, 500);
   return value;
 }
 
@@ -843,6 +843,6 @@ function nextTimestamp(previous: string): string {
   return now > previous ? now : new Date(Date.parse(previous) + 1).toISOString();
 }
 
-function assertChanged(db: ZeusDatabasePort, message: string): void {
-  if ((db.get<{ count: number }>(`SELECT changes() AS count`)?.count ?? 0) !== 1) throw pluginStoreError('ZEUS_PLUGIN_REVISION_CONFLICT', message, 409);
+function assertChanged(db: AstraDatabasePort, message: string): void {
+  if ((db.get<{ count: number }>(`SELECT changes() AS count`)?.count ?? 0) !== 1) throw pluginStoreError('ASTRA_PLUGIN_REVISION_CONFLICT', message, 409);
 }

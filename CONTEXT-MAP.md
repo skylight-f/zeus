@@ -1,4 +1,4 @@
-# Zeus Context Map
+# Astra Context Map
 
 ## Contexts
 
@@ -23,4 +23,4 @@
 
 跨上下文只允许以下四种载荷：稳定 ID、版本化命令、版本化查询结果、带顺序与幂等身份的领域事件。数据库行类型、Provider 原始载荷、绝对文件路径和 Renderer 状态均不得成为跨上下文契约。
 
-当前物理包尚未完全符合本图：`@zeus/local-server`、`@zeus/storage` 和 Desktop Renderer 仍同时承载多个上下文。差异与收敛任务记录在 [ZARCH-001 领域命名与依赖边界审计](./docs/architecture/ZARCH-001_领域命名与依赖边界审计.md)。
+当前物理包尚未完全符合本图：`@astra/local-server`、`@astra/storage` 和 Desktop Renderer 仍同时承载多个上下文。差异与收敛任务记录在 [ZARCH-001 领域命名与依赖边界审计](./docs/architecture/ZARCH-001_领域命名与依赖边界审计.md)。

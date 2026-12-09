@@ -1,5 +1,5 @@
 import { createContext } from 'react';
-import type { ConversationCodeComment, ConversationCodeCommentPosition, ConversationContextDraft, ConversationResponseAnnotation } from '@zeus/shared';
+import type { ConversationCodeComment, ConversationCodeCommentPosition, ConversationContextDraft, ConversationResponseAnnotation } from '@astra/shared';
 
 /** 文件阅览沿所属会话交付选区；没有可用侧栏的窗口不提供该动作。 */
 export const FileSelectionQuestionContext = createContext<((position: ConversationCodeCommentPosition, sendImmediately: boolean) => void) | null>(null);

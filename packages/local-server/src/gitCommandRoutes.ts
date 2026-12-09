@@ -9,8 +9,8 @@ import {
   type ExecutedGitOperationResult,
   type GitOperationConfirmation,
   type HighRiskGitOperation,
-} from '@zeus/git-core';
-import type { AppendAuditLogInput, ProjectRepository, TaskRepository } from '@zeus/storage';
+} from '@astra/git-core';
+import type { AppendAuditLogInput, ProjectRepository, TaskRepository } from '@astra/storage';
 import { GitCommandApplication, gitCommandHttpError, gitCommandTypes, type GitCommandMutationRequest, type GitCommandType, type ParsedGitCommandMutation } from './gitCommandApplication.js';
 
 interface CreateGitConfirmationInput {
@@ -67,7 +67,7 @@ export class GitConfirmationCapabilityService {
     const replay = this.recentCommands.get(parsed.command.commandId);
     if (replay) {
       if (replay.commandType !== parsed.command.commandType || replay.inputSha256 !== parsed.inputSha256) {
-        throw routeError('ZEUS_GIT_CONFIRMATION_COMMAND_CONFLICT', 'Git confirmation command identity was reused with different input', 409);
+        throw routeError('ASTRA_GIT_CONFIRMATION_COMMAND_CONFLICT', 'Git confirmation command identity was reused with different input', 409);
       }
       return { result: replay.result as TResult, replayed: true };
     }
@@ -86,9 +86,9 @@ export class GitConfirmationCapabilityService {
 
   create(confirmation: GitOperationConfirmation): void {
     this.prune();
-    if (this.confirmations.has(confirmation.id)) throw routeError('ZEUS_GIT_CONFIRMATION_ALREADY_EXISTS', 'Git confirmation already exists', 409);
+    if (this.confirmations.has(confirmation.id)) throw routeError('ASTRA_GIT_CONFIRMATION_ALREADY_EXISTS', 'Git confirmation already exists', 409);
     if (this.confirmations.size >= (this.options.maximumConfirmations ?? 128)) {
-      throw routeError('ZEUS_GIT_CONFIRMATION_CAPACITY_EXCEEDED', 'Git confirmation capacity is exhausted; wait for an existing confirmation to expire', 429);
+      throw routeError('ASTRA_GIT_CONFIRMATION_CAPACITY_EXCEEDED', 'Git confirmation capacity is exhausted; wait for an existing confirmation to expire', 429);
     }
     this.confirmations.set(confirmation.id, confirmation);
   }
@@ -96,24 +96,24 @@ export class GitConfirmationCapabilityService {
   requirePending(confirmationId: string): GitOperationConfirmation {
     this.prune();
     const existing = this.confirmations.get(confirmationId);
-    if (!existing) throw routeError('ZEUS_GIT_CONFIRMATION_NOT_FOUND', 'Git confirmation not found', 404);
-    if (existing.status !== 'pending') throw routeError('ZEUS_GIT_CONFIRMATION_ALREADY_RESOLVED', 'Git confirmation is no longer pending', 409);
+    if (!existing) throw routeError('ASTRA_GIT_CONFIRMATION_NOT_FOUND', 'Git confirmation not found', 404);
+    if (existing.status !== 'pending') throw routeError('ASTRA_GIT_CONFIRMATION_ALREADY_RESOLVED', 'Git confirmation is no longer pending', 409);
     return existing;
   }
 
   replace(confirmation: GitOperationConfirmation): void {
-    if (!this.confirmations.has(confirmation.id)) throw routeError('ZEUS_GIT_CONFIRMATION_NOT_FOUND', 'Git confirmation not found', 404);
+    if (!this.confirmations.has(confirmation.id)) throw routeError('ASTRA_GIT_CONFIRMATION_NOT_FOUND', 'Git confirmation not found', 404);
     this.confirmations.set(confirmation.id, confirmation);
   }
 
   consume(confirmationId: string, operation: HighRiskGitOperation): GitOperationConfirmation {
     this.prune();
     const confirmation = this.confirmations.get(confirmationId);
-    if (!confirmation) throw routeError('ZEUS_GIT_CONFIRMATION_NOT_FOUND', 'Git confirmation not found', 404);
-    if (this.consumedConfirmationIds.has(confirmation.id)) throw routeError('ZEUS_GIT_CONFIRMATION_ALREADY_CONSUMED', 'Git confirmation has already been consumed by an operation', 409);
-    if (confirmation.status === 'rejected') throw routeError('ZEUS_GIT_CONFIRMATION_REJECTED', 'Git confirmation was rejected', 409);
-    if (confirmation.status !== 'confirmed') throw routeError('ZEUS_GIT_CONFIRMATION_NOT_CONFIRMED', 'Git operation requires a confirmed confirmation', 409);
-    if (confirmation.operation !== operation) throw routeError('ZEUS_GIT_OPERATION_MISMATCH', 'Git operation must match the confirmed operation', 400);
+    if (!confirmation) throw routeError('ASTRA_GIT_CONFIRMATION_NOT_FOUND', 'Git confirmation not found', 404);
+    if (this.consumedConfirmationIds.has(confirmation.id)) throw routeError('ASTRA_GIT_CONFIRMATION_ALREADY_CONSUMED', 'Git confirmation has already been consumed by an operation', 409);
+    if (confirmation.status === 'rejected') throw routeError('ASTRA_GIT_CONFIRMATION_REJECTED', 'Git confirmation was rejected', 409);
+    if (confirmation.status !== 'confirmed') throw routeError('ASTRA_GIT_CONFIRMATION_NOT_CONFIRMED', 'Git operation requires a confirmed confirmation', 409);
+    if (confirmation.operation !== operation) throw routeError('ASTRA_GIT_OPERATION_MISMATCH', 'Git operation must match the confirmed operation', 400);
     this.consumedConfirmationIds.add(confirmation.id);
     return confirmation;
   }
@@ -212,7 +212,7 @@ export function registerGitCommandRoutes(options: {
       }
       return reply.code(mutation.replayed ? 200 : 201).send(mutation.result);
     } catch (error) {
-      return sendGitCommandError(reply, error, 'ZEUS_GIT_COMMAND_REJECTED', 'Git command rejected', options.redactSensitiveText);
+      return sendGitCommandError(reply, error, 'ASTRA_GIT_COMMAND_REJECTED', 'Git command rejected', options.redactSensitiveText);
     }
   });
 
@@ -257,7 +257,7 @@ export function registerGitCommandRoutes(options: {
       }
       return mutation.result;
     } catch (error) {
-      return sendGitCommandError(reply, error, 'ZEUS_GIT_COMMAND_REJECTED', 'Git command rejected', options.redactSensitiveText);
+      return sendGitCommandError(reply, error, 'ASTRA_GIT_COMMAND_REJECTED', 'Git command rejected', options.redactSensitiveText);
     }
   });
 
@@ -273,7 +273,7 @@ export function registerGitCommandRoutes(options: {
       assertAllowedKeys(parsed.input, [], parsed.command.commandType);
       const mutation = confirmationCapabilities.execute(parsed, () => {
         const existing = confirmationCapabilities.requirePending(confirmationId);
-        if (isGitConfirmationExpired(existing, options.now())) throw routeError('ZEUS_GIT_CONFIRMATION_EXPIRED', 'Git confirmation has expired', 409);
+        if (isGitConfirmationExpired(existing, options.now())) throw routeError('ASTRA_GIT_CONFIRMATION_EXPIRED', 'Git confirmation has expired', 409);
         const confirmed = confirmGitOperation(existing, options.now());
         confirmationCapabilities.replace(confirmed);
         return confirmed;
@@ -305,7 +305,7 @@ export function registerGitCommandRoutes(options: {
       }
       return mutation.result;
     } catch (error) {
-      return sendGitCommandError(reply, error, 'ZEUS_GIT_COMMAND_REJECTED', 'Git command rejected', options.redactSensitiveText);
+      return sendGitCommandError(reply, error, 'ASTRA_GIT_COMMAND_REJECTED', 'Git command rejected', options.redactSensitiveText);
     }
   });
 
@@ -319,7 +319,7 @@ export function registerGitCommandRoutes(options: {
       });
       return await executeConfirmedOperation({ options, application, parsed, confirmationCapabilities, executeOperation });
     } catch (error) {
-      return sendGitCommandError(reply, error, 'ZEUS_GIT_OPERATION_REJECTED', 'Git operation rejected', options.redactSensitiveText);
+      return sendGitCommandError(reply, error, 'ASTRA_GIT_OPERATION_REJECTED', 'Git operation rejected', options.redactSensitiveText);
     }
   });
 
@@ -334,7 +334,7 @@ export function registerGitCommandRoutes(options: {
   server.post('/api/tasks/:taskId/git/rollback', async (request: FastifyRequest<{ Params: { taskId: string }; Body: GitCommandMutationRequest<ExecuteGitOperationInput> }>, reply) => {
     try {
       const taskId = requiredIdentity(request.params.taskId, 'taskId');
-      if (!options.tasks.getById(taskId)) throw routeError('ZEUS_TASK_NOT_FOUND', 'Task not found', 404);
+      if (!options.tasks.getById(taskId)) throw routeError('ASTRA_TASK_NOT_FOUND', 'Task not found', 404);
       const parsed = application.parse<ExecuteGitOperationInput>({
         value: request.body,
         commandType: gitCommandTypes.taskRollback,
@@ -343,7 +343,7 @@ export function registerGitCommandRoutes(options: {
       });
       return await executeConfirmedOperation({ options, application, parsed, confirmationCapabilities, executeOperation, fixedOperation: 'rollback' });
     } catch (error) {
-      return sendGitCommandError(reply, error, 'ZEUS_GIT_OPERATION_REJECTED', 'Git rollback rejected', options.redactSensitiveText);
+      return sendGitCommandError(reply, error, 'ASTRA_GIT_OPERATION_REJECTED', 'Git rollback rejected', options.redactSensitiveText);
     }
   });
 }
@@ -360,7 +360,7 @@ function registerProjectOperation(input: {
   input.options.server.post(input.path, async (request: FastifyRequest<{ Params: { projectId: string }; Body: GitCommandMutationRequest<ExecuteGitOperationInput> }>, reply) => {
     try {
       const projectId = requiredIdentity(request.params.projectId, 'projectId');
-      if (!input.options.projects.getById(projectId)) throw routeError('ZEUS_PROJECT_NOT_FOUND', 'Project not found', 404);
+      if (!input.options.projects.getById(projectId)) throw routeError('ASTRA_PROJECT_NOT_FOUND', 'Project not found', 404);
       const parsed = input.application.parse<ExecuteGitOperationInput>({
         value: request.body,
         commandType: input.commandType,
@@ -369,7 +369,7 @@ function registerProjectOperation(input: {
       });
       return await executeConfirmedOperation({ ...input, parsed, fixedOperation: input.operation });
     } catch (error) {
-      return sendGitCommandError(reply, error, 'ZEUS_GIT_OPERATION_REJECTED', 'Git project operation rejected', input.options.redactSensitiveText);
+      return sendGitCommandError(reply, error, 'ASTRA_GIT_OPERATION_REJECTED', 'Git project operation rejected', input.options.redactSensitiveText);
     }
   });
 }
@@ -386,7 +386,7 @@ async function executeConfirmedOperation(input: {
   const confirmationId = requiredIdentity(input.parsed.input.confirmationId, 'confirmationId');
   const requestedOperation = input.fixedOperation ?? requireHighRiskGitOperation(input.parsed.input.operation);
   if (input.fixedOperation && input.parsed.input.operation !== undefined && input.parsed.input.operation !== input.fixedOperation) {
-    throw routeError('ZEUS_GIT_OPERATION_MISMATCH', 'Git operation must match the addressed route', 400);
+    throw routeError('ASTRA_GIT_OPERATION_MISMATCH', 'Git operation must match the addressed route', 400);
   }
   let prepared: ExecuteHighRiskGitOperationInput | undefined;
   const mutation = await input.application.executeExternal({
@@ -412,11 +412,11 @@ async function executeConfirmedOperation(input: {
       try {
         await executeHighRiskGitOperation({ ...prepared, runner: async () => ({ stdout: '', stderr: '' }) });
       } catch (error) {
-        throw routeError('ZEUS_GIT_OPERATION_INVALID', error instanceof Error ? error.message : 'Git operation parameters are invalid', 400);
+        throw routeError('ASTRA_GIT_OPERATION_INVALID', error instanceof Error ? error.message : 'Git operation parameters are invalid', 400);
       }
     },
     invoke: async () => {
-      if (!prepared) throw routeError('ZEUS_GIT_OPERATION_REJECTED', 'Git operation preflight did not complete', 409);
+      if (!prepared) throw routeError('ASTRA_GIT_OPERATION_REJECTED', 'Git operation preflight did not complete', 409);
       return input.executeOperation(prepared);
     },
     mutateAcceptedBusinessState: (result) => {
@@ -435,28 +435,28 @@ async function executeConfirmedOperation(input: {
 
 function requireHighRiskGitOperation(value: unknown): HighRiskGitOperation {
   if (value === 'commit' || value === 'stash' || value === 'apply_stash' || value === 'rollback' || value === 'branch' || value === 'switch_branch' || value === 'pull' || value === 'push') return value;
-  throw routeError('ZEUS_INVALID_GIT_OPERATION', 'Git operation must be commit, stash, apply_stash, rollback, branch, switch_branch, pull or push', 400);
+  throw routeError('ASTRA_INVALID_GIT_OPERATION', 'Git operation must be commit, stash, apply_stash, rollback, branch, switch_branch, pull or push', 400);
 }
 
 function requiredIdentity(value: unknown, field: string): string {
-  if (typeof value !== 'string' || value.trim() !== value || value.length < 1 || value.length > 512) throw routeError('ZEUS_INVALID_GIT_OPERATION', `${field} is invalid`, 400);
+  if (typeof value !== 'string' || value.trim() !== value || value.length < 1 || value.length > 512) throw routeError('ASTRA_INVALID_GIT_OPERATION', `${field} is invalid`, 400);
   return value;
 }
 
 function requiredTrimmedString(value: unknown, field: string): string {
-  if (typeof value !== 'string' || !value.trim()) throw routeError('ZEUS_INVALID_GIT_CONFIRMATION', `${field} is required`, 400);
+  if (typeof value !== 'string' || !value.trim()) throw routeError('ASTRA_INVALID_GIT_CONFIRMATION', `${field} is required`, 400);
   return value.trim();
 }
 
 function optionalTrimmedString(value: unknown, field: string): string | undefined {
   if (value === undefined) return undefined;
-  if (typeof value !== 'string') throw routeError('ZEUS_INVALID_GIT_CONFIRMATION', `${field} must be a string`, 400);
+  if (typeof value !== 'string') throw routeError('ASTRA_INVALID_GIT_CONFIRMATION', `${field} must be a string`, 400);
   return value.trim() || undefined;
 }
 
 function assertAllowedKeys(value: object, allowed: readonly string[], commandType: string): void {
   const extra = Object.keys(value).filter((key) => !allowed.includes(key));
-  if (extra.length > 0) throw routeError('ZEUS_GIT_COMMAND_INVALID', `${commandType} contains unsupported fields: ${extra.join(', ')}`, 400);
+  if (extra.length > 0) throw routeError('ASTRA_GIT_COMMAND_INVALID', `${commandType} contains unsupported fields: ${extra.join(', ')}`, 400);
 }
 
 class GitCommandRouteError extends Error {

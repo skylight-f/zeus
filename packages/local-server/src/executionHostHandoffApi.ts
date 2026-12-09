@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { type ExecutionHostHandoffBlockers, type ExecutionHostHandoffPreparation, ExecutionHostHandoffRepository } from '@zeus/storage';
+import { type ExecutionHostHandoffBlockers, type ExecutionHostHandoffPreparation, ExecutionHostHandoffRepository } from '@astra/storage';
 
 export type ExecutionHostMutationFenceState = 'open' | 'draining' | 'prepared' | 'recovery_required';
 
@@ -42,8 +42,8 @@ export class ExecutionHostMutationAdmissionFence {
         if (allowedControlRequest) return;
         const recoveryRequired = this.currentState === 'recovery_required';
         await reply.code(503).send({
-          error: recoveryRequired ? 'ZEUS_EXECUTION_HOST_RECOVERY_REQUIRED' : 'ZEUS_EXECUTION_HOST_DRAINING',
-          message: recoveryRequired ? 'Zeus 上次未能完整退出，已停止继续执行会话。' : 'Zeus 正在完成更新，请稍后重试。',
+          error: recoveryRequired ? 'ASTRA_EXECUTION_HOST_RECOVERY_REQUIRED' : 'ASTRA_EXECUTION_HOST_DRAINING',
+          message: recoveryRequired ? 'Astra 上次未能完整退出，已停止继续执行会话。' : 'Astra 正在完成更新，请稍后重试。',
           handoffState: this.currentState,
         });
         return;
@@ -73,7 +73,7 @@ export class ExecutionHostMutationAdmissionFence {
       };
       const timeout = setTimeout(() => {
         this.drainWaiters.delete(onDrained);
-        rejectWait(Object.assign(new Error('等待已接纳副作用请求排空超时。'), { code: 'ZEUS_EXECUTION_HOST_MUTATION_DRAIN_TIMEOUT', statusCode: 409 }));
+        rejectWait(Object.assign(new Error('等待已接纳副作用请求排空超时。'), { code: 'ASTRA_EXECUTION_HOST_MUTATION_DRAIN_TIMEOUT', statusCode: 409 }));
       }, 30_000);
       timeout.unref?.();
       this.drainWaiters.add(onDrained);
@@ -137,10 +137,10 @@ export function registerExecutionHostHandoffApi(options: RegisterExecutionHostHa
   options.server.post('/api/execution-host/handoff/prepare', async (request: FastifyRequest<{ Body: { targetAppVersion?: unknown } }>, reply) => {
     const targetAppVersion = typeof request.body?.targetAppVersion === 'string' ? request.body.targetAppVersion.trim() : '';
     if (!targetAppVersion || targetAppVersion.length > 128) {
-      return reply.code(400).send({ error: 'ZEUS_EXECUTION_HOST_HANDOFF_TARGET_INVALID', message: 'Execution Host 交接目标版本无效。' });
+      return reply.code(400).send({ error: 'ASTRA_EXECUTION_HOST_HANDOFF_TARGET_INVALID', message: 'Execution Host 交接目标版本无效。' });
     }
     if (options.fence.state() === 'recovery_required') {
-      return reply.code(409).send({ error: 'ZEUS_EXECUTION_HOST_HANDOFF_RECOVERY_REQUIRED', message: '已有 Execution Host 交接需要人工恢复，拒绝覆盖原账本。' });
+      return reply.code(409).send({ error: 'ASTRA_EXECUTION_HOST_HANDOFF_RECOVERY_REQUIRED', message: '已有 Execution Host 交接需要人工恢复，拒绝覆盖原账本。' });
     }
     if (preparationPromise) return preparationPromise;
 
@@ -151,7 +151,7 @@ export function registerExecutionHostHandoffApi(options: RegisterExecutionHostHa
     } catch (error) {
       const statusCode = error instanceof Error && 'statusCode' in error && typeof error.statusCode === 'number' ? error.statusCode : 500;
       return reply.code(statusCode).send({
-        error: error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : 'ZEUS_EXECUTION_HOST_HANDOFF_PREPARE_FAILED',
+        error: error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : 'ASTRA_EXECUTION_HOST_HANDOFF_PREPARE_FAILED',
         message: error instanceof Error ? error.message : 'Execution Host 持久化交接准备失败。',
       });
     } finally {
@@ -163,7 +163,7 @@ export function registerExecutionHostHandoffApi(options: RegisterExecutionHostHa
     const checkpointSha256 = request.query.checkpointSha256?.trim() ?? '';
     const prepared = checkpointSha256 ? options.repository.isPrepared({ handoffId: request.params.handoffId, checkpointSha256 }) : false;
     if (!prepared) {
-      return reply.code(409).send({ error: 'ZEUS_EXECUTION_HOST_HANDOFF_NOT_PREPARED', message: 'Execution Host 交接账本不存在、状态不符或 hash 不匹配。' });
+      return reply.code(409).send({ error: 'ASTRA_EXECUTION_HOST_HANDOFF_NOT_PREPARED', message: 'Execution Host 交接账本不存在、状态不符或 hash 不匹配。' });
     }
     return { prepared: true, handoffId: request.params.handoffId, checkpointSha256 };
   });
@@ -177,7 +177,7 @@ export function registerExecutionHostHandoffApi(options: RegisterExecutionHostHa
     if (hasHandoffBlockers(preflightBlockers) || hasBackgroundMutationBlockers(preflightBackgroundBlockers)) {
       const blockers = { business: preflightBlockers, background: preflightBackgroundBlockers };
       throw Object.assign(new Error(`Execution Host 交接被活动工作阻断：${JSON.stringify(blockers)}`), {
-        code: preflightBlockers.piWaitingTurnCount > 0 ? 'ZEUS_EXECUTION_HOST_PI_WAITING_BLOCKED' : 'ZEUS_EXECUTION_HOST_HANDOFF_WORK_BLOCKED',
+        code: preflightBlockers.piWaitingTurnCount > 0 ? 'ASTRA_EXECUTION_HOST_PI_WAITING_BLOCKED' : 'ASTRA_EXECUTION_HOST_HANDOFF_WORK_BLOCKED',
         statusCode: 409,
       });
     }
@@ -204,7 +204,7 @@ export function registerExecutionHostHandoffApi(options: RegisterExecutionHostHa
         options.fence.transition('open');
         await resumeBackground();
         throw Object.assign(new Error(`Execution Host 交接被活动工作阻断：${JSON.stringify(blockers)}`), {
-          code: initialBlockers.piWaitingTurnCount > 0 ? 'ZEUS_EXECUTION_HOST_PI_WAITING_BLOCKED' : 'ZEUS_EXECUTION_HOST_HANDOFF_WORK_BLOCKED',
+          code: initialBlockers.piWaitingTurnCount > 0 ? 'ASTRA_EXECUTION_HOST_PI_WAITING_BLOCKED' : 'ASTRA_EXECUTION_HOST_HANDOFF_WORK_BLOCKED',
           statusCode: 409,
         });
       }
@@ -218,7 +218,7 @@ export function registerExecutionHostHandoffApi(options: RegisterExecutionHostHa
         const blockers = { business: finalBlockers, background: finalBackgroundBlockers };
         options.requireRecoveryJournal(handoffId, `post_freeze_revalidation_failed:${JSON.stringify(blockers)}`, options.now().toISOString());
         throw Object.assign(new Error(`Execution Host 在冻结后台写入后复核失败：${JSON.stringify(blockers)}`), {
-          code: 'ZEUS_EXECUTION_HOST_HANDOFF_REVALIDATION_FAILED',
+          code: 'ASTRA_EXECUTION_HOST_HANDOFF_REVALIDATION_FAILED',
           statusCode: 409,
         });
       }

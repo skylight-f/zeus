@@ -2,19 +2,19 @@ import { createHash, randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { isTurnWorkspaceLinkedPath } from './turnWorkspaceSnapshot.js';
-import { type TurnChangeConflict, type TurnChangeFile, type TurnChangeFileType, type TurnChangeSet, type TurnChangeSetOperationRequest, type TurnChangeSetOperationResult } from '@zeus/shared';
+import { type TurnChangeConflict, type TurnChangeFile, type TurnChangeFileType, type TurnChangeSet, type TurnChangeSetOperationRequest, type TurnChangeSetOperationResult } from '@astra/shared';
 import {
   type AuditLogRepository,
   type IdempotencyRequestRepository,
   type ProjectRepository,
   type TurnChangeFileRepository,
   type TurnChangeSetRepository,
-  type ZeusConversationTurnRecord,
-  type ZeusConversationWithMessagesRecord,
-  type ZeusDatabase,
-  type ZeusTurnChangeFileRecord,
-  type ZeusTurnChangeSetRecord,
-} from '@zeus/storage';
+  type AstraConversationTurnRecord,
+  type AstraConversationWithMessagesRecord,
+  type AstraDatabase,
+  type AstraTurnChangeFileRecord,
+  type AstraTurnChangeSetRecord,
+} from '@astra/storage';
 
 interface ProviderFileUpdateChange {
   path: string;
@@ -30,13 +30,13 @@ interface SnapshotState {
   unavailableReason: string | null;
 }
 
-interface AggregatedChangeFile extends ZeusTurnChangeFileRecord {
+interface AggregatedChangeFile extends AstraTurnChangeFileRecord {
   sourceIds: string[];
 }
 
 export interface TurnChangeSetCaptureInput {
-  conversation: ZeusConversationWithMessagesRecord;
-  turn: ZeusConversationTurnRecord;
+  conversation: AstraConversationWithMessagesRecord;
+  turn: AstraConversationTurnRecord;
   providerItemId: string;
   changes: unknown;
   phase: 'pre' | 'post';
@@ -45,8 +45,8 @@ export interface TurnChangeSetCaptureInput {
 
 export interface TurnChangeSetService {
   capture(input: TurnChangeSetCaptureInput): TurnChangeSet | null;
-  updateUnifiedDiff(input: { conversation: ZeusConversationWithMessagesRecord; turn: ZeusConversationTurnRecord; diff: string; timestamp: string }): TurnChangeSet;
-  seal(input: { conversation: ZeusConversationWithMessagesRecord; turn: ZeusConversationTurnRecord; timestamp: string }): TurnChangeSet | null;
+  updateUnifiedDiff(input: { conversation: AstraConversationWithMessagesRecord; turn: AstraConversationTurnRecord; diff: string; timestamp: string }): TurnChangeSet;
+  seal(input: { conversation: AstraConversationWithMessagesRecord; turn: AstraConversationTurnRecord; timestamp: string }): TurnChangeSet | null;
   getById(changeSetId: string): TurnChangeSet | null;
   /** 摘要与审阅共用聚合口径，只有审阅读取 Diff 正文。 */
   getByTurn(conversationId: string, turnId: string, contentProjection?: 'summary' | 'full'): TurnChangeSet | null;
@@ -56,7 +56,7 @@ export interface TurnChangeSetService {
 }
 
 export interface CreateTurnChangeSetServiceOptions {
-  db: ZeusDatabase;
+  db: AstraDatabase;
   changeSets: TurnChangeSetRepository;
   files: TurnChangeFileRepository;
   projects: ProjectRepository;
@@ -75,7 +75,7 @@ export interface CreateTurnChangeSetServiceOptions {
 const absentDigest = 'sha256:absent';
 
 /** 同一路径的整轮前后快照替代中间编辑事件，避免重复计数和部分撤销。 */
-const workspaceSnapshotSource = 'zeus-workspace-snapshot';
+const workspaceSnapshotSource = 'astra-workspace-snapshot';
 
 export function createTurnChangeSetService(options: CreateTurnChangeSetServiceOptions): TurnChangeSetService {
   const now = options.now ?? (() => new Date().toISOString());
@@ -87,16 +87,16 @@ export function createTurnChangeSetService(options: CreateTurnChangeSetServiceOp
   function assertMutationAllowed(): void {
     if (!options.readOnlyValidation) return;
     throw Object.assign(new Error('正式数据只读验证不允许变更文件或写入变更集。'), {
-      code: 'ZEUS_READ_ONLY_VALIDATION_CAPABILITY_BLOCKED',
+      code: 'ASTRA_READ_ONLY_VALIDATION_CAPABILITY_BLOCKED',
       statusCode: 503,
       recoveryRequired: false,
     });
   }
 
-  function ensureChangeSet(conversation: ZeusConversationWithMessagesRecord, turn: ZeusConversationTurnRecord, timestamp: string): ZeusTurnChangeSetRecord {
+  function ensureChangeSet(conversation: AstraConversationWithMessagesRecord, turn: AstraConversationTurnRecord, timestamp: string): AstraTurnChangeSetRecord {
     const existing = options.changeSets.getByTurn(conversation.id, turn.id);
     if (existing) return normalizeChangeSetScope(existing);
-    if (!turn.providerTurnId) throw turnChangeSetError('ZEUS_TURN_CHANGE_SET_PROVIDER_ID_MISSING', 'The provider turn id is required before capturing file changes.');
+    if (!turn.providerTurnId) throw turnChangeSetError('ASTRA_TURN_CHANGE_SET_PROVIDER_ID_MISSING', 'The provider turn id is required before capturing file changes.');
     return options.changeSets.upsert({
       projectId: conversation.projectId,
       conversationId: conversation.id,
@@ -119,7 +119,7 @@ export function createTurnChangeSetService(options: CreateTurnChangeSetServiceOp
     const changes = normalizeProviderChanges(input.changes);
     if (changes.length === 0) return null;
     const project = options.projects.getById(input.conversation.projectId);
-    if (!project) throw turnChangeSetError('ZEUS_TURN_CHANGE_SET_PROJECT_MISSING', 'The project for this turn change set no longer exists.');
+    if (!project) throw turnChangeSetError('ASTRA_TURN_CHANGE_SET_PROJECT_MISSING', 'The project for this turn change set no longer exists.');
     const executionRoot = conversationExecutionRoot(input.conversation.id, project.localPath);
     /** 保留 Provider 的原始索引，避免同批共享文件被排除后错用其他文件快照。 */
     const localChanges = changes
@@ -287,7 +287,7 @@ export function createTurnChangeSetService(options: CreateTurnChangeSetServiceOp
     return captureBytesSnapshot(input.changeSetId, input.providerItemId, input.sourceIndex, 'pre', reconstructed, reconstructedMode, input.capturedBytes);
   }
 
-  function updateUnifiedDiff(input: { conversation: ZeusConversationWithMessagesRecord; turn: ZeusConversationTurnRecord; diff: string; timestamp: string }): TurnChangeSet {
+  function updateUnifiedDiff(input: { conversation: AstraConversationWithMessagesRecord; turn: AstraConversationTurnRecord; diff: string; timestamp: string }): TurnChangeSet {
     assertMutationAllowed();
     const changeSet = ensureChangeSet(input.conversation, input.turn, input.timestamp);
     const updated = options.changeSets.upsert({
@@ -301,7 +301,7 @@ export function createTurnChangeSetService(options: CreateTurnChangeSetServiceOp
   }
 
   /** 封存时保留所有影响整轮恢复的缺口，不把文件列表完整误判为恢复数据完整。 */
-  function seal(input: { conversation: ZeusConversationWithMessagesRecord; turn: ZeusConversationTurnRecord; timestamp: string }): TurnChangeSet | null {
+  function seal(input: { conversation: AstraConversationWithMessagesRecord; turn: AstraConversationTurnRecord; timestamp: string }): TurnChangeSet | null {
     assertMutationAllowed();
     /** 封存与读取、操作使用相同的代码变更范围。 */
     const recorded = options.changeSets.getByTurn(input.conversation.id, input.turn.id);
@@ -360,7 +360,7 @@ export function createTurnChangeSetService(options: CreateTurnChangeSetServiceOp
   }
 
   /** 已保存的路径拒绝也按当前代码范围判断；不修改历史快照或把共享目标纳入恢复。 */
-  function normalizeChangeSetScope(record: ZeusTurnChangeSetRecord, files?: AggregatedChangeFile[]): ZeusTurnChangeSetRecord {
+  function normalizeChangeSetScope(record: AstraTurnChangeSetRecord, files?: AggregatedChangeFile[]): AstraTurnChangeSetRecord {
     /** 只消除共享链接引起的路径误报，其余冲突保留原状态。 */
     const conflict = parseConflict(record.conflictJson);
     if (!isRejectedFileChangePathError(conflict) || !conflict) return record;
@@ -404,11 +404,11 @@ export function createTurnChangeSetService(options: CreateTurnChangeSetServiceOp
     /** 只重新判断已有记录的范围，不生成新的恢复文件。 */
     const changeSet = recorded ? normalizeChangeSetScope(recorded) : null;
     if (!changeSet || changeSet.projectId !== input.projectId || changeSet.conversationId !== input.conversationId || changeSet.turnId !== input.turnId) {
-      throw turnChangeSetError('ZEUS_TURN_CHANGE_SET_NOT_FOUND', 'Turn change set not found.');
+      throw turnChangeSetError('ASTRA_TURN_CHANGE_SET_NOT_FOUND', 'Turn change set not found.');
     }
     const expectedState = input.action === 'undo' ? 'applied' : 'undone';
     if (input.request.expectedState !== expectedState) {
-      throw turnChangeSetError('ZEUS_TURN_CHANGE_SET_EXPECTED_STATE_INVALID', `Expected state must be ${expectedState} for ${input.action}.`);
+      throw turnChangeSetError('ASTRA_TURN_CHANGE_SET_EXPECTED_STATE_INVALID', `Expected state must be ${expectedState} for ${input.action}.`);
     }
     const requestHash = createHash('sha256')
       .update(JSON.stringify({ changeSetId: changeSet.id, expectedState, action: input.action }))
@@ -427,7 +427,7 @@ export function createTurnChangeSetService(options: CreateTurnChangeSetServiceOp
       if (prior) return prior;
     }
     if (busy.has(changeSet.id)) {
-      throw turnChangeSetError('ZEUS_TURN_CHANGE_SET_BUSY', 'Another Undo/Reapply operation is already running.');
+      throw turnChangeSetError('ASTRA_TURN_CHANGE_SET_BUSY', 'Another Undo/Reapply operation is already running.');
     }
     busy.add(changeSet.id);
     try {
@@ -461,24 +461,24 @@ export function createTurnChangeSetService(options: CreateTurnChangeSetServiceOp
   }
 
   /** 主动恢复先核对整轮完整性和当前路径，再执行写入，避免越权或覆盖后续修改。 */
-  function executeOperation(changeSet: ZeusTurnChangeSetRecord, action: 'undo' | 'reapply'): TurnChangeSetOperationResult {
+  function executeOperation(changeSet: AstraTurnChangeSetRecord, action: 'undo' | 'reapply'): TurnChangeSetOperationResult {
     const project = options.projects.getById(changeSet.projectId);
-    if (!project) throw turnChangeSetError('ZEUS_TURN_CHANGE_SET_PROJECT_MISSING', 'The project for this turn change set no longer exists.');
+    if (!project) throw turnChangeSetError('ASTRA_TURN_CHANGE_SET_PROJECT_MISSING', 'The project for this turn change set no longer exists.');
     const executionRoot = conversationExecutionRoot(changeSet.conversationId, project.localPath);
     const files = aggregateChangeFiles(options.files.listByChangeSet(changeSet.id));
     // 留存的文件完整不代表整轮完整；被拒绝的路径不能通过旧界面请求绕过恢复限制。
     if (changeSet.state === 'unavailable' || files.length === 0 || files.some((file) => !file.reversible)) {
-      throw turnChangeSetError('ZEUS_TURN_CHANGE_SET_UNAVAILABLE', changeSet.unavailableReason ?? 'This turn does not have complete recovery data.');
+      throw turnChangeSetError('ASTRA_TURN_CHANGE_SET_UNAVAILABLE', changeSet.unavailableReason ?? 'This turn does not have complete recovery data.');
     }
     const fromState = action === 'undo' ? 'applied' : 'undone';
     const toState = action === 'undo' ? 'undone' : 'applied';
     if (changeSet.state !== fromState && changeSet.state !== 'conflicted') {
-      throw turnChangeSetError('ZEUS_TURN_CHANGE_SET_STATE_CONFLICT', `Turn change set is ${changeSet.state}; expected ${fromState}.`);
+      throw turnChangeSetError('ASTRA_TURN_CHANGE_SET_STATE_CONFLICT', `Turn change set is ${changeSet.state}; expected ${fromState}.`);
     }
     const conflicts = validateOperationPreconditions(executionRoot, files, action);
     if (conflicts.length > 0) {
       const conflict: TurnChangeConflict = {
-        code: 'ZEUS_TURN_CHANGE_SET_CONTENT_CONFLICT',
+        code: 'ASTRA_TURN_CHANGE_SET_CONTENT_CONFLICT',
         message: action === 'undo' ? 'Files were modified after this turn and cannot be undone safely.' : 'Files no longer match the undone state and cannot be reapplied safely.',
         paths: conflicts,
       };
@@ -539,11 +539,11 @@ export function createTurnChangeSetService(options: CreateTurnChangeSetServiceOp
           error: error instanceof Error ? error.message : String(error),
           rollbackError: rollbackError instanceof Error ? rollbackError.message : String(rollbackError),
         });
-        throw turnChangeSetError('ZEUS_TURN_CHANGE_SET_RECOVERY_REQUIRED', 'Undo/Reapply failed and automatic rollback could not restore every file.');
+        throw turnChangeSetError('ASTRA_TURN_CHANGE_SET_RECOVERY_REQUIRED', 'Undo/Reapply failed and automatic rollback could not restore every file.');
       }
       throw error;
     }
-    if (!applied) throw turnChangeSetError('ZEUS_TURN_CHANGE_SET_OPERATION_FAILED', 'Undo/Reapply did not complete.');
+    if (!applied) throw turnChangeSetError('ASTRA_TURN_CHANGE_SET_OPERATION_FAILED', 'Undo/Reapply did not complete.');
     options.changeSets.upsert({
       ...changeSet,
       state: toState,
@@ -593,7 +593,7 @@ export function createTurnChangeSetService(options: CreateTurnChangeSetServiceOp
         options.changeSets.upsert({ ...changeSet, state: restoredState, updatedAt: now() });
       } catch (error) {
         const conflict: TurnChangeConflict = {
-          code: 'ZEUS_TURN_CHANGE_SET_RECOVERY_REQUIRED',
+          code: 'ASTRA_TURN_CHANGE_SET_RECOVERY_REQUIRED',
           message: error instanceof Error ? error.message : 'Interrupted Undo/Reapply could not be recovered.',
           paths: files.flatMap((file) => [file.oldPath, file.newPath]).filter((path): path is string => Boolean(path)),
         };
@@ -622,14 +622,14 @@ export function createTurnChangeSetService(options: CreateTurnChangeSetServiceOp
 
   function requirePublicChangeSet(changeSetId: string): TurnChangeSet {
     const value = getById(changeSetId);
-    if (!value) throw turnChangeSetError('ZEUS_TURN_CHANGE_SET_NOT_FOUND', 'Turn change set not found.');
+    if (!value) throw turnChangeSetError('ASTRA_TURN_CHANGE_SET_NOT_FOUND', 'Turn change set not found.');
     return value;
   }
 
   function conversationExecutionRoot(conversationId: string, projectRoot: string): string {
     const configuredRoot = options.getConversationRoot?.(conversationId) ?? (options.getConversationRoot ? null : projectRoot);
     if (!configuredRoot) {
-      throw turnChangeSetError('ZEUS_TURN_CHANGE_SET_ROOT_UNAVAILABLE', 'The conversation execution root is unavailable.');
+      throw turnChangeSetError('ASTRA_TURN_CHANGE_SET_ROOT_UNAVAILABLE', 'The conversation execution root is unavailable.');
     }
     return resolve(configuredRoot);
   }
@@ -751,11 +751,11 @@ function changePaths(
 
 /** 变更记录和主动恢复共用安全边界，拒绝原因保留具体路径与会话目录供诊断。 */
 function normalizeProjectRelativePath(path: string, executionRoot: string): { absolutePath: string; relativePath: string } {
-  if (!path || path.includes('\0')) throw turnChangeSetError('ZEUS_TURN_CHANGE_SET_PATH_INVALID', `文件变更路径无效。\n文件：${JSON.stringify(path)}\n会话工作目录：${executionRoot}`);
+  if (!path || path.includes('\0')) throw turnChangeSetError('ASTRA_TURN_CHANGE_SET_PATH_INVALID', `文件变更路径无效。\n文件：${JSON.stringify(path)}\n会话工作目录：${executionRoot}`);
   const root = resolve(executionRoot);
   const absolutePath = resolve(isAbsolute(path) ? path : resolve(root, path));
   if (!isInsideRoot(absolutePath, root) || absolutePath === root) {
-    throw turnChangeSetError('ZEUS_TURN_CHANGE_SET_PATH_FORBIDDEN', `文件变更路径不在本会话工作目录内。\n文件：${JSON.stringify(path)}\n会话工作目录：${root}`);
+    throw turnChangeSetError('ASTRA_TURN_CHANGE_SET_PATH_FORBIDDEN', `文件变更路径不在本会话工作目录内。\n文件：${JSON.stringify(path)}\n会话工作目录：${root}`);
   }
   validateExistingAncestor(absolutePath, root);
   return { absolutePath, relativePath: relative(root, absolutePath).split(sep).join('/') };
@@ -769,20 +769,20 @@ function validateExistingAncestor(path: string, root: string): void {
     try {
       const ancestorRealPath = realpathSync(ancestor);
       if (!isInsideRoot(ancestorRealPath, rootRealPath)) {
-        throw turnChangeSetError('ZEUS_TURN_CHANGE_SET_PATH_FORBIDDEN', `文件路径实际指向本会话工作目录之外。\n文件：${JSON.stringify(path)}\n会话工作目录：${root}`);
+        throw turnChangeSetError('ASTRA_TURN_CHANGE_SET_PATH_FORBIDDEN', `文件路径实际指向本会话工作目录之外。\n文件：${JSON.stringify(path)}\n会话工作目录：${root}`);
       }
       return;
     } catch (error) {
       if (error instanceof Error && 'code' in error && (error as Error & { code?: unknown }).code !== 'ENOENT') throw error;
       const parent = dirname(ancestor);
-      if (parent === ancestor) throw turnChangeSetError('ZEUS_TURN_CHANGE_SET_PATH_FORBIDDEN', `无法确认文件路径所属的可信目录。\n文件：${JSON.stringify(path)}\n会话工作目录：${root}`);
+      if (parent === ancestor) throw turnChangeSetError('ASTRA_TURN_CHANGE_SET_PATH_FORBIDDEN', `无法确认文件路径所属的可信目录。\n文件：${JSON.stringify(path)}\n会话工作目录：${root}`);
       ancestor = parent;
     }
   }
 }
 
 /** 同路径连续修改只保留最早和最终快照，避免新增后修改在撤销时重新写回文件。 */
-function aggregateChangeFiles(files: ZeusTurnChangeFileRecord[]): AggregatedChangeFile[] {
+function aggregateChangeFiles(files: AstraTurnChangeFileRecord[]): AggregatedChangeFile[] {
   /** 整轮快照覆盖的路径不能再次累计中间工具事件。 */
   const workspacePaths = new Set(files.filter((file) => file.sourceItemId === workspaceSnapshotSource).flatMap((file) => [file.oldPath, file.newPath].filter((path): path is string => Boolean(path))));
   const byPath = new Map<string, AggregatedChangeFile>();
@@ -843,7 +843,7 @@ function isNetZeroSamePathChange(file: AggregatedChangeFile): boolean {
   return file.preHash !== null && file.postHash !== null && file.preMode !== null && file.postMode !== null && file.preHash === file.postHash && file.preMode === file.postMode;
 }
 
-function toPublicChangeSet(record: ZeusTurnChangeSetRecord, files: AggregatedChangeFile[]): TurnChangeSet {
+function toPublicChangeSet(record: AstraTurnChangeSetRecord, files: AggregatedChangeFile[]): TurnChangeSet {
   const publicFiles: TurnChangeFile[] = files.map((file) => ({
     id: file.id,
     oldPath: file.oldPath,
@@ -928,7 +928,7 @@ function unavailableSnapshot(reason: string): SnapshotState {
   return { exists: false, hash: null, blobRef: null, mode: null, unavailableReason: reason };
 }
 
-function snapshotFromRecord(file: ZeusTurnChangeFileRecord, phase: 'pre' | 'post'): SnapshotState {
+function snapshotFromRecord(file: AstraTurnChangeFileRecord, phase: 'pre' | 'post'): SnapshotState {
   return phase === 'pre'
     ? {
         exists: file.preExists,
@@ -1172,7 +1172,7 @@ function applyFileSnapshots(projectRoot: string, files: AggregatedChangeFile[], 
       continue;
     }
     if (!blobRef || !existsSync(blobRef)) {
-      throw turnChangeSetError('ZEUS_TURN_CHANGE_SET_BLOB_MISSING', `Recovery data is missing for ${primaryRelativePath}.`);
+      throw turnChangeSetError('ASTRA_TURN_CHANGE_SET_BLOB_MISSING', `Recovery data is missing for ${primaryRelativePath}.`);
     }
     writes.push({ path: absolutePath, blobRef, mode });
   }
@@ -1184,7 +1184,7 @@ function removeRegularFileIfPresent(path: string): void {
   try {
     const stat = lstatSync(path);
     if (stat.isSymbolicLink() || !stat.isFile()) {
-      throw turnChangeSetError('ZEUS_TURN_CHANGE_SET_PATH_TYPE_CONFLICT', 'Undo/Reapply refuses to replace a symbolic link or directory.');
+      throw turnChangeSetError('ASTRA_TURN_CHANGE_SET_PATH_TYPE_CONFLICT', 'Undo/Reapply refuses to replace a symbolic link or directory.');
     }
     unlinkSync(path);
   } catch (error) {
@@ -1195,7 +1195,7 @@ function removeRegularFileIfPresent(path: string): void {
 
 function writeFileAtomically(path: string, bytes: Buffer, mode: number | null): void {
   mkdirSync(dirname(path), { recursive: true });
-  const temporaryPath = join(dirname(path), `.${basename(path)}.zeus-${randomUUID()}`);
+  const temporaryPath = join(dirname(path), `.${basename(path)}.astra-${randomUUID()}`);
   try {
     writeFileSync(temporaryPath, bytes, { mode: mode ?? 0o644, flag: 'wx' });
     if (mode !== null) chmodSync(temporaryPath, mode);
@@ -1242,7 +1242,7 @@ function safeSegment(value: string): string {
 
 /** 仅收敛已明确拒绝的路径；数据库、磁盘及其他异常仍沿原错误链路处理。 */
 function isRejectedFileChangePathError(error: unknown): boolean {
-  return isRecord(error) && (error.code === 'ZEUS_TURN_CHANGE_SET_PATH_FORBIDDEN' || error.code === 'ZEUS_TURN_CHANGE_SET_PATH_INVALID');
+  return isRecord(error) && (error.code === 'ASTRA_TURN_CHANGE_SET_PATH_FORBIDDEN' || error.code === 'ASTRA_TURN_CHANGE_SET_PATH_INVALID');
 }
 
 function parseConflict(value: string | null): TurnChangeConflict | null {
@@ -1281,7 +1281,7 @@ export function changeSetErrorStatus(error: unknown): number {
 }
 
 export function errorCode(error: unknown): string {
-  return error instanceof Error && 'code' in error && typeof (error as Error & { code?: unknown }).code === 'string' ? String((error as Error & { code: string }).code) : 'ZEUS_TURN_CHANGE_SET_OPERATION_FAILED';
+  return error instanceof Error && 'code' in error && typeof (error as Error & { code?: unknown }).code === 'string' ? String((error as Error & { code: string }).code) : 'ASTRA_TURN_CHANGE_SET_OPERATION_FAILED';
 }
 
 function isNodeError(error: unknown): error is NodeJS.ErrnoException {

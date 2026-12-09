@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { ZeusDatabasePort } from './databasePort.js';
+import type { AstraDatabasePort } from './databasePort.js';
 import { TaskWorkRunRepository, TaskWorkStoreError } from './taskWorkStore.js';
 
 /** 一次部署的声明和实际命令证据一起冻结；成功执行不替代用户验收。 */
@@ -27,7 +27,7 @@ export interface TaskWorkDeploymentReceipt {
 }
 
 /** 增加不可变凭证账本，运行及交付物仍保留原有权威。 */
-export function migrateTaskWorkDeploymentSchema(db: ZeusDatabasePort): void {
+export function migrateTaskWorkDeploymentSchema(db: AstraDatabasePort): void {
   /** 独立迁移不会漏掉已经完成审查迁移的数据库。 */
   const migrationId = '20260912_task_work_deployment';
   if (db.get('SELECT migration_id FROM schema_migrations WHERE migration_id = ?', [migrationId])) return;
@@ -47,7 +47,7 @@ export function migrateTaskWorkDeploymentSchema(db: ZeusDatabasePort): void {
 export class TaskWorkDeploymentRepository {
   /** 共享数据库事务与时钟。 */
   constructor(
-    private readonly db: ZeusDatabasePort,
+    private readonly db: AstraDatabasePort,
     private readonly now: () => string = () => new Date().toISOString(),
   ) {}
   /** 按来源运行读取完整冻结证据。 */
@@ -58,7 +58,7 @@ export class TaskWorkDeploymentRepository {
   record(input: Omit<TaskWorkDeploymentReceipt, 'createdAt' | 'contentSha256'>): TaskWorkDeploymentReceipt {
     /** 运行归属与可写状态在事务内复核。 */
     const run = new TaskWorkRunRepository(this.db, this.now).getById(input.runId);
-    if (!run || !['active', 'waiting_input'].includes(run.status)) throw new TaskWorkStoreError('ZEUS_TASK_WORK_DEPLOYMENT_CLOSED', '当前运行已关闭，不能补写部署凭证。');
+    if (!run || !['active', 'waiting_input'].includes(run.status)) throw new TaskWorkStoreError('ASTRA_TASK_WORK_DEPLOYMENT_CLOSED', '当前运行已关闭，不能补写部署凭证。');
     /** 来源和原文按同一次写入冻结。 */
     const record: TaskWorkDeploymentReceipt = { ...input, contentSha256: createHash('sha256').update(JSON.stringify(input)).digest('hex'), createdAt: this.now() };
     this.db.execute('INSERT INTO task_work_deployment_receipts(id, run_id, content_json, created_at) VALUES(?, ?, ?, ?)', [record.id, record.runId, JSON.stringify(record), record.createdAt]);

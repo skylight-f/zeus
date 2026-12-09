@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import type { CommandDefinition } from '@zeus/shared';
+import type { CommandDefinition } from '@astra/shared';
 import { builtinWechatInvocation } from './builtinWechatCommands.js';
 
 /** 固定动作和正式内置身份一一对应，不把命令名称作为授权证据。 */

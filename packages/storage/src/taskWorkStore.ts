@@ -1,7 +1,7 @@
 import type { TaskWorkDeliverableBundle } from './taskWorkReviewStore.js';
 import { createHash } from 'node:crypto';
 import { randomId } from './randomId.js';
-import type { ZeusDatabasePort } from './databasePort.js';
+import type { AstraDatabasePort } from './databasePort.js';
 import type { TaskWorkArrangement } from './taskWorkPlanningStore.js';
 
 export const taskWorkSchemaMigrationId = '20260829_0001_task_work_v2';
@@ -171,7 +171,7 @@ export class TaskWorkStoreError extends Error {
   }
 }
 
-export function migrateTaskWorkSchema(db: ZeusDatabasePort): void {
+export function migrateTaskWorkSchema(db: AstraDatabasePort): void {
   const checksumSource = ['task_work_items:v1', 'task_work_runs:v1', 'task_work_deliverables:v1', 'task_work_decisions:v1', 'agent-or-command,isolated-context,versioned-deliverables,manager-decisions'].join(';');
   const checksum = `sha256:${createHash('sha256').update(checksumSource).digest('hex')}`;
   db.transaction(() => {
@@ -305,7 +305,7 @@ export function migrateTaskWorkSchema(db: ZeusDatabasePort): void {
 }
 
 /** ZEUS-0425 只做前向加列；既有 v2 工作管理迁移账本保持不变。 */
-export function migrateTaskWorkWorkspaceBindingSchema(db: ZeusDatabasePort): void {
+export function migrateTaskWorkWorkspaceBindingSchema(db: AstraDatabasePort): void {
   const checksumSource = ['task_work_runs:workspace_snapshot_json,environment_id', 'backfill-from-authoritative-conversation-environment'].join(';');
   const checksum = `sha256:${createHash('sha256').update(checksumSource).digest('hex')}`;
   db.transaction(() => {
@@ -344,7 +344,7 @@ export function migrateTaskWorkWorkspaceBindingSchema(db: ZeusDatabasePort): voi
 }
 
 /** 清理所有历史 Skill Artifact 授权，并只保留来源、身份、路径和摘要。 */
-export function migrateTaskWorkCurrentSkillReferences(db: ZeusDatabasePort): void {
+export function migrateTaskWorkCurrentSkillReferences(db: AstraDatabasePort): void {
   const checksum = taskWorkCurrentSkillReferenceChecksum;
   db.transaction(() => {
     const existing = db.get<{ checksum: string }>(`SELECT checksum FROM schema_migrations WHERE migration_id = ?`, [taskWorkCurrentSkillReferenceMigrationId]);
@@ -399,14 +399,14 @@ function currentPluginSkillReference(value: unknown): Array<Record<string, unkno
   ];
 }
 
-function addTaskWorkColumn(db: ZeusDatabasePort, column: string, definition: string): void {
+function addTaskWorkColumn(db: AstraDatabasePort, column: string, definition: string): void {
   const exists = db.select<{ name: string }>(`PRAGMA table_info(task_work_runs)`).some((candidate) => candidate.name === column);
   if (!exists) db.execute(`ALTER TABLE task_work_runs ADD COLUMN ${column} ${definition}`);
 }
 
 export class TaskWorkItemRepository {
   constructor(
-    private readonly db: ZeusDatabasePort,
+    private readonly db: AstraDatabasePort,
     private readonly now: () => string = () => new Date().toISOString(),
   ) {}
 
@@ -473,14 +473,14 @@ export class TaskWorkItemRepository {
 
   private require(id: string): TaskWorkItemRecord {
     const current = this.getById(id);
-    if (!current) throw new TaskWorkStoreError('ZEUS_TASK_WORK_ITEM_NOT_FOUND', '工作项不存在。', 404);
+    if (!current) throw new TaskWorkStoreError('ASTRA_TASK_WORK_ITEM_NOT_FOUND', '工作项不存在。', 404);
     return current;
   }
 }
 
 export class TaskWorkRunRepository {
   constructor(
-    private readonly db: ZeusDatabasePort,
+    private readonly db: AstraDatabasePort,
     private readonly now: () => string = () => new Date().toISOString(),
   ) {}
 
@@ -587,7 +587,7 @@ export class TaskWorkRunRepository {
     if (input.entrypointSnapshot && (current.status !== 'prepared' || status !== 'dispatching')) conflict('只有首次派发可以保存入口快照。');
     const conversationId = input.conversationId === undefined ? current.conversationId : input.conversationId;
     const commandRunId = input.commandRunId === undefined ? current.commandRunId : input.commandRunId;
-    if (conversationId && commandRunId) throw new TaskWorkStoreError('ZEUS_TASK_WORK_RUN_REFERENCE_CONFLICT', 'Agent 会话与 Command 运行不能同时绑定。', 400);
+    if (conversationId && commandRunId) throw new TaskWorkStoreError('ASTRA_TASK_WORK_RUN_REFERENCE_CONFLICT', 'Agent 会话与 Command 运行不能同时绑定。', 400);
     const timestamp = nextTimestamp(current.updatedAt, this.now());
     this.db.execute(
       `UPDATE task_work_runs SET status = ?, entrypoint_snapshot_json = COALESCE(?, entrypoint_snapshot_json), enabled_skill_ids_json = ?, skill_snapshot_json = ?, conversation_id = ?, command_run_id = ?, workspace_snapshot_json = ?, environment_id = ?, error_code = ?, error_message = ?, started_at = ?, runtime_completed_at = ?, completed_at = ?, revision = revision + 1, updated_at = ? WHERE id = ? AND revision = ?`,
@@ -616,14 +616,14 @@ export class TaskWorkRunRepository {
 
   private require(id: string): TaskWorkRunRecord {
     const current = this.getById(id);
-    if (!current) throw new TaskWorkStoreError('ZEUS_TASK_WORK_RUN_NOT_FOUND', '工作运行不存在。', 404);
+    if (!current) throw new TaskWorkStoreError('ASTRA_TASK_WORK_RUN_NOT_FOUND', '工作运行不存在。', 404);
     return current;
   }
 }
 
 export class TaskWorkDeliverableRepository {
   constructor(
-    private readonly db: ZeusDatabasePort,
+    private readonly db: AstraDatabasePort,
     private readonly now: () => string = () => new Date().toISOString(),
   ) {}
 
@@ -670,7 +670,7 @@ export class TaskWorkDeliverableRepository {
 
   transition(id: string, expectedRevision: number, status: Extract<TaskWorkDeliverableStatus, 'accepted' | 'changes_requested' | 'superseded'>): TaskWorkDeliverableRecord {
     const current = this.getById(id);
-    if (!current) throw new TaskWorkStoreError('ZEUS_TASK_WORK_DELIVERABLE_NOT_FOUND', '交付物不存在。', 404);
+    if (!current) throw new TaskWorkStoreError('ASTRA_TASK_WORK_DELIVERABLE_NOT_FOUND', '交付物不存在。', 404);
     if (current.revision !== expectedRevision) conflict('交付物已更新，请刷新后重试。');
     if (current.status !== 'submitted') conflict('只有待验收交付物可以执行该操作。');
     const timestamp = nextTimestamp(current.updatedAt, this.now());
@@ -688,7 +688,7 @@ export class TaskWorkDeliverableRepository {
 
 export class TaskWorkDecisionRepository {
   constructor(
-    private readonly db: ZeusDatabasePort,
+    private readonly db: AstraDatabasePort,
     private readonly now: () => string = () => new Date().toISOString(),
   ) {}
 
@@ -736,7 +736,7 @@ export class TaskWorkDecisionRepository {
 
   resolve(id: string, expectedRevision: number, responsePayload: Record<string, unknown>, status: Extract<TaskWorkDecisionStatus, 'resolved' | 'dismissed'> = 'resolved'): TaskWorkDecisionRecord {
     const current = this.getById(id);
-    if (!current) throw new TaskWorkStoreError('ZEUS_TASK_WORK_DECISION_NOT_FOUND', '管理者待办不存在。', 404);
+    if (!current) throw new TaskWorkStoreError('ASTRA_TASK_WORK_DECISION_NOT_FOUND', '管理者待办不存在。', 404);
     if (current.revision !== expectedRevision) conflict('管理者待办已更新，请刷新后重试。');
     if (current.status !== 'pending') conflict('该管理者待办已经处置。');
     const timestamp = nextTimestamp(current.updatedAt, this.now());
@@ -978,12 +978,12 @@ function assertRunTransition(from: TaskWorkRunStatus, to: TaskWorkRunStatus): vo
 
 function identity(value: string, field: string): string {
   const normalized = value.trim();
-  if (!normalized || normalized.length > 512) throw new TaskWorkStoreError('ZEUS_TASK_WORK_INVALID', `${field} 无效。`, 400);
+  if (!normalized || normalized.length > 512) throw new TaskWorkStoreError('ASTRA_TASK_WORK_INVALID', `${field} 无效。`, 400);
   return normalized;
 }
 function text(value: string, field: string, maximum: number, allowEmpty = false): string {
   const normalized = value.trim();
-  if ((!allowEmpty && !normalized) || normalized.length > maximum) throw new TaskWorkStoreError('ZEUS_TASK_WORK_INVALID', `${field} 无效。`, 400);
+  if ((!allowEmpty && !normalized) || normalized.length > maximum) throw new TaskWorkStoreError('ASTRA_TASK_WORK_INVALID', `${field} 无效。`, 400);
   return normalized;
 }
 function json(value: unknown): string {
@@ -1035,11 +1035,11 @@ function stringArray(value: string, field: string): string[] {
   return parsed;
 }
 function sha256(value: string, field: string): string {
-  if (!/^[a-f0-9]{64}$/u.test(value)) throw new TaskWorkStoreError('ZEUS_TASK_WORK_INVALID', `${field} 无效。`, 400);
+  if (!/^[a-f0-9]{64}$/u.test(value)) throw new TaskWorkStoreError('ASTRA_TASK_WORK_INVALID', `${field} 无效。`, 400);
   return value;
 }
 function positiveInteger(value: number, field: string): number {
-  if (!Number.isInteger(value) || value <= 0) throw new TaskWorkStoreError('ZEUS_TASK_WORK_INVALID', `${field} 无效。`, 400);
+  if (!Number.isInteger(value) || value <= 0) throw new TaskWorkStoreError('ASTRA_TASK_WORK_INVALID', `${field} 无效。`, 400);
   return value;
 }
 function boundedLimit(value: number): number {
@@ -1053,8 +1053,8 @@ function nextTimestamp(previous: string, candidate: string): string {
   return candidate > previous ? candidate : new Date(Date.parse(previous) + 1).toISOString();
 }
 function conflict(message: string): never {
-  throw new TaskWorkStoreError('ZEUS_TASK_WORK_REVISION_CONFLICT', message, 409);
+  throw new TaskWorkStoreError('ASTRA_TASK_WORK_REVISION_CONFLICT', message, 409);
 }
-function assertChanged(db: ZeusDatabasePort, message: string): void {
+function assertChanged(db: AstraDatabasePort, message: string): void {
   if ((db.get<{ count: number }>(`SELECT changes() AS count`)?.count ?? 0) !== 1) conflict(message);
 }

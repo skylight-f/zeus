@@ -1,6 +1,6 @@
 import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import type { Text } from '@codemirror/state';
-import type { ProjectSourcePreviewGrant, ProjectSourcePreviewKind } from '@zeus/shared';
+import type { ProjectSourcePreviewGrant, ProjectSourcePreviewKind } from '@astra/shared';
 import { ArrowClockwiseIcon as ArrowClockwise } from '@phosphor-icons/react/dist/csr/ArrowClockwise';
 import { VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
 import { Button } from '../ui/Button.js';
@@ -46,7 +46,7 @@ export function ProjectSourceRenderedPreview(props: {
     /** 本次加载拥有的临时资源。 */
     let id: string | undefined;
     /** 桌面桥接只存在于受信主页面。 */
-    const bridge = window.zeus;
+    const bridge = window.astra;
     setLoading(true);
     setError(null);
     if (!bridge?.prepareProjectSourcePreview) {
@@ -98,7 +98,7 @@ export function ProjectSourceRenderedPreview(props: {
           }
           if (/^https:\/\//iu.test(path)) {
             /** 用户点击外部链接后复用现有受信打开流程。 */
-            const result = await window.zeus?.openExternalHttpsUrl(path);
+            const result = await window.astra?.openExternalHttpsUrl(path);
             if (!result?.opened) throw new Error(result?.error ?? (zh ? '链接无法打开。' : 'Could not open link.'));
             return;
           }

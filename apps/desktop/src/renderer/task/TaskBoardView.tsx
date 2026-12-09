@@ -1,4 +1,4 @@
-import { formatTaskDeadline, matchesTaskDeadline } from '@zeus/shared';
+import { formatTaskDeadline, matchesTaskDeadline } from '@astra/shared';
 import { MotionPresence } from '../ui/MotionPresence.js';
 import { Collapsible } from '../ui/Collapsible.js';
 import {
@@ -44,11 +44,11 @@ import {
   type TaskBoardViewSettings,
   type TaskBoardViewSnapshot,
   type TaskManagementStatusDefinition,
-} from '@zeus/shared';
+} from '@astra/shared';
 import { memo, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { TaskAgentRunStatus, TaskRecord } from '../apiClient.js';
 import { Button } from '../ui/Button.js';
-import { ZeusSelect } from '../ZeusSelect.js';
+import { AstraSelect } from '../AstraSelect.js';
 import { formatVisibleApplicationError, VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
 import { ModalPortal } from '../ui/ModalPortal.js';
 import { parseTaskAttachments } from './taskAttachments.js';
@@ -659,7 +659,7 @@ function TaskBoardSettingsDialog(props: {
             <legend>{zh ? '布局' : 'Layout'}</legend>
             <label>
               <span>{zh ? '主分组' : 'Group by'}</span>
-              <ZeusSelect
+              <AstraSelect
                 ariaLabel={zh ? '主分组' : 'Group by'}
                 size="compact"
                 value={draft.groupBy}
@@ -672,7 +672,7 @@ function TaskBoardSettingsDialog(props: {
             </label>
             <label>
               <span>{zh ? '子分组' : 'Sub-group'}</span>
-              <ZeusSelect<TaskBoardGroupProperty | ''>
+              <AstraSelect<TaskBoardGroupProperty | ''>
                 ariaLabel={zh ? '子分组' : 'Sub-group'}
                 size="compact"
                 value={draft.subgroupBy ?? ''}
@@ -685,7 +685,7 @@ function TaskBoardSettingsDialog(props: {
             </label>
             <label>
               <span>{zh ? '分组排序' : 'Group sort'}</span>
-              <ZeusSelect<TaskBoardViewSettings['groupSort']>
+              <AstraSelect<TaskBoardViewSettings['groupSort']>
                 ariaLabel={zh ? '分组排序' : 'Group sort'}
                 size="compact"
                 value={draft.groupSort}
@@ -724,7 +724,7 @@ function TaskBoardSettingsDialog(props: {
                 {groupOptions.map((option) => (
                   <label key={option.id}>
                     <span>{option.label}</span>
-                    <ZeusSelect<TaskBoardColorTone | ''>
+                    <AstraSelect<TaskBoardColorTone | ''>
                       ariaLabel={`${zh ? '列颜色' : 'Column color'} ${option.label}`}
                       size="compact"
                       value={draft.columnColors[option.id] ?? ''}
@@ -757,7 +757,7 @@ function TaskBoardSettingsDialog(props: {
             <legend>{zh ? '卡片' : 'Cards'}</legend>
             <label>
               <span>{zh ? '尺寸' : 'Size'}</span>
-              <ZeusSelect<TaskBoardViewSettings['cardSize']>
+              <AstraSelect<TaskBoardViewSettings['cardSize']>
                 ariaLabel={zh ? '尺寸' : 'Size'}
                 size="compact"
                 value={draft.cardSize}
@@ -771,7 +771,7 @@ function TaskBoardSettingsDialog(props: {
             </label>
             <label>
               <span>{zh ? '预览' : 'Preview'}</span>
-              <ZeusSelect<TaskBoardViewSettings['preview']>
+              <AstraSelect<TaskBoardViewSettings['preview']>
                 ariaLabel={zh ? '预览' : 'Preview'}
                 size="compact"
                 value={draft.preview}
@@ -796,7 +796,7 @@ function TaskBoardSettingsDialog(props: {
             </label>
             <label>
               <span>{zh ? '打开方式' : 'Open in'}</span>
-              <ZeusSelect<TaskBoardOpenMode>
+              <AstraSelect<TaskBoardOpenMode>
                 ariaLabel={zh ? '打开方式' : 'Open in'}
                 size="compact"
                 value={draft.openMode}

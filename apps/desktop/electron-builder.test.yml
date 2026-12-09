@@ -5,7 +5,7 @@ appId: dev.hypha.zeus.test
 # 应用名称与正式安装版区分。
 productName: Zeus Test
 # 测试产物使用独立文件名。
-artifactName: Zeus-Test-${version}-${arch}.${ext}
+artifactName: Astra-Test-${version}-${arch}.${ext}
 # 默认将测试产物写入独立目录。
 directories:
   output: ../../dist/test
@@ -17,4 +17,4 @@ mac:
 # 显式请求测试磁盘映像时仍保持测试名称。
 dmg:
   title: Zeus Test
-  artifactName: Zeus-Test-${version}-${arch}.dmg
+  artifactName: Astra-Test-${version}-${arch}.dmg

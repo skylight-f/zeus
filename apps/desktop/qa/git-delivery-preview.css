@@ -2,13 +2,13 @@
 body {
   margin: 0;
 }
-.preview-app.macos-ai-app.zeus-shell {
+.preview-app.macos-ai-app.astra-shell {
   display: block;
   min-height: 100vh;
   height: auto;
   overflow: auto;
-  background: var(--zeus-product-canvas) !important;
-  color: var(--zeus-product-text);
+  background: var(--astra-product-canvas) !important;
+  color: var(--astra-product-text);
   padding: 32px;
   box-sizing: border-box;
 }
@@ -29,7 +29,7 @@ body {
 }
 .preview-toolbar p {
   margin: 7px 0 0;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 12px;
 }
 .preview-toolbar nav {
@@ -37,7 +37,7 @@ body {
   gap: 8px;
   align-items: center;
 }
-.preview-toolbar nav .zeus-select {
+.preview-toolbar nav .astra-select {
   width: 160px;
 }
 .preview-columns {
@@ -53,13 +53,13 @@ body {
 }
 .preview-caption {
   font-size: 11px;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   margin: 0 0 10px;
 }
 .preview-environment {
-  border: 1px solid var(--zeus-control-border);
+  border: 1px solid var(--astra-control-border);
   border-radius: 12px;
-  background: var(--zeus-product-panel);
+  background: var(--astra-product-panel);
 }
 .preview-environment > header {
   display: flex;
@@ -69,15 +69,15 @@ body {
   font-size: 13px;
 }
 .preview-environment > header > span {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 10px;
 }
 .preview-delivery-window {
   min-width: 0;
-  border: 1px solid var(--zeus-control-border);
+  border: 1px solid var(--astra-control-border);
   border-radius: 12px;
   overflow: clip;
-  background: var(--zeus-product-panel);
+  background: var(--astra-product-panel);
 }
 .preview-delivery-window > header {
   display: flex;
@@ -85,19 +85,19 @@ body {
   gap: 8px;
   padding: 13px 14px;
   font-size: 13px;
-  border-bottom: 1px solid var(--zeus-control-border);
+  border-bottom: 1px solid var(--astra-control-border);
 }
 .preview-delivery-window > header > svg {
   width: 17px;
   height: 17px;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
 }
 /* 窄栏仍使用正式组件的容器查询，不覆盖组件内部布局。 */
 .preview-app[data-narrow='true'] .preview-delivery-window {
   max-width: 300px;
 }
 @media (max-width: 700px) {
-  .preview-app.macos-ai-app.zeus-shell {
+  .preview-app.macos-ai-app.astra-shell {
     padding: 20px;
   }
   .preview-columns {

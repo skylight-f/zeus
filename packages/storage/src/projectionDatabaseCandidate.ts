@@ -3,14 +3,14 @@ import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, unlink } from 'node:fs/promises';
 import { basename, dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type { ZeusDatabasePort } from './databasePort.js';
+import type { AstraDatabasePort } from './databasePort.js';
 
 /** 会话索引结构代次；旧派生库会由现有候选切换机制重建。 */
 export const projectionIndexCandidateGeneration = '2026-09-08-conversation-index';
 export const projectionCacheCandidateGeneration = '2026-08-21-projection-cache-runtime-v2';
 
 export type ProjectionDatabaseCandidateErrorCode =
-  'ZEUS_PROJECTION_CANDIDATE_INVALID_PATH' | 'ZEUS_PROJECTION_CANDIDATE_ALREADY_EXISTS' | 'ZEUS_PROJECTION_CANDIDATE_SOURCE_INVALID' | 'ZEUS_PROJECTION_CANDIDATE_BUILD_FAILED' | 'ZEUS_PROJECTION_CANDIDATE_INTEGRITY_FAILED';
+  'ASTRA_PROJECTION_CANDIDATE_INVALID_PATH' | 'ASTRA_PROJECTION_CANDIDATE_ALREADY_EXISTS' | 'ASTRA_PROJECTION_CANDIDATE_SOURCE_INVALID' | 'ASTRA_PROJECTION_CANDIDATE_BUILD_FAILED' | 'ASTRA_PROJECTION_CANDIDATE_INTEGRITY_FAILED';
 
 export class ProjectionDatabaseCandidateError extends Error {
   readonly name = 'ProjectionDatabaseCandidateError';
@@ -78,7 +78,7 @@ const maximumIdentityLength = 512;
  * 从当前 Core 读模型构建完全可丢弃的 index.db 候选。
  * 该函数强制使用 *.index.candidate.db 新文件，不包含 rename/promote 或运行态切换入口。
  */
-export async function createProjectionIndexCandidate(input: { source: ZeusDatabasePort; candidatePath: string; generationId: string; sourceDatabaseIdentity: string; createdAt?: string }): Promise<ProjectionDatabaseCandidateReceipt> {
+export async function createProjectionIndexCandidate(input: { source: AstraDatabasePort; candidatePath: string; generationId: string; sourceDatabaseIdentity: string; createdAt?: string }): Promise<ProjectionDatabaseCandidateReceipt> {
   const candidatePath = await validateCandidatePath(input.candidatePath, 'index');
   const generationId = normalizeIdentity(input.generationId, 'generationId');
   const sourceDatabaseIdentity = normalizeIdentity(input.sourceDatabaseIdentity, 'sourceDatabaseIdentity');
@@ -165,7 +165,7 @@ export async function createProjectionIndexCandidate(input: { source: ZeusDataba
     candidate?.close();
     await safeUnlink(temporaryPath);
     if (error instanceof ProjectionDatabaseCandidateError) throw error;
-    throw candidateError('ZEUS_PROJECTION_CANDIDATE_BUILD_FAILED', '构建 index.db 候选失败。', error);
+    throw candidateError('ASTRA_PROJECTION_CANDIDATE_BUILD_FAILED', '构建 index.db 候选失败。', error);
   }
 }
 
@@ -222,7 +222,7 @@ export async function createProjectionCacheCandidate(input: { candidatePath: str
     candidate?.close();
     await safeUnlink(temporaryPath);
     if (error instanceof ProjectionDatabaseCandidateError) throw error;
-    throw candidateError('ZEUS_PROJECTION_CANDIDATE_BUILD_FAILED', '构建 cache.db 候选失败。', error);
+    throw candidateError('ASTRA_PROJECTION_CANDIDATE_BUILD_FAILED', '构建 cache.db 候选失败。', error);
   }
 }
 
@@ -231,11 +231,11 @@ export async function verifyProjectionDatabaseCandidate(
 ): Promise<{ valid: true; quickCheck: 'ok'; byteLength: number }> {
   const path = resolve(receipt.candidatePath);
   const metadata = await lstat(path).catch((error: unknown) => {
-    throw candidateError('ZEUS_PROJECTION_CANDIDATE_INTEGRITY_FAILED', '投影数据库候选不存在。', error);
+    throw candidateError('ASTRA_PROJECTION_CANDIDATE_INTEGRITY_FAILED', '投影数据库候选不存在。', error);
   });
-  if (!metadata.isFile() || metadata.isSymbolicLink()) throw candidateError('ZEUS_PROJECTION_CANDIDATE_INTEGRITY_FAILED', '投影数据库候选不是安全普通文件。');
+  if (!metadata.isFile() || metadata.isSymbolicLink()) throw candidateError('ASTRA_PROJECTION_CANDIDATE_INTEGRITY_FAILED', '投影数据库候选不是安全普通文件。');
   const fileHash = sha256(await readFile(path));
-  if (fileHash !== receipt.fileSha256) throw candidateError('ZEUS_PROJECTION_CANDIDATE_INTEGRITY_FAILED', '投影数据库候选文件哈希不匹配。');
+  if (fileHash !== receipt.fileSha256) throw candidateError('ASTRA_PROJECTION_CANDIDATE_INTEGRITY_FAILED', '投影数据库候选文件哈希不匹配。');
   const db = new DatabaseSync(path, { readOnly: true });
   try {
     assertCandidateQuickCheck(db, `${receipt.candidateKind}.db 候选`);
@@ -243,7 +243,7 @@ export async function verifyProjectionDatabaseCandidate(
     const row = db.prepare(`SELECT generation_id, source_database_identity, publication_state, rebuildable FROM ${table} WHERE singleton = 1`).get() as
       { generation_id: string; source_database_identity: string; publication_state: string; rebuildable: number } | undefined;
     if (!row || row.generation_id !== receipt.generationId || row.source_database_identity !== receipt.sourceDatabaseIdentity || row.publication_state !== 'candidate_only' || row.rebuildable !== 1) {
-      throw candidateError('ZEUS_PROJECTION_CANDIDATE_INTEGRITY_FAILED', '投影数据库候选身份或候选态契约不匹配。');
+      throw candidateError('ASTRA_PROJECTION_CANDIDATE_INTEGRITY_FAILED', '投影数据库候选身份或候选态契约不匹配。');
     }
   } finally {
     db.close();
@@ -310,20 +310,20 @@ function configureCandidate(db: DatabaseSync): void {
 function assertCandidateQuickCheck(db: DatabaseSync, label: string): void {
   const rows = db.prepare('PRAGMA quick_check').all() as Array<Record<string, unknown>>;
   const values = rows.flatMap((row) => Object.values(row)).map(String);
-  if (values.length !== 1 || values[0] !== 'ok') throw candidateError('ZEUS_PROJECTION_CANDIDATE_INTEGRITY_FAILED', `${label} quick_check 失败：${values.join('; ')}`);
+  if (values.length !== 1 || values[0] !== 'ok') throw candidateError('ASTRA_PROJECTION_CANDIDATE_INTEGRITY_FAILED', `${label} quick_check 失败：${values.join('; ')}`);
 }
 
 async function validateCandidatePath(pathValue: string, kind: 'index' | 'cache'): Promise<string> {
-  if (typeof pathValue !== 'string' || !pathValue.trim()) throw candidateError('ZEUS_PROJECTION_CANDIDATE_INVALID_PATH', '投影数据库候选路径不能为空。');
+  if (typeof pathValue !== 'string' || !pathValue.trim()) throw candidateError('ASTRA_PROJECTION_CANDIDATE_INVALID_PATH', '投影数据库候选路径不能为空。');
   const path = resolve(pathValue);
   const expectedSuffix = `.${kind}.candidate.db`;
-  if (!basename(path).endsWith(expectedSuffix)) throw candidateError('ZEUS_PROJECTION_CANDIDATE_INVALID_PATH', `候选文件名必须以 ${expectedSuffix} 结尾。`);
+  if (!basename(path).endsWith(expectedSuffix)) throw candidateError('ASTRA_PROJECTION_CANDIDATE_INVALID_PATH', `候选文件名必须以 ${expectedSuffix} 结尾。`);
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   const parent = await lstat(dirname(path));
-  if (!parent.isDirectory() || parent.isSymbolicLink()) throw candidateError('ZEUS_PROJECTION_CANDIDATE_INVALID_PATH', '候选父目录必须是非符号链接目录。');
+  if (!parent.isDirectory() || parent.isSymbolicLink()) throw candidateError('ASTRA_PROJECTION_CANDIDATE_INVALID_PATH', '候选父目录必须是非符号链接目录。');
   try {
     await lstat(path);
-    throw candidateError('ZEUS_PROJECTION_CANDIDATE_ALREADY_EXISTS', '候选路径已存在，禁止覆盖。');
+    throw candidateError('ASTRA_PROJECTION_CANDIDATE_ALREADY_EXISTS', '候选路径已存在，禁止覆盖。');
   } catch (error) {
     if (error instanceof ProjectionDatabaseCandidateError) throw error;
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
@@ -335,7 +335,7 @@ async function publishCandidateOnly(temporaryPath: string, candidatePath: string
   try {
     publishFileSync(temporaryPath, candidatePath, { replace: false });
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw candidateError('ZEUS_PROJECTION_CANDIDATE_ALREADY_EXISTS', '候选路径在构建期间被占用，禁止覆盖。');
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw candidateError('ASTRA_PROJECTION_CANDIDATE_ALREADY_EXISTS', '候选路径在构建期间被占用，禁止覆盖。');
     throw error;
   }
   ensurePrivatePathSync(candidatePath, 'file');
@@ -374,14 +374,14 @@ async function candidateReceipt(input: {
 }
 
 function normalizeIdentity(value: string, field: string): string {
-  if (typeof value !== 'string') throw candidateError('ZEUS_PROJECTION_CANDIDATE_SOURCE_INVALID', `${field} 必须是字符串。`);
+  if (typeof value !== 'string') throw candidateError('ASTRA_PROJECTION_CANDIDATE_SOURCE_INVALID', `${field} 必须是字符串。`);
   const normalized = value.trim();
-  if (!normalized || normalized.length > maximumIdentityLength || !/^[\w:./@+-]+$/u.test(normalized)) throw candidateError('ZEUS_PROJECTION_CANDIDATE_SOURCE_INVALID', `${field} 格式无效。`);
+  if (!normalized || normalized.length > maximumIdentityLength || !/^[\w:./@+-]+$/u.test(normalized)) throw candidateError('ASTRA_PROJECTION_CANDIDATE_SOURCE_INVALID', `${field} 格式无效。`);
   return normalized;
 }
 
 function normalizeTimestamp(value: string): string {
-  if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) throw candidateError('ZEUS_PROJECTION_CANDIDATE_SOURCE_INVALID', 'createdAt 无效。');
+  if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) throw candidateError('ASTRA_PROJECTION_CANDIDATE_SOURCE_INVALID', 'createdAt 无效。');
   return new Date(value).toISOString();
 }
 

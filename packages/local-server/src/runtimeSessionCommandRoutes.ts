@@ -1,9 +1,9 @@
-import { isInteractiveShellSession } from '@zeus/shared';
+import { isInteractiveShellSession } from '@astra/shared';
 import { realpathSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
-import { pathIsInside as isPathInsideProjectRoot } from '@zeus/storage/platform-security';
+import { pathIsInside as isPathInsideProjectRoot } from '@astra/storage/platform-security';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import type { AiCliAdapterDescriptor, AiRuntimeLogEntry, AiRuntimeSession, AiRuntimeSessionManager } from '@zeus/ai-runtime';
+import type { AiCliAdapterDescriptor, AiRuntimeLogEntry, AiRuntimeSession, AiRuntimeSessionManager } from '@astra/ai-runtime';
 import {
   runtimeSessionMayOwnProcess,
   type AppendAuditLogInput,
@@ -12,8 +12,8 @@ import {
   type RuntimeSessionRepository,
   type TaskManagementStatus,
   type TaskRepository,
-  type ZeusRuntimeSessionRecord,
-} from '@zeus/storage';
+  type AstraRuntimeSessionRecord,
+} from '@astra/storage';
 import {
   RuntimeBoundedEphemeralReplayService,
   RuntimeEphemeralCapabilityService,
@@ -160,7 +160,7 @@ export function registerRuntimeSessionCommandRoutes(options: {
   readTerminalStartupCommand(shellCommand?: string): string;
   resolveTaskDefaultManagementStatus(projectId: string): TaskManagementStatus;
   stopPersistedOrphanRuntimeSession(sessionId: string): Promise<AiRuntimeSession | null>;
-  toAiRuntimeSession(record: ZeusRuntimeSessionRecord): AiRuntimeSession;
+  toAiRuntimeSession(record: AstraRuntimeSessionRecord): AiRuntimeSession;
   toAiRuntimeLogEntry(record: ReturnType<RuntimeSessionRepository['listRecentLogs']>[number]): AiRuntimeLogEntry;
   parseRuntimeArgs(argsJson: string): string[];
   runtimeSessionIsConfirmedTerminal(session: { status: string; endedAt?: string | null }): boolean;
@@ -325,7 +325,7 @@ export function registerRuntimeSessionCommandRoutes(options: {
           if (prepared.confirmation) consumeRuntimeConfirmation(options, confirmations, prepared.confirmation);
         },
         invoke: async () => {
-          if (!prepared) throw new RuntimeSessionRouteError('ZEUS_RUNTIME_SESSION_REJECTED', 'Runtime session preflight did not complete.', 409);
+          if (!prepared) throw new RuntimeSessionRouteError('ASTRA_RUNTIME_SESSION_REJECTED', 'Runtime session preflight did not complete.', 409);
           /** 与进程创建共用一次性外部操作，重放启动回执不会重复发送命令。 */
           const session = await options.aiRuntimeManager.startSession({
             id: parsed.operationIdentity,
@@ -355,17 +355,17 @@ export function registerRuntimeSessionCommandRoutes(options: {
       if (!mutation.replayed) options.publishRuntimeSessionEvent('runtime.session.created', mutation.result);
       return reply.code(mutation.replayed ? 200 : 201).send(mutation.result);
     } catch (error) {
-      return sendRuntimeCommandError(reply, error, 'ZEUS_RUNTIME_SESSION_REJECTED', 'Runtime session rejected');
+      return sendRuntimeCommandError(reply, error, 'ASTRA_RUNTIME_SESSION_REJECTED', 'Runtime session rejected');
     }
   });
 
   server.post('/api/runtime/sessions/:sessionId/capabilities/ephemeral', async (request: FastifyRequest<{ Params: { sessionId: string }; Body: { clientId?: string } }>, reply) => {
     try {
       const sessionId = requiredIdentity(request.params.sessionId, 'sessionId');
-      requireWritableLiveSession(options, sessionId, 'ZEUS_RUNTIME_EPHEMERAL_LEASE_REQUIRED');
+      requireWritableLiveSession(options, sessionId, 'ASTRA_RUNTIME_EPHEMERAL_LEASE_REQUIRED');
       return options.ephemeralCapabilities.issue(sessionId, request.body);
     } catch (error) {
-      return sendRuntimeCommandError(reply, error, 'ZEUS_RUNTIME_EPHEMERAL_LEASE_REQUIRED', 'Runtime ephemeral lease rejected');
+      return sendRuntimeCommandError(reply, error, 'ASTRA_RUNTIME_EPHEMERAL_LEASE_REQUIRED', 'Runtime ephemeral lease rejected');
     }
   });
 
@@ -378,14 +378,14 @@ export function registerRuntimeSessionCommandRoutes(options: {
         value: request.body,
         invoke: (value) => {
           assertAllowedKeys(value, ['input'], 'runtime.ephemeral.input');
-          if (typeof value.input !== 'string' || value.input.length === 0) throw new RuntimeSessionRouteError('ZEUS_INVALID_RUNTIME_INPUT', 'Runtime input is required', 400);
-          requireWritableLiveSession(options, sessionId, 'ZEUS_RUNTIME_INPUT_REJECTED');
+          if (typeof value.input !== 'string' || value.input.length === 0) throw new RuntimeSessionRouteError('ASTRA_INVALID_RUNTIME_INPUT', 'Runtime input is required', 400);
+          requireWritableLiveSession(options, sessionId, 'ASTRA_RUNTIME_INPUT_REJECTED');
           return options.aiRuntimeManager.inputSession(sessionId, value.input);
         },
       });
       return executed.result;
     } catch (error) {
-      return sendRuntimeCommandError(reply, error, 'ZEUS_RUNTIME_INPUT_REJECTED', 'Runtime input rejected');
+      return sendRuntimeCommandError(reply, error, 'ASTRA_RUNTIME_INPUT_REJECTED', 'Runtime input rejected');
     }
   });
 
@@ -405,7 +405,7 @@ export function registerRuntimeSessionCommandRoutes(options: {
         resourceId: sessionId,
         externalOperationId: `runtime-session-interrupt:${sessionId}:${parsed.operationIdentity}`,
         beforeWrite: async () => {
-          requireWritableLiveSession(options, sessionId, 'ZEUS_RUNTIME_INTERRUPT_REJECTED');
+          requireWritableLiveSession(options, sessionId, 'ASTRA_RUNTIME_INTERRUPT_REJECTED');
         },
         invoke: async () => options.aiRuntimeManager.interruptSession(sessionId),
         mutateAcceptedBusinessState: (session) => {
@@ -421,7 +421,7 @@ export function registerRuntimeSessionCommandRoutes(options: {
       });
       return mutation.result;
     } catch (error) {
-      return sendRuntimeCommandError(reply, error, 'ZEUS_RUNTIME_INTERRUPT_REJECTED', 'Runtime interrupt rejected');
+      return sendRuntimeCommandError(reply, error, 'ASTRA_RUNTIME_INTERRUPT_REJECTED', 'Runtime interrupt rejected');
     }
   });
 
@@ -436,13 +436,13 @@ export function registerRuntimeSessionCommandRoutes(options: {
           assertAllowedKeys(value, ['cols', 'rows'], 'runtime.ephemeral.resize');
           const cols = Number(value.cols);
           const rows = Number(value.rows);
-          requireWritableLiveSession(options, sessionId, 'ZEUS_RUNTIME_RESIZE_REJECTED');
+          requireWritableLiveSession(options, sessionId, 'ASTRA_RUNTIME_RESIZE_REJECTED');
           return options.aiRuntimeManager.resizeSession(sessionId, cols, rows);
         },
       });
       return executed.result;
     } catch (error) {
-      return sendRuntimeCommandError(reply, error, 'ZEUS_RUNTIME_RESIZE_REJECTED', 'Runtime resize rejected');
+      return sendRuntimeCommandError(reply, error, 'ASTRA_RUNTIME_RESIZE_REJECTED', 'Runtime resize rejected');
     }
   });
 
@@ -470,15 +470,15 @@ export function registerRuntimeSessionCommandRoutes(options: {
             return;
           }
           const stored = options.runtimeSessions.getById(sessionId);
-          if (!stored) throw new RuntimeSessionRouteError('ZEUS_RUNTIME_SESSION_NOT_FOUND', 'AI Runtime session not found', 404);
-          if (stored.status !== 'orphan_detected') throw new RuntimeSessionRouteError('ZEUS_RUNTIME_SESSION_STOP_FAILED', 'Runtime session has no verified writable process.', 409);
+          if (!stored) throw new RuntimeSessionRouteError('ASTRA_RUNTIME_SESSION_NOT_FOUND', 'AI Runtime session not found', 404);
+          if (stored.status !== 'orphan_detected') throw new RuntimeSessionRouteError('ASTRA_RUNTIME_SESSION_STOP_FAILED', 'Runtime session has no verified writable process.', 409);
           preparation = { kind: 'persisted_orphan' };
         },
         invoke: async () => {
-          if (!preparation) throw new RuntimeSessionRouteError('ZEUS_RUNTIME_SESSION_STOP_FAILED', 'Runtime stop preflight did not complete.', 409);
+          if (!preparation) throw new RuntimeSessionRouteError('ASTRA_RUNTIME_SESSION_STOP_FAILED', 'Runtime stop preflight did not complete.', 409);
           if (preparation.kind === 'persisted_orphan') {
             const stopped = await options.stopPersistedOrphanRuntimeSession(sessionId);
-            if (!stopped) throw new RuntimeSessionRouteError('ZEUS_RUNTIME_ORPHAN_STOP_FAILED', 'Runtime 孤儿进程树终止失败，仍保留待处理状态。', 409);
+            if (!stopped) throw new RuntimeSessionRouteError('ASTRA_RUNTIME_ORPHAN_STOP_FAILED', 'Runtime 孤儿进程树终止失败，仍保留待处理状态。', 409);
             acceptedSource = 'persisted_orphan';
             return stopped;
           }
@@ -503,7 +503,7 @@ export function registerRuntimeSessionCommandRoutes(options: {
       if (!mutation.replayed && acceptedSource === 'live') options.publishRuntimeSessionEvent('runtime.session.stop_requested', mutation.result);
       return mutation.result;
     } catch (error) {
-      return sendRuntimeCommandError(reply, error, 'ZEUS_RUNTIME_SESSION_STOP_FAILED', 'Runtime session stop failed');
+      return sendRuntimeCommandError(reply, error, 'ASTRA_RUNTIME_SESSION_STOP_FAILED', 'Runtime session stop failed');
     }
   });
 
@@ -536,7 +536,7 @@ function registerRuntimeCoreSessionRoutes(options: Parameters<typeof registerRun
       });
       return mutation.result;
     } catch (error) {
-      return sendRuntimeCommandError(reply, error, 'ZEUS_RUNTIME_SESSION_NOT_FOUND', 'AI Runtime session not found');
+      return sendRuntimeCommandError(reply, error, 'ASTRA_RUNTIME_SESSION_NOT_FOUND', 'AI Runtime session not found');
     }
   });
 
@@ -550,7 +550,7 @@ function registerRuntimeCoreSessionRoutes(options: Parameters<typeof registerRun
         expectedScopeId: () => sessionId,
       });
       assertAllowedKeys(parsed.input, ['favorite'], parsed.command.commandType);
-      if (typeof parsed.input.favorite !== 'boolean') throw new RuntimeSessionRouteError('ZEUS_INVALID_RUNTIME_FAVORITE', 'favorite must be a boolean.', 400);
+      if (typeof parsed.input.favorite !== 'boolean') throw new RuntimeSessionRouteError('ASTRA_INVALID_RUNTIME_FAVORITE', 'favorite must be a boolean.', 400);
       const replay = application.replayAcceptedCore<UpdateRuntimeFavoriteInput, AiRuntimeSession>({ parsed, destinationId: 'runtime-session-application', resourceId: sessionId });
       if (replay) return replay.result;
       const mutation = application.executeCore({
@@ -571,7 +571,7 @@ function registerRuntimeCoreSessionRoutes(options: Parameters<typeof registerRun
       });
       return mutation.result;
     } catch (error) {
-      return sendRuntimeCommandError(reply, error, 'ZEUS_RUNTIME_SESSION_NOT_FOUND', 'AI Runtime session not found');
+      return sendRuntimeCommandError(reply, error, 'ASTRA_RUNTIME_SESSION_NOT_FOUND', 'AI Runtime session not found');
     }
   });
 
@@ -596,9 +596,9 @@ function registerRuntimeCoreSessionRoutes(options: Parameters<typeof registerRun
       if (replay) return replay.result;
       if (action === 'archive') {
         const existing = options.runtimeSessions.getById(sessionId);
-        if (!existing) throw new RuntimeSessionRouteError('ZEUS_RUNTIME_SESSION_NOT_FOUND', 'AI Runtime session not found', 404);
+        if (!existing) throw new RuntimeSessionRouteError('ASTRA_RUNTIME_SESSION_NOT_FOUND', 'AI Runtime session not found', 404);
         if (!options.runtimeSessionIsConfirmedTerminal(existing)) {
-          throw new RuntimeSessionRouteError('ZEUS_RUNTIME_SESSION_ACTIVE', '运行中或待确认的 Runtime 会话不能归档，请先停止并确认整个进程树已经退出。', 409);
+          throw new RuntimeSessionRouteError('ASTRA_RUNTIME_SESSION_ACTIVE', '运行中或待确认的 Runtime 会话不能归档，请先停止并确认整个进程树已经退出。', 409);
         }
       }
       const mutation = application.executeCore({
@@ -619,7 +619,7 @@ function registerRuntimeCoreSessionRoutes(options: Parameters<typeof registerRun
       });
       return mutation.result;
     } catch (error) {
-      return sendRuntimeCommandError(reply, error, 'ZEUS_RUNTIME_SESSION_NOT_FOUND', 'AI Runtime session not found');
+      return sendRuntimeCommandError(reply, error, 'ASTRA_RUNTIME_SESSION_NOT_FOUND', 'AI Runtime session not found');
     }
   }
 
@@ -640,8 +640,8 @@ function registerRuntimeCoreSessionRoutes(options: Parameters<typeof registerRun
       });
       if (replay) return reply.code(200).send(replay.result);
       const session = options.runtimeSessions.getById(sessionId);
-      if (!session) throw new RuntimeSessionRouteError('ZEUS_RUNTIME_SESSION_NOT_FOUND', 'AI Runtime session not found', 404);
-      if (!options.projects.getById(session.projectId)) throw new RuntimeSessionRouteError('ZEUS_PROJECT_NOT_FOUND', 'Runtime session project not found', 404);
+      if (!session) throw new RuntimeSessionRouteError('ASTRA_RUNTIME_SESSION_NOT_FOUND', 'AI Runtime session not found', 404);
+      if (!options.projects.getById(session.projectId)) throw new RuntimeSessionRouteError('ASTRA_PROJECT_NOT_FOUND', 'Runtime session project not found', 404);
       const logs = options.runtimeSessions.listRecentLogs(session.id, 10).map(options.toAiRuntimeLogEntry);
       const logCount = options.runtimeSessions.searchLogs(session.id, { limit: 1 }).total;
       const instruction = optionalTrimmedString(parsed.input.instruction, 'instruction') || '基于真实 Runtime 会话继续分析后续处理事项。';
@@ -706,9 +706,9 @@ function registerRuntimeCoreSessionRoutes(options: Parameters<typeof registerRun
       const replay = application.replayAcceptedCore<EmptyInput, AiRuntimeSession>({ parsed, destinationId: 'runtime-session-application', resourceId: sessionId });
       if (replay) return replay.result;
       const existing = options.runtimeSessions.getById(sessionId);
-      if (!existing) throw new RuntimeSessionRouteError('ZEUS_RUNTIME_SESSION_NOT_FOUND', 'AI Runtime session not found', 404);
+      if (!existing) throw new RuntimeSessionRouteError('ASTRA_RUNTIME_SESSION_NOT_FOUND', 'AI Runtime session not found', 404);
       if (!options.runtimeSessionIsConfirmedTerminal(existing)) {
-        throw new RuntimeSessionRouteError('ZEUS_RUNTIME_SESSION_ACTIVE', '运行中或待确认的 Runtime 会话不能删除，请先停止并确认整个进程树已经退出。', 409);
+        throw new RuntimeSessionRouteError('ASTRA_RUNTIME_SESSION_ACTIVE', '运行中或待确认的 Runtime 会话不能删除，请先停止并确认整个进程树已经退出。', 409);
       }
       const mutation = application.executeCore({
         parsed,
@@ -735,16 +735,16 @@ function registerRuntimeCoreSessionRoutes(options: Parameters<typeof registerRun
 
 async function prepareRuntimeConfirmation(options: Parameters<typeof registerRuntimeSessionCommandRoutes>[0], input: CreateRuntimeConfirmationInput): Promise<{ reason: string; session: RuntimeOperationConfirmation['session'] }> {
   if (input.action !== 'start_generic_session' || !input.reason?.trim() || !input.session?.projectId || !input.session.command) {
-    throw new RuntimeSessionRouteError('ZEUS_INVALID_RUNTIME_CONFIRMATION', 'action, reason and session are required for runtime confirmation', 400);
+    throw new RuntimeSessionRouteError('ASTRA_INVALID_RUNTIME_CONFIRMATION', 'action, reason and session are required for runtime confirmation', 400);
   }
   assertAllowedKeys(input.session, ['args', 'cols', 'command', 'conversationId', 'cwd', 'projectId', 'rows', 'taskId'], 'runtime.confirmation.session');
   if (options.resolveRegisteredRuntimeAdapter(input.session.command)?.id !== 'generic') {
-    throw new RuntimeSessionRouteError('ZEUS_INVALID_RUNTIME_CONFIRMATION', 'runtime confirmation is only required for Generic shell sessions', 400);
+    throw new RuntimeSessionRouteError('ASTRA_INVALID_RUNTIME_CONFIRMATION', 'runtime confirmation is only required for Generic shell sessions', 400);
   }
   const project = options.projects.getById(input.session.projectId);
-  if (!project) throw new RuntimeSessionRouteError('ZEUS_PROJECT_NOT_FOUND', 'Project not found', 404);
+  if (!project) throw new RuntimeSessionRouteError('ASTRA_PROJECT_NOT_FOUND', 'Project not found', 404);
   if (!options.readProjectAllowsShell(project.id)) {
-    throw new RuntimeSessionRouteError('ZEUS_RUNTIME_SHELL_PERMISSION_REQUIRED', 'Project must enable allowShell before Generic shell sessions can be confirmed', 403);
+    throw new RuntimeSessionRouteError('ASTRA_RUNTIME_SHELL_PERMISSION_REQUIRED', 'Project must enable allowShell before Generic shell sessions can be confirmed', 403);
   }
   /** 确认与启动都从同一会话来源解析目录，避免界面快照缺失时落回主目录。 */
   const projectRoot = resolveRuntimeWorkingRoot(options, input.session, project.localPath);
@@ -764,21 +764,21 @@ async function prepareRuntimeConfirmation(options: Parameters<typeof registerRun
 
 async function prepareRuntimeStart(options: Parameters<typeof registerRuntimeSessionCommandRoutes>[0], confirmations: RuntimeConfirmationCapabilityRegistry, input: CreateRuntimeSessionInput): Promise<RuntimeStartPreparation> {
   const adapter = options.resolveRegisteredRuntimeAdapter(input.command);
-  if (!adapter) throw new RuntimeSessionRouteError('ZEUS_UNSUPPORTED_RUNTIME_COMMAND', 'Runtime sessions can only start registered AI CLI adapter commands', 400);
-  if (adapter.id === 'codex') throw new RuntimeSessionRouteError('ZEUS_CODEX_NATIVE_APP_SERVER_REQUIRED', 'Codex Runtime writes require the native app-server transport.', 409);
+  if (!adapter) throw new RuntimeSessionRouteError('ASTRA_UNSUPPORTED_RUNTIME_COMMAND', 'Runtime sessions can only start registered AI CLI adapter commands', 400);
+  if (adapter.id === 'codex') throw new RuntimeSessionRouteError('ASTRA_CODEX_NATIVE_APP_SERVER_REQUIRED', 'Codex Runtime writes require the native app-server transport.', 409);
   const project = options.projects.getById(input.projectId);
-  if (!project) throw new RuntimeSessionRouteError('ZEUS_PROJECT_NOT_FOUND', 'Project not found', 404);
+  if (!project) throw new RuntimeSessionRouteError('ASTRA_PROJECT_NOT_FOUND', 'Project not found', 404);
   if (adapter.id === 'generic' && !options.readProjectAllowsShell(project.id)) {
-    throw new RuntimeSessionRouteError('ZEUS_RUNTIME_SHELL_PERMISSION_REQUIRED', 'Project must enable allowShell before Generic shell sessions can run', 403);
+    throw new RuntimeSessionRouteError('ASTRA_RUNTIME_SHELL_PERMISSION_REQUIRED', 'Project must enable allowShell before Generic shell sessions can run', 403);
   }
   /** 启动前重新解析目录；确认后工作区若已变化，旧确认不能用于新目录。 */
   const projectRoot = resolveRuntimeWorkingRoot(options, input, project.localPath);
   await assertRuntimeSecurity(options, { ...input, args: input.args ?? [], cwd: input.cwd ?? projectRoot }, projectRoot, 'session');
   if (adapter.id !== 'generic') return { projectRoot, adapter };
   const confirmation = input.confirmationId ? confirmations.get(input.confirmationId) : undefined;
-  if (confirmation?.status === 'rejected') throw new RuntimeSessionRouteError('ZEUS_RUNTIME_CONFIRMATION_REJECTED', 'Runtime confirmation was rejected', 409);
+  if (confirmation?.status === 'rejected') throw new RuntimeSessionRouteError('ASTRA_RUNTIME_CONFIRMATION_REJECTED', 'Runtime confirmation was rejected', 409);
   if (!confirmation || !canConsumeGenericRuntimeConfirmation(confirmation, input, projectRoot)) {
-    throw new RuntimeSessionRouteError('ZEUS_GENERIC_RUNTIME_REQUIRES_CONFIRMATION', 'Generic shell runtime requires a confirmed high-risk confirmation before it can start a session', 400);
+    throw new RuntimeSessionRouteError('ASTRA_GENERIC_RUNTIME_REQUIRES_CONFIRMATION', 'Generic shell runtime requires a confirmed high-risk confirmation before it can start a session', 400);
   }
   return { projectRoot, adapter, confirmation };
 }
@@ -790,7 +790,7 @@ function resolveRuntimeWorkingRoot(options: Parameters<typeof registerRuntimeSes
   const conversationId = requiredIdentity(input.conversationId, 'conversationId');
   /** 解析端同时验证项目、任务归属以及目录是否可用。 */
   const root = options.resolveConversationExecutionRoot(input.projectId, input.taskId, conversationId);
-  if (!root) throw new RuntimeSessionRouteError('ZEUS_RUNTIME_WORKSPACE_UNAVAILABLE', '当前会话的工作目录不可用，请检查任务工作区后重试。', 409);
+  if (!root) throw new RuntimeSessionRouteError('ASTRA_RUNTIME_WORKSPACE_UNAVAILABLE', '当前会话的工作目录不可用，请检查任务工作区后重试。', 409);
   return root;
 }
 
@@ -809,7 +809,7 @@ async function assertRuntimeSecurity(
     });
     await options.save();
     throw new RuntimeSessionRouteError(
-      'ZEUS_RUNTIME_CWD_OUTSIDE_PROJECT',
+      'ASTRA_RUNTIME_CWD_OUTSIDE_PROJECT',
       phase === 'confirmation' ? 'Runtime cwd must stay inside the configured project root before high-risk shell confirmation can be created' : 'Runtime cwd must stay inside the configured project root',
       400,
     );
@@ -832,7 +832,7 @@ async function assertRuntimeSecurity(
   });
   await options.save();
   throw new RuntimeSessionRouteError(
-    risk.kind === 'outside_project' ? 'ZEUS_RUNTIME_SHELL_PATH_OUTSIDE_PROJECT' : risk.kind === 'sensitive_path' ? 'ZEUS_RUNTIME_SENSITIVE_PATH_REJECTED' : 'ZEUS_RUNTIME_SECRET_FILE_REJECTED',
+    risk.kind === 'outside_project' ? 'ASTRA_RUNTIME_SHELL_PATH_OUTSIDE_PROJECT' : risk.kind === 'sensitive_path' ? 'ASTRA_RUNTIME_SENSITIVE_PATH_REJECTED' : 'ASTRA_RUNTIME_SECRET_FILE_REJECTED',
     risk.kind === 'outside_project'
       ? 'Generic shell command arguments must not target paths outside the configured project root'
       : risk.kind === 'sensitive_path'
@@ -861,7 +861,7 @@ function requireWritableLiveSession(options: Parameters<typeof registerRuntimeSe
   /** 已通过启动校验的交互 shell 按会话事实识别，后续修改默认 shell 不影响已有输入与缩放。 */
   const adapter = isInteractiveShellSession(session) ? options.resolveRegisteredRuntimeAdapter('sh') : options.resolveExistingRuntimeSessionAdapter(session.command);
   if (!adapter) throw new RuntimeSessionRouteError(errorCode, 'Runtime session adapter identity could not be verified.', 409);
-  if (adapter.id === 'codex') throw new RuntimeSessionRouteError('ZEUS_CODEX_NATIVE_APP_SERVER_REQUIRED', 'Codex Runtime writes require the native app-server transport.', 409);
+  if (adapter.id === 'codex') throw new RuntimeSessionRouteError('ASTRA_CODEX_NATIVE_APP_SERVER_REQUIRED', 'Codex Runtime writes require the native app-server transport.', 409);
   return session;
 }
 
@@ -897,14 +897,14 @@ function validateRuntimeStartShape(input: CreateRuntimeSessionInput, commandType
 
 /** PTY 尺寸只接受 node-pty 支持的正整数范围。 */
 function terminalDimension(value: unknown, field: string): number {
-  if (!Number.isInteger(value) || Number(value) < 1 || Number(value) > 10_000) throw new RuntimeSessionRouteError('ZEUS_INVALID_RUNTIME_TERMINAL_SIZE', `${field} must be an integer between 1 and 10000`, 400);
+  if (!Number.isInteger(value) || Number(value) < 1 || Number(value) > 10_000) throw new RuntimeSessionRouteError('ASTRA_INVALID_RUNTIME_TERMINAL_SIZE', `${field} must be an integer between 1 and 10000`, 400);
   return Number(value);
 }
 
 function requirePendingConfirmation(confirmations: RuntimeConfirmationCapabilityRegistry, confirmationId: string): RuntimeOperationConfirmation {
   const existing = confirmations.get(confirmationId);
-  if (!existing) throw new RuntimeSessionRouteError('ZEUS_RUNTIME_CONFIRMATION_NOT_FOUND', 'Runtime confirmation not found', 404);
-  if (existing.status !== 'pending') throw new RuntimeSessionRouteError('ZEUS_RUNTIME_CONFIRMATION_ALREADY_USED', 'Runtime confirmation is not pending', 409);
+  if (!existing) throw new RuntimeSessionRouteError('ASTRA_RUNTIME_CONFIRMATION_NOT_FOUND', 'Runtime confirmation not found', 404);
+  if (existing.status !== 'pending') throw new RuntimeSessionRouteError('ASTRA_RUNTIME_CONFIRMATION_ALREADY_USED', 'Runtime confirmation is not pending', 409);
   return existing;
 }
 
@@ -969,7 +969,7 @@ function detectGenericShellRisk(args: string[], projectRoot: string): { kind: 'o
     const encoded = commandText.replace(/\s/gu, '');
     /** 非规范 Base64 或奇数字节不能可靠恢复 PowerShell 正文。 */
     const bytes = Buffer.from(encoded, 'base64');
-    if (bytes.toString('base64') !== encoded || bytes.length % 2 !== 0) throw new RuntimeSessionRouteError('ZEUS_RUNTIME_COMMAND_INPUT_INVALID', 'PowerShell 编码命令无效。', 400);
+    if (bytes.toString('base64') !== encoded || bytes.length % 2 !== 0) throw new RuntimeSessionRouteError('ASTRA_RUNTIME_COMMAND_INPUT_INVALID', 'PowerShell 编码命令无效。', 400);
     commandText = bytes.toString('utf16le').trim();
   }
   if (!commandText) return null;
@@ -1023,24 +1023,24 @@ function isRuntimeDirectoryInsideRoot(candidatePath: string, projectRoot: string
 
 function optionalStringArray(value: unknown, field: string): string[] {
   if (value === undefined) return [];
-  if (!Array.isArray(value) || value.some((entry) => typeof entry !== 'string')) throw new RuntimeSessionRouteError('ZEUS_RUNTIME_COMMAND_INPUT_INVALID', `${field} must be a string array.`, 400);
+  if (!Array.isArray(value) || value.some((entry) => typeof entry !== 'string')) throw new RuntimeSessionRouteError('ASTRA_RUNTIME_COMMAND_INPUT_INVALID', `${field} must be a string array.`, 400);
   return value;
 }
 
 function optionalTrimmedString(value: unknown, field: string): string | undefined {
   if (value === undefined) return undefined;
-  if (typeof value !== 'string') throw new RuntimeSessionRouteError('ZEUS_RUNTIME_COMMAND_INPUT_INVALID', `${field} must be a string.`, 400);
+  if (typeof value !== 'string') throw new RuntimeSessionRouteError('ASTRA_RUNTIME_COMMAND_INPUT_INVALID', `${field} must be a string.`, 400);
   return value.trim() || undefined;
 }
 
 function requiredIdentity(value: unknown, field: string): string {
-  if (typeof value !== 'string' || value.trim() !== value || value.length < 1 || value.length > 512) throw new RuntimeSessionRouteError('ZEUS_RUNTIME_COMMAND_INPUT_INVALID', `${field} is invalid.`, 400);
+  if (typeof value !== 'string' || value.trim() !== value || value.length < 1 || value.length > 512) throw new RuntimeSessionRouteError('ASTRA_RUNTIME_COMMAND_INPUT_INVALID', `${field} is invalid.`, 400);
   return value;
 }
 
 function assertAllowedKeys(value: object, allowed: readonly string[], context: string): void {
   const extras = Object.keys(value).filter((key) => !allowed.includes(key));
-  if (extras.length > 0) throw new RuntimeSessionRouteError('ZEUS_RUNTIME_COMMAND_INPUT_INVALID', `${context} contains unsupported fields: ${extras.join(', ')}.`, 400);
+  if (extras.length > 0) throw new RuntimeSessionRouteError('ASTRA_RUNTIME_COMMAND_INPUT_INVALID', `${context} contains unsupported fields: ${extras.join(', ')}.`, 400);
 }
 
 class RuntimeSessionRouteError extends Error {
@@ -1055,7 +1055,7 @@ class RuntimeSessionRouteError extends Error {
   }
 }
 
-function sendRuntimeCommandError(reply: FastifyReply, error: unknown, fallbackCode = 'ZEUS_RUNTIME_COMMAND_REJECTED', fallbackMessage = 'Runtime command rejected'): unknown {
+function sendRuntimeCommandError(reply: FastifyReply, error: unknown, fallbackCode = 'ASTRA_RUNTIME_COMMAND_REJECTED', fallbackMessage = 'Runtime command rejected'): unknown {
   const mapped = runtimeSessionCommandHttpError(error);
   if (mapped) return reply.code(mapped.statusCode).send(mapped.payload);
   if (error instanceof RuntimeSessionRouteError) return reply.code(error.statusCode).send({ error: error.code, message: error.message });

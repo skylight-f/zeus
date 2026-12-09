@@ -20,7 +20,7 @@ import {
 } from './maintenanceSafety.js';
 
 /** 只回收旧资源内容，清单和回收凭证永久留在原快照路径。 */
-const planFormat = 'zeus-skill-resource-cleanup-2026-10-19';
+const planFormat = 'astra-skill-resource-cleanup-2026-10-19';
 /** 每个快照完成后保留的资源回收凭证文件名。 */
 const receiptName = 'resources-reclaimed.json';
 
@@ -117,7 +117,7 @@ function collectResourcePaths(value: unknown, owner: string, root: string, outpu
 
 /** 只读核对迁移、Artifact 旧授权和当前执行配置，禁止为维护偷偷迁移正式库。 */
 function inspectReferences(dataRoot: string, resourceRoot: string): { references: ResourceReference[]; referenceBlockers: string[] } {
-  const database = new DatabaseSync(join(dataRoot, 'data', 'zeus.db'), { readOnly: true, timeout: 3_000 });
+  const database = new DatabaseSync(join(dataRoot, 'data', 'astra.db'), { readOnly: true, timeout: 3_000 });
   const references: ResourceReference[] = [];
   const referenceBlockers: string[] = [];
   try {
@@ -286,7 +286,7 @@ async function main(): Promise<void> {
   const values = parseArgs({ strict: true, options: { 'data-root': { type: 'string' }, 'paths-file': { type: 'string' }, 'allow-online': { type: 'boolean' }, apply: { type: 'boolean' }, confirmation: { type: 'string' } } }).values;
   const selectedPaths = await readMaintenanceAllowlist(values['paths-file'] ?? null);
   if (values.apply && !selectedPaths) throw new Error('执行回收必须提供审阅后的快照根 --paths-file。');
-  const arguments_: Arguments = { allowOnline: values['allow-online'] ?? false, dataRoot: resolve(values['data-root'] ?? join(homedir(), '.zeus')), selectedPaths, apply: values.apply ?? false, confirmation: values.confirmation ?? null };
+  const arguments_: Arguments = { allowOnline: values['allow-online'] ?? false, dataRoot: resolve(values['data-root'] ?? join(homedir(), '.astra')), selectedPaths, apply: values.apply ?? false, confirmation: values.confirmation ?? null };
   const plan = await createPlan(arguments_);
   /** 在线确认不包含无关保护项，原批准资源树和当前执行引用仍全部进入摘要。 */
   const approvalFacts = plan.allowOnline
@@ -303,7 +303,7 @@ async function main(): Promise<void> {
       }
     : plan;
   const planHash = createHash('sha256').update(JSON.stringify(approvalFacts)).digest('hex');
-  const expectedConfirmation = `DELETE ZEUS SKILL RESOURCES ${planHash}`;
+  const expectedConfirmation = `DELETE ASTRA SKILL RESOURCES ${planHash}`;
   if (!arguments_.apply || arguments_.confirmation !== expectedConfirmation) {
     process.stdout.write(
       `${JSON.stringify({ status: 'confirmation_required', planHash, expectedConfirmation, summary: { snapshots: plan.candidates.length, protected: plan.protected.length, allocatedBytesEstimate: plan.candidates.reduce((sum, candidate) => sum + candidate.payloads.reduce((bytes, payload) => bytes + payload.tree.allocatedBytes, 0), 0) }, plan }, null, 2)}\n`,

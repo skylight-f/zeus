@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { ZeusDatabasePort } from './databasePort.js';
+import type { AstraDatabasePort } from './databasePort.js';
 
 /** 独立会话环境中一个 Git 仓库的恢复身份；共享目录的会话使用同一记录。 */
 export interface ConversationWorktreeRecovery {
@@ -18,7 +18,7 @@ export interface ConversationWorktreeRecovery {
 }
 
 /** 在现有 SQLite 迁移事务中登记恢复信息；清理不会删除 Git 分支。 */
-export function migrateConversationWorktreeRecovery(db: ZeusDatabasePort): void {
+export function migrateConversationWorktreeRecovery(db: AstraDatabasePort): void {
   /** 独立记录迁移，已有数据库只建表一次。 */
   const migrationId = '20261104_conversation_worktree_recovery';
   if (db.get('SELECT 1 FROM schema_migrations WHERE migration_id=?', [migrationId])) return;
@@ -40,7 +40,7 @@ export function migrateConversationWorktreeRecovery(db: ZeusDatabasePort): void 
 /** 恢复记录先耐久保存，再允许回收目录；多次归档更新同一个仓库快照。 */
 export class ConversationWorktreeRecoveryRepository {
   /** 使用业务数据库的耐久事务。 */
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   /** 按项目和执行根读取，禁止跨项目恢复其他目录。 */
   list(projectId: string, rootPath: string): ConversationWorktreeRecovery[] {

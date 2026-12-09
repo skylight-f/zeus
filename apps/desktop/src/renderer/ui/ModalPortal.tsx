@@ -31,9 +31,9 @@ export interface ModalPortalProps {
 
 /** 业务关闭立即生效，退出边界负责保留视觉表面。 */
 export function ModalPortal(props: ModalPortalProps) {
-  if (props.systemWindow && window.zeus) {
+  if (props.systemWindow && window.astra) {
     return (
-      <SystemWindowPortal kind={props.systemWindow} activation={props.windowActivation} title={props.windowTitle ?? props['aria-label'] ?? 'Zeus'} onClose={props.onDismiss}>
+      <SystemWindowPortal kind={props.systemWindow} activation={props.windowActivation} title={props.windowTitle ?? props['aria-label'] ?? 'Astra'} onClose={props.onDismiss}>
         <ModalSurface {...props} />
       </SystemWindowPortal>
     );
@@ -79,17 +79,17 @@ function ModalSurface(props: ModalPortalProps) {
       aria-label={props['aria-label']}
       aria-labelledby={props['aria-labelledby']}
       aria-describedby={props['aria-describedby']}
-      className={['macos-ai-app', 'zeus-modal-portal-root', props.rootClassName, native && 'zeus-system-window-root'].filter(Boolean).join(' ')}
-      data-zeus-primitive="modal"
+      className={['macos-ai-app', 'astra-modal-portal-root', props.rootClassName, native && 'astra-system-window-root'].filter(Boolean).join(' ')}
+      data-astra-primitive="modal"
       data-motion-state={open ? 'open' : 'closing'}
       inert={!open}
       aria-hidden={!open || undefined}
       tabIndex={-1}
       onKeyDown={containKeyboardFocus}
     >
-      {native ? <SystemWindowTitleBar title={props.windowTitle ?? props['aria-label'] ?? 'Zeus'} /> : null}
+      {native ? <SystemWindowTitleBar title={props.windowTitle ?? props['aria-label'] ?? 'Astra'} /> : null}
       <div
-        className={['zeus-modal-backdrop', props.backdropClassName].filter(Boolean).join(' ')}
+        className={['astra-modal-backdrop', props.backdropClassName].filter(Boolean).join(' ')}
         data-motion-surface="backdrop"
         onPointerDown={(event) => {
           backdropPointer.current = event.button === 0 && event.currentTarget === event.target ? event.pointerId : null;

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { EmployeeWorkSettings } from '@zeus/shared';
+import type { EmployeeWorkSettings } from '@astra/shared';
 import { codexServiceTierLabel } from '../../session/serviceTierSelection.js';
-import { ZeusSelect, type ZeusSelectOption } from '../../ZeusSelect.js';
+import { AstraSelect, type AstraSelectOption } from '../../AstraSelect.js';
 import { modelProviderOption, modelProviderOptionForRef, presentModelOptions } from '../../modelOptionPresentation.js';
 import { Button } from '../../ui/Button.js';
 import { VisibleApplicationError } from '../../ui/ApplicationErrorDialog.js';
@@ -87,7 +87,7 @@ export function EmployeeExecutionSettings(props: {
   /** 已停用或移除的当前模型仍可识别。 */
   const unavailableModel = modelValue !== '' && (!model || model.available === false);
   /** 表单补充项目默认入口和当前失效选项。 */
-  const modelFallbackOptions: ZeusSelectOption<string>[] = [{ value: '', label: zh ? '项目默认模型' : 'Project default' }];
+  const modelFallbackOptions: AstraSelectOption<string>[] = [{ value: '', label: zh ? '项目默认模型' : 'Project default' }];
   if (unavailableModel) {
     modelFallbackOptions.push({
       value: modelValue,
@@ -123,8 +123,8 @@ export function EmployeeExecutionSettings(props: {
     </div>
   );
   /** 保留已失效选择供用户识别；绝不以首个选项覆盖。 */
-  const select = (label: string, value: string, options: ZeusSelectOption<string>[], onChange: (value: string) => void) => (
-    <ZeusSelect
+  const select = (label: string, value: string, options: AstraSelectOption<string>[], onChange: (value: string) => void) => (
+    <AstraSelect
       ariaLabel={label}
       size="regular"
       value={value}
@@ -144,7 +144,7 @@ export function EmployeeExecutionSettings(props: {
         {field(
           'modelOverride',
           zh ? '模型' : 'Model',
-          <ZeusSelect
+          <AstraSelect
             size="regular"
             ariaLabel={zh ? '模型' : 'Model'}
             value={modelValue}

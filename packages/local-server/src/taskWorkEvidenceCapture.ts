@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { TaskWorkStoreError, type ArtifactStore, type ConversationProviderItemRepository, type TaskWorkDeliverableBundle, type TaskWorkRunRecord, type TurnChangeSetRepository, type TaskWorkDeploymentReceipt } from '@zeus/storage';
+import { TaskWorkStoreError, type ArtifactStore, type ConversationProviderItemRepository, type TaskWorkDeliverableBundle, type TaskWorkRunRecord, type TurnChangeSetRepository, type TaskWorkDeploymentReceipt } from '@astra/storage';
 import { readCommandEvidenceOutput } from './conversationStorageCompaction.js';
 
 /** 冻结原会话真实产物，不通过模型文字推断代码、验证或部署成功。 */
@@ -110,7 +110,7 @@ export function captureDeploymentCommands(
   /** 两个不同命令分别提供执行和后续核对证据。 */
   const identities = [{ id: input.deploymentCommandId, purpose: 'deploy' as const }, ...(input.verificationCommandId ? [{ id: input.verificationCommandId, purpose: 'verify' as const }] : [])];
   if (input.outcome === 'succeeded' && (!input.verificationCommandId || input.deploymentCommandId === input.verificationCommandId))
-    throw new TaskWorkStoreError('ZEUS_TASK_WORK_DEPLOYMENT_EVIDENCE', '成功凭证需要分别引用部署命令和后续验证命令。');
+    throw new TaskWorkStoreError('ASTRA_TASK_WORK_DEPLOYMENT_EVIDENCE', '成功凭证需要分别引用部署命令和后续验证命令。');
   /** 工具只能看到该工作独占会话的命令。 */
   const records = run.conversationId ? providerItems.listByConversation(run.conversationId) : [];
   /** 成功凭证的验证必须在部署结束后开始，不能拿部署前的检查冒充结果。 */
@@ -118,18 +118,18 @@ export function captureDeploymentCommands(
     const deployed = records.find((item) => item.id === input.deploymentCommandId);
     const verified = records.find((item) => item.id === input.verificationCommandId);
     if (!deployed?.completedAt || !verified?.startedAt || !Number.isFinite(Date.parse(deployed.completedAt)) || !Number.isFinite(Date.parse(verified.startedAt)) || Date.parse(verified.startedAt) < Date.parse(deployed.completedAt))
-      throw new TaskWorkStoreError('ZEUS_TASK_WORK_DEPLOYMENT_EVIDENCE', '成功凭证需要部署完成后执行的验证记录。');
+      throw new TaskWorkStoreError('ASTRA_TASK_WORK_DEPLOYMENT_EVIDENCE', '成功凭证需要部署完成后执行的验证记录。');
   }
   return identities.map(({ id, purpose }) => {
     /** 拒绝其他运行来源及未完成的命令记录。 */
     const record = records.find((item) => item.id === id && item.itemType === 'commandExecution');
-    if (!record || record.status === 'in_progress') throw new TaskWorkStoreError('ZEUS_TASK_WORK_DEPLOYMENT_EVIDENCE', '引用命令不属于本工作，或执行尚未结束。');
+    if (!record || record.status === 'in_progress') throw new TaskWorkStoreError('ASTRA_TASK_WORK_DEPLOYMENT_EVIDENCE', '引用命令不属于本工作，或执行尚未结束。');
     /** 不补造被截断或损坏的原始载荷。 */
     const payload = readCommandPayload(record.payloadJson);
     const detail = payload?.item && typeof payload.item === 'object' ? (payload.item as Record<string, unknown>) : payload;
-    if (!detail || typeof detail.command !== 'string') throw new TaskWorkStoreError('ZEUS_TASK_WORK_DEPLOYMENT_EVIDENCE', '命令原始记录不完整，不能生成部署凭证。');
+    if (!detail || typeof detail.command !== 'string') throw new TaskWorkStoreError('ASTRA_TASK_WORK_DEPLOYMENT_EVIDENCE', '命令原始记录不完整，不能生成部署凭证。');
     const exitCode = typeof detail.exitCode === 'number' && Number.isInteger(detail.exitCode) ? detail.exitCode : null;
-    if (input.outcome === 'succeeded' && (record.status !== 'completed' || exitCode !== 0)) throw new TaskWorkStoreError('ZEUS_TASK_WORK_DEPLOYMENT_EVIDENCE', '部署或验证命令没有成功完成，不能记录为成功。');
+    if (input.outcome === 'succeeded' && (record.status !== 'completed' || exitCode !== 0)) throw new TaskWorkStoreError('ASTRA_TASK_WORK_DEPLOYMENT_EVIDENCE', '部署或验证命令没有成功完成，不能记录为成功。');
     const output = readCommandEvidenceOutput(artifacts, record.conversationId, detail, record.textContent);
     return { id, purpose, command: detail.command, output, exitCode, completedAt: record.completedAt, sha256: digest(JSON.stringify({ command: detail.command, output, exitCode })) };
   });

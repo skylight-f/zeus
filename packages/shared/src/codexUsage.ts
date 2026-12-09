@@ -563,7 +563,7 @@ export function estimateDeepSeekUsage(input: { model: string; usage: TokenUsageB
   return estimateCodexUsageWithRateSnapshot(input.usage, rateSnapshot);
 }
 
-/** 用原始费率快照重算同一轮的增量通知，避免 Zeus 升级后改写历史价格口径。 */
+/** 用原始费率快照重算同一轮的增量通知，避免 Astra 升级后改写历史价格口径。 */
 export function estimateCodexUsageWithRateSnapshot(usage: TokenUsageBreakdown, rateSnapshot: CodexUsageRateSnapshot): CodexUsageEstimate {
   const usdRates = rateSnapshot.usdPerMillion;
   const creditRates = rateSnapshot.creditsPerMillion;

@@ -23,16 +23,16 @@ await rm(outputRoot, { recursive: true, force: true });
 await mkdir(outputRoot, { recursive: true });
 
 const variants = [
-  { directory: 'chrome', surface: 'chrome', name: 'Zeus Browser', host: 'dev.hypha.zeus.browser_host', key: undefined, zip: 'Zeus-Browser-Chrome-Web-Store.zip' },
-  { directory: 'chrome-test', surface: 'chrome', name: 'Zeus Browser Test', host: 'dev.hypha.zeus.test.browser_host', key: chromeTestKey, zip: 'Zeus-Browser-Chrome-Test.zip' },
-  { directory: 'edge-preview', surface: 'edge', name: 'Zeus Browser Edge Preview', host: 'dev.hypha.zeus.test.browser_host', key: edgePreviewKey, zip: 'Zeus-Browser-Edge-Preview.zip' },
+  { directory: 'chrome', surface: 'chrome', name: 'Astra Browser', host: 'dev.hypha.zeus.browser_host', key: undefined, zip: 'Astra-Browser-Chrome-Web-Store.zip' },
+  { directory: 'chrome-test', surface: 'chrome', name: 'Astra Browser Test', host: 'dev.hypha.zeus.test.browser_host', key: chromeTestKey, zip: 'Astra-Browser-Chrome-Test.zip' },
+  { directory: 'edge-preview', surface: 'edge', name: 'Astra Browser Edge Preview', host: 'dev.hypha.zeus.test.browser_host', key: edgePreviewKey, zip: 'Astra-Browser-Edge-Preview.zip' },
 ];
 
 const backgroundSource = await readFile(resolve(sourceRoot, 'background.ts'), 'utf8');
 for (const variant of variants) {
   const target = resolve(outputRoot, variant.directory);
   await mkdir(resolve(target, 'icons'), { recursive: true });
-  await writeFile(resolve(target, 'background.js'), backgroundSource.replaceAll('__ZEUS_SURFACE__', variant.surface).replaceAll('__ZEUS_NATIVE_HOST__', variant.host), 'utf8');
+  await writeFile(resolve(target, 'background.js'), backgroundSource.replaceAll('__ASTRA_SURFACE__', variant.surface).replaceAll('__ASTRA_NATIVE_HOST__', variant.host), 'utf8');
   await copyFile(resolve(sourceRoot, 'content.ts'), resolve(target, 'content.js'));
   await copyFile(resolve(sourceRoot, 'popup.ts'), resolve(target, 'popup.js'));
   await copyFile(resolve(sourceRoot, 'popup.html'), resolve(target, 'popup.html'));
@@ -40,7 +40,7 @@ for (const variant of variants) {
   const manifest = {
     manifest_version: 3,
     name: variant.name,
-    // 安装页由浏览器自带语言机制选择说明；扩展弹窗继续跟随 Zeus。
+    // 安装页由浏览器自带语言机制选择说明；扩展弹窗继续跟随 Astra。
     default_locale: 'en',
     description: '__MSG_description__',
     version: '1.0.0',
@@ -55,8 +55,8 @@ for (const variant of variants) {
   };
   // 只生成安装说明所需的两份浏览器原生语言文件，不增加翻译依赖。
   for (const [locale, description] of [
-    ['en', 'Let Zeus browse sites you allow. Sensitive actions still need your confirmation.'],
-    ['zh_CN', '让 Zeus 操作你允许的网站。敏感操作仍需你确认。'],
+    ['en', 'Let Astra browse sites you allow. Sensitive actions still need your confirmation.'],
+    ['zh_CN', '让 Astra 操作你允许的网站。敏感操作仍需你确认。'],
   ]) {
     await mkdir(resolve(target, '_locales', locale), { recursive: true });
     await writeFile(resolve(target, '_locales', locale, 'messages.json'), JSON.stringify({ description: { message: description } }), 'utf8');
@@ -132,7 +132,7 @@ for (const [source, target, width, height] of [
   else await copyFile(resolve(storeRoot, source), resolve(materials, source));
 }
 // 商店素材保留原始 PNG，避免扩展与桌面应用使用不同头像。
-await copyFile(resolve(desktopRoot, 'dist/branding/icon.png'), resolve(materials, 'zeus-browser-icon-source.png'));
+await copyFile(resolve(desktopRoot, 'dist/branding/icon.png'), resolve(materials, 'astra-browser-icon-source.png'));
 await writeFile(resolve(materials, 'PRODUCTION_EXTENSION_ID_REQUIRED.txt'), '生产扩展 ID 是商店首次上传后的发布输入。本任务禁止使用通配 allowed_origins，也不上传或提交审核。\n', 'utf8');
 
 /** 按平台执行固定构建工具，失败保留原始错误并终止打包。 */

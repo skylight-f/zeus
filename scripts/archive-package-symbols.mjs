@@ -7,7 +7,7 @@ import { sha256File } from './release-script-utils.mjs';
 /** 构建输入固定来自当前工作树，避免归档其他检出的调试文件。 */
 const root = resolve(import.meta.dirname, '..');
 /** 只归档应用运行脚本和第一方工作区包；原生二进制使用对应平台的独立调试符号。 */
-const scriptPattern = /^(?:dist\/(?:main|preload|renderer)\/|node_modules\/@zeus\/[^/]+\/dist\/).+\.(?:js|cjs|mjs)$/u;
+const scriptPattern = /^(?:dist\/(?:main|preload|renderer)\/|node_modules\/@astra\/[^/]+\/dist\/).+\.(?:js|cjs|mjs)$/u;
 
 /** 对已读取的脚本、对照表和源码包记录原始字节指纹。 */
 function sha256(bytes) {
@@ -25,7 +25,7 @@ export async function archivePackageSymbols({ asarPath, outputRoot, platform, ar
     .sort();
   if (!scriptPaths.some((path) => path.startsWith('dist/renderer/')) || !scriptPaths.includes('dist/main/main.js') || !scriptPaths.includes('dist/preload/index.cjs')) throw new Error('定位文件归档缺少应用运行入口。');
   /** 复用已随应用生成的完整源码包，保持 TypeScript 对照表指向的源码可用。 */
-  const sourcePath = 'dist/licenses/zeus-source.tar.gz';
+  const sourcePath = 'dist/licenses/astra-source.tar.gz';
   const packed = readAsarFiles(asarPath, [...scriptPaths, sourcePath, 'package.json']);
   /** 应用版本与打包入口冻结的发行版本核对；上游源码版本和 Electron 版本仍来自根清单。 */
   const app = JSON.parse(packed.get('package.json').toString('utf8'));
@@ -46,14 +46,14 @@ export async function archivePackageSymbols({ asarPath, outputRoot, platform, ar
       variant,
       createdAt: new Date().toISOString(),
       asar: { sha256: asarSha256, bytes: (await stat(asarPath)).size },
-      source: { path: 'zeus-source.tar.gz', sha256: sha256(packed.get(sourcePath)), bytes: packed.get(sourcePath).length },
+      source: { path: 'astra-source.tar.gz', sha256: sha256(packed.get(sourcePath)), bytes: packed.get(sourcePath).length },
       installers: [],
       scripts: [],
     };
     await writeFile(join(staging, manifest.source.path), packed.get(sourcePath));
     for (const path of scriptPaths) {
       /** 第一方工作区包在 ASAR 的 node_modules 中，本机构建输入位于 packages。 */
-      const local = path.startsWith('dist/') ? join(root, 'apps/desktop', path) : join(root, 'packages', path.slice('node_modules/@zeus/'.length));
+      const local = path.startsWith('dist/') ? join(root, 'apps/desktop', path) : join(root, 'packages', path.slice('node_modules/@astra/'.length));
       const script = packed.get(path);
       if (!(await readFile(local)).equals(script)) throw new Error(`定位文件与安装包脚本不匹配：${path}`);
       /** Vite／Rolldown 的生成助手可能没有 map；主进程、preload 和工作区源码必须有映射。 */

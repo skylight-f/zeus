@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import { describeUserFacingError, redactUserFacingErrorDetails, type CommandRun, type GitDeliveryInput, type GitDeliveryRun, type GitDeliveryStep } from '@zeus/shared';
+import { describeUserFacingError, redactUserFacingErrorDetails, type CommandRun, type GitDeliveryInput, type GitDeliveryRun, type GitDeliveryStep } from '@astra/shared';
 import { ArrowRightIcon } from '@phosphor-icons/react/dist/csr/ArrowRight';
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check';
 import { CircleNotchIcon } from '@phosphor-icons/react/dist/csr/CircleNotch';
@@ -68,7 +68,7 @@ export function GitDeliveryStepError({ step, zh, mode, summary, commandRunLinked
   const cause = step.error ?? step.message;
   if (!cause) return visibleSummary;
   /** 持久步骤已确认写入状态未知，底层连接错误不能覆盖这一事实。 */
-  const error = step.state === 'unknown' ? { code: 'ZEUS_GIT_DELIVERY_OUTCOME_UNKNOWN', message: visibleSummary, details: describeUserFacingError(cause, language).details } : cause;
+  const error = step.state === 'unknown' ? { code: 'ASTRA_GIT_DELIVERY_OUTCOME_UNKNOWN', message: visibleSummary, details: describeUserFacingError(cause, language).details } : cause;
   if (step.action === 'command' && !step.stopped && (step.state === 'attention' || step.state === 'unknown')) {
     const failure = describeGitDeliveryCommandFailure(step, zh);
     return (

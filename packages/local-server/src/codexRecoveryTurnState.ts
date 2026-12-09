@@ -1,10 +1,10 @@
-import type { ConversationTurnRepository } from '@zeus/storage';
+import type { ConversationTurnRepository } from '@astra/storage';
 
 /** 恢复无法确认 Provider 状态时，把本机仍标记为活动的旧回合统一收口为中断。 */
 export function interruptUnconfirmedConversationTurns(input: { conversationId: string; cause: unknown; interruptedAt: string; turns: ConversationTurnRepository }): void {
   const failure = {
-    code: 'ZEUS_NATIVE_PROVIDER_STATE_UNCONFIRMED',
-    message: 'Zeus 重启后无法确认上一轮仍在运行，已将本地状态收口为中断。',
+    code: 'ASTRA_NATIVE_PROVIDER_STATE_UNCONFIRMED',
+    message: 'Astra 重启后无法确认上一轮仍在运行，已将本地状态收口为中断。',
     cause: input.cause,
   };
   for (const turn of input.turns.listInProgress()) {

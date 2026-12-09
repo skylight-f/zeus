@@ -1,12 +1,12 @@
 import { formatVisibleApplicationError } from '../../ui/ApplicationErrorDialog.js';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowClockwise';
-import { ZeusSelect, type ZeusSelectOption } from '../../ZeusSelect.js';
+import { AstraSelect, type AstraSelectOption } from '../../AstraSelect.js';
 import type { SkillCatalog } from '../codex/codexContracts.js';
 import type { NativeConversationAppClient } from '../workspace/workspaceSupport.js';
 import { Button } from '../../ui/Button.js';
 
-export const skillCatalogChangedEvent = 'zeus:skill-catalog-changed';
+export const skillCatalogChangedEvent = 'astra:skill-catalog-changed';
 
 export function SkillSelector(props: {
   client: Pick<NativeConversationAppClient, 'loadSkills'> | null;
@@ -71,8 +71,8 @@ export function SkillSelector(props: {
     };
   }, [catalogProvided, props.client, props.projectId, reloadRevision, zh]);
 
-  const options = useMemo<ZeusSelectOption<string>[]>(() => {
-    const items: ZeusSelectOption<string>[] = [
+  const options = useMemo<AstraSelectOption<string>[]>(() => {
+    const items: AstraSelectOption<string>[] = [
       ...(props.adding ? [] : [{ value: '', label: zh ? '不使用 Skill' : 'No skill', group: zh ? '默认' : 'Default' }]),
       ...(catalog?.skills ?? [])
         .filter((skill) => !props.allowedIds || props.allowedIds.includes(skill.id))
@@ -99,7 +99,7 @@ export function SkillSelector(props: {
   const fallbackLabel = loading ? (zh ? '正在读取 Skill…' : 'Loading skills…') : props.adding ? (zh ? '添加 Skill' : 'Add skill') : zh ? '不使用 Skill' : 'No skill';
   return (
     <span className={`codex-skill-selector${props.className ? ` ${props.className}` : ''}`} data-icon-tooltip={selected?.label}>
-      <ZeusSelect
+      <AstraSelect
         ariaLabel={props.ariaLabel ?? (zh ? '选择 Skill' : 'Choose skill')}
         value={props.value}
         options={options}
@@ -116,7 +116,7 @@ export function SkillSelector(props: {
         <Button
           unstyled
           type="button"
-          className="zeus-select-trigger codex-skill-retry"
+          className="astra-select-trigger codex-skill-retry"
           data-icon-tooltip={error}
           aria-label={loading ? (zh ? '正在重新加载 Skill' : 'Reloading skills') : `${zh ? 'Skill 目录加载失败，重试。' : 'Skills failed to load. Retry.'} ${error}`}
           disabled={props.disabled || loading || !props.client}

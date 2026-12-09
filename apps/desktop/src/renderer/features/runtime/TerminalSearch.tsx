@@ -97,7 +97,7 @@ export function TerminalSearchButton(props: { search: ReturnType<typeof useTermi
   /** 中英文入口共用相同操作和无障碍状态。 */
   const label = props.language === 'zh-CN' ? '搜索终端内容' : 'Search terminal contents';
   return (
-    <Button unstyled className="zeus-terminal-action" type="button" data-icon-tooltip={label} aria-label={label} aria-expanded={props.search.open} disabled={!props.search.ready} onClick={props.search.openSearch}>
+    <Button unstyled className="astra-terminal-action" type="button" data-icon-tooltip={label} aria-label={label} aria-expanded={props.search.open} disabled={!props.search.ready} onClick={props.search.openSearch}>
       <MagnifyingGlass aria-hidden="true" />
     </Button>
   );
@@ -111,7 +111,7 @@ export function TerminalSearchBar(props: { search: ReturnType<typeof useTerminal
   const search = props.search;
   if (!search.open) return null;
   return (
-    <div className="zeus-terminal-search-bar" role="search" aria-label={zh ? '终端搜索' : 'Terminal search'}>
+    <div className="astra-terminal-search-bar" role="search" aria-label={zh ? '终端搜索' : 'Terminal search'}>
       <input
         ref={search.inputRef}
         type="search"

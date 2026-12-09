@@ -1,4 +1,4 @@
-import { type CommandEnvelope, type CommandScopeKind } from '@zeus/shared';
+import { type CommandEnvelope, type CommandScopeKind } from '@astra/shared';
 import { buildRendererCommandRequest, randomIdentity, type RendererCommandPayload, sha256 } from '../../commandRequest.js';
 
 export const workManagementClientCommandTypes = {
@@ -110,6 +110,6 @@ export async function buildWorkManagementCommandRequest<TInput extends object>(i
     scopeId: input.scopeId(operationIdentity),
     operationIdentity,
     commandIdPrefix: 'command_work_management_',
-    actorId: 'zeus-desktop-work-management',
+    actorId: 'astra-desktop-work-management',
   });
 }

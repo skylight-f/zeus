@@ -52,7 +52,7 @@ async function verifyImportBoundaries(): Promise<void> {
     const specifiers = importSpecifiers(await readText(path));
     if (path !== 'packages/storage/src/index.ts' && specifiers.includes('./index.js')) failures.push(`${path} imports storage composition root; depend on databasePort or a public peer module.`);
     for (const specifier of specifiers) {
-      if (specifier.startsWith('@zeus/') && specifier !== '@zeus/shared') failures.push(`${path} imports ${specifier}; storage infrastructure may depend only on @zeus/shared among workspace packages.`);
+      if (specifier.startsWith('@astra/') && specifier !== '@astra/shared') failures.push(`${path} imports ${specifier}; storage infrastructure may depend only on @astra/shared among workspace packages.`);
     }
   }
 }

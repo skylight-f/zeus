@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AgentRuntimeHealthSnapshot } from '../packages/ai-runtime/src/index.js';
 import { ProviderRuntimeRecoveryApplicationService } from '../packages/local-server/src/providerRuntimeRecoveryService.js';
-import { CommandDeliveryRepository, createZeusDatabase } from '../packages/storage/src/index.js';
+import { CommandDeliveryRepository, createAstraDatabase } from '../packages/storage/src/index.js';
 
-const probeRoot = await mkdtemp(join(tmpdir(), 'zeus-provider-runtime-recovery-'));
-const database = await createZeusDatabase(join(probeRoot, 'probe.db'));
+const probeRoot = await mkdtemp(join(tmpdir(), 'astra-provider-runtime-recovery-'));
+const database = await createAstraDatabase(join(probeRoot, 'probe.db'));
 const repository = new CommandDeliveryRepository(database);
 let generationId = 'generation-old';
 let recoverCalls = 0;
@@ -18,7 +18,7 @@ const readHealth = (): AgentRuntimeHealthSnapshot => ({
   transport: 'rpc',
   generationId,
   lifecycle: behavior === 'unknown_observed' ? 'circuit_open' : 'healthy',
-  protocolVersion: 'zeus.pi-runtime-worker.v1',
+  protocolVersion: 'astra.pi-runtime-worker.v1',
   processId: 123,
   checkedAt: '2026-08-21T10:00:00.000Z',
   consecutiveFailures: 0,
@@ -39,11 +39,11 @@ const service = new ProviderRuntimeRecoveryApplicationService({
     if (behavior === 'unknown') {
       generationId = 'generation-unknown';
       behavior = 'unknown_observed';
-      throw Object.assign(new Error('probe result unknown'), { code: 'ZEUS_PI_SESSION_RECOVERY_FAILED' });
+      throw Object.assign(new Error('probe result unknown'), { code: 'ASTRA_PI_SESSION_RECOVERY_FAILED' });
     }
     if (behavior === 'busy') {
       behavior = 'success';
-      throw Object.assign(new Error('probe busy'), { code: 'ZEUS_PI_WORKER_RECOVERY_BUSY' });
+      throw Object.assign(new Error('probe busy'), { code: 'ASTRA_PI_WORKER_RECOVERY_BUSY' });
     }
     if (behavior === 'deferred') {
       await new Promise<void>((resolve) => {
@@ -71,7 +71,7 @@ try {
   const callsAfterUnknown = recoverCalls;
   const unknownReplay = await captureCode(() => service.execute(unknownCommand));
   const unknownAttempt = repository.get(unknownCommand.commandId)?.attempts.at(-1);
-  assertBehavior(unknownFirst === 'ZEUS_PROVIDER_RECOVERY_OUTCOME_UNKNOWN' && unknownReplay === unknownFirst, 'unknown 首次与重连都必须失败关闭。');
+  assertBehavior(unknownFirst === 'ASTRA_PROVIDER_RECOVERY_OUTCOME_UNKNOWN' && unknownReplay === unknownFirst, 'unknown 首次与重连都必须失败关闭。');
   assertBehavior(recoverCalls === callsAfterUnknown && unknownAttempt?.outcome === 'outcome_unknown_after_write', 'unknown 命令不得创建新 attempt 或再次调用 Runtime。');
 
   behavior = 'busy';
@@ -79,11 +79,11 @@ try {
   const rejectedFirst = await captureCode(() => service.execute(rejectedCommand));
   await service.execute(rejectedCommand);
   const rejectedAttempts = repository.get(rejectedCommand.commandId)?.attempts.map((attempt) => attempt.outcome) ?? [];
-  assertBehavior(rejectedFirst === 'ZEUS_PI_WORKER_RECOVERY_BUSY' && JSON.stringify(rejectedAttempts) === '["explicitly_rejected","accepted"]', '只有明确拒绝才允许建立安全新 attempt。');
+  assertBehavior(rejectedFirst === 'ASTRA_PI_WORKER_RECOVERY_BUSY' && JSON.stringify(rejectedAttempts) === '["explicitly_rejected","accepted"]', '只有明确拒绝才允许建立安全新 attempt。');
 
   const staleCommand = envelope('runtime-command-stale', 'runtime-key-stale', 'stale-generation');
   const stale = await captureCode(() => service.execute(staleCommand));
-  assertBehavior(stale === 'ZEUS_PROVIDER_RECOVERY_STALE_GENERATION' && repository.get(staleCommand.commandId) === undefined, 'stale generation 必须在 Inbox 前失败关闭。');
+  assertBehavior(stale === 'ASTRA_PROVIDER_RECOVERY_STALE_GENERATION' && repository.get(staleCommand.commandId) === undefined, 'stale generation 必须在 Inbox 前失败关闭。');
 
   behavior = 'deferred';
   const concurrentCommand = envelope('runtime-command-concurrent', 'runtime-key-concurrent', generationId);
@@ -91,7 +91,7 @@ try {
   const sameConcurrent = service.execute(concurrentCommand);
   const otherConcurrent = envelope('runtime-command-concurrent-other', 'runtime-key-concurrent-other', generationId);
   const concurrentBusy = await captureCode(() => service.execute(otherConcurrent));
-  assertBehavior(firstConcurrent === sameConcurrent && concurrentBusy === 'ZEUS_PROVIDER_RECOVERY_BUSY', '同命令并发必须合并，其他命令必须有界拒绝。');
+  assertBehavior(firstConcurrent === sameConcurrent && concurrentBusy === 'ASTRA_PROVIDER_RECOVERY_BUSY', '同命令并发必须合并，其他命令必须有界拒绝。');
   if (!releaseDeferredRecovery) throw new Error('Runtime 并发行为核验没有进入 deferred 边界。');
   releaseDeferredRecovery();
   await Promise.all([firstConcurrent, sameConcurrent]);

@@ -1,4 +1,4 @@
-import { validateDigitalTeamWorkflowDefinition, type DigitalTeamWorkflowValidationIssue } from '@zeus/shared';
+import { validateDigitalTeamWorkflowDefinition, type DigitalTeamWorkflowValidationIssue } from '@astra/shared';
 import type { DigitalTeamTemplateSaveInput } from './digitalTeamApiClient.js';
 
 /** 编辑草稿保留来源修订，恢复时不能静默覆盖其他窗口保存的流程。 */
@@ -12,7 +12,7 @@ export type DigitalTeamTemplateDraft = Pick<DigitalTeamTemplateSaveInput, 'name'
 };
 
 /** 草稿属于全局团队，不再按项目拆分。 */
-const draftStoragePrefix = 'zeus:digital-team-draft:';
+const draftStoragePrefix = 'astra:digital-team-draft:';
 /** 最近编辑的团队让页面切换后回到原草稿。 */
 const selectionStorageKey = `${draftStoragePrefix}selection`;
 /** 新团队与已保存团队分别暂存，避免相互覆盖。 */
@@ -103,5 +103,5 @@ function isDigitalTeamDraft(value: unknown): value is DigitalTeamTemplateDraft {
     (!Array.isArray(draft.sourceIssues) || draft.sourceIssues.some((issue) => !issue || typeof issue.code !== 'string' || typeof issue.message !== 'string' || (issue.nodeId !== undefined && typeof issue.nodeId !== 'string')))
   )
     return false;
-  return !validateDigitalTeamWorkflowDefinition(draft.definition).some((issue) => ['ZEUS_DIGITAL_TEAM_WORKFLOW_SHAPE_INVALID', 'ZEUS_DIGITAL_TEAM_WORKFLOW_NODE_INVALID', 'ZEUS_DIGITAL_TEAM_WORKFLOW_EDGE_INVALID'].includes(issue.code));
+  return !validateDigitalTeamWorkflowDefinition(draft.definition).some((issue) => ['ASTRA_DIGITAL_TEAM_WORKFLOW_SHAPE_INVALID', 'ASTRA_DIGITAL_TEAM_WORKFLOW_NODE_INVALID', 'ASTRA_DIGITAL_TEAM_WORKFLOW_EDGE_INVALID'].includes(issue.code));
 }

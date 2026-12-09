@@ -1,4 +1,4 @@
-import { formatZeusDateTime } from '@zeus/shared';
+import { formatAstraDateTime } from '@astra/shared';
 import { Button } from '../ui/Button.js';
 import { Collapsible } from '../ui/Collapsible.js';
 import { useEffect, useId, useState } from 'react';
@@ -111,7 +111,7 @@ export function GoalPanel(props: GoalPanelProps) {
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
     >
-      <section className="session-goal-panel zeus-solid-form-surface" data-modal-surface="dialog">
+      <section className="session-goal-panel astra-solid-form-surface" data-modal-surface="dialog">
         <header className="session-goal-panel-header">
           <div>
             <h2 id={titleId}>{props.goal ? (zh ? '目标' : 'Goal') : zh ? '创建目标' : 'Create goal'}</h2>
@@ -168,7 +168,7 @@ export function GoalPanel(props: GoalPanelProps) {
               {[...props.timeline].reverse().map((event) => (
                 <li key={event.id}>
                   <span>{eventLabels[event.kind][zh ? 'zh' : 'en']}</span>
-                  <time dateTime={event.occurredAt}>{formatZeusDateTime(event.occurredAt, zh ? 'zh-CN' : 'en-US', { dateStyle: 'short', timeStyle: 'short' })}</time>
+                  <time dateTime={event.occurredAt}>{formatAstraDateTime(event.occurredAt, zh ? 'zh-CN' : 'en-US', { dateStyle: 'short', timeStyle: 'short' })}</time>
                 </li>
               ))}
             </ol>

@@ -1,12 +1,12 @@
-import { formatTaskDeadline, type TaskReminder } from '@zeus/shared';
-import { describeUserFacingError, type UserFacingErrorLanguage } from '@zeus/shared';
+import { formatTaskDeadline, type TaskReminder } from '@astra/shared';
+import { describeUserFacingError, type UserFacingErrorLanguage } from '@astra/shared';
 
-export interface ZeusRealtimeEvent {
+export interface AstraRealtimeEvent {
   type: string;
   payload?: Record<string, unknown>;
 }
 
-export interface ZeusSystemNotificationPayload {
+export interface AstraSystemNotificationPayload {
   /** 任务提醒点击使用任务身份或打开汇总列表。 */
   taskId?: string;
   reminderId?: string;
@@ -17,7 +17,7 @@ export interface ZeusSystemNotificationPayload {
   conversationId?: string;
 }
 
-export interface ZeusSystemNotificationSocket {
+export interface AstraSystemNotificationSocket {
   addEventListener(type: 'message', listener: (event: { data: string }) => void): void;
   close(): void;
 }
@@ -30,8 +30,8 @@ export interface CreateSystemNotificationBridgeOptions {
 
   baseUrl: string;
   apiToken: string;
-  openWebSocket: (url: string, protocol: string) => ZeusSystemNotificationSocket;
-  showNotification: (payload: ZeusSystemNotificationPayload) => void;
+  openWebSocket: (url: string, protocol: string) => AstraSystemNotificationSocket;
+  showNotification: (payload: AstraSystemNotificationPayload) => void;
   shouldNotify?: () => boolean;
   /** 每次通知读取当前应用语言，启动阶段默认中文。 */
   language?: () => UserFacingErrorLanguage;
@@ -45,13 +45,13 @@ export interface SystemNotificationBridge {
 /**
  * 将本地事件总线里的真实领域事件转换为 macOS 系统通知文案；未映射事件返回 null，避免制造噪音或假通知。
  */
-export function buildSystemNotificationFromRealtimeEvent(event: ZeusRealtimeEvent, language: UserFacingErrorLanguage = 'zh-CN'): ZeusSystemNotificationPayload | null {
+export function buildSystemNotificationFromRealtimeEvent(event: AstraRealtimeEvent, language: UserFacingErrorLanguage = 'zh-CN'): AstraSystemNotificationPayload | null {
   // 通知与桌面界面使用同一种语言。
   const zh = language === 'zh-CN';
   const payload = event.payload ?? {};
   if (event.type === 'task.created') {
     return {
-      title: zh ? 'Zeus 新任务' : 'Zeus new task',
+      title: zh ? 'Astra 新任务' : 'Astra new task',
       body: joinNotificationParts(readString(payload.title, zh ? '新任务' : 'New task'), readString(payload.projectId)),
     };
   }
@@ -65,56 +65,56 @@ export function buildSystemNotificationFromRealtimeEvent(event: ZeusRealtimeEven
   }
   if (event.type === 'runtime.confirmation.created' || event.type === 'git.confirmation.created') {
     return {
-      title: zh ? 'Zeus 等待你的授权' : 'Zeus needs your approval',
-      body: joinNotificationParts(zh ? '请打开 Zeus 查看请求的操作和影响。' : 'Open Zeus to review the requested action and its effects.'),
+      title: zh ? 'Astra 等待你的授权' : 'Astra needs your approval',
+      body: joinNotificationParts(zh ? '请打开 Astra 查看请求的操作和影响。' : 'Open Astra to review the requested action and its effects.'),
     };
   }
   if (event.type === 'security.confirmation.approved') {
     return {
-      title: zh ? 'Zeus 操作已获允许' : 'Zeus action approved',
-      body: joinNotificationParts(zh ? '请打开 Zeus 查看操作进展。' : 'Open Zeus to check the action’s progress.'),
+      title: zh ? 'Astra 操作已获允许' : 'Astra action approved',
+      body: joinNotificationParts(zh ? '请打开 Astra 查看操作进展。' : 'Open Astra to check the action’s progress.'),
     };
   }
   if (event.type === 'security.confirmation.rejected') {
     return {
-      title: zh ? 'Zeus 操作已被拒绝' : 'Zeus action declined',
-      body: joinNotificationParts(zh ? '请打开 Zeus 查看操作进展。' : 'Open Zeus to check the action’s progress.'),
+      title: zh ? 'Astra 操作已被拒绝' : 'Astra action declined',
+      body: joinNotificationParts(zh ? '请打开 Astra 查看操作进展。' : 'Open Astra to check the action’s progress.'),
     };
   }
   if (event.type === 'project.scan.completed') {
     return {
-      title: zh ? 'Zeus 项目扫描完成' : 'Zeus project scan complete',
+      title: zh ? 'Astra 项目扫描完成' : 'Astra project scan complete',
       body: joinNotificationParts(readString(payload.projectName, zh ? '项目' : 'Project'), formatCount(payload.nodeCount, zh ? '个项目内容' : 'items'), formatCount(payload.edgeCount, zh ? '个关联' : 'relationships')),
     };
   }
   if (event.type === 'project.scan.failed') {
     return {
-      title: zh ? 'Zeus 无法完成项目扫描' : 'Zeus project scan failed',
+      title: zh ? 'Astra 无法完成项目扫描' : 'Astra project scan failed',
       body: joinNotificationParts(readString(payload.projectName, zh ? '项目' : 'Project'), describeUserFacingError(payload.error, language).message),
     };
   }
   if (event.type === 'runtime.session.ended') {
     if (isConversationToolProcessSession(readString(payload.sessionId))) return null;
     return {
-      title: zh ? 'Zeus 运行已结束' : 'Zeus run ended',
+      title: zh ? 'Astra 运行已结束' : 'Astra run ended',
       body: joinNotificationParts(readString(payload.sessionId), readString(payload.taskId)),
     };
   }
   if (event.type === 'runtime.session.error') {
     return {
-      title: zh ? 'Zeus 运行出错' : 'Zeus run failed',
+      title: zh ? 'Astra 运行出错' : 'Astra run failed',
       body: joinNotificationParts(readString(payload.sessionId), describeUserFacingError(payload.error, language).message),
     };
   }
   if (event.type === 'conversation.attention.changed') {
-    return conversationNotification(payload, zh ? 'Zeus 有新回复' : 'Zeus has a new reply', zh ? 'AI 已回复，请打开对话查看。' : 'The AI has replied. Open the conversation to read it.');
+    return conversationNotification(payload, zh ? 'Astra 有新回复' : 'Astra has a new reply', zh ? 'AI 已回复，请打开对话查看。' : 'The AI has replied. Open the conversation to read it.');
   }
   if (event.type === 'conversation.request.created') {
     if (payload.notificationEligible === false) return null;
     const userInput = readString(payload.requestKind) === 'request_user_input';
     return conversationNotification(
       payload,
-      userInput ? (zh ? 'Zeus 等待你的回答' : 'Zeus needs your answer') : zh ? 'Zeus 等待你的授权' : 'Zeus needs your approval',
+      userInput ? (zh ? 'Astra 等待你的回答' : 'Astra needs your answer') : zh ? 'Astra 等待你的授权' : 'Astra needs your approval',
       userInput ? (zh ? '请打开对话回答问题。' : 'Open the conversation to answer the question.') : zh ? '请打开对话允许或拒绝 AI 的操作请求。' : 'Open the conversation to approve or decline the AI’s action request.',
     );
   }
@@ -124,31 +124,31 @@ export function buildSystemNotificationFromRealtimeEvent(event: ZeusRealtimeEven
     if (status === 'failed' && payload.severity === 'warning') {
       return conversationNotification(
         payload,
-        zh ? 'Zeus 模型请求出错' : 'Zeus model request failed',
+        zh ? 'Astra 模型请求出错' : 'Astra model request failed',
         zh ? 'AI 服务未能完成回复，请打开对话查看原因。' : 'The AI service could not finish its response. Open the conversation to see the cause.',
       );
     }
-    if (status === 'failed') return conversationNotification(payload, zh ? 'Zeus 对话处理失败' : 'Zeus conversation failed', zh ? '这次处理失败，请打开对话查看原因。' : 'This request failed. Open the conversation to see the cause.');
-    if (status === 'interrupted') return conversationNotification(payload, zh ? 'Zeus 已停止处理' : 'Zeus stopped processing', zh ? '当前处理已停止。' : 'The current work has stopped.');
-    if (status === 'completed') return conversationNotification(payload, zh ? 'Zeus 已完成处理' : 'Zeus finished processing', zh ? '请打开对话查看结果。' : 'Open the conversation to view the result.');
+    if (status === 'failed') return conversationNotification(payload, zh ? 'Astra 对话处理失败' : 'Astra conversation failed', zh ? '这次处理失败，请打开对话查看原因。' : 'This request failed. Open the conversation to see the cause.');
+    if (status === 'interrupted') return conversationNotification(payload, zh ? 'Astra 已停止处理' : 'Astra stopped processing', zh ? '当前处理已停止。' : 'The current work has stopped.');
+    if (status === 'completed') return conversationNotification(payload, zh ? 'Astra 已完成处理' : 'Astra finished processing', zh ? '请打开对话查看结果。' : 'Open the conversation to view the result.');
   }
   if (event.type === 'conversation.goal.updated') {
     if (payload.notificationEligible !== true) return null;
     const goal = isRecord(payload.goal) ? payload.goal : {};
     const status = readString(goal.status);
-    if (status === 'complete') return conversationNotification(payload, zh ? 'Zeus 目标已完成' : 'Zeus goal complete', zh ? '目标已完成，自动执行已停止。' : 'The goal is complete and automatic work has stopped.');
+    if (status === 'complete') return conversationNotification(payload, zh ? 'Astra 目标已完成' : 'Astra goal complete', zh ? '目标已完成，自动执行已停止。' : 'The goal is complete and automatic work has stopped.');
     if (status === 'blocked')
       return conversationNotification(
         payload,
-        zh ? 'Zeus 目标需要你处理' : 'Zeus goal needs attention',
+        zh ? 'Astra 目标需要你处理' : 'Astra goal needs attention',
         zh ? '目标暂时无法继续，请打开对话查看需要你处理的问题。' : 'Work toward the goal cannot continue. Open the conversation to see what needs your attention.',
       );
     if (status === 'usageLimited')
-      return conversationNotification(payload, zh ? 'Zeus 目标因用量限制暂停' : 'Zeus goal paused by usage limit', zh ? '账户用量已达上限，目标已暂停。' : 'The account usage limit was reached, so work toward the goal is paused.');
+      return conversationNotification(payload, zh ? 'Astra 目标因用量限制暂停' : 'Astra goal paused by usage limit', zh ? '账户用量已达上限，目标已暂停。' : 'The account usage limit was reached, so work toward the goal is paused.');
     if (status === 'budgetLimited')
       return conversationNotification(
         payload,
-        zh ? 'Zeus 目标已达到设定用量' : 'Zeus goal reached its usage budget',
+        zh ? 'Astra 目标已达到设定用量' : 'Astra goal reached its usage budget',
         zh ? '已达到此目标设定的用量上限（Token），自动执行已暂停。' : 'The goal’s token budget was reached, so automatic work is paused.',
       );
   }
@@ -156,11 +156,11 @@ export function buildSystemNotificationFromRealtimeEvent(event: ZeusRealtimeEven
 }
 
 /**
- * 订阅 Zeus 本地事件流并触发系统通知；只接受本地服务 URL 和 API token，不接触任何业务密钥。
+ * 订阅 Astra 本地事件流并触发系统通知；只接受本地服务 URL 和 API token，不接触任何业务密钥。
  */
 export function createSystemNotificationBridge(options: CreateSystemNotificationBridgeOptions): SystemNotificationBridge {
   const url = `${options.baseUrl.replace(/^http/u, 'ws')}/api/events`;
-  const socket = options.openWebSocket(url, buildZeusWebSocketProtocol(options.apiToken));
+  const socket = options.openWebSocket(url, buildAstraWebSocketProtocol(options.apiToken));
   /** 本地连接生命周期结束后，迟到结果不再展示。 */
   let closed = false;
   /** 同一进程内确认请求重试不会重复弹出已展示的通知。 */
@@ -183,8 +183,8 @@ export function createSystemNotificationBridge(options: CreateSystemNotification
         /** 文案在投递时读取当前语言。 */
         const zh = options.language?.() !== 'en-US';
         options.showNotification({
-          title: zh ? 'Zeus 任务提醒' : 'Zeus task reminder',
-          body: item ? `${item.title} · ${formatTaskDeadline(item.deadline)}` : zh ? `有 ${newIds.length} 条任务提醒，请打开 Zeus 查看。` : `${newIds.length} task reminders. Open Zeus to review them.`,
+          title: zh ? 'Astra 任务提醒' : 'Astra task reminder',
+          body: item ? `${item.title} · ${formatTaskDeadline(item.deadline)}` : zh ? `有 ${newIds.length} 条任务提醒，请打开 Astra 查看。` : `${newIds.length} task reminders. Open Astra to review them.`,
           taskReminders: true,
           ...(item ? { taskId: item.taskId, projectId: item.projectId, reminderId: item.id } : {}),
         });
@@ -207,7 +207,7 @@ export function createSystemNotificationBridge(options: CreateSystemNotification
   const deliveredKeys = new Set<string>();
   socket.addEventListener('message', (message) => {
     try {
-      const event = JSON.parse(message.data) as ZeusRealtimeEvent;
+      const event = JSON.parse(message.data) as AstraRealtimeEvent;
       if (event.type === 'task.reminders.changed') void checkTaskReminders();
       if (options.shouldNotify && !options.shouldNotify()) return;
       const notificationKey = conversationNotificationKey(event);
@@ -234,7 +234,7 @@ export function createSystemNotificationBridge(options: CreateSystemNotification
   };
 }
 
-function conversationNotification(payload: Record<string, unknown>, title: string, fallbackBody: string): ZeusSystemNotificationPayload {
+function conversationNotification(payload: Record<string, unknown>, title: string, fallbackBody: string): AstraSystemNotificationPayload {
   return {
     title,
     body: joinNotificationParts(readString(payload.conversationTitle), fallbackBody),
@@ -243,7 +243,7 @@ function conversationNotification(payload: Record<string, unknown>, title: strin
   };
 }
 
-function conversationNotificationKey(event: ZeusRealtimeEvent): { key: string; turnKey: string; ordinary: boolean; suppressBecauseOrdinary: boolean } | null {
+function conversationNotificationKey(event: AstraRealtimeEvent): { key: string; turnKey: string; ordinary: boolean; suppressBecauseOrdinary: boolean } | null {
   const payload = event.payload ?? {};
   const conversationId = readString(payload.conversationId);
   if (!conversationId) return null;
@@ -272,18 +272,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function buildZeusWebSocketProtocol(apiToken: string): string {
-  return `zeus-token.${Buffer.from(apiToken, 'utf8').toString('base64url')}`;
+function buildAstraWebSocketProtocol(apiToken: string): string {
+  return `astra-token.${Buffer.from(apiToken, 'utf8').toString('base64url')}`;
 }
 
 function taskStatusNotificationTitle(status: string, language: UserFacingErrorLanguage): string | null {
   const zh = language === 'zh-CN';
   const titles: Record<string, string> = {
-    running: zh ? 'Zeus 任务已开始' : 'Zeus task started',
-    waiting_confirmation: zh ? 'Zeus 任务等待确认' : 'Zeus task needs confirmation',
-    completed: zh ? 'Zeus 任务已完成' : 'Zeus task complete',
-    failed: zh ? 'Zeus 任务失败' : 'Zeus task failed',
-    canceled: zh ? 'Zeus 任务已取消' : 'Zeus task cancelled',
+    running: zh ? 'Astra 任务已开始' : 'Astra task started',
+    waiting_confirmation: zh ? 'Astra 任务等待确认' : 'Astra task needs confirmation',
+    completed: zh ? 'Astra 任务已完成' : 'Astra task complete',
+    failed: zh ? 'Astra 任务失败' : 'Astra task failed',
+    canceled: zh ? 'Astra 任务已取消' : 'Astra task cancelled',
   };
   return titles[status] ?? null;
 }

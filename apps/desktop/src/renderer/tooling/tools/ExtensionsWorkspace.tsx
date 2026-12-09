@@ -12,9 +12,9 @@ import type { PluginApprovalMode, PluginDescriptor, PluginDirectSource, PluginIn
 import type { NativeConversationAppClient } from '../toolPageHost.js';
 import { Button } from '../toolPageHost.js';
 import { CaretRightIcon as CaretRight } from '@phosphor-icons/react/dist/csr/CaretRight';
-import { ZeusSelect } from '../toolPageHost.js';
+import { AstraSelect } from '../toolPageHost.js';
 import { ExtensionSourceFields, emptyExtensionSource, type ExtensionSourceDraft } from './ExtensionSourceFields.js';
-import { ZeusApiError } from '../toolPageHost.js';
+import { AstraApiError } from '../toolPageHost.js';
 import { SkillsWorkspace } from './SkillsWorkspace.js';
 import { skillCatalogChangedEvent } from '../toolPageHost.js';
 
@@ -129,7 +129,7 @@ export function ExtensionsWorkspace(props: { client: ExtensionsClient | null; la
       try {
         await props.client!.installPlugin({ scope, projectId: scope === 'project' ? props.projectId : null, source: installSource });
       } catch (reason) {
-        if (!(reason instanceof ZeusApiError) || reason.error !== 'ZEUS_PLUGIN_SOURCE_IS_MARKETPLACE') throw reason;
+        if (!(reason instanceof AstraApiError) || reason.error !== 'ASTRA_PLUGIN_SOURCE_IS_MARKETPLACE') throw reason;
         await props.client!.addPluginMarketplace({ scope, projectId: scope === 'project' ? props.projectId : null, source: installSource });
         setTab('marketplaces');
       }
@@ -182,8 +182,8 @@ export function ExtensionsWorkspace(props: { client: ExtensionsClient | null; la
         <p className="skills-inline-error" role="alert">
           <Warning aria-hidden="true" />{' '}
           {zh
-            ? '危险模式：本次启动已绕过全部 Plugin Hook 信任检查。关闭 Zeus 并移除启动参数后才会恢复保护。'
-            : 'Dangerous mode: this launch bypasses every Plugin Hook trust check. Quit Zeus and remove the startup flag to restore protection.'}
+            ? '危险模式：本次启动已绕过全部 Plugin Hook 信任检查。关闭 Astra 并移除启动参数后才会恢复保护。'
+            : 'Dangerous mode: this launch bypasses every Plugin Hook trust check. Quit Astra and remove the startup flag to restore protection.'}
         </p>
       ) : null}
       {tab === 'skills' ? <SkillsWorkspace client={props.client} language={props.language} onChooseDirectory={props.onChooseDirectory} embedded /> : null}
@@ -424,7 +424,7 @@ function McpPolicyPanel(props: { descriptor: PluginDescriptor; client: Extension
               <label>
                 <input type="checkbox" checked={enabled} disabled={Boolean(props.busyKey)} onChange={(event) => update(mode, event.currentTarget.checked)} /> {props.zh ? '启用' : 'Enabled'}
               </label>
-              <ZeusSelect
+              <AstraSelect
                 ariaLabel={`${server.name} ${props.zh ? '工具权限' : 'tool permissions'}`}
                 size="regular"
                 value={mode}
@@ -704,7 +704,7 @@ function SourceDialog(props: {
       <ExtensionSourceFields source={props.source} zh={props.zh} busy={props.busy} localLabel={props.zh ? '来源目录' : 'Source directory'} onSource={props.onSource} onChoosePath={props.onChoosePath} />
       <div className="extension-form-field">
         <span>{props.zh ? '使用范围' : 'Available to'}</span>
-        <ZeusSelect
+        <AstraSelect
           ariaLabel={props.zh ? '使用范围' : 'Available to'}
           size="regular"
           value={props.scope}

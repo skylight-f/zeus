@@ -71,7 +71,7 @@ export function createPersistentWindow(stateFileName: string, options: BrowserWi
       isFullScreen: window.isMinimized() ? fullScreen : window.isFullScreen(),
     });
     if (state && writePersistedMainWindowState(filePath, state)) gate.markPersisted();
-    else console.warn(`Zeus 窗口偏好保存失败：${stateFileName}`);
+    else console.warn(`Astra 窗口偏好保存失败：${stateFileName}`);
   }
 
   /** 普通变化短暂合并，避免拖动时连续写盘。 */

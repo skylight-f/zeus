@@ -1,4 +1,4 @@
-import type { FileReview } from '@zeus/shared';
+import type { FileReview } from '@astra/shared';
 
 /** 文件名使用真实 Git 状态；补丁中的新增不能代替工作区的未跟踪状态。 */
 export type FileStatus = NonNullable<FileReview['status']>;

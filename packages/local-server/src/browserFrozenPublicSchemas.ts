@@ -1012,7 +1012,7 @@ export const browserFrozenPublicArgumentSchemas: Readonly<Record<string, Browser
           {
             type: 'object',
             additionalProperties: true,
-            description: 'Zeus frozen action descriptor.',
+            description: 'Astra frozen action descriptor.',
           },
         ],
       },
@@ -1442,7 +1442,7 @@ export const browserFrozenPublicArgumentSchemas: Readonly<Record<string, Browser
     properties: {
       locator: {
         type: 'string',
-        description: 'Current-turn Zeus Browser handle.',
+        description: 'Current-turn Astra Browser handle.',
       },
     },
     required: ['locator'],
@@ -1564,7 +1564,7 @@ export const browserFrozenPublicArgumentSchemas: Readonly<Record<string, Browser
           {
             type: 'object',
             additionalProperties: true,
-            description: 'Zeus frozen action descriptor.',
+            description: 'Astra frozen action descriptor.',
           },
         ],
       },
@@ -1594,7 +1594,7 @@ export const browserFrozenPublicArgumentSchemas: Readonly<Record<string, Browser
           {
             type: 'object',
             additionalProperties: true,
-            description: 'Zeus frozen action descriptor.',
+            description: 'Astra frozen action descriptor.',
           },
         ],
       },
@@ -1641,11 +1641,11 @@ export const browserFrozenPublicArgumentSchemas: Readonly<Record<string, Browser
         properties: {
           has: {
             type: 'string',
-            description: 'Current-turn Zeus Browser handle.',
+            description: 'Current-turn Astra Browser handle.',
           },
           hasNot: {
             type: 'string',
-            description: 'Current-turn Zeus Browser handle.',
+            description: 'Current-turn Astra Browser handle.',
           },
           hasNotText: {
             anyOf: [
@@ -1859,11 +1859,11 @@ export const browserFrozenPublicArgumentSchemas: Readonly<Record<string, Browser
         properties: {
           has: {
             type: 'string',
-            description: 'Current-turn Zeus Browser handle.',
+            description: 'Current-turn Astra Browser handle.',
           },
           hasNot: {
             type: 'string',
-            description: 'Current-turn Zeus Browser handle.',
+            description: 'Current-turn Astra Browser handle.',
           },
           hasNotText: {
             anyOf: [
@@ -1904,7 +1904,7 @@ export const browserFrozenPublicArgumentSchemas: Readonly<Record<string, Browser
     properties: {
       locator: {
         type: 'string',
-        description: 'Current-turn Zeus Browser handle.',
+        description: 'Current-turn Astra Browser handle.',
       },
     },
     required: ['locator'],

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import Fastify from 'fastify';
 import type { ModelConnectionRecord, ProjectModelSelection } from '../packages/ai-runtime/src/index.js';
 import { commandEnvelopeSchemaGeneration, type CommandEnvelope } from '../packages/shared/src/commandEnvelope.js';
-import { ArtifactStore, CommandDeliveryRepository, SettingRepository, createZeusDatabase, type AppendAuditLogInput } from '../packages/storage/src/index.js';
+import { ArtifactStore, CommandDeliveryRepository, SettingRepository, createAstraDatabase, type AppendAuditLogInput } from '../packages/storage/src/index.js';
 import {
   IntegrationCommandApplication,
   integrationCommandInputSha256,
@@ -19,13 +19,13 @@ import { registerIntegrationCommandRoutes } from '../packages/local-server/src/i
 import type { ModelConnectionService, SaveModelConnectionRequest } from '../packages/local-server/src/modelConnectionService.js';
 import { createZentaoCredentialService, type ZentaoCredentialService } from '../packages/local-server/src/zentaoCredentialService.js';
 
-const probeRoot = await mkdtemp(join(tmpdir(), 'zeus-integration-command-probe-'));
+const probeRoot = await mkdtemp(join(tmpdir(), 'astra-integration-command-probe-'));
 const observed: Record<string, unknown> = {};
 const secretSentinel = 'probe-secret-value-never-persist';
 let clockMs = Date.parse('2026-08-21T18:00:00.000Z');
 
 try {
-  const db = await createZeusDatabase(join(probeRoot, 'probe.db'));
+  const db = await createAstraDatabase(join(probeRoot, 'probe.db'));
   const server = Fastify({ logger: false });
   try {
     db.execute(`CREATE TABLE integration_probe_selection (project_id TEXT PRIMARY KEY, selection_json TEXT NOT NULL)`);
@@ -79,11 +79,11 @@ try {
       },
       onUpdate: (_id, input) => {
         modelUpdateInvocations += 1;
-        throw Object.assign(new Error(`provider lost response for ${String(input.apiKey)}`), { code: 'ZEUS_PROBE_PROVIDER_LOST' });
+        throw Object.assign(new Error(`provider lost response for ${String(input.apiKey)}`), { code: 'ASTRA_PROBE_PROVIDER_LOST' });
       },
       onDiagnose: async () => {
         diagnoseInvocations += 1;
-        return { ok: true, stage: 'catalog' as const, code: 'ZEUS_PROBE_OK', message: 'probe ok', checkedAt: now().toISOString(), discoveredModelCount: 1 };
+        return { ok: true, stage: 'catalog' as const, code: 'ASTRA_PROBE_OK', message: 'probe ok', checkedAt: now().toISOString(), discoveredModelCount: 1 };
       },
       onSaveSelection: (selection) => {
         selectionWrites += 1;
@@ -311,7 +311,7 @@ try {
       (acceptedEvidence.resultArtifact?.contentByteLength ?? 0) > 1_000_000 && acceptedEvidence.resultArtifact?.generationId === 'integration-command-result-v1' && Buffer.byteLength(acceptedAttempt.receipt.evidenceJson, 'utf8') < 16_384,
       '大型结果必须进入 ArtifactRef，receipt 只保留有界引用。',
     );
-    assertProbe(unknownFirst.body.error === 'ZEUS_INTEGRATION_COMMAND_OUTCOME_UNKNOWN' && unknownReplay.body.error === 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED' && modelUpdateInvocations === 1, 'write marker 后未知必须阻断自动重发。');
+    assertProbe(unknownFirst.body.error === 'ASTRA_INTEGRATION_COMMAND_OUTCOME_UNKNOWN' && unknownReplay.body.error === 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED' && modelUpdateInvocations === 1, 'write marker 后未知必须阻断自动重发。');
     assertProbe(
       unknownAttempt.receipt.outcome === 'outcome_unknown_after_write' && unknownAttempt.attempt.providerWriteStartedAt !== null && !unknownAttempt.receipt.evidenceJson.includes(secretSentinel),
       'unknown 回执必须保留 marker 且对本轮明文做精确脱敏。',
@@ -326,7 +326,7 @@ try {
       '只读外部探针必须有界 TTL replay，且不得写 Command WAL。',
     );
     assertProbe(
-      overflowCode === 'ZEUS_INTEGRATION_PROBE_CAPACITY_EXCEEDED' && heldProbeInvocations === 3 && capacityBeforeRelease.active === 3 && capacityBeforeRelease.replayEntries === 1 && capacityAfterRelease.active === 0,
+      overflowCode === 'ASTRA_INTEGRATION_PROBE_CAPACITY_EXCEEDED' && heldProbeInvocations === 3 && capacityBeforeRelease.active === 3 && capacityBeforeRelease.replayEntries === 1 && capacityAfterRelease.active === 0,
       '只读外部探针必须在访问网络前以 active+replay 的共同硬上限拒绝新 identity。',
     );
     assertProbe(

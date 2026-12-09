@@ -1,7 +1,7 @@
-import { zeusReleaseBaseUrl } from '../../tooling/distribution.js';
-import type { FilePreviewSourceWorkspace } from '@zeus/shared';
+import { astraReleaseBaseUrl } from '../../tooling/distribution.js';
+import type { FilePreviewSourceWorkspace } from '@astra/shared';
 import { mergeTaskProjection } from '../tasks/taskQueryStore.js';
-import { compareConversationWorkStartedDesc, cloneTaskManagementStatusConfig, defaultTaskManagementStatusConfig, matchesTaskDeadline, projectTerminalOutput, type TaskDeadlineFilter, temporaryWorkspaceId } from '@zeus/shared';
+import { compareConversationWorkStartedDesc, cloneTaskManagementStatusConfig, defaultTaskManagementStatusConfig, matchesTaskDeadline, projectTerminalOutput, type TaskDeadlineFilter, temporaryWorkspaceId } from '@astra/shared';
 import type { DigitalTeamEntrySelection } from '../digital-teams/DigitalTeamWorkspace.js';
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
 import { reuseConversationQueryValue } from '../conversations/conversationQueryReuse.js';
@@ -63,7 +63,7 @@ import {
   type TelegramPollingStatus,
   type TelegramSecuritySettings,
   type WorkspaceSnapshot,
-  type ZeusRealtimeConnectionState,
+  type AstraRealtimeConnectionState,
 } from '../../apiClient.js';
 import {
   errorToLocalUiMessage,
@@ -257,7 +257,7 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
     ownerIdentity: null,
     turnsByIdentity: {},
   });
-  const [zeusWindowForeground, setZeusWindowForeground] = useState(false);
+  const [astraWindowForeground, setAstraWindowForeground] = useState(false);
   const [focusedArchivedConversation, setFocusedArchivedConversation] = useState<NativeConversationChoice | null>(null);
   const [optimisticTerminalTaskStatuses, setOptimisticTerminalTaskStatuses] = useState<Record<string, TaskManagementStatus>>({});
   /** 按任务保留最后一次状态选择的请求身份，列表卸载和连续保存都不丢失加载反馈。 */
@@ -278,7 +278,7 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
   const [newConversationFocusRequest, setNewConversationFocusRequest] = useState(0);
   const [nativeConversationRuntimeStates, setNativeConversationRuntimeStates] = useState<Record<string, ConversationTreeRuntimeState>>({});
   const [nativeConversationTaskRunStatuses, setNativeConversationTaskRunStatuses] = useState<Record<string, TaskAgentRunStatus>>({});
-  const [nativeConversationStatusSyncState, setNativeConversationStatusSyncState] = useState<ZeusRealtimeConnectionState | 'syncing' | 'stale'>(() => (props.onSubscribeRealtimeEvents ? 'connecting' : 'connected'));
+  const [nativeConversationStatusSyncState, setNativeConversationStatusSyncState] = useState<AstraRealtimeConnectionState | 'syncing' | 'stale'>(() => (props.onSubscribeRealtimeEvents ? 'connecting' : 'connected'));
   const [initialNativeConversationHotCache] = useState<SessionHotCache>(initialSessionHotCache);
   const nativeConversationHotCacheRef = useRef<SessionHotCache>(initialNativeConversationHotCache);
   /** 仅保留最近一次持久接纳的首发显示，完整快照到达后释放。 */
@@ -475,7 +475,7 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
       appLanguage: 'zh-CN',
       appearance: 'system',
       mainLayout: 'upstream',
-      taskBranchPrefix: 'zeus',
+      taskBranchPrefix: 'astra',
       webviewDebugEnabled: false,
       developerModeEnabled: false,
       multiWindowEnabled: true,
@@ -496,8 +496,8 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
       taskPageView: 'list',
       taskExpandedIdsByProject: {},
       codeWorkspaceByProject: {},
-      localLogDirectory: 'Zeus/logs',
-      localConfigPath: 'Zeus/zeus.config.json',
+      localLogDirectory: 'Astra/logs',
+      localConfigPath: 'Astra/astra.config.json',
       dataPortability: {
         importSupported: true,
         exportSupported: true,
@@ -519,10 +519,10 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
   const [taskManagementStatusReplacements, setTaskManagementStatusReplacements] = useState<Record<string, Record<string, string>>>({});
   useEffect(() => {
     const root = document.documentElement;
-    root.dataset.zeusTheme = appShellSettings.appearance;
+    root.dataset.astraTheme = appShellSettings.appearance;
     return () => {
-      if (root.dataset.zeusTheme === appShellSettings.appearance) {
-        delete root.dataset.zeusTheme;
+      if (root.dataset.astraTheme === appShellSettings.appearance) {
+        delete root.dataset.astraTheme;
       }
     };
   }, [appShellSettings.appearance]);
@@ -671,7 +671,7 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
         currentVersion: '0.1.0',
         latestVersion: '0.1.0',
         channel: 'stable',
-        releasePageUrl: `${zeusReleaseBaseUrl}/latest`,
+        releasePageUrl: `${astraReleaseBaseUrl}/latest`,
         artifact: null,
         executionHostProtocolVersion: 2,
         automaticInstallEnabled: false,
@@ -707,8 +707,8 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
     let active = true;
     /** 更新广播优先于初次读取，避免延迟返回的旧状态恢复失效入口。 */
     let receivedIndicatorUpdate = false;
-    const bridge = globalThis.window.zeus;
-    void loadAutomaticUpdateIndicatorFromMain({ zeus: bridge })
+    const bridge = globalThis.window.astra;
+    void loadAutomaticUpdateIndicatorFromMain({ astra: bridge })
       .then((state) => {
         if (active && !receivedIndicatorUpdate) setAutomaticUpdateIndicator(state);
       })
@@ -893,7 +893,7 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
     setTaskTableLayoutDraft((current) => (taskTableColumnPreferencesEqual(current.preferences, previous) ? { preferences: persistedTaskTableColumns } : current));
   }, [persistedTaskTableColumns]);
   useEffect(() => {
-    const bridge = window.zeus;
+    const bridge = window.astra;
     if (bridge?.setUnsavedChangeState) {
       bridge.setUnsavedChangeState('task-table-layout', taskTableLayoutDirty);
       bridge.setUnsavedChangeState('project-source', sourceWorkspaceDirty);
@@ -1064,7 +1064,7 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
     if (homeInteractiveReportedRef.current || (activeProjectId && !taskQuery.pages[activeProjectId]?.loaded)) return;
     const frame = requestAnimationFrame(() => {
       homeInteractiveReportedRef.current = true;
-      window.zeus?.reportHomeInteractive?.();
+      window.astra?.reportHomeInteractive?.();
     });
     return () => cancelAnimationFrame(frame);
   }, [activeProjectId, taskQuery.pages]);
@@ -1198,15 +1198,15 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
     if (activeChoice) setFocusedArchivedConversation((current) => (current?.id === selectedNativeConversation.id ? null : current));
   }, [conversationTreeHiddenTaskIds, projectedTaskConversationChoices, selectedNativeConversation]);
   useEffect(() => {
-    window.zeus?.notifyTaskGitDeliveryCurrentContext?.({
+    window.astra?.notifyTaskGitDeliveryCurrentContext?.({
       taskId: selectedNativeConversation?.taskId ?? null,
       workspaceId: selectedNativeConversation?.workspaceId ?? null,
     });
   }, [selectedNativeConversation?.taskId, selectedNativeConversation?.workspaceId]);
   useEffect(() => {
-    const disposeChanged = window.zeus?.onTaskGitDeliveryChanged?.((taskId) => taskGitDeliveryChangedRef.current(taskId));
-    const disposeConversation = window.zeus?.onOpenTaskGitDeliveryConversation?.((input) => taskGitDeliveryConversationRef.current(input));
-    const disposeNotification = window.zeus?.onOpenConversationNotification?.((input) => conversationNotificationRef.current(input));
+    const disposeChanged = window.astra?.onTaskGitDeliveryChanged?.((taskId) => taskGitDeliveryChangedRef.current(taskId));
+    const disposeConversation = window.astra?.onOpenTaskGitDeliveryConversation?.((input) => taskGitDeliveryConversationRef.current(input));
+    const disposeNotification = window.astra?.onOpenConversationNotification?.((input) => conversationNotificationRef.current(input));
     return () => {
       disposeChanged?.();
       disposeConversation?.();
@@ -1273,7 +1273,7 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
   const dirtySessionViewCacheRef = useRef(new Set<string>());
   const persistNativeConversationViewCache = useCallback((): void => {
     sessionViewCachePersistTimerRef.current = null;
-    const persist = window.zeus?.persistSessionViewCache;
+    const persist = window.astra?.persistSessionViewCache;
     if (nativeConversationHotCacheRef.current.size === 0) return;
     for (const conversationId of dirtySessionViewCacheRef.current) {
       /** 空闲边界重新测量最新状态，并在序列化落盘前执行原有体积淘汰。 */
@@ -1872,7 +1872,7 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
     setTelegramTestStatus,
     setTelegramTokenInput,
     setProjectCommandsProjectId,
-    setZeusWindowForeground,
+    setAstraWindowForeground,
     settingsCategory,
     settingsWorkspaceCopy,
     snapshot,
@@ -1957,7 +1957,7 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
     visibleTasks,
     projectCommandsProjectId,
     workspaceScrollRef,
-    zeusWindowForeground,
+    astraWindowForeground,
   };
 }
 

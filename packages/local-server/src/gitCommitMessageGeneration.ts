@@ -1,5 +1,5 @@
-import type { CodexServiceTierId } from '@zeus/shared';
-import { generateConfiguredModelText, modelRef } from '@zeus/ai-runtime';
+import type { CodexServiceTierId } from '@astra/shared';
+import { generateConfiguredModelText, modelRef } from '@astra/ai-runtime';
 import type { ModelConnectionService } from './modelConnectionService.js';
 
 /** AI 提交说明的总字符上限，包含提交前缀、标点和空格。 */
@@ -80,7 +80,7 @@ export async function generateGitCommitMessage(service: ModelConnectionService, 
 
 /** 生成失败只返回可公开的说明与状态，不附带供应商凭据。 */
 function failure(message: string, statusCode: number): Error & { statusCode: number; code: string } {
-  return Object.assign(new Error(message), { statusCode, code: 'ZEUS_GIT_COMMIT_MESSAGE_FAILED' });
+  return Object.assign(new Error(message), { statusCode, code: 'ASTRA_GIT_COMMIT_MESSAGE_FAILED' });
 }
 
 /** 根据勾选范围和语言生成两个 Provider 共用的短标题提示词。 */

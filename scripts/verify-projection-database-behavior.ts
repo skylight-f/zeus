@@ -1,16 +1,16 @@
 import { access, mkdtemp, rm, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { ProjectionDatabaseRuntimeManager, createProjectionIndexCandidate, createZeusDatabase } from '../packages/storage/src/index.js';
+import { ProjectionDatabaseRuntimeManager, createProjectionIndexCandidate, createAstraDatabase } from '../packages/storage/src/index.js';
 
-const probeRoot = await mkdtemp(join(tmpdir(), 'zeus-projection-runtime-probe-'));
+const probeRoot = await mkdtemp(join(tmpdir(), 'astra-projection-runtime-probe-'));
 const databasePath = join(probeRoot, 'core.db');
 const projectionDirectory = join(probeRoot, 'projections');
 const sourceDatabaseIdentity = resolve(databasePath);
 const observed: Record<string, unknown> = {};
 
 try {
-  const database = await createZeusDatabase(databasePath);
+  const database = await createAstraDatabase(databasePath);
   let injectPromotionFailure = false;
   let runtime: ProjectionDatabaseRuntimeManager | null = null;
   try {

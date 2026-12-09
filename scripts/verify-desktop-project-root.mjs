@@ -9,7 +9,7 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 
 /** 只使用独立临时目录，不启动 Electron 或读取用户项目。 */
-const directory = await mkdtemp(join(tmpdir(), 'zeus-desktop-project-root-'));
+const directory = await mkdtemp(join(tmpdir(), 'astra-desktop-project-root-'));
 try {
   /** 使用实际文件模拟打包目录：app.asar 是文件，不是原生进程可进入的目录。 */
   const resourcesPath = join(directory, '安装资源 中文');
@@ -34,7 +34,7 @@ try {
   assert.equal(await realpath(launched.stdout.trim()), await realpath(resourcesPath));
   context.app.isPackaged = false;
   assert.equal(resolveRoot(), directory);
-  context.process.env.ZEUS_PROJECT_ROOT = resourcesPath;
+  context.process.env.ASTRA_PROJECT_ROOT = resourcesPath;
   assert.equal(resolveRoot(), resourcesPath);
 } finally {
   await rm(directory, { recursive: true, force: true });

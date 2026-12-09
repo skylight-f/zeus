@@ -1,4 +1,4 @@
-import type { CodexAppServerManager, CodexAppServerEvent, CodexModelCapability } from '@zeus/ai-runtime';
+import type { CodexAppServerManager, CodexAppServerEvent, CodexModelCapability } from '@astra/ai-runtime';
 
 /** 单次真实 Codex 请求的最长等待时间。 */
 const codexInferenceTimeoutMs = 25_000;
@@ -71,7 +71,7 @@ export async function probeCodexConversation(input: { manager: CodexConnectionDi
       ephemeral: true,
       approvalPolicy: 'never',
       sandbox: { type: 'readOnly', networkAccess: false },
-      baseInstructions: '你是 Zeus 的网络连接检查。不要调用工具，只回答 ok。',
+      baseInstructions: '你是 Astra 的网络连接检查。不要调用工具，只回答 ok。',
       developerInstructions: '只输出 ok，不解释，不访问文件，不执行命令。',
     });
     threadId = thread.id;
@@ -83,23 +83,23 @@ export async function probeCodexConversation(input: { manager: CodexConnectionDi
         const currentTurnId = eventTurnId(params);
         if (turnId && currentTurnId && currentTurnId !== turnId) return;
         if (event.method === 'error' && params.willRetry !== true) {
-          reject(diagnosticError('ZEUS_CODEX_INFERENCE_FAILED', 'Codex 模型请求失败，请检查网络、登录状态或额度。'));
+          reject(diagnosticError('ASTRA_CODEX_INFERENCE_FAILED', 'Codex 模型请求失败，请检查网络、登录状态或额度。'));
           return;
         }
         if (event.method === 'turn/failed' || event.method === 'turn/cancelled') {
-          reject(diagnosticError('ZEUS_CODEX_INFERENCE_FAILED', 'Codex 模型请求未能完成。'));
+          reject(diagnosticError('ASTRA_CODEX_INFERENCE_FAILED', 'Codex 模型请求未能完成。'));
           return;
         }
         if (event.method !== 'turn/completed') return;
         const turn = eventRecord(params.turn);
         if (turn.status !== 'completed') {
-          reject(diagnosticError('ZEUS_CODEX_INFERENCE_FAILED', 'Codex 模型请求返回了未完成状态。'));
+          reject(diagnosticError('ASTRA_CODEX_INFERENCE_FAILED', 'Codex 模型请求返回了未完成状态。'));
           return;
         }
         completed = true;
         resolve();
       });
-      timeout = setTimeout(() => reject(diagnosticError('ZEUS_CODEX_INFERENCE_TIMEOUT', 'Codex 真实模型请求在 25 秒内没有完成。')), codexInferenceTimeoutMs);
+      timeout = setTimeout(() => reject(diagnosticError('ASTRA_CODEX_INFERENCE_TIMEOUT', 'Codex 真实模型请求在 25 秒内没有完成。')), codexInferenceTimeoutMs);
     });
     /** 选择目录中最低可用思考档，减少连接检查用量与等待。 */
     const effort = ['none', 'minimal', 'low'].find((candidate) => input.model.supportedReasoningEfforts.includes(candidate));

@@ -2,7 +2,7 @@ import type { ProjectRecord } from '../projects/projectContracts.js';
 import type { TaskRecord } from '../tasks/taskContracts.js';
 
 export interface DashboardSnapshot {
-  app: 'Zeus';
+  app: 'Astra';
   localServer: { host: '127.0.0.1'; port: number | null };
   projects: ProjectRecord[];
   tasks: TaskRecord[];

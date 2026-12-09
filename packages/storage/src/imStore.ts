@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { randomId } from './randomId.js';
-import type { ImAgentPresetRef, ImConnectionState } from '@zeus/shared';
-import type { ZeusDatabasePort } from './databasePort.js';
+import type { ImAgentPresetRef, ImConnectionState } from '@astra/shared';
+import type { AstraDatabasePort } from './databasePort.js';
 
 export const imSchemaMigrationId = '20260829_0001_im_connections_v1';
 
@@ -152,7 +152,7 @@ interface ImConnectionLogRow {
   occurred_at: string;
 }
 
-export function migrateImSchema(db: ZeusDatabasePort): void {
+export function migrateImSchema(db: AstraDatabasePort): void {
   const checksumSource = ['im_connections:v1', 'im_trusted_endpoints:v1', 'im_pairing_sessions:v1', 'im_chat_bindings:v1', 'im_inbound_receipts:v1', 'im_delivery_cursors:v1', 'im_action_capabilities:v1', 'im_connection_logs:v1'].join(';');
   const checksum = `sha256:${createHash('sha256').update(checksumSource).digest('hex')}`;
   db.transaction(() => {
@@ -290,7 +290,7 @@ export function migrateImSchema(db: ZeusDatabasePort): void {
 }
 
 export class ImRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   listConnections(): ImConnectionRecord[] {
     return this.db.select<ImConnectionRow>(`${selectConnectionFields} WHERE removed_at IS NULL ORDER BY created_at ASC`).map(mapConnection);

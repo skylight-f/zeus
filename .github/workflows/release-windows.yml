@@ -13,13 +13,13 @@ on:
         description: 与候选 package.json 一致的目标标签
         required: true
       publish_release:
-        description: 上传正式 Zeus Windows 安装器到已有稳定 Release，签名状态按实际凭据记录
+        description: 上传正式 Astra Windows 安装器到已有稳定 Release，签名状态按实际凭据记录
         required: true
         type: boolean
         default: false
       # 任务交付独立生成安装器附件，不要求创建或修改公开 Release。
       build_installers:
-        description: 生成正式 Zeus 安装器附件，无证书时生成未签名正式包
+        description: 生成正式 Astra 安装器附件，无证书时生成未签名正式包
         required: true
         type: boolean
         default: false
@@ -50,9 +50,9 @@ jobs:
           # 补发与主发布使用相同的官方分发目标。
           ALIYUN_OIDC_PROVIDER_ARN: ${{ vars.ALIYUN_OIDC_PROVIDER_ARN }}
           ALIYUN_ROLE_ARN: ${{ vars.ALIYUN_ROLE_ARN }}
-          ZEUS_OSS_BUCKET: ${{ vars.ZEUS_OSS_BUCKET }}
-          ZEUS_OSS_REGION: ${{ vars.ZEUS_OSS_REGION }}
-          ZEUS_DOWNLOAD_BASE_URL: ${{ vars.ZEUS_DOWNLOAD_BASE_URL }}
+          ASTRA_OSS_BUCKET: ${{ vars.ZEUS_OSS_BUCKET }}
+          ASTRA_OSS_REGION: ${{ vars.ZEUS_OSS_REGION }}
+          ASTRA_DOWNLOAD_BASE_URL: ${{ vars.ZEUS_DOWNLOAD_BASE_URL }}
         run: |
           if [ "$GITHUB_REF" != 'refs/heads/main' ]; then
             echo '正式补发的 OIDC 身份只允许 main 分支。' >&2
@@ -144,7 +144,7 @@ jobs:
     runs-on: ubuntu-latest
     # 两个发布入口共用串行组，稳定清单不会被并发补发覆盖。
     concurrency:
-      group: zeus-stable-release-distribution
+      group: astra-stable-release-distribution
       cancel-in-progress: false
     permissions:
       contents: write
@@ -157,9 +157,9 @@ jobs:
       # 非密钥配置复用仓库 Variables。
       ALIYUN_OIDC_PROVIDER_ARN: ${{ vars.ALIYUN_OIDC_PROVIDER_ARN }}
       ALIYUN_ROLE_ARN: ${{ vars.ALIYUN_ROLE_ARN }}
-      ZEUS_OSS_BUCKET: ${{ vars.ZEUS_OSS_BUCKET }}
-      ZEUS_OSS_REGION: ${{ vars.ZEUS_OSS_REGION }}
-      ZEUS_DOWNLOAD_BASE_URL: ${{ vars.ZEUS_DOWNLOAD_BASE_URL }}
+      ASTRA_OSS_BUCKET: ${{ vars.ZEUS_OSS_BUCKET }}
+      ASTRA_OSS_REGION: ${{ vars.ZEUS_OSS_REGION }}
+      ASTRA_DOWNLOAD_BASE_URL: ${{ vars.ZEUS_DOWNLOAD_BASE_URL }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -174,10 +174,10 @@ jobs:
           # 三个进程写入不同文件，失败后也等待其他下载结束。
           pids=()
           for arch in x64 arm64; do
-            gh run download "$GITHUB_RUN_ID" --repo imchenway/zeus --name "zeus-windows-$RELEASE_COMMIT-$arch" --dir dist &
+            gh run download "$GITHUB_RUN_ID" --repo imchenway/zeus --name "astra-windows-$RELEASE_COMMIT-$arch" --dir dist &
             pids+=("$!")
           done
-          gh release download "$RELEASE_TAG" --repo imchenway/zeus --pattern "Zeus-${RELEASE_TAG#v}-arm64.dmg" --pattern zeus-release-manifest.json --dir dist &
+          gh release download "$RELEASE_TAG" --repo imchenway/zeus --pattern "Astra-${RELEASE_TAG#v}-arm64.dmg" --pattern astra-release-manifest.json --dir dist &
           pids+=("$!")
           status=0
           for pid in "${pids[@]}"; do

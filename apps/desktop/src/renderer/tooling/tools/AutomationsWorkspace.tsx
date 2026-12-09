@@ -2,7 +2,7 @@ import { MotionPresence } from '../toolPageHost.js';
 import { formatVisibleApplicationError } from '../toolPageHost.js';
 import { temporaryWorkspaceId } from '../toolPageHost.js';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ClockTimeInput, automationEventTaskMissing, formatAutomationOnceInput, formatZeusDateTime, hasValidAutomationWeekdays, parseAutomationOnceInput } from '../toolPageHost.js';
+import { ClockTimeInput, automationEventTaskMissing, formatAutomationOnceInput, formatAstraDateTime, hasValidAutomationWeekdays, parseAutomationOnceInput } from '../toolPageHost.js';
 import { ArrowClockwiseIcon as Refresh } from '@phosphor-icons/react/dist/csr/ArrowClockwise';
 import { ClockCountdownIcon as Clock } from '@phosphor-icons/react/dist/csr/ClockCountdown';
 import { PauseIcon as Pause } from '@phosphor-icons/react/dist/csr/Pause';
@@ -12,7 +12,7 @@ import { TrashIcon as Trash } from '@phosphor-icons/react/dist/csr/Trash';
 import type { DashboardClient, ProjectRecord } from '../toolPageHost.js';
 import { Button } from '../toolPageHost.js';
 import { FormDialog } from '../toolPageHost.js';
-import { ZeusSelect } from '../toolPageHost.js';
+import { AstraSelect } from '../toolPageHost.js';
 import type { AutomationBlockStrategy, AutomationPermissionMode, AutomationTaskInput, AutomationTaskRecord, AutomationTriggerKind } from '../toolPageHost.js';
 import type { DigitalEmployeeTemplateRecord, AutomationActionKind } from '../toolPageHost.js';
 
@@ -381,7 +381,7 @@ export function AutomationsWorkspace(props: { client: DashboardClient | null; pr
                 </label>
                 <div className="automation-form-field">
                   <span>{zh ? '目标项目' : 'Target projects'}</span>
-                  <ZeusSelect
+                  <AstraSelect
                     size="regular"
                     ariaLabel={zh ? '选择目标项目' : 'Choose target projects'}
                     value=""
@@ -403,7 +403,7 @@ export function AutomationsWorkspace(props: { client: DashboardClient | null; pr
                     searchPlaceholder={zh ? '搜索项目' : 'Search projects'}
                     emptyLabel={zh ? '没有匹配的项目' : 'No matching projects'}
                   />
-                  {draft.projectIds.length === 0 ? <small>{zh ? '本次运行不会读取或修改任何用户项目，仅使用 Zeus 临时工作区。' : 'This run cannot read or modify user projects and only uses the Zeus temporary workspace.'}</small> : null}
+                  {draft.projectIds.length === 0 ? <small>{zh ? '本次运行不会读取或修改任何用户项目，仅使用 Astra 临时工作区。' : 'This run cannot read or modify user projects and only uses the Astra temporary workspace.'}</small> : null}
                 </div>
               </fieldset>
               <div className="automation-editor-settings">
@@ -465,7 +465,7 @@ export function AutomationsWorkspace(props: { client: DashboardClient | null; pr
                       {taskSelection === 'specified' ? (
                         <label>
                           <span>{zh ? '已有任务' : 'Existing task'}</span>
-                          <ZeusSelect
+                          <AstraSelect
                             size="regular"
                             ariaLabel={zh ? '指定已有任务' : 'Select an existing task'}
                             value={draft.action.taskId ?? ''}
@@ -637,7 +637,7 @@ function SelectField(props: { label: string; value: string; options: Array<[stri
   return (
     <label>
       <span>{props.label}</span>
-      <ZeusSelect size="regular" ariaLabel={props.label} value={props.value} options={props.options.map(([value, label]) => ({ value, label }))} onChange={props.onChange} searchable={false} />
+      <AstraSelect size="regular" ariaLabel={props.label} value={props.value} options={props.options.map(([value, label]) => ({ value, label }))} onChange={props.onChange} searchable={false} />
     </label>
   );
 }
@@ -690,7 +690,7 @@ function TriggerFields(props: { draft: Draft; setDraft(value: Draft): void; trig
       <div className="automation-form-grid">
         <label>
           <span>{label}</span>
-          <ZeusSelect
+          <AstraSelect
             size="regular"
             ariaLabel={label}
             value=""
@@ -738,7 +738,7 @@ function TriggerFields(props: { draft: Draft; setDraft(value: Draft): void; trig
     return (
       <label>
         <span>{props.zh ? '触发事件' : 'Trigger events'}</span>
-        <ZeusSelect
+        <AstraSelect
           size="regular"
           ariaLabel={props.zh ? '选择触发事件' : 'Choose trigger events'}
           value=""
@@ -859,7 +859,7 @@ function projectNames(ids: string[], projects: ProjectRecord[], zh: boolean): st
 }
 
 function formatDate(value: string): string {
-  return formatZeusDateTime(value, undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  return formatAstraDateTime(value, undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 /** 复用列表排程文案，区分已暂停与自定义规则已无后继时间。 */
 function scheduleLabel(task: AutomationTaskRecord, zh: boolean): string {

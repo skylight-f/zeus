@@ -11,7 +11,7 @@ import {
   userFacingNetworkIssue,
   type FaultReportInput,
   type FaultReportReceipt,
-} from '@zeus/shared';
+} from '@astra/shared';
 import { useEffect, useRef, useState } from 'react';
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check';
 import { WarningCircleIcon as WarningCircle } from '@phosphor-icons/react/dist/csr/WarningCircle';
@@ -19,7 +19,7 @@ import { Button } from './Button.js';
 import { ModalPortal } from './ModalPortal.js';
 
 /** 全局错误出口请求原地打开模型接入，不切换工作面或销毁草稿。 */
-export const modelSetupRequestedEvent = 'zeus:model-setup-requested';
+export const modelSetupRequestedEvent = 'astra:model-setup-requested';
 
 export type ApplicationErrorLanguage = 'zh-CN' | 'en';
 
@@ -65,11 +65,11 @@ let applicationErrorContext: Record<string, string> = {};
 export function setApplicationErrorContext(context: Record<string, unknown>): () => void {
   const value = faultReportContext(context);
   applicationErrorContext = value;
-  window.zeus?.reportFaultContext?.(value);
+  window.astra?.reportFaultContext?.(value);
   return () => {
     if (applicationErrorContext === value) {
       applicationErrorContext = {};
-      window.zeus?.reportFaultContext?.({});
+      window.astra?.reportFaultContext?.({});
     }
   };
 }
@@ -216,7 +216,7 @@ export function VisibleApplicationError(props: {
   const detailsLabel = props.detailsLabel ?? (language === 'zh-CN' ? '查看完整说明' : 'View full explanation');
   return (
     <span className={`application-error-inline${props.className ? ` ${props.className}` : ''}`} data-network-issue={networkIssue ?? undefined}>
-      <span className="application-error-inline-summary" data-zeus-selectable="text">
+      <span className="application-error-inline-summary" data-astra-selectable="text">
         {summary}
       </span>
       {networkIssue ? null : (
@@ -282,8 +282,8 @@ export function reportApplicationError(error: unknown, options: ApplicationError
       networkNotice = { language, summary, action: options.action };
       notifyListeners();
     }
-    console.warn('[Zeus network]', details);
-    window.zeus?.reportRendererRuntimeError?.(JSON.stringify({ kind: 'network_error', detail: details, context: applicationErrorContext }));
+    console.warn('[Astra network]', details);
+    window.astra?.reportRendererRuntimeError?.(JSON.stringify({ kind: 'network_error', detail: details, context: applicationErrorContext }));
     return summary;
   }
   const entry: ApplicationErrorEntry = {
@@ -320,8 +320,8 @@ export function reportApplicationError(error: unknown, options: ApplicationError
     queue = [...queue, entry];
     notifyListeners();
   }
-  console.error('[Zeus runtime]', details);
-  window.zeus?.reportRendererRuntimeError?.(JSON.stringify({ kind: 'application_error', reportId: entry.report.reportId, detail: details, context: entry.report.context }));
+  console.error('[Astra runtime]', details);
+  window.astra?.reportRendererRuntimeError?.(JSON.stringify({ kind: 'application_error', reportId: entry.report.reportId, detail: details, context: entry.report.context }));
   return entry.summary;
 }
 
@@ -366,8 +366,8 @@ async function submitCurrentFault(entry: ApplicationErrorEntry): Promise<void> {
   entry.reportError = undefined;
   notifyListeners();
   try {
-    if (!window.zeus?.submitFaultReport) throw new Error('当前窗口无法上报，请使用桌面应用。');
-    entry.receipt = await window.zeus.submitFaultReport(entry.report);
+    if (!window.astra?.submitFaultReport) throw new Error('当前窗口无法上报，请使用桌面应用。');
+    entry.receipt = await window.astra.submitFaultReport(entry.report);
   } catch (error) {
     entry.reportError = describeUserFacingError(error, entry.language).message;
   } finally {
@@ -399,23 +399,23 @@ export function ApplicationErrorDialogHost(props: { language: ApplicationErrorLa
           aria-labelledby="application-error-dialog-title"
           aria-describedby="application-error-dialog-summary"
         >
-          <section className="application-error-dialog zeus-solid-form-surface" data-modal-surface="alertdialog">
+          <section className="application-error-dialog astra-solid-form-surface" data-modal-surface="alertdialog">
             <div className="application-error-dialog-icon" aria-hidden="true">
               <WarningCircle weight="fill" />
             </div>
             <div className="application-error-dialog-content">
               <header>
-                <strong id="application-error-dialog-title" data-zeus-selectable="text">
+                <strong id="application-error-dialog-title" data-astra-selectable="text">
                   {current.title}
                 </strong>
-                <p id="application-error-dialog-summary" data-zeus-selectable="text">
+                <p id="application-error-dialog-summary" data-astra-selectable="text">
                   {current.summary}
                 </p>
               </header>
               <Collapsible open={detailsOpen}>
                 <section className="application-error-dialog-details" aria-labelledby="application-error-dialog-details-title">
                   <strong id="application-error-dialog-details-title">{copy.detailTitle}</strong>
-                  <pre data-zeus-selectable="text">{current.details}</pre>
+                  <pre data-astra-selectable="text">{current.details}</pre>
                 </section>
               </Collapsible>
               {current.reportError ? (
@@ -446,12 +446,12 @@ export function ApplicationErrorDialogHost(props: { language: ApplicationErrorLa
               <span className="visually-hidden" role="status">
                 {current.receipt ? copy.reported : ''}
               </span>
-              {current.code === 'ZEUS_CODEX_LOGIN_REQUIRED' || current.code === 'ZEUS_NEW_PROJECT_MODEL_UNAVAILABLE' ? (
+              {current.code === 'ASTRA_CODEX_LOGIN_REQUIRED' || current.code === 'ASTRA_NEW_PROJECT_MODEL_UNAVAILABLE' ? (
                 <Button
                   variant="primary"
                   size="regular"
                   onClick={() => {
-                    const step = current.code === 'ZEUS_CODEX_LOGIN_REQUIRED' ? 'codex' : 'choose';
+                    const step = current.code === 'ASTRA_CODEX_LOGIN_REQUIRED' ? 'codex' : 'choose';
                     dismissCurrentError();
                     window.dispatchEvent(new CustomEvent(modelSetupRequestedEvent, { detail: step }));
                   }}

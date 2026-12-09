@@ -18,7 +18,7 @@ export interface DistributionConfig {
 
 /** 未注入发行配置时沿用上游来源及既有清单格式。 */
 export const upstreamDistribution: DistributionConfig = Object.freeze({
-  id: 'imchenway.zeus',
+  id: 'imchenway.astra',
   repository: 'imchenway/zeus',
   upstreamRepository: 'imchenway/zeus',
   releaseBranch: 'main',
@@ -28,24 +28,24 @@ export const upstreamDistribution: DistributionConfig = Object.freeze({
   homebrewEnabled: true,
   homebrewTap: 'imchenway/tap',
   homebrewRepository: 'imchenway/homebrew-tap',
-  cask: 'zeus',
+  cask: 'astra',
   requireManifestIdentity: false,
 });
 
 /** 每个宿主持有自己的不可变配置，不通过全局可变单例切换更新来源。 */
 export function createDistributionContext(config: DistributionConfig = upstreamDistribution) {
-  const zeusDistribution = Object.freeze({ ...config });
-  const zeusReleaseBaseUrl = `https://github.com/${zeusDistribution.repository}/releases`;
+  const astraDistribution = Object.freeze({ ...config });
+  const astraReleaseBaseUrl = `https://github.com/${astraDistribution.repository}/releases`;
   return {
-    appName: zeusDistribution.appName ?? 'Zeus',
-    zeusDistribution,
-    zeusReleaseBaseUrl,
-    zeusReleaseManifestUrl: `${zeusReleaseBaseUrl}/latest/download/zeus-release-manifest.json`,
-    zeusHomebrewCask: `${zeusDistribution.homebrewTap}/${zeusDistribution.cask}`,
-    isZeusReleaseUrl(value: string, downloadOnly = false): boolean {
+    appName: astraDistribution.appName ?? 'Astra',
+    astraDistribution,
+    astraReleaseBaseUrl,
+    astraReleaseManifestUrl: `${astraReleaseBaseUrl}/latest/download/astra-release-manifest.json`,
+    astraHomebrewCask: `${astraDistribution.homebrewTap}/${astraDistribution.cask}`,
+    isAstraReleaseUrl(value: string, downloadOnly = false): boolean {
       try {
         const url = new URL(value);
-        const prefix = `/${zeusDistribution.repository}/releases/`;
+        const prefix = `/${astraDistribution.repository}/releases/`;
         return url.protocol === 'https:' && url.hostname === 'github.com' && !url.port && !url.username && !url.password && url.pathname.startsWith(downloadOnly ? `${prefix}download/` : prefix);
       } catch {
         return false;

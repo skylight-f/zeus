@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readConversationTurnUsage } from '../packages/storage/src/conversationExecutionStore.js';
-import type { ZeusDatabasePort, SqlValue } from '../packages/storage/src/databasePort.js';
+import type { AstraDatabasePort, SqlValue } from '../packages/storage/src/databasePort.js';
 import { formatEstimatedCosts } from '../packages/shared/src/modelPricing.js';
 import { formatRuntimeCosts, formatTokenCount } from '../apps/desktop/src/renderer/session/tokenUsageFormat.js';
 
@@ -32,7 +32,7 @@ try {
     ALTER TABLE codex_usage_ledger ADD COLUMN reasoning_output_tokens INTEGER DEFAULT 0;
   `);
   /** 只读端口直接执行被检查投影的 SQL。 */
-  const db: Pick<ZeusDatabasePort, 'select'> = {
+  const db: Pick<AstraDatabasePort, 'select'> = {
     /** 保留 SQLite 返回值，避免用预设结果替代真实关联。 */
     select: <T>(sql: string, params: SqlValue[] = []) => sqlite.prepare(sql).all(...params) as T[],
   };

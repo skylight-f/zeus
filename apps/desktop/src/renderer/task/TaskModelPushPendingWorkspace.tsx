@@ -1,6 +1,6 @@
-import { describeUserFacingError, userFacingErrorCause, type UserFacingErrorCause } from '@zeus/shared';
+import { describeUserFacingError, userFacingErrorCause, type UserFacingErrorCause } from '@astra/shared';
 import type { TaskRecord } from '../apiClient.js';
-import type { TaskPushContextAttachmentOption, TaskPushMessageLayout } from '@zeus/shared';
+import type { TaskPushContextAttachmentOption, TaskPushMessageLayout } from '@astra/shared';
 import { createInitialSessionState, sessionReducer } from '../session/sessionReducer.js';
 import type {
   CodexConversationCapabilities,
@@ -151,7 +151,7 @@ export function failTaskModelPushPendingState(pending: TaskModelPushPendingState
   /** 配置加载失败发生在模型请求之前，不把未知送达放行成再次发送。 */
   const canRetry = (explanation.action === 'retry' || explanation.message.startsWith('failed to load configuration:')) && !explanation.outcomeUnconfirmed;
   /** 消息内联反馈与工作面状态保存相同的诊断。 */
-  const deliveryError = { message, code: 'ZEUS_TASK_MODEL_PUSH_CREATION_FAILED', recoveryRequired: false, retryable: canRetry, cause };
+  const deliveryError = { message, code: 'ASTRA_TASK_MODEL_PUSH_CREATION_FAILED', recoveryRequired: false, retryable: canRetry, cause };
   /** 失败只更新时间，不改变原消息位置。 */
   const failedAt = new Date().toISOString();
   /** 只标记本次任务首发消息，后续消息不继承该错误。 */
@@ -437,7 +437,7 @@ function deferredMessageSubmission(message: TaskModelPushDeferredMessage, positi
     clientUserMessageId: message.clientUserMessageId,
     position,
     pausedReason: null,
-    error: message.error ? { code: 'ZEUS_TASK_PUSH_DEFERRED_SEND_FAILED', message: message.error, recoveryRequired: false } : null,
+    error: message.error ? { code: 'ASTRA_TASK_PUSH_DEFERRED_SEND_FAILED', message: message.error, recoveryRequired: false } : null,
   };
 }
 

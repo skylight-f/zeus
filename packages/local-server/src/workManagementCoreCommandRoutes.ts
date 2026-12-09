@@ -1,7 +1,7 @@
-import type { TaskDeadline } from '@zeus/shared';
+import type { TaskDeadline } from '@astra/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import type { CommandActor, TaskBoardViewUpdateRequest } from '@zeus/shared';
-import type { TaskPriority, TaskType } from '@zeus/storage';
+import type { CommandActor, TaskBoardViewUpdateRequest } from '@astra/shared';
+import type { TaskPriority, TaskType } from '@astra/storage';
 import { WorkManagementCommandApplication, WorkManagementCommandApplicationError, type WorkManagementMutationRequest, workManagementCommandHttpError, workManagementCommandTypes } from './workManagementCommandApplication.js';
 
 export interface CreateTaskTemplateInput {
@@ -176,7 +176,7 @@ function executeCoreRoute<TInput extends object>(input: {
 }) {
   try {
     const parsed = input.application.parse<TInput>({ value: input.value, commandType: input.commandType, scopeKind: input.scopeKind, expectedScopeId: input.expectedScopeId });
-    if (!input.validateExpectedRevision(parsed)) throw new WorkManagementCommandApplicationError('ZEUS_WORK_MANAGEMENT_COMMAND_INVALID', 'Command expectedRevision or operation identity is invalid for this route.', 409);
+    if (!input.validateExpectedRevision(parsed)) throw new WorkManagementCommandApplicationError('ASTRA_WORK_MANAGEMENT_COMMAND_INVALID', 'Command expectedRevision or operation identity is invalid for this route.', 409);
     const resourceId = input.resourceId(parsed);
     const replay = input.application.replayAcceptedCore<TInput, unknown>({ parsed, destinationId: input.destinationId, resourceId });
     if (replay) return input.successStatusCode ? input.reply.code(input.successStatusCode).send(replay.result) : replay.result;

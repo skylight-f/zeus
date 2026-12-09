@@ -1,5 +1,5 @@
 import { FilePreview } from '../code/FilePreview.js';
-import type { FilePreviewRequest } from '@zeus/shared';
+import type { FilePreviewRequest } from '@astra/shared';
 import { lazy, Suspense, type ReactNode } from 'react';
 import type { TaskGitFileDiff } from '../session/sessionTypes.js';
 import type { DiffAnnotationLine } from '../code/CodeDiffView.js';

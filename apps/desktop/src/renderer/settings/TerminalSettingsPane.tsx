@@ -4,8 +4,8 @@ import { NativeControlRow, NativeSettingsPane } from '../features/workspace/work
 import { Button } from '../ui/Button.js';
 import { VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
 import { SettingsSaveStatus, useSettingsAutosave } from './useSettingsAutosave.js';
-import type { CommandShell } from '@zeus/shared';
-import { ZeusSelect } from '../ZeusSelect.js';
+import type { CommandShell } from '@astra/shared';
+import { AstraSelect } from '../AstraSelect.js';
 
 /** 启动命令需显式保存，避免编辑到一半的文本被新终端执行。 */
 export function TerminalSettingsPane(props: { client: Pick<SettingsApiClient, 'loadRuntimeSettings' | 'saveRuntimeSettings'> | null; language: 'zh-CN' | 'en-US' }) {
@@ -59,7 +59,7 @@ export function TerminalSettingsPane(props: { client: Pick<SettingsApiClient, 'l
       </header>
       <NativeSettingsPane label={zh ? '启动' : 'Startup'}>
         <NativeControlRow title={zh ? '启动命令解释器' : 'Startup command shell'} description={zh ? '必须与实际终端一致；切换不会自动转换已有脚本。' : 'Must match the terminal. Changing this does not convert the script.'}>
-          <ZeusSelect<CommandShell>
+          <AstraSelect<CommandShell>
             ariaLabel={zh ? '启动命令解释器' : 'Startup command shell'}
             size="regular"
             value={scriptShell}

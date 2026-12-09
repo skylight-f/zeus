@@ -26,7 +26,7 @@ export function createAgentCapabilityCatalog(codex: { readEvidence(): CodexAgent
 export function createCodexAgentDescriptor(input: CodexAgentCatalogEvidence): AgentDescriptor {
   const verified = input.enabled && input.available;
   const state = verified ? 'supported' : 'unverified';
-  const reason = input.enabled ? input.reason : 'Zeus 当前已关闭 Codex 原生会话。';
+  const reason = input.enabled ? input.reason : 'Astra 当前已关闭 Codex 原生会话。';
   return {
     kind: 'codex',
     displayName: 'Codex Agent',

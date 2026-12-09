@@ -119,7 +119,7 @@ export function normalizeTaskDeadline(value: unknown): TaskDeadline | null {
     taskDeadlineTimes(deadline);
     return deadline;
   } catch (error) {
-    throw Object.assign(new Error(error instanceof Error && error.message.includes('时区不存在') ? error.message : '截止日期、时间、时区或提醒方式无效。'), { code: 'ZEUS_TASK_DEADLINE_INVALID', statusCode: 400 });
+    throw Object.assign(new Error(error instanceof Error && error.message.includes('时区不存在') ? error.message : '截止日期、时间、时区或提醒方式无效。'), { code: 'ASTRA_TASK_DEADLINE_INVALID', statusCode: 400 });
   }
 }
 

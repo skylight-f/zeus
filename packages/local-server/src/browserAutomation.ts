@@ -4,7 +4,7 @@ export interface BrowserLocalFileScope {
   projectRoot: string | null;
   /** 主项目真实目录用于核对工作区已映射的共享文件。 */
   registeredProjectRoot?: string;
-  /** Zeus 产物目录只提供 HTML 预览。 */
+  /** Astra 产物目录只提供 HTML 预览。 */
   artifactsDirectory?: string;
 }
 

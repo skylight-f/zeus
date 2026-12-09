@@ -1,4 +1,4 @@
-import type { BrowserTranslationModel, BrowserTranslationSegment } from '@zeus/shared';
+import type { BrowserTranslationModel, BrowserTranslationSegment } from '@astra/shared';
 
 /** Main 只把正文交给自己的 Core；网页从不持有服务地址或访问令牌。 */
 export function createBrowserTranslationClient(config: () => Promise<{ baseUrl: string; apiToken: string }>) {

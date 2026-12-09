@@ -12,12 +12,12 @@
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-7560D8?style=flat-square)](LICENSE)
 
 <a href="https://zeus-ai-workbench.imchenway.chatgpt.site/">
-  <img src=".github/assets/zeus-hero.png" width="420" alt="Zeus 品牌插画：坐在云上使用电脑的宙斯">
+  <img src=".github/assets/astra-hero.png" width="420" alt="Astra 品牌插画：坐在云上使用电脑的宙斯">
 </a>
 
 </div>
 
-Astra 基于 Zeus，将项目任务、AI 会话、源码编辑、Git 和自动化协作整合在同一个桌面工作空间。从拆解需求、讨论方案，到修改代码、检查差异与交付，让工作围绕项目持续展开。
+Astra 基于 Astra，将项目任务、AI 会话、源码编辑、Git 和自动化协作整合在同一个桌面工作空间。从拆解需求、讨论方案，到修改代码、检查差异与交付，让工作围绕项目持续展开。
 
 ## 项目里的事，在一个地方完成
 
@@ -40,7 +40,7 @@ Astra 基于 Zeus，将项目任务、AI 会话、源码编辑、Git 和自动�
 
 还可以按需连接 **Telegram 私聊机器人**，绑定项目与执行角色，并配置远程审批。
 
-想先了解操作方式，可以打开[产品导览](https://zeus-ai-workbench.imchenway.chatgpt.site/tour.html)。导览使用示例内容；实际项目操作在 Zeus 桌面应用中完成。
+想先了解操作方式，可以打开[产品导览](https://zeus-ai-workbench.imchenway.chatgpt.site/tour.html)。导览使用示例内容；实际项目操作在 Astra 桌面应用中完成。
 
 ## 下载与安装
 
@@ -87,7 +87,7 @@ macOS 可以通过菜单栏图标或「显示 → 菜单栏用量」打开用量
 3. **创建任务并开始工作**：新建会话，或选择已配置的数字员工、团队处理任务。
 4. **检查与交付**：阅读源码和 Git 差异，运行项目命令验证结果，再完成相应的提交与合并操作。
 
-Zeus 采用本地优先的工作方式。使用外部模型、插件或集成时，相关内容会按配置与相应服务通信；模型能力与可用选项取决于所选接入方式。
+Astra 采用本地优先的工作方式。使用外部模型、插件或集成时，相关内容会按配置与相应服务通信；模型能力与可用选项取决于所选接入方式。
 
 ## 本地开发
 
@@ -95,7 +95,7 @@ Zeus 采用本地优先的工作方式。使用外部模型、插件或集成时
 
 ```bash
 git clone https://github.com/imchenway/zeus.git
-cd zeus
+cd astra
 pnpm install --frozen-lockfile
 pnpm dev
 ```
@@ -130,4 +130,4 @@ pnpm verify:publish
 
 ## 许可证
 
-Zeus 使用 [Apache-2.0](LICENSE) 许可证。
+Astra 使用 [Apache-2.0](LICENSE) 许可证。

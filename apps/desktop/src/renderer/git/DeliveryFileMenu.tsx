@@ -9,12 +9,12 @@ import { FileCodeIcon as FileCode } from '@phosphor-icons/react/dist/csr/FileCod
 import { GitDiffIcon as GitDiff } from '@phosphor-icons/react/dist/csr/GitDiff';
 import { PlusIcon as Plus } from '@phosphor-icons/react/dist/csr/Plus';
 import { TrashIcon as Trash } from '@phosphor-icons/react/dist/csr/Trash';
-import type { FilePreviewRequest, GitDeliveryFileActionInput } from '@zeus/shared';
+import type { FilePreviewRequest, GitDeliveryFileActionInput } from '@astra/shared';
 import { GitContextMenu, GitMenuActionDialog, type GitMenuConfirmation, type GitMenuItem } from './GitContextMenu.js';
 import { VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
 import { ModalPortal } from '../ui/ModalPortal.js';
 import { Button } from '../ui/Button.js';
-import { ZeusSelect } from '../ZeusSelect.js';
+import { AstraSelect } from '../AstraSelect.js';
 import { useDeliveryChangelists } from './deliveryChangelists.js';
 import type { DeliveryFile, DeliveryRepositoryGroup } from './GitDeliveryWorkspace.js';
 
@@ -56,8 +56,8 @@ export function useDeliveryFileMenu(props: {
     setError(undefined);
     try {
       if (action !== 'refresh') {
-        if (!window.zeus?.actOnGitDeliveryFiles) throw new Error(props.zh ? '当前窗口不支持文件操作。' : 'File actions are unavailable in this window.');
-        await window.zeus.actOnGitDeliveryFiles({ action, requests: files.map((file) => props.request(id, file.path)) });
+        if (!window.astra?.actOnGitDeliveryFiles) throw new Error(props.zh ? '当前窗口不支持文件操作。' : 'File actions are unavailable in this window.');
+        await window.astra.actOnGitDeliveryFiles({ action, requests: files.map((file) => props.request(id, file.path)) });
       }
     } finally {
       try {
@@ -237,7 +237,7 @@ export function GitChangelistDialog(props: {
           <strong>{title}</strong>
           {props.description ? <p>{props.description}</p> : null}
         </header>
-        <ZeusSelect
+        <AstraSelect
           size="compact"
           ariaLabel={props.zh ? '变更列表' : 'Changelist'}
           value={choice}

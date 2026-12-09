@@ -1,5 +1,5 @@
-import type { CodexAppServerManager } from '@zeus/ai-runtime';
-import type { ConversationProviderSyncCheckpointRepository, ConversationSubmissionRepository, ConversationTurnRepository, ZeusConversationWithMessagesRecord } from '@zeus/storage';
+import type { CodexAppServerManager } from '@astra/ai-runtime';
+import type { ConversationProviderSyncCheckpointRepository, ConversationSubmissionRepository, ConversationTurnRepository, AstraConversationWithMessagesRecord } from '@astra/storage';
 import { classifySnapshotTurn } from './codexNativeConversationPolicy.js';
 
 interface CodexRemoteControlConversationSyncPorts {
@@ -8,11 +8,11 @@ interface CodexRemoteControlConversationSyncPorts {
   syncCheckpoints: Pick<ConversationProviderSyncCheckpointRepository, 'getByConversation'>;
   submissions: Pick<ConversationSubmissionRepository, 'listByConversation'>;
   turns: Pick<ConversationTurnRepository, 'listByConversation'>;
-  getConversation(conversationId: string): ZeusConversationWithMessagesRecord | undefined;
+  getConversation(conversationId: string): AstraConversationWithMessagesRecord | undefined;
   /** 先核对候选线程，接纳后再沿新的会话绑定追赶历史。 */
   reconcileOutcomeUnknownSwitches?: (conversationId: string) => Promise<void>;
   ensureGenerationReconciled(conversationIds: readonly string[]): Promise<void>;
-  reconcile(conversation: ZeusConversationWithMessagesRecord): Promise<void>;
+  reconcile(conversation: AstraConversationWithMessagesRecord): Promise<void>;
   persist(): Promise<void>;
 }
 
@@ -93,7 +93,7 @@ export function createCodexRemoteControlConversationSyncApplication(ports: Codex
 }
 
 /** 活动轮次的身份和状态可能不变，仍需读取其持续增加的正文与过程。 */
-async function providerWaterlineAdvanced(ports: CodexRemoteControlConversationSyncPorts, conversation: ZeusConversationWithMessagesRecord): Promise<boolean> {
+async function providerWaterlineAdvanced(ports: CodexRemoteControlConversationSyncPorts, conversation: AstraConversationWithMessagesRecord): Promise<boolean> {
   const providerThreadId = conversation.providerThreadId;
   if (!providerThreadId) return false;
   const checkpoint = ports.syncCheckpoints.getByConversation(conversation.id);

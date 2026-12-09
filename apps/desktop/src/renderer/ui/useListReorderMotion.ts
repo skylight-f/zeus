@@ -33,8 +33,8 @@ export function useListReorderMotion<T extends HTMLElement>(layoutKey: string, o
     /** 行位移复用品牌层级动效的时长和缓动，不改变透明度及选中态。 */
     const style = getComputedStyle(list);
     /** CSS 时间统一换算为毫秒，ms 与 s 的同值表达使用相同时长。 */
-    const duration = CSSNumericValue.parse(style.getPropertyValue('--zeus-motion-duration-layer-enter') || '220ms').to('ms').value;
-    const easing = style.getPropertyValue('--zeus-motion-ease-out').trim() || 'ease-out';
+    const duration = CSSNumericValue.parse(style.getPropertyValue('--astra-motion-duration-layer-enter') || '220ms').to('ms').value;
+    const easing = style.getPropertyValue('--astra-motion-ease-out').trim() || 'ease-out';
     for (const { element, offset } of moves) {
       const animation = element.animate([{ translate: `0 ${offset}px` }, { translate: '0 0' }], { duration, easing });
       animationsRef.current.set(element, animation);

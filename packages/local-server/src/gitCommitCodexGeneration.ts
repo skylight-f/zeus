@@ -1,5 +1,5 @@
-import type { CodexServiceTierId } from '@zeus/shared';
-import { createCodexAppServerManager, type CodexAppServerManager } from '@zeus/ai-runtime';
+import type { CodexServiceTierId } from '@astra/shared';
+import { createCodexAppServerManager, type CodexAppServerManager } from '@astra/ai-runtime';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -199,7 +199,7 @@ export async function generateCodexText(input: CodexTextGenerationInput, options
   /** 建议和提交说明均采用已有轻量传输管理器。 */
   const manager = options.manager ?? textManager(options.codexHome);
   /** 临时空目录与项目文件分开，结束时删除。 */
-  const cwd = await mkdtemp(join(tmpdir(), 'zeus-text-'));
+  const cwd = await mkdtemp(join(tmpdir(), 'astra-text-'));
   let threadId = '';
   let unsubscribe = () => {};
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -243,7 +243,7 @@ export async function generateCodexText(input: CodexTextGenerationInput, options
       progress('读取账户');
       const account = await manager.readAccount();
       if (cancelled) throw new Error('提交说明生成已取消。');
-      if (!account.signedIn && account.requiresOpenaiAuth) throw new Error('请先在 Zeus 中登录 Codex。');
+      if (!account.signedIn && account.requiresOpenaiAuth) throw new Error('请先在 Astra 中登录 Codex。');
       progress('创建临时会话');
       const thread = await manager.startThread({
         model: model.model,

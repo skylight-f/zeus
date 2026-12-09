@@ -1,5 +1,5 @@
 import { displayedFilePath } from '../ui/filePathActions.js';
-import { defaultGitDeliveryMergeMode, type GitDeliveryInput, type GitDeliverySelection, type GitDeliverySettings } from '@zeus/shared';
+import { defaultGitDeliveryMergeMode, type GitDeliveryInput, type GitDeliverySelection, type GitDeliverySettings } from '@astra/shared';
 import { PushDialog } from './GitPushDialog.js';
 import { defaultPushTarget } from './GitRepositoryControls.js';
 import type { PushSelection, OperationTone } from './gitWorkbenchTypes.js';
@@ -7,7 +7,7 @@ import { GitDeliveryRunControl, type GitDeliveryClient } from './GitDeliveryRunC
 import { useGitCommitDrafts } from './useGitCommitDrafts.js';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { DashboardClient, GitDiffSummary, ProjectGitAction, ProjectGitRepositoryWorkbenchItem, ProjectGitWorkbenchSnapshot, ProjectRecord } from '../apiClient.js';
-import { ZeusApiError } from '../apiClient.js';
+import { AstraApiError } from '../apiClient.js';
 import { usePresenceOpen } from '../ui/MotionPresence.js';
 import { ModalPortal } from '../ui/ModalPortal.js';
 import { Button } from '../ui/Button.js';
@@ -494,7 +494,7 @@ export function RepositoryGitDeliveryContent(props: RepositoryGitDeliveryContent
             return {
               workspaceId: repository.id,
               repositoryName: repository.name,
-              status: reason instanceof ZeusApiError && reason.recoveryRequired ? 'attention' : 'failed',
+              status: reason instanceof AstraApiError && reason.recoveryRequired ? 'attention' : 'failed',
               message: formatVisibleApplicationError(reason, zh ? 'zh-CN' : 'en'),
               error: reason,
             };
@@ -643,11 +643,11 @@ export function RepositoryGitDeliveryContent(props: RepositoryGitDeliveryContent
                 onToggleFiles={toggleFiles}
                 onOpenFile={async (repositoryId, path) => {
                   try {
-                    if (!window.zeus?.openProjectGitDiffWindow) throw new Error(zh ? '独立差异窗口需要桌面应用。' : 'A separate diff window requires the desktop app.');
+                    if (!window.astra?.openProjectGitDiffWindow) throw new Error(zh ? '独立差异窗口需要桌面应用。' : 'A separate diff window requires the desktop app.');
                     /** 历史差异在当前窗口读取，用现有补丁快照交给独立窗口。 */
                     const savedDiff = committedOnly ? await fileDiffTarget(repositoryId, path)?.load() : undefined;
                     if (committedOnly && !savedDiff?.diffText) return;
-                    await window.zeus.openProjectGitDiffWindow({
+                    await window.astra.openProjectGitDiffWindow({
                       conversationId: props.conversationWorkspaceMode !== 'direct' ? props.conversation?.id : undefined,
                       projectId: props.project.id,
                       repositoryId,

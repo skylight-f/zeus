@@ -42,7 +42,7 @@ function typeSchema(node, seen = new Set()) {
     if (enums && types.size === 1) return { type: [...types][0], enum: [...new Set(enums)] };
     return { anyOf: choices };
   }
-  if (ts.isFunctionTypeNode(node)) return { type: 'object', additionalProperties: true, description: 'Zeus frozen action descriptor.' };
+  if (ts.isFunctionTypeNode(node)) return { type: 'object', additionalProperties: true, description: 'Astra frozen action descriptor.' };
   if (ts.isTypeLiteralNode(node)) return membersSchema(node.members, seen);
   if (ts.isTypeReferenceNode(node)) {
     const name = node.typeName.getText();
@@ -50,7 +50,7 @@ function typeSchema(node, seen = new Set()) {
     if (name === 'Promise') return typeSchema(node.typeArguments?.[0], seen);
     if (name === 'Record') return { type: 'object', additionalProperties: typeSchema(node.typeArguments?.[1], seen) };
     if (name === 'Uint8Array') return { type: 'string', contentEncoding: 'base64' };
-    if (name === 'PlaywrightLocator') return { type: 'string', description: 'Current-turn Zeus Browser handle.' };
+    if (name === 'PlaywrightLocator') return { type: 'string', description: 'Current-turn Astra Browser handle.' };
     if (seen.has(name)) return { type: 'object', additionalProperties: true };
     const declaration = declarations.get(name);
     if (!declaration) return {};

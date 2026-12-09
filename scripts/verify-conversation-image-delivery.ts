@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { conversationMarkdownReferences } from '../packages/shared/src/index.js';
-import { createZeusDatabase, ConversationRepository, ConversationResourceRepository, ConversationSnapshotV2Repository } from '../packages/storage/src/index.js';
+import { createAstraDatabase, ConversationRepository, ConversationResourceRepository, ConversationSnapshotV2Repository } from '../packages/storage/src/index.js';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import type { ZeusConversationItemRecord } from '@zeus/storage';
+import type { AstraConversationItemRecord } from '@astra/storage';
 import { ConversationProviderItemRepository } from '../packages/storage/src/conversationProviderItemStore.js';
 import { syncConversationResources, normalizeConversationResources, toConversationResource, toConversationResourceOpenIntent } from '../packages/local-server/src/conversationResources.js';
 import { readConversationResourcePreview } from '../packages/local-server/src/conversationResourcePreview.js';
 
 /** 放在仓库内，避免系统临时目录的既有授权掩盖工作树边界错误。 */
-const root = mkdtempSync(resolve('.zeus-worktree-image-check-'));
+const root = mkdtempSync(resolve('.astra-worktree-image-check-'));
 /** 独立仓库元数据不操作当前仓库，也不执行 Git 历史变更。 */
 const project = join(root, 'project');
 /** 当前会话根与图片所在的独立工作树不同。 */
@@ -20,7 +20,7 @@ const imageTree = join(root, 'preview tree');
 /** 只使用一张有效 PNG，不依赖外部图片。 */
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jV9kAAAAASUVORK5CYII=', 'base64');
 /** 稳定消息身份用于核对重复归档及原文件移除后的恢复。 */
-const item: ZeusConversationItemRecord = {
+const item: AstraConversationItemRecord = {
   id: 'image-reply',
   conversationId: 'image-conversation',
   turnId: 'image-turn',
@@ -121,7 +121,7 @@ try {
 function assertUnavailable(path: string, code: string): void {
   const records = normalize(path);
   assert.equal(records.length, 1);
-  assert.throws(() => toConversationResourceOpenIntent({ ...records[0]!, createdAt: item.updatedAt, updatedAt: item.updatedAt }), { code: `ZEUS_CONVERSATION_IMAGE_${code}` });
+  assert.throws(() => toConversationResourceOpenIntent({ ...records[0]!, createdAt: item.updatedAt, updatedAt: item.updatedAt }), { code: `ASTRA_CONVERSATION_IMAGE_${code}` });
 }
 
 /** 多种产生原因在同一生产登记、预览和持久化链路中复验。 */
@@ -147,7 +147,7 @@ async function verifyDeliveryLifecycle(source: string): Promise<void> {
   const latePath = join(task, 'late.png');
   const late = normalize(latePath)[0]!;
   const lateRecord = { ...late, createdAt: item.updatedAt, updatedAt: item.updatedAt };
-  assert.throws(() => toConversationResourceOpenIntent(lateRecord), { code: 'ZEUS_CONVERSATION_IMAGE_SOURCE_MISSING' });
+  assert.throws(() => toConversationResourceOpenIntent(lateRecord), { code: 'ASTRA_CONVERSATION_IMAGE_SOURCE_MISSING' });
   /** 归档根暂时不可写使用普通文件模拟，不依赖当前进程是否有超级用户权限。 */
   const brokenRoot = join(root, 'blocked-archive');
   writeFileSync(brokenRoot, 'blocked');
@@ -163,20 +163,20 @@ async function verifyDeliveryLifecycle(source: string): Promise<void> {
   assert.ok(JSON.parse(generated.authorityJson).imageArchive);
   /** 生成文件连同会话目录均未落盘时，也必须持久登记；修复文件后重试同一身份。 */
   const generatedRecord = { ...generated, createdAt: item.updatedAt, updatedAt: item.updatedAt };
-  assert.throws(() => toConversationResourceOpenIntent(generatedRecord), { code: 'ZEUS_CONVERSATION_IMAGE_SOURCE_MISSING' });
+  assert.throws(() => toConversationResourceOpenIntent(generatedRecord), { code: 'ASTRA_CONVERSATION_IMAGE_SOURCE_MISSING' });
   mkdirSync(join(generatedRoot, item.providerThreadId), { recursive: true });
   symlinkSync(source, generatedPath);
-  assert.throws(() => toConversationResourceOpenIntent(generatedRecord), { code: 'ZEUS_CONVERSATION_IMAGE_FORBIDDEN' });
+  assert.throws(() => toConversationResourceOpenIntent(generatedRecord), { code: 'ASTRA_CONVERSATION_IMAGE_FORBIDDEN' });
   rmSync(generatedPath);
   writeFileSync(generatedPath, png);
   toConversationResourceOpenIntent(generatedRecord);
   rmSync(generatedPath);
   toConversationResourceOpenIntent(generatedRecord);
   /** 不完整的私有授权记录必须明确拒绝，不能绕过归档校验。 */
-  assert.throws(() => toConversationResourceOpenIntent({ ...generatedRecord, authorityJson: JSON.stringify({ ...JSON.parse(generated.authorityJson), imageArchive: {} }) }), { code: 'ZEUS_CONVERSATION_IMAGE_ARCHIVE_INVALID' });
+  assert.throws(() => toConversationResourceOpenIntent({ ...generatedRecord, authorityJson: JSON.stringify({ ...JSON.parse(generated.authorityJson), imageArchive: {} }) }), { code: 'ASTRA_CONVERSATION_IMAGE_ARCHIVE_INVALID' });
   /** 资源记录跨 SQLite 重开保留，局部更新不能移除先前的图片。 */
   const databasePath = join(root, 'delivery.db');
-  let database = await createZeusDatabase(databasePath);
+  let database = await createAstraDatabase(databasePath);
   try {
     new ConversationRepository(database).create({ id: item.conversationId, projectId: 'project', title: '图片交付' });
     /** 历史回填也须选中没有 final_answer 阶段的 Pi 引用式图片和生成图。 */
@@ -214,7 +214,7 @@ async function verifyDeliveryLifecycle(source: string): Promise<void> {
     assert.equal(repository.getById(late.id)?.sourceIndex, late.sourceIndex);
     await database.save();
     await database.close();
-    database = await createZeusDatabase(databasePath);
+    database = await createAstraDatabase(databasePath);
     repository = new ConversationResourceRepository(database);
     const persisted = repository.getById(late.id)!;
     assert.equal(JSON.parse(persisted.authorityJson).imageArchive.sourcePath, latePath);

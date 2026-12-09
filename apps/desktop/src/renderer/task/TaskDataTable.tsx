@@ -6,9 +6,9 @@ import { GitPullRequestIcon as GitPullRequest } from '@phosphor-icons/react/dist
 import { TrashIcon as Trash } from '@phosphor-icons/react/dist/csr/Trash';
 import { AgGridReact, type CustomCellRendererProps } from 'ag-grid-react';
 import { ClientSideRowModelModule, ColumnApiModule, ColumnAutoSizeModule, RowStyleModule, type ColDef, type ColumnMovedEvent, type ColumnResizedEvent, type GridApi, type IHeaderParams, type RowClassRules } from 'ag-grid-community';
-import { isTaskPriority, type TaskPriority } from '@zeus/shared';
+import { isTaskPriority, type TaskPriority } from '@astra/shared';
 import type { TaskRecord, TaskTableColumnKey } from '../apiClient.js';
-import { ZeusSelect } from '../ZeusSelect.js';
+import { AstraSelect } from '../AstraSelect.js';
 import { Button } from '../ui/Button.js';
 import { dataGridTheme } from '../ui/dataGridTheme.js';
 import { formatVisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
@@ -148,7 +148,7 @@ function TaskPriorityCell({ task }: { task: TaskRecord }) {
   }
   return (
     <span className="task-data-table-priority" aria-busy={edit?.kind === 'saving' || undefined}>
-      <ZeusSelect
+      <AstraSelect
         size="compact"
         ariaLabel={workspace.copy.taskPrioritySelectAria(task.title)}
         ariaDescribedBy={feedback ? statusId : undefined}
@@ -280,7 +280,7 @@ function TaskCell(props: CustomCellRendererProps<TaskRowViewModel>) {
   );
 }
 
-/** 任务行高频操作沿用 Zeus 的图标按钮，避免打开详情后再寻找入口。 */
+/** 任务行高频操作沿用 Astra 的图标按钮，避免打开详情后再寻找入口。 */
 function TaskActionCell({ task }: { task: TaskRecord }) {
   const { workspace } = useTaskTable();
   const english = workspace.copy.taskCountPrefix === 'Tasks';

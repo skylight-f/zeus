@@ -26,7 +26,7 @@ export function spawnManagedProcess(command: string, args: readonly string[], op
   /** 原生宿主拥有进程与 Job；流对象不拥有第二份进程身份。 */
   const handle = createWindowsNativeRuntimeSpawn({ terminal: false })(invocation.command, invocation.args, {
     cwd: options.cwd ?? process.cwd(),
-    env: { ...invocation.env, ZEUS_RUNTIME_PROCESS_IDENTITY_TOKEN: randomUUID() },
+    env: { ...invocation.env, ASTRA_RUNTIME_PROCESS_IDENTITY_TOKEN: randomUUID() },
     windowsVerbatimArguments: invocation.windowsVerbatimArguments,
   });
   /** 现有 Provider 只使用事件、三个管道和停止方法，复用这些已公开的 ChildProcess 成员。 */

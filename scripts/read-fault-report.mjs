@@ -20,7 +20,7 @@ const keyOptions = { padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha25
 
 /** 只接受上报服务使用的 UUID v4，避免输入改变对象前缀。 */
 function requireReportId(value) {
-  if (typeof value !== 'string' || !/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/u.test(value)) throw new Error('无效的 Zeus 报告 ID。');
+  if (typeof value !== 'string' || !/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/u.test(value)) throw new Error('无效的 Astra 报告 ID。');
   return value;
 }
 
@@ -69,8 +69,8 @@ function issueReport(reference) {
   const issueNumber = reference?.match(/^#?(\d+)$/u)?.[1] ?? reference?.match(/^https:\/\/github\.com\/imchenway\/zeus\/issues\/(\d+)\/?(?:[?#].*)?$/u)?.[1];
   if (!issueNumber || !/^[1-9]\d*$/u.test(issueNumber)) throw new Error('请提供 imchenway/zeus 的 Issue 链接或编号。');
   const issue = JSON.parse(gh(['api', '--hostname', 'github.com', `repos/${repository}/issues/${issueNumber}`]));
-  if (issue.user?.type !== 'Bot' || issue.user.login !== 'zeus-fault-reports-imchenway[bot]') throw new Error('该 Issue 不是 Zeus 故障机器人创建的报告。');
-  const reportId = requireReportId(issue.body?.match(/^<!-- zeus-report:([\da-f-]+) -->/u)?.[1]);
+  if (issue.user?.type !== 'Bot' || issue.user.login !== 'zeus-fault-reports-imchenway[bot]') throw new Error('该 Issue 不是 Astra 故障机器人创建的报告。');
+  const reportId = requireReportId(issue.body?.match(/^<!-- astra-report:([\da-f-]+) -->/u)?.[1]);
   const link = `https://oss.console.aliyun.com/bucket/oss-${region}/${bucket}/object?path=${encodeURIComponent(`reports/${reportId}.jsonl`)}`;
   if (!issue.body.includes(`](${link})`)) throw new Error('Issue 中的 OSS 链接与报告 ID 不一致。');
   return reportId;

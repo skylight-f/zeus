@@ -5,10 +5,10 @@ import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 const repositoryRoot = resolve(import.meta.dirname, '..');
-const probeRoot = await mkdtemp(join(tmpdir(), 'zeus-test-startup-snapshot-probe-'));
+const probeRoot = await mkdtemp(join(tmpdir(), 'astra-test-startup-snapshot-probe-'));
 const sourceRoot = join(probeRoot, 'source-root');
 const dataDirectory = join(sourceRoot, 'data');
-const databasePath = join(dataDirectory, 'zeus.db');
+const databasePath = join(dataDirectory, 'astra.db');
 const validationBase = join(probeRoot, 'test-instance');
 const validationRoot = join(validationBase, 'read-only-validation', '55555555-5555-4555-8555-555555555555');
 
@@ -29,7 +29,7 @@ try {
   }
   await chmod(databasePath, 0o600);
 
-  const safe = runPreflight({ ZEUS_CODEX_NATIVE_ENABLED: '0' });
+  const safe = runPreflight({ ASTRA_CODEX_NATIVE_ENABLED: '0' });
   assertProbe(safe.status === 0 && parseOutput(safe.stdout).status === 'passed', '无活动外部恢复状态且 Codex 禁用时必须通过');
 
   const writable = new DatabaseSync(databasePath);
@@ -38,8 +38,8 @@ try {
   } finally {
     writable.close();
   }
-  const unsafe = runPreflight({ ZEUS_CODEX_NATIVE_ENABLED: '0' });
-  assertProbe(unsafe.status !== 0 && `${unsafe.stdout}\n${unsafe.stderr}`.includes('ZEUS_TEST_STARTUP_EXTERNAL_RESUME_RISK'), 'process-owning Runtime 必须失败关闭');
+  const unsafe = runPreflight({ ASTRA_CODEX_NATIVE_ENABLED: '0' });
+  assertProbe(unsafe.status !== 0 && `${unsafe.stdout}\n${unsafe.stderr}`.includes('ASTRA_TEST_STARTUP_EXTERNAL_RESUME_RISK'), 'process-owning Runtime 必须失败关闭');
 
   await mkdir(join(validationRoot, 'data'), { recursive: true, mode: 0o700 });
   await chmod(validationRoot, 0o700);
@@ -53,13 +53,13 @@ try {
     '--validation-base',
     await realpath(validationBase),
     '--destination',
-    join(canonicalValidationRoot, 'data', 'zeus.db'),
+    join(canonicalValidationRoot, 'data', 'astra.db'),
     '--require-source-tree-immutable',
   ];
-  const copyPlan = spawnSync('pnpm', ['exec', 'tsx', 'scripts/create-zeus-test-database-copy.ts', ...copyArguments], { cwd: repositoryRoot, encoding: 'utf8', env: process.env, maxBuffer: 8 * 1024 * 1024 });
+  const copyPlan = spawnSync('pnpm', ['exec', 'tsx', 'scripts/create-astra-test-database-copy.ts', ...copyArguments], { cwd: repositoryRoot, encoding: 'utf8', env: process.env, maxBuffer: 8 * 1024 * 1024 });
   const expectedConfirmation = String((parseOutput(copyPlan.stdout) as { expectedConfirmation?: unknown }).expectedConfirmation ?? '');
   assertProbe(copyPlan.status === 2 && expectedConfirmation.startsWith('COPY '), 'manifest Fence 分支必须先取得 Backup API 复制确认计划');
-  const copied = spawnSync('pnpm', ['exec', 'tsx', 'scripts/create-zeus-test-database-copy.ts', ...copyArguments, '--confirmation', expectedConfirmation], {
+  const copied = spawnSync('pnpm', ['exec', 'tsx', 'scripts/create-astra-test-database-copy.ts', ...copyArguments, '--confirmation', expectedConfirmation], {
     cwd: repositoryRoot,
     encoding: 'utf8',
     env: process.env,
@@ -67,11 +67,11 @@ try {
   });
   assertProbe(copied.status === 0, `manifest Fence 分支必须创建有效副本：${String(copied.stderr).slice(0, 500)}`);
   const manifestFenced = runPreflight(
-    { ZEUS_CODEX_NATIVE_ENABLED: '0' },
+    { ASTRA_CODEX_NATIVE_ENABLED: '0' },
     {
-      databasePath: join(canonicalValidationRoot, 'data', 'zeus.db'),
+      databasePath: join(canonicalValidationRoot, 'data', 'astra.db'),
       expectedRoot: canonicalValidationRoot,
-      validationManifestPath: join(canonicalValidationRoot, 'data', 'zeus.db.read-only-validation.json'),
+      validationManifestPath: join(canonicalValidationRoot, 'data', 'astra.db.read-only-validation.json'),
     },
   );
   const manifestFencedResult = parseOutput(manifestFenced.stdout);
@@ -84,7 +84,7 @@ try {
   );
 
   const missingCodexFence = runPreflight({});
-  assertProbe(missingCodexFence.status !== 0 && `${missingCodexFence.stdout}\n${missingCodexFence.stderr}`.includes('ZEUS_TEST_STARTUP_CODEX_NOT_DISABLED'), '未显式禁用 Codex 时必须失败关闭');
+  assertProbe(missingCodexFence.status !== 0 && `${missingCodexFence.stdout}\n${missingCodexFence.stderr}`.includes('ASTRA_TEST_STARTUP_CODEX_NOT_DISABLED'), '未显式禁用 Codex 时必须失败关闭');
 
   console.info(
     JSON.stringify({
@@ -102,13 +102,13 @@ try {
 
 function runPreflight(overrides: NodeJS.ProcessEnv, paths: { databasePath: string; expectedRoot: string; validationManifestPath?: string } = { databasePath, expectedRoot: sourceRoot }): ReturnType<typeof spawnSync> {
   const environment = { ...process.env, ...overrides };
-  if (!Object.prototype.hasOwnProperty.call(overrides, 'ZEUS_CODEX_NATIVE_ENABLED')) delete environment.ZEUS_CODEX_NATIVE_ENABLED;
-  delete environment.ZEUS_TELEGRAM_BOT_TOKEN;
-  delete environment.ZEUS_ALLOW_UNTRUSTED_UPDATE_TEST;
-  delete environment.ZEUS_RELEASE_UPDATE_MANIFEST_URL;
+  if (!Object.prototype.hasOwnProperty.call(overrides, 'ASTRA_CODEX_NATIVE_ENABLED')) delete environment.ASTRA_CODEX_NATIVE_ENABLED;
+  delete environment.ASTRA_TELEGRAM_BOT_TOKEN;
+  delete environment.ASTRA_ALLOW_UNTRUSTED_UPDATE_TEST;
+  delete environment.ASTRA_RELEASE_UPDATE_MANIFEST_URL;
   return spawnSync(
     'pnpm',
-    ['exec', 'tsx', 'scripts/verify-zeus-test-startup-snapshot.ts', '--db', paths.databasePath, '--expected-root', paths.expectedRoot, ...(paths.validationManifestPath ? ['--validation-manifest', paths.validationManifestPath] : [])],
+    ['exec', 'tsx', 'scripts/verify-astra-test-startup-snapshot.ts', '--db', paths.databasePath, '--expected-root', paths.expectedRoot, ...(paths.validationManifestPath ? ['--validation-manifest', paths.validationManifestPath] : [])],
     { cwd: repositoryRoot, encoding: 'utf8', env: environment, maxBuffer: 8 * 1024 * 1024 },
   );
 }

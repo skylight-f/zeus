@@ -1,6 +1,6 @@
 /** Git blame 公共契约由 Git Core 统一定义，渲染层只消费只读数据。 */
-export type { GitBlameLine, GitFileBlame } from '@zeus/git-core';
-import type { GitFileStatusCategory, ProjectGitHistoryAction } from '@zeus/git-core';
+export type { GitBlameLine, GitFileBlame } from '@astra/git-core';
+import type { GitFileStatusCategory, ProjectGitHistoryAction } from '@astra/git-core';
 
 export interface GitDiffSummary {
   isRepository: boolean;
@@ -155,7 +155,7 @@ export interface ProjectGitRepositoryWorkbenchItem {
 }
 
 /** 桌面操作历史共用 Git 公共契约，避免桥接两端各自定义状态。 */
-export type { ProjectGitOperationPage, ProjectGitOperationRecord } from '@zeus/git-core';
+export type { ProjectGitOperationPage, ProjectGitOperationRecord } from '@astra/git-core';
 
 export interface ProjectGitWorkbenchSnapshot {
   projectId: string;
@@ -240,7 +240,7 @@ export interface ProjectGitActionResponse {
 }
 
 /** 推送预览契约与 Git 核心共用，类型导出不会加载 Node 实现。 */
-export type { ProjectGitPushPreview, ProjectGitPushPreviewInput } from '@zeus/git-core';
+export type { ProjectGitPushPreview, ProjectGitPushPreviewInput } from '@astra/git-core';
 
 export interface ProjectGitCommitDetail {
   commit: NonNullable<GitStatusSummary['recentCommits']>[number];

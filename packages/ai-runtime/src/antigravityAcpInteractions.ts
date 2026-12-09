@@ -1,7 +1,7 @@
-import type { CanonicalRequestUserInputQuestion } from '@zeus/shared';
-import { validateCanonicalRequestUserInputAnswers } from '@zeus/shared';
+import type { CanonicalRequestUserInputQuestion } from '@astra/shared';
+import { validateCanonicalRequestUserInputAnswers } from '@astra/shared';
 
-/** 单次 ACP 决定。原生永久授权没有 Zeus 会话内授权的作用域。 */
+/** 单次 ACP 决定。原生永久授权没有 Astra 会话内授权的作用域。 */
 export type AntigravityDecision = 'accept' | 'decline' | 'cancel';
 
 /** agy 给出的操作证据，同时供工具过程和审批卡使用。 */
@@ -131,7 +131,7 @@ interface NativeChoice {
   description: string;
 }
 
-/** 一道 Zeus 问题可以对应 agy 的选择字段和补充文字字段。 */
+/** 一道 Astra 问题可以对应 agy 的选择字段和补充文字字段。 */
 interface NativeQuestion {
   /** 使用界面问题结构，选项同时保留 ACP 接受的值。 */
   question: Omit<CanonicalRequestUserInputQuestion, 'options'> & { options: NativeChoice[] | null };

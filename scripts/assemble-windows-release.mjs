@@ -16,10 +16,10 @@ export async function assembleWindowsRelease(directory, version, sourceCommit) {
   const candidates = await waitForReleaseOperations(
     supportedArchitectures.map(async (arch) => {
       /** 每份清单来自对应原生 Windows runner。 */
-      const candidate = JSON.parse(await readFile(join(directory, `zeus-release-manifest-win32-${arch}.json`), 'utf8'));
+      const candidate = JSON.parse(await readFile(join(directory, `astra-release-manifest-win32-${arch}.json`), 'utf8'));
       if (
         candidate.platform !== 'win32' ||
-        candidate.app !== 'Zeus' ||
+        candidate.app !== 'Astra' ||
         candidate.repository !== 'imchenway/zeus' ||
         candidate.version !== version ||
         candidate.channel !== 'stable' ||
@@ -34,7 +34,7 @@ export async function assembleWindowsRelease(directory, version, sourceCommit) {
       if (!Array.isArray(candidate.artifacts) || candidate.artifacts.length !== 1) throw new Error(`Windows ${arch} 构建清单必须恰好包含一个安装器。`);
       /** 不能从混有其他版本或架构的清单中选择性接受一条记录。 */
       const artifact = candidate.artifacts[0];
-      if (!artifact || artifact.arch !== arch || artifact.platform !== 'win32' || artifact.kind !== 'exe' || artifact.fileName !== `Zeus-${version}-win32-${arch}.exe` || !/^[a-f0-9]{64}$/u.test(artifact.sha256))
+      if (!artifact || artifact.arch !== arch || artifact.platform !== 'win32' || artifact.kind !== 'exe' || artifact.fileName !== `Astra-${version}-win32-${arch}.exe` || !/^[a-f0-9]{64}$/u.test(artifact.sha256))
         throw new Error(`Windows ${arch} 安装包身份无效。`);
       if (artifact.downloadUrl !== `https://github.com/imchenway/zeus/releases/download/v${version}/${artifact.fileName}`) throw new Error(`Windows ${arch} 安装包下载来源不是本次官方发行。`);
       /** 下载的 CI 资产必须与对应构建文件的摘要完全一致。 */
@@ -49,7 +49,7 @@ export async function assembleWindowsRelease(directory, version, sourceCommit) {
   if (candidates.some((candidate) => candidate.signed !== signed)) throw new Error('Windows 两个架构的构建清单签名状态不一致。');
   const artifacts = candidates.map((candidate) => candidate.artifact);
   const publishedAt = Math.max(...candidates.map((candidate) => candidate.builtAt));
-  await writeFile(join(directory, 'zeus-release-manifest-win32.json'), renderReleaseManifest({ version, sourceCommit, platform: 'win32', signed, artifacts, publishedAt: new Date(publishedAt).toISOString() }));
+  await writeFile(join(directory, 'astra-release-manifest-win32.json'), renderReleaseManifest({ version, sourceCommit, platform: 'win32', signed, artifacts, publishedAt: new Date(publishedAt).toISOString() }));
 }
 
 /** CI 发布作业只组装本地已下载制品，不创建标签或上传远端。 */

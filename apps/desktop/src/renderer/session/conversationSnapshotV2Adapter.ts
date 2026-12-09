@@ -1,4 +1,4 @@
-import { classifyAssistantMessage, conversationProcessPresentation, conversationSnapshotV2StructureGeneration } from '@zeus/shared';
+import { classifyAssistantMessage, conversationProcessPresentation, conversationSnapshotV2StructureGeneration } from '@astra/shared';
 import type {
   NativeConversationActiveItemV2,
   NativeConversationChoice,
@@ -686,7 +686,7 @@ function processItems(items: NativeConversationProcessV2Item[], providerTurnByLo
 }
 
 /**
- * Snapshot V2 的存储分页使用 Zeus 本地轮次 ID；会话 reducer 和实时事件使用
+ * Snapshot V2 的存储分页使用 Astra 本地轮次 ID；会话 reducer 和实时事件使用
  * Provider 轮次 ID。进入 Renderer 时统一身份，避免同一轮的正文、过程、计划和
  * 已回答询问被拆成互不相认的两组。
  */

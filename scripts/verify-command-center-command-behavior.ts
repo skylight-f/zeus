@@ -1,17 +1,17 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ArtifactStore, CommandDefinitionRepository, CommandDeliveryRepository, CommandDeliveryStoreError, ProjectRepository, RuntimeSessionRepository, createZeusDatabase } from '../packages/storage/src/index.js';
+import { ArtifactStore, CommandDefinitionRepository, CommandDeliveryRepository, CommandDeliveryStoreError, ProjectRepository, RuntimeSessionRepository, createAstraDatabase } from '../packages/storage/src/index.js';
 import { createCommandCenter } from '../packages/local-server/src/commandCenter.js';
 import { installBuiltinWechatCommands } from '../packages/local-server/src/builtinWechatCommands.js';
 import { CommandCenterCommandApplication, commandCenterCommandTypes, createCommandCenterCommandRequest } from '../packages/local-server/src/commandCenterCommandApplication.js';
 
-const probeRoot = await mkdtemp(join(tmpdir(), 'zeus-command-center-command-probe-'));
+const probeRoot = await mkdtemp(join(tmpdir(), 'astra-command-center-command-probe-'));
 const observed: Record<string, unknown> = {};
 let applicationReference: CommandCenterCommandApplication | undefined;
 
 try {
-  const db = await createZeusDatabase(join(probeRoot, 'probe.db'));
+  const db = await createAstraDatabase(join(probeRoot, 'probe.db'));
   try {
     db.execute(`CREATE TABLE command_center_probe_events (id TEXT PRIMARY KEY, value TEXT NOT NULL)`);
     const deliveries = new CommandDeliveryRepository(db);
@@ -103,7 +103,7 @@ try {
         resourceId: rejectedOperationIdentity,
         mutateBusinessState: () => {
           db.execute(`INSERT INTO command_center_probe_events (id, value) VALUES (?, ?)`, ['domain-rejection-write', 'must rollback']);
-          throw Object.assign(new Error('domain rejected'), { code: 'ZEUS_COMMAND_CENTER_DOMAIN_REJECTED' });
+          throw Object.assign(new Error('domain rejected'), { code: 'ASTRA_COMMAND_CENTER_DOMAIN_REJECTED' });
         },
       }),
     );
@@ -300,18 +300,18 @@ try {
     observed.quickCheck = db.get<{ quick_check: string }>(`PRAGMA quick_check`)?.quick_check ?? null;
 
     assertProbe(created.result.id === definitionId && createReplay.replayed && observed.coreDefinitionRows === 1, 'Core create replay 必须返回同一结果且只 mutation 一次');
-    assertProbe(observed.sameOperationDifferentCommand === 'ZEUS_COMMAND_DELIVERY_IDEMPOTENCY_CONFLICT' && observed.titleAfterOperationCollision === definitionInput.title, '同 operation identity 的不同 Command 必须冲突且不修改业务事实');
-    assertProbe(observed.domainRejection === 'ZEUS_COMMAND_CENTER_DOMAIN_REJECTED' && observed.domainRejectionBusinessRows === 0 && observed.domainRejectionInboxRows === 0, '领域拒绝必须整体回滚 Inbox/Outbox/业务 mutation');
-    assertProbe(observed.unsafeRunScope === 'ZEUS_COMMAND_CENTER_COMMAND_INVALID', 'Command run scope 必须拒绝可逃逸运行目录的身份');
-    assertProbe(observed.acceptedBeforeWriteMarker === 'ZEUS_COMMAND_DELIVERY_STATE_CONFLICT' && observed.acceptedBeforeWriteMarkerMutationRows === 0, '外部操作不得在耐久 write marker 前记录 accepted 或修改业务事实');
+    assertProbe(observed.sameOperationDifferentCommand === 'ASTRA_COMMAND_DELIVERY_IDEMPOTENCY_CONFLICT' && observed.titleAfterOperationCollision === definitionInput.title, '同 operation identity 的不同 Command 必须冲突且不修改业务事实');
+    assertProbe(observed.domainRejection === 'ASTRA_COMMAND_CENTER_DOMAIN_REJECTED' && observed.domainRejectionBusinessRows === 0 && observed.domainRejectionInboxRows === 0, '领域拒绝必须整体回滚 Inbox/Outbox/业务 mutation');
+    assertProbe(observed.unsafeRunScope === 'ASTRA_COMMAND_CENTER_COMMAND_INVALID', 'Command run scope 必须拒绝可逃逸运行目录的身份');
+    assertProbe(observed.acceptedBeforeWriteMarker === 'ASTRA_COMMAND_DELIVERY_STATE_CONFLICT' && observed.acceptedBeforeWriteMarkerMutationRows === 0, '外部操作不得在耐久 write marker 前记录 accepted 或修改业务事实');
     assertProbe(
       observed.externalAccepted === 'running' && observed.externalAcceptedReplay === 'running' && observed.externalAcceptedMutationRows === 1 && observed.externalAcceptedReplayMutationRows === 0,
       '外部 accepted replay 必须返回不可变结果且不二次写出',
     );
-    assertProbe(observed.sameExternalOperationDifferentCommand === 'ZEUS_COMMAND_DELIVERY_IDEMPOTENCY_CONFLICT', '不同 Command 不能复用稳定 external operation identity');
+    assertProbe(observed.sameExternalOperationDifferentCommand === 'ASTRA_COMMAND_DELIVERY_IDEMPOTENCY_CONFLICT', '不同 Command 不能复用稳定 external operation identity');
     assertProbe(observed.beforeWriteRetryAttempt === 2 && observed.beforeWriteRetryCreated === true, '确证写出前失败必须允许同一 Command 创建安全 attempt 2');
     assertProbe(observed.explicitRejectionOutcome === 'explicitly_rejected' && observed.explicitRejectionWriteMarker === null, '明确领域拒绝必须在外部 write marker 前形成显式回执');
-    assertProbe(observed.unknownReplay === 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED', '外部写出后结果未知必须阻断自动重放');
+    assertProbe(observed.unknownReplay === 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED', '外部写出后结果未知必须阻断自动重放');
     assertProbe(
       forbiddenValidationRuntimeCalls.length === 0 && forbiddenValidationCapabilityRevocations.length === 0 && observed.readOnlyClosePreservedCopiedRun === 'running',
       '只读验证关闭不得让复制库中的历史 command run 驱动 Runtime kill、能力撤销或业务投影收口',
@@ -332,7 +332,7 @@ async function verifyBuiltinWechatCommands(): Promise<void> {
   /** 分开验证新安装和带历史命令的升级，不接触真实用户数据。 */
   for (const hasExisting of [false, true]) {
     /** 每个场景使用独立数据库，初始化行为可重复执行。 */
-    const db = await createZeusDatabase(join(probeRoot, `wechat-${hasExisting}.db`));
+    const db = await createAstraDatabase(join(probeRoot, `wechat-${hasExisting}.db`));
     try {
       /** 直接使用生产仓库验证落库后的命令投影。 */
       const definitions = new CommandDefinitionRepository(db);
@@ -345,7 +345,7 @@ async function verifyBuiltinWechatCommands(): Promise<void> {
       if (hasExisting) assertProbe(definitions.findByToken('another-project', 'wx-dev-upload', false)?.command === 'echo user', '不得覆盖用户已有的同名或同别名命令');
       else
         assertProbe(
-          initial.every((command) => command.enabled && !command.telegramEnabled && command.riskFlags.externalServiceWrite && command.command.includes('$ZEUS_BUILTIN_WECHAT')),
+          initial.every((command) => command.enabled && !command.telegramEnabled && command.riskFlags.externalServiceWrite && command.command.includes('$ASTRA_BUILTIN_WECHAT')),
           '内置命令必须使用随包入口并保留风险声明',
         );
       /** 模拟用户编辑、停用和删除，重启初始化必须尊重这些操作。 */

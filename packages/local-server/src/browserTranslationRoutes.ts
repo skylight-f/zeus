@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
-import { generateConfiguredModelText, modelRef } from '@zeus/ai-runtime';
-import { isFreeBrowserTranslationService, validBrowserTranslationSegments, type BrowserTranslationModel, type BrowserTranslationSegment } from '@zeus/shared';
+import { generateConfiguredModelText, modelRef } from '@astra/ai-runtime';
+import { isFreeBrowserTranslationService, validBrowserTranslationSegments, type BrowserTranslationModel, type BrowserTranslationSegment } from '@astra/shared';
 import type { ModelConnectionService } from './modelConnectionService.js';
 import { createCodexTextPool, type CodexTextGenerationOptions } from './gitCommitCodexGeneration.js';
 import { BrowserFreeTranslationError, translateFreeBrowserSegments } from './browserFreeTranslation.js';
@@ -45,7 +45,7 @@ export function registerBrowserTranslationRoutes(options: {
   modelConnections: ModelConnectionService;
   /** 指定身份时只解析该供应商，完整目录仅用于用户选择。 */
   loadModels: (selectedModelRef?: string, source?: 'codex' | 'custom') => Promise<{ items: TranslationModel[]; warning: string; codexLoginRequired?: boolean }>;
-  /** 复用当前 Zeus 的 Codex 登录身份。 */
+  /** 复用当前 Astra 的 Codex 登录身份。 */
   codexOptions: () => CodexTextGenerationOptions;
 }): void {
   /** 翻译拥有独立进程池和临时线程，不复用对话历史。 */

@@ -1,11 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { watch, type FSWatcher } from 'node:fs';
 import { access, lstat, mkdir, open, opendir, readFile, readdir, realpath, rename, rmdir, stat, unlink } from 'node:fs/promises';
-import { readGitHeadFile } from '@zeus/git-core';
-import { assertWindowsPortablePath, publishFile, windowsSecurityRequestAsync } from '@zeus/storage/platform-security';
+import { readGitHeadFile } from '@astra/git-core';
+import { assertWindowsPortablePath, publishFile, windowsSecurityRequestAsync } from '@astra/storage/platform-security';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { detectSourceLanguage } from '@zeus/shared';
-import { filePreviewMime, filePreviewKind, filePreviewLimits } from '@zeus/shared';
+import { detectSourceLanguage } from '@astra/shared';
+import { filePreviewMime, filePreviewKind, filePreviewLimits } from '@astra/shared';
 import type {
   CreateProjectSourceEntryInput,
   MoveProjectSourceEntryInput,
@@ -18,7 +18,7 @@ import type {
   ProjectSourceRevision,
   ProjectSourceSearchResult,
   SaveProjectSourceFileInput,
-} from '@zeus/shared';
+} from '@astra/shared';
 
 const maximumEditableBytes = filePreviewLimits.text;
 const maximumSearchResults = 200;
@@ -295,19 +295,19 @@ export class ProjectSourceWorkspaceService {
     const root = await this.#projectRoot(input.projectId);
     const target = await resolveExistingPath(root, input.relativePath, 'file');
     const targetLstat = await lstat(target.absolutePath);
-    if (targetLstat.isSymbolicLink()) throw workspaceError('ZEUS_PROJECT_SOURCE_SYMLINK_READ_ONLY', '符号链接文件只能查看，不能在 Zeus 中保存。');
+    if (targetLstat.isSymbolicLink()) throw workspaceError('ASTRA_PROJECT_SOURCE_SYMLINK_READ_ONLY', '符号链接文件只能查看，不能在 Astra 中保存。');
     const currentBytes = await readFile(target.absolutePath);
     const currentStat = await stat(target.absolutePath);
     const currentRevision = revisionFromBytes(currentBytes, currentStat.mtimeMs);
     if (currentRevision.sha256 !== input.expectedRevision.sha256 || currentRevision.byteLength !== input.expectedRevision.byteLength) {
-      throw workspaceError('ZEUS_PROJECT_SOURCE_CONFLICT', '文件已被外部修改，请重新加载或另存为。');
+      throw workspaceError('ASTRA_PROJECT_SOURCE_CONFLICT', '文件已被外部修改，请重新加载或另存为。');
     }
     const eol = input.eol === 'crlf' ? '\r\n' : input.eol === 'cr' ? '\r' : '\n';
     const normalized = input.content.replace(/\r\n?|\n/gu, '\n').replaceAll('\n', eol);
     const body = Buffer.from(normalized, 'utf8');
     const bytes = input.hasBom ? Buffer.concat([utf8Bom, body]) : body;
-    if (bytes.byteLength > maximumEditableBytes) throw workspaceError('ZEUS_PROJECT_SOURCE_TOO_LARGE', '保存后的文件超过 2 MiB 编辑上限。');
-    const temporaryPath = join(dirname(target.absolutePath), `.${basename(target.absolutePath)}.${randomUUID()}.zeus-tmp`);
+    if (bytes.byteLength > maximumEditableBytes) throw workspaceError('ASTRA_PROJECT_SOURCE_TOO_LARGE', '保存后的文件超过 2 MiB 编辑上限。');
+    const temporaryPath = join(dirname(target.absolutePath), `.${basename(target.absolutePath)}.${randomUUID()}.astra-tmp`);
     // 冲突与大小校验完成后才登记写入，校验失败不会被误报为写入结果未知。
     await beforeWrite?.();
     const temporary = await open(temporaryPath, 'wx', targetLstat.mode);
@@ -337,7 +337,7 @@ export class ProjectSourceWorkspaceService {
     await beforeWrite?.();
     if (process.platform === 'win32') {
       /** 同目录候选先创建，再原生不覆盖发布；目录不能用文件句柄 fsync。 */
-      const temporaryPath = join(parent.absolutePath, `.${randomUUID()}.zeus-tmp`);
+      const temporaryPath = join(parent.absolutePath, `.${randomUUID()}.astra-tmp`);
       try {
         if (input.kind === 'directory') {
           await mkdir(temporaryPath);
@@ -380,7 +380,7 @@ export class ProjectSourceWorkspaceService {
     assertSafeRelativePath(targetRelativePath, false);
     if (source.relativePath === targetRelativePath) return describeEntry(root, source.relativePath);
     if ((await lstat(source.absolutePath)).isDirectory() && isPathWithin(targetRelativePath, source.relativePath)) {
-      throw workspaceError('ZEUS_PROJECT_SOURCE_MOVE_DESCENDANT', '目录不能移动到自身内部。');
+      throw workspaceError('ASTRA_PROJECT_SOURCE_MOVE_DESCENDANT', '目录不能移动到自身内部。');
     }
     const targetAbsolutePath = resolveLexicalPath(root, targetRelativePath);
     await assertMissing(targetAbsolutePath);
@@ -430,9 +430,9 @@ export class ProjectSourceWorkspaceService {
   }
 
   async #projectRoot(projectId: string): Promise<string> {
-    if (!projectId.trim() || projectId.includes('\0')) throw workspaceError('ZEUS_PROJECT_SOURCE_PROJECT_REQUIRED', '项目标识无效。');
+    if (!projectId.trim() || projectId.includes('\0')) throw workspaceError('ASTRA_PROJECT_SOURCE_PROJECT_REQUIRED', '项目标识无效。');
     const root = await realpath(await this.#services.loadProjectRoot(projectId));
-    if (!(await stat(root)).isDirectory()) throw workspaceError('ZEUS_PROJECT_SOURCE_ROOT_INVALID', '项目目录不可用。');
+    if (!(await stat(root)).isDirectory()) throw workspaceError('ASTRA_PROJECT_SOURCE_ROOT_INVALID', '项目目录不可用。');
     return root;
   }
 }
@@ -453,7 +453,7 @@ async function resolveExistingEntryPath(root: string, requestedPath: string): Pr
   // 结构操作针对链接本身，因此不跟随可能指向项目外部的符号链接。
   if (!targetLstat.isSymbolicLink()) {
     const canonicalPath = await realpath(absolutePath);
-    if (!isPathWithin(canonicalPath, root, true)) throw workspaceError('ZEUS_PROJECT_SOURCE_PATH_FORBIDDEN', '路径解析到了项目目录之外。');
+    if (!isPathWithin(canonicalPath, root, true)) throw workspaceError('ASTRA_PROJECT_SOURCE_PATH_FORBIDDEN', '路径解析到了项目目录之外。');
   }
   return { absolutePath, relativePath };
 }
@@ -463,21 +463,21 @@ async function resolveExistingPath(root: string, requestedPath: string, expected
   const relativePath = normalizeRelativePath(requestedPath);
   const lexicalPath = resolveLexicalPath(root, relativePath);
   const canonicalPath = await realpath(lexicalPath);
-  if (!isPathWithin(canonicalPath, root, true)) throw workspaceError('ZEUS_PROJECT_SOURCE_PATH_FORBIDDEN', '路径解析到了项目目录之外。');
+  if (!isPathWithin(canonicalPath, root, true)) throw workspaceError('ASTRA_PROJECT_SOURCE_PATH_FORBIDDEN', '路径解析到了项目目录之外。');
   const targetStat = await stat(canonicalPath);
-  if (expected === 'file' && !targetStat.isFile()) throw workspaceError('ZEUS_PROJECT_SOURCE_NOT_FILE', '目标不是普通文件。');
-  if (expected === 'directory' && !targetStat.isDirectory()) throw workspaceError('ZEUS_PROJECT_SOURCE_NOT_DIRECTORY', '目标不是目录。');
+  if (expected === 'file' && !targetStat.isFile()) throw workspaceError('ASTRA_PROJECT_SOURCE_NOT_FILE', '目标不是普通文件。');
+  if (expected === 'directory' && !targetStat.isDirectory()) throw workspaceError('ASTRA_PROJECT_SOURCE_NOT_DIRECTORY', '目标不是目录。');
   return { absolutePath: lexicalPath, relativePath, canonicalPath };
 }
 
 function resolveLexicalPath(root: string, relativePath: string): string {
   const absolutePath = resolve(root, relativePath || '.');
-  if (!isPathWithin(absolutePath, root, true)) throw workspaceError('ZEUS_PROJECT_SOURCE_PATH_FORBIDDEN', '路径必须位于当前项目内。');
+  if (!isPathWithin(absolutePath, root, true)) throw workspaceError('ASTRA_PROJECT_SOURCE_PATH_FORBIDDEN', '路径必须位于当前项目内。');
   return absolutePath;
 }
 
 function normalizeRelativePath(value: string): string {
-  if (typeof value !== 'string' || value.includes('\0') || isAbsolute(value) || value.includes('\\')) throw workspaceError('ZEUS_PROJECT_SOURCE_PATH_INVALID', '项目文件路径无效。');
+  if (typeof value !== 'string' || value.includes('\0') || isAbsolute(value) || value.includes('\\')) throw workspaceError('ASTRA_PROJECT_SOURCE_PATH_INVALID', '项目文件路径无效。');
   const normalized = value
     .split('/')
     .filter((segment) => segment.length > 0)
@@ -488,17 +488,17 @@ function normalizeRelativePath(value: string): string {
 
 /** Windows 路径必须能无损表示，大小写别名也不能访问 Git 元数据。 */
 function assertSafeRelativePath(value: string, allowRoot: boolean): void {
-  if ((!allowRoot && !value) || value.includes('\0') || isAbsolute(value)) throw workspaceError('ZEUS_PROJECT_SOURCE_PATH_INVALID', '项目文件路径无效。');
+  if ((!allowRoot && !value) || value.includes('\0') || isAbsolute(value)) throw workspaceError('ASTRA_PROJECT_SOURCE_PATH_INVALID', '项目文件路径无效。');
   if (value && process.platform === 'win32') assertWindowsPortablePath(value);
   const segments = value.split('/').filter(Boolean);
   if (segments.some((segment) => segment === '..' || segment === '.' || (process.platform === 'win32' ? segment.toLowerCase() : segment) === '.git'))
-    throw workspaceError('ZEUS_PROJECT_SOURCE_PATH_FORBIDDEN', '.git 和项目外路径不允许访问。');
+    throw workspaceError('ASTRA_PROJECT_SOURCE_PATH_FORBIDDEN', '.git 和项目外路径不允许访问。');
 }
 
 /** 创建与重命名共用名称校验，写入前拒绝 Windows 设备名、ADS 和末尾折叠字符。 */
 function validateEntryName(name: string): void {
   if (!name || name === '.' || name === '..' || (process.platform === 'win32' ? name.toLowerCase() : name) === '.git' || name.includes('/') || name.includes('\\') || name.includes('\0') || name.length > 255) {
-    throw workspaceError('ZEUS_PROJECT_SOURCE_NAME_INVALID', '文件或目录名称无效。');
+    throw workspaceError('ASTRA_PROJECT_SOURCE_NAME_INVALID', '文件或目录名称无效。');
   }
   if (process.platform === 'win32') assertWindowsPortablePath(name);
 }
@@ -587,7 +587,7 @@ async function assertMissing(path: string): Promise<void> {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
     throw error;
   }
-  throw workspaceError('ZEUS_PROJECT_SOURCE_TARGET_EXISTS', '目标文件或目录已经存在。');
+  throw workspaceError('ASTRA_PROJECT_SOURCE_TARGET_EXISTS', '目标文件或目录已经存在。');
 }
 
 function workspaceError(code: string, message: string): Error {

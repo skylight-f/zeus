@@ -1,4 +1,4 @@
-import { type CommandEnvelope, type CommandScopeKind } from '@zeus/shared';
+import { type CommandEnvelope, type CommandScopeKind } from '@astra/shared';
 import { buildRendererCommandRequest, randomIdentity, type RendererCommandPayload } from '../../commandRequest.js';
 
 export const settingsClientCommandTypes = {
@@ -34,7 +34,7 @@ export async function buildSettingsCommandRequest<TInput extends object>(input: 
     ...input,
     operationIdentity,
     commandIdPrefix: 'command_settings_',
-    actorId: 'zeus-desktop-settings',
+    actorId: 'astra-desktop-settings',
     expectedRevision: null,
   });
 }

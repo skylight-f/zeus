@@ -1,7 +1,7 @@
 import type { SideQuestionState } from './SideQuestionWorkspace.js';
 import { ProjectToolContext } from '../features/workspace/projectToolContext.js';
 import { useCallback, useContext, useSyncExternalStore, type SetStateAction } from 'react';
-import type { ConversationFileLocation, FilePreviewRequest } from '@zeus/shared';
+import type { ConversationFileLocation, FilePreviewRequest } from '@astra/shared';
 import type { ConversationResourcePreview, NativeConversationChoice, NativeSessionItemBuffer, NativeSessionState } from './sessionTypes.js';
 import type { SourceWorkspaceState, SourceWorkspaceViewMode } from './SourceWorkspace.js';
 

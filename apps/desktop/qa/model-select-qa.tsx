@@ -1,7 +1,7 @@
 import { useState, type CSSProperties, type MouseEvent } from 'react';
 import { presentModelOptions } from '../src/renderer/modelOptionPresentation.js';
 import { ComposerDropdown } from '../src/renderer/session/ComposerDropdown.js';
-import { ZeusSelect } from '../src/renderer/ZeusSelect.js';
+import { AstraSelect } from '../src/renderer/AstraSelect.js';
 import { Button } from '../src/renderer/ui/Button.js';
 import { GoalPanel } from '../src/renderer/session/GoalPanel.js';
 
@@ -40,7 +40,7 @@ export function ModelSelectQa() {
   /** 捕获操作前状态，在真实组件处理完成后核对置顶和取消置顶。 */
   const checkPin = (event: MouseEvent<HTMLElement>) => {
     /** 仅检查图钉操作，不接管产品事件。 */
-    const pin = event.target instanceof Element ? event.target.closest('.zeus-select-pin') : null;
+    const pin = event.target instanceof Element ? event.target.closest('.astra-select-pin') : null;
     if (!pin) return;
     /** 图钉与选项并列，直接读取该行的完整模型身份。 */
     const value = pin.parentElement?.querySelector<HTMLElement>('[data-value]')?.dataset.value;
@@ -50,7 +50,7 @@ export function ModelSelectQa() {
       /** 核对持久化结果，而非仅检查按钮图案。 */
       const saved: string[] = JSON.parse(localStorage.getItem(presentation.pinning.storageKey) ?? '[]');
       /** 当前菜单每个模型只能出现一次。 */
-      const shown = Array.from(document.querySelectorAll<HTMLElement>('.zeus-select-option[data-value]'), (option) => option.dataset.value);
+      const shown = Array.from(document.querySelectorAll<HTMLElement>('.astra-select-option[data-value]'), (option) => option.dataset.value);
       /** 置顶操作不得触发任一选择入口的模型切换。 */
       const passed =
         Boolean(value) &&
@@ -64,8 +64,8 @@ export function ModelSelectQa() {
   };
   return (
     <main
-      className={`macos-ai-app zeus-shell qa-error-layout theme-${dark ? 'dark' : 'light'}`}
-      style={{ '--session-canvas': 'var(--zeus-product-panel)', '--session-text': 'var(--zeus-product-text)', padding: 24 } as CSSProperties}
+      className={`macos-ai-app astra-shell qa-error-layout theme-${dark ? 'dark' : 'light'}`}
+      style={{ '--session-canvas': 'var(--astra-product-panel)', '--session-text': 'var(--astra-product-text)', padding: 24 } as CSSProperties}
       onClickCapture={checkPin}
     >
       <header className="qa-error-layout-heading">
@@ -77,7 +77,7 @@ export function ModelSelectQa() {
           <Button
             size="compact"
             onClick={() => {
-              document.documentElement.dataset.zeusTheme = dark ? 'light' : 'dark';
+              document.documentElement.dataset.astraTheme = dark ? 'light' : 'dark';
               setDark(!dark);
             }}
           >
@@ -112,7 +112,7 @@ export function ModelSelectQa() {
         </div>
         <div>
           <p>其他模型入口</p>
-          <ZeusSelect
+          <AstraSelect
             size="regular"
             ariaLabel="其他模型入口"
             value={other.selectedId}
@@ -127,7 +127,7 @@ export function ModelSelectQa() {
           <p data-secondary-model={secondary}>当前选择：{secondary}</p>
         </div>
       </section>
-      <section className="zeus-form-fields" aria-label="表单焦点预览">
+      <section className="astra-form-fields" aria-label="表单焦点预览">
         <label>
           普通输入
           <input defaultValue="使用 Tab 检查焦点" />

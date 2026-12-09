@@ -1,14 +1,14 @@
 import { randomId } from './randomId.js';
 import { type ArtifactRef, type ArtifactStore, artifactStoreGeneration } from './artifactStore.js';
-import type { ZeusDatabasePort } from './databasePort.js';
-import type { TurnChangeFileType, TurnChangeSetState } from '@zeus/shared';
+import type { AstraDatabasePort } from './databasePort.js';
+import type { TurnChangeFileType, TurnChangeSetState } from '@astra/shared';
 
 function assertEnum<const T extends readonly string[]>(value: unknown, allowed: T, label: string): T[number] {
   if (typeof value !== 'string' || !allowed.includes(value as T[number])) throw new Error(`Invalid ${label}: ${String(value)}`);
   return value as T[number];
 }
 
-export interface ZeusTurnChangeSetRecord {
+export interface AstraTurnChangeSetRecord {
   id: string;
   projectId: string;
   conversationId: string;
@@ -27,7 +27,7 @@ export interface ZeusTurnChangeSetRecord {
   updatedAt: string;
 }
 
-export interface ZeusTurnChangeFileRecord {
+export interface AstraTurnChangeFileRecord {
   id: string;
   changeSetId: string;
   sourceItemId: string | null;
@@ -70,17 +70,17 @@ const turnChangeFileSummaryColumns = `id, change_set_id, source_item_id, source_
 
 export class TurnChangeSetRepository {
   constructor(
-    private readonly db: ZeusDatabasePort,
+    private readonly db: AstraDatabasePort,
     private readonly artifactStore?: ArtifactStore,
   ) {}
 
   upsert(
-    input: Omit<ZeusTurnChangeSetRecord, 'id' | 'createdAt' | 'updatedAt' | 'unifiedDiffArtifactRef' | 'unifiedDiffByteLength'> & {
+    input: Omit<AstraTurnChangeSetRecord, 'id' | 'createdAt' | 'updatedAt' | 'unifiedDiffArtifactRef' | 'unifiedDiffByteLength'> & {
       id?: string;
       createdAt?: string;
       updatedAt: string;
     },
-  ): ZeusTurnChangeSetRecord {
+  ): AstraTurnChangeSetRecord {
     const state = assertEnum(input.state, ['capturing', 'applied', 'undoing', 'undone', 'reapplying', 'conflicted', 'unavailable'] as const, 'turn change set state');
     const existingRow = this.db.get<DbTurnChangeSetRow>(`SELECT * FROM turn_change_sets WHERE conversation_id = ? AND turn_id = ?`, [input.conversationId, input.turnId]);
     const id = existingRow?.id ?? input.id ?? `turn_change_set_${randomId(12)}`;
@@ -133,50 +133,50 @@ export class TurnChangeSetRepository {
     return this.getByTurn(input.conversationId, input.turnId)!;
   }
 
-  getById(id: string): ZeusTurnChangeSetRecord | undefined {
+  getById(id: string): AstraTurnChangeSetRecord | undefined {
     const row = this.db.get<DbTurnChangeSetRow>(`SELECT * FROM turn_change_sets WHERE id = ?`, [id]);
     return row ? this.mapRow(row) : undefined;
   }
 
   /** 按会话与轮次读取；摘要模式无需读取或解压 Diff。 */
-  getByTurn(conversationId: string, turnId: string, includeDiff = true): ZeusTurnChangeSetRecord | undefined {
+  getByTurn(conversationId: string, turnId: string, includeDiff = true): AstraTurnChangeSetRecord | undefined {
     const row = this.db.get<DbTurnChangeSetRow>(`SELECT ${includeDiff ? '*' : turnChangeSetSummaryColumns} FROM turn_change_sets WHERE conversation_id = ? AND turn_id = ?`, [conversationId, turnId]);
     if (!row) return undefined;
     return includeDiff ? this.mapRow(row) : mapTurnChangeSetRow(row);
   }
 
-  getByProviderTurn(conversationId: string, providerTurnId: string): ZeusTurnChangeSetRecord | undefined {
+  getByProviderTurn(conversationId: string, providerTurnId: string): AstraTurnChangeSetRecord | undefined {
     const row = this.db.get<DbTurnChangeSetRow>(`SELECT * FROM turn_change_sets WHERE conversation_id = ? AND provider_turn_id = ?`, [conversationId, providerTurnId]);
     return row ? this.mapRow(row) : undefined;
   }
 
-  listByConversation(conversationId: string): ZeusTurnChangeSetRecord[] {
+  listByConversation(conversationId: string): AstraTurnChangeSetRecord[] {
     return this.db.select<DbTurnChangeSetRow>(`SELECT * FROM turn_change_sets WHERE conversation_id = ? ORDER BY created_at, id`, [conversationId]).map((row) => this.mapRow(row));
   }
 
-  listInProgress(): ZeusTurnChangeSetRecord[] {
+  listInProgress(): AstraTurnChangeSetRecord[] {
     return this.db.select<DbTurnChangeSetRow>(`SELECT * FROM turn_change_sets WHERE state IN ('undoing', 'reapplying') ORDER BY updated_at, id`).map((row) => this.mapRow(row));
   }
 
-  private mapRow(row: DbTurnChangeSetRow): ZeusTurnChangeSetRecord {
+  private mapRow(row: DbTurnChangeSetRow): AstraTurnChangeSetRecord {
     return mapTurnChangeSetRow(row, materializeUnifiedDiff(this.artifactStore, row.unified_diff, row.unified_diff_artifact_ref_json, 'turn_change_set_diff', row.id));
   }
 }
 
 export class TurnChangeFileRepository {
   constructor(
-    private readonly db: ZeusDatabasePort,
+    private readonly db: AstraDatabasePort,
     private readonly artifactStore?: ArtifactStore,
   ) {}
 
   upsert(
-    input: Omit<ZeusTurnChangeFileRecord, 'id' | 'createdAt' | 'updatedAt' | 'unifiedDiffArtifactRef' | 'unifiedDiffByteLength'> & {
+    input: Omit<AstraTurnChangeFileRecord, 'id' | 'createdAt' | 'updatedAt' | 'unifiedDiffArtifactRef' | 'unifiedDiffByteLength'> & {
       id?: string;
       createdAt?: string;
       updatedAt: string;
       replacePreImage?: boolean;
     },
-  ): ZeusTurnChangeFileRecord {
+  ): AstraTurnChangeFileRecord {
     const changeType = assertEnum(input.changeType, ['added', 'deleted', 'modified', 'renamed', 'binary'] as const, 'turn change file type');
     const existing =
       input.sourceItemId === null
@@ -252,18 +252,18 @@ export class TurnChangeFileRepository {
     return this.getById(id)!;
   }
 
-  getById(id: string): ZeusTurnChangeFileRecord | undefined {
+  getById(id: string): AstraTurnChangeFileRecord | undefined {
     const row = this.db.get<DbTurnChangeFileRow>(`SELECT * FROM turn_change_files WHERE id = ?`, [id]);
     return row ? this.mapRow(row) : undefined;
   }
 
   /** 按首次捕获顺序读取；摘要模式保留合并同路径变更所需的顺序和数据。 */
-  listByChangeSet(changeSetId: string, includeDiff = true): ZeusTurnChangeFileRecord[] {
+  listByChangeSet(changeSetId: string, includeDiff = true): AstraTurnChangeFileRecord[] {
     const rows = this.db.select<DbTurnChangeFileRow>(`SELECT ${includeDiff ? '*' : turnChangeFileSummaryColumns} FROM turn_change_files WHERE change_set_id = ? ORDER BY created_at, rowid`, [changeSetId]);
     return rows.map((row) => (includeDiff ? this.mapRow(row) : mapTurnChangeFileRow(row)));
   }
 
-  private mapRow(row: DbTurnChangeFileRow): ZeusTurnChangeFileRecord {
+  private mapRow(row: DbTurnChangeFileRow): AstraTurnChangeFileRecord {
     return mapTurnChangeFileRow(row, materializeUnifiedDiff(this.artifactStore, row.unified_diff, row.unified_diff_artifact_ref_json, 'turn_change_file_diff', row.id));
   }
 }
@@ -325,7 +325,7 @@ function prepareUnifiedDiffStorage(
   const byteLength = Buffer.byteLength(unifiedDiff, 'utf8');
   const characterLength = Array.from(unifiedDiff).length;
   if (byteLength <= turnChangeInlineDiffMaximumBytes) return { projection: unifiedDiff, artifactRef: null, byteLength, characterLength };
-  if (!artifactStore) throw new Error('ZEUS_TURN_CHANGE_DIFF_ARTIFACT_STORE_REQUIRED');
+  if (!artifactStore) throw new Error('ASTRA_TURN_CHANGE_DIFF_ARTIFACT_STORE_REQUIRED');
   const artifactRef = artifactStore.putTextSync({
     text: unifiedDiff,
     mimeType: 'text/x-diff; charset=utf-8',
@@ -345,8 +345,8 @@ function prepareUnifiedDiffStorage(
 function materializeUnifiedDiff(artifactStore: ArtifactStore | undefined, projection: string, serializedRef: string | null, ownerKind: string, ownerId: string): string {
   const ref = parseArtifactRefJson(serializedRef);
   if (!ref) return projection;
-  if (!artifactStore) throw new Error('ZEUS_TURN_CHANGE_DIFF_ARTIFACT_STORE_REQUIRED');
-  if (ref.owner.kind !== ownerKind || ref.owner.id !== ownerId) throw new Error('ZEUS_TURN_CHANGE_DIFF_ARTIFACT_OWNER_MISMATCH');
+  if (!artifactStore) throw new Error('ASTRA_TURN_CHANGE_DIFF_ARTIFACT_STORE_REQUIRED');
+  if (ref.owner.kind !== ownerKind || ref.owner.id !== ownerId) throw new Error('ASTRA_TURN_CHANGE_DIFF_ARTIFACT_OWNER_MISMATCH');
   const { bytes } = artifactStore.readAuthorizedSync({ sha256: ref.sha256, owner: { kind: ownerKind, id: ownerId }, maximumContentBytes: Math.max(1, ref.contentByteLength) });
   return Buffer.from(bytes).toString('utf8');
 }
@@ -381,12 +381,12 @@ function parseArtifactRefJson(value: string | null): ArtifactRef | null {
     typeof parsed.owner.kind !== 'string' ||
     typeof parsed.owner.id !== 'string'
   ) {
-    throw new Error('ZEUS_TURN_CHANGE_DIFF_ARTIFACT_REF_INVALID');
+    throw new Error('ASTRA_TURN_CHANGE_DIFF_ARTIFACT_REF_INVALID');
   }
   return parsed as ArtifactRef;
 }
 
-function mapTurnChangeSetRow(row: DbTurnChangeSetRow, unifiedDiff = row.unified_diff): ZeusTurnChangeSetRecord {
+function mapTurnChangeSetRow(row: DbTurnChangeSetRow, unifiedDiff = row.unified_diff): AstraTurnChangeSetRecord {
   return {
     id: row.id,
     projectId: row.project_id,
@@ -407,7 +407,7 @@ function mapTurnChangeSetRow(row: DbTurnChangeSetRow, unifiedDiff = row.unified_
   };
 }
 
-function mapTurnChangeFileRow(row: DbTurnChangeFileRow, unifiedDiff = row.unified_diff): ZeusTurnChangeFileRecord {
+function mapTurnChangeFileRow(row: DbTurnChangeFileRow, unifiedDiff = row.unified_diff): AstraTurnChangeFileRecord {
   return {
     id: row.id,
     changeSetId: row.change_set_id,

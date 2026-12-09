@@ -177,7 +177,7 @@ export const httpReadEffectPolicy = Object.freeze({
       externalInValidation: false,
       validation: Object.freeze({
         disposition: 'constructor_disabled_fail_closed',
-        sourceMarkers: Object.freeze(['const zeusPluginService = readOnlyValidation', 'if (!options.plugins) return unavailable(reply)']),
+        sourceMarkers: Object.freeze(['const astraPluginService = readOnlyValidation', 'if (!options.plugins) return unavailable(reply)']),
       }),
     }),
     Object.freeze({

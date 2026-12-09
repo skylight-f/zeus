@@ -2,7 +2,7 @@
 import { distributionAppName, distributionArtifactPrefix } from './desktop-distribution.mjs';
 import { releaseTag, versionFromReleaseTag, releaseVersionPaths, assertDistributionVersions, readDistributionVersion } from './desktop-distribution.mjs';
 /* global console, process */
-import { zeusDistribution } from './desktop-distribution.mjs';
+import { astraDistribution } from './desktop-distribution.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,13 +12,13 @@ import { ReleasePublicationUnconfirmedError, releasePublicationUnconfirmedExitCo
 import { parseBoolean } from './release-script-utils.mjs';
 
 const repositoryRoot = resolve(import.meta.dirname, '..');
-const repository = zeusDistribution.repository;
+const repository = astraDistribution.repository;
 const releaseFiles = releaseVersionPaths;
 const formatExtensions = new Set(['.ts', '.tsx', '.cts', '.cjs', '.mjs', '.js', '.json', '.yml', '.yaml']);
 // 仓库其他目录中的 Markdown 仍按文档处理；本地任务记录统一由 docs/ 路径识别。
 const documentationWhitespaceExtensions = new Set(['.md', '.mdx', '.markdown']);
-const isolatedSourceEnvironment = 'ZEUS_RELEASE_ISOLATED_SOURCE';
-const isolationValidationEnvironment = 'ZEUS_RELEASE_VALIDATE_ISOLATION';
+const isolatedSourceEnvironment = 'ASTRA_RELEASE_ISOLATED_SOURCE';
+const isolationValidationEnvironment = 'ASTRA_RELEASE_VALIDATE_ISOLATION';
 let activeReleaseStage = '初始化发布';
 let activeReleaseState = null;
 
@@ -74,7 +74,7 @@ async function main() {
       { mode: 0o600 },
     );
     console.log('当前 main 与最新公开稳定版一致；无需重复发布。');
-    console.log(`ZEUS_ARTIFACT_FILE=${resultPath}`);
+    console.log(`ASTRA_ARTIFACT_FILE=${resultPath}`);
     return;
   }
 
@@ -85,8 +85,8 @@ async function main() {
   formatReleaseCandidate(releaseState);
   announceReleaseStage('执行候选前置检查');
   await ensureCandidatePreflight(releaseState);
-  console.log(`Zeus 端到端发布：${releaseState.baseTag}..${releaseState.sourceHead.slice(0, 12)} → ${releaseState.tag}`);
-  console.log('发布说明模型：Zeus 已配置的官方 DeepSeek 连接（优先 flash 档位）；不可用时自动使用确定性模板。');
+  console.log(`Astra 端到端发布：${releaseState.baseTag}..${releaseState.sourceHead.slice(0, 12)} → ${releaseState.tag}`);
+  console.log('发布说明模型：Astra 已配置的官方 DeepSeek 连接（优先 flash 档位）；不可用时自动使用确定性模板。');
 
   announceReleaseStage('生成 Release notes');
   await ensureReleaseNotes(releaseState);
@@ -112,31 +112,31 @@ async function main() {
     artifactPaths.push(destination);
   }
   console.log(`${distributionAppName} ${releaseState.version} 已完成发行分支推送、公开发布与产物回验。`);
-  for (const path of artifactPaths) console.log(`ZEUS_ARTIFACT_FILE=${path}`);
+  for (const path of artifactPaths) console.log(`ASTRA_ARTIFACT_FILE=${path}`);
 }
 
 async function runIsolatedRelease(input) {
   if (!/^[a-f0-9]{40}$/u.test(input.sourceHead)) throw new Error(`隔离发布源提交无效：${input.sourceHead}`);
   const origin = git(['remote', 'get-url', 'origin']);
-  const isolatedRoot = join(repositoryRoot, '.tmp', 'zeus-release-isolated');
+  const isolatedRoot = join(repositoryRoot, '.tmp', 'astra-release-isolated');
   const isolatedRepository = join(isolatedRoot, input.sourceHead);
   mkdirSync(isolatedRoot, { recursive: true, mode: 0o700 });
 
   if (!existsSync(isolatedRepository)) {
-    runInDirectory(repositoryRoot, 'git', ['clone', '--shared', '--branch', zeusDistribution.releaseBranch, '--single-branch', repositoryRoot, isolatedRepository]);
+    runInDirectory(repositoryRoot, 'git', ['clone', '--shared', '--branch', astraDistribution.releaseBranch, '--single-branch', repositoryRoot, isolatedRepository]);
   } else if (!existsSync(join(isolatedRepository, '.git'))) {
     throw new Error(`隔离发布目录已存在但不是 Git 仓库，拒绝覆盖或清理：${isolatedRepository}`);
   }
 
   runInDirectory(isolatedRepository, 'git', ['remote', 'set-url', 'origin', origin]);
-  runInDirectory(isolatedRepository, 'git', ['fetch', '--force', 'origin', `refs/heads/${zeusDistribution.releaseBranch}:refs/remotes/origin/${zeusDistribution.releaseBranch}`]);
+  runInDirectory(isolatedRepository, 'git', ['fetch', '--force', 'origin', `refs/heads/${astraDistribution.releaseBranch}:refs/remotes/origin/${astraDistribution.releaseBranch}`]);
   const isolatedBranch = gitInDirectory(isolatedRepository, ['branch', '--show-current']) || '(detached HEAD)';
   const isolatedHead = gitInDirectory(isolatedRepository, ['rev-parse', 'HEAD']);
-  if (isolatedBranch !== zeusDistribution.releaseBranch) throw new Error(`隔离发布副本不在 main：${isolatedBranch}`);
+  if (isolatedBranch !== astraDistribution.releaseBranch) throw new Error(`隔离发布副本不在 main：${isolatedBranch}`);
   if (isolatedHead !== input.sourceHead && !isRecoverableIsolatedReleaseCommit(isolatedRepository, input.sourceHead, isolatedHead)) {
     throw new Error(`隔离发布副本已经偏离发布源，拒绝覆盖或清理：source=${input.sourceHead} isolated=${isolatedHead}`);
   }
-  if (captureInDirectory(isolatedRepository, 'git', ['merge-base', '--is-ancestor', `origin/${zeusDistribution.releaseBranch}`, input.sourceHead], true).status !== 0) {
+  if (captureInDirectory(isolatedRepository, 'git', ['merge-base', '--is-ancestor', `origin/${astraDistribution.releaseBranch}`, input.sourceHead], true).status !== 0) {
     throw new Error(`origin 的发行分支已领先发布源或与之分叉，拒绝隔离发布：source=${input.sourceHead}`);
   }
 
@@ -156,10 +156,10 @@ async function runIsolatedRelease(input) {
     if (isolatedHead !== input.sourceHead || isolatedStatus) {
       throw new Error(`隔离副本不是发布源的干净快照：head=${isolatedHead}\n${isolatedStatus}`);
     }
-    const resultPath = join(input.outputDirectory, `Zeus-isolated-release-${input.sourceHead.slice(0, 12)}-validation.md`);
+    const resultPath = join(input.outputDirectory, `Astra-isolated-release-${input.sourceHead.slice(0, 12)}-validation.md`);
     writeFileSync(resultPath, buildIsolationValidationResult(input, isolatedRepository), { mode: 0o600 });
     console.log('隔离发布校验通过；验证模式没有执行版本写入、提交、push、标签或公开发布。');
-    console.log(`ZEUS_ARTIFACT_FILE=${resultPath}`);
+    console.log(`ASTRA_ARTIFACT_FILE=${resultPath}`);
     return;
   }
 
@@ -171,7 +171,7 @@ async function runIsolatedRelease(input) {
     {
       ...process.env,
       [isolatedSourceEnvironment]: input.sourceHead,
-      ZEUS_COMMAND_RUN_DIR: input.outputDirectory,
+      ASTRA_COMMAND_RUN_DIR: input.outputDirectory,
     },
     { cwd: isolatedRepository, preserveArtifactLines: true, publicationUnconfirmedExitCode: releasePublicationUnconfirmedExitCode },
   );
@@ -187,7 +187,7 @@ function isRecoverableIsolatedReleaseCommit(isolatedRepository, sourceHead, isol
     const version = JSON.parse(readFileSync(packagePath, 'utf8')).version;
     const gitDirectoryValue = gitInDirectory(isolatedRepository, ['rev-parse', '--git-common-dir']);
     const gitDirectory = isAbsolute(gitDirectoryValue) ? gitDirectoryValue : resolve(isolatedRepository, gitDirectoryValue);
-    const releaseStatePath = join(gitDirectory, 'zeus-release', releaseTag(version), 'state.json');
+    const releaseStatePath = join(gitDirectory, 'astra-release', releaseTag(version), 'state.json');
     if (existsSync(releaseStatePath)) {
       const state = JSON.parse(readFileSync(releaseStatePath, 'utf8'));
       const sourceIsAncestor = captureInDirectory(isolatedRepository, 'git', ['merge-base', '--is-ancestor', sourceHead, state.sourceHead], true).status === 0;
@@ -207,7 +207,7 @@ function seedIsolatedReleaseState(isolatedRepository, sourceHead) {
   if (!sourceState) return;
   const gitDirectoryValue = gitInDirectory(isolatedRepository, ['rev-parse', '--git-common-dir']);
   const gitDirectory = isAbsolute(gitDirectoryValue) ? gitDirectoryValue : resolve(isolatedRepository, gitDirectoryValue);
-  const stateDirectory = join(gitDirectory, 'zeus-release', releaseTag(version));
+  const stateDirectory = join(gitDirectory, 'astra-release', releaseTag(version));
   const targetStatePath = join(stateDirectory, 'state.json');
   if (existsSync(targetStatePath)) return;
   if (sourceState.phase !== 'release_committed' || sourceState.gateSummaryPath || sourceState.publishResultPath || !sourceState.releaseCommit) {
@@ -217,7 +217,7 @@ function seedIsolatedReleaseState(isolatedRepository, sourceHead) {
     return;
   }
   if (resolveLocalTagSha(sourceState.tag) || resolveRemoteReference(`refs/tags/${sourceState.tag}`)) return;
-  const remoteMainSha = resolveRemoteReference(`refs/heads/${zeusDistribution.releaseBranch}`);
+  const remoteMainSha = resolveRemoteReference(`refs/heads/${astraDistribution.releaseBranch}`);
   if (!remoteMainSha || captureInDirectory(isolatedRepository, 'git', ['merge-base', '--is-ancestor', sourceState.releaseCommit, remoteMainSha], true).status === 0) {
     return;
   }
@@ -251,7 +251,7 @@ function seedIsolatedReleaseState(isolatedRepository, sourceHead) {
 
 function buildIsolationValidationResult(input, isolatedRepository) {
   return [
-    '# Zeus 脏工作区隔离发布校验',
+    '# Astra 脏工作区隔离发布校验',
     '',
     `- 发布源：${input.sourceHead}`,
     `- 隔离副本：${isolatedRepository}`,
@@ -266,16 +266,16 @@ function buildIsolationValidationResult(input, isolatedRepository) {
 
 function assertRepositoryPreflight() {
   const branch = git(['branch', '--show-current']) || '(detached HEAD)';
-  if (branch !== zeusDistribution.releaseBranch) throw new Error(`一键发布只能从本地发行分支执行，当前分支为 ${branch}。`);
+  if (branch !== astraDistribution.releaseBranch) throw new Error(`一键发布只能从本地发行分支执行，当前分支为 ${branch}。`);
   const origin = git(['remote', 'get-url', 'origin']);
   if (![`https://github.com/${repository}.git`, `https://github.com/${repository}`, `git@github.com:${repository}.git`].includes(origin)) {
     throw new Error(`origin 不是受控仓库 ${repository}：${origin}`);
   }
-  if (process.platform !== 'darwin') throw new Error('Zeus 完整发布只能在 macOS 上执行。');
+  if (process.platform !== 'darwin') throw new Error('Astra 完整发布只能在 macOS 上执行。');
 }
 
 function inspectCommittedCandidateWhitespace(headSha) {
-  const baseTagResult = capture('git', ['describe', '--tags', '--match', `${zeusDistribution.releaseTagPrefix}[0-9]*.[0-9]*.[0-9]*`, '--abbrev=0', headSha], true);
+  const baseTagResult = capture('git', ['describe', '--tags', '--match', `${astraDistribution.releaseTagPrefix}[0-9]*.[0-9]*.[0-9]*`, '--abbrev=0', headSha], true);
   const baseTag = baseTagResult.stdout.trim();
   if (baseTagResult.status !== 0 || !versionFromReleaseTag(baseTag)) {
     throw new Error(`发布前无法确认候选提交的本地稳定基线：${baseTagResult.stderr.trim() || baseTagResult.stdout.trim() || 'missing'}`);
@@ -378,16 +378,16 @@ function readLatestStableRelease() {
     return b[0] - a[0] || b[1] - a[1] || b[2] - a[2];
   });
   const value = releases[0];
-  if (!value) throw new Error('尚无 Zeus 稳定发行版，请先使用 release:fork:prepare 和 Release 工作流完成首次发布。');
+  if (!value) throw new Error('尚无 Astra 稳定发行版，请先使用 release:fork:prepare 和 Release 工作流完成首次发布。');
   return { tag: value.tag_name, version: versionFromReleaseTag(value.tag_name), publishedAt: value.published_at, url: value.html_url };
 }
 
 function fetchReleaseFacts(tag) {
-  runRemoteReadInherited('同步远程 main 与稳定标签', 'git', ['--no-pager', 'fetch', 'origin', `refs/heads/${zeusDistribution.releaseBranch}:refs/remotes/origin/${zeusDistribution.releaseBranch}`, `refs/tags/${tag}:refs/tags/${tag}`]);
+  runRemoteReadInherited('同步远程 main 与稳定标签', 'git', ['--no-pager', 'fetch', 'origin', `refs/heads/${astraDistribution.releaseBranch}:refs/remotes/origin/${astraDistribution.releaseBranch}`, `refs/tags/${tag}:refs/tags/${tag}`]);
 }
 
 function assertMainRelationship(headSha) {
-  const remoteMainSha = resolveRemoteReference(`refs/heads/${zeusDistribution.releaseBranch}`);
+  const remoteMainSha = resolveRemoteReference(`refs/heads/${astraDistribution.releaseBranch}`);
   if (!remoteMainSha) throw new Error('无法读取 origin 的发行分支。');
   if (remoteMainSha === headSha) return;
   const relationship = capture('git', ['merge-base', '--is-ancestor', remoteMainSha, headSha], true);
@@ -474,7 +474,7 @@ function rebindUnpublishedReleaseRepair(state, headSha) {
   if (readMatchingPackageVersion() !== state.version) return false;
   if (resolveLocalTagSha(state.tag) || resolveRemoteReference(`refs/tags/${state.tag}`)) return false;
   if (capture('git', ['merge-base', '--is-ancestor', state.releaseCommit, headSha], true).status !== 0) return false;
-  const remoteMainSha = resolveRemoteReference(`refs/heads/${zeusDistribution.releaseBranch}`);
+  const remoteMainSha = resolveRemoteReference(`refs/heads/${astraDistribution.releaseBranch}`);
   if (!remoteMainSha) return false;
   const previousReleaseIsOnRemote = capture('git', ['merge-base', '--is-ancestor', state.releaseCommit, remoteMainSha], true).status === 0;
   if (recoveringUnpushedCommit && previousReleaseIsOnRemote) return false;
@@ -499,7 +499,7 @@ function assertNoActiveReleaseWorkflow(replacementCommit) {
   const activeRuns = runs.filter((run) => run.status !== 'completed');
   if (activeRuns.length === 0) return;
 
-  const remoteMainSha = resolveRemoteReference(`refs/heads/${zeusDistribution.releaseBranch}`);
+  const remoteMainSha = resolveRemoteReference(`refs/heads/${astraDistribution.releaseBranch}`);
   const supersededRuns = activeRuns.filter((run) => isSupersededUnstartedReleaseRun(run, replacementCommit, remoteMainSha));
   const supersededRunIds = new Set(supersededRuns.map((run) => run.databaseId));
   const blockingRuns = activeRuns.filter((run) => !supersededRunIds.has(run.databaseId));
@@ -662,7 +662,7 @@ async function ensureReleaseNotes(state) {
     BASE_TAG: state.baseTag,
     INCLUDE_WORKTREE: 'false',
     AUTOMATED_RELEASE: 'true',
-    ZEUS_COMMAND_RUN_DIR: notesDirectory,
+    ASTRA_COMMAND_RUN_DIR: notesDirectory,
   });
   const notesPath = join(notesDirectory, `${distributionArtifactPrefix}-${state.version}-release-notes-draft.md`);
   if (!existsSync(notesPath)) throw new Error(`Release notes 阶段没有生成预期文件：${notesPath}`);
@@ -691,7 +691,7 @@ async function ensureReleaseCommit(state) {
     RELEASE_VERSION: state.version,
     RELEASE_NOTES_FILE: state.notesPath,
     APPLY_CHANGES: 'true',
-    ZEUS_COMMAND_RUN_DIR: prepareDirectory,
+    ASTRA_COMMAND_RUN_DIR: prepareDirectory,
   });
   if (!isPreparedWorktree(state, notesTarget)) throw new Error('候选准备完成后工作区没有形成预期的三文件变更。');
   commitPreparedCandidate(state, notesTarget);
@@ -795,7 +795,7 @@ async function ensureFastLocalGate(state) {
 
 function ensureMainPushed(state) {
   assertReleaseHead(state);
-  const remoteMainSha = resolveRemoteReference(`refs/heads/${zeusDistribution.releaseBranch}`);
+  const remoteMainSha = resolveRemoteReference(`refs/heads/${astraDistribution.releaseBranch}`);
   if (remoteMainSha === state.releaseCommit) {
     state.phase = 'main_pushed';
     writeState(state);
@@ -805,7 +805,7 @@ function ensureMainPushed(state) {
     throw new Error(`推送前 origin 的发行分支已领先或分叉，拒绝自动合并或强推：remote=${remoteMainSha ?? 'missing'} release=${state.releaseCommit}`);
   }
   pushMainWithVerification(state);
-  const pushedSha = resolveRemoteReference(`refs/heads/${zeusDistribution.releaseBranch}`);
+  const pushedSha = resolveRemoteReference(`refs/heads/${astraDistribution.releaseBranch}`);
   if (pushedSha !== state.releaseCommit) throw new Error(`发行分支推送后远端提交不一致：expected=${state.releaseCommit} actual=${pushedSha ?? 'missing'}`);
   state.phase = 'main_pushed';
   writeState(state);
@@ -827,7 +827,7 @@ async function ensurePublished(state) {
       PUBLISH_CONFIRMATION: `PUBLISH_${state.tag}`,
       REQUIRE_APPLE_DISTRIBUTION: 'false',
       WAIT_FOR_COMPLETION: 'true',
-      ZEUS_COMMAND_RUN_DIR: publishDirectory,
+      ASTRA_COMMAND_RUN_DIR: publishDirectory,
     },
     { publicationUnconfirmedExitCode: releasePublicationUnconfirmedExitCode },
   );
@@ -855,7 +855,7 @@ function buildFinalResult(state) {
     `- 本地快速检查摘要：${state.gateSummaryPath}`,
     `- 公开资产回验：${state.publishResultPath}`,
     '- 本次允许 ad-hoc、未公证产物；真实签名与公证状态以公开 manifest 和回验结果为准。',
-    '- 未自动安装、升级或随 Zeus 分发 Codex CLI。',
+    '- 未自动安装、升级或随 Astra 分发 Codex CLI。',
     '',
   ].join('\n');
 }
@@ -885,7 +885,7 @@ function resolveTargetVersion(stableVersion) {
 function releaseStateDirectory(version) {
   const gitDirectoryValue = git(['rev-parse', '--git-common-dir']);
   const gitDirectory = isAbsolute(gitDirectoryValue) ? gitDirectoryValue : resolve(repositoryRoot, gitDirectoryValue);
-  return join(gitDirectory, 'zeus-release', releaseTag(version));
+  return join(gitDirectory, 'astra-release', releaseTag(version));
 }
 
 function statePath(version) {
@@ -920,7 +920,7 @@ async function runStage(label, command, args, env, options = {}) {
     let stderrTail = '';
     child.stdout.on('data', (chunk) => {
       const text = String(chunk);
-      const visible = options.preserveArtifactLines ? text : text.replace(/(^|\n)ZEUS_ARTIFACT_FILE=([^\r\n]+)/gu, '$1[内部阶段产物] $2');
+      const visible = options.preserveArtifactLines ? text : text.replace(/(^|\n)ASTRA_ARTIFACT_FILE=([^\r\n]+)/gu, '$1[内部阶段产物] $2');
       process.stdout.write(visible);
     });
     child.stderr.on('data', (chunk) => {
@@ -996,7 +996,7 @@ function runRemoteReadInherited(label, command, args, timeout = releaseRemoteRea
 }
 
 function pushMainWithVerification(state) {
-  const args = ['--no-pager', 'push', 'origin', `refs/heads/${zeusDistribution.releaseBranch}:refs/heads/${zeusDistribution.releaseBranch}`];
+  const args = ['--no-pager', 'push', 'origin', `refs/heads/${astraDistribution.releaseBranch}:refs/heads/${astraDistribution.releaseBranch}`];
   const timeout = 180_000;
   const result = spawnSync('git', args, {
     cwd: repositoryRoot,
@@ -1005,7 +1005,7 @@ function pushMainWithVerification(state) {
     timeout,
   });
   if (!result.error && result.status === 0) return;
-  const remoteMainSha = resolveRemoteReference(`refs/heads/${zeusDistribution.releaseBranch}`);
+  const remoteMainSha = resolveRemoteReference(`refs/heads/${astraDistribution.releaseBranch}`);
   if (remoteMainSha === state.releaseCommit) {
     console.log(`发行分支推送返回异常，但远程已复验为目标提交 ${state.releaseCommit.slice(0, 12)}，继续安全续跑。`);
     return;
@@ -1057,8 +1057,8 @@ function assertAncestor(ancestor, descendant) {
 }
 
 function resolveOutputDirectory() {
-  const commandRunDirectory = process.env.ZEUS_COMMAND_RUN_DIR?.trim();
-  return commandRunDirectory ? resolve(commandRunDirectory) : mkdtempSync(join(tmpdir(), 'zeus-release-all-'));
+  const commandRunDirectory = process.env.ASTRA_COMMAND_RUN_DIR?.trim();
+  return commandRunDirectory ? resolve(commandRunDirectory) : mkdtempSync(join(tmpdir(), 'astra-release-all-'));
 }
 
 function captureRemoteRead(label, command, args, timeout = releaseRemoteReadTimeoutMs, attempts = releaseRemoteReadAttempts) {

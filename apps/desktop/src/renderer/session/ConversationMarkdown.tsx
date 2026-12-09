@@ -2,8 +2,8 @@ import { ArrowElbowDownLeftIcon as ArrowElbowDownLeft } from '@phosphor-icons/re
 import { ArrowLineRightIcon as ArrowLineRight } from '@phosphor-icons/react/dist/csr/ArrowLineRight';
 import { CodeIcon as Code } from '@phosphor-icons/react/dist/csr/Code';
 import { CopyIcon as Copy } from '@phosphor-icons/react/dist/csr/Copy';
-import type { ConversationFileLocation, ConversationOpenTarget, ConversationResource, ConversationResourcePreview } from '@zeus/shared';
-import { conversationFileLocationFromReference, conversationMarkdownReferences, enableConversationCjkStrong, filePreviewLimits, normalizeConversationResourceReference } from '@zeus/shared';
+import type { ConversationFileLocation, ConversationOpenTarget, ConversationResource, ConversationResourcePreview } from '@astra/shared';
+import { conversationFileLocationFromReference, conversationMarkdownReferences, enableConversationCjkStrong, filePreviewLimits, normalizeConversationResourceReference } from '@astra/shared';
 import MarkdownRender, { MermaidBlockNode, ParagraphNode, TableNode, setCustomComponents, type CustomComponentMap, type NodeComponentProps, type NodeRendererProps } from 'markstream-react';
 import 'markstream-react/index.css';
 import './conversationMermaid.css';
@@ -27,10 +27,10 @@ export const MAX_CONVERSATION_MARKDOWN_CODE_CHARACTERS = 50_000;
 export const MAX_CONVERSATION_MARKDOWN_TOP_LEVEL_NODES = 512;
 export const MAX_CONVERSATION_MARKDOWN_NODES = 4_096;
 
-const CUSTOM_COMPONENTS_ID = 'zeus-conversation-markdown';
-const STRUCTURED_CUSTOM_COMPONENTS_ID = 'zeus-conversation-markdown-structured';
+const CUSTOM_COMPONENTS_ID = 'astra-conversation-markdown';
+const STRUCTURED_CUSTOM_COMPONENTS_ID = 'astra-conversation-markdown-structured';
 /** 媒体段落仅在助手正文中覆盖默认段落渲染。 */
-const MEDIA_CUSTOM_COMPONENTS_ID = 'zeus-conversation-markdown-media';
+const MEDIA_CUSTOM_COMPONENTS_ID = 'astra-conversation-markdown-media';
 const EMPTY_RESOURCES: ConversationResource[] = [];
 const CHILD_ARRAY_FIELDS = ['children', 'items', 'rows', 'cells', 'term', 'definition'] as const;
 /** 图表复用按需加载的原生预览，禁止正文开启脚本、链接交互或导出入口。 */
@@ -239,7 +239,7 @@ export const ConversationMarkdown = memo(function ConversationMarkdown(props: Co
     () => ({
       reuseStableTopLevelNodes: true,
       streamParse: 'auto',
-      // 所有链接都进入 Zeus 自定义节点；节点仅在页内锚点或权威资源匹配成功后才会变为可点击。
+      // 所有链接都进入 Astra 自定义节点；节点仅在页内锚点或权威资源匹配成功后才会变为可点击。
       validateLink: (href: string) => Boolean(href.trim()),
       // 文件保留完整语法树，由浏览器延迟绘制屏外内容；会话继续限制语法树规模。
       postTransformNodes: props.documentMode ? undefined : (nodes: MarkstreamNode[]) => limitParsedNodes(nodes, languageLabels.contentTruncated),
@@ -304,7 +304,7 @@ export const ConversationMarkdown = memo(function ConversationMarkdown(props: Co
     <MarkdownRuntimeContext.Provider value={contextValue}>
       <div
         ref={rootRef}
-        className="session-markdown zeus-fidelity-markdown session-conversation-markdown"
+        className="session-markdown astra-fidelity-markdown session-conversation-markdown"
         data-markdown-phase={props.phase}
         data-render-settled={settled || undefined}
         data-stream-id={props.streamId}
@@ -718,7 +718,7 @@ function ConversationMermaidNode(props: ComponentProps<typeof MermaidBlockNode>)
   const verticalWidth = responsiveSource === narrowLayout?.source ? narrowLayout?.minimumWidth : undefined;
   /** 横图先尝试紧凑横排，达到宽度阈值后再恢复该布局。 */
   const flowchartLayout = responsiveSource === undefined ? undefined : verticalWidth === undefined ? 'horizontal' : 'vertical';
-  /** Zeus 手绘预览使用 Mermaid 色板，常规图表继续使用会话 CSS 配色。 */
+  /** Astra 手绘预览使用 Mermaid 色板，常规图表继续使用会话 CSS 配色。 */
   const useDefaultTheme = (diagramStyle?.useDefaultTheme ?? true) && !handDrawn;
   /** 正文已经结束时图表代码块不会再增长，必须结束生成态，否则上游会一直只显示源码。 */
   const phase = runtime?.phase ?? 'streaming';
@@ -746,7 +746,7 @@ function ConversationMermaidNode(props: ComponentProps<typeof MermaidBlockNode>)
     const syncTheme = () => setIsDark(getComputedStyle(container).colorScheme === 'dark');
     /** 只观察当前应用主题容器，避免监听整个正文的更新。 */
     const observer = new MutationObserver(syncTheme);
-    observer.observe(container.closest('.zeus-shell') ?? document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme'] });
+    observer.observe(container.closest('.astra-shell') ?? document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme'] });
     /** 自动主题随系统设置变化更新图形。 */
     const media = matchMedia('(prefers-color-scheme: dark)');
     media.addEventListener('change', syncTheme);
@@ -839,7 +839,7 @@ function ConversationMermaidNode(props: ComponentProps<typeof MermaidBlockNode>)
         }
         /** 显式主题由作者决定。带 YAML 头的图保留其元数据位置和原有渲染入口。 */
         const authoredTheme = Boolean(parsed.config.theme) || Object.keys(parsed.config.themeVariables ?? {}).length > 0;
-        /** 只有使用 Zeus 默认手绘主题的流程图参与自适应布局。 */
+        /** 只有使用 Astra 默认手绘主题的流程图参与自适应布局。 */
         const useHandDrawn = !authoredTheme && !parsed.config.themeCSS && /^flowchart(?:-|$)/.test(parsed.diagramType) && (!parsed.config.look || parsed.config.look === 'handDrawn') && !props.node.code.trimStart().startsWith('---');
         setParsedStyle({
           source: props.node.code,
@@ -1215,7 +1215,7 @@ function decodeReferencePath(href: string): string {
 
 async function copyText(text: string): Promise<boolean> {
   try {
-    const result = await globalThis.window?.zeus?.writeClipboardText?.(text);
+    const result = await globalThis.window?.astra?.writeClipboardText?.(text);
     if (result?.written) return true;
   } catch {
     // 原生桥不可用时继续尝试浏览器剪贴板。

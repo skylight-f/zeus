@@ -1,4 +1,4 @@
-import { userFacingErrorCause, type UserFacingErrorCause } from '@zeus/shared';
+import { userFacingErrorCause, type UserFacingErrorCause } from '@astra/shared';
 import type { MemoryApiClient } from './memoryApiClient.js';
 import type { MemoryCandidateInput, MemoryListQuery, MemoryRecord, SupersedingMemoryCandidateInput } from './memoryContracts.js';
 import { errorMessage, ExternalStore } from '../../externalStore.js';

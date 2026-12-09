@@ -25,7 +25,7 @@ export type ConversationItemType =
 export type ConversationItemStatus = 'in_progress' | 'completed' | 'failed';
 export type ConversationItemPhase = 'prework' | 'final_answer';
 
-export interface ZeusConversationItemRecord {
+export interface AstraConversationItemRecord {
   id: string;
   conversationId: string;
   turnId: string;

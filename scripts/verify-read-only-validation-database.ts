@@ -3,14 +3,14 @@ import { lstat, mkdtemp, readFile, readdir, realpath, rm, stat } from 'node:fs/p
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { createZeusDatabase } from '../packages/storage/src/index.js';
+import { createAstraDatabase } from '../packages/storage/src/index.js';
 import type { ReadOnlyValidationDescriptor } from '../packages/shared/src/readOnlyValidation.js';
 
-const probeRoot = await realpath(await mkdtemp(join(tmpdir(), 'zeus-read-only-validation-db-')));
-const databasePath = join(probeRoot, 'zeus.db');
+const probeRoot = await realpath(await mkdtemp(join(tmpdir(), 'astra-read-only-validation-db-')));
+const databasePath = join(probeRoot, 'astra.db');
 
 try {
-  const writable = await createZeusDatabase(databasePath);
+  const writable = await createAstraDatabase(databasePath);
   writable.execute(`CREATE TABLE validation_probe (id INTEGER PRIMARY KEY, fact TEXT NOT NULL)`);
   writable.execute(`INSERT INTO validation_probe (id, fact) VALUES (?, ?)`, [1, 'immutable-copy-fact']);
   await writable.save();
@@ -55,7 +55,7 @@ try {
       journalMode: 'delete',
     },
   } satisfies ReadOnlyValidationDescriptor;
-  const readOnly = await createZeusDatabase(databasePath, { readOnlyValidation: descriptor });
+  const readOnly = await createAstraDatabase(databasePath, { readOnlyValidation: descriptor });
   const fact = readOnly.get<{ fact: string }>(`SELECT fact FROM validation_probe WHERE id = 1`)?.fact ?? null;
   const health = readOnly.storageHealthSnapshot();
   const rejected = {
@@ -81,7 +81,7 @@ try {
   assertProbe(fact === 'immutable-copy-fact', '只读连接必须保留查询能力。');
   assertProbe(health.state === 'read_only_validation' && health.readsAvailable && !health.writesAllowed && health.fault === null, 'Storage health 必须显式区分只读验证与磁盘故障。');
   assertProbe(
-    rejectionCodes.every((code) => code === 'ZEUS_STORAGE_READ_ONLY_VALIDATION'),
+    rejectionCodes.every((code) => code === 'ASTRA_STORAGE_READ_ONLY_VALIDATION'),
     '所有写入口必须返回统一只读验证失败码。',
   );
   assertProbe(before.sha256 === after.sha256 && before.size === after.size && before.mtimeMs === after.mtimeMs, '只读验证打开、拒写和关闭不得改写数据库文件。');

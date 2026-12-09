@@ -1,13 +1,13 @@
-import { discoverGitRepositories, getGitRepositoryContext, getGitWorktreeClean, prepareTaskWorktree, readGitBranchSourceHead, removeTaskWorktreeForTerminalStatus, withLocalGitObjects } from '@zeus/git-core';
+import { discoverGitRepositories, getGitRepositoryContext, getGitWorktreeClean, prepareTaskWorktree, readGitBranchSourceHead, removeTaskWorktreeForTerminalStatus, withLocalGitObjects } from '@astra/git-core';
 import {
   ConversationWorktreeRecoveryRepository,
   type ConversationRepository,
   type ConversationSubmissionRepository,
   type ConversationWorktreeRecovery,
   type ProjectRepository,
-  type ZeusConversationRecord,
-  type ZeusDatabase,
-} from '@zeus/storage';
+  type AstraConversationRecord,
+  type AstraDatabase,
+} from '@astra/storage';
 import { lstat, readdir } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { execFile } from 'node:child_process';
@@ -20,7 +20,7 @@ const execute = promisify(execFile);
 /** 只处理会话自有目录，任务环境继续由任务工作区仓储管理。 */
 export interface ConversationWorktreeLifecyclePorts {
   /** 原有业务数据库。 */
-  db: ZeusDatabase;
+  db: AstraDatabase;
   /** 来源仓库所属项目。 */
   projects: ProjectRepository;
   /** 查询仍使用目录的会话。 */
@@ -55,7 +55,7 @@ async function pathExists(path: string): Promise<boolean> {
 }
 
 /** 归档与任务终态共用检查；其他未归档会话仍使用的目录保留。 */
-export async function inspectConversationWorktrees(ports: ConversationWorktreeLifecyclePorts, closing: ZeusConversationRecord[]): Promise<ConversationWorktreeInspection> {
+export async function inspectConversationWorktrees(ports: ConversationWorktreeLifecyclePorts, closing: AstraConversationRecord[]): Promise<ConversationWorktreeInspection> {
   /** 同一环境只扫描一次，专家子会话可能复用父会话目录。 */
   const inspected = new Set<string>();
   /** 当前操作允许关闭的会话集合。 */
@@ -92,7 +92,7 @@ export async function inspectConversationWorktrees(ports: ConversationWorktreeLi
     try {
       workspace = await resolveConversationGitWorkspace(project, conversation.id, ports.conversations, ports.conversationSubmissions);
     } catch (error) {
-      if ((error as { code?: string })?.code !== 'ZEUS_CONVERSATION_WORKTREE_UNAVAILABLE') throw error;
+      if ((error as { code?: string })?.code !== 'ASTRA_CONVERSATION_WORKTREE_UNAVAILABLE') throw error;
       retainedWorktrees.push({ path: rootPath, reason: '会话工作区身份无法确认，目录已保留，需以后单独清理。' });
       continue;
     }
@@ -116,7 +116,7 @@ export async function inspectConversationWorktrees(ports: ConversationWorktreeLi
 }
 
 /** 删除前保存恢复身份；复用任务完成时的 Git 清理，保留本地分支。 */
-export async function removeConversationWorktrees(db: ZeusDatabase, plans: ConversationWorktreeCleanup[], beforeExternalWrite?: () => void): Promise<number> {
+export async function removeConversationWorktrees(db: AstraDatabase, plans: ConversationWorktreeCleanup[], beforeExternalWrite?: () => void): Promise<number> {
   if (!plans.length) return 0;
   /** 进程停止后重新核对成果提交和分支创建起点。 */
   const snapshots = await Promise.all(
@@ -152,7 +152,7 @@ export async function removeConversationWorktrees(db: ZeusDatabase, plans: Conve
       .filter((path) => path !== '' && path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path))
       .map((path) => path.split(sep).join('/'));
     if (!plan.force && removedChildren.length && !(await getGitWorktreeClean(plan.worktreePath, removedChildren))) {
-      throw Object.assign(new Error('工作树仍有未经确认的本地改动，目录已保留。'), { code: 'ZEUS_TASK_WORKSPACE_DIRTY' });
+      throw Object.assign(new Error('工作树仍有未经确认的本地改动，目录已保留。'), { code: 'ASTRA_TASK_WORKSPACE_DIRTY' });
     }
     beforeExternalWrite?.();
     if ((await removeTaskWorktreeForTerminalStatus({ ...plan, force: plan.force || removedChildren.length > 0 })).removed) {
@@ -164,7 +164,7 @@ export async function removeConversationWorktrees(db: ZeusDatabase, plans: Conve
 }
 
 /** 恢复会话或续发时重建已回收的 Git 成员，已有目录交回原有身份校验。 */
-export async function restoreConversationWorktrees(ports: ConversationWorktreeLifecyclePorts, conversation: ZeusConversationRecord, beforeWorkspaceWrite?: () => void): Promise<void> {
+export async function restoreConversationWorktrees(ports: ConversationWorktreeLifecyclePorts, conversation: AstraConversationRecord, beforeWorkspaceWrite?: () => void): Promise<void> {
   if (conversation.workspaceId || conversation.environmentId) return;
   const context = conversationExecutionWorkspace(conversation.id, ports.conversationSubmissions);
   if (context?.executionWorkspaceMode === 'direct' || typeof context?.projectLocalPath !== 'string') return;
@@ -172,7 +172,7 @@ export async function restoreConversationWorktrees(ports: ConversationWorktreeLi
   const plans = recovery.list(conversation.projectId, resolve(context.projectLocalPath));
   if (!plans.length) return;
   /** 恢复条件不满足时保留原原因，让任务命令识别可跳过的自动恢复目标。 */
-  const unavailable = (message: string, cause?: unknown) => Object.assign(new Error(message, { cause }), { code: 'ZEUS_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE' });
+  const unavailable = (message: string, cause?: unknown) => Object.assign(new Error(message, { cause }), { code: 'ASTRA_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE' });
   const project = ports.projects.getById(conversation.projectId);
   if (!project) throw unavailable('会话所属项目不存在，无法恢复工作树。');
   /** 项目目录变更后必须重新验证来源，不能凭历史快照恢复到其他项目仓库。 */

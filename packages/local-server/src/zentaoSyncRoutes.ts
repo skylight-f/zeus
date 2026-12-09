@@ -1,5 +1,5 @@
-import type { ZentaoRemoteKind, ZentaoTaskSyncRequest, ZentaoTaskEffortRequest } from '@zeus/shared';
-import type { AppendAuditLogInput, TaskRepository } from '@zeus/storage';
+import type { ZentaoRemoteKind, ZentaoTaskSyncRequest, ZentaoTaskEffortRequest } from '@astra/shared';
+import type { AppendAuditLogInput, TaskRepository } from '@astra/storage';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { IntegrationCommandApplication, integrationCommandHttpError, integrationCommandTypes, type IntegrationCommandRequest } from './integrationCommandApplication.js';
 import { requireZentaoTaskLink, validateZentaoEffort, validateZentaoTaskSyncInput, type ZentaoSyncService } from './zentaoSyncService.js';
@@ -52,7 +52,7 @@ export function registerZentaoSyncRoutes(options: {
       try {
         const query = request.query;
         const kind = parseRemoteKind(query.kind);
-        if (query.kind && !kind) return reply.code(400).send({ error: 'ZEUS_ZENTAO_LIST_INPUT_INVALID', message: 'kind 仅支持 task 或 bug。' });
+        if (query.kind && !kind) return reply.code(400).send({ error: 'ASTRA_ZENTAO_LIST_INPUT_INVALID', message: 'kind 仅支持 task 或 bug。' });
         return options.service.listMyItems(request.params.instanceId, {
           kind: kind ?? undefined,
           query: query.query,
@@ -77,7 +77,7 @@ export function registerZentaoSyncRoutes(options: {
       try {
         const query = request.query;
         const kind = parseRemoteKind(query.kind);
-        if (!kind || !query.projectId) return reply.code(400).send({ error: 'ZEUS_ZENTAO_LIST_INPUT_INVALID', message: 'kind 和 projectId 是必填项。' });
+        if (!kind || !query.projectId) return reply.code(400).send({ error: 'ASTRA_ZENTAO_LIST_INPUT_INVALID', message: 'kind 和 projectId 是必填项。' });
         return options.service.listItems(request.params.instanceId, {
           kind,
           projectId: query.projectId,
@@ -96,7 +96,7 @@ export function registerZentaoSyncRoutes(options: {
   server.get('/api/zentao-instances/:instanceId/items/:kind/:objectId', async (request: FastifyRequest<{ Params: { instanceId: string; kind: string; objectId: string } }>, reply) => {
     try {
       const kind = parseRemoteKind(request.params.kind);
-      if (!kind) return reply.code(400).send({ error: 'ZEUS_ZENTAO_KIND_INVALID', message: '禅道对象类型无效。' });
+      if (!kind) return reply.code(400).send({ error: 'ASTRA_ZENTAO_KIND_INVALID', message: '禅道对象类型无效。' });
       return options.service.getItem(request.params.instanceId, kind, request.params.objectId);
     } catch (error) {
       return sendZentaoError(reply, error, options.redactSensitiveText, '禅道对象读取失败。');
@@ -113,7 +113,7 @@ export function registerZentaoSyncRoutes(options: {
       });
       assertSyncInput(parsed.input);
       let task = options.tasks.getById(parsed.input.taskId);
-      if (!task) return reply.code(404).send({ error: 'ZEUS_TASK_NOT_FOUND', message: '本地任务不存在。' });
+      if (!task) return reply.code(404).send({ error: 'ASTRA_TASK_NOT_FOUND', message: '本地任务不存在。' });
       const mutation = await options.application.executeExternal({
         parsed,
         destinationId: 'zentao_task',
@@ -121,13 +121,13 @@ export function registerZentaoSyncRoutes(options: {
         externalOperationId: `${parsed.command.commandType}:${parsed.operationIdentity}`,
         beforeWrite: async () => {
           task = options.tasks.getById(parsed.input.taskId);
-          if (!task) throw routeError('ZEUS_TASK_NOT_FOUND', '本地任务不存在。', 404);
-          if (task.updatedAt !== parsed.input.expectedUpdatedAt) throw routeError('ZEUS_TASK_EDIT_CONFLICT', '本地任务在确认后发生了变化，请重新打开同步窗口。', 409);
+          if (!task) throw routeError('ASTRA_TASK_NOT_FOUND', '本地任务不存在。', 404);
+          if (task.updatedAt !== parsed.input.expectedUpdatedAt) throw routeError('ASTRA_TASK_EDIT_CONFLICT', '本地任务在确认后发生了变化，请重新打开同步窗口。', 409);
         },
         invoke: () => options.service.pushTask(request.params.instanceId, parsed.input, task!),
         mutateAcceptedBusinessState: (result) => {
           const existingTask = options.tasks.getById(parsed.input.taskId);
-          if (!existingTask) throw routeError('ZEUS_TASK_NOT_FOUND', '本地任务不存在。', 404);
+          if (!existingTask) throw routeError('ASTRA_TASK_NOT_FOUND', '本地任务不存在。', 404);
           const sourceContext = parseSourceContext(existingTask.sourceContextJson);
           const updated = options.tasks.updateContent(existingTask.id, {
             expectedUpdatedAt: parsed.input.expectedUpdatedAt,
@@ -159,7 +159,7 @@ export function registerZentaoSyncRoutes(options: {
     try {
       /** 从任务仓库解析已经保存的关联。 */
       const task = options.tasks.getById(request.params.taskId);
-      if (!task) throw routeError('ZEUS_TASK_NOT_FOUND', '本地任务不存在。', 404);
+      if (!task) throw routeError('ASTRA_TASK_NOT_FOUND', '本地任务不存在。', 404);
       return await options.service.getEfforts(request.params.instanceId, task);
     } catch (error) {
       return sendZentaoError(reply, error, options.redactSensitiveText, '禅道工时读取失败。');
@@ -178,11 +178,11 @@ export function registerZentaoSyncRoutes(options: {
       });
       /** 只接受本次登记需要的明确字段。 */
       const allowed = ['taskId', 'expectedUpdatedAt', 'date', 'consumed', 'left', 'work'];
-      if (Object.keys(parsed.input).some((key) => !allowed.includes(key)) || parsed.input.taskId !== request.params.taskId) throw routeError('ZEUS_ZENTAO_EFFORT_INPUT_INVALID', '工时参数或任务编号无效。', 400);
+      if (Object.keys(parsed.input).some((key) => !allowed.includes(key)) || parsed.input.taskId !== request.params.taskId) throw routeError('ASTRA_ZENTAO_EFFORT_INPUT_INVALID', '工时参数或任务编号无效。', 400);
       validateZentaoEffort(parsed.input);
       /** 写入前重新读取任务，禁止将确认过的工时提交到新关联。 */
       let task = options.tasks.getById(parsed.input.taskId);
-      if (!task) throw routeError('ZEUS_TASK_NOT_FOUND', '本地任务不存在。', 404);
+      if (!task) throw routeError('ASTRA_TASK_NOT_FOUND', '本地任务不存在。', 404);
       /** 回执记录的远端身份只取自任务关联。 */
       const link = requireZentaoTaskLink(task, request.params.instanceId);
       /** 重放已接受的命令只返回原回执，不再次登记工时。 */
@@ -193,8 +193,8 @@ export function registerZentaoSyncRoutes(options: {
         externalOperationId: `${parsed.command.commandType}:${parsed.operationIdentity}`,
         beforeWrite: async () => {
           task = options.tasks.getById(parsed.input.taskId);
-          if (!task) throw routeError('ZEUS_TASK_NOT_FOUND', '本地任务不存在。', 404);
-          if (task.updatedAt !== parsed.input.expectedUpdatedAt) throw routeError('ZEUS_TASK_EDIT_CONFLICT', '任务在确认后发生变化，请重新打开工时窗口。', 409);
+          if (!task) throw routeError('ASTRA_TASK_NOT_FOUND', '本地任务不存在。', 404);
+          if (task.updatedAt !== parsed.input.expectedUpdatedAt) throw routeError('ASTRA_TASK_EDIT_CONFLICT', '任务在确认后发生变化，请重新打开工时窗口。', 409);
           requireZentaoTaskLink(task, request.params.instanceId);
         },
         invoke: () => options.service.recordEffort(request.params.instanceId, parsed.input, task!),
@@ -236,12 +236,12 @@ function assertSyncInput(value: ZentaoTaskSyncRequest): void {
   const allowed = ['taskId', 'expectedUpdatedAt', 'kind', 'projectId', 'executionId', 'productId', 'estStarted', 'deadline', 'remoteType', 'estimate'];
   const actual = Object.keys(value as object);
   const unexpected = actual.filter((key) => !allowed.includes(key));
-  if (unexpected.length > 0) throw routeError('ZEUS_INTEGRATION_COMMAND_INVALID', `禅道同步参数包含不支持的字段：${unexpected.join(', ')}。`, 400);
+  if (unexpected.length > 0) throw routeError('ASTRA_INTEGRATION_COMMAND_INVALID', `禅道同步参数包含不支持的字段：${unexpected.join(', ')}。`, 400);
   if (typeof value.taskId !== 'string' || typeof value.expectedUpdatedAt !== 'string' || typeof value.projectId !== 'string' || !parseRemoteKind(value.kind)) {
-    throw routeError('ZEUS_ZENTAO_SYNC_INPUT_INVALID', '禅道同步参数不完整。', 400);
+    throw routeError('ASTRA_ZENTAO_SYNC_INPUT_INVALID', '禅道同步参数不完整。', 400);
   }
   for (const id of [value.projectId, value.executionId, value.productId].filter((candidate): candidate is string => candidate !== undefined)) {
-    if (typeof id !== 'string' || !/^\d+$/u.test(id)) throw routeError('ZEUS_ZENTAO_ID_INVALID', '禅道目标编号无效。', 400);
+    if (typeof id !== 'string' || !/^\d+$/u.test(id)) throw routeError('ASTRA_ZENTAO_ID_INVALID', '禅道目标编号无效。', 400);
   }
   validateZentaoTaskSyncInput(value);
 }
@@ -263,7 +263,7 @@ function sendZentaoError(reply: FastifyReply, error: unknown, redactSensitiveTex
   const commandError = integrationCommandHttpError(error);
   if (commandError) return reply.code(commandError.statusCode).send(commandError.payload);
   const candidate = error as { code?: unknown; statusCode?: unknown; message?: unknown };
-  const code = typeof candidate?.code === 'string' ? candidate.code : 'ZEUS_ZENTAO_OPERATION_FAILED';
+  const code = typeof candidate?.code === 'string' ? candidate.code : 'ASTRA_ZENTAO_OPERATION_FAILED';
   const statusCode = typeof candidate?.statusCode === 'number' && candidate.statusCode >= 400 && candidate.statusCode <= 599 ? candidate.statusCode : 500;
   const message = typeof candidate?.message === 'string' && candidate.message.trim() ? redactSensitiveText(candidate.message).text.slice(0, 2_048) : fallback;
   return reply.code(statusCode).send({ error: code, message });

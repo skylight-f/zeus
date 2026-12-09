@@ -58,7 +58,7 @@ function buildElectronBuilderSigningArgs(env, variant) {
   if (!hasDeveloperIdSigningConfiguration(env)) {
     const signingArgs = ['--config.mac.identity=-', '--config.mac.notarize=false'];
     // 正式 ad-hoc 需要跨版本稳定 DR；测试包保持独立 cdhash 身份，避免污染测试 TCC。
-    if (variant === 'release') signingArgs.push('--config.mac.requirements=assets/zeus-adhoc.requirement');
+    if (variant === 'release') signingArgs.push('--config.mac.requirements=assets/astra-adhoc.requirement');
     return signingArgs;
   }
 
@@ -72,7 +72,7 @@ async function readElectronVersion() {
   /** 发布需要确定的稳定版本，不把宽泛范围交给在线解析。 */
   const version = manifest.devDependencies?.electron;
   if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/u.test(version)) {
-    throw new Error('Zeus package:mac 要求根 package.json 的 Electron 使用精确稳定版本。');
+    throw new Error('Astra package:mac 要求根 package.json 的 Electron 使用精确稳定版本。');
   }
   return version;
 }
@@ -136,8 +136,8 @@ export function findRunningPackagedAppProcesses(psOutput, appPath) {
 
 export function formatRunningPackagedAppError(appPath, runningProcesses) {
   return [
-    `Zeus package:mac 检测到正在运行的打包 App：${appPath}`,
-    '请先退出当前 Zeus，再重新执行 pnpm package:mac；否则 Electron 可能用旧 asar 索引读取新 app.asar，窗口会显示源码片段并失去拖拽样式。',
+    `Astra package:mac 检测到正在运行的打包 App：${appPath}`,
+    '请先退出当前 Astra，再重新执行 pnpm package:mac；否则 Electron 可能用旧 asar 索引读取新 app.asar，窗口会显示源码片段并失去拖拽样式。',
     '运行中进程：',
     ...runningProcesses.map((line) => `- ${line}`),
   ].join('\n');
@@ -181,20 +181,20 @@ async function prepareElectronDist(version, arch) {
 /** 按显式身份打包，默认仅生成独立测试应用。 */
 export async function packageMac({ dmg = false } = {}) {
   if (process.platform !== 'darwin') {
-    throw new Error('Zeus package:mac 只能在 macOS 上执行。');
+    throw new Error('Astra package:mac 只能在 macOS 上执行。');
   }
   const arch = process.arch === 'x64' ? 'x64' : 'arm64';
   /** 未指定身份时始终使用测试包。 */
-  const variant = process.env.ZEUS_PACKAGE_VARIANT?.trim() || 'test';
+  const variant = process.env.ASTRA_PACKAGE_VARIANT?.trim() || 'test';
   if (variant !== 'test' && variant !== 'release') {
-    throw new Error(`Zeus package:mac 不支持打包身份：${variant}。`);
+    throw new Error(`Astra package:mac 不支持打包身份：${variant}。`);
   }
-  if (variant === 'release' && process.env.ZEUS_RELEASE_BUILD !== '1') {
-    throw new Error('生产身份 Zeus.app 只能由正式发布链路生成；日常开发与验收请使用 pnpm package:mac 生成 Zeus Test.app。');
+  if (variant === 'release' && process.env.ASTRA_RELEASE_BUILD !== '1') {
+    throw new Error('生产身份 Astra.app 只能由正式发布链路生成；日常开发与验收请使用 pnpm package:mac 生成 Zeus Test.app。');
   }
   /** 测试配置只覆盖应用身份，其余打包规则继承正式配置。 */
   const builderConfig = variant === 'test' ? 'electron-builder.test.yml' : 'electron-builder.yml';
-  const configuredOutputRoot = process.env.ZEUS_PACKAGE_OUTPUT_DIR?.trim();
+  const configuredOutputRoot = process.env.ASTRA_PACKAGE_OUTPUT_DIR?.trim();
   /** 默认分开保存测试与正式产物，仍支持显式输出目录。 */
   const outputRoot = configuredOutputRoot ? resolve(rootDir, configuredOutputRoot) : variant === 'test' ? join(rootDir, 'dist', 'test') : join(rootDir, 'dist');
   const version = await readElectronVersion();
@@ -202,14 +202,14 @@ export async function packageMac({ dmg = false } = {}) {
   const appPath = packagedAppPathForArch(arch, variant, outputRoot);
   await assertPackagedAppIsNotRunning(appPath);
   // 打包必须从当前源码构建全部工作区依赖，不能依赖本机残留的包级 dist 目录。
-  const packageEnvironment = { ...process.env, ZEUS_PACKAGE_VARIANT: variant, ZEUS_RELEASE_BUILD: variant === 'release' ? '1' : '0' };
+  const packageEnvironment = { ...process.env, ASTRA_PACKAGE_VARIANT: variant, ASTRA_RELEASE_BUILD: variant === 'release' ? '1' : '0' };
   await run('pnpm', ['build'], { cwd: rootDir, env: packageEnvironment });
   const packageEnv = buildMacNativeDependencyEnv(omitEmptyAppleReleaseEnvironment(packageEnvironment));
   const signingArgs = buildElectronBuilderSigningArgs(packageEnv, variant);
   const electronDistArgs = electronDist ? [`--config.electronDist=${electronDist}`] : [];
   const outputArgs = configuredOutputRoot ? [`--config.directories.output=${outputRoot}`] : [];
   const identity = distributionPackageIdentity(variant);
-  const artifactPrefix = variant === 'test' ? 'Zeus-Test' : distributionArtifactPrefix;
+  const artifactPrefix = variant === 'test' ? 'Astra-Test' : distributionArtifactPrefix;
   const appVersion = assertDistributionVersions();
   const brandingArgs = [
     // 只在打包产物写入发行版本，不改写受版本控制的上游包清单。
@@ -222,7 +222,7 @@ export async function packageMac({ dmg = false } = {}) {
   ];
   await run(
     'pnpm',
-    ['--filter', '@zeus/desktop', 'exec', 'electron-builder', '--mac', ...(dmg ? ['dmg'] : ['--dir']), '--config', builderConfig, `--config.electronVersion=${version}`, ...brandingArgs, ...electronDistArgs, ...outputArgs, ...signingArgs],
+    ['--filter', '@astra/desktop', 'exec', 'electron-builder', '--mac', ...(dmg ? ['dmg'] : ['--dir']), '--config', builderConfig, `--config.electronVersion=${version}`, ...brandingArgs, ...electronDistArgs, ...outputArgs, ...signingArgs],
     {
       cwd: rootDir,
       env: packageEnv,
@@ -240,10 +240,10 @@ export async function packageMac({ dmg = false } = {}) {
     expectedAppVersion: appVersion,
     installerPaths: dmg ? [join(outputRoot, `${artifactPrefix}-${appVersion}-${arch}.dmg`)] : [],
   });
-  console.log(`Zeus 定位文件已归档：${symbols}`);
+  console.log(`Astra 定位文件已归档：${symbols}`);
   /** 只在打包和校验成功后回收同一身份、架构的旧安装包，失败时保留原有产物。 */
   const obsolete = await cleanPackageArtifacts(outputRoot, { apply: true, variant, arch });
-  console.log(`Zeus 打包完成，已清理 ${obsolete.length} 个旧安装包配套文件，保留对应身份与架构的最新版本。`);
+  console.log(`Astra 打包完成，已清理 ${obsolete.length} 个旧安装包配套文件，保留对应身份与架构的最新版本。`);
 }
 
 const invokedScriptPath = process.argv[1];

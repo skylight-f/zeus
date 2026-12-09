@@ -29,7 +29,7 @@ export default async function stageCorrespondingSource() {
       files.push(name);
   }
   /** NUL-separated names avoid shell expansion and preserve spaces on both platforms. */
-  execFileSync('tar', ['-czf', join(destination, 'zeus-source.tar.gz'), '--null', '-T', '-'], {
+  execFileSync('tar', ['-czf', join(destination, 'astra-source.tar.gz'), '--null', '-T', '-'], {
     cwd: root,
     input: Buffer.from(files.sort().join('\0') + '\0'),
     maxBuffer: 4 * 1024 * 1024,

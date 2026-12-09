@@ -88,7 +88,7 @@ export function installFilePathActions(document: Document): () => void {
     const items = [{ Icon: Copy, label: zh ? '复制文件名' : 'Copy file name', text: fileName(file) }];
     if (path) items.push({ Icon: LinkSimple, label: absolute ? (zh ? '复制路径' : 'Copy path') : zh ? '复制相对路径' : 'Copy relative path', text: path });
     menu = document.createElement('div');
-    menu.className = 'zeus-file-copy-layer';
+    menu.className = 'astra-file-copy-layer';
     menu.setAttribute('popover', 'manual');
     menu.style.cssText = 'margin:0;padding:0;border:0;width:0;height:0;overflow:visible';
     (file.closest(':popover-open, [role="dialog"], .macos-ai-app') ?? document.body).append(menu);
@@ -96,7 +96,7 @@ export function installFilePathActions(document: Document): () => void {
     menuRoot = createRoot(menu);
     menuRoot.render(
       createElement(MenuSurface, {
-        className: 'zeus-context-menu',
+        className: 'astra-context-menu',
         'aria-label': zh ? '文件操作' : 'File actions',
         style: { left: event.clientX, top: event.clientY },
         onClose: () => close(),

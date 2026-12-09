@@ -1,10 +1,10 @@
 import { MotionPresence } from '../ui/MotionPresence.js';
 import { useEffect, useRef, useState } from 'react';
-import type { TaskManagementStatusConfig, TaskManagementStatusDefinition } from '@zeus/shared';
-import { newTaskManagementStatusLabels, normalizeTaskManagementStatusConfig } from '@zeus/shared';
+import type { TaskManagementStatusConfig, TaskManagementStatusDefinition } from '@astra/shared';
+import { newTaskManagementStatusLabels, normalizeTaskManagementStatusConfig } from '@astra/shared';
 import { Button } from '../ui/Button.js';
 import { ModalPortal } from '../ui/ModalPortal.js';
-import { ZeusSelect } from '../ZeusSelect.js';
+import { AstraSelect } from '../AstraSelect.js';
 
 interface PendingStatusDeletion {
   statusId: string;
@@ -253,7 +253,7 @@ export function TaskManagementStatusEditor(props: TaskManagementStatusEditorProp
       <MotionPresence>
         {pendingDeletion && deletingStatus ? (
           <ModalPortal rootClassName="task-status-delete-portal" backdropClassName="task-create-modal-backdrop" onDismiss={() => setPendingDeletion(null)} role="dialog" aria-labelledby="task-status-delete-title">
-            <section className="task-status-delete-dialog zeus-solid-form-surface" data-modal-surface="dialog">
+            <section className="task-status-delete-dialog astra-solid-form-surface" data-modal-surface="dialog">
               <header>
                 <strong id="task-status-delete-title">{zh ? `删除“${props.labelForStatus(deletingStatus)}”` : `Delete “${props.labelForStatus(deletingStatus)}”`}</strong>
                 <p>
@@ -266,7 +266,7 @@ export function TaskManagementStatusEditor(props: TaskManagementStatusEditorProp
                       : 'This status triggers specific task actions. Choose a replacement status to handle those actions after deletion.'}
                 </p>
               </header>
-              <ZeusSelect
+              <AstraSelect
                 size="regular"
                 ariaLabel={zh ? '选择替代状态' : 'Choose replacement status'}
                 value={pendingDeletion.replacementStatusId}

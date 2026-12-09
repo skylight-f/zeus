@@ -1,5 +1,5 @@
 {
-  "name": "@zeus/local-server",
+  "name": "@astra/local-server",
   "version": "0.1.0",
   "type": "module",
   "main": "dist/index.js",
@@ -165,9 +165,9 @@
       "types": "./dist/releaseCore.d.ts",
       "import": "./dist/releaseCore.js"
     },
-    "./zeus-data-layout": {
-      "types": "./dist/zeusDataLayout.d.ts",
-      "import": "./dist/zeusDataLayout.js"
+    "./astra-data-layout": {
+      "types": "./dist/astraDataLayout.d.ts",
+      "import": "./dist/astraDataLayout.js"
     }
   },
   "scripts": {
@@ -178,10 +178,10 @@
     "@langchain/core": "^1.4.0",
     "@langchain/langgraph": "^1.7.3",
     "@modelcontextprotocol/client": "^2.2.0",
-    "@zeus/ai-runtime": "workspace:*",
-    "@zeus/git-core": "workspace:*",
-    "@zeus/shared": "workspace:*",
-    "@zeus/storage": "workspace:*",
+    "@astra/ai-runtime": "workspace:*",
+    "@astra/git-core": "workspace:*",
+    "@astra/shared": "workspace:*",
+    "@astra/storage": "workspace:*",
     "fastify": "^5.12.5",
     "miniprogram-automator": "0.12.1"
   }

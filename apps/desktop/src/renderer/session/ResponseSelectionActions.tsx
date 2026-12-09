@@ -3,7 +3,7 @@ import { MotionPresence, PopoverSurface } from '../ui/MotionPresence.js';
 import { ChatTeardropDotsIcon as ChatTeardropDots } from '@phosphor-icons/react/dist/csr/ChatTeardropDots';
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { ConversationResponseAnnotation, ConversationResponseTextAnchor } from '@zeus/shared';
+import type { ConversationResponseAnnotation, ConversationResponseTextAnchor } from '@astra/shared';
 import type { SessionUiLanguage } from './ThreadItemView.js';
 import { SelectionCommentEditor, selectionCommentEditorPoint, type SelectionOverlayBounds } from './SelectionCommentEditor.js';
 import { Button } from '../ui/Button.js';

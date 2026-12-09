@@ -2,7 +2,7 @@ import { spawn, execFile as execFileCallback, type ChildProcessWithoutNullStream
 import { createHash, randomUUID } from 'node:crypto';
 import { appendFile, copyFile, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { get, type IncomingMessage } from 'node:http';
-import { publishFile } from '@zeus/storage/platform-security';
+import { publishFile } from '@astra/storage/platform-security';
 import { basename, dirname, join } from 'node:path';
 import { release } from 'node:os';
 import { createInterface } from 'node:readline';
@@ -23,11 +23,11 @@ import {
   type FaultReportPacket,
   type FaultReportScene,
   type NetworkProxySettings,
-} from '@zeus/shared';
-import { inspectWindowsRuntimeIdentity, stopWindowsRuntimeIdentity } from '@zeus/ai-runtime';
+} from '@astra/shared';
+import { inspectWindowsRuntimeIdentity, stopWindowsRuntimeIdentity } from '@astra/ai-runtime';
 import { prepareFaultSubmission, saveFaultReport, uploadSavedFaultReport, writeFrozenFaultPacket } from './faultReporting.js';
 import { createExecutionHostControlClient, inspectExecutionHostKernelLease, readExecutionHostRendezvous } from './executionHostProtocol.js';
-import { sameZeusDataRootHostIdentity } from './dataRootIdentity.js';
+import { sameAstraDataRootHostIdentity } from './dataRootIdentity.js';
 import type { FaultMonitorBootstrap, FaultMonitorPulse, FaultWatchdogMessage } from './faultMonitor.js';
 
 /** 原生采样最多运行四秒；工具自身失效也不能无限占住恢复过程。 */
@@ -85,7 +85,7 @@ async function probeCoreHealth(baseUrl: string, apiToken: string): Promise<void>
     body += chunk;
     if (body.length > 64 * 1024) throw new Error('Core health response is too large');
   }
-  if ((JSON.parse(body) as { app?: string } | null)?.app !== 'Zeus') throw new Error('Invalid Core health response');
+  if ((JSON.parse(body) as { app?: string } | null)?.app !== 'Astra') throw new Error('Invalid Core health response');
 }
 
 /** 只读当前数据根的持久代理规则，Core 停止时仍可解析上报出口。 */
@@ -214,9 +214,9 @@ async function runWatchdog(bootstrap: FaultMonitorBootstrap): Promise<void> {
     const packet = normalizeFaultReportPacket({
       reportId: bootstrap.runId,
       occurredAt: bootstrap.startedAt,
-      title: 'Zeus 上次退出状态未确认',
+      title: 'Astra 上次退出状态未确认',
       summary: '上次运行未留下正常退出回执，以下为最后持久保存的状态。',
-      code: 'ZEUS_UNCLEAN_EXIT',
+      code: 'ASTRA_UNCLEAN_EXIT',
       operation: 'desktop.lifecycle',
       stack: '',
       context: pulse.windows[0]?.context ?? {},
@@ -438,7 +438,7 @@ async function runWatchdog(bootstrap: FaultMonitorBootstrap): Promise<void> {
       !verified ||
       verified.instanceId !== current.instanceId ||
       verified.pid !== current.pid ||
-      !sameZeusDataRootHostIdentity(verified.dataRootIdentity, current.dataRootIdentity) ||
+      !sameAstraDataRootHostIdentity(verified.dataRootIdentity, current.dataRootIdentity) ||
       inspectExecutionHostKernelLease(bootstrap.dataRoot, current.dataRootIdentity) !== 'held'
     )
       throw new Error('执行宿主身份无法核对，未执行强制结束。');
@@ -456,7 +456,7 @@ async function runWatchdog(bootstrap: FaultMonitorBootstrap): Promise<void> {
   async function restart(): Promise<void> {
     if (!parentGone && process.connected && alive(bootstrap.mainPid)) process.kill(bootstrap.mainPid, 'SIGKILL');
     for (let attempt = 0; attempt < 30 && !parentGone && alive(bootstrap.mainPid); attempt++) await delay(100);
-    if (!parentGone && alive(bootstrap.mainPid)) throw new Error('旧 Zeus 主进程仍未退出，未启动第二实例。');
+    if (!parentGone && alive(bootstrap.mainPid)) throw new Error('旧 Astra 主进程仍未退出，未启动第二实例。');
     await deadline(stopCore(), 10_000);
     if (saved) {
       await deadline(writePrivateJson(join(directory, `${saved.reportId}.recovery.json`), { recoveredAt: new Date().toISOString() }), 2_000).catch(() => log('恢复回执无法写入，本机故障报告仍保留。'));
@@ -464,7 +464,7 @@ async function runWatchdog(bootstrap: FaultMonitorBootstrap): Promise<void> {
     }
     const environment = { ...process.env };
     delete environment.ELECTRON_RUN_AS_NODE;
-    delete environment.ZEUS_FAULT_WATCHDOG;
+    delete environment.ASTRA_FAULT_WATCHDOG;
     const next = spawn(bootstrap.executable, bootstrap.args, { env: environment, detached: true, stdio: 'ignore', windowsHide: true });
     await new Promise<void>((resolveSpawn, rejectSpawn) => {
       next.once('spawn', resolveSpawn);
@@ -485,7 +485,7 @@ async function runWatchdog(bootstrap: FaultMonitorBootstrap): Promise<void> {
     recovering = true;
     upload?.abort();
     const zh = pulse.language !== 'en-US';
-    show('fault-restarting', zh ? '正在重新启动 Zeus' : 'Restarting Zeus', zh ? '故障现场已保留在本机，正在重新启动。' : 'Evidence remains on this device. Restarting now.');
+    show('fault-restarting', zh ? '正在重新启动 Astra' : 'Restarting Astra', zh ? '故障现场已保留在本机，正在重新启动。' : 'Evidence remains on this device. Restarting now.');
     if (saved && reproduction) await deadline(prepareFaultSubmission(saved.reportId, directory, reproduction), 2_000).catch(() => log('复现文字未能另存，原始故障现场仍保留；继续用户请求的重启。'));
     if (cleanExit) return;
     try {
@@ -495,7 +495,7 @@ async function runWatchdog(bootstrap: FaultMonitorBootstrap): Promise<void> {
       log(error instanceof Error ? error.message : '故障恢复失败。');
       show(
         'fault-saved',
-        zh ? 'Zeus 尚未完成重启' : 'Zeus could not restart',
+        zh ? 'Astra 尚未完成重启' : 'Astra could not restart',
         zh ? '故障现场已保存在本机。无法确认旧进程已退出，请重试恢复。' : 'Evidence was saved on this device. The previous process could not be confirmed stopped. Retry recovery.',
       );
     }
@@ -507,7 +507,7 @@ async function runWatchdog(bootstrap: FaultMonitorBootstrap): Promise<void> {
     show(
       'fault-capture-failed',
       zh ? '故障现场未完整保存' : 'Evidence could not be fully saved',
-      zh ? '本机诊断保存失败。可以重试保存现场，或仅重启 Zeus。' : 'Saving diagnostics on this device failed. Retry saving the evidence or restart Zeus.',
+      zh ? '本机诊断保存失败。可以重试保存现场，或仅重启 Astra。' : 'Saving diagnostics on this device failed. Retry saving the evidence or restart Astra.',
     );
   }
 
@@ -541,7 +541,7 @@ async function runWatchdog(bootstrap: FaultMonitorBootstrap): Promise<void> {
     const zh = pulse.language !== 'en-US';
     show(
       'fault-saved',
-      zh ? 'Zeus 故障现场已保存' : 'Zeus evidence was saved',
+      zh ? 'Astra 故障现场已保存' : 'Astra evidence was saved',
       zh
         ? '上报包含诊断与进程转储，可能含业务数据，仅提交到私有诊断存储。单独选择重启会中断当前工作，未保存的内容可能丢失。'
         : 'Reporting sends diagnostics and process dumps, which may contain business data, to private diagnostic storage. Choosing Restart separately interrupts work and may lose unsaved changes.',
@@ -585,7 +585,7 @@ async function runWatchdog(bootstrap: FaultMonitorBootstrap): Promise<void> {
           /** 每次重试都重新读取已保存规则，沿用系统、手动代理和直连的正式语义。 */
           const networkProxy = await readSavedNetworkProxy(bootstrap.databasePath);
           // 守护启动与采集无需加载 Core 入口；只有用户点上报时才启用网络运行时。
-          const { initializeNetworkProxyRuntime } = await import('@zeus/local-server');
+          const { initializeNetworkProxyRuntime } = await import('@astra/local-server');
           cancellation.signal.throwIfAborted();
           await initializeNetworkProxyRuntime(networkProxy, { inheritToChildren: false });
           cancellation.signal.throwIfAborted();
@@ -660,9 +660,9 @@ async function runWatchdog(bootstrap: FaultMonitorBootstrap): Promise<void> {
       const input = {
         reportId,
         occurredAt: detectedAt,
-        title: 'Zeus 运行故障',
+        title: 'Astra 运行故障',
         summary: reason,
-        code: `ZEUS_${reason.toUpperCase()}`,
+        code: `ASTRA_${reason.toUpperCase()}`,
         operation: 'desktop.lifecycle',
         stack: redactFaultReportText(detail),
         context: faultReportContext({ ...window?.context, ...(window ? { windowId: String(window.id) } : {}), ...(request?.context.traceId ? { traceId: request.context.traceId } : {}) }),
@@ -676,7 +676,7 @@ async function runWatchdog(bootstrap: FaultMonitorBootstrap): Promise<void> {
       };
       show(
         'fault-capturing',
-        zh ? '正在保存 Zeus 故障现场' : 'Saving Zeus evidence',
+        zh ? '正在保存 Astra 故障现场' : 'Saving Astra evidence',
         zh ? '正在限时采集进程状态与线程栈，完成后可以上报故障。' : 'Collecting process state and thread stacks with a time limit. Fault reporting will be available when saving finishes.',
       );
       await deadline(
@@ -837,11 +837,11 @@ async function runWatchdog(bootstrap: FaultMonitorBootstrap): Promise<void> {
 }
 
 /** 只有 Main 启动的私有 IPC 子进程可以进入守护循环。 */
-if (process.env.ZEUS_FAULT_WATCHDOG === '1' && process.send) {
+if (process.env.ASTRA_FAULT_WATCHDOG === '1' && process.send) {
   process.once('message', (message: FaultWatchdogMessage) => {
     if (message.kind !== 'bootstrap' || message.value.mainPid <= 1 || (process.ppid > 1 && message.value.mainPid !== process.ppid) || !message.value.reports.directory) process.exit(1);
     void runWatchdog(message.value).catch((error: unknown) => {
-      console.error('Zeus fault watchdog failed', redactFaultReportText(error instanceof Error ? error.message : String(error), 2000));
+      console.error('Astra fault watchdog failed', redactFaultReportText(error instanceof Error ? error.message : String(error), 2000));
       process.exit(1);
     });
   });

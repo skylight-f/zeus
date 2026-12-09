@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { IdempotencyRequestRepository, type ZeusDatabasePort } from '@zeus/storage';
+import { IdempotencyRequestRepository, type AstraDatabasePort } from '@astra/storage';
 
 export interface AutomationMutationResult {
   statusCode: number;
@@ -10,14 +10,14 @@ export interface AutomationMutationResult {
 export class AutomationMutationApplication {
   private readonly requests: IdempotencyRequestRepository;
 
-  constructor(private readonly db: ZeusDatabasePort) {
+  constructor(private readonly db: AstraDatabasePort) {
     this.requests = new IdempotencyRequestRepository(db);
   }
 
   /** 使用原始幂等键回放写入回执，键可以包含点分命令类型。 */
   execute(input: { method: string; url: string; body: unknown; key: unknown }, mutate: () => AutomationMutationResult): AutomationMutationResult {
     if (typeof input.key !== 'string' || !/^[a-zA-Z0-9:_.-]{8,160}$/u.test(input.key)) {
-      throw new Error('ZEUS_AUTOMATION_OPERATION_ID_REQUIRED: 自动化写操作需要有效的幂等标识。');
+      throw new Error('ASTRA_AUTOMATION_OPERATION_ID_REQUIRED: 自动化写操作需要有效的幂等标识。');
     }
     const key = input.key;
     const scope = `automation-http:${input.method}:${input.url.split('?')[0]}`;
@@ -27,9 +27,9 @@ export class AutomationMutationApplication {
     return this.db.commitCriticalFactSync(() => {
       const previous = this.requests.get(scope, key);
       if (previous) {
-        if (previous.requestHash !== requestHash) throw new Error('ZEUS_AUTOMATION_OPERATION_CONFLICT: 同一操作标识不能用于不同参数。');
+        if (previous.requestHash !== requestHash) throw new Error('ASTRA_AUTOMATION_OPERATION_CONFLICT: 同一操作标识不能用于不同参数。');
         if (previous.status !== 'completed' || previous.httpStatus === null || previous.responseJson === null) {
-          throw new Error('ZEUS_AUTOMATION_OPERATION_OUTCOME_UNKNOWN: 操作结果需要恢复，不能直接重试。');
+          throw new Error('ASTRA_AUTOMATION_OPERATION_OUTCOME_UNKNOWN: 操作结果需要恢复，不能直接重试。');
         }
         return { statusCode: previous.httpStatus, body: JSON.parse(previous.responseJson) as unknown };
       }

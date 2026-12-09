@@ -15,7 +15,7 @@ const usage = `用法：
   pnpm data-root:adopt-offline -- --data-root /absolute/path/to/root --profile production --distribution-label dev.hypha.zeus --confirm-token <plan 输出的 confirmationToken>
 
 Test 必须逐字使用 --profile test --distribution-label dev.hypha.zeus.test。
-脚本没有默认数据根；未提供全部参数时不会查找或读取任何 Zeus 数据目录。
+脚本没有默认数据根；未提供全部参数时不会查找或读取任何 Astra 数据目录。
 `;
 
 if (process.argv.length === 2) {
@@ -26,24 +26,24 @@ if (process.argv.length === 2) {
 } else {
   try {
     const parsed = parseArguments(process.argv.slice(2));
-    const { adoptZeusDataRootOffline, planZeusDataRootOfflineAdoption, zeusDataRootHostIdentity } = await import('../apps/desktop/src/main/dataRootIdentity.js');
+    const { adoptAstraDataRootOffline, planAstraDataRootOfflineAdoption, astraDataRootHostIdentity } = await import('../apps/desktop/src/main/dataRootIdentity.js');
     const request = {
       rootPath: parsed.dataRoot,
       profile: parsed.profile,
       distributionLabel: parsed.distributionLabel,
     } as const;
     if (parsed.mode === 'plan') {
-      const plan = planZeusDataRootOfflineAdoption(request);
+      const plan = planAstraDataRootOfflineAdoption(request);
       process.stdout.write(`${JSON.stringify({ status: 'confirmation-required', plan }, null, 2)}\n`);
     } else {
-      const marker = adoptZeusDataRootOffline({ ...request, confirmationToken: parsed.confirmationToken! });
+      const marker = adoptAstraDataRootOffline({ ...request, confirmationToken: parsed.confirmationToken! });
       process.stdout.write(
         `${JSON.stringify(
           {
             status: 'adopted',
-            markerPath: `${marker.canonicalRoot}/.zeus-root-identity.json`,
+            markerPath: `${marker.canonicalRoot}/.astra-root-identity.json`,
             markerMode: '0600',
-            dataRootIdentity: zeusDataRootHostIdentity(marker),
+            dataRootIdentity: astraDataRootHostIdentity(marker),
           },
           null,
           2,
@@ -53,7 +53,7 @@ if (process.argv.length === 2) {
   } catch (error) {
     const detail = {
       status: 'rejected',
-      code: error instanceof Error && 'code' in error ? String(error.code) : 'ZEUS_DATA_ROOT_OFFLINE_ADOPTION_FAILED',
+      code: error instanceof Error && 'code' in error ? String(error.code) : 'ASTRA_DATA_ROOT_OFFLINE_ADOPTION_FAILED',
       message: error instanceof Error ? error.message : String(error),
       failClosed: true,
     };
@@ -79,14 +79,14 @@ function parseArguments(argumentsList: readonly string[]): ParsedArguments {
   const profile = requireArgument(values.profile, '--profile');
   const distributionLabel = requireArgument(values['distribution-label'], '--distribution-label');
   if (profile !== 'production' && profile !== 'test') {
-    throw cliError('ZEUS_DATA_ROOT_OFFLINE_PROFILE_INVALID', '--profile 只能逐字使用 production 或 test。');
+    throw cliError('ASTRA_DATA_ROOT_OFFLINE_PROFILE_INVALID', '--profile 只能逐字使用 production 或 test。');
   }
   const confirmationToken = values['confirm-token'];
   if (Boolean(values.plan) === Boolean(confirmationToken)) {
-    throw cliError('ZEUS_DATA_ROOT_OFFLINE_CONFIRMATION_MODE_INVALID', '必须且只能选择 --plan 或 --confirm-token。');
+    throw cliError('ASTRA_DATA_ROOT_OFFLINE_CONFIRMATION_MODE_INVALID', '必须且只能选择 --plan 或 --confirm-token。');
   }
   if (confirmationToken && !/^[0-9a-f]{64}$/u.test(confirmationToken)) {
-    throw cliError('ZEUS_DATA_ROOT_OFFLINE_CONFIRMATION_INVALID', '--confirm-token 必须是 plan 输出的 64 位小写 SHA-256。');
+    throw cliError('ASTRA_DATA_ROOT_OFFLINE_CONFIRMATION_INVALID', '--confirm-token 必须是 plan 输出的 64 位小写 SHA-256。');
   }
   return {
     mode: values.plan ? 'plan' : 'apply',
@@ -99,7 +99,7 @@ function parseArguments(argumentsList: readonly string[]): ParsedArguments {
 
 function requireArgument(input: string | undefined, name: string): string {
   const value = input?.trim();
-  if (!value) throw cliError('ZEUS_DATA_ROOT_OFFLINE_ARGUMENT_MISSING', `缺少必填参数：${name}`);
+  if (!value) throw cliError('ASTRA_DATA_ROOT_OFFLINE_ARGUMENT_MISSING', `缺少必填参数：${name}`);
   return value;
 }
 

@@ -16,7 +16,7 @@ body {
 }
 
 /* 预览沿用会话留白和正文列宽，所有调整只在本页生效。 */
-.macos-ai-app.zeus-shell.qa-error-layout {
+.macos-ai-app.astra-shell.qa-error-layout {
   display: block;
   box-sizing: border-box;
   min-height: 100vh;
@@ -57,7 +57,7 @@ body {
 }
 
 .qa-error-layout-heading [aria-pressed='true'] {
-  background: var(--zeus-interaction-hover);
+  background: var(--astra-interaction-hover);
   border-color: var(--session-text-muted);
 }
 

@@ -1,4 +1,4 @@
-import type { BrowserTranslationSegment, FreeBrowserTranslationService } from '@zeus/shared';
+import type { BrowserTranslationSegment, FreeBrowserTranslationService } from '@astra/shared';
 import { setTimeout as delay } from 'node:timers/promises';
 
 /** Google 公共接口的初始请求间隔，单位毫秒；这是本地保护值，不代表供应商配额。 */

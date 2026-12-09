@@ -1,5 +1,5 @@
 /* 标题沿用原左缘与高度，仅将通知入口推到同一行的右端。 */
-.macos-ai-app.zeus-shell .project-sidebar-brand-row {
+.macos-ai-app.astra-shell .project-sidebar-brand-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -7,11 +7,11 @@
   min-width: 0;
   margin-block-end: 4px;
 }
-.macos-ai-app.zeus-shell .project-sidebar-brand-row .project-sidebar-brand {
+.macos-ai-app.astra-shell .project-sidebar-brand-row .project-sidebar-brand {
   margin-block-end: 0;
 }
 /* 紧凑入口保留可点击面积，数字不挤压品牌文案。 */
-.macos-ai-app.zeus-shell .automation-notification-trigger {
+.macos-ai-app.astra-shell .automation-notification-trigger {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -22,24 +22,24 @@
   padding: 0;
   border: 0;
   border-radius: 6px;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   background: transparent;
   cursor: pointer;
   -webkit-app-region: no-drag;
 }
-.macos-ai-app.zeus-shell .automation-notification-trigger:hover,
-.macos-ai-app.zeus-shell .automation-notification-trigger[aria-expanded='true'] {
-  background: var(--zeus-hover-background, rgb(127 127 127 / 10%));
-  color: var(--zeus-product-text);
+.macos-ai-app.astra-shell .automation-notification-trigger:hover,
+.macos-ai-app.astra-shell .automation-notification-trigger[aria-expanded='true'] {
+  background: var(--astra-hover-background, rgb(127 127 127 / 10%));
+  color: var(--astra-product-text);
 }
 .automation-notification-trigger:focus-visible,
 .automation-notification-open:focus-visible,
 .automation-notification-read:focus-visible {
-  outline: 2px solid var(--zeus-brand-primary);
+  outline: 2px solid var(--astra-brand-primary);
   outline-offset: 2px;
 }
 /* 高对比角标不依赖颜色单独表达未读状态。 */
-.macos-ai-app.zeus-shell .automation-notification-badge {
+.macos-ai-app.astra-shell .automation-notification-badge {
   position: absolute;
   inset-block-start: -2px;
   inset-inline-end: -3px;
@@ -48,7 +48,7 @@
   block-size: 16px;
   padding-inline: 4px;
   border-radius: 10px;
-  background: var(--zeus-brand-primary);
+  background: var(--astra-brand-primary);
   /* 深浅主题共用紫底白字，不跟随铃铛的灰色文字。 */
   color: white;
   font-size: 10px;
@@ -67,10 +67,10 @@
   width: min(380px, calc(100vw - 16px));
   max-height: min(520px, calc(100dvh - 16px));
   box-sizing: border-box;
-  border: 1px solid var(--zeus-card-border);
+  border: 1px solid var(--astra-card-border);
   border-radius: 10px;
-  background: var(--zeus-popover-bg);
-  color: var(--zeus-product-text);
+  background: var(--astra-popover-bg);
+  color: var(--astra-product-text);
   box-shadow: 0 12px 36px rgb(0 0 0 / 18%);
   overflow: hidden;
   font-size: 13px;
@@ -94,7 +94,7 @@
   flex-wrap: wrap;
   flex: 0 0 auto;
   padding: 8px 12px;
-  border-bottom: 1px solid var(--zeus-product-line-soft);
+  border-bottom: 1px solid var(--astra-product-line-soft);
 }
 /* 已读操作固定在标题右端，不随通知列表滚出视口。 */
 .automation-notification-header-actions {
@@ -106,7 +106,7 @@
 }
 .automation-notification-header-actions > span,
 .automation-notification-time {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 12px;
 }
 .automation-notification-list {
@@ -121,7 +121,7 @@
 }
 .automation-notification-item {
   padding: 8px 12px;
-  border-bottom: 1px solid var(--zeus-product-line-soft);
+  border-bottom: 1px solid var(--astra-product-line-soft);
   overflow-wrap: anywhere;
 }
 .automation-notification-item:last-child {
@@ -145,7 +145,7 @@
   cursor: pointer;
 }
 .automation-notification-open:hover > strong {
-  color: var(--zeus-brand-primary);
+  color: var(--astra-brand-primary);
 }
 .automation-notification-open:disabled {
   opacity: 0.65;
@@ -170,7 +170,7 @@
   white-space: pre-wrap;
 }
 /* 恢复动作置于异常下方，窄窗中不挤占标题和时间。 */
-.macos-ai-app .automation-notification-resume.zeus-button[data-button-size='compact'] {
+.macos-ai-app .automation-notification-resume.astra-button[data-button-size='compact'] {
   margin-block-start: 6px;
   white-space: normal;
 }
@@ -194,7 +194,7 @@
   gap: 6px;
 }
 /* 单条已读不额外占一行；布局始终预留点击区域，显隐时不会挤动标题。 */
-.macos-ai-app.zeus-shell .automation-notification-read.zeus-button[data-button-size='compact'] {
+.macos-ai-app.astra-shell .automation-notification-read.astra-button[data-button-size='compact'] {
   flex: 0 0 24px;
   inline-size: 24px;
   min-inline-size: 24px;
@@ -203,34 +203,34 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   opacity: 0;
 }
-.macos-ai-app.zeus-shell .automation-notification-item:hover .automation-notification-read.zeus-button,
-.macos-ai-app.zeus-shell .automation-notification-item:focus-within .automation-notification-read.zeus-button,
-.macos-ai-app.zeus-shell .automation-notification-read.zeus-button[data-loading='true'] {
+.macos-ai-app.astra-shell .automation-notification-item:hover .automation-notification-read.astra-button,
+.macos-ai-app.astra-shell .automation-notification-item:focus-within .automation-notification-read.astra-button,
+.macos-ai-app.astra-shell .automation-notification-read.astra-button[data-loading='true'] {
   opacity: 1;
 }
-.macos-ai-app.zeus-shell .automation-notification-read.zeus-button:hover {
-  color: var(--zeus-product-text);
-  background: var(--zeus-hover-background, rgb(127 127 127 / 10%));
+.macos-ai-app.astra-shell .automation-notification-read.astra-button:hover {
+  color: var(--astra-product-text);
+  background: var(--astra-hover-background, rgb(127 127 127 / 10%));
 }
 /* 触控或无悬停输入始终显示操作，不让用户寻找隐藏按钮。 */
 @media (hover: none) {
-  .macos-ai-app.zeus-shell .automation-notification-read.zeus-button[data-button-size='compact'] {
+  .macos-ai-app.astra-shell .automation-notification-read.astra-button[data-button-size='compact'] {
     opacity: 1;
   }
 }
 .automation-notification-empty {
   padding: 24px 16px;
   margin: 0;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   text-align: center;
 }
 .automation-notification-error {
   padding: 10px 16px;
   overflow-wrap: anywhere;
-  border-bottom: 1px solid var(--zeus-product-line-soft);
+  border-bottom: 1px solid var(--astra-product-line-soft);
 }
 .automation-notification-error p {
   margin: 0 0 8px;
@@ -239,5 +239,5 @@
   display: flex;
   justify-content: center;
   padding: 10px 16px;
-  border-top: 1px solid var(--zeus-product-line-soft);
+  border-top: 1px solid var(--astra-product-line-soft);
 }

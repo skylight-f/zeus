@@ -1,4 +1,4 @@
-import { formatZeusDateTime } from '@zeus/shared';
+import { formatAstraDateTime } from '@astra/shared';
 import { PushDialog } from './GitPushDialog.js';
 import { GitCherryPickIcon, GitLogControls, GitToolbarMenu, gitLogRefName, initialGitLogPresentation, initialGitLogScope, readGitLogInfo, repositoryHasHistoryRef, type GitLogPresentation, type GitLogScope } from './GitLogControls.js';
 import { GitHistoryDialog, type GitHistoryDialogTarget } from './GitHistoryActions.js';
@@ -68,7 +68,7 @@ import { TagIcon as Tag } from '@phosphor-icons/react/dist/csr/Tag';
 import { TrashIcon as Trash } from '@phosphor-icons/react/dist/csr/Trash';
 import { WarningCircleIcon as WarningCircle } from '@phosphor-icons/react/dist/csr/WarningCircle';
 import { XIcon as X } from '@phosphor-icons/react/dist/csr/X';
-import type { ProjectGitBranchComparison, ProjectGitBranchComparisonQuery, ProjectGitHistoryAction, ProjectGitLogInfo } from '@zeus/git-core';
+import type { ProjectGitBranchComparison, ProjectGitBranchComparisonQuery, ProjectGitHistoryAction, ProjectGitLogInfo } from '@astra/git-core';
 import type { DashboardClient, GitDiffSummary, ProjectGitAction, ProjectGitCommitDetail, ProjectGitOperationRecord, ProjectGitRepositoryWorkbenchItem, ProjectGitWorkbenchSnapshot, ProjectRecord } from '../apiClient.js';
 import { Button } from '../ui/Button.js';
 import { ModalPortal } from '../ui/ModalPortal.js';
@@ -191,7 +191,7 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
   /** 只有用户点选才建立提交选择，并绑定仓库，避免初始加载或换仓库产生伪选中。 */
   const [selectedCommit, setSelectedCommit] = useState<{ repositoryId: string; ref: string } | null>(null);
   const [selectedStashRef, setSelectedStashRef] = useState('');
-  const [conversationDiff, setConversationDiff] = useState<{ diff: import('../apiClient.js').GitDiffSummary; preview: Extract<import('@zeus/shared').FilePreviewRequest, { kind: 'project-git' }> } | null>(null);
+  const [conversationDiff, setConversationDiff] = useState<{ diff: import('../apiClient.js').GitDiffSummary; preview: Extract<import('@astra/shared').FilePreviewRequest, { kind: 'project-git' }> } | null>(null);
   const [commitDetail, setCommitDetail] = useState<ProjectGitCommitDetail | null>(null);
   const [commitLoading, setCommitLoading] = useState(false);
   const [selectedFilePath, setSelectedFilePath] = useState('');
@@ -271,7 +271,7 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
   const preloadCommit = useCallback(() => {
     const root = workbenchRef.current;
     if (!root || root.closest('[hidden], [inert]') || !root.getClientRects().length) return;
-    void window.zeus?.openTaskGitDeliveryWindow({ projectId: props.project.id, preload: true }).catch(() => undefined);
+    void window.astra?.openTaskGitDeliveryWindow({ projectId: props.project.id, preload: true }).catch(() => undefined);
   }, [props.project.id]);
   useEffect(() => {
     if (!repositories.length) return;
@@ -356,7 +356,7 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
 
   /** 逐根读取后合并有序队列，只有已经显示的记录推进该根的偏移。 */
   async function loadHistory(append: boolean): Promise<void> {
-    if (!props.conversationScope && !window.zeus?.loadProjectGitHistory) return;
+    if (!props.conversationScope && !window.astra?.loadProjectGitHistory) return;
     if (append && historyInFlight.current === historyRequest.current) return;
     const previous = historyPage?.key === historyKey ? historyPage : null;
     const retainedCount = !append ? (previous?.entries.length ?? 0) : 0;
@@ -376,7 +376,7 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
               const offset = positions[repository.id]?.offset ?? 0;
               const page = props.conversationScope
                 ? await props.client.loadConversationGitHistory(props.project.id, repository.id, offset, historyRef || undefined)
-                : await window.zeus!.loadProjectGitHistory({
+                : await window.astra!.loadProjectGitHistory({
                     projectId: props.project.id,
                     repositoryId: repository.id,
                     offset,
@@ -588,7 +588,7 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
     } catch (reason) {
       const message = errorMessage(reason, zh, {
         title: label,
-        ...((action.type === 'checkout' || action.type === 'checkout_revision' || action.type === 'create_branch') && errorHasCode(reason, 'ZEUS_GIT_CHECKOUT_BLOCKED')
+        ...((action.type === 'checkout' || action.type === 'checkout_revision' || action.type === 'create_branch') && errorHasCode(reason, 'ASTRA_GIT_CHECKOUT_BLOCKED')
           ? {
               action: {
                 label: 'Smart Checkout',
@@ -737,8 +737,8 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
         run: async () => {
           const { patch } = await readGitLogInfo(props.project.id, repository.id, { kind: 'patch', ref: revision });
           if (!patch) throw new Error('This commit has no patch.');
-          if (!window.zeus?.exportPatchToFile) throw new Error('Patch export is unavailable.');
-          await window.zeus.exportPatchToFile({ fileName: revision.slice(0, 8) + '.patch', mimeType: 'text/x-patch', patchText: patch });
+          if (!window.astra?.exportPatchToFile) throw new Error('Patch export is unavailable.');
+          await window.astra.exportPatchToFile({ fileName: revision.slice(0, 8) + '.patch', mimeType: 'text/x-patch', patchText: patch });
         },
       });
       action('Cherry-Pick', { type: 'cherry_pick', revision }, 'Apply the selected commit to ' + branch + '.', false, !canWrite || !detail || Boolean(targetInHead) || (commit?.parentHashes.length ?? 0) > 1);
@@ -1224,11 +1224,11 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
 
   /** 所有变更入口直接使用既有原生交付窗口服务，工作台不挂载交付页面。 */
   function openDelivery(repositoryId?: string, pathPrefix?: string): void | Promise<unknown> {
-    if (!window.zeus?.openTaskGitDeliveryWindow) {
+    if (!window.astra?.openTaskGitDeliveryWindow) {
       setError(errorMessage(new Error(zh ? '当前环境无法打开代码交付窗口。' : 'The code delivery window is unavailable in this environment.'), zh));
       return;
     }
-    return window.zeus.openTaskGitDeliveryWindow(repositoryId ? { projectId: props.project.id, repositoryId, pathPrefix } : { projectId: props.project.id }).catch((reason: unknown) => setError(errorMessage(reason, zh)));
+    return window.astra.openTaskGitDeliveryWindow(repositoryId ? { projectId: props.project.id, repositoryId, pathPrefix } : { projectId: props.project.id }).catch((reason: unknown) => setError(errorMessage(reason, zh)));
   }
 
   /** 全局提交与冲突入口覆盖项目内全部仓库，文件树负责后续选择。 */
@@ -1253,7 +1253,7 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
         .catch((reason: unknown) => setError(errorMessage(reason, zh)));
       return;
     }
-    void window.zeus?.openProjectGitDiffWindow?.({
+    void window.astra?.openProjectGitDiffWindow?.({
       projectId: props.project.id,
       repositoryId: repository.id,
       filePath,
@@ -1366,12 +1366,12 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
       {busy || integrationKind ? (
         <div className="git-integration-actions">
           {' '}
-          {busy && !props.conversationScope && window.zeus?.cancelProjectGitAction ? (
+          {busy && !props.conversationScope && window.astra?.cancelProjectGitAction ? (
             <Button
               variant="secondary"
               size="compact"
               onClick={() => {
-                return window.zeus!.cancelProjectGitAction(busy.repositoryId).catch((reason: unknown) => setError(errorMessage(reason, zh)));
+                return window.astra!.cancelProjectGitAction(busy.repositoryId).catch((reason: unknown) => setError(errorMessage(reason, zh)));
               }}
             >
               {zh ? '中止操作' : 'Stop operation'}
@@ -1684,7 +1684,7 @@ export function ProjectGitWorkbench(props: ProjectGitWorkbenchProps) {
           {updateInfo ? (
             <div className="git-workbench-tab-group">
               <Button unstyled type="button" role="tab" aria-selected={tab === 'update'} onClick={() => setTab('update')}>
-                Update Info: {formatZeusDateTime(updateInfo.at, 'en-US')}
+                Update Info: {formatAstraDateTime(updateInfo.at, 'en-US')}
               </Button>
               <Button
                 unstyled
@@ -2051,7 +2051,7 @@ function GitBranchComparisonView(props: {
   const { projectId, target } = props;
   useEffect(() => {
     let active = true;
-    const request = window.zeus?.loadProjectGitBranchComparison?.({ projectId, repositoryId: target.repositoryId, query: { branchRef: target.ref, headRef: 'HEAD', branch: { sort: 'date' }, head: { sort: 'date' } } });
+    const request = window.astra?.loadProjectGitBranchComparison?.({ projectId, repositoryId: target.repositoryId, query: { branchRef: target.ref, headRef: 'HEAD', branch: { sort: 'date' }, head: { sort: 'date' } } });
     if (!request) {
       setError('Branch comparison is unavailable.');
       return;
@@ -2333,7 +2333,7 @@ function GitComparisonPane(
 
 /** 编辑区的分页、定位和刷新均读取同一个 Git 比较接口。 */
 function readComparisonPage(projectId: string, repositoryId: string, query: ProjectGitBranchComparisonQuery): Promise<ProjectGitBranchComparison> {
-  return window.zeus?.loadProjectGitBranchComparison?.({ projectId, repositoryId, query }) ?? Promise.reject(new Error('Branch comparison is unavailable.'));
+  return window.astra?.loadProjectGitBranchComparison?.({ projectId, repositoryId, query }) ?? Promise.reject(new Error('Branch comparison is unavailable.'));
 }
 
 /** 提交行与图形共享像素高度。 */
@@ -2551,7 +2551,7 @@ function GitLogSurface(props: {
                   {presentation.hash ? <code data-icon-tooltip={commit.hash}>{commit.shortHash}</code> : null}
                   {presentation.author ? <span data-icon-tooltip={commit.authorEmail ?? commit.author}>{commit.author}</span> : null}
                   {presentation.date ? (
-                    <time dateTime={when} data-icon-tooltip={formatZeusDateTime(when, 'en-US')}>
+                    <time dateTime={when} data-icon-tooltip={formatAstraDateTime(when, 'en-US')}>
                       {formatRelativeTime(when, props.zh)}
                     </time>
                   ) : null}
@@ -2810,7 +2810,7 @@ function GitCommitInspector(props: {
             <strong>{commit.subject}</strong>
             <span>
               <i className="git-log-root-color" style={{ background: repositoryColor(repository.id) }} /> <code>{commit.shortHash}</code> {commit.author}
-              {commit.authorEmail ? ' <' + commit.authorEmail + '>' : ''} · {formatZeusDateTime(commit.authoredAt, 'en-US')}
+              {commit.authorEmail ? ' <' + commit.authorEmail + '>' : ''} · {formatAstraDateTime(commit.authoredAt, 'en-US')}
             </span>
             {refs.length ? (
               <span className="git-log-commit-refs">
@@ -3397,7 +3397,7 @@ function GitShelfSurface(props: {
           <Button unstyled className="git-tab-file-row" key={item.ref} aria-pressed={item.ref === selected} onClick={() => setSelected(item.ref)}>
             <Archive aria-hidden="true" />
             <span>{item.subject}</span>
-            <small>{formatZeusDateTime(item.authoredAt, 'en-US')}</small>
+            <small>{formatAstraDateTime(item.authoredAt, 'en-US')}</small>
           </Button>
         ))}
         {repository

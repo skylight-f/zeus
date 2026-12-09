@@ -1,4 +1,4 @@
-import type { AgentRuntimeHealthSnapshot } from '@zeus/ai-runtime';
+import type { AgentRuntimeHealthSnapshot } from '@astra/ai-runtime';
 import type { createPiNativeConversationCoordinator } from './piNativeConversationCoordinator.js';
 
 type PiCoordinator = ReturnType<typeof createPiNativeConversationCoordinator>;
@@ -8,7 +8,7 @@ export function createReadOnlyValidationPiCoordinator(now: () => string): PiCoor
   const blocked = (): Promise<never> =>
     Promise.reject(
       Object.assign(new Error('只读验证模式未构造 Pi Worker。'), {
-        code: 'ZEUS_READ_ONLY_VALIDATION_CAPABILITY_BLOCKED',
+        code: 'ASTRA_READ_ONLY_VALIDATION_CAPABILITY_BLOCKED',
         statusCode: 503,
       }),
     );

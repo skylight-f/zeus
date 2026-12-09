@@ -8,7 +8,7 @@ import { PaperclipIcon as Paperclip } from '@phosphor-icons/react/dist/csr/Paper
 import { QuestionIcon as Question } from '@phosphor-icons/react/dist/csr/Question';
 import { TerminalWindowIcon as TerminalWindow } from '@phosphor-icons/react/dist/csr/TerminalWindow';
 import { XIcon as X } from '@phosphor-icons/react/dist/csr/X';
-import { parseCanonicalRequestUserInputQuestions } from '@zeus/shared';
+import { parseCanonicalRequestUserInputQuestions } from '@astra/shared';
 import { openExternalHttpsUrlInMain } from '../appShellBridge.js';
 import { MotionPresence } from '../ui/MotionPresence.js';
 import { FullAccessConfirmation } from './PermissionModeControl.js';
@@ -73,18 +73,18 @@ const labels = {
     secret: '敏感回答用于本次请求，不显示在对话记录中。',
     responding: '正在提交',
     unsupported: '不支持的请求类型',
-    unsupportedHelp: 'Zeus 无法安全识别此请求，因此不会提供允许操作。',
+    unsupportedHelp: 'Astra 无法安全识别此请求，因此不会提供允许操作。',
     invalidMcp: 'MCP 响应 JSON 无效',
-    invalidMcpHelp: 'Zeus 无法验证这个请求的内容或链接是否有效，因此暂时不能允许，只能拒绝或取消。',
+    invalidMcpHelp: 'Astra 无法验证这个请求的内容或链接是否有效，因此暂时不能允许，只能拒绝或取消。',
     mcpResponse: 'MCP 结构化回答 JSON',
     mcpUrl: '打开 MCP 请求页面',
     mcpUrlOpenFailed: '无法打开 MCP 请求页面，请重试。',
     incompleteApproval: '审批详情不完整',
-    incompleteApprovalHelp: 'Zeus 无法确认命令或文件目标，因此只提供拒绝或取消操作。',
+    incompleteApprovalHelp: 'Astra 无法确认命令或文件目标，因此只提供拒绝或取消操作。',
     fileTargetUnavailable: '文件目标尚未同步',
-    fileTargetUnavailableHelp: 'Zeus 暂时无法确认本次修改的文件目标，因此只提供拒绝或取消操作。',
+    fileTargetUnavailableHelp: 'Astra 暂时无法确认本次修改的文件目标，因此只提供拒绝或取消操作。',
     fileTargetOutsideProject: '文件不在当前项目内',
-    fileTargetOutsideProjectHelp: 'Zeus 只允许审批当前项目内可审计的文件；以下项目外目标只能拒绝或取消。',
+    fileTargetOutsideProjectHelp: 'Astra 只允许审批当前项目内可审计的文件；以下项目外目标只能拒绝或取消。',
     fileTargetProviderScope: '无法确认申请访问的范围',
     fileTargetProviderScopeHelp: '这个请求申请访问整个 AI 工具的工作范围，超出了当前项目的文件权限，因此不能允许。',
     cwd: '工作目录',
@@ -97,8 +97,8 @@ const labels = {
     toolQuestion: '允许调用这个工具吗？',
     readFiles: '读取文件',
     readQuestion: '允许读取这些文件吗？',
-    commandQuestion: '是否允许 Zeus 运行以下命令？',
-    fileQuestion: '是否允许 Zeus 编辑以下文件？',
+    commandQuestion: '是否允许 Astra 运行以下命令？',
+    fileQuestion: '是否允许 Astra 编辑以下文件？',
     moreFiles: (count: number) => `另有 ${count} 个文件`,
     grantOptions: '授权选项',
     similarCommandRule: '适用规则',
@@ -121,18 +121,18 @@ const labels = {
     secret: 'Sensitive answers are used for this request and are not shown in the conversation history.',
     responding: 'Submitting',
     unsupported: 'Unsupported request type',
-    unsupportedHelp: 'Zeus cannot identify this request safely, so no allow action is available.',
+    unsupportedHelp: 'Astra cannot identify this request safely, so no allow action is available.',
     invalidMcp: 'Invalid MCP response payload',
-    invalidMcpHelp: 'Zeus cannot validate this request’s content or link. Approval is unavailable; you can decline or cancel.',
+    invalidMcpHelp: 'Astra cannot validate this request’s content or link. Approval is unavailable; you can decline or cancel.',
     mcpResponse: 'MCP structured response JSON',
     mcpUrl: 'Open MCP request page',
     mcpUrlOpenFailed: 'Could not open the MCP request page. Please try again.',
     incompleteApproval: 'Incomplete approval details',
-    incompleteApprovalHelp: 'Zeus cannot verify the command or file target, so only decline or cancel actions are available.',
+    incompleteApprovalHelp: 'Astra cannot verify the command or file target, so only decline or cancel actions are available.',
     fileTargetUnavailable: 'File target not yet available',
-    fileTargetUnavailableHelp: 'Zeus cannot yet verify the file target for this change. Only decline or cancel actions are available.',
+    fileTargetUnavailableHelp: 'Astra cannot yet verify the file target for this change. Only decline or cancel actions are available.',
     fileTargetOutsideProject: 'File is outside the current project',
-    fileTargetOutsideProjectHelp: 'Zeus only permits auditable files inside the current project. The targets below can only be declined or cancelled.',
+    fileTargetOutsideProjectHelp: 'Astra only permits auditable files inside the current project. The targets below can only be declined or cancelled.',
     fileTargetProviderScope: 'Cannot verify the requested access',
     fileTargetProviderScopeHelp: 'This request asks for access across the AI tool’s working area, beyond this project’s file permissions. It cannot be approved.',
     cwd: 'Working directory',
@@ -145,8 +145,8 @@ const labels = {
     toolQuestion: 'Allow this tool call?',
     readFiles: 'Read files',
     readQuestion: 'Allow access to these files?',
-    commandQuestion: 'Allow Zeus to run the following command?',
-    fileQuestion: 'Allow Zeus to edit the following files?',
+    commandQuestion: 'Allow Astra to run the following command?',
+    fileQuestion: 'Allow Astra to edit the following files?',
     moreFiles: (count: number) => `${count} more file${count === 1 ? '' : 's'}`,
     grantOptions: 'Grant options',
     similarCommandRule: 'Applies to',
@@ -176,7 +176,7 @@ export function PendingRequestSurface(props: PendingRequestSurfaceProps) {
   async function openMcpUrl(url: string): Promise<void> {
     setMcpUrlError(null);
     try {
-      const result = await openExternalHttpsUrlInMain({ zeus: typeof window === 'undefined' ? undefined : window.zeus, url });
+      const result = await openExternalHttpsUrlInMain({ astra: typeof window === 'undefined' ? undefined : window.astra, url });
       if (!result.opened) setMcpUrlError(copy.mcpUrlOpenFailed);
     } catch {
       setMcpUrlError(copy.mcpUrlOpenFailed);
@@ -231,7 +231,7 @@ export function PendingRequestSurface(props: PendingRequestSurfaceProps) {
           <legend>{copy.approval}</legend>
           <p className="session-request-impact">
             <strong>{copy.impact}</strong>
-            <span className="zeus-fidelity-text">{requestImpact(props.request, props.language)}</span>
+            <span className="astra-fidelity-text">{requestImpact(props.request, props.language)}</span>
           </p>
           <p className="session-request-mode">
             <strong>{copy.mode}</strong>
@@ -385,7 +385,7 @@ function CompactApprovalPanel(props: CompactApprovalPanelProps) {
             {mode}
           </span>
         </header>
-        <h2 className="session-compact-approval-question zeus-fidelity-text">{question}</h2>
+        <h2 className="session-compact-approval-question astra-fidelity-text">{question}</h2>
         {props.error ? (
           <p className="session-request-invalid" role="alert">
             <VisibleApplicationError error={props.error} language={props.language === 'zh-CN' ? 'zh-CN' : 'en'} />
@@ -748,8 +748,8 @@ export function RequestUserInputPanel(props: RequestUserInputPanelProps) {
   }, [answerAttachments, answers, otherAnswers, props.questions, props.request.id]);
 
   useEffect(() => {
-    window.zeus?.notifySensitiveRequestDraft?.({ requestId: props.request.id, present: hasSensitiveDraft });
-    return () => window.zeus?.notifySensitiveRequestDraft?.({ requestId: props.request.id, present: false });
+    window.astra?.notifySensitiveRequestDraft?.({ requestId: props.request.id, present: hasSensitiveDraft });
+    return () => window.astra?.notifySensitiveRequestDraft?.({ requestId: props.request.id, present: false });
   }, [hasSensitiveDraft, props.request.id]);
 
   useEffect(() => {
@@ -957,7 +957,7 @@ export function RequestUserInputPanel(props: RequestUserInputPanelProps) {
       >
         <fieldset disabled={responding}>
           <header>
-            <strong className="zeus-fidelity-text">{currentQuestion.question}</strong>
+            <strong className="astra-fidelity-text">{currentQuestion.question}</strong>
             <Button unstyled type="button" aria-label={zh ? '关闭' : 'Close'} onClick={() => skip()}>
               <X aria-hidden="true" />
             </Button>
@@ -984,7 +984,7 @@ export function RequestUserInputPanel(props: RequestUserInputPanelProps) {
                     <strong>{presentation.label}</strong>
                     {presentation.recommended ? <em>{zh ? '推荐' : 'Recommended'}</em> : null}
                   </span>
-                  {option.description ? <small className="session-question-option-description zeus-fidelity-text">{option.description}</small> : <small className="session-question-option-description" aria-hidden="true" />}
+                  {option.description ? <small className="session-question-option-description astra-fidelity-text">{option.description}</small> : <small className="session-question-option-description" aria-hidden="true" />}
                   {currentQuestion.kind === 'multiple' ? (
                     <span className="session-question-check" aria-hidden="true">
                       {checked ? <Check /> : null}
@@ -1576,12 +1576,12 @@ function requestImpact(request: NativePendingRequest, language: SessionUiLanguag
   const kind = requestKind(request);
   if (language === 'zh-CN') {
     if (kind === 'file') return '允许本轮修改工作区文件。';
-    if (kind === 'permissions') return 'Zeus 暂不支持这种权限请求，因此不能允许。';
+    if (kind === 'permissions') return 'Astra 暂不支持这种权限请求，因此不能允许。';
     if (kind === 'mcp') return '向插件服务发送下方所示的 JSON 格式回答。';
     return '允许本轮执行所列命令。';
   }
   if (kind === 'file') return 'Allows this turn to modify workspace files.';
-  if (kind === 'permissions') return 'Zeus does not support this type of permission request, so it cannot be approved.';
+  if (kind === 'permissions') return 'Astra does not support this type of permission request, so it cannot be approved.';
   if (kind === 'mcp') return 'Send the JSON response shown below to the plugin service.';
   return 'Allows this turn to execute the listed command.';
 }

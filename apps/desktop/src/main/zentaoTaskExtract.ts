@@ -1,5 +1,5 @@
 import { net, session } from 'electron';
-import { parseZentaoTaskUrl, zentaoTaskType, type TaskAttachmentReference, type ZentaoInstanceRecord, type ZentaoLinkKind, type ZentaoTaskExtract } from '@zeus/shared';
+import { parseZentaoTaskUrl, zentaoTaskType, type TaskAttachmentReference, type ZentaoInstanceRecord, type ZentaoLinkKind, type ZentaoTaskExtract } from '@astra/shared';
 import { browserPartition } from './browserHost.js';
 import { attemptZentaoRestDetail, downloadZentaoRestFile, readBoundedZentaoResponse, zentaoResponseFileName, type ZentaoRestEndpoint } from './zentaoApi.js';
 
@@ -83,7 +83,7 @@ const ZENTAO_TAIL_LABELS = [
   '创建时间',
 ] as const;
 
-type ZentaoFetchMode = 'default' | 'zeus-browser';
+type ZentaoFetchMode = 'default' | 'astra-browser';
 type ZentaoPageFetch = { kind: 'page'; html: string; finalUrl: string; mode: ZentaoFetchMode } | { kind: 'error'; reason: string };
 
 type ZentaoAttachmentPayload = { name?: string; type?: string; data?: Uint8Array; kind?: 'image' | 'file' };
@@ -105,7 +105,7 @@ async function finishZentaoExtract(extract: Extract<ZentaoTaskExtract, { kind: '
   return attachZentaoDownloads(extract, await download(), services);
 }
 
-/** 解析用户粘贴的禅道详情页链接，抓取页面并提取可填入 Zeus 任务表单的字段。 */
+/** 解析用户粘贴的禅道详情页链接，抓取页面并提取可填入 Astra 任务表单的字段。 */
 export async function extractZentaoTaskInfo(rawUrl: string, services?: ZentaoExtractServices): Promise<ZentaoTaskExtract> {
   const link = parseZentaoTaskUrl(rawUrl);
   if (link.kind !== 'zentao') return { kind: 'unsupported', sourceUrl: rawUrl };
@@ -133,8 +133,8 @@ export async function extractZentaoTaskInfo(rawUrl: string, services?: ZentaoExt
   let page = await fetchZentaoPage(link.url, 'default');
   if (page.kind === 'error') return { kind: 'failed', sourceUrl: link.url, reason: page.reason };
   if (isZentaoLoginPage(page)) {
-    // 用户在 Zeus 内置浏览器登录过禅道时，复用该会话 cookie 再试一次。
-    const browserSessionPage = await fetchZentaoPage(link.url, 'zeus-browser');
+    // 用户在 Astra 内置浏览器登录过禅道时，复用该会话 cookie 再试一次。
+    const browserSessionPage = await fetchZentaoPage(link.url, 'astra-browser');
     if (browserSessionPage.kind === 'error') return { kind: 'failed', sourceUrl: link.url, reason: browserSessionPage.reason };
     if (isZentaoLoginPage(browserSessionPage)) {
       if (credentialAttempt === 'missing') return { kind: 'failed', sourceUrl: link.url, reason: 'credential_missing', cause: 'credential_missing' };
@@ -373,7 +373,7 @@ async function downloadZentaoHtmlAttachments(page: Extract<ZentaoPageFetch, { ki
         headers: {
           Accept: 'application/octet-stream,*/*;q=0.8',
           Referer: page.finalUrl,
-          'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Zeus/1.0 Safari/537.36',
+          'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Astra/1.0 Safari/537.36',
         },
       });
       if (!response.ok || !sameZentaoOrigin(page.finalUrl, response.url || descriptor.url)) throw new Error('zentao_attachment_download_failed');
@@ -544,7 +544,7 @@ function splitZentaoStepsSections(body: string): { steps: string; result: string
 }
 
 function zentaoRequester(mode: ZentaoFetchMode): typeof net.fetch {
-  return mode === 'zeus-browser' ? (input, init) => session.fromPartition(browserPartition, { cache: true }).fetch(input, init) : (input, init) => net.fetch(input, init);
+  return mode === 'astra-browser' ? (input, init) => session.fromPartition(browserPartition, { cache: true }).fetch(input, init) : (input, init) => net.fetch(input, init);
 }
 
 async function fetchZentaoPage(url: string, mode: ZentaoFetchMode): Promise<ZentaoPageFetch> {
@@ -558,7 +558,7 @@ async function fetchZentaoPage(url: string, mode: ZentaoFetchMode): Promise<Zent
       signal: controller.signal,
       headers: {
         Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
-        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Zeus/1.0 Safari/537.36',
+        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Astra/1.0 Safari/537.36',
       },
     });
     const finalUrl = response.url || url;

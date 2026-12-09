@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { classifyAssistantMessage } from '@zeus/shared';
-import type { ConversationModelHistoryPageItem, ConversationSnapshotV2, ConversationSnapshotV2Repository, LongTermMemoryRecord } from '@zeus/storage';
+import { classifyAssistantMessage } from '@astra/shared';
+import type { ConversationModelHistoryPageItem, ConversationSnapshotV2, ConversationSnapshotV2Repository, LongTermMemoryRecord } from '@astra/storage';
 import { relevantEmployeeKnowledge } from './employeeMemoryContext.js';
 
 /** 建议只读当前规则、任务和已确认记忆，不创建画像，也不读取 Provider 私有记忆目录。 */

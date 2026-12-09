@@ -1,8 +1,8 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
-import { discoverGitRepositories, getGitRepositoryContext } from '@zeus/git-core';
-import type { ZeusTaskWorkspaceRecord } from '@zeus/storage';
+import { discoverGitRepositories, getGitRepositoryContext } from '@astra/git-core';
+import type { AstraTaskWorkspaceRecord } from '@astra/storage';
 import { realpath } from 'node:fs/promises';
 import { readSelectedCommitFingerprint, readSelectedGitCommitChanges } from './gitCommitSelectionContext.js';
 import { basename, isAbsolute, relative, resolve, sep } from 'node:path';
@@ -30,9 +30,9 @@ export async function resolveCommitRepository(project: { id: string; localPath: 
 }
 
 /** 任务提交说明仅读取当前任务已登记且仍检出原分支的 Worktree。 */
-export async function resolveTaskCommitRepository(project: { id: string; localPath: string }, taskId: string, workspace: ZeusTaskWorkspaceRecord | undefined) {
+export async function resolveTaskCommitRepository(project: { id: string; localPath: string }, taskId: string, workspace: AstraTaskWorkspaceRecord | undefined) {
   /** 身份、回收状态和物理目录失效统一阻止读取，不回退到项目仓库。 */
-  const unavailable = () => Object.assign(new Error('任务工作树不存在、已回收或分支已变化，请刷新代码交付。'), { code: 'ZEUS_TASK_WORKTREE_UNAVAILABLE', statusCode: 409 });
+  const unavailable = () => Object.assign(new Error('任务工作树不存在、已回收或分支已变化，请刷新代码交付。'), { code: 'ASTRA_TASK_WORKTREE_UNAVAILABLE', statusCode: 409 });
   if (!workspace || workspace.projectId !== project.id || workspace.taskId !== taskId || workspace.state !== 'ready' || !workspace.worktreePath) throw unavailable();
   try {
     /** 目录来自持久化记录；真实路径用于核对 Git 登记，兼容系统路径别名。 */

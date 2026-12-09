@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import type { ArtifactStore, ConversationToolResultRecord, ZeusDatabase } from '@zeus/storage';
+import type { ArtifactStore, ConversationToolResultRecord, AstraDatabase } from '@astra/storage';
 import { isRecord } from './codexNativeConversationPolicy.js';
 import { parseJsonObject } from './localServerPlatformSupport.js';
 
@@ -60,7 +60,7 @@ export function readCommandEvidenceOutput(artifacts: ArtifactStore | undefined, 
 }
 
 /** 按不可变句柄分批清理存量。保留原件缺失、输出不一致和活动中的记录。 */
-export async function compactStoredCommandOutputs(db: ZeusDatabase, artifacts: ArtifactStore, shouldStop: () => boolean): Promise<void> {
+export async function compactStoredCommandOutputs(db: AstraDatabase, artifacts: ArtifactStore, shouldStop: () => boolean): Promise<void> {
   type Progress = { cursor: string; done?: true; unreadable?: number };
   const state = db.get<{ value_json: string }>('SELECT value_json FROM settings WHERE key = ?', [commandOutputCleanupKey]);
   const progress = state ? (JSON.parse(state.value_json) as Progress) : { cursor: '' };
@@ -170,7 +170,7 @@ export async function compactStoredCommandOutputs(db: ZeusDatabase, artifacts: A
     });
     await db.save();
     if (!page.length) {
-      if (unreadable) console.warn(`Zeus 已保留 ${unreadable} 个无法核对原件的会话工具结果副本。`);
+      if (unreadable) console.warn(`Astra 已保留 ${unreadable} 个无法核对原件的会话工具结果副本。`);
       return;
     }
     progress.cursor = cursor;
@@ -178,7 +178,7 @@ export async function compactStoredCommandOutputs(db: ZeusDatabase, artifacts: A
 }
 
 /** 丢弃旧 MCP 事件所在的补拉前缀，推进基线让客户端读取快照，避免在游标内留下断点。 */
-export async function clearMcpStartupHistory(db: ZeusDatabase, shouldStop: () => boolean): Promise<void> {
+export async function clearMcpStartupHistory(db: AstraDatabase, shouldStop: () => boolean): Promise<void> {
   if (db.get('SELECT key FROM settings WHERE key = ?', [mcpStartupCleanupKey])) return;
   let conversationId = '';
   let generationId = '';

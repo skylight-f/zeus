@@ -49,18 +49,18 @@ function autofillScript(context: AutofillContext): string {
   const messages = JSON.parse(context.language === 'zh-CN' ? chineseSource : englishSource) as unknown;
   /** 设置及短期页面状态替代扩展后台，凭据读取仍由 Main 校验真实文档。 */
   const transport = `
-    const zeusHost = globalThis.zeusPasswordHost;
-    const zeusContext = ${JSON.stringify(context)};
-    const zeusMessages = ${JSON.stringify(messages)};
-    const zeusPage = { loginId: null, manualFill: 0, passwordFilled: false };
-    const zeusListeners = new Set();
+    const astraHost = globalThis.astraPasswordHost;
+    const astraContext = ${JSON.stringify(context)};
+    const astraMessages = ${JSON.stringify(messages)};
+    const astraPage = { loginId: null, manualFill: 0, passwordFilled: false };
+    const astraListeners = new Set();
     const browser = {
       runtime: {
         getURL: (path = '') => 'data:application/octet-stream,' + encodeURIComponent(path),
         onMessage: {
-          addListener: (listener) => zeusListeners.add(listener),
-          removeListener: (listener) => zeusListeners.delete(listener),
-          hasListener: (listener) => zeusListeners.has(listener)
+          addListener: (listener) => astraListeners.add(listener),
+          removeListener: (listener) => astraListeners.delete(listener),
+          hasListener: (listener) => astraListeners.has(listener)
         },
         sendMessage: async ({ action, args }) => {
           switch (action) {
@@ -73,17 +73,17 @@ function autofillScript(context: AutofillContext): string {
             case 'get_status': case 'reconnect': return { keePassXCAvailable: true, databaseClosed: false };
             case 'is_connected': return true;
             case 'is_firefox': return false;
-            case 'is_iframe_allowed': return self.origin === zeusContext.origin;
+            case 'is_iframe_allowed': return self.origin === astraContext.origin;
             case 'retrieve_credentials': return [];
-            case 'page_get_login_id': return zeusPage.loginId;
-            case 'page_set_login_id': zeusPage.loginId = args; return true;
-            case 'page_get_manual_fill': return zeusPage.manualFill;
-            case 'page_set_manual_fill': zeusPage.manualFill = args; return true;
-            case 'password_get_filled': return zeusPage.passwordFilled;
-            case 'password_set_filled': zeusPage.passwordFilled = Boolean(args); return true;
+            case 'page_get_login_id': return astraPage.loginId;
+            case 'page_set_login_id': astraPage.loginId = args; return true;
+            case 'page_get_manual_fill': return astraPage.manualFill;
+            case 'page_set_manual_fill': astraPage.manualFill = args; return true;
+            case 'password_get_filled': return astraPage.passwordFilled;
+            case 'password_set_filled': astraPage.passwordFilled = Boolean(args); return true;
             case 'page_get_submitted': return { submitted: false };
             case 'page_get_redirect_count': return 0;
-            case 'get_connected_database': return { identifier: 'zeus-local' };
+            case 'get_connected_database': return { identifier: 'astra-local' };
             case 'banner_get_position': return 0;
             case 'page_get_autosubmit_performed': return false;
             default: return false;
@@ -91,10 +91,10 @@ function autofillScript(context: AutofillContext): string {
         }
       },
       dom: { openOrClosedShadowRoot: (element) => element.shadowRoot },
-      tabs: { query: async () => [{ id: zeusContext.tabId, active: true, url: location.href }] },
+      tabs: { query: async () => [{ id: astraContext.tabId, active: true, url: location.href }] },
       notifications: { create: async () => '' },
       i18n: { getMessage: (key, substitutions = []) => {
-        const entry = zeusMessages[key];
+        const entry = astraMessages[key];
         if (!entry) return key;
         const values = Array.isArray(substitutions) ? substitutions : [substitutions];
         return entry.message.replace(/\\$([A-Za-z_][A-Za-z_0-9]*|[0-9]+)\\$/g, (match, name) => entry.placeholders?.[name.toLowerCase()]?.content ?? match)
@@ -124,63 +124,63 @@ function autofillScript(context: AutofillContext): string {
     usernameFieldSource,
     defaultsSource.slice(0, defaultsEnd),
   ].join('\n');
-  /** Zeus 候选弹层复用上游的字段识别与填充。 */
+  /** Astra 候选弹层复用上游的字段识别与填充。 */
   const entry = `
-    let zeusInitializing = null;
-    let zeusMenuInput = null;
+    let astraInitializing = null;
+    let astraMenuInput = null;
     // 记录弹层所描述的输入框，表单被替换时要求重新选择。
-    let zeusProbedFields = null;
-    let zeusFilling = false;
-    const zeusReady = async () => {
+    let astraProbedFields = null;
+    let astraFilling = false;
+    const astraReady = async () => {
       if (!['text/html', 'application/xhtml+xml'].includes(document.contentType)) return false;
       if (kpxc.observer) return true;
-      if (!zeusInitializing) zeusInitializing = initContentScript().finally(() => { zeusInitializing = null; });
-      await zeusInitializing;
+      if (!astraInitializing) astraInitializing = initContentScript().finally(() => { astraInitializing = null; });
+      await astraInitializing;
       return Boolean(kpxc.observer);
     };
     // 焦点可位于开放的 Shadow DOM 中。
-    const zeusActiveInput = () => {
+    const astraActiveInput = () => {
       let active = document.activeElement;
       while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
       return active;
     };
     // 通过上游识别结果把菜单绑定到触发它的登录框。
-    const zeusCombination = (input) => input && kpxc.combinations.find((item) => item.username === input || item.password === input);
+    const astraCombination = (input) => input && kpxc.combinations.find((item) => item.username === input || item.password === input);
     // 点击登录框与工具栏入口沿用相同的表单选择规则。
-    const zeusTarget = () => zeusMenuInput ? zeusCombination(zeusMenuInput) : zeusCombination(zeusActiveInput()) ?? kpxcFields.getCombinationFromAllInputs();
-    globalThis.zeusAutofill = {
+    const astraTarget = () => astraMenuInput ? astraCombination(astraMenuInput) : astraCombination(astraActiveInput()) ?? kpxcFields.getCombinationFromAllInputs();
+    globalThis.astraAutofill = {
       probe: async (origin) => {
-        if (origin !== self.origin || origin !== zeusContext.origin || !await zeusReady()) return null;
+        if (origin !== self.origin || origin !== astraContext.origin || !await astraReady()) return null;
         await kpxc.initCredentialFields();
-        const combination = zeusTarget();
+        const combination = astraTarget();
         if (!combination) return null;
         const username = Boolean(combination.username && combination.username !== combination.password);
         const password = Boolean(combination.password);
         if (!username && !password) return null;
-        zeusProbedFields = { username: combination.username, password: combination.password };
+        astraProbedFields = { username: combination.username, password: combination.password };
         // 先裁掉当前 frame 视口之外的部分，宿主再逐层换算。
-        const active = zeusMenuInput ?? zeusActiveInput();
-        const input = zeusCombination(active) === combination ? active : combination.password ?? combination.username;
+        const active = astraMenuInput ?? astraActiveInput();
+        const input = astraCombination(active) === combination ? active : combination.password ?? combination.username;
         const rect = input.getBoundingClientRect();
         const x = Math.max(0, rect.left);
         const y = Math.max(0, rect.top);
         const width = Math.min(innerWidth, rect.right) - x;
         const height = Math.min(innerHeight, rect.bottom) - y;
         const anchor = width > 0 && height > 0 ? { x, y, width, height } : undefined;
-        return { documentId: zeusContext.documentId, username, password, anchor };
+        return { documentId: astraContext.documentId, username, password, anchor };
       },
       fill: async (origin, documentId) => {
-        if (origin !== self.origin || origin !== zeusContext.origin || documentId !== zeusContext.documentId) return 'page_changed';
-        if (!await zeusReady()) return 'unavailable';
-        zeusFilling = true;
+        if (origin !== self.origin || origin !== astraContext.origin || documentId !== astraContext.documentId) return 'page_changed';
+        if (!await astraReady()) return 'unavailable';
+        astraFilling = true;
         try {
           // 弹层接管焦点后继续使用原先探测的字段。
-          const fields = zeusProbedFields;
-          zeusProbedFields = null;
+          const fields = astraProbedFields;
+          astraProbedFields = null;
           await kpxc.initCredentialFields();
           const combination = fields && kpxc.combinations.find((item) => item.username === fields.username && item.password === fields.password);
           if (!combination || [fields.username, fields.password].some((input) => input && !input.isConnected)) return 'page_changed';
-          const selection = zeusHost.takeSelection();
+          const selection = astraHost.takeSelection();
           if (!selection) return 'unavailable';
           const { id, username, password } = selection;
           kpxc.credentials = [{ uuid: id, login: username, password, skipAutoSubmit: 'true' }];
@@ -190,25 +190,25 @@ function autofillScript(context: AutofillContext): string {
           return filled ? 'filled' : 'no_login_form';
         } finally {
           kpxc.credentials = [];
-          zeusFilling = false;
+          astraFilling = false;
         }
       }
     };
     // 点击已聚焦的输入框也能再次打开候选菜单。
-    const zeusSuggest = async (event) => {
+    const astraSuggest = async (event) => {
       const input = event.composedPath()[0];
-      if (!event.isTrusted || !navigator.userActivation.isActive || zeusMenuInput || zeusFilling || !input?.matches?.('input')) return;
-      zeusMenuInput = input;
+      if (!event.isTrusted || !navigator.userActivation.isActive || astraMenuInput || astraFilling || !input?.matches?.('input')) return;
+      astraMenuInput = input;
       try {
-        if (!await zeusReady()) return;
+        if (!await astraReady()) return;
         await kpxc.initCredentialFields();
-        if (input !== zeusActiveInput() || !zeusCombination(input)) return;
-        await zeusHost.showPasswords();
-      } catch { console.warn('Zeus saved-password suggestions are unavailable.'); }
-      finally { zeusMenuInput = null; }
+        if (input !== astraActiveInput() || !astraCombination(input)) return;
+        await astraHost.showPasswords();
+      } catch { console.warn('Astra saved-password suggestions are unavailable.'); }
+      finally { astraMenuInput = null; }
     };
-    document.addEventListener('focusin', zeusSuggest, true);
-    document.addEventListener('click', zeusSuggest, true);
+    document.addEventListener('focusin', astraSuggest, true);
+    document.addEventListener('click', astraSuggest, true);
     return true;
   `;
   return `(async () => { 'use strict';\n${transport}\n${source}\n${entry}\n})()`;
@@ -248,7 +248,7 @@ function projectPasswordAnchor({ childIndex, childCount, anchor }: Extract<Brows
 export function installBrowserPasswordAutofill(showPasswords: (documentId: string) => Promise<unknown>): void {
   /** 父 frame 可能没有凭据运行环境，几何查询仍可在其 preload 中处理。 */
   let handleCredentials: ((request: Exclude<BrowserPasswordFrameRequest, { action: 'anchor' }>) => Promise<unknown>) | undefined;
-  ipcRenderer.on('zeus:browser-page:password-frame', async ({ ports: [reply] }, request: BrowserPasswordFrameRequest) => {
+  ipcRenderer.on('astra:browser-page:password-frame', async ({ ports: [reply] }, request: BrowserPasswordFrameRequest) => {
     if (!reply) return;
     try {
       const result = request.action === 'anchor' ? projectPasswordAnchor(request) : await (handleCredentials?.(request) ?? 'unavailable');
@@ -260,14 +260,14 @@ export function installBrowserPasswordAutofill(showPasswords: (documentId: strin
   if (!['https:', 'http:'].includes(location.protocol) || self.origin !== location.origin) return;
   /** 等待正文创建，保持上游 document_idle 的启动时机。 */
   const start = async (): Promise<void> => {
-    const frame = (await ipcRenderer.invoke('zeus:browser-page:autofill-runtime')) as Omit<AutofillContext, 'documentId'> | null;
+    const frame = (await ipcRenderer.invoke('astra:browser-page:autofill-runtime')) as Omit<AutofillContext, 'documentId'> | null;
     if (!frame || frame.origin !== self.origin) return;
     /** 此标识随文档销毁，不依赖 URL 是否变化。 */
     const context: AutofillContext = { ...frame, documentId: crypto.getRandomValues(new Uint32Array(4)).join('-') };
     /** 填充期间仅向专属隔离世界交接一次，密码不插入脚本文本。 */
     let selection: BrowserPasswordSelection | undefined;
     webFrame.setIsolatedWorldInfo(autofillWorld, { securityOrigin: context.origin, csp: "default-src 'none'; script-src 'unsafe-eval'; style-src 'unsafe-inline' data:; img-src data:" });
-    contextBridge.exposeInIsolatedWorld(autofillWorld, 'zeusPasswordHost', {
+    contextBridge.exposeInIsolatedWorld(autofillWorld, 'astraPasswordHost', {
       takeSelection: () => {
         const value = selection;
         selection = undefined;
@@ -279,7 +279,7 @@ export function installBrowserPasswordAutofill(showPasswords: (documentId: strin
     handleCredentials = async (request) => {
       if (request.origin !== self.origin || (request.action === 'fill' && request.documentId !== context.documentId)) return 'page_changed';
       const origin = JSON.stringify(request.origin);
-      const code = request.action === 'probe' ? `globalThis.zeusAutofill.probe(${origin})` : `globalThis.zeusAutofill.fill(${origin},${JSON.stringify(context.documentId)})`;
+      const code = request.action === 'probe' ? `globalThis.astraAutofill.probe(${origin})` : `globalThis.astraAutofill.fill(${origin},${JSON.stringify(context.documentId)})`;
       try {
         if (request.action === 'fill') selection = request.selection;
         return await webFrame.executeJavaScriptInIsolatedWorld(autofillWorld, [{ code }], request.action === 'fill');
@@ -290,7 +290,7 @@ export function installBrowserPasswordAutofill(showPasswords: (documentId: strin
   };
   /** 初始化诊断不包含源码、凭据或库内容；显式填充入口会报告实际不可用。 */
   const initialize = (): void => {
-    void start().catch(() => console.warn('Zeus password autofill initialization failed.'));
+    void start().catch(() => console.warn('Astra password autofill initialization failed.'));
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initialize, { once: true });
   else initialize();

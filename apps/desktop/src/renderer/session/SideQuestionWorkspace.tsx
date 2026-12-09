@@ -1,8 +1,8 @@
 import { sideQuestionReferenceContext, type SideQuestionReference } from './sideQuestionContext.js';
-import { ZeusApiError } from '../transport/localApiTransport.js';
+import { AstraApiError } from '../transport/localApiTransport.js';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
-import type { ConversationContextDraft, ConversationResponseAnnotation } from '@zeus/shared';
+import type { ConversationContextDraft, ConversationResponseAnnotation } from '@astra/shared';
 import { ArrowsOutIcon } from '@phosphor-icons/react/dist/csr/ArrowsOut';
 import { ArrowsInIcon } from '@phosphor-icons/react/dist/csr/ArrowsIn';
 import { XIcon } from '@phosphor-icons/react/dist/csr/X';
@@ -148,18 +148,18 @@ export function SideQuestionWorkspace(props: {
       } catch (failure) {
         // 仅发送前明确拒绝的设置与目录校验恢复编辑；网络失败和未知结果继续冻结原请求。
         if (
-          failure instanceof ZeusApiError &&
+          failure instanceof AstraApiError &&
           !failure.recoveryRequired &&
           ([
-            'ZEUS_INVALID_CONVERSATION_CONTEXT',
-            'ZEUS_INVALID_CONVERSATION_SETTINGS',
-            'ZEUS_INVALID_PERMISSION_MODE',
-            'ZEUS_INVALID_COLLABORATION_MODE',
-            'ZEUS_MODEL_UNAVAILABLE',
-            'ZEUS_MODEL_NOT_READY',
-            'ZEUS_TASK_EXECUTION_CONTEXT_INVALID',
+            'ASTRA_INVALID_CONVERSATION_CONTEXT',
+            'ASTRA_INVALID_CONVERSATION_SETTINGS',
+            'ASTRA_INVALID_PERMISSION_MODE',
+            'ASTRA_INVALID_COLLABORATION_MODE',
+            'ASTRA_MODEL_UNAVAILABLE',
+            'ASTRA_MODEL_NOT_READY',
+            'ASTRA_TASK_EXECUTION_CONTEXT_INVALID',
           ].includes(failure.error ?? '') ||
-            failure.error?.startsWith('ZEUS_CONVERSATION_SOURCE_'))
+            failure.error?.startsWith('ASTRA_CONVERSATION_SOURCE_'))
         ) {
           props.onStateChange(
             (current) =>

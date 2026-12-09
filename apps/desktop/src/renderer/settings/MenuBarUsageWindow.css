@@ -19,8 +19,8 @@ body:has(.menu-bar-usage-root),
   --usage-faint: #9699a2;
   --usage-line: rgb(20 22 28 / 9%);
   --usage-edge: rgb(20 22 28 / 14%);
-  --usage-accent: var(--zeus-brand-primary);
-  --usage-accent-soft: color-mix(in srgb, var(--zeus-brand-primary) 10%, white);
+  --usage-accent: var(--astra-brand-primary);
+  --usage-accent-soft: color-mix(in srgb, var(--astra-brand-primary) 10%, white);
   --usage-danger: #b64949;
   box-sizing: border-box;
   /* 菜单栏主体始终占用固定原生宽度，费用明细由独立透明窗口承载。 */
@@ -162,7 +162,7 @@ body:has(.menu-bar-usage-root),
 
 .menu-bar-usage-tabs button[aria-selected='true'] {
   background: var(--usage-accent-soft);
-  color: var(--zeus-brand-text);
+  color: var(--astra-brand-text);
 }
 
 .menu-bar-usage-notice {
@@ -417,7 +417,7 @@ body:has(.menu-bar-usage-root),
 
 /* 独立用量窗口也使用强调色悬停，避免白块跳变。 */
 .menu-bar-usage-provider-open:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--zeus-brand-hover);
+  background: var(--astra-brand-hover);
 }
 
 .menu-bar-usage-provider-copy,
@@ -940,7 +940,7 @@ body:has(.menu-bar-usage-root),
 /* 悬浮态沿用现有品牌浅底，不额外引入新的颜色体系。 */
 .menu-bar-usage-source-select:hover select {
   border-color: var(--usage-accent-border);
-  background: var(--zeus-brand-hover);
+  background: var(--astra-brand-hover);
 }
 
 /* 原生下拉自身已有边界，选择后不再叠加额外焦点圈。 */
@@ -1135,9 +1135,9 @@ body:has(.menu-bar-usage-root),
   --usage-faint: #6b7280;
   --usage-line: rgb(148 163 184 / 28%);
   --usage-edge: rgb(148 163 184 / 42%);
-  --usage-accent: var(--zeus-brand-primary);
-  --usage-accent-strong: var(--zeus-brand-text);
-  --usage-accent-secondary: var(--zeus-brand-highlight);
+  --usage-accent: var(--astra-brand-primary);
+  --usage-accent-strong: var(--astra-brand-text);
+  --usage-accent-secondary: var(--astra-brand-highlight);
   --usage-accent-highlight: #daa3fa;
   --usage-accent-soft: color-mix(in srgb, var(--usage-accent) 13%, transparent);
   --usage-accent-border: color-mix(in srgb, var(--usage-accent) 34%, transparent);
@@ -1152,7 +1152,7 @@ body:has(.menu-bar-usage-root),
   --usage-danger: #b4232d;
   --usage-danger-soft: rgb(220 38 38 / 10%);
   /* 菜单栏正常状态与主窗口共用品牌色。 */
-  --usage-ok: var(--zeus-brand-text);
+  --usage-ok: var(--astra-brand-text);
   --usage-shadow: 0 20px 48px -28px rgb(31 41 55 / 38%);
   --usage-shadow-soft: 0 12px 30px -24px rgb(31 41 55 / 30%);
 }
@@ -1188,7 +1188,7 @@ body:has(.menu-bar-usage-root),
 
 .menu-bar-usage-refresh:hover:not(:disabled),
 .menu-bar-usage-refresh:focus-visible {
-  background: var(--zeus-brand-hover);
+  background: var(--astra-brand-hover);
   color: var(--usage-text);
 }
 
@@ -1197,8 +1197,8 @@ body:has(.menu-bar-usage-root),
   inline-size: 14px;
   block-size: 14px;
   border: 1.5px solid var(--usage-accent-soft);
-  border-block-start-color: var(--zeus-brand-text);
-  border-inline-end-color: var(--zeus-brand-text);
+  border-block-start-color: var(--astra-brand-text);
+  border-inline-end-color: var(--astra-brand-text);
   border-radius: 50%;
   animation: menu-bar-usage-spin 800ms linear infinite;
 }
@@ -1213,7 +1213,7 @@ body:has(.menu-bar-usage-root),
 
 .menu-bar-usage-tabs button:hover:not(:disabled):not([aria-disabled='true']) {
   border-color: var(--usage-accent-border);
-  background: var(--zeus-brand-hover);
+  background: var(--astra-brand-hover);
   color: var(--usage-text);
 }
 
@@ -1263,7 +1263,7 @@ body:has(.menu-bar-usage-root),
 
 .menu-bar-usage-provider-open:hover:not(:disabled):not([aria-disabled='true']),
 .menu-bar-usage-provider-open:focus-visible {
-  background: var(--zeus-brand-hover);
+  background: var(--astra-brand-hover);
   box-shadow: none;
 }
 
@@ -1278,7 +1278,7 @@ body:has(.menu-bar-usage-root),
 }
 
 .menu-bar-usage-progress i {
-  background: linear-gradient(90deg, var(--zeus-brand-highlight), var(--usage-accent), var(--usage-accent-secondary));
+  background: linear-gradient(90deg, var(--astra-brand-highlight), var(--usage-accent), var(--usage-accent-secondary));
   box-shadow: 0 0 8px -2px color-mix(in srgb, var(--usage-accent) 70%, transparent);
 }
 
@@ -1333,14 +1333,14 @@ body:has(.menu-bar-usage-root),
 
 .menu-bar-usage-actions button:hover:not(:disabled):not([aria-disabled='true']) {
   border-color: var(--usage-accent-border);
-  background: var(--zeus-brand-hover);
+  background: var(--astra-brand-hover);
   color: var(--usage-text);
   filter: none;
 }
 
 .menu-bar-usage-actions .menu-bar-usage-primary-action:hover:not(:disabled):not([aria-disabled='true']) {
   border-color: var(--usage-accent-border);
-  background: var(--zeus-brand-hover);
+  background: var(--astra-brand-hover);
   color: var(--usage-text);
 }
 
@@ -1407,7 +1407,7 @@ body:has(.menu-bar-usage-root),
 }
 
 .menu-bar-usage-actions button:not(.menu-bar-usage-primary-action):hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--zeus-brand-hover);
+  background: var(--astra-brand-hover);
   color: var(--usage-text);
 }
 
@@ -1428,19 +1428,19 @@ body:has(.menu-bar-usage-root),
 }
 .menu-bar-usage-root[data-appearance='dark'] {
   /* 深色主题统一消费两层中性表面，禁止恢复旧的蓝色或透明玻璃底。 */
-  --usage-panel: var(--zeus-dark-surface);
-  --usage-panel-strong: var(--zeus-dark-surface);
-  --usage-text: var(--zeus-dark-text);
-  --usage-muted: var(--zeus-dark-muted);
-  --usage-faint: var(--zeus-dark-subtle);
-  --usage-line: var(--zeus-dark-line);
-  --usage-edge: var(--zeus-dark-line-strong);
-  --usage-accent: var(--zeus-brand-primary);
+  --usage-panel: var(--astra-dark-surface);
+  --usage-panel-strong: var(--astra-dark-surface);
+  --usage-text: var(--astra-dark-text);
+  --usage-muted: var(--astra-dark-muted);
+  --usage-faint: var(--astra-dark-subtle);
+  --usage-line: var(--astra-dark-line);
+  --usage-edge: var(--astra-dark-line-strong);
+  --usage-accent: var(--astra-brand-primary);
   --usage-accent-soft: color-mix(in srgb, var(--usage-accent) 22%, transparent);
   --usage-danger: #ff8c88;
   color-scheme: dark;
   /* 独立浮窗内部保持一张连续表面，不再切出深色块。 */
-  --usage-panel-inset: var(--zeus-dark-surface);
+  --usage-panel-inset: var(--astra-dark-surface);
   --usage-accent-border: color-mix(in srgb, var(--usage-accent-secondary) 46%, transparent);
   --usage-progress-track: color-mix(in srgb, var(--usage-accent) 16%, transparent);
   --usage-warning: #f5b14c;
@@ -1452,19 +1452,19 @@ body:has(.menu-bar-usage-root),
 @media (prefers-color-scheme: dark) {
   .menu-bar-usage-root[data-appearance='system'] {
     /* 深色主题统一消费两层中性表面，禁止恢复旧的蓝色或透明玻璃底。 */
-    --usage-panel: var(--zeus-dark-surface);
-    --usage-panel-strong: var(--zeus-dark-surface);
-    --usage-text: var(--zeus-dark-text);
-    --usage-muted: var(--zeus-dark-muted);
-    --usage-faint: var(--zeus-dark-subtle);
-    --usage-line: var(--zeus-dark-line);
-    --usage-edge: var(--zeus-dark-line-strong);
-    --usage-accent: var(--zeus-brand-primary);
+    --usage-panel: var(--astra-dark-surface);
+    --usage-panel-strong: var(--astra-dark-surface);
+    --usage-text: var(--astra-dark-text);
+    --usage-muted: var(--astra-dark-muted);
+    --usage-faint: var(--astra-dark-subtle);
+    --usage-line: var(--astra-dark-line);
+    --usage-edge: var(--astra-dark-line-strong);
+    --usage-accent: var(--astra-brand-primary);
     --usage-accent-soft: color-mix(in srgb, var(--usage-accent) 22%, transparent);
     --usage-danger: #ff8c88;
     color-scheme: dark;
     /* 独立浮窗内部保持一张连续表面，不再切出深色块。 */
-    --usage-panel-inset: var(--zeus-dark-surface);
+    --usage-panel-inset: var(--astra-dark-surface);
     --usage-accent-border: color-mix(in srgb, var(--usage-accent-secondary) 46%, transparent);
     --usage-progress-track: color-mix(in srgb, var(--usage-accent) 16%, transparent);
     --usage-warning: #f5b14c;

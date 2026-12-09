@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AgGridReact } from 'ag-grid-react';
 import { CellApiModule, CellStyleModule, ClientSideRowModelModule, RenderApiModule, ScrollApiModule, type ColDef } from 'ag-grid-community';
-import { filePreviewLimits } from '@zeus/shared';
+import { filePreviewLimits } from '@astra/shared';
 import { dataGridTheme } from '../ui/dataGridTheme.js';
 import { ResourceLoading } from '../ui/ResourceLoading.js';
 import { useReadingState } from '../ui/readingState.js';
 import { FileFindControls, FileFindMatchCase } from './fileFind.js';
-import { ZeusSelect } from '../ZeusSelect.js';
+import { AstraSelect } from '../AstraSelect.js';
 import type { SpreadsheetPreviewData, SpreadsheetPreviewRequest, SpreadsheetPreviewResponse, SpreadsheetPreviewRow } from './spreadsheetPreview.worker.js';
 
 /** 只读预览仅加载免费的客户端行模型。 */
@@ -196,7 +196,7 @@ export function SpreadsheetPreview(props: { url: string; name: string; readingKe
         <>
           <div className="spreadsheet-preview-toolbar">
             <span>{props.zh ? '工作表' : 'Worksheet'}</span>
-            <ZeusSelect
+            <AstraSelect
               ariaLabel={props.zh ? '工作表' : 'Worksheet'}
               size="compact"
               searchable={false}

@@ -6,8 +6,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Fastify from 'fastify';
-import { commandEnvelopeSchemaGeneration, mergeBrowserSubmissions, type CommandEnvelope, type ZeusBrowserComment } from '../packages/shared/src/index.js';
-import { ArtifactStore, CommandDeliveryRepository, createZeusDatabase } from '../packages/storage/src/index.js';
+import { commandEnvelopeSchemaGeneration, mergeBrowserSubmissions, type CommandEnvelope, type AstraBrowserComment } from '../packages/shared/src/index.js';
+import { ArtifactStore, CommandDeliveryRepository, createAstraDatabase } from '../packages/storage/src/index.js';
 import {
   ConversationStartCommandApplication,
   conversationStartCommandTypes,
@@ -19,7 +19,7 @@ import {
 import { conversationStartCommandRoutePolicy, conversationStartReject, isExplicitConversationStartRejection, registerConversationStartCommandRoutes } from '../packages/local-server/src/conversationStartCommandRoutes.js';
 
 /** 专项检查专用临时目录，结束时清理。 */
-const probeRoot = await mkdtemp(join(tmpdir(), 'zeus-conversation-start-command-probe-'));
+const probeRoot = await mkdtemp(join(tmpdir(), 'astra-conversation-start-command-probe-'));
 /** 记录迁移与首发检查的实际结果。 */
 const observed: Record<string, unknown> = {};
 /** 固定检查时间，便于核对持久回执。 */
@@ -27,7 +27,7 @@ const clockMs = Date.parse('2026-08-21T21:00:00.000Z');
 
 try {
   await verifyGraphRetirement();
-  const db = await createZeusDatabase(join(probeRoot, 'probe.db'));
+  const db = await createAstraDatabase(join(probeRoot, 'probe.db'));
   const server = Fastify({ logger: false });
   try {
     await verifyContextCapacity(db);
@@ -45,13 +45,13 @@ try {
       application,
       operations: {
         prepareProjectConversation: async (input) => {
-          if (input.projectId === 'missing') conversationStartReject(404, 'ZEUS_PROJECT_NOT_FOUND', '项目不存在');
+          if (input.projectId === 'missing') conversationStartReject(404, 'ASTRA_PROJECT_NOT_FOUND', '项目不存在');
           return prepared('project-conversation', input.projectId, input.operationIdentity);
         },
         startProjectConversation: async ({ value, operationIdentity, markExternalWriteStarted }) => {
           count(`project-conversation:${value.content}`);
           markExternalWriteStarted();
-          if (value.content === 'unknown') throw Object.assign(new Error(`/secret/conversation token=probe ${'ambiguous '.repeat(512)}`), { code: 'ZEUS_CONVERSATION_PROBE_UNKNOWN' });
+          if (value.content === 'unknown') throw Object.assign(new Error(`/secret/conversation token=probe ${'ambiguous '.repeat(512)}`), { code: 'ASTRA_CONVERSATION_PROBE_UNKNOWN' });
           if (value.content === 'concurrent') await concurrentBarrier;
           return { statusCode: 202, body: { operationIdentity, accepted: true, payload: value.content === 'concurrent' ? 'x'.repeat(1_250_000) : value.content } };
         },
@@ -64,7 +64,7 @@ try {
         isExplicitRejection: isExplicitConversationStartRejection,
       },
       sendNativeError: (reply, error) => {
-        const code = error && typeof error === 'object' && typeof (error as { code?: unknown }).code === 'string' ? (error as { code: string }).code : 'ZEUS_CONVERSATION_PROBE_ERROR';
+        const code = error && typeof error === 'object' && typeof (error as { code?: unknown }).code === 'string' ? (error as { code: string }).code : 'ASTRA_CONVERSATION_PROBE_ERROR';
         return reply.code(500).send({ error: code, message: error instanceof Error ? error.message : String(error) });
       },
     });
@@ -74,7 +74,7 @@ try {
     const taskConversation = commandRequest('task-conversation', conversationStartCommandTypes.taskConversationCreate, 'task', 'task-a', { mode: 'create', content: 'task' });
     const taskConversationResponse = await inject('/api/tasks/task-a/conversations', taskConversation.body);
     /** 网页批注允许直接作为项目及任务会话的首发，不要求占位正文。 */
-    const browserComment: ZeusBrowserComment = {
+    const browserComment: AstraBrowserComment = {
       id: 'browser-comment-probe',
       number: 1,
       conversationId: 'browser-draft-probe',
@@ -191,8 +191,8 @@ try {
     );
     assertProbe((acceptedEvidence.resultArtifact?.contentByteLength ?? 0) > 1_000_000 && acceptedEvidence.resultArtifact?.generationId === 'graph-conversation-command-result-v1', '大型接受结果必须使用不可变 ArtifactRef。');
     assertProbe(Buffer.byteLength(acceptedAttempt.receipt.evidenceJson, 'utf8') < 16_384, 'accepted receipt 只允许有界 ArtifactRef。');
-    assertProbe(unknownFirst.body.error === 'ZEUS_CONVERSATION_START_COMMAND_OUTCOME_UNKNOWN' && unknownFirst.body.recoveryRequired === true, 'write marker 后异常必须成为 outcome unknown。');
-    assertProbe(unknownReplay.body.error === 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED' && invocations.get('project-conversation:unknown') === 1, 'unknown 必须阻断盲重试。');
+    assertProbe(unknownFirst.body.error === 'ASTRA_CONVERSATION_START_COMMAND_OUTCOME_UNKNOWN' && unknownFirst.body.recoveryRequired === true, 'write marker 后异常必须成为 outcome unknown。');
+    assertProbe(unknownReplay.body.error === 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED' && invocations.get('project-conversation:unknown') === 1, 'unknown 必须阻断盲重试。');
     assertProbe(unknownAttempt.receipt.outcome === 'outcome_unknown_after_write' && unknownAttempt.attempt.providerWriteStartedAt !== null, 'unknown receipt 必须保留 write marker。');
     assertProbe(observed.unknown && (observed.unknown as { redacted?: unknown }).redacted === true && Buffer.byteLength(unknownEvidence.error?.message ?? '', 'utf8') <= 2_048, '错误 evidence 必须有界脱敏。');
     assertProbe(
@@ -275,7 +275,7 @@ function assertProbe(condition: unknown, message: string): asserts condition {
 async function verifyGraphRetirement(): Promise<void> {
   /** 独立迁移样本，沿用真实建库入口初始化全部业务结构。 */
   const path = join(probeRoot, 'retirement.db');
-  const initial = await createZeusDatabase(path);
+  const initial = await createAstraDatabase(path);
   const legacy = initial;
   try {
     legacy.execute(`
@@ -303,7 +303,7 @@ async function verifyGraphRetirement(): Promise<void> {
     await legacy.close();
   }
   for (let startup = 0; startup < 2; startup += 1) {
-    const migrated = await createZeusDatabase(path);
+    const migrated = await createAstraDatabase(path);
     try {
       assertProbe(migrated.select("SELECT name FROM sqlite_master WHERE name IN ('code_symbols', 'project_nodes', 'project_edges', 'graph_views')").length === 0, '图谱派生表必须删除且不能重建。');
       assertProbe(!migrated.select<{ name: string }>('PRAGMA table_info(projects)').some((column) => column.name === 'scan_status'), '旧扫描状态列必须移除。');
@@ -326,7 +326,7 @@ async function verifyGraphRetirement(): Promise<void> {
 }
 
 /** 在现有首发探针中核验预算边界、持久值及真实编译器；不伪造 Provider 验收。 */
-async function verifyContextCapacity(db: Awaited<ReturnType<typeof createZeusDatabase>>): Promise<void> {
+async function verifyContextCapacity(db: Awaited<ReturnType<typeof createAstraDatabase>>): Promise<void> {
   /** 默认、指定与非法输入必须保持不同语义。 */
   for (const value of [null, 64_000, 128_000, 256_000]) assertContextCapacity(value);
   for (const value of [undefined, '64000', 0, -1, 64000.5, NaN, Infinity]) {
@@ -336,7 +336,7 @@ async function verifyContextCapacity(db: Awaited<ReturnType<typeof createZeusDat
     } catch (error) {
       code = (error as { code: string }).code;
     }
-    assertProbe(code === 'ZEUS_CONTEXT_CAPACITY_INVALID', '非法预算不能隐式转为默认。');
+    assertProbe(code === 'ASTRA_CONTEXT_CAPACITY_INVALID', '非法预算不能隐式转为默认。');
   }
   assertContextCapacitySupported(64_000, 64_000);
   for (const capacity of [63_999, null]) {
@@ -346,7 +346,7 @@ async function verifyContextCapacity(db: Awaited<ReturnType<typeof createZeusDat
     } catch (error) {
       code = (error as { code: string }).code;
     }
-    assertProbe(code === 'ZEUS_CONTEXT_CAPACITY_UNSUPPORTED', '未知或不足容量必须拒绝。');
+    assertProbe(code === 'ASTRA_CONTEXT_CAPACITY_UNSUPPORTED', '未知或不足容量必须拒绝。');
   }
   /** 使用真实仓储证明缺省为空，指定值不受其他设置变化影响。 */
   const project = new ProjectRepository(db).create({ name: '预算专项检查', localPath: probeRoot });

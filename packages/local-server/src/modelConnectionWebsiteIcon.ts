@@ -1,4 +1,4 @@
-import type { ModelConnectionRecord } from '@zeus/ai-runtime';
+import type { ModelConnectionRecord } from '@astra/ai-runtime';
 import { isKiloConnection } from './kiloAccountUsage.js';
 import { readPublicHttpResource } from './modelPricingDocument.js';
 

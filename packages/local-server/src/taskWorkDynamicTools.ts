@@ -1,4 +1,4 @@
-import type { CodexDynamicToolSpec } from '@zeus/ai-runtime';
+import type { CodexDynamicToolSpec } from '@astra/ai-runtime';
 import type { BrowserAutomationToolCall, BrowserAutomationToolResult } from './browserAutomation.js';
 
 /** 本地工作工具只接受调用者原会话身份，不让模型指定别人的工作。 */
@@ -8,7 +8,7 @@ export interface TaskWorkToolPort {
 }
 
 /** 工具组说明工作能力；查询入口提供真实身份，执行条件和授权边界分别放在对应工具。 */
-export function zeusWorkDynamicTools(): CodexDynamicToolSpec[] {
+export function astraWorkDynamicTools(): CodexDynamicToolSpec[] {
   return [
     {
       type: 'namespace',

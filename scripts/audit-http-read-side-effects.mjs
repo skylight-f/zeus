@@ -28,8 +28,8 @@ const directMutationFunctions = new Set(['appendAuditLog', 'persistReadonlyGitDi
 const mutationMethodNames = new Set(['append', 'archive', 'clear', 'create', 'delete', 'enqueue', 'ensureReady', 'fail', 'prepare', 'recover', 'refresh', 'remove', 'restore', 'save', 'setJson', 'start', 'stop', 'update', 'write']);
 const safeReceiverRoots = new Set(['Array', 'Boolean', 'Buffer', 'Date', 'JSON', 'Math', 'Number', 'Object', 'Promise', 'Reflect', 'String', 'URL', 'console', 'reply', 'request']);
 const riskyPackageEffects = new Map([
-  ['@zeus/ai-runtime', 'process_runtime'],
-  ['@zeus/git-core', 'git'],
+  ['@astra/ai-runtime', 'process_runtime'],
+  ['@astra/git-core', 'git'],
   ['./securityCore.js', 'keychain'],
   ['./telegramAdapter.js', 'provider_network'],
   ['./releaseCore.js', 'provider_network'],

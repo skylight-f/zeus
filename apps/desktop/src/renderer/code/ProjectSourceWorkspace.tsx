@@ -1,6 +1,6 @@
 import { copyText } from '../ui/clipboard.js';
 import { displayedFilePath } from '../ui/filePathActions.js';
-import { projectSourcePreviewKind, sourceLanguageOptions } from '@zeus/shared';
+import { projectSourcePreviewKind, sourceLanguageOptions } from '@astra/shared';
 import { isMacOSPlatform } from '../platform.js';
 import { FilePreview } from './FilePreview.js';
 import { FilePathBreadcrumbs } from './FileWorkspaceToolbar.js';
@@ -50,7 +50,7 @@ import { FileCodeIcon as FileCode } from '@phosphor-icons/react/dist/csr/FileCod
 import { GitDiffIcon as GitDiff } from '@phosphor-icons/react/dist/csr/GitDiff';
 import { GitCommitIcon as GitCommit } from '@phosphor-icons/react/dist/csr/GitCommit';
 import { ColumnsIcon as Columns } from '@phosphor-icons/react/dist/csr/Columns';
-import type { ConversationFileLocation, ProjectCodeWorkspacePreference, ProjectSourceDirectorySnapshot, ProjectSourceDocument, ProjectSourceEntry, ProjectSourceEvent } from '@zeus/shared';
+import type { ConversationFileLocation, ProjectCodeWorkspacePreference, ProjectSourceDirectorySnapshot, ProjectSourceDocument, ProjectSourceEntry, ProjectSourceEvent } from '@astra/shared';
 import type { Text } from '@codemirror/state';
 import { Button } from '../ui/Button.js';
 import { ModalPortal } from '../ui/ModalPortal.js';
@@ -88,7 +88,7 @@ function SourceGitEditorTab(props: { target: GitSourceEditorTarget; active: bool
   const title = gitEditorTitle(props.target);
   return (
     <div
-      className="zeus-workspace-tab-shell"
+      className="astra-workspace-tab-shell"
       data-active={props.active || undefined}
       onAuxClick={(event) => {
         if (event.button !== 1) return;
@@ -100,7 +100,7 @@ function SourceGitEditorTab(props: { target: GitSourceEditorTarget; active: bool
         unstyled
         type="button"
         role="tab"
-        className="zeus-workspace-tab"
+        className="astra-workspace-tab"
         data-busy-behavior="background"
         aria-selected={props.active}
         tabIndex={props.active ? 0 : -1}
@@ -110,7 +110,7 @@ function SourceGitEditorTab(props: { target: GitSourceEditorTarget; active: bool
         {'revision' in props.target ? <GitCommit size={14} aria-hidden="true" /> : <GitDiff size={14} aria-hidden="true" />}
         <span>{title}</span>
       </Button>
-      <Button unstyled type="button" className="zeus-workspace-tab-close" aria-label={'Close ' + title} data-icon-tooltip={'Close ' + title} onClick={props.onClose}>
+      <Button unstyled type="button" className="astra-workspace-tab-close" aria-label={'Close ' + title} data-icon-tooltip={'Close ' + title} onClick={props.onClose}>
         <X size={14} aria-hidden="true" />
       </Button>
     </div>
@@ -192,7 +192,7 @@ export const ProjectSourceWorkspace = forwardRef<ProjectSourceWorkspaceHandle, P
   const conflictFind = useFileFindGroup('before');
   conflictFind.labels = { before: zh ? '当前更改' : 'Current changes', after: zh ? '传入更改' : 'Incoming changes' };
   const conflictExtensions = useMemo(() => sourceConflictExtensions(zh, (current, incoming) => setConflictComparison({ current, incoming })), [zh]);
-  const bridge = typeof window === 'undefined' ? undefined : window.zeus;
+  const bridge = typeof window === 'undefined' ? undefined : window.astra;
   /** 同一根目录被删除后，原来的异步读取只持有已失效的缓存实例。 */
   const [tree] = useState(() => projectSourceTree(props.ownerProjectId, props.project.id, props.project.localPath));
   const [initialPreference] = useState(() => {
@@ -426,7 +426,7 @@ export const ProjectSourceWorkspace = forwardRef<ProjectSourceWorkspaceHandle, P
         return;
       }
       if (!bridge?.readProjectSourceFile) {
-        setError(new Error(zh ? 'Zeus 的文件编辑服务尚未连接。' : 'Zeus has not connected to the file editing service yet.'));
+        setError(new Error(zh ? 'Astra 的文件编辑服务尚未连接。' : 'Astra has not connected to the file editing service yet.'));
         return;
       }
       /** 同一文件也可能携带不同定位，新请求接管旧回执。 */
@@ -555,7 +555,7 @@ export const ProjectSourceWorkspace = forwardRef<ProjectSourceWorkspaceHandle, P
     const previousRoot = directoriesRef.current[''];
     void (async () => {
       try {
-        if (!bridge?.listProjectSourceDirectory) throw new Error(zh ? 'Zeus 的文件编辑服务尚未连接。' : 'Zeus has not connected to the file editing service yet.');
+        if (!bridge?.listProjectSourceDirectory) throw new Error(zh ? 'Astra 的文件编辑服务尚未连接。' : 'Astra has not connected to the file editing service yet.');
         const root = await bridge.listProjectSourceDirectory({ projectId: props.project.id, relativePath: '' });
         if (!active) return;
         setDirectories((current) => (current[''] === previousRoot ? { ...current, '': root } : current));
@@ -994,7 +994,7 @@ export const ProjectSourceWorkspace = forwardRef<ProjectSourceWorkspaceHandle, P
   /** 所有入口共用真实布局测量，位置没有变化时不重复渲染。 */
   const updateTreeResizeSurface = useCallback(() => {
     const track = treeResizeTrackRef.current;
-    const host = track?.closest<HTMLElement>('.zeus-shell');
+    const host = track?.closest<HTMLElement>('.astra-shell');
     if (!track || !host) return;
     const bounds = track.getBoundingClientRect();
     const top = host.getBoundingClientRect().top;
@@ -1007,7 +1007,7 @@ export const ProjectSourceWorkspace = forwardRef<ProjectSourceWorkspaceHandle, P
     /** 所有测量均来自当前源码页，项目切换后释放观察器。 */
     const track = treeResizeTrackRef.current;
     /** 宿主保留当前主题，并避开源码工作区的顶部裁剪。 */
-    const host = track?.closest<HTMLElement>('.zeus-shell');
+    const host = track?.closest<HTMLElement>('.astra-shell');
     if (!track || !host) return;
     updateTreeResizeSurface();
     /** 只观察影响分隔面的位置与尺寸，避免观察浮层自身形成循环。 */
@@ -1091,7 +1091,7 @@ export const ProjectSourceWorkspace = forwardRef<ProjectSourceWorkspaceHandle, P
       }}
       data-file-root={props.project.localPath}
       className="project-source-workspace"
-      style={{ '--zeus-source-tree-width': `${treeWidth}px` } as CSSProperties}
+      style={{ '--astra-source-tree-width': `${treeWidth}px` } as CSSProperties}
       data-tree-open={treeDrawerOpen ? 'true' : 'false'}
     >
       {conflictComparison ? (
@@ -1270,7 +1270,7 @@ export const ProjectSourceWorkspace = forwardRef<ProjectSourceWorkspaceHandle, P
                   return (
                     <div
                       key={editor.id}
-                      className="zeus-workspace-tab-shell"
+                      className="astra-workspace-tab-shell"
                       data-active={selected || undefined}
                       onAuxClick={(event) => {
                         if (event.button !== 1) return;
@@ -1286,7 +1286,7 @@ export const ProjectSourceWorkspace = forwardRef<ProjectSourceWorkspaceHandle, P
                         data-file-path={tab.document.relativePath}
                         aria-selected={selected}
                         tabIndex={selected ? 0 : -1}
-                        className="zeus-workspace-tab"
+                        className="astra-workspace-tab"
                         data-busy-behavior="background"
                         onClick={() => openFile(tab.document.relativePath)}
                       >
@@ -1303,7 +1303,7 @@ export const ProjectSourceWorkspace = forwardRef<ProjectSourceWorkspaceHandle, P
                       <Button
                         unstyled
                         type="button"
-                        className="zeus-workspace-tab-close"
+                        className="astra-workspace-tab-close"
                         data-icon-tooltip={zh ? `关闭 ${tab.document.name}` : `Close ${tab.document.name}`}
                         aria-label={zh ? `关闭 ${tab.document.name}` : `Close ${tab.document.name}`}
                         disabled={tab.saving}
@@ -1487,7 +1487,7 @@ export const ProjectSourceWorkspace = forwardRef<ProjectSourceWorkspaceHandle, P
           aria-hidden={!treeDrawerOpen}
           type="button"
           className="project-source-tree-backdrop"
-          data-zeus-primitive="backdrop"
+          data-astra-primitive="backdrop"
           aria-label={zh ? '关闭代码目录' : 'Close source tree'}
           onClick={closeTreeDrawer}
         />
@@ -1499,7 +1499,7 @@ export const ProjectSourceWorkspace = forwardRef<ProjectSourceWorkspaceHandle, P
             {contextMenu ? (
               <MenuSurface
                 onClose={() => setContextMenu(null)}
-                className="zeus-context-menu project-source-context-menu"
+                className="astra-context-menu project-source-context-menu"
                 role="menu"
                 aria-label={zh ? '文件操作' : 'File actions'}
                 style={{ left: contextMenu.x, top: contextMenu.y }}
@@ -1575,7 +1575,7 @@ export const ProjectSourceWorkspace = forwardRef<ProjectSourceWorkspaceHandle, P
         {operation ? (
           <ModalPortal rootClassName="project-source-modal-root" backdropClassName="project-source-modal-backdrop" onDismiss={() => setOperation(null)} dismissDisabled={Boolean(busyPath)} role="dialog">
             <Form
-              className="project-source-operation-modal zeus-solid-form-surface"
+              className="project-source-operation-modal astra-solid-form-surface"
               onSubmit={(event) => {
                 event.preventDefault();
                 return submitOperation();
@@ -1629,7 +1629,7 @@ export const ProjectSourceWorkspace = forwardRef<ProjectSourceWorkspaceHandle, P
             role="dialog"
             aria-labelledby="project-source-close-title"
           >
-            <section className="project-source-operation-modal zeus-solid-form-surface" data-modal-surface="dialog">
+            <section className="project-source-operation-modal astra-solid-form-surface" data-modal-surface="dialog">
               <header>
                 <strong id="project-source-close-title">{zh ? '文件尚未保存' : 'File is not saved'}</strong>
               </header>

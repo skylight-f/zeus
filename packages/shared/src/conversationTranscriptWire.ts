@@ -8,7 +8,7 @@ export interface ConversationTranscriptPlacement {
   orderEpoch: number;
   /** 位置或归属最后一次有效变化的修订。 */
   placementRevision: number;
-  /** Zeus 本地轮次身份。 */
+  /** Astra 本地轮次身份。 */
   turnId: string | null;
   /** 所属普通输入或隐藏轮次锚点。 */
   openingInputId: string | null;

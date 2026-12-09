@@ -1,7 +1,7 @@
-import { userFacingErrorCause, type UserFacingErrorCause } from '@zeus/shared';
+import { userFacingErrorCause, type UserFacingErrorCause } from '@astra/shared';
 import { createHash } from 'node:crypto';
-import { canonicalCommandInputJson, CommandEnvelopeError, parseCommandEnvelope, type CommandEnvelope, type CommandScopeKind } from '@zeus/shared';
-import { ArtifactStore, CommandDeliveryRepository, CommandDeliveryStoreError, type ArtifactRef, type CommandDeliveryOutcome, type CommandDeliveryReceiptRecord, type CommandOutboxRecord, type ZeusDatabase } from '@zeus/storage';
+import { canonicalCommandInputJson, CommandEnvelopeError, parseCommandEnvelope, type CommandEnvelope, type CommandScopeKind } from '@astra/shared';
+import { ArtifactStore, CommandDeliveryRepository, CommandDeliveryStoreError, type ArtifactRef, type CommandDeliveryOutcome, type CommandDeliveryReceiptRecord, type CommandOutboxRecord, type AstraDatabase } from '@astra/storage';
 import { createCommandValidation } from './commandApplicationPrimitives.js';
 
 export const workspaceGitCommandTypes = {
@@ -65,7 +65,7 @@ export class WorkspaceGitCommandApplicationError extends Error {
   readonly name = 'WorkspaceGitCommandApplicationError';
 
   constructor(
-    readonly code: 'ZEUS_WORKSPACE_GIT_COMMAND_INVALID' | 'ZEUS_WORKSPACE_GIT_COMMAND_RESULT_MISSING' | 'ZEUS_WORKSPACE_GIT_COMMAND_RESULT_TOO_LARGE' | 'ZEUS_WORKSPACE_GIT_COMMAND_OUTCOME_UNKNOWN',
+    readonly code: 'ASTRA_WORKSPACE_GIT_COMMAND_INVALID' | 'ASTRA_WORKSPACE_GIT_COMMAND_RESULT_MISSING' | 'ASTRA_WORKSPACE_GIT_COMMAND_RESULT_TOO_LARGE' | 'ASTRA_WORKSPACE_GIT_COMMAND_OUTCOME_UNKNOWN',
     message: string,
     readonly statusCode: 400 | 409 | 500,
     readonly recoveryRequired = false,
@@ -90,7 +90,7 @@ export class WorkspaceGitCommandApplication {
 
   constructor(
     private readonly options: {
-      db: ZeusDatabase;
+      db: AstraDatabase;
       deliveries: CommandDeliveryRepository;
       artifacts: ArtifactStore;
       redactSensitiveText(value: string): { text: string };
@@ -180,7 +180,7 @@ export class WorkspaceGitCommandApplication {
       const resultArtifact = await this.options.artifacts.putJson({
         value: result,
         owner: resultOwner(input.parsed.command.commandId),
-        mimeType: 'application/vnd.zeus.workspace-git-command-result+json',
+        mimeType: 'application/vnd.astra.workspace-git-command-result+json',
         compression: 'gzip-v1',
         createdAt: this.options.now().toISOString(),
       });
@@ -235,7 +235,7 @@ export class WorkspaceGitCommandApplication {
       });
       return { state: 'prepared', parsed: input.parsed, outbox: delivery.outbox };
     } catch (error) {
-      if (!isCommandDeliveryError(error) || error.code !== 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED') throw error;
+      if (!isCommandDeliveryError(error) || error.code !== 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED') throw error;
       const latest = this.options.deliveries.get(input.parsed.command.commandId)?.attempts.at(-1);
       if (!latest?.receipt || latest.outcome !== 'accepted') throw error;
       return { state: 'accepted_replay', parsed: input.parsed, outbox: latest, receipt: latest.receipt };
@@ -291,24 +291,24 @@ function resultOwner(commandId: string) {
 function assertReplayableResultSize(value: unknown): void {
   const serialized = JSON.stringify(value);
   if (serialized === undefined || Buffer.byteLength(serialized, 'utf8') + 1 > maximumReplayResultBytes) {
-    throw new WorkspaceGitCommandApplicationError('ZEUS_WORKSPACE_GIT_COMMAND_RESULT_TOO_LARGE', `Workspace Git result exceeds the ${maximumReplayResultBytes}-byte immutable ArtifactRef replay budget.`, 500);
+    throw new WorkspaceGitCommandApplicationError('ASTRA_WORKSPACE_GIT_COMMAND_RESULT_TOO_LARGE', `Workspace Git result exceeds the ${maximumReplayResultBytes}-byte immutable ArtifactRef replay budget.`, 500);
   }
 }
 
 function invalidCommand(message: string): WorkspaceGitCommandApplicationError {
-  return new WorkspaceGitCommandApplicationError('ZEUS_WORKSPACE_GIT_COMMAND_INVALID', message, 400);
+  return new WorkspaceGitCommandApplicationError('ASTRA_WORKSPACE_GIT_COMMAND_INVALID', message, 400);
 }
 
 function missingResult(commandId: string): WorkspaceGitCommandApplicationError {
-  return new WorkspaceGitCommandApplicationError('ZEUS_WORKSPACE_GIT_COMMAND_RESULT_MISSING', `Accepted Workspace Git command ${commandId} is missing its immutable result.`, 500);
+  return new WorkspaceGitCommandApplicationError('ASTRA_WORKSPACE_GIT_COMMAND_RESULT_MISSING', `Accepted Workspace Git command ${commandId} is missing its immutable result.`, 500);
 }
 
 function isCommandDeliveryError(error: unknown): error is CommandDeliveryStoreError {
-  return Boolean(error) && typeof error === 'object' && typeof (error as { code?: unknown }).code === 'string' && (error as { code: string }).code.startsWith('ZEUS_COMMAND_DELIVERY_');
+  return Boolean(error) && typeof error === 'object' && typeof (error as { code?: unknown }).code === 'string' && (error as { code: string }).code.startsWith('ASTRA_COMMAND_DELIVERY_');
 }
 
 function isReceiptConflict(error: unknown): boolean {
-  return isCommandDeliveryError(error) && error.code === 'ZEUS_COMMAND_DELIVERY_RECEIPT_CONFLICT';
+  return isCommandDeliveryError(error) && error.code === 'ASTRA_COMMAND_DELIVERY_RECEIPT_CONFLICT';
 }
 
 function serializeError(error: unknown, redactSensitiveText: (value: string) => { text: string }): Record<string, unknown> {
@@ -337,7 +337,7 @@ function boundedScalar(value: string | number): string | number {
 
 function outcomeUnknown(cause: unknown, redactSensitiveText: (value: string) => { text: string }): WorkspaceGitCommandApplicationError {
   const detail = boundedErrorMessage(cause instanceof Error ? cause.message : String(cause), redactSensitiveText);
-  return new WorkspaceGitCommandApplicationError('ZEUS_WORKSPACE_GIT_COMMAND_OUTCOME_UNKNOWN', `Workspace Git result is unknown after the external write started: ${detail}`, 409, true, userFacingErrorCause(cause));
+  return new WorkspaceGitCommandApplicationError('ASTRA_WORKSPACE_GIT_COMMAND_OUTCOME_UNKNOWN', `Workspace Git result is unknown after the external write started: ${detail}`, 409, true, userFacingErrorCause(cause));
 }
 
 export function workspaceGitCommandHttpError(error: unknown): { statusCode: number; payload: { error: string; message: string; recoveryRequired?: true; cause?: UserFacingErrorCause } } | null {
@@ -354,7 +354,7 @@ export function workspaceGitCommandHttpError(error: unknown): { statusCode: numb
   }
   if (error instanceof CommandEnvelopeError) return { statusCode: 400, payload: { error: error.code, message: error.message } };
   if (!isCommandDeliveryError(error)) return null;
-  const recoveryRequired = error.code === 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED';
-  const statusCode = error.code === 'ZEUS_COMMAND_DELIVERY_NOT_FOUND' ? 404 : error.code === 'ZEUS_COMMAND_DELIVERY_INVALID_ARGUMENT' ? 400 : error.code === 'ZEUS_COMMAND_DELIVERY_SCHEMA_CONFLICT' ? 500 : 409;
+  const recoveryRequired = error.code === 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED';
+  const statusCode = error.code === 'ASTRA_COMMAND_DELIVERY_NOT_FOUND' ? 404 : error.code === 'ASTRA_COMMAND_DELIVERY_INVALID_ARGUMENT' ? 400 : error.code === 'ASTRA_COMMAND_DELIVERY_SCHEMA_CONFLICT' ? 500 : 409;
   return { statusCode, payload: { error: error.code, message: error.message, cause: userFacingErrorCause(error).cause, ...(recoveryRequired ? { recoveryRequired: true as const } : {}) } };
 }

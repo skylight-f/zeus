@@ -23,21 +23,21 @@ import type {
   TrashProjectSourceEntryInput,
   UsageModelCostBreakdown,
   UsageModelOutputRateBreakdown,
-  ZeusBrowserCommand,
-  ZeusBrowserConversationSnapshot,
-  ZeusBrowserEvent,
-  ZeusBrowserNativePage,
-  ZeusBrowserPreparedSubmission,
-  ZeusBrowserSettings,
-  ZeusBrowserPasswordAccount,
-  ZeusBrowserPasswordImportPreview,
-  ZeusBrowserPasswordImportResult,
-  ZeusComputerControlIdentity,
-  ZeusComputerPreview,
-  ZeusComputerSettings,
-  ZeusRetiredNativeRuntimeState,
-} from '@zeus/shared';
-import type { GitFileBlame } from '@zeus/git-core';
+  AstraBrowserCommand,
+  AstraBrowserConversationSnapshot,
+  AstraBrowserEvent,
+  AstraBrowserNativePage,
+  AstraBrowserPreparedSubmission,
+  AstraBrowserSettings,
+  AstraBrowserPasswordAccount,
+  AstraBrowserPasswordImportPreview,
+  AstraBrowserPasswordImportResult,
+  AstraComputerControlIdentity,
+  AstraComputerPreview,
+  AstraComputerSettings,
+  AstraRetiredNativeRuntimeState,
+} from '@astra/shared';
+import type { GitFileBlame } from '@astra/git-core';
 import type { AutomaticUpdateIndicatorState } from './appShellBridge.js';
 import type { ReleaseUpdateStatusSnapshot } from './features/release/releaseContracts.js';
 import type { DashboardClientOptions, LocalBusinessDataSnapshot, LocalSettingsExportSnapshot } from './apiClient.js';
@@ -72,7 +72,7 @@ type MenuBarUsageDetailBridgeBase = {
   anchor: { x: number; y: number };
   pinned: boolean;
   /** 所有模型行共享同一个供应商图标，不按条目重复传输图片。 */
-  provider?: import('@zeus/shared').UsageModelProviderAppearance;
+  provider?: import('@astra/shared').UsageModelProviderAppearance;
 };
 
 /** 费用或模型速率明细使用可判别联合，Renderer 不猜测条目结构。 */
@@ -81,9 +81,9 @@ type MenuBarUsageCostDetailBridgePayload = MenuBarUsageDetailBridgeBase & ({ kin
 declare global {
   interface Window {
     /** 仅返回当前窗口的无正文、有界性能投影，供隔离 Test 现场提取。 */
-    __zeusPerformanceSnapshot?: () => import('./rendererPerformanceObservability.js').RendererPerformanceSnapshot;
-    zeus?: {
-      appName: 'Zeus';
+    __astraPerformanceSnapshot?: () => import('./rendererPerformanceObservability.js').RendererPerformanceSnapshot;
+    astra?: {
+      appName: 'Astra';
       /** 设置当前可见窗口的频谱订阅。 */
       subscribeConversationAudio?: (active: boolean) => Promise<void>;
       /** 频谱能量以 base64 编码的 Float32 数据传递。 */
@@ -104,7 +104,7 @@ declare global {
       openConversationStoreMigrationDiagnostics: () => Promise<void>;
       exitConversationStoreMigration: () => Promise<void>;
       getExecutionHostMaintenanceStatus: () => Promise<{
-        code: 'ZEUS_EXECUTION_HOST_PROTOCOL_INCOMPATIBLE' | 'ZEUS_EXECUTION_HOST_OWNER_METADATA_CONFLICT' | 'ZEUS_EXECUTION_HOST_OWNER_UNCONFIRMED' | 'ZEUS_EXECUTION_HOST_STARTUP_TIMEOUT';
+        code: 'ASTRA_EXECUTION_HOST_PROTOCOL_INCOMPATIBLE' | 'ASTRA_EXECUTION_HOST_OWNER_METADATA_CONFLICT' | 'ASTRA_EXECUTION_HOST_OWNER_UNCONFIRMED' | 'ASTRA_EXECUTION_HOST_STARTUP_TIMEOUT';
         currentProtocolVersion: number;
         hostProtocolVersion: number | null;
         hostAppVersion: string | null;
@@ -167,7 +167,7 @@ declare global {
       notifyTaskGitDeliveryChanged: (taskId: string) => void;
       openTaskGitDeliveryConversation: (input: { taskId: string; conversationId: string } | { projectId: string; conversationId: string }) => Promise<{ opened: true }>;
       /** 任务工作区文件在独立窗口中只读查看。 */
-      openTaskGitDiffWindow: (input: Extract<import('@zeus/shared').FilePreviewRequest, { kind: 'task-git' }>) => Promise<{ opened: true }>;
+      openTaskGitDiffWindow: (input: Extract<import('@astra/shared').FilePreviewRequest, { kind: 'task-git' }>) => Promise<{ opened: true }>;
       openProjectGitDiffWindow: (input: {
         /** 会话工作树沿用交付窗口的读取范围；普通项目省略。 */
         conversationId?: string;
@@ -185,7 +185,7 @@ declare global {
       loadProjectGitDiffSnapshot: () => Promise<{ filePath: string; diff: import('./apiClient.js').GitDiffSummary }>;
       loadProjectGitWorkbench: (projectId: string, includePatches?: boolean) => Promise<import('./apiClient.js').ProjectGitWorkbenchSnapshot>;
       /** 读取项目当前分支或本机候选引用。 */
-      loadProjectGitBranches: (projectId: string, includeReferences: boolean) => Promise<import('@zeus/git-core').ProjectGitBranchSelection>;
+      loadProjectGitBranches: (projectId: string, includeReferences: boolean) => Promise<import('@astra/git-core').ProjectGitBranchSelection>;
       /** 只读获取当前项目的耐久 Git 操作历史页。 */
       loadProjectGitOperations: (input: { projectId: string; cursor?: string }) => Promise<import('./apiClient.js').ProjectGitOperationPage>;
       loadProjectGitHistory: (input: {
@@ -193,12 +193,12 @@ declare global {
         repositoryId: string;
         offset: number;
         ref?: string;
-        filters?: import('@zeus/git-core').ProjectGitComparisonPageQuery;
+        filters?: import('@astra/git-core').ProjectGitComparisonPageQuery;
       }) => Promise<{ commits: import('./apiClient.js').ProjectGitRepositorySnapshot['recentCommits']; hasMore: boolean }>;
       /** Git Log 的只读仓库选择器与检查器。 */
-      loadProjectGitLogInfo: (input: { projectId: string; repositoryId: string; query: import('@zeus/git-core').ProjectGitLogRead }) => Promise<import('@zeus/git-core').ProjectGitLogInfo>;
+      loadProjectGitLogInfo: (input: { projectId: string; repositoryId: string; query: import('@astra/git-core').ProjectGitLogRead }) => Promise<import('@astra/git-core').ProjectGitLogInfo>;
       /** 分支比较携带两端固定的提交身份和独立的提交页。 */
-      loadProjectGitBranchComparison: (input: { projectId: string; repositoryId: string; query: import('@zeus/git-core').ProjectGitBranchComparisonQuery }) => Promise<import('@zeus/git-core').ProjectGitBranchComparison>;
+      loadProjectGitBranchComparison: (input: { projectId: string; repositoryId: string; query: import('@astra/git-core').ProjectGitBranchComparisonQuery }) => Promise<import('@astra/git-core').ProjectGitBranchComparison>;
       loadProjectGitCommit: (input: { projectId: string; repositoryId: string; commitHash: string }) => Promise<import('./apiClient.js').ProjectGitCommitDetail>;
       /** 按指定远端目标读取待推送范围。 */
       loadProjectGitPushPreview: (input: { projectId: string; repositoryId: string; selection: import('./apiClient.js').ProjectGitPushPreviewInput }) => Promise<import('./apiClient.js').ProjectGitPushPreview>;
@@ -248,10 +248,10 @@ declare global {
       openMenuBarUsageSettings: (category: 'usage' | 'runtime') => Promise<{ opened: boolean; category: 'usage' | 'runtime' }>;
       quitFromMenuBarUsage: () => Promise<{ quitting: true }>;
       /** 只读取项目已有的 worktree，切换结果复用源码工作区身份。 */
-      listProjectSourceWorktrees: (projectId: string) => Promise<import('@zeus/shared').ProjectSourceWorktree[]>;
+      listProjectSourceWorktrees: (projectId: string) => Promise<import('@astra/shared').ProjectSourceWorktree[]>;
       /** 查询本窗口已有工作树身份中确认消失的根目录。 */
       findMissingProjectSourceWorktrees: (projectId: string, sourceIds: string[]) => Promise<string[]>;
-      selectProjectSourceWorktree: (input: { projectId: string; worktreeId: string }) => Promise<import('@zeus/shared').FilePreviewSourceWorkspace>;
+      selectProjectSourceWorktree: (input: { projectId: string; worktreeId: string }) => Promise<import('@astra/shared').FilePreviewSourceWorkspace>;
       listProjectSourceDirectory: (input: { projectId: string; relativePath: string }) => Promise<ProjectSourceDirectorySnapshot>;
       searchProjectSourceEntries: (input: { projectId: string; query: string }) => Promise<ProjectSourceSearchResult>;
       searchProjectSourceContent: (input: { projectId: string; query: string } & ProjectSourceContentSearchOptions) => Promise<ProjectSourceContentSearchResult>;
@@ -269,29 +269,29 @@ declare global {
       /** 当前窗口已授权文件的磁盘变更通知。 */
       onFilePreviewChanged: (listener: (id: string) => void) => () => void;
       /** 读取当前授权文件版本的 Git 审阅，不重新传入磁盘路径。 */
-      loadFilePreviewReview: (id: string) => Promise<import('@zeus/shared').FileReview | undefined>;
+      loadFilePreviewReview: (id: string) => Promise<import('@astra/shared').FileReview | undefined>;
       /** 页面关闭和选择变化时撤销短期资源。 */
       releaseFilePreview: (ids: string[]) => Promise<void>;
       /** 用户主动请求系统查看或导出当前预览版本。 */
       /** 交付菜单共享任务与项目工作区操作。 */
-      actOnGitDeliveryFiles: (input: import('@zeus/shared').GitDeliveryFileActionInput) => Promise<{ completed: true }>;
+      actOnGitDeliveryFiles: (input: import('@astra/shared').GitDeliveryFileActionInput) => Promise<{ completed: true }>;
       /** 目录定位由主进程验证预览令牌和相对父目录。 */
       actOnFilePreview: (id: string, action: 'quick-look' | 'open' | 'reveal' | 'export' | 'edit' | 'reveal-directory', directoryPath?: string) => Promise<void>;
       /** 只复制或另存预览图片的 PNG 像素，不接收本地文件路径。 */
       actOnImagePreview: (dataUrl: string, action: 'copy' | 'export', name: string) => Promise<void>;
       /** 只恢复两端预览中选中的行区块，并返回更新后的预览授权。 */
       /** 将完整草稿保存到当前授权工作区文件。 */
-      saveFilePreview: (input: import('@zeus/shared').FilePreviewSaveInput) => Promise<import('@zeus/shared').FilePreviewItem[]>;
-      revertFilePreviewBlock: (input: import('@zeus/shared').FilePreviewRevertInput) => Promise<import('@zeus/shared').FilePreviewItem[]>;
+      saveFilePreview: (input: import('@astra/shared').FilePreviewSaveInput) => Promise<import('@astra/shared').FilePreviewItem[]>;
+      revertFilePreviewBlock: (input: import('@astra/shared').FilePreviewRevertInput) => Promise<import('@astra/shared').FilePreviewItem[]>;
       /** 预览令牌绑定内容和窗口，不接受任意仓库路径。 */
       loadFilePreviewBlame: (id: string) => Promise<GitFileBlame | null>;
       /** 在原生源码页打开主进程校验后的目标，沿用草稿离开保护。 */
-      onFilePreviewSourceWorkspaceRequested: (listener: (workspace: import('@zeus/shared').FilePreviewSourceWorkspace) => void) => () => void;
+      onFilePreviewSourceWorkspaceRequested: (listener: (workspace: import('@astra/shared').FilePreviewSourceWorkspace) => void) => () => void;
       readProjectSourceFile: (input: { projectId: string; relativePath: string }) => Promise<ProjectSourceDocument>;
       /** 返回该文件的 HEAD 正文；空字符串是有效基线，null 表示无法比较。 */
       readProjectSourceGitBaseline: (input: { projectId: string; relativePath: string }) => Promise<string | null>;
       /** 项目内的草稿效果预览与相对资源读取。 */
-      prepareProjectSourcePreview: (input: import('@zeus/shared').ProjectSourcePreviewRequest) => Promise<import('@zeus/shared').ProjectSourcePreviewGrant>;
+      prepareProjectSourcePreview: (input: import('@astra/shared').ProjectSourcePreviewRequest) => Promise<import('@astra/shared').ProjectSourcePreviewGrant>;
       /** 资源授权绑定当前窗口，不保留已关闭页面。 */
       releaseProjectSourcePreview: (ids: string[]) => Promise<void>;
       saveProjectSourceFile: (input: SaveProjectSourceFileInput) => Promise<ProjectSourceDocument>;
@@ -310,7 +310,7 @@ declare global {
       /** 记录有界操作轨迹，宿主只接受已登记事件和白名单字段。 */
       reportFaultBreadcrumb: (entry: { event: string; context?: Record<string, unknown>; details?: Record<string, unknown> }) => void;
       /** 本机输入建议阶段日志，不包含草稿或回复正文。 */
-      reportInputSuggestionDiagnostic: (entry: import('@zeus/shared').InputSuggestionUiDiagnostic) => void;
+      reportInputSuggestionDiagnostic: (entry: import('@astra/shared').InputSuggestionUiDiagnostic) => void;
       reportRendererBootstrapReady: () => void;
       chooseProjectDirectory: () => Promise<string | null>;
       revealProjectInFinder: (projectPath: string) => Promise<{ revealed: true; path: string }>;
@@ -375,7 +375,7 @@ declare global {
       openTaskAttachment: (path: string) => Promise<{ opened: boolean; error?: string }>;
       /** 读取第三方任务详情，返回可编辑草稿。 */
       parseThirdPartyTaskLink: (url: string, onMetadata?: (result: ThirdPartyTaskExtract) => void) => Promise<ThirdPartyTaskExtract>;
-      /** 在共享登录状态的 Zeus 窗口打开来源页面。 */
+      /** 在共享登录状态的 Astra 窗口打开来源页面。 */
       openThirdPartyTaskLogin: (url: string) => Promise<boolean>;
       exportSettingsSnapshotToFile: (snapshot: unknown) => Promise<{ saved: boolean; filePath: string | null }>;
       importSettingsSnapshotFromFile: () => Promise<{
@@ -458,7 +458,7 @@ declare global {
         logs: Array<{ createdAt: string; stream: string; text: string }>;
       }) => Promise<{ saved: boolean; filePath: string | null }>;
       /** 上报故障时由 Main 填充环境并保存本地副本。 */
-      submitFaultReport: (payload: import('@zeus/shared').FaultReportInput) => Promise<import('@zeus/shared').FaultReportReceipt>;
+      submitFaultReport: (payload: import('@astra/shared').FaultReportInput) => Promise<import('@astra/shared').FaultReportReceipt>;
       /** 导出与当前故障身份一致的已保存诊断包。 */
       exportFaultReport: (reportId: string) => Promise<{ saved: boolean }>;
       beginWindowDrag: (point: { screenX: number; screenY: number }) => Promise<{ dragging: boolean }>;
@@ -507,17 +507,17 @@ declare global {
         | 'close'
         | null
       >;
-      getBrowserSnapshot: (conversationId: string) => Promise<ZeusBrowserConversationSnapshot>;
+      getBrowserSnapshot: (conversationId: string) => Promise<AstraBrowserConversationSnapshot>;
       /** 打开 Chromium 原生管理页或官方商店。 */
-      openNativeBrowserPage?: (page: ZeusBrowserNativePage) => Promise<boolean>;
-      openBrowserTab: (input: { conversationId: string; url?: string }) => Promise<ZeusBrowserConversationSnapshot>;
+      openNativeBrowserPage?: (page: AstraBrowserNativePage) => Promise<boolean>;
+      openBrowserTab: (input: { conversationId: string; url?: string }) => Promise<AstraBrowserConversationSnapshot>;
       /** 首发受理后迁移草稿网页，仅将本次提交的批注标记为已发送。 */
-      adoptBrowserDraft: (input: { sourceConversationId: string; conversationId: string; commentIds: string[] }) => Promise<ZeusBrowserConversationSnapshot>;
-      activateBrowserTab: (input: { conversationId: string; tabId: string }) => Promise<ZeusBrowserConversationSnapshot>;
-      closeBrowserTab: (input: { conversationId: string; tabId: string }) => Promise<ZeusBrowserConversationSnapshot>;
+      adoptBrowserDraft: (input: { sourceConversationId: string; conversationId: string; commentIds: string[] }) => Promise<AstraBrowserConversationSnapshot>;
+      activateBrowserTab: (input: { conversationId: string; tabId: string }) => Promise<AstraBrowserConversationSnapshot>;
+      closeBrowserTab: (input: { conversationId: string; tabId: string }) => Promise<AstraBrowserConversationSnapshot>;
       /** 关闭当前会话全部标签，返回清理后的权威状态。 */
-      closeBrowserConversation: (conversationId: string) => Promise<ZeusBrowserConversationSnapshot>;
-      runBrowserCommand: (input: { conversationId: string; tabId: string; command: ZeusBrowserCommand }) => Promise<ZeusBrowserConversationSnapshot>;
+      closeBrowserConversation: (conversationId: string) => Promise<AstraBrowserConversationSnapshot>;
+      runBrowserCommand: (input: { conversationId: string; tabId: string; command: AstraBrowserCommand }) => Promise<AstraBrowserConversationSnapshot>;
       /** 遮挡原生网页时可请求一张内存快照，供当前标签保留弹窗背景。 */
       setBrowserLayout: (input: {
         conversationId: string;
@@ -528,34 +528,34 @@ declare global {
         /** 当前标签权限浮窗跟随工具栏锚点，坐标单位与网页视口相同。 */
         permissionPrompt?: { requestId: string; anchor: { x: number; y: number; width: number; height: number }; focus: boolean };
       }) => Promise<{ applied: boolean; previewImageUrl?: string }>;
-      prepareBrowserComments: (input: { conversationId: string; tabId: string; commentIds?: string[] }) => Promise<ZeusBrowserPreparedSubmission>;
+      prepareBrowserComments: (input: { conversationId: string; tabId: string; commentIds?: string[] }) => Promise<AstraBrowserPreparedSubmission>;
       getBrowserCommentPreview: (path: string) => Promise<{ previewUrl: string; mimeType: 'image/png' } | null>;
-      markBrowserCommentsSent: (input: { conversationId: string; tabId: string; commentIds: string[] }) => Promise<ZeusBrowserConversationSnapshot>;
-      getBrowserSettings: () => Promise<ZeusBrowserSettings>;
+      markBrowserCommentsSent: (input: { conversationId: string; tabId: string; commentIds: string[] }) => Promise<AstraBrowserConversationSnapshot>;
+      getBrowserSettings: () => Promise<AstraBrowserSettings>;
       /** 密码管理只接收元数据、冲突来源与统计回执。 */
-      listBrowserPasswords: () => Promise<ZeusBrowserPasswordAccount[]>;
+      listBrowserPasswords: () => Promise<AstraBrowserPasswordAccount[]>;
       /** 获取用户在密码设置中主动展开的单条密码。 */
       revealBrowserPassword: (origin: string, id: string) => Promise<string>;
-      prepareBrowserPasswordImport: () => Promise<ZeusBrowserPasswordImportPreview | null>;
+      prepareBrowserPasswordImport: () => Promise<AstraBrowserPasswordImportPreview | null>;
       cancelBrowserPasswordImport: (token: string) => Promise<void>;
-      commitBrowserPasswordImport: (input: { token: string; choices: Record<string, number> }) => Promise<ZeusBrowserPasswordImportResult>;
+      commitBrowserPasswordImport: (input: { token: string; choices: Record<string, number> }) => Promise<AstraBrowserPasswordImportResult>;
       deleteBrowserPassword: (id: string) => Promise<{ deleted: boolean }>;
-      updateBrowserSettings: (input: Partial<ZeusBrowserSettings>) => Promise<ZeusBrowserSettings>;
+      updateBrowserSettings: (input: Partial<AstraBrowserSettings>) => Promise<AstraBrowserSettings>;
       clearBrowserData: () => Promise<{ cleared: boolean }>;
-      getRetiredNativeRuntimeState: () => Promise<ZeusRetiredNativeRuntimeState>;
-      archiveRetiredNativeRuntimes: () => Promise<ZeusRetiredNativeRuntimeState>;
-      restoreRetiredNativeRuntimes: () => Promise<ZeusRetiredNativeRuntimeState>;
-      getComputerSettings: () => Promise<ZeusComputerSettings>;
+      getRetiredNativeRuntimeState: () => Promise<AstraRetiredNativeRuntimeState>;
+      archiveRetiredNativeRuntimes: () => Promise<AstraRetiredNativeRuntimeState>;
+      restoreRetiredNativeRuntimes: () => Promise<AstraRetiredNativeRuntimeState>;
+      getComputerSettings: () => Promise<AstraComputerSettings>;
       /** 仅返回该会话正在进行的控制预览。 */
-      getComputerPreview: (conversationId: string, imageId?: string | null) => Promise<ZeusComputerPreview | null>;
+      getComputerPreview: (conversationId: string, imageId?: string | null) => Promise<AstraComputerPreview | null>;
       /** 订阅轻量变化通知，离开会话时取消监听。 */
       onComputerPreviewChanged: (listener: (conversationId: string) => void) => () => void;
-      updateComputerSettings: (input: Pick<ZeusComputerSettings, 'enabled'>) => Promise<ZeusComputerSettings>;
-      requestComputerPermissions: () => Promise<ZeusComputerSettings>;
+      updateComputerSettings: (input: Pick<AstraComputerSettings, 'enabled'>) => Promise<AstraComputerSettings>;
+      requestComputerPermissions: () => Promise<AstraComputerSettings>;
       openComputerPermissionSettings: (input: { permission: 'accessibility' | 'screen_capture' }) => Promise<{ opened: true; permission: 'accessibility' | 'screen_capture' }>;
       /** 会话内停止须携带控制身份；无参数为设置页全局停止。 */
-      stopComputerUse: (input?: ZeusComputerControlIdentity) => Promise<ZeusComputerSettings>;
-      onBrowserEvent: (listener: (event: ZeusBrowserEvent) => void) => () => void;
+      stopComputerUse: (input?: AstraComputerControlIdentity) => Promise<AstraComputerSettings>;
+      onBrowserEvent: (listener: (event: AstraBrowserEvent) => void) => () => void;
     };
   }
 }

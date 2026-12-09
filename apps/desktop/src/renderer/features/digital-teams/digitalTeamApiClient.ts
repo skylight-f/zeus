@@ -1,4 +1,4 @@
-import type { DigitalTeamNodeAttemptRecord, DigitalTeamRunControlState, DigitalTeamWorkflowDefinition, DigitalTeamWorkflowRunRecord, DigitalTeamWorkflowTemplateRecord } from '@zeus/shared';
+import type { DigitalTeamNodeAttemptRecord, DigitalTeamRunControlState, DigitalTeamWorkflowDefinition, DigitalTeamWorkflowRunRecord, DigitalTeamWorkflowTemplateRecord } from '@astra/shared';
 import { jsonRequest, type LocalApiTransport } from '../../transport/localApiTransport.js';
 import { buildWorkManagementCommandRequest, workManagementClientCommandTypes } from '../work-management/workManagementCommandClient.js';
 
@@ -51,7 +51,7 @@ export interface DigitalTeamRunCreateInput {
 /** 数字团队页面使用的真实本地 API。 */
 export interface DigitalTeamApiClient {
   /** 当前项目会话已激活的工具目录。 */
-  loadDigitalTeamTools?(projectId: string, conversationId: string): Promise<import('@zeus/shared').WorkflowToolReference['tool'][]>;
+  loadDigitalTeamTools?(projectId: string, conversationId: string): Promise<import('@astra/shared').WorkflowToolReference['tool'][]>;
   /** 读取全局团队模板。 */
   loadDigitalTeamTemplates(): Promise<DigitalTeamWorkflowTemplateRecord[]>;
   /** 新建或按修订保存模板。 */
@@ -69,7 +69,7 @@ export interface DigitalTeamApiClient {
     runId: string,
     nodeId: string,
     attempt: number,
-    input: { approved: boolean; reason: string; expectedRevision: number; waitId?: string; inputSha256?: string; eventKey?: string; response?: import('@zeus/shared').WorkflowValue },
+    input: { approved: boolean; reason: string; expectedRevision: number; waitId?: string; inputSha256?: string; eventKey?: string; response?: import('@astra/shared').WorkflowValue },
   ): Promise<DigitalTeamRunProjection>;
   /** 暂停或继续后续派发。 */
   controlDigitalTeamRun(runId: string, input: { state: Extract<DigitalTeamRunControlState, 'running' | 'paused'>; expectedRevision: number }): Promise<DigitalTeamRunProjection>;

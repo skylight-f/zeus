@@ -1,15 +1,15 @@
-import { redactUserFacingErrorDetails } from '@zeus/shared';
+import { redactUserFacingErrorDetails } from '@astra/shared';
 import { markConversationNavigationRenderReady } from '../performanceTraceContext.js';
-import type { ConversationSystemMessage, ConversationSystemMessageInput, ConversationTranscriptEnvelope } from '@zeus/shared';
+import type { ConversationSystemMessage, ConversationSystemMessageInput, ConversationTranscriptEnvelope } from '@astra/shared';
 import { systemMessageScope, useConversationSystemMessages, recordSystemMessage, recoverSystemMessage, setSystemMessageAnchor } from './conversationSystemMessages.js';
-import type { ConversationProcessGroup } from '@zeus/shared';
+import type { ConversationProcessGroup } from '@astra/shared';
 import { matchingInlineResource } from './ConversationMarkdown.js';
 import { inlineResourceRequestSignature } from './conversationResourceProjection.js';
 import { createTranscriptProjection, reuseTranscriptRows, reuseTranscriptTurnRows, updateTranscriptProjection, type TranscriptProjection } from './transcriptProjection.js';
 import { asyncQuestionAnswerHistory, AsyncQuestionMessage } from './AsyncQuestionMessage.js';
-import { classifyAssistantMessage, conversationNavigationExcerpt, conversationQuestionNavigationExcerpt, type ConversationNavigationSnapshot, type AsyncQuestionAnswer } from '@zeus/shared';
-import type { UserFacingErrorCause } from '@zeus/shared';
-import { describeUserFacingError, userFacingErrorCause } from '@zeus/shared';
+import { classifyAssistantMessage, conversationNavigationExcerpt, conversationQuestionNavigationExcerpt, type ConversationNavigationSnapshot, type AsyncQuestionAnswer } from '@astra/shared';
+import type { UserFacingErrorCause } from '@astra/shared';
+import { describeUserFacingError, userFacingErrorCause } from '@astra/shared';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { activityCategory, isActiveSessionTurn, isLiveActivityItem, isOperationalActivityItem, type SessionActivityCategory, SessionActivityGroup, SessionTurnDuration, SessionTurnProcessDisclosure } from './SessionActivity.js';
 import { itemRole, type SessionUiLanguage, ThreadItemView, transcriptItemText, visibleThreadItemError } from './ThreadItemView.js';
@@ -41,7 +41,7 @@ import {
   type ConversationResponseAnnotation,
   type ConversationResponseTextAnchor,
   parseCanonicalRequestUserInputQuestions,
-} from '@zeus/shared';
+} from '@astra/shared';
 import { useThreadScrollController } from './useThreadScrollController.js';
 import { TurnChangeCard } from './TurnChanges.js';
 import { latestReasoningSummaryText } from './reasoningSummary.js';
@@ -490,8 +490,8 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
     if (!navigation.error) return;
     /** 后台目录失败只写诊断，不能打断已加载正文的阅读。 */
     const diagnostic = `会话目录后台读取失败。\n会话：${props.state.conversationId}\n${redactUserFacingErrorDetails(navigation.error)}`;
-    console.warn('[Zeus runtime]', diagnostic);
-    window.zeus?.reportRendererRuntimeError?.(diagnostic);
+    console.warn('[Astra runtime]', diagnostic);
+    window.astra?.reportRendererRuntimeError?.(diagnostic);
   }, [navigation.error, props.state.conversationId]);
   /** 内容批次复用已建立的输入、阶段和父组索引。 */
   const previousProjection = useRef<TranscriptProjection | null>(null);
@@ -573,7 +573,7 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
         if (itemRole(item) === 'error') {
           /** 轮次失败卡只有在覆盖同一原因时才接管行内错误。 */
           const turn = turnByAnyIdentity(props.state.turnsByProviderId, item.turnId);
-          if (turn?.status === 'failed' && turn.error && (turn.error.code !== 'ZEUS_MODEL_RESPONSE_RETRYING' || turn.id === latestTurn?.id)) {
+          if (turn?.status === 'failed' && turn.error && (turn.error.code !== 'ASTRA_MODEL_RESPONSE_RETRYING' || turn.id === latestTurn?.id)) {
             // 旧的轮次错误条目已经有终态表示，只有独立的运行警告需要核对诊断。
             if (item.payload.processKind !== 'warning') return false;
             /** 同一原因需要有实际内容，空诊断不能彼此替代。 */
@@ -1426,7 +1426,7 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
   /** 进度以父轮次为锚，只在该轮次的摘要区域显示。 */
   function renderTurnSubagentProgress(turnId: string): ReactNode {
     if (!props.onOpenSubagent || !props.activeSubagents?.length) return null;
-    /** 轮次身份可能来自 Provider 条目或 Zeus 的持久会话记录。 */
+    /** 轮次身份可能来自 Provider 条目或 Astra 的持久会话记录。 */
     const turn = turnByAnyIdentity(props.state.turnsByProviderId, turnId);
     return props.activeSubagents
       .filter(({ parentTurnId }) => parentTurnId && (parentTurnId === turnId || parentTurnId === turn?.id || parentTurnId === turn?.providerTurnId))
@@ -1846,7 +1846,7 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
             />
           ) : null}
           {!showActiveStatus && waitingForOperation && !operationSummaryVisible ? <TranscriptActiveStatus language={props.language} kind="executing" reconnectAttempt={0} reconnectAttempts={0} /> : null}
-          {!props.historyOnly && props.state.transportState === 'failed' && props.state.error?.code === 'ZEUS_SESSION_CONNECTION_RETRIES_EXHAUSTED' ? (
+          {!props.historyOnly && props.state.transportState === 'failed' && props.state.error?.code === 'ASTRA_SESSION_CONNECTION_RETRIES_EXHAUSTED' ? (
             <ConversationNotice label={props.language === 'zh-CN' ? '连接失败' : 'Connection failed'}>
               <span>{props.language === 'zh-CN' ? '连接已断开。' : 'Connection lost.'}</span>
               {props.onReconnect ? (
@@ -2041,13 +2041,13 @@ export function SystemMessageNotice(props: { message: ConversationSystemMessageI
     }
   }
   return (
-    <ConversationNotice label={props.language === 'zh-CN' ? 'Zeus 系统消息' : 'Zeus system message'} role={props.message.recoveredAt ? 'status' : 'alert'}>
+    <ConversationNotice label={props.language === 'zh-CN' ? 'Astra 系统消息' : 'Astra system message'} role={props.message.recoveredAt ? 'status' : 'alert'}>
       <span>
-        <span>{props.language === 'zh-CN' ? 'Zeus 系统消息 · ' : 'Zeus · '}</span>
+        <span>{props.language === 'zh-CN' ? 'Astra 系统消息 · ' : 'Astra · '}</span>
         <VisibleApplicationError
           error={{ message: props.message.detail, code: props.message.errorCode, traceId: props.message.traceId, operation: props.message.operation, occurredAt: props.message.occurredAt, commandDelivery: props.message.commandDelivery }}
           summary={props.message.summary}
-          title={props.language === 'zh-CN' ? 'Zeus 系统消息' : 'Zeus system message'}
+          title={props.language === 'zh-CN' ? 'Astra 系统消息' : 'Astra system message'}
           language={props.language === 'zh-CN' ? 'zh-CN' : 'en'}
         />
       </span>
@@ -2257,7 +2257,7 @@ export function projectTranscriptFailureRows(rows: readonly TranscriptViewportRo
   const latestTurn = knownTurns.at(-1);
   /** 重连进度由活动轮次显示，终态网络失败与其他失败共用原轮次的提示。 */
   const failures: Extract<TranscriptViewportRow, { kind: 'turn_failure' }>[] = knownTurns
-    .filter((turn) => turn.status === 'failed' && turn.error && (turn.error.code !== 'ZEUS_MODEL_RESPONSE_RETRYING' || turn === latestTurn))
+    .filter((turn) => turn.status === 'failed' && turn.error && (turn.error.code !== 'ASTRA_MODEL_RESPONSE_RETRYING' || turn === latestTurn))
     .map<Extract<TranscriptViewportRow, { kind: 'turn_failure' }>>((turn) => ({
       kind: 'turn_failure',
       key: `turn-failure:${turn.id}`,
@@ -2488,8 +2488,8 @@ function NavigationHistoryPlaceholder(props: {
               else {
                 /** 预读失败保留脱敏诊断，用户滚动到占位时可原位重试。 */
                 const diagnostic = `会话正文预读失败。\n轮次：${props.entry.turnId}\n${redactUserFacingErrorDetails(error instanceof Error ? error.message : String(error))}`;
-                console.warn('[Zeus runtime]', diagnostic);
-                window.zeus?.reportRendererRuntimeError?.(diagnostic);
+                console.warn('[Astra runtime]', diagnostic);
+                window.astra?.reportRendererRuntimeError?.(diagnostic);
               }
             }
           });
@@ -2793,7 +2793,7 @@ function InteractionAuthorityMissingNotice(props: { language: SessionUiLanguage;
   };
   return (
     <ConversationNotice deliveryState="unconfirmed" label={props.language === 'zh-CN' ? '问题暂不可用' : 'Question unavailable'}>
-      <span>{props.language === 'zh-CN' ? 'AI 正在等待你的回答，但 Zeus 暂时无法显示可回答的问题。' : 'The AI is waiting for your answer, but Zeus cannot currently display a question you can respond to.'}</span>
+      <span>{props.language === 'zh-CN' ? 'AI 正在等待你的回答，但 Astra 暂时无法显示可回答的问题。' : 'The AI is waiting for your answer, but Astra cannot currently display a question you can respond to.'}</span>
       <div className="session-message-delivery-actions">
         <Button unstyled type="button" disabled={!props.onInterrupt || stopping} onClick={stop}>
           {stopping ? (props.language === 'zh-CN' ? '正在停止…' : 'Stopping…') : props.language === 'zh-CN' ? '停止当前任务' : 'Stop current turn'}
@@ -2905,7 +2905,7 @@ export function MessageDeliveryOutcomeFeedback(props: {
 
   return (
     <ConversationNotice deliveryState={feedbackState} label={zh ? '请求错误' : 'Request error'}>
-      <span data-zeus-selectable="text">{message}</span>
+      <span data-astra-selectable="text">{message}</span>
       {canRetry || canCancelLocalSend || feedbackError ? (
         <div className="session-message-delivery-actions">
           {feedbackError ? (

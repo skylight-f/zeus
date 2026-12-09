@@ -1,4 +1,4 @@
-import { isZeusNativeSkillId, isZeusPluginSkillId } from '@zeus/shared';
+import { isAstraNativeSkillId, isAstraPluginSkillId } from '@astra/shared';
 import type { PluginSkillReference } from '../../session/sessionTypes.js';
 
 export type SkillWorkflowId = 'task_push' | 'code_review' | 'conflict_resolution';
@@ -10,7 +10,7 @@ export const skillWorkflowDefinitions: Array<{ id: SkillWorkflowId; zh: string; 
 ];
 
 const storageKey = 'zeus.skill-workflow-defaults:v1';
-export const skillWorkflowPreferenceEvent = 'zeus:skill-workflow-preferences-changed';
+export const skillWorkflowPreferenceEvent = 'astra:skill-workflow-preferences-changed';
 
 export type SkillWorkflowPreferences = Partial<Record<SkillWorkflowId, string>>;
 
@@ -45,8 +45,8 @@ export function writeSkillWorkflowDefault(workflow: SkillWorkflowId, skillId: st
 
 export function workflowSkillSelectionRequest(skillId: string): { skillId?: string; pluginReferences?: PluginSkillReference[] } {
   if (!skillId) return {};
-  if (isZeusNativeSkillId(skillId)) return { skillId };
-  if (isZeusPluginSkillId(skillId)) return { pluginReferences: [{ kind: 'skill', id: skillId }] };
+  if (isAstraNativeSkillId(skillId)) return { skillId };
+  if (isAstraPluginSkillId(skillId)) return { pluginReferences: [{ kind: 'skill', id: skillId }] };
   throw new Error('Skill 选择无效，请重新选择。');
 }
 
@@ -64,5 +64,5 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isWorkflowSkillId(workflow: SkillWorkflowId, value: string): boolean {
-  return isZeusNativeSkillId(value) || (workflow === 'task_push' && isZeusPluginSkillId(value));
+  return isAstraNativeSkillId(value) || (workflow === 'task_push' && isAstraPluginSkillId(value));
 }

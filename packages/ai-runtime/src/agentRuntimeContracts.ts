@@ -1,8 +1,8 @@
-import type { TokenUsageBreakdown } from '@zeus/shared';
+import type { TokenUsageBreakdown } from '@astra/shared';
 
 export type AgentKind = 'codex' | 'pi' | 'copilot' | 'antigravity' | 'claude';
 
-/** 会话由 Zeus 的托管运行时编排持久派发。 */
+/** 会话由 Astra 的托管运行时编排持久派发。 */
 export type ManagedAgentKind = Extract<AgentKind, 'pi' | 'copilot' | 'antigravity'>;
 
 /** 将托管 Provider 和 app-server/legacy Provider 的路由分开。 */
@@ -123,7 +123,7 @@ export interface AgentRunUntrustedContext {
   content: string;
 }
 
-/** Core 已解析的 Zeus Skill；Runtime Adapter 必须把同一份内容投影到自己的原生 Skill 通道。 */
+/** Core 已解析的 Astra Skill；Runtime Adapter 必须把同一份内容投影到自己的原生 Skill 通道。 */
 export interface AgentRunSkillActivation {
   id: string;
   name: string;
@@ -172,7 +172,7 @@ export interface StartAgentRunInput {
   workMode?: 'default' | 'plan';
   /** 本轮采用的用户权限，ACP 以此选择自己的只读模式。 */
   permissionMode?: 'read-only' | 'auto' | 'auto-review' | 'full-access';
-  /** 仅用于 Zeus 内部 Command/Worker/RPC/回执性能关联，不进入 Provider 正文。 */
+  /** 仅用于 Astra 内部 Command/Worker/RPC/回执性能关联，不进入 Provider 正文。 */
   traceIdentity?: string | null;
   /** Pi 在进入 agent run 前返回预检结论，决策只针对当前用户消息。 */
   preflightResult?: (accepted: boolean) => void;
@@ -336,7 +336,7 @@ export interface AgentRuntimeHealthSnapshot {
 }
 
 /**
- * Agent 驱动只描述 Zeus 需要的共同动作；每次调用前仍必须检查能力证据。
+ * Agent 驱动只描述 Astra 需要的共同动作；每次调用前仍必须检查能力证据。
  * 具体 Provider 可在 Core 内代理受监督的独立运行代次，但不得把业务状态所有权交给 Worker。
  */
 export interface AgentRuntimeDriver {

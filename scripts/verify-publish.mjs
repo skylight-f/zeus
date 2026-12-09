@@ -5,7 +5,7 @@ import { dirname, extname, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { zeusDistribution } from './desktop-distribution.mjs';
+import { astraDistribution } from './desktop-distribution.mjs';
 
 /** 发布静态作业可显式拆分构建；默认入口仍执行完整生产构建，未知参数直接拒绝。 */
 const releaseCheckOptions = parseArgs({ options: { 'checks-only': { type: 'boolean', default: false } } }).values;
@@ -85,7 +85,7 @@ function collectChangeContext() {
     if (range) {
       addPaths(paths, changedPaths(['diff', range.base, range.head]));
       diffChecks.push(['diff', '--check', range.base, range.head]);
-      console.log(`Zeus 发布前门禁：使用${range.source}范围 ${range.base}..${range.head}`);
+      console.log(`Astra 发布前门禁：使用${range.source}范围 ${range.base}..${range.head}`);
     }
     return { paths, diffChecks };
   }
@@ -103,13 +103,13 @@ function collectChangeContext() {
   if (upstream && upstreamHead && upstreamHead !== currentHead) {
     addPaths(paths, changedPaths(['diff', `${upstream}...HEAD`]));
     diffChecks.push(['diff', '--check', `${upstream}...HEAD`]);
-    console.log(`Zeus 发布前门禁：包含尚未推送的提交 ${upstream}...HEAD`);
+    console.log(`Astra 发布前门禁：包含尚未推送的提交 ${upstream}...HEAD`);
   } else if (paths.size === 0) {
     const range = resolveCommittedRange();
     if (range) {
       addPaths(paths, changedPaths(['diff', range.base, range.head]));
       diffChecks.push(['diff', '--check', range.base, range.head]);
-      console.log(`Zeus 发布前门禁：工作区干净，检查${range.source} ${range.base}..${range.head}`);
+      console.log(`Astra 发布前门禁：工作区干净，检查${range.source} ${range.base}..${range.head}`);
     }
   }
 
@@ -158,7 +158,7 @@ function verifyNoConflictMarkers(paths) {
   }
 
   if (findings.size > 0) {
-    console.error('Zeus 发布前门禁：发现尚未清理的 Git 冲突标记：');
+    console.error('Astra 发布前门禁：发现尚未清理的 Git 冲突标记：');
     for (const finding of [...findings].sort()) console.error(`  ${finding}`);
     process.exit(1);
   }
@@ -189,7 +189,7 @@ runStep('ESLint', 'pnpm', ['lint']);
 runStep('架构边界检查', 'pnpm', ['verify:architecture']);
 runStep('TypeScript 类型检查', 'pnpm', ['typecheck']);
 // 独立发行使用自己的 GitHub 渠道，不依赖上游专属 CDN 发布配置。
-if (zeusDistribution.repository === zeusDistribution.upstreamRepository) runStep('CDN 分发与双来源更新验证', 'pnpm', ['verify:release-cdn']);
+if (astraDistribution.repository === astraDistribution.upstreamRepository) runStep('CDN 分发与双来源更新验证', 'pnpm', ['verify:release-cdn']);
 if (!releaseCheckOptions['checks-only']) runStep('生产构建', 'pnpm', ['build']);
 
-console.log(releaseCheckOptions['checks-only'] ? '\nZeus 发布前静态检查通过；完整生产构建仍须由 macOS 与 Windows 双架构打包作业通过。' : '\nZeus 发布前门禁通过。');
+console.log(releaseCheckOptions['checks-only'] ? '\nAstra 发布前静态检查通过；完整生产构建仍须由 macOS 与 Windows 双架构打包作业通过。' : '\nAstra 发布前门禁通过。');

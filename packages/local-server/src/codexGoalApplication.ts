@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import type { CodexAppServerManager, CodexThreadGoal } from '@zeus/ai-runtime';
-import type { ConversationGoalEventKind, ConversationGoalRepository, ConversationRuntimeRepository, ZeusConversationGoalRecord } from '@zeus/storage';
+import type { CodexAppServerManager, CodexThreadGoal } from '@astra/ai-runtime';
+import type { ConversationGoalEventKind, ConversationGoalRepository, ConversationRuntimeRepository, AstraConversationGoalRecord } from '@astra/storage';
 import type { CodexProviderCommandApplicationService } from './codexProviderCommandApplication.js';
 
 interface CodexGoalApplicationOptions {
@@ -10,7 +10,7 @@ interface CodexGoalApplicationOptions {
   goalControls?: ConversationRuntimeRepository;
   providerCommands: CodexProviderCommandApplicationService;
   prepareConversation(conversationId: string): Promise<{ threadId: string }>;
-  projectGoal(conversationId: string, goal: CodexThreadGoal, providerTurnId: string | null, occurredAt: string): ZeusConversationGoalRecord;
+  projectGoal(conversationId: string, goal: CodexThreadGoal, providerTurnId: string | null, occurredAt: string): AstraConversationGoalRecord;
   persist(): Promise<void>;
   broadcast(event: string, payload: unknown): void;
   now(): string;
@@ -57,7 +57,7 @@ export async function ensureInitialCodexGoal(input: {
         invoke: (traceIdentity) => input.manager.setThreadGoal({ threadId: input.providerThreadId, objective: input.objective, status, ...(input.tokenBudget !== undefined ? { tokenBudget: input.tokenBudget } : {}), traceIdentity }),
         recoverAccepted: async (nativeSessionId) => {
           const recovered = await input.manager.readThreadGoal({ threadId: nativeSessionId });
-          if (!recovered) throw goalError('ZEUS_CODEX_GOAL_RECOVERY_MISSING', 'Codex 已接纳目标命令，但只读对账未找到目标。');
+          if (!recovered) throw goalError('ASTRA_CODEX_GOAL_RECOVERY_MISSING', 'Codex 已接纳目标命令，但只读对账未找到目标。');
           return recovered;
         },
       }),
@@ -89,7 +89,7 @@ export function createCodexGoalApplication(options: CodexGoalApplicationOptions)
 
   async function setGoal(input: { conversationId: string; objective: string }) {
     const objective = input.objective.trim();
-    if (!objective || [...objective].length > 4_000) throw goalError('ZEUS_CODEX_GOAL_OBJECTIVE_INVALID', '目标必须为 1 到 4000 个字符。');
+    if (!objective || [...objective].length > 4_000) throw goalError('ASTRA_CODEX_GOAL_OBJECTIVE_INVALID', '目标必须为 1 到 4000 个字符。');
     const { threadId } = await options.prepareConversation(input.conversationId);
     const current = options.goals.get(input.conversationId) ?? (await options.manager.readThreadGoal({ threadId }).then((goal) => (goal ? options.projectGoal(input.conversationId, goal, null, options.now()) : undefined)));
     let objectiveBaseRevision = current?.providerUpdatedAt ?? null;
@@ -137,7 +137,7 @@ export function createCodexGoalApplication(options: CodexGoalApplicationOptions)
   }
 
   async function resumeGoal(input: { conversationId: string }) {
-    // 切链后的原生余额可能为 null，恢复仍须遵守 Zeus 保留的总预算与真实用量。
+    // 切链后的原生余额可能为 null，恢复仍须遵守 Astra 保留的总预算与真实用量。
     const current = options.goals.get(input.conversationId);
     const control = options.goalControls?.getGoalControl(input.conversationId);
     if (current?.tokenBudget !== null && current) {

@@ -1,6 +1,6 @@
 import { branchSwitchRepositories, executeRepositoryBatch, repositoryLocalBranches } from '../git/repositoryBranchGroups.js';
-import type { ProjectGitBranchRepository, ProjectGitBranchSelection, ProjectGitBranchSnapshot } from '@zeus/git-core';
-import { temporaryWorkspaceId, type ConversationWorktreeBranchOptions, type ConversationWorktreeOptions } from '@zeus/shared';
+import type { ProjectGitBranchRepository, ProjectGitBranchSelection, ProjectGitBranchSnapshot } from '@astra/git-core';
+import { temporaryWorkspaceId, type ConversationWorktreeBranchOptions, type ConversationWorktreeOptions } from '@astra/shared';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CachedQuery } from '../cachedQuery.js';
 import { projectGitQueryEntries, type ProjectGitQueryClient } from '../git/projectGitWorkbenchState.js';
@@ -11,7 +11,7 @@ import { GitBranchIcon as GitBranch } from '@phosphor-icons/react/dist/csr/GitBr
 import type { ProjectGitAction, ProjectGitActionResponse, ProjectGitWorkbenchSnapshot, ProjectRecord } from '../apiClient.js';
 import type { SessionUiLanguage } from './ThreadItemView.js';
 import { formatVisibleApplicationError, VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
-import { ZeusSelect } from '../ZeusSelect.js';
+import { AstraSelect } from '../AstraSelect.js';
 import { BranchSwitcher, currentRepositoryRefLabel } from '../git/GitRepositoryControls.js';
 import { Button } from '../ui/Button.js';
 import { MotionPresence } from '../ui/MotionPresence.js';
@@ -324,7 +324,7 @@ export function NewConversationExecutionContext(props: NewConversationExecutionC
       ) : null}
       <div className="session-new-conversation-context" aria-label={zh ? '新对话的工作位置' : 'Work location for the new conversation'}>
         <span className="session-new-conversation-context-control">
-          <ZeusSelect
+          <AstraSelect
             ariaLabel={zh ? `工作目录：${selectedProject?.name ?? '不可用'}` : `Project: ${selectedProject?.name ?? 'Unavailable'}`}
             className="session-new-conversation-context-select"
             emptyLabel={zh ? '没有匹配的项目' : 'No matching projects'}
@@ -352,7 +352,7 @@ export function NewConversationExecutionContext(props: NewConversationExecutionC
         </span>
         {!temporary ? (
           <span className="session-new-conversation-context-control">
-            <ZeusSelect
+            <AstraSelect
               ariaLabel={zh ? '工作位置' : 'Work location'}
               className="session-new-conversation-context-select"
               value={props.workspaceMode}
@@ -517,7 +517,7 @@ export function NewConversationExecutionContext(props: NewConversationExecutionC
         {createBranchOpen && selectedRepository ? (
           <ModalPortal rootClassName="project-git-modal-root" backdropClassName="project-git-modal-backdrop" dismissDisabled={branchBusy} onDismiss={closeCreateBranchDialog} role="dialog" aria-label={zh ? '新建分支' : 'New branch'}>
             <Form
-              className="project-git-reference-dialog zeus-solid-form-surface"
+              className="project-git-reference-dialog astra-solid-form-surface"
               onSubmit={(event) => {
                 event.preventDefault();
                 const branchName = createBranchName.trim();

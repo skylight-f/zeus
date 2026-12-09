@@ -69,7 +69,7 @@ internal sealed class WindowsUpdateProgress : Form
     /// <summary>复用系统控件的键盘、屏幕阅读器、高对比度及 DPI 布局行为。</summary>
     private WindowsUpdateProgress()
     {
-        Text = "Zeus";
+        Text = "Astra";
         AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(480, 260);
         MinimumSize = new Size(360, 230);
@@ -188,7 +188,7 @@ internal sealed class WindowsUpdateProgress : Form
         reproductionLabel.Text = english ? "Reproduction steps or minimal example (optional, up to 4000 characters)" : "复现步骤或最小示例（可选，最多4000字符）";
         reproduction.AccessibleName = reproductionLabel.Text;
         reproduction.Visible = reproductionLabel.Visible = (currentState is "fault-saved" or "fault-pending") && (editable || reproduction.TextLength > 0);
-        Text = english ? "Zeus Software Update" : "Zeus 软件更新";
+        Text = english ? "Astra Software Update" : "Astra 软件更新";
         heading.Text = GetText(command, "title");
         detail.Text = GetText(command, "detail");
         progressCaption.Text = GetText(command, "progressCaption");

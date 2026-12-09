@@ -1,4 +1,4 @@
-import type { ConversationRepository, ConversationServerRequestRepository, ConversationSubmissionRepository, ConversationTurnRepository, ZeusDatabase } from '@zeus/storage';
+import type { ConversationRepository, ConversationServerRequestRepository, ConversationSubmissionRepository, ConversationTurnRepository, AstraDatabase } from '@astra/storage';
 
 export interface CodexFinalShutdownTerminalizationResult {
   requestIds: string[];
@@ -9,7 +9,7 @@ export interface CodexFinalShutdownTerminalizationResult {
 }
 
 interface CodexFinalShutdownApplicationOptions {
-  db: ZeusDatabase;
+  db: AstraDatabase;
   conversations: ConversationRepository;
   turns: ConversationTurnRepository;
   submissions: ConversationSubmissionRepository;
@@ -36,9 +36,9 @@ export function finalizeCodexPendingInteractionsForShutdown(
       // Provider 事件链已 drain；仍保留条件更新，避免未来调用方把已解决请求重新终态化。
       if (!request || request.status !== 'pending') continue;
       const shutdownError = {
-        code: 'ZEUS_CODEX_FINAL_QUIT_OUTCOME_UNCONFIRMED',
-        error: 'ZEUS_CODEX_FINAL_QUIT_OUTCOME_UNCONFIRMED',
-        message: 'Zeus 最终退出时终止了待处理 Codex 交互；Provider turn 的真实终态尚未确认。',
+        code: 'ASTRA_CODEX_FINAL_QUIT_OUTCOME_UNCONFIRMED',
+        error: 'ASTRA_CODEX_FINAL_QUIT_OUTCOME_UNCONFIRMED',
+        message: 'Astra 最终退出时终止了待处理 Codex 交互；Provider turn 的真实终态尚未确认。',
         providerOutcomeUnconfirmed: true,
         recoveryRequired: true,
         terminalization: 'final_quit',

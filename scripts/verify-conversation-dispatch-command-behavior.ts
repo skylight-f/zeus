@@ -6,7 +6,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { canonicalCommandInputJson, commandEnvelopeSchemaGeneration, type CommandEnvelope } from '../packages/shared/src/index.js';
-import { ArtifactStore, CommandDeliveryRepository, createZeusDatabase } from '../packages/storage/src/index.js';
+import { ArtifactStore, CommandDeliveryRepository, createAstraDatabase } from '../packages/storage/src/index.js';
 import {
   ConversationDispatchCommandApplication,
   conversationDispatchCommandTypes,
@@ -17,12 +17,12 @@ import {
 } from '../packages/local-server/src/conversationDispatchCommandApplication.js';
 
 const repositoryRoot = resolve(import.meta.dirname, '..');
-const probeRoot = await mkdtemp(join(tmpdir(), 'zeus-conversation-dispatch-command-probe-'));
+const probeRoot = await mkdtemp(join(tmpdir(), 'astra-conversation-dispatch-command-probe-'));
 const observed: Record<string, unknown> = {};
 let clockMs = Date.parse('2026-08-21T18:00:00.000Z');
 
 try {
-  const db = await createZeusDatabase(join(probeRoot, 'probe.db'));
+  const db = await createAstraDatabase(join(probeRoot, 'probe.db'));
   try {
     const deliveries = new CommandDeliveryRepository(db);
     const artifacts = new ArtifactStore(db, join(probeRoot, 'artifacts'), () => now().toISOString(), { minimumFreeBytes: 0 });
@@ -202,7 +202,7 @@ try {
         resourceId: 'turn-before-write',
         externalOperationId: beforeWrite.externalOperationId,
         beforeWrite: async () => {
-          throw Object.assign(new Error('preflight rejected'), { code: 'ZEUS_DISPATCH_PROBE_PREFLIGHT' });
+          throw Object.assign(new Error('preflight rejected'), { code: 'ASTRA_DISPATCH_PROBE_PREFLIGHT' });
         },
         invoke: async () => ({ status: 'must-not-run' }),
       }),
@@ -229,7 +229,7 @@ try {
         resourceId: 'turn-explicit',
         externalOperationId: explicit.externalOperationId,
         invoke: async () => {
-          throw Object.assign(new Error(`/secret/conversation token=probe ${'sensitive '.repeat(512)}`), { code: 'ZEUS_DISPATCH_PROBE_EXPLICIT', statusCode: 409 });
+          throw Object.assign(new Error(`/secret/conversation token=probe ${'sensitive '.repeat(512)}`), { code: 'ASTRA_DISPATCH_PROBE_EXPLICIT', statusCode: 409 });
         },
         isExplicitRejection: (error) => Boolean(error) && typeof error === 'object' && (error as { statusCode?: unknown }).statusCode === 409,
       }),
@@ -252,7 +252,7 @@ try {
         externalOperationId: unknown.externalOperationId,
         invoke: async () => {
           unknownInvocations += 1;
-          throw Object.assign(new Error('connection lost after write'), { code: 'ZEUS_DISPATCH_PROBE_UNKNOWN' });
+          throw Object.assign(new Error('connection lost after write'), { code: 'ASTRA_DISPATCH_PROBE_UNKNOWN' });
         },
       }),
     );
@@ -284,10 +284,10 @@ try {
 
     assertProbe(coreInvocations === 1 && !coreAccepted.replayed && coreReplay.replayed && coreReplay.result.content === 'durable queue edit', 'Core replay 必须返回首次不可变结果且不得重做业务写。');
     assertProbe(
-      observed.oversizedCoreError === 'ZEUS_CONVERSATION_DISPATCH_COMMAND_RESULT_TOO_LARGE' && observed.oversizedCoreBusinessRows === 0 && observed.oversizedCoreInboxRows === 0,
+      observed.oversizedCoreError === 'ASTRA_CONVERSATION_DISPATCH_COMMAND_RESULT_TOO_LARGE' && observed.oversizedCoreBusinessRows === 0 && observed.oversizedCoreInboxRows === 0,
       'Core 大结果拒绝必须与业务事实及 Command receipt 一起回滚。',
     );
-    assertProbe(observed.tamperedInputError === 'ZEUS_CONVERSATION_DISPATCH_COMMAND_INVALID', '公开正文摘要漂移必须在写入前失败关闭。');
+    assertProbe(observed.tamperedInputError === 'ASTRA_CONVERSATION_DISPATCH_COMMAND_INVALID', '公开正文摘要漂移必须在写入前失败关闭。');
     assertProbe(acceptedInvocations === 1 && acceptedReplay.replayed && acceptedFirst.result.answer === acceptedReplay.result.answer, 'accepted external replay 不得二次调用外部操作。');
     assertProbe(
       acceptedArtifact.contentByteLength > 1_000_000 && Buffer.byteLength(acceptedAttempt.receipt.evidenceJson, 'utf8') < 16_384 && acceptedArtifact.generationId === 'conversation-dispatch-command-result-v1',
@@ -302,7 +302,7 @@ try {
       explicitAttempt.receipt.outcome === 'explicitly_rejected' && (observed.explicit as { redacted: boolean }).redacted && (observed.explicit as { messageBytes: number }).messageBytes <= 2_048,
       '明确拒绝必须形成有界脱敏 explicitly_rejected receipt。',
     );
-    assertProbe(observed.unknownError === 'ZEUS_CONVERSATION_DISPATCH_COMMAND_OUTCOME_UNKNOWN' && observed.unknownReplayError === 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED', 'write marker 后未知必须要求恢复并阻断自动重发。');
+    assertProbe(observed.unknownError === 'ASTRA_CONVERSATION_DISPATCH_COMMAND_OUTCOME_UNKNOWN' && observed.unknownReplayError === 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED', 'write marker 后未知必须要求恢复并阻断自动重发。');
     assertProbe(unknownInvocations === 1 && unknownAttempt.receipt.outcome === 'outcome_unknown_after_write' && unknownAttempt.attempt.providerWriteStartedAt !== null, '未知结果必须保留 write marker 且不得二次写出。');
     assertProbe(structure.routeRegistrationCount === 14 && structure.commandTypeCount === 15 && structure.rendererCommandTypeCount === 15, '公开路由必须精确覆盖 14 个 registration 与 15 个 command type。');
     assertProbe(structure.rendererBuildsEnvelopeOnce && structure.rendererReconnectCache && structure.oldInlineRoutesRemoved, 'Renderer 必须一次构造 Envelope 并在重连复用，旧 inline mutation handler 必须删除。');
@@ -371,7 +371,7 @@ async function verifyQueueSteerWriteBoundary(application: ConversationDispatchCo
       readQueueState: () => ({ throughEventSeq: 1, state: { type: 'idle' }, submissions: [] }),
       queueSendNow: async ({ params, providerWriteLifecycle }) => {
         calls.set(params.submissionId, (calls.get(params.submissionId) ?? 0) + 1);
-        if (params.submissionId.endsWith('rejected')) throw Object.assign(new Error('队首检查未通过'), { code: 'ZEUS_NATIVE_QUEUE_HEAD_REQUIRED', statusCode: 409 });
+        if (params.submissionId.endsWith('rejected')) throw Object.assign(new Error('队首检查未通过'), { code: 'ASTRA_NATIVE_QUEUE_HEAD_REQUIRED', statusCode: 409 });
         await providerWriteLifecycle.markPrepared(params.submissionId);
         providerWriteLifecycle.markRpcStarted(params.submissionId);
         if (params.submissionId.endsWith('unknown')) throw new Error('写出后失去响应');
@@ -399,7 +399,7 @@ async function verifyQueueSteerWriteBoundary(application: ConversationDispatchCo
         assertProbe(attempt.receipt.outcome === (outcome === 'rejected' ? 'failed_before_write' : outcome === 'accepted' ? 'accepted' : 'outcome_unknown_after_write'), `${provider} 引导回执分类错误`);
         assertProbe((attempt.attempt.providerWriteStartedAt !== null) === (outcome !== 'rejected'), `${provider} 引导写出标记错误`);
         assertProbe(response.statusCode === (outcome === 'accepted' ? 202 : 409), `${provider} 引导返回状态错误`);
-        if (outcome === 'rejected') assertProbe(response.json().error === 'ZEUS_NATIVE_QUEUE_HEAD_REQUIRED', '本地拒绝必须保留原错误');
+        if (outcome === 'rejected') assertProbe(response.json().error === 'ASTRA_NATIVE_QUEUE_HEAD_REQUIRED', '本地拒绝必须保留原错误');
         else {
           await send();
           assertProbe(calls.get(submissionId) === 1, '重复点击不得重做已接纳或结果未知的引导');

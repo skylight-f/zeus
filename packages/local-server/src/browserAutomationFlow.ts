@@ -10,7 +10,7 @@ const actionTools = ['click', 'type', 'press', 'scroll'] as const;
 /** 以可信调度端的截止时间为上限，缺省调用也有有限的生命周期。 */
 export function browserAutomationDeadline(deadlineUnixMs?: number): number {
   if (deadlineUnixMs !== undefined && (!Number.isSafeInteger(deadlineUnixMs) || deadlineUnixMs <= 0)) {
-    throw Object.assign(new Error('浏览器调用截止时间无效。'), { code: 'ZEUS_BROWSER_DEADLINE_INVALID' });
+    throw Object.assign(new Error('浏览器调用截止时间无效。'), { code: 'ASTRA_BROWSER_DEADLINE_INVALID' });
   }
   return Math.min(deadlineUnixMs ?? Infinity, Date.now() + maximumCallDurationMs);
 }
@@ -19,7 +19,7 @@ export function browserAutomationDeadline(deadlineUnixMs?: number): number {
 export function remainingBrowserAutomationTime(deadlineUnixMs: number): number {
   /** 剩余时间同时约束排队、重连、网络传输和动作后的观察。 */
   const remainingMs = deadlineUnixMs - Date.now();
-  if (remainingMs <= 0) throw Object.assign(new Error('浏览器调用已过期，未开始的步骤已停止；已执行的动作不会自动重放。'), { code: 'ZEUS_BROWSER_CALL_EXPIRED' });
+  if (remainingMs <= 0) throw Object.assign(new Error('浏览器调用已过期，未开始的步骤已停止；已执行的动作不会自动重放。'), { code: 'ASTRA_BROWSER_CALL_EXPIRED' });
   return remainingMs;
 }
 
@@ -46,7 +46,7 @@ export function createBrowserAutomationFlow(invoke: BrowserAutomationPort['invok
     const key = JSON.stringify([input.conversationId, surface]);
     /** 计数包含当前执行项和等待项。 */
     const count = counts.get(key) ?? 0;
-    if (count >= maximumQueuedCalls) throw Object.assign(new Error('当前会话的浏览器调用队列已满，请等待已有调用结束。'), { code: 'ZEUS_BROWSER_QUEUE_FULL' });
+    if (count >= maximumQueuedCalls) throw Object.assign(new Error('当前会话的浏览器调用队列已满，请等待已有调用结束。'), { code: 'ASTRA_BROWSER_QUEUE_FULL' });
     counts.set(key, count + 1);
     /** 失败调用不会破坏队列；每次执行前重新检查预算。 */
     const operation = (tails.get(key) ?? Promise.resolve()).then(() => {

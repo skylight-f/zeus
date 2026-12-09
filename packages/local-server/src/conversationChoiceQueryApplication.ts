@@ -1,6 +1,7 @@
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import { compareConversationWorkStartedDesc } from '@zeus/shared';
-import { parseModelRef } from '@zeus/ai-runtime';
+import { isAbsolute, relative, resolve } from 'node:path';
+import { managedWorktreeContainer } from '@astra/git-core';
+import { compareConversationWorkStartedDesc } from '@astra/shared';
+import { parseModelRef } from '@astra/ai-runtime';
 import {
   isInFlightSubmission,
   type ConversationAttentionKind,
@@ -13,9 +14,9 @@ import {
   type ProjectRepository,
   type TaskRepository,
   type TaskWorkspaceRepository,
-  type ZeusConversationRecord,
-  type ZeusTaskWorkspaceRecord,
-} from '@zeus/storage';
+  type AstraConversationRecord,
+  type AstraTaskWorkspaceRecord,
+} from '@astra/storage';
 import { automationAgentContextFromRelation } from './automationAgentDynamicTools.js';
 
 export type ProjectConversationAttentionState = 'idle' | 'running' | 'unread' | 'completed' | 'failed' | 'interrupted' | 'reply_required';
@@ -29,7 +30,7 @@ export interface NativeConversationChoiceProjectionContext {
   /** 异步问题只影响侧栏注意力，不改变真实运行状态。 */
   pendingAsyncQuestionConversationIds: ReadonlySet<string>;
   pendingRequestKindByConversationId: ReadonlyMap<string, 'approval' | 'user_input'>;
-  workspaceById: ReadonlyMap<string, ZeusTaskWorkspaceRecord>;
+  workspaceById: ReadonlyMap<string, AstraTaskWorkspaceRecord>;
   recoverableSubmissionsByConversationId: ReadonlyMap<string, readonly ChoiceSubmission[]>;
   inProgressTurnsByConversationId: ReadonlyMap<string, readonly ChoiceTurn[]>;
   /** 有操作代理在队列中或正在执行的主会话身份。 */
@@ -165,7 +166,7 @@ export class ConversationChoiceQueryApplication {
     return choices.sort(compareConversationWorkStartedDesc);
   }
 
-  toChoice(conversation: ZeusConversationRecord, context: NativeConversationChoiceProjectionContext = this.buildContext(conversation.projectId)) {
+  toChoice(conversation: AstraConversationRecord, context: NativeConversationChoiceProjectionContext = this.buildContext(conversation.projectId)) {
     const state = this.projectState(conversation, context);
     const summary = this.toSummary(conversation, context);
     // 运行轮次使用已下发的模型。下轮选择只影响后续执行，不覆盖当前轮次。
@@ -243,13 +244,13 @@ export class ConversationChoiceQueryApplication {
     return automationAgentContextFromRelation(this.ports.subagents?.getSubagent(conversationId))?.ownerConversationId;
   }
 
-  listTaskHistory(taskId: string, projectId: string): ZeusConversationRecord[] {
+  listTaskHistory(taskId: string, projectId: string): AstraConversationRecord[] {
     return [...this.ports.conversations.listRecordsByTask(taskId), ...this.ports.conversations.listRecordsByTask(taskId, { archived: true })]
       .filter((conversation) => conversation.projectId === projectId && this.isMeaningfulTaskHistoryItem(conversation))
       .sort(compareConversationStageUpdatedDesc);
   }
 
-  private listProjectHistory(projectId: string): ZeusConversationRecord[] {
+  private listProjectHistory(projectId: string): AstraConversationRecord[] {
     return this.ports.conversations
       .listRecordsByProject(projectId)
       .filter((conversation) => this.isVisibleProjectConversation(conversation))
@@ -266,11 +267,11 @@ export class ConversationChoiceQueryApplication {
     return this.ports.snapshots.searchContent(ids, query);
   }
 
-  private isVisibleProjectConversation(conversation: ZeusConversationRecord): boolean {
+  private isVisibleProjectConversation(conversation: AstraConversationRecord): boolean {
     return !conversation.archived && this.isProjectHistoryItem(conversation);
   }
 
-  private isProjectHistoryItem(conversation: ZeusConversationRecord): boolean {
+  private isProjectHistoryItem(conversation: AstraConversationRecord): boolean {
     return conversation.taskId !== null || !this.isEphemeral(conversation);
   }
 
@@ -278,7 +279,7 @@ export class ConversationChoiceQueryApplication {
    * 用户主动归档的会话必须始终保留恢复入口，即使它在首次外发前取消了提交。
    * 只有未归档、Provider 从未绑定且首次提交已被取消/删除的原生壳才不进入任务历史。
    */
-  private isMeaningfulTaskHistoryItem(conversation: ZeusConversationRecord): boolean {
+  private isMeaningfulTaskHistoryItem(conversation: AstraConversationRecord): boolean {
     if (conversation.archived) return true;
     if (conversation.transportKind !== 'codex_native' || conversation.providerThreadId?.trim()) return true;
     const firstSubmission = this.ports.submissions.getEarliestCreatedByConversation(conversation.id);
@@ -286,7 +287,7 @@ export class ConversationChoiceQueryApplication {
     return hasMessages || Boolean(firstSubmission && firstSubmission.status !== 'cancelled' && firstSubmission.status !== 'deleted');
   }
 
-  private isEphemeral(conversation: Pick<ZeusConversationRecord, 'id'>): boolean {
+  private isEphemeral(conversation: Pick<AstraConversationRecord, 'id'>): boolean {
     const firstSubmission = this.ports.submissions.getEarliestCreatedByConversation(conversation.id);
     const context = firstSubmission ? parseJsonObject(firstSubmission.inputJson).context : undefined;
     return isRecord(context) && context.ephemeral === true;
@@ -297,14 +298,14 @@ export class ConversationChoiceQueryApplication {
     return { taskId, projectId, hasHistory: sortedChoices.length > 0, requiresChoice: sortedChoices.length > 0, choices: sortedChoices, items: sortedChoices };
   }
 
-  toSummary(conversation: ZeusConversationRecord, context: NativeConversationChoiceProjectionContext = this.buildContext(conversation.projectId)) {
+  toSummary(conversation: AstraConversationRecord, context: NativeConversationChoiceProjectionContext = this.buildContext(conversation.projectId)) {
     const pendingRequestKind = context.pendingRequestKindByConversationId.get(conversation.id) ?? null;
     const firstSubmission = this.ports.submissions.getEarliestCreatedByConversation(conversation.id);
     const execution = firstSubmission ? parseJsonObject(firstSubmission.inputJson).context : undefined;
     const projectPath = context.projectLocalPath;
     const workspace = conversation.workspaceId ? (context.workspaceById.get(conversation.workspaceId) ?? this.ports.workspaces.getById(conversation.workspaceId)) : undefined;
     const executionPath = isRecord(execution) && typeof execution.projectLocalPath === 'string' ? execution.projectLocalPath : (workspace?.worktreePath ?? projectPath ?? null);
-    const relativeWorktreePath = projectPath && executionPath ? relative(join(dirname(resolve(projectPath)), '.zeus-worktrees'), resolve(executionPath)) : null;
+    const relativeWorktreePath = projectPath && executionPath ? relative(managedWorktreeContainer(projectPath, executionPath), resolve(executionPath)) : null;
     const managedWorktree = relativeWorktreePath !== null && relativeWorktreePath !== '' && relativeWorktreePath !== '..' && !relativeWorktreePath.startsWith('../') && !isAbsolute(relativeWorktreePath);
     const workspaceMode: 'direct' | 'worktree' | null =
       isRecord(execution) && (execution.executionWorkspaceMode === 'direct' || execution.executionWorkspaceMode === 'worktree')
@@ -375,7 +376,7 @@ export class ConversationChoiceQueryApplication {
     };
   }
 
-  private projectState(conversation: ZeusConversationRecord, context: NativeConversationChoiceProjectionContext) {
+  private projectState(conversation: AstraConversationRecord, context: NativeConversationChoiceProjectionContext) {
     if (conversation.transportKind !== 'codex_native') return { runtimeState: 'legacy_readonly' as const, taskRunStatus: 'legacy_readonly' as const };
     const providerState = `${conversation.providerState ?? ''}`.toLowerCase();
     const recordState = conversation.status.toLowerCase();
@@ -412,7 +413,7 @@ export class ConversationChoiceQueryApplication {
   }
 }
 
-export function compareConversationStageUpdatedDesc(left: Pick<ZeusConversationRecord, 'id' | 'stageUpdatedAt' | 'createdAt'>, right: Pick<ZeusConversationRecord, 'id' | 'stageUpdatedAt' | 'createdAt'>): number {
+export function compareConversationStageUpdatedDesc(left: Pick<AstraConversationRecord, 'id' | 'stageUpdatedAt' | 'createdAt'>, right: Pick<AstraConversationRecord, 'id' | 'stageUpdatedAt' | 'createdAt'>): number {
   return right.stageUpdatedAt.localeCompare(left.stageUpdatedAt) || right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id);
 }
 

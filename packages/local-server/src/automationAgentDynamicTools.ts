@@ -1,4 +1,4 @@
-import type { CodexDynamicToolSpec } from '@zeus/ai-runtime';
+import type { CodexDynamicToolSpec } from '@astra/ai-runtime';
 import { parseJsonObject } from './localServerPlatformSupport.js';
 
 /** 由宿主保存的操作归属，模型参数不能指定另一产品会话。 */
@@ -27,7 +27,7 @@ export function automationAgentDynamicTools(): CodexDynamicToolSpec[] {
       type: 'namespace',
       name: 'zeus_automation',
       description:
-        'Delegate browser or computer work to the configured operation model. Tasks run asynchronously as ordinary Zeus subagents and remain visible in the current conversation. After delegation, finish the current turn without a user-facing answer. Zeus shows task progress and automatically resumes the parent with the result. Give the user one consolidated answer after the result arrives. Do not poll or wait unless the user asks. Before operating, read settings; follow-conversation mode uses the normal tools directly. Use followup for corrections and stop for cancellation.',
+        'Delegate browser or computer work to the configured operation model. Tasks run asynchronously as ordinary Astra subagents and remain visible in the current conversation. After delegation, finish the current turn without a user-facing answer. Astra shows task progress and automatically resumes the parent with the result. Give the user one consolidated answer after the result arrives. Do not poll or wait unless the user asks. Before operating, read settings; follow-conversation mode uses the normal tools directly. Use followup for corrections and stop for cancellation.',
       tools: [
         {
           type: 'function',

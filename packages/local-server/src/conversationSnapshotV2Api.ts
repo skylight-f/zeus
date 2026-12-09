@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { ConversationSnapshotV2Error, type ConversationSnapshotV2ExecutionContext, type ConversationSnapshotV2Repository, conversationSnapshotV2StructureGeneration } from '@zeus/storage';
-import { conversationResourceRecoveryBatchLimit, userFacingErrorCause, type ConversationTranscriptPlacementRequest, type TurnChangeSet } from '@zeus/shared';
+import { ConversationSnapshotV2Error, type ConversationSnapshotV2ExecutionContext, type ConversationSnapshotV2Repository, conversationSnapshotV2StructureGeneration } from '@astra/storage';
+import { conversationResourceRecoveryBatchLimit, userFacingErrorCause, type ConversationTranscriptPlacementRequest, type TurnChangeSet } from '@astra/shared';
 
 interface ConversationOwnershipRecord {
   id: string;
@@ -65,7 +65,7 @@ export function registerConversationSnapshotV2Api(options: ConversationSnapshotV
   server.get('/api/projects/:projectId/conversations/:conversationId/submissions/:submissionId/receipt', async (request: FastifyRequest<{ Params: ConversationParams & { submissionId: string } }>, reply) => {
     if (!hasConversationAccess(options, request.params)) return conversationNotFound(reply);
     const receipt = options.readSubmissionReceipt(request.params.conversationId, request.params.submissionId);
-    if (!receipt) return reply.code(404).send({ error: 'ZEUS_CONVERSATION_SUBMISSION_NOT_FOUND', message: '找不到这条消息的提交记录。' });
+    if (!receipt) return reply.code(404).send({ error: 'ASTRA_CONVERSATION_SUBMISSION_NOT_FOUND', message: '找不到这条消息的提交记录。' });
     return receipt;
   });
 
@@ -134,7 +134,7 @@ export function registerConversationSnapshotV2Api(options: ConversationSnapshotV
       markV2Response(reply);
       try {
         if (request.query.includeMetrics !== undefined && request.query.includeMetrics !== 'true' && request.query.includeMetrics !== 'false') {
-          throw new ConversationSnapshotV2Error('ZEUS_CONVERSATION_SNAPSHOT_V2_INVALID_ARGUMENT', 'includeMetrics 必须为 true 或 false。', 400);
+          throw new ConversationSnapshotV2Error('ASTRA_CONVERSATION_SNAPSHOT_V2_INVALID_ARGUMENT', 'includeMetrics 必须为 true 或 false。', 400);
         }
         const executionContext = await options.readExecutionContext?.(request.params.conversationId);
         const snapshot = repository.readSnapshot(request.params.conversationId, {
@@ -176,7 +176,7 @@ export function registerConversationSnapshotV2Api(options: ConversationSnapshotV
     markV2Response(reply);
     try {
       const entryIds = Array.isArray(request.body?.entryIds) && request.body.entryIds.every((entryId) => typeof entryId === 'string') ? request.body.entryIds : null;
-      if (!entryIds) throw new ConversationSnapshotV2Error('ZEUS_CONVERSATION_SNAPSHOT_V2_INVALID_ARGUMENT', 'entryIds 必须为字符串数组。', 400);
+      if (!entryIds) throw new ConversationSnapshotV2Error('ASTRA_CONVERSATION_SNAPSHOT_V2_INVALID_ARGUMENT', 'entryIds 必须为字符串数组。', 400);
       return repository.readTranscriptPlacements(request.params.conversationId, entryIds);
     } catch (error) {
       return sendSnapshotV2Error(reply, error);
@@ -198,7 +198,7 @@ export function registerConversationSnapshotV2Api(options: ConversationSnapshotV
     markV2Response(reply);
     try {
       if (request.query.direction !== undefined && request.query.direction !== 'forward' && request.query.direction !== 'tail') {
-        throw new ConversationSnapshotV2Error('ZEUS_CONVERSATION_SNAPSHOT_V2_INVALID_ARGUMENT', '模型历史分页方向无效。', 400);
+        throw new ConversationSnapshotV2Error('ASTRA_CONVERSATION_SNAPSHOT_V2_INVALID_ARGUMENT', '模型历史分页方向无效。', 400);
       }
       const input = pageInput(request.params.conversationId, request.query);
       return request.query.direction === 'tail' ? repository.listModelHistoryTailPage(input) : repository.listModelHistoryPage(input);
@@ -276,9 +276,9 @@ export function registerConversationSnapshotV2Api(options: ConversationSnapshotV
     if (!hasConversationAccess(options, request.params)) return conversationNotFound(reply);
     const entryIds = request.body?.entryIds;
     if (!Array.isArray(entryIds) || entryIds.length === 0 || entryIds.length > conversationResourceRecoveryBatchLimit || entryIds.some((id) => typeof id !== 'string' || !id.trim() || id.length > 512)) {
-      return reply.code(400).send({ error: 'ZEUS_CONVERSATION_RESOURCE_ENTRY_IDS_INVALID', message: '请选择有效的会话消息补登记资源。' });
+      return reply.code(400).send({ error: 'ASTRA_CONVERSATION_RESOURCE_ENTRY_IDS_INVALID', message: '请选择有效的会话消息补登记资源。' });
     }
-    if (!options.recoverResources) return reply.code(503).send({ error: 'ZEUS_CONVERSATION_RESOURCE_RECOVERY_UNAVAILABLE', message: '资源补登记暂不可用。' });
+    if (!options.recoverResources) return reply.code(503).send({ error: 'ASTRA_CONVERSATION_RESOURCE_RECOVERY_UNAVAILABLE', message: '资源补登记暂不可用。' });
     markV2Response(reply);
     try {
       await options.recoverResources(request.params.conversationId, [...new Set<string>(entryIds)]);
@@ -330,7 +330,7 @@ export function registerConversationSnapshotV2Api(options: ConversationSnapshotV
     const handle = request.query.handle ?? request.params.handle;
     if (!handle) {
       return reply.code(400).send({
-        error: 'ZEUS_CONVERSATION_SNAPSHOT_V2_INVALID_ARGUMENT',
+        error: 'ASTRA_CONVERSATION_SNAPSHOT_V2_INVALID_ARGUMENT',
         message: '正文句柄不能为空。',
       });
     }
@@ -364,7 +364,7 @@ export function registerConversationSnapshotV2Api(options: ConversationSnapshotV
 /** 分页方向属于外部输入，只接受已定义的正序和倒序。 */
 function pageDirection(value: string | undefined): 'forward' | 'tail' {
   if (value === undefined || value === 'forward' || value === 'tail') return value ?? 'forward';
-  throw new ConversationSnapshotV2Error('ZEUS_CONVERSATION_SNAPSHOT_V2_INVALID_CURSOR', '分页方向无效。', 400);
+  throw new ConversationSnapshotV2Error('ASTRA_CONVERSATION_SNAPSHOT_V2_INVALID_CURSOR', '分页方向无效。', 400);
 }
 
 function pageInput(conversationId: string, query: PageQuery): { conversationId: string; cursor?: string; entryLimit?: number; byteLimit?: number } {
@@ -384,7 +384,7 @@ function hasConversationAccess(options: ConversationSnapshotV2ApiOptions, params
 
 function parseProcessKind(value: string): ProcessKind {
   if (['reasoning', 'tool', 'command', 'retry', 'context_compaction', 'context_update', 'waiting', 'warning'].includes(value)) return value as ProcessKind;
-  throw new ConversationSnapshotV2Error('ZEUS_CONVERSATION_SNAPSHOT_V2_INVALID_ARGUMENT', '过程类型无效。', 400);
+  throw new ConversationSnapshotV2Error('ASTRA_CONVERSATION_SNAPSHOT_V2_INVALID_ARGUMENT', '过程类型无效。', 400);
 }
 
 function markV2Response(reply: FastifyReply): void {
@@ -394,7 +394,7 @@ function markV2Response(reply: FastifyReply): void {
 }
 
 function conversationNotFound(reply: FastifyReply): FastifyReply {
-  return reply.code(404).send({ error: 'ZEUS_CONVERSATION_NOT_FOUND', message: 'Conversation not found' });
+  return reply.code(404).send({ error: 'ASTRA_CONVERSATION_NOT_FOUND', message: 'Conversation not found' });
 }
 
 function sendSnapshotV2Error(reply: FastifyReply, error: unknown): FastifyReply {
@@ -402,22 +402,22 @@ function sendSnapshotV2Error(reply: FastifyReply, error: unknown): FastifyReply 
     return reply.code(error.statusCode).send({ error: error.code, message: error.message });
   }
   const code = error && typeof error === 'object' && 'code' in error && typeof error.code === 'string' ? error.code : null;
-  if (code?.startsWith('ZEUS_CONVERSATION_SNAPSHOT_V2_')) {
+  if (code?.startsWith('ASTRA_CONVERSATION_SNAPSHOT_V2_')) {
     const statusCode = error && typeof error === 'object' && 'statusCode' in error && typeof error.statusCode === 'number' ? error.statusCode : 500;
     return reply.code(statusCode).send({ error: code, message: error instanceof Error ? error.message : 'Snapshot V2 read failed.' });
   }
-  if (code === 'ZEUS_CONVERSATION_TRANSCRIPT_INITIALIZING') {
+  if (code === 'ASTRA_CONVERSATION_TRANSCRIPT_INITIALIZING') {
     reply.header('retry-after', '1');
     return reply.code(503).send({ error: code, message: error instanceof Error ? error.message : '会话显示位置正在初始化。' });
   }
-  if (code === 'ZEUS_CONVERSATION_TRANSCRIPT_INITIALIZATION_FAILED') {
+  if (code === 'ASTRA_CONVERSATION_TRANSCRIPT_INITIALIZATION_FAILED') {
     return reply.code(500).send({ error: code, message: error instanceof Error ? error.message : '会话历史准备失败，请查看错误详情。', cause: userFacingErrorCause(error), retryable: false });
   }
-  if (code === 'ZEUS_CONVERSATION_TRANSCRIPT_BATCH_TOO_LARGE' || code === 'ZEUS_CONVERSATION_TRANSCRIPT_INVALID_IDENTITY') {
+  if (code === 'ASTRA_CONVERSATION_TRANSCRIPT_BATCH_TOO_LARGE' || code === 'ASTRA_CONVERSATION_TRANSCRIPT_INVALID_IDENTITY') {
     return reply.code(400).send({ error: code, message: error instanceof Error ? error.message : '会话显示位置请求无效。' });
   }
   return reply.code(500).send({
-    error: 'ZEUS_CONVERSATION_SNAPSHOT_V2_READ_FAILED',
+    error: 'ASTRA_CONVERSATION_SNAPSHOT_V2_READ_FAILED',
     message: error instanceof Error ? error.message : 'Snapshot V2 read failed.',
   });
 }

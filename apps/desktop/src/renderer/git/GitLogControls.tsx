@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { ProjectGitComparisonPageQuery, ProjectGitLogInfo, ProjectGitLogRead } from '@zeus/git-core';
+import type { ProjectGitComparisonPageQuery, ProjectGitLogInfo, ProjectGitLogRead } from '@astra/git-core';
 import { ArrowsClockwiseIcon as Refresh } from '@phosphor-icons/react/dist/csr/ArrowsClockwise';
 import { CaretDownIcon as CaretDown } from '@phosphor-icons/react/dist/csr/CaretDown';
 import { CheckIcon as Check } from '@phosphor-icons/react/dist/csr/Check';
@@ -107,7 +107,7 @@ export function GitToolbarMenu(props: { label: string; caption?: string; icon?: 
       ) : null}
       {menu
         ? createPortal(
-            <MenuSurface onClose={() => setMenu(undefined)} toggleAnchor={anchor.current} role="menu" aria-label={props.label} className="zeus-context-menu git-log-toolbar-menu" style={{ left: menu.x, top: menu.y }}>
+            <MenuSurface onClose={() => setMenu(undefined)} toggleAnchor={anchor.current} role="menu" aria-label={props.label} className="astra-context-menu git-log-toolbar-menu" style={{ left: menu.x, top: menu.y }}>
               {props.items.map((item, index) =>
                 item.run ? (
                   <Button
@@ -145,7 +145,7 @@ export function GitToolbarMenu(props: { label: string; caption?: string; icon?: 
 
 /** 通过同一个项目仓库身份读取选择器数据。 */
 export function readGitLogInfo(projectId: string, repositoryId: string, query: ProjectGitLogRead): Promise<ProjectGitLogInfo> {
-  return window.zeus?.loadProjectGitLogInfo?.({ projectId, repositoryId, query }) ?? Promise.reject(new Error('Git Log is unavailable.'));
+  return window.astra?.loadProjectGitLogInfo?.({ projectId, repositoryId, query }) ?? Promise.reject(new Error('Git Log is unavailable.'));
 }
 
 /** Git 引用完整值用于查询，UI 只显示分支或标签名称。 */
@@ -221,7 +221,7 @@ export function GitLogControls(props: {
     setFilter({ authors, me });
     const next = [...new Set([...(me ? ['me'] : authors), ...recent])].slice(0, 8);
     setRecent(next);
-    window.localStorage.setItem('zeus.git.log.recent-authors:' + props.projectId, JSON.stringify(next));
+    window.localStorage.setItem('astra.git.log.recent-authors:' + props.projectId, JSON.stringify(next));
   }
   /** 相对时间在选择时固定，翻页沿用同一时间边界。 */
   function datePreset(label: string, hours: number): void {
@@ -368,7 +368,7 @@ export function GitLogControls(props: {
 /** 最近作者可在同一项目的新 Log 和比较视图中复用。 */
 function readRecentAuthors(projectId: string): string[] {
   try {
-    const value: unknown = JSON.parse(window.localStorage.getItem('zeus.git.log.recent-authors:' + projectId) ?? '[]');
+    const value: unknown = JSON.parse(window.localStorage.getItem('astra.git.log.recent-authors:' + projectId) ?? '[]');
     return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string').slice(0, 8) : [];
   } catch {
     return [];

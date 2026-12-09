@@ -33,9 +33,9 @@ export function useMotionPresence<T extends HTMLElement>(open: boolean, animateH
       /** 当前方向的局部时长，单位为毫秒。 */
       const durationOverride = open ? heightMotionTiming?.enterMs : heightMotionTiming?.exitMs;
       /** 当前方向的实际时长，单位为毫秒。 */
-      const duration = durationOverride ?? (Number.parseFloat(style.getPropertyValue(open ? '--zeus-motion-duration-layer-enter' : '--zeus-motion-duration-layer-exit')) || (open ? 160 : 120));
+      const duration = durationOverride ?? (Number.parseFloat(style.getPropertyValue(open ? '--astra-motion-duration-layer-enter' : '--astra-motion-duration-layer-exit')) || (open ? 160 : 120));
       /** 高度在过渡期间的速度曲线。 */
-      const easing = heightMotionTiming?.easing ?? (style.getPropertyValue('--zeus-motion-ease-out').trim() || 'ease-out');
+      const easing = heightMotionTiming?.easing ?? (style.getPropertyValue('--astra-motion-ease-out').trim() || 'ease-out');
       /** 首次挂载和虚拟列表恢复不重复播放入场。 */
       let targetHeight = Number.parseFloat(element.style.blockSize);
       if (open) setRetained(true);

@@ -1,4 +1,4 @@
-import type { GitDiffSummary, GitStatusSummary } from '@zeus/git-core';
+import type { GitDiffSummary, GitStatusSummary } from '@astra/git-core';
 
 export const heavyWorkerProtocolVersion = 1 as const;
 

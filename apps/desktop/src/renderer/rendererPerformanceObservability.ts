@@ -1,13 +1,13 @@
 import type { ProfilerOnRenderCallback } from 'react';
-import type { ZeusClientPerformanceSpan } from './apiClient.js';
+import type { AstraClientPerformanceSpan } from './apiClient.js';
 import { completeConversationNavigationTrace, conversationContentReadyEvent, readyConversationNavigationTrace } from './performanceTraceContext.js';
 
 const rendererPerformanceCapacity = 2_048;
 /** 首发提交到持久接纳的 Performance Timeline 名称，不含正文。 */
-const conversationAcceptanceMeasureName = 'zeus.renderer.conversation-submit-to-acceptance';
+const conversationAcceptanceMeasureName = 'astra.renderer.conversation-submit-to-acceptance';
 
 export type RendererPerformanceSample =
-  | ({ kind: 'api' } & ZeusClientPerformanceSpan)
+  | ({ kind: 'api' } & AstraClientPerformanceSpan)
   | {
       kind: 'interaction';
       name: string;
@@ -82,7 +82,7 @@ export class RendererPerformanceCollector {
   private pendingConversationFrameTraceId: string | null = null;
   private firstContentFrameRecorded = false;
 
-  readonly onApiSpan = (span: ZeusClientPerformanceSpan): void => {
+  readonly onApiSpan = (span: AstraClientPerformanceSpan): void => {
     this.append({ kind: 'api', ...span });
   };
 
@@ -145,7 +145,7 @@ export class RendererPerformanceCollector {
       completedAt: new Date().toISOString(),
     };
     this.append(sample);
-    recordPerformanceMeasure('zeus.renderer.first-content-frame', sample.startTimeMs, sample.durationMs, sample);
+    recordPerformanceMeasure('astra.renderer.first-content-frame', sample.startTimeMs, sample.durationMs, sample);
   }
 
   snapshot(): RendererPerformanceSnapshot {
@@ -230,7 +230,7 @@ export class RendererPerformanceCollector {
           completedAt: new Date().toISOString(),
         };
         this.append(sample);
-        recordPerformanceMeasure('zeus.renderer.conversation-first-content-frame', sample.startTimeMs, sample.durationMs, sample);
+        recordPerformanceMeasure('astra.renderer.conversation-first-content-frame', sample.startTimeMs, sample.durationMs, sample);
       });
     });
   }

@@ -9,8 +9,8 @@ import {
   type TaskBoardViewSnapshot,
   type TaskManagementStatusConfig,
   taskNoteMaxLength,
-} from '@zeus/shared';
-import { isTaskPriority, isTaskType, TaskBoardRepository, type TaskManagementStatus, type TaskPriority, TaskRepository, type ZeusProjectRecord, type ZeusTaskRecord } from '@zeus/storage';
+} from '@astra/shared';
+import { isTaskPriority, isTaskType, TaskBoardRepository, type TaskManagementStatus, type TaskPriority, TaskRepository, type AstraProjectRecord, type AstraTaskRecord } from '@astra/storage';
 import { WorkManagementRouteError } from './workManagementCoreCommandRoutes.js';
 import { normalizeWorkManagementTaskAttachments } from './workManagementTaskInput.js';
 import {
@@ -92,7 +92,7 @@ export interface TaskBoardMovePlan<TCleanup, TConversation extends ReopenableTas
 export interface TaskRuntimeActionPlan {
   action: TaskRuntimeCommandAction;
   taskId: string;
-  project: ZeusProjectRecord;
+  project: AstraProjectRecord;
   initialStatus: TaskStatus;
 }
 
@@ -100,13 +100,13 @@ export interface TaskRuntimeActionPlan {
 export class WorkManagementTaskOperations<TCleanup, TConversation extends ReopenableTaskConversation, TRuntimeEffect, TRuntimeResult> {
   constructor(
     private readonly options: {
-      projects: { getById(projectId: string): ZeusProjectRecord | undefined };
+      projects: { getById(projectId: string): AstraProjectRecord | undefined };
       tasks: TaskRepository;
       taskBoards: TaskBoardRepository;
       resolveManagementStatusConfig(projectId: string): TaskManagementStatusConfig;
       isConfiguredManagementStatus(projectId: string, value: unknown): value is TaskManagementStatus;
-      isManagementStatusTerminal(task: ZeusTaskRecord): boolean;
-      taskBoardGroupValues(task: ZeusTaskRecord, property: TaskBoardGroupProperty): string[];
+      isManagementStatusTerminal(task: AstraTaskRecord): boolean;
+      taskBoardGroupValues(task: AstraTaskRecord, property: TaskBoardGroupProperty): string[];
       inspectTerminalCleanup(taskId: string, projectLocalPath: string): Promise<TCleanup>;
       cleanupRequiresConfirmation(cleanup: TCleanup): { required: boolean; dirtyWorkspaceCount: number; activeConversationCount: number; activeRuntimeSessionCount: number };
       closeTerminalResources(taskId: string, cleanup: TCleanup): Promise<void>;
@@ -114,10 +114,10 @@ export class WorkManagementTaskOperations<TCleanup, TConversation extends Reopen
       /** 只返回有任务自动归档来源、且此后未被改动的会话身份。 */
       listAutoArchivedConversationIds(taskId: string): string[];
       restoreTaskConversation(conversation: TConversation, beforeRestoreWrite: () => void): Promise<TConversation | null>;
-      validateRuntimeAction(action: TaskRuntimeCommandAction, task: ZeusTaskRecord, project: ZeusProjectRecord): void;
-      invokeRuntimeAction(action: Extract<TaskRuntimeCommandAction, 'run' | 'continue'>, task: ZeusTaskRecord, project: ZeusProjectRecord, operationIdentity: string): Promise<TRuntimeEffect>;
+      validateRuntimeAction(action: TaskRuntimeCommandAction, task: AstraTaskRecord, project: AstraProjectRecord): void;
+      invokeRuntimeAction(action: Extract<TaskRuntimeCommandAction, 'run' | 'continue'>, task: AstraTaskRecord, project: AstraProjectRecord, operationIdentity: string): Promise<TRuntimeEffect>;
       stopRuntimeSessions(taskId: string): Promise<TRuntimeEffect>;
-      finalizeStartedRuntimeAction(action: Extract<TaskRuntimeCommandAction, 'run' | 'continue'>, task: ZeusTaskRecord, effect: TRuntimeEffect, context: WorkManagementTaskCommandContext): TRuntimeResult;
+      finalizeStartedRuntimeAction(action: Extract<TaskRuntimeCommandAction, 'run' | 'continue'>, task: AstraTaskRecord, effect: TRuntimeEffect, context: WorkManagementTaskCommandContext): TRuntimeResult;
       recordTaskEvent(input: { taskId: string; eventType: string; title: string; payload: Record<string, unknown> }): void;
       appendAuditLog(input: WorkManagementTaskAuditInput): void;
       afterCommit(callback: () => void | Promise<void>): void;
@@ -134,7 +134,7 @@ export class WorkManagementTaskOperations<TCleanup, TConversation extends Reopen
     return { taskId, requestedStatus: input.status };
   }
 
-  mutateStatus(plan: TaskStatusMutationPlan, context: WorkManagementTaskCommandContext): { result: ZeusTaskRecord; telegramStatus?: string } {
+  mutateStatus(plan: TaskStatusMutationPlan, context: WorkManagementTaskCommandContext): { result: AstraTaskRecord; telegramStatus?: string } {
     const existing = this.requireTask(plan.taskId);
     const nextStatus = getNextTaskStatus(existing.status, plan.requestedStatus);
     const updated = this.options.tasks.updateStatus(existing.id, nextStatus);
@@ -152,16 +152,16 @@ export class WorkManagementTaskOperations<TCleanup, TConversation extends Reopen
   async prepareManagementStatus(taskId: string, input: UpdateTaskManagementStatusCommandInput): Promise<PreparedConditionalTaskOperation<TaskManagementStatusPlan<TCleanup, TConversation>>> {
     assertExactKeys(input, ['confirmWorktreeCleanup', 'expectedUpdatedAt', 'reopenConversationId', 'status'], 'Task management status input', true);
     if (!this.options.isConfiguredManagementStatus(this.requireTask(taskId).projectId, input.status)) {
-      throw routeError(400, 'ZEUS_INVALID_TASK_MANAGEMENT_STATUS', 'Unknown task management status');
+      throw routeError(400, 'ASTRA_INVALID_TASK_MANAGEMENT_STATUS', 'Unknown task management status');
     }
     if (typeof input.expectedUpdatedAt !== 'string' || !input.expectedUpdatedAt || input.expectedUpdatedAt.length > 128) {
-      throw routeError(400, 'ZEUS_TASK_EDIT_VERSION_REQUIRED', 'expectedUpdatedAt is required when updating task management status.');
+      throw routeError(400, 'ASTRA_TASK_EDIT_VERSION_REQUIRED', 'expectedUpdatedAt is required when updating task management status.');
     }
     if (input.confirmWorktreeCleanup !== undefined && typeof input.confirmWorktreeCleanup !== 'boolean') {
-      throw routeError(400, 'ZEUS_INVALID_TASK_WORKTREE_CLEANUP_CONFIRMATION', 'confirmWorktreeCleanup must be a boolean when provided.');
+      throw routeError(400, 'ASTRA_INVALID_TASK_WORKTREE_CLEANUP_CONFIRMATION', 'confirmWorktreeCleanup must be a boolean when provided.');
     }
     if (input.reopenConversationId !== undefined && (typeof input.reopenConversationId !== 'string' || !input.reopenConversationId.trim() || input.reopenConversationId.length > 256)) {
-      throw routeError(400, 'ZEUS_INVALID_TASK_REOPEN_CONVERSATION', 'reopenConversationId must be a non-empty bounded string when provided.');
+      throw routeError(400, 'ASTRA_INVALID_TASK_REOPEN_CONVERSATION', 'reopenConversationId must be a non-empty bounded string when provided.');
     }
     const existing = this.requireTask(taskId);
     if (existing.updatedAt !== input.expectedUpdatedAt) throw editConflict(existing);
@@ -193,7 +193,7 @@ export class WorkManagementTaskOperations<TCleanup, TConversation extends Reopen
       const confirmation = this.options.cleanupRequiresConfirmation(cleanup);
       if (confirmation.required && input.confirmWorktreeCleanup !== true) {
         throw new WorkManagementRouteError(409, {
-          error: 'ZEUS_TASK_WORKTREE_CLEANUP_CONFIRMATION_REQUIRED',
+          error: 'ASTRA_TASK_WORKTREE_CLEANUP_CONFIRMATION_REQUIRED',
           message: 'Task worktrees contain local changes or active sessions. Confirm to stop and archive task sessions and permanently remove the worktrees.',
           targetStatus,
           dirtyWorkspaceCount: confirmation.dirtyWorkspaceCount,
@@ -209,7 +209,7 @@ export class WorkManagementTaskOperations<TCleanup, TConversation extends Reopen
       const requestedId = input.reopenConversationId?.trim();
       /** 用户明确指定的会话可恢复历史记录，不要求存在自动归档事件。 */
       const requested = requestedId ? history.find((conversation) => conversation.id === requestedId) : undefined;
-      if (requestedId && !requested) throw routeError(409, 'ZEUS_TASK_REOPEN_CONVERSATION_NOT_FOUND', 'The selected conversation does not belong to this task.');
+      if (requestedId && !requested) throw routeError(409, 'ASTRA_TASK_REOPEN_CONVERSATION_NOT_FOUND', 'The selected conversation does not belong to this task.');
       /** 显式恢复单个会话时无需扫描其他自动归档来源。 */
       const automaticIds = new Set(requested ? [] : this.options.listAutoArchivedConversationIds(existing.id));
       reopenTargets.push(...(requested ? [requested] : history.filter((conversation) => automaticIds.has(conversation.id))).filter((conversation) => conversation.archived));
@@ -244,17 +244,17 @@ export class WorkManagementTaskOperations<TCleanup, TConversation extends Reopen
           beforeExternalWrite();
           restoreWriteStarted = true;
         });
-        if (!restored) throw routeError(409, 'ZEUS_TASK_REOPEN_CONVERSATION_NOT_FOUND', 'The conversation could not be restored.');
+        if (!restored) throw routeError(409, 'ASTRA_TASK_REOPEN_CONVERSATION_NOT_FOUND', 'The conversation could not be restored.');
         restoredConversations.push(restored);
       } catch (error) {
-        if (plan.requireConversationRestore || restoreWriteStarted || (error as { code?: string } | null)?.code !== 'ZEUS_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE') throw error;
+        if (plan.requireConversationRestore || restoreWriteStarted || (error as { code?: string } | null)?.code !== 'ASTRA_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE') throw error;
         skippedConversationIds.push(conversation.id);
       }
     }
     return { restoredConversations, skippedConversationIds };
   }
 
-  mutateManagementStatus(plan: TaskManagementStatusPlan<TCleanup, TConversation>, effect: TaskManagementStatusEffect<TConversation> | null, context: WorkManagementTaskCommandContext): ZeusTaskRecord {
+  mutateManagementStatus(plan: TaskManagementStatusPlan<TCleanup, TConversation>, effect: TaskManagementStatusEffect<TConversation> | null, context: WorkManagementTaskCommandContext): AstraTaskRecord {
     const existing = this.requireTask(plan.taskId);
     if (existing.updatedAt !== plan.expectedUpdatedAt || existing.managementStatus !== plan.fromStatus) throw editConflict(existing);
     const updated = this.options.tasks.updateManagementStatus(existing.id, plan.targetStatus, plan.expectedUpdatedAt);
@@ -310,23 +310,23 @@ export class WorkManagementTaskOperations<TCleanup, TConversation extends Reopen
     validateBoardMoveInput(input);
     const project = this.requireProject(projectId);
     const existing = this.requireTask(input.taskId);
-    if (existing.projectId !== project.id) throw routeError(404, 'ZEUS_TASK_NOT_FOUND', 'Task not found');
+    if (existing.projectId !== project.id) throw routeError(404, 'ASTRA_TASK_NOT_FOUND', 'Task not found');
     if (existing.updatedAt !== input.expectedTaskUpdatedAt) throw editConflict(existing, 'Task changed after dragging started.');
     const board = this.options.taskBoards.getSnapshot(project.id);
     if (board.revision !== input.expectedViewRevision) throw boardRevisionConflict(board, 'Task board changed after dragging started.');
     const groupBy = board.settings.groupBy;
     const subgroupBy = board.settings.subgroupBy;
     if (!isTaskBoardGroupProperty(groupBy) || (subgroupBy !== null && !isTaskBoardGroupProperty(subgroupBy))) {
-      throw new WorkManagementRouteError(409, { error: 'ZEUS_TASK_BOARD_SETTINGS_INVALID', message: 'Task board grouping is invalid.', board });
+      throw new WorkManagementRouteError(409, { error: 'ASTRA_TASK_BOARD_SETTINGS_INVALID', message: 'Task board grouping is invalid.', board });
     }
     const sourceSubgroupId = subgroupBy ? (input.source.subgroupId ?? taskBoardEmptyGroupId) : '';
     const targetSubgroupId = subgroupBy ? (input.target.subgroupId ?? taskBoardEmptyGroupId) : '';
     if (!this.taskBelongsToLane(existing, groupBy, subgroupBy, input.source.groupId, sourceSubgroupId)) {
-      throw new WorkManagementRouteError(409, { error: 'ZEUS_TASK_BOARD_SOURCE_CHANGED', message: 'Task is no longer in the dragged lane.', task: existing, board });
+      throw new WorkManagementRouteError(409, { error: 'ASTRA_TASK_BOARD_SOURCE_CHANGED', message: 'Task is no longer in the dragged lane.', task: existing, board });
     }
     const sameLane = input.source.groupId === input.target.groupId && sourceSubgroupId === targetSubgroupId;
     if (sameLane && board.settings.sorts.length > 0) {
-      throw new WorkManagementRouteError(409, { error: 'ZEUS_TASK_BOARD_SORT_ACTIVE', message: '当前看板使用属性排序；请清除排序后再调整列内手工顺序。', board });
+      throw new WorkManagementRouteError(409, { error: 'ASTRA_TASK_BOARD_SORT_ACTIVE', message: '当前看板使用属性排序；请清除排序后再调整列内手工顺序。', board });
     }
     const layoutKey = taskBoardLayoutKey(board.settings);
     const rankByTaskId = new Map(
@@ -379,13 +379,13 @@ export class WorkManagementTaskOperations<TCleanup, TConversation extends Reopen
     return plan.managementStatusPlan ? this.invokeManagementStatus(plan.managementStatusPlan, beforeExternalWrite) : Promise.resolve({ restoredConversations: [], skippedConversationIds: [] });
   }
 
-  mutateTaskBoardMove(plan: TaskBoardMovePlan<TCleanup, TConversation>, effect: TaskManagementStatusEffect<TConversation> | null, context: WorkManagementTaskCommandContext): { task: ZeusTaskRecord; board: TaskBoardViewSnapshot } {
+  mutateTaskBoardMove(plan: TaskBoardMovePlan<TCleanup, TConversation>, effect: TaskManagementStatusEffect<TConversation> | null, context: WorkManagementTaskCommandContext): { task: AstraTaskRecord; board: TaskBoardViewSnapshot } {
     const current = this.requireTask(plan.taskId);
     if (current.updatedAt !== plan.input.expectedTaskUpdatedAt) throw editConflict(current, 'Task changed while it was being moved.');
     const currentBoard = this.options.taskBoards.getSnapshot(plan.projectId);
     if (currentBoard.revision !== plan.input.expectedViewRevision) throw boardRevisionConflict(currentBoard, 'Task board changed while the task was being moved.');
     if (!this.taskBelongsToLane(current, plan.groupBy, plan.subgroupBy, plan.input.source.groupId, plan.sourceSubgroupId)) {
-      throw new WorkManagementRouteError(409, { error: 'ZEUS_TASK_BOARD_SOURCE_CHANGED', message: 'Task is no longer in the dragged lane.', task: current, board: currentBoard });
+      throw new WorkManagementRouteError(409, { error: 'ASTRA_TASK_BOARD_SOURCE_CHANGED', message: 'Task is no longer in the dragged lane.', task: current, board: currentBoard });
     }
     let updated = current;
     for (const mutation of plan.mutations) {
@@ -396,7 +396,7 @@ export class WorkManagementTaskOperations<TCleanup, TConversation extends Reopen
       } else if (mutation.property === 'priority') {
         updated = this.options.tasks.updateContent(updated.id, { expectedUpdatedAt: updated.updatedAt, priority: mutation.targetId as TaskPriority }).task;
       } else if (mutation.property === 'taskType') {
-        updated = this.options.tasks.updateContent(updated.id, { expectedUpdatedAt: updated.updatedAt, taskType: mutation.targetId as ZeusTaskRecord['taskType'] }).task;
+        updated = this.options.tasks.updateContent(updated.id, { expectedUpdatedAt: updated.updatedAt, taskType: mutation.targetId as AstraTaskRecord['taskType'] }).task;
       } else if (mutation.property === 'tags') {
         const tags = updated.tags.filter((tag) => mutation.sourceId === taskBoardEmptyGroupId || tag !== mutation.sourceId);
         if (mutation.targetId !== taskBoardEmptyGroupId && !tags.includes(mutation.targetId)) tags.push(mutation.targetId);
@@ -406,7 +406,7 @@ export class WorkManagementTaskOperations<TCleanup, TConversation extends Reopen
       }
     }
     if (!plan.removeTagOccurrenceOnly && !this.taskBelongsToLane(updated, plan.groupBy, plan.subgroupBy, plan.input.target.groupId, plan.targetSubgroupId)) {
-      throw new WorkManagementRouteError(409, { error: 'ZEUS_TASK_BOARD_TARGET_REJECTED', message: 'Task fields did not resolve to the target lane.', task: updated, board: currentBoard });
+      throw new WorkManagementRouteError(409, { error: 'ASTRA_TASK_BOARD_TARGET_REJECTED', message: 'Task fields did not resolve to the target lane.', task: updated, board: currentBoard });
     }
     const orderedTaskIds = [...plan.targetLaneTaskIds];
     if (!plan.removeTagOccurrenceOnly) orderedTaskIds.splice(plan.insertionIndex, 0, updated.id);
@@ -458,7 +458,7 @@ export class WorkManagementTaskOperations<TCleanup, TConversation extends Reopen
   async prepareRuntimeAction(action: TaskRuntimeCommandAction, taskId: string): Promise<PreparedTaskOperation<TaskRuntimeActionPlan>> {
     const task = this.requireTask(taskId);
     if ((action === 'run' || action === 'continue') && this.options.isManagementStatusTerminal(task)) {
-      throw routeError(409, 'ZEUS_TASK_REOPEN_REQUIRED', `This task is completed or cancelled. Reopen the task before ${action === 'run' ? 'starting it again' : 'continuing it'}.`);
+      throw routeError(409, 'ASTRA_TASK_REOPEN_REQUIRED', `This task is completed or cancelled. Reopen the task before ${action === 'run' ? 'starting it again' : 'continuing it'}.`);
     }
     const project = this.requireProject(task.projectId);
     this.options.validateRuntimeAction(action, task, project);
@@ -472,9 +472,9 @@ export class WorkManagementTaskOperations<TCleanup, TConversation extends Reopen
     return action === 'pause' || action === 'cancel' ? this.options.stopRuntimeSessions(task.id) : this.options.invokeRuntimeAction(action, task, plan.project, operationIdentity);
   }
 
-  mutateRuntimeAction(action: TaskRuntimeCommandAction, plan: TaskRuntimeActionPlan, effect: TRuntimeEffect, context: WorkManagementTaskCommandContext): TRuntimeResult | ZeusTaskRecord {
+  mutateRuntimeAction(action: TaskRuntimeCommandAction, plan: TaskRuntimeActionPlan, effect: TRuntimeEffect, context: WorkManagementTaskCommandContext): TRuntimeResult | AstraTaskRecord {
     let task = this.requireTask(plan.taskId);
-    let result: TRuntimeResult | ZeusTaskRecord;
+    let result: TRuntimeResult | AstraTaskRecord;
     if (action === 'pause' || action === 'cancel') {
       const target: TaskStatus = action === 'pause' ? 'paused' : 'cancelled';
       const previous = task;
@@ -495,14 +495,14 @@ export class WorkManagementTaskOperations<TCleanup, TConversation extends Reopen
     return result;
   }
 
-  archiveTask(taskId: string, context: WorkManagementTaskCommandContext): ZeusTaskRecord {
+  archiveTask(taskId: string, context: WorkManagementTaskCommandContext): AstraTaskRecord {
     const existing = this.requireTask(taskId);
     const archived = this.options.tasks.archive(existing.id);
     this.options.recordTaskEvent({ taskId: archived.id, eventType: 'task.archived', title: '任务已归档', payload: { status: archived.status, archived: true, commandId: context.commandId } });
     return archived;
   }
 
-  restoreTask(taskId: string, context: WorkManagementTaskCommandContext): ZeusTaskRecord {
+  restoreTask(taskId: string, context: WorkManagementTaskCommandContext): AstraTaskRecord {
     const existing = this.requireTask(taskId);
     const restored = this.options.tasks.restore(existing.id);
     this.options.recordTaskEvent({ taskId: restored.id, eventType: 'task.restored', title: '任务已恢复', payload: { status: restored.status, archived: false, commandId: context.commandId } });
@@ -510,41 +510,41 @@ export class WorkManagementTaskOperations<TCleanup, TConversation extends Reopen
   }
 
   /** 更新内容或所属项目，统一保留并发校验、事件、审计和实时通知。 */
-  updateTask(taskId: string, input: UpdateTaskContentCommandInput, context: WorkManagementTaskCommandContext): ZeusTaskRecord {
+  updateTask(taskId: string, input: UpdateTaskContentCommandInput, context: WorkManagementTaskCommandContext): AstraTaskRecord {
     const existing = this.requireTask(taskId);
     requireExpectedUpdatedAt(input.expectedUpdatedAt);
-    if (input.projectId !== undefined && (typeof input.projectId !== 'string' || !input.projectId.trim() || input.projectId.length > 256)) throw routeError(400, 'ZEUS_INVALID_TASK_PROJECT', '请选择有效的目标项目。');
+    if (input.projectId !== undefined && (typeof input.projectId !== 'string' || !input.projectId.trim() || input.projectId.length > 256)) throw routeError(400, 'ASTRA_INVALID_TASK_PROJECT', '请选择有效的目标项目。');
     /** 归属改变后使用目标项目的初始状态，避免沿用未配置的状态标识。 */
     const targetManagementStatus = input.projectId && input.projectId !== existing.projectId ? this.options.resolveManagementStatusConfig(this.requireProject(input.projectId).id).roles.defaultStatusId : undefined;
-    if (input.title !== undefined && typeof input.title !== 'string') throw routeError(400, 'ZEUS_INVALID_TASK_TITLE', 'Task title must be a string.');
-    if (typeof input.title === 'string' && !input.title.trim()) throw routeError(400, 'ZEUS_TASK_TITLE_REQUIRED', 'Task title is required.');
-    if (input.taskType !== undefined && !isTaskType(input.taskType)) throw routeError(400, 'ZEUS_INVALID_TASK_TYPE', '任务类型必须是任务、需求、缺陷或优化。');
-    if (input.description !== undefined && typeof input.description !== 'string') throw routeError(400, 'ZEUS_INVALID_TASK_DESCRIPTION', 'Task description must be a string.');
-    if (input.note !== undefined && !isTaskNote(input.note)) throw routeError(400, 'ZEUS_INVALID_TASK_NOTE', `Task note must be a string of at most ${taskNoteMaxLength} characters.`);
+    if (input.title !== undefined && typeof input.title !== 'string') throw routeError(400, 'ASTRA_INVALID_TASK_TITLE', 'Task title must be a string.');
+    if (typeof input.title === 'string' && !input.title.trim()) throw routeError(400, 'ASTRA_TASK_TITLE_REQUIRED', 'Task title is required.');
+    if (input.taskType !== undefined && !isTaskType(input.taskType)) throw routeError(400, 'ASTRA_INVALID_TASK_TYPE', '任务类型必须是任务、需求、缺陷或优化。');
+    if (input.description !== undefined && typeof input.description !== 'string') throw routeError(400, 'ASTRA_INVALID_TASK_DESCRIPTION', 'Task description must be a string.');
+    if (input.note !== undefined && !isTaskNote(input.note)) throw routeError(400, 'ASTRA_INVALID_TASK_NOTE', `Task note must be a string of at most ${taskNoteMaxLength} characters.`);
     if ([input.defectCurrentState, input.defectExpectedOutcome, input.defectReproductionSteps, input.optimizationCurrentState, input.optimizationExpectedOutcome].some((value) => value !== undefined && typeof value !== 'string')) {
-      throw routeError(400, 'ZEUS_INVALID_TASK_CONTENT', 'Task type content fields must be strings when provided.');
+      throw routeError(400, 'ASTRA_INVALID_TASK_CONTENT', 'Task type content fields must be strings when provided.');
     }
-    if (input.priority !== undefined && !isTaskPriority(input.priority)) throw routeError(400, 'ZEUS_INVALID_TASK_PRIORITY', 'Task priority must be one of p0, p1, p2, p3 or p4.');
-    if (input.tags !== undefined && (!Array.isArray(input.tags) || !input.tags.every((tag) => typeof tag === 'string'))) throw routeError(400, 'ZEUS_INVALID_TASK_TAGS', 'Task tags must be an array of strings.');
+    if (input.priority !== undefined && !isTaskPriority(input.priority)) throw routeError(400, 'ASTRA_INVALID_TASK_PRIORITY', 'Task priority must be one of p0, p1, p2, p3 or p4.');
+    if (input.tags !== undefined && (!Array.isArray(input.tags) || !input.tags.every((tag) => typeof tag === 'string'))) throw routeError(400, 'ASTRA_INVALID_TASK_TAGS', 'Task tags must be an array of strings.');
     const attachments = input.attachments === undefined ? undefined : normalizeWorkManagementTaskAttachments(input.attachments);
-    if (attachments === null) throw routeError(400, 'ZEUS_INVALID_TASK_ATTACHMENTS', 'Task attachments must contain at most 24 valid field-owned attachment references.');
+    if (attachments === null) throw routeError(400, 'ASTRA_INVALID_TASK_ATTACHMENTS', 'Task attachments must contain at most 24 valid field-owned attachment references.');
     /** 备注编辑只能改自己的附件，避免当前任务的其他字段被旧草稿覆盖。 */
     const noteAttachments = input.noteAttachments === undefined ? undefined : normalizeWorkManagementTaskAttachments(input.noteAttachments);
-    if (noteAttachments === null || noteAttachments?.some((attachment) => attachment.field !== 'note')) throw routeError(400, 'ZEUS_INVALID_TASK_ATTACHMENTS', 'Invalid task note attachments.');
+    if (noteAttachments === null || noteAttachments?.some((attachment) => attachment.field !== 'note')) throw routeError(400, 'ASTRA_INVALID_TASK_ATTACHMENTS', 'Invalid task note attachments.');
     if (noteAttachments !== undefined && (attachments !== undefined || input.sourceContext !== undefined))
-      throw routeError(400, 'ZEUS_AMBIGUOUS_TASK_CONTEXT_UPDATE', 'Note attachments must be updated independently of other attachment fields.');
+      throw routeError(400, 'ASTRA_AMBIGUOUS_TASK_CONTEXT_UPDATE', 'Note attachments must be updated independently of other attachment fields.');
     if (input.sourceContext !== undefined && (!input.sourceContext || typeof input.sourceContext !== 'object' || Array.isArray(input.sourceContext))) {
-      throw routeError(400, 'ZEUS_INVALID_TASK_SOURCE_CONTEXT', 'Task source context must be an object.');
+      throw routeError(400, 'ASTRA_INVALID_TASK_SOURCE_CONTEXT', 'Task source context must be an object.');
     }
-    if (input.sourceContext !== undefined && attachments !== undefined) throw routeError(400, 'ZEUS_AMBIGUOUS_TASK_CONTEXT_UPDATE', 'sourceContext and attachments cannot be updated in the same request.');
+    if (input.sourceContext !== undefined && attachments !== undefined) throw routeError(400, 'ASTRA_AMBIGUOUS_TASK_CONTEXT_UPDATE', 'sourceContext and attachments cannot be updated in the same request.');
     let sourceContext = input.sourceContext;
     if (sourceContext && Object.prototype.hasOwnProperty.call(sourceContext, 'attachments')) {
       const normalizedAttachments = normalizeWorkManagementTaskAttachments(sourceContext.attachments);
-      if (normalizedAttachments === null) throw routeError(400, 'ZEUS_INVALID_TASK_ATTACHMENTS', 'Task source context contains invalid field-owned attachment references.');
+      if (normalizedAttachments === null) throw routeError(400, 'ASTRA_INVALID_TASK_ATTACHMENTS', 'Task source context contains invalid field-owned attachment references.');
       sourceContext = { ...sourceContext, attachments: normalizedAttachments };
     }
     if ([input.allowCodeChanges, input.allowTests, input.allowGitCommit].some((value) => value !== undefined && typeof value !== 'boolean')) {
-      throw routeError(400, 'ZEUS_INVALID_TASK_PERMISSIONS', 'allowCodeChanges, allowTests and allowGitCommit must be booleans when provided');
+      throw routeError(400, 'ASTRA_INVALID_TASK_PERMISSIONS', 'allowCodeChanges, allowTests and allowGitCommit must be booleans when provided');
     }
     const result = this.options.tasks.updateContent(existing.id, {
       projectId: input.projectId,
@@ -608,10 +608,10 @@ export class WorkManagementTaskOperations<TCleanup, TConversation extends Reopen
     return result.task;
   }
 
-  updateTaskTags(taskId: string, input: UpdateTaskTagsCommandInput, context: WorkManagementTaskCommandContext): ZeusTaskRecord {
+  updateTaskTags(taskId: string, input: UpdateTaskTagsCommandInput, context: WorkManagementTaskCommandContext): AstraTaskRecord {
     const existing = this.requireTask(taskId);
     requireExpectedUpdatedAt(input.expectedUpdatedAt);
-    if (!Array.isArray(input.tags) || !input.tags.every((tag) => typeof tag === 'string')) throw routeError(400, 'ZEUS_INVALID_TASK_TAGS', 'Task tags must be an array of strings.');
+    if (!Array.isArray(input.tags) || !input.tags.every((tag) => typeof tag === 'string')) throw routeError(400, 'ASTRA_INVALID_TASK_TAGS', 'Task tags must be an array of strings.');
     const result = this.options.tasks.updateContent(existing.id, { expectedUpdatedAt: input.expectedUpdatedAt!, tags: input.tags });
     if (result.changedFields.length === 0) return result.task;
     this.options.recordTaskEvent({
@@ -624,12 +624,12 @@ export class WorkManagementTaskOperations<TCleanup, TConversation extends Reopen
     return result.task;
   }
 
-  updateTaskRelationships(taskId: string, input: UpdateTaskRelationshipsCommandInput, context: WorkManagementTaskCommandContext): ZeusTaskRecord {
+  updateTaskRelationships(taskId: string, input: UpdateTaskRelationshipsCommandInput, context: WorkManagementTaskCommandContext): AstraTaskRecord {
     const existing = this.requireTask(taskId);
     requireExpectedUpdatedAt(input.expectedUpdatedAt);
-    if (input.parentTaskId !== undefined && input.parentTaskId !== null && typeof input.parentTaskId !== 'string') throw routeError(400, 'ZEUS_INVALID_TASK_PARENT', 'parentTaskId must be a string or null.');
+    if (input.parentTaskId !== undefined && input.parentTaskId !== null && typeof input.parentTaskId !== 'string') throw routeError(400, 'ASTRA_INVALID_TASK_PARENT', 'parentTaskId must be a string or null.');
     if (input.relatedTaskIds !== undefined && (!Array.isArray(input.relatedTaskIds) || !input.relatedTaskIds.every((taskId) => typeof taskId === 'string'))) {
-      throw routeError(400, 'ZEUS_INVALID_RELATED_TASKS', 'relatedTaskIds must be an array of task ids.');
+      throw routeError(400, 'ASTRA_INVALID_RELATED_TASKS', 'relatedTaskIds must be an array of task ids.');
     }
     const updated = this.options.tasks.updateRelationships(existing.id, {
       expectedUpdatedAt: input.expectedUpdatedAt!,
@@ -657,7 +657,7 @@ export class WorkManagementTaskOperations<TCleanup, TConversation extends Reopen
   deleteTask(taskId: string, input: DeleteTaskCommandInput, context: WorkManagementTaskCommandContext): ReturnType<TaskRepository['delete']> {
     const existing = this.requireTask(taskId);
     if (input.childStrategy !== undefined && !['reparent', 'delete_descendants', 'make_roots'].includes(input.childStrategy)) {
-      throw routeError(400, 'ZEUS_TASK_DELETE_STRATEGY_INVALID', 'Unknown child handling strategy.');
+      throw routeError(400, 'ASTRA_TASK_DELETE_STRATEGY_INVALID', 'Unknown child handling strategy.');
     }
     const deleted = this.options.tasks.delete(existing.id, input);
     this.options.recordTaskEvent({
@@ -670,18 +670,18 @@ export class WorkManagementTaskOperations<TCleanup, TConversation extends Reopen
     return deleted;
   }
 
-  private validateBoardPropertyMutation(task: ZeusTaskRecord, mutation: TaskBoardPropertyMutation): void {
+  private validateBoardPropertyMutation(task: AstraTaskRecord, mutation: TaskBoardPropertyMutation): void {
     if (mutation.sourceId === mutation.targetId) return;
     if (mutation.property === 'managementStatus') {
-      if (!this.options.isConfiguredManagementStatus(task.projectId, mutation.targetId)) throw routeError(400, 'ZEUS_INVALID_TASK_MANAGEMENT_STATUS', '目标任务状态已经不存在。');
+      if (!this.options.isConfiguredManagementStatus(task.projectId, mutation.targetId)) throw routeError(400, 'ASTRA_INVALID_TASK_MANAGEMENT_STATUS', '目标任务状态已经不存在。');
       return;
     }
     if (mutation.property === 'priority') {
-      if (!isTaskPriority(mutation.targetId)) throw routeError(400, 'ZEUS_INVALID_TASK_PRIORITY', '目标优先级无效。');
+      if (!isTaskPriority(mutation.targetId)) throw routeError(400, 'ASTRA_INVALID_TASK_PRIORITY', '目标优先级无效。');
       return;
     }
     if (mutation.property === 'taskType') {
-      if (!isTaskType(mutation.targetId)) throw routeError(400, 'ZEUS_INVALID_TASK_TYPE', '目标任务类型无效。');
+      if (!isTaskType(mutation.targetId)) throw routeError(400, 'ASTRA_INVALID_TASK_TYPE', '目标任务类型无效。');
       return;
     }
     if (mutation.property === 'tags') return;
@@ -689,20 +689,20 @@ export class WorkManagementTaskOperations<TCleanup, TConversation extends Reopen
       try {
         this.options.tasks.validateParentChange(task.id, mutation.targetId === taskBoardEmptyGroupId ? null : mutation.targetId);
       } catch (error) {
-        const code = errorCode(error) ?? 'ZEUS_TASK_PARENT_INVALID';
-        throw routeError(code === 'ZEUS_TASK_PARENT_NOT_FOUND' || code === 'ZEUS_TASK_NOT_FOUND' ? 404 : 409, code, error instanceof Error ? error.message : 'Invalid task parent.');
+        const code = errorCode(error) ?? 'ASTRA_TASK_PARENT_INVALID';
+        throw routeError(code === 'ASTRA_TASK_PARENT_NOT_FOUND' || code === 'ASTRA_TASK_NOT_FOUND' ? 404 : 409, code, error instanceof Error ? error.message : 'Invalid task parent.');
       }
       return;
     }
-    throw routeError(409, 'ZEUS_TASK_BOARD_DERIVED_GROUP_READ_ONLY', '执行状态、分支状态和任务来源由真实运行事实派生，不能通过跨列拖动修改。');
+    throw routeError(409, 'ASTRA_TASK_BOARD_DERIVED_GROUP_READ_ONLY', '执行状态、分支状态和任务来源由真实运行事实派生，不能通过跨列拖动修改。');
   }
 
-  private taskBelongsToLane(task: ZeusTaskRecord, groupBy: TaskBoardGroupProperty, subgroupBy: TaskBoardGroupProperty | null, groupId: string, subgroupId: string): boolean {
+  private taskBelongsToLane(task: AstraTaskRecord, groupBy: TaskBoardGroupProperty, subgroupBy: TaskBoardGroupProperty | null, groupId: string, subgroupId: string): boolean {
     if (!this.options.taskBoardGroupValues(task, groupBy).includes(groupId)) return false;
     return subgroupBy ? this.options.taskBoardGroupValues(task, subgroupBy).includes(subgroupId) : subgroupId === '';
   }
 
-  private recordStatusChanged(existing: ZeusTaskRecord, updated: ZeusTaskRecord, source: string, context: WorkManagementTaskCommandContext): void {
+  private recordStatusChanged(existing: AstraTaskRecord, updated: AstraTaskRecord, source: string, context: WorkManagementTaskCommandContext): void {
     this.options.recordTaskEvent({
       taskId: updated.id,
       eventType: source,
@@ -719,7 +719,7 @@ export class WorkManagementTaskOperations<TCleanup, TConversation extends Reopen
     });
   }
 
-  private auditTask(context: WorkManagementTaskCommandContext, action: string, task: ZeusTaskRecord, payload: Record<string, unknown>): void {
+  private auditTask(context: WorkManagementTaskCommandContext, action: string, task: AstraTaskRecord, payload: Record<string, unknown>): void {
     this.options.appendAuditLog({
       actorType: context.actor.kind,
       ...(context.actor.id ? { actorRef: context.actor.id } : {}),
@@ -730,25 +730,25 @@ export class WorkManagementTaskOperations<TCleanup, TConversation extends Reopen
     });
   }
 
-  private publishTaskUpdated(task: ZeusTaskRecord, changedFields: readonly string[]): void {
+  private publishTaskUpdated(task: AstraTaskRecord, changedFields: readonly string[]): void {
     this.options.afterCommit(() => this.options.publishRealtimeEvent('task.updated', { taskId: task.id, projectId: task.projectId, changedFields, updatedAt: task.updatedAt }));
   }
 
-  private requireTask(taskId: string): ZeusTaskRecord {
+  private requireTask(taskId: string): AstraTaskRecord {
     const task = this.options.tasks.getById(taskId);
-    if (!task) throw routeError(404, 'ZEUS_TASK_NOT_FOUND', 'Task not found');
+    if (!task) throw routeError(404, 'ASTRA_TASK_NOT_FOUND', 'Task not found');
     return task;
   }
 
-  private requireProject(projectId: string): ZeusProjectRecord {
+  private requireProject(projectId: string): AstraProjectRecord {
     const project = this.options.projects.getById(projectId);
-    if (!project) throw routeError(404, 'ZEUS_PROJECT_NOT_FOUND', 'Project not found');
+    if (!project) throw routeError(404, 'ASTRA_PROJECT_NOT_FOUND', 'Project not found');
     return project;
   }
 }
 
 function requireExpectedUpdatedAt(value: unknown): asserts value is string {
-  if (typeof value !== 'string' || !value) throw routeError(400, 'ZEUS_TASK_EDIT_VERSION_REQUIRED', 'expectedUpdatedAt is required when updating a task.');
+  if (typeof value !== 'string' || !value) throw routeError(400, 'ASTRA_TASK_EDIT_VERSION_REQUIRED', 'expectedUpdatedAt is required when updating a task.');
 }
 
 function validateBoardMoveInput(input: TaskBoardMoveRequest): void {
@@ -769,50 +769,50 @@ function validateBoardMoveInput(input: TaskBoardMoveRequest): void {
     input.source.groupId.length > 160 ||
     input.target.groupId.length > 160
   ) {
-    throw routeError(400, 'ZEUS_INVALID_TASK_BOARD_MOVE', 'Task board move payload is invalid.');
+    throw routeError(400, 'ASTRA_INVALID_TASK_BOARD_MOVE', 'Task board move payload is invalid.');
   }
   assertExactKeys(input.source, ['groupId', 'subgroupId'], 'Task board move source', true);
   assertExactKeys(input.target, ['afterTaskId', 'beforeTaskId', 'groupId', 'subgroupId'], 'Task board move target', true);
   const optionalStrings = [input.source.subgroupId, input.target.subgroupId, input.target.beforeTaskId, input.target.afterTaskId];
   if (optionalStrings.some((value) => value !== undefined && value !== null && (typeof value !== 'string' || value.length > 160)) || (input.target.beforeTaskId && input.target.afterTaskId)) {
-    throw routeError(400, 'ZEUS_INVALID_TASK_BOARD_MOVE', 'Task board move lane and anchors must be strings.');
+    throw routeError(400, 'ASTRA_INVALID_TASK_BOARD_MOVE', 'Task board move lane and anchors must be strings.');
   }
   if (input.confirmWorktreeCleanup !== undefined && typeof input.confirmWorktreeCleanup !== 'boolean') {
-    throw routeError(400, 'ZEUS_INVALID_TASK_BOARD_MOVE', 'confirmWorktreeCleanup must be a boolean when provided.');
+    throw routeError(400, 'ASTRA_INVALID_TASK_BOARD_MOVE', 'confirmWorktreeCleanup must be a boolean when provided.');
   }
 }
 
-function resolveBoardInsertionIndex(input: TaskBoardMoveRequest, targetLaneTaskIds: string[], existing: ZeusTaskRecord, board: TaskBoardViewSnapshot): number {
+function resolveBoardInsertionIndex(input: TaskBoardMoveRequest, targetLaneTaskIds: string[], existing: AstraTaskRecord, board: TaskBoardViewSnapshot): number {
   if (input.target.beforeTaskId) {
     const index = targetLaneTaskIds.indexOf(input.target.beforeTaskId);
-    if (index < 0) throw new WorkManagementRouteError(409, { error: 'ZEUS_TASK_BOARD_ANCHOR_CHANGED', message: 'Target card moved while dragging.', task: existing, board });
+    if (index < 0) throw new WorkManagementRouteError(409, { error: 'ASTRA_TASK_BOARD_ANCHOR_CHANGED', message: 'Target card moved while dragging.', task: existing, board });
     return index;
   }
   if (input.target.afterTaskId) {
     const index = targetLaneTaskIds.indexOf(input.target.afterTaskId);
-    if (index < 0) throw new WorkManagementRouteError(409, { error: 'ZEUS_TASK_BOARD_ANCHOR_CHANGED', message: 'Target card moved while dragging.', task: existing, board });
+    if (index < 0) throw new WorkManagementRouteError(409, { error: 'ASTRA_TASK_BOARD_ANCHOR_CHANGED', message: 'Target card moved while dragging.', task: existing, board });
     return index + 1;
   }
   return targetLaneTaskIds.length;
 }
 
-function compareBoardTasks(left: ZeusTaskRecord, right: ZeusTaskRecord, rankByTaskId: Map<string, number>): number {
+function compareBoardTasks(left: AstraTaskRecord, right: AstraTaskRecord, rankByTaskId: Map<string, number>): number {
   const leftRank = rankByTaskId.get(left.id);
   const rightRank = rankByTaskId.get(right.id);
   if (leftRank !== undefined || rightRank !== undefined) return (leftRank ?? Number.MAX_SAFE_INTEGER) - (rightRank ?? Number.MAX_SAFE_INTEGER);
   return (left.taskSequence ?? Number.MAX_SAFE_INTEGER) - (right.taskSequence ?? Number.MAX_SAFE_INTEGER) || left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id);
 }
 
-function statusRealtimePayload(task: ZeusTaskRecord, from: TaskStatus, to: TaskStatus, source: string): Record<string, unknown> {
+function statusRealtimePayload(task: AstraTaskRecord, from: TaskStatus, to: TaskStatus, source: string): Record<string, unknown> {
   return { taskId: task.id, projectId: task.projectId, title: task.title, from, to, status: task.status, source };
 }
 
 function boardRevisionConflict(board: TaskBoardViewSnapshot, message: string): WorkManagementRouteError {
-  return new WorkManagementRouteError(409, { error: 'ZEUS_TASK_BOARD_REVISION_CONFLICT', message, currentRevision: board.revision, board });
+  return new WorkManagementRouteError(409, { error: 'ASTRA_TASK_BOARD_REVISION_CONFLICT', message, currentRevision: board.revision, board });
 }
 
-function editConflict(task: ZeusTaskRecord, message = 'Task changed after editing started.'): WorkManagementRouteError {
-  return new WorkManagementRouteError(409, { error: 'ZEUS_TASK_EDIT_CONFLICT', message, currentUpdatedAt: task.updatedAt, task });
+function editConflict(task: AstraTaskRecord, message = 'Task changed after editing started.'): WorkManagementRouteError {
+  return new WorkManagementRouteError(409, { error: 'ASTRA_TASK_EDIT_CONFLICT', message, currentUpdatedAt: task.updatedAt, task });
 }
 
 function routeError(statusCode: number, error: string, message: string): WorkManagementRouteError {
@@ -824,10 +824,10 @@ function errorCode(error: unknown): string | null {
 }
 
 function assertExactKeys(value: object, allowed: readonly string[], label: string, optional = false): void {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw routeError(400, 'ZEUS_WORK_MANAGEMENT_COMMAND_INVALID', `${label} must be an object.`);
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw routeError(400, 'ASTRA_WORK_MANAGEMENT_COMMAND_INVALID', `${label} must be an object.`);
   const actual = Object.keys(value);
   const unexpected = actual.filter((key) => !allowed.includes(key));
   if (unexpected.length > 0 || (!optional && (actual.length !== allowed.length || allowed.some((key) => !actual.includes(key))))) {
-    throw routeError(400, 'ZEUS_WORK_MANAGEMENT_COMMAND_INVALID', `${label} contains unsupported or missing fields.`);
+    throw routeError(400, 'ASTRA_WORK_MANAGEMENT_COMMAND_INVALID', `${label} contains unsupported or missing fields.`);
   }
 }

@@ -14,7 +14,7 @@ export function Collapsible(props: {
   /** 展开期间保留组件身份，连续点击直接反转当前过渡。 */
   const { ref, contentRef, present } = useMotionPresence<HTMLDivElement>(props.open, props.animateHeight, props.heightMotionTiming);
   return (
-    <div ref={ref} id={props.id} data-zeus-primitive="collapsible" data-open={props.open} data-animate-height={props.animateHeight || undefined} inert={!props.open} aria-hidden={!props.open}>
+    <div ref={ref} id={props.id} data-astra-primitive="collapsible" data-open={props.open} data-animate-height={props.animateHeight || undefined} inert={!props.open} aria-hidden={!props.open}>
       {props.animateHeight ? (
         <div ref={contentRef} style={{ display: 'flow-root' }}>
           {present ? props.children : null}

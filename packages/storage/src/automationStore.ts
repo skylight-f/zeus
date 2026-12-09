@@ -10,10 +10,10 @@ import {
   type AutomationDispatchTarget,
   type AutomationExecutionReference,
   type AutomationSourceEvent,
-} from '@zeus/shared';
+} from '@astra/shared';
 import { randomId } from './randomId.js';
 import { migrateAutomationDispatchNotifications, migrateAutomationNotifications } from './automationNotificationStore.js';
-import type { ZeusDatabasePort } from './databasePort.js';
+import type { AstraDatabasePort } from './databasePort.js';
 
 export const automationSchemaMigrationId = '20260829_0374_automation_tasks_v1';
 /** 把一次自动化触发的全部目标项目冻结到同一条运行。 */
@@ -271,37 +271,37 @@ function nowIso(): string {
 
 function requiredText(value: string, field: string, max: number): string {
   const normalized = value.trim();
-  if (!normalized) throw new Error(`ZEUS_AUTOMATION_CONFIG_INVALID: ${field} 不能为空。`);
-  if (normalized.length > max) throw new Error(`ZEUS_AUTOMATION_CONFIG_INVALID: ${field} 超过 ${max} 字符。`);
+  if (!normalized) throw new Error(`ASTRA_AUTOMATION_CONFIG_INVALID: ${field} 不能为空。`);
+  if (normalized.length > max) throw new Error(`ASTRA_AUTOMATION_CONFIG_INVALID: ${field} 超过 ${max} 字符。`);
   return normalized;
 }
 
 function enumValue<T extends string>(value: string, values: readonly T[], field: string): T {
-  if (!values.includes(value as T)) throw new Error(`ZEUS_AUTOMATION_CONFIG_INVALID: ${field} 无效。`);
+  if (!values.includes(value as T)) throw new Error(`ASTRA_AUTOMATION_CONFIG_INVALID: ${field} 无效。`);
   return value as T;
 }
 
 function boundedInteger(value: number | undefined, fallback: number, min: number, max: number, field: string): number {
   const normalized = value ?? fallback;
-  if (!Number.isInteger(normalized) || normalized < min || normalized > max) throw new Error(`ZEUS_AUTOMATION_CONFIG_INVALID: ${field} 必须为 ${min}-${max} 的整数。`);
+  if (!Number.isInteger(normalized) || normalized < min || normalized > max) throw new Error(`ASTRA_AUTOMATION_CONFIG_INVALID: ${field} 必须为 ${min}-${max} 的整数。`);
   return normalized;
 }
 
 function nullableBudget(value: number | null | undefined, field: string): number | null {
   if (value === undefined || value === null) return null;
-  if (!Number.isInteger(value) || value < 1) throw new Error(`ZEUS_AUTOMATION_CONFIG_INVALID: ${field} 必须为正整数。`);
+  if (!Number.isInteger(value) || value < 1) throw new Error(`ASTRA_AUTOMATION_CONFIG_INVALID: ${field} 必须为正整数。`);
   return value;
 }
 
 function stringArray(value: unknown, field: string): string[] {
-  if (!Array.isArray(value) || value.some((item) => typeof item !== 'string')) throw new Error(`ZEUS_AUTOMATION_CONFIG_INVALID: ${field} 必须为字符串数组。`);
+  if (!Array.isArray(value) || value.some((item) => typeof item !== 'string')) throw new Error(`ASTRA_AUTOMATION_CONFIG_INVALID: ${field} 必须为字符串数组。`);
   return [...new Set(value.map((item) => item.trim()).filter(Boolean))];
 }
 
-/** 旧表需要非空项目锚点；无项目运行只接受 Zeus 临时工作区。 */
+/** 旧表需要非空项目锚点；无项目运行只接受 Astra 临时工作区。 */
 function runAnchorProjectId(projectIds: string[], projectId?: string): string {
   const anchor = projectIds[0] ?? projectId;
-  if (!anchor || (projectIds.length === 0 && anchor !== temporaryWorkspaceId)) throw new Error('ZEUS_AUTOMATION_TEMPORARY_WORKSPACE_REQUIRED: 无项目运行需要 Zeus 临时工作区。');
+  if (!anchor || (projectIds.length === 0 && anchor !== temporaryWorkspaceId)) throw new Error('ASTRA_AUTOMATION_TEMPORARY_WORKSPACE_REQUIRED: 无项目运行需要 Astra 临时工作区。');
   return anchor;
 }
 
@@ -321,21 +321,21 @@ function normalizeSnapshot(input: CreateAutomationTaskInput | (Partial<CreateAut
   if (projectEmployeeIds && Object.keys(projectEmployeeIds).length > 0) action.projectEmployeeIds = projectEmployeeIds;
   /** 员工身份在 HTTP 信任边界只接受非空字符串。 */
   const employeeId = typeof action.employeeId === 'string' ? action.employeeId.trim() : null;
-  if (!['employee_work', 'project_task'].includes(action.kind) || !employeeId) throw new Error('ZEUS_AUTOMATION_ACTION_INVALID: 请选择数字员工工作或项目流程及执行员工。');
+  if (!['employee_work', 'project_task'].includes(action.kind) || !employeeId) throw new Error('ASTRA_AUTOMATION_ACTION_INVALID: 请选择数字员工工作或项目流程及执行员工。');
   if ((action.taskId != null && typeof action.taskId !== 'string') || (action.title !== undefined && typeof action.title !== 'string') || (action.useEventTask !== undefined && typeof action.useEventTask !== 'boolean'))
-    throw new Error('ZEUS_AUTOMATION_ACTION_INVALID: 任务引用或动作配置无效。');
-  if (action.taskSelection !== undefined && !['specified', 'event', 'pool', 'create'].includes(action.taskSelection)) throw new Error('ZEUS_AUTOMATION_TASK_SELECTION_INVALID: 项目任务目标策略无效。');
-  if (action.taskFilter !== undefined && (!action.taskFilter || typeof action.taskFilter !== 'object' || Array.isArray(action.taskFilter))) throw new Error('ZEUS_AUTOMATION_TASK_FILTER_INVALID: 任务筛选必须是对象。');
-  if (action.kind === 'project_task' && action.taskSelection === 'specified' && !action.taskId?.trim()) throw new Error('ZEUS_AUTOMATION_TASK_REQUIRED: 指定已有任务必须提供任务身份。');
+    throw new Error('ASTRA_AUTOMATION_ACTION_INVALID: 任务引用或动作配置无效。');
+  if (action.taskSelection !== undefined && !['specified', 'event', 'pool', 'create'].includes(action.taskSelection)) throw new Error('ASTRA_AUTOMATION_TASK_SELECTION_INVALID: 项目任务目标策略无效。');
+  if (action.taskFilter !== undefined && (!action.taskFilter || typeof action.taskFilter !== 'object' || Array.isArray(action.taskFilter))) throw new Error('ASTRA_AUTOMATION_TASK_FILTER_INVALID: 任务筛选必须是对象。');
+  if (action.kind === 'project_task' && action.taskSelection === 'specified' && !action.taskId?.trim()) throw new Error('ASTRA_AUTOMATION_TASK_REQUIRED: 指定已有任务必须提供任务身份。');
   const triggerKind = enumValue(input.triggerKind ?? 'manual', automationTriggerKinds, '触发方式');
   // 创建和编辑在写入配置前拒绝缺失或无效的一次性执行时间。
   if (triggerKind === 'once') parseAutomationOnceAt(input.triggerConfig?.at);
-  if (input.triggerConfig?.eventKinds?.includes('code_changed') && input.triggerConfig.eventKinds.length > 1) throw new Error('ZEUS_AUTOMATION_EVENT_STREAM_INVALID: 代码变化与任务状态使用不同事件流，请分别创建规则。');
+  if (input.triggerConfig?.eventKinds?.includes('code_changed') && input.triggerConfig.eventKinds.length > 1) throw new Error('ASTRA_AUTOMATION_EVENT_STREAM_INVALID: 代码变化与任务状态使用不同事件流，请分别创建规则。');
   const timezone = requiredText(input.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'UTC', '时区', 128);
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format(new Date());
   } catch {
-    throw new Error('ZEUS_AUTOMATION_CONFIG_TIMEZONE_INVALID: 必须使用有效 IANA 时区。');
+    throw new Error('ASTRA_AUTOMATION_CONFIG_TIMEZONE_INVALID: 必须使用有效 IANA 时区。');
   }
   return {
     action: {
@@ -382,12 +382,12 @@ function normalizeSnapshot(input: CreateAutomationTaskInput | (Partial<CreateAut
 
 /** 已有会话沿用原项目权限边界，不能由自动化静默扩成跨项目会话。 */
 function validateConversationProjects(snapshot: AutomationDefinitionSnapshot, projectIds: string[]): void {
-  if (snapshot.action.kind === 'project_task' && snapshot.action.taskSelection === 'specified' && projectIds.length !== 1) throw new Error('ZEUS_AUTOMATION_TASK_SCOPE: 指定已有任务只能选择一个项目。');
-  if (snapshot.action.kind === 'project_task' && snapshot.action.taskSelection === 'event' && snapshot.triggerKind !== 'event') throw new Error('ZEUS_AUTOMATION_EVENT_TASK_REQUIRED: 使用事件任务必须选择事件触发。');
-  if (snapshot.action.kind === 'project_task' && projectIds.length === 0) throw new Error('ZEUS_AUTOMATION_ACTION_PROJECT_REQUIRED: 处理项目任务必须选择项目。');
-  if (snapshot.action.kind !== 'conversation' && snapshot.conversationMode === 'original') throw new Error('ZEUS_AUTOMATION_ACTION_ORIGINAL_CONVERSATION_INVALID: 员工动作使用独立工作会话。');
+  if (snapshot.action.kind === 'project_task' && snapshot.action.taskSelection === 'specified' && projectIds.length !== 1) throw new Error('ASTRA_AUTOMATION_TASK_SCOPE: 指定已有任务只能选择一个项目。');
+  if (snapshot.action.kind === 'project_task' && snapshot.action.taskSelection === 'event' && snapshot.triggerKind !== 'event') throw new Error('ASTRA_AUTOMATION_EVENT_TASK_REQUIRED: 使用事件任务必须选择事件触发。');
+  if (snapshot.action.kind === 'project_task' && projectIds.length === 0) throw new Error('ASTRA_AUTOMATION_ACTION_PROJECT_REQUIRED: 处理项目任务必须选择项目。');
+  if (snapshot.action.kind !== 'conversation' && snapshot.conversationMode === 'original') throw new Error('ASTRA_AUTOMATION_ACTION_ORIGINAL_CONVERSATION_INVALID: 员工动作使用独立工作会话。');
   if (snapshot.conversationMode === 'original' && projectIds.length !== 1) {
-    throw new Error('ZEUS_AUTOMATION_CONFIG_ORIGINAL_CONVERSATION_SINGLE_PROJECT_REQUIRED: 追加原会话必须选择一个项目；无项目或多项目运行请新建独立会话。');
+    throw new Error('ASTRA_AUTOMATION_CONFIG_ORIGINAL_CONVERSATION_SINGLE_PROJECT_REQUIRED: 追加原会话必须选择一个项目；无项目或多项目运行请新建独立会话。');
   }
 }
 
@@ -463,7 +463,7 @@ function mapRun(row: DbAutomationRunRow): AutomationRunRecord {
   };
 }
 
-export function migrateAutomationSchema(db: ZeusDatabasePort): void {
+export function migrateAutomationSchema(db: AstraDatabasePort): void {
   const checksum = `sha256:${createHash('sha256').update('automation_tasks:v1;automation_revisions:v1;automation_targets:v1;automation_runs:v1;automation_attempts:v1;automation_receipts:v1;automation_grants:v1;conversation_origin:v1').digest('hex')}`;
   db.transaction(() => {
     const existing = db.get<{ checksum: string }>(`SELECT checksum FROM schema_migrations WHERE migration_id = ?`, [automationSchemaMigrationId]);
@@ -570,7 +570,7 @@ export function migrateAutomationSchema(db: ZeusDatabasePort): void {
 }
 
 /** 旧普通会话只保留历史，规则需显式改选员工动作才可再次启用。 */
-function migrateAutomationConversationRules(db: ZeusDatabasePort): void {
+function migrateAutomationConversationRules(db: AstraDatabasePort): void {
   /** 一次登记不反复暂停已经完成改配的规则。 */
   const migrationId = '20261006_0782_automation_employee_actions';
   if (db.get('SELECT migration_id FROM schema_migrations WHERE migration_id = ?', [migrationId])) return;
@@ -588,7 +588,7 @@ function migrateAutomationConversationRules(db: ZeusDatabasePort): void {
 }
 
 /** 旧完全访问确认未包含新建任务的本地提交，必须重新保存授权。 */
-function migrateAutomationTaskCreationGrants(db: ZeusDatabasePort): void {
+function migrateAutomationTaskCreationGrants(db: AstraDatabasePort): void {
   /** 一次迁移只收紧已经存在的规则，不影响之后新建的显式授权。 */
   const migrationId = '20261006_0782_automation_task_creation_grants';
   if (db.get('SELECT migration_id FROM schema_migrations WHERE migration_id = ?', [migrationId])) return;
@@ -610,7 +610,7 @@ function migrateAutomationTaskCreationGrants(db: ZeusDatabasePort): void {
 }
 
 /** 动作、来源事实和执行引用在同一迁移中补齐，历史修订保持普通会话语义。 */
-function migrateAutomationActions(db: ZeusDatabasePort): void {
+function migrateAutomationActions(db: AstraDatabasePort): void {
   /** 迁移身份不改写历史账本。 */
   const migrationId = '20261005_0782_automation_actions';
   if (db.get('SELECT migration_id FROM schema_migrations WHERE migration_id = ?', [migrationId])) return;
@@ -634,7 +634,7 @@ function migrateAutomationActions(db: ZeusDatabasePort): void {
 }
 
 /** 新旧运行共用最小逐目标接纳账本，历史结论另存核对记录。 */
-function migrateAutomationDispatchProgress(db: ZeusDatabasePort): void {
+function migrateAutomationDispatchProgress(db: AstraDatabasePort): void {
   /** 迁移身份只代表结构，不替换旧运行身份。 */
   const migrationId = '20261005_0782_automation_dispatch_progress';
   if (db.get('SELECT migration_id FROM schema_migrations WHERE migration_id = ?', [migrationId])) return;
@@ -657,7 +657,7 @@ function migrateAutomationDispatchProgress(db: ZeusDatabasePort): void {
 }
 
 /** 为旧运行补成单项目范围，新运行由调度入口写入完整项目列表。 */
-function migrateAutomationRunTargets(db: ZeusDatabasePort): void {
+function migrateAutomationRunTargets(db: AstraDatabasePort): void {
   /** 迁移摘要绑定新增字段与旧记录补齐规则。 */
   const checksum = `sha256:${createHash('sha256').update('automation_runs:project_ids_json:single_trigger_multi_project').digest('hex')}`;
   db.transaction(() => {
@@ -678,7 +678,7 @@ function migrateAutomationRunTargets(db: ZeusDatabasePort): void {
 }
 
 export class AutomationTaskRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   create(input: CreateAutomationTaskInput): AutomationTaskRecord {
     const snapshot = normalizeSnapshot(input);
@@ -699,8 +699,8 @@ export class AutomationTaskRepository {
 
   update(id: string, input: UpdateAutomationTaskInput): AutomationTaskRecord {
     const existing = this.getById(id);
-    if (!existing || existing.status === 'deleted') throw new Error('ZEUS_AUTOMATION_CONFIG_NOT_FOUND: 自动化任务不存在。');
-    if (existing.revision !== input.expectedRevision) throw new Error('ZEUS_AUTOMATION_CONFIG_REVISION_CONFLICT: 配置已被更新，请刷新后重试。');
+    if (!existing || existing.status === 'deleted') throw new Error('ASTRA_AUTOMATION_CONFIG_NOT_FOUND: 自动化任务不存在。');
+    if (existing.revision !== input.expectedRevision) throw new Error('ASTRA_AUTOMATION_CONFIG_REVISION_CONFLICT: 配置已被更新，请刷新后重试。');
     /** 原目标范围用于辨别新增项目，普通编辑不推进既有游标。 */
     const previousProjectIds = this.listTargets(id).map((target) => target.projectId);
     const projectIds = input.projectIds === undefined ? previousProjectIds : stringArray(input.projectIds, '项目');
@@ -750,7 +750,7 @@ export class AutomationTaskRepository {
           input.expectedRevision,
         ],
       );
-      if ((this.db.get<{ count: number }>(`SELECT changes() AS count`)?.count ?? 0) !== 1) throw new Error('ZEUS_AUTOMATION_CONFIG_REVISION_CONFLICT: 配置已被更新。');
+      if ((this.db.get<{ count: number }>(`SELECT changes() AS count`)?.count ?? 0) !== 1) throw new Error('ASTRA_AUTOMATION_CONFIG_REVISION_CONFLICT: 配置已被更新。');
       this.db.execute('UPDATE automation_tasks SET action_json = ?, migration_issue = ? WHERE id = ?', [
         JSON.stringify(snapshot.action),
         input.action && (input.action.kind !== 'project_task' || input.action.taskSelection) ? null : existing.migrationIssue,
@@ -818,7 +818,7 @@ export class AutomationTaskRepository {
     if (status === 'active') {
       /** 重新启用也校验存量规则，不能绕过创建和编辑时的检查。 */
       const task = this.getById(id);
-      if (task?.migrationIssue) throw new Error('ZEUS_AUTOMATION_MIGRATION_REVIEW_REQUIRED: 请先核对旧规则目标选择并保存。');
+      if (task?.migrationIssue) throw new Error('ASTRA_AUTOMATION_MIGRATION_REVIEW_REQUIRED: 请先核对旧规则目标选择并保存。');
       if (task?.triggerKind === 'once') parseAutomationOnceAt(task.triggerConfig.at);
       if (task?.triggerKind === 'weekly') parseAutomationWeekdays(task.triggerConfig.weekdays);
     }
@@ -827,7 +827,7 @@ export class AutomationTaskRepository {
     /** 从规则列表继续时同步清除旧派发异常，新的失败再产生独立通知修订。 */
     if (status === 'active') this.db.execute("UPDATE automation_runs SET error_code = NULL, error_message = NULL WHERE automation_id = ? AND status = 'dispatching'", [id]);
     const updated = this.getById(id);
-    if (!updated) throw new Error('ZEUS_AUTOMATION_CONFIG_NOT_FOUND: 自动化任务不存在。');
+    if (!updated) throw new Error('ASTRA_AUTOMATION_CONFIG_NOT_FOUND: 自动化任务不存在。');
     return updated;
   }
 
@@ -843,7 +843,7 @@ export class AutomationTaskRepository {
   /** 事件消费单调推进；移交调度时可精确替换原游标，事务避免重启重复消费。 */
   setEventCursor(id: string, projectId: string, sequence: number, replace = false): void {
     const current = this.getById(id);
-    if (!current) throw new Error('ZEUS_AUTOMATION_CONFIG_NOT_FOUND: 自动化任务不存在。');
+    if (!current) throw new Error('ASTRA_AUTOMATION_CONFIG_NOT_FOUND: 自动化任务不存在。');
     this.db.execute('UPDATE automation_tasks SET event_cursors_json = ?, updated_at = ? WHERE id = ?', [
       JSON.stringify({ ...current.eventCursors, [projectId]: replace ? sequence : Math.max(current.eventCursors[projectId] ?? 0, sequence) }),
       nowIso(),
@@ -904,7 +904,7 @@ export class AutomationTaskRepository {
 
   setFullAccessGrant(id: string, expectedRevision: number, granted: boolean): void {
     const task = this.getById(id);
-    if (!task || task.revision !== expectedRevision || task.permissionMode !== 'full-access') throw new Error('ZEUS_AUTOMATION_PERMISSION_GRANT_STALE: 完全访问授权与当前配置不匹配。');
+    if (!task || task.revision !== expectedRevision || task.permissionMode !== 'full-access') throw new Error('ASTRA_AUTOMATION_PERMISSION_GRANT_STALE: 完全访问授权与当前配置不匹配。');
     const timestamp = nowIso();
     this.db.execute(
       `INSERT INTO automation_full_access_grants (automation_id, config_revision, granted, granted_at, revoked_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
@@ -980,7 +980,7 @@ function normalizeRevisionSnapshot(value: string): AutomationDefinitionSnapshot 
 }
 
 export class AutomationRunRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   /** 派发时读取当前预算，已排队或恢复的旧修订同样受规则的最新上限约束。 */
   assertDailyTokenBudget(automationId: string, at: string): void {
@@ -988,7 +988,7 @@ export class AutomationRunRepository {
     const task = new AutomationTaskRepository(this.db).getById(automationId);
     if (task?.maxTokensPerDay == null) return;
     if (this.readDailyTokenUsage(automationId, at, task.timezone) >= task.maxTokensPerDay) {
-      throw new Error('ZEUS_AUTOMATION_BUDGET_TOKENS_EXHAUSTED: 已达到规则时区内的当日 Token 用量上限，暂不派发新工作。');
+      throw new Error('ASTRA_AUTOMATION_BUDGET_TOKENS_EXHAUSTED: 已达到规则时区内的当日 Token 用量上限，暂不派发新工作。');
     }
   }
 
@@ -1041,7 +1041,7 @@ export class AutomationRunRepository {
   /** 在同一事务内核对每日次数与串行容量，持久化触发的接纳结果。 */
   enqueue(input: EnqueueAutomationRunInput): AutomationRunRecord {
     const task = new AutomationTaskRepository(this.db).getById(input.automationId);
-    if (!task || task.status !== 'active') throw new Error('ZEUS_AUTOMATION_TRIGGER_INACTIVE: 自动化任务未启用。');
+    if (!task || task.status !== 'active') throw new Error('ASTRA_AUTOMATION_TRIGGER_INACTIVE: 自动化任务未启用。');
     /** 运行项目列表去重并保留选择顺序。 */
     const projectIds = stringArray(input.projectIds, '运行项目');
     /** 首项目用于普通运行归属；无项目运行由临时工作区兼容既有非空字段。 */
@@ -1051,7 +1051,7 @@ export class AutomationRunRepository {
     const existing = this.db.get<DbAutomationRunRow>(`SELECT ${runSelect} FROM automation_runs WHERE automation_id = ? AND trigger_identity = ? ORDER BY accepted_at, id LIMIT 1`, [input.automationId, input.triggerIdentity]);
     if (existing) return mapRun(existing);
     if (task.conversationMode === 'original' && projectIds.length !== 1) {
-      return this.insertTerminal(input, task, 'blocked', 'ZEUS_AUTOMATION_CONFIG_ORIGINAL_CONVERSATION_SINGLE_PROJECT_REQUIRED', '追加原会话只能选择一个项目；请修改自动化配置。', timestamp);
+      return this.insertTerminal(input, task, 'blocked', 'ASTRA_AUTOMATION_CONFIG_ORIGINAL_CONVERSATION_SINGLE_PROJECT_REQUIRED', '追加原会话只能选择一个项目；请修改自动化配置。', timestamp);
     }
     return this.db.transaction(() => {
       if (task.maxRunsPerDay !== null) {
@@ -1063,26 +1063,26 @@ export class AutomationRunRepository {
         const dayEnd = zonedLocalToUtc(new Date(Date.UTC(day.year, day.month - 1, day.day + 1)), task.timezone).toISOString();
         /** 半开时间范围避免将次日零点的接纳计入本日。 */
         const count = this.db.get<{ count: number }>(`SELECT COUNT(*) AS count FROM automation_runs WHERE automation_id = ? AND accepted_at >= ? AND accepted_at < ?`, [task.id, dayStart, dayEnd])?.count ?? 0;
-        if (count >= task.maxRunsPerDay) return this.insertTerminal(input, task, 'blocked', 'ZEUS_AUTOMATION_BUDGET_RUNS_EXHAUSTED', '已达到当日运行次数上限。', timestamp);
+        if (count >= task.maxRunsPerDay) return this.insertTerminal(input, task, 'blocked', 'ASTRA_AUTOMATION_BUDGET_RUNS_EXHAUSTED', '已达到当日运行次数上限。', timestamp);
       }
       if (task.permissionMode === 'full-access' && !new AutomationTaskRepository(this.db).hasFullAccessGrant(task.id, task.revision)) {
-        return this.insertTerminal(input, task, 'blocked', 'ZEUS_AUTOMATION_PERMISSION_GRANT_REQUIRED', '当前修订的完全访问尚未授权。', timestamp);
+        return this.insertTerminal(input, task, 'blocked', 'ASTRA_AUTOMATION_PERMISSION_GRANT_REQUIRED', '当前修订的完全访问尚未授权。', timestamp);
       }
       /** 阻塞策略作用于整次自动化，不再按项目拆分。 */
       const active = this.listActive(task.id);
       /** 尚未领取的队首同样占位，跳过和替换策略都必须核对。 */
       const queued = this.db.select<{ id: string; queue_position: number }>(`SELECT id, queue_position FROM automation_runs WHERE automation_id = ? AND status = 'queued' ORDER BY queue_position, accepted_at, id`, [task.id]);
-      if (task.blockStrategy === 'discard' && (active.length > 0 || queued.length > 0)) return this.insertTerminal(input, task, 'cancelled', 'ZEUS_AUTOMATION_QUEUE_DISCARDED', '已按阻塞策略丢弃本次触发。', timestamp);
+      if (task.blockStrategy === 'discard' && (active.length > 0 || queued.length > 0)) return this.insertTerminal(input, task, 'cancelled', 'ASTRA_AUTOMATION_QUEUE_DISCARDED', '已按阻塞策略丢弃本次触发。', timestamp);
       /** 替换仅取消尚未派发的运行，保留在途工作的执行占位与结果跟踪。 */
       if (task.blockStrategy === 'cover') {
-        for (const run of queued) this.setTerminal(run.id, 'cancelled', 'ZEUS_AUTOMATION_QUEUE_REPLACED', '已被新的待执行项替换。');
+        for (const run of queued) this.setTerminal(run.id, 'cancelled', 'ASTRA_AUTOMATION_QUEUE_REPLACED', '已被新的待执行项替换。');
       }
       /** 空闲时保留待领取队首，其余记录与执行期间的全部排队记录共同遵守等待容量。 */
       const waiting = active.length > 0 ? queued : queued.slice(1);
       if (task.blockStrategy === 'serial') {
         /** 从最早等待项开始淘汰，为本次触发保留一个等待名额。 */
         for (const run of waiting.slice(0, Math.max(0, waiting.length - task.queueCapacity + 1))) {
-          this.setTerminal(run.id, 'cancelled', 'ZEUS_AUTOMATION_QUEUE_EVICTED', '队列已满，已淘汰最早等待运行。');
+          this.setTerminal(run.id, 'cancelled', 'ASTRA_AUTOMATION_QUEUE_EVICTED', '队列已满，已淘汰最早等待运行。');
         }
       }
       const id = input.id ?? `automation_run_${randomId(12)}`;
@@ -1107,7 +1107,7 @@ export class AutomationRunRepository {
       try {
         this.db.execute(`INSERT INTO automation_causal_chain_members (causal_chain_id, automation_id, project_id, run_id, created_at) VALUES (?, ?, ?, ?, ?)`, [causalChainId, task.id, projectId, id, timestamp]);
       } catch {
-        this.setTerminal(id, 'blocked', 'ZEUS_AUTOMATION_TRIGGER_CAUSAL_CYCLE', '因果链内已存在同一自动化与项目。');
+        this.setTerminal(id, 'blocked', 'ASTRA_AUTOMATION_TRIGGER_CAUSAL_CYCLE', '因果链内已存在同一自动化与项目。');
       }
       return this.getById(id)!;
     });
@@ -1134,7 +1134,7 @@ export class AutomationRunRepository {
   cancelDeletedQueuedRuns(): void {
     this.db.transaction(() => {
       for (const run of this.db.select<{ id: string }>("SELECT id FROM automation_runs WHERE status = 'queued' AND automation_id IN (SELECT id FROM automation_tasks WHERE deleted_at IS NOT NULL)")) {
-        this.setTerminal(run.id, 'cancelled', 'ZEUS_AUTOMATION_DELETED', '自动化已删除，本次尚未开始的运行已取消。');
+        this.setTerminal(run.id, 'cancelled', 'ASTRA_AUTOMATION_DELETED', '自动化已删除，本次尚未开始的运行已取消。');
       }
     });
   }
@@ -1246,11 +1246,11 @@ export class AutomationRunRepository {
       const run = this.ensureDispatchTargets(id);
       /** 目标不允许追加成不同的项目范围。 */
       const current = run.dispatchTargets.find((entry) => entry.projectId === target.projectId);
-      if (!current || current.sourceRef !== target.sourceRef) throw new Error('ZEUS_AUTOMATION_DISPATCH_TARGET_INVALID: 接纳目标与冻结项目不一致。');
+      if (!current || current.sourceRef !== target.sourceRef) throw new Error('ASTRA_AUTOMATION_DISPATCH_TARGET_INVALID: 接纳目标与冻结项目不一致。');
       if (current.status === 'accepted' || current.status === 'skipped') return run;
-      if (current.taskId && current.taskId !== target.taskId) throw new Error('ZEUS_AUTOMATION_DISPATCH_TARGET_INVALID: 恢复不能更换已冻结任务。');
-      if (current.employeeId && current.employeeId !== target.employeeId) throw new Error('ZEUS_AUTOMATION_DISPATCH_TARGET_INVALID: 恢复不能更换已冻结员工。');
-      if (target.status === 'accepted' && (!target.reference?.id || (target.taskId && target.reference.taskId !== target.taskId))) throw new Error('ZEUS_AUTOMATION_DISPATCH_TARGET_INVALID: 接纳引用缺少准确任务身份。');
+      if (current.taskId && current.taskId !== target.taskId) throw new Error('ASTRA_AUTOMATION_DISPATCH_TARGET_INVALID: 恢复不能更换已冻结任务。');
+      if (current.employeeId && current.employeeId !== target.employeeId) throw new Error('ASTRA_AUTOMATION_DISPATCH_TARGET_INVALID: 恢复不能更换已冻结员工。');
+      if (target.status === 'accepted' && (!target.reference?.id || (target.taskId && target.reference.taskId !== target.taskId))) throw new Error('ASTRA_AUTOMATION_DISPATCH_TARGET_INVALID: 接纳引用缺少准确任务身份。');
       /** 新引用按身份去重，旧工作引用完整保留。 */
       const references = [...run.executionReferences];
       if (target.reference && !references.some((reference) => reference.kind === target.reference!.kind && reference.id === target.reference!.id)) references.push(target.reference);
@@ -1273,7 +1273,7 @@ export class AutomationRunRepository {
       const evidence = parseJson<{ result?: AutomationExecutionReference | null }>(plannedReceipt.evidence_json, {});
       if (evidence.result === null) return false;
       const reference = evidence.result;
-      if (reference?.kind !== 'task_plan' || !reference.id || reference.taskId !== target.taskId || !Number.isInteger(reference.generation)) throw new Error('ZEUS_AUTOMATION_DISPATCH_OUTCOME_UNKNOWN: 旧安排接纳回执不可核对。');
+      if (reference?.kind !== 'task_plan' || !reference.id || reference.taskId !== target.taskId || !Number.isInteger(reference.generation)) throw new Error('ASTRA_AUTOMATION_DISPATCH_OUTCOME_UNKNOWN: 旧安排接纳回执不可核对。');
       return reference;
     }
     /** 工作来源包含冻结绑定，禁止按任务最新执行猜测。 */
@@ -1286,9 +1286,9 @@ export class AutomationRunRepository {
     /** 流程接纳与该命令回执在同一 Core 事务中提交。 */
     const receipt = this.db.get<{ evidence_json: string }>("SELECT evidence_json FROM command_delivery_receipts WHERE operation_identity = ? AND outcome = 'accepted'", [`project-workflow:${target.sourceRef}`]);
     /** 同一来源被两种业务同时接纳属于冲突，不猜测选择。 */
-    if (work && receipt) throw new Error('ZEUS_AUTOMATION_DISPATCH_OUTCOME_UNKNOWN: 同一目标存在两种接纳记录。');
+    if (work && receipt) throw new Error('ASTRA_AUTOMATION_DISPATCH_OUTCOME_UNKNOWN: 同一目标存在两种接纳记录。');
     if (work) {
-      if (target.taskId && work.task_id !== target.taskId) throw new Error('ZEUS_AUTOMATION_DISPATCH_OUTCOME_UNKNOWN: 接纳记录的任务不符。');
+      if (target.taskId && work.task_id !== target.taskId) throw new Error('ASTRA_AUTOMATION_DISPATCH_OUTCOME_UNKNOWN: 接纳记录的任务不符。');
       return { kind: 'task_work', id: work.run_id, taskId: work.task_id, ...(work.conversation_id ? { conversationId: work.conversation_id } : {}) };
     }
     if (receipt) {
@@ -1297,7 +1297,7 @@ export class AutomationRunRepository {
       /** 回执不可读时保持未知，不能从最新流程猜测。 */
       const workflowId = evidence.result?.run?.id;
       const workflow = workflowId ? this.db.get<{ task_id: string; project_id: string }>('SELECT task_id, project_id FROM digital_team_workflow_runs WHERE id = ?', [workflowId]) : undefined;
-      if (!workflow || workflow.project_id !== target.projectId || (target.taskId && workflow.task_id !== target.taskId)) throw new Error('ZEUS_AUTOMATION_DISPATCH_OUTCOME_UNKNOWN: 已接纳流程回执不能对应冻结目标。');
+      if (!workflow || workflow.project_id !== target.projectId || (target.taskId && workflow.task_id !== target.taskId)) throw new Error('ASTRA_AUTOMATION_DISPATCH_OUTCOME_UNKNOWN: 已接纳流程回执不能对应冻结目标。');
       return { kind: 'workflow', id: workflowId!, taskId: workflow.task_id };
     }
     return null;
@@ -1307,7 +1307,7 @@ export class AutomationRunRepository {
   completeDispatch(id: string): AutomationRunRecord {
     /** 已接纳数量不能代替冻结目标完整性。 */
     const run = this.ensureDispatchTargets(id);
-    if (run.dispatchTargets.some((target) => target.status !== 'accepted' && target.status !== 'skipped')) throw new Error('ZEUS_AUTOMATION_DISPATCH_INCOMPLETE: 仍有目标没有明确处理结果。');
+    if (run.dispatchTargets.some((target) => target.status !== 'accepted' && target.status !== 'skipped')) throw new Error('ASTRA_AUTOMATION_DISPATCH_INCOMPLETE: 仍有目标没有明确处理结果。');
     this.db.execute(
       "UPDATE automation_runs SET status = 'running', dispatch_completed_at = COALESCE(dispatch_completed_at, ?), error_code = NULL, error_message = NULL, updated_at = ? WHERE id = ? AND status IN ('dispatching', 'running')",
       [nowIso(), nowIso(), id],
@@ -1320,7 +1320,7 @@ export class AutomationRunRepository {
     return this.db.transaction(() => {
       /** 只更新仍由原派发占用的运行，终态不会被迟到异常改写。 */
       const run = this.getById(id);
-      if (!run) throw new Error('ZEUS_AUTOMATION_RUN_NOT_FOUND: 自动化运行不存在。');
+      if (!run) throw new Error('ASTRA_AUTOMATION_RUN_NOT_FOUND: 自动化运行不存在。');
       if (run.status !== 'dispatching') return run;
       /** 接纳异常可能晚于删除返回，只暂停仍存在的规则。 */
       const tasks = new AutomationTaskRepository(this.db);
@@ -1336,7 +1336,7 @@ export class AutomationRunRepository {
     const tasks = new AutomationTaskRepository(this.db);
     const task = tasks.getById(run.automationId);
     if (!task || run.dispatchCompletedAt || !(['blocked', 'outcome_unknown'].includes(run.status) || (run.status === 'dispatching' && task.status === 'paused'))) return false;
-    if (run.dispatchTargets.some((target) => target.reason?.startsWith('ZEUS_AUTOMATION_EMPLOYEE_IDENTITY_MIGRATED:'))) return false;
+    if (run.dispatchTargets.some((target) => target.reason?.startsWith('ASTRA_AUTOMATION_EMPLOYEE_IDENTITY_MIGRATED:'))) return false;
     /** 恢复沿用原规则修订和事件，当前编辑无法补充旧运行的目标。 */
     const pending = run.dispatchTargets.filter((target) => target.status === 'pending' || target.status === 'accepting');
     if (!pending.length) return false;
@@ -1349,11 +1349,11 @@ export class AutomationRunRepository {
     return this.db.transaction(() => {
       /** 恢复明确限制为存在逐目标范围的部分派发。 */
       const run = this.getById(id);
-      if (!run) throw new Error('ZEUS_AUTOMATION_RESUME_UNAVAILABLE: 当前运行没有可恢复的剩余目标。');
-      if (run.dispatchTargets.some((target) => target.reason?.startsWith('ZEUS_AUTOMATION_EMPLOYEE_IDENTITY_MIGRATED:'))) throw new Error('ZEUS_AUTOMATION_EMPLOYEE_IDENTITY_MIGRATED: 员工身份已迁移，本次未开始部分请重新运行。');
-      if (!this.canResumeDispatch(run)) throw new Error('ZEUS_AUTOMATION_RESUME_UNAVAILABLE: 当前运行没有可恢复的剩余目标。');
+      if (!run) throw new Error('ASTRA_AUTOMATION_RESUME_UNAVAILABLE: 当前运行没有可恢复的剩余目标。');
+      if (run.dispatchTargets.some((target) => target.reason?.startsWith('ASTRA_AUTOMATION_EMPLOYEE_IDENTITY_MIGRATED:'))) throw new Error('ASTRA_AUTOMATION_EMPLOYEE_IDENTITY_MIGRATED: 员工身份已迁移，本次未开始部分请重新运行。');
+      if (!this.canResumeDispatch(run)) throw new Error('ASTRA_AUTOMATION_RESUME_UNAVAILABLE: 当前运行没有可恢复的剩余目标。');
       /** 同规则的其他在途工作必须先结束，避免重叠副作用。 */
-      if (this.listActive(run.automationId).some((active) => active.id !== id)) throw new Error('ZEUS_AUTOMATION_RESUME_BUSY: 同一自动化仍有其他运行。');
+      if (this.listActive(run.automationId).some((active) => active.id !== id)) throw new Error('ASTRA_AUTOMATION_RESUME_BUSY: 同一自动化仍有其他运行。');
       /** 原终态时间与原因旁路保留，当前完成时间等待后续准确结果。 */
       this.db.execute('UPDATE automation_runs SET dispatch_reconciliation_json = COALESCE(dispatch_reconciliation_json, ?) WHERE id = ?', [
         JSON.stringify({ previousStatus: run.status, checkedAt: nowIso(), reason: run.errorMessage ?? '用户沿原运行恢复剩余目标。', completedAt: run.completedAt }),
@@ -1381,12 +1381,12 @@ export class AutomationRunRepository {
     /** 历史运行仍须记录未知结果，规则删除不能中断核对。 */
     const tasks = new AutomationTaskRepository(this.db);
     if (tasks.getById(run.automationId)) tasks.setStatus(run.automationId, 'paused');
-    return this.setTerminal(id, 'outcome_unknown', 'ZEUS_AUTOMATION_DISPATCH_INCOMPLETE', reason);
+    return this.setTerminal(id, 'outcome_unknown', 'ASTRA_AUTOMATION_DISPATCH_INCOMPLETE', reason);
   }
 
   /** 先耐久保存真实执行关联，再等待各执行终态；不会把首个会话结束当作流程结束。 */
   markExecuting(id: string, references: AutomationExecutionReference[]): AutomationRunRecord {
-    if (references.length === 0 || references.some((reference) => !reference.id)) throw new Error('ZEUS_AUTOMATION_EXECUTION_REFERENCE_REQUIRED: 自动化执行必须返回真实运行引用。');
+    if (references.length === 0 || references.some((reference) => !reference.id)) throw new Error('ASTRA_AUTOMATION_EXECUTION_REFERENCE_REQUIRED: 自动化执行必须返回真实运行引用。');
     this.db.execute(`UPDATE automation_runs SET status = 'running', execution_references_json = ?, updated_at = ? WHERE id = ? AND status IN ('dispatching', 'running')`, [JSON.stringify(references), nowIso(), id]);
     return this.getById(id)!;
   }
@@ -1396,7 +1396,7 @@ export class AutomationRunRepository {
     return this.db.transaction(() => {
       /** 冻结动作决定是否可以释放，后续编辑不改变原运行的验收边界。 */
       const run = this.getById(id);
-      if (!run) throw new Error('ZEUS_AUTOMATION_RUN_NOT_FOUND: 自动化运行不存在。');
+      if (!run) throw new Error('ASTRA_AUTOMATION_RUN_NOT_FOUND: 自动化运行不存在。');
       if (run.status !== 'running' && !(run.status === 'outcome_unknown' && run.dispatchCompletedAt)) return run;
       if (new AutomationTaskRepository(this.db).getRevision(run.automationRevisionId)?.snapshot.action.kind !== 'employee_work') return run;
       /** 待验收不是成功或终态，完成时间仍为空。 */
@@ -1427,7 +1427,7 @@ export class AutomationRunRepository {
       this.promoteNext(id);
     });
     const updated = this.getById(id);
-    if (!updated) throw new Error('ZEUS_AUTOMATION_RUN_NOT_FOUND: 自动化运行不存在。');
+    if (!updated) throw new Error('ASTRA_AUTOMATION_RUN_NOT_FOUND: 自动化运行不存在。');
     return updated;
   }
 

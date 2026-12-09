@@ -12,8 +12,8 @@ import { TrashIcon } from '@phosphor-icons/react/dist/csr/Trash';
 import { PaperclipIcon } from '@phosphor-icons/react/dist/csr/Paperclip';
 import { retainInputFocus } from '../ui/retainInputFocus.js';
 import { type ClipboardEvent as ReactClipboardEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
-import { isTaskPriority, taskAttachmentLimit, taskNoteMaxLength, type TaskAttachmentField, type TaskAttachmentReference, type TaskManagementStatusDefinition } from '@zeus/shared';
-import { type ProjectRecord, type TaskEventRecord, type TaskManagementStatus, type TaskPriority, type TaskRecord, type TaskType, type UpdateTaskRelationshipsRequest, type UpdateTaskRequest, ZeusApiError } from '../apiClient.js';
+import { isTaskPriority, taskAttachmentLimit, taskNoteMaxLength, type TaskAttachmentField, type TaskAttachmentReference, type TaskManagementStatusDefinition } from '@astra/shared';
+import { type ProjectRecord, type TaskEventRecord, type TaskManagementStatus, type TaskPriority, type TaskRecord, type TaskType, type UpdateTaskRelationshipsRequest, type UpdateTaskRequest, AstraApiError } from '../apiClient.js';
 import { Button } from '../ui/Button.js';
 import { IconTooltip } from '../ui/IconTooltip.js';
 import { FormDialog } from '../ui/FormDialog.js';
@@ -25,7 +25,7 @@ import { MarkdownComposerEditor, type ComposerInputHandle } from '../session/Mar
 import { ConversationMarkdown } from '../session/ConversationMarkdown.js';
 import { useComposerInputResources } from '../session/useConversationInputResources.js';
 import type { StructuredToken } from '../session/StructuredComposerInput.js';
-import { ZeusSelect } from '../ZeusSelect.js';
+import { AstraSelect } from '../AstraSelect.js';
 import { TaskAttachmentPreviewList } from './TaskAttachmentPreviewList.js';
 import { TaskManagementStatusSelect } from './TaskManagementStatusSelect.js';
 import {
@@ -855,7 +855,7 @@ function TaskImmediateSelect<T extends string>(props: {
   /** 加载动效与保存保护分开，静默保存时保留下拉箭头。 */
   const showSaveSpinner = saveState.kind === 'saving' && props.showSaveSpinner !== false;
   /** 状态字段复用任务状态外观，行内类型和优先级共用通用下拉。 */
-  const Select = props.colorized ? TaskManagementStatusSelect<T> : ZeusSelect<T>;
+  const Select = props.colorized ? TaskManagementStatusSelect<T> : AstraSelect<T>;
 
   useEffect(() => {
     if (saveState.kind === 'saving' || saveState.kind === 'error' || saveState.kind === 'conflict') return;
@@ -957,7 +957,7 @@ function TaskProjectMoveDialog(props: Pick<TaskDetailPaneContentProps, 'task' | 
       }
     } catch (cause) {
       setError(
-        cause instanceof ZeusApiError && cause.error === 'ZEUS_TASK_PROJECT_CHANGE_UNAVAILABLE'
+        cause instanceof AstraApiError && cause.error === 'ASTRA_TASK_PROJECT_CHANGE_UNAVAILABLE'
           ? zh
             ? '此任务已有会话或执行资源，无法直接修改项目。请使用“复制任务”保留原任务的执行历史。'
             : 'This task has conversations or execution resources. Copy the task to preserve its history.'
@@ -984,7 +984,7 @@ function TaskProjectMoveDialog(props: Pick<TaskDetailPaneContentProps, 'task' | 
     >
       <label>
         <span>{zh ? '目标项目' : 'Target project'}</span>
-        <ZeusSelect
+        <AstraSelect
           size="regular"
           ariaLabel={zh ? '选择目标项目' : 'Choose target project'}
           value={projectId}
@@ -1131,7 +1131,11 @@ export function TaskDetailPaneContent(props: TaskDetailPaneContentProps) {
       setRelationshipSaveState(result.kind === 'conflict' ? { kind: 'conflict', latest: result.latest } : { kind: 'saved' });
     } catch (error) {
       const relationshipMessage =
-        error instanceof ZeusApiError && error.error === 'ZEUS_TASK_PARENT_CYCLE' ? (zh ? '不能把当前任务移动到它自己下面。' : 'A task cannot be moved below itself.') : taskEditErrorMessage(error, editCopy.saveFailed, zh ? 'zh-CN' : 'en');
+        error instanceof AstraApiError && error.error === 'ASTRA_TASK_PARENT_CYCLE'
+          ? zh
+            ? '不能把当前任务移动到它自己下面。'
+            : 'A task cannot be moved below itself.'
+          : taskEditErrorMessage(error, editCopy.saveFailed, zh ? 'zh-CN' : 'en');
       setRelationshipSaveState({ kind: 'error', message: relationshipMessage });
     }
   }
@@ -1414,7 +1418,7 @@ export function TaskDetailPaneContent(props: TaskDetailPaneContentProps) {
             task={props.task}
             label={`${zh ? '编辑' : 'Edit'}${zh ? '' : ' '}${field.label}`}
             value={field.value}
-            display={<span className={`task-detail-request-text zeus-fidelity-text${field.value ? '' : ' task-inline-edit-empty'}`}>{field.value || (zh ? '点击补充' : 'Click to add details')}</span>}
+            display={<span className={`task-detail-request-text astra-fidelity-text${field.value ? '' : ' task-inline-edit-empty'}`}>{field.value || (zh ? '点击补充' : 'Click to add details')}</span>}
             multiline
             copy={editCopy}
             disabled={props.busy}
@@ -1720,7 +1724,7 @@ export function TaskDetailPaneContent(props: TaskDetailPaneContentProps) {
             <header className="task-detail-relations-heading">
               <h2>{zh ? '任务关系' : 'Relationships'}</h2>
               <div className="task-detail-relations-actions">
-                <ZeusSelect
+                <AstraSelect
                   className="task-detail-inline-select task-detail-link-picker"
                   triggerClassName="task-detail-property-trigger"
                   size="compact"
@@ -1743,7 +1747,7 @@ export function TaskDetailPaneContent(props: TaskDetailPaneContentProps) {
             </header>
             <div className="task-detail-parent">
               <small>{zh ? '父任务' : 'Parent'}</small>
-              <ZeusSelect
+              <AstraSelect
                 className="task-detail-inline-select"
                 triggerClassName="task-detail-property-trigger"
                 size="compact"

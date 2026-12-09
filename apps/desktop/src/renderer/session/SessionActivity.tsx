@@ -21,7 +21,7 @@ import { GlobeSimpleIcon as GlobeSimple } from '@phosphor-icons/react/dist/csr/G
 import { DesktopIcon as Desktop } from '@phosphor-icons/react/dist/csr/Desktop';
 import { CubeIcon as Cube } from '@phosphor-icons/react/dist/csr/Cube';
 import { activityOutcome, activityOutcomeLabel, nativeActivityTitle, nativeActivityTool } from './activityPresentation.js';
-import type { ConversationFileLocation, ConversationOpenTarget, ConversationResource, ConversationResourcePreview } from '@zeus/shared';
+import type { ConversationFileLocation, ConversationOpenTarget, ConversationResource, ConversationResourcePreview } from '@astra/shared';
 import { ConversationResourceCards, defaultOpenTarget, isImageResource } from './ConversationResources.js';
 import { isAssistantDeliverableItem, type NativeConversationToolResultPage, type NativePendingRequest, type NativeSessionItemBuffer, type NativeTurnPlanSnapshot, type NativeTurnSnapshot } from './sessionTypes.js';
 import type { SessionUiLanguage } from './ThreadItemView.js';
@@ -589,7 +589,7 @@ export function SessionPlanProgress(props: { plan: NativeTurnPlanSnapshot; langu
         </Button>
         <div id={popoverId} className="session-plan-popover" data-motion-surface="popover" hidden={!open} inert={!open} aria-hidden={!open}>
           <div className="session-plan-body">
-            {props.plan.explanation ? <p className="zeus-fidelity-text">{props.plan.explanation}</p> : null}
+            {props.plan.explanation ? <p className="astra-fidelity-text">{props.plan.explanation}</p> : null}
             <ol>
               {steps.map((step, index) => {
                 const StepIcon = step.status === 'completed' ? CheckCircle : step.status === 'inProgress' ? CircleNotch : Circle;
@@ -948,7 +948,7 @@ function activityItemDetail(item: NativeSessionItemBuffer): {
 } | null {
   /** 原始工具身份保留在展开详情，摘要不暴露内部命名。 */
   const nativeTool = nativeActivityTool(item.payload);
-  const command = commandText(item.payload.command) ?? (nativeTool ? `zeus_${nativeTool.kind}.${nativeTool.method}` : null);
+  const command = commandText(item.payload.command) ?? (nativeTool ? `astra_${nativeTool.kind}.${nativeTool.method}` : null);
   const cwd = primitive(item.payload.cwd);
   /** 原生工具的文本返回同样可以展开，图片仍走已有资源预览。 */
   const nativeOutput = Array.isArray(item.payload.contentItems)

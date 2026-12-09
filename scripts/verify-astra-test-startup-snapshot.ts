@@ -11,26 +11,26 @@ const formalSourcePath = arguments_.formalSourcePath ? await requireRegularFile(
 const readOnlyValidation = arguments_.validationManifestPath ? await verifyReadOnlyValidationDescriptor(inspectReadOnlyValidationManifest(await requireRegularFile(arguments_.validationManifestPath, '只读验证 manifest'))) : null;
 
 if (readOnlyValidation && (readOnlyValidation.validationRoot !== expectedRoot || readOnlyValidation.database.path !== databasePath)) {
-  fail('ZEUS_TEST_STARTUP_VALIDATION_IDENTITY_MISMATCH', '只读验证 manifest 与指定 Test 数据根或数据库不一致。');
+  fail('ASTRA_TEST_STARTUP_VALIDATION_IDENTITY_MISMATCH', '只读验证 manifest 与指定 Test 数据根或数据库不一致。');
 }
 
 if (formalSourcePath) {
   const [sourceStats, targetStats] = await Promise.all([lstat(formalSourcePath, { bigint: true }), lstat(databasePath, { bigint: true })]);
   if (sourceStats.dev === targetStats.dev && sourceStats.ino === targetStats.ino) {
-    fail('ZEUS_TEST_STARTUP_DATABASE_ALIASES_FORMAL', 'Test 数据库与正式源数据库是同一个 inode，拒绝启动。');
+    fail('ASTRA_TEST_STARTUP_DATABASE_ALIASES_FORMAL', 'Test 数据库与正式源数据库是同一个 inode，拒绝启动。');
   }
 }
-if (process.env.ZEUS_CODEX_NATIVE_ENABLED !== '0') fail('ZEUS_TEST_STARTUP_CODEX_NOT_DISABLED', '隔离副本验收必须显式设置 ZEUS_CODEX_NATIVE_ENABLED=0。');
-if (process.env.ZEUS_TELEGRAM_BOT_TOKEN?.trim()) fail('ZEUS_TEST_STARTUP_TELEGRAM_TOKEN_PRESENT', '隔离副本验收环境不得携带 Telegram token。');
-if (process.env.ZEUS_ALLOW_UNTRUSTED_UPDATE_TEST === '1' || process.env.ZEUS_RELEASE_UPDATE_MANIFEST_URL?.trim()) {
-  fail('ZEUS_TEST_STARTUP_UPDATE_OVERRIDE_PRESENT', '隔离副本验收不得启用 Test 更新 override 或外部更新清单。');
+if (process.env.ASTRA_CODEX_NATIVE_ENABLED !== '0') fail('ASTRA_TEST_STARTUP_CODEX_NOT_DISABLED', '隔离副本验收必须显式设置 ASTRA_CODEX_NATIVE_ENABLED=0。');
+if (process.env.ASTRA_TELEGRAM_BOT_TOKEN?.trim()) fail('ASTRA_TEST_STARTUP_TELEGRAM_TOKEN_PRESENT', '隔离副本验收环境不得携带 Telegram token。');
+if (process.env.ASTRA_ALLOW_UNTRUSTED_UPDATE_TEST === '1' || process.env.ASTRA_RELEASE_UPDATE_MANIFEST_URL?.trim()) {
+  fail('ASTRA_TEST_STARTUP_UPDATE_OVERRIDE_PRESENT', '隔离副本验收不得启用 Test 更新 override 或外部更新清单。');
 }
 
 const database = new DatabaseSync(databasePath, { readOnly: true, timeout: 30_000 });
 try {
   database.exec('PRAGMA query_only = ON');
   const quickCheck = String((database.prepare('PRAGMA quick_check').get() as { quick_check?: unknown } | undefined)?.quick_check ?? '').toLowerCase();
-  if (quickCheck !== 'ok') fail('ZEUS_TEST_STARTUP_QUICK_CHECK_FAILED', 'Test 数据库 quick_check 未通过。');
+  if (quickCheck !== 'ok') fail('ASTRA_TEST_STARTUP_QUICK_CHECK_FAILED', 'Test 数据库 quick_check 未通过。');
 
   const counts = {
     activeExecutionHostHandoffs: countIfTable(database, 'execution_host_handoffs', `SELECT COUNT(*) AS count FROM execution_host_handoffs WHERE status IN ('draining', 'prepared', 'claimed', 'recovery_required')`),
@@ -52,7 +52,7 @@ try {
   };
   const unsafe = Object.entries(counts).filter(([, value]) => value > 0);
   if (unsafe.length > 0 && !readOnlyValidation) {
-    fail('ZEUS_TEST_STARTUP_EXTERNAL_RESUME_RISK', `Test 副本仍有可能自动触发外部恢复的活动状态：${JSON.stringify(Object.fromEntries(unsafe))}`);
+    fail('ASTRA_TEST_STARTUP_EXTERNAL_RESUME_RISK', `Test 副本仍有可能自动触发外部恢复的活动状态：${JSON.stringify(Object.fromEntries(unsafe))}`);
   }
 
   process.stdout.write(
@@ -103,7 +103,7 @@ interface ParsedArguments {
 function parseArguments(values: string[]): ParsedArguments {
   const parsed = parseArgs({ args: values, strict: true, options: { db: { type: 'string' }, 'expected-root': { type: 'string' }, 'formal-source': { type: 'string' }, 'validation-manifest': { type: 'string' } } }).values;
   if (!parsed.db || !parsed['expected-root']) {
-    fail('ZEUS_TEST_STARTUP_INVALID_ARGUMENT', '用法：--db <Test zeus.db> --expected-root <独立 ZEUS_USER_DATA_DIR> [--formal-source <正式 zeus.db>] [--validation-manifest <manifest>]');
+    fail('ASTRA_TEST_STARTUP_INVALID_ARGUMENT', '用法：--db <Test astra.db> --expected-root <独立 ASTRA_USER_DATA_DIR> [--formal-source <正式 astra.db>] [--validation-manifest <manifest>]');
   }
   return { databasePath: parsed.db, expectedRoot: parsed['expected-root'], formalSourcePath: parsed['formal-source'] ?? null, validationManifestPath: parsed['validation-manifest'] ?? null };
 }
@@ -111,14 +111,14 @@ function parseArguments(values: string[]): ParsedArguments {
 async function requireRealDirectory(value: string, label: string): Promise<string> {
   const requested = requireAbsolute(value, label);
   const stats = await lstat(requested);
-  if (!stats.isDirectory() || stats.isSymbolicLink()) fail('ZEUS_TEST_STARTUP_PATH_INVALID', `${label}必须是已存在的真实目录，不能是软链接。`);
+  if (!stats.isDirectory() || stats.isSymbolicLink()) fail('ASTRA_TEST_STARTUP_PATH_INVALID', `${label}必须是已存在的真实目录，不能是软链接。`);
   return realpath(requested);
 }
 
 async function requireRegularFile(value: string, label: string): Promise<string> {
   const requested = requireAbsolute(value, label);
   const stats = await lstat(requested);
-  if (!stats.isFile() || stats.isSymbolicLink()) fail('ZEUS_TEST_STARTUP_PATH_INVALID', `${label}必须是普通文件，不能是软链接。`);
+  if (!stats.isFile() || stats.isSymbolicLink()) fail('ASTRA_TEST_STARTUP_PATH_INVALID', `${label}必须是普通文件，不能是软链接。`);
   return realpath(requested);
 }
 
@@ -126,13 +126,13 @@ async function requireContainedRegularFile(value: string, root: string, label: s
   const file = await requireRegularFile(value, label);
   const nested = relative(root, file);
   if (!nested || nested === '..' || nested.startsWith(`..${sep}`) || isAbsolute(nested)) {
-    fail('ZEUS_TEST_STARTUP_PATH_OUTSIDE_ROOT', `${label}不在指定 Test 数据根内。`);
+    fail('ASTRA_TEST_STARTUP_PATH_OUTSIDE_ROOT', `${label}不在指定 Test 数据根内。`);
   }
   return file;
 }
 
 function requireAbsolute(value: string, label: string): string {
-  if (!isAbsolute(value)) fail('ZEUS_TEST_STARTUP_PATH_INVALID', `${label}必须使用绝对路径。`);
+  if (!isAbsolute(value)) fail('ASTRA_TEST_STARTUP_PATH_INVALID', `${label}必须使用绝对路径。`);
   return resolve(value);
 }
 
@@ -147,7 +147,7 @@ function tableExists(database: DatabaseSync, table: string): boolean {
 
 function count(database: DatabaseSync, sql: string): number {
   const value = Number((database.prepare(sql).get() as { count?: unknown } | undefined)?.count);
-  if (!Number.isSafeInteger(value) || value < 0) fail('ZEUS_TEST_STARTUP_COUNT_INVALID', '启动风险查询没有返回有效计数。');
+  if (!Number.isSafeInteger(value) || value < 0) fail('ASTRA_TEST_STARTUP_COUNT_INVALID', '启动风险查询没有返回有效计数。');
   return value;
 }
 

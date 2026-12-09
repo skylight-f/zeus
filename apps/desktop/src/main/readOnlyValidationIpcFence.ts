@@ -1,33 +1,33 @@
 import type { IpcMain, IpcMainEvent, IpcMainInvokeEvent } from 'electron';
-import type { ReadOnlyValidationDescriptor } from '@zeus/shared';
+import type { ReadOnlyValidationDescriptor } from '@astra/shared';
 
 const allowedChannels = new Set([
-  'zeus:get-local-server-config',
-  'zeus:execution-host-maintenance:get-status',
-  'zeus:conversation-store-migration:get-status',
-  'zeus:browser:get-snapshot',
-  'zeus:browser:get-settings',
-  'zeus:computer:get-settings',
+  'astra:get-local-server-config',
+  'astra:execution-host-maintenance:get-status',
+  'astra:conversation-store-migration:get-status',
+  'astra:browser:get-snapshot',
+  'astra:browser:get-settings',
+  'astra:computer:get-settings',
   // 只读预览查询不会创建采集或恢复控制。
-  'zeus:computer:get-preview',
-  'zeus:task-git-delivery:get-current-context',
-  'zeus:automatic-update-indicator:get',
-  'zeus:requesting-window-foreground',
-  'zeus:activate-requesting-window',
-  'zeus:renderer-bootstrap-failed',
-  'zeus:renderer-bootstrap-ready',
-  'zeus:renderer-runtime-failed',
-  'zeus:renderer-runtime-log',
-  'zeus:startup-failure:restart',
-  'zeus:startup-failure:exit',
-  'zeus:task-table-layout-dirty-changed',
-  'zeus:unsaved-change-state',
-  'zeus:sensitive-request-draft-changed',
-  'zeus:session-context-activity-changed',
-  'zeus:app-close-layer-activity-changed',
-  'zeus:window-drag-start',
-  'zeus:window-drag-move',
-  'zeus:window-drag-end',
+  'astra:computer:get-preview',
+  'astra:task-git-delivery:get-current-context',
+  'astra:automatic-update-indicator:get',
+  'astra:requesting-window-foreground',
+  'astra:activate-requesting-window',
+  'astra:renderer-bootstrap-failed',
+  'astra:renderer-bootstrap-ready',
+  'astra:renderer-runtime-failed',
+  'astra:renderer-runtime-log',
+  'astra:startup-failure:restart',
+  'astra:startup-failure:exit',
+  'astra:task-table-layout-dirty-changed',
+  'astra:unsaved-change-state',
+  'astra:sensitive-request-draft-changed',
+  'astra:session-context-activity-changed',
+  'astra:app-close-layer-activity-changed',
+  'astra:window-drag-start',
+  'astra:window-drag-move',
+  'astra:window-drag-end',
 ]);
 
 const installedTargets = new WeakSet<object>();
@@ -73,7 +73,7 @@ export function installReadOnlyValidationIpcFence(ipcMain: IpcMain, descriptor: 
 function assertAllowed(channel: string, descriptor: ReadOnlyValidationDescriptor): void {
   if (allowedChannels.has(channel)) return;
   throw Object.assign(new Error(`只读验证模式已阻止 Main IPC：${channel}`), {
-    code: 'ZEUS_READ_ONLY_VALIDATION_CAPABILITY_BLOCKED',
+    code: 'ASTRA_READ_ONLY_VALIDATION_CAPABILITY_BLOCKED',
     statusCode: 503,
     runId: descriptor.runId,
     manifestHash: descriptor.manifestHash,

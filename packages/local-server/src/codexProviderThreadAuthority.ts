@@ -1,5 +1,5 @@
-import type { CodexAppServerManager, CodexDynamicToolSpec, CodexThreadRuntimeStatus, CodexThreadSnapshot } from '@zeus/ai-runtime';
-import type { ConversationSubmissionRepository, ZeusConversationWithMessagesRecord } from '@zeus/storage';
+import type { CodexAppServerManager, CodexDynamicToolSpec, CodexThreadRuntimeStatus, CodexThreadSnapshot } from '@astra/ai-runtime';
+import type { ConversationSubmissionRepository, AstraConversationWithMessagesRecord } from '@astra/storage';
 import type { ConversationDispatchContext } from './codexNativeConversationContracts.js';
 import type { NativeConversationRunState } from './codexNativeConversationContracts.js';
 import { coordinatorError, isRecord, requireString, serializeError, snapshotConfirmsIdleProviderThread } from './codexNativeConversationPolicy.js';
@@ -25,15 +25,15 @@ interface CodexProviderThreadAuthorityOptions {
   /** 当前宿主的实际派发占用；持久状态本身不能证明发送流程仍在运行。 */
   isPreparingDispatch(conversationId: string): boolean;
   needsInitialProviderHistory?(conversationId: string): boolean;
-  getConversation(conversationId: string): ZeusConversationWithMessagesRecord | undefined;
-  requireConversation(conversationId: string): ZeusConversationWithMessagesRecord;
+  getConversation(conversationId: string): AstraConversationWithMessagesRecord | undefined;
+  requireConversation(conversationId: string): AstraConversationWithMessagesRecord;
   prepareContext(conversationId: string): Promise<ConversationDispatchContext>;
-  inferRunState(conversation: ZeusConversationWithMessagesRecord): NativeConversationRunState;
+  inferRunState(conversation: AstraConversationWithMessagesRecord): NativeConversationRunState;
   /** 恢复前复验冻结的上下文容量，不改变任何路由。 */
   assertDispatchContextCapacity(context: ConversationDispatchContext): void;
-  enqueueProviderTurnReconciliation(conversation: ZeusConversationWithMessagesRecord, input?: { priority?: 'control' }): Promise<void>;
+  enqueueProviderTurnReconciliation(conversation: AstraConversationWithMessagesRecord, input?: { priority?: 'control' }): Promise<void>;
   projectedProviderThreadSnapshot(conversationId: string, metadata: CodexThreadSnapshot): CodexThreadSnapshot;
-  reconcileConversationSnapshot(conversation: ZeusConversationWithMessagesRecord, snapshot: CodexThreadSnapshot, generationId: string, input?: { preserveUnsentQueue?: boolean }): void;
+  reconcileConversationSnapshot(conversation: AstraConversationWithMessagesRecord, snapshot: CodexThreadSnapshot, generationId: string, input?: { preserveUnsentQueue?: boolean }): void;
   readyGenerationId(): string | null;
   persistThreadProviderSettings(conversationId: string, thread: CodexThreadSnapshot): void;
   persist(): Promise<void>;
@@ -46,7 +46,7 @@ export interface CodexProviderThreadAuthorityApplication {
   /** 当前会话是否正在读取并恢复模型端状态。 */
   isRecovering(conversationId: string): boolean;
   /** 共用身份校验；只读检查不恢复订阅或改变观察器。 */
-  inspect(conversation: ZeusConversationWithMessagesRecord, context: ConversationDispatchContext | null, input?: { observeActive?: boolean; readOnly?: boolean }): Promise<ProviderThreadAuthority>;
+  inspect(conversation: AstraConversationWithMessagesRecord, context: ConversationDispatchContext | null, input?: { observeActive?: boolean; readOnly?: boolean }): Promise<ProviderThreadAuthority>;
   observe(conversationId: string, providerThreadId: string): void;
   queueChanged(conversationId: string): void;
   stopObserver(conversationId: string): void;
@@ -70,7 +70,7 @@ export function createCodexProviderThreadAuthorityApplication(options: CodexProv
 
   /** 所有恢复入口和异步续体共用关闭检查。 */
   function assertOpen(): void {
-    if (closing) throw coordinatorError('ZEUS_CODEX_COORDINATOR_CLOSED', '会话恢复已随执行宿主关闭而停止。');
+    if (closing) throw coordinatorError('ASTRA_CODEX_COORDINATOR_CLOSED', '会话恢复已随执行宿主关闭而停止。');
   }
 
   /** 只认当前线程所属实例的订阅，不把旧进程订阅带到新进程。 */
@@ -82,7 +82,7 @@ export function createCodexProviderThreadAuthorityApplication(options: CodexProv
   function assertCurrent(conversationId: string, providerThreadId: string, generationId: string | null): void {
     assertOpen();
     if (options.requireConversation(conversationId).providerThreadId !== providerThreadId || !generationId || generationId !== (options.manager.generationForThread(providerThreadId) ?? options.readyGenerationId())) {
-      throw coordinatorError('ZEUS_CODEX_GENERATION_CHANGED_DURING_RECOVERY', '会话或运行实例已变化，需要重新核对恢复状态。');
+      throw coordinatorError('ASTRA_CODEX_GENERATION_CHANGED_DURING_RECOVERY', '会话或运行实例已变化，需要重新核对恢复状态。');
     }
   }
 
@@ -97,7 +97,7 @@ export function createCodexProviderThreadAuthorityApplication(options: CodexProv
     return options.submissions.listByConversation(conversationId).some((submission) => submission.status === 'queued' && !submission.providerTurnId);
   }
 
-  function requiresProviderTurnProjection(conversation: ZeusConversationWithMessagesRecord, providerStatus: CodexThreadRuntimeStatus): boolean {
+  function requiresProviderTurnProjection(conversation: AstraConversationWithMessagesRecord, providerStatus: CodexThreadRuntimeStatus): boolean {
     if (providerStatus.type === 'active' || providerStatus.type === 'systemError') return true;
     // 派发会推进轮次水位，必须先读取已绑定但尚未同步的官方历史。
     if (options.needsInitialProviderHistory?.(conversation.id)) return true;
@@ -105,7 +105,7 @@ export function createCodexProviderThreadAuthorityApplication(options: CodexProv
     if (options.submissions.listByConversation(conversation.id).some((submission) => submission.submissionOutcome === 'outcome_unknown')) return true;
     const state = options.runStates.get(conversation.id) ?? options.inferRunState(conversation);
     if (state.type === 'active' || state.type === 'waiting') return true;
-    // queued -> dispatching 只是 Zeus 已取得本地派发租约，并不代表 Provider 已接受轮次。
+    // queued -> dispatching 只是 Astra 已取得本地派发租约，并不代表 Provider 已接受轮次。
     // 把这个写前状态当作 Provider 活动轮次会让每次“继续”重新读取完整历史，
     // 恰好把 thread/turns/list 放回 turn/start 的同步前置路径。
     if (state.type === 'dispatching') {
@@ -169,7 +169,7 @@ export function createCodexProviderThreadAuthorityApplication(options: CodexProv
 
   function isTerminalAuthorityError(error: unknown): boolean {
     const code = isRecord(error) && typeof error.code === 'string' ? error.code : null;
-    return code === 'ZEUS_NATIVE_PROVIDER_SYSTEM_ERROR' || code === 'ZEUS_NATIVE_PROVIDER_STATE_UNCONFIRMED' || code === 'ZEUS_CODEX_INVALID_RESPONSE' || code === 'ZEUS_CODEX_RPC_PROTOCOL_ERROR';
+    return code === 'ASTRA_NATIVE_PROVIDER_SYSTEM_ERROR' || code === 'ASTRA_NATIVE_PROVIDER_STATE_UNCONFIRMED' || code === 'ASTRA_CODEX_INVALID_RESPONSE' || code === 'ASTRA_CODEX_RPC_PROTOCOL_ERROR';
   }
 
   async function pollActiveTurn(observer: ProviderActiveObserver): Promise<void> {
@@ -217,7 +217,7 @@ export function createCodexProviderThreadAuthorityApplication(options: CodexProv
     }
   }
 
-  async function readAndProject(conversation: ZeusConversationWithMessagesRecord): Promise<ProviderThreadAuthority> {
+  async function readAndProject(conversation: AstraConversationWithMessagesRecord): Promise<ProviderThreadAuthority> {
     assertOpen();
     const providerThreadId = requireString(conversation.providerThreadId, 'provider thread id');
     await options.manager.ensureOfficialThreadReady?.(providerThreadId);
@@ -227,11 +227,11 @@ export function createCodexProviderThreadAuthorityApplication(options: CodexProv
     const metadata = await options.manager.readThread({ threadId: providerThreadId, priority: 'control' });
     assertCurrent(conversation.id, providerThreadId, generationId);
     if (metadata.id !== providerThreadId) {
-      throw coordinatorError('ZEUS_CODEX_THREAD_IDENTITY_MISMATCH', 'Codex returned a different thread while reading authoritative state.');
+      throw coordinatorError('ASTRA_CODEX_THREAD_IDENTITY_MISMATCH', 'Codex returned a different thread while reading authoritative state.');
     }
     const providerStatus = metadata.status;
     if (!providerStatus) {
-      throw coordinatorError('ZEUS_NATIVE_PROVIDER_STATE_UNCONFIRMED', 'Provider thread omitted its authoritative runtime status.');
+      throw coordinatorError('ASTRA_NATIVE_PROVIDER_STATE_UNCONFIRMED', 'Provider thread omitted its authoritative runtime status.');
     }
     // 空闲 Provider + 本地安全边界已经足以允许下一轮派发。完整轮次历史属于投影面，
     // 不能继续作为每次“继续”的同步前置；只有任一侧仍有未终结轮次时才必须追平。
@@ -248,24 +248,24 @@ export function createCodexProviderThreadAuthorityApplication(options: CodexProv
     }
     // 额度或单轮错误不永久封住线程；先核对真实轮次，未知或仍在执行时继续阻止派发。
     if (providerStatus.type === 'systemError' && !snapshotConfirmsIdleProviderThread(snapshot)) {
-      throw coordinatorError('ZEUS_NATIVE_PROVIDER_SYSTEM_ERROR', '模型线程仍有错误，尚未确认上一轮已经结束。');
+      throw coordinatorError('ASTRA_NATIVE_PROVIDER_SYSTEM_ERROR', '模型线程仍有错误，尚未确认上一轮已经结束。');
     }
-    if (!generationId) throw coordinatorError('ZEUS_NATIVE_PROVIDER_STATE_UNCONFIRMED', 'Provider thread has no authoritative runtime generation.');
+    if (!generationId) throw coordinatorError('ASTRA_NATIVE_PROVIDER_STATE_UNCONFIRMED', 'Provider thread has no authoritative runtime generation.');
     options.reconcileConversationSnapshot(current, snapshot, generationId, { preserveUnsentQueue: true });
     const state = options.runStates.get(conversation.id) ?? options.inferRunState(options.requireConversation(conversation.id));
     if (state.type === 'active' || state.type === 'waiting') {
       return { type: 'active', turnId: state.turnId, status: providerStatus.type === 'active' ? providerStatus : { type: 'active', activeFlags: [] } };
     }
     if (providerStatus.type === 'active') {
-      throw coordinatorError('ZEUS_NATIVE_PROVIDER_STATE_UNCONFIRMED', 'Provider reports an active thread but no exact active turn can be projected.');
+      throw coordinatorError('ASTRA_NATIVE_PROVIDER_STATE_UNCONFIRMED', 'Provider reports an active thread but no exact active turn can be projected.');
     }
     if (state.type !== 'idle') {
-      throw coordinatorError('ZEUS_NATIVE_PROVIDER_STATE_UNCONFIRMED', 'Provider thread state cannot confirm a safe idle dispatch boundary.');
+      throw coordinatorError('ASTRA_NATIVE_PROVIDER_STATE_UNCONFIRMED', 'Provider thread state cannot confirm a safe idle dispatch boundary.');
     }
     return { type: 'idle', status: providerStatus };
   }
 
-  async function inspectUnserialized(conversation: ZeusConversationWithMessagesRecord, context: ConversationDispatchContext): Promise<ProviderThreadAuthority> {
+  async function inspectUnserialized(conversation: AstraConversationWithMessagesRecord, context: ConversationDispatchContext): Promise<ProviderThreadAuthority> {
     const providerThreadId = requireString(conversation.providerThreadId, 'provider thread id');
     const first = await readAndProject(conversation);
     if (first.type === 'active' && hasCurrentSubscription(providerThreadId)) return first;
@@ -297,21 +297,21 @@ export function createCodexProviderThreadAuthorityApplication(options: CodexProv
     }
     assertCurrent(conversation.id, providerThreadId, generationId);
     if (resumed.id !== providerThreadId) {
-      throw coordinatorError('ZEUS_CODEX_THREAD_IDENTITY_MISMATCH', 'Codex returned a different thread while resuming authoritative state.');
+      throw coordinatorError('ASTRA_CODEX_THREAD_IDENTITY_MISMATCH', 'Codex returned a different thread while resuming authoritative state.');
     }
     markSubscribed(providerThreadId);
     options.persistThreadProviderSettings(conversation.id, resumed);
     const afterResume = await readAndProject(options.requireConversation(conversation.id));
     if (afterResume.type === 'active') return afterResume;
     if (afterResume.status.type === 'notLoaded') {
-      throw coordinatorError('ZEUS_NATIVE_PROVIDER_STATE_UNCONFIRMED', 'Provider thread remained notLoaded after resume.');
+      throw coordinatorError('ASTRA_NATIVE_PROVIDER_STATE_UNCONFIRMED', 'Provider thread remained notLoaded after resume.');
     }
     return afterResume;
   }
 
   /** 串行核对线程状态，并按调用意图决定是否恢复实时观察。 */
-  function inspect(conversation: ZeusConversationWithMessagesRecord, context: ConversationDispatchContext | null, input: { observeActive?: boolean; readOnly?: boolean } = {}): Promise<ProviderThreadAuthority> {
-    if (closing) return Promise.reject(coordinatorError('ZEUS_CODEX_COORDINATOR_CLOSED', '会话恢复已随执行宿主关闭而停止。'));
+  function inspect(conversation: AstraConversationWithMessagesRecord, context: ConversationDispatchContext | null, input: { observeActive?: boolean; readOnly?: boolean } = {}): Promise<ProviderThreadAuthority> {
+    if (closing) return Promise.reject(coordinatorError('ASTRA_CODEX_COORDINATOR_CLOSED', '会话恢复已随执行宿主关闭而停止。'));
     const previous = authorityChains.get(conversation.id);
     const waitForPrevious = previous
       ? previous.then(
@@ -323,7 +323,7 @@ export function createCodexProviderThreadAuthorityApplication(options: CodexProv
     const authority = waitForPrevious.then(() => {
       // 只读核对仅需已有线程身份，不能要求准备下一次发送的上下文。
       if (input.readOnly) return readAndProject(options.requireConversation(conversation.id));
-      if (!context) throw coordinatorError('ZEUS_NATIVE_CONTEXT_UNAVAILABLE', 'Native conversation dispatch context is unavailable.');
+      if (!context) throw coordinatorError('ASTRA_NATIVE_CONTEXT_UNAVAILABLE', 'Native conversation dispatch context is unavailable.');
       return inspectUnserialized(options.requireConversation(conversation.id), context);
     });
     authorityChains.set(conversation.id, authority);

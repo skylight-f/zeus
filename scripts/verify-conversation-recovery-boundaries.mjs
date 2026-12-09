@@ -89,7 +89,7 @@ async function checkProviderIsolation() {
 /** 启动失败只执行临时替身，确认省略选项后仍使用 daemon 传输。 */
 async function checkTransportIdentity() {
   /** 独立临时目录隔离所有启动参数和文件。 */
-  const directory = await mkdtemp(join(tmpdir(), 'zeus-recovery-boundary-'));
+  const directory = await mkdtemp(join(tmpdir(), 'astra-recovery-boundary-'));
   /** 临时程序只记录参数并失败，不启动真实 Provider。 */
   const command = join(directory, 'codex');
   /** 参数记录用于识别是否错误切到 stdio。 */

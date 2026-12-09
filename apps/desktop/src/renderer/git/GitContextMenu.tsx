@@ -29,7 +29,7 @@ export function GitContextMenu(props: { x: number; y: number; title: string; ite
       onClose={props.onClose}
       ref={ref}
       submenuAnchor={props.submenuAnchor}
-      className="zeus-context-menu project-git-context-menu"
+      className="astra-context-menu project-git-context-menu"
       role="menu"
       aria-label={props.title}
       style={{ left: props.x, top: props.y }}
@@ -79,7 +79,7 @@ export function GitContextMenu(props: { x: number; y: number; title: string; ite
         <GitContextMenu x={0} y={0} title={submenu.item.label} items={submenu.item.children} submenuAnchor={submenu.anchor} onClose={() => setSubmenu(undefined)} onAction={props.onAction ?? props.onClose} onError={props.onError} />
       ) : null}
     </MenuSurface>,
-    props.anchor?.closest('[data-zeus-primitive=modal]') ?? document.querySelector('.macos-ai-app') ?? document.body,
+    props.anchor?.closest('[data-astra-primitive=modal]') ?? document.querySelector('.macos-ai-app') ?? document.body,
   );
 }
 

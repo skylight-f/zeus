@@ -1,4 +1,4 @@
-import { formatZeusDateTime } from '@zeus/shared';
+import { formatAstraDateTime } from '@astra/shared';
 import { useEffect, useMemo, useState, useSyncExternalStore, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { CheckIcon as Check } from '@phosphor-icons/react/dist/csr/Check';
@@ -49,7 +49,7 @@ class AuthorMarker extends GutterMarker {
     /** 侧栏文字保持单行，避免长作者名改变代码行高。 */
     const element = document.createElement('span');
     element.textContent = formatBlameAuthor(this.blame);
-    element.dataset.iconTooltip = [element.textContent, formatZeusDateTime(this.blame.authorTime * 1000, this.zh ? 'zh-CN' : 'en-US'), this.blame.shortHash, this.blame.subject].filter(Boolean).join('\n');
+    element.dataset.iconTooltip = [element.textContent, formatAstraDateTime(this.blame.authorTime * 1000, this.zh ? 'zh-CN' : 'en-US'), this.blame.shortHash, this.blame.subject].filter(Boolean).join('\n');
     return element;
   }
 }
@@ -103,7 +103,7 @@ export function useCodeReadingOptions(hostRef: RefObject<HTMLElement | null>, li
   const menu = point
     ? createPortal(
         <MenuSurface
-          className="zeus-context-menu project-git-context-menu"
+          className="astra-context-menu project-git-context-menu"
           style={{ left: point.x, top: point.y }}
           aria-label={zh ? '代码阅读选项' : 'Code reading options'}
           onClose={() => setPoint(null)}

@@ -1,5 +1,5 @@
 import { Annotation, Command, END, MemorySaver, Send, START, StateGraph, interrupt } from '@langchain/langgraph';
-import type { DigitalTeamNodeAttemptRecord, DigitalTeamWorkflowDefinition } from '@zeus/shared';
+import type { DigitalTeamNodeAttemptRecord, DigitalTeamWorkflowDefinition } from '@astra/shared';
 
 /** 图推进只交换节点身份，业务输入和输出由准确尝试账本保存。 */
 const workflowGraphState = Annotation.Root({
@@ -9,7 +9,7 @@ const workflowGraphState = Annotation.Root({
   completed: Annotation<number>({ reducer: (previous, next) => previous + next, default: () => 0 }),
 });
 
-/** Zeus 提供状态、受控调用和持久化；LangGraph 唯一负责新流程的推进。 */
+/** Astra 提供状态、受控调用和持久化；LangGraph 唯一负责新流程的推进。 */
 export interface WorkflowGraphHost {
   /** 当前冻结图。 */
   definition: DigitalTeamWorkflowDefinition;

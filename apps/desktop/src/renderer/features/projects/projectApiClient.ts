@@ -13,7 +13,7 @@ import type {
 import { jsonRequest, type LocalApiTransport } from '../../transport/localApiTransport.js';
 import { buildSettingsCommandRequest, settingsClientCommandTypes } from '../settings/settingsCommandClient.js';
 import { buildWorkManagementCommandRequest, workManagementClientCommandTypes } from '../work-management/workManagementCommandClient.js';
-import type { ProjectRepositoryDiscovery } from '@zeus/shared';
+import type { ProjectRepositoryDiscovery } from '@astra/shared';
 
 export interface ProjectApiClient {
   loadProjectOverview: (projectId: string) => Promise<ProjectOverview>;

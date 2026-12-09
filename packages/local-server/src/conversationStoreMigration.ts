@@ -2,8 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { accessSync, chmodSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { conversationSchemaGeneration, createZeusDatabase } from '@zeus/storage';
-import type { ZeusDataLayout } from './zeusDataLayout.js';
+import { conversationSchemaGeneration, createAstraDatabase } from '@astra/storage';
+import type { AstraDataLayout } from './astraDataLayout.js';
 
 export type ConversationStoreMigrationPhase = 'not_required' | 'preflight' | 'candidate_build' | 'candidate_validation' | 'promotion' | 'promoted_but_validation_failed' | 'completed' | 'failed';
 
@@ -27,12 +27,12 @@ export interface ConversationStoreMigrationOptions {
  * 统一会话库的一次性候选构建与同卷提升。
  * 调用方必须先完成旧宿主身份核对和退出；本函数不会猜测或终止进程。
  */
-export async function prepareUnifiedConversationStoreMigration(layout: ZeusDataLayout, options: ConversationStoreMigrationOptions = {}): Promise<ConversationStoreMigrationStatus> {
+export async function prepareUnifiedConversationStoreMigration(layout: AstraDataLayout, options: ConversationStoreMigrationOptions = {}): Promise<ConversationStoreMigrationStatus> {
   const statusPath = join(layout.databaseBackups, 'conversation-store-migration-status.json');
   const diagnosticPath = join(layout.databaseBackups, 'conversation-store-migration-diagnostic.json');
   const migrationId = `conversation-store-${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID()}`;
-  const candidatePath = join(dirname(layout.database), `.zeus-conversation-store-${migrationId}.candidate`);
-  const safeRollbackPath = join(layout.databaseBackups, `zeus.safe-rollback.${migrationId}.db`);
+  const candidatePath = join(dirname(layout.database), `.astra-conversation-store-${migrationId}.candidate`);
+  const safeRollbackPath = join(layout.databaseBackups, `astra.safe-rollback.${migrationId}.db`);
   let status: ConversationStoreMigrationStatus = {
     phase: 'preflight',
     migrationId,
@@ -66,7 +66,7 @@ export async function prepareUnifiedConversationStoreMigration(layout: ZeusDataL
     const sourceBytes = statSync(layout.database).size + fileSize(`${layout.database}-wal`) + fileSize(`${layout.database}-shm`);
     const availableBytes = statfsSync(dirname(layout.database)).bavail * statfsSync(dirname(layout.database)).bsize;
     const requiredBytes = Math.max(64 * 1024 * 1024, sourceBytes * 3);
-    if (availableBytes < requiredBytes) throw migrationError('ZEUS_CONVERSATION_MIGRATION_SPACE_INSUFFICIENT', `统一会话迁移至少需要 ${requiredBytes} 字节可用空间，当前只有 ${availableBytes} 字节。`);
+    if (availableBytes < requiredBytes) throw migrationError('ASTRA_CONVERSATION_MIGRATION_SPACE_INSUFFICIENT', `统一会话迁移至少需要 ${requiredBytes} 字节可用空间，当前只有 ${availableBytes} 字节。`);
     checkpointAndValidate(layout.database);
 
     const recoveryManifest = normalizeSafeRollbackCopy(layout.database, safeRollbackPath);
@@ -74,7 +74,7 @@ export async function prepareUnifiedConversationStoreMigration(layout: ZeusDataL
     persistStatus({ phase: 'candidate_build' });
     copyFileSync(layout.database, candidatePath);
     chmodSync(candidatePath, 0o600);
-    const candidateDb = await createZeusDatabase(candidatePath);
+    const candidateDb = await createAstraDatabase(candidatePath);
     await candidateDb.save();
     candidateDb.discardAndClose();
     const extractedToolResults = extractLegacyToolResults(candidatePath, layout.conversationToolResults);
@@ -116,7 +116,7 @@ export async function prepareUnifiedConversationStoreMigration(layout: ZeusDataL
     databasePromoted = true;
     chmodSync(layout.database, 0o600);
     checkpointAndValidate(layout.database);
-    if (readSchemaGeneration(layout.database) !== conversationSchemaGeneration) throw migrationError('ZEUS_CONVERSATION_MIGRATION_PROMOTION_INVALID', '提升后的数据库结构代次校验失败。');
+    if (readSchemaGeneration(layout.database) !== conversationSchemaGeneration) throw migrationError('ASTRA_CONVERSATION_MIGRATION_PROMOTION_INVALID', '提升后的数据库结构代次校验失败。');
     persistStatus({ phase: 'completed', candidatePath: null });
     return status;
   } catch (error) {
@@ -130,14 +130,14 @@ export async function prepareUnifiedConversationStoreMigration(layout: ZeusDataL
     } catch {
       // Main 仍会通过统一迁移错误码进入维护界面。
     }
-    if (serialized.code?.startsWith('ZEUS_CONVERSATION_MIGRATION_')) throw error;
-    const wrapped = migrationError('ZEUS_CONVERSATION_MIGRATION_FAILED', serialized.message);
+    if (serialized.code?.startsWith('ASTRA_CONVERSATION_MIGRATION_')) throw error;
+    const wrapped = migrationError('ASTRA_CONVERSATION_MIGRATION_FAILED', serialized.message);
     (wrapped as Error & { cause?: unknown }).cause = error;
     throw wrapped;
   }
 }
 
-export function readUnifiedConversationStoreMigrationStatus(layout: ZeusDataLayout): ConversationStoreMigrationStatus | null {
+export function readUnifiedConversationStoreMigrationStatus(layout: AstraDataLayout): ConversationStoreMigrationStatus | null {
   const path = join(layout.databaseBackups, 'conversation-store-migration-status.json');
   if (!existsSync(path)) return null;
   try {
@@ -152,9 +152,9 @@ function checkpointAndValidate(path: string): void {
   try {
     db.exec('PRAGMA busy_timeout = 5000');
     const checkpoint = db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get() as Record<string, unknown> | undefined;
-    if (Number(checkpoint?.busy ?? 0) !== 0) throw migrationError('ZEUS_CONVERSATION_MIGRATION_DATABASE_BUSY', 'SQLite WAL 仍被其他写入者占用。');
+    if (Number(checkpoint?.busy ?? 0) !== 0) throw migrationError('ASTRA_CONVERSATION_MIGRATION_DATABASE_BUSY', 'SQLite WAL 仍被其他写入者占用。');
     const quickCheck = db.prepare('PRAGMA quick_check').get() as Record<string, unknown> | undefined;
-    if (String(quickCheck?.quick_check ?? '').toLowerCase() !== 'ok') throw migrationError('ZEUS_CONVERSATION_MIGRATION_INTEGRITY_FAILED', 'SQLite quick_check 未通过。');
+    if (String(quickCheck?.quick_check ?? '').toLowerCase() !== 'ok') throw migrationError('ASTRA_CONVERSATION_MIGRATION_INTEGRITY_FAILED', 'SQLite quick_check 未通过。');
   } finally {
     db.close();
   }
@@ -332,7 +332,7 @@ function validateCandidate(sourcePath: string, candidatePath: string): Record<st
     );
     const generation = readSchemaGeneration(candidatePath);
     if (sourceConversations !== candidateConversations || sourceSubmissions !== candidateSubmissions || duplicateCurrent !== 0 || duplicateProvisional !== 0 || generation !== conversationSchemaGeneration) {
-      throw migrationError('ZEUS_CONVERSATION_MIGRATION_CANDIDATE_MISMATCH', '统一会话候选库的数量或唯一性校验失败。');
+      throw migrationError('ASTRA_CONVERSATION_MIGRATION_CANDIDATE_MISMATCH', '统一会话候选库的数量或唯一性校验失败。');
     }
     return {
       sourceConversations,

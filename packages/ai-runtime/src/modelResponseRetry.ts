@@ -1,4 +1,4 @@
-/** Zeus 统一管理模型响应恢复预算，首次请求之后最多再试五次。 */
+/** Astra 统一管理模型响应恢复预算，首次请求之后最多再试五次。 */
 export const modelResponseRetryPolicy = {
   /** 首次请求之外允许的自动恢复次数。 */
   maxRetries: 5,

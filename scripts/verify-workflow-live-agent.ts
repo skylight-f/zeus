@@ -11,7 +11,7 @@ const activation = await client.activateCodexConfig({ syncSubscriptionModels: tr
 /** 仅输出不包含账户身份和认证内容的激活元数据。 */
 console.log(JSON.stringify({ activated: true, keys: Object.keys(activation) }));
 /** 调试阶段也只保留连接元数据，认证信息始终留在私有临时目录。 */
-await writeFile('/tmp/zeus-1035-codex-activation.json', JSON.stringify(activation), { mode: 0o600 });
+await writeFile('/tmp/astra-1035-codex-activation.json', JSON.stringify(activation), { mode: 0o600 });
 
 /** 本次只验证账户连接，不披露账号标识。 */
 const account = await client.loadCodexAccount();
@@ -23,9 +23,9 @@ if (!model) throw new Error('当前连接没有可用模型。');
 /** 明确返工参数只恢复已记录的失败运行，保留首轮和所有原始身份。 */
 let runId: string;
 if (process.argv.includes('--observe-existing')) {
-  runId = JSON.parse(await readFile('/tmp/zeus-1035-live-agent-run.json', 'utf8')).runId;
+  runId = JSON.parse(await readFile('/tmp/astra-1035-live-agent-run.json', 'utf8')).runId;
 } else if (process.argv.includes('--resume-with-rework')) {
-  const previous = JSON.parse(await readFile('/tmp/zeus-1035-live-agent-run.json', 'utf8'));
+  const previous = JSON.parse(await readFile('/tmp/astra-1035-live-agent-run.json', 'utf8'));
   const projection = await client.loadDigitalTeamRun(previous.runId);
   if (projection.run.status !== 'failed') throw new Error('只有已确认失败的运行允许本脚本发起返工。');
   await client.requestDigitalTeamRework(previous.runId, 'agent', {
@@ -45,7 +45,7 @@ if (process.argv.includes('--observe-existing')) {
     permissionMode: 'read-only',
     memoryEnabled: false,
     skillIds: [],
-    prompt: '仅完成本节点的结构化交接，不读写文件、不运行命令、不访问外部系统。除 zeus_work.inspect 和 zeus_work.submit_team_result 外不调用工具。先给出一句可阅读说明，再提交本次真实结果；提交后给出简短完成说明。',
+    prompt: '仅完成本节点的结构化交接，不读写文件、不运行命令、不访问外部系统。除 astra_work.inspect 和 astra_work.submit_team_result 外不调用工具。先给出一句可阅读说明，再提交本次真实结果；提交后给出简短完成说明。',
   });
   /** Agent 输出经实际 Route、分支跳过和 Join 进入最终结果。 */
   const nodes: DigitalTeamNode[] = [
@@ -109,7 +109,7 @@ if (process.argv.includes('--observe-existing')) {
     permissionMode: 'read-only',
     taskFacts: { title: 'ZEUS-1035 真实 Agent 与节点联调' },
   });
-  await writeFile('/tmp/zeus-1035-live-agent-run.json', JSON.stringify({ runId: created.run.id, templateId: template.id, model: model.model }), { mode: 0o600 });
+  await writeFile('/tmp/astra-1035-live-agent-run.json', JSON.stringify({ runId: created.run.id, templateId: template.id, model: model.model }), { mode: 0o600 });
   runId = created.run.id;
   console.log(JSON.stringify({ started: true, runId, model: model.model }));
 }

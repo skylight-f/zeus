@@ -1,6 +1,6 @@
-import { parseZentaoTaskSyncLink, type TaskPriority, type ZentaoRemoteItemDetail, type ZentaoRemoteItemSummary, type ZentaoRemoteKind, type ZentaoTaskSyncLink } from '@zeus/shared';
+import { parseZentaoTaskSyncLink, type TaskPriority, type ZentaoRemoteItemDetail, type ZentaoRemoteItemSummary, type ZentaoRemoteKind, type ZentaoTaskSyncLink } from '@astra/shared';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { ZentaoInstanceRecord } from '@zeus/shared';
+import type { ZentaoInstanceRecord } from '@astra/shared';
 import { isZentaoWriteUnknown } from './useZentaoInstances.js';
 import type { DashboardClient } from '../dashboardClient.js';
 import type { CreateTaskRequest, TaskRecord, UpdateTaskRequest } from '../apiClient.js';
@@ -35,7 +35,7 @@ export interface ZentaoPushModalProps {
   onClose: () => void;
 }
 
-/** 从禅道列表导入只修改 Zeus；最后一步仍需用户明确确认。 */
+/** 从禅道列表导入只修改 Astra；最后一步仍需用户明确确认。 */
 export function ZentaoImportModal(props: ZentaoImportModalProps) {
   const zh = props.language === 'zh-CN';
   const titleId = useId();
@@ -183,7 +183,7 @@ export function ZentaoImportModal(props: ZentaoImportModalProps) {
   if (!props.open) return null;
   return (
     <ModalPortal rootClassName="zentao-sync-modal-portal" dismissDisabled={busy} onDismiss={props.onClose} role="dialog">
-      <section className="zentao-sync-modal zeus-solid-form-surface" role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId}>
+      <section className="zentao-sync-modal astra-solid-form-surface" role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId}>
         <header className="zentao-sync-modal-header">
           <div>
             <strong id={titleId}>{zh ? '从禅道导入' : 'Import from ZenTao'}</strong>
@@ -570,7 +570,7 @@ export function ZentaoPushModal(props: ZentaoPushModalProps) {
   const ready = !loading && (!linked || remoteStatus !== null) && (linked?.kind === 'bug' ? Boolean(destination.projectId) : isZentaoDestinationComplete(destination)) && instances.some((item) => item.id === destination.instanceId);
   return (
     <ModalPortal rootClassName="zentao-sync-modal-portal" dismissDisabled={busy} onDismiss={props.onClose} role="dialog">
-      <section className="zentao-sync-modal zeus-solid-form-surface" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      <section className="zentao-sync-modal astra-solid-form-surface" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="zentao-sync-modal-header">
           <strong id={titleId}>{zh ? '同步到禅道' : 'Sync to ZenTao'}</strong>
           <Button onClick={props.onClose} disabled={busy} aria-label={zh ? '关闭' : 'Close'}>
@@ -642,8 +642,8 @@ function ConfirmImportView(props: { zh: boolean; items: ZentaoRemoteItemSummary[
       <h3>{props.zh ? '确认导入清单' : 'Review import'}</h3>
       <p>
         {props.zh
-          ? `以下 ${props.items.length} 条会写入 Zeus 项目“${props.projectName ?? '当前项目'}”；已关联对象会更新，本次不会修改禅道。`
-          : `${props.items.length} items will be written to Zeus project “${props.projectName ?? 'current project'}”; linked items will update, and ZenTao will not be changed.`}
+          ? `以下 ${props.items.length} 条会写入 Astra 项目“${props.projectName ?? '当前项目'}”；已关联对象会更新，本次不会修改禅道。`
+          : `${props.items.length} items will be written to Astra project “${props.projectName ?? 'current project'}”; linked items will update, and ZenTao will not be changed.`}
       </p>
       <div className="zentao-sync-selected-list">
         {props.items.map((item) => (

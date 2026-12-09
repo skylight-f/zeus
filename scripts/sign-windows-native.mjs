@@ -7,14 +7,14 @@ export default async function signWindowsNative(context) {
   /** 保留原生目录的链接边界检查，拒绝将外部目标作为包内组件。 */
   await assertWindowsNativeDirectory(join(context.appOutDir, 'resources/native'));
   /** 此文件在默认复制签名阶段明确排除，仅由本钩子写资源并签名一次。 */
-  const runtimePath = join(context.appOutDir, 'resources/native/ZeusWindowsRuntime.exe');
+  const runtimePath = join(context.appOutDir, 'resources/native/AstraWindowsRuntime.exe');
   /** builder 的可执行缓存未绑定 Rust 字节；独立临时目录防止重用主程序或旧服务缓存。 */
-  const signingDirectory = await mkdtemp(join(context.outDir, '.zeus-runtime-sign-'));
+  const signingDirectory = await mkdtemp(join(context.outDir, '.astra-runtime-sign-'));
   try {
     /** 临时名称不命中复制阶段的精确排除项，最终组件身份由资源字段确定。 */
     const candidate = join(signingDirectory, 'runtime.exe');
     await copyFile(runtimePath, candidate);
-    await context.packager.signAndEditResources(candidate, context.arch, signingDirectory, 'ZeusWindowsRuntime');
+    await context.packager.signAndEditResources(candidate, context.arch, signingDirectory, 'AstraWindowsRuntime');
     await rename(candidate, runtimePath);
   } finally {
     await rm(signingDirectory, { recursive: true, force: true });

@@ -4,18 +4,18 @@ import { chmod, lstat, mkdir, mkdtemp, open, readdir, realpath, rm, writeFile } 
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type { CodexAppServerManager } from '@zeus/ai-runtime';
-import { type BrowserAutomationPort, createZeusDataLayout, inspectReadOnlyValidationManifest, startZeusLocalServer, verifyReadOnlyValidationDescriptor } from '../packages/local-server/src/index.ts';
-import { ConversationGoalRepository, ConversationRepository, createZeusDatabase, ProjectRepository } from '../packages/storage/src/index.ts';
+import type { CodexAppServerManager } from '@astra/ai-runtime';
+import { type BrowserAutomationPort, createAstraDataLayout, inspectReadOnlyValidationManifest, startAstraLocalServer, verifyReadOnlyValidationDescriptor } from '../packages/local-server/src/index.ts';
+import { ConversationGoalRepository, ConversationRepository, createAstraDatabase, ProjectRepository } from '../packages/storage/src/index.ts';
 
 const repositoryRoot = resolve(import.meta.dirname, '..');
-const probeRoot = await realpath(await mkdtemp(join(tmpdir(), 'zeus-read-only-validation-fence-')));
+const probeRoot = await realpath(await mkdtemp(join(tmpdir(), 'astra-read-only-validation-fence-')));
 const sourceRoot = join(probeRoot, 'formal-source');
-const validationBase = join(probeRoot, 'isolated-zeus-test-instance');
+const validationBase = join(probeRoot, 'isolated-astra-test-instance');
 const validationRunId = randomUUID();
 const validationRoot = join(validationBase, 'read-only-validation', validationRunId);
-const sourceDatabasePath = join(sourceRoot, 'data', 'zeus.db');
-const validationDatabasePath = join(validationRoot, 'data', 'zeus.db');
+const sourceDatabasePath = join(sourceRoot, 'data', 'astra.db');
+const validationDatabasePath = join(validationRoot, 'data', 'astra.db');
 const manifestPath = `${validationDatabasePath}.read-only-validation.json`;
 const poisonWorkspace = join(sourceRoot, 'formal-workspace-do-not-read');
 const poisonPath = join(poisonWorkspace, 'poison.txt');
@@ -23,7 +23,7 @@ const apiToken = 'read-only-validation-probe-token';
 const forbiddenProviderCalls: string[] = [];
 let browserInvocationCount = 0;
 const observed: Record<string, unknown> = {};
-let runningServer: Awaited<ReturnType<typeof startZeusLocalServer>> | undefined;
+let runningServer: Awaited<ReturnType<typeof startAstraLocalServer>> | undefined;
 
 try {
   await mkdir(join(sourceRoot, 'data'), { recursive: true, mode: 0o700 });
@@ -38,7 +38,7 @@ try {
   await chmod(validationRoot, 0o700);
   await chmod(join(validationRoot, 'data'), 0o700);
 
-  const sourceDatabase = await createZeusDatabase(sourceDatabasePath);
+  const sourceDatabase = await createAstraDatabase(sourceDatabasePath);
   try {
     const project = new ProjectRepository(sourceDatabase).create({
       id: 'project_read_only_validation_probe',
@@ -173,9 +173,9 @@ try {
       throw new Error('只读验证不允许调用 Browser automation。');
     },
   };
-  runningServer = await startZeusLocalServer({
+  runningServer = await startAstraLocalServer({
     dbPath: validationDatabasePath,
-    dataLayout: createZeusDataLayout(validationRoot),
+    dataLayout: createAstraDataLayout(validationRoot),
     apiToken,
     projectRoot: validationRoot,
     keychainService: 'dev.hypha.zeus.test.read-only-validation-probe',
@@ -361,7 +361,7 @@ function createPoisonCodexManager(forbiddenCalls: string[]): CodexAppServerManag
       return () => {
         forbiddenCalls.push(String(property));
         throw Object.assign(new Error(`只读验证触发了禁止的 Provider 调用：${String(property)}`), {
-          code: 'ZEUS_READ_ONLY_VALIDATION_CAPABILITY_BLOCKED',
+          code: 'ASTRA_READ_ONLY_VALIDATION_CAPABILITY_BLOCKED',
           statusCode: 503,
         });
       };
@@ -373,7 +373,7 @@ async function requestJson(baseUrl: string, path: string, options: { authenticat
   const response = await fetch(`${baseUrl}${path}`, {
     method: options.method ?? 'GET',
     headers: {
-      origin: 'app://zeus',
+      origin: 'app://astra',
       ...(options.authenticated === false ? {} : { authorization: `Bearer ${apiToken}` }),
       ...(options.body === undefined ? {} : { 'content-type': 'application/json' }),
     },
@@ -392,11 +392,11 @@ async function requestJson(baseUrl: string, path: string, options: { authenticat
 }
 
 function assertBlocked(response: { statusCode: number; body: unknown }, label: string): void {
-  assertProbe(response.statusCode === 503 && isRecord(response.body) && response.body.error === 'ZEUS_READ_ONLY_VALIDATION_CAPABILITY_BLOCKED' && response.body.recoveryRequired === false, `${label} 未以明确只读验证错误失败关闭。`);
+  assertProbe(response.statusCode === 503 && isRecord(response.body) && response.body.error === 'ASTRA_READ_ONLY_VALIDATION_CAPABILITY_BLOCKED' && response.body.recoveryRequired === false, `${label} 未以明确只读验证错误失败关闭。`);
 }
 
 function runCopyTool(arguments_: string[]): ReturnType<typeof spawnSync> {
-  return spawnSync('pnpm', ['exec', 'tsx', 'scripts/create-zeus-test-database-copy.ts', ...arguments_], {
+  return spawnSync('pnpm', ['exec', 'tsx', 'scripts/create-astra-test-database-copy.ts', ...arguments_], {
     cwd: repositoryRoot,
     encoding: 'utf8',
     env: process.env,

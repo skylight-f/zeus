@@ -3,7 +3,7 @@ import { chmodSync, closeSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSy
 import { chmod, link, lstat, mkdir, open, readFile, stat, statfs, unlink } from 'node:fs/promises';
 import { dirname, resolve, sep } from 'node:path';
 import { gunzip, gunzipSync, gzip, gzipSync } from 'node:zlib';
-import type { ZeusDatabasePort, ZeusDatabaseWriteFaultReporter } from './databasePort.js';
+import type { AstraDatabasePort, AstraDatabaseWriteFaultReporter } from './databasePort.js';
 
 export const artifactStoreGeneration = '2026-08-21-content-addressed-artifacts-v1';
 
@@ -11,18 +11,18 @@ export type ArtifactEncoding = 'identity' | 'gzip-v1';
 export type ArtifactObjectState = 'staging' | 'promoted' | 'quarantining' | 'quarantined' | 'damaged' | 'deleted';
 
 export type ArtifactStoreErrorCode =
-  | 'ZEUS_ARTIFACT_INVALID_ARGUMENT'
-  | 'ZEUS_ARTIFACT_PATH_ESCAPE'
-  | 'ZEUS_ARTIFACT_SOURCE_CHANGED'
-  | 'ZEUS_ARTIFACT_HASH_COLLISION'
-  | 'ZEUS_ARTIFACT_TRANSITIONING'
-  | 'ZEUS_ARTIFACT_NOT_FOUND'
-  | 'ZEUS_ARTIFACT_OWNER_MISMATCH'
-  | 'ZEUS_ARTIFACT_DAMAGED'
-  | 'ZEUS_ARTIFACT_GC_CONFLICT'
-  | 'ZEUS_ARTIFACT_GC_DELAY_NOT_ELAPSED'
-  | 'ZEUS_ARTIFACT_CAPACITY_EXHAUSTED'
-  | 'ZEUS_ARTIFACT_EXTERNAL_WRITE_FAILED';
+  | 'ASTRA_ARTIFACT_INVALID_ARGUMENT'
+  | 'ASTRA_ARTIFACT_PATH_ESCAPE'
+  | 'ASTRA_ARTIFACT_SOURCE_CHANGED'
+  | 'ASTRA_ARTIFACT_HASH_COLLISION'
+  | 'ASTRA_ARTIFACT_TRANSITIONING'
+  | 'ASTRA_ARTIFACT_NOT_FOUND'
+  | 'ASTRA_ARTIFACT_OWNER_MISMATCH'
+  | 'ASTRA_ARTIFACT_DAMAGED'
+  | 'ASTRA_ARTIFACT_GC_CONFLICT'
+  | 'ASTRA_ARTIFACT_GC_DELAY_NOT_ELAPSED'
+  | 'ASTRA_ARTIFACT_CAPACITY_EXHAUSTED'
+  | 'ASTRA_ARTIFACT_EXTERNAL_WRITE_FAILED';
 
 export class ArtifactStoreError extends Error {
   readonly name = 'ArtifactStoreError';
@@ -77,7 +77,7 @@ export interface ArtifactStoreOptions {
   quotaBytes?: number | null;
   minimumFreeBytes?: number;
   /** 真实外部文件系统硬故障必须上报 Core；配额拒绝不上报。 */
-  writeFaultReporter?: ZeusDatabaseWriteFaultReporter;
+  writeFaultReporter?: AstraDatabaseWriteFaultReporter;
   /** 只供故障注入/演练；产品运行时不得配置。 */
   faultInjection?: { beforeFileOperation(phase: 'staging_write' | 'recovery_preflight'): void };
 }
@@ -202,7 +202,7 @@ const defaultReadLimit = 8 * 1024 * 1024;
 const defaultMinimumFreeBytes = 512 * 1024 * 1024;
 
 /** 建立内容寻址对象、稳定 owner 关系、可恢复 staging 与两阶段 GC 清单。 */
-export function migrateArtifactStoreSchema(db: ZeusDatabasePort): void {
+export function migrateArtifactStoreSchema(db: AstraDatabasePort): void {
   db.execute(`
     CREATE TABLE IF NOT EXISTS artifact_objects (
       sha256 TEXT PRIMARY KEY,
@@ -325,16 +325,16 @@ export class ArtifactStore {
   private readonly absoluteRoot: string;
   private readonly quotaBytes: number | null;
   private readonly minimumFreeBytes: number;
-  private readonly writeFaultReporter: ZeusDatabaseWriteFaultReporter | undefined;
+  private readonly writeFaultReporter: AstraDatabaseWriteFaultReporter | undefined;
   private readonly faultInjection: ArtifactStoreOptions['faultInjection'];
 
   constructor(
-    private readonly db: ZeusDatabasePort,
+    private readonly db: AstraDatabasePort,
     rootPath: string,
     private readonly now: () => string = () => new Date().toISOString(),
     options: ArtifactStoreOptions = {},
   ) {
-    if (!rootPath.trim()) throw artifactError('ZEUS_ARTIFACT_INVALID_ARGUMENT', 'Artifact 根目录不能为空。');
+    if (!rootPath.trim()) throw artifactError('ASTRA_ARTIFACT_INVALID_ARGUMENT', 'Artifact 根目录不能为空。');
     this.absoluteRoot = resolve(rootPath);
     this.quotaBytes = options.quotaBytes == null ? null : boundedInteger(options.quotaBytes, 'quotaBytes', 1, Number.MAX_SAFE_INTEGER);
     this.minimumFreeBytes = boundedInteger(options.minimumFreeBytes ?? defaultMinimumFreeBytes, 'minimumFreeBytes', 0, Number.MAX_SAFE_INTEGER);
@@ -349,7 +349,7 @@ export class ArtifactStore {
     await ensurePrivateDirectory(this.absolute('.quarantine'));
     const [rootStat, stagingStat, objectStat] = await Promise.all([stat(this.absoluteRoot), stat(this.absolute('.staging')), stat(this.absolute('objects'))]);
     if (rootStat.dev !== stagingStat.dev || rootStat.dev !== objectStat.dev) {
-      throw artifactError('ZEUS_ARTIFACT_INVALID_ARGUMENT', 'Artifact staging 与对象目录必须位于同一文件系统。');
+      throw artifactError('ASTRA_ARTIFACT_INVALID_ARGUMENT', 'Artifact staging 与对象目录必须位于同一文件系统。');
     }
   }
 
@@ -450,12 +450,12 @@ export class ArtifactStore {
       const sourceBefore = lstatSync(sourcePath);
       requestedBytes = sourceBefore.size;
       this.preflightCapacitySync(sourceBefore.size);
-      if (!sourceBefore.isFile() || sourceBefore.isSymbolicLink()) throw artifactError('ZEUS_ARTIFACT_INVALID_ARGUMENT', 'Artifact 来源必须是普通文件且不能是符号链接。');
+      if (!sourceBefore.isFile() || sourceBefore.isSymbolicLink()) throw artifactError('ASTRA_ARTIFACT_INVALID_ARGUMENT', 'Artifact 来源必须是普通文件且不能是符号链接。');
       const staged = this.writeStagingFileSync(sourcePath);
       const sourceAfter = lstatSync(sourcePath);
       if (sourceBefore.dev !== sourceAfter.dev || sourceBefore.ino !== sourceAfter.ino || sourceBefore.size !== sourceAfter.size || sourceBefore.mtimeMs !== sourceAfter.mtimeMs) {
         safeUnlinkSync(staged.absolutePath);
-        throw artifactError('ZEUS_ARTIFACT_SOURCE_CHANGED', 'Artifact 来源在复制期间发生变化，未提交引用。');
+        throw artifactError('ASTRA_ARTIFACT_SOURCE_CHANGED', 'Artifact 来源在复制期间发生变化，未提交引用。');
       }
       const result = this.commitAndPromoteSync({
         staged,
@@ -483,12 +483,12 @@ export class ArtifactStore {
       const sourceBefore = await lstat(sourcePath);
       requestedBytes = sourceBefore.size;
       await this.preflightCapacity(sourceBefore.size);
-      if (!sourceBefore.isFile() || sourceBefore.isSymbolicLink()) throw artifactError('ZEUS_ARTIFACT_INVALID_ARGUMENT', 'Artifact 来源必须是普通文件且不能是符号链接。');
+      if (!sourceBefore.isFile() || sourceBefore.isSymbolicLink()) throw artifactError('ASTRA_ARTIFACT_INVALID_ARGUMENT', 'Artifact 来源必须是普通文件且不能是符号链接。');
       const staged = await this.writeStagingFile(sourcePath);
       const sourceAfter = await lstat(sourcePath);
       if (sourceBefore.dev !== sourceAfter.dev || sourceBefore.ino !== sourceAfter.ino || sourceBefore.size !== sourceAfter.size || sourceBefore.mtimeMs !== sourceAfter.mtimeMs) {
         await safeUnlink(staged.absolutePath);
-        throw artifactError('ZEUS_ARTIFACT_SOURCE_CHANGED', 'Artifact 来源在复制期间发生变化，未提交引用。');
+        throw artifactError('ASTRA_ARTIFACT_SOURCE_CHANGED', 'Artifact 来源在复制期间发生变化，未提交引用。');
       }
       const result = await this.commitAndPromote({
         staged,
@@ -511,7 +511,7 @@ export class ArtifactStore {
   attachOwner(input: { sha256: string; owner: ArtifactOwnerIdentity; createdAt?: string }): ArtifactRef {
     const owner = normalizeOwner(input.owner);
     const object = this.requireObject(normalizeSha256(input.sha256));
-    if (object.state !== 'promoted') throw artifactError('ZEUS_ARTIFACT_TRANSITIONING', `Artifact 当前不可附加 owner：${object.state}`);
+    if (object.state !== 'promoted') throw artifactError('ASTRA_ARTIFACT_TRANSITIONING', `Artifact 当前不可附加 owner：${object.state}`);
     const createdAt = normalizeTimestamp(input.createdAt ?? this.now());
     this.db.commitCriticalFactSync(() => this.insertOwner(object.sha256, owner, createdAt));
     return mapArtifactRef(object, owner, createdAt);
@@ -531,7 +531,7 @@ export class ArtifactStore {
     const sha = normalizeSha256(input.sha256);
     const owner = this.requireOwner(sha, input.owner);
     const object = this.requireObject(sha);
-    if (object.state !== 'promoted') throw artifactError(object.state === 'damaged' ? 'ZEUS_ARTIFACT_DAMAGED' : 'ZEUS_ARTIFACT_TRANSITIONING', `Artifact 当前不可读取：${object.state}`);
+    if (object.state !== 'promoted') throw artifactError(object.state === 'damaged' ? 'ASTRA_ARTIFACT_DAMAGED' : 'ASTRA_ARTIFACT_TRANSITIONING', `Artifact 当前不可读取：${object.state}`);
     const absolutePath = this.absolute(object.relative_path);
     await verifyImmutableFile(absolutePath, object.sha256, object.byte_length, input.verifyHash === true);
     return { ref: mapArtifactRef(object, mapOwner(owner), owner.created_at), absolutePath };
@@ -540,12 +540,12 @@ export class ArtifactStore {
   async readAuthorized(input: { sha256: string; owner: Pick<ArtifactOwnerIdentity, 'kind' | 'id'>; maximumContentBytes?: number }): Promise<{ ref: ArtifactRef; bytes: Uint8Array }> {
     const resolved = await this.resolveAuthorized({ ...input, verifyHash: false });
     const maximumContentBytes = boundedInteger(input.maximumContentBytes ?? defaultReadLimit, 'maximumContentBytes', 1, 1024 * 1024 * 1024);
-    if (resolved.ref.contentByteLength > maximumContentBytes) throw artifactError('ZEUS_ARTIFACT_INVALID_ARGUMENT', 'Artifact 解码后大小超过调用方预算。');
+    if (resolved.ref.contentByteLength > maximumContentBytes) throw artifactError('ASTRA_ARTIFACT_INVALID_ARGUMENT', 'Artifact 解码后大小超过调用方预算。');
     const stored = await readFile(resolved.absolutePath);
-    if (sha256(stored) !== resolved.ref.sha256) throw artifactError('ZEUS_ARTIFACT_DAMAGED', 'Artifact 存储内容哈希与引用不一致。');
+    if (sha256(stored) !== resolved.ref.sha256) throw artifactError('ASTRA_ARTIFACT_DAMAGED', 'Artifact 存储内容哈希与引用不一致。');
     const content = resolved.ref.encoding === 'gzip-v1' ? await gunzipBytes(stored, maximumContentBytes) : stored;
     if (content.byteLength !== resolved.ref.contentByteLength || sha256(content) !== resolved.ref.contentSha256) {
-      throw artifactError('ZEUS_ARTIFACT_DAMAGED', 'Artifact 解码内容与持久元数据不一致。');
+      throw artifactError('ASTRA_ARTIFACT_DAMAGED', 'Artifact 解码内容与持久元数据不一致。');
     }
     return { ref: resolved.ref, bytes: content };
   }
@@ -558,16 +558,16 @@ export class ArtifactStore {
     const sha = normalizeSha256(input.sha256);
     const owner = this.requireOwner(sha, input.owner);
     const object = this.requireObject(sha);
-    if (object.state !== 'promoted') throw artifactError(object.state === 'damaged' ? 'ZEUS_ARTIFACT_DAMAGED' : 'ZEUS_ARTIFACT_TRANSITIONING', `Artifact 当前不可读取：${object.state}`);
+    if (object.state !== 'promoted') throw artifactError(object.state === 'damaged' ? 'ASTRA_ARTIFACT_DAMAGED' : 'ASTRA_ARTIFACT_TRANSITIONING', `Artifact 当前不可读取：${object.state}`);
     const maximumContentBytes = boundedInteger(input.maximumContentBytes ?? defaultReadLimit, 'maximumContentBytes', 1, 1024 * 1024 * 1024);
-    if (object.content_byte_length > maximumContentBytes) throw artifactError('ZEUS_ARTIFACT_INVALID_ARGUMENT', 'Artifact 解码后大小超过调用方预算。');
+    if (object.content_byte_length > maximumContentBytes) throw artifactError('ASTRA_ARTIFACT_INVALID_ARGUMENT', 'Artifact 解码后大小超过调用方预算。');
     const absolutePath = this.absolute(object.relative_path);
     verifyImmutableFileSync(absolutePath, object.sha256, object.byte_length, false);
     const stored = readFileSync(absolutePath);
-    if (sha256(stored) !== object.sha256) throw artifactError('ZEUS_ARTIFACT_DAMAGED', 'Artifact 存储内容哈希与引用不一致。');
+    if (sha256(stored) !== object.sha256) throw artifactError('ASTRA_ARTIFACT_DAMAGED', 'Artifact 存储内容哈希与引用不一致。');
     const content = object.encoding === 'gzip-v1' ? gunzipSync(stored, { maxOutputLength: maximumContentBytes }) : stored;
     if (content.byteLength !== object.content_byte_length || sha256(content) !== object.content_sha256) {
-      throw artifactError('ZEUS_ARTIFACT_DAMAGED', 'Artifact 解码内容与持久元数据不一致。');
+      throw artifactError('ASTRA_ARTIFACT_DAMAGED', 'Artifact 解码内容与持久元数据不一致。');
     }
     return { ref: mapArtifactRef(object, mapOwner(owner), owner.created_at), bytes: content };
   }
@@ -645,7 +645,7 @@ export class ArtifactStore {
   revalidateGcCandidate(idValue: string): { manifest: ArtifactGcCandidateManifest; safe: boolean; retainedSha256: string[] } {
     const id = normalizeIdentity(idValue, 'manifestId');
     const manifest = this.requireGcManifestRow(id);
-    if (manifest.state !== 'candidate') throw artifactError('ZEUS_ARTIFACT_GC_CONFLICT', `GC 清单当前状态不可复核：${manifest.state}`);
+    if (manifest.state !== 'candidate') throw artifactError('ASTRA_ARTIFACT_GC_CONFLICT', `GC 清单当前状态不可复核：${manifest.state}`);
     const retained = this.db.select<{ artifact_sha256: string }>(
       `SELECT item.artifact_sha256
          FROM artifact_gc_manifest_items AS item
@@ -664,7 +664,7 @@ export class ArtifactStore {
     const id = normalizeIdentity(idValue, 'manifestId');
     this.db.durableTransactionSync(() => {
       const manifest = this.requireGcManifestRow(id);
-      if (manifest.state !== 'candidate') throw artifactError('ZEUS_ARTIFACT_GC_CONFLICT', `只能取消尚未隔离的 GC 清单：${manifest.state}`);
+      if (manifest.state !== 'candidate') throw artifactError('ASTRA_ARTIFACT_GC_CONFLICT', `只能取消尚未隔离的 GC 清单：${manifest.state}`);
       this.db.execute(`UPDATE artifact_gc_manifest_items SET state = 'retained' WHERE manifest_id = ? AND state = 'candidate'`, [id]);
       this.db.execute(`UPDATE artifact_gc_manifests SET state = 'cancelled' WHERE id = ?`, [id]);
     });
@@ -678,8 +678,8 @@ export class ArtifactStore {
     const expectedHash = normalizeSha256(input.expectedManifestSha256);
     const quarantinedAt = normalizeTimestamp(input.quarantinedAt ?? this.now());
     const manifest = this.requireGcManifestRow(manifestId);
-    if (manifest.manifest_sha256 !== expectedHash) throw artifactError('ZEUS_ARTIFACT_GC_CONFLICT', 'GC 清单确认哈希不匹配。');
-    if (manifest.state !== 'candidate' && manifest.state !== 'quarantining') throw artifactError('ZEUS_ARTIFACT_GC_CONFLICT', `GC 清单当前状态不可隔离：${manifest.state}`);
+    if (manifest.manifest_sha256 !== expectedHash) throw artifactError('ASTRA_ARTIFACT_GC_CONFLICT', 'GC 清单确认哈希不匹配。');
+    if (manifest.state !== 'candidate' && manifest.state !== 'quarantining') throw artifactError('ASTRA_ARTIFACT_GC_CONFLICT', `GC 清单当前状态不可隔离：${manifest.state}`);
     const policy = parseGcPolicy(manifest.policy_json);
 
     if (manifest.state === 'candidate') {
@@ -695,7 +695,7 @@ export class ArtifactStore {
             LIMIT 1`,
           [manifestId],
         );
-        if (newlyReferenced) throw artifactError('ZEUS_ARTIFACT_GC_CONFLICT', `GC 候选已重新获得 owner：${newlyReferenced.artifact_sha256}`);
+        if (newlyReferenced) throw artifactError('ASTRA_ARTIFACT_GC_CONFLICT', `GC 候选已重新获得 owner：${newlyReferenced.artifact_sha256}`);
         this.db.execute(
           `UPDATE artifact_objects SET state = 'quarantining'
             WHERE sha256 IN (SELECT artifact_sha256 FROM artifact_gc_manifest_items WHERE manifest_id = ?) AND state = 'promoted'`,
@@ -707,7 +707,7 @@ export class ArtifactStore {
             WHERE sha256 IN (SELECT artifact_sha256 FROM artifact_gc_manifest_items WHERE manifest_id = ?) AND state = 'quarantining'`,
             [manifestId],
           )?.row_count ?? 0;
-        if (transitioning !== manifest.artifact_count) throw artifactError('ZEUS_ARTIFACT_GC_CONFLICT', 'GC 候选对象状态已变化，未开始隔离。');
+        if (transitioning !== manifest.artifact_count) throw artifactError('ASTRA_ARTIFACT_GC_CONFLICT', 'GC 候选对象状态已变化，未开始隔离。');
         this.db.execute(`UPDATE artifact_gc_manifest_items SET state = 'quarantining' WHERE manifest_id = ? AND state = 'candidate'`, [manifestId]);
         this.db.execute(`UPDATE artifact_gc_manifests SET state = 'quarantining' WHERE id = ? AND state = 'candidate'`, [manifestId]);
       });
@@ -735,7 +735,7 @@ export class ArtifactStore {
     const deleteAfter = new Date(Date.parse(quarantinedAt) + policy.minimumQuarantineMs).toISOString();
     this.db.durableTransactionSync(() => {
       const incomplete = this.db.get<{ row_count: number }>(`SELECT COUNT(*) AS row_count FROM artifact_gc_manifest_items WHERE manifest_id = ? AND state <> 'quarantined'`, [manifestId])?.row_count ?? 0;
-      if (incomplete !== 0) throw artifactError('ZEUS_ARTIFACT_GC_CONFLICT', 'GC 隔离仍有未完成对象。');
+      if (incomplete !== 0) throw artifactError('ASTRA_ARTIFACT_GC_CONFLICT', 'GC 隔离仍有未完成对象。');
       this.db.execute(`UPDATE artifact_gc_manifests SET state = 'quarantined', quarantined_at = ?, delete_after = ? WHERE id = ?`, [quarantinedAt, deleteAfter, manifestId]);
     });
     return this.requireGcManifest(manifestId);
@@ -748,15 +748,15 @@ export class ArtifactStore {
     const expectedHash = normalizeSha256(input.expectedManifestSha256);
     const restoredAt = normalizeTimestamp(input.restoredAt ?? this.now());
     const manifest = this.requireGcManifestRow(manifestId);
-    if (manifest.manifest_sha256 !== expectedHash) throw artifactError('ZEUS_ARTIFACT_GC_CONFLICT', 'GC 清单确认哈希不匹配。');
-    if (manifest.state !== 'quarantined' && manifest.state !== 'restoring') throw artifactError('ZEUS_ARTIFACT_GC_CONFLICT', `GC 清单当前状态不可恢复：${manifest.state}`);
+    if (manifest.manifest_sha256 !== expectedHash) throw artifactError('ASTRA_ARTIFACT_GC_CONFLICT', 'GC 清单确认哈希不匹配。');
+    if (manifest.state !== 'quarantined' && manifest.state !== 'restoring') throw artifactError('ASTRA_ARTIFACT_GC_CONFLICT', `GC 清单当前状态不可恢复：${manifest.state}`);
     if (manifest.state === 'quarantined') {
       this.db.durableTransactionSync(() => this.db.execute(`UPDATE artifact_gc_manifests SET state = 'restoring' WHERE id = ? AND state = 'quarantined'`, [manifestId]));
     }
     const items = this.db.select<GcItemRow>(`SELECT * FROM artifact_gc_manifest_items WHERE manifest_id = ? ORDER BY artifact_sha256`, [manifestId]);
     for (const item of items) {
       if (item.state === 'retained') continue;
-      if (item.state !== 'quarantined' || !item.quarantine_relative_path) throw artifactError('ZEUS_ARTIFACT_DAMAGED', `GC 隔离对象缺少可恢复路径：${item.artifact_sha256}`);
+      if (item.state !== 'quarantined' || !item.quarantine_relative_path) throw artifactError('ASTRA_ARTIFACT_DAMAGED', `GC 隔离对象缺少可恢复路径：${item.artifact_sha256}`);
       const source = this.absolute(item.quarantine_relative_path);
       const destination = this.absolute(item.relative_path);
       await ensurePrivateDirectory(dirname(destination));
@@ -774,7 +774,7 @@ export class ArtifactStore {
     }
     this.db.durableTransactionSync(() => {
       const incomplete = this.db.get<{ row_count: number }>(`SELECT COUNT(*) AS row_count FROM artifact_gc_manifest_items WHERE manifest_id = ? AND state <> 'retained'`, [manifestId])?.row_count ?? 0;
-      if (incomplete !== 0) throw artifactError('ZEUS_ARTIFACT_GC_CONFLICT', 'GC 隔离恢复仍有未完成对象。');
+      if (incomplete !== 0) throw artifactError('ASTRA_ARTIFACT_GC_CONFLICT', 'GC 隔离恢复仍有未完成对象。');
       this.db.execute(`UPDATE artifact_gc_manifests SET state = 'cancelled', delete_after = NULL WHERE id = ? AND state = 'restoring'`, [manifestId]);
     });
     return this.requireGcManifest(manifestId);
@@ -786,9 +786,9 @@ export class ArtifactStore {
     const expectedHash = normalizeSha256(input.expectedManifestSha256);
     const deletedAt = normalizeTimestamp(input.deletedAt ?? this.now());
     const manifest = this.requireGcManifestRow(manifestId);
-    if (manifest.state !== 'quarantined' || !manifest.delete_after) throw artifactError('ZEUS_ARTIFACT_GC_CONFLICT', `GC 清单尚未处于可删除隔离态：${manifest.state}`);
-    if (manifest.manifest_sha256 !== expectedHash) throw artifactError('ZEUS_ARTIFACT_GC_CONFLICT', 'GC 清单确认哈希不匹配。');
-    if (Date.parse(deletedAt) < Date.parse(manifest.delete_after)) throw artifactError('ZEUS_ARTIFACT_GC_DELAY_NOT_ELAPSED', `GC 隔离期尚未结束：${manifest.delete_after}`);
+    if (manifest.state !== 'quarantined' || !manifest.delete_after) throw artifactError('ASTRA_ARTIFACT_GC_CONFLICT', `GC 清单尚未处于可删除隔离态：${manifest.state}`);
+    if (manifest.manifest_sha256 !== expectedHash) throw artifactError('ASTRA_ARTIFACT_GC_CONFLICT', 'GC 清单确认哈希不匹配。');
+    if (Date.parse(deletedAt) < Date.parse(manifest.delete_after)) throw artifactError('ASTRA_ARTIFACT_GC_DELAY_NOT_ELAPSED', `GC 隔离期尚未结束：${manifest.delete_after}`);
     const referenced = this.db.get<{ artifact_sha256: string }>(
       `SELECT item.artifact_sha256 FROM artifact_gc_manifest_items AS item
         WHERE item.manifest_id = ? AND (
@@ -797,11 +797,11 @@ export class ArtifactStore {
         ) LIMIT 1`,
       [manifestId],
     );
-    if (referenced) throw artifactError('ZEUS_ARTIFACT_GC_CONFLICT', `隔离对象出现 owner，拒绝删除：${referenced.artifact_sha256}`);
+    if (referenced) throw artifactError('ASTRA_ARTIFACT_GC_CONFLICT', `隔离对象出现 owner，拒绝删除：${referenced.artifact_sha256}`);
     const items = this.db.select<GcItemRow>(`SELECT * FROM artifact_gc_manifest_items WHERE manifest_id = ? ORDER BY artifact_sha256`, [manifestId]);
     for (const item of items) {
       if (item.state === 'deleted') continue;
-      if (!item.quarantine_relative_path) throw artifactError('ZEUS_ARTIFACT_DAMAGED', `隔离对象缺少路径：${item.artifact_sha256}`);
+      if (!item.quarantine_relative_path) throw artifactError('ASTRA_ARTIFACT_DAMAGED', `隔离对象缺少路径：${item.artifact_sha256}`);
       const path = this.absolute(item.quarantine_relative_path);
       if (await regularFileExists(path)) {
         await verifyImmutableFile(path, item.artifact_sha256, item.byte_length, true);
@@ -817,7 +817,7 @@ export class ArtifactStore {
             )`,
           [item.artifact_sha256],
         );
-        if (ownerOrHold) throw artifactError('ZEUS_ARTIFACT_GC_CONFLICT', `删除提交前对象重新获得 owner 或保留锁：${item.artifact_sha256}`);
+        if (ownerOrHold) throw artifactError('ASTRA_ARTIFACT_GC_CONFLICT', `删除提交前对象重新获得 owner 或保留锁：${item.artifact_sha256}`);
         this.db.execute(`UPDATE artifact_gc_manifest_items SET state = 'deleted' WHERE manifest_id = ? AND artifact_sha256 = ?`, [manifestId, item.artifact_sha256]);
         this.db.execute(`UPDATE artifact_objects SET state = 'deleted', deleted_at = ? WHERE sha256 = ? AND state = 'quarantined'`, [deletedAt, item.artifact_sha256]);
       });
@@ -1104,12 +1104,12 @@ export class ArtifactStore {
     const filesystem = await statfs(this.absoluteRoot);
     const availableBytes = safeFilesystemBytes(filesystem.bavail, filesystem.bsize);
     if (availableBytes - requestedBytes < this.minimumFreeBytes) {
-      throw artifactError('ZEUS_ARTIFACT_CAPACITY_EXHAUSTED', `Artifact 可用空间不足：available=${availableBytes}, requested=${requestedBytes}, reserve=${this.minimumFreeBytes}`);
+      throw artifactError('ASTRA_ARTIFACT_CAPACITY_EXHAUSTED', `Artifact 可用空间不足：available=${availableBytes}, requested=${requestedBytes}, reserve=${this.minimumFreeBytes}`);
     }
     if (this.quotaBytes !== null) {
       const storedBytes = this.db.get<{ stored_bytes: number }>(`SELECT COALESCE(SUM(byte_length), 0) AS stored_bytes FROM artifact_objects WHERE state <> 'deleted'`)?.stored_bytes ?? 0;
       if (storedBytes + requestedBytes > this.quotaBytes) {
-        throw artifactError('ZEUS_ARTIFACT_CAPACITY_EXHAUSTED', `Artifact 配额不足：stored=${storedBytes}, requested=${requestedBytes}, quota=${this.quotaBytes}`);
+        throw artifactError('ASTRA_ARTIFACT_CAPACITY_EXHAUSTED', `Artifact 配额不足：stored=${storedBytes}, requested=${requestedBytes}, quota=${this.quotaBytes}`);
       }
     }
   }
@@ -1123,7 +1123,7 @@ export class ArtifactStore {
     const stagingStat = statSync(this.absolute('.staging'));
     const objectStat = statSync(this.absolute('objects'));
     if (rootStat.dev !== stagingStat.dev || rootStat.dev !== objectStat.dev) {
-      throw artifactError('ZEUS_ARTIFACT_INVALID_ARGUMENT', 'Artifact staging 与对象目录必须位于同一文件系统。');
+      throw artifactError('ASTRA_ARTIFACT_INVALID_ARGUMENT', 'Artifact staging 与对象目录必须位于同一文件系统。');
     }
   }
 
@@ -1131,24 +1131,24 @@ export class ArtifactStore {
     const filesystem = statfsSync(this.absoluteRoot);
     const availableBytes = safeFilesystemBytes(filesystem.bavail, filesystem.bsize);
     if (availableBytes - requestedBytes < this.minimumFreeBytes) {
-      throw artifactError('ZEUS_ARTIFACT_CAPACITY_EXHAUSTED', `Artifact 可用空间不足：available=${availableBytes}, requested=${requestedBytes}, reserve=${this.minimumFreeBytes}`);
+      throw artifactError('ASTRA_ARTIFACT_CAPACITY_EXHAUSTED', `Artifact 可用空间不足：available=${availableBytes}, requested=${requestedBytes}, reserve=${this.minimumFreeBytes}`);
     }
     if (this.quotaBytes !== null) {
       const storedBytes = this.db.get<{ stored_bytes: number }>(`SELECT COALESCE(SUM(byte_length), 0) AS stored_bytes FROM artifact_objects WHERE state <> 'deleted'`)?.stored_bytes ?? 0;
       if (storedBytes + requestedBytes > this.quotaBytes) {
-        throw artifactError('ZEUS_ARTIFACT_CAPACITY_EXHAUSTED', `Artifact 配额不足：stored=${storedBytes}, requested=${requestedBytes}, quota=${this.quotaBytes}`);
+        throw artifactError('ASTRA_ARTIFACT_CAPACITY_EXHAUSTED', `Artifact 配额不足：stored=${storedBytes}, requested=${requestedBytes}, quota=${this.quotaBytes}`);
       }
     }
   }
 
   private classifyExternalWriteFailure(phase: string, error: unknown, requestedBytes: number | null): unknown {
     if (error instanceof ArtifactStoreError) {
-      if (error.code === 'ZEUS_ARTIFACT_CAPACITY_EXHAUSTED') this.recordStorageFault(phase, error, requestedBytes);
+      if (error.code === 'ASTRA_ARTIFACT_CAPACITY_EXHAUSTED') this.recordStorageFault(phase, error, requestedBytes);
       return error;
     }
     const errno = isNodeError(error) ? (error.code ?? null) : null;
     if (!errno || !['ENOSPC', 'EDQUOT', 'EIO', 'EROFS', 'EACCES', 'EPERM', 'ENOTDIR'].includes(errno)) return error;
-    const wrapped = artifactError('ZEUS_ARTIFACT_EXTERNAL_WRITE_FAILED', `Artifact 外部文件写入失败（${errno}）；已要求 Core 进入统一只读保护。`, error);
+    const wrapped = artifactError('ASTRA_ARTIFACT_EXTERNAL_WRITE_FAILED', `Artifact 外部文件写入失败（${errno}）；已要求 Core 进入统一只读保护。`, error);
     this.recordStorageFault(phase, wrapped, requestedBytes, errno);
     this.writeFaultReporter?.reportExternalWriteFault(`artifact_${phase}`, error);
     return wrapped;
@@ -1165,7 +1165,7 @@ export class ArtifactStore {
         ),
       );
     } catch {
-      // 数据库本身也不可写时由 ZeusDatabase 的全局只读故障链负责；不能递归记录。
+      // 数据库本身也不可写时由 AstraDatabase 的全局只读故障链负责；不能递归记录。
     }
   }
 
@@ -1293,7 +1293,7 @@ export class ArtifactStore {
       const current = this.requireObject(existing.sha256);
       if (current.state !== 'promoted') {
         safeUnlinkSync(input.staged.absolutePath);
-        throw artifactError('ZEUS_ARTIFACT_TRANSITIONING', `相同 Artifact 当前不可复用：${current.state}`);
+        throw artifactError('ASTRA_ARTIFACT_TRANSITIONING', `相同 Artifact 当前不可复用：${current.state}`);
       }
       verifyImmutableFileSync(this.absolute(current.relative_path), current.sha256, current.byte_length, true);
       this.db.durableTransactionSync(() => this.insertOwner(current.sha256, input.owner, input.createdAt));
@@ -1330,14 +1330,14 @@ export class ArtifactStore {
       this.markPromoted(staging.id, object.sha256, input.createdAt);
     } catch (error) {
       this.db.durableTransactionSync(() => this.db.execute(`UPDATE artifact_staging_operations SET state = 'promotion_failed', last_error_json = ?, updated_at = ? WHERE id = ?`, [safeErrorJson(error), this.now(), staging.id]));
-      throw artifactError('ZEUS_ARTIFACT_TRANSITIONING', 'Artifact 引用已持久化，但对象提升尚未完成；需执行 staging 恢复。', error);
+      throw artifactError('ASTRA_ARTIFACT_TRANSITIONING', 'Artifact 引用已持久化，但对象提升尚未完成；需执行 staging 恢复。', error);
     }
     return mapArtifactRef(this.requireObject(object.sha256), input.owner, input.createdAt);
   }
 
   private recoverObjectSync(object: ArtifactObjectRow): void {
     const staging = this.db.get<StagingRow>(`SELECT id, artifact_sha256, staging_relative_path, state FROM artifact_staging_operations WHERE artifact_sha256 = ?`, [object.sha256]);
-    if (!staging) throw artifactError('ZEUS_ARTIFACT_DAMAGED', 'staging Artifact 缺少恢复记录。');
+    if (!staging) throw artifactError('ASTRA_ARTIFACT_DAMAGED', 'staging Artifact 缺少恢复记录。');
     this.promoteStagedObjectSync(staging, object);
     this.markPromoted(staging.id, object.sha256, this.now());
   }
@@ -1352,7 +1352,7 @@ export class ArtifactStore {
       return;
     }
     verifyImmutableFileSync(source, object.sha256, object.byte_length, true);
-    if (statSync(source).dev !== statSync(dirname(destination)).dev) throw artifactError('ZEUS_ARTIFACT_INVALID_ARGUMENT', 'Artifact staging 与提升目标不在同一文件系统。');
+    if (statSync(source).dev !== statSync(dirname(destination)).dev) throw artifactError('ASTRA_ARTIFACT_INVALID_ARGUMENT', 'Artifact staging 与提升目标不在同一文件系统。');
     try {
       linkSync(source, destination);
     } catch (error) {
@@ -1381,7 +1381,7 @@ export class ArtifactStore {
       const current = this.requireObject(existing.sha256);
       if (current.state !== 'promoted') {
         await safeUnlink(input.staged.absolutePath);
-        throw artifactError('ZEUS_ARTIFACT_TRANSITIONING', `相同 Artifact 当前不可复用：${current.state}`);
+        throw artifactError('ASTRA_ARTIFACT_TRANSITIONING', `相同 Artifact 当前不可复用：${current.state}`);
       }
       await verifyImmutableFile(this.absolute(current.relative_path), current.sha256, current.byte_length, true);
       this.db.durableTransactionSync(() => this.insertOwner(current.sha256, input.owner, input.createdAt));
@@ -1418,14 +1418,14 @@ export class ArtifactStore {
       this.markPromoted(staging.id, object.sha256, input.createdAt);
     } catch (error) {
       this.db.durableTransactionSync(() => this.db.execute(`UPDATE artifact_staging_operations SET state = 'promotion_failed', last_error_json = ?, updated_at = ? WHERE id = ?`, [safeErrorJson(error), this.now(), staging.id]));
-      throw artifactError('ZEUS_ARTIFACT_TRANSITIONING', 'Artifact 引用已持久化，但对象提升尚未完成；需执行 staging 恢复。', error);
+      throw artifactError('ASTRA_ARTIFACT_TRANSITIONING', 'Artifact 引用已持久化，但对象提升尚未完成；需执行 staging 恢复。', error);
     }
     return mapArtifactRef(this.requireObject(object.sha256), input.owner, input.createdAt);
   }
 
   private async recoverObject(object: ArtifactObjectRow): Promise<void> {
     const staging = this.db.get<StagingRow>(`SELECT id, artifact_sha256, staging_relative_path, state FROM artifact_staging_operations WHERE artifact_sha256 = ?`, [object.sha256]);
-    if (!staging) throw artifactError('ZEUS_ARTIFACT_DAMAGED', 'staging Artifact 缺少恢复记录。');
+    if (!staging) throw artifactError('ASTRA_ARTIFACT_DAMAGED', 'staging Artifact 缺少恢复记录。');
     await this.promoteStagedObject(staging, object);
     this.markPromoted(staging.id, object.sha256, this.now());
   }
@@ -1441,7 +1441,7 @@ export class ArtifactStore {
     }
     await verifyImmutableFile(source, object.sha256, object.byte_length, true);
     const [sourceStat, destinationParentStat] = await Promise.all([stat(source), stat(dirname(destination))]);
-    if (sourceStat.dev !== destinationParentStat.dev) throw artifactError('ZEUS_ARTIFACT_INVALID_ARGUMENT', 'Artifact staging 与提升目标不在同一文件系统。');
+    if (sourceStat.dev !== destinationParentStat.dev) throw artifactError('ASTRA_ARTIFACT_INVALID_ARGUMENT', 'Artifact staging 与提升目标不在同一文件系统。');
     try {
       await link(source, destination);
     } catch (error) {
@@ -1463,7 +1463,7 @@ export class ArtifactStore {
     const existing = this.db.get<ArtifactOwnerRow>(`SELECT * FROM artifact_owners WHERE owner_kind = ? AND owner_id = ? AND artifact_sha256 = ?`, [owner.kind, owner.id, sha]);
     if (existing) {
       if (existing.generation_id !== owner.generationId || existing.project_id !== (owner.projectId ?? null) || existing.conversation_id !== (owner.conversationId ?? null)) {
-        throw artifactError('ZEUS_ARTIFACT_OWNER_MISMATCH', '相同 Artifact owner 身份被不同作用域或代次复用。');
+        throw artifactError('ASTRA_ARTIFACT_OWNER_MISMATCH', '相同 Artifact owner 身份被不同作用域或代次复用。');
       }
       return;
     }
@@ -1479,13 +1479,13 @@ export class ArtifactStore {
     const kind = normalizeIdentity(input.kind, 'owner.kind');
     const id = normalizeIdentity(input.id, 'owner.id');
     const row = this.db.get<ArtifactOwnerRow>(`SELECT * FROM artifact_owners WHERE artifact_sha256 = ? AND owner_kind = ? AND owner_id = ?`, [sha, kind, id]);
-    if (!row) throw artifactError('ZEUS_ARTIFACT_OWNER_MISMATCH', 'Artifact 不属于请求方提供的稳定 owner。');
+    if (!row) throw artifactError('ASTRA_ARTIFACT_OWNER_MISMATCH', 'Artifact 不属于请求方提供的稳定 owner。');
     return row;
   }
 
   private requireObject(sha: string): ArtifactObjectRow {
     const row = this.db.get<ArtifactObjectRow>(`SELECT * FROM artifact_objects WHERE sha256 = ?`, [sha]);
-    if (!row) throw artifactError('ZEUS_ARTIFACT_NOT_FOUND', 'Artifact 不存在。');
+    if (!row) throw artifactError('ASTRA_ARTIFACT_NOT_FOUND', 'Artifact 不存在。');
     return row;
   }
 
@@ -1495,14 +1495,14 @@ export class ArtifactStore {
 
   private requireGcManifestRow(id: string): GcManifestRow {
     const row = this.db.get<GcManifestRow>(`SELECT * FROM artifact_gc_manifests WHERE id = ?`, [id]);
-    if (!row) throw artifactError('ZEUS_ARTIFACT_NOT_FOUND', 'Artifact GC 清单不存在。');
+    if (!row) throw artifactError('ASTRA_ARTIFACT_NOT_FOUND', 'Artifact GC 清单不存在。');
     return row;
   }
 
   private absolute(relativePath: string): string {
-    if (!relativePath || relativePath.startsWith('/') || relativePath.includes('\\')) throw artifactError('ZEUS_ARTIFACT_PATH_ESCAPE', 'Artifact 相对路径无效。');
+    if (!relativePath || relativePath.startsWith('/') || relativePath.includes('\\')) throw artifactError('ASTRA_ARTIFACT_PATH_ESCAPE', 'Artifact 相对路径无效。');
     const absolutePath = resolve(this.absoluteRoot, relativePath);
-    if (absolutePath !== this.absoluteRoot && !absolutePath.startsWith(`${this.absoluteRoot}${sep}`)) throw artifactError('ZEUS_ARTIFACT_PATH_ESCAPE', 'Artifact 路径逃逸根目录。');
+    if (absolutePath !== this.absoluteRoot && !absolutePath.startsWith(`${this.absoluteRoot}${sep}`)) throw artifactError('ASTRA_ARTIFACT_PATH_ESCAPE', 'Artifact 路径逃逸根目录。');
     return absolutePath;
   }
 }
@@ -1522,40 +1522,40 @@ function normalizeOwner(input: ArtifactOwnerIdentity): ArtifactOwnerIdentity {
 }
 
 function normalizeIdentity(value: string, field: string): string {
-  if (typeof value !== 'string') throw artifactError('ZEUS_ARTIFACT_INVALID_ARGUMENT', `${field} 必须是字符串。`);
+  if (typeof value !== 'string') throw artifactError('ASTRA_ARTIFACT_INVALID_ARGUMENT', `${field} 必须是字符串。`);
   const normalized = value.trim();
-  if (!normalized || normalized.length > maximumIdentityLength || !/^[\w:./@+-]+$/u.test(normalized)) throw artifactError('ZEUS_ARTIFACT_INVALID_ARGUMENT', `${field} 格式无效。`);
+  if (!normalized || normalized.length > maximumIdentityLength || !/^[\w:./@+-]+$/u.test(normalized)) throw artifactError('ASTRA_ARTIFACT_INVALID_ARGUMENT', `${field} 格式无效。`);
   return normalized;
 }
 
 function normalizeMimeType(value: string): string {
-  if (typeof value !== 'string') throw artifactError('ZEUS_ARTIFACT_INVALID_ARGUMENT', 'mimeType 必须是字符串。');
+  if (typeof value !== 'string') throw artifactError('ASTRA_ARTIFACT_INVALID_ARGUMENT', 'mimeType 必须是字符串。');
   const normalized = value.trim().toLowerCase();
   if (!normalized || normalized.length > maximumMimeTypeLength || !/^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+(?:\s*;\s*[a-z0-9!#$&^_.+-]+=[a-z0-9!#$&^_.+"'():-]+)*$/u.test(normalized)) {
-    throw artifactError('ZEUS_ARTIFACT_INVALID_ARGUMENT', 'mimeType 格式无效。');
+    throw artifactError('ASTRA_ARTIFACT_INVALID_ARGUMENT', 'mimeType 格式无效。');
   }
   return normalized;
 }
 
 function normalizeSha256(value: string): string {
   const normalized = typeof value === 'string' ? value.trim().toLowerCase() : '';
-  if (!/^[a-f0-9]{64}$/u.test(normalized)) throw artifactError('ZEUS_ARTIFACT_INVALID_ARGUMENT', 'SHA-256 格式无效。');
+  if (!/^[a-f0-9]{64}$/u.test(normalized)) throw artifactError('ASTRA_ARTIFACT_INVALID_ARGUMENT', 'SHA-256 格式无效。');
   return normalized;
 }
 
 function normalizeTimestamp(value: string): string {
-  if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) throw artifactError('ZEUS_ARTIFACT_INVALID_ARGUMENT', '时间戳无效。');
+  if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) throw artifactError('ASTRA_ARTIFACT_INVALID_ARGUMENT', '时间戳无效。');
   return new Date(value).toISOString();
 }
 
 function normalizeRetentionOwnerClass(value: ArtifactRetentionOwnerClass): ArtifactRetentionOwnerClass {
   if (['active_task', 'active_conversation', 'archived_conversation', 'deleted_owner', 'export', 'restored_recovery'].includes(value)) return value;
-  throw artifactError('ZEUS_ARTIFACT_INVALID_ARGUMENT', 'Artifact 保留 ownerClass 无效。');
+  throw artifactError('ASTRA_ARTIFACT_INVALID_ARGUMENT', 'Artifact 保留 ownerClass 无效。');
 }
 
 function normalizeReason(value: string): string {
   const normalized = typeof value === 'string' ? value.trim() : '';
-  if (!normalized || Buffer.byteLength(normalized) > 4_096) throw artifactError('ZEUS_ARTIFACT_INVALID_ARGUMENT', 'Artifact 保留原因无效。');
+  if (!normalized || Buffer.byteLength(normalized) > 4_096) throw artifactError('ASTRA_ARTIFACT_INVALID_ARGUMENT', 'Artifact 保留原因无效。');
   return normalized;
 }
 
@@ -1569,13 +1569,13 @@ function isNodeError(error: unknown): error is NodeJS.ErrnoException {
 }
 
 function boundedInteger(value: number, field: string, minimum: number, maximum: number): number {
-  if (!Number.isSafeInteger(value) || value < minimum || value > maximum) throw artifactError('ZEUS_ARTIFACT_INVALID_ARGUMENT', `${field} 必须位于 ${minimum} 到 ${maximum}。`);
+  if (!Number.isSafeInteger(value) || value < minimum || value > maximum) throw artifactError('ASTRA_ARTIFACT_INVALID_ARGUMENT', `${field} 必须位于 ${minimum} 到 ${maximum}。`);
   return value;
 }
 
 function assertSameArtifact(row: ArtifactObjectRow, input: { contentSha256: string; contentByteLength: number; mimeType: string; encoding: ArtifactEncoding; staged: { byteLength: number } }): void {
   if (row.content_sha256 !== input.contentSha256 || row.content_byte_length !== input.contentByteLength || row.byte_length !== input.staged.byteLength || row.mime_type !== input.mimeType || row.encoding !== input.encoding) {
-    throw artifactError('ZEUS_ARTIFACT_HASH_COLLISION', '相同存储 SHA-256 对应的 Artifact 元数据不同。');
+    throw artifactError('ASTRA_ARTIFACT_HASH_COLLISION', '相同存储 SHA-256 对应的 Artifact 元数据不同。');
   }
 }
 
@@ -1629,21 +1629,21 @@ function parseGcPolicy(value: string): ArtifactGcCandidateManifest['policy'] {
     };
   } catch (error) {
     if (error instanceof ArtifactStoreError) throw error;
-    throw artifactError('ZEUS_ARTIFACT_DAMAGED', 'Artifact GC 策略不可解析。', error);
+    throw artifactError('ASTRA_ARTIFACT_DAMAGED', 'Artifact GC 策略不可解析。', error);
   }
 }
 
 async function ensurePrivateDirectory(path: string): Promise<void> {
   await mkdir(path, { recursive: true, mode: 0o700 });
   const metadata = await lstat(path);
-  if (!metadata.isDirectory() || metadata.isSymbolicLink()) throw artifactError('ZEUS_ARTIFACT_PATH_ESCAPE', `Artifact 目录不安全：${path}`);
+  if (!metadata.isDirectory() || metadata.isSymbolicLink()) throw artifactError('ASTRA_ARTIFACT_PATH_ESCAPE', `Artifact 目录不安全：${path}`);
   await chmod(path, 0o700);
 }
 
 function ensurePrivateDirectorySync(path: string): void {
   mkdirSync(path, { recursive: true, mode: 0o700 });
   const metadata = lstatSync(path);
-  if (!metadata.isDirectory() || metadata.isSymbolicLink()) throw artifactError('ZEUS_ARTIFACT_PATH_ESCAPE', `Artifact 目录不安全：${path}`);
+  if (!metadata.isDirectory() || metadata.isSymbolicLink()) throw artifactError('ASTRA_ARTIFACT_PATH_ESCAPE', `Artifact 目录不安全：${path}`);
   chmodSync(path, 0o700);
 }
 
@@ -1672,10 +1672,10 @@ async function verifyImmutableFile(path: string, expectedSha256: string, expecte
   try {
     metadata = await lstat(path);
   } catch (error) {
-    throw artifactError('ZEUS_ARTIFACT_DAMAGED', `Artifact 文件不存在：${path}`, error);
+    throw artifactError('ASTRA_ARTIFACT_DAMAGED', `Artifact 文件不存在：${path}`, error);
   }
-  if (!metadata.isFile() || metadata.isSymbolicLink() || metadata.size !== expectedBytes) throw artifactError('ZEUS_ARTIFACT_DAMAGED', `Artifact 文件类型或大小不一致：${path}`);
-  if (verifyHash && (await sha256File(path)) !== expectedSha256) throw artifactError('ZEUS_ARTIFACT_DAMAGED', `Artifact 文件哈希不一致：${path}`);
+  if (!metadata.isFile() || metadata.isSymbolicLink() || metadata.size !== expectedBytes) throw artifactError('ASTRA_ARTIFACT_DAMAGED', `Artifact 文件类型或大小不一致：${path}`);
+  if (verifyHash && (await sha256File(path)) !== expectedSha256) throw artifactError('ASTRA_ARTIFACT_DAMAGED', `Artifact 文件哈希不一致：${path}`);
 }
 
 function verifyImmutableFileSync(path: string, expectedSha256: string, expectedBytes: number, verifyHash: boolean): void {
@@ -1683,10 +1683,10 @@ function verifyImmutableFileSync(path: string, expectedSha256: string, expectedB
   try {
     metadata = lstatSync(path);
   } catch (error) {
-    throw artifactError('ZEUS_ARTIFACT_DAMAGED', `Artifact 文件不存在：${path}`, error);
+    throw artifactError('ASTRA_ARTIFACT_DAMAGED', `Artifact 文件不存在：${path}`, error);
   }
-  if (!metadata.isFile() || metadata.isSymbolicLink() || metadata.size !== expectedBytes) throw artifactError('ZEUS_ARTIFACT_DAMAGED', `Artifact 文件类型或大小不一致：${path}`);
-  if (verifyHash && sha256FileSync(path) !== expectedSha256) throw artifactError('ZEUS_ARTIFACT_DAMAGED', `Artifact 文件哈希不一致：${path}`);
+  if (!metadata.isFile() || metadata.isSymbolicLink() || metadata.size !== expectedBytes) throw artifactError('ASTRA_ARTIFACT_DAMAGED', `Artifact 文件类型或大小不一致：${path}`);
+  if (verifyHash && sha256FileSync(path) !== expectedSha256) throw artifactError('ASTRA_ARTIFACT_DAMAGED', `Artifact 文件哈希不一致：${path}`);
 }
 
 function sha256FileSync(path: string): string {

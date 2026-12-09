@@ -1,4 +1,4 @@
-import { userFacingErrorCause, type UserFacingErrorCause } from '@zeus/shared';
+import { userFacingErrorCause, type UserFacingErrorCause } from '@astra/shared';
 import type { CodexRemoteControlPairing, CodexRemoteControlSnapshot } from '../../apiClient.js';
 import type { RemoteControlApiClient } from './remoteControlApiClient.js';
 import { errorMessage, ExternalStore } from '../../externalStore.js';

@@ -1,4 +1,4 @@
-/* Modified for Zeus on 2026-11-04; see UPSTREAM.md for the host-boundary changes. */
+/* Modified for Astra on 2026-11-04; see UPSTREAM.md for the host-boundary changes. */
 import { newI18n } from '../../messages.js';
 import { TouchParagraph, touchParent, isTouchExcluded } from './touchParagraph';
 import { isInBlacklist } from './blacklist';
@@ -70,7 +70,7 @@ export function translationSourceElement(element) {
 }
 
 export class Translator {
-  /** Zeus owns requests, local language detection and annotation layout updates. */
+  /** Astra owns requests, local language detection and annotation layout updates. */
   #host;
   /** A stopped instance must not start again after DOMContentLoaded. */
   #stopped = false;
@@ -1068,7 +1068,7 @@ export class Translator {
   }
 
   #attachShadowRootListener() {
-    // Zeus does not inject scripts into the main world or intercept closed shadow roots.
+    // Astra does not inject scripts into the main world or intercept closed shadow roots.
     window.addEventListener('message', this.#windowMessageHandler);
   }
 
@@ -3248,7 +3248,7 @@ export class Translator {
             nodes.forEach((node) => this.#highlightWordsDeeply(node));
           }
 
-          // Zeus exposes no page-supplied JavaScript translation hooks.
+          // Astra exposes no page-supplied JavaScript translation hooks.
         },
         nodes,
       );
@@ -3350,7 +3350,7 @@ export class Translator {
     }
 
     try {
-      const rawResult = await Promise.reject(new Error('Dictionary lookup is not enabled in Zeus.'));
+      const rawResult = await Promise.reject(new Error('Dictionary lookup is not enabled in Astra.'));
       if (this.#hoverBubbleRunId !== currentRunId || this.#hoverBubbleTarget !== highlight) {
         return;
       }
@@ -4360,7 +4360,7 @@ overflow-wrap: anywhere !important;`;
     this.#transOnlyRevertTarget = null;
   }
 
-  // Zeus accepts only locally configured styles; arbitrary script hooks are not exposed.
+  // Astra accepts only locally configured styles; arbitrary script hooks are not exposed.
   #initInjector() {
     if (this.#isJsInjected) return;
     this.#isJsInjected = true;

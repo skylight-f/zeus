@@ -1,4 +1,4 @@
-import { temporaryWorkspaceId, type AutomationNotificationPage, type AutomationNotificationStatus, type NotificationPosition } from '@zeus/shared';
+import { temporaryWorkspaceId, type AutomationNotificationPage, type AutomationNotificationStatus, type NotificationPosition } from '@astra/shared';
 import {
   AutomationNotificationRepository,
   DigitalTeamNodeAttemptRepository,
@@ -12,13 +12,13 @@ import {
   type DigitalEmployeeExecutionRepository,
   type ProjectRepository,
   type TaskWorkRunRepository,
-  type ZeusDatabasePort,
-} from '@zeus/storage';
+  type AstraDatabasePort,
+} from '@astra/storage';
 
 /** 通知使用已有领域仓库解析身份，不向 Renderer 暴露执行表。 */
 export interface AutomationNotificationServiceOptions {
   /** 同一数据库的耐久事务。 */
-  db: ZeusDatabasePort;
+  db: AstraDatabasePort;
   /** 自动化运行事实。 */
   runs: AutomationRunRepository;
   /** 冻结规则名称。 */
@@ -85,7 +85,7 @@ export function createAutomationNotificationService(options: AutomationNotificat
         conversationTitle: valid ? conversation.title : '',
         status,
         errorMessage: errorMessage ? options.redact(errorMessage).slice(0, 2048) : null,
-        errorCode: conversationId && !valid ? 'ZEUS_AUTOMATION_CONVERSATION_NOT_FOUND' : run.errorCode,
+        errorCode: conversationId && !valid ? 'ASTRA_AUTOMATION_CONVERSATION_NOT_FOUND' : run.errorCode,
         canResume,
       });
     }
@@ -162,7 +162,7 @@ export function createAutomationNotificationService(options: AutomationNotificat
         for (const source of pending) {
           /** 外键保证运行存在，丢失意味着数据已不一致，不能静默遗漏。 */
           const run = options.runs.getById(source.id);
-          if (!run) throw new Error('ZEUS_AUTOMATION_RUN_NOT_FOUND: 通知关联的运行不存在。');
+          if (!run) throw new Error('ASTRA_AUTOMATION_RUN_NOT_FOUND: 通知关联的运行不存在。');
           notifications.project(source, describe({ ...run, ...source.snapshot }));
         }
         publishChanged();
@@ -187,7 +187,7 @@ export function createAutomationNotificationService(options: AutomationNotificat
         const missing = item.conversationId && (!conversation || conversation.projectId !== item.projectId);
         return {
           ...item,
-          ...(missing ? { conversationId: null, errorCode: 'ZEUS_AUTOMATION_CONVERSATION_NOT_FOUND', errorMessage: '原会话已不存在或归属已变化。' } : {}),
+          ...(missing ? { conversationId: null, errorCode: 'ASTRA_AUTOMATION_CONVERSATION_NOT_FOUND', errorMessage: '原会话已不存在或归属已变化。' } : {}),
           canResume: Boolean(run && options.runs.canResumeDispatch(run)),
         };
       });

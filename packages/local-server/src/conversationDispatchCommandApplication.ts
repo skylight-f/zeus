@@ -1,4 +1,4 @@
-import { userFacingErrorCause, type UserFacingErrorCause } from '@zeus/shared';
+import { userFacingErrorCause, type UserFacingErrorCause } from '@astra/shared';
 import { createHash } from 'node:crypto';
 import {
   canonicalCommandInputJson,
@@ -10,8 +10,8 @@ import {
   type ConversationDispatchWirePayload,
   type ConversationDispatchWireRequest,
   type ConversationDispatchWireScopeKind,
-} from '@zeus/shared';
-import { ArtifactStore, CommandDeliveryRepository, CommandDeliveryStoreError, type ArtifactRef, type CommandDeliveryOutcome, type CommandDeliveryReceiptRecord, type CommandOutboxRecord, type ZeusDatabase } from '@zeus/storage';
+} from '@astra/shared';
+import { ArtifactStore, CommandDeliveryRepository, CommandDeliveryStoreError, type ArtifactRef, type CommandDeliveryOutcome, type CommandDeliveryReceiptRecord, type CommandOutboxRecord, type AstraDatabase } from '@astra/storage';
 import { createCommandValidation } from './commandApplicationPrimitives.js';
 
 export const conversationDispatchCommandTypes = conversationDispatchWireCommandTypes;
@@ -45,7 +45,7 @@ export class ConversationDispatchCommandApplicationError extends Error {
   readonly name = 'ConversationDispatchCommandApplicationError';
 
   constructor(
-    readonly code: 'ZEUS_CONVERSATION_DISPATCH_COMMAND_INVALID' | 'ZEUS_CONVERSATION_DISPATCH_COMMAND_RESULT_MISSING' | 'ZEUS_CONVERSATION_DISPATCH_COMMAND_RESULT_TOO_LARGE' | 'ZEUS_CONVERSATION_DISPATCH_COMMAND_OUTCOME_UNKNOWN',
+    readonly code: 'ASTRA_CONVERSATION_DISPATCH_COMMAND_INVALID' | 'ASTRA_CONVERSATION_DISPATCH_COMMAND_RESULT_MISSING' | 'ASTRA_CONVERSATION_DISPATCH_COMMAND_RESULT_TOO_LARGE' | 'ASTRA_CONVERSATION_DISPATCH_COMMAND_OUTCOME_UNKNOWN',
     message: string,
     readonly statusCode: 400 | 409 | 500,
     readonly recoveryRequired = false,
@@ -73,7 +73,7 @@ export class ConversationDispatchCommandApplication {
 
   constructor(
     private readonly options: {
-      db: ZeusDatabase;
+      db: AstraDatabase;
       deliveries: CommandDeliveryRepository;
       artifacts: ArtifactStore;
       redactSensitiveText(value: string): { text: string };
@@ -188,7 +188,7 @@ export class ConversationDispatchCommandApplication {
       const resultArtifact = await this.options.artifacts.putJson({
         value: result,
         owner: resultOwner(input.parsed.command.commandId),
-        mimeType: 'application/vnd.zeus.conversation-dispatch-command-result+json',
+        mimeType: 'application/vnd.astra.conversation-dispatch-command-result+json',
         compression: 'gzip-v1',
         createdAt: this.options.now().toISOString(),
       });
@@ -243,7 +243,7 @@ export class ConversationDispatchCommandApplication {
       });
       return { state: 'prepared', parsed: input.parsed, outbox: delivery.outbox };
     } catch (error) {
-      if (!isCommandDeliveryError(error) || error.code !== 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED') throw error;
+      if (!isCommandDeliveryError(error) || error.code !== 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED') throw error;
       const latest = this.options.deliveries.get(input.parsed.command.commandId)?.attempts.at(-1);
       if (!latest?.receipt || latest.outcome !== 'accepted') throw error;
       return { state: 'accepted_replay', parsed: input.parsed, outbox: latest, receipt: latest.receipt };
@@ -334,15 +334,15 @@ function assertReplayableResultSize(value: unknown): void {
 }
 
 function invalidCommand(message: string): ConversationDispatchCommandApplicationError {
-  return new ConversationDispatchCommandApplicationError('ZEUS_CONVERSATION_DISPATCH_COMMAND_INVALID', message, 400);
+  return new ConversationDispatchCommandApplicationError('ASTRA_CONVERSATION_DISPATCH_COMMAND_INVALID', message, 400);
 }
 
 function missingResult(commandId: string): ConversationDispatchCommandApplicationError {
-  return new ConversationDispatchCommandApplicationError('ZEUS_CONVERSATION_DISPATCH_COMMAND_RESULT_MISSING', `Accepted conversation dispatch command ${commandId} is missing its immutable result.`, 500);
+  return new ConversationDispatchCommandApplicationError('ASTRA_CONVERSATION_DISPATCH_COMMAND_RESULT_MISSING', `Accepted conversation dispatch command ${commandId} is missing its immutable result.`, 500);
 }
 
 function resultTooLarge(message: string): ConversationDispatchCommandApplicationError {
-  return new ConversationDispatchCommandApplicationError('ZEUS_CONVERSATION_DISPATCH_COMMAND_RESULT_TOO_LARGE', message, 500);
+  return new ConversationDispatchCommandApplicationError('ASTRA_CONVERSATION_DISPATCH_COMMAND_RESULT_TOO_LARGE', message, 500);
 }
 
 function isExplicitExternalRejection(error: unknown): boolean {
@@ -350,11 +350,11 @@ function isExplicitExternalRejection(error: unknown): boolean {
 }
 
 function isCommandDeliveryError(error: unknown): error is CommandDeliveryStoreError {
-  return Boolean(error) && typeof error === 'object' && typeof (error as { code?: unknown }).code === 'string' && (error as { code: string }).code.startsWith('ZEUS_COMMAND_DELIVERY_');
+  return Boolean(error) && typeof error === 'object' && typeof (error as { code?: unknown }).code === 'string' && (error as { code: string }).code.startsWith('ASTRA_COMMAND_DELIVERY_');
 }
 
 function isReceiptConflict(error: unknown): boolean {
-  return isCommandDeliveryError(error) && error.code === 'ZEUS_COMMAND_DELIVERY_RECEIPT_CONFLICT';
+  return isCommandDeliveryError(error) && error.code === 'ASTRA_COMMAND_DELIVERY_RECEIPT_CONFLICT';
 }
 
 function serializeError(error: unknown, redactSensitiveText: (value: string) => { text: string }): Record<string, unknown> {
@@ -382,7 +382,7 @@ function boundedScalar(value: string | number): string | number {
 
 function outcomeUnknown(cause: unknown, redactSensitiveText: (value: string) => { text: string }): ConversationDispatchCommandApplicationError {
   const detail = boundedErrorMessage(cause instanceof Error ? cause.message : String(cause), redactSensitiveText);
-  return new ConversationDispatchCommandApplicationError('ZEUS_CONVERSATION_DISPATCH_COMMAND_OUTCOME_UNKNOWN', `Conversation dispatch result is unknown after the external write started: ${detail}`, 409, true, userFacingErrorCause(cause));
+  return new ConversationDispatchCommandApplicationError('ASTRA_CONVERSATION_DISPATCH_COMMAND_OUTCOME_UNKNOWN', `Conversation dispatch result is unknown after the external write started: ${detail}`, 409, true, userFacingErrorCause(cause));
 }
 
 export function conversationDispatchCommandHttpError(error: unknown): { statusCode: number; payload: { error: string; message: string; recoveryRequired?: true; cause?: UserFacingErrorCause } } | null {
@@ -400,7 +400,7 @@ export function conversationDispatchCommandHttpError(error: unknown): { statusCo
   }
   if (error instanceof CommandEnvelopeError) return { statusCode: 400, payload: { error: error.code, message: error.message } };
   if (!isCommandDeliveryError(error)) return null;
-  const recoveryRequired = error.code === 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED';
-  const statusCode = error.code === 'ZEUS_COMMAND_DELIVERY_NOT_FOUND' ? 404 : error.code === 'ZEUS_COMMAND_DELIVERY_INVALID_ARGUMENT' ? 400 : error.code === 'ZEUS_COMMAND_DELIVERY_SCHEMA_CONFLICT' ? 500 : 409;
+  const recoveryRequired = error.code === 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED';
+  const statusCode = error.code === 'ASTRA_COMMAND_DELIVERY_NOT_FOUND' ? 404 : error.code === 'ASTRA_COMMAND_DELIVERY_INVALID_ARGUMENT' ? 400 : error.code === 'ASTRA_COMMAND_DELIVERY_SCHEMA_CONFLICT' ? 500 : 409;
   return { statusCode, payload: { error: error.code, message: error.message, cause: userFacingErrorCause(error).cause, ...(recoveryRequired ? { recoveryRequired: true as const } : {}) } };
 }

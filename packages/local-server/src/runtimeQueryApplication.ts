@@ -1,7 +1,7 @@
-import type { AiCliAdapterDescriptor, AiCliAdapterStatus, AiRuntimeLogEntry, AiRuntimeSession, AiRuntimeTerminalReplayOperation, AiRuntimeTerminalSnapshot } from '@zeus/ai-runtime';
-import type { CommandShell } from '@zeus/shared';
+import type { AiCliAdapterDescriptor, AiCliAdapterStatus, AiRuntimeLogEntry, AiRuntimeSession, AiRuntimeTerminalReplayOperation, AiRuntimeTerminalSnapshot } from '@astra/ai-runtime';
+import type { CommandShell } from '@astra/shared';
 import { isAbsolute, relative, resolve } from 'node:path';
-import type { RuntimeLogStream, RuntimeSessionRepository, TerminalEventRepository, ZeusRuntimeLogRecord, ZeusRuntimeSessionRecord, ZeusTerminalEventRecord } from '@zeus/storage';
+import type { RuntimeLogStream, RuntimeSessionRepository, TerminalEventRepository, AstraRuntimeLogRecord, AstraRuntimeSessionRecord, AstraTerminalEventRecord } from '@astra/storage';
 
 export type RuntimeAutoConfirmationPolicy = 'never' | 'low_risk_only';
 
@@ -49,14 +49,14 @@ export interface RuntimeAdapterReadEffectPort {
   listAdapters(): AiCliAdapterDescriptor[];
   /** 用户显式进入单个 check 路由时才允许探测 CLI；不得启动会话或保存探测结果。 */
   checkAdapter(adapterId: string, configuredCommandPath?: string): Promise<AiCliAdapterStatus>;
-  /** 仅为 Zeus 管理的 Codex 检测官方更新，外部安装不查询新版。 */
+  /** 仅为 Astra 管理的 Codex 检测官方更新，外部安装不查询新版。 */
   checkCodexUpdate(adapter: AiCliAdapterStatus): Promise<CodexRuntimeUpdateStatus>;
 }
 
 /** Codex 程序版本检测结果；模型权限仍由运行时目录单独决定。 */
 export interface CodexRuntimeUpdateStatus {
   adapter: AiCliAdapterStatus;
-  /** 只有 Zeus 管理的安装才参与版本更新检查、提醒和安装。 */
+  /** 只有 Astra 管理的安装才参与版本更新检查、提醒和安装。 */
   managedInstallation: boolean;
   status: 'available' | 'up_to_date' | 'unavailable';
   currentVersion: string | null;
@@ -64,7 +64,7 @@ export interface CodexRuntimeUpdateStatus {
   checkedAt: string;
 }
 
-/** 只认探针解析出的绝对程序路径；目录名称相似或用户全局安装都不属于 Zeus。 */
+/** 只认探针解析出的绝对程序路径；目录名称相似或用户全局安装都不属于 Astra。 */
 export function isManagedCodexStandalone(commandPath: string | null | undefined, codexHome: string | undefined): codexHome is string {
   if (!commandPath || !isAbsolute(commandPath) || !codexHome || !isAbsolute(codexHome)) return false;
   /** path.relative 同时遵守 Windows 盘符与路径分隔符，不能用斜杠字符串前缀认领。 */
@@ -75,13 +75,13 @@ export function isManagedCodexStandalone(commandPath: string | null | undefined,
 /** 安装前重验归属和用户确认的版本，禁止空请求触发更新或把新发布的版本偷偷替换进去。 */
 export function assertCodexUpdateTarget(update: Pick<CodexRuntimeUpdateStatus, 'managedInstallation' | 'status' | 'currentVersion' | 'latestVersion'>, targetVersion: unknown): asserts targetVersion is string {
   if (typeof targetVersion !== 'string' || !/^\d+\.\d+\.\d+(?:-(?:alpha|beta)(?:\.\d+)*)?$/u.test(targetVersion)) {
-    throw queryError('ZEUS_CODEX_UPDATE_CONFIRMATION_REQUIRED', '请先检测更新，再选择要安装的 Codex 版本。', 400);
+    throw queryError('ASTRA_CODEX_UPDATE_CONFIRMATION_REQUIRED', '请先检测更新，再选择要安装的 Codex 版本。', 400);
   }
-  if (!update.managedInstallation) throw queryError('ZEUS_CODEX_UPDATE_EXTERNAL_INSTALLATION', 'Zeus 不管理这份 Codex。', 409);
-  if (update.status === 'unavailable') throw queryError('ZEUS_CODEX_UPDATE_NOT_AVAILABLE', '当前 Codex 程序不可更新，请重新检测。', 409);
+  if (!update.managedInstallation) throw queryError('ASTRA_CODEX_UPDATE_EXTERNAL_INSTALLATION', 'Astra 不管理这份 Codex。', 409);
+  if (update.status === 'unavailable') throw queryError('ASTRA_CODEX_UPDATE_NOT_AVAILABLE', '当前 Codex 程序不可更新，请重新检测。', 409);
   /** 已安装目标版本时只允许复核运行状态，不重新下载或降级。 */
   const expectedVersion = update.status === 'available' ? update.latestVersion : update.currentVersion;
-  if (targetVersion !== expectedVersion) throw queryError('ZEUS_CODEX_UPDATE_TARGET_CHANGED', 'Codex 版本已变化，请重新检测后再决定是否更新。', 409);
+  if (targetVersion !== expectedVersion) throw queryError('ASTRA_CODEX_UPDATE_TARGET_CHANGED', 'Codex 版本已变化，请重新检测后再决定是否更新。', 409);
 }
 
 export interface LiveRuntimeReadPort {
@@ -110,7 +110,7 @@ export class RuntimeQueryApplication {
 
   /** 仅未知适配器返回不存在；真实检测故障保留自身原因。 */
   async checkAdapter(adapterId: string): Promise<AiCliAdapterStatus> {
-    if (!isRuntimeAdapterId(adapterId)) throw queryError('ZEUS_RUNTIME_ADAPTER_NOT_FOUND', 'AI Runtime adapter not found', 404);
+    if (!isRuntimeAdapterId(adapterId)) throw queryError('ASTRA_RUNTIME_ADAPTER_NOT_FOUND', 'AI Runtime adapter not found', 404);
     /** 每次重新读取设置，不能沿用安装前或编辑路径前的检测结果。 */
     const configuredPath = this.ports.readSettings().adapterCliPaths[adapterId];
     return this.ports.adapters.checkAdapter(adapterId, configuredPath);
@@ -214,7 +214,7 @@ export class RuntimeQueryApplication {
         capturedAt,
       };
     }
-    const kept: ZeusTerminalEventRecord[] = [];
+    const kept: AstraTerminalEventRecord[] = [];
     let keptBytes = 0;
     for (let index = page.items.length - 1; index >= 0; index -= 1) {
       const item = page.items[index]!;
@@ -254,13 +254,13 @@ export class RuntimeQueryApplication {
 
   private requireSession(sessionId: string): AiRuntimeSession {
     const session = this.ports.liveRuntime.getSession(sessionId) ?? toAiRuntimeSessionOrUndefined(this.ports.runtimeSessions.getById(sessionId));
-    if (!session) throw queryError('ZEUS_RUNTIME_SESSION_NOT_FOUND', 'AI Runtime session not found', 404);
+    if (!session) throw queryError('ASTRA_RUNTIME_SESSION_NOT_FOUND', 'AI Runtime session not found', 404);
     return session;
   }
 
   private assertSessionExists(sessionId: string): void {
     if (!this.ports.liveRuntime.getSession(sessionId) && !this.ports.runtimeSessions.getById(sessionId)) {
-      throw queryError('ZEUS_RUNTIME_SESSION_NOT_FOUND', 'AI Runtime session not found', 404);
+      throw queryError('ASTRA_RUNTIME_SESSION_NOT_FOUND', 'AI Runtime session not found', 404);
     }
   }
 
@@ -308,7 +308,7 @@ export class RuntimeQueryApplication {
 }
 
 /** 文件日志尚为空时按 SQLite 事件顺序构造等价回放。 */
-function buildTerminalEventReplay(events: ZeusTerminalEventRecord[]): AiRuntimeTerminalReplayOperation[] {
+function buildTerminalEventReplay(events: AstraTerminalEventRecord[]): AiRuntimeTerminalReplayOperation[] {
   const operations: AiRuntimeTerminalReplayOperation[] = [];
   for (const event of events) {
     if (event.eventType === 'resize') {
@@ -322,7 +322,7 @@ function buildTerminalEventReplay(events: ZeusTerminalEventRecord[]): AiRuntimeT
 }
 
 /** 解析持久化的字符网格与原始输出字节位置。 */
-function parseTerminalResizeEvent(event: ZeusTerminalEventRecord): { cols: number; rows: number; byteOffset: number } | null {
+function parseTerminalResizeEvent(event: AstraTerminalEventRecord): { cols: number; rows: number; byteOffset: number } | null {
   try {
     const value = JSON.parse(event.content) as { cols?: unknown; rows?: unknown; byteOffset?: unknown };
     if (!Number.isInteger(value.cols) || Number(value.cols) <= 0 || !Number.isInteger(value.rows) || Number(value.rows) <= 0 || !Number.isInteger(value.byteOffset) || Number(value.byteOffset) < 0) return null;
@@ -333,7 +333,7 @@ function parseTerminalResizeEvent(event: ZeusTerminalEventRecord): { cols: numbe
 }
 
 /** 按 resize 的原始字节边界拆分终端尾部，不改写任何输出字符。 */
-function buildTerminalReplay(rawTail: { text: string; startByte: number; totalBytes: number }, events: ZeusTerminalEventRecord[]): AiRuntimeTerminalReplayOperation[] | undefined {
+function buildTerminalReplay(rawTail: { text: string; startByte: number; totalBytes: number }, events: AstraTerminalEventRecord[]): AiRuntimeTerminalReplayOperation[] | undefined {
   /** 无效或落在文件尾部之外的元数据不能影响回放。 */
   const points = events.map(parseTerminalResizeEvent).filter((point): point is NonNullable<typeof point> => point !== null && point.byteOffset <= rawTail.totalBytes);
   if (points.length === 0) return undefined;
@@ -355,7 +355,7 @@ function buildTerminalReplay(rawTail: { text: string; startByte: number; totalBy
   return operations;
 }
 
-function toTerminalReplayLog(event: ZeusTerminalEventRecord, includeContent = true): AiRuntimeLogEntry {
+function toTerminalReplayLog(event: AstraTerminalEventRecord, includeContent = true): AiRuntimeLogEntry {
   const prefix = 'terminal_event_';
   return {
     id: event.id.startsWith(prefix) ? event.id.slice(prefix.length) : event.id,
@@ -366,11 +366,11 @@ function toTerminalReplayLog(event: ZeusTerminalEventRecord, includeContent = tr
   };
 }
 
-export function toAiRuntimeSessionOrUndefined(record: ZeusRuntimeSessionRecord | undefined): AiRuntimeSession | undefined {
+export function toAiRuntimeSessionOrUndefined(record: AstraRuntimeSessionRecord | undefined): AiRuntimeSession | undefined {
   return record ? toAiRuntimeSession(record) : undefined;
 }
 
-export function toAiRuntimeSession(record: ZeusRuntimeSessionRecord): AiRuntimeSession {
+export function toAiRuntimeSession(record: AstraRuntimeSessionRecord): AiRuntimeSession {
   return {
     id: record.id,
     projectId: record.projectId,
@@ -394,7 +394,7 @@ export function runtimeSessionIsConfirmedTerminal(session: { status: string; end
   return (session.status === 'exited' || session.status === 'failed' || session.status === 'stopped' || session.status === 'lost') && Boolean(session.endedAt);
 }
 
-export function toAiRuntimeLogEntry(record: ZeusRuntimeLogRecord): AiRuntimeLogEntry {
+export function toAiRuntimeLogEntry(record: AstraRuntimeLogRecord): AiRuntimeLogEntry {
   return {
     id: record.id,
     sessionId: record.sessionId,

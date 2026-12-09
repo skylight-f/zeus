@@ -1,23 +1,23 @@
 /* 进度共用产品语义色，环境卡片与独立窗口保持相同的信息层级。 */
 .git-delivery-progress {
-  --delivery-progress-color: var(--zeus-brand-text, var(--zeus-product-accent, #6554d9));
+  --delivery-progress-color: var(--astra-brand-text, var(--astra-product-accent, #6554d9));
   display: grid;
   gap: 10px;
   min-inline-size: 0;
-  color: var(--zeus-product-muted, #74747d);
+  color: var(--astra-product-muted, #74747d);
   font-size: 11px;
   font-weight: 400;
   line-height: 16px;
 }
 .git-delivery-progress[data-delivery-state='attention'] {
-  --delivery-progress-color: var(--session-warning, var(--zeus-status-warning-text, #98620d));
+  --delivery-progress-color: var(--session-warning, var(--astra-status-warning-text, #98620d));
   color: var(--delivery-progress-color);
 }
 .git-delivery-progress[data-delivery-state='stopped'] {
-  --delivery-progress-color: var(--zeus-product-muted);
+  --delivery-progress-color: var(--astra-product-muted);
 }
 .git-delivery-progress[data-delivery-state='succeeded'] {
-  --delivery-progress-color: var(--zeus-status-success-text, #268353);
+  --delivery-progress-color: var(--astra-status-success-text, #268353);
 }
 /* 两个入口使用同一行控制按钮；窄卡片按实际宽度换行。 */
 .git-delivery-run-actions {
@@ -67,7 +67,7 @@
   gap: 10px;
   padding-block: 6px;
   min-inline-size: 0;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   text-align: start;
   font-size: 12px;
   line-height: 20px;
@@ -75,7 +75,7 @@
 }
 /* 异常步骤可通过键盘查看原因，焦点不改变时间线尺寸。 */
 .git-delivery-progress-step[data-icon-tooltip]:focus-visible {
-  outline: 2px solid var(--zeus-focus-line);
+  outline: 2px solid var(--astra-focus-line);
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -87,11 +87,11 @@
   inset-block-start: 26px;
   inset-block-end: -6px;
   inline-size: 1px;
-  background: var(--zeus-control-border);
+  background: var(--astra-control-border);
   pointer-events: none;
 }
 .git-delivery-progress-step[data-step-state='succeeded']:not(:last-child)::after {
-  background: color-mix(in srgb, var(--zeus-brand-text) 30%, transparent);
+  background: color-mix(in srgb, var(--astra-brand-text) 30%, transparent);
 }
 .git-delivery-progress-step-marker {
   display: grid;
@@ -99,7 +99,7 @@
   inline-size: 20px;
   block-size: 20px;
   border-radius: 50%;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   background: color-mix(in srgb, currentColor 7%, transparent);
 }
 .git-delivery-progress-step-marker > svg {
@@ -115,10 +115,10 @@
 }
 .git-delivery-progress-step[data-step-state='succeeded'] .git-delivery-progress-step-marker,
 .git-delivery-progress-step[data-step-state='partial'] .git-delivery-progress-step-marker {
-  color: var(--zeus-brand-text, var(--zeus-product-accent, #6554d9));
+  color: var(--astra-brand-text, var(--astra-product-accent, #6554d9));
 }
 .git-delivery-progress-step[data-step-state='running'] {
-  color: var(--zeus-product-text);
+  color: var(--astra-product-text);
   font-weight: 600;
 }
 .git-delivery-progress-step[data-step-state='running'] .git-delivery-progress-step-marker {
@@ -144,7 +144,7 @@
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: var(--zeus-product-text);
+  color: var(--astra-product-text);
   font: inherit;
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -154,13 +154,13 @@
 .git-delivery-command-link > svg {
   flex: 0 0 13px;
   block-size: 13px;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
 }
 .git-delivery-command-link:hover > span {
   text-decoration: underline;
 }
 .git-delivery-command-link:focus-visible {
-  outline: 2px solid var(--zeus-focus-line);
+  outline: 2px solid var(--astra-focus-line);
   outline-offset: 2px;
 }
 /* 失败摘要只放阶段和首条原因，完整日志由执行页承载。 */
@@ -170,19 +170,19 @@
   gap: 3px;
   margin-block-start: 5px;
   padding: 7px 8px;
-  border: 1px solid color-mix(in srgb, var(--zeus-status-warning-text, #98620d) 16%, var(--zeus-product-line-soft));
+  border: 1px solid color-mix(in srgb, var(--astra-status-warning-text, #98620d) 16%, var(--astra-product-line-soft));
   border-radius: 8px;
-  background: color-mix(in srgb, var(--zeus-status-warning-text, #98620d) 5%, var(--zeus-product-panel));
-  color: var(--zeus-product-muted);
+  background: color-mix(in srgb, var(--astra-status-warning-text, #98620d) 5%, var(--astra-product-panel));
+  color: var(--astra-product-muted);
   font-size: 11px;
   line-height: 16px;
 }
 .git-delivery-command-error > strong {
-  color: var(--zeus-status-warning-text, #98620d);
+  color: var(--astra-status-warning-text, #98620d);
   font-weight: 620;
 }
 .git-delivery-command-error > code {
-  font-family: var(--zeus-font-mono, 'SFMono-Regular', Consolas, monospace);
+  font-family: var(--astra-font-mono, 'SFMono-Regular', Consolas, monospace);
   overflow-wrap: anywhere;
 }
 .git-delivery-command-error-reason,
@@ -196,7 +196,7 @@
 /* 失败原因在所属步骤下换行，窄侧栏也能直接阅读。 */
 .git-delivery-progress-step-error {
   display: block;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 11px;
   line-height: 16px;
   white-space: pre-line;
@@ -209,7 +209,7 @@
   color: var(--delivery-progress-color);
 }
 .git-delivery-progress-step-count {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-variant-numeric: tabular-nums;
 }
 .git-delivery-progress[data-delivery-state='running'] .git-delivery-progress-spinner {

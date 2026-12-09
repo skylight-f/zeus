@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { commandEnvelopeSchemaGeneration, parseCommandEnvelope, type CommandEnvelope, type CommandScopeKind } from '@zeus/shared';
-import { currentDatabasePerformanceTraceId, type CommandDeliveryRepository } from '@zeus/storage';
+import { commandEnvelopeSchemaGeneration, parseCommandEnvelope, type CommandEnvelope, type CommandScopeKind } from '@astra/shared';
+import { currentDatabasePerformanceTraceId, type CommandDeliveryRepository } from '@astra/storage';
 
 export type PiProviderCommandOperation = 'session_open' | 'session_compact' | 'run_start' | 'run_steer' | 'run_interrupt';
 
@@ -168,7 +168,7 @@ export class PiProviderCommandAttempt {
   }
 
   private assertOpen(action: string): void {
-    if (this.settled) throw commandError('ZEUS_PI_PROVIDER_COMMAND_ALREADY_SETTLED', `Pi Provider 命令已收口，不能再次${action}。`);
+    if (this.settled) throw commandError('ASTRA_PI_PROVIDER_COMMAND_ALREADY_SETTLED', `Pi Provider 命令已收口，不能再次${action}。`);
   }
 }
 
@@ -188,7 +188,7 @@ export class PiProviderCommandApplicationService {
       schemaGeneration: commandEnvelopeSchemaGeneration,
       commandId,
       commandType: commandType(this.providerKind, input.operation),
-      actor: { kind: 'local_api', id: 'zeus-local-server' },
+      actor: { kind: 'local_api', id: 'astra-local-server' },
       scope: input.scope,
       expectedRevision: null,
       idempotencyKey: stableIdempotencyKey(this.providerKind, input.operation, input.idempotencyKey),
@@ -228,7 +228,7 @@ function parseStoredEnvelope(serialized: string, expected: CommandEnvelope<PiPro
     parsed.payload.resourceId !== expected.payload.resourceId ||
     parsed.payload.requestSha256 !== expected.payload.requestSha256
   ) {
-    throw commandError('ZEUS_PI_PROVIDER_COMMAND_IDENTITY_CONFLICT', '既有 Pi Provider 命令与当前请求身份不一致，拒绝重放。');
+    throw commandError('ASTRA_PI_PROVIDER_COMMAND_IDENTITY_CONFLICT', '既有 Pi Provider 命令与当前请求身份不一致，拒绝重放。');
   }
   return parsed;
 }

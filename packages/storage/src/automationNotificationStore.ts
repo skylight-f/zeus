@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import type { AutomationRunRecord } from './automationStore.js';
-import type { AutomationNotification, AutomationNotificationPage, NotificationPosition } from '@zeus/shared';
-import type { ZeusDatabasePort, SqlValue } from './databasePort.js';
+import type { AutomationNotification, AutomationNotificationPage, NotificationPosition } from '@astra/shared';
+import type { AstraDatabasePort, SqlValue } from './databasePort.js';
 import { randomId } from './randomId.js';
 
 /** 投影输入只包含业务摘要，身份和确认状态由仓库管理。 */
@@ -35,7 +35,7 @@ interface NotificationRow {
 }
 
 /** 原未读结果迁入待投影队列，已读历史不会重新提醒。 */
-export function migrateAutomationNotifications(db: ZeusDatabasePort): void {
+export function migrateAutomationNotifications(db: AstraDatabasePort): void {
   /** 此迁移只补充通知状态，不改写历史运行结果。 */
   const migrationId = '20261013_0831_automation_notifications';
   if (db.get('SELECT migration_id FROM schema_migrations WHERE migration_id = ?', [migrationId])) return;
@@ -79,7 +79,7 @@ export function migrateAutomationNotifications(db: ZeusDatabasePort): void {
 }
 
 /** 部分派发失败沿用结果通知，运行本身仍占用原串行队列。 */
-export function migrateAutomationDispatchNotifications(db: ZeusDatabasePort): void {
+export function migrateAutomationDispatchNotifications(db: AstraDatabasePort): void {
   /** 此迁移扩展通知来源，并补齐尚未进入通知的暂停派发。 */
   const migrationId = '20261109_1007_automation_dispatch_notifications';
   if (db.get('SELECT migration_id FROM schema_migrations WHERE migration_id = ?', [migrationId])) return;
@@ -96,7 +96,7 @@ export function migrateAutomationDispatchNotifications(db: ZeusDatabasePort): vo
           'conversationId', NEW.conversation_id, 'executionReferences', json(NEW.execution_references_json),
           'dispatchTargets', json(NEW.dispatch_targets_json), 'dispatchCompletedAt', NEW.dispatch_completed_at)
         WHERE id = NEW.id; END`);
-    db.execute(`UPDATE automation_runs SET unread = 1, error_code = 'ZEUS_AUTOMATION_DISPATCH_INCOMPLETE', error_message = (
+    db.execute(`UPDATE automation_runs SET unread = 1, error_code = 'ASTRA_AUTOMATION_DISPATCH_INCOMPLETE', error_message = (
         SELECT json_extract(target.value, '$.reason') FROM json_each(dispatch_targets_json) target
         WHERE json_extract(target.value, '$.status') IN ('pending', 'accepting') AND json_extract(target.value, '$.reason') IS NOT NULL LIMIT 1)
       WHERE status = 'dispatching' AND error_code IS NULL
@@ -115,7 +115,7 @@ export function migrateAutomationDispatchNotifications(db: ZeusDatabasePort): vo
 /** 通知与原运行共用数据库，已读确认不会修改其他会话。 */
 export class AutomationNotificationRepository {
   /** 使用调用方的事务和耐久提交边界。 */
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   /** 分批读取待处理修订，批次不会限制用户的未读总数。 */
   pending(): PendingAutomationNotification[] {
@@ -168,7 +168,7 @@ export class AutomationNotificationRepository {
         after = ' AND (occurred_at < ? OR (occurred_at = ? AND id < ?))';
         params.push(value[0], value[0], value[1]);
       } catch {
-        throw new Error('ZEUS_AUTOMATION_NOTIFICATION_CURSOR_INVALID: 通知分页位置无效，请重新加载。');
+        throw new Error('ASTRA_AUTOMATION_NOTIFICATION_CURSOR_INVALID: 通知分页位置无效，请重新加载。');
       }
     }
     if (before) {
@@ -197,10 +197,10 @@ export class AutomationNotificationRepository {
 
   /** 仅确认用户实际看见的修订；过期确认不清除较新结果。 */
   acknowledge(id: string, expectedRevision: number): { acknowledged: boolean } {
-    if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1) throw new Error('ZEUS_AUTOMATION_NOTIFICATION_REVISION_INVALID: 通知修订无效。');
+    if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1) throw new Error('ASTRA_AUTOMATION_NOTIFICATION_REVISION_INVALID: 通知修订无效。');
     /** 原通知不存在时不把失败伪装成已读。 */
     const current = this.db.get<{ revision: number }>('SELECT revision FROM automation_notifications WHERE id = ?', [id]);
-    if (!current) throw new Error('ZEUS_AUTOMATION_NOTIFICATION_NOT_FOUND: 通知已不存在，请刷新列表。');
+    if (!current) throw new Error('ASTRA_AUTOMATION_NOTIFICATION_NOT_FOUND: 通知已不存在，请刷新列表。');
     if (current.revision !== expectedRevision) return { acknowledged: false };
     this.db.execute('UPDATE automation_notifications SET read_at = COALESCE(read_at, ?) WHERE id = ? AND revision = ?', [new Date().toISOString(), id, expectedRevision]);
     return { acknowledged: true };

@@ -23,10 +23,10 @@ const { NtExecutable, NtExecutableResource, Resource } = builderRequire('resedit
 const configuration = builderRequire('js-yaml').load(await readFile(new URL('../apps/desktop/electron-builder.windows.yml', import.meta.url), 'utf8'));
 /** 包规则必须只排除原名 Rust 服务，其余可执行文件和动态库保持默认签名。 */
 const selection = { platformSpecificBuildOptions: configuration.win };
-for (const name of ['Zeus.exe', 'Zeus Test.exe', 'zeus-windows-security.exe', 'cua-driver.exe', 'sdk.dll', 'sdk.node', 'runtime.exe']) assert.equal(WinPackager.prototype.shouldSignFile.call(selection, name), true);
-assert.equal(WinPackager.prototype.shouldSignFile.call(selection, 'ZeusWindowsRuntime.exe'), false);
+for (const name of ['Astra.exe', 'Zeus Test.exe', 'astra-windows-security.exe', 'cua-driver.exe', 'sdk.dll', 'sdk.node', 'runtime.exe']) assert.equal(WinPackager.prototype.shouldSignFile.call(selection, name), true);
+assert.equal(WinPackager.prototype.shouldSignFile.call(selection, 'AstraWindowsRuntime.exe'), false);
 /** 所有候选和缓存只写独立临时目录。 */
-const directory = await mkdtemp(join(tmpdir(), 'zeus-native-signing-'));
+const directory = await mkdtemp(join(tmpdir(), 'astra-native-signing-'));
 try {
   /** 验证包目录与输出目录分离，临时签名缓存不能进入应用资源。 */
   const appOutDir = join(directory, 'application');
@@ -41,13 +41,13 @@ try {
     /** 生成最小未签名 PE，仅供资源编辑检查。 */
     const input = Buffer.from(NtExecutable.createEmpty(false).generate());
     input.writeUInt16LE(machine, input.readUInt32LE(60) + 4);
-    await writeFile(join(nativeDirectory, 'ZeusWindowsRuntime.exe'), input);
+    await writeFile(join(nativeDirectory, 'AstraWindowsRuntime.exe'), input);
     /** 只记录签名边界，不伪造 Authenticode 成功。 */
     let signingCalls = 0;
     /** 实际 builder 编辑资源；签名边界由检查代替，不需要发行证书。 */
     const packager = {
       ...selection,
-      appInfo: { productName: 'Zeus Test', copyright: 'Zeus', shortVersion: '1.2.3', shortVersionWindows: '1.2.3' },
+      appInfo: { productName: 'Zeus Test', copyright: 'Astra', shortVersion: '1.2.3', shortVersionWindows: '1.2.3' },
       config: { electronDist: directory },
       /** 资源检查不需要产品图标。 */
       getIconPath: async () => null,
@@ -57,14 +57,14 @@ try {
         signingCalls += 1;
         const executable = NtExecutable.from(await readFile(path));
         const entries = Resource.VersionInfo.fromEntries(NtExecutableResource.from(executable).entries);
-        assert.equal(entries[0].getStringValues(entries[0].getAllLanguagesForStringValues()[0]).InternalName, 'ZeusWindowsRuntime');
+        assert.equal(entries[0].getStringValues(entries[0].getAllLanguagesForStringValues()[0]).InternalName, 'AstraWindowsRuntime');
       },
     };
     await signWindowsNative({ electronPlatformName: 'win32', appOutDir, outDir: directory, arch, packager });
     assert.equal(signingCalls, 1);
     assert.deepEqual(await readdir(directory), ['application']);
     /** 资源编辑不能改变实际 PE 架构。 */
-    const result = await readFile(join(nativeDirectory, 'ZeusWindowsRuntime.exe'));
+    const result = await readFile(join(nativeDirectory, 'AstraWindowsRuntime.exe'));
     assert.equal(result.readUInt16LE(result.readUInt32LE(60) + 4), machine);
   }
   console.log('原生签名构建检查通过：真实 builder 写入 InternalName、仅签一次、保持 x64/ARM64 PE、清除临时缓存；未执行 Authenticode。');

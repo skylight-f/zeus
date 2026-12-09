@@ -24,7 +24,7 @@ export function zonedLocalToUtc(local: Date, timeZone: string): Date {
 /** 一次性排程必须提供带时区的 ISO 时间，不能依赖服务进程的系统时区。 */
 export function parseAutomationOnceAt(at: unknown): Date {
   if (typeof at !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/iu.test(at) || !Number.isFinite(Date.parse(at))) {
-    throw new Error('ZEUS_AUTOMATION_CONFIG_ONCE_AT_INVALID: 请填写有效的一次性执行时间。');
+    throw new Error('ASTRA_AUTOMATION_CONFIG_ONCE_AT_INVALID: 请填写有效的一次性执行时间。');
   }
   return new Date(at);
 }
@@ -36,7 +36,7 @@ export function hasValidAutomationWeekdays(weekdays: unknown): weekdays is numbe
 
 /** 保存和恢复每周规则必须使用用户明确选择的执行日。 */
 export function parseAutomationWeekdays(weekdays: unknown): number[] {
-  if (!hasValidAutomationWeekdays(weekdays)) throw new Error('ZEUS_AUTOMATION_CONFIG_WEEKDAYS_INVALID: 请至少选择一个有效的每周执行日。');
+  if (!hasValidAutomationWeekdays(weekdays)) throw new Error('ASTRA_AUTOMATION_CONFIG_WEEKDAYS_INVALID: 请至少选择一个有效的每周执行日。');
   return weekdays;
 }
 

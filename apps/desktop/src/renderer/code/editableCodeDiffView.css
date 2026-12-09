@@ -39,7 +39,7 @@
 .code-diff-editable .cm-merge-revert {
   width: 24px;
   min-width: 24px;
-  background: var(--zeus-product-panel-muted);
+  background: var(--astra-product-panel-muted);
 }
 /* 正文只按真实变更行着色，补位由共享连接层按对应行高绘制。 */
 .code-diff-editable .cm-line.code-diff-line.is-addition {
@@ -93,13 +93,13 @@
 }
 /* 覆盖统一视图默认的白色按钮文字，使恢复入口在浅色区块中清晰可见。 */
 .code-diff-editable .cm-editor .cm-chunkButtons button.code-diff-revert {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   background: transparent;
   border: 0;
   padding: 0;
 }
 .diff-edit-status {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 11px;
   white-space: nowrap;
 }

@@ -1,4 +1,4 @@
-import { canonicalCommandInputJson } from '@zeus/shared';
+import { canonicalCommandInputJson } from '@astra/shared';
 import { buildRendererCommandRequest, randomIdentity, sha256 } from '../../commandRequest.js';
 import { jsonRequest, type LocalApiTransport } from '../../transport/localApiTransport.js';
 import type { MemoryCandidateInput, MemoryListQuery, MemoryPage, MemoryRecord, SupersedingMemoryCandidateInput } from './memoryContracts.js';
@@ -53,7 +53,7 @@ async function buildMemoryCommandRequest<TInput extends object>(commandType: Mem
   return buildRendererCommandRequest({
     commandType,
     commandIdPrefix: 'command_memory_',
-    actorId: 'zeus-desktop-memory-settings',
+    actorId: 'astra-desktop-memory-settings',
     scopeKind: 'memory',
     scopeId,
     operationIdentity,

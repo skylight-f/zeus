@@ -70,7 +70,7 @@ function attachmentResource(attachment: NativeConversationAttachment): { localPa
 
 /** 预览由宿主读取，不存在预览能力时给出空结果。 */
 async function loadAttachmentPreview(attachment: NativeConversationAttachment): Promise<{ previewUrl: string; mimeType: string } | null> {
-  return (await window.zeus?.getConversationResourcePreview(attachmentResource(attachment))) ?? null;
+  return (await window.astra?.getConversationResourcePreview(attachmentResource(attachment))) ?? null;
 }
 
 /** 上传授权代表实时源文件引用；受管路径代表固定附件副本。 */

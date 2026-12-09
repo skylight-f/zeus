@@ -5,7 +5,7 @@ import { OPENCODE_MODELS } from '@earendil-works/pi-ai/providers/opencode.models
 import { QWEN_TOKEN_PLAN_CN_MODELS } from '@earendil-works/pi-ai/providers/qwen-token-plan-cn.models';
 import { ZAI_MODELS } from '@earendil-works/pi-ai/providers/zai.models';
 import { readOfficialModelVersion } from './modelVersionNames.js';
-import { parseModelPricingProfile } from '@zeus/shared';
+import { parseModelPricingProfile } from '@astra/shared';
 
 export type ModelConnectionTemplateId = 'custom' | 'deepseek' | 'bailian' | 'kimi' | 'zai' | 'kilo';
 
@@ -60,7 +60,7 @@ export type ReasoningProfileBasis =
 
 /**
  * 推理档位清单里的一项，三个字段是三件不同的事：
- * 用户看到并存储在配置里的词（id）、Zeus 内部交给 Pi 的中转词（piLevel）、
+ * 用户看到并存储在配置里的词（id）、Astra 内部交给 Pi 的中转词（piLevel）、
  * 以及真正写进请求发给厂商的取值（wire）。
  */
 export interface ConfiguredReasoningOption {
@@ -68,7 +68,7 @@ export interface ConfiguredReasoningOption {
   id: string;
   /** 可选的本地化显示名；缺省时界面直接显示 id。 */
   label?: string | null;
-  /** Zeus 内部中转词，必须是 Pi 认识的七个之一。 */
+  /** Astra 内部中转词，必须是 Pi 认识的七个之一。 */
   piLevel: PiThinkingLevel;
   /** 真正写进请求的取值；null 表示这个档位不发送任何取值字段。 */
   wire: string | null;
@@ -163,7 +163,7 @@ export interface ModelConnectionRecord {
   /** 价格源专用密钥的本地身份，响应永远不包含密钥。 */
   pricingCredentialId?: string;
   /** 仅用于展示的价格读取状态，不参与连接配置存储。 */
-  pricingCatalog?: import('@zeus/shared').ModelPricingCatalog | null;
+  pricingCatalog?: import('@astra/shared').ModelPricingCatalog | null;
   enabled: boolean;
   apiKeyConfigured: boolean;
   models: ConfiguredModelDefinition[];
@@ -215,7 +215,7 @@ export interface SelectableConnectionModel {
   speedLabel: ConfiguredModelDefinition['speedLabel'];
   tools: ModelCapabilityState;
   imageInput: ModelCapabilityState;
-  /** 模型连接一律由 Zeus 内核（Pi SDK）执行；Codex App Server 只服务订阅目录里的模型。 */
+  /** 模型连接一律由 Astra 内核（Pi SDK）执行；Codex App Server 只服务订阅目录里的模型。 */
   runtimeAdapter: 'pi_sdk';
   protocolFamily: ConfiguredModelDefinition['protocolFamily'];
   authenticationScheme: ConfiguredModelDefinition['authenticationScheme'];
@@ -276,7 +276,7 @@ export function modelRef(sourceId: string, modelId: string): string {
   return `${encodeURIComponent(sourceId)}:${encodeURIComponent(modelId)}`;
 }
 
-export { parseModelRef } from '@zeus/shared';
+export { parseModelRef } from '@astra/shared';
 
 /** 仅接受有尺寸和体积上限的内嵌 PNG，旧配置中的无效图标回退到默认。 */
 export function normalizeModelConnectionIcon(value: unknown): string | undefined {
@@ -378,7 +378,7 @@ export function isOfficialBailianBeijingConnection(connection: Pick<ModelConnect
 export function listSelectableConnectionModels(connections: readonly ModelConnectionRecord[], purpose: 'agent' | 'text' = 'agent'): SelectableConnectionModel[] {
   return connections.flatMap((connection) =>
     connection.models.map((model) => {
-      // 模型连接没有第二条链路可切换：订阅目录以外的模型一律由 Zeus 内核执行，界面不需要再解释路由。
+      // 模型连接没有第二条链路可切换：订阅目录以外的模型一律由 Astra 内核执行，界面不需要再解释路由。
       const agentKind = 'pi' as const;
       const tools = model.capability.tools.state;
       const imageInput = model.capability.imageInput.state;
@@ -393,7 +393,7 @@ export function listSelectableConnectionModels(connections: readonly ModelConnec
               ? '图片生成模型不提供文本生成。'
               : purpose === 'agent' && tools === 'unsupported' && model.protocolFamily !== 'openai_images'
                 ? '模型明确不支持工具调用，只能保存在诊断目录中。'
-                : '模型已配置，由 Zeus 内核执行；真实外部能力仍以运行探针结果为准。';
+                : '模型已配置，由 Astra 内核执行；真实外部能力仍以运行探针结果为准。';
       return {
         id: modelRef(connection.id, model.id),
         model: model.id,
@@ -860,7 +860,7 @@ function normalizeModelCatalog(catalog: object): Readonly<Record<string, Model<A
 }
 
 function catalogThinkingFormat(model: Model<Api>, fallback: OpenAiThinkingFormat): OpenAiThinkingFormat {
-  /** Pi 按协议定义兼容参数，目录只采用 Zeus 能转换的推理格式。 */
+  /** Pi 按协议定义兼容参数，目录只采用 Astra 能转换的推理格式。 */
   const compat: Record<string, unknown> = isRecord(model.compat) ? model.compat : {};
   return thinkingFormats.has(compat.thinkingFormat as OpenAiThinkingFormat) ? (compat.thinkingFormat as OpenAiThinkingFormat) : fallback;
 }

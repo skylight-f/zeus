@@ -5,12 +5,12 @@ import { finalizeCodexPendingInteractionsForShutdown } from '../packages/local-s
 import { CodexProviderCommandApplicationService } from '../packages/local-server/src/codexProviderCommandApplication.js';
 import { createCodexInteractionRecoveryApplication, isInteractionRecoveryCheckpointRequest } from '../packages/local-server/src/codexInteractionRecoveryApplication.js';
 import { createCodexExternalRequestAnswerRecovery } from '../packages/local-server/src/codexExternalRequestAnswerRecovery.js';
-import { CommandDeliveryRepository, ConversationRepository, ConversationServerRequestRepository, ConversationSubmissionRepository, ConversationTurnRepository, ProjectRepository, createZeusDatabase } from '../packages/storage/src/index.js';
+import { CommandDeliveryRepository, ConversationRepository, ConversationServerRequestRepository, ConversationSubmissionRepository, ConversationTurnRepository, ProjectRepository, createAstraDatabase } from '../packages/storage/src/index.js';
 import { CodexJsonLineDecoder, codexMaximumFrameBytes } from '../packages/ai-runtime/src/codexAppServerProtocol.js';
 import { readCodexTurnItems } from '../packages/ai-runtime/src/codexAppServerManager.js';
 
-const probeRoot = await mkdtemp(join(tmpdir(), 'zeus-codex-provider-command-'));
-const database = await createZeusDatabase(join(probeRoot, 'probe.db'));
+const probeRoot = await mkdtemp(join(tmpdir(), 'astra-codex-provider-command-'));
+const database = await createAstraDatabase(join(probeRoot, 'probe.db'));
 const repository = new CommandDeliveryRepository(database);
 let tick = 0;
 const now = () => new Date(Date.UTC(2026, 7, 21, 12, 0, tick++)).toISOString();
@@ -51,17 +51,17 @@ try {
   const unknownCode = await captureAsyncCode(() =>
     executeTurn('turn-unknown', 'turn-unknown-command', async () => {
       unknownProviderCalls += 1;
-      throw Object.assign(new Error('transport disconnected after write'), { code: 'ZEUS_CODEX_RESULT_UNKNOWN' });
+      throw Object.assign(new Error('transport disconnected after write'), { code: 'ASTRA_CODEX_RESULT_UNKNOWN' });
     }),
   );
-  assertBehavior(unknownCode === 'ZEUS_CODEX_RESULT_UNKNOWN', '首次普通写后异常必须向调用方保留原始错误。');
+  assertBehavior(unknownCode === 'ASTRA_CODEX_RESULT_UNKNOWN', '首次普通写后异常必须向调用方保留原始错误。');
   const unknownReplay = await captureAsyncCode(() => executeTurn('turn-unknown', 'turn-unknown-command', async () => void (unknownProviderCalls += 1)));
   const unknown = requiredSnapshot('turn', 'turn-unknown');
   assertBehavior(unknown.receipt.outcome === 'outcome_unknown_after_write', '普通写后异常必须收口为 outcome_unknown_after_write。');
-  assertBehavior(unknownReplay === 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED' && unknownProviderCalls === 1 && unknown.snapshot.attempts.length === 1, 'unknown 重放必须在 Provider 调用前被阻止。');
+  assertBehavior(unknownReplay === 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED' && unknownProviderCalls === 1 && unknown.snapshot.attempts.length === 1, 'unknown 重放必须在 Provider 调用前被阻止。');
 
   let rejectedProviderCalls = 0;
-  const rejection = Object.assign(new Error('turn already ended'), { code: 'ZEUS_CODEX_TURN_ALREADY_ENDED', dispatchDisposition: 'explicit_rejection' });
+  const rejection = Object.assign(new Error('turn already ended'), { code: 'ASTRA_CODEX_TURN_ALREADY_ENDED', dispatchDisposition: 'explicit_rejection' });
   await captureAsyncCode(() =>
     executeTurn(
       'turn-rejected',
@@ -84,12 +84,12 @@ try {
 
   const markProviderWriteStarted = repository.markProviderWriteStarted.bind(repository);
   repository.markProviderWriteStarted = () => {
-    throw Object.assign(new Error('local durable marker failed'), { code: 'ZEUS_DURABLE_MARKER_FAILED' });
+    throw Object.assign(new Error('local durable marker failed'), { code: 'ASTRA_DURABLE_MARKER_FAILED' });
   };
   const beforeWriteCode = await captureAsyncCode(() => executeTurn('turn-before-write', 'turn-before-write-command', async () => undefined));
   repository.markProviderWriteStarted = markProviderWriteStarted;
   const beforeWrite = requiredSnapshot('turn', 'turn-before-write');
-  assertBehavior(beforeWriteCode === 'ZEUS_DURABLE_MARKER_FAILED' && beforeWrite.receipt.outcome === 'failed_before_write', '耐久写出水位尚未形成时必须记录 failed_before_write。');
+  assertBehavior(beforeWriteCode === 'ASTRA_DURABLE_MARKER_FAILED' && beforeWrite.receipt.outcome === 'failed_before_write', '耐久写出水位尚未形成时必须记录 failed_before_write。');
 
   const rollbackCode = await captureAsyncCode(() =>
     service.executeTurn({
@@ -106,13 +106,13 @@ try {
       invoke: async () => undefined,
       mutateBusinessState: () => {
         database.execute(`INSERT INTO probe_projection (id, state) VALUES ('projection-rollback', 'must-roll-back')`);
-        throw Object.assign(new Error('projection failed'), { code: 'ZEUS_PROJECTION_FAILED' });
+        throw Object.assign(new Error('projection failed'), { code: 'ASTRA_PROJECTION_FAILED' });
       },
     }),
   );
   const rollback = requiredSnapshot('turn', 'turn-projection-rollback');
   const projectionRows = database.get<{ count: number }>(`SELECT COUNT(*) AS count FROM probe_projection WHERE id = 'projection-rollback'`)?.count ?? -1;
-  assertBehavior(rollbackCode === 'ZEUS_PROJECTION_FAILED' && rollback.receipt.outcome === 'outcome_unknown_after_write', 'accepted 投影失败不能伪造 accepted，必须保守进入 unknown。');
+  assertBehavior(rollbackCode === 'ASTRA_PROJECTION_FAILED' && rollback.receipt.outcome === 'outcome_unknown_after_write', 'accepted 投影失败不能伪造 accepted，必须保守进入 unknown。');
   assertBehavior(projectionRows === 0, 'accepted 回执事务失败时业务投影必须一并回滚。');
 
   const conversations = new ConversationRepository(database);
@@ -176,11 +176,11 @@ try {
 
   const updateSubmissionStatus = submissions.updateStatus.bind(submissions);
   submissions.updateStatus = () => {
-    throw Object.assign(new Error('injected final quit projection failure'), { code: 'ZEUS_FINAL_QUIT_PROJECTION_FAILED' });
+    throw Object.assign(new Error('injected final quit projection failure'), { code: 'ASTRA_FINAL_QUIT_PROJECTION_FAILED' });
   };
   const finalQuitRollbackCode = captureSyncCode(() => finalizeCodexPendingInteractionsForShutdown({ db: database, conversations, turns, submissions, requests }, { requestIds: [shutdownRequest.id], occurredAt: shutdownTimestamp }));
   submissions.updateStatus = updateSubmissionStatus;
-  assertBehavior(finalQuitRollbackCode === 'ZEUS_FINAL_QUIT_PROJECTION_FAILED', 'final_quit 任一投影失败必须整体回滚。');
+  assertBehavior(finalQuitRollbackCode === 'ASTRA_FINAL_QUIT_PROJECTION_FAILED', 'final_quit 任一投影失败必须整体回滚。');
   assertBehavior(
     requests.getById(shutdownRequest.id)?.status === 'pending' &&
       turns.getById(shutdownTurn.id)?.status === 'waiting' &&
@@ -225,7 +225,7 @@ try {
   /** 明确排列请求创建时间，恢复判断不依赖随机编号排序。 */
   let recoveredInteractionCount = 0;
   for (const kind of ['request_user_input', 'command', 'file', 'permissions', 'mcp'] as const) {
-    for (const error of ['ZEUS_CODEX_REQUEST_GENERATION_STALE', 'ZEUS_FORCED_QUIT_INTERRUPTED', 'ZEUS_CODEX_FINAL_QUIT_OUTCOME_UNCONFIRMED']) {
+    for (const error of ['ASTRA_CODEX_REQUEST_GENERATION_STALE', 'ASTRA_FORCED_QUIT_INTERRUPTED', 'ASTRA_CODEX_FINAL_QUIT_OUTCOME_UNCONFIRMED']) {
       /** 各类卡片使用独立请求身份，逐一确认三种连接退出原因。 */
       const request = requests.upsert({
         conversationId: conversation.id,
@@ -247,10 +247,10 @@ try {
   assertBehavior(requests.getById(shutdownRequest.id)?.status === 'resolved', '已回答的卡片不能在再次恢复时重新打开。');
   /** 使用最新记录检查非连接错误和正常完成，避免被“旧请求”规则提前过滤。 */
   const latestRecoveryRequest = requests.listByConversation(conversation.id).at(-1)!;
-  requests.fail(latestRecoveryRequest.id, { error: { code: 'ZEUS_CODEX_PERMISSION_SCHEMA_UNSUPPORTED' }, resolvedAt: now() });
+  requests.fail(latestRecoveryRequest.id, { error: { code: 'ASTRA_CODEX_PERMISSION_SCHEMA_UNSUPPORTED' }, resolvedAt: now() });
   await recovery.recoverStaleInteractionRequests(conversation.id, 'generation-restarted');
   assertBehavior(requests.getById(latestRecoveryRequest.id)?.status === 'failed', '校验失败的请求不能被当作断线问题恢复。');
-  requests.fail(latestRecoveryRequest.id, { error: { code: 'ZEUS_CODEX_REQUEST_GENERATION_STALE' }, resolvedAt: now() });
+  requests.fail(latestRecoveryRequest.id, { error: { code: 'ASTRA_CODEX_REQUEST_GENERATION_STALE' }, resolvedAt: now() });
   turns.upsert({ ...shutdownTurn, status: 'completed', completedAt: now(), updatedAt: now() });
   await recovery.recoverStaleInteractionRequests(conversation.id, 'generation-restarted');
   assertBehavior(requests.getById(latestRecoveryRequest.id)?.status === 'failed', '已正常完成轮次的旧问题不能重新打开。');
@@ -347,7 +347,7 @@ async function probeProtocolAndPaging(): Promise<void> {
   );
   assertBehavior(calls === 2 && JSON.stringify(items) === JSON.stringify(source), '分页恢复丢失正文或改变了条目顺序。');
   assertBehavior(
-    (await captureAsyncCode(() => readCodexTurnItems({ listThreadItems: async () => ({ data: [], nextCursor: 'same' }) }, { threadId: 'thread', turnId: 'turn' }))) === 'ZEUS_NATIVE_SYNC_CURSOR_INVALID',
+    (await captureAsyncCode(() => readCodexTurnItems({ listThreadItems: async () => ({ data: [], nextCursor: 'same' }) }, { threadId: 'thread', turnId: 'turn' }))) === 'ASTRA_NATIVE_SYNC_CURSOR_INVALID',
     '重复游标必须中止，不能把部分内容当完整正文。',
   );
 }

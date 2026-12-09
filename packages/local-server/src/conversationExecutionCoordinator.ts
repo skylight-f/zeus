@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { userFacingErrorCause, type CodexBootstrapAdditionalContext, type PortableConversationContext } from '@zeus/shared';
-import type { CommandDeliveryRepository, ConversationExecutionRepository, ConversationRuntimeKind, ConversationSubmissionRepository, ZeusConversationSubmissionRecord, ZeusDatabase } from '@zeus/storage';
+import { userFacingErrorCause, type CodexBootstrapAdditionalContext, type PortableConversationContext } from '@astra/shared';
+import type { CommandDeliveryRepository, ConversationExecutionRepository, ConversationRuntimeKind, ConversationSubmissionRepository, AstraConversationSubmissionRecord, AstraDatabase } from '@astra/storage';
 import { applyPortableContextCompaction, planPortableContextCompaction, type PortableContextCompactionPlan, type PortableContextTargetCapabilities, PortableConversationContextBuilder } from './conversationPortableContext.js';
 import type { ManagedPortableContextStore } from './managedPortableContextStore.js';
 
@@ -30,7 +30,7 @@ export interface ConversationSegmentLifecycle {
   readonly portableContext: PortableConversationContext | null;
   readonly codexBootstrapAdditionalContext: CodexBootstrapAdditionalContext | null;
   readonly contextCompactionPlan: PortableContextCompactionPlan | null;
-  prepare(submission: ZeusConversationSubmissionRecord): Promise<void>;
+  prepare(submission: AstraConversationSubmissionRecord): Promise<void>;
   beginDispatch(): Promise<void>;
   nativeSessionReady(input: {
     nativeSessionId: string;
@@ -66,7 +66,7 @@ export interface ConversationSegmentLifecycle {
 }
 
 interface CoordinatorOptions {
-  db: ZeusDatabase;
+  db: AstraDatabase;
   execution: ConversationExecutionRepository;
   submissions: ConversationSubmissionRepository;
   portableContexts: ManagedPortableContextStore;
@@ -95,7 +95,7 @@ export class ConversationExecutionCoordinator {
     const currentSnapshot = current?.executionSnapshotId ? this.options.execution.getExecutionSnapshot(current.executionSnapshotId) : undefined;
     const desiredFingerprint = routeFingerprint(input.route);
     const routeChanged = Boolean(current && (current.runtimeKind !== input.route.runtimeKind || currentSnapshot?.routeFingerprint !== desiredFingerprint));
-    // 同一 Provider 会话的上下文生命周期由 Provider 自己管理；Zeus 只在首次创建或真实换路由时建立新分段。
+    // 同一 Provider 会话的上下文生命周期由 Provider 自己管理；Astra 只在首次创建或真实换路由时建立新分段。
     const requiresNewSegment = !current || routeChanged;
     const newSegmentReason = !current ? 'initial' : routeChanged ? 'route_changed' : null;
     const portableContext = requiresNewSegment ? this.portableContext.build(input.conversationId, input.targetCapabilities) : null;
@@ -129,8 +129,8 @@ export class ConversationExecutionCoordinator {
       },
       contextCompactionPlan,
       prepare: async (submission) => {
-        if (!this.options.execution.isDispatchEnabled()) throw executionError('ZEUS_CONVERSATION_DISPATCH_DISABLED', '统一会话存储仍在启动检查中，暂不允许派发。');
-        if (submission.conversationId !== input.conversationId) throw executionError('ZEUS_CONVERSATION_SUBMISSION_SCOPE_MISMATCH', '提交不属于当前产品会话。');
+        if (!this.options.execution.isDispatchEnabled()) throw executionError('ASTRA_CONVERSATION_DISPATCH_DISABLED', '统一会话存储仍在启动检查中，暂不允许派发。');
+        if (submission.conversationId !== input.conversationId) throw executionError('ASTRA_CONVERSATION_SUBMISSION_SCOPE_MISMATCH', '提交不属于当前产品会话。');
         submissionId = submission.id;
         const existingSnapshot = submission.executionSnapshotId ? this.options.execution.getExecutionSnapshot(submission.executionSnapshotId) : undefined;
         const snapshotRouteChanged = Boolean(existingSnapshot && existingSnapshot.routeFingerprint !== desiredFingerprint);
@@ -141,7 +141,7 @@ export class ConversationExecutionCoordinator {
          * 已被 Provider 接受的提交仍按原样拒绝，避免运行中的轮次被中途换模型。
          */
         if (snapshotRouteChanged && submission.providerTurnId) {
-          throw executionError('ZEUS_CONVERSATION_ROUTE_SNAPSHOT_MISMATCH', '提交冻结的语义路由与本次派发目标不一致。');
+          throw executionError('ASTRA_CONVERSATION_ROUTE_SNAPSHOT_MISMATCH', '提交冻结的语义路由与本次派发目标不一致。');
         }
         const snapshot =
           (existingSnapshot && !snapshotRouteChanged ? existingSnapshot : undefined) ??
@@ -188,9 +188,9 @@ export class ConversationExecutionCoordinator {
         await this.options.db.save();
       },
       beginDispatch: async () => {
-        if (!submissionId || !executionSnapshotId) throw executionError('ZEUS_CONVERSATION_SEGMENT_NOT_PREPARED', '提交尚未冻结执行快照。');
+        if (!submissionId || !executionSnapshotId) throw executionError('ASTRA_CONVERSATION_SEGMENT_NOT_PREPARED', '提交尚未冻结执行快照。');
         const activeLease = this.leases.get(input.conversationId);
-        if (activeLease && activeLease !== submissionId) throw executionError('ZEUS_CONVERSATION_EXECUTION_LEASE_HELD', '产品会话已有一个活动切换操作。');
+        if (activeLease && activeLease !== submissionId) throw executionError('ASTRA_CONVERSATION_EXECUTION_LEASE_HELD', '产品会话已有一个活动切换操作。');
         this.leases.set(input.conversationId, submissionId);
         try {
           this.options.assertDispatchAllowed?.(input.conversationId, [...this.leases.keys()]);
@@ -235,19 +235,19 @@ export class ConversationExecutionCoordinator {
         }
       },
       nativeSessionReady: (native) => {
-        if (!submissionId || !executionSnapshotId || !segmentId) throw executionError('ZEUS_CONVERSATION_SEGMENT_NOT_PREPARED', '运行分段尚未完成本地预备。');
+        if (!submissionId || !executionSnapshotId || !segmentId) throw executionError('ASTRA_CONVERSATION_SEGMENT_NOT_PREPARED', '运行分段尚未完成本地预备。');
         if (switchOperationId) {
           this.options.execution.updateProvisionalNativeIdentity(switchOperationId, { ...native, updatedAt: native.observedAt });
         } else {
           const active = this.options.execution.currentSegment(input.conversationId);
           if (!active || active.id !== segmentId || active.nativeSessionId !== native.nativeSessionId) {
-            throw executionError('ZEUS_CONVERSATION_SEGMENT_IDENTITY_MISMATCH', '运行时会话身份与当前分段不一致。');
+            throw executionError('ASTRA_CONVERSATION_SEGMENT_IDENTITY_MISMATCH', '运行时会话身份与当前分段不一致。');
           }
         }
         nativeSessionId = native.nativeSessionId;
       },
       adapterSerialized: (configuration, evidence, observedAt) => {
-        if (!submissionId) throw executionError('ZEUS_CONVERSATION_SEGMENT_NOT_PREPARED', '运行分段尚未完成本地预备。');
+        if (!submissionId) throw executionError('ASTRA_CONVERSATION_SEGMENT_NOT_PREPARED', '运行分段尚未完成本地预备。');
         this.options.execution.appendConfigEvidence({
           conversationId: input.conversationId,
           submissionId,
@@ -357,9 +357,9 @@ export class ConversationExecutionCoordinator {
         await this.options.db.save();
       },
       bindCommandDelivery: (delivery) => {
-        if (!this.options.commandDeliveries) throw executionError('ZEUS_COMMAND_DELIVERY_STORE_REQUIRED', '会话派发没有可用的耐久 Command Delivery Store。');
+        if (!this.options.commandDeliveries) throw executionError('ASTRA_COMMAND_DELIVERY_STORE_REQUIRED', '会话派发没有可用的耐久 Command Delivery Store。');
         if (commandDelivery && commandDelivery.outboxId !== delivery.outboxId && !commandDeliverySettled) {
-          throw executionError('ZEUS_COMMAND_DELIVERY_BINDING_CONFLICT', '同一会话提交不能绑定两个活动 Outbox 尝试。');
+          throw executionError('ASTRA_COMMAND_DELIVERY_BINDING_CONFLICT', '同一会话提交不能绑定两个活动 Outbox 尝试。');
         }
         commandDelivery = {
           outboxId: delivery.outboxId,
@@ -408,7 +408,7 @@ export class ConversationExecutionCoordinator {
         } else if (submissionId) this.releaseLease(input.conversationId, submissionId);
       },
       acceptSynchronously: (accepted) => {
-        if (!submissionId || !segmentId || !nativeSessionId) throw executionError('ZEUS_CONVERSATION_SEGMENT_NOT_PREPARED', '运行分段尚未完成本地预备。');
+        if (!submissionId || !segmentId || !nativeSessionId) throw executionError('ASTRA_CONVERSATION_SEGMENT_NOT_PREPARED', '运行分段尚未完成本地预备。');
         const turnId = this.options.execution.resolveAcceptedTurnId(input.conversationId, nativeSessionId, accepted.providerTurnId, stableTurnId(input.conversationId, segmentId, accepted.providerTurnId));
         this.options.execution.appendConfigEvidence({
           conversationId: input.conversationId,

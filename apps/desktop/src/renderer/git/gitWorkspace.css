@@ -1,5 +1,5 @@
 /* Git 工作区使用紧凑图标工具栏、共用中性色与主题令牌，供独立 Git 页和源码工具窗口使用。 */
-.macos-ai-app.zeus-shell .project-git-workbench .git-command-toolbar {
+.macos-ai-app.astra-shell .project-git-workbench .git-command-toolbar {
   box-sizing: border-box;
   display: flex;
   justify-content: flex-end;
@@ -8,7 +8,7 @@
   flex: 0 0 36px;
   flex-wrap: nowrap;
   padding: 2px 8px !important;
-  border-bottom: 1px solid var(--zeus-product-line) !important;
+  border-bottom: 1px solid var(--astra-product-line) !important;
   overflow-x: auto;
   overflow-y: hidden;
 }
@@ -18,7 +18,7 @@
   padding-inline: 8px;
   font-size: 11px;
   font-weight: 600;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
 }
 .git-command-toolbar > button,
 .git-command-toolbar > .project-git-menu-anchor > button {
@@ -34,7 +34,7 @@
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--zeus-product-text);
+  color: var(--astra-product-text);
   font: inherit;
   cursor: pointer;
 }
@@ -45,7 +45,7 @@
 }
 .git-command-toolbar > button:hover:not(:disabled),
 .git-command-toolbar > .project-git-menu-anchor > button:hover {
-  background: var(--zeus-interaction-hover);
+  background: var(--astra-interaction-hover);
 }
 .git-command-toolbar > button:disabled {
   opacity: 0.4;
@@ -59,12 +59,12 @@
   min-width: 14px;
   padding: 0 3px;
   font-size: 9px;
-  background: var(--zeus-source-list-selected);
-  color: var(--zeus-control-accent);
+  background: var(--astra-source-list-selected);
+  color: var(--astra-control-accent);
 }
 .git-command-toolbar > i {
   height: 18px;
-  border-left: 1px solid var(--zeus-product-line);
+  border-left: 1px solid var(--astra-product-line);
   margin: 0 3px;
 }
 .git-toolbar-identity {
@@ -74,7 +74,7 @@
   min-width: 0;
   min-height: 50px;
   margin-bottom: 6px;
-  border-bottom: 1px solid var(--zeus-product-line);
+  border-bottom: 1px solid var(--astra-product-line);
 }
 .git-command-toolbar > .git-toolbar-identity {
   max-width: 250px;
@@ -82,7 +82,7 @@
   margin: 0;
   border: 0;
 }
-.macos-ai-app.zeus-shell .git-toolbar-identity .project-git-branch-trigger {
+.macos-ai-app.astra-shell .git-toolbar-identity .project-git-branch-trigger {
   background: transparent;
   border: 0;
   box-shadow: none;
@@ -92,7 +92,7 @@
   padding: 4px 6px;
   margin: 0;
   width: 100%;
-  color: var(--zeus-product-text);
+  color: var(--astra-product-text);
   font-size: 12px;
 }
 .git-integration-actions {
@@ -100,24 +100,24 @@
   align-items: center;
   gap: 7px;
   padding: 6px 12px;
-  background: var(--zeus-source-list-hover);
-  border-bottom: 1px solid var(--zeus-product-line);
+  background: var(--astra-source-list-hover);
+  border-bottom: 1px solid var(--astra-product-line);
 }
-.macos-ai-app.zeus-shell .project-git-workbench .git-workspace-navigation {
+.macos-ai-app.astra-shell .project-git-workbench .git-workspace-navigation {
   display: flex;
   flex-direction: column;
   gap: 2px;
   padding: 2px 0 8px;
   margin-bottom: 8px;
-  border-bottom: 1px solid var(--zeus-product-line);
+  border-bottom: 1px solid var(--astra-product-line);
 }
 .git-workspace-navigation > strong {
   padding: 6px 8px;
   font-size: 11px;
   font-weight: 600;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
 }
-.macos-ai-app.zeus-shell .project-git-workbench .git-workspace-navigation > button {
+.macos-ai-app.astra-shell .project-git-workbench .git-workspace-navigation > button {
   display: flex;
   align-items: center;
   min-height: 28px;
@@ -127,16 +127,16 @@
   width: 100%;
   font-size: 12px;
 }
-.macos-ai-app.zeus-shell .project-git-workbench .git-workspace-navigation > button[aria-current='page'] {
-  background: var(--zeus-source-list-selected);
-  color: var(--zeus-product-text);
+.macos-ai-app.astra-shell .project-git-workbench .git-workspace-navigation > button[aria-current='page'] {
+  background: var(--astra-source-list-selected);
+  color: var(--astra-product-text);
   font-weight: 650;
 }
-.macos-ai-app.zeus-shell .project-git-workbench .git-workspace-navigation > button > span {
+.macos-ai-app.astra-shell .project-git-workbench .git-workspace-navigation > button > span {
   flex: 1;
 }
 .git-workspace-navigation > button > small {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 10px;
 }
 .git-content-toolbar {
@@ -146,7 +146,7 @@
   min-height: 38px;
   padding: 5px 12px;
   flex-shrink: 0;
-  border-bottom: 1px solid var(--zeus-product-line);
+  border-bottom: 1px solid var(--astra-product-line);
 }
 .git-content-toolbar > strong {
   font-size: 12px;
@@ -157,8 +157,8 @@
   min-width: 100px;
   padding: 4px 6px;
   color: inherit;
-  background: var(--zeus-control-bg);
-  border: 1px solid var(--zeus-control-border);
+  background: var(--astra-control-bg);
+  border: 1px solid var(--astra-control-border);
   border-radius: 5px;
   font: inherit;
   font-size: 11px;
@@ -175,7 +175,7 @@
 .git-content-toolbar > label > svg {
   width: 14px;
   height: 14px;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   flex-shrink: 0;
 }
 .git-content-toolbar input {
@@ -190,15 +190,15 @@
   outline: 0;
 }
 .git-content-toolbar input:focus-visible {
-  outline: 1px solid var(--zeus-control-accent);
+  outline: 1px solid var(--astra-control-accent);
   border-radius: 3px;
 }
-.macos-ai-app.zeus-shell .project-git-workbench .git-stage-all {
+.macos-ai-app.astra-shell .project-git-workbench .git-stage-all {
   background: transparent;
-  color: var(--zeus-control-accent);
+  color: var(--astra-control-accent);
   margin-left: auto;
   padding: 2px 5px;
-  border: 1px solid var(--zeus-control-border);
+  border: 1px solid var(--astra-control-border);
   border-radius: 4px;
   font: inherit;
   font-size: 10px;
@@ -211,7 +211,7 @@
 .git-branch-repositories {
   display: flex;
   flex-direction: column;
-  border-block: 1px solid var(--zeus-product-line);
+  border-block: 1px solid var(--astra-product-line);
   padding: 4px 0;
 }
 /* 下拉分支和仓库行采用紧凑行高，图标与正文仍保留完整点击范围。 */
@@ -243,7 +243,7 @@
 }
 .git-branch-repositories > button > small,
 .git-reference-tree button > small {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 11px;
   margin-left: auto;
   max-width: 60%;
@@ -269,7 +269,7 @@
   width: 14px;
   height: 14px;
   flex-shrink: 0;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
 }
 .git-reference-tree button > svg:last-child {
   margin-left: auto;
@@ -279,16 +279,16 @@
 }
 .git-branch-repositories button:hover,
 .git-reference-tree button:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--zeus-interaction-hover);
+  background: var(--astra-interaction-hover);
 }
 .git-branch-repositories button.is-current,
 .git-reference-tree button.is-current {
-  background: var(--zeus-source-list-selected);
+  background: var(--astra-source-list-selected);
 }
 .git-reference-tree button:focus-visible,
 .git-branch-repositories button:focus-visible,
 .git-command-toolbar > button:focus-visible {
-  outline: 2px solid var(--zeus-control-accent);
+  outline: 2px solid var(--astra-control-accent);
   outline-offset: -2px;
 }
 @media (max-width: 1000px) {
@@ -308,13 +308,13 @@
   flex: 0 0 auto;
   padding: 1px 5px;
   border-radius: 4px;
-  background: color-mix(in srgb, var(--zeus-product-muted) 13%, transparent);
-  color: var(--zeus-product-text);
+  background: color-mix(in srgb, var(--astra-product-muted) 13%, transparent);
+  color: var(--astra-product-text);
   font-size: 11px;
   white-space: nowrap;
 }
 .git-branch-kind[data-kind='remote'] {
-  background: var(--zeus-source-list-selected);
+  background: var(--astra-source-list-selected);
 }
 .git-reference-menu-heading {
   display: flex;
@@ -322,8 +322,8 @@
   gap: 7px;
   padding: 5px 9px 8px;
   margin-bottom: 3px;
-  border-bottom: 1px solid var(--zeus-product-line);
-  color: var(--zeus-product-muted);
+  border-bottom: 1px solid var(--astra-product-line);
+  color: var(--astra-product-muted);
   font-size: 11px;
 }
 .git-reference-menu-heading > svg {
@@ -338,39 +338,39 @@
   font-weight: 600;
 }
 .git-reference-tree button[aria-expanded='true'] {
-  background: var(--zeus-source-list-selected);
-  box-shadow: inset 0 0 0 1px var(--zeus-control-focus);
+  background: var(--astra-source-list-selected);
+  box-shadow: inset 0 0 0 1px var(--astra-control-focus);
 }
 
 /* 导航和内容区域不绘制卡片外框，分区尺寸由已有拖拽手柄调整。 */
-.macos-ai-app.zeus-shell .project-git-workbench .project-git-navigator {
-  background: var(--zeus-product-panel);
+.macos-ai-app.astra-shell .project-git-workbench .project-git-navigator {
+  background: var(--astra-product-panel);
   border: 0;
   border-radius: 0;
   padding: 6px 0;
 }
 /* 内边距属于分组内容，分支与文件状态的分隔线贯穿导航宽度。 */
-.macos-ai-app.zeus-shell .project-git-workbench .project-git-navigator > :is(.git-toolbar-identity, .git-workspace-navigation, details) {
+.macos-ai-app.astra-shell .project-git-workbench .project-git-navigator > :is(.git-toolbar-identity, .git-workspace-navigation, details) {
   padding-inline: 8px;
 }
-.macos-ai-app.zeus-shell .project-git-workbench .project-git-browser-content {
-  background: var(--zeus-product-panel);
+.macos-ai-app.astra-shell .project-git-workbench .project-git-browser-content {
+  background: var(--astra-product-panel);
   border: 0;
   border-radius: 0;
 }
-.macos-ai-app.zeus-shell .project-git-workbench .project-git-browser-layout {
+.macos-ai-app.astra-shell .project-git-workbench .project-git-browser-layout {
   grid-template-columns: minmax(140px, var(--git-navigation, 20%)) 8px minmax(0, 1fr);
 }
 /* 分组间距只留在导航顶层，嵌套分支目录不插入额外空行。 */
-.macos-ai-app.zeus-shell .project-git-workbench .project-git-navigator > details + details {
+.macos-ai-app.astra-shell .project-git-workbench .project-git-navigator > details + details {
   margin-block-start: 6px;
 }
-.macos-ai-app.zeus-shell .project-git-workbench .project-git-navigator button {
+.macos-ai-app.astra-shell .project-git-workbench .project-git-navigator button {
   min-height: 28px;
   padding-block: 4px;
 }
-.macos-ai-app.zeus-shell .project-git-workbench .project-git-navigator .project-git-branch-directory-tree button[data-checked-out] {
-  color: var(--zeus-product-text);
+.macos-ai-app.astra-shell .project-git-workbench .project-git-navigator .project-git-branch-directory-tree button[data-checked-out] {
+  color: var(--astra-product-text);
   font-weight: 650;
 }
 
@@ -382,10 +382,10 @@
   min-width: 0;
   min-height: 28px;
   padding: 0 7px;
-  border: 1px solid var(--zeus-product-line);
+  border: 1px solid var(--astra-product-line);
   border-radius: 5px;
-  background: var(--zeus-product-panel);
-  color: var(--zeus-product-muted);
+  background: var(--astra-product-panel);
+  color: var(--astra-product-muted);
 }
 .project-git-navigator > .git-branch-tree-search {
   position: sticky;
@@ -394,7 +394,7 @@
   margin: 0 8px 6px;
 }
 .git-branch-tree-search:focus-within {
-  outline: 2px solid var(--zeus-product-accent);
+  outline: 2px solid var(--astra-product-accent);
   outline-offset: -1px;
 }
 .git-branch-tree-search > svg {
@@ -409,7 +409,7 @@
   padding: 4px 0;
   border: 0;
   background: transparent;
-  color: var(--zeus-product-text);
+  color: var(--astra-product-text);
   font: inherit;
   font-size: 12px;
   outline: none;
@@ -422,18 +422,18 @@
   text-align: left;
 }
 .git-branch-head-row[aria-current='true'] {
-  background: var(--zeus-source-list-selected);
+  background: var(--astra-source-list-selected);
 }
 .project-git-branch-directory-tree mark {
-  background: var(--zeus-source-list-selected);
-  color: var(--zeus-product-text);
+  background: var(--astra-source-list-selected);
+  color: var(--astra-product-text);
   border-radius: 2px;
   font-weight: 650;
 }
 .git-branch-no-matches {
   margin: 8px 12px;
   font-size: 12px;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
 }
 
 /* 对比在编辑区按自己的宽度适配，上下两侧各自滚动。 */
@@ -461,12 +461,12 @@
   min-height: 0;
 }
 
-.macos-ai-app.zeus-shell .git-branch-comparison-pane > .project-git-log-layout {
+.macos-ai-app.astra-shell .git-branch-comparison-pane > .project-git-log-layout {
   grid-template-columns: minmax(0, var(--git-history-columns, 65%)) 6px minmax(155px, 1fr);
   grid-template-rows: minmax(0, 1fr);
 }
 
-.macos-ai-app.zeus-shell .git-branch-comparison-pane .project-git-inspector {
+.macos-ai-app.astra-shell .git-branch-comparison-pane .project-git-inspector {
   display: grid;
 }
 
@@ -479,8 +479,8 @@
   display: flex;
   align-items: center;
   padding: 5px 9px;
-  background: var(--zeus-source-list-hover);
-  color: var(--zeus-product-text);
+  background: var(--astra-source-list-hover);
+  color: var(--astra-product-text);
   font-size: 12px;
 }
 
@@ -497,35 +497,35 @@
     grid-template-rows: minmax(245px, calc(var(--git-comparison-panes, 50%) - 3px)) 6px minmax(245px, 1fr);
   }
 
-  .macos-ai-app.zeus-shell .git-branch-comparison-pane > .project-git-log-layout {
+  .macos-ai-app.astra-shell .git-branch-comparison-pane > .project-git-log-layout {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(120px, 3fr) minmax(110px, 2fr);
   }
 
-  .macos-ai-app.zeus-shell .git-branch-comparison-pane .git-separator-history-columns {
+  .macos-ai-app.astra-shell .git-branch-comparison-pane .git-separator-history-columns {
     display: none;
   }
 
-  .macos-ai-app.zeus-shell .git-branch-comparison-pane .project-git-log-layout > .project-git-inspector {
+  .macos-ai-app.astra-shell .git-branch-comparison-pane .project-git-log-layout > .project-git-inspector {
     grid-column: 1;
     grid-row: 2;
-    border-top: 1px solid var(--zeus-product-line);
+    border-top: 1px solid var(--astra-product-line);
   }
 }
 .git-checked-out-mark {
   margin-left: auto;
 }
-.macos-ai-app.zeus-shell .project-git-workbench .project-git-list-header,
-.macos-ai-app.zeus-shell :is(.project-git-workbench, .git-comparison-editor) .project-git-commit-row {
+.macos-ai-app.astra-shell .project-git-workbench .project-git-list-header,
+.macos-ai-app.astra-shell :is(.project-git-workbench, .git-comparison-editor) .project-git-commit-row {
   grid-template-columns: minmax(160px, 1fr) 72px minmax(90px, 16%) 96px;
   gap: 10px;
   padding: 0 10px 0 118px;
   min-width: 570px;
 }
-.macos-ai-app.zeus-shell .project-git-workbench .project-git-list-header {
+.macos-ai-app.astra-shell .project-git-workbench .project-git-list-header {
   position: relative;
   min-height: 27px;
-  background: var(--zeus-page-background);
+  background: var(--astra-page-background);
   font-size: 11px;
   align-items: center;
 }
@@ -533,7 +533,7 @@
   position: absolute;
   left: 12px;
 }
-.macos-ai-app.zeus-shell :is(.project-git-workbench, .git-comparison-editor) .project-git-commit-row {
+.macos-ai-app.astra-shell :is(.project-git-workbench, .git-comparison-editor) .project-git-commit-row {
   height: var(--git-history-row-height);
   min-height: var(--git-history-row-height);
   max-height: var(--git-history-row-height);
@@ -541,14 +541,14 @@
   line-height: 1.3;
   flex-shrink: 0;
 }
-.macos-ai-app.zeus-shell :is(.project-git-workbench, .git-comparison-editor) .project-git-commit-subject {
+.macos-ai-app.astra-shell :is(.project-git-workbench, .git-comparison-editor) .project-git-commit-subject {
   display: flex;
   flex-direction: row;
   align-items: center;
   gap: 6px;
   min-width: 0;
 }
-.macos-ai-app.zeus-shell :is(.project-git-workbench, .git-comparison-editor) .project-git-commit-subject > strong {
+.macos-ai-app.astra-shell :is(.project-git-workbench, .git-comparison-editor) .project-git-commit-subject > strong {
   font-size: 12px;
   font-weight: 450;
   overflow: hidden;
@@ -557,7 +557,7 @@
 }
 .project-git-commit-row > code {
   font-size: 11px;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
 }
 .git-history-ref {
   display: inline-flex;
@@ -569,8 +569,8 @@
   white-space: nowrap;
   padding: 1px 4px;
   border-radius: 3px;
-  background: var(--zeus-source-list-selected);
-  color: var(--zeus-product-text);
+  background: var(--astra-source-list-selected);
+  color: var(--astra-product-text);
   font-size: 10px;
 }
 .git-history-ref > svg {
@@ -578,10 +578,10 @@
   height: 11px;
   flex-shrink: 0;
 }
-.macos-ai-app.zeus-shell .project-git-workbench .git-working-copy-row {
-  border-bottom: 1px solid var(--zeus-product-line);
+.macos-ai-app.astra-shell .project-git-workbench .git-working-copy-row {
+  border-bottom: 1px solid var(--astra-product-line);
 }
-.macos-ai-app.zeus-shell .project-git-workbench .git-working-copy-row strong {
+.macos-ai-app.astra-shell .project-git-workbench .git-working-copy-row strong {
   font-weight: 600;
 }
 
@@ -599,7 +599,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   min-height: 24px;
   padding: 2px 9px;
   border-radius: 5px;
@@ -626,14 +626,14 @@
   transform: rotate(90deg);
 }
 .git-branch-collapsible-group > summary:hover {
-  background: var(--zeus-interaction-hover);
+  background: var(--astra-interaction-hover);
 }
 .git-branch-collapsible-group > summary:focus-visible {
-  outline: 2px solid var(--zeus-control-accent);
+  outline: 2px solid var(--astra-control-accent);
   outline-offset: -2px;
 }
 .git-reference-tree button.is-active {
-  background: var(--zeus-source-list-selected);
+  background: var(--astra-source-list-selected);
 }
 
 /* 目录筛选只占一行，清除后恢复整个仓库的交付范围。 */
@@ -663,7 +663,7 @@
   gap: 2px;
   min-height: 32px;
   padding-inline: 8px;
-  border-bottom: 1px solid var(--zeus-product-line);
+  border-bottom: 1px solid var(--astra-product-line);
   flex: none;
 }
 .git-workbench-tabs > [role='tablist'] {
@@ -677,19 +677,19 @@
 .git-workbench-tabs [role='tab'] {
   position: relative;
   padding: 4px 9px;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   text-wrap: nowrap;
   font-size: 12px;
 }
 .git-workbench-tabs [aria-selected='true'] {
-  color: var(--zeus-product-text);
-  box-shadow: inset 0 -2px 0 var(--zeus-product-accent);
+  color: var(--astra-product-text);
+  box-shadow: inset 0 -2px 0 var(--astra-product-accent);
 }
 .git-workbench-tabs button:not([role='tab']) {
   display: grid;
   place-items: center;
   min-width: 24px;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
 }
 .git-workbench-tabs button svg,
 .git-log-toolbar button svg,
@@ -701,9 +701,9 @@
 .git-workbench-tabs button:hover,
 .git-log-toolbar button:hover:not(:disabled),
 .git-log-file-actions button:hover:not(:disabled) {
-  background: var(--zeus-interaction-hover);
+  background: var(--astra-interaction-hover);
 }
-.macos-ai-app.zeus-shell .project-git-workbench .project-git-browser-layout[data-single-pane='true'] {
+.macos-ai-app.astra-shell .project-git-workbench .project-git-browser-layout[data-single-pane='true'] {
   grid-template-columns: minmax(0, 1fr);
 }
 .project-git-browser-layout[data-single-pane='true'] > :is(.project-git-navigator, .git-separator-navigation) {
@@ -723,7 +723,7 @@
   flex-wrap: wrap;
   flex: none;
   padding: 4px 7px;
-  border-bottom: 1px solid var(--zeus-product-line);
+  border-bottom: 1px solid var(--astra-product-line);
 }
 .git-log-toolbar > .git-branch-tree-search {
   flex: 1 1 140px;
@@ -748,12 +748,12 @@
 .git-log-file-actions button {
   padding-inline: 6px;
   white-space: nowrap;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 11px;
 }
 .git-log-toolbar button[aria-pressed='true'] {
-  background: var(--zeus-source-list-selected);
-  color: var(--zeus-product-text);
+  background: var(--astra-source-list-selected);
+  color: var(--astra-product-text);
 }
 .git-log-toolbar-menu {
   max-height: min(420px, calc(100vh - 24px));
@@ -772,21 +772,21 @@
   vertical-align: middle;
 }
 .git-log-toolbar-menu strong {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   padding: 5px 8px;
   font-size: 11px;
 }
 .project-git-commit-row[data-current-branch]:not(.is-current) {
-  background: var(--zeus-product-accent-soft);
+  background: var(--astra-product-accent-soft);
 }
 .project-git-commit-row[data-own-commit] .project-git-commit-subject > strong {
   font-weight: 650;
 }
 .project-git-commit-row:is([data-merge-commit], [data-not-cherry-picked]) .project-git-commit-subject > strong {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
 }
 .git-log-fold {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   text-align: left;
 }
 
@@ -806,7 +806,7 @@
   justify-content: space-between;
   gap: 8px;
   padding: 10px 14px;
-  border-bottom: 1px solid var(--zeus-product-line);
+  border-bottom: 1px solid var(--astra-product-line);
 }
 .git-log-picker-list {
   max-height: min(45vh, 360px);
@@ -828,7 +828,7 @@
   margin-inline-start: 12px;
 }
 .git-log-picker-list small {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
 }
 .git-rebase-plan {
   max-height: min(55vh, 440px);
@@ -852,7 +852,7 @@
   resize: vertical;
 }
 .git-rebase-merge-notice {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   margin: 0 0 8px;
 }
 .git-revision-browser {
@@ -887,7 +887,7 @@
 }
 
 /* 提交文件工具和详情共享原检查器，没有详情时让文件区域占用完整高度。 */
-.macos-ai-app.zeus-shell :is(.project-git-browser-content, .git-comparison-editor) .git-log-inspector[data-show-details='false'] {
+.macos-ai-app.astra-shell :is(.project-git-browser-content, .git-comparison-editor) .git-log-inspector[data-show-details='false'] {
   grid-template-rows: minmax(0, 1fr);
 }
 .git-log-file-actions {
@@ -896,8 +896,8 @@
   z-index: 1;
   flex-wrap: wrap;
   padding: 3px 5px;
-  background: var(--zeus-product-panel);
-  border-bottom: 1px solid var(--zeus-product-line);
+  background: var(--astra-product-panel);
+  border-bottom: 1px solid var(--astra-product-line);
 }
 .git-log-file-actions > i {
   flex: 1;
@@ -912,7 +912,7 @@
   padding-inline: 6px;
 }
 .git-log-inspector-tree :is(summary, button) > small {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   margin-inline-start: 5px;
 }
 
@@ -935,7 +935,7 @@
 
 .git-log-show-branches {
   margin-inline-start: 6px;
-  color: var(--zeus-product-accent);
+  color: var(--astra-product-accent);
 }
 
 /* 更新结果中的文件与两端预览同屏显示。 */
@@ -995,7 +995,7 @@
   text-align: left;
 }
 .git-tab-file-row[aria-pressed='true'] {
-  background: var(--zeus-source-list-selected);
+  background: var(--astra-source-list-selected);
 }
 .git-tab-file-row > :is(svg, small) {
   flex: none;
@@ -1052,7 +1052,7 @@
   align-items: center;
   gap: 4px;
   padding: 4px;
-  border-inline-end: 1px solid var(--zeus-product-line);
+  border-inline-end: 1px solid var(--astra-product-line);
 }
 .git-console-actions button {
   display: grid;
@@ -1060,10 +1060,10 @@
   min-height: 26px;
   min-width: 26px;
   border-radius: 5px;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
 }
 .git-console-actions button[aria-pressed='true'] {
-  background: var(--zeus-source-list-selected);
+  background: var(--astra-source-list-selected);
 }
 .git-console-output {
   min-height: 0;
@@ -1073,7 +1073,7 @@
 }
 .git-console-output pre {
   margin: 0;
-  font: 12px/1.55 var(--zeus-font-family-mono, monospace);
+  font: 12px/1.55 var(--astra-font-family-mono, monospace);
   white-space: pre;
 }
 .git-console-output[data-wrap='true'] pre {
@@ -1081,14 +1081,14 @@
   overflow-wrap: anywhere;
 }
 .git-console-command {
-  color: var(--zeus-product-accent);
+  color: var(--astra-product-accent);
 }
 .git-console-stderr {
-  color: var(--zeus-error-text, #aa3434);
+  color: var(--astra-error-text, #aa3434);
 }
 .git-console-output small {
   display: block;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   margin-block: 0 3px;
 }
 @container project-tool (max-width: 740px) {

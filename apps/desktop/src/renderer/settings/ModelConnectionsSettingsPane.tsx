@@ -1,4 +1,4 @@
-import { formatZeusDateTime, type MeteredCharge, type ModelPrice } from '@zeus/shared';
+import { formatAstraDateTime, type MeteredCharge, type ModelPrice } from '@astra/shared';
 import { MotionPresence } from '../ui/MotionPresence.js';
 import { SettingsSaveStatus, type SettingsSaveState } from './useSettingsAutosave.js';
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -27,7 +27,7 @@ import type {
   SaveModelConnectionRequest,
   SelectablePiModel,
 } from '../apiClient.js';
-import { ZeusSelect } from '../ZeusSelect.js';
+import { AstraSelect } from '../AstraSelect.js';
 import { Button } from '../ui/Button.js';
 import { Collapsible } from '../ui/Collapsible.js';
 import { compareModelNames, modelProviderOption, presentModelOptions, type ModelOptionSource } from '../modelOptionPresentation.js';
@@ -571,7 +571,7 @@ export function ModelConnectionsSettingsPane(props: {
   // 首次引导已拥有模态面，HTTP 确认在同一界面内展示。
   const httpConfirmation = pendingInsecureHttpSave ? (
     <section
-      className="model-connection-http-risk-dialog zeus-solid-form-surface"
+      className="model-connection-http-risk-dialog astra-solid-form-surface"
       role={props.onComplete ? 'alert' : undefined}
       data-modal-surface={props.onComplete ? undefined : 'dialog'}
       aria-labelledby="model-connection-http-risk-title"
@@ -639,7 +639,7 @@ export function ModelConnectionsSettingsPane(props: {
       </header>
 
       {props.onComplete && connections.length > 0 ? (
-        <ZeusSelect
+        <AstraSelect
           size="regular"
           ariaLabel={zh ? '选择已保存供应商' : 'Choose a saved provider'}
           value={draft.id ?? ''}
@@ -746,7 +746,7 @@ export function ModelConnectionsSettingsPane(props: {
           >
             <label>
               <span>{zh ? '快捷模板' : 'Template'}</span>
-              <ZeusSelect
+              <AstraSelect
                 ariaLabel={zh ? '快捷模板' : 'Template'}
                 size="regular"
                 value={draft.templateId}
@@ -865,7 +865,7 @@ export function ModelConnectionsSettingsPane(props: {
               {pricingCatalog?.retrievedAt ? (
                 <small>
                   {zh ? '上次读取：' : 'Last read: '}
-                  {formatZeusDateTime(pricingCatalog.retrievedAt, props.language)}
+                  {formatAstraDateTime(pricingCatalog.retrievedAt, props.language)}
                 </small>
               ) : null}
               {pricingCatalog && enabledModelCount > 0 ? <ProviderRatePopover key={current?.id} modelIds={enabledModelIds} prices={pricingCatalog.prices} language={props.language} provider={draftAppearance} /> : null}
@@ -951,7 +951,7 @@ export function ModelConnectionsSettingsPane(props: {
             </header>
             {draft.models.length > 0 ? (
               <label className="model-enable-picker">
-                <ZeusSelect
+                <AstraSelect
                   size="regular"
                   ariaLabel={zh ? '勾选要启用的模型' : 'Choose models to enable'}
                   value={enabledModelIds[0] ?? ''}
@@ -1047,7 +1047,7 @@ export function ModelConnectionsSettingsPane(props: {
           {props.onComplete ? (
             <label className="model-setup-default-model">
               <span>{completionModelLabel}</span>
-              <ZeusSelect
+              <AstraSelect
                 size="regular"
                 ariaLabel={completionModelLabel}
                 value={defaultModelRef}
@@ -1277,7 +1277,7 @@ function ModelReasoningSection(props: { language: 'zh-CN' | 'en-US'; model: Mode
                   <input aria-label={zh ? '页面档位名' : 'Shown level'} value={row.id} disabled={busy} onChange={(event) => updateRow(index, { id: event.currentTarget.value })} />
                 </td>
                 <td>
-                  <ZeusSelect<ModelThinkingLevel> ariaLabel={zh ? 'Pi 档位' : 'Pi level'} size="compact" value={row.piLevel} disabled={busy} options={piLevelOptions} onChange={(piLevel) => updateRow(index, { piLevel })} />
+                  <AstraSelect<ModelThinkingLevel> ariaLabel={zh ? 'Pi 档位' : 'Pi level'} size="compact" value={row.piLevel} disabled={busy} options={piLevelOptions} onChange={(piLevel) => updateRow(index, { piLevel })} />
                 </td>
                 <td>
                   <input
@@ -1346,13 +1346,13 @@ function ModelReasoningSection(props: { language: 'zh-CN' | 'en-US'; model: Mode
   );
 }
 
-/** 自定义档位弹窗：只有用户点开才会出现，关闭即回到 Zeus 的默认判定。 */
+/** 自定义档位弹窗：只有用户点开才会出现，关闭即回到 Astra 的默认判定。 */
 function ModelReasoningDialog(props: { language: 'zh-CN' | 'en-US'; model: ModelConnectionModel; provider: Parameters<typeof ModelProviderBadge>[0]; context: ModelReasoningContext; onClose: () => void }) {
   const zh = props.language === 'zh-CN';
   const titleId = `model-reasoning-dialog-title-${props.model.id}`;
   return (
     <ModalPortal rootClassName="model-reasoning-portal" role="dialog" aria-labelledby={titleId} onDismiss={props.onClose}>
-      <section className="model-reasoning-dialog zeus-solid-form-surface">
+      <section className="model-reasoning-dialog astra-solid-form-surface">
         <header>
           <strong id={titleId} className="model-provider-labelled">
             <ModelProviderBadge {...props.provider} />
@@ -1732,7 +1732,7 @@ function ModelDefinitionEditor(props: {
             <div className="model-route-controls">
               <label>
                 <span>{zh ? '请求协议' : 'Request protocol'}</span>
-                <ZeusSelect<ModelProtocolFamily>
+                <AstraSelect<ModelProtocolFamily>
                   ariaLabel={zh ? `${model.id} 请求协议` : `${model.id} request protocol`}
                   className="model-protocol-select"
                   size="compact"
@@ -1755,7 +1755,7 @@ function ModelDefinitionEditor(props: {
               </label>
               <label>
                 <span>{zh ? '认证方式' : 'Authentication'}</span>
-                <ZeusSelect<ModelAuthenticationScheme>
+                <AstraSelect<ModelAuthenticationScheme>
                   ariaLabel={zh ? `${model.id} 认证方式` : `${model.id} authentication`}
                   className="model-protocol-select"
                   size="compact"

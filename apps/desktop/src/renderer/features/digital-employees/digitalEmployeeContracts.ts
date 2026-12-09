@@ -1,6 +1,6 @@
-import type { EmployeeWorkSettings, EmployeeWorkOutputKind } from '@zeus/shared';
-import type { DigitalEmployeeAvatarId } from '@zeus/shared';
-import type { TaskPushMessageLayout } from '@zeus/shared';
+import type { EmployeeWorkSettings, EmployeeWorkOutputKind } from '@astra/shared';
+import type { DigitalEmployeeAvatarId } from '@astra/shared';
+import type { TaskPushMessageLayout } from '@astra/shared';
 import type { CodexTaskPushModelCapability, TaskPushSupplementalAttachmentInput } from '../../session/sessionTypes.js';
 import type { TaskWorkflowSnapshot } from '../tasks/taskContracts.js';
 
@@ -74,7 +74,7 @@ export interface DigitalEmployeeTemplateRecord {
   domain: string;
   /** 未选择时按岗位使用默认头像。 */
   avatarId?: DigitalEmployeeAvatarId | null;
-  /** 允许的 Zeus Skill 稳定身份集合。 */
+  /** 允许的 Astra Skill 稳定身份集合。 */
   skillIds: string[];
   prompt: string;
   agentKind: DigitalEmployeeAgentKind;

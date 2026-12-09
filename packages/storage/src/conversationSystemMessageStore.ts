@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { redactUserFacingErrorDetails, parseConversationSystemMessage, type ConversationSystemMessage, type ConversationSystemMessageInput, type ConversationSystemMessagePage } from '@zeus/shared';
-import type { ZeusDatabasePort } from './databasePort.js';
+import { redactUserFacingErrorDetails, parseConversationSystemMessage, type ConversationSystemMessage, type ConversationSystemMessageInput, type ConversationSystemMessagePage } from '@astra/shared';
+import type { AstraDatabasePort } from './databasePort.js';
 import { ConversationTranscriptRepository, hashConversationTranscriptContent } from './conversationTranscriptStore.js';
 
 /** 系统消息沿用消息表，来源与模型确认历史明确分开。 */
@@ -24,7 +24,7 @@ export class ConversationSystemMessageRepository {
   private readonly transcript: ConversationTranscriptRepository;
 
   /** 数据库只提供存储端口。 */
-  constructor(private readonly db: ZeusDatabasePort) {
+  constructor(private readonly db: AstraDatabasePort) {
     this.transcript = new ConversationTranscriptRepository(db);
   }
 

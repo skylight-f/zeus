@@ -1,4 +1,4 @@
-import { userFacingErrorCause, type UserFacingErrorCause } from '@zeus/shared';
+import { userFacingErrorCause, type UserFacingErrorCause } from '@astra/shared';
 import type { ProjectApiClient } from './projectApiClient.js';
 import type { ProjectRecord } from '../../apiClient.js';
 import { errorMessage, ExternalStore } from '../../externalStore.js';

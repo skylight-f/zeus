@@ -3,11 +3,11 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { inspectReadOnlyValidationManifest, verifyReadOnlyValidationDescriptor } from '@zeus/local-server';
-import type { ReadOnlyValidationDescriptor } from '@zeus/shared';
-import { assertPrivatePathSync, windowsSecurityRequest } from '@zeus/storage/platform-security';
+import { inspectReadOnlyValidationManifest, verifyReadOnlyValidationDescriptor } from '@astra/local-server';
+import type { ReadOnlyValidationDescriptor } from '@astra/shared';
+import { assertPrivatePathSync, windowsSecurityRequest } from '@astra/storage/platform-security';
 
-export const readOnlyValidationManifestEnvironmentName = 'ZEUS_READ_ONLY_VALIDATION_MANIFEST';
+export const readOnlyValidationManifestEnvironmentName = 'ASTRA_READ_ONLY_VALIDATION_MANIFEST';
 
 export function loadDesktopReadOnlyValidationDescriptor(input: {
   manifestPath: string | undefined;
@@ -38,7 +38,7 @@ export function loadDesktopReadOnlyValidationDescriptor(input: {
 export function resolveDesktopTestDataRoot(executablePathInput: string, homeDirectory = homedir()): string {
   const executablePath = resolve(executablePathInput);
   const identityHash = createHash('sha256').update(executablePath).digest('hex').slice(0, 16);
-  return join(resolve(homeDirectory), '.zeus-test', `instance-${identityHash}`);
+  return join(resolve(homeDirectory), '.astra-test', `instance-${identityHash}`);
 }
 
 /**
@@ -64,11 +64,15 @@ export function assertDesktopReadOnlyValidationTrustBoundary(
   }
 
   const productionAndLegacyRoots = [
+    join(homeDirectory, '.astra'),
+    join(homeDirectory, '.astra-development'),
     join(homeDirectory, '.zeus'),
     join(homeDirectory, '.zeus-development'),
+    join(homeDirectory, 'Library', 'Application Support', '@astra', 'desktop'),
+    join(homeDirectory, 'Library', 'Application Support', 'Astra'),
     join(homeDirectory, 'Library', 'Application Support', '@zeus', 'desktop'),
     join(homeDirectory, 'Library', 'Application Support', 'Zeus'),
-    ...(process.platform === 'win32' && process.env.APPDATA ? [join(process.env.APPDATA, '@zeus', 'desktop'), join(process.env.APPDATA, 'Zeus')] : []),
+    ...(process.platform === 'win32' && process.env.APPDATA ? [join(process.env.APPDATA, '@astra', 'desktop'), join(process.env.APPDATA, 'Astra'), join(process.env.APPDATA, '@zeus', 'desktop'), join(process.env.APPDATA, 'Zeus')] : []),
     descriptor.source.inferredDataRoot,
     dirname(descriptor.source.path),
     ...(input.additionalForbiddenDataRoots ?? []),
@@ -95,7 +99,7 @@ export function readPackagedDesktopApplicationId(executablePath: string, package
     const signature = windowsSecurityRequest<{ valid: boolean; status?: number; productName: string | null }>({ operation: 'verify-authenticode', path: executablePath });
     // 原生助手只在证书表为空且返回 TRUST_E_NOSIGNATURE 时提供产品字段，不接受损坏或不可信签名。
     const unsignedApplication = allowUnsigned && signature.status === -2146762496 && basename(executablePath) === `${signature.productName}.exe`;
-    if ((!signature.valid && !unsignedApplication) || (signature.productName !== 'Zeus Test' && signature.productName !== 'Zeus')) throw validationApplicationError('Windows 应用签名或产品身份无效。');
+    if ((!signature.valid && !unsignedApplication) || (signature.productName !== 'Zeus Test' && signature.productName !== 'Astra')) throw validationApplicationError('Windows 应用签名或产品身份无效。');
     return signature.productName === 'Zeus Test' ? 'dev.hypha.zeus.test' : 'dev.hypha.zeus';
   }
   if (process.platform !== 'darwin') throw validationApplicationError('当前平台没有打包应用身份校验器。');
@@ -125,7 +129,7 @@ function findApplicationBundle(executablePath: string): string {
 
 function validationApplicationError(message: string, cause?: unknown): Error {
   return Object.assign(new Error(message, cause === undefined ? undefined : { cause }), {
-    code: 'ZEUS_READ_ONLY_VALIDATION_APPLICATION_MISMATCH',
+    code: 'ASTRA_READ_ONLY_VALIDATION_APPLICATION_MISMATCH',
     failClosed: true as const,
   });
 }
@@ -158,7 +162,7 @@ function containsPath(parent: string, candidate: string): boolean {
 
 function validationTrustError(message: string): Error {
   return Object.assign(new Error(message), {
-    code: 'ZEUS_READ_ONLY_VALIDATION_TRUST_ROOT_MISMATCH' as const,
+    code: 'ASTRA_READ_ONLY_VALIDATION_TRUST_ROOT_MISMATCH' as const,
     failClosed: true as const,
   });
 }

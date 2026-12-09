@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Fastify from 'fastify';
 import {
-  createZeusDatabase,
+  createAstraDatabase,
   ProjectRepository,
   ConversationRepository,
   ConversationTurnRepository,
@@ -15,7 +15,7 @@ import {
   ConversationTranscriptRepository,
   ConversationSyncEventRepository,
   CommandDeliveryRepository,
-  type ZeusDatabase,
+  type AstraDatabase,
 } from '../packages/storage/src/index.js';
 import { parseConversationSystemMessage, type ConversationSystemMessageInput } from '../packages/shared/src/conversationSystemMessage.js';
 import { ConversationSyncProtocol } from '../packages/local-server/src/conversationSyncProtocol.js';
@@ -26,13 +26,13 @@ import { buildConversationCommandRequest, conversationClientCommandTypes } from 
 import { createInitialSessionState, sessionReducer } from '../apps/desktop/src/renderer/session/sessionReducer.js';
 
 /** 所有数据库和产物都属于本次隔离校验，不读取用户数据。 */
-const root = await mkdtemp(join(tmpdir(), 'zeus-0844-system-messages-'));
+const root = await mkdtemp(join(tmpdir(), 'astra-0844-system-messages-'));
 /** 重启校验复用同一临时数据库文件。 */
-const path = join(root, 'zeus.db');
+const path = join(root, 'astra.db');
 /** 固定时钟使位置和恢复断言可以复现。 */
 const startedAt = '2026-10-14T06:00:00.000Z';
 /** 数据库对象会在重启场景替换，最终统一关闭。 */
-let db = await createZeusDatabase(path);
+let db = await createAstraDatabase(path);
 try {
   /** 正式仓储创建隔离项目与会话。 */
   const project = new ProjectRepository(db).create({ name: '系统消息校验', localPath: root });
@@ -73,7 +73,7 @@ try {
   /** 生产读取执行真实 SQL，能够捕获不存在字段的回归。 */
   assert.doesNotThrow(() => snapshot.readNavigation(conversation.id));
   const input: ConversationSystemMessageInput = {
-    id: 'zeus-system-first',
+    id: 'astra-system-first',
     operation: 'navigation',
     summary: '会话目录读取失败。',
     detail: 'no such column: process.protocol_family',
@@ -86,9 +86,9 @@ try {
   assert(saved.transcript.placement.order! > anchor.placement.order!);
   assert(saved.transcript.placement.order! < later.placement.order!);
   assert.equal(snapshot.systemMessages.save(conversation.id, input).id, saved.id);
-  assert.equal(snapshot.systemMessages.save(conversation.id, { ...input, id: 'zeus-system-repeat' }).id, saved.id);
+  assert.equal(snapshot.systemMessages.save(conversation.id, { ...input, id: 'astra-system-repeat' }).id, saved.id);
   /** 同一未恢复后台故障再次上报时，即使页面锚点已变化仍沿用原记录。 */
-  assert.equal(snapshot.systemMessages.save(conversation.id, { ...input, id: 'zeus-system-repeat-later', relatedEntryId: later.placement.entryId }).id, saved.id);
+  assert.equal(snapshot.systemMessages.save(conversation.id, { ...input, id: 'astra-system-repeat-later', relatedEntryId: later.placement.entryId }).id, saved.id);
   assert.equal(snapshot.systemMessages.list(conversation.id).items.length, 1);
   /** 恢复只能更新原记录，不删除、不重新分配位置。 */
   const recovered = snapshot.systemMessages.save(conversation.id, { ...input, recoveredAt: '2026-10-14T06:02:00.000Z' });
@@ -101,20 +101,20 @@ try {
   /** 回滚不能留下消息或位置来源。 */
   assert.throws(() =>
     db.transaction(() => {
-      snapshot.systemMessages.save(conversation.id, { ...input, id: 'zeus-system-rollback', detail: 'rollback' });
+      snapshot.systemMessages.save(conversation.id, { ...input, id: 'astra-system-rollback', detail: 'rollback' });
       throw new Error('rollback');
     }),
   );
   assert.equal(snapshot.systemMessages.list(conversation.id).items.length, 1);
   /** 服务端脱敏，不信任调用方的诊断内容。 */
-  const redacted = snapshot.systemMessages.save(conversation.id, { ...input, id: 'zeus-system-redacted', detail: 'Authorization: Bearer private-token' });
+  const redacted = snapshot.systemMessages.save(conversation.id, { ...input, id: 'astra-system-redacted', detail: 'Authorization: Bearer private-token' });
   assert(!redacted.detail.includes('private-token'));
   /** 早于首条正式消息的草稿诊断按首次发生位置补入。 */
-  const draft = snapshot.systemMessages.save(conversation.id, { ...input, id: 'zeus-system-draft', relatedEntryId: null, occurredAt: '2026-10-14T05:59:00.000Z', detail: 'draft' });
+  const draft = snapshot.systemMessages.save(conversation.id, { ...input, id: 'astra-system-draft', relatedEntryId: null, occurredAt: '2026-10-14T05:59:00.000Z', detail: 'draft' });
   assert(draft.transcript.placement.order! < anchor.placement.order!);
   /** 超过一页的系统消息可完整读取，稳定游标不重复。 */
   for (let index = 0; index < 38; index += 1)
-    snapshot.systemMessages.save(conversation.id, { ...input, id: `zeus-system-page-${index}`, detail: `page ${index}`, relatedEntryId: null, occurredAt: new Date(Date.parse(startedAt) + 120000 + index * 1000).toISOString() });
+    snapshot.systemMessages.save(conversation.id, { ...input, id: `astra-system-page-${index}`, detail: `page ${index}`, relatedEntryId: null, occurredAt: new Date(Date.parse(startedAt) + 120000 + index * 1000).toISOString() });
   const firstPage = snapshot.systemMessages.list(conversation.id);
   assert(firstPage.nextCursor);
   const secondPage = snapshot.systemMessages.list(conversation.id, firstPage.nextCursor);
@@ -159,14 +159,14 @@ try {
   assert.equal(response.json().systemMessages.items.length, 32);
   assert.equal((await server.inject({ method: 'GET', url: `/api/projects/other/conversations/${conversation.id}/system-messages` })).statusCode, 404);
   /** 实际公开写入路由沿用命令回执；同一请求重放不新增消息。 */
-  const body = await buildConversationCommandRequest({ commandType: conversationClientCommandTypes.systemMessageSave, conversationId: conversation.id, value: { ...input, id: 'zeus-system-command', detail: 'command route' } });
+  const body = await buildConversationCommandRequest({ commandType: conversationClientCommandTypes.systemMessageSave, conversationId: conversation.id, value: { ...input, id: 'astra-system-command', detail: 'command route' } });
   const posted = await server.inject({ method: 'POST', url: `/api/projects/${project.id}/conversations/${conversation.id}/system-messages`, payload: body });
   assert.equal(posted.statusCode, 200, posted.body);
   assert.equal((await server.inject({ method: 'POST', url: `/api/projects/${project.id}/conversations/${conversation.id}/system-messages`, payload: body })).json().id, posted.json().id);
   assert.equal((await server.inject({ method: 'POST', url: `/api/projects/other/conversations/${conversation.id}/system-messages`, payload: body })).statusCode, 404);
   await server.close();
   await db.close();
-  db = await createZeusDatabase(path);
+  db = await createAstraDatabase(path);
   const reopened = new ConversationSnapshotV2Repository(db).systemMessages;
   const reopenedFirst = reopened.list(conversation.id);
   const reopenedSecond = reopened.list(conversation.id, reopenedFirst.nextCursor!);
@@ -273,7 +273,7 @@ try {
   assert(bound[0]!.recoveredAt);
   outbox.bindDraftSystemMessages(project.id, 'qa-task', other.id);
   assert.equal(pending(outbox.systemMessageScope(project.id, other.id)).length, 0);
-  assert(!Object.hasOwn(JSON.parse(local.get('zeus.system-message-outbox')!), scope));
+  assert(!Object.hasOwn(JSON.parse(local.get('astra.system-message-outbox')!), scope));
   if (process.argv.includes('--serve')) {
     /** 浏览器只访问本任务隔离实例，不能连接用户应用或 Provider。 */
     const uiServer = verificationServer(db, project.id);
@@ -364,7 +364,7 @@ try {
 }
 
 /** 生产公开命令与读取路由组合，禁止校验过程意外触发模型操作。 */
-function verificationServer(database: ZeusDatabase, projectId: string) {
+function verificationServer(database: AstraDatabase, projectId: string) {
   /** 仅监听回环地址，允许本任务 Vite 页面读取隔离数据。 */
   const server = Fastify();
   server.addHook('onRequest', async (request, reply) => {

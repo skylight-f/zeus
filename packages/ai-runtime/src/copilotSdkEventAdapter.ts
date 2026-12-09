@@ -8,7 +8,7 @@ export class CopilotSdkEventAdapter {
   private readonly usageByCall = new Map<string, Extract<SessionEvent, { type: 'assistant.usage' }>>();
   private readonly accountedCalls = new Set<string>();
 
-  /** 每个适配器只属于一个原生会话和一个当前 Zeus 轮次。 */
+  /** 每个适配器只属于一个原生会话和一个当前 Astra 轮次。 */
   constructor(
     private readonly sessionId: string,
     private readonly runId: string,
@@ -43,7 +43,7 @@ export class CopilotSdkEventAdapter {
         return [...remaining, this.wrap(event, 'agent_settled', {})];
       }
       case 'session.error':
-        return [this.wrap(event, 'runtime_error', { code: 'ZEUS_COPILOT_RUNTIME_ERROR', message: event.data.message })];
+        return [this.wrap(event, 'runtime_error', { code: 'ASTRA_COPILOT_RUNTIME_ERROR', message: event.data.message })];
       default:
         return event.type.startsWith('session.compaction_') || event.type.startsWith('assistant.reasoning_') ? [this.wrap(event, event.type.replaceAll('.', '_'), event.data)] : [];
     }

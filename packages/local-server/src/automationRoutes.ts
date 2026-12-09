@@ -1,5 +1,5 @@
-import type { AutomationRunRepository, AutomationTaskRepository, CreateAutomationTaskInput, UpdateAutomationTaskInput, ZeusDatabasePort } from '@zeus/storage';
-import { automationEventTaskMissing, parseAutomationWeekdays } from '@zeus/shared';
+import type { AutomationRunRepository, AutomationTaskRepository, CreateAutomationTaskInput, UpdateAutomationTaskInput, AstraDatabasePort } from '@astra/storage';
+import { automationEventTaskMissing, parseAutomationWeekdays } from '@astra/shared';
 import type { AutomationNotificationService } from './automationNotificationService.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { AutomationMutationApplication, type AutomationMutationResult } from './automationMutationApplication.js';
@@ -9,7 +9,7 @@ export interface RegisterAutomationRoutesOptions {
   server: FastifyInstance;
   tasks: AutomationTaskRepository;
   runs: AutomationRunRepository;
-  db: ZeusDatabasePort;
+  db: AstraDatabasePort;
   /** 逐会话通知和已读确认的统一入口。 */
   notifications: AutomationNotificationService;
   /** 无项目触发在写运行前按需创建托管工作区。 */
@@ -73,8 +73,8 @@ export function registerAutomationRoutes(options: RegisterAutomationRoutesOption
   server.post('/api/automations/:automationId/run', async (request: FastifyRequest<{ Params: { automationId: string } }>, reply) => {
     return mutate(request, reply, () => {
       const task = tasks.getById(request.params.automationId);
-      if (!task) throw new Error('ZEUS_AUTOMATION_CONFIG_NOT_FOUND: 自动化任务不存在。');
-      if (automationEventTaskMissing(task.action)) throw new Error('ZEUS_AUTOMATION_EVENT_TASK_REQUIRED: 该规则只能由携带任务的事件触发。');
+      if (!task) throw new Error('ASTRA_AUTOMATION_CONFIG_NOT_FOUND: 自动化任务不存在。');
+      if (automationEventTaskMissing(task.action)) throw new Error('ASTRA_AUTOMATION_EVENT_TASK_REQUIRED: 该规则只能由携带任务的事件触发。');
       const scheduledAt = options.now();
       const nonce = request.headers['idempotency-key'];
       /** 手动触发冻结当前启用项目，并只创建一条运行。 */
@@ -101,9 +101,9 @@ export function registerAutomationRoutes(options: RegisterAutomationRoutesOption
 
   server.post('/api/automations/:automationId/status', async (request: FastifyRequest<{ Params: { automationId: string }; Body: { status?: string } }>, reply) => {
     return mutate(request, reply, () => {
-      if (request.body.status !== 'active' && request.body.status !== 'paused') throw new Error('ZEUS_AUTOMATION_CONFIG_STATUS_INVALID: status 必须是 active 或 paused。');
+      if (request.body.status !== 'active' && request.body.status !== 'paused') throw new Error('ASTRA_AUTOMATION_CONFIG_STATUS_INVALID: status 必须是 active 或 paused。');
       const previous = tasks.getById(request.params.automationId);
-      if (!previous) throw new Error('ZEUS_AUTOMATION_CONFIG_NOT_FOUND: 自动化任务不存在。');
+      if (!previous) throw new Error('ASTRA_AUTOMATION_CONFIG_NOT_FOUND: 自动化任务不存在。');
       /** 恢复排程从当前时间重新计算，避免把暂停期间错过的时间点当成立即执行。 */
       const nextRunAt = request.body.status === 'active' && previous.status === 'paused' ? computeNextRun(previous, new Date(options.now())) : previous.nextRunAt;
       const updated = tasks.setStatus(request.params.automationId, request.body.status);
@@ -114,7 +114,7 @@ export function registerAutomationRoutes(options: RegisterAutomationRoutesOption
 
   server.post('/api/automations/:automationId/full-access-grant', async (request: FastifyRequest<{ Params: { automationId: string }; Body: { expectedRevision?: number; granted?: boolean } }>, reply) => {
     return mutate(request, reply, () => {
-      if (!Number.isInteger(request.body.expectedRevision) || typeof request.body.granted !== 'boolean') throw new Error('ZEUS_AUTOMATION_PERMISSION_GRANT_INVALID: 授权参数无效。');
+      if (!Number.isInteger(request.body.expectedRevision) || typeof request.body.granted !== 'boolean') throw new Error('ASTRA_AUTOMATION_PERMISSION_GRANT_INVALID: 授权参数无效。');
       tasks.setFullAccessGrant(request.params.automationId, request.body.expectedRevision!, request.body.granted);
       return { statusCode: 200, body: { granted: request.body.granted, revision: request.body.expectedRevision } };
     });
@@ -166,7 +166,7 @@ export function registerAutomationRoutes(options: RegisterAutomationRoutesOption
 
 function sendError(reply: FastifyReply, error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
-  const code = /\b(ZEUS_[A-Z0-9_]+)\b/u.exec(message)?.[1] ?? 'ZEUS_AUTOMATION_INTERNAL_ERROR';
-  const status = code.endsWith('_NOT_FOUND') ? 404 : code.includes('CONFLICT') || code.includes('STALE') || code.includes('OUTCOME_UNKNOWN') ? 409 : code === 'ZEUS_AUTOMATION_INTERNAL_ERROR' ? 500 : 400;
+  const code = /\b(ASTRA_[A-Z0-9_]+)\b/u.exec(message)?.[1] ?? 'ASTRA_AUTOMATION_INTERNAL_ERROR';
+  const status = code.endsWith('_NOT_FOUND') ? 404 : code.includes('CONFLICT') || code.includes('STALE') || code.includes('OUTCOME_UNKNOWN') ? 409 : code === 'ASTRA_AUTOMATION_INTERNAL_ERROR' ? 500 : 400;
   return reply.code(status).send({ error: code, message });
 }

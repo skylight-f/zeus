@@ -1,7 +1,7 @@
 import type { Language, LanguageSupport, StreamParser } from '@codemirror/language';
 import type { Extension } from '@codemirror/state';
 import type { Parser } from '@lezer/common';
-import { isSourceLanguageId, type SourceLanguageId } from '@zeus/shared';
+import { isSourceLanguageId, type SourceLanguageId } from '@astra/shared';
 
 /** 编辑器和静态高亮共享同一份语言扩展与解析器。 */
 export interface LoadedSourceLanguage {

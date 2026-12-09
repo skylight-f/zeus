@@ -1,5 +1,5 @@
 import { BrowserWindow, nativeTheme, screen, type Rectangle, type WebContents } from 'electron';
-import type { ZeusBrowserApprovalDecision } from '@zeus/shared';
+import type { AstraBrowserApprovalDecision } from '@astra/shared';
 
 /** 弹层使用应用提供的本地文档和沙箱，网页不能访问弹层内容或代选。 */
 export function createBrowserPromptWindow(parent: BrowserWindow, bounds: Rectangle, title: string, preloadPath: string, focusable: boolean): BrowserWindow {
@@ -25,7 +25,7 @@ export function createBrowserPromptWindow(parent: BrowserWindow, bounds: Rectang
       sandbox: true,
       devTools: false,
       preload: preloadPath,
-      additionalArguments: ['--zeus-browser-prompt'],
+      additionalArguments: ['--astra-browser-prompt'],
     },
   });
   popup.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -62,7 +62,7 @@ interface BrowserPermissionPromptOptions {
   language: 'zh-CN' | 'en-US';
   /** 通过地址栏主动展开时接管键盘焦点。 */
   focus: boolean;
-  onDecision: (decision: ZeusBrowserApprovalDecision) => void;
+  onDecision: (decision: AstraBrowserApprovalDecision) => void;
 }
 
 /** 选择或关闭只回应当前请求；后台窗口可展示弹层而不获得焦点。 */
@@ -74,7 +74,7 @@ export function showBrowserPermissionPrompt(options: BrowserPermissionPromptOpti
   /** 关闭和选择共用一次决定，避免销毁窗口时重复提交。 */
   let finished = false;
   /** 标题栏的关闭和 Esc 都按拒绝处理，程序移除窗口由请求宿主收尾。 */
-  const finish = (decision: ZeusBrowserApprovalDecision): void => {
+  const finish = (decision: AstraBrowserApprovalDecision): void => {
     if (finished || popup.isDestroyed()) return;
     finished = true;
     const restoreFocus = popup.isFocused();
@@ -90,7 +90,7 @@ export function showBrowserPermissionPrompt(options: BrowserPermissionPromptOpti
     event.preventDefault();
     finish('deny');
   });
-  popup.webContents.ipc.on('zeus:browser-prompt:choose', (event, index: unknown) => {
+  popup.webContents.ipc.on('astra:browser-prompt:choose', (event, index: unknown) => {
     if (event.senderFrame !== popup.webContents.mainFrame || (index !== null && index !== 0 && index !== 1)) return;
     finish(index === 1 ? 'allow_once' : 'deny');
   });
@@ -123,7 +123,7 @@ function browserPermissionPromptHtml({ title, origin, permission, language }: Pi
 <meta charset="utf-8">
 <meta name="color-scheme" content="light dark">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
-<title>Zeus</title>
+<title>Astra</title>
 <style>
 * { box-sizing: border-box; }
 body { margin: 0; padding: 14px; font: 13px/1.45 -apple-system, "Segoe UI", sans-serif; color: #24252a; background: #fff; }
@@ -160,13 +160,13 @@ button:focus-visible { outline: 2px solid #587cc0; outline-offset: 2px; }
   document.getElementById('origin').textContent = data.origin;
   const close = document.getElementById('close');
   close.setAttribute('aria-label', data.close);
-  close.onclick = () => window.zeusBrowserPrompt.choose(null);
+  close.onclick = () => window.astraBrowserPrompt.choose(null);
   const deny = document.getElementById('deny');
   deny.textContent = data.deny;
-  deny.onclick = () => window.zeusBrowserPrompt.choose(0);
+  deny.onclick = () => window.astraBrowserPrompt.choose(0);
   const allow = document.getElementById('allow');
   allow.textContent = data.allow;
-  allow.onclick = () => window.zeusBrowserPrompt.choose(1);
+  allow.onclick = () => window.astraBrowserPrompt.choose(1);
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
       event.preventDefault();

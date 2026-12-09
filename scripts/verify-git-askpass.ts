@@ -7,13 +7,13 @@ import { configureProjectGitAuthentication } from '../apps/desktop/src/main/proj
 import { businessProcessEnvironment } from '../packages/ai-runtime/src/commandExecution.js';
 
 /** 检查调用方提供的本次构建，不使用正式应用或用户私钥。 */
-const helper = resolve(process.argv[2] ?? 'apps/desktop/dist/native/ZeusGitAskpass');
+const helper = resolve(process.argv[2] ?? 'apps/desktop/dist/native/AstraGitAskpass');
 /** 只在当前检查进程中暂改这组非敏感环境变量。 */
-const environmentKeys = ['GIT_ASKPASS', 'SSH_ASKPASS', 'SSH_ASKPASS_REQUIRE', 'DISPLAY', 'ZEUS_GIT_ASKPASS_SERVICE'];
+const environmentKeys = ['GIT_ASKPASS', 'SSH_ASKPASS', 'SSH_ASKPASS_REQUIRE', 'DISPLAY', 'ASTRA_GIT_ASKPASS_SERVICE'];
 /** 离开检查时完整恢复调用环境。 */
 const previous = new Map(environmentKeys.map((key) => [key, process.env[key]]));
 /** 临时密钥与全部输出留在任务专属临时目录。 */
-const directory = await mkdtemp(join(tmpdir(), 'zeus-git-askpass-check-'));
+const directory = await mkdtemp(join(tmpdir(), 'astra-git-askpass-check-'));
 
 try {
   for (const key of environmentKeys) delete process.env[key];
@@ -22,19 +22,19 @@ try {
   assert.equal(process.env.SSH_ASKPASS, helper);
   assert.equal(process.env.SSH_ASKPASS_REQUIRE, 'force');
   /** 检查业务环境保留认证身份，同时继续过滤宿主私有字段。 */
-  const inherited = businessProcessEnvironment({ ...process.env, ZEUS_PRIVATE_CHECK_VALUE: 'must-not-inherit' });
-  assert.equal(inherited.ZEUS_GIT_ASKPASS_SERVICE, 'Zeus Test offline-check.Git.SSH');
-  assert.equal(inherited.ZEUS_PRIVATE_CHECK_VALUE, undefined);
+  const inherited = businessProcessEnvironment({ ...process.env, ASTRA_PRIVATE_CHECK_VALUE: 'must-not-inherit' });
+  assert.equal(inherited.ASTRA_GIT_ASKPASS_SERVICE, 'Zeus Test offline-check.Git.SSH');
+  assert.equal(inherited.ASTRA_PRIVATE_CHECK_VALUE, undefined);
   process.env.SSH_ASKPASS = '/explicit/custom-askpass';
   process.env.SSH_ASKPASS_REQUIRE = 'never';
-  configureProjectGitAuthentication(helper, 'Zeus');
+  configureProjectGitAuthentication(helper, 'Astra');
   assert.equal(process.env.SSH_ASKPASS, '/explicit/custom-askpass');
   assert.equal(process.env.SSH_ASKPASS_REQUIRE, 'never');
   assert.throws(() => configureProjectGitAuthentication(helper, 'bad\nservice'));
-  assert.throws(() => configureProjectGitAuthentication('relative-helper', 'Zeus'));
+  assert.throws(() => configureProjectGitAuthentication('relative-helper', 'Astra'));
 
   /** 生成检查专用密钥；固定口令仅为公开样例，不是用户凭据。 */
-  const phrase = 'zeus-offline-口令-check';
+  const phrase = 'astra-offline-口令-check';
   /** 包含空格和引号的路径必须保持为单个参数。 */
   const keyPath = join(directory, "示例 key's file");
   /** 使用平台已有 OpenSSH，不安装新依赖。 */
@@ -53,7 +53,7 @@ try {
       input,
       encoding: 'utf8',
       timeout: 20_000,
-      env: { ...process.env, SSH_ASKPASS: helper, SSH_ASKPASS_REQUIRE: 'force', DISPLAY: 'zeus', ZEUS_GIT_ASKPASS_STDIN: '1' },
+      env: { ...process.env, SSH_ASKPASS: helper, SSH_ASKPASS_REQUIRE: 'force', DISPLAY: 'astra', ASTRA_GIT_ASKPASS_STDIN: '1' },
     });
     assert.equal(checked.status === 0, accepted, 'SSH askpass 管道验证结果错误');
     assert.ok(!(checked.stdout ?? '').includes(phrase));

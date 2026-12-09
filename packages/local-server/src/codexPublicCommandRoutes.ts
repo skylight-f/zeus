@@ -1,10 +1,10 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import type { CodexChatGptLogin, CodexRemoteControlClient, CodexRemoteControlPairing, CodexRemoteControlStatus } from '@zeus/ai-runtime';
-import type { ZeusCodexLegacyImportRecord } from '@zeus/storage';
+import type { CodexChatGptLogin, CodexRemoteControlClient, CodexRemoteControlPairing, CodexRemoteControlStatus } from '@astra/ai-runtime';
+import type { AstraCodexLegacyImportRecord } from '@astra/storage';
 import type { CodexConfigImportResult, CodexConfigImportService } from './codexConfigImportService.js';
 import type { CodexLegacyImportService } from './codexLegacyImportService.js';
-import { ZeusSkillServiceError, type ZeusSkillInstallSource, type ZeusSkillService } from './zeusSkillService.js';
-import type { ZeusPluginService } from './zeusPluginService.js';
+import { AstraSkillServiceError, type AstraSkillInstallSource, type AstraSkillService } from './astraSkillService.js';
+import type { AstraPluginService } from './astraPluginService.js';
 import { CodexPublicCommandApplicationService, codexPublicCommandHttpError, codexPublicCommandScopeIds, codexPublicCommandTypes, type CodexPublicMutationRequest } from './codexPublicCommandApplication.js';
 
 export interface CodexRemoteControlSnapshot {
@@ -42,7 +42,7 @@ interface LegacyImportInput {
 }
 interface SkillInstallInput {
   projectId: string | null;
-  source: ZeusSkillInstallSource;
+  source: AstraSkillInstallSource;
 }
 interface SkillRemoveInput {
   projectId: string | null;
@@ -60,8 +60,8 @@ export function registerCodexPublicCommandRoutes(options: {
   application: CodexPublicCommandApplicationService;
   configImport?: CodexConfigImportService;
   legacyImport?: CodexLegacyImportService;
-  skills?: ZeusSkillService;
-  plugins?: ZeusPluginService;
+  skills?: AstraSkillService;
+  plugins?: AstraPluginService;
   resolveSkillCwd(projectId: string | null): string;
   account: {
     ensureReady(): Promise<void>;
@@ -92,14 +92,14 @@ export function registerCodexPublicCommandRoutes(options: {
   const { server, application } = options;
 
   server.get('/api/skills', async (request: FastifyRequest<{ Querystring: { projectId?: string; forceReload?: string; snapshotId?: string } }>, reply) => {
-    if (!options.skills) return unavailable(reply, 'ZEUS_SKILLS_UNAVAILABLE', 'Zeus Skill 管理不可用。');
+    if (!options.skills) return unavailable(reply, 'ASTRA_SKILLS_UNAVAILABLE', 'Astra Skill 管理不可用。');
     try {
       // 旧会话的历史名称来自既有快照；当前发送不再创建 Skill 快照。
       if (request.query.snapshotId !== undefined) return await options.skills.readFrozen(request.query.snapshotId);
       const projectId = optionalProjectId(request.query.projectId);
       const forceReload = request.query.forceReload === 'true';
       if (request.query.forceReload !== undefined && request.query.forceReload !== 'true' && request.query.forceReload !== 'false') {
-        return reply.code(400).send({ error: 'ZEUS_SKILL_INPUT_INVALID', message: 'forceReload 必须为 true 或 false。' });
+        return reply.code(400).send({ error: 'ASTRA_SKILL_INPUT_INVALID', message: 'forceReload 必须为 true 或 false。' });
       }
       const catalog = await options.skills.list({ cwd: options.resolveSkillCwd(projectId), forceReload });
       const pluginSkills = options.plugins ? await options.plugins.listSkills({ projectId }) : [];
@@ -143,7 +143,7 @@ export function registerCodexPublicCommandRoutes(options: {
   });
 
   server.post('/api/skills/install', async (request: FastifyRequest<{ Body: CodexPublicMutationRequest<SkillInstallInput> }>, reply) => {
-    if (!options.skills) return unavailable(reply, 'ZEUS_SKILLS_UNAVAILABLE', 'Zeus Skill 管理不可用。');
+    if (!options.skills) return unavailable(reply, 'ASTRA_SKILLS_UNAVAILABLE', 'Astra Skill 管理不可用。');
     try {
       const parsed = application.parse<SkillInstallInput>({
         value: request.body,
@@ -155,10 +155,10 @@ export function registerCodexPublicCommandRoutes(options: {
       const projectId = nullableProjectId(parsed.input.projectId);
       const executed = await application.executeExternal({
         parsed: { ...parsed, input: { projectId, source: parsed.input.source } },
-        destinationId: 'filesystem:zeus-skills',
+        destinationId: 'filesystem:astra-skills',
         resourceId: codexPublicCommandScopeIds.skills,
         invoke: () => options.skills!.install({ cwd: options.resolveSkillCwd(projectId), source: parsed.input.source }),
-        isExplicitRejection: (error) => error instanceof ZeusSkillServiceError,
+        isExplicitRejection: (error) => error instanceof AstraSkillServiceError,
       });
       return executed.result;
     } catch (error) {
@@ -167,7 +167,7 @@ export function registerCodexPublicCommandRoutes(options: {
   });
 
   server.delete('/api/skills/:skillId', async (request: FastifyRequest<{ Params: { skillId: string }; Body: CodexPublicMutationRequest<SkillRemoveInput> }>, reply) => {
-    if (!options.skills) return unavailable(reply, 'ZEUS_SKILLS_UNAVAILABLE', 'Zeus Skill 管理不可用。');
+    if (!options.skills) return unavailable(reply, 'ASTRA_SKILLS_UNAVAILABLE', 'Astra Skill 管理不可用。');
     try {
       const parsed = application.parse<SkillRemoveInput>({
         value: request.body,
@@ -180,10 +180,10 @@ export function registerCodexPublicCommandRoutes(options: {
       const projectId = nullableProjectId(parsed.input.projectId);
       const executed = await application.executeExternal({
         parsed: { ...parsed, input: { projectId, skillId } },
-        destinationId: 'filesystem:zeus-skills',
+        destinationId: 'filesystem:astra-skills',
         resourceId: skillId,
         invoke: () => options.skills!.remove({ cwd: options.resolveSkillCwd(projectId), skillId }),
-        isExplicitRejection: (error) => error instanceof ZeusSkillServiceError,
+        isExplicitRejection: (error) => error instanceof AstraSkillServiceError,
       });
       return executed.result;
     } catch (error) {
@@ -192,7 +192,7 @@ export function registerCodexPublicCommandRoutes(options: {
   });
 
   server.get('/api/codex-native/import', async (_request, reply) => {
-    if (!options.legacyImport) return unavailable(reply, 'ZEUS_CODEX_LEGACY_IMPORT_UNAVAILABLE', 'Codex legacy import is unavailable.');
+    if (!options.legacyImport) return unavailable(reply, 'ASTRA_CODEX_LEGACY_IMPORT_UNAVAILABLE', 'Codex legacy import is unavailable.');
     try {
       const snapshot = await options.legacyImport.detect();
       return { eligible: snapshot.eligible.map((entry) => ({ sourceConversationId: entry.sourceConversationId, title: entry.title, cwd: entry.cwd })), runs: snapshot.runs.map(toLegacyImportApiRun) };
@@ -202,16 +202,16 @@ export function registerCodexPublicCommandRoutes(options: {
   });
 
   server.get('/api/codex-config/import', async (_request, reply) => {
-    if (!options.configImport) return unavailable(reply, 'ZEUS_CODEX_CONFIG_IMPORT_UNAVAILABLE', 'Codex configuration import is unavailable.');
+    if (!options.configImport) return unavailable(reply, 'ASTRA_CODEX_CONFIG_IMPORT_UNAVAILABLE', 'Codex configuration import is unavailable.');
     try {
       return await options.configImport.inspect();
     } catch (error) {
-      return reply.code(500).send({ error: 'ZEUS_CODEX_CONFIG_IMPORT_FAILED', message: error instanceof Error ? error.message : 'Codex configuration inspection failed.' });
+      return reply.code(500).send({ error: 'ASTRA_CODEX_CONFIG_IMPORT_FAILED', message: error instanceof Error ? error.message : 'Codex configuration inspection failed.' });
     }
   });
 
   server.post('/api/codex-config/import', async (request: FastifyRequest<{ Body: CodexPublicMutationRequest<EmptyInput> }>, reply) => {
-    if (!options.configImport) return unavailable(reply, 'ZEUS_CODEX_CONFIG_IMPORT_UNAVAILABLE', 'Codex configuration import is unavailable.');
+    if (!options.configImport) return unavailable(reply, 'ASTRA_CODEX_CONFIG_IMPORT_UNAVAILABLE', 'Codex configuration import is unavailable.');
     try {
       const parsed = application.parse<EmptyInput>({
         value: request.body,
@@ -232,7 +232,7 @@ export function registerCodexPublicCommandRoutes(options: {
       });
       return executed.result;
     } catch (error) {
-      return sendCommandError(reply, error, () => reply.code(500).send({ error: 'ZEUS_CODEX_CONFIG_IMPORT_FAILED', message: error instanceof Error ? error.message : 'Codex configuration import failed.' }));
+      return sendCommandError(reply, error, () => reply.code(500).send({ error: 'ASTRA_CODEX_CONFIG_IMPORT_FAILED', message: error instanceof Error ? error.message : 'Codex configuration import failed.' }));
     }
   });
 
@@ -246,7 +246,7 @@ export function registerCodexPublicCommandRoutes(options: {
       });
       // 普通配置应用仍可使用空输入；订阅登录明确要求同步本次模型目录。
       assertExactInputKeys(parsed.input, Object.hasOwn(parsed.input, 'syncSubscriptionModels') ? ['syncSubscriptionModels'] : [], parsed.command.commandType);
-      if (parsed.input.syncSubscriptionModels !== undefined && typeof parsed.input.syncSubscriptionModels !== 'boolean') throw codedError('ZEUS_CODEX_PUBLIC_COMMAND_INVALID', 'syncSubscriptionModels 必须为布尔值。');
+      if (parsed.input.syncSubscriptionModels !== undefined && typeof parsed.input.syncSubscriptionModels !== 'boolean') throw codedError('ASTRA_CODEX_PUBLIC_COMMAND_INVALID', 'syncSubscriptionModels 必须为布尔值。');
       const executed = await application.executeExternal({
         parsed,
         destinationId: 'codex:configuration-runtime',
@@ -256,7 +256,7 @@ export function registerCodexPublicCommandRoutes(options: {
         isExplicitRejection: (error) =>
           error !== null &&
           typeof error === 'object' &&
-          (('code' in error && (error.code === 'ZEUS_CODEX_MODEL_SYNC_FAILED' || error.code === 'ZEUS_CODEX_MODEL_CATALOG_FIXED')) || ('dispatchDisposition' in error && error.dispatchDisposition === 'runtime_rejected')),
+          (('code' in error && (error.code === 'ASTRA_CODEX_MODEL_SYNC_FAILED' || error.code === 'ASTRA_CODEX_MODEL_CATALOG_FIXED')) || ('dispatchDisposition' in error && error.dispatchDisposition === 'runtime_rejected')),
       });
       return executed.result;
     } catch (error) {
@@ -265,7 +265,7 @@ export function registerCodexPublicCommandRoutes(options: {
   });
 
   server.post('/api/codex-native/import', async (request: FastifyRequest<{ Body: CodexPublicMutationRequest<LegacyImportInput> }>, reply) => {
-    if (!options.legacyImport) return unavailable(reply, 'ZEUS_CODEX_LEGACY_IMPORT_UNAVAILABLE', 'Codex legacy import is unavailable.');
+    if (!options.legacyImport) return unavailable(reply, 'ASTRA_CODEX_LEGACY_IMPORT_UNAVAILABLE', 'Codex legacy import is unavailable.');
     try {
       const parsed = application.parse<LegacyImportInput>({
         value: request.body,
@@ -289,7 +289,7 @@ export function registerCodexPublicCommandRoutes(options: {
   });
 
   server.get('/api/codex-native/import/:importId', async (request: FastifyRequest<{ Params: { importId: string } }>, reply) => {
-    if (!options.legacyImport) return unavailable(reply, 'ZEUS_CODEX_LEGACY_IMPORT_UNAVAILABLE', 'Codex legacy import is unavailable.');
+    if (!options.legacyImport) return unavailable(reply, 'ASTRA_CODEX_LEGACY_IMPORT_UNAVAILABLE', 'Codex legacy import is unavailable.');
     try {
       const result = options.legacyImport.get(request.params.importId);
       return { importId: result.importId, status: result.status, runs: result.runs.map(toLegacyImportApiRun) };
@@ -422,7 +422,7 @@ export function registerCodexPublicCommandRoutes(options: {
         resourceId: codexPublicCommandScopeIds.remoteControl,
         beforeWrite: async () => {
           await options.remoteControl.ensureReady();
-          if ((await options.remoteControl.readStatus()).status === 'disabled') throw codedError('ZEUS_CODEX_REMOTE_CONTROL_DISABLED', 'Enable Codex Remote Control before pairing a device.');
+          if ((await options.remoteControl.readStatus()).status === 'disabled') throw codedError('ASTRA_CODEX_REMOTE_CONTROL_DISABLED', 'Enable Codex Remote Control before pairing a device.');
         },
         invoke: options.remoteControl.startPairing,
       });
@@ -435,7 +435,7 @@ export function registerCodexPublicCommandRoutes(options: {
   server.post('/api/codex/remote-control/pairing/status', async (request: FastifyRequest<{ Body: { pairingCode?: string | null; manualPairingCode?: string | null } }>, reply) => {
     const pairingCode = optionalNonBlank(request.body?.pairingCode);
     const manualPairingCode = optionalNonBlank(request.body?.manualPairingCode);
-    if (!pairingCode && !manualPairingCode) return reply.code(400).send({ error: 'ZEUS_CODEX_REMOTE_PAIRING_CODE_REQUIRED', message: 'A pairing code is required.' });
+    if (!pairingCode && !manualPairingCode) return reply.code(400).send({ error: 'ASTRA_CODEX_REMOTE_PAIRING_CODE_REQUIRED', message: 'A pairing code is required.' });
     await options.remoteControl.ensureReady();
     return options.remoteControl.readPairingStatus(pairingCode ? { pairingCode } : { manualPairingCode });
   });
@@ -461,7 +461,7 @@ export function registerCodexPublicCommandRoutes(options: {
           return { revoked: true as const };
         },
       });
-      if (!executed.result.revoked) throw codedError('ZEUS_CODEX_REMOTE_CLIENT_REVOKE_UNCONFIRMED', 'Codex remote client revocation is unconfirmed.');
+      if (!executed.result.revoked) throw codedError('ASTRA_CODEX_REMOTE_CLIENT_REVOKE_UNCONFIRMED', 'Codex remote client revocation is unconfirmed.');
       return options.remoteControl.buildSnapshot();
     } catch (error) {
       return sendCommandError(reply, error, () => options.sendNativeError(reply, error));
@@ -479,28 +479,28 @@ function unavailable(reply: FastifyReply, code: string, message: string) {
 }
 
 function sendLegacyImportError(reply: FastifyReply, error: unknown) {
-  const code = error instanceof Error && typeof (error as Error & { code?: unknown }).code === 'string' ? String((error as Error & { code: string }).code) : 'ZEUS_CODEX_LEGACY_IMPORT_FAILED';
-  const status = code === 'ZEUS_CODEX_LEGACY_IMPORT_NOT_FOUND' ? 404 : code.endsWith('_INVALID') || code.endsWith('_INELIGIBLE') || code.endsWith('_CONFLICT') ? 400 : 500;
+  const code = error instanceof Error && typeof (error as Error & { code?: unknown }).code === 'string' ? String((error as Error & { code: string }).code) : 'ASTRA_CODEX_LEGACY_IMPORT_FAILED';
+  const status = code === 'ASTRA_CODEX_LEGACY_IMPORT_NOT_FOUND' ? 404 : code.endsWith('_INVALID') || code.endsWith('_INELIGIBLE') || code.endsWith('_CONFLICT') ? 400 : 500;
   return reply.code(status).send({ error: code, message: error instanceof Error ? error.message : 'Codex legacy import failed.' });
 }
 
 function sendSkillError(reply: FastifyReply, error: unknown) {
-  if (error instanceof ZeusSkillServiceError) return reply.code(error.statusCode).send({ error: error.code, message: error.message });
+  if (error instanceof AstraSkillServiceError) return reply.code(error.statusCode).send({ error: error.code, message: error.message });
   if (error instanceof Error && 'code' in error && typeof error.code === 'string') {
     const statusCode =
       'statusCode' in error && typeof error.statusCode === 'number' && error.statusCode >= 400 && error.statusCode <= 599
         ? error.statusCode
-        : error.code === 'ZEUS_PROJECT_NOT_FOUND'
+        : error.code === 'ASTRA_PROJECT_NOT_FOUND'
           ? 404
-          : error.code === 'ZEUS_SKILL_INPUT_INVALID'
+          : error.code === 'ASTRA_SKILL_INPUT_INVALID'
             ? 400
             : 500;
     return reply.code(statusCode).send({ error: error.code, message: error.message });
   }
-  return reply.code(500).send({ error: 'ZEUS_SKILL_OPERATION_FAILED', message: error instanceof Error ? error.message : 'Zeus Skill 操作失败。' });
+  return reply.code(500).send({ error: 'ASTRA_SKILL_OPERATION_FAILED', message: error instanceof Error ? error.message : 'Astra Skill 操作失败。' });
 }
 
-function toLegacyImportApiRun(run: ZeusCodexLegacyImportRecord) {
+function toLegacyImportApiRun(run: AstraCodexLegacyImportRecord) {
   return {
     id: run.id,
     importId: run.providerImportId,
@@ -520,18 +520,18 @@ function assertExactInputKeys(input: object, expected: readonly string[], comman
   const actual = Object.keys(input).sort();
   const normalizedExpected = [...expected].sort();
   if (actual.length !== normalizedExpected.length || actual.some((key, index) => key !== normalizedExpected[index]))
-    throw codedError('ZEUS_CODEX_PUBLIC_COMMAND_INVALID', `${commandType} input must contain exactly: ${normalizedExpected.join(', ')}.`);
+    throw codedError('ASTRA_CODEX_PUBLIC_COMMAND_INVALID', `${commandType} input must contain exactly: ${normalizedExpected.join(', ')}.`);
 }
 
 function uniqueNonBlankStrings(value: unknown, field: string): string[] {
-  if (!Array.isArray(value) || value.length === 0 || value.some((entry) => typeof entry !== 'string' || !entry.trim())) throw codedError('ZEUS_CODEX_LEGACY_IMPORT_SELECTION_INVALID', `${field} must contain nonblank conversation ids.`);
+  if (!Array.isArray(value) || value.length === 0 || value.some((entry) => typeof entry !== 'string' || !entry.trim())) throw codedError('ASTRA_CODEX_LEGACY_IMPORT_SELECTION_INVALID', `${field} must contain nonblank conversation ids.`);
   const normalized = value.map((entry) => String(entry));
-  if (new Set(normalized).size !== normalized.length) throw codedError('ZEUS_CODEX_LEGACY_IMPORT_SELECTION_INVALID', `${field} must contain unique conversation ids.`);
+  if (new Set(normalized).size !== normalized.length) throw codedError('ASTRA_CODEX_LEGACY_IMPORT_SELECTION_INVALID', `${field} must contain unique conversation ids.`);
   return normalized;
 }
 
 function requiredMatchingIdentity(value: unknown, addressed: unknown, field: string): string {
-  if (typeof value !== 'string' || !value.trim() || value !== addressed) throw codedError('ZEUS_CODEX_PUBLIC_COMMAND_INVALID', `${field} must match the addressed resource.`);
+  if (typeof value !== 'string' || !value.trim() || value !== addressed) throw codedError('ASTRA_CODEX_PUBLIC_COMMAND_INVALID', `${field} must match the addressed resource.`);
   return value;
 }
 
@@ -541,7 +541,7 @@ function optionalNonBlank(value: unknown): string | null {
 
 function optionalProjectId(value: unknown): string | null {
   if (value === undefined || value === null || value === '') return null;
-  if (typeof value !== 'string' || !value.trim() || value.length > 200) throw new ZeusSkillServiceError('ZEUS_CODEX_SKILL_INPUT_INVALID', 'projectId 无效。');
+  if (typeof value !== 'string' || !value.trim() || value.length > 200) throw new AstraSkillServiceError('ASTRA_CODEX_SKILL_INPUT_INVALID', 'projectId 无效。');
   return value.trim();
 }
 

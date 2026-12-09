@@ -1,6 +1,6 @@
-import type { TaskDeadline, TaskDeadlineFilter } from '@zeus/shared';
+import type { TaskDeadline, TaskDeadlineFilter } from '@astra/shared';
 import type { ConversationHistoryItem } from '../conversations/conversationContracts.js';
-import type { TaskAttachmentReference, TaskManagementStatus, TaskPriority, TaskType } from '@zeus/shared';
+import type { TaskAttachmentReference, TaskManagementStatus, TaskPriority, TaskType } from '@astra/shared';
 import type { AiRuntimeSession } from '../runtime/runtimeContracts.js';
 
 export type TaskStatus = 'draft' | 'ready' | 'running' | 'paused' | 'waiting_confirmation' | 'completed' | 'failed' | 'cancelled';

@@ -10,7 +10,7 @@ import {
   ConversationTurnRepository,
   ConversationServerRequestRepository,
   ProjectRepository,
-  createZeusDatabase,
+  createAstraDatabase,
   isCancellableSubmission,
   isInFlightSubmission,
   isQueueMemberStatus,
@@ -28,11 +28,11 @@ import {
   type ParsedConversationMutation,
 } from '../packages/local-server/src/conversationCommandApplication.js';
 
-const probeRoot = await mkdtemp(join(tmpdir(), 'zeus-conversation-command-probe-'));
+const probeRoot = await mkdtemp(join(tmpdir(), 'astra-conversation-command-probe-'));
 const observed: Record<string, unknown> = {};
 
 try {
-  const db = await createZeusDatabase(join(probeRoot, 'probe.db'));
+  const db = await createAstraDatabase(join(probeRoot, 'probe.db'));
   try {
     const deliveries = new CommandDeliveryRepository(db);
     let clock = Date.parse('2026-08-21T08:00:00.000Z');
@@ -80,7 +80,7 @@ try {
         resourceId: rollback.command.scope.id,
         mutateBusinessState: () => {
           db.execute(`INSERT INTO conversation_command_probe (id, value) VALUES (?, ?)`, ['rollback', rollback.input.collaborationMode]);
-          throw Object.assign(new Error('domain rejected'), { code: 'ZEUS_CONVERSATION_PROBE_REJECTED' });
+          throw Object.assign(new Error('domain rejected'), { code: 'ASTRA_CONVERSATION_PROBE_REJECTED' });
         },
       }),
     );
@@ -173,7 +173,7 @@ try {
         destinationId: 'conversation-provider-goal',
         resourceId: beforeWrite.command.scope.id,
         beforeWrite: async () => {
-          throw Object.assign(new Error('preflight rejected'), { code: 'ZEUS_CONVERSATION_PROBE_PREFLIGHT' });
+          throw Object.assign(new Error('preflight rejected'), { code: 'ASTRA_CONVERSATION_PROBE_PREFLIGHT' });
         },
         invoke: async () => ({ status: 'must-not-run' }),
       }),
@@ -195,7 +195,7 @@ try {
         destinationId: 'conversation-provider-goal',
         resourceId: explicit.command.scope.id,
         invoke: async () => {
-          throw Object.assign(new Error(`provider rejected token=secret-probe ${'x'.repeat(4_096)}`), { code: 'ZEUS_CONVERSATION_PROBE_EXPLICIT', dispatchDisposition: 'runtime_rejected' as const });
+          throw Object.assign(new Error(`provider rejected token=secret-probe ${'x'.repeat(4_096)}`), { code: 'ASTRA_CONVERSATION_PROBE_EXPLICIT', dispatchDisposition: 'runtime_rejected' as const });
         },
       }),
     );
@@ -212,7 +212,7 @@ try {
         destinationId: 'conversation-provider-lifecycle',
         resourceId: unknown.command.scope.id,
         invoke: async () => {
-          throw Object.assign(new Error('connection lost'), { code: 'ZEUS_CONVERSATION_PROBE_CONNECTION_LOST' });
+          throw Object.assign(new Error('connection lost'), { code: 'ASTRA_CONVERSATION_PROBE_CONNECTION_LOST' });
         },
       }),
     );
@@ -255,7 +255,7 @@ try {
         requestedDelivery: 'queue',
         status: scenario === 'active' ? 'active' : 'failed',
         input: { text: '保留的消息' },
-        error: { code: 'ZEUS_PROBE_ORIGINAL', message: '原始错误' },
+        error: { code: 'ASTRA_PROBE_ORIGINAL', message: '原始错误' },
         createdAt: new Date().toISOString(),
         ...(scenario === 'preflight' ? { dispatchedAt: new Date().toISOString() } : {}),
       });
@@ -298,7 +298,7 @@ try {
       const expected = ['unbound', 'failed', 'paused', 'preflight'].includes(scenario);
       assertProbe(archived.result === expected && conversations.getById(conversation.id)?.archived === expected, `归档门禁错误：${scenario}`);
       assertProbe(deliveries.get(parsed.command.commandId)?.attempts.at(-1)?.providerWriteStartedAt === null, '本地归档不得产生外部写出标记');
-      assertProbe(submissions.getById(submission.id)?.errorJson?.includes('ZEUS_PROBE_ORIGINAL'), '归档必须保留原始错误');
+      assertProbe(submissions.getById(submission.id)?.errorJson?.includes('ASTRA_PROBE_ORIGINAL'), '归档必须保留原始错误');
       if (expected) {
         assertProbe(submissions.getById(submission.id)?.status === 'cancelled', '已归档会话中的未发送内容必须停止派发');
         assertProbe(await restoreUnboundConversationLocally(archivePorts, conversations.getById(conversation.id)!, () => undefined), '本地归档后必须能找回');
@@ -318,15 +318,15 @@ try {
           manualExternalWriteStart: true,
           invoke: async (markWriteStarted) => {
             if (started) markWriteStarted();
-            throw Object.assign(new Error('缺少会话身份'), { code: 'ZEUS_NATIVE_PROVIDER_EVENT_INVALID' });
+            throw Object.assign(new Error('缺少会话身份'), { code: 'ASTRA_NATIVE_PROVIDER_EVENT_INVALID' });
           },
         }),
       );
-      assertProbe(code === (started ? 'ZEUS_CONVERSATION_COMMAND_OUTCOME_UNKNOWN' : 'ZEUS_NATIVE_PROVIDER_EVENT_INVALID'), '写出标记必须对应真实执行阶段');
+      assertProbe(code === (started ? 'ASTRA_CONVERSATION_COMMAND_OUTCOME_UNKNOWN' : 'ASTRA_NATIVE_PROVIDER_EVENT_INVALID'), '写出标记必须对应真实执行阶段');
       assertProbe(deliveries.get(parsed.command.commandId)?.attempts.at(-1)?.outcome === (started ? 'outcome_unknown_after_write' : 'failed_before_write'), '写前失败不得保存为结果未知');
     }
     /** 底层结果未知不能覆盖本次“尚未归档”的准确提示。 */
-    const archiveError = describeUserFacingError({ code: 'ZEUS_CONVERSATION_ARCHIVE_STATE_UNCONFIRMED', message: '尚未归档', cause: { code: 'ZEUS_NATIVE_SUBMISSION_OUTCOME_UNKNOWN', message: '送达未知' } });
+    const archiveError = describeUserFacingError({ code: 'ASTRA_CONVERSATION_ARCHIVE_STATE_UNCONFIRMED', message: '尚未归档', cause: { code: 'ASTRA_NATIVE_SUBMISSION_OUTCOME_UNKNOWN', message: '送达未知' } });
     assertProbe(archiveError.message.includes('尚未归档') && archiveError.action === 'check' && archiveError.outcomeUnconfirmed, '归档反馈须保留检查入口与未知结果保护');
     /**
      * 计划确认卡的自由输入（refine）会在同一事务里把新提交提升到队首。历史中存在失败提交或
@@ -360,7 +360,7 @@ try {
       '计划意见提交必须成为可重排队列队首，且失败与专家轮次提交保持原有相对顺序',
     );
     observed.queueReorderPartial = captureCode(() => submissions.reorderQueued(planConversation.id, [planRefinementSubmission.id], seededAt(7_000)));
-    assertProbe(observed.queueReorderPartial === 'ZEUS_NATIVE_QUEUE_REORDER_INVALID', '缺项重排仍必须整体拒绝，不得放松队列完整性校验');
+    assertProbe(observed.queueReorderPartial === 'ASTRA_NATIVE_QUEUE_REORDER_INVALID', '缺项重排仍必须整体拒绝，不得放松队列完整性校验');
     /** 队列位置由仓储统一发放：队列成员必须都有具体位置，且互不重复。 */
     const createdPositions = submissions.listReorderableByConversation(planConversation.id).map((entry) => entry.queuePosition);
     assertProbe(createdPositions.every((position) => typeof position === 'number') && new Set(createdPositions).size === createdPositions.length, '队列成员必须由仓储发放互不重复的具体位置，调用方不再各自推算');
@@ -415,13 +415,13 @@ try {
     editable = submissions.listReorderableByConversation(editConversation.id)[0]!;
     assertProbe(JSON.parse(editable.inputJson).attachments.length === 1, '省略附件字段必须保留已有附件');
     observed.emptyQueueEdit = captureCode(() => queueEdits.update({ conversationId: editConversation.id, submissionId: editable.id, content: '', attachments: [] }));
-    assertProbe(observed.emptyQueueEdit === 'ZEUS_INVALID_CONVERSATION_MESSAGE' && submissions.getById(editable.id)?.status === 'queued', '空消息拒绝必须保留原排队消息');
+    assertProbe(observed.emptyQueueEdit === 'ASTRA_INVALID_CONVERSATION_MESSAGE' && submissions.getById(editable.id)?.status === 'queued', '空消息拒绝必须保留原排队消息');
     queueEdits.update({ conversationId: editConversation.id, submissionId: editable.id, content: '只有正文', attachments: [] });
     editable = submissions.listReorderableByConversation(editConversation.id)[0]!;
     assertProbe(JSON.parse(editable.inputJson).attachments.length === 0, '显式空数组必须删除全部附件');
     submissions.updateStatus(editable.id, 'queued', { providerTurnId: 'attachment-edit-provider-turn' });
     assertProbe(
-      captureCode(() => queueEdits.update({ conversationId: editConversation.id, submissionId: editable.id, content: '迟到编辑', attachments: [] })) === 'ZEUS_NATIVE_SUBMISSION_NOT_EDITABLE',
+      captureCode(() => queueEdits.update({ conversationId: editConversation.id, submissionId: editable.id, content: '迟到编辑', attachments: [] })) === 'ASTRA_NATIVE_SUBMISSION_NOT_EDITABLE',
       '已经绑定 Provider 轮次的消息必须拒绝编辑',
     );
     observed.queueAttachmentEdit = '正文、附件删除、替换、纯附件、保留与空消息拒绝通过';
@@ -445,22 +445,22 @@ try {
       'Core mutation 与 accepted receipt 必须同事务，replay 返回不可变结果且不重做业务写',
     );
     assertProbe(
-      observed.rollbackError === 'ZEUS_CONVERSATION_PROBE_REJECTED' && observed.rollbackBusinessRows === 0 && observed.rollbackInboxRows === 0 && observed.acceptedAfterRollback === 'plan',
+      observed.rollbackError === 'ASTRA_CONVERSATION_PROBE_REJECTED' && observed.rollbackBusinessRows === 0 && observed.rollbackInboxRows === 0 && observed.acceptedAfterRollback === 'plan',
       '领域拒绝必须整体回滚业务事实与命令账本，随后仍可首次接纳',
     );
-    assertProbe(observed.tamperedInput === 'ZEUS_CONVERSATION_COMMAND_INVALID', '公开正文摘要不匹配必须在写入前拒绝');
+    assertProbe(observed.tamperedInput === 'ASTRA_CONVERSATION_COMMAND_INVALID', '公开正文摘要不匹配必须在写入前拒绝');
     assertProbe(concurrentInvocations === 1 && concurrentAccepted.result.state === 'restored' && concurrentDuplicate.result.state === 'restored', '同进程并发重复 external command 必须折叠为一次写出');
     assertProbe(acceptedInvocations === 1 && acceptedReplay.replayed && acceptedReplay.result.objective === '不可变目标', 'accepted external replay 必须返回不可变结果且不得二次写出');
     assertProbe(
-      observed.failedBeforeWrite === 'ZEUS_CONVERSATION_PROBE_PREFLIGHT' && observed.failedBeforeWriteOutcome === 'failed_before_write' && observed.failedBeforeWriteAttempts === 2 && observed.failedBeforeWriteRetry === 'active',
+      observed.failedBeforeWrite === 'ASTRA_CONVERSATION_PROBE_PREFLIGHT' && observed.failedBeforeWriteOutcome === 'failed_before_write' && observed.failedBeforeWriteAttempts === 2 && observed.failedBeforeWriteRetry === 'active',
       'failed_before_write 必须允许安全 attempt 2',
     );
     assertProbe(
-      observed.explicitFailure === 'ZEUS_CONVERSATION_PROBE_EXPLICIT' && observed.explicitOutcome === 'explicitly_rejected' && observed.explicitErrorRedacted === true && observed.explicitErrorBytes === 2_048,
+      observed.explicitFailure === 'ASTRA_CONVERSATION_PROBE_EXPLICIT' && observed.explicitOutcome === 'explicitly_rejected' && observed.explicitErrorRedacted === true && observed.explicitErrorBytes === 2_048,
       'Provider 明确拒绝必须形成 explicitly_rejected，且耐久错误脱敏并按 UTF-8 限长',
     );
     assertProbe(
-      observed.unknownFailure === 'ZEUS_CONVERSATION_COMMAND_OUTCOME_UNKNOWN' && observed.unknownOutcome === 'outcome_unknown_after_write' && observed.unknownReplay === 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED',
+      observed.unknownFailure === 'ASTRA_CONVERSATION_COMMAND_OUTCOME_UNKNOWN' && observed.unknownOutcome === 'outcome_unknown_after_write' && observed.unknownReplay === 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED',
       '写出后未知必须明确要求恢复并禁止自动重放',
     );
     assertProbe(observed.quickCheck === 'ok', '临时数据库 quick_check 必须通过');

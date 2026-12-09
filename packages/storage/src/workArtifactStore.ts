@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { resolve, sep } from 'node:path';
 import type { ArtifactRef } from './artifactStore.js';
-import type { ZeusDatabasePort } from './databasePort.js';
+import type { AstraDatabasePort } from './databasePort.js';
 import { TaskWorkStoreError } from './taskWorkStore.js';
 
 /** 一份正式成果内可按需读取的固定文件。 */
@@ -31,7 +31,7 @@ export interface WorkArtifactPublication {
 }
 
 /** 成果目录迁移只登记新关系，不改写已有成果正文。 */
-export function migrateWorkArtifactSchema(db: ZeusDatabasePort): void {
+export function migrateWorkArtifactSchema(db: AstraDatabasePort): void {
   /** 迁移名称没有含糊的版本别名。 */
   const id = '20261005_work_artifact_publication';
   db.transaction(() => {
@@ -50,7 +50,7 @@ export function migrateWorkArtifactSchema(db: ZeusDatabasePort): void {
 /** 复用 Task Work 的工作与交付物身份，文件状态不另建执行账本。 */
 export class WorkArtifactRepository {
   /** 所有关系仍保存到同一 Core 数据库。 */
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   /** 仅在首次派发前恢复返工来源并转为分页交接，以保留已派发轮次的原请求摘要。 */
   restorePreparedReworkHandoff(runId: string): boolean {
@@ -78,7 +78,7 @@ export class WorkArtifactRepository {
           [run.task_id, run.project_id, runId, run.work_item_id],
         );
         if (!prior.length || (prior.length === 1 && !prior[0]!.deliverable_id)) return false;
-        if (prior.length !== 1 || prior[0]!.owned_id !== prior[0]!.deliverable_id) throw new TaskWorkStoreError('ZEUS_TASK_WORK_REWORK_HANDOFF_UNRESOLVED', '团队返工的前次正式成果无法唯一核对，请检查原节点尝试。');
+        if (prior.length !== 1 || prior[0]!.owned_id !== prior[0]!.deliverable_id) throw new TaskWorkStoreError('ASTRA_TASK_WORK_REWORK_HANDOFF_UNRESOLVED', '团队返工的前次正式成果无法唯一核对，请检查原节点尝试。');
         const deliverableId = prior[0]!.owned_id!;
         if (Array.isArray(snapshot.upstreamDeliverableIds) && snapshot.upstreamDeliverableIds.includes(deliverableId)) return false;
         snapshot.reworkDeliverableId = deliverableId;
@@ -88,15 +88,15 @@ export class WorkArtifactRepository {
         /** 事件、前次运行及正式成果必须准确属于同一工作项，缺失或多份来源保持阻塞。 */
         const sources = this.db.select<{ deliverable_id: string }>(
           `SELECT deliverable.id AS deliverable_id FROM task_events event
-         JOIN task_work_runs previous ON previous.id=json_extract(event.payload_json,'$.previousRunId') AND previous.work_item_id=? AND previous.task_id=? AND previous.project_id=? AND previous.attempt=? AND previous.status='failed' AND previous.error_code='ZEUS_TASK_WORK_CHANGES_REQUESTED'
+         JOIN task_work_runs previous ON previous.id=json_extract(event.payload_json,'$.previousRunId') AND previous.work_item_id=? AND previous.task_id=? AND previous.project_id=? AND previous.attempt=? AND previous.status='failed' AND previous.error_code='ASTRA_TASK_WORK_CHANGES_REQUESTED'
          JOIN task_work_deliverables deliverable ON deliverable.id=json_extract(event.payload_json,'$.deliverableId') AND deliverable.run_id=previous.id AND deliverable.work_item_id=previous.work_item_id AND deliverable.task_id=previous.task_id AND deliverable.project_id=previous.project_id AND deliverable.status='changes_requested'
          WHERE event.task_id=? AND event.event_type='task.work_deliverable.changes_requested' AND json_extract(event.payload_json,'$.runId')=? AND json_extract(event.payload_json,'$.workItemId')=?`,
           [run.work_item_id, run.task_id, run.project_id, run.attempt - 1, run.task_id, runId, run.work_item_id],
         );
-        if (sources.length !== 1) throw new TaskWorkStoreError('ZEUS_TASK_WORK_REWORK_HANDOFF_UNRESOLVED', '旧返工的前次成果来源无法唯一核对，请通过正常审查建立新返工。');
+        if (sources.length !== 1) throw new TaskWorkStoreError('ASTRA_TASK_WORK_REWORK_HANDOFF_UNRESOLVED', '旧返工的前次成果来源无法唯一核对，请通过正常审查建立新返工。');
         /** 只追加此次被要求修改的准确成果，其余冻结交接范围保持原样。 */
         const deliverableId = sources[0]!.deliverable_id;
-        if (snapshot.reworkDeliverableId && snapshot.reworkDeliverableId !== deliverableId) throw new TaskWorkStoreError('ZEUS_TASK_WORK_REWORK_HANDOFF_UNRESOLVED', '旧返工的正式成果来源存在冲突，请核对原审查记录。');
+        if (snapshot.reworkDeliverableId && snapshot.reworkDeliverableId !== deliverableId) throw new TaskWorkStoreError('ASTRA_TASK_WORK_REWORK_HANDOFF_UNRESOLVED', '旧返工的正式成果来源存在冲突，请核对原审查记录。');
         snapshot.reworkDeliverableId = deliverableId;
         snapshot.upstreamDeliverableIds = [...new Set([...(Array.isArray(snapshot.upstreamDeliverableIds) ? snapshot.upstreamDeliverableIds.filter((id): id is string => typeof id === 'string') : []), deliverableId])];
       }
@@ -111,7 +111,7 @@ export class WorkArtifactRepository {
 
   /** 工作结束前可再次提交同一路径，正式冻结后不能替换。 */
   submit(runId: string, file: WorkArtifactFile): void {
-    if (this.db.get('SELECT deliverable_id FROM work_artifact_publications WHERE run_id = ?', [runId])) throw new TaskWorkStoreError('ZEUS_WORK_ARTIFACT_FROZEN', '本轮正式成果已经冻结，不能替换文件。');
+    if (this.db.get('SELECT deliverable_id FROM work_artifact_publications WHERE run_id = ?', [runId])) throw new TaskWorkStoreError('ASTRA_WORK_ARTIFACT_FROZEN', '本轮正式成果已经冻结，不能替换文件。');
     this.db.execute('INSERT INTO work_artifact_submissions(run_id,path,ref_json) VALUES(?,?,?) ON CONFLICT(run_id,path) DO UPDATE SET ref_json=excluded.ref_json', [runId, file.path, JSON.stringify(file.ref)]);
   }
 

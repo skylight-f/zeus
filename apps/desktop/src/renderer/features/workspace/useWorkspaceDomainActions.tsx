@@ -24,9 +24,9 @@ import {
   type UpdateTaskRelationshipsRequest,
   type UpdateTaskRequest,
   type WorkspaceSnapshot,
-  ZeusApiError,
-  type ZeusRealtimeConnectionState,
-  type ZeusRealtimeEvent,
+  AstraApiError,
+  type AstraRealtimeConnectionState,
+  type AstraRealtimeEvent,
 } from '../../apiClient.js';
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -40,7 +40,7 @@ import {
   type ThirdPartyTaskExtract,
   userFacingErrorCause,
   userFacingNetworkIssue,
-} from '@zeus/shared';
+} from '@astra/shared';
 import { type ConversationTreeRuntimeState, conversationTreeRuntimeStateFromConversation } from '../../session/ProjectConversationTree.js';
 import { focusTaskPushWindow } from '../../ui/windowDocument.js';
 import {
@@ -357,7 +357,7 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
   function recordBackgroundSynchronizationError(action: string, error: unknown, context: Record<string, string | number> = {}): void {
     /** 后台自动操作不改变明确用户操作的失败状态。 */
     const explanation = describeUserFacingError(error, appShellSettingsRef.current.appLanguage === 'zh-CN' ? 'zh-CN' : 'en');
-    recordConversationBackgroundSynchronizationError(action, redactLocalUiErrorMessage(explanation.details || explanation.message), error instanceof ZeusApiError ? error.error : undefined, context);
+    recordConversationBackgroundSynchronizationError(action, redactLocalUiErrorMessage(explanation.details || explanation.message), error instanceof AstraApiError ? error.error : undefined, context);
   }
   /** 自动读取遇到断连只保留诊断，业务或存储异常仍走原有明确错误出口。 */
   function recordRealtimeSynchronizationError(action: string, error: unknown): void {
@@ -456,7 +456,7 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
           }
         })
         .catch((error: unknown) => {
-          outcome = isLikelyLocalServerConnectionError(error) || (error instanceof ZeusApiError && (error.status >= 500 || error.status === 408 || error.status === 429)) ? 'failed' : 'rejected';
+          outcome = isLikelyLocalServerConnectionError(error) || (error instanceof AstraApiError && (error.status >= 500 || error.status === 408 || error.status === 429)) ? 'failed' : 'rejected';
           if (attentionAcknowledgementCoordinatorRef.current !== attentionAcknowledgementCoordinator) return;
           recordBackgroundSynchronizationError('conversation-attention-acknowledgement', error, {
             projectId,
@@ -484,7 +484,7 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
   useEffect(() => {
     const subscribeRealtimeEvents = props.onSubscribeRealtimeEvents;
     if (!subscribeRealtimeEvents) return;
-    let pendingRuntimeConversationEvents: ZeusRealtimeEvent[] = [];
+    let pendingRuntimeConversationEvents: AstraRealtimeEvent[] = [];
     let runtimeConversationFlushTimer: number | undefined;
     const flushRuntimeConversationEvents = (): void => {
       if (runtimeConversationFlushTimer) window.clearTimeout(runtimeConversationFlushTimer);
@@ -497,7 +497,7 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
         conversation.sessionId && sessionIds.has(conversation.sessionId) ? appendRuntimeOutputEventsToConversation(conversation, events, appShellSettings.appLanguage) : conversation;
       setNativeLegacyConversationDetails((current) => Object.fromEntries(Object.entries(current).map(([id, conversation]) => [id, appendEvents(conversation)])));
     };
-    const queueRuntimeConversationEvent = (event: ZeusRealtimeEvent): void => {
+    const queueRuntimeConversationEvent = (event: AstraRealtimeEvent): void => {
       pendingRuntimeConversationEvents.push(event);
       if (pendingRuntimeConversationEvents.length >= 100) {
         flushRuntimeConversationEvents();
@@ -546,7 +546,7 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
           refreshNativeConversationList(projectId, conversationId);
         });
     };
-    let connectionState: ZeusRealtimeConnectionState = 'connecting';
+    let connectionState: AstraRealtimeConnectionState = 'connecting';
     let statusSyncGeneration = 0;
     let statusSyncAttempt = 0;
     let statusSyncRetryTimer: number | undefined;
@@ -868,7 +868,7 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
     const explanation = describeUserFacingError(error, language);
     setLocalError({
       action,
-      code: error instanceof ZeusApiError ? (error.error ?? undefined) : undefined,
+      code: error instanceof AstraApiError ? (error.error ?? undefined) : undefined,
       message: redactLocalUiErrorMessage(explanation.details || explanation.message),
       occurredAt: new Date().toISOString(),
     });
@@ -876,7 +876,7 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
   }
 
   async function runStorageRecoveryPreflightAndRestart(): Promise<void> {
-    const restart = window.zeus?.runStorageRecoveryPreflightAndRestart;
+    const restart = window.astra?.runStorageRecoveryPreflightAndRestart;
     if (!restart) {
       const error = new Error(appShellSettings.appLanguage === 'zh-CN' ? '存储恢复服务尚未就绪。' : 'Storage recovery is not available yet.');
       setStorageRecoveryFault((current) => (current ? { ...current, phase: 'failed' } : current));
@@ -973,7 +973,7 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
         setActionState('idle');
         return { kind: 'updated', task: updatedTask };
       } catch (error) {
-        if (error instanceof ZeusApiError && error.error === 'ZEUS_TASK_EDIT_CONFLICT') {
+        if (error instanceof AstraApiError && error.error === 'ASTRA_TASK_EDIT_CONFLICT') {
           const latest = await loadLatestTaskAfterConflict(taskId);
           if (latest) {
             setActionState('idle');
@@ -1001,7 +1001,7 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
         setActionState('idle');
         return { kind: 'updated', task: updatedTask };
       } catch (error) {
-        if (error instanceof ZeusApiError && error.error === 'ZEUS_TASK_EDIT_CONFLICT') {
+        if (error instanceof AstraApiError && error.error === 'ASTRA_TASK_EDIT_CONFLICT') {
           const latest = await loadLatestTaskAfterConflict(taskId);
           if (latest) {
             setActionState('idle');
@@ -1515,9 +1515,9 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
     setTaskCreateError('');
   }
 
-  /** 登录必须与读取共用 Zeus 会话，系统浏览器的登录不会生效。 */
+  /** 登录必须与读取共用 Astra 会话，系统浏览器的登录不会生效。 */
   async function openThirdPartyLinkInBrowser(url: string): Promise<boolean> {
-    return typeof window !== 'undefined' && Boolean(await window.zeus?.openThirdPartyTaskLogin?.(url));
+    return typeof window !== 'undefined' && Boolean(await window.astra?.openThirdPartyTaskLogin?.(url));
   }
 
   function mergeTaskCreateAttachments(attachments: TaskCreateAttachment[]): void {
@@ -1762,7 +1762,7 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
     try {
       await client.archiveNativeConversation(conversation.projectId, conversation.id);
     } catch (error) {
-      if (!(error instanceof ZeusApiError && error.error === 'ZEUS_CONVERSATION_WORKTREE_CLEANUP_CONFIRMATION_REQUIRED')) throw error;
+      if (!(error instanceof AstraApiError && error.error === 'ASTRA_CONVERSATION_WORKTREE_CLEANUP_CONFIRMATION_REQUIRED')) throw error;
       /** 与任务完成共用明确的丢弃确认，取消时保留会话和目录。 */
       const confirmed = await new Promise<boolean>((resolve) => setTaskTerminalCleanupConfirmation({ statusLabel: '', archiveConversation: true, resolve }));
       if (!confirmed) return;
@@ -1993,11 +1993,11 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
 
   /** 代码交付统一打开已有原生窗口，失败显示真实错误并保留同一入口。 */
   async function openTaskGitDelivery(taskId: string, workspaceId?: string | null): Promise<void> {
-    if (!window.zeus?.openTaskGitDeliveryWindow) {
+    if (!window.astra?.openTaskGitDeliveryWindow) {
       recordLocalError('task-git-delivery-window-open', new Error(appShellSettings.appLanguage === 'zh-CN' ? '当前环境无法打开代码交付窗口。' : 'The code delivery window is unavailable in this environment.'));
       return;
     }
-    await window.zeus.openTaskGitDeliveryWindow({ taskId, workspaceId }).catch((error: unknown) => {
+    await window.astra.openTaskGitDeliveryWindow({ taskId, workspaceId }).catch((error: unknown) => {
       recordLocalError('task-git-delivery-window-open', error);
     });
   }
@@ -2075,9 +2075,9 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
 
   /** 浏览器迁移失败不撤销已受理的首发，记录错误后继续进入真实会话。 */
   async function adoptConversationBrowser(input: SessionWorkspaceStartInput | ProjectSessionWorkspaceStartInput, choice: NativeConversationChoice): Promise<void> {
-    if (!input.browserDraft || !window.zeus?.adoptBrowserDraft) return;
+    if (!input.browserDraft || !window.astra?.adoptBrowserDraft) return;
     try {
-      await window.zeus.adoptBrowserDraft({ sourceConversationId: input.browserDraft.conversationId, conversationId: choice.id, commentIds: input.browserDraft.submission?.commentIds ?? [] });
+      await window.astra.adoptBrowserDraft({ sourceConversationId: input.browserDraft.conversationId, conversationId: choice.id, commentIds: input.browserDraft.submission?.commentIds ?? [] });
     } catch (error) {
       recordLocalError('conversation-browser-adopt', error);
     }
@@ -2359,7 +2359,7 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
   );
 
   useEffect(() => {
-    const unsubscribe = window.zeus?.onNativeNewConversation?.(() => prepareNewConversationDraft());
+    const unsubscribe = window.astra?.onNativeNewConversation?.(() => prepareNewConversationDraft());
     return () => {
       if (unsubscribe) unsubscribe();
     };
@@ -2446,7 +2446,7 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
         try {
           nextSnapshot = await updateManagementStatus(taskId, status, expectedUpdatedAt, options.confirmWorktreeCleanup, options.reopenConversationId);
         } catch (error) {
-          if (!(terminalStatus && options.confirmWorktreeCleanup !== true && error instanceof ZeusApiError && error.error === 'ZEUS_TASK_WORKTREE_CLEANUP_CONFIRMATION_REQUIRED')) throw error;
+          if (!(terminalStatus && options.confirmWorktreeCleanup !== true && error instanceof AstraApiError && error.error === 'ASTRA_TASK_WORKTREE_CLEANUP_CONFIRMATION_REQUIRED')) throw error;
           const confirmed = await requestTaskTerminalCleanupConfirmation(statusLabel);
           if (!confirmed) {
             clearOptimisticTerminalStatus();
@@ -2471,7 +2471,7 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
         return { kind: 'updated', task: updatedTask };
       } catch (error) {
         if (options.feedbackInConversationRow) setActionState('idle');
-        if (error instanceof ZeusApiError && error.error === 'ZEUS_TASK_EDIT_CONFLICT') {
+        if (error instanceof AstraApiError && error.error === 'ASTRA_TASK_EDIT_CONFLICT') {
           const latest = await loadLatestTaskAfterConflict(taskId);
           if (latest) {
             clearOptimisticTerminalStatus();
@@ -2589,7 +2589,7 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
     const catalogGeneration = modelCatalogGeneration();
     /** 能力读取不再加载项目偏好，不会准备工作区或创建会话。 */
     const client = props.nativeConversationClient;
-    if (!client) throw new Error('ZEUS_MODEL_UNAVAILABLE');
+    if (!client) throw new Error('ASTRA_MODEL_UNAVAILABLE');
     /** 首次预读尚未完成时，模型与完整任务资料并行到达；后者始终拥有最终快照。 */
     let taskCapabilitiesResolved = false;
     void preloadCodexConversationCapabilities(client, task.projectId)
@@ -2632,7 +2632,7 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
           : previousModel?.sourceId === 'codex' && previousModel.available !== false
             ? previousModel
             : capabilities.models.find((model) => model.sourceId === 'codex' && model.available !== false);
-    if (reference !== undefined && (!selected || selected.available === false)) throw new Error('ZEUS_MODEL_UNAVAILABLE');
+    if (reference !== undefined && (!selected || selected.available === false)) throw new Error('ASTRA_MODEL_UNAVAILABLE');
     setTaskModelPushCapabilities(capabilities);
     setTaskModelPushForm((current) => {
       /** 接入不同模型时恢复它自己的项目记忆；同模型刷新不覆盖正在编辑的表单。 */
@@ -2683,7 +2683,7 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
     /** 请求身份覆盖关闭、切换项目和打开另一任务。 */
     const task = snapshot.tasks.find((candidate) => candidate.id === taskModelPushTaskId);
     const client = props.nativeConversationClient;
-    if (!task || !client) throw new Error('ZEUS_MODEL_UNAVAILABLE');
+    if (!task || !client) throw new Error('ASTRA_MODEL_UNAVAILABLE');
     const request = ++taskModelPushCapabilityRequestRef.current;
     const origin = taskModelPushNavigationRef.current;
     setTaskModelPushStatus('loading');
@@ -2964,7 +2964,7 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
         const submission = acceptance.submission;
         const submissionError = submission && typeof submission.error === 'object' && submission.error !== null ? (submission.error as Record<string, unknown>) : {};
         const recoverableDirectDirectoryFailure =
-          submission?.status === 'paused' && submission.pausedReason === 'recovery_required' && submissionError.code === 'ZEUS_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE' && submissionError.recoveryRequired === true;
+          submission?.status === 'paused' && submission.pausedReason === 'recovery_required' && submissionError.code === 'ASTRA_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE' && submissionError.recoveryRequired === true;
         if (recoverableDirectDirectoryFailure) {
           // 原提交在 Provider RPC 前失败；恢复同一会话和提交，避免另建会话或重复首条消息。
           await client.recoverNativeQueue(pending.task.projectId, acceptance.conversation.id, 'continue');
@@ -3010,11 +3010,11 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
           .catch((error: unknown) => recordLocalError('task-model-push-task-refresh', error, true));
       }
     } catch (error) {
-      if (error instanceof ZeusApiError && error.error === 'ZEUS_CODEX_LOGIN_REQUIRED') {
+      if (error instanceof AstraApiError && error.error === 'ASTRA_CODEX_LOGIN_REQUIRED') {
         void resumeTaskModelPushAfterCodexLoginRequired(pending, client);
         return;
       }
-      if (error instanceof ZeusApiError && (error.error === 'ZEUS_TASK_PUSH_CONTEXT_CHANGED' || error.error === 'ZEUS_TASK_PUSH_PARENT_CONTEXT_CHANGED')) {
+      if (error instanceof AstraApiError && (error.error === 'ASTRA_TASK_PUSH_CONTEXT_CHANGED' || error.error === 'ASTRA_TASK_PUSH_PARENT_CONTEXT_CHANGED')) {
         taskModelPushDispatchingTaskIdsRef.current.delete(pending.task.id);
         updateTaskModelPushPendingByTask((current) => {
           const active = current[pending.task.id];
@@ -3039,7 +3039,7 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
     taskModelPushDispatchingTaskIdsRef.current.delete(pending.task.id);
     // 迟到的登录失败只留在原任务，不能把已经切换的工作面导航回来。
     if (selectedNativeConversationIdRef.current !== (pending.choice.navigationId ?? pending.choice.id)) {
-      failTaskModelPushDispatch(pending, new Error('ZEUS_CODEX_LOGIN_REQUIRED'));
+      failTaskModelPushDispatch(pending, new Error('ASTRA_CODEX_LOGIN_REQUIRED'));
       return;
     }
     updateTaskModelPushPendingByTask((current) => {

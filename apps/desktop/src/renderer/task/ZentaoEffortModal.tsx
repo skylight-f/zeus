@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowClockwiseIcon as ArrowClockwise } from '@phosphor-icons/react/dist/csr/ArrowClockwise';
-import type { ZentaoTaskEffortsResult } from '@zeus/shared';
+import type { ZentaoTaskEffortsResult } from '@astra/shared';
 import type { DashboardClient } from '../dashboardClient.js';
 import type { TaskRecord } from '../apiClient.js';
 import { Button } from '../ui/Button.js';
@@ -128,7 +128,7 @@ export function ZentaoEffortModal(props: {
         </a>
       </div>
       {loading ? (
-        <p className="zeus-form-description" role="status">
+        <p className="astra-form-description" role="status">
           {zh ? '正在读取工时…' : 'Loading hours…'}
         </p>
       ) : null}
@@ -209,7 +209,7 @@ export function ZentaoEffortModal(props: {
                   ))}
                 </tbody>
               </table>
-              {!snapshot.items.length ? <p className="zeus-form-description">{zh ? '暂无工时日志。' : 'No work log entries.'}</p> : null}
+              {!snapshot.items.length ? <p className="astra-form-description">{zh ? '暂无工时日志。' : 'No work log entries.'}</p> : null}
             </div>
           </section>
         </>
@@ -225,7 +225,7 @@ export function ZentaoEffortModal(props: {
         </p>
       ) : null}
       {unknown ? (
-        <p className="zeus-form-description" role="status">
+        <p className="astra-form-description" role="status">
           {zh ? '写入结果未确认，请先到禅道核对，勿重复提交。' : 'The write result is unknown. Check ZenTao before submitting again.'}
         </p>
       ) : null}

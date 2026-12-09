@@ -35,7 +35,7 @@ export function registerConversationSyncRoutes(ports: ConversationSyncRoutePorts
   ports.server.get('/api/events', { websocket: true }, (socket, request) => {
     const subscriber = socket as ConversationRealtimeSocket;
     if (!ports.isAuthorizedRealtimeRequest(request)) {
-      subscriber.close(1008, 'Missing or invalid Zeus local API token');
+      subscriber.close(1008, 'Missing or invalid Astra local API token');
       return;
     }
     try {
@@ -96,11 +96,11 @@ export function registerConversationSyncRoutes(ports: ConversationSyncRoutePorts
       reply,
     ) => {
       if (!ports.isNativeConversation(request.params.conversationId, request.params.projectId)) {
-        return reply.code(404).send({ error: 'ZEUS_NATIVE_CONVERSATION_NOT_FOUND', message: 'Native conversation not found' });
+        return reply.code(404).send({ error: 'ASTRA_NATIVE_CONVERSATION_NOT_FOUND', message: 'Native conversation not found' });
       }
       if (request.query.syncStreamGeneration && request.query.syncStreamGeneration !== conversationSyncProtocolGeneration) {
         return reply.code(409).send({
-          error: 'ZEUS_CONVERSATION_SYNC_GENERATION_MISMATCH',
+          error: 'ASTRA_CONVERSATION_SYNC_GENERATION_MISMATCH',
           message: '会话增量协议代次已变化，必须重新读取权威快照。',
           syncStreamGeneration: conversationSyncProtocolGeneration,
         });
@@ -113,8 +113,8 @@ export function registerConversationSyncRoutes(ports: ConversationSyncRoutePorts
           byteLimit: parseCursorInteger({ value: request.query.byteLimit, fallback: 256 * 1024, maximum: conversationSyncTransportBudgets.maximumReplayPageBytes, field: 'byteLimit', allowZero: false }),
         });
       } catch (error) {
-        const code = error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : 'ZEUS_CONVERSATION_SYNC_READ_FAILED';
-        return reply.code(code === 'ZEUS_CONVERSATION_SYNC_CURSOR_INVALID' ? 400 : 409).send({
+        const code = error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : 'ASTRA_CONVERSATION_SYNC_READ_FAILED';
+        return reply.code(code === 'ASTRA_CONVERSATION_SYNC_CURSOR_INVALID' ? 400 : 409).send({
           error: code,
           message: error instanceof Error ? error.message : '无法读取会话增量事件。',
         });
@@ -166,7 +166,7 @@ function parseCursorInteger(input: { value: string | undefined; fallback: number
   const parsed = Number(input.value);
   if (!Number.isSafeInteger(parsed) || parsed > input.maximum || (input.allowZero ? parsed < 0 : parsed <= 0)) {
     throw Object.assign(new Error(`${input.field} 必须是${input.allowZero ? '非负' : '正'}安全整数，且不得超过 ${input.maximum}。`), {
-      code: 'ZEUS_CONVERSATION_SYNC_CURSOR_INVALID',
+      code: 'ASTRA_CONVERSATION_SYNC_CURSOR_INVALID',
     });
   }
   return parsed;

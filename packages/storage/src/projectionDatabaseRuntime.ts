@@ -10,7 +10,7 @@ import {
   verifyProjectionDatabaseCandidate,
   type ProjectionDatabaseCandidateReceipt,
 } from './projectionDatabaseCandidate.js';
-import type { ZeusDatabasePort } from './databasePort.js';
+import type { AstraDatabasePort } from './databasePort.js';
 
 export type ProjectionDatabaseKind = 'index' | 'cache';
 export type ProjectionDatabaseAvailability = 'ready' | 'rebuilding' | 'unavailable' | 'closed';
@@ -41,7 +41,7 @@ export interface ProjectionDatabaseWritePort extends ProjectionDatabaseReadPort 
 }
 
 export interface ProjectionDatabaseRuntimeOptions {
-  source: ZeusDatabasePort;
+  source: AstraDatabasePort;
   directory: string;
   sourceDatabaseIdentity: string;
   now?: () => string;

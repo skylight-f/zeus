@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { join } from 'node:path';
-import { windowsSecurityRequestAsync } from '@zeus/storage/platform-security';
+import { windowsSecurityRequestAsync } from '@astra/storage/platform-security';
 
 /** 将系统凭据命令转换为异步调用。 */
 const execFileAsync = promisify(execFile);
@@ -22,18 +22,18 @@ export interface SecretPresenceLabel {
 /** 依据实际运行平台选择原生凭据后端；独立宿主不依赖 Electron Main。 */
 export function createPlatformSecretStore(options: { service: string; dataRootPath: string }): SecretStore {
   if (process.platform === 'darwin') return createMacOSKeychainStore({ service: options.service });
-  if (process.platform !== 'win32') throw new Error('当前系统尚未配置 Zeus 原生凭据后端。');
-  if (!options.service || options.service.trim() !== options.service || options.service.length > 160 || /\p{Cc}/u.test(options.service)) throw new Error('Zeus 凭据 service 无效。');
+  if (process.platform !== 'win32') throw new Error('当前系统尚未配置 Astra 原生凭据后端。');
+  if (!options.service || options.service.trim() !== options.service || options.service.length > 160 || /\p{Cc}/u.test(options.service)) throw new Error('Astra 凭据 service 无效。');
   /** 凭据密文与运行根隔离；备份不包含该系统凭据目录。 */
   const directory = join(options.dataRootPath, 'runtime', 'secrets');
   /** 账户名维持既有契约，秘密不会出现在进程命令行或诊断结果中。 */
   const request = <T>(operation: string, account: string, value?: string): Promise<T> => {
-    if (!/^[a-z0-9_.:-]+$/iu.test(account)) throw new Error('Zeus 凭据 account 无效。');
+    if (!/^[a-z0-9_.:-]+$/iu.test(account)) throw new Error('Astra 凭据 account 无效。');
     return windowsSecurityRequestAsync<T>({ operation, directory, service: options.service, account, ...(value === undefined ? {} : { value }) });
   };
   return {
     async setSecret(account, value) {
-      if (!value || value.includes('\0') || value.length > 64 * 1024) throw new Error('Zeus 凭据内容无效或超过大小上限。');
+      if (!value || value.includes('\0') || value.length > 64 * 1024) throw new Error('Astra 凭据内容无效或超过大小上限。');
       await request('secret-set', account, value);
     },
     async getSecret(account) {
@@ -47,13 +47,13 @@ export function createPlatformSecretStore(options: { service: string; dataRootPa
 
 /** 创建 macOS Keychain 适配器；独立测试身份必须传入自己的 service。 */
 export function createMacOSKeychainStore(options: { service?: string } = {}): SecretStore {
-  const service = options.service ?? 'Zeus';
+  const service = options.service ?? 'Astra';
   if (service.trim() !== service || service.length < 1 || service.length > 160 || Array.from(service).some((character) => (character.codePointAt(0) ?? 0) <= 31 || character.codePointAt(0) === 127)) {
-    throw new Error('Invalid Zeus Keychain service name');
+    throw new Error('Invalid Astra Keychain service name');
   }
   const run = (args: string[]) => execFileAsync('security', args);
   const validateAccount = (account: string) => {
-    if (!/^[a-z0-9_.:-]+$/iu.test(account)) throw new Error('Invalid Zeus Keychain account name');
+    if (!/^[a-z0-9_.:-]+$/iu.test(account)) throw new Error('Invalid Astra Keychain account name');
   };
   const missing = (error: unknown) => error instanceof Error && /could not be found|The specified item could not be found|SecKeychainSearchCopyNext/u.test(error.message);
   return {

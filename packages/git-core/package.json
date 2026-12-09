@@ -1,5 +1,5 @@
 {
-  "name": "@zeus/git-core",
+  "name": "@astra/git-core",
   "version": "0.1.0",
   "type": "module",
   "main": "dist/index.js",
@@ -8,7 +8,7 @@
     "build": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@zeus/ai-runtime": "workspace:*",
-    "@zeus/shared": "workspace:*"
+    "@astra/ai-runtime": "workspace:*",
+    "@astra/shared": "workspace:*"
   }
 }

@@ -3,7 +3,7 @@ import { join, win32 } from 'node:path';
 /** 官方图文指南包含各平台安装步骤，浏览器不直接打开 shell 脚本。 */
 export const codexInstallationGuideUrl = 'https://learn.chatgpt.com/docs/codex/cli';
 
-/** 官方安装命令只用于明确的用户安装入口；Zeus 不在检测失败后自动执行。 */
+/** 官方安装命令只用于明确的用户安装入口；Astra 不在检测失败后自动执行。 */
 export function codexInstallationCommand(codexHome?: string, platform: NodeJS.Platform = process.platform): string {
   if (platform === 'win32') {
     /** PowerShell 单引号通过重复单引号保留路径原文。 */

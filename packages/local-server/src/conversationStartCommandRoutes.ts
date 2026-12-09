@@ -220,7 +220,7 @@ function externalOperationId(commandType: string, resourceId: string, operationI
 
 /** 要求只读预检完成后再执行首发。 */
 function requirePrepared(value: unknown): unknown {
-  if (value === undefined) conversationStartReject(500, 'ZEUS_CONVERSATION_START_PREPARE_MISSING', '会话首发缺少必要的预检结果。');
+  if (value === undefined) conversationStartReject(500, 'ASTRA_CONVERSATION_START_PREPARE_MISSING', '会话首发缺少必要的预检结果。');
   return value;
 }
 
@@ -228,5 +228,5 @@ function requirePrepared(value: unknown): unknown {
 function assertOnlyInputKeys(value: object, allowed: readonly string[], commandType: string): void {
   const unexpected = Object.keys(value).filter((key) => !allowed.includes(key));
   if (unexpected.length === 0) return;
-  conversationStartReject(400, 'ZEUS_CONVERSATION_START_COMMAND_INVALID', `${commandType} input contains unsupported fields: ${unexpected.join(', ')}.`);
+  conversationStartReject(400, 'ASTRA_CONVERSATION_START_COMMAND_INVALID', `${commandType} input contains unsupported fields: ${unexpected.join(', ')}.`);
 }

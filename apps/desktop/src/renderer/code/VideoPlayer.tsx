@@ -137,11 +137,11 @@ export function VideoPlayer(props: { url: string; name: string; zh: boolean; onE
   return (
     <div
       ref={player}
-      className="zeus-video-player"
+      className="astra-video-player"
       role="group"
       aria-label={props.name}
       data-playing={playing || undefined}
-      style={{ '--zeus-video-ratio': aspectRatio } as CSSProperties}
+      style={{ '--astra-video-ratio': aspectRatio } as CSSProperties}
       onPointerMove={() => {
         if (playing || controlsRevealed) revealControls();
       }}
@@ -182,11 +182,11 @@ export function VideoPlayer(props: { url: string; name: string; zh: boolean; onE
         }}
         onError={props.onError}
       />
-      <div ref={controls} className="zeus-video-controls" data-revealed={controlsRevealed || undefined} data-audio={hasAudio || undefined}>
+      <div ref={controls} className="astra-video-controls" data-revealed={controlsRevealed || undefined} data-audio={hasAudio || undefined}>
         <Button
           unstyled
           type="button"
-          className="zeus-video-play"
+          className="astra-video-play"
           aria-label={playbackLabel}
           aria-description={totalTime ? (props.zh ? `时长 ${totalTime}` : `Duration ${totalTime}`) : undefined}
           data-icon-tooltip={playbackLabel}
@@ -194,13 +194,13 @@ export function VideoPlayer(props: { url: string; name: string; zh: boolean; onE
         >
           {playing ? <Pause size={14} weight="fill" aria-hidden="true" /> : <Play size={14} weight="fill" aria-hidden="true" />}
           {totalTime ? (
-            <span className="zeus-video-duration" aria-hidden="true">
+            <span className="astra-video-duration" aria-hidden="true">
               {totalTime}
             </span>
           ) : null}
         </Button>
         <input
-          className="zeus-video-seek"
+          className="astra-video-seek"
           type="range"
           aria-label={props.zh ? '播放进度' : 'Playback position'}
           aria-valuetext={totalTime ? `${elapsedTime} / ${totalTime}` : elapsedTime}
@@ -209,22 +209,22 @@ export function VideoPlayer(props: { url: string; name: string; zh: boolean; onE
           step="any"
           disabled={!duration}
           value={Math.min(currentTime, duration)}
-          style={{ '--zeus-video-progress': duration ? `${(100 * Math.min(currentTime, duration)) / duration}%` : '0%' } as CSSProperties}
+          style={{ '--astra-video-progress': duration ? `${(100 * Math.min(currentTime, duration)) / duration}%` : '0%' } as CSSProperties}
           onChange={(event) => {
             if (video.current) video.current.currentTime = event.currentTarget.valueAsNumber;
             setCurrentTime(event.currentTarget.valueAsNumber);
           }}
         />
-        <span className="zeus-video-time" aria-hidden="true">
+        <span className="astra-video-time" aria-hidden="true">
           <span>{elapsedTime}</span>
-          {totalTime ? <span className="zeus-video-total"> / {totalTime}</span> : null}
+          {totalTime ? <span className="astra-video-total"> / {totalTime}</span> : null}
         </span>
         {hasAudio ? (
           <>
             <Button
               unstyled
               type="button"
-              className="zeus-video-mute"
+              className="astra-video-mute"
               aria-label={muteLabel}
               data-icon-tooltip={muteLabel}
               onClick={() => {
@@ -234,14 +234,14 @@ export function VideoPlayer(props: { url: string; name: string; zh: boolean; onE
               {muted || !volume ? <SpeakerX size={16} aria-hidden="true" /> : <SpeakerHigh size={16} aria-hidden="true" />}
             </Button>
             <input
-              className="zeus-video-volume"
+              className="astra-video-volume"
               type="range"
               aria-label={props.zh ? '音量' : 'Volume'}
               min={0}
               max={1}
               step={0.05}
               value={muted ? 0 : volume}
-              style={{ '--zeus-video-progress': `${muted ? 0 : volume * 100}%` } as CSSProperties}
+              style={{ '--astra-video-progress': `${muted ? 0 : volume * 100}%` } as CSSProperties}
               onChange={(event) => {
                 if (!video.current) return;
                 video.current.volume = event.currentTarget.valueAsNumber;
@@ -250,12 +250,12 @@ export function VideoPlayer(props: { url: string; name: string; zh: boolean; onE
             />
           </>
         ) : null}
-        <Button unstyled type="button" className="zeus-video-fullscreen" aria-label={fullscreenLabel} data-icon-tooltip={fullscreenLabel} onClick={toggleFullscreen}>
+        <Button unstyled type="button" className="astra-video-fullscreen" aria-label={fullscreenLabel} data-icon-tooltip={fullscreenLabel} onClick={toggleFullscreen}>
           {fullscreen ? <ArrowsIn size={15} weight="bold" aria-hidden="true" /> : <ArrowsOut size={15} weight="bold" aria-hidden="true" />}
         </Button>
       </div>
       {fullscreenError ? (
-        <small className="zeus-video-error" role="status">
+        <small className="astra-video-error" role="status">
           {props.zh ? '无法切换全屏。' : 'Full screen is unavailable.'}
         </small>
       ) : null}

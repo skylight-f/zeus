@@ -2,9 +2,9 @@ import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
-import { businessProcessEnvironment, checkAiCliAdapter, codexInstallationCommand, codexStandaloneCandidates, ensureCodexRemoteControlDaemon, normalizeProcessEnvironment, stopManagedCodexAppServer } from '@zeus/ai-runtime';
-import { networkProxyEnvironment } from '@zeus/shared';
-import { assertOwnedPathSync, assertPrivatePathSync, ensurePrivatePathSync, publishFileSync, readPrivateFileSync, windowsSecurityRequestAsync } from '@zeus/storage/platform-security';
+import { businessProcessEnvironment, checkAiCliAdapter, codexInstallationCommand, codexStandaloneCandidates, ensureCodexRemoteControlDaemon, normalizeProcessEnvironment, stopManagedCodexAppServer } from '@astra/ai-runtime';
+import { networkProxyEnvironment } from '@astra/shared';
+import { assertOwnedPathSync, assertPrivatePathSync, ensurePrivatePathSync, publishFileSync, readPrivateFileSync, windowsSecurityRequestAsync } from '@astra/storage/platform-security';
 
 /** 保留官方设置其余字段，只关闭专属 daemon 自动安装；已有 updater 必须由用户显式停止。 */
 function disableDaemonAutomaticInstallation(home: string): void {
@@ -36,7 +36,7 @@ function disableDaemonAutomaticInstallation(home: string): void {
   }
   /** 文件存在也可能是残留，仍不能把它当作后台更新已停止的证据。 */
   if (['app-server-updater.pid', 'daemon-updater.pid'].some((name) => existsSync(join(directory, name)))) {
-    throw new Error('已关闭 Codex daemon 自动安装，但已有后台更新进程尚未确认停止。请先通过现有停止远程接管/停止工作流程停止后，再手动启动；Zeus 不会自动终止正在使用的 daemon。');
+    throw new Error('已关闭 Codex daemon 自动安装，但已有后台更新进程尚未确认停止。请先通过现有停止远程接管/停止工作流程停止后，再手动启动；Astra 不会自动终止正在使用的 daemon。');
   }
 }
 
@@ -45,13 +45,13 @@ export async function ensureWindowsCodexRemoteControl(codexHome: string, proxyAd
   if (process.platform !== 'win32' || !isAbsolute(codexHome)) throw new Error('Codex Windows 守护进程需要当前桌面的完整数据目录。');
   /** 查询有效 token，管理员组成员身份不能代替是否提权。 */
   const token = await windowsSecurityRequestAsync<{ elevated: boolean }>({ operation: 'token-status' });
-  if (token.elevated !== false) throw new Error('请以普通用户启动 Zeus；Codex Windows 守护进程不支持提权启动。');
+  if (token.elevated !== false) throw new Error('请以普通用户启动 Astra；Codex Windows 守护进程不支持提权启动。');
   /** 安装身份来自受保护的数据根和官方 current 发布布局，不使用 PATH。 */
   const home = realpathSync(codexHome);
   assertPrivatePathSync(home, 'directory');
   /** 候选入口固定为官方 current，不读取 Core 配置的任意路径。 */
   const candidate = codexStandaloneCandidates(home).find((path) => existsSync(path));
-  if (!candidate) throw new Error(`Zeus 专属目录未安装 Codex standalone。请在 PowerShell 运行：${codexInstallationCommand(home)}`);
+  if (!candidate) throw new Error(`Astra 专属目录未安装 Codex standalone。请在 PowerShell 运行：${codexInstallationCommand(home)}`);
   /** 固定 current 本次解析的真实发布版本，后续原子切换不改变当前命令。 */
   const command = realpathSync(candidate);
   /** releases 本身不能通过目录联接逃离当前专属安装根。 */
@@ -83,7 +83,7 @@ export async function ensureWindowsCodexRemoteControl(codexHome: string, proxyAd
   /** 只使用 Main 从当前 Core 读取的网络出口与校验过的安装身份。 */
   const env = normalizeProcessEnvironment({ ...process.env, ...networkProxyEnvironment({ mode: 'manual', url: proxyAddress.href, bypass: '' }) });
   // 认证命名空间是公开的非敏感执行上下文；保留它才能与 Git 页面共用系统记忆。
-  for (const key of Object.keys(env)) if ((key.toUpperCase().startsWith('ZEUS_') && key.toUpperCase() !== 'ZEUS_GIT_ASKPASS_SERVICE') || key.toUpperCase() === 'ELECTRON_RUN_AS_NODE') delete env[key];
+  for (const key of Object.keys(env)) if ((key.toUpperCase().startsWith('ASTRA_') && key.toUpperCase() !== 'ASTRA_GIT_ASKPASS_SERVICE') || key.toUpperCase() === 'ELECTRON_RUN_AS_NODE') delete env[key];
   env.CODEX_HOME = home;
   /** Main 继续使用经过校验的本机 CLI，在 Core Job 外执行官方生命周期命令。 */
   const daemon = await ensureCodexRemoteControlDaemon(env, (args) => spawn(command, args, { cwd: home, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, shell: false }), signal, retryProxyHandoff);
@@ -93,8 +93,8 @@ export async function ensureWindowsCodexRemoteControl(codexHome: string, proxyAd
   return daemon;
 }
 
-/** 完整重启时停止 Zeus 专属 Codex，官方命令负责核验并等待对应进程退出。 */
-export async function stopZeusCodexAppServer(codexHome: string): Promise<void> {
+/** 完整重启时停止 Astra 专属 Codex，官方命令负责核验并等待对应进程退出。 */
+export async function stopAstraCodexAppServer(codexHome: string): Promise<void> {
   if (!existsSync(codexHome)) return;
   const home = realpathSync(codexHome);
   assertPrivatePathSync(home, 'directory');
@@ -103,7 +103,7 @@ export async function stopZeusCodexAppServer(codexHome: string): Promise<void> {
   if (!candidate) {
     /** 缺少官方入口时，用既有运行痕迹判断是否需要报告安装损坏。 */
     if (['app-server-daemon/app-server.pid', 'app-server-daemon/daemon.pid', 'app-server-control/app-server-control.sock'].some((name) => existsSync(join(home, name)))) {
-      throw new Error('当前 Zeus 的 Codex 安装不可用，无法确认旧守护进程退出。');
+      throw new Error('当前 Astra 的 Codex 安装不可用，无法确认旧守护进程退出。');
     }
     return;
   }
@@ -111,7 +111,7 @@ export async function stopZeusCodexAppServer(codexHome: string): Promise<void> {
   const command = realpathSync(candidate);
   const installedPath = relative(join(home, 'packages', 'standalone'), command);
   if (!installedPath || isAbsolute(installedPath) || installedPath === '..' || installedPath.startsWith('../') || installedPath.startsWith('..\\')) {
-    throw new Error('Codex 停止命令不在当前 Zeus 的专属安装目录。');
+    throw new Error('Codex 停止命令不在当前 Astra 的专属安装目录。');
   }
   assertOwnedPathSync(command, 'file');
   /** 即使还没有 PID 或套接字，也由官方 stop 按启动记录和锁的实际状态收口。 */

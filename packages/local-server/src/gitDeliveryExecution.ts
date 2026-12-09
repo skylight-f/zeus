@@ -20,7 +20,7 @@ import {
   type GitDeliveryInput,
   type GitDeliverySelection,
   type GitDeliveryRun,
-} from '@zeus/shared';
+} from '@astra/shared';
 import {
   boundGitDeliveryCommandRunId,
   GitDeliveryRepository,
@@ -31,7 +31,7 @@ import {
   type GitDeliveryRunRecord,
   type GitDeliveryStepRecord,
   type GitDeliveryMergeResult,
-  type ZeusDatabase,
+  type AstraDatabase,
   type ProjectRepositoryRegistrationRepository,
   type ProjectRepository,
   type TaskRepository,
@@ -41,8 +41,8 @@ import {
   type ConversationRepository,
   type ConversationSubmissionRepository,
   type ConversationTurnRepository,
-  type ZeusConversationRecord,
-} from '@zeus/storage';
+  type AstraConversationRecord,
+} from '@astra/storage';
 import {
   discoverGitRepositories,
   executeProjectGitAction,
@@ -60,7 +60,7 @@ import {
   withGitRepositoryOperation,
   withGitOperationSignal,
   type ProjectGitAction,
-} from '@zeus/git-core';
+} from '@astra/git-core';
 import { commandCenterCommandTypes } from './commandCenterCommandApplication.js';
 import { AutomationMutationApplication } from './automationMutationApplication.js';
 import { matchesConversationRepositoryId, resolveConversationGitWorkspace } from './conversationGitWorkspace.js';
@@ -79,7 +79,7 @@ interface DeliveryExecutionDependencies {
   /** 内部请求沿用当前宿主认证。 */
   apiToken: string;
   /** 唯一耐久数据库。 */
-  db: ZeusDatabase;
+  db: AstraDatabase;
   /** 只读诊断禁止运行。 */
   readOnly: boolean;
   /** 原有项目仓库。 */
@@ -101,7 +101,7 @@ interface DeliveryExecutionDependencies {
   /** 原轮次用于中断与确认无排队消息时可以续跑。 */
   conversationTurns?: Pick<ConversationTurnRepository, 'getLatestActiveByConversation' | 'listByConversation'>;
   /** 按会话执行入口的规则核对恢复目录。 */
-  resolveConflictExecutionRoot?(conversation: ZeusConversationRecord): string | null;
+  resolveConflictExecutionRoot?(conversation: AstraConversationRecord): string | null;
   /** 命令停止回执之后仍等待原进程退出，超时不释放项目队首。 */
   waitForCommandExit?: (runtimeSessionId: string) => Promise<boolean>;
   /** Git 写操作复用现有命令回执。 */
@@ -109,7 +109,7 @@ interface DeliveryExecutionDependencies {
   /** 命令预检沿用项目命令权限，执行时仍由命令中心再次校验。 */
   commandSecurity(projectId: string): { allowShell: boolean; allowGitWrite: boolean };
   /** 当前项目可选管理状态。 */
-  statusOptions(projectId: string): import('@zeus/shared').TaskManagementStatusDefinition[];
+  statusOptions(projectId: string): import('@astra/shared').TaskManagementStatusDefinition[];
   /** 组合已授权合入时，复用原任务冲突结果落地流程。 */
   finalizeTaskConflict(integrationId: string, conversationId: string): Promise<Record<string, unknown>>;
   /** AI 的真实等待、完成与错误状态。 */
@@ -129,7 +129,7 @@ interface DeliveryRepositoryContext {
 }
 
 /** 对参数或已知前置条件失败给出明确拒绝，不误报未知写入。 */
-function deliveryError(message: string, code = 'ZEUS_GIT_DELIVERY_INVALID', statusCode = 409): Error & { code: string; statusCode: number } {
+function deliveryError(message: string, code = 'ASTRA_GIT_DELIVERY_INVALID', statusCode = 409): Error & { code: string; statusCode: number } {
   return Object.assign(new Error(message), { code, statusCode });
 }
 
@@ -267,7 +267,7 @@ export function parseGitDeliveryInput(value: unknown): GitDeliveryInput {
 
 /** 项目冲突会话只能使用已接纳步骤拥有的隔离目录。 */
 export function resolveGitDeliveryConflictWorkspace(
-  db: ZeusDatabase,
+  db: AstraDatabase,
   projectId: string,
   stepId: unknown,
 ): { localPath: string; workspaceMode: 'worktree'; permissionMode: 'auto' | 'full-access'; skillId: string | null; taskId: string | null } {
@@ -325,17 +325,17 @@ export class GitDeliveryExecution {
     /** 所有入口都保持真实项目归属。 */
     const requireRun = (projectId: string, id: string, forWrite = false) => {
       const run = this.repository.get(id);
-      if (!run || run.projectId !== projectId) throw deliveryError('交付记录不存在。', 'ZEUS_GIT_DELIVERY_NOT_FOUND', 404);
+      if (!run || run.projectId !== projectId) throw deliveryError('交付记录不存在。', 'ASTRA_GIT_DELIVERY_NOT_FOUND', 404);
       if (forWrite) {
         if (this.stopping.has(id)) throw deliveryError('正在终止，请等待当前操作确认结束。');
-        if (this.repository.latest(projectId, run.scope)?.id !== id) throw deliveryError('这不是最后一次交付，请处理当前最新记录。', 'ZEUS_GIT_DELIVERY_SUPERSEDED');
+        if (this.repository.latest(projectId, run.scope)?.id !== id) throw deliveryError('这不是最后一次交付，请处理当前最新记录。', 'ASTRA_GIT_DELIVERY_SUPERSEDED');
         this.assertMergeDirection(run);
       }
       return run;
     };
     /** 共享错误映射，不把接纳失败显示为后台运行。 */
     const fail = (reply: import('fastify').FastifyReply, error: unknown) =>
-      reply.code((error as { statusCode?: number }).statusCode ?? 500).send({ error: (error as { code?: string }).code ?? 'ZEUS_GIT_DELIVERY_FAILED', message: error instanceof Error ? error.message : '交付失败。' });
+      reply.code((error as { statusCode?: number }).statusCode ?? 500).send({ error: (error as { code?: string }).code ?? 'ASTRA_GIT_DELIVERY_FAILED', message: error instanceof Error ? error.message : '交付失败。' });
     server.get<{ Params: { projectId: string } }>('/api/projects/:projectId/git-delivery-options', async (request, reply) => {
       if (!this.options.projects.getById(request.params.projectId)) return reply.code(404).send({ message: '项目不存在。' });
       return { statuses: this.options.statusOptions(request.params.projectId), commands: new CommandDefinitionRepository(db).listMerged(request.params.projectId, true) };
@@ -726,7 +726,7 @@ export class GitDeliveryExecution {
       if ((merge?.sourceBranch ?? started?.taskBranch) !== selection.expectedBranch || (merge?.targetBranch ?? started?.targetBranch) !== selection.mergeBranch)
         throw deliveryError(
           `${step?.repositoryName ?? selection.repositoryId} 的旧交付结果不是“${selection.expectedBranch} → ${selection.mergeBranch}”。原结果已保留，请重新发起交付，不能继续复用这次运行。`,
-          'ZEUS_GIT_DELIVERY_MERGE_DIRECTION_CHANGED',
+          'ASTRA_GIT_DELIVERY_MERGE_DIRECTION_CHANGED',
         );
     }
   }
@@ -763,7 +763,7 @@ export class GitDeliveryExecution {
                 /** 生成阶段由执行路径确认，底层错误仍作为原因保存。 */
                 const code = (error as { code?: string } | null)?.code;
                 /** 生成失败发生在 Git 写入前，模型响应未知也可以重试生成。 */
-                const commitMessageFailed = code === 'ZEUS_GIT_COMMIT_MESSAGE_FAILED';
+                const commitMessageFailed = code === 'ASTRA_GIT_COMMIT_MESSAGE_FAILED';
                 const unknown = step.state === 'unknown' || (!commitMessageFailed && /OUTCOME_UNKNOWN|RESULT_MISSING|结果未知/u.test(`${code ?? ''} ${message}`));
                 this.repository.updateStep(step, { state: unknown ? 'unknown' : 'attention', message, ...(commitMessageFailed ? { result: { ...step.result, commitMessageFailed } } : {}) });
                 return;
@@ -796,7 +796,7 @@ export class GitDeliveryExecution {
           this.repository.updateStep(latest, {
             state: /OUTCOME_UNKNOWN|RESULT_MISSING/u.test(String((error as { code?: string }).code)) ? 'unknown' : 'attention',
             message: error instanceof Error ? error.message : '交付收尾失败。',
-            ...(['ZEUS_TASK_WORKTREE_CLEANUP_CONFIRMATION_REQUIRED', 'ZEUS_CONVERSATION_WORKTREE_CLEANUP_CONFIRMATION_REQUIRED'].includes(String(details?.error))
+            ...(['ASTRA_TASK_WORKTREE_CLEANUP_CONFIRMATION_REQUIRED', 'ASTRA_CONVERSATION_WORKTREE_CLEANUP_CONFIRMATION_REQUIRED'].includes(String(details?.error))
               ? {
                   result: {
                     ...latest.result,
@@ -843,7 +843,7 @@ export class GitDeliveryExecution {
         const message = error instanceof Error ? error.message : '推送后命令执行失败。';
         const receipt = step.commandId ? this.options.commands.inspectOutcome(step.commandId)?.attempts.at(-1)?.receipt : undefined;
         /** 命令中心参数校验在持久接纳和进程启动之前拒绝，不属于未知外部结果。 */
-        const rejectedBeforeWrite = (error as { code?: string }).code === 'ZEUS_COMMAND_CENTER_COMMAND_INVALID';
+        const rejectedBeforeWrite = (error as { code?: string }).code === 'ASTRA_COMMAND_CENTER_COMMAND_INVALID';
         const unknown = !rejectedBeforeWrite && (step.state === 'unknown' || (step.result?.pendingCommand && !receipt) || /OUTCOME_UNKNOWN|RESULT_MISSING/u.test(String((error as { code?: string }).code)));
         this.repository.updateStep(step, { state: unknown ? 'unknown' : 'attention', message });
         return;
@@ -886,7 +886,7 @@ export class GitDeliveryExecution {
     });
     /** HTTP 接纳不代表进程成功，重新读取命令中心的运行事实。 */
     const started = new CommandRunRepository(this.options.db).getById(runId);
-    if (!started) throw deliveryError('命令已接纳但运行记录不可读，请核对原运行。', 'ZEUS_GIT_DELIVERY_OUTCOME_UNKNOWN');
+    if (!started) throw deliveryError('命令已接纳但运行记录不可读，请核对原运行。', 'ASTRA_GIT_DELIVERY_OUTCOME_UNKNOWN');
     return this.observePostPushCommand(this.step(step), started);
   }
 
@@ -950,7 +950,7 @@ export class GitDeliveryExecution {
       return;
     }
     const pending = step.result?.pendingCommand as { phase: string; kind: 'http' | 'git'; url: string; method: 'POST' | 'PATCH'; body: object } | undefined;
-    if (!pending) throw deliveryError('缺少原命令请求，不能重建执行。', 'ZEUS_GIT_DELIVERY_OUTCOME_UNKNOWN');
+    if (!pending) throw deliveryError('缺少原命令请求，不能重建执行。', 'ASTRA_GIT_DELIVERY_OUTCOME_UNKNOWN');
     const value = (pending.kind === 'http' ? await this.http(pending.method, pending.url, pending.body) : await this.options.commands.readAcceptedCommand(step.commandId)) as Record<string, unknown>;
     this.repository.updateStep(step, { state: 'pending', message: null, result: { ...step.result, phases: { ...((step.result?.phases as object) ?? {}), [pending.phase]: value } } });
   }
@@ -1028,7 +1028,7 @@ export class GitDeliveryExecution {
     const mergedHead = scope.kind === 'task' && mergedStep?.integrationId ? this.options.taskIntegrations.getById(mergedStep.integrationId)?.taskHeadSha : (mergedStep?.result?.merge as GitDeliveryMergeResult | undefined)?.sourceHeadSha;
     const expectedHead = mergedHead ?? (typeof committedHead === 'string' ? committedHead : selection.expectedHeadSha);
     if (snapshot.headSha !== expectedHead) throw deliveryError('运行范围之外出现了新提交，请重新审阅后运行。');
-    if (step.state === 'unknown') throw deliveryError('上次写入结果尚未确定，请核对原命令回执和仓库状态；不会重复执行。', 'ZEUS_GIT_DELIVERY_OUTCOME_UNKNOWN');
+    if (step.state === 'unknown') throw deliveryError('上次写入结果尚未确定，请核对原命令回执和仓库状态；不会重复执行。', 'ASTRA_GIT_DELIVERY_OUTCOME_UNKNOWN');
     this.repository.updateStep(step, { state: 'running', message: null });
     if (step.action === 'commit') {
       if (!selection.paths.length) {
@@ -1041,7 +1041,7 @@ export class GitDeliveryExecution {
       const message = run.input.settings.generateCommitMessage
         ? await this.generateCommitMessage(run, step, selection, context).catch((error: unknown) => {
             this.assertAdvancing(run.id);
-            throw deliveryError(error instanceof Error ? error.message : 'AI 生成提交说明时出错。', 'ZEUS_GIT_COMMIT_MESSAGE_FAILED');
+            throw deliveryError(error instanceof Error ? error.message : 'AI 生成提交说明时出错。', 'ASTRA_GIT_COMMIT_MESSAGE_FAILED');
           })
         : run.input.message;
       if (scope.kind === 'task')
@@ -1343,7 +1343,7 @@ export class GitDeliveryExecution {
       const submissions = this.options.conversationSubmissions.listByConversation(conversationId);
       const interrupted = submissions.filter((submission) => submission.status === 'paused' && submission.pausedReason === 'interrupted');
       if (submissions.some((submission) => submission.submissionOutcome === 'outcome_unknown' || submission.pausedReason === 'outcome_unknown') || interrupted.some((submission) => !hasUnwrittenSubmissionEvidence(deliveries, submission))) {
-        throw deliveryError('消息是否送达尚未确认，请在原冲突会话核对。', 'ZEUS_NATIVE_SUBMISSION_OUTCOME_UNKNOWN');
+        throw deliveryError('消息是否送达尚未确认，请在原冲突会话核对。', 'ASTRA_NATIVE_SUBMISSION_OUTCOME_UNKNOWN');
       }
       /** 恢复队列为空时，只有确认中断的原轮次可以自动续做。 */
       if (
@@ -1535,7 +1535,7 @@ export class GitDeliveryExecution {
       externalOperationId: operation,
       invoke,
       isExplicitRejection: (error) =>
-        ['ZEUS_GIT_BUSY', 'ZEUS_GIT_DIRTY', 'ZEUS_TARGET_HEAD_CHANGED', 'ZEUS_GIT_SELECTION_CHANGED', 'ZEUS_GIT_INTEGRATION_ACTIVE', 'ZEUS_GIT_CONFLICTS_REMAIN'].includes(String((error as { code?: string }).code)),
+        ['ASTRA_GIT_BUSY', 'ASTRA_GIT_DIRTY', 'ASTRA_TARGET_HEAD_CHANGED', 'ASTRA_GIT_SELECTION_CHANGED', 'ASTRA_GIT_INTEGRATION_ACTIVE', 'ASTRA_GIT_CONFLICTS_REMAIN'].includes(String((error as { code?: string }).code)),
     });
     const value = result.result as Record<string, unknown>;
     this.repository.updateStep(this.step(step), { result: { ...this.step(step).result, phases: { ...results, [phase]: value } } });
@@ -1596,7 +1596,7 @@ export class GitDeliveryExecution {
     const response = await this.options.server.inject({ method, url, headers: { authorization: `Bearer ${this.options.apiToken}` }, ...(body ? { payload: body } : {}), ...(signal ? { signal } : {}) });
     const value = response.json() as Record<string, unknown>;
     if (response.statusCode >= 400)
-      throw Object.assign(deliveryError(typeof value.message === 'string' ? value.message : '交付接口失败。', typeof value.error === 'string' ? value.error : 'ZEUS_GIT_DELIVERY_FAILED', response.statusCode), { details: value });
+      throw Object.assign(deliveryError(typeof value.message === 'string' ? value.message : '交付接口失败。', typeof value.error === 'string' ? value.error : 'ASTRA_GIT_DELIVERY_FAILED', response.statusCode), { details: value });
     return value;
   }
 
@@ -1634,7 +1634,7 @@ export class GitDeliveryExecution {
   /** 每个写入阶段再次核对终止意图，不在当前命令结束后启动下一阶段。 */
   private assertAdvancing(id: string): void {
     this.shutdown.signal.throwIfAborted();
-    if (!this.authorized.has(id) || this.stopping.has(id)) throw deliveryError('交付已终止，可继续未完成步骤。', 'ZEUS_GIT_DELIVERY_STOPPED');
+    if (!this.authorized.has(id) || this.stopping.has(id)) throw deliveryError('交付已终止，可继续未完成步骤。', 'ASTRA_GIT_DELIVERY_STOPPED');
   }
   /** 每次更新前读取最新事实，避免旧对象覆盖 AI 身份。 */
   private step(step: GitDeliveryStepRecord): GitDeliveryStepRecord {

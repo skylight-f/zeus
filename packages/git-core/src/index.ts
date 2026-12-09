@@ -9,8 +9,8 @@ import { copyFile, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, r
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { promisify } from 'node:util';
-import { defaultTaskBranchPrefix, normalizeTaskBranchPrefix, type FilePreviewSource, type FileReview } from '@zeus/shared';
-import { businessProcessEnvironment, spawnManagedProcess } from '@zeus/ai-runtime';
+import { defaultTaskBranchPrefix, normalizeTaskBranchPrefix, type FilePreviewSource, type FileReview } from '@astra/shared';
+import { businessProcessEnvironment, spawnManagedProcess } from '@astra/ai-runtime';
 
 /** 非 Windows 保留原有 execFile 的编码、输出和错误约定。 */
 const execFilePosix = promisify(execFile);
@@ -393,7 +393,7 @@ interface TaskIntegrationLocalChangesSnapshot {
 }
 
 /** 每个合入 worktree 独立保存来源草稿快照，不污染业务文件。 */
-const taskIntegrationLocalChangesStateName = 'zeus-local-changes.json';
+const taskIntegrationLocalChangesStateName = 'astra-local-changes.json';
 
 export type GitFileStatusCategory = 'added' | 'modified' | 'deleted' | 'renamed' | 'untracked' | 'conflict' | 'other';
 
@@ -790,7 +790,7 @@ export async function getGitCommonDirectory(cwd: string): Promise<string> {
 
 /**
  * 在项目容器内发现独立 Git 仓库目录；同仓库优先保留较浅路径，只返回候选，不替用户登记仓库。
- * 扫描跳过依赖、构建产物和 Zeus 自己的 worktree 根，避免把缓存仓库误纳入项目。
+ * 扫描跳过依赖、构建产物和 Astra 自己的 worktree 根，避免把缓存仓库误纳入项目。
  * 目录或仓库不可读时抛出错误；只读调用方可收集 Git 路径已不存在的工作树。
  */
 export async function discoverGitRepositoryRoots(
@@ -804,7 +804,7 @@ export async function discoverGitRepositoryRoots(
   if (dirname(containerRoot) === containerRoot) throw new Error('请选择实际项目目录，不能在文件系统根目录发现仓库。');
   const candidates: string[] = [];
   const seen = new Set<string>();
-  const skippedDirectories = new Set(['.git', '.tmp', '.zeus-worktrees', 'node_modules', 'dist', 'build', 'target', '.next', '.turbo', '.cache']);
+  const skippedDirectories = new Set(['.git', '.tmp', '.astra-worktrees', '.zeus-worktrees', 'node_modules', 'dist', 'build', 'target', '.next', '.turbo', '.cache']);
 
   let currentLevel = [containerRoot];
   for (let depth = 0; depth <= maxDepth && currentLevel.length > 0; depth += 1) {
@@ -937,10 +937,21 @@ async function mapWithConcurrency<Input, Output>(items: Input[], concurrency: nu
   return results;
 }
 
+/** 已登记的旧工作区仍使用原容器；没有工作区路径时返回 Astra 的新建位置。 */
+export function managedWorktreeContainer(projectPath: string, worktreePath?: string): string {
+  const parent = dirname(resolve(projectPath));
+  if (worktreePath) {
+    const legacy = join(parent, '.zeus-worktrees');
+    const relativePath = relative(legacy, resolve(worktreePath));
+    if (relativePath && relativePath !== '..' && !relativePath.startsWith(`..${sep}`) && !isAbsolute(relativePath)) return legacy;
+  }
+  return join(parent, '.astra-worktrees');
+}
+
 /** 为一次任务推送生成共同根目录；逐仓 worktree 会按原相对路径放在该根目录内。 */
 export function buildTaskEnvironmentRootPath(projectContainerPath: string, projectSlug: string, taskCode: string, pushId: string): string {
   const containerRoot = resolve(projectContainerPath);
-  const root = join(dirname(containerRoot), '.zeus-worktrees');
+  const root = managedWorktreeContainer(containerRoot);
   const safeProject = safePathSegment(projectSlug || basename(containerRoot));
   const safeTask = safePathSegment(taskCode);
   const safePush = safePathSegment(pushId).slice(-20) || 'push';
@@ -971,7 +982,7 @@ export function buildTaskBranchName(taskCode: string, taskTitle: string, sequenc
 export function buildTaskBranchPrefix(taskCode: string, branchPrefix = defaultTaskBranchPrefix): string {
   /** 调用方只应传入设置层已校验的值；这里仍失败关闭，避免生成无命名空间的分支。 */
   const normalizedPrefix = normalizeTaskBranchPrefix(branchPrefix);
-  if (!normalizedPrefix) throw gitCoreError('ZEUS_TASK_BRANCH_PREFIX_INVALID', 'Task branch prefix is invalid.');
+  if (!normalizedPrefix) throw gitCoreError('ASTRA_TASK_BRANCH_PREFIX_INVALID', 'Task branch prefix is invalid.');
   /** 任务编码继续使用既有清洗规则，避免外部任务系统字符污染分支路径。 */
   const normalizedCode =
     taskCode
@@ -987,15 +998,15 @@ export async function assertValidGitBranchName(cwd: string, branchName: string, 
   if (branchPrefix !== null) {
     /** 前缀校验与自动命名共用规范化规则，避免两条路径接受范围不同。 */
     const normalizedPrefix = normalizeTaskBranchPrefix(branchPrefix);
-    if (!normalizedPrefix) throw gitCoreError('ZEUS_TASK_BRANCH_PREFIX_INVALID', 'Task branch prefix is invalid.');
+    if (!normalizedPrefix) throw gitCoreError('ASTRA_TASK_BRANCH_PREFIX_INVALID', 'Task branch prefix is invalid.');
     if (!normalized.startsWith(`${normalizedPrefix}/`) || normalized.length <= normalizedPrefix.length + 1) {
-      throw gitCoreError('ZEUS_TASK_BRANCH_PREFIX_REQUIRED', `Task branches must use the ${normalizedPrefix}/ prefix.`);
+      throw gitCoreError('ASTRA_TASK_BRANCH_PREFIX_REQUIRED', `Task branches must use the ${normalizedPrefix}/ prefix.`);
     }
   }
   try {
     return await assertGitBranchFormat(cwd, normalized, 'task branch');
   } catch {
-    throw gitCoreError('ZEUS_TASK_BRANCH_INVALID', `Invalid task branch name: ${normalized}`);
+    throw gitCoreError('ASTRA_TASK_BRANCH_INVALID', `Invalid task branch name: ${normalized}`);
   }
 }
 
@@ -1005,7 +1016,7 @@ export async function readGitBranchSource(cwd: string, branchName: string): Prom
   const branch = await assertGitBranchFormat(cwd, branchName, 'branch');
   try {
     /** Git 未找到配置时退出码为 1，其余错误继续交给调用方呈现。 */
-    const result = await execFileAsync('git', ['config', '--local', '--get', `branch.${branch}.zeus-source-branch`], { cwd, timeout: 15_000, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
+    const result = await execFileAsync('git', ['config', '--local', '--get', `branch.${branch}.astra-source-branch`], { cwd, timeout: 15_000, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
     return result.stdout.trim() || null;
   } catch (error) {
     if ((error as { code?: number }).code === 1) return null;
@@ -1018,7 +1029,7 @@ export async function recordGitBranchSource(cwd: string, branchName: string, sou
   /** 来源可以是本地分支名或包含 remote 名称的远端跟踪分支名。 */
   const branch = await assertGitBranchFormat(cwd, branchName, 'branch');
   const source = await assertGitBranchFormat(cwd, sourceBranch, 'source branch');
-  await runGit(cwd, ['config', '--local', '--replace-all', `branch.${branch}.zeus-source-branch`, source]);
+  await runGit(cwd, ['config', '--local', '--replace-all', `branch.${branch}.astra-source-branch`, source]);
   if (sourceHeadSha) await recordGitBranchSourceHead(cwd, branch, sourceHeadSha);
 }
 
@@ -1028,7 +1039,7 @@ export async function readGitBranchSourceHead(cwd: string, branchName: string): 
   const branch = await assertGitBranchFormat(cwd, branchName, 'branch');
   try {
     /** 本地配置随分支重命名和删除，不受全局 Git 配置影响。 */
-    const result = await execFileAsync('git', ['config', '--local', '--get', `branch.${branch}.zeus-source-head`], { cwd, timeout: 15_000, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
+    const result = await execFileAsync('git', ['config', '--local', '--get', `branch.${branch}.astra-source-head`], { cwd, timeout: 15_000, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
     return await resolveCommit(cwd, result.stdout.trim());
   } catch (error) {
     if ((error as { code?: number }).code !== 1) throw error;
@@ -1043,7 +1054,7 @@ export async function readGitBranchSourceHead(cwd: string, branchName: string): 
 async function recordGitBranchSourceHead(cwd: string, branchName: string, sourceHeadSha: string): Promise<void> {
   const branch = await assertGitBranchFormat(cwd, branchName, 'branch');
   const head = await resolveCommit(cwd, sourceHeadSha);
-  await runGit(cwd, ['config', '--local', '--replace-all', `branch.${branch}.zeus-source-head`, head]);
+  await runGit(cwd, ['config', '--local', '--replace-all', `branch.${branch}.astra-source-head`, head]);
 }
 
 /**
@@ -1052,7 +1063,7 @@ async function recordGitBranchSourceHead(cwd: string, branchName: string, source
  */
 export async function prepareTaskWorktree(input: PrepareTaskWorktreeInput): Promise<PreparedTaskWorktree> {
   const context = input.repositoryContext ?? (await getGitRepositoryContext(input.repositoryPath));
-  if (!context.isRepository) throw gitCoreError('ZEUS_GIT_REPOSITORY_REQUIRED', 'The selected project is not a Git repository.');
+  if (!context.isRepository) throw gitCoreError('ASTRA_GIT_REPOSITORY_REQUIRED', 'The selected project is not a Git repository.');
   const branchName = await assertValidGitBranchName(context.topLevel, input.branchName, input.branchPrefix === undefined ? defaultTaskBranchPrefix : input.branchPrefix);
   /** unborn 来源只有分支名而没有引用；它仍是可用的本地开发起点。 */
   const sourceUnborn =
@@ -1060,7 +1071,7 @@ export async function prepareTaskWorktree(input: PrepareTaskWorktreeInput): Prom
   const registered = context.worktrees.find((entry) => entry.branch === branchName);
   if (registered) {
     if (!input.existingBranch) {
-      throw gitCoreError('ZEUS_TASK_BRANCH_ALREADY_EXISTS', `Task branch already has a registered worktree: ${branchName}`);
+      throw gitCoreError('ASTRA_TASK_BRANCH_ALREADY_EXISTS', `Task branch already has a registered worktree: ${branchName}`);
     }
     /** orphan 任务分支在首次提交前没有 refs/heads 引用，登记的 worktree 才是其稳定身份。 */
     const headSha = (await readCommitIfPresent(registered.path, 'HEAD')) ?? '';
@@ -1105,12 +1116,12 @@ export async function prepareTaskWorktree(input: PrepareTaskWorktreeInput): Prom
   /** Git 仍登记该路径时，即使标记文件丢失，也不能移动另一个分支或游离工作区。 */
   const pathRegistered = context.worktrees.some((entry) => canonicalFilesystemPath(entry.path) === canonicalFilesystemPath(worktreePath));
   if (existingPath && (!existingPath.isDirectory() || (occupiedDirectory && (!input.existingBranch || !input.preserveUnregisteredDirectory || containsGitIdentity || pathRegistered)))) {
-    throw gitCoreError('ZEUS_TASK_WORKTREE_PATH_OCCUPIED', `任务工作目录已有内容，且未登记为所需分支的工作区；已保留原文件：${worktreePath}`);
+    throw gitCoreError('ASTRA_TASK_WORKTREE_PATH_OCCUPIED', `任务工作目录已有内容，且未登记为所需分支的工作区；已保留原文件：${worktreePath}`);
   }
   await mkdir(dirname(worktreePath), { recursive: true });
   const localBranchExists = context.localBranches.includes(branchName);
   if (localBranchExists && !input.existingBranch) {
-    throw gitCoreError('ZEUS_TASK_BRANCH_ALREADY_EXISTS', `Task branch already exists locally: ${branchName}`);
+    throw gitCoreError('ASTRA_TASK_BRANCH_ALREADY_EXISTS', `Task branch already exists locally: ${branchName}`);
   }
   /** 只有 Git 确认创建成功后，才拥有失败回滚时清理该目录的权限。 */
   let worktreeCreated = false;
@@ -1120,10 +1131,10 @@ export async function prepareTaskWorktree(input: PrepareTaskWorktreeInput): Prom
     if (occupiedDirectory) {
       // 分支不可恢复时不移动原文件；只使用本机已有的任务分支或记录的远端引用。
       if (!localBranchExists && !context.remoteBranches.includes(input.existingRemoteRef?.trim() ?? '')) {
-        throw gitCoreError('ZEUS_TASK_BRANCH_NOT_FOUND', `Existing task branch is not available locally or on its recorded remote: ${branchName}`);
+        throw gitCoreError('ASTRA_TASK_BRANCH_NOT_FOUND', `Existing task branch is not available locally or on its recorded remote: ${branchName}`);
       }
       /** 在仓库旁的独立保留区创建唯一目录，不覆盖任何旧备份。 */
-      const preservationRoot = join(dirname(context.topLevel), '.zeus-preserved-worktrees');
+      const preservationRoot = join(dirname(context.topLevel), '.astra-preserved-worktrees');
       await mkdir(preservationRoot, { recursive: true });
       /** 原目录整体移动，保留文件、权限、符号链接和未提交内容。 */
       const preservedPath = join(await mkdtemp(join(preservationRoot, `${safePathSegment(input.taskCode)}-`)), basename(worktreePath));
@@ -1138,7 +1149,7 @@ export async function prepareTaskWorktree(input: PrepareTaskWorktreeInput): Prom
       } else {
         const remoteRef = input.existingRemoteRef?.trim() ?? '';
         if (!remoteRef || !context.remoteBranches.includes(remoteRef)) {
-          throw gitCoreError('ZEUS_TASK_BRANCH_NOT_FOUND', `Existing task branch is not available locally or on its recorded remote: ${branchName}`);
+          throw gitCoreError('ASTRA_TASK_BRANCH_NOT_FOUND', `Existing task branch is not available locally or on its recorded remote: ${branchName}`);
         }
         await runGit(context.topLevel, ['worktree', 'add', '-b', branchName, worktreePath, remoteRef]);
       }
@@ -1175,10 +1186,10 @@ async function adoptTaskDirectory(context: GitRepositoryContext, worktreePath: s
     context.worktrees.some((entry) => canonicalFilesystemPath(entry.path) === canonicalFilesystemPath(worktreePath)) ||
     (await readdir(worktreePath, { recursive: true, withFileTypes: true })).some((entry) => entry.name === '.git' && !nestedPaths.some((path) => resolve(worktreePath, requireSafeWorkspacePath(path)) === resolve(entry.parentPath)))
   ) {
-    throw gitCoreError('ZEUS_TASK_WORKTREE_PATH_OCCUPIED', '任务目录已包含 Git 身份，不能作为普通目录补入。');
+    throw gitCoreError('ASTRA_TASK_WORKTREE_PATH_OCCUPIED', '任务目录已包含 Git 身份，不能作为普通目录补入。');
   }
   /** 临时工作区只建立 Git 元数据，最终目录中的代码始终留在原处。 */
-  const temporaryPath = await mkdtemp(join(dirname(worktreePath), '.zeus-attach-'));
+  const temporaryPath = await mkdtemp(join(dirname(worktreePath), '.astra-attach-'));
   /** 挂接后失败必须保留现场，不能用通用回滚删除用户目录或分支。 */
   let attached = false;
   /** 只清理本次确实创建的 Git 登记，禁止误删已有同名分支。 */
@@ -1223,7 +1234,7 @@ async function applyLocalChangesToTaskWorktree(sourcePath: string, targetPath: s
 
   const patchRoot = dirname(targetPath);
   if (stagedPatch) {
-    const patchPath = join(patchRoot, `.zeus-staged-${process.pid}-${Date.now()}.patch`);
+    const patchPath = join(patchRoot, `.astra-staged-${process.pid}-${Date.now()}.patch`);
     await writeFile(patchPath, stagedPatch, 'utf8');
     try {
       await runGit(targetPath, ['apply', '--index', '--binary', patchPath]);
@@ -1232,7 +1243,7 @@ async function applyLocalChangesToTaskWorktree(sourcePath: string, targetPath: s
     }
   }
   if (unstagedPatch) {
-    const patchPath = join(patchRoot, `.zeus-unstaged-${process.pid}-${Date.now()}.patch`);
+    const patchPath = join(patchRoot, `.astra-unstaged-${process.pid}-${Date.now()}.patch`);
     await writeFile(patchPath, unstagedPatch, 'utf8');
     try {
       await runGit(targetPath, ['apply', '--binary', patchPath]);
@@ -1244,11 +1255,11 @@ async function applyLocalChangesToTaskWorktree(sourcePath: string, targetPath: s
     const safePath = requireSafeWorkspacePath(relativePath);
     const sourceFile = resolve(sourcePath, safePath);
     const targetFile = resolve(targetPath, safePath);
-    if (!isPathInside(sourcePath, sourceFile) || !isPathInside(targetPath, targetFile)) throw gitCoreError('ZEUS_GIT_PATH_INVALID', `Local change path escapes its repository: ${relativePath}`);
+    if (!isPathInside(sourcePath, sourceFile) || !isPathInside(targetPath, targetFile)) throw gitCoreError('ASTRA_GIT_PATH_INVALID', `Local change path escapes its repository: ${relativePath}`);
     const sourceEntry = await lstat(sourceFile);
     if (!sourceEntry.isFile() || sourceEntry.isSymbolicLink()) continue;
     const targetEntry = await lstat(targetFile).catch(() => null);
-    if (targetEntry) throw gitCoreError('ZEUS_TASK_LOCAL_CHANGE_CONFLICT', `Local untracked file conflicts with the selected source branch: ${relativePath}`);
+    if (targetEntry) throw gitCoreError('ASTRA_TASK_LOCAL_CHANGE_CONFLICT', `Local untracked file conflicts with the selected source branch: ${relativePath}`);
     await mkdir(dirname(targetFile), { recursive: true });
     await copyFile(sourceFile, targetFile);
   }
@@ -1281,7 +1292,7 @@ async function removeOrphanWorktree(worktreePath: string): Promise<void> {
 /** 精确回收本次刚创建的任务 worktree；只在创建失败回滚或用户显式回收时调用。 */
 export async function cleanupPreparedTaskWorktree(input: { repositoryPath: string; worktreePath: string; branchName: string; removeBranch: boolean }): Promise<void> {
   const context = await getGitRepositoryContext(input.repositoryPath);
-  if (!context.isRepository) throw gitCoreError('ZEUS_GIT_REPOSITORY_REQUIRED', 'Task workspace repository is unavailable during cleanup.');
+  if (!context.isRepository) throw gitCoreError('ASTRA_GIT_REPOSITORY_REQUIRED', 'Task workspace repository is unavailable during cleanup.');
   const targetPath = canonicalFilesystemPath(input.worktreePath);
   const registered = context.worktrees.find((entry) => canonicalFilesystemPath(entry.path) === targetPath);
   if (registered) await removeRegisteredWorktree(context.topLevel, registered.path, true);
@@ -1295,7 +1306,7 @@ export async function getTaskWorkspaceReview(cwd: string, ignoredPaths: string[]
   const context: Pick<GitRepositoryContext, 'isRepository' | 'branch' | 'headSha'> =
     repositoryContext ??
     (await Promise.all([requireGitStdout(cwd, ['branch', '--show-current']), readGitStdout(cwd, ['rev-parse', '--verify', 'HEAD'])]).then(([branch, headSha]) => ({ isRepository: true, branch: branch || 'detached', headSha })));
-  if (!context.isRepository) throw gitCoreError('ZEUS_GIT_REPOSITORY_REQUIRED', 'Task workspace is not a Git repository.');
+  if (!context.isRepository) throw gitCoreError('ASTRA_GIT_REPOSITORY_REQUIRED', 'Task workspace is not a Git repository.');
   const ignored = ignoredPaths.map((path) => requireSafeWorkspacePath(path));
   const isIgnored = (path: string): boolean => ignored.some((ignoredPath) => path === ignoredPath || path.startsWith(`${ignoredPath}/`));
   const diffPathspec = ['.', ...ignored.flatMap((path) => [`:(exclude)${path}`, `:(exclude)${path}/**`])];
@@ -1446,10 +1457,10 @@ async function resolveTaskBranchComparisonRefs(repositoryPath: string, sourceBra
   const context = repositoryContext ?? {
     isRepository: true,
     topLevel: await requireGitStdout(repositoryPath, ['rev-parse', '--show-toplevel']).catch(() => {
-      throw gitCoreError('ZEUS_GIT_REPOSITORY_REQUIRED', 'The selected project is not a Git repository.');
+      throw gitCoreError('ASTRA_GIT_REPOSITORY_REQUIRED', 'The selected project is not a Git repository.');
     }),
   };
-  if (!context.isRepository) throw gitCoreError('ZEUS_GIT_REPOSITORY_REQUIRED', 'The selected project is not a Git repository.');
+  if (!context.isRepository) throw gitCoreError('ASTRA_GIT_REPOSITORY_REQUIRED', 'The selected project is not a Git repository.');
   const [safeSourceBranch, safeTaskBranch] = await Promise.all([assertGitBranchFormat(context.topLevel, sourceBranch, 'source branch'), assertNamedBranchExists(context.topLevel, taskBranch, 'task branch')]);
   /** 显式空字符串表示任务从 unborn 来源开始；undefined 才表示读取当前来源分支。 */
   const sourceUnborn = frozenSourceHeadSha !== undefined && frozenSourceHeadSha.trim() === '';
@@ -1584,7 +1595,7 @@ export async function getTaskBranchFileDiff(repositoryPath: string, sourceBranch
 /** 读取本地命名分支提交，供服务端建立合入并发基线。 */
 export async function getGitBranchHead(repositoryPath: string, branchName: string, repositoryContext?: GitRepositoryContext): Promise<string> {
   const context = repositoryContext ?? (await getGitRepositoryContext(repositoryPath));
-  if (!context.isRepository) throw gitCoreError('ZEUS_GIT_REPOSITORY_REQUIRED', 'The selected project is not a Git repository.');
+  if (!context.isRepository) throw gitCoreError('ASTRA_GIT_REPOSITORY_REQUIRED', 'The selected project is not a Git repository.');
   const safeBranch = await assertNamedBranchExists(context.topLevel, branchName);
   return resolveCommit(context.topLevel, localBranchRef(safeBranch));
 }
@@ -1595,9 +1606,9 @@ export async function getGitBranchHead(repositoryPath: string, branchName: strin
  */
 export async function refreshConflictTaskWorkspace(input: { cwd: string; sourceBranch: string; taskBranch: string }): Promise<{ headSha: string; conflictFiles: string[]; updatedBranch: string | null }> {
   const review = await getTaskWorkspaceReview(input.cwd);
-  if (review.branch === 'detached') throw gitCoreError('ZEUS_TASK_WORKSPACE_DETACHED', 'Conflict workspace must stay on a named branch.');
+  if (review.branch === 'detached') throw gitCoreError('ASTRA_TASK_WORKSPACE_DETACHED', 'Conflict workspace must stay on a named branch.');
   if (review.conflictFiles.length > 0) return { headSha: review.headSha, conflictFiles: review.conflictFiles, updatedBranch: null };
-  if (!review.clean) throw gitCoreError('ZEUS_TASK_WORKSPACE_DIRTY', 'Commit or discard every conflict workspace change before refreshing its branches.');
+  if (!review.clean) throw gitCoreError('ASTRA_TASK_WORKSPACE_DIRTY', 'Commit or discard every conflict workspace change before refreshing its branches.');
 
   for (const branch of [input.sourceBranch, input.taskBranch]) {
     const safeBranch = await assertNamedBranchExists(input.cwd, branch);
@@ -1627,8 +1638,8 @@ export async function fetchGitRemote(
 }> {
   const remote = requireSafeGitRef(remoteName, 'remote');
   const context = await getGitRepositoryContext(cwd);
-  if (!context.isRepository) throw gitCoreError('ZEUS_GIT_REPOSITORY_REQUIRED', 'The selected project is not a Git repository.');
-  if (!context.remotes.includes(remote)) throw gitCoreError('ZEUS_TASK_GIT_REMOTE_UNAVAILABLE', `Git remote is not configured: ${remote}`);
+  if (!context.isRepository) throw gitCoreError('ASTRA_GIT_REPOSITORY_REQUIRED', 'The selected project is not a Git repository.');
+  if (!context.remotes.includes(remote)) throw gitCoreError('ASTRA_TASK_GIT_REMOTE_UNAVAILABLE', `Git remote is not configured: ${remote}`);
   try {
     await execFileAsync('git', ['fetch', '--prune', '--no-tags', remote, `+refs/heads/*:refs/remotes/${remote}/*`], {
       cwd: context.topLevel,
@@ -1636,7 +1647,7 @@ export async function fetchGitRemote(
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : `Failed to refresh ${remote}.`;
-    throw gitCoreError('ZEUS_GIT_REMOTE_REFRESH_FAILED', message);
+    throw gitCoreError('ASTRA_GIT_REMOTE_REFRESH_FAILED', message);
   }
   const refreshed = await getGitRepositoryContext(context.topLevel);
   return {
@@ -1659,8 +1670,8 @@ export async function getRemoteTrackingBranchHead(cwd: string, remoteName: strin
 export async function commitTaskWorkspace(input: CommitTaskWorkspaceInput): Promise<CommitTaskWorkspaceResult> {
   /** 提交前重新读取文件状态，不把页面打开时的路径当作当前事实。 */
   const review = await getTaskWorkspaceReview(input.cwd, input.ignoredPaths);
-  if (review.branch === 'detached') throw gitCoreError('ZEUS_TASK_WORKSPACE_DETACHED', 'Task workspace is detached and cannot be committed.');
-  if (review.conflictFiles.length > 0) throw gitCoreError('ZEUS_TASK_WORKSPACE_CONFLICTED', `提交尚未开始，请先处理并确认以下冲突文件：${review.conflictFiles.join('、')}`);
+  if (review.branch === 'detached') throw gitCoreError('ASTRA_TASK_WORKSPACE_DETACHED', 'Task workspace is detached and cannot be committed.');
+  if (review.conflictFiles.length > 0) throw gitCoreError('ASTRA_TASK_WORKSPACE_CONFLICTED', `提交尚未开始，请先处理并确认以下冲突文件：${review.conflictFiles.join('、')}`);
   /** 共享目录和子仓库仍由各自的工作区负责提交。 */
   const ignored = (input.ignoredPaths ?? []).map((path) => requireSafeWorkspacePath(path));
   /** 用户勾选的是当前文件名，保留特殊字符并去重。 */
@@ -1680,9 +1691,9 @@ export async function commitTaskWorkspace(input: CommitTaskWorkspaceInput): Prom
     ),
   ];
   if (paths.some((path) => ignored.some((ignoredPath) => path === ignoredPath || path.startsWith(`${ignoredPath}/`)))) {
-    throw gitCoreError('ZEUS_TASK_GIT_PATH_INVALID', 'Shared paths and nested repositories cannot be committed from their parent workspace.');
+    throw gitCoreError('ASTRA_TASK_GIT_PATH_INVALID', 'Shared paths and nested repositories cannot be committed from their parent workspace.');
   }
-  if (stalePaths.length > 0) throw gitCoreError('ZEUS_TASK_COMMIT_SELECTION_CHANGED', `所选文件状态已变化，本次未提交。请刷新代码交付页后重新选择：${stalePaths.join(', ')}`);
+  if (stalePaths.length > 0) throw gitCoreError('ASTRA_TASK_COMMIT_SELECTION_CHANGED', `所选文件状态已变化，本次未提交。请刷新代码交付页后重新选择：${stalePaths.join(', ')}`);
   // 重命名旧位置若又出现文件，按路径提交会夹带其内容，必须先让用户明确选择。
   for (const path of paths.filter((path) => !selectedPaths.includes(path))) {
     /** 仅不存在的旧路径可以随重命名自动纳入删除；读取失败不能当作不存在。 */
@@ -1690,7 +1701,7 @@ export async function commitTaskWorkspace(input: CommitTaskWorkspaceInput): Prom
       if (error.code === 'ENOENT') return null;
       throw error;
     });
-    if (entry) throw gitCoreError('ZEUS_TASK_COMMIT_SELECTION_CHANGED', `重命名来源位置又出现文件，本次未提交。请刷新并确认是否同时选择：${path}`);
+    if (entry) throw gitCoreError('ASTRA_TASK_COMMIT_SELECTION_CHANGED', `重命名来源位置又出现文件，本次未提交。请刷新并确认是否同时选择：${path}`);
   }
   /** 合并提交仍要求完整选择，且先校验再改写文件。 */
   const mergeHeadSha = await readGitStdout(input.cwd, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']);
@@ -1702,7 +1713,7 @@ export async function commitTaskWorkspace(input: CommitTaskWorkspaceInput): Prom
     /** 缺少任一修改时，不开始格式化或暂存。 */
     const omitted = mergePaths.filter((path) => !selected.has(path));
     if (omitted.length > 0) {
-      throw gitCoreError('ZEUS_TASK_MERGE_COMMIT_INCOMPLETE', `Merge commits must include every changed path: ${omitted.join(', ')}`);
+      throw gitCoreError('ASTRA_TASK_MERGE_COMMIT_INCOMPLETE', `Merge commits must include every changed path: ${omitted.join(', ')}`);
     }
   }
   /** 只整理用户选择的现存文件，不格式化重命名来源处可能重新创建的文件。 */
@@ -1735,8 +1746,8 @@ export async function commitTaskWorkspace(input: CommitTaskWorkspaceInput): Prom
  */
 export async function pushTaskWorkspace(input: PushTaskWorkspaceInput): Promise<PushTaskWorkspaceResult> {
   const review = await getTaskWorkspaceReview(input.cwd, input.ignoredPaths);
-  if (review.branch === 'detached') throw gitCoreError('ZEUS_TASK_WORKSPACE_DETACHED', 'Task workspace is detached and cannot be pushed.');
-  if (review.conflictFiles.length > 0) throw gitCoreError('ZEUS_TASK_WORKSPACE_CONFLICTED', 'Resolve all conflicts before pushing.');
+  if (review.branch === 'detached') throw gitCoreError('ASTRA_TASK_WORKSPACE_DETACHED', 'Task workspace is detached and cannot be pushed.');
+  if (review.conflictFiles.length > 0) throw gitCoreError('ASTRA_TASK_WORKSPACE_CONFLICTED', 'Resolve all conflicts before pushing.');
 
   const headSha = review.headSha;
   const remoteName = requireSafeGitRef(input.remoteName || 'origin', 'remote');
@@ -1748,7 +1759,7 @@ export async function pushTaskWorkspace(input: PushTaskWorkspaceInput): Promise<
 /** 推送明确的本地命名分支；任务分支与合入后的来源分支共用同一套非强制保护。 */
 export async function pushLocalBranch(input: PushLocalBranchInput): Promise<PushTaskWorkspaceResult> {
   const context = await getGitRepositoryContext(input.repositoryPath);
-  if (!context.isRepository) throw gitCoreError('ZEUS_GIT_REPOSITORY_REQUIRED', 'The selected project is not a Git repository.');
+  if (!context.isRepository) throw gitCoreError('ASTRA_GIT_REPOSITORY_REQUIRED', 'The selected project is not a Git repository.');
   const branch = await assertNamedBranchExists(context.topLevel, input.branchName, 'local branch');
   const headSha = await resolveCommit(context.topLevel, localBranchRef(branch));
   const remoteName = requireSafeGitRef(input.remoteName, 'remote');
@@ -1764,7 +1775,7 @@ async function pushBranchHead(cwd: string, remoteName: string, remoteBranch: str
   if (remoteHeadBeforePush && remoteHeadBeforePush !== headSha) {
     const { remoteOnly } = await compareCommits(cwd, remoteHeadBeforePush, headSha);
     if (remoteOnly > 0) {
-      throw gitCoreError('ZEUS_TASK_REMOTE_DIVERGED', `Remote branch ${remoteName}/${remoteBranch} contains commits that are not in local HEAD.`);
+      throw gitCoreError('ASTRA_TASK_REMOTE_DIVERGED', `Remote branch ${remoteName}/${remoteBranch} contains commits that are not in local HEAD.`);
     }
   }
   try {
@@ -1774,13 +1785,13 @@ async function pushBranchHead(cwd: string, remoteName: string, remoteBranch: str
     const latestRemoteHead = await readCommitIfPresent(cwd, trackingRef);
     if (latestRemoteHead && latestRemoteHead !== headSha) {
       const { remoteOnly } = await compareCommits(cwd, latestRemoteHead, headSha);
-      if (remoteOnly > 0) throw gitCoreError('ZEUS_TASK_REMOTE_DIVERGED', `Remote branch ${remoteName}/${remoteBranch} advanced before the push completed.`);
+      if (remoteOnly > 0) throw gitCoreError('ASTRA_TASK_REMOTE_DIVERGED', `Remote branch ${remoteName}/${remoteBranch} advanced before the push completed.`);
     }
     throw error;
   }
   const remoteHeadSha = await readRemoteHead(cwd, remoteName, remoteBranch);
   if (remoteHeadSha !== headSha) {
-    throw gitCoreError('ZEUS_TASK_REMOTE_VERIFICATION_FAILED', `Remote ${remoteName}/${remoteBranch} does not match local HEAD after push.`);
+    throw gitCoreError('ASTRA_TASK_REMOTE_VERIFICATION_FAILED', `Remote ${remoteName}/${remoteBranch} does not match local HEAD after push.`);
   }
   return remoteHeadSha;
 }
@@ -1795,16 +1806,16 @@ export async function reclaimTaskWorktree(input: {
   ignoredPaths?: string[];
 }): Promise<{ headSha: string; remoteHeadSha: string | null; unchanged: boolean }> {
   const review = await getTaskWorkspaceReview(input.worktreePath, input.ignoredPaths);
-  if (!review.clean) throw gitCoreError('ZEUS_TASK_WORKSPACE_DIRTY', 'Task worktree still contains uncommitted changes.');
+  if (!review.clean) throw gitCoreError('ASTRA_TASK_WORKSPACE_DIRTY', 'Task worktree still contains uncommitted changes.');
   const unchanged = review.headSha === input.sourceHeadSha;
   const context = await getGitRepositoryContext(input.repositoryPath);
   const registered = context.worktrees.find((entry) => canonicalFilesystemPath(entry.path) === canonicalFilesystemPath(input.worktreePath));
-  if (!registered) throw gitCoreError('ZEUS_TASK_WORKTREE_NOT_REGISTERED', 'Task worktree is not registered in the project repository.');
+  if (!registered) throw gitCoreError('ASTRA_TASK_WORKTREE_NOT_REGISTERED', 'Task worktree is not registered in the project repository.');
   /** 未产生任何文件的 orphan 任务没有分支引用，登记身份和空 HEAD 足以证明它仍未改变。 */
   const registeredHeadSha = registered.branch ? await readCommitIfPresent(context.topLevel, localBranchRef(registered.branch)) : null;
   const registeredUnborn = registered.branch === review.branch && !review.headSha && !input.sourceHeadSha;
   if (!registered.branch || (!registeredUnborn && registeredHeadSha !== review.headSha)) {
-    throw gitCoreError('ZEUS_TASK_LOCAL_BRANCH_UNAVAILABLE', '本地任务分支未完整保留当前提交，不能回收工作目录。');
+    throw gitCoreError('ASTRA_TASK_LOCAL_BRANCH_UNAVAILABLE', '本地任务分支未完整保留当前提交，不能回收工作目录。');
   }
   await removeRegisteredWorktree(context.topLevel, input.worktreePath, Boolean(input.ignoredPaths?.length));
   await rm(input.worktreePath, { recursive: true, force: true });
@@ -1816,10 +1827,10 @@ export async function reclaimDeliveredTaskWorktree(input: { repositoryPath: stri
   headSha: string;
 }> {
   const review = await getTaskWorkspaceReview(input.worktreePath, input.ignoredPaths);
-  if (!review.clean) throw gitCoreError('ZEUS_TASK_WORKSPACE_DIRTY', 'Task worktree still contains uncommitted changes.');
+  if (!review.clean) throw gitCoreError('ASTRA_TASK_WORKSPACE_DIRTY', 'Task worktree still contains uncommitted changes.');
   const context = await getGitRepositoryContext(input.repositoryPath);
   const registered = context.worktrees.find((entry) => canonicalFilesystemPath(entry.path) === canonicalFilesystemPath(input.worktreePath));
-  if (!registered) throw gitCoreError('ZEUS_TASK_WORKTREE_NOT_REGISTERED', 'Task worktree is not registered in the project repository.');
+  if (!registered) throw gitCoreError('ASTRA_TASK_WORKTREE_NOT_REGISTERED', 'Task worktree is not registered in the project repository.');
   await removeRegisteredWorktree(context.topLevel, input.worktreePath, Boolean(input.ignoredPaths?.length));
   await rm(input.worktreePath, { recursive: true, force: true });
   return { headSha: review.headSha };
@@ -1831,7 +1842,7 @@ export async function reclaimDeliveredTaskWorktree(input: { repositoryPath: stri
  */
 export async function removeTaskWorktreeForTerminalStatus(input: { repositoryPath: string; worktreePath: string; force: boolean }): Promise<{ removed: boolean }> {
   const context = await getGitRepositoryContext(input.repositoryPath);
-  if (!context.isRepository) throw gitCoreError('ZEUS_GIT_REPOSITORY_REQUIRED', 'The selected project is not a Git repository.');
+  if (!context.isRepository) throw gitCoreError('ASTRA_GIT_REPOSITORY_REQUIRED', 'The selected project is not a Git repository.');
   const registered = context.worktrees.find((entry) => canonicalFilesystemPath(entry.path) === canonicalFilesystemPath(input.worktreePath));
   if (!registered) {
     const pathExists = await lstat(input.worktreePath).then(
@@ -1841,7 +1852,7 @@ export async function removeTaskWorktreeForTerminalStatus(input: { repositoryPat
         throw error;
       },
     );
-    if (pathExists) throw gitCoreError('ZEUS_TASK_WORKTREE_NOT_REGISTERED', 'Task worktree path exists but is not registered in the project repository.');
+    if (pathExists) throw gitCoreError('ASTRA_TASK_WORKTREE_NOT_REGISTERED', 'Task worktree path exists but is not registered in the project repository.');
     return { removed: false };
   }
   await removeRegisteredWorktree(context.topLevel, registered.path, input.force);
@@ -1859,9 +1870,9 @@ export async function discardTaskWorktree(input: {
   branchName: string;
   confirmationText: string;
 }): Promise<{ branchName: string; removedWorktree: boolean; removedLocalBranch: boolean }> {
-  if (input.confirmationText !== input.branchName) throw gitCoreError('ZEUS_TASK_DISCARD_CONFIRMATION_INVALID', 'Type the exact task branch name to discard it.');
+  if (input.confirmationText !== input.branchName) throw gitCoreError('ASTRA_TASK_DISCARD_CONFIRMATION_INVALID', 'Type the exact task branch name to discard it.');
   const context = await getGitRepositoryContext(input.repositoryPath);
-  if (!context.isRepository) throw gitCoreError('ZEUS_GIT_REPOSITORY_REQUIRED', 'The selected project is not a Git repository.');
+  if (!context.isRepository) throw gitCoreError('ASTRA_GIT_REPOSITORY_REQUIRED', 'The selected project is not a Git repository.');
   let removedWorktree = false;
   const registered = context.worktrees.find((entry) => entry.branch === input.branchName || (input.worktreePath && canonicalFilesystemPath(entry.path) === canonicalFilesystemPath(input.worktreePath)));
   if (registered) {
@@ -1882,27 +1893,27 @@ export async function discardTaskWorktree(input: {
 export async function prepareWorkflowCandidate(input: PrepareWorkflowCandidateInput): Promise<PreparedWorkflowCandidate> {
   /** 真实仓库上下文用于约束候选分支和 worktree 身份。 */
   const context = await getGitRepositoryContext(input.repositoryPath);
-  if (!context.isRepository) throw gitCoreError('ZEUS_GIT_REPOSITORY_REQUIRED', 'The selected project is not a Git repository.');
-  /** 候选分支沿用 Zeus 任务分支命名边界，避免接管普通业务分支。 */
+  if (!context.isRepository) throw gitCoreError('ASTRA_GIT_REPOSITORY_REQUIRED', 'The selected project is not a Git repository.');
+  /** 候选分支沿用 Astra 任务分支命名边界，避免接管普通业务分支。 */
   const branchName = await assertValidGitBranchName(context.topLevel, input.branchName);
   /** 候选身份必须生成非空目录段，防止多个无效身份落到同一路径。 */
   const candidateSegment = safePathSegment(input.candidateId);
-  if (!candidateSegment) throw gitCoreError('ZEUS_WORKFLOW_CANDIDATE_ID_INVALID', 'Workflow candidate ID must contain a safe path segment.');
+  if (!candidateSegment) throw gitCoreError('ASTRA_WORKFLOW_CANDIDATE_ID_INVALID', 'Workflow candidate ID must contain a safe path segment.');
   /** 基础提交只接受并解析调用方冻结的完整对象 ID。 */
   const baseSha = await resolveCommit(context.topLevel, requireGitObjectId(input.baseSha, 'workflow candidate base'));
   /** 上游提交逐项解析为仓库中的真实提交，同时保留调用方给定顺序。 */
   const upstreamCommitShas = await Promise.all(input.upstreamCommitShas.map((sha, index) => resolveCommit(context.topLevel, requireGitObjectId(sha, `workflow candidate upstream ${index + 1}`))));
   /** 候选目录完全由仓库、项目和候选身份决定，重启后不会漂移。 */
-  const worktreePath = join(dirname(context.topLevel), '.zeus-worktrees', safePathSegment(input.projectSlug || basename(context.topLevel)), '.workflow-candidates', candidateSegment);
+  const worktreePath = join(dirname(context.topLevel), '.astra-worktrees', safePathSegment(input.projectSlug || basename(context.topLevel)), '.workflow-candidates', candidateSegment);
   /** 同一路径只能属于当前候选分支。 */
   const registeredByPath = context.worktrees.find((entry) => canonicalFilesystemPath(entry.path) === canonicalFilesystemPath(worktreePath));
   /** 同一候选分支只能绑定当前稳定路径。 */
   const registeredByBranch = context.worktrees.find((entry) => entry.branch === branchName);
   if (registeredByPath && (registeredByPath.detached || registeredByPath.branch !== branchName)) {
-    throw gitCoreError('ZEUS_WORKFLOW_CANDIDATE_WORKTREE_MISMATCH', 'Workflow candidate path is registered to another branch or a detached worktree.');
+    throw gitCoreError('ASTRA_WORKFLOW_CANDIDATE_WORKTREE_MISMATCH', 'Workflow candidate path is registered to another branch or a detached worktree.');
   }
   if (registeredByBranch && canonicalFilesystemPath(registeredByBranch.path) !== canonicalFilesystemPath(worktreePath)) {
-    throw gitCoreError('ZEUS_WORKFLOW_CANDIDATE_WORKTREE_MISMATCH', 'Workflow candidate branch is registered at another worktree path.');
+    throw gitCoreError('ASTRA_WORKFLOW_CANDIDATE_WORKTREE_MISMATCH', 'Workflow candidate branch is registered at another worktree path.');
   }
   /** 已存在的候选分支或登记工作区均视为恢复，不重新创建提交。 */
   const reused = Boolean(registeredByPath || registeredByBranch || context.localBranches.includes(branchName));
@@ -1914,7 +1925,7 @@ export async function prepareWorkflowCandidate(input: PrepareWorkflowCandidateIn
       throw error;
     });
     if (existingPath && (!existingPath.isDirectory() || existingPath.isSymbolicLink() || (await readdir(worktreePath)).length > 0)) {
-      throw gitCoreError('ZEUS_WORKFLOW_CANDIDATE_PATH_OCCUPIED', `候选工作目录已有未登记内容，已保留原文件：${worktreePath}`);
+      throw gitCoreError('ASTRA_WORKFLOW_CANDIDATE_PATH_OCCUPIED', `候选工作目录已有未登记内容，已保留原文件：${worktreePath}`);
     }
     /** Git worktree add 要求目标目录不存在；这里只移除已确认的空普通目录。 */
     if (existingPath) await rm(worktreePath, { recursive: true });
@@ -1925,7 +1936,7 @@ export async function prepareWorkflowCandidate(input: PrepareWorkflowCandidateIn
 
   /** worktree 必须仍附着于持久化候选分支，不能在恢复期间变成游离 HEAD。 */
   const activeBranch = await requireGitStdout(worktreePath, ['branch', '--show-current']);
-  if (activeBranch !== branchName) throw gitCoreError('ZEUS_WORKFLOW_CANDIDATE_BRANCH_MISMATCH', 'Workflow candidate worktree is not attached to its recorded branch.');
+  if (activeBranch !== branchName) throw gitCoreError('ASTRA_WORKFLOW_CANDIDATE_BRANCH_MISMATCH', 'Workflow candidate worktree is not attached to its recorded branch.');
 
   /** 未完成 merge 的另一端必须正好是有序输入中的下一项。 */
   const mergeHeadSha = await readGitStdout(worktreePath, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']);
@@ -1933,7 +1944,7 @@ export async function prepareWorkflowCandidate(input: PrepareWorkflowCandidateIn
     /** 既有第一父链决定本次应恢复哪一个上游提交。 */
     const nextIndex = await readWorkflowCandidateProgress(worktreePath, baseSha, upstreamCommitShas);
     if (nextIndex >= upstreamCommitShas.length || mergeHeadSha !== upstreamCommitShas[nextIndex]) {
-      throw gitCoreError('ZEUS_WORKFLOW_CANDIDATE_INPUT_MISMATCH', 'Workflow candidate merge state does not match its frozen upstream commits.');
+      throw gitCoreError('ASTRA_WORKFLOW_CANDIDATE_INPUT_MISMATCH', 'Workflow candidate merge state does not match its frozen upstream commits.');
     }
     /** 未解决冲突保持 Git 原始现场，等待显式处理。 */
     const conflictFiles = await readTaskIntegrationConflictPaths(worktreePath);
@@ -1943,11 +1954,11 @@ export async function prepareWorkflowCandidate(input: PrepareWorkflowCandidateIn
     /** 冲突已全部暂存后完成原 merge；额外未暂存或未跟踪文件不得混入候选。 */
     const review = await getTaskWorkspaceReview(worktreePath);
     if (review.unstagedFiles.length > 0 || review.untrackedFiles.length > 0) {
-      throw gitCoreError('ZEUS_WORKFLOW_CANDIDATE_DIRTY', 'Workflow candidate contains changes outside the recorded merge resolution.');
+      throw gitCoreError('ASTRA_WORKFLOW_CANDIDATE_DIRTY', 'Workflow candidate contains changes outside the recorded merge resolution.');
     }
     await runGit(worktreePath, ['commit', '--no-edit']);
   } else if (!(await getGitWorktreeClean(worktreePath))) {
-    throw gitCoreError('ZEUS_WORKFLOW_CANDIDATE_DIRTY', 'Workflow candidate contains uncommitted changes outside a recorded merge.');
+    throw gitCoreError('ASTRA_WORKFLOW_CANDIDATE_DIRTY', 'Workflow candidate contains uncommitted changes outside a recorded merge.');
   }
 
   /** 每轮重新读取已完成前缀，既能跳过祖先提交，也能从进程中断点继续。 */
@@ -1978,7 +1989,7 @@ async function readWorkflowCandidateProgress(cwd: string, baseSha: string, upstr
   /** 当前候选分支头用于界定已经形成的第一父链。 */
   const headSha = await resolveCommit(cwd, 'HEAD');
   if (!(await gitCommitIsAncestor(cwd, baseSha, headSha))) {
-    throw gitCoreError('ZEUS_WORKFLOW_CANDIDATE_BASE_MISMATCH', 'Workflow candidate is not based on its frozen base commit.');
+    throw gitCoreError('ASTRA_WORKFLOW_CANDIDATE_BASE_MISMATCH', 'Workflow candidate is not based on its frozen base commit.');
   }
   /** 正序第一父提交应当逐个对应本能力创建的双亲 merge。 */
   const firstParentCommits = splitLines(await readGitStdout(cwd, ['rev-list', '--first-parent', '--reverse', `${baseSha}..${headSha}`]));
@@ -1996,13 +2007,13 @@ async function readWorkflowCandidateProgress(cwd: string, baseSha: string, upstr
     /** 候选 merge 必须只有“前一候选 + 当前精确上游”两个父提交。 */
     const parents = (await requireGitStdout(cwd, ['show', '-s', '--format=%P', mergeCommitSha])).split(/\s+/u).filter(Boolean);
     if (parents.length !== 2 || parents[0] !== cursorSha || parents[1] !== upstreamCommitSha) {
-      throw gitCoreError('ZEUS_WORKFLOW_CANDIDATE_INPUT_MISMATCH', 'Workflow candidate history does not match its frozen upstream commit order.');
+      throw gitCoreError('ASTRA_WORKFLOW_CANDIDATE_INPUT_MISMATCH', 'Workflow candidate history does not match its frozen upstream commit order.');
     }
     cursorSha = mergeCommitSha;
     historyIndex += 1;
   }
   if (historyIndex !== firstParentCommits.length || cursorSha !== headSha) {
-    throw gitCoreError('ZEUS_WORKFLOW_CANDIDATE_INPUT_MISMATCH', 'Workflow candidate contains commits outside its frozen upstream inputs.');
+    throw gitCoreError('ASTRA_WORKFLOW_CANDIDATE_INPUT_MISMATCH', 'Workflow candidate contains commits outside its frozen upstream inputs.');
   }
   return upstreamCommitShas.length;
 }
@@ -2041,16 +2052,16 @@ export async function startTaskBranchIntegration(input: {
   commitMessage?: string;
 }): Promise<TaskBranchIntegrationStartResult> {
   const context = await getGitRepositoryContext(input.repositoryPath);
-  if (!context.isRepository) throw gitCoreError('ZEUS_GIT_REPOSITORY_REQUIRED', 'The selected project is not a Git repository.');
+  if (!context.isRepository) throw gitCoreError('ASTRA_GIT_REPOSITORY_REQUIRED', 'The selected project is not a Git repository.');
   const [targetBranch, taskBranch] = await Promise.all([assertGitBranchFormat(context.topLevel, input.targetBranch, 'target branch'), assertNamedBranchExists(context.topLevel, input.taskBranch, 'task branch')]);
   /** 当前检出的 unborn 分支是合法首次交付目标，不能用 show-ref 存在性把它排除。 */
   const targetRef = input.targetRef?.trim() || localBranchRef(targetBranch);
   const resolvedTargetHeadSha = await readCommitIfPresent(context.topLevel, targetRef);
   const targetUnborn = !resolvedTargetHeadSha && !input.targetRef?.trim() && !context.detached && !context.headSha && context.branch === targetBranch;
-  if (!resolvedTargetHeadSha && !targetUnborn) throw gitCoreError('ZEUS_GIT_BRANCH_NOT_FOUND', `Local branch does not exist: ${targetBranch}`);
+  if (!resolvedTargetHeadSha && !targetUnborn) throw gitCoreError('ASTRA_GIT_BRANCH_NOT_FOUND', `Local branch does not exist: ${targetBranch}`);
   const targetHeadSha = resolvedTargetHeadSha ?? '';
   const taskHeadSha = await resolveCommit(context.topLevel, localBranchRef(taskBranch));
-  const integrationPath = join(dirname(context.topLevel), '.zeus-worktrees', safePathSegment(input.projectSlug || basename(context.topLevel)), '.integration', safePathSegment(input.integrationId));
+  const integrationPath = join(dirname(context.topLevel), '.astra-worktrees', safePathSegment(input.projectSlug || basename(context.topLevel)), '.integration', safePathSegment(input.integrationId));
   const registered = context.worktrees.find((entry) => canonicalFilesystemPath(entry.path) === canonicalFilesystemPath(integrationPath));
   if (!registered) {
     await mkdir(dirname(integrationPath), { recursive: true });
@@ -2127,17 +2138,24 @@ export async function startTaskIntegrationAttempt(input: {
   localChangesFromPath?: string;
 }): Promise<TaskBranchIntegrationStartResult> {
   const context = await getGitRepositoryContext(input.repositoryPath);
-  if (!context.isRepository) throw gitCoreError('ZEUS_GIT_REPOSITORY_REQUIRED', 'The selected project is not a Git repository.');
+  if (!context.isRepository) throw gitCoreError('ASTRA_GIT_REPOSITORY_REQUIRED', 'The selected project is not a Git repository.');
   const targetBranch = await assertGitBranchFormat(context.topLevel, input.targetBranch, 'target branch');
   const taskBranch = await assertGitBranchFormat(context.topLevel, input.taskBranch, 'task branch');
   const conflictBranch = await assertGitBranchFormat(context.topLevel, input.conflictBranch, 'conflict branch');
   const targetHeadSha = await resolveCommit(context.topLevel, requireGitObjectId(input.targetHeadSha, 'target head'));
   const taskHeadSha = await resolveCommit(context.topLevel, requireGitObjectId(input.taskHeadSha, 'task head'));
-  const integrationPath = join(dirname(context.topLevel), '.zeus-worktrees', safePathSegment(input.projectSlug || basename(context.topLevel)), '.integration-attempts', safePathSegment(input.integrationId), safePathSegment(input.attemptId));
+  const integrationPath = join(
+    dirname(context.topLevel),
+    '.astra-worktrees',
+    safePathSegment(input.projectSlug || basename(context.topLevel)),
+    '.integration-attempts',
+    safePathSegment(input.integrationId),
+    safePathSegment(input.attemptId),
+  );
   const registered = context.worktrees.find((entry) => canonicalFilesystemPath(entry.path) === canonicalFilesystemPath(integrationPath));
   if (registered) {
     if (registered.branch !== conflictBranch || registered.detached) {
-      throw gitCoreError('ZEUS_TASK_CONFLICT_BRANCH_MISMATCH', 'The conflict worktree is not attached to its recorded conflict branch.');
+      throw gitCoreError('ASTRA_TASK_CONFLICT_BRANCH_MISMATCH', 'The conflict worktree is not attached to its recorded conflict branch.');
     }
     const [conflictFiles, localChanges] = await Promise.all([readTaskIntegrationConflictPaths(integrationPath), readTaskIntegrationLocalChangesState(integrationPath)]);
     return {
@@ -2211,7 +2229,7 @@ export async function readTaskIntegrationConflictPaths(cwd: string): Promise<str
 export async function readTaskIntegrationConflict(integrationPath: string, path: string): Promise<TaskIntegrationConflictFile> {
   const safePath = requireSafeWorkspacePath(path);
   const conflicts = await readTaskIntegrationConflictPaths(integrationPath);
-  if (!conflicts.includes(safePath)) throw gitCoreError('ZEUS_TASK_CONFLICT_NOT_FOUND', `Conflict file is no longer unresolved: ${safePath}`);
+  if (!conflicts.includes(safePath)) throw gitCoreError('ASTRA_TASK_CONFLICT_NOT_FOUND', `Conflict file is no longer unresolved: ${safePath}`);
   const [base, second, third, result, localChanges] = await Promise.all([
     readGitStageText(integrationPath, 1, safePath),
     readGitStageText(integrationPath, 2, safePath),
@@ -2230,9 +2248,9 @@ export async function readTaskIntegrationConflict(integrationPath: string, path:
 /** 保存用户确认后的中间结果并暂存；未解决的其他文件保持冲突态。 */
 export async function writeTaskIntegrationResolution(integrationPath: string, path: string, content: string): Promise<{ path: string; remainingConflictFiles: string[] }> {
   const safePath = requireSafeWorkspacePath(path);
-  if (content.includes('\0')) throw gitCoreError('ZEUS_TASK_CONFLICT_BINARY_UNSUPPORTED', 'Binary conflict resolution is not supported in the text editor.');
+  if (content.includes('\0')) throw gitCoreError('ASTRA_TASK_CONFLICT_BINARY_UNSUPPORTED', 'Binary conflict resolution is not supported in the text editor.');
   const absolutePath = resolve(integrationPath, safePath);
-  if (!isPathInside(integrationPath, absolutePath)) throw gitCoreError('ZEUS_GIT_PATH_INVALID', `Conflict path escapes the integration worktree: ${safePath}`);
+  if (!isPathInside(integrationPath, absolutePath)) throw gitCoreError('ASTRA_GIT_PATH_INVALID', `Conflict path escapes the integration worktree: ${safePath}`);
   await writeFile(absolutePath, content, 'utf8');
   await stageRepositoryPaths(integrationPath, [safePath]);
   const remainingConflictFiles = await readTaskIntegrationConflictPaths(integrationPath);
@@ -2242,9 +2260,9 @@ export async function writeTaskIntegrationResolution(integrationPath: string, pa
 /** AI 接管前只把当前三栏草稿写入隔离工作区，保留未解决 marker，不暂存也不生成提交。 */
 export async function writeTaskIntegrationDraft(integrationPath: string, path: string, content: string): Promise<{ path: string }> {
   const safePath = requireSafeWorkspacePath(path);
-  if (content.includes('\0')) throw gitCoreError('ZEUS_TASK_CONFLICT_BINARY_UNSUPPORTED', 'Binary conflict resolution is not supported in the text editor.');
+  if (content.includes('\0')) throw gitCoreError('ASTRA_TASK_CONFLICT_BINARY_UNSUPPORTED', 'Binary conflict resolution is not supported in the text editor.');
   const absolutePath = resolve(integrationPath, safePath);
-  if (!isPathInside(integrationPath, absolutePath)) throw gitCoreError('ZEUS_GIT_PATH_INVALID', `Conflict path escapes the integration worktree: ${safePath}`);
+  if (!isPathInside(integrationPath, absolutePath)) throw gitCoreError('ASTRA_GIT_PATH_INVALID', `Conflict path escapes the integration worktree: ${safePath}`);
   await writeFile(absolutePath, content, 'utf8');
   return { path: safePath };
 }
@@ -2258,7 +2276,7 @@ export async function completeTaskIntegrationCommit(
   } & ({ mode: 'merge' } | ({ mode: 'squash' } & TaskIntegrationCommitContext)),
 ): Promise<{ resultHeadSha: string }> {
   const conflicts = await readTaskIntegrationConflictPaths(input.integrationPath);
-  if (conflicts.length > 0) throw gitCoreError('ZEUS_TASK_WORKSPACE_CONFLICTED', 'Resolve every conflict before completing the integration commit.');
+  if (conflicts.length > 0) throw gitCoreError('ASTRA_TASK_WORKSPACE_CONFLICTED', 'Resolve every conflict before completing the integration commit.');
   const localChanges = await readTaskIntegrationLocalChangesState(input.integrationPath);
   if (localChanges) {
     // 来源草稿只形成最终工作区内容，不能被提交进目标分支历史。
@@ -2266,13 +2284,13 @@ export async function completeTaskIntegrationCommit(
     const mergeHead = await readGitStdout(input.integrationPath, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']);
     if (mergeHead) await runGit(input.integrationPath, ['merge', '--quit']);
     const resultHeadSha = await resolveCommit(input.integrationPath, 'HEAD');
-    if (resultHeadSha !== localChanges.resultHeadSha) throw gitCoreError('ZEUS_TARGET_HEAD_CHANGED', 'Integration result changed while local source changes were being resolved.');
+    if (resultHeadSha !== localChanges.resultHeadSha) throw gitCoreError('ASTRA_TARGET_HEAD_CHANGED', 'Integration result changed while local source changes were being resolved.');
     return { resultHeadSha };
   }
   /** 已解决冲突之外的新修改必须先暂存，不能在完成合入和清理现场时被遗漏。 */
   const review = await getTaskWorkspaceReview(input.integrationPath);
   if (review.unstagedFiles.length > 0 || review.untrackedFiles.length > 0) {
-    throw gitCoreError('ZEUS_TASK_WORKSPACE_DIRTY', '合入现场仍有未暂存或未跟踪文件，请核对并暂存全部有效修改后继续；当前现场已保留。');
+    throw gitCoreError('ASTRA_TASK_WORKSPACE_DIRTY', '合入现场仍有未暂存或未跟踪文件，请核对并暂存全部有效修改后继续；当前现场已保留。');
   }
   const mergeHead = await readGitStdout(input.integrationPath, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']);
   const staged = splitLines(await readGitStdout(input.integrationPath, ['diff', '--cached', '--name-only']));
@@ -2281,7 +2299,7 @@ export async function completeTaskIntegrationCommit(
   } else if (input.mode === 'squash' && staged.length > 0) {
     await commitSquashIntegration(input.integrationPath, input, input.commitMessage);
   } else if (staged.length > 0) {
-    throw gitCoreError('ZEUS_TASK_WORKSPACE_DIRTY', '合入现场存在已暂存修改，但原合并状态已丢失；请核对现场后继续，不能忽略这些修改完成交付。');
+    throw gitCoreError('ASTRA_TASK_WORKSPACE_DIRTY', '合入现场存在已暂存修改，但原合并状态已丢失；请核对现场后继续，不能忽略这些修改完成交付。');
   }
   return { resultHeadSha: await resolveCommit(input.integrationPath, 'HEAD') };
 }
@@ -2292,11 +2310,11 @@ export async function finalizeTaskBranchIntegration(input: { repositoryPath: str
   const resultHeadSha = requireGitObjectId(input.resultHeadSha, 'integration result');
   const targetHeadSha = await readCommitIfPresent(input.repositoryPath, localBranchRef(targetBranch));
   const resolvedTargetHeadSha = targetHeadSha ?? input.targetHeadSha;
-  if (resolvedTargetHeadSha !== input.targetHeadSha) throw gitCoreError('ZEUS_TARGET_HEAD_CHANGED', 'Target branch advanced while the integration was being prepared.');
+  if (resolvedTargetHeadSha !== input.targetHeadSha) throw gitCoreError('ASTRA_TARGET_HEAD_CHANGED', 'Target branch advanced while the integration was being prepared.');
 
   const localChanges = await readTaskIntegrationLocalChangesState(input.integrationPath);
   if (localChanges && (localChanges.targetHeadSha !== input.targetHeadSha || localChanges.resultHeadSha !== resultHeadSha)) {
-    throw gitCoreError('ZEUS_TASK_LOCAL_CHANGE_STATE_INVALID', 'Local source change snapshot does not match the recorded integration commits.');
+    throw gitCoreError('ASTRA_TASK_LOCAL_CHANGE_STATE_INVALID', 'Local source change snapshot does not match the recorded integration commits.');
   }
   const localSync = localChanges
     ? await finalizeTaskIntegrationLocalChanges({ repositoryPath: input.repositoryPath, integrationPath: input.integrationPath, targetBranch, state: localChanges })
@@ -2328,28 +2346,28 @@ export async function finalizeTaskBranchIntegration(input: { repositoryPath: str
   };
 }
 
-/** 校验未登记的合入目录仍是 Zeus 创建的精确目录形态，避免递归删除任意用户路径。 */
+/** 校验未登记的合入目录仍是 Astra 创建的精确目录形态，避免递归删除任意用户路径。 */
 async function assertOrphanTaskIntegrationPath(containerRoot: string, integrationPath: string): Promise<void> {
   const relativePath = relative(containerRoot, integrationPath);
   const segments = relativePath.split(sep);
   const matchesIntegration = segments.length === 3 && segments[1] === '.integration';
   const matchesAttempt = segments.length === 4 && segments[1] === '.integration-attempts';
   if ((!matchesIntegration && !matchesAttempt) || segments.some((segment) => !segment || segment === '.' || segment === '..')) {
-    throw gitCoreError('ZEUS_GIT_PATH_INVALID', 'Integration worktree path does not match a Zeus-managed layout.');
+    throw gitCoreError('ASTRA_GIT_PATH_INVALID', 'Integration worktree path does not match a Astra-managed layout.');
   }
   const status = await lstat(integrationPath);
-  if (!status.isDirectory() || status.isSymbolicLink()) throw gitCoreError('ZEUS_GIT_PATH_INVALID', 'Integration worktree path is not a physical directory.');
+  if (!status.isDirectory() || status.isSymbolicLink()) throw gitCoreError('ASTRA_GIT_PATH_INVALID', 'Integration worktree path is not a physical directory.');
   const [realContainerRoot, realIntegrationPath] = await Promise.all([realpath(containerRoot), realpath(integrationPath)]);
-  if (!isPathInside(realContainerRoot, realIntegrationPath)) throw gitCoreError('ZEUS_GIT_PATH_INVALID', 'Integration worktree resolves outside the Zeus worktree container.');
+  if (!isPathInside(realContainerRoot, realIntegrationPath)) throw gitCoreError('ASTRA_GIT_PATH_INVALID', 'Integration worktree resolves outside the Astra worktree container.');
 }
 
-/** 回收 Zeus worktree 容器内的临时合入目录，并收敛已丢失 Git 登记的孤儿目录。 */
+/** 回收 Astra worktree 容器内的临时合入目录，并收敛已丢失 Git 登记的孤儿目录。 */
 export async function cleanupTaskIntegrationWorktree(input: { repositoryPath: string; integrationPath: string }): Promise<boolean> {
   const context = await getGitRepositoryContext(input.repositoryPath);
-  if (!context.isRepository) throw gitCoreError('ZEUS_GIT_REPOSITORY_REQUIRED', 'The selected project is not a Git repository.');
+  if (!context.isRepository) throw gitCoreError('ASTRA_GIT_REPOSITORY_REQUIRED', 'The selected project is not a Git repository.');
   const integrationPath = resolve(input.integrationPath);
-  const containerRoot = resolve(join(dirname(context.topLevel), '.zeus-worktrees'));
-  if (!isPathInside(containerRoot, integrationPath)) throw gitCoreError('ZEUS_GIT_PATH_INVALID', 'Integration worktree is outside the Zeus worktree container.');
+  const containerRoot = managedWorktreeContainer(context.topLevel, integrationPath);
+  if (!isPathInside(containerRoot, integrationPath)) throw gitCoreError('ASTRA_GIT_PATH_INVALID', 'Integration worktree is outside the Astra worktree container.');
   const registered = context.worktrees.find((entry) => canonicalFilesystemPath(entry.path) === canonicalFilesystemPath(integrationPath));
   if (registered) {
     await removeRegisteredWorktree(context.topLevel, registered.path, true);
@@ -2398,7 +2416,7 @@ async function readTaskIntegrationLocalChangesState(integrationPath: string): Pr
       sourceUntrackedPaths,
     };
   } catch (error) {
-    throw gitCoreError('ZEUS_TASK_LOCAL_CHANGE_STATE_INVALID', error instanceof Error ? error.message : '来源工作区快照状态无效。');
+    throw gitCoreError('ASTRA_TASK_LOCAL_CHANGE_STATE_INVALID', error instanceof Error ? error.message : '来源工作区快照状态无效。');
   }
 }
 
@@ -2418,17 +2436,17 @@ async function clearTaskIntegrationLocalChangesState(integrationPath: string): P
  */
 async function captureTaskIntegrationLocalChanges(input: { repositoryPath: string; integrationPath: string; sourcePath: string; targetHeadSha: string }): Promise<TaskIntegrationLocalChangesSnapshot> {
   const sourceHeadSha = await resolveCommit(input.sourcePath, 'HEAD');
-  if (sourceHeadSha !== input.targetHeadSha) throw gitCoreError('ZEUS_TARGET_HEAD_CHANGED', 'Source branch advanced while local changes were being captured.');
+  if (sourceHeadSha !== input.targetHeadSha) throw gitCoreError('ASTRA_TARGET_HEAD_CHANGED', 'Source branch advanced while local changes were being captured.');
   const conflictFiles = await readTaskIntegrationConflictPaths(input.sourcePath);
-  if (conflictFiles.length > 0) throw gitCoreError('ZEUS_TARGET_WORKTREE_CONFLICTED', 'Source worktree already contains unresolved conflicts.');
+  if (conflictFiles.length > 0) throw gitCoreError('ASTRA_TARGET_WORKTREE_CONFLICTED', 'Source worktree already contains unresolved conflicts.');
   const sourceIndexTreeSha = requireGitObjectId(await requireGitStdout(input.sourcePath, ['write-tree']), 'source index tree');
   const sourceUntrackedPaths = splitNullRecords((await runGit(input.sourcePath, ['ls-files', '--others', '--exclude-standard', '-z'])).stdout).map((path) => requireSafeWorkspacePath(path));
   for (const path of sourceUntrackedPaths) {
     const entry = await lstat(resolve(input.sourcePath, path));
-    if (!entry.isFile() || entry.isSymbolicLink()) throw gitCoreError('ZEUS_TARGET_WORKTREE_UNSUPPORTED', `Source worktree contains an unsupported untracked entry: ${path}`);
+    if (!entry.isFile() || entry.isSymbolicLink()) throw gitCoreError('ASTRA_TARGET_WORKTREE_UNSUPPORTED', `Source worktree contains an unsupported untracked entry: ${path}`);
   }
   const context = await getGitRepositoryContext(input.repositoryPath);
-  if (!context.isRepository) throw gitCoreError('ZEUS_GIT_REPOSITORY_REQUIRED', 'Source worktree repository is unavailable.');
+  if (!context.isRepository) throw gitCoreError('ASTRA_GIT_REPOSITORY_REQUIRED', 'Source worktree repository is unavailable.');
   const snapshotRoot = await mkdtemp(join(dirname(input.integrationPath), '.source-snapshot-'));
   const snapshotPath = join(snapshotRoot, 'worktree');
   let registered = false;
@@ -2438,7 +2456,7 @@ async function captureTaskIntegrationLocalChanges(input: { repositoryPath: strin
     await applyLocalChangesToTaskWorktree(input.sourcePath, snapshotPath, [], false);
     await runGit(snapshotPath, ['add', '-A']);
     const treeSha = requireGitObjectId(await requireGitStdout(snapshotPath, ['write-tree']), 'source snapshot tree');
-    const commitSha = requireGitObjectId(await requireGitStdout(snapshotPath, ['commit-tree', treeSha, '-p', input.targetHeadSha, '-m', 'Zeus 来源工作区临时快照']), 'source snapshot commit');
+    const commitSha = requireGitObjectId(await requireGitStdout(snapshotPath, ['commit-tree', treeSha, '-p', input.targetHeadSha, '-m', 'Astra 来源工作区临时快照']), 'source snapshot commit');
     return { commitSha, treeSha, indexTreeSha: sourceIndexTreeSha, untrackedPaths: sourceUntrackedPaths };
   } finally {
     if (registered) await removeRegisteredWorktree(context.topLevel, snapshotPath, true).catch(() => undefined);
@@ -2450,7 +2468,7 @@ async function captureTaskIntegrationLocalChanges(input: { repositoryPath: strin
 async function prepareTaskIntegrationLocalChanges(input: { repositoryPath: string; integrationPath: string; targetBranch: string; targetHeadSha: string; resultHeadSha: string }): Promise<string[]> {
   const context = await getGitRepositoryContext(input.repositoryPath);
   const source = context.worktrees.find((entry) => entry.branch === input.targetBranch) ?? null;
-  if (!source) throw gitCoreError('ZEUS_TARGET_WORKTREE_UNAVAILABLE', 'Checked-out source worktree is unavailable.');
+  if (!source) throw gitCoreError('ASTRA_TARGET_WORKTREE_UNAVAILABLE', 'Checked-out source worktree is unavailable.');
   const snapshot = await captureTaskIntegrationLocalChanges({ repositoryPath: input.repositoryPath, integrationPath: input.integrationPath, sourcePath: source.path, targetHeadSha: input.targetHeadSha });
   const state: TaskIntegrationLocalChangesState = {
     sourceWorktreePath: resolve(source.path),
@@ -2467,7 +2485,7 @@ async function prepareTaskIntegrationLocalChanges(input: { repositoryPath: strin
 /** 把同一来源草稿快照叠加到任务合入提交；真实冲突保留在当前隔离 worktree。 */
 async function prepareTaskIntegrationLocalChangesMerge(integrationPath: string, state: TaskIntegrationLocalChangesState): Promise<string[]> {
   const currentHeadSha = await resolveCommit(integrationPath, 'HEAD');
-  if (currentHeadSha !== state.resultHeadSha) throw gitCoreError('ZEUS_TARGET_HEAD_CHANGED', 'Integration worktree is not at the recorded task result.');
+  if (currentHeadSha !== state.resultHeadSha) throw gitCoreError('ASTRA_TARGET_HEAD_CHANGED', 'Integration worktree is not at the recorded task result.');
   await writeTaskIntegrationLocalChangesState(integrationPath, state);
   try {
     await runGitPreservingConflict(integrationPath, ['-c', 'merge.conflictStyle=diff3', 'merge', '--no-ff', '--no-commit', state.sourceSnapshotCommitSha]);
@@ -2510,7 +2528,7 @@ async function restoreTaskIntegrationLocalChanges(input: { sourcePath: string; i
   await runGit(input.sourcePath, ['read-tree', input.state.sourceIndexTreeSha]);
   const restored = await captureTaskIntegrationLocalChanges({ repositoryPath: input.sourcePath, integrationPath: input.integrationPath, sourcePath: input.sourcePath, targetHeadSha: input.state.targetHeadSha });
   if (restored.treeSha !== input.state.sourceSnapshotTreeSha || restored.indexTreeSha !== input.state.sourceIndexTreeSha) {
-    throw gitCoreError('ZEUS_TARGET_WORKTREE_RESTORE_FAILED', 'Source worktree recovery did not reproduce the protected snapshot.');
+    throw gitCoreError('ASTRA_TARGET_WORKTREE_RESTORE_FAILED', 'Source worktree recovery did not reproduce the protected snapshot.');
   }
 }
 
@@ -2525,10 +2543,10 @@ async function finalizeTaskIntegrationLocalChanges(input: { repositoryPath: stri
   }
   const context = await getGitRepositoryContext(input.repositoryPath);
   const source = context.worktrees.find((entry) => entry.branch === input.targetBranch && canonicalFilesystemPath(entry.path) === canonicalFilesystemPath(input.state.sourceWorktreePath));
-  if (!source) throw gitCoreError('ZEUS_TARGET_WORKTREE_CHANGED', 'Source branch is no longer checked out in its protected worktree.');
+  if (!source) throw gitCoreError('ASTRA_TARGET_WORKTREE_CHANGED', 'Source branch is no longer checked out in its protected worktree.');
   const current = await captureTaskIntegrationLocalChanges({ repositoryPath: input.repositoryPath, integrationPath: input.integrationPath, sourcePath: source.path, targetHeadSha: input.state.targetHeadSha });
   if (current.treeSha !== input.state.sourceSnapshotTreeSha || current.indexTreeSha !== input.state.sourceIndexTreeSha) {
-    throw gitCoreError('ZEUS_TARGET_WORKTREE_CHANGED', 'Source worktree changed while local conflicts were being resolved.');
+    throw gitCoreError('ASTRA_TARGET_WORKTREE_CHANGED', 'Source worktree changed while local conflicts were being resolved.');
   }
   await runGit(input.integrationPath, ['add', '-A']);
   const remaining = await readTaskIntegrationConflictPaths(input.integrationPath);
@@ -2549,12 +2567,12 @@ async function finalizeTaskIntegrationLocalChanges(input: { repositoryPath: stri
     await runGit(source.path, ['merge', '--ff-only', input.state.resultHeadSha]);
     await applyTaskIntegrationTreePatch(source.path, combinedPatch);
     const verified = await captureTaskIntegrationLocalChanges({ repositoryPath: input.repositoryPath, integrationPath: input.integrationPath, sourcePath: source.path, targetHeadSha: input.state.resultHeadSha });
-    if (verified.treeSha !== combinedTreeSha) throw gitCoreError('ZEUS_TARGET_WORKTREE_VERIFICATION_FAILED', 'Resolved source worktree content does not match the isolated result.');
+    if (verified.treeSha !== combinedTreeSha) throw gitCoreError('ASTRA_TARGET_WORKTREE_VERIFICATION_FAILED', 'Resolved source worktree content does not match the isolated result.');
   } catch (error) {
     try {
       await restoreTaskIntegrationLocalChanges({ sourcePath: source.path, integrationPath: input.integrationPath, state: input.state, originalPatch, cleanupPaths });
     } catch (restoreError) {
-      throw gitCoreError('ZEUS_TARGET_WORKTREE_RESTORE_FAILED', `Source worktree recovery requires attention: ${commandFailureDetail(restoreError)}`);
+      throw gitCoreError('ASTRA_TARGET_WORKTREE_RESTORE_FAILED', `Source worktree recovery requires attention: ${commandFailureDetail(restoreError)}`);
     }
     throw error;
   }
@@ -2817,18 +2835,18 @@ function requireSafeGitRef(value: string | undefined, label: string): string {
 
 function requireGitObjectId(value: string | undefined, label: string): string {
   const normalized = value?.trim() ?? '';
-  if (!/^[0-9a-f]{40,64}$/u.test(normalized)) throw gitCoreError('ZEUS_GIT_OBJECT_ID_INVALID', `Git ${label} must be an exact object ID.`);
+  if (!/^[0-9a-f]{40,64}$/u.test(normalized)) throw gitCoreError('ASTRA_GIT_OBJECT_ID_INVALID', `Git ${label} must be an exact object ID.`);
   return normalized;
 }
 
 /** 分支名称只服从 Git 自身规则，避免手写字符白名单拒绝中文或 # 等合法字符。 */
 async function assertGitBranchFormat(cwd: string, branchName: string | undefined, label: string): Promise<string> {
   const normalized = branchName?.trim() ?? '';
-  if (!normalized) throw gitCoreError('ZEUS_GIT_BRANCH_REQUIRED', `Git ${label} is required.`);
+  if (!normalized) throw gitCoreError('ASTRA_GIT_BRANCH_REQUIRED', `Git ${label} is required.`);
   try {
     await execFileAsync('git', ['check-ref-format', '--branch', normalized], { cwd });
   } catch {
-    throw gitCoreError('ZEUS_GIT_BRANCH_INVALID', `Invalid Git ${label}: ${normalized}`);
+    throw gitCoreError('ASTRA_GIT_BRANCH_INVALID', `Invalid Git ${label}: ${normalized}`);
   }
   return normalized;
 }
@@ -2848,15 +2866,15 @@ async function createEmptyRootCommit(cwd: string): Promise<string> {
       ...execution,
       env: {
         ...execution?.env,
-        GIT_AUTHOR_NAME: 'Zeus',
-        GIT_AUTHOR_EMAIL: 'zeus@localhost',
-        GIT_COMMITTER_NAME: 'Zeus',
-        GIT_COMMITTER_EMAIL: 'zeus@localhost',
+        GIT_AUTHOR_NAME: 'Astra',
+        GIT_AUTHOR_EMAIL: 'astra@localhost',
+        GIT_COMMITTER_NAME: 'Astra',
+        GIT_COMMITTER_EMAIL: 'astra@localhost',
         GIT_AUTHOR_DATE: '2000-01-01T00:00:00Z',
         GIT_COMMITTER_DATE: '2000-01-01T00:00:00Z',
       },
     },
-    async () => requireGitObjectId((await runGit(cwd, ['commit-tree', emptyTreeSha, '-m', 'Zeus 空仓库工作树起点'])).stdout.trim(), 'empty root commit'),
+    async () => requireGitObjectId((await runGit(cwd, ['commit-tree', emptyTreeSha, '-m', 'Astra 空仓库工作树起点'])).stdout.trim(), 'empty root commit'),
   );
 }
 
@@ -2989,7 +3007,7 @@ async function defaultGitCommandRunner(cwd: string, args: string[], input?: stri
         else if (launchError) reject(launchError);
         else if (stopped || code !== 0)
           reject(
-            Object.assign(gitCoreError('ZEUS_GIT_COMMAND_FAILED', stopped ?? (stderr || `Git 命令退出码：${code}`), [formatGitCommand(args, input !== undefined), `退出码：${code}`, stdout, stderr].filter(Boolean).join('\n')), {
+            Object.assign(gitCoreError('ASTRA_GIT_COMMAND_FAILED', stopped ?? (stderr || `Git 命令退出码：${code}`), [formatGitCommand(args, input !== undefined), `退出码：${code}`, stdout, stderr].filter(Boolean).join('\n')), {
               interrupted: Boolean(stopped),
               stdout: redactGitOutput(stdout),
               stderr: redactGitOutput(stderr),
@@ -3017,11 +3035,11 @@ async function runGit(cwd: string, args: string[], input?: string): Promise<GitR
   try {
     return await defaultGitCommandRunner(cwd, args, input);
   } catch (error) {
-    if ((error as { code?: string }).code === 'ZEUS_GIT_COMMAND_FAILED') throw error;
+    if ((error as { code?: string }).code === 'ASTRA_GIT_COMMAND_FAILED') throw error;
     const message = error instanceof Error ? error.message : 'Git command failed.';
     /** 详情保留实际失败命令与输出，摘要仍沿用统一错误解释。 */
     const output = error as { stdout?: string; stderr?: string };
-    throw gitCoreError('ZEUS_GIT_COMMAND_FAILED', message, [formatGitCommand(args, input !== undefined), output.stdout, output.stderr || message].filter(Boolean).join('\n'));
+    throw gitCoreError('ASTRA_GIT_COMMAND_FAILED', message, [formatGitCommand(args, input !== undefined), output.stdout, output.stderr || message].filter(Boolean).join('\n'));
   }
 }
 
@@ -3040,7 +3058,7 @@ async function stageRepositoryPaths(cwd: string, paths: string[]): Promise<GitRu
   const untracked = splitNullRecords(untrackedResult.stdout);
   /** 已暂存删除无需再次 add，但仍是有效选择。 */
   const known = [...tracked, ...untracked, ...splitNullRecords(stagedResult.stdout)];
-  if (paths.some((path) => !known.some((file) => file === path || file.startsWith(`${path}/`)))) throw gitCoreError('ZEUS_GIT_SELECTION_CHANGED', '所选文件已变化或被忽略，请刷新后重新选择。');
+  if (paths.some((path) => !known.some((file) => file === path || file.startsWith(`${path}/`)))) throw gitCoreError('ASTRA_GIT_SELECTION_CHANGED', '所选文件已变化或被忽略，请刷新后重新选择。');
   /** 合并两次 Git 输出，普通暂存入口仍可展示真实操作结果。 */
   const results: GitRunnerResult[] = [];
   if (tracked.length) results.push(await runGit(cwd, ['--literal-pathspecs', 'add', '-u', '--', ...tracked]));
@@ -3055,7 +3073,7 @@ async function gitCommitIsAncestor(cwd: string, ancestor: string, descendant: st
   } catch (error) {
     if ((error as { code?: unknown }).code === 1) return false;
     const message = error instanceof Error ? error.message : 'Git ancestry check failed.';
-    throw gitCoreError('ZEUS_GIT_COMMAND_FAILED', message);
+    throw gitCoreError('ASTRA_GIT_COMMAND_FAILED', message);
   }
 }
 
@@ -3087,14 +3105,14 @@ async function resolveCommit(cwd: string, ref: string): Promise<string> {
   try {
     return await requireGitStdout(cwd, ['rev-parse', '--verify', '--end-of-options', `${normalized}^{commit}`]);
   } catch {
-    throw gitCoreError('ZEUS_GIT_REF_NOT_FOUND', `Git ref does not resolve to a commit: ${normalized}`);
+    throw gitCoreError('ASTRA_GIT_REF_NOT_FOUND', `Git ref does not resolve to a commit: ${normalized}`);
   }
 }
 
 async function assertNamedBranchExists(cwd: string, branchName: string, label = 'branch name'): Promise<string> {
   const branch = await assertGitBranchFormat(cwd, branchName, label);
   const exists = await readGitStdout(cwd, ['show-ref', '--verify', '--hash', localBranchRef(branch)]);
-  if (!exists) throw gitCoreError('ZEUS_GIT_BRANCH_NOT_FOUND', `Local branch does not exist: ${branch}`);
+  if (!exists) throw gitCoreError('ASTRA_GIT_BRANCH_NOT_FOUND', `Local branch does not exist: ${branch}`);
   return branch;
 }
 
@@ -3102,12 +3120,12 @@ async function assertNamedBranchExists(cwd: string, branchName: string, label = 
 async function assertRemoteBranchExists(cwd: string, remoteRef: string, expectedBranch?: string): Promise<string> {
   const normalized = remoteRef.trim();
   const separator = normalized.indexOf('/');
-  if (separator <= 0) throw gitCoreError('ZEUS_TASK_SOURCE_BRANCH_INVALID', `Remote source branch is invalid: ${normalized}`);
+  if (separator <= 0) throw gitCoreError('ASTRA_TASK_SOURCE_BRANCH_INVALID', `Remote source branch is invalid: ${normalized}`);
   const remoteName = requireSafeGitRef(normalized.slice(0, separator), 'remote');
   const branch = await assertGitBranchFormat(cwd, expectedBranch?.trim() || normalized.slice(separator + 1), 'source branch');
-  if (normalized !== `${remoteName}/${branch}`) throw gitCoreError('ZEUS_TASK_SOURCE_BRANCH_INVALID', `Remote source branch does not match its selected remote: ${normalized}`);
+  if (normalized !== `${remoteName}/${branch}`) throw gitCoreError('ASTRA_TASK_SOURCE_BRANCH_INVALID', `Remote source branch does not match its selected remote: ${normalized}`);
   const exists = await readGitStdout(cwd, ['show-ref', '--verify', '--hash', `refs/remotes/${remoteName}/${branch}`]);
-  if (!exists) throw gitCoreError('ZEUS_GIT_BRANCH_NOT_FOUND', `Remote branch does not exist in the refreshed snapshot: ${normalized}`);
+  if (!exists) throw gitCoreError('ASTRA_GIT_BRANCH_NOT_FOUND', `Remote branch does not exist in the refreshed snapshot: ${normalized}`);
   return branch;
 }
 
@@ -3167,7 +3185,7 @@ function parseGitWorktreeList(stdout: string): GitWorktreeEntry[] {
 }
 
 function buildTaskWorktreePath(topLevel: string, projectSlug: string, taskCode: string, workspaceId: string): string {
-  const root = join(dirname(topLevel), '.zeus-worktrees');
+  const root = join(dirname(topLevel), '.astra-worktrees');
   const safeProject = safePathSegment(projectSlug || basename(topLevel));
   const safeTask = safePathSegment(taskCode);
   const safeWorkspace = safePathSegment(workspaceId).slice(-16) || 'workspace';
@@ -3185,7 +3203,7 @@ function safePathSegment(value: string): string {
 /** 校验工作区相对路径并保留原始文件名，首尾空白也是合法路径的一部分。 */
 function requireSafeWorkspacePath(value: string): string {
   if (!value || isAbsolute(value) || value === '..' || value.startsWith(`..${sep}`) || relative('.', value).startsWith(`..${sep}`) || value.includes('\0')) {
-    throw gitCoreError('ZEUS_GIT_PATH_INVALID', `Invalid workspace-relative path: ${value}`);
+    throw gitCoreError('ASTRA_GIT_PATH_INVALID', `Invalid workspace-relative path: ${value}`);
   }
   return value;
 }
@@ -3195,15 +3213,15 @@ async function formatTaskCommitPaths(cwd: string, selectedPaths: string[]): Prom
   if (!(await projectDeclaresPrettier(cwd))) return [];
 
   const prettierPath = await resolveTaskPrettierPath(cwd);
-  if (!prettierPath) throw gitCoreError('ZEUS_TASK_PRECOMMIT_FORMAT_UNAVAILABLE', '项目配置了 Prettier，但仓库尚未安装本地 Prettier。请先安装项目依赖再提交。');
+  if (!prettierPath) throw gitCoreError('ASTRA_TASK_PRECOMMIT_FORMAT_UNAVAILABLE', '项目配置了 Prettier，但仓库尚未安装本地 Prettier。请先安装项目依赖再提交。');
   const prettierEntrypoint = await resolveTaskPrettierEntrypoint(prettierPath);
-  if (!prettierEntrypoint) throw gitCoreError('ZEUS_TASK_PRECOMMIT_FORMAT_UNAVAILABLE', '项目配置了 Prettier，但本地 Prettier 入口无法解析。请先安装项目依赖再提交。');
+  if (!prettierEntrypoint) throw gitCoreError('ASTRA_TASK_PRECOMMIT_FORMAT_UNAVAILABLE', '项目配置了 Prettier，但本地 Prettier 入口无法解析。请先安装项目依赖再提交。');
 
   const existingFiles: string[] = [];
   const before = new Map<string, Buffer>();
   for (const path of selectedPaths) {
     const absolutePath = resolve(cwd, path);
-    if (!isPathInside(cwd, absolutePath)) throw gitCoreError('ZEUS_GIT_PATH_INVALID', `Workspace path escapes the task worktree: ${path}`);
+    if (!isPathInside(cwd, absolutePath)) throw gitCoreError('ASTRA_GIT_PATH_INVALID', `Workspace path escapes the task worktree: ${path}`);
     const entry = await lstat(absolutePath).catch(() => null);
     // 符号链接不交给格式化器，避免跟随链接改写任务工作区之外的目标。
     if (!entry?.isFile() || entry.isSymbolicLink()) continue;
@@ -3229,7 +3247,7 @@ async function formatTaskCommitPaths(cwd: string, selectedPaths: string[]): Prom
       maxBuffer: 20 * 1024 * 1024,
     });
   } catch (error) {
-    throw gitCoreError('ZEUS_TASK_PRECOMMIT_FORMAT_FAILED', `提交前 Prettier 格式化失败：${commandFailureDetail(error)}`);
+    throw gitCoreError('ASTRA_TASK_PRECOMMIT_FORMAT_FAILED', `提交前 Prettier 格式化失败：${commandFailureDetail(error)}`);
   }
 
   const formattedPaths: string[] = [];
@@ -3373,10 +3391,10 @@ async function readGitStageText(cwd: string, stage: 1 | 2 | 3, path: string): Pr
 
 async function readWorkspaceText(cwd: string, path: string): Promise<string> {
   const absolutePath = resolve(cwd, path);
-  if (!isPathInside(cwd, absolutePath)) throw gitCoreError('ZEUS_GIT_PATH_INVALID', `Workspace path escapes the integration worktree: ${path}`);
+  if (!isPathInside(cwd, absolutePath)) throw gitCoreError('ASTRA_GIT_PATH_INVALID', `Workspace path escapes the integration worktree: ${path}`);
   const bytes = await readFile(absolutePath);
-  if (bytes.includes(0)) throw gitCoreError('ZEUS_TASK_CONFLICT_BINARY_UNSUPPORTED', 'Binary conflict resolution is not supported in the text editor.');
-  if (bytes.byteLength > 4 * 1024 * 1024) throw gitCoreError('ZEUS_TASK_CONFLICT_TOO_LARGE', 'Conflict file is too large for the built-in editor.');
+  if (bytes.includes(0)) throw gitCoreError('ASTRA_TASK_CONFLICT_BINARY_UNSUPPORTED', 'Binary conflict resolution is not supported in the text editor.');
+  if (bytes.byteLength > 4 * 1024 * 1024) throw gitCoreError('ASTRA_TASK_CONFLICT_TOO_LARGE', 'Conflict file is too large for the built-in editor.');
   return bytes.toString('utf8');
 }
 
@@ -3419,7 +3437,7 @@ export async function getGitStatus(cwd: string): Promise<GitStatusSummary> {
 export async function getProjectGitRepositorySnapshot(cwd: string, includePatches = true, repositoryContext?: GitRepositoryContext): Promise<ProjectGitRepositorySnapshot> {
   /** 同一次仓库发现已取得的身份可复用，避免重复枚举分支和 worktree。 */
   const context = repositoryContext ?? (await getGitRepositoryContext(cwd));
-  if (!context.isRepository) throw gitCoreError('ZEUS_GIT_REPOSITORY_REQUIRED', 'The selected directory is not a Git repository.');
+  if (!context.isRepository) throw gitCoreError('ASTRA_GIT_REPOSITORY_REQUIRED', 'The selected directory is not a Git repository.');
   const [sourceHeadSha, porcelain, diff, stagedDiffText, unstagedDiffText, upstreamText, tagsText, headTagsText, reflogText, stashText, recentText, remoteDetails, branchTracking, integrationState, submodules, rawModes] = await Promise.all([
     context.detached || !context.headSha ? Promise.resolve(null) : readGitBranchSourceHead(context.topLevel, context.branch),
     // porcelain 的首列空格是文件状态，不能 trim。
@@ -3508,9 +3526,9 @@ export async function getProjectGitRepositorySnapshot(cwd: string, includePatche
 
 /** 分页读取拓扑历史；分支引用先解析为提交，避免被解释为命令选项。 */
 export async function getProjectGitHistory(cwd: string, offset = 0, ref?: string, filters?: ProjectGitComparisonPageQuery): Promise<{ commits: GitRecentCommit[]; hasMore: boolean }> {
-  if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1_000_000) throw gitCoreError('ZEUS_GIT_HISTORY_OFFSET_INVALID', '历史分页位置无效。');
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1_000_000) throw gitCoreError('ASTRA_GIT_HISTORY_OFFSET_INVALID', '历史分页位置无效。');
   const context = await getGitRepositoryContext(cwd);
-  if (!context.isRepository) throw gitCoreError('ZEUS_GIT_REPOSITORY_REQUIRED', '仓库不可用。');
+  if (!context.isRepository) throw gitCoreError('ASTRA_GIT_REPOSITORY_REQUIRED', '仓库不可用。');
   if (!context.headSha && !context.localBranches.length && !context.remoteBranches.length) return { commits: [], hasMore: false };
   // 工作区历史只包含分支、标签与当前 HEAD，贮藏的内部提交在贮藏页查看。
   return withLocalGitObjects(async () => {
@@ -3573,7 +3591,7 @@ export async function getProjectGitBranchComparison(cwd: string, query: ProjectG
 /** 在 Git 分页前应用筛选。能解析的十六进制输入按提交哈希查找。 */
 async function readGitHistoryPage(cwd: string, revisions: string[], query: ProjectGitComparisonPageQuery, include?: string, exclude?: string): Promise<NonNullable<ProjectGitBranchComparison['branch']>> {
   const offset = query.offset ?? 0;
-  if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1_000_000) throw gitCoreError('ZEUS_GIT_HISTORY_OFFSET_INVALID', 'Invalid commit history offset.');
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1_000_000) throw gitCoreError('ASTRA_GIT_HISTORY_OFFSET_INVALID', 'Invalid commit history offset.');
   const text = query.text?.trim() ?? '';
   const author = query.author?.trim() ?? '';
   const paths = (typeof query.paths === 'string' ? query.paths.split('\n') : (query.paths ?? [])).filter(Boolean).map(requireSafeWorkspacePath);
@@ -3671,7 +3689,7 @@ export function getProjectGitLogInfo(cwd: string, input: ProjectGitLogRead): Pro
         ]);
         return { shelfFiles: [...files.values()] };
       }
-      const rows = await requireGitStdout(cwd, ['for-each-ref', '--sort=-creatordate', '--format=%(refname)%09%(objectname)%09%(creatordate:iso-strict)%09%(subject)', 'refs/zeus/shelf']);
+      const rows = await requireGitStdout(cwd, ['for-each-ref', '--sort=-creatordate', '--format=%(refname)%09%(objectname)%09%(creatordate:iso-strict)%09%(subject)', 'refs/astra/shelf']);
       return {
         entries: splitLines(rows).map((row) => {
           const [ref = '', hash = '', authoredAt = '', ...subject] = row.split('\t');
@@ -3713,7 +3731,7 @@ export function getProjectGitLogInfo(cwd: string, input: ProjectGitLogRead): Pro
       case 'rebase': {
         const base = await readRebaseBase(cwd, revision);
         const range = await readRebaseCommits(cwd, base, await resolveCommit(cwd, 'HEAD'));
-        if (!range.commits.some((commit) => commit.hash === revision)) throw gitCoreError('ZEUS_GIT_REBASE_RANGE', 'That commit is outside the current branch.');
+        if (!range.commits.some((commit) => commit.hash === revision)) throw gitCoreError('ASTRA_GIT_REBASE_RANGE', 'That commit is outside the current branch.');
         return { revision, commits: range.commits, rebaseMerges: range.merges };
       }
       case 'update': {
@@ -3753,13 +3771,13 @@ async function gitRevisionPatch(cwd: string, revision: string, paths: string[] =
 /** IDEA 的入口从选中提交开始，Git 的上游是该提交的父版本。 */
 async function readRebaseBase(cwd: string, revision: string): Promise<string | null> {
   const parents = (await requireGitStdout(cwd, ['show', '-s', '--format=%P', revision])).split(/\s+/u).filter(Boolean);
-  if (parents.length > 1) throw gitCoreError('ZEUS_GIT_REBASE_RANGE', 'Select a non-merge commit as the start of the rebase.');
+  if (parents.length > 1) throw gitCoreError('ASTRA_GIT_REBASE_RANGE', 'Select a non-merge commit as the start of the rebase.');
   return parents[0] ?? null;
 }
 
 /** 读取 Git 线性重放的提交范围及其中的合并，预览与执行使用同一规则。 */
 async function readRebaseCommits(cwd: string, base: string | null, head: string): Promise<{ commits: GitRecentCommit[]; merges: number }> {
-  if (base && !(await gitCommitIsAncestor(cwd, base, head))) throw gitCoreError('ZEUS_GIT_REBASE_RANGE', 'That commit is outside the current branch.');
+  if (base && !(await gitCommitIsAncestor(cwd, base, head))) throw gitCoreError('ASTRA_GIT_REBASE_RANGE', 'That commit is outside the current branch.');
   const history = parseRecentCommits(await requireGitStdout(cwd, ['log', '--reverse', '--topo-order', gitHistoryCommitFormat, base ? `${base}..${head}` : head, '--']));
   const commits = history.filter((commit) => commit.parentHashes.length <= 1);
   return { commits, merges: history.length - commits.length };
@@ -3769,19 +3787,19 @@ async function readRebaseCommits(cwd: string, base: string | null, head: string)
 async function executeGitHistoryEdit(cwd: string, context: GitRepositoryContext, action: ProjectGitHistoryAction): Promise<GitRunnerResult> {
   const editing = action.operation === 'amend_rebase';
   if (context.headSha !== action.expectedHeadSha || context.branch !== action.expectedBranch || (context.detached && !editing)) {
-    throw gitCoreError('ZEUS_GIT_HISTORY_CHANGED', 'The current branch or HEAD changed. Reopen the action to confirm the updated range.');
+    throw gitCoreError('ASTRA_GIT_HISTORY_CHANGED', 'The current branch or HEAD changed. Reopen the action to confirm the updated range.');
   }
   const integration = await readIntegrationState(cwd);
   const revision = await resolveCommit(cwd, action.revision);
   if (editing) {
     if (integration !== 'rebase' || (await readRebaseEditHead(cwd)) !== revision || revision !== context.headSha || (await getGitStatus(cwd)).conflictFiles.length) {
-      throw gitCoreError('ZEUS_GIT_REBASE_EDIT_CHANGED', 'The rebase is no longer paused at this commit.');
+      throw gitCoreError('ASTRA_GIT_REBASE_EDIT_CHANGED', 'The rebase is no longer paused at this commit.');
     }
     return runGit(cwd, ['commit', '--amend', '--allow-empty', '--cleanup=verbatim', '-F', '-'], requireSafeGitText(action.message, 'commit message') + '\n');
   }
-  if (integration) throw gitCoreError('ZEUS_GIT_INTEGRATION_ACTIVE', 'Finish the current merge or rebase first.');
+  if (integration) throw gitCoreError('ASTRA_GIT_INTEGRATION_ACTIVE', 'Finish the current merge or rebase first.');
   if (action.operation === 'reset') {
-    if (!action.mode || !['soft', 'mixed', 'hard', 'keep'].includes(action.mode)) throw gitCoreError('ZEUS_GIT_RESET_MODE', 'Choose a reset mode.');
+    if (!action.mode || !['soft', 'mixed', 'hard', 'keep'].includes(action.mode)) throw gitCoreError('ASTRA_GIT_RESET_MODE', 'Choose a reset mode.');
     return runGit(cwd, ['reset', `--${action.mode}`, revision]);
   }
   if (action.operation === 'revert_file') {
@@ -3797,38 +3815,38 @@ async function executeGitHistoryEdit(cwd: string, context: GitRepositoryContext,
       ),
     );
     const patchPaths = new Set<string>();
-    if (!paths.length) throw gitCoreError('ZEUS_GIT_FILE_NOT_CHANGED', 'Select at least one changed file.');
+    if (!paths.length) throw gitCoreError('ASTRA_GIT_FILE_NOT_CHANGED', 'Select at least one changed file.');
     for (const path of paths) {
       const file = files.get(path);
-      if (!file) throw gitCoreError('ZEUS_GIT_FILE_NOT_CHANGED', `The selected commit does not change '${path}'.`);
+      if (!file) throw gitCoreError('ASTRA_GIT_FILE_NOT_CHANGED', `The selected commit does not change '${path}'.`);
       if (file.oldPath) patchPaths.add(file.oldPath);
       if (file.newPath) patchPaths.add(file.newPath);
     }
     const patch = await withLocalGitObjects(() => gitRevisionPatch(cwd, revision, [...patchPaths]));
     return runGit(cwd, ['apply', '--reverse', '--binary', '--whitespace=nowarn', '-'], patch);
   }
-  if (!(await gitCommitIsAncestor(cwd, revision, context.headSha))) throw gitCoreError('ZEUS_GIT_HISTORY_RANGE', 'The commit is outside the current branch.');
+  if (!(await gitCommitIsAncestor(cwd, revision, context.headSha))) throw gitCoreError('ASTRA_GIT_HISTORY_RANGE', 'The commit is outside the current branch.');
   if (action.operation === 'push') {
     const remote = requireKnownRemote(context, action.remote);
     const target = await assertGitBranchFormat(cwd, action.targetBranch, 'push target branch');
     return runGit(cwd, ['push', '--no-follow-tags', remote, `${revision}:${localBranchRef(target)}`]);
   }
   if (action.operation === 'message' && (await readGitStdout(cwd, ['for-each-ref', '--contains', revision, '--format=%(refname)', 'refs/remotes']))) {
-    throw gitCoreError('ZEUS_GIT_HISTORY_PUBLISHED', 'This commit is already contained in a remote-tracking branch.');
+    throw gitCoreError('ASTRA_GIT_HISTORY_PUBLISHED', 'This commit is already contained in a remote-tracking branch.');
   }
   const parents = (await requireGitStdout(cwd, ['show', '-s', '--format=%P', revision])).split(/\s+/u).filter(Boolean);
   if (action.operation === 'undo') {
-    if (revision !== context.headSha || parents.length !== 1) throw gitCoreError('ZEUS_GIT_UNDO_RANGE', 'Undo Commit requires the latest non-merge commit with a parent.');
+    if (revision !== context.headSha || parents.length !== 1) throw gitCoreError('ASTRA_GIT_UNDO_RANGE', 'Undo Commit requires the latest non-merge commit with a parent.');
     return runGit(cwd, ['reset', '--soft', parents[0]!]);
   }
   const base = await withLocalGitObjects(() => readRebaseBase(cwd, revision));
   const { commits, merges } = await withLocalGitObjects(() => readRebaseCommits(cwd, base, context.headSha));
-  if (!commits.some((commit) => commit.hash === revision)) throw gitCoreError('ZEUS_GIT_REBASE_RANGE', 'That commit is outside the current branch.');
+  if (!commits.some((commit) => commit.hash === revision)) throw gitCoreError('ASTRA_GIT_REBASE_RANGE', 'That commit is outside the current branch.');
   const combineChanges = action.operation === 'fixup' || action.operation === 'squash';
-  if (merges && !combineChanges && action.operation !== 'interactive') throw gitCoreError('ZEUS_GIT_REBASE_RANGE', 'Use Interactively Rebase from Here to review a range containing merge commits.');
+  if (merges && !combineChanges && action.operation !== 'interactive') throw gitCoreError('ASTRA_GIT_REBASE_RANGE', 'Use Interactively Rebase from Here to review a range containing merge commits.');
   const status = await getGitStatus(cwd);
   if (action.operation === 'fixup' || action.operation === 'squash') {
-    if (status.conflictFiles.length) throw gitCoreError('ZEUS_GIT_CONFLICTS_REMAIN', 'Resolve conflicts before combining changes.');
+    if (status.conflictFiles.length) throw gitCoreError('ASTRA_GIT_CONFLICTS_REMAIN', 'Resolve conflicts before combining changes.');
     // Autosquash 按完整 Git ID 定位，重复的提交标题不会改变目标。
     const argumentsForMessage = action.operation === 'fixup' ? ['-m', 'fixup! ' + revision] : ['-m', 'squash! ' + revision, '-m', requireSafeGitText(action.message, 'squash message')];
     const selected = action.paths ?? status.fileStatuses.filter((file) => file.indexStatus !== ' ' && file.indexStatus !== '?').map((file) => file.path);
@@ -3838,7 +3856,7 @@ async function executeGitHistoryEdit(cwd: string, context: GitRepositoryContext,
     const rebased = await runWithSmartStash(cwd, action.operation === 'fixup' ? 'Fixup' : 'Squash Into', () => runGitHistoryRebase(cwd, base, undefined, merges > 0));
     return combineGitRunnerResults(created, rebased);
   }
-  if (!status.clean) throw gitCoreError('ZEUS_GIT_REBASE_DIRTY', 'Commit or stash working tree changes first.');
+  if (!status.clean) throw gitCoreError('ASTRA_GIT_REBASE_DIRTY', 'Commit or stash working tree changes first.');
   const message = action.operation === 'message' ? requireSafeGitText(action.message, 'commit message') : undefined;
   if (message && revision === context.headSha) return runGit(cwd, ['commit', '--amend', '-m', message]);
   const planned: GitRebasePlanEntry[] =
@@ -3851,11 +3869,11 @@ async function executeGitHistoryEdit(cwd: string, context: GitRepositoryContext,
         }));
   const expected = new Set(commits.map((commit) => commit.hash));
   if (planned.length !== expected.size || planned.some((item) => !expected.delete(item.revision))) {
-    throw gitCoreError('ZEUS_GIT_REBASE_PLAN_CHANGED', 'The commit range changed. Reopen the rebase plan.');
+    throw gitCoreError('ASTRA_GIT_REBASE_PLAN_CHANGED', 'The commit range changed. Reopen the rebase plan.');
   }
   const first = planned.find((item) => item.action !== 'drop');
-  if (first?.action === 'squash' || first?.action === 'fixup') throw gitCoreError('ZEUS_GIT_REBASE_PLAN_INVALID', 'The first retained commit cannot be Squash or Fixup.');
-  if (!base && !first) throw gitCoreError('ZEUS_GIT_REBASE_PLAN_INVALID', 'A root rebase must retain at least one commit.');
+  if (first?.action === 'squash' || first?.action === 'fixup') throw gitCoreError('ASTRA_GIT_REBASE_PLAN_INVALID', 'The first retained commit cannot be Squash or Fixup.');
+  if (!base && !first) throw gitCoreError('ASTRA_GIT_REBASE_PLAN_INVALID', 'A root rebase must retain at least one commit.');
   return runGitHistoryRebase(cwd, base, planned);
 }
 
@@ -3874,10 +3892,10 @@ async function runGitHistoryRebase(cwd: string, base: string | null, plan?: GitR
     ...(base ? [base] : ['--root']),
   ];
   if (!plan) return projectGitExecution.run({ ...current, env: { ...current?.env, GIT_SEQUENCE_EDITOR: 'true', GIT_EDITOR: 'true' } }, () => runGitPreservingConflict(cwd, args));
-  const directory = await mkdtemp(join(tmpdir(), 'zeus-git-rebase-'));
+  const directory = await mkdtemp(join(tmpdir(), 'astra-git-rebase-'));
   try {
     const todo = join(directory, 'todo');
-    const messages = join(directory, 'zeus-messages');
+    const messages = join(directory, 'astra-messages');
     const editor = join(directory, 'sequence-editor.sh');
     const rewords = plan.filter((entry) => entry.action === 'reword');
     if (rewords.length) {
@@ -3886,11 +3904,11 @@ async function runGitHistoryRebase(cwd: string, base: string | null, plan?: GitR
     }
     const instructions = plan.map(({ action, revision }) => {
       if (action !== 'reword') return action + ' ' + revision;
-      return `pick ${revision}\nexec git commit --amend --allow-empty --cleanup=verbatim -F "$(git rev-parse --git-path rebase-merge/zeus-messages/${revision})"`;
+      return `pick ${revision}\nexec git commit --amend --allow-empty --cleanup=verbatim -F "$(git rev-parse --git-path rebase-merge/astra-messages/${revision})"`;
     });
     await writeFile(todo, instructions.join('\n') + '\n', { mode: 0o600 });
     /** 计划和消息与编辑器同目录，路径不依赖宿主私有环境变量。 */
-    await writeFile(editor, ['set -eu', 'source_dir=$(dirname -- "$0")', 'if [ -d "$source_dir/zeus-messages" ]; then', '  cp -R "$source_dir/zeus-messages" "$(dirname -- "$1")"', 'fi', 'cat "$source_dir/todo" > "$1"', ''].join('\n'), {
+    await writeFile(editor, ['set -eu', 'source_dir=$(dirname -- "$0")', 'if [ -d "$source_dir/astra-messages" ]; then', '  cp -R "$source_dir/astra-messages" "$(dirname -- "$1")"', 'fi', 'cat "$source_dir/todo" > "$1"', ''].join('\n'), {
       mode: 0o600,
     });
     /** Git for Windows 的 sh 接受正斜线路径，Shell 单引号保留每个参数边界。 */
@@ -3925,7 +3943,7 @@ async function readShelfChanges(cwd: string, revision: string) {
 async function projectShelf(cwd: string, revision: string, changes: Awaited<ReturnType<typeof readShelfChanges>>, paths: ReadonlySet<string>): Promise<string> {
   /** 保留 Shelf 保存时的身份和时间，部分应用不会改变条目的排序。 */
   const [author, authorEmail, authorDate, committer, committerEmail, committerDate] = (await requireGitStdout(cwd, ['show', '-s', '--format=%an%x00%ae%x00%aI%x00%cn%x00%ce%x00%cI', revision])).split('\0');
-  const directory = await mkdtemp(join(tmpdir(), 'zeus-git-shelf-'));
+  const directory = await mkdtemp(join(tmpdir(), 'astra-git-shelf-'));
   const execution = projectGitExecution.getStore();
   try {
     const env = {
@@ -3959,22 +3977,22 @@ async function projectShelf(cwd: string, revision: string, changes: Awaited<Retu
 /** Shelf 保存成功后才恢复所选文件，并保留原 Git Stash 栈。 */
 async function shelveProjectGitChanges(cwd: string, message: string, requestedPaths?: string[]): Promise<GitRunnerResult> {
   const status = await getGitStatus(cwd);
-  if (status.conflictFiles.length || (await readIntegrationState(cwd))) throw gitCoreError('ZEUS_GIT_SHELF_CONFLICT', 'Finish the current Git operation before shelving.');
+  if (status.conflictFiles.length || (await readIntegrationState(cwd))) throw gitCoreError('ASTRA_GIT_SHELF_CONFLICT', 'Finish the current Git operation before shelving.');
   const eligible = status.fileStatuses.filter((file) => file.indexStatus !== '?');
   const files = requestedPaths ? requireRepositoryPaths(cwd, requestedPaths).map((path) => eligible.find((file) => file.path === path)) : eligible;
-  if (!files.length || files.some((file) => !file)) throw gitCoreError('ZEUS_GIT_SHELF_EMPTY', 'Select tracked changes that still exist.');
+  if (!files.length || files.some((file) => !file)) throw gitCoreError('ASTRA_GIT_SHELF_EMPTY', 'Select tracked changes that still exist.');
   const saved = await runGit(cwd, ['stash', 'create', requireSafeGitText(message, 'shelf name')]);
-  if (!saved.stdout.trim()) throw gitCoreError('ZEUS_GIT_SHELF_EMPTY', 'There are no tracked changes to shelve.');
+  if (!saved.stdout.trim()) throw gitCoreError('ASTRA_GIT_SHELF_EMPTY', 'There are no tracked changes to shelve.');
   const revision = requireGitObjectId(saved.stdout, 'shelf commit');
   const changes = await readShelfChanges(cwd, revision);
   const changedPaths = new Set([...changes.working, ...changes.index]);
   const selected = new Set(files.flatMap((file) => (file?.originalPath ? [file.path, file.originalPath] : file ? [file.path] : [])).filter((path) => changedPaths.has(path)));
-  if (!selected.size) throw gitCoreError('ZEUS_GIT_SHELF_EMPTY', 'The selected files have no changes Git can shelve.');
+  if (!selected.size) throw gitCoreError('ASTRA_GIT_SHELF_EMPTY', 'The selected files have no changes Git can shelve.');
   // Git 的 --others 包含被忽略文件，防止原重命名路径被新文件占用时覆盖内容。
   if ((await runGit(cwd, ['--literal-pathspecs', 'ls-files', '--others', '-z', '--', ...selected])).stdout) {
-    throw gitCoreError('ZEUS_GIT_SHELF_OVERWRITE', 'Move untracked files that overlap the selected paths before shelving.');
+    throw gitCoreError('ASTRA_GIT_SHELF_OVERWRITE', 'Move untracked files that overlap the selected paths before shelving.');
   }
-  const ref = `refs/zeus/shelf/${randomUUID()}`;
+  const ref = `refs/astra/shelf/${randomUUID()}`;
   const projected = selected.size === changedPaths.size ? revision : await projectShelf(cwd, revision, changes, selected);
   const stored = await runGit(cwd, ['update-ref', ref, projected]);
   return combineGitRunnerResults(saved, stored, await runGit(cwd, ['--literal-pathspecs', 'restore', '--source=' + changes.base, '--staged', '--worktree', '--', ...selected]));
@@ -3983,12 +4001,12 @@ async function shelveProjectGitChanges(cwd: string, message: string, requestedPa
 /** 应用选中的 Shelf 对象，索引或工作区发生冲突时保留全部原条目。 */
 async function unshelveProjectGitChanges(cwd: string, revision: string, action: Extract<ProjectGitAction, { type: 'unshelve' }>): Promise<GitRunnerResult> {
   if ((await readIntegrationState(cwd)) || (await getGitStatus(cwd)).conflictFiles.length) {
-    throw gitCoreError('ZEUS_GIT_SHELF_CONFLICT', 'Finish the current Git operation before unshelving.');
+    throw gitCoreError('ASTRA_GIT_SHELF_CONFLICT', 'Finish the current Git operation before unshelving.');
   }
   const changes = await readShelfChanges(cwd, revision);
   const all = new Set([...changes.working, ...changes.index]);
   const selected = action.paths ? new Set(requireRepositoryPaths(cwd, action.paths)) : all;
-  if ([...selected].some((path) => !all.has(path))) throw gitCoreError('ZEUS_GIT_SHELF_CHANGED', 'The selected files have changed. Refresh Shelf and try again.');
+  if ([...selected].some((path) => !all.has(path))) throw gitCoreError('ASTRA_GIT_SHELF_CHANGED', 'The selected files have changed. Refresh Shelf and try again.');
   // 同一份 Shelf 的暂存区和工作树可能含有不同的重命名关系。
   const renames = [...changes.workingFiles, ...changes.indexFiles].filter((file) => file.originalPath);
   for (let size = 0; size !== selected.size;) {
@@ -4012,12 +4030,12 @@ async function unshelveProjectGitChanges(cwd: string, revision: string, action: 
 export async function getProjectGitPushPreview(cwd: string, input: ProjectGitPushPreviewInput): Promise<ProjectGitPushPreview> {
   /** 分页位置与历史查询采用同一边界。 */
   const offset = input.offset ?? 0;
-  if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1_000_000) throw gitCoreError('ZEUS_GIT_HISTORY_OFFSET_INVALID', '提交分页位置无效。');
-  if (typeof input.sourceBranch !== 'string' || typeof input.remote !== 'string' || typeof input.targetBranch !== 'string') throw gitCoreError('ZEUS_GIT_PUSH_PREVIEW_INVALID', '推送预览参数无效。');
-  if (!input.remote.trim()) throw gitCoreError('ZEUS_GIT_REMOTE_REQUIRED', '必须选择已配置的远端。');
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1_000_000) throw gitCoreError('ASTRA_GIT_HISTORY_OFFSET_INVALID', '提交分页位置无效。');
+  if (typeof input.sourceBranch !== 'string' || typeof input.remote !== 'string' || typeof input.targetBranch !== 'string') throw gitCoreError('ASTRA_GIT_PUSH_PREVIEW_INVALID', '推送预览参数无效。');
+  if (!input.remote.trim()) throw gitCoreError('ASTRA_GIT_REMOTE_REQUIRED', '必须选择已配置的远端。');
   /** 仓库身份由调用层解析，此处再次确认 Git 元数据。 */
   const context = await getGitRepositoryContext(cwd);
-  if (!context.isRepository) throw gitCoreError('ZEUS_GIT_REPOSITORY_REQUIRED', '仓库不可用。');
+  if (!context.isRepository) throw gitCoreError('ASTRA_GIT_REPOSITORY_REQUIRED', '仓库不可用。');
   /** 来源必须是确实存在的本地分支。 */
   const source = await assertNamedBranchExists(context.topLevel, input.sourceBranch);
   /** 远端只从仓库配置中选择，不能将 URL 作为查询输入。 */
@@ -4028,7 +4046,7 @@ export async function getProjectGitPushPreview(cwd: string, input: ProjectGitPus
   const branchHeadSha = await resolveCommit(context.topLevel, localBranchRef(source));
   const sourceHeadSha = input.sourceRevision ? await resolveCommit(context.topLevel, requireGitObjectId(input.sourceRevision, 'push source commit')) : branchHeadSha;
   if (sourceHeadSha !== branchHeadSha && !(await gitCommitIsAncestor(context.topLevel, sourceHeadSha, branchHeadSha))) {
-    throw gitCoreError('ZEUS_GIT_PUSH_RANGE', 'The selected commit is outside the source branch.');
+    throw gitCoreError('ASTRA_GIT_PUSH_RANGE', 'The selected commit is outside the source branch.');
   }
   /** 没有本地记录只表示目标未知，不声明远端分支确实不存在。 */
   const targetHeadSha = context.remoteBranches.includes(`${remote}/${target}`) ? await resolveCommit(context.topLevel, `refs/remotes/${remote}/${target}`) : null;
@@ -4128,7 +4146,7 @@ export async function executeProjectGitAction(cwd: string, action: ProjectGitAct
 /** 在已持有的锁内读取实际仓库状态，校验动作目标后执行 Git。 */
 async function executeProjectGitActionInternal(cwd: string, action: ProjectGitAction): Promise<ProjectGitActionResult> {
   const context = await getGitRepositoryContext(cwd);
-  if (!context.isRepository) throw gitCoreError('ZEUS_GIT_REPOSITORY_REQUIRED', 'The selected directory is not a Git repository.');
+  if (!context.isRepository) throw gitCoreError('ASTRA_GIT_REPOSITORY_REQUIRED', 'The selected directory is not a Git repository.');
   const repositoryPath = context.topLevel;
   let args: string[];
   switch (action.type) {
@@ -4138,9 +4156,9 @@ async function executeProjectGitActionInternal(cwd: string, action: ProjectGitAc
       return finishProjectGitAction(repositoryPath, action.type, await shelveProjectGitChanges(repositoryPath, action.message, action.paths));
     case 'unshelve':
     case 'delete_shelf': {
-      if (!/^refs\/zeus\/shelf\/[a-f0-9-]{36}$/u.test(action.shelfRef)) throw gitCoreError('ZEUS_GIT_SHELF_INVALID', 'Select a shelf entry.');
+      if (!/^refs\/astra\/shelf\/[a-f0-9-]{36}$/u.test(action.shelfRef)) throw gitCoreError('ASTRA_GIT_SHELF_INVALID', 'Select a shelf entry.');
       const revision = await resolveCommit(repositoryPath, action.shelfRef);
-      if (revision !== action.revision) throw gitCoreError('ZEUS_GIT_SHELF_CHANGED', 'The shelf entry changed. Refresh Shelf and try again.');
+      if (revision !== action.revision) throw gitCoreError('ASTRA_GIT_SHELF_CHANGED', 'The shelf entry changed. Refresh Shelf and try again.');
       return finishProjectGitAction(
         repositoryPath,
         action.type,
@@ -4149,28 +4167,28 @@ async function executeProjectGitActionInternal(cwd: string, action: ProjectGitAc
     }
     case 'subtree': {
       const [path] = requireRepositoryPaths(repositoryPath, [action.path]);
-      if (!path || relative(repositoryPath, resolve(repositoryPath, path)) === '') throw gitCoreError('ZEUS_GIT_SUBTREE_INVALID', '子树必须使用仓库内的子目录。');
+      if (!path || relative(repositoryPath, resolve(repositoryPath, path)) === '') throw gitCoreError('ASTRA_GIT_SUBTREE_INVALID', '子树必须使用仓库内的子目录。');
       const remote = requireKnownRemote(context, action.remote);
       const branch = await assertGitBranchFormat(repositoryPath, action.branch, 'subtree branch');
-      if (action.operation !== 'push' && !(await getGitStatus(repositoryPath)).clean) throw gitCoreError('ZEUS_GIT_DIRTY', '添加或拉取子树前，请先提交或贮藏本地修改。');
+      if (action.operation !== 'push' && !(await getGitStatus(repositoryPath)).clean) throw gitCoreError('ASTRA_GIT_DIRTY', '添加或拉取子树前，请先提交或贮藏本地修改。');
       if (action.operation !== 'add') {
         const history = await requireGitStdout(repositoryPath, ['log', '--all', '--format=%b', '--grep=git-subtree-dir:']);
-        if (![...history.matchAll(/^git-subtree-dir:\s*(.+)$/gm)].some((match) => match[1]!.trim() === path)) throw gitCoreError('ZEUS_GIT_SUBTREE_INVALID', '该目录没有子树记录，请先确认子树路径。');
+        if (![...history.matchAll(/^git-subtree-dir:\s*(.+)$/gm)].some((match) => match[1]!.trim() === path)) throw gitCoreError('ASTRA_GIT_SUBTREE_INVALID', '该目录没有子树记录，请先确认子树路径。');
       }
       args = ['subtree', action.operation, `--prefix=${path}`, ...(action.operation === 'push' ? [] : ['--squash']), remote, branch];
       break;
     }
     case 'submodule_update': {
       const modules = await readRegisteredSubmodules(repositoryPath);
-      if (!modules.some((item) => item.path === action.path)) throw gitCoreError('ZEUS_GIT_SUBMODULE_INVALID', '该路径不是当前仓库登记的子模块。');
+      if (!modules.some((item) => item.path === action.path)) throw gitCoreError('ASTRA_GIT_SUBMODULE_INVALID', '该路径不是当前仓库登记的子模块。');
       args = ['--literal-pathspecs', 'submodule', 'update', '--init', '--', action.path];
       break;
     }
     case 'continue_integration':
     case 'skip_integration':
     case 'abort_integration': {
-      if ((await readIntegrationState(repositoryPath)) !== action.kind) throw gitCoreError('ZEUS_GIT_INTEGRATION_CHANGED', 'The Git operation changed. Refresh and try again.');
-      if (action.type === 'skip_integration' && action.kind === 'merge') throw gitCoreError('ZEUS_GIT_INTEGRATION_CHANGED', 'Merge does not support Skip.');
+      if ((await readIntegrationState(repositoryPath)) !== action.kind) throw gitCoreError('ASTRA_GIT_INTEGRATION_CHANGED', 'The Git operation changed. Refresh and try again.');
+      if (action.type === 'skip_integration' && action.kind === 'merge') throw gitCoreError('ASTRA_GIT_INTEGRATION_CHANGED', 'Merge does not support Skip.');
       const flag = action.type === 'abort_integration' ? '--abort' : action.type === 'skip_integration' ? '--skip' : '--continue';
       const command = ['-c', 'core.editor=true', action.kind, flag];
       const mayPauseAgain = action.kind === 'cherry-pick' || action.kind === 'revert' ? action.kind : undefined;
@@ -4187,7 +4205,7 @@ async function executeProjectGitActionInternal(cwd: string, action: ProjectGitAc
       const selected = requireRepositoryPaths(repositoryPath, action.paths);
       const status = await getGitStatus(repositoryPath);
       const entries = selected.map((path) => status.fileStatuses.find((file) => file.path === path));
-      if (status.conflictFiles.length || entries.some((file) => !file || file.indexStatus === '?')) throw gitCoreError('ZEUS_GIT_ROLLBACK_INVALID', '文件状态已变化或存在冲突，请刷新后回滚已跟踪文件。');
+      if (status.conflictFiles.length || entries.some((file) => !file || file.indexStatus === '?')) throw gitCoreError('ASTRA_GIT_ROLLBACK_INVALID', '文件状态已变化或存在冲突，请刷新后回滚已跟踪文件。');
       /** 恢复重命名的旧路径之前，不覆盖该位置重新出现的文件。 */
       for (const file of entries) {
         if (file?.originalPath && file.indexStatus === 'R') {
@@ -4195,7 +4213,7 @@ async function executeProjectGitActionInternal(cwd: string, action: ProjectGitAc
             if (error.code === 'ENOENT') return null;
             throw error;
           });
-          if (present) throw gitCoreError('ZEUS_GIT_ROLLBACK_INVALID', `重命名来源位置已有文件：${file.originalPath}`);
+          if (present) throw gitCoreError('ASTRA_GIT_ROLLBACK_INVALID', `重命名来源位置已有文件：${file.originalPath}`);
         }
       }
       const paths = requireRepositoryPaths(
@@ -4210,7 +4228,7 @@ async function executeProjectGitActionInternal(cwd: string, action: ProjectGitAc
       const paths = requireRepositoryPaths(repositoryPath, action.paths);
       const status = await getGitStatus(repositoryPath);
       if (status.conflictFiles.length || paths.some((path) => !status.fileStatuses.some((file) => file.path === path && file.indexStatus !== '?')))
-        throw gitCoreError('ZEUS_GIT_DISCARD_INVALID', '只能丢弃已跟踪文件的未暂存修改；未跟踪文件和冲突文件不会被删除。');
+        throw gitCoreError('ASTRA_GIT_DISCARD_INVALID', '只能丢弃已跟踪文件的未暂存修改；未跟踪文件和冲突文件不会被删除。');
       args = ['--literal-pathspecs', 'restore', '--worktree', '--', ...paths];
       break;
     }
@@ -4247,9 +4265,9 @@ async function executeProjectGitActionInternal(cwd: string, action: ProjectGitAc
     case 'apply_patch': {
       const patch = action.patch;
       if (!patch.trim() || patch.length > 2 * 1024 * 1024 || patch.includes('\0') || (!patch.includes('\ndiff --git ') && !patch.startsWith('diff --git '))) {
-        throw gitCoreError('ZEUS_GIT_PATCH_INVALID', 'Git hunk patch is invalid or exceeds the size limit.');
+        throw gitCoreError('ASTRA_GIT_PATCH_INVALID', 'Git hunk patch is invalid or exceeds the size limit.');
       }
-      if (action.target === 'worktree' && !action.reverse) throw gitCoreError('ZEUS_GIT_PATCH_TARGET_INVALID', 'Working-tree patches may only discard an existing hunk.');
+      if (action.target === 'worktree' && !action.reverse) throw gitCoreError('ASTRA_GIT_PATCH_TARGET_INVALID', 'Working-tree patches may only discard an existing hunk.');
       args = ['apply', ...(action.target === 'worktree' ? [] : ['--cached']), ...(action.reverse ? ['--reverse'] : []), '--whitespace=nowarn', '-'];
       return finishProjectGitAction(repositoryPath, action.type, await runGit(repositoryPath, args, patch));
     }
@@ -4258,11 +4276,11 @@ async function executeProjectGitActionInternal(cwd: string, action: ProjectGitAc
       if (action.paths !== undefined) {
         // 源码侧勾选代表本次提交范围，不改变未勾选文件的暂存状态。
         if ((action.expectedHeadSha !== undefined && action.expectedHeadSha !== context.headSha) || (action.expectedBranch !== undefined && action.expectedBranch !== context.branch)) {
-          throw gitCoreError('ZEUS_GIT_SELECTION_CHANGED', '当前分支或提交已变化，请刷新更改后重新确认提交范围。');
+          throw gitCoreError('ASTRA_GIT_SELECTION_CHANGED', '当前分支或提交已变化，请刷新更改后重新确认提交范围。');
         }
-        if (await readIntegrationState(repositoryPath)) throw gitCoreError('ZEUS_GIT_INTEGRATION_ACTIVE', '合并或变基期间请在 Git 工作区解决冲突并继续操作。');
+        if (await readIntegrationState(repositoryPath)) throw gitCoreError('ASTRA_GIT_INTEGRATION_ACTIVE', '合并或变基期间请在 Git 工作区解决冲突并继续操作。');
         const status = await getGitStatus(repositoryPath);
-        if (status.conflictFiles.length) throw gitCoreError('ZEUS_GIT_CONFLICTS_REMAIN', '请先解决仓库中的冲突。');
+        if (status.conflictFiles.length) throw gitCoreError('ASTRA_GIT_CONFLICTS_REMAIN', '请先解决仓库中的冲突。');
         const paths = await selectedCommitPaths(repositoryPath, action.paths, status);
         await stageRepositoryPaths(repositoryPath, paths);
         args = ['--literal-pathspecs', 'commit', '--only', '-m', message, '--', ...paths];
@@ -4313,14 +4331,14 @@ async function executeProjectGitActionInternal(cwd: string, action: ProjectGitAc
         readGitStdout(repositoryPath, ['config', '--get', `branch.${branch}.merge`]),
         requireGitStdout(repositoryPath, ['for-each-ref', '--format=%(upstream)', localBranchRef(branch)]),
       ]);
-      if (!remote || !upstream.startsWith('refs/heads/') || !trackingRef.startsWith('refs/remotes/')) throw gitCoreError('ZEUS_GIT_UPSTREAM_REQUIRED', `Branch '${branch}' does not track a remote branch.`);
+      if (!remote || !upstream.startsWith('refs/heads/') || !trackingRef.startsWith('refs/remotes/')) throw gitCoreError('ASTRA_GIT_UPSTREAM_REQUIRED', `Branch '${branch}' does not track a remote branch.`);
       const upstreamRef = localBranchRef(await assertGitBranchFormat(repositoryPath, upstream.slice(11), 'upstream branch'));
       /** 从该分支自己的跟踪引用读取结果，避免借用共享的 FETCH_HEAD。 */
       const fetched = await runGit(repositoryPath, ['fetch', '--no-tags', '--no-write-fetch-head', '--', requireKnownRemote(context, remote), upstreamRef]);
       const [upstreamSha, localSha] = await Promise.all([resolveCommit(repositoryPath, trackingRef), resolveCommit(repositoryPath, localBranchRef(branch))]);
       if (await gitCommitIsAncestor(repositoryPath, upstreamSha, localSha)) return finishProjectGitAction(repositoryPath, action.type, fetched, { before: localSha, after: localSha });
       if (!(await gitCommitIsAncestor(repositoryPath, localSha, upstreamSha))) {
-        throw gitCoreError('ZEUS_GIT_UPDATE_BRANCH_DIVERGED', `Branch '${branch}' has diverged. Check it out before updating with Merge or Rebase.`);
+        throw gitCoreError('ASTRA_GIT_UPDATE_BRANCH_DIVERGED', `Branch '${branch}' has diverged. Check it out before updating with Merge or Rebase.`);
       }
       /** 无强制标记的本地 fetch 让 Git 同时保护快进和其他 worktree 中的签出。 */
       const updated = await runGit(repositoryPath, ['fetch', '--no-tags', '--no-write-fetch-head', '.', `${upstreamSha}:${localBranchRef(branch)}`]);
@@ -4332,7 +4350,7 @@ async function executeProjectGitActionInternal(cwd: string, action: ProjectGitAc
       break;
     case 'checkout_rebase': {
       if (context.detached || context.branch !== action.expectedBranch || context.headSha !== action.expectedHeadSha || !context.headSha) {
-        throw gitCoreError('ZEUS_GIT_CHECKOUT_REBASE_CONTEXT_CHANGED', 'The current branch or HEAD changed. Refresh before starting Checkout and Rebase.');
+        throw gitCoreError('ASTRA_GIT_CHECKOUT_REBASE_CONTEXT_CHANGED', 'The current branch or HEAD changed. Refresh before starting Checkout and Rebase.');
       }
       const branchName = action.baseRef ? await assertGitBranchFormat(repositoryPath, action.branchName, 'branch') : await assertNamedBranchExists(repositoryPath, action.branchName);
       const output = await runWithSmartStash(repositoryPath, 'Checkout and Rebase', async () => {
@@ -4341,7 +4359,7 @@ async function executeProjectGitActionInternal(cwd: string, action: ProjectGitAc
         try {
           return combineGitRunnerResults(switched, await runGitPreservingConflict(repositoryPath, ['rebase', context.headSha], 'rebase'));
         } catch (error) {
-          throw gitCoreError('ZEUS_GIT_CHECKOUT_REBASE_FAILED', `Checked out '${branchName}', but the rebase did not complete.`, gitErrorOutput(error));
+          throw gitCoreError('ASTRA_GIT_CHECKOUT_REBASE_FAILED', `Checked out '${branchName}', but the rebase did not complete.`, gitErrorOutput(error));
         }
       });
       return finishProjectGitAction(repositoryPath, action.type, output);
@@ -4370,21 +4388,21 @@ async function executeProjectGitActionInternal(cwd: string, action: ProjectGitAc
       break;
     case 'merge':
       if (typeof action.expectedBranch !== 'string' || !action.expectedBranch.trim() || typeof action.expectedHeadSha !== 'string' || !action.expectedHeadSha.trim()) {
-        throw gitCoreError('ZEUS_GIT_MERGE_CONTEXT_REQUIRED', '合并必须提供已确认的目标分支与提交，请刷新仓库后重新确认。');
+        throw gitCoreError('ASTRA_GIT_MERGE_CONTEXT_REQUIRED', '合并必须提供已确认的目标分支与提交，请刷新仓库后重新确认。');
       }
       if (context.detached || action.expectedBranch !== context.branch || action.expectedHeadSha !== context.headSha) {
-        throw gitCoreError('ZEUS_GIT_MERGE_CONTEXT_CHANGED', '目标分支或提交已变化，本次合并未执行。请刷新仓库后重新确认。');
+        throw gitCoreError('ASTRA_GIT_MERGE_CONTEXT_CHANGED', '目标分支或提交已变化，本次合并未执行。请刷新仓库后重新确认。');
       }
       args = ['merge', '--no-edit', await assertGitBranchFormat(repositoryPath, action.branchName, 'merge branch')];
       break;
     case 'rebase':
       if ((action.expectedBranch !== undefined || action.expectedHeadSha !== undefined) && (context.detached || context.branch !== action.expectedBranch || context.headSha !== action.expectedHeadSha)) {
-        throw gitCoreError('ZEUS_GIT_REBASE_CONTEXT_CHANGED', 'The current branch or HEAD changed. Refresh before starting Rebase.');
+        throw gitCoreError('ASTRA_GIT_REBASE_CONTEXT_CHANGED', 'The current branch or HEAD changed. Refresh before starting Rebase.');
       }
       args = ['rebase', await assertGitBranchFormat(repositoryPath, action.branchName, 'rebase branch')];
       break;
     case 'stash':
-      args = ['stash', 'push', ...(action.includeUntracked ? ['-u'] : []), ...(action.keepIndex ? ['--keep-index'] : []), '-m', requireSafeGitText(action.message || 'Zeus shelf', 'stash message')];
+      args = ['stash', 'push', ...(action.includeUntracked ? ['-u'] : []), ...(action.keepIndex ? ['--keep-index'] : []), '-m', requireSafeGitText(action.message || 'Astra shelf', 'stash message')];
       break;
     case 'apply_stash':
       args = ['stash', action.pop ? 'pop' : 'apply', requireStashRef(action.stashRef)];
@@ -4399,7 +4417,7 @@ async function executeProjectGitActionInternal(cwd: string, action: ProjectGitAc
   const operation = () => (conflictCapable ? runGitPreservingConflict(repositoryPath, args, pausedKind) : runGit(repositoryPath, args));
   const switchingAction = action.type === 'checkout' || action.type === 'checkout_revision' || (action.type === 'create_branch' && action.checkout !== false) ? action : null;
   if (switchingAction && (await getGitStatus(repositoryPath)).conflictFiles.length > 0) {
-    throw gitCoreError('ZEUS_GIT_CHECKOUT_CONFLICTED', `当前仓库存在未解决的冲突，无法切换到${projectGitSwitchTarget(switchingAction)}。请先处理并确认冲突文件；本次切换未执行。`);
+    throw gitCoreError('ASTRA_GIT_CHECKOUT_CONFLICTED', `当前仓库存在未解决的冲突，无法切换到${projectGitSwitchTarget(switchingAction)}。请先处理并确认冲突文件；本次切换未执行。`);
   }
   try {
     const output = switchingAction?.smart ? await runWithSmartStash(repositoryPath, 'Smart Checkout', operation) : await operation();
@@ -4416,13 +4434,13 @@ async function selectedCommitPaths(cwd: string, requested: string[], status: Git
   const paths = requireRepositoryPaths(cwd, requested);
   for (const path of [...paths]) {
     const file = status.fileStatuses.find((item) => item.path === path);
-    if (!file || path.endsWith('/')) throw gitCoreError('ZEUS_GIT_SELECTION_CHANGED', 'Refresh Local Changes and select changed files.');
+    if (!file || path.endsWith('/')) throw gitCoreError('ASTRA_GIT_SELECTION_CHANGED', 'Refresh Local Changes and select changed files.');
     if (file.category !== 'renamed' || !file.originalPath || paths.includes(file.originalPath)) continue;
     const entry = await lstat(resolve(cwd, file.originalPath)).catch((error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') return null;
       throw error;
     });
-    if (entry) throw gitCoreError('ZEUS_GIT_SELECTION_CHANGED', 'The renamed source path exists again. Select that path too, or resolve its changes.');
+    if (entry) throw gitCoreError('ASTRA_GIT_SELECTION_CHANGED', 'The renamed source path exists again. Select that path too, or resolve its changes.');
     paths.push(file.originalPath);
   }
   return paths;
@@ -4441,7 +4459,7 @@ function classifyGitSwitchFailure(action: ProjectGitSwitchAction, error: unknown
   const output = gitErrorOutput(error);
   const target = projectGitSwitchTarget(action);
   if (/(?:already (?:used by|checked out(?: in| at)?|in use).*worktree|is already used by worktree|is already checked out)/iu.test(output)) {
-    return gitCoreError('ZEUS_GIT_CHECKOUT_BRANCH_IN_USE', `无法切换到${target}：该分支已在其他工作区中使用。请先在其他工作区切换到别的分支，或在对应工作区继续操作；本次切换未执行。`, output);
+    return gitCoreError('ASTRA_GIT_CHECKOUT_BRANCH_IN_USE', `无法切换到${target}：该分支已在其他工作区中使用。请先在其他工作区切换到别的分支，或在对应工作区继续操作；本次切换未执行。`, output);
   }
   const trackedChanges =
     /(?:local changes to the following files would be overwritten by (?:checkout|switch)|your local changes[\s\S]*would be overwritten by (?:checkout|switch)|please commit your changes or stash them before you switch branches)/iu.test(
@@ -4450,9 +4468,9 @@ function classifyGitSwitchFailure(action: ProjectGitSwitchAction, error: unknown
   const untrackedFiles = /(?:following )?untracked working tree files would be overwritten by (?:checkout|switch)/iu.test(output);
   if (trackedChanges || untrackedFiles) {
     const kind = trackedChanges && untrackedFiles ? '未提交修改和未跟踪文件' : trackedChanges ? '未提交修改' : '未跟踪文件';
-    return gitCoreError('ZEUS_GIT_CHECKOUT_BLOCKED', `无法切换到${target}：当前工作区的${kind}会被目标内容覆盖。切换未执行；请先提交、贮藏，或检查后放弃/移开相关文件。`, output);
+    return gitCoreError('ASTRA_GIT_CHECKOUT_BLOCKED', `无法切换到${target}：当前工作区的${kind}会被目标内容覆盖。切换未执行；请先提交、贮藏，或检查后放弃/移开相关文件。`, output);
   }
-  return gitCoreError('ZEUS_GIT_SWITCH_FAILED', `切换到${target}未完成，Git 未确认是否修改了工作区。请刷新仓库状态并查看错误详情后再继续。`, output);
+  return gitCoreError('ASTRA_GIT_SWITCH_FAILED', `切换到${target}未完成，Git 未确认是否修改了工作区。请刷新仓库状态并查看错误详情后再继续。`, output);
 }
 
 function gitErrorOutput(error: unknown): string {
@@ -4486,7 +4504,7 @@ async function executeProjectGitUpdate(repositoryPath: string, strategy: 'merge'
   const context = await getGitRepositoryContext(repositoryPath);
   requireNamedCurrentBranch(context);
   const upstream = await readGitStdout(repositoryPath, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}']);
-  if (!upstream) throw gitCoreError('ZEUS_GIT_UPSTREAM_REQUIRED', `Current branch ${context.branch} does not track a remote branch.`);
+  if (!upstream) throw gitCoreError('ASTRA_GIT_UPSTREAM_REQUIRED', `Current branch ${context.branch} does not track a remote branch.`);
   await resolveCommit(repositoryPath, upstream);
   const operation = async (): Promise<GitRunnerResult> => {
     const fetched = await runGit(repositoryPath, ['fetch', '--all', '--prune']);
@@ -4504,16 +4522,16 @@ async function executeProjectGitUpdate(repositoryPath: string, strategy: 'merge'
 /** 本地改动在 Git 操作暂停期间保留在可从 Stash 访问的对象中。 */
 async function runWithSmartStash(repositoryPath: string, label: string, operation: () => Promise<GitRunnerResult>): Promise<GitRunnerResult> {
   const before = await getGitStatus(repositoryPath);
-  if (before.conflictFiles.length > 0 || (await readIntegrationState(repositoryPath))) throw gitCoreError('ZEUS_GIT_CONFLICT_IN_PROGRESS', 'Finish the current Git operation before continuing.');
+  if (before.conflictFiles.length > 0 || (await readIntegrationState(repositoryPath))) throw gitCoreError('ASTRA_GIT_CONFLICT_IN_PROGRESS', 'Finish the current Git operation before continuing.');
   if (before.clean) return operation();
   const marker = await smartStashMarker(repositoryPath);
   // 在终端结束的操作仍可从 Stash 手动恢复，旧标记不能用于本次操作。
   await rm(marker, { force: true });
-  const message = `Zeus ${label} ${new Date().toISOString()}`;
+  const message = `Astra ${label} ${new Date().toISOString()}`;
   const previousStash = await readGitStdout(repositoryPath, ['rev-parse', '--verify', 'refs/stash']);
   const saved = await runGit(repositoryPath, ['stash', 'push', '-u', '-m', message]);
   const stashHash = await readGitStdout(repositoryPath, ['rev-parse', '--verify', 'refs/stash']);
-  if (!stashHash || stashHash === previousStash) throw gitCoreError('ZEUS_GIT_SMART_STASH_UNAVAILABLE', 'Git could not save these local changes to a new Stash.', saved.stdout);
+  if (!stashHash || stashHash === previousStash) throw gitCoreError('ASTRA_GIT_SMART_STASH_UNAVAILABLE', 'Git could not save these local changes to a new Stash.', saved.stdout);
   await writeFile(marker, stashHash, { flag: 'wx' });
   let operated: GitRunnerResult;
   try {
@@ -4521,19 +4539,19 @@ async function runWithSmartStash(repositoryPath: string, label: string, operatio
   } catch (error) {
     const reason = error instanceof Error ? error.message : 'Git operation failed.';
     const restored = await resumeSmartStash(repositoryPath).catch((restoreError: unknown) => {
-      throw gitCoreError('ZEUS_GIT_SMART_OPERATION_FAILED', reason, gitErrorOutput(restoreError));
+      throw gitCoreError('ASTRA_GIT_SMART_OPERATION_FAILED', reason, gitErrorOutput(restoreError));
     });
     if ((await getGitStatus(repositoryPath)).conflictFiles.length > 0) {
       return combineGitRunnerResults(saved, restored, { stdout: '', stderr: reason });
     }
-    throw gitCoreError('ZEUS_GIT_SMART_OPERATION_FAILED', reason, [restored.stdout, restored.stderr].filter(Boolean).join('\n'));
+    throw gitCoreError('ASTRA_GIT_SMART_OPERATION_FAILED', reason, [restored.stdout, restored.stderr].filter(Boolean).join('\n'));
   }
   return combineGitRunnerResults(saved, operated, await resumeSmartStash(repositoryPath));
 }
 
 /** 暂存恢复标记属于发起操作的 worktree。 */
 async function smartStashMarker(cwd: string): Promise<string> {
-  return resolve(cwd, await requireGitStdout(cwd, ['rev-parse', '--git-path', 'zeus-smart-stash']));
+  return resolve(cwd, await requireGitStdout(cwd, ['rev-parse', '--git-path', 'astra-smart-stash']));
 }
 
 /** Git 完成或终止当前操作后恢复原来的暂存区和工作树。 */
@@ -4552,7 +4570,7 @@ async function resumeSmartStash(repositoryPath: string): Promise<GitRunnerResult
     const restoration = await restoreSmartStash(repositoryPath, stashHash);
     return restoration.conflict ? combineGitRunnerResults(restoration.output, { stdout: '', stderr: `Restoring local changes caused conflicts. Stash ${stashHash.slice(0, 8)} was preserved.` }) : restoration.output;
   } catch (error) {
-    throw gitCoreError('ZEUS_GIT_SMART_RESTORE_FAILED', `Local changes remain saved in stash ${stashHash.slice(0, 8)}.`, gitErrorOutput(error));
+    throw gitCoreError('ASTRA_GIT_SMART_RESTORE_FAILED', `Local changes remain saved in stash ${stashHash.slice(0, 8)}.`, gitErrorOutput(error));
   }
 }
 
@@ -4589,14 +4607,14 @@ function combineGitRunnerResults(...results: GitRunnerResult[]): GitRunnerResult
 }
 
 function requireNamedCurrentBranch(context: GitRepositoryContext): string {
-  if (context.detached) throw gitCoreError('ZEUS_GIT_NAMED_BRANCH_REQUIRED', 'This action requires a current named branch. Create or check out a local branch first.');
+  if (context.detached) throw gitCoreError('ASTRA_GIT_NAMED_BRANCH_REQUIRED', 'This action requires a current named branch. Create or check out a local branch first.');
   return context.branch;
 }
 
 /** 读取一个精确提交或贮藏的文件和差异，供独立 Repository Diff 与历史检查器复用。 */
 export async function getProjectGitCommitDetail(cwd: string, commitHash: string): Promise<ProjectGitCommitDetail> {
   const context = await getGitRepositoryContext(cwd);
-  if (!context.isRepository) throw gitCoreError('ZEUS_GIT_REPOSITORY_REQUIRED', 'The selected directory is not a Git repository.');
+  if (!context.isRepository) throw gitCoreError('ASTRA_GIT_REPOSITORY_REQUIRED', 'The selected directory is not a Git repository.');
   const requestedRevision = commitHash.trim();
   const stashRef = /^stash@\{\d+\}$/u.test(requestedRevision) ? requireStashRef(requestedRevision) : null;
   const commit = await resolveCommit(context.topLevel, stashRef ?? requestedRevision);
@@ -4629,7 +4647,7 @@ export async function getProjectGitComparisonDiff(cwd: string, branchName: strin
   if (path !== undefined && mode === 'working-tree' && branchName === 'HEAD') return getGitDiff(cwd, path);
   /** 比较只依赖 Git 根和固定引用，不重复枚举分支、远端和 worktree。 */
   const topLevel = await requireGitStdout(cwd, ['rev-parse', '--show-toplevel']).catch(() => {
-    throw gitCoreError('ZEUS_GIT_REPOSITORY_REQUIRED', 'The selected directory is not a Git repository.');
+    throw gitCoreError('ASTRA_GIT_REPOSITORY_REQUIRED', 'The selected directory is not a Git repository.');
   });
   const revision = mode === 'current' || mode === 'working-tree' ? await resolveCommit(topLevel, branchName) : null;
   /** 选中已提交文件时固定两端，供补丁和授权全文共用重命名结果。 */
@@ -4725,40 +4743,40 @@ export async function getFileBlame(cwd: string, filePath: string, ref?: string, 
   const projectRoot = canonicalFilesystemPath(cwd);
   const requestedPath = filePath;
   if (!requestedPath || requestedPath.includes('\0') || isAbsolute(requestedPath) || requestedPath.includes('\\')) {
-    throw gitCoreError('ZEUS_GIT_PATH_INVALID', 'A source file path must be a safe relative path.');
+    throw gitCoreError('ASTRA_GIT_PATH_INVALID', 'A source file path must be a safe relative path.');
   }
   const normalizedPath = requestedPath;
   const pathSegments = normalizedPath.split(sep).filter(Boolean);
   if (pathSegments.some((segment) => segment === '.' || segment === '..' || segment === '.git')) {
-    throw gitCoreError('ZEUS_GIT_PATH_INVALID', `Invalid source file path: ${filePath}`);
+    throw gitCoreError('ASTRA_GIT_PATH_INVALID', `Invalid source file path: ${filePath}`);
   }
   const absolutePath = canonicalFilesystemPath(resolve(projectRoot, normalizedPath));
   if (!isPathInside(projectRoot, absolutePath) || absolutePath === projectRoot) {
-    throw gitCoreError('ZEUS_GIT_PATH_INVALID', `Source file path escapes the selected project: ${filePath}`);
+    throw gitCoreError('ASTRA_GIT_PATH_INVALID', `Source file path escapes the selected project: ${filePath}`);
   }
 
   // 文件可能位于子模块或独立子仓库，授权边界仍由项目根目录约束。
-  if (relative(projectRoot, absolutePath).split(sep).includes('.git')) throw gitCoreError('ZEUS_GIT_PATH_INVALID', '不能读取 Git 管理目录的归属。');
+  if (relative(projectRoot, absolutePath).split(sep).includes('.git')) throw gitCoreError('ASTRA_GIT_PATH_INVALID', '不能读取 Git 管理目录的归属。');
   const context = await getGitRepositoryContext(dirname(absolutePath));
-  if (!context.isRepository) throw gitCoreError('ZEUS_GIT_REPOSITORY_REQUIRED', 'The selected directory is not a Git repository.');
+  if (!context.isRepository) throw gitCoreError('ASTRA_GIT_REPOSITORY_REQUIRED', 'The selected directory is not a Git repository.');
   const repositoryRoot = canonicalFilesystemPath(context.topLevel);
   if (!isPathInside(repositoryRoot, absolutePath) || absolutePath === repositoryRoot) {
-    throw gitCoreError('ZEUS_GIT_PATH_INVALID', `Source file path is outside the Git repository: ${filePath}`);
+    throw gitCoreError('ASTRA_GIT_PATH_INVALID', `Source file path is outside the Git repository: ${filePath}`);
   }
   const repositoryPath = relative(repositoryRoot, absolutePath);
   if (!repositoryPath || isAbsolute(repositoryPath) || repositoryPath === '..' || repositoryPath.startsWith(`..${sep}`)) {
-    throw gitCoreError('ZEUS_GIT_PATH_INVALID', `Invalid repository-relative source path: ${filePath}`);
+    throw gitCoreError('ASTRA_GIT_PATH_INVALID', `Invalid repository-relative source path: ${filePath}`);
   }
 
   const revision = ref?.trim() ? await resolveCommit(repositoryRoot, ref) : undefined;
   const verifyContent = async () => {
     if (expectedSha256 === undefined) return;
-    if (revision || !/^[a-f0-9]{64}$/u.test(expectedSha256)) throw gitCoreError('ZEUS_GIT_BLAME_REVISION_INVALID', '源码版本校验参数无效。');
+    if (revision || !/^[a-f0-9]{64}$/u.test(expectedSha256)) throw gitCoreError('ASTRA_GIT_BLAME_REVISION_INVALID', '源码版本校验参数无效。');
     const bytes = await readFile(absolutePath);
     const actual = createHash('sha256').update(bytes).digest('hex');
     // 会话预览的 UTF-8 解码会去除 BOM，兼容正文摘要和项目编辑器的原始字节摘要。
     const previewHash = bytes.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf])) ? createHash('sha256').update(bytes.subarray(3)).digest('hex') : actual;
-    if (actual !== expectedSha256 && previewHash !== expectedSha256) throw gitCoreError('ZEUS_GIT_BLAME_STALE', '文件内容已经变化，请重新打开文件后查看归属。');
+    if (actual !== expectedSha256 && previewHash !== expectedSha256) throw gitCoreError('ASTRA_GIT_BLAME_STALE', '文件内容已经变化，请重新打开文件后查看归属。');
   };
   await verifyContent();
   const args = ['-c', 'core.quotePath=false', '--no-pager', 'blame', '--line-porcelain', ...(revision ? [revision] : []), '--', repositoryPath];
@@ -4766,7 +4784,7 @@ export async function getFileBlame(cwd: string, filePath: string, ref?: string, 
   try {
     ({ stdout } = await execFileAsync('git', args, { cwd: repositoryRoot, timeout: 30_000, maxBuffer: 32 * 1024 * 1024 }));
   } catch (error) {
-    throw gitCoreError('ZEUS_GIT_BLAME_FAILED', `Unable to read Git blame for ${filePath}.`, commandFailureDetail(error));
+    throw gitCoreError('ASTRA_GIT_BLAME_FAILED', `Unable to read Git blame for ${filePath}.`, commandFailureDetail(error));
   }
   await verifyContent();
   return {
@@ -4866,25 +4884,25 @@ async function readProjectGitRecentRefs(cwd: string, reflog: string, context: Gi
 
 function requireKnownRemote(context: GitRepositoryContext, requested?: string): string {
   const remote = requested?.trim() || (context.remotes.includes('origin') ? 'origin' : context.remotes[0]);
-  if (!remote || remote.startsWith('-') || remote.includes('\0') || !context.remotes.includes(remote)) throw gitCoreError('ZEUS_GIT_REMOTE_REQUIRED', 'A configured repository remote is required.');
+  if (!remote || remote.startsWith('-') || remote.includes('\0') || !context.remotes.includes(remote)) throw gitCoreError('ASTRA_GIT_REMOTE_REQUIRED', 'A configured repository remote is required.');
   return remote;
 }
 
 function requireRepositoryPaths(repositoryPath: string, paths: string[]): string[] {
   const normalized = Array.from(new Set(paths));
-  if (normalized.length === 0) throw gitCoreError('ZEUS_GIT_PATH_REQUIRED', 'At least one repository path is required.');
+  if (normalized.length === 0) throw gitCoreError('ASTRA_GIT_PATH_REQUIRED', 'At least one repository path is required.');
   for (const path of normalized) {
-    if (!path || isAbsolute(path) || path.includes('\0')) throw gitCoreError('ZEUS_GIT_PATH_INVALID', `Invalid repository path: ${path}`);
+    if (!path || isAbsolute(path) || path.includes('\0')) throw gitCoreError('ASTRA_GIT_PATH_INVALID', `Invalid repository path: ${path}`);
     const target = resolve(repositoryPath, path);
     const targetRelative = relative(repositoryPath, target);
-    if (targetRelative === '..' || targetRelative.startsWith(`..${sep}`) || isAbsolute(targetRelative)) throw gitCoreError('ZEUS_GIT_PATH_INVALID', `Repository path is outside the selected repository: ${path}`);
+    if (targetRelative === '..' || targetRelative.startsWith(`..${sep}`) || isAbsolute(targetRelative)) throw gitCoreError('ASTRA_GIT_PATH_INVALID', `Repository path is outside the selected repository: ${path}`);
   }
   return normalized;
 }
 
 function requireStashRef(value: string): string {
   const normalized = value.trim();
-  if (!/^stash@\{\d+\}$/u.test(normalized)) throw gitCoreError('ZEUS_GIT_STASH_REF_INVALID', `Invalid stash reference: ${normalized}`);
+  if (!/^stash@\{\d+\}$/u.test(normalized)) throw gitCoreError('ASTRA_GIT_STASH_REF_INVALID', `Invalid stash reference: ${normalized}`);
   return normalized;
 }
 
@@ -5191,7 +5209,7 @@ function stripDiffPathPrefix(value: string): string {
 export function buildGitPatchExport(diff: GitDiffSummary, createdAt = new Date().toISOString()): GitPatchExport {
   const timestamp = createdAt.replace(/[^0-9A-Za-z]/g, '-');
   return {
-    fileName: `zeus-diff-${timestamp}.patch`,
+    fileName: `astra-diff-${timestamp}.patch`,
     mimeType: 'text/x-patch',
     patchText: diff.diffText,
     files: diff.files,

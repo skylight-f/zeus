@@ -1,6 +1,6 @@
 import { createElement } from 'react';
-import { parseModelRef } from '@zeus/shared';
-import type { ZeusSelectOption, ZeusSelectPinning } from './ZeusSelect.js';
+import { parseModelRef } from '@astra/shared';
+import type { AstraSelectOption, AstraSelectPinning } from './AstraSelect.js';
 import { ModelProviderBadge } from './modelProviderAppearance.js';
 
 export interface ModelOptionSource {
@@ -23,7 +23,7 @@ export interface PresentedModelGroup<Model extends ModelOptionSource> {
   models: readonly Model[];
 }
 
-export interface PresentedModelOption extends Pick<ZeusSelectOption<string>, 'icon' | 'showIconInTrigger'> {
+export interface PresentedModelOption extends Pick<AstraSelectOption<string>, 'icon' | 'showIconInTrigger'> {
   value: string;
   label: string;
   group?: string;
@@ -33,12 +33,12 @@ export interface PresentedModelOption extends Pick<ZeusSelectOption<string>, 'ic
 }
 
 /** 手工构造选项的入口与共享目录使用同一个供应商图标。 */
-export function modelProviderOption({ sourceId, sourceName, templateId, iconDataUrl }: Parameters<typeof ModelProviderBadge>[0]): Pick<ZeusSelectOption<string>, 'icon' | 'showIconInTrigger'> {
+export function modelProviderOption({ sourceId, sourceName, templateId, iconDataUrl }: Parameters<typeof ModelProviderBadge>[0]): Pick<AstraSelectOption<string>, 'icon' | 'showIconInTrigger'> {
   return { icon: createElement(ModelProviderBadge, { sourceId, sourceName, templateId, iconDataUrl }), showIconInTrigger: true };
 }
 
 /** 目录暂时缺失时，已保存的复合引用仍带有供应商身份。 */
-export function modelProviderOptionForRef(reference: string): Pick<ZeusSelectOption<string>, 'icon' | 'showIconInTrigger'> {
+export function modelProviderOptionForRef(reference: string): Pick<AstraSelectOption<string>, 'icon' | 'showIconInTrigger'> {
   return modelProviderOption({ sourceId: parseModelRef(reference)?.sourceId });
 }
 
@@ -50,7 +50,7 @@ export interface ModelOptionPresentation<Model extends ModelOptionSource> {
   triggerLabel: string;
   showProviderGroups: boolean;
   /** 所有运行模型入口共享本机置顶身份。 */
-  pinning: ZeusSelectPinning;
+  pinning: AstraSelectPinning;
 }
 
 function providerName(model: ModelOptionSource, zh: boolean): string {

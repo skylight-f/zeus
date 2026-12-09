@@ -1,12 +1,12 @@
 import { fileURLToPath } from 'node:url';
-import { createZeusPluginMcpBroker } from '../packages/local-server/src/zeusPluginMcpBroker.js';
+import { createAstraPluginMcpBroker } from '../packages/local-server/src/astraPluginMcpBroker.js';
 import { invokeWorkflowPluginTool } from '../packages/local-server/src/workflowToolAdapter.js';
-import type { PluginActivationState } from '../packages/local-server/src/zeusPluginService.js';
+import type { PluginActivationState } from '../packages/local-server/src/astraPluginService.js';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
-  createZeusDatabase,
+  createAstraDatabase,
   ProjectRepository,
   TaskRepository,
   DigitalTeamWorkflowRunRepository,
@@ -27,7 +27,7 @@ import { WorkflowPrimitiveRuntime } from '../packages/local-server/src/workflowP
 import { DigitalTeamWorkflowCoordinator, type DigitalTeamWorkflowCoordinatorOptions } from '../packages/local-server/src/digitalTeamWorkflowCoordinator.js';
 
 /** 本专项使用临时真实 SQLite、真实 LangGraph 和受控能力端口，不连接用户业务系统。 */
-const root = await mkdtemp(join(tmpdir(), 'zeus-1035-workflow-'));
+const root = await mkdtemp(join(tmpdir(), 'astra-1035-workflow-'));
 /** 实际完成的集成验收项。 */
 const checks: string[] = [];
 /** 验收失败立即保留明确原因。 */
@@ -38,7 +38,7 @@ function check(value: unknown, message: string): void {
 /** 在同一测试时钟下验证期限与重启恢复，不使用阻塞等待。 */
 let clock = Date.parse('2026-11-12T04:00:00Z');
 /** 临时数据库由当前仓库的真实迁移入口创建。 */
-let db = await createZeusDatabase(join(root, 'workflow.sqlite'));
+let db = await createAstraDatabase(join(root, 'workflow.sqlite'));
 /** 每次重开都重新创建仓储与运行器，不复用内存检查点。 */
 let runs = new DigitalTeamWorkflowRunRepository(db);
 /** 所有节点结果都保存到真实尝试账本。 */
@@ -193,7 +193,7 @@ try {
   await db.save();
   await db.close();
   cachedRuntime = undefined;
-  db = await createZeusDatabase(join(root, 'workflow.sqlite'));
+  db = await createAstraDatabase(join(root, 'workflow.sqlite'));
   runs = new DigitalTeamWorkflowRunRepository(db);
   attempts = new DigitalTeamNodeAttemptRepository(db);
   const restored = runtime();
@@ -298,7 +298,7 @@ try {
     components: { mcpServers: [{ id: 'echo', transport: 'stdio', config: { command: process.execPath, args: [fileURLToPath(new URL('./fixtures/workflow-echo.mjs', import.meta.url))] } }] },
     mcpPolicies: [{ serverId: 'echo', toolName: '*', enabled: true, approvalMode: 'approve' }],
   } as unknown as PluginActivationState;
-  const broker = createZeusPluginMcpBroker({ dataRoot: root, getActivations: async () => [activation], secretStore: { getSecret: async () => null } });
+  const broker = createAstraPluginMcpBroker({ dataRoot: root, getActivations: async () => [activation], secretStore: { getSecret: async () => null } });
   try {
     const catalog = await broker.listTools('controlled-session');
     check(catalog.tools.length === 1 && catalog.tools[0]!.readOnly === true, '真实 stdio MCP 目录与只读注解贯通');
@@ -427,7 +427,7 @@ try {
   check(runs.getById(reservedRun)!.status === 'completed' && attempts.getCurrentByNode(reservedRun, 'reserved')!.attempt === 1, '重启继续已预留尝试不会重复扣减额度或生成新尝试');
   await coordinator.close();
   /** 构造真实旧格式与自关联返工记录，再由正式启动入口执行迁移。 */
-  let migrationDb = await createZeusDatabase(join(root, 'migration.sqlite'));
+  let migrationDb = await createAstraDatabase(join(root, 'migration.sqlite'));
   const migrationProject = new ProjectRepository(migrationDb).create({ name: '迁移验证', localPath: root });
   const migrationTask = new TaskRepository(migrationDb).create({ projectId: migrationProject.id, title: '历史运行', taskType: 'requirement', description: '', createdFrom: 'workflow-verification', sourceContext: {} });
   const migrationTemplate = new DigitalEmployeeTemplateRepository(migrationDb).create({ name: '历史员工', role: '分析', prompt: '保留历史事实。' });
@@ -473,7 +473,7 @@ try {
   });
   await migrationDb.save();
   await migrationDb.close();
-  migrationDb = await createZeusDatabase(join(root, 'migration.sqlite'));
+  migrationDb = await createAstraDatabase(join(root, 'migration.sqlite'));
   const afterMigration = migrationDb.select('SELECT id, run_id, node_id, status, input_sha256, revision, invalidated_by_attempt_id FROM digital_team_node_attempts ORDER BY attempt');
   check(
     JSON.stringify(beforeMigration) === JSON.stringify(afterMigration) &&

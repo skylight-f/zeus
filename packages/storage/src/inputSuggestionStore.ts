@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { InputSuggestionResult } from '@zeus/shared';
-import type { ZeusDatabasePort } from './databasePort.js';
+import type { InputSuggestionResult } from '@astra/shared';
+import type { AstraDatabasePort } from './databasePort.js';
 
 /** 自动建议任务表的迁移身份，不改变原会话数据。 */
 const migrationId = '20261114_input_suggestions';
@@ -50,7 +50,7 @@ interface JobRow {
 }
 
 /** 新增任务表及真实查询索引；旧数据与旧结构不变。 */
-export function migrateInputSuggestionSchema(db: ZeusDatabasePort): void {
+export function migrateInputSuggestionSchema(db: AstraDatabasePort): void {
   /** 字段注释保留在 SQLite 的建表定义中。 */
   const schema = `CREATE TABLE IF NOT EXISTS input_suggestion_jobs (
     -- 原回复轮次主键；会话、项目通过轮次关联读取。
@@ -88,7 +88,7 @@ export function migrateInputSuggestionSchema(db: ZeusDatabasePort): void {
 }
 
 /** 与完成轮次共用调用方事务登记待办，事件丢失也不会漏掉任务。 */
-export function captureCompletedInputSuggestion(db: ZeusDatabasePort, turnId: string, now: string): void {
+export function captureCompletedInputSuggestion(db: AstraDatabasePort, turnId: string, now: string): void {
   db.execute(
     `INSERT INTO input_suggestion_jobs
     (turn_id, model_key, model_ref, state, attempt_count, attempt_id, next_attempt_at, result_json, created_at, updated_at)
@@ -105,7 +105,7 @@ export function captureCompletedInputSuggestion(db: ZeusDatabasePort, turnId: st
 /** 持久任务的领取与回执均使用原有耐久事务。 */
 export class InputSuggestionJobRepository {
   /** 数据库端口只暴露本任务所需的事务和查询。 */
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   /** 只取当前用户轮次，压缩轮次不会使已有建议过期。 */
   latestTurn(conversationId: string): { id: string; status: string } | undefined {

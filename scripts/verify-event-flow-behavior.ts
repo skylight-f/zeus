@@ -38,8 +38,8 @@ import {
   TurnChangeSetRepository,
   ConversationProviderItemRepository,
   ConversationSyncEventRepository,
-  type ZeusConversationTurnRecord,
-  createZeusDatabase,
+  type AstraConversationTurnRecord,
+  createAstraDatabase,
   resolveSnapshotProviderItemId,
   scopedSnapshotProviderItemId,
 } from '../packages/storage/src/index.js';
@@ -51,7 +51,7 @@ function verifyProviderStreamFailurePresentation(): Record<string, unknown> {
     'stream disconnected before completion: An error occurred while processing your request. You can retry your request, or contact us through our help center at help.openai.com if the error persists. Please include the request ID 5a794051-cd4c-45b3-8f47-8187e7cd7a75 in your message.';
   /** 生产投影必须把模糊的 other 收窄为稳定断流身份。 */
   const failure = projectConversationTurnFailure({
-    code: 'ZEUS_CODEX_TURN_FAILED',
+    code: 'ASTRA_CODEX_TURN_FAILED',
     message: rawMessage,
     providerStatus: 'failed',
     providerError: { codexErrorInfo: 'other' },
@@ -60,15 +60,15 @@ function verifyProviderStreamFailurePresentation(): Record<string, unknown> {
   const explanation = describeUserFacingError(failure, 'zh-CN');
   assertBehavior(failure.category === 'network', '回复流断开必须归类为网络连接问题。');
   assertBehavior(failure.cause?.code === 'responseStreamDisconnected', 'other 必须收窄为 responseStreamDisconnected。');
-  assertBehavior(isProviderResponseStreamDisconnected(Object.assign(new Error(rawMessage), { code: 'ZEUS_CODEX_TURN_FAILED' })), '只有明确的回复流断开才应启动后台权威状态核对。');
-  assertBehavior(!isProviderResponseStreamDisconnected(Object.assign(new Error('Rate limit reached'), { code: 'ZEUS_CODEX_TURN_FAILED' })), '非连接故障不得进入回复流恢复重试。');
+  assertBehavior(isProviderResponseStreamDisconnected(Object.assign(new Error(rawMessage), { code: 'ASTRA_CODEX_TURN_FAILED' })), '只有明确的回复流断开才应启动后台权威状态核对。');
+  assertBehavior(!isProviderResponseStreamDisconnected(Object.assign(new Error('Rate limit reached'), { code: 'ASTRA_CODEX_TURN_FAILED' })), '非连接故障不得进入回复流恢复重试。');
   assertBehavior(explanation.message === 'AI 服务在回复结束前断开了连接，因此没有收到完整回复。', '断流必须显示明确的本地化说明。');
   assertBehavior(explanation.details?.includes('5a794051-cd4c-45b3-8f47-8187e7cd7a75'), '诊断详情必须保留可提交给服务方的 request ID。');
-  assertBehavior(isProviderBlockingTurnFailure({ code: 'ZEUS_CODEX_TURN_FAILED', message: rawMessage, providerError: { codexErrorInfo: 'other' } }), '已确认的历史断流必须暂停后续执行。');
+  assertBehavior(isProviderBlockingTurnFailure({ code: 'ASTRA_CODEX_TURN_FAILED', message: rawMessage, providerError: { codexErrorInfo: 'other' } }), '已确认的历史断流必须暂停后续执行。');
 
   /** 对象形式错误保留官方判别字段和 HTTP 状态，但敏感信息不得进入会话。 */
   const objectFailureRecord = {
-    code: 'ZEUS_CODEX_TURN_FAILED',
+    code: 'ASTRA_CODEX_TURN_FAILED',
     message: 'OpenAI request failed. Request ID req_official_503. api_key=sk-object-secret /Users/private/workspace\n    at provider.ts:42:1',
     providerStatus: 'failed',
     providerError: {
@@ -87,14 +87,14 @@ function verifyProviderStreamFailurePresentation(): Record<string, unknown> {
   assertBehavior(isProviderBlockingTurnFailure(objectFailureRecord), '服务端 503 错误必须暂停会话。');
 
   /** 字符串形式限流错误直接命中现有错误目录。 */
-  const rateLimitRecord = { code: 'ZEUS_CODEX_TURN_FAILED', message: 'Too many requests.', providerStatus: 'failed', providerError: { codexErrorInfo: 'rateLimitExceeded' } };
+  const rateLimitRecord = { code: 'ASTRA_CODEX_TURN_FAILED', message: 'Too many requests.', providerStatus: 'failed', providerError: { codexErrorInfo: 'rateLimitExceeded' } };
   const rateLimitFailure = projectConversationTurnFailure(rateLimitRecord);
   assertBehavior(rateLimitFailure.category === 'rate_limit', '字符串形式官方限流错误必须准确分类。');
   assertBehavior(describeUserFacingError(rateLimitFailure, 'zh-CN').message === 'AI 服务收到的请求过多，暂时限制了使用。请等待限制解除后再继续。', '限流错误必须复用现有可读说明。');
   assertBehavior(isProviderBlockingTurnFailure(rateLimitRecord), '官方限流错误必须暂停会话。');
 
   /** 沙箱错误即使正文包含限流字样，也必须按真实 Runtime 失败处理。 */
-  const sandboxRecord = { code: 'ZEUS_CODEX_TURN_FAILED', message: 'rate limit text from a local tool', providerStatus: 'failed', providerError: { codexErrorInfo: 'sandboxError' } };
+  const sandboxRecord = { code: 'ASTRA_CODEX_TURN_FAILED', message: 'rate limit text from a local tool', providerStatus: 'failed', providerError: { codexErrorInfo: 'sandboxError' } };
   const sandboxFailure = projectConversationTurnFailure(sandboxRecord);
   assertBehavior(sandboxFailure.category === 'permission', '结构化沙箱错误不得被宽泛正文正则误判为限流。');
   assertBehavior(!isProviderBlockingTurnFailure(sandboxRecord), '沙箱或本地 Runtime 错误必须保持真实失败。');
@@ -115,13 +115,13 @@ function verifyProviderStreamFailurePresentation(): Record<string, unknown> {
     id: 'stopped-submission',
     status: 'cancelled',
     providerTurnId: stoppedTurn.providerTurnId,
-    errorJson: JSON.stringify({ code: 'ZEUS_FORCED_QUIT_INTERRUPTED', providerOutcomeUnconfirmed: false }),
+    errorJson: JSON.stringify({ code: 'ASTRA_FORCED_QUIT_INTERRUPTED', providerOutcomeUnconfirmed: false }),
     createdAt: '2026-10-10T09:30:04.000Z',
     updatedAt: '2026-10-10T09:38:45.000Z',
   } as Parameters<typeof conversationWorkExecutionState>[1][number];
   assertBehavior(conversationWorkExecutionState(stoppedConversation, [cancelledSubmission], [stoppedTurn]).type === 'cancelled', '已确认停止必须让独立工作与旧员工执行收口，不能继续占用自动化队列。');
   /** 停止请求尚未确认时必须继续监测，不提前取消也不进入不可自动恢复的终态。 */
-  const pendingStopTurn = { ...stoppedTurn, errorJson: JSON.stringify({ code: 'ZEUS_PROVIDER_STOP_PENDING', providerStopPending: true, providerOutcomeUnconfirmed: true }) };
+  const pendingStopTurn = { ...stoppedTurn, errorJson: JSON.stringify({ code: 'ASTRA_PROVIDER_STOP_PENDING', providerStopPending: true, providerOutcomeUnconfirmed: true }) };
   assertBehavior(conversationWorkExecutionState(stoppedConversation, [cancelledSubmission], [pendingStopTurn]).type === 'waiting', 'Provider 停止待确认必须继续等待原轮次。');
   assertBehavior(conversationWorkExecutionState(stoppedConversation, [{ ...cancelledSubmission, errorJson: JSON.stringify({ providerOutcomeUnconfirmed: true }) }], []).type === 'waiting', '缺少轮次的未知取消结果不能释放队列。');
   /** 用户在原会话后续发起的新工作继续执行，取消排队消息不影响活动轮次。 */
@@ -143,12 +143,12 @@ function verifyProviderStreamFailurePresentation(): Record<string, unknown> {
 /** 用真实临时目录与数据库验证脚本修改、原有脏内容和恢复保护，不调用外部模型。 */
 async function verifyWorkspaceTurnChanges(): Promise<Record<string, unknown>> {
   /** 探针不使用用户工作区，也不创建提交。 */
-  const root = await mkdtemp(join(tmpdir(), 'zeus-workspace-turn-'));
+  const root = await mkdtemp(join(tmpdir(), 'astra-workspace-turn-'));
   /** 数据库与恢复文件放在仓库外，避免被当成待记录内容。 */
   const workspace = join(root, 'project');
   await mkdir(workspace);
   /** 真实仓储验证持久化、去重和恢复前置条件。 */
-  const db = await createZeusDatabase(join(root, 'probe.db'));
+  const db = await createAstraDatabase(join(root, 'probe.db'));
   try {
     execFileSync('git', ['init', '--quiet', workspace]);
     await writeFile(join(workspace, '.gitignore'), 'docs/\n');
@@ -245,7 +245,7 @@ async function verifyWorkspaceTurnChanges(): Promise<Record<string, unknown>> {
       .operate({ projectId: project.id, conversationId: conversation.id, turnId: turn.id, action: 'undo', request: { changeSetId: changeSet.id, expectedState: 'applied', idempotencyKey: 'undo-after-user-edit' } })
       .then(
         () => false,
-        (error) => error.code === 'ZEUS_TURN_CHANGE_SET_CONTENT_CONFLICT',
+        (error) => error.code === 'ASTRA_TURN_CHANGE_SET_CONTENT_CONFLICT',
       );
     assertBehavior(conflicted, '后续修改必须拒绝整轮撤销。');
     assertBehavior((await readFile(join(workspace, paths[0]!), 'utf8')) === 'later-user-change\n', '撤销冲突不能覆盖后续用户修改。');
@@ -314,7 +314,7 @@ async function verifyWorkspaceTurnChanges(): Promise<Record<string, unknown>> {
     /** 使用真实仓储重现已经保存的共享路径误报，读取过程不改写历史数据。 */
     const sharedRecorded = serviceOptions.changeSets.getById(sharedCodeSet.id)!;
     /** 旧诊断包含文件及目录链接，以及重命名时被同时列出的合法另一端。 */
-    const sharedConflict = { code: 'ZEUS_TURN_CHANGE_SET_PATH_FORBIDDEN', message: '旧共享链接拒绝', paths: [join(executionRoot, 'linked.txt'), join(executionRoot, 'shared-assets/new/note.txt'), 'local-move.txt'] };
+    const sharedConflict = { code: 'ASTRA_TURN_CHANGE_SET_PATH_FORBIDDEN', message: '旧共享链接拒绝', paths: [join(executionRoot, 'linked.txt'), join(executionRoot, 'shared-assets/new/note.txt'), 'local-move.txt'] };
     serviceOptions.changeSets.upsert({ ...sharedRecorded, state: 'unavailable', conflictJson: JSON.stringify(sharedConflict), unavailableReason: '旧共享链接拒绝' });
     assertBehavior(
       scopedService.getById(sharedCodeSet.id)?.state === 'applied' &&
@@ -410,7 +410,7 @@ async function verifyWorkspaceTurnChanges(): Promise<Record<string, unknown>> {
       .operate({ projectId: project.id, conversationId: conversation.id, turnId: rejectedTurn.id, action: 'undo', request: { changeSetId: rejectedSet.id, expectedState: 'applied', idempotencyKey: 'undo-rejected' } })
       .then(
         () => false,
-        (error) => error.code === 'ZEUS_TURN_CHANGE_SET_UNAVAILABLE',
+        (error) => error.code === 'ASTRA_TURN_CHANGE_SET_UNAVAILABLE',
       );
     assertBehavior(unavailableUndo, '不完整变更集不能通过旧请求撤销。');
     /** 全部被拒绝时也必须保存可在本轮展示的原因，不能静默丢失。 */
@@ -436,7 +436,7 @@ async function verifyWorkspaceTurnChanges(): Promise<Record<string, unknown>> {
       .operate({ projectId: project.id, conversationId: conversation.id, turnId: validTurn.id, action: 'undo', request: { changeSetId: validSet.id, expectedState: 'applied', idempotencyKey: 'undo-outside-link' } })
       .then(
         () => false,
-        (error) => error.code === 'ZEUS_TURN_CHANGE_SET_PATH_FORBIDDEN',
+        (error) => error.code === 'ASTRA_TURN_CHANGE_SET_PATH_FORBIDDEN',
       );
     assertBehavior(outsideUndo && (await readFile(outsidePath, 'utf8')) === 'outside-original\n', '主动恢复必须拒绝链接越界且不得修改目录外文件。');
     return {
@@ -476,8 +476,8 @@ async function verifyCompatibilityItemIdentity(): Promise<Record<string, unknown
   assertBehavior(scopedSnapshotProviderItemId('turn-1', 'provider-item-stable') === 'provider-item-stable', '原生稳定 item 身份不得改写。');
   assertBehavior(resolveSnapshotProviderItemId('turn-1', 'item-1') === 'item-1', '首个历史兼容身份必须保持原值，避免重写既有历史引用。');
 
-  const probeRoot = await mkdtemp(join(tmpdir(), 'zeus-provider-item-identity-'));
-  const database = await createZeusDatabase(join(probeRoot, 'probe.db'));
+  const probeRoot = await mkdtemp(join(tmpdir(), 'astra-provider-item-identity-'));
+  const database = await createAstraDatabase(join(probeRoot, 'probe.db'));
   const repository = new ConversationProviderItemRepository(database);
   const completed = (providerItemId: string, turnId: string, providerTurnId: string, providerThreadId = 'thread-1') =>
     repository.upsertCompleted({
@@ -507,7 +507,7 @@ async function verifyCompatibilityItemIdentity(): Promise<Record<string, unknown
     } catch (error) {
       collisionCode = isRecord(error) && typeof error.code === 'string' ? error.code : null;
     }
-    assertBehavior(collisionCode === 'ZEUS_PROVIDER_ITEM_IDENTITY_CONFLICT', '跨轮复用同一 Provider item 必须失败关闭。');
+    assertBehavior(collisionCode === 'ASTRA_PROVIDER_ITEM_IDENTITY_CONFLICT', '跨轮复用同一 Provider item 必须失败关闭。');
     assertBehavior(repository.listByConversation('conversation-1').length === 3, '两个定域兼容项应分别持久化，冲突项不得覆盖旧轮。');
     const stable = completed('stable-message', 'alias-turn', 'alias-provider-turn', 'alias-thread');
     const compatibility = completed(scopedSnapshotProviderItemId('alias-provider-turn', 'item-9'), 'alias-turn', 'alias-provider-turn', 'alias-thread');
@@ -959,8 +959,8 @@ async function verifyCodexProviderEventFlow(): Promise<Record<string, unknown>> 
 }
 
 async function verifyConversationSyncFlow(): Promise<Record<string, unknown>> {
-  const probeRoot = await mkdtemp(join(tmpdir(), 'zeus-event-flow-behavior-'));
-  const database = await createZeusDatabase(join(probeRoot, 'probe.db'));
+  const probeRoot = await mkdtemp(join(tmpdir(), 'astra-event-flow-behavior-'));
+  const database = await createAstraDatabase(join(probeRoot, 'probe.db'));
   const repository = new ConversationSyncEventRepository(database);
   const flowControl = new ConversationEventFlowControl();
   const broadcasts: number[] = [];
@@ -1078,7 +1078,7 @@ async function verifyConversationSyncFlow(): Promise<Record<string, unknown>> {
       subscribers,
       isAuthorizedRealtimeRequest: () => true,
       isNativeConversation: () => true,
-      serverIdentity: () => ({ app: 'Zeus', host: '127.0.0.1', port: 12_345 }),
+      serverIdentity: () => ({ app: 'Astra', host: '127.0.0.1', port: 12_345 }),
     });
     const websocketHandler = routeHandlers.get('/api/events');
     if (!websocketHandler) throw new Error('同步行为核验没有注册 /api/events。');
@@ -1175,7 +1175,7 @@ async function verifySealedSegmentTerminalProjection(): Promise<Record<string, u
   /** 探针记录持久化前后的公开事件，确保终态落盘后才广播。 */
   const effects: string[] = [];
   /** 旧分段只拥有这一条尚未收口的轮次。 */
-  let sealedTurn: ZeusConversationTurnRecord = {
+  let sealedTurn: AstraConversationTurnRecord = {
     id: 'local-turn-sealed',
     conversationId: 'conversation-sealed',
     providerThreadId: 'thread-1',
@@ -1325,7 +1325,7 @@ async function verifyPiConnectionTimeoutBoundary() {
   /** 保存配置，避免后续既有场景继承加速时钟。 */
   const originalTimeout = policy.connectionTimeoutMs;
   /** 运行目录只属于本探针。 */
-  const root = await mkdtemp(join(tmpdir(), 'zeus-pi-connection-'));
+  const root = await mkdtemp(join(tmpdir(), 'astra-pi-connection-'));
   /** 两个场景分别延迟正文和延迟响应头。 */
   let connected = true;
   /** 请求数用于核对失败没有在同一次流里重复写出。 */

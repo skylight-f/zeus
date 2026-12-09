@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { InputSuggestionRequest, InputSuggestionResult } from '@zeus/shared';
+import type { InputSuggestionRequest, InputSuggestionResult } from '@astra/shared';
 import { getInputSuggestionSession } from './inputSuggestionStore.js';
 import type { ComposerInputHandle } from './MarkdownComposerEditor.js';
 

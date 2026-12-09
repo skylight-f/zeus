@@ -2,8 +2,8 @@ import { EyeIcon as Eye } from '@phosphor-icons/react/dist/csr/Eye';
 import { EyeSlashIcon as EyeSlash } from '@phosphor-icons/react/dist/csr/EyeSlash';
 import { TrashIcon as Trash } from '@phosphor-icons/react/dist/csr/Trash';
 import { useEffect, useState } from 'react';
-import type { ZeusBrowserPasswordAccount, ZeusBrowserPasswordImportPreview } from '@zeus/shared';
-import { ZeusSelect } from '../ZeusSelect.js';
+import type { AstraBrowserPasswordAccount, AstraBrowserPasswordImportPreview } from '@astra/shared';
+import { AstraSelect } from '../AstraSelect.js';
 import { Button } from '../ui/Button.js';
 import { VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
 
@@ -11,24 +11,24 @@ import { VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
 export function BrowserPasswordsSection({ language }: { language: 'zh-CN' | 'en-US' }) {
   /** 中英文共用相同的导入、冲突确认和删除行为。 */
   const zh = language === 'zh-CN';
-  const [accounts, setAccounts] = useState<ZeusBrowserPasswordAccount[] | null>(null);
-  const [preview, setPreview] = useState<ZeusBrowserPasswordImportPreview | null>(null);
+  const [accounts, setAccounts] = useState<AstraBrowserPasswordAccount[] | null>(null);
+  const [preview, setPreview] = useState<AstraBrowserPasswordImportPreview | null>(null);
   const [choices, setChoices] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [status, setStatus] = useState('');
   /** 当前展开的账号决定哪条密码可以进入界面。 */
-  const [revealedAccount, setRevealedAccount] = useState<ZeusBrowserPasswordAccount | null>(null);
+  const [revealedAccount, setRevealedAccount] = useState<AstraBrowserPasswordAccount | null>(null);
   /** 账号身份随结果保存，切换时不会显示上一次读取的密码。 */
   const [revealedPassword, setRevealedPassword] = useState<{ id: string; value: string } | null>(null);
 
   useEffect(() => {
     let active = true;
-    if (!window.zeus?.listBrowserPasswords) {
+    if (!window.astra?.listBrowserPasswords) {
       setError(zh ? '密码管理在当前宿主不可用。' : 'Password management is unavailable in this host.');
       return;
     }
-    void window.zeus
+    void window.astra
       .listBrowserPasswords()
       .then((items) => {
         if (active) setAccounts(items);
@@ -43,7 +43,7 @@ export function BrowserPasswordsSection({ language }: { language: 'zh-CN' | 'en-
 
   useEffect(
     () => () => {
-      if (preview) void window.zeus?.cancelBrowserPasswordImport(preview.token).catch(() => undefined);
+      if (preview) void window.astra?.cancelBrowserPasswordImport(preview.token).catch(() => undefined);
     },
     [preview?.token],
   );
@@ -58,12 +58,12 @@ export function BrowserPasswordsSection({ language }: { language: 'zh-CN' | 'en-
       setRevealedAccount(null);
       setRevealedPassword(null);
     };
-    if (!document.hasFocus() || !window.zeus?.revealBrowserPassword) {
+    if (!document.hasFocus() || !window.astra?.revealBrowserPassword) {
       hidePassword();
       return;
     }
     window.addEventListener('blur', hidePassword);
-    void window.zeus.revealBrowserPassword(revealedAccount.origin, revealedAccount.id).then(
+    void window.astra.revealBrowserPassword(revealedAccount.origin, revealedAccount.id).then(
       (value) => {
         if (active) setRevealedPassword({ id: revealedAccount.id, value });
       },
@@ -99,7 +99,7 @@ export function BrowserPasswordsSection({ language }: { language: 'zh-CN' | 'en-
   /** 原生文件选择结束后只接收主进程提供的预览。 */
   async function prepare(): Promise<void> {
     await run(async () => {
-      const value = await window.zeus!.prepareBrowserPasswordImport();
+      const value = await window.astra!.prepareBrowserPasswordImport();
       if (!value) return;
       setChoices({});
       setPreview(value);
@@ -110,14 +110,14 @@ export function BrowserPasswordsSection({ language }: { language: 'zh-CN' | 'en-
   async function commit(): Promise<void> {
     if (!preview) return;
     await run(async () => {
-      const result = await window.zeus!.commitBrowserPasswordImport({ token: preview.token, choices });
+      const result = await window.astra!.commitBrowserPasswordImport({ token: preview.token, choices });
       setPreview(null);
       setStatus(
         zh
           ? `新增 ${result.added} 个账号，覆盖 ${result.updated} 个账号，跳过 ${result.skipped} 条记录，无效 ${result.invalid} 条。`
           : `Added ${result.added} accounts, updated ${result.updated} accounts, skipped ${result.skipped} records, invalid ${result.invalid}.`,
       );
-      setAccounts(await window.zeus!.listBrowserPasswords());
+      setAccounts(await window.astra!.listBrowserPasswords());
     });
   }
 
@@ -125,17 +125,17 @@ export function BrowserPasswordsSection({ language }: { language: 'zh-CN' | 'en-
   async function cancel(): Promise<void> {
     if (!preview) return;
     await run(async () => {
-      await window.zeus!.cancelBrowserPasswordImport(preview.token);
+      await window.astra!.cancelBrowserPasswordImport(preview.token);
       setPreview(null);
     });
   }
 
   /** 删除必须确认具体账号，不改变其他账号或浏览器登录态。 */
-  async function remove(account: ZeusBrowserPasswordAccount): Promise<void> {
+  async function remove(account: AstraBrowserPasswordAccount): Promise<void> {
     if (!window.confirm(zh ? `删除 ${account.origin} 的账号“${account.username || '无用户名'}”及其密码？` : `Delete the saved password for “${account.username || 'No username'}” at ${account.origin}?`)) return;
     await run(async () => {
-      await window.zeus!.deleteBrowserPassword(account.id);
-      setAccounts(await window.zeus!.listBrowserPasswords());
+      await window.astra!.deleteBrowserPassword(account.id);
+      setAccounts(await window.astra!.listBrowserPasswords());
     });
   }
 
@@ -143,7 +143,7 @@ export function BrowserPasswordsSection({ language }: { language: 'zh-CN' | 'en-
     <section className="settings-product-section browser-password-section" aria-labelledby="browser-password-heading">
       <header className="browser-password-heading">
         <h3 id="browser-password-heading">{zh ? '密码' : 'Passwords'}</h3>
-        <Button size="compact" disabled={busy || (accounts === null && !error)} onClick={() => (accounts === null ? run(async () => setAccounts(await window.zeus!.listBrowserPasswords())) : prepare())}>
+        <Button size="compact" disabled={busy || (accounts === null && !error)} onClick={() => (accounts === null ? run(async () => setAccounts(await window.astra!.listBrowserPasswords())) : prepare())}>
           {accounts === null && error ? (zh ? '重试读取' : 'Retry') : zh ? '导入 Chrome CSV' : 'Import Chrome CSV'}
         </Button>
       </header>
@@ -173,7 +173,7 @@ export function BrowserPasswordsSection({ language }: { language: 'zh-CN' | 'en-
                     <strong>{conflict.origin}</strong>
                     <span>{conflict.username || (zh ? '无用户名' : 'No username')}</span>
                   </span>
-                  <ZeusSelect
+                  <AstraSelect
                     size="regular"
                     ariaLabel={`${conflict.origin} ${conflict.username} ${zh ? '密码冲突' : 'password conflict'}`}
                     disabled={busy}
@@ -236,7 +236,7 @@ export function BrowserPasswordsSection({ language }: { language: 'zh-CN' | 'en-
                     unstyled
                     type="button"
                     className="browser-password-reveal"
-                    disabled={busy || Boolean(preview) || !window.zeus?.revealBrowserPassword}
+                    disabled={busy || Boolean(preview) || !window.astra?.revealBrowserPassword}
                     aria-expanded={expanded}
                     aria-label={`${revealLabel} · ${account.origin} · ${account.username || (zh ? '无用户名' : 'No username')}`}
                     data-icon-tooltip={revealLabel}

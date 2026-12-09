@@ -1,7 +1,7 @@
-import type { UserFacingErrorCause, ZentaoRemoteItemSummary } from '@zeus/shared';
+import type { UserFacingErrorCause, ZentaoRemoteItemSummary } from '@astra/shared';
 import type { TaskRecord } from '../tasks/taskContracts.js';
 
-export type { ZentaoRemoteExecutionSummary, ZentaoRemoteItemDetail, ZentaoRemoteItemSummary, ZentaoRemoteListResult, ZentaoRemoteProductSummary, ZentaoRemoteProjectSummary, ZentaoTaskSyncRequest } from '@zeus/shared';
+export type { ZentaoRemoteExecutionSummary, ZentaoRemoteItemDetail, ZentaoRemoteItemSummary, ZentaoRemoteListResult, ZentaoRemoteProductSummary, ZentaoRemoteProjectSummary, ZentaoTaskSyncRequest } from '@astra/shared';
 
 export interface ZentaoTaskSyncResult {
   mode: 'created' | 'updated';
@@ -23,7 +23,7 @@ export type ModelConnectionTemplateId = 'custom' | 'deepseek' | 'bailian' | 'kim
 
 export type ModelCapabilityState = 'supported' | 'unsupported' | 'unverified';
 
-/** Pi 认识的七个档位词，只作为 Zeus 内部的中转词；界面显示的是用户词。 */
+/** Pi 认识的七个档位词，只作为 Astra 内部的中转词；界面显示的是用户词。 */
 export type ModelThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
 /** 档位清单的来源，决定界面标签和这份清单有多可信。 */
@@ -95,7 +95,7 @@ export interface ModelConnectionRecord {
   /** 本机专用价目凭据已配置时的身份，值由服务端管理。 */
   pricingCredentialId?: string;
   /** 已校验价格的只读状态。 */
-  pricingCatalog?: import('@zeus/shared').ModelPricingCatalog | null;
+  pricingCatalog?: import('@astra/shared').ModelPricingCatalog | null;
   enabled: boolean;
   apiKeyConfigured: boolean;
   models: ModelConnectionModel[];
@@ -185,7 +185,7 @@ export interface SelectablePiModel {
   speedLabel: ModelConnectionModel['speedLabel'];
   tools: ModelCapabilityState;
   imageInput: ModelCapabilityState;
-  /** 模型连接一律由 Zeus 内核执行；Codex App Server 只服务订阅目录里的模型。 */
+  /** 模型连接一律由 Astra 内核执行；Codex App Server 只服务订阅目录里的模型。 */
   runtimeAdapter: 'pi_sdk';
   protocolFamily: ModelProtocolFamily;
   authenticationScheme: ModelAuthenticationScheme;

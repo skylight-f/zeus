@@ -51,7 +51,7 @@ if (preflight.quickCheck !== 'ok' || preflight.foreignKeyViolations !== 0) throw
 if (preflight.currentNonV2Streams !== 0 || preflight.currentV2Streams === 0) throw new Error('候选数据库尚未完成会话同步 V2 迁移。');
 
 const plan = {
-  format: 'zeus-conversation-sync-candidate-compaction-plan',
+  format: 'astra-conversation-sync-candidate-compaction-plan',
   databasePath: canonicalPath,
   device: fileStats.dev.toString(),
   inode: fileStats.ino.toString(),
@@ -240,9 +240,9 @@ function readOnlyDatabase<T>(path: string, operation: (database: DatabaseSync) =
 }
 
 function assertOutsideFormalDataRoot(path: string): void {
-  const roots = [resolve(join(homedir(), '.zeus')), resolve(join(homedir(), 'Library', 'Application Support', '@zeus', 'desktop'))];
+  const roots = [resolve(join(homedir(), '.astra')), resolve(join(homedir(), 'Library', 'Application Support', '@astra', 'desktop'))];
   const candidate = resolve(path);
-  if (roots.some((root) => candidate === root || candidate.startsWith(`${root}${sep}`))) throw new Error('候选压缩拒绝正式 Zeus 数据根；必须先用 SQLite Backup API 生成独立副本。');
+  if (roots.some((root) => candidate === root || candidate.startsWith(`${root}${sep}`))) throw new Error('候选压缩拒绝正式 Astra 数据根；必须先用 SQLite Backup API 生成独立副本。');
 }
 
 function parseArguments(values: string[]): Arguments {

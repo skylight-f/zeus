@@ -4,7 +4,7 @@ import { Compartment, EditorState, StateEffect, StateField, RangeSet, Text, type
 import { historyField } from '@codemirror/commands';
 import { Decoration, EditorView, GutterMarker, ViewPlugin, WidgetType, gutter, gutterLineClass, type DecorationSet } from '@codemirror/view';
 import { getChunks, MergeView, mergeViewSiblings, unifiedMergeView, uncollapseUnchanged, Chunk } from '@codemirror/merge';
-import { detectSourceLanguage } from '@zeus/shared';
+import { detectSourceLanguage } from '@astra/shared';
 import { CodeEditor, codeEditorTheme } from './CodeEditor.js';
 import { fileFindShortcut, requestGroupedFileFind, useFileFindGroup } from './fileFind.js';
 import { readLoadedSourceLanguage } from './sourceLanguageRegistry.js';

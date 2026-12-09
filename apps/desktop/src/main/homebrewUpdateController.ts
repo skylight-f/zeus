@@ -1,4 +1,4 @@
-import { formatZeusDateTime, describeUserFacingError, redactUserFacingErrorDetails } from '@zeus/shared';
+import { formatAstraDateTime, describeUserFacingError, redactUserFacingErrorDetails } from '@astra/shared';
 import type { DesktopReleaseUpdateStatus, ReleaseUpdateService } from './releaseUpdateService.js';
 import { type HomebrewInstalledUpdate, type HomebrewPreparedUpdate, type HomebrewUpdateProgress, type HomebrewUpdateService } from './homebrewUpdateService.js';
 import { createNativeUpdateProgressHost, type NativeUpdateProgressHost, type NativeUpdateProgressState } from './nativeUpdateProgress.js';
@@ -270,7 +270,7 @@ export function createHomebrewUpdateController(options: CreateHomebrewUpdateCont
     try {
       /** 用户明确发起安装后才读取管理记录；查询失败不能静默接管应用。 */
       const homebrew = (await options.homebrew?.isManaged()) ? options.homebrew : undefined;
-      if (!homebrew && prepared.method === 'homebrew') throw new Error('Zeus 的安装管理方式已变化，请重新检查更新。');
+      if (!homebrew && prepared.method === 'homebrew') throw new Error('Astra 的安装管理方式已变化，请重新检查更新。');
       if (homebrew && prepared.method === 'direct') {
         options.canInstall();
         phase = 'installing';
@@ -514,7 +514,7 @@ function indicatorForAvailable(language: 'zh-CN' | 'en-US', update: DesktopRelea
     phase: 'available',
     currentVersion: update.currentVersion,
     latestVersion: update.latestVersion,
-    detail: language === 'zh-CN' ? `Zeus ${update.latestVersion} 可用，正在准备后台下载。` : `Zeus ${update.latestVersion} is available and will be downloaded in the background.`,
+    detail: language === 'zh-CN' ? `Astra ${update.latestVersion} 可用，正在准备后台下载。` : `Astra ${update.latestVersion} is available and will be downloaded in the background.`,
   };
 }
 
@@ -523,7 +523,7 @@ function indicatorForPreparing(language: 'zh-CN' | 'en-US', update: DesktopRelea
     phase: 'preparing',
     currentVersion: update.currentVersion,
     latestVersion: update.latestVersion,
-    detail: language === 'zh-CN' ? `正在下载并校验 Zeus ${update.latestVersion}。` : `Downloading and verifying Zeus ${update.latestVersion}.`,
+    detail: language === 'zh-CN' ? `正在下载并校验 Astra ${update.latestVersion}。` : `Downloading and verifying Astra ${update.latestVersion}.`,
   };
 }
 
@@ -540,7 +540,7 @@ function indicatorForRetry(language: 'zh-CN' | 'en-US', update: DesktopReleaseUp
     phase: 'retrying',
     currentVersion: update.currentVersion,
     latestVersion: update.latestVersion,
-    detail: language === 'zh-CN' ? `下载暂时中断，将自动重试 Zeus ${update.latestVersion}。` : `The download was interrupted and Zeus ${update.latestVersion} will be retried automatically.`,
+    detail: language === 'zh-CN' ? `下载暂时中断，将自动重试 Astra ${update.latestVersion}。` : `The download was interrupted and Astra ${update.latestVersion} will be retried automatically.`,
     retryAt,
   };
 }
@@ -551,7 +551,7 @@ function indicatorForReady(language: 'zh-CN' | 'en-US', update: DesktopReleaseUp
     phase: 'ready',
     currentVersion: update.currentVersion,
     latestVersion: update.latestVersion,
-    detail: language === 'zh-CN' ? `Zeus ${update.latestVersion} 已下载并通过校验。` : `Zeus ${update.latestVersion} is downloaded and verified.`,
+    detail: language === 'zh-CN' ? `Astra ${update.latestVersion} 已下载并通过校验。` : `Astra ${update.latestVersion} is downloaded and verified.`,
     progress: 1,
   };
 }
@@ -567,11 +567,11 @@ function manualCopy(language: 'zh-CN' | 'en-US', update: DesktopReleaseUpdateSta
       title: zh ? '安装包已下载' : 'Installer Downloaded',
       detail: windows
         ? zh
-          ? `Zeus ${update.latestVersion} 已下载并通过校验。当前安装目录不可写，请点击“定位安装包”，再退出 Zeus，从文件管理器运行安装器。`
-          : `Zeus ${update.latestVersion} is downloaded and verified. The current install directory is not writable. Choose Show Installer in Folder, quit Zeus, then run the installer from File Explorer.`
+          ? `Astra ${update.latestVersion} 已下载并通过校验。当前安装目录不可写，请点击“定位安装包”，再退出 Astra，从文件管理器运行安装器。`
+          : `Astra ${update.latestVersion} is downloaded and verified. The current install directory is not writable. Choose Show Installer in Folder, quit Astra, then run the installer from File Explorer.`
         : zh
-          ? `Zeus ${update.latestVersion} 已下载并通过校验。打开安装包后，请结束工作并退出 Zeus，将新版拖入“应用程序”完成替换。`
-          : `Zeus ${update.latestVersion} is downloaded and verified. Open the installer, finish your work and quit Zeus, then drag the new app into Applications.`,
+          ? `Astra ${update.latestVersion} 已下载并通过校验。打开安装包后，请结束工作并退出 Astra，将新版拖入“应用程序”完成替换。`
+          : `Astra ${update.latestVersion} is downloaded and verified. Open the installer, finish your work and quit Astra, then drag the new app into Applications.`,
     };
   }
   return {
@@ -579,11 +579,11 @@ function manualCopy(language: 'zh-CN' | 'en-US', update: DesktopReleaseUpdateSta
     title: zh ? '发现新版本' : 'A New Version Is Available',
     detail: update.artifact
       ? zh
-        ? `Zeus ${update.latestVersion} 可用。可在此下载并校验安装包，下载后需手动安装。`
-        : `Zeus ${update.latestVersion} is available. Download and verify it here, then install it manually.`
+        ? `Astra ${update.latestVersion} 可用。可在此下载并校验安装包，下载后需手动安装。`
+        : `Astra ${update.latestVersion} is available. Download and verify it here, then install it manually.`
       : zh
-        ? `Zeus ${update.latestVersion} 可用，但暂无匹配当前设备的安装包。请前往下载页面查看。`
-        : `Zeus ${update.latestVersion} is available, but no installer matches this device. Visit the download page for details.`,
+        ? `Astra ${update.latestVersion} 可用，但暂无匹配当前设备的安装包。请前往下载页面查看。`
+        : `Astra ${update.latestVersion} is available, but no installer matches this device. Visit the download page for details.`,
   };
 }
 
@@ -602,13 +602,15 @@ function copyFor(language: 'zh-CN' | 'en-US', state: 'checking' | 'available' | 
     return {
       state,
       title: zh ? '发现新版本' : 'A New Version Is Available',
-      detail: zh ? `当前版本 ${currentVersion}，最新版本 ${latestVersion}。Zeus 可以在后台下载并校验更新。` : `Current version ${currentVersion}; latest version ${latestVersion}. Zeus can download and verify the update in the background.`,
+      detail: zh
+        ? `当前版本 ${currentVersion}，最新版本 ${latestVersion}。Astra 可以在后台下载并校验更新。`
+        : `Current version ${currentVersion}; latest version ${latestVersion}. Astra can download and verify the update in the background.`,
     };
   }
   if (state === 'upToDate') {
     return {
       state,
-      title: zh ? 'Zeus 已是最新版本' : 'Zeus Is Up to Date',
+      title: zh ? 'Astra 已是最新版本' : 'Astra Is Up to Date',
       detail: zh ? `当前版本 ${currentVersion}。` : `Current version ${currentVersion}.`,
     };
   }
@@ -616,7 +618,7 @@ function copyFor(language: 'zh-CN' | 'en-US', state: 'checking' | 'available' | 
     return {
       state,
       title: zh ? '更新已下载' : 'Update Downloaded',
-      detail: zh ? `Zeus ${latestVersion} 已下载并通过校验。` : `Zeus ${latestVersion} is downloaded and verified.`,
+      detail: zh ? `Astra ${latestVersion} 已下载并通过校验。` : `Astra ${latestVersion} is downloaded and verified.`,
     };
   }
   // Windows 安装器在旧进程退出以后才会替换文件。
@@ -624,14 +626,14 @@ function copyFor(language: 'zh-CN' | 'en-US', state: 'checking' | 'available' | 
     return {
       state,
       title: zh ? '正在准备安装' : 'Preparing to Install',
-      detail: zh ? 'Zeus 退出后会自动安装，完成后会重新打开。' : 'The update will install after Zeus closes. Zeus will reopen when installation is complete.',
+      detail: zh ? 'Astra 退出后会自动安装，完成后会重新打开。' : 'The update will install after Astra closes. Astra will reopen when installation is complete.',
     };
   }
   return {
     state,
     title: zh ? '正在安装更新' : 'Installing Update',
-    detail: zh ? `正在使用已缓存的 Zeus ${latestVersion} 安装包。安装成功后 Zeus 会重新打开。` : `Installing the cached Zeus ${latestVersion} update. Zeus will reopen after installation succeeds.`,
-    progressCaption: zh ? `正在安装 Zeus ${latestVersion}` : `Installing Zeus ${latestVersion}`,
+    detail: zh ? `正在使用已缓存的 Astra ${latestVersion} 安装包。安装成功后 Astra 会重新打开。` : `Installing the cached Astra ${latestVersion} update. Astra will reopen after installation succeeds.`,
+    progressCaption: zh ? `正在安装 Astra ${latestVersion}` : `Installing Astra ${latestVersion}`,
   };
 }
 
@@ -641,7 +643,7 @@ function progressCopy(language: 'zh-CN' | 'en-US', progress: HomebrewUpdateProgr
     return {
       state: 'updating',
       title: zh ? '正在更新 Homebrew 信息' : 'Updating Homebrew Information',
-      detail: zh ? '正在更新安装信息，你可以继续使用 Zeus。' : 'Updating installation information. You can keep using Zeus.',
+      detail: zh ? '正在更新安装信息，你可以继续使用 Astra。' : 'Updating installation information. You can keep using Astra.',
       progressCaption: zh ? '正在更新 Homebrew 信息' : 'Updating Homebrew information',
     };
   }
@@ -649,7 +651,7 @@ function progressCopy(language: 'zh-CN' | 'en-US', progress: HomebrewUpdateProgr
     return {
       state: 'verifying',
       title: zh ? '正在校验更新' : 'Verifying Update',
-      detail: zh ? `正在检查 Zeus ${update.latestVersion} 更新包是否完整。` : `Checking that the Zeus ${update.latestVersion} update package is complete.`,
+      detail: zh ? `正在检查 Astra ${update.latestVersion} 更新包是否完整。` : `Checking that the Astra ${update.latestVersion} update package is complete.`,
       progressCaption: zh ? '正在校验下载内容' : 'Verifying downloaded update',
     };
   }
@@ -658,8 +660,8 @@ function progressCopy(language: 'zh-CN' | 'en-US', progress: HomebrewUpdateProgr
       state: 'downloading',
       title: zh ? '正在重新连接' : 'Reconnecting Download',
       detail: zh
-        ? `Zeus 正在为 ${update.artifact?.fileName ?? update.latestVersion} 建立新的下载连接，并保留已下载内容。`
-        : `Zeus is opening a new download connection for ${update.artifact?.fileName ?? update.latestVersion} while keeping downloaded data.`,
+        ? `Astra 正在为 ${update.artifact?.fileName ?? update.latestVersion} 建立新的下载连接，并保留已下载内容。`
+        : `Astra is opening a new download connection for ${update.artifact?.fileName ?? update.latestVersion} while keeping downloaded data.`,
       progressCaption: zh ? `第 ${progress.reconnectCount ?? 1} 次重新连接` : `Reconnect ${progress.reconnectCount ?? 1}`,
     };
   }
@@ -672,11 +674,11 @@ function progressCopy(language: 'zh-CN' | 'en-US', progress: HomebrewUpdateProgr
   const percentText = ratio === undefined ? null : formatPercent(ratio);
   return {
     state: 'downloading',
-    title: zh ? '正在下载 Zeus 更新' : 'Downloading Zeus Update',
+    title: zh ? '正在下载 Astra 更新' : 'Downloading Astra Update',
     detail: zh
-      ? `正在下载 Zeus ${update.latestVersion}${reconnectCount > 0 ? `；已重新连接 ${reconnectCount} 次` : ''}。你可以继续使用 Zeus。`
-      : `Downloading Zeus ${update.latestVersion}${reconnectCount > 0 ? `; reconnected ${reconnectCount} time${reconnectCount === 1 ? '' : 's'}` : ''}. You can keep using Zeus.`,
-    progressCaption: zh ? `正在下载 Zeus ${update.latestVersion}` : `Downloading Zeus ${update.latestVersion}`,
+      ? `正在下载 Astra ${update.latestVersion}${reconnectCount > 0 ? `；已重新连接 ${reconnectCount} 次` : ''}。你可以继续使用 Astra。`
+      : `Downloading Astra ${update.latestVersion}${reconnectCount > 0 ? `; reconnected ${reconnectCount} time${reconnectCount === 1 ? '' : 's'}` : ''}. You can keep using Astra.`,
+    progressCaption: zh ? `正在下载 Astra ${update.latestVersion}` : `Downloading Astra ${update.latestVersion}`,
     canReconnect: !direct,
     ...(ratio === undefined ? {} : { progress: ratio }),
     ...(percentText === null ? {} : { progressText: speedText === null ? percentText : `${percentText} · ${speedText}` }),
@@ -688,7 +690,7 @@ function retryCopy(language: 'zh-CN' | 'en-US', retryAt: string): NativeUpdatePr
   return {
     state: 'downloading',
     title: zh ? '下载暂时中断' : 'Download Interrupted',
-    detail: zh ? `Zeus 将在 ${formatLocalTime(retryAt, language)} 自动重试。` : `Zeus will retry automatically at ${formatLocalTime(retryAt, language)}.`,
+    detail: zh ? `Astra 将在 ${formatLocalTime(retryAt, language)} 自动重试。` : `Astra will retry automatically at ${formatLocalTime(retryAt, language)}.`,
     progressCaption: zh ? '等待自动重试' : 'Waiting to retry',
   };
 }
@@ -790,7 +792,7 @@ function formatRateNumber(value: number): string {
 }
 
 function formatLocalTime(value: string, language: 'zh-CN' | 'en-US'): string {
-  return formatZeusDateTime(value, language, { hour: '2-digit', minute: '2-digit' });
+  return formatAstraDateTime(value, language, { hour: '2-digit', minute: '2-digit' });
 }
 
 /** Release 检查只读取外部事实；临时失败允许两次短间隔重试。 */
@@ -814,5 +816,5 @@ function delay(milliseconds: number): Promise<void> {
 
 /** 仅网络下载中断可后台自动重试，校验及安装错误必须保留。 */
 function isTransientUpdateDownloadError(error: unknown): boolean {
-  return error instanceof Error && typeof error.cause === 'object' && error.cause !== null && 'code' in error.cause && error.cause.code === 'ZEUS_UPDATE_DOWNLOAD_INTERRUPTED';
+  return error instanceof Error && typeof error.cause === 'object' && error.cause !== null && 'code' in error.cause && error.cause.code === 'ASTRA_UPDATE_DOWNLOAD_INTERRUPTED';
 }

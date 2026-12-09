@@ -1,4 +1,4 @@
-import type { NotificationPage } from '@zeus/shared';
+import type { NotificationPage } from '@astra/shared';
 import { jsonRequest, type LocalApiTransport } from '../../transport/localApiTransport.js';
 
 /** 通知中心统一读取和批量确认，单条确认仍由原业务接口负责。 */

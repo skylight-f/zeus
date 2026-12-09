@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import { realpath } from 'node:fs/promises';
-import { pathIsInside } from '@zeus/storage/platform-security';
+import { pathIsInside } from '@astra/storage/platform-security';
 
 export interface SourceLocation {
   projectRoot?: string;

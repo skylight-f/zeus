@@ -84,7 +84,7 @@ export function registerTelegramPollingApi(options: TelegramPollingApiOptions): 
         },
         invoke: async () => {
           const status = await service!.pollOnce();
-          if (status.lastError) throw Object.assign(new Error(status.lastError), { code: 'ZEUS_TELEGRAM_POLL_RESULT_UNKNOWN' });
+          if (status.lastError) throw Object.assign(new Error(status.lastError), { code: 'ASTRA_TELEGRAM_POLL_RESULT_UNKNOWN' });
           return sanitizeStatus(status, options.redactSensitiveText);
         },
       });
@@ -106,7 +106,7 @@ export function registerTelegramPollingApi(options: TelegramPollingApiOptions): 
 
 function parseEmptyCommand(application: TelegramCommandApplication, value: unknown, commandType: typeof telegramCommandTypes.pollingStart | typeof telegramCommandTypes.pollingStop | typeof telegramCommandTypes.pollingOnce) {
   const parsed = application.parse<EmptyInput>({ value, commandType, scopeId: pollingScopeId });
-  if (Object.keys(parsed.input).length !== 0) throw Object.assign(new Error('Telegram polling command input must be empty.'), { code: 'ZEUS_TELEGRAM_COMMAND_INVALID', statusCode: 400 });
+  if (Object.keys(parsed.input).length !== 0) throw Object.assign(new Error('Telegram polling command input must be empty.'), { code: 'ASTRA_TELEGRAM_COMMAND_INVALID', statusCode: 400 });
   return parsed;
 }
 
@@ -118,7 +118,7 @@ function sendTelegramCommandError(reply: FastifyReply, error: unknown, redactor:
   const commandError = telegramCommandHttpError(error);
   if (commandError) return reply.code(commandError.statusCode).send(commandError.payload);
   const statusCode = typeof error === 'object' && error !== null && typeof (error as { statusCode?: unknown }).statusCode === 'number' ? Number((error as { statusCode: number }).statusCode) : 500;
-  const code = typeof error === 'object' && error !== null && typeof (error as { code?: unknown }).code === 'string' ? String((error as { code: string }).code).slice(0, 128) : 'ZEUS_TELEGRAM_COMMAND_FAILED';
+  const code = typeof error === 'object' && error !== null && typeof (error as { code?: unknown }).code === 'string' ? String((error as { code: string }).code).slice(0, 128) : 'ASTRA_TELEGRAM_COMMAND_FAILED';
   const rawMessage = error instanceof Error ? error.message : String(error);
   return reply.code(statusCode).send({ error: code, message: redactor(rawMessage).text.slice(0, 2_048) });
 }

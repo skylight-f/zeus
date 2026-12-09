@@ -20,8 +20,8 @@ body:has(.menu-bar-usage-root),
   --usage-faint: #9699a2;
   --usage-line: rgb(20 22 28 / 9%);
   --usage-edge: rgb(20 22 28 / 14%);
-  --usage-accent: var(--zeus-brand-primary);
-  --usage-accent-soft: color-mix(in srgb, var(--zeus-brand-primary) 10%, white);
+  --usage-accent: var(--astra-brand-primary);
+  --usage-accent-soft: color-mix(in srgb, var(--astra-brand-primary) 10%, white);
   --usage-danger: #b64949;
   box-sizing: border-box;
   inline-size: 100%;
@@ -46,8 +46,8 @@ body:has(.menu-bar-usage-root),
   --usage-faint: #858690;
   --usage-line: rgb(255 255 255 / 10%);
   --usage-edge: rgb(255 255 255 / 15%);
-  --usage-accent: var(--zeus-brand-primary);
-  --usage-accent-soft: color-mix(in srgb, var(--zeus-brand-primary) 18%, transparent);
+  --usage-accent: var(--astra-brand-primary);
+  --usage-accent-soft: color-mix(in srgb, var(--astra-brand-primary) 18%, transparent);
   --usage-danger: #ff9393;
   color-scheme: dark;
 }
@@ -62,8 +62,8 @@ body:has(.menu-bar-usage-root),
     --usage-faint: #858690;
     --usage-line: rgb(255 255 255 / 10%);
     --usage-edge: rgb(255 255 255 / 15%);
-    --usage-accent: var(--zeus-brand-primary);
-    --usage-accent-soft: color-mix(in srgb, var(--zeus-brand-primary) 18%, transparent);
+    --usage-accent: var(--astra-brand-primary);
+    --usage-accent-soft: color-mix(in srgb, var(--astra-brand-primary) 18%, transparent);
     --usage-danger: #ff9393;
     color-scheme: dark;
   }
@@ -178,7 +178,7 @@ body:has(.menu-bar-usage-root),
 
 .menu-bar-usage-tabs button[aria-selected='true'] {
   background: var(--usage-accent-soft);
-  color: var(--zeus-brand-text);
+  color: var(--astra-brand-text);
 }
 
 .menu-bar-usage-notice {
@@ -365,7 +365,7 @@ body:has(.menu-bar-usage-root),
 
 /* 独立用量窗口也使用强调色悬停，避免白块跳变。 */
 .menu-bar-usage-provider-open:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--zeus-brand-hover);
+  background: var(--astra-brand-hover);
 }
 
 .menu-bar-usage-provider-copy,
@@ -837,12 +837,12 @@ body:has(.menu-bar-usage-root),
   --usage-faint: #88888d;
   --usage-line: rgb(0 0 0 / 7%);
   --usage-edge: rgb(0 0 0 / 22%);
-  --usage-accent: var(--zeus-brand-primary);
-  --usage-accent-strong: var(--zeus-brand-text);
-  --usage-accent-secondary: var(--zeus-brand-highlight);
-  --usage-accent-soft: color-mix(in srgb, var(--zeus-brand-primary) 12%, transparent);
-  --usage-accent-border: color-mix(in srgb, var(--zeus-brand-primary) 34%, transparent);
-  --usage-progress-track: color-mix(in srgb, var(--zeus-brand-primary) 10%, transparent);
+  --usage-accent: var(--astra-brand-primary);
+  --usage-accent-strong: var(--astra-brand-text);
+  --usage-accent-secondary: var(--astra-brand-highlight);
+  --usage-accent-soft: color-mix(in srgb, var(--astra-brand-primary) 12%, transparent);
+  --usage-accent-border: color-mix(in srgb, var(--astra-brand-primary) 34%, transparent);
+  --usage-progress-track: color-mix(in srgb, var(--astra-brand-primary) 10%, transparent);
   --usage-warning: #a25c00;
   --usage-danger: #ff453a;
   --usage-radius-control: 8px;
@@ -869,7 +869,7 @@ body:has(.menu-bar-usage-root),
   --usage-faint: #929297;
   --usage-line: rgb(255 255 255 / 10%);
   --usage-edge: rgb(255 255 255 / 20%);
-  --usage-accent-soft: color-mix(in srgb, var(--zeus-brand-primary) 12%, transparent);
+  --usage-accent-soft: color-mix(in srgb, var(--astra-brand-primary) 12%, transparent);
   --usage-warning: #ffb340;
 }
 @media (prefers-color-scheme: dark) {
@@ -882,7 +882,7 @@ body:has(.menu-bar-usage-root),
     --usage-faint: #929297;
     --usage-line: rgb(255 255 255 / 10%);
     --usage-edge: rgb(255 255 255 / 20%);
-    --usage-accent-soft: color-mix(in srgb, var(--zeus-brand-primary) 12%, transparent);
+    --usage-accent-soft: color-mix(in srgb, var(--astra-brand-primary) 12%, transparent);
     --usage-warning: #ffb340;
   }
 }
@@ -960,10 +960,10 @@ body:has(.menu-bar-usage-root),
   background: var(--usage-progress-track);
 }
 .menu-bar-usage-progress i {
-  background: linear-gradient(90deg, var(--zeus-brand-highlight), var(--zeus-brand-primary));
+  background: linear-gradient(90deg, var(--astra-brand-highlight), var(--astra-brand-primary));
 }
 .menu-bar-usage-bar-slot i {
-  background: linear-gradient(180deg, var(--zeus-brand-highlight), var(--zeus-brand-primary));
+  background: linear-gradient(180deg, var(--astra-brand-highlight), var(--astra-brand-primary));
 }
 .menu-bar-usage-bars-plot > span[data-state='zero'] .menu-bar-usage-bar-slot i {
   background: var(--usage-faint);

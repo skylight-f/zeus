@@ -24,9 +24,9 @@ internal static class WindowsDesktopBridge
     {
         exitCode = 0;
         // 浏览器只能登记程序路径，复制后的文件名选择专用标准输入输出协议。
-        bool browser = string.Equals(Path.GetFileNameWithoutExtension(Environment.ProcessPath), "ZeusBrowserNativeHost", StringComparison.OrdinalIgnoreCase);
-        bool askpass = string.Equals(Path.GetFileNameWithoutExtension(Environment.ProcessPath), "ZeusGitAskpass", StringComparison.OrdinalIgnoreCase)
-            || Environment.GetEnvironmentVariable("ZEUS_WINDOWS_DESKTOP_MODE") == "git-askpass";
+        bool browser = string.Equals(Path.GetFileNameWithoutExtension(Environment.ProcessPath), "AstraBrowserNativeHost", StringComparison.OrdinalIgnoreCase);
+        bool askpass = string.Equals(Path.GetFileNameWithoutExtension(Environment.ProcessPath), "AstraGitAskpass", StringComparison.OrdinalIgnoreCase)
+            || Environment.GetEnvironmentVariable("ASTRA_WINDOWS_DESKTOP_MODE") == "git-askpass";
         bool clipboard = args.Length == 1 && args[0] == "--clipboard-files";
         bool discover = args.Length > 1 && args[0] == "--find-application";
         // 更新窗口使用独立入口，避免把原生消息或凭据协议解释成界面命令。
@@ -48,10 +48,10 @@ internal static class WindowsDesktopBridge
             // 不把凭据、令牌、剪贴板内容或本机路径写入错误日志。
             if (browser)
             {
-                try { WriteFrame(Console.OpenStandardOutput(), "{\"type\":\"host_error\",\"code\":\"ZEUS_BROWSER_NATIVE_HOST_FAILED\",\"message\":\"Zeus rejected the Native Messaging rendezvous.\"}"u8.ToArray()); }
+                try { WriteFrame(Console.OpenStandardOutput(), "{\"type\":\"host_error\",\"code\":\"ASTRA_BROWSER_NATIVE_HOST_FAILED\",\"message\":\"Astra rejected the Native Messaging rendezvous.\"}"u8.ToArray()); }
                 catch { /* 浏览器关闭管道后无需再次写入。 */ }
             }
-            Console.Error.WriteLine("Zeus Windows desktop operation failed.");
+            Console.Error.WriteLine("Astra Windows desktop operation failed.");
             exitCode = 1;
         }
         return true;
@@ -131,7 +131,7 @@ internal static class WindowsDesktopBridge
             if (!signature.GetProperty("valid").GetBoolean() || !IsWechatProduct(signature.GetProperty("productName").GetString()) || !IsTencentPublisher(signature.GetProperty("subject").GetString())) continue;
             if (HasRunningWechatApplication(applicationPath)) return new { applicationPath, cliPath };
 
-            // 原生进程启动不解释 shell，不继承 Zeus 的授权令牌或运行时配置变量。
+            // 原生进程启动不解释 shell，不继承 Astra 的授权令牌或运行时配置变量。
             ProcessStartInfo start = new(applicationPath) { UseShellExecute = false, WorkingDirectory = directory };
             start.Environment.Clear();
             foreach (string name in new[] { "SystemRoot", "WINDIR", "TEMP", "TMP", "APPDATA", "LOCALAPPDATA", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "COMSPEC", "USERNAME", "USERDOMAIN" })
@@ -215,7 +215,7 @@ internal static class WindowsDesktopBridge
             if (host.HasExited) throw new InvalidOperationException();
             using HttpRequestMessage request = new(HttpMethod.Post, uri);
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            request.Headers.Add("X-Zeus-Browser-Surface", surface);
+            request.Headers.Add("X-Astra-Browser-Surface", surface);
             request.Content = new ByteArrayContent(message);
             request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
             using HttpResponseMessage response = client.Send(request, HttpCompletionOption.ResponseHeadersRead);

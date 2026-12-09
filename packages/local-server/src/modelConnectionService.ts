@@ -1,6 +1,6 @@
 import { createModelPricingService } from './modelPricingService.js';
 import { createKiloAccountUsageService } from './kiloAccountUsage.js';
-import { parseModelPricingProfile, userFacingErrorCause, type UserFacingErrorCause } from '@zeus/shared';
+import { parseModelPricingProfile, userFacingErrorCause, type UserFacingErrorCause } from '@astra/shared';
 import { randomUUID } from 'node:crypto';
 import {
   buildModelsUrl,
@@ -26,9 +26,9 @@ import {
   type ReasoningLevelAuditResult,
   type SaveModelConnectionInput,
   type SelectableConnectionModel,
-} from '@zeus/ai-runtime';
+} from '@astra/ai-runtime';
 import type { SecretStore } from './securityCore.js';
-import type { SettingRepository } from '@zeus/storage';
+import type { SettingRepository } from '@astra/storage';
 
 export interface SaveModelConnectionRequest extends SaveModelConnectionInput {
   apiKey?: string;
@@ -128,7 +128,7 @@ export function createModelConnectionService(options: {
   /** 复用 Codex 的逐模型档位目录，供设置和运行共用。 */
   readCodexReasoningCatalog?: () => ReadonlyMap<string, CodexReasoningCatalogEntry> | undefined;
   /** 共用目录刷新后的补价入口。 */
-  onPricingUpdated?: (connection: ModelConnectionRecord, catalog: import('@zeus/shared').ModelPricingCatalog) => Promise<void>;
+  onPricingUpdated?: (connection: ModelConnectionRecord, catalog: import('@astra/shared').ModelPricingCatalog) => Promise<void>;
 }): ModelConnectionService {
   const now = options.now ?? (() => new Date().toISOString());
   const fetcher = options.fetch ?? fetch;
@@ -191,34 +191,34 @@ export function createModelConnectionService(options: {
 
   async function requireConnection(id: string): Promise<ModelConnectionRecord> {
     const connection = (await hydrate(readStored().filter((candidate) => candidate.id === id)))[0];
-    if (!connection) throw serviceError('ZEUS_MODEL_CONNECTION_NOT_FOUND', '模型连接不存在。', 404);
+    if (!connection) throw serviceError('ASTRA_MODEL_CONNECTION_NOT_FOUND', '模型连接不存在。', 404);
     return connection;
   }
 
   /** 远端结果只能合并到发起时的配置，不能复活已删除连接或覆盖后续编辑。 */
   function assertConnectionUnchanged(connection: ModelConnectionRecord): void {
-    if (readStored().find((item) => item.id === connection.id)?.updatedAt !== connection.updatedAt) throw serviceError('ZEUS_MODEL_CONNECTION_CHANGED', '模型连接已变化，请重新读取当前配置。', 409);
+    if (readStored().find((item) => item.id === connection.id)?.updatedAt !== connection.updatedAt) throw serviceError('ASTRA_MODEL_CONNECTION_CHANGED', '模型连接已变化，请重新读取当前配置。', 409);
   }
 
   async function saveConnection(id: string, input: SaveModelConnectionRequest, existing?: ModelConnectionRecord): Promise<ModelConnectionRecord> {
     const timestamp = now();
     const apiKey = typeof input.apiKey === 'string' ? input.apiKey.trim() : '';
-    if (input.apiKey !== undefined && !apiKey) throw serviceError('ZEUS_MODEL_API_KEY_INVALID', 'API Key 不能为空。', 400);
+    if (input.apiKey !== undefined && !apiKey) throw serviceError('ASTRA_MODEL_API_KEY_INVALID', 'API Key 不能为空。', 400);
     const iconDataUrl = input.iconDataUrl === undefined ? existing?.iconDataUrl : normalizeModelConnectionIcon(input.iconDataUrl);
-    if (input.iconDataUrl != null && !iconDataUrl) throw serviceError('ZEUS_MODEL_CONNECTION_ICON_INVALID', '供应商图标必须是 64 × 64 像素以内的 PNG。', 400);
+    if (input.iconDataUrl != null && !iconDataUrl) throw serviceError('ASTRA_MODEL_CONNECTION_ICON_INVALID', '供应商图标必须是 64 × 64 像素以内的 PNG。', 400);
     const pricingProfile = (input.pricingProfile ?? existing?.pricingProfile)?.trim();
     const pricingUrl = input.pricingUrl === undefined ? existing?.pricingUrl : input.pricingUrl;
     let profile: ReturnType<typeof parseModelPricingProfile> | undefined;
     try {
       if (pricingProfile) profile = parseModelPricingProfile(pricingProfile);
     } catch (error) {
-      throw serviceError('ZEUS_MODEL_PRICING_PROFILE_INVALID', error instanceof Error ? error.message : '价格源配置无效。', 400);
+      throw serviceError('ASTRA_MODEL_PRICING_PROFILE_INVALID', error instanceof Error ? error.message : '价格源配置无效。', 400);
     }
     const pricingToken = input.pricingAccessToken;
     if (pricingToken !== undefined && (typeof pricingToken !== 'string' || !/^[!-~]{1,4096}$/u.test(pricingToken) || !profile?.source?.bearer)) {
-      throw serviceError('ZEUS_MODEL_PRICING_TOKEN_INVALID', '价格令牌需对应已配置认证的价格源。', 400);
+      throw serviceError('ASTRA_MODEL_PRICING_TOKEN_INVALID', '价格令牌需对应已配置认证的价格源。', 400);
     }
-    if (profile?.source?.bearer && !pricingUrl?.startsWith('https://')) throw serviceError('ZEUS_MODEL_PRICING_HTTPS_REQUIRED', '认证价目必须使用 HTTPS。', 400);
+    if (profile?.source?.bearer && !pricingUrl?.startsWith('https://')) throw serviceError('ASTRA_MODEL_PRICING_HTTPS_REQUIRED', '认证价目必须使用 HTTPS。', 400);
     const oldPricingCredentialId = existing?.pricingCredentialId;
     const pricingCredentialId = pricingToken ? randomUUID() : profile?.source?.bearer && pricingUrl === existing?.pricingUrl ? oldPricingCredentialId : undefined;
     const record = normalizeModelConnection(
@@ -234,7 +234,7 @@ export function createModelConnectionService(options: {
     );
     const requiresInsecureHttpConfirmation = record.baseUrl.startsWith('http://') && record.baseUrl !== existing?.baseUrl;
     if (requiresInsecureHttpConfirmation && input.allowInsecureHttp !== true) {
-      throw serviceError('ZEUS_MODEL_CONNECTION_INSECURE_HTTP_CONFIRMATION_REQUIRED', 'HTTP 不会加密传输 API Key、请求内容或模型回复，请确认风险后再保存。', 409);
+      throw serviceError('ASTRA_MODEL_CONNECTION_INSECURE_HTTP_CONFIRMATION_REQUIRED', 'HTTP 不会加密传输 API Key、请求内容或模型回复，请确认风险后再保存。', 409);
     }
     if (apiKey) {
       await options.secretStore.setSecret(modelConnectionSecretAccount(id), apiKey);
@@ -264,7 +264,7 @@ export function createModelConnectionService(options: {
 
   async function fetchModelIds(connection: ModelConnectionRecord): Promise<string[]> {
     const apiKey = await options.secretStore.getSecret(modelConnectionSecretAccount(connection.id));
-    if (!apiKey) throw serviceError('ZEUS_MODEL_API_KEY_REQUIRED', '请先为该连接配置 API Key。', 409);
+    if (!apiKey) throw serviceError('ASTRA_MODEL_API_KEY_REQUIRED', '请先为该连接配置 API Key。', 409);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15_000);
     try {
@@ -274,19 +274,19 @@ export function createModelConnectionService(options: {
         signal: controller.signal,
       });
       if (!response.ok)
-        throw Object.assign(serviceError('ZEUS_MODEL_CATALOG_REQUEST_FAILED', `模型目录请求失败，HTTP ${response.status}。`, 502), { cause: { code: `ZEUS_MODEL_HTTP_${response.status}`, message: `HTTP ${response.status}` } });
+        throw Object.assign(serviceError('ASTRA_MODEL_CATALOG_REQUEST_FAILED', `模型目录请求失败，HTTP ${response.status}。`, 502), { cause: { code: `ASTRA_MODEL_HTTP_${response.status}`, message: `HTTP ${response.status}` } });
       let payload: unknown;
       try {
         payload = await response.json();
       } catch {
-        throw serviceError('ZEUS_MODEL_CATALOG_RESPONSE_INVALID', '模型目录没有返回有效的 JSON。', 502);
+        throw serviceError('ASTRA_MODEL_CATALOG_RESPONSE_INVALID', '模型目录没有返回有效的 JSON。', 502);
       }
-      if (!isRecord(payload) || !Array.isArray(payload.data)) throw serviceError('ZEUS_MODEL_CATALOG_RESPONSE_INVALID', '模型目录没有返回兼容的 data 数组。', 502);
+      if (!isRecord(payload) || !Array.isArray(payload.data)) throw serviceError('ASTRA_MODEL_CATALOG_RESPONSE_INVALID', '模型目录没有返回兼容的 data 数组。', 502);
       const ids = payload.data.flatMap((item) => (isRecord(item) && typeof item.id === 'string' && item.id.trim() ? [item.id.trim()] : []));
       return [...new Set(ids)].slice(0, 200);
     } catch (error) {
       if (isServiceError(error)) throw error;
-      if (error instanceof Error && error.name === 'AbortError') throw serviceError('ZEUS_MODEL_CATALOG_TIMEOUT', '模型目录请求在 15 秒内没有完成。', 504);
+      if (error instanceof Error && error.name === 'AbortError') throw serviceError('ASTRA_MODEL_CATALOG_TIMEOUT', '模型目录请求在 15 秒内没有完成。', 504);
       throw Object.assign(normalizeModelCatalogFetchError(error, connection), { cause: error });
     } finally {
       clearTimeout(timeout);
@@ -316,8 +316,8 @@ export function createModelConnectionService(options: {
       return saveConnection(id, withTemplateDefaults(input));
     },
     async createWithId(id, input) {
-      if (!/^model_connection_[a-zA-Z0-9_-]{8,200}$/u.test(id)) throw serviceError('ZEUS_MODEL_CONNECTION_ID_INVALID', '模型连接身份无效。', 400);
-      if (readStored().some((candidate) => candidate.id === id)) throw serviceError('ZEUS_MODEL_CONNECTION_ALREADY_EXISTS', '模型连接已存在。', 409);
+      if (!/^model_connection_[a-zA-Z0-9_-]{8,200}$/u.test(id)) throw serviceError('ASTRA_MODEL_CONNECTION_ID_INVALID', '模型连接身份无效。', 400);
+      if (readStored().some((candidate) => candidate.id === id)) throw serviceError('ASTRA_MODEL_CONNECTION_ALREADY_EXISTS', '模型连接已存在。', 409);
       return saveConnection(id, withTemplateDefaults(input));
     },
     async update(id, input) {
@@ -357,9 +357,9 @@ export function createModelConnectionService(options: {
     async auditModelReasoningLevels(id, modelId) {
       const connection = await requireConnection(id);
       const model = requireModel(connection, modelId);
-      if (model.capability.reasoning.options.length === 0) throw serviceError('ZEUS_MODEL_REASONING_UNAVAILABLE', '这个模型还没有档位清单，先设置档位再体检。', 409);
+      if (model.capability.reasoning.options.length === 0) throw serviceError('ASTRA_MODEL_REASONING_UNAVAILABLE', '这个模型还没有档位清单，先设置档位再体检。', 409);
       const apiKey = await options.secretStore.getSecret(modelConnectionSecretAccount(id));
-      if (!apiKey) throw serviceError('ZEUS_MODEL_API_KEY_REQUIRED', '请先为该连接配置 API Key。', 409);
+      if (!apiKey) throw serviceError('ASTRA_MODEL_API_KEY_REQUIRED', '请先为该连接配置 API Key。', 409);
       return auditConfiguredModelReasoningLevels({ connection, model, apiKey, ...(options.fetch ? { fetch: options.fetch } : {}) });
     },
     async revealApiKey(id) {
@@ -385,7 +385,7 @@ export function createModelConnectionService(options: {
     async probeModels(id) {
       const connection = await requireConnection(id);
       const apiKey = await options.secretStore.getSecret(modelConnectionSecretAccount(id));
-      if (!apiKey) throw serviceError('ZEUS_MODEL_API_KEY_REQUIRED', '请先为该连接配置 API Key。', 409);
+      if (!apiKey) throw serviceError('ASTRA_MODEL_API_KEY_REQUIRED', '请先为该连接配置 API Key。', 409);
       const enabledModels = connection.models.filter((model) => model.enabled);
       // ponytail: 单次点击最多探测前 12 个已启用模型、最多 3 路并发，避免几十个模型时一次点击打爆
       // 额度和连接；需要更多就再点一次，或只启用要用的模型。
@@ -433,7 +433,7 @@ export function createModelConnectionService(options: {
       }
       const model = connection.models.find((candidate) => candidate.enabled);
       if (!model)
-        return { ok: false, stage: 'configuration', code: 'ZEUS_MODEL_ENABLED_REQUIRED', message: '请先为该连接启用至少一个模型。', latencyMs: diagnosticLatency(startedAt), checkedAt, testedModelId: null, discoveredModelCount: null };
+        return { ok: false, stage: 'configuration', code: 'ASTRA_MODEL_ENABLED_REQUIRED', message: '请先为该连接启用至少一个模型。', latencyMs: diagnosticLatency(startedAt), checkedAt, testedModelId: null, discoveredModelCount: null };
       /** 钥匙串读取失败属于当前连接结论，不应把整条本地命令留在结果未知。 */
       let apiKey: string | null | undefined;
       try {
@@ -452,14 +452,14 @@ export function createModelConnectionService(options: {
         };
       }
       if (!apiKey)
-        return { ok: false, stage: 'credential', code: 'ZEUS_MODEL_API_KEY_REQUIRED', message: '连接配置有效，但尚未配置 API Key。', latencyMs: diagnosticLatency(startedAt), checkedAt, testedModelId: null, discoveredModelCount: null };
+        return { ok: false, stage: 'credential', code: 'ASTRA_MODEL_API_KEY_REQUIRED', message: '连接配置有效，但尚未配置 API Key。', latencyMs: diagnosticLatency(startedAt), checkedAt, testedModelId: null, discoveredModelCount: null };
       try {
         /** 只测第一个启用模型；一次连接检查只产生一次最小真实请求。 */
         const result = await probeConfiguredModelConnectivity({ connection, model, apiKey, ...(options.fetch ? { fetch: options.fetch } : {}) });
         return {
           ok: result.ok,
           stage: 'inference',
-          code: result.ok ? 'ZEUS_MODEL_INFERENCE_AVAILABLE' : 'ZEUS_MODEL_INFERENCE_FAILED',
+          code: result.ok ? 'ASTRA_MODEL_INFERENCE_AVAILABLE' : 'ASTRA_MODEL_INFERENCE_FAILED',
           message: result.ok ? `${result.message} 这证明当前连接可发起对话，不代表图片或工具调用可用。` : result.message,
           latencyMs: diagnosticLatency(startedAt),
           checkedAt,
@@ -527,7 +527,7 @@ export function referencesForConnection(connection: ModelConnectionRecord): stri
 /** 在连接里取出指定模型；不存在时给出明确的 404，而不是静默改别的模型。 */
 function requireModel(connection: ModelConnectionRecord, modelId: string): ConfiguredModelDefinition {
   const model = connection.models.find((candidate) => candidate.id === modelId);
-  if (!model) throw serviceError('ZEUS_MODEL_NOT_FOUND', '模型不存在于该连接中。', 404);
+  if (!model) throw serviceError('ASTRA_MODEL_NOT_FOUND', '模型不存在于该连接中。', 404);
   return model;
 }
 
@@ -536,17 +536,17 @@ function requireModel(connection: ModelConnectionRecord, modelId: string): Confi
  * 档位词必须是 Pi 认识的七个之一、同一个 Pi 档位不能出现两次（否则映射会互相覆盖）、最多七项。
  */
 function normalizeReasoningOverrides(value: unknown): ConfiguredReasoningOption[] {
-  if (!Array.isArray(value)) throw serviceError('ZEUS_MODEL_REASONING_INVALID', '档位清单必须是数组。', 400);
-  if (value.length === 0) throw serviceError('ZEUS_MODEL_REASONING_INVALID', '档位清单至少要有一项；不想要档位就恢复自动判定。', 400);
-  if (value.length > 7) throw serviceError('ZEUS_MODEL_REASONING_INVALID', 'Pi 只认识七个档位词，最多只能配置七项。', 400);
+  if (!Array.isArray(value)) throw serviceError('ASTRA_MODEL_REASONING_INVALID', '档位清单必须是数组。', 400);
+  if (value.length === 0) throw serviceError('ASTRA_MODEL_REASONING_INVALID', '档位清单至少要有一项；不想要档位就恢复自动判定。', 400);
+  if (value.length > 7) throw serviceError('ASTRA_MODEL_REASONING_INVALID', 'Pi 只认识七个档位词，最多只能配置七项。', 400);
   const options: ConfiguredReasoningOption[] = [];
   for (const candidate of value) {
-    if (!candidate || typeof candidate !== 'object') throw serviceError('ZEUS_MODEL_REASONING_INVALID', '档位项必须是对象。', 400);
+    if (!candidate || typeof candidate !== 'object') throw serviceError('ASTRA_MODEL_REASONING_INVALID', '档位项必须是对象。', 400);
     const id = typeof candidate.id === 'string' ? candidate.id.trim().slice(0, 60) : '';
-    if (!id) throw serviceError('ZEUS_MODEL_REASONING_INVALID', '档位名不能为空。', 400);
-    if (!isPiThinkingLevel(candidate.piLevel)) throw serviceError('ZEUS_MODEL_REASONING_INVALID', `Pi 不认识档位词：${String(candidate.piLevel)}。`, 400);
-    if (options.some((option) => option.id === id)) throw serviceError('ZEUS_MODEL_REASONING_INVALID', `档位名重复：${id}。`, 400);
-    if (options.some((option) => option.piLevel === candidate.piLevel)) throw serviceError('ZEUS_MODEL_REASONING_INVALID', `同一个 Pi 档位只能配置一次：${candidate.piLevel}。`, 400);
+    if (!id) throw serviceError('ASTRA_MODEL_REASONING_INVALID', '档位名不能为空。', 400);
+    if (!isPiThinkingLevel(candidate.piLevel)) throw serviceError('ASTRA_MODEL_REASONING_INVALID', `Pi 不认识档位词：${String(candidate.piLevel)}。`, 400);
+    if (options.some((option) => option.id === id)) throw serviceError('ASTRA_MODEL_REASONING_INVALID', `档位名重复：${id}。`, 400);
+    if (options.some((option) => option.piLevel === candidate.piLevel)) throw serviceError('ASTRA_MODEL_REASONING_INVALID', `同一个 Pi 档位只能配置一次：${candidate.piLevel}。`, 400);
     const wire = candidate.wire === null ? null : typeof candidate.wire === 'string' ? candidate.wire.trim().slice(0, 60) : null;
     const label = typeof candidate.label === 'string' && candidate.label.trim() ? candidate.label.trim().slice(0, 40) : null;
     options.push({ id, label, piLevel: candidate.piLevel, wire });
@@ -559,11 +559,11 @@ function serviceError(code: string, message: string, statusCode: number): Error 
 }
 
 function isServiceError(error: unknown): error is Error & { code: string; statusCode: number } {
-  return error instanceof Error && 'code' in error && typeof error.code === 'string' && error.code.startsWith('ZEUS_') && 'statusCode' in error && typeof error.statusCode === 'number';
+  return error instanceof Error && 'code' in error && typeof error.code === 'string' && error.code.startsWith('ASTRA_') && 'statusCode' in error && typeof error.statusCode === 'number';
 }
 
 function readServiceCode(error: unknown): string {
-  return typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string' ? error.code : 'ZEUS_MODEL_CONNECTION_FAILED';
+  return typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string' ? error.code : 'ASTRA_MODEL_CONNECTION_FAILED';
 }
 
 function normalizeModelCatalogFetchError(error: unknown, connection: Pick<ModelConnectionRecord, 'baseUrl'>): Error & { code: string; statusCode: number } {
@@ -572,7 +572,7 @@ function normalizeModelCatalogFetchError(error: unknown, connection: Pick<ModelC
   const details = signals.map((signal) => signal.message.toLowerCase()).join('\n');
 
   if (connection.baseUrl.startsWith('https://') && (codes.has('ERR_SSL_PACKET_LENGTH_TOO_LONG') || codes.has('ERR_SSL_WRONG_VERSION_NUMBER') || details.includes('packet length too long') || details.includes('wrong version number'))) {
-    return serviceError('ZEUS_MODEL_CATALOG_HTTPS_PROTOCOL_MISMATCH', '服务地址使用了 HTTPS，但目标端口没有提供可兼容的 HTTPS 服务。请先核对端口；如果该服务只支持明文 HTTP，请将服务地址改为 http:// 并重新保存。', 502);
+    return serviceError('ASTRA_MODEL_CATALOG_HTTPS_PROTOCOL_MISMATCH', '服务地址使用了 HTTPS，但目标端口没有提供可兼容的 HTTPS 服务。请先核对端口；如果该服务只支持明文 HTTP，请将服务地址改为 http:// 并重新保存。', 502);
   }
 
   if (
@@ -580,38 +580,38 @@ function normalizeModelCatalogFetchError(error: unknown, connection: Pick<ModelC
     details.includes('self-signed certificate') ||
     details.includes('unable to verify the first certificate')
   ) {
-    return serviceError('ZEUS_MODEL_CATALOG_CERTIFICATE_UNTRUSTED', '服务端的 HTTPS 证书无法被本机信任。请为服务配置完整的可信证书链后重试。', 502);
+    return serviceError('ASTRA_MODEL_CATALOG_CERTIFICATE_UNTRUSTED', '服务端的 HTTPS 证书无法被本机信任。请为服务配置完整的可信证书链后重试。', 502);
   }
 
   if (codes.has('ERR_TLS_CERT_ALTNAME_INVALID') || details.includes('hostname/ip does not match certificate')) {
-    return serviceError('ZEUS_MODEL_CATALOG_CERTIFICATE_HOST_MISMATCH', '服务端 HTTPS 证书与当前主机名或 IP 不匹配。请使用证书包含的服务地址，或更换匹配的证书。', 502);
+    return serviceError('ASTRA_MODEL_CATALOG_CERTIFICATE_HOST_MISMATCH', '服务端 HTTPS 证书与当前主机名或 IP 不匹配。请使用证书包含的服务地址，或更换匹配的证书。', 502);
   }
 
   if (codes.has('CERT_HAS_EXPIRED') || details.includes('certificate has expired')) {
-    return serviceError('ZEUS_MODEL_CATALOG_CERTIFICATE_EXPIRED', '服务端 HTTPS 证书已过期。请更新证书后重试。', 502);
+    return serviceError('ASTRA_MODEL_CATALOG_CERTIFICATE_EXPIRED', '服务端 HTTPS 证书已过期。请更新证书后重试。', 502);
   }
 
   if (codes.has('ENOTFOUND') || codes.has('EAI_AGAIN')) {
-    return serviceError('ZEUS_MODEL_CATALOG_HOST_NOT_FOUND', '无法解析模型服务主机。请检查服务地址、DNS 和当前网络后重试。', 502);
+    return serviceError('ASTRA_MODEL_CATALOG_HOST_NOT_FOUND', '无法解析模型服务主机。请检查服务地址、DNS 和当前网络后重试。', 502);
   }
 
   if (codes.has('ECONNREFUSED')) {
-    return serviceError('ZEUS_MODEL_CATALOG_CONNECTION_REFUSED', '模型服务拒绝连接。请检查服务是否已启动，以及主机、端口和防火墙配置。', 502);
+    return serviceError('ASTRA_MODEL_CATALOG_CONNECTION_REFUSED', '模型服务拒绝连接。请检查服务是否已启动，以及主机、端口和防火墙配置。', 502);
   }
 
   if (codes.has('UND_ERR_CONNECT_TIMEOUT') || codes.has('ETIMEDOUT')) {
-    return serviceError('ZEUS_MODEL_CATALOG_CONNECT_TIMEOUT', '在限定时间内无法连接模型服务。请检查服务地址、网络路由和防火墙后重试。', 504);
+    return serviceError('ASTRA_MODEL_CATALOG_CONNECT_TIMEOUT', '在限定时间内无法连接模型服务。请检查服务地址、网络路由和防火墙后重试。', 504);
   }
 
   if (codes.has('ECONNRESET') || codes.has('UND_ERR_SOCKET')) {
-    return serviceError('ZEUS_MODEL_CATALOG_CONNECTION_RESET', '模型服务在请求期间中断了连接。请检查服务或网关状态后重试。', 502);
+    return serviceError('ASTRA_MODEL_CATALOG_CONNECTION_RESET', '模型服务在请求期间中断了连接。请检查服务或网关状态后重试。', 502);
   }
 
   if ([...codes].some((code) => code.startsWith('ERR_SSL_') || code.startsWith('ERR_TLS_')) || details.includes('ssl routines') || details.includes('tls')) {
-    return serviceError('ZEUS_MODEL_CATALOG_TLS_FAILED', '与模型服务的 HTTPS 握手失败。请检查服务端 TLS 配置、证书和协议版本后重试。', 502);
+    return serviceError('ASTRA_MODEL_CATALOG_TLS_FAILED', '与模型服务的 HTTPS 握手失败。请检查服务端 TLS 配置、证书和协议版本后重试。', 502);
   }
 
-  return serviceError('ZEUS_MODEL_CATALOG_NETWORK_FAILED', '无法连接模型目录。请检查服务地址和当前网络后重试。', 502);
+  return serviceError('ASTRA_MODEL_CATALOG_NETWORK_FAILED', '无法连接模型目录。请检查服务地址和当前网络后重试。', 502);
 }
 
 function collectErrorSignals(error: unknown): Array<{ code: string | null; message: string }> {

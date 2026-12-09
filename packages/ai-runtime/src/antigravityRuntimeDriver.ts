@@ -4,7 +4,7 @@ import { existsSync, statSync } from 'node:fs';
 import { mkdtemp, open, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { tokenUsageFields } from '@zeus/shared';
+import { tokenUsageFields } from '@astra/shared';
 import type {
   AcceptedAgentRun,
   AgentDescriptor,
@@ -29,9 +29,9 @@ export type { AntigravityInteraction } from './antigravityAcpInteractions.js';
 import { resolveCliSearchPath } from './cliSearchPath.js';
 import { CodexJsonLineDecoder as JsonLineDecoder, type CodexWireId as RpcId, type CodexWireMessage as RpcMessage } from './codexAppServerProtocol.js';
 import { businessProcessEnvironment, resolveExecutableInvocation } from './commandExecution.js';
-import type { PiSdkRuntimeDriver, PiZeusToolRequest } from './piSdkRuntimeDriver.js';
+import type { PiSdkRuntimeDriver, PiAstraToolRequest } from './piSdkRuntimeDriver.js';
 
-/** agy 返回的模型身份，Zeus 使用该身份发送模型选择。 */
+/** agy 返回的模型身份，Astra 使用该身份发送模型选择。 */
 export interface AntigravityModel {
   id: string;
   name: string;
@@ -77,9 +77,9 @@ export function createAntigravityRuntimeRegistration(readAccount: () => Antigrav
   };
 }
 
-/** 由 Zeus 提供的规则真源目录和账号目录变更通知。 */
+/** 由 Astra 提供的规则真源目录和账号目录变更通知。 */
 export interface AntigravityRuntimeOptions {
-  /** 固定的 Zeus 规则真源目录，凭据和 CLI 个人配置沿用原生存储。 */
+  /** 固定的 Astra 规则真源目录，凭据和 CLI 个人配置沿用原生存储。 */
   agentRulesDirectory: string;
   /** 正式宿主允许在已初始化的官方桌面端目录创建新会话。 */
   shareDesktopHistory?: boolean;
@@ -122,7 +122,7 @@ class AcpConnection {
       for (const frame of this.decoder.push(chunk)) {
         if (this.closed) break;
         if (frame.type === 'protocol_error') {
-          this.close(agyError('ZEUS_AGY_PROTOCOL', 'Antigravity CLI 返回了无法读取的 ACP 消息。'));
+          this.close(agyError('ASTRA_AGY_PROTOCOL', 'Antigravity CLI 返回了无法读取的 ACP 消息。'));
           break;
         }
         if ('method' in frame.message) {
@@ -156,7 +156,7 @@ class AcpConnection {
   request(method: string, params: object, timeoutMs: number | null = 15_000): Promise<unknown> {
     const id = ++this.nextId;
     return new Promise((resolve, reject) => {
-      const timer = timeoutMs === null ? null : setTimeout(() => this.close(agyError('ZEUS_AGY_TIMEOUT', 'Antigravity CLI 未及时响应。')), timeoutMs);
+      const timer = timeoutMs === null ? null : setTimeout(() => this.close(agyError('ASTRA_AGY_TIMEOUT', 'Antigravity CLI 未及时响应。')), timeoutMs);
       this.pending.set(id, { resolve, reject, timer });
       try {
         this.write({ id, method, params });
@@ -171,7 +171,7 @@ class AcpConnection {
 
   /** 向 CLI 写入一条 ACP 消息，可通过回调确认此帧写入。 */
   write(message: object, onWritten?: (error?: Error | null) => void): void {
-    if (this.closed || !this.child.stdin.writable) throw agyError('ZEUS_AGY_EXIT', 'Antigravity CLI 已断开。');
+    if (this.closed || !this.child.stdin.writable) throw agyError('ASTRA_AGY_EXIT', 'Antigravity CLI 已断开。');
     this.child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n', onWritten);
   }
 
@@ -183,7 +183,7 @@ class AcpConnection {
   }
 
   /** 退出或取消登录时收敛当前连接，避免旧回执污染新进程。 */
-  close(error = agyError('ZEUS_AGY_EXIT', 'Antigravity CLI 已断开。')): void {
+  close(error = agyError('ASTRA_AGY_EXIT', 'Antigravity CLI 已断开。')): void {
     if (this.closed) return;
     this.closed = true;
     for (const item of this.pending.values()) {
@@ -224,7 +224,7 @@ interface SessionBinding {
   };
 }
 
-/** Zeus 接受的 Google 账号授权方式。 */
+/** Astra 接受的 Google 账号授权方式。 */
 const googleLoginMethod = 'oauth-personal';
 
 /** agy 在选中模型后返回的独立思考档位配置。 */
@@ -233,13 +233,13 @@ const thoughtLevelConfig = 'thought_level';
 /** agy 在 ACP 正文中返回的账号验证提示。 */
 const verificationNotice = '⚠ Verification Required';
 
-/** 将官方 ACP 会话接入 Zeus 已有的持久派发和审批。 */
+/** 将官方 ACP 会话接入 Astra 已有的持久派发和审批。 */
 export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedAgentRuntimeDriver {
   /** 持久会话和模型目录共用的 Provider 身份。 */
   readonly kind = antigravityIdentity.kind;
   /** ACP 返回整轮用量，工具之间的消息块不代表独立请求。 */
   readonly usageGranularity = 'turn' as const;
-  /** ID 由 agy 分配，不在 Zeus 重建。 */
+  /** ID 由 agy 分配，不在 Astra 重建。 */
   private readonly sessions = new Map<string, SessionBinding>();
   /** 原生事件仅投影到绑定本运行时的宿主。 */
   private readonly listeners = new Set<(event: AgentRuntimeEvent) => void>();
@@ -269,7 +269,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
   /** 使用 Core 自己的工作目录查询账号和模型目录。 */
   constructor(
     private readonly probeDirectory: string,
-    private readonly interact: (request: PiZeusToolRequest, interaction: AntigravityInteraction) => Promise<unknown>,
+    private readonly interact: (request: PiAstraToolRequest, interaction: AntigravityInteraction) => Promise<unknown>,
     private readonly respond: (input: RespondAgentInteractionInput) => Promise<void>,
     private readonly now: () => string,
     private readonly options: AntigravityRuntimeOptions,
@@ -300,7 +300,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     return this.catalog.status === 'verification_required' ? this.verificationUrl : null;
   }
 
-  /** 冷启动复用本机此前通过 Zeus 接入的官方个人 Google 账号。 */
+  /** 冷启动复用本机此前通过 Astra 接入的官方个人 Google 账号。 */
   restoreGoogleAccount(): Promise<AntigravityAccountCatalog> {
     this.googleAccountSelected = true;
     return this.refreshAccount();
@@ -341,10 +341,10 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     return this.catalog;
   }
 
-  /** 提交 Zeus 的接入退出后，释放当前连接、模型目录和验证链接。 */
+  /** 提交 Astra 的接入退出后，释放当前连接、模型目录和验证链接。 */
   async logoutAccount(disableRestore: () => Promise<void>): Promise<AntigravityAccountCatalog> {
     if (this.accountOperation || [...this.sessions.values()].some((session) => session.run)) {
-      throw agyError('ZEUS_AGY_BUSY', '请等 Antigravity 当前操作或会话结束后再退出登录。');
+      throw agyError('ASTRA_AGY_BUSY', '请等 Antigravity 当前操作或会话结束后再退出登录。');
     }
     const previous = this.catalog;
     this.catalog = { status: 'checking', models: [] };
@@ -382,13 +382,13 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     const cliConnection = await this.requireAccount();
     const connection = this.desktopHistoryDirectory ? await this.connect('antigravity') : cliConnection;
     const config = record(await connection.request('session/new', { cwd: input.cwd, mcpServers: [] }));
-    if (typeof config.sessionId !== 'string' || !config.sessionId) throw agyError('ZEUS_AGY_PROTOCOL', 'Antigravity CLI 未返回会话 ID。');
+    if (typeof config.sessionId !== 'string' || !config.sessionId) throw agyError('ASTRA_AGY_PROTOCOL', 'Antigravity CLI 未返回会话 ID。');
     return this.bind(connection, config.sessionId, config);
   }
 
-  /** 使用原生会话 ID 恢复，历史展示继续使用 Zeus 已保存的事件。 */
+  /** 使用原生会话 ID 恢复，历史展示继续使用 Astra 已保存的事件。 */
   async resumeSession(input: ResumeAgentSessionInput): Promise<AgentSessionIdentity> {
-    if (!input.cwd) throw agyError('ZEUS_AGY_SESSION', 'Antigravity 会话缺少工作目录。');
+    if (!input.cwd) throw agyError('ASTRA_AGY_SESSION', 'Antigravity 会话缺少工作目录。');
     const loading = this.loadingSessions.get(input.nativeSessionId);
     if (loading) return loading;
     const operation = (async () => {
@@ -414,7 +414,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     return !session || session.connection.generationId !== identity.runtimeInstanceId || (session.connection.historyStore === 'antigravity' && !session.run && session.unfinished.size === 0);
   }
 
-  /** 旧 Zeus 会话以既有 CLI 目录为准，桌面端会话沿用已保存的原生路径。 */
+  /** 旧 Astra 会话以既有 CLI 目录为准，桌面端会话沿用已保存的原生路径。 */
   private usesDesktopHistory(input: ResumeAgentSessionInput): boolean {
     const directory = this.desktopHistoryDirectory;
     if (!directory || !isAntigravitySessionId(input.nativeSessionId)) return false;
@@ -431,16 +431,16 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     await this.requireAccount();
     const session = this.requireSession(input.session);
     const { connection } = session;
-    if (session.run) throw agyError('ZEUS_AGY_BUSY', 'Antigravity 会话已有运行中的轮次。');
+    if (session.run) throw agyError('ASTRA_AGY_BUSY', 'Antigravity 会话已有运行中的轮次。');
     const sessionId = session.identity.nativeSessionId;
     const config = selectConfig(session.config, 'model');
     if (input.model && config) {
-      if (!config.options.some((model) => model.id === input.model?.modelId)) throw agyError('ZEUS_AGY_MODEL_UNAVAILABLE', '当前 Google 账号无法使用所选模型。');
+      if (!config.options.some((model) => model.id === input.model?.modelId)) throw agyError('ASTRA_AGY_MODEL_UNAVAILABLE', '当前 Google 账号无法使用所选模型。');
       if (config.current !== input.model.modelId) await this.setConfig(connection, session, config.id, input.model.modelId);
     } else if (input.model) {
       const models = record(session.config.models);
       if (models.currentModelId !== input.model.modelId) {
-        if (!legacyModels(models).some((model) => model.id === input.model?.modelId)) throw agyError('ZEUS_AGY_MODEL_UNAVAILABLE', '当前 Google 账号无法使用所选模型。');
+        if (!legacyModels(models).some((model) => model.id === input.model?.modelId)) throw agyError('ASTRA_AGY_MODEL_UNAVAILABLE', '当前 Google 账号无法使用所选模型。');
         await connection.request('session/set_model', { sessionId, modelId: input.model.modelId });
         models.currentModelId = input.model.modelId;
       }
@@ -454,22 +454,22 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
       if (mode?.options.some((item) => item.id === modeId)) {
         await this.setConfig(connection, session, mode.id, modeId);
         const confirmed = selectConfig(session.config, 'mode')?.current;
-        if (confirmed !== modeId && !(modeId === 'auto' && confirmed === 'default')) throw agyError('ZEUS_AGY_MODE_UNCONFIRMED', 'Antigravity 未确认本轮权限模式，消息尚未发送。');
+        if (confirmed !== modeId && !(modeId === 'auto' && confirmed === 'default')) throw agyError('ASTRA_AGY_MODE_UNCONFIRMED', 'Antigravity 未确认本轮权限模式，消息尚未发送。');
       } else if (availableModes.includes(modeId)) {
         await connection.request('session/set_mode', { sessionId, modeId });
         legacyModes.currentModeId = modeId;
-      } else if (modeId !== 'default' || currentMode) throw agyError('ZEUS_AGY_MODE_UNAVAILABLE', '当前 Antigravity 会话无法切换到所需的权限模式。');
+      } else if (modeId !== 'default' || currentMode) throw agyError('ASTRA_AGY_MODE_UNAVAILABLE', '当前 Antigravity 会话无法切换到所需的权限模式。');
     }
     if (input.thinkingLevel) {
       /** agy 在模型或模式切换时可能重算档位，使用此时的回执核验。 */
       const thinking = selectConfig(session.config, thoughtLevelConfig);
-      if (!thinking?.options.some((option) => option.id === input.thinkingLevel)) throw agyError('ZEUS_AGY_EFFORT_UNAVAILABLE', 'Antigravity 当前会话未开放所选思考档位。');
+      if (!thinking?.options.some((option) => option.id === input.thinkingLevel)) throw agyError('ASTRA_AGY_EFFORT_UNAVAILABLE', 'Antigravity 当前会话未开放所选思考档位。');
       if (thinking.current !== input.thinkingLevel) {
         await this.setConfig(connection, session, thinking.id, input.thinkingLevel);
-        if (selectConfig(session.config, thoughtLevelConfig)?.current !== input.thinkingLevel) throw agyError('ZEUS_AGY_EFFORT_UNCONFIRMED', 'Antigravity 未确认所选思考档位，消息尚未发送。');
+        if (selectConfig(session.config, thoughtLevelConfig)?.current !== input.thinkingLevel) throw agyError('ASTRA_AGY_EFFORT_UNCONFIRMED', 'Antigravity 未确认所选思考档位，消息尚未发送。');
       }
     }
-    if (this.connections.get(connection.historyStore) !== connection) throw agyError('ZEUS_AGY_EXIT', 'Antigravity CLI 已断开，消息尚未发送。');
+    if (this.connections.get(connection.historyStore) !== connection) throw agyError('ASTRA_AGY_EXIT', 'Antigravity CLI 已断开，消息尚未发送。');
     const acceptance = { nativeRunId: randomUUID(), acceptedAt: this.now() };
     /** 该轮持有 ACP 原生会话内的正文和工具状态。 */
     const run: NonNullable<SessionBinding['run']> = { id: acceptance.nativeRunId, messageId: randomUUID(), text: '', verificationNotice: null, abort: new AbortController(), tools: new Map() };
@@ -503,7 +503,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
           }
           this.finish(session, cancelled, cancelled ? null : (run.interactionError ?? acpStopError(result.stopReason)));
         } catch (error) {
-          this.finish(session, false, error instanceof Error ? error : agyError('ZEUS_AGY_RUN_FAILED', 'Antigravity 请求失败。'));
+          this.finish(session, false, error instanceof Error ? error : agyError('ASTRA_AGY_RUN_FAILED', 'Antigravity 请求失败。'));
         }
       })();
     });
@@ -624,7 +624,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
         connection = await this.connect();
         if (revision !== this.accountRevision) return this.catalog;
         if (login) {
-          if (!this.authMethods.some((item) => record(item).id === googleLoginMethod)) throw agyError('ZEUS_AGY_PROTOCOL', '请更新 Antigravity CLI 以使用个人 Google 账号登录。');
+          if (!this.authMethods.some((item) => record(item).id === googleLoginMethod)) throw agyError('ASTRA_AGY_PROTOCOL', '请更新 Antigravity CLI 以使用个人 Google 账号登录。');
           await connection.request('authenticate', { methodId: googleLoginMethod }, 5 * 60_000);
           if (revision !== this.accountRevision) return this.catalog;
           this.googleAccountSelected = true;
@@ -641,7 +641,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
           }
         }
         if (revision === this.accountRevision) {
-          if (connection !== this.connection) throw agyError('ZEUS_AGY_EXIT', 'Antigravity CLI 已断开。');
+          if (connection !== this.connection) throw agyError('ASTRA_AGY_EXIT', 'Antigravity CLI 已断开。');
           if (verification) this.requireVerification(models, verification.url);
           else {
             this.verificationUrl = null;
@@ -658,9 +658,9 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
           }
           this.verificationUrl = null;
           const code = record(error).code;
-          if (background && this.catalog.status === 'ready' && code !== 'ZEUS_AGY_AUTH_REQUIRED') return this.catalog;
+          if (background && this.catalog.status === 'ready' && code !== 'ASTRA_AGY_AUTH_REQUIRED') return this.catalog;
           this.setAccountCatalog({
-            status: code === 'ZEUS_AGY_MISSING' ? 'missing_cli' : code === 'ZEUS_AGY_AUTH_REQUIRED' ? 'sign_in_required' : 'unavailable',
+            status: code === 'ASTRA_AGY_MISSING' ? 'missing_cli' : code === 'ASTRA_AGY_AUTH_REQUIRED' ? 'sign_in_required' : 'unavailable',
             models: [],
             message: error instanceof Error ? error.message : undefined,
           });
@@ -684,7 +684,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
         try {
           config = record(await connection.request('session/set_config_option', { sessionId, configId: modelConfig.id, value: model.id }));
         } catch (error) {
-          if (connection !== this.connection || record(error).code === 'ZEUS_AGY_AUTH_REQUIRED') throw error;
+          if (connection !== this.connection || record(error).code === 'ASTRA_AGY_AUTH_REQUIRED') throw error;
           models.push(model);
           continue;
         }
@@ -724,7 +724,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     void this.checkAccount(false, true);
   }
 
-  /** 过滤替代认证环境，使用 Zeus 持有的官方 CLI 启动 ACP。 */
+  /** 过滤替代认证环境，使用 Astra 持有的官方 CLI 启动 ACP。 */
   private connect(historyStore: AntigravityHistoryStore = 'antigravity-cli'): Promise<AcpConnection> {
     const connecting = this.connecting.get(historyStore);
     if (connecting) return connecting;
@@ -732,16 +732,16 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     if (existing) return Promise.resolve(existing);
     const operation = (async () => {
       const env = businessProcessEnvironment({ ...process.env, PATH: await resolveCliSearchPath() });
-      if (this.disposed) throw agyError('ZEUS_AGY_EXIT', 'Antigravity CLI 已关闭。');
+      if (this.disposed) throw agyError('ASTRA_AGY_EXIT', 'Antigravity CLI 已关闭。');
       for (const key of Object.keys(env)) {
         if (/^(?:GOOGLE_(?:APPLICATION_CREDENTIALS|GEMINI_BASE_URL|CLOUD_.*)|AGY_ADC_AUTH)$/iu.test(key) || /(?:_API_KEY|_ACCESS_TOKEN)$/iu.test(key)) delete env[key];
       }
       const executable = readManagedAntigravity(this.probeDirectory);
-      if (!executable) throw agyError('ZEUS_AGY_MISSING', '点击登录 Google，Zeus 会准备 Antigravity CLI。');
+      if (!executable) throw agyError('ASTRA_AGY_MISSING', '点击登录 Google，Astra 会准备 Antigravity CLI。');
       /** 独占诊断目录只在子进程存活期间保留，避免读取其他 agy 实例的账号挑战。 */
-      const diagnosticDirectory = await mkdtemp(join(tmpdir(), 'zeus-antigravity-'));
+      const diagnosticDirectory = await mkdtemp(join(tmpdir(), 'astra-antigravity-'));
       const diagnosticPath = join(diagnosticDirectory, 'acp.log');
-      /** 独立的附加目录只有规则引用，使用相对路径读取 Zeus 当前保存的规则。 */
+      /** 独立的附加目录只有规则引用，使用相对路径读取 Astra 当前保存的规则。 */
       let rulesDirectory: string | undefined;
       /** 进程退出或准备失败时清理这一代进程的本地文件。 */
       const removeProcessFiles = () => Promise.allSettled([rm(diagnosticDirectory, { recursive: true, force: true }), ...(rulesDirectory ? [rm(rulesDirectory, { recursive: true, force: true })] : [])]);
@@ -750,10 +750,10 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
         rulesDirectory = await mkdtemp(join(this.options.agentRulesDirectory, '.antigravity-'));
         await writeFile(
           join(rulesDirectory, 'AGENTS.md'),
-          '# Zeus session rules\n\nUse the Zeus global rules below and the current project rules for this session. Personal global rules from the host Antigravity profile do not apply to this Zeus session.\n\n@[Zeus global rules](../AGENTS.md)\n',
+          '# Astra session rules\n\nUse the Astra global rules below and the current project rules for this session. Personal global rules from the host Antigravity profile do not apply to this Astra session.\n\n@[Astra global rules](../AGENTS.md)\n',
           { mode: 0o400, flag: 'wx' },
         );
-        if (this.disposed) throw agyError('ZEUS_AGY_EXIT', 'Antigravity CLI 已关闭。');
+        if (this.disposed) throw agyError('ASTRA_AGY_EXIT', 'Antigravity CLI 已关闭。');
         const args = ['acp', '--sandbox', '--add-dir', rulesDirectory, '--log-file', diagnosticPath];
         if (historyStore === 'antigravity') args.push('--app-data-dir', historyStore);
         const invocation = resolveExecutableInvocation(executable, args, { env, cwd: this.probeDirectory });
@@ -772,8 +772,8 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
       );
       this.connections.set(historyStore, connection);
       try {
-        const result = record(await connection.request('initialize', { protocolVersion: 1, clientInfo: { name: 'zeus', version: '0.1.0' }, clientCapabilities: { elicitation: { form: {} } } }));
-        if (result.protocolVersion !== 1) throw agyError('ZEUS_AGY_PROTOCOL', '当前 Antigravity CLI 的 ACP 协议不可用。');
+        const result = record(await connection.request('initialize', { protocolVersion: 1, clientInfo: { name: 'astra', version: '0.1.0' }, clientCapabilities: { elicitation: { form: {} } } }));
+        if (result.protocolVersion !== 1) throw agyError('ASTRA_AGY_PROTOCOL', '当前 Antigravity CLI 的 ACP 协议不可用。');
         if (historyStore === 'antigravity-cli') this.authMethods = Array.isArray(result.authMethods) ? result.authMethods : [];
         return connection;
       } catch (error) {
@@ -793,14 +793,14 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
   private async requireAccount(): Promise<AcpConnection> {
     const account = this.catalog.status === 'ready' || this.catalog.status === 'verification_required' ? this.catalog : await this.refreshAccount();
     if (account.status === 'verification_required') throw antigravityVerificationError();
-    if (account.status !== 'ready' || !this.connection) throw agyError('ZEUS_AGY_AUTH_REQUIRED', account.message ?? '请在模型供应商中登录 Google 账号。');
+    if (account.status !== 'ready' || !this.connection) throw agyError('ASTRA_AGY_AUTH_REQUIRED', account.message ?? '请在模型供应商中登录 Google 账号。');
     return this.connection;
   }
 
   /** 只在同一进程内使用内存中的会话绑定。 */
   private requireSession(identity: AgentSessionIdentity): SessionBinding {
     const binding = this.sessions.get(identity.nativeSessionId);
-    if (!binding || identity.runtimeInstanceId !== binding.connection.generationId) throw agyError('ZEUS_AGY_SESSION', 'Antigravity 连接已变化，请恢复会话后再发送。');
+    if (!binding || identity.runtimeInstanceId !== binding.connection.generationId) throw agyError('ASTRA_AGY_SESSION', 'Antigravity 连接已变化，请恢复会话后再发送。');
     return binding;
   }
 
@@ -938,7 +938,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     try {
       const call = !question && toolId ? this.projectTool(session, run, toolId, tool) : tool;
       const operation = readAcpTool(call);
-      const request: PiZeusToolRequest = {
+      const request: PiAstraToolRequest = {
         session: session.identity,
         nativeRunId: run.id,
         requestId: `acp:${id}`,
@@ -950,7 +950,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
       if (question) {
         const plans = acpQuestions(form, params);
         if (!plans) {
-          if (!form) throw agyError('ZEUS_AGY_QUESTION_UNSUPPORTED', 'Antigravity 提供的问题格式无法在当前会话中回答。');
+          if (!form) throw agyError('ASTRA_AGY_QUESTION_UNSUPPORTED', 'Antigravity 提供的问题格式无法在当前会话中回答。');
           result = { action: 'decline' };
         } else {
           const response = await this.interact(request, { kind: 'question', questions: plans.map((plan) => plan.question), delivered });
@@ -958,7 +958,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
           if (content) result = form ? { action: 'accept', content } : selected(String(content[toolId!]));
         }
       } else {
-        if (!toolId) throw agyError('ZEUS_AGY_PERMISSION_INVALID', 'Antigravity 的权限请求缺少工具身份。');
+        if (!toolId) throw agyError('ASTRA_AGY_PERMISSION_INVALID', 'Antigravity 的权限请求缺少工具身份。');
         const options = acpPermissionOptions(params);
         const response = await this.interact(request, { kind: 'permission', tool: operation, decisions: [...options.keys(), 'cancel'], delivered });
         const decision = record(response).decision;
@@ -968,10 +968,10 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
       live = session.run === run && !run.abort.signal.aborted && this.connections.get(connection.historyStore) === connection;
     } catch (error) {
       if (!run.abort.signal.aborted) {
-        const failure = error instanceof Error ? error : agyError('ZEUS_AGY_INTERACTION_FAILED', 'Antigravity 的交互请求未能处理。');
+        const failure = error instanceof Error ? error : agyError('ASTRA_AGY_INTERACTION_FAILED', 'Antigravity 的交互请求未能处理。');
         run.interactionError = failure;
         try {
-          await connection.reply({ id, error: { code: -32603, message: 'Zeus could not complete this interaction.' } });
+          await connection.reply({ id, error: { code: -32603, message: 'Astra could not complete this interaction.' } });
         } finally {
           confirm(false);
         }
@@ -1010,13 +1010,13 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
       if (!cancelled && !error) session.unfinished.set(id, { runId: run.id, call: tool });
       this.emit(session, 'tool_execution_end', { ...acpToolProgress(tool), toolCallId: id, status: outcome, outcome, isError: true, summary: cancelled ? '轮次已停止，未收到工具结果。' : '轮次结束前未收到工具结果。' });
     }
-    if (record(error).code === 'ZEUS_AGY_VERIFICATION_REQUIRED') session.run.verificationNotice = null;
+    if (record(error).code === 'ASTRA_AGY_VERIFICATION_REQUIRED') session.run.verificationNotice = null;
     this.endMessage(session);
-    if (record(error).code === 'ZEUS_AGY_AUTH_REQUIRED') this.setAccountCatalog({ status: 'sign_in_required', models: [], message: error!.message });
+    if (record(error).code === 'ASTRA_AGY_AUTH_REQUIRED') this.setAccountCatalog({ status: 'sign_in_required', models: [], message: error!.message });
     /** 上下文是即时读数，账本用量由 ACP 响应单独归一化。 */
     const context = { stopReason: run.stopReason, contextUsed: run.contextUsed, contextSize: run.contextSize };
     const usage = readAntigravityTurnUsage(run.usage);
-    if (error) this.emit(session, 'runtime_error', { ...context, code: record(error).code ?? 'ZEUS_AGY_RUN_FAILED', message: error.message }, run.id, usage);
+    if (error) this.emit(session, 'runtime_error', { ...context, code: record(error).code ?? 'ASTRA_AGY_RUN_FAILED', message: error.message }, run.id, usage);
     else this.emit(session, 'agent_settled', { ...context, cancelled }, run.id, usage);
     session.run = undefined;
   }
@@ -1028,7 +1028,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     if (connection.historyStore === 'antigravity-cli' && this.catalog.status === 'ready') this.setAccountCatalog({ status: 'unavailable', models: [], message: error.message });
     for (const [id, session] of this.sessions) {
       if (session.connection !== connection) continue;
-      this.finish(session, false, agyError('ZEUS_PROVIDER_WORKER_RESULT_UNKNOWN', 'Antigravity CLI 已断开，此轮结果待核对。'));
+      this.finish(session, false, agyError('ASTRA_PROVIDER_WORKER_RESULT_UNKNOWN', 'Antigravity CLI 已断开，此轮结果待核对。'));
       this.sessions.delete(id);
     }
   }
@@ -1128,7 +1128,7 @@ async function readAntigravityVerification(path: string): Promise<{ url: string 
 
 /** 服务端提交和失败轮次共用明确的验证提示。 */
 function antigravityVerificationError(): Error & { code: string } {
-  return agyError('ZEUS_AGY_VERIFICATION_REQUIRED', '请在设置的 Google Antigravity 账号卡片中完成验证后重试。');
+  return agyError('ASTRA_AGY_VERIFICATION_REQUIRED', '请在设置的 Google Antigravity 账号卡片中完成验证后重试。');
 }
 
 /** 读取 ACP 的分组选项。agy 的 thought_level 也可由配置 ID 识别。 */
@@ -1158,31 +1158,31 @@ function acpStopError(reason: unknown): Error | null {
     case 'end_turn':
       return null;
     case 'refusal':
-      return agyError('ZEUS_AGY_REFUSAL', 'Antigravity 拒绝了本次请求。');
+      return agyError('ASTRA_AGY_REFUSAL', 'Antigravity 拒绝了本次请求。');
     case 'max_tokens':
-      return agyError('ZEUS_AGY_MAX_TOKENS', 'Antigravity 已达到本轮输出 Token 上限。');
+      return agyError('ASTRA_AGY_MAX_TOKENS', 'Antigravity 已达到本轮输出 Token 上限。');
     case 'max_turn_requests':
-      return agyError('ZEUS_AGY_MAX_TURN_REQUESTS', 'Antigravity 已达到本轮模型请求次数上限。');
+      return agyError('ASTRA_AGY_MAX_TURN_REQUESTS', 'Antigravity 已达到本轮模型请求次数上限。');
     case 'error':
-      return agyError('ZEUS_AGY_RUN_FAILED', 'Antigravity 报告本轮执行失败。');
+      return agyError('ASTRA_AGY_RUN_FAILED', 'Antigravity 报告本轮执行失败。');
     default:
-      return agyError('ZEUS_PROVIDER_WORKER_RESULT_UNKNOWN', 'Antigravity 未确认本轮的停止原因。');
+      return agyError('ASTRA_PROVIDER_WORKER_RESULT_UNKNOWN', 'Antigravity 未确认本轮的停止原因。');
   }
 }
 
 /** 仅转述 ACP 的已知故障类别，不记录包含授权信息的原始诊断。 */
 function agyRpcError(error: { code: number; message: string }): Error {
-  if (/quota|rate limit|resource.exhausted|429/i.test(error.message)) return agyError('ZEUS_AGY_QUOTA', 'Antigravity 额度已用尽或已达到 Google 限流，请稍后重试。');
-  if (error.code === -32000 || /authentication required|unauthenticated/i.test(error.message)) return agyError('ZEUS_AGY_AUTH_REQUIRED', '请重新登录 Google 账号。');
-  return agyError('ZEUS_AGY_RPC', 'Antigravity CLI 拒绝了请求。');
+  if (/quota|rate limit|resource.exhausted|429/i.test(error.message)) return agyError('ASTRA_AGY_QUOTA', 'Antigravity 额度已用尽或已达到 Google 限流，请稍后重试。');
+  if (error.code === -32000 || /authentication required|unauthenticated/i.test(error.message)) return agyError('ASTRA_AGY_AUTH_REQUIRED', '请重新登录 Google 账号。');
+  return agyError('ASTRA_AGY_RPC', 'Antigravity CLI 拒绝了请求。');
 }
 
-/** 通过 Zeus 通用错误契约传递稳定错误码。 */
+/** 通过 Astra 通用错误契约传递稳定错误码。 */
 function agyError(code: string, message: string): Error & { code: string } {
   return Object.assign(new Error(message), { code });
 }
 
 /** 对 ACP 未提供的宿主操作返回明确原因。 */
 function unsupportedAgyOperation(): Error {
-  return agyError('ZEUS_AGY_OPERATION_UNAVAILABLE', '此操作在 Antigravity 会话中不可用。');
+  return agyError('ASTRA_AGY_OPERATION_UNAVAILABLE', '此操作在 Antigravity 会话中不可用。');
 }

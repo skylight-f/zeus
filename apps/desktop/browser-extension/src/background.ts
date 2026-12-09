@@ -1,21 +1,21 @@
-/* Zeus Chrome/Edge MV3 service worker。构建脚本替换三个受控占位符。 */
-const ZEUS_SURFACE = '__ZEUS_SURFACE__';
-const ZEUS_NATIVE_HOST = '__ZEUS_NATIVE_HOST__';
-const ZEUS_CONTRACT_VERSION = '26.825.32147';
+/* Astra Chrome/Edge MV3 service worker。构建脚本替换三个受控占位符。 */
+const ASTRA_SURFACE = '__ASTRA_SURFACE__';
+const ASTRA_NATIVE_HOST = '__ASTRA_NATIVE_HOST__';
+const ASTRA_CONTRACT_VERSION = '26.825.32147';
 const generations = new Map();
 const latestClaims = new Map();
 const claimedTabs = new Map();
-const zeusOwnedTabs = new Map();
+const astraOwnedTabs = new Map();
 const handles = new Map();
 const managementAudit = [];
 const cdpEvents = new Map();
 const cdpAttachedTabs = new Set();
 let cdpSequence = 0;
 let nativePort = null;
-/** 弹出页使用 Zeus 最近传来的语言，连接前默认中文。 */
+/** 弹出页使用 Astra 最近传来的语言，连接前默认中文。 */
 let appLanguage = 'zh-CN';
 chrome.runtime.onMessage.addListener((message, _sender, respond) => {
-  if (message?.type === 'zeus-ui-language') respond({ language: appLanguage });
+  if (message?.type === 'astra-ui-language') respond({ language: appLanguage });
 });
 let reconnectTimer = null;
 const nativeConnectionId = crypto.randomUUID();
@@ -30,7 +30,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   generations.delete(tabId);
   latestClaims.delete(tabId);
   claimedTabs.delete(tabId);
-  zeusOwnedTabs.delete(tabId);
+  astraOwnedTabs.delete(tabId);
   for (const [id, handle] of handles) if (handle.tabId === tabId) handles.delete(id);
 });
 chrome.debugger.onEvent.addListener((source, method, params) => {
@@ -46,19 +46,19 @@ chrome.debugger.onDetach.addListener((source) => {
 connectNative();
 chrome.runtime.onStartup.addListener(connectNative);
 chrome.runtime.onInstalled.addListener(connectNative);
-setInterval(() => nativePort?.postMessage({ type: 'poll', surface: ZEUS_SURFACE, connectionId: nativeConnectionId, at: Date.now() }), 5000);
+setInterval(() => nativePort?.postMessage({ type: 'poll', surface: ASTRA_SURFACE, connectionId: nativeConnectionId, at: Date.now() }), 5000);
 
 function connectNative() {
   if (nativePort) return;
   try {
-    nativePort = chrome.runtime.connectNative(ZEUS_NATIVE_HOST);
+    nativePort = chrome.runtime.connectNative(ASTRA_NATIVE_HOST);
     nativePort.onMessage.addListener((message) => void receiveCommand(message));
     nativePort.onDisconnect.addListener(() => {
       nativePort = null;
       clearTimeout(reconnectTimer);
       reconnectTimer = setTimeout(connectNative, 2000);
     });
-    nativePort.postMessage({ type: 'hello', surface: ZEUS_SURFACE, connectionId: nativeConnectionId, extensionId: chrome.runtime.id, version: chrome.runtime.getManifest().version, contractVersion: ZEUS_CONTRACT_VERSION });
+    nativePort.postMessage({ type: 'hello', surface: ASTRA_SURFACE, connectionId: nativeConnectionId, extensionId: chrome.runtime.id, version: chrome.runtime.getManifest().version, contractVersion: ASTRA_CONTRACT_VERSION });
   } catch {
     nativePort = null;
     clearTimeout(reconnectTimer);
@@ -74,13 +74,13 @@ async function receiveCommand(command) {
     const result = await executeCommand(command);
     nativePort?.postMessage({ type: 'result', connectionId: nativeConnectionId, id: command.id, success: true, ...result });
   } catch (error) {
-    nativePort?.postMessage({ type: 'result', connectionId: nativeConnectionId, id: command.id, success: false, error: { code: error.code || 'ZEUS_BROWSER_EXTENSION_OPERATION_FAILED', message: error.message || String(error) } });
+    nativePort?.postMessage({ type: 'result', connectionId: nativeConnectionId, id: command.id, success: false, error: { code: error.code || 'ASTRA_BROWSER_EXTENSION_OPERATION_FAILED', message: error.message || String(error) } });
   }
 }
 
 async function executeCommand(command) {
   assertCommandDeadline(command);
-  if (command.tool === 'catalog') return { value: { contractVersion: ZEUS_CONTRACT_VERSION, surface: ZEUS_SURFACE } };
+  if (command.tool === 'catalog') return { value: { contractVersion: ASTRA_CONTRACT_VERSION, surface: ASTRA_SURFACE } };
   if (command.tool === 'release_handles') {
     const requested = Array.isArray(command.arguments?.handles) ? new Set(command.arguments.handles.map(String)) : null;
     let released = 0;
@@ -100,7 +100,7 @@ async function invokeConvenience(command) {
   if (command.tool === 'list_tabs') return { value: await openTabsForClaim() };
   if (command.tool === 'open') {
     const tab = await chrome.tabs.create({ url: requireUrl(args.url), active: true });
-    zeusOwnedTabs.set(tab.id, command.identity.conversationId);
+    astraOwnedTabs.set(tab.id, command.identity.conversationId);
     await waitForTabReady(tab.id, args.timeoutMs);
     await startDialogMonitor(tab).catch(() => {});
     return { value: tabProjection(await chrome.tabs.get(tab.id)) };
@@ -125,7 +125,7 @@ async function invokeConvenience(command) {
     else if (args.action === 'forward') await chrome.tabs.goForward(tab.id);
     else if (args.action === 'reload') await chrome.tabs.reload(tab.id);
     else if (args.action === 'stop') await chrome.tabs.executeScript?.(tab.id, { code: 'window.stop()' });
-    else throw failure('ZEUS_BROWSER_HISTORY_ACTION_INVALID', `Unsupported history action: ${args.action}`);
+    else throw failure('ASTRA_BROWSER_HISTORY_ACTION_INVALID', `Unsupported history action: ${args.action}`);
     if (args.action !== 'stop') await waitForTabReady(tab.id, args.timeoutMs);
     return { value: tabProjection(await chrome.tabs.get(tab.id)) };
   }
@@ -140,13 +140,13 @@ async function invokeConvenience(command) {
   if (command.tool === 'press') return { value: await sendPage(tab.id, 'locator', { query: { selector: ':focus', visible: false }, operation: 'press', key: args.key }) };
   if (command.tool === 'scroll') return { value: await sendPage(tab.id, 'coordinate_scroll', { deltaX: args.x || 0, deltaY: args.y || 0 }) };
   if (command.tool === 'wait') return { value: await sendPage(tab.id, 'wait_selector', args) };
-  throw failure('ZEUS_BROWSER_TOOL_UNSUPPORTED', `Unsupported browser tool: ${command.tool}`);
+  throw failure('ASTRA_BROWSER_TOOL_UNSUPPORTED', `Unsupported browser tool: ${command.tool}`);
 }
 
 /** 原生消息延迟送达时拒绝过期命令；时间由桌面宿主提供，不能从页面参数覆盖。 */
 function assertCommandDeadline(command) {
   if (!Number.isSafeInteger(command.deadlineUnixMs) || command.deadlineUnixMs <= Date.now()) {
-    throw failure('ZEUS_BROWSER_CALL_EXPIRED', 'Browser command expired before dispatch. Inspect the page before issuing another action.');
+    throw failure('ASTRA_BROWSER_CALL_EXPIRED', 'Browser command expired before dispatch. Inspect the page before issuing another action.');
   }
 }
 
@@ -154,7 +154,7 @@ async function invokeAdvanced(command) {
   const request = command.arguments || {};
   const path = String(request.path || '');
   const split = path.lastIndexOf('.');
-  if (split < 1) throw failure('ZEUS_BROWSER_METHOD_INVALID', `Invalid Browser contract path: ${path}`);
+  if (split < 1) throw failure('ASTRA_BROWSER_METHOD_INVALID', `Invalid Browser contract path: ${path}`);
   const api = path.slice(0, split);
   const method = path.slice(split + 1);
   const args = normalizeMethodArguments(request.arguments || {});
@@ -165,11 +165,11 @@ async function invokeAdvanced(command) {
       value: [
         {
           id: browserId(),
-          name: ZEUS_SURFACE === 'edge' ? 'Microsoft Edge' : 'Google Chrome',
+          name: ASTRA_SURFACE === 'edge' ? 'Microsoft Edge' : 'Google Chrome',
           family: 'chromium',
           type: 'external',
           capabilities: capabilities(),
-          metadata: { surface: ZEUS_SURFACE, contractVersion: ZEUS_CONTRACT_VERSION },
+          metadata: { surface: ASTRA_SURFACE, contractVersion: ASTRA_CONTRACT_VERSION },
         },
       ],
     };
@@ -181,35 +181,35 @@ async function invokeAdvanced(command) {
   if (api === 'Browser' && method === 'documentation') return { value: rootHandle(command, 'Documentation') };
   if (api === 'Browser' && method === 'history') return browserHistory(args.options || {});
   if (api === 'Browser' && method === 'nameSession') {
-    await chrome.storage.session.set({ zeusSessionName: String(args.name || '').slice(0, 200) });
+    await chrome.storage.session.set({ astraSessionName: String(args.name || '').slice(0, 200) });
     return { value: { name: String(args.name || '').slice(0, 200) } };
   }
   if (api === 'BrowserCapabilityCollection' && method === 'list') return { value: browserCapabilities() };
   if (api === 'BrowserCapabilityCollection' && method === 'get') {
     const kind = browserCapabilityKind(String(args.id || ''));
-    if (!kind) throw failure('ZEUS_BROWSER_UNSUPPORTED_SURFACE', `unsupported_surface: Browser capability ${args.id} is not advertised by ${ZEUS_SURFACE}.`);
+    if (!kind) throw failure('ASTRA_BROWSER_UNSUPPORTED_SURFACE', `unsupported_surface: Browser capability ${args.id} is not advertised by ${ASTRA_SURFACE}.`);
     return { value: rootHandle(command, kind) };
   }
   if (api === 'TabCapabilityCollection' && method === 'list') return { value: tabCapabilities() };
   if (api === 'TabCapabilityCollection' && method === 'get') {
     const kind = tabCapabilityKind(String(args.id || ''));
-    if (!kind) throw failure('ZEUS_BROWSER_UNSUPPORTED_SURFACE', `unsupported_surface: Tab capability ${args.id} is not advertised by ${ZEUS_SURFACE}.`);
+    if (!kind) throw failure('ASTRA_BROWSER_UNSUPPORTED_SURFACE', `unsupported_surface: Tab capability ${args.id} is not advertised by ${ASTRA_SURFACE}.`);
     return { value: handleFor(command, kind, await tabForAdvanced(command, request, args)) };
   }
   if (api === 'BrowserUser' && method === 'openTabs') return { value: await openTabsForClaim() };
   if (api === 'BrowserUser' && method === 'claimTab') return { value: await claimTab(command, args) };
   if (api === 'Tabs' && method === 'content') return { value: await extractTemporaryTabsContent(command, args.options || {}) };
   if (api === 'Tabs' && method === 'get') return { value: handleFor(command, 'Tab', await resolveClaimedConvenienceTab(command, args.tabId || args.id)) };
-  if (api === 'Tabs' && method === 'list') return { value: (await chrome.tabs.query({})).filter((tab) => zeusOwnedTabs.get(tab.id) === command.identity.conversationId).map((tab) => handleFor(command, 'Tab', tab)) };
+  if (api === 'Tabs' && method === 'list') return { value: (await chrome.tabs.query({})).filter((tab) => astraOwnedTabs.get(tab.id) === command.identity.conversationId).map((tab) => handleFor(command, 'Tab', tab)) };
   if (api === 'Tabs' && method === 'selected') return { value: handleFor(command, 'Tab', await resolveClaimedConvenienceTab(command)) };
   if (api === 'Tabs' && method === 'new') {
     const tab = await chrome.tabs.create({ url: args.url ? requireUrl(args.url) : 'about:blank', active: args.active !== false });
-    zeusOwnedTabs.set(tab.id, command.identity.conversationId);
+    astraOwnedTabs.set(tab.id, command.identity.conversationId);
     if (args.url) await waitForTabReady(tab.id, args.timeoutMs);
     await startDialogMonitor(tab).catch(() => {});
     return { value: handleFor(command, 'Tab', await chrome.tabs.get(tab.id)) };
   }
-  if (api === 'Documentation' && method === 'get') return { value: { version: ZEUS_CONTRACT_VERSION, name: args.name } };
+  if (api === 'Documentation' && method === 'get') return { value: { version: ASTRA_CONTRACT_VERSION, name: args.name } };
   if (api === 'BrowserUser') return invokeBrowserUser(method, args);
   if (api === 'VisibilityBrowserCapability') {
     const visibilityTab = await resolveClaimedConvenienceTab(command, args.tabId);
@@ -251,7 +251,7 @@ async function invokeAdvanced(command) {
   if (api === 'PageAssetsTabCapability') return invokePageAssets(tab, method, args);
   if (api === 'WebMcpTabCapability' && method === 'fetchTools') {
     const tools = await sendPage(tab.id, 'webmcp_tools', {});
-    if (!Array.isArray(tools)) throw failure('ZEUS_BROWSER_UNSUPPORTED_SURFACE', 'unsupported_surface: The current page does not expose WebMCP.');
+    if (!Array.isArray(tools)) throw failure('ASTRA_BROWSER_UNSUPPORTED_SURFACE', 'unsupported_surface: The current page does not expose WebMCP.');
     return { value: handleFor(command, 'WebMcpTools', tab, { tools }) };
   }
   if (api === 'WebMcpTools') {
@@ -260,7 +260,7 @@ async function invokeAdvanced(command) {
     return { value: await sendPage(tab.id, 'webmcp_call', { name: args.name || args.tool, input: args.input || args.arguments || {} }) };
   }
   if (['AlertDialog', 'BeforeUnloadDialog', 'ConfirmDialog', 'PromptDialog'].includes(api)) return invokeDialog(command, tab, api, method, request.handle, args);
-  throw failure('ZEUS_BROWSER_METHOD_UNSUPPORTED', `The ${ZEUS_SURFACE} adapter does not implement ${path}.`);
+  throw failure('ASTRA_BROWSER_METHOD_UNSUPPORTED', `The ${ASTRA_SURFACE} adapter does not implement ${path}.`);
 }
 
 async function invokeTab(command, tab, method, args) {
@@ -310,7 +310,7 @@ async function invokeTab(command, tab, method, args) {
   }
   if (method === 'screenshot') return captureTab(tab, args.options || {});
   if (method === 'getJsDialog') return getJsDialog(command, tab);
-  throw failure('ZEUS_BROWSER_TAB_METHOD_UNSUPPORTED', `Unsupported Tab method: ${method}`);
+  throw failure('ASTRA_BROWSER_TAB_METHOD_UNSUPPORTED', `Unsupported Tab method: ${method}`);
 }
 
 async function invokeCua(tab, method, args) {
@@ -322,7 +322,7 @@ async function invokeCua(tab, method, args) {
   if (method === 'downloadMedia') return downloadPageMedia(tab, { x: options.x, y: options.y });
   if (method === 'type') return { value: await sendPage(tab.id, 'locator', { query: { selector: ':focus', visible: false }, operation: 'type', text: options.text }) };
   if (method === 'keypress') return { value: await sendPage(tab.id, 'locator', { query: { selector: ':focus', visible: false }, operation: 'press', key: options.keys?.join('+') }) };
-  throw failure('ZEUS_BROWSER_CUA_METHOD_UNSUPPORTED', `Unsupported CUA method: ${method}`);
+  throw failure('ASTRA_BROWSER_CUA_METHOD_UNSUPPORTED', `Unsupported CUA method: ${method}`);
 }
 
 async function invokeDomCua(tab, method, args) {
@@ -335,7 +335,7 @@ async function invokeDomCua(tab, method, args) {
   if (method === 'click' || method === 'double_click') return { value: await sendPage(tab.id, 'locator', { query: targetQuery(target), operation: method === 'double_click' ? 'dblclick' : 'click' }) };
   if (method === 'scroll') return { value: await sendPage(tab.id, 'dom_scroll', { target, deltaX: options.x || 0, deltaY: options.y || 0 }) };
   if (method === 'downloadMedia') return downloadPageMedia(tab, { target });
-  throw failure('ZEUS_BROWSER_DOM_CUA_METHOD_UNSUPPORTED', `Unsupported DOM CUA method: ${method}`);
+  throw failure('ASTRA_BROWSER_DOM_CUA_METHOD_UNSUPPORTED', `Unsupported DOM CUA method: ${method}`);
 }
 
 async function invokeAx(tab, method, args) {
@@ -372,7 +372,7 @@ async function invokeAx(tab, method, args) {
     };
   if (method === 'selectText') return { value: await sendPage(tab.id, 'select_text', { target, text: args.text, ...args.options }) };
   if (method === 'setValue') return { value: await sendPage(tab.id, 'locator', { query: targetQuery(target), operation: 'fill', text: args.value }) };
-  throw failure('ZEUS_BROWSER_AX_METHOD_UNSUPPORTED', `Unsupported AX method: ${method}`);
+  throw failure('ASTRA_BROWSER_AX_METHOD_UNSUPPORTED', `Unsupported AX method: ${method}`);
 }
 
 function axTarget(args) {
@@ -381,11 +381,11 @@ function axTarget(args) {
   if (typeof args.target === 'string') return args.target;
   if (Number.isInteger(args.elementIndex)) return `e${Number(args.elementIndex) + 1}`;
   if (Number.isInteger(args.element_index)) return `e${Number(args.element_index) + 1}`;
-  throw failure('ZEUS_BROWSER_AX_TARGET_REQUIRED', 'AX operation requires an element index or viewport point.');
+  throw failure('ASTRA_BROWSER_AX_TARGET_REQUIRED', 'AX operation requires an element index or viewport point.');
 }
 
 function axPoint(value, name) {
-  if (!Array.isArray(value) || value.length !== 2 || !value.every((coordinate) => Number.isFinite(Number(coordinate)))) throw failure('ZEUS_BROWSER_AX_POINT_INVALID', `${name} must be a two-coordinate viewport point.`);
+  if (!Array.isArray(value) || value.length !== 2 || !value.every((coordinate) => Number.isFinite(Number(coordinate)))) throw failure('ASTRA_BROWSER_AX_POINT_INVALID', `${name} must be a two-coordinate viewport point.`);
   return [Number(value[0]), Number(value[1])];
 }
 
@@ -398,7 +398,7 @@ function domTarget(args) {
   if (typeof args.node_id === 'string') return args.node_id;
   if (typeof args.target === 'string') return args.target;
   if (typeof args.selector === 'string') return args.selector;
-  throw failure('ZEUS_BROWSER_DOM_TARGET_REQUIRED', 'DOM CUA operation requires node_id.');
+  throw failure('ASTRA_BROWSER_DOM_TARGET_REQUIRED', 'DOM CUA operation requires node_id.');
 }
 
 async function downloadPageMedia(tab, location) {
@@ -441,7 +441,7 @@ async function invokeDialog(command, tab, api, method, handleId, args) {
   const handle = requireHandle(command, handleId, api);
   const latest = [...(cdpEvents.get(tab.id) || [])].reverse().find((event) => event.method === 'Page.javascriptDialogOpening' || event.method === 'Page.javascriptDialogClosed');
   if (!latest || latest.method !== 'Page.javascriptDialogOpening' || latest.sequence !== handle.payload.sequence) {
-    throw failure('ZEUS_BROWSER_DIALOG_STALE', 'The JavaScript dialog was closed or replaced; call Tab.getJsDialog again.');
+    throw failure('ASTRA_BROWSER_DIALOG_STALE', 'The JavaScript dialog was closed or replaced; call Tab.getJsDialog again.');
   }
   if (method === 'type') return { value: api.replace('Dialog', '').toLocaleLowerCase() };
   await ensureDebugger(tab);
@@ -460,7 +460,7 @@ async function invokePlaywright(command, tab, method, args) {
   }
   if (method === 'expectNavigation') {
     if (!args.action || typeof args.action !== 'object' || args.action.path === 'PlaywrightAPI.expectNavigation')
-      throw failure('ZEUS_BROWSER_NAVIGATION_ACTION_INVALID', 'expectNavigation requires a non-recursive frozen Browser action descriptor.');
+      throw failure('ASTRA_BROWSER_NAVIGATION_ACTION_INVALID', 'expectNavigation requires a non-recursive frozen Browser action descriptor.');
     const result = await invokeAdvanced({ ...command, arguments: args.action });
     await waitForTabReady(tab.id, args.options?.timeoutMs);
     return result;
@@ -478,13 +478,13 @@ async function invokePlaywright(command, tab, method, args) {
       if (current === expected || current.includes(expected)) return { value: { matched: true, url: current } };
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
-    throw failure('ZEUS_BROWSER_WAIT_TIMEOUT', `Timed out waiting for URL: ${expected}`);
+    throw failure('ASTRA_BROWSER_WAIT_TIMEOUT', `Timed out waiting for URL: ${expected}`);
   }
   if (method === 'waitForEvent') return waitForPlaywrightEvent(command, tab, args);
   if (method === 'locator' || method.startsWith('getBy')) return { value: locatorHandle(command, tab, queryForMethod(method, args)) };
   if (method === 'frameLocator') return { value: handleFor(command, 'PlaywrightFrameLocator', tab, { query: { selector: args.frameSelector || args.selector } }) };
   if (method === 'getByTestId') return { value: locatorHandle(command, tab, { testId: args.testId || args.value }) };
-  throw failure('ZEUS_BROWSER_PLAYWRIGHT_METHOD_UNSUPPORTED', `Unsupported Playwright method: ${method}`);
+  throw failure('ASTRA_BROWSER_PLAYWRIGHT_METHOD_UNSUPPORTED', `Unsupported Playwright method: ${method}`);
 }
 
 async function waitForPlaywrightEvent(command, tab, args) {
@@ -496,7 +496,7 @@ async function waitForPlaywrightEvent(command, tab, args) {
   if (eventName === 'download') {
     await requireOptionalPermission('downloads', () => Promise.resolve());
     const event = await waitForCdpEvent(tab.id, 'Page.downloadWillBegin', afterSequence, timeoutMs);
-    if (!event) throw failure('ZEUS_BROWSER_WAIT_TIMEOUT', 'Timed out waiting for a new download from the claimed tab.');
+    if (!event) throw failure('ASTRA_BROWSER_WAIT_TIMEOUT', 'Timed out waiting for a new download from the claimed tab.');
     const download = await findChromeDownload(event.params?.url, Date.now() - timeoutMs);
     return {
       value: handleFor(command, 'PlaywrightDownload', tab, {
@@ -512,11 +512,11 @@ async function waitForPlaywrightEvent(command, tab, args) {
     const event = await waitForCdpEvent(tab.id, 'Page.fileChooserOpened', afterSequence, timeoutMs);
     if (!event) {
       await chrome.debugger.sendCommand({ tabId: tab.id }, 'Page.setInterceptFileChooserDialog', { enabled: false }).catch(() => {});
-      throw failure('ZEUS_BROWSER_WAIT_TIMEOUT', 'Timed out waiting for a file chooser from the claimed tab.');
+      throw failure('ASTRA_BROWSER_WAIT_TIMEOUT', 'Timed out waiting for a file chooser from the claimed tab.');
     }
     return { value: handleFor(command, 'PlaywrightFileChooser', tab, { backendNodeId: event.params?.backendNodeId, frameId: event.params?.frameId }) };
   }
-  throw failure('ZEUS_BROWSER_EVENT_UNSUPPORTED', `Unsupported Playwright event: ${eventName}`);
+  throw failure('ASTRA_BROWSER_EVENT_UNSUPPORTED', `Unsupported Playwright event: ${eventName}`);
 }
 
 async function waitForCdpEvent(tabId, method, afterSequence, timeoutMs) {
@@ -587,10 +587,10 @@ async function invokeBrowserUser(method, args) {
   if (method === 'getBookmarks') return { value: await requireOptionalPermission('bookmarks', () => chrome.bookmarks.getTree()) };
   if (method === 'getDownloads') return { value: await requireOptionalPermission('downloads', () => chrome.downloads.search({ limit: 1000 })) };
   if (method === 'getProfile')
-    return { value: { surface: ZEUS_SURFACE, browserId: browserId(), extensionId: chrome.runtime.id, incognitoAccess: chrome.extension?.isAllowedIncognitoAccess ? await chrome.extension.isAllowedIncognitoAccess() : false } };
+    return { value: { surface: ASTRA_SURFACE, browserId: browserId(), extensionId: chrome.runtime.id, incognitoAccess: chrome.extension?.isAllowedIncognitoAccess ? await chrome.extension.isAllowedIncognitoAccess() : false } };
   if (method === 'getWindows') return { value: await chrome.windows.getAll({ populate: true }) };
   if (method === 'getTabGroups' && chrome.tabGroups) return { value: await chrome.tabGroups.query({}) };
-  throw failure('ZEUS_BROWSER_USER_METHOD_UNSUPPORTED', `Unsupported BrowserUser method: ${method}`);
+  throw failure('ASTRA_BROWSER_USER_METHOD_UNSUPPORTED', `Unsupported BrowserUser method: ${method}`);
 }
 
 function invokeManagementRoot(command, method) {
@@ -598,13 +598,13 @@ function invokeManagementRoot(command, method) {
   if (method === 'tabGroups') return { value: rootHandle(command, 'ManagementTabGroupsAPI') };
   if (method === 'tabs') return { value: rootHandle(command, 'ManagementTabsAPI') };
   if (method === 'getAuditTrail') return { value: { changes: managementAudit.slice(-500).reverse() } };
-  throw failure('ZEUS_BROWSER_MANAGEMENT_METHOD_UNSUPPORTED', `Unsupported management method: ${method}`);
+  throw failure('ASTRA_BROWSER_MANAGEMENT_METHOD_UNSUPPORTED', `Unsupported management method: ${method}`);
 }
 
 async function invokeManagementBookmarks(method, args) {
   const readMethods = new Set(['get', 'getChildren', 'getRecent', 'getSubTree', 'getTree', 'search']);
   const writeMethods = new Set(['create', 'move', 'update', 'remove', 'removeTree']);
-  if (!readMethods.has(method) && !writeMethods.has(method)) throw failure('ZEUS_BROWSER_MANAGEMENT_METHOD_BLOCKED', `Bookmark method is not allowlisted: ${method}`);
+  if (!readMethods.has(method) && !writeMethods.has(method)) throw failure('ASTRA_BROWSER_MANAGEMENT_METHOD_BLOCKED', `Bookmark method is not allowlisted: ${method}`);
   return {
     value: await requireOptionalPermission('bookmarks', async () => {
       const values = managementArgs(args);
@@ -612,7 +612,7 @@ async function invokeManagementBookmarks(method, args) {
         const details = method === 'create' ? values[0] : method === 'update' ? values[1] : null;
         if (details?.url) {
           const url = new URL(String(details.url));
-          if (!['http:', 'https:'].includes(url.protocol)) throw failure('ZEUS_BROWSER_BOOKMARK_URL_BLOCKED', 'Bookmark URLs must use http or https.');
+          if (!['http:', 'https:'].includes(url.protocol)) throw failure('ASTRA_BROWSER_BOOKMARK_URL_BLOCKED', 'Bookmark URLs must use http or https.');
         }
         const before = method === 'create' ? {} : { bookmarks: await chrome.bookmarks.get(String(values[0])).catch(() => []) };
         const result = await chrome.bookmarks[method](...values);
@@ -625,14 +625,14 @@ async function invokeManagementBookmarks(method, args) {
 }
 
 async function invokeManagementTabGroups(method, args) {
-  if (!chrome.tabGroups) throw failure('ZEUS_BROWSER_TAB_GROUPS_UNAVAILABLE', 'This browser version does not expose tab groups.');
+  if (!chrome.tabGroups) throw failure('ASTRA_BROWSER_TAB_GROUPS_UNAVAILABLE', 'This browser version does not expose tab groups.');
   const readMethods = new Set(['get', 'query']);
   const writeMethods = new Set(['move', 'update']);
-  if (!readMethods.has(method) && !writeMethods.has(method)) throw failure('ZEUS_BROWSER_MANAGEMENT_METHOD_BLOCKED', `Tab-group method is not allowlisted: ${method}`);
+  if (!readMethods.has(method) && !writeMethods.has(method)) throw failure('ASTRA_BROWSER_MANAGEMENT_METHOD_BLOCKED', `Tab-group method is not allowlisted: ${method}`);
   const values = managementArgs(args);
   if (writeMethods.has(method)) {
     const group = await chrome.tabGroups.get(Number(values[0]));
-    if (group.shared) throw failure('ZEUS_BROWSER_SHARED_GROUP_BLOCKED', 'Shared tab groups cannot be modified by Zeus.');
+    if (group.shared) throw failure('ASTRA_BROWSER_SHARED_GROUP_BLOCKED', 'Shared tab groups cannot be modified by Astra.');
     const result = await chrome.tabGroups[method](...values);
     recordManagement('tabGroups', method, values, { groups: [group] }, result);
     return { value: result };
@@ -643,9 +643,9 @@ async function invokeManagementTabGroups(method, args) {
 async function invokeManagementTabs(method, args) {
   const readMethods = new Set(['get', 'query']);
   const writeMethods = new Set(['group', 'move', 'ungroup', 'update']);
-  if (!readMethods.has(method) && !writeMethods.has(method)) throw failure('ZEUS_BROWSER_MANAGEMENT_METHOD_BLOCKED', `Tab method is not allowlisted: ${method}`);
+  if (!readMethods.has(method) && !writeMethods.has(method)) throw failure('ASTRA_BROWSER_MANAGEMENT_METHOD_BLOCKED', `Tab method is not allowlisted: ${method}`);
   const values = managementArgs(args);
-  if (method === 'update' && values[1] && typeof values[1] === 'object' && 'url' in values[1]) throw failure('ZEUS_BROWSER_MANAGEMENT_NAVIGATION_BLOCKED', 'The management capability cannot navigate tabs.');
+  if (method === 'update' && values[1] && typeof values[1] === 'object' && 'url' in values[1]) throw failure('ASTRA_BROWSER_MANAGEMENT_NAVIGATION_BLOCKED', 'The management capability cannot navigate tabs.');
   if (writeMethods.has(method)) {
     const tabs = await chrome.tabs.query({});
     const first = values[0];
@@ -654,7 +654,7 @@ async function invokeManagementTabs(method, args) {
     const affectedWindows = new Set(tabs.filter((tab) => affectedIds.has(tab.id)).map((tab) => tab.windowId));
     if (chrome.tabGroups && affectedWindows.size > 0) {
       const groups = await chrome.tabGroups.query({});
-      if (groups.some((group) => group.shared && affectedWindows.has(group.windowId))) throw failure('ZEUS_BROWSER_SHARED_GROUP_BLOCKED', 'Tab moves are blocked when an affected window contains a shared tab group.');
+      if (groups.some((group) => group.shared && affectedWindows.has(group.windowId))) throw failure('ASTRA_BROWSER_SHARED_GROUP_BLOCKED', 'Tab moves are blocked when an affected window contains a shared tab group.');
     }
     const result = await chrome.tabs[method](...values);
     recordManagement('tabs', method, values, { tabLayout: { tabs: tabs.map((tab) => ({ id: tab.id, windowId: tab.windowId, index: tab.index, groupId: tab.groupId, pinned: tab.pinned, autoDiscardable: tab.autoDiscardable })) } }, result);
@@ -687,7 +687,7 @@ async function invokeViewport(tab, method, args) {
   }
   const width = Math.max(200, Math.min(Number(args.width) || 0, 8192));
   const height = Math.max(200, Math.min(Number(args.height) || 0, 8192));
-  if (!width || !height) throw failure('ZEUS_BROWSER_VIEWPORT_INVALID', 'Viewport width and height are required.');
+  if (!width || !height) throw failure('ASTRA_BROWSER_VIEWPORT_INVALID', 'Viewport width and height are required.');
   await chrome.debugger.sendCommand({ tabId: tab.id }, 'Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: Number(args.deviceScaleFactor) || 1, mobile: false });
   return { value: { width, height } };
 }
@@ -705,7 +705,7 @@ async function invokeCdpCapability(tab, method, args) {
     const events = matched.slice(0, limit);
     return { value: { cursor: events.at(-1)?.sequence || Math.max(afterSequence, cdpSequence), events, hasMore: matched.length > events.length, truncated: afterSequence > 0 && all.length > 0 && afterSequence < all[0].sequence - 1 } };
   }
-  throw failure('ZEUS_BROWSER_CDP_METHOD_UNSUPPORTED', `Unsupported CDP capability method: ${method}`);
+  throw failure('ASTRA_BROWSER_CDP_METHOD_UNSUPPORTED', `Unsupported CDP capability method: ${method}`);
 }
 
 async function ensureDebugger(tab) {
@@ -746,7 +746,7 @@ async function invokeBrowserAuth(command, tab, args) {
 function selectorQuery(command, selector) {
   if (typeof selector === 'string') return { selector };
   const handleId = selector?.handle;
-  if (typeof handleId !== 'string') throw failure('ZEUS_BROWSER_AUTH_LOCATOR_INVALID', 'Browser Auth selectors must be CSS selectors or current locator handles.');
+  if (typeof handleId !== 'string') throw failure('ASTRA_BROWSER_AUTH_LOCATOR_INVALID', 'Browser Auth selectors must be CSS selectors or current locator handles.');
   const handle = requireHandle(command, handleId, 'PlaywrightLocator');
   return handle.payload.query;
 }
@@ -775,7 +775,7 @@ async function invokePageAssets(tab, method, args) {
       assets.push({ id: `asset-${index}`, kind, name: url.split('/').pop()?.split(/[?#]/u)[0] || `asset-${index}`, sources: [{ kind: 'resource' }], url });
     }
     const id = `inventory-${crypto.randomUUID()}`;
-    await chrome.storage.session.set({ [`zeusAsset:${id}`]: { tabId: tab.id, generation: generations.get(tab.id) || 1, assets } });
+    await chrome.storage.session.set({ [`astraAsset:${id}`]: { tabId: tab.id, generation: generations.get(tab.id) || 1, assets } });
     return {
       value: {
         id,
@@ -787,8 +787,8 @@ async function invokePageAssets(tab, method, args) {
     };
   }
   const inventoryId = String(args.inventoryId || '');
-  const stored = (await chrome.storage.session.get(`zeusAsset:${inventoryId}`))[`zeusAsset:${inventoryId}`];
-  if (!stored || stored.tabId !== tab.id || stored.generation !== (generations.get(tab.id) || 1)) throw failure('ZEUS_BROWSER_ASSET_INVENTORY_STALE', 'Refresh the asset inventory after navigation.');
+  const stored = (await chrome.storage.session.get(`astraAsset:${inventoryId}`))[`astraAsset:${inventoryId}`];
+  if (!stored || stored.tabId !== tab.id || stored.generation !== (generations.get(tab.id) || 1)) throw failure('ASTRA_BROWSER_ASSET_INVENTORY_STALE', 'Refresh the asset inventory after navigation.');
   const ids = Array.isArray(args.assetIds) ? new Set(args.assetIds.map(String)) : null;
   const kinds = Array.isArray(args.kinds) ? new Set(args.kinds.map(String)) : null;
   const selected = stored.assets.filter((asset) => (!ids || ids.has(asset.id)) && (!kinds || kinds.has(asset.kind))).slice(0, 100);
@@ -820,32 +820,32 @@ async function invokeContentExport(tab, method, args) {
   if (method === 'exportYouTubeTranscript') {
     const url = new URL(tab.url || 'about:blank');
     if (url.protocol !== 'https:' || !['youtube.com', 'www.youtube.com'].includes(url.hostname) || url.pathname !== '/watch') {
-      throw failure('ZEUS_BROWSER_YOUTUBE_TRANSCRIPT_UNSUPPORTED_URL', 'Transcript export requires an HTTPS youtube.com/watch tab.');
+      throw failure('ASTRA_BROWSER_YOUTUBE_TRANSCRIPT_UNSUPPORTED_URL', 'Transcript export requires an HTTPS youtube.com/watch tab.');
     }
     const transcript = await sendPage(tab.id, 'youtube_transcript', {});
-    if (!String(transcript || '').trim()) throw failure('ZEUS_BROWSER_YOUTUBE_TRANSCRIPT_UNAVAILABLE', 'Open the transcript panel or choose a video with an available transcript.');
+    if (!String(transcript || '').trim()) throw failure('ASTRA_BROWSER_YOUTUBE_TRANSCRIPT_UNAVAILABLE', 'Open the transcript panel or choose a video with an available transcript.');
     return primaryArtifact('youtube-transcript.txt', 'text/plain; charset=utf-8', String(transcript));
   }
   if (method === 'exportGsuite') {
     const request = googleWorkspaceExportRequest(tab.url || '', String(args.type || '').toLocaleLowerCase());
-    if (!request) throw failure('ZEUS_BROWSER_GSUITE_EXPORT_UNSUPPORTED', `${args.type} is not valid for this Google Workspace URL.`);
+    if (!request) throw failure('ASTRA_BROWSER_GSUITE_EXPORT_UNSUPPORTED', `${args.type} is not valid for this Google Workspace URL.`);
     const permission = originPermission(request.url);
     if (!permission || !(await chrome.permissions.contains({ origins: [permission] }))) {
-      throw failure('ZEUS_BROWSER_PERMISSION_REQUIRED', `Google Workspace export requires site access for ${safeOrigin(request.url)}.`);
+      throw failure('ASTRA_BROWSER_PERMISSION_REQUIRED', `Google Workspace export requires site access for ${safeOrigin(request.url)}.`);
     }
     const response = await fetch(request.url, { credentials: 'include', redirect: 'follow' });
-    if (!response.ok) throw failure('ZEUS_BROWSER_GSUITE_EXPORT_FAILED', `Google Workspace export returned HTTP ${response.status}.`);
+    if (!response.ok) throw failure('ASTRA_BROWSER_GSUITE_EXPORT_FAILED', `Google Workspace export returned HTTP ${response.status}.`);
     const buffer = await response.arrayBuffer();
-    if (buffer.byteLength > 8 * 1024 * 1024) throw failure('ZEUS_BROWSER_EXPORT_TOO_LARGE', 'External browser exports are limited to 8 MiB per Native Messaging call.');
-    return { value: { __zeusPrimaryArtifact: true }, artifacts: [{ name: `google-workspace.${request.extension}`, contentType: response.headers.get('content-type') || 'application/octet-stream', data: arrayBufferBase64(buffer) }] };
+    if (buffer.byteLength > 8 * 1024 * 1024) throw failure('ASTRA_BROWSER_EXPORT_TOO_LARGE', 'External browser exports are limited to 8 MiB per Native Messaging call.');
+    return { value: { __astraPrimaryArtifact: true }, artifacts: [{ name: `google-workspace.${request.extension}`, contentType: response.headers.get('content-type') || 'application/octet-stream', data: arrayBufferBase64(buffer) }] };
   }
-  throw failure('ZEUS_BROWSER_CONTENT_METHOD_UNSUPPORTED', `Unsupported content export: ${method}`);
+  throw failure('ASTRA_BROWSER_CONTENT_METHOD_UNSUPPORTED', `Unsupported content export: ${method}`);
 }
 
 function primaryArtifact(name, contentType, text) {
   const bytes = new TextEncoder().encode(text);
-  if (bytes.byteLength > 8 * 1024 * 1024) throw failure('ZEUS_BROWSER_EXPORT_TOO_LARGE', 'External browser exports are limited to 8 MiB per Native Messaging call.');
-  return { value: { __zeusPrimaryArtifact: true }, artifacts: [{ name, contentType, data: arrayBufferBase64(bytes.buffer) }] };
+  if (bytes.byteLength > 8 * 1024 * 1024) throw failure('ASTRA_BROWSER_EXPORT_TOO_LARGE', 'External browser exports are limited to 8 MiB per Native Messaging call.');
+  return { value: { __astraPrimaryArtifact: true }, artifacts: [{ name, contentType, data: arrayBufferBase64(bytes.buffer) }] };
 }
 
 function googleWorkspaceExportRequest(urlValue, type) {
@@ -881,7 +881,7 @@ async function invokeClipboard(args) {
     value: await requireOptionalPermission(permission, async () => {
       const document = (await chrome.offscreen?.hasDocument?.()) ? null : null;
       void document;
-      throw failure('ZEUS_BROWSER_CLIPBOARD_CONTEXT_REQUIRED', 'Use the Zeus secure clipboard UI for external-browser clipboard access.');
+      throw failure('ASTRA_BROWSER_CLIPBOARD_CONTEXT_REQUIRED', 'Use the Astra secure clipboard UI for external-browser clipboard access.');
     }),
   };
 }
@@ -919,16 +919,16 @@ async function invokeDownload(method, args) {
 async function invokeFileChooser(tab, method, handleId, args) {
   const handle = requireHandle({ identity: args.identity || {} }, handleId, 'PlaywrightFileChooser');
   const backendNodeId = Number(handle.payload.backendNodeId);
-  if (!Number.isSafeInteger(backendNodeId) || backendNodeId <= 0) throw failure('ZEUS_BROWSER_FILE_INPUT_STALE', 'The intercepted file input is no longer available.');
+  if (!Number.isSafeInteger(backendNodeId) || backendNodeId <= 0) throw failure('ASTRA_BROWSER_FILE_INPUT_STALE', 'The intercepted file input is no longer available.');
   await ensureDebugger(tab);
   if (method === 'isMultiple') {
     const description = await chrome.debugger.sendCommand({ tabId: tab.id }, 'DOM.describeNode', { backendNodeId });
     const attributes = description.node?.attributes || [];
     return { value: attributes.some((value, index) => index % 2 === 0 && value === 'multiple') };
   }
-  if (method !== 'setFiles') throw failure('ZEUS_BROWSER_FILE_CHOOSER_METHOD_UNSUPPORTED', `Unsupported FileChooser method: ${method}`);
+  if (method !== 'setFiles') throw failure('ASTRA_BROWSER_FILE_CHOOSER_METHOD_UNSUPPORTED', `Unsupported FileChooser method: ${method}`);
   const files = (Array.isArray(args.files) ? args.files : [args.files]).map((entry) => (typeof entry === 'string' ? entry : '')).filter(Boolean);
-  if (!files.length) throw failure('ZEUS_BROWSER_FILE_SELECTION_EMPTY', 'No local file paths were selected.');
+  if (!files.length) throw failure('ASTRA_BROWSER_FILE_SELECTION_EMPTY', 'No local file paths were selected.');
   try {
     await chrome.debugger.sendCommand({ tabId: tab.id }, 'DOM.setFileInputFiles', { files, backendNodeId });
     return { value: { selected: files.map((path) => path.split(/[\\/]/u).pop()), count: files.length } };
@@ -952,19 +952,19 @@ async function sendPage(tabId, operation, params) {
   const url = tab.url || '';
   const originPattern = originPermission(url);
   if (!originPattern || !(await chrome.permissions.contains({ origins: [originPattern] })))
-    throw failure('ZEUS_BROWSER_SITE_PERMISSION_REQUIRED', `The Zeus extension needs site access for ${safeOrigin(url)}. Grant it from the extension popup.`);
+    throw failure('ASTRA_BROWSER_SITE_PERMISSION_REQUIRED', `The Astra extension needs site access for ${safeOrigin(url)}. Grant it from the extension popup.`);
   let response;
   try {
-    response = await chrome.tabs.sendMessage(tabId, { channel: 'zeus-page', operation, params });
+    response = await chrome.tabs.sendMessage(tabId, { channel: 'astra-page', operation, params });
   } catch {
     try {
       await chrome.scripting.executeScript({ target: { tabId }, files: ['content.js'] });
-      response = await chrome.tabs.sendMessage(tabId, { channel: 'zeus-page', operation, params });
+      response = await chrome.tabs.sendMessage(tabId, { channel: 'astra-page', operation, params });
     } catch (error) {
-      throw failure('ZEUS_BROWSER_CONTENT_SCRIPT_INJECTION_FAILED', error.message || String(error));
+      throw failure('ASTRA_BROWSER_CONTENT_SCRIPT_INJECTION_FAILED', error.message || String(error));
     }
   }
-  if (!response?.ok) throw failure(response?.error?.code || 'ZEUS_BROWSER_PAGE_OPERATION_FAILED', response?.error?.message || 'The page bridge failed.');
+  if (!response?.ok) throw failure(response?.error?.code || 'ASTRA_BROWSER_PAGE_OPERATION_FAILED', response?.error?.message || 'The page bridge failed.');
   return response.value;
 }
 
@@ -996,7 +996,7 @@ async function claimTab(command, args) {
     actual.url !== expected.url ||
     actual.documentGeneration !== expected.documentGeneration
   ) {
-    throw failure('ZEUS_BROWSER_TAB_CLAIM_STALE', 'The browser, tab, title, URL, or document generation no longer matches the latest openTabs result.');
+    throw failure('ASTRA_BROWSER_TAB_CLAIM_STALE', 'The browser, tab, title, URL, or document generation no longer matches the latest openTabs result.');
   }
   latestClaims.delete(tabId);
   claimedTabs.set(tabId, { turnId: command.identity.turnId, conversationId: command.identity.conversationId, documentGeneration: actual.documentGeneration });
@@ -1006,14 +1006,14 @@ async function claimTab(command, args) {
 
 async function extractTemporaryTabsContent(command, options) {
   const urls = Array.isArray(options.urls) ? options.urls.slice(0, 20).map(String) : [];
-  if (!urls.length) throw failure('ZEUS_BROWSER_ARGUMENT_INVALID', 'Tabs.content requires at least one URL.');
+  if (!urls.length) throw failure('ASTRA_BROWSER_ARGUMENT_INVALID', 'Tabs.content requires at least one URL.');
   const contentType = ['html', 'text', 'domSnapshot'].includes(String(options.contentType)) ? String(options.contentType) : 'text';
   const results = [];
   for (const requestedUrl of urls) {
     let tab;
     try {
       tab = await chrome.tabs.create({ url: requireUrl(requestedUrl), active: false });
-      zeusOwnedTabs.set(tab.id, command.identity.conversationId);
+      astraOwnedTabs.set(tab.id, command.identity.conversationId);
       tab = await waitForTabReady(tab.id, options.timeoutMs);
       const content = contentType === 'domSnapshot' ? JSON.stringify(await sendPage(tab.id, 'snapshot', { maxElements: 400 })) : await sendPage(tab.id, 'content', { kind: contentType, maxCharacters: 2_000_000 });
       results.push({ content: String(content).slice(0, 2_000_000), title: tab.title || null, url: tab.url || requestedUrl });
@@ -1029,10 +1029,10 @@ async function extractTemporaryTabsContent(command, options) {
 async function resolveClaimedConvenienceTab(command, requested) {
   const tab = await resolveTab(requested);
   const generation = generations.get(tab.id) || 1;
-  const owned = zeusOwnedTabs.get(tab.id) === command.identity.conversationId;
+  const owned = astraOwnedTabs.get(tab.id) === command.identity.conversationId;
   const claim = claimedTabs.get(tab.id);
   if (!owned && (!claim || claim.turnId !== command.identity.turnId || claim.conversationId !== command.identity.conversationId || claim.documentGeneration !== generation)) {
-    throw failure('ZEUS_BROWSER_TAB_CLAIM_REQUIRED', 'Claim this exact external tab from the latest BrowserUser.openTabs result before inspecting or operating it.');
+    throw failure('ASTRA_BROWSER_TAB_CLAIM_REQUIRED', 'Claim this exact external tab from the latest BrowserUser.openTabs result before inspecting or operating it.');
   }
   return tab;
 }
@@ -1041,7 +1041,7 @@ async function tabForAdvanced(command, request, args) {
   if (request.handle) {
     const handle = requireHandle(command, request.handle);
     const tab = await chrome.tabs.get(handle.tabId);
-    if ((generations.get(tab.id) || 1) !== handle.documentGeneration) throw failure('ZEUS_BROWSER_HANDLE_STALE', 'The remote handle became stale after navigation.');
+    if ((generations.get(tab.id) || 1) !== handle.documentGeneration) throw failure('ASTRA_BROWSER_HANDLE_STALE', 'The remote handle became stale after navigation.');
     return tab;
   }
   return resolveClaimedConvenienceTab(command, args.tabId);
@@ -1052,13 +1052,13 @@ function handleFor(command, kind, tab, payload = {}) {
   const id = `zh-${crypto.randomUUID()}`;
   const handle = { id, kind, tabId, documentGeneration: Number(tab.documentGeneration ?? generations.get(tabId) ?? 1), turnId: command.identity.turnId, callId: command.identity.callId, payload };
   handles.set(id, handle);
-  return { handle: id, kind, tabId: String(tabId), browserId: browserId(), documentGeneration: handle.documentGeneration, surface: ZEUS_SURFACE };
+  return { handle: id, kind, tabId: String(tabId), browserId: browserId(), documentGeneration: handle.documentGeneration, surface: ASTRA_SURFACE };
 }
 
 function rootHandle(command, kind, payload = {}) {
   const id = `zh-${crypto.randomUUID()}`;
   handles.set(id, { id, kind, turnId: command.identity.turnId, callId: command.identity.callId, payload });
-  return { handle: id, kind, surface: ZEUS_SURFACE };
+  return { handle: id, kind, surface: ASTRA_SURFACE };
 }
 
 function locatorHandle(command, tab, query) {
@@ -1066,15 +1066,15 @@ function locatorHandle(command, tab, query) {
 }
 function requireHandle(command, id, kind) {
   const handle = handles.get(String(id || ''));
-  if (!handle || (kind && handle.kind !== kind)) throw failure('ZEUS_BROWSER_HANDLE_INVALID', 'The requested Browser remote handle is missing or has the wrong kind.');
-  if (command.identity?.turnId && handle.turnId !== command.identity.turnId) throw failure('ZEUS_BROWSER_HANDLE_OWNER_MISMATCH', 'Browser handles cannot be reused across turns.');
+  if (!handle || (kind && handle.kind !== kind)) throw failure('ASTRA_BROWSER_HANDLE_INVALID', 'The requested Browser remote handle is missing or has the wrong kind.');
+  if (command.identity?.turnId && handle.turnId !== command.identity.turnId) throw failure('ASTRA_BROWSER_HANDLE_OWNER_MISMATCH', 'Browser handles cannot be reused across turns.');
   return handle;
 }
 
 async function resolveTab(requested) {
   if (requested != null && requested !== '') return chrome.tabs.get(Number(requested));
   const active = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!active[0]) throw failure('ZEUS_BROWSER_TAB_MISSING', 'No active browser tab exists.');
+  if (!active[0]) throw failure('ASTRA_BROWSER_TAB_MISSING', 'No active browser tab exists.');
   return active[0];
 }
 
@@ -1086,7 +1086,7 @@ async function waitForTabReady(tabId, timeoutValue) {
     if (tab.status === 'complete') return tab;
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
-  throw failure('ZEUS_BROWSER_LOAD_TIMEOUT', `Timed out waiting for tab ${tabId} to finish loading.`);
+  throw failure('ASTRA_BROWSER_LOAD_TIMEOUT', `Timed out waiting for tab ${tabId} to finish loading.`);
 }
 
 async function captureTab(tab, options = {}) {
@@ -1131,7 +1131,7 @@ function dateBound(value, fallback) {
 async function captureElement(tab, args) {
   const info = await sendPage(tab.id, 'element_at_point', { x: args.x, y: args.y });
   const rect = info?.rect;
-  if (!rect) throw failure('ZEUS_BROWSER_ELEMENT_NOT_FOUND', 'No visible element exists at the requested point.');
+  if (!rect) throw failure('ASTRA_BROWSER_ELEMENT_NOT_FOUND', 'No visible element exists at the requested point.');
   await ensureDebugger(tab);
   const result = await chrome.debugger.sendCommand({ tabId: tab.id }, 'Page.captureScreenshot', {
     format: 'png',
@@ -1142,7 +1142,7 @@ async function captureElement(tab, args) {
 }
 
 async function requireOptionalPermission(permission, operation) {
-  if (!(await chrome.permissions.contains({ permissions: [permission] }))) throw failure('ZEUS_BROWSER_PERMISSION_REQUIRED', `The ${permission} permission has not been granted. Grant it from the Zeus extension popup.`);
+  if (!(await chrome.permissions.contains({ permissions: [permission] }))) throw failure('ASTRA_BROWSER_PERMISSION_REQUIRED', `The ${permission} permission has not been granted. Grant it from the Astra extension popup.`);
   return operation();
 }
 
@@ -1161,12 +1161,12 @@ function tabProjection(tab) {
     pinned: Boolean(tab.pinned),
     incognito: Boolean(tab.incognito),
     documentGeneration: generations.get(tab.id) || 1,
-    surface: ZEUS_SURFACE,
+    surface: ASTRA_SURFACE,
   };
 }
 
 function targetQuery(target) {
-  if (typeof target !== 'string') throw failure('ZEUS_BROWSER_TARGET_REQUIRED', 'A page target is required.');
+  if (typeof target !== 'string') throw failure('ASTRA_BROWSER_TARGET_REQUIRED', 'A page target is required.');
   if (/^e\d+$/u.test(target)) return { ref: target };
   return { selector: target };
 }
@@ -1185,11 +1185,11 @@ function queryForMethod(method, args) {
 function scriptExpression(value) {
   if (typeof value === 'string' && value.trim()) return value.trim();
   if (value && typeof value === 'object' && !Array.isArray(value) && typeof (value.expression || value.source) === 'string' && String(value.expression || value.source).trim()) return String(value.expression || value.source).trim();
-  throw failure('ZEUS_BROWSER_EXPRESSION_REQUIRED', 'pageFunction must be a JavaScript source string or an approved expression descriptor.');
+  throw failure('ASTRA_BROWSER_EXPRESSION_REQUIRED', 'pageFunction must be a JavaScript source string or an approved expression descriptor.');
 }
 function requireUrl(value) {
   const url = new URL(String(value));
-  if (!['http:', 'https:', 'file:'].includes(url.protocol) && url.href !== 'about:blank') throw failure('ZEUS_BROWSER_URL_INVALID', `Unsupported URL: ${value}`);
+  if (!['http:', 'https:', 'file:'].includes(url.protocol) && url.href !== 'about:blank') throw failure('ASTRA_BROWSER_URL_INVALID', `Unsupported URL: ${value}`);
   return url.href;
 }
 function originPermission(value) {
@@ -1208,10 +1208,10 @@ function safeOrigin(value) {
   }
 }
 function browserId() {
-  return `${ZEUS_SURFACE}:${chrome.runtime.id}`;
+  return `${ASTRA_SURFACE}:${chrome.runtime.id}`;
 }
 function capabilities() {
-  return { contractVersion: ZEUS_CONTRACT_VERSION, surface: ZEUS_SURFACE, browser: browserCapabilities(), tab: tabCapabilities() };
+  return { contractVersion: ASTRA_CONTRACT_VERSION, surface: ASTRA_SURFACE, browser: browserCapabilities(), tab: tabCapabilities() };
 }
 function browserCapabilities() {
   return [

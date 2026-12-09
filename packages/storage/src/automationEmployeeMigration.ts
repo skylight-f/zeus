@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
-import type { AutomationActionConfig, AutomationExecutionReference } from '@zeus/shared';
-import type { ZeusDatabasePort } from './databasePort.js';
+import type { AutomationActionConfig, AutomationExecutionReference } from '@astra/shared';
+import type { AstraDatabasePort } from './databasePort.js';
 import { AutomationRunRepository, AutomationTaskRepository } from './automationStore.js';
 import { DigitalEmployeeRepository } from './digitalEmployeeStore.js';
 import { randomId } from './randomId.js';
 
 /** 全局身份分离前按原项目绑定保留规则职责，不拆规则或改写历史修订。 */
-export function migrateAutomationProjectEmployeeReferences(db: ZeusDatabasePort, binding: { projectId: string; globalEmployeeId: string; employeeId: string; isDefaultBinding?: boolean }, timestamp: string): void {
+export function migrateAutomationProjectEmployeeReferences(db: AstraDatabasePort, binding: { projectId: string; globalEmployeeId: string; employeeId: string; isDefaultBinding?: boolean }, timestamp: string): void {
   if (!db.get("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'automation_tasks'")) return;
   /** 规则与运行分别读取，当前映射不能冒充旧运行的冻结授权。 */
   const tasks = new AutomationTaskRepository(db);
@@ -45,7 +45,7 @@ export function migrateAutomationProjectEmployeeReferences(db: ZeusDatabasePort,
       const grantMoved = movesGrantedRevision && oldRun.automationRevisionId === task.currentRevisionId;
       if (!identityAffected && !grantMoved) continue;
       const run = runs.ensureDispatchTargets(row.id);
-      const reason = 'ZEUS_AUTOMATION_EMPLOYEE_IDENTITY_MIGRATED: 员工身份已迁移，本次未开始部分请重新运行。';
+      const reason = 'ASTRA_AUTOMATION_EMPLOYEE_IDENTITY_MIGRATED: 员工身份已迁移，本次未开始部分请重新运行。';
       let affected = false;
       let reconciled = false;
       let outcomeUnknown = false;
@@ -57,7 +57,7 @@ export function migrateAutomationProjectEmployeeReferences(db: ZeusDatabasePort,
           accepted = target.status === 'accepting' ? runs.findAcceptedExecution(target) : null;
         } catch (error) {
           /** 业务回执冲突只暂停原规则；结构或 SQL 错误仍使迁移明确失败。 */
-          if (!(error instanceof Error) || !error.message.startsWith('ZEUS_AUTOMATION_DISPATCH_OUTCOME_UNKNOWN:')) throw error;
+          if (!(error instanceof Error) || !error.message.startsWith('ASTRA_AUTOMATION_DISPATCH_OUTCOME_UNKNOWN:')) throw error;
           runs.updateDispatchTarget(run.id, { ...target, reason: `${reason}\n${error.message}` });
           tasks.setStatus(task.id, 'paused');
           affected = true;
@@ -87,7 +87,7 @@ export function migrateAutomationProjectEmployeeReferences(db: ZeusDatabasePort,
       }
       if (!affected) continue;
       /** 部分工作仍保留串行占位，调度器只等原引用终结，不接纳剩余目标。 */
-      if (reconciledRun.executionReferences.length === 0 && !outcomeUnknown) runs.setTerminal(run.id, 'blocked', 'ZEUS_AUTOMATION_EMPLOYEE_IDENTITY_MIGRATED', reason);
+      if (reconciledRun.executionReferences.length === 0 && !outcomeUnknown) runs.setTerminal(run.id, 'blocked', 'ASTRA_AUTOMATION_EMPLOYEE_IDENTITY_MIGRATED', reason);
       else {
         /** 未知接纳即使暂缺引用，也不能释放串行占位。 */
         db.execute("UPDATE automation_runs SET status = 'dispatching', updated_at = ? WHERE id = ?", [timestamp, run.id]);
@@ -97,7 +97,7 @@ export function migrateAutomationProjectEmployeeReferences(db: ZeusDatabasePort,
 }
 
 /** 将旧员工自动化一次性移交给普通自动化；旧回执、在途执行和游标均不重放。 */
-export function migrateEmployeeAutomationsToUnified(db: ZeusDatabasePort): void {
+export function migrateEmployeeAutomationsToUnified(db: AstraDatabasePort): void {
   /** 旧表在早期数据结构中可能尚未创建。 */
   if (!db.get("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'digital_employee_automations'")) return;
   /** 复用已有定义和身份解析。 */
@@ -125,7 +125,7 @@ export function migrateEmployeeAutomationsToUnified(db: ZeusDatabasePort): void 
     }
     const employee = employees.getById(legacy.employee_id);
     if (!employee) {
-      if (!tasks.getById(legacy.id)) throw new Error('ZEUS_AUTOMATION_EMPLOYEE_MIGRATION_BLOCKED: 旧规则的员工不可用，禁止无声跳过。');
+      if (!tasks.getById(legacy.id)) throw new Error('ASTRA_AUTOMATION_EMPLOYEE_MIGRATION_BLOCKED: 旧规则的员工不可用，禁止无声跳过。');
       tasks.setMigrationIssue(legacy.id, '旧规则来源员工不可用，请重新选择员工与目标策略后保存。');
       db.execute('UPDATE digital_employee_automations SET enabled = 0 WHERE id = ?', [legacy.id]);
       continue;
@@ -337,7 +337,7 @@ export function migrateEmployeeAutomationsToUnified(db: ZeusDatabasePort): void 
 }
 
 /** 员工后台领取及筛选一次移交为可见规则，后续只由自动化调度。 */
-function migrateEmployeeWorkRules(db: ZeusDatabasePort): void {
+function migrateEmployeeWorkRules(db: AstraDatabasePort): void {
   /** 迁移只消费数据库原字段，现行员工投影不得抹掉旧事实。 */
   const migrationId = '20261006_0782_employee_work_rules';
   if (db.get('SELECT migration_id FROM schema_migrations WHERE migration_id = ?', [migrationId])) return;

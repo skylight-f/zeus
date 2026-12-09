@@ -1,4 +1,4 @@
-import type { SettingRepository } from '@zeus/storage';
+import type { SettingRepository } from '@astra/storage';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { createTelegramBotMessageClient, dispatchTelegramUpdate, getTelegramConfigurationState, type TelegramMessageSender, type TelegramPollingService, type TelegramUpdate } from './telegramAdapter.js';
 import { telegramChildOperation, telegramCommandTypes, type TelegramCommandApplication, type TelegramCommandRequest } from './telegramCommandApplication.js';
@@ -121,7 +121,7 @@ export function registerTelegramSettingsRoutes(options: {
         const chatIds = [...platformMutableState.telegramNotificationSettings.chatIds];
         let sender: TelegramMessageSender | undefined;
         const sentAt = now().toISOString();
-        const text = ['Zeus Telegram 测试连接', `时间：${sentAt}`, '这是一条由用户主动触发的真实连接测试，不包含 Token、命令明文或终端输出。'].join('\n');
+        const text = ['Astra Telegram 测试连接', `时间：${sentAt}`, '这是一条由用户主动触发的真实连接测试，不包含 Token、命令明文或终端输出。'].join('\n');
         const execution = await telegramCommands.executeExternal({
           parsed,
           destinationId: 'telegram-send-message',
@@ -129,7 +129,7 @@ export function registerTelegramSettingsRoutes(options: {
           children: [telegramChildOperation(parsed.operationIdentity, 'telegram_configuration_check'), ...chatIds.map((_chatId, index) => telegramChildOperation(parsed.operationIdentity, `send_message_${index}`))],
           beforeWrite: async () => {
             const token = await readTelegramToken();
-            if (!token || chatIds.length === 0) throw telegramCommandRouteError('ZEUS_TELEGRAM_UNCONFIGURED', 'Telegram Bot Token 或通知 Chat ID 未配置。', 400);
+            if (!token || chatIds.length === 0) throw telegramCommandRouteError('ASTRA_TELEGRAM_UNCONFIGURED', 'Telegram Bot Token 或通知 Chat ID 未配置。', 400);
             sender = createTelegramBotMessageClient({ token });
           },
           invoke: async () => {
@@ -238,7 +238,7 @@ export function registerTelegramSettingsRoutes(options: {
           resourceId: 'telegram.dispatch-preview',
           children: [telegramChildOperation(parsed.operationIdentity, 'keychain_token_presence_read'), telegramChildOperation(parsed.operationIdentity, 'telegram_update_dispatch')],
           beforeWrite: async () => {
-            if (!(await readTelegramToken())) throw telegramCommandRouteError('ZEUS_TELEGRAM_UNCONFIGURED', 'Telegram Bot Token 未配置。', 400);
+            if (!(await readTelegramToken())) throw telegramCommandRouteError('ASTRA_TELEGRAM_UNCONFIGURED', 'Telegram Bot Token 未配置。', 400);
           },
           invoke: async () => dispatchTelegramUpdate(update, { allowedUserIds: platformMutableState.telegramSecuritySettings.allowedUserIds }),
         });

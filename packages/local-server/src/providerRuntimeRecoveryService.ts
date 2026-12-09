@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto';
-import type { AgentRuntimeHealthSnapshot } from '@zeus/ai-runtime';
-import { parseCommandEnvelope, type CommandEnvelope } from '@zeus/shared';
-import type { CommandDeliveryRepository, CommandDeliverySnapshot } from '@zeus/storage';
+import type { AgentRuntimeHealthSnapshot } from '@astra/ai-runtime';
+import { parseCommandEnvelope, type CommandEnvelope } from '@astra/shared';
+import type { CommandDeliveryRepository, CommandDeliverySnapshot } from '@astra/storage';
 
 /** 恢复命令身份按 Provider 固定，避免两个运行时共用同一 Outbox。 */
 const providerRuntimeRecoveryCommandType = (provider: 'pi' | 'copilot') => `provider.runtime.${provider}.recover`;
 /** 运行段范围与恢复目标一一对应。 */
 const providerRuntimeRecoveryScopeId = (provider: 'pi' | 'copilot') => `provider:${provider}`;
-const explicitlyRejectedRecoveryCodes = new Set(['ZEUS_PI_WORKER_RECOVERY_BUSY', 'ZEUS_PI_WORKER_CLOSED']);
+const explicitlyRejectedRecoveryCodes = new Set(['ASTRA_PI_WORKER_RECOVERY_BUSY', 'ASTRA_PI_WORKER_CLOSED']);
 
 interface PiRuntimeRecoveryPayload extends Record<string, unknown> {
   provider: 'pi' | 'copilot';
@@ -64,7 +64,7 @@ export class ProviderRuntimeRecoveryApplicationService implements ProviderRuntim
     const requestSha256 = sha256(canonicalJson(command));
     if (this.active) {
       if (this.active.commandId === command.commandId && this.active.requestSha256 === requestSha256) return this.active.promise;
-      throw recoveryError('ZEUS_PROVIDER_RECOVERY_BUSY', '已有 Provider Runtime 恢复命令正在执行；请刷新 generation 后重试。', 409);
+      throw recoveryError('ASTRA_PROVIDER_RECOVERY_BUSY', '已有 Provider Runtime 恢复命令正在执行；请刷新 generation 后重试。', 409);
     }
     const promise = this.executeOwned(command, requestSha256).finally(() => {
       if (this.active?.commandId === command.commandId && this.active.requestSha256 === requestSha256) this.active = null;
@@ -87,14 +87,14 @@ export class ProviderRuntimeRecoveryApplicationService implements ProviderRuntim
       try {
         this.options.commandDeliveries.acceptAndPrepare(input);
       } catch (error) {
-        if (readErrorCode(error) !== 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED') throw error;
+        if (readErrorCode(error) !== 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED') throw error;
         return this.resolveBlockedReplay(command, existing);
       }
     }
 
     const before = this.options.readHealth();
     if (before.generationId !== command.payload.expectedGenerationId) {
-      throw recoveryError('ZEUS_PROVIDER_RECOVERY_STALE_GENERATION', `${this.options.provider} 运行世代已变化，请刷新运行态后使用新的 Command Envelope。`, 409, {
+      throw recoveryError('ASTRA_PROVIDER_RECOVERY_STALE_GENERATION', `${this.options.provider} 运行世代已变化，请刷新运行态后使用新的 Command Envelope。`, 409, {
         expectedGenerationId: command.payload.expectedGenerationId,
         actualGenerationId: before.generationId,
       });
@@ -126,7 +126,7 @@ export class ProviderRuntimeRecoveryApplicationService implements ProviderRuntim
         occurredAt: this.now(),
       });
       if (explicitlyRejected) throw error;
-      throw recoveryError('ZEUS_PROVIDER_RECOVERY_OUTCOME_UNKNOWN', `${this.options.provider} 恢复在写出后未取得完整接纳证据。`, 409, {
+      throw recoveryError('ASTRA_PROVIDER_RECOVERY_OUTCOME_UNKNOWN', `${this.options.provider} 恢复在写出后未取得完整接纳证据。`, 409, {
         commandId: command.commandId,
         outboxId: prepared.outbox.id,
         causeCode: errorCode,
@@ -175,7 +175,7 @@ export class ProviderRuntimeRecoveryApplicationService implements ProviderRuntim
         health: this.options.readHealth(),
       };
     }
-    throw recoveryError('ZEUS_PROVIDER_RECOVERY_OUTCOME_UNKNOWN', '该恢复命令已有写出后未知证据。', 409, {
+    throw recoveryError('ASTRA_PROVIDER_RECOVERY_OUTCOME_UNKNOWN', '该恢复命令已有写出后未知证据。', 409, {
       commandId: command.commandId,
       outboxId: latest?.id ?? null,
     });
@@ -198,7 +198,7 @@ function parsePiRuntimeRecoveryCommand(value: unknown, provider: 'pi' | 'copilot
     Object.keys(payload).some((key) => !['provider', 'expectedGenerationId', 'acknowledgeUnknownResultNoReplay'].includes(key))
   ) {
     throw recoveryError(
-      'ZEUS_PROVIDER_RECOVERY_COMMAND_INVALID',
+      'ASTRA_PROVIDER_RECOVERY_COMMAND_INVALID',
       `恢复命令必须使用 ${providerRuntimeRecoveryCommandType(provider)}、runtime_segment/${providerRuntimeRecoveryScopeId(provider)}、null revision，并明确 generation 与不重放确认。`,
       400,
     );
@@ -213,7 +213,7 @@ function blocksRuntimeRecoveryReplay(snapshot: CommandDeliverySnapshot): boolean
 
 function assertAcceptedRecoveryHealth(before: AgentRuntimeHealthSnapshot, after: AgentRuntimeHealthSnapshot, provider: 'pi' | 'copilot'): void {
   if (after.agentKind !== provider || !after.generationId || after.generationId === before.generationId || after.lifecycle !== 'healthy' || after.circuit.state !== 'closed') {
-    throw recoveryError('ZEUS_PROVIDER_RECOVERY_ACCEPTANCE_INVALID', `${provider} 恢复没有返回新且健康的 generation，按写出后结果未知处理。`, 409, {
+    throw recoveryError('ASTRA_PROVIDER_RECOVERY_ACCEPTANCE_INVALID', `${provider} 恢复没有返回新且健康的 generation，按写出后结果未知处理。`, 409, {
       previousGenerationId: before.generationId,
       observedGenerationId: after.generationId,
       lifecycle: after.lifecycle,

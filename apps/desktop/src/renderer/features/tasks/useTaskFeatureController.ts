@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
-import type { TaskDeadlineFilter, TaskBoardViewSnapshot } from '@zeus/shared';
+import type { TaskDeadlineFilter, TaskBoardViewSnapshot } from '@astra/shared';
 import type { TaskRecord } from '../../apiClient.js';
 import type { TaskApiClient } from './taskApiClient.js';
 import { TaskQueryStore } from './taskQueryStore.js';

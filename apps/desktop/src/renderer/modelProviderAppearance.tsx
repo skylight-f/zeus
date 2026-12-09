@@ -140,8 +140,8 @@ const menuIconPixels = 32;
 export async function modelProviderMenuIcons(items: ModelProviderAppearances): Promise<Record<string, string>> {
   const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
   const style = getComputedStyle(document.querySelector('.macos-ai-app') ?? document.documentElement);
-  const primary = style.getPropertyValue('--zeus-brand-primary').trim() || '#6155d8';
-  const text = style.getPropertyValue('--zeus-brand-text').trim() || primary;
+  const primary = style.getPropertyValue('--astra-brand-primary').trim() || '#6155d8';
+  const text = style.getPropertyValue('--astra-brand-text').trim() || primary;
   const sources = new Map<string, ModelProviderAppearance | undefined>([['codex', undefined], ...items]);
   const icons = await Promise.all(
     [...sources].map(async ([sourceId, appearance]) => {

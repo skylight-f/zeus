@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { commandEnvelopeSchemaGeneration, type CommandEnvelope } from '../packages/shared/src/commandEnvelope.js';
-import { CommandDeliveryRepository, CommandDeliveryStoreError, createZeusDatabase, LongTermMemoryRepository, LongTermMemoryStoreError } from '../packages/storage/src/index.js';
+import { CommandDeliveryRepository, CommandDeliveryStoreError, createAstraDatabase, LongTermMemoryRepository, LongTermMemoryStoreError } from '../packages/storage/src/index.js';
 import {
   MemoryContextApplicationService,
   memoryCommandTypes,
@@ -14,15 +14,15 @@ import {
   type SupersedingMemoryCandidate,
 } from '../packages/local-server/src/memoryContextApi.js';
 
-const probeRoot = await mkdtemp(join(tmpdir(), 'zeus-memory-command-probe-'));
+const probeRoot = await mkdtemp(join(tmpdir(), 'astra-memory-command-probe-'));
 const projectRoot = join(probeRoot, 'project');
 const databasePath = join(probeRoot, 'probe.db');
 const observed: Record<string, unknown> = {};
 
 try {
   await mkdir(join(projectRoot, 'docs'), { recursive: true });
-  await writeFile(join(projectRoot, 'docs', 'ZEUS-MEM-001_任务主文档.md'), '# ZEUS-MEM-001\n\n只读 Context preview 行为探针。\n', { encoding: 'utf8', mode: 0o600 });
-  const db = await createZeusDatabase(databasePath);
+  await writeFile(join(projectRoot, 'docs', 'ASTRA-MEM-001_任务主文档.md'), '# ASTRA-MEM-001\n\n只读 Context preview 行为探针。\n', { encoding: 'utf8', mode: 0o600 });
+  const db = await createAstraDatabase(databasePath);
   try {
     const memory = new LongTermMemoryRepository(db);
     const commandDeliveries = new CommandDeliveryRepository(db);
@@ -136,7 +136,7 @@ try {
     const preview = await service.previewContext({
       projectId: 'project-memory-probe',
       taskId: 'task-memory-probe',
-      taskCode: 'ZEUS-MEM-001',
+      taskCode: 'ASTRA-MEM-001',
       operationRisk: 'read_only',
       provider: {
         id: 'provider-memory-probe',
@@ -156,15 +156,15 @@ try {
     assertProbe(candidateAccepted.record.id === candidateOperationIdentity && candidateReplay.record.id === candidateOperationIdentity && candidateReplay.replayed, 'candidate replay 必须返回同一 operation result 且不重复 mutation');
     assertProbe(observed.candidateRows === 1 && observed.candidateInboxRows === 1 && observed.candidateOutboxRows === 1 && observed.candidateReceiptRows === 1, 'candidate 业务事实、Inbox、Outbox 与 accepted receipt 必须各有且只有一条');
     assertProbe(observed.candidateReceiptOperationIdentity === candidateOperationIdentity, 'candidate accepted receipt 必须保存独立 operation identity');
-    assertProbe(observed.idempotencyConflict === 'ZEUS_COMMAND_DELIVERY_IDEMPOTENCY_CONFLICT' && observed.rowsAfterConflict === 1, '同 scope 幂等键绑定不同请求必须冲突且不写业务事实');
-    assertProbe(observed.rejectedCandidate === 'ZEUS_LONG_TERM_MEMORY_CANDIDATE_REJECTED', '被治理规则拒绝的候选必须显式失败');
+    assertProbe(observed.idempotencyConflict === 'ASTRA_COMMAND_DELIVERY_IDEMPOTENCY_CONFLICT' && observed.rowsAfterConflict === 1, '同 scope 幂等键绑定不同请求必须冲突且不写业务事实');
+    assertProbe(observed.rejectedCandidate === 'ASTRA_LONG_TERM_MEMORY_CANDIDATE_REJECTED', '被治理规则拒绝的候选必须显式失败');
     assertProbe(observed.rejectedInboxRows === 0 && observed.rejectedOutboxRows === 0 && observed.rejectedMemoryRows === 0, '领域拒绝必须把 Inbox、Outbox 与业务 mutation 整体回滚');
     assertProbe(
       superseded.record.id === supersedeOperationIdentity && superseded.record.supersedesId === candidateOperationIdentity && supersedeReplay.replayed && observed.rowsAfterSupersedeReplay === 2,
       'supersede replay 必须返回同一新记录且只执行一次 mutation',
     );
     assertProbe(tombstoned.record.tombstone && tombstoneReplay.replayed && observed.tombstoneReceiptOperationIdentity === tombstoneOperationIdentity, 'tombstone replay 必须返回同一墓碑结果且保留 operation identity');
-    assertProbe(observed.previewSelectedTaskDocument === 'docs/ZEUS-MEM-001_任务主文档.md' && observed.previewLedgerUnchanged === true, '成功的 Context preview 必须只读且不建立 Command 账本');
+    assertProbe(observed.previewSelectedTaskDocument === 'docs/ASTRA-MEM-001_任务主文档.md' && observed.previewLedgerUnchanged === true, '成功的 Context preview 必须只读且不建立 Command 账本');
     assertProbe(observed.quickCheck === 'ok', '临时数据库 quick_check 必须通过');
   } finally {
     await db.close();

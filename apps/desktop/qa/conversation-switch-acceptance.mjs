@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 // 复用本机已安装的验收工具，不向项目增加依赖或自动安装浏览器。
 const playwrightDirectory = dirname(realpathSync(execFileSync('which', ['playwright'], { encoding: 'utf8' }).trim()));
 const { chromium } = createRequire(import.meta.url)(playwrightDirectory);
-await mkdir('/tmp/zeus1066-review', { recursive: true });
+await mkdir('/tmp/astra1066-review', { recursive: true });
 const target = new URL(process.env.ACCEPTANCE_URL ?? 'http://127.0.0.1:4190/qa/conversation-switch-acceptance.html');
 if (!['127.0.0.1', 'localhost'].includes(target.hostname)) throw Error('仅允许本任务本机验收页面');
 const browser = await chromium.launch({ headless: true });
@@ -39,7 +39,7 @@ try {
   const report = await page.evaluate(() => ({ ...window.acceptance.report(), clickPaints: window.clickPaints }));
   const warm = report.checks.filter((x) => x.warm);
   if (!warm.every((x) => x.sameNode && x.visibleAfterFrame)) throw Error('热切换重建节点或隐藏正文');
-  await page.screenshot({ path: '/tmp/zeus1066-review/switch-visible.png' });
+  await page.screenshot({ path: '/tmp/astra1066-review/switch-visible.png' });
   const editor = page.locator('[data-case="A"] [contenteditable="true"]');
   await editor.fill('保留这条验收草稿');
   await page.waitForFunction(() => window.acceptance.states.A.draft === '保留这条验收草稿');
@@ -58,9 +58,9 @@ try {
   if ((await editor.innerText()) !== '保留这条验收草稿') throw Error('草稿未保留');
   await editor.fill('恢复后仍可编辑');
   await page.waitForFunction(() => window.acceptance.states.A.draft === '恢复后仍可编辑');
-  await page.screenshot({ path: '/tmp/zeus1066-review/reading-restored.png' });
+  await page.screenshot({ path: '/tmp/astra1066-review/reading-restored.png' });
   await page.setViewportSize({ width: 760, height: 800 });
-  await page.screenshot({ path: '/tmp/zeus1066-review/narrow.png' });
+  await page.screenshot({ path: '/tmp/astra1066-review/narrow.png' });
   for (const id of ['D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O']) {
     await page.evaluate((id) => window.acceptance.addCase(id), id);
     await select(id);
@@ -124,12 +124,12 @@ try {
     },
     pageErrors: errors,
   };
-  await writeFile('/tmp/zeus1066-review/acceptance-result.json', JSON.stringify(final, null, 2));
+  await writeFile('/tmp/astra1066-review/acceptance-result.json', JSON.stringify(final, null, 2));
   console.log(JSON.stringify({ latency: report.performance.conversationNavigationLatency, warmLatency, clickToNextPaint, performanceTarget, checks: final.checksSummary, pageErrors: errors }));
   if (!performanceTarget.passed) process.exitCode = 1;
 } catch (e) {
-  await page.screenshot({ path: '/tmp/zeus1066-review/failed.png' });
-  await writeFile('/tmp/zeus1066-review/acceptance-failure.json', JSON.stringify({ error: String(e), errors, report: await page.evaluate(() => window.acceptance?.report()) }, null, 2));
+  await page.screenshot({ path: '/tmp/astra1066-review/failed.png' });
+  await writeFile('/tmp/astra1066-review/acceptance-failure.json', JSON.stringify({ error: String(e), errors, report: await page.evaluate(() => window.acceptance?.report()) }, null, 2));
   throw e;
 } finally {
   await browser.close();

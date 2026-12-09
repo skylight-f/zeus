@@ -1,4 +1,4 @@
-import type { CommandArtifact, CommandConfirmation, CommandRun, CommandShell } from '@zeus/shared';
+import type { CommandArtifact, CommandConfirmation, CommandRun, CommandShell } from '@astra/shared';
 
 export interface AiRuntimeAdapterDescriptor {
   id: 'codex' | 'claude' | 'gemini' | 'generic';
@@ -39,9 +39,9 @@ export interface AiRuntimeAdapterStatus extends AiRuntimeAdapterDescriptor {
   installationIssue?: 'not_found' | 'invalid_path' | 'cannot_run' | 'unrecognized_program' | 'app_server_unavailable' | null;
   /** 服务端按实际登录程序生成的安装引导。 */
   installation?: {
-    /** 两种连接模式使用同一份 Zeus 受管程序。 */
+    /** 两种连接模式使用同一份 Astra 受管程序。 */
     mode: 'local' | 'remote';
-    /** 固定安装到当前 Zeus 专属目录，只展示或复制执行。 */
+    /** 固定安装到当前 Astra 专属目录，只展示或复制执行。 */
     command: string;
   };
   authStatus: 'unknown' | 'authenticated' | 'unauthenticated';
@@ -51,7 +51,7 @@ export interface AiRuntimeAdapterStatus extends AiRuntimeAdapterDescriptor {
 /** Codex 程序更新检测；账号可用模型由运行时目录单独返回。 */
 export interface CodexRuntimeUpdateStatus {
   adapter: AiRuntimeAdapterStatus;
-  /** 只有 Zeus 管理的安装才参与更新检查、提醒和安装。 */
+  /** 只有 Astra 管理的安装才参与更新检查、提醒和安装。 */
   managedInstallation: boolean;
   status: 'available' | 'up_to_date' | 'unavailable';
   currentVersion: string | null;

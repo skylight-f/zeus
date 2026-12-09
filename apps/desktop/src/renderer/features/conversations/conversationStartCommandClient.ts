@@ -1,4 +1,4 @@
-import { type CommandEnvelope, type CommandScopeKind } from '@zeus/shared';
+import { type CommandEnvelope, type CommandScopeKind } from '@astra/shared';
 import { commandInputSha256, createRendererCommandEnvelope, randomIdentity, type RendererCommandPayload, sha256 } from '../../commandRequest.js';
 import { durableConversationCommandEnvelope, forgetDurableConversationCommandEnvelope } from './durableCommandEnvelopeCache.js';
 
@@ -85,7 +85,7 @@ async function createConversationStartCommandEnvelope(
     operationIdentity,
     inputSha256,
     commandIdPrefix: 'command_graph_conversation_',
-    actorId: 'zeus-desktop-graph-conversation',
+    actorId: 'astra-desktop-graph-conversation',
     expectedRevision: null,
   });
 }

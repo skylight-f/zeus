@@ -5,7 +5,7 @@ import { defaultKeymap } from '@codemirror/commands';
 import { syntaxHighlighting } from '@codemirror/language';
 import { Decoration, EditorView, GutterMarker, WidgetType, drawSelection, gutter, keymap, lineNumbers } from '@codemirror/view';
 import { classHighlighter } from '@lezer/highlight';
-import type { ConversationFileLocation, FilePreviewBlameLine } from '@zeus/shared';
+import type { ConversationFileLocation, FilePreviewBlameLine } from '@astra/shared';
 import { blameDecorations } from './blameDecorations.js';
 import { loadSourceLanguage } from './sourceLanguageRegistry.js';
 import { useGitBlame } from './useGitBlame.js';

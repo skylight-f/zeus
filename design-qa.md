@@ -38,15 +38,15 @@ final result: blocked
 - 参考：用户提供的固定“方案规划 / 实施 / 代码审查”任务详情截图。
 - 实现：任务详情第二版“概览 / 协作 / 交付物 / 证据”驾驶舱，以及左侧真实工作项、右侧“待我处理”。
 - 正式现场：任务专属 `Zeus Test.app`，bundle ID `dev.hypha.zeus.test`，独立资料根
-  `/tmp/zeus-0380-gui.0emgkv`，窗口位于非主外接屏 `displayId=3`。
-- 同屏对比输入：`/tmp/zeus-0380-comparison-final.png`；当前实现整窗截图：
-  `/tmp/zeus-0380-prototype-active.png`。
+  `/tmp/astra-0380-gui.0emgkv`，窗口位于非主外接屏 `displayId=3`。
+- 同屏对比输入：`/tmp/astra-0380-comparison-final.png`；当前实现整窗截图：
+  `/tmp/astra-0380-prototype-active.png`。
 
 ## Findings
 
 - 无可见 P0 / P1 / P2 遗留问题。
 - 固定三阶段时间线已从新工作管理视图移除；独立指派明确显示“当前没有依赖关系”，没有用视觉连线暗示不存在的流程。
-- 协作页保持现有 Zeus 深色主题、系统字体、控件圆角和状态色；任务身份、页签、主动作、工作项与待办形成清楚的阅读顺序。
+- 协作页保持现有 Astra 深色主题、系统字体、控件圆角和状态色；任务身份、页签、主动作、工作项与待办形成清楚的阅读顺序。
 - 左侧工作项与右侧待办在 `1240 × 820` 窗口内保持固定双栏；信息密度高于旧时间线，但没有遮挡页签或主动作。
 - [P3] 一个窗口高度只能完整展示首个工作项，其余工作项需要在左栏继续滚动。这是选择管理密度的代价；优点是待办始终可见，缺点是不能在该高度同屏展开三项正文。
 - Agent 未登录错误使用现有失败色并直接给出恢复原因；Command 成功态保持中性，不把证据日志挤进协作主视图。
@@ -62,8 +62,8 @@ final result: blocked
 
 ## 证据边界
 
-- 当前独立资料根中的 Zeus 专属 Codex 未登录，因此 Agent 在会话创建前以
-  `ZEUS_CODEX_LOGIN_REQUIRED` 明确失败；没有复制正式 Zeus 的 Provider 凭据。
+- 当前独立资料根中的 Astra 专属 Codex 未登录，因此 Agent 在会话创建前以
+  `ASTRA_CODEX_LOGIN_REQUIRED` 明确失败；没有复制正式 Astra 的 Provider 凭据。
 - 因此真实 Agent 会话、会话请求转管理者待办、交付物验收/返工和受管会话只读恢复仍缺登录后的 GUI 闭环证据；静态实现和 Command 成功不能替代这些证据。
 
 final result: passed for observable packaged Command and cockpit state; authenticated Agent lifecycle blocked by isolated Codex login
@@ -74,10 +74,10 @@ final result: passed for observable packaged Command and cockpit state; authenti
 
 ## 对比目标
 
-- 参考：`docs/show-me-session-preview.html`，浏览器截图为 `/Users/david/.zeus/artifacts/browser-comments/browser-exports/1790211727110-8f5a1f48-a6f0-4490-9e44-0139ebfde933/screenshot.png`。
-- 当前问题证据：`docs/ZEUS-0686_evidence/01-current.png`。
+- 参考：`docs/show-me-session-preview.html`，浏览器截图为 `/Users/david/.astra/artifacts/browser-comments/browser-exports/1790211727110-8f5a1f48-a6f0-4490-9e44-0139ebfde933/screenshot.png`。
+- 当前问题证据：`docs/ASTRA-0686_evidence/01-current.png`。
 - 实现：`ConversationTranscript.tsx`、`SessionActivity.tsx` 与 `session.css` 中的共用会话投影和样式。
-- 真实运行：当前工作树的开发 Electron，独立资料根 `.tmp/zeus-0686-runtime`，外接屏 `displayId=5`，窗口 `1240 × 820`。
+- 真实运行：当前工作树的开发 Electron，独立资料根 `.tmp/astra-0686-runtime`，外接屏 `displayId=5`，窗口 `1240 × 820`。
 
 ## 已确认
 
@@ -94,15 +94,15 @@ final result: passed for observable packaged Command and cockpit state; authenti
 
 ## 证据
 
-- `docs/ZEUS-0686_evidence/02-native-completed.png`
-- `docs/ZEUS-0686_evidence/03-native-expanded.png`
-- `docs/ZEUS-0686_evidence/04-native-active.png`
-- `docs/ZEUS-0686_evidence/05-native-failed-operation.png`
-- `docs/ZEUS-0686_evidence/06-native-narrow.png`
-- `docs/ZEUS-0686_evidence/08-pi-native-completed.png`
-- `docs/ZEUS-0686_evidence/09-pi-native-expanded.png`
-- `docs/ZEUS-0686_evidence/10-pi-native-process-projected.png`
-- `docs/ZEUS-0686_evidence/11-pi-native-sync-command.png`
+- `docs/ASTRA-0686_evidence/02-native-completed.png`
+- `docs/ASTRA-0686_evidence/03-native-expanded.png`
+- `docs/ASTRA-0686_evidence/04-native-active.png`
+- `docs/ASTRA-0686_evidence/05-native-failed-operation.png`
+- `docs/ASTRA-0686_evidence/06-native-narrow.png`
+- `docs/ASTRA-0686_evidence/08-pi-native-completed.png`
+- `docs/ASTRA-0686_evidence/09-pi-native-expanded.png`
+- `docs/ASTRA-0686_evidence/10-pi-native-process-projected.png`
+- `docs/ASTRA-0686_evidence/11-pi-native-sync-command.png`
 
 ## 未覆盖
 
@@ -122,4 +122,4 @@ final result: blocked
 - 已完成：全部设置分类的样式与布局代码调整、类型检查、ESLint、渲染端构建、CSS 格式检查。
 - 未执行：运行界面截图、同尺寸对照、深浅主题和窄窗口的实际显示检查、原生交互验收。
 - 原因：本任务用户规则明确禁止未授权的测试工作。静态检查不能代替视觉验收，因此不记录通过，也不推测实际显示效果。
-- 详细范围与结果见 `docs/ZEUS-0835_设置页显示效果和布局重构.md`。
+- 详细范围与结果见 `docs/ASTRA-0835_设置页显示效果和布局重构.md`。

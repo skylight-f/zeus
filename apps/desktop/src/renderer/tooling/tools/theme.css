@@ -1,25 +1,25 @@
-.macos-ai-app.zeus-shell :is(.project-git-tabs > button.is-active, .extension-tabs button.is-active) {
+.macos-ai-app.astra-shell :is(.project-git-tabs > button.is-active, .extension-tabs button.is-active) {
   color: var(--agentdesk-accent-strong);
 }
 
-.macos-ai-app.zeus-shell
+.macos-ai-app.astra-shell
   :where(.task-management-navigation, .project-repository-workbench, .project-code-workbench, .project-settings-shell, .settings-product-pane, .native-settings-pane, .command-center, .skills-workspace, .automations-workspace) {
   color: var(--agentdesk-text);
 }
 
-.macos-ai-app.zeus-shell :where(.project-git-tabs, .settings-section-nav, .project-settings-section-tabs, .digital-employee-section-tabs) {
-  border-color: light-dark(rgb(255 255 255 / 56%), var(--zeus-dark-line));
+.macos-ai-app.astra-shell :where(.project-git-tabs, .settings-section-nav, .project-settings-section-tabs, .digital-employee-section-tabs) {
+  border-color: light-dark(rgb(255 255 255 / 56%), var(--astra-dark-line));
   border-radius: 12px;
   /* 各工作区导航复用主题表面，不再独立铺蓝色底。 */
-  background: light-dark(rgb(218 233 247 / 44%), var(--zeus-dark-surface));
+  background: light-dark(rgb(218 233 247 / 44%), var(--astra-dark-surface));
 }
 
-.macos-ai-app.zeus-shell :is(.settings-section-nav, .project-settings-section-tabs, .project-git-tabs, .digital-employee-section-tabs) {
+.macos-ai-app.astra-shell :is(.settings-section-nav, .project-settings-section-tabs, .project-git-tabs, .digital-employee-section-tabs) {
   gap: var(--agentdesk-space-1);
   padding: var(--agentdesk-space-1);
 }
 
-.macos-ai-app.zeus-shell
+.macos-ai-app.astra-shell
   :where(
     .ai-workspace,
     .workspace,
@@ -31,7 +31,7 @@
     .workspace-view-project-settings,
     .workspace-view-settings,
     .ai-sidebar,
-    .zeus-sidebar,
+    .astra-sidebar,
     .project-git-workbench,
     .project-code-mode-host,
     .project-code-mode-pane,
@@ -46,7 +46,7 @@
   background-image: none !important;
 }
 
-.macos-ai-app.zeus-shell
+.macos-ai-app.astra-shell
   :where(
     .ai-workspace,
     .workspace,
@@ -64,11 +64,11 @@
     .skills-workspace,
     .automations-workspace
   ) {
-  background: var(--zeus-page-background) !important;
+  background: var(--astra-page-background) !important;
   background-image: none !important;
 }
 
-.macos-ai-app.zeus-shell :is(.extension-tabs) {
+.macos-ai-app.astra-shell :is(.extension-tabs) {
   inline-size: 100%;
   min-inline-size: 0;
   display: flex;
@@ -76,13 +76,13 @@
   gap: 20px;
   padding: 0;
   border: 0;
-  border-block-end: 1px solid var(--zeus-product-line);
+  border-block-end: 1px solid var(--astra-product-line);
   border-radius: 0;
   background: transparent;
   box-shadow: none;
 }
 
-.macos-ai-app.zeus-shell :is(.extension-tabs) > button {
+.macos-ai-app.astra-shell :is(.extension-tabs) > button {
   min-block-size: 38px;
   padding: 8px 2px;
   border: 0;
@@ -90,27 +90,27 @@
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 13px;
   line-height: 20px;
   font-weight: 500;
 }
 
-.macos-ai-app.zeus-shell :is(.extension-tabs) > button[aria-current='page'] {
+.macos-ai-app.astra-shell :is(.extension-tabs) > button[aria-current='page'] {
   background: transparent;
-  border-block-end-color: var(--zeus-brand-primary);
-  color: var(--zeus-product-text);
+  border-block-end-color: var(--astra-brand-primary);
+  color: var(--astra-product-text);
   font-weight: 600;
 }
 
-.macos-ai-app.zeus-shell :is(.extension-tabs) > button:hover:not(:disabled):not([aria-disabled='true']) {
+.macos-ai-app.astra-shell :is(.extension-tabs) > button:hover:not(:disabled):not([aria-disabled='true']) {
   background: transparent;
-  color: var(--zeus-product-text);
+  color: var(--astra-product-text);
 }
 
-.macos-ai-app.zeus-shell.project-navigation-rail-shell > .ai-workspace > .project-tools-layout > .project-main-content > .automations-workspace {
-  background: var(--zeus-card-background) !important;
-  border: 1px solid var(--zeus-card-border);
+.macos-ai-app.astra-shell.project-navigation-rail-shell > .ai-workspace > .project-tools-layout > .project-main-content > .automations-workspace {
+  background: var(--astra-card-background) !important;
+  border: 1px solid var(--astra-card-border);
   border-radius: 12px;
   box-shadow: none;
   flex: 1 1 0;
@@ -119,7 +119,7 @@
   overflow-y: auto;
 }
 
-.macos-ai-app.zeus-shell.project-navigation-rail-shell > .ai-workspace > .project-tools-layout > .project-main-content > .workspace-view.extensions-workspace {
+.macos-ai-app.astra-shell.project-navigation-rail-shell > .ai-workspace > .project-tools-layout > .project-main-content > .workspace-view.extensions-workspace {
   overflow-x: hidden;
   overflow-y: auto;
 }

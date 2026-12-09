@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type PointerEvent } from 'react';
 
 /** 同文档分隔条同步偏好；跨窗口由原生 storage 事件同步。 */
-const paneSizeChangeEvent = 'zeus:git-pane-size-change';
+const paneSizeChangeEvent = 'astra:git-pane-size-change';
 
 /** 面板按名称共用尺寸偏好，支持比例和固定像素宽度。 */
 export function GitPaneSeparator(props: {

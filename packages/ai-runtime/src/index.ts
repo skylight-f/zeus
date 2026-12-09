@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { basename, isAbsolute, relative, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { normalizeTerminalChunk } from './terminalOutput.js';
-import { buildTaskPushPrompt, interactiveTerminalInitialSize, isInteractiveShellSession, type TaskPushPromptInput } from '@zeus/shared';
+import { buildTaskPushPrompt, interactiveTerminalInitialSize, isInteractiveShellSession, type TaskPushPromptInput } from '@astra/shared';
 import { expandCliSearchPath, resolveCliSearchPath } from './cliSearchPath.js';
 import { businessProcessEnvironment, findExecutable, powerShellCommandArguments, resolveExecutableInvocation, resolveInteractiveShell } from './commandExecution.js';
 import { createWindowsNativeRuntimeSpawn, resolveWindowsRuntimeHelper, type WindowsRuntimeSandboxPolicy } from './windowsNativeRuntime.js';
@@ -68,11 +68,11 @@ export interface AiCliAdapterStatus extends AiCliStatus {
   installationGuideUrl: string | null;
   /** 程序准备失败的结构化原因，界面不解析诊断文案。 */
   installationIssue?: 'not_found' | 'invalid_path' | 'cannot_run' | 'unrecognized_program' | 'app_server_unavailable' | null;
-  /** 实际使用方补充当前 Zeus 受管程序的安装目标。 */
+  /** 实际使用方补充当前 Astra 受管程序的安装目标。 */
   installation?: {
-    /** 两种连接模式使用同一份 Zeus 受管程序。 */
+    /** 两种连接模式使用同一份 Astra 受管程序。 */
     mode: 'local' | 'remote';
-    /** 固定安装到当前 Zeus 专属目录的官方命令。 */
+    /** 固定安装到当前 Astra 专属目录的官方命令。 */
     command: string;
   };
   authStatus: 'unknown' | 'authenticated' | 'unauthenticated';
@@ -218,7 +218,7 @@ export async function checkAiCliAdapter(adapterId: string, options: CheckAiCliAd
     : {
         ...adapter,
         available: false,
-        reason: adapter.id === 'codex' ? codexInstallationGuidance(`未检测到 ${adapter.name}`) : `未检测到 ${adapter.name}，请在 Zeus 设置中配置。`,
+        reason: adapter.id === 'codex' ? codexInstallationGuidance(`未检测到 ${adapter.name}`) : `未检测到 ${adapter.name}，请在 Astra 设置中配置。`,
       };
   if (!commandPath) {
     return {
@@ -510,7 +510,7 @@ const MAX_IN_MEMORY_RUNTIME_LOG_ENTRIES = 2_000;
 const MAX_IN_MEMORY_RUNTIME_LOG_BYTES = 4 * 1024 * 1024;
 const MAX_IN_MEMORY_RUNTIME_LOG_SESSIONS = 8;
 const MAX_IN_MEMORY_RUNTIME_SESSIONS = 64;
-const RUNTIME_PROCESS_IDENTITY_ENV = 'ZEUS_RUNTIME_PROCESS_IDENTITY_TOKEN';
+const RUNTIME_PROCESS_IDENTITY_ENV = 'ASTRA_RUNTIME_PROCESS_IDENTITY_TOKEN';
 const RUNTIME_STOP_TERM_GRACE_MS = 500;
 const RUNTIME_STOP_KILL_WAIT_MS = 5_000;
 const RUNTIME_OUTPUT_FLUSH_INTERVAL_MS = 16;
@@ -609,7 +609,7 @@ function buildAdapterProbeReason(adapter: AiCliAdapterDescriptor, baseReason: st
 }
 
 function codexInstallationGuidance(reason: string): string {
-  return `${reason}。请在${process.platform === 'win32' ? ' PowerShell ' : '终端'}运行官方安装命令 ${codexInstallationCommand()}，安装完成后回到 Zeus 重新检测并登录订阅。`;
+  return `${reason}。请在${process.platform === 'win32' ? ' PowerShell ' : '终端'}运行官方安装命令 ${codexInstallationCommand()}，安装完成后回到 Astra 重新检测并登录订阅。`;
 }
 
 /** 创建 AI Runtime 会话管理器；默认使用真实子进程，不伪造 AI 输出。 */

@@ -18,7 +18,7 @@
 
 /* 主题浮层规则不能给胶囊外侧再增加一层底板。 */
 .session-selection-toolbar,
-.macos-ai-app.zeus-shell .session-selection-toolbar {
+.macos-ai-app.astra-shell .session-selection-toolbar {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   background: transparent;
@@ -31,7 +31,7 @@
 }
 
 .session-selection-toolbar > button,
-.macos-ai-app.zeus-shell .session-selection-toolbar > button {
+.macos-ai-app.astra-shell .session-selection-toolbar > button {
   -webkit-backdrop-filter: saturate(140%) blur(16px);
   align-items: center;
   appearance: none;
@@ -60,28 +60,28 @@
 .session-selection-toolbar > button svg {
   background: transparent;
   block-size: 17px;
-  color: var(--zeus-brand-primary, #6155d8);
+  color: var(--astra-brand-primary, #6155d8);
   flex: 0 0 auto;
   inline-size: 17px;
 }
 
 .session-selection-toolbar > button:hover:not(:disabled):not([aria-disabled='true']),
-.macos-ai-app.zeus-shell .session-selection-toolbar > button:hover:not(:disabled):not([aria-disabled='true']) {
+.macos-ai-app.astra-shell .session-selection-toolbar > button:hover:not(:disabled):not([aria-disabled='true']) {
   background: var(--session-canvas, light-dark(#fff, #181818));
-  border-color: color-mix(in srgb, var(--zeus-brand-primary, #6155d8) 24%, var(--session-line, light-dark(#e3e4e5, #383838)));
+  border-color: color-mix(in srgb, var(--astra-brand-primary, #6155d8) 24%, var(--session-line, light-dark(#e3e4e5, #383838)));
   box-shadow:
     0 10px 28px rgb(15 23 42 / 14%),
     0 1px 2px rgb(15 23 42 / 9%);
 }
 
 .session-selection-toolbar > button:active:not(:disabled):not([aria-disabled='true']),
-.macos-ai-app.zeus-shell .session-selection-toolbar > button:active:not(:disabled):not([aria-disabled='true']) {
+.macos-ai-app.astra-shell .session-selection-toolbar > button:active:not(:disabled):not([aria-disabled='true']) {
   background: var(--session-control-hover, rgb(97 85 216 / 5%));
   box-shadow: 0 4px 12px rgb(15 23 42 / 10%);
 }
 
 .session-selection-toolbar > button:focus-visible {
-  outline: 2px solid var(--zeus-brand-primary, #6155d8);
+  outline: 2px solid var(--astra-brand-primary, #6155d8);
   outline-offset: 2px;
 }
 
@@ -94,7 +94,7 @@
 
 @media (forced-colors: active) {
   .session-selection-toolbar > button,
-  .macos-ai-app.zeus-shell .session-selection-toolbar > button {
+  .macos-ai-app.astra-shell .session-selection-toolbar > button {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     background: Highlight;
@@ -111,9 +111,9 @@
 
 /* 批注主操作沿用发送按钮的品牌底色和白色前景，优先于会话通用按钮继承规则。 */
 .session-response-annotation-marker,
-.macos-ai-app.zeus-shell .session-response-annotation-marker {
+.macos-ai-app.astra-shell .session-response-annotation-marker {
   align-items: center;
-  background: var(--zeus-brand-primary, #6155d8);
+  background: var(--astra-brand-primary, #6155d8);
   border: 2px solid var(--session-canvas, light-dark(#fff, #181818));
   border-radius: 999px;
   box-shadow: 0 3px 12px rgb(15 23 42 / 24%);
@@ -140,17 +140,17 @@
 }
 
 .session-response-annotation-marker[data-focus='true'],
-.macos-ai-app.zeus-shell .session-response-annotation-marker[data-focus='true'],
+.macos-ai-app.astra-shell .session-response-annotation-marker[data-focus='true'],
 .session-response-annotation-marker[aria-expanded='true'],
-.macos-ai-app.zeus-shell .session-response-annotation-marker[aria-expanded='true'] {
-  background: var(--zeus-brand-primary, #6155d8);
-  box-shadow: 0 4px 16px color-mix(in srgb, var(--zeus-brand-primary, #6155d8) 38%, transparent);
+.macos-ai-app.astra-shell .session-response-annotation-marker[aria-expanded='true'] {
+  background: var(--astra-brand-primary, #6155d8);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--astra-brand-primary, #6155d8) 38%, transparent);
   scale: 1.12;
 }
 
 .session-response-annotation-marker:focus-visible,
 .session-response-annotation-editor button:focus-visible {
-  outline: 2px solid var(--zeus-brand-primary, #6155d8);
+  outline: 2px solid var(--astra-brand-primary, #6155d8);
   outline-offset: 2px;
 }
 
@@ -161,7 +161,7 @@
   background: var(--session-canvas, light-dark(#fff, #181818));
   border: 1px solid var(--session-line, light-dark(#e3e4e5, #383838));
   border-radius: 999px;
-  box-shadow: var(--zeus-card-shadow, 0 10px 24px light-dark(rgb(15 23 42 / 8%), rgb(0 0 0 / 32%)), 0 1px 2px light-dark(rgb(15 23 42 / 4%), rgb(0 0 0 / 24%)));
+  box-shadow: var(--astra-card-shadow, 0 10px 24px light-dark(rgb(15 23 42 / 8%), rgb(0 0 0 / 32%)), 0 1px 2px light-dark(rgb(15 23 42 / 4%), rgb(0 0 0 / 24%)));
   backdrop-filter: blur(20px);
   color: var(--session-text, light-dark(#222529, #ebebeb));
   color-scheme: inherit;
@@ -197,7 +197,7 @@
 
 /* 输入区继承浮层主题；优先于深色会话的通用输入规则，避免出现异色矩形。 */
 .session-response-annotation-editor .session-response-annotation-row > textarea,
-.macos-ai-app.zeus-shell .session-response-annotation-editor .session-response-annotation-row > textarea {
+.macos-ai-app.astra-shell .session-response-annotation-editor .session-response-annotation-row > textarea {
   appearance: none;
   background: transparent;
   border: 0;
@@ -223,7 +223,7 @@
 }
 
 .session-response-annotation-editor button,
-.macos-ai-app.zeus-shell .session-response-annotation-editor button {
+.macos-ai-app.astra-shell .session-response-annotation-editor button {
   appearance: none;
   align-items: center;
   background: transparent;
@@ -246,38 +246,38 @@
 }
 
 .session-response-annotation-editor button:hover:not(:disabled),
-.macos-ai-app.zeus-shell .session-response-annotation-editor button:hover:not(:disabled) {
-  background: var(--zeus-interaction-hover, rgb(97 85 216 / 5%));
+.macos-ai-app.astra-shell .session-response-annotation-editor button:hover:not(:disabled) {
+  background: var(--astra-interaction-hover, rgb(97 85 216 / 5%));
   color: var(--session-text, light-dark(#222529, #ebebeb));
 }
 
 .session-response-annotation-editor .session-response-annotation-save,
-.macos-ai-app.zeus-shell .session-response-annotation-editor .session-response-annotation-save {
-  background: var(--zeus-brand-primary, #6155d8);
+.macos-ai-app.astra-shell .session-response-annotation-editor .session-response-annotation-save {
+  background: var(--astra-brand-primary, #6155d8);
   color: white;
 }
 
 .session-response-annotation-editor .session-response-annotation-save:hover:not(:disabled),
-.macos-ai-app.zeus-shell .session-response-annotation-editor .session-response-annotation-save:hover:not(:disabled),
+.macos-ai-app.astra-shell .session-response-annotation-editor .session-response-annotation-save:hover:not(:disabled),
 .session-response-annotation-marker:hover:not(:disabled),
-.macos-ai-app.zeus-shell .session-response-annotation-marker:hover:not(:disabled) {
-  background: var(--zeus-interaction-primary-hover, color-mix(in srgb, #6155d8 90%, black));
+.macos-ai-app.astra-shell .session-response-annotation-marker:hover:not(:disabled) {
+  background: var(--astra-interaction-primary-hover, color-mix(in srgb, #6155d8 90%, black));
   color: white;
 }
 
 /* 浏览器与会话批注标记共用悬停放大反馈。 */
 .session-response-annotation-marker:hover:not(:disabled),
-.macos-ai-app.zeus-shell .session-response-annotation-marker:hover:not(:disabled) {
-  box-shadow: 0 4px 16px color-mix(in srgb, var(--zeus-brand-primary, #6155d8) 38%, transparent);
+.macos-ai-app.astra-shell .session-response-annotation-marker:hover:not(:disabled) {
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--astra-brand-primary, #6155d8) 38%, transparent);
   scale: 1.12;
 }
 
 /* 按下反馈与会话发送按钮使用同一个主题值。 */
 .session-response-annotation-marker:active:not(:disabled),
-.macos-ai-app.zeus-shell .session-response-annotation-marker:active:not(:disabled),
+.macos-ai-app.astra-shell .session-response-annotation-marker:active:not(:disabled),
 .session-response-annotation-editor .session-response-annotation-save:active:not(:disabled),
-.macos-ai-app.zeus-shell .session-response-annotation-editor .session-response-annotation-save:active:not(:disabled) {
-  background: var(--zeus-interaction-primary-pressed, color-mix(in srgb, #6155d8 80%, black));
+.macos-ai-app.astra-shell .session-response-annotation-editor .session-response-annotation-save:active:not(:disabled) {
+  background: var(--astra-interaction-primary-pressed, color-mix(in srgb, #6155d8 80%, black));
 }
 
 /* 次要操作按需展开，保留原有删除和取消能力。 */
@@ -290,14 +290,14 @@
 }
 
 .session-response-annotation-editor .session-response-annotation-options > button,
-.macos-ai-app.zeus-shell .session-response-annotation-editor .session-response-annotation-options > button {
+.macos-ai-app.astra-shell .session-response-annotation-editor .session-response-annotation-options > button {
   inline-size: auto;
   padding-inline: 8px;
 }
 
 @media (forced-colors: active) {
   .session-response-annotation-row > textarea:focus-visible,
-  .macos-ai-app.zeus-shell .session-response-annotation-row > textarea:focus-visible {
+  .macos-ai-app.astra-shell .session-response-annotation-row > textarea:focus-visible {
     outline: 1px solid Highlight;
     outline-offset: -2px;
   }

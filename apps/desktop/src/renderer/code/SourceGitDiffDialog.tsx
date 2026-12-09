@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { FileReviewDiff } from '@zeus/shared';
+import type { FileReviewDiff } from '@astra/shared';
 import { Button } from '../ui/Button.js';
 import { ModalPortal } from '../ui/ModalPortal.js';
 import { CodeDiffView } from './CodeDiffView.js';

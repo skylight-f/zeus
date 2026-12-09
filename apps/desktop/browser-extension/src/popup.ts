@@ -8,8 +8,8 @@ const advanced = document.getElementById('advanced');
 const messages = {
   checking: ['正在检查当前站点权限…', 'Checking site access…'],
   unsupported: ['此页面不支持站点授权，请打开普通网站后再使用。', 'This page does not support site access. Open a regular website first.'],
-  siteAllowed: ['Zeus 可以访问当前站点。', 'Zeus can access this site.'],
-  siteMissing: ['尚未允许 Zeus 访问当前站点。', 'Zeus does not have access to this site yet.'],
+  siteAllowed: ['Astra 可以访问当前站点。', 'Astra can access this site.'],
+  siteMissing: ['尚未允许 Astra 访问当前站点。', 'Astra does not have access to this site yet.'],
   checkFailed: ['浏览器未能返回站点权限状态，请重新打开此面板。', 'The browser could not return the site permission state. Reopen this panel.'],
   requesting: ['请在浏览器中确认授权…', 'Confirm access in the browser…'],
   siteGranted: ['已允许访问当前站点。', 'Site access is allowed.'],
@@ -42,19 +42,19 @@ function render() {
   site.setAttribute('aria-busy', String(pendingButton === site || !siteReady));
   advanced.setAttribute('aria-busy', String(pendingButton === advanced));
   document.querySelector('.note').textContent = text(
-    '高级访问包含书签、历史记录、下载、剪贴板和网页调试。提交内容或登录等操作仍需在 Zeus 中确认。',
-    'Advanced access includes bookmarks, history, downloads, the clipboard, and browser debugging. Submitting content and signing in still require confirmation in Zeus.',
+    '高级访问包含书签、历史记录、下载、剪贴板和网页调试。提交内容或登录等操作仍需在 Astra 中确认。',
+    'Advanced access includes bookmarks, history, downloads, the clipboard, and browser debugging. Submitting content and signing in still require confirmation in Astra.',
   );
 }
 
 /** 语言属于后台展示数据，不串行阻塞站点权限读取。 */
 async function loadLanguage() {
   try {
-    const result = await chrome.runtime.sendMessage({ type: 'zeus-ui-language' });
+    const result = await chrome.runtime.sendMessage({ type: 'astra-ui-language' });
     language = result?.language === 'en-US' ? 'en-US' : 'zh-CN';
     render();
   } catch {
-    /* 断开 Zeus 时继续使用当前语言，浏览器权限仍由浏览器确认。 */
+    /* 断开 Astra 时继续使用当前语言，浏览器权限仍由浏览器确认。 */
   }
 }
 

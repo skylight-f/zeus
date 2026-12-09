@@ -1,11 +1,11 @@
 /** 原生子视图无法由网页层叠顺序遮挡，需要跟随这些应用浮层。 */
-export const nativeViewportOverlaySelector = '[data-motion-surface="popover"], [data-zeus-primitive="modal"], [data-zeus-primitive="drawer"], [data-zeus-primitive="overlay"]';
+export const nativeViewportOverlaySelector = '[data-motion-surface="popover"], [data-astra-primitive="modal"], [data-astra-primitive="drawer"], [data-astra-primitive="overlay"]';
 
 /** 前台对话框与实际覆盖正文的菜单会临时接管原生视图区域。 */
 export function nativeViewportOccluded(viewport: HTMLElement, popovers: Iterable<HTMLElement>): boolean {
   /** 退出分栏的 DOM 已停止交互，原生画面仍随剩余宽度收拢。 */
   if (viewport.closest('[hidden], [inert]:not([data-native-viewport-transition="true"])')) return true;
-  if ([...viewport.ownerDocument.body.querySelectorAll(':scope > :is([data-zeus-primitive="modal"], [data-zeus-primitive="drawer"]):is(:not([inert]), [data-motion-state="closing"])')].some((surface) => !surface.contains(viewport)))
+  if ([...viewport.ownerDocument.body.querySelectorAll(':scope > :is([data-astra-primitive="modal"], [data-astra-primitive="drawer"]):is(:not([inert]), [data-motion-state="closing"])')].some((surface) => !surface.contains(viewport)))
     return true;
   const bounds = viewport.getBoundingClientRect();
   return Array.from(popovers).some((surface) => {
@@ -32,4 +32,4 @@ export function nativeViewportOverlaysChanged(records: MutationRecord[], viewpor
 }
 
 /** 浮层的绘制表面用于判断覆盖，不使用无尺寸的门户容器。 */
-export const nativeViewportPopoverSelector = '[data-motion-surface="popover"], [data-zeus-primitive="overlay"]';
+export const nativeViewportPopoverSelector = '[data-motion-surface="popover"], [data-astra-primitive="overlay"]';

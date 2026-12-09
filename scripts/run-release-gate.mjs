@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { distributionAppName, distributionArtifactPrefix } from './desktop-distribution.mjs';
-import { zeusDistribution, releaseTag, versionFromReleaseTag, releaseVersionPaths } from './desktop-distribution.mjs';
+import { astraDistribution, releaseTag, versionFromReleaseTag, releaseVersionPaths } from './desktop-distribution.mjs';
 /* global console, process */
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -23,7 +23,7 @@ async function main() {
   const latestTag = resolveLatestStableTag();
   const headSha = git(['rev-parse', 'HEAD']);
   const branch = git(['branch', '--show-current']) || '(detached HEAD)';
-  const releaseOutputDirectory = resolve(repositoryRoot, process.env.ZEUS_RELEASE_OUTPUT_DIR?.trim() || 'dist');
+  const releaseOutputDirectory = resolve(repositoryRoot, process.env.ASTRA_RELEASE_OUTPUT_DIR?.trim() || 'dist');
 
   assertVersionAfterTag(expectedVersion, latestTag, '，拒绝重新打包已发布版本。');
   assertTagDoesNotExist(expectedVersion);
@@ -40,30 +40,30 @@ async function main() {
   if (process.platform === 'win32') {
     // Windows 本地门禁只确认当前原生架构；完整发布仍要求 CI 的两个架构全部通过。
     run('pnpm', ['typecheck']);
-    run('pnpm', ['package:windows:release'], { env: { ...process.env, ZEUS_PACKAGE_OUTPUT_DIR: releaseOutputDirectory } });
+    run('pnpm', ['package:windows:release'], { env: { ...process.env, ASTRA_PACKAGE_OUTPUT_DIR: releaseOutputDirectory } });
     const outputDirectory = resolveOutputDirectory(expectedVersion, headSha.slice(0, 12));
     mkdirSync(outputDirectory, { recursive: true, mode: 0o700 });
-    const summaryPath = join(outputDirectory, `Zeus-${expectedVersion}-release-gate-summary.md`);
+    const summaryPath = join(outputDirectory, `Astra-${expectedVersion}-release-gate-summary.md`);
     writeFileSync(summaryPath, `# Windows 发布门禁\n\n候选：${headSha}\n\n已完成当前 ${process.arch} 架构构建、安装器与原生资源校验和 Authenticode 验签。两个架构的安装与运行结果仍以 Windows CI 和实机验收为准。\n`);
     console.log(`Windows 本地发布门禁通过：${summaryPath}`);
     return;
   }
   if (process.platform !== 'darwin') throw new Error('发布门禁仅支持 macOS 和 Windows。');
 
-  console.log(`Zeus 发布门禁：版本 ${expectedVersion}，范围 ${latestTag}..${headSha.slice(0, 12)}`);
+  console.log(`Astra 发布门禁：版本 ${expectedVersion}，范围 ${latestTag}..${headSha.slice(0, 12)}`);
   console.log('正在执行静态检查、正式打包和产物校验；不执行 Git 写入或公开发布。');
   run('pnpm', ['verify:release'], {
     env: {
       ...process.env,
-      ZEUS_REQUIRE_DISTRIBUTABLE_RELEASE: requireAppleDistribution ? '1' : '0',
-      ZEUS_RELEASE_OUTPUT_DIR: releaseOutputDirectory,
+      ASTRA_REQUIRE_DISTRIBUTABLE_RELEASE: requireAppleDistribution ? '1' : '0',
+      ASTRA_RELEASE_OUTPUT_DIR: releaseOutputDirectory,
     },
   });
 
   const architecture = process.arch === 'x64' ? 'x64' : 'arm64';
   const dmgPath = join(releaseOutputDirectory, `${distributionArtifactPrefix}-${expectedVersion}-${architecture}.dmg`);
-  const manifestPath = join(releaseOutputDirectory, 'zeus-release-manifest.json');
-  const generatedCaskPath = join(releaseOutputDirectory, 'homebrew', 'zeus.rb');
+  const manifestPath = join(releaseOutputDirectory, 'astra-release-manifest.json');
+  const generatedCaskPath = join(releaseOutputDirectory, 'homebrew', 'astra.rb');
   const appPath = join(releaseOutputDirectory, architecture === 'arm64' ? 'mac-arm64' : 'mac', `${distributionAppName}.app`);
 
   for (const path of [dmgPath, manifestPath, generatedCaskPath, appPath]) {
@@ -121,11 +121,11 @@ async function main() {
 
   console.log(`发布门禁通过：${summaryPath}`);
   console.log(`DMG：${dmgPath}`);
-  for (const path of artifactPaths) console.log(`ZEUS_ARTIFACT_FILE=${path}`);
+  for (const path of artifactPaths) console.log(`ASTRA_ARTIFACT_FILE=${path}`);
 }
 
 function resolveLatestStableTag() {
-  const tag = git(['describe', '--tags', '--abbrev=0', '--match', `${zeusDistribution.releaseTagPrefix}[0-9]*`]);
+  const tag = git(['describe', '--tags', '--abbrev=0', '--match', `${astraDistribution.releaseTagPrefix}[0-9]*`]);
   if (!versionFromReleaseTag(tag)) throw new Error(`最新稳定标签格式无效：${tag}`);
   return tag;
 }
@@ -207,9 +207,9 @@ function buildSummary(input) {
 }
 
 function resolveOutputDirectory(version, shortSha) {
-  const commandRunDirectory = process.env.ZEUS_COMMAND_RUN_DIR?.trim();
+  const commandRunDirectory = process.env.ASTRA_COMMAND_RUN_DIR?.trim();
   if (commandRunDirectory) return resolve(commandRunDirectory);
-  return mkdtempSync(join(tmpdir(), `zeus-release-gate-${version}-${shortSha}-`));
+  return mkdtempSync(join(tmpdir(), `astra-release-gate-${version}-${shortSha}-`));
 }
 
 function registerLargeArtifact(sourcePath, destinationPath) {

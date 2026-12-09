@@ -1,7 +1,7 @@
-import { userFacingErrorCause, type TaskDeadline } from '@zeus/shared';
+import { userFacingErrorCause, type TaskDeadline } from '@astra/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import type { CommandActor, TaskAttachmentReference, TaskBoardMoveRequest } from '@zeus/shared';
-import type { CommandDeliveryOutcome, TaskPriority, TaskType, ZeusTaskRecord } from '@zeus/storage';
+import type { CommandActor, TaskAttachmentReference, TaskBoardMoveRequest } from '@astra/shared';
+import type { CommandDeliveryOutcome, TaskPriority, TaskType, AstraTaskRecord } from '@astra/storage';
 import type { TaskStatus } from './taskCore.js';
 import {
   type PreparedTaskStatusTelegramEffect,
@@ -117,11 +117,11 @@ export function registerWorkManagementTaskCommandRoutes<TStatusPlan, TStatusResu
   mutateRuntimeAction(action: TaskRuntimeCommandAction, plan: TRuntimePlan, effect: TRuntimeEffect, context: WorkManagementTaskCommandContext): TRuntimeResult;
   mutateRuntimeActionFailure?(action: TaskRuntimeCommandAction, plan: TRuntimePlan, outcome: FailureOutcome, error: unknown, context: WorkManagementTaskCommandContext): void;
   runtimeSuccessStatusCode?(action: TaskRuntimeCommandAction, result: TRuntimeResult): number;
-  archiveTask(taskId: string, context: WorkManagementTaskCommandContext): ZeusTaskRecord;
-  restoreTask(taskId: string, context: WorkManagementTaskCommandContext): ZeusTaskRecord;
-  updateTask(taskId: string, input: UpdateTaskContentCommandInput, context: WorkManagementTaskCommandContext): ZeusTaskRecord;
-  updateTaskTags(taskId: string, input: UpdateTaskTagsCommandInput, context: WorkManagementTaskCommandContext): ZeusTaskRecord;
-  updateTaskRelationships(taskId: string, input: UpdateTaskRelationshipsCommandInput, context: WorkManagementTaskCommandContext): ZeusTaskRecord;
+  archiveTask(taskId: string, context: WorkManagementTaskCommandContext): AstraTaskRecord;
+  restoreTask(taskId: string, context: WorkManagementTaskCommandContext): AstraTaskRecord;
+  updateTask(taskId: string, input: UpdateTaskContentCommandInput, context: WorkManagementTaskCommandContext): AstraTaskRecord;
+  updateTaskTags(taskId: string, input: UpdateTaskTagsCommandInput, context: WorkManagementTaskCommandContext): AstraTaskRecord;
+  updateTaskRelationships(taskId: string, input: UpdateTaskRelationshipsCommandInput, context: WorkManagementTaskCommandContext): AstraTaskRecord;
   deleteTask(taskId: string, input: DeleteTaskCommandInput, context: WorkManagementTaskCommandContext): unknown;
   isExplicitRejection?(error: unknown): boolean;
   mapDomainError?(error: unknown): ErrorMapping | null;
@@ -211,7 +211,7 @@ export function registerWorkManagementTaskCommandRoutes<TStatusPlan, TStatusResu
         expectedScopeId: () => request.params.projectId,
       });
       if (parsed.command.expectedRevision !== parsed.input.expectedViewRevision) {
-        throw new WorkManagementCommandApplicationError('ZEUS_WORK_MANAGEMENT_COMMAND_INVALID', 'Task board move command revision must equal input.expectedViewRevision.', 409);
+        throw new WorkManagementCommandApplicationError('ASTRA_WORK_MANAGEMENT_COMMAND_INVALID', 'Task board move command revision must equal input.expectedViewRevision.', 409);
       }
       const replay = options.application.replayAccepted<TaskBoardMoveRequest, TBoardResult>({
         parsed,
@@ -324,7 +324,7 @@ function runtimeHandler<TRuntimePlan, TRuntimeEffect, TRuntimeResult>(
         expectedScopeId: () => request.params.taskId,
       });
       if (Object.keys(parsed.input).length !== 0) {
-        throw new WorkManagementCommandApplicationError('ZEUS_WORK_MANAGEMENT_COMMAND_INVALID', `Task ${action} input must be an empty object.`, 400);
+        throw new WorkManagementCommandApplicationError('ASTRA_WORK_MANAGEMENT_COMMAND_INVALID', `Task ${action} input must be an empty object.`, 400);
       }
       requireNullExpectedRevision(parsed.command.expectedRevision, `Task ${action}`);
       const replay = options.application.replayAccepted<EmptyTaskRuntimeCommandInput, TRuntimeResult>({
@@ -358,7 +358,7 @@ function sendRuntimeResult<TResult>(reply: FastifyReply, action: TaskRuntimeComm
 }
 
 function requireNullExpectedRevision(value: number | null, label: string): void {
-  if (value !== null) throw new WorkManagementCommandApplicationError('ZEUS_WORK_MANAGEMENT_COMMAND_INVALID', `${label} currently requires command expectedRevision=null.`, 409);
+  if (value !== null) throw new WorkManagementCommandApplicationError('ASTRA_WORK_MANAGEMENT_COMMAND_INVALID', `${label} currently requires command expectedRevision=null.`, 409);
 }
 
 function contextOf(parsed: ReturnType<WorkManagementCommandApplication['parse']>): WorkManagementTaskCommandContext {
@@ -369,7 +369,7 @@ function sendError(reply: FastifyReply, error: unknown, mapDomainError?: (error:
   const externalOutcome = workManagementExternalOutcome(error);
   if (externalOutcome === 'outcome_unknown_after_write') {
     return reply.code(503).send({
-      error: 'ZEUS_WORK_MANAGEMENT_EXTERNAL_OUTCOME_UNKNOWN',
+      error: 'ASTRA_WORK_MANAGEMENT_EXTERNAL_OUTCOME_UNKNOWN',
       message: 'External write started but its result is unknown. Automatic replay is blocked; reconcile the Runtime or external system before retrying.',
       // 保留经过脱敏的原始失败原因，避免未知结果提示掩盖仓库或进程错误。
       cause: userFacingErrorCause(error),

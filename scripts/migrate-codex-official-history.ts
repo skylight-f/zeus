@@ -4,24 +4,24 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { readAndVerifyZeusDataRootIdentity, zeusDataRootHostIdentity } from '../apps/desktop/src/main/dataRootIdentity.js';
+import { readAndVerifyAstraDataRootIdentity, astraDataRootHostIdentity } from '../apps/desktop/src/main/dataRootIdentity.js';
 import { acquireExecutionHostKernelLease } from '../apps/desktop/src/main/executionHostProtocol.js';
 import { createCodexAppServerManager } from '../packages/ai-runtime/src/codexAppServerManager.js';
 import { copyCodexThreadRollout } from '../packages/local-server/src/misplacedCodexThreadMigration.js';
 
 const { values } = parseArgs({ options: { apply: { type: 'boolean', default: false }, relink: { type: 'boolean', default: false } } });
 if (values.relink && !values.apply) throw new Error('--relink 仅用于已经通过官方读取验证的 --apply 迁移。');
-const zeusRoot = join(homedir(), '.zeus');
-const managed = join(zeusRoot, 'providers', 'codex');
+const astraRoot = join(homedir(), '.astra');
+const managed = join(astraRoot, 'providers', 'codex');
 const official = join(homedir(), '.codex');
 const commandPath = join(managed, 'packages', 'standalone', 'current', 'bin', 'codex');
 const tables = ['thread_turns', 'thread_items', 'thread_history_projection_state', 'thread_realtime_items'] as const;
 const rolloutBuckets = ['sessions', 'archived_sessions'] as const;
 type Rollout = { bucket: (typeof rolloutBuckets)[number]; path: string };
 
-/** 只选择 Zeus 已绑定过的原生线程，包括更换运行时后封存的分段。 */
-function readZeusThreadIds(): { ids: string[]; live: Set<string> } {
-  const db = new DatabaseSync(join(zeusRoot, 'data', 'zeus.db'), { readOnly: true });
+/** 只选择 Astra 已绑定过的原生线程，包括更换运行时后封存的分段。 */
+function readAstraThreadIds(): { ids: string[]; live: Set<string> } {
+  const db = new DatabaseSync(join(astraRoot, 'data', 'astra.db'), { readOnly: true });
   try {
     const ids = db
       .prepare(
@@ -84,13 +84,13 @@ function assertCompatibleTable(db: DatabaseSync, target: 'main' | 'official_stat
     .map((column) => String(column.name));
 }
 
-/** 只改原生路径，继续保留 Zeus 的项目关联、执行状态和原有历史。 */
-function relinkZeusPaths(paths: ReadonlyMap<string, string>): { conversations: number; segments: number } {
-  const marker = readAndVerifyZeusDataRootIdentity(zeusRoot);
-  if (marker.profile !== 'production') throw new Error('正式 Zeus 数据根校验失败');
-  const lease = acquireExecutionHostKernelLease(zeusRoot, zeusDataRootHostIdentity(marker), 'probe');
+/** 只改原生路径，继续保留 Astra 的项目关联、执行状态和原有历史。 */
+function relinkAstraPaths(paths: ReadonlyMap<string, string>): { conversations: number; segments: number } {
+  const marker = readAndVerifyAstraDataRootIdentity(astraRoot);
+  if (marker.profile !== 'production') throw new Error('正式 Astra 数据根校验失败');
+  const lease = acquireExecutionHostKernelLease(astraRoot, astraDataRootHostIdentity(marker), 'probe');
   try {
-    const db = new DatabaseSync(join(zeusRoot, 'data', 'zeus.db'), { timeout: 8_000 });
+    const db = new DatabaseSync(join(astraRoot, 'data', 'astra.db'), { timeout: 8_000 });
     try {
       db.exec('BEGIN IMMEDIATE');
       const bindConversation = db.prepare(`UPDATE conversations SET provider_thread_path=?, native_session_path=?
@@ -114,7 +114,7 @@ function relinkZeusPaths(paths: ReadonlyMap<string, string>): { conversations: n
   }
 }
 
-const { ids, live } = readZeusThreadIds();
+const { ids, live } = readAstraThreadIds();
 const sources = indexRollouts(managed);
 const targets = indexRollouts(official);
 const candidates = ids.flatMap((id) => {
@@ -213,7 +213,7 @@ if (!values.apply) {
   } finally {
     await manager.close();
   }
-  const relinked = values.relink ? relinkZeusPaths(providerConfirmedPaths) : undefined;
+  const relinked = values.relink ? relinkAstraPaths(providerConfirmedPaths) : undefined;
   console.log(JSON.stringify({ ...report, ...(relinked ? { relinked } : {}) }));
   if (report.skipped || report.verified !== verifiedPaths.size) process.exitCode = 1;
 }

@@ -1,4 +1,4 @@
-import { type CommandEnvelope } from '@zeus/shared';
+import { type CommandEnvelope } from '@astra/shared';
 import { buildRendererCommandRequest, randomIdentity, type RendererCommandPayload } from '../../commandRequest.js';
 
 export const telegramClientCommandTypes = {
@@ -31,7 +31,7 @@ export async function buildTelegramCommandRequest<TInput extends object>(input: 
   return buildRendererCommandRequest({
     commandType: input.commandType,
     commandIdPrefix: 'command_telegram_',
-    actorId: 'zeus-desktop-telegram-settings',
+    actorId: 'astra-desktop-telegram-settings',
     scopeKind: 'settings',
     scopeId: input.scopeId,
     operationIdentity,

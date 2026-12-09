@@ -2,25 +2,25 @@ import type {
   ConversationServerRequestRepository,
   ConversationSubmissionRepository,
   ConversationTurnRepository,
-  ZeusConversationServerRequestRecord,
-  ZeusConversationSubmissionRecord,
-  ZeusConversationWithMessagesRecord,
-} from '@zeus/storage';
+  AstraConversationServerRequestRecord,
+  AstraConversationSubmissionRecord,
+  AstraConversationWithMessagesRecord,
+} from '@astra/storage';
 import type { NativeConversationRunState } from './codexNativeConversationContracts.js';
 import { isProviderStopPendingTurn } from './codexProviderStopRecoveryApplication.js';
 
-export function interruptedQueueSubmissions(submissions: readonly ZeusConversationSubmissionRecord[]): ZeusConversationSubmissionRecord[] {
+export function interruptedQueueSubmissions(submissions: readonly AstraConversationSubmissionRecord[]): AstraConversationSubmissionRecord[] {
   return submissions.filter((submission) => !submission.providerTurnId && (submission.status === 'queued' || (submission.status === 'paused' && submission.pausedReason === 'interrupted')));
 }
 
 export function inferNativeConversationRunState(
-  conversation: ZeusConversationWithMessagesRecord,
+  conversation: AstraConversationWithMessagesRecord,
   repositories: {
     submissions: Pick<ConversationSubmissionRepository, 'listByConversation'>;
     turns: Pick<ConversationTurnRepository, 'listByConversation'>;
     requests: Pick<ConversationServerRequestRepository, 'listByConversation'>;
   },
-  isPendingInteractionAuthority: (request: ZeusConversationServerRequestRecord) => boolean,
+  isPendingInteractionAuthority: (request: AstraConversationServerRequestRecord) => boolean,
 ): NativeConversationRunState {
   const submissions = repositories.submissions.listByConversation(conversation.id);
   if (conversation.providerState === 'archived') return { type: 'paused', reason: 'provider_archived' };

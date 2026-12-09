@@ -1,6 +1,6 @@
 import { createServer } from 'node:net';
 import { spawn } from 'node:child_process';
-import { resolveExecutableInvocation, processEnvironmentValue } from '@zeus/ai-runtime';
+import { resolveExecutableInvocation, processEnvironmentValue } from '@astra/ai-runtime';
 import { accessSync, constants, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -69,7 +69,7 @@ async function runCli(cli: string, args: string[], projectRoot: string): Promise
 /** 只登记本次运行目录内已写出的非空普通文件，不将“已发起”当成产物成功。 */
 function registerArtifact(path: string): void {
   if (!statSync(path).isFile() || statSync(path).size === 0) throw new Error(`微信开发者工具没有生成有效产物：${path}`);
-  process.stdout.write(`ZEUS_ARTIFACT_FILE=${path}\n`);
+  process.stdout.write(`ASTRA_ARTIFACT_FILE=${path}\n`);
 }
 
 /** 真机必须完成官方连接流程并返回设备信息，单纯打开开发者工具不算成功。 */
@@ -138,9 +138,9 @@ async function main(): Promise<void> {
   /** 固定操作枚举，禁止将额外命令透传给开发者工具。 */
   const action = process.argv[2];
   if (!['upload', 'preview', 'auto-preview', 'remote-debug'].includes(action)) throw new Error('不支持的内置微信操作。');
-  if (!process.env.ZEUS_PROJECT_ROOT || !process.env.ZEUS_COMMAND_RUN_DIR) throw new Error('请从 Zeus 项目命令入口运行微信命令。');
+  if (!process.env.ASTRA_PROJECT_ROOT || !process.env.ASTRA_COMMAND_RUN_DIR) throw new Error('请从 Astra 项目命令入口运行微信命令。');
   /** 当前项目是所有相对输入路径的基准。 */
-  const projectRoot = realpathSync(process.env.ZEUS_PROJECT_ROOT);
+  const projectRoot = realpathSync(process.env.ASTRA_PROJECT_ROOT);
   /** 微信项目需要指向含 project.config.json 的目录，不猜测框架构建输出。 */
   const projectPath = realpathSync(localPath(process.env.WX_PROJECT_PATH?.trim() || '.', projectRoot));
   /** 在触发外部操作前验证微信项目，避免上传错误目录。 */
@@ -148,7 +148,7 @@ async function main(): Promise<void> {
   if (!projectConfig || typeof projectConfig !== 'object' || !('appid' in projectConfig) || typeof projectConfig.appid !== 'string' || !projectConfig.appid.trim())
     throw new Error('project.config.json 缺少有效 AppID，请选择已配置的小程序项目。');
   /** 所有输出只写入命令中心创建的专属运行目录。 */
-  const runDirectory = realpathSync(process.env.ZEUS_COMMAND_RUN_DIR);
+  const runDirectory = realpathSync(process.env.ASTRA_COMMAND_RUN_DIR);
   /** 调用微信工具前完成路径和端口校验。 */
   const cli = resolveWechatCli(projectRoot);
   /** 空端口交给微信 CLI 按自身服务端口配置连接。 */

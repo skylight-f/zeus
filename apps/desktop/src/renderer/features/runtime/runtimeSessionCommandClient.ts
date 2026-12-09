@@ -1,5 +1,5 @@
-import { type CommandEnvelope, type CommandScopeKind } from '@zeus/shared';
-import { type LocalApiTransport, ZeusApiError } from '../../transport/localApiTransport.js';
+import { type CommandEnvelope, type CommandScopeKind } from '@astra/shared';
+import { type LocalApiTransport, AstraApiError } from '../../transport/localApiTransport.js';
 import { buildRendererCommandRequest, randomIdentity, type RendererCommandPayload, sha256 } from '../../commandRequest.js';
 
 export const runtimeSessionClientCommandTypes = {
@@ -104,7 +104,7 @@ export class RuntimeEphemeralCapabilityClient {
 }
 
 function isRenewableLeaseError(error: unknown): boolean {
-  return error instanceof ZeusApiError && ['ZEUS_RUNTIME_EPHEMERAL_LEASE_REQUIRED', 'ZEUS_RUNTIME_EPHEMERAL_LEASE_EXPIRED', 'ZEUS_RUNTIME_EPHEMERAL_SEQUENCE_GAP', 'ZEUS_RUNTIME_EPHEMERAL_SEQUENCE_CONFLICT'].includes(error.error ?? '');
+  return error instanceof AstraApiError && ['ASTRA_RUNTIME_EPHEMERAL_LEASE_REQUIRED', 'ASTRA_RUNTIME_EPHEMERAL_LEASE_EXPIRED', 'ASTRA_RUNTIME_EPHEMERAL_SEQUENCE_GAP', 'ASTRA_RUNTIME_EPHEMERAL_SEQUENCE_CONFLICT'].includes(error.error ?? '');
 }
 
 let fallbackRendererClientId: string | undefined;
@@ -114,11 +114,11 @@ function stableRuntimeRendererClientId(): string {
   try {
     const existing = globalThis.sessionStorage?.getItem(storageKey)?.trim();
     if (existing) return existing;
-    const created = `zeus-desktop-runtime-${randomIdentity()}`;
+    const created = `astra-desktop-runtime-${randomIdentity()}`;
     globalThis.sessionStorage?.setItem(storageKey, created);
     return created;
   } catch {
-    fallbackRendererClientId ??= `zeus-desktop-runtime-${randomIdentity()}`;
+    fallbackRendererClientId ??= `astra-desktop-runtime-${randomIdentity()}`;
     return fallbackRendererClientId;
   }
 }

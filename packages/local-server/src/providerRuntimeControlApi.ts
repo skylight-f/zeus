@@ -1,4 +1,4 @@
-import type { AgentRuntimeHealthSnapshot } from '@zeus/ai-runtime';
+import type { AgentRuntimeHealthSnapshot } from '@astra/ai-runtime';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ProviderRuntimeRecoveryApplicationPort } from './providerRuntimeRecoveryService.js';
 
@@ -32,7 +32,7 @@ export function registerProviderRuntimeControlApi(ports: ProviderRuntimeControlP
         return await ports.recovery.execute(request.body);
       } catch (error) {
         return reply.code(readErrorStatus(error)).send({
-          error: readErrorCode(error) ?? 'ZEUS_PROVIDER_RECOVERY_FAILED',
+          error: readErrorCode(error) ?? 'ASTRA_PROVIDER_RECOVERY_FAILED',
           message: error instanceof Error ? error.message : 'Pi Worker 恢复失败。',
           replayedCommandCount: 0,
           details: readErrorDetails(error),
@@ -47,7 +47,7 @@ export function registerProviderRuntimeControlApi(ports: ProviderRuntimeControlP
       return await ports.copilotRecovery.execute(request.body);
     } catch (error) {
       return reply.code(readErrorStatus(error)).send({
-        error: readErrorCode(error) ?? 'ZEUS_PROVIDER_RECOVERY_FAILED',
+        error: readErrorCode(error) ?? 'ASTRA_PROVIDER_RECOVERY_FAILED',
         message: error instanceof Error ? error.message : 'Copilot Runtime 恢复失败。',
         replayedCommandCount: 0,
         details: readErrorDetails(error),
@@ -64,7 +64,7 @@ function readErrorCode(error: unknown): string | null {
 function readErrorStatus(error: unknown): number {
   if (error && typeof error === 'object' && 'statusCode' in error && (error.statusCode === 400 || error.statusCode === 409 || error.statusCode === 503)) return error.statusCode;
   const code = readErrorCode(error);
-  return code === 'ZEUS_COMMAND_ENVELOPE_INVALID' || code === 'ZEUS_COMMAND_ENVELOPE_SCHEMA_MISMATCH' ? 400 : 409;
+  return code === 'ASTRA_COMMAND_ENVELOPE_INVALID' || code === 'ASTRA_COMMAND_ENVELOPE_SCHEMA_MISMATCH' ? 400 : 409;
 }
 
 function readErrorDetails(error: unknown): Record<string, unknown> {

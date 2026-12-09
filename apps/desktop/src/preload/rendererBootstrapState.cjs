@@ -1,12 +1,12 @@
 /* global module */
 
 /** @typedef {'pending' | 'ready' | 'failed'} RendererBootstrapState */
-/** @typedef {'zeus:renderer-bootstrap-failed' | 'zeus:renderer-runtime-failed'} RendererFailureChannel */
+/** @typedef {'astra:renderer-bootstrap-failed' | 'astra:renderer-runtime-failed'} RendererFailureChannel */
 
 /**
  * 首次 commit 前使用 bootstrap fatal；ready 后的 React 崩溃必须走独立 runtime fatal，不能被静默吞掉。
  *
- * @param {{ send: (channel: 'zeus:renderer-bootstrap-ready' | RendererFailureChannel, message?: string) => void }} options
+ * @param {{ send: (channel: 'astra:renderer-bootstrap-ready' | RendererFailureChannel, message?: string) => void }} options
  * @returns {{
  *   reportReady: () => boolean;
  *   reportFailure: (error: unknown) => RendererFailureChannel | undefined;
@@ -21,13 +21,13 @@ function createRendererBootstrapReporter(options) {
     reportReady: () => {
       if (state !== 'pending') return false;
       state = 'ready';
-      options.send('zeus:renderer-bootstrap-ready');
+      options.send('astra:renderer-bootstrap-ready');
       return true;
     },
     reportFailure: (error) => {
       if (state === 'failed') return undefined;
       /** @type {RendererFailureChannel} */
-      const channel = state === 'ready' ? 'zeus:renderer-runtime-failed' : 'zeus:renderer-bootstrap-failed';
+      const channel = state === 'ready' ? 'astra:renderer-runtime-failed' : 'astra:renderer-bootstrap-failed';
       state = 'failed';
       options.send(channel, formatRendererFatalError(error));
       return channel;

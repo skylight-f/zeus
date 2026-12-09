@@ -1,10 +1,10 @@
-import { assertContextCapacity } from '@zeus/shared';
+import { assertContextCapacity } from '@astra/shared';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import type { SQLInputValue } from 'node:sqlite';
 import { randomId } from './randomId.js';
-import { isReportedTokenFields, tokenUsageFields, type CodexUsageEstimate, type ConversationResourceKind, type ConversationResourcePresentation, type NativeTokenUsageSnapshot, type TokenUsageBreakdown } from '@zeus/shared';
-import type { ZeusDatabasePort } from './databasePort.js';
+import { isReportedTokenFields, tokenUsageFields, type CodexUsageEstimate, type ConversationResourceKind, type ConversationResourcePresentation, type NativeTokenUsageSnapshot, type TokenUsageBreakdown } from '@astra/shared';
+import type { AstraDatabasePort } from './databasePort.js';
 import { captureCompletedInputSuggestion } from './inputSuggestionStore.js';
 import type { ConversationAgentKind } from './conversationItemTypes.js';
 import { ConversationTranscriptRepository, hashConversationTranscriptContent } from './conversationTranscriptStore.js';
@@ -45,7 +45,7 @@ function nowIso(): string {
   return new Date().toISOString();
 }
 
-export interface ZeusConversationRecord {
+export interface AstraConversationRecord {
   id: string;
   projectId: string;
   taskId: string | null;
@@ -113,7 +113,7 @@ export type ConversationListingScope = 'ordinary' | 'automation_inbox' | 'expert
 export type ConversationGoalStatus = 'active' | 'paused' | 'blocked' | 'usageLimited' | 'budgetLimited' | 'complete';
 export type ConversationGoalEventKind = 'created' | 'edited' | 'paused' | 'resumed' | 'blocked' | 'usage_limited' | 'budget_limited' | 'completed' | 'cleared';
 
-export interface ZeusConversationGoalRecord {
+export interface AstraConversationGoalRecord {
   conversationId: string;
   providerThreadId: string;
   objective: string;
@@ -128,7 +128,7 @@ export interface ZeusConversationGoalRecord {
   updatedAt: string;
 }
 
-export interface ZeusConversationGoalEventRecord {
+export interface AstraConversationGoalEventRecord {
   id: string;
   conversationId: string;
   providerThreadId: string;
@@ -152,7 +152,7 @@ export interface ConversationNextTurnSettings {
   collaborationMode: ConversationCollaborationMode;
 }
 
-export interface ZeusConversationMessageRecord {
+export interface AstraConversationMessageRecord {
   id: string;
   conversationId: string;
   role: string;
@@ -166,13 +166,13 @@ export interface ZeusConversationMessageRecord {
   clientMessageId: string | null;
 }
 
-export interface ZeusConversationWithMessagesRecord extends ZeusConversationRecord {
-  messages: ZeusConversationMessageRecord[];
+export interface AstraConversationWithMessagesRecord extends AstraConversationRecord {
+  messages: AstraConversationMessageRecord[];
 }
 
 export type CodexLegacyImportStatus = 'prepared' | 'waiting' | 'completed' | 'failed';
 
-export interface ZeusCodexLegacyImportRecord {
+export interface AstraCodexLegacyImportRecord {
   id: string;
   providerImportId: string | null;
   sourceConversationId: string;
@@ -209,7 +209,7 @@ export interface ConversationRecordListOptions {
 }
 
 export interface ConversationListResult {
-  items: ZeusConversationWithMessagesRecord[];
+  items: AstraConversationWithMessagesRecord[];
   total: number;
   limit: number;
   offset: number;
@@ -379,7 +379,7 @@ export interface CodexRateLimitsSnapshot extends ProviderSequenceSnapshot {
 }
 
 export type ConversationTurnStatus = 'queued' | 'dispatching' | 'running' | 'waiting' | 'paused' | 'completed' | 'interrupted' | 'failed';
-export interface ZeusConversationTurnRecord {
+export interface AstraConversationTurnRecord {
   id: string;
   conversationId: string;
   providerThreadId: string;
@@ -396,7 +396,7 @@ export interface ZeusConversationTurnRecord {
   nativeRunId: string | null;
 }
 
-export interface ZeusConversationProviderSyncCheckpointRecord {
+export interface AstraConversationProviderSyncCheckpointRecord {
   conversationId: string;
   providerThreadId: string;
   baselineTurnId: string | null;
@@ -407,7 +407,7 @@ export interface ZeusConversationProviderSyncCheckpointRecord {
 
 export type AgentCapabilitySupportStatus = 'unavailable' | 'framework_only' | 'experimental' | 'verified';
 
-export interface ZeusAgentCapabilitySnapshotRecord {
+export interface AstraAgentCapabilitySnapshotRecord {
   id: string;
   agentKind: ConversationAgentKind;
   transportKind: ConversationAgentTransport;
@@ -433,7 +433,7 @@ export interface CreateAgentCapabilitySnapshotInput {
   checkedAt: string;
 }
 
-export interface ZeusConversationResourceRecord {
+export interface AstraConversationResourceRecord {
   id: string;
   projectId: string;
   conversationId: string;
@@ -453,7 +453,7 @@ export interface ZeusConversationResourceRecord {
 export type ConversationSubmissionKind = 'message' | 'steer';
 export type ConversationRequestedDelivery = 'queue' | 'send_now';
 export type ConversationSubmissionStatus = 'queued' | 'dispatching' | 'active' | 'paused' | 'completed' | 'resolved' | 'failed' | 'cancelled' | 'deleted';
-export interface ZeusConversationSubmissionRecord {
+export interface AstraConversationSubmissionRecord {
   id: string;
   conversationId: string;
   idempotencyKey: string;
@@ -497,24 +497,24 @@ export function isQueueMemberStatus(status: string): boolean {
 }
 
 /** 尚未完成写入的活动提交：排队中、派发中或已被 Provider 接管。暂停项没有在途写入，不属于此集合。 */
-export function isInFlightSubmission(submission: Pick<ZeusConversationSubmissionRecord, 'status'>): boolean {
+export function isInFlightSubmission(submission: Pick<AstraConversationSubmissionRecord, 'status'>): boolean {
   return submission.status === 'queued' || submission.status === 'dispatching' || submission.status === 'active';
 }
 
 /** 可以安全取消的提交：队列成员，以及尚未产生 Provider 轮次的派发中项。 */
-export function isCancellableSubmission(submission: Pick<ZeusConversationSubmissionRecord, 'status' | 'providerTurnId'>): boolean {
+export function isCancellableSubmission(submission: Pick<AstraConversationSubmissionRecord, 'status' | 'providerTurnId'>): boolean {
   return isQueueMemberStatus(submission.status) || ((submission.status === 'dispatching' || submission.status === 'active') && !submission.providerTurnId);
 }
 
 /** 队尾位置：新的排队提交必须落在现有队列成员之后，各入口不得再各自推算。 */
-export function nextQueuePositionFor(db: ZeusDatabasePort, conversationId: string): number {
+export function nextQueuePositionFor(db: AstraDatabasePort, conversationId: string): number {
   const position = db.get<{ position: number | null }>(`SELECT MAX(queue_position) AS position FROM conversation_submissions WHERE conversation_id = ? AND ${reorderableSubmissionStatusSql}`, [conversationId])?.position;
   return (position ?? 0) + 1;
 }
 
 export type ConversationServerRequestKind = 'command' | 'file' | 'permissions' | 'request_user_input' | 'mcp';
 export type ConversationServerRequestStatus = 'pending' | 'resolved' | 'declined' | 'expired' | 'failed';
-export interface ZeusConversationServerRequestRecord {
+export interface AstraConversationServerRequestRecord {
   id: string;
   conversationId: string;
   turnId: string | null;
@@ -536,7 +536,7 @@ export type ConversationRequestAutoResolutionState = 'none' | 'scheduled' | 'sno
 
 export type ConversationPlanActionStatus = 'pending' | 'dismissed' | 'implemented' | 'refinement_requested' | 'superseded';
 
-export interface ZeusConversationPlanActionRecord {
+export interface AstraConversationPlanActionRecord {
   id: string;
   conversationId: string;
   turnId: string;
@@ -549,7 +549,7 @@ export interface ZeusConversationPlanActionRecord {
 }
 
 export type IdempotencyRequestStatus = 'in_progress' | 'completed' | 'failed';
-export interface ZeusIdempotencyRequestRecord {
+export interface AstraIdempotencyRequestRecord {
   scope: string;
   idempotencyKey: string;
   requestHash: string;
@@ -573,9 +573,9 @@ export interface ProviderEventReceiptInput {
   receivedAt: string;
 }
 
-/** Provider 回执和业务投影共用 ZeusDatabasePort 的待持久事务，避免去重状态与业务状态分裂。 */
+/** Provider 回执和业务投影共用 AstraDatabasePort 的待持久事务，避免去重状态与业务状态分裂。 */
 export class ProviderEventReceiptRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   has(identity: string): boolean {
     return Boolean(this.db.get<{ identity: string }>(`SELECT identity FROM provider_event_receipts WHERE identity = ?`, [identity]));
@@ -628,7 +628,7 @@ function isPiModelRequestFailure(errorJson: string | null | undefined): boolean 
   if (!errorJson) return false;
   try {
     const error = JSON.parse(errorJson) as unknown;
-    return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ZEUS_PI_MODEL_REQUEST_FAILED';
+    return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ASTRA_PI_MODEL_REQUEST_FAILED';
   } catch {
     return false;
   }
@@ -637,7 +637,7 @@ function isPiModelRequestFailure(errorJson: string | null | undefined): boolean 
 /**
  * 从持久执行事实投影当前会话阶段。该投影不读取会话正文、配置或阅读状态，避免非阶段变化污染排序。
  */
-export function deriveConversationStageProjection(db: ZeusDatabasePort, conversationId: string): { stage: ConversationStage; evidenceAt: string } | null {
+export function deriveConversationStageProjection(db: AstraDatabasePort, conversationId: string): { stage: ConversationStage; evidenceAt: string } | null {
   const conversation = db.get<{
     archived: number;
     transport_kind: ConversationTransportKind;
@@ -738,7 +738,7 @@ export function deriveConversationStageProjection(db: ZeusDatabasePort, conversa
 }
 
 /** 只有阶段枚举真正变化时才推进阶段时间，不触碰会话最后更新时间。 */
-function syncConversationStage(db: ZeusDatabasePort, conversationId: string, occurredAt = nowIso()): void {
+function syncConversationStage(db: AstraDatabasePort, conversationId: string, occurredAt = nowIso()): void {
   const current = db.get<{ stage: ConversationStage; stage_updated_at: string }>(`SELECT stage, stage_updated_at FROM conversations WHERE id = ?`, [conversationId]);
   const projection = deriveConversationStageProjection(db, conversationId);
   if (!current || !projection || current.stage === projection.stage) return;
@@ -747,10 +747,10 @@ function syncConversationStage(db: ZeusDatabasePort, conversationId: string, occ
 
 /** 保存一次真实能力检查的版本与结论，不保存命令原文、密钥或对话正文。 */
 export class AgentCapabilitySnapshotRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
-  create(input: CreateAgentCapabilitySnapshotInput): ZeusAgentCapabilitySnapshotRecord {
-    const record: ZeusAgentCapabilitySnapshotRecord = {
+  create(input: CreateAgentCapabilitySnapshotInput): AstraAgentCapabilitySnapshotRecord {
+    const record: AstraAgentCapabilitySnapshotRecord = {
       id: input.id ?? `agent_capability_${randomId(12)}`,
       agentKind: assertEnum(input.agentKind, ['codex', 'pi', 'copilot', 'antigravity', 'claude'] as const, 'agent capability kind'),
       transportKind: assertEnum(input.transportKind, ['app_server', 'rpc', 'sdk'] as const, 'agent capability transport'),
@@ -771,12 +771,12 @@ export class AgentCapabilitySnapshotRepository {
     return record;
   }
 
-  getById(id: string): ZeusAgentCapabilitySnapshotRecord | undefined {
+  getById(id: string): AstraAgentCapabilitySnapshotRecord | undefined {
     const row = this.db.get<DbAgentCapabilitySnapshotRow>(`SELECT * FROM agent_capability_snapshots WHERE id = ?`, [id]);
     return row ? mapAgentCapabilitySnapshotRow(row) : undefined;
   }
 
-  listByAgent(agentKind: ConversationAgentKind, limit = 20): ZeusAgentCapabilitySnapshotRecord[] {
+  listByAgent(agentKind: ConversationAgentKind, limit = 20): AstraAgentCapabilitySnapshotRecord[] {
     const normalizedAgentKind = assertEnum(agentKind, ['codex', 'pi', 'copilot', 'antigravity', 'claude'] as const, 'agent capability kind');
     const safeLimit = Math.max(1, Math.min(Math.trunc(limit), 200));
     return this.db.select<DbAgentCapabilitySnapshotRow>(`SELECT * FROM agent_capability_snapshots WHERE agent_kind = ? ORDER BY checked_at DESC, id DESC LIMIT ?`, [normalizedAgentKind, safeLimit]).map(mapAgentCapabilitySnapshotRow);
@@ -785,13 +785,13 @@ export class AgentCapabilitySnapshotRepository {
 
 /** 对话仓储保存 AI 对话主记录与消息，不写入任何 seed 对话。 */
 export class ConversationRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   /** 项目活跃度使用固定的发起时间，不随完成、权限请求、归档或列表维护推进。 */
   workStartedAt(conversationId: string): string | null {
     /** 原始时间由存储生成，复用会话及提交的既有时间索引。 */
     const row = this.db.get<{ work_started_at: string | null }>(`SELECT ${conversationWorkStartedAtSql} AS work_started_at FROM conversations c WHERE c.id = ?`, [conversationId]);
-    if (!row) throw new Error(`Zeus conversation not found: ${conversationId}`);
+    if (!row) throw new Error(`Astra conversation not found: ${conversationId}`);
     return row.work_started_at;
   }
 
@@ -819,11 +819,11 @@ export class ConversationRepository {
         WHERE c.id = ?`,
       [conversationId],
     );
-    if (!row) throw new Error(`Zeus conversation not found: ${conversationId}`);
+    if (!row) throw new Error(`Astra conversation not found: ${conversationId}`);
     return latestIso(row.message_at, row.turn_at, row.submission_at, row.request_at, row.plan_at, row.created_at);
   }
 
-  create(input: CreateConversationInput): ZeusConversationRecord {
+  create(input: CreateConversationInput): AstraConversationRecord {
     const transportKind = assertEnum(input.transportKind ?? 'legacy_cli', ['legacy_cli', 'codex_native'] as const, 'conversation transport kind');
     const providerState = assertEnum(input.providerState ?? 'unbound', ['unbound', 'binding', 'ready', 'active', 'waiting', 'paused', 'archived', 'closed', 'failed'] as const, 'conversation provider state');
     const permissionMode = assertEnum(input.permissionMode ?? 'read-only', ['read-only', 'auto', 'auto-review', 'full-access'] as const, 'conversation permission mode');
@@ -831,7 +831,7 @@ export class ConversationRepository {
     const agentKind = input.agentKind ? assertEnum(input.agentKind, ['codex', 'pi', 'copilot', 'antigravity', 'claude'] as const, 'conversation agent kind') : transportKind === 'codex_native' ? 'codex' : null;
     const agentTransport = input.agentTransport ? assertEnum(input.agentTransport, ['app_server', 'rpc', 'sdk'] as const, 'conversation agent transport') : transportKind === 'codex_native' ? 'app_server' : null;
     const timestamp = nowIso();
-    const record: ZeusConversationRecord = {
+    const record: AstraConversationRecord = {
       id: input.id ?? `conversation_${randomId(12)}`,
       projectId: input.projectId,
       taskId: input.taskId ?? null,
@@ -932,19 +932,19 @@ export class ConversationRepository {
     return this.getById(record.id) ?? record;
   }
 
-  updatePermissionMode(conversationId: string, permissionMode: ConversationPermissionMode): ZeusConversationWithMessagesRecord {
+  updatePermissionMode(conversationId: string, permissionMode: ConversationPermissionMode): AstraConversationWithMessagesRecord {
     const normalized = assertEnum(permissionMode, ['read-only', 'auto', 'auto-review', 'full-access'] as const, 'conversation permission mode');
     this.db.execute(`UPDATE conversations SET permission_mode = ?, updated_at = ? WHERE id = ?`, [normalized, nowIso(), conversationId]);
     const updated = this.getById(conversationId);
-    if (!updated) throw new Error(`Zeus conversation not found: ${conversationId}`);
+    if (!updated) throw new Error(`Astra conversation not found: ${conversationId}`);
     return updated;
   }
 
-  updateCollaborationMode(conversationId: string, collaborationMode: ConversationCollaborationMode): ZeusConversationWithMessagesRecord {
+  updateCollaborationMode(conversationId: string, collaborationMode: ConversationCollaborationMode): AstraConversationWithMessagesRecord {
     const normalized = assertEnum(collaborationMode, ['default', 'plan'] as const, 'conversation collaboration mode');
     this.db.execute(`UPDATE conversations SET collaboration_mode = ?, updated_at = ? WHERE id = ?`, [normalized, nowIso(), conversationId]);
     const updated = this.getById(conversationId);
-    if (!updated) throw new Error(`Zeus conversation not found: ${conversationId}`);
+    if (!updated) throw new Error(`Astra conversation not found: ${conversationId}`);
     return updated;
   }
 
@@ -954,12 +954,12 @@ export class ConversationRepository {
     this.db.execute('UPDATE conversations SET context_capacity_tokens = ?, updated_at = ? WHERE id = ?', [capacity, nowIso(), conversationId]);
   }
 
-  updateNextTurnSettings(conversationId: string, settings: ConversationNextTurnSettings): ZeusConversationWithMessagesRecord {
+  updateNextTurnSettings(conversationId: string, settings: ConversationNextTurnSettings): AstraConversationWithMessagesRecord {
     validateNextTurnSettings(settings);
     if (settings.contextCapacityTokens !== undefined) this.updateContextCapacity(conversationId, settings.contextCapacityTokens);
     this.db.execute(`UPDATE conversations SET next_turn_settings_json = ?, updated_at = ? WHERE id = ?`, [JSON.stringify(settings), nowIso(), conversationId]);
     const updated = this.getById(conversationId);
-    if (!updated) throw new Error(`Zeus conversation not found: ${conversationId}`);
+    if (!updated) throw new Error(`Astra conversation not found: ${conversationId}`);
     return updated;
   }
 
@@ -989,14 +989,14 @@ export class ConversationRepository {
   }
 
   /** 关注未读是阅读事实，不得改变会话活跃时间或阶段排序。相同轮次与类型重复到达时保持幂等。 */
-  markAttentionUnread(conversationId: string, input: { kind: Exclude<ConversationAttentionKind, 'none'>; turnId?: string | null; occurredAt: string }): ZeusConversationWithMessagesRecord {
+  markAttentionUnread(conversationId: string, input: { kind: Exclude<ConversationAttentionKind, 'none'>; turnId?: string | null; occurredAt: string }): AstraConversationWithMessagesRecord {
     const kind = assertEnum(input.kind, ['unread', 'completed', 'failed', 'interrupted'] as const, 'conversation attention kind');
     const current = this.db.get<{ completion_unread: number; attention_kind: ConversationAttentionKind; attention_revision: number; attention_turn_id: string | null }>(
       `SELECT completion_unread, attention_kind, attention_revision, attention_turn_id FROM conversations WHERE id = ?`,
       [conversationId],
     );
     if (!current) {
-      throw new Error(`Zeus conversation not found: ${conversationId}`);
+      throw new Error(`Astra conversation not found: ${conversationId}`);
     }
     const turnId = input.turnId ?? null;
     if (!(current.completion_unread === 1 && current.attention_kind === kind && current.attention_turn_id === turnId)) {
@@ -1012,25 +1012,25 @@ export class ConversationRepository {
       );
     }
     const updated = this.getById(conversationId);
-    if (!updated) throw new Error(`Zeus conversation not found: ${conversationId}`);
+    if (!updated) throw new Error(`Astra conversation not found: ${conversationId}`);
     return updated;
   }
 
   /** 只确认调用方实际看见的关注版本；期间若有新回复到达，旧确认不得把它清掉。 */
-  acknowledgeAttention(conversationId: string, expectedRevision: number): { acknowledged: boolean; conversation: ZeusConversationWithMessagesRecord } {
+  acknowledgeAttention(conversationId: string, expectedRevision: number): { acknowledged: boolean; conversation: AstraConversationWithMessagesRecord } {
     const current = this.db.get<{ completion_unread: number; attention_revision: number }>(`SELECT completion_unread, attention_revision FROM conversations WHERE id = ?`, [conversationId]);
-    if (!current) throw new Error(`Zeus conversation not found: ${conversationId}`);
+    if (!current) throw new Error(`Astra conversation not found: ${conversationId}`);
     const acknowledged = current.completion_unread === 1 && current.attention_revision === expectedRevision;
     if (acknowledged) {
       this.db.execute(`UPDATE conversations SET completion_unread = 0, attention_kind = 'none', attention_turn_id = NULL WHERE id = ? AND attention_revision = ?`, [conversationId, expectedRevision]);
     }
     const conversation = this.getById(conversationId);
-    if (!conversation) throw new Error(`Zeus conversation not found: ${conversationId}`);
+    if (!conversation) throw new Error(`Astra conversation not found: ${conversationId}`);
     return { acknowledged, conversation };
   }
 
-  appendMessage(input: AppendConversationMessageInput): ZeusConversationMessageRecord {
-    const record: ZeusConversationMessageRecord = {
+  appendMessage(input: AppendConversationMessageInput): AstraConversationMessageRecord {
+    const record: AstraConversationMessageRecord = {
       id: `conversation_message_${randomId(12)}`,
       conversationId: input.conversationId,
       role: input.role,
@@ -1109,7 +1109,7 @@ export class ConversationRepository {
       .map(mapConversationMessageRow)[0]!;
   }
 
-  private updateConfirmedUserMessageAlias(record: ZeusConversationMessageRecord, current: ZeusConversationMessageRecord): ZeusConversationMessageRecord {
+  private updateConfirmedUserMessageAlias(record: AstraConversationMessageRecord, current: AstraConversationMessageRecord): AstraConversationMessageRecord {
     if (record.role !== 'user' || current.role !== 'user' || (record.clientMessageId && current.clientMessageId && record.clientMessageId !== current.clientMessageId)) return current;
     this.db.execute(
       `UPDATE conversation_messages
@@ -1124,7 +1124,7 @@ export class ConversationRepository {
     return this.db.select<DbConversationMessageRow>(`SELECT ${selectConversationMessageFields} FROM conversation_messages WHERE id = ?`, [current.id]).map(mapConversationMessageRow)[0]!;
   }
 
-  private insertProviderMessageAlias(record: ZeusConversationMessageRecord, messageId: string): void {
+  private insertProviderMessageAlias(record: AstraConversationMessageRecord, messageId: string): void {
     if (!record.providerItemId) return;
     this.db.execute(
       `INSERT INTO conversation_message_provider_aliases
@@ -1142,7 +1142,7 @@ export class ConversationRepository {
     this.db.execute(`UPDATE conversations SET updated_at = CASE WHEN updated_at < ? THEN ? ELSE updated_at END WHERE id = ?`, [occurredAt, occurredAt, conversationId]);
   }
 
-  bindProvider(conversationId: string, input: BindConversationProviderInput): ZeusConversationWithMessagesRecord {
+  bindProvider(conversationId: string, input: BindConversationProviderInput): AstraConversationWithMessagesRecord {
     assertEnum(input.providerState, ['unbound', 'binding', 'ready', 'active', 'waiting', 'paused', 'archived', 'closed', 'failed'] as const, 'conversation provider state');
     const timestamp = nowIso();
     this.db.execute(
@@ -1166,12 +1166,12 @@ export class ConversationRepository {
     );
     syncConversationStage(this.db, conversationId, timestamp);
     const updated = this.getById(conversationId);
-    if (!updated) throw new Error(`Zeus conversation not found: ${conversationId}`);
+    if (!updated) throw new Error(`Astra conversation not found: ${conversationId}`);
     return updated;
   }
 
-  /** 原生 SDK 会话绑定到既有 Zeus 会话，保留用户已见的会话身份。 */
-  bindManagedProvider(conversationId: string, input: BindManagedConversationProviderInput): ZeusConversationWithMessagesRecord {
+  /** 原生 SDK 会话绑定到既有 Astra 会话，保留用户已见的会话身份。 */
+  bindManagedProvider(conversationId: string, input: BindManagedConversationProviderInput): AstraConversationWithMessagesRecord {
     assertEnum(input.providerState, ['unbound', 'binding', 'ready', 'active', 'waiting', 'paused', 'archived', 'closed', 'failed'] as const, 'conversation provider state');
     const timestamp = nowIso();
     this.db.execute(
@@ -1198,16 +1198,16 @@ export class ConversationRepository {
     );
     syncConversationStage(this.db, conversationId, timestamp);
     const updated = this.getById(conversationId);
-    if (!updated) throw new Error(`Zeus conversation not found: ${conversationId}`);
+    if (!updated) throw new Error(`Astra conversation not found: ${conversationId}`);
     return updated;
   }
 
   /** Pi 旧调用沿用相同原子绑定，不改变既有会话身份。 */
-  bindPiProvider(conversationId: string, input: BindPiConversationProviderInput): ZeusConversationWithMessagesRecord {
+  bindPiProvider(conversationId: string, input: BindPiConversationProviderInput): AstraConversationWithMessagesRecord {
     return this.bindManagedProvider(conversationId, { ...input, agentKind: 'pi' });
   }
 
-  updateProviderThreadPath(conversationId: string, input: { providerThreadId: string; providerThreadPath: string }): ZeusConversationWithMessagesRecord {
+  updateProviderThreadPath(conversationId: string, input: { providerThreadId: string; providerThreadPath: string }): AstraConversationWithMessagesRecord {
     const updated = this.updateProviderThreadPathRecord(conversationId, input);
     return { ...updated, messages: this.listMessages(updated.id) };
   }
@@ -1219,7 +1219,7 @@ export class ConversationRepository {
       providerThreadId: string;
       providerThreadPath: string;
     },
-  ): ZeusConversationRecord {
+  ): AstraConversationRecord {
     const providerThreadPath = input.providerThreadPath;
     if (!providerThreadPath.trim()) throw new Error('Provider thread path is required.');
     this.db.execute(
@@ -1228,9 +1228,9 @@ export class ConversationRepository {
       [providerThreadPath, providerThreadPath, conversationId, input.providerThreadId],
     );
     const updated = this.getRecordById(conversationId);
-    if (!updated) throw new Error(`Zeus conversation not found: ${conversationId}`);
+    if (!updated) throw new Error(`Astra conversation not found: ${conversationId}`);
     if (updated.providerThreadId !== input.providerThreadId || updated.providerThreadPath !== providerThreadPath || updated.nativeSessionPath !== providerThreadPath) {
-      throw new Error(`Zeus conversation provider thread does not match: ${conversationId}`);
+      throw new Error(`Astra conversation provider thread does not match: ${conversationId}`);
     }
     return updated;
   }
@@ -1309,7 +1309,7 @@ export class ConversationRepository {
       if (!active || (current?.generationId === snapshot.generationId && current.sequence >= snapshot.sequence)) return current;
     } else if (!shouldAcceptProviderSnapshot(this.db, snapshot, current)) return current;
     this.db.execute(`UPDATE conversations SET ${column} = ?, updated_at = ? WHERE id = ?`, [JSON.stringify(snapshot), nowIso(), conversationId]);
-    if (!this.db.get<{ id: string }>(`SELECT id FROM conversations WHERE id = ?`, [conversationId])) throw new Error(`Zeus conversation not found: ${conversationId}`);
+    if (!this.db.get<{ id: string }>(`SELECT id FROM conversations WHERE id = ?`, [conversationId])) throw new Error(`Astra conversation not found: ${conversationId}`);
     return snapshot;
   }
 
@@ -1324,10 +1324,10 @@ export class ConversationRepository {
     }
   }
 
-  updateRuntimeState(conversationId: string, input: UpdateConversationRuntimeStateInput): ZeusConversationWithMessagesRecord {
+  updateRuntimeState(conversationId: string, input: UpdateConversationRuntimeStateInput): AstraConversationWithMessagesRecord {
     const existing = this.getById(conversationId);
     if (!existing) {
-      throw new Error(`Zeus conversation not found: ${conversationId}`);
+      throw new Error(`Astra conversation not found: ${conversationId}`);
     }
     const timestamp = nowIso();
     const assignments = ['updated_at = ?'];
@@ -1348,15 +1348,18 @@ export class ConversationRepository {
     syncConversationStage(this.db, conversationId, timestamp);
     const updated = this.getById(conversationId);
     if (!updated) {
-      throw new Error(`Zeus conversation not found: ${conversationId}`);
+      throw new Error(`Astra conversation not found: ${conversationId}`);
     }
     return updated;
   }
 
   /** 通用 Agent 运行态更新，不把 Pi SDK 伪装成 Codex app-server。 */
-  updateAgentRuntime(conversationId: string, input: { providerState?: ConversationProviderState; status?: string; modelSourceId?: string | null; modelId?: string | null; providerModel?: string | null }): ZeusConversationWithMessagesRecord {
+  updateAgentRuntime(
+    conversationId: string,
+    input: { providerState?: ConversationProviderState; status?: string; modelSourceId?: string | null; modelId?: string | null; providerModel?: string | null },
+  ): AstraConversationWithMessagesRecord {
     const existing = this.getById(conversationId);
-    if (!existing) throw new Error(`Zeus conversation not found: ${conversationId}`);
+    if (!existing) throw new Error(`Astra conversation not found: ${conversationId}`);
     const timestamp = nowIso();
     const assignments = ['updated_at = ?'];
     const values: Array<string | number | null> = [timestamp];
@@ -1400,7 +1403,7 @@ export class ConversationRepository {
     return this.db.select(`SELECT role, content AS text FROM conversation_messages WHERE ${legacyDialogueWhereSql} ORDER BY created_at ASC, id ASC`, [conversationId]);
   }
 
-  listMessages(conversationId: string): ZeusConversationMessageRecord[] {
+  listMessages(conversationId: string): AstraConversationMessageRecord[] {
     return this.db
       .select<DbConversationMessageRow>(
         `SELECT ${selectConversationMessageFields}
@@ -1445,29 +1448,29 @@ export class ConversationRepository {
     if (origin?.taskId) this.db.execute('UPDATE conversations SET task_id = ? WHERE id = ? AND task_id IS NULL', [origin.taskId, conversationId]);
   }
 
-  getRecordById(conversationId: string): ZeusConversationRecord | undefined {
+  getRecordById(conversationId: string): AstraConversationRecord | undefined {
     const row = this.db.get<DbConversationRow>(`SELECT ${selectConversationFields} FROM conversations WHERE id = ?`, [conversationId]);
     return row ? mapConversationRow(row) : undefined;
   }
 
-  getById(conversationId: string): ZeusConversationWithMessagesRecord | undefined {
+  getById(conversationId: string): AstraConversationWithMessagesRecord | undefined {
     const conversation = this.getRecordById(conversationId);
     if (!conversation) return undefined;
     return { ...conversation, messages: this.listMessages(conversation.id) };
   }
 
-  getRecordByProviderThreadId(providerThreadId: string): ZeusConversationRecord | undefined {
+  getRecordByProviderThreadId(providerThreadId: string): AstraConversationRecord | undefined {
     const row = this.db.get<DbConversationRow>(`SELECT ${selectConversationFields} FROM conversations WHERE provider_thread_id = ? AND archived = 0`, [providerThreadId]);
     return row ? mapConversationRow(row) : undefined;
   }
 
-  getByProviderThreadId(providerThreadId: string): ZeusConversationWithMessagesRecord | undefined {
+  getByProviderThreadId(providerThreadId: string): AstraConversationWithMessagesRecord | undefined {
     const conversation = this.getRecordByProviderThreadId(providerThreadId);
     return conversation ? { ...conversation, messages: this.listMessages(conversation.id) } : undefined;
   }
 
   /** 历史线程文件迁移只读取主记录，避免在应用启动时加载全部会话正文。 */
-  listProviderThreadPathCandidates(): ZeusConversationRecord[] {
+  listProviderThreadPathCandidates(): AstraConversationRecord[] {
     return this.db
       .select<DbConversationRow>(
         `SELECT ${selectConversationFields}
@@ -1481,7 +1484,7 @@ export class ConversationRepository {
   }
 
   /** 只读取已绑定原生会话元数据，供状态投影和枚举路径使用。 */
-  listNativeBoundRecords(agentKind?: ConversationAgentKind): ZeusConversationRecord[] {
+  listNativeBoundRecords(agentKind?: ConversationAgentKind): AstraConversationRecord[] {
     const agentClause = agentKind ? ' AND agent_kind = ?' : '';
     return this.db
       .select<DbConversationRow>(
@@ -1491,12 +1494,12 @@ export class ConversationRepository {
       .map(mapConversationRow);
   }
 
-  listNativeBound(agentKind?: ConversationAgentKind): ZeusConversationWithMessagesRecord[] {
+  listNativeBound(agentKind?: ConversationAgentKind): AstraConversationWithMessagesRecord[] {
     return this.listNativeBoundRecords(agentKind).map((conversation) => ({ ...conversation, messages: this.listMessages(conversation.id) }));
   }
 
   /** 身份修复候选包含已归档或失败会话，保证历史记录恢复后仍按原 Agent 路由。 */
-  listNativeIdentityCandidates(): ZeusConversationWithMessagesRecord[] {
+  listNativeIdentityCandidates(): AstraConversationWithMessagesRecord[] {
     return this.db.select<DbConversationRow>(`SELECT ${selectConversationFields} FROM conversations WHERE transport_kind = 'codex_native' AND provider_thread_id IS NOT NULL ORDER BY created_at, id`).map((row) => {
       const conversation = mapConversationRow(row);
       return { ...conversation, messages: this.listMessages(conversation.id) };
@@ -1526,12 +1529,12 @@ export class ConversationRepository {
   }
 
   /** 侧边栏状态聚合只读取会话主记录，不加载消息正文。 */
-  listUnarchivedRecords(): ZeusConversationRecord[] {
+  listUnarchivedRecords(): AstraConversationRecord[] {
     return this.db.select<DbConversationRow>(`SELECT ${selectConversationFields} FROM conversations WHERE archived = 0 AND listing_scope = 'ordinary' ORDER BY updated_at DESC, id DESC`).map(mapConversationRow);
   }
 
   /** 会话选择列表只读取主记录，避免为每条会话加载完整消息正文。 */
-  listRecordsByProject(projectId: string, options: ConversationRecordListOptions = {}): ZeusConversationRecord[] {
+  listRecordsByProject(projectId: string, options: ConversationRecordListOptions = {}): AstraConversationRecord[] {
     return this.db
       .select<DbConversationRow>(`SELECT ${selectConversationFields} FROM conversations WHERE project_id = ? AND archived = ? AND listing_scope = 'ordinary' ORDER BY stage_updated_at DESC, created_at DESC, id DESC`, [
         projectId,
@@ -1541,7 +1544,7 @@ export class ConversationRepository {
   }
 
   /** 精准任务刷新沿用同一元数据投影，不再扫描项目会话或消息。 */
-  listRecordsByTask(taskId: string, options: ConversationRecordListOptions = {}): ZeusConversationRecord[] {
+  listRecordsByTask(taskId: string, options: ConversationRecordListOptions = {}): AstraConversationRecord[] {
     return this.db
       .select<DbConversationRow>(
         `SELECT ${selectConversationFields} FROM conversations WHERE task_id = ? AND archived = ? AND listing_scope NOT IN ('expert_internal', 'subagent_internal') ORDER BY stage_updated_at DESC, created_at DESC, id DESC`,
@@ -1551,13 +1554,13 @@ export class ConversationRepository {
   }
 
   /** Runtime 日志镜像按会话身份定位时只需要主记录，不读取历史消息。 */
-  listRecordsBySessionId(sessionId: string): ZeusConversationRecord[] {
+  listRecordsBySessionId(sessionId: string): AstraConversationRecord[] {
     return this.db
       .select<DbConversationRow>(`SELECT ${selectConversationFields} FROM conversations WHERE session_id = ? AND listing_scope NOT IN ('expert_internal', 'subagent_internal') ORDER BY updated_at DESC, id DESC`, [sessionId])
       .map(mapConversationRow);
   }
 
-  listByWorkspace(workspaceId: string): ZeusConversationWithMessagesRecord[] {
+  listByWorkspace(workspaceId: string): AstraConversationWithMessagesRecord[] {
     return this.db
       .select<DbConversationRow>(`SELECT ${selectConversationFields} FROM conversations WHERE workspace_id = ? AND archived = 0 AND listing_scope NOT IN ('expert_internal', 'subagent_internal') ORDER BY updated_at DESC, id`, [workspaceId])
       .map((row) => {
@@ -1566,7 +1569,7 @@ export class ConversationRepository {
       });
   }
 
-  listByEnvironment(environmentId: string): ZeusConversationWithMessagesRecord[] {
+  listByEnvironment(environmentId: string): AstraConversationWithMessagesRecord[] {
     return this.db
       .select<DbConversationRow>(`SELECT ${selectConversationFields} FROM conversations WHERE environment_id = ? AND archived = 0 AND listing_scope NOT IN ('expert_internal', 'subagent_internal') ORDER BY updated_at DESC, id`, [
         environmentId,
@@ -1577,7 +1580,7 @@ export class ConversationRepository {
       });
   }
 
-  listByTask(taskId: string): ZeusConversationWithMessagesRecord[] {
+  listByTask(taskId: string): AstraConversationWithMessagesRecord[] {
     return this.db
       .select<DbConversationRow>(`SELECT ${selectConversationFields} FROM conversations WHERE task_id = ? AND archived = 0 AND listing_scope NOT IN ('expert_internal', 'subagent_internal') ORDER BY updated_at DESC, id`, [taskId])
       .map((row) => {
@@ -1587,7 +1590,7 @@ export class ConversationRepository {
   }
 
   /** 推送历史选项按创建顺序列出任务的会话主记录，包含已归档会话。 */
-  listAllRecordsByTask(taskId: string, projectId: string): ZeusConversationRecord[] {
+  listAllRecordsByTask(taskId: string, projectId: string): AstraConversationRecord[] {
     return this.db
       .select<DbConversationRow>(`SELECT ${selectConversationFields} FROM conversations WHERE task_id = ? AND project_id = ? AND listing_scope NOT IN ('expert_internal', 'subagent_internal') ORDER BY created_at ASC, id`, [
         taskId,
@@ -1596,7 +1599,7 @@ export class ConversationRepository {
       .map(mapConversationRow);
   }
 
-  listBySessionId(sessionId: string): ZeusConversationWithMessagesRecord[] {
+  listBySessionId(sessionId: string): AstraConversationWithMessagesRecord[] {
     return this.db
       .select<DbConversationRow>(
         `SELECT ${selectConversationFields}
@@ -1640,10 +1643,10 @@ export class ConversationRepository {
     };
   }
 
-  archive(conversationId: string): ZeusConversationWithMessagesRecord {
+  archive(conversationId: string): AstraConversationWithMessagesRecord {
     const existing = this.getById(conversationId);
     if (!existing) {
-      throw new Error(`Zeus conversation not found: ${conversationId}`);
+      throw new Error(`Astra conversation not found: ${conversationId}`);
     }
     const timestamp = nowIso();
     // 归档只隐藏会话列表，不删除消息，保证历史正文可恢复。
@@ -1653,22 +1656,22 @@ export class ConversationRepository {
     pruneArchivedConversationSyncEvents(this.db, conversationId);
     const archived = this.getById(conversationId);
     if (!archived) {
-      throw new Error(`Zeus conversation not found: ${conversationId}`);
+      throw new Error(`Astra conversation not found: ${conversationId}`);
     }
     return archived;
   }
 
-  restore(conversationId: string): ZeusConversationWithMessagesRecord {
+  restore(conversationId: string): AstraConversationWithMessagesRecord {
     const existing = this.getById(conversationId);
     if (!existing) {
-      throw new Error(`Zeus conversation not found: ${conversationId}`);
+      throw new Error(`Astra conversation not found: ${conversationId}`);
     }
     const timestamp = nowIso();
     this.db.execute(`UPDATE conversations SET archived = ?, updated_at = ? WHERE id = ${toSqlStringLiteral(conversationId)}`, [0, timestamp]);
     syncConversationStage(this.db, conversationId, timestamp);
     const restored = this.getById(conversationId);
     if (!restored) {
-      throw new Error(`Zeus conversation not found: ${conversationId}`);
+      throw new Error(`Astra conversation not found: ${conversationId}`);
     }
     return restored;
   }
@@ -1699,7 +1702,7 @@ export class ConversationRepository {
   }
 
   /** 发出模型请求前持久记录机会；用完完整回复的机会后结束自动命名。 */
-  claimAutomaticTitleAttempt(conversation: ZeusConversationRecord, attempt: ConversationTitleGenerationAttempt): boolean {
+  claimAutomaticTitleAttempt(conversation: AstraConversationRecord, attempt: ConversationTitleGenerationAttempt): boolean {
     return this.db.durableTransactionSync(() => {
       /** 同一会话的手动名称或另一次已认领的机会不能被旧请求覆盖。 */
       const current = this.getRecordById(conversation.id);
@@ -1720,21 +1723,21 @@ export class ConversationRepository {
   }
 
   /** 名称与来源一起保存，手动命名立即阻止后台覆盖。 */
-  updateTitle(conversationId: string, title: string, titleSource: ConversationTitleSource = 'manual'): ZeusConversationWithMessagesRecord {
+  updateTitle(conversationId: string, title: string, titleSource: ConversationTitleSource = 'manual'): AstraConversationWithMessagesRecord {
     const existing = this.getById(conversationId);
     if (!existing) {
-      throw new Error(`Zeus conversation not found: ${conversationId}`);
+      throw new Error(`Astra conversation not found: ${conversationId}`);
     }
     const timestamp = nowIso();
     this.db.execute(`UPDATE conversations SET title = ?, title_source = ?, updated_at = ? WHERE id = ?`, [title, titleSource, timestamp, conversationId]);
     const updated = this.getById(conversationId);
     if (!updated) {
-      throw new Error(`Zeus conversation not found: ${conversationId}`);
+      throw new Error(`Astra conversation not found: ${conversationId}`);
     }
     return updated;
   }
 
-  listByProjectLegacy(projectId: string, limit = 20): ZeusConversationWithMessagesRecord[] {
+  listByProjectLegacy(projectId: string, limit = 20): AstraConversationWithMessagesRecord[] {
     return this.listByProject(projectId, { limit }).items;
   }
 }
@@ -1744,14 +1747,14 @@ export class CodexLegacyImportRepository {
   private readonly createId: () => string;
 
   constructor(
-    private readonly db: ZeusDatabasePort,
+    private readonly db: AstraDatabasePort,
     options: { now?: () => string; id?: () => string } = {},
   ) {
     this.now = options.now ?? nowIso;
     this.createId = options.id ?? (() => `codex_legacy_import_${randomId(12)}`);
   }
 
-  createRun(input: CreateCodexLegacyImportRunInput): ZeusCodexLegacyImportRecord {
+  createRun(input: CreateCodexLegacyImportRunInput): AstraCodexLegacyImportRecord {
     const existing = this.db.get<DbCodexLegacyImportRow>(`SELECT * FROM codex_legacy_imports WHERE source_conversation_id = ? AND snapshot_sha256 = ?`, [input.sourceConversationId, input.snapshotSha256]);
     if (existing) return mapCodexLegacyImportRow(existing);
     if (!/^[a-f0-9]{64}$/u.test(input.snapshotSha256)) throw new Error('Codex legacy snapshot SHA-256 is invalid.');
@@ -1769,29 +1772,29 @@ export class CodexLegacyImportRepository {
     return this.getById(id)!;
   }
 
-  getById(id: string): ZeusCodexLegacyImportRecord | undefined {
+  getById(id: string): AstraCodexLegacyImportRecord | undefined {
     const row = this.db.get<DbCodexLegacyImportRow>(`SELECT * FROM codex_legacy_imports WHERE id = ?`, [id]);
     return row ? mapCodexLegacyImportRow(row) : undefined;
   }
 
-  getByImportId(providerImportId: string): ZeusCodexLegacyImportRecord[] {
+  getByImportId(providerImportId: string): AstraCodexLegacyImportRecord[] {
     return this.db.select<DbCodexLegacyImportRow>(`SELECT * FROM codex_legacy_imports WHERE provider_import_id = ? ORDER BY created_at, id`, [providerImportId]).map(mapCodexLegacyImportRow);
   }
 
-  listBySourceConversation(sourceConversationId: string): ZeusCodexLegacyImportRecord[] {
+  listBySourceConversation(sourceConversationId: string): AstraCodexLegacyImportRecord[] {
     return this.db.select<DbCodexLegacyImportRow>(`SELECT * FROM codex_legacy_imports WHERE source_conversation_id = ? ORDER BY created_at DESC, id DESC`, [sourceConversationId]).map(mapCodexLegacyImportRow);
   }
 
-  listRecoverable(): ZeusCodexLegacyImportRecord[] {
+  listRecoverable(): AstraCodexLegacyImportRecord[] {
     return this.db.select<DbCodexLegacyImportRow>(`SELECT * FROM codex_legacy_imports WHERE status IN ('prepared', 'waiting') ORDER BY created_at, id`).map(mapCodexLegacyImportRow);
   }
 
-  listRecent(limit = 100): ZeusCodexLegacyImportRecord[] {
+  listRecent(limit = 100): AstraCodexLegacyImportRecord[] {
     const safeLimit = Math.max(1, Math.min(Math.trunc(limit), 500));
     return this.db.select<DbCodexLegacyImportRow>(`SELECT * FROM codex_legacy_imports ORDER BY updated_at DESC, id DESC LIMIT ?`, [safeLimit]).map(mapCodexLegacyImportRow);
   }
 
-  markStarted(id: string, providerImportId: string): ZeusCodexLegacyImportRecord {
+  markStarted(id: string, providerImportId: string): AstraCodexLegacyImportRecord {
     const record = this.requireById(id);
     if (record.status !== 'prepared') throw new Error(`Invalid Codex legacy import transition: ${record.status} -> waiting.`);
     if (!providerImportId.trim()) throw new Error('Codex legacy provider import id is required.');
@@ -1804,7 +1807,7 @@ export class CodexLegacyImportRepository {
     return this.requireById(id);
   }
 
-  markCompleted(id: string, targetThreadId: string, targetConversationId: string): ZeusCodexLegacyImportRecord {
+  markCompleted(id: string, targetThreadId: string, targetConversationId: string): AstraCodexLegacyImportRecord {
     const record = this.requireTransition(id, 'waiting', 'completed');
     if (!targetThreadId.trim() || !targetConversationId.trim()) throw new Error('Codex legacy import completion requires target identities.');
     const timestamp = this.now();
@@ -1816,7 +1819,7 @@ export class CodexLegacyImportRepository {
     return this.requireById(id);
   }
 
-  markFailed(id: string, input: { stage: string; message: string }): ZeusCodexLegacyImportRecord {
+  markFailed(id: string, input: { stage: string; message: string }): AstraCodexLegacyImportRecord {
     const record = this.requireById(id);
     if (record.status === 'completed') throw new Error('Invalid Codex legacy import transition: completed -> failed.');
     const timestamp = this.now();
@@ -1824,7 +1827,7 @@ export class CodexLegacyImportRepository {
     return this.requireById(id);
   }
 
-  retryFailed(id: string): ZeusCodexLegacyImportRecord {
+  retryFailed(id: string): AstraCodexLegacyImportRecord {
     const record = this.requireById(id);
     if (record.status !== 'failed') throw new Error(`Invalid Codex legacy import transition: ${record.status} -> prepared.`);
     const timestamp = this.now();
@@ -1837,7 +1840,7 @@ export class CodexLegacyImportRepository {
     return this.requireById(id);
   }
 
-  bindThreadAndArchiveSource(input: { id: string; targetThreadId: string; providerBinaryVersion: string }): { run: ZeusCodexLegacyImportRecord; conversation: ZeusConversationWithMessagesRecord } {
+  bindThreadAndArchiveSource(input: { id: string; targetThreadId: string; providerBinaryVersion: string }): { run: AstraCodexLegacyImportRecord; conversation: AstraConversationWithMessagesRecord } {
     if (!input.targetThreadId.trim()) throw new Error('Codex legacy import target thread id is required.');
     const run = this.requireTransition(input.id, 'waiting', 'completed');
     const targetConversationId = `conversation_${randomId(12)}`;
@@ -1887,13 +1890,13 @@ export class CodexLegacyImportRepository {
     return { run: this.requireById(input.id), conversation };
   }
 
-  private requireById(id: string): ZeusCodexLegacyImportRecord {
+  private requireById(id: string): AstraCodexLegacyImportRecord {
     const record = this.getById(id);
     if (!record) throw new Error(`Codex legacy import record not found: ${id}`);
     return record;
   }
 
-  private requireTransition(id: string, from: CodexLegacyImportStatus, to: CodexLegacyImportStatus): ZeusCodexLegacyImportRecord {
+  private requireTransition(id: string, from: CodexLegacyImportStatus, to: CodexLegacyImportStatus): AstraCodexLegacyImportRecord {
     const record = this.requireById(id);
     if (record.status !== from) throw new Error(`Invalid Codex legacy import transition: ${record.status} -> ${to}.`);
     return record;
@@ -1901,10 +1904,10 @@ export class CodexLegacyImportRepository {
 }
 
 export class ConversationGoalRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   /** 统一读取用量完整性，历史只读数据库缺少控制表时仍保持可读。 */
-  get(conversationId: string): ZeusConversationGoalRecord | undefined {
+  get(conversationId: string): AstraConversationGoalRecord | undefined {
     const row = this.db.get<{
       conversation_id: string;
       provider_thread_id: string;
@@ -1938,7 +1941,7 @@ export class ConversationGoalRepository {
       : undefined;
   }
 
-  listActive(): ZeusConversationGoalRecord[] {
+  listActive(): AstraConversationGoalRecord[] {
     const ids = this.db.select<{ conversation_id: string }>(`SELECT conversation_id FROM conversation_goals WHERE status = 'active' ORDER BY updated_at, conversation_id`);
     return ids.flatMap((row) => {
       const goal = this.get(row.conversation_id);
@@ -1946,7 +1949,7 @@ export class ConversationGoalRepository {
     });
   }
 
-  upsert(goal: Omit<ZeusConversationGoalRecord, 'updatedAt'>, input: { eventKind?: ConversationGoalEventKind; providerTurnId?: string | null; occurredAt: string }): ZeusConversationGoalRecord {
+  upsert(goal: Omit<AstraConversationGoalRecord, 'updatedAt'>, input: { eventKind?: ConversationGoalEventKind; providerTurnId?: string | null; occurredAt: string }): AstraConversationGoalRecord {
     const status = assertEnum(goal.status, ['active', 'paused', 'blocked', 'usageLimited', 'budgetLimited', 'complete'] as const, 'conversation goal status');
     this.db.execute(
       `INSERT INTO conversation_goals (conversation_id, provider_thread_id, objective, status, token_budget, tokens_used, time_used_seconds, provider_created_at, provider_updated_at, updated_at)
@@ -1969,7 +1972,7 @@ export class ConversationGoalRepository {
     return true;
   }
 
-  listEvents(conversationId: string): ZeusConversationGoalEventRecord[] {
+  listEvents(conversationId: string): AstraConversationGoalEventRecord[] {
     return this.db
       .select<{
         id: string;
@@ -2003,7 +2006,7 @@ export class ConversationGoalRepository {
     conversationId: string,
     providerThreadId: string,
     kind: ConversationGoalEventKind,
-    goal: Pick<ZeusConversationGoalRecord, 'objective' | 'status' | 'tokenBudget' | 'tokensUsed' | 'timeUsedSeconds'>,
+    goal: Pick<AstraConversationGoalRecord, 'objective' | 'status' | 'tokenBudget' | 'tokensUsed' | 'timeUsedSeconds'>,
     providerTurnId: string | null,
     occurredAt: string,
   ): void {
@@ -2016,7 +2019,7 @@ export class ConversationGoalRepository {
 }
 
 export class ConversationTurnRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   /** 启动时按已接受提交的冻结运行段校正线程归属，保留轮次状态与诊断记录。 */
   restoreAcceptedThreadBindings(): void {
@@ -2038,13 +2041,13 @@ export class ConversationTurnRepository {
 
   /** 轮次完成与自动建议待办同事务保存，完成事件丢失后仍可恢复生成。 */
   upsert(
-    input: Omit<ZeusConversationTurnRecord, 'id' | 'errorJson' | 'planJson' | 'agentKind' | 'nativeRunId'> & {
+    input: Omit<AstraConversationTurnRecord, 'id' | 'errorJson' | 'planJson' | 'agentKind' | 'nativeRunId'> & {
       id?: string;
       error?: unknown;
       agentKind?: ConversationAgentKind | null;
       nativeRunId?: string | null;
     },
-  ): ZeusConversationTurnRecord {
+  ): AstraConversationTurnRecord {
     return this.db.transaction(() => {
       const status = assertEnum(input.status, ['queued', 'dispatching', 'running', 'waiting', 'paused', 'completed', 'interrupted', 'failed'] as const, 'conversation turn status');
       const existing = input.providerTurnId ? this.db.get<DbConversationTurnRow>(`SELECT * FROM conversation_turns WHERE provider_thread_id = ? AND provider_turn_id = ?`, [input.providerThreadId, input.providerTurnId]) : undefined;
@@ -2087,12 +2090,12 @@ export class ConversationTurnRepository {
     });
   }
 
-  getById(id: string): ZeusConversationTurnRecord | undefined {
+  getById(id: string): AstraConversationTurnRecord | undefined {
     const row = this.db.get<DbConversationTurnRow>(`SELECT * FROM conversation_turns WHERE id = ?`, [id]);
     return row ? mapConversationTurnRow(row) : undefined;
   }
 
-  getByProvider(providerThreadId: string, providerTurnId: string): ZeusConversationTurnRecord | undefined {
+  getByProvider(providerThreadId: string, providerTurnId: string): AstraConversationTurnRecord | undefined {
     const row = this.db.get<DbConversationTurnRow>(`SELECT * FROM conversation_turns WHERE provider_thread_id = ? AND provider_turn_id = ?`, [providerThreadId, providerTurnId]);
     return row ? mapConversationTurnRow(row) : undefined;
   }
@@ -2104,7 +2107,7 @@ export class ConversationTurnRepository {
       steps: Array<{ step: string; status: 'pending' | 'inProgress' | 'completed' }>;
     },
     updatedAt: string,
-  ): ZeusConversationTurnRecord {
+  ): AstraConversationTurnRecord {
     const existing = this.getById(id);
     if (!existing) throw new Error(`Conversation turn not found: ${id}`);
     const planJson = JSON.stringify(plan);
@@ -2112,12 +2115,12 @@ export class ConversationTurnRepository {
     return this.getById(id)!;
   }
 
-  listByConversation(conversationId: string): ZeusConversationTurnRecord[] {
+  listByConversation(conversationId: string): AstraConversationTurnRecord[] {
     return this.db.select<DbConversationTurnRow>(`SELECT * FROM conversation_turns WHERE conversation_id = ? ORDER BY created_at, id`, [conversationId]).map(mapConversationTurnRow);
   }
 
   /** 启动恢复只枚举尚未产生计划操作的计划轮次，避免逐会话读取全部历史轮次和提交。 */
-  listCompletedPlanRecoveryCandidates(agentKind: ConversationAgentKind): ZeusConversationTurnRecord[] {
+  listCompletedPlanRecoveryCandidates(agentKind: ConversationAgentKind): AstraConversationTurnRecord[] {
     return this.db
       .select<DbConversationTurnRow>(
         `SELECT turn.*
@@ -2138,7 +2141,7 @@ export class ConversationTurnRepository {
       .map(mapConversationTurnRow);
   }
 
-  getLatestActiveByConversation(conversationId: string): ZeusConversationTurnRecord | undefined {
+  getLatestActiveByConversation(conversationId: string): AstraConversationTurnRecord | undefined {
     const row = this.db.get<DbConversationTurnRow>(
       `SELECT id, conversation_id, provider_thread_id, provider_turn_id, client_submission_id, status,
               NULL AS error_json, NULL AS plan_json, started_at, completed_at, created_at, updated_at, agent_kind, native_run_id
@@ -2152,7 +2155,7 @@ export class ConversationTurnRepository {
   }
 
   /** 批量投影会话运行态时不加载错误和计划正文，避免逐会话查询与大 JSON 放大。 */
-  listInProgress(): ZeusConversationTurnRecord[] {
+  listInProgress(): AstraConversationTurnRecord[] {
     return this.db
       .select<DbConversationTurnRow>(
         `SELECT id, conversation_id, provider_thread_id, provider_turn_id, client_submission_id, status,
@@ -2166,14 +2169,14 @@ export class ConversationTurnRepository {
 }
 
 export class ConversationProviderSyncCheckpointRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
-  getByConversation(conversationId: string): ZeusConversationProviderSyncCheckpointRecord | undefined {
+  getByConversation(conversationId: string): AstraConversationProviderSyncCheckpointRecord | undefined {
     const row = this.db.get<DbConversationProviderSyncCheckpointRow>(`SELECT * FROM conversation_provider_sync_checkpoints WHERE conversation_id = ?`, [conversationId]);
     return row ? mapConversationProviderSyncCheckpointRow(row) : undefined;
   }
 
-  initialize(input: { conversationId: string; providerThreadId: string; baselineTurnId: string | null; timestamp: string }): ZeusConversationProviderSyncCheckpointRecord {
+  initialize(input: { conversationId: string; providerThreadId: string; baselineTurnId: string | null; timestamp: string }): AstraConversationProviderSyncCheckpointRecord {
     this.db.execute(
       `INSERT INTO conversation_provider_sync_checkpoints
          (conversation_id, provider_thread_id, baseline_turn_id, last_synced_turn_id, initialized_at, updated_at)
@@ -2188,7 +2191,7 @@ export class ConversationProviderSyncCheckpointRepository {
   }
 
   /** 产品会话切换到新的 Codex 分段时，检查点随当前原生线程重新建立边界。 */
-  rebind(input: { conversationId: string; providerThreadId: string; baselineTurnId: string | null; timestamp: string }): ZeusConversationProviderSyncCheckpointRecord {
+  rebind(input: { conversationId: string; providerThreadId: string; baselineTurnId: string | null; timestamp: string }): AstraConversationProviderSyncCheckpointRecord {
     this.db.execute(
       `UPDATE conversation_provider_sync_checkpoints
           SET provider_thread_id = ?, baseline_turn_id = ?, last_synced_turn_id = ?,
@@ -2202,7 +2205,7 @@ export class ConversationProviderSyncCheckpointRepository {
     return checkpoint;
   }
 
-  advance(input: { conversationId: string; providerThreadId: string; lastSyncedTurnId: string; timestamp: string }): ZeusConversationProviderSyncCheckpointRecord {
+  advance(input: { conversationId: string; providerThreadId: string; lastSyncedTurnId: string; timestamp: string }): AstraConversationProviderSyncCheckpointRecord {
     const checkpoint = this.getByConversation(input.conversationId);
     if (!checkpoint) throw new Error(`Provider 同步检查点不存在：${input.conversationId}`);
     if (checkpoint.providerThreadId !== input.providerThreadId) throw new Error(`Provider 同步检查点线程身份冲突：${input.conversationId}`);
@@ -2231,7 +2234,7 @@ export class CodexUsageLedgerRepository {
       MAX(cached_input_tokens > 0 OR cache_write_input_tokens > 0) AS hasCache
       FROM codex_usage_ledger GROUP BY providerId ORDER BY MIN(occurred_at || char(0) || id)`);
   }
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   upsert(input: UpsertCodexUsageLedgerInput): CodexUsageLedgerRecord {
     validateTokenUsageBreakdown(input.usage);
@@ -2361,11 +2364,11 @@ export class ConversationResourceRepository {
   private readonly transcript: ConversationTranscriptRepository;
 
   /** 绑定共享 SQLite，使资源替换与显示位置共享事务。 */
-  constructor(private readonly db: ZeusDatabasePort) {
+  constructor(private readonly db: AstraDatabasePort) {
     this.transcript = new ConversationTranscriptRepository(db);
   }
 
-  replaceForItem(itemId: string, resources: Array<Omit<ZeusConversationResourceRecord, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }>, updatedAt: string): ZeusConversationResourceRecord[] {
+  replaceForItem(itemId: string, resources: Array<Omit<AstraConversationResourceRecord, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }>, updatedAt: string): AstraConversationResourceRecord[] {
     return this.db.transaction(() => {
       const removed = this.listByItem(itemId);
       this.db.execute(`DELETE FROM conversation_resources WHERE item_id = ?`, [itemId]);
@@ -2417,22 +2420,22 @@ export class ConversationResourceRepository {
     });
   }
 
-  getById(id: string): ZeusConversationResourceRecord | undefined {
+  getById(id: string): AstraConversationResourceRecord | undefined {
     const row = this.db.get<DbConversationResourceRow>(`SELECT * FROM conversation_resources WHERE id = ?`, [id]);
     return row ? mapConversationResourceRow(row) : undefined;
   }
 
-  listByItem(itemId: string): ZeusConversationResourceRecord[] {
+  listByItem(itemId: string): AstraConversationResourceRecord[] {
     return this.db.select<DbConversationResourceRow>(`SELECT * FROM conversation_resources WHERE item_id = ? ORDER BY source_index, id`, [itemId]).map(mapConversationResourceRow);
   }
 
-  listByConversation(conversationId: string): ZeusConversationResourceRecord[] {
+  listByConversation(conversationId: string): AstraConversationResourceRecord[] {
     return this.db.select<DbConversationResourceRow>(`SELECT * FROM conversation_resources WHERE conversation_id = ? ORDER BY created_at, source_index, id`, [conversationId]).map(mapConversationResourceRow);
   }
 }
 
 export class ConversationSubmissionRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   createOrGet(input: {
     id?: string;
@@ -2455,7 +2458,7 @@ export class ConversationSubmissionRepository {
     replacementOfSubmissionId?: string | null;
     replacementReason?: string | null;
     executionSnapshotId?: string | null;
-  }): ZeusConversationSubmissionRecord {
+  }): AstraConversationSubmissionRecord {
     const kind = assertEnum(input.kind, ['message', 'steer'] as const, 'conversation submission kind');
     const requestedDelivery = assertEnum(input.requestedDelivery, ['queue', 'send_now'] as const, 'conversation submission requested delivery');
     const status = assertEnum(input.status, ['queued', 'dispatching', 'active', 'paused', 'completed', 'resolved', 'failed', 'cancelled', 'deleted'] as const, 'conversation submission status');
@@ -2500,23 +2503,23 @@ export class ConversationSubmissionRepository {
     return this.getById(id)!;
   }
 
-  getById(id: string): ZeusConversationSubmissionRecord | undefined {
+  getById(id: string): AstraConversationSubmissionRecord | undefined {
     const row = this.db.get<DbConversationSubmissionRow>(`SELECT * FROM conversation_submissions WHERE id = ?`, [id]);
     return row ? mapConversationSubmissionRow(row) : undefined;
   }
 
-  listByConversation(conversationId: string): ZeusConversationSubmissionRecord[] {
+  listByConversation(conversationId: string): AstraConversationSubmissionRecord[] {
     return this.db.select<DbConversationSubmissionRow>(`SELECT * FROM conversation_submissions WHERE conversation_id = ? ORDER BY queue_position, created_at, id`, [conversationId]).map(mapConversationSubmissionRow);
   }
 
   /** 只读取最早创建提交的身份：用于会话创建回执对账，与队列顺序无关。 */
-  getEarliestCreatedByConversation(conversationId: string): ZeusConversationSubmissionRecord | undefined {
+  getEarliestCreatedByConversation(conversationId: string): AstraConversationSubmissionRecord | undefined {
     const row = this.db.get<DbConversationSubmissionRow>(`SELECT * FROM conversation_submissions WHERE conversation_id = ? ORDER BY created_at, id LIMIT 1`, [conversationId]);
     return row ? mapConversationSubmissionRow(row) : undefined;
   }
 
   /** 来源关系保存在首次带来源的提交中，已有侧栏可在下一次引用时补齐关系。 */
-  getSourceContextSubmission(conversationId: string): ZeusConversationSubmissionRecord | undefined {
+  getSourceContextSubmission(conversationId: string): AstraConversationSubmissionRecord | undefined {
     const row = this.db.get<DbConversationSubmissionRow>(
       `SELECT * FROM conversation_submissions WHERE conversation_id = ? AND json_extract(input_json, '$.conversationContext.sourceConversation.id') IS NOT NULL ORDER BY created_at, id LIMIT 1`,
       [conversationId],
@@ -2544,7 +2547,7 @@ export class ConversationSubmissionRepository {
     return this.db.get<{ idempotency_key: string }>(`SELECT idempotency_key FROM conversation_submissions WHERE conversation_id = ? ORDER BY created_at, id LIMIT 1`, [conversationId])?.idempotency_key ?? null;
   }
 
-  listQueueByConversation(conversationId: string): ZeusConversationSubmissionRecord[] {
+  listQueueByConversation(conversationId: string): AstraConversationSubmissionRecord[] {
     return this.db
       .select<DbConversationSubmissionRow>(
         `SELECT * FROM conversation_submissions WHERE conversation_id = ? AND status IN ('queued', 'paused') AND COALESCE(json_extract(input_json, '$.expertRound'), 0) <> 1 ORDER BY queue_position, created_at, id`,
@@ -2554,7 +2557,7 @@ export class ConversationSubmissionRepository {
   }
 
   /** 展示交接保留 Provider 回显前的提交；本地接纳记录不能提前撤销气泡，调度仍使用独立队列。 */
-  listQueueProjectionByConversation(conversationId: string): ZeusConversationSubmissionRecord[] {
+  listQueueProjectionByConversation(conversationId: string): AstraConversationSubmissionRecord[] {
     return this.db
       .select<DbConversationSubmissionRow>(
         `SELECT * FROM conversation_submissions WHERE conversation_id = ?
@@ -2570,7 +2573,7 @@ export class ConversationSubmissionRepository {
   }
 
   /** Provider 与专家路由共用的权威队列；展示层仍通过 listQueueByConversation 隐藏内部专家提交。 */
-  listDispatchQueueByConversation(conversationId: string): ZeusConversationSubmissionRecord[] {
+  listDispatchQueueByConversation(conversationId: string): AstraConversationSubmissionRecord[] {
     return this.db
       .select<DbConversationSubmissionRow>(`SELECT * FROM conversation_submissions WHERE conversation_id = ? AND status IN ('queued', 'paused') ORDER BY queue_position, created_at, id`, [conversationId])
       .map(mapConversationSubmissionRow);
@@ -2580,7 +2583,7 @@ export class ConversationSubmissionRepository {
    * 可重排队列的唯一定义：所有仍参与用户排序的提交，包含暂停与失败的历史项。
    * 重排校验、手动重排和内部「提升到队首」必须共用它，避免各自拼名单后互相不认账。
    */
-  listReorderableByConversation(conversationId: string): ZeusConversationSubmissionRecord[] {
+  listReorderableByConversation(conversationId: string): AstraConversationSubmissionRecord[] {
     return this.db
       .select<DbConversationSubmissionRow>(`SELECT * FROM conversation_submissions WHERE conversation_id = ? AND ${reorderableSubmissionStatusSql} ORDER BY queue_position, created_at, id`, [conversationId])
       .map(mapConversationSubmissionRow);
@@ -2591,7 +2594,7 @@ export class ConversationSubmissionRepository {
     return this.listByConversation(conversationId).some(isInFlightSubmission);
   }
 
-  listRecoverable(): ZeusConversationSubmissionRecord[] {
+  listRecoverable(): AstraConversationSubmissionRecord[] {
     return this.db
       .select<DbConversationSubmissionRow>(
         `SELECT * FROM conversation_submissions WHERE status IN ('queued', 'dispatching', 'active', 'paused') AND COALESCE(json_extract(input_json, '$.expertRound'), 0) <> 1 ORDER BY conversation_id, queue_position, created_at, id`,
@@ -2613,13 +2616,13 @@ export class ConversationSubmissionRepository {
       inheritExecutionSnapshot?: boolean;
       updatedAt?: string;
     },
-  ): ZeusConversationSubmissionRecord {
+  ): AstraConversationSubmissionRecord {
     const existing = this.getById(id);
     if (!existing) throw new Error(`Conversation submission not found: ${id}`);
     // 已明确拒绝的引导允许从派发态退回队列；普通编辑仍不能改动派发中的提交。
     const rejectedSteer = input.reason === 'steer_replacement' && existing.status === 'dispatching';
     if (!rejectedSteer && existing.status !== 'queued' && existing.status !== 'paused' && existing.status !== 'failed') {
-      throw Object.assign(new Error('Only queued, paused, or failed submissions can be edited.'), { code: 'ZEUS_NATIVE_SUBMISSION_NOT_EDITABLE' as const });
+      throw Object.assign(new Error('Only queued, paused, or failed submissions can be edited.'), { code: 'ASTRA_NATIVE_SUBMISSION_NOT_EDITABLE' as const });
     }
     const updatedAt = input.updatedAt ?? nowIso();
     const replacementId = `conversation_submission_${randomId(12)}`;
@@ -2666,10 +2669,10 @@ export class ConversationSubmissionRepository {
   }
 
   /** 重排必须以可重排队列的完整成员为准，少一条、多一条或重复都会拒绝，防止错位或丢失。 */
-  reorderQueued(conversationId: string, orderedSubmissionIds: readonly string[], updatedAt = nowIso()): ZeusConversationSubmissionRecord[] {
+  reorderQueued(conversationId: string, orderedSubmissionIds: readonly string[], updatedAt = nowIso()): AstraConversationSubmissionRecord[] {
     const queued = this.listReorderableByConversation(conversationId);
     if (orderedSubmissionIds.length !== queued.length || new Set(orderedSubmissionIds).size !== queued.length || orderedSubmissionIds.some((id) => !queued.some((entry) => entry.id === id))) {
-      throw Object.assign(new Error('Queued submission reorder must contain every queued, paused, or failed submission exactly once.'), { code: 'ZEUS_NATIVE_QUEUE_REORDER_INVALID' as const });
+      throw Object.assign(new Error('Queued submission reorder must contain every queued, paused, or failed submission exactly once.'), { code: 'ASTRA_NATIVE_QUEUE_REORDER_INVALID' as const });
     }
     this.db.transaction(() => {
       orderedSubmissionIds.forEach((id, index) => this.db.execute(`UPDATE conversation_submissions SET queue_position = ?, updated_at = ? WHERE id = ? AND conversation_id = ?`, [index + 1, updatedAt, id, conversationId]));
@@ -2704,7 +2707,7 @@ export class ConversationSubmissionRepository {
       preserveError?: boolean;
       preserveSubmissionOutcome?: boolean;
     } = {},
-  ): ZeusConversationSubmissionRecord {
+  ): AstraConversationSubmissionRecord {
     const status = assertEnum(statusValue, ['queued', 'dispatching', 'active', 'paused', 'completed', 'resolved', 'failed', 'cancelled', 'deleted'] as const, 'conversation submission status');
     const updatedAt = input.updatedAt ?? nowIso();
     this.db.execute(
@@ -2745,13 +2748,13 @@ export class ConversationSubmissionRepository {
   }
 
   /** 同一明确拒绝只创建一次替代提交；中途问题答复必须保留原轮次约束。 */
-  requeueRejectedSteer(id: string, updatedAt = nowIso()): ZeusConversationSubmissionRecord {
+  requeueRejectedSteer(id: string, updatedAt = nowIso()): AstraConversationSubmissionRecord {
     const existing = this.getById(id);
     if (!existing) throw new Error(`Conversation submission not found: ${id}`);
     const parsedInput = parseStoredJson(existing.inputJson);
     if (!isPlainRecord(parsedInput)) throw new Error(`Conversation submission input is invalid: ${id}`);
     if (isPlainRecord(parsedInput.questionAnswer) && parsedInput.questionAnswer.asNewMessage !== true) {
-      throw Object.assign(new Error('原轮次已结束，回答不能自动进入下一轮。'), { code: 'ZEUS_ASYNC_QUESTION_TURN_ENDED' });
+      throw Object.assign(new Error('原轮次已结束，回答不能自动进入下一轮。'), { code: 'ASTRA_ASYNC_QUESTION_TURN_ENDED' });
     }
     // Provider 对账前后会重复调用此入口，必须复用已建立的替代身份。
     const previousReplacement = this.listByConversation(existing.conversationId).find((entry) => entry.replacementOfSubmissionId === id && entry.replacementReason === 'steer_replacement');
@@ -2779,7 +2782,7 @@ export class ConversationServerRequestRepository {
   private readonly transcript: ConversationTranscriptRepository;
 
   /** 绑定共享 SQLite，使问答状态与显示身份共享事务。 */
-  constructor(private readonly db: ZeusDatabasePort) {
+  constructor(private readonly db: AstraDatabasePort) {
     this.transcript = new ConversationTranscriptRepository(db);
   }
 
@@ -2798,7 +2801,7 @@ export class ConversationServerRequestRepository {
     autoResolutionState?: ConversationRequestAutoResolutionState;
     createdAt: string;
     resolvedAt?: string | null;
-  }): ZeusConversationServerRequestRecord {
+  }): AstraConversationServerRequestRecord {
     return this.db.transaction(() => {
       const requestKind = assertEnum(input.requestKind, ['command', 'file', 'permissions', 'request_user_input', 'mcp'] as const, 'conversation server request kind');
       const status = assertEnum(input.status, ['pending', 'resolved', 'declined', 'expired', 'failed'] as const, 'conversation server request status');
@@ -2845,7 +2848,7 @@ export class ConversationServerRequestRepository {
     });
   }
 
-  resolve(id: string, input: { response: unknown; isSecret?: boolean; questionIds?: string[]; answerCount?: number; resolvedAt: string }): ZeusConversationServerRequestRecord {
+  resolve(id: string, input: { response: unknown; isSecret?: boolean; questionIds?: string[]; answerCount?: number; resolvedAt: string }): AstraConversationServerRequestRecord {
     return this.db.transaction(() => {
       const existing = this.getById(id);
       if (!existing) throw new Error(`Conversation server request not found: ${id}`);
@@ -2861,10 +2864,10 @@ export class ConversationServerRequestRepository {
   }
 
   /**
-   * 宿主升级会终止旧 app-server 的瞬时请求通道，但用户仍需在同一 Zeus 会话中继续作答。
+   * 宿主升级会终止旧 app-server 的瞬时请求通道，但用户仍需在同一 Astra 会话中继续作答。
    * 这里只恢复待处理投影并写入明确交接标记；真正回复时必须重新校验原请求与用户答案。
    */
-  restorePendingAfterHostHandoff(id: string, input: { sourceInstanceId: string; capturedAt: string; restoredAt: string }): ZeusConversationServerRequestRecord {
+  restorePendingAfterHostHandoff(id: string, input: { sourceInstanceId: string; capturedAt: string; restoredAt: string }): AstraConversationServerRequestRecord {
     return this.restorePendingAfterTransportRecovery(id, {
       recoveryReason: 'host_handoff',
       sourceInstanceId: input.sourceInstanceId,
@@ -2875,7 +2878,7 @@ export class ConversationServerRequestRepository {
 
   /**
    * app-server 请求通道退出后，旧请求不能再通过原 RPC 作答，但仍可作为一次显式续接的恢复点。
-   * 该标记只恢复 Zeus 侧交互，不会把旧请求伪装成当前 app-server 的有效请求。
+   * 该标记只恢复 Astra 侧交互，不会把旧请求伪装成当前 app-server 的有效请求。
    */
   restorePendingAfterTransportRecovery(
     id: string,
@@ -2887,7 +2890,7 @@ export class ConversationServerRequestRepository {
       sourceGenerationId?: string;
       currentGenerationId?: string | null;
     },
-  ): ZeusConversationServerRequestRecord {
+  ): AstraConversationServerRequestRecord {
     return this.db.transaction(() => {
       const existing = this.getById(id);
       if (!existing) throw new Error(`Conversation server request not found: ${id}`);
@@ -2916,7 +2919,7 @@ export class ConversationServerRequestRepository {
     });
   }
 
-  /** 记录请求已由 Codex 的其他已授权客户端回答；Zeus 不持久化它看不到的答案正文。 */
+  /** 记录请求已由 Codex 的其他已授权客户端回答；Astra 不持久化它看不到的答案正文。 */
   resolveExternally(
     id: string,
     input: {
@@ -2924,7 +2927,7 @@ export class ConversationServerRequestRepository {
       resolvedAt: string;
       answerRecovery?: 'rollout_path_unavailable' | 'rollout_thread_mismatch' | 'request_call_missing' | 'request_call_ambiguous' | 'answer_output_missing' | 'answer_output_ambiguous' | 'answer_output_invalid';
     },
-  ): ZeusConversationServerRequestRecord {
+  ): AstraConversationServerRequestRecord {
     return this.db.transaction(() => {
       const existing = this.getById(id);
       if (!existing) throw new Error(`Conversation server request not found: ${id}`);
@@ -2940,7 +2943,7 @@ export class ConversationServerRequestRepository {
     });
   }
 
-  fail(id: string, input: { error: unknown; resolvedAt: string }): ZeusConversationServerRequestRecord {
+  fail(id: string, input: { error: unknown; resolvedAt: string }): AstraConversationServerRequestRecord {
     return this.db.transaction(() => {
       const existing = this.getById(id);
       if (!existing) throw new Error(`Conversation server request not found: ${id}`);
@@ -2952,7 +2955,7 @@ export class ConversationServerRequestRepository {
     });
   }
 
-  expire(id: string, input: { response: unknown; resolvedAt: string }): ZeusConversationServerRequestRecord {
+  expire(id: string, input: { response: unknown; resolvedAt: string }): AstraConversationServerRequestRecord {
     return this.db.transaction(() => {
       const existing = this.getById(id);
       if (!existing) throw new Error(`Conversation server request not found: ${id}`);
@@ -2964,11 +2967,11 @@ export class ConversationServerRequestRepository {
     });
   }
 
-  snooze(id: string): ZeusConversationServerRequestRecord {
+  snooze(id: string): AstraConversationServerRequestRecord {
     return this.db.transaction(() => {
       const existing = this.getById(id);
       if (!existing) throw new Error(`Conversation server request not found: ${id}`);
-      if (existing.status !== 'pending') throw Object.assign(new Error('Only a pending request can be snoozed.'), { code: 'ZEUS_CODEX_SERVER_REQUEST_NOT_PENDING' as const });
+      if (existing.status !== 'pending') throw Object.assign(new Error('Only a pending request can be snoozed.'), { code: 'ASTRA_CODEX_SERVER_REQUEST_NOT_PENDING' as const });
       this.db.execute(`UPDATE conversation_server_requests SET auto_resolution_state = 'snoozed', expires_at = NULL WHERE id = ?`, [id]);
       const record = this.getById(id)!;
       this.registerRequestTranscript(record);
@@ -2976,12 +2979,12 @@ export class ConversationServerRequestRepository {
     });
   }
 
-  getById(id: string): ZeusConversationServerRequestRecord | undefined {
+  getById(id: string): AstraConversationServerRequestRecord | undefined {
     const row = this.db.get<DbConversationServerRequestRow>(`SELECT * FROM conversation_server_requests WHERE id = ?`, [id]);
     return row ? mapConversationServerRequestRow(row) : undefined;
   }
 
-  getByProvider(transportGenerationId: string, providerRequestId: string | number): ZeusConversationServerRequestRecord | undefined {
+  getByProvider(transportGenerationId: string, providerRequestId: string | number): AstraConversationServerRequestRecord | undefined {
     const row = this.db.get<DbConversationServerRequestRow>(`SELECT * FROM conversation_server_requests WHERE transport_generation_id = ? AND provider_request_id_json = ?`, [
       transportGenerationId,
       serializeProviderRequestId(providerRequestId),
@@ -2989,20 +2992,20 @@ export class ConversationServerRequestRepository {
     return row ? mapConversationServerRequestRow(row) : undefined;
   }
 
-  listByConversation(conversationId: string): ZeusConversationServerRequestRecord[] {
+  listByConversation(conversationId: string): AstraConversationServerRequestRecord[] {
     return this.db.select<DbConversationServerRequestRow>(`SELECT * FROM conversation_server_requests WHERE conversation_id = ? ORDER BY created_at, id`, [conversationId]).map(mapConversationServerRequestRow);
   }
 
-  listPendingByConversation(conversationId: string): ZeusConversationServerRequestRecord[] {
+  listPendingByConversation(conversationId: string): AstraConversationServerRequestRecord[] {
     return this.db.select<DbConversationServerRequestRow>(`SELECT * FROM conversation_server_requests WHERE conversation_id = ? AND status = 'pending' ORDER BY created_at, id`, [conversationId]).map(mapConversationServerRequestRow);
   }
 
-  listPending(): ZeusConversationServerRequestRecord[] {
+  listPending(): AstraConversationServerRequestRecord[] {
     return this.db.select<DbConversationServerRequestRow>(`SELECT * FROM conversation_server_requests WHERE status = 'pending' ORDER BY created_at, id`).map(mapConversationServerRequestRow);
   }
 
   /** 问题创建与回答只更新同一张问答卡，不形成普通用户输入边界。 */
-  private registerRequestTranscript(record: ZeusConversationServerRequestRecord): void {
+  private registerRequestTranscript(record: AstraConversationServerRequestRecord): void {
     this.transcript.registerSource({
       conversationId: record.conversationId,
       sourceDomain: 'request',
@@ -3021,9 +3024,9 @@ export class ConversationServerRequestRepository {
 }
 
 export class ConversationPlanActionRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
-  createPending(input: { conversationId: string; turnId: string; planItemId: string; createdAt: string }): ZeusConversationPlanActionRecord {
+  createPending(input: { conversationId: string; turnId: string; planItemId: string; createdAt: string }): AstraConversationPlanActionRecord {
     const existing = this.db.get<DbConversationPlanActionRow>(`SELECT * FROM conversation_plan_actions WHERE plan_item_id = ?`, [input.planItemId]);
     if (existing) return mapConversationPlanActionRow(existing);
     return this.db.transaction(() => {
@@ -3044,17 +3047,17 @@ export class ConversationPlanActionRepository {
     });
   }
 
-  getById(id: string): ZeusConversationPlanActionRecord | undefined {
+  getById(id: string): AstraConversationPlanActionRecord | undefined {
     const row = this.db.get<DbConversationPlanActionRow>(`SELECT * FROM conversation_plan_actions WHERE id = ?`, [id]);
     return row ? mapConversationPlanActionRow(row) : undefined;
   }
 
-  getLatestPending(conversationId: string): ZeusConversationPlanActionRecord | undefined {
+  getLatestPending(conversationId: string): AstraConversationPlanActionRecord | undefined {
     const row = this.db.get<DbConversationPlanActionRow>(`SELECT * FROM conversation_plan_actions WHERE conversation_id = ? AND status = 'pending' ORDER BY created_at DESC, id DESC LIMIT 1`, [conversationId]);
     return row ? mapConversationPlanActionRow(row) : undefined;
   }
 
-  listByConversation(conversationId: string): ZeusConversationPlanActionRecord[] {
+  listByConversation(conversationId: string): AstraConversationPlanActionRecord[] {
     return this.db.select<DbConversationPlanActionRow>(`SELECT * FROM conversation_plan_actions WHERE conversation_id = ? ORDER BY created_at, id`, [conversationId]).map(mapConversationPlanActionRow);
   }
 
@@ -3066,7 +3069,7 @@ export class ConversationPlanActionRepository {
       submissionId?: string | null;
       resolvedAt: string;
     },
-  ): ZeusConversationPlanActionRecord {
+  ): AstraConversationPlanActionRecord {
     const status = assertEnum(input.status, ['dismissed', 'implemented', 'refinement_requested'] as const, 'conversation plan action resolution');
     return this.db.transaction(() =>
       this.resolveLatestPendingInCurrentTransaction(id, conversationId, {
@@ -3076,7 +3079,7 @@ export class ConversationPlanActionRepository {
     );
   }
 
-  /** 仅供已经持有 ZeusDatabasePort transaction 的领域操作组合调用。 */
+  /** 仅供已经持有 AstraDatabasePort transaction 的领域操作组合调用。 */
   resolveLatestPendingInCurrentTransaction(
     id: string,
     conversationId: string,
@@ -3085,11 +3088,11 @@ export class ConversationPlanActionRepository {
       submissionId?: string | null;
       resolvedAt: string;
     },
-  ): ZeusConversationPlanActionRecord {
+  ): AstraConversationPlanActionRecord {
     const status = assertEnum(input.status, ['dismissed', 'implemented', 'refinement_requested'] as const, 'conversation plan action resolution');
     const latest = this.getLatestPending(conversationId);
     if (!latest || latest.id !== id) {
-      throw Object.assign(new Error('Plan implementation request is stale or already resolved.'), { code: 'ZEUS_PLAN_IMPLEMENTATION_REQUEST_STALE' as const });
+      throw Object.assign(new Error('Plan implementation request is stale or already resolved.'), { code: 'ASTRA_PLAN_IMPLEMENTATION_REQUEST_STALE' as const });
     }
     this.db.execute(`UPDATE conversation_plan_actions SET status = ?, submission_id = ?, resolved_at = ?, updated_at = ? WHERE id = ? AND status = 'pending'`, [status, input.submissionId ?? null, input.resolvedAt, input.resolvedAt, id]);
     const updated = this.getById(id)!;
@@ -3099,7 +3102,7 @@ export class ConversationPlanActionRepository {
 }
 
 export class IdempotencyRequestRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   createOrGet(input: {
     scope: string;
@@ -3110,7 +3113,7 @@ export class IdempotencyRequestRepository {
     response?: unknown;
     resourceId?: string | null;
     createdAt: string;
-  }): ZeusIdempotencyRequestRecord {
+  }): AstraIdempotencyRequestRecord {
     const status = assertEnum(input.status, ['in_progress', 'completed', 'failed'] as const, 'idempotency request status');
     const existing = this.db.get<DbIdempotencyRequestRow>(`SELECT * FROM idempotency_requests WHERE scope = ? AND idempotency_key = ?`, [input.scope, input.idempotencyKey]);
     if (existing) {
@@ -3131,12 +3134,12 @@ export class IdempotencyRequestRepository {
     return mapIdempotencyRequestRow(this.db.get<DbIdempotencyRequestRow>(`SELECT * FROM idempotency_requests WHERE scope = ? AND idempotency_key = ?`, [input.scope, input.idempotencyKey])!);
   }
 
-  get(scope: string, idempotencyKey: string): ZeusIdempotencyRequestRecord | undefined {
+  get(scope: string, idempotencyKey: string): AstraIdempotencyRequestRecord | undefined {
     const row = this.db.get<DbIdempotencyRequestRow>(`SELECT * FROM idempotency_requests WHERE scope = ? AND idempotency_key = ?`, [scope, idempotencyKey]);
     return row ? mapIdempotencyRequestRow(row) : undefined;
   }
 
-  complete(input: { scope: string; idempotencyKey: string; status: 'completed' | 'failed'; httpStatus: number; response: unknown; resourceId?: string | null; updatedAt: string }): ZeusIdempotencyRequestRecord {
+  complete(input: { scope: string; idempotencyKey: string; status: 'completed' | 'failed'; httpStatus: number; response: unknown; resourceId?: string | null; updatedAt: string }): AstraIdempotencyRequestRecord {
     const existing = this.get(input.scope, input.idempotencyKey);
     if (!existing) throw new Error(`Idempotency request not found: ${input.scope}/${input.idempotencyKey}`);
     this.db.execute(
@@ -3302,7 +3305,7 @@ export function validateRateLimitsSnapshot(snapshot: unknown): asserts snapshot 
   }
 }
 
-export function shouldAcceptProviderSnapshot(db: ZeusDatabasePort, incoming: ProviderSequenceSnapshot, current: ProviderSequenceSnapshot | undefined): boolean {
+export function shouldAcceptProviderSnapshot(db: AstraDatabasePort, incoming: ProviderSequenceSnapshot, current: ProviderSequenceSnapshot | undefined): boolean {
   const row = db.get<{ value_json: string }>(`SELECT value_json FROM settings WHERE key = ?`, [providerGenerationOrderSettingKey]);
   let generationIds: string[] = [];
   if (row) {
@@ -3371,7 +3374,7 @@ export function isPlainRecord(value: unknown): value is Record<string, unknown> 
 }
 
 function throwIdempotencyConflict(scope: string, key: string): never {
-  throw Object.assign(new Error(`Idempotency key conflict for ${scope}/${key}`), { code: 'ZEUS_IDEMPOTENCY_CONFLICT' as const });
+  throw Object.assign(new Error(`Idempotency key conflict for ${scope}/${key}`), { code: 'ASTRA_IDEMPOTENCY_CONFLICT' as const });
 }
 
 function serializeProviderRequestId(value: string | number): string {
@@ -3394,7 +3397,7 @@ function assertConversationServerRequestIdentity(existing: DbConversationServerR
   const sameSecretClassification = (existing.contains_secret === 1) === containsSecret;
   if (sameKind && samePayload && sameSecretClassification) return;
   throw Object.assign(new Error('Codex server request identity conflicts with an existing generation-scoped provider request.'), {
-    code: 'ZEUS_CODEX_SERVER_REQUEST_IDENTITY_CONFLICT' as const,
+    code: 'ASTRA_CODEX_SERVER_REQUEST_IDENTITY_CONFLICT' as const,
   });
 }
 
@@ -3708,7 +3711,7 @@ interface DbIdempotencyRequestRow {
   updated_at: string;
 }
 
-function mapConversationRow(row: DbConversationRow): ZeusConversationRecord {
+function mapConversationRow(row: DbConversationRow): AstraConversationRecord {
   return {
     id: row.id,
     projectId: row.project_id,
@@ -3759,7 +3762,7 @@ function mapConversationRow(row: DbConversationRow): ZeusConversationRecord {
   };
 }
 
-function mapConversationMessageRow(row: DbConversationMessageRow): ZeusConversationMessageRecord {
+function mapConversationMessageRow(row: DbConversationMessageRow): AstraConversationMessageRecord {
   return {
     id: row.id,
     conversationId: row.conversation_id,
@@ -3775,7 +3778,7 @@ function mapConversationMessageRow(row: DbConversationMessageRow): ZeusConversat
   };
 }
 
-function mapCodexLegacyImportRow(row: DbCodexLegacyImportRow): ZeusCodexLegacyImportRecord {
+function mapCodexLegacyImportRow(row: DbCodexLegacyImportRow): AstraCodexLegacyImportRecord {
   return {
     id: row.id,
     providerImportId: row.provider_import_id,
@@ -3795,7 +3798,7 @@ function mapCodexLegacyImportRow(row: DbCodexLegacyImportRow): ZeusCodexLegacyIm
   };
 }
 
-function mapConversationTurnRow(row: DbConversationTurnRow): ZeusConversationTurnRecord {
+function mapConversationTurnRow(row: DbConversationTurnRow): AstraConversationTurnRecord {
   return {
     id: row.id,
     conversationId: row.conversation_id,
@@ -3814,7 +3817,7 @@ function mapConversationTurnRow(row: DbConversationTurnRow): ZeusConversationTur
   };
 }
 
-function mapConversationProviderSyncCheckpointRow(row: DbConversationProviderSyncCheckpointRow): ZeusConversationProviderSyncCheckpointRecord {
+function mapConversationProviderSyncCheckpointRow(row: DbConversationProviderSyncCheckpointRow): AstraConversationProviderSyncCheckpointRecord {
   return {
     conversationId: row.conversation_id,
     providerThreadId: row.provider_thread_id,
@@ -3874,7 +3877,7 @@ export function subtractTokenUsageBreakdown(total: TokenUsageBreakdown, baseline
   };
 }
 
-function mapAgentCapabilitySnapshotRow(row: DbAgentCapabilitySnapshotRow): ZeusAgentCapabilitySnapshotRecord {
+function mapAgentCapabilitySnapshotRow(row: DbAgentCapabilitySnapshotRow): AstraAgentCapabilitySnapshotRecord {
   return {
     id: row.id,
     agentKind: row.agent_kind,
@@ -3889,7 +3892,7 @@ function mapAgentCapabilitySnapshotRow(row: DbAgentCapabilitySnapshotRow): ZeusA
   };
 }
 
-function mapConversationResourceRow(row: DbConversationResourceRow): ZeusConversationResourceRecord {
+function mapConversationResourceRow(row: DbConversationResourceRow): AstraConversationResourceRecord {
   return {
     id: row.id,
     projectId: row.project_id,
@@ -3908,7 +3911,7 @@ function mapConversationResourceRow(row: DbConversationResourceRow): ZeusConvers
   };
 }
 
-function mapConversationSubmissionRow(row: DbConversationSubmissionRow): ZeusConversationSubmissionRecord {
+function mapConversationSubmissionRow(row: DbConversationSubmissionRow): AstraConversationSubmissionRecord {
   return {
     id: row.id,
     conversationId: row.conversation_id,
@@ -3939,7 +3942,7 @@ function mapConversationSubmissionRow(row: DbConversationSubmissionRow): ZeusCon
   };
 }
 
-function mapConversationServerRequestRow(row: DbConversationServerRequestRow): ZeusConversationServerRequestRecord {
+function mapConversationServerRequestRow(row: DbConversationServerRequestRow): AstraConversationServerRequestRecord {
   return {
     id: row.id,
     conversationId: row.conversation_id,
@@ -3959,7 +3962,7 @@ function mapConversationServerRequestRow(row: DbConversationServerRequestRow): Z
   };
 }
 
-function mapConversationPlanActionRow(row: DbConversationPlanActionRow): ZeusConversationPlanActionRecord {
+function mapConversationPlanActionRow(row: DbConversationPlanActionRow): AstraConversationPlanActionRecord {
   return {
     id: row.id,
     conversationId: row.conversation_id,
@@ -3973,7 +3976,7 @@ function mapConversationPlanActionRow(row: DbConversationPlanActionRow): ZeusCon
   };
 }
 
-function mapIdempotencyRequestRow(row: DbIdempotencyRequestRow): ZeusIdempotencyRequestRecord {
+function mapIdempotencyRequestRow(row: DbIdempotencyRequestRow): AstraIdempotencyRequestRecord {
   return {
     scope: row.scope,
     idempotencyKey: row.idempotency_key,

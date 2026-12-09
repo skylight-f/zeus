@@ -42,7 +42,7 @@ const labels = {
     fullAccess: '完全访问',
     fullAccessDescription: '可访问任意文件、运行命令和联网，无需逐次批准',
     title: '要开启完全访问吗？',
-    introduction: '开启后，Zeus 可以在无需逐次批准的情况下，于这台 Mac 的任意位置运行命令、访问互联网以及创建和编辑文件，包括但不限于：',
+    introduction: '开启后，Astra 可以在无需逐次批准的情况下，于这台 Mac 的任意位置运行命令、访问互联网以及创建和编辑文件，包括但不限于：',
     filesTitle: '文件与文件夹',
     filesDescription: '读取、创建、修改或删除这台 Mac 上任意位置的文件',
     terminalTitle: '终端命令',
@@ -66,7 +66,7 @@ const labels = {
     fullAccess: 'Full access',
     fullAccessDescription: 'Access any file, run commands, and use the network without per-action approval',
     title: 'Enable full access?',
-    introduction: 'Zeus will be able to run commands, use the internet, and create or edit files anywhere on this Mac without asking for approval each time, including:',
+    introduction: 'Astra will be able to run commands, use the internet, and create or edit files anywhere on this Mac without asking for approval each time, including:',
     filesTitle: 'Files and folders',
     filesDescription: 'Read, create, modify, or delete files anywhere on this Mac',
     terminalTitle: 'Terminal commands',
@@ -161,7 +161,7 @@ export function FullAccessConfirmation(props: { language: SessionUiLanguage; onD
       aria-describedby={`${introductionId} ${riskId}`}
     >
       <section
-        className="session-permission-dialog zeus-solid-form-surface"
+        className="session-permission-dialog astra-solid-form-surface"
         onKeyDown={(event) => {
           if (event.key !== 'Escape') return;
           event.stopPropagation();

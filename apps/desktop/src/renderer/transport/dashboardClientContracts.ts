@@ -1,5 +1,5 @@
 import type { ProjectGitAction, ProjectGitActionResponse, ProjectGitCommitDetail, ProjectGitWorkbenchSnapshot, ProjectGitOperationPage, GitDiffSummary } from '../features/git/gitContracts.js';
-import type { ZeusClientPerformanceSpan } from './localApiTransport.js';
+import type { AstraClientPerformanceSpan } from './localApiTransport.js';
 import type { ProjectGitPushPreview, ProjectGitPushPreviewInput } from '../features/git/gitContracts.js';
 
 export interface DashboardClientOptions {
@@ -9,7 +9,7 @@ export interface DashboardClientOptions {
   readOnlyValidation?: ReadOnlyValidationIdentity;
   refreshLocalServerConfig?: () => Promise<DashboardClientOptions>;
   projectGitWorkbench?: ProjectGitWorkbenchBridge;
-  onPerformanceSpan?: (span: ZeusClientPerformanceSpan) => void;
+  onPerformanceSpan?: (span: AstraClientPerformanceSpan) => void;
 }
 
 export interface ReadOnlyValidationIdentity {
@@ -24,7 +24,7 @@ export interface ProjectGitWorkbenchBridge {
   loadOperations: (projectId: string, cursor?: string) => Promise<ProjectGitOperationPage>;
   loadWorkbench: (projectId: string, includePatches?: boolean) => Promise<ProjectGitWorkbenchSnapshot>;
   /** 项目当前分支与候选引用由当前桌面进程读取。 */
-  loadBranches?: (projectId: string, includeReferences: boolean) => Promise<import('@zeus/git-core').ProjectGitBranchSelection>;
+  loadBranches?: (projectId: string, includeReferences: boolean) => Promise<import('@astra/git-core').ProjectGitBranchSelection>;
   loadCommit: (projectId: string, repositoryId: string, commitHash: string) => Promise<ProjectGitCommitDetail>;
   /** 推送预览跟随当前桌面版本，不能交给另一宿主解析仓库身份。 */
   loadPushPreview: (projectId: string, repositoryId: string, input: ProjectGitPushPreviewInput) => Promise<ProjectGitPushPreview>;
@@ -42,7 +42,7 @@ export interface ExecutionHostTransition {
   };
 }
 
-export interface ZeusRealtimeEvent {
+export interface AstraRealtimeEvent {
   id: string;
   type: string;
   payload: Record<string, unknown>;
@@ -50,4 +50,4 @@ export interface ZeusRealtimeEvent {
 }
 
 /** quitting 表示主动退出，界面不再显示断线恢复提示。 */
-export type ZeusRealtimeConnectionState = 'connecting' | 'connected' | 'reconnecting' | 'quitting';
+export type AstraRealtimeConnectionState = 'connecting' | 'connected' | 'reconnecting' | 'quitting';

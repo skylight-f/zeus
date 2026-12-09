@@ -1,4 +1,4 @@
-import { userFacingErrorCause, type UserFacingErrorCause } from '@zeus/shared';
+import { userFacingErrorCause, type UserFacingErrorCause } from '@astra/shared';
 import type { GitDiffSummary, GitOperationConfirmation } from '../../apiClient.js';
 import type { GitApiClient } from './gitApiClient.js';
 import { errorMessage, ExternalStore } from '../../externalStore.js';

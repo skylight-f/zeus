@@ -1,7 +1,7 @@
 /** 登录和模型配置变化使同一窗口内的展示缓存失效。 */
-export const codexCapabilitiesChangedEvent = 'zeus:codex-capabilities-changed';
+export const codexCapabilitiesChangedEvent = 'astra:codex-capabilities-changed';
 /** 同窗口和独立窗口共用外观失效信号。 */
-export const modelProviderAppearanceChangedEvent = 'zeus:model-provider-appearance-changed';
+export const modelProviderAppearanceChangedEvent = 'astra:model-provider-appearance-changed';
 
 /** 成功保存后只广播修订信号，图片仍从本地服务读取。 */
 export function notifyModelProviderAppearanceChanged(): void {

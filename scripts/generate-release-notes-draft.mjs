@@ -3,7 +3,7 @@ import { readDistributionVersion } from './desktop-distribution.mjs';
 import { distributionAppName, distributionArtifactPrefix } from './desktop-distribution.mjs';
 import { releaseTag, versionFromReleaseTag } from './desktop-distribution.mjs';
 /* global console, process */
-import { zeusDistribution } from './desktop-distribution.mjs';
+import { astraDistribution } from './desktop-distribution.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -40,13 +40,13 @@ const evidence = buildEvidence();
 writeFileSync(evidencePath, evidence, { mode: 0o600 });
 const prompt = await buildPrompt(evidencePath, evidence);
 
-console.log(`Zeus 发布内容草稿：版本 ${releaseVersion}，范围 ${baseTag}..${shortHeadSha}`);
+console.log(`Astra 发布内容草稿：版本 ${releaseVersion}，范围 ${baseTag}..${shortHeadSha}`);
 let response;
 let usedDeterministicFallback = false;
 try {
   const generated = await requestDeepSeekReleaseNotes(prompt);
   response = generated.output;
-  console.log(`发布说明已由 Zeus 配置的 DeepSeek ${generated.model} 生成。`);
+  console.log(`发布说明已由 Astra 配置的 DeepSeek ${generated.model} 生成。`);
 } catch (error) {
   console.warn(`DeepSeek 生成发布说明失败，使用确定性模板继续：${error instanceof Error ? error.message : String(error)}`);
   response = buildDeterministicFallback();
@@ -72,8 +72,8 @@ writeFileSync(draftPath, markdown, { mode: 0o600 });
 
 console.log(`发布内容草稿：${draftPath}`);
 console.log(`生成证据：${evidencePath}`);
-console.log(`ZEUS_ARTIFACT_FILE=${draftPath}`);
-console.log(`ZEUS_ARTIFACT_FILE=${evidencePath}`);
+console.log(`ASTRA_ARTIFACT_FILE=${draftPath}`);
+console.log(`ASTRA_ARTIFACT_FILE=${evidencePath}`);
 
 function buildEvidence() {
   const committedFiles = git(['diff', '--name-status', `${baseTag}..${headSha}`], { maxBuffer: 4 * 1024 * 1024 });
@@ -85,7 +85,7 @@ function buildEvidence() {
   const minimumSystemVersion = readMinimumSystemVersion();
 
   return [
-    '# Zeus 发布内容生成证据',
+    '# Astra 发布内容生成证据',
     '',
     '## 候选版本',
     '',
@@ -157,7 +157,7 @@ async function buildPrompt(currentEvidencePath, currentEvidence) {
 5. 当前公开制品若仍是 ad-hoc、未公证，只能描述为手动升级，不得声称应用内自动安装可用。
 6. 必须使用简体中文，标题必须精确为“# ${distributionAppName} ${releaseVersion} 更新内容”。
 7. 必须包含“## 如何升级”“## 系统要求与已知限制”“## 发布验证”三个二级标题；前面按真实变化生成一至四个用户向主题。
-8. “如何升级”必须包含本发行版 https://github.com/${zeusDistribution.repository}/releases 和版本化 DMG 文件名 \`${distributionArtifactPrefix}-${releaseVersion}-arm64.dmg\`。Homebrew 状态：${zeusDistribution.homebrewEnabled ? '已启用，写明本发行版 Tap 升级命令' : '尚未启用，不要推荐 Homebrew 安装或升级'}。
+8. “如何升级”必须包含本发行版 https://github.com/${astraDistribution.repository}/releases 和版本化 DMG 文件名 \`${distributionArtifactPrefix}-${releaseVersion}-arm64.dmg\`。Homebrew 状态：${astraDistribution.homebrewEnabled ? '已启用，写明本发行版 Tap 升级命令' : '尚未启用，不要推荐 Homebrew 安装或升级'}。
 9. 不写营销套话，不虚构性能数字，不使用源码行号或内部任务编号充当用户说明。
 10. 这是最终公开正文的候选版本，不要写 GitHub Release 已发布、Tap 已同步或用户已经完成升级，也不要留下只在草稿阶段成立的时态。
 ${automatedRelease ? '11. 本次用于无人值守发布。confidence 只评价正文中的用户向变更事实；这些事实均有明确证据时设为 high 且 uncertainties 返回空数组。发布门禁必须先完成才允许创建公开 Release，因此“发布验证”应写成长期有效的公开条件，不写“将执行”“尚未发生”或草稿通过后的步骤。任何用户向变更事实的疑点都必须放入 uncertainties，禁止用“待确认”“待验证”“TODO”“TBD”等占位语掩盖。已有证据支持的限制影响可以如实使用“可能”等概率表达。' : '11. 发布验证没有同一候选提交证据时，保留“待发布门禁确认”。'}
@@ -223,7 +223,7 @@ function git(args, options = {}) {
 
 function resolveBaseTag(rawValue) {
   const requested = rawValue?.trim();
-  const tag = requested || git(['describe', '--tags', '--abbrev=0', '--match', `${zeusDistribution.releaseTagPrefix}[0-9]*`]);
+  const tag = requested || git(['describe', '--tags', '--abbrev=0', '--match', `${astraDistribution.releaseTagPrefix}[0-9]*`]);
   if (!versionFromReleaseTag(tag)) {
     throw new Error(`BASE_TAG 必须是稳定版本标签，例如 v0.1.9；当前值为 ${tag || 'empty'}。`);
   }
@@ -243,9 +243,9 @@ function boundedText(rawValue, maxLength) {
 }
 
 function resolveOutputDirectory(version, shortSha) {
-  const commandRunDirectory = process.env.ZEUS_COMMAND_RUN_DIR?.trim();
+  const commandRunDirectory = process.env.ASTRA_COMMAND_RUN_DIR?.trim();
   if (commandRunDirectory) return resolve(commandRunDirectory);
-  return mkdtempSync(join(tmpdir(), `zeus-release-draft-${version}-${shortSha}-`));
+  return mkdtempSync(join(tmpdir(), `astra-release-draft-${version}-${shortSha}-`));
 }
 
 function readPackageVersion(path) {
@@ -258,12 +258,12 @@ function readMinimumSystemVersion() {
 }
 
 async function requestDeepSeekReleaseNotes(prompt) {
-  const rawUrl = process.env.ZEUS_RELEASE_NOTES_API_URL?.trim() ?? '';
-  const capability = process.env.ZEUS_RELEASE_NOTES_CAPABILITY?.trim() ?? '';
-  if (!rawUrl || !capability) throw new Error('当前命令没有 Zeus 发布说明能力令牌');
+  const rawUrl = process.env.ASTRA_RELEASE_NOTES_API_URL?.trim() ?? '';
+  const capability = process.env.ASTRA_RELEASE_NOTES_CAPABILITY?.trim() ?? '';
+  if (!rawUrl || !capability) throw new Error('当前命令没有 Astra 发布说明能力令牌');
   const url = new URL(rawUrl);
   if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost', '::1'].includes(url.hostname)) {
-    throw new Error('发布说明能力只允许调用 Zeus 本机服务');
+    throw new Error('发布说明能力只允许调用 Astra 本机服务');
   }
   const controller = new globalThis.AbortController();
   const timeout = globalThis.setTimeout(() => controller.abort(), 90_000);
@@ -271,7 +271,7 @@ async function requestDeepSeekReleaseNotes(prompt) {
     const apiResponse = await globalThis.fetch(url, {
       method: 'POST',
       headers: { Accept: 'application/json', Authorization: `Bearer ${capability}`, 'Content-Type': 'application/json' },
-      // 具体模型由 Zeus 本机服务按已配置的 DeepSeek 连接解析，命令侧不写死模型 ID。
+      // 具体模型由 Astra 本机服务按已配置的 DeepSeek 连接解析，命令侧不写死模型 ID。
       body: JSON.stringify({ prompt }),
       signal: controller.signal,
     });
@@ -281,7 +281,7 @@ async function requestDeepSeekReleaseNotes(prompt) {
       throw new Error(message);
     }
     const output = payload?.output;
-    if (!output || typeof output.markdown !== 'string') throw new Error('Zeus 本机服务没有返回有效发布说明');
+    if (!output || typeof output.markdown !== 'string') throw new Error('Astra 本机服务没有返回有效发布说明');
     return { model: typeof payload?.model === 'string' ? payload.model : 'DeepSeek', output };
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') throw new Error('DeepSeek 在 90 秒内没有返回');
@@ -305,7 +305,7 @@ function buildDeterministicFallback() {
       '',
       '## 如何升级',
       '',
-      ...(zeusDistribution.homebrewEnabled ? [`- Homebrew 用户可执行 \`brew upgrade --cask ${zeusDistribution.homebrewTap}/${zeusDistribution.cask}\`。`] : []),
+      ...(astraDistribution.homebrewEnabled ? [`- Homebrew 用户可执行 \`brew upgrade --cask ${astraDistribution.homebrewTap}/${astraDistribution.cask}\`。`] : []),
       `- 也可以下载 \`${distributionArtifactPrefix}-${releaseVersion}-arm64.dmg\`，退出正在运行的 ${distributionAppName} 后覆盖安装。`,
       '',
       '## 系统要求与已知限制',
@@ -342,7 +342,7 @@ function validateDraft(markdown) {
   for (const heading of ['## 如何升级', '## 系统要求与已知限制', '## 发布验证']) {
     if (!markdown.includes(`\n${heading}\n`)) throw new Error(`发布内容缺少必要章节：${heading}`);
   }
-  if (zeusDistribution.homebrewEnabled && !markdown.includes(`brew upgrade --cask ${zeusDistribution.homebrewTap}/${zeusDistribution.cask}`)) {
+  if (astraDistribution.homebrewEnabled && !markdown.includes(`brew upgrade --cask ${astraDistribution.homebrewTap}/${astraDistribution.cask}`)) {
     throw new Error('发布内容缺少 Homebrew 升级命令。');
   }
   if (!markdown.includes(`${distributionArtifactPrefix}-${releaseVersion}-arm64.dmg`)) {
@@ -350,7 +350,7 @@ function validateDraft(markdown) {
   }
   // 统一发布的两个 Windows 架构均应有可辨认的安装文件名。
   for (const arch of ['x64', 'arm64']) {
-    if (!markdown.includes(`Zeus-${releaseVersion}-win32-${arch}.exe`)) throw new Error(`发布内容缺少 Windows ${arch} 安装包名称。`);
+    if (!markdown.includes(`Astra-${releaseVersion}-win32-${arch}.exe`)) throw new Error(`发布内容缺少 Windows ${arch} 安装包名称。`);
   }
   if (!automatedRelease && !markdown.includes('待发布门禁确认')) {
     throw new Error('发布内容没有保留“待发布门禁确认”的验证边界。');

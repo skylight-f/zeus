@@ -1,4 +1,4 @@
-import type { DigitalTeamEmployeeNode, DigitalTeamWorkflowDefinition } from '@zeus/shared';
+import type { DigitalTeamEmployeeNode, DigitalTeamWorkflowDefinition } from '@astra/shared';
 
 /** 默认分工只定义流程需要的工作，不构成当前任务的执行授权。 */
 type DigitalTeamMemberDefaults = Pick<DigitalTeamEmployeeNode['data'], 'purpose' | 'executionMode' | 'instructions' | 'acceptanceCriteria' | 'expectedDeliverables' | 'completionStatusId'>;

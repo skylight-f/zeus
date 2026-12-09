@@ -1,4 +1,4 @@
-import type { ConversationRepository, ConversationServerRequestRepository, ConversationTurnRepository, ZeusConversationServerRequestRecord } from '@zeus/storage';
+import type { ConversationRepository, ConversationServerRequestRepository, ConversationTurnRepository, AstraConversationServerRequestRecord } from '@astra/storage';
 import type { NativeAcceptedOperation, NativeConversationRunState, RespondNativeRequestInput } from './codexNativeConversationContracts.js';
 import { coordinatorError, invalidServerRequestResponse, nativePendingRequestProjection, parseJsonRecord } from './codexNativeConversationPolicy.js';
 import type { taskWorkAssignmentApproval } from './taskWorkAssignmentApproval.js';
@@ -27,9 +27,9 @@ export function createCodexPluginToolApprovalApplication(options: {
     taskAssignment?: ReturnType<typeof taskWorkAssignmentApproval>;
   }): Promise<boolean> {
     const conversation = options.conversations.getById(input.conversationId);
-    if (!conversation) throw coordinatorError('ZEUS_PLUGIN_TOOL_CONVERSATION_NOT_FOUND', 'Plugin 工具审批没有对应的持久会话。');
+    if (!conversation) throw coordinatorError('ASTRA_PLUGIN_TOOL_CONVERSATION_NOT_FOUND', 'Plugin 工具审批没有对应的持久会话。');
     const turn = options.turns.listByConversation(conversation.id).find((candidate) => candidate.providerThreadId === input.threadId && candidate.providerTurnId === input.turnId);
-    if (!turn) throw coordinatorError('ZEUS_PLUGIN_TOOL_TURN_NOT_FOUND', 'Plugin 工具审批没有对应的持久轮次。');
+    if (!turn) throw coordinatorError('ASTRA_PLUGIN_TOOL_TURN_NOT_FOUND', 'Plugin 工具审批没有对应的持久轮次。');
     const timestamp = options.now();
     options.turns.upsert({ ...turn, status: 'waiting', completedAt: null, updatedAt: timestamp });
     const request = options.requests.upsert({
@@ -40,7 +40,7 @@ export function createCodexPluginToolApprovalApplication(options: {
       providerRequestId: `plugin-tool:${input.callId}`,
       requestKind: 'command',
       payload: {
-        zeusPluginToolApproval: true,
+        astraPluginToolApproval: true,
         threadId: input.threadId,
         turnId: input.turnId,
         callId: input.callId,
@@ -48,7 +48,7 @@ export function createCodexPluginToolApprovalApplication(options: {
         namespace: input.namespace,
         tool: input.tool,
         argumentKeys: input.argumentKeys,
-        reason: 'Zeus Plugin MCP 工具按当前工具级策略需要审批。',
+        reason: 'Astra Plugin MCP 工具按当前工具级策略需要审批。',
         ...input.taskAssignment,
         availableDecisions: ['accept', 'decline', 'cancel'],
       },
@@ -70,14 +70,14 @@ export function createCodexPluginToolApprovalApplication(options: {
     return new Promise<boolean>((resolveApproval) => pending.set(request.id, { resolve: resolveApproval, turnId: turn.id }));
   }
 
-  async function tryRespond(request: ZeusConversationServerRequestRecord, response: RespondNativeRequestInput['response']): Promise<NativeAcceptedOperation | null> {
+  async function tryRespond(request: AstraConversationServerRequestRecord, response: RespondNativeRequestInput['response']): Promise<NativeAcceptedOperation | null> {
     const payload = parseJsonRecord(request.payloadJson);
-    if (payload.zeusPluginToolApproval !== true) return null;
+    if (payload.astraPluginToolApproval !== true) return null;
     if (response.type !== 'command') throw invalidServerRequestResponse('Response type does not match the pending Plugin MCP tool approval.');
     const channel = pending.get(request.id);
-    if (!channel) throw coordinatorError('ZEUS_PLUGIN_TOOL_APPROVAL_CHANNEL_UNAVAILABLE', 'Plugin 工具审批通道已断开；Zeus 不会把历史允许决定套用于新调用。');
+    if (!channel) throw coordinatorError('ASTRA_PLUGIN_TOOL_APPROVAL_CHANNEL_UNAVAILABLE', 'Plugin 工具审批通道已断开；Astra 不会把历史允许决定套用于新调用。');
     const conversation = options.conversations.getById(request.conversationId);
-    if (!conversation) throw coordinatorError('ZEUS_PLUGIN_TOOL_CONVERSATION_NOT_FOUND', 'Plugin 工具审批的会话已不存在。');
+    if (!conversation) throw coordinatorError('ASTRA_PLUGIN_TOOL_CONVERSATION_NOT_FOUND', 'Plugin 工具审批的会话已不存在。');
     pending.delete(request.id);
     const allowed = response.decision === 'accept' || response.decision === 'acceptForSession';
     options.requests.resolve(request.id, { response, resolvedAt: options.now() });

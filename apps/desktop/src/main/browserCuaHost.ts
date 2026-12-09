@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { ToolResult } from '@trycua/cua-driver';
-import { isBrowserCuaPointerMethod, type BrowserAutomationToolCall, type BrowserAutomationToolResult } from '@zeus/local-server';
+import { isBrowserCuaPointerMethod, type BrowserAutomationToolCall, type BrowserAutomationToolResult } from '@astra/local-server';
 import { BrowserCuaBridge, type BrowserCuaSurface } from './browserCuaBridge.js';
 import type { ComputerHost } from './computerHost.js';
 
@@ -22,7 +22,7 @@ interface BrowserCuaSession {
   binding?: { targetId: string; tabId: string; windowId: number; generation: number };
 }
 
-/** Zeus 只负责把自己的标签交给 CUA，语义观察和操作直接使用官方工具。 */
+/** Astra 只负责把自己的标签交给 CUA，语义观察和操作直接使用官方工具。 */
 export class BrowserCuaHost {
   /** 网页 CDP 与私有 worker 共用的宿主桥。 */
   private readonly bridge = new BrowserCuaBridge();
@@ -52,7 +52,7 @@ export class BrowserCuaHost {
         for (const name of internal) if (schema.properties) delete schema.properties[name];
         schema.required = schema.required?.filter((name) => !internal.includes(name));
         for (const name of ['ref', 'destination_ref']) {
-          if (schema.properties?.[name]) schema.properties[name] = { ...(schema.properties[name] as Record<string, unknown>), description: 'Observed opaque eN ref returned by the current Zeus CUA snapshot.' };
+          if (schema.properties?.[name]) schema.properties[name] = { ...(schema.properties[name] as Record<string, unknown>), description: 'Observed opaque eN ref returned by the current Astra CUA snapshot.' };
         }
         return {
           path: tool.name,
@@ -68,7 +68,7 @@ export class BrowserCuaHost {
     const key = JSON.stringify([input.conversationId, input.threadId, input.turnId, input.arguments.tabId]);
     let session = this.sessions.get(key);
     if (!session) {
-      session = { id: `zeus-browser-${randomUUID()}`, input, cursorHidden: false, refs: new Map(), names: new Map() };
+      session = { id: `astra-browser-${randomUUID()}`, input, cursorHidden: false, refs: new Map(), names: new Map() };
       this.sessions.set(key, session);
     }
     this.bridge.register(session.id, surface);
@@ -171,7 +171,7 @@ export class BrowserCuaHost {
         if (!isBrowserCuaPointerMethod(tool)) throw new Error('当前 CUA 浏览器入口未开放该方法。');
         args = { ...(input.arguments.arguments as Record<string, unknown> | undefined) };
         if (input.arguments.handle !== undefined || ['pid', 'window_id', 'target_id', 'tab_id', 'session', 'tabId'].some((field) => Object.hasOwn(args, field)))
-          throw new Error('CUA 的窗口和会话身份由 Zeus 提供；请用外层 tabId 选择网页，不传原生身份或旧句柄。');
+          throw new Error('CUA 的窗口和会话身份由 Astra 提供；请用外层 tabId 选择网页，不传原生身份或旧句柄。');
         break;
       default:
         throw new Error('当前 CUA 浏览器入口不支持此操作。');
@@ -264,7 +264,7 @@ export class BrowserCuaHost {
   /** CUA 引用包含快照身份，由原生引擎再次校验页面、frame 和文档。 */
   private reference(session: BrowserCuaSession, value: unknown): string {
     const native = typeof value === 'string' ? session.refs.get(value) : undefined;
-    if (!native) throw new Error('元素引用已过期或不属于当前网页；请使用最新 Zeus CUA 快照返回的 eN 引用。');
+    if (!native) throw new Error('元素引用已过期或不属于当前网页；请使用最新 Astra CUA 快照返回的 eN 引用。');
     return native;
   }
 

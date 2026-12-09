@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import type { DigitalTeamEmployeeNode } from '@zeus/shared';
+import type { DigitalTeamEmployeeNode } from '@astra/shared';
 import type { DashboardClient } from '../../dashboardClient.js';
 import { FormDialog } from '../../ui/FormDialog.js';
 import { Button } from '../../ui/Button.js';
-import { ZeusSelect } from '../../ZeusSelect.js';
+import { AstraSelect } from '../../AstraSelect.js';
 import type { TaskRecord } from '../tasks/taskContracts.js';
 import type { TaskWorkPreview } from '../digital-employees/digitalEmployeeContracts.js';
 import { EmployeeExecutionPreview } from '../digital-employees/EmployeeExecutionPreview.js';
@@ -76,7 +76,7 @@ export function TeamNodeExecutionPreview(props: { client: DashboardClient; proje
             setOpen(false);
           }}
         >
-          <ZeusSelect ariaLabel="预览任务" size="regular" value={taskId} options={[{ value: '', label: '选择已有任务' }, ...tasks.map((task) => ({ value: task.id, label: task.title }))]} onChange={setTaskId} />
+          <AstraSelect ariaLabel="预览任务" size="regular" value={taskId} options={[{ value: '', label: '选择已有任务' }, ...tasks.map((task) => ({ value: task.id, label: task.title }))]} onChange={setTaskId} />
           {busy ? <p role="status">正在解析执行配置…</p> : null}
           {error ? <p role="alert">{error}</p> : null}
           {preview ? <EmployeeExecutionPreview preview={preview} language={props.language} /> : null}

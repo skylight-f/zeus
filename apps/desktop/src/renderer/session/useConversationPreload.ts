@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
-import type { ZeusRealtimeEvent } from '../apiClient.js';
+import type { AstraRealtimeEvent } from '../apiClient.js';
 import { preloadConversationDiagram } from './ConversationMarkdown.js';
 import { isImageResource, preloadConversationImage } from './ConversationResources.js';
 import { attachV2ResourcesToSnapshot } from './conversationResourceProjection.js';
@@ -21,12 +21,12 @@ export function useConversationPreload(options: {
   selectedConversationId?: string;
   /** 成功取得的新显示状态沿用工作区的延迟持久化。 */
   onCached: (conversationId: string) => void;
-}): (event?: ZeusRealtimeEvent, preferredConversationId?: string) => void {
+}): (event?: AstraRealtimeEvent, preferredConversationId?: string) => void {
   /** 调度时读取最新导航和缓存，不因目录对象更新而取消已发出的请求。 */
   const latest = useRef(options);
   latest.current = options;
   /** 前台缓存写入和既有全局连接共用同一个唤醒入口。 */
-  const scheduleRef = useRef<(event?: ZeusRealtimeEvent, preferredConversationId?: string) => void>(() => undefined);
+  const scheduleRef = useRef<(event?: AstraRealtimeEvent, preferredConversationId?: string) => void>(() => undefined);
   useEffect(() => {
     /** 仅在工作区或客户端更换时终止整个调度器。 */
     const cancellation = new AbortController();
@@ -214,5 +214,5 @@ export function useConversationPreload(options: {
     };
   }, [options.client, options.cache]);
   useEffect(() => scheduleRef.current(), [options.groups, options.selectedConversationId]);
-  return useCallback((event?: ZeusRealtimeEvent, preferred?: string) => scheduleRef.current(event, preferred), []);
+  return useCallback((event?: AstraRealtimeEvent, preferred?: string) => scheduleRef.current(event, preferred), []);
 }

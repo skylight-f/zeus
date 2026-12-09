@@ -1,4 +1,4 @@
-import type { ConversationSystemMessage } from '@zeus/shared';
+import type { ConversationSystemMessage } from '@astra/shared';
 
 /** 首屏、补页、命令回执与实时事件合并到同一系统消息，不回退恢复事实。 */
 export function mergeSystemMessages(current: Record<string, ConversationSystemMessage> | undefined, incoming: readonly ConversationSystemMessage[]): Record<string, ConversationSystemMessage> {

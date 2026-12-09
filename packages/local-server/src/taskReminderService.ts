@@ -1,13 +1,13 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { TaskReminderRepository, type ZeusDatabasePort } from '@zeus/storage';
-import type { NotificationPosition, TaskReminderPage } from '@zeus/shared';
+import { TaskReminderRepository, type AstraDatabasePort } from '@astra/storage';
+import type { NotificationPosition, TaskReminderPage } from '@astra/shared';
 
 /** 提醒只依赖本地任务事实，生命周期由本地服务管理。 */
 export function registerTaskReminderService(options: {
   /** 已认证的本地服务。 */
   server: FastifyInstance;
   /** 提醒与任务共享耐久事务。 */
-  db: ZeusDatabasePort;
+  db: AstraDatabasePort;
   /** 项目定义的完成和取消角色。 */
   terminalStatuses(projectId: string): readonly string[];
   /** 只读诊断不能生成或确认提醒。 */
@@ -37,7 +37,7 @@ export function registerTaskReminderService(options: {
     }
   };
   /** 所有接口保留明确错误状态，不返回成功空列表掩盖失败。 */
-  const fail = (reply: FastifyReply, error: unknown) => reply.code((error as { statusCode?: number })?.statusCode ?? 500).send({ code: 'ZEUS_TASK_REMINDER_ERROR', message: error instanceof Error ? error.message : '任务提醒操作失败。' });
+  const fail = (reply: FastifyReply, error: unknown) => reply.code((error as { statusCode?: number })?.statusCode ?? 500).send({ code: 'ASTRA_TASK_REMINDER_ERROR', message: error instanceof Error ? error.message : '任务提醒操作失败。' });
   /** 原列表和统一通知入口共用同一批有效提醒。 */
   const list = (cursor?: string, before?: NotificationPosition): TaskReminderPage => {
     synchronize();

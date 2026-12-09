@@ -1,4 +1,4 @@
-import type { CodexAccountRateLimitsSnapshot, CodexAccountSnapshot, CodexAppServerManager } from '@zeus/ai-runtime';
+import type { CodexAccountRateLimitsSnapshot, CodexAccountSnapshot, CodexAppServerManager } from '@astra/ai-runtime';
 import {
   calculateCacheHitRate,
   CODEX_USAGE_PRICE_CATALOG_DATE,
@@ -21,8 +21,8 @@ import {
   type NativeTokenUsageSnapshot,
   type TokenUsageBreakdown,
   type UsageRequestPriceSnapshot,
-} from '@zeus/shared';
-import { conversationModelRequestId, type ConversationExecutionRepository, type CodexUsageLedgerRecord, CodexUsageLedgerRepository, ConversationRepository, ProjectRepository, SettingRepository } from '@zeus/storage';
+} from '@astra/shared';
+import { conversationModelRequestId, type ConversationExecutionRepository, type CodexUsageLedgerRecord, CodexUsageLedgerRepository, ConversationRepository, ProjectRepository, SettingRepository } from '@astra/storage';
 import { estimatePublishedCodexUsage, fetchPublishedCodexPricing, readPublishedCodexPrices, type CodexPricingTier, type PublishedCodexPricing, type PublishedModelPrice } from './codexUsagePricing.js';
 import { readCodexUsageHistory } from './codexUsageHistory.js';
 

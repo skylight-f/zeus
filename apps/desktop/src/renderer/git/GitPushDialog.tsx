@@ -7,7 +7,7 @@ import type { DashboardClient, GitDiffSummary, GitFileDiff, ProjectGitPushPrevie
 import { Button } from '../ui/Button.js';
 import { ModalPortal } from '../ui/ModalPortal.js';
 import { VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
-import { ZeusSelect } from '../ZeusSelect.js';
+import { AstraSelect } from '../AstraSelect.js';
 import { FileTypeIcon } from '../code/FileTypeIcon.js';
 import { fileStatusLabel } from '../code/fileStatus.js';
 import { groupDirectoryFiles } from '../code/groupDirectoryFiles.js';
@@ -231,8 +231,8 @@ export function PushDialog(props: PushDialogProps) {
     setOperationError(null);
     try {
       /** 复用桌面系统窗口桥接，缺失时明确报错，不退回页内弹层。 */
-      const openWindow = window.zeus?.openProjectGitDiffWindow;
-      if (!openWindow || !window.zeus?.loadProjectGitDiffSnapshot) throw new Error(props.zh ? '系统差异窗口尚未就绪，请使用已更新并重启的 Zeus 桌面端。' : 'The system diff window is not ready. Update and restart the Zeus desktop app.');
+      const openWindow = window.astra?.openProjectGitDiffWindow;
+      if (!openWindow || !window.astra?.loadProjectGitDiffSnapshot) throw new Error(props.zh ? '系统差异窗口尚未就绪，请使用已更新并重启的 Astra 桌面端。' : 'The system diff window is not ready. Update and restart the Astra desktop app.');
       await openWindow({ projectId: props.projectId, repositoryId: active.repositoryId, filePath: path, stage: 'combined', diffText: diff.diffText });
     } catch (error) {
       setOperationError(error);
@@ -640,7 +640,7 @@ function PushTargetsEditor(props: { entries: PushEntry[]; repositories: ProjectG
                     <legend>{entry.sourceBranch}</legend>
                     <label>
                       <span>{props.zh ? '远端' : 'Remote'}</span>
-                      <ZeusSelect
+                      <AstraSelect
                         size="compact"
                         ariaLabel={`${repository.name} ${entry.sourceBranch} ${props.zh ? '远端' : 'remote'}`}
                         value={entry.remote}
@@ -669,7 +669,7 @@ function PushTargetsEditor(props: { entries: PushEntry[]; repositories: ProjectG
                   </fieldset>
                 ),
               )}
-              <ZeusSelect
+              <AstraSelect
                 size="compact"
                 ariaLabel={`${repository.name} ${props.zh ? '添加分支' : 'add branch'}`}
                 value=""

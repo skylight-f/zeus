@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { compareNotificationPositions, type NotificationItem, type NotificationPage, type NotificationPosition } from '@zeus/shared';
-import type { ZeusDatabasePort, GitDeliveryRepository } from '@zeus/storage';
-import { CommandRunRepository } from '@zeus/storage';
+import { compareNotificationPositions, type NotificationItem, type NotificationPage, type NotificationPosition } from '@astra/shared';
+import type { AstraDatabasePort, GitDeliveryRepository } from '@astra/storage';
+import { CommandRunRepository } from '@astra/storage';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { AutomationNotificationService } from './automationNotificationService.js';
 import { AutomationMutationApplication } from './automationMutationApplication.js';
@@ -12,7 +12,7 @@ export function registerNotificationRoutes(options: {
   /** 已认证的本地服务。 */
   server: FastifyInstance;
   /** 各来源通知及操作回执共用的数据库。 */
-  db: ZeusDatabasePort;
+  db: AstraDatabasePort;
   /** 自动化结果及原会话身份。 */
   automations: AutomationNotificationService;
   /** 任务提醒及当前任务有效性。 */
@@ -33,7 +33,7 @@ export function registerNotificationRoutes(options: {
     /** 保留已有幂等错误身份，便于区分参数错误与不确定结果。 */
     const message = error instanceof Error ? error.message : '通知操作失败。';
     /** 游标错误使用明确状态码，幂等冲突沿用已有错误语义。 */
-    const code = /\b(ZEUS_[A-Z0-9_]+)\b/u.exec(message)?.[1] ?? 'ZEUS_NOTIFICATION_OPERATION_FAILED';
+    const code = /\b(ASTRA_[A-Z0-9_]+)\b/u.exec(message)?.[1] ?? 'ASTRA_NOTIFICATION_OPERATION_FAILED';
     /** 不将无效请求伪装成服务器故障。 */
     const statusCode = (error as { statusCode?: number })?.statusCode ?? (code.endsWith('_ID_REQUIRED') ? 400 : code.endsWith('_CONFLICT') || code.endsWith('_OUTCOME_UNKNOWN') ? 409 : 500);
     return reply.code(statusCode).send({ error: code, message });
@@ -81,7 +81,7 @@ export function registerNotificationRoutes(options: {
   /** 各来源同事务确认；同一请求重放只返回原回执，后来产生的提醒保持未读。 */
   options.server.post('/api/notifications/read-all', async (request, reply) => {
     try {
-      if (options.readOnly) return reply.code(403).send({ error: 'ZEUS_NOTIFICATION_READ_ONLY', message: '只读模式不能确认通知。' });
+      if (options.readOnly) return reply.code(403).send({ error: 'ASTRA_NOTIFICATION_READ_ONLY', message: '只读模式不能确认通知。' });
       options.automations.synchronize();
       options.tasks.synchronize();
       /** 各来源更新和幂等回执要么一起落盘，要么一起回滚。 */
@@ -99,12 +99,12 @@ export function registerNotificationRoutes(options: {
   });
   options.server.post<{ Params: { runId: string }; Body: { expectedRevision?: number } }>('/api/notifications/git-delivery/:runId/read', async (request, reply) => {
     try {
-      if (options.readOnly) return reply.code(403).send({ error: 'ZEUS_NOTIFICATION_READ_ONLY', message: '只读模式不能确认通知。' });
-      if (!request.params.runId || request.params.runId.length > 1024) return reply.code(400).send({ error: 'ZEUS_GIT_DELIVERY_RUN_ID_REQUIRED', message: '交付运行身份无效。' });
+      if (options.readOnly) return reply.code(403).send({ error: 'ASTRA_NOTIFICATION_READ_ONLY', message: '只读模式不能确认通知。' });
+      if (!request.params.runId || request.params.runId.length > 1024) return reply.code(400).send({ error: 'ASTRA_GIT_DELIVERY_RUN_ID_REQUIRED', message: '交付运行身份无效。' });
       /** 修订来自用户点击时的摘要，缺失或无效时不能退化为全量确认。 */
       const expectedRevision = request.body?.expectedRevision;
       if (typeof expectedRevision !== 'number' || !Number.isSafeInteger(expectedRevision) || expectedRevision < 1)
-        return reply.code(400).send({ error: 'ZEUS_GIT_DELIVERY_NOTIFICATION_REVISION_INVALID', message: '交付通知修订无效，请刷新列表。' });
+        return reply.code(400).send({ error: 'ASTRA_GIT_DELIVERY_NOTIFICATION_REVISION_INVALID', message: '交付通知修订无效，请刷新列表。' });
       const result = mutations.execute({ method: request.method, url: request.url, body: { expectedRevision }, key: request.headers['idempotency-key'] }, () => {
         return { statusCode: 200, body: options.deliveries?.acknowledge({ id: request.params.runId, expectedRevision }) ?? { acknowledged: false } };
       });
@@ -116,8 +116,8 @@ export function registerNotificationRoutes(options: {
   /** 单条确认复用通知幂等边界，不修改或重新执行命令。 */
   options.server.post<{ Params: { runId: string } }>('/api/notifications/command/:runId/read', async (request, reply) => {
     try {
-      if (options.readOnly) return reply.code(403).send({ error: 'ZEUS_NOTIFICATION_READ_ONLY', message: '只读模式不能确认通知。' });
-      if (!request.params.runId || request.params.runId.length > 1024) return reply.code(400).send({ error: 'ZEUS_COMMAND_RUN_ID_REQUIRED', message: '命令执行身份无效。' });
+      if (options.readOnly) return reply.code(403).send({ error: 'ASTRA_NOTIFICATION_READ_ONLY', message: '只读模式不能确认通知。' });
+      if (!request.params.runId || request.params.runId.length > 1024) return reply.code(400).send({ error: 'ASTRA_COMMAND_RUN_ID_REQUIRED', message: '命令执行身份无效。' });
       /** 未读状态和请求回执同时保存，未知结果不通过新请求重试。 */
       const result = mutations.execute({ method: request.method, url: request.url, body: {}, key: request.headers['idempotency-key'] }, () => {
         commands.acknowledgeNotifications(request.params.runId);

@@ -1,17 +1,17 @@
-import { assistantMessageMetadata } from '@zeus/shared';
-import { readCodexTurnItems, type CodexThreadSnapshot, type CodexTurnSnapshot } from '@zeus/ai-runtime';
-import type { ConversationResource } from '@zeus/shared';
+import { assistantMessageMetadata } from '@astra/shared';
+import { readCodexTurnItems, type CodexThreadSnapshot, type CodexTurnSnapshot } from '@astra/ai-runtime';
+import type { ConversationResource } from '@astra/shared';
 import {
   isProviderBlockingTurnFailure,
   providerFacet,
   type ConversationTurnStatus,
   projectConversationTurnFailure,
   resolveSnapshotProviderItemId,
-  type ZeusConversationItemRecord,
-  type ZeusConversationSubmissionRecord,
-  type ZeusConversationTurnRecord,
-  type ZeusConversationWithMessagesRecord,
-} from '@zeus/storage';
+  type AstraConversationItemRecord,
+  type AstraConversationSubmissionRecord,
+  type AstraConversationTurnRecord,
+  type AstraConversationWithMessagesRecord,
+} from '@astra/storage';
 import type { CreateCodexNativeConversationCoordinatorOptions, NativeConversationRunState, NativeTurnResult, NativeTurnResultWaiter } from './codexNativeConversationContracts.js';
 import {
   classifySnapshotTurn,
@@ -47,27 +47,27 @@ const compatibilitySnapshotItemIdPattern = /^item-\d+$/u;
 const providerHistoryReconcilePageLimit = 20;
 const providerHistoryReconcileTurnLimit = 2_000;
 
-function isCompatibilitySnapshotItem(item: Pick<ZeusConversationItemRecord, 'providerItemId' | 'nativeItemId'>): boolean {
+function isCompatibilitySnapshotItem(item: Pick<AstraConversationItemRecord, 'providerItemId' | 'nativeItemId'>): boolean {
   return compatibilitySnapshotItemIdPattern.test(item.nativeItemId ?? item.providerItemId);
 }
 
-function compatibilitySnapshotItemIdentity(item: Pick<ZeusConversationItemRecord, 'providerThreadId' | 'providerTurnId' | 'itemType' | 'status' | 'phase' | 'textContent'>): string {
+function compatibilitySnapshotItemIdentity(item: Pick<AstraConversationItemRecord, 'providerThreadId' | 'providerTurnId' | 'itemType' | 'status' | 'phase' | 'textContent'>): string {
   return JSON.stringify([item.providerThreadId, item.providerTurnId, item.itemType, item.status, item.phase]);
 }
 
-function isInteractionAuthorityMissingTurn(turn: ZeusConversationTurnRecord | undefined): boolean {
-  return Boolean(turn && parseJsonRecord(turn.errorJson ?? '{}').code === 'ZEUS_PROVIDER_INTERACTION_AUTHORITY_MISSING');
+function isInteractionAuthorityMissingTurn(turn: AstraConversationTurnRecord | undefined): boolean {
+  return Boolean(turn && parseJsonRecord(turn.errorJson ?? '{}').code === 'ASTRA_PROVIDER_INTERACTION_AUTHORITY_MISSING');
 }
 
 function claimCompatibilitySnapshotSourceItems(
-  target: Pick<ZeusConversationItemRecord, 'providerThreadId' | 'providerTurnId' | 'itemType' | 'status' | 'phase' | 'textContent'>,
-  candidates: readonly ZeusConversationItemRecord[],
+  target: Pick<AstraConversationItemRecord, 'providerThreadId' | 'providerTurnId' | 'itemType' | 'status' | 'phase' | 'textContent'>,
+  candidates: readonly AstraConversationItemRecord[],
   claimedItemIds: Set<string>,
-): ZeusConversationItemRecord[] {
+): AstraConversationItemRecord[] {
   const scoped = candidates.filter((candidate) => !isCompatibilitySnapshotItem(candidate) && !claimedItemIds.has(candidate.id) && compatibilitySnapshotItemIdentity(candidate) === compatibilitySnapshotItemIdentity(target));
   const maximumSegmentCount = target.itemType === 'reasoning' ? scoped.length : Math.min(scoped.length, 1);
   for (let start = 0; start < scoped.length; start += 1) {
-    const matched: ZeusConversationItemRecord[] = [];
+    const matched: AstraConversationItemRecord[] = [];
     let combinedText = '';
     for (let index = start; index < scoped.length && matched.length < maximumSegmentCount; index += 1) {
       const candidate = scoped[index]!;
@@ -81,8 +81,8 @@ function claimCompatibilitySnapshotSourceItems(
 }
 
 /** 抑制 Provider 恢复旧 JSONL 时生成、且有真实身份条目可对应的 `item-N` 兼容别名。 */
-export function filterCompatibilitySnapshotItemAliases(items: readonly ZeusConversationItemRecord[]): {
-  items: ZeusConversationItemRecord[];
+export function filterCompatibilitySnapshotItemAliases(items: readonly AstraConversationItemRecord[]): {
+  items: AstraConversationItemRecord[];
   suppressedProviderItemIds: Set<string>;
 } {
   const claimedItemIds = new Set<string>();
@@ -106,20 +106,20 @@ export interface CodexProviderHistoryProjectionDependencies {
   turnResultWaiters: Map<string, NativeTurnResultWaiter[]>;
   now(): string;
 
-  hasExactProviderUserMessage(conversation: ZeusConversationWithMessagesRecord, submission: ZeusConversationSubmissionRecord, providerTurnId: string): boolean;
+  hasExactProviderUserMessage(conversation: AstraConversationWithMessagesRecord, submission: AstraConversationSubmissionRecord, providerTurnId: string): boolean;
 
-  isSteeringSubmission(submission: ZeusConversationSubmissionRecord): boolean;
+  isSteeringSubmission(submission: AstraConversationSubmissionRecord): boolean;
 
   /** 只保护当前宿主持有且尚未写出用户消息的派发。 */
   isPreparingDispatch(conversationId: string, submissionId?: string): boolean;
 
   markConversationRecoveryRequired(conversationId: string, error: unknown): boolean;
 
-  markSubmissionRecoveryRequired(submission: ZeusConversationSubmissionRecord, error: unknown): void;
+  markSubmissionRecoveryRequired(submission: AstraConversationSubmissionRecord, error: unknown): void;
   failUnsentSubmissionsBeforeProviderDispatch(conversationId: string): void;
 
   persistProviderUserMessage(
-    conversation: ZeusConversationWithMessagesRecord,
+    conversation: AstraConversationWithMessagesRecord,
     itemPayload: Record<string, unknown>,
     projection: NativeUserMessageProjection,
     providerTurnId: string,
@@ -129,8 +129,8 @@ export interface CodexProviderHistoryProjectionDependencies {
   ): string | null;
 
   projectProviderUserMessage(
-    conversation: ZeusConversationWithMessagesRecord,
-    turn: ZeusConversationTurnRecord,
+    conversation: AstraConversationWithMessagesRecord,
+    turn: AstraConversationTurnRecord,
     itemPayload: Record<string, unknown>,
     providerContent: string,
     providerItemId: string,
@@ -138,13 +138,13 @@ export interface CodexProviderHistoryProjectionDependencies {
   ): NativeUserMessageProjection | null;
 
   reconcileTerminalTurnSubmissions(
-    conversation: ZeusConversationWithMessagesRecord,
-    turn: ZeusConversationTurnRecord,
+    conversation: AstraConversationWithMessagesRecord,
+    turn: AstraConversationTurnRecord,
     timestamp: string,
     failure?: unknown,
   ): {
-    primarySubmission: ZeusConversationSubmissionRecord | undefined;
-    recoveryRequired: ZeusConversationSubmissionRecord[];
+    primarySubmission: AstraConversationSubmissionRecord | undefined;
+    recoveryRequired: AstraConversationSubmissionRecord[];
     reconciledCount: number;
   };
 
@@ -152,12 +152,12 @@ export interface CodexProviderHistoryProjectionDependencies {
 
   resolveTurnResult(result: NativeTurnResult): void;
 
-  submissionPresentation(conversationId: string, turn: ZeusConversationTurnRecord, itemPayload: Record<string, unknown>): Record<string, unknown>;
+  submissionPresentation(conversationId: string, turn: AstraConversationTurnRecord, itemPayload: Record<string, unknown>): Record<string, unknown>;
 
-  syncItemResources(conversation: ZeusConversationWithMessagesRecord, turn: ZeusConversationTurnRecord, item: ZeusConversationItemRecord, payload: Record<string, unknown>, text: string, timestamp: string): ConversationResource[];
+  syncItemResources(conversation: AstraConversationWithMessagesRecord, turn: AstraConversationTurnRecord, item: AstraConversationItemRecord, payload: Record<string, unknown>, text: string, timestamp: string): ConversationResource[];
 
   upsertRecoveredTurn(
-    existing: ZeusConversationTurnRecord | undefined,
+    existing: AstraConversationTurnRecord | undefined,
     input: {
       conversationId: string;
       providerThreadId: string;
@@ -166,7 +166,7 @@ export interface CodexProviderHistoryProjectionDependencies {
       status: ConversationTurnStatus;
       timestamp: string;
     },
-  ): ZeusConversationTurnRecord;
+  ): AstraConversationTurnRecord;
 }
 
 export function createCodexProviderHistoryProjection(dependencies: CodexProviderHistoryProjectionDependencies) {
@@ -196,7 +196,7 @@ export function createCodexProviderHistoryProjection(dependencies: CodexProvider
   const instructionReader = new CodexRolloutInstructionReader();
 
   /** 实时边界与历史读取共用规则更新投影，稳定原生身份避免重开后重复。 */
-  async function reconcileRolloutInstructions(conversation: ZeusConversationWithMessagesRecord): Promise<void> {
+  async function reconcileRolloutInstructions(conversation: AstraConversationWithMessagesRecord): Promise<void> {
     if (!conversation.providerThreadId) return;
     /** 本次只读取该会话已经绑定的原生线程。 */
     const providerThreadId = conversation.providerThreadId;
@@ -252,10 +252,10 @@ export function createCodexProviderHistoryProjection(dependencies: CodexProvider
   }
 
   async function reconcileRecoveredRequestUserInput(
-    conversation: ZeusConversationWithMessagesRecord,
+    conversation: AstraConversationWithMessagesRecord,
     providerThreadId: string,
     providerTurns: readonly CodexTurnSnapshot[],
-    localTurns: ReadonlyMap<string, ZeusConversationTurnRecord>,
+    localTurns: ReadonlyMap<string, AstraConversationTurnRecord>,
   ): Promise<void> {
     const managerState = options.manager.getState();
     const generationId = options.manager.generationForThread(providerThreadId) ?? (managerState.type === 'ready' ? managerState.generationId : null);
@@ -290,13 +290,13 @@ export function createCodexProviderHistoryProjection(dependencies: CodexProvider
     }
   }
 
-  async function ensureProviderSyncCheckpoint(conversation: ZeusConversationWithMessagesRecord, input: { priority?: 'control' } = {}) {
+  async function ensureProviderSyncCheckpoint(conversation: AstraConversationWithMessagesRecord, input: { priority?: 'control' } = {}) {
     const providerThreadId = requireString(conversation.providerThreadId, 'provider thread id');
     const existing = options.syncCheckpoints.getByConversation(conversation.id);
     if (existing) {
       if (existing.providerThreadId === providerThreadId) return existing;
       const currentSegment = options.execution.segmentByNativeSession(providerThreadId, conversation.id);
-      if (currentSegment?.state !== 'current') throw coordinatorError('ZEUS_NATIVE_SYNC_CHECKPOINT_CONFLICT', 'Provider sync checkpoint belongs to another thread.');
+      if (currentSegment?.state !== 'current') throw coordinatorError('ASTRA_NATIVE_SYNC_CHECKPOINT_CONFLICT', 'Provider sync checkpoint belongs to another thread.');
       const latest = await options.manager.listThreadTurns({ threadId: providerThreadId, limit: 1, sortDirection: 'desc', itemsView: 'notLoaded', ...input });
       return options.syncCheckpoints.rebind({
         conversationId: conversation.id,
@@ -315,7 +315,7 @@ export function createCodexProviderHistoryProjection(dependencies: CodexProvider
   }
 
   /** 在既有分页预算内同步新增轮次，并补齐已确认轮次的正文缺口。 */
-  async function reconcileProviderTurnsSinceCheckpoint(conversation: ZeusConversationWithMessagesRecord, input: { priority?: 'control' } = {}): Promise<void> {
+  async function reconcileProviderTurnsSinceCheckpoint(conversation: AstraConversationWithMessagesRecord, input: { priority?: 'control' } = {}): Promise<void> {
     const providerThreadId = requireString(conversation.providerThreadId, 'provider thread id');
     const checkpoint = await ensureProviderSyncCheckpoint(conversation, input);
     const checkpointBoundaryTurnId = checkpoint.lastSyncedTurnId ?? checkpoint.baselineTurnId;
@@ -348,7 +348,7 @@ export function createCodexProviderHistoryProjection(dependencies: CodexProvider
       if (checkpointBoundaryTurnId) checkpointIndex = turnsDescending.findIndex((turn) => turn.id === checkpointBoundaryTurnId);
       cursor = page.nextCursor;
       if (cursor) {
-        if (seenCursors.has(cursor)) throw coordinatorError('ZEUS_NATIVE_SYNC_CURSOR_INVALID', 'Provider turn pagination repeated one cursor.');
+        if (seenCursors.has(cursor)) throw coordinatorError('ASTRA_NATIVE_SYNC_CURSOR_INVALID', 'Provider turn pagination repeated one cursor.');
         seenCursors.add(cursor);
       }
       if (cursor && (checkpointIndex < 0 || remainingRepairTurnIds.size > 0) && (pageCount >= providerHistoryReconcilePageLimit || turnsDescending.length >= providerHistoryReconcileTurnLimit)) {
@@ -379,7 +379,7 @@ export function createCodexProviderHistoryProjection(dependencies: CodexProvider
           },
           occurredAt: now(),
         });
-        throw coordinatorError('ZEUS_NATIVE_SYNC_CHECKPOINT_BUDGET_EXCEEDED', 'Provider history reconciliation exceeded its bounded page budget; historical boundaries will not be guessed.');
+        throw coordinatorError('ASTRA_NATIVE_SYNC_CHECKPOINT_BUDGET_EXCEEDED', 'Provider history reconciliation exceeded its bounded page budget; historical boundaries will not be guessed.');
       }
     } while (cursor && (!checkpointBoundaryTurnId || checkpointIndex < 0 || remainingRepairTurnIds.size > 0));
 
@@ -411,11 +411,11 @@ export function createCodexProviderHistoryProjection(dependencies: CodexProvider
         },
         occurredAt,
       });
-      throw coordinatorError('ZEUS_NATIVE_SYNC_CHECKPOINT_MISSING', 'Provider history no longer contains the last synchronized turn; historical boundaries will not be guessed.');
+      throw coordinatorError('ASTRA_NATIVE_SYNC_CHECKPOINT_MISSING', 'Provider history no longer contains the last synchronized turn; historical boundaries will not be guessed.');
     }
 
     if (remainingRepairTurnIds.size > 0) {
-      throw coordinatorError('ZEUS_NATIVE_HISTORY_CONTENT_UNAVAILABLE', '原生会话中找不到待补齐的历史轮次，无法恢复完整正文；已保留现有记录。');
+      throw coordinatorError('ASTRA_NATIVE_HISTORY_CONTENT_UNAVAILABLE', '原生会话中找不到待补齐的历史轮次，无法恢复完整正文；已保留现有记录。');
     }
 
     const eligibleDescending = turnsDescending.filter((turn, index) => !checkpointBoundaryTurnId || index <= checkpointIndex || repairTurnIds.has(turn.id) || classifySnapshotTurn(turn) === 'active');
@@ -476,7 +476,7 @@ export function createCodexProviderHistoryProjection(dependencies: CodexProvider
   }): void {
     const state = options.manager.getState();
     const runtimeGenerationId = options.manager.generationForThread(input.providerThreadId) ?? (state.type === 'ready' ? state.generationId : null);
-    if (!runtimeGenerationId) throw coordinatorError('ZEUS_PROVIDER_SYNC_AUDIT_GENERATION_REQUIRED', 'Provider 同步审计缺少运行 generation，已失败关闭。');
+    if (!runtimeGenerationId) throw coordinatorError('ASTRA_PROVIDER_SYNC_AUDIT_GENERATION_REQUIRED', 'Provider 同步审计缺少运行 generation，已失败关闭。');
     appendProviderSyncAudit(options.execution, {
       conversationId: input.conversationId,
       provider: 'codex',
@@ -497,20 +497,20 @@ export function createCodexProviderHistoryProjection(dependencies: CodexProvider
 
   /** 补齐每个轮次的历史；只有 Provider 最新轮次可以暂停当前待发队列。 */
   async function projectProviderSnapshotTurn(
-    conversation: ZeusConversationWithMessagesRecord,
+    conversation: AstraConversationWithMessagesRecord,
     providerThreadId: string,
     providerTurn: CodexTurnSnapshot,
-    existingTurnInput: ZeusConversationTurnRecord | undefined,
+    existingTurnInput: AstraConversationTurnRecord | undefined,
     requestedRevision: number,
     isLatestProviderTurn: boolean,
-  ): Promise<ZeusConversationTurnRecord> {
+  ): Promise<AstraConversationTurnRecord> {
     // 读取正文期间可能收到实时结束事件，必须采用此刻已落库的轮次状态。
     const existingTurn = existingTurnInput ? (options.turns.getById(existingTurnInput.id) ?? existingTurnInput) : undefined;
-    /** 原生中断由 Zeus 的网络恢复发起时，保留产品失败原因与原始证据。 */
+    /** 原生中断由 Astra 的网络恢复发起时，保留产品失败原因与原始证据。 */
     const storedFailure = parseJsonRecord(existingTurn?.errorJson ?? '{}');
-    const preserveResponseFailure = existingTurn?.status === 'failed' && /^ZEUS_(?:MODEL_RESPONSE_|SESSION_CONNECTION_)/u.test(String(storedFailure.code));
+    const preserveResponseFailure = existingTurn?.status === 'failed' && /^ASTRA_(?:MODEL_RESPONSE_|SESSION_CONNECTION_)/u.test(String(storedFailure.code));
     let classification = preserveResponseFailure ? ('failed' as const) : classifySnapshotTurn(providerTurn);
-    if (classification === 'unknown') throw coordinatorError('ZEUS_NATIVE_PROVIDER_TURN_INVALID', `Provider turn has an unknown status: ${providerTurn.id}`);
+    if (classification === 'unknown') throw coordinatorError('ASTRA_NATIVE_PROVIDER_TURN_INVALID', `Provider turn has an unknown status: ${providerTurn.id}`);
     const submissions = options.submissions.listByConversation(conversation.id);
     if (classification === 'active' && existingTurn && shouldPreserveProviderStopTerminalTurn({ turn: existingTurn, submissions })) {
       options.conversations.bindProvider(conversation.id, { providerId: 'codex', providerThreadId, providerModel: conversation.providerModel, providerState: 'paused' });
@@ -623,7 +623,7 @@ export function createCodexProviderHistoryProjection(dependencies: CodexProvider
         }
       }
       const interruptedQueue = classification === 'interrupted' && !wasTerminal && isLatestProviderTurn ? interruptedQueueSubmissions(submissions) : [];
-      for (const queued of interruptedQueue.filter((entry: ZeusConversationSubmissionRecord) => entry.status === 'queued')) {
+      for (const queued of interruptedQueue.filter((entry: AstraConversationSubmissionRecord) => entry.status === 'queued')) {
         options.submissions.updateStatus(queued.id, 'paused', { pausedReason: 'interrupted' });
       }
       const recoveryRequired = terminalReconciliation.recoveryRequired.length > 0;
@@ -674,8 +674,8 @@ export function createCodexProviderHistoryProjection(dependencies: CodexProvider
 
   /** 按原生条目身份同步摄取状态、确认正文及可展开的处理过程。 */
   function projectProviderSnapshotItem(
-    conversation: ZeusConversationWithMessagesRecord,
-    turn: ZeusConversationTurnRecord,
+    conversation: AstraConversationWithMessagesRecord,
+    turn: AstraConversationTurnRecord,
     itemPayload: Record<string, unknown>,
     turnClassification: ReturnType<typeof classifySnapshotTurn>,
     timestamp: string,
@@ -813,7 +813,13 @@ export function createCodexProviderHistoryProjection(dependencies: CodexProvider
   }
 
   /** 历史同步与实时消息使用相同的确认历史、过程仓储；摄取去重不能跳过展示记录的补齐。 */
-  function projectSnapshotItemContent(conversation: ZeusConversationWithMessagesRecord, turn: ZeusConversationTurnRecord, item: ZeusConversationItemRecord, projection: ReturnType<typeof completedItemProjection>, timestamp: string): void {
+  function projectSnapshotItemContent(
+    conversation: AstraConversationWithMessagesRecord,
+    turn: AstraConversationTurnRecord,
+    item: AstraConversationItemRecord,
+    projection: ReturnType<typeof completedItemProjection>,
+    timestamp: string,
+  ): void {
     /** 只写入此原生会话已确认的运行分段，不为历史内容建立新的执行权限。 */
     const segment = options.execution.segmentByNativeSession(item.providerThreadId, conversation.id);
     if (!segment) return;
@@ -874,7 +880,7 @@ export function createCodexProviderHistoryProjection(dependencies: CodexProvider
     };
   }
 
-  function reconcileConversationSnapshot(conversation: ZeusConversationWithMessagesRecord, snapshot: CodexThreadSnapshot, generationId: string, input: { preserveUnsentQueue?: boolean } = {}): void {
+  function reconcileConversationSnapshot(conversation: AstraConversationWithMessagesRecord, snapshot: CodexThreadSnapshot, generationId: string, input: { preserveUnsentQueue?: boolean } = {}): void {
     const snapshotPath = threadPath(snapshot);
     if (snapshotPath && conversation.nativeSessionPath !== snapshotPath) {
       conversation = options.conversations.updateProviderThreadPath(conversation.id, {
@@ -915,7 +921,7 @@ export function createCodexProviderHistoryProjection(dependencies: CodexProvider
         continue;
       }
       if (!snapshotTurn || !providerTurnId || classification === 'unknown' || classification !== 'active') {
-        markSubmissionRecoveryRequired(submission, coordinatorError('ZEUS_NATIVE_STEER_OUTCOME_UNKNOWN', 'Provider thread state cannot confirm the steering user message.'));
+        markSubmissionRecoveryRequired(submission, coordinatorError('ASTRA_NATIVE_STEER_OUTCOME_UNKNOWN', 'Provider thread state cannot confirm the steering user message.'));
       }
     }
     if (inFlight.length === 0) {
@@ -961,17 +967,17 @@ export function createCodexProviderHistoryProjection(dependencies: CodexProvider
         return;
       }
       if (!snapshotConfirmsIdleProviderThread(snapshot)) {
-        markConversationRecoveryRequired(conversation.id, coordinatorError('ZEUS_NATIVE_PROVIDER_STATE_UNCONFIRMED', 'Provider thread state cannot confirm that there is no active turn.'));
+        markConversationRecoveryRequired(conversation.id, coordinatorError('ASTRA_NATIVE_PROVIDER_STATE_UNCONFIRMED', 'Provider thread state cannot confirm that there is no active turn.'));
         return;
       }
       if (conversation.providerState === 'closed') {
-        markConversationRecoveryRequired(conversation.id, coordinatorError('ZEUS_NATIVE_CONVERSATION_NOT_RESUMABLE', 'The provider conversation cannot be resumed safely.'));
+        markConversationRecoveryRequired(conversation.id, coordinatorError('ASTRA_NATIVE_CONVERSATION_NOT_RESUMABLE', 'The provider conversation cannot be resumed safely.'));
         return;
       }
       // 单轮失败不终止 thread；只有 Provider 快照能对上本地终态轮次时才恢复下一轮派发。
       if (conversation.providerState === 'paused' || conversation.providerState === 'failed') {
         if (!snapshotConfirmsSafeResumeBoundary(snapshot, currentTurns)) {
-          markConversationRecoveryRequired(conversation.id, coordinatorError('ZEUS_NATIVE_PROVIDER_STATE_UNCONFIRMED', 'Provider thread state cannot confirm that the previous turn is terminal.'));
+          markConversationRecoveryRequired(conversation.id, coordinatorError('ASTRA_NATIVE_PROVIDER_STATE_UNCONFIRMED', 'Provider thread state cannot confirm that the previous turn is terminal.'));
           return;
         }
       }
@@ -1000,7 +1006,7 @@ export function createCodexProviderHistoryProjection(dependencies: CodexProvider
       const providerTurnId = snapshotTurn && typeof snapshotTurn.id === 'string' ? snapshotTurn.id : submission.providerTurnId;
       const classification = classifySnapshotTurn(snapshotTurn);
       if (!snapshotTurn || !providerTurnId || classification === 'unknown') {
-        markSubmissionRecoveryRequired(submission, coordinatorError('ZEUS_NATIVE_UNKNOWN_DISPATCH_WINDOW', 'Provider thread state cannot confirm the in-flight submission.'));
+        markSubmissionRecoveryRequired(submission, coordinatorError('ASTRA_NATIVE_UNKNOWN_DISPATCH_WINDOW', 'Provider thread state cannot confirm the in-flight submission.'));
         continue;
       }
       const timestamp = now();
@@ -1031,7 +1037,7 @@ export function createCodexProviderHistoryProjection(dependencies: CodexProvider
         if (submissionDeliveryConfirmedForTurn(submission, turn, exactDeliveryConfirmed, options.commandDeliveries)) {
           options.submissions.updateStatus(submission.id, 'active', { providerTurnId });
         } else {
-          markSubmissionRecoveryRequired(submission, coordinatorError('ZEUS_NATIVE_SUBMISSION_DELIVERY_UNCONFIRMED', 'The active provider turn does not contain exact evidence that this user message was received.'));
+          markSubmissionRecoveryRequired(submission, coordinatorError('ASTRA_NATIVE_SUBMISSION_DELIVERY_UNCONFIRMED', 'The active provider turn does not contain exact evidence that this user message was received.'));
         }
         options.conversations.bindProvider(conversation.id, { providerId: 'codex', providerThreadId: turn.providerThreadId, providerModel: conversation.providerModel, providerState: pending ? 'waiting' : 'active' });
         runStates.set(
@@ -1050,7 +1056,7 @@ export function createCodexProviderHistoryProjection(dependencies: CodexProvider
       } else if (classification === 'interrupted') {
         const result = reconcileTerminalTurnSubmissions(conversation, turn, timestamp);
         const interruptedQueue = providerTurnId === latestProviderTurnId ? interruptedQueueSubmissions(submissions) : [];
-        for (const queued of interruptedQueue.filter((entry: ZeusConversationSubmissionRecord) => entry.status === 'queued')) options.submissions.updateStatus(queued.id, 'paused', { pausedReason: 'interrupted' });
+        for (const queued of interruptedQueue.filter((entry: AstraConversationSubmissionRecord) => entry.status === 'queued')) options.submissions.updateStatus(queued.id, 'paused', { pausedReason: 'interrupted' });
         const hasInterruptedQueue = interruptedQueue.length > 0;
         const requiresRecovery = result.recoveryRequired.length > 0;
         options.conversations.bindProvider(conversation.id, {
@@ -1084,7 +1090,7 @@ export function createCodexProviderHistoryProjection(dependencies: CodexProvider
 
   /** 执行宿主启动时先用本地终态轮次和消息身份修复历史残留，不依赖 Provider 联机。 */
   function reconcilePersistedTerminalTurnSubmissions(): number {
-    const candidatesByConversation = new Map<string, ZeusConversationSubmissionRecord[]>();
+    const candidatesByConversation = new Map<string, AstraConversationSubmissionRecord[]>();
     for (const submission of options.submissions.listRecoverable()) {
       if ((submission.status !== 'dispatching' && submission.status !== 'active' && !(submission.status === 'paused' && submission.pausedReason === 'recovery_required')) || !submission.providerTurnId) continue;
       const entries = candidatesByConversation.get(submission.conversationId) ?? [];

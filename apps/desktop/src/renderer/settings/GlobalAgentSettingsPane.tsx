@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
-import type { GlobalAgentSettingsSnapshot } from '@zeus/shared';
+import type { GlobalAgentSettingsSnapshot } from '@astra/shared';
 import type { SettingsApiClient } from '../features/settings/settingsApiClient.js';
 import { CodeEditor } from '../code/CodeEditor.js';
 import { FileFindButton, fileFindShortcut, openFileFindIn } from '../code/fileFind.js';

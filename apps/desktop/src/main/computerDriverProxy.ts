@@ -5,7 +5,7 @@ import { dirname, resolve } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { timingSafeEqual } from 'node:crypto';
 import type { CuaDriverLike, PrivateWorkerOptions } from '@trycua/cua-driver';
-import { runWindowsRuntimeHelper, type WindowsRuntimeIdentity } from '@zeus/ai-runtime';
+import { runWindowsRuntimeHelper, type WindowsRuntimeIdentity } from '@astra/ai-runtime';
 
 /** 原生只读回调的固定通知，不包含截图、输入内容或任意操作。 */
 export type ComputerControlEvent = {
@@ -14,7 +14,7 @@ export type ComputerControlEvent = {
   /** 实际停止共享或发生捕获故障的应用身份。 */
   pid: number;
   /** 仅允许原生输入闸门已处理的暂停原因。 */
-  reason: 'ZEUS_COMPUTER_SHARING_STOPPED' | 'ZEUS_COMPUTER_PERMISSION_REQUIRED' | 'ZEUS_COMPUTER_CAPTURE_UNAVAILABLE';
+  reason: 'ASTRA_COMPUTER_SHARING_STOPPED' | 'ASTRA_COMPUTER_PERMISSION_REQUIRED' | 'ASTRA_COMPUTER_CAPTURE_UNAVAILABLE';
   /** 原生错误诊断，长度受限且不携带截图或输入。 */
   detail?: string;
   /** 只统计其他应用键盘事件，用于实机验收；不包含键盘内容。 */
@@ -58,10 +58,10 @@ export class ComputerDriverProxy implements ComputerDriver {
     private readonly onControlEvent?: (event: ComputerControlEvent) => void,
   ) {
     /** 仅接受宿主生成的完整随机密钥；缺少密钥时禁止通知改变产品状态。 */
-    const token = options.environment.find((entry) => entry.name === 'ZEUS_CUA_EVENT_TOKEN')?.value;
+    const token = options.environment.find((entry) => entry.name === 'ASTRA_CUA_EVENT_TOKEN')?.value;
     this.eventToken = token && /^[a-f0-9]{64}$/u.test(token) ? Buffer.from(token, 'hex') : null;
     this.child = utilityProcess.fork(resolve(import.meta.dirname, 'computerDriverWorker.js'), [], {
-      serviceName: 'Zeus Computer Runtime',
+      serviceName: 'Astra Computer Runtime',
       env: Object.fromEntries(options.environment.map(({ name, value }) => [name, value])),
       stdio: 'pipe',
     });
@@ -105,10 +105,10 @@ export class ComputerDriverProxy implements ComputerDriver {
         this.discardingEventLine = false;
         continue;
       }
-      if (this.closed || !line.startsWith('_ZEUS_COMPUTER_EVENT_ ')) continue;
+      if (this.closed || !line.startsWith('_ASTRA_COMPUTER_EVENT_ ')) continue;
       try {
         /** 子进程内容仍校验类型及正整数 PID，不开放动态方法。 */
-        const event: unknown = JSON.parse(line.slice('_ZEUS_COMPUTER_EVENT_ '.length));
+        const event: unknown = JSON.parse(line.slice('_ASTRA_COMPUTER_EVENT_ '.length));
         if (!event || typeof event !== 'object') continue;
         /** 白名单投影后再交给宿主，不能附带其他控制字段。 */
         const { workerPid, pid, reason, detail, token, otherKeyboardEvents } = event as Record<string, unknown>;
@@ -118,7 +118,7 @@ export class ComputerDriverProxy implements ComputerDriver {
           (workerPid as number) <= 0 ||
           !Number.isSafeInteger(pid) ||
           (pid as number) <= 0 ||
-          (reason !== 'ZEUS_COMPUTER_SHARING_STOPPED' && reason !== 'ZEUS_COMPUTER_PERMISSION_REQUIRED' && reason !== 'ZEUS_COMPUTER_CAPTURE_UNAVAILABLE')
+          (reason !== 'ASTRA_COMPUTER_SHARING_STOPPED' && reason !== 'ASTRA_COMPUTER_PERMISSION_REQUIRED' && reason !== 'ASTRA_COMPUTER_CAPTURE_UNAVAILABLE')
         )
           continue;
         if (detail !== undefined && typeof detail !== 'string') continue;

@@ -8,10 +8,10 @@ import {
   TaskStageRepository,
   TaskStageStoreError,
   type UpdateTaskStageInput,
-  type ZeusDatabase,
-  type ZeusTaskStageDeliverableRecord,
-  type ZeusTaskWorkflowSnapshot,
-} from '@zeus/storage';
+  type AstraDatabase,
+  type AstraTaskStageDeliverableRecord,
+  type AstraTaskWorkflowSnapshot,
+} from '@astra/storage';
 
 const maximumDeliverableCharacters = 2_000_000;
 const maximumDeliverableContentBytes = 16 * 1024 * 1024;
@@ -34,7 +34,7 @@ export interface CreateManualTaskStageDeliverableInput extends CaptureTaskStageD
 }
 
 interface TaskStageApplicationPorts {
-  db: ZeusDatabase;
+  db: AstraDatabase;
   tasks: TaskRepository;
   stages: TaskStageRepository;
   conversations: ConversationRepository;
@@ -47,14 +47,14 @@ interface TaskStageApplicationPorts {
 export class TaskStageApplication {
   constructor(private readonly ports: TaskStageApplicationPorts) {}
 
-  readWorkflow(taskId: string): ZeusTaskWorkflowSnapshot | null {
+  readWorkflow(taskId: string): AstraTaskWorkflowSnapshot | null {
     this.requireTask(taskId);
     return this.ports.stages.getWorkflowByTask(taskId);
   }
 
-  async initializeWorkflow(taskId: string, input: InitializeTaskWorkflowInput): Promise<ZeusTaskWorkflowSnapshot> {
+  async initializeWorkflow(taskId: string, input: InitializeTaskWorkflowInput): Promise<AstraTaskWorkflowSnapshot> {
     this.requireTask(taskId);
-    if (!isRecord(input) || !Array.isArray(input.stages)) throw applicationError('ZEUS_TASK_STAGE_INVALID_ARGUMENT', 'stages 必须是阶段数组。', 400);
+    if (!isRecord(input) || !Array.isArray(input.stages)) throw applicationError('ASTRA_TASK_STAGE_INVALID_ARGUMENT', 'stages 必须是阶段数组。', 400);
     const before = this.ports.stages.getWorkflowByTask(taskId);
     const workflow = this.ports.stages.initializeDefault({
       taskId,
@@ -89,8 +89,8 @@ export class TaskStageApplication {
     return workflow;
   }
 
-  async updateStage(taskId: string, stageId: string, input: UpdateTaskStageInput): Promise<ZeusTaskWorkflowSnapshot> {
-    if (!isRecord(input)) throw applicationError('ZEUS_TASK_STAGE_INVALID_ARGUMENT', '阶段配置必须是对象。', 400);
+  async updateStage(taskId: string, stageId: string, input: UpdateTaskStageInput): Promise<AstraTaskWorkflowSnapshot> {
+    if (!isRecord(input)) throw applicationError('ASTRA_TASK_STAGE_INVALID_ARGUMENT', '阶段配置必须是对象。', 400);
     this.requireOwnedStage(taskId, stageId);
     const workflow = this.ports.stages.updateStage(stageId, input);
     const updated = workflow.stages.find((stage) => stage.id === stageId);
@@ -114,15 +114,15 @@ export class TaskStageApplication {
     return workflow;
   }
 
-  async captureLatestConversationOutput(taskId: string, stageId: string, input: CaptureTaskStageDeliverableInput): Promise<ZeusTaskWorkflowSnapshot> {
-    if (!isRecord(input)) throw applicationError('ZEUS_TASK_STAGE_INVALID_ARGUMENT', '交付物提交参数必须是对象。', 400);
+  async captureLatestConversationOutput(taskId: string, stageId: string, input: CaptureTaskStageDeliverableInput): Promise<AstraTaskWorkflowSnapshot> {
+    if (!isRecord(input)) throw applicationError('ASTRA_TASK_STAGE_INVALID_ARGUMENT', '交付物提交参数必须是对象。', 400);
     const stage = this.requireOwnedStage(taskId, stageId);
     const attempt = this.ports.stages.latestAttempt(stage.id);
-    if (!attempt?.conversationId) throw applicationError('ZEUS_TASK_STAGE_ATTEMPT_NOT_FOUND', '当前阶段还没有可沉淀的真实会话。', 409);
+    if (!attempt?.conversationId) throw applicationError('ASTRA_TASK_STAGE_ATTEMPT_NOT_FOUND', '当前阶段还没有可沉淀的真实会话。', 409);
     const conversation = this.ports.conversations.getById(attempt.conversationId);
-    if (!conversation || conversation.taskId !== taskId) throw applicationError('ZEUS_TASK_STAGE_CONVERSATION_CONFLICT', '阶段会话已经不存在或不再属于当前任务。', 409);
+    if (!conversation || conversation.taskId !== taskId) throw applicationError('ASTRA_TASK_STAGE_CONVERSATION_CONFLICT', '阶段会话已经不存在或不再属于当前任务。', 409);
     const assistantMessage = [...conversation.messages].reverse().find((message) => message.role === 'assistant' && message.content.trim());
-    if (!assistantMessage) throw applicationError('ZEUS_TASK_STAGE_DELIVERABLE_NOT_FOUND', '阶段会话尚未产生可沉淀的助手回复。', 409);
+    if (!assistantMessage) throw applicationError('ASTRA_TASK_STAGE_DELIVERABLE_NOT_FOUND', '阶段会话尚未产生可沉淀的助手回复。', 409);
     return this.persistDeliverable({
       taskId,
       stageId,
@@ -137,11 +137,11 @@ export class TaskStageApplication {
     });
   }
 
-  async createManualDeliverable(taskId: string, stageId: string, input: CreateManualTaskStageDeliverableInput): Promise<ZeusTaskWorkflowSnapshot> {
-    if (!isRecord(input)) throw applicationError('ZEUS_TASK_STAGE_INVALID_ARGUMENT', '交付物提交参数必须是对象。', 400);
+  async createManualDeliverable(taskId: string, stageId: string, input: CreateManualTaskStageDeliverableInput): Promise<AstraTaskWorkflowSnapshot> {
+    if (!isRecord(input)) throw applicationError('ASTRA_TASK_STAGE_INVALID_ARGUMENT', '交付物提交参数必须是对象。', 400);
     const stage = this.requireOwnedStage(taskId, stageId);
     const attempt = this.ports.stages.latestAttempt(stage.id);
-    if (!attempt?.conversationId) throw applicationError('ZEUS_TASK_STAGE_ATTEMPT_NOT_FOUND', '请先启动阶段会话，再提交正式交付物。', 409);
+    if (!attempt?.conversationId) throw applicationError('ASTRA_TASK_STAGE_ATTEMPT_NOT_FOUND', '请先启动阶段会话，再提交正式交付物。', 409);
     const content = requiredContent(input.content, 'content', maximumDeliverableCharacters);
     return this.persistDeliverable({
       taskId,
@@ -157,8 +157,8 @@ export class TaskStageApplication {
     });
   }
 
-  async acceptDeliverable(taskId: string, deliverableId: string, input: { expectedStageRevision: number }): Promise<ZeusTaskWorkflowSnapshot> {
-    if (!isRecord(input)) throw applicationError('ZEUS_TASK_STAGE_INVALID_ARGUMENT', '验收参数必须是对象。', 400);
+  async acceptDeliverable(taskId: string, deliverableId: string, input: { expectedStageRevision: number }): Promise<AstraTaskWorkflowSnapshot> {
+    if (!isRecord(input)) throw applicationError('ASTRA_TASK_STAGE_INVALID_ARGUMENT', '验收参数必须是对象。', 400);
     const deliverable = this.requireOwnedDeliverable(taskId, deliverableId);
     const workflow = this.ports.stages.acceptDeliverable(deliverable.id, positiveInteger(input.expectedStageRevision, 'expectedStageRevision'));
     this.ports.recordTaskEvent({
@@ -171,8 +171,8 @@ export class TaskStageApplication {
     return workflow;
   }
 
-  async requestChanges(taskId: string, deliverableId: string, input: { expectedStageRevision: number; reason: string }): Promise<ZeusTaskWorkflowSnapshot> {
-    if (!isRecord(input)) throw applicationError('ZEUS_TASK_STAGE_INVALID_ARGUMENT', '返工参数必须是对象。', 400);
+  async requestChanges(taskId: string, deliverableId: string, input: { expectedStageRevision: number; reason: string }): Promise<AstraTaskWorkflowSnapshot> {
+    if (!isRecord(input)) throw applicationError('ASTRA_TASK_STAGE_INVALID_ARGUMENT', '返工参数必须是对象。', 400);
     const deliverable = this.requireOwnedDeliverable(taskId, deliverableId);
     const reason = requiredString(input.reason, 'reason', 4_000);
     const workflow = this.ports.stages.requestChanges(deliverable.id, {
@@ -189,8 +189,8 @@ export class TaskStageApplication {
     return workflow;
   }
 
-  async skipStage(taskId: string, stageId: string, input: { expectedRevision: number; reason: string }): Promise<ZeusTaskWorkflowSnapshot> {
-    if (!isRecord(input)) throw applicationError('ZEUS_TASK_STAGE_INVALID_ARGUMENT', '跳过参数必须是对象。', 400);
+  async skipStage(taskId: string, stageId: string, input: { expectedRevision: number; reason: string }): Promise<AstraTaskWorkflowSnapshot> {
+    if (!isRecord(input)) throw applicationError('ASTRA_TASK_STAGE_INVALID_ARGUMENT', '跳过参数必须是对象。', 400);
     this.requireOwnedStage(taskId, stageId);
     const reason = requiredString(input.reason, 'reason', 4_000);
     const workflow = this.ports.stages.skipStage(stageId, positiveInteger(input.expectedRevision, 'expectedRevision'), reason);
@@ -204,7 +204,7 @@ export class TaskStageApplication {
     return workflow;
   }
 
-  async readDeliverableContent(taskId: string, deliverableId: string): Promise<{ deliverable: ZeusTaskStageDeliverableRecord; content: string }> {
+  async readDeliverableContent(taskId: string, deliverableId: string): Promise<{ deliverable: AstraTaskStageDeliverableRecord; content: string }> {
     const deliverable = this.requireOwnedDeliverable(taskId, deliverableId);
     const stored = await this.ports.artifacts.readAuthorized({
       sha256: deliverable.artifactSha256,
@@ -225,14 +225,14 @@ export class TaskStageApplication {
     summary: string;
     kind: string;
     sourceMessageId: string | null;
-  }): Promise<ZeusTaskWorkflowSnapshot> {
+  }): Promise<AstraTaskWorkflowSnapshot> {
     const prior = this.ports.stages.getDeliverableByOperation(input.operationIdentity);
     if (prior) {
       if (prior.taskId !== input.taskId || prior.stageId !== input.stageId || prior.attemptId !== input.attemptId) {
-        throw applicationError('ZEUS_TASK_STAGE_DELIVERABLE_CONFLICT', '同一操作身份已经提交了另一个阶段交付物。', 409);
+        throw applicationError('ASTRA_TASK_STAGE_DELIVERABLE_CONFLICT', '同一操作身份已经提交了另一个阶段交付物。', 409);
       }
       const workflow = this.ports.stages.getWorkflowByTask(input.taskId);
-      if (!workflow) throw applicationError('ZEUS_TASK_WORKFLOW_NOT_FOUND', '任务阶段工作流不存在。', 404);
+      if (!workflow) throw applicationError('ASTRA_TASK_WORKFLOW_NOT_FOUND', '任务阶段工作流不存在。', 404);
       return workflow;
     }
     const content = requiredContent(input.content, 'content', maximumDeliverableCharacters);
@@ -249,7 +249,7 @@ export class TaskStageApplication {
         conversationId: input.conversationId,
       },
     });
-    let workflow: ZeusTaskWorkflowSnapshot;
+    let workflow: AstraTaskWorkflowSnapshot;
     try {
       this.ports.artifacts.hold({
         sha256: artifactRef.sha256,
@@ -295,25 +295,25 @@ export class TaskStageApplication {
 
   private requireTask(taskId: string) {
     const task = this.ports.tasks.getById(taskId);
-    if (!task) throw applicationError('ZEUS_TASK_NOT_FOUND', 'Task not found', 404);
+    if (!task) throw applicationError('ASTRA_TASK_NOT_FOUND', 'Task not found', 404);
     return task;
   }
 
   private requireOwnedStage(taskId: string, stageId: string) {
     this.requireTask(taskId);
     const stage = this.ports.stages.getStage(stageId);
-    if (!stage || stage.taskId !== taskId) throw applicationError('ZEUS_TASK_STAGE_NOT_FOUND', '任务阶段不存在。', 404);
+    if (!stage || stage.taskId !== taskId) throw applicationError('ASTRA_TASK_STAGE_NOT_FOUND', '任务阶段不存在。', 404);
     return stage;
   }
 
-  private requireOwnedDeliverable(taskId: string, deliverableId: string): ZeusTaskStageDeliverableRecord {
+  private requireOwnedDeliverable(taskId: string, deliverableId: string): AstraTaskStageDeliverableRecord {
     this.requireTask(taskId);
     const deliverable = this.ports.stages.getDeliverable(deliverableId);
-    if (!deliverable || deliverable.taskId !== taskId) throw applicationError('ZEUS_TASK_STAGE_DELIVERABLE_NOT_FOUND', '阶段交付物不存在。', 404);
+    if (!deliverable || deliverable.taskId !== taskId) throw applicationError('ASTRA_TASK_STAGE_DELIVERABLE_NOT_FOUND', '阶段交付物不存在。', 404);
     return deliverable;
   }
 
-  private publishWorkflowChanged(workflow: ZeusTaskWorkflowSnapshot, reason: string): void {
+  private publishWorkflowChanged(workflow: AstraTaskWorkflowSnapshot, reason: string): void {
     this.ports.db.afterCommit(() =>
       this.ports.publishRealtimeEvent('task.workflow.changed', {
         taskId: workflow.workflow.taskId,
@@ -332,7 +332,7 @@ export function taskStageApplicationError(error: unknown): { statusCode: number;
   if (error && typeof error === 'object' && typeof (error as { code?: unknown }).code === 'string' && typeof (error as { statusCode?: unknown }).statusCode === 'number') {
     return { statusCode: (error as { statusCode: number }).statusCode, body: { error: (error as { code: string }).code, message: error instanceof Error ? error.message : 'Task stage operation failed.' } };
   }
-  return { statusCode: 500, body: { error: 'ZEUS_TASK_STAGE_OPERATION_FAILED', message: error instanceof Error ? error.message : 'Task stage operation failed.' } };
+  return { statusCode: 500, body: { error: 'ASTRA_TASK_STAGE_OPERATION_FAILED', message: error instanceof Error ? error.message : 'Task stage operation failed.' } };
 }
 
 function applicationError(code: string, message: string, statusCode: number): Error & { code: string; statusCode: number } {
@@ -363,27 +363,27 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function requiredString(value: unknown, label: string, maximum: number): string {
-  if (typeof value !== 'string' || !value.trim()) throw applicationError('ZEUS_TASK_STAGE_INVALID_ARGUMENT', `${label} 不能为空。`, 400);
-  if (value.length > maximum) throw applicationError('ZEUS_TASK_STAGE_INVALID_ARGUMENT', `${label} 不能超过 ${maximum} 个字符。`, 400);
+  if (typeof value !== 'string' || !value.trim()) throw applicationError('ASTRA_TASK_STAGE_INVALID_ARGUMENT', `${label} 不能为空。`, 400);
+  if (value.length > maximum) throw applicationError('ASTRA_TASK_STAGE_INVALID_ARGUMENT', `${label} 不能超过 ${maximum} 个字符。`, 400);
   return value.trim();
 }
 
 function requiredContent(value: unknown, label: string, maximum: number): string {
-  if (typeof value !== 'string' || !value.trim()) throw applicationError('ZEUS_TASK_STAGE_INVALID_ARGUMENT', `${label} 不能为空。`, 400);
-  if (value.length > maximum) throw applicationError('ZEUS_TASK_STAGE_INVALID_ARGUMENT', `${label} 不能超过 ${maximum} 个字符。`, 400);
+  if (typeof value !== 'string' || !value.trim()) throw applicationError('ASTRA_TASK_STAGE_INVALID_ARGUMENT', `${label} 不能为空。`, 400);
+  if (value.length > maximum) throw applicationError('ASTRA_TASK_STAGE_INVALID_ARGUMENT', `${label} 不能超过 ${maximum} 个字符。`, 400);
   return value;
 }
 
 function optionalString(value: unknown, label: string, maximum: number, allowEmpty = false): string | undefined {
   if (value === undefined || value === null) return undefined;
-  if (typeof value !== 'string') throw applicationError('ZEUS_TASK_STAGE_INVALID_ARGUMENT', `${label} 必须是字符串。`, 400);
+  if (typeof value !== 'string') throw applicationError('ASTRA_TASK_STAGE_INVALID_ARGUMENT', `${label} 必须是字符串。`, 400);
   const normalized = value.trim();
   if (!normalized && !allowEmpty) return undefined;
-  if (normalized.length > maximum) throw applicationError('ZEUS_TASK_STAGE_INVALID_ARGUMENT', `${label} 不能超过 ${maximum} 个字符。`, 400);
+  if (normalized.length > maximum) throw applicationError('ASTRA_TASK_STAGE_INVALID_ARGUMENT', `${label} 不能超过 ${maximum} 个字符。`, 400);
   return normalized;
 }
 
 function positiveInteger(value: unknown, label: string): number {
-  if (!Number.isSafeInteger(value) || Number(value) < 1) throw applicationError('ZEUS_TASK_STAGE_INVALID_ARGUMENT', `${label} 必须是正整数。`, 400);
+  if (!Number.isSafeInteger(value) || Number(value) < 1) throw applicationError('ASTRA_TASK_STAGE_INVALID_ARGUMENT', `${label} 必须是正整数。`, 400);
   return Number(value);
 }

@@ -1,4 +1,4 @@
-import { isCodexServiceTierId, type CodexServiceTierId } from '@zeus/shared';
+import { isCodexServiceTierId, type CodexServiceTierId } from '@astra/shared';
 import type { GitApiClient, GitCommitModelOption } from '../features/git/gitApiClient.js';
 import { compareModelOptions } from '../modelOptionPresentation.js';
 

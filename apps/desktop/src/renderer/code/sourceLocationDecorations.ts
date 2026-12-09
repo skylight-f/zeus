@@ -1,5 +1,5 @@
 import { Decoration, ViewPlugin, type EditorView, type ViewUpdate } from '@codemirror/view';
-import type { ConversationFileLocation } from '@zeus/shared';
+import type { ConversationFileLocation } from '@astra/shared';
 
 /** 源码与通用文件预览共用行定位装饰，引用变化时读取最新位置。 */
 export function sourceLocationDecorations(location: () => ConversationFileLocation | undefined) {

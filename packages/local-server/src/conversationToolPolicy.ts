@@ -1,6 +1,6 @@
 import { lstatSync, realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
-import type { ConversationPermissionMode } from '@zeus/storage';
+import type { ConversationPermissionMode } from '@astra/storage';
 
 /** 后续输入只能沿用更严格的权限；相同目录边界下人工审批比自动审批更严格。 */
 export function restrictToolPermission(permission: ConversationPermissionMode, ceiling: ConversationPermissionMode): ConversationPermissionMode {
@@ -66,7 +66,7 @@ export function canonicalToolPath(value: string): string {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       // 悬空链接不是待创建的普通文件；写入它可能实际落在工作区之外。
       try {
-        if (lstatSync(cursor).isSymbolicLink()) throw Object.assign(new Error('目标包含无法解析的符号链接。'), { code: 'ZEUS_TOOL_PATH_UNRESOLVED_LINK' });
+        if (lstatSync(cursor).isSymbolicLink()) throw Object.assign(new Error('目标包含无法解析的符号链接。'), { code: 'ASTRA_TOOL_PATH_UNRESOLVED_LINK' });
       } catch (inspectionError) {
         if ((inspectionError as NodeJS.ErrnoException).code !== 'ENOENT') throw inspectionError;
       }
@@ -90,7 +90,7 @@ export function resolveConversationToolPath(input: { cwd: string; path: string; 
   requiresApproval: boolean;
 } {
   const permission = input.permission;
-  if (input.write && permission === 'read-only') throw Object.assign(new Error('当前模式只允许读取，不能修改文件。'), { code: 'ZEUS_PI_TOOL_READ_ONLY' });
+  if (input.write && permission === 'read-only') throw Object.assign(new Error('当前模式只允许读取，不能修改文件。'), { code: 'ASTRA_PI_TOOL_READ_ONLY' });
   const path = canonicalToolPath(resolve(input.cwd, input.path));
   if (permission === 'full-access') return { path, requiresApproval: false };
   /** 旧会话没有冻结列表时保持单项目 cwd 行为。 */

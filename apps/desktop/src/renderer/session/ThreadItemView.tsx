@@ -1,7 +1,7 @@
 import { copyText } from '../ui/clipboard.js';
 export { copyText } from '../ui/clipboard.js';
 import { BrowserCommentPreview } from './BrowserCommentPreview.js';
-import type { ConversationTurnUsage, ZeusBrowserComment } from '@zeus/shared';
+import type { ConversationTurnUsage, AstraBrowserComment } from '@astra/shared';
 import { formatRuntimeCosts, formatTokenCount } from './tokenUsageFormat.js';
 import { AnimatedSize } from '../ui/AnimatedSize.js';
 import { type FormEvent, type KeyboardEvent, memo, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
@@ -13,7 +13,7 @@ import { TerminalWindowIcon as TerminalWindow } from '@phosphor-icons/react/dist
 import { MessageCheckIcon, MessageCopyIcon, MessageCostIcon, MessageEditIcon, MessageExpandIcon, MessageRemoteDeviceIcon, MessageThumbIcon, MessageTokenIcon } from './SessionMessageIcons.js';
 import { isAssistantDeliverableItem, type NativeConversationAttachment, type NativeSessionItemBuffer } from './sessionTypes.js';
 import {
-  formatZeusDateTime,
+  formatAstraDateTime,
   type ConversationContextDraft,
   type ConversationFileLocation,
   type ConversationOpenTarget,
@@ -23,7 +23,7 @@ import {
   type ConversationResponseTextAnchor,
   parseCanonicalRequestUserInputQuestions,
   type TaskPushMessageLayout,
-} from '@zeus/shared';
+} from '@astra/shared';
 import { ConversationGeneratedImage, ConversationPendingAttachmentImages, ConversationResourceCards, isImageResource, isPendingImageAttachment } from './ConversationResources.js';
 import { ResponseSelectionActions } from './ResponseSelectionActions.js';
 import { VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
@@ -485,7 +485,7 @@ export const ThreadItemView = memo(function ThreadItemView(props: ThreadItemView
   const persistedTaskPushLayout = role === 'user' ? taskPushMessageLayout(props.item.payload.taskPushLayout) : null;
   const taskPushLayout = hasDisplayText || persistedTaskPushLayout?.displayText?.trim() ? null : persistedTaskPushLayout;
   /** 持久批注自带截图身份，统一交给专属预览，普通附件继续原有流程。 */
-  const browserComments = role === 'user' && Array.isArray(props.item.payload.browserComments) ? (props.item.payload.browserComments as ZeusBrowserComment[]) : [];
+  const browserComments = role === 'user' && Array.isArray(props.item.payload.browserComments) ? (props.item.payload.browserComments as AstraBrowserComment[]) : [];
   /** 防止同一批注截图又出现一张无法读取的普通附件卡。 */
   const browserScreenshotNames = new Set(browserComments.flatMap((comment) => (comment.screenshotPath ? [comment.screenshotPath.split('/').pop()] : [])));
   const pendingAttachments = role === 'user' ? nativeConversationAttachments(props.item.payload.attachments).filter((attachment) => !browserScreenshotNames.has(attachment.name)) : [];
@@ -1440,7 +1440,7 @@ function formatMessageTimestamp(source: string | undefined, language: SessionUiL
   if (Number.isNaN(date.getTime())) return null;
   const now = new Date();
   const isToday = date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate();
-  return formatZeusDateTime(date, language, {
+  return formatAstraDateTime(date, language, {
     ...(isToday ? {} : { year: 'numeric', month: '2-digit', day: '2-digit' }),
     hour: '2-digit',
     minute: '2-digit',

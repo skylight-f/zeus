@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import type { FilePreviewItem, FilePreviewRequest } from '@zeus/shared';
+import type { FilePreviewItem, FilePreviewRequest } from '@astra/shared';
 
 /** 各预览共用授权监听，连续写入合并为一次刷新，卸载后释放监听令牌。 */
 export function useFilePreviewRefresh(request: FilePreviewRequest | null, onRefresh: () => void | Promise<void>, onError: (error: unknown) => void, { items, revision }: { items?: FilePreviewItem[] | null; revision?: string } = {}): void {
@@ -9,7 +9,7 @@ export function useFilePreviewRefresh(request: FilePreviewRequest | null, onRefr
   const callbacks = useRef({ onRefresh, onError });
   callbacks.current = { onRefresh, onError };
   useEffect(() => {
-    const bridge = window.zeus;
+    const bridge = window.astra;
     if (identity === 'null' || items === null || !bridge?.watchFilePreview || !bridge.onFilePreviewChanged) return;
     let active = true;
     let id: string | null = null;

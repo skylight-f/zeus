@@ -1,4 +1,4 @@
-import type { CodexBootstrapAdditionalContext } from '@zeus/shared';
+import type { CodexBootstrapAdditionalContext } from '@astra/shared';
 import { coordinatorError, isRecord } from './codexNativeConversationPolicy.js';
 
 export function readCodexAdditionalContext(value: unknown): CodexBootstrapAdditionalContext | undefined {
@@ -8,7 +8,7 @@ export function readCodexAdditionalContext(value: unknown): CodexBootstrapAdditi
   const normalized: CodexBootstrapAdditionalContext = {};
   for (const [key, entry] of entries) {
     if (!key || !isRecord(entry) || (entry.kind !== 'application' && entry.kind !== 'untrusted') || typeof entry.value !== 'string') {
-      throw coordinatorError('ZEUS_CODEX_ADDITIONAL_CONTEXT_INVALID', '持久化的 Codex additionalContext 不符合 app-server v2 线协议。');
+      throw coordinatorError('ASTRA_CODEX_ADDITIONAL_CONTEXT_INVALID', '持久化的 Codex additionalContext 不符合 app-server v2 线协议。');
     }
     normalized[key] = { kind: entry.kind, value: entry.value };
   }
@@ -21,7 +21,7 @@ export function mergeCodexAdditionalContext(...sources: Array<CodexBootstrapAddi
     if (!source) continue;
     for (const [key, entry] of Object.entries(source)) {
       if (Object.prototype.hasOwnProperty.call(merged, key)) {
-        throw coordinatorError('ZEUS_CODEX_ADDITIONAL_CONTEXT_KEY_CONFLICT', `Codex additionalContext 键名冲突：${key}`);
+        throw coordinatorError('ASTRA_CODEX_ADDITIONAL_CONTEXT_KEY_CONFLICT', `Codex additionalContext 键名冲突：${key}`);
       }
       merged[key] = entry;
     }
@@ -34,5 +34,5 @@ const compilerReservedAdditionalContextKeys = new Set(['zeus_context_manifest', 
 export function assertCallerDoesNotOverrideCompiledContext(source: CodexBootstrapAdditionalContext | null | undefined): void {
   if (!source) return;
   const conflicting = Object.keys(source).find((key) => compilerReservedAdditionalContextKeys.has(key));
-  if (conflicting) throw coordinatorError('ZEUS_CODEX_ADDITIONAL_CONTEXT_KEY_CONFLICT', `调用方不得覆盖 Context Compiler 保留键：${conflicting}`);
+  if (conflicting) throw coordinatorError('ASTRA_CODEX_ADDITIONAL_CONTEXT_KEY_CONFLICT', `调用方不得覆盖 Context Compiler 保留键：${conflicting}`);
 }

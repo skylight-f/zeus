@@ -13,7 +13,7 @@ import { chmod, mkdir, open, rename, stat, statfs, unlink } from 'node:fs/promis
 import { dirname, resolve } from 'node:path';
 import { assertPrivatePathSync } from './platformSecurity.js';
 import { backup, DatabaseSync } from 'node:sqlite';
-import type { ReadOnlyValidationDescriptor, TokenUsageBreakdown } from '@zeus/shared';
+import type { ReadOnlyValidationDescriptor, TokenUsageBreakdown } from '@astra/shared';
 import { migrateCommandCenterSchema } from './commands.js';
 import { migrateArtifactStoreSchema } from './artifactStore.js';
 import { migrateCommandDeliverySchema } from './commandDeliveryStore.js';
@@ -49,7 +49,7 @@ import { migrateDigitalTeamWorkflowSchema, migrateLegacyEmployeeTeamTemplates } 
 import { migrateDefectWorkflowSchema } from './defectWorkflowStore.js';
 import { migrateWorkArtifactSchema } from './workArtifactStore.js';
 import { migrateEmployeeAutomationsToUnified } from './automationEmployeeMigration.js';
-import type { SqlValue, ZeusDatabasePort } from './databasePort.js';
+import type { SqlValue, AstraDatabasePort } from './databasePort.js';
 import { type DbCodexUsageLedgerRow, deriveConversationStageProjection, isPlainRecord, ProviderEventReceiptRepository, subtractTokenUsageBreakdown, validateTokenUsageBreakdown } from './conversationStore.js';
 
 export * from './commands.js';
@@ -168,17 +168,17 @@ function nowIso(): string {
   return new Date().toISOString();
 }
 
-export type ZeusStorageWriteFaultKind = 'disk_full' | 'io_error' | 'read_only_filesystem' | 'permission_denied' | 'integrity_error' | 'database_unavailable' | 'commit_unknown';
+export type AstraStorageWriteFaultKind = 'disk_full' | 'io_error' | 'read_only_filesystem' | 'permission_denied' | 'integrity_error' | 'database_unavailable' | 'commit_unknown';
 
-export type ZeusStorageHealthState = 'writable' | 'read_only_fault' | 'read_only_validation';
+export type AstraStorageHealthState = 'writable' | 'read_only_fault' | 'read_only_validation';
 
-export interface ZeusStorageHealthSnapshot {
-  state: ZeusStorageHealthState;
+export interface AstraStorageHealthSnapshot {
+  state: AstraStorageHealthState;
   readsAvailable: boolean;
   writesAllowed: boolean;
   fault: {
     id: string;
-    kind: ZeusStorageWriteFaultKind;
+    kind: AstraStorageWriteFaultKind;
     operation: string;
     sqliteCode: string | null;
     occurredAt: string;
@@ -187,7 +187,7 @@ export interface ZeusStorageHealthSnapshot {
   } | null;
 }
 
-export interface ZeusStorageRecoveryPreflight {
+export interface AstraStorageRecoveryPreflight {
   faultId: string;
   transactionRolledBack: boolean;
   quickCheck: 'ok' | 'failed';
@@ -203,49 +203,49 @@ export interface ZeusStorageRecoveryPreflight {
   checkedAt: string;
 }
 
-export class ZeusStorageWriteFaultError extends Error {
-  readonly code = 'ZEUS_STORAGE_READ_ONLY_FAULT';
+export class AstraStorageWriteFaultError extends Error {
+  readonly code = 'ASTRA_STORAGE_READ_ONLY_FAULT';
   readonly statusCode = 503;
   readonly recoveryRequired = true;
 
   constructor(
-    readonly fault: NonNullable<ZeusStorageHealthSnapshot['fault']>,
+    readonly fault: NonNullable<AstraStorageHealthSnapshot['fault']>,
     cause: unknown,
   ) {
     super(
       !faultAllowsReads(fault)
-        ? 'Zeus 无法证明当前数据库可以安全读取；读取与写入均已停止。请修复存储后执行恢复核验并重启 Zeus Core。'
-        : 'Zeus 存储已进入只读故障态；现有已提交数据仍可读取，但新的副作用已被拒绝。请释放空间或修复磁盘权限后执行恢复核验并重启 Zeus Core。',
+        ? 'Astra 无法证明当前数据库可以安全读取；读取与写入均已停止。请修复存储后执行恢复核验并重启 Astra Core。'
+        : 'Astra 存储已进入只读故障态；现有已提交数据仍可读取，但新的副作用已被拒绝。请释放空间或修复磁盘权限后执行恢复核验并重启 Astra Core。',
       { cause },
     );
-    this.name = 'ZeusStorageWriteFaultError';
+    this.name = 'AstraStorageWriteFaultError';
   }
 }
 
 /** 正式数据隔离副本的显式只读验证连接拒绝一切事务与业务写入。 */
-export class ZeusStorageReadOnlyValidationError extends Error {
-  readonly code = 'ZEUS_STORAGE_READ_ONLY_VALIDATION';
+export class AstraStorageReadOnlyValidationError extends Error {
+  readonly code = 'ASTRA_STORAGE_READ_ONLY_VALIDATION';
   readonly statusCode = 503;
   readonly recoveryRequired = false;
 
   constructor() {
-    super('Zeus 当前使用只读验证数据库；所有持久化副作用均已拒绝。');
-    this.name = 'ZeusStorageReadOnlyValidationError';
+    super('Astra 当前使用只读验证数据库；所有持久化副作用均已拒绝。');
+    this.name = 'AstraStorageReadOnlyValidationError';
   }
 }
 
-/** Zeus SQLite 包装器：负责迁移、保存、只读故障态和运行态诊断查询。 */
-export class ZeusDatabase implements ZeusDatabasePort {
+/** Astra SQLite 包装器：负责迁移、保存、只读故障态和运行态诊断查询。 */
+export class AstraDatabase implements AstraDatabasePort {
   private requestedSaveRevision = 0;
   private persistedSaveRevision = 0;
   private savepointSequence = 0;
   private savepointDepth = 0;
   private closed = false;
-  private writeFailure: ZeusStorageWriteFaultError | null = null;
+  private writeFailure: AstraStorageWriteFaultError | null = null;
   private businessMutationAdmissionFrozen = false;
   private executionHostHandoffWriteDepth = 0;
   private readonly afterCommitCallbacks: Array<() => void | Promise<void>> = [];
-  private readonly writeFaultListeners = new Set<(snapshot: ZeusStorageHealthSnapshot) => void>();
+  private readonly writeFaultListeners = new Set<(snapshot: AstraStorageHealthSnapshot) => void>();
   private readonly databasePerformance: DatabasePerformanceCollector;
 
   constructor(
@@ -263,7 +263,7 @@ export class ZeusDatabase implements ZeusDatabasePort {
   execute(sql: string, params: SqlValue[] = []): void {
     this.assertWritable();
     if (isSqlTransactionControl(sql)) {
-      throw new Error('ZeusDatabase.execute 不接受事务控制语句，请使用 transaction() 或 save()。');
+      throw new Error('AstraDatabase.execute 不接受事务控制语句，请使用 transaction() 或 save()。');
     }
     try {
       this.ensurePendingTransaction();
@@ -298,7 +298,7 @@ export class ZeusDatabase implements ZeusDatabasePort {
 
   countRows(tableName: string): number {
     if (!/^[a-z_]+$/u.test(tableName)) {
-      throw new Error(`Invalid Zeus table name: ${tableName}`);
+      throw new Error(`Invalid Astra table name: ${tableName}`);
     }
     return this.get<{ count: number }>(`SELECT COUNT(*) AS count FROM ${tableName}`)?.count ?? 0;
   }
@@ -311,11 +311,11 @@ export class ZeusDatabase implements ZeusDatabasePort {
    */
   afterCommit(callback: () => void | Promise<void>): void {
     this.assertWritable();
-    if (!this.db.isTransaction) throw new Error('ZeusDatabase.afterCommit 必须绑定到一个已经包含写入的待提交事务。');
+    if (!this.db.isTransaction) throw new Error('AstraDatabase.afterCommit 必须绑定到一个已经包含写入的待提交事务。');
     this.afterCommitCallbacks.push(callback);
   }
 
-  storageHealthSnapshot(): ZeusStorageHealthSnapshot {
+  storageHealthSnapshot(): AstraStorageHealthSnapshot {
     this.assertOpen();
     return {
       state: this.accessMode === 'read_only_validation' ? 'read_only_validation' : this.writeFailure ? 'read_only_fault' : 'writable',
@@ -337,7 +337,7 @@ export class ZeusDatabase implements ZeusDatabasePort {
     );
   }
 
-  onWriteFault(listener: (snapshot: ZeusStorageHealthSnapshot) => void): () => void {
+  onWriteFault(listener: (snapshot: AstraStorageHealthSnapshot) => void): () => void {
     this.assertOpen();
     this.writeFaultListeners.add(listener);
     if (this.writeFailure) listener(this.storageHealthSnapshot());
@@ -345,9 +345,9 @@ export class ZeusDatabase implements ZeusDatabasePort {
   }
 
   /** Artifact/staging 等 Core 耐久边界上报的硬文件系统故障。 */
-  reportExternalWriteFault(operation: string, cause: unknown): ZeusStorageWriteFaultError {
+  reportExternalWriteFault(operation: string, cause: unknown): AstraStorageWriteFaultError {
     this.assertOpen();
-    if (this.accessMode === 'read_only_validation') throw new ZeusStorageReadOnlyValidationError();
+    if (this.accessMode === 'read_only_validation') throw new AstraStorageReadOnlyValidationError();
     const kind = classifyCriticalStorageWriteFault(cause);
     if (!kind) throw new Error(`外部写故障缺少可分类的硬存储证据：${operation}`);
     return this.enterWriteFault(operation, cause, kind);
@@ -357,10 +357,10 @@ export class ZeusDatabase implements ZeusDatabasePort {
    * 用户明确请求后的恢复预检。它只回滚不确定的本地事务、检查数据库和 WAL，绝不在原连接上清除故障。
    * 通过后仍必须重启 Core，以新的 SQLite generation 重新打开并核验写入能力。
    */
-  runWriteRecoveryPreflight(): ZeusStorageRecoveryPreflight {
+  runWriteRecoveryPreflight(): AstraStorageRecoveryPreflight {
     this.assertOpen();
-    if (this.accessMode === 'read_only_validation') throw new ZeusStorageReadOnlyValidationError();
-    if (!this.writeFailure) throw new Error('Zeus 存储当前可写，无需执行故障恢复预检。');
+    if (this.accessMode === 'read_only_validation') throw new AstraStorageReadOnlyValidationError();
+    if (!this.writeFailure) throw new Error('Astra 存储当前可写，无需执行故障恢复预检。');
     let transactionRolledBack = !this.db.isTransaction;
     if (transactionRolledBack && this.writeFailure.fault.transactionIsolation === 'rollback_failed') {
       this.writeFailure.fault.transactionIsolation = 'no_open_transaction';
@@ -393,14 +393,14 @@ export class ZeusDatabase implements ZeusDatabasePort {
         checkedAt: new Date().toISOString(),
       };
     }
-    let quickCheck: ZeusStorageRecoveryPreflight['quickCheck'] = 'failed';
+    let quickCheck: AstraStorageRecoveryPreflight['quickCheck'] = 'failed';
     try {
       const row = this.db.prepare('PRAGMA quick_check').get() as { quick_check?: unknown } | undefined;
       quickCheck = row?.quick_check === 'ok' ? 'ok' : 'failed';
     } catch {
       quickCheck = 'failed';
     }
-    let walCheckpoint: ZeusStorageRecoveryPreflight['walCheckpoint'] = transactionRolledBack ? 'failed' : 'skipped';
+    let walCheckpoint: AstraStorageRecoveryPreflight['walCheckpoint'] = transactionRolledBack ? 'failed' : 'skipped';
     if (transactionRolledBack) {
       try {
         const row = this.databasePerformance.measureOperation('checkpoint', () => this.db.prepare('PRAGMA wal_checkpoint(PASSIVE)').get()) as { busy?: unknown; log?: unknown; checkpointed?: unknown } | undefined;
@@ -412,7 +412,7 @@ export class ZeusDatabase implements ZeusDatabasePort {
         walCheckpoint = 'failed';
       }
     }
-    let foreignKeyCheck: ZeusStorageRecoveryPreflight['foreignKeyCheck'] = 'failed';
+    let foreignKeyCheck: AstraStorageRecoveryPreflight['foreignKeyCheck'] = 'failed';
     try {
       // 恢复预检只需要知道是否存在违规；损坏大库若全量 materialize 会放大内存与阻塞。
       const firstViolation = this.db.prepare('PRAGMA foreign_key_check').get();
@@ -441,7 +441,7 @@ export class ZeusDatabase implements ZeusDatabasePort {
   async save(): Promise<void> {
     if (this.businessMutationAdmissionFrozen && this.executionHostHandoffWriteDepth === 0 && !this.db.isTransaction && this.persistedSaveRevision >= this.requestedSaveRevision) return;
     this.assertWritable();
-    if (this.savepointDepth > 0) throw new Error('事务回调执行期间不能调用 ZeusDatabase.save()。');
+    if (this.savepointDepth > 0) throw new Error('事务回调执行期间不能调用 AstraDatabase.save()。');
     this.requestedSaveRevision += 1;
     // SQLite 提交本身同步完成；不能被上一轮已完成 Promise 的清理时序推迟。
     this.runSaveLoop();
@@ -463,13 +463,13 @@ export class ZeusDatabase implements ZeusDatabasePort {
   transaction<T>(operation: () => T): T {
     this.assertWritable();
     this.ensurePendingTransaction();
-    const savepointName = `zeus_transaction_${++this.savepointSequence}`;
+    const savepointName = `astra_transaction_${++this.savepointSequence}`;
     const callbackCheckpoint = this.afterCommitCallbacks.length;
     this.db.exec(`SAVEPOINT ${savepointName}`);
     this.savepointDepth += 1;
     try {
       const result = operation();
-      if (result instanceof Promise) throw new Error('ZeusDatabase.transaction 只接受同步事务回调。');
+      if (result instanceof Promise) throw new Error('AstraDatabase.transaction 只接受同步事务回调。');
       this.db.exec(`RELEASE SAVEPOINT ${savepointName}`);
       return result;
     } catch (error) {
@@ -479,7 +479,7 @@ export class ZeusDatabase implements ZeusDatabasePort {
         this.db.exec(`RELEASE SAVEPOINT ${savepointName}`);
       } catch (rollbackError) {
         const writeFailure = this.enterWriteFault('savepoint_rollback', rollbackError, 'commit_unknown');
-        throw new AggregateError([error, writeFailure], 'Zeus SQLite 事务与回滚同时失败。');
+        throw new AggregateError([error, writeFailure], 'Astra SQLite 事务与回滚同时失败。');
       }
       throw this.captureCriticalWriteFailure('savepoint_operation', error) ?? error;
     } finally {
@@ -493,7 +493,7 @@ export class ZeusDatabase implements ZeusDatabasePort {
    */
   durableTransactionSync<T>(operation: () => T): T {
     this.assertWritable();
-    if (this.savepointDepth > 0) throw new Error('ZeusDatabase.durableTransactionSync 不能嵌套在保存点事务中。');
+    if (this.savepointDepth > 0) throw new Error('AstraDatabase.durableTransactionSync 不能嵌套在保存点事务中。');
     // 先提交已有普通事务；其成功通知不能被后续关键事务的失败回滚吞掉。
     const previouslyCommittedCallbacks = this.commitPendingTransaction();
     this.persistedSaveRevision = this.requestedSaveRevision;
@@ -501,7 +501,7 @@ export class ZeusDatabase implements ZeusDatabasePort {
     try {
       this.db.exec('BEGIN IMMEDIATE');
       const result = operation();
-      if (result instanceof Promise) throw new Error('ZeusDatabase.durableTransactionSync 只接受同步事务回调。');
+      if (result instanceof Promise) throw new Error('AstraDatabase.durableTransactionSync 只接受同步事务回调。');
       const committedCallbacks = this.commitPendingTransaction();
       const committedRevision = Math.max(this.requestedSaveRevision, this.persistedSaveRevision) + 1;
       this.requestedSaveRevision = committedRevision;
@@ -516,7 +516,7 @@ export class ZeusDatabase implements ZeusDatabasePort {
           this.db.exec('ROLLBACK');
         } catch (rollbackError) {
           const writeFailure = this.enterWriteFault('durable_transaction_rollback', rollbackError, 'commit_unknown');
-          throw new AggregateError([error, writeFailure], 'Zeus SQLite 同步持久事务与回滚同时失败。');
+          throw new AggregateError([error, writeFailure], 'Astra SQLite 同步持久事务与回滚同时失败。');
         }
       }
       // 进入本次同步事务前的普通事务已经真实提交；后续 BEGIN/operation 失败不能吞掉其通知。
@@ -543,7 +543,7 @@ export class ZeusDatabase implements ZeusDatabasePort {
     if (this.businessMutationAdmissionFrozen) return;
     if (this.savepointDepth > 0 || this.db.isTransaction || this.persistedSaveRevision < this.requestedSaveRevision) {
       throw Object.assign(new Error('冻结业务 SQLite 写入前仍有未提交事务或保存循环。'), {
-        code: 'ZEUS_EXECUTION_HOST_MUTATION_FENCE_NOT_DRAINED',
+        code: 'ASTRA_EXECUTION_HOST_MUTATION_FENCE_NOT_DRAINED',
         statusCode: 409,
       });
     }
@@ -598,7 +598,7 @@ export class ZeusDatabase implements ZeusDatabasePort {
     if (errors.length === 0) {
       try {
         const checkpoint = this.databasePerformance.measureOperation('checkpoint', () => this.db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()) as { busy?: unknown } | undefined;
-        if (Number(checkpoint?.busy ?? 1) !== 0) throw new Error('Zeus SQLite WAL 截断检查点仍有占用者，拒绝把数据库关闭报告为成功。');
+        if (Number(checkpoint?.busy ?? 1) !== 0) throw new Error('Astra SQLite WAL 截断检查点仍有占用者，拒绝把数据库关闭报告为成功。');
       } catch (error) {
         errors.push(this.enterWriteFault('wal_checkpoint_truncate', error, 'commit_unknown'));
       }
@@ -618,7 +618,7 @@ export class ZeusDatabase implements ZeusDatabasePort {
       errors.push(error);
     }
     if (errors.length === 1) throw errors[0];
-    if (errors.length > 1) throw new AggregateError(errors, 'Zeus SQLite 关闭失败。');
+    if (errors.length > 1) throw new AggregateError(errors, 'Astra SQLite 关闭失败。');
   }
 
   /** 启动失败时丢弃未提交变化，正式运行路径不得调用。 */
@@ -663,17 +663,17 @@ export class ZeusDatabase implements ZeusDatabasePort {
       try {
         const result = callback();
         if (result instanceof Promise) {
-          void result.catch((error: unknown) => console.error('Zeus SQLite 提交后通知失败；已提交事实保持不变。', error));
+          void result.catch((error: unknown) => console.error('Astra SQLite 提交后通知失败；已提交事实保持不变。', error));
         }
       } catch (error) {
         // COMMIT 已经成功，通知失败只能由订阅/派发层恢复，绝不能反向声称事务回滚。
-        console.error('Zeus SQLite 提交后通知失败；已提交事实保持不变。', error);
+        console.error('Astra SQLite 提交后通知失败；已提交事实保持不变。', error);
       }
     }
   }
 
   private assertOpen(): void {
-    if (this.closed || !this.db.isOpen) throw new Error('Zeus SQLite 已关闭。');
+    if (this.closed || !this.db.isOpen) throw new Error('Astra SQLite 已关闭。');
   }
 
   private assertReadable(): void {
@@ -683,24 +683,24 @@ export class ZeusDatabase implements ZeusDatabasePort {
 
   private assertWritable(): void {
     this.assertOpen();
-    if (this.accessMode === 'read_only_validation') throw new ZeusStorageReadOnlyValidationError();
+    if (this.accessMode === 'read_only_validation') throw new AstraStorageReadOnlyValidationError();
     if (this.writeFailure) throw this.writeFailure;
     if (this.businessMutationAdmissionFrozen && this.executionHostHandoffWriteDepth === 0) {
-      throw Object.assign(new Error('Zeus Core 正在执行持久化升级交接；业务 SQLite 已停止接纳新的写入。'), {
-        code: 'ZEUS_EXECUTION_HOST_MUTATION_FROZEN',
+      throw Object.assign(new Error('Astra Core 正在执行持久化升级交接；业务 SQLite 已停止接纳新的写入。'), {
+        code: 'ASTRA_EXECUTION_HOST_MUTATION_FROZEN',
         statusCode: 503,
       });
     }
   }
 
-  private captureCriticalWriteFailure(operation: string, cause: unknown): ZeusStorageWriteFaultError | null {
+  private captureCriticalWriteFailure(operation: string, cause: unknown): AstraStorageWriteFaultError | null {
     const classified = classifyCriticalStorageWriteFault(cause);
     return classified ? this.enterWriteFault(operation, cause, classified) : null;
   }
 
-  private enterWriteFault(operation: string, cause: unknown, kind: ZeusStorageWriteFaultKind): ZeusStorageWriteFaultError {
+  private enterWriteFault(operation: string, cause: unknown, kind: AstraStorageWriteFaultKind): AstraStorageWriteFaultError {
     if (this.writeFailure) return this.writeFailure;
-    let transactionIsolation: NonNullable<ZeusStorageHealthSnapshot['fault']>['transactionIsolation'] = 'no_open_transaction';
+    let transactionIsolation: NonNullable<AstraStorageHealthSnapshot['fault']>['transactionIsolation'] = 'no_open_transaction';
     if (this.db.isTransaction) {
       try {
         this.db.exec('ROLLBACK');
@@ -720,20 +720,20 @@ export class ZeusDatabase implements ZeusDatabasePort {
       transactionIsolation,
       recoveryRequiresCoreRestart: true as const,
     };
-    this.writeFailure = new ZeusStorageWriteFaultError(fault, cause);
+    this.writeFailure = new AstraStorageWriteFaultError(fault, cause);
     const snapshot = this.storageHealthSnapshot();
     for (const listener of this.writeFaultListeners) {
       try {
         listener(snapshot);
       } catch (listenerError) {
-        console.error('Zeus 存储故障监听器失败；只读故障态保持有效。', listenerError);
+        console.error('Astra 存储故障监听器失败；只读故障态保持有效。', listenerError);
       }
     }
     return this.writeFailure;
   }
 }
 
-function faultAllowsReads(fault: NonNullable<ZeusStorageHealthSnapshot['fault']>): boolean {
+function faultAllowsReads(fault: NonNullable<AstraStorageHealthSnapshot['fault']>): boolean {
   return fault.transactionIsolation !== 'rollback_failed' && fault.kind !== 'integrity_error';
 }
 
@@ -870,7 +870,7 @@ function nonNegativeSqlCount(value: unknown): number {
   return count;
 }
 
-function classifyCriticalStorageWriteFault(cause: unknown): ZeusStorageWriteFaultKind | null {
+function classifyCriticalStorageWriteFault(cause: unknown): AstraStorageWriteFaultKind | null {
   const code = storageErrorCode(cause) ?? '';
   const message = cause instanceof Error ? cause.message : String(cause);
   const evidence = `${code} ${message}`.toUpperCase();
@@ -901,7 +901,7 @@ function storageWriteError(message: string, cause: unknown): Error {
   return cause instanceof Error ? new Error(`${message} ${cause.message}`, { cause }) : new Error(`${message} ${String(cause)}`);
 }
 
-function migrateTaskBoardSchema(db: ZeusDatabase): void {
+function migrateTaskBoardSchema(db: AstraDatabase): void {
   db.execute(`
     CREATE TABLE IF NOT EXISTS task_board_views (
       project_id TEXT PRIMARY KEY,
@@ -931,7 +931,7 @@ function migrateTaskBoardSchema(db: ZeusDatabase): void {
   });
 }
 
-export interface CreateZeusDatabaseOptions {
+export interface CreateAstraDatabaseOptions {
   /**
    * 只允许离线候选副本维护工具显式开启。既有正式库普通启动绝不能同步创建大表索引。
    * 新建空库不需要设置此项，会自动安装索引。
@@ -962,8 +962,8 @@ export interface ReadOnlyValidationDatabasePathIdentity {
   readonly ctimeNs: bigint;
 }
 
-/** 创建或打开 Zeus SQLite 数据库，并执行幂等迁移；不会写入任何 seed 业务记录。 */
-export async function createZeusDatabase(filePath: string, options: CreateZeusDatabaseOptions = {}): Promise<ZeusDatabase> {
+/** 创建或打开 Astra SQLite 数据库，并执行幂等迁移；不会写入任何 seed 业务记录。 */
+export async function createAstraDatabase(filePath: string, options: CreateAstraDatabaseOptions = {}): Promise<AstraDatabase> {
   if (options.readOnlyValidation) {
     const descriptor = options.readOnlyValidation;
     const beforeHeader = captureReadOnlyValidationDatabasePathIdentity(filePath, descriptor);
@@ -974,10 +974,10 @@ export async function createZeusDatabase(filePath: string, options: CreateZeusDa
     try {
       const afterOpen = captureReadOnlyValidationDatabasePathIdentity(filePath, descriptor);
       assertReadOnlyValidationDatabaseIdentityStable(beforeOpen, afterOpen, 'SQLite open 前后');
-      if (!hasNativeSqliteMigration(nativeDb)) throw new Error('只读验证数据库 schema 与当前 Zeus 不兼容；验证模式禁止就地迁移。');
+      if (!hasNativeSqliteMigration(nativeDb)) throw new Error('只读验证数据库 schema 与当前 Astra 不兼容；验证模式禁止就地迁移。');
       nativeDb.exec('PRAGMA query_only = ON');
       nativeDb.enableDefensive(true);
-      return new ZeusDatabase(nativeDb, filePath, 'read_only_validation', { descriptor, openedPathIdentity: afterOpen });
+      return new AstraDatabase(nativeDb, filePath, 'read_only_validation', { descriptor, openedPathIdentity: afterOpen });
     } catch (error) {
       nativeDb.close();
       throw error;
@@ -993,7 +993,7 @@ export async function createZeusDatabase(filePath: string, options: CreateZeusDa
     try {
       if (!hasNativeSqliteMigration(sourceDb)) {
         // 旧格式转换前必须完成全盘校验和备份；正常原生库启动不再因数据库体积同步扫描全部页面。
-        assertDatabaseQuickCheck(sourceDb, '现有 Zeus 数据库');
+        assertDatabaseQuickCheck(sourceDb, '现有 Astra 数据库');
         if (!options.offlineCandidateSourceAlreadySealed) await ensureNativeSqliteBackup(sourceDb, filePath);
         requiresSynchronousIntegrityCheck = true;
       }
@@ -1011,103 +1011,103 @@ export async function createZeusDatabase(filePath: string, options: CreateZeusDa
     throw error;
   }
 
-  const zeusDb = new ZeusDatabase(nativeDb, filePath);
+  const astraDb = new AstraDatabase(nativeDb, filePath);
   try {
-    if (zeusDb.get<{ present: number }>(`SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = 'conversation_legacy_write_fence'`)) {
-      zeusDb.execute(`UPDATE conversation_legacy_write_fence SET current_writer_open = 1 WHERE singleton = 1`);
+    if (astraDb.get<{ present: number }>(`SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = 'conversation_legacy_write_fence'`)) {
+      astraDb.execute(`UPDATE conversation_legacy_write_fence SET current_writer_open = 1 WHERE singleton = 1`);
     }
-    migrateCoreSchema(zeusDb);
-    migrateRetiredEmptyStorageTables(zeusDb);
-    migrateRetiredWorkflowStorage(zeusDb);
-    migrateTaskReminders(zeusDb);
-    migrateGitDelivery(zeusDb);
-    migrateGitDeliveryCommands(zeusDb);
-    migrateGitDeliveryArchiving(zeusDb);
-    migrateGitDeliveryNotificationRevision(zeusDb);
-    migrateConversationWorktreeRecovery(zeusDb);
-    migrateRetiredCodeGraph(zeusDb);
-    migrateTaskBoardSchema(zeusDb);
-    migrateRetiredUnitTestTemplate(zeusDb);
-    migrateTaskManagementStatus(zeusDb);
-    migrateTaskTypesAndContents(zeusDb);
-    migrateTaskNote(zeusDb);
-    migrateDigitalEmployeeSchema(zeusDb);
-    migrateImSchema(zeusDb);
-    migrateAutomationSchema(zeusDb);
-    migrateCodexNativeConversationSchema(zeusDb);
-    migrateConversationGoalSchema(zeusDb);
+    migrateCoreSchema(astraDb);
+    migrateRetiredEmptyStorageTables(astraDb);
+    migrateRetiredWorkflowStorage(astraDb);
+    migrateTaskReminders(astraDb);
+    migrateGitDelivery(astraDb);
+    migrateGitDeliveryCommands(astraDb);
+    migrateGitDeliveryArchiving(astraDb);
+    migrateGitDeliveryNotificationRevision(astraDb);
+    migrateConversationWorktreeRecovery(astraDb);
+    migrateRetiredCodeGraph(astraDb);
+    migrateTaskBoardSchema(astraDb);
+    migrateRetiredUnitTestTemplate(astraDb);
+    migrateTaskManagementStatus(astraDb);
+    migrateTaskTypesAndContents(astraDb);
+    migrateTaskNote(astraDb);
+    migrateDigitalEmployeeSchema(astraDb);
+    migrateImSchema(astraDb);
+    migrateAutomationSchema(astraDb);
+    migrateCodexNativeConversationSchema(astraDb);
+    migrateConversationGoalSchema(astraDb);
     // 用量身份迁移会读取模型来源字段，新库必须先建立 Agent 会话身份列。
-    migrateAgentRuntimeSchema(zeusDb);
-    migrateCodexUsageLedgerSchema(zeusDb);
-    migrateConversationStageSchema(zeusDb);
-    migrateConversationTitleSourceSchema(zeusDb);
-    migrateConversationTitleGenerationAttempt(zeusDb);
-    migrateRemoteConversationTurnSchema(zeusDb);
-    migrateTaskGitWorkspaceSchema(zeusDb);
-    migrateMultiRepositoryTaskSchema(zeusDb);
-    migrateCodexLegacyImportSchema(zeusDb);
-    migrateMcpServerIdentifierFalsePositiveCleanup(zeusDb);
-    migrateContextCompactionItemClassification(zeusDb);
-    migrateImageGenerationItemClassification(zeusDb);
-    migrateCommandCenterSchema(zeusDb);
-    migrateCommandDeliverySchema(zeusDb);
-    migrateTaskEventFileProjectionSchema(zeusDb);
-    migrateTaskStageSchema(zeusDb);
-    migrateDigitalEmployeeStageHandoffSchema(zeusDb);
-    migrateDigitalEmployeeCapabilitySchema(zeusDb);
-    migrateTaskWorkSchema(zeusDb);
-    migrateTaskWorkWorkspaceBindingSchema(zeusDb);
-    migrateTaskWorkPlanningSchema(zeusDb);
-    migrateTaskStageCopilotSchema(zeusDb);
-    migrateTaskStageAntigravitySchema(zeusDb);
-    migrateTaskWorkReviewSchema(zeusDb);
-    migrateTaskWorkDeploymentSchema(zeusDb);
-    migrateDigitalTeamWorkflowSchema(zeusDb);
-    migrateDigitalEmployeeLegacyRetirement(zeusDb);
-    migrateDefectWorkflowSchema(zeusDb);
-    migrateWorkArtifactSchema(zeusDb);
-    migrateProviderEventReceipts(zeusDb);
-    migrateUnifiedConversationStoreSchema(zeusDb);
-    migrateInputSuggestionSchema(zeusDb);
-    migrateConversationExpertSchema(zeusDb);
-    migrateConversationRuntimeSchema(zeusDb);
-    if (hasLegacyConversationItems(zeusDb)) migrateConversationLegacyCutoverSchema(zeusDb);
-    migrateConversationProviderItemStoreSchema(zeusDb);
-    migrateCompletedProviderPlansToConversationHistory(zeusDb);
-    migrateConfirmedUserMessageHistory(zeusDb);
-    migrateConversationTranscriptStoreSchema(zeusDb);
-    migrateAcceptedConversationTurnReferences(zeusDb);
-    await initializeConversationTranscriptIndexes(zeusDb, true);
-    migrateArtifactStoreSchema(zeusDb);
-    migrateTaskWorkCurrentSkillReferences(zeusDb);
-    migrateConversationSyncEventStoreSchema(zeusDb);
-    migrateConversationSyncProtocolV2(zeusDb);
-    migrateLongTermMemorySchema(zeusDb);
-    migrateEmployeeMemorySchema(zeusDb);
-    migrateDigitalEmployeeGlobalIdentity(zeusDb);
+    migrateAgentRuntimeSchema(astraDb);
+    migrateCodexUsageLedgerSchema(astraDb);
+    migrateConversationStageSchema(astraDb);
+    migrateConversationTitleSourceSchema(astraDb);
+    migrateConversationTitleGenerationAttempt(astraDb);
+    migrateRemoteConversationTurnSchema(astraDb);
+    migrateTaskGitWorkspaceSchema(astraDb);
+    migrateMultiRepositoryTaskSchema(astraDb);
+    migrateCodexLegacyImportSchema(astraDb);
+    migrateMcpServerIdentifierFalsePositiveCleanup(astraDb);
+    migrateContextCompactionItemClassification(astraDb);
+    migrateImageGenerationItemClassification(astraDb);
+    migrateCommandCenterSchema(astraDb);
+    migrateCommandDeliverySchema(astraDb);
+    migrateTaskEventFileProjectionSchema(astraDb);
+    migrateTaskStageSchema(astraDb);
+    migrateDigitalEmployeeStageHandoffSchema(astraDb);
+    migrateDigitalEmployeeCapabilitySchema(astraDb);
+    migrateTaskWorkSchema(astraDb);
+    migrateTaskWorkWorkspaceBindingSchema(astraDb);
+    migrateTaskWorkPlanningSchema(astraDb);
+    migrateTaskStageCopilotSchema(astraDb);
+    migrateTaskStageAntigravitySchema(astraDb);
+    migrateTaskWorkReviewSchema(astraDb);
+    migrateTaskWorkDeploymentSchema(astraDb);
+    migrateDigitalTeamWorkflowSchema(astraDb);
+    migrateDigitalEmployeeLegacyRetirement(astraDb);
+    migrateDefectWorkflowSchema(astraDb);
+    migrateWorkArtifactSchema(astraDb);
+    migrateProviderEventReceipts(astraDb);
+    migrateUnifiedConversationStoreSchema(astraDb);
+    migrateInputSuggestionSchema(astraDb);
+    migrateConversationExpertSchema(astraDb);
+    migrateConversationRuntimeSchema(astraDb);
+    if (hasLegacyConversationItems(astraDb)) migrateConversationLegacyCutoverSchema(astraDb);
+    migrateConversationProviderItemStoreSchema(astraDb);
+    migrateCompletedProviderPlansToConversationHistory(astraDb);
+    migrateConfirmedUserMessageHistory(astraDb);
+    migrateConversationTranscriptStoreSchema(astraDb);
+    migrateAcceptedConversationTurnReferences(astraDb);
+    await initializeConversationTranscriptIndexes(astraDb, true);
+    migrateArtifactStoreSchema(astraDb);
+    migrateTaskWorkCurrentSkillReferences(astraDb);
+    migrateConversationSyncEventStoreSchema(astraDb);
+    migrateConversationSyncProtocolV2(astraDb);
+    migrateLongTermMemorySchema(astraDb);
+    migrateEmployeeMemorySchema(astraDb);
+    migrateDigitalEmployeeGlobalIdentity(astraDb);
     /** 导入依赖准确的全局员工目录，必须等待身份列和迁移来源完整建立。 */
-    migrateLegacyEmployeeTeamTemplates(zeusDb);
-    migrateEmployeeAutomationsToUnified(zeusDb);
-    migrateEmployeeMemoryProposalSchema(zeusDb);
-    migratePluginStoreSchema(zeusDb);
-    migrateExecutionHostWorkSchema(zeusDb);
-    migrateExecutionHostHandoffSchema(zeusDb);
+    migrateLegacyEmployeeTeamTemplates(astraDb);
+    migrateEmployeeAutomationsToUnified(astraDb);
+    migrateEmployeeMemoryProposalSchema(astraDb);
+    migratePluginStoreSchema(astraDb);
+    migrateExecutionHostWorkSchema(astraDb);
+    migrateExecutionHostHandoffSchema(astraDb);
     if (!databaseExists || options.applyDeferredConversationHotQueryIndexes === true) {
-      migrateConversationHotQueryIndexes(zeusDb, options.onConversationHotQueryIndexProgress);
+      migrateConversationHotQueryIndexes(astraDb, options.onConversationHotQueryIndexProgress);
     }
-    recordSchemaMigration(zeusDb, {
+    recordSchemaMigration(astraDb, {
       migrationId: NATIVE_SQLITE_MIGRATION_ID,
       description: '切换为原生 SQLite WAL 增量持久化',
       checksumSource: 'node:sqlite,WAL,synchronous=FULL,busy_timeout=5000,wal_autocheckpoint=1000',
     });
-    if (zeusDb.get<{ present: number }>(`SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = 'conversation_legacy_write_fence'`)) {
-      zeusDb.execute(`UPDATE conversation_legacy_write_fence SET current_writer_open = 0 WHERE singleton = 1`);
+    if (astraDb.get<{ present: number }>(`SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = 'conversation_legacy_write_fence'`)) {
+      astraDb.execute(`UPDATE conversation_legacy_write_fence SET current_writer_open = 0 WHERE singleton = 1`);
     }
-    await zeusDb.save();
-    if (requiresSynchronousIntegrityCheck) assertDatabaseQuickCheck(nativeDb, '迁移后的 Zeus 数据库');
-    return zeusDb;
+    await astraDb.save();
+    if (requiresSynchronousIntegrityCheck) assertDatabaseQuickCheck(nativeDb, '迁移后的 Astra 数据库');
+    return astraDb;
   } catch (error) {
-    zeusDb.discardAndClose();
+    astraDb.discardAndClose();
     throw error;
   }
 }
@@ -1177,7 +1177,7 @@ function toReadOnlyValidationDatabasePathIdentity(stats: { dev: bigint; ino: big
 
 function readOnlyValidationDatabaseIdentityError(message: string): Error {
   return Object.assign(new Error(message), {
-    code: 'ZEUS_READ_ONLY_VALIDATION_DATABASE_IDENTITY_MISMATCH' as const,
+    code: 'ASTRA_READ_ONLY_VALIDATION_DATABASE_IDENTITY_MISMATCH' as const,
     failClosed: true as const,
   });
 }
@@ -1219,7 +1219,7 @@ async function digestClosedReadOnlyValidationDatabaseNoFollow(path: string, expe
   return { sha256: hash.digest('hex'), bytes };
 }
 
-function migrateConversationHotQueryIndexes(db: ZeusDatabase, onProgress: CreateZeusDatabaseOptions['onConversationHotQueryIndexProgress']): void {
+function migrateConversationHotQueryIndexes(db: AstraDatabase, onProgress: CreateAstraDatabaseOptions['onConversationHotQueryIndexProgress']): void {
   const total = conversationHotQueryIndexes.length;
   conversationHotQueryIndexes.forEach((definition, index) => {
     const present = Boolean(db.get<{ present: number }>(`SELECT 1 AS present FROM sqlite_master WHERE type = 'index' AND name = ?`, [definition.name]));
@@ -1250,7 +1250,7 @@ function openNativeSqlite(filePath: string, readOnly: boolean): DatabaseSync {
 
 function configureNativeSqlite(db: DatabaseSync): void {
   const journalMode = db.prepare('PRAGMA journal_mode = WAL').get();
-  if (String(journalMode?.journal_mode ?? '').toLowerCase() !== 'wal') throw new Error('Zeus SQLite 无法启用 WAL，已中止启动。');
+  if (String(journalMode?.journal_mode ?? '').toLowerCase() !== 'wal') throw new Error('Astra SQLite 无法启用 WAL，已中止启动。');
   db.exec(`PRAGMA synchronous = FULL`);
   db.exec(`PRAGMA foreign_keys = ON`);
   db.exec(`PRAGMA busy_timeout = ${SQLITE_BUSY_TIMEOUT_MS}`);
@@ -1308,21 +1308,21 @@ async function ensureNativeSqliteBackup(sourceDb: DatabaseSync, filePath: string
 function sqlitePageCount(db: DatabaseSync): number {
   const row = db.prepare('PRAGMA page_count').get();
   const value = Number(row?.page_count ?? -1);
-  if (!Number.isSafeInteger(value) || value < 0) throw new Error('Zeus SQLite 无法读取数据库页数。');
+  if (!Number.isSafeInteger(value) || value < 0) throw new Error('Astra SQLite 无法读取数据库页数。');
   return value;
 }
 
 function sqlitePageSize(db: DatabaseSync): number {
   const row = db.prepare('PRAGMA page_size').get();
   const value = Number(row?.page_size ?? 0);
-  if (!Number.isSafeInteger(value) || value <= 0) throw new Error('Zeus SQLite 无法读取数据库页大小。');
+  if (!Number.isSafeInteger(value) || value <= 0) throw new Error('Astra SQLite 无法读取数据库页大小。');
   return value;
 }
 
 function sqliteFreePageCount(db: DatabaseSync): number {
   const row = db.prepare('PRAGMA freelist_count').get();
   const value = Number(row?.freelist_count ?? -1);
-  if (!Number.isSafeInteger(value) || value < 0) throw new Error('Zeus SQLite 无法读取空闲页数。');
+  if (!Number.isSafeInteger(value) || value < 0) throw new Error('Astra SQLite 无法读取空闲页数。');
   return value;
 }
 
@@ -1342,7 +1342,7 @@ async function pathExists(filePath: string): Promise<boolean> {
   }
 }
 
-function migrateProviderEventReceipts(db: ZeusDatabase): void {
+function migrateProviderEventReceipts(db: AstraDatabase): void {
   db.execute(`
     CREATE TABLE IF NOT EXISTS provider_event_receipts (
       identity TEXT PRIMARY KEY,
@@ -1401,7 +1401,7 @@ function migrateProviderEventReceipts(db: ZeusDatabase): void {
   });
 }
 
-function migrateCoreSchema(db: ZeusDatabase): void {
+function migrateCoreSchema(db: AstraDatabase): void {
   createSchemaMigrationsLedger(db);
 
   db.execute(`
@@ -1720,13 +1720,13 @@ function migrateCoreSchema(db: ZeusDatabase): void {
 
   recordSchemaMigration(db, {
     migrationId: '20260613_0001_core_schema',
-    description: '初始化 Zeus 核心表、索引和内置任务模板定义',
+    description: '初始化 Astra 核心表、索引和内置任务模板定义',
     checksumSource: 'projects,tasks,task_events,runtime_sessions,runtime_logs,terminal_events,conversations,conversation_messages,git_snapshots,git_changes,audit_logs,event_log,settings,task_templates,indexes,built_in_templates',
   });
 }
 
 /** 已停用的日志和冷证据索引没有生产读取方。只移除空表，保留仍含旧数据的安装。 */
-function migrateRetiredEmptyStorageTables(db: ZeusDatabase): void {
+function migrateRetiredEmptyStorageTables(db: AstraDatabase): void {
   /** 迁移账本保留原创建历史，为退役登记独立记录。 */
   const migrationId = '20261120_retire_empty_storage_tables';
   if (db.get('SELECT 1 FROM schema_migrations WHERE migration_id = ?', [migrationId])) return;
@@ -1753,7 +1753,7 @@ function migrateRetiredEmptyStorageTables(db: ZeusDatabase): void {
 }
 
 /** 移除无消费的发件箱和预留流程表，并清掉无业务值的旧项目、任务列。 */
-function migrateRetiredWorkflowStorage(db: ZeusDatabase): void {
+function migrateRetiredWorkflowStorage(db: AstraDatabase): void {
   /** 已有业务值的旧列仍保留，避免丢失其他安装上的早期项目配置。 */
   const projectColumns = ['git_root', 'project_type', 'primary_language', 'default_model', 'default_work_mode'] as const;
   /** 独立标记这一批退役，兼容已完成空日志清理的库。 */
@@ -1783,7 +1783,7 @@ function migrateRetiredWorkflowStorage(db: ZeusDatabase): void {
   });
 }
 
-function migrateRetiredUnitTestTemplate(db: ZeusDatabase): void {
+function migrateRetiredUnitTestTemplate(db: AstraDatabase): void {
   const migrationId = '20260723_0001_retire_unit_test_template';
   if (
     db.get<{ migration_id: string }>(
@@ -1805,7 +1805,7 @@ function migrateRetiredUnitTestTemplate(db: ZeusDatabase): void {
   });
 }
 
-function migrateTaskManagementStatus(db: ZeusDatabase): void {
+function migrateTaskManagementStatus(db: AstraDatabase): void {
   const migrationId = '20260721_0001_task_management_status';
   if (
     db.get<{
@@ -1839,7 +1839,7 @@ function migrateTaskManagementStatus(db: ZeusDatabase): void {
   });
 }
 
-function migrateTaskTypesAndContents(db: ZeusDatabase): void {
+function migrateTaskTypesAndContents(db: AstraDatabase): void {
   const migrationId = '20260805_0001_task_types_and_contents';
   if (db.get<{ migration_id: string }>(`SELECT migration_id FROM schema_migrations WHERE migration_id = ?`, [migrationId])) return;
   const columns = [
@@ -1868,7 +1868,7 @@ function migrateTaskTypesAndContents(db: ZeusDatabase): void {
 }
 
 /** 旧任务的备注默认为空，不重写已有正文、附件或修订时间。 */
-function migrateTaskNote(db: ZeusDatabase): void {
+function migrateTaskNote(db: AstraDatabase): void {
   const migrationId = '20261127_0001_task_note';
   if (db.get('SELECT migration_id FROM schema_migrations WHERE migration_id = ?', [migrationId])) return;
   db.transaction(() => {
@@ -1879,7 +1879,7 @@ function migrateTaskNote(db: ZeusDatabase): void {
   });
 }
 
-function migrateTaskGitWorkspaceSchema(db: ZeusDatabase): void {
+function migrateTaskGitWorkspaceSchema(db: AstraDatabase): void {
   db.execute(`
     CREATE TABLE IF NOT EXISTS task_workspaces (
       id TEXT PRIMARY KEY,
@@ -2014,7 +2014,7 @@ function migrateTaskGitWorkspaceSchema(db: ZeusDatabase): void {
  * 把单仓任务开发线扩展为任务环境聚合逐仓工作区。
  * 旧记录按一环境一工作区回填，避免升级后丢失既有会话和交付记录。
  */
-function migrateMultiRepositoryTaskSchema(db: ZeusDatabase): void {
+function migrateMultiRepositoryTaskSchema(db: AstraDatabase): void {
   db.execute(`
     CREATE TABLE IF NOT EXISTS project_repositories (
       id TEXT PRIMARY KEY,
@@ -2111,7 +2111,7 @@ function migrateMultiRepositoryTaskSchema(db: ZeusDatabase): void {
   });
 }
 
-function createSchemaMigrationsLedger(db: ZeusDatabase): void {
+function createSchemaMigrationsLedger(db: AstraDatabase): void {
   db.execute(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
       migration_id TEXT PRIMARY KEY,
@@ -2123,7 +2123,7 @@ function createSchemaMigrationsLedger(db: ZeusDatabase): void {
 }
 
 function recordSchemaMigration(
-  db: ZeusDatabase,
+  db: AstraDatabase,
   migration: {
     migrationId: string;
     description: string;
@@ -2135,7 +2135,7 @@ function recordSchemaMigration(
   db.execute(`INSERT OR IGNORE INTO schema_migrations (migration_id, description, checksum, applied_at) VALUES (?, ?, ?, ?)`, [migration.migrationId, migration.description, checksum, nowIso()]);
 }
 
-function migrateConversationGoalSchema(db: ZeusDatabase): void {
+function migrateConversationGoalSchema(db: AstraDatabase): void {
   db.execute(`
     CREATE TABLE IF NOT EXISTS conversation_goals (
       conversation_id TEXT PRIMARY KEY, provider_thread_id TEXT NOT NULL,
@@ -2161,7 +2161,7 @@ function migrateConversationGoalSchema(db: ZeusDatabase): void {
   });
 }
 
-function migrateCodexNativeConversationSchema(db: ZeusDatabase): void {
+function migrateCodexNativeConversationSchema(db: AstraDatabase): void {
   const needsCollaborationModeBackfill = !db.get<{
     migration_id: string;
   }>(`SELECT migration_id FROM schema_migrations WHERE migration_id = ?`, ['20260722_0006_conversation_plan_actions']);
@@ -2420,7 +2420,7 @@ function migrateCodexNativeConversationSchema(db: ZeusDatabase): void {
   });
 }
 
-function migrateCodexUsageLedgerSchema(db: ZeusDatabase): void {
+function migrateCodexUsageLedgerSchema(db: AstraDatabase): void {
   db.execute(`
     CREATE TABLE IF NOT EXISTS codex_usage_ledger (
       id TEXT PRIMARY KEY,
@@ -2540,7 +2540,7 @@ function migrateCodexUsageLedgerSchema(db: ZeusDatabase): void {
 }
 
 /** 存量原始标题可在下轮补命名；新会话由首发入口明确启用。 */
-function migrateConversationTitleSourceSchema(db: ZeusDatabase): void {
+function migrateConversationTitleSourceSchema(db: AstraDatabase): void {
   /** 迁移身份与标题状态字段一一对应。 */
   const migrationId = '20261110_0001_conversation_title_source';
   if (db.get(`SELECT migration_id FROM schema_migrations WHERE migration_id = ?`, [migrationId])) return;
@@ -2558,7 +2558,7 @@ function migrateConversationTitleSourceSchema(db: ZeusDatabase): void {
 }
 
 /** 记录已使用的命名机会，旧版已落库标题仍可识别。 */
-function migrateConversationTitleGenerationAttempt(db: ZeusDatabase): void {
+function migrateConversationTitleGenerationAttempt(db: AstraDatabase): void {
   /** 每个数据库只需追加命名字段一次。 */
   const migrationId = '20261119_conversation_title_generation_attempt';
   if (db.get(`SELECT migration_id FROM schema_migrations WHERE migration_id = ?`, [migrationId])) return;
@@ -2572,7 +2572,7 @@ function migrateConversationTitleGenerationAttempt(db: ZeusDatabase): void {
   });
 }
 
-function migrateConversationStageSchema(db: ZeusDatabase): void {
+function migrateConversationStageSchema(db: AstraDatabase): void {
   const migrationId = '20260807_0001_conversation_stage_updated_at';
   const alreadyMigrated = db.get<{ migration_id: string }>(`SELECT migration_id FROM schema_migrations WHERE migration_id = ?`, [migrationId]);
   for (const statement of [`ALTER TABLE conversations ADD COLUMN stage TEXT NOT NULL DEFAULT 'created'`, `ALTER TABLE conversations ADD COLUMN stage_updated_at TEXT NOT NULL DEFAULT ''`]) {
@@ -2597,7 +2597,7 @@ function migrateConversationStageSchema(db: ZeusDatabase): void {
   });
 }
 
-function migrateAgentRuntimeSchema(db: ZeusDatabase): void {
+function migrateAgentRuntimeSchema(db: AstraDatabase): void {
   const migrationId = '20260803_0001_agent_runtime_framework';
   const needsIdentityBackfill = !db.get<{ migration_id: string }>(`SELECT migration_id FROM schema_migrations WHERE migration_id = ?`, [migrationId]);
   /** 只兼容已有旧表，升级和新库启动不重建退役结构。 */
@@ -2671,7 +2671,7 @@ function migrateAgentRuntimeSchema(db: ZeusDatabase): void {
   });
 }
 
-function migrateRemoteConversationTurnSchema(db: ZeusDatabase): void {
+function migrateRemoteConversationTurnSchema(db: AstraDatabase): void {
   const migrationId = '20260811_0003_remote_conversation_turns';
   if (db.get<{ migration_id: string }>(`SELECT migration_id FROM schema_migrations WHERE migration_id = ?`, [migrationId])) return;
 
@@ -2729,7 +2729,7 @@ function migrateRemoteConversationTurnSchema(db: ZeusDatabase): void {
   });
 }
 
-function backfillConversationCollaborationModes(db: ZeusDatabase): void {
+function backfillConversationCollaborationModes(db: AstraDatabase): void {
   for (const conversation of db.select<{ id: string }>(`SELECT id FROM conversations`)) {
     const latest = db.get<{
       input_json: string;
@@ -2745,7 +2745,7 @@ function backfillConversationCollaborationModes(db: ZeusDatabase): void {
   }
 }
 
-function migrateCodexLegacyImportSchema(db: ZeusDatabase): void {
+function migrateCodexLegacyImportSchema(db: AstraDatabase): void {
   db.execute(`
     CREATE TABLE IF NOT EXISTS codex_legacy_imports (
       id TEXT PRIMARY KEY,
@@ -2776,7 +2776,7 @@ function migrateCodexLegacyImportSchema(db: ZeusDatabase): void {
   });
 }
 
-function migrateMcpServerIdentifierFalsePositiveCleanup(db: ZeusDatabase): void {
+function migrateMcpServerIdentifierFalsePositiveCleanup(db: AstraDatabase): void {
   const migrationId = '20260720_0005_mcp_server_identifier_false_positive_cleanup';
   if (
     db.get<{
@@ -2814,7 +2814,7 @@ function migrateMcpServerIdentifierFalsePositiveCleanup(db: ZeusDatabase): void 
   });
 }
 
-function migrateContextCompactionItemClassification(db: ZeusDatabase): void {
+function migrateContextCompactionItemClassification(db: AstraDatabase): void {
   const migrationId = '20260804_0001_context_compaction_item_classification';
   if (
     db.get<{
@@ -2844,7 +2844,7 @@ function migrateContextCompactionItemClassification(db: ZeusDatabase): void {
   });
 }
 
-function migrateImageGenerationItemClassification(db: ZeusDatabase): void {
+function migrateImageGenerationItemClassification(db: AstraDatabase): void {
   const migrationId = '20260810_0001_image_generation_item_classification';
   if (
     db.get<{
@@ -2874,7 +2874,7 @@ function migrateImageGenerationItemClassification(db: ZeusDatabase): void {
   });
 }
 
-function backfillMissingTaskCodes(db: ZeusDatabase): void {
+function backfillMissingTaskCodes(db: AstraDatabase): void {
   const projectIds = db.select<{ project_id: string }>(`SELECT DISTINCT project_id FROM tasks WHERE deleted_at IS NULL ORDER BY project_id ASC`).map((row) => row.project_id);
   for (const projectId of projectIds) {
     const rows = db.select<{ id: string; task_sequence: number | null; task_code: string | null }>(`SELECT id, task_sequence, task_code FROM tasks WHERE project_id = ? AND deleted_at IS NULL ORDER BY created_at ASC, id ASC`, [projectId]);
@@ -2904,7 +2904,7 @@ function backfillMissingTaskCodes(db: ZeusDatabase): void {
 }
 
 function formatTaskCode(sequence: number): string {
-  return `ZEUS-${String(sequence).padStart(4, '0')}`;
+  return `ASTRA-${String(sequence).padStart(4, '0')}`;
 }
 
 function normalizeTaskSequence(value: unknown): number | null {
@@ -2912,7 +2912,7 @@ function normalizeTaskSequence(value: unknown): number | null {
 }
 
 /** 移除可重建图谱数据和废弃设置；保留任务、会话正文及其历史来源。 */
-function migrateRetiredCodeGraph(db: ZeusDatabase): void {
+function migrateRetiredCodeGraph(db: AstraDatabase): void {
   /** 清理完成后记录一次，避免启动时重复扫描业务设置。 */
   const migrationId = '20260908_retire_code_graph';
   if (db.get('SELECT 1 FROM schema_migrations WHERE migration_id = ?', [migrationId])) return;

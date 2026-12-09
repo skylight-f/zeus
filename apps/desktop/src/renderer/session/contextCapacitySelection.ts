@@ -1,4 +1,4 @@
-import type { ContextCapacityCapability } from '@zeus/shared';
+import type { ContextCapacityCapability } from '@astra/shared';
 
 /** 界面只显示当次选择的具体容量或模型默认。 */
 export function contextCapacitySelectionValue(value: number | null | undefined): string {

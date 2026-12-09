@@ -2,10 +2,10 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PiProviderCommandApplicationService } from '../packages/local-server/src/piProviderCommandDelivery.js';
-import { CommandDeliveryRepository, createZeusDatabase } from '../packages/storage/src/index.js';
+import { CommandDeliveryRepository, createAstraDatabase } from '../packages/storage/src/index.js';
 
-const probeRoot = await mkdtemp(join(tmpdir(), 'zeus-pi-provider-command-'));
-const database = await createZeusDatabase(join(probeRoot, 'probe.db'));
+const probeRoot = await mkdtemp(join(tmpdir(), 'astra-pi-provider-command-'));
+const database = await createAstraDatabase(join(probeRoot, 'probe.db'));
 const repository = new CommandDeliveryRepository(database);
 let tick = 0;
 const now = () => new Date(Date.UTC(2026, 7, 21, 11, 0, tick++)).toISOString();
@@ -47,23 +47,23 @@ try {
         durableTransactionSync: (operation) => {
           database.durableTransactionSync(() => {
             operation();
-            throw Object.assign(new Error('injected session projection rollback'), { code: 'ZEUS_PI_SESSION_PROJECTION_ROLLBACK' });
+            throw Object.assign(new Error('injected session projection rollback'), { code: 'ASTRA_PI_SESSION_PROJECTION_ROLLBACK' });
           });
         },
         projectNativeSession: () => database.execute('INSERT INTO pi_provider_projection_probe (id, value) VALUES (?, ?)', ['session-rolled-back', 'must-not-survive']),
       },
     ),
   );
-  assertBehavior(sessionRollbackCode === 'ZEUS_PI_SESSION_PROJECTION_ROLLBACK', 'session 投影与 accepted receipt 之后注入的回滚必须可观测。');
+  assertBehavior(sessionRollbackCode === 'ASTRA_PI_SESSION_PROJECTION_ROLLBACK', 'session 投影与 accepted receipt 之后注入的回滚必须可观测。');
   assertBehavior(database.get('SELECT id FROM pi_provider_projection_probe WHERE id = ?', ['session-rolled-back']) === undefined, 'session 原生投影回滚后不得残留半条本地身份。');
   assertBehavior(repository.get(sessionRolledBack.commandId)?.attempts.at(-1)?.receipt === null, 'session 原生投影回滚时 accepted receipt 必须一起回滚。');
-  sessionRolledBack.recordFailure(Object.assign(new Error('session projection commit failed after Provider write'), { code: 'ZEUS_PI_SESSION_PROJECTION_ROLLBACK' }), {
+  sessionRolledBack.recordFailure(Object.assign(new Error('session projection commit failed after Provider write'), { code: 'ASTRA_PI_SESSION_PROJECTION_ROLLBACK' }), {
     explicitlyRejected: false,
     nativeSessionId: 'session-rollback',
   });
   const sessionRollbackReplay = captureCode(() => prepareSession(service, 'session-rollback', 'conversation-rollback'));
   assertBehavior(repository.get(sessionRolledBack.commandId)?.attempts.at(-1)?.outcome === 'outcome_unknown_after_write', 'session 原子提交回滚后必须能继续保守记录 unknown，不能被进程内 settled 假象吞掉。');
-  assertBehavior(sessionRollbackReplay === 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED', 'session 原子提交回滚后的 unknown 必须阻止再次 openSession。');
+  assertBehavior(sessionRollbackReplay === 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED', 'session 原子提交回滚后的 unknown 必须阻止再次 openSession。');
 
   const run = prepareRun(service, 'run-start', 'submission-run');
   run.markProviderWriteStarted();
@@ -96,32 +96,32 @@ try {
         durableTransactionSync: (operation) =>
           database.durableTransactionSync(() => {
             operation();
-            throw Object.assign(new Error('injected projection rollback'), { code: 'ZEUS_PI_ATOMIC_PROJECTION_ROLLBACK' });
+            throw Object.assign(new Error('injected projection rollback'), { code: 'ASTRA_PI_ATOMIC_PROJECTION_ROLLBACK' });
           }),
         projectTurn: () => database.execute('INSERT INTO pi_provider_projection_probe (id, value) VALUES (?, ?)', ['rolled-back', 'must-not-survive']),
       },
     ),
   );
-  assertBehavior(rollbackCode === 'ZEUS_PI_ATOMIC_PROJECTION_ROLLBACK', '注入的原子事务回滚必须可观测。');
+  assertBehavior(rollbackCode === 'ASTRA_PI_ATOMIC_PROJECTION_ROLLBACK', '注入的原子事务回滚必须可观测。');
   assertBehavior(database.get('SELECT id FROM pi_provider_projection_probe WHERE id = ?', ['rolled-back']) === undefined, '业务投影失败时不得残留半条投影。');
   assertBehavior(repository.get(rolledBack.commandId)?.attempts.at(-1)?.receipt === null, '业务投影回滚时 accepted receipt 也必须回滚。');
-  rolledBack.recordFailure(Object.assign(new Error('turn projection commit failed after Provider write'), { code: 'ZEUS_PI_ATOMIC_PROJECTION_ROLLBACK' }), {
+  rolledBack.recordFailure(Object.assign(new Error('turn projection commit failed after Provider write'), { code: 'ASTRA_PI_ATOMIC_PROJECTION_ROLLBACK' }), {
     explicitlyRejected: false,
     nativeSessionId: 'session-1',
     nativeTurnId: 'run-rollback',
   });
   const rollbackReplay = captureCode(() => prepareRun(service, 'run-rollback', 'submission-rollback'));
   assertBehavior(repository.get(rolledBack.commandId)?.attempts.at(-1)?.outcome === 'outcome_unknown_after_write', 'turn 原子提交回滚后必须立即持久化 unknown。');
-  assertBehavior(rollbackReplay === 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED', 'turn 原子提交回滚后的 unknown 必须阻止重放。');
+  assertBehavior(rollbackReplay === 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED', 'turn 原子提交回滚后的 unknown 必须阻止重放。');
 
   const unknown = prepareRun(service, 'run-unknown', 'submission-unknown');
   unknown.markProviderWriteStarted();
-  unknown.recordFailure(Object.assign(new Error(`result unknown token=secret-visible ${'x'.repeat(4_096)}`), { code: 'ZEUS_PROVIDER_WORKER_RESULT_UNKNOWN' }), {
+  unknown.recordFailure(Object.assign(new Error(`result unknown token=secret-visible ${'x'.repeat(4_096)}`), { code: 'ASTRA_PROVIDER_WORKER_RESULT_UNKNOWN' }), {
     explicitlyRejected: false,
     nativeSessionId: 'session-1',
   });
   const unknownReplay = captureCode(() => prepareRun(service, 'run-unknown', 'submission-unknown'));
-  assertBehavior(unknownReplay === 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED', '写出后 unknown 必须阻止自动重发。');
+  assertBehavior(unknownReplay === 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED', '写出后 unknown 必须阻止自动重发。');
   assertBehavior(repository.get(unknown.commandId)?.attempts.length === 1, 'unknown 重连不得创建第二个 attempt。');
   const unknownEvidence = JSON.parse(repository.get(unknown.commandId)?.attempts.at(-1)?.receipt?.evidenceJson ?? '{}') as { error?: { message?: string } };
   assertBehavior(!unknownEvidence.error?.message?.includes('secret-visible'), '失败回执不得保留敏感值。');
@@ -129,7 +129,7 @@ try {
 
   const rejected = prepareRun(service, 'run-rejected', 'submission-rejected');
   rejected.markProviderWriteStarted();
-  rejected.recordFailure(Object.assign(new Error('not active'), { code: 'ZEUS_PI_RUN_NOT_ACTIVE' }), { explicitlyRejected: true, nativeSessionId: 'session-1', nativeTurnId: 'run-old' });
+  rejected.recordFailure(Object.assign(new Error('not active'), { code: 'ASTRA_PI_RUN_NOT_ACTIVE' }), { explicitlyRejected: true, nativeSessionId: 'session-1', nativeTurnId: 'run-old' });
   const retry = prepareRun(service, 'run-rejected', 'submission-rejected');
   assertBehavior(retry.commandId === rejected.commandId, '明确拒绝后的安全重试必须复用稳定 Provider 子命令身份。');
   retry.markProviderWriteStarted();

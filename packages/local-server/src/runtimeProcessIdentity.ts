@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { inspectWindowsRuntimeIdentity, stopWindowsRuntimeIdentity } from '@zeus/ai-runtime';
+import { inspectWindowsRuntimeIdentity, stopWindowsRuntimeIdentity } from '@astra/ai-runtime';
 
 export interface PersistedRuntimeProcessTarget {
   kind: 'process_group' | 'process';
@@ -12,7 +12,7 @@ export type PersistedRuntimeProcessIdentityState = 'verified' | 'mismatch' | 'un
 
 export type PersistedRuntimeProcessDiscovery = { state: 'found'; target: PersistedRuntimeProcessTarget } | { state: 'not_found' | 'unavailable'; target: null };
 
-const persistedRuntimeProcessIdentityEnvironmentKey = 'ZEUS_RUNTIME_PROCESS_IDENTITY_TOKEN';
+const persistedRuntimeProcessIdentityEnvironmentKey = 'ASTRA_RUNTIME_PROCESS_IDENTITY_TOKEN';
 const persistedRuntimeProcessIdentityTokenPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 
 export function runtimeProcessSignalErrorCode(error: unknown): string | null {

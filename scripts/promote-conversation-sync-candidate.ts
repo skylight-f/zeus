@@ -35,16 +35,16 @@ interface PromotionDatabaseFacts {
 }
 
 const arguments_ = parseArguments(process.argv.slice(2));
-const formalDatabasePath = resolve(join(homedir(), '.zeus', 'data', 'zeus.db'));
+const formalDatabasePath = resolve(join(homedir(), '.astra', 'data', 'astra.db'));
 if (resolve(arguments_.targetDatabasePath) !== formalDatabasePath) throw new Error(`正式同步事件提升只允许目标：${formalDatabasePath}`);
 const candidateDatabasePath = await requireSingleLinkRegularFile(arguments_.candidateDatabasePath, 'candidateDatabasePath');
 const targetDatabasePath = await requireSingleLinkRegularFile(arguments_.targetDatabasePath, 'targetDatabasePath');
-if (basename(candidateDatabasePath) !== 'zeus.db' || basename(dirname(candidateDatabasePath)) !== 'database') {
+if (basename(candidateDatabasePath) !== 'astra.db' || basename(dirname(candidateDatabasePath)) !== 'database') {
   throw new Error('候选数据库必须位于隔离候选根的 database/zeus.db。');
 }
 const candidateRoot = dirname(dirname(candidateDatabasePath));
-if (maintenancePathContains(resolve(join(homedir(), '.zeus')), candidateRoot)) {
-  throw new Error('候选根不得位于正式 Zeus 数据目录。');
+if (maintenancePathContains(resolve(join(homedir(), '.astra')), candidateRoot)) {
+  throw new Error('候选根不得位于正式 Astra 数据目录。');
 }
 await mkdir(arguments_.rollbackDirectoryPath, { recursive: true, mode: 0o700 });
 const rollbackDirectoryPath = await realpath(arguments_.rollbackDirectoryPath);
@@ -57,7 +57,7 @@ if (JSON.stringify(candidateFacts.business) !== JSON.stringify(targetFacts.busin
 
 const [candidateDigest, targetDigest] = await Promise.all([digestFile(candidateDatabasePath), digestFile(targetDatabasePath)]);
 const identity = {
-  format: 'zeus-conversation-sync-promotion-identity',
+  format: 'astra-conversation-sync-promotion-identity',
   candidateDatabaseSha256: candidateDigest.sha256,
   candidateDatabaseBytes: candidateDigest.bytes,
   targetDatabaseSha256: targetDigest.sha256,
@@ -226,7 +226,7 @@ function parseArguments(values: string[]): Arguments {
     options: { 'candidate-db': { type: 'string' }, 'target-db': { type: 'string' }, 'rollback-dir': { type: 'string' }, apply: { type: 'boolean' }, confirmation: { type: 'string' } },
   }).values;
   if (!parsed['candidate-db'] || !parsed['target-db'] || !parsed['rollback-dir']) {
-    throw new Error('用法：tsx scripts/promote-conversation-sync-candidate.ts --candidate-db <候选根/database/zeus.db> --target-db ~/.zeus/data/zeus.db --rollback-dir <回退目录> [--apply --confirmation <确认>]');
+    throw new Error('用法：tsx scripts/promote-conversation-sync-candidate.ts --candidate-db <候选根/database/zeus.db> --target-db ~/.astra/data/astra.db --rollback-dir <回退目录> [--apply --confirmation <确认>]');
   }
   return {
     candidateDatabasePath: resolve(parsed['candidate-db']),

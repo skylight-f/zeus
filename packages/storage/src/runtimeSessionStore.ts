@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { randomId } from './randomId.js';
-import type { SqlValue, ZeusDatabasePort } from './databasePort.js';
+import type { SqlValue, AstraDatabasePort } from './databasePort.js';
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -25,7 +25,7 @@ const RUNTIME_LOG_PROJECTION_MARKER_TEXT = '[该轻量日志投影已按约 4 MB
 const RUNTIME_LOG_ENTRY_INLINE_BYTES = 16 * 1024;
 const RUNTIME_LOG_ENTRY_EXTERNAL_MARKER = '\n…[完整命令日志已写入终端文件并在终态登记为 ArtifactRef]…\n';
 
-export interface ZeusRuntimeSessionRecord {
+export interface AstraRuntimeSessionRecord {
   id: string;
   projectId: string;
   taskId: string | null;
@@ -46,7 +46,7 @@ export interface ZeusRuntimeSessionRecord {
   deletedAt: string | null;
 }
 
-export interface ZeusRuntimeLogRecord {
+export interface AstraRuntimeLogRecord {
   id: string;
   sessionId: string;
   stream: RuntimeLogStream;
@@ -82,7 +82,7 @@ export interface AppendRuntimeLogInput {
 }
 
 export interface AppendRuntimeLogResult {
-  record: ZeusRuntimeLogRecord;
+  record: AstraRuntimeLogRecord;
   inserted: boolean;
 }
 
@@ -108,7 +108,7 @@ export interface RuntimeLogListOptions {
 }
 
 export interface RuntimeLogListResult {
-  items: ZeusRuntimeLogRecord[];
+  items: AstraRuntimeLogRecord[];
   total: number;
   limit: number;
   offset: number;
@@ -120,7 +120,7 @@ export interface RuntimeLogListResult {
   stream: RuntimeLogStream | null;
 }
 
-export interface ZeusTerminalEventRecord {
+export interface AstraTerminalEventRecord {
   id: string;
   sessionId: string;
   taskId: string | null;
@@ -148,27 +148,27 @@ export interface TerminalEventListOptions {
 
 export interface TerminalEventListResult {
   sessionId: string;
-  items: ZeusTerminalEventRecord[];
+  items: AstraTerminalEventRecord[];
   total: number;
   limit: number;
   offset: number;
 }
 
-function assertRuntimeSessionCanBeHidden(session: ZeusRuntimeSessionRecord, operation: 'archive' | 'delete'): void {
+function assertRuntimeSessionCanBeHidden(session: AstraRuntimeSessionRecord, operation: 'archive' | 'delete'): void {
   const confirmedTerminal = (session.status === 'exited' || session.status === 'failed' || session.status === 'stopped' || session.status === 'lost') && Boolean(session.endedAt);
   if (confirmedTerminal) return;
   throw Object.assign(new Error(`Runtime session ${session.id} must reach a terminal status before ${operation}.`), {
-    code: 'ZEUS_RUNTIME_SESSION_UNFINISHED',
+    code: 'ASTRA_RUNTIME_SESSION_UNFINISHED',
   });
 }
 
 /** Runtime 会话仓储保存真实 AI CLI 会话和终端日志，支持 App 重启后恢复列表。 */
 export class RuntimeSessionRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
-  create(input: CreateRuntimeSessionInput): ZeusRuntimeSessionRecord {
+  create(input: CreateRuntimeSessionInput): AstraRuntimeSessionRecord {
     const timestamp = nowIso();
-    const record: ZeusRuntimeSessionRecord = {
+    const record: AstraRuntimeSessionRecord = {
       id: input.id,
       projectId: input.projectId,
       taskId: input.taskId ?? null,
@@ -215,7 +215,7 @@ export class RuntimeSessionRepository {
     return record;
   }
 
-  updateStatus(sessionId: string, input: UpdateRuntimeSessionStatusInput): ZeusRuntimeSessionRecord {
+  updateStatus(sessionId: string, input: UpdateRuntimeSessionStatusInput): AstraRuntimeSessionRecord {
     const existing = this.getByIdIncludingDeleted(sessionId);
     if (!existing) throw new Error(`Runtime session not found: ${sessionId}`);
     const updatedAt = nowIso();
@@ -230,48 +230,48 @@ export class RuntimeSessionRepository {
     return this.getByIdIncludingDeleted(sessionId)!;
   }
 
-  getById(sessionId: string): ZeusRuntimeSessionRecord | undefined {
+  getById(sessionId: string): AstraRuntimeSessionRecord | undefined {
     const row = this.db.get<DbRuntimeSessionRow>(runtimeSessionSelectSql(`WHERE id = ? AND deleted_at IS NULL LIMIT 1`), [sessionId]);
     return row ? mapRuntimeSessionRow(row) : undefined;
   }
 
   /** 启动恢复必须覆盖已归档和软删除记录，不能因可见性过滤漏掉仍在运行的进程。 */
-  getByIdIncludingDeleted(sessionId: string): ZeusRuntimeSessionRecord | undefined {
+  getByIdIncludingDeleted(sessionId: string): AstraRuntimeSessionRecord | undefined {
     const row = this.db.get<DbRuntimeSessionRow>(runtimeSessionSelectSql(`WHERE id = ? LIMIT 1`), [sessionId]);
     return row ? mapRuntimeSessionRow(row) : undefined;
   }
 
-  listUnfinishedForRecovery(): ZeusRuntimeSessionRecord[] {
+  listUnfinishedForRecovery(): AstraRuntimeSessionRecord[] {
     return this.db.select<DbRuntimeSessionRow>(runtimeSessionSelectSql(`WHERE status IN ('running', 'orphan_detected') ORDER BY started_at, id`)).map(mapRuntimeSessionRow);
   }
 
   /** 进程身份只能首次写入或幂等重放，禁止替换后把旧进程误认成新进程。 */
   setProcessIdentity(sessionId: string, token: string): void {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(token)) {
-      throw new Error('ZEUS_RUNTIME_PROCESS_IDENTITY_INVALID');
+      throw new Error('ASTRA_RUNTIME_PROCESS_IDENTITY_INVALID');
     }
     const existing = this.getByIdIncludingDeleted(sessionId);
     if (!existing) throw new Error(`Runtime session not found: ${sessionId}`);
     if (existing.processIdentityToken && existing.processIdentityToken !== token) {
-      throw new Error(`ZEUS_RUNTIME_PROCESS_IDENTITY_CONFLICT: ${sessionId}`);
+      throw new Error(`ASTRA_RUNTIME_PROCESS_IDENTITY_CONFLICT: ${sessionId}`);
     }
     if (existing.processIdentityToken === token) return;
     this.db.execute(`UPDATE runtime_sessions SET process_identity_token = ?, updated_at = ? WHERE id = ?`, [token, nowIso(), sessionId]);
   }
 
   /** 发现仍活动的隐藏记录时先恢复可见性，确保用户能够检查并停止，不能静默留在归档或回收站。 */
-  restoreForRecovery(sessionId: string): ZeusRuntimeSessionRecord {
+  restoreForRecovery(sessionId: string): AstraRuntimeSessionRecord {
     const existing = this.getByIdIncludingDeleted(sessionId);
     if (!existing) throw new Error(`Runtime session not found: ${sessionId}`);
     if (existing.status !== 'running' && existing.status !== 'orphan_detected') {
-      throw new Error(`ZEUS_RUNTIME_RECOVERY_NOT_UNFINISHED: ${sessionId}`);
+      throw new Error(`ASTRA_RUNTIME_RECOVERY_NOT_UNFINISHED: ${sessionId}`);
     }
     const updatedAt = nowIso();
     this.db.execute(`UPDATE runtime_sessions SET archived = 0, deleted_at = NULL, updated_at = ? WHERE id = ?`, [updatedAt, sessionId]);
     return this.getById(sessionId)!;
   }
 
-  list(options: RuntimeSessionListOptions = {}): ZeusRuntimeSessionRecord[] {
+  list(options: RuntimeSessionListOptions = {}): AstraRuntimeSessionRecord[] {
     const query = options.query?.trim().toLowerCase();
     const queryClause = query
       ? `AND (
@@ -302,7 +302,7 @@ export class RuntimeSessionRepository {
     const contentSha256 = createHash('sha256').update(input.text).digest('hex');
     const contentByteLength = Buffer.byteLength(input.text, 'utf8');
     const projection = boundedRuntimeLogEntryProjection(input.text);
-    const record: ZeusRuntimeLogRecord = {
+    const record: AstraRuntimeLogRecord = {
       id: input.id,
       sessionId: input.sessionId,
       stream: input.stream,
@@ -318,7 +318,7 @@ export class RuntimeSessionRepository {
       const existing = mapRuntimeLogRow(existingRow);
       const sameContent = existingRow.content_sha256 ? existingRow.content_sha256 === contentSha256 && existingRow.content_byte_length === contentByteLength : existingRow.text === input.text;
       if (existing.sessionId !== record.sessionId || existing.stream !== record.stream || !sameContent || existing.createdAt !== record.createdAt) {
-        throw new Error(`ZEUS_RUNTIME_LOG_ID_CONFLICT: ${record.id}`);
+        throw new Error(`ASTRA_RUNTIME_LOG_ID_CONFLICT: ${record.id}`);
       }
       return { record: existing, inserted: false };
     }
@@ -334,7 +334,7 @@ export class RuntimeSessionRepository {
     return { record, inserted: true };
   }
 
-  listLogs(sessionId: string): ZeusRuntimeLogRecord[] {
+  listLogs(sessionId: string): AstraRuntimeLogRecord[] {
     return this.db
       .select<DbRuntimeLogRow>(
         `SELECT runtime_logs.id, runtime_logs.session_id, runtime_logs.stream, runtime_logs.text, runtime_logs.created_at
@@ -348,7 +348,7 @@ export class RuntimeSessionRepository {
   }
 
   /** 高频状态投影先读取长度元数据，再按字节预算取正文，避免巨型日志先进入 Node 堆。 */
-  listRecentLogs(sessionId: string, limit = 8, byteBudget = DEFAULT_RUNTIME_LOG_PROJECTION_BYTES): ZeusRuntimeLogRecord[] {
+  listRecentLogs(sessionId: string, limit = 8, byteBudget = DEFAULT_RUNTIME_LOG_PROJECTION_BYTES): AstraRuntimeLogRecord[] {
     const boundedLimit = clampPositiveInteger(limit, 8, 1, 2_500);
     const boundedByteBudget = clampPositiveInteger(byteBudget, DEFAULT_RUNTIME_LOG_PROJECTION_BYTES, 1_024, 16 * 1024 * 1024);
     const metadata = this.db.select<DbRuntimeLogMetadataRow>(
@@ -482,7 +482,7 @@ export class RuntimeSessionRepository {
     };
   }
 
-  private listLogsBySequenceRange(sessionId: string, metadata: DbRuntimeLogMetadataRow[]): ZeusRuntimeLogRecord[] {
+  private listLogsBySequenceRange(sessionId: string, metadata: DbRuntimeLogMetadataRow[]): AstraRuntimeLogRecord[] {
     const sequenceClause = runtimeLogSequenceRangeClause(metadata);
     if (!sequenceClause) return [];
     return this.db
@@ -497,12 +497,12 @@ export class RuntimeSessionRepository {
       .map(mapRuntimeLogRow);
   }
 
-  setFavorite(sessionId: string, favorite: boolean): ZeusRuntimeSessionRecord {
+  setFavorite(sessionId: string, favorite: boolean): AstraRuntimeSessionRecord {
     this.updateFlag(sessionId, 'favorite', favorite);
     return this.getById(sessionId)!;
   }
 
-  archive(sessionId: string): ZeusRuntimeSessionRecord {
+  archive(sessionId: string): AstraRuntimeSessionRecord {
     const existing = this.getById(sessionId);
     if (!existing) throw new Error(`Runtime session not found: ${sessionId}`);
     assertRuntimeSessionCanBeHidden(existing, 'archive');
@@ -510,12 +510,12 @@ export class RuntimeSessionRepository {
     return this.getById(sessionId)!;
   }
 
-  restore(sessionId: string): ZeusRuntimeSessionRecord {
+  restore(sessionId: string): AstraRuntimeSessionRecord {
     this.updateFlag(sessionId, 'archived', false);
     return this.getById(sessionId)!;
   }
 
-  delete(sessionId: string): ZeusRuntimeSessionRecord {
+  delete(sessionId: string): AstraRuntimeSessionRecord {
     const existing = this.getById(sessionId);
     if (!existing) throw new Error(`Runtime session not found: ${sessionId}`);
     assertRuntimeSessionCanBeHidden(existing, 'delete');
@@ -528,7 +528,7 @@ export class RuntimeSessionRepository {
    * 只返回没有任务归属、未收藏、已归档或已删除且早于保留边界的终态会话。
    * 活动会话和任务证据默认豁免，避免把“到期”误当成可以删除业务历史。
    */
-  listLogRetentionCandidates(cutoff: string): ZeusRuntimeSessionRecord[] {
+  listLogRetentionCandidates(cutoff: string): AstraRuntimeSessionRecord[] {
     return this.db
       .select<DbRuntimeSessionRow>(
         runtimeSessionSelectSql(
@@ -555,7 +555,7 @@ export class RuntimeSessionRepository {
     return { runtimeLogCount, terminalEventCount };
   }
 
-  generateSummary(sessionId: string): ZeusRuntimeSessionRecord {
+  generateSummary(sessionId: string): AstraRuntimeSessionRecord {
     const existing = this.getById(sessionId);
     if (!existing) throw new Error(`Runtime session not found: ${sessionId}`);
     const realLogs: string[] = [];
@@ -601,7 +601,7 @@ export class RuntimeSessionRepository {
   }
 
   /** Runtime 日志同时镜像成 terminal_events，原始 PTY 正文由共享追加文件承载。 */
-  private appendTerminalEventFromRuntimeLog(record: ZeusRuntimeLogRecord): void {
+  private appendTerminalEventFromRuntimeLog(record: AstraRuntimeLogRecord): void {
     const session = this.getById(record.sessionId);
     const nextSeq = this.db.get<{ next_seq: number }>(`SELECT COALESCE(MAX(seq), 0) + 1 AS next_seq FROM terminal_events WHERE session_id = ?`, [record.sessionId])?.next_seq ?? 1;
     this.db.execute(
@@ -659,7 +659,7 @@ function runtimeLogSequenceRangeClause(metadata: DbRuntimeLogMetadataRow[]): { s
   return { sql: 'terminal_events.seq BETWEEN ? AND ?', params: [Math.min(...sequences), Math.max(...sequences)] };
 }
 
-function createRuntimeLogProjectionMarker(sessionId: string, createdAt?: string): ZeusRuntimeLogRecord {
+function createRuntimeLogProjectionMarker(sessionId: string, createdAt?: string): AstraRuntimeLogRecord {
   return {
     id: `runtime_log_projection_marker_${sessionId}`,
     sessionId,
@@ -671,10 +671,10 @@ function createRuntimeLogProjectionMarker(sessionId: string, createdAt?: string)
 
 /** 终端事件仓储按 session+seq 持久化真实输出，后续可支撑 PTY 回放与审计。 */
 export class TerminalEventRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
-  append(input: AppendTerminalEventInput): ZeusTerminalEventRecord {
-    const record: ZeusTerminalEventRecord = {
+  append(input: AppendTerminalEventInput): AstraTerminalEventRecord {
+    const record: AstraTerminalEventRecord = {
       id: `terminal_event_${randomId(12)}`,
       sessionId: input.sessionId,
       taskId: input.taskId ?? null,
@@ -693,13 +693,13 @@ export class TerminalEventRepository {
   }
 
   /** 为控制面事件分配当前会话的下一个单调序号。 */
-  appendNext(input: Omit<AppendTerminalEventInput, 'seq'>): ZeusTerminalEventRecord {
+  appendNext(input: Omit<AppendTerminalEventInput, 'seq'>): AstraTerminalEventRecord {
     const seq = this.db.get<{ next_seq: number }>(`SELECT COALESCE(MAX(seq), 0) + 1 AS next_seq FROM terminal_events WHERE session_id = ?`, [input.sessionId])?.next_seq ?? 1;
     return this.append({ ...input, seq });
   }
 
   /** 只读取指定类型的控制面事件，避免长终端回放扫描全部输出索引。 */
-  listBySessionEventType(sessionId: string, eventType: string): ZeusTerminalEventRecord[] {
+  listBySessionEventType(sessionId: string, eventType: string): AstraTerminalEventRecord[] {
     return this.db
       .select<DbTerminalEventRow>(
         `SELECT id, session_id, task_id, seq, event_type, content, raw_chunk_path, created_at
@@ -711,7 +711,7 @@ export class TerminalEventRepository {
       .map(mapTerminalEventRow);
   }
 
-  listBySession(sessionId: string): ZeusTerminalEventRecord[] {
+  listBySession(sessionId: string): AstraTerminalEventRecord[] {
     return this.db
       .select<DbTerminalEventRow>(
         `SELECT terminal_events.id, terminal_events.session_id, terminal_events.task_id, terminal_events.seq,
@@ -840,7 +840,7 @@ interface DbTerminalEventRow {
   created_at: string;
 }
 
-function mapRuntimeSessionRow(row: DbRuntimeSessionRow): ZeusRuntimeSessionRecord {
+function mapRuntimeSessionRow(row: DbRuntimeSessionRow): AstraRuntimeSessionRecord {
   return {
     id: row.id,
     projectId: row.project_id,
@@ -868,7 +868,7 @@ function runtimeSessionSelectSql(whereClause: string): string {
           FROM runtime_sessions ${whereClause}`;
 }
 
-function mapRuntimeLogRow(row: DbRuntimeLogRow): ZeusRuntimeLogRecord {
+function mapRuntimeLogRow(row: DbRuntimeLogRow): AstraRuntimeLogRecord {
   return {
     id: row.id,
     sessionId: row.session_id,
@@ -878,7 +878,7 @@ function mapRuntimeLogRow(row: DbRuntimeLogRow): ZeusRuntimeLogRecord {
   };
 }
 
-function mapTerminalEventRow(row: DbTerminalEventRow): ZeusTerminalEventRecord {
+function mapTerminalEventRow(row: DbTerminalEventRow): AstraTerminalEventRecord {
   return {
     id: row.id,
     sessionId: row.session_id,

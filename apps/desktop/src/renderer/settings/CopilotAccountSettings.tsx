@@ -132,7 +132,7 @@ export function CopilotAccountSettings(props: { client: NativeConversationAppCli
       const url = new URL(verificationUri);
       if (loginStep?.userCode && url.hostname === 'github.com' && url.pathname === '/login/device') url.searchParams.set('user_code', loginStep.userCode);
       /** Main 进程独立复验 HTTPS 地址后返回系统浏览器的打开结果。 */
-      const result = await openExternalHttpsUrlInMain({ zeus: window.zeus, url: url.href });
+      const result = await openExternalHttpsUrlInMain({ astra: window.astra, url: url.href });
       if (result.opened) return;
     } catch {
       // 打开失败后保留验证码与手动入口，用户可以重试本次授权。
@@ -252,7 +252,7 @@ export function CopilotAccountSettings(props: { client: NativeConversationAppCli
         <div className="codex-update-row" role="status" style={{ flexWrap: 'wrap' }}>
           {step.userCode ? (
             <>
-              <strong data-zeus-selectable="text">{step.userCode}</strong>
+              <strong data-astra-selectable="text">{step.userCode}</strong>
               <Button variant="secondary" size="compact" onClick={() => copyUserCode()}>
                 {copiedCode === step.userCode ? (zh ? '已复制' : 'Copied') : zh ? '复制验证码' : 'Copy code'}
               </Button>

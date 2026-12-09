@@ -4,10 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { canonicalCommandInputJson, commandEnvelopeSchemaGeneration, type CommandEnvelope } from '../packages/shared/src/index.js';
 import { CodexPublicCommandApplicationService, codexPublicCommandScopeIds, codexPublicCommandTypes, type CodexPublicCommandPayload } from '../packages/local-server/src/codexPublicCommandApplication.js';
-import { ArtifactStore, CommandDeliveryRepository, createZeusDatabase } from '../packages/storage/src/index.js';
+import { ArtifactStore, CommandDeliveryRepository, createAstraDatabase } from '../packages/storage/src/index.js';
 
-const probeRoot = await mkdtemp(join(tmpdir(), 'zeus-codex-public-command-'));
-const db = await createZeusDatabase(join(probeRoot, 'probe.db'));
+const probeRoot = await mkdtemp(join(tmpdir(), 'astra-codex-public-command-'));
+const db = await createAstraDatabase(join(probeRoot, 'probe.db'));
 const deliveries = new CommandDeliveryRepository(db);
 const artifacts = new ArtifactStore(db, join(probeRoot, 'artifacts'), () => clock());
 let tick = 0;
@@ -93,7 +93,7 @@ try {
       resourceId: codexPublicCommandScopeIds.remoteControl,
       invoke: async () => {
         unknownInvocations += 1;
-        throw Object.assign(new Error('transport disconnected after request write'), { code: 'ZEUS_CODEX_RPC_TIMEOUT' });
+        throw Object.assign(new Error('transport disconnected after request write'), { code: 'ASTRA_CODEX_RPC_TIMEOUT' });
       },
     });
   const unknownFirstCode = await captureCode(executeUnknown);
@@ -141,7 +141,7 @@ try {
       resourceId: codexPublicCommandScopeIds.remoteControl,
       beforeWrite: async () => {
         preflightAttempts += 1;
-        if (preflightAttempts === 1) throw Object.assign(new Error('remote control disabled'), { code: 'ZEUS_CODEX_REMOTE_CONTROL_DISABLED' });
+        if (preflightAttempts === 1) throw Object.assign(new Error('remote control disabled'), { code: 'ASTRA_CODEX_REMOTE_CONTROL_DISABLED' });
       },
       invoke: async () => ({ pairingCode: 'pairing-code' }),
     });
@@ -165,7 +165,7 @@ try {
       invoke: async () => ({ imported: ['config.toml'] }),
       mutateBusinessState: () => {
         db.execute(`INSERT INTO codex_public_probe_projection (id, value) VALUES ('rollback', 'must-not-commit')`);
-        throw Object.assign(new Error('projection failed'), { code: 'ZEUS_CODEX_CONFIG_AUDIT_FAILED' });
+        throw Object.assign(new Error('projection failed'), { code: 'ASTRA_CODEX_CONFIG_AUDIT_FAILED' });
       },
     }),
   );
@@ -179,7 +179,7 @@ try {
   assertBehavior(acceptedReplay.replayed && acceptedInvocations === 1 && acceptedReplay.result.payload === largeResult.payload, 'accepted 重试必须从 Artifact 返回完整不可变结果且不重复写出。');
   assertBehavior(acceptedAttempt.receipt.evidenceJson.length < 16_384, '大型结果不能内联进入 receipt evidence。');
   assertBehavior(concurrentInvocations === 1, '同进程并发重复 Command 必须合并为一次外部调用。');
-  assertBehavior(unknownFirstCode === 'ZEUS_CODEX_RPC_TIMEOUT' && unknownReplayCode === 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED' && unknownInvocations === 1, 'write marker 后未知结果必须阻断重发。');
+  assertBehavior(unknownFirstCode === 'ASTRA_CODEX_RPC_TIMEOUT' && unknownReplayCode === 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED' && unknownInvocations === 1, 'write marker 后未知结果必须阻断重发。');
   assertBehavior(
     explicitFirst.receipt.outcome === 'explicitly_rejected' && explicitFirst.attempt.providerWriteStartedAt !== null && explicitInvocations === 2 && explicitRetry.result.status === 'disabled',
     '只有 Runtime 明确拒绝才可安全建立下一 attempt。',

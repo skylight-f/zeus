@@ -1,12 +1,12 @@
-import { assertPrivatePathSync, ensurePrivatePathSync, publishFileSync, readPrivateFileSync } from '@zeus/storage/platform-security';
+import { assertPrivatePathSync, ensurePrivatePathSync, publishFileSync, readPrivateFileSync } from '@astra/storage/platform-security';
 import { createHash, randomUUID } from 'node:crypto';
 import { constants as fsConstants, existsSync, lstatSync, realpathSync, type BigIntStats } from 'node:fs';
 import { link, mkdir, open, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { createLegacyFlatZeusDataLayout, createZeusDataLayout, type ZeusDataLayout, type ZeusDataLayoutKind } from '@zeus/local-server/zeus-data-layout';
-import { readOnlyValidationIdentity, type ExecutionHostStopActiveCommandRequest, type ExecutionHostStopActiveCommandResponse, type ReadOnlyValidationDescriptor, type ReadOnlyValidationIdentity } from '@zeus/shared';
-import { isZeusDataRootHostIdentity, sameZeusDataRootHostIdentity, verifyZeusDataRootHostIdentity, type ZeusDataRootHostIdentity } from './dataRootIdentity.js';
+import { createLegacyFlatAstraDataLayout, createAstraDataLayout, type AstraDataLayout, type AstraDataLayoutKind } from '@astra/local-server/astra-data-layout';
+import { readOnlyValidationIdentity, type ExecutionHostStopActiveCommandRequest, type ExecutionHostStopActiveCommandResponse, type ReadOnlyValidationDescriptor, type ReadOnlyValidationIdentity } from '@astra/shared';
+import { isAstraDataRootHostIdentity, sameAstraDataRootHostIdentity, verifyAstraDataRootHostIdentity, type AstraDataRootHostIdentity } from './dataRootIdentity.js';
 import { resolveDesktopKeychainService } from './secretServiceIdentity.js';
 
 export const executionHostProtocolVersion = 2;
@@ -24,7 +24,7 @@ export type ExecutionHostNativeConversationSource = 'task_push' | 'code_review' 
 
 export interface ExecutionHostCapabilities {
   nativeConversationSources: ExecutionHostNativeConversationSource[];
-  dataRootIdentity: ZeusDataRootHostIdentity;
+  dataRootIdentity: AstraDataRootHostIdentity;
   /** 缺失表示旧宿主没有同库 durable handoff journal。 */
   durableHandoff?: 'sqlite_journal_v1';
   /** 缺失表示普通可写宿主；验证 Main 只能附着完全相同的 manifest 世代。 */
@@ -36,7 +36,7 @@ export const currentExecutionHostCapabilityFeatures = {
   durableHandoff: 'sqlite_journal_v1',
 } as const;
 
-export function executionHostCapabilitiesFor(dataRootIdentity: ZeusDataRootHostIdentity, readOnlyValidation?: ReadOnlyValidationDescriptor): ExecutionHostCapabilities {
+export function executionHostCapabilitiesFor(dataRootIdentity: AstraDataRootHostIdentity, readOnlyValidation?: ReadOnlyValidationDescriptor): ExecutionHostCapabilities {
   return {
     nativeConversationSources: [...currentExecutionHostCapabilityFeatures.nativeConversationSources],
     durableHandoff: currentExecutionHostCapabilityFeatures.durableHandoff,
@@ -49,12 +49,12 @@ export interface ExecutionHostBootstrap {
   protocolVersion: number;
   requestedInstanceId: string;
   userDataPath: string;
-  dataLayoutKind: ZeusDataLayoutKind;
+  dataLayoutKind: AstraDataLayoutKind;
   databasePath: string;
   executionHostDirectoryPath: string;
   projectRoot: string;
   keychainService: string;
-  dataRootIdentity: ZeusDataRootHostIdentity;
+  dataRootIdentity: AstraDataRootHostIdentity;
   codexNativeEnabled: boolean;
   codexLegacyImportRoot: string;
   codexHome: string;
@@ -80,7 +80,7 @@ export interface ExecutionHostLockIdentity {
   createdAt: string;
   /** 旧宿主没有该字段；缺失时必须走 legacy owner 兼容期，不能假定内核租约存在。 */
   ownershipMode?: 'kernel_lease_v1';
-  dataRootIdentity: ZeusDataRootHostIdentity;
+  dataRootIdentity: AstraDataRootHostIdentity;
   readOnlyValidation?: ReadOnlyValidationIdentity;
 }
 
@@ -105,7 +105,7 @@ interface InternalExecutionHostKernelLease extends ExecutionHostKernelLease {
   [executionHostKernelLeaseCapability]: {
     active: boolean;
     userDataPath: string;
-    dataRootIdentity: ZeusDataRootHostIdentity;
+    dataRootIdentity: AstraDataRootHostIdentity;
   };
 }
 
@@ -137,7 +137,7 @@ export interface ExecutionHostStartupStatus {
   stage: ExecutionHostStartupStage;
   startedAt: string;
   updatedAt: string;
-  dataRootIdentity: ZeusDataRootHostIdentity;
+  dataRootIdentity: AstraDataRootHostIdentity;
   readOnlyValidation?: ReadOnlyValidationIdentity;
 }
 
@@ -152,7 +152,7 @@ export interface ExecutionHostRendezvous {
   controlToken: string;
   dbPath: string;
   projectRoot: string;
-  dataRootIdentity: ZeusDataRootHostIdentity;
+  dataRootIdentity: AstraDataRootHostIdentity;
   readOnlyValidation?: ReadOnlyValidationIdentity;
   startedAt: string;
   updatedAt: string;
@@ -219,7 +219,7 @@ export interface ExecutionHostBrowserBridgeRegistration {
   baseUrl: string;
   token: string;
   appVersion: string;
-  dataRootIdentity: ZeusDataRootHostIdentity;
+  dataRootIdentity: AstraDataRootHostIdentity;
 }
 
 export interface ExecutionHostControlClient {
@@ -233,32 +233,32 @@ export interface ExecutionHostControlClient {
 }
 
 export function executionHostDirectory(userDataPath: string): string {
-  const layered = createZeusDataLayout(userDataPath);
-  const legacy = createLegacyFlatZeusDataLayout(userDataPath);
+  const layered = createAstraDataLayout(userDataPath);
+  const legacy = createLegacyFlatAstraDataLayout(userDataPath);
   const layeredDatabaseExists = existsSync(layered.database);
   const legacyDatabaseExists = existsSync(legacy.database);
-  if (layeredDatabaseExists && legacyDatabaseExists) throw new Error('Zeus 同时存在分层与平铺数据库，拒绝猜测 Execution Host 目录。');
+  if (layeredDatabaseExists && legacyDatabaseExists) throw new Error('Astra 同时存在分层与平铺数据库，拒绝猜测 Execution Host 目录。');
   if (layeredDatabaseExists) return layered.executionHost;
   if (legacyDatabaseExists) return legacy.executionHost;
-  if (existsSync(layered.executionHost) && existsSync(legacy.executionHost)) throw new Error('Zeus 同时存在分层与平铺 Execution Host 目录，拒绝猜测宿主身份。');
+  if (existsSync(layered.executionHost) && existsSync(legacy.executionHost)) throw new Error('Astra 同时存在分层与平铺 Execution Host 目录，拒绝猜测宿主身份。');
   if (existsSync(layered.executionHost)) return layered.executionHost;
   if (existsSync(legacy.executionHost)) return legacy.executionHost;
   return existsSync(join(userDataPath, 'data')) ? layered.executionHost : legacy.executionHost;
 }
 
-export function executionHostBootstrapDataLayout(bootstrap: ExecutionHostBootstrap): ZeusDataLayout {
-  const layout = bootstrap.dataLayoutKind === 'layered' ? createZeusDataLayout(bootstrap.userDataPath) : createLegacyFlatZeusDataLayout(bootstrap.userDataPath);
+export function executionHostBootstrapDataLayout(bootstrap: ExecutionHostBootstrap): AstraDataLayout {
+  const layout = bootstrap.dataLayoutKind === 'layered' ? createAstraDataLayout(bootstrap.userDataPath) : createLegacyFlatAstraDataLayout(bootstrap.userDataPath);
   if (layout.root !== bootstrap.userDataPath || layout.database !== bootstrap.databasePath || layout.executionHost !== bootstrap.executionHostDirectoryPath) {
-    throw new Error('Zeus execution-host bootstrap data layout identity does not match its canonical root.');
+    throw new Error('Astra execution-host bootstrap data layout identity does not match its canonical root.');
   }
-  verifyZeusDataRootHostIdentity({ rootPath: layout.root, expected: bootstrap.dataRootIdentity, keychainService: bootstrap.keychainService });
+  verifyAstraDataRootHostIdentity({ rootPath: layout.root, expected: bootstrap.dataRootIdentity, keychainService: bootstrap.keychainService });
   if (bootstrap.readOnlyValidation && bootstrap.dataRootIdentity.profile !== 'test') {
-    throw readOnlyValidationBootstrapError('Zeus read_only_validation 的数据根 profile 必须为 test。');
+    throw readOnlyValidationBootstrapError('Astra read_only_validation 的数据根 profile 必须为 test。');
   }
   if (!bootstrap.readOnlyValidation) return layout;
 
   const descriptor = bootstrap.readOnlyValidation;
-  const canonical = createZeusDataLayout(descriptor.validationRoot);
+  const canonical = createAstraDataLayout(descriptor.validationRoot);
   const expectedKeychainService = resolveDesktopKeychainService({ profile: 'test', dataRootPath: canonical.root });
   const pathBindings: Array<[label: string, actual: string, expected: string]> = [
     ['userDataPath', bootstrap.userDataPath, canonical.root],
@@ -288,7 +288,7 @@ export function executionHostBootstrapDataLayout(bootstrap: ExecutionHostBootstr
     bootstrap.telegramAllowedUserIds !== undefined
   ) {
     const detail = mismatch ? ` 路径字段 ${mismatch[0]} 未绑定 validationRoot。` : '';
-    throw readOnlyValidationBootstrapError(`Zeus read_only_validation bootstrap 与 descriptor 规范身份不一致。${detail}`);
+    throw readOnlyValidationBootstrapError(`Astra read_only_validation bootstrap 与 descriptor 规范身份不一致。${detail}`);
   }
   return layout;
 }
@@ -342,13 +342,13 @@ export async function readExecutionHostLockObservation(userDataPath: string): Pr
  * JSON lock 只承担可诊断身份；即使路径被删除或替换，也不能释放这个租约。进程崩溃时 SQLite/OS
  * 会自动释放锁，因此不需要任何存在 TOCTOU 风险的“判断陈旧后 unlink”流程。
  */
-export function acquireExecutionHostKernelLease(userDataPath: string, dataRootIdentity: ZeusDataRootHostIdentity, purpose: 'host' | 'probe' = 'host'): ExecutionHostKernelLease {
-  verifyZeusDataRootHostIdentity({ rootPath: userDataPath, expected: dataRootIdentity });
+export function acquireExecutionHostKernelLease(userDataPath: string, dataRootIdentity: AstraDataRootHostIdentity, purpose: 'host' | 'probe' = 'host'): ExecutionHostKernelLease {
+  verifyAstraDataRootHostIdentity({ rootPath: userDataPath, expected: dataRootIdentity });
   const directory = executionHostDirectory(userDataPath);
   if (existsSync(directory)) assertSecureLeasePath(directory, 'directory');
   else ensurePrivatePathSync(directory, 'directory');
   assertSecureLeasePath(directory, 'directory');
-  if (realpathSync(directory) !== directory) throw executionHostLockError('ZEUS_EXECUTION_HOST_PATH_DRIFT', 'Zeus execution-host 目录包含符号链接或规范路径漂移。');
+  if (realpathSync(directory) !== directory) throw executionHostLockError('ASTRA_EXECUTION_HOST_PATH_DRIFT', 'Astra execution-host 目录包含符号链接或规范路径漂移。');
   ensurePrivatePathSync(directory, 'directory');
   const path = executionHostKernelLeasePath(userDataPath);
   if (existsSync(path)) assertSecureLeasePath(path, 'file');
@@ -383,8 +383,8 @@ export function acquireExecutionHostKernelLease(userDataPath: string, dataRootId
   } catch (error) {
     database.close();
     if (isSqliteBusy(error)) {
-      throw Object.assign(new Error('Zeus execution-host kernel lease is already held.'), {
-        code: 'ZEUS_EXECUTION_HOST_LEASE_HELD' as const,
+      throw Object.assign(new Error('Astra execution-host kernel lease is already held.'), {
+        code: 'ASTRA_EXECUTION_HOST_LEASE_HELD' as const,
       });
     }
     throw error;
@@ -392,13 +392,13 @@ export function acquireExecutionHostKernelLease(userDataPath: string, dataRootId
 }
 
 /** 只探测内核租约，不读取或修改业务数据库，也不删除任何发现文件。 */
-export function inspectExecutionHostKernelLease(userDataPath: string, dataRootIdentity: ZeusDataRootHostIdentity): ExecutionHostKernelLeaseState {
+export function inspectExecutionHostKernelLease(userDataPath: string, dataRootIdentity: AstraDataRootHostIdentity): ExecutionHostKernelLeaseState {
   try {
     const lease = acquireExecutionHostKernelLease(userDataPath, dataRootIdentity, 'probe');
     lease.close();
     return 'available';
   } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ZEUS_EXECUTION_HOST_LEASE_HELD') return 'held';
+    if (error instanceof Error && 'code' in error && error.code === 'ASTRA_EXECUTION_HOST_LEASE_HELD') return 'held';
     throw error;
   }
 }
@@ -409,13 +409,13 @@ export function inspectExecutionHostKernelLease(userDataPath: string, dataRootId
  * 这样不会暴露空 lock，也不会覆盖仍存活的旧版 owner。
  */
 export async function writeExecutionHostLockIdentity(userDataPath: string, input: ExecutionHostLockIdentity, lease: ExecutionHostKernelLease): Promise<void> {
-  verifyZeusDataRootHostIdentity({ rootPath: userDataPath, expected: input.dataRootIdentity });
+  verifyAstraDataRootHostIdentity({ rootPath: userDataPath, expected: input.dataRootIdentity });
   assertActiveExecutionHostKernelLease(lease, userDataPath, input.dataRootIdentity);
   const directory = executionHostDirectory(userDataPath);
   await mkdir(directory, { recursive: true, mode: 0o700 });
   ensurePrivatePathSync(directory, 'directory');
   assertSecureLeasePath(directory, 'directory');
-  if (realpathSync(directory) !== directory) throw executionHostLockError('ZEUS_EXECUTION_HOST_PATH_DRIFT', 'Zeus execution-host lock 目录包含符号链接或规范路径漂移。');
+  if (realpathSync(directory) !== directory) throw executionHostLockError('ASTRA_EXECUTION_HOST_PATH_DRIFT', 'Astra execution-host lock 目录包含符号链接或规范路径漂移。');
   const target = executionHostLockPath(userDataPath);
   const temporary = join(directory, `.host-lock-${input.generationId}-${randomUUID()}.tmp`);
   try {
@@ -445,16 +445,16 @@ async function replaceRecoverableStaleExecutionHostLock(input: { userDataPath: s
   const staleSnapshot = await readSecureJsonFileSnapshot(input.target);
   const staleIdentity = parseCurrentExecutionHostLockSnapshot(staleSnapshot);
   if (!staleIdentity || staleIdentity.ownershipMode !== 'kernel_lease_v1') {
-    throw executionHostLockError('ZEUS_EXECUTION_HOST_LEGACY_LOCK_HELD', 'Zeus execution-host lock 不是可由 v2 kernel lease 接管的残留身份。');
+    throw executionHostLockError('ASTRA_EXECUTION_HOST_LEGACY_LOCK_HELD', 'Astra execution-host lock 不是可由 v2 kernel lease 接管的残留身份。');
   }
-  if (!sameZeusDataRootHostIdentity(staleIdentity.dataRootIdentity, input.input.dataRootIdentity)) {
-    throw executionHostLockError('ZEUS_EXECUTION_HOST_DATA_ROOT_IDENTITY_MISMATCH', '残留 host.lock 的 distribution/profile/rootId 与当前 kernel lease 不一致。');
+  if (!sameAstraDataRootHostIdentity(staleIdentity.dataRootIdentity, input.input.dataRootIdentity)) {
+    throw executionHostLockError('ASTRA_EXECUTION_HOST_DATA_ROOT_IDENTITY_MISMATCH', '残留 host.lock 的 distribution/profile/rootId 与当前 kernel lease 不一致。');
   }
   if (!sameReadOnlyValidationIdentity(staleIdentity.readOnlyValidation, input.input.readOnlyValidation)) {
-    throw executionHostLockError('ZEUS_EXECUTION_HOST_VALIDATION_IDENTITY_MISMATCH', '残留 host.lock 的 read_only_validation 身份与当前 Host 不一致。');
+    throw executionHostLockError('ASTRA_EXECUTION_HOST_VALIDATION_IDENTITY_MISMATCH', '残留 host.lock 的 read_only_validation 身份与当前 Host 不一致。');
   }
   if (staleIdentity.generationId === input.input.generationId) {
-    throw executionHostLockError('ZEUS_EXECUTION_HOST_LOCK_GENERATION_COLLISION', '当前 generation 已经存在 host.lock，拒绝覆盖。');
+    throw executionHostLockError('ASTRA_EXECUTION_HOST_LOCK_GENERATION_COLLISION', '当前 generation 已经存在 host.lock，拒绝覆盖。');
   }
   await assertRecoverableStaleExecutionHostCompanions(input.userDataPath, input.input);
 
@@ -463,7 +463,7 @@ async function replaceRecoverableStaleExecutionHostLock(input: { userDataPath: s
   ensurePrivatePathSync(quarantineDirectory, 'directory');
   assertSecureLeasePath(quarantineDirectory, 'directory');
   if (realpathSync(quarantineDirectory) !== quarantineDirectory) {
-    throw executionHostLockError('ZEUS_EXECUTION_HOST_PATH_DRIFT', 'Zeus execution-host quarantine 目录包含符号链接或规范路径漂移。');
+    throw executionHostLockError('ASTRA_EXECUTION_HOST_PATH_DRIFT', 'Astra execution-host quarantine 目录包含符号链接或规范路径漂移。');
   }
   const staleHash = createHash('sha256').update(staleSnapshot.serialized).digest('hex');
   const quarantinePath = join(quarantineDirectory, `host-lock-v2-${staleHash}.json`);
@@ -489,7 +489,7 @@ async function replaceRecoverableStaleExecutionHostLock(input: { userDataPath: s
   try {
     const quarantineSnapshot = await readSecureJsonFileSnapshot(quarantinePath);
     if ((process.platform !== 'win32' && !sameSecureMetadataIdentity(staleSnapshot, quarantineSnapshot)) || quarantineSnapshot.serialized !== staleSnapshot.serialized) {
-      throw executionHostLockError('ZEUS_EXECUTION_HOST_STALE_LOCK_CAS_MISMATCH', 'host.lock quarantine 与已验证残留 inode/content 不一致。');
+      throw executionHostLockError('ASTRA_EXECUTION_HOST_STALE_LOCK_CAS_MISMATCH', 'host.lock quarantine 与已验证残留 inode/content 不一致。');
     }
   } catch (error) {
     if (quarantineCreated) {
@@ -502,14 +502,14 @@ async function replaceRecoverableStaleExecutionHostLock(input: { userDataPath: s
   // kernel lease 串行化所有合规 Host；第二次同 fd 安全读取把普通 path swap 收敛为失败关闭。
   const immediatelyBeforeReplace = await readSecureJsonFileSnapshot(input.target);
   if (!sameSecureMetadataIdentity(staleSnapshot, immediatelyBeforeReplace) || immediatelyBeforeReplace.serialized !== staleSnapshot.serialized) {
-    throw executionHostLockError('ZEUS_EXECUTION_HOST_STALE_LOCK_CAS_MISMATCH', 'host.lock 在 quarantine 后发生 path/inode/content 漂移，拒绝替换。');
+    throw executionHostLockError('ASTRA_EXECUTION_HOST_STALE_LOCK_CAS_MISMATCH', 'host.lock 在 quarantine 后发生 path/inode/content 漂移，拒绝替换。');
   }
   ensurePrivatePathSync(input.temporary, 'file');
   publishFileSync(input.temporary, input.target, { replace: true });
   const publishedSnapshot = await readSecureJsonFileSnapshot(input.target);
   const publishedIdentity = parseCurrentExecutionHostLockSnapshot(publishedSnapshot);
-  if (!publishedIdentity || publishedIdentity.generationId !== input.input.generationId || !sameZeusDataRootHostIdentity(publishedIdentity.dataRootIdentity, input.input.dataRootIdentity)) {
-    throw executionHostLockError('ZEUS_EXECUTION_HOST_LOCK_PUBLISH_MISMATCH', '替换后的 host.lock 未保持当前 generation/root identity。');
+  if (!publishedIdentity || publishedIdentity.generationId !== input.input.generationId || !sameAstraDataRootHostIdentity(publishedIdentity.dataRootIdentity, input.input.dataRootIdentity)) {
+    throw executionHostLockError('ASTRA_EXECUTION_HOST_LOCK_PUBLISH_MISMATCH', '替换后的 host.lock 未保持当前 generation/root identity。');
   }
 }
 
@@ -523,24 +523,24 @@ async function assertRecoverableStaleExecutionHostCompanions(userDataPath: strin
       snapshot = await readSecureJsonFileSnapshot(path);
     } catch (error) {
       if (isNodeError(error, 'ENOENT')) continue;
-      throw executionHostLockError('ZEUS_EXECUTION_HOST_STALE_METADATA_UNSAFE', `残留 ${kind} 元数据不能安全读取，拒绝接管。`, error);
+      throw executionHostLockError('ASTRA_EXECUTION_HOST_STALE_METADATA_UNSAFE', `残留 ${kind} 元数据不能安全读取，拒绝接管。`, error);
     }
     let value: unknown;
     try {
       value = JSON.parse(snapshot.serialized) as unknown;
     } catch (error) {
-      throw executionHostLockError('ZEUS_EXECUTION_HOST_STALE_METADATA_INVALID', `残留 ${kind} 元数据不是有效 JSON，拒绝接管。`, error);
+      throw executionHostLockError('ASTRA_EXECUTION_HOST_STALE_METADATA_INVALID', `残留 ${kind} 元数据不是有效 JSON，拒绝接管。`, error);
     }
     const dataRootIdentity = kind === 'startup' && isExecutionHostStartupStatus(value) ? value.dataRootIdentity : kind === 'rendezvous' && isExecutionHostRendezvous(value) ? value.dataRootIdentity : undefined;
     const validationIdentity = kind === 'startup' && isExecutionHostStartupStatus(value) ? value.readOnlyValidation : kind === 'rendezvous' && isExecutionHostRendezvous(value) ? value.readOnlyValidation : undefined;
     if (!dataRootIdentity) {
-      throw executionHostLockError('ZEUS_EXECUTION_HOST_STALE_METADATA_INVALID', `残留 ${kind} 元数据不是当前协议 v2 身份，拒绝接管。`);
+      throw executionHostLockError('ASTRA_EXECUTION_HOST_STALE_METADATA_INVALID', `残留 ${kind} 元数据不是当前协议 v2 身份，拒绝接管。`);
     }
-    if (!sameZeusDataRootHostIdentity(dataRootIdentity, expected.dataRootIdentity)) {
-      throw executionHostLockError('ZEUS_EXECUTION_HOST_DATA_ROOT_IDENTITY_MISMATCH', `残留 ${kind} 元数据的 distribution/profile/rootId 不一致。`);
+    if (!sameAstraDataRootHostIdentity(dataRootIdentity, expected.dataRootIdentity)) {
+      throw executionHostLockError('ASTRA_EXECUTION_HOST_DATA_ROOT_IDENTITY_MISMATCH', `残留 ${kind} 元数据的 distribution/profile/rootId 不一致。`);
     }
     if (!sameReadOnlyValidationIdentity(validationIdentity, expected.readOnlyValidation)) {
-      throw executionHostLockError('ZEUS_EXECUTION_HOST_VALIDATION_IDENTITY_MISMATCH', `残留 ${kind} 元数据的 read_only_validation 身份不一致。`);
+      throw executionHostLockError('ASTRA_EXECUTION_HOST_VALIDATION_IDENTITY_MISMATCH', `残留 ${kind} 元数据的 read_only_validation 身份不一致。`);
     }
   }
 }
@@ -560,11 +560,11 @@ function sameSecureMetadataIdentity(left: SecureExecutionHostMetadataSnapshot, r
   );
 }
 
-function assertActiveExecutionHostKernelLease(lease: ExecutionHostKernelLease, userDataPath: string, dataRootIdentity: ZeusDataRootHostIdentity): void {
+function assertActiveExecutionHostKernelLease(lease: ExecutionHostKernelLease, userDataPath: string, dataRootIdentity: AstraDataRootHostIdentity): void {
   const candidate = lease as Partial<InternalExecutionHostKernelLease>;
   const state = candidate[executionHostKernelLeaseCapability];
-  if (!state?.active || state.userDataPath !== userDataPath || !sameZeusDataRootHostIdentity(state.dataRootIdentity, dataRootIdentity)) {
-    throw executionHostLockError('ZEUS_EXECUTION_HOST_LEASE_CAPABILITY_INVALID', '只有持有相同 dataRootIdentity/rootId 的活动 kernel lease 才能发布或接管 host.lock。');
+  if (!state?.active || state.userDataPath !== userDataPath || !sameAstraDataRootHostIdentity(state.dataRootIdentity, dataRootIdentity)) {
+    throw executionHostLockError('ASTRA_EXECUTION_HOST_LEASE_CAPABILITY_INVALID', '只有持有相同 dataRootIdentity/rootId 的活动 kernel lease 才能发布或接管 host.lock。');
   }
 }
 
@@ -578,10 +578,10 @@ async function syncExecutionHostDirectory(path: string): Promise<void> {
 }
 
 /** 必须在释放内核租约之前调用；这样下一任宿主不可能在身份清理过程中发布新文件。 */
-export async function removeExecutionHostLockIdentity(userDataPath: string, generationId: string, dataRootIdentity: ZeusDataRootHostIdentity): Promise<void> {
-  verifyZeusDataRootHostIdentity({ rootPath: userDataPath, expected: dataRootIdentity });
+export async function removeExecutionHostLockIdentity(userDataPath: string, generationId: string, dataRootIdentity: AstraDataRootHostIdentity): Promise<void> {
+  verifyAstraDataRootHostIdentity({ rootPath: userDataPath, expected: dataRootIdentity });
   const current = await readExecutionHostLockIdentity(userDataPath);
-  if (!current || current.generationId !== generationId || !sameZeusDataRootHostIdentity(current.dataRootIdentity, dataRootIdentity)) return;
+  if (!current || current.generationId !== generationId || !sameAstraDataRootHostIdentity(current.dataRootIdentity, dataRootIdentity)) return;
   await unlink(executionHostLockPath(userDataPath)).catch((error: unknown) => {
     if (!isNodeError(error, 'ENOENT')) throw error;
   });
@@ -610,7 +610,7 @@ export async function readIncompatibleExecutionHostIdentity(userDataPath: string
   const lock = candidates.find((candidate) => candidate.source === 'lock');
   const rendezvous = candidates.find((candidate) => candidate.source === 'rendezvous');
   if (lock && rendezvous && (lock.generationId !== rendezvous.generationId || lock.pid !== rendezvous.pid || lock.protocolVersion !== rendezvous.protocolVersion)) {
-    throw new Error('Zeus execution-host incompatible metadata identities conflict.');
+    throw new Error('Astra execution-host incompatible metadata identities conflict.');
   }
   return lock ?? rendezvous ?? null;
 }
@@ -625,7 +625,7 @@ export async function readExecutionHostStartupStatus(userDataPath: string): Prom
 }
 
 export async function writeExecutionHostStartupStatus(userDataPath: string, input: ExecutionHostStartupStatus): Promise<void> {
-  verifyZeusDataRootHostIdentity({ rootPath: userDataPath, expected: input.dataRootIdentity });
+  verifyAstraDataRootHostIdentity({ rootPath: userDataPath, expected: input.dataRootIdentity });
   const directory = executionHostDirectory(userDataPath);
   await mkdir(directory, { recursive: true, mode: 0o700 });
   ensurePrivatePathSync(directory, 'directory');
@@ -637,10 +637,10 @@ export async function writeExecutionHostStartupStatus(userDataPath: string, inpu
   ensurePrivatePathSync(target, 'file');
 }
 
-export async function removeExecutionHostStartupStatus(userDataPath: string, generationId: string, dataRootIdentity: ZeusDataRootHostIdentity): Promise<void> {
-  verifyZeusDataRootHostIdentity({ rootPath: userDataPath, expected: dataRootIdentity });
+export async function removeExecutionHostStartupStatus(userDataPath: string, generationId: string, dataRootIdentity: AstraDataRootHostIdentity): Promise<void> {
+  verifyAstraDataRootHostIdentity({ rootPath: userDataPath, expected: dataRootIdentity });
   const current = await readExecutionHostStartupStatus(userDataPath);
-  if (!current || current.generationId !== generationId || !sameZeusDataRootHostIdentity(current.dataRootIdentity, dataRootIdentity)) return;
+  if (!current || current.generationId !== generationId || !sameAstraDataRootHostIdentity(current.dataRootIdentity, dataRootIdentity)) return;
   await unlink(executionHostStartupPath(userDataPath)).catch((error: unknown) => {
     if (!isNodeError(error, 'ENOENT')) throw error;
   });
@@ -648,11 +648,11 @@ export async function removeExecutionHostStartupStatus(userDataPath: string, gen
 
 export async function writeExecutionHostBootstrap(userDataPath: string, input: ExecutionHostBootstrap): Promise<string> {
   const layout = executionHostBootstrapDataLayout(input);
-  if (userDataPath !== layout.root) throw new Error('Zeus execution-host bootstrap writer root does not match the canonical bootstrap root.');
+  if (userDataPath !== layout.root) throw new Error('Astra execution-host bootstrap writer root does not match the canonical bootstrap root.');
   const directory = layout.executionHost;
   ensurePrivatePathSync(directory, 'directory');
   assertSecureLeasePath(directory, 'directory');
-  if (realpathSync(directory) !== directory) throw new Error('Zeus execution-host bootstrap directory must be canonical and must not traverse symbolic links.');
+  if (realpathSync(directory) !== directory) throw new Error('Astra execution-host bootstrap directory must be canonical and must not traverse symbolic links.');
   ensurePrivatePathSync(directory, 'directory');
   const path = join(directory, `bootstrap-${input.requestedInstanceId}-${randomUUID()}.json`);
   const temporary = `${path}.${randomUUID()}.tmp`;
@@ -663,16 +663,16 @@ export async function writeExecutionHostBootstrap(userDataPath: string, input: E
 }
 
 export async function readExecutionHostBootstrap(path: string): Promise<ExecutionHostBootstrap> {
-  if (resolve(path) !== path) throw new Error('Zeus execution-host bootstrap path must be canonical and absolute.');
+  if (resolve(path) !== path) throw new Error('Astra execution-host bootstrap path must be canonical and absolute.');
   const value = JSON.parse(await readSecureJsonFile(path)) as unknown;
-  if (!isExecutionHostBootstrap(value)) throw new Error('Zeus execution-host bootstrap is invalid.');
+  if (!isExecutionHostBootstrap(value)) throw new Error('Astra execution-host bootstrap is invalid.');
   const layout = executionHostBootstrapDataLayout(value);
   const expectedPrefix = `bootstrap-${value.requestedInstanceId}-`;
   const fileName = basename(path);
   const bootstrapDirectory = dirname(path);
   assertSecureLeasePath(bootstrapDirectory, 'directory');
   if (bootstrapDirectory !== layout.executionHost || realpathSync(bootstrapDirectory) !== layout.executionHost || !fileName.startsWith(expectedPrefix) || !fileName.endsWith('.json')) {
-    throw readOnlyValidationBootstrapError('Zeus execution-host bootstrap 文件未绑定规范 executionHostDirectory。');
+    throw readOnlyValidationBootstrapError('Astra execution-host bootstrap 文件未绑定规范 executionHostDirectory。');
   }
   return value;
 }
@@ -689,7 +689,7 @@ export async function readExecutionHostRendezvous(userDataPath: string): Promise
 }
 
 export async function writeExecutionHostRendezvous(userDataPath: string, input: ExecutionHostRendezvous): Promise<void> {
-  verifyZeusDataRootHostIdentity({ rootPath: userDataPath, expected: input.dataRootIdentity });
+  verifyAstraDataRootHostIdentity({ rootPath: userDataPath, expected: input.dataRootIdentity });
   const directory = executionHostDirectory(userDataPath);
   await mkdir(directory, { recursive: true, mode: 0o700 });
   ensurePrivatePathSync(directory, 'directory');
@@ -701,10 +701,10 @@ export async function writeExecutionHostRendezvous(userDataPath: string, input: 
   ensurePrivatePathSync(target, 'file');
 }
 
-export async function removeExecutionHostRendezvous(userDataPath: string, instanceId: string, dataRootIdentity: ZeusDataRootHostIdentity): Promise<void> {
-  verifyZeusDataRootHostIdentity({ rootPath: userDataPath, expected: dataRootIdentity });
+export async function removeExecutionHostRendezvous(userDataPath: string, instanceId: string, dataRootIdentity: AstraDataRootHostIdentity): Promise<void> {
+  verifyAstraDataRootHostIdentity({ rootPath: userDataPath, expected: dataRootIdentity });
   const current = await readExecutionHostRendezvous(userDataPath);
-  if (!current || current.instanceId !== instanceId || !sameZeusDataRootHostIdentity(current.dataRootIdentity, dataRootIdentity)) return;
+  if (!current || current.instanceId !== instanceId || !sameAstraDataRootHostIdentity(current.dataRootIdentity, dataRootIdentity)) return;
   await unlink(executionHostRendezvousPath(userDataPath)).catch((error: unknown) => {
     if (!isNodeError(error, 'ENOENT')) throw error;
   });
@@ -763,7 +763,7 @@ async function requestExecutionHostControl<T>(controlUrl: string, token: string,
   const payload = (await response.json().catch(() => ({}))) as unknown;
   if (!response.ok) {
     const detail = isRecord(payload) && typeof payload.message === 'string' ? payload.message : `HTTP ${response.status}`;
-    throw new Error(`Zeus execution-host control request failed: ${detail}`);
+    throw new Error(`Astra execution-host control request failed: ${detail}`);
   }
   return payload as T;
 }
@@ -777,23 +777,23 @@ async function readSecureJsonFileSnapshot(path: string): Promise<SecureExecution
     const before = lstatSync(path, { bigint: true });
     const serialized = readPrivateFileSync(path, maximumExecutionHostMetadataBytes).toString('utf8');
     const after = lstatSync(path, { bigint: true });
-    if (!sameSecureMetadataIdentity({ serialized, stats: before }, { serialized, stats: after })) throw new Error('Zeus execution-host metadata changed while reading.');
+    if (!sameSecureMetadataIdentity({ serialized, stats: before }, { serialized, stats: after })) throw new Error('Astra execution-host metadata changed while reading.');
     return { serialized, stats: after };
   }
   const handle = await open(path, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW);
   try {
     const before = await handle.stat({ bigint: true });
-    if (!before.isFile()) throw new Error('Zeus execution-host metadata must be a regular file.');
-    if ((before.mode & 0o077n) !== 0n) throw new Error('Zeus execution-host metadata permissions are too broad.');
-    if (typeof process.getuid === 'function' && before.uid !== BigInt(process.getuid())) throw new Error('Zeus execution-host metadata owner does not match the current user.');
-    if (before.size <= 0n || before.size > BigInt(maximumExecutionHostMetadataBytes)) throw new Error('Zeus execution-host metadata exceeds the bounded file budget.');
+    if (!before.isFile()) throw new Error('Astra execution-host metadata must be a regular file.');
+    if ((before.mode & 0o077n) !== 0n) throw new Error('Astra execution-host metadata permissions are too broad.');
+    if (typeof process.getuid === 'function' && before.uid !== BigInt(process.getuid())) throw new Error('Astra execution-host metadata owner does not match the current user.');
+    if (before.size <= 0n || before.size > BigInt(maximumExecutionHostMetadataBytes)) throw new Error('Astra execution-host metadata exceeds the bounded file budget.');
 
     const byteLength = Number(before.size);
     const content = Buffer.allocUnsafe(byteLength);
     let offset = 0;
     while (offset < byteLength) {
       const { bytesRead } = await handle.read(content, offset, byteLength - offset, offset);
-      if (bytesRead === 0) throw new Error('Zeus execution-host metadata changed while it was being read.');
+      if (bytesRead === 0) throw new Error('Astra execution-host metadata changed while it was being read.');
       offset += bytesRead;
     }
     const overflow = Buffer.allocUnsafe(1);
@@ -809,7 +809,7 @@ async function readSecureJsonFileSnapshot(path: string): Promise<SecureExecution
       before.mtimeNs !== after.mtimeNs ||
       before.ctimeNs !== after.ctimeNs
     ) {
-      throw new Error('Zeus execution-host metadata identity changed while it was being read.');
+      throw new Error('Astra execution-host metadata identity changed while it was being read.');
     }
     return { serialized: content.toString('utf8'), stats: after };
   } finally {
@@ -829,7 +829,7 @@ function isExecutionHostBootstrap(value: unknown): value is ExecutionHostBootstr
     isNonEmptyString(value.executionHostDirectoryPath) &&
     isNonEmptyString(value.projectRoot) &&
     isNonEmptyString(value.keychainService) &&
-    isZeusDataRootHostIdentity(value.dataRootIdentity) &&
+    isAstraDataRootHostIdentity(value.dataRootIdentity) &&
     typeof value.codexNativeEnabled === 'boolean' &&
     isNonEmptyString(value.codexLegacyImportRoot) &&
     isNonEmptyString(value.codexHome) &&
@@ -877,7 +877,7 @@ function isExecutionHostRendezvous(value: unknown): value is ExecutionHostRendez
     !isNonEmptyString(value.controlToken) ||
     !isNonEmptyString(value.dbPath) ||
     !isNonEmptyString(value.projectRoot) ||
-    !isZeusDataRootHostIdentity(value.dataRootIdentity) ||
+    !isAstraDataRootHostIdentity(value.dataRootIdentity) ||
     !isNonEmptyString(value.startedAt) ||
     !isNonEmptyString(value.updatedAt)
   )
@@ -899,7 +899,7 @@ function isExecutionHostLockIdentity(value: unknown): value is ExecutionHostLock
     Number(value.pid) > 1 &&
     isNonEmptyString(value.appVersion) &&
     isValidIsoTimestamp(value.createdAt) &&
-    isZeusDataRootHostIdentity(value.dataRootIdentity) &&
+    isAstraDataRootHostIdentity(value.dataRootIdentity) &&
     (value.ownershipMode === undefined || value.ownershipMode === 'kernel_lease_v1') &&
     (value.readOnlyValidation === undefined || isReadOnlyValidationIdentity(value.readOnlyValidation))
   );
@@ -921,7 +921,7 @@ function isExecutionHostStartupStatus(value: unknown): value is ExecutionHostSta
     ['lock_acquired', 'migration_preflight_started', 'migration_preflight_completed', 'core_runtime_starting', 'local_server_ready', 'control_ready', 'failed'].includes(String(value.stage)) &&
     isValidIsoTimestamp(value.startedAt) &&
     isValidIsoTimestamp(value.updatedAt) &&
-    isZeusDataRootHostIdentity(value.dataRootIdentity) &&
+    isAstraDataRootHostIdentity(value.dataRootIdentity) &&
     (value.readOnlyValidation === undefined || isReadOnlyValidationIdentity(value.readOnlyValidation))
   );
 }
@@ -1060,7 +1060,7 @@ function isSqliteBusy(error: unknown): boolean {
 
 function readOnlyValidationBootstrapError(message: string): Error {
   return Object.assign(new Error(message), {
-    code: 'ZEUS_READ_ONLY_VALIDATION_BOOTSTRAP_MISMATCH' as const,
+    code: 'ASTRA_READ_ONLY_VALIDATION_BOOTSTRAP_MISMATCH' as const,
     failClosed: true as const,
   });
 }
@@ -1076,7 +1076,7 @@ function assertSecureLeasePath(path: string, kind: 'directory' | 'file'): void {
   }
   const value = lstatSync(path);
   const expectedKind = kind === 'directory' ? value.isDirectory() : value.isFile();
-  if (!expectedKind || value.isSymbolicLink()) throw new Error(`Zeus execution-host lease ${kind} must not be a symbolic link.`);
-  if ((value.mode & 0o077) !== 0) throw new Error(`Zeus execution-host lease ${kind} permissions are too broad.`);
-  if (typeof process.getuid === 'function' && value.uid !== process.getuid()) throw new Error(`Zeus execution-host lease ${kind} owner does not match the current user.`);
+  if (!expectedKind || value.isSymbolicLink()) throw new Error(`Astra execution-host lease ${kind} must not be a symbolic link.`);
+  if ((value.mode & 0o077) !== 0) throw new Error(`Astra execution-host lease ${kind} permissions are too broad.`);
+  if (typeof process.getuid === 'function' && value.uid !== process.getuid()) throw new Error(`Astra execution-host lease ${kind} owner does not match the current user.`);
 }

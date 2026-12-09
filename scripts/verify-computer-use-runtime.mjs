@@ -166,7 +166,7 @@ async function verifyInElectron(expected) {
       // 导航可以创建新的渲染进程，绘制策略在新页面就绪后再次明确设置。
       window.webContents.setBackgroundThrottling(false);
       // 最后返回 undefined，不把事件处理函数跨进程传回，实际选择仍走正常 IPC。
-      await window.webContents.executeJavaScript("document.getElementById('native-picker').addEventListener('click',()=>{globalThis.__zeusPickerResult=window.zeus.chooseConversationResources();});void 0;");
+      await window.webContents.executeJavaScript("document.getElementById('native-picker').addEventListener('click',()=>{globalThis.__astraPickerResult=window.astra.chooseConversationResources();});void 0;");
       /** 实际页面帧必须推进，DOM 已加载不能替代后台绘制就绪。 */
       const painted = await window.webContents.executeJavaScript('new Promise(resolve=>{const deadline=setTimeout(()=>resolve(false),5000);requestAnimationFrame(()=>requestAnimationFrame(()=>{clearTimeout(deadline);resolve(true)}));})');
       assert(painted === true, '文件选择页面没有推进实际绘制帧，尚未派发输入');
@@ -212,7 +212,7 @@ async function verifyInElectron(expected) {
         let timer;
         try {
           return await Promise.race([
-            window.webContents.executeJavaScript('globalThis.__zeusPickerResult'),
+            window.webContents.executeJavaScript('globalThis.__astraPickerResult'),
             new Promise((_resolve, reject) => {
               timer = setTimeout(() => reject(new Error('文件选择结果未在期限内返回；禁止重放动作')), 5000);
             }),
@@ -228,7 +228,7 @@ async function verifyInElectron(expected) {
         assert(Array.isArray(windows?.windows) && !windows.windows.some((candidate) => candidate.window_id === panelTarget.window_id), '文件选择框没有实际关闭');
         /** 同轮次主窗口必须重新可用，不能只验证弹窗消失。 */
         const state = await observe(target, '关闭后主窗口观察');
-        assert(state.zeus_control?.paused === false && state.zeus_control?.sharing_active === true && !window.isFocused(), '关闭弹窗后主窗口暂停、共享失效或焦点被改变');
+        assert(state.astra_control?.paused === false && state.astra_control?.sharing_active === true && !window.isFocused(), '关闭弹窗后主窗口暂停、共享失效或焦点被改变');
       };
       /** 默认语义点击选中真实文件行，再使用新观察的打开按钮。 */
       const opened = await openPanel();
@@ -326,10 +326,10 @@ async function verifyInElectron(expected) {
     const observation = JSON.parse(textOf(observed));
     assert(Array.isArray(observation.elements) && observation.snapshot_id && typeof observation.elements_complete === 'boolean', '控件树投影丢失原生身份或完整性');
     assert(!('tree_markdown' in observation) && !('_note' in observation), '控件树仍重复发送');
-    if (observation.elements_complete === false) assert(observation.zeus_next_step?.includes('max_elements'), '部分控件树缺少正确预算提示');
+    if (observation.elements_complete === false) assert(observation.astra_next_step?.includes('max_elements'), '部分控件树缺少正确预算提示');
     checks.push('compact_observation_preserves_native_identity_and_completeness');
-    assert(JSON.parse(textOf(observed)).zeus_control?.monitoring === true, '原生用户输入监听尚未就绪');
-    assert(JSON.parse(textOf(observed)).zeus_control?.events_ready === true && JSON.parse(textOf(observed)).zeus_control?.sharing_active === true, '真实窗口共享或已认证事件通道尚未就绪');
+    assert(JSON.parse(textOf(observed)).astra_control?.monitoring === true, '原生用户输入监听尚未就绪');
+    assert(JSON.parse(textOf(observed)).astra_control?.events_ready === true && JSON.parse(textOf(observed)).astra_control?.sharing_active === true, '真实窗口共享或已认证事件通道尚未就绪');
     workerPids.push(host.workerPid);
     checks.push('native_observation_and_user_monitor_ready');
     /** 原生返回实际采集时间，主进程不得用工具回复时间伪装。 */
@@ -362,13 +362,13 @@ async function verifyInElectron(expected) {
     assert(host.getPreview('computer-runtime-probe', preview.imageId)?.imageUrl === null, '相同图片重复传输');
     /** 第二轮次必须在刷新原生 snapshot 之前拒绝占用。 */
     const busy = await call('get_window_state', { ...target, include_screenshot: false }, 'competing-owner');
-    assert(!busy.success && textOf(busy).includes('ZEUS_COMPUTER_WINDOW_BUSY'), '窗口观察互斥失效');
+    assert(!busy.success && textOf(busy).includes('ASTRA_COMPUTER_WINDOW_BUSY'), '窗口观察互斥失效');
     checks.push('window_reserved_before_native_observation');
     /** 后台输入拒绝实际经过宿主参数闸门。 */
     for (const [tool, args, code] of [
-      ['click', { ...target, x: 10, y: 10, capture_id: 'probe-refusal' }, 'ZEUS_COMPUTER_BACKGROUND_FOCUS_UNSUPPORTED'],
-      ['type_text', { ...target, x: 10, y: 10, text: '不得输入' }, 'ZEUS_COMPUTER_BACKGROUND_FOCUS_UNSUPPORTED'],
-      ['invoke_menu', { ...target, menu_path: ['File'] }, 'ZEUS_COMPUTER_BACKGROUND_MENU_UNSUPPORTED'],
+      ['click', { ...target, x: 10, y: 10, capture_id: 'probe-refusal' }, 'ASTRA_COMPUTER_BACKGROUND_FOCUS_UNSUPPORTED'],
+      ['type_text', { ...target, x: 10, y: 10, text: '不得输入' }, 'ASTRA_COMPUTER_BACKGROUND_FOCUS_UNSUPPORTED'],
+      ['invoke_menu', { ...target, menu_path: ['File'] }, 'ASTRA_COMPUTER_BACKGROUND_MENU_UNSUPPORTED'],
     ]) {
       const refused = await call(tool, args);
       assert(!refused.success && textOf(refused).includes(code), `${tool} 未安全拒绝：${textOf(refused)}`);
@@ -425,14 +425,14 @@ async function verifyInElectron(expected) {
       await driver.endSession({ session: owner.id });
       nativeCalls.length = 0;
       const refusedInput = await call('press_key', { ...target, key: 'F24' });
-      assert(!refusedInput.success && textOf(refusedInput).includes('ZEUS_COMPUTER_OBSERVATION_REQUIRED') && nativeCalls.length === 1, '会话结束后的输入被自动重放');
+      assert(!refusedInput.success && textOf(refusedInput).includes('ASTRA_COMPUTER_OBSERVATION_REQUIRED') && nativeCalls.length === 1, '会话结束后的输入被自动重放');
       assert(!owner.sessionStarted && owner.windows.size === 0 && ![...host.windowOwners.values()].includes(owner.id), '失效会话仍持有旧观察或窗口占用');
       const staleInput = await call('press_key', { ...target, key: 'F24' });
-      assert(!staleInput.success && textOf(staleInput).includes('ZEUS_COMPUTER_OBSERVATION_REQUIRED') && nativeCalls.length === 1, '旧观察仍可派发输入');
+      assert(!staleInput.success && textOf(staleInput).includes('ASTRA_COMPUTER_OBSERVATION_REQUIRED') && nativeCalls.length === 1, '旧观察仍可派发输入');
       checks.push('ended_session_input_is_not_replayed_and_old_observation_is_revoked');
       await host.endComputerUse({ conversationId: 'computer-runtime-probe', turnId: 'runtime-owner' });
       /** 实际建会话已完成后再交错暂停或结束，验证迟到回复不会复活控制。 */
-      for (const reason of ['ZEUS_COMPUTER_USER_CONTROL', 'ZEUS_COMPUTER_SHARING_STOPPED', 'turn_end']) {
+      for (const reason of ['ASTRA_COMPUTER_USER_CONTROL', 'ASTRA_COMPUTER_SHARING_STOPPED', 'turn_end']) {
         /** 每种竞争使用新的真实产品轮次。 */
         const turnId = `expiry-${reason}`;
         const observed = await call('get_window_state', { ...target, include_screenshot: false, max_elements: 20 }, turnId);
@@ -487,7 +487,7 @@ async function verifyInElectron(expected) {
           turnId: deadlineTurn,
           deadlineUnixMs,
         });
-        assert(!expired.success && textOf(expired).includes('ZEUS_COMPUTER_DEADLINE_EXCEEDED') && nativeCalls.length === 1, '恢复延长原期限或在超时后派发观察');
+        assert(!expired.success && textOf(expired).includes('ASTRA_COMPUTER_DEADLINE_EXCEEDED') && nativeCalls.length === 1, '恢复延长原期限或在超时后派发观察');
       } finally {
         driver.startSession = startSession;
         await host.endComputerUse({ conversationId: 'computer-runtime-probe', turnId: deadlineTurn });
@@ -590,16 +590,16 @@ async function verifyInElectron(expected) {
       while (Date.now() < until && host.getPreview('computer-runtime-probe')?.state !== 'paused') await new Promise((resolveEvent) => setTimeout(resolveEvent, 100));
       /** 状态、原因和原生实例必须同时符合真实系统停止。 */
       const event = sharedDriver.lastControlEvent;
-      assert(host.getPreview('computer-runtime-probe')?.state === 'paused' && event?.reason === 'ZEUS_COMPUTER_SHARING_STOPPED' && event.workerPid === sharedWorkerPid && event.pid === target.pid, '未捕获本窗口真实系统共享停止');
+      assert(host.getPreview('computer-runtime-probe')?.state === 'paused' && event?.reason === 'ASTRA_COMPUTER_SHARING_STOPPED' && event.workerPid === sharedWorkerPid && event.pid === target.pid, '未捕获本窗口真实系统共享停止');
       const refused = await call('press_key', { ...target, key: 'Enter' });
-      assert(!refused.success && textOf(refused).includes('ZEUS_COMPUTER_SHARING_STOPPED'), '系统停止后旧轮次仍能输入');
+      assert(!refused.success && textOf(refused).includes('ASTRA_COMPUTER_SHARING_STOPPED'), '系统停止后旧轮次仍能输入');
       checks.push('system_sharing_stop_immediately_revokes_input');
       await host.endComputerUse({ conversationId: 'computer-runtime-probe', turnId: 'runtime-owner' });
       return { pid: process.pid, displayId: expected.displayId, workerPids, checks, remainingChecks, performanceResults };
     }
     if (expected.userPriority) {
       /** 真实键盘事件只统计数量，不记录字符或剪贴板。 */
-      const firstState = JSON.parse(textOf(await call('get_window_state', { ...target, include_screenshot: false, max_elements: 20 }))).zeus_control;
+      const firstState = JSON.parse(textOf(await call('get_window_state', { ...target, include_screenshot: false, max_elements: 20 }))).astra_control;
       /** 事件保留已核对实例的诊断副本，不重新观察并重开已停止的共享。 */
       const monitoredDriver = host.driver;
       /** 原生身份固定，恢复或其他目标的事件不能替代本现场接管。 */
@@ -613,7 +613,7 @@ async function verifyInElectron(expected) {
       while (Date.now() < until) {
         /** 实际回调驱动的暂停状态不依赖继续调用模型工具。 */
         const event = monitoredDriver.lastControlEvent;
-        if (host.getPreview('computer-runtime-probe')?.state === 'paused' && event?.workerPid === monitoredWorkerPid && event.pid === target.pid && event.reason === 'ZEUS_COMPUTER_USER_CONTROL') {
+        if (host.getPreview('computer-runtime-probe')?.state === 'paused' && event?.workerPid === monitoredWorkerPid && event.pid === target.pid && event.reason === 'ASTRA_COMPUTER_USER_CONTROL') {
           otherApplicationContinued ||= event.otherKeyboardEvents > firstState.other_keyboard_events;
           userTookControl = true;
           break;
@@ -621,7 +621,7 @@ async function verifyInElectron(expected) {
         /** 未发生接管时才继续读；与回调交错的取消在下一次循环判定。 */
         const actual = await call('get_window_state', { ...target, include_screenshot: false, max_elements: 20 });
         if (actual.success) {
-          const control = JSON.parse(textOf(actual)).zeus_control;
+          const control = JSON.parse(textOf(actual)).astra_control;
           if (!control.paused && control.other_keyboard_events > firstState.other_keyboard_events) otherApplicationContinued = true;
         } else assert(host.getPreview('computer-runtime-probe')?.state === 'paused', textOf(actual));
         await new Promise((resolveSample) => setTimeout(resolveSample, 200));
@@ -629,13 +629,13 @@ async function verifyInElectron(expected) {
       if (otherApplicationContinued && userTookControl) {
         const beforePid = host.workerPid;
         const refused = await call('press_key', { ...target, key: 'Enter' });
-        assert(!refused.success && textOf(refused).includes('ZEUS_COMPUTER_USER_CONTROL') && host.workerPid === beforePid, '用户接管后未稳定让权');
+        assert(!refused.success && textOf(refused).includes('ASTRA_COMPUTER_USER_CONTROL') && host.workerPid === beforePid, '用户接管后未稳定让权');
         checks.push('other_application_keyboard_continues_and_target_user_input_pauses');
         /** 旧轮次结束后，新指令必须通过新的命名会话和观察继续。 */
         await host.endComputerUse({ conversationId: 'computer-runtime-probe', turnId: 'runtime-owner' });
         await host.endComputerUse({ conversationId: 'computer-runtime-probe', turnId: 'competing-owner' });
         const next = await call('get_window_state', { ...target, include_screenshot: false }, 'next-instruction');
-        assert(next.success && !JSON.parse(textOf(next)).zeus_control.paused, '新轮次观察未解除已结束的用户接管');
+        assert(next.success && !JSON.parse(textOf(next)).astra_control.paused, '新轮次观察未解除已结束的用户接管');
         await host.endComputerUse({ conversationId: 'computer-runtime-probe', turnId: 'next-instruction' });
         return { pid: process.pid, displayId: expected.displayId, workerPids, checks, remainingChecks, performanceResults };
       }
@@ -657,7 +657,7 @@ async function verifyInElectron(expected) {
     const retainedDriver = host.driver;
     const retainedWorkerPid = host.workerPid;
     /** 有界状态等待时通过同一个停止出口撤销，不自动重放。 */
-    const waiting = call('verify_state', { ...target, expect: [{ element: { selector: { label_contains: 'zeus-probe-impossible-label' }, exists: true } }], timeout_ms: 5000 });
+    const waiting = call('verify_state', { ...target, expect: [{ element: { selector: { label_contains: 'astra-probe-impossible-label' }, exists: true } }], timeout_ms: 5000 });
     await new Promise((resolveWait) => setTimeout(resolveWait, 100));
     const activeOwner = [...host.owners.values()].find((candidate) => candidate.input.turnId === 'runtime-owner');
     const started = Date.now();

@@ -20,7 +20,7 @@ if (gitRoot !== sourceRoot) throw new Error('必须指定 Chromium Git 仓库根
 const revision = execFileSync('git', ['-C', sourceRoot, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
 if (revision !== browserOsUpstream.chromiumRevision) throw new Error('Chromium HEAD 与固定基线不一致。');
 /** 原生覆盖包拥有的新增目录。 */
-const nativePrefix = 'chrome/browser/ui/webui/zeus/';
+const nativePrefix = 'chrome/browser/ui/webui/astra/';
 /** 旧覆盖包的收据可以只有此前登记的接入点。 */
 const originalPaths = new Set(webUiOverlayInputs.map((input) => input.path));
 /** 当前覆盖包还登记固定修订的原生下载页源文件。 */
@@ -72,11 +72,11 @@ function validateManifest(manifest, requiredPaths = existingPaths) {
 }
 
 /** 对同一 checkout 的写入串行进行；中断遗留的锁不自动删除。 */
-const lockPath = join(sourceRoot, '.zeus-webui-overlay.lock');
+const lockPath = join(sourceRoot, '.astra-webui-overlay.lock');
 await writeFile(lockPath, `${process.pid}\n`, { flag: 'wx' });
 try {
   /** 收据只证明文件复制完成，不代表 GN、C++ 编译或应用运行通过。 */
-  const receiptPath = await safePath(sourceRoot, '.zeus-webui-overlay.json');
+  const receiptPath = await safePath(sourceRoot, '.astra-webui-overlay.json');
   /** 前次成功接入的文件身份用于安全更新本包拥有的资源。 */
   const priorBytes = await readOptional(receiptPath);
   /** 当前构建包清单须与磁盘实际字节共同核对。 */
@@ -117,7 +117,7 @@ try {
   async function replaceFile(path, bytes) {
     await mkdir(dirname(path), { recursive: true });
     /** 独占临时名称仅供本次原子替换使用。 */
-    const temporary = `${path}.zeus-${randomUUID()}`;
+    const temporary = `${path}.astra-${randomUUID()}`;
     try {
       await writeFile(temporary, bytes, { flag: 'wx' });
       await rename(temporary, path);

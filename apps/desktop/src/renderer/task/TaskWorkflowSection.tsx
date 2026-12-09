@@ -9,7 +9,7 @@ import type { TaskApiClient } from '../features/tasks/taskApiClient.js';
 import type { CreateTaskStageRequest, TaskRecord, TaskStageDeliverableRecord, TaskStageRecord, TaskWorkflowSnapshot, UpdateTaskStageRequest } from '../features/tasks/taskContracts.js';
 import { Button } from '../ui/Button.js';
 import { formatVisibleApplicationError, VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
-import { ZeusSelect } from '../ZeusSelect.js';
+import { AstraSelect } from '../AstraSelect.js';
 import { compareModelOptions, modelProviderOption, modelProviderOptionForRef } from '../modelOptionPresentation.js';
 import { codexCapabilitiesChangedEvent, modelCatalogGeneration } from '../features/integrations/modelCatalogEvents.js';
 
@@ -382,7 +382,7 @@ function TaskStageItem(props: {
           <div className="task-workflow-stage-editor">
             <label>
               <small>{zh ? '模型' : 'Model'}</small>
-              <ZeusSelect
+              <AstraSelect
                 size="regular"
                 ariaLabel={zh ? '阶段模型' : 'Stage model'}
                 value={stage.modelRef}
@@ -400,7 +400,7 @@ function TaskStageItem(props: {
             </label>
             <label>
               <small>{zh ? '推理强度' : 'Reasoning effort'}</small>
-              <ZeusSelect
+              <AstraSelect
                 size="regular"
                 ariaLabel={zh ? '阶段推理强度' : 'Stage reasoning effort'}
                 value={stage.effort ?? ''}
@@ -411,7 +411,7 @@ function TaskStageItem(props: {
             {stage.kind === 'implementation' ? (
               <label>
                 <small>{zh ? '权限' : 'Permission'}</small>
-                <ZeusSelect
+                <AstraSelect
                   size="regular"
                   ariaLabel={zh ? '阶段权限' : 'Stage permission'}
                   value={stage.permissionMode}
@@ -426,7 +426,7 @@ function TaskStageItem(props: {
             ) : null}
             <label>
               <small>{zh ? '推进方式' : 'Progression'}</small>
-              <ZeusSelect
+              <AstraSelect
                 size="regular"
                 ariaLabel={zh ? '阶段推进方式' : 'Stage progression'}
                 value={stage.advanceMode}

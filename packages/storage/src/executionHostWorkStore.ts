@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { ConversationServerRequestKind } from './conversationStore.js';
-import type { ZeusDatabasePort } from './databasePort.js';
+import type { AstraDatabasePort } from './databasePort.js';
 import { runtimeSessionProcessOwningStatuses } from './runtimeSessionStore.js';
 
 export const EXECUTION_HOST_WORK_INDEX_MIGRATION_ID = '20260821_0002_execution_host_work_indexes';
@@ -124,7 +124,7 @@ interface DbExecutionHostPendingRequestIdentityRow {
 }
 
 /** 为 Execution Host 安装历史规模无关的活动工作部分索引；不创建业务记录。 */
-export function migrateExecutionHostWorkSchema(db: ZeusDatabasePort): void {
+export function migrateExecutionHostWorkSchema(db: AstraDatabasePort): void {
   db.transaction(() => {
     for (const definition of executionHostWorkIndexes) db.execute(definition.createSql);
     const checksum = `sha256:${createHash('sha256').update(EXECUTION_HOST_WORK_INDEX_CHECKSUM_SOURCE).digest('hex')}`;
@@ -138,7 +138,7 @@ export function migrateExecutionHostWorkSchema(db: ZeusDatabasePort): void {
 }
 
 export class ExecutionHostWorkRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   readCounts(): ExecutionHostWorkCounts {
     return this.readCountsWithSql(executionHostWorkCountsSql);

@@ -3,7 +3,7 @@ import { distributionAppName, releaseTag, versionFromReleaseTag, assertDistribut
 /* global process, console */
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
-import { zeusDistribution as distribution } from './desktop-distribution.mjs';
+import { astraDistribution as distribution } from './desktop-distribution.mjs';
 
 // 普通 CI 可在贡献者 fork 中验证源码；只有发布入口检查远端仓库归属。
 if ((process.argv.includes('--manifest') || process.argv.includes('--check-version')) && process.env.GITHUB_REPOSITORY && process.env.GITHUB_REPOSITORY !== distribution.repository)

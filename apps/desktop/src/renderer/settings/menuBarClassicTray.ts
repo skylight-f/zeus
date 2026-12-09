@@ -1,4 +1,4 @@
-import type { CodexOfficialRateWindow, UsageProviderSummary } from '@zeus/shared';
+import type { CodexOfficialRateWindow, UsageProviderSummary } from '@astra/shared';
 
 /** 浮窗和状态栏共用额度过滤，Spark 不占用经典圆环的位置。 */
 export function menuBarRateLimitWindows(provider: UsageProviderSummary): CodexOfficialRateWindow[] {

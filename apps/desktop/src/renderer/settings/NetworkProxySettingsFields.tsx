@@ -7,10 +7,10 @@ import {
   type NetworkProxyAddressFields,
   type NetworkProxyCheckTarget,
   type NetworkProxyConnectionResult,
-} from '@zeus/shared';
+} from '@astra/shared';
 import type { DashboardClient, ModelConnectionRecord } from '../apiClient.js';
 import { NativeControlRow } from '../features/workspace/workspaceSupport.js';
-import { ZeusSelect } from '../ZeusSelect.js';
+import { AstraSelect } from '../AstraSelect.js';
 import { Button } from '../ui/Button.js';
 import { ModelProviderBadge } from '../modelProviderAppearance.js';
 
@@ -177,8 +177,8 @@ export function NetworkProxySettingsFields(props: {
     setCheckError(null);
     try {
       /** 冻结本次桌面桥接，两个并行检查使用同一实现。 */
-      const checkNetworkProxyConnection = window.zeus?.checkNetworkProxyConnection;
-      if (!checkNetworkProxyConnection) throw new Error(zh ? '请在 Zeus 桌面应用中检查连接。' : 'Check the connection in the Zeus desktop app.');
+      const checkNetworkProxyConnection = window.astra?.checkNetworkProxyConnection;
+      if (!checkNetworkProxyConnection) throw new Error(zh ? '请在 Astra 桌面应用中检查连接。' : 'Check the connection in the Astra desktop app.');
       setChecking(true);
       await prepareChecks();
       setNetworkPathChecks({
@@ -369,7 +369,7 @@ export function NetworkProxySettingsFields(props: {
                   : 'Choose the protocol used by the proxy server itself. A local HTTP proxy can still reach HTTPS sites. SOCKS and authentication are not supported.'
               }
             >
-              <ZeusSelect<NetworkProxyAddressFields['protocol']>
+              <AstraSelect<NetworkProxyAddressFields['protocol']>
                 size="regular"
                 ariaLabel={zh ? '代理协议' : 'Proxy protocol'}
                 value={draft.protocol}
@@ -484,12 +484,12 @@ export function NetworkProxySettingsFields(props: {
                 if (event.key === 'Enter' && !disabled) return checkConnection();
               }}
             />
-            <Button disabled={disabled || !window.zeus?.checkNetworkProxyConnection} busy={checking} onClick={() => checkConnection()}>
+            <Button disabled={disabled || !window.astra?.checkNetworkProxyConnection} busy={checking} onClick={() => checkConnection()}>
               {checking ? (zh ? '检查中…' : 'Checking…') : zh ? '检查两条链路' : 'Check both paths'}
             </Button>
           </span>
         </NativeControlRow>
-        {!window.zeus?.checkNetworkProxyConnection ? <p className="settings-field-note">{zh ? '请在 Zeus 桌面应用中检查连接。' : 'Check the connection in the Zeus desktop app.'}</p> : null}
+        {!window.astra?.checkNetworkProxyConnection ? <p className="settings-field-note">{zh ? '请在 Astra 桌面应用中检查连接。' : 'Check the connection in the Astra desktop app.'}</p> : null}
         <dl className="network-proxy-results" aria-label={zh ? '网址链路检查结果' : 'URL path check results'}>
           {(
             [

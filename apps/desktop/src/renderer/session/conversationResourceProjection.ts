@@ -1,4 +1,4 @@
-import { conversationMarkdownReferences, type ConversationFileIconKind, type ConversationResource } from '@zeus/shared';
+import { conversationMarkdownReferences, type ConversationFileIconKind, type ConversationResource } from '@astra/shared';
 import type { NativeConversationSnapshot, NativeConversationResourceV2Item, NativeItemSnapshot, NativeSessionItemBuffer } from './sessionTypes.js';
 
 /** 汇总待补载正文的链接身份与完成状态，旧消息失败不挡住新回复，普通文字增量不重试。 */

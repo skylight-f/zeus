@@ -1,8 +1,8 @@
 import { AppWindowIcon as AppWindow } from '@phosphor-icons/react/dist/csr/AppWindow';
 import { FolderOpenIcon as FolderOpen } from '@phosphor-icons/react/dist/csr/FolderOpen';
-import type { ConversationResourceOpenTarget } from '@zeus/shared';
+import type { ConversationResourceOpenTarget } from '@astra/shared';
 import { useEffect, useState } from 'react';
-import { ZeusSelect } from '../ZeusSelect.js';
+import { AstraSelect } from '../AstraSelect.js';
 import { isMacOSPlatform } from '../platform.js';
 import { VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
 import { Button } from '../ui/Button.js';
@@ -47,11 +47,11 @@ export function SessionWorkingDirectoryLauncher(props: { projectId: string; conv
   const [openError, setOpenError] = useState<unknown>(null);
 
   useEffect(() => {
-    if (!props.visible || !window.zeus?.listWorkingDirectoryOpenTargets) return;
+    if (!props.visible || !window.astra?.listWorkingDirectoryOpenTargets) return;
     /** 退场或换会话后的结果不再更新当前面板。 */
     let visible = true;
     setDiscoveryError(null);
-    void window.zeus.listWorkingDirectoryOpenTargets().then(
+    void window.astra.listWorkingDirectoryOpenTargets().then(
       (targets) => {
         if (visible) setApplications(targets);
       },
@@ -70,7 +70,7 @@ export function SessionWorkingDirectoryLauncher(props: { projectId: string; conv
   const { pending, execute: openDirectory } = useAsyncAction(async (application: ConversationResourceOpenTarget) => {
     setOpenError(null);
     try {
-      await window.zeus!.openWorkingDirectory({ projectId: props.projectId, conversationId: props.conversationId, cwd: props.cwd, target: application.id });
+      await window.astra!.openWorkingDirectory({ projectId: props.projectId, conversationId: props.conversationId, cwd: props.cwd, target: application.id });
     } catch (error) {
       setOpenError(error);
       return;
@@ -113,7 +113,7 @@ export function SessionWorkingDirectoryLauncher(props: { projectId: string; conv
           </span>
         </Button>
         {props.visible && applications.length > 1 ? (
-          <ZeusSelect
+          <AstraSelect
             size="compact"
             className="session-working-directory-apps"
             popoverClassName="session-working-directory-apps-popover"

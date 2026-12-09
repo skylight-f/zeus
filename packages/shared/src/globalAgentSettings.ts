@@ -1,6 +1,6 @@
 /** 全局规则的磁盘身份；缺失文件的摘要为 null。 */
 export interface GlobalAgentSettingsMetadata {
-  /** 当前 Zeus 实际使用的固定文件路径。 */
+  /** 当前 Astra 实际使用的固定文件路径。 */
   path: string;
   /** 文件是否已创建。 */
   exists: boolean;

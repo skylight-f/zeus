@@ -1,10 +1,10 @@
-import type { GitStatusSummary } from '@zeus/git-core';
+import type { GitStatusSummary } from '@astra/git-core';
 import type { ProjectConfigSnapshot } from './projectCore.js';
-import type { ProjectRepository, ProjectSharedPathRepository, TaskRepository, ZeusProjectRecord } from '@zeus/storage';
+import type { ProjectRepository, ProjectSharedPathRepository, TaskRepository, AstraProjectRecord } from '@astra/storage';
 
 export interface ProjectQueryGitReadEffectPort {
   /** 只读既有 Git 工作区；不得 fetch、修复仓库、更新索引或保存投影。 */
-  readOverviewStatus(project: ZeusProjectRecord): Promise<GitStatusSummary & { limitation?: string }>;
+  readOverviewStatus(project: AstraProjectRecord): Promise<GitStatusSummary & { limitation?: string }>;
 }
 
 interface ProjectQueryPorts {
@@ -19,15 +19,15 @@ interface ProjectQueryPorts {
 export class ProjectQueryApplication {
   constructor(private readonly ports: ProjectQueryPorts) {}
 
-  search(query?: string): ZeusProjectRecord[] {
+  search(query?: string): AstraProjectRecord[] {
     return this.ports.projects.search({ query });
   }
 
-  listArchived(): ZeusProjectRecord[] {
+  listArchived(): AstraProjectRecord[] {
     return this.ports.projects.listArchived();
   }
 
-  readProject(projectId: string): ZeusProjectRecord {
+  readProject(projectId: string): AstraProjectRecord {
     return this.requireProject(projectId);
   }
 
@@ -58,9 +58,9 @@ export class ProjectQueryApplication {
     };
   }
 
-  private requireProject(projectId: string): ZeusProjectRecord {
+  private requireProject(projectId: string): AstraProjectRecord {
     const project = this.ports.projects.getById(projectId);
-    if (!project) throw queryError('ZEUS_PROJECT_NOT_FOUND', 'Project not found', 404);
+    if (!project) throw queryError('ASTRA_PROJECT_NOT_FOUND', 'Project not found', 404);
     return project;
   }
 }

@@ -1,6 +1,6 @@
-import type { TaskDeadlineFilter } from '@zeus/shared';
-import { userFacingErrorCause, type UserFacingErrorCause } from '@zeus/shared';
-import type { TaskBoardViewSnapshot } from '@zeus/shared';
+import type { TaskDeadlineFilter } from '@astra/shared';
+import { userFacingErrorCause, type UserFacingErrorCause } from '@astra/shared';
+import type { TaskBoardViewSnapshot } from '@astra/shared';
 import type { TaskRecord } from '../../apiClient.js';
 import type { TaskApiClient } from './taskApiClient.js';
 import { errorMessage, ExternalStore } from '../../externalStore.js';

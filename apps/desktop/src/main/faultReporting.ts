@@ -1,5 +1,5 @@
 import { copyFile, mkdir, open, readFile, rm, writeFile } from 'node:fs/promises';
-import { publishFile } from '@zeus/storage/platform-security';
+import { publishFile } from '@astra/storage/platform-security';
 import { basename, dirname, join } from 'node:path';
 import { release } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
@@ -21,7 +21,7 @@ import {
   type FaultReportInput,
   type FaultReportPacket,
   type FaultReportReceipt,
-} from '@zeus/shared';
+} from '@astra/shared';
 
 /** 既有错误弹窗和独立守护进程使用同一个采集与保存契约。 */
 export interface FaultReportOptions {
@@ -314,7 +314,7 @@ export async function saveFaultReport(input: unknown, options: FaultReportOption
       }, 5_000);
     }),
   ]).finally(() => clearTimeout(collectionTimer));
-  if (process.env.ZEUS_DEV_SERVER_URL) diagnostic.notes.push('Renderer 使用开发服务器；构建指纹仅标识已打包客户端。');
+  if (process.env.ASTRA_DEV_SERVER_URL) diagnostic.notes.push('Renderer 使用开发服务器；构建指纹仅标识已打包客户端。');
   const packet: FaultReportPacket = normalizeFaultReportPacket({
     ...report,
     appVersion: options.appVersion,

@@ -2,18 +2,18 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createZeusSkillService } from '../packages/local-server/src/zeusSkillService.js';
+import { createAstraSkillService } from '../packages/local-server/src/astraSkillService.js';
 import { createCodexApiClient } from '../apps/desktop/src/renderer/features/codex/codexApiClient.js';
 import type { LocalApiTransport } from '../apps/desktop/src/renderer/transport/localApiTransport.js';
 
 /** 独立临时目录验证冻结名称读取，不访问用户真实清单或启动 Provider。 */
-const root = await mkdtemp(join(tmpdir(), 'zeus-skill-labels-'));
+const root = await mkdtemp(join(tmpdir(), 'astra-skill-labels-'));
 /** 使用不透明目录复现截图中的路径形态。 */
 const snapshotId = 'a'.repeat(64);
 /** 故意让名称与目录不同，名称必须来自清单。 */
 const catalog = { cwd: root, skills: [{ id: 'b'.repeat(32), name: 'domain-modeling', path: join(root, snapshotId, 'c'.repeat(24), 'SKILL.md') }], errors: [], refreshedAt: new Date().toISOString() };
 /** 服务读取冻结清单时不得查询 Provider 或现有目录。 */
-const service = createZeusSkillService({
+const service = createAstraSkillService({
   skillsRoot: join(root, 'skills'),
   snapshotRoot: root,
   manager: {
@@ -31,8 +31,8 @@ try {
   await mkdir(join(root, snapshotId));
   await writeFile(join(root, snapshotId, 'catalog.json'), JSON.stringify(catalog));
   assert.deepEqual(await service.readFrozen(snapshotId), catalog);
-  await assert.rejects(service.readFrozen('../catalog.json'), { code: 'ZEUS_SKILL_INPUT_INVALID' });
-  await assert.rejects(service.readFrozen('d'.repeat(64)), { code: 'ZEUS_SKILL_NOT_FOUND' });
+  await assert.rejects(service.readFrozen('../catalog.json'), { code: 'ASTRA_SKILL_INPUT_INVALID' });
+  await assert.rejects(service.readFrozen('d'.repeat(64)), { code: 'ASTRA_SKILL_NOT_FOUND' });
   /** 并发摘要和详情共用同一清单请求。 */
   let reads = 0;
   /** 实际客户端的只读传输边界，断言查询只指向指定冻结清单。 */

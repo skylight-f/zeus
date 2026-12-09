@@ -11,7 +11,7 @@ interface NativeMenuBarAppearance {
 
 let native: NativeMenuBarAppearance | undefined;
 function appearance(): NativeMenuBarAppearance {
-  native ??= createRequire(import.meta.url)(fileURLToPath(new URL('../native/ZeusMenuBarAppearance.node', import.meta.url))) as NativeMenuBarAppearance;
+  native ??= createRequire(import.meta.url)(fileURLToPath(new URL('../native/AstraMenuBarAppearance.node', import.meta.url))) as NativeMenuBarAppearance;
   return native;
 }
 

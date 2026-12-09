@@ -44,7 +44,7 @@ private final class UpdateProgressPanelController: NSObject, NSApplicationDelega
 
     /** 测试窗口从创建起遵守主应用指定的非主显示器，不先闪现在主屏。 */
     private static func initialPanelFrame() -> NSRect {
-        guard let requested = ProcessInfo.processInfo.environment["ZEUS_TEST_DISPLAY_ID"] else {
+        guard let requested = ProcessInfo.processInfo.environment["ASTRA_TEST_DISPLAY_ID"] else {
             return NSRect(x: 0, y: 0, width: 480, height: 176)
         }
         guard let screen = NSScreen.screens.first(where: { ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.stringValue == requested }),
@@ -57,7 +57,7 @@ private final class UpdateProgressPanelController: NSObject, NSApplicationDelega
 
     /** 窗口重新展示仍沿用测试显示器约束。 */
     private func centerPanel() {
-        if ProcessInfo.processInfo.environment["ZEUS_TEST_DISPLAY_ID"] != nil {
+        if ProcessInfo.processInfo.environment["ASTRA_TEST_DISPLAY_ID"] != nil {
             let target = Self.initialPanelFrame()
             panel.setFrameOrigin(NSPoint(x: target.midX - panel.frame.width / 2, y: target.midY - panel.frame.height / 2))
         } else {
@@ -79,7 +79,7 @@ private final class UpdateProgressPanelController: NSObject, NSApplicationDelega
     }
 
     private func configurePanel() {
-        panel.title = "Zeus"
+        panel.title = "Astra"
         panel.isFloatingPanel = true
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace]
@@ -534,7 +534,7 @@ private final class UpdateProgressPanelController: NSObject, NSApplicationDelega
         case "hideDetails": return english ? "Hide Details" : "收起详情"
         case "copyDetails": return english ? "Copy Details" : "复制详情"
         case "copied": return english ? "Copied" : "已复制"
-        case "relaunchFailed": return english ? "The Updated Zeus Could Not Be Opened" : "无法打开更新后的 Zeus"
+        case "relaunchFailed": return english ? "The Updated Astra Could Not Be Opened" : "无法打开更新后的 Astra"
         default: return key
         }
     }
@@ -568,7 +568,7 @@ private final class UpdateProgressPanelController: NSObject, NSApplicationDelega
                 Thread.sleep(forTimeInterval: 0.2)
             }
             guard kill(pid, 0) != 0 else {
-                self.showRelaunchFailure(self.language == "en-US" ? "The previous Zeus process did not exit in time." : "原 Zeus 进程未能及时退出。")
+                self.showRelaunchFailure(self.language == "en-US" ? "The previous Astra process did not exit in time." : "原 Astra 进程未能及时退出。")
                 return
             }
             let appURL = URL(fileURLWithPath: appPath).standardizedFileURL
@@ -588,7 +588,7 @@ private final class UpdateProgressPanelController: NSObject, NSApplicationDelega
                           application?.bundleIdentifier == bundleId,
                           self.validateRelaunchTarget(appURL: runningURL, bundleId: bundleId, version: version) == nil
                     else {
-                        self.showRelaunchFailure(self.language == "en-US" ? "macOS did not open the Zeus app that was just updated." : "macOS 未启动刚刚更新的 Zeus App。")
+                        self.showRelaunchFailure(self.language == "en-US" ? "macOS did not open the Astra app that was just updated." : "macOS 未启动刚刚更新的 Astra App。")
                         return
                     }
                     DispatchQueue.main.async {
@@ -609,15 +609,15 @@ private final class UpdateProgressPanelController: NSObject, NSApplicationDelega
               isDirectory.boolValue,
               let bundle = Bundle(url: appURL)
         else {
-            return language == "en-US" ? "The updated Zeus app is missing." : "刚刚更新的 Zeus App 不存在。"
+            return language == "en-US" ? "The updated Astra app is missing." : "刚刚更新的 Astra App 不存在。"
         }
         let actualBundleId = bundle.bundleIdentifier ?? ""
         let shortVersion = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         let bundleVersion = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
         guard actualBundleId == bundleId, shortVersion == version, bundleVersion == version else {
             return language == "en-US"
-                ? "The updated Zeus app identity or version does not match the completed update."
-                : "刚刚更新的 Zeus App 身份或版本与本次更新不一致。"
+                ? "The updated Astra app identity or version does not match the completed update."
+                : "刚刚更新的 Astra App 身份或版本与本次更新不一致。"
         }
         return nil
     }
@@ -628,8 +628,8 @@ private final class UpdateProgressPanelController: NSObject, NSApplicationDelega
             self.currentState = "failed"
             self.titleLabel.stringValue = self.localized("relaunchFailed")
             self.detailLabel.stringValue = self.language == "en-US"
-                ? "The update was installed, but the updated Zeus could not be opened."
-                : "更新已经安装，但新版 Zeus 未能打开。"
+                ? "The update was installed, but the updated Astra could not be opened."
+                : "更新已经安装，但新版 Astra 未能打开。"
             self.updateTechnicalDetail(reason)
             self.progressIndicator.stopAnimation(nil)
             self.progressIndicator.isHidden = true
@@ -675,7 +675,7 @@ private enum UpdateProgressPanelApplication {
         }
         try (url as NSURL).setResourceValue([
             kLSQuarantineTypeKey as String: kLSQuarantineTypeWebDownload,
-            kLSQuarantineAgentNameKey as String: "Zeus",
+            kLSQuarantineAgentNameKey as String: "Astra",
             kLSQuarantineTimeStampKey as String: Date(),
         ], forKey: .quarantinePropertiesKey)
     }

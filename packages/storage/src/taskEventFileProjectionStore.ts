@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { ZeusDatabasePort } from './databasePort.js';
+import type { AstraDatabasePort } from './databasePort.js';
 
 export const taskEventFileProjectionSchemaMigrationId = '20260821_031_task_event_file_projection_outbox_v1';
 
@@ -35,7 +35,7 @@ interface TaskEventFileProjectionRow {
  * 任务 JSONL/人工日志是 SQLite task_events 的可重建文件投影。
  * requested/applied revision 让提交后消费者可以安全重写，而不是在 COMMIT 前不可回滚地 append。
  */
-export function migrateTaskEventFileProjectionSchema(db: ZeusDatabasePort): void {
+export function migrateTaskEventFileProjectionSchema(db: AstraDatabasePort): void {
   const checksumSource = 'task_event_file_projection_outbox:v1:task-owner,requested-applied-revision,write-started-event-cursor,incremental-append,deterministic-recovery-replace';
   const checksum = `sha256:${createHash('sha256').update(checksumSource).digest('hex')}`;
   db.transaction(() => {
@@ -68,7 +68,7 @@ export function migrateTaskEventFileProjectionSchema(db: ZeusDatabasePort): void
 }
 
 export class TaskEventFileProjectionRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   enqueue(taskId: string, eventId: string, occurredAt: string): TaskEventFileProjectionRecord {
     this.db.execute(

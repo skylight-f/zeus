@@ -1,5 +1,5 @@
-import type { CodexThreadSnapshot } from '@zeus/ai-runtime';
-import type { ConversationRepository } from '@zeus/storage';
+import type { CodexThreadSnapshot } from '@astra/ai-runtime';
+import type { ConversationRepository } from '@astra/storage';
 import { isAbsolute } from 'node:path';
 
 /** 只接收 app-server 明确返回的绝对路径；缺失或相对路径都不推测本地会话位置。 */

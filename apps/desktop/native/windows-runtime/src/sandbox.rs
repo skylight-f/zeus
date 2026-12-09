@@ -23,7 +23,7 @@ pub(crate) fn profile_name_for_user(user: &str, generation: &str) -> Result<Stri
         BCryptCloseAlgorithmProvider(algorithm, 0);
         if hashed < 0 { return Err(io::Error::from_raw_os_error(hashed).into()); }
         // 63 个 ASCII 字符满足系统名称上限；保留 232 位摘要，不截短账号或任务文本。
-        Ok(format!("Zeus.{}", digest[..29].iter().map(|byte| format!("{byte:02x}")).collect::<String>()))
+        Ok(format!("Astra.{}", digest[..29].iter().map(|byte| format!("{byte:02x}")).collect::<String>()))
     }
 }
 /// Windows 的 LPAC 属性值；排除 ALL_APPLICATION_PACKAGES 的默认访问。
@@ -69,7 +69,7 @@ impl AclLock {
     /// 服务按已认证账号使用同一个锁，不能改锁为 SYSTEM 自身的账号。
     pub(crate) fn for_user(user: &str) -> Result<Self, Box<dyn std::error::Error>> {
         unsafe {
-            let name = wide(format!("Global\\Zeus.LpacAcl.{user}"))?;
+            let name = wide(format!("Global\\Astra.LpacAcl.{user}"))?;
             let descriptor = security_descriptor_for_user(user)?;
             let security = SECURITY_ATTRIBUTES { nLength: size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: descriptor.0, bInheritHandle: 0 };
             let handle = own(CreateMutexW(&security, 0, name.as_ptr()))?;
@@ -119,7 +119,7 @@ fn open_path(path: &Path, mutate: bool) -> Result<(OwnedHandle, BY_HANDLE_FILE_I
 }
 /// 配置目录必须为本地真实目录；UNC、盘符根和重解析点不进入隔离配置。
 fn home(request: &Value) -> Result<PathBuf, Box<dyn std::error::Error>> {
-    let path = request.get("home").and_then(Value::as_str).map(PathBuf::from).or_else(|| std::env::var_os("ZEUS_WINDOWS_SANDBOX_HOME").map(PathBuf::from)).ok_or("Windows 受限执行目录尚未配置")?;
+    let path = request.get("home").and_then(Value::as_str).map(PathBuf::from).or_else(|| std::env::var_os("ASTRA_WINDOWS_SANDBOX_HOME").map(PathBuf::from)).ok_or("Windows 受限执行目录尚未配置")?;
     validate_local_path(&path)?;
     Ok(path)
 }
@@ -267,7 +267,7 @@ pub(crate) unsafe fn edit_acl(handle: &OwnedHandle, sid: PSID, mask: Option<u32>
 fn visit(path: &Path, sid: PSID, write: Option<bool>, depth: usize, denied: bool, mut ledger: Option<&mut File>, excluded: &[PathBuf]) -> Result<(), Box<dyn std::error::Error>> {
     if write.is_some() && !denied {
         if excluded.iter().any(|root| normalized_path(root) == normalized_path(path)) { return Ok(()); }
-        if let Some(home) = std::env::var_os("ZEUS_WINDOWS_SANDBOX_HOME") {
+        if let Some(home) = std::env::var_os("ASTRA_WINDOWS_SANDBOX_HOME") {
             if fs::canonicalize(PathBuf::from(home)).ok().as_deref() == Some(path) { return Ok(()); }
         }
     }
@@ -444,7 +444,7 @@ impl Drop for PreparedSandbox {
     /// 撤权失败保留日志和未配置状态，由下一次明确操作恢复，不输出伪成功。
     fn drop(&mut self) {
         let result = if self.cleanup_enabled { revoke(&self.journal_path, &self.journal) } else { Ok(()) };
-        if result.is_err() { eprintln!("Zeus Windows 隔离目录授权尚未完全清理；恢复日志已保留。"); }
+        if result.is_err() { eprintln!("Astra Windows 隔离目录授权尚未完全清理；恢复日志已保留。"); }
         unsafe { FreeSid(self.security.AppContainerSid); }
     }
 }

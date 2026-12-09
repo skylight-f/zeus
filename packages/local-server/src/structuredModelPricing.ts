@@ -1,4 +1,4 @@
-import { isMeteredCatalogPrice, pricingField, type ModelPrice, type ModelPricingProfile } from '@zeus/shared';
+import { isMeteredCatalogPrice, pricingField, type ModelPrice, type ModelPricingProfile } from '@astra/shared';
 import { readPricingDocument } from './modelPricingDocument.js';
 
 /** 配置模板只复制结构化字段，可将明确的十进制金额转成数值。 */

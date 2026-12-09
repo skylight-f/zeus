@@ -1,7 +1,7 @@
-import { classifyAssistantMessage } from '@zeus/shared';
+import { classifyAssistantMessage } from '@astra/shared';
 import { createHash } from 'node:crypto';
 import { basename } from 'node:path';
-import type { CodexAppServerManager, CodexThreadSnapshot } from '@zeus/ai-runtime';
+import type { CodexAppServerManager, CodexThreadSnapshot } from '@astra/ai-runtime';
 import type {
   ConversationItemPhase,
   ConversationProviderItemRepository,
@@ -15,17 +15,17 @@ import type {
   RuntimeSessionRepository,
   TaskEventRepository,
   TaskRepository,
-  ZeusConversationRecord,
-  ZeusConversationWithMessagesRecord,
-  ZeusDatabase,
-  ZeusRuntimeSessionRecord,
-  ZeusTaskRecord,
-} from '@zeus/storage';
+  AstraConversationRecord,
+  AstraConversationWithMessagesRecord,
+  AstraDatabase,
+  AstraRuntimeSessionRecord,
+  AstraTaskRecord,
+} from '@astra/storage';
 
 const CODEX_THREAD_ID_PATTERN = /\bsession\s+id:\s*([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/giu;
 
 export interface LegacyCodexThreadMigrationInput {
-  db: ZeusDatabase;
+  db: AstraDatabase;
   projects: ProjectRepository;
   tasks: TaskRepository;
   taskEvents: TaskEventRepository;
@@ -72,12 +72,12 @@ export interface LegacyCodexThreadMigrationReport {
 }
 
 interface LegacyRuntimeLink {
-  source: ZeusConversationRecord;
+  source: AstraConversationRecord;
   runtimeSessionId: string;
 }
 
 interface VerifiedThreadCandidate extends LegacyRuntimeLink {
-  runtime: ZeusRuntimeSessionRecord;
+  runtime: AstraRuntimeSessionRecord;
   providerThreadId: string;
   providerModel: string;
   providerBinaryVersion: string | null;
@@ -207,8 +207,8 @@ export async function migrateLegacyCodexThreads(input: LegacyCodexThreadMigratio
   return report;
 }
 
-function listLegacySources(projects: ProjectRepository, conversations: ConversationRepository): ZeusConversationRecord[] {
-  const sources: ZeusConversationRecord[] = [];
+function listLegacySources(projects: ProjectRepository, conversations: ConversationRepository): AstraConversationRecord[] {
+  const sources: AstraConversationRecord[] = [];
   for (const project of projects.list()) {
     sources.push(...conversations.listRecordsByProject(project.id).filter((conversation) => conversation.transportKind === 'legacy_cli' && conversation.taskId && !conversation.archived));
   }
@@ -216,7 +216,7 @@ function listLegacySources(projects: ProjectRepository, conversations: Conversat
 }
 
 /** 已落库的迁移身份就是完成证据，启动时不得再次恢复 Provider 线程并重放完整快照。 */
-function findExistingImport(db: ZeusDatabase, sourceConversationId: string, runtimeSessionId: string): { conversationId: string; providerThreadId: string } | null {
+function findExistingImport(db: AstraDatabase, sourceConversationId: string, runtimeSessionId: string): { conversationId: string; providerThreadId: string } | null {
   const existing = db.get<{ id: string; provider_thread_id: string }>(
     `SELECT id, provider_thread_id
        FROM conversations
@@ -231,7 +231,7 @@ function findExistingImport(db: ZeusDatabase, sourceConversationId: string, runt
   return existing ? { conversationId: existing.id, providerThreadId: existing.provider_thread_id } : null;
 }
 
-function linkedRuntimeSessions(source: ZeusConversationRecord, taskEvents: TaskEventRepository): LegacyRuntimeLink[] {
+function linkedRuntimeSessions(source: AstraConversationRecord, taskEvents: TaskEventRepository): LegacyRuntimeLink[] {
   if (!source.taskId) return [];
   const runtimeIds = new Set<string>();
   for (const event of taskEvents.listByTask(source.taskId)) {
@@ -249,7 +249,7 @@ function extractProviderThreadIds(logText: string): string[] {
   return [...ids];
 }
 
-function readLegacyRuntimeLogIdentity(db: ZeusDatabase, sessionId: string): { threadIds: string[]; providerModel: string | null; providerBinaryVersion: string | null } {
+function readLegacyRuntimeLogIdentity(db: AstraDatabase, sessionId: string): { threadIds: string[]; providerModel: string | null; providerBinaryVersion: string | null } {
   const threadText = readBoundedRuntimeLogMatches(db, sessionId, 'session id:', 32, 512).join('\n');
   const modelText = readBoundedRuntimeLogMatches(db, sessionId, 'model:', 8, 512).join('\n');
   const versionText = readBoundedRuntimeLogMatches(db, sessionId, 'openai codex v', 8, 512).join('\n');
@@ -260,7 +260,7 @@ function readLegacyRuntimeLogIdentity(db: ZeusDatabase, sessionId: string): { th
   };
 }
 
-function readBoundedRuntimeLogMatches(db: ZeusDatabase, sessionId: string, needle: string, limit: number, excerptCharacters: number): string[] {
+function readBoundedRuntimeLogMatches(db: AstraDatabase, sessionId: string, needle: string, limit: number, excerptCharacters: number): string[] {
   return db
     .select<{ excerpt: string }>(
       `SELECT substr(runtime_logs.text, instr(lower(runtime_logs.text), ?), ?) AS excerpt
@@ -274,7 +274,7 @@ function readBoundedRuntimeLogMatches(db: ZeusDatabase, sessionId: string, needl
     .map((row) => row.excerpt);
 }
 
-function isCodexExecRuntime(runtime: ZeusRuntimeSessionRecord): boolean {
+function isCodexExecRuntime(runtime: AstraRuntimeSessionRecord): boolean {
   if (basename(runtime.command).toLowerCase() !== 'codex') return false;
   try {
     const args = JSON.parse(runtime.argsJson) as unknown;
@@ -289,7 +289,7 @@ function isIdleThread(snapshot: CodexThreadSnapshot): boolean {
   return status?.type === 'idle';
 }
 
-function isOwnedImport(conversation: ZeusConversationWithMessagesRecord, candidate: VerifiedThreadCandidate): boolean {
+function isOwnedImport(conversation: AstraConversationWithMessagesRecord, candidate: VerifiedThreadCandidate): boolean {
   return (
     conversation.transportKind === 'codex_native' &&
     conversation.projectId === candidate.source.projectId &&
@@ -299,7 +299,7 @@ function isOwnedImport(conversation: ZeusConversationWithMessagesRecord, candida
   );
 }
 
-function createImportedConversation(input: LegacyCodexThreadMigrationInput, candidate: VerifiedThreadCandidate): ZeusConversationWithMessagesRecord {
+function createImportedConversation(input: LegacyCodexThreadMigrationInput, candidate: VerifiedThreadCandidate): AstraConversationWithMessagesRecord {
   const conversation = input.conversations.create({
     id: stableId('conversation_imported_codex', candidate.providerThreadId),
     projectId: candidate.source.projectId,
@@ -322,7 +322,7 @@ function createImportedConversation(input: LegacyCodexThreadMigrationInput, cand
   return created;
 }
 
-function importProviderSnapshot(input: LegacyCodexThreadMigrationInput, candidate: VerifiedThreadCandidate, conversation: ZeusConversationWithMessagesRecord): void {
+function importProviderSnapshot(input: LegacyCodexThreadMigrationInput, candidate: VerifiedThreadCandidate, conversation: AstraConversationWithMessagesRecord): void {
   const task = candidate.source.taskId ? input.tasks.getById(candidate.source.taskId) : undefined;
   if (!task) throw new Error(`Imported Codex thread task was not found: ${String(candidate.source.taskId)}`);
   const providerTurns = Array.isArray(candidate.snapshot.turns) ? candidate.snapshot.turns.filter(isRecord) : [];
@@ -402,7 +402,7 @@ function importProviderSnapshot(input: LegacyCodexThreadMigrationInput, candidat
   }
 }
 
-function submissionContext(candidate: VerifiedThreadCandidate, task: ZeusTaskRecord) {
+function submissionContext(candidate: VerifiedThreadCandidate, task: AstraTaskRecord) {
   return {
     projectId: candidate.source.projectId,
     projectLocalPath: candidate.runtime.cwd,

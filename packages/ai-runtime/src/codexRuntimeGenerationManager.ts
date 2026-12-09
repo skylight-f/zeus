@@ -46,12 +46,12 @@ interface RuntimeLease {
 function nodeReplToolRuntimeFlags(codexHome: string | undefined, toolRuntimeCodexHome: string | undefined): string[] {
   if (!toolRuntimeCodexHome) return [];
   if (!codexHome || !isAbsolute(codexHome) || !isAbsolute(toolRuntimeCodexHome)) {
-    throw managerError('ZEUS_CODEX_TOOL_HOME_INVALID', 'Codex tool runtime home and provider home must be absolute paths.');
+    throw managerError('ASTRA_CODEX_TOOL_HOME_INVALID', 'Codex tool runtime home and provider home must be absolute paths.');
   }
   const providerRoot = resolve(codexHome);
   const toolRoot = resolve(toolRuntimeCodexHome);
   if (isSameOrInside(providerRoot, toolRoot) || isSameOrInside(toolRoot, providerRoot)) {
-    throw managerError('ZEUS_CODEX_TOOL_HOME_INVALID', 'Codex tool runtime home must be isolated from the provider home.');
+    throw managerError('ASTRA_CODEX_TOOL_HOME_INVALID', 'Codex tool runtime home must be isolated from the provider home.');
   }
   if (!configDeclaresNodeRepl(providerRoot)) return [];
   mkdirSync(toolRoot, { recursive: true, mode: 0o700 });
@@ -161,7 +161,7 @@ export function createCodexRuntimeGenerationManager(
   }
 
   function requireActiveEntry(): RuntimeEntry {
-    if (!activeEntry || preparingForShutdown) throw managerError('ZEUS_CODEX_NOT_READY', 'Codex runtime generation manager is not ready.');
+    if (!activeEntry || preparingForShutdown) throw managerError('ASTRA_CODEX_NOT_READY', 'Codex runtime generation manager is not ready.');
     return activeEntry;
   }
 
@@ -250,9 +250,9 @@ export function createCodexRuntimeGenerationManager(
   }
 
   function retainEntry(entry: RuntimeEntry): RuntimeLease {
-    if (maintenanceActive) throw managerError('ZEUS_CODEX_MAINTENANCE_IN_PROGRESS', 'Codex 正在更新，请稍后再开始或继续任务。');
+    if (maintenanceActive) throw managerError('ASTRA_CODEX_MAINTENANCE_IN_PROGRESS', 'Codex 正在更新，请稍后再开始或继续任务。');
     if (entry.closing || entry.manager.getState().type === 'closed') {
-      throw managerError('ZEUS_CODEX_GENERATION_EXITED', 'Codex runtime generation closed before the writer operation could start.');
+      throw managerError('ASTRA_CODEX_GENERATION_EXITED', 'Codex runtime generation closed before the writer operation could start.');
     }
     entry.inFlightWrites += 1;
     let released = false;
@@ -350,7 +350,7 @@ export function createCodexRuntimeGenerationManager(
 
   function forwardEvent(entry: RuntimeEntry, event: CodexAppServerEvent): void | Promise<void> {
     rememberGeneration(entry, event.generationId);
-    if (event.method === 'zeus/models/updated') {
+    if (event.method === 'astra/models/updated') {
       const state = entry.manager.getState();
       if (state.type === 'ready') entry.capabilities = state.capabilities;
     }
@@ -445,7 +445,7 @@ export function createCodexRuntimeGenerationManager(
 
   /** 按当前配置复用或建立运行实例，启动失败不改变已请求的接管模式。 */
   async function activate(input: CodexRuntimeActivationInput, forceFreshGeneration = false, officialHome?: string): Promise<RuntimeEntry> {
-    if (preparingForShutdown) throw managerError('ZEUS_CODEX_CLOSED', 'Codex runtime generation manager is closing.');
+    if (preparingForShutdown) throw managerError('ASTRA_CODEX_CLOSED', 'Codex runtime generation manager is closing.');
     // 启动回执失败时 daemon 仍可能持有线程；后续省略配置的恢复必须沿用同一传输，不能另起 stdio writer。
     if (input.remoteControl === true) remoteControlEnabled = true;
     const requestedHome = input.externalAgentHome ?? null;
@@ -481,10 +481,10 @@ export function createCodexRuntimeGenerationManager(
 
     /** 每个新运行实例只解析一次终端路径；版本与实际启动使用相同环境。 */
     const runtimeEnvironment = { ...options.runtimeEnvironment, PATH: await resolveCliSearchPath(options.runtimeEnvironment?.PATH) };
-    if (preparingForShutdown) throw managerError('ZEUS_CODEX_CLOSED', 'Codex runtime generation manager is closing.');
+    if (preparingForShutdown) throw managerError('ASTRA_CODEX_CLOSED', 'Codex runtime generation manager is closing.');
     /** 版本必须来自实际使用的程序，不让 Finder 缺少 PATH 造成版本证据丢失。 */
     const providerVersionFallback = await (options.providerVersionProbe ? options.providerVersionProbe(input.commandPath) : probeCodexProviderVersion(input.commandPath, runtimeEnvironment));
-    if (preparingForShutdown) throw managerError('ZEUS_CODEX_CLOSED', 'Codex runtime generation manager is closing.');
+    if (preparingForShutdown) throw managerError('ASTRA_CODEX_CLOSED', 'Codex runtime generation manager is closing.');
     const codexHome = officialHome ?? options.codexHome;
     const appServerFlags = [...nodeReplToolRuntimeFlags(codexHome, options.toolRuntimeCodexHome)];
     const manager = createCodexAppServerManager({
@@ -551,10 +551,10 @@ export function createCodexRuntimeGenerationManager(
     }
   }
 
-  /** 复用正式客户端的存储与协议版本，Zeus 受管目录继续服务原有会话。 */
+  /** 复用正式客户端的存储与协议版本，Astra 受管目录继续服务原有会话。 */
   function ensureOfficialHistoryEntry(): Promise<RuntimeEntry> {
     const history = officialHistory;
-    if (!history) return Promise.reject(managerError('ZEUS_CODEX_NOT_READY', '官方 Codex 会话库不可用。'));
+    if (!history) return Promise.reject(managerError('ASTRA_CODEX_NOT_READY', '官方 Codex 会话库不可用。'));
     const activation = activationChain.then(() => activate({ commandPath: history.commandPath(), remoteControl: false }, false, history.home));
     activationChain = activation.catch(() => undefined);
     return activation;
@@ -598,7 +598,7 @@ export function createCodexRuntimeGenerationManager(
 
   /** 普通调用在维护窗口外进入世代切换链。 */
   function enqueueActivation(input: CodexRuntimeActivationInput, forceFreshGeneration = false): Promise<CodexCapabilitiesSnapshot> {
-    if (maintenanceActive) return Promise.reject(managerError('ZEUS_CODEX_MAINTENANCE_IN_PROGRESS', 'Codex 正在更新，请稍后重试。'));
+    if (maintenanceActive) return Promise.reject(managerError('ASTRA_CODEX_MAINTENANCE_IN_PROGRESS', 'Codex 正在更新，请稍后重试。'));
     return appendActivation(input, forceFreshGeneration);
   }
 
@@ -656,7 +656,7 @@ export function createCodexRuntimeGenerationManager(
     async readChatGptLoginStatus(input) {
       /** 已退出的实例无法继续接收授权返回，要求用户重新发起。 */
       const entry = entryForGeneration(input.generationId);
-      if (!entry) throw managerError('ZEUS_CODEX_LOGIN_UNAVAILABLE', '这次 Codex 登录已失效，请重新发起登录。');
+      if (!entry) throw managerError('ASTRA_CODEX_LOGIN_UNAVAILABLE', '这次 Codex 登录已失效，请重新发起登录。');
       return entry.manager.readChatGptLoginStatus(input);
     },
     async cancelChatGptLogin(input) {
@@ -778,7 +778,7 @@ export function createCodexRuntimeGenerationManager(
     },
     async respondToServerRequest(input: CodexServerRequestResponse) {
       const entry = entryForGeneration(input.generationId);
-      if (!entry) throw managerError('ZEUS_CODEX_STALE_GENERATION', 'Codex server request belongs to an unavailable runtime generation.');
+      if (!entry) throw managerError('ASTRA_CODEX_STALE_GENERATION', 'Codex server request belongs to an unavailable runtime generation.');
       await entry.manager.respondToServerRequest(input);
       entry.pendingRequests.delete(requestKey(input.generationId, input.requestId));
       void tryDrain(entry);
@@ -880,12 +880,12 @@ export function createCodexRuntimeGenerationManager(
         .filter((snapshot): snapshot is NonNullable<typeof snapshot> => snapshot !== null);
     },
     async runExclusiveMaintenance<Result>(operation: (control: CodexRuntimeMaintenanceControl) => Promise<Result>): Promise<Result> {
-      if (maintenanceActive || maintenancePending) throw managerError('ZEUS_CODEX_MAINTENANCE_IN_PROGRESS', 'Codex 更新已经在处理或等待现有工作结束。');
+      if (maintenanceActive || maintenancePending) throw managerError('ASTRA_CODEX_MAINTENANCE_IN_PROGRESS', 'Codex 更新已经在处理或等待现有工作结束。');
       maintenancePending = true;
       try {
         /** 已经开始的世代切换先完成；维护期间的新切换会被拒绝。 */
         await activationChain;
-        if (preparingForShutdown) throw managerError('ZEUS_CODEX_CLOSED', 'Codex runtime generation manager is closing.');
+        if (preparingForShutdown) throw managerError('ASTRA_CODEX_CLOSED', 'Codex runtime generation manager is closing.');
         maintenanceReady = true;
         /** 已接纳的轮次、目标和授权自然收口；空闲瞬间由管理器原子阻止后续写入。 */
         await new Promise<void>((resolveReady, rejectReady) => {
@@ -903,7 +903,7 @@ export function createCodexRuntimeGenerationManager(
             await tryDrain(current);
           },
           activateFreshGeneration(input) {
-            if (!maintenanceActive) return Promise.reject(managerError('ZEUS_CODEX_MAINTENANCE_ENDED', 'Codex 维护窗口已经结束。'));
+            if (!maintenanceActive) return Promise.reject(managerError('ASTRA_CODEX_MAINTENANCE_ENDED', 'Codex 维护窗口已经结束。'));
             return appendActivation(input, true);
           },
         };
@@ -918,7 +918,7 @@ export function createCodexRuntimeGenerationManager(
     },
     async prepareForShutdown() {
       preparingForShutdown = true;
-      rejectQueuedMaintenance(managerError('ZEUS_CODEX_CLOSED', 'Codex runtime generation manager is closing.'));
+      rejectQueuedMaintenance(managerError('ASTRA_CODEX_CLOSED', 'Codex runtime generation manager is closing.'));
       if (modelCatalogTimer) clearTimeout(modelCatalogTimer);
       modelCatalogTimer = null;
       await Promise.all([...entries].map((entry) => entry.manager.prepareForShutdown()));
@@ -927,7 +927,7 @@ export function createCodexRuntimeGenerationManager(
       if (closePromise) return closePromise;
       closePromise = (async () => {
         preparingForShutdown = true;
-        rejectQueuedMaintenance(managerError('ZEUS_CODEX_CLOSED', 'Codex runtime generation manager is closing.'));
+        rejectQueuedMaintenance(managerError('ASTRA_CODEX_CLOSED', 'Codex runtime generation manager is closing.'));
         if (modelCatalogTimer) clearTimeout(modelCatalogTimer);
         modelCatalogTimer = null;
         await Promise.all([...entries].map((entry) => entry.manager.close()));

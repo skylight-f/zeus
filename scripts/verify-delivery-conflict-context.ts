@@ -5,13 +5,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { defaultGitDeliverySettings } from '../packages/shared/src/index.js';
-import { createZeusDatabase, ProjectRepository, TaskRepository, ConversationRepository, ConversationSubmissionRepository, GitDeliveryRepository } from '../packages/storage/src/index.js';
+import { createAstraDatabase, ProjectRepository, TaskRepository, ConversationRepository, ConversationSubmissionRepository, GitDeliveryRepository } from '../packages/storage/src/index.js';
 import { conversationRepositoryId, resolveConversationGitWorkspace } from '../packages/local-server/src/conversationGitWorkspace.js';
 import { resolveGitDeliveryConflictWorkspace } from '../packages/local-server/src/gitDeliveryExecution.js';
 import { conversationGitDeliveryTarget } from '../apps/desktop/src/renderer/git/conversationGitDeliveryTarget.js';
 
 /** 所有 Git 与数据库操作仅访问本次创建的临时目录。 */
-const root = await realpath(await mkdtemp(join(tmpdir(), 'zeus-delivery-origin-')));
+const root = await realpath(await mkdtemp(join(tmpdir(), 'astra-delivery-origin-')));
 /** Git 参数不经 shell 解释，并禁用用户钩子和签名。 */
 const execute = promisify(execFile);
 /** 在指定临时仓库运行 Git。 */
@@ -19,7 +19,7 @@ async function git(cwd: string, ...args: string[]): Promise<string> {
   return (await execute('git', ['-c', 'user.name=Probe', '-c', 'user.email=probe@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], { cwd })).stdout.trim();
 }
 /** 临时业务数据库提供真实持久关系。 */
-const db = await createZeusDatabase(join(root, 'data.db'));
+const db = await createAstraDatabase(join(root, 'data.db'));
 try {
   /** 原仓库和隔离工作树分别对应两个会话的执行目录。 */
   const source = join(root, 'source'),
@@ -76,7 +76,7 @@ try {
   await git(source, 'worktree', 'remove', isolated);
   assert.equal(conversations.getDeliveryConflictOrigin(conflict.id)?.conversationId, origin.id);
   assert.equal((await resolveConversationGitWorkspace(project, origin.id, conversations, submissions)).localPath, source);
-  await assert.rejects(resolveConversationGitWorkspace(project, conflict.id, conversations, submissions), { code: 'ZEUS_CONVERSATION_WORKTREE_UNAVAILABLE' });
+  await assert.rejects(resolveConversationGitWorkspace(project, conflict.id, conversations, submissions), { code: 'ASTRA_CONVERSATION_WORKTREE_UNAVAILABLE' });
   console.log('PASS: task ownership, isolated Git identity, delivery navigation, reclaimed conflict directory');
 } finally {
   db.close();

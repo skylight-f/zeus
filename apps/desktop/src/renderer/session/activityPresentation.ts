@@ -11,7 +11,7 @@ export function nativeActivityTool(payload: Record<string, unknown>): { kind: 'b
   /** 原生协议使用 namespace/tool，Pi 使用注册后的完整名称。 */
   const name = String(payload.toolName ?? payload.name ?? payload.tool ?? '');
   /** 只识别准确命名空间，插件或正文里的同名词不能冒充原生操作。 */
-  const match = name.match(/^(?:functions\.)?zeus_(browser|computer)(?:__|[._])([a-z_]+)$/u);
+  const match = name.match(/^(?:functions\.)?astra_(browser|computer)(?:__|[._])([a-z_]+)$/u);
   if (match) return { kind: match[1] as 'browser' | 'computer', method: match[2]! };
   if (payload.namespace === 'zeus_browser' || payload.namespace === 'zeus_computer') {
     return { kind: payload.namespace === 'zeus_browser' ? 'browser' : 'computer', method: name };
@@ -77,7 +77,7 @@ export function activityOutcome(item: ActivityItem): ActivityOutcome {
   if (result.outcome === 'unknown' || record(result.action).outcome === 'unknown' || ['timed_out', 'observation_failed'].includes(String(record(result.confirmation).status)) || status === 'unknown') return 'unknown';
   if (native?.kind === 'computer') {
     /** 原生暂停表示用户正在操作，结束调用不能覆盖这一控制状态。 */
-    if (record(result.zeus_control).paused === true) return 'waiting';
+    if (record(result.astra_control).paused === true) return 'waiting';
     /** SDK 验证必须明确满足并达到稳定条件，缺失或未知结果都不能宣布成功。 */
     if (native.method === 'verify_state') {
       if (item.status !== 'completed') return 'running';

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import type { EmployeeWorkSettings, EmployeeWorkStageInput, EmployeeWorkOutputKind, EmployeeTeamRecipe } from '@zeus/shared';
-import type { ZeusDatabasePort } from './databasePort.js';
+import type { EmployeeWorkSettings, EmployeeWorkStageInput, EmployeeWorkOutputKind, EmployeeTeamRecipe } from '@astra/shared';
+import type { AstraDatabasePort } from './databasePort.js';
 import { TaskWorkItemRepository, TaskWorkStoreError, type TaskWorkItemRecord } from './taskWorkStore.js';
 import { TaskStageRepository } from './taskStageStore.js';
 import { randomId } from './randomId.js';
@@ -64,7 +64,7 @@ export interface TaskWorkPlan {
 }
 
 /** 迁移不修改旧账本；新阶段沿用原表，执行明确归属工作管理。 */
-export function migrateTaskWorkPlanningSchema(db: ZeusDatabasePort): void {
+export function migrateTaskWorkPlanningSchema(db: AstraDatabasePort): void {
   /** 结构身份使用日期和语义，不重复创建另一套工作表。 */
   const migrationId = '20260910_task_work_planning';
   if (db.get('SELECT migration_id FROM schema_migrations WHERE migration_id = ?', [migrationId])) return;
@@ -110,7 +110,7 @@ export function migrateTaskWorkPlanningSchema(db: ZeusDatabasePort): void {
 export class TaskWorkPlanningRepository {
   /** 与工作管理共享同一数据库事务。 */
   constructor(
-    private readonly db: ZeusDatabasePort,
+    private readonly db: AstraDatabasePort,
     private readonly now: () => string = () => new Date().toISOString(),
   ) {}
 
@@ -180,32 +180,32 @@ export class TaskWorkPlanningRepository {
       stages.length > 12 ||
       stages.some((stage) => !stage.title.trim() || !stage.assignments.length || stage.assignments.length > 24 || stage.assignments.some((item) => !item.title.trim() || !item.description.trim()))
     )
-      throw new TaskWorkStoreError('ZEUS_TASK_WORK_PLAN_INVALID', '每个阶段需要名称，以及有目标和完成标准的分工。', 400);
+      throw new TaskWorkStoreError('ASTRA_TASK_WORK_PLAN_INVALID', '每个阶段需要名称，以及有目标和完成标准的分工。', 400);
     /** 保存安排必须与读取修订一致；已运行阶段不能被编辑重写。 */
     const current = this.get(taskId);
-    if ((current?.revision ?? null) !== expectedRevision) throw new TaskWorkStoreError('ZEUS_TASK_WORK_PLAN_CONFLICT', '任务安排已更新，请重新读取。');
+    if ((current?.revision ?? null) !== expectedRevision) throw new TaskWorkStoreError('ASTRA_TASK_WORK_PLAN_CONFLICT', '任务安排已更新，请重新读取。');
     /** 已有旧流程不能静默接管正在执行的尝试。 */
     const legacy = new TaskStageRepository(this.db, this.now).getWorkflowByTask(taskId);
     if (legacy && !current && (legacy.workflow.status === 'active' || this.db.get("SELECT id FROM task_stage_attempts WHERE task_id = ? AND status IN ('starting','active','outcome_unknown') LIMIT 1", [taskId])))
-      throw new TaskWorkStoreError('ZEUS_TASK_WORK_PLAN_LEGACY_ACTIVE', '此任务仍有旧阶段运行，请先完成或明确结束原工作。');
-    if (current && !['draft', 'completed', 'cancelled'].includes(current.state)) throw new TaskWorkStoreError('ZEUS_TASK_WORK_PLAN_STARTED', '已开始的安排不能整体覆盖；请调整尚未执行的具体分工。');
+      throw new TaskWorkStoreError('ASTRA_TASK_WORK_PLAN_LEGACY_ACTIVE', '此任务仍有旧阶段运行，请先完成或明确结束原工作。');
+    if (current && !['draft', 'completed', 'cancelled'].includes(current.state)) throw new TaskWorkStoreError('ASTRA_TASK_WORK_PLAN_STARTED', '已开始的安排不能整体覆盖；请调整尚未执行的具体分工。');
     /** 当前任务项目边界不取自客户端。 */
     const task = this.db.get<{ project_id: string }>('SELECT project_id FROM tasks WHERE id = ?', [taskId]);
-    if (!task) throw new TaskWorkStoreError('ZEUS_TASK_NOT_FOUND', '任务不存在。', 404);
+    if (!task) throw new TaskWorkStoreError('ASTRA_TASK_NOT_FOUND', '任务不存在。', 404);
     for (const stage of stages)
       for (const assignment of stage.assignments)
         if (assignment.employeeId && !this.db.get('SELECT id FROM digital_employees WHERE id = ? AND project_id = ?', [assignment.employeeId, task.project_id]))
-          throw new TaskWorkStoreError('ZEUS_DIGITAL_EMPLOYEE_NOT_FOUND', '执行人必须属于当前项目。', 400);
+          throw new TaskWorkStoreError('ASTRA_DIGITAL_EMPLOYEE_NOT_FOUND', '执行人必须属于当前项目。', 400);
     /** 重开只创建新一轮阶段，旧分工、成果与原阶段身份全部保留。 */
     if (current && current.state !== 'draft' && current.stages.some((stage) => stage.items.some((item) => !['completed', 'cancelled', 'failed'].includes(item.status))))
-      throw new TaskWorkStoreError('ZEUS_TASK_WORK_PLAN_UNSETTLED', '原安排还有未收口的工作，请先核对停止或未知结果。');
+      throw new TaskWorkStoreError('ASTRA_TASK_WORK_PLAN_UNSETTLED', '原安排还有未收口的工作，请先核对停止或未知结果。');
     this.db.transaction(() => {
       const generation = current ? current.generation + (current.state === 'draft' ? 0 : 1) : legacy ? 2 : 1;
       const workflowId = current?.id ?? legacy?.workflow.id ?? `task_workflow_${randomId(16)}`;
       const timestamp = this.now();
       if (current?.state === 'draft') {
         for (const stage of current.stages) {
-          if (stage.items.some((item) => item.currentRunId)) throw new TaskWorkStoreError('ZEUS_TASK_WORK_PLAN_STARTED', '已经运行的工作不能被替换。');
+          if (stage.items.some((item) => item.currentRunId)) throw new TaskWorkStoreError('ASTRA_TASK_WORK_PLAN_STARTED', '已经运行的工作不能被替换。');
           for (const item of stage.items) this.db.execute('DELETE FROM task_work_items WHERE id = ? AND current_run_id IS NULL', [item.id]);
           this.db.execute('DELETE FROM task_stages WHERE id = ?', [stage.id]);
         }
@@ -263,8 +263,8 @@ export class TaskWorkPlanningRepository {
   control(taskId: string, expectedRevision: number, state: 'running' | 'paused' | 'cancelled'): TaskWorkPlan {
     /** 状态变更与修订在同一事务中接纳。 */
     const current = this.get(taskId);
-    if (!current || current.revision !== expectedRevision) throw new TaskWorkStoreError('ZEUS_TASK_WORK_PLAN_CONFLICT', '任务安排已更新，请重新读取。');
-    if (current.state === 'completed' || current.state === 'cancelled') throw new TaskWorkStoreError('ZEUS_TASK_WORK_PLAN_CLOSED', '此轮安排已结束。');
+    if (!current || current.revision !== expectedRevision) throw new TaskWorkStoreError('ASTRA_TASK_WORK_PLAN_CONFLICT', '任务安排已更新，请重新读取。');
+    if (current.state === 'completed' || current.state === 'cancelled') throw new TaskWorkStoreError('ASTRA_TASK_WORK_PLAN_CLOSED', '此轮安排已结束。');
     this.db.execute('UPDATE task_workflows SET work_control_state = ?, revision = revision + 1, updated_at = ? WHERE id = ? AND revision = ?', [state, this.now(), current.id, expectedRevision]);
     if (state === 'cancelled') {
       /** 整体结束先记录每份分工的停止意图，后台只核对原运行。 */
@@ -283,10 +283,10 @@ export class TaskWorkPlanningRepository {
     return this.db.transaction(() => {
       const items = new TaskWorkItemRepository(this.db, this.now);
       const item = items.getById(workItemId);
-      if (!item || item.revision !== expectedRevision || item.currentRunId || item.status !== 'queued') throw new TaskWorkStoreError('ZEUS_TASK_WORK_ASSIGNMENT_CONFLICT', '该分工已更新或开始执行，请重新读取。');
+      if (!item || item.revision !== expectedRevision || item.currentRunId || item.status !== 'queued') throw new TaskWorkStoreError('ASTRA_TASK_WORK_ASSIGNMENT_CONFLICT', '该分工已更新或开始执行，请重新读取。');
       // 项目停启已经退役，领取只核对稳定关联及未删除身份。
       if (!this.db.get('SELECT id FROM digital_employees WHERE id = ? AND project_id = ? AND deleted_at IS NULL', [employeeId, item.projectId]))
-        throw new TaskWorkStoreError('ZEUS_DIGITAL_EMPLOYEE_NOT_FOUND', '员工不属于当前项目或已移除。');
+        throw new TaskWorkStoreError('ASTRA_DIGITAL_EMPLOYEE_NOT_FOUND', '员工不属于当前项目或已移除。');
       this.db.execute('UPDATE task_work_items SET employee_id = ?, revision = revision + 1, updated_at = ? WHERE id = ? AND revision = ?', [employeeId, this.now(), item.id, expectedRevision]);
       return items.getById(item.id)!;
     });
@@ -295,7 +295,7 @@ export class TaskWorkPlanningRepository {
   /** 持久保存具体工作的后续配置或当前阻塞原因。 */
   updateArrangement(item: TaskWorkItemRecord, arrangement: TaskWorkArrangement): void {
     this.db.execute('UPDATE task_work_items SET arrangement_json = ?, revision = revision + 1, updated_at = ? WHERE id = ? AND revision = ?', [JSON.stringify(arrangement), this.now(), item.id, item.revision]);
-    if (!this.db.get<{ count: number }>('SELECT changes() AS count')?.count) throw new TaskWorkStoreError('ZEUS_TASK_WORK_ASSIGNMENT_CONFLICT', '分工已更新，请重新读取。');
+    if (!this.db.get<{ count: number }>('SELECT changes() AS count')?.count) throw new TaskWorkStoreError('ASTRA_TASK_WORK_ASSIGNMENT_CONFLICT', '分工已更新，请重新读取。');
   }
 
   /** 取消当前工作及子孙，保留并行兄弟与已验收结果。 */
@@ -303,7 +303,7 @@ export class TaskWorkPlanningRepository {
     return this.db.transaction(() => {
       const items = new TaskWorkItemRepository(this.db, this.now);
       const root = items.getById(workItemId);
-      if (!root || root.revision !== expectedRevision) throw new TaskWorkStoreError('ZEUS_TASK_WORK_ASSIGNMENT_CONFLICT', '工作已经变化，请重新读取。');
+      if (!root || root.revision !== expectedRevision) throw new TaskWorkStoreError('ASTRA_TASK_WORK_ASSIGNMENT_CONFLICT', '工作已经变化，请重新读取。');
       const family = new Set([root.id]);
       const records = items.listByTask(root.taskId);
       for (let index = 0; index < records.length; index += 1) for (const item of records) if (item.arrangement?.parentWorkItemId && family.has(item.arrangement.parentWorkItemId)) family.add(item.id);
@@ -328,24 +328,24 @@ export class TaskWorkPlanningRepository {
     /** 父工作必须属于正在推进的安排，防止独立会话偷偷生成后台任务。 */
     const parent = items.getById(parentId);
     if (parent?.arrangement?.cancellationRequested || !parent?.arrangement?.stageId || !parent.currentRunId || ['completed', 'cancelled', 'failed'].includes(parent.status))
-      throw new TaskWorkStoreError('ZEUS_TASK_WORK_DELEGATION_CLOSED', '当前工作不能新增委派。');
+      throw new TaskWorkStoreError('ASTRA_TASK_WORK_DELEGATION_CLOSED', '当前工作不能新增委派。');
     const plan = this.get(parent.taskId);
-    if (plan?.state !== 'running') throw new TaskWorkStoreError('ZEUS_TASK_WORK_PLAN_PAUSED', '当前安排尚未运行或已暂停。');
+    if (plan?.state !== 'running') throw new TaskWorkStoreError('ASTRA_TASK_WORK_PLAN_PAUSED', '当前安排尚未运行或已暂停。');
     // 委派仍受本轮成员授权约束，不再读取旧项目停启配置。
     if (!policy.employeeIds.includes(input.employeeId) || !this.db.get('SELECT id FROM digital_employees WHERE id = ? AND project_id = ? AND deleted_at IS NULL', [input.employeeId, parent.projectId]))
-      throw new TaskWorkStoreError('ZEUS_TASK_WORK_DELEGATION_NOT_ALLOWED', '该员工不在本次允许委派的成员范围内。');
+      throw new TaskWorkStoreError('ASTRA_TASK_WORK_DELEGATION_NOT_ALLOWED', '该员工不在本次允许委派的成员范围内。');
     /** 沿父关系定位本轮拆分边界。 */
     let root = parent;
     let depth = 1;
     const visited = new Set([parent.id]);
     while (root.arrangement?.parentWorkItemId) {
       const ancestor = items.getById(root.arrangement.parentWorkItemId);
-      if (!ancestor || visited.has(ancestor.id)) throw new TaskWorkStoreError('ZEUS_TASK_WORK_DEPENDENCY_INVALID', '工作父关系无效。');
+      if (!ancestor || visited.has(ancestor.id)) throw new TaskWorkStoreError('ASTRA_TASK_WORK_DEPENDENCY_INVALID', '工作父关系无效。');
       visited.add(ancestor.id);
       root = ancestor;
       depth += 1;
     }
-    if (depth > policy.maxDepth) throw new TaskWorkStoreError('ZEUS_TASK_WORK_DELEGATION_LIMIT', '本次委派已达到允许的拆分层级。');
+    if (depth > policy.maxDepth) throw new TaskWorkStoreError('ASTRA_TASK_WORK_DELEGATION_LIMIT', '本次委派已达到允许的拆分层级。');
     /** 所有子孙计入同一根工作的预算，拆分不能重置上限。 */
     const family = items.listByTask(parent.taskId).filter((candidate) => {
       let current = candidate;
@@ -360,8 +360,8 @@ export class TaskWorkPlanningRepository {
       }
       return false;
     });
-    if (family.length >= policy.maxWorkItems) throw new TaskWorkStoreError('ZEUS_TASK_WORK_DELEGATION_LIMIT', '本轮拆分已达到分工数量上限，请先汇总现有工作。');
-    if (input.dependencyIds.some((id) => !family.some((candidate) => candidate.id === id) || visited.has(id))) throw new TaskWorkStoreError('ZEUS_TASK_WORK_DEPENDENCY_INVALID', '依赖必须是同一轮已经创建的其他子工作，不能依赖父工作。');
+    if (family.length >= policy.maxWorkItems) throw new TaskWorkStoreError('ASTRA_TASK_WORK_DELEGATION_LIMIT', '本轮拆分已达到分工数量上限，请先汇总现有工作。');
+    if (input.dependencyIds.some((id) => !family.some((candidate) => candidate.id === id) || visited.has(id))) throw new TaskWorkStoreError('ASTRA_TASK_WORK_DEPENDENCY_INVALID', '依赖必须是同一轮已经创建的其他子工作，不能依赖父工作。');
     return items.create({
       id: `task_work_item_${randomId(16)}`,
       taskId: parent.taskId,
@@ -424,13 +424,13 @@ export class TaskWorkPlanningRepository {
   /** 保存配方使用显式修订，不改动已经启动的任务。 */
   saveRecipe(input: EmployeeTeamRecipe): EmployeeTeamRecipe {
     const current = this.listRecipes(input.projectId).find((recipe) => recipe.id === input.id);
-    if ((current?.revision ?? 0) !== input.revision || !input.name.trim()) throw new TaskWorkStoreError('ZEUS_EMPLOYEE_RECIPE_CONFLICT', '配方名称缺失或已被修改。');
+    if ((current?.revision ?? 0) !== input.revision || !input.name.trim()) throw new TaskWorkStoreError('ASTRA_EMPLOYEE_RECIPE_CONFLICT', '配方名称缺失或已被修改。');
     this.db.execute(
       'INSERT INTO employee_team_recipes(id, project_id, name, stages_json, revision) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, stages_json = excluded.stages_json, revision = excluded.revision WHERE employee_team_recipes.project_id = excluded.project_id',
       [input.id, input.projectId, input.name.trim(), JSON.stringify(input.stages), input.revision + 1],
     );
     const saved = this.listRecipes(input.projectId).find((recipe) => recipe.id === input.id);
-    if (!saved) throw new TaskWorkStoreError('ZEUS_EMPLOYEE_RECIPE_CONFLICT', '配方身份属于其他项目，未修改任何配置。');
+    if (!saved) throw new TaskWorkStoreError('ASTRA_EMPLOYEE_RECIPE_CONFLICT', '配方身份属于其他项目，未修改任何配置。');
     return saved;
   }
 }

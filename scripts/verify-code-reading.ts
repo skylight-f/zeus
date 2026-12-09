@@ -3,12 +3,12 @@ import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { FilePreviewItem } from '@zeus/shared';
+import type { FilePreviewItem } from '@astra/shared';
 import { getFilePreviewBlame, getGitFilePreviewSources, parseGitUnifiedDiff } from '../packages/git-core/src/index.js';
 import { fullFileDiff, normalizedFileLine } from '../apps/desktop/src/renderer/code/fullFileDiff.js';
 
 /** 检查只使用临时 Git 仓库，不提交或改写用户仓库。 */
-const root = await mkdtemp(join(tmpdir(), 'zeus-code-reading-'));
+const root = await mkdtemp(join(tmpdir(), 'astra-code-reading-'));
 /** 所有命令固定在临时仓库执行，避免继承调用目录。 */
 function git(...args: string[]): string {
   return execFileSync('git', args, {

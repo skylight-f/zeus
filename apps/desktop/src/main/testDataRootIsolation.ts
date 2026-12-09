@@ -16,7 +16,9 @@ export function assertTestDataRootIsolation(input: TestDataRootIsolationInput): 
   const requested = canonicalizePotentialPath(input.requestedRoot);
   const canonicalHome = canonicalizePotentialPath(input.homeDirectory);
   if (sameOrInside(canonicalHome, requested)) throw isolationError(`Zeus Test 数据根不能是用户主目录或其上级目录：${requested}`);
-  const protectedRoots = [join(input.homeDirectory, '.zeus'), join(input.appDataDirectory, '@zeus', 'desktop'), join(input.appDataDirectory, 'Zeus')].map(canonicalizePotentialPath);
+  const protectedRoots = ['Astra', 'Zeus']
+    .flatMap((name) => [join(input.homeDirectory, `.${name.toLowerCase()}`), join(input.appDataDirectory, `@${name.toLowerCase()}`, 'desktop'), join(input.appDataDirectory, name)])
+    .map(canonicalizePotentialPath);
   const conflicting = protectedRoots.find((protectedRoot) => pathsOverlap(requested, protectedRoot));
   if (conflicting) {
     throw isolationError(`Zeus Test 数据根与正式或历史数据路径重叠：${requested}`);
@@ -50,7 +52,7 @@ function sameOrInside(candidate: string, root: string): boolean {
 
 function isolationError(message: string): Error {
   return Object.assign(new Error(message), {
-    code: 'ZEUS_TEST_DATA_ROOT_NOT_ISOLATED' as const,
+    code: 'ASTRA_TEST_DATA_ROOT_NOT_ISOLATED' as const,
     failClosed: true as const,
   });
 }

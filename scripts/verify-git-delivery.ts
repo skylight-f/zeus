@@ -9,7 +9,7 @@ import { defaultGitDeliverySettings, type GitDeliveryInput, type GitDeliveryRun 
 import {
   ArtifactStore,
   CommandDeliveryRepository,
-  createZeusDatabase,
+  createAstraDatabase,
   ConversationRepository,
   ConversationSubmissionRepository,
   ProjectRepository,
@@ -29,7 +29,7 @@ import { createGitIntegrationOperations, type GitIntegrationOperationDependencie
 import { registerWorkspaceGitCommandRoutes } from '../packages/local-server/src/workspaceGitCommandRoutes.js';
 
 /** 仅在系统临时目录创建仓库、远端与数据库，不使用用户项目。 */
-const root = await mkdtemp(join(tmpdir(), 'zeus-0857-delivery-'));
+const root = await mkdtemp(join(tmpdir(), 'astra-0857-delivery-'));
 /** Git 子进程不执行任何用户全局 hook。 */
 const execute = promisify(execFile);
 /** 每个命令只接收探针内部生成的路径和参数。 */
@@ -51,7 +51,7 @@ async function createRepository(name: string): Promise<string> {
   const remote = join(root, `${name}.git`);
   await mkdir(cwd, { recursive: true });
   await git(cwd, 'init', '-b', 'main');
-  await git(cwd, 'config', 'user.name', 'Zeus Delivery Check');
+  await git(cwd, 'config', 'user.name', 'Astra Delivery Check');
   await git(cwd, 'config', 'user.email', 'delivery-check@example.invalid');
   await git(cwd, 'config', 'core.hooksPath', '/dev/null');
   await writeFile(join(cwd, 'base.txt'), 'base\n');
@@ -64,7 +64,7 @@ async function createRepository(name: string): Promise<string> {
 }
 
 /** 一个探针数据库持有全部真实存储和命令回执。 */
-const db = await createZeusDatabase(join(root, 'delivery.db'));
+const db = await createAstraDatabase(join(root, 'delivery.db'));
 /** 接纳与命令请求走真实 Fastify 路由。 */
 const server = Fastify({ logger: false });
 /** 所有仓库事实来自同一数据库。 */
@@ -230,7 +230,7 @@ try {
   /** 解决冲突后产生的新文件不得被收尾流程忽略，补充暂存后必须进入实际交付结果。 */
   const conflictWorktree = (service.repository.get(conflicted.id)!.steps[0]!.result!.merge as { integrationPath: string }).integrationPath;
   await writeFile(join(conflictWorktree, 'new-result.txt'), 'new result\n');
-  await assert.rejects(completeTaskIntegrationCommit({ integrationPath: conflictWorktree, mode: 'merge', commitMessage: '保留新增成果' }), { code: 'ZEUS_TASK_WORKSPACE_DIRTY' });
+  await assert.rejects(completeTaskIntegrationCommit({ integrationPath: conflictWorktree, mode: 'merge', commitMessage: '保留新增成果' }), { code: 'ASTRA_TASK_WORKSPACE_DIRTY' });
   await git(conflictWorktree, 'add', 'new-result.txt');
   assert.equal((await resume(conflicted.id)).state, 'succeeded');
   assert.equal(await readFile(join(second, 'base.txt'), 'utf8'), 'resolved\n');
@@ -408,7 +408,7 @@ try {
       }),
   );
   while (!release) await new Promise((resolve) => setTimeout(resolve, 5));
-  await assert.rejects(executeProjectGitAction(first, { type: 'push', remote: 'origin', sourceBranch: 'main', targetBranch: 'main' }), (error: { code?: string }) => error.code === 'ZEUS_GIT_BUSY');
+  await assert.rejects(executeProjectGitAction(first, { type: 'push', remote: 'origin', sourceBranch: 'main', targetBranch: 'main' }), (error: { code?: string }) => error.code === 'ASTRA_GIT_BUSY');
   release();
   await held;
   checked.push('共用 Git 层互斥覆盖原有单步推送');

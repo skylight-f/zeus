@@ -7,7 +7,7 @@ import { browserOsUpstream } from '../browseros/upstream.mjs';
 
 /** 当前工作区独占的上游源码目录，不使用用户已安装 BrowserOS 的资料。 */
 const workspaceRoot = resolve(import.meta.dirname, '../../..');
-/** 临时源码与准备记录不进入 Zeus 的应用分发包。 */
+/** 临时源码与准备记录不进入 Astra 的应用分发包。 */
 const preparationRoot = join(workspaceRoot, '.tmp', 'browseros');
 /** 保留完整上游许可和补丁的固定修订检出。 */
 const sourceRoot = join(preparationRoot, 'upstream');
@@ -77,11 +77,11 @@ async function prepareSource() {
     // 子模块按后续原生构建的固定依赖阶段准备，本命令不隐式执行递归下载。
     submodulesInitialized: false,
     nativeHostBuilt: false,
-    zeusUiIntegrated: false,
+    astraUiIntegrated: false,
     googleSyncVerified: false,
   };
   await writeFile(join(preparationRoot, 'source-manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
-  console.log(`BrowserOS 固定源码已准备：${browserOsUpstream.revision}\n目录：${sourceRoot}\n此结果仅为上游源码，不是可运行的 Zeus 浏览器。`);
+  console.log(`BrowserOS 固定源码已准备：${browserOsUpstream.revision}\n目录：${sourceRoot}\n此结果仅为上游源码，不是可运行的 Astra 浏览器。`);
 }
 
 /** 使用参数数组执行 Git，不拼接 shell；只允许首次检出缺少 HEAD。 */

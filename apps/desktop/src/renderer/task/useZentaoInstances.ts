@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import type { ZentaoInstanceRecord } from '@zeus/shared';
+import type { ZentaoInstanceRecord } from '@astra/shared';
 import type { DashboardClient } from '../dashboardClient.js';
 import { zentaoInstancesChangedEvent } from '../features/integrations/integrationApiClient.js';
-import { ZeusApiError } from '../transport/localApiTransport.js';
+import { AstraApiError } from '../transport/localApiTransport.js';
 
 /** 所有任务入口读取同一服务端登录事实；网页 Cookie 不参与写入判断。 */
 export function useZentaoInstances(client?: Pick<DashboardClient, 'loadZentaoInstances'> | null): ZentaoInstanceRecord[] {
@@ -41,5 +41,5 @@ export function useZentaoInstances(client?: Pick<DashboardClient, 'loadZentaoIns
 
 /** 远端可能已写入的失败禁止再次提交，原命令身份由客户端保留。 */
 export function isZentaoWriteUnknown(error: unknown): boolean {
-  return !(error instanceof ZeusApiError) || error.recoveryRequired || error.status >= 500 || error.error === 'ZEUS_INTEGRATION_COMMAND_OUTCOME_UNKNOWN';
+  return !(error instanceof AstraApiError) || error.recoveryRequired || error.status >= 500 || error.error === 'ASTRA_INTEGRATION_COMMAND_OUTCOME_UNKNOWN';
 }

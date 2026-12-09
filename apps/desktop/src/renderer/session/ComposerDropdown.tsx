@@ -1,5 +1,5 @@
 import type { ReactNode, RefObject } from 'react';
-import { ZeusSelect, type ZeusSelectProps } from '../ZeusSelect.js';
+import { AstraSelect, type AstraSelectProps } from '../AstraSelect.js';
 
 export interface ComposerDropdownOption<Value extends string = string> {
   value: Value;
@@ -30,14 +30,14 @@ export interface ComposerDropdownProps<Value extends string = string> {
   searchPlaceholder?: string;
   emptyLabel?: string;
   /** 模型入口透传共享置顶配置，其他会话下拉保持原有行为。 */
-  pinning?: ZeusSelectProps<Value>['pinning'];
+  pinning?: AstraSelectProps<Value>['pinning'];
   onChange: (value: Value) => void | Promise<void>;
 }
 
 /** 会话页只保留紧凑触发器，浮层、搜索、键盘和滚动统一交给全局选择原语。 */
 export function ComposerDropdown<Value extends string>(props: ComposerDropdownProps<Value>) {
   return (
-    <ZeusSelect
+    <AstraSelect
       ariaLabel={props.triggerLabel ?? props.label}
       className={['session-composer-dropdown', props.className].filter(Boolean).join(' ')}
       disabled={props.disabled}

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { userFacingErrorCause, type GitDeliveryAction, type GitDeliveryInput, type GitDeliveryRun, type GitDeliveryStep, type GitDeliveryNotification, type GitDeliveryScope, type NotificationPosition } from '@zeus/shared';
-import type { SqlValue, ZeusDatabasePort } from './databasePort.js';
+import { userFacingErrorCause, type GitDeliveryAction, type GitDeliveryInput, type GitDeliveryRun, type GitDeliveryStep, type GitDeliveryNotification, type GitDeliveryScope, type NotificationPosition } from '@astra/shared';
+import type { SqlValue, AstraDatabasePort } from './databasePort.js';
 import { CommandDeliveryRepository } from './commandDeliveryStore.js';
 import { CommandRunRepository } from './commands.js';
 
@@ -52,7 +52,7 @@ export interface GitDeliveryRunRecord extends Omit<GitDeliveryRun, 'steps'> {
 }
 
 /** 两张表分别表达一次授权运行和一个仓库步骤，JSON 仅保存固定输入与原始结果。 */
-export function migrateGitDelivery(db: ZeusDatabasePort): void {
+export function migrateGitDelivery(db: AstraDatabasePort): void {
   /** 固定迁移身份，现有数据不被重复初始化覆盖。 */
   const migrationId = '20261015_0857_git_delivery';
   if (db.get('SELECT 1 FROM schema_migrations WHERE migration_id = ?', [migrationId])) return;
@@ -94,7 +94,7 @@ export function migrateGitDelivery(db: ZeusDatabasePort): void {
 }
 
 /** 为全局命令步骤扩展动作约束，事务内保留现有步骤身份、顺序及运行事实。 */
-export function migrateGitDeliveryCommands(db: ZeusDatabasePort): void {
+export function migrateGitDeliveryCommands(db: AstraDatabasePort): void {
   /** 与旧交付表迁移分开登记，已有数据库只执行一次。 */
   const migrationId = '20261104_git_delivery_commands';
   if (db.get('SELECT 1 FROM schema_migrations WHERE migration_id = ?', [migrationId])) return;
@@ -133,7 +133,7 @@ export function migrateGitDeliveryCommands(db: ZeusDatabasePort): void {
 }
 
 /** 为会话归档步骤扩展动作约束，事务内保留现有步骤身份、顺序及运行事实。 */
-export function migrateGitDeliveryArchiving(db: ZeusDatabasePort): void {
+export function migrateGitDeliveryArchiving(db: AstraDatabasePort): void {
   /** 与旧交付表迁移分开登记，已有数据库只执行一次。 */
   const migrationId = '20261104_git_delivery_archiving';
   if (db.get('SELECT 1 FROM schema_migrations WHERE migration_id = ?', [migrationId])) return;
@@ -172,7 +172,7 @@ export function migrateGitDeliveryArchiving(db: ZeusDatabasePort): void {
 }
 
 /** 通知修订随状态原子递增，旧通知确认不能清除后续结果。 */
-export function migrateGitDeliveryNotificationRevision(db: ZeusDatabasePort): void {
+export function migrateGitDeliveryNotificationRevision(db: AstraDatabasePort): void {
   /** 独立登记字段迁移，保留已有运行状态和已读事实。 */
   const migrationId = '20261110_git_delivery_notification_revision';
   if (db.get('SELECT 1 FROM schema_migrations WHERE migration_id = ?', [migrationId])) return;
@@ -185,7 +185,7 @@ export function migrateGitDeliveryNotificationRevision(db: ZeusDatabasePort): vo
 /** 运行仓库不执行 Git，只通过已有耐久事务提交进度。 */
 export class GitDeliveryRepository {
   /** 共用应用数据库。 */
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   /** 接纳输入与全部步骤在同一事务保存。 */
   create(id: string, projectId: string, input: GitDeliveryInput, names: Record<string, string>, initialTaskStatus: string | null, taskId?: string | null): GitDeliveryRunRecord {

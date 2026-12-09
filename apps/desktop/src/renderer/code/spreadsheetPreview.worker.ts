@@ -1,6 +1,6 @@
 import { read, set_cptable, utils, type CellObject, type WorkBook } from 'xlsx';
 import * as codepage from 'xlsx/dist/cpexcel.full.mjs';
-import { filePreviewLimits } from '@zeus/shared';
+import { filePreviewLimits } from '@astra/shared';
 
 // 旧版 XLS 的中文等非 Unicode 字符依赖完整编码表。
 set_cptable(codepage);

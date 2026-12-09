@@ -24,7 +24,7 @@ import {
   type TurnChangeFile,
   type TurnChangeSet,
   type TurnChangeSetOperationResult,
-} from '@zeus/shared';
+} from '@astra/shared';
 import type { SessionUiLanguage } from './ThreadItemView.js';
 import { CodeCommentPanel } from './CodeCommentPanel.js';
 import { VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';

@@ -263,7 +263,7 @@ export function validateWorkflowPrimitives(definition: DigitalTeamWorkflowDefini
   };
   for (const node of definition.nodes) {
     const add = (message: string): void => {
-      issues.push({ code: 'ZEUS_WORKFLOW_CONFIGURATION_INVALID', nodeId: node.id, message });
+      issues.push({ code: 'ASTRA_WORKFLOW_CONFIGURATION_INVALID', nodeId: node.id, message });
     };
     const data = node.data as WorkflowDataContract;
     if (data.outputSchema && !schemaValid(data.outputSchema)) add('输出契约包含不受支持的类型或结构。');

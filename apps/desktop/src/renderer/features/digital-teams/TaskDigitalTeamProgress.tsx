@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { TaskRecord } from '../../apiClient.js';
-import type { ZeusRealtimeConnectionState, ZeusRealtimeEvent } from '../../transport/dashboardClientContracts.js';
+import type { AstraRealtimeConnectionState, AstraRealtimeEvent } from '../../transport/dashboardClientContracts.js';
 import { Button } from '../../ui/Button.js';
 import { VisibleApplicationError } from '../../ui/ApplicationErrorDialog.js';
 import type { DigitalTeamApiClient, DigitalTeamRunProjection } from './digitalTeamApiClient.js';
@@ -8,7 +8,7 @@ import { digitalTeamRunReadOnlyDescription, digitalTeamRunStatusLabel, getDigita
 import './digitalTeams.css';
 
 /** 团队状态沿用真实事件订阅，恢复连接后重新读取权威投影。 */
-export type DigitalTeamProgressSubscription = (onEvent: (event: ZeusRealtimeEvent) => void, onConnectionState: (state: ZeusRealtimeConnectionState) => void) => (() => void) | void;
+export type DigitalTeamProgressSubscription = (onEvent: (event: AstraRealtimeEvent) => void, onConnectionState: (state: AstraRealtimeConnectionState) => void) => (() => void) | void;
 
 /** 任务详情与当前会话共用同一个只读进展入口。 */
 export interface TaskDigitalTeamProgressProps {

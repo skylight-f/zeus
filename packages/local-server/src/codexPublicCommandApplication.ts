@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
-import { canonicalCommandInputJson, CommandEnvelopeError, parseCommandEnvelope, userFacingErrorCause, type CommandEnvelope, type CommandScopeKind, type UserFacingErrorCause } from '@zeus/shared';
-import { ArtifactStore, CommandDeliveryRepository, CommandDeliveryStoreError, type ArtifactRef, type CommandDeliveryOutcome, type CommandDeliveryReceiptRecord, type ZeusDatabase } from '@zeus/storage';
+import { canonicalCommandInputJson, CommandEnvelopeError, parseCommandEnvelope, userFacingErrorCause, type CommandEnvelope, type CommandScopeKind, type UserFacingErrorCause } from '@astra/shared';
+import { ArtifactStore, CommandDeliveryRepository, CommandDeliveryStoreError, type ArtifactRef, type CommandDeliveryOutcome, type CommandDeliveryReceiptRecord, type AstraDatabase } from '@astra/storage';
 import { createCommandValidation } from './commandApplicationPrimitives.js';
 
 export const codexPublicCommandTypes = {
   accountLoginStart: 'codex.account.login.start',
   accountLoginCancel: 'codex.account.login.cancel',
-  /** 主动退出当前 Zeus 使用的 Codex 账户。 */
+  /** 主动退出当前 Astra 使用的 Codex 账户。 */
   accountLogout: 'codex.account.logout',
   remoteControlEnable: 'codex.remote_control.enable',
   remoteControlDisable: 'codex.remote_control.disable',
@@ -23,7 +23,7 @@ export const codexPublicCommandScopeIds = {
   account: 'codex-account',
   remoteControl: 'codex-remote-control',
   configuration: 'codex-configuration',
-  skills: 'zeus-skills',
+  skills: 'astra-skills',
   legacyImport: 'codex-legacy-import',
 } as const;
 
@@ -54,7 +54,7 @@ export class CodexPublicCommandApplicationError extends Error {
   readonly name = 'CodexPublicCommandApplicationError';
 
   constructor(
-    readonly code: 'ZEUS_CODEX_PUBLIC_COMMAND_INVALID' | 'ZEUS_CODEX_PUBLIC_COMMAND_RESULT_UNAVAILABLE',
+    readonly code: 'ASTRA_CODEX_PUBLIC_COMMAND_INVALID' | 'ASTRA_CODEX_PUBLIC_COMMAND_RESULT_UNAVAILABLE',
     message: string,
     readonly statusCode: 400 | 500,
   ) {
@@ -71,7 +71,7 @@ export class CodexPublicCommandApplicationService {
 
   constructor(
     private readonly options: {
-      db: ZeusDatabase;
+      db: AstraDatabase;
       deliveries: CommandDeliveryRepository;
       artifacts: ArtifactStore;
       now(): Date;
@@ -151,7 +151,7 @@ export class CodexPublicCommandApplicationService {
       const resultArtifact = await this.options.artifacts.putJson({
         value: result,
         owner: resultOwner(input.parsed.command.commandId),
-        mimeType: 'application/vnd.zeus.codex-public-command-result+json',
+        mimeType: 'application/vnd.astra.codex-public-command-result+json',
         compression: 'gzip-v1',
         createdAt: this.options.now().toISOString(),
       });
@@ -209,7 +209,7 @@ export class CodexPublicCommandApplicationService {
       return JSON.parse(new TextDecoder().decode(stored.bytes)) as TResult;
     } catch (error) {
       if (error instanceof CodexPublicCommandApplicationError) throw error;
-      throw new CodexPublicCommandApplicationError('ZEUS_CODEX_PUBLIC_COMMAND_RESULT_UNAVAILABLE', `Accepted Codex command ${receipt.commandId} is missing its immutable result.`, 500);
+      throw new CodexPublicCommandApplicationError('ASTRA_CODEX_PUBLIC_COMMAND_RESULT_UNAVAILABLE', `Accepted Codex command ${receipt.commandId} is missing its immutable result.`, 500);
     }
   }
 }
@@ -233,7 +233,7 @@ function resultOwner(commandId: string) {
 }
 
 function acceptedReplayReceipt(deliveries: CommandDeliveryRepository, commandId: string, error: unknown): CommandDeliveryReceiptRecord | null {
-  if (!isCommandDeliveryError(error) || error.code !== 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED') return null;
+  if (!isCommandDeliveryError(error) || error.code !== 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED') return null;
   const latest = deliveries.get(commandId)?.attempts.at(-1);
   return latest?.outcome === 'accepted' && latest.receipt ? latest.receipt : null;
 }
@@ -243,11 +243,11 @@ function isExplicitProviderRejection(error: unknown): boolean {
 }
 
 function isReceiptConflict(error: unknown): boolean {
-  return isCommandDeliveryError(error) && error.code === 'ZEUS_COMMAND_DELIVERY_RECEIPT_CONFLICT';
+  return isCommandDeliveryError(error) && error.code === 'ASTRA_COMMAND_DELIVERY_RECEIPT_CONFLICT';
 }
 
 function isCommandDeliveryError(error: unknown): error is CommandDeliveryStoreError {
-  return Boolean(error) && typeof error === 'object' && typeof (error as { code?: unknown }).code === 'string' && (error as { code: string }).code.startsWith('ZEUS_COMMAND_DELIVERY_');
+  return Boolean(error) && typeof error === 'object' && typeof (error as { code?: unknown }).code === 'string' && (error as { code: string }).code.startsWith('ASTRA_COMMAND_DELIVERY_');
 }
 
 function serializeError(error: unknown): Record<string, unknown> {
@@ -265,15 +265,15 @@ function sha256(value: string): string {
 }
 
 function invalidCommand(message: string): CodexPublicCommandApplicationError {
-  return new CodexPublicCommandApplicationError('ZEUS_CODEX_PUBLIC_COMMAND_INVALID', message, 400);
+  return new CodexPublicCommandApplicationError('ASTRA_CODEX_PUBLIC_COMMAND_INVALID', message, 400);
 }
 
 export function codexPublicCommandHttpError(error: unknown): { statusCode: number; payload: { error: string; message: string; recoveryRequired?: true; cause?: UserFacingErrorCause } } | null {
   if (error instanceof CodexPublicCommandApplicationError) return { statusCode: error.statusCode, payload: { error: error.code, message: error.message } };
   if (error instanceof CommandEnvelopeError) return { statusCode: 400, payload: { error: error.code, message: error.message } };
   if (!isCommandDeliveryError(error)) return null;
-  const recoveryRequired = error.code === 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED';
-  const statusCode = error.code === 'ZEUS_COMMAND_DELIVERY_NOT_FOUND' ? 404 : error.code === 'ZEUS_COMMAND_DELIVERY_INVALID_ARGUMENT' ? 400 : error.code === 'ZEUS_COMMAND_DELIVERY_SCHEMA_CONFLICT' ? 500 : 409;
+  const recoveryRequired = error.code === 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED';
+  const statusCode = error.code === 'ASTRA_COMMAND_DELIVERY_NOT_FOUND' ? 404 : error.code === 'ASTRA_COMMAND_DELIVERY_INVALID_ARGUMENT' ? 400 : error.code === 'ASTRA_COMMAND_DELIVERY_SCHEMA_CONFLICT' ? 500 : 409;
   return {
     statusCode,
     payload: {

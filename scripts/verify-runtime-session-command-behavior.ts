@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { commandEnvelopeSchemaGeneration, type CommandEnvelope } from '../packages/shared/src/commandEnvelope.js';
-import { CommandDeliveryRepository, createZeusDatabase } from '../packages/storage/src/index.js';
+import { CommandDeliveryRepository, createAstraDatabase } from '../packages/storage/src/index.js';
 import {
   RuntimeBoundedEphemeralReplayService,
   RuntimeEphemeralCapabilityService,
@@ -14,11 +14,11 @@ import {
   type RuntimeSessionCommandType,
 } from '../packages/local-server/src/runtimeSessionCommandApplication.js';
 
-const probeRoot = await mkdtemp(join(tmpdir(), 'zeus-runtime-session-command-probe-'));
+const probeRoot = await mkdtemp(join(tmpdir(), 'astra-runtime-session-command-probe-'));
 const observed: Record<string, unknown> = {};
 
 try {
-  const db = await createZeusDatabase(join(probeRoot, 'probe.db'));
+  const db = await createAstraDatabase(join(probeRoot, 'probe.db'));
   try {
     const deliveries = new CommandDeliveryRepository(db);
     let clock = Date.parse('2026-08-21T04:00:00.000Z');
@@ -96,7 +96,7 @@ try {
         resourceId: beforeWrite.command.scope.id,
         externalOperationId: 'runtime-stop:before-write',
         beforeWrite: async () => {
-          throw Object.assign(new Error('preflight rejected'), { code: 'ZEUS_RUNTIME_PROBE_PREFLIGHT' });
+          throw Object.assign(new Error('preflight rejected'), { code: 'ASTRA_RUNTIME_PROBE_PREFLIGHT' });
         },
         invoke: async () => ({ status: 'must-not-run' }),
         mutateAcceptedBusinessState: (result) => result,
@@ -122,10 +122,10 @@ try {
         resourceId: explicit.command.scope.id,
         externalOperationId: 'runtime-stop:explicit',
         invoke: async () => {
-          throw Object.assign(new Error('process rejected signal'), { code: 'ZEUS_RUNTIME_PROBE_EXPLICIT' });
+          throw Object.assign(new Error('process rejected signal'), { code: 'ASTRA_RUNTIME_PROBE_EXPLICIT' });
         },
         mutateAcceptedBusinessState: (result) => result,
-        isExplicitRejection: (error) => errorCode(error) === 'ZEUS_RUNTIME_PROBE_EXPLICIT',
+        isExplicitRejection: (error) => errorCode(error) === 'ASTRA_RUNTIME_PROBE_EXPLICIT',
       }),
     );
     observed.explicitOutcome = deliveries.get(explicit.command.commandId)?.attempts.at(-1)?.outcome;
@@ -138,7 +138,7 @@ try {
         resourceId: unknown.command.scope.id,
         externalOperationId: 'runtime-interrupt:unknown',
         invoke: async () => {
-          throw Object.assign(new Error('signal result unknown'), { code: 'ZEUS_RUNTIME_PROBE_UNKNOWN' });
+          throw Object.assign(new Error('signal result unknown'), { code: 'ASTRA_RUNTIME_PROBE_UNKNOWN' });
         },
         mutateAcceptedBusinessState: (result) => result,
       }),
@@ -230,14 +230,14 @@ try {
     assertProbe(acceptedInvocations === 1 && acceptedReplay.replayed && observed.sensitiveBodyAbsentFromInbox === true, 'external accepted replay 不能二次写出，敏感正文不能进入 Inbox');
     assertProbe(observed.failedBeforeWriteOutcome === 'failed_before_write' && observed.failedBeforeWriteAttempts === 2 && observed.failedBeforeWriteRetry === 'stopped', '写出前失败必须允许安全 attempt 2');
     assertProbe(observed.explicitOutcome === 'explicitly_rejected', '明确进程拒绝必须形成 explicitly_rejected');
-    assertProbe(observed.unknownOutcome === 'outcome_unknown_after_write' && observed.unknownReplay === 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED', '信号写出后未知必须禁止盲重放');
+    assertProbe(observed.unknownOutcome === 'outcome_unknown_after_write' && observed.unknownReplay === 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED', '信号写出后未知必须禁止盲重放');
     assertProbe(
       observed.confirmationReplayValue === 'original' && observed.confirmationReplayInvocations === 0 && observed.confirmationInboxRows === 0 && observed.confirmationAfterExpiry === 'renewed',
       'Runtime confirmation 必须是有界短期能力而非伪造 durable Core',
     );
     assertProbe(writes === 1 && firstWrite.result.accepted === 1 && duplicateWrite.replayed, '相同 input sequence 必须有界去重');
     assertProbe(
-      observed.ephemeralConflict === 'ZEUS_RUNTIME_EPHEMERAL_SEQUENCE_CONFLICT' && observed.ephemeralGap === 'ZEUS_RUNTIME_EPHEMERAL_SEQUENCE_GAP' && observed.ephemeralExpired === 'ZEUS_RUNTIME_EPHEMERAL_LEASE_EXPIRED',
+      observed.ephemeralConflict === 'ASTRA_RUNTIME_EPHEMERAL_SEQUENCE_CONFLICT' && observed.ephemeralGap === 'ASTRA_RUNTIME_EPHEMERAL_SEQUENCE_GAP' && observed.ephemeralExpired === 'ASTRA_RUNTIME_EPHEMERAL_LEASE_EXPIRED',
       '租约必须拒绝冲突、跳号与过期写',
     );
     assertProbe(observed.quickCheck === 'ok', '临时数据库 quick_check 必须通过');

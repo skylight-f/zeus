@@ -1,4 +1,4 @@
-import type { ConversationInformation } from '@zeus/shared';
+import type { ConversationInformation } from '@astra/shared';
 import { InfoIcon as Info } from '@phosphor-icons/react/dist/csr/Info';
 import { XIcon as X } from '@phosphor-icons/react/dist/csr/X';
 import { CheckIcon as Check } from '@phosphor-icons/react/dist/csr/Check';

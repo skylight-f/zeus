@@ -1,6 +1,6 @@
 import * as http from 'node:http';
 import { BlockList, isIP } from 'node:net';
-import { networkProxyEnvironment, normalizeNetworkProxySettings, type NetworkProxySettings } from '@zeus/shared';
+import { networkProxyEnvironment, normalizeNetworkProxySettings, type NetworkProxySettings } from '@astra/shared';
 import { startSystemProxyBridge } from './systemProxyBridge.js';
 import { resolveSystemProxyRoutes, type SystemProxyRoute } from './systemProxyResolver.js';
 
@@ -110,7 +110,7 @@ export async function networkProxyRuntimeEnvironment(): Promise<Record<string, s
 export function applyNetworkProxyEnvironment(environment: Record<string, string>, options: NetworkProxyEnvironmentOptions = {}): void {
   /** 原生能力缺失时明确失败，不绕过用户代理配置。 */
   const setGlobalProxyFromEnv = (http as typeof http & { setGlobalProxyFromEnv?: (env: Record<string, string>) => () => void }).setGlobalProxyFromEnv;
-  if (!setGlobalProxyFromEnv) throw new Error('当前 Node.js 不支持网络代理，请升级 Node.js 或使用 Zeus 测试应用。');
+  if (!setGlobalProxyFromEnv) throw new Error('当前 Node.js 不支持网络代理，请升级 Node.js 或使用 Astra 测试应用。');
   restoreGlobalProxy?.();
   restoreGlobalProxy = setGlobalProxyFromEnv(environment);
   if (options.inheritToChildren !== false) Object.assign(process.env, environment);

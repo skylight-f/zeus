@@ -10,8 +10,8 @@
   min-inline-size: 0;
   overflow-y: auto;
   padding: 28px clamp(20px, 4vw, 48px) 40px;
-  color: var(--zeus-product-text);
-  background: var(--zeus-product-canvas);
+  color: var(--astra-product-text);
+  background: var(--astra-product-canvas);
 }
 
 .macos-ai-app .automations-header,
@@ -28,13 +28,13 @@
   min-inline-size: 0;
   flex-wrap: wrap;
 }
-.macos-ai-app :where(.automations-workspace, .automation-editor) .zeus-button {
+.macos-ai-app :where(.automations-workspace, .automation-editor) .astra-button {
   flex-shrink: 0;
   white-space: nowrap;
 }
 
 /* 正文可折行，下拉只省略显示，不截断实际配置和可访问名称。 */
-.macos-ai-app :where(.automation-editor label, .automation-editor .zeus-select) {
+.macos-ai-app :where(.automation-editor label, .automation-editor .astra-select) {
   min-inline-size: 0;
   max-inline-size: 100%;
 }
@@ -60,7 +60,7 @@
 
 .macos-ai-app .automations-header p {
   margin: 7px 0 0;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 13px;
   line-height: 1.55;
 }
@@ -69,7 +69,7 @@
   flex-shrink: 0;
 }
 
-.macos-ai-app .automations-workspace .zeus-button svg {
+.macos-ai-app .automations-workspace .astra-button svg {
   inline-size: 16px;
   block-size: 16px;
   flex-shrink: 0;
@@ -77,16 +77,16 @@
 
 .macos-ai-app .automations-layout {
   min-inline-size: 0;
-  border: 1px solid var(--zeus-product-line-soft);
+  border: 1px solid var(--astra-product-line-soft);
   border-radius: 16px;
-  background: var(--zeus-product-panel);
-  box-shadow: var(--zeus-card-shadow-soft);
+  background: var(--astra-product-panel);
+  box-shadow: var(--astra-card-shadow-soft);
   overflow: hidden;
 }
 
 .macos-ai-app .automation-row {
   min-inline-size: 0;
-  border-block-end: 1px solid var(--zeus-product-line-soft);
+  border-block-end: 1px solid var(--astra-product-line-soft);
 }
 
 .macos-ai-app .automation-row:last-child {
@@ -109,18 +109,18 @@
 }
 
 .macos-ai-app .automation-row-main:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--zeus-control-bg-hover);
+  background: var(--astra-control-bg-hover);
 }
 
 .macos-ai-app .automation-status-dot {
   inline-size: 8px;
   block-size: 8px;
   border-radius: 50%;
-  background: var(--zeus-status-success-text);
+  background: var(--astra-status-success-text);
 }
 
 .macos-ai-app .automation-row[data-status='paused'] .automation-status-dot {
-  background: var(--zeus-product-subtle);
+  background: var(--astra-product-subtle);
 }
 
 .macos-ai-app .automation-row-main > span:nth-child(2) {
@@ -143,7 +143,7 @@
 
 .macos-ai-app .automation-row-main small,
 .macos-ai-app .automation-row-schedule {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 12px;
 }
 
@@ -161,7 +161,7 @@
   padding: 0;
 }
 
-.macos-ai-app .zeus-form-dialog.automation-editor {
+.macos-ai-app .astra-form-dialog.automation-editor {
   inline-size: min(1160px, 100%);
 }
 
@@ -189,7 +189,7 @@
   position: absolute;
   inset-block: 0;
   inset-inline-start: -12px;
-  border-inline-start: 1px solid var(--zeus-product-line-soft);
+  border-inline-start: 1px solid var(--astra-product-line-soft);
   pointer-events: none;
 }
 
@@ -212,7 +212,7 @@
   margin: 0;
   padding: 0 0 16px;
   border: 0;
-  border-block-end: 1px solid var(--zeus-product-line-soft);
+  border-block-end: 1px solid var(--astra-product-line-soft);
 }
 
 .macos-ai-app .automation-form-section legend {
@@ -242,8 +242,8 @@
 }
 
 .macos-ai-app .automation-editor .automation-risk-ack {
-  border-inline-start: 3px solid var(--zeus-product-line);
-  background: var(--zeus-warning-bg);
+  border-inline-start: 3px solid var(--astra-product-line);
+  background: var(--astra-warning-bg);
   padding: 10px 12px;
 }
 
@@ -277,7 +277,7 @@
 }
 
 .macos-ai-app .automation-capability-error {
-  color: var(--zeus-control-danger-text);
+  color: var(--astra-control-danger-text);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -286,8 +286,8 @@
   margin: 0;
   padding: 10px 12px;
   border-radius: 8px;
-  background: var(--zeus-control-danger-bg);
-  color: var(--zeus-control-danger-text);
+  background: var(--astra-control-danger-bg);
+  color: var(--astra-control-danger-text);
   font-size: 12px;
   line-height: 1.6;
   overflow-wrap: anywhere;
@@ -298,7 +298,7 @@
   justify-items: center;
   gap: 8px;
   padding: 56px 24px;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   text-align: center;
 }
 
@@ -315,7 +315,7 @@
 }
 .macos-ai-app .automation-row-main:focus-visible,
 .macos-ai-app .automation-editor summary:focus-visible {
-  outline: 2px solid var(--zeus-product-accent);
+  outline: 2px solid var(--astra-product-accent);
   outline-offset: -2px;
 }
 
@@ -330,7 +330,7 @@
   }
   .macos-ai-app .automation-form-section.automation-editor-content {
     padding-block-end: 16px;
-    border-block-end: 1px solid var(--zeus-product-line-soft);
+    border-block-end: 1px solid var(--astra-product-line-soft);
   }
 }
 
@@ -358,8 +358,8 @@
 
 .macos-ai-app .skills-workspace {
   align-content: start;
-  background: var(--zeus-product-canvas);
-  color: var(--zeus-product-text);
+  background: var(--astra-product-canvas);
+  color: var(--astra-product-text);
   overflow-x: hidden;
   overflow-y: auto;
   padding: 28px clamp(20px, 4vw, 48px) 40px;
@@ -418,7 +418,7 @@
 }
 
 .macos-ai-app .extension-tabs button {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font: inherit;
 }
 
@@ -444,7 +444,7 @@
 
 .macos-ai-app .extension-plugin-row,
 .macos-ai-app .extension-marketplace-source {
-  border-block-start: 1px solid var(--zeus-product-line-soft);
+  border-block-start: 1px solid var(--astra-product-line-soft);
   min-inline-size: 0;
 }
 
@@ -474,7 +474,7 @@
 }
 
 .macos-ai-app .extension-plugin-summary:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--zeus-interaction-hover);
+  background: var(--astra-interaction-hover);
 }
 
 .macos-ai-app .extension-plugin-summary > span:last-child,
@@ -488,7 +488,7 @@
 .macos-ai-app .extension-plugin-summary small,
 .macos-ai-app .extension-marketplace-source small,
 .macos-ai-app .extension-component-row small {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 11px;
   overflow-wrap: anywhere;
 }
@@ -504,10 +504,10 @@
 }
 
 .macos-ai-app .extension-statuses em {
-  background: var(--zeus-product-panel);
-  border: 1px solid var(--zeus-product-line-soft);
+  background: var(--astra-product-panel);
+  border: 1px solid var(--astra-product-line-soft);
   border-radius: 999px;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   display: inline-flex;
   font-size: 10px;
   font-style: normal;
@@ -516,11 +516,11 @@
 }
 
 .macos-ai-app .extension-statuses em.is-warning {
-  color: var(--zeus-warning, #b7791f);
+  color: var(--astra-warning, #b7791f);
 }
 
 .macos-ai-app .extension-statuses em.is-danger {
-  color: var(--zeus-control-danger-text);
+  color: var(--astra-control-danger-text);
 }
 
 .macos-ai-app .extension-plugin-detail {
@@ -529,7 +529,7 @@
 }
 
 .macos-ai-app .extension-plugin-detail > p {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 12px;
   margin: 0;
 }
@@ -548,7 +548,7 @@
 }
 
 .macos-ai-app .extension-plugin-detail dt {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
 }
 
 .macos-ai-app .extension-plugin-detail dd {
@@ -557,7 +557,7 @@
 }
 
 .macos-ai-app .extension-component-section {
-  border-block-start: 1px solid var(--zeus-product-line-soft);
+  border-block-start: 1px solid var(--astra-product-line-soft);
   padding-block-start: 12px;
 }
 
@@ -580,12 +580,12 @@
 }
 
 .macos-ai-app .extension-marketplace-source > div {
-  border-block-start: 1px solid var(--zeus-product-line-soft);
+  border-block-start: 1px solid var(--astra-product-line-soft);
   padding: 4px 0 8px;
 }
 
-.macos-ai-app .zeus-form-fields textarea.extension-connector-config {
-  font-family: var(--zeus-font-mono, monospace);
+.macos-ai-app .astra-form-fields textarea.extension-connector-config {
+  font-family: var(--astra-font-mono, monospace);
 }
 
 .macos-ai-app .extension-path-control,
@@ -608,8 +608,8 @@
 }
 
 .macos-ai-app .extension-source-tabs {
-  background: var(--zeus-product-panel-muted);
-  border: 1px solid var(--zeus-product-line-soft);
+  background: var(--astra-product-panel-muted);
+  border: 1px solid var(--astra-product-line-soft);
   border-radius: 10px;
   display: flex;
   gap: 4px;
@@ -620,7 +620,7 @@
   background: transparent;
   border: 0;
   border-radius: 8px;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   flex: 1;
   font: inherit;
   min-block-size: 32px;
@@ -628,15 +628,15 @@
 
 .macos-ai-app .extension-source-tabs button[aria-pressed='true'] {
   /* 选中态独立于内容底色，页面合并表面后仍保持可辨认。 */
-  background: light-dark(var(--zeus-product-panel), var(--zeus-product-selected));
-  color: var(--zeus-product-text);
+  background: light-dark(var(--astra-product-panel), var(--astra-product-selected));
+  color: var(--astra-product-text);
   box-shadow: none;
   font-weight: 600;
 }
 
 .macos-ai-app .extension-source-tabs button:focus-visible,
 .macos-ai-app .extension-plugin-summary:focus-visible {
-  outline: 2px solid var(--zeus-product-accent);
+  outline: 2px solid var(--astra-product-accent);
   outline-offset: 2px;
 }
 
@@ -658,9 +658,9 @@
 }
 
 .macos-ai-app .extension-expand-icon {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   flex: 0 0 16px;
-  transition: transform var(--zeus-motion-state-duration, 120ms) ease;
+  transition: transform var(--astra-motion-state-duration, 120ms) ease;
 }
 
 .macos-ai-app .extension-plugin-summary[aria-expanded='true'] .extension-expand-icon {
@@ -680,7 +680,7 @@
   flex-shrink: 0;
 }
 
-.macos-ai-app .extension-component-row .zeus-select {
+.macos-ai-app .extension-component-row .astra-select {
   inline-size: auto;
 }
 

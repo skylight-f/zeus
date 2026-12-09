@@ -3,12 +3,12 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type { CodexAppServerManager } from '@zeus/ai-runtime';
-import { createZeusDataLayout, startZeusLocalServer } from '../packages/local-server/src/index.js';
+import type { CodexAppServerManager } from '@astra/ai-runtime';
+import { createAstraDataLayout, startAstraLocalServer } from '../packages/local-server/src/index.js';
 import {
   ConversationProviderItemRepository,
   ConversationRepository,
-  createZeusDatabase,
+  createAstraDatabase,
   ProjectRepository,
   ProjectRepositoryRegistrationRepository,
   RuntimeSessionRepository,
@@ -16,26 +16,26 @@ import {
   TaskRepository,
 } from '../packages/storage/src/index.js';
 
-const probeRoot = await mkdtemp(join(tmpdir(), 'zeus-http-read-purity-'));
-const dataRoot = join(probeRoot, 'zeus-test-data');
+const probeRoot = await mkdtemp(join(tmpdir(), 'astra-http-read-purity-'));
+const dataRoot = join(probeRoot, 'astra-test-data');
 const projectRoot = join(probeRoot, 'project');
-const databasePath = join(dataRoot, 'data', 'zeus.db');
+const databasePath = join(dataRoot, 'data', 'astra.db');
 const apiToken = 'http-read-purity-probe-token';
 const providerCalls: string[] = [];
-let runningServer: Awaited<ReturnType<typeof startZeusLocalServer>> | undefined;
+let runningServer: Awaited<ReturnType<typeof startAstraLocalServer>> | undefined;
 let observer: DatabaseSync | undefined;
 
 try {
   await mkdir(projectRoot, { recursive: true });
   await writeFile(join(projectRoot, 'README.md'), 'HTTP read purity probe\n');
   git(projectRoot, ['init', '-b', 'main']);
-  git(projectRoot, ['config', 'user.name', 'Zeus Read Purity Probe']);
-  git(projectRoot, ['config', 'user.email', 'read-purity@zeus.invalid']);
+  git(projectRoot, ['config', 'user.name', 'Astra Read Purity Probe']);
+  git(projectRoot, ['config', 'user.email', 'read-purity@astra.invalid']);
   git(projectRoot, ['add', 'README.md']);
   git(projectRoot, ['commit', '-m', 'read purity baseline']);
   const commitHash = git(projectRoot, ['rev-parse', 'HEAD']).trim();
 
-  const database = await createZeusDatabase(databasePath);
+  const database = await createAstraDatabase(databasePath);
   let projectId: string;
   let taskId: string;
   let conversationId: string;
@@ -110,9 +110,9 @@ try {
     await database.close();
   }
 
-  runningServer = await startZeusLocalServer({
+  runningServer = await startAstraLocalServer({
     dbPath: databasePath,
-    dataLayout: createZeusDataLayout(dataRoot),
+    dataLayout: createAstraDataLayout(dataRoot),
     apiToken,
     projectRoot: probeRoot,
     keychainService: 'dev.hypha.zeus.test.http-read-purity',
@@ -173,7 +173,7 @@ try {
     `GET 路由出现服务端错误：${JSON.stringify(responses)}`,
   );
   assertProbe(responses[0]?.statusCode === 409 && responses[1]?.statusCode === 409, 'Provider 未就绪时 subagents GET 必须明确 unavailable，不能尝试启动。');
-  assertProbe(readErrorCode(responses[0]?.body) === 'ZEUS_CODEX_SUBAGENTS_UNAVAILABLE' && readErrorCode(responses[1]?.body) === 'ZEUS_CODEX_SUBAGENTS_UNAVAILABLE', 'Subagents 模块必须保持既有 unavailable 错误码。');
+  assertProbe(readErrorCode(responses[0]?.body) === 'ASTRA_CODEX_SUBAGENTS_UNAVAILABLE' && readErrorCode(responses[1]?.body) === 'ASTRA_CODEX_SUBAGENTS_UNAVAILABLE', 'Subagents 模块必须保持既有 unavailable 错误码。');
   assertProbe(responses[2]?.statusCode === 200 && isRecord(responses[2].body) && responses[2].body.available === false && Array.isArray(responses[2].body.models), '会话能力模块必须在 Provider idle 时返回兼容的不可用投影。');
   assertProbe(
     responses[3]?.statusCode === 200 && isRecord(responses[3].body) && responses[3].body.taskId === taskId && Array.isArray(responses[3].body.repositories) && responses[3].body.repositories.length === 1,
@@ -240,7 +240,7 @@ function createPassiveCodexManager(calls: string[]): CodexAppServerManager {
       if (Reflect.has(target as object, property)) return Reflect.get(target as object, property, receiver) as unknown;
       return () => {
         calls.push(String(property));
-        throw Object.assign(new Error(`HTTP 读取触发了未就绪 Provider：${String(property)}`), { code: 'ZEUS_HTTP_READ_PROVIDER_START_FORBIDDEN' });
+        throw Object.assign(new Error(`HTTP 读取触发了未就绪 Provider：${String(property)}`), { code: 'ASTRA_HTTP_READ_PROVIDER_START_FORBIDDEN' });
       };
     },
   });
@@ -249,7 +249,7 @@ function createPassiveCodexManager(calls: string[]): CodexAppServerManager {
 async function requestJson(path: string): Promise<{ path: string; statusCode: number; body: unknown }> {
   if (!runningServer) throw new Error('HTTP 读取纯度探针尚未启动。');
   const response = await fetch(`${runningServer.baseUrl}${path}`, {
-    headers: { origin: 'app://zeus', authorization: `Bearer ${apiToken}` },
+    headers: { origin: 'app://astra', authorization: `Bearer ${apiToken}` },
   });
   const text = await response.text();
   let body: unknown = null;

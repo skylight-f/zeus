@@ -1,13 +1,13 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass';
 import { XIcon } from '@phosphor-icons/react/dist/csr/X';
-import { temporaryWorkspaceId, type FilePreviewSourceWorkspace, type ProjectSourceContentMatch } from '@zeus/shared';
+import { temporaryWorkspaceId, type FilePreviewSourceWorkspace, type ProjectSourceContentMatch } from '@astra/shared';
 import type { DashboardClient, ProjectRecord, TaskRecord } from '../apiClient.js';
 import type { TaskSummary } from '../features/tasks/taskContracts.js';
 import type { NativeConversationChoice } from '../session/sessionTypes.js';
 import type { ProjectConversationGroup } from '../session/ProjectConversationTree.js';
 import { conversationDisplayTitle } from '../session/conversationDisplayTitle.js';
-import { ZeusSelect } from '../ZeusSelect.js';
+import { AstraSelect } from '../AstraSelect.js';
 import { ModalPortal } from '../ui/ModalPortal.js';
 import { MotionPresence } from '../ui/MotionPresence.js';
 import { FileTypeIcon } from './FileTypeIcon.js';
@@ -134,7 +134,7 @@ export function WorkspaceSearch(props: WorkspaceSearchProps) {
   /** 只在弹窗打开且有异步分类时展示加载状态。 */
   const loading = props.open && hasQuery && scope !== 'project' && !current;
   /** 源码桥接复用原有安全文件搜索。 */
-  const searchSource = window.zeus?.searchProjectSourceContent;
+  const searchSource = window.astra?.searchProjectSourceContent;
 
   useEffect(() => {
     if (!props.open || !hasQuery || scope === 'project') return;
@@ -319,7 +319,7 @@ export function WorkspaceSearch(props: WorkspaceSearchProps) {
     <MotionPresence>
       {props.open ? (
         <ModalPortal role="dialog" aria-labelledby={`${id}-title`} rootClassName="project-code-search-portal" onDismiss={props.onClose}>
-          <section className="project-code-search-dialog zeus-solid-form-surface" data-modal-surface="dialog">
+          <section className="project-code-search-dialog astra-solid-form-surface" data-modal-surface="dialog">
             <header className="project-code-search-heading">
               <strong id={`${id}-title`}>{zh ? '搜索' : 'Search'}</strong>
               <Button unstyled type="button" className="project-code-search-close" aria-label={zh ? '关闭搜索' : 'Close search'} onClick={props.onClose}>
@@ -370,7 +370,7 @@ export function WorkspaceSearch(props: WorkspaceSearchProps) {
                     </Button>
                   ))}
                 </div>
-                <ZeusSelect
+                <AstraSelect
                   size="compact"
                   ariaLabel={zh ? '搜索项目范围' : 'Project scope'}
                   value={selectedProjectId}

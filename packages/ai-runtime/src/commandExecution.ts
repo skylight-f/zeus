@@ -2,46 +2,46 @@ import { accessSync, constants, realpathSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { userInfo } from 'node:os';
 import { delimiter, extname, isAbsolute, join, resolve } from 'node:path';
-import type { CommandShell } from '@zeus/shared';
+import type { CommandShell } from '@astra/shared';
 
 /** 业务命令只继承公开执行上下文；宿主控制、bootstrap、认证和调试字段默认不外传。 */
-const businessZeusEnvironmentKeys = new Set([
-  'ZEUS_PROJECT_ROOT',
-  'ZEUS_COMMAND_SCRIPTS_DIR',
-  'ZEUS_COMMAND_RUN_DIR',
-  'ZEUS_COMMAND_ID',
-  'ZEUS_COMMAND_RUN_ID',
-  'ZEUS_BUILTIN_NODE',
-  'ZEUS_BUILTIN_WECHAT',
-  'ZEUS_RELEASE_NOTES_API_URL',
-  'ZEUS_RELEASE_NOTES_CAPABILITY',
-  'ZEUS_CODEX_EXTERNAL_AGENT_HOME',
-  'ZEUS_CODEX_COMMAND_PATH',
-  'ZEUS_RUNTIME_TIMEOUT_SECONDS',
-  'ZEUS_SHELL_PATH',
-  'ZEUS_SHELL_LOGIN',
-  'ZEUS_WINDOWS_DESKTOP_MODE',
+const businessAstraEnvironmentKeys = new Set([
+  'ASTRA_PROJECT_ROOT',
+  'ASTRA_COMMAND_SCRIPTS_DIR',
+  'ASTRA_COMMAND_RUN_DIR',
+  'ASTRA_COMMAND_ID',
+  'ASTRA_COMMAND_RUN_ID',
+  'ASTRA_BUILTIN_NODE',
+  'ASTRA_BUILTIN_WECHAT',
+  'ASTRA_RELEASE_NOTES_API_URL',
+  'ASTRA_RELEASE_NOTES_CAPABILITY',
+  'ASTRA_CODEX_EXTERNAL_AGENT_HOME',
+  'ASTRA_CODEX_COMMAND_PATH',
+  'ASTRA_RUNTIME_TIMEOUT_SECONDS',
+  'ASTRA_SHELL_PATH',
+  'ASTRA_SHELL_LOGIN',
+  'ASTRA_WINDOWS_DESKTOP_MODE',
   // 仅传递非敏感的系统凭据命名空间；口令始终由原生 askpass 通过管道交给 SSH。
-  'ZEUS_GIT_ASKPASS_SERVICE',
+  'ASTRA_GIT_ASKPASS_SERVICE',
   // 项目内的打包和发布脚本已使用这些业务配置，不能当成宿主控制字段删除。
-  'ZEUS_PACKAGE_OUTPUT_DIR',
-  'ZEUS_PACKAGE_VARIANT',
-  'ZEUS_RELEASE_BUILD',
-  'ZEUS_RELEASE_OUTPUT_DIR',
-  'ZEUS_RELEASE_SIGNED',
-  'ZEUS_RELEASE_NOTARIZED',
-  'ZEUS_FAST_RELEASE',
-  'ZEUS_REQUIRE_DISTRIBUTABLE_RELEASE',
-  'ZEUS_RELEASE_ISOLATED_SOURCE',
-  'ZEUS_RELEASE_VALIDATE_ISOLATION',
+  'ASTRA_PACKAGE_OUTPUT_DIR',
+  'ASTRA_PACKAGE_VARIANT',
+  'ASTRA_RELEASE_BUILD',
+  'ASTRA_RELEASE_OUTPUT_DIR',
+  'ASTRA_RELEASE_SIGNED',
+  'ASTRA_RELEASE_NOTARIZED',
+  'ASTRA_FAST_RELEASE',
+  'ASTRA_REQUIRE_DISTRIBUTABLE_RELEASE',
+  'ASTRA_RELEASE_ISOLATED_SOURCE',
+  'ASTRA_RELEASE_VALIDATE_ISOLATION',
 ]);
 
-/** Zeus 前缀属于宿主保留空间；已登记的业务配置在保存和执行边界使用同一规则。 */
+/** Astra 前缀属于宿主保留空间；已登记的业务配置在保存和执行边界使用同一规则。 */
 export function isBusinessProcessEnvironmentKey(key: string): boolean {
-  return !key.toUpperCase().startsWith('ZEUS_') || businessZeusEnvironmentKeys.has(key.toUpperCase());
+  return !key.toUpperCase().startsWith('ASTRA_') || businessAstraEnvironmentKeys.has(key.toUpperCase());
 }
 
-/** 保留调用方明确使用的 Provider/业务环境，删除所有未登记的 Zeus 宿主私有字段。 */
+/** 保留调用方明确使用的 Provider/业务环境，删除所有未登记的 Astra 宿主私有字段。 */
 export function businessProcessEnvironment(source: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   /** 统一大小写后再筛选，防止 Windows 的混合大小写字段绕过边界。 */
   const env = normalizeProcessEnvironment(source);

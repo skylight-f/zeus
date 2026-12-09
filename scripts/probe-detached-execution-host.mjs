@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 const repositoryRoot = resolve(import.meta.dirname, '..');
 const runtimeModulePath = join(repositoryRoot, 'apps/desktop/dist/main/localServerRuntime.js');
 const protocolModulePath = join(repositoryRoot, 'apps/desktop/dist/main/executionHostProtocol.js');
-const dataMigrationModulePath = join(repositoryRoot, 'apps/desktop/dist/main/zeusDataMigration.js');
+const dataMigrationModulePath = join(repositoryRoot, 'apps/desktop/dist/main/astraDataMigration.js');
 const dataRootIdentityModulePath = join(repositoryRoot, 'apps/desktop/dist/main/dataRootIdentity.js');
 const secretServiceIdentityModulePath = join(repositoryRoot, 'apps/desktop/dist/main/secretServiceIdentity.js');
 const storageModulePath = join(repositoryRoot, 'packages/storage/dist/index.js');
@@ -19,7 +19,7 @@ await Promise.all([access(runtimeModulePath), access(protocolModulePath), access
   throw new Error('Detached Core 探针要求先完成 Desktop 与 Storage 构建；不能用源码或旧包冒充运行产物。');
 });
 
-const [{ startDesktopLocalServer }, protocol, { prepareZeusDataRoot }, dataRootIdentity, { resolveDesktopKeychainService }, storage] = await Promise.all([
+const [{ startDesktopLocalServer }, protocol, { prepareAstraDataRoot }, dataRootIdentity, { resolveDesktopKeychainService }, storage] = await Promise.all([
   import(pathToFileURL(runtimeModulePath).href),
   import(pathToFileURL(protocolModulePath).href),
   import(pathToFileURL(dataMigrationModulePath).href),
@@ -27,7 +27,7 @@ const [{ startDesktopLocalServer }, protocol, { prepareZeusDataRoot }, dataRootI
   import(pathToFileURL(secretServiceIdentityModulePath).href),
   import(pathToFileURL(storageModulePath).href),
 ]);
-const probeRoot = await realpath(await mkdtemp(join(tmpdir(), 'zeus-detached-core-probe-')));
+const probeRoot = await realpath(await mkdtemp(join(tmpdir(), 'astra-detached-core-probe-')));
 const codexHome = join(probeRoot, 'codex-home');
 const codexImportRoot = join(probeRoot, 'codex-import');
 const grantSecretPath = join(probeRoot, 'conversation-attachment-grant-secret');
@@ -48,8 +48,8 @@ try {
     bundleId: dataRootIdentity.expectedBundleIdForDataRootProfile(profile),
     keychainService: resolveDesktopKeychainService({ profile, dataRootPath: probeRoot }),
   };
-  const preparedData = prepareZeusDataRoot(probeRoot, [], identityOptions);
-  const hostDataRootIdentity = dataRootIdentity.zeusDataRootHostIdentity(preparedData.rootIdentity);
+  const preparedData = prepareAstraDataRoot(probeRoot, [], identityOptions);
+  const hostDataRootIdentity = dataRootIdentity.astraDataRootHostIdentity(preparedData.rootIdentity);
   assertProbe(preparedData.status === 'initialized' && preparedData.layout.kind === 'layered', '临时资料根必须与真实 Main 一样先固定为分层布局');
   observed.dataPreparation = { status: preparedData.status, layoutKind: preparedData.layout.kind };
   await Promise.all([mkdir(codexHome, { mode: 0o700 }), mkdir(codexImportRoot, { mode: 0o700 })]);
@@ -193,7 +193,7 @@ try {
     oldPidAlive: processExists(expectedHost.pid),
     journal: inspectLatestHandoff(databasePath),
   };
-  assertProbe(piPreparation.statusCode === 409 && piPreparation.payload?.error === 'ZEUS_EXECUTION_HOST_PI_WAITING_BLOCKED', 'Pi waiting 必须以专用 409 拒绝 durable handoff');
+  assertProbe(piPreparation.statusCode === 409 && piPreparation.payload?.error === 'ASTRA_EXECUTION_HOST_PI_WAITING_BLOCKED', 'Pi waiting 必须以专用 409 拒绝 durable handoff');
   assertProbe(
     observed.piWaitingBlocked.oldPidAlive &&
       observed.piWaitingBlocked.journal.id === handoffBeforePiPreparation.id &&
@@ -298,7 +298,7 @@ try {
       originalPidAlive: processExists(expectedHost.pid),
       advertisedIdentityPreserved: JSON.parse(await readFile(rendezvousPath, 'utf8')).instanceId === expectedHost.instanceId,
     };
-    assertProbe(incompatibleError?.code === 'ZEUS_EXECUTION_HOST_PROTOCOL_INCOMPATIBLE', '协议不兼容必须返回结构化维护错误');
+    assertProbe(incompatibleError?.code === 'ASTRA_EXECUTION_HOST_PROTOCOL_INCOMPATIBLE', '协议不兼容必须返回结构化维护错误');
     assertProbe(incompatibleError?.maintenance?.hostPid === expectedHost.pid && incompatibleError?.maintenance?.hostGenerationId === expectedHost.instanceId, '维护错误必须指向真实旧宿主身份');
     assertProbe(observed.incompatibleProtocol.originalPidAlive && observed.incompatibleProtocol.advertisedIdentityPreserved, '协议不兼容不得结束旧 PID 或替换其 generation');
   } finally {
@@ -471,7 +471,7 @@ async function seedWaitingRequest(dbPath, { agentKind, suffix, requestCount }) {
 }
 
 async function withWritableDatabase(dbPath, operation) {
-  const db = await storage.createZeusDatabase(dbPath);
+  const db = await storage.createAstraDatabase(dbPath);
   let completed = false;
   try {
     const result = await operation(db);
@@ -490,7 +490,7 @@ async function settleSyntheticWaitingSeed(dbPath, seed) {
     const turns = new storage.ConversationTurnRepository(db);
     const requests = new storage.ConversationServerRequestRepository(db);
     const timestamp = new Date().toISOString();
-    const error = { code: 'ZEUS_DETACHED_PROBE_SYNTHETIC_SEED_SETTLED', message: '隔离探针已完成 Pi waiting 阻断验证。' };
+    const error = { code: 'ASTRA_DETACHED_PROBE_SYNTHETIC_SEED_SETTLED', message: '隔离探针已完成 Pi waiting 阻断验证。' };
     for (const requestId of seed.requestIds) requests.fail(requestId, { error, resolvedAt: timestamp });
     const turn = turns.getById(seed.turnId);
     if (turn) turns.upsert({ ...turn, status: 'failed', error, completedAt: timestamp, updatedAt: timestamp });

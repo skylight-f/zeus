@@ -8,8 +8,8 @@ export function registerCodexSubagentQueryRoutes(options: { server: FastifyInsta
       return await options.application.list(request.params.projectId, request.params.conversationId);
     } catch (error) {
       const code = errorCode(error);
-      const statusCode = code === 'ZEUS_CONVERSATION_NOT_FOUND' ? 404 : 409;
-      return reply.code(statusCode).send({ error: code ?? 'ZEUS_CODEX_SUBAGENTS_READ_FAILED', message: error instanceof Error ? error.message : 'Failed to read Codex subagents.' });
+      const statusCode = code === 'ASTRA_CONVERSATION_NOT_FOUND' ? 404 : 409;
+      return reply.code(statusCode).send({ error: code ?? 'ASTRA_CODEX_SUBAGENTS_READ_FAILED', message: error instanceof Error ? error.message : 'Failed to read Codex subagents.' });
     }
   });
 
@@ -18,8 +18,8 @@ export function registerCodexSubagentQueryRoutes(options: { server: FastifyInsta
       return await options.application.read(request.params.projectId, request.params.conversationId, request.params.threadId);
     } catch (error) {
       const code = errorCode(error);
-      const statusCode = code === 'ZEUS_CONVERSATION_NOT_FOUND' || code === 'ZEUS_CODEX_SUBAGENT_NOT_FOUND' ? 404 : 409;
-      return reply.code(statusCode).send({ error: code ?? 'ZEUS_CODEX_SUBAGENT_THREAD_READ_FAILED', message: error instanceof Error ? error.message : 'Failed to read Codex subagent thread.' });
+      const statusCode = code === 'ASTRA_CONVERSATION_NOT_FOUND' || code === 'ASTRA_CODEX_SUBAGENT_NOT_FOUND' ? 404 : 409;
+      return reply.code(statusCode).send({ error: code ?? 'ASTRA_CODEX_SUBAGENT_THREAD_READ_FAILED', message: error instanceof Error ? error.message : 'Failed to read Codex subagent thread.' });
     }
   });
 }

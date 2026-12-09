@@ -59,7 +59,7 @@ export interface CommandEnvelope<TPayload extends Record<string, unknown> = Reco
   payload: TPayload;
 }
 
-export type CommandEnvelopeErrorCode = 'ZEUS_COMMAND_ENVELOPE_INVALID' | 'ZEUS_COMMAND_ENVELOPE_SCHEMA_MISMATCH' | 'ZEUS_COMMAND_EXPECTED_REVISION_CONFLICT' | 'ZEUS_DOMAIN_STATE_TRANSITION_REJECTED';
+export type CommandEnvelopeErrorCode = 'ASTRA_COMMAND_ENVELOPE_INVALID' | 'ASTRA_COMMAND_ENVELOPE_SCHEMA_MISMATCH' | 'ASTRA_COMMAND_EXPECTED_REVISION_CONFLICT' | 'ASTRA_DOMAIN_STATE_TRANSITION_REJECTED';
 
 export class CommandEnvelopeError extends Error {
   readonly name = 'CommandEnvelopeError';
@@ -77,7 +77,7 @@ export class CommandEnvelopeError extends Error {
 export function parseCommandEnvelope<TPayload extends Record<string, unknown> = Record<string, unknown>>(value: unknown): CommandEnvelope<TPayload> {
   if (!isPlainRecord(value)) throw invalidEnvelope('Command envelope must be an object.', { field: '$' });
   if (value.schemaGeneration !== commandEnvelopeSchemaGeneration) {
-    throw new CommandEnvelopeError('ZEUS_COMMAND_ENVELOPE_SCHEMA_MISMATCH', 'Command envelope schema generation is unsupported.', {
+    throw new CommandEnvelopeError('ASTRA_COMMAND_ENVELOPE_SCHEMA_MISMATCH', 'Command envelope schema generation is unsupported.', {
       expected: commandEnvelopeSchemaGeneration,
       actual: typeof value.schemaGeneration === 'string' ? value.schemaGeneration : null,
     });
@@ -141,7 +141,7 @@ function parseOptionalTraceIdentity(value: unknown): string | null | undefined {
 export function assertExpectedRevision(currentRevision: number, expectedRevision: number | null, scope: CommandTargetScope): void {
   if (!Number.isSafeInteger(currentRevision) || currentRevision < 0) throw invalidEnvelope('Current revision must be a non-negative safe integer.', { field: 'currentRevision' });
   if (expectedRevision === null || currentRevision === expectedRevision) return;
-  throw new CommandEnvelopeError('ZEUS_COMMAND_EXPECTED_REVISION_CONFLICT', 'Command expected revision is stale.', {
+  throw new CommandEnvelopeError('ASTRA_COMMAND_EXPECTED_REVISION_CONFLICT', 'Command expected revision is stale.', {
     scopeKind: scope.kind,
     scopeId: scope.id,
     expectedRevision,
@@ -183,7 +183,7 @@ export function defineDomainStateMachine<TState extends string>(machine: DomainS
 
 export function assertDomainStateTransition<TState extends string>(machine: DomainStateMachine<TState>, from: TState, to: TState): void {
   if (from === to || machine.transitions[from]?.includes(to)) return;
-  throw new CommandEnvelopeError('ZEUS_DOMAIN_STATE_TRANSITION_REJECTED', `${machine.name} state transition is not allowed.`, {
+  throw new CommandEnvelopeError('ASTRA_DOMAIN_STATE_TRANSITION_REJECTED', `${machine.name} state transition is not allowed.`, {
     machine: machine.name,
     from,
     to,
@@ -280,5 +280,5 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function invalidEnvelope(message: string, details: Readonly<Record<string, string | number | boolean | null>>): CommandEnvelopeError {
-  return new CommandEnvelopeError('ZEUS_COMMAND_ENVELOPE_INVALID', message, details);
+  return new CommandEnvelopeError('ASTRA_COMMAND_ENVELOPE_INVALID', message, details);
 }

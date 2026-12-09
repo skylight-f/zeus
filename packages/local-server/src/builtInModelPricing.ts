@@ -1,4 +1,4 @@
-import type { MeteredCharge, MeteredPrice, ModelPrice } from '@zeus/shared';
+import type { MeteredCharge, MeteredPrice, ModelPrice } from '@astra/shared';
 
 /** 百炼缓存命中倍率来自同一地域的官方缓存说明。 */
 export const bailianCachePricingUrl = 'https://help.aliyun.com/zh/model-studio/context-cache';

@@ -9,9 +9,9 @@
 }
 .cm-panels.cm-panels-top:has(.file-find-bar),
 .file-find-slot:has(> .file-find-bar) {
-  background: var(--zeus-product-panel);
-  border-bottom: 1px solid var(--zeus-control-border);
-  color: var(--zeus-control-text);
+  background: var(--astra-product-panel);
+  border-bottom: 1px solid var(--astra-control-border);
+  color: var(--astra-control-text);
 }
 .file-find-bar {
   align-items: flex-end;
@@ -24,8 +24,8 @@
 .file-find-line,
 .file-find-replace {
   align-items: center;
-  background: var(--zeus-control-bg);
-  border: 1px solid var(--zeus-control-border);
+  background: var(--astra-control-bg);
+  border: 1px solid var(--astra-control-border);
   border-radius: 7px;
   display: flex;
   flex-wrap: wrap;
@@ -36,8 +36,8 @@
 }
 .file-find-query {
   align-items: center;
-  background: var(--zeus-control-bg-hover);
-  border: 1px solid var(--zeus-control-border);
+  background: var(--astra-control-bg-hover);
+  border: 1px solid var(--astra-control-border);
   border-radius: 4px;
   display: flex;
   flex: 1 1 158px;
@@ -56,10 +56,10 @@
   padding: 0;
 }
 .file-find-query:focus-within {
-  border-color: var(--zeus-brand-text);
+  border-color: var(--astra-brand-text);
 }
 .file-find-query output {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   padding-inline-start: 6px;
@@ -92,18 +92,18 @@
 .file-find-controls button:hover:not(:disabled),
 .file-find-controls button[aria-pressed='true'],
 .file-find-controls button[aria-expanded='true'] {
-  background: var(--zeus-control-bg-active);
-  color: var(--zeus-brand-text);
+  background: var(--astra-control-bg-active);
+  color: var(--astra-brand-text);
 }
 .file-find-controls button:disabled {
   opacity: 0.45;
 }
 .file-find-controls select,
 .file-find-replace input {
-  background: var(--zeus-control-bg);
-  border: 1px solid var(--zeus-control-border);
+  background: var(--astra-control-bg);
+  border: 1px solid var(--astra-control-border);
   border-radius: 4px;
-  color: var(--zeus-control-text);
+  color: var(--astra-control-text);
   font: inherit;
   font-size: 12px;
   min-block-size: 26px;
@@ -122,7 +122,7 @@
   inline-size: 185px;
 }
 .file-find-bar :is(button, select, input):focus-visible {
-  outline: 2px solid var(--zeus-brand-text);
+  outline: 2px solid var(--astra-brand-text);
   outline-offset: 1px;
 }
 .file-find-bar .file-find-query input:focus-visible {

@@ -5,12 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { BrowserCuaBridge } from './browserCuaBridge.js';
 
-/** 为 Zeus 自有窗口登记仅同一系统用户可发现的后台文本输入能力。 */
+/** 为 Astra 自有窗口登记仅同一系统用户可发现的后台文本输入能力。 */
 export class ComputerElectronBridge {
   /** 复用私有 CDP 传输，不启动 Electron 的公共调试端口。 */
   private readonly bridge = new BrowserCuaBridge();
   /** 原生 worker 与 Main 使用相同的系统临时目录和用户身份。 */
-  private readonly directory = join(tmpdir(), `zeus-cua-electron-${process.getuid!()}`);
+  private readonly directory = join(tmpdir(), `astra-cua-electron-${process.getuid!()}`);
   /** 关闭时撤销当前实例写入的全部窗口凭证。 */
   private readonly files = new Set<string>();
   /** 连接地址仅在 Main 与受控原生 worker 间传递。 */
@@ -19,12 +19,12 @@ export class ComputerElectronBridge {
   private closed = false;
   /** 窗口创建事件只登记该窗口，不激活或抬升窗口。 */
   private readonly onWindow = (_event: unknown, window: BrowserWindow): void => {
-    void this.register(window).catch(() => console.warn('Zeus 窗口后台输入桥登记失败。'));
+    void this.register(window).catch(() => console.warn('Astra 窗口后台输入桥登记失败。'));
   };
 
   /** 同时覆盖已存在窗口和之后创建的设置、编辑器等独立窗口。 */
   constructor() {
-    void this.endpoint.catch(() => console.warn('Zeus 窗口后台输入桥启动失败。'));
+    void this.endpoint.catch(() => console.warn('Astra 窗口后台输入桥启动失败。'));
     app.on('browser-window-created', this.onWindow);
     for (const window of BrowserWindow.getAllWindows()) this.onWindow(undefined, window);
   }

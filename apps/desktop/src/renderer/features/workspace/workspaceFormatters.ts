@@ -1,11 +1,11 @@
-import { defaultTaskManagementStatusConfig, normalizeInputSuggestionSettings, normalizeTaskManagementStatusConfig } from '@zeus/shared';
+import { defaultTaskManagementStatusConfig, normalizeInputSuggestionSettings, normalizeTaskManagementStatusConfig } from '@astra/shared';
 import { type AppLanguage } from './workspaceCopy.js';
 import { normalizeTaskTableColumnPreferences, normalizeTaskTableEnumSortOrders } from '../../task/taskWorkspaceModel.js';
 import { type AiRuntimeLogEntry, type AppShellSettings, type ExecuteGitOperationRequest, type GitDiffHunk, type GitDiffSummary, type GitOperationConfirmation } from '../../apiClient.js';
 import type { UpdateAppShellSettingsRequest } from '../settings/settingsContracts.js';
 import { getLanguageCopy, normalizeCodeWorkspaceByProject, normalizeTaskExpandedIdsByProject, normalizeTaskPageView, normalizeTaskStatusFilter, normalizeTaskViewMode } from './workspaceSupport.js';
 
-export const GENERIC_SHELL_CRITICAL_CONFIRMATION_PHRASE = 'ZEUS HIGH RISK';
+export const GENERIC_SHELL_CRITICAL_CONFIRMATION_PHRASE = 'ASTRA HIGH RISK';
 
 export type GenericShellCommandRiskLevel = 'empty' | 'medium' | 'critical';
 

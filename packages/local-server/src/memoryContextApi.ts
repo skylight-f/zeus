@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { CommandEnvelopeError, parseCommandEnvelope, type CommandEnvelope } from '@zeus/shared';
-import { CommandDeliveryRepository, CommandDeliveryStoreError, LongTermMemoryRepository, LongTermMemoryStoreError, type ListLongTermMemoriesInput, type LongTermMemoryRecord, type RecordLongTermMemoryCandidateInput } from '@zeus/storage';
+import { CommandEnvelopeError, parseCommandEnvelope, type CommandEnvelope } from '@astra/shared';
+import { CommandDeliveryRepository, CommandDeliveryStoreError, LongTermMemoryRepository, LongTermMemoryStoreError, type ListLongTermMemoriesInput, type LongTermMemoryRecord, type RecordLongTermMemoryCandidateInput } from '@astra/storage';
 import { compileContext, ContextCompilerError, longTermMemoryContextFragment, renderCompiledContext, type CompileContextInput, type ContextBudget } from './contextCompiler.js';
 import { ContextSourceCatalog, ContextSourceCatalogError } from './contextSourceCatalog.js';
 
@@ -95,7 +95,7 @@ export class MemoryContextApplicationService {
         assertNoInputKeys(input, ['id', 'recordedAt'], memoryCommandTypes.candidateRecord);
         const result = this.options.memory.recordCandidate({ ...input, id: operationIdentity, recordedAt: occurredAt });
         if (!result.accepted) {
-          throw new LongTermMemoryStoreError('ZEUS_LONG_TERM_MEMORY_CANDIDATE_REJECTED', '任务事实、一次性结果和运行证据不能进入长期记忆。', { candidateKind: result.reason });
+          throw new LongTermMemoryStoreError('ASTRA_LONG_TERM_MEMORY_CANDIDATE_REJECTED', '任务事实、一次性结果和运行证据不能进入长期记忆。', { candidateKind: result.reason });
         }
         return result.record;
       },
@@ -125,7 +125,7 @@ export class MemoryContextApplicationService {
       resultRecordId: () => id,
       mutate: (input, _operationIdentity, occurredAt) => {
         assertExactInputKeys(input, ['reason'], memoryCommandTypes.recordTombstone);
-        if (typeof input.reason !== 'string') throw new MemoryContextApiError('ZEUS_MEMORY_CONTEXT_INVALID_ARGUMENT', 'reason is required.', 400);
+        if (typeof input.reason !== 'string') throw new MemoryContextApiError('ASTRA_MEMORY_CONTEXT_INVALID_ARGUMENT', 'reason is required.', 400);
         return this.options.memory.tombstone(id, { at: occurredAt, reason: input.reason });
       },
     });
@@ -133,12 +133,12 @@ export class MemoryContextApplicationService {
 
   async previewContext(input: ContextPreviewInput) {
     const project = this.options.getProject(input.projectId);
-    if (!project) throw new MemoryContextApiError('ZEUS_CONTEXT_PROJECT_NOT_FOUND', 'Project not found.', 404);
+    if (!project) throw new MemoryContextApiError('ASTRA_CONTEXT_PROJECT_NOT_FOUND', 'Project not found.', 404);
     const asOf = input.asOf ?? this.options.now().toISOString();
     const memory = this.options.memory.resolveForContext({ projectId: project.id, asOf, minimumConfidence: input.minimumMemoryConfidence });
     const rootId = `project:${project.id}`;
     /** 全局规则真源目录作为独立受控根登记，保证预览与真实派发看到同一份规则。 */
-    const globalRulesRootId = 'zeus:agent-rules';
+    const globalRulesRootId = 'astra:agent-rules';
     const agentRulesRoot = this.options.agentRulesDirectory ? [{ id: globalRulesRootId, path: this.options.agentRulesDirectory }] : [];
     const catalog = new ContextSourceCatalog([...agentRulesRoot, { id: rootId, path: project.localPath }]);
     const agentRules = await catalog.agentRulesFragment({
@@ -200,7 +200,7 @@ export class MemoryContextApplicationService {
     const parsed = parseMemoryMutationRequest<TInput>(definition.value, definition.commandType);
     const expectedScopeId = definition.expectedScopeId(parsed.input);
     if (parsed.command.scope.id !== expectedScopeId) {
-      throw new MemoryContextApiError('ZEUS_MEMORY_CONTEXT_INVALID_ARGUMENT', 'Memory command scope does not match the addressed resource.', 400);
+      throw new MemoryContextApiError('ASTRA_MEMORY_CONTEXT_INVALID_ARGUMENT', 'Memory command scope does not match the addressed resource.', 400);
     }
     const occurredAt = this.options.now().toISOString();
     const resourceId = definition.resourceId(parsed.input, parsed.operationIdentity);
@@ -241,7 +241,7 @@ export class MemoryContextApiError extends Error {
   readonly name = 'MemoryContextApiError';
 
   constructor(
-    readonly code: 'ZEUS_CONTEXT_PROJECT_NOT_FOUND' | 'ZEUS_MEMORY_CONTEXT_INVALID_ARGUMENT',
+    readonly code: 'ASTRA_CONTEXT_PROJECT_NOT_FOUND' | 'ASTRA_MEMORY_CONTEXT_INVALID_ARGUMENT',
     message: string,
     readonly statusCode: 400 | 404 | 409 | 422,
   ) {
@@ -306,7 +306,7 @@ export function registerMemoryContextApi(server: FastifyInstance, service: Memor
   server.post('/api/projects/:projectId/tasks/:taskId/context/preview', async (request: FastifyRequest<{ Params: { projectId: string; taskId: string }; Body: Omit<ContextPreviewInput, 'projectId' | 'taskId'> }>, reply) => {
     try {
       const body = requireObjectBody(request.body);
-      if (typeof body.taskCode !== 'string' || !isRecord(body.provider)) throw new MemoryContextApiError('ZEUS_MEMORY_CONTEXT_INVALID_ARGUMENT', 'taskCode and provider are required.', 400);
+      if (typeof body.taskCode !== 'string' || !isRecord(body.provider)) throw new MemoryContextApiError('ASTRA_MEMORY_CONTEXT_INVALID_ARGUMENT', 'taskCode and provider are required.', 400);
       return await service.previewContext({ ...(body as unknown as Omit<ContextPreviewInput, 'projectId' | 'taskId'>), projectId: request.params.projectId, taskId: request.params.taskId });
     } catch (error) {
       return sendMemoryContextError(reply, error);
@@ -326,17 +326,17 @@ function parseMemoryMutationRequest<TInput extends Record<string, unknown>>(valu
   assertExactInputKeys(body, ['command', 'input'], expectedCommandType);
   const command = parseCommandEnvelope<MemoryMutationCommandPayload>(body.command);
   if (command.commandType !== expectedCommandType) {
-    throw new MemoryContextApiError('ZEUS_MEMORY_CONTEXT_INVALID_ARGUMENT', `Expected command type ${expectedCommandType}.`, 400);
+    throw new MemoryContextApiError('ASTRA_MEMORY_CONTEXT_INVALID_ARGUMENT', `Expected command type ${expectedCommandType}.`, 400);
   }
-  if (command.scope.kind !== 'memory') throw new MemoryContextApiError('ZEUS_MEMORY_CONTEXT_INVALID_ARGUMENT', 'Memory mutations require command scope kind memory.', 400);
-  if (command.expectedRevision !== null) throw new MemoryContextApiError('ZEUS_MEMORY_CONTEXT_INVALID_ARGUMENT', 'Memory records do not expose a numeric revision; expectedRevision must be null.', 400);
+  if (command.scope.kind !== 'memory') throw new MemoryContextApiError('ASTRA_MEMORY_CONTEXT_INVALID_ARGUMENT', 'Memory mutations require command scope kind memory.', 400);
+  if (command.expectedRevision !== null) throw new MemoryContextApiError('ASTRA_MEMORY_CONTEXT_INVALID_ARGUMENT', 'Memory records do not expose a numeric revision; expectedRevision must be null.', 400);
   assertExactInputKeys(command.payload, ['inputSha256', 'operationIdentity'], expectedCommandType);
   const operationIdentity = boundedCommandIdentity(command.payload.operationIdentity, 'command.payload.operationIdentity');
   const declaredInputSha256 = validCommandSha256(command.payload.inputSha256, 'command.payload.inputSha256');
   const input = requireObjectBody(body.input) as TInput;
   const inputSha256 = sha256(canonicalJson(input));
   if (inputSha256 !== declaredInputSha256) {
-    throw new MemoryContextApiError('ZEUS_MEMORY_CONTEXT_INVALID_ARGUMENT', 'Memory command inputSha256 does not match Body.input.', 400);
+    throw new MemoryContextApiError('ASTRA_MEMORY_CONTEXT_INVALID_ARGUMENT', 'Memory command inputSha256 does not match Body.input.', 400);
   }
   return { command, input, inputSha256, operationIdentity };
 }
@@ -344,7 +344,7 @@ function parseMemoryMutationRequest<TInput extends Record<string, unknown>>(valu
 /** Candidate scope 对同一个 Memory head 稳定，不随正文或候选记录 ID 改变。 */
 export function memoryHeadCommandScopeId(input: Pick<NewMemoryCandidate, 'memoryKey' | 'scope'>): string {
   if (typeof input.memoryKey !== 'string' || !isRecord(input.scope) || typeof input.scope.kind !== 'string' || typeof input.scope.id !== 'string') {
-    throw new MemoryContextApiError('ZEUS_MEMORY_CONTEXT_INVALID_ARGUMENT', 'Memory candidate requires memoryKey and scope.', 400);
+    throw new MemoryContextApiError('ASTRA_MEMORY_CONTEXT_INVALID_ARGUMENT', 'Memory candidate requires memoryKey and scope.', 400);
   }
   return `head_${sha256(canonicalJson({ memoryKey: input.memoryKey, scope: { id: input.scope.id, kind: input.scope.kind } })).slice(0, 48)}`;
 }
@@ -357,7 +357,7 @@ export function memoryRecordCommandScopeId(recordId: string): string {
 function assertNoInputKeys(value: Record<string, unknown>, prohibited: readonly string[], commandType: MemoryCommandType): void {
   const found = prohibited.filter((key) => Object.hasOwn(value, key));
   if (found.length > 0) {
-    throw new MemoryContextApiError('ZEUS_MEMORY_CONTEXT_INVALID_ARGUMENT', `${commandType} input contains server-owned fields: ${found.join(', ')}.`, 400);
+    throw new MemoryContextApiError('ASTRA_MEMORY_CONTEXT_INVALID_ARGUMENT', `${commandType} input contains server-owned fields: ${found.join(', ')}.`, 400);
   }
 }
 
@@ -365,7 +365,7 @@ function assertExactInputKeys(value: Record<string, unknown>, expected: readonly
   const actual = Object.keys(value).sort();
   const normalizedExpected = [...expected].sort();
   if (actual.length !== normalizedExpected.length || actual.some((key, index) => key !== normalizedExpected[index])) {
-    throw new MemoryContextApiError('ZEUS_MEMORY_CONTEXT_INVALID_ARGUMENT', `${context} must contain exactly: ${normalizedExpected.join(', ')}.`, 400);
+    throw new MemoryContextApiError('ASTRA_MEMORY_CONTEXT_INVALID_ARGUMENT', `${context} must contain exactly: ${normalizedExpected.join(', ')}.`, 400);
   }
 }
 
@@ -373,11 +373,11 @@ function canonicalJson(value: unknown): string {
   if (value === null) return 'null';
   if (typeof value === 'string' || typeof value === 'boolean') return JSON.stringify(value);
   if (typeof value === 'number') {
-    if (!Number.isFinite(value)) throw new MemoryContextApiError('ZEUS_MEMORY_CONTEXT_INVALID_ARGUMENT', 'Memory command input must contain finite JSON numbers.', 400);
+    if (!Number.isFinite(value)) throw new MemoryContextApiError('ASTRA_MEMORY_CONTEXT_INVALID_ARGUMENT', 'Memory command input must contain finite JSON numbers.', 400);
     return JSON.stringify(value);
   }
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
-  if (!isRecord(value)) throw new MemoryContextApiError('ZEUS_MEMORY_CONTEXT_INVALID_ARGUMENT', 'Memory command input must be JSON data.', 400);
+  if (!isRecord(value)) throw new MemoryContextApiError('ASTRA_MEMORY_CONTEXT_INVALID_ARGUMENT', 'Memory command input must be JSON data.', 400);
   return `{${Object.keys(value)
     .sort()
     .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`)
@@ -389,13 +389,13 @@ function sha256(value: string): string {
 }
 
 function validCommandSha256(value: unknown, field: string): string {
-  if (typeof value !== 'string' || !/^[0-9a-f]{64}$/u.test(value)) throw new MemoryContextApiError('ZEUS_MEMORY_CONTEXT_INVALID_ARGUMENT', `${field} must be a lowercase SHA-256.`, 400);
+  if (typeof value !== 'string' || !/^[0-9a-f]{64}$/u.test(value)) throw new MemoryContextApiError('ASTRA_MEMORY_CONTEXT_INVALID_ARGUMENT', `${field} must be a lowercase SHA-256.`, 400);
   return value;
 }
 
 function boundedCommandIdentity(value: unknown, field: string): string {
   if (typeof value !== 'string' || value.trim() !== value || value.length === 0 || value.length > 256 || value.includes('\0')) {
-    throw new MemoryContextApiError('ZEUS_MEMORY_CONTEXT_INVALID_ARGUMENT', `${field} must be a non-empty stable identity of at most 256 characters.`, 400);
+    throw new MemoryContextApiError('ASTRA_MEMORY_CONTEXT_INVALID_ARGUMENT', `${field} must be a non-empty stable identity of at most 256 characters.`, 400);
   }
   return value;
 }
@@ -407,11 +407,11 @@ function latestMemoryWatermark(values: string[]): string {
 function parseScope(kind: string, id: string | undefined): { kind: 'global' | 'project' | 'employee'; id: string } {
   if (kind === 'global') return { kind, id: id ?? '*' };
   if ((kind === 'project' || kind === 'employee') && id !== undefined) return { kind, id };
-  throw new MemoryContextApiError('ZEUS_MEMORY_CONTEXT_INVALID_ARGUMENT', 'scopeKind/scopeId is invalid.', 400);
+  throw new MemoryContextApiError('ASTRA_MEMORY_CONTEXT_INVALID_ARGUMENT', 'scopeKind/scopeId is invalid.', 400);
 }
 
 function parseCursor(updatedAt: string | undefined, id: string | undefined): { updatedAt: string; id: string } {
-  if (updatedAt === undefined || id === undefined) throw new MemoryContextApiError('ZEUS_MEMORY_CONTEXT_INVALID_ARGUMENT', 'beforeUpdatedAt and beforeId must be provided together.', 400);
+  if (updatedAt === undefined || id === undefined) throw new MemoryContextApiError('ASTRA_MEMORY_CONTEXT_INVALID_ARGUMENT', 'beforeUpdatedAt and beforeId must be provided together.', 400);
   return { updatedAt, id };
 }
 
@@ -419,18 +419,18 @@ function parseBoolean(value: string | undefined, fallback: boolean): boolean {
   if (value === undefined) return fallback;
   if (value === 'true') return true;
   if (value === 'false') return false;
-  throw new MemoryContextApiError('ZEUS_MEMORY_CONTEXT_INVALID_ARGUMENT', 'Boolean query value must be true or false.', 400);
+  throw new MemoryContextApiError('ASTRA_MEMORY_CONTEXT_INVALID_ARGUMENT', 'Boolean query value must be true or false.', 400);
 }
 
 function parseOptionalNumber(value: string | undefined): number | undefined {
   if (value === undefined) return undefined;
   const parsed = Number(value);
-  if (!Number.isFinite(parsed)) throw new MemoryContextApiError('ZEUS_MEMORY_CONTEXT_INVALID_ARGUMENT', 'Numeric query value is invalid.', 400);
+  if (!Number.isFinite(parsed)) throw new MemoryContextApiError('ASTRA_MEMORY_CONTEXT_INVALID_ARGUMENT', 'Numeric query value is invalid.', 400);
   return parsed;
 }
 
 function requireObjectBody(value: unknown): Record<string, unknown> {
-  if (!isRecord(value)) throw new MemoryContextApiError('ZEUS_MEMORY_CONTEXT_INVALID_ARGUMENT', 'Request body must be an object.', 400);
+  if (!isRecord(value)) throw new MemoryContextApiError('ASTRA_MEMORY_CONTEXT_INVALID_ARGUMENT', 'Request body must be an object.', 400);
   return value;
 }
 
@@ -441,21 +441,21 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function sendMemoryContextError(reply: FastifyReply, error: unknown) {
   if (error instanceof MemoryContextApiError) return reply.code(error.statusCode).send({ error: error.code, message: error.message });
   if (error instanceof LongTermMemoryStoreError) {
-    const statusCode = error.code === 'ZEUS_LONG_TERM_MEMORY_NOT_FOUND' ? 404 : error.code === 'ZEUS_LONG_TERM_MEMORY_HEAD_CONFLICT' ? 409 : error.code === 'ZEUS_LONG_TERM_MEMORY_CANDIDATE_REJECTED' ? 422 : 400;
+    const statusCode = error.code === 'ASTRA_LONG_TERM_MEMORY_NOT_FOUND' ? 404 : error.code === 'ASTRA_LONG_TERM_MEMORY_HEAD_CONFLICT' ? 409 : error.code === 'ASTRA_LONG_TERM_MEMORY_CANDIDATE_REJECTED' ? 422 : 400;
     return reply.code(statusCode).send({ error: error.code, message: error.message, details: error.details });
   }
   if (error instanceof CommandEnvelopeError) {
-    const statusCode = error.code === 'ZEUS_COMMAND_EXPECTED_REVISION_CONFLICT' || error.code === 'ZEUS_DOMAIN_STATE_TRANSITION_REJECTED' ? 409 : 400;
+    const statusCode = error.code === 'ASTRA_COMMAND_EXPECTED_REVISION_CONFLICT' || error.code === 'ASTRA_DOMAIN_STATE_TRANSITION_REJECTED' ? 409 : 400;
     return reply.code(statusCode).send({ error: error.code, message: error.message, details: error.details });
   }
   if (error instanceof CommandDeliveryStoreError) {
-    const statusCode = error.code === 'ZEUS_COMMAND_DELIVERY_INVALID_ARGUMENT' ? 400 : 409;
+    const statusCode = error.code === 'ASTRA_COMMAND_DELIVERY_INVALID_ARGUMENT' ? 400 : 409;
     return reply.code(statusCode).send({ error: error.code, message: error.message, details: error.details });
   }
-  if (error instanceof ContextCompilerError) return reply.code(error.code === 'ZEUS_CONTEXT_COMPILER_INVALID_ARGUMENT' ? 400 : 409).send({ error: error.code, message: error.message, details: error.details });
+  if (error instanceof ContextCompilerError) return reply.code(error.code === 'ASTRA_CONTEXT_COMPILER_INVALID_ARGUMENT' ? 400 : 409).send({ error: error.code, message: error.message, details: error.details });
   if (error instanceof ContextSourceCatalogError) {
-    const statusCode = error.code === 'ZEUS_CONTEXT_SOURCE_NOT_FOUND' || error.code === 'ZEUS_CONTEXT_SOURCE_ROOT_NOT_FOUND' ? 404 : error.code === 'ZEUS_CONTEXT_SOURCE_CHANGED' ? 409 : 400;
+    const statusCode = error.code === 'ASTRA_CONTEXT_SOURCE_NOT_FOUND' || error.code === 'ASTRA_CONTEXT_SOURCE_ROOT_NOT_FOUND' ? 404 : error.code === 'ASTRA_CONTEXT_SOURCE_CHANGED' ? 409 : 400;
     return reply.code(statusCode).send({ error: error.code, message: error.message, details: error.details });
   }
-  return reply.code(500).send({ error: 'ZEUS_MEMORY_CONTEXT_FAILED', message: error instanceof Error ? error.message : 'Memory/context operation failed.' });
+  return reply.code(500).send({ error: 'ASTRA_MEMORY_CONTEXT_FAILED', message: error instanceof Error ? error.message : 'Memory/context operation failed.' });
 }

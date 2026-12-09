@@ -1,6 +1,6 @@
-import type { ConversationSystemMessage, ConversationSystemMessageInput, ConversationSystemMessagePage } from '@zeus/shared';
+import type { ConversationSystemMessage, ConversationSystemMessageInput, ConversationSystemMessagePage } from '@astra/shared';
 import type { SendConversationMessageResult } from './conversationContracts.js';
-import type { ConversationNavigationSnapshot } from '@zeus/shared';
+import type { ConversationNavigationSnapshot } from '@astra/shared';
 import type { ConversationHistoryItem } from '../conversations/conversationContracts.js';
 import type {
   ArchivedConversationChoicesSnapshot,
@@ -42,7 +42,7 @@ import type {
   TurnChangeSet,
   TurnChangeSetOperationResult,
 } from '../../session/sessionTypes.js';
-import type { ZeusRealtimeEvent } from '../../transport/dashboardClientContracts.js';
+import type { AstraRealtimeEvent } from '../../transport/dashboardClientContracts.js';
 import type { NativeProjectConversationChoiceGroupsSnapshot } from './conversationContracts.js';
 import { jsonRequest, type LocalApiTransport } from '../../transport/localApiTransport.js';
 import { buildConversationCommandRequest, conversationClientCommandTypes } from './conversationCommandClient.js';
@@ -50,14 +50,14 @@ import { buildConversationDispatchCommandRequest, conversationDispatchClientComm
 import { buildConversationStartCommandRequest, conversationStartClientCommandTypes } from './conversationStartCommandClient.js';
 
 export interface ConversationApiClient {
-  /** 分页读取 Zeus 系统消息，不请求模型历史。 */
+  /** 分页读取 Astra 系统消息，不请求模型历史。 */
   loadConversationSystemMessages(projectId: string, conversationId: string, cursor?: string): Promise<ConversationSystemMessagePage>;
   /** 通过公开命令保存系统消息及其恢复事实。 */
   saveConversationSystemMessage(projectId: string, conversationId: string, input: ConversationSystemMessageInput): Promise<ConversationSystemMessage>;
   /** 自动建议只提交轮次身份；主动润色才传草稿，模型和历史由服务端读取。 */
-  generateInputSuggestion: (input: import('@zeus/shared').InputSuggestionRequest, signal: AbortSignal, diagnosticId?: string) => Promise<import('@zeus/shared').InputSuggestionResult>;
+  generateInputSuggestion: (input: import('@astra/shared').InputSuggestionRequest, signal: AbortSignal, diagnosticId?: string) => Promise<import('@astra/shared').InputSuggestionResult>;
   /** 只读取 Core 的持久自动建议，断开此请求不会取消生成。 */
-  loadAutomaticInputSuggestion: (projectId: string, conversationId: string, signal: AbortSignal) => Promise<{ suggestion: import('@zeus/shared').AutomaticInputSuggestionState | null }>;
+  loadAutomaticInputSuggestion: (projectId: string, conversationId: string, signal: AbortSignal) => Promise<{ suggestion: import('@astra/shared').AutomaticInputSuggestionState | null }>;
   /** 当前会话或配置恢复时幂等登记任务，持续读取状态本身不产生用量。 */
   ensureAutomaticInputSuggestion: (projectId: string, conversationId: string, signal: AbortSignal) => Promise<{ ok: boolean }>;
   /** 明确取消绑定原轮次，旧窗口不能取消新回复的建议。 */
@@ -81,7 +81,7 @@ export interface ConversationApiClient {
   loadNativeConversationReadableSnapshot: (projectId: string, conversationId: string, options?: { signal?: AbortSignal }) => Promise<NativeConversationReadableSnapshot>;
   loadNativeConversationSessionMetrics: (projectId: string, conversationId: string) => Promise<NativeSessionMetricsSnapshot>;
   /** 按需读取完整会话明细，关闭浮层时允许取消请求。 */
-  loadNativeConversationInformation: (projectId: string, conversationId: string, signal?: AbortSignal) => Promise<import('@zeus/shared').ConversationInformation>;
+  loadNativeConversationInformation: (projectId: string, conversationId: string, signal?: AbortSignal) => Promise<import('@astra/shared').ConversationInformation>;
   /** 有界核对已加载条目的持久位置代次。 */
   loadNativeConversationTranscriptPlacements: (projectId: string, conversationId: string, entryIds: string[], expectedOrderEpoch?: number) => Promise<NativeConversationTranscriptPlacementBatch>;
   /** 单独刷新执行现场，避免命令事件触发正文重载。 */
@@ -175,7 +175,7 @@ export interface ConversationApiClient {
   resumeNativeQueue: (projectId: string, conversationId: string) => Promise<NativeQueueSnapshot>;
   recoverNativeQueue: (projectId: string, conversationId: string, intent: 'check' | 'continue') => Promise<NativeQueueSnapshot>;
   reorderNativeQueue: (projectId: string, conversationId: string, orderedSubmissionIds: string[]) => Promise<NativeQueueSnapshot>;
-  connectEvents: (onEvent: (event: ZeusRealtimeEvent) => void, options?: { afterEventId?: string; conversationId?: string; afterSequence?: number; syncStreamGeneration?: string }) => WebSocket;
+  connectEvents: (onEvent: (event: AstraRealtimeEvent) => void, options?: { afterEventId?: string; conversationId?: string; afterSequence?: number; syncStreamGeneration?: string }) => WebSocket;
 }
 
 export function createConversationApiClient(transport: LocalApiTransport): ConversationApiClient {
@@ -239,7 +239,7 @@ export function createConversationApiClient(transport: LocalApiTransport): Conve
     loadConversationNavigation: (projectId, conversationId) => transport.request<ConversationNavigationSnapshot>(`${conversationPath(projectId, conversationId)}/navigation`),
     loadNativeConversationSessionMetrics: (projectId, conversationId) => transport.request<NativeSessionMetricsSnapshot>(`${conversationPath(projectId, conversationId)}/session-metrics`),
     /** 浮层关闭或会话切换后可取消读取，不阻塞消息加载。 */
-    loadNativeConversationInformation: (projectId, conversationId, signal) => transport.request<import('@zeus/shared').ConversationInformation>(`${conversationPath(projectId, conversationId)}/information`, { signal }),
+    loadNativeConversationInformation: (projectId, conversationId, signal) => transport.request<import('@astra/shared').ConversationInformation>(`${conversationPath(projectId, conversationId)}/information`, { signal }),
     loadNativeConversationTranscriptPlacements: (projectId, conversationId, entryIds, expectedOrderEpoch) =>
       transport.request<NativeConversationTranscriptPlacementBatch>(`${conversationPath(projectId, conversationId)}/transcript/placements`, {
         ...jsonRequest('POST', { entryIds, ...(expectedOrderEpoch === undefined ? {} : { expectedOrderEpoch }) }),

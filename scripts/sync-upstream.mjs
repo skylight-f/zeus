@@ -2,13 +2,13 @@
 /* global process, console */
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { zeusDistribution as d, assertDistributionVersions } from './desktop-distribution.mjs';
+import { astraDistribution as d, assertDistributionVersions } from './desktop-distribution.mjs';
 
 // 上游仓库无需同步自身；默认关闭远端写入，本地命令只输出配置。
 if (d.repository === d.upstreamRepository) {
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'changed=false\n');
   console.log('当前仓库就是发行上游，无需同步。');
-} else if (process.env.ZEUS_UPSTREAM_SYNC !== 'true' || process.env.GITHUB_ACTIONS !== 'true' || process.env.GITHUB_REPOSITORY !== d.repository || !process.env.GITHUB_OUTPUT) {
+} else if (process.env.ASTRA_UPSTREAM_SYNC !== 'true' || process.env.GITHUB_ACTIONS !== 'true' || process.env.GITHUB_REPOSITORY !== d.repository || !process.env.GITHUB_OUTPUT) {
   console.log(`上游：${d.upstreamRepository}；集成分支：${d.integrationBranch}。请运行 Sync upstream 工作流。`);
 } else {
   const run = (command, args) => execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -30,7 +30,7 @@ if (d.repository === d.upstreamRepository) {
   } else {
     const existing = git('ls-remote', 'origin', `refs/heads/${branch}`);
     if (!existing) {
-      git('config', 'user.name', 'Zeus Upstream Bot');
+      git('config', 'user.name', 'Astra Upstream Bot');
       git('config', 'user.email', 'actions@users.noreply.github.com');
       git('switch', '-c', branch);
       try {

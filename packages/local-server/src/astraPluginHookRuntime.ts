@@ -2,19 +2,19 @@ import { randomUUID } from 'node:crypto';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
-import type { PluginHookTrustRecord } from '@zeus/storage';
-import { ensurePrivatePathSync } from '@zeus/storage/platform-security';
-import type { PluginActivationState } from './zeusPluginService.js';
-import { isCommandShell } from '@zeus/shared';
-import { resolveCommandInvocation, resolveExecutableInvocation, spawnManagedProcess } from '@zeus/ai-runtime';
+import type { PluginHookTrustRecord } from '@astra/storage';
+import { ensurePrivatePathSync } from '@astra/storage/platform-security';
+import type { PluginActivationState } from './astraPluginService.js';
+import { isCommandShell } from '@astra/shared';
+import { resolveCommandInvocation, resolveExecutableInvocation, spawnManagedProcess } from '@astra/ai-runtime';
 
-export type ZeusPluginHookEventName = 'PermissionRequest' | 'PostToolUse' | 'PostCompact' | 'PreCompact' | 'PreToolUse' | 'SessionEnd' | 'SessionStart' | 'SubagentStart' | 'SubagentStop' | 'UserPromptSubmit' | 'Stop';
+export type AstraPluginHookEventName = 'PermissionRequest' | 'PostToolUse' | 'PostCompact' | 'PreCompact' | 'PreToolUse' | 'SessionEnd' | 'SessionStart' | 'SubagentStart' | 'SubagentStop' | 'UserPromptSubmit' | 'Stop';
 
 /** 发送关键路径最多等待同步 Plugin Hook 30 秒，避免合法消息长期卡在准备阶段。 */
 export const pluginDispatchHookWaitLimitMs = 30_000;
 
-export interface ZeusPluginHookEvent {
-  event: ZeusPluginHookEventName;
+export interface AstraPluginHookEvent {
+  event: AstraPluginHookEventName;
   conversationId: string;
   cwd: string;
   model: string;
@@ -26,11 +26,11 @@ export interface ZeusPluginHookEvent {
   maximumWaitMs?: number;
 }
 
-export interface ZeusPluginHookRunResult {
+export interface AstraPluginHookRunResult {
   pluginId: string;
   pluginRevisionId: string;
   hookId: string;
-  event: ZeusPluginHookEventName;
+  event: AstraPluginHookEventName;
   state: 'completed' | 'skipped_untrusted' | 'skipped_disabled' | 'skipped_unsupported' | 'background_started' | 'failed' | 'timed_out';
   exitCode: number | null;
   output: Record<string, unknown> | null;
@@ -41,9 +41,9 @@ export interface ZeusPluginHookRunResult {
   error: string | null;
 }
 
-export interface ZeusPluginHookEventResult {
-  event: ZeusPluginHookEventName;
-  runs: ZeusPluginHookRunResult[];
+export interface AstraPluginHookEventResult {
+  event: AstraPluginHookEventName;
+  runs: AstraPluginHookRunResult[];
   /** 当前事件直接等待的 Hook 是否超时。 */
   foregroundTimedOut: boolean;
   permissionDecision: 'allow' | 'deny' | null;
@@ -57,31 +57,31 @@ export interface ZeusPluginHookEventResult {
   replaceToolResult: string | null;
 }
 
-export interface ZeusPluginHookRuntime {
-  emit(event: ZeusPluginHookEvent): Promise<ZeusPluginHookEventResult>;
+export interface AstraPluginHookRuntime {
+  emit(event: AstraPluginHookEvent): Promise<AstraPluginHookEventResult>;
   closeConversation(conversationId: string): Promise<void>;
   close(): Promise<void>;
 }
 
-export function createZeusPluginHookRuntime(options: {
+export function createAstraPluginHookRuntime(options: {
   runtimeRoot: string;
   dataRoot: string;
   getActivations(conversationId: string): Promise<PluginActivationState[]>;
   executeMcpTool?(input: { conversationId: string; pluginId: string; pluginRevisionId: string; serverId: string; toolName: string; args: Record<string, unknown>; signal: AbortSignal }): Promise<unknown>;
   dangerouslyBypassTrust?: boolean;
   publish?: (type: string, payload: Record<string, unknown>) => void;
-}): ZeusPluginHookRuntime {
+}): AstraPluginHookRuntime {
   if (!isAbsolute(options.runtimeRoot) || !isAbsolute(options.dataRoot)) throw new Error('Plugin Hook runtimeRoot/dataRoot 必须是绝对路径。');
   const backgroundByConversation = new Map<string, Set<BackgroundRun>>();
-  const backgroundOutputByConversation = new Map<string, ZeusPluginHookRunResult[]>();
+  const backgroundOutputByConversation = new Map<string, AstraPluginHookRunResult[]>();
 
-  async function emit(event: ZeusPluginHookEvent): Promise<ZeusPluginHookEventResult> {
+  async function emit(event: AstraPluginHookEvent): Promise<AstraPluginHookEventResult> {
     validateEvent(event);
     const activations = await options.getActivations(event.conversationId);
     const pending = backgroundOutputByConversation.get(event.conversationId)?.splice(0) ?? [];
     const candidates = matchingHookCandidates(activations, event);
-    const foreground: Array<Promise<ZeusPluginHookRunResult>> = [];
-    const immediate: ZeusPluginHookRunResult[] = [...pending];
+    const foreground: Array<Promise<AstraPluginHookRunResult>> = [];
+    const immediate: AstraPluginHookRunResult[] = [...pending];
     for (const candidate of candidates) {
       if (!candidate.trust.enabled) {
         immediate.push(skippedRun(candidate, event.event, 'skipped_disabled', false));
@@ -130,9 +130,9 @@ export function createZeusPluginHookRuntime(options: {
     return result;
   }
 
-  function scheduleBackground(candidate: HookCandidate, event: ZeusPluginHookEvent, trustedBypass: boolean): ZeusPluginHookRunResult {
+  function scheduleBackground(candidate: HookCandidate, event: AstraPluginHookEvent, trustedBypass: boolean): AstraPluginHookRunResult {
     const controller = new AbortController();
-    const run: BackgroundRun = { controller, promise: Promise.resolve(null as unknown as ZeusPluginHookRunResult) };
+    const run: BackgroundRun = { controller, promise: Promise.resolve(null as unknown as AstraPluginHookRunResult) };
     const set = backgroundByConversation.get(event.conversationId) ?? new Set<BackgroundRun>();
     backgroundByConversation.set(event.conversationId, set);
     set.add(run);
@@ -154,7 +154,7 @@ export function createZeusPluginHookRuntime(options: {
     };
   }
 
-  async function executeCandidate(candidate: HookCandidate, event: ZeusPluginHookEvent, trustedBypass: boolean, externalSignal?: AbortSignal, maximumWaitMs?: number): Promise<ZeusPluginHookRunResult> {
+  async function executeCandidate(candidate: HookCandidate, event: AstraPluginHookEvent, trustedBypass: boolean, externalSignal?: AbortSignal, maximumWaitMs?: number): Promise<AstraPluginHookRunResult> {
     const handler = hookHandler(candidate.hook.definition);
     const timeoutMs = hookTimeoutMs(handler, event.event, maximumWaitMs);
     const controller = new AbortController();
@@ -206,12 +206,12 @@ export function createZeusPluginHookRuntime(options: {
 
   async function executeCommandHook(input: {
     candidate: HookCandidate;
-    event: ZeusPluginHookEvent;
+    event: AstraPluginHookEvent;
     handler: Record<string, unknown> & { type: 'command'; command: string };
     input: Record<string, unknown>;
     signal: AbortSignal;
     trustedBypass: boolean;
-  }): Promise<ZeusPluginHookRunResult> {
+  }): Promise<AstraPluginHookRunResult> {
     await mkdir(join(options.dataRoot, input.candidate.activation.pluginId), { recursive: true, mode: 0o700 });
     /** Windows 覆盖与主脚本同属已冻结并获信任的插件定义。 */
     const handler = process.platform === 'win32' && isRecord(input.handler.windows) ? input.handler.windows : input.handler;
@@ -266,12 +266,12 @@ export function createZeusPluginHookRuntime(options: {
 
   async function executeMcpHook(input: {
     candidate: HookCandidate;
-    event: ZeusPluginHookEvent;
+    event: AstraPluginHookEvent;
     handler: Record<string, unknown> & { type: 'mcp_tool'; server: string; tool: string; input?: Record<string, unknown> };
     input: Record<string, unknown>;
     signal: AbortSignal;
     trustedBypass: boolean;
-  }): Promise<ZeusPluginHookRunResult> {
+  }): Promise<AstraPluginHookRunResult> {
     if (!options.executeMcpTool) throw new Error('Plugin MCP Broker 尚未启用。');
     const args = expandHookTemplates(input.handler.input ?? {}, input.input);
     const result = await options.executeMcpTool({
@@ -287,7 +287,7 @@ export function createZeusPluginHookRuntime(options: {
     return finishHookOutput({ candidate: input.candidate, event: input.event.event, exitCode: 0, stdout, stderr: '', trustedBypass: input.trustedBypass });
   }
 
-  async function finishHookOutput(input: { candidate: HookCandidate; event: ZeusPluginHookEventName; exitCode: number; stdout: string; stderr: string; trustedBypass: boolean }): Promise<ZeusPluginHookRunResult> {
+  async function finishHookOutput(input: { candidate: HookCandidate; event: AstraPluginHookEventName; exitCode: number; stdout: string; stderr: string; trustedBypass: boolean }): Promise<AstraPluginHookRunResult> {
     const spilled = await spillLargeOutput(input.candidate.activation, input.stdout, input.stderr);
     let output: Record<string, unknown> | null = null;
     const trimmed = input.stdout.trim();
@@ -380,10 +380,10 @@ interface HookCandidate {
 
 interface BackgroundRun {
   controller: AbortController;
-  promise: Promise<ZeusPluginHookRunResult>;
+  promise: Promise<AstraPluginHookRunResult>;
 }
 
-function matchingHookCandidates(activations: PluginActivationState[], event: ZeusPluginHookEvent): HookCandidate[] {
+function matchingHookCandidates(activations: PluginActivationState[], event: AstraPluginHookEvent): HookCandidate[] {
   const result: HookCandidate[] = [];
   for (const activation of activations) {
     for (const hook of activation.components.hooks) {
@@ -396,7 +396,7 @@ function matchingHookCandidates(activations: PluginActivationState[], event: Zeu
   return result;
 }
 
-function matcherMatches(event: ZeusPluginHookEvent, matcher: string | null): boolean {
+function matcherMatches(event: AstraPluginHookEvent, matcher: string | null): boolean {
   if (!matcher || matcher === '*' || event.event === 'UserPromptSubmit' || event.event === 'Stop') return true;
   const payload = event.payload ?? {};
   const value =
@@ -414,7 +414,7 @@ function matcherMatches(event: ZeusPluginHookEvent, matcher: string | null): boo
   return typeof value === 'string' && new RegExp(matcher).test(value);
 }
 
-function hookInput(event: ZeusPluginHookEvent): Record<string, unknown> {
+function hookInput(event: AstraPluginHookEvent): Record<string, unknown> {
   return {
     session_id: event.conversationId,
     transcript_path: event.transcriptPath ?? null,
@@ -428,7 +428,7 @@ function hookInput(event: ZeusPluginHookEvent): Record<string, unknown> {
 }
 
 /** 聚合 Hook 输出，派发超时只使用本轮等待的前台运行结果。 */
-function aggregateHookResults(event: ZeusPluginHookEventName, runs: ZeusPluginHookRunResult[], foregroundTimedOut: boolean): ZeusPluginHookEventResult {
+function aggregateHookResults(event: AstraPluginHookEventName, runs: AstraPluginHookRunResult[], foregroundTimedOut: boolean): AstraPluginHookEventResult {
   let permissionDecision: 'allow' | 'deny' | null = null;
   let permissionDecisionReason: string | null = null;
   let updatedInput: Record<string, unknown> | null = null;
@@ -482,7 +482,7 @@ function aggregateHookResults(event: ZeusPluginHookEventName, runs: ZeusPluginHo
   }
   return { event, runs, foregroundTimedOut, permissionDecision, permissionDecisionReason, updatedInput, additionalContext, systemMessages, continue: shouldContinue, stopReasons, continuationPrompts, replaceToolResult };
 
-  function applyBlock(blockEvent: ZeusPluginHookEventName, reason: string): void {
+  function applyBlock(blockEvent: AstraPluginHookEventName, reason: string): void {
     if (blockEvent === 'PreToolUse' || blockEvent === 'PermissionRequest') applyPermission('deny', reason);
     else if (blockEvent === 'PostToolUse') replaceToolResult = reason;
     else if (blockEvent === 'Stop' || blockEvent === 'SubagentStop') continuationPrompts.push(reason);
@@ -499,7 +499,7 @@ function aggregateHookResults(event: ZeusPluginHookEventName, runs: ZeusPluginHo
   }
 }
 
-function validateHookOutput(event: ZeusPluginHookEventName, exitCode: number, stdout: string, output: Record<string, unknown> | null): string | null {
+function validateHookOutput(event: AstraPluginHookEventName, exitCode: number, stdout: string, output: Record<string, unknown> | null): string | null {
   if ((event === 'Stop' || event === 'SubagentStop') && exitCode === 0 && stdout && !output) return `${event} Hook 退出码为 0 时必须输出 JSON 对象。`;
   if (!output) return null;
   const specific = isRecord(output.hookSpecificOutput) ? output.hookSpecificOutput : null;
@@ -512,7 +512,7 @@ function validateHookOutput(event: ZeusPluginHookEventName, exitCode: number, st
     if (Object.prototype.hasOwnProperty.call(specific ?? {}, 'updatedInput') && specific?.permissionDecision !== 'allow') return 'PreToolUse updatedInput 只能与 permissionDecision=allow 一起返回。';
   }
   if (event === 'PermissionRequest' && ['updatedInput', 'updatedPermissions', 'interrupt'].some((key) => Object.prototype.hasOwnProperty.call(specific ?? {}, key))) {
-    return 'PermissionRequest Hook 返回了保留字段，Zeus 已拒绝采用该决策。';
+    return 'PermissionRequest Hook 返回了保留字段，Astra 已拒绝采用该决策。';
   }
   if (event === 'PostToolUse' && Object.prototype.hasOwnProperty.call(output, 'updatedMCPToolOutput')) return 'PostToolUse Hook 的 updatedMCPToolOutput 尚未受支持。';
   return null;
@@ -526,7 +526,7 @@ function hookHandler(
 }
 
 /** 合并 Hook 自身超时、宿主上限和发送关键路径总等待上限。 */
-function hookTimeoutMs(handler: Record<string, unknown>, event: ZeusPluginHookEventName, maximumWaitMs?: number): number {
+function hookTimeoutMs(handler: Record<string, unknown>, event: AstraPluginHookEventName, maximumWaitMs?: number): number {
   const configuredMs = typeof handler.timeout === 'number' && Number.isFinite(handler.timeout) && handler.timeout > 0 ? handler.timeout * 1_000 : event === 'SessionEnd' ? 1_000 : 600_000;
   const hostLimitMs = event === 'SessionEnd' ? 3_000 : 600_000;
   return Math.max(1, Math.min(configuredMs, hostLimitMs, maximumWaitMs ?? hostLimitMs));
@@ -588,7 +588,7 @@ function stringifyTemplateValue(value: unknown): string {
   return typeof value === 'object' ? JSON.stringify(value) : String(value);
 }
 
-function skippedRun(candidate: HookCandidate, event: ZeusPluginHookEventName, state: ZeusPluginHookRunResult['state'], trustedBypass: boolean): ZeusPluginHookRunResult {
+function skippedRun(candidate: HookCandidate, event: AstraPluginHookEventName, state: AstraPluginHookRunResult['state'], trustedBypass: boolean): AstraPluginHookRunResult {
   return {
     pluginId: candidate.activation.pluginId,
     pluginRevisionId: candidate.activation.pluginRevisionId,
@@ -605,7 +605,7 @@ function skippedRun(candidate: HookCandidate, event: ZeusPluginHookEventName, st
   };
 }
 
-function sanitizeBackgroundResult(result: ZeusPluginHookRunResult): ZeusPluginHookRunResult {
+function sanitizeBackgroundResult(result: AstraPluginHookRunResult): AstraPluginHookRunResult {
   if (!result.output) return result;
   const output = { ...result.output };
   delete output.decision;
@@ -622,7 +622,7 @@ function sanitizeBackgroundResult(result: ZeusPluginHookRunResult): ZeusPluginHo
   return { ...result, output };
 }
 
-function validateEvent(event: ZeusPluginHookEvent): void {
+function validateEvent(event: AstraPluginHookEvent): void {
   if (!event.conversationId.trim() || !isAbsolute(event.cwd) || !event.model.trim()) throw new Error('Plugin Hook 事件缺少稳定会话、cwd 或模型身份。');
   if (event.maximumWaitMs !== undefined && (!Number.isFinite(event.maximumWaitMs) || event.maximumWaitMs <= 0)) throw new Error('Plugin Hook 最大等待时间必须是正数。');
 }

@@ -1,10 +1,10 @@
-import { tokenUsageFields } from '@zeus/shared';
+import { tokenUsageFields } from '@astra/shared';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { randomId } from './randomId.js';
 import type { ArtifactRef } from './artifactStore.js';
-import type { ZeusDatabasePort } from './databasePort.js';
-import { conversationProcessProviderItemId, splitEstimatedUsageCosts, sumEstimatedCosts, type CodexUsageEstimate, type ConversationTurnUsage, type TokenUsageBreakdown } from '@zeus/shared';
+import type { AstraDatabasePort } from './databasePort.js';
+import { conversationProcessProviderItemId, splitEstimatedUsageCosts, sumEstimatedCosts, type CodexUsageEstimate, type ConversationTurnUsage, type TokenUsageBreakdown } from '@astra/shared';
 import { ConversationTranscriptRepository, hashConversationTranscriptContent, modelHistoryVisibleInTranscriptSql, providerEntryId } from './conversationTranscriptStore.js';
 
 /** 菜单栏与会话共用测速条件；历史记录中混入用户回答、审批或 MCP 交互的请求也必须排除。 */
@@ -270,7 +270,7 @@ export interface ConversationSessionMetricsSnapshot {
   turnUsage: Record<string, ConversationTurnUsage>;
   cost: {
     /** 原币费用，与美元兼容字段独立。 */
-    costs?: import('@zeus/shared').EstimatedMoney[];
+    costs?: import('@astra/shared').EstimatedMoney[];
     apiEquivalentUsd: number | null;
     priceCoverage: number | null;
     pricingCatalogDate: string | null;
@@ -394,7 +394,7 @@ interface AcceptCurrentSegmentInput {
 const schemaMigrationId = '20260816_0311_unified_conversation_segments';
 
 /** 建立统一会话语义表，并把所有旧 Provider 身份一次性封存为只读分段。 */
-export function migrateUnifiedConversationStoreSchema(db: ZeusDatabasePort): void {
+export function migrateUnifiedConversationStoreSchema(db: AstraDatabasePort): void {
   db.execute(`
     CREATE TABLE IF NOT EXISTS conversation_store_metadata (
       singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
@@ -628,7 +628,7 @@ export function migrateUnifiedConversationStoreSchema(db: ZeusDatabasePort): voi
       OR OLD.replacement_of_submission_id IS NOT NEW.replacement_of_submission_id
       OR OLD.replacement_reason IS NOT NEW.replacement_reason
     BEGIN
-      SELECT RAISE(ABORT, 'ZEUS_IMMUTABLE_SUBMISSION_PAYLOAD');
+      SELECT RAISE(ABORT, 'ASTRA_IMMUTABLE_SUBMISSION_PAYLOAD');
     END
     `);
   });
@@ -650,7 +650,7 @@ export function migrateUnifiedConversationStoreSchema(db: ZeusDatabasePort): voi
       BEFORE ${action} ON schema_migrations
       WHEN (SELECT current_writer_open FROM conversation_legacy_write_fence WHERE singleton = 1) = 0
       BEGIN
-        SELECT RAISE(ABORT, 'ZEUS_DOWNGRADE_REQUIRES_SAFE_ROLLBACK_DATABASE');
+        SELECT RAISE(ABORT, 'ASTRA_DOWNGRADE_REQUIRES_SAFE_ROLLBACK_DATABASE');
       END
     `);
     if (legacyItemsPresent)
@@ -659,7 +659,7 @@ export function migrateUnifiedConversationStoreSchema(db: ZeusDatabasePort): voi
       BEFORE ${action} ON conversation_items
       WHEN (SELECT current_writer_open FROM conversation_legacy_write_fence WHERE singleton = 1) = 0
       BEGIN
-        SELECT RAISE(ABORT, 'ZEUS_LEGACY_CONVERSATION_ITEMS_WRITE_FENCED');
+        SELECT RAISE(ABORT, 'ASTRA_LEGACY_CONVERSATION_ITEMS_WRITE_FENCED');
       END
     `);
   }
@@ -671,7 +671,7 @@ export class ConversationExecutionRepository {
   private readonly transcript: ConversationTranscriptRepository;
 
   /** 绑定共享 SQLite，并确保业务事实与显示位置处于同一事务。 */
-  constructor(private readonly db: ZeusDatabasePort) {
+  constructor(private readonly db: AstraDatabasePort) {
     this.transcript = new ConversationTranscriptRepository(db);
   }
 
@@ -1709,7 +1709,7 @@ export class ConversationExecutionRepository {
         WHERE conversation_id = ? AND status = 'paused' AND provider_turn_id IS NULL
           AND (paused_reason = 'blocked_by_head'
             OR (paused_reason IN ('preflight_failed', 'recovery_required') AND dispatched_at IS NULL
-              AND json_extract(error_json, '$.code') = 'ZEUS_CONVERSATION_SWITCH_IN_PROGRESS'
+              AND json_extract(error_json, '$.code') = 'ASTRA_CONVERSATION_SWITCH_IN_PROGRESS'
               AND NOT EXISTS (SELECT 1 FROM conversation_switch_operations
                 WHERE conversation_id = conversation_submissions.conversation_id AND state IN ('preflight', 'provisional', 'outcome_unknown'))))`,
       [occurredAt, conversationId],
@@ -1814,7 +1814,7 @@ export class ConversationExecutionRepository {
   private cancelOpenSwitch(operation: ConversationSwitchOperationRecord, reason: 'submission_deleted' | 'submission_cancelled' | 'terminal_submission_recovery', occurredAt: string): void {
     const target = this.segmentById(operation.targetSegmentId);
     if (!target || target.conversationId !== operation.conversationId || (target.state !== 'provisional' && target.state !== 'abandoned')) {
-      throw Object.assign(new Error('开放切换的候选运行分段状态不一致，不能安全取消。'), { code: 'ZEUS_CONVERSATION_SWITCH_STATE_CONFLICT' as const });
+      throw Object.assign(new Error('开放切换的候选运行分段状态不一致，不能安全取消。'), { code: 'ASTRA_CONVERSATION_SWITCH_STATE_CONFLICT' as const });
     }
     if (target.state === 'provisional') {
       this.db.execute(
@@ -1828,7 +1828,7 @@ export class ConversationExecutionRepository {
       `UPDATE conversation_switch_operations
           SET state = 'cancelled', failure_json = ?, updated_at = ?, resolved_at = ?
         WHERE id = ? AND state IN ('preflight', 'provisional', 'outcome_unknown')`,
-      [JSON.stringify({ code: 'ZEUS_CONVERSATION_SWITCH_CANCELLED', reason }), occurredAt, occurredAt, operation.id],
+      [JSON.stringify({ code: 'ASTRA_CONVERSATION_SWITCH_CANCELLED', reason }), occurredAt, occurredAt, operation.id],
     );
   }
 
@@ -1987,7 +1987,7 @@ export class ConversationExecutionRepository {
 }
 
 /** 只修复有唯一提交、分段及 Provider 轮次证据的悬空关联，保留正文、序号和消息身份。 */
-export function migrateAcceptedConversationTurnReferences(db: ZeusDatabasePort): void {
+export function migrateAcceptedConversationTurnReferences(db: AstraDatabasePort): void {
   /** 接纳顺序曾使历史引用未实际插入的轮次编号。 */
   const migrationId = '20261116_accepted_conversation_turn_references';
   if (db.get('SELECT 1 FROM schema_migrations WHERE migration_id = ?', [migrationId])) return;
@@ -2020,7 +2020,7 @@ export function migrateAcceptedConversationTurnReferences(db: ZeusDatabasePort):
 }
 
 /** 升级时只补有完整原文和精确身份的已确认用户消息，不改变发送状态或触发 Provider 重放。 */
-export function migrateConfirmedUserMessageHistory(db: ZeusDatabasePort): void {
+export function migrateConfirmedUserMessageHistory(db: AstraDatabasePort): void {
   /** 一次性补全标识；后续消息由共同保存入口维护。 */
   const migrationId = '20260908_confirmed_user_message_history';
   if (db.get(`SELECT 1 FROM schema_migrations WHERE migration_id = ?`, [migrationId])) return;
@@ -2056,7 +2056,7 @@ export function migrateConfirmedUserMessageHistory(db: ZeusDatabasePort): void {
   });
 }
 
-function sealLegacyProviderSessions(db: ZeusDatabasePort, migratedAt: string): void {
+function sealLegacyProviderSessions(db: AstraDatabasePort, migratedAt: string): void {
   const rows = db.select<{
     id: string;
     agent_kind: string | null;
@@ -2111,7 +2111,7 @@ function sealLegacyProviderSessions(db: ZeusDatabasePort, migratedAt: string): v
   }
 }
 
-function migrateLegacyConversationHistory(db: ZeusDatabasePort, migratedAt: string): void {
+function migrateLegacyConversationHistory(db: AstraDatabasePort, migratedAt: string): void {
   const messages = db.select<{
     id: string;
     conversation_id: string;
@@ -2238,7 +2238,7 @@ function migrateLegacyConversationHistory(db: ZeusDatabasePort, migratedAt: stri
         ],
       );
       const sequence = nextMigrationSequence(db, item.conversation_id, 'model_history_sequence');
-      const resultText = item.status === 'in_progress' ? `工具调用在升级前未闭合，Zeus 已生成明确的中断结果。\n${item.text_content}` : item.text_content || item.payload_json;
+      const resultText = item.status === 'in_progress' ? `工具调用在升级前未闭合，Astra 已生成明确的中断结果。\n${item.text_content}` : item.text_content || item.payload_json;
       db.execute(
         `INSERT INTO conversation_model_history
          (id, conversation_id, sequence, turn_id, submission_id, segment_id, role, content_json,
@@ -2259,7 +2259,7 @@ function migrateLegacyConversationHistory(db: ZeusDatabasePort, migratedAt: stri
   }
 }
 
-function inspectPiMigrationSource(db: ZeusDatabasePort, conversationId: string, sessionPath: string | null, migratedAt: string): void {
+function inspectPiMigrationSource(db: AstraDatabasePort, conversationId: string, sessionPath: string | null, migratedAt: string): void {
   let warning: Record<string, unknown> | null = null;
   if (!sessionPath || !existsSync(sessionPath)) warning = { sessionPath, reason: 'missing_pi_jsonl' };
   else {
@@ -2287,7 +2287,7 @@ function inspectPiMigrationSource(db: ZeusDatabasePort, conversationId: string, 
   );
 }
 
-function nextMigrationSequence(db: ZeusDatabasePort, conversationId: string, column: 'model_history_sequence' | 'process_sequence' | 'sync_event_sequence'): number {
+function nextMigrationSequence(db: AstraDatabasePort, conversationId: string, column: 'model_history_sequence' | 'process_sequence' | 'sync_event_sequence'): number {
   db.execute(`INSERT OR IGNORE INTO conversation_sequence_counters (conversation_id) VALUES (?)`, [conversationId]);
   db.execute(`UPDATE conversation_sequence_counters SET ${column} = ${column} + 1 WHERE conversation_id = ?`, [conversationId]);
   return db.get<Record<typeof column, number>>(`SELECT ${column} FROM conversation_sequence_counters WHERE conversation_id = ?`, [conversationId])![column];
@@ -2301,7 +2301,7 @@ function safeJson(value: string): unknown {
   }
 }
 
-function migrationManifest(db: ZeusDatabasePort): string {
+function migrationManifest(db: AstraDatabasePort): string {
   const payload = {
     conversations: db.countRows('conversations'),
     sealedSegments: db.get<{ count: number }>(`SELECT COUNT(*) AS count FROM conversation_runtime_segments WHERE state = 'sealed'`)?.count ?? 0,
@@ -2311,7 +2311,7 @@ function migrationManifest(db: ZeusDatabasePort): string {
   return createHash('sha256').update(JSON.stringify(payload)).digest('hex');
 }
 
-function addColumn(db: ZeusDatabasePort, table: string, column: string, definition: string): void {
+function addColumn(db: AstraDatabasePort, table: string, column: string, definition: string): void {
   const exists = db.select<{ name: string }>(`PRAGMA table_info(${table})`).some((row) => row.name === column);
   if (!exists) db.execute(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
 }
@@ -2530,7 +2530,7 @@ function isOpenSwitch(operation: ConversationSwitchOperationRecord): boolean {
 }
 
 function conversationSwitchBusyError(conversationId: string): Error {
-  return Object.assign(new Error(`产品会话已有一个尚未结束的运行分段切换：${conversationId}`), { code: 'ZEUS_CONVERSATION_SWITCH_IN_PROGRESS' as const });
+  return Object.assign(new Error(`产品会话已有一个尚未结束的运行分段切换：${conversationId}`), { code: 'ASTRA_CONVERSATION_SWITCH_IN_PROGRESS' as const });
 }
 
 function mapModelHistory(row: ModelHistoryRow): ConversationModelHistoryRecord {
@@ -2639,7 +2639,7 @@ function mapConfigEvidence(row: ConfigEvidenceRow): ConversationConfigEvidenceRe
   };
 }
 
-export function readConversationUsageSnapshot(db: ZeusDatabasePort, conversationId: string, turnId?: string | null): ConversationUsageSnapshot {
+export function readConversationUsageSnapshot(db: AstraDatabasePort, conversationId: string, turnId?: string | null): ConversationUsageSnapshot {
   const rows = db.select<ModelRequestRow>(`SELECT * FROM conversation_model_requests WHERE conversation_id = ? ORDER BY request_sequence`, [conversationId]);
   // 压缩请求自身的 token 用量不是当前产品会话上下文规模，不能覆盖最新 inference/tool continuation 基线。
   const latest = [...rows].reverse().find((row) => row.request_kind !== 'context_compaction');
@@ -2736,7 +2736,7 @@ function stringOrNull(value: unknown): string | null {
   return typeof value === 'string' ? value : null;
 }
 
-export function readConversationSessionMetrics(db: ZeusDatabasePort, conversationId: string, turnId?: string | null): ConversationSessionMetricsSnapshot {
+export function readConversationSessionMetrics(db: AstraDatabasePort, conversationId: string, turnId?: string | null): ConversationSessionMetricsSnapshot {
   const usage = readConversationUsageSnapshot(db, conversationId, turnId);
   const providerUsage = readProviderUsageMetrics(db, conversationId);
   /** 本会话全部可测速请求共用菜单栏的筛选与请求级样本口径，再按总间隔和总时长聚合。 */
@@ -2833,7 +2833,7 @@ export function readConversationSessionMetrics(db: ZeusDatabasePort, conversatio
 }
 
 /** 按会话、线程及轮次关联账本，在存储层拆分输入输出费用，只向正文传输汇总。 */
-export function readConversationTurnUsage(db: Pick<ZeusDatabasePort, 'select'>, conversationId: string): Record<string, ConversationTurnUsage> {
+export function readConversationTurnUsage(db: Pick<AstraDatabasePort, 'select'>, conversationId: string): Record<string, ConversationTurnUsage> {
   /** 账本已在写入时校验；金额保留原币，缺价与免费严格区分。 */
   const rows = db.select<{
     turn_id: string;
@@ -2922,12 +2922,12 @@ function outputRateSample(outputTokens: number, reasoningOutputTokens: number, f
   return durationMs !== null && durationMs > 0 && outputTokenIntervals > 0 ? { outputTokenIntervals, durationMs } : null;
 }
 
-function readProviderUsageMetrics(db: ZeusDatabasePort, conversationId: string): ConversationSessionMetricsSnapshot['cost'] {
+function readProviderUsageMetrics(db: AstraDatabasePort, conversationId: string): ConversationSessionMetricsSnapshot['cost'] {
   const raw = db.get<{ provider_token_usage_json: string }>(`SELECT provider_token_usage_json FROM conversations WHERE id = ?`, [conversationId])?.provider_token_usage_json;
   const value = parseRecord(raw);
   /** 存储入口已校验，投影仍仅保留合法货币项。 */
   const costs = Array.isArray(value?.costs)
-    ? value.costs.filter((cost): cost is import('@zeus/shared').EstimatedMoney => typeof cost?.currency === 'string' && /^[A-Z]{3}$/u.test(cost.currency) && nonNegativeFinite(cost.amount) !== null)
+    ? value.costs.filter((cost): cost is import('@astra/shared').EstimatedMoney => typeof cost?.currency === 'string' && /^[A-Z]{3}$/u.test(cost.currency) && nonNegativeFinite(cost.amount) !== null)
     : undefined;
   const apiEquivalentUsd = nonNegativeFinite(value?.apiEquivalentUsd);
   const priceCoverage = unitInterval(value?.priceCoverage);
@@ -2945,7 +2945,7 @@ function readProviderUsageMetrics(db: ZeusDatabasePort, conversationId: string):
   };
 }
 
-function readCumulativeProcessedDurationMs(db: ZeusDatabasePort, conversationId: string): number | null {
+function readCumulativeProcessedDurationMs(db: AstraDatabasePort, conversationId: string): number | null {
   const turns = db.select<{ id: string; provider_turn_id: string | null; started_at: string | null; completed_at: string | null }>(
     `SELECT id, provider_turn_id, started_at, completed_at
        FROM conversation_turns
@@ -2994,7 +2994,7 @@ function readCumulativeProcessedDurationMs(db: ZeusDatabasePort, conversationId:
   return total;
 }
 
-function readChangeSummary(db: ZeusDatabasePort, conversationId: string): ConversationSessionMetricsSnapshot['changeSummary'] {
+function readChangeSummary(db: AstraDatabasePort, conversationId: string): ConversationSessionMetricsSnapshot['changeSummary'] {
   const sets = db.select<{ id: string; state: string }>(`SELECT id, state FROM turn_change_sets WHERE conversation_id = ?`, [conversationId]);
   if (sets.length === 0) return { available: false, fileCount: null, addedLines: null, deletedLines: null, complete: true };
   const stableSetIds = sets.filter((set) => ['applied', 'undone', 'conflicted'].includes(set.state)).map((set) => set.id);

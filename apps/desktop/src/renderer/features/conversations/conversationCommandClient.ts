@@ -1,4 +1,4 @@
-import { type CommandEnvelope } from '@zeus/shared';
+import { type CommandEnvelope } from '@astra/shared';
 import { buildRendererCommandRequest, randomIdentity, type RendererCommandPayload } from '../../commandRequest.js';
 
 export const conversationClientCommandTypes = {
@@ -14,7 +14,7 @@ export const conversationClientCommandTypes = {
   archive: 'conversation.archive',
   restore: 'conversation.restore',
   rename: 'conversation.rename',
-  /** 记录 Zeus 系统消息或补充恢复事实。 */
+  /** 记录 Astra 系统消息或补充恢复事实。 */
   systemMessageSave: 'conversation.system_message.save',
 } as const;
 
@@ -31,7 +31,7 @@ export async function buildConversationCommandRequest<TInput extends object>(inp
   return buildRendererCommandRequest({
     commandType: input.commandType,
     commandIdPrefix: 'command_conversation_',
-    actorId: 'zeus-desktop-conversation',
+    actorId: 'astra-desktop-conversation',
     scopeKind: 'product_conversation',
     scopeId: input.conversationId,
     expectedRevision: input.expectedRevision,

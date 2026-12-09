@@ -3,7 +3,7 @@ import { useCallback, useMemo, useSyncExternalStore } from 'react';
 /** 变更列表按项目保存，文件身份包含实际工作目录，避免不同 worktree 串组。 */
 type ChangelistAssignments = Record<string, string>;
 /** 同窗口组件与其他窗口的 storage 通知共用刷新入口。 */
-const changedEvent = 'zeus:delivery-changelists-changed';
+const changedEvent = 'astra:delivery-changelists-changed';
 
 /** 空白和损坏的本机偏好不影响 Git 文件读取。 */
 function parseAssignments(value: string | null): ChangelistAssignments {

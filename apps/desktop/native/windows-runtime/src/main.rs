@@ -1,4 +1,4 @@
-//! Zeus Windows 原生运行入口：只接受私有结构化描述，不解释模型命令。
+//! Astra Windows 原生运行入口：只接受私有结构化描述，不解释模型命令。
 
 #[cfg(windows)]
 mod control;
@@ -63,8 +63,8 @@ fn run() -> Result<i32, Box<dyn std::error::Error>> {
         return Ok(0);
     }
     if action == "serve" {
-        let encoded = std::env::var("ZEUS_WINDOWS_RUNTIME_REQUEST")?;
-        std::env::remove_var("ZEUS_WINDOWS_RUNTIME_REQUEST");
+        let encoded = std::env::var("ASTRA_WINDOWS_RUNTIME_REQUEST")?;
+        std::env::remove_var("ASTRA_WINDOWS_RUNTIME_REQUEST");
         let request: LaunchRequest = serde_json::from_str(&encoded)?;
         return process::serve(request);
     }
@@ -94,9 +94,9 @@ fn main() {
         Ok(code) => std::process::exit(code),
         Err(error) => {
             if let Some(system) = error.downcast_ref::<std::io::Error>() {
-                eprintln!("Zeus Windows 原生执行失败（系统错误 {}）。", system.raw_os_error().unwrap_or(0));
+                eprintln!("Astra Windows 原生执行失败（系统错误 {}）。", system.raw_os_error().unwrap_or(0));
             } else {
-                eprintln!("Zeus Windows 原生执行或隔离配置无效；请检查安全执行环境设置。");
+                eprintln!("Astra Windows 原生执行或隔离配置无效；请检查安全执行环境设置。");
             }
             std::process::exit(125);
         }

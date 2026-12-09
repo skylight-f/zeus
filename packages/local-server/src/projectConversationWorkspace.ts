@@ -9,9 +9,9 @@ import {
   prepareTaskWorktree,
   recordGitBranchSource,
   type GitRepositoryContext,
-} from '@zeus/git-core';
-import { defaultTaskBranchPrefix, isConversationWorktreeOptions, type ConversationWorktreeBranchOptions } from '@zeus/shared';
-import type { ZeusProjectRecord, ZeusProjectRepositoryRecord, ZeusProjectSharedPathRecord, ZeusTaskRecord } from '@zeus/storage';
+} from '@astra/git-core';
+import { defaultTaskBranchPrefix, isConversationWorktreeOptions, type ConversationWorktreeBranchOptions } from '@astra/shared';
+import type { AstraProjectRecord, AstraProjectRepositoryRecord, AstraProjectSharedPathRecord, AstraTaskRecord } from '@astra/storage';
 import { createHash } from 'node:crypto';
 import { existsSync, rmSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -35,13 +35,13 @@ interface ConversationRepositoryPreparation {
 
 /** 路径绑定持久会话身份，所有仓库先校验再准备，失败只清理本次新建成员。 */
 export async function prepareProjectConversationWorkspace(
-  project: ZeusProjectRecord,
+  project: AstraProjectRecord,
   conversationId: string | undefined,
   mode: unknown,
   options?: unknown,
   taskBranchPrefix = defaultTaskBranchPrefix,
-  members?: { repositories: ZeusProjectRepositoryRecord[]; sharedPaths: ZeusProjectSharedPathRecord[] },
-  task?: Pick<ZeusTaskRecord, 'taskCode' | 'title'>,
+  members?: { repositories: AstraProjectRepositoryRecord[]; sharedPaths: AstraProjectSharedPathRecord[] },
+  task?: Pick<AstraTaskRecord, 'taskCode' | 'title'>,
 ): Promise<string> {
   if (mode === undefined || mode === 'direct') return project.localPath;
   if (mode !== 'worktree') throw workspaceError('工作位置必须是项目目录或新建工作树。');
@@ -56,7 +56,7 @@ export async function prepareProjectConversationWorkspace(
   /** 所有分支检查完成前不创建任何工作树。 */
   const preparations: ConversationRepositoryPreparation[] = [];
   /** 准备和镜像容器必须使用同一份已核对目录。 */
-  let repositories: Array<Pick<ZeusProjectRepositoryRecord, 'id' | 'localPath' | 'relativePath'>> = [];
+  let repositories: Array<Pick<AstraProjectRepositoryRecord, 'id' | 'localPath' | 'relativePath'>> = [];
   if (selections) {
     /** 桌面 Git 直接发现仓库，不要求先登记为任务仓库。 */
     const discovered = (await discoverGitRepositories(project.localPath)).map((repository) => ({ ...repository, id: projectGitRepositoryId(project.id, repository.relativePath) }));
@@ -83,7 +83,7 @@ export async function prepareProjectConversationWorkspace(
   } else {
     /** 单根仓历史请求继续恢复原有环境和分支身份。 */
     const context = await getGitRepositoryContext(project.localPath);
-    if (!context.isRepository || resolve(context.topLevel) !== resolve(project.localPath)) throw workspaceError('请为项目内各 Git 仓库选择来源分支。', 'ZEUS_GIT_REPOSITORY_REQUIRED');
+    if (!context.isRepository || resolve(context.topLevel) !== resolve(project.localPath)) throw workspaceError('请为项目内各 Git 仓库选择来源分支。', 'ASTRA_GIT_REPOSITORY_REQUIRED');
     const selection = isConversationWorktreeOptions(options) && !('repositories' in options) ? options : { sourceKind: 'local' as const, sourceRef: context.branch, branchName: `${taskBranchPrefix}/conversation-${identity}` };
     preparations.push(await prepareSelection(project.localPath, environmentRoot, selection, taskBranchPrefix, context, task));
   }
@@ -168,7 +168,7 @@ async function prepareSelection(
   requested: ConversationWorktreeBranchOptions,
   prefix: string,
   loaded?: GitRepositoryContext,
-  task?: Pick<ZeusTaskRecord, 'taskCode' | 'title'>,
+  task?: Pick<AstraTaskRecord, 'taskCode' | 'title'>,
 ): Promise<ConversationRepositoryPreparation> {
   const context = loaded ?? (await getGitRepositoryContext(repositoryPath));
   if (!context.isRepository || resolve(context.topLevel) !== resolve(repositoryPath)) throw workspaceError('仓库目录已不可用，请刷新后重试。');
@@ -181,8 +181,8 @@ async function prepareSelection(
   if (registered && (!existingBranch || !existsSync(join(worktreePath, '.git')))) throw workspaceError('会话工作树登记已失效，请检查目录后重试。');
   await assertValidGitBranchName(context.topLevel, selection.branchName, existingBranch ? null : prefix);
   if (registered && registered.branch !== selection.branchName) throw workspaceError('此会话已创建了不同分支的工作树，请沿用原配置重试。');
-  if (branchExists && !existingBranch) throw workspaceError('该分支已存在，请为新工作树设置其他分支名。', 'ZEUS_TASK_BRANCH_ALREADY_EXISTS');
-  if (context.worktrees.some((entry) => entry.branch === selection.branchName && resolve(entry.path) !== resolve(worktreePath))) throw workspaceError('该分支已在其他工作目录使用。', 'ZEUS_TASK_BRANCH_ALREADY_EXISTS');
+  if (branchExists && !existingBranch) throw workspaceError('该分支已存在，请为新工作树设置其他分支名。', 'ASTRA_TASK_BRANCH_ALREADY_EXISTS');
+  if (context.worktrees.some((entry) => entry.branch === selection.branchName && resolve(entry.path) !== resolve(worktreePath))) throw workspaceError('该分支已在其他工作目录使用。', 'ASTRA_TASK_BRANCH_ALREADY_EXISTS');
   const sourceUnborn = selection.sourceKind === 'local' && !context.detached && !context.headSha && selection.sourceRef === context.branch;
   if (!existingBranch && !(selection.sourceKind === 'local' ? context.localBranches.includes(selection.sourceRef) || sourceUnborn : context.remoteBranches.includes(selection.sourceRef)))
     throw workspaceError('来源分支已不可用，请刷新分支并重新选择。');
@@ -190,6 +190,6 @@ async function prepareSelection(
 }
 
 /** 工作位置校验错误沿用首发流程的可编辑失败分类。 */
-function workspaceError(message: string, code = 'ZEUS_INVALID_CONVERSATION_START'): Error & { code: string } {
+function workspaceError(message: string, code = 'ASTRA_INVALID_CONVERSATION_START'): Error & { code: string } {
   return Object.assign(new Error(message), { code });
 }

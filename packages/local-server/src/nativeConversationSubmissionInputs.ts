@@ -1,7 +1,7 @@
-import { classifyAssistantMessage, emptyConversationContextDraft, serializeConversationContext, type ConversationContextDraft } from '@zeus/shared';
-import type { AsyncQuestionAnswer } from '@zeus/shared';
-import type { TaskPushMessageLayout } from '@zeus/shared';
-import type { ConversationPlanActionRepository, ConversationProviderItemRepository, ConversationTurnRepository, ZeusConversationSubmissionRecord } from '@zeus/storage';
+import { classifyAssistantMessage, emptyConversationContextDraft, serializeConversationContext, type ConversationContextDraft } from '@astra/shared';
+import type { AsyncQuestionAnswer } from '@astra/shared';
+import type { TaskPushMessageLayout } from '@astra/shared';
+import type { ConversationPlanActionRepository, ConversationProviderItemRepository, ConversationTurnRepository, AstraConversationSubmissionRecord } from '@astra/storage';
 import { realpathSync, statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import type { ConversationDispatchContext, NativeConversationAttachmentInput, NativeConversationSkillInput, NativeSubmissionRecoveryKind } from './codexNativeConversationContracts.js';
@@ -66,26 +66,26 @@ export interface PersistedSubmissionInput {
   computerUseRequested?: boolean;
 }
 
-export function readNativeSubmissionRecoveryKind(submission: ZeusConversationSubmissionRecord, input = parseJsonRecord(submission.inputJson)): NativeSubmissionRecoveryKind | null {
+export function readNativeSubmissionRecoveryKind(submission: AstraConversationSubmissionRecord, input = parseJsonRecord(submission.inputJson)): NativeSubmissionRecoveryKind | null {
   if (input.recoveryKind === 'interaction_response') return 'interaction_response';
   // 0.3.72 等旧版本没有持久化 recoveryKind；只按该内部幂等键识别未进入 Provider turn 的历史续接。
   return submission.idempotencyKey.startsWith('interaction-recovery-response:') ? 'interaction_response' : null;
 }
 
-export function readNativeSubmissionTaskPushLayout(submission: ZeusConversationSubmissionRecord): TaskPushMessageLayout | null {
+export function readNativeSubmissionTaskPushLayout(submission: AstraConversationSubmissionRecord): TaskPushMessageLayout | null {
   const value = parseJsonRecord(submission.inputJson).taskPushLayout;
   if (value === undefined) return null;
   if (!isRecord(value) || value.kind !== 'task_push' || !Array.isArray(value.blocks) || typeof value.supplementalInfo !== 'string' || (value.supplementalAttachments !== undefined && !Array.isArray(value.supplementalAttachments))) {
-    throw coordinatorError('ZEUS_NATIVE_PERSISTED_STATE_INVALID', 'Persisted task push layout is invalid.');
+    throw coordinatorError('ASTRA_NATIVE_PERSISTED_STATE_INVALID', 'Persisted task push layout is invalid.');
   }
   return { ...value, supplementalAttachments: value.supplementalAttachments ?? [] } as unknown as TaskPushMessageLayout;
 }
 
 /** 新旧提交共用的资源读取边界；保持用户选择顺序并核对磁盘身份。 */
-export function readNativeSubmissionSkills(submission: ZeusConversationSubmissionRecord): NativeConversationSkillInput[] {
+export function readNativeSubmissionSkills(submission: AstraConversationSubmissionRecord): NativeConversationSkillInput[] {
   const input = parseJsonRecord(submission.inputJson);
   const values = input.skills ?? (input.skill === undefined ? [] : [input.skill]);
-  if (!Array.isArray(values) || values.length > 8) throw coordinatorError('ZEUS_NATIVE_PERSISTED_STATE_INVALID', 'Skill 选择必须为最多 8 项的数组。');
+  if (!Array.isArray(values) || values.length > 8) throw coordinatorError('ASTRA_NATIVE_PERSISTED_STATE_INVALID', 'Skill 选择必须为最多 8 项的数组。');
   return values.map(readPersistedSkill);
 }
 
@@ -101,7 +101,7 @@ function readPersistedSkill(value: unknown): NativeConversationSkillInput {
     typeof value.path !== 'string' ||
     !isAbsolute(value.path)
   ) {
-    throw coordinatorError('ZEUS_NATIVE_PERSISTED_STATE_INVALID', 'Persisted Skill selection is invalid.');
+    throw coordinatorError('ASTRA_NATIVE_PERSISTED_STATE_INVALID', 'Persisted Skill selection is invalid.');
   }
   try {
     const canonicalPath = realpathSync(value.path);
@@ -113,12 +113,12 @@ function readPersistedSkill(value: unknown): NativeConversationSkillInput {
       path: canonicalPath,
     };
   } catch {
-    throw coordinatorError('ZEUS_SKILL_NOT_FOUND', `所选 Skill “${value.name}” 已不存在，请重新选择。`);
+    throw coordinatorError('ASTRA_SKILL_NOT_FOUND', `所选 Skill “${value.name}” 已不存在，请重新选择。`);
   }
 }
 
 /** 恢复最近一轮完整的显式选择，空数组表示明确清除。 */
-export function readNativeConversationSkills(submissions: readonly ZeusConversationSubmissionRecord[]): NativeConversationSkillInput[] {
+export function readNativeConversationSkills(submissions: readonly AstraConversationSubmissionRecord[]): NativeConversationSkillInput[] {
   for (let index = submissions.length - 1; index >= 0; index -= 1) {
     const input = parseJsonRecord(submissions[index]!.inputJson);
     if (input.skills !== undefined || input.skill !== undefined) return readNativeSubmissionSkills(submissions[index]!);

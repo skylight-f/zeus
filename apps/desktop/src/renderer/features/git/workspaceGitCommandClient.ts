@@ -1,4 +1,4 @@
-import { type CommandEnvelope, type CommandScopeKind } from '@zeus/shared';
+import { type CommandEnvelope, type CommandScopeKind } from '@astra/shared';
 import { buildRendererCommandRequest, commandInputSha256, randomIdentity, type RendererCommandPayload } from '../../commandRequest.js';
 
 export const workspaceGitClientCommandTypes = {
@@ -65,7 +65,7 @@ async function createWorkspaceGitCommandRequest<TInput extends object>(input: {
     ...input,
     operationIdentity,
     commandIdPrefix: 'command_workspace_git_',
-    actorId: 'zeus-desktop-workspace-git',
+    actorId: 'astra-desktop-workspace-git',
     expectedRevision: null,
   });
 }

@@ -34,7 +34,7 @@ export interface ExportRuntimeLogsToFileResult {
 export async function exportRuntimeLogsToFile(input: ExportRuntimeLogsToFileInput): Promise<ExportRuntimeLogsToFileResult> {
   const hasSourceFile = Boolean(input.payload.sourceFilePath);
   if (input.payload.mimeType !== 'text/plain' || !input.payload.fileName.endsWith('.log') || (!hasSourceFile && input.payload.logs.length === 0)) {
-    throw new Error('Zeus runtime log export requires non-empty text/plain .log payload');
+    throw new Error('Astra runtime log export requires non-empty text/plain .log payload');
   }
   const target = await input.chooseFile();
   if (target.canceled || !target.filePath) return { saved: false, filePath: null };
@@ -46,7 +46,7 @@ export async function exportRuntimeLogsToFile(input: ExportRuntimeLogsToFileInpu
 async function resolveRuntimeLogExportContent(input: ExportRuntimeLogsToFileInput): Promise<string> {
   if (input.payload.sourceFilePath) {
     if (!input.isAllowedSourceFile?.(input.payload.sourceFilePath)) {
-      throw new Error('Zeus runtime log export source must be a terminal.normalized.log under the session directory');
+      throw new Error('Astra runtime log export source must be a terminal.normalized.log under the session directory');
     }
   }
   if (input.payload.sourceFilePath && input.readTextFile) {

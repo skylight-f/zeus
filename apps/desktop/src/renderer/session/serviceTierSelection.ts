@@ -1,8 +1,8 @@
-import { isCodexServiceTierId, normalizeCodexPricingServiceTier } from '@zeus/shared';
+import { isCodexServiceTierId, normalizeCodexPricingServiceTier } from '@astra/shared';
 import type { CodexTaskPushModelCapability, NativeServiceTierSelection } from './sessionTypes.js';
 
 /** 标准速度的选择器值，与供应商档位 ID 区分。 */
-const standardValue = '__zeus_standard__';
+const standardValue = '__astra_standard__';
 
 /** 速度选择与费用估算共用档位 ID，标准速度通过单独选项表达。 */
 type ServiceTierModel = Pick<CodexTaskPushModelCapability, 'serviceTiers'>;

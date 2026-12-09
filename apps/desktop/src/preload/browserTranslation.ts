@@ -1,8 +1,8 @@
-import { createPageTranslator } from '@zeus/browser-translation';
-import { browserTranslationBatchCharacters, browserTranslationFragmentCharacters, browserTranslationBatchSize, type BrowserTranslationSegment } from '@zeus/shared/dist/browserTranslation.js';
+import { createPageTranslator } from '@astra/browser-translation';
+import { browserTranslationBatchCharacters, browserTranslationFragmentCharacters, browserTranslationBatchSize, type BrowserTranslationSegment } from '@astra/shared/dist/browserTranslation.js';
 
 /** 批注与翻译共用上游保存的原文身份。 */
-export { translationSourceElement, sourceText, isTranslationNode } from '@zeus/browser-translation';
+export { translationSourceElement, sourceText, isTranslationNode } from '@astra/browser-translation';
 
 /** 请求片段不改变 KISS 的阅读段落和 DOM。 */
 interface Request {
@@ -31,7 +31,7 @@ interface Run {
   timer?: ReturnType<typeof setTimeout>;
 }
 
-/** KISS 处理网页；此适配器只处理 Zeus 服务协议、状态和取消。 */
+/** KISS 处理网页；此适配器只处理 Astra 服务协议、状态和取消。 */
 export function createBrowserPageTranslation(options: {
   /** Core 返回校验后的纯文本。 */
   translate: (runId: string, segments: BrowserTranslationSegment[]) => Promise<BrowserTranslationSegment[]>;

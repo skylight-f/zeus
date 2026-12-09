@@ -1,13 +1,13 @@
-/* Zeus 外部浏览器页面桥。源码保持为无需转译的 TypeScript 子集，MV3 构建时原样输出。 */
-const zeusRefs = new Map();
-let zeusRefGeneration = 0;
+/* Astra 外部浏览器页面桥。源码保持为无需转译的 TypeScript 子集，MV3 构建时原样输出。 */
+const astraRefs = new Map();
+let astraRefGeneration = 0;
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (!message || message.channel !== 'zeus-page') return false;
+  if (!message || message.channel !== 'astra-page') return false;
   Promise.resolve()
     .then(() => invokePage(message.operation, message.params || {}))
     .then((value) => sendResponse({ ok: true, value }))
-    .catch((error) => sendResponse({ ok: false, error: { code: error.code || 'ZEUS_BROWSER_PAGE_OPERATION_FAILED', message: error.message || String(error) } }));
+    .catch((error) => sendResponse({ ok: false, error: { code: error.code || 'ASTRA_BROWSER_PAGE_OPERATION_FAILED', message: error.message || String(error) } }));
   return true;
 });
 
@@ -18,11 +18,11 @@ function invokePage(operation, params) {
   if (operation === 'element') return elementInfo(resolveTarget(params.target));
   if (operation === 'element_at_point') {
     const element = document.elementFromPoint(Number(params.x), Number(params.y));
-    if (!element) throw failure('ZEUS_BROWSER_ELEMENT_NOT_FOUND', 'No visible element exists at the requested point.');
+    if (!element) throw failure('ASTRA_BROWSER_ELEMENT_NOT_FOUND', 'No visible element exists at the requested point.');
     return elementInfo(element);
   }
   if (operation === 'focused_element') {
-    if (!(document.activeElement instanceof Element)) throw failure('ZEUS_BROWSER_FOCUSED_ELEMENT_MISSING', 'The page has no focused element.');
+    if (!(document.activeElement instanceof Element)) throw failure('ASTRA_BROWSER_FOCUSED_ELEMENT_MISSING', 'The page has no focused element.');
     return elementInfo(document.activeElement);
   }
   if (operation === 'coordinate_click') return coordinateClick(params);
@@ -35,7 +35,7 @@ function invokePage(operation, params) {
   if (operation === 'ax_click') return accessibilityClick(params);
   if (operation === 'file_input_multiple') {
     const element = resolveTarget(params.target);
-    if (!(element instanceof HTMLInputElement) || element.type !== 'file') throw failure('ZEUS_BROWSER_FILE_INPUT_STALE', 'The file input no longer exists.');
+    if (!(element instanceof HTMLInputElement) || element.type !== 'file') throw failure('ASTRA_BROWSER_FILE_INPUT_STALE', 'The file input no longer exists.');
     return element.multiple;
   }
   if (operation === 'select_text') return selectText(params);
@@ -46,24 +46,24 @@ function invokePage(operation, params) {
   if (operation === 'browser_auth_fill') return browserAuthFill(params);
   if (operation === 'webmcp_tools') return webMcpTools();
   if (operation === 'webmcp_call') return webMcpCall(params);
-  throw failure('ZEUS_BROWSER_PAGE_OPERATION_UNSUPPORTED', `Unsupported page operation: ${operation}`);
+  throw failure('ASTRA_BROWSER_PAGE_OPERATION_UNSUPPORTED', `Unsupported page operation: ${operation}`);
 }
 
 function snapshot(maxElements = 160) {
-  zeusRefs.clear();
-  zeusRefGeneration += 1;
+  astraRefs.clear();
+  astraRefGeneration += 1;
   const candidates = Array.from(document.querySelectorAll('a,button,input,textarea,select,summary,[role],[contenteditable="true"],[tabindex]'))
     .filter((element) => visible(element))
     .slice(0, Math.max(1, Math.min(Number(maxElements) || 160, 400)));
   const elements = candidates.map((element, index) => {
     const ref = `e${index + 1}`;
-    zeusRefs.set(ref, element);
+    astraRefs.set(ref, element);
     return { ref, ...elementInfo(element) };
   });
   return {
     title: document.title,
     url: location.href,
-    generation: zeusRefGeneration,
+    generation: astraRefGeneration,
     viewport: { width: innerWidth, height: innerHeight, deviceScaleFactor: devicePixelRatio },
     text: bounded(document.body?.innerText || '', 80_000),
     elements,
@@ -99,21 +99,21 @@ function youtubeTranscript() {
 }
 
 function resolveTarget(target) {
-  if (typeof target !== 'string' || !target) throw failure('ZEUS_BROWSER_TARGET_REQUIRED', 'A page target is required.');
-  const ref = zeusRefs.get(target);
+  if (typeof target !== 'string' || !target) throw failure('ASTRA_BROWSER_TARGET_REQUIRED', 'A page target is required.');
+  const ref = astraRefs.get(target);
   if (ref && ref.isConnected) return ref;
-  if (target.startsWith('e') && /^e\d+$/u.test(target)) throw failure('ZEUS_BROWSER_ELEMENT_STALE', 'The snapshot ref is stale; refresh the page snapshot.');
+  if (target.startsWith('e') && /^e\d+$/u.test(target)) throw failure('ASTRA_BROWSER_ELEMENT_STALE', 'The snapshot ref is stale; refresh the page snapshot.');
   try {
     const element = document.querySelector(target);
     if (element) return element;
   } catch {
-    throw failure('ZEUS_BROWSER_SELECTOR_INVALID', `Invalid selector: ${target}`);
+    throw failure('ASTRA_BROWSER_SELECTOR_INVALID', `Invalid selector: ${target}`);
   }
-  throw failure('ZEUS_BROWSER_ELEMENT_NOT_FOUND', `No element matches: ${target}`);
+  throw failure('ASTRA_BROWSER_ELEMENT_NOT_FOUND', `No element matches: ${target}`);
 }
 
 function resolveQuery(query) {
-  if (!query || typeof query !== 'object') throw failure('ZEUS_BROWSER_LOCATOR_INVALID', 'Locator query is required.');
+  if (!query || typeof query !== 'object') throw failure('ASTRA_BROWSER_LOCATOR_INVALID', 'Locator query is required.');
   if (query.combine) {
     const left = resolveQuery(query.left);
     const right = resolveQuery(query.right);
@@ -123,8 +123,8 @@ function resolveQuery(query) {
   let elements = [];
   const roots = query.parent ? resolveQuery(query.parent) : [frameRoot(query.frame) || document];
   if (query.ref) {
-    const element = zeusRefs.get(String(query.ref));
-    if (!element?.isConnected) throw failure('ZEUS_BROWSER_ELEMENT_STALE', 'The snapshot ref is stale; refresh the page snapshot.');
+    const element = astraRefs.get(String(query.ref));
+    if (!element?.isConnected) throw failure('ASTRA_BROWSER_ELEMENT_STALE', 'The snapshot ref is stale; refresh the page snapshot.');
     elements = [element];
   } else if (query.selector) elements = roots.flatMap((root) => Array.from(root.querySelectorAll(String(query.selector))));
   else if (query.testId) elements = roots.flatMap((root) => Array.from(root.querySelectorAll(`[data-testid="${cssEscape(String(query.testId))}"]`)));
@@ -156,8 +156,8 @@ function frameRoot(frame) {
   if (!frame) return null;
   const parent = frame.parentFrame ? frameRoot(frame.parentFrame) || document : document;
   const element = parent.querySelector(String(frame.selector || 'iframe'));
-  if (!(element instanceof HTMLIFrameElement)) throw failure('ZEUS_BROWSER_FRAME_NOT_FOUND', 'The frame locator did not resolve to an iframe.');
-  if (!element.contentDocument) throw failure('ZEUS_BROWSER_FRAME_CROSS_ORIGIN', 'Cross-origin frames require the approved debugger capability on this surface.');
+  if (!(element instanceof HTMLIFrameElement)) throw failure('ASTRA_BROWSER_FRAME_NOT_FOUND', 'The frame locator did not resolve to an iframe.');
+  if (!element.contentDocument) throw failure('ASTRA_BROWSER_FRAME_CROSS_ORIGIN', 'Cross-origin frames require the approved debugger capability on this surface.');
   return element.contentDocument;
 }
 
@@ -177,10 +177,10 @@ async function locatorOperation(params) {
       if (ready) return { state };
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
-    throw failure('ZEUS_BROWSER_WAIT_TIMEOUT', `Timed out waiting for locator state: ${state}`);
+    throw failure('ASTRA_BROWSER_WAIT_TIMEOUT', `Timed out waiting for locator state: ${state}`);
   }
   const element = elements[0];
-  if (!element) throw failure('ZEUS_BROWSER_ELEMENT_NOT_FOUND', 'The locator did not resolve to an element.');
+  if (!element) throw failure('ASTRA_BROWSER_ELEMENT_NOT_FOUND', 'The locator did not resolve to an element.');
   if (operation === 'info') return elementInfo(element);
   if (operation === 'click' || operation === 'dblclick') {
     element.scrollIntoView({ block: 'center', inline: 'center' });
@@ -230,13 +230,13 @@ async function locatorOperation(params) {
   if (operation === 'innerText') return element.innerText;
   if (operation === 'innerHTML') return element.innerHTML;
   if (operation === 'inputValue') {
-    if (isSecure(element)) throw failure('ZEUS_BROWSER_SECURE_FIELD_BLOCKED', 'Secure fields cannot be read.');
+    if (isSecure(element)) throw failure('ASTRA_BROWSER_SECURE_FIELD_BLOCKED', 'Secure fields cannot be read.');
     return element.value;
   }
   if (operation === 'getAttribute') return element.getAttribute(String(params.name || ''));
   if (operation === 'mediaUrl') {
     const candidate = element.currentSrc || element.src || element.href || element.closest?.('a')?.href;
-    if (!candidate) throw failure('ZEUS_BROWSER_MEDIA_URL_MISSING', 'The locator does not expose downloadable media.');
+    if (!candidate) throw failure('ASTRA_BROWSER_MEDIA_URL_MISSING', 'The locator does not expose downloadable media.');
     return new URL(candidate, location.href).href;
   }
   if (operation === 'isVisible') return visible(element);
@@ -263,12 +263,12 @@ async function locatorOperation(params) {
     const callable = (0, eval)(`(${expression})`);
     return callable(operation === 'evaluateAll' ? elements : element, params.arg ?? params.argument);
   }
-  throw failure('ZEUS_BROWSER_LOCATOR_OPERATION_UNSUPPORTED', `Unsupported locator operation: ${operation}`);
+  throw failure('ASTRA_BROWSER_LOCATOR_OPERATION_UNSUPPORTED', `Unsupported locator operation: ${operation}`);
 }
 
 function coordinateClick(params) {
   const element = document.elementFromPoint(Number(params.x), Number(params.y));
-  if (!element) throw failure('ZEUS_BROWSER_COORDINATE_TARGET_MISSING', 'No element exists at the requested viewport coordinate.');
+  if (!element) throw failure('ASTRA_BROWSER_COORDINATE_TARGET_MISSING', 'No element exists at the requested viewport coordinate.');
   const modifiers = modifierState(params.keypress);
   if (params.button === 'right' || params.button === 'r' || Number(params.button) === 3) element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: Number(params.x), clientY: Number(params.y), button: 2, ...modifiers }));
   else if (params.button === 'middle' || params.button === 'm' || Number(params.button) === 2)
@@ -288,9 +288,9 @@ function coordinateDrag(params) {
   const startY = Number(params.y ?? params.from_y ?? first.y);
   const endX = Number(params.endX ?? params.to_x ?? last.x);
   const endY = Number(params.endY ?? params.to_y ?? last.y);
-  if (![startX, startY, endX, endY].every(Number.isFinite)) throw failure('ZEUS_BROWSER_DRAG_PATH_INVALID', 'A drag requires at least two finite path points.');
+  if (![startX, startY, endX, endY].every(Number.isFinite)) throw failure('ASTRA_BROWSER_DRAG_PATH_INVALID', 'A drag requires at least two finite path points.');
   const target = document.elementFromPoint(startX, startY);
-  if (!target) throw failure('ZEUS_BROWSER_COORDINATE_TARGET_MISSING', 'No element exists at the drag start point.');
+  if (!target) throw failure('ASTRA_BROWSER_COORDINATE_TARGET_MISSING', 'No element exists at the drag start point.');
   const modifiers = modifierState(params.keys);
   target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: startX, clientY: startY, buttons: 1, ...modifiers }));
   const points = path.length >= 2 ? path.slice(1) : Array.from({ length: 12 }, (_value, index) => ({ x: startX + ((endX - startX) * (index + 1)) / 12, y: startY + ((endY - startY) * (index + 1)) / 12 }));
@@ -303,7 +303,7 @@ function coordinateMove(params) {
   const x = Number(params.x);
   const y = Number(params.y);
   const target = document.elementFromPoint(x, y);
-  if (!target) throw failure('ZEUS_BROWSER_COORDINATE_TARGET_MISSING', 'No element exists at the requested point.');
+  if (!target) throw failure('ASTRA_BROWSER_COORDINATE_TARGET_MISSING', 'No element exists at the requested point.');
   target.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: x, clientY: y, buttons: 0, ...modifierState(params.keys) }));
   return elementInfo(target);
 }
@@ -330,7 +330,7 @@ function domScroll(params) {
 function mediaUrl(params) {
   const element = params.target ? resolveTarget(String(params.target)) : document.elementFromPoint(Number(params.x), Number(params.y));
   const candidate = element?.currentSrc || element?.src || element?.href || element?.closest?.('a')?.href;
-  if (!candidate) throw failure('ZEUS_BROWSER_MEDIA_URL_MISSING', 'The target does not expose downloadable media.');
+  if (!candidate) throw failure('ASTRA_BROWSER_MEDIA_URL_MISSING', 'The target does not expose downloadable media.');
   return new URL(candidate, location.href).href;
 }
 
@@ -355,12 +355,12 @@ function accessibilityAction(params) {
     element.click();
     return true;
   }
-  throw failure('ZEUS_BROWSER_AX_ACTION_UNSUPPORTED', `The DOM surface cannot perform accessibility action: ${params.action}`);
+  throw failure('ASTRA_BROWSER_AX_ACTION_UNSUPPORTED', `The DOM surface cannot perform accessibility action: ${params.action}`);
 }
 
 function accessibilityClick(params) {
   const element = Array.isArray(params.target) ? document.elementFromPoint(Number(params.target[0]), Number(params.target[1])) : resolveTarget(String(params.target));
-  if (!element) throw failure('ZEUS_BROWSER_ELEMENT_NOT_FOUND', 'The accessibility click target no longer exists.');
+  if (!element) throw failure('ASTRA_BROWSER_ELEMENT_NOT_FOUND', 'The accessibility click target no longer exists.');
   const button = String(params.mouseButton || 'left');
   const clickCount = Math.max(1, Math.min(Number(params.clickCount) || 1, 3));
   if (button === 'right' || button === 'r') element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }));
@@ -377,7 +377,7 @@ function selectText(params) {
   const requested = typeof params.text === 'string' ? params.text : '';
   if ((element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) && requested) {
     const matches = textRanges(element.value, requested, params.prefix, params.suffix);
-    if (matches.length !== 1) throw failure(matches.length ? 'ZEUS_BROWSER_TEXT_AMBIGUOUS' : 'ZEUS_BROWSER_TEXT_NOT_FOUND', matches.length ? 'The requested text is ambiguous.' : 'The requested text was not found.');
+    if (matches.length !== 1) throw failure(matches.length ? 'ASTRA_BROWSER_TEXT_AMBIGUOUS' : 'ASTRA_BROWSER_TEXT_NOT_FOUND', matches.length ? 'The requested text is ambiguous.' : 'The requested text was not found.');
     const match = matches[0];
     const type = String(params.selectionType || params.selection_type || 'text');
     const start = type === 'cursor_after' ? match.end : match.start;
@@ -414,11 +414,11 @@ async function waitForSelector(params) {
     if (!params.selector || document.querySelector(String(params.selector))) return { found: Boolean(params.selector), readyState: document.readyState };
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
-  throw failure('ZEUS_BROWSER_WAIT_TIMEOUT', `Timed out waiting for selector: ${params.selector}`);
+  throw failure('ASTRA_BROWSER_WAIT_TIMEOUT', `Timed out waiting for selector: ${params.selector}`);
 }
 
 function developerEvaluate(params) {
-  if (typeof params.expression !== 'string') throw failure('ZEUS_BROWSER_EXPRESSION_REQUIRED', 'Developer evaluation requires an expression.');
+  if (typeof params.expression !== 'string') throw failure('ASTRA_BROWSER_EXPRESSION_REQUIRED', 'Developer evaluation requires an expression.');
   // 此入口只在 Main 完成独立开发者审批后可达；扩展自身不接受任意工具路径。
   const candidate = globalThis.eval(`(${params.expression})`);
   return typeof candidate === 'function' ? candidate(params.argument) : candidate;
@@ -442,23 +442,23 @@ function browserAuthValidate(params) {
 }
 
 function browserAuthFill(params) {
-  if (String(params.origin) !== location.origin) throw failure('ZEUS_BROWSER_AUTH_ORIGIN_CHANGED', 'The authentication origin changed.');
+  if (String(params.origin) !== location.origin) throw failure('ASTRA_BROWSER_AUTH_ORIGIN_CHANGED', 'The authentication origin changed.');
   for (const field of Array.isArray(params.fields) ? params.fields : []) {
     const elements = resolveQuery(field.query);
     const element = elements[0];
-    if (elements.length !== 1 || !visible(element) || element.disabled) throw failure('ZEUS_BROWSER_AUTH_LOCATOR_INVALID', `Credential field is no longer valid: ${field.id}`);
+    if (elements.length !== 1 || !visible(element) || element.disabled) throw failure('ASTRA_BROWSER_AUTH_LOCATOR_INVALID', `Credential field is no longer valid: ${field.id}`);
     setNativeValue(element, String(field.value || ''));
     element.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' }));
     element.dispatchEvent(new Event('change', { bubbles: true }));
   }
   if (params.option?.query) {
     const elements = resolveQuery(params.option.query);
-    if (elements.length !== 1 || !visible(elements[0]) || elements[0].disabled) throw failure('ZEUS_BROWSER_AUTH_LOCATOR_INVALID', 'The selected sign-in option changed.');
+    if (elements.length !== 1 || !visible(elements[0]) || elements[0].disabled) throw failure('ASTRA_BROWSER_AUTH_LOCATOR_INVALID', 'The selected sign-in option changed.');
     elements[0].click();
   }
   if (params.submit?.query) {
     const elements = resolveQuery(params.submit.query);
-    if (elements.length !== 1 || !visible(elements[0]) || elements[0].disabled) throw failure('ZEUS_BROWSER_AUTH_LOCATOR_INVALID', 'The submit control changed.');
+    if (elements.length !== 1 || !visible(elements[0]) || elements[0].disabled) throw failure('ASTRA_BROWSER_AUTH_LOCATOR_INVALID', 'The submit control changed.');
     if (params.submit.action === 'press_enter') elements[0].dispatchEvent(keyEvent('keydown', 'Enter'));
     else elements[0].click();
   }
@@ -475,12 +475,12 @@ async function webMcpTools() {
 
 async function webMcpCall(params) {
   const context = navigator.modelContext || navigator.webMCP || globalThis.webMCP;
-  if (!context) throw failure('ZEUS_BROWSER_WEBMCP_STALE', 'WebMCP is no longer available.');
+  if (!context) throw failure('ASTRA_BROWSER_WEBMCP_STALE', 'WebMCP is no longer available.');
   if (typeof context.callTool === 'function') return context.callTool(String(params.name), params.input || {});
   const tools = await Promise.resolve(context.tools);
   const tool = Array.isArray(tools) ? tools.find((candidate) => String(candidate.name || candidate.id) === String(params.name)) : tools?.[String(params.name)];
   const call = tool?.call || tool?.execute || tool?.invoke;
-  if (typeof call !== 'function') throw failure('ZEUS_BROWSER_WEBMCP_STALE', 'The WebMCP tool is stale or not callable.');
+  if (typeof call !== 'function') throw failure('ASTRA_BROWSER_WEBMCP_STALE', 'The WebMCP tool is stale or not callable.');
   return call.call(tool, params.input || {});
 }
 
@@ -538,7 +538,7 @@ function tagForRole(role) {
     radio: 'input[type="radio"]',
     combobox: 'select',
   };
-  return values[String(role)] || `[data-zeus-no-implicit-role="${cssEscape(String(role))}"]`;
+  return values[String(role)] || `[data-astra-no-implicit-role="${cssEscape(String(role))}"]`;
 }
 
 function visible(element) {

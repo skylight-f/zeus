@@ -11,13 +11,13 @@ export type PrivatePathKind = 'file' | 'directory';
 function windowsSecurityExecutable(): string {
   if (process.platform !== 'win32') throw new Error('Windows 原生安全操作只能在 Windows 运行。');
   /** 打包和开发入口均由宿主固定程序位置。 */
-  const configured = process.env.ZEUS_WINDOWS_SECURITY_HELPER;
+  const configured = process.env.ASTRA_WINDOWS_SECURITY_HELPER;
   const resources = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
   const candidates = configured
     ? [configured]
-    : [join(resources ?? join(dirname(process.execPath), 'resources'), 'native', 'zeus-windows-security.exe'), fileURLToPath(new URL('../../../apps/desktop/dist/native/zeus-windows-security.exe', import.meta.url))];
+    : [join(resources ?? join(dirname(process.execPath), 'resources'), 'native', 'astra-windows-security.exe'), fileURLToPath(new URL('../../../apps/desktop/dist/native/astra-windows-security.exe', import.meta.url))];
   const executable = candidates.find((path) => isAbsolute(path) && existsSync(path));
-  if (!executable) throw Object.assign(new Error('Windows 安全组件缺失，请修复 Zeus 安装。'), { code: 'ZEUS_WINDOWS_SECURITY_HELPER_MISSING', failClosed: true });
+  if (!executable) throw Object.assign(new Error('Windows 安全组件缺失，请修复 Astra 安装。'), { code: 'ASTRA_WINDOWS_SECURITY_HELPER_MISSING', failClosed: true });
   return executable;
 }
 
@@ -27,16 +27,16 @@ function decodeWindowsSecurityResponse<T>(serialized: string, succeeded: boolean
   try {
     response = JSON.parse(serialized) as typeof response;
   } catch {
-    throw Object.assign(new Error('Windows 安全组件返回了无效结果。'), { code: 'ZEUS_WINDOWS_SECURITY_PROTOCOL_INVALID', failClosed: true });
+    throw Object.assign(new Error('Windows 安全组件返回了无效结果。'), { code: 'ASTRA_WINDOWS_SECURITY_PROTOCOL_INVALID', failClosed: true });
   }
-  if (!succeeded || response.ok !== true) throw Object.assign(new Error(response.error?.message ?? 'Windows 安全操作失败。'), { code: response.error?.code ?? 'ZEUS_WINDOWS_SECURITY_FAILED', failClosed: true });
+  if (!succeeded || response.ok !== true) throw Object.assign(new Error(response.error?.message ?? 'Windows 安全操作失败。'), { code: response.error?.code ?? 'ASTRA_WINDOWS_SECURITY_FAILED', failClosed: true });
   return response.result as T;
 }
 
 /** 启动前的同步安全检查使用有界 JSON 管道，不把秘密放进命令参数。 */
 export function windowsSecurityRequest<T>(request: Readonly<Record<string, unknown>>): T {
   const result = spawnSync(windowsSecurityExecutable(), [], { input: `${JSON.stringify(request)}\n`, encoding: 'utf8', windowsHide: true, timeout: 30_000, maxBuffer: 8 * 1024 * 1024 });
-  if (result.error || result.signal) throw Object.assign(new Error('Windows 安全组件未完成请求。', { cause: result.error }), { code: 'ZEUS_WINDOWS_SECURITY_HELPER_FAILED', failClosed: true });
+  if (result.error || result.signal) throw Object.assign(new Error('Windows 安全组件未完成请求。', { cause: result.error }), { code: 'ASTRA_WINDOWS_SECURITY_HELPER_FAILED', failClosed: true });
   return decodeWindowsSecurityResponse<T>(result.stdout, result.status === 0);
 }
 
@@ -45,7 +45,7 @@ export function windowsSecurityRequestAsync<T>(request: Readonly<Record<string, 
   return new Promise<T>((resolveRequest, rejectRequest) => {
     const child = execFile(windowsSecurityExecutable(), [], { encoding: 'utf8', windowsHide: true, timeout: 30_000, maxBuffer: 8 * 1024 * 1024 }, (error, stdout) => {
       if (error && (error.killed || typeof error.code === 'string')) {
-        rejectRequest(Object.assign(new Error('Windows 安全组件未完成请求。'), { code: 'ZEUS_WINDOWS_SECURITY_HELPER_FAILED', failClosed: true }));
+        rejectRequest(Object.assign(new Error('Windows 安全组件未完成请求。'), { code: 'ASTRA_WINDOWS_SECURITY_HELPER_FAILED', failClosed: true }));
         return;
       }
       try {
@@ -79,7 +79,7 @@ export function assertOwnedPathSync(path: string, kind: PrivatePathKind): void {
   }
   const stats = lstatSync(path);
   if (stats.isSymbolicLink() || (kind === 'directory' ? !stats.isDirectory() : !stats.isFile()) || (typeof process.getuid === 'function' && stats.uid !== process.getuid()))
-    throw Object.assign(new Error('安全文件或目录类型、归属无效。'), { code: 'ZEUS_PRIVATE_PATH_UNSAFE', failClosed: true });
+    throw Object.assign(new Error('安全文件或目录类型、归属无效。'), { code: 'ASTRA_PRIVATE_PATH_UNSAFE', failClosed: true });
 }
 
 /** 校验当前用户私有权限；调用方不能用 Windows mode 位代替真实 DACL。 */
@@ -89,7 +89,7 @@ export function assertPrivatePathSync(path: string, kind: PrivatePathKind): void
     return;
   }
   assertOwnedPathSync(path, kind);
-  if ((lstatSync(path).mode & 0o077) !== 0) throw Object.assign(new Error('安全文件或目录权限范围过宽。'), { code: 'ZEUS_PRIVATE_PATH_UNSAFE', failClosed: true });
+  if ((lstatSync(path).mode & 0o077) !== 0) throw Object.assign(new Error('安全文件或目录权限范围过宽。'), { code: 'ASTRA_PRIVATE_PATH_UNSAFE', failClosed: true });
 }
 
 /** Windows 使用拒绝写入/删除的原生句柄读取私有文件。 */
@@ -235,7 +235,7 @@ export function assertWindowsPortablePath(path: string): void {
     path.startsWith('/') ||
     path.split('/').some((part) => !part || part === '.' || part === '..' || /[<>:"|?*\p{Cc}]/u.test(part) || /[. ]$/u.test(part) || /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(part))
   )
-    throw Object.assign(new Error(`文件名无法在 Windows 上无损保存：${path}`), { code: 'ZEUS_WINDOWS_PATH_UNREPRESENTABLE', failClosed: true });
+    throw Object.assign(new Error(`文件名无法在 Windows 上无损保存：${path}`), { code: 'ASTRA_WINDOWS_PATH_UNREPRESENTABLE', failClosed: true });
 }
 
 /** Windows 恢复前校验全部文件与隐式目录，禁止大小写合并及文件/目录冲突。 */
@@ -249,7 +249,7 @@ export function assertWindowsPortablePaths(paths: readonly string[]): void {
       const file = index === parts.length - 1;
       const key = prefix.toUpperCase();
       const previous = entries.get(key);
-      if (previous && (previous.path !== prefix || previous.file || file)) throw Object.assign(new Error(`Windows 恢复路径存在名称冲突：${path}`), { code: 'ZEUS_WINDOWS_PATH_UNREPRESENTABLE', failClosed: true });
+      if (previous && (previous.path !== prefix || previous.file || file)) throw Object.assign(new Error(`Windows 恢复路径存在名称冲突：${path}`), { code: 'ASTRA_WINDOWS_PATH_UNREPRESENTABLE', failClosed: true });
       entries.set(key, { path: prefix, file });
     }
   }

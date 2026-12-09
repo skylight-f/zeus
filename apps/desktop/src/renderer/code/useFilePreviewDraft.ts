@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { FilePreviewItem } from '@zeus/shared';
+import type { FilePreviewItem } from '@astra/shared';
 
 /** 草稿只记录正文和磁盘基线，重新打开时必须重新取得文件授权。 */
 interface PreviewDraft {
@@ -47,7 +47,7 @@ export function useFilePreviewDraft(identity: string, items: FilePreviewItem[] |
   const conflict = Boolean(dirty && draft?.base !== base);
   /** 未冲突的编辑继续实时展示，冲突草稿不能覆盖默认 Git 差异。 */
   const showingDraft = dirty && (!conflict || draftViewBase === base);
-  const writable = Boolean(items?.[1]?.canEditInline && window.zeus?.saveFilePreview);
+  const writable = Boolean(items?.[1]?.canEditInline && window.astra?.saveFilePreview);
 
   /** 每次输入先保留内存草稿，再持久化；返回此文件时仍需重新核对基线。 */
   const update = useCallback(
@@ -92,10 +92,10 @@ export function useFilePreviewDraft(identity: string, items: FilePreviewItem[] |
     setSaving(true);
     setError(null);
     try {
-      const result = await window.zeus!.saveFilePreview({ id: items[1].id, content });
+      const result = await window.astra!.saveFilePreview({ id: items[1].id, content });
       /** 主进程可能在写入后遇到重读失败，必须保留草稿而非误报成功。 */
       if (result[1]?.kind !== 'text' || result[1].truncated || previewText(result[1]) !== content) {
-        void window.zeus?.releaseFilePreview(result.map((item) => item.id).filter(Boolean)).catch(() => undefined);
+        void window.astra?.releaseFilePreview(result.map((item) => item.id).filter(Boolean)).catch(() => undefined);
         throw new Error('保存后的文件尚未核实，请刷新差异；草稿已保留。');
       }
       const current = drafts.get(key);

@@ -7,7 +7,7 @@ export async function copyText(
     writeLegacy?: (value: string) => boolean;
   } = {},
 ): Promise<boolean> {
-  const writeNative = services.writeNative ?? ((value: string) => globalThis.window?.zeus?.writeClipboardText?.(value));
+  const writeNative = services.writeNative ?? ((value: string) => globalThis.window?.astra?.writeClipboardText?.(value));
   try {
     const result = await writeNative(text);
     if (result?.written) return true;

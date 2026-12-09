@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { LongTermMemoryRecord } from '@zeus/storage';
+import type { LongTermMemoryRecord } from '@astra/storage';
 
 export const contextCompilerSchemaVersion = 'zeus-context-compiler-v1';
 export const maximumContextFragmentCount = 2_048;
@@ -165,7 +165,7 @@ export interface CompiledContext {
   diagnostics: Array<'primary_task_document_missing' | 'primary_task_document_excluded'>;
 }
 
-export type ContextCompilerErrorCode = 'ZEUS_CONTEXT_COMPILER_INVALID_ARGUMENT' | 'ZEUS_CONTEXT_COMPILER_SAFETY_BUDGET_EXCEEDED' | 'ZEUS_CONTEXT_COMPILER_SAFETY_CAPABILITY_UNAVAILABLE';
+export type ContextCompilerErrorCode = 'ASTRA_CONTEXT_COMPILER_INVALID_ARGUMENT' | 'ASTRA_CONTEXT_COMPILER_SAFETY_BUDGET_EXCEEDED' | 'ASTRA_CONTEXT_COMPILER_SAFETY_CAPABILITY_UNAVAILABLE';
 
 export class ContextCompilerError extends Error {
   readonly name = 'ContextCompilerError';
@@ -239,7 +239,7 @@ export function compileContext(input: CompileContextInput): CompiledContext {
     const excludedReason = exclusionReason(fragment, { operationRisk, providerId, providerCapabilities, projectId, task });
     if (excludedReason) {
       if (fragment.category === 'safety_boundary' && excludedReason === 'provider_application_context_unsupported') {
-        throw new ContextCompilerError('ZEUS_CONTEXT_COMPILER_SAFETY_CAPABILITY_UNAVAILABLE', 'Provider 不支持安全边界所需的应用级上下文，已拒绝降级为不可信历史。', {
+        throw new ContextCompilerError('ASTRA_CONTEXT_COMPILER_SAFETY_CAPABILITY_UNAVAILABLE', 'Provider 不支持安全边界所需的应用级上下文，已拒绝降级为不可信历史。', {
           fragmentId: fragment.id,
           providerId,
         });
@@ -664,7 +664,7 @@ function optionalIdentity(value: string | undefined, field: string, maximum: num
 }
 
 function safetyBudgetError(fragment: PreparedContextFragment, availableTokens: number, categoryRemaining: number, globalRemaining: number): ContextCompilerError {
-  return new ContextCompilerError('ZEUS_CONTEXT_COMPILER_SAFETY_BUDGET_EXCEEDED', '安全边界无法完整放入上下文预算，已拒绝截断或继续编译。', {
+  return new ContextCompilerError('ASTRA_CONTEXT_COMPILER_SAFETY_BUDGET_EXCEEDED', '安全边界无法完整放入上下文预算，已拒绝截断或继续编译。', {
     fragmentId: fragment.id,
     requestedTokens: fragment.requestedTokens,
     availableTokens,
@@ -704,5 +704,5 @@ function boundedInteger(value: number, field: string, minimum: number, maximum: 
 }
 
 function invalidArgument(message: string, details: Readonly<Record<string, string | number | boolean | null>>): ContextCompilerError {
-  return new ContextCompilerError('ZEUS_CONTEXT_COMPILER_INVALID_ARGUMENT', message, details);
+  return new ContextCompilerError('ASTRA_CONTEXT_COMPILER_INVALID_ARGUMENT', message, details);
 }

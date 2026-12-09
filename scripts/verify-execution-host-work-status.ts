@@ -6,7 +6,7 @@ import {
   EXECUTION_HOST_WORK_INDEX_MIGRATION_ID,
   ConversationRepository,
   ExecutionHostWorkRepository,
-  createZeusDatabase,
+  createAstraDatabase,
   executionHostPendingRequestIdentitiesSql,
   executionHostWorkCountsSql,
   executionHostWorkIndexes,
@@ -18,9 +18,9 @@ interface QueryPlanRow {
 }
 
 const historyRowsPerTable = 1_000;
-const temporaryRoot = await mkdtemp(join(tmpdir(), 'zeus-execution-host-work-'));
-const databasePath = join(temporaryRoot, 'zeus.db');
-const database = await createZeusDatabase(databasePath);
+const temporaryRoot = await mkdtemp(join(tmpdir(), 'astra-execution-host-work-'));
+const databasePath = join(temporaryRoot, 'astra.db');
+const database = await createAstraDatabase(databasePath);
 
 try {
   seedHistoricalAndActiveWork();

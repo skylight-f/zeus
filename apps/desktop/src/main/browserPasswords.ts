@@ -2,21 +2,21 @@ import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:
 import { constants } from 'node:fs';
 import { lstat, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
-import { ensurePrivatePathSync, openRegularFileNoFollow, publishFile, readPrivateFileSync } from '@zeus/storage/platform-security';
-import type { SecretStore } from '@zeus/local-server';
-import type { ZeusBrowserPasswordAccount, ZeusBrowserPasswordImportPreview, ZeusBrowserPasswordImportResult } from '@zeus/shared';
+import { ensurePrivatePathSync, openRegularFileNoFollow, publishFile, readPrivateFileSync } from '@astra/storage/platform-security';
+import type { SecretStore } from '@astra/local-server';
+import type { AstraBrowserPasswordAccount, AstraBrowserPasswordImportPreview, AstraBrowserPasswordImportResult } from '@astra/shared';
 
 /** 沿用平台私有文件读取器的 4 MiB 上限，拒绝超限而不截断密码。 */
 const maximumPasswordBytes = 4 * 1024 * 1024;
 /** 密钥由系统凭据后端保护，与浏览器普通资料及备份分开。 */
 const passwordKeyAccount = 'browser.passwords.key';
-/** 文件头用于拒绝不属于 Zeus 密码库的文件；认证由 GCM 提供。 */
+/** 文件头用于拒绝不属于 Astra 密码库的文件；认证由 GCM 提供。 */
 const passwordFileMagic = Buffer.from('ZPWD');
 /** 用户离开确认流程后，未提交的明文导入内容最多保留十分钟。 */
 const importLifetimeMs = 10 * 60 * 1000;
 
 /** 密码只在主进程解密，并且不参与账号列表或导入回执。 */
-interface PasswordEntry extends ZeusBrowserPasswordAccount {
+interface PasswordEntry extends AstraBrowserPasswordAccount {
   password: string;
 }
 
@@ -73,7 +73,7 @@ export class BrowserPasswordStore {
   /** 仅在进程存活期间缓存系统解密后的随机密钥。 */
   private key: Buffer | undefined;
 
-  /** 文件必须位于当前 Zeus 资料根；凭据后端使用同一资料的隔离身份。 */
+  /** 文件必须位于当前 Astra 资料根；凭据后端使用同一资料的隔离身份。 */
   constructor(
     private readonly path: string,
     private readonly secrets: SecretStore,
@@ -87,7 +87,7 @@ export class BrowserPasswordStore {
   }
 
   /** 账号列表不包含密码，也不创建空密码库或申请新的系统凭据。 */
-  list(origin?: string): Promise<ZeusBrowserPasswordAccount[]> {
+  list(origin?: string): Promise<AstraBrowserPasswordAccount[]> {
     return this.serial(async () => (await this.load()).entries.filter((entry) => !origin || entry.origin === origin).map(({ id, origin: site, username }) => ({ id, origin: site, username })));
   }
 
@@ -125,7 +125,7 @@ export class BrowserPasswordStore {
   }
 
   /** 读取用户原生选择的 CSV；原文不进入 Renderer、命令账本或附件目录。 */
-  prepare(owner: number, filePath: string): Promise<ZeusBrowserPasswordImportPreview> {
+  prepare(owner: number, filePath: string): Promise<AstraBrowserPasswordImportPreview> {
     return this.serial(async () => {
       this.cancel(owner);
       const handle = await openRegularFileNoFollow(filePath, constants.O_RDONLY);
@@ -176,7 +176,7 @@ export class BrowserPasswordStore {
       const state = await this.load();
       const existing = new Map(state.entries.map((entry) => [accountIdentity(entry.origin, entry.username), entry]));
       const groups = new Map<string, ImportGroup>();
-      const invalidRows: ZeusBrowserPasswordImportPreview['invalidRows'] = [];
+      const invalidRows: AstraBrowserPasswordImportPreview['invalidRows'] = [];
       let skipped = 0;
       for (const [index, row] of rows.entries()) {
         if (row.every((value) => value === '')) continue;
@@ -225,7 +225,7 @@ export class BrowserPasswordStore {
   }
 
   /** 确认时校验修订，单一候选自动更新，多个候选按用户的选择写入。 */
-  commit(owner: number, token: string, choices: Record<string, number>, beforeWrite: () => Promise<void>): Promise<ZeusBrowserPasswordImportResult> {
+  commit(owner: number, token: string, choices: Record<string, number>, beforeWrite: () => Promise<void>): Promise<AstraBrowserPasswordImportResult> {
     return this.serial(async () => {
       const plan = this.pending.get(owner);
       if (!plan || plan.token !== token) throw new Error('导入预览已失效，请重新选择 CSV。');

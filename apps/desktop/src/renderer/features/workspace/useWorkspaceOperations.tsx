@@ -1,7 +1,7 @@
-import type { FilePreviewSourceWorkspace } from '@zeus/shared';
+import type { FilePreviewSourceWorkspace } from '@astra/shared';
 import { formatVisibleApplicationError, modelSetupRequestedEvent } from '../../ui/ApplicationErrorDialog.js';
 import { useCallback, useMemo, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { temporaryWorkspaceId, cloneTaskManagementStatusConfig, type TaskManagementStatusConfig } from '@zeus/shared';
+import { temporaryWorkspaceId, cloneTaskManagementStatusConfig, type TaskManagementStatusConfig } from '@astra/shared';
 import { notifyMainAppShellSettingsChanged, recordManualUpdateCheckInMain } from '../../appShellBridge.js';
 import { ConnectedSessionWorkspace, SessionWorkspace, readCachedCodexConversationCapabilities, refreshCodexConversationCapabilities, type NewConversationDraftStore } from '../../session/SessionWorkspace.js';
 import { ConversationWorkspaceCache } from '../../session/ConversationWorkspaceCache.js';
@@ -24,7 +24,7 @@ import {
   type TaskPageViewMode,
   type TaskRecord,
   type TaskStatusFilter,
-  ZeusApiError,
+  AstraApiError,
 } from '../../apiClient.js';
 import { normalizeProjectConfig, normalizeRuntimeSettings, parseNumericList, resolveRuntimeNormalizedLogPath, toProjectConfigForm } from './WorkspaceChrome.js';
 import { buildGitHunkReviewKey, buildGitOperationExecutionInput, formatGitOperationLabel, formatRuntimeLogLine, toSafeAppShellImport } from './workspaceFormatters.js';
@@ -636,7 +636,7 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
     try {
       const update = await props.onCheckReleaseUpdate();
       setReleaseUpdateStatus(update);
-      void recordManualUpdateCheckInMain({ zeus: globalThis.window.zeus });
+      void recordManualUpdateCheckInMain({ astra: globalThis.window.astra });
       setReleaseUpdateCheckState('idle');
     } catch (error) {
       setReleaseUpdateCheckState('failed');
@@ -694,7 +694,7 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
         }),
       );
       await notifyMainAppShellSettingsChanged({
-        zeus: window.zeus,
+        astra: window.astra,
         settings: {
           appLanguage: savedSettings.appLanguage,
           appearance: savedSettings.appearance,
@@ -760,7 +760,7 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
       setTaskBoardSnapshots((current) => ({ ...current, [projectId]: board }));
       return board;
     } catch (error) {
-      if (error instanceof ZeusApiError && error.status === 409) await loadTaskBoard(projectId);
+      if (error instanceof AstraApiError && error.status === 409) await loadTaskBoard(projectId);
       throw error;
     }
   }
@@ -773,7 +773,7 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
       try {
         result = await props.nativeConversationClient.moveTaskBoardTask(projectId, input);
       } catch (error) {
-        if (!(error instanceof ZeusApiError && error.error === 'ZEUS_TASK_WORKTREE_CLEANUP_CONFIRMATION_REQUIRED')) throw error;
+        if (!(error instanceof AstraApiError && error.error === 'ASTRA_TASK_WORKTREE_CLEANUP_CONFIRMATION_REQUIRED')) throw error;
         const boardSettings = taskBoardSnapshots[projectId]?.settings;
         const statusId = boardSettings?.groupBy === 'managementStatus' ? input.target.groupId : boardSettings?.subgroupBy === 'managementStatus' ? input.target.subgroupId : null;
         const statusLabel = statusId ? formatConfiguredTaskManagementStatus(statusId, activeTaskManagementStatusConfig, appShellSettings.appLanguage) : appShellSettings.appLanguage === 'zh-CN' ? '终态' : 'terminal status';
@@ -787,7 +787,7 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
       refreshOpenTaskEvents(input.taskId);
       return result;
     } catch (error) {
-      if (error instanceof ZeusApiError && error.status === 409) {
+      if (error instanceof AstraApiError && error.status === 409) {
         await Promise.all([loadTaskBoard(projectId), props.onLoadTask ? props.onLoadTask(input.taskId).then(mergeTaskRecord) : Promise.resolve()]);
       }
       throw error;
@@ -925,10 +925,10 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
   }
 
   async function clearNetworkCache(): Promise<void> {
-    if (!window.zeus?.clearNetworkCache) return;
+    if (!window.astra?.clearNetworkCache) return;
     setActionState('loading-runtime');
     try {
-      await window.zeus.clearNetworkCache();
+      await window.astra.clearNetworkCache();
       setActionState('idle');
     } catch (error) {
       recordLocalError('renderer-action', error);
@@ -1016,7 +1016,7 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
     try {
       const confirmation = await props.onCreateRuntimeConfirmation({
         action: 'start_generic_session',
-        reason: `用户在 Zeus 桌面端明确确认启动 Generic shell Runtime：${shellCommand}`,
+        reason: `用户在 Astra 桌面端明确确认启动 Generic shell Runtime：${shellCommand}`,
         session: {
           projectId: activeProjectId,
           command: 'sh',
@@ -1250,14 +1250,14 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
       const terminalEvents = await props.onLoadRuntimeTerminalEvents(sessionId, { limit: 1, offset: 0 });
       sourceFilePath = resolveRuntimeNormalizedLogPath(terminalEvents.items);
     }
-    if (!window.zeus?.exportRuntimeLogsToFile || (logs.length === 0 && !sourceFilePath)) {
+    if (!window.astra?.exportRuntimeLogsToFile || (logs.length === 0 && !sourceFilePath)) {
       setRuntimeLogExportStatus({ kind: 'empty' });
       return;
     }
     setActionState('loading-runtime');
     try {
-      const exported = await window.zeus.exportRuntimeLogsToFile({
-        fileName: `zeus-runtime-${sessionId}.log`,
+      const exported = await window.astra.exportRuntimeLogsToFile({
+        fileName: `astra-runtime-${sessionId}.log`,
         mimeType: 'text/plain',
         sessionId,
         sourceFilePath,
@@ -1590,7 +1590,7 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
     /** 沿用布局定义的拖拽高度，避免导航变化后再次覆盖工作区按钮。 */
     const dragBounds = event.currentTarget.querySelector('.window-drag-strip')?.getBoundingClientRect();
     if (!dragBounds || event.clientY < dragBounds.top || event.clientY >= dragBounds.bottom) return;
-    const bridge = window.zeus;
+    const bridge = window.astra;
     if (event.button !== 0 || !bridge?.beginWindowDrag || !bridge.moveWindowDrag || !bridge.endWindowDrag) return;
     event.preventDefault();
     event.stopPropagation();
@@ -1631,11 +1631,11 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
   const projectSidebarWidth = clampProjectSidebarWidth(projectSidebarPreferredWidth, projectSidebarViewportWidth);
   const projectSidebarMaximumWidth = clampProjectSidebarWidth(PROJECT_SIDEBAR_MAX_WIDTH, projectSidebarViewportWidth);
   const projectSidebarShellStyle = {
-    '--zeus-project-sidebar-width': `${projectSidebarWidth}px`,
+    '--astra-project-sidebar-width': `${projectSidebarWidth}px`,
   } as CSSProperties;
   const workspaceDrawerPortalStyle = {
     // 会话抽屉避开活动栏与来源列表；其他模式只避开固定活动栏。
-    '--zeus-drawer-sidebar-inline-size': `${activeNavTarget !== 'settings' && activeNavTarget !== 'skills' && activeNavTarget !== 'digital-employees' && activeNavTarget !== 'digital-teams' && activeNavTarget !== 'automations' && activeProjectSection === 'sessions' ? projectSidebarWidth + 49 : 49}px`,
+    '--astra-drawer-sidebar-inline-size': `${activeNavTarget !== 'settings' && activeNavTarget !== 'skills' && activeNavTarget !== 'digital-employees' && activeNavTarget !== 'digital-teams' && activeNavTarget !== 'automations' && activeProjectSection === 'sessions' ? projectSidebarWidth + 49 : 49}px`,
   } as CSSProperties;
   const projectDrawerVisualProps = projectPanel === 'config' ? ({ presentation: 'floating', backdrop: 'dimmed', size: 'wide' } as const) : ({ presentation: 'sheet', backdrop: 'dimmed', size: 'wide' } as const);
 

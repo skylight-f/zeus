@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { normalizeAutomationModelSettings, type AutomationModelSelection, type InputSuggestionModelOption } from '@zeus/shared';
+import { normalizeAutomationModelSettings, type AutomationModelSelection, type InputSuggestionModelOption } from '@astra/shared';
 import type { AppShellSettings } from '../features/settings/settingsContracts.js';
 import type { SettingsApiClient } from '../features/settings/settingsApiClient.js';
 import { codexCapabilitiesChangedEvent } from '../features/codex/codexApiClient.js';
 import { NativeControlRow } from '../features/workspace/workspaceSupport.js';
 import { modelProviderOptionForRef, presentModelOptions } from '../modelOptionPresentation.js';
 import { selectionFromEffectiveServiceTier, serviceTierOptions, serviceTierPickerValue, serviceTierWireOverride } from '../session/serviceTierSelection.js';
-import { ZeusSelect } from '../ZeusSelect.js';
+import { AstraSelect } from '../AstraSelect.js';
 import { VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
 import { SettingsSaveStatus } from './useSettingsAutosave.js';
 
@@ -119,7 +119,7 @@ export function AutomationModelSettings(props: {
           const title = capability === 'browser' ? 'Browser Use' : 'Computer Use';
           return (
             <NativeControlRow title={title} className="browser-settings-row automation-model-settings-row" key={capability}>
-              <ZeusSelect
+              <AstraSelect
                 size="regular"
                 ariaLabel={zh ? `${title} 模型` : `${title} model`}
                 value={selectedId}
@@ -139,7 +139,7 @@ export function AutomationModelSettings(props: {
                 emptyLabel={zh ? '没有匹配模型' : 'No matching models'}
               />
               {selected && speeds.length > 1 ? (
-                <ZeusSelect
+                <AstraSelect
                   className="automation-model-speed-select"
                   size="regular"
                   ariaLabel={zh ? `${title} 速度` : `${title} speed`}

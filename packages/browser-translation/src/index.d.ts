@@ -1,6 +1,6 @@
 /** Host services are instance-scoped and contain no credentials. */
 export interface PageTranslationHost {
-  /** Translate plain text through the active Zeus service. */
+  /** Translate plain text through the active Astra service. */
   translate(text: string): Promise<{ trText: string; isSame: boolean }>;
   /** Reject pending page work when the upstream instance stops. */
   cancel(): void;
@@ -11,7 +11,7 @@ export interface PageTranslationHost {
   /** Resume requests only after the user clicks the upstream retry control. */
   onRetry(): void;
 }
-/** Start the pinned KISS page runtime with Zeus's bilingual reading policy. */
+/** Start the pinned KISS page runtime with Astra's bilingual reading policy. */
 export function createPageTranslator(host: PageTranslationHost): { stop(): void };
 /** Resolve a runtime-owned translation wrapper to its original element. */
 export function translationSourceElement(element: Element): Element;

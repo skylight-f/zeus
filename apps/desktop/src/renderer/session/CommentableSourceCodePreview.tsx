@@ -4,7 +4,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import { createPortal } from 'react-dom';
 import { ChatTeardropDotsIcon as ChatTeardropDots } from '@phosphor-icons/react/dist/csr/ChatTeardropDots';
 import type { EditorView } from '@codemirror/view';
-import type { ConversationCodeComment, ConversationCodeCommentPosition, ConversationCodeCommentSide, ConversationFileLocation, FilePreviewBlameLine } from '@zeus/shared';
+import type { ConversationCodeComment, ConversationCodeCommentPosition, ConversationCodeCommentSide, ConversationFileLocation, FilePreviewBlameLine } from '@astra/shared';
 import { SourceCodePreview } from '../code/SourceCodePreview.js';
 import { MotionPresence, PopoverSurface } from '../ui/MotionPresence.js';
 import { CodeCommentPanel } from './CodeCommentPanel.js';
@@ -266,7 +266,7 @@ export function CommentableSourceCodePreview(props: CommentableSourceCodePreview
     : [];
   void layoutRevision;
   /** 浮层离开代码滚动区但保留应用主题祖先，避免裁剪和样式丢失。 */
-  const portalRoot = view?.dom.closest<HTMLElement>('[aria-modal="true"]') ?? view?.dom.closest<HTMLElement>('.macos-ai-app.zeus-shell') ?? view?.dom.ownerDocument.body ?? document.body;
+  const portalRoot = view?.dom.closest<HTMLElement>('[aria-modal="true"]') ?? view?.dom.closest<HTMLElement>('.macos-ai-app.astra-shell') ?? view?.dom.ownerDocument.body ?? document.body;
 
   return (
     <>

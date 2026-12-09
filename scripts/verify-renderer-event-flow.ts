@@ -1,6 +1,6 @@
 import { buildPersistedSessionViewCache } from '../apps/desktop/src/renderer/session/sessionHotCache.ts';
 import { inlineResourceRequestSignature } from '../apps/desktop/src/renderer/session/conversationResourceProjection.ts';
-import { ZeusApiError } from '../apps/desktop/src/renderer/transport/localApiTransport.ts';
+import { AstraApiError } from '../apps/desktop/src/renderer/transport/localApiTransport.ts';
 import { createSessionController, type SessionControllerClient, sessionRealtimeBufferBudget, reconnectBackoffMs } from '../apps/desktop/src/renderer/session/useSessionController.ts';
 import { adaptConversationSnapshotV2, mergeConversationProcessV2, resumeCachedConversationSnapshot } from '../apps/desktop/src/renderer/session/conversationSnapshotV2Adapter.ts';
 import { createHydratedSessionState, createInitialSessionState, sessionReducer } from '../apps/desktop/src/renderer/session/sessionReducer.ts';
@@ -424,11 +424,11 @@ async function verifyRestartedPendingSendPreservesIdentity() {
       startedAt: occurredAt,
       autoReplayCount: 0,
       deliveryState: 'failed',
-      deliveryError: { message: 'Execution Host restarted before acceptance.', code: 'ZEUS_LOCAL_API_UNAVAILABLE', recoveryRequired: false, retryable: true },
+      deliveryError: { message: 'Execution Host restarted before acceptance.', code: 'ASTRA_LOCAL_API_UNAVAILABLE', recoveryRequired: false, retryable: true },
     },
   });
   /** 持续服务不可用时也不能把读取恢复变成自动重发。 */
-  const failure = Object.assign(new Error('Execution Host is still unavailable.'), { code: 'ZEUS_LOCAL_API_UNAVAILABLE' });
+  const failure = Object.assign(new Error('Execution Host is still unavailable.'), { code: 'ASTRA_LOCAL_API_UNAVAILABLE' });
   for (const deliveryState of ['failed', 'pending', 'uncertain']) {
     /** 同一持久提交在三种重启状态下必须保留身份。 */
     const restored = JSON.parse(persisted);
@@ -1198,7 +1198,7 @@ async function verifyConnectionRetryBudget() {
     throw new Error('network connection unavailable');
   };
   harness.sockets[0]!.close();
-  await waitUntil(() => harness.controller.getState().error?.code === 'ZEUS_SESSION_CONNECTION_RETRIES_EXHAUSTED', '五次连接失败停止');
+  await waitUntil(() => harness.controller.getState().error?.code === 'ASTRA_SESSION_CONNECTION_RETRIES_EXHAUSTED', '五次连接失败停止');
   assert(failedReads === 5, '会话连接失败只能自动重试五次。');
   assert(JSON.stringify(harness.reconnectDelays) === JSON.stringify(reconnectBackoffMs) && harness.reconnectDelays.every((delay) => delay <= 60_000), '连接间隔必须指数退避，且单次不超过一分钟。');
   assert(harness.controller.getState().draft === '断网期间保留的草稿', '连接失败不能清空用户草稿。');
@@ -1263,7 +1263,7 @@ async function verifyFailedTurnRetry() {
           submissionId: null,
           status: 'failed',
           hasError: true,
-          error: { category: 'network', code: 'ZEUS_SESSION_CONNECTION_RETRIES_EXHAUSTED', message: '连接重试五次均失败。', providerStatus: 'failed', additionalDetails: [] },
+          error: { category: 'network', code: 'ASTRA_SESSION_CONNECTION_RETRIES_EXHAUSTED', message: '连接重试五次均失败。', providerStatus: 'failed', additionalDetails: [] },
           hasPlan: false,
           plan: null,
           startedAt: occurredAt,
@@ -1573,7 +1573,7 @@ async function verifyPlacementEpochTakeover() {
 /** 真实控制器的正常初始化、取消、预算与故障边界，不更改发送语义。 */
 async function verifyTranscriptInitializationRecovery() {
   /** 只读等待使用正式传输错误类型，服务端提示为一秒。 */
-  const preparing = () => new ZeusApiError({ status: 503, error: 'ZEUS_CONVERSATION_TRANSCRIPT_INITIALIZING', message: '会话显示位置正在初始化。', retryAfterMs: 1_000 });
+  const preparing = () => new AstraApiError({ status: 503, error: 'ASTRA_CONVERSATION_TRANSCRIPT_INITIALIZING', message: '会话显示位置正在初始化。', retryAfterMs: 1_000 });
   /** 每个场景都拥有独立控制器并在 finally 销毁。 */
   const recovered = createHarness(undefined, 0, false);
   let reads = 0;
@@ -1639,11 +1639,11 @@ async function verifyTranscriptInitializationRecovery() {
   try {
     failed.client.loadNativeConversationReadableSnapshot = async () => {
       failedReads += 1;
-      throw new ZeusApiError({ status: 500, error: 'ZEUS_CONVERSATION_TRANSCRIPT_INITIALIZATION_FAILED', message: '来源身份冲突。' });
+      throw new AstraApiError({ status: 500, error: 'ASTRA_CONVERSATION_TRANSCRIPT_INITIALIZATION_FAILED', message: '来源身份冲突。' });
     };
     await failed.controller.start().catch(() => undefined);
     assert(
-      failedReads === 1 && failed.controller.getState().error?.code === 'ZEUS_CONVERSATION_TRANSCRIPT_INITIALIZATION_FAILED' && failed.controller.getState().error?.retryable === false,
+      failedReads === 1 && failed.controller.getState().error?.code === 'ASTRA_CONVERSATION_TRANSCRIPT_INITIALIZATION_FAILED' && failed.controller.getState().error?.retryable === false,
       '真实初始化失败不能被自动重试或包装成普通读取错误。',
     );
   } finally {
@@ -1689,7 +1689,7 @@ async function verifyTranscriptInitializationRecovery() {
     };
     await budget.controller.start().catch(() => undefined);
     assert(Date.now() - began >= 19_000 && Date.now() - began < 23_000 && aborted && budgetReads === 2, '原二十秒预算必须取消卡住的读取，不能按重读续期。');
-    assert(budget.controller.getState().error?.code === 'ZEUS_CONVERSATION_TRANSCRIPT_INITIALIZATION_PENDING' && budget.controller.getState().error?.retryable === true, '预算用尽应保留稍后重读入口，不冒充真实初始化失败。');
+    assert(budget.controller.getState().error?.code === 'ASTRA_CONVERSATION_TRANSCRIPT_INITIALIZATION_PENDING' && budget.controller.getState().error?.retryable === true, '预算用尽应保留稍后重读入口，不冒充真实初始化失败。');
   } finally {
     budget.controller.dispose();
   }
@@ -2164,7 +2164,7 @@ async function verifyAsyncSessionCache(): Promise<void> {
   Object.defineProperty(globalThis, 'window', {
     configurable: true,
     value: {
-      zeus: {
+      astra: {
         loadSessionViewCache: () =>
           new Promise((resolve) => {
             resolveCache = resolve;
@@ -2192,7 +2192,7 @@ async function verifyAsyncSessionCache(): Promise<void> {
       await gate;
       return read(...args);
     };
-    Object.defineProperty(globalThis, 'window', { configurable: true, value: { zeus: { loadSessionViewCache: async () => envelope } } });
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: { astra: { loadSessionViewCache: async () => envelope } } });
     second.controller.setDraft('尚未发送的新草稿');
     const pending = second.controller.start();
     await new Promise((resolve) => setTimeout(resolve, 0));

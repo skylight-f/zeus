@@ -1,11 +1,11 @@
-import type { ZeusConversationMessageRecord, ZeusConversationSubmissionRecord } from '@zeus/storage';
+import type { AstraConversationMessageRecord, AstraConversationSubmissionRecord } from '@astra/storage';
 import type { CreateCodexNativeConversationCoordinatorOptions } from './codexNativeConversationContracts.js';
 import { isSteeringSubmission } from './codexNativeConversationPolicy.js';
 
 /** 精确用户回显补交同分段续发的丢失回执，恢复原提交而不重发请求。 */
 export function reconcileNativeUserMessageAcceptance(
   options: Pick<CreateCodexNativeConversationCoordinatorOptions, 'execution' | 'submissions' | 'turns' | 'commandDeliveries'>,
-  message: ZeusConversationMessageRecord,
+  message: AstraConversationMessageRecord,
   providerClientId: string | null,
   observedAt: string,
 ): boolean {
@@ -98,17 +98,17 @@ export function reconcileNativeUserMessageAcceptance(
 }
 
 export interface ResolveNativeUserMessageSubmissionInput {
-  submissions: readonly ZeusConversationSubmissionRecord[];
+  submissions: readonly AstraConversationSubmissionRecord[];
   providerClientId?: string | null;
   clientSubmissionId?: string | null;
   providerTurnId?: string | null;
-  existingMessage?: Pick<ZeusConversationMessageRecord, 'clientMessageId'>;
+  existingMessage?: Pick<AstraConversationMessageRecord, 'clientMessageId'>;
   existingClientMessageIds?: ReadonlySet<string>;
 }
 
 export interface ResolvedNativeUserMessageSubmission {
   clientMessageId: string | null;
-  submission?: ZeusConversationSubmissionRecord;
+  submission?: AstraConversationSubmissionRecord;
 }
 
 export interface NativeUserMessageProjection extends ResolvedNativeUserMessageSubmission {

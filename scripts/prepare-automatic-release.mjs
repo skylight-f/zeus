@@ -5,11 +5,11 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { zeusDistribution as distribution, releaseVersionPaths, releaseTag, versionFromReleaseTag } from './desktop-distribution.mjs';
+import { astraDistribution as distribution, releaseVersionPaths, releaseTag, versionFromReleaseTag } from './desktop-distribution.mjs';
 import { parseBoolean, requiredVersion, validateReleaseNotes } from './release-script-utils.mjs';
 
 const repositoryRoot = resolve(import.meta.dirname, '..');
-const sourceTrailer = 'Zeus-Release-Source:';
+const sourceTrailer = 'Astra-Release-Source:';
 
 function compareVersions(left, right) {
   const a = requiredVersion(left).split('.').map(Number);
@@ -85,7 +85,7 @@ function remoteTags(root) {
 /** 必须同时匹配单父提交、固定尾注和版本文件范围，不能只凭提交标题跳过 CI。 */
 function readAutomaticCandidate(root, commit) {
   const message = git(root, 'show', '-s', '--format=%B', commit);
-  const source = message.match(/^Zeus-Release-Source: ([a-f0-9]{40})$/mu)?.[1];
+  const source = message.match(/^Astra-Release-Source: ([a-f0-9]{40})$/mu)?.[1];
   if (!source || git(root, 'show', '-s', '--format=%P', commit) !== source) return null;
   const version = packageVersion(root);
   const tag = releaseTag(version);
@@ -131,7 +131,7 @@ export function prepareAutomaticCandidate({ root, sourceSha, releases }) {
   }
   mkdirSync(resolve(root, 'releases'), { recursive: true });
   if (!preparedNotesExist) writeFileSync(resolve(root, notesPath), notes, { flag: 'wx' });
-  git(root, 'config', 'user.name', 'Zeus Release Bot');
+  git(root, 'config', 'user.name', 'Astra Release Bot');
   git(root, 'config', 'user.email', '41898282+github-actions[bot]@users.noreply.github.com');
   git(root, 'add', '--', ...releaseVersionPaths, notesPath);
   git(root, 'diff', '--cached', '--check');

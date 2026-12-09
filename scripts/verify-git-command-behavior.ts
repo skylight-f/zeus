@@ -4,12 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Fastify from 'fastify';
 import { canonicalCommandInputJson, commandEnvelopeSchemaGeneration, type CommandEnvelope, type CommandScopeKind } from '../packages/shared/src/index.js';
-import { ArtifactStore, CommandDeliveryRepository, createZeusDatabase, type AppendAuditLogInput } from '../packages/storage/src/index.js';
+import { ArtifactStore, CommandDeliveryRepository, createAstraDatabase, type AppendAuditLogInput } from '../packages/storage/src/index.js';
 import { GitCommandApplication, gitCommandInputSha256, gitCommandTypes, type GitCommandMutationRequest, type GitCommandPayload, type GitCommandType } from '../packages/local-server/src/gitCommandApplication.js';
 import { GitConfirmationCapabilityService, registerGitCommandRoutes } from '../packages/local-server/src/gitCommandRoutes.js';
 import type { ExecuteHighRiskGitOperationInput, ExecutedGitOperationResult, HighRiskGitOperation } from '../packages/git-core/src/index.js';
 
-const probeRoot = await mkdtemp(join(tmpdir(), 'zeus-git-command-probe-'));
+const probeRoot = await mkdtemp(join(tmpdir(), 'astra-git-command-probe-'));
 const observed: Record<string, unknown> = {};
 const gitProcessStarted = false;
 let clockMs = Date.parse('2026-08-21T16:00:00.000Z');
@@ -23,7 +23,7 @@ interface ProbeHttpBody extends Record<string, unknown> {
 }
 
 try {
-  const db = await createZeusDatabase(join(probeRoot, 'probe.db'));
+  const db = await createAstraDatabase(join(probeRoot, 'probe.db'));
   const server = Fastify({ logger: false });
   try {
     const deliveries = new CommandDeliveryRepository(db);
@@ -44,7 +44,7 @@ try {
         executionInvocations += 1;
         if (input.message === 'force-unknown') {
           unknownInvocations += 1;
-          throw Object.assign(new Error(`/secret/repository: ${'sensitive-output '.repeat(512)}`), { code: 'ZEUS_GIT_PROBE_UNKNOWN' });
+          throw Object.assign(new Error(`/secret/repository: ${'sensitive-output '.repeat(512)}`), { code: 'ASTRA_GIT_PROBE_UNKNOWN' });
         }
         return fakeGitResult(input, 'x'.repeat(1_250_000));
       },
@@ -204,17 +204,17 @@ try {
     assertProbe(executionInvocations === 2 && (observed.accepted as { invocations: number }).invocations === 1, 'accepted replay 不得二次执行，unknown 只允许一次调用。');
     assertProbe(Buffer.byteLength(acceptedAttempt.receipt.evidenceJson, 'utf8') < 16_384 && acceptedArtifactEvidence.contentByteLength > 1_000_000, '大型 Git 输出不得内联 receipt evidence。');
     assertProbe(countRows('artifact_objects') >= 1 && acceptedArtifactEvidence.generationId === 'git-command-result-v1', 'accepted Git 结果必须落内容寻址 ArtifactRef。');
-    assertProbe(unknownFirst.body.error === 'ZEUS_GIT_COMMAND_OUTCOME_UNKNOWN' && unknownFirst.body.recoveryRequired === true, 'write marker 后异常必须返回 outcome unknown。');
-    assertProbe(unknownReplay.body.error === 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED' && unknownReplay.body.recoveryRequired === true && unknownInvocations === 1, 'unknown Command 必须阻断自动重发。');
+    assertProbe(unknownFirst.body.error === 'ASTRA_GIT_COMMAND_OUTCOME_UNKNOWN' && unknownFirst.body.recoveryRequired === true, 'write marker 后异常必须返回 outcome unknown。');
+    assertProbe(unknownReplay.body.error === 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED' && unknownReplay.body.recoveryRequired === true && unknownInvocations === 1, 'unknown Command 必须阻断自动重发。');
     assertProbe(unknownAttempt.receipt.outcome === 'outcome_unknown_after_write' && unknownAttempt.attempt.providerWriteStartedAt !== null, 'unknown 回执必须保留 write marker。');
     assertProbe(
       (unknownEvidence.error?.message ?? '').length > 0 && Buffer.byteLength(unknownEvidence.error?.message ?? '', 'utf8') <= 2_048 && !(unknownEvidence.error?.message ?? '').includes('/secret/repository'),
       '错误 evidence 必须有界并脱敏。',
     );
     assertProbe(invalidFirstAttempt.receipt.outcome === 'failed_before_write' && invalidFirstAttempt.attempt.providerWriteStartedAt === null, '参数预检失败必须发生在 write marker 前。');
-    assertProbe(invalidReplay.body.error === 'ZEUS_GIT_CONFIRMATION_ALREADY_CONSUMED' && executionInvocations === invocationCountBeforeInvalid, '确认必须在 marker 前一次消费，预检失败后也不得复用。');
+    assertProbe(invalidReplay.body.error === 'ASTRA_GIT_CONFIRMATION_ALREADY_CONSUMED' && executionInvocations === invocationCountBeforeInvalid, '确认必须在 marker 前一次消费，预检失败后也不得复用。');
     assertProbe(rejected.body.status === 'rejected' && rejectedReplay.body.status === 'rejected', '拒绝确认的同 Command replay 必须稳定。');
-    assertProbe(capacityRejected.statusCode === 429 && capacityRejected.body.error === 'ZEUS_GIT_CONFIRMATION_CAPACITY_EXCEEDED', '确认能力达到容量时必须 fail closed。');
+    assertProbe(capacityRejected.statusCode === 429 && capacityRejected.body.error === 'ASTRA_GIT_CONFIRMATION_CAPACITY_EXCEEDED', '确认能力达到容量时必须 fail closed。');
     assertProbe(boundedBeforeExpiry.recentCommands === 2 && boundedAfterExpiry.recentCommands === 0, '确认 Command replay 必须同时受容量与 TTL 限制。');
     assertProbe(countInbox(confirmationCommandIds) === 0, 'create/confirm/reject confirmation 不能写 Command Inbox/WAL。');
     assertProbe(gitProcessStarted === false, '行为 verifier 不得启动真实 Git 进程。');

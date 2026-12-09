@@ -8,8 +8,8 @@ import {
   type ConversationSyncEventRepository,
   type ConversationSyncEventStreamRecord,
   conversationSyncProtocolV2Generation,
-  type ZeusDatabase,
-} from '@zeus/storage';
+  type AstraDatabase,
+} from '@astra/storage';
 import { classifyConversationEventDurability, type ConversationEventDurabilityLevel, conversationEventFlowBudgets, type ConversationEventFlowControl } from './eventFlowControl.js';
 
 export const conversationSyncProtocolGeneration = conversationSyncProtocolV2Generation;
@@ -20,7 +20,7 @@ export const maximumDurableConversationEventBytes = 1024 * 1024;
  * 调用方（尤其是事件消费链）必须据此跳过本次推送，而不是把整轮判为失败。
  */
 export function isDurableConversationEventTooLarge(error: unknown): boolean {
-  return Boolean(error) && typeof error === 'object' && (error as { code?: unknown }).code === 'ZEUS_CONVERSATION_SYNC_EVENT_TOO_LARGE';
+  return Boolean(error) && typeof error === 'object' && (error as { code?: unknown }).code === 'ASTRA_CONVERSATION_SYNC_EVENT_TOO_LARGE';
 }
 export const conversationSyncTransportBudgets = conversationEventFlowBudgets.websocket;
 /** 单个会话最近可追赶的事件条数。 */
@@ -80,7 +80,7 @@ export interface AppendDurableConversationEventInput {
 }
 
 export interface ConversationSyncProtocolOptions {
-  db: ZeusDatabase;
+  db: AstraDatabase;
   repository: ConversationSyncEventRepository;
   broadcast: (event: DurableConversationRealtimeEvent) => void | Promise<void>;
   now?: () => Date;
@@ -92,7 +92,7 @@ export interface ConversationSyncProtocolOptions {
  *
  * Repository 与业务写入共享当前事务；WebSocket 通知注册到 afterCommit，因此 COMMIT
  * 失败时客户端绝不会先看到成功事件。Provider runtime generation 只能放在 payload，
- * 不得替代稳定的 Zeus 协议流 generation。
+ * 不得替代稳定的 Astra 协议流 generation。
  */
 export class ConversationSyncProtocol {
   private readonly now: () => Date;
@@ -138,12 +138,12 @@ export class ConversationSyncProtocol {
     const durabilityLevel = classifyConversationEventDurability(input.type);
     if (durabilityLevel === 'ephemeral_ui') {
       this.options.flowControl?.observeDroppedEphemeralEvent();
-      throw Object.assign(new Error('临时 UI 事件不得进入耐久会话流。'), { code: 'ZEUS_CONVERSATION_SYNC_EPHEMERAL_NOT_DURABLE' });
+      throw Object.assign(new Error('临时 UI 事件不得进入耐久会话流。'), { code: 'ASTRA_CONVERSATION_SYNC_EPHEMERAL_NOT_DURABLE' });
     }
     const entityRevision = input.payload.entityRevision;
     if ((typeof entityRevision !== 'string' || !entityRevision.trim()) && (typeof entityRevision !== 'number' || !Number.isSafeInteger(entityRevision))) {
       this.options.flowControl?.observeFailClosed();
-      throw Object.assign(new Error('耐久会话事件必须携带稳定实体 revision。'), { code: 'ZEUS_CONVERSATION_SYNC_ENTITY_REVISION_REQUIRED' });
+      throw Object.assign(new Error('耐久会话事件必须携带稳定实体 revision。'), { code: 'ASTRA_CONVERSATION_SYNC_ENTITY_REVISION_REQUIRED' });
     }
     const storedEnvelope = {
       id: eventId,
@@ -161,7 +161,7 @@ export class ConversationSyncProtocol {
     const encodedBytes = Buffer.byteLength(JSON.stringify(storedEnvelope), 'utf8');
     if (encodedBytes > maximumDurableConversationEventBytes) {
       throw Object.assign(new Error('会话增量事件超过 1 MiB 协议预算；完整内容必须改用句柄或分页读取。'), {
-        code: 'ZEUS_CONVERSATION_SYNC_EVENT_TOO_LARGE',
+        code: 'ASTRA_CONVERSATION_SYNC_EVENT_TOO_LARGE',
         details: { conversationId: input.conversationId, type: input.type, encodedBytes, maximumBytes: maximumDurableConversationEventBytes },
       });
     }

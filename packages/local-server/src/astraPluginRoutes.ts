@@ -1,10 +1,10 @@
-import { PluginStoreError, type PluginApprovalMode, type PluginScope } from '@zeus/storage';
+import { PluginStoreError, type PluginApprovalMode, type PluginScope } from '@astra/storage';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { ZeusPluginServiceError, type ZeusPluginInstallSource, type ZeusPluginService } from './zeusPluginService.js';
-import { ZeusPluginSourceError, type ZeusPluginDirectSource } from './zeusPluginSource.js';
-import type { ZeusConversationPluginRuntime } from './zeusConversationPluginRuntime.js';
+import { AstraPluginServiceError, type AstraPluginInstallSource, type AstraPluginService } from './astraPluginService.js';
+import { AstraPluginSourceError, type AstraPluginDirectSource } from './astraPluginSource.js';
+import type { AstraConversationPluginRuntime } from './astraConversationPluginRuntime.js';
 
-export function registerZeusPluginRoutes(options: { server: FastifyInstance; plugins?: ZeusPluginService; runtime?: ZeusConversationPluginRuntime; dangerouslyBypassHookTrust?: boolean; hasProject(projectId: string): boolean }): void {
+export function registerAstraPluginRoutes(options: { server: FastifyInstance; plugins?: AstraPluginService; runtime?: AstraConversationPluginRuntime; dangerouslyBypassHookTrust?: boolean; hasProject(projectId: string): boolean }): void {
   const { server } = options;
 
   server.get('/api/plugins', async (request: FastifyRequest<{ Querystring: { projectId?: string } }>, reply) => {
@@ -38,7 +38,7 @@ export function registerZeusPluginRoutes(options: { server: FastifyInstance; plu
         const body = recordBody(request.body);
         exactKeys(body, ['arguments']);
         const args = body.arguments === undefined ? {} : recordValue(body.arguments, 'arguments');
-        if (Buffer.byteLength(JSON.stringify(args), 'utf8') > 1024 * 1024) throw new ZeusPluginServiceError('ZEUS_PLUGIN_MCP_APP_ARGUMENTS_TOO_LARGE', 'MCP App 工具参数不得超过 1 MiB。', 413);
+        if (Buffer.byteLength(JSON.stringify(args), 'utf8') > 1024 * 1024) throw new AstraPluginServiceError('ASTRA_PLUGIN_MCP_APP_ARGUMENTS_TOO_LARGE', 'MCP App 工具参数不得超过 1 MiB。', 413);
         return await options.runtime.invokeAppMcp({
           conversationId: identity(request.params.conversationId, 'conversationId'),
           pluginId: identity(request.params.pluginId, 'pluginId'),
@@ -220,7 +220,7 @@ export function registerZeusPluginRoutes(options: { server: FastifyInstance; plu
   });
 }
 
-function installSource(value: unknown): ZeusPluginInstallSource {
+function installSource(value: unknown): AstraPluginInstallSource {
   const source = recordValue(value, 'source');
   if (source.kind === 'marketplace') {
     exactKeys(source, ['kind', 'marketplaceId', 'pluginName']);
@@ -229,7 +229,7 @@ function installSource(value: unknown): ZeusPluginInstallSource {
   return directSource(source);
 }
 
-function directSource(value: unknown): ZeusPluginDirectSource {
+function directSource(value: unknown): AstraPluginDirectSource {
   const source = recordValue(value, 'source');
   if (source.kind === 'local') {
     exactKeys(source, ['kind', 'path']);
@@ -254,7 +254,7 @@ function optionalProjectId(value: unknown, hasProject: (id: string) => boolean):
 
 function requiredProjectId(value: unknown, hasProject: (id: string) => boolean): string {
   const projectId = identity(value, 'projectId');
-  if (!hasProject(projectId)) throw new ZeusPluginServiceError('ZEUS_PROJECT_NOT_FOUND', '项目不存在。', 404);
+  if (!hasProject(projectId)) throw new AstraPluginServiceError('ASTRA_PROJECT_NOT_FOUND', '项目不存在。', 404);
   return projectId;
 }
 
@@ -297,17 +297,17 @@ function nonNegativeInteger(value: unknown, label: string): number {
   return value;
 }
 
-function inputError(message: string): ZeusPluginServiceError {
-  return new ZeusPluginServiceError('ZEUS_PLUGIN_INPUT_INVALID', message, 400);
+function inputError(message: string): AstraPluginServiceError {
+  return new AstraPluginServiceError('ASTRA_PLUGIN_INPUT_INVALID', message, 400);
 }
 
 function unavailable(reply: FastifyReply) {
-  return reply.code(503).send({ error: 'ZEUS_PLUGIN_HOST_UNAVAILABLE', message: 'Zeus Plugin Host 当前不可用。' });
+  return reply.code(503).send({ error: 'ASTRA_PLUGIN_HOST_UNAVAILABLE', message: 'Astra Plugin Host 当前不可用。' });
 }
 
 function sendPluginError(reply: FastifyReply, error: unknown) {
-  if (error instanceof ZeusPluginServiceError || error instanceof ZeusPluginSourceError || error instanceof PluginStoreError) {
+  if (error instanceof AstraPluginServiceError || error instanceof AstraPluginSourceError || error instanceof PluginStoreError) {
     return reply.code(error.statusCode).send({ error: error.code, message: error.message });
   }
-  return reply.code(500).send({ error: 'ZEUS_PLUGIN_OPERATION_FAILED', message: error instanceof Error ? error.message : 'Plugin 操作失败。' });
+  return reply.code(500).send({ error: 'ASTRA_PLUGIN_OPERATION_FAILED', message: error instanceof Error ? error.message : 'Plugin 操作失败。' });
 }

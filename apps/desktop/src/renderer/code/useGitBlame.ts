@@ -36,7 +36,7 @@ export function useGitBlame(options: UseGitBlameOptions): GitFileBlame | null {
   /** 桌面能力不可用时保留纯源码显示。 */
   const available = Boolean(
     typeof window !== 'undefined' &&
-    (previewId ? window.zeus?.loadFilePreviewBlame : projectId && (resource ? conversationId && resourceId && content !== undefined && window.zeus?.loadConversationSourceBlame : filePath.trim() && window.zeus?.loadProjectSourceBlame)),
+    (previewId ? window.astra?.loadFilePreviewBlame : projectId && (resource ? conversationId && resourceId && content !== undefined && window.astra?.loadConversationSourceBlame : filePath.trim() && window.astra?.loadProjectSourceBlame)),
   );
   /** 只保存与当前身份和内容匹配的读取结果。 */
   const [blame, setBlame] = useState<{ key: string; revision?: string; content?: string; value: GitFileBlame } | null>(null);
@@ -57,10 +57,10 @@ export function useGitBlame(options: UseGitBlameOptions): GitFileBlame | null {
       if (!active) return null;
       return readCachedGitBlame(cacheKey, expectedSha256 ?? '', () =>
         previewId
-          ? window.zeus!.loadFilePreviewBlame(previewId).then((value) => value ?? { path: '', lines: [] })
+          ? window.astra!.loadFilePreviewBlame(previewId).then((value) => value ?? { path: '', lines: [] })
           : resource
-            ? window.zeus!.loadConversationSourceBlame({ projectId, conversationId: conversationId!, resourceId: resourceId!, expectedSha256: expectedSha256! })
-            : window.zeus!.loadProjectSourceBlame({ projectId, relativePath: filePath, ...(ref ? { ref } : {}), ...(expectedSha256 ? { expectedSha256 } : {}) }),
+            ? window.astra!.loadConversationSourceBlame({ projectId, conversationId: conversationId!, resourceId: resourceId!, expectedSha256: expectedSha256! })
+            : window.astra!.loadProjectSourceBlame({ projectId, relativePath: filePath, ...(ref ? { ref } : {}), ...(expectedSha256 ? { expectedSha256 } : {}) }),
       );
     };
     void load()

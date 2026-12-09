@@ -24,13 +24,13 @@
   vertical-align: middle;
 }
 
-.zeus-icon-tooltip[data-model-provider] {
+.astra-icon-tooltip[data-model-provider] {
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
-.zeus-icon-tooltip .model-provider-badge {
+.astra-icon-tooltip .model-provider-badge {
   --model-provider-size: 16px;
 }
 
@@ -40,9 +40,9 @@
 }
 
 .model-provider-badge[data-initial] {
-  --model-provider-fill: color-mix(in srgb, var(--zeus-brand-primary) 14%, var(--usage-panel, var(--zeus-product-panel, white)));
+  --model-provider-fill: color-mix(in srgb, var(--astra-brand-primary) 14%, var(--usage-panel, var(--astra-product-panel, white)));
   border-radius: 50%;
-  color: var(--zeus-brand-text);
+  color: var(--astra-brand-text);
   background-color: var(--model-provider-fill);
   box-shadow: 0 0 0 1px var(--model-provider-fill);
   font-size: calc(var(--model-provider-size) * 0.67);
@@ -50,12 +50,12 @@
   line-height: 1;
 }
 
-:is(.theme-dark, [data-zeus-theme='dark'], [data-appearance='dark']) .model-provider-badge[data-monochrome] img {
+:is(.theme-dark, [data-astra-theme='dark'], [data-appearance='dark']) .model-provider-badge[data-monochrome] img {
   filter: invert(1);
 }
 
 @media (prefers-color-scheme: dark) {
-  :is(.theme-system, [data-zeus-theme='system'], [data-appearance='system']) .model-provider-badge[data-monochrome] img {
+  :is(.theme-system, [data-astra-theme='system'], [data-appearance='system']) .model-provider-badge[data-monochrome] img {
     filter: invert(1);
   }
 }

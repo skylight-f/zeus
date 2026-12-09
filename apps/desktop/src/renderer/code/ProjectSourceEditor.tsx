@@ -29,7 +29,7 @@ export function ProjectSourceEditor({ projectId, revision, dirty, revertDisabled
   const refreshGitRef = useRef<(() => void) | null>(null);
   useEffect(() => {
     /** Git 基线与保存状态独立，逐字输入只更新编辑器内的差异。 */
-    const read = window.zeus?.readProjectSourceGitBaseline;
+    const read = window.astra?.readProjectSourceGitBaseline;
     if (!read || readOnly) return;
     /** 文件切换或新请求开始后丢弃旧结果。 */
     let request = 0;
@@ -168,7 +168,7 @@ function SourceGitChangePanel({ preview, revertDisabled, zh }: { preview: Source
         </div>
       </div>
       {preview.before !== null ? (
-        <pre className="source-git-original" data-zeus-selectable="text">
+        <pre className="source-git-original" data-astra-selectable="text">
           <code>{original}</code>
         </pre>
       ) : null}

@@ -4,13 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Fastify from 'fastify';
 import { normalizeTaskDeadline, taskDeadlineTimes, matchesTaskDeadline, type TaskDeadline } from '../packages/shared/src/taskDeadline.js';
-import { createZeusDatabase, ProjectRepository, TaskRepository, TaskReminderRepository } from '../packages/storage/src/index.js';
+import { createAstraDatabase, ProjectRepository, TaskRepository, TaskReminderRepository } from '../packages/storage/src/index.js';
 import { registerTaskReminderService } from '../packages/local-server/src/taskReminderService.js';
 import { exportLocalBusinessData, importLocalBusinessData, validateLocalBusinessDataImport } from '../packages/local-server/src/localDataTransfer.js';
-import { createSystemNotificationBridge, type ZeusSystemNotificationPayload } from '../apps/desktop/src/main/systemNotifications.js';
+import { createSystemNotificationBridge, type AstraSystemNotificationPayload } from '../apps/desktop/src/main/systemNotifications.js';
 
 /** 使用隔离数据库验证真实读写、迁移和恢复，不接触用户资料。 */
-const root = await mkdtemp(join(tmpdir(), 'zeus-0639-check-'));
+const root = await mkdtemp(join(tmpdir(), 'astra-0639-check-'));
 /** 所有边界断言使用固定时刻，避免依赖执行日期。 */
 const now = Date.parse('2026-10-14T04:00:00Z');
 /** 上海日期任务在当天 09:00 提醒，次日零点截止。 */
@@ -47,7 +47,7 @@ assert(matchesTaskDeadline({}, 'unset', now));
 
 try {
   /** 首次创建执行真实迁移；关闭后重新打开验证持久记录。 */
-  let db = await createZeusDatabase(join(root, 'tasks.db'));
+  let db = await createAstraDatabase(join(root, 'tasks.db'));
   try {
     /** 项目和任务使用真实仓库，外键和修改冲突均参与检查。 */
     const projects = new ProjectRepository(db);
@@ -108,7 +108,7 @@ try {
     /** 未来提醒在重启后补齐，已生成的身份保持不变。 */
     create('wake-up', { ...dateDeadline, time: '15:00' });
     await db.close();
-    db = await createZeusDatabase(join(root, 'tasks.db'));
+    db = await createAstraDatabase(join(root, 'tasks.db'));
     reminders = new TaskReminderRepository(db, terminal);
     reminders.synchronize('2026-10-14T08:00:00.000Z');
     assert.equal(reminders.list().unreadCount, 1);
@@ -131,7 +131,7 @@ try {
     const exported = exportLocalBusinessData(db, new Date(now).toISOString());
     assert.equal(exported.data.tasks.find((task) => task.id === 'wake-up')?.deadline?.time, '15:00');
     /** 第二份独立数据库只接收本次导出。 */
-    const importedDb = await createZeusDatabase(join(root, 'import.db'));
+    const importedDb = await createAstraDatabase(join(root, 'import.db'));
     try {
       assert.equal(validateLocalBusinessDataImport(importedDb, exported), null);
       importedDb.transaction(() => importLocalBusinessData(importedDb, exported));
@@ -140,7 +140,7 @@ try {
       await importedDb.close();
     }
     /** 系统通知桥批量摘要、前台抑制和确认采用真实桥实现。 */
-    const shown: ZeusSystemNotificationPayload[] = [];
+    const shown: AstraSystemNotificationPayload[] = [];
     /** 本次身份模拟服务端的一批持久通知。 */
     let pending = ['a', 'b'];
     /** 确认用于等待异步桥完成，无任意固定休眠。 */

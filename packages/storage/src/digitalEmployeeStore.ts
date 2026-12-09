@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
-import { automationEventStatusId, digitalEmployeeAvatarIds, type DigitalEmployeeAvatarId, resolveEmployeeConfiguration, assertContextCapacity, parseModelRef } from '@zeus/shared';
+import { automationEventStatusId, digitalEmployeeAvatarIds, type DigitalEmployeeAvatarId, resolveEmployeeConfiguration, assertContextCapacity, parseModelRef } from '@astra/shared';
 import { migrateDigitalEmployeeIdentity } from './digitalEmployeeIdentityMigration.js';
 import { randomId } from './randomId.js';
-import type { ZeusDatabasePort } from './databasePort.js';
+import type { AstraDatabasePort } from './databasePort.js';
 
 export const digitalEmployeeSchemaMigrationId = '20260825_0001_digital_employees_v1';
 
@@ -92,7 +92,7 @@ export interface DigitalEmployeeTemplateRecord {
   domain: string;
   /** 未选择时按岗位使用默认头像。 */
   avatarId?: DigitalEmployeeAvatarId | null;
-  /** 可用 Zeus Skill 的稳定身份集合；每次运行另行冻结内容与资源快照。 */
+  /** 可用 Astra Skill 的稳定身份集合；每次运行另行冻结内容与资源快照。 */
   skillIds: string[];
   prompt: string;
   agentKind: DigitalEmployeeAgentKind;
@@ -312,7 +312,7 @@ const builtInDigitalEmployeeTemplates: ReadonlyArray<CreateDigitalEmployeeTempla
   },
 ];
 
-export function migrateDigitalEmployeeSchema(db: ZeusDatabasePort): void {
+export function migrateDigitalEmployeeSchema(db: AstraDatabasePort): void {
   const checksumSource = [
     'digital_employee_templates:v1',
     'digital_employees:v1',
@@ -536,7 +536,7 @@ export function migrateDigitalEmployeeSchema(db: ZeusDatabasePort): void {
 
 /** 管理内置创建模板和用户已经创建的全局员工，保留原目录接口。 */
 export class DigitalEmployeeTemplateRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   /** 目录只展示创建模板与用户创建的员工；迁出的旧项目身份仅供历史引用读取。 */
   list(): DigitalEmployeeTemplateRecord[] {
@@ -639,15 +639,15 @@ export class DigitalEmployeeTemplateRepository {
 
   private requireMutable(id: string): DigitalEmployeeTemplateRecord {
     const existing = this.getById(id);
-    if (!existing) throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_TEMPLATE_NOT_FOUND', '数字员工模板不存在。');
-    if (existing.builtIn) throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_BUILT_IN_IMMUTABLE', '内置数字员工模板不可直接修改；请基于它创建项目员工或自定义模板。');
+    if (!existing) throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_TEMPLATE_NOT_FOUND', '数字员工模板不存在。');
+    if (existing.builtIn) throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_BUILT_IN_IMMUTABLE', '内置数字员工模板不可直接修改；请基于它创建项目员工或自定义模板。');
     return existing;
   }
 }
 
 /** 项目员工保留稳定绑定 ID，读取时统一解析当前全局默认与项目差异。 */
 export class DigitalEmployeeRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   listByProject(projectId: string): DigitalEmployeeRecord[] {
     return this.db
@@ -709,7 +709,7 @@ export class DigitalEmployeeRepository {
     if (existing) return existing;
     /** 全局员工与模板严格区分，不按姓名创建或匹配。 */
     const global = new DigitalEmployeeTemplateRepository(this.db).getById(employeeId);
-    if (!global || global.builtIn) throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_GLOBAL_UNAVAILABLE', '员工未绑定到当前项目，且没有可绑定的全局员工身份。');
+    if (!global || global.builtIn) throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_GLOBAL_UNAVAILABLE', '员工未绑定到当前项目，且没有可绑定的全局员工身份。');
     return this.createFromTemplate({ projectId, template: global });
   }
 
@@ -719,7 +719,7 @@ export class DigitalEmployeeRepository {
     const binding = mapEmployeeRow(row);
     /** 全局模板不具备可指派员工身份。 */
     const global = binding.globalEmployeeId ? new DigitalEmployeeTemplateRepository(this.db).getById(binding.globalEmployeeId) : undefined;
-    if (binding.globalEmployeeId && (!global || global.builtIn)) throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_GLOBAL_UNAVAILABLE', '关联的全局员工不可用，请重新绑定员工。');
+    if (binding.globalEmployeeId && (!global || global.builtIn)) throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_GLOBAL_UNAVAILABLE', '关联的全局员工不可用，请重新绑定员工。');
     /** 模型、Skill 和权限从同一份有效配置重建，不保留相互冲突的入口副本。 */
     const effective = resolveEmployeeConfiguration(global, binding);
     effective.entrypointMigrationState = 'ready';
@@ -738,7 +738,7 @@ export class DigitalEmployeeRepository {
     const value = normalizeEmployeeInput(input);
     /** 新绑定只能引用用户已经创建的全局员工。 */
     const global = value.globalEmployeeId ? new DigitalEmployeeTemplateRepository(this.db).getById(value.globalEmployeeId) : undefined;
-    if (value.globalEmployeeId && (!global || global.builtIn)) throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_GLOBAL_UNAVAILABLE', '请选择已经创建的全局数字员工，不能直接指派内置模板。');
+    if (value.globalEmployeeId && (!global || global.builtIn)) throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_GLOBAL_UNAVAILABLE', '请选择已经创建的全局数字员工，不能直接指派内置模板。');
     const timestamp = new Date().toISOString();
     const id = input.id ? requiredIdentity(input.id, 'employee.id') : `digital_employee_${randomId(12)}`;
     this.db.execute(
@@ -795,7 +795,7 @@ export class DigitalEmployeeRepository {
 
   /** 为已创建的员工建立工作关联，禁止在项目复制或覆盖配置。 */
   createFromTemplate(input: { projectId: string; template: DigitalEmployeeTemplateRecord; id?: string }): DigitalEmployeeRecord {
-    if (input.template.builtIn) throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_TEMPLATE_NOT_ASSIGNABLE', '请先从内置模板创建全局员工，再绑定到项目。');
+    if (input.template.builtIn) throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_TEMPLATE_NOT_ASSIGNABLE', '请先从内置模板创建全局员工，再绑定到项目。');
     /** 同一员工在一个项目只有一份绑定，不重复创建配置副本。 */
     const existing = this.getByGlobalEmployee(input.projectId, input.template.id);
     if (existing) return existing;
@@ -824,16 +824,16 @@ export class DigitalEmployeeRepository {
 
   /** 更新员工关联身份，原项目配置列和历史运行保持原文。 */
   update(id: string, input: UpdateDigitalEmployeeInput): DigitalEmployeeRecord {
-    if (Object.keys(input).some((key) => key !== 'globalEmployeeId' && key !== 'expectedRevision')) throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_INVALID', '项目只保留员工关联，请在数字员工中修改职责和经验。');
+    if (Object.keys(input).some((key) => key !== 'globalEmployeeId' && key !== 'expectedRevision')) throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_INVALID', '项目只保留员工关联，请在数字员工中修改职责和经验。');
     const existing = this.require(id);
     assertRevision(existing.revision, input.expectedRevision, '数字员工');
     /** 关联只接受真实全局身份，不能重新恢复项目专用配置。 */
     const globalEmployeeId = requiredIdentity(input.globalEmployeeId ?? existing.globalEmployeeId, 'globalEmployeeId');
     const global = new DigitalEmployeeTemplateRepository(this.db).getById(globalEmployeeId);
-    if (!global || global.builtIn) throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_GLOBAL_UNAVAILABLE', '请选择已经创建的全局数字员工。');
+    if (!global || global.builtIn) throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_GLOBAL_UNAVAILABLE', '请选择已经创建的全局数字员工。');
     /** 同一全局员工在项目中只有一个工作关联。 */
     const duplicate = this.getByGlobalEmployee(existing.projectId, globalEmployeeId);
-    if (duplicate && duplicate.id !== existing.id) throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_ALREADY_BOUND', '该全局员工已在当前项目中，请使用已有项目配置。');
+    if (duplicate && duplicate.id !== existing.id) throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_ALREADY_BOUND', '该全局员工已在当前项目中，请使用已有项目配置。');
     const timestamp = nextTimestamp(existing.updatedAt);
     this.db.execute('UPDATE digital_employees SET global_employee_id = ?, revision = revision + 1, updated_at = ? WHERE id = ? AND revision = ? AND deleted_at IS NULL', [globalEmployeeId, timestamp, existing.id, existing.revision]);
     assertChanged(this.db, '数字员工已被其他操作更新。');
@@ -844,7 +844,7 @@ export class DigitalEmployeeRepository {
   delete(id: string, expectedRevision: number, taskBlocksDeletion: DigitalEmployeeTaskBlocksDeletion): DigitalEmployeeRecord {
     const existing = this.require(id);
     assertRevision(existing.revision, expectedRevision, '数字员工');
-    if (this.countActiveExecutions(id, taskBlocksDeletion) > 0) throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_ACTIVE', '数字员工仍有运行中或待交付的工作，不能删除。');
+    if (this.countActiveExecutions(id, taskBlocksDeletion) > 0) throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_ACTIVE', '数字员工仍有运行中或待交付的工作，不能删除。');
     const timestamp = nextTimestamp(existing.updatedAt);
     this.db.transaction(() => {
       this.db.execute(`UPDATE digital_employee_automations SET enabled = 0, deleted_at = COALESCE(deleted_at, ?), updated_at = ?, revision = revision + 1 WHERE employee_id = ? AND deleted_at IS NULL`, [timestamp, timestamp, existing.id]);
@@ -867,13 +867,13 @@ export class DigitalEmployeeRepository {
 
   private require(id: string): DigitalEmployeeRecord {
     const existing = this.getById(id);
-    if (!existing) throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_NOT_FOUND', '数字员工不存在。');
+    if (!existing) throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_NOT_FOUND', '数字员工不存在。');
     return existing;
   }
 }
 
 export class DigitalEmployeeAutomationRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   listByProject(projectId: string): DigitalEmployeeAutomationRecord[] {
     return this.db
@@ -994,13 +994,13 @@ export class DigitalEmployeeAutomationRepository {
 
   private require(id: string): DigitalEmployeeAutomationRecord {
     const existing = this.getById(id);
-    if (!existing) throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_AUTOMATION_NOT_FOUND', '数字员工自动化不存在。');
+    if (!existing) throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_AUTOMATION_NOT_FOUND', '数字员工自动化不存在。');
     return existing;
   }
 }
 
 export class DigitalEmployeeExecutionRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   getById(id: string): DigitalEmployeeExecutionRecord | undefined {
     const row = this.db.get<DigitalEmployeeExecutionRow>(`SELECT * FROM digital_employee_executions WHERE id = ?`, [requiredIdentity(id, 'executionId')]);
@@ -1139,10 +1139,10 @@ export class DigitalEmployeeExecutionRepository {
   retry(id: string): DigitalEmployeeExecutionRecord {
     const existing = this.require(id);
     if (existing.status !== 'failed' && existing.status !== 'blocked' && existing.status !== 'cancelled') {
-      throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_EXECUTION_NOT_RETRYABLE', '只有失败、阻塞或已取消的工作执行可以重试。');
+      throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_EXECUTION_NOT_RETRYABLE', '只有失败、阻塞或已取消的工作执行可以重试。');
     }
     if (existing.deliveryState.retryUnsafe === true) {
-      throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_RECOVERY_REQUIRED', '该执行的外部结果未知，不能通过重试自动重发；请先核对关联会话、Git 或部署现场。');
+      throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_RECOVERY_REQUIRED', '该执行的外部结果未知，不能通过重试自动重发；请先核对关联会话、Git 或部署现场。');
     }
     const timestamp = nextTimestamp(existing.updatedAt);
     const retryDelivery = existing.deliveryStage !== 'none' && existing.environmentId !== null;
@@ -1171,12 +1171,12 @@ export class DigitalEmployeeExecutionRepository {
 
   advanceStage(id: string, input: { expectedRevision: number; employee: DigitalEmployeeRecord; currentStageId: string; deliveryState?: Record<string, unknown> }): DigitalEmployeeExecutionRecord {
     const existing = this.require(id);
-    if (existing.executionMode !== 'staged') throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_EXECUTION_TRANSITION_INVALID', '旧版单会话执行不能直接切换阶段。');
-    if (existing.revision !== input.expectedRevision) throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_REVISION_CONFLICT', '数字员工协作执行已更新，请刷新后重试。');
+    if (existing.executionMode !== 'staged') throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_EXECUTION_TRANSITION_INVALID', '旧版单会话执行不能直接切换阶段。');
+    if (existing.revision !== input.expectedRevision) throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_REVISION_CONFLICT', '数字员工协作执行已更新，请刷新后重试。');
     if (existing.status !== 'waiting' && existing.status !== 'failed' && existing.status !== 'blocked') {
-      throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_EXECUTION_ACTIVE', '只有等待确认、失败或阻塞的阶段可以创建下一次尝试。');
+      throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_EXECUTION_ACTIVE', '只有等待确认、失败或阻塞的阶段可以创建下一次尝试。');
     }
-    if (input.employee.projectId !== existing.projectId) throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_INVALID', '下一阶段数字员工不属于当前项目。');
+    if (input.employee.projectId !== existing.projectId) throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_INVALID', '下一阶段数字员工不属于当前项目。');
     const snapshot = structuredClone(input.employee);
     const timestamp = nextTimestamp(existing.updatedAt);
     this.db.execute(
@@ -1203,9 +1203,9 @@ export class DigitalEmployeeExecutionRepository {
 
   finalizeStaged(id: string, expectedRevision: number): DigitalEmployeeExecutionRecord {
     const existing = this.require(id);
-    if (existing.executionMode !== 'staged') throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_EXECUTION_TRANSITION_INVALID', '旧版单会话执行不能进入阶段化最终交付。');
-    if (existing.revision !== expectedRevision) throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_REVISION_CONFLICT', '数字员工协作执行已更新，请刷新后重试。');
-    if (existing.status !== 'waiting') throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_EXECUTION_ACTIVE', '只有等待最终确认的协作执行可以进入交付。');
+    if (existing.executionMode !== 'staged') throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_EXECUTION_TRANSITION_INVALID', '旧版单会话执行不能进入阶段化最终交付。');
+    if (existing.revision !== expectedRevision) throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_REVISION_CONFLICT', '数字员工协作执行已更新，请刷新后重试。');
+    if (existing.status !== 'waiting') throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_EXECUTION_ACTIVE', '只有等待最终确认的协作执行可以进入交付。');
     const timestamp = nextTimestamp(existing.updatedAt);
     this.db.execute(
       `UPDATE digital_employee_executions
@@ -1223,9 +1223,9 @@ export class DigitalEmployeeExecutionRepository {
   ): DigitalEmployeeExecutionRecord {
     const existing = this.require(id);
     if (existing.executionMode === 'staged') return existing;
-    if (existing.revision !== input.expectedRevision) throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_REVISION_CONFLICT', '旧版执行已更新，请刷新后重试。');
+    if (existing.revision !== input.expectedRevision) throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_REVISION_CONFLICT', '旧版执行已更新，请刷新后重试。');
     if (!existing.conversationId || existing.status === 'queued' || existing.status === 'dispatching' || existing.status === 'running' || existing.status === 'waiting' || existing.status === 'delivery_pending') {
-      throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_EXECUTION_ACTIVE', '只有已结束且保留真实会话的旧版执行可以接入阶段链。');
+      throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_EXECUTION_ACTIVE', '只有已结束且保留真实会话的旧版执行可以接入阶段链。');
     }
     const timestamp = nextTimestamp(existing.updatedAt);
     const deliveryState = {
@@ -1250,13 +1250,13 @@ export class DigitalEmployeeExecutionRepository {
   cancel(id: string): DigitalEmployeeExecutionRecord {
     const existing = this.require(id);
     if (existing.status === 'cancelled') return existing;
-    if (existing.status !== 'queued') throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_EXECUTION_ACTIVE', '只有仍在排队的执行可以直接取消；已开始或已结束的执行不会被静默改写。');
+    if (existing.status !== 'queued') throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_EXECUTION_ACTIVE', '只有仍在排队的执行可以直接取消；已开始或已结束的执行不会被静默改写。');
     return this.update(id, { status: 'cancelled', completedAt: new Date().toISOString() });
   }
 
   private require(id: string): DigitalEmployeeExecutionRecord {
     const existing = this.getById(id);
-    if (!existing) throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_EXECUTION_NOT_FOUND', '数字员工工作执行不存在。');
+    if (!existing) throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_EXECUTION_NOT_FOUND', '数字员工工作执行不存在。');
     return existing;
   }
 }
@@ -1281,7 +1281,7 @@ export interface DigitalEmployeeProjectEvent {
 }
 
 export class DigitalEmployeeProjectEventRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   listTaskEvents(input: { projectId: string; triggerKind: Extract<DigitalEmployeeAutomationTriggerKind, 'task_created' | 'task_updated' | 'task_status_changed'>; afterSequence: number; limit?: number }): DigitalEmployeeProjectEvent[] {
     const clause = taskEventTriggerClause(input.triggerKind);
@@ -1671,7 +1671,7 @@ function globalEmployeeDefaults(input: CreateDigitalEmployeeTemplateInput) {
 
 /** 仅接受有界的稳定技能身份，不接受路径或任意对象。 */
 function normalizeEmployeeSkillIds(value: unknown): string[] {
-  if (!Array.isArray(value) || value.length > 64) throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_INVALID', 'Skill 必须是最多 64 项的身份列表。');
+  if (!Array.isArray(value) || value.length > 64) throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_INVALID', 'Skill 必须是最多 64 项的身份列表。');
   return [...new Set(value.map((item) => requiredIdentity(item, 'skillId')))];
 }
 
@@ -1722,17 +1722,17 @@ function validateAutomationConfig(triggerKind: DigitalEmployeeAutomationTriggerK
   if (triggerKind === 'interval') positiveInteger(triggerConfig.intervalMinutes, 'automation.triggerConfig.intervalMinutes', 43_200);
   if (triggerKind === 'weekly') {
     const weekday = nonNegativeInteger(triggerConfig.weekday, 'automation.triggerConfig.weekday');
-    if (weekday > 6) throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_AUTOMATION_INVALID', '每周自动化的 weekday 必须为 0 到 6。');
+    if (weekday > 6) throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_AUTOMATION_INVALID', '每周自动化的 weekday 必须为 0 到 6。');
   }
   if (triggerKind === 'daily' || triggerKind === 'weekly') {
     const hour = nonNegativeInteger(triggerConfig.hour ?? 9, 'automation.triggerConfig.hour');
     const minute = nonNegativeInteger(triggerConfig.minute ?? 0, 'automation.triggerConfig.minute');
-    if (hour > 23 || minute > 59) throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_AUTOMATION_INVALID', '每日或每周自动化的时间无效。');
+    if (hour > 23 || minute > 59) throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_AUTOMATION_INVALID', '每日或每周自动化的时间无效。');
   }
   if (actionKind === 'assign_task') {
     if (actionConfig.taskId !== undefined) boundedText(actionConfig.taskId, 'automation.actionConfig.taskId', 1, 256);
     if (actionConfig.useEventTask !== undefined && typeof actionConfig.useEventTask !== 'boolean') {
-      throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_AUTOMATION_INVALID', 'automation.actionConfig.useEventTask 必须是布尔值。');
+      throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_AUTOMATION_INVALID', 'automation.actionConfig.useEventTask 必须是布尔值。');
     }
   }
   if (actionKind === 'create_and_assign_task') {
@@ -1790,14 +1790,14 @@ function normalizeDeliveryGrants(input: Partial<DigitalEmployeeDeliveryGrants> |
 }
 
 function normalizeJsonRecord(value: Record<string, unknown>, field: string, maximumBytes: number): Record<string, unknown> {
-  if (!isPlainRecord(value)) throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_INVALID', `${field} 必须是对象。`);
+  if (!isPlainRecord(value)) throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_INVALID', `${field} 必须是对象。`);
   let serialized: string;
   try {
     serialized = JSON.stringify(value);
   } catch {
-    throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_INVALID', `${field} 必须是可序列化 JSON。`);
+    throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_INVALID', `${field} 必须是可序列化 JSON。`);
   }
-  if (Buffer.byteLength(serialized, 'utf8') > maximumBytes) throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_INVALID', `${field} 超出大小限制。`);
+  if (Buffer.byteLength(serialized, 'utf8') > maximumBytes) throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_INVALID', `${field} 超出大小限制。`);
   return JSON.parse(serialized) as Record<string, unknown>;
 }
 
@@ -1807,7 +1807,7 @@ function parseRecord(value: string, field: string): Record<string, unknown> {
     if (!isPlainRecord(parsed)) throw new Error('not record');
     return parsed;
   } catch (error) {
-    throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_CORRUPT', `${field} 的持久化 JSON 无法解析。`, error);
+    throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_CORRUPT', `${field} 的持久化 JSON 无法解析。`, error);
   }
 }
 
@@ -1825,15 +1825,15 @@ const executionTransitions: Record<DigitalEmployeeExecutionStatus, readonly Digi
 };
 
 function assertExecutionTransition(from: DigitalEmployeeExecutionStatus, to: DigitalEmployeeExecutionStatus): void {
-  if (!executionTransitions[from].includes(to)) throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_EXECUTION_TRANSITION_INVALID', `数字员工执行不能从 ${from} 变为 ${to}。`);
+  if (!executionTransitions[from].includes(to)) throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_EXECUTION_TRANSITION_INVALID', `数字员工执行不能从 ${from} 变为 ${to}。`);
 }
 
 function assertRevision(actual: number, expected: number, label: string): void {
-  if (!Number.isSafeInteger(expected) || expected < 0 || actual !== expected) throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_REVISION_CONFLICT', `${label}已被其他操作更新，请刷新后重试。`);
+  if (!Number.isSafeInteger(expected) || expected < 0 || actual !== expected) throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_REVISION_CONFLICT', `${label}已被其他操作更新，请刷新后重试。`);
 }
 
-function assertChanged(db: ZeusDatabasePort, message: string): void {
-  if ((db.get<{ count: number }>(`SELECT changes() AS count`)?.count ?? 0) !== 1) throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_REVISION_CONFLICT', message);
+function assertChanged(db: AstraDatabasePort, message: string): void {
+  if ((db.get<{ count: number }>(`SELECT changes() AS count`)?.count ?? 0) !== 1) throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_REVISION_CONFLICT', message);
 }
 
 function requiredIdentity(value: unknown, field: string): string {
@@ -1845,9 +1845,9 @@ function nullableIdentity(value: unknown, field: string): string | null {
 }
 
 function boundedText(value: unknown, field: string, minimum: number, maximum: number): string {
-  if (typeof value !== 'string') throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_INVALID', `${field} 必须是字符串。`);
+  if (typeof value !== 'string') throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_INVALID', `${field} 必须是字符串。`);
   const normalized = value.trim();
-  if (normalized.length < minimum || normalized.length > maximum) throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_INVALID', `${field} 长度必须在 ${minimum} 到 ${maximum} 之间。`);
+  if (normalized.length < minimum || normalized.length > maximum) throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_INVALID', `${field} 长度必须在 ${minimum} 到 ${maximum} 之间。`);
   return normalized;
 }
 
@@ -1857,17 +1857,17 @@ function nullableText(value: unknown, maximum: number): string | null {
 }
 
 function oneOf<const T extends readonly string[]>(value: unknown, choices: T, field: string): T[number] {
-  if (typeof value !== 'string' || !choices.includes(value as T[number])) throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_INVALID', `${field} 的值无效。`);
+  if (typeof value !== 'string' || !choices.includes(value as T[number])) throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_INVALID', `${field} 的值无效。`);
   return value as T[number];
 }
 
 function nonNegativeInteger(value: unknown, field: string): number {
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_INVALID', `${field} 必须是非负整数。`);
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_INVALID', `${field} 必须是非负整数。`);
   return value;
 }
 
 function positiveInteger(value: unknown, field: string, maximum: number): number {
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1 || value > maximum) throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_INVALID', `${field} 必须是 1 到 ${maximum} 的整数。`);
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1 || value > maximum) throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_INVALID', `${field} 必须是 1 到 ${maximum} 的整数。`);
   return value;
 }
 
@@ -1876,7 +1876,7 @@ function boundedLimit(value: number): number {
 }
 
 function validTimestamp(value: unknown, field: string): string {
-  if (typeof value !== 'string' || !value.trim() || !Number.isFinite(Date.parse(value))) throw employeeStoreError('ZEUS_DIGITAL_EMPLOYEE_INVALID', `${field} 必须是有效时间。`);
+  if (typeof value !== 'string' || !value.trim() || !Number.isFinite(Date.parse(value))) throw employeeStoreError('ASTRA_DIGITAL_EMPLOYEE_INVALID', `${field} 必须是有效时间。`);
   return new Date(value).toISOString();
 }
 

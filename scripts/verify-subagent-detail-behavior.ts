@@ -2,11 +2,11 @@ import { appendFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { CodexThreadSnapshot, CodexTransportState } from '../packages/ai-runtime/src/index.js';
-import type { ZeusConversationRecord } from '../packages/storage/src/index.js';
+import type { AstraConversationRecord } from '../packages/storage/src/index.js';
 import { CodexSubagentQueryApplication } from '../packages/local-server/src/codexSubagentQueryApplication.js';
 import { createCodexSubagentRuntimeReader } from '../packages/local-server/src/codexSubagentRuntimeProjection.js';
 
-const probeRoot = await mkdtemp(join(tmpdir(), 'zeus-subagent-detail-probe-'));
+const probeRoot = await mkdtemp(join(tmpdir(), 'astra-subagent-detail-probe-'));
 const historyRoot = join(probeRoot, 'sessions');
 
 try {
@@ -232,7 +232,7 @@ async function queryThread(thread: CodexThreadSnapshot) {
   return application.read(conversation.projectId, conversation.id, thread.id);
 }
 
-function conversationRecord(parentThreadId: string): ZeusConversationRecord {
+function conversationRecord(parentThreadId: string): AstraConversationRecord {
   return {
     id: 'conversation-probe',
     projectId: 'project-probe',

@@ -1,5 +1,5 @@
-import type { CodexThreadSnapshot } from '@zeus/ai-runtime';
-import type { ZeusConversationServerRequestRecord, ZeusConversationSubmissionRecord, ZeusConversationTurnRecord, ZeusConversationWithMessagesRecord } from '@zeus/storage';
+import type { CodexThreadSnapshot } from '@astra/ai-runtime';
+import type { AstraConversationServerRequestRecord, AstraConversationSubmissionRecord, AstraConversationTurnRecord, AstraConversationWithMessagesRecord } from '@astra/storage';
 import type { CreateCodexNativeConversationCoordinatorOptions, NativeConversationRunState, NativeTurnCommandExecutor, NativeTurnResult, NativeTurnResultWaiter, WaitForNativeTurnResultInput } from './codexNativeConversationContracts.js';
 import { coordinatorError, failedTurnErrorFromRecord, parseJsonRecord, requireString, serializeError } from './codexNativeConversationPolicy.js';
 import { createCodexProviderStopRecoveryApplication, providerStopPendingError } from './codexProviderStopRecoveryApplication.js';
@@ -24,7 +24,7 @@ interface CodexInteractionRecoveryDependencies {
   readyGenerationId(): string | null;
 
   enqueueProviderTurnReconciliation(
-    conversation: ZeusConversationWithMessagesRecord,
+    conversation: AstraConversationWithMessagesRecord,
     input?: {
       priority?: 'control';
     },
@@ -32,12 +32,12 @@ interface CodexInteractionRecoveryDependencies {
 
   executeTurnCommand: NativeTurnCommandExecutor;
 
-  isPendingInteractionAuthority(request: ZeusConversationServerRequestRecord): boolean;
+  isPendingInteractionAuthority(request: AstraConversationServerRequestRecord): boolean;
 
   projectedProviderThreadSnapshot(conversationId: string, metadata: CodexThreadSnapshot): CodexThreadSnapshot;
 
   reconcileConversationSnapshot(
-    conversation: ZeusConversationWithMessagesRecord,
+    conversation: AstraConversationWithMessagesRecord,
     snapshot: CodexThreadSnapshot,
     generationId: string,
     input?: {
@@ -53,18 +53,18 @@ interface CodexInteractionRecoveryDependencies {
 }
 
 /** 只恢复连接切换或退出造成的失败，不重开用户已拒绝、取消或正常结束的请求。 */
-function isDisconnectedInteractionFailure(request: ZeusConversationServerRequestRecord): boolean {
+function isDisconnectedInteractionFailure(request: AstraConversationServerRequestRecord): boolean {
   if (request.status !== 'failed' || !request.responseJson) return false;
   try {
     /** 退出与旧连接事件使用相同的错误编号，但保存字段可能不同。 */
     const failure = parseJsonRecord(request.responseJson);
-    return ['ZEUS_CODEX_REQUEST_GENERATION_STALE', 'ZEUS_FORCED_QUIT_INTERRUPTED', 'ZEUS_CODEX_FINAL_QUIT_OUTCOME_UNCONFIRMED'].includes(String(failure.code ?? failure.error));
+    return ['ASTRA_CODEX_REQUEST_GENERATION_STALE', 'ASTRA_FORCED_QUIT_INTERRUPTED', 'ASTRA_CODEX_FINAL_QUIT_OUTCOME_UNCONFIRMED'].includes(String(failure.code ?? failure.error));
   } catch {
     return false;
   }
 }
 
-export function isInteractionRecoveryCheckpointRequest(request: ZeusConversationServerRequestRecord): boolean {
+export function isInteractionRecoveryCheckpointRequest(request: AstraConversationServerRequestRecord): boolean {
   if (!request.responseJson) return false;
   try {
     const response = parseJsonRecord(request.responseJson);
@@ -99,12 +99,12 @@ export function createCodexInteractionRecoveryApplication(dependencies: CodexInt
   const reconciliationTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   /** 启动调度与恢复操作共用筛选，不因会话已回到空闲状态而遗漏未答卡片。 */
-  function recoverableInteractionRequests(conversationId: string): ZeusConversationServerRequestRecord[] {
+  function recoverableInteractionRequests(conversationId: string): AstraConversationServerRequestRecord[] {
     /** 只在原会话绑定的线程中核对答案和最后一个待处理请求。 */
     const conversation = options.conversations.getRecordById(conversationId);
     if (!conversation?.providerThreadId || conversation.archived || conversation.providerState === 'archived' || conversation.providerState === 'closed') return [];
     /** 请求列表按创建顺序排列，失败历史只有最后一项允许重新恢复。 */
-    const requests = options.requests.listByConversation(conversationId) as ZeusConversationServerRequestRecord[];
+    const requests = options.requests.listByConversation(conversationId) as AstraConversationServerRequestRecord[];
     /** 后续请求已经出现时，不复活更早的失败请求。 */
     const latestRequest = requests.at(-1);
     // 普通已完成会话不加载轮次和正文；只有未决交互需要参与启动恢复。
@@ -150,11 +150,11 @@ export function createCodexInteractionRecoveryApplication(dependencies: CodexInt
   }
 
   async function failInvalidInteractionAuthority(input: {
-    conversation: ZeusConversationWithMessagesRecord;
+    conversation: AstraConversationWithMessagesRecord;
     threadId: string;
     providerTurnId: string | null;
-    turn: ZeusConversationTurnRecord | undefined;
-    request: Pick<ZeusConversationServerRequestRecord, 'id' | 'status' | 'createdAt' | 'transportGenerationId'>;
+    turn: AstraConversationTurnRecord | undefined;
+    request: Pick<AstraConversationServerRequestRecord, 'id' | 'status' | 'createdAt' | 'transportGenerationId'>;
     error: Record<string, unknown>;
     timestamp: string;
   }): Promise<Record<string, unknown>> {
@@ -238,19 +238,19 @@ export function createCodexInteractionRecoveryApplication(dependencies: CodexInt
     const conversation = options.conversations.getByProviderThreadId(threadId);
     if (!conversation || conversation.providerThreadId !== threadId) return;
     const metadata = await options.manager.readThread({ threadId, priority: 'control' });
-    if (metadata.id !== threadId) throw coordinatorError('ZEUS_CODEX_THREAD_IDENTITY_MISMATCH', 'Codex returned a different thread while reconciling runtime status.');
+    if (metadata.id !== threadId) throw coordinatorError('ASTRA_CODEX_THREAD_IDENTITY_MISMATCH', 'Codex returned a different thread while reconciling runtime status.');
     await enqueueProviderTurnReconciliation(conversation, { priority: 'control' });
     const current = options.conversations.getById(conversation.id);
     if (!current?.providerThreadId || current.providerThreadId !== threadId) return;
     const generationId = options.manager.generationForThread(threadId) ?? (options.manager.hasGeneration(eventGenerationId) ? eventGenerationId : readyGenerationId());
-    if (!generationId) throw coordinatorError('ZEUS_NATIVE_PROVIDER_STATE_UNCONFIRMED', 'Provider thread status has no authoritative runtime generation.');
+    if (!generationId) throw coordinatorError('ASTRA_NATIVE_PROVIDER_STATE_UNCONFIRMED', 'Provider thread status has no authoritative runtime generation.');
     reconcileConversationSnapshot(current, projectedProviderThreadSnapshot(current.id, metadata), generationId, { preserveUnsentQueue: true });
 
     const waitingOnUserInput = metadata.status?.type === 'active' && metadata.status.activeFlags.includes('waitingOnUserInput');
     const turns = options.turns.listByConversation(current.id);
     const providerTurn = [...turns].reverse().find((turn) => turn.providerTurnId && (turn.status === 'running' || turn.status === 'waiting' || isInteractionAuthorityMissingTurnRecord(turn)));
     if (waitingOnUserInput && providerTurn?.providerTurnId) {
-      const pending = options.requests.listByConversation(current.id).find((request: ZeusConversationServerRequestRecord) => request.turnId === providerTurn.id && isPendingInteractionAuthority(request));
+      const pending = options.requests.listByConversation(current.id).find((request: AstraConversationServerRequestRecord) => request.turnId === providerTurn.id && isPendingInteractionAuthority(request));
       if (pending) restoreInteractionAuthority(current, providerTurn, pending.id, pending.requestKind === 'request_user_input' ? 'user_input' : 'approval', generationId);
       else markInteractionAuthorityMissing(current, providerTurn, generationId);
     } else if (!waitingOnUserInput) {
@@ -260,14 +260,14 @@ export function createCodexInteractionRecoveryApplication(dependencies: CodexInt
     await persist();
   }
 
-  function isInteractionAuthorityMissingTurnRecord(turn: ZeusConversationTurnRecord): boolean {
-    return parseJsonRecord(turn.errorJson ?? '{}').code === 'ZEUS_PROVIDER_INTERACTION_AUTHORITY_MISSING';
+  function isInteractionAuthorityMissingTurnRecord(turn: AstraConversationTurnRecord): boolean {
+    return parseJsonRecord(turn.errorJson ?? '{}').code === 'ASTRA_PROVIDER_INTERACTION_AUTHORITY_MISSING';
   }
 
-  function markInteractionAuthorityMissing(conversation: ZeusConversationWithMessagesRecord, turn: ZeusConversationTurnRecord, generationId: string): void {
+  function markInteractionAuthorityMissing(conversation: AstraConversationWithMessagesRecord, turn: AstraConversationTurnRecord, generationId: string): void {
     const timestamp = now();
     const error = {
-      code: 'ZEUS_PROVIDER_INTERACTION_AUTHORITY_MISSING',
+      code: 'ASTRA_PROVIDER_INTERACTION_AUTHORITY_MISSING',
       message: 'Provider 正在等待用户输入，但问题通道未能恢复。请停止当前任务后重新发送。',
       recoveryRequired: true,
       retryable: false,
@@ -278,7 +278,7 @@ export function createCodexInteractionRecoveryApplication(dependencies: CodexInt
     options.turns.upsert({ ...turn, status: 'waiting', error, completedAt: null, updatedAt: timestamp });
     const submission = turn.clientSubmissionId
       ? options.submissions.getById(turn.clientSubmissionId)
-      : options.submissions.listByConversation(conversation.id).find((candidate: ZeusConversationSubmissionRecord) => candidate.providerTurnId === turn.providerTurnId);
+      : options.submissions.listByConversation(conversation.id).find((candidate: AstraConversationSubmissionRecord) => candidate.providerTurnId === turn.providerTurnId);
     if (submission && (submission.status === 'active' || submission.status === 'dispatching' || (submission.status === 'paused' && submission.pausedReason === 'recovery_required'))) {
       options.submissions.updateStatus(submission.id, 'paused', { providerTurnId: turn.providerTurnId, pausedReason: 'recovery_required', error, updatedAt: timestamp });
     }
@@ -295,11 +295,11 @@ export function createCodexInteractionRecoveryApplication(dependencies: CodexInt
     options.broadcast('conversation.queue.changed', { conversationId: conversation.id, providerThreadId: conversation.providerThreadId, providerTurnId: turn.providerTurnId, waitReason: 'interaction_authority_missing' });
   }
 
-  function restoreInteractionAuthority(conversation: ZeusConversationWithMessagesRecord, turn: ZeusConversationTurnRecord, requestId: string, reason: 'user_input' | 'approval', generationId: string): void {
+  function restoreInteractionAuthority(conversation: AstraConversationWithMessagesRecord, turn: AstraConversationTurnRecord, requestId: string, reason: 'user_input' | 'approval', generationId: string): void {
     const timestamp = now();
     const restoredTurn = isInteractionAuthorityMissingTurnRecord(turn) ? options.turns.upsert({ ...turn, status: 'waiting', completedAt: null, updatedAt: timestamp }) : turn;
     const submission = restoredTurn.clientSubmissionId ? options.submissions.getById(restoredTurn.clientSubmissionId) : undefined;
-    if (submission?.status === 'paused' && submission.pausedReason === 'recovery_required' && parseJsonRecord(submission.errorJson ?? '{}').code === 'ZEUS_PROVIDER_INTERACTION_AUTHORITY_MISSING') {
+    if (submission?.status === 'paused' && submission.pausedReason === 'recovery_required' && parseJsonRecord(submission.errorJson ?? '{}').code === 'ASTRA_PROVIDER_INTERACTION_AUTHORITY_MISSING') {
       options.submissions.updateStatus(submission.id, 'active', { providerTurnId: restoredTurn.providerTurnId, updatedAt: timestamp });
     }
     options.execution.resolveWarning(conversation.id, 'provider_interaction_authority_missing', timestamp);
@@ -313,7 +313,7 @@ export function createCodexInteractionRecoveryApplication(dependencies: CodexInt
     options.broadcast('conversation.queue.changed', { conversationId: conversation.id, providerThreadId: conversation.providerThreadId, providerTurnId: restoredTurn.providerTurnId, waitReason: reason, generationId });
   }
 
-  function restoreProviderActivityAfterMissingInteraction(conversation: ZeusConversationWithMessagesRecord, turn: ZeusConversationTurnRecord | undefined, providerStillActive: boolean): void {
+  function restoreProviderActivityAfterMissingInteraction(conversation: AstraConversationWithMessagesRecord, turn: AstraConversationTurnRecord | undefined, providerStillActive: boolean): void {
     if (!turn || !isInteractionAuthorityMissingTurnRecord(turn)) {
       if (!providerStillActive) options.execution.resolveWarning(conversation.id, 'provider_interaction_authority_missing', now());
       return;
@@ -323,7 +323,7 @@ export function createCodexInteractionRecoveryApplication(dependencies: CodexInt
     if (!providerStillActive || !turn.providerTurnId) return;
     const restoredTurn = options.turns.upsert({ ...turn, status: 'running', completedAt: null, updatedAt: timestamp });
     const submission = restoredTurn.clientSubmissionId ? options.submissions.getById(restoredTurn.clientSubmissionId) : undefined;
-    if (submission?.status === 'paused' && submission.pausedReason === 'recovery_required' && parseJsonRecord(submission.errorJson ?? '{}').code === 'ZEUS_PROVIDER_INTERACTION_AUTHORITY_MISSING') {
+    if (submission?.status === 'paused' && submission.pausedReason === 'recovery_required' && parseJsonRecord(submission.errorJson ?? '{}').code === 'ASTRA_PROVIDER_INTERACTION_AUTHORITY_MISSING') {
       options.submissions.updateStatus(submission.id, 'active', { providerTurnId: restoredTurn.providerTurnId, updatedAt: timestamp });
     }
     options.conversations.bindProvider(conversation.id, {
@@ -383,7 +383,7 @@ export function createCodexInteractionRecoveryApplication(dependencies: CodexInt
       rejectTurnResultWaiters(key, failure);
       return;
     }
-    const error = coordinatorError('ZEUS_CODEX_TURN_RESULT_TIMEOUT', 'Codex native turn did not complete before the timeout.');
+    const error = coordinatorError('ASTRA_CODEX_TURN_RESULT_TIMEOUT', 'Codex native turn did not complete before the timeout.');
     await closeEphemeralConversation(input.conversationId, input.providerTurnId, 'cancelled', serializeError(error), true);
     rejectTurnResultWaiters(key, error);
   }

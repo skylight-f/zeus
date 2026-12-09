@@ -10,7 +10,7 @@ import { createModelConnectionService } from '../packages/local-server/src/model
 import { registerInputSuggestionRoutes } from '../packages/local-server/src/inputSuggestionRoutes.js';
 import { createCodexTextPool } from '../packages/local-server/src/gitCommitCodexGeneration.js';
 import { SettingRepository } from '../packages/storage/src/index.js';
-import { createZeusDatabase, ProjectRepository, ConversationRepository, ConversationExecutionRepository, ConversationSnapshotV2Repository as SnapshotRepository, LongTermMemoryRepository } from '../packages/storage/src/index.js';
+import { createAstraDatabase, ProjectRepository, ConversationRepository, ConversationExecutionRepository, ConversationSnapshotV2Repository as SnapshotRepository, LongTermMemoryRepository } from '../packages/storage/src/index.js';
 import type { ConversationModelHistoryPageItem, ConversationSnapshotV2, ConversationSnapshotV2Repository, LongTermMemoryRecord } from '../packages/storage/src/index.js';
 import { createInputSuggestionContextReader, inputSuggestionSourcesFingerprint } from '../packages/local-server/src/inputSuggestionContext.js';
 import { ContextSourceCatalog } from '../packages/local-server/src/contextSourceCatalog.js';
@@ -195,9 +195,9 @@ assert.equal(session.getSnapshot(), null);
 releaseEditor();
 reader.clear();
 /** 使用任务自有临时库核对实际 SQL、正文句柄和记忆有效期，不读取用户数据库。 */
-const directory = await mkdtemp(join(tmpdir(), 'zeus-0821-context-'));
+const directory = await mkdtemp(join(tmpdir(), 'astra-0821-context-'));
 /** 数据库只在本检查期间存在。 */
-const db = await createZeusDatabase(join(directory, 'check.db'));
+const db = await createAstraDatabase(join(directory, 'check.db'));
 try {
   /** 协议模拟器只验证真实进程租用，不访问外部模型或用户登录目录。 */
   const commandPath = join(directory, 'codex-check.cjs');
@@ -497,7 +497,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     /** 放弃标记属于无效输出，不再作为正常空建议返回。 */
     const invalidOutput = await generate({ ...payload, mode: 'suggest', draft: '' });
     assert.equal(invalidOutput.reason, 'failed');
-    assert.equal(invalidOutput.cause.code, 'ZEUS_INPUT_SUGGESTION_OUTPUT_INVALID');
+    assert.equal(invalidOutput.cause.code, 'ASTRA_INPUT_SUGGESTION_OUTPUT_INVALID');
     answer = '助手普通进度不会打断润色。';
     beforeReply = () => {
       execution.appendModelHistory({ conversationId: conversation.id, turnId: 'current', segmentId: 'check-segment', role: 'assistant', content: { text: '普通进度', phase: 'commentary' }, confirmedAt: '2026-10-14T09:31:00.000Z' });

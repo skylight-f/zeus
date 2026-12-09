@@ -1,4 +1,4 @@
-import { digitalTeamExecutionDefinition, type DigitalTeamNode, type DigitalTeamNodeAttemptRecord, type DigitalTeamRunStatus, type DigitalTeamWorkflowRunRecord } from '@zeus/shared';
+import { digitalTeamExecutionDefinition, type DigitalTeamNode, type DigitalTeamNodeAttemptRecord, type DigitalTeamRunStatus, type DigitalTeamWorkflowRunRecord } from '@astra/shared';
 import type { DigitalTeamRunProjection } from './digitalTeamApiClient.js';
 
 /** 运行阶段的中文标签沿用既有团队页面含义。 */
@@ -53,7 +53,7 @@ export interface DigitalTeamRunBlocker {
 
 /** 展示父运行真实阶段；节点确定失败时说明团队受阻，失败终态仍可由用户显式返工。 */
 export function digitalTeamRunStatusLabel(run: DigitalTeamWorkflowRunRecord, zh = true): string {
-  if (run.error?.code === 'ZEUS_DIGITAL_TEAM_NODE_FAILED') return zh ? '团队受阻' : 'Team blocked';
+  if (run.error?.code === 'ASTRA_DIGITAL_TEAM_NODE_FAILED') return zh ? '团队受阻' : 'Team blocked';
   return (zh ? chineseRunStatusLabels : englishRunStatusLabels)[run.status] ?? run.status;
 }
 

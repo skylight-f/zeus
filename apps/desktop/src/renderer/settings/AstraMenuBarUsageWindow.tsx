@@ -1,7 +1,7 @@
 import { distributionAppName } from '../tooling/distribution.js';
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import type { CodexOfficialRateWindow, UsageModelCostBreakdown, UsageModelOutputRateBreakdown, UsageOverviewSnapshot, UsageProviderSummary, UsageOverviewRange, CodexLocalUsageTotals } from '@zeus/shared';
-import { isCodexSubscriptionUsage, hasPositiveCodexCredits, formatCodexCredits } from '@zeus/shared';
+import type { CodexOfficialRateWindow, UsageModelCostBreakdown, UsageModelOutputRateBreakdown, UsageOverviewSnapshot, UsageProviderSummary, UsageOverviewRange, CodexLocalUsageTotals } from '@astra/shared';
+import { isCodexSubscriptionUsage, hasPositiveCodexCredits, formatCodexCredits } from '@astra/shared';
 import type { AppShellSettings, DashboardClient } from '../apiClient.js';
 import { VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
 import { menuBarRateLimitWindows, renderClassicTray } from './menuBarClassicTray.js';
@@ -81,8 +81,8 @@ const copy = {
     insufficientHistory: '用量积累后显示趋势',
     missingDay: '暂无数据',
     fullStatistics: '用量详情',
-    showZeus: `显示 ${applicationName}`,
-    quitZeus: `退出 ${applicationName}`,
+    showAstra: `显示 ${applicationName}`,
+    quitAstra: `退出 ${applicationName}`,
     retry: '重新读取',
     stale: '上次成功结果',
     failed: '暂时无法更新用量',
@@ -149,8 +149,8 @@ const copy = {
     insufficientHistory: 'A trend appears after usage is recorded',
     missingDay: 'No data',
     fullStatistics: 'Usage details',
-    showZeus: `Show ${applicationName}`,
-    quitZeus: `Quit ${applicationName}`,
+    showAstra: `Show ${applicationName}`,
+    quitAstra: `Quit ${applicationName}`,
     retry: 'Reload',
     stale: 'Last successful result',
     failed: 'Usage cannot be updated',
@@ -176,7 +176,7 @@ export function MenuBarUsageWindow(props: { client: UsageClient; language: Langu
   const requestRef = useRef<Promise<void> | null>(null);
   const [hasLoaded, setHasLoaded] = useState(false);
 
-  useEffect(() => window.zeus?.onMenuBarUsageSettingsChanged?.(setSurfaceSettings), []);
+  useEffect(() => window.astra?.onMenuBarUsageSettingsChanged?.(setSurfaceSettings), []);
   useEffect(() => {
     document.title = surfaceSettings.language === 'zh-CN' ? `${applicationName} 用量` : `${applicationName} Usage`;
   }, [surfaceSettings.language]);
@@ -240,7 +240,7 @@ export function MenuBarUsageWindow(props: { client: UsageClient; language: Langu
       if (event.key !== 'Escape') return;
       if (document.querySelector('.menu-bar-usage-cost-detail:popover-open')) return;
       event.preventDefault();
-      void window.zeus?.hideMenuBarUsage?.();
+      void window.astra?.hideMenuBarUsage?.();
     };
     window.addEventListener('focus', refreshWhenShown);
     window.addEventListener('keydown', closeOnEscape);
@@ -302,11 +302,11 @@ export function MenuBarUsageWindow(props: { client: UsageClient; language: Langu
   const selectedProvider = providers.find((provider) => provider.providerId === selection) ?? null;
   const trayProvider = selectedProvider ?? snapshot?.providers.find((provider) => provider.providerId === 'codex') ?? snapshot?.providers[0] ?? null;
   useEffect(() => {
-    if (!window.zeus?.updateMenuBarUsageTray) return;
+    if (!window.astra?.updateMenuBarUsageTray) return;
     let cancelled = false;
     void renderClassicTray(trayProvider, !hasLoaded || Boolean(error), surfaceSettings.language)
       .then((image) => {
-        if (!cancelled) return window.zeus?.updateMenuBarUsageTray(image);
+        if (!cancelled) return window.astra?.updateMenuBarUsageTray(image);
       })
       .catch((cause: unknown) => console.warn('状态栏额度更新失败', cause));
     return () => {
@@ -383,14 +383,14 @@ export function MenuBarUsageWindow(props: { client: UsageClient; language: Langu
         </div>
 
         <footer className="menu-bar-usage-actions">
-          <button className="menu-bar-usage-primary-action" type="button" onClick={() => void window.zeus?.openMenuBarUsageSettings?.('usage')}>
+          <button className="menu-bar-usage-primary-action" type="button" onClick={() => void window.astra?.openMenuBarUsageSettings?.('usage')}>
             {text.fullStatistics}
           </button>
-          <button type="button" onClick={() => void window.zeus?.showMainWindowFromMenuBarUsage?.()}>
-            {text.showZeus}
+          <button type="button" onClick={() => void window.astra?.showMainWindowFromMenuBarUsage?.()}>
+            {text.showAstra}
           </button>
-          <button type="button" onClick={() => void window.zeus?.quitFromMenuBarUsage?.()}>
-            {text.quitZeus}
+          <button type="button" onClick={() => void window.astra?.quitFromMenuBarUsage?.()}>
+            {text.quitAstra}
           </button>
         </footer>
       </section>

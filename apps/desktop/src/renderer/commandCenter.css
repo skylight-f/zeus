@@ -31,7 +31,7 @@
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--zeus-control-muted-text);
+  color: var(--astra-control-muted-text);
 }
 
 .command-center-close svg {
@@ -40,12 +40,12 @@
 }
 
 .command-center-close:hover:not(:disabled) {
-  background: var(--zeus-interaction-hover);
-  color: var(--zeus-control-text);
+  background: var(--astra-interaction-hover);
+  color: var(--astra-control-text);
 }
 
 .command-center-close:focus-visible {
-  outline: 2px solid var(--zeus-control-accent);
+  outline: 2px solid var(--astra-control-accent);
   outline-offset: -2px;
 }
 
@@ -60,7 +60,7 @@
 }
 
 .command-center {
-  color: var(--zeus-control-text);
+  color: var(--astra-control-text);
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -113,7 +113,7 @@
 }
 
 .command-center-header p {
-  color: var(--zeus-control-muted-text);
+  color: var(--astra-control-muted-text);
   max-width: 760px;
 }
 
@@ -141,8 +141,8 @@
   flex-direction: column;
   min-height: 0;
   min-width: 0;
-  border-top: 1px solid var(--zeus-control-border);
-  background: var(--zeus-product-panel);
+  border-top: 1px solid var(--astra-control-border);
+  background: var(--astra-product-panel);
   overflow: hidden;
   opacity: 0;
   visibility: hidden;
@@ -189,7 +189,7 @@
 
 .project-terminal-resizer:hover,
 .project-terminal-resizer:focus-visible {
-  background: var(--zeus-control-focus);
+  background: var(--astra-control-focus);
   outline: none;
 }
 
@@ -204,13 +204,13 @@
 
 .project-terminal-content > p {
   margin: 4px 10px;
-  color: var(--zeus-control-muted-text);
+  color: var(--astra-control-muted-text);
   font-size: 12px;
 }
 
-/* 与 Zeus 工作面共用主题色，边框留白不参与字符尺寸测量。 */
+/* 与 Astra 工作面共用主题色，边框留白不参与字符尺寸测量。 */
 .command-center-error {
-  color: var(--zeus-control-danger-text);
+  color: var(--astra-control-danger-text);
 }
 
 /* 列表以紧凑操作行呈现，完整说明留在原生展开区。 */
@@ -249,7 +249,7 @@
 }
 
 .command-run-status {
-  background: var(--zeus-product-panel-muted);
+  background: var(--astra-product-panel-muted);
   border-radius: 999px;
   padding: 3px 7px;
 }
@@ -264,7 +264,7 @@
 
 .command-run-detail small,
 .command-parameter-editor small {
-  color: var(--zeus-control-muted-text);
+  color: var(--astra-control-muted-text);
 }
 
 .command-definition-actions {
@@ -294,7 +294,7 @@
 }
 
 .command-definition-title small {
-  color: var(--zeus-control-muted-text);
+  color: var(--astra-control-muted-text);
   flex: 0 0 auto;
   font-size: 11px;
   white-space: nowrap;
@@ -303,7 +303,7 @@
 /* 展开箭头沿用现有节奏，键盘和指针均由原生 details 处理。 */
 .command-definition-title > svg,
 .command-run-details > summary > svg {
-  color: var(--zeus-control-muted-text);
+  color: var(--astra-control-muted-text);
   flex: 0 0 auto;
   height: 12px;
   transform: rotate(-90deg);
@@ -319,7 +319,7 @@
 .command-definition-title:focus-visible,
 .command-run-details > summary:focus-visible {
   border-radius: 4px;
-  outline: 2px solid var(--zeus-focus-line);
+  outline: 2px solid var(--astra-focus-line);
   outline-offset: 2px;
 }
 
@@ -337,7 +337,7 @@
   background: transparent;
   border: 0;
   border-radius: 6px;
-  color: var(--zeus-control-muted-text);
+  color: var(--astra-control-muted-text);
   cursor: pointer;
   display: inline-flex;
   font: inherit;
@@ -354,7 +354,7 @@
 }
 
 .command-definition-icon-action:hover:not(:disabled) {
-  background: var(--zeus-interaction-hover);
+  background: var(--astra-interaction-hover);
 }
 
 .command-definition-icon-action:disabled {
@@ -363,12 +363,12 @@
 }
 
 .command-definition-icon-action[data-confirm='true'] {
-  color: var(--zeus-control-danger-text);
+  color: var(--astra-control-danger-text);
 }
 
 /* 说明和配置只在展开后显示，仍可读取完整脚本与别名。 */
 .command-definition-details {
-  color: var(--zeus-control-muted-text);
+  color: var(--astra-control-muted-text);
   display: grid;
   font-size: 12px;
   gap: 10px;
@@ -398,13 +398,13 @@
 }
 
 .command-definition-details dd {
-  color: var(--zeus-control-text);
+  color: var(--astra-control-text);
   margin: 0;
   overflow-wrap: anywhere;
 }
 
 .command-center-empty {
-  color: var(--zeus-control-muted-text);
+  color: var(--astra-control-muted-text);
   padding: 22px;
 }
 
@@ -472,18 +472,18 @@
 }
 
 .command-run-list > li > button:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--zeus-interaction-hover);
+  background: var(--astra-interaction-hover);
 }
 
 /* 选中记录使用共用中性底色，避免侧边色条抢占视觉重心。 */
 .command-run-list > li > button.selected {
-  background: var(--zeus-source-list-selected);
+  background: var(--astra-source-list-selected);
 }
 
 /* 借助同一焦点样式区分列表键盘滚动与记录选择。 */
 .command-run-list:focus-visible,
 .command-run-list > li > button:focus-visible {
-  outline: 2px solid var(--zeus-focus-line);
+  outline: 2px solid var(--astra-focus-line);
   outline-offset: -2px;
 }
 
@@ -494,7 +494,7 @@
 }
 
 .command-run-list small {
-  color: var(--zeus-control-muted-text);
+  color: var(--astra-control-muted-text);
   font-size: 11px;
 }
 
@@ -509,19 +509,19 @@
 }
 
 .status-succeeded {
-  color: var(--zeus-status-success-text);
+  color: var(--astra-status-success-text);
 }
 
 .status-failed,
 .status-timed_out,
 .status-rejected,
 .status-stale {
-  color: var(--zeus-control-danger-text);
+  color: var(--astra-control-danger-text);
 }
 
 .status-running,
 .status-syncing {
-  color: var(--zeus-brand-text);
+  color: var(--astra-brand-text);
 }
 
 .command-run-detail {
@@ -567,10 +567,10 @@
 
 .command-run-sync-warning {
   align-items: flex-start;
-  background: color-mix(in oklch, var(--zeus-control-danger-bg) 55%, transparent);
-  border: 1px solid var(--zeus-control-danger-line);
+  background: color-mix(in oklch, var(--astra-control-danger-bg) 55%, transparent);
+  border: 1px solid var(--astra-control-danger-line);
   border-radius: 10px;
-  color: var(--zeus-control-danger-text);
+  color: var(--astra-control-danger-text);
   display: flex;
   gap: 9px;
   flex: 0 0 auto;
@@ -604,13 +604,13 @@
 }
 
 .command-run-detail dl div {
-  background: var(--zeus-product-panel-muted);
+  background: var(--astra-product-panel-muted);
   border-radius: 8px;
   padding: 8px;
 }
 
 .command-run-detail dt {
-  color: var(--zeus-control-muted-text);
+  color: var(--astra-control-muted-text);
   font-size: 12px;
 }
 
@@ -701,7 +701,7 @@
 }
 
 .command-run-failure > summary:focus-visible {
-  outline: 2px solid var(--zeus-control-accent);
+  outline: 2px solid var(--astra-control-accent);
   outline-offset: -2px;
 }
 
@@ -770,17 +770,17 @@
 }
 
 .command-run-log-action:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--zeus-interaction-hover);
-  border-color: var(--zeus-interaction-line);
+  background: var(--astra-interaction-hover);
+  border-color: var(--astra-interaction-line);
   color: #f8fafc;
 }
 
 .command-run-log-action:active:not(:disabled) {
-  background: var(--zeus-interaction-pressed);
+  background: var(--astra-interaction-pressed);
 }
 
 .command-run-log-action:focus-visible {
-  box-shadow: var(--zeus-control-focus);
+  box-shadow: var(--astra-control-focus);
   outline: 0;
 }
 
@@ -791,7 +791,7 @@
 
 .command-run-log-action[data-copy-state='copied'] {
   /* 日志工具栏始终为深色，复制成功采用品牌亮色。 */
-  color: color-mix(in srgb, var(--zeus-brand-highlight) 80%, white) !important;
+  color: color-mix(in srgb, var(--astra-brand-highlight) 80%, white) !important;
 }
 
 .command-run-log-action:is([data-copy-state='too_large'], [data-copy-state='failed']) {
@@ -831,18 +831,18 @@
 }
 
 .command-run-log:focus-visible {
-  outline: 2px solid var(--zeus-control-accent);
+  outline: 2px solid var(--astra-control-accent);
   outline-offset: -2px;
 }
 
 /* 文件菜单挂在当前弹窗的门户根上，不受终端裁切或改变正文高度。 */
 .command-run-file-menu {
-  background: var(--zeus-solid-surface-bg);
-  border: 1px solid var(--zeus-control-border);
+  background: var(--astra-solid-surface-bg);
+  border: 1px solid var(--astra-control-border);
   border-radius: 10px;
   box-sizing: border-box;
   box-shadow: 0 8px 28px rgb(0 0 0 / 18%);
-  color: var(--zeus-control-text);
+  color: var(--astra-control-text);
   font-size: 12px;
   padding: 5px;
   pointer-events: auto;
@@ -868,7 +868,7 @@
 }
 
 .command-run-file-menu > button:is(:hover, :focus-visible):not(:disabled) {
-  background: var(--zeus-source-list-selected);
+  background: var(--astra-source-list-selected);
   outline: 0;
 }
 
@@ -899,22 +899,22 @@
 }
 
 .command-run-file-menu small {
-  color: var(--zeus-control-muted-text);
+  color: var(--astra-control-muted-text);
   font-size: 11px;
 }
 
 .command-run-file-menu > p {
-  color: var(--zeus-control-danger-text);
+  color: var(--astra-control-danger-text);
   font-size: 11px;
   padding: 7px 9px;
 }
 
 .command-modal {
-  background: var(--zeus-solid-surface-bg);
-  border: 1px solid var(--zeus-control-border);
+  background: var(--astra-solid-surface-bg);
+  border: 1px solid var(--astra-control-border);
   border-radius: 16px;
   box-shadow: 0 24px 72px oklch(20% 0.01 255 / 0.28);
-  color: var(--zeus-control-text);
+  color: var(--astra-control-text);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   max-height: min(860px, calc(100vh - 40px));
@@ -944,7 +944,7 @@
 
 /* 标题与工作区之间保持清晰分隔。 */
 .command-history-modal > .command-modal-header {
-  border-bottom: 1px solid var(--zeus-control-border);
+  border-bottom: 1px solid var(--astra-control-border);
 }
 
 .command-permission-modal {
@@ -966,7 +966,7 @@
 .command-modal-header,
 .command-modal-footer {
   align-items: center;
-  background: var(--zeus-solid-surface-bg);
+  background: var(--astra-solid-surface-bg);
   display: flex;
   gap: 14px;
   justify-content: space-between;
@@ -987,15 +987,15 @@
 
 .command-modal-header p,
 .command-modal-header code {
-  color: var(--zeus-control-muted-text);
+  color: var(--astra-control-muted-text);
   overflow-wrap: anywhere;
 }
 
 .command-modal-header > button {
   align-items: center;
   appearance: none;
-  background: var(--zeus-control-bg);
-  border: 1px solid var(--zeus-control-border);
+  background: var(--astra-control-bg);
+  border: 1px solid var(--astra-control-border);
   border-radius: 8px;
   color: inherit;
   cursor: pointer;
@@ -1009,11 +1009,11 @@
 }
 
 .command-modal-header > button:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--zeus-interaction-hover);
+  background: var(--astra-interaction-hover);
 }
 
 .command-modal-header > button:focus-visible {
-  outline: 2px solid var(--zeus-control-accent);
+  outline: 2px solid var(--astra-control-accent);
   outline-offset: 2px;
 }
 
@@ -1027,10 +1027,10 @@
 }
 
 .command-modal-error {
-  background: color-mix(in oklch, var(--zeus-control-danger-bg) 55%, transparent);
-  border: 1px solid var(--zeus-control-danger-line);
+  background: color-mix(in oklch, var(--astra-control-danger-bg) 55%, transparent);
+  border: 1px solid var(--astra-control-danger-line);
   border-radius: 10px;
-  color: var(--zeus-control-danger-text);
+  color: var(--astra-control-danger-text);
   padding: 10px 12px;
 }
 
@@ -1059,8 +1059,8 @@
 .command-editor-form textarea,
 .command-editor-form select,
 .command-run-form input {
-  background: var(--zeus-control-bg);
-  border: 1px solid var(--zeus-control-border);
+  background: var(--astra-control-bg);
+  border: 1px solid var(--astra-control-border);
   border-radius: 8px;
   color: inherit;
   font: inherit;
@@ -1145,7 +1145,7 @@
 
 .command-run-context {
   align-items: center;
-  color: var(--zeus-control-muted-text);
+  color: var(--astra-control-muted-text);
   display: flex;
   gap: 8px;
   min-width: 0;
@@ -1194,12 +1194,12 @@
 }
 
 .command-run-required {
-  color: var(--zeus-control-danger-text);
+  color: var(--astra-control-danger-text);
 }
 
 /* 必填参数的业务说明直接跟随字段，长内容在当前列换行。 */
 .command-parameter-help {
-  color: var(--zeus-control-muted-text);
+  color: var(--astra-control-muted-text);
   font-size: 11px;
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -1217,7 +1217,7 @@
 
 .command-run-details > summary {
   align-items: center;
-  color: var(--zeus-control-muted-text);
+  color: var(--astra-control-muted-text);
   cursor: pointer;
   display: flex;
   font-size: 12px;
@@ -1228,7 +1228,7 @@
 /* 风险范围始终可见，不重复等级卡片和授权说明。 */
 .command-run-risk {
   align-items: flex-start;
-  color: var(--zeus-control-danger-text);
+  color: var(--astra-control-danger-text);
   display: flex;
   font-size: 12px;
   gap: 7px;
@@ -1250,7 +1250,7 @@
 }
 
 .command-permission-body > p {
-  color: var(--zeus-control-muted-text);
+  color: var(--astra-control-muted-text);
 }
 
 .command-permission-body ul {
@@ -1263,7 +1263,7 @@
 }
 
 .command-permission-body li {
-  background: var(--zeus-product-panel-muted);
+  background: var(--astra-product-panel-muted);
   border: 0;
   border-radius: 10px;
   display: flex;
@@ -1273,7 +1273,7 @@
 }
 
 .command-permission-body li span {
-  color: var(--zeus-control-muted-text);
+  color: var(--astra-control-muted-text);
 }
 
 @media (max-width: 820px) {
@@ -1337,7 +1337,7 @@
     flex-direction: column-reverse;
   }
 
-  .command-modal-footer .zeus-button {
+  .command-modal-footer .astra-button {
     width: 100%;
   }
 }

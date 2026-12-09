@@ -11,7 +11,7 @@ import { createServer } from 'vite';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const desktop = resolve(root, 'apps/desktop');
-const mode = process.env.ZEUS_DEV_MODE || 'development';
+const mode = process.env.ASTRA_DEV_MODE || 'development';
 if (!['development', 'test'].includes(mode)) {
   throw new Error('开发入口仅支持 development/test；正式应用继续使用原有构建发布入口。');
 }
@@ -25,11 +25,11 @@ for (const name of ['.env', `.env.${mode}`]) {
   }
 }
 const env = { ...configured, ...process.env };
-delete env.ZEUS_RELEASE_BUILD;
-delete env.ZEUS_PACKAGE_VARIANT;
+delete env.ASTRA_RELEASE_BUILD;
+delete env.ASTRA_PACKAGE_VARIANT;
 // Electron 开发宿主必须进入桌面模式，不继承调用方的 Node 子进程开关。
 delete env.ELECTRON_RUN_AS_NODE;
-env.ZEUS_USER_DATA_DIR ||= resolve(root, `.tmp/electron-${mode}-data`);
+env.ASTRA_USER_DATA_DIR ||= resolve(root, `.tmp/electron-${mode}-data`);
 // Swift 原生辅助程序的模块缓存放在项目临时目录，避免受外部缓存目录权限影响。
 env.CLANG_MODULE_CACHE_PATH ||= resolve(root, '.tmp/clang-module-cache');
 
@@ -51,11 +51,11 @@ let stopping = false;
 async function stop(code) {
   if (stopping) return;
   stopping = true;
-  // 只终止本次启动的进程组，不匹配或终止已安装的 Zeus。
+  // 只终止本次启动的进程组，不匹配或终止已安装的 Astra。
   if (child?.pid) {
     try {
       if (process.platform === 'win32') {
-        // 只停止本入口仍持有的活跃开发进程树，不按程序名称查找其他 Zeus。
+        // 只停止本入口仍持有的活跃开发进程树，不按程序名称查找其他 Astra。
         if (child.exitCode === null && child.signalCode === null) {
           await new Promise((resolveStop, rejectStop) => {
             const killer = spawn('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
@@ -114,7 +114,7 @@ try {
       envDir: root,
       plugins: [
         {
-          name: 'zeus-dev-refresh-csp',
+          name: 'astra-dev-refresh-csp',
           // React Refresh 注入内联前导脚本；仅开发服务放行，生产 HTML 保持严格策略。
           transformIndexHtml: {
             order: 'post',
@@ -126,7 +126,7 @@ try {
     });
     await server.listen();
     const url = server.resolvedUrls.local[0];
-    console.log(`Zeus 开发模式：${url}（前端热更新；主进程/preload 修改后重启 pnpm dev）`);
+    console.log(`Astra 开发模式：${url}（前端热更新；主进程/preload 修改后重启 pnpm dev）`);
     // 两个平台共用 Vite 与数据根，仅桌面宿主启动命令使用系统能力。
     const launchMode = process.argv[2] || 'run';
     if (!['run', '--debug', 'debug', '--logs', 'logs', '--telemetry', 'telemetry'].includes(launchMode)) throw new Error('未知开发启动模式。');
@@ -137,12 +137,12 @@ try {
       windows ? [...(['debug', '--debug'].includes(launchMode) ? ['--inspect=9229'] : []), desktop] : ['script/build_and_run.sh', launchMode],
       {
         ...env,
-        ZEUS_DEV_SERVER_READY: '1',
-        ZEUS_DEV_SERVER_URL: url,
-        ZEUS_DESKTOP_DIR: desktop,
-        ZEUS_PROJECT_ROOT: root,
+        ASTRA_DEV_SERVER_READY: '1',
+        ASTRA_DEV_SERVER_URL: url,
+        ASTRA_DESKTOP_DIR: desktop,
+        ASTRA_PROJECT_ROOT: root,
       },
-      windows && ['--logs', 'logs', '--telemetry', 'telemetry'].includes(launchMode) ? resolve(root, '.tmp/zeus-development.log') : undefined,
+      windows && ['--logs', 'logs', '--telemetry', 'telemetry'].includes(launchMode) ? resolve(root, '.tmp/astra-development.log') : undefined,
     );
     await stop(exitCode);
   }

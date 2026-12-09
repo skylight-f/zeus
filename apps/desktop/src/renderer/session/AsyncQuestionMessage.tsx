@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { asyncMessageQuestions, classifyAssistantMessage, validateCanonicalRequestUserInputAnswers, type AsyncQuestionAnswer, type AsyncQuestionResponse } from '@zeus/shared';
+import { asyncMessageQuestions, classifyAssistantMessage, validateCanonicalRequestUserInputAnswers, type AsyncQuestionAnswer, type AsyncQuestionResponse } from '@astra/shared';
 import type { AnsweredRequestHistoryProps } from './AnsweredRequestHistory.js';
 import { clearRuiDraft, normalizeRequestQuestions, RequestUserInputPanel } from './PendingRequestSurface.js';
 import { itemRole, ThreadItemView, type SessionUiLanguage } from './ThreadItemView.js';
@@ -241,7 +241,7 @@ export function AsyncQuestionPanel(props: {
     } catch (failure) {
       /** 只认可已存在的明确轮次拒绝码，不推测是否需要另发。 */
       const code = failure && typeof failure === 'object' && 'code' in failure ? failure.code : null;
-      if (code === 'ZEUS_ASYNC_QUESTION_TURN_ENDED' || code === 'ZEUS_NATIVE_TURN_MISMATCH') setRejectedTurn(true);
+      if (code === 'ASTRA_ASYNC_QUESTION_TURN_ENDED' || code === 'ASTRA_NATIVE_TURN_MISMATCH') setRejectedTurn(true);
       throw failure;
     }
   }

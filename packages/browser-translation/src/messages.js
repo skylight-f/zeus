@@ -1,4 +1,4 @@
-/** Page-runtime messages; the KISS extension settings UI is not included in Zeus. */
+/** Page-runtime messages; the KISS extension settings UI is not included in Astra. */
 const messages = {
   copy: '复制',
   translation_retry: '翻译失败，点击重试',

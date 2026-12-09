@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ConversationSystemMessage, ConversationSystemMessageInput, ConversationTranscriptEnvelope, ConversationNavigationEntry } from '@zeus/shared';
+import type { ConversationSystemMessage, ConversationSystemMessageInput, ConversationTranscriptEnvelope, ConversationNavigationEntry } from '@astra/shared';
 import { ConversationTranscript } from '../src/renderer/session/ConversationTranscript.js';
 import { ConversationComposer } from '../src/renderer/session/ConversationComposer.js';
 import { NewConversationComposer } from '../src/renderer/session/SessionWorkspace.js';
@@ -18,7 +18,7 @@ const capabilities: CodexConversationCapabilities = {
   initializedAt: '',
   projectId: 'qa',
   preferredModel: 'qa-model',
-  models: [{ id: 'qa-model', model: 'QA', sourceName: 'Zeus', displayName: 'QA', supportedReasoningEfforts: [], serviceTiers: [] }],
+  models: [{ id: 'qa-model', model: 'QA', sourceName: 'Astra', displayName: 'QA', supportedReasoningEfforts: [], serviceTiers: [] }],
   codexAccount: { generationId: 'qa', requiresOpenaiAuth: false, signedIn: false, accountType: null, planType: null },
 };
 /** 固定身份由隔离数据库产生，不连接真实用户会话。 */
@@ -134,12 +134,12 @@ export function SystemMessagesQa() {
   if (!fixture) return <p>正在加载隔离会话…</p>;
   return (
     <main
-      className="macos-ai-app zeus-shell session-codex-parity-v1 qa-error-layout theme-light"
+      className="macos-ai-app astra-shell session-codex-parity-v1 qa-error-layout theme-light"
       data-theme="light"
       style={{ maxWidth: narrow ? 430 : 1000, width: '100%', height: '100vh', margin: 'auto', display: 'flex', flexDirection: 'column' }}
     >
       <header className="qa-error-layout-heading">
-        <h1>Zeus 系统消息验收</h1>
+        <h1>Astra 系统消息验收</h1>
         <nav aria-label="验收控制">
           <button onClick={() => void append()}>追加后续消息</button>
           <button onClick={() => setNarrow(!narrow)} aria-pressed={narrow}>

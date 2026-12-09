@@ -34,7 +34,7 @@ function WorkflowQa() {
     }
   };
   return (
-    <div className="macos-ai-app zeus-shell" style={{ height: '100vh', width: '100vw', display: 'block', padding: 0 }}>
+    <div className="macos-ai-app astra-shell" style={{ height: '100vh', width: '100vw', display: 'block', padding: 0 }}>
       {error ? <p role="alert">{error}</p> : null}
       {fixture ? (
         <DigitalTeamWorkspace

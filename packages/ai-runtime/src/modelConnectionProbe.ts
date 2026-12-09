@@ -4,7 +4,7 @@ import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completio
 import { openAIResponsesApi } from '@earendil-works/pi-ai/api/openai-responses.lazy';
 import { Type } from 'typebox';
 import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript';
-import { userFacingErrorCause } from '@zeus/shared';
+import { userFacingErrorCause } from '@astra/shared';
 import { applyModelAuthentication, toPiModel } from './piSdkRuntimeDriver.js';
 import { resolvePiThinkingLevel, type ConfiguredModelCapability, type ConfiguredModelDefinition, type ModelCapabilityEvidence, type ModelCapabilityState, type ModelConnectionRecord, type PiThinkingLevel } from './modelConnectionCatalog.js';
 
@@ -82,12 +82,12 @@ export async function probeConfiguredModel(input: ProbeConfiguredModelInput): Pr
   if (model.protocolFamily === 'openai_images') return { modelId: model.id, ok: false, servedModelId: null, capability: model.capability, message: '图片协议请通过实际图片请求核对，已跳过文本能力探测。' };
   const checkedAt = new Date().toISOString();
   const timeoutMs = input.timeoutMs ?? defaultProbeTimeoutMs;
-  const piModel = toPiModel(model, `zeus-probe-${input.connection.id}`, input.connection.baseUrl);
+  const piModel = toPiModel(model, `astra-probe-${input.connection.id}`, input.connection.baseUrl);
   const streams = streamApiFor(piModel);
 
   const textObservation = await runProbeRequest(streams, piModel, input, {
     context: {
-      systemPrompt: '你是 Zeus 的能力探测请求。只按用户指令执行，不解释，不寒暄。',
+      systemPrompt: '你是 Astra 的能力探测请求。只按用户指令执行，不解释，不寒暄。',
       messages: [{ role: 'user', content: `请调用 ${probeToolName} 工具，value 参数填 ok。`, timestamp: Date.now() }],
       tools: [probeToolDefinition()],
     },
@@ -132,10 +132,10 @@ export async function probeConfiguredModel(input: ProbeConfiguredModelInput): Pr
 export async function probeConfiguredModelConnectivity(input: ProbeConfiguredModelInput): Promise<ModelConnectivityProbeResult> {
   if (input.model.protocolFamily === 'openai_images') return { ok: false, servedModelId: null, message: '图片协议请通过实际图片请求核对，已跳过文本连接检查。' };
   /** 连接探针与真实会话共用同一模型翻译和协议实现。 */
-  const piModel = toPiModel(input.model, `zeus-connectivity-${input.connection.id}`, input.connection.baseUrl);
+  const piModel = toPiModel(input.model, `astra-connectivity-${input.connection.id}`, input.connection.baseUrl);
   const observation = await runProbeRequest(streamApiFor(piModel), piModel, input, {
     context: {
-      systemPrompt: '你是 Zeus 的连接检查请求。不要调用工具，只回答 ok。',
+      systemPrompt: '你是 Astra 的连接检查请求。不要调用工具，只回答 ok。',
       messages: [{ role: 'user', content: '只回答：ok', timestamp: Date.now() }],
     },
     timeoutMs: input.timeoutMs ?? 20_000,
@@ -178,14 +178,14 @@ export async function auditConfiguredModelReasoningLevels(input: ProbeConfigured
   const model = input.model;
   if (model.protocolFamily === 'openai_images') return { modelId: model.id, entries: [], verdict: '图片协议没有文本推理档位。' };
   const timeoutMs = input.timeoutMs ?? defaultProbeTimeoutMs;
-  const piModel = toPiModel(model, `zeus-probe-${input.connection.id}`, input.connection.baseUrl);
+  const piModel = toPiModel(model, `astra-probe-${input.connection.id}`, input.connection.baseUrl);
   const streams = streamApiFor(piModel);
   const entries: ReasoningLevelAuditEntry[] = [];
   // 串行执行：每个档位的结论都要独立可读，并发会互相掩盖失败原因，也更容易触发上游限流。
   for (const option of model.capability.reasoning.options.slice(0, maximumAuditLevels)) {
     const observation = await runProbeRequest(streams, piModel, input, {
       context: {
-        systemPrompt: '你是 Zeus 的推理档位体检请求。只按用户指令执行，不解释，不寒暄。',
+        systemPrompt: '你是 Astra 的推理档位体检请求。只按用户指令执行，不解释，不寒暄。',
         messages: [{ role: 'user', content: '请思考后只回答：ok', timestamp: Date.now() }],
       },
       timeoutMs,
@@ -222,7 +222,7 @@ async function probeImageInput(streams: ProviderStreams, piModel: Model<Api>, in
   if (model.capability.imageInput.state === 'unsupported') return model.capability.imageInput;
   const observation = await runProbeRequest(streams, piModel, input, {
     context: {
-      systemPrompt: '你是 Zeus 的能力探测请求。只回答看到的内容，不解释。',
+      systemPrompt: '你是 Astra 的能力探测请求。只回答看到的内容，不解释。',
       messages: [
         {
           role: 'user',
@@ -332,7 +332,7 @@ export async function generateConfiguredModelText(
   /** 未收到完成事件前不能记录成功。 */
   let outcome = 'incomplete';
   /** 沿用真实运行的协议与鉴权适配。 */
-  const model = toPiModel(input.model, `zeus-text-${input.connection.id}`, input.connection.baseUrl);
+  const model = toPiModel(input.model, `astra-text-${input.connection.id}`, input.connection.baseUrl);
   if (input.effort && !input.model.capability.reasoning.options.some((option) => option.id === input.effort)) throw new Error('所选模型不支持此推理深度。');
   /** 厂商档位经既有映射发送，不能把界面名称直接写入供应商请求。 */
   const level = input.effort ? resolvePiThinkingLevel(input.model.capability.reasoning, input.effort) : null;
@@ -366,7 +366,7 @@ export async function generateConfiguredModelText(
         outcome = event.message.stopReason;
         // 输出上限与连接失败分别说明；不把被截断的内容当成完整建议。
         if (event.message.stopReason !== 'stop')
-          throw Object.assign(new Error('模型文本生成结果不完整。'), { code: event.message.stopReason === 'length' ? 'ZEUS_MODEL_TEXT_OUTPUT_LIMIT' : 'ZEUS_MODEL_TEXT_INCOMPLETE', details: `stopReason=${event.message.stopReason}` });
+          throw Object.assign(new Error('模型文本生成结果不完整。'), { code: event.message.stopReason === 'length' ? 'ASTRA_MODEL_TEXT_OUTPUT_LIMIT' : 'ASTRA_MODEL_TEXT_INCOMPLETE', details: `stopReason=${event.message.stopReason}` });
         return event.message.content.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n');
       }
     }
@@ -434,7 +434,7 @@ function hasUsage(usage: AssistantMessage['usage'] | null): boolean {
 function probeToolDefinition(): Tool {
   return {
     name: probeToolName,
-    description: 'Zeus 能力探测工具，调用一次即可。',
+    description: 'Astra 能力探测工具，调用一次即可。',
     parameters: Type.Object({ value: Type.String({ description: '固定填写 ok' }) }),
   };
 }

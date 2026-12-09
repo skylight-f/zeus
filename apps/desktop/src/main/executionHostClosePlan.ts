@@ -1,4 +1,4 @@
-import { codexRemoteControlBootstrapTimeoutMs } from '@zeus/ai-runtime';
+import { codexRemoteControlBootstrapTimeoutMs } from '@astra/ai-runtime';
 
 export interface ExecutionHostCloseResources {
   recordClosing(): Promise<void>;
@@ -69,7 +69,7 @@ export async function closeExecutionHostResources(resources: ExecutionHostCloseR
       .map((error) => summarizeCloseError(error))
       .join('; ')
       .slice(0, 2_000);
-    throw new AggregateError(errors, `Zeus execution-host shutdown failed: ${detail}`);
+    throw new AggregateError(errors, `Astra execution-host shutdown failed: ${detail}`);
   }
 }
 

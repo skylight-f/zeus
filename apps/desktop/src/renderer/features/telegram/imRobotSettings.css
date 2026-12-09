@@ -1,19 +1,19 @@
 /* IM 沿用全部设置页的内容宽度，仅用容器查询适配表单。 */
-.macos-ai-app.zeus-shell .settings-reference-shell .settings-content-column:has(.im-robot-settings) {
+.macos-ai-app.astra-shell .settings-reference-shell .settings-content-column:has(.im-robot-settings) {
   container-type: inline-size;
 }
 
 /* 局部视觉规则覆盖通用控件材质，避免旧页面的阴影和多层卡片回流。 */
-.macos-ai-app.zeus-shell .im-robot-settings {
+.macos-ai-app.astra-shell .im-robot-settings {
   /* 品牌蓝只用于 Telegram 标识。 */
   --im-brand: #229ed9;
   /* 可交互控件沿用应用强调色，兼容深浅主题。 */
-  --im-accent: var(--zeus-control-accent, var(--zeus-brand-primary));
+  --im-accent: var(--astra-control-accent, var(--astra-brand-primary));
   /* 正常连接使用品牌色，并保留明确的状态文字。 */
-  --im-online: var(--zeus-brand-text);
+  --im-online: var(--astra-brand-text);
   display: grid;
   gap: 32px;
-  color: var(--zeus-product-text);
+  color: var(--astra-product-text);
   font-size: 13px;
   line-height: 1.6;
   font-weight: 400;
@@ -46,7 +46,7 @@
   }
   .im-page-heading p,
   .im-section-title p {
-    color: var(--zeus-product-muted);
+    color: var(--astra-product-muted);
   }
   :where(svg) {
     inline-size: 20px;
@@ -74,7 +74,7 @@
     font-weight: 630;
   }
   .im-platform-identity > span:last-child {
-    color: var(--zeus-product-muted);
+    color: var(--astra-product-muted);
     font-size: 12px;
   }
   .im-telegram-mark {
@@ -101,26 +101,26 @@
     flex-wrap: wrap;
     gap: 8px;
     padding: 12px 14px;
-    border: 1px solid var(--zeus-product-line);
+    border: 1px solid var(--astra-product-line);
     border-radius: 10px;
     font-size: 12px;
     overflow-wrap: anywhere;
   }
   .im-state-message.danger {
-    background: var(--zeus-danger-bg);
-    border-color: var(--zeus-product-danger-line);
-    color: var(--zeus-danger-text);
+    background: var(--astra-danger-bg);
+    border-color: var(--astra-product-danger-line);
+    color: var(--astra-danger-text);
   }
   .im-state-message.success {
     background: color-mix(in srgb, var(--im-online) 8%, transparent);
-    color: var(--zeus-product-text);
+    color: var(--astra-product-text);
   }
   .im-state-message.success svg {
     color: var(--im-online);
   }
   .im-empty-state {
     padding-block: 40px;
-    color: var(--zeus-product-muted);
+    color: var(--astra-product-muted);
     text-align: center;
   }
 
@@ -132,9 +132,9 @@
   }
   .im-account-overview {
     padding: var(--settings-card-padding);
-    border: 1px solid var(--zeus-card-border);
+    border: 1px solid var(--astra-card-border);
     border-radius: var(--settings-card-radius);
-    background: var(--zeus-card-background, var(--zeus-solid-surface-bg));
+    background: var(--astra-card-background, var(--astra-solid-surface-bg));
   }
   .im-account-heading {
     display: grid;
@@ -162,24 +162,24 @@
     letter-spacing: -0.02em;
   }
   .im-bot-identity > span {
-    color: var(--zeus-product-muted);
+    color: var(--astra-product-muted);
   }
   .im-connection-status {
     display: inline-flex;
     align-items: center;
     gap: 8px;
     font-size: 12px;
-    color: var(--zeus-product-muted);
+    color: var(--astra-product-muted);
   }
   .im-connection-status i {
     inline-size: 7px;
     block-size: 7px;
     flex-shrink: 0;
     border-radius: 50%;
-    background: var(--zeus-product-muted);
+    background: var(--astra-product-muted);
   }
   .im-connection-status.online {
-    color: var(--zeus-product-text);
+    color: var(--astra-product-text);
   }
   .im-connection-status.online i {
     background: var(--im-online);
@@ -190,7 +190,7 @@
     flex-wrap: wrap;
     gap: 8px 20px;
     margin-block: 20px 16px;
-    color: var(--zeus-product-muted);
+    color: var(--astra-product-muted);
     font-size: 12px;
   }
   .im-health-detail p {
@@ -221,12 +221,12 @@
   .im-binding-facts svg {
     grid-row: span 2;
     align-self: center;
-    color: var(--zeus-product-muted);
+    color: var(--astra-product-muted);
     inline-size: 24px;
     block-size: 24px;
   }
   .im-binding-facts dt {
-    color: var(--zeus-product-muted);
+    color: var(--astra-product-muted);
     font-size: 12px;
   }
   .im-binding-facts dd {
@@ -235,16 +235,16 @@
     user-select: text;
   }
   .im-masked-id {
-    color: var(--zeus-product-muted);
+    color: var(--astra-product-muted);
   }
 
   /* 连接设置共用设置页卡片，控件与长文案保持原有换行能力。 */
   .im-connection-settings {
     min-inline-size: 0;
     padding: var(--settings-card-padding);
-    border: 1px solid var(--zeus-card-border);
+    border: 1px solid var(--astra-card-border);
     border-radius: var(--settings-card-radius);
-    background: var(--zeus-card-background);
+    background: var(--astra-card-background);
   }
   .im-connection-settings > h3 {
     margin-block-end: 4px;
@@ -258,12 +258,12 @@
     border-block-end: 0;
   }
   .im-setting-row + .im-setting-row {
-    border-block-start: 1px solid var(--zeus-card-border);
+    border-block-start: 1px solid var(--astra-card-border);
   }
   .im-setting-row > svg {
     align-self: start;
     margin-block-start: 2px;
-    color: var(--zeus-product-muted);
+    color: var(--astra-product-muted);
   }
   .im-setting-copy {
     display: grid;
@@ -275,7 +275,7 @@
     font-weight: 620;
   }
   .im-setting-copy small {
-    color: var(--zeus-product-muted);
+    color: var(--astra-product-muted);
     font-size: 12px;
     line-height: 1.65;
   }
@@ -288,7 +288,7 @@
     align-items: flex-start;
     gap: 8px;
     padding-block-start: 16px;
-    color: var(--zeus-product-muted);
+    color: var(--astra-product-muted);
     font-size: 12px;
   }
   .im-access-note svg {
@@ -306,9 +306,9 @@
     min-block-size: 22px;
     margin: 0;
     padding: 0;
-    border: 1px solid var(--zeus-control-border);
+    border: 1px solid var(--astra-control-border);
     border-radius: 999px;
-    background: var(--zeus-product-panel-muted);
+    background: var(--astra-product-panel-muted);
     cursor: pointer;
     box-shadow: none;
     transition: background 120ms ease;
@@ -321,7 +321,7 @@
     inline-size: 16px;
     block-size: 16px;
     border-radius: 50%;
-    background: var(--zeus-product-muted);
+    background: var(--astra-product-muted);
     transition:
       transform 120ms ease,
       background 120ms ease;
@@ -346,10 +346,10 @@
     gap: 7px;
     min-block-size: 34px;
     padding: 6px 12px;
-    border: 1px solid var(--zeus-control-border);
+    border: 1px solid var(--astra-control-border);
     border-radius: 8px;
     background: transparent;
-    color: var(--zeus-product-text);
+    color: var(--astra-product-text);
     font-family: inherit;
     font-size: 12px;
     font-weight: 550;
@@ -369,19 +369,19 @@
   }
   .im-danger-action {
     border-color: transparent;
-    color: var(--zeus-danger-text);
+    color: var(--astra-danger-text);
   }
   :is(.im-secondary-action, .im-danger-action):hover:not(:disabled):not([aria-disabled='true']) {
-    background: var(--zeus-control-bg-hover);
-    color: var(--zeus-product-text);
+    background: var(--astra-control-bg-hover);
+    color: var(--astra-product-text);
   }
   .im-primary-action:hover:not(:disabled):not([aria-disabled='true']) {
-    background: var(--zeus-control-accent-hover, var(--zeus-brand-primary));
-    border-color: var(--zeus-control-accent-hover, var(--zeus-brand-primary));
+    background: var(--astra-control-accent-hover, var(--astra-brand-primary));
+    border-color: var(--astra-control-accent-hover, var(--astra-brand-primary));
     color: #fff;
   }
   .im-danger-action:hover:not(:disabled):not([aria-disabled='true']) {
-    color: var(--zeus-danger-text);
+    color: var(--astra-danger-text);
   }
   :is(button, input, select):disabled {
     opacity: 0.5;
@@ -411,9 +411,9 @@
     display: grid;
     gap: 24px;
     padding: var(--settings-card-padding);
-    border: 1px solid var(--zeus-card-border);
+    border: 1px solid var(--astra-card-border);
     border-radius: var(--settings-card-radius);
-    background: var(--zeus-card-background);
+    background: var(--astra-card-background);
   }
   .im-section-title {
     display: grid;
@@ -432,7 +432,7 @@
     gap: 14px;
   }
   .im-step-list > li + li {
-    border-block-start: 1px solid var(--zeus-card-border);
+    border-block-start: 1px solid var(--astra-card-border);
     padding-block-start: 24px;
   }
   .im-step-number {
@@ -440,9 +440,9 @@
     place-items: center;
     inline-size: 26px;
     block-size: 26px;
-    border: 1px solid var(--zeus-product-line);
+    border: 1px solid var(--astra-product-line);
     border-radius: 50%;
-    color: var(--zeus-product-muted);
+    color: var(--astra-product-muted);
     font-size: 12px;
   }
   .im-step-body {
@@ -471,11 +471,11 @@
   :is(.im-form-field, .im-setting-row) :is(input:not([type='checkbox']), select) {
     min-inline-size: 0;
     min-block-size: 36px;
-    border: 1px solid var(--zeus-control-border);
+    border: 1px solid var(--astra-control-border);
     border-radius: 8px;
     padding: 7px 10px;
-    background: var(--zeus-solid-surface-bg);
-    color: var(--zeus-product-text);
+    background: var(--astra-solid-surface-bg);
+    color: var(--astra-product-text);
     font-family: inherit;
     font-size: 12px;
     font-weight: 450;
@@ -503,7 +503,7 @@
     inline-size: 14px;
     block-size: 14px;
     transform: translateY(-50%);
-    color: var(--zeus-product-muted);
+    color: var(--astra-product-muted);
     pointer-events: none;
   }
   .im-select-control:has(select:disabled) > svg {
@@ -513,7 +513,7 @@
     display: flex;
     align-items: flex-start;
     gap: 6px;
-    color: var(--zeus-product-muted);
+    color: var(--astra-product-muted);
     font-size: 12px;
   }
   .im-field-hint svg {
@@ -535,7 +535,7 @@
     font-weight: 550;
   }
   .im-legacy-token-choice small {
-    color: var(--zeus-product-muted);
+    color: var(--astra-product-muted);
     font-size: 12px;
   }
 
@@ -551,7 +551,7 @@
     place-items: center;
     padding: 6px;
     background: #fff;
-    border: 1px solid var(--zeus-product-line);
+    border: 1px solid var(--astra-product-line);
     border-radius: 10px;
     aspect-ratio: 1;
   }
@@ -579,7 +579,7 @@
     font-variant-numeric: tabular-nums;
   }
   .im-pairing-copy > span {
-    color: var(--zeus-product-muted);
+    color: var(--astra-product-muted);
     font-size: 12px;
   }
 
@@ -600,7 +600,7 @@
   .im-log-list > p,
   .im-log-list time,
   .im-log-list code {
-    color: var(--zeus-product-muted);
+    color: var(--astra-product-muted);
   }
   .im-log-list > div {
     display: grid;
@@ -615,13 +615,13 @@
     font-size: 11px;
   }
   .im-log-list .error > span {
-    color: var(--zeus-danger-text);
+    color: var(--astra-danger-text);
   }
 }
 
 /* 响应实际设置内容宽度，侧栏展开时也不会挤压下拉框和配对信息。 */
 @container (max-width: 640px) {
-  .macos-ai-app.zeus-shell .im-robot-settings {
+  .macos-ai-app.astra-shell .im-robot-settings {
     .im-preset-row {
       grid-template-columns: 20px minmax(0, 1fr);
     }
@@ -635,7 +635,7 @@
   }
 }
 @container (max-width: 440px) {
-  .macos-ai-app.zeus-shell .im-robot-settings {
+  .macos-ai-app.astra-shell .im-robot-settings {
     .im-account-heading {
       gap: 12px;
     }
@@ -676,7 +676,7 @@
 }
 /* 用户减少动态效果时关闭开关过渡。 */
 @media (prefers-reduced-motion: reduce) {
-  .macos-ai-app.zeus-shell .im-robot-settings :is(.im-switch, .im-switch::before) {
+  .macos-ai-app.astra-shell .im-robot-settings :is(.im-switch, .im-switch::before) {
     transition: none;
   }
 }

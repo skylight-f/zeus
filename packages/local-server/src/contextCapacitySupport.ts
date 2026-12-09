@@ -1,6 +1,6 @@
-import { piSdkBinaryVersion } from '@zeus/ai-runtime';
-import { contextCapacityChoices, type ContextCapacityCapability } from '@zeus/shared';
-import type { CodexCapabilitiesSnapshot, ModelConnectionRecord } from '@zeus/ai-runtime';
+import { piSdkBinaryVersion } from '@astra/ai-runtime';
+import { contextCapacityChoices, type ContextCapacityCapability } from '@astra/shared';
+import type { CodexCapabilitiesSnapshot, ModelConnectionRecord } from '@astra/ai-runtime';
 
 /** 选项由引擎窗口配置能力及模型目录上限共同决定。 */
 export function readContextCapacitySupport(identity: {

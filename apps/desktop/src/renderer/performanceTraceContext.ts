@@ -1,6 +1,6 @@
 const navigationTraceLifetimeMs = 60_000;
 /** 正文完成布局的通知，正式构建不依赖 React 开发期 Profiler 回调。 */
-export const conversationContentReadyEvent = 'zeus:conversation-content-ready';
+export const conversationContentReadyEvent = 'astra:conversation-content-ready';
 
 export interface ConversationNavigationTrace {
   traceId: string;

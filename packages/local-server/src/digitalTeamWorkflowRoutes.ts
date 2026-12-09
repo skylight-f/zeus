@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import type { CommandActor } from '@zeus/shared';
+import type { CommandActor } from '@astra/shared';
 import type { WorkManagementMutationRequest } from './workManagementCommandApplication.js';
 import { WorkManagementCommandApplication, workManagementCommandHttpError, workManagementCommandTypes } from './workManagementCommandApplication.js';
 
@@ -41,7 +41,7 @@ export interface DigitalTeamApprovalInput {
   /** 外部事件的关联身份。 */
   eventKey?: string;
   /** 结构化人工或外部回应。 */
-  response?: import('@zeus/shared').WorkflowValue;
+  response?: import('@astra/shared').WorkflowValue;
   /** 当前人工节点身份。 */
   nodeId: string;
   /** 当前节点尝试序号。 */
@@ -140,7 +140,7 @@ export function registerDigitalTeamWorkflowRoutes(options: {
   );
   options.server.get('/api/digital-team-runs/:runId', async (request: FastifyRequest<{ Params: { runId: string } }>, reply) => {
     const projection = options.coordinator.getRunProjection(request.params.runId);
-    return projection ?? reply.code(404).send({ error: 'ZEUS_DIGITAL_TEAM_RUN_NOT_FOUND', message: '数字团队运行不存在。' });
+    return projection ?? reply.code(404).send({ error: 'ASTRA_DIGITAL_TEAM_RUN_NOT_FOUND', message: '数字团队运行不存在。' });
   });
   options.server.post(
     '/api/digital-team-runs/:runId/accept-defect-risk',
@@ -262,7 +262,7 @@ async function executeCoreRoute<TInput extends object>(
         : commandType === workManagementCommandTypes.digitalTeamRunCreate && 'templateRevision' in parsed.input && Number.isSafeInteger(parsed.input.templateRevision)
           ? (parsed.input.templateRevision as number)
           : null;
-    if (parsed.command.expectedRevision !== inputRevision) throw new DigitalTeamWorkflowRouteError(400, 'ZEUS_DIGITAL_TEAM_COMMAND_REVISION_MISMATCH', '命令修订与业务输入不一致。');
+    if (parsed.command.expectedRevision !== inputRevision) throw new DigitalTeamWorkflowRouteError(400, 'ASTRA_DIGITAL_TEAM_COMMAND_REVISION_MISMATCH', '命令修订与业务输入不一致。');
     const replay = options.application.replayAcceptedCore<TInput, unknown>({ parsed, destinationId: 'digital-team-workflow-coordinator', resourceId: resolvedScopeId });
     if (replay) return reply.code(successStatusCode).send(options.coordinator.resolveMutationResult(replay.result));
     /** 只读预检可跨异步边界，任何业务写入仍在随后单一 Core 事务中完成。 */
@@ -297,7 +297,7 @@ function compactMutationResult(value: unknown): Record<string, unknown> {
   if (isRecord(value) && typeof value.id === 'string' && (typeof value.projectId === 'string' || value.projectId === null)) {
     return { resourceKind: 'template', templateId: value.id, projectId: value.projectId, revision: value.revision };
   }
-  throw new DigitalTeamWorkflowRouteError(500, 'ZEUS_DIGITAL_TEAM_MUTATION_RESULT_INVALID', '数字团队命令没有返回可审计资源身份。');
+  throw new DigitalTeamWorkflowRouteError(500, 'ASTRA_DIGITAL_TEAM_MUTATION_RESULT_INVALID', '数字团队命令没有返回可审计资源身份。');
 }
 
 /** 判断普通 JSON 对象。 */
@@ -308,7 +308,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 /** 运行操作必须使用真实任务作用域，拒绝把 runId 伪装成 taskId。 */
 function requireRunTaskId(coordinator: DigitalTeamWorkflowRouteCoordinator, runId: string): string {
   const taskId = coordinator.getRunTaskId(runId);
-  if (!taskId) throw new DigitalTeamWorkflowRouteError(404, 'ZEUS_DIGITAL_TEAM_RUN_NOT_FOUND', '数字团队运行不存在。');
+  if (!taskId) throw new DigitalTeamWorkflowRouteError(404, 'ASTRA_DIGITAL_TEAM_RUN_NOT_FOUND', '数字团队运行不存在。');
   return taskId;
 }
 

@@ -6,7 +6,7 @@
     <!-- 更新窗口使用系统控件，并允许在非 Windows 构建机完成交叉编译检查。 -->
     <UseWindowsForms>true</UseWindowsForms>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
-    <AssemblyName>zeus-windows-security</AssemblyName>
+    <AssemblyName>astra-windows-security</AssemblyName>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

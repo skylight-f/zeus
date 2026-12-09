@@ -12,7 +12,7 @@ export function CodexInstallationGuide(props: {
   busy: boolean;
   /** 会话接入优先展示自动安装，程序异常时仍提供修复命令。 */
   compact?: boolean;
-  /** 由 Zeus 托管首次安装。 */
+  /** 由 Astra 托管首次安装。 */
   onInstall: () => Promise<void>;
   /** 首次安装或修复后重新检测同一受管程序。 */
   onCheck: () => Promise<void>;
@@ -32,30 +32,30 @@ export function CodexInstallationGuide(props: {
       : 'Codex is ready'
     : issue === 'invalid_path'
       ? props.zh
-        ? 'Zeus 管理的 Codex 路径不可用'
-        : 'The Zeus-managed Codex path is unavailable'
+        ? 'Astra 管理的 Codex 路径不可用'
+        : 'The Astra-managed Codex path is unavailable'
       : issue === 'cannot_run'
         ? props.zh
           ? '检测到 Codex，但程序无法运行'
           : 'Codex was found but could not run'
         : issue === 'unrecognized_program'
           ? props.zh
-            ? 'Zeus 管理的 Codex 程序无法识别'
-            : 'The Zeus-managed Codex program could not be identified'
+            ? 'Astra 管理的 Codex 程序无法识别'
+            : 'The Astra-managed Codex program could not be identified'
           : issue === 'app_server_unavailable'
             ? props.zh
               ? '当前 Codex 缺少所需能力'
               : 'This Codex installation lacks a required capability'
             : props.zh
-              ? 'Zeus 管理的 Codex 尚未就绪'
-              : 'Zeus-managed Codex is not ready';
+              ? 'Astra 管理的 Codex 尚未就绪'
+              : 'Astra-managed Codex is not ready';
 
   /** 仅在用户点击时写入剪贴板，不执行安装脚本。 */
   async function copyCommand(): Promise<void> {
     if (!command) return;
     try {
       /** 优先使用桌面桥接，以免系统剪贴板权限影响正常复制。 */
-      const result = await window.zeus?.writeClipboardText?.(command);
+      const result = await window.astra?.writeClipboardText?.(command);
       if (!result?.written) await navigator.clipboard.writeText(command);
       setFeedback(props.zh ? '安装命令已复制，请在终端运行。' : 'Installation command copied. Run it in your terminal.');
     } catch {
@@ -75,8 +75,8 @@ export function CodexInstallationGuide(props: {
           <p>
             {issue === 'invalid_path'
               ? props.zh
-                ? '请检查 Zeus 专属目录中的程序和执行权限，再重新检测。'
-                : 'Check the program and permissions in the Zeus directory, then detect again.'
+                ? '请检查 Astra 专属目录中的程序和执行权限，再重新检测。'
+                : 'Check the program and permissions in the Astra directory, then detect again.'
               : issue === 'cannot_run'
                 ? props.zh
                   ? '请检查安装是否完整、执行权限及所需的运行环境。修复后重新检测。'

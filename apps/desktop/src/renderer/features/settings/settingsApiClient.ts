@@ -1,13 +1,13 @@
 import type { RuntimeSettings } from '../runtime/runtimeContracts.js';
-import type { GlobalAgentSettingsMetadata, GlobalAgentSettingsSnapshot, SaveGlobalAgentSettingsInput } from '@zeus/shared';
+import type { GlobalAgentSettingsMetadata, GlobalAgentSettingsSnapshot, SaveGlobalAgentSettingsInput } from '@astra/shared';
 import type { AppShellSettings, ImportLocalSettingsRequest, ImportLocalSettingsResult, LocalSettingsExportSnapshot, UpdateAppShellSettingsRequest } from './settingsContracts.js';
-import type { NetworkProxySettings } from '@zeus/shared';
-import type { InputSuggestionModelOption } from '@zeus/shared';
+import type { NetworkProxySettings } from '@astra/shared';
+import type { InputSuggestionModelOption } from '@astra/shared';
 import { jsonRequest, type LocalApiTransport } from '../../transport/localApiTransport.js';
 import { buildSettingsCommandRequest, settingsClientCommandTypes } from './settingsCommandClient.js';
 
 export interface SettingsApiClient {
-  /** 读取当前 Zeus 的全局规则，不创建文件。 */
+  /** 读取当前 Astra 的全局规则，不创建文件。 */
   loadGlobalAgentSettings: () => Promise<GlobalAgentSettingsSnapshot>;
   /** 使用读取基线手动保存，回执不包含正文。 */
   saveGlobalAgentSettings: (input: SaveGlobalAgentSettingsInput) => Promise<GlobalAgentSettingsMetadata>;

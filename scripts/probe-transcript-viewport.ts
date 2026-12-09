@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import Fastify from 'fastify';
 import {
-  createZeusDatabase,
+  createAstraDatabase,
   ProjectRepository,
   ConversationRepository,
   ConversationSnapshotV2Repository,
@@ -28,7 +28,7 @@ import { reconcileTranscriptItems } from '../apps/desktop/src/renderer/session/t
 import { buildPersistedSessionViewCache, restoreSessionViewCache } from '../apps/desktop/src/renderer/session/sessionHotCache.js';
 import { mergeNavigationEntries, navigationRowKey } from '../apps/desktop/src/renderer/session/ConversationNavigation.js';
 import { createThreadScrollController } from '../apps/desktop/src/renderer/session/useThreadScrollController.js';
-import type { ConversationNavigationSnapshot } from '@zeus/shared';
+import type { ConversationNavigationSnapshot } from '@astra/shared';
 import { isSubmissionWaitingInQueue, orderTranscriptItemsWithQueue } from '../apps/desktop/src/renderer/session/conversationQueuePresentation.js';
 import { TranscriptRowMeasurementCache, TranscriptViewportLayout, transcriptViewportMaximumWindowRows, transcriptViewportMeasurementCacheLimit } from '../apps/desktop/src/renderer/session/transcriptViewportVirtualizer.js';
 import { rememberSessionHotState, sessionHotCacheByteLimit, sessionHotCacheEntryByteLimit, type SessionHotCache } from '../apps/desktop/src/renderer/session/sessionHotCache.js';
@@ -66,7 +66,7 @@ if (process.argv.includes('--transcript-crash-child')) {
   const [databasePath, conversationId, mode, markerPath] = process.argv.slice(position + 1);
   if (!databasePath || !conversationId || !markerPath || !['before', 'after'].includes(mode ?? '')) throw new Error('崩溃探针缺少显式临时路径。');
   /** 使用真实数据库组合入口，再停止自动推进以控制本次维护批次。 */
-  const database = await createZeusDatabase(databasePath);
+  const database = await createAstraDatabase(databasePath);
   stopConversationTranscriptInitialization(database);
   /** 标记最后真正持久化的状态，供父进程在异常退出后独立核对。 */
   const before = database.get('SELECT initialization_state, initialization_cursor_json, reconstructed_count FROM conversation_transcript_state WHERE conversation_id = ?', [conversationId]);
@@ -165,7 +165,7 @@ function verifyFailureOrder(): void {
     };
     /** 多个历史续接不能留下空虚拟行；终态重建后必须仍在列表中。 */
     const retryTurns = Object.fromEntries(
-      Array.from({ length: 15 }, (_, index) => [`retry-${index}`, { ...turn, id: `retry-${index}`, providerTurnId: `retry-${index}`, createdAt: at(index), error: { ...turn.error!, code: 'ZEUS_MODEL_RESPONSE_RETRYING' } }]),
+      Array.from({ length: 15 }, (_, index) => [`retry-${index}`, { ...turn, id: `retry-${index}`, providerTurnId: `retry-${index}`, createdAt: at(index), error: { ...turn.error!, code: 'ASTRA_MODEL_RESPONSE_RETRYING' } }]),
     );
     /** 最新失败拥有真实原因，不能被旧重连记录吞掉。 */
     const finalTurn = { ...turn, createdAt: at(16) };
@@ -288,11 +288,11 @@ assertProbe(failedCommand.payload.exitCode === 7, '命令失败退出码必须�
 for (const [name, kind] of [
   ['zeus_browser_open', 'browser'],
   ['zeus_computer__click', 'computer'],
-  ['zeus_browser.snapshot', 'browser'],
+  ['astra_browser.snapshot', 'browser'],
 ]) {
   assertProbe(nativeActivityTool({ toolName: name })?.kind === kind, '两个 Provider 的原生工具命名必须映射到同一展示类别。');
 }
-assertProbe(nativeActivityTool({ toolName: 'plugin_zeus_browser_open' }) === null, '插件名称包含原生工具字样也不能冒充原生操作。');
+assertProbe(nativeActivityTool({ toolName: 'plugin_astra_browser_open' }) === null, '插件名称包含原生工具字样也不能冒充原生操作。');
 /** 使用当前原生观察结构中的应用名称，禁止从内部标识猜测产品。 */
 const desktopPresentation = conversationProcessPresentation('tool', {
   itemType: 'dynamicToolCall',
@@ -405,7 +405,7 @@ for (const [effect, expected] of [
 ] as const) {
   assertProbe(activityOutcome({ status: 'completed', payload: { namespace: 'zeus_computer', tool: 'click', output: JSON.stringify({ action: { effect } }) } }) === expected, '桌面动作必须保留拒绝和未确认效果');
 }
-assertProbe(activityOutcome({ status: 'completed', payload: { namespace: 'zeus_computer', tool: 'get_window_state', output: JSON.stringify({ zeus_control: { paused: true } }) } }) === 'waiting', '用户控制暂停不能显示操作已完成');
+assertProbe(activityOutcome({ status: 'completed', payload: { namespace: 'zeus_computer', tool: 'get_window_state', output: JSON.stringify({ astra_control: { paused: true } }) } }) === 'waiting', '用户控制暂停不能显示操作已完成');
 assertProbe(
   activityOutcome({ status: 'completed', payload: { namespace: 'zeus_computer', tool: 'click', output: JSON.stringify({ effect: 'unverifiable', route: 'accessibility' }) } }) === 'observe',
   'SDK 的直接动作结果也必须保留不可确认效果',
@@ -413,7 +413,7 @@ assertProbe(
 /** 工具展示可单独检查，不依赖后续长历史游标与数据库场景。 */
 if (process.argv.includes('--activity-presentation')) {
   /** 命令、Provider 原件及展示元信息均在独立临时目录内验证。 */
-  const root = await mkdtemp(join(tmpdir(), 'zeus-activity-outcomes-'));
+  const root = await mkdtemp(join(tmpdir(), 'astra-activity-outcomes-'));
   try {
     writeFileSync(join(root, 'source.txt'), '已有内容\n');
     /** 真实无匹配、CLI 参数错误和组合命令分别保留各自退出语义。 */
@@ -428,7 +428,7 @@ if (process.argv.includes('--activity-presentation')) {
     }
     /** 使用产品仓储落盘中断原因，不能只依赖内存中的展示对象。 */
     const databasePath = join(root, 'items.db');
-    const database = await createZeusDatabase(databasePath);
+    const database = await createAstraDatabase(databasePath);
     let storedId = '';
     try {
       const repository = new ConversationProviderItemRepository(database);
@@ -452,7 +452,7 @@ if (process.argv.includes('--activity-presentation')) {
       await database.close();
     }
     /** 重新打开真实 SQLite，确认原状态、原身份和中断展示均可恢复。 */
-    const reopened = await createZeusDatabase(databasePath);
+    const reopened = await createAstraDatabase(databasePath);
     try {
       const item = new ConversationProviderItemRepository(reopened).getById(storedId);
       assertProbe(item?.status === 'failed' && item.providerItemId === 'unfinished-command', '持久恢复不能改写原 Provider 状态或身份');
@@ -842,9 +842,9 @@ verifyTranscriptSourceAliases();
 /** 真实磁盘子进程崩溃、损坏断点和阶段续做的恢复核验。 */
 async function verifyTranscriptDurableRecovery(): Promise<void> {
   /** 所有文件只存在于本任务的系统临时目录。 */
-  const directory = await mkdtemp(join(tmpdir(), 'zeus-transcript-durable-'));
+  const directory = await mkdtemp(join(tmpdir(), 'astra-transcript-durable-'));
   const databasePath = join(directory, 'recovery.db');
-  const db = await createZeusDatabase(databasePath);
+  const db = await createAstraDatabase(databasePath);
   try {
     /** 提供独立来源事实，使提交前后都实际发生索引与断点写入。 */
     const project = new ProjectRepository(db).create({ id: 'durable-project', name: '持久恢复', localPath: directory });
@@ -894,7 +894,7 @@ async function verifyTranscriptDurableRecovery(): Promise<void> {
     try {
       repository.initializeConversation('durable-conversation', 1);
     } catch (error) {
-      rejected = (error as { code?: string }).code === 'ZEUS_CONVERSATION_TRANSCRIPT_INVALID_CURSOR';
+      rejected = (error as { code?: string }).code === 'ASTRA_CONVERSATION_TRANSCRIPT_INVALID_CURSOR';
     }
     assertProbe(
       rejected && db.get<{ initialization_cursor_json: string }>('SELECT initialization_cursor_json FROM conversation_transcript_state WHERE conversation_id = ?', ['durable-conversation'])!.initialization_cursor_json === 'broken-cursor',
@@ -918,7 +918,7 @@ async function verifyTranscriptDurableRecovery(): Promise<void> {
       }
     }
     /** 异常退出后重新启动真实数据库，完整来源仍能续做并去重。 */
-    const resumed = await createZeusDatabase(databasePath);
+    const resumed = await createAstraDatabase(databasePath);
     try {
       stopConversationTranscriptInitialization(resumed);
       const repository = new ConversationTranscriptRepository(resumed);
@@ -941,9 +941,9 @@ async function verifyTranscriptDurableRecovery(): Promise<void> {
 /** 强关系冲突、最终提交失败与摄取优先的真实初始化边界。 */
 async function verifyTranscriptInitializationFailures(): Promise<void> {
   /** 本任务拥有的独立磁盘库，故障注入不接触正式数据。 */
-  const directory = await mkdtemp(join(tmpdir(), 'zeus-transcript-failure-'));
+  const directory = await mkdtemp(join(tmpdir(), 'astra-transcript-failure-'));
   const databasePath = join(directory, 'failure.db');
-  const db = await createZeusDatabase(databasePath);
+  const db = await createAstraDatabase(databasePath);
   try {
     const project = new ProjectRepository(db).create({ id: 'failure-project', name: '初始化失败边界', localPath: directory });
     for (const id of ['read-priority', 'provider-priority', 'commit-failure', 'relation-conflict', 'same-text']) {
@@ -989,7 +989,7 @@ async function verifyTranscriptInitializationFailures(): Promise<void> {
       () => null,
       (error: unknown) => error,
     );
-    assertProbe((failed as { code?: string })?.code === 'ZEUS_CONVERSATION_TRANSCRIPT_INITIALIZATION_FAILED', '最终提交失败必须拒绝等待者并保留失败类型');
+    assertProbe((failed as { code?: string })?.code === 'ASTRA_CONVERSATION_TRANSCRIPT_INITIALIZATION_FAILED', '最终提交失败必须拒绝等待者并保留失败类型');
     /** 独立连接确认最终 ready 确实未落盘。 */
     const reader = new DatabaseSync(databasePath, { readOnly: true });
     try {
@@ -1013,7 +1013,7 @@ async function verifyTranscriptInitializationFailures(): Promise<void> {
       conflict = error;
     }
     assertProbe(
-      (conflict as { code?: string })?.code === 'ZEUS_CONVERSATION_TRANSCRIPT_RELATION_CONFLICT' &&
+      (conflict as { code?: string })?.code === 'ASTRA_CONVERSATION_TRANSCRIPT_RELATION_CONFLICT' &&
         db.get<{ count: number }>("SELECT COUNT(*) AS count FROM conversation_transcript_initialization_facts WHERE conversation_id = 'relation-conflict'")!.count === 2,
       '两份明确阶段证据冲突时必须失败并保留全部事实',
     );
@@ -1026,8 +1026,8 @@ async function verifyTranscriptInitializationFailures(): Promise<void> {
 
 /** 使用正式仓库验证迟到历史、重编号、事务回滚和 Pi 来源别名。 */
 async function verifyTranscriptStorageBoundaries(): Promise<void> {
-  const directory = await mkdtemp(join(tmpdir(), 'zeus-transcript-boundaries-'));
-  const db = await createZeusDatabase(join(directory, 'probe.db'));
+  const directory = await mkdtemp(join(tmpdir(), 'astra-transcript-boundaries-'));
+  const db = await createAstraDatabase(join(directory, 'probe.db'));
   try {
     const repo = new ConversationTranscriptRepository(db);
     const at = '2026-09-16T00:00:00Z';
@@ -1204,7 +1204,7 @@ async function verifyTranscriptStorageBoundaries(): Promise<void> {
     try {
       repo.readPlacementBatch('background-a', []);
     } catch (error) {
-      initializing = (error as { code?: string }).code === 'ZEUS_CONVERSATION_TRANSCRIPT_INITIALIZING';
+      initializing = (error as { code?: string }).code === 'ASTRA_CONVERSATION_TRANSCRIPT_INITIALIZING';
     }
     assertProbe(initializing, '后台未完成时必须返回明确初始化状态');
     let ready = false;
@@ -1300,9 +1300,9 @@ function assertProbe(condition: boolean, message: string): asserts condition {
 /** 在临时数据库中检查完整目录和读取纯度，不访问正式历史。 */
 async function probeNavigation() {
   /** 临时目录仅包含本探针创建的数据。 */
-  const root = await mkdtemp(join(tmpdir(), 'zeus-0553-navigation-'));
+  const root = await mkdtemp(join(tmpdir(), 'astra-0553-navigation-'));
   /** 使用正式迁移创建完整数据库结构。 */
-  const db = await createZeusDatabase(join(root, 'probe.db'));
+  const db = await createAstraDatabase(join(root, 'probe.db'));
   /** 复用真实路由的范围校验与响应约定。 */
   const server = Fastify();
   try {

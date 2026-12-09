@@ -37,7 +37,7 @@ async function automationRequest<T>(transport: LocalApiTransport, path: string, 
   const { command } = await buildRendererCommandRequest({
     commandType: 'automation.mutate',
     commandIdPrefix: 'automation_command_',
-    actorId: 'zeus-desktop-automation',
+    actorId: 'astra-desktop-automation',
     scopeKind: 'settings',
     scopeId: path,
     operationIdentity: randomIdentity(),

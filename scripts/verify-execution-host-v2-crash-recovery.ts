@@ -5,9 +5,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import { link, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { ReadOnlyValidationIdentity } from '@zeus/shared';
-import { createZeusDataLayout } from '../packages/local-server/src/zeusDataLayout.js';
-import { expectedBundleIdForDataRootProfile, prepareZeusDataRootIdentity, zeusDataRootHostIdentity, type ZeusDataRootHostIdentity } from '../apps/desktop/src/main/dataRootIdentity.js';
+import type { ReadOnlyValidationIdentity } from '@astra/shared';
+import { createAstraDataLayout } from '../packages/local-server/src/astraDataLayout.js';
+import { expectedBundleIdForDataRootProfile, prepareAstraDataRootIdentity, astraDataRootHostIdentity, type AstraDataRootHostIdentity } from '../apps/desktop/src/main/dataRootIdentity.js';
 import {
   acquireExecutionHostKernelLease,
   executionHostKernelLeasePath,
@@ -124,7 +124,7 @@ try {
   };
   const contenderResults = await Promise.all([contender(randomUUID()), contender(randomUUID())]);
   assert.equal(contenderResults.filter((item) => item.outcome === 'won').length, 1);
-  assert.equal(contenderResults.filter((item) => item.outcome === 'ZEUS_EXECUTION_HOST_LEASE_HELD').length, 1);
+  assert.equal(contenderResults.filter((item) => item.outcome === 'ASTRA_EXECUTION_HOST_LEASE_HELD').length, 1);
   const concurrentLock = await readExecutionHostLockObservation(concurrentRoot.root);
   assert.equal(concurrentLock.kind, 'current');
   assert.equal(concurrentLock.kind === 'current' ? contenderResults.some((item) => item.outcome === 'won' && item.generationId === concurrentLock.identity.generationId) : false, true);
@@ -135,16 +135,16 @@ try {
   await writeExecutionHostLockIdentity(activeRoot.root, lockIdentity(randomUUID(), activeRoot.identity), activeLease);
   const activeBefore = await fileEvidence(executionHostLockPath(activeRoot.root));
   const activeCollision = errorCode(capture(() => acquireExecutionHostKernelLease(activeRoot.root, activeRoot.identity)));
-  assert.equal(activeCollision, 'ZEUS_EXECUTION_HOST_LEASE_HELD');
+  assert.equal(activeCollision, 'ASTRA_EXECUTION_HOST_LEASE_HELD');
   assert.deepEqual(await fileEvidence(executionHostLockPath(activeRoot.root)), activeBefore);
-  assert.equal(await pathExists(join(createZeusDataLayout(activeRoot.root).executionHost, 'quarantine')), false);
+  assert.equal(await pathExists(join(createAstraDataLayout(activeRoot.root).executionHost, 'quarantine')), false);
   activeLease.close();
   observed.activeOwner = { collisionCode: activeCollision, lockUnchanged: true, quarantineAbsent: true };
 
   const idempotentRoot = await createStaleV2Root('quarantine-idempotency');
   const staleSerialized = await readFile(executionHostLockPath(idempotentRoot.root), 'utf8');
   const staleHash = createHash('sha256').update(staleSerialized).digest('hex');
-  const quarantineDirectory = join(createZeusDataLayout(idempotentRoot.root).executionHost, 'quarantine');
+  const quarantineDirectory = join(createAstraDataLayout(idempotentRoot.root).executionHost, 'quarantine');
   await mkdir(quarantineDirectory, { recursive: true, mode: 0o700 });
   await link(executionHostLockPath(idempotentRoot.root), join(quarantineDirectory, `host-lock-v2-${staleHash}.json`));
   const idempotentLease = acquireExecutionHostKernelLease(idempotentRoot.root, idempotentRoot.identity);
@@ -165,9 +165,9 @@ try {
   const mismatchLease = acquireExecutionHostKernelLease(mismatchRoot.root, mismatchRoot.identity);
   const mismatchCode = await rejectionCodeAsync(() => writeExecutionHostLockIdentity(mismatchRoot.root, lockIdentity(randomUUID(), mismatchRoot.identity), mismatchLease));
   mismatchLease.close();
-  assert.equal(mismatchCode, 'ZEUS_EXECUTION_HOST_DATA_ROOT_IDENTITY_MISMATCH');
+  assert.equal(mismatchCode, 'ASTRA_EXECUTION_HOST_DATA_ROOT_IDENTITY_MISMATCH');
   assert.deepEqual(await fileEvidence(executionHostLockPath(mismatchRoot.root)), mismatchBefore);
-  assert.equal(await pathExists(join(createZeusDataLayout(mismatchRoot.root).executionHost, 'quarantine')), false);
+  assert.equal(await pathExists(join(createAstraDataLayout(mismatchRoot.root).executionHost, 'quarantine')), false);
   observed.oppositeIdentity = { code: mismatchCode, originalLockUnchanged: true, quarantineAbsent: true };
 
   const validationRoot = await createSyntheticRoot('validation-mismatch');
@@ -182,7 +182,7 @@ try {
   const validationLeaseB = acquireExecutionHostKernelLease(validationRoot.root, validationRoot.identity);
   const validationCode = await rejectionCodeAsync(() => writeExecutionHostLockIdentity(validationRoot.root, lockIdentity(randomUUID(), validationRoot.identity, validationB), validationLeaseB));
   validationLeaseB.close();
-  assert.equal(validationCode, 'ZEUS_EXECUTION_HOST_VALIDATION_IDENTITY_MISMATCH');
+  assert.equal(validationCode, 'ASTRA_EXECUTION_HOST_VALIDATION_IDENTITY_MISMATCH');
   assert.deepEqual(await fileEvidence(executionHostLockPath(validationRoot.root)), validationBefore);
   observed.validationMismatch = { code: validationCode, originalLockUnchanged: true };
 
@@ -192,17 +192,17 @@ try {
   const companionLease = acquireExecutionHostKernelLease(companionRoot.root, companionRoot.identity);
   const companionCode = await rejectionCodeAsync(() => writeExecutionHostLockIdentity(companionRoot.root, lockIdentity(randomUUID(), companionRoot.identity), companionLease));
   companionLease.close();
-  assert.equal(companionCode, 'ZEUS_EXECUTION_HOST_DATA_ROOT_IDENTITY_MISMATCH');
+  assert.equal(companionCode, 'ASTRA_EXECUTION_HOST_DATA_ROOT_IDENTITY_MISMATCH');
   assert.deepEqual(await fileEvidence(executionHostLockPath(companionRoot.root)), companionBefore);
   observed.companionMismatch = { code: companionCode, originalLockUnchanged: true };
 
   const driftRoot = await createSyntheticRoot('path-drift');
-  const layout = createZeusDataLayout(driftRoot.root);
+  const layout = createAstraDataLayout(driftRoot.root);
   const redirectedRuntime = join(probeRoot, 'redirected-runtime');
   await mkdir(join(redirectedRuntime, 'execution-host'), { recursive: true, mode: 0o700 });
   await symlink(redirectedRuntime, layout.runtimeDirectory);
   const driftCode = errorCode(capture(() => acquireExecutionHostKernelLease(driftRoot.root, driftRoot.identity)));
-  assert.equal(driftCode, 'ZEUS_EXECUTION_HOST_PATH_DRIFT');
+  assert.equal(driftCode, 'ASTRA_EXECUTION_HOST_PATH_DRIFT');
   assert.deepEqual(await readdir(join(redirectedRuntime, 'execution-host')), []);
   observed.pathDrift = { code: driftCode, redirectedDirectoryUnchanged: true };
 } finally {
@@ -211,18 +211,18 @@ try {
 
 process.stdout.write(`${JSON.stringify({ status: 'passed', probeRootKind: 'temporary-synthetic-only', observed }, null, 2)}\n`);
 
-async function createSyntheticRoot(name: string): Promise<{ root: string; identity: ZeusDataRootHostIdentity }> {
+async function createSyntheticRoot(name: string): Promise<{ root: string; identity: AstraDataRootHostIdentity }> {
   const root = join(probeRoot, name);
   await mkdir(root, { mode: 0o700 });
   const profile = 'test' as const;
-  const marker = prepareZeusDataRootIdentity({
+  const marker = prepareAstraDataRootIdentity({
     rootPath: root,
     profile,
     bundleId: expectedBundleIdForDataRootProfile(profile),
     keychainService: resolveDesktopKeychainService({ profile, dataRootPath: root }),
   });
   await mkdir(join(root, 'data'), { mode: 0o700 });
-  return { root: await realpath(root), identity: zeusDataRootHostIdentity(marker) };
+  return { root: await realpath(root), identity: astraDataRootHostIdentity(marker) };
 }
 
 async function createStaleV2Root(name: string) {
@@ -234,7 +234,7 @@ async function createStaleV2Root(name: string) {
   return { ...value, staleLock: identity };
 }
 
-function lockIdentity(generationId: string, dataRootIdentity: ZeusDataRootHostIdentity, readOnlyValidation?: ReadOnlyValidationIdentity): ExecutionHostLockIdentity {
+function lockIdentity(generationId: string, dataRootIdentity: AstraDataRootHostIdentity, readOnlyValidation?: ReadOnlyValidationIdentity): ExecutionHostLockIdentity {
   return {
     protocolVersion: executionHostProtocolVersion,
     generationId,
@@ -247,7 +247,7 @@ function lockIdentity(generationId: string, dataRootIdentity: ZeusDataRootHostId
   };
 }
 
-function rendezvous(instanceId: string, dataRootIdentity: ZeusDataRootHostIdentity) {
+function rendezvous(instanceId: string, dataRootIdentity: AstraDataRootHostIdentity) {
   const now = new Date().toISOString();
   return {
     protocolVersion: executionHostProtocolVersion,
@@ -258,7 +258,7 @@ function rendezvous(instanceId: string, dataRootIdentity: ZeusDataRootHostIdenti
     apiToken: 'synthetic-api-token',
     controlUrl: 'http://127.0.0.1:48102',
     controlToken: 'synthetic-control-token',
-    dbPath: createZeusDataLayout(dataRootIdentity.profile === 'test' ? findRootForIdentity(dataRootIdentity) : '').database,
+    dbPath: createAstraDataLayout(dataRootIdentity.profile === 'test' ? findRootForIdentity(dataRootIdentity) : '').database,
     projectRoot: probeRoot,
     dataRootIdentity,
     startedAt: now,
@@ -267,7 +267,7 @@ function rendezvous(instanceId: string, dataRootIdentity: ZeusDataRootHostIdenti
   };
 }
 
-function findRootForIdentity(identity: ZeusDataRootHostIdentity): string {
+function findRootForIdentity(identity: AstraDataRootHostIdentity): string {
   // Rendezvous parser 只要求非空规范字段；真实路径绑定由 bootstrap/Host 启动链校验。
   return join(probeRoot, `identity-${identity.rootId}`);
 }
@@ -288,7 +288,7 @@ async function writeRawLock(root: string, identity: ExecutionHostLockIdentity): 
 }
 
 async function quarantineEvidence(root: string): Promise<{ mode: string; files: Array<{ name: string; mode: string; nlink: number; content: string }> }> {
-  const directory = join(createZeusDataLayout(root).executionHost, 'quarantine');
+  const directory = join(createAstraDataLayout(root).executionHost, 'quarantine');
   const stats = await lstat(directory);
   const files = await Promise.all(
     (await readdir(directory)).sort().map(async (name) => {

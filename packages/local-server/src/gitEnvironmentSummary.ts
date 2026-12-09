@@ -5,9 +5,9 @@ import { realpath, stat } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { deliveryWorkspacesForConversationBranch, userFacingErrorCause, type GitEnvironmentScope, type GitEnvironmentSummary, type GitEnvironmentStatus } from '@zeus/shared';
-import { buildTaskEnvironmentRootPath, discoverGitRepositories, getGitCommonDirectory, getGitWorktreeClean, getTaskWorkspaceReview, type DiscoveredGitRepository, type TaskWorkspaceReview } from '@zeus/git-core';
-import type { ProjectRepository, TaskRepository, TaskEnvironmentRepository, TaskWorkspaceRepository, ConversationRepository, ConversationSubmissionRepository, ZeusTaskWorkspaceRecord } from '@zeus/storage';
+import { deliveryWorkspacesForConversationBranch, userFacingErrorCause, type GitEnvironmentScope, type GitEnvironmentSummary, type GitEnvironmentStatus } from '@astra/shared';
+import { buildTaskEnvironmentRootPath, discoverGitRepositories, getGitCommonDirectory, getGitWorktreeClean, getTaskWorkspaceReview, type DiscoveredGitRepository, type TaskWorkspaceReview } from '@astra/git-core';
+import type { ProjectRepository, TaskRepository, TaskEnvironmentRepository, TaskWorkspaceRepository, ConversationRepository, ConversationSubmissionRepository, AstraTaskWorkspaceRecord } from '@astra/storage';
 import { conversationRepositoryId, resolveConversationGitWorkspace } from './conversationGitWorkspace.js';
 import type { ConversationRealtimeSocket } from './conversationSyncRoutes.js';
 
@@ -86,7 +86,7 @@ export class GitEnvironmentSummaryService {
       /** 会话首次提交中持久化的目录模式。 */
       submissions: ConversationSubmissionRepository;
       /** 复用任务交付既有的嵌套仓库和共享路径排除规则。 */
-      ignoredPaths(workspace: ZeusTaskWorkspaceRecord): string[];
+      ignoredPaths(workspace: AstraTaskWorkspaceRecord): string[];
       /** 只接受当前宿主的有效认证令牌。 */
       authorized(request: FastifyRequest): boolean;
     },
@@ -116,7 +116,7 @@ export class GitEnvironmentSummaryService {
     this.options.server.get('/api/projects/:projectId/git/summary-events', { websocket: true }, (socket, request) => {
       /** 连接尚未读取目录时也必须先验证宿主令牌。 */
       const subscriber = socket as ConversationRealtimeSocket;
-      if (!this.options.authorized(request)) return subscriber.close(1008, 'Missing or invalid Zeus local API token');
+      if (!this.options.authorized(request)) return subscriber.close(1008, 'Missing or invalid Astra local API token');
       /** 参数只能表达持久身份，不能提供文件系统路径。 */
       const projectId = (request.params as { projectId: string }).projectId;
       /** 查询参数只携带持久身份，后续每次刷新都重新核对归属。 */
@@ -168,7 +168,7 @@ export class GitEnvironmentSummaryService {
     if (!project) throw new Error('项目已不存在。');
     let sources: SummarySource[];
     /** 仅任务工作树带有工作区生命周期。 */
-    let workspace: ZeusTaskWorkspaceRecord | undefined;
+    let workspace: AstraTaskWorkspaceRecord | undefined;
     /** 任务和独立会话都按各仓持久记录提供来源。 */
     let sourceBranches: NonNullable<GitEnvironmentSummary['sourceBranches']> = [];
     /** 普通仓库复用发现时的 HEAD；任务仓库以工作区身份关联到可读取的工作树。 */

@@ -5,18 +5,18 @@ import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import Fastify from 'fastify';
 import type { ExecutionHostStopActiveCommandRequest, ExecutionHostStopActiveCommandResponse, ExecutionHostStopActiveResult } from '../packages/shared/src/index.js';
-import { CommandDeliveryRepository, createZeusDatabase } from '../packages/storage/src/index.js';
+import { CommandDeliveryRepository, createAstraDatabase } from '../packages/storage/src/index.js';
 import { ExecutionHostStopCommandApplication, executionHostStopCommandPolicy } from '../packages/local-server/src/executionHostStopCommandApplication.js';
 import { registerExecutionHostControlApi } from '../packages/local-server/src/executionHostControlApi.js';
 import { createExecutionHostStopActiveCommandRequest } from '../apps/desktop/src/main/executionHostStopCommand.js';
 import { createExecutionHostControlClient, executionHostProtocolVersion, type ExecutionHostRendezvous } from '../apps/desktop/src/main/executionHostProtocol.js';
 
-const probeRoot = await mkdtemp(join(tmpdir(), 'zeus-execution-host-stop-command-'));
+const probeRoot = await mkdtemp(join(tmpdir(), 'astra-execution-host-stop-command-'));
 const observed: Record<string, unknown> = {};
 const fixedNow = new Date('2026-08-21T18:00:00.000Z');
 
 try {
-  const db = await createZeusDatabase(join(probeRoot, 'probe.db'));
+  const db = await createAstraDatabase(join(probeRoot, 'probe.db'));
   const deliveries = new CommandDeliveryRepository(db);
   const application = new ExecutionHostStopCommandApplication({ db, deliveries, redactSensitiveText, now: () => fixedNow });
   const server = Fastify({ logger: false });
@@ -199,8 +199,8 @@ try {
       errorBytes: Buffer.byteLength(unknownEvidence.error?.message ?? '', 'utf8'),
       redacted: !(unknownEvidence.error?.message ?? '').includes(probeRoot),
     };
-    assertProbe(errorCode(unknownFirst) === 'ZEUS_EXECUTION_HOST_STOP_OUTCOME_UNKNOWN', 'write marker 后失败必须返回 outcome unknown。');
-    assertProbe(errorCode(unknownReplay) === 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED' && unknownInvocations === 1, 'unknown 必须阻断同一请求自动重发。');
+    assertProbe(errorCode(unknownFirst) === 'ASTRA_EXECUTION_HOST_STOP_OUTCOME_UNKNOWN', 'write marker 后失败必须返回 outcome unknown。');
+    assertProbe(errorCode(unknownReplay) === 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED' && unknownInvocations === 1, 'unknown 必须阻断同一请求自动重发。');
     assertProbe(unknownAttempt.receipt.outcome === 'outcome_unknown_after_write' && unknownAttempt.attempt.providerWriteStartedAt !== null, 'unknown receipt 必须保留 write marker。');
     assertProbe(Buffer.byteLength(unknownEvidence.error?.message ?? '', 'utf8') <= executionHostStopCommandPolicy.errorMaximumBytes && !(unknownEvidence.error?.message ?? '').includes(probeRoot), 'unknown 错误必须脱敏并限长。');
 

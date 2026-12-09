@@ -1,5 +1,5 @@
-import { parseConversationSystemMessage, type ConversationSystemMessageInput, type ConversationSystemMessage } from '@zeus/shared';
-import { assertContextCapacity } from '@zeus/shared';
+import { parseConversationSystemMessage, type ConversationSystemMessageInput, type ConversationSystemMessage } from '@astra/shared';
+import { assertContextCapacity } from '@astra/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type {
   ConversationCollaborationMode,
@@ -9,11 +9,11 @@ import type {
   ConversationRepository,
   ProjectRepository,
   TaskRepository,
-  ZeusConversationGoalRecord,
-  ZeusConversationRecord,
-  ZeusConversationWithMessagesRecord,
-  ZeusTaskRecord,
-} from '@zeus/storage';
+  AstraConversationGoalRecord,
+  AstraConversationRecord,
+  AstraConversationWithMessagesRecord,
+  AstraTaskRecord,
+} from '@astra/storage';
 import {
   ConversationCommandApplication,
   ConversationCommandApplicationError,
@@ -99,26 +99,26 @@ export function registerConversationCommandRoutes(options: {
   saveSystemMessage(conversationId: string, input: ConversationSystemMessageInput): ConversationSystemMessage;
   goals: Pick<ConversationGoalRepository, 'get' | 'listEvents'>;
   codex: {
-    readGoal(input: { conversationId: string }): Promise<ZeusConversationGoalRecord | null>;
-    setGoal(input: { conversationId: string; objective: string }): Promise<ZeusConversationGoalRecord>;
-    pauseGoal(input: { conversationId: string }): Promise<ZeusConversationGoalRecord>;
-    resumeGoal(input: { conversationId: string }): Promise<ZeusConversationGoalRecord>;
+    readGoal(input: { conversationId: string }): Promise<AstraConversationGoalRecord | null>;
+    setGoal(input: { conversationId: string; objective: string }): Promise<AstraConversationGoalRecord>;
+    pauseGoal(input: { conversationId: string }): Promise<AstraConversationGoalRecord>;
+    resumeGoal(input: { conversationId: string }): Promise<AstraConversationGoalRecord>;
     clearGoal(input: { conversationId: string }): Promise<GoalClearResult>;
     restoreArchivedConversation(input: { conversationId: string; beforeExternalWrite?: () => void }): Promise<unknown>;
   };
   /** 在具体执行器的实际外部动作前记录写出。 */
-  archiveNativeConversation(conversation: ZeusConversationRecord, beforeExternalWrite?: () => void): Promise<void>;
+  archiveNativeConversation(conversation: AstraConversationRecord, beforeExternalWrite?: () => void): Promise<void>;
   /** Provider 归档前完成目录检查，归档确认后执行同一清理计划。 */
-  prepareConversationArchive(conversation: ZeusConversationRecord, confirmed: boolean): Promise<(beforeExternalWrite?: () => void) => Promise<void>>;
+  prepareConversationArchive(conversation: AstraConversationRecord, confirmed: boolean): Promise<(beforeExternalWrite?: () => void) => Promise<void>>;
   /** 纯本地恢复不记录外部写出。 */
-  restoreNativeConversation(conversation: ZeusConversationRecord, beforeExternalWrite?: () => void): Promise<void>;
+  restoreNativeConversation(conversation: AstraConversationRecord, beforeExternalWrite?: () => void): Promise<void>;
   /** 模型变更前校验会话已冻结预算，不修改任何持久状态。 */
-  validateContextCapacity(conversation: ZeusConversationRecord, model: string | null): Promise<void>;
-  isConversationIdle(conversation: ZeusConversationRecord): boolean;
-  isTaskTerminal(task: ZeusTaskRecord): boolean;
-  goalCapability(conversation: ZeusConversationRecord): unknown;
-  toConversationChoice(conversation: ZeusConversationWithMessagesRecord): unknown;
-  toConversationHistoryItem(conversation: ZeusConversationWithMessagesRecord): unknown;
+  validateContextCapacity(conversation: AstraConversationRecord, model: string | null): Promise<void>;
+  isConversationIdle(conversation: AstraConversationRecord): boolean;
+  isTaskTerminal(task: AstraTaskRecord): boolean;
+  goalCapability(conversation: AstraConversationRecord): unknown;
+  toConversationChoice(conversation: AstraConversationWithMessagesRecord): unknown;
+  toConversationHistoryItem(conversation: AstraConversationWithMessagesRecord): unknown;
   appendAuditLog(input: AppendConversationAuditInput): void;
   publishNativeEvent(type: string, payload: Record<string, unknown>): void;
   sendNativeError(reply: FastifyReply, error: unknown): unknown;
@@ -131,7 +131,7 @@ export function registerConversationCommandRoutes(options: {
       return reply.code((error as { statusCode: number }).statusCode).send({
         error: (error as { code: string }).code,
         message: error instanceof Error ? error.message : String(error),
-        ...((error as { code: string }).code === 'ZEUS_CONVERSATION_WORKTREE_CLEANUP_CONFIRMATION_REQUIRED'
+        ...((error as { code: string }).code === 'ASTRA_CONVERSATION_WORKTREE_CLEANUP_CONFIRMATION_REQUIRED'
           ? {
               dirtyWorkspaceCount: (error as { dirtyWorkspaceCount?: number }).dirtyWorkspaceCount ?? 0,
               activeConversationCount: 0,
@@ -154,7 +154,7 @@ export function registerConversationCommandRoutes(options: {
       try {
         input = parseConversationSystemMessage(parsed.input);
       } catch {
-        return reply.code(400).send({ error: 'ZEUS_SYSTEM_MESSAGE_INVALID', message: '系统消息内容或关联身份无效。' });
+        return reply.code(400).send({ error: 'ASTRA_SYSTEM_MESSAGE_INVALID', message: '系统消息内容或关联身份无效。' });
       }
       return application.executeCore({
         parsed,
@@ -206,7 +206,7 @@ export function registerConversationCommandRoutes(options: {
         resourceId: request.params.conversationId,
         mutateBusinessState: () => {
           const conversation = requireNativeConversation(request.params, false);
-          if (!options.isConversationIdle(conversation)) throw routeError('ZEUS_NATIVE_PERMISSION_MODE_IN_PROGRESS', 'Conversation permission mode can change only while the conversation is idle.', 409);
+          if (!options.isConversationIdle(conversation)) throw routeError('ASTRA_NATIVE_PERMISSION_MODE_IN_PROGRESS', 'Conversation permission mode can change only while the conversation is idle.', 409);
           if (conversation.permissionMode !== permissionMode) options.conversations.setSessionFileEditGrant(conversation.id, conversation.projectId, false);
           options.conversations.updatePermissionMode(conversation.id, permissionMode);
           return { acknowledged: true as const, permissionMode };
@@ -285,7 +285,7 @@ export function registerConversationCommandRoutes(options: {
       const parsed = parseCommand(request, conversationCommandTypes.goalClear);
       assertExpectedRevision(parsed, null);
       assertExactInputKeys(parsed.input, ['confirmUnfinished'], parsed.command.commandType);
-      if (typeof parsed.input.confirmUnfinished !== 'boolean') throw routeError('ZEUS_CONVERSATION_COMMAND_INVALID', 'confirmUnfinished must be a boolean.', 400);
+      if (typeof parsed.input.confirmUnfinished !== 'boolean') throw routeError('ASTRA_CONVERSATION_COMMAND_INVALID', 'confirmUnfinished must be a boolean.', 400);
       const conversation = requireNativeConversation(request.params, false);
       const executed = await application.executeExternal({
         parsed,
@@ -294,7 +294,7 @@ export function registerConversationCommandRoutes(options: {
         beforeWrite: async () => {
           const current = await options.codex.readGoal({ conversationId: conversation.id });
           if (current && current.status !== 'complete' && parsed.input.confirmUnfinished !== true) {
-            throw routeError('ZEUS_CODEX_GOAL_CLEAR_CONFIRMATION_REQUIRED', '清除未完成目标前必须确认。', 409);
+            throw routeError('ASTRA_CODEX_GOAL_CLEAR_CONFIRMATION_REQUIRED', '清除未完成目标前必须确认。', 409);
           }
         },
         invoke: () => options.codex.clearGoal({ conversationId: conversation.id }),
@@ -310,7 +310,7 @@ export function registerConversationCommandRoutes(options: {
       const parsed = parseCommand(request, conversationCommandTypes.attentionAcknowledge);
       assertExactInputKeys(parsed.input, ['expectedRevision'], parsed.command.commandType);
       const expectedRevision = parsed.input.expectedRevision;
-      if (!Number.isSafeInteger(expectedRevision) || (expectedRevision as number) < 0) throw routeError('ZEUS_INVALID_ATTENTION_REVISION', 'expectedRevision must be a non-negative safe integer.', 400);
+      if (!Number.isSafeInteger(expectedRevision) || (expectedRevision as number) < 0) throw routeError('ASTRA_INVALID_ATTENTION_REVISION', 'expectedRevision must be a non-negative safe integer.', 400);
       assertExpectedRevision(parsed, expectedRevision as number);
       const mutation = application.executeCore({
         parsed,
@@ -329,7 +329,7 @@ export function registerConversationCommandRoutes(options: {
         },
       });
       const current = options.conversations.getById(request.params.conversationId);
-      if (!current) throw notFound('ZEUS_NATIVE_CONVERSATION_NOT_FOUND', 'Native conversation not found');
+      if (!current) throw notFound('ASTRA_NATIVE_CONVERSATION_NOT_FOUND', 'Native conversation not found');
       return { acknowledged: mutation.result.acknowledged, conversation: options.toConversationChoice(current) };
     } catch (error) {
       return sendRouteError(reply, error);
@@ -353,7 +353,7 @@ export function registerConversationCommandRoutes(options: {
         },
       });
       const current = options.conversations.getById(request.params.conversationId);
-      if (!current) throw notFound('ZEUS_NATIVE_CONVERSATION_NOT_FOUND', 'Native conversation not found');
+      if (!current) throw notFound('ASTRA_NATIVE_CONVERSATION_NOT_FOUND', 'Native conversation not found');
       return options.toConversationChoice(current);
     } catch (error) {
       return sendRouteError(reply, error);
@@ -375,7 +375,7 @@ export function registerConversationCommandRoutes(options: {
         invoke: async (beforeExternalWrite): Promise<ProviderThreadRestoreResult> => {
           await options.codex.restoreArchivedConversation({ conversationId: conversation.id, beforeExternalWrite });
           const restored = options.conversations.getRecordById(conversation.id);
-          if (!restored) throw notFound('ZEUS_NATIVE_CONVERSATION_NOT_FOUND', 'Native conversation not found');
+          if (!restored) throw notFound('ASTRA_NATIVE_CONVERSATION_NOT_FOUND', 'Native conversation not found');
           return { conversationId: restored.id, providerThreadId: restored.providerThreadId, providerState: restored.providerState };
         },
         mutateAcceptedBusinessState: (restored) => {
@@ -402,7 +402,7 @@ export function registerConversationCommandRoutes(options: {
       const parsed = parseCommand(request, action === 'archive' ? conversationCommandTypes.archive : conversationCommandTypes.restore);
       assertExpectedRevision(parsed, null);
       assertOnlyInputKeys(parsed.input, action === 'archive' ? ['confirmWorktreeCleanup'] : [], parsed.command.commandType);
-      if (parsed.input.confirmWorktreeCleanup !== undefined && typeof parsed.input.confirmWorktreeCleanup !== 'boolean') throw routeError('ZEUS_CONVERSATION_COMMAND_INVALID', 'confirmWorktreeCleanup must be a boolean.', 400);
+      if (parsed.input.confirmWorktreeCleanup !== undefined && typeof parsed.input.confirmWorktreeCleanup !== 'boolean') throw routeError('ASTRA_CONVERSATION_COMMAND_INVALID', 'confirmWorktreeCleanup must be a boolean.', 400);
       requireProject(request.params.projectId);
       const conversation = requireConversation(request.params);
       let result: ConversationLifecycleResult;
@@ -450,7 +450,7 @@ export function registerConversationCommandRoutes(options: {
         result = executed.result;
       }
       const projected = options.conversations.getById(result.conversationId);
-      if (!projected) throw notFound('ZEUS_CONVERSATION_NOT_FOUND', 'Conversation not found');
+      if (!projected) throw notFound('ASTRA_CONVERSATION_NOT_FOUND', 'Conversation not found');
       return options.toConversationHistoryItem(projected);
     } catch (error) {
       return sendRouteError(reply, error);
@@ -465,7 +465,7 @@ export function registerConversationCommandRoutes(options: {
         error as {
           code?: unknown;
         }
-      ).code === 'ZEUS_NATIVE_CONVERSATION_IN_PROGRESS'
+      ).code === 'ASTRA_NATIVE_CONVERSATION_IN_PROGRESS'
     );
   }
 
@@ -475,34 +475,34 @@ export function registerConversationCommandRoutes(options: {
 
   function requireProject(projectId: string) {
     const project = options.projects.getById(projectId);
-    if (!project) throw notFound('ZEUS_PROJECT_NOT_FOUND', 'Project not found');
+    if (!project) throw notFound('ASTRA_PROJECT_NOT_FOUND', 'Project not found');
     return project;
   }
 
-  function requireConversation(params: ConversationParams): ZeusConversationRecord {
+  function requireConversation(params: ConversationParams): AstraConversationRecord {
     const conversation = options.conversations.getRecordById(params.conversationId);
-    if (!conversation || conversation.projectId !== params.projectId) throw notFound('ZEUS_CONVERSATION_NOT_FOUND', 'Conversation not found');
+    if (!conversation || conversation.projectId !== params.projectId) throw notFound('ASTRA_CONVERSATION_NOT_FOUND', 'Conversation not found');
     return conversation;
   }
 
-  function requireNativeConversation(params: ConversationParams, useRecord: boolean): ZeusConversationRecord {
+  function requireNativeConversation(params: ConversationParams, useRecord: boolean): AstraConversationRecord {
     const conversation = useRecord ? options.conversations.getRecordById(params.conversationId) : options.conversations.getById(params.conversationId);
     if (!conversation || conversation.projectId !== params.projectId || conversation.transportKind !== 'codex_native') {
-      throw notFound('ZEUS_NATIVE_CONVERSATION_NOT_FOUND', 'Native conversation not found');
+      throw notFound('ASTRA_NATIVE_CONVERSATION_NOT_FOUND', 'Native conversation not found');
     }
     return conversation;
   }
 
-  function assertTaskCanRestore(conversation: ZeusConversationRecord): void {
+  function assertTaskCanRestore(conversation: AstraConversationRecord): void {
     // 未归档产品会话仅恢复 Provider 内部状态时，不要求重新打开任务。
     if (!conversation.archived || !conversation.taskId) return;
     const task = options.tasks.getById(conversation.taskId);
     if (task && options.isTaskTerminal(task)) {
-      throw routeError('ZEUS_TASK_REOPEN_REQUIRED', 'This task is completed or cancelled. Reopen the task and restore this conversation in the same action.', 409);
+      throw routeError('ASTRA_TASK_REOPEN_REQUIRED', 'This task is completed or cancelled. Reopen the task and restore this conversation in the same action.', 409);
     }
   }
 
-  function goalResponse(conversation: ZeusConversationRecord, goal: ZeusConversationGoalRecord) {
+  function goalResponse(conversation: AstraConversationRecord, goal: AstraConversationGoalRecord) {
     return { goal, timeline: options.goals.listEvents(conversation.id), capability: options.goalCapability(conversation) };
   }
 
@@ -529,7 +529,7 @@ function parseNextTurnSettings(input: NextTurnSettingsInput): ConversationNextTu
   const hasServiceTier = Object.prototype.hasOwnProperty.call(input, 'serviceTier');
   const serviceTier = input.serviceTier;
   if (!model || effort === null || effort === '' || (hasServiceTier && serviceTier !== null && (typeof serviceTier !== 'string' || !serviceTier.trim()))) {
-    throw routeError('ZEUS_INVALID_CONVERSATION_SETTINGS', 'Next turn model, reasoning effort, or service tier is invalid.', 400);
+    throw routeError('ASTRA_INVALID_CONVERSATION_SETTINGS', 'Next turn model, reasoning effort, or service tier is invalid.', 400);
   }
   return {
     ...(input.contextCapacityTokens !== undefined ? { contextCapacityTokens: input.contextCapacityTokens as number | null } : {}),
@@ -543,35 +543,35 @@ function parseNextTurnSettings(input: NextTurnSettingsInput): ConversationNextTu
 
 function parsePermissionMode(value: unknown): ConversationPermissionMode {
   if (value === 'read-only' || value === 'auto' || value === 'auto-review' || value === 'full-access') return value;
-  throw routeError('ZEUS_INVALID_PERMISSION_MODE', 'permissionMode must be read-only, auto, auto-review, or full-access.', 400);
+  throw routeError('ASTRA_INVALID_PERMISSION_MODE', 'permissionMode must be read-only, auto, auto-review, or full-access.', 400);
 }
 
 function parseCollaborationMode(value: unknown): ConversationCollaborationMode {
   if (value === 'default' || value === 'plan') return value;
-  throw routeError('ZEUS_INVALID_COLLABORATION_MODE', 'collaborationMode must be default or plan.', 400);
+  throw routeError('ASTRA_INVALID_COLLABORATION_MODE', 'collaborationMode must be default or plan.', 400);
 }
 
 function parseGoalObjective(value: unknown): string {
-  if (typeof value !== 'string') throw routeError('ZEUS_CODEX_GOAL_OBJECTIVE_INVALID', '目标必须是文本。', 400);
+  if (typeof value !== 'string') throw routeError('ASTRA_CODEX_GOAL_OBJECTIVE_INVALID', '目标必须是文本。', 400);
   const objective = value.trim();
-  if (!objective || [...objective].length > 4_000) throw routeError('ZEUS_CODEX_GOAL_OBJECTIVE_INVALID', '目标必须为 1 到 4000 个字符。', 400);
+  if (!objective || [...objective].length > 4_000) throw routeError('ASTRA_CODEX_GOAL_OBJECTIVE_INVALID', '目标必须为 1 到 4000 个字符。', 400);
   return objective;
 }
 
 function parseRenameTitle(value: unknown): string {
-  if (typeof value !== 'string') throw routeError('ZEUS_CONVERSATION_RENAME_INVALID', '标题必须是文本。', 400);
+  if (typeof value !== 'string') throw routeError('ASTRA_CONVERSATION_RENAME_INVALID', '标题必须是文本。', 400);
   const title = value.trim();
-  if (!title || [...title].length > 500) throw routeError('ZEUS_CONVERSATION_RENAME_INVALID', '标题必须为 1 到 500 个字符。', 400);
+  if (!title || [...title].length > 500) throw routeError('ASTRA_CONVERSATION_RENAME_INVALID', '标题必须为 1 到 500 个字符。', 400);
   return title;
 }
 
-function lifecycleResult(conversation: ZeusConversationRecord): ConversationLifecycleResult {
+function lifecycleResult(conversation: AstraConversationRecord): ConversationLifecycleResult {
   return { conversationId: conversation.id, archived: conversation.archived, updatedAt: conversation.updatedAt };
 }
 
 function assertExpectedRevision(parsed: ParsedConversationMutation<object>, expected: number | null): void {
   if (parsed.command.expectedRevision !== expected) {
-    throw new ConversationCommandApplicationError('ZEUS_CONVERSATION_COMMAND_INVALID', `Command expectedRevision must be ${expected === null ? 'null' : expected}.`, 409);
+    throw new ConversationCommandApplicationError('ASTRA_CONVERSATION_COMMAND_INVALID', `Command expectedRevision must be ${expected === null ? 'null' : expected}.`, 409);
   }
 }
 
@@ -579,12 +579,12 @@ function assertExactInputKeys(value: object, expected: readonly string[], comman
   const actual = Object.keys(value).sort();
   const normalizedExpected = [...expected].sort();
   if (actual.length === normalizedExpected.length && actual.every((key, index) => key === normalizedExpected[index])) return;
-  throw routeError('ZEUS_CONVERSATION_COMMAND_INVALID', `${commandType} input must contain exactly: ${normalizedExpected.join(', ')}.`, 400);
+  throw routeError('ASTRA_CONVERSATION_COMMAND_INVALID', `${commandType} input must contain exactly: ${normalizedExpected.join(', ')}.`, 400);
 }
 
 function assertOnlyInputKeys(value: object, allowed: readonly string[], commandType: string): void {
   const unexpected = Object.keys(value).filter((key) => !allowed.includes(key));
-  if (unexpected.length > 0) throw routeError('ZEUS_CONVERSATION_COMMAND_INVALID', `${commandType} input contains unsupported fields: ${unexpected.sort().join(', ')}.`, 400);
+  if (unexpected.length > 0) throw routeError('ASTRA_CONVERSATION_COMMAND_INVALID', `${commandType} input contains unsupported fields: ${unexpected.sort().join(', ')}.`, 400);
 }
 
 function notFound(code: string, message: string): Error & { code: string; statusCode: number } {

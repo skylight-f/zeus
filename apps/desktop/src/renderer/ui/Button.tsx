@@ -42,17 +42,17 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       data-icon-tooltip={buttonProps['data-icon-tooltip'] || title}
       ref={ref}
       type={buttonType}
-      className={unstyled ? className : ['zeus-button', className].filter(Boolean).join(' ')}
+      className={unstyled ? className : ['astra-button', className].filter(Boolean).join(' ')}
       onClick={background ? onClick : action.execute}
       onDoubleClick={onDoubleClick ? (background ? onDoubleClick : action.execute) : undefined}
       disabled={disabled || (!background && pending)}
       aria-busy={pending || buttonProps['aria-busy'] || undefined}
       data-button-waiting={showBusyLabel || undefined}
       {...(pending ? { 'data-loading': 'true' } : {})}
-      {...(unstyled ? {} : { 'data-zeus-primitive': 'button', 'data-button-size': size, 'data-button-variant': variant })}
+      {...(unstyled ? {} : { 'data-astra-primitive': 'button', 'data-button-size': size, 'data-button-variant': variant })}
     >
       {busyLabel && !background ? (
-        <span className="zeus-button-labels">
+        <span className="astra-button-labels">
           <span aria-hidden={showBusyLabel || undefined}>{children}</span>
           <span aria-hidden={!showBusyLabel || undefined}>{busyLabel}</span>
         </span>

@@ -4,7 +4,7 @@ import { SparkleIcon } from '@phosphor-icons/react/dist/csr/Sparkle';
 import { CircleNotchIcon } from '@phosphor-icons/react/dist/csr/CircleNotch';
 import { ArrowClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowClockwise';
 import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle';
-import type { InputSuggestionResult } from '@zeus/shared';
+import type { InputSuggestionResult } from '@astra/shared';
 import { IconTooltip } from '../ui/IconTooltip.js';
 import { formatVisibleApplicationError, reportApplicationError } from '../ui/ApplicationErrorDialog.js';
 import type { ComposerInputHandle } from './MarkdownComposerEditor.js';
@@ -46,7 +46,7 @@ function CompletionSparkle() {
     <svg className="session-suggestion-completion-sparkle" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">
       <defs>
         <linearGradient id={gradientId} x1="158" y1="39" x2="64" y2="205" gradientUnits="userSpaceOnUse">
-          <stop stopColor="var(--zeus-brand-highlight)" />
+          <stop stopColor="var(--astra-brand-highlight)" />
           <stop offset="0.88" stopColor="currentColor" />
         </linearGradient>
       </defs>

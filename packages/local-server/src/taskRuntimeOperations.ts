@@ -1,4 +1,4 @@
-import { type AiRuntimeLogEntry, type AiRuntimeSession, type CodexTransportState, isNonCodexAiCliAdapterId, parseModelRef } from '@zeus/ai-runtime';
+import { type AiRuntimeLogEntry, type AiRuntimeSession, type CodexTransportState, isNonCodexAiCliAdapterId, parseModelRef } from '@astra/ai-runtime';
 import {
   buildTaskPushLayout,
   isTaskAttachmentField,
@@ -16,8 +16,8 @@ import {
   type TaskPushRelatedContextOption,
   type TaskPushRelatedContextSelection,
   type TaskPushSupplementalAttachment,
-} from '@zeus/shared';
-import { type ConversationSnapshotV2Repository, type ZeusConversationRecord, type ZeusProjectRecord, type ZeusTaskRecord, type ZeusTaskWorkspaceRecord } from '@zeus/storage';
+} from '@astra/shared';
+import { type ConversationSnapshotV2Repository, type AstraConversationRecord, type AstraProjectRecord, type AstraTaskRecord, type AstraTaskWorkspaceRecord } from '@astra/storage';
 import { getNextTaskStatus, type TaskStatus } from './taskCore.js';
 import { createTelegramBotMessageClient, createTelegramLongPollingClient, createTelegramPollingService, getTelegramConfigurationState, type TelegramPollingService } from './telegramAdapter.js';
 import { createHash, randomUUID } from 'node:crypto';
@@ -34,7 +34,7 @@ export { inspectReadOnlyValidationManifest, verifyReadOnlyValidationDescriptor, 
 // 拆分期间保留结构化工厂依赖，后续按领域端口继续收窄。
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type TaskRuntimeOperationDependencies = Record<string, any> & {
-  /** 任务推送从 Zeus 已保存的可见对话读取历史。 */
+  /** 任务推送从 Astra 已保存的可见对话读取历史。 */
   conversationSnapshotV2: Pick<ConversationSnapshotV2Repository, 'hasConfirmedDialogue' | 'readConfirmedDialogue'>;
 };
 
@@ -51,14 +51,14 @@ export interface TaskPushCurrentConversationState {
 export interface TaskPushParentContextState {
   options: TaskPushParentContextOption[];
   revision: string;
-  tasksById: Map<string, ZeusTaskRecord>;
+  tasksById: Map<string, AstraTaskRecord>;
   attachmentsByTaskId: Map<string, InspectedTaskPushAttachment[]>;
 }
 
 export interface TaskPushRelatedContextState {
   options: TaskPushRelatedContextOption[];
   revision: string;
-  tasksById: Map<string, ZeusTaskRecord>;
+  tasksById: Map<string, AstraTaskRecord>;
   attachmentsByTaskId: Map<string, InspectedTaskPushAttachment[]>;
 }
 
@@ -119,7 +119,7 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
   }
 
   /** 先按实际目标确定执行服务，API 模型不启动或等待无关的 Codex。 */
-  async function resolveConversationCapabilities(project: ZeusProjectRecord, selectedModelRef?: string | null): Promise<ConversationCapabilitiesSnapshot> {
+  async function resolveConversationCapabilities(project: AstraProjectRecord, selectedModelRef?: string | null): Promise<ConversationCapabilitiesSnapshot> {
     /** 完整来源或当前 Codex 目录的精确身份可限定凭据读取；旧裸模型名仍需查全目录消歧。 */
     const requestedIdentity = selectedModelRef?.trim();
     /** 已就绪目录只读，不为判断模型归属启动运行时。 */
@@ -135,16 +135,16 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
     if (selected && selected.agentKind !== 'codex') return capabilities;
     /** 已删除的 API 模型不能改用 Codex 或其他供应商。 */
     const reference = identity ? parseModelRef(identity) : null;
-    if (reference?.sourceId === 'antigravity') throw nativeApiError('ZEUS_AGY_AUTH_REQUIRED', '请在模型供应商中检查 Google 登录和 Antigravity 模型。');
-    if (reference && reference.sourceId !== 'codex') throw nativeApiError('ZEUS_MODEL_UNAVAILABLE', '所选模型连接已不可用，请重新选择模型。');
+    if (reference?.sourceId === 'antigravity') throw nativeApiError('ASTRA_AGY_AUTH_REQUIRED', '请在模型供应商中检查 Google 登录和 Antigravity 模型。');
+    if (reference && reference.sourceId !== 'codex') throw nativeApiError('ASTRA_MODEL_UNAVAILABLE', '所选模型连接已不可用，请重新选择模型。');
     if (codexNativeEnabled) await codexAppServerManager.ensureReady({ commandPath: currentCodexRuntimeCommandPath(), ...(codexExternalAgentHome ? { externalAgentHome: codexExternalAgentHome } : {}) });
     /** 冷启动后读取同代目录；无模型继续返回明确错误，不让调用方解引用空选择。 */
     const resolved: ConversationCapabilitiesSnapshot = codexNativeEnabled ? await conversationCapabilityQueries.readConversation(project.id, { selectedModelRef: modelScope }) : capabilities;
-    if (resolved.models.length === 0) throw nativeApiError('ZEUS_MODEL_UNAVAILABLE', '当前项目没有可用模型。');
+    if (resolved.models.length === 0) throw nativeApiError('ASTRA_MODEL_UNAVAILABLE', '当前项目没有可用模型。');
     return resolved;
   }
 
-  /** Codex 订阅模型的账号门禁；模型连接改由 Zeus 内核执行后不再需要在这里放行。 */
+  /** Codex 订阅模型的账号门禁；模型连接改由 Astra 内核执行后不再需要在这里放行。 */
   async function assertCodexAccountReady(): Promise<void> {
     let account: Awaited<ReturnType<typeof codexAppServerManager.readAccount>>;
     try {
@@ -152,11 +152,11 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
     } catch (error) {
       // 没有本地快照时不让账号探测先于真实 Provider 派发成为硬门禁；
       // app-server 仍会对 thread/turn 请求执行权威认证并返回可审计错误。
-      if (error && typeof error === 'object' && Reflect.get(error, 'code') === 'ZEUS_CODEX_ACCOUNT_SNAPSHOT_UNAVAILABLE') return;
+      if (error && typeof error === 'object' && Reflect.get(error, 'code') === 'ASTRA_CODEX_ACCOUNT_SNAPSHOT_UNAVAILABLE') return;
       throw error;
     }
     if (!account.requiresOpenaiAuth || account.signedIn) return;
-    throw nativeApiError('ZEUS_CODEX_LOGIN_REQUIRED', '当前应用的 Codex 尚未登录。请在“设置 → AI 连接”中完成登录，再重试。');
+    throw nativeApiError('ASTRA_CODEX_LOGIN_REQUIRED', '当前应用的 Codex 尚未登录。请在“设置 → AI 连接”中完成登录，再重试。');
   }
 
   function readServiceTierOverride(value: object): { present: false } | { present: true; value: string | null } {
@@ -164,7 +164,7 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
     const serviceTier = (value as { serviceTier?: unknown }).serviceTier;
     if (serviceTier === null) return { present: true, value: null };
     if (typeof serviceTier === 'string' && serviceTier.trim()) return { present: true, value: serviceTier.trim() };
-    throw nativeApiError('ZEUS_INVALID_CONVERSATION_SETTINGS', 'serviceTier must be null, a non-empty catalog id, or omitted.');
+    throw nativeApiError('ASTRA_INVALID_CONVERSATION_SETTINGS', 'serviceTier must be null, a non-empty catalog id, or omitted.');
   }
 
   function normalizeServiceTierForCapability(requested: { present: false } | { present: true; value: string | null }, capability: { serviceTiers: Array<{ id: string }> }): string | null | undefined {
@@ -174,7 +174,7 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
   }
 
   /** 代码审查提示词由服务端基于冻结工作区生成，Renderer 不能扩大仓库或写操作范围。 */
-  function createTaskCodeReviewPrompt(task: ZeusTaskRecord, workspace: ZeusTaskWorkspaceRecord): string {
+  function createTaskCodeReviewPrompt(task: AstraTaskRecord, workspace: AstraTaskWorkspaceRecord): string {
     const repositoryRelativePath = workspace.repositoryRelativePath || '.';
     return [
       '# 代码审查任务',
@@ -212,7 +212,7 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
     ].join('\n');
   }
 
-  function taskPushPromptContent(task: ZeusTaskRecord) {
+  function taskPushPromptContent(task: AstraTaskRecord) {
     return {
       taskTitle: task.title,
       taskType: task.taskType,
@@ -228,7 +228,7 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
 
   /** 将已确认的备注与现有任务输入一起组装为首发快照。 */
   function buildTaskPushLayoutForTask(
-    task: ZeusTaskRecord,
+    task: AstraTaskRecord,
     supplementalInfo: string,
     attachments: TaskPushPromptAttachment[],
     currentConversationHistory: TaskPushConversationHistory[] = [],
@@ -261,7 +261,7 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
     }
   }
 
-  function inspectTaskPushAttachment(task: ZeusTaskRecord, rawAttachment: unknown, index: number, allowedRoots: string[]): InspectedTaskPushAttachment {
+  function inspectTaskPushAttachment(task: AstraTaskRecord, rawAttachment: unknown, index: number, allowedRoots: string[]): InspectedTaskPushAttachment {
     const candidate = isNativeApiRecord(rawAttachment) ? rawAttachment : {};
     const storedPath = typeof candidate.path === 'string' ? candidate.path.trim() : '';
     const path = resolveCurrentManagedTaskAttachmentPath(candidate, taskAttachmentRoot) ?? storedPath;
@@ -314,7 +314,7 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
   }
 
   /** 备注附件仅在读取推送选项或选中备注时检查。 */
-  function inspectTaskPushAttachments(task: ZeusTaskRecord, projectLocalPath: string, includeNote = false): { inspected: InspectedTaskPushAttachment[]; allowedRoots: string[] } {
+  function inspectTaskPushAttachments(task: AstraTaskRecord, projectLocalPath: string, includeNote = false): { inspected: InspectedTaskPushAttachment[]; allowedRoots: string[] } {
     const sourceContext = parseTaskSourceContext(task);
     const rawAttachments = Array.isArray(sourceContext.attachments) ? sourceContext.attachments : [];
     const allowedRoots = taskPushTrustedAttachmentRoots(projectLocalPath);
@@ -333,11 +333,11 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
   }
 
   /** 校验本次需要发送的任务附件并保存受控资源引用。 */
-  function normalizeTaskPushAttachments(task: ZeusTaskRecord, projectLocalPath: string, includeNote = false): { attachments: NativeConversationAttachment[]; allowedRoots: string[]; promptAttachments: TaskPushPromptAttachment[] } {
+  function normalizeTaskPushAttachments(task: AstraTaskRecord, projectLocalPath: string, includeNote = false): { attachments: NativeConversationAttachment[]; allowedRoots: string[]; promptAttachments: TaskPushPromptAttachment[] } {
     const { inspected, allowedRoots } = inspectTaskPushAttachments(task, projectLocalPath, includeNote);
     const unavailable = inspected.filter((entry) => !entry.attachment).map((entry) => entry.option.name);
     if (unavailable.length > 0) {
-      throw nativeApiError('ZEUS_TASK_PUSH_ATTACHMENT_UNAVAILABLE', `以下附件不可用，未创建会话：${unavailable.join('、')}`);
+      throw nativeApiError('ASTRA_TASK_PUSH_ATTACHMENT_UNAVAILABLE', `以下附件不可用，未创建会话：${unavailable.join('、')}`);
     }
     return {
       attachments: inspected.flatMap((entry) => (entry.attachment ? [entry.attachment] : [])),
@@ -356,7 +356,7 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
   function normalizeTaskPushSupplementalAttachments(value: unknown, projectLocalPath: string): { attachments: NativeConversationAttachment[]; allowedRoots: string[]; promptAttachments: TaskPushSupplementalAttachment[] } {
     if (value === undefined) return { attachments: [], allowedRoots: [], promptAttachments: [] };
     if (!Array.isArray(value) || value.length > 100) {
-      throw nativeApiError('ZEUS_INVALID_TASK_PUSH', 'Task push supplementalAttachments must be an array with no more than 100 entries.');
+      throw nativeApiError('ASTRA_INVALID_TASK_PUSH', 'Task push supplementalAttachments must be an array with no more than 100 entries.');
     }
     const normalized = normalizeNativeConversationAttachments(value, projectLocalPath);
     const keys = new Set<string>();
@@ -367,27 +367,27 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
       const raw = isNativeApiRecord(value[index]) ? value[index] : {};
       const key = typeof raw.taskPushAttachmentKey === 'string' ? raw.taskPushAttachmentKey.trim() : '';
       if (!/^task-push-supplemental-[a-z0-9-]{8,80}$/iu.test(key) || keys.has(key)) {
-        throw nativeApiError('ZEUS_INVALID_TASK_PUSH', `Supplemental attachment ${index} requires a unique task-push supplemental key.`);
+        throw nativeApiError('ASTRA_INVALID_TASK_PUSH', `Supplemental attachment ${index} requires a unique task-push supplemental key.`);
       }
       keys.add(key);
       const localPath = attachment.localPath;
       if (!localPath || paths.has(localPath)) {
-        throw nativeApiError('ZEUS_INVALID_TASK_PUSH', `Supplemental attachment ${index} must resolve to a unique real resource.`);
+        throw nativeApiError('ASTRA_INVALID_TASK_PUSH', `Supplemental attachment ${index} must resolve to a unique real resource.`);
       }
       paths.add(localPath);
       const pathStat = statSync(localPath);
       const directory = pathStat.isDirectory();
       const requestedKind = raw.kind === 'image' || raw.kind === 'directory' || raw.kind === 'pasted_text' || raw.kind === 'file' ? raw.kind : attachment.mime.startsWith('image/') ? 'image' : 'file';
       if ((requestedKind === 'directory') !== directory) {
-        throw nativeApiError('ZEUS_TASK_PUSH_ATTACHMENT_UNAVAILABLE', `附件“${attachment.name}”的资源类型与真实文件不一致，未创建会话。`);
+        throw nativeApiError('ASTRA_TASK_PUSH_ATTACHMENT_UNAVAILABLE', `附件“${attachment.name}”的资源类型与真实文件不一致，未创建会话。`);
       }
       const kind = directory ? 'directory' : requestedKind;
       const actualSize = directory ? 0 : pathStat.size;
       if (actualSize !== attachment.size || (!directory && actualSize === 0)) {
-        throw nativeApiError('ZEUS_TASK_PUSH_ATTACHMENT_UNAVAILABLE', `附件“${attachment.name}”已在粘贴后发生变化，未创建会话。`);
+        throw nativeApiError('ASTRA_TASK_PUSH_ATTACHMENT_UNAVAILABLE', `附件“${attachment.name}”已在粘贴后发生变化，未创建会话。`);
       }
       if (kind === 'image' && (directory || !hasTaskImageSignature(attachment.mime.toLowerCase(), readFileSync(localPath)))) {
-        throw nativeApiError('ZEUS_TASK_PUSH_ATTACHMENT_UNAVAILABLE', `附件“${attachment.name}”不是受支持的真实图片，未创建会话。`);
+        throw nativeApiError('ASTRA_TASK_PUSH_ATTACHMENT_UNAVAILABLE', `附件“${attachment.name}”不是受支持的真实图片，未创建会话。`);
       }
       const normalizedAttachment = { ...attachment, size: actualSize, taskPushAttachmentKey: key };
       attachments.push(normalizedAttachment);
@@ -397,8 +397,8 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
     return { attachments, allowedRoots: attachments.length > 0 ? allowedRoots : [], promptAttachments };
   }
 
-  function listTaskPushAncestors(task: ZeusTaskRecord, projectId: string): ZeusTaskRecord[] {
-    const ancestors: ZeusTaskRecord[] = [];
+  function listTaskPushAncestors(task: AstraTaskRecord, projectId: string): AstraTaskRecord[] {
+    const ancestors: AstraTaskRecord[] = [];
     const seen = new Set([task.id]);
     let parentTaskId = task.parentTaskId;
     while (parentTaskId) {
@@ -413,9 +413,9 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
   }
 
   /** 选择列表只返回本任务的会话身份与可用状态。 */
-  function listTaskPushConversationOptions(task: ZeusTaskRecord): TaskPushContextConversationOption[] {
+  function listTaskPushConversationOptions(task: AstraTaskRecord): TaskPushContextConversationOption[] {
     /** 归档状态、创建顺序和内部会话过滤由会话仓储统一提供。 */
-    const records: ZeusConversationRecord[] = conversations.listAllRecordsByTask(task.id, task.projectId);
+    const records: AstraConversationRecord[] = conversations.listAllRecordsByTask(task.id, task.projectId);
     return records.map((conversation) => {
       /** 存在已确认正文时无需查询旧消息。 */
       const available = conversationSnapshotV2.hasConfirmedDialogue(conversation.id) || conversations.hasLegacyDialogue(conversation.id);
@@ -438,14 +438,14 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
       .digest('hex');
   }
 
-  function resolveTaskPushCurrentConversationState(task: ZeusTaskRecord): TaskPushCurrentConversationState {
+  function resolveTaskPushCurrentConversationState(task: AstraTaskRecord): TaskPushCurrentConversationState {
     const options = listTaskPushConversationOptions(task);
     return { options, revision: taskPushContextRevision(options, []) };
   }
 
-  function resolveTaskPushParentContextState(project: ZeusProjectRecord, task: ZeusTaskRecord): TaskPushParentContextState {
+  function resolveTaskPushParentContextState(project: AstraProjectRecord, task: AstraTaskRecord): TaskPushParentContextState {
     const ancestors = listTaskPushAncestors(task, project.id);
-    const tasksById = new Map<string, ZeusTaskRecord>();
+    const tasksById = new Map<string, AstraTaskRecord>();
     const attachmentsByTaskId = new Map<string, InspectedTaskPushAttachment[]>();
     const revisionResources: unknown[] = [];
     const options = ancestors.map((ancestor, index): TaskPushParentContextOption => {
@@ -469,13 +469,13 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
     return { options, revision, tasksById, attachmentsByTaskId };
   }
 
-  function resolveTaskPushRelatedContextState(project: ZeusProjectRecord, task: ZeusTaskRecord, ancestorTaskIds: ReadonlySet<string>): TaskPushRelatedContextState {
+  function resolveTaskPushRelatedContextState(project: AstraProjectRecord, task: AstraTaskRecord, ancestorTaskIds: ReadonlySet<string>): TaskPushRelatedContextState {
     const relatedTasks = (task.relatedTaskIds ?? [])
       .map((taskId) => tasks.getById(taskId))
-      .filter((relatedTask): relatedTask is ZeusTaskRecord => relatedTask !== undefined)
+      .filter((relatedTask): relatedTask is AstraTaskRecord => relatedTask !== undefined)
       .filter((relatedTask) => relatedTask.projectId === project.id && !ancestorTaskIds.has(relatedTask.id))
       .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
-    const tasksById = new Map<string, ZeusTaskRecord>();
+    const tasksById = new Map<string, AstraTaskRecord>();
     const attachmentsByTaskId = new Map<string, InspectedTaskPushAttachment[]>();
     const revisionResources: unknown[] = [];
     const options = relatedTasks.map((relatedTask): TaskPushRelatedContextOption => {
@@ -500,7 +500,7 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
   }
 
   /** 默认上下文与备注分别绑定修订，未选择备注的推送只检查原有上下文。 */
-  function resolveTaskPushContextState(project: ZeusProjectRecord, task: ZeusTaskRecord, includeNote = false): TaskPushContextState {
+  function resolveTaskPushContextState(project: AstraProjectRecord, task: AstraTaskRecord, includeNote = false): TaskPushContextState {
     const current = resolveTaskPushCurrentConversationState(task);
     const parent = resolveTaskPushParentContextState(project, task);
     const related = resolveTaskPushRelatedContextState(project, task, new Set(parent.options.map((option) => option.taskId)));
@@ -524,18 +524,18 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
 
   function parseTaskPushSelectionStringArray(value: unknown, field: string): string[] {
     if (!Array.isArray(value) || !value.every((entry) => typeof entry === 'string' && entry.trim())) {
-      throw nativeApiError('ZEUS_INVALID_TASK_PUSH_PARENT_CONTEXT', `${field} must be an array of non-empty strings.`);
+      throw nativeApiError('ASTRA_INVALID_TASK_PUSH_PARENT_CONTEXT', `${field} must be an array of non-empty strings.`);
     }
     const normalized = value.map((entry) => String(entry).trim());
-    if (new Set(normalized).size !== normalized.length) throw nativeApiError('ZEUS_INVALID_TASK_PUSH_PARENT_CONTEXT', `${field} contains duplicate items.`);
+    if (new Set(normalized).size !== normalized.length) throw nativeApiError('ASTRA_INVALID_TASK_PUSH_PARENT_CONTEXT', `${field} contains duplicate items.`);
     return normalized;
   }
 
   function parseTaskPushContextSelections(value: unknown, field: string): TaskPushParentContextSelection[] {
-    if (!Array.isArray(value)) throw nativeApiError('ZEUS_INVALID_TASK_PUSH_CONTEXT', `${field} must be an array.`);
+    if (!Array.isArray(value)) throw nativeApiError('ASTRA_INVALID_TASK_PUSH_CONTEXT', `${field} must be an array.`);
     const selections = value.map((rawSelection): TaskPushParentContextSelection => {
       if (!isNativeApiRecord(rawSelection) || typeof rawSelection.taskId !== 'string' || !rawSelection.taskId.trim()) {
-        throw nativeApiError('ZEUS_INVALID_TASK_PUSH_CONTEXT', `Each ${field} selection requires taskId.`);
+        throw nativeApiError('ASTRA_INVALID_TASK_PUSH_CONTEXT', `Each ${field} selection requires taskId.`);
       }
       return {
         taskId: rawSelection.taskId.trim(),
@@ -544,15 +544,15 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
       };
     });
     if (new Set(selections.map((selection) => selection.taskId)).size !== selections.length) {
-      throw nativeApiError('ZEUS_INVALID_TASK_PUSH_CONTEXT', `${field} contains duplicate task selections.`);
+      throw nativeApiError('ASTRA_INVALID_TASK_PUSH_CONTEXT', `${field} contains duplicate task selections.`);
     }
     return selections;
   }
 
   /** 根据用户确认的修订读取所选内容，备注变化后由界面重新确认。 */
   function resolveSelectedTaskPushContext(
-    project: ZeusProjectRecord,
-    task: ZeusTaskRecord,
+    project: AstraProjectRecord,
+    task: AstraTaskRecord,
     value: unknown,
   ): {
     currentConversationHistory: TaskPushConversationHistory[];
@@ -563,21 +563,21 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
   } {
     if (value === undefined) return { currentConversationHistory: [], parentContexts: [], relatedContexts: [], attachmentInput: { attachments: [], allowedRoots: [] } };
     if (!isNativeApiRecord(value) || typeof value.revision !== 'string') {
-      throw nativeApiError('ZEUS_INVALID_TASK_PUSH_CONTEXT', 'taskContext must contain a revision.');
+      throw nativeApiError('ASTRA_INVALID_TASK_PUSH_CONTEXT', 'taskContext must contain a revision.');
     }
     const noteRevision = value.noteRevision;
     if (noteRevision !== undefined && (typeof noteRevision !== 'string' || !/^[a-f0-9]{64}$/u.test(noteRevision))) {
-      throw nativeApiError('ZEUS_INVALID_TASK_PUSH_CONTEXT', 'noteRevision must be a valid task note revision.');
+      throw nativeApiError('ASTRA_INVALID_TASK_PUSH_CONTEXT', 'noteRevision must be a valid task note revision.');
     }
     const currentConversationIds = value.currentConversationIds === undefined ? [] : parseTaskPushSelectionStringArray(value.currentConversationIds, 'currentConversationIds');
     const parentSelections = parseTaskPushContextSelections(value.parentSelections, 'parentSelections');
     const relatedSelections = parseTaskPushContextSelections(value.relatedSelections, 'relatedSelections');
     const state = resolveTaskPushContextState(project, task, noteRevision !== undefined);
     if (value.revision !== state.revision) {
-      throw nativeApiError('ZEUS_TASK_PUSH_CONTEXT_CHANGED', '任务上下文已变化，请刷新弹窗后重新确认。');
+      throw nativeApiError('ASTRA_TASK_PUSH_CONTEXT_CHANGED', '任务上下文已变化，请刷新弹窗后重新确认。');
     }
     if (noteRevision !== undefined && noteRevision !== state.currentNote?.revision) {
-      throw nativeApiError('ZEUS_TASK_PUSH_CONTEXT_CHANGED', '任务备注已变化，请重新确认本次推送内容。');
+      throw nativeApiError('ASTRA_TASK_PUSH_CONTEXT_CHANGED', '任务备注已变化，请重新确认本次推送内容。');
     }
 
     const selectedAttachments: NativeConversationAttachment[] = [];
@@ -587,14 +587,14 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
       const availableIds = new Set(options.filter((option) => option.available).map((option) => option.id));
       return ids.map((id) => {
         /** 先核验主记录，再读取该会话选中的正文。 */
-        const conversation: ZeusConversationRecord | undefined = availableIds.has(id) ? conversations.getRecordById(id) : undefined;
+        const conversation: AstraConversationRecord | undefined = availableIds.has(id) ? conversations.getRecordById(id) : undefined;
         if (!conversation || conversation.projectId !== project.id || conversation.taskId !== taskId) {
-          throw nativeApiError('ZEUS_TASK_PUSH_CONTEXT_CHANGED', '所选历史会话已变化，请刷新后重试。');
+          throw nativeApiError('ASTRA_TASK_PUSH_CONTEXT_CHANGED', '所选历史会话已变化，请刷新后重试。');
         }
         const confirmedDialogue = conversationSnapshotV2.readConfirmedDialogue(id);
         /** 仅在已确认对话为空时读取旧消息，兼容升级前保留的会话。 */
         const dialogue: NonNullable<TaskPushConversationHistory['dialogue']> = confirmedDialogue.length ? confirmedDialogue : conversations.readLegacyDialogue(id);
-        if (!dialogue.length) throw nativeApiError('ZEUS_TASK_PUSH_CONTEXT_CHANGED', '所选会话没有可发送的已保存对话，请刷新后重试。');
+        if (!dialogue.length) throw nativeApiError('ASTRA_TASK_PUSH_CONTEXT_CHANGED', '所选会话没有可发送的已保存对话，请刷新后重试。');
         return redactTaskPushConversationHistory({ id, title: conversation.title, dialogue });
       });
     };
@@ -602,13 +602,13 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
     const resolveSelections = <T extends TaskPushPromptParentContext | TaskPushPromptRelatedContext>(input: {
       kindLabel: string;
       options: Array<TaskPushParentContextOption | TaskPushRelatedContextOption>;
-      tasksById: Map<string, ZeusTaskRecord>;
+      tasksById: Map<string, AstraTaskRecord>;
       attachmentsByTaskId: Map<string, InspectedTaskPushAttachment[]>;
       selections: Array<TaskPushParentContextSelection | TaskPushRelatedContextSelection>;
     }): T[] => {
       const selectionByTaskId = new Map(input.selections.map((selection) => [selection.taskId, selection]));
       for (const selection of input.selections) {
-        if (!input.tasksById.has(selection.taskId)) throw nativeApiError('ZEUS_TASK_PUSH_CONTEXT_CHANGED', `${input.kindLabel}选项已变化，请刷新后重试。`);
+        if (!input.tasksById.has(selection.taskId)) throw nativeApiError('ASTRA_TASK_PUSH_CONTEXT_CHANGED', `${input.kindLabel}选项已变化，请刷新后重试。`);
       }
       const contexts: Array<TaskPushPromptParentContext | TaskPushPromptRelatedContext> = [];
       for (const option of input.options) {
@@ -621,7 +621,7 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
           const inspected = attachmentByKey.get(attachmentKey);
           if (!inspected?.attachment) {
             const name = inspected?.option.name ?? attachmentKey;
-            throw nativeApiError('ZEUS_TASK_PUSH_ATTACHMENT_UNAVAILABLE', `${input.kindLabel} ${option.taskCode} 的附件“${name}”已失效，未创建会话。`);
+            throw nativeApiError('ASTRA_TASK_PUSH_ATTACHMENT_UNAVAILABLE', `${input.kindLabel} ${option.taskCode} 的附件“${name}”已失效，未创建会话。`);
           }
           selectedAttachments.push(inspected.attachment);
           promptAttachments.push({
@@ -662,11 +662,11 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
     const allowedRoots = new Set<string>();
     for (const input of inputs) {
       for (const attachment of input.attachments) {
-        if (!attachment.localPath) throw nativeApiError('ZEUS_TASK_PUSH_ATTACHMENT_UNAVAILABLE', `附件“${attachment.name}”缺少服务端确认的真实路径，未创建会话。`);
+        if (!attachment.localPath) throw nativeApiError('ASTRA_TASK_PUSH_ATTACHMENT_UNAVAILABLE', `附件“${attachment.name}”缺少服务端确认的真实路径，未创建会话。`);
         const identity = attachment.taskPushAttachmentKey ?? attachment.localPath;
         const existing = attachments.get(identity);
         if (existing) {
-          if (existing.localPath !== attachment.localPath) throw nativeApiError('ZEUS_INVALID_TASK_PUSH', `任务首发附件位置重复：${identity}`);
+          if (existing.localPath !== attachment.localPath) throw nativeApiError('ASTRA_INVALID_TASK_PUSH', `任务首发附件位置重复：${identity}`);
           continue;
         }
         attachments.set(identity, attachment);
@@ -676,7 +676,7 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
     return { attachments: [...attachments.values()], allowedRoots: [...allowedRoots] };
   }
 
-  async function prepareWorkManagementRuntimeStart(action: 'run' | 'continue', project: ZeusProjectRecord, task: ZeusTaskRecord) {
+  async function prepareWorkManagementRuntimeStart(action: 'run' | 'continue', project: AstraProjectRecord, task: AstraTaskRecord) {
     const eventType = action === 'run' ? 'task.runtime.run' : 'task.runtime.continue';
     const eventTitle = action === 'run' ? '任务已通过本地 API 启动 Runtime' : '任务已通过本地 API 继续 Runtime';
     const instruction = action === 'continue' ? '继续执行该任务，优先复用已有上下文并说明新的真实依据。' : undefined;
@@ -693,7 +693,7 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
       };
     }
     if (!isNonCodexAiCliAdapterId(platformMutableState.runtimeSettings.defaultAdapterId)) {
-      throw nativeApiError('ZEUS_AI_RUNTIME_ADAPTER_NOT_FOUND', `AI CLI adapter not found: ${String(platformMutableState.runtimeSettings.defaultAdapterId)}`);
+      throw nativeApiError('ASTRA_AI_RUNTIME_ADAPTER_NOT_FOUND', `AI CLI adapter not found: ${String(platformMutableState.runtimeSettings.defaultAdapterId)}`);
     }
     return {
       kind: 'ai_cli' as const,
@@ -704,7 +704,7 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
     };
   }
 
-  async function invokeWorkManagementRuntimeStart(action: 'run' | 'continue', task: ZeusTaskRecord, project: ZeusProjectRecord, operationIdentity: string, preflight: Awaited<ReturnType<typeof prepareWorkManagementRuntimeStart>>) {
+  async function invokeWorkManagementRuntimeStart(action: 'run' | 'continue', task: AstraTaskRecord, project: AstraProjectRecord, operationIdentity: string, preflight: Awaited<ReturnType<typeof prepareWorkManagementRuntimeStart>>) {
     const operationHash = createHash('sha256').update(operationIdentity).digest('hex');
     if (preflight.kind === 'codex_native') {
       const operation = await codexNativeCoordinator.startTaskConversation({
@@ -754,13 +754,13 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
     };
   }
 
-  function finalizeWorkManagementRuntimeStart(action: 'run' | 'continue', task: ZeusTaskRecord, effect: Exclude<Awaited<ReturnType<typeof invokeWorkManagementRuntimeStart>>, { kind: 'stop' }>, commandId: string) {
+  function finalizeWorkManagementRuntimeStart(action: 'run' | 'continue', task: AstraTaskRecord, effect: Exclude<Awaited<ReturnType<typeof invokeWorkManagementRuntimeStart>>, { kind: 'stop' }>, commandId: string) {
     const project = projects.getById(task.projectId);
-    if (!project) throw new Error(`Zeus project not found: ${task.projectId}`);
+    if (!project) throw new Error(`Astra project not found: ${task.projectId}`);
     const previousStatus = task.status;
     if (effect.kind === 'codex_native') {
       const conversation = conversations.getById(effect.conversationId);
-      if (!conversation) throw new Error(`Zeus native conversation not found: ${effect.conversationId}`);
+      if (!conversation) throw new Error(`Astra native conversation not found: ${effect.conversationId}`);
       let updated = task;
       if (effect.operationStatus === 'active') {
         updated = moveTaskTowardRunning(task.id, effect.eventType);
@@ -845,7 +845,7 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
     return { task: updated, runtimeSession: effect.session, conversation: toConversationHistoryItem(runningConversation) };
   }
 
-  async function startTaskNativeConversation(project: ZeusProjectRecord, task: ZeusTaskRecord, eventType: string, eventTitle: string, instruction?: string, operationIdentity?: string) {
+  async function startTaskNativeConversation(project: AstraProjectRecord, task: AstraTaskRecord, eventType: string, eventTitle: string, instruction?: string, operationIdentity?: string) {
     const prompt = createTaskRuntimePrompt(task, instruction);
     const attachmentInput = normalizeTaskPushAttachments(task, project.localPath);
     const operation = await codexNativeCoordinator.startTaskConversation({
@@ -865,7 +865,7 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
       clientUserMessageId: operationIdentity ? `work-management-runtime-message:${operationIdentity}` : randomUUID(),
     });
     const conversation = conversations.getById(operation.conversationId);
-    if (!conversation) throw new Error(`Zeus native conversation not found: ${operation.conversationId}`);
+    if (!conversation) throw new Error(`Astra native conversation not found: ${operation.conversationId}`);
     const nextTask = operation.status === 'active' ? moveTaskTowardRunning(task.id, eventType) : task.status === 'ready' ? task : transitionTaskStatus(task, 'ready', `${eventType}.queued`);
     recordTaskEvent({
       taskId: nextTask.id,
@@ -906,7 +906,7 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
     return stoppedSessionCount;
   }
 
-  function transitionTaskStatus(task: ZeusTaskRecord, target: TaskStatus, eventType: string): ZeusTaskRecord {
+  function transitionTaskStatus(task: AstraTaskRecord, target: TaskStatus, eventType: string): AstraTaskRecord {
     const updated = tasks.updateStatus(task.id, getNextTaskStatus(task.status, target));
     recordTaskEvent({
       taskId: updated.id,
@@ -931,7 +931,7 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
     return updated;
   }
 
-  function publishTaskStatusChanged(task: ZeusTaskRecord, from: TaskStatus, to: TaskStatus, source: string): void {
+  function publishTaskStatusChanged(task: AstraTaskRecord, from: TaskStatus, to: TaskStatus, source: string): void {
     publishRealtimeEvent('task.status.changed', {
       taskId: task.id,
       projectId: task.projectId,
@@ -983,7 +983,7 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
     });
   }
 
-  function parseTaskSourceContext(task: ZeusTaskRecord): Record<string, unknown> {
+  function parseTaskSourceContext(task: AstraTaskRecord): Record<string, unknown> {
     try {
       const parsed = JSON.parse(task.sourceContextJson) as unknown;
       return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
@@ -992,15 +992,15 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
     }
   }
 
-  function findProjectByRef(projectRef: string): ZeusProjectRecord | undefined {
-    return projects.getById(projectRef) ?? projects.list().find((project: ZeusProjectRecord) => project.name === projectRef || project.localPath === projectRef);
+  function findProjectByRef(projectRef: string): AstraProjectRecord | undefined {
+    return projects.getById(projectRef) ?? projects.list().find((project: AstraProjectRecord) => project.name === projectRef || project.localPath === projectRef);
   }
 
   /** 将任务推进到运行态，提交后通知桌面端读取新的任务版本。 */
-  function moveTaskTowardRunning(taskId: string, eventType = 'telegram.status.changed'): ZeusTaskRecord {
-    const found: ZeusTaskRecord | undefined = tasks.getById(taskId);
+  function moveTaskTowardRunning(taskId: string, eventType = 'telegram.status.changed'): AstraTaskRecord {
+    const found: AstraTaskRecord | undefined = tasks.getById(taskId);
     if (!found) throw new Error(`Task not found: ${taskId}`);
-    let current: ZeusTaskRecord = found;
+    let current: AstraTaskRecord = found;
     if (current.status === 'completed') return current;
     if (current.status === 'running') return current;
     const path: Partial<Record<TaskStatus, TaskStatus[]>> = {
@@ -1029,7 +1029,7 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
     return current;
   }
 
-  function moveTaskToPushedManagementStatus(taskId: string): ZeusTaskRecord {
+  function moveTaskToPushedManagementStatus(taskId: string): AstraTaskRecord {
     const current = tasks.getById(taskId);
     if (!current) throw new Error(`Task not found: ${taskId}`);
     const statusConfig = resolveTaskManagementStatusConfigForProject(current.projectId);
@@ -1064,7 +1064,7 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
     return updated;
   }
 
-  function moveTaskToWaitingConfirmation(taskId: string): ZeusTaskRecord {
+  function moveTaskToWaitingConfirmation(taskId: string): AstraTaskRecord {
     let current = moveTaskTowardRunning(taskId);
     if (current.status !== 'running') return current;
     const nextStatus = getNextTaskStatus(current.status, 'waiting_confirmation');
@@ -1078,7 +1078,7 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
     return current;
   }
 
-  function moveTaskToCancelled(taskId: string): ZeusTaskRecord {
+  function moveTaskToCancelled(taskId: string): AstraTaskRecord {
     let current = tasks.getById(taskId);
     if (!current) throw new Error(`Task not found: ${taskId}`);
     if (current.status === 'completed' || current.status === 'cancelled') return current;
@@ -1104,7 +1104,7 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
     return { taskId: args.find((arg) => arg !== '--full'), full };
   }
 
-  function listTaskRuntimeSessions(task: ZeusTaskRecord): AiRuntimeSession[] {
+  function listTaskRuntimeSessions(task: AstraTaskRecord): AiRuntimeSession[] {
     const memorySessions = aiRuntimeManager.listSessions().filter((session: AiRuntimeSession) => session.taskId === task.id);
     const persistedSessions = runtimeSessions.list({ taskId: task.id, archived: false }).map(toAiRuntimeSession);
     const sessionsById = new Map<string, AiRuntimeSession>();
@@ -1112,7 +1112,7 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
     return [...sessionsById.values()];
   }
 
-  function collectRecentTaskRuntimeLogRows(task: ZeusTaskRecord): Array<{ session: AiRuntimeSession; log: AiRuntimeLogEntry }> {
+  function collectRecentTaskRuntimeLogRows(task: AstraTaskRecord): Array<{ session: AiRuntimeSession; log: AiRuntimeLogEntry }> {
     return listTaskRuntimeSessions(task)
       .flatMap((session) => runtimeSessions.listRecentLogs(session.id, 8).map((log: Parameters<typeof toAiRuntimeLogEntry>[0]) => ({ session, log: toAiRuntimeLogEntry(log) })))
       .sort((left, right) => left.log.createdAt.localeCompare(right.log.createdAt) || left.log.id.localeCompare(right.log.id));
@@ -1147,7 +1147,7 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
     return [`Runtime 日志：${task.title} (${task.id})`, ...latestRows.map(({ session, log }) => `- ${session.command} · ${log.stream}: ${redactSensitiveText(log.text.trim()).text}`)].join('\n');
   }
 
-  function exportTelegramTaskLogs(task: ZeusTaskRecord, sessions: readonly AiRuntimeSession[]): string {
+  function exportTelegramTaskLogs(task: AstraTaskRecord, sessions: readonly AiRuntimeSession[]): string {
     const exportDirectory = join(localLogDirectory, 'telegram-exports', sanitizeRuntimeFileName(task.id));
     mkdirSync(exportDirectory, { recursive: true });
     const exportFileName = `${now().toISOString().replace(/[:.]/gu, '-')}-${sanitizeRuntimeFileName(task.id)}.log`;
@@ -1181,10 +1181,10 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
     if (!(await aiRuntimeManager.waitForSessionCompletion(sessionId, 5_000))) {
       aiRuntimeManager.killSession(sessionId, 'SIGKILL');
       if (!(await aiRuntimeManager.waitForSessionCompletion(sessionId, 5_000))) {
-        throw Object.assign(new Error('AI Runtime 超时且无法完成日志排空。'), { code: 'ZEUS_AI_RUNTIME_DRAIN_TIMEOUT' });
+        throw Object.assign(new Error('AI Runtime 超时且无法完成日志排空。'), { code: 'ASTRA_AI_RUNTIME_DRAIN_TIMEOUT' });
       }
     }
-    throw Object.assign(new Error('AI Runtime 执行超时，已终止后台进程。'), { code: 'ZEUS_AI_RUNTIME_EXECUTION_TIMEOUT' });
+    throw Object.assign(new Error('AI Runtime 执行超时，已终止后台进程。'), { code: 'ASTRA_AI_RUNTIME_EXECUTION_TIMEOUT' });
   }
 
   function collectRuntimeAnswer(sessionId: string): string {
@@ -1229,7 +1229,7 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
         `Git Diff 摘要：${project.name} (${project.localPath})`,
         `变更文件 ${diff.files.length} 个，diffTextLength=${diff.diffText.length}`,
         ...diff.files.slice(0, 12).map((file: string) => `- ${file}`),
-        diff.files.length > 12 ? `…另有 ${diff.files.length - 12} 个文件未在 Telegram 中展开` : '完整 diff 请在 Zeus 桌面端或补丁导出中查看。',
+        diff.files.length > 12 ? `…另有 ${diff.files.length - 12} 个文件未在 Telegram 中展开` : '完整 diff 请在 Astra 桌面端或补丁导出中查看。',
       ].join('\n');
     }
     return [`Git Diff：${project.name} (${project.localPath})`, `变更文件 ${diff.files.length} 个：`, ...diff.files.slice(0, 12).map((file: string) => `- ${file}`), diffText ? diffText.slice(0, 1200) : '无 diff 文本。'].join('\n');
@@ -1239,7 +1239,7 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
     const token = await readTelegramToken();
     const allowedUserIds = platformMutableState.telegramSecuritySettings.allowedUserIds;
     const state = getTelegramConfigurationState(token, allowedUserIds);
-    if (!state.enabled || !token) throw telegramCommandRouteError('ZEUS_TELEGRAM_UNCONFIGURED', state.reason, 400);
+    if (!state.enabled || !token) throw telegramCommandRouteError('ASTRA_TELEGRAM_UNCONFIGURED', state.reason, 400);
     platformMutableState.telegramMessageSender ??= createTelegramBotMessageClient({ token });
     const sender = platformMutableState.telegramMessageSender;
     platformMutableState.telegramPollingService ??= createTelegramPollingService({

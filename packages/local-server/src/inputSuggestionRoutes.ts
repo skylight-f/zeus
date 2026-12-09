@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { createHash, randomUUID } from 'node:crypto';
-import { currentDatabasePerformanceTraceId, type InputSuggestionJobRepository, type ConversationSnapshotV2Repository } from '@zeus/storage';
-import { generateConfiguredModelText, modelRef } from '@zeus/ai-runtime';
+import { currentDatabasePerformanceTraceId, type InputSuggestionJobRepository, type ConversationSnapshotV2Repository } from '@astra/storage';
+import { generateConfiguredModelText, modelRef } from '@astra/ai-runtime';
 import {
   classifyAssistantMessage,
   normalizeInputSuggestionSettings,
@@ -12,7 +12,7 @@ import {
   type InputSuggestionResult,
   type InputSuggestionModelOption,
   type InputSuggestionSettings,
-} from '@zeus/shared';
+} from '@astra/shared';
 import type { ModelConnectionService } from './modelConnectionService.js';
 import { createCodexTextPool, type CodexTextGenerationOptions } from './gitCommitCodexGeneration.js';
 import { createInputSuggestionContextReader, inputSuggestionSourcesFingerprint, type InputSuggestionSources } from './inputSuggestionContext.js';
@@ -53,9 +53,9 @@ export function normalizeInputSuggestion(text: string, mode: InputSuggestionRequ
     .replace(/^```[^\n]*\n/u, '')
     .replace(/\n```$/u, '')
     .trim();
-  if (!cleaned || cleaned === 'NO_SUGGESTION') throw Object.assign(new Error('未生成有效的输入建议，请重试。'), { code: 'ZEUS_INPUT_SUGGESTION_OUTPUT_INVALID' });
+  if (!cleaned || cleaned === 'NO_SUGGESTION') throw Object.assign(new Error('未生成有效的输入建议，请重试。'), { code: 'ASTRA_INPUT_SUGGESTION_OUTPUT_INVALID' });
   // 只拒绝异常大的建议，不裁剪正文；润色沿用完整草稿输出。
-  if (mode !== 'polish' && text.length > 4_000) throw Object.assign(new Error('输入建议过长，请重新生成。'), { code: 'ZEUS_INPUT_SUGGESTION_OUTPUT_INVALID' });
+  if (mode !== 'polish' && text.length > 4_000) throw Object.assign(new Error('输入建议过长，请重新生成。'), { code: 'ASTRA_INPUT_SUGGESTION_OUTPUT_INVALID' });
   return mode === 'suggest' ? cleaned : text;
 }
 
@@ -439,7 +439,7 @@ export function registerInputSuggestionRoutes(options: {
         const cause = userFacingErrorCause(error);
         record({ event: 'generation_failed', stage, errorCode: cause.code ?? cause.cause?.code ?? 'unclassified' });
         // 可选功能失败不影响正文；沿用统一脱敏边界保留真实原因，供用户按需查看。
-        return signal.aborted ? cancelledResult() : { ...result, reason: 'failed', cause, ...(cause.code === 'ZEUS_INPUT_SUGGESTION_OUTPUT_INVALID' ? { retryable: true } : {}) };
+        return signal.aborted ? cancelledResult() : { ...result, reason: 'failed', cause, ...(cause.code === 'ASTRA_INPUT_SUGGESTION_OUTPUT_INVALID' ? { retryable: true } : {}) };
       }
     };
     /** 将真实调用与宿主清理绑定，不另建任务安排。 */
@@ -533,32 +533,32 @@ export function registerInputSuggestionRoutes(options: {
     options.getConversation(input.conversationId)?.projectId === input.projectId;
 
   options.server.get('/api/input-suggestions/automatic', async (request: FastifyRequest<{ Querystring: { projectId?: string; conversationId?: string } }>, reply) => {
-    if (!ownsConversation(request.query)) return reply.code(404).send({ error: 'ZEUS_CONVERSATION_NOT_FOUND', message: '会话不存在。' });
+    if (!ownsConversation(request.query)) return reply.code(404).send({ error: 'ASTRA_CONVERSATION_NOT_FOUND', message: '会话不存在。' });
     return { suggestion: automatic?.read(request.query.conversationId) ?? null };
   });
   options.server.post('/api/input-suggestions/automatic/ensure', { bodyLimit: 2_048 }, async (request: FastifyRequest<{ Body: { projectId?: string; conversationId?: string } }>, reply) => {
-    if (!request.body || !ownsConversation(request.body)) return reply.code(404).send({ error: 'ZEUS_CONVERSATION_NOT_FOUND', message: '会话不存在。' });
+    if (!request.body || !ownsConversation(request.body)) return reply.code(404).send({ error: 'ASTRA_CONVERSATION_NOT_FOUND', message: '会话不存在。' });
     automatic?.ensure(request.body.conversationId);
     return { ok: true };
   });
   options.server.post('/api/input-suggestions/automatic/dismiss', { bodyLimit: 2_048 }, async (request: FastifyRequest<{ Body: { projectId?: string; conversationId?: string; completedTurnId?: string } }>, reply) => {
     const turnId = request.body?.completedTurnId;
-    if (!request.body || !ownsConversation(request.body)) return reply.code(404).send({ error: 'ZEUS_CONVERSATION_NOT_FOUND', message: '会话不存在。' });
-    if (typeof turnId !== 'string' || !turnId.trim() || turnId.length > 256) return reply.code(400).send({ error: 'ZEUS_INPUT_SUGGESTION_INVALID', message: '完成轮次身份无效。' });
+    if (!request.body || !ownsConversation(request.body)) return reply.code(404).send({ error: 'ASTRA_CONVERSATION_NOT_FOUND', message: '会话不存在。' });
+    if (typeof turnId !== 'string' || !turnId.trim() || turnId.length > 256) return reply.code(400).send({ error: 'ASTRA_INPUT_SUGGESTION_INVALID', message: '完成轮次身份无效。' });
     const resolvedTurnId = options.repository.resolveTurnId(request.body.conversationId, turnId);
     if (resolvedTurnId) automatic?.dismiss(request.body.conversationId, resolvedTurnId);
     return { ok: true };
   });
   options.server.post('/api/input-suggestions/network', { bodyLimit: 256 }, async (request: FastifyRequest<{ Body: { online?: boolean } }>, reply) => {
-    if (!request.body || typeof request.body.online !== 'boolean' || Object.keys(request.body).some((key) => key !== 'online')) return reply.code(400).send({ error: 'ZEUS_INPUT_SUGGESTION_INVALID', message: '网络状态无效。' });
+    if (!request.body || typeof request.body.online !== 'boolean' || Object.keys(request.body).some((key) => key !== 'online')) return reply.code(400).send({ error: 'ASTRA_INPUT_SUGGESTION_INVALID', message: '网络状态无效。' });
     automatic?.networkChanged(request.body.online);
     return { ok: true };
   });
   options.server.post('/api/input-suggestions/generate', { bodyLimit: 128_000 }, async (request: FastifyRequest<{ Body: unknown }>, reply): Promise<InputSuggestionResult | unknown> => {
-    if (!validInputSuggestionRequest(request.body)) return reply.code(400).send({ error: 'ZEUS_INPUT_SUGGESTION_INVALID', message: '输入建议请求无效，草稿最多支持 16,000 个字符。' });
+    if (!validInputSuggestionRequest(request.body)) return reply.code(400).send({ error: 'ASTRA_INPUT_SUGGESTION_INVALID', message: '输入建议请求无效，草稿最多支持 16,000 个字符。' });
     const input = request.body;
     if ((input.projectId && !options.projectExists(input.projectId)) || (input.conversationId && options.getConversation(input.conversationId)?.projectId !== input.projectId))
-      return reply.code(404).send({ error: 'ZEUS_CONVERSATION_NOT_FOUND', message: '会话不存在。' });
+      return reply.code(404).send({ error: 'ASTRA_CONVERSATION_NOT_FOUND', message: '会话不存在。' });
     const controller = new AbortController();
     /** HTTP 断开只取消该手动调用，Core 持久任务不依赖这个连接。 */
     const disconnect = (): void => {

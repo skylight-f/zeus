@@ -1,7 +1,7 @@
 import { type BrowserWindow, screen, session } from 'electron';
 import { Readable } from 'node:stream';
 import { createPersistentWindow } from './persistentWindow.js';
-import { parseThirdPartyTaskUrl, type ThirdPartyTaskExtract, type ThirdPartyTaskLink } from '@zeus/shared';
+import { parseThirdPartyTaskUrl, type ThirdPartyTaskExtract, type ThirdPartyTaskLink } from '@astra/shared';
 import { browserPartition } from './browserHost.js';
 import { createDesktopProxyRequest } from './networkProxy.js';
 import { readBoundedZentaoResponse } from './zentaoApi.js';
@@ -224,7 +224,7 @@ function safeSourceUrl(value: unknown): string | null {
   }
 }
 
-/** 在独立、无预加载权限的 Zeus 登录窗口打开来源，复用内置浏览器会话。 */
+/** 在独立、无预加载权限的 Astra 登录窗口打开来源，复用内置浏览器会话。 */
 export async function openThirdPartyTaskLogin(parent: BrowserWindow, rawUrl: string): Promise<boolean> {
   /** 登录入口与导入入口共用校验，不接受任意网页。 */
   const link = parseThirdPartyTaskUrl(rawUrl);
@@ -235,7 +235,7 @@ export async function openThirdPartyTaskLogin(parent: BrowserWindow, rawUrl: str
   const width = Math.min(bounds.width, 1000);
   /** 使用独立滚动页面，窄屏也不越出显示器。 */
   const height = Math.min(bounds.height, 800);
-  /** 第三方网页只能使用沙箱浏览器能力，不继承 Zeus 的预加载脚本。 */
+  /** 第三方网页只能使用沙箱浏览器能力，不继承 Astra 的预加载脚本。 */
   const { window: login, reveal } = createPersistentWindow('third-party-task-login-window-state.json', {
     parent,
     show: false,

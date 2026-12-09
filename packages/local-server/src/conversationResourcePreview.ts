@@ -1,8 +1,8 @@
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
-import { filePreviewMime, filePreviewKind, filePreviewLimits, filePreviewRevision, detectSourceLanguage, type ConversationResource, type ConversationResourcePreview, type FileReview } from '@zeus/shared';
-import { getFileReview } from '@zeus/git-core';
+import { filePreviewMime, filePreviewKind, filePreviewLimits, filePreviewRevision, detectSourceLanguage, type ConversationResource, type ConversationResourcePreview, type FileReview } from '@astra/shared';
+import { getFileReview } from '@astra/git-core';
 import { toConversationResourceOpenIntent } from './conversationResources.js';
 
 export function isObjectLike(value: unknown): value is object {
@@ -32,7 +32,7 @@ function readPreviewBytes(path: string, size: number, revision: string): Promise
     size,
     read: readFile(path).then(async (bytes) => {
       const current = await stat(path);
-      if (bytes.byteLength !== size || filePreviewRevision(current) !== revision) throw Object.assign(new Error('文件正在变化，请重新读取预览。'), { code: 'ZEUS_CONVERSATION_RESOURCE_CHANGED' });
+      if (bytes.byteLength !== size || filePreviewRevision(current) !== revision) throw Object.assign(new Error('文件正在变化，请重新读取预览。'), { code: 'ASTRA_CONVERSATION_RESOURCE_CHANGED' });
       return bytes;
     }),
   };
@@ -54,22 +54,22 @@ export async function readConversationResourcePreview(resource: Exclude<Conversa
   const absolutePath = typeof intent.target.absolutePath === 'string' ? resolve(intent.target.absolutePath) : '';
   const allowedRoot = typeof intent.authority.allowedRoot === 'string' ? resolve(intent.authority.allowedRoot) : '';
   if (!absolutePath || !allowedRoot || !isPathInsideRoot(absolutePath, allowedRoot) || absolutePath === allowedRoot) {
-    throw Object.assign(new Error('Conversation resource path is outside its authorized root.'), { code: 'ZEUS_CONVERSATION_RESOURCE_FORBIDDEN' });
+    throw Object.assign(new Error('Conversation resource path is outside its authorized root.'), { code: 'ASTRA_CONVERSATION_RESOURCE_FORBIDDEN' });
   }
   const [rootRealPath, fileRealPath] = await Promise.all([realpath(allowedRoot), realpath(absolutePath)]);
   if (!isPathInsideRoot(fileRealPath, rootRealPath)) {
-    throw Object.assign(new Error('Conversation resource resolves outside its authorized root.'), { code: 'ZEUS_CONVERSATION_RESOURCE_FORBIDDEN' });
+    throw Object.assign(new Error('Conversation resource resolves outside its authorized root.'), { code: 'ASTRA_CONVERSATION_RESOURCE_FORBIDDEN' });
   }
   const fileStat = await stat(fileRealPath);
   if (!fileStat.isFile()) {
-    throw Object.assign(new Error('Conversation resource is not a regular file.'), { code: 'ZEUS_CONVERSATION_RESOURCE_NOT_FILE' });
+    throw Object.assign(new Error('Conversation resource is not a regular file.'), { code: 'ASTRA_CONVERSATION_RESOURCE_NOT_FILE' });
   }
   /** 以授权后的真实路径识别文件，跨消息复用标签，同时区分工作目录与附件副本。 */
   const fileIdentity = createHash('sha256').update(fileRealPath).digest('hex');
   const imageMimeType = conversationImageMimeType(fileRealPath);
   const maximumPreviewBytes = imageMimeType ? filePreviewLimits.image : filePreviewLimits.text;
   if (fileStat.size > maximumPreviewBytes) {
-    throw Object.assign(new Error('Conversation resource is too large for the Zeus preview.'), { code: 'ZEUS_CONVERSATION_RESOURCE_TOO_LARGE' });
+    throw Object.assign(new Error('Conversation resource is too large for the Astra preview.'), { code: 'ASTRA_CONVERSATION_RESOURCE_TOO_LARGE' });
   }
   /** 缓存和监听核对的是同一批字节所对应的文件属性。 */
   const fileRevision = filePreviewRevision(fileStat);
@@ -86,7 +86,7 @@ export async function readConversationResourcePreview(resource: Exclude<Conversa
     };
   }
   if (bytes.includes(0)) {
-    throw Object.assign(new Error('Binary files cannot be rendered in the source preview.'), { code: 'ZEUS_CONVERSATION_RESOURCE_BINARY' });
+    throw Object.assign(new Error('Binary files cannot be rendered in the source preview.'), { code: 'ASTRA_CONVERSATION_RESOURCE_BINARY' });
   }
   const content = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   return {

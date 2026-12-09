@@ -18,7 +18,7 @@ export interface ConversationRepositoryWorktreeOptions extends ConversationWorkt
 export type ConversationWorktreeOptions = ConversationWorktreeBranchOptions | { repositories: ConversationRepositoryWorktreeOptions[] };
 
 /** 新安装与旧设置缺省时使用的任务分支命名空间。 */
-export const defaultTaskBranchPrefix = 'zeus';
+export const defaultTaskBranchPrefix = 'astra';
 
 /**
  * 将用户输入规范为不带结尾斜杠的 Git 分支前缀。

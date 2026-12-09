@@ -5,8 +5,8 @@ import { GitDeliveryRunControl, readGitDeliverySettings, type GitDeliveryClient 
 import { usePresenceOpen } from '../ui/MotionPresence.js';
 import { type Dispatch, type SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useGitDiffReadAhead, useGitDeliveryFileDiff, type GitDiffRead, type GitDiffReadTarget } from '../git/gitDiffReadAhead.js';
-import { buildTaskCommitMessageSuggestion, defaultGitDeliveryMergeMode, gitConflictPreservationInstructions, type GitDeliveryInput, type GitDeliverySettings, type TaskWorkspaceConflictRecovery } from '@zeus/shared';
-import { type DashboardClient, type TaskRecord, ZeusApiError } from '../apiClient.js';
+import { buildTaskCommitMessageSuggestion, defaultGitDeliveryMergeMode, gitConflictPreservationInstructions, type GitDeliveryInput, type GitDeliverySettings, type TaskWorkspaceConflictRecovery } from '@astra/shared';
+import { type DashboardClient, type TaskRecord, AstraApiError } from '../apiClient.js';
 import type {
   TaskBranchFileChange,
   TaskGitFileStatus,
@@ -643,7 +643,7 @@ function TaskGitMergeModalContent(props: TaskGitMergeModalContentProps) {
             return {
               workspaceId: workspace.id,
               repositoryName: repositoryLabel(workspace, zh),
-              status: reason instanceof ZeusApiError && (reason.recoveryRequired || reason.error === 'ZEUS_TASK_WORKSPACE_CONFLICTED') ? 'attention' : 'failed',
+              status: reason instanceof AstraApiError && (reason.recoveryRequired || reason.error === 'ASTRA_TASK_WORKSPACE_CONFLICTED') ? 'attention' : 'failed',
               message: errorMessage(reason, zh),
               error: reason,
             };
@@ -1037,8 +1037,8 @@ function TaskGitMergeModalContent(props: TaskGitMergeModalContentProps) {
   /** 独立窗口直接携带任务工作区身份，不能用项目默认仓库代替任务分支。 */
   async function openFileDiff(nextWorkspaceId: string, path: string): Promise<void> {
     try {
-      if (!window.zeus?.openTaskGitDiffWindow) throw new Error(zh ? '独立差异窗口需要桌面应用。' : 'A separate diff window requires the desktop app.');
-      await window.zeus.openTaskGitDiffWindow({ kind: 'task-git', taskId: props.task.id, workspaceId: nextWorkspaceId, path, scope: diffScope });
+      if (!window.astra?.openTaskGitDiffWindow) throw new Error(zh ? '独立差异窗口需要桌面应用。' : 'A separate diff window requires the desktop app.');
+      await window.astra.openTaskGitDiffWindow({ kind: 'task-git', taskId: props.task.id, workspaceId: nextWorkspaceId, path, scope: diffScope });
     } catch (reason) {
       setError(reason);
     }
@@ -1065,7 +1065,7 @@ function TaskGitMergeModalContent(props: TaskGitMergeModalContentProps) {
   /** 返回实际复制结果，供分支图标显示短暂确认。 */
   async function copyBranchName(branchName: string): Promise<boolean> {
     try {
-      if (window.zeus?.writeClipboardText) await window.zeus.writeClipboardText(branchName);
+      if (window.astra?.writeClipboardText) await window.astra.writeClipboardText(branchName);
       else await navigator.clipboard.writeText(branchName);
       setFeedback({ tone: 'info', text: zh ? `已复制分支名：${branchName}` : `Copied branch name: ${branchName}` });
       return true;
@@ -1558,7 +1558,7 @@ function shortSha(value: string): string {
 }
 
 function isTargetHeadChanged(error: unknown): boolean {
-  return error instanceof ZeusApiError && error.error === 'ZEUS_TARGET_HEAD_CHANGED';
+  return error instanceof AstraApiError && error.error === 'ASTRA_TARGET_HEAD_CHANGED';
 }
 
 function errorMessage(error: unknown, zh: boolean): string {

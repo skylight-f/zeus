@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { AutomationNotification, CommandRun, CommandRunNotification, NotificationItem, TaskReminder } from '@zeus/shared';
+import type { AutomationNotification, CommandRun, CommandRunNotification, NotificationItem, TaskReminder } from '@astra/shared';
 import type { DashboardClient } from '../../apiClient.js';
 import type { WorkspacePageProps } from '../workspace/workspaceContracts.js';
 import { formatVisibleApplicationError } from '../../ui/ApplicationErrorDialog.js';
@@ -209,8 +209,8 @@ export function useNotifications(input: {
         if (item.source === 'automation') opened = await input.onOpenConversation(item);
         else if (item.source === 'command') await input.onOpenCommand(item);
         else if (item.source === 'git_delivery') {
-          if (!window.zeus?.openTaskGitDeliveryWindow) throw new Error('代码交付窗口不可用。');
-          await window.zeus.openTaskGitDeliveryWindow(item.scope.kind === 'task' ? { taskId: item.scope.taskId } : { projectId: item.projectId, conversationId: item.scope.conversationId });
+          if (!window.astra?.openTaskGitDeliveryWindow) throw new Error('代码交付窗口不可用。');
+          await window.astra.openTaskGitDeliveryWindow(item.scope.kind === 'task' ? { taskId: item.scope.taskId } : { projectId: item.projectId, conversationId: item.scope.conversationId });
         } else await input.onOpenTask(item);
         if (opened && item.source !== 'git_delivery') setPendingRead(item);
         return opened;

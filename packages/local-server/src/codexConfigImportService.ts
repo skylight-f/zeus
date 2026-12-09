@@ -43,11 +43,11 @@ export interface CodexConfigImportService {
 
 export function createCodexConfigImportService(options: { sourceRoot: string; targetRoot: string; toolRuntimeCodexHome: string; backupRoot: string; now?: () => Date }): CodexConfigImportService {
   const sourceRoot = resolveAbsolute(options.sourceRoot, 'Codex 配置来源目录');
-  const targetRoot = resolveAbsolute(options.targetRoot, 'Zeus Codex 目录');
-  const toolRuntimeCodexHome = resolveAbsolute(options.toolRuntimeCodexHome, 'Zeus 工具运行目录');
+  const targetRoot = resolveAbsolute(options.targetRoot, 'Astra Codex 目录');
+  const toolRuntimeCodexHome = resolveAbsolute(options.toolRuntimeCodexHome, 'Astra 工具运行目录');
   const backupRoot = resolveAbsolute(options.backupRoot, 'Codex 配置导入备份目录');
   if (sourceRoot === targetRoot || isInside(sourceRoot, targetRoot) || isInside(targetRoot, sourceRoot)) {
-    throw new Error('Codex 配置来源目录与 Zeus Codex 目录不能相同或互相包含。');
+    throw new Error('Codex 配置来源目录与 Astra Codex 目录不能相同或互相包含。');
   }
   if (
     toolRuntimeCodexHome === sourceRoot ||
@@ -57,7 +57,7 @@ export function createCodexConfigImportService(options: { sourceRoot: string; ta
     isInside(targetRoot, toolRuntimeCodexHome) ||
     isInside(toolRuntimeCodexHome, targetRoot)
   ) {
-    throw new Error('Zeus 工具运行目录必须与配置来源和 Provider Home 完全隔离。');
+    throw new Error('Astra 工具运行目录必须与配置来源和 Provider Home 完全隔离。');
   }
 
   async function inspect(): Promise<CodexConfigImportPreview> {
@@ -275,7 +275,7 @@ function rewriteIsolatedRuntimePaths(config: string, sourceRoot: string, targetR
       }
       const assignment = /^(\s*([A-Za-z0-9_-]+)\s*=\s*)(.*)$/u.exec(line);
       if (!assignment) return line;
-      if (assignment[2] === 'SKY_CUA_SERVICE_PATH') return '# Zeus 原生 Computer Use 已停用旧 SKY_CUA_SERVICE_PATH 导入。';
+      if (assignment[2] === 'SKY_CUA_SERVICE_PATH') return '# Astra 原生 Computer Use 已停用旧 SKY_CUA_SERVICE_PATH 导入。';
       if (assignment[2] === 'NODE_REPL_TRUSTED_CODE_PATHS' || assignment[2] === 'NODE_REPL_TRUSTED_SERVICES') {
         return filterRetiredRuntimeAssignment(assignment[1]!, assignment[3]!, line);
       }
@@ -297,13 +297,13 @@ function filterRetiredRuntimeAssignment(prefix: string, rawValue: string, origin
     const parsed = JSON.parse(rawValue) as unknown;
     if (Array.isArray(parsed)) {
       const filtered = parsed.filter((entry) => !retiredRuntimeAssignmentPattern.test(JSON.stringify(entry)));
-      return filtered.length > 0 ? `${prefix}${JSON.stringify(filtered)}` : `# Zeus 原生 Browser/Computer 已移除空的旧 trusted runtime 列表。`;
+      return filtered.length > 0 ? `${prefix}${JSON.stringify(filtered)}` : `# Astra 原生 Browser/Computer 已移除空的旧 trusted runtime 列表。`;
     }
-    if (typeof parsed === 'string') return '# Zeus 原生 Browser/Computer 已移除旧 trusted runtime 路径。';
+    if (typeof parsed === 'string') return '# Astra 原生 Browser/Computer 已移除旧 trusted runtime 路径。';
   } catch {
     // 无法可靠解析时 fail closed：不把旧 Browser/Computer trusted runtime 带入隔离 Provider Home。
   }
-  return '# Zeus 原生 Browser/Computer 已移除无法安全拆分的旧 trusted runtime 配置。';
+  return '# Astra 原生 Browser/Computer 已移除无法安全拆分的旧 trusted runtime 配置。';
 }
 
 async function countSafeNodes(path: string, sourceRoot: string, visited: Set<string>): Promise<number> {

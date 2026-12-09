@@ -1,4 +1,4 @@
-import { classifyAssistantMessage, emptyConversationContextDraft } from '@zeus/shared';
+import { classifyAssistantMessage, emptyConversationContextDraft } from '@astra/shared';
 import type { NativeSessionItemBuffer, NativeSessionState } from './sessionTypes.js';
 import { isInputSuggestionPendingMessage, isInputSuggestionReply } from './sessionSelectors.js';
 

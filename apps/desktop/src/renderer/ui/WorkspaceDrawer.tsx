@@ -61,7 +61,7 @@ export function WorkspaceDrawer(props: WorkspaceDrawerProps) {
       aria-label={props.label}
       onKeyDown={handleWorkspaceDrawerKeyDown}
       className="macos-ai-app workspace-drawer-portal-root"
-      data-zeus-primitive="drawer"
+      data-astra-primitive="drawer"
       data-motion-state={open ? 'open' : 'closing'}
       inert={!open}
       aria-hidden={!open || undefined}

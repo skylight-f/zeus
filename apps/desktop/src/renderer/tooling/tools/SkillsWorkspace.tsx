@@ -35,7 +35,7 @@ export function SkillsWorkspace(props: { client: SkillsClient | null; language: 
   const load = useCallback(
     async (forceReload = false) => {
       if (!props.client) {
-        setError(zh ? '当前 Zeus 后台不支持管理技能。' : 'The current Zeus background service does not support skill management.');
+        setError(zh ? '当前 Astra 后台不支持管理技能。' : 'The current Astra background service does not support skill management.');
         setLoading(false);
         return;
       }
@@ -289,7 +289,7 @@ export function SkillsWorkspace(props: { client: SkillsClient | null; language: 
                   : undefined
               }
             />
-            <p className="zeus-form-description">
+            <p className="astra-form-description">
               {zh
                 ? '安装只复制和校验文件。使用时，指令与脚本会按工作流权限运行，请选择可信来源。'
                 : 'Installation only copies and validates files. When used, instructions and scripts run with workflow permissions. Choose a trusted source.'}
@@ -306,7 +306,7 @@ export function SkillsWorkspace(props: { client: SkillsClient | null; language: 
         {pendingRemoval ? (
           <FormDialog
             title={zh ? `移除“${pendingRemoval.name}”？` : `Remove “${pendingRemoval.name}”?`}
-            description={zh ? '将删除 Zeus 用户技能目录中的对应文件，并清除引用此技能的工作流默认设置。' : 'This deletes its files from the Zeus user skills directory and clears workflow defaults that reference it.'}
+            description={zh ? '将删除 Astra 用户技能目录中的对应文件，并清除引用此技能的工作流默认设置。' : 'This deletes its files from the Astra user skills directory and clears workflow defaults that reference it.'}
             zh={zh}
             busy={Boolean(removingId)}
             danger

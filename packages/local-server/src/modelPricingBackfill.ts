@@ -1,6 +1,6 @@
-import { aggregateRequestPrices, estimateModelPrice, sumEstimatedCosts, type ModelPricingCatalog, type UsageRequestPriceSnapshot } from '@zeus/shared';
-import type { ModelConnectionRecord } from '@zeus/ai-runtime';
-import type { CodexUsageLedgerRepository, ConversationRepository } from '@zeus/storage';
+import { aggregateRequestPrices, estimateModelPrice, sumEstimatedCosts, type ModelPricingCatalog, type UsageRequestPriceSnapshot } from '@astra/shared';
+import type { ModelConnectionRecord } from '@astra/ai-runtime';
+import type { CodexUsageLedgerRepository, ConversationRepository } from '@astra/storage';
 
 /** 连接目录更新后只补逐请求缺价，不覆盖已有金额或跨供应商借用费率。 */
 export function backfillConnectionPrices(connection: ModelConnectionRecord, catalog: ModelPricingCatalog, options: { ledger: CodexUsageLedgerRepository; conversations: ConversationRepository; now: string }): string[] {

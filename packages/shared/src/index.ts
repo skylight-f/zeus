@@ -11,7 +11,7 @@ export * from './automationTime.js';
 export * from './dateTimeFormat.js';
 export * from './notifications.js';
 import type { UserFacingErrorCause } from './userFacingError.js';
-/** Zeus 任务状态：只描述真实任务生命周期，不承载任何示例或 mock 业务数据。 */
+/** Astra 任务状态：只描述真实任务生命周期，不承载任何示例或 mock 业务数据。 */
 export * from './taskPush.js';
 export * from './credentialTextRedaction.js';
 export * from './temporaryWorkspace.js';
@@ -150,7 +150,7 @@ export const taskManagementStatusOrder = ['todo', 'in_development', 'in_testing'
 
 export interface TaskManagementStatusDefinition {
   id: TaskManagementStatus;
-  /** null 表示继续使用 Zeus 随语言切换的默认文案；用户改名后保存真实输入。 */
+  /** null 表示继续使用 Astra 随语言切换的默认文案；用户改名后保存真实输入。 */
   label: string | null;
   /** 用户选择的单一主色；各主题下的文字、边框和浅底由界面自动派生。 */
   color: string;
@@ -349,17 +349,17 @@ export function isTaskStatusFilter(value: unknown): value is TaskStatusFilter {
   return value === '' || value === 'unfinished' || isTaskManagementStatus(value);
 }
 
-/** Zeus 事件命名统一使用 zeus.* 命名空间，便于落库、日志和 WebSocket 过滤。 */
-export enum ZeusEventKind {
-  ProjectCreated = 'zeus.project.created',
-  ProjectUpdated = 'zeus.project.updated',
-  TaskCreated = 'zeus.task.created',
-  TaskUpdated = 'zeus.task.updated',
-  RuntimeUpdated = 'zeus.runtime.updated',
-  TerminalOutput = 'zeus.terminal.output',
-  GitUpdated = 'zeus.git.updated',
-  TelegramUpdated = 'zeus.telegram.updated',
-  SecurityWarning = 'zeus.security.warning',
+/** Astra 事件命名统一使用 astra.* 命名空间，便于落库、日志和 WebSocket 过滤。 */
+export enum AstraEventKind {
+  ProjectCreated = 'astra.project.created',
+  ProjectUpdated = 'astra.project.updated',
+  TaskCreated = 'astra.task.created',
+  TaskUpdated = 'astra.task.updated',
+  RuntimeUpdated = 'astra.runtime.updated',
+  TerminalOutput = 'astra.terminal.output',
+  GitUpdated = 'astra.git.updated',
+  TelegramUpdated = 'astra.telegram.updated',
+  SecurityWarning = 'astra.security.warning',
 }
 
 /** 任务页一级视图；列表内部的层级和平铺不属于一级视图。 */
@@ -367,7 +367,7 @@ export type TaskPageViewMode = 'list' | 'board';
 
 export const taskBoardGroupProperties = ['managementStatus', 'priority', 'taskType', 'tags', 'parentTask', 'runStatus', 'branchStatus', 'source'] as const;
 export type TaskBoardGroupProperty = (typeof taskBoardGroupProperties)[number];
-export const taskBoardEmptyGroupId = '__zeus_none__';
+export const taskBoardEmptyGroupId = '__astra_none__';
 
 export const taskBoardCardProperties = ['code', 'managementStatus', 'priority', 'taskType', 'runStatus', 'branchStatus', 'tags', 'parentTask', 'source', 'createdAt', 'updatedAt', 'deadline'] as const;
 export type TaskBoardCardProperty = (typeof taskBoardCardProperties)[number];
@@ -640,7 +640,7 @@ export * from './conversationInformation.js';
 export * from './sourceLanguage.js';
 export * from './thirdPartyTask.js';
 
-/** 禅道对象类型只从链接结构识别；Zeus 不会主动调用禅道接口。 */
+/** 禅道对象类型只从链接结构识别；Astra 不会主动调用禅道接口。 */
 export type ZentaoLinkKind = 'bug' | 'story' | 'task';
 
 export type ZentaoLinkInfo = { kind: 'zentao'; zentaoKind: ZentaoLinkKind; objectId: string; url: string } | { kind: 'unsupported'; url: string } | { kind: 'invalid' };
@@ -679,7 +679,7 @@ export function extractZentaoTaskLink(text: string): string | null {
   return link.kind === 'zentao' ? trimmed : null;
 }
 
-/** 禅道对象映射到 Zeus 任务类型：缺陷归入缺陷，需求与任务归入需求。 */
+/** 禅道对象映射到 Astra 任务类型：缺陷归入缺陷，需求与任务归入需求。 */
 export function zentaoTaskType(zentaoKind: ZentaoLinkKind): TaskType {
   return zentaoKind === 'bug' ? 'defect' : 'requirement';
 }
@@ -782,7 +782,7 @@ export interface ZentaoTaskSyncRequest {
 
 /** 一次由当前禅道账号登记的工时，不使用 AI 运行时长推算。 */
 export interface ZentaoTaskEffortRequest {
-  /** Zeus 本地任务编号，远端编号由服务端关联解析。 */
+  /** Astra 本地任务编号，远端编号由服务端关联解析。 */
   taskId: string;
   /** 确认时的本地任务修订时间，防止提交到已改变的关联。 */
   expectedUpdatedAt: string;
@@ -812,7 +812,7 @@ export interface ZentaoTaskEffort {
   left: number;
 }
 
-/** 工时汇总与日志均来自禅道，不在 Zeus 建立独立账本。 */
+/** 工时汇总与日志均来自禅道，不在 Astra 建立独立账本。 */
 export interface ZentaoTaskEffortsResult {
   /** 远端任务的当前状态和工时汇总。 */
   task: ZentaoRemoteItemDetail;

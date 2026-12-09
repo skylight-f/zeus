@@ -35,7 +35,7 @@ export function TaskPushSupplementalAttachmentCards(props: {
   );
 
   const loadPreview = useCallback(async (attachment: TaskPushSupplementalAttachmentDraft) => {
-    const bridge = window.zeus?.getConversationResourcePreview;
+    const bridge = window.astra?.getConversationResourcePreview;
     if (!bridge) return null;
     return bridge({ ...(attachment.localPath ? { localPath: attachment.localPath } : {}), ...(attachment.uploadRef ? { uploadRef: attachment.uploadRef } : {}) });
   }, []);

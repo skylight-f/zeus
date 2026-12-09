@@ -43,7 +43,7 @@
 }
 /* 行号区与正文分层；细轨道避免长文档出现醒目的滚动边框。 */
 .code-diff-view .cm-gutters {
-  border-inline-end: 1px solid var(--zeus-control-border);
+  border-inline-end: 1px solid var(--astra-control-border);
 }
 .code-diff-view .cm-scroller::-webkit-scrollbar {
   width: 6px;
@@ -118,20 +118,20 @@
   padding: 0;
   border: 0;
   border-radius: 3px;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   background: transparent;
   cursor: pointer;
 }
 .code-diff-revert:hover:not(:disabled) {
-  color: var(--zeus-product-text);
-  background: var(--zeus-control-hover);
+  color: var(--astra-product-text);
+  background: var(--astra-control-hover);
 }
 .code-diff-revert:disabled {
   opacity: 0.4;
   cursor: default;
 }
 .code-diff-revert:focus-visible {
-  outline: 2px solid var(--zeus-control-accent);
+  outline: 2px solid var(--astra-control-accent);
   outline-offset: -2px;
 }
 /* 细线双箭头表示把左侧区块恢复到右侧，图形始终在首行内居中。 */
@@ -147,10 +147,10 @@
 .code-diff-revert-dialog {
   width: min(420px, calc(100vw - 32px));
   padding: 20px;
-  border: 1px solid var(--zeus-control-border);
+  border: 1px solid var(--astra-control-border);
   border-radius: 10px;
-  background: var(--zeus-product-panel);
-  color: var(--zeus-product-text);
+  background: var(--astra-product-panel);
+  color: var(--astra-product-text);
   box-shadow: 0 12px 36px #0003;
 }
 .code-diff-revert-dialog p {
@@ -164,17 +164,17 @@
 }
 .code-diff-revert-dialog button {
   padding: 6px 12px;
-  border: 1px solid var(--zeus-control-border);
+  border: 1px solid var(--astra-control-border);
   border-radius: 5px;
   color: inherit;
-  background: var(--zeus-product-panel-muted);
+  background: var(--astra-product-panel-muted);
   cursor: pointer;
 }
 .code-diff-line.is-header,
 .code-diff-line.is-metadata,
 .code-diff-line.is-empty {
-  background: var(--zeus-product-panel-muted);
-  color: var(--zeus-product-muted);
+  background: var(--astra-product-panel-muted);
+  color: var(--astra-product-muted);
 }
 /* 区块范围是辅助信息，正文继续保持固定行高与完整补丁文本。 */
 .code-diff-line.is-header {
@@ -202,7 +202,7 @@
   flex: none;
   gap: 6px;
   padding: 6px 10px;
-  border-bottom: 1px solid var(--zeus-product-line);
+  border-bottom: 1px solid var(--astra-product-line);
 }
 .project-git-diff-hunk-select {
   max-width: 50%;
@@ -210,7 +210,7 @@
   margin-inline-end: auto;
   font: inherit;
   color: inherit;
-  background: var(--zeus-product-panel);
+  background: var(--astra-product-panel);
 }
 
 /* 共享控件进入现有标题行，快照入口保留自身的一行操作。 */
@@ -242,7 +242,7 @@
   border: 0;
   border-radius: 5px;
   background: transparent;
-  color: var(--zeus-product-text);
+  color: var(--astra-product-text);
   font: inherit;
   white-space: nowrap;
   cursor: pointer;
@@ -252,23 +252,23 @@
   cursor: default;
 }
 .diff-review-toolbar button:hover:not(:disabled) {
-  background: var(--zeus-control-hover);
+  background: var(--astra-control-hover);
 }
 .diff-review-toolbar button:focus-visible,
 .code-diff-fold:focus-visible {
-  outline: 2px solid var(--zeus-control-accent);
+  outline: 2px solid var(--astra-control-accent);
   outline-offset: -2px;
 }
 .diff-review-toolbar .diff-review-range {
   display: inline-flex;
   padding: 2px;
   border-radius: 6px;
-  background: var(--zeus-product-panel-muted);
+  background: var(--astra-product-panel-muted);
   color: inherit;
 }
 .diff-review-range button[aria-pressed='true'] {
-  background: var(--zeus-product-panel);
-  box-shadow: 0 0 0 1px var(--zeus-control-border);
+  background: var(--astra-product-panel);
+  box-shadow: 0 0 0 1px var(--astra-control-border);
 }
 .diff-review-navigation {
   display: inline-flex;
@@ -278,7 +278,7 @@
 .diff-review-position {
   min-width: 4ch;
   font-size: 11px;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -286,9 +286,9 @@
   z-index: 1000;
   min-width: 180px;
   padding: 4px;
-  border: 1px solid var(--zeus-control-border);
+  border: 1px solid var(--astra-control-border);
   border-radius: 8px;
-  background: var(--zeus-product-panel);
+  background: var(--astra-product-panel);
   box-shadow: 0 6px 24px #0002;
 }
 .diff-review-menu button {
@@ -300,12 +300,12 @@
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: var(--zeus-product-text);
+  color: var(--astra-product-text);
   font: inherit;
 }
 .diff-review-menu button:hover,
 .diff-review-menu button:focus-visible {
-  background: var(--zeus-control-hover);
+  background: var(--astra-control-hover);
 }
 .diff-review-menu button[aria-checked='true']::after {
   content: '✓';
@@ -336,7 +336,7 @@
 }
 .code-diff-view .code-diff-fold:hover:not(:disabled),
 .code-diff-editable .cm-editor .cm-collapsedLines:hover {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
 }
 /* 两种编辑器共用连续波浪，不再绘制居中文字及两端装饰字符。 */
 .code-diff-view .code-diff-fold::before,
@@ -354,7 +354,7 @@
   content: none;
 }
 .code-diff-editable .cm-collapsedLines:focus-visible {
-  outline: 2px solid var(--zeus-control-accent);
+  outline: 2px solid var(--astra-control-accent);
   outline-offset: 0;
 }
 /* 连接层只绘制两栏间隙，鼠标拖选、恢复和分隔条继续接收原有事件。 */

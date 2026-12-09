@@ -1,10 +1,10 @@
 import type { TaskWorkToolPort } from './taskWorkDynamicTools.js';
 import type { ConversationDispatchPerformanceSample } from './performanceObservability.js';
-import type { AsyncQuestionAnswer } from '@zeus/shared';
+import type { AsyncQuestionAnswer } from '@astra/shared';
 import type { ConversationSourceContextReader } from './conversationSourceContext.js';
-import type { UserFacingErrorCause } from '@zeus/shared';
-import type { CodexAppServerManager, CodexServerRequestResponse } from '@zeus/ai-runtime';
-import type { CodexBootstrapAdditionalContext, TaskPushMessageLayout } from '@zeus/shared';
+import type { UserFacingErrorCause } from '@astra/shared';
+import type { CodexAppServerManager, CodexServerRequestResponse } from '@astra/ai-runtime';
+import type { CodexBootstrapAdditionalContext, TaskPushMessageLayout } from '@astra/shared';
 import type {
   CommandDeliveryRepository,
   ConversationCollaborationMode,
@@ -22,25 +22,25 @@ import type {
   ConversationTurnRepository,
   ProviderEventReceiptRepository,
   SettingRepository,
-  ZeusConversationGoalRecord,
-  ZeusDatabase,
-} from '@zeus/storage';
+  AstraConversationGoalRecord,
+  AstraDatabase,
+} from '@astra/storage';
 import type { BrowserAutomationPort } from './browserAutomation.js';
-import type { ZeusToolAuditEvent } from './zeusToolRegistry.js';
+import type { AstraToolAuditEvent } from './astraToolRegistry.js';
 import type { CodexUsageService } from './codexUsageService.js';
 import type { ProviderDispatchContextCompiler } from './contextDispatchService.js';
 import type { ConversationSegmentLifecycle } from './conversationExecutionCoordinator.js';
 import type { ManagedConversationToolResultStore } from './conversationPortableContext.js';
 import type { ConversationEventFlowControl } from './eventFlowControl.js';
 import type { TurnChangeSetService } from './turnChangeSets.js';
-import type { ZeusConversationPluginRuntime } from './zeusConversationPluginRuntime.js';
+import type { AstraConversationPluginRuntime } from './astraConversationPluginRuntime.js';
 
 export interface CreateCodexNativeConversationCoordinatorOptions {
   manager: CodexAppServerManager;
   enabled: boolean;
   commandPath: string | (() => string);
   externalAgentHome?: string;
-  db: ZeusDatabase;
+  db: AstraDatabase;
   conversations: ConversationRepository;
   turns: ConversationTurnRepository;
   providerItems: ConversationProviderItemRepository;
@@ -53,7 +53,7 @@ export interface CreateCodexNativeConversationCoordinatorOptions {
   planActions: ConversationPlanActionRepository;
   goals: ConversationGoalRepository;
   /** 双执行链交接目标时记录唯一控制来源。 */
-  goalControls?: import('@zeus/storage').ConversationRuntimeRepository;
+  goalControls?: import('@astra/storage').ConversationRuntimeRepository;
   /** 操作任务交接的正文保留在历史中，等待实际结果后再提醒。 */
   isOperationHandoff?(conversationId: string, turnId: string): boolean;
   receipts: ProviderEventReceiptRepository;
@@ -79,8 +79,8 @@ export interface CreateCodexNativeConversationCoordinatorOptions {
   workTools?: TaskWorkToolPort;
   /** 具备产品来源查询时，向模型注册只读历史入口。 */
   sourceContexts?: ConversationSourceContextReader;
-  plugins?: ZeusConversationPluginRuntime;
-  auditNativeTool?: (event: ZeusToolAuditEvent) => void | Promise<void>;
+  plugins?: AstraConversationPluginRuntime;
+  auditNativeTool?: (event: AstraToolAuditEvent) => void | Promise<void>;
   trustedAttachmentRoots: string[];
   generatedImageRoot?: string;
   /** 当前身份的产物目录，供实时与历史答复共用图片归档。 */
@@ -356,7 +356,7 @@ export interface StartTaskConversationInput {
   holdDispatch?: boolean;
   /** 已经编码为 app-server v2 线协议的模型上下文。 */
   additionalContext?: CodexBootstrapAdditionalContext;
-  /** 由专用业务入口保存的可恢复准备信封，只供 Zeus 使用。 */
+  /** 由专用业务入口保存的可恢复准备信封，只供 Astra 使用。 */
   operationContext?: Record<string, unknown>;
   /** 后台追赶分支产生的 Provider turn，不投影成新的用户消息。 */
   internalOperation?: boolean;
@@ -612,12 +612,12 @@ export interface CodexNativeConversationCoordinator {
   snoozeRequest(input: SnoozeNativeRequestInput): Promise<void>;
 
   respondToPlanImplementationRequest(input: RespondPlanImplementationRequestInput): Promise<NativeAcceptedOperation>;
-  setGoal(input: SetNativeGoalInput): Promise<ZeusConversationGoalRecord>;
+  setGoal(input: SetNativeGoalInput): Promise<AstraConversationGoalRecord>;
   /** 对旧线程停止原生自动推进，不因新线程身份覆盖而误发。 */
   pauseGoalForHandoff(input: { conversationId: string; threadId: string }): Promise<void>;
-  readGoal(input: { conversationId: string }): Promise<ZeusConversationGoalRecord | null>;
-  pauseGoal(input: { conversationId: string }): Promise<ZeusConversationGoalRecord>;
-  resumeGoal(input: { conversationId: string }): Promise<ZeusConversationGoalRecord>;
+  readGoal(input: { conversationId: string }): Promise<AstraConversationGoalRecord | null>;
+  pauseGoal(input: { conversationId: string }): Promise<AstraConversationGoalRecord>;
+  resumeGoal(input: { conversationId: string }): Promise<AstraConversationGoalRecord>;
   clearGoal(input: { conversationId: string }): Promise<{ cleared: boolean }>;
   recover(): Promise<void>;
   close(): Promise<void>;

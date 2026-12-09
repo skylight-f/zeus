@@ -31,8 +31,8 @@ export function AnimatedSize({ changeKey, children }: { changeKey: unknown; chil
     if (from === null || Math.abs(from - to) < 1 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     /** 时长和缓动来自同一品牌动效配置。 */
     const style = getComputedStyle(element);
-    const duration = Number.parseFloat(style.getPropertyValue('--zeus-motion-duration-layer-enter')) || 220;
-    const easing = style.getPropertyValue('--zeus-motion-ease-out').trim() || 'ease-out';
+    const duration = Number.parseFloat(style.getPropertyValue('--astra-motion-duration-layer-enter')) || 220;
+    const easing = style.getPropertyValue('--astra-motion-ease-out').trim() || 'ease-out';
     const animation = element.animate(
       [
         { height: `${from}px`, overflow: 'clip' },
@@ -50,7 +50,7 @@ export function AnimatedSize({ changeKey, children }: { changeKey: unknown; chil
       });
   }, [changeKey]);
   return (
-    <div ref={ref} data-zeus-primitive="animated-size" style={{ display: 'flow-root' }}>
+    <div ref={ref} data-astra-primitive="animated-size" style={{ display: 'flow-root' }}>
       {children}
     </div>
   );

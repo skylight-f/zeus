@@ -1,4 +1,4 @@
-import type { CodexOfficialUsageSnapshot, UsageProviderKind } from '@zeus/shared';
+import type { CodexOfficialUsageSnapshot, UsageProviderKind } from '@astra/shared';
 import type { AgentDescriptor, AgentKind } from './agentRuntimeContracts.js';
 
 /** 运行时可向菜单栏和用量详情提供的本地供应商状态。 */
@@ -77,8 +77,8 @@ export function createAgentRuntimeRegistry(registrations: readonly AgentRuntimeR
   };
 }
 
-export function createAgentNotAvailableError(kind: AgentKind): Error & { code: 'ZEUS_AGENT_NOT_AVAILABLE' } {
-  return Object.assign(new Error(`Agent is not available: ${kind}`), { code: 'ZEUS_AGENT_NOT_AVAILABLE' as const });
+export function createAgentNotAvailableError(kind: AgentKind): Error & { code: 'ASTRA_AGENT_NOT_AVAILABLE' } {
+  return Object.assign(new Error(`Agent is not available: ${kind}`), { code: 'ASTRA_AGENT_NOT_AVAILABLE' as const });
 }
 
 function cloneAgentDescriptor(descriptor: AgentDescriptor): AgentDescriptor {

@@ -2,7 +2,7 @@ import { reconcileCurrentReasoningItem } from '../src/renderer/session/reasoning
 import { SystemMessagesQa } from './system-messages-qa.js';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ModelSelectQa } from './model-select-qa.js';
-import { asyncMessageQuestions, conversationQuestionNavigationExcerpt, buildTaskPushLayout, describeUserFacingError, formatAsyncQuestionAnswer, type ConversationNavigationEntry, type UserFacingErrorCause } from '@zeus/shared';
+import { asyncMessageQuestions, conversationQuestionNavigationExcerpt, buildTaskPushLayout, describeUserFacingError, formatAsyncQuestionAnswer, type ConversationNavigationEntry, type UserFacingErrorCause } from '@astra/shared';
 import { ConversationTranscript, MessageDeliveryOutcomeFeedback, transcriptRunStatus, type SessionCreationStatus } from '../src/renderer/session/ConversationTranscript.js';
 import { ApplicationErrorDialogHost, VisibleApplicationError } from '../src/renderer/ui/ApplicationErrorDialog.js';
 import { GoalPanel, GoalRail } from '../src/renderer/session/GoalPanel.js';
@@ -19,7 +19,7 @@ import '../src/renderer/code/projectSourceWorkspace.css';
 import '../src/renderer/features/digital-employees/digitalEmployees.css';
 import { ConversationInlineResource, ConversationResourceCards, defaultOpenTarget } from '../src/renderer/session/ConversationResources.js';
 import { ConversationComposer, type ComposerRuntimeSettings } from '../src/renderer/session/ConversationComposer.js';
-import type { ZeusBrowserPreparedSubmission } from '@zeus/shared';
+import type { AstraBrowserPreparedSubmission } from '@astra/shared';
 import { QueuedConversationMessages } from '../src/renderer/session/QueuedConversationMessages.js';
 import { composerQueuedSubmissions } from '../src/renderer/session/conversationQueuePresentation.js';
 import { SessionActivityGroup } from '../src/renderer/session/SessionActivity.js';
@@ -33,7 +33,7 @@ import { ThreadItemView } from '../src/renderer/session/ThreadItemView.js';
 import { ProjectConversationTree } from '../src/renderer/session/ProjectConversationTree.js';
 import type { NativeConversationChoice } from '../src/renderer/session/sessionTypes.js';
 import { TaskGitDiffTable } from '../src/renderer/task/TaskGitDiffTable.js';
-import type { ConversationCodeComment, ConversationOpenTarget, ConversationResource, ConversationResourcePreview, ConversationResponseAnnotation, TurnChangeSet } from '@zeus/shared';
+import type { ConversationCodeComment, ConversationOpenTarget, ConversationResource, ConversationResourcePreview, ConversationResponseAnnotation, TurnChangeSet } from '@astra/shared';
 import { ModalPortal } from '../src/renderer/ui/ModalPortal.js';
 import { AsyncQuestionPanel } from '../src/renderer/session/AsyncQuestionMessage.js';
 import { normalizeRequestQuestions, RequestUserInputPanel } from '../src/renderer/session/PendingRequestSurface.js';
@@ -86,7 +86,7 @@ const scenes: QaScene[] = [
   { query: 'model-select', title: '模型选择与置顶', summary: '共享选择框的分组、焦点、搜索和持久置顶。', answer: '', activities: [] },
   { query: 'paste-focus', title: '附件粘贴焦点', summary: '真实任务输入的异步附件与光标保持。', answer: '', activities: [] },
   { query: 'composer', title: '粘贴 Markdown', summary: '真实输入组件的 Markdown 排版、直接编辑和发送原文。', answer: '', activities: [] },
-  { query: 'system-messages', title: 'Zeus 系统消息', summary: '持久化、恢复和草稿归属。', answer: '', activities: [] },
+  { query: 'system-messages', title: 'Astra 系统消息', summary: '持久化、恢复和草稿归属。', answer: '', activities: [] },
   { query: 'error-order', title: '报错后的消息顺序', summary: '失败记录固定在发生位置。', answer: '', activities: [] },
   { query: 'error-layout', title: '会话错误提示预览', summary: '已确认的提示样式直接来自会话组件。', answer: '', activities: [] },
   { query: 'send-feedback', title: '发送状态反馈', summary: '本地发送、连接恢复与错误使用生产组件。', answer: '', activities: [] },
@@ -112,7 +112,7 @@ const scenes: QaScene[] = [
     answer: '正在收口最后一项工作。',
     activities: [
       { type: 'commandExecution', status: 'completed', payload: { command: ['pnpm', 'typecheck'] } },
-      { type: 'webSearch', status: 'completed', payload: { query: 'Zeus 会话视觉验收' } },
+      { type: 'webSearch', status: 'completed', payload: { query: 'Astra 会话视觉验收' } },
       { type: 'commandExecution', status: 'in_progress', payload: { command: ['pnpm', 'build'] } },
     ],
   },
@@ -158,7 +158,7 @@ function MermaidPreviewQa(props: { answer: string }) {
   /** 同一正文按应用实际主题容器显示。 */
   const [dark, setDark] = useState(false);
   return (
-    <main className={`macos-ai-app zeus-shell session-codex-parity-v1 qa-error-layout theme-${dark ? 'dark' : 'light'}`} data-theme={dark ? 'dark' : 'light'}>
+    <main className={`macos-ai-app astra-shell session-codex-parity-v1 qa-error-layout theme-${dark ? 'dark' : 'light'}`} data-theme={dark ? 'dark' : 'light'}>
       <header className="qa-error-layout-heading">
         <h1>会话图表预览</h1>
         <nav>
@@ -188,7 +188,7 @@ function MermaidPreviewQa(props: { answer: string }) {
 export function SessionQaApp(props: { scene: QaScene }) {
   // 完整测试包通过开发入口承载 QA 时，只有组件实际挂载后才报告界面就绪。
   useEffect(() => {
-    window.zeus?.reportRendererBootstrapReady?.();
+    window.astra?.reportRendererBootstrapReady?.();
   }, []);
   if (props.scene.query === 'tool-design') return <ToolDesignQa scene={props.scene} />;
   if (props.scene.query === 'mermaid') return <MermaidPreviewQa answer={props.scene.answer} />;
@@ -212,7 +212,7 @@ export function SessionQaApp(props: { scene: QaScene }) {
   if (props.scene.query === 'copy') return <CopyErrorQa />;
   const items = props.scene.activities.map((_, index) => activity(props.scene, index));
   return (
-    <main className="macos-ai-app zeus-shell qa-page">
+    <main className="macos-ai-app astra-shell qa-page">
       <header className="qa-heading">
         <p>2026-09-02 · 数据驱动视觉验收</p>
         <h1>{props.scene.title}</h1>
@@ -271,7 +271,7 @@ function ToolDesignQa(props: { scene: QaScene }) {
     setOpened(`${resource.displayName} → ${target}`);
   }
   return (
-    <main className={`macos-ai-app zeus-shell session-codex-parity-v1 qa-error-layout theme-${dark ? 'dark' : 'light'}`} data-theme={dark ? 'dark' : 'light'}>
+    <main className={`macos-ai-app astra-shell session-codex-parity-v1 qa-error-layout theme-${dark ? 'dark' : 'light'}`} data-theme={dark ? 'dark' : 'light'}>
       <header className="qa-error-layout-heading">
         <h1>{props.scene.title}</h1>
         <nav>
@@ -363,7 +363,7 @@ function ConversationVisibilityQa() {
     setResult(`运行检查通过：展示 ${actual.length} 条会话，普通额度 ${limit}，${running ? '10 条进行中' : '运行已结束'}`);
   }
   return (
-    <main className="macos-ai-app zeus-shell session-codex-parity-v1 qa-error-layout theme-light" data-theme="light">
+    <main className="macos-ai-app astra-shell session-codex-parity-v1 qa-error-layout theme-light" data-theme="light">
       <header className="qa-error-layout-heading">
         <div>
           <h1>进行中会话展示</h1>
@@ -443,8 +443,8 @@ function QueueActionsQa() {
   const [result, setResult] = useState('等待检查');
   useEffect(() => {
     /** 浏览器场景只模拟宿主资源桥；Electron 保留真实选择、授权和预览能力。 */
-    if (window.zeus) return;
-    window.zeus = {
+    if (window.astra) return;
+    window.astra = {
       chooseConversationResources: async () => [{ name: '新增附件.txt', mime: 'text/plain', size: 12, kind: 'file', uploadRef: 'qa:queue-picked' }],
       authorizeConversationFiles: async (files, source) => {
         await nextQaTask();
@@ -455,9 +455,9 @@ function QueueActionsQa() {
       },
       materializeConversationResources: async (resources) =>
         resources.map((resource) => ({ name: resource.name ?? 'Pasted text.txt', mime: 'text/plain', size: new Blob([resource.text ?? '']).size, kind: 'pasted_text', restorableText: resource.text, uploadRef: 'qa:queue:text' })),
-    } as NonNullable<Window['zeus']>;
+    } as NonNullable<Window['astra']>;
     return () => {
-      delete window.zeus;
+      delete window.astra;
     };
   }, []);
   /** 定稿对照文本与英文文本具有同一含义。 */
@@ -501,11 +501,11 @@ function QueueActionsQa() {
           : []),
       error:
         scenario === 'outcome_unknown'
-          ? { code: 'ZEUS_CODEX_RPC_PROTOCOL_ERROR', message: 'Codex 响应无法读取，已发出的操作需要核对结果。', recoveryRequired: true }
+          ? { code: 'ASTRA_CODEX_RPC_PROTOCOL_ERROR', message: 'Codex 响应无法读取，已发出的操作需要核对结果。', recoveryRequired: true }
           : scenario === 'recovery_required'
-            ? { code: 'ZEUS_NATIVE_PROVIDER_STATE_UNCONFIRMED', message: 'Provider thread state cannot confirm a safe idle dispatch boundary.' }
+            ? { code: 'ASTRA_NATIVE_PROVIDER_STATE_UNCONFIRMED', message: 'Provider thread state cannot confirm a safe idle dispatch boundary.' }
             : scenario === 'failed' || scenario === 'preflight_failed'
-              ? { code: 'ZEUS_NATIVE_SUBMISSION_NOT_DISPATCHED', message: '消息在发送前失败。' }
+              ? { code: 'ASTRA_NATIVE_SUBMISSION_NOT_DISPATCHED', message: '消息在发送前失败。' }
               : null,
     }))
     .filter((submission) => outcomes[submission.id] !== 'deleted');
@@ -634,7 +634,7 @@ function QueueActionsQa() {
     setResult(`运行检查通过：${scenario} / ${sample} / ${language}`);
   }
   return (
-    <main className={`macos-ai-app zeus-shell session-codex-parity-v1 qa-error-layout ${dark ? 'theme-dark' : 'theme-light'}`} data-theme={dark ? 'dark' : 'light'}>
+    <main className={`macos-ai-app astra-shell session-codex-parity-v1 qa-error-layout ${dark ? 'theme-dark' : 'theme-light'}`} data-theme={dark ? 'dark' : 'light'}>
       <header className="qa-error-layout-heading">
         <div>
           <h1>排队消息操作</h1>
@@ -1137,7 +1137,7 @@ function MessageLayoutQa() {
       type: 'userMessage',
       phase: 'user',
       text: parameters.has('long-path')
-        ? '这个会话走的是 Pi：\n/Users/david/.zeus/providers/pi/sessions/2026-09-14T02-59-37-786Z_zeus_e08878f3-7135-491a-81d3-782491bde91c.jsonl\n请用 /review 和 @审查员 检查。'
+        ? '这个会话走的是 Pi：\n/Users/david/.astra/providers/pi/sessions/2026-09-14T02-59-37-786Z_astra_e08878f3-7135-491a-81d3-782491bde91c.jsonl\n请用 /review 和 @审查员 检查。'
         : '请检查浏览器中的会话布局。\n保留主智能体下发的完整指令。',
       payload: subagent ? { subagentInput: { sender: '/root', fromParent: true, contentState: 'available' } } : {},
       status: 'completed',
@@ -1169,7 +1169,7 @@ function MessageLayoutQa() {
                         ...(activityAction === 'read' || activityAction === 'listFiles'
                           ? { commandActions: [{ type: activityAction, path: activityAction === 'read' ? 'apps/desktop/src/renderer/session/SessionActivity.tsx' : 'apps/desktop/src/renderer/session' }] }
                           : {}),
-                        cwd: '/Users/david/hypha/zeus',
+                        cwd: '/Users/david/hypha/astra',
                         aggregatedOutput: outputPaging ? fullOutput.slice(0, 300) : fullOutput,
                         ...(deferredCommand ? { v2ContentKind: 'process_detail', processKind: 'command', v2ContentHandle: 'qa-deferred-command', v2ContentTruncated: false, v2ContentCompleteHandle: 'qa-deferred-command' } : {}),
                         ...(outputPaging ? { toolResult: { handle: 'qa-command-output', projection: fullOutput.slice(0, 300), projectionTruncated: true } } : {}),
@@ -1184,14 +1184,14 @@ function MessageLayoutQa() {
               text: '',
               payload: {
                 command: ['pnpm', 'exec', 'playwright', 'test', '--project=chromium', '--grep', '处理过程分层折叠在窄窗口和英文环境保持可读'],
-                cwd: '/Users/david/hypha/zeus',
+                cwd: '/Users/david/hypha/astra',
                 aggregatedOutput: '浏览器检查失败：示例失败操作',
                 exitCode: 1,
               },
               status: 'failed',
             },
             { type: 'imageView', phase: 'prework', stageId: 'verify', text: '', payload: { path: 'artifacts/阶段截图.png' }, resources: [processImageResource], status: 'completed' },
-            ...(extraOperation ? [{ type: 'webSearch', phase: 'prework', stageId: 'verify', text: '', payload: { query: 'Zeus 处理过程折叠' }, status: active ? 'in_progress' : 'completed' }] : []),
+            ...(extraOperation ? [{ type: 'webSearch', phase: 'prework', stageId: 'verify', text: '', payload: { query: 'Astra 处理过程折叠' }, status: active ? 'in_progress' : 'completed' }] : []),
             ...(longProcess && (!delayedProcess || processPageFinished)
               ? Array.from({ length: 30 }, (_, index) => [
                   {
@@ -1208,7 +1208,7 @@ function MessageLayoutQa() {
                     phase: 'prework',
                     stageId: `long-${index}`,
                     text: '',
-                    payload: { command: ['rg', '-n', `阶段-${index + 1}-操作-${operation + 1}`, 'apps/desktop/src'], cwd: '/Users/david/hypha/zeus', aggregatedOutput: '阶段检查通过' },
+                    payload: { command: ['rg', '-n', `阶段-${index + 1}-操作-${operation + 1}`, 'apps/desktop/src'], cwd: '/Users/david/hypha/astra', aggregatedOutput: '阶段检查通过' },
                     status: 'completed',
                   })),
                 ]).flat()
@@ -1319,7 +1319,7 @@ function MessageLayoutQa() {
     /** 使用生产轮次错误结构，不从预览文案推断停止状态。 */
     const turn = state.turnsByProviderId['qa-layout-turn']!;
     turn.status = providerConnectionFailed ? 'failed' : 'running';
-    turn.error = providerConnectionFailed ? { category: 'network', code: 'ZEUS_SESSION_CONNECTION_RETRIES_EXHAUSTED', message: '连接重试五次均失败，会话已停止。请检查网络后重试。', providerStatus: 'failed', additionalDetails: [] } : null;
+    turn.error = providerConnectionFailed ? { category: 'network', code: 'ASTRA_SESSION_CONNECTION_RETRIES_EXHAUSTED', message: '连接重试五次均失败，会话已停止。请检查网络后重试。', providerStatus: 'failed', additionalDetails: [] } : null;
     state.providerReconnectAttempt = providerConnectionFailed ? 0 : providerRetryAttempt;
     state.providerReconnectAttempts = 5;
     state.providerReconnectTurnId = providerConnectionFailed ? null : 'qa-layout-turn';
@@ -1353,7 +1353,7 @@ function MessageLayoutQa() {
     } as NativeSessionState['snapshot'];
   if (parameters.has('workspace')) return <ResourceWorkspaceQa state={state} resources={resources} />;
   return (
-    <main className={`macos-ai-app zeus-shell session-codex-parity-v1 qa-error-layout theme-${dark ? 'dark' : 'light'}`} data-theme={dark ? 'dark' : 'light'}>
+    <main className={`macos-ai-app astra-shell session-codex-parity-v1 qa-error-layout theme-${dark ? 'dark' : 'light'}`} data-theme={dark ? 'dark' : 'light'}>
       <header className="qa-error-layout-heading">
         <div>
           <h1>会话消息布局</h1>
@@ -1576,10 +1576,10 @@ function ResourceWorkspaceQa(props: { state: NativeSessionState; resources: Conv
     'data:application/pdf;base64,JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCAyMDAgMjAwXSAvQ29udGVudHMgNCAwIFIgPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCAwID4+CnN0cmVhbQoKZW5kc3RyZWFtCmVuZG9iagp4cmVmCjAgNQowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMDkgMDAwMDAgbiAKMDAwMDAwMDA1OCAwMDAwMCBuIAowMDAwMDAwMTE1IDAwMDAwIG4gCjAwMDAwMDAyMDIgMDAwMDAgbiAKdHJhaWxlcgo8PCAvU2l6ZSA1IC9Sb290IDEgMCBSID4+CnN0YXJ0eHJlZgoyNTEKJSVFT0Y=';
   useEffect(() => {
     /** 原生验收保留预加载提供的只读接口；浏览器独立页面才安装文件预览数据。 */
-    if (window.zeus) return;
+    if (window.astra) return;
     /** 页面退出恢复原桥接，不连接正式数据。 */
-    const previous = window.zeus;
-    window.zeus = {
+    const previous = window.astra;
+    window.astra = {
       ...previous,
       loadFilePreview: async (request) => {
         setOpened(`文件读取：${request.kind === 'resource' ? request.resourceId : request.kind}`);
@@ -1588,9 +1588,9 @@ function ResourceWorkspaceQa(props: { state: NativeSessionState; resources: Conv
         return [{ id: 'qa-file', name: pdf ? 'report.pdf' : 'diagram.png', label: '会话文件', kind: pdf ? 'pdf' : 'image', mime: pdf ? 'application/pdf' : 'image/png', byteLength: pdf ? 413 : 69, url: pdf ? pdfUrl : imageUrl }];
       },
       releaseFilePreview: async () => {},
-    } as NonNullable<typeof window.zeus>;
+    } as NonNullable<typeof window.astra>;
     return () => {
-      window.zeus = previous;
+      window.astra = previous;
     };
   }, []);
   /** 完整会话身份使生产工作面提供右侧布局和资源动作。 */
@@ -1642,7 +1642,7 @@ function ResourceWorkspaceQa(props: { state: NativeSessionState; resources: Conv
   return (
     <main
       ref={surface}
-      className={`macos-ai-app zeus-shell project-navigation-rail-shell session-codex-parity-v1 theme-${dark ? 'dark' : 'light'}`}
+      className={`macos-ai-app astra-shell project-navigation-rail-shell session-codex-parity-v1 theme-${dark ? 'dark' : 'light'}`}
       data-theme={dark ? 'dark' : 'light'}
       style={{ width: narrow ? 420 : '100%', maxWidth: '100%', height: '100vh', display: 'flex', flexDirection: 'column', marginInline: 'auto' }}
     >
@@ -1734,8 +1734,8 @@ function ThreadLayoutQa(props: { state: NativeSessionState; subagent: boolean; l
     activity: { turnCount: { state: 'available', value: 1 }, modelRequestCount: missing, toolOrCommandCount: missing, retryCount: missing, failedTurnCount: missing },
     changeSummary: missing,
     environment: {
-      cwd: { state: 'available', value: '/workspace/zeus/tasks/ZEUS-0541/long-directory-for-layout-verification' },
-      branch: { state: 'available', value: 'zeus/ZEUS-0541-task-02' },
+      cwd: { state: 'available', value: '/workspace/astra/tasks/ZEUS-0541/long-directory-for-layout-verification' },
+      branch: { state: 'available', value: 'astra/ZEUS-0541-task-02' },
       nativeSessionId: { state: 'available', value: 'qa-agent-thread' },
       nativeSessionPath: { state: 'available', value: '/workspace/provider/sessions/2026/09/10/qa-agent-thread.jsonl' },
     },
@@ -1866,7 +1866,7 @@ function ErrorOrderQa() {
     },
   };
   return (
-    <main className={`macos-ai-app zeus-shell session-codex-parity-v1 qa-error-layout theme-${dark ? 'dark' : 'light'}`} data-theme={dark ? 'dark' : 'light'}>
+    <main className={`macos-ai-app astra-shell session-codex-parity-v1 qa-error-layout theme-${dark ? 'dark' : 'light'}`} data-theme={dark ? 'dark' : 'light'}>
       <header className="qa-error-layout-heading">
         <h1>报错后的消息顺序</h1>
         <nav aria-label="预览操作">
@@ -1984,14 +1984,14 @@ function SendFeedbackQa() {
       type: stage === 'failed' ? 'send_failed' : 'send_uncertain',
       clientUserMessageId: 'send-preview-message',
       previousConversationState: 'native_idle',
-      error: { code: 'ZEUS_CONVERSATION_SEND_FAILED', message: '连接已断开，请重试。', retryable: true, recoveryRequired: stage !== 'failed' },
+      error: { code: 'ASTRA_CONVERSATION_SEND_FAILED', message: '连接已断开，请重试。', retryable: true, recoveryRequired: stage !== 'failed' },
     });
     if (stage === '1' || stage === '5') state = sessionReducer(state, { type: 'send_reconcile_progress', clientUserMessageId: 'send-preview-message', attempt: Number(stage), maxAttempts: 5 });
   }
   // 预览入口同时保留最小状态检查，错误或核对阶段不能继续显示独立执行提示。
   if (transcriptRunStatus(state) !== (stage === 'summary-retry' ? 'reconnecting' : stage === 'pending' || generating ? 'executing' : null)) throw new Error('发送状态未被连接或错误正确接管。');
   return (
-    <main className="macos-ai-app zeus-shell session-codex-parity-v1 qa-error-layout theme-light" data-theme="light" data-summary-revision={summaryRevision}>
+    <main className="macos-ai-app astra-shell session-codex-parity-v1 qa-error-layout theme-light" data-theme="light" data-summary-revision={summaryRevision}>
       <nav className="qa-error-layout-heading" aria-label="发送阶段预览">
         {['pending', 'reasoning', 'empty-reply', '1', '5', 'failed', 'exhausted', 'live-summary', 'summary-retry'].map((value, index) => (
           <Button key={value} aria-pressed={stage === value} onClick={() => setStage(value)}>
@@ -2079,7 +2079,7 @@ function ErrorLayoutQa() {
       ['apps/desktop/src/renderer/session/StructuredComposerInput.tsx', 110, 15],
       ['apps/desktop/src/renderer/session/useConversationInputResources.ts', 20, 1],
       ['apps/desktop/src/renderer/session/SessionWorkspace.tsx', 7, 1],
-      ['docs/ZEUS-0375_输入框粘贴Markdown展示.md', 0, 2],
+      ['docs/ASTRA-0375_输入框粘贴Markdown展示.md', 0, 2],
     ].map(([path, addedLines, deletedLines], index) => ({
       id: String(index),
       oldPath: String(path),
@@ -2095,7 +2095,7 @@ function ErrorLayoutQa() {
     })),
   };
   return (
-    <main className={`macos-ai-app zeus-shell session-codex-parity-v1 qa-error-layout theme-${dark ? 'dark' : 'light'}`} data-theme={dark ? 'dark' : 'light'}>
+    <main className={`macos-ai-app astra-shell session-codex-parity-v1 qa-error-layout theme-${dark ? 'dark' : 'light'}`} data-theme={dark ? 'dark' : 'light'}>
       <header className="qa-error-layout-heading">
         <div>
           <h1>会话错误提示</h1>
@@ -2144,8 +2144,8 @@ function PlanImplementationQa() {
   const [pasteResult, setPasteResult] = useState('');
   /** 浏览器预览模拟资源桥，真实应用仍使用原生授权和文件读取。 */
   useEffect(() => {
-    if (window.zeus) return;
-    window.zeus = {
+    if (window.astra) return;
+    window.astra = {
       authorizeConversationFiles: async (files, source) => {
         await nextQaTask();
         await nextQaTask();
@@ -2167,14 +2167,14 @@ function PlanImplementationQa() {
           uploadRef: 'qa:pasted-text',
         })),
       readConversationClipboardResources: async () => ({ resources: [{ name: '剪贴板附件.txt', kind: 'file', mime: 'text/plain', size: 12, source: 'paste', uploadRef: 'qa:clipboard-file' }], text: '' }),
-    } as NonNullable<Window['zeus']>;
+    } as NonNullable<Window['astra']>;
     return () => {
-      delete window.zeus;
+      delete window.astra;
     };
   }, []);
   return (
     <main
-      className={`macos-ai-app zeus-shell session-codex-parity-v1 theme-${parameters.has('dark') ? 'dark' : 'light'}`}
+      className={`macos-ai-app astra-shell session-codex-parity-v1 theme-${parameters.has('dark') ? 'dark' : 'light'}`}
       data-theme={parameters.has('dark') ? 'dark' : 'light'}
       style={{ display: 'block', boxSizing: 'border-box', minHeight: '100vh', padding: 24 }}
     >
@@ -2231,7 +2231,7 @@ async function chooseComposerQaAttachments(): Promise<NativeConversationAttachme
 }
 
 /** 固定网页评论覆盖元素原文、长评论和截图不可用，不读取用户历史。 */
-function browserCommentQaSubmission(): ZeusBrowserPreparedSubmission {
+function browserCommentQaSubmission(): AstraBrowserPreparedSubmission {
   return {
     tabId: 'qa-browser',
     commentIds: ['qa-comment'],
@@ -2335,23 +2335,23 @@ function ComposerMarkdownQa() {
   }
   /** 仅普通浏览器 QA 注入附件返回值，不接触原生剪贴板或磁盘。 */
   useEffect(() => {
-    if (window.zeus) return;
-    window.zeus = {
+    if (window.astra) return;
+    window.astra = {
       authorizeConversationFiles: async () => {
         await nextQaTask();
         await nextQaTask();
         return { resources: [{ name: '焦点检查.txt', kind: 'file', mime: 'text/plain', uploadRef: `qa:${crypto.randomUUID()}` }], failedCount: 0 };
       },
-    } as NonNullable<Window['zeus']>;
+    } as NonNullable<Window['astra']>;
     return () => {
-      delete window.zeus;
+      delete window.astra;
     };
   }, []);
   /** 焦点检查结果直接显示，明确区分模拟附件与原生剪贴板。 */
   const [focusResult, setFocusResult] = useState('');
   return (
     <main
-      className={`macos-ai-app zeus-shell session-codex-parity-v1 theme-${parameters.has('dark') ? 'dark' : 'light'}`}
+      className={`macos-ai-app astra-shell session-codex-parity-v1 theme-${parameters.has('dark') ? 'dark' : 'light'}`}
       data-theme={parameters.has('dark') ? 'dark' : 'light'}
       style={{ display: 'block', boxSizing: 'border-box', minHeight: '100vh', padding: 24 }}
     >
@@ -2477,7 +2477,7 @@ function ComposerMarkdownQa() {
                 model: 'GPT-6-Astra',
                 sourceName: 'Codex',
                 displayName: 'GPT-6-Astra',
-                supportedReasoningEfforts: ['xhigh', 'max'],
+                supportedReasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
                 defaultReasoningEffort: 'max',
                 serviceTiers: [{ id: 'priority', name: 'Fast', description: '预览速度状态' }],
               },
@@ -2716,7 +2716,7 @@ function TaskPasteFocusQa() {
   /** 本页只更新草稿，不提交任务。 */
   const parameters = new URLSearchParams(window.location.search);
   /** 粘贴“文件路径 + 说明文字”的验收样例，路径行模拟剪贴板里的会话文件绝对路径。 */
-  const clipboardPathLine = '/Users/qa/.zeus/providers/codex/sessions/2026/09/20/rollout-qa.jsonl';
+  const clipboardPathLine = '/Users/qa/.astra/providers/codex/sessions/2026/09/20/rollout-qa.jsonl';
   /** 路径被附件消费后应当留在字段里的说明文字。 */
   const clipboardNote = '读取会话文件，分析显示效果是否有优化空间。';
   const [form, setForm] = useState(() => ({
@@ -2846,9 +2846,9 @@ function QuestionQa() {
     {
       title:
         scenario === 'newturn'
-          ? '能看到最新模型的那位用户，Zeus「关于」里显示的具体版本号是多少？需要确认是否也是 0.3.111，才能排除安装包版本差异。'
+          ? '能看到最新模型的那位用户，Astra「关于」里显示的具体版本号是多少？需要确认是否也是 0.3.111，才能排除安装包版本差异。'
           : '尺寸会在哪一步变回去？我已确认本机有保存记录，这个信息能帮我区分保存错误和重新打开时的恢复错误。',
-      ...(scenario === 'freeform' || scenario === 'newturn' || scenario === 'plan-freeform' ? {} : { options: ['手动调整后，关闭再打开同一个任务的代码交付窗口', '重启 Zeus 后，再打开代码交付窗口', '切换到另一个任务的代码交付窗口'] }),
+      ...(scenario === 'freeform' || scenario === 'newturn' || scenario === 'plan-freeform' ? {} : { options: ['手动调整后，关闭再打开同一个任务的代码交付窗口', '重启 Astra 后，再打开代码交付窗口', '切换到另一个任务的代码交付窗口'] }),
     },
     ...(scenario === 'multi' ? [{ title: '第二个问题：请选择窗口位置。', options: ['上次的屏幕', '当前屏幕'] }] : []),
   ];
@@ -2926,13 +2926,13 @@ function QuestionQa() {
     setAnswerAttachments(nextAttachments);
     setCalls((count) => count + 1);
     await new Promise((resolve) => window.setTimeout(resolve, 800));
-    if (scenario === 'failed') throw Object.assign(new Error('验收用提交失败'), { code: 'ZEUS_COMMAND_DELIVERY_IDEMPOTENCY_CONFLICT' });
+    if (scenario === 'failed') throw Object.assign(new Error('验收用提交失败'), { code: 'ASTRA_COMMAND_DELIVERY_IDEMPOTENCY_CONFLICT' });
     setAnswers(nextAnswers);
     setDelivery('dispatching');
   }
 
   return (
-    <main className={`macos-ai-app zeus-shell qa-page theme-${parameters.has('dark') ? 'dark' : 'light'}`} data-theme={parameters.has('dark') ? 'dark' : 'light'}>
+    <main className={`macos-ai-app astra-shell qa-page theme-${parameters.has('dark') ? 'dark' : 'light'}`} data-theme={parameters.has('dark') ? 'dark' : 'light'}>
       <style>{'.qa-page { display: block !important; box-sizing: border-box; width: 100%; height: auto; overflow: auto; min-width: 0; }'}</style>
       <h1>PLAN 与异步询问共用表单验收</h1>
       <nav aria-label="询问场景">
@@ -3013,7 +3013,7 @@ function TaskPushImagesQa() {
   });
 
   useEffect(() => {
-    if (window.zeus) {
+    if (window.astra) {
       setReady(true);
       return;
     }
@@ -3027,15 +3027,15 @@ function TaskPushImagesQa() {
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160"><rect width="240" height="160" fill="${colors[source]}"/><text x="12" y="84" fill="white" font-size="25">${source}</text></svg>`;
       return { previewUrl: `data:image/svg+xml,${encodeURIComponent(svg)}`, mimeType: 'image/svg+xml' };
     };
-    window.zeus = { getTaskAttachmentPreview: loadPreview } as NonNullable<Window['zeus']>;
+    window.astra = { getTaskAttachmentPreview: loadPreview } as NonNullable<Window['astra']>;
     setReady(true);
     return () => {
-      delete window.zeus;
+      delete window.astra;
     };
   }, []);
 
   return (
-    <main className="macos-ai-app zeus-shell qa-page">
+    <main className="macos-ai-app astra-shell qa-page">
       <h1>推送图片预览验收</h1>
       <Button disabled={!ready} onClick={() => setOpen(true)}>
         打开推送预览
@@ -3046,7 +3046,7 @@ function TaskPushImagesQa() {
       {open ? (
         <ModalPortal onDismiss={() => setOpen(false)}>
           <form
-            className="task-model-push-modal zeus-solid-form-surface"
+            className="task-model-push-modal astra-solid-form-surface"
             role="dialog"
             aria-label="图片验收推送弹窗"
             onSubmit={(event) => event.preventDefault()}
@@ -3068,30 +3068,30 @@ function TaskPushImagesQa() {
 
 /** 人工验收使用的错误来源；合成内容不调用 AI 服务或修改任务。 */
 const copyErrorScenes: Array<{ id: string; title: string; error: UserFacingErrorCause; archive?: boolean }> = [
-  { id: 'login', title: '未登录', error: { code: 'ZEUS_UNIFIED_QUEUE_HEAD_FAILED', message: 'Queue paused', cause: { code: 'ZEUS_CODEX_LOGIN_REQUIRED', message: 'Sign-in required' } } },
+  { id: 'login', title: '未登录', error: { code: 'ASTRA_UNIFIED_QUEUE_HEAD_FAILED', message: 'Queue paused', cause: { code: 'ASTRA_CODEX_LOGIN_REQUIRED', message: 'Sign-in required' } } },
   { id: 'permission', title: '权限不足', error: { code: 'EACCES', message: 'Permission denied: /Users/example/private/data' } },
   { id: 'connection', title: '连接中断', error: { code: 'ECONNRESET', message: 'Connection reset' } },
   {
     id: 'stream',
     title: '回复流断开',
     error: {
-      code: 'ZEUS_CODEX_TURN_FAILED',
+      code: 'ASTRA_CODEX_TURN_FAILED',
       message: 'stream disconnected before completion: Please include the request ID 5a794051-cd4c-45b3-8f47-8187e7cd7a75.',
       cause: { code: 'responseStreamDisconnected', message: 'stream disconnected before completion: Please include the request ID 5a794051-cd4c-45b3-8f47-8187e7cd7a75.' },
     },
   },
   { id: 'quota', title: '用量限制', error: { code: 'insufficient_quota', message: 'Usage limit reached' } },
   { id: 'rejected', title: '模型拒绝', error: { code: 'content_filter', message: 'Request declined by model service' } },
-  { id: 'configuration', title: '配置错误', error: { code: 'ZEUS_MODEL_API_KEY_REQUIRED', message: 'API key missing' } },
+  { id: 'configuration', title: '配置错误', error: { code: 'ASTRA_MODEL_API_KEY_REQUIRED', message: 'API key missing' } },
   {
     id: 'archive',
     title: '归档受阻',
     archive: true,
-    error: { code: 'ZEUS_NATIVE_CONVERSATION_IN_PROGRESS', message: 'Conversation has unfinished work', cause: { code: 'ZEUS_CONVERSATION_ARCHIVE_PENDING_REQUEST', message: 'Pending approval' } },
+    error: { code: 'ASTRA_NATIVE_CONVERSATION_IN_PROGRESS', message: 'Conversation has unfinished work', cause: { code: 'ASTRA_CONVERSATION_ARCHIVE_PENDING_REQUEST', message: 'Pending approval' } },
   },
-  { id: 'unknown', title: '原因未知与脱敏', error: { code: 'ZEUS_UNRECOGNIZED_EXAMPLE', message: 'Unexpected failure api_key=qa-secret-value token=qa-token-value /Users/example/private-file\nBearer qa-bearer-value' } },
-  { id: 'outcome', title: '结果未确认', error: { code: 'ZEUS_CONVERSATION_DISPATCH_COMMAND_OUTCOME_UNKNOWN', message: 'Result unconfirmed', cause: { code: 'ECONNRESET', message: 'Connection interrupted after write' } } },
-  { id: 'unsent', title: '恢复未发消息', error: { code: 'ZEUS_RECOVERED_UNSENT_CONFIRMATION_REQUIRED', message: 'Recovered unsent message' } },
+  { id: 'unknown', title: '原因未知与脱敏', error: { code: 'ASTRA_UNRECOGNIZED_EXAMPLE', message: 'Unexpected failure api_key=qa-secret-value token=qa-token-value /Users/example/private-file\nBearer qa-bearer-value' } },
+  { id: 'outcome', title: '结果未确认', error: { code: 'ASTRA_CONVERSATION_DISPATCH_COMMAND_OUTCOME_UNKNOWN', message: 'Result unconfirmed', cause: { code: 'ECONNRESET', message: 'Connection interrupted after write' } } },
+  { id: 'unsent', title: '恢复未发消息', error: { code: 'ASTRA_RECOVERED_UNSENT_CONFIRMATION_REQUIRED', message: 'Recovered unsent message' } },
 ];
 
 /** 构造回复流断开的真实会话消息预览；恢复只改变显示状态，不重发原请求。 */
@@ -3208,7 +3208,7 @@ function CopyErrorQa() {
     setAction(failed ? '检查再次失败；未重发消息' : '检查完成，进入恢复等待');
   };
   return (
-    <main className="macos-ai-app zeus-shell qa-page">
+    <main className="macos-ai-app astra-shell qa-page">
       <header className="qa-heading">
         <h1>{zh ? '用户提示语验收' : 'User message review'}</h1>
         <Button onClick={() => setLanguage(zh ? 'en' : 'zh-CN')}>{zh ? 'Switch to English' : '切换中文'}</Button>
@@ -3342,18 +3342,18 @@ function LongMarkdownFileQa() {
   );
   useEffect(() => {
     /** 独立浏览器页面使用固定内容，禁止替换原生应用桥接。 */
-    if (window.zeus) return;
+    if (window.astra) return;
     /** 离开场景时撤销模拟能力，不连接正式数据。 */
-    const previous = window.zeus;
-    window.zeus = {
+    const previous = window.astra;
+    window.astra = {
       loadFilePreview: async () => [{ id: `qa-long-${crypto.randomUUID()}`, name: '长文档.md', label: '完整文件', kind: 'text', mime: 'text/markdown', byteLength: new TextEncoder().encode(content).length, content }],
       releaseFilePreview: async () => {},
       prepareProjectSourcePreview: async () => ({ id: 'qa-source-grant', url: `${location.origin}/qa/长文档.md`, rootUrl: `${location.origin}/qa/` }),
       releaseProjectSourcePreview: async () => {},
-    } as NonNullable<typeof window.zeus>;
+    } as NonNullable<typeof window.astra>;
     setReady(true);
     return () => {
-      window.zeus = previous;
+      window.astra = previous;
     };
   }, [content]);
   /** 真实正文、章节数和代码尾部缺失时立即报错，防止只隐藏截断提示。 */
@@ -3888,7 +3888,7 @@ function NavigationQa() {
   }
   return (
     <main
-      className={`macos-ai-app zeus-shell session-codex-parity-v1 theme-${dark ? 'dark' : 'light'}`}
+      className={`macos-ai-app astra-shell session-codex-parity-v1 theme-${dark ? 'dark' : 'light'}`}
       data-theme={dark ? 'dark' : 'light'}
       style={{ padding: '48px 16px 16px', height: '100vh', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 8 }}
     >
@@ -4049,11 +4049,11 @@ function GoalQa() {
   /** 标准编辑器焦点接口。 */
   const composerRef = useRef<ComposerInputHandle | null>(null);
   useEffect(() => {
-    document.documentElement.dataset.zeusTheme = dark ? 'dark' : 'light';
+    document.documentElement.dataset.astraTheme = dark ? 'dark' : 'light';
   }, [dark]);
   if (parameters.has('history')) return <GoalHistoryQa initialGoal={goal} />;
   return (
-    <main className={`macos-ai-app zeus-shell session-codex-parity-v1 theme-${dark ? 'dark' : 'light'} qa-error-layout`}>
+    <main className={`macos-ai-app astra-shell session-codex-parity-v1 theme-${dark ? 'dark' : 'light'} qa-error-layout`}>
       <header className="qa-error-layout-heading">
         <h1>目标状态与继续执行</h1>
         <nav>
@@ -4247,7 +4247,7 @@ function GoalHistoryQa(props: { initialGoal: NativeGoalSnapshot }) {
     return { client, conversation };
   }, [props.initialGoal]);
   return (
-    <main className="macos-ai-app zeus-shell session-codex-parity-v1 theme-light" style={{ width: '100%', height: '100vh', display: 'flex', flexDirection: 'column' }}>
+    <main className="macos-ai-app astra-shell session-codex-parity-v1 theme-light" style={{ width: '100%', height: '100vh', display: 'flex', flexDirection: 'column' }}>
       <div role="status" style={{ padding: '8px 16px', fontSize: 12 }}>
         实际目标请求：{commands.length} {commands.join(' → ')}；实时订阅：{connections}
       </div>

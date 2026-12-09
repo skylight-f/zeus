@@ -2,7 +2,7 @@ import { createReadStream } from 'node:fs';
 import { lstat } from 'node:fs/promises';
 import { extname, isAbsolute } from 'node:path';
 import { createInterface } from 'node:readline';
-import { codexUsageObservationIdentity, type TokenUsageBreakdown } from '@zeus/shared';
+import { codexUsageObservationIdentity, type TokenUsageBreakdown } from '@astra/shared';
 
 /** 从原生会话恢复的请求事实；服务档位缺失时必须另有同轮配置证据。 */
 export interface CodexHistoricalUsageRequest {

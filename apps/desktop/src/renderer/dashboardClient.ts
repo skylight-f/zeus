@@ -15,7 +15,7 @@ import { createRuntimeApiClient, type RuntimeApiClient } from './features/runtim
 import { createSettingsApiClient, type SettingsApiClient } from './features/settings/settingsApiClient.js';
 import { createTaskApiClient, type TaskApiClient } from './features/tasks/taskApiClient.js';
 import { createTelegramApiClient, type TelegramApiClient } from './features/telegram/telegramApiClient.js';
-import type { DashboardClientOptions, ZeusRealtimeConnectionState, ZeusRealtimeEvent } from './transport/dashboardClientContracts.js';
+import type { DashboardClientOptions, AstraRealtimeConnectionState, AstraRealtimeEvent } from './transport/dashboardClientContracts.js';
 import { createLocalApiEventSubscription } from './transport/localApiEventSubscription.js';
 import { createLocalApiTransport } from './transport/localApiTransport.js';
 
@@ -44,7 +44,7 @@ export interface DashboardClient
   git: GitApiClient;
   settings: SettingsApiClient;
   remoteControl: RemoteControlApiClient;
-  subscribeEvents: (onEvent: (event: ZeusRealtimeEvent) => void, onConnectionState: (state: ZeusRealtimeConnectionState) => void, options?: { path: string }) => () => void;
+  subscribeEvents: (onEvent: (event: AstraRealtimeEvent) => void, onConnectionState: (state: AstraRealtimeConnectionState) => void, options?: { path: string }) => () => void;
 }
 
 /** Renderer API client：只组合 bounded-context client 与统一本机 transport。 */

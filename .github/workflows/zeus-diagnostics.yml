@@ -1,10 +1,10 @@
-name: Read Zeus fault report
+name: Read Astra fault report
 
 on:
   workflow_dispatch:
     inputs:
       report_id:
-        description: Zeus fault report UUID
+        description: Astra fault report UUID
         required: true
         type: string
       recipient_key:

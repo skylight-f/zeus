@@ -15,8 +15,8 @@ import { TerminalWindowIcon as TerminalWindow } from '@phosphor-icons/react/dist
 import { CopyIcon as Copy } from '@phosphor-icons/react/dist/csr/Copy';
 import { FolderOpenIcon as FolderOpen } from '@phosphor-icons/react/dist/csr/FolderOpen';
 import { FileTypeIcon } from '../code/FileTypeIcon.js';
-import type { ConversationFileIconKind, ConversationFileLocation, ConversationOpenTarget, ConversationResource, ConversationResourceOpenTarget, ConversationResourcePreview } from '@zeus/shared';
-import { filePreviewKind, filePreviewMime, userFacingErrorCause } from '@zeus/shared';
+import type { ConversationFileIconKind, ConversationFileLocation, ConversationOpenTarget, ConversationResource, ConversationResourceOpenTarget, ConversationResourcePreview } from '@astra/shared';
+import { filePreviewKind, filePreviewMime, userFacingErrorCause } from '@astra/shared';
 import { listConversationResourceOpenTargetsInMain } from '../appShellBridge.js';
 import type { NativeConversationAttachment } from './sessionTypes.js';
 import type { SessionUiLanguage } from './ThreadItemView.js';
@@ -160,8 +160,8 @@ function ConversationPendingAttachmentImage(props: { attachment: NativeConversat
       setLoading(false);
       return;
     }
-    const loadConversationPreview = window.zeus?.getConversationResourcePreview;
-    const loadTaskPreview = window.zeus?.getTaskAttachmentPreview;
+    const loadConversationPreview = window.astra?.getConversationResourcePreview;
+    const loadTaskPreview = window.astra?.getTaskAttachmentPreview;
     if (!loadConversationPreview && (!props.attachment.localPath || !loadTaskPreview)) {
       setFailed(true);
       setLoading(false);
@@ -203,7 +203,7 @@ function ConversationPendingAttachmentImage(props: { attachment: NativeConversat
         unstyled
         type="button"
         className="session-resource-image session-pending-attachment-image"
-        aria-label={`${props.language === 'zh-CN' ? '在 Zeus 中预览' : 'Preview in Zeus'}：${props.attachment.name}`}
+        aria-label={`${props.language === 'zh-CN' ? '在 Astra 中预览' : 'Preview in Astra'}：${props.attachment.name}`}
         aria-busy={(!failed && (loading || decodedPreviewUrl !== previewUrl)) || undefined}
         data-icon-tooltip={failed ? (props.language === 'zh-CN' ? '缩略图不可用，点击查看文件与可用操作' : 'Thumbnail unavailable. Open file preview and actions.') : props.language === 'zh-CN' ? '预览图片' : 'Preview image'}
         onClick={() => (openFilePreview ? openFilePreview({ kind: 'attachment', localPath: props.attachment.localPath, uploadRef: props.attachment.uploadRef }, true) : setPreviewOpen(true))}
@@ -250,8 +250,8 @@ function pendingAttachmentIdentity(attachment: NativeConversationAttachment): st
 
 async function loadPendingAttachmentPreview(
   attachment: NativeConversationAttachment,
-  loadConversationPreview: NonNullable<typeof window.zeus>['getConversationResourcePreview'] | undefined,
-  loadTaskPreview: NonNullable<typeof window.zeus>['getTaskAttachmentPreview'] | undefined,
+  loadConversationPreview: NonNullable<typeof window.astra>['getConversationResourcePreview'] | undefined,
+  loadTaskPreview: NonNullable<typeof window.astra>['getTaskAttachmentPreview'] | undefined,
 ): Promise<{ previewUrl: string; mimeType: string } | null> {
   if (loadConversationPreview) {
     try {
@@ -465,7 +465,7 @@ function ConversationImagePreview(
   }
 
   /** 超出大小限制无法靠重试恢复，仍允许打开文件和选择可用应用。 */
-  const previewTooLarge = userFacingErrorCause(error).code === 'ZEUS_CONVERSATION_RESOURCE_TOO_LARGE';
+  const previewTooLarge = userFacingErrorCause(error).code === 'ASTRA_CONVERSATION_RESOURCE_TOO_LARGE';
   const unavailable = !loadPreviewRef.current;
   /** 小缩略图只显示可执行的简短状态，完整原因使用同一悬停说明。 */
   const compactStatus = previewTooLarge
@@ -501,7 +501,7 @@ function ConversationImagePreview(
       ref={rootRef}
       type="button"
       className={props.className}
-      aria-label={`${error && !previewTooLarge ? (props.language === 'zh-CN' ? '重新加载图片' : 'Retry image') : props.language === 'zh-CN' ? '在 Zeus 中预览' : 'Preview in Zeus'}：${props.label}`}
+      aria-label={`${error && !previewTooLarge ? (props.language === 'zh-CN' ? '重新加载图片' : 'Retry image') : props.language === 'zh-CN' ? '在 Astra 中预览' : 'Preview in Astra'}：${props.label}`}
       aria-busy={(!error && !unavailable && (loading || !preview || decodedPreviewUrl !== preview.dataUrl)) || undefined}
       data-error={Boolean(error) || undefined}
       data-icon-tooltip={error ? status : props.language === 'zh-CN' ? '预览图片' : 'Preview image'}
@@ -773,7 +773,7 @@ export function OpenWithMenu(props: {
       const result = props.targets
         ? { targets: props.targets }
         : await listConversationResourceOpenTargetsInMain({
-            zeus: window.zeus,
+            astra: window.astra,
             projectId: props.resource.projectId,
             conversationId: props.resource.conversationId,
             resourceId: props.resource.id,
@@ -926,7 +926,7 @@ function menuPositionStyle(position: { left: number; top: number } | null): CSSP
 }
 
 function openWithPortalClassName(document: Document): string {
-  const app = document.querySelector('.macos-ai-app.zeus-shell');
+  const app = document.querySelector('.macos-ai-app.astra-shell');
   const theme = app?.classList.contains('theme-dark') ? 'theme-dark' : app?.classList.contains('theme-light') ? 'theme-light' : 'theme-system';
   return `macos-ai-app session-open-with-portal session-codex-parity-v1 ${theme}`;
 }
@@ -1042,8 +1042,8 @@ function resourceSubtitle(resource: ConversationResource, language: SessionUiLan
 function localizedTargetLabel(target: ConversationResourceOpenTarget, language: SessionUiLanguage): ReactNode {
   if (language !== 'zh-CN') return target.label;
   const labels: Partial<Record<ConversationOpenTarget, string>> = {
-    zeus_source: '在 Zeus 中预览',
-    zeus_browser: '在 Zeus 浏览器中打开',
+    zeus_source: '在 Astra 中预览',
+    zeus_browser: '在 Astra 浏览器中打开',
     system_default: '使用系统默认应用',
     file_manager: '在 Finder 中显示',
     copy_link: '复制链接',

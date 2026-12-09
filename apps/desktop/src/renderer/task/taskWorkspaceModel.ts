@@ -1,4 +1,4 @@
-import { defaultTaskManagementStatusLabels, formatTaskDeadline, matchesTaskDeadline, taskDeadlineTimes, taskManagementStatusOrder, taskTypeOrder } from '@zeus/shared';
+import { defaultTaskManagementStatusLabels, formatTaskDeadline, matchesTaskDeadline, taskDeadlineTimes, taskManagementStatusOrder, taskTypeOrder } from '@astra/shared';
 import type {
   AiRuntimeSession,
   AiRuntimeSessionStatus,
@@ -803,7 +803,7 @@ export function parseTaskSourceContext(value?: string): Record<string, unknown> 
   }
 }
 
-/** Zeus 自己生成的任务事件按类型展示，不修改保存的历史或用户正文。 */
+/** Astra 自己生成的任务事件按类型展示，不修改保存的历史或用户正文。 */
 const taskEventCopy: Readonly<Record<string, readonly [string, string]>> = {
   'task.stage.attempt.started': ['任务阶段已开始', 'Task stage started'],
   'task.git_integration.ai_accepted': ['正在为 AI 准备冲突处理目录', 'Preparing conflict resolution for the AI'],

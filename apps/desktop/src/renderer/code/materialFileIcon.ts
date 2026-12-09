@@ -1,7 +1,7 @@
-import { detectSourceLanguage, type SourceLanguageId } from '@zeus/shared';
+import { detectSourceLanguage, type SourceLanguageId } from '@astra/shared';
 import materialFileIcons from './materialFileIcons.json' with { type: 'json' };
 
-/** Zeus 和 Material Icon Theme 对同一种语法使用的不同语言 ID。 */
+/** Astra 和 Material Icon Theme 对同一种语法使用的不同语言 ID。 */
 const languageAliases: Readonly<Partial<Record<SourceLanguageId, string>>> = {
   jsx: 'javascriptreact',
   shell: 'shellscript',

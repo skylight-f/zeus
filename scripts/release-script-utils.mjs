@@ -1,5 +1,5 @@
 import { distributionAppName, distributionArtifactPrefix } from './desktop-distribution.mjs';
-import { zeusDistribution, versionFromReleaseTag } from './desktop-distribution.mjs';
+import { astraDistribution, versionFromReleaseTag } from './desktop-distribution.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -24,12 +24,12 @@ export async function waitForReleaseOperations(operations) {
 export async function readReleaseCdnFiles(version, request = fetch) {
   requiredVersion(version);
   /** 安装包可先于平台清单上传，五个固定对象都参与版本占用判断。 */
-  const fileNames = [`Zeus-${version}-arm64.dmg`, `Zeus-${version}-win32-x64.exe`, `Zeus-${version}-win32-arm64.exe`, 'zeus-release-manifest.json', 'zeus-release-manifest-win32.json'];
+  const fileNames = [`Astra-${version}-arm64.dmg`, `Astra-${version}-win32-x64.exe`, `Astra-${version}-win32-arm64.exe`, 'astra-release-manifest.json', 'astra-release-manifest-win32.json'];
   /** 只读取元数据；网络、权限和身份异常均不能被当成版本尚未使用。 */
   const files = await waitForReleaseOperations(
     fileNames.map(async (fileName) => {
       /** 独立检查地址并禁止缓存，避免新版本的缺失响应污染正常下载地址。 */
-      const response = await request(`${releaseCdnBaseUrl}/releases/${version}/${fileName}?zeus-release-inspect=${randomUUID()}`, {
+      const response = await request(`${releaseCdnBaseUrl}/releases/${version}/${fileName}?astra-release-inspect=${randomUUID()}`, {
         method: 'HEAD',
         headers: { 'Accept-Encoding': 'identity', 'Cache-Control': 'no-cache, no-store' },
         redirect: 'error',
@@ -48,10 +48,10 @@ export async function readReleaseCdnFiles(version, request = fetch) {
 
 /** 固定下载名仅接受正式支持的平台与架构，不能构造任意 OSS 对象路径。 */
 export function stableReleaseArtifactFileName(version, fileName) {
-  const prefix = `Zeus-${requiredVersion(version)}-`;
+  const prefix = `Astra-${requiredVersion(version)}-`;
   const suffix = fileName.slice(prefix.length);
   if (!fileName.startsWith(prefix) || !['arm64.dmg', 'win32-x64.exe', 'win32-arm64.exe'].includes(suffix)) throw new Error(`固定下载入口的安装包名称无效：${fileName}`);
-  return `Zeus-${suffix}`;
+  return `Astra-${suffix}`;
 }
 
 /** 公开固定入口必须提供当前候选；只为一分钟内的旧缓存保留有界等待。 */
@@ -100,19 +100,19 @@ export async function verifyPublicCdnManifest(manifest, fileName, request = fetc
 export function renderCdnReleaseNotes(markdown, version) {
   requiredVersion(version);
   /** 仅替换本函数拥有的生成区块，保留发布说明其余文字。 */
-  const content = markdown.replace(/\r\n/gu, '\n').replace(/\n?<!-- zeus-cdn-downloads -->[\s\S]*?<!-- \/zeus-cdn-downloads -->\n?/u, '');
+  const content = markdown.replace(/\r\n/gu, '\n').replace(/\n?<!-- astra-cdn-downloads -->[\s\S]*?<!-- \/astra-cdn-downloads -->\n?/u, '');
   /** 原有验收要求版本标题仍位于正文首行。 */
-  const title = `# Zeus ${version} 更新内容`;
+  const title = `# Astra ${version} 更新内容`;
   if (!content.startsWith(`${title}\n`)) throw new Error('CDN 下载链接不能加入版本标题不匹配的 Release notes。');
   /** 三个名称对应主发布流程实际生成的 macOS 与 Windows 安装包。 */
   const downloads = [
-    ['macOS Apple Silicon', `Zeus-${version}-arm64.dmg`],
-    ['Windows x64', `Zeus-${version}-win32-x64.exe`],
-    ['Windows ARM64', `Zeus-${version}-win32-arm64.exe`],
+    ['macOS Apple Silicon', `Astra-${version}-arm64.dmg`],
+    ['Windows x64', `Astra-${version}-win32-x64.exe`],
+    ['Windows ARM64', `Astra-${version}-win32-arm64.exe`],
   ];
   /** 版本固定在 URL 路径中，长期缓存不会混用不同安装包。 */
   const links = downloads.map(([label, fileName]) => `- [${label}](${releaseCdnBaseUrl}/releases/${version}/${fileName})`).join('\n');
-  return `${title}\n\n<!-- zeus-cdn-downloads -->\n## CDN 加速下载\n\n${links}\n<!-- /zeus-cdn-downloads -->\n\n${content.slice(title.length).trimStart()}`;
+  return `${title}\n\n<!-- astra-cdn-downloads -->\n## CDN 加速下载\n\n${links}\n<!-- /astra-cdn-downloads -->\n\n${content.slice(title.length).trimStart()}`;
 }
 export function requiredVersion(rawValue, name = 'RELEASE_VERSION') {
   const version = rawValue?.trim() ?? '';
@@ -146,7 +146,7 @@ export function validateReleaseNotes(markdown, version) {
   for (const heading of ['## 如何升级', '## 系统要求与已知限制', '## 发布验证']) {
     if (!markdown.includes(`\n${heading}\n`)) throw new Error(`Release notes 缺少必要章节：${heading}`);
   }
-  if (zeusDistribution.homebrewEnabled && !markdown.includes(`brew upgrade --cask ${zeusDistribution.homebrewTap}/${zeusDistribution.cask}`)) throw new Error('Release notes 缺少 Homebrew 升级命令。');
+  if (astraDistribution.homebrewEnabled && !markdown.includes(`brew upgrade --cask ${astraDistribution.homebrewTap}/${astraDistribution.cask}`)) throw new Error('Release notes 缺少 Homebrew 升级命令。');
   if (!markdown.includes(`${distributionArtifactPrefix}-${version}-arm64.dmg`)) throw new Error(`Release notes 缺少版本化 DMG 名称：${distributionArtifactPrefix}-${version}-arm64.dmg。`);
   if (/releases\/v[^\s]+\.md|TASK_\d+/u.test(markdown)) throw new Error('Release notes 泄漏内部任务或发布文档路径。');
   const leakedCommentary = markdown.match(/用户要求只返回|confidence\s*[=:：]|uncertainties\s*[=:：]|以下无其他字段|最终正文如上/iu)?.[0];

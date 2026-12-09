@@ -23,7 +23,7 @@ import { TrashIcon as Trash } from '@phosphor-icons/react/dist/csr/Trash';
 import { TranslateIcon as Translate } from '@phosphor-icons/react/dist/csr/Translate';
 import { XIcon as X } from '@phosphor-icons/react/dist/csr/X';
 import { KeyIcon as Key } from '@phosphor-icons/react/dist/csr/Key';
-import type { ZeusBrowserCommand, ZeusBrowserConversationSnapshot, ZeusBrowserEvent, ZeusBrowserNativePage, ZeusBrowserPreparedSubmission } from '@zeus/shared';
+import type { AstraBrowserCommand, AstraBrowserConversationSnapshot, AstraBrowserEvent, AstraBrowserNativePage, AstraBrowserPreparedSubmission } from '@astra/shared';
 import { modelSetupRequestedEvent, VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
 import { Form } from '../ui/Form.js';
 import { Button } from '../ui/Button.js';
@@ -36,7 +36,7 @@ interface BrowserWorkspaceProps {
   /** 会话顶栏的固定挂载位置；独立预览时直接显示在正文上方。 */
   toolbarHost?: HTMLElement | null;
   conversationId: string;
-  initialSnapshot?: ZeusBrowserConversationSnapshot | null;
+  initialSnapshot?: AstraBrowserConversationSnapshot | null;
   language: 'zh-CN' | 'en-US';
   disabled?: boolean;
   expanded?: boolean;
@@ -45,7 +45,7 @@ interface BrowserWorkspaceProps {
   onClose: () => void;
   onToggleExpanded: () => void;
   onResetSize: () => void;
-  onStageComments: (prepared: ZeusBrowserPreparedSubmission) => void | Promise<void>;
+  onStageComments: (prepared: AstraBrowserPreparedSubmission) => void | Promise<void>;
 }
 
 /** 浏览器工具栏的中英文文案。 */
@@ -145,7 +145,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   const labels = copy[props.language];
   const providerQuery = useModelProviderAppearanceQuery();
   /** BrowserOS 直接打开 Chromium 原生管理页。 */
-  const nativeBrowser = Boolean(window.zeus?.openNativeBrowserPage);
+  const nativeBrowser = Boolean(window.astra?.openNativeBrowserPage);
   const chinese = props.language === 'zh-CN';
   const downloadsLabel = chinese ? '下载' : 'Downloads';
   const extensionsLabel = chinese ? '扩展程序' : 'Extensions';
@@ -165,7 +165,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   /** 事件始终使用最新关闭回调，不因父界面刷新而重新订阅或打开标签。 */
   const closeRef = useRef(props.onClose);
   closeRef.current = props.onClose;
-  const [snapshot, setSnapshot] = useState<ZeusBrowserConversationSnapshot | null>(() => (props.initialSnapshot?.conversationId === props.conversationId ? props.initialSnapshot : null));
+  const [snapshot, setSnapshot] = useState<AstraBrowserConversationSnapshot | null>(() => (props.initialSnapshot?.conversationId === props.conversationId ? props.initialSnapshot : null));
   const [address, setAddress] = useState('');
   const [addressFocused, setAddressFocused] = useState(false);
   /** 地址输入框接收权限入口消失后的键盘焦点。 */
@@ -217,12 +217,12 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     let active = true;
     /** 实时下载和标签状态优先于订阅开始前的补读。 */
     let snapshotReceived = false;
-    const bridge = window.zeus;
+    const bridge = window.astra;
     if (!bridge?.getBrowserSnapshot || !bridge.openBrowserTab || !bridge.onBrowserEvent) {
       setError(labels.unavailable);
       return;
     }
-    const handleEvent = (event: ZeusBrowserEvent): void => {
+    const handleEvent = (event: AstraBrowserEvent): void => {
       if (!active) return;
       if (event.type === 'snapshot' && event.snapshot.conversationId === props.conversationId) {
         snapshotReceived = true;
@@ -265,9 +265,9 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     const handleShortcut = (event: KeyboardEvent): void => {
       // 保留挂载但暂时隐藏的会话浏览器不接管快捷键。
       if (viewportRef.current?.closest('[hidden], [inert], [data-tool-covered="true"]')) return;
-      if (!tabId || !window.zeus?.runBrowserCommand || !(event.metaKey || event.ctrlKey) || event.key !== '.') return;
+      if (!tabId || !window.astra?.runBrowserCommand || !(event.metaKey || event.ctrlKey) || event.key !== '.') return;
       event.preventDefault();
-      void window.zeus
+      void window.astra
         .runBrowserCommand({
           conversationId: props.conversationId,
           tabId,
@@ -282,7 +282,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
 
   useEffect(() => {
     const tabId = activeTab?.id;
-    const bridge = window.zeus;
+    const bridge = window.astra;
     if (!tabId || !bridge?.onNativeCloseActiveContextTab) return;
     return bridge.onNativeCloseActiveContextTab((owner) => {
       if (owner && owner !== props.conversationId) return;
@@ -293,7 +293,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
 
   useLayoutEffect(() => {
     // 沿用当前标签的原生布局通道，隐藏期间保留网页实例与页面状态。
-    const bridge = window.zeus;
+    const bridge = window.astra;
     // 原生网页在应用界面中的布局占位节点。
     const viewport = viewportRef.current;
     // 本次布局订阅只服务于当前标签，切换时由清理函数解除。
@@ -412,7 +412,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       const providers = await providerQuery?.load().catch(() => providerQuery.getSnapshot().value);
       const providerIcons = await modelProviderMenuIcons(providers ?? new Map());
       const rect = trigger.getBoundingClientRect();
-      const action = await window.zeus!.showBrowserMenu({
+      const action = await window.astra!.showBrowserMenu({
         x: rect.left,
         y: rect.bottom,
         conversationId: props.conversationId,
@@ -453,12 +453,12 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     await command({ action: 'stop_find' });
   }
 
-  async function command(commandValue: ZeusBrowserCommand): Promise<void> {
-    if (!activeTab || !window.zeus?.runBrowserCommand) return;
+  async function command(commandValue: AstraBrowserCommand): Promise<void> {
+    if (!activeTab || !window.astra?.runBrowserCommand) return;
     setError(null);
     try {
       setSnapshot(
-        await window.zeus.runBrowserCommand({
+        await window.astra.runBrowserCommand({
           conversationId: props.conversationId,
           tabId: activeTab.id,
           command: commandValue,
@@ -476,11 +476,11 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   }
 
   /** 只在 Chromium 宿主中调用原生路径，失败时显示现有错误提示。 */
-  async function openNativePage(page: ZeusBrowserNativePage): Promise<void> {
+  async function openNativePage(page: AstraBrowserNativePage): Promise<void> {
     setExtensionsAnchor(null);
     setError(null);
     try {
-      if (!(await window.zeus?.openNativeBrowserPage?.(page))) {
+      if (!(await window.astra?.openNativeBrowserPage?.(page))) {
         throw new Error(chinese ? '无法打开浏览器管理页。' : 'Could not open the browser page.');
       }
     } catch (pageError) {
@@ -495,7 +495,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
 
   async function activateTab(tabId: string): Promise<void> {
     try {
-      if (window.zeus?.activateBrowserTab) setSnapshot(await window.zeus.activateBrowserTab({ conversationId: props.conversationId, tabId }));
+      if (window.astra?.activateBrowserTab) setSnapshot(await window.astra.activateBrowserTab({ conversationId: props.conversationId, tabId }));
     } catch (activationError) {
       setError(activationError);
     }
@@ -503,23 +503,23 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
 
   async function addTab(): Promise<void> {
     try {
-      if (window.zeus?.openBrowserTab) setSnapshot(await window.zeus.openBrowserTab({ conversationId: props.conversationId }));
+      if (window.astra?.openBrowserTab) setSnapshot(await window.astra.openBrowserTab({ conversationId: props.conversationId }));
     } catch (openError) {
       setError(openError);
     }
   }
 
   async function closeTab(tabId: string): Promise<void> {
-    if (!window.zeus?.closeBrowserTab || closedTabIdsRef.current.has(tabId)) return;
+    if (!window.astra?.closeBrowserTab || closedTabIdsRef.current.has(tabId)) return;
     /** 最后一个网页由分栏关闭流程释放，先缩完原生视区再关闭标签。 */
     if (snapshot?.tabs.length === 1 && snapshot.tabs[0]?.id === tabId) {
       closeRef.current();
       return;
     }
     closedTabIdsRef.current.add(tabId);
-    let next: ZeusBrowserConversationSnapshot;
+    let next: AstraBrowserConversationSnapshot;
     try {
-      next = await window.zeus.closeBrowserTab({ conversationId: props.conversationId, tabId });
+      next = await window.astra.closeBrowserTab({ conversationId: props.conversationId, tabId });
     } catch (closeError) {
       closedTabIdsRef.current.delete(tabId);
       setError(closeError);
@@ -533,11 +533,11 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   }
 
   async function stageComments(): Promise<void> {
-    if (!activeTab || !window.zeus?.prepareBrowserComments || staging || props.disabled || draftComments.length === 0) return;
+    if (!activeTab || !window.astra?.prepareBrowserComments || staging || props.disabled || draftComments.length === 0) return;
     setStaging(true);
     setError(null);
     try {
-      const prepared = await window.zeus.prepareBrowserComments({
+      const prepared = await window.astra.prepareBrowserComments({
         conversationId: props.conversationId,
         tabId: activeTab.id,
       });
@@ -578,9 +578,9 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   /** 标签由浏览器自身管理，移到顶栏后仍复用原有切换和关闭动作。 */
   const tabStrip = (
     <div className="browser-tab-strip">
-      <div className="browser-tabs zeus-workspace-tabs" role="tablist" aria-label={labels.title}>
+      <div className="browser-tabs astra-workspace-tabs" role="tablist" aria-label={labels.title}>
         {snapshot.tabs.map((tab, index) => (
-          <div key={tab.id} ref={tab.id === snapshot.activeTabId ? activeTabElementRef : undefined} className="zeus-workspace-tab-shell" data-active={tab.id === snapshot.activeTabId || undefined}>
+          <div key={tab.id} ref={tab.id === snapshot.activeTabId ? activeTabElementRef : undefined} className="astra-workspace-tab-shell" data-active={tab.id === snapshot.activeTabId || undefined}>
             <Button
               unstyled
               type="button"
@@ -588,7 +588,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
               data-icon-tooltip={tab.url}
               aria-selected={tab.id === snapshot.activeTabId}
               tabIndex={tab.id === snapshot.activeTabId ? 0 : -1}
-              className="zeus-workspace-tab"
+              className="astra-workspace-tab"
               onClick={() => activateTab(tab.id)}
               onKeyDown={(event) => {
                 if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
@@ -603,7 +603,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
               <span>{tab.url === 'about:blank' ? labels.newTab : tab.title || tab.url}</span>
               {tab.loading ? <span className="browser-tab-loading" aria-hidden="true" /> : null}
             </Button>
-            <Button unstyled type="button" className="zeus-workspace-tab-close" aria-label={`${labels.closeTab}: ${tab.title || tab.url}`} data-icon-tooltip={labels.closeTab} onClick={() => closeTab(tab.id)}>
+            <Button unstyled type="button" className="astra-workspace-tab-close" aria-label={`${labels.closeTab}: ${tab.title || tab.url}`} data-icon-tooltip={labels.closeTab} onClick={() => closeTab(tab.id)}>
               <X size={14} aria-hidden="true" weight="regular" />
             </Button>
           </div>
@@ -832,7 +832,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
         ? createPortal(
             <MenuSurface
               aria-label={extensionsLabel}
-              className="zeus-context-menu conversation-context-menu"
+              className="astra-context-menu conversation-context-menu"
               style={{ left: extensionsAnchor.left, top: extensionsAnchor.top }}
               toggleAnchor={extensionsAnchor.button}
               onClose={() => setExtensionsAnchor(null)}
@@ -846,7 +846,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                 <span>{chinese ? '访问 Chrome 网上应用店' : 'Visit Chrome Web Store'}</span>
               </Button>
             </MenuSurface>,
-            document.querySelector('.macos-ai-app.zeus-shell') ?? document.body,
+            document.querySelector('.macos-ai-app.astra-shell') ?? document.body,
           )
         : null}
       {downloadsOpen && !nativeBrowser ? <BrowserDownloadsPanel id={downloadsPanelId} language={props.language} downloads={downloads} onClose={closeDownloads} onCommand={command} /> : null}

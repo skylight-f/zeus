@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: Report a Zeus issue with real local evidence
+about: Report a Astra issue with real local evidence
 ---
 
 ## 现象
@@ -21,13 +21,13 @@ about: Report a Zeus issue with real local evidence
 
 ## 期望行为
 
-说明 Zeus 应该展示什么真实状态、空态、失败态或等待项。不要把缺少外部配置的能力描述为应当成功。
+说明 Astra 应该展示什么真实状态、空态、失败态或等待项。不要把缺少外部配置的能力描述为应当成功。
 
 ## 真实数据来源
 
 请列出用于复现的问题来源，例如本地代码库、SQLite、Git diff、Runtime 会话、Keychain、Telegram update、DMG/ZIP 产物或用户明确创建的记录。
 
-> Zeus 不得用 mock 数据、假项目、假任务、假终端输出、假 AI 回复或无来源图谱节点来复现或掩盖缺陷。
+> Astra 不得用 mock 数据、假项目、假任务、假终端输出、假 AI 回复或无来源图谱节点来复现或掩盖缺陷。
 
 ## 日志与脱敏
 
@@ -39,7 +39,7 @@ about: Report a Zeus issue with real local evidence
 
 - macOS 版本：
 - CPU 架构：arm64 / x64
-- Zeus 版本：
+- Astra 版本：
 - 启动方式：`pnpm dev` / packaged app / DMG / ZIP / Homebrew cask
 - 是否配置外部能力：AI CLI / Telegram Bot Token / Apple signing / Homebrew tap token
 

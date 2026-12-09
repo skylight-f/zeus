@@ -9,10 +9,10 @@ import { sceneFromSearch, SessionQaApp } from './session-core-qa.js';
 
 declare global {
   interface Window {
-    __zeusSessionStylesRoot?: Root;
+    __astraSessionStylesRoot?: Root;
   }
 }
 
-const qaRoot = window.__zeusSessionStylesRoot ?? createRoot(document.getElementById('root')!);
-window.__zeusSessionStylesRoot = qaRoot;
+const qaRoot = window.__astraSessionStylesRoot ?? createRoot(document.getElementById('root')!);
+window.__astraSessionStylesRoot = qaRoot;
 qaRoot.render(<SessionQaApp scene={sceneFromSearch(window.location.search)} />);

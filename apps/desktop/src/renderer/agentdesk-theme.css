@@ -3,7 +3,7 @@
  * 只覆盖颜色、材质、边界、阴影和交互状态，不改变现有布局、尺寸、信息顺序或业务行为。
  */
 
-.macos-ai-app.zeus-shell {
+.macos-ai-app.astra-shell {
   --agentdesk-page-bg: #f4f6ff;
   --agentdesk-surface: rgb(255 255 255 / 0.72);
   --agentdesk-surface-strong: rgb(255 255 255 / 0.9);
@@ -14,9 +14,9 @@
   --agentdesk-text: #111827;
   --agentdesk-text-secondary: #4b5563;
   --agentdesk-text-tertiary: #6b7280;
-  --agentdesk-accent: var(--zeus-brand-primary);
-  --agentdesk-accent-strong: var(--zeus-brand-text);
-  --agentdesk-accent-secondary: var(--zeus-brand-highlight);
+  --agentdesk-accent: var(--astra-brand-primary);
+  --agentdesk-accent-strong: var(--astra-brand-text);
+  --agentdesk-accent-secondary: var(--astra-brand-highlight);
   --agentdesk-accent-highlight: #daa3fa;
   --agentdesk-accent-soft: color-mix(in srgb, var(--agentdesk-accent) 10%, transparent);
   --agentdesk-accent-secondary-soft: color-mix(in srgb, var(--agentdesk-accent-secondary) 10%, transparent);
@@ -35,71 +35,71 @@
   --agentdesk-shadow: 0 18px 42px -28px rgb(31 41 55 / 0.34);
   --agentdesk-shadow-soft: 0 10px 28px -22px rgb(31 41 55 / 0.28);
 
-  /* 现有 Zeus 语义 token 映射到 AgentDesk 的视觉角色。 */
-  --zeus-surface-window: var(--agentdesk-surface-strong);
-  --zeus-surface-sidebar: var(--agentdesk-surface);
-  --zeus-surface-workspace: var(--agentdesk-surface);
-  --zeus-line-subtle: var(--agentdesk-border);
-  --zeus-source-list-bg: transparent;
-  --zeus-source-list-hover: var(--zeus-interaction-hover);
-  --zeus-source-list-selected: var(--agentdesk-selection);
-  --zeus-source-list-selected-strong: var(--agentdesk-accent);
-  --zeus-sidebar-separator: var(--agentdesk-border);
-  --zeus-toolbar-bg: rgb(255 255 255 / 0.66);
-  --zeus-toolbar-line: var(--agentdesk-border);
-  --zeus-message-text: var(--agentdesk-text);
-  --zeus-message-meta: var(--agentdesk-text-tertiary);
-  --zeus-message-source-bg: var(--agentdesk-surface-inset);
-  --zeus-decision-rail-bg: var(--agentdesk-surface-inset);
-  --zeus-decision-rail-separator: var(--agentdesk-border);
-  --zeus-decision-button-hover: var(--zeus-interaction-hover);
-  --zeus-decision-button-active: var(--agentdesk-selection);
-  --zeus-composer-bg: var(--agentdesk-surface-strong);
-  --zeus-composer-input-bg: rgb(244 247 255 / 0.82);
-  --zeus-composer-focus-ring: color-mix(in srgb, var(--agentdesk-accent) 42%, transparent);
-  --zeus-mode-rail-bg: var(--agentdesk-surface-inset);
-  --zeus-mode-rail-active: var(--agentdesk-selection);
-  --zeus-popover-bg: var(--agentdesk-surface-strong);
-  --zeus-popover-shadow: var(--agentdesk-shadow);
-  --zeus-product-canvas: var(--agentdesk-page-bg);
-  --zeus-product-panel: var(--agentdesk-surface);
-  --zeus-product-panel-muted: var(--agentdesk-surface-inset);
-  --zeus-product-list: var(--agentdesk-surface);
-  --zeus-product-line: var(--agentdesk-border);
-  --zeus-product-line-soft: rgb(148 163 184 / 0.2);
-  --zeus-product-text: var(--agentdesk-text);
-  --zeus-product-muted: var(--agentdesk-text-secondary);
-  --zeus-product-subtle: var(--agentdesk-text-tertiary);
-  --zeus-product-text-subtle: var(--agentdesk-text-tertiary);
-  --zeus-product-selected: var(--agentdesk-selection);
-  --zeus-product-accent: var(--agentdesk-accent);
-  --zeus-product-accent-soft: color-mix(in srgb, var(--agentdesk-accent) 14%, transparent);
-  --zeus-product-border: var(--agentdesk-border);
-  --zeus-product-border-soft: rgb(148 163 184 / 0.2);
-  --zeus-native-row-hover: var(--zeus-interaction-hover);
-  --zeus-control-bg: var(--agentdesk-control);
-  --zeus-control-bg-hover: var(--zeus-interaction-hover);
-  --zeus-control-bg-active: var(--agentdesk-selection-strong);
-  --zeus-control-radius: var(--agentdesk-radius-control);
-  --zeus-popover-radius: var(--agentdesk-radius-card);
-  --zeus-control-border: var(--agentdesk-border);
-  --zeus-control-border-hover: var(--zeus-interaction-line);
-  --zeus-control-text: var(--agentdesk-text);
-  --zeus-control-muted: var(--agentdesk-text-secondary);
-  --zeus-control-disabled-bg: rgb(226 232 240 / 0.5);
-  --zeus-control-disabled-line: rgb(148 163 184 / 0.18);
-  --zeus-control-disabled-text: var(--agentdesk-text-tertiary);
+  /* 现有 Astra 语义 token 映射到 AgentDesk 的视觉角色。 */
+  --astra-surface-window: var(--agentdesk-surface-strong);
+  --astra-surface-sidebar: var(--agentdesk-surface);
+  --astra-surface-workspace: var(--agentdesk-surface);
+  --astra-line-subtle: var(--agentdesk-border);
+  --astra-source-list-bg: transparent;
+  --astra-source-list-hover: var(--astra-interaction-hover);
+  --astra-source-list-selected: var(--agentdesk-selection);
+  --astra-source-list-selected-strong: var(--agentdesk-accent);
+  --astra-sidebar-separator: var(--agentdesk-border);
+  --astra-toolbar-bg: rgb(255 255 255 / 0.66);
+  --astra-toolbar-line: var(--agentdesk-border);
+  --astra-message-text: var(--agentdesk-text);
+  --astra-message-meta: var(--agentdesk-text-tertiary);
+  --astra-message-source-bg: var(--agentdesk-surface-inset);
+  --astra-decision-rail-bg: var(--agentdesk-surface-inset);
+  --astra-decision-rail-separator: var(--agentdesk-border);
+  --astra-decision-button-hover: var(--astra-interaction-hover);
+  --astra-decision-button-active: var(--agentdesk-selection);
+  --astra-composer-bg: var(--agentdesk-surface-strong);
+  --astra-composer-input-bg: rgb(244 247 255 / 0.82);
+  --astra-composer-focus-ring: color-mix(in srgb, var(--agentdesk-accent) 42%, transparent);
+  --astra-mode-rail-bg: var(--agentdesk-surface-inset);
+  --astra-mode-rail-active: var(--agentdesk-selection);
+  --astra-popover-bg: var(--agentdesk-surface-strong);
+  --astra-popover-shadow: var(--agentdesk-shadow);
+  --astra-product-canvas: var(--agentdesk-page-bg);
+  --astra-product-panel: var(--agentdesk-surface);
+  --astra-product-panel-muted: var(--agentdesk-surface-inset);
+  --astra-product-list: var(--agentdesk-surface);
+  --astra-product-line: var(--agentdesk-border);
+  --astra-product-line-soft: rgb(148 163 184 / 0.2);
+  --astra-product-text: var(--agentdesk-text);
+  --astra-product-muted: var(--agentdesk-text-secondary);
+  --astra-product-subtle: var(--agentdesk-text-tertiary);
+  --astra-product-text-subtle: var(--agentdesk-text-tertiary);
+  --astra-product-selected: var(--agentdesk-selection);
+  --astra-product-accent: var(--agentdesk-accent);
+  --astra-product-accent-soft: color-mix(in srgb, var(--agentdesk-accent) 14%, transparent);
+  --astra-product-border: var(--agentdesk-border);
+  --astra-product-border-soft: rgb(148 163 184 / 0.2);
+  --astra-native-row-hover: var(--astra-interaction-hover);
+  --astra-control-bg: var(--agentdesk-control);
+  --astra-control-bg-hover: var(--astra-interaction-hover);
+  --astra-control-bg-active: var(--agentdesk-selection-strong);
+  --astra-control-radius: var(--agentdesk-radius-control);
+  --astra-popover-radius: var(--agentdesk-radius-card);
+  --astra-control-border: var(--agentdesk-border);
+  --astra-control-border-hover: var(--astra-interaction-line);
+  --astra-control-text: var(--agentdesk-text);
+  --astra-control-muted: var(--agentdesk-text-secondary);
+  --astra-control-disabled-bg: rgb(226 232 240 / 0.5);
+  --astra-control-disabled-line: rgb(148 163 184 / 0.18);
+  --astra-control-disabled-text: var(--agentdesk-text-tertiary);
   /* 操作按钮使用紧凑中性焦点，输入框另用贴边焦点。 */
-  --zeus-control-focus: 0 0 0 2px var(--zeus-focus-line);
-  --zeus-solid-surface-bg: var(--agentdesk-surface-strong);
-  --zeus-solid-surface-edge: var(--agentdesk-border-strong);
-  --zeus-code-editor-bg: rgb(250 251 255 / 0.9);
-  --zeus-code-editor-gutter: rgb(238 243 255 / 0.84);
-  --zeus-code-editor-active-line: color-mix(in srgb, var(--agentdesk-accent) 7%, transparent);
-  --zeus-code-editor-selection: color-mix(in srgb, var(--agentdesk-accent) 18%, transparent);
-  --zeus-scrollbar-thumb: rgb(100 116 139 / 0.24);
-  --zeus-scrollbar-thumb-hover: color-mix(in srgb, var(--agentdesk-accent) 38%, transparent);
-  --zeus-scrollbar-thumb-active: color-mix(in srgb, var(--agentdesk-accent) 52%, transparent);
+  --astra-control-focus: 0 0 0 2px var(--astra-focus-line);
+  --astra-solid-surface-bg: var(--agentdesk-surface-strong);
+  --astra-solid-surface-edge: var(--agentdesk-border-strong);
+  --astra-code-editor-bg: rgb(250 251 255 / 0.9);
+  --astra-code-editor-gutter: rgb(238 243 255 / 0.84);
+  --astra-code-editor-active-line: color-mix(in srgb, var(--agentdesk-accent) 7%, transparent);
+  --astra-code-editor-selection: color-mix(in srgb, var(--agentdesk-accent) 18%, transparent);
+  --astra-scrollbar-thumb: rgb(100 116 139 / 0.24);
+  --astra-scrollbar-thumb-hover: color-mix(in srgb, var(--agentdesk-accent) 38%, transparent);
+  --astra-scrollbar-thumb-active: color-mix(in srgb, var(--agentdesk-accent) 52%, transparent);
   color: var(--agentdesk-text);
   color-scheme: light;
   background:
@@ -108,28 +108,28 @@
 }
 
 /* 侧栏的最终主题为不透明底色，无需对背后画面做模糊采样。 */
-.macos-ai-app.zeus-shell :where(.ai-sidebar, .zeus-sidebar) {
-  background: light-dark(color-mix(in srgb, var(--agentdesk-surface) 88%, transparent), var(--zeus-dark-surface));
+.macos-ai-app.astra-shell :where(.ai-sidebar, .astra-sidebar) {
+  background: light-dark(color-mix(in srgb, var(--agentdesk-surface) 88%, transparent), var(--astra-dark-surface));
   border-color: var(--agentdesk-border);
   box-shadow: 8px 0 30px -24px rgb(31 41 55 / 0.42);
 }
 
-.macos-ai-app.zeus-shell :where(.ai-workspace, .workspace) {
+.macos-ai-app.astra-shell :where(.ai-workspace, .workspace) {
   background: transparent;
   color: var(--agentdesk-text);
 }
 
-.macos-ai-app.zeus-shell :where(.workspace-detail-pane, .settings-detail-pane, .project-detail-pane) {
-  background: light-dark(color-mix(in srgb, var(--agentdesk-surface) 58%, transparent), var(--zeus-dark-canvas));
+.macos-ai-app.astra-shell :where(.workspace-detail-pane, .settings-detail-pane, .project-detail-pane) {
+  background: light-dark(color-mix(in srgb, var(--agentdesk-surface) 58%, transparent), var(--astra-dark-canvas));
   color: var(--agentdesk-text);
 }
 
-.macos-ai-app.zeus-shell :where(.workspace-view, .settings-product-pane, .project-code-mode-pane, .task-workspace, .command-center) {
+.macos-ai-app.astra-shell :where(.workspace-view, .settings-product-pane, .project-code-mode-pane, .task-workspace, .command-center) {
   color: var(--agentdesk-text);
 }
 
 /* 工具栏、分段控件和弹出层共用主题边界，不叠加白色内高光。 */
-.macos-ai-app.zeus-shell :where(.project-source-toolbar, .project-git-toolbar, .runtime-log-toolbar, .settings-action-rail, .session-selection-toolbar, .session-switch-target-dock, .zeus-action-rail, .zeus-mode-rail, .zeus-decision-rail) {
+.macos-ai-app.astra-shell :where(.project-source-toolbar, .project-git-toolbar, .runtime-log-toolbar, .settings-action-rail, .session-selection-toolbar, .session-switch-target-dock, .astra-action-rail, .astra-mode-rail, .astra-decision-rail) {
   background: light-dark(color-mix(in srgb, var(--agentdesk-surface-strong) 76%, transparent), transparent);
   border-color: var(--agentdesk-border);
   box-shadow: var(--agentdesk-shadow-soft);
@@ -137,7 +137,7 @@
   backdrop-filter: saturate(165%) blur(18px);
 }
 
-.macos-ai-app.zeus-shell :where(.zeus-solid-form-surface, .zeus-modal-surface, .workspace-drawer, .workspace-drawer-content) {
+.macos-ai-app.astra-shell :where(.astra-solid-form-surface, .astra-modal-surface, .workspace-drawer, .workspace-drawer-content) {
   background: var(--agentdesk-surface-strong);
   border-color: var(--agentdesk-border-strong);
   box-shadow: var(--agentdesk-shadow);
@@ -145,70 +145,70 @@
   backdrop-filter: saturate(165%) blur(24px);
 }
 
-.macos-ai-app.zeus-shell :where(.zeus-modal-backdrop, .workspace-drawer-backdrop) {
+.macos-ai-app.astra-shell :where(.astra-modal-backdrop, .workspace-drawer-backdrop) {
   background: light-dark(rgb(26 12 72 / 0.2), rgb(0 0 0 / 40%));
   -webkit-backdrop-filter: blur(7px) saturate(125%);
   backdrop-filter: blur(7px) saturate(125%);
 }
 
 /* Source list、项目列表和会话列表共用中性选中底色与清晰文字。 */
-.macos-ai-app.zeus-shell :where(.project-quick-action, .zeus-source-list-row, .session-conversation-tree-row, .project-sidebar-conversation-row, .settings-section-button) {
+.macos-ai-app.astra-shell :where(.project-quick-action, .astra-source-list-row, .session-conversation-tree-row, .project-sidebar-conversation-row, .settings-section-button) {
   border-color: transparent;
   border-radius: 10px;
   color: var(--agentdesk-text-secondary);
 }
 
-.macos-ai-app.zeus-shell :where(.project-quick-action, .session-conversation-tree-row, .project-sidebar-conversation-row, .settings-section-button):is(:hover:not(:disabled):not([aria-disabled='true']), :focus-visible) {
-  background: var(--zeus-interaction-hover);
+.macos-ai-app.astra-shell :where(.project-quick-action, .session-conversation-tree-row, .project-sidebar-conversation-row, .settings-section-button):is(:hover:not(:disabled):not([aria-disabled='true']), :focus-visible) {
+  background: var(--astra-interaction-hover);
   color: var(--agentdesk-text);
 }
 
-.macos-ai-app.zeus-shell :where(.project-quick-action, .session-conversation-tree-row, .project-sidebar-conversation-row, .settings-section-button):is(.active, .is-active, [aria-current='page'], [aria-selected='true']) {
+.macos-ai-app.astra-shell :where(.project-quick-action, .session-conversation-tree-row, .project-sidebar-conversation-row, .settings-section-button):is(.active, .is-active, [aria-current='page'], [aria-selected='true']) {
   background: var(--agentdesk-selection);
   color: var(--agentdesk-accent-strong);
 }
 
 /* 表单输入沿用主题颜色；按钮通过既有 Button 原语和主题变量管理外观，链接与内容控件保留自身样式。 */
-.macos-ai-app.zeus-shell :where(input, select, textarea) {
+.macos-ai-app.astra-shell :where(input, select, textarea) {
   border-color: var(--agentdesk-border);
   color: var(--agentdesk-text);
 }
 
-.macos-ai-app.zeus-shell :where(input:not([type='checkbox']):not([type='radio']), select, textarea) {
-  background: light-dark(color-mix(in srgb, var(--agentdesk-control) 88%, transparent), var(--zeus-dark-surface));
+.macos-ai-app.astra-shell :where(input:not([type='checkbox']):not([type='radio']), select, textarea) {
+  background: light-dark(color-mix(in srgb, var(--agentdesk-control) 88%, transparent), var(--astra-dark-surface));
   box-shadow: inset 0 1px 1px rgb(15 23 42 / 0.05);
 }
 
-.macos-ai-app.zeus-shell :where(input, select, textarea)::placeholder {
+.macos-ai-app.astra-shell :where(input, select, textarea)::placeholder {
   color: var(--agentdesk-text-tertiary);
 }
 
 /* 主页面输入与弹窗共用贴边焦点，主题层不再叠加浮起阴影。 */
-.macos-ai-app.zeus-shell :where(input, select, textarea):focus-visible {
-  border-color: var(--zeus-field-focus-line);
-  box-shadow: var(--zeus-field-focus);
+.macos-ai-app.astra-shell :where(input, select, textarea):focus-visible {
+  border-color: var(--astra-field-focus-line);
+  box-shadow: var(--astra-field-focus);
   outline: 0;
 }
 
 /* 常见卡片和图表 surface 只改变材质与边界，不改变其原有尺寸。 */
-.macos-ai-app.zeus-shell :where(.task-board-card, .session-resource-card, .git-review-workbench, .project-settings-card, .model-definition-card, .im-connection-card, .codex-usage-section) {
-  background: light-dark(color-mix(in srgb, var(--agentdesk-surface-strong) 82%, transparent), var(--zeus-dark-surface));
+.macos-ai-app.astra-shell :where(.task-board-card, .session-resource-card, .git-review-workbench, .project-settings-card, .model-definition-card, .im-connection-card, .codex-usage-section) {
+  background: light-dark(color-mix(in srgb, var(--agentdesk-surface-strong) 82%, transparent), var(--astra-dark-surface));
   border-color: var(--agentdesk-border);
   box-shadow: var(--agentdesk-shadow-soft);
 }
 
-.macos-ai-app.zeus-shell :where(.project-source-code-editor, .project-git-diff-viewer, .runtime-log-stream, .xterm-runtime-pane) {
+.macos-ai-app.astra-shell :where(.project-source-code-editor, .project-git-diff-viewer, .runtime-log-stream, .xterm-runtime-pane) {
   border-color: var(--agentdesk-border);
-  background: var(--zeus-code-editor-bg);
+  background: var(--astra-code-editor-bg);
 }
 
-.macos-ai-app.zeus-shell :where(.task-board-card):is(:hover:not(:disabled):not([aria-disabled='true']), :focus-within) {
-  border-color: var(--zeus-interaction-line);
+.macos-ai-app.astra-shell :where(.task-board-card):is(:hover:not(:disabled):not([aria-disabled='true']), :focus-within) {
+  border-color: var(--astra-interaction-line);
   box-shadow: 0 16px 32px -24px color-mix(in srgb, var(--agentdesk-accent) 48%, transparent);
 }
 
 /* 选择器内部列表复用外层表面，避免重复绘制阴影和圆角。 */
-.macos-ai-app.zeus-shell :where(.zeus-select-popover, .zeus-select-menu, [role='listbox']:not(.zeus-select-listbox)) {
+.macos-ai-app.astra-shell :where(.astra-select-popover, .astra-select-menu, [role='listbox']:not(.astra-select-listbox)) {
   background: var(--agentdesk-surface-strong);
   border-color: var(--agentdesk-border-strong);
   box-shadow: var(--agentdesk-shadow);
@@ -216,23 +216,23 @@
   backdrop-filter: saturate(165%) blur(22px);
 }
 
-.macos-ai-app.zeus-shell :where(.status-success, [data-status='success'], [data-state='completed'], [data-state='succeeded']) {
-  color: var(--zeus-status-success-text);
+.macos-ai-app.astra-shell :where(.status-success, [data-status='success'], [data-state='completed'], [data-state='succeeded']) {
+  color: var(--astra-status-success-text);
 }
 
-.macos-ai-app.zeus-shell :where(.status-warning, [data-status='warning'], [data-state='running'], [data-state='pending']) {
+.macos-ai-app.astra-shell :where(.status-warning, [data-status='warning'], [data-state='running'], [data-state='pending']) {
   color: #a25c00;
 }
 
-.macos-ai-app.zeus-shell :where(.status-error, [data-status='error'], [data-state='failed']) {
+.macos-ai-app.astra-shell :where(.status-error, [data-status='error'], [data-state='failed']) {
   color: #b4232d;
 }
 
 /* Tab 与控件几何统一：8px 用于可点击项，10px 用于分段容器，胶囊保留独立语义。 */
-.macos-ai-app.zeus-shell
+.macos-ai-app.astra-shell
   :is(
     [role='tab'],
-    .zeus-button[data-zeus-primitive='button'],
+    .astra-button[data-astra-primitive='button'],
     .settings-section-button,
     .project-settings-section-tabs button,
     .project-git-tabs > button,
@@ -244,17 +244,17 @@
   border-radius: var(--agentdesk-radius-tab);
 }
 
-.macos-ai-app.zeus-shell [role='tab'][aria-selected='true']:where(:not(.zeus-workspace-tab)) {
+.macos-ai-app.astra-shell [role='tab'][aria-selected='true']:where(:not(.astra-workspace-tab)) {
   color: var(--agentdesk-accent-strong);
 }
 
-.macos-ai-app.zeus-shell :is(.project-settings-section-tabs, .digital-employee-section-tabs, .task-table-status-segments, .task-table-page-view-segments) {
+.macos-ai-app.astra-shell :is(.project-settings-section-tabs, .digital-employee-section-tabs, .task-table-status-segments, .task-table-page-view-segments) {
   border-radius: var(--agentdesk-radius-tab-rail);
-  background: light-dark(color-mix(in srgb, var(--agentdesk-accent) 6%, var(--agentdesk-surface-inset)), var(--zeus-dark-surface));
+  background: light-dark(color-mix(in srgb, var(--agentdesk-accent) 6%, var(--agentdesk-surface-inset)), var(--astra-dark-surface));
   border-color: var(--agentdesk-border);
 }
 
-.macos-ai-app.zeus-shell
+.macos-ai-app.astra-shell
   :is(
     .project-settings-section-tabs button[aria-selected='true'],
     .digital-employee-section-tabs button.is-selected,
@@ -262,7 +262,7 @@
     .task-table-view-pill[aria-pressed='true'],
     .task-table-page-view-segments button[aria-pressed='true']
   ) {
-  background: light-dark(color-mix(in srgb, var(--agentdesk-accent) 14%, var(--agentdesk-surface-strong)), var(--zeus-dark-selected));
+  background: light-dark(color-mix(in srgb, var(--agentdesk-accent) 14%, var(--agentdesk-surface-strong)), var(--astra-dark-selected));
   border-color: color-mix(in srgb, var(--agentdesk-accent) 32%, var(--agentdesk-border));
   color: var(--agentdesk-accent-strong);
   box-shadow: none;
@@ -272,34 +272,34 @@
  * AgentDesk 几何规范：所有可见表面按语义消费同一组 token。
  * 例外只保留圆形头像/指示器、全宽表格行，以及需要贴合边缘的浏览器标签。
  */
-.macos-ai-app.zeus-shell :where(.zeus-solid-form-surface, .zeus-modal-surface, [role='dialog'], [role='alertdialog']) {
+.macos-ai-app.astra-shell :where(.astra-solid-form-surface, .astra-modal-surface, [role='dialog'], [role='alertdialog']) {
   border-radius: var(--agentdesk-radius-glass);
 }
 
-.macos-ai-app.zeus-shell :where(.workspace-drawer, .workspace-drawer-content, .product-drawer-pane, .conversation-drawer-shell, .task-detail-floating-drawer, .task-conversation-drawer, .project-drawer) {
+.macos-ai-app.astra-shell :where(.workspace-drawer, .workspace-drawer-content, .product-drawer-pane, .conversation-drawer-shell, .task-detail-floating-drawer, .task-conversation-drawer, .project-drawer) {
   border-radius: var(--agentdesk-radius-surface);
 }
 
-.macos-ai-app.zeus-shell :where(.zeus-select-popover, .zeus-select-menu, .project-git-branch-popover, [role='listbox']:not(.zeus-select-listbox)) {
+.macos-ai-app.astra-shell :where(.astra-select-popover, .astra-select-menu, .project-git-branch-popover, [role='listbox']:not(.astra-select-listbox)) {
   border-radius: var(--agentdesk-radius-card);
 }
 
-.macos-ai-app.zeus-shell
+.macos-ai-app.astra-shell
   :where(.task-board-card, .session-resource-card, .session-quick-actions-card, .session-turn-change-card, .git-review-workbench, .project-settings-card, .model-definition-card, .im-connection-card, .codex-usage-section, .memory-record) {
   border-radius: var(--agentdesk-radius-card);
 }
 
-.macos-ai-app.zeus-shell :where(.project-source-toolbar, .project-git-toolbar, .runtime-log-toolbar, .settings-action-rail, .session-selection-toolbar, .session-switch-target-dock, .zeus-action-rail, .zeus-mode-rail, .zeus-decision-rail) {
+.macos-ai-app.astra-shell :where(.project-source-toolbar, .project-git-toolbar, .runtime-log-toolbar, .settings-action-rail, .session-selection-toolbar, .session-switch-target-dock, .astra-action-rail, .astra-mode-rail, .astra-decision-rail) {
   border-radius: var(--agentdesk-radius-tab-rail);
 }
 
-.macos-ai-app.zeus-shell
+.macos-ai-app.astra-shell
   :where(
     input:not([type='checkbox']):not([type='radio']),
     select,
     textarea,
-    .zeus-select-trigger,
-    .zeus-button[data-zeus-primitive='button'],
+    .astra-select-trigger,
+    .astra-button[data-astra-primitive='button'],
     .project-source-toolbar-actions > button,
     .project-git-toolbar-actions > button,
     .browser-toolbar button,
@@ -310,24 +310,24 @@
   border-radius: var(--agentdesk-radius-control);
 }
 
-.macos-ai-app.zeus-shell
+.macos-ai-app.astra-shell
   :where(.settings-section-badge, .settings-row-status, .task-git-current-conversation-badge, .skill-list-managed-badge, .im-health-pill, .session-context-draft-chip, .task-status-chip, .task-detail-tag-list > span, .task-table-view-pill) {
   border-radius: var(--agentdesk-radius-pill);
 }
 
-.macos-ai-app.zeus-shell ::-webkit-scrollbar-thumb {
-  background: var(--zeus-scrollbar-thumb);
+.macos-ai-app.astra-shell ::-webkit-scrollbar-thumb {
+  background: var(--astra-scrollbar-thumb);
   border: 2px solid transparent;
   background-clip: padding-box;
 }
 
-.macos-ai-app.zeus-shell ::-webkit-scrollbar-thumb:hover {
-  background: var(--zeus-scrollbar-thumb-hover);
+.macos-ai-app.astra-shell ::-webkit-scrollbar-thumb:hover {
+  background: var(--astra-scrollbar-thumb-hover);
   background-clip: padding-box;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .macos-ai-app.zeus-shell :where(*) {
+  .macos-ai-app.astra-shell :where(*) {
     transition-duration: 1ms !important;
   }
 }
@@ -336,14 +336,14 @@
  * AgentDesk 页面级视觉校准：把冷白的原生工作区提升为蓝色玻璃工作面。
  * 这里只调整材质、色彩和边界，不改变侧栏、导航与内容的结构。
  */
-.macos-ai-app.zeus-shell {
+.macos-ai-app.astra-shell {
   --agentdesk-page-bg: #b8d9f3;
   --agentdesk-surface: rgb(255 255 255 / 54%);
   --agentdesk-surface-strong: rgb(255 255 255 / 76%);
   --agentdesk-surface-inset: rgb(210 228 246 / 54%);
   --agentdesk-surface-muted: rgb(188 212 237 / 42%);
-  --agentdesk-border: var(--zeus-card-border);
-  --agentdesk-border-strong: var(--zeus-card-border-strong);
+  --agentdesk-border: var(--astra-card-border);
+  --agentdesk-border-strong: var(--astra-card-border-strong);
   --agentdesk-control: rgb(255 255 255 / 62%);
   --agentdesk-shadow: 0 18px 44px -28px rgb(28 73 116 / 42%);
   --agentdesk-shadow-soft: 0 10px 26px -22px rgb(28 73 116 / 36%);
@@ -356,235 +356,235 @@
   overflow: hidden;
 }
 
-body:has(.macos-ai-app.zeus-shell) {
+body:has(.macos-ai-app.astra-shell) {
   background: linear-gradient(135deg, #a9d0f2 0%, #b9dcf4 48%, #b5e1ec 100%);
 }
 
-.macos-ai-app.zeus-shell .ai-sidebar,
-.macos-ai-app.zeus-shell .zeus-sidebar {
+.macos-ai-app.astra-shell .ai-sidebar,
+.macos-ai-app.astra-shell .astra-sidebar {
   background: linear-gradient(180deg, rgb(255 255 255 / 62%), rgb(226 239 252 / 52%));
   border-right-color: var(--agentdesk-border);
   box-shadow: 8px 0 34px -26px rgb(34 89 135 / 52%);
 }
 
-.macos-ai-app.zeus-shell .ai-workspace {
+.macos-ai-app.astra-shell .ai-workspace {
   background: transparent;
   padding: 0 14px 14px;
 }
 
 /* 工作区只负责布局；嵌套技能页也不绘制外框，内容通过底色与间距分组。 */
-.macos-ai-app.zeus-shell .workspace-view {
+.macos-ai-app.astra-shell .workspace-view {
   border: 0;
   border-radius: 0;
-  background: var(--zeus-page-background);
+  background: var(--astra-page-background);
   box-shadow: none;
 }
 
-.macos-ai-app.zeus-shell .workspace-detail-pane,
-.macos-ai-app.zeus-shell .settings-detail-pane,
-.macos-ai-app.zeus-shell .project-detail-pane {
+.macos-ai-app.astra-shell .workspace-detail-pane,
+.macos-ai-app.astra-shell .settings-detail-pane,
+.macos-ai-app.astra-shell .project-detail-pane {
   background: transparent;
 }
 
 /* 通用内容卡片不叠加描边；会话审阅卡片自行区分同色背景。 */
-.macos-ai-app.zeus-shell :where(.task-board-card, .session-resource-card, .git-review-workbench, .project-settings-card, .model-definition-card, .im-connection-card, .codex-usage-section, .memory-record) {
-  background: var(--zeus-card-background);
+.macos-ai-app.astra-shell :where(.task-board-card, .session-resource-card, .git-review-workbench, .project-settings-card, .model-definition-card, .im-connection-card, .codex-usage-section, .memory-record) {
+  background: var(--astra-card-background);
   border: 0;
   box-shadow: none;
 }
 
-.macos-ai-app.zeus-shell :where(.project-quick-action, .zeus-source-list-row, .session-conversation-tree-row, .project-sidebar-conversation-row, .settings-section-button) {
+.macos-ai-app.astra-shell :where(.project-quick-action, .astra-source-list-row, .session-conversation-tree-row, .project-sidebar-conversation-row, .settings-section-button) {
   border-radius: 10px;
 }
 
-.macos-ai-app.zeus-shell :where(.project-quick-action, .session-conversation-tree-row, .project-sidebar-conversation-row, .settings-section-button):is(:hover:not(:disabled):not([aria-disabled='true']), :focus-visible) {
-  background: var(--zeus-interaction-hover);
-  border-color: var(--zeus-interaction-line);
+.macos-ai-app.astra-shell :where(.project-quick-action, .session-conversation-tree-row, .project-sidebar-conversation-row, .settings-section-button):is(:hover:not(:disabled):not([aria-disabled='true']), :focus-visible) {
+  background: var(--astra-interaction-hover);
+  border-color: var(--astra-interaction-line);
 }
 
-.macos-ai-app.zeus-shell :where(.project-quick-action, .session-conversation-tree-row, .project-sidebar-conversation-row, .settings-section-button):is(.active, .is-active, [aria-current='page'], [aria-selected='true']) {
+.macos-ai-app.astra-shell :where(.project-quick-action, .session-conversation-tree-row, .project-sidebar-conversation-row, .settings-section-button):is(.active, .is-active, [aria-current='page'], [aria-selected='true']) {
   background: color-mix(in srgb, var(--agentdesk-accent) 14%, transparent);
   border-color: color-mix(in srgb, var(--agentdesk-accent) 22%, transparent);
   color: var(--agentdesk-accent-strong);
   box-shadow: none;
 }
 
-.macos-ai-app.zeus-shell :where(input:not([type='checkbox']):not([type='radio']), select, textarea) {
-  background: light-dark(rgb(255 255 255 / 55%), var(--zeus-dark-surface));
+.macos-ai-app.astra-shell :where(input:not([type='checkbox']):not([type='radio']), select, textarea) {
+  background: light-dark(rgb(255 255 255 / 55%), var(--astra-dark-surface));
   border-color: var(--agentdesk-border);
   box-shadow: inset 0 1px 2px rgb(39 79 115 / 8%);
 }
 
-.macos-ai-app.zeus-shell :where(.status-success, [data-status='success'], [data-state='completed'], [data-state='succeeded']) {
-  color: var(--zeus-status-success-text);
+.macos-ai-app.astra-shell :where(.status-success, [data-status='success'], [data-state='completed'], [data-state='succeeded']) {
+  color: var(--astra-status-success-text);
 }
 
-.macos-ai-app.zeus-shell :where(.status-warning, [data-status='warning'], [data-state='running'], [data-state='pending']) {
+.macos-ai-app.astra-shell :where(.status-warning, [data-status='warning'], [data-state='running'], [data-state='pending']) {
   color: #b36b10;
 }
 
-.macos-ai-app.zeus-shell :where(.task-table-workbench, .task-filter-workbench.task-filter-toolbar, .project-source-toolbar, .project-git-toolbar, .command-run-log-toolbar) {
-  background: light-dark(rgb(255 255 255 / 52%), var(--zeus-dark-surface));
+.macos-ai-app.astra-shell :where(.task-table-workbench, .task-filter-workbench.task-filter-toolbar, .project-source-toolbar, .project-git-toolbar, .command-run-log-toolbar) {
+  background: light-dark(rgb(255 255 255 / 52%), var(--astra-dark-surface));
   border: 1px solid var(--agentdesk-border);
   border-radius: 16px;
   box-shadow: var(--agentdesk-shadow-soft);
 }
 
-.macos-ai-app.zeus-shell .task-table-workbench {
+.macos-ai-app.astra-shell .task-table-workbench {
   padding: 12px;
 }
 
-.macos-ai-app.zeus-shell .task-table-toolbar.task-filter-workbench {
+.macos-ai-app.astra-shell .task-table-toolbar.task-filter-workbench {
   padding: 8px;
   border-radius: 12px;
-  background: light-dark(rgb(255 255 255 / 66%), var(--zeus-dark-surface));
+  background: light-dark(rgb(255 255 255 / 66%), var(--astra-dark-surface));
 }
 
-.macos-ai-app.zeus-shell .task-table-workbench > .task-list-workbench.task-list-protagonist {
+.macos-ai-app.astra-shell .task-table-workbench > .task-list-workbench.task-list-protagonist {
   padding: 8px;
   border: 1px solid var(--agentdesk-border);
   border-radius: 14px;
-  background: light-dark(rgb(213 230 246 / 58%), var(--zeus-dark-surface));
+  background: light-dark(rgb(213 230 246 / 58%), var(--astra-dark-surface));
 }
 
-.macos-ai-app.zeus-shell :where(.task-filter-control-row, .task-filter-option-row, .task-table-status-segments, .task-table-page-view-segments) {
+.macos-ai-app.astra-shell :where(.task-filter-control-row, .task-filter-option-row, .task-table-status-segments, .task-table-page-view-segments) {
   border-color: var(--agentdesk-border);
-  background: light-dark(rgb(213 230 246 / 62%), var(--zeus-dark-surface));
+  background: light-dark(rgb(213 230 246 / 62%), var(--astra-dark-surface));
 }
 
-.macos-ai-app.zeus-shell :where(.project-git-tabs, .settings-section-nav, .project-settings-section-tabs, .digital-employee-section-tabs) {
+.macos-ai-app.astra-shell :where(.project-git-tabs, .settings-section-nav, .project-settings-section-tabs, .digital-employee-section-tabs) {
   border-color: var(--agentdesk-border);
   border-radius: 12px;
-  background: light-dark(rgb(218 233 247 / 44%), var(--zeus-dark-surface));
+  background: light-dark(rgb(218 233 247 / 44%), var(--astra-dark-surface));
 }
 
-.macos-ai-app.zeus-shell :where(.project-source-toolbar, .project-git-toolbar, .runtime-log-toolbar) {
+.macos-ai-app.astra-shell :where(.project-source-toolbar, .project-git-toolbar, .runtime-log-toolbar) {
   padding: 8px 10px;
-  background: light-dark(rgb(255 255 255 / 44%), var(--zeus-dark-surface));
+  background: light-dark(rgb(255 255 255 / 44%), var(--astra-dark-surface));
 }
 
-.macos-ai-app.zeus-shell :where(.project-source-code-editor, .project-git-diff-viewer, .runtime-log-stream, .xterm-runtime-pane) {
+.macos-ai-app.astra-shell :where(.project-source-code-editor, .project-git-diff-viewer, .runtime-log-stream, .xterm-runtime-pane) {
   border-color: var(--agentdesk-border);
   border-radius: 12px;
-  background: light-dark(rgb(215 231 246 / 58%), var(--zeus-dark-surface));
+  background: light-dark(rgb(215 231 246 / 58%), var(--astra-dark-surface));
 }
 
-.macos-ai-app.zeus-shell :where(.project-sidebar-heading, .project-sidebar-search-row, .project-quick-actions) {
+.macos-ai-app.astra-shell :where(.project-sidebar-heading, .project-sidebar-search-row, .project-quick-actions) {
   color: var(--agentdesk-text-secondary);
 }
 
-.macos-ai-app.zeus-shell :where(.project-sidebar-search-row, .project-quick-actions) {
+.macos-ai-app.astra-shell :where(.project-sidebar-search-row, .project-quick-actions) {
   border-color: var(--agentdesk-border);
-  background: light-dark(rgb(255 255 255 / 34%), var(--zeus-dark-surface));
+  background: light-dark(rgb(255 255 255 / 34%), var(--astra-dark-surface));
 }
 
-.macos-ai-app.zeus-shell .task-table-workbench {
-  background: light-dark(rgb(255 255 255 / 52%), var(--zeus-dark-surface));
+.macos-ai-app.astra-shell .task-table-workbench {
+  background: light-dark(rgb(255 255 255 / 52%), var(--astra-dark-surface));
   border: 1px solid var(--agentdesk-border);
   border-radius: 16px;
   box-shadow: var(--agentdesk-shadow-soft);
 }
 
-.macos-ai-app.zeus-shell .task-table-workbench > .task-list-workbench.task-list-protagonist {
+.macos-ai-app.astra-shell .task-table-workbench > .task-list-workbench.task-list-protagonist {
   border: 1px solid var(--agentdesk-border);
   border-radius: 14px;
-  background: light-dark(rgb(213 230 246 / 58%), var(--zeus-dark-surface));
+  background: light-dark(rgb(213 230 246 / 58%), var(--astra-dark-surface));
 }
 
 /* AgentDesk 间距阶梯：页面只使用 4 / 8 / 12 / 16 / 24，避免相邻区域出现无规律的缝隙。 */
-.macos-ai-app.zeus-shell {
+.macos-ai-app.astra-shell {
   --agentdesk-space-1: 4px;
   --agentdesk-space-2: 8px;
   --agentdesk-space-3: 12px;
   --agentdesk-space-4: 16px;
   --agentdesk-space-5: 20px;
   --agentdesk-space-6: 24px;
-  --zeus-space-1: var(--agentdesk-space-1);
-  --zeus-space-2: var(--agentdesk-space-2);
-  --zeus-space-3: var(--agentdesk-space-3);
-  --zeus-space-4: var(--agentdesk-space-4);
-  --zeus-control-height: 32px;
-  --zeus-control-radius: var(--agentdesk-radius-control);
+  --astra-space-1: var(--agentdesk-space-1);
+  --astra-space-2: var(--agentdesk-space-2);
+  --astra-space-3: var(--agentdesk-space-3);
+  --astra-space-4: var(--agentdesk-space-4);
+  --astra-control-height: 32px;
+  --astra-control-radius: var(--agentdesk-radius-control);
 }
 
-.macos-ai-app.zeus-shell .ai-sidebar {
+.macos-ai-app.astra-shell .ai-sidebar {
   gap: var(--agentdesk-space-3);
   padding-inline: var(--agentdesk-space-4);
 }
 
-.macos-ai-app.zeus-shell .codex-source-list-quick-actions {
+.macos-ai-app.astra-shell .codex-source-list-quick-actions {
   gap: 6px;
   margin-block-end: var(--agentdesk-space-5);
 }
 
 /* 紧凑项目间距，不给空会话区域保留高度。 */
-.macos-ai-app.zeus-shell .project-sidebar-list {
+.macos-ai-app.astra-shell .project-sidebar-list {
   gap: 2px;
 }
 
 /* 侧边栏空闲时只隐藏滑块，不改变滚动区域宽度；按住拖动时仍保持可见。 */
-.macos-ai-app.zeus-shell .project-sidebar-list:not([data-scrolling='true']):not(:active) {
+.macos-ai-app.astra-shell .project-sidebar-list:not([data-scrolling='true']):not(:active) {
   scrollbar-color: transparent transparent;
 }
 
-.macos-ai-app.zeus-shell .project-sidebar-list:not([data-scrolling='true']):not(:active)::-webkit-scrollbar-thumb {
+.macos-ai-app.astra-shell .project-sidebar-list:not([data-scrolling='true']):not(:active)::-webkit-scrollbar-thumb {
   background: transparent;
 }
 
-.macos-ai-app.zeus-shell .project-sidebar-item,
-.macos-ai-app.zeus-shell .project-sidebar-conversations {
+.macos-ai-app.astra-shell .project-sidebar-item,
+.macos-ai-app.astra-shell .project-sidebar-conversations {
   gap: 0;
 }
 
-.macos-ai-app.zeus-shell .workspace-view {
+.macos-ai-app.astra-shell .workspace-view {
   gap: var(--agentdesk-space-3);
 }
 
-.macos-ai-app.zeus-shell :is(.workspace-detail-pane, .settings-detail-pane, .project-detail-pane) {
+.macos-ai-app.astra-shell :is(.workspace-detail-pane, .settings-detail-pane, .project-detail-pane) {
   padding: var(--agentdesk-space-5) var(--agentdesk-space-6);
 }
 
-.macos-ai-app.zeus-shell .task-table-workbench {
+.macos-ai-app.astra-shell .task-table-workbench {
   gap: var(--agentdesk-space-3);
   padding: var(--agentdesk-space-4);
 }
 
-.macos-ai-app.zeus-shell .task-table-toolbar.task-filter-workbench {
+.macos-ai-app.astra-shell .task-table-toolbar.task-filter-workbench {
   gap: var(--agentdesk-space-2);
   padding: var(--agentdesk-space-2);
 }
 
-.macos-ai-app.zeus-shell .task-table-toolbar .task-filter-row,
-.macos-ai-app.zeus-shell .task-table-view-actions {
+.macos-ai-app.astra-shell .task-table-toolbar .task-filter-row,
+.macos-ai-app.astra-shell .task-table-view-actions {
   gap: var(--agentdesk-space-2);
 }
 
-.macos-ai-app.zeus-shell .task-table-workbench > .task-list-workbench.task-list-protagonist {
+.macos-ai-app.astra-shell .task-table-workbench > .task-list-workbench.task-list-protagonist {
   padding: var(--agentdesk-space-2);
 }
 
-.macos-ai-app.zeus-shell :is(.project-source-toolbar, .project-git-toolbar, .runtime-log-toolbar, .settings-action-rail, .zeus-action-rail, .zeus-mode-rail, .zeus-decision-rail) {
+.macos-ai-app.astra-shell :is(.project-source-toolbar, .project-git-toolbar, .runtime-log-toolbar, .settings-action-rail, .astra-action-rail, .astra-mode-rail, .astra-decision-rail) {
   gap: var(--agentdesk-space-2);
   padding-inline: var(--agentdesk-space-3);
 }
 
-.macos-ai-app.zeus-shell :is(.project-quick-action, .project-settings-button, .project-add-button, .project-conversation-organization-button, [role='tab'], [role='menuitem']) {
+.macos-ai-app.astra-shell :is(.project-quick-action, .project-settings-button, .project-add-button, .project-conversation-organization-button, [role='tab'], [role='menuitem']) {
   box-shadow: none;
 }
 
 /* 旧入口的主操作保留纯色强调；标准 Button 的尺寸和状态只由原语负责。 */
 /* 会话圆形发送按钮由会话工具栏统一尺寸，普通主按钮不再覆盖它。 */
-.macos-ai-app.zeus-shell :is(button.primary, button[data-variant='primary'], .button-primary, [class*='-primary-action'], [class*='-primary-button'], .menu-bar-usage-primary-action):where(:not(.zeus-button)) {
+.macos-ai-app.astra-shell :is(button.primary, button[data-variant='primary'], .button-primary, [class*='-primary-action'], [class*='-primary-button'], .menu-bar-usage-primary-action):where(:not(.astra-button)) {
   min-block-size: 32px;
   padding-inline: 14px;
   border-radius: var(--agentdesk-radius-control);
-  background: var(--zeus-product-accent);
-  border-color: var(--zeus-product-accent);
+  background: var(--astra-product-accent);
+  border-color: var(--astra-product-accent);
   box-shadow: none;
   color: #fff;
 }
 
-.macos-ai-app.zeus-shell :is(button.danger, button[data-variant='danger'], [class*='-danger-action'], [class*='-danger-button']):where(:not(.zeus-button)) {
+.macos-ai-app.astra-shell :is(button.danger, button[data-variant='danger'], [class*='-danger-action'], [class*='-danger-button']):where(:not(.astra-button)) {
   min-block-size: 32px;
   border-radius: var(--agentdesk-radius-control);
   background: rgb(224 72 82 / 12%);
@@ -592,14 +592,14 @@ body:has(.macos-ai-app.zeus-shell) {
   color: #b4232d;
 }
 
-.macos-ai-app.zeus-shell :is(.settings-section-button, .project-git-tabs > button, .task-table-view-pill, .task-table-status-segment) {
+.macos-ai-app.astra-shell :is(.settings-section-button, .project-git-tabs > button, .task-table-view-pill, .task-table-status-segment) {
   min-block-size: 30px;
   padding-inline: 10px;
   border-radius: var(--agentdesk-radius-tab);
 }
 
 /* 2026-09-05 页面层级收敛：主页和设置页只保留页面主面板，内部使用分组和分隔线表达层级。 */
-.macos-ai-app.zeus-shell .workspace-view-project-tasks {
+.macos-ai-app.astra-shell .workspace-view-project-tasks {
   background: transparent;
   border: 0;
   border-radius: 0;
@@ -608,14 +608,14 @@ body:has(.macos-ai-app.zeus-shell) {
 }
 
 /* Git 外层仅负责布局，导航和右侧工作面分别提供卡片边界。 */
-.macos-ai-app.zeus-shell .workspace-view-project-git {
+.macos-ai-app.astra-shell .workspace-view-project-git {
   border: 0;
   border-radius: 0;
   box-shadow: none;
   padding: 0;
 }
 
-.macos-ai-app.zeus-shell .workspace-view-project-tasks > .task-management-detail-pane {
+.macos-ai-app.astra-shell .workspace-view-project-tasks > .task-management-detail-pane {
   background: transparent;
   border: 0;
   border-radius: 0;
@@ -623,7 +623,7 @@ body:has(.macos-ai-app.zeus-shell) {
   padding: 0;
 }
 
-.macos-ai-app.zeus-shell .task-table-workbench {
+.macos-ai-app.astra-shell .task-table-workbench {
   background: transparent;
   border: 0;
   border-radius: 0;
@@ -632,7 +632,7 @@ body:has(.macos-ai-app.zeus-shell) {
   padding: var(--agentdesk-space-4);
 }
 
-.macos-ai-app.zeus-shell .task-table-toolbar.task-filter-workbench {
+.macos-ai-app.astra-shell .task-table-toolbar.task-filter-workbench {
   align-items: center;
   background: transparent;
   border: 0;
@@ -642,7 +642,7 @@ body:has(.macos-ai-app.zeus-shell) {
   padding: 0;
 }
 
-.macos-ai-app.zeus-shell .task-table-workbench > .task-list-workbench.task-list-protagonist {
+.macos-ai-app.astra-shell .task-table-workbench > .task-list-workbench.task-list-protagonist {
   background: transparent;
   border: 0;
   border-radius: 0;
@@ -650,11 +650,11 @@ body:has(.macos-ai-app.zeus-shell) {
   padding: 0;
 }
 
-.macos-ai-app.zeus-shell :is(.task-filter-control-row, .task-table-view-actions) {
+.macos-ai-app.astra-shell :is(.task-filter-control-row, .task-table-view-actions) {
   gap: var(--agentdesk-space-2);
 }
 
-.macos-ai-app.zeus-shell .task-filter-control-row {
+.macos-ai-app.astra-shell .task-filter-control-row {
   background: transparent;
   border: 0;
   border-radius: 0;
@@ -662,39 +662,39 @@ body:has(.macos-ai-app.zeus-shell) {
   padding: 0;
 }
 
-.macos-ai-app.zeus-shell .task-toolbar-search input {
-  block-size: var(--zeus-control-height);
-  border-radius: var(--zeus-control-radius);
+.macos-ai-app.astra-shell .task-toolbar-search input {
+  block-size: var(--astra-control-height);
+  border-radius: var(--astra-control-radius);
 }
 
-.macos-ai-app.zeus-shell :is(.task-table-status-segments, .task-table-page-view-segments) {
-  background: light-dark(rgb(229 235 252 / 62%), var(--zeus-dark-surface));
+.macos-ai-app.astra-shell :is(.task-table-status-segments, .task-table-page-view-segments) {
+  background: light-dark(rgb(229 235 252 / 62%), var(--astra-dark-surface));
   border: 1px solid rgb(148 163 184 / 22%);
   border-radius: var(--agentdesk-radius-tab-rail);
   gap: 2px;
   padding: 2px;
 }
 
-.macos-ai-app.zeus-shell .workspace-view-project-tasks > .task-management-detail-pane {
+.macos-ai-app.astra-shell .workspace-view-project-tasks > .task-management-detail-pane {
   padding: 14px 16px 18px;
 }
 
-.macos-ai-app.zeus-shell .workspace-view-project-tasks .task-table-workbench {
+.macos-ai-app.astra-shell .workspace-view-project-tasks .task-table-workbench {
   gap: 12px;
   padding: 20px;
-  background: light-dark(rgb(255 255 255 / 42%), var(--zeus-dark-surface));
+  background: light-dark(rgb(255 255 255 / 42%), var(--astra-dark-surface));
   border: 1px solid var(--agentdesk-border);
   border-radius: var(--agentdesk-radius-surface);
   box-shadow: var(--agentdesk-shadow-soft);
 }
 
 /* 设置页顶部避开 macOS 交通灯；返回入口保持在安全区内并有足够点击高度。 */
-.macos-ai-app.zeus-shell .settings-sidebar-shell {
-  padding-block-start: calc(var(--zeus-hidden-titlebar-safe-top, 44px) + 24px) !important;
+.macos-ai-app.astra-shell .settings-sidebar-shell {
+  padding-block-start: calc(var(--astra-hidden-titlebar-safe-top, 44px) + 24px) !important;
   padding-inline: 16px !important;
 }
 
-.macos-ai-app.zeus-shell .settings-return-button {
+.macos-ai-app.astra-shell .settings-return-button {
   min-block-size: 34px !important;
   padding-inline: 10px !important;
   border-radius: var(--agentdesk-radius-control) !important;
@@ -703,46 +703,46 @@ body:has(.macos-ai-app.zeus-shell) {
 }
 
 /* 工作模式使用左侧单选标识；右侧不再重复显示一个独立选中圆点。 */
-.macos-ai-app.zeus-shell .settings-mode-card {
+.macos-ai-app.astra-shell .settings-mode-card {
   grid-template-columns: 20px minmax(0, 1fr) !important;
   gap: 12px !important;
 }
 
-.macos-ai-app.zeus-shell .settings-mode-icon {
+.macos-ai-app.astra-shell .settings-mode-icon {
   inline-size: 18px !important;
   block-size: 18px !important;
   border: 1.5px solid rgb(100 116 139 / 62%) !important;
   border-radius: 999px !important;
-  background: light-dark(rgb(255 255 255 / 70%), var(--zeus-dark-surface)) !important;
+  background: light-dark(rgb(255 255 255 / 70%), var(--astra-dark-surface)) !important;
   opacity: 1 !important;
   position: relative;
 }
 
-.macos-ai-app.zeus-shell .settings-mode-card.selected .settings-mode-icon {
+.macos-ai-app.astra-shell .settings-mode-card.selected .settings-mode-icon {
   border-color: var(--agentdesk-accent) !important;
   background: var(--agentdesk-accent) !important;
   box-shadow:
-    inset 0 0 0 4px var(--zeus-card-background),
+    inset 0 0 0 4px var(--astra-card-background),
     0 0 0 2px rgb(40 102 247 / 12%);
 }
 
-.macos-ai-app.zeus-shell .settings-mode-radio {
+.macos-ai-app.astra-shell .settings-mode-radio {
   display: none !important;
 }
 
 /* 工作区和工具栏限制在窗口内；宽表格交给列表横向滚动，窄窗口则按可用宽度收缩。 */
-.macos-ai-app.zeus-shell .workspace-view-project-tasks,
-.macos-ai-app.zeus-shell .workspace-view-project-tasks > .task-management-detail-pane,
-.macos-ai-app.zeus-shell .workspace-view-project-tasks .task-table-layout,
-.macos-ai-app.zeus-shell .workspace-view-project-tasks .task-table-workbench,
-.macos-ai-app.zeus-shell .workspace-view-project-tasks .task-table-primary-toolbar,
-.macos-ai-app.zeus-shell .workspace-view-project-tasks > .task-management-detail-pane > .task-management-codex-layout,
-.macos-ai-app.zeus-shell .workspace-view-project-tasks .task-table-workbench > .task-list-workbench.task-list-protagonist {
+.macos-ai-app.astra-shell .workspace-view-project-tasks,
+.macos-ai-app.astra-shell .workspace-view-project-tasks > .task-management-detail-pane,
+.macos-ai-app.astra-shell .workspace-view-project-tasks .task-table-layout,
+.macos-ai-app.astra-shell .workspace-view-project-tasks .task-table-workbench,
+.macos-ai-app.astra-shell .workspace-view-project-tasks .task-table-primary-toolbar,
+.macos-ai-app.astra-shell .workspace-view-project-tasks > .task-management-detail-pane > .task-management-codex-layout,
+.macos-ai-app.astra-shell .workspace-view-project-tasks .task-table-workbench > .task-list-workbench.task-list-protagonist {
   min-inline-size: 0 !important;
   max-inline-size: 100% !important;
 }
 
-.macos-ai-app.zeus-shell .workspace-view-project-tasks .task-table-workbench > .task-list-workbench.task-list-protagonist {
+.macos-ai-app.astra-shell .workspace-view-project-tasks .task-table-workbench > .task-list-workbench.task-list-protagonist {
   inline-size: 100% !important;
   overflow-x: auto !important;
   overflow-y: visible !important;
@@ -752,57 +752,57 @@ body:has(.macos-ai-app.zeus-shell) {
  * 2026-09-07 玻璃底色校正：页面底色交给 macOS 原生 vibrancy，工作区不再铺设蓝色渐变。
  * 大面积区域保持透明；需要分层的内容只使用低透明度中性色表面，品牌紫色用于操作和选中态。
  */
-html:has(.macos-ai-app.zeus-shell),
-body:has(.macos-ai-app.zeus-shell) {
+html:has(.macos-ai-app.astra-shell),
+body:has(.macos-ai-app.astra-shell) {
   background: transparent !important;
   background-image: none !important;
 }
 
-.macos-ai-app.zeus-shell {
+.macos-ai-app.astra-shell {
   --agentdesk-page-bg: transparent;
   --agentdesk-surface-inset: rgb(255 255 255 / 34%);
   --agentdesk-surface-muted: rgb(255 255 255 / 24%);
-  --zeus-product-canvas: transparent;
-  --zeus-code-editor-bg: rgb(255 255 255 / 26%);
-  --zeus-code-editor-gutter: rgb(255 255 255 / 18%);
-  background: light-dark(rgb(255 255 255 / 10%), var(--zeus-dark-surface)) !important;
+  --astra-product-canvas: transparent;
+  --astra-code-editor-bg: rgb(255 255 255 / 26%);
+  --astra-code-editor-gutter: rgb(255 255 255 / 18%);
+  background: light-dark(rgb(255 255 255 / 10%), var(--astra-dark-surface)) !important;
   background-image: none !important;
 }
 
-.macos-ai-app.zeus-shell :where(.project-source-code-editor, .project-git-diff-viewer, .runtime-log-stream, .xterm-runtime-pane) {
-  background: var(--zeus-code-editor-bg) !important;
+.macos-ai-app.astra-shell :where(.project-source-code-editor, .project-git-diff-viewer, .runtime-log-stream, .xterm-runtime-pane) {
+  background: var(--astra-code-editor-bg) !important;
   background-image: none !important;
 }
 
-.macos-ai-app.zeus-shell :where(.task-filter-control-row, .task-table-status-segments, .task-table-page-view-segments, .settings-sidebar-shell) {
-  background: light-dark(rgb(255 255 255 / 22%), var(--zeus-dark-surface)) !important;
+.macos-ai-app.astra-shell :where(.task-filter-control-row, .task-table-status-segments, .task-table-page-view-segments, .settings-sidebar-shell) {
+  background: light-dark(rgb(255 255 255 / 22%), var(--astra-dark-surface)) !important;
   background-image: none !important;
 }
 
-.macos-ai-app.zeus-shell.theme-dark :where(.task-filter-control-row, .task-table-status-segments, .task-table-page-view-segments, .settings-sidebar-shell, .ai-sidebar, .zeus-sidebar) {
-  background: var(--zeus-dark-surface) !important;
+.macos-ai-app.astra-shell.theme-dark :where(.task-filter-control-row, .task-table-status-segments, .task-table-page-view-segments, .settings-sidebar-shell, .ai-sidebar, .astra-sidebar) {
+  background: var(--astra-dark-surface) !important;
   background-image: none !important;
 }
 
 @media (prefers-color-scheme: dark) {
-  .macos-ai-app.zeus-shell.theme-system :where(.task-filter-control-row, .task-table-status-segments, .task-table-page-view-segments, .settings-sidebar-shell, .ai-sidebar, .zeus-sidebar) {
-    background: var(--zeus-dark-surface) !important;
+  .macos-ai-app.astra-shell.theme-system :where(.task-filter-control-row, .task-table-status-segments, .task-table-page-view-segments, .settings-sidebar-shell, .ai-sidebar, .astra-sidebar) {
+    background: var(--astra-dark-surface) !important;
     background-image: none !important;
   }
 }
 
 /* 玻璃态壳层：窗口和大面积工作区不再铺设不透明底色，只保留半透明材质与模糊。 */
-body:has(.macos-ai-app.zeus-shell) {
+body:has(.macos-ai-app.astra-shell) {
   background: transparent !important;
 }
 
-.macos-ai-app.zeus-shell {
-  background: light-dark(rgb(255 255 255 / 24%), var(--zeus-dark-surface)) !important;
+.macos-ai-app.astra-shell {
+  background: light-dark(rgb(255 255 255 / 24%), var(--astra-dark-surface)) !important;
   -webkit-backdrop-filter: saturate(175%) blur(28px) !important;
   backdrop-filter: saturate(175%) blur(28px) !important;
 }
 
-.macos-ai-app.zeus-shell :where(.ai-workspace, .workspace, .workspace-view-project-tasks, .workspace-view-project-code, .workspace-view-project-sessions, .workspace-view-project-settings, .workspace-view-settings) {
+.macos-ai-app.astra-shell :where(.ai-workspace, .workspace, .workspace-view-project-tasks, .workspace-view-project-code, .workspace-view-project-sessions, .workspace-view-project-settings, .workspace-view-settings) {
   background: transparent !important;
 }
 
@@ -811,61 +811,61 @@ body:has(.macos-ai-app.zeus-shell) {
  * 内容边界由组件自身的细边框表达，选中与悬停继续使用独立状态色。
  * 任务页右侧的多个筛选维度继续各自成组，不把不同语义合并成一个胶囊。
  */
-html:has(.macos-ai-app.zeus-shell),
-body:has(.macos-ai-app.zeus-shell) {
+html:has(.macos-ai-app.astra-shell),
+body:has(.macos-ai-app.astra-shell) {
   background: transparent !important;
   background-image: none !important;
 }
 
-.macos-ai-app.zeus-shell {
-  --zeus-page-background: var(--zeus-card-background);
-  --zeus-card-background: #fff;
-  --zeus-card-border: rgb(17 24 39 / 10%);
-  --zeus-card-border-strong: rgb(17 24 39 / 16%);
-  --zeus-card-shadow: 0 10px 24px rgb(15 23 42 / 8%), 0 1px 2px rgb(15 23 42 / 4%);
-  --zeus-card-shadow-soft: 0 4px 12px rgb(15 23 42 / 6%), 0 1px 2px rgb(15 23 42 / 4%);
-  --agentdesk-page-bg: var(--zeus-page-background);
-  --agentdesk-surface: var(--zeus-card-background);
-  --agentdesk-surface-strong: var(--zeus-card-background);
-  --agentdesk-surface-inset: var(--zeus-card-background);
-  --agentdesk-surface-muted: var(--zeus-card-background);
-  --agentdesk-border: var(--zeus-card-border);
-  --agentdesk-border-strong: var(--zeus-card-border-strong);
-  --zeus-product-canvas: var(--zeus-page-background);
-  --zeus-product-panel: var(--zeus-card-background);
-  --zeus-product-panel-muted: var(--zeus-page-background);
-  --zeus-product-list: var(--zeus-card-background);
-  --zeus-code-editor-bg: var(--zeus-card-background);
-  --zeus-code-editor-gutter: var(--zeus-page-background);
-  --agentdesk-shadow: var(--zeus-card-shadow);
-  --agentdesk-shadow-soft: var(--zeus-card-shadow-soft);
-  background: var(--zeus-page-background) !important;
+.macos-ai-app.astra-shell {
+  --astra-page-background: var(--astra-card-background);
+  --astra-card-background: #fff;
+  --astra-card-border: rgb(17 24 39 / 10%);
+  --astra-card-border-strong: rgb(17 24 39 / 16%);
+  --astra-card-shadow: 0 10px 24px rgb(15 23 42 / 8%), 0 1px 2px rgb(15 23 42 / 4%);
+  --astra-card-shadow-soft: 0 4px 12px rgb(15 23 42 / 6%), 0 1px 2px rgb(15 23 42 / 4%);
+  --agentdesk-page-bg: var(--astra-page-background);
+  --agentdesk-surface: var(--astra-card-background);
+  --agentdesk-surface-strong: var(--astra-card-background);
+  --agentdesk-surface-inset: var(--astra-card-background);
+  --agentdesk-surface-muted: var(--astra-card-background);
+  --agentdesk-border: var(--astra-card-border);
+  --agentdesk-border-strong: var(--astra-card-border-strong);
+  --astra-product-canvas: var(--astra-page-background);
+  --astra-product-panel: var(--astra-card-background);
+  --astra-product-panel-muted: var(--astra-page-background);
+  --astra-product-list: var(--astra-card-background);
+  --astra-code-editor-bg: var(--astra-card-background);
+  --astra-code-editor-gutter: var(--astra-page-background);
+  --agentdesk-shadow: var(--astra-card-shadow);
+  --agentdesk-shadow-soft: var(--astra-card-shadow-soft);
+  background: var(--astra-page-background) !important;
   background-image: none !important;
 }
 
 /* 大面积工作面只显示页面底色；导航侧栏是独立的白色浮层。 */
 
 /* 欢迎入口单独采用纯净表面；浅色为白色，深色跟随主题，退出引导即恢复工作区底色。 */
-.macos-ai-app.zeus-shell .ai-workspace:has(.project-start-guide) {
+.macos-ai-app.astra-shell .ai-workspace:has(.project-start-guide) {
   box-sizing: border-box;
   padding: 48px 24px clamp(48px, 12vh, 120px);
   overflow-y: auto;
-  background: var(--zeus-product-panel) !important;
+  background: var(--astra-product-panel) !important;
 }
 
 /* 侧栏主题底色优先于旧深色玻璃规则，确保与会话使用同一不透明表面。 */
-.macos-ai-app.zeus-shell :is(.ai-sidebar, .zeus-sidebar, .settings-sidebar-shell) {
-  background: var(--zeus-surface-sidebar) !important;
+.macos-ai-app.astra-shell :is(.ai-sidebar, .astra-sidebar, .settings-sidebar-shell) {
+  background: var(--astra-surface-sidebar) !important;
   background-image: none !important;
-  border-color: var(--zeus-card-border) !important;
+  border-color: var(--astra-card-border) !important;
 }
 
-.macos-ai-app.zeus-shell :where(.ai-sidebar, .zeus-sidebar) {
-  box-shadow: var(--zeus-card-shadow-soft) !important;
+.macos-ai-app.astra-shell :where(.ai-sidebar, .astra-sidebar) {
+  box-shadow: var(--astra-card-shadow-soft) !important;
 }
 
 /* 通用内容卡片共用圆角与底色；会话审阅和环境操作保留自身边界。 */
-.macos-ai-app.zeus-shell
+.macos-ai-app.astra-shell
   :where(
     .task-table-workbench,
     .project-source-workspace,
@@ -879,7 +879,7 @@ body:has(.macos-ai-app.zeus-shell) {
     .session-resource-card,
     .session-goal-panel
   ) {
-  background: var(--zeus-card-background) !important;
+  background: var(--astra-card-background) !important;
   background-image: none !important;
   border: 0 !important;
   box-shadow: none !important;
@@ -888,17 +888,17 @@ body:has(.macos-ai-app.zeus-shell) {
 }
 
 /* 工具条与编辑面板融入内容面，不继承玻璃描边或浮层阴影。 */
-.macos-ai-app.zeus-shell
+.macos-ai-app.astra-shell
   :where(.project-source-toolbar, .project-git-toolbar, .runtime-log-toolbar, .command-run-log-toolbar, .task-table-primary-toolbar, .project-source-code-editor, .project-git-diff-viewer, .runtime-log-stream, .xterm-runtime-pane) {
-  background: var(--zeus-card-background) !important;
+  background: var(--astra-card-background) !important;
   background-image: none !important;
   border: 0 !important;
   box-shadow: none !important;
 }
 
 /* 分段导航使用扁平轨道，选中项依靠底色区分，不增加投影或高光。 */
-.macos-ai-app.zeus-shell :where(.project-git-tabs, .project-settings-section-tabs, .digital-employee-section-tabs, .menu-bar-usage-tabs, .task-table-status-segments, .task-table-page-view-segments) {
-  background: var(--zeus-card-background) !important;
+.macos-ai-app.astra-shell :where(.project-git-tabs, .project-settings-section-tabs, .digital-employee-section-tabs, .menu-bar-usage-tabs, .task-table-status-segments, .task-table-page-view-segments) {
+  background: var(--astra-card-background) !important;
   background-image: none !important;
   border: 0 !important;
   box-shadow: none !important;
@@ -909,7 +909,7 @@ body:has(.macos-ai-app.zeus-shell) {
 /* 顶部的项目选择、导航和当前会话使用同一密度，区别于表单输入框。 */
 
 /* 搜索、状态和视图操作同排，空间不足时自然换行，列表滚动不影响弹出层。 */
-.macos-ai-app.zeus-shell .workspace-view-project-tasks .task-table-primary-toolbar {
+.macos-ai-app.astra-shell .workspace-view-project-tasks .task-table-primary-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -919,20 +919,20 @@ body:has(.macos-ai-app.zeus-shell) {
   overflow: visible;
 }
 
-.macos-ai-app.zeus-shell .task-table-primary-toolbar .task-toolbar-search {
+.macos-ai-app.astra-shell .task-table-primary-toolbar .task-toolbar-search {
   flex: 0 1 280px;
   inline-size: 280px;
   max-inline-size: 100%;
 }
 
-.macos-ai-app.zeus-shell .task-table-primary-toolbar .task-toolbar-search input {
+.macos-ai-app.astra-shell .task-table-primary-toolbar .task-toolbar-search input {
   block-size: 32px;
   border-radius: 6px;
   box-shadow: none;
   text-align: start;
 }
 
-.macos-ai-app.zeus-shell .task-table-primary-toolbar :is(.task-table-status-segments, .task-table-page-view-segments) {
+.macos-ai-app.astra-shell .task-table-primary-toolbar :is(.task-table-status-segments, .task-table-page-view-segments) {
   display: inline-flex;
   flex-wrap: wrap;
   min-block-size: 0;
@@ -946,7 +946,7 @@ body:has(.macos-ai-app.zeus-shell) {
   overflow: visible;
 }
 
-.macos-ai-app.zeus-shell .task-table-primary-toolbar .task-table-view-actions {
+.macos-ai-app.astra-shell .task-table-primary-toolbar .task-table-view-actions {
   flex-wrap: wrap;
   gap: 6px;
   margin-inline-start: auto;
@@ -956,7 +956,7 @@ body:has(.macos-ai-app.zeus-shell) {
   box-shadow: none;
 }
 
-.macos-ai-app.zeus-shell .task-table-primary-toolbar :is(.task-table-status-segment, .task-table-view-pill, .task-table-new-task-button) {
+.macos-ai-app.astra-shell .task-table-primary-toolbar :is(.task-table-status-segment, .task-table-view-pill, .task-table-new-task-button) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -974,55 +974,55 @@ body:has(.macos-ai-app.zeus-shell) {
   text-align: center;
 }
 
-.macos-ai-app.zeus-shell .task-table-primary-toolbar :is(.task-table-status-segment, .task-table-view-pill):hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--zeus-source-list-hover);
+.macos-ai-app.astra-shell .task-table-primary-toolbar :is(.task-table-status-segment, .task-table-view-pill):hover:not(:disabled):not([aria-disabled='true']) {
+  background: var(--astra-source-list-hover);
   color: var(--agentdesk-text);
 }
 
-.macos-ai-app.zeus-shell .task-table-primary-toolbar :is(.task-table-status-segment, .task-table-view-pill)[aria-pressed='true'],
-.macos-ai-app.zeus-shell .task-table-primary-toolbar :is(.task-table-field-settings, .task-table-more-settings):has(> :popover-open) > button {
+.macos-ai-app.astra-shell .task-table-primary-toolbar :is(.task-table-status-segment, .task-table-view-pill)[aria-pressed='true'],
+.macos-ai-app.astra-shell .task-table-primary-toolbar :is(.task-table-field-settings, .task-table-more-settings):has(> :popover-open) > button {
   background: var(--agentdesk-accent-soft);
   color: var(--agentdesk-accent-strong);
   box-shadow: none;
 }
 
-.macos-ai-app.zeus-shell .task-table-primary-toolbar .task-table-new-task-button {
+.macos-ai-app.astra-shell .task-table-primary-toolbar .task-table-new-task-button {
   background: var(--agentdesk-accent);
   color: #fff;
 }
 
-.macos-ai-app.zeus-shell .task-table-primary-toolbar .task-table-new-task-button:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--zeus-brand-primary);
+.macos-ai-app.astra-shell .task-table-primary-toolbar .task-table-new-task-button:hover:not(:disabled):not([aria-disabled='true']) {
+  background: var(--astra-brand-primary);
 }
 
-.macos-ai-app.zeus-shell .task-table-primary-toolbar .task-table-new-task-button:disabled {
+.macos-ai-app.astra-shell .task-table-primary-toolbar .task-table-new-task-button:disabled {
   opacity: 0.5;
 }
 
 /* 扁平按钮仍保留独立的键盘焦点轮廓。 */
-.macos-ai-app.zeus-shell .task-table-primary-toolbar button:focus-visible {
+.macos-ai-app.astra-shell .task-table-primary-toolbar button:focus-visible {
   outline: 2px solid var(--agentdesk-accent);
   outline-offset: 2px;
 }
 
 /* 原生弹出层进入浏览器顶层，自动关联触发按钮并在窗口边缘调整方向。 */
-.macos-ai-app.zeus-shell :is(.task-table-field-settings-popover, .task-table-view-more-panel)[popover] {
+.macos-ai-app.astra-shell :is(.task-table-field-settings-popover, .task-table-view-more-panel)[popover] {
   position: fixed;
   inset: auto;
   margin: 8px 0;
   position-area: bottom span-left;
   position-try-fallbacks: flip-inline, flip-block;
   max-block-size: min(420px, calc(100dvh - 32px));
-  background: var(--zeus-popover-bg);
+  background: var(--astra-popover-bg);
   color: var(--agentdesk-text);
 }
 
-.macos-ai-app.zeus-shell :is(.task-table-field-settings-popover, .task-table-view-more-panel)[popover]:not(:popover-open) {
+.macos-ai-app.astra-shell :is(.task-table-field-settings-popover, .task-table-view-more-panel)[popover]:not(:popover-open) {
   display: none;
 }
 
 /* 工具条已经位于主卡片内部，保持透明可以避免出现白卡套白卡。 */
-.macos-ai-app.zeus-shell :where(.project-source-toolbar, .project-git-toolbar, .task-table-primary-toolbar) {
+.macos-ai-app.astra-shell :where(.project-source-toolbar, .project-git-toolbar, .task-table-primary-toolbar) {
   background: transparent !important;
   background-image: none !important;
   border-color: transparent !important;
@@ -1030,70 +1030,70 @@ body:has(.macos-ai-app.zeus-shell) {
 }
 
 /* 看板工作区本身是页面底色，只有具体任务卡片承担悬浮层级。 */
-.macos-ai-app.zeus-shell .task-board-workbench {
-  background: var(--zeus-page-background) !important;
+.macos-ai-app.astra-shell .task-board-workbench {
+  background: var(--astra-page-background) !important;
   background-image: none !important;
   border-color: transparent !important;
   box-shadow: none !important;
 }
 
 /* 设置页可读性校正：右侧内容面与外层设置容器使用同一张白色表面，避免页面底色透进来造成灰雾。 */
-.macos-ai-app.zeus-shell {
+.macos-ai-app.astra-shell {
   --agentdesk-control: #fff;
 }
 
-.macos-ai-app.zeus-shell.theme-dark {
+.macos-ai-app.astra-shell.theme-dark {
   /* 正文、工具栏和静态卡片同色；只有侧栏、输入与浮层提亮。 */
-  --agentdesk-page-bg: var(--zeus-dark-canvas);
-  --agentdesk-surface: var(--zeus-dark-canvas);
-  --agentdesk-surface-strong: var(--zeus-dark-surface);
-  --agentdesk-surface-inset: var(--zeus-dark-canvas);
-  --agentdesk-surface-muted: var(--zeus-dark-canvas);
-  --agentdesk-border: var(--zeus-dark-line);
-  --agentdesk-border-strong: var(--zeus-dark-line-strong);
-  --agentdesk-text: var(--zeus-dark-text);
-  --agentdesk-text-secondary: var(--zeus-dark-muted);
-  --agentdesk-text-tertiary: var(--zeus-dark-subtle);
-  --agentdesk-control: var(--zeus-dark-surface);
-  --agentdesk-selection: var(--zeus-dark-selected);
+  --agentdesk-page-bg: var(--astra-dark-canvas);
+  --agentdesk-surface: var(--astra-dark-canvas);
+  --agentdesk-surface-strong: var(--astra-dark-surface);
+  --agentdesk-surface-inset: var(--astra-dark-canvas);
+  --agentdesk-surface-muted: var(--astra-dark-canvas);
+  --agentdesk-border: var(--astra-dark-line);
+  --agentdesk-border-strong: var(--astra-dark-line-strong);
+  --agentdesk-text: var(--astra-dark-text);
+  --agentdesk-text-secondary: var(--astra-dark-muted);
+  --agentdesk-text-tertiary: var(--astra-dark-subtle);
+  --agentdesk-control: var(--astra-dark-surface);
+  --agentdesk-selection: var(--astra-dark-selected);
   --agentdesk-selection-strong: rgb(255 255 255 / 12%);
-  --agentdesk-shadow: var(--zeus-card-shadow);
-  --agentdesk-shadow-soft: var(--zeus-card-shadow-soft);
-  --zeus-code-editor-bg: var(--zeus-dark-canvas);
-  --zeus-code-editor-gutter: var(--zeus-dark-canvas);
-  --zeus-code-editor-active-line: rgb(255 255 255 / 4%);
-  --zeus-code-editor-selection: rgb(255 255 255 / 16%);
-  --zeus-scrollbar-thumb: rgb(255 255 255 / 18%);
-  --zeus-scrollbar-thumb-hover: rgb(255 255 255 / 28%);
-  --zeus-scrollbar-thumb-active: rgb(255 255 255 / 38%);
+  --agentdesk-shadow: var(--astra-card-shadow);
+  --agentdesk-shadow-soft: var(--astra-card-shadow-soft);
+  --astra-code-editor-bg: var(--astra-dark-canvas);
+  --astra-code-editor-gutter: var(--astra-dark-canvas);
+  --astra-code-editor-active-line: rgb(255 255 255 / 4%);
+  --astra-code-editor-selection: rgb(255 255 255 / 16%);
+  --astra-scrollbar-thumb: rgb(255 255 255 / 18%);
+  --astra-scrollbar-thumb-hover: rgb(255 255 255 / 28%);
+  --astra-scrollbar-thumb-active: rgb(255 255 255 / 38%);
   color-scheme: dark;
-  background: var(--zeus-page-background) !important;
-  --zeus-product-canvas: var(--zeus-dark-canvas);
+  background: var(--astra-page-background) !important;
+  --astra-product-canvas: var(--astra-dark-canvas);
   background-image: none !important;
-  --zeus-card-background: var(--zeus-dark-canvas);
-  --zeus-card-border: var(--zeus-dark-line);
-  --zeus-card-border-strong: var(--zeus-dark-line-strong);
-  --zeus-card-shadow: 0 12px 28px rgb(0 0 0 / 32%), 0 1px 2px rgb(0 0 0 / 24%);
-  --zeus-card-shadow-soft: 0 6px 16px rgb(0 0 0 / 24%), 0 1px 2px rgb(0 0 0 / 18%);
-  --zeus-product-panel: var(--zeus-dark-canvas);
-  --zeus-product-panel-muted: var(--zeus-dark-canvas);
-  --zeus-product-list: var(--zeus-dark-canvas);
+  --astra-card-background: var(--astra-dark-canvas);
+  --astra-card-border: var(--astra-dark-line);
+  --astra-card-border-strong: var(--astra-dark-line-strong);
+  --astra-card-shadow: 0 12px 28px rgb(0 0 0 / 32%), 0 1px 2px rgb(0 0 0 / 24%);
+  --astra-card-shadow-soft: 0 6px 16px rgb(0 0 0 / 24%), 0 1px 2px rgb(0 0 0 / 18%);
+  --astra-product-panel: var(--astra-dark-canvas);
+  --astra-product-panel-muted: var(--astra-dark-canvas);
+  --astra-product-list: var(--astra-dark-canvas);
   /* 工作区与侧栏分层，页面不再继承卡片底色。 */
-  --zeus-page-background: var(--zeus-dark-canvas);
+  --astra-page-background: var(--astra-dark-canvas);
 }
 
 /*
  * 窗口外壳去卡片化：应用根层和顶层工作面贴合原生窗口边界，
  * 应用表面使用统一主题底色；内容边界仍由各自组件承担。
  */
-html:has(.macos-ai-app.zeus-shell),
-body:has(.macos-ai-app.zeus-shell) {
+html:has(.macos-ai-app.astra-shell),
+body:has(.macos-ai-app.astra-shell) {
   background: transparent !important;
   background-image: none !important;
 }
 
-.macos-ai-app.zeus-shell {
-  background: var(--zeus-page-background) !important;
+.macos-ai-app.astra-shell {
+  background: var(--astra-page-background) !important;
   background-image: none !important;
   border: 0 !important;
   border-radius: 0 !important;
@@ -1102,55 +1102,55 @@ body:has(.macos-ai-app.zeus-shell) {
   backdrop-filter: none !important;
 }
 
-.macos-ai-app.zeus-shell.theme-dark,
-.macos-ai-app.zeus-shell.theme-system {
-  background: var(--zeus-page-background) !important;
+.macos-ai-app.astra-shell.theme-dark,
+.macos-ai-app.astra-shell.theme-system {
+  background: var(--astra-page-background) !important;
   background-image: none !important;
 }
 
 @media (prefers-color-scheme: dark) {
-  .macos-ai-app.zeus-shell.theme-system {
+  .macos-ai-app.astra-shell.theme-system {
     /* 正文、工具栏和静态卡片同色；只有侧栏、输入与浮层提亮。 */
-    --agentdesk-page-bg: var(--zeus-dark-canvas);
-    --agentdesk-surface: var(--zeus-dark-canvas);
-    --agentdesk-surface-strong: var(--zeus-dark-surface);
-    --agentdesk-surface-inset: var(--zeus-dark-canvas);
-    --agentdesk-surface-muted: var(--zeus-dark-canvas);
-    --agentdesk-border: var(--zeus-dark-line);
-    --agentdesk-border-strong: var(--zeus-dark-line-strong);
-    --agentdesk-text: var(--zeus-dark-text);
-    --agentdesk-text-secondary: var(--zeus-dark-muted);
-    --agentdesk-text-tertiary: var(--zeus-dark-subtle);
-    --agentdesk-control: var(--zeus-dark-surface);
-    --agentdesk-selection: var(--zeus-dark-selected);
+    --agentdesk-page-bg: var(--astra-dark-canvas);
+    --agentdesk-surface: var(--astra-dark-canvas);
+    --agentdesk-surface-strong: var(--astra-dark-surface);
+    --agentdesk-surface-inset: var(--astra-dark-canvas);
+    --agentdesk-surface-muted: var(--astra-dark-canvas);
+    --agentdesk-border: var(--astra-dark-line);
+    --agentdesk-border-strong: var(--astra-dark-line-strong);
+    --agentdesk-text: var(--astra-dark-text);
+    --agentdesk-text-secondary: var(--astra-dark-muted);
+    --agentdesk-text-tertiary: var(--astra-dark-subtle);
+    --agentdesk-control: var(--astra-dark-surface);
+    --agentdesk-selection: var(--astra-dark-selected);
     --agentdesk-selection-strong: rgb(255 255 255 / 12%);
-    --agentdesk-shadow: var(--zeus-card-shadow);
-    --agentdesk-shadow-soft: var(--zeus-card-shadow-soft);
-    --zeus-code-editor-bg: var(--zeus-dark-canvas);
-    --zeus-code-editor-gutter: var(--zeus-dark-canvas);
-    --zeus-code-editor-active-line: rgb(255 255 255 / 4%);
-    --zeus-code-editor-selection: rgb(255 255 255 / 16%);
-    --zeus-scrollbar-thumb: rgb(255 255 255 / 18%);
-    --zeus-scrollbar-thumb-hover: rgb(255 255 255 / 28%);
-    --zeus-scrollbar-thumb-active: rgb(255 255 255 / 38%);
+    --agentdesk-shadow: var(--astra-card-shadow);
+    --agentdesk-shadow-soft: var(--astra-card-shadow-soft);
+    --astra-code-editor-bg: var(--astra-dark-canvas);
+    --astra-code-editor-gutter: var(--astra-dark-canvas);
+    --astra-code-editor-active-line: rgb(255 255 255 / 4%);
+    --astra-code-editor-selection: rgb(255 255 255 / 16%);
+    --astra-scrollbar-thumb: rgb(255 255 255 / 18%);
+    --astra-scrollbar-thumb-hover: rgb(255 255 255 / 28%);
+    --astra-scrollbar-thumb-active: rgb(255 255 255 / 38%);
     color-scheme: dark;
-    background: var(--zeus-page-background) !important;
-    --zeus-product-canvas: var(--zeus-dark-canvas);
+    background: var(--astra-page-background) !important;
+    --astra-product-canvas: var(--astra-dark-canvas);
     background-image: none !important;
-    --zeus-card-background: var(--zeus-dark-canvas);
-    --zeus-card-border: var(--zeus-dark-line);
-    --zeus-card-border-strong: var(--zeus-dark-line-strong);
-    --zeus-card-shadow: 0 12px 28px rgb(0 0 0 / 32%), 0 1px 2px rgb(0 0 0 / 24%);
-    --zeus-card-shadow-soft: 0 6px 16px rgb(0 0 0 / 24%), 0 1px 2px rgb(0 0 0 / 18%);
-    --zeus-product-panel: var(--zeus-dark-canvas);
-    --zeus-product-panel-muted: var(--zeus-dark-canvas);
-    --zeus-product-list: var(--zeus-dark-canvas);
+    --astra-card-background: var(--astra-dark-canvas);
+    --astra-card-border: var(--astra-dark-line);
+    --astra-card-border-strong: var(--astra-dark-line-strong);
+    --astra-card-shadow: 0 12px 28px rgb(0 0 0 / 32%), 0 1px 2px rgb(0 0 0 / 24%);
+    --astra-card-shadow-soft: 0 6px 16px rgb(0 0 0 / 24%), 0 1px 2px rgb(0 0 0 / 18%);
+    --astra-product-panel: var(--astra-dark-canvas);
+    --astra-product-panel-muted: var(--astra-dark-canvas);
+    --astra-product-list: var(--astra-dark-canvas);
     /* 工作区与侧栏分层，页面不再继承卡片底色。 */
-    --zeus-page-background: var(--zeus-dark-canvas);
+    --astra-page-background: var(--astra-dark-canvas);
   }
 }
 
-.macos-ai-app.zeus-shell > .ai-workspace > .project-tools-layout > .project-main-content > .workspace-view {
+.macos-ai-app.astra-shell > .ai-workspace > .project-tools-layout > .project-main-content > .workspace-view {
   background: transparent !important;
   background-image: none !important;
   border: 0 !important;
@@ -1159,11 +1159,11 @@ body:has(.macos-ai-app.zeus-shell) {
 }
 
 /* 项目分组标题与右侧操作保持固定间距。 */
-.macos-ai-app.zeus-shell .project-first-sidebar .project-sidebar-heading {
+.macos-ai-app.astra-shell .project-first-sidebar .project-sidebar-heading {
   gap: 8px;
 }
 /* 快捷入口使用整行浅灰悬停底色，避免白色背景下反馈不可见。 */
-.macos-ai-app.zeus-shell .project-first-sidebar .codex-source-list-quick-actions .project-quick-action {
+.macos-ai-app.astra-shell .project-first-sidebar .codex-source-list-quick-actions .project-quick-action {
   inline-size: 100%;
   box-sizing: border-box;
   border-radius: 10px;
@@ -1171,29 +1171,29 @@ body:has(.macos-ai-app.zeus-shell) {
     background-color 140ms ease,
     color 140ms ease;
 }
-.macos-ai-app.zeus-shell .project-first-sidebar .codex-source-list-quick-actions .project-quick-action:is(:hover:not(:disabled):not([aria-disabled='true']), :focus-visible):not(:disabled) {
-  background: var(--zeus-interaction-hover);
+.macos-ai-app.astra-shell .project-first-sidebar .codex-source-list-quick-actions .project-quick-action:is(:hover:not(:disabled):not([aria-disabled='true']), :focus-visible):not(:disabled) {
+  background: var(--astra-interaction-hover);
   border-color: transparent;
-  color: var(--zeus-product-text);
+  color: var(--astra-product-text);
   box-shadow: none;
 }
 
 /* 扩展目录平铺在页面上，与标题共用起点，不再使用卡片包裹。 */
-.macos-ai-app.zeus-shell .skills-catalog {
+.macos-ai-app.astra-shell .skills-catalog {
   padding: 0;
   box-sizing: border-box;
   min-inline-size: 0;
 }
-.macos-ai-app.zeus-shell .skills-section-heading {
+.macos-ai-app.astra-shell .skills-section-heading {
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
 }
-.macos-ai-app.zeus-shell .skills-section-heading > button {
+.macos-ai-app.astra-shell .skills-section-heading > button {
   flex-shrink: 0;
 }
 /* 同类导航轨道统一为紧凑圆角容器，按钮与外边缘保持 4px 留白。 */
-.macos-ai-app.zeus-shell :is(.project-settings-section-tabs, .digital-employee-section-tabs) {
+.macos-ai-app.astra-shell :is(.project-settings-section-tabs, .digital-employee-section-tabs) {
   border-radius: 12px;
   padding: 4px;
   gap: 4px;
@@ -1205,12 +1205,12 @@ body:has(.macos-ai-app.zeus-shell) {
 /* 自动化与扩展是页面导航，用细下划线指示当前位置，避免胶囊内再套紫色胶囊。 */
 /* 普通数量只是补充信息，未读数继续沿用独立提醒颜色。 */
 @media (max-width: 640px) {
-  .macos-ai-app.zeus-shell .skills-catalog {
+  .macos-ai-app.astra-shell .skills-catalog {
     padding: 16px;
   }
 }
 
-.macos-ai-app.zeus-shell :is(.extension-tabs) {
+.macos-ai-app.astra-shell :is(.extension-tabs) {
   inline-size: 100%;
   min-inline-size: 0;
   display: flex;
@@ -1222,7 +1222,7 @@ body:has(.macos-ai-app.zeus-shell) {
   background: transparent;
   box-shadow: none;
 }
-.macos-ai-app.zeus-shell :is(.extension-tabs) > button {
+.macos-ai-app.astra-shell :is(.extension-tabs) > button {
   min-block-size: 38px;
   padding: 8px 2px;
   border: 0;
@@ -1230,49 +1230,49 @@ body:has(.macos-ai-app.zeus-shell) {
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 13px;
   line-height: 20px;
   font-weight: 500;
 }
-.macos-ai-app.zeus-shell :is(.extension-tabs) > button[aria-current='page'] {
+.macos-ai-app.astra-shell :is(.extension-tabs) > button[aria-current='page'] {
   background: transparent;
-  border-block-end-color: var(--zeus-brand-primary);
-  color: var(--zeus-product-text);
+  border-block-end-color: var(--astra-brand-primary);
+  color: var(--astra-product-text);
   font-weight: 600;
 }
-.macos-ai-app.zeus-shell :is(.extension-tabs) > button:hover:not(:disabled):not([aria-disabled='true']) {
+.macos-ai-app.astra-shell :is(.extension-tabs) > button:hover:not(:disabled):not([aria-disabled='true']) {
   background: transparent;
-  color: var(--zeus-product-text);
+  color: var(--astra-product-text);
 }
 
 /* 设置内容由页面统一承载背景，复用的功能根容器不得再画一块页面底色。 */
-.macos-ai-app.zeus-shell .settings-content-column > section,
-.macos-ai-app.zeus-shell .extensions-workspace > .skills-workspace {
+.macos-ai-app.astra-shell .settings-content-column > section,
+.macos-ai-app.astra-shell .extensions-workspace > .skills-workspace {
   background: transparent !important;
   background-image: none !important;
   min-inline-size: 0;
   max-inline-size: 100%;
   box-sizing: border-box;
 }
-.macos-ai-app.zeus-shell .settings-content-column > .command-center {
+.macos-ai-app.astra-shell .settings-content-column > .command-center {
   flex: 0 0 auto;
   padding: 0;
   overflow: visible;
   gap: 20px;
 }
-.macos-ai-app.zeus-shell .command-center-header > span {
+.macos-ai-app.astra-shell .command-center-header > span {
   min-inline-size: 0;
 }
-.macos-ai-app.zeus-shell .command-center-header > button {
+.macos-ai-app.astra-shell .command-center-header > button {
   flex-shrink: 0;
 }
-.macos-ai-app.zeus-shell .command-center-header p {
+.macos-ai-app.astra-shell .command-center-header p {
   overflow-wrap: anywhere;
   font-size: 13px;
   line-height: 1.6;
 }
-.macos-ai-app.zeus-shell .settings-content-column .command-center-header h2 {
+.macos-ai-app.astra-shell .settings-content-column .command-center-header h2 {
   font-size: 18px;
   line-height: 1.4;
 }
@@ -1282,7 +1282,7 @@ body:has(.macos-ai-app.zeus-shell) {
 }
 
 /* 应用标题与下方导航图标的可见左缘对齐，保持同一列起点。 */
-.macos-ai-app.zeus-shell .project-sidebar-brand {
+.macos-ai-app.astra-shell .project-sidebar-brand {
   display: flex;
   align-items: center;
   padding-inline-start: 6px;
@@ -1290,32 +1290,32 @@ body:has(.macos-ai-app.zeus-shell) {
   margin-block-end: 4px;
   font-size: 16px;
   font-weight: 650;
-  color: var(--zeus-product-text);
+  color: var(--astra-product-text);
 }
 
 /* 侧栏与内容区靠底色区分，不绘制贯穿窗口的分隔线。 */
-.macos-ai-app.zeus-shell {
-  --zeus-navigation-background: var(--zeus-surface-sidebar);
-  --zeus-navigation-divider: transparent;
+.macos-ai-app.astra-shell {
+  --astra-navigation-background: var(--astra-surface-sidebar);
+  --astra-navigation-divider: transparent;
 }
-.macos-ai-app.zeus-shell :is(.project-first-sidebar, .settings-sidebar-shell) {
-  background: var(--zeus-navigation-background) !important;
+.macos-ai-app.astra-shell :is(.project-first-sidebar, .settings-sidebar-shell) {
+  background: var(--astra-navigation-background) !important;
   background-image: none !important;
   border-inline-end: 0 !important;
   box-shadow: none !important;
 }
-.macos-ai-app.zeus-shell .project-first-sidebar .project-quick-actions,
-.macos-ai-app.zeus-shell .settings-sidebar-shell .settings-sidebar-nav {
+.macos-ai-app.astra-shell .project-first-sidebar .project-quick-actions,
+.macos-ai-app.astra-shell .settings-sidebar-shell .settings-sidebar-nav {
   background: transparent !important;
 }
 
 /* 设置导航复用主页持久化宽度，包含主页分隔条的 1px，切换时边界不跳动。 */
 @media (min-width: 760px) {
-  .macos-ai-app.zeus-shell.settings-dedicated-shell > .ai-workspace > .project-tools-layout > .project-main-content > .settings-reference-shell {
-    grid-template-columns: calc(var(--zeus-project-sidebar-width, 248px) + 1px) minmax(0, 1fr);
+  .macos-ai-app.astra-shell.settings-dedicated-shell > .ai-workspace > .project-tools-layout > .project-main-content > .settings-reference-shell {
+    grid-template-columns: calc(var(--astra-project-sidebar-width, 248px) + 1px) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
   }
-  .macos-ai-app.zeus-shell .settings-reference-shell > .settings-sidebar-shell {
+  .macos-ai-app.astra-shell .settings-reference-shell > .settings-sidebar-shell {
     inline-size: auto;
     min-inline-size: 0;
     max-inline-size: none;
@@ -1324,39 +1324,39 @@ body:has(.macos-ai-app.zeus-shell) {
 }
 
 /* Git 导航、当前仓库文件和差异各自成栏，不再串联所有仓库的文件树。 */
-.macos-ai-app.zeus-shell .project-git-toolbar-actions > .project-git-branch-trigger {
+.macos-ai-app.astra-shell .project-git-toolbar-actions > .project-git-branch-trigger {
   flex: 0 0 auto;
   margin-inline-start: 0;
   min-inline-size: 0;
 }
-.macos-ai-app.zeus-shell .project-git-navigator .project-git-reference-section-heading + .project-git-branch-directory-tree {
+.macos-ai-app.astra-shell .project-git-navigator .project-git-reference-section-heading + .project-git-branch-directory-tree {
   margin-inline-start: 20px;
 }
-.macos-ai-app.zeus-shell .project-git-navigator {
+.macos-ai-app.astra-shell .project-git-navigator {
   grid-area: navigation;
   min-inline-size: 0;
   min-block-size: 0;
   overflow: auto;
   padding: 12px 8px;
   background: transparent;
-  border-inline-end: 1px solid var(--zeus-navigation-divider);
+  border-inline-end: 1px solid var(--astra-navigation-divider);
 }
-.macos-ai-app.zeus-shell .project-git-navigator > details + details {
+.macos-ai-app.astra-shell .project-git-navigator > details + details {
   margin-block-start: 20px;
 }
-.macos-ai-app.zeus-shell .project-git-navigator summary {
+.macos-ai-app.astra-shell .project-git-navigator summary {
   /* 树形导航整行可折叠，计数继续靠右；外形沿用公共折叠标题。 */
   inline-size: auto;
   cursor: pointer;
   padding: 6px 8px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
 }
-.macos-ai-app.zeus-shell .project-git-navigator summary small {
+.macos-ai-app.astra-shell .project-git-navigator summary small {
   float: right;
 }
-.macos-ai-app.zeus-shell .project-git-navigator summary.project-git-reference-section-heading {
+.macos-ai-app.astra-shell .project-git-navigator summary.project-git-reference-section-heading {
   display: flex;
   flex-direction: row;
   flex-wrap: nowrap;
@@ -1364,13 +1364,13 @@ body:has(.macos-ai-app.zeus-shell) {
   gap: 6px;
   list-style: none;
 }
-.macos-ai-app.zeus-shell .project-git-reference-section-heading::-webkit-details-marker {
+.macos-ai-app.astra-shell .project-git-reference-section-heading::-webkit-details-marker {
   display: none;
 }
-.macos-ai-app.zeus-shell .project-git-reference-section-heading::marker {
+.macos-ai-app.astra-shell .project-git-reference-section-heading::marker {
   content: '';
 }
-.macos-ai-app.zeus-shell .project-git-reference-section-heading::after {
+.macos-ai-app.astra-shell .project-git-reference-section-heading::after {
   content: '';
   flex: 0 0 6px;
   inline-size: 6px;
@@ -1381,32 +1381,32 @@ body:has(.macos-ai-app.zeus-shell) {
   margin-inline-start: 6px;
   margin-inline-end: 2px;
 }
-.macos-ai-app.zeus-shell details[open] > .project-git-reference-section-heading::after {
+.macos-ai-app.astra-shell details[open] > .project-git-reference-section-heading::after {
   transform: rotate(45deg);
 }
-.macos-ai-app.zeus-shell .project-git-reference-section-heading > span {
+.macos-ai-app.astra-shell .project-git-reference-section-heading > span {
   flex: 1;
   min-inline-size: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.macos-ai-app.zeus-shell .project-git-navigator .project-git-reference-section-heading > svg {
+.macos-ai-app.astra-shell .project-git-navigator .project-git-reference-section-heading > svg {
   flex: 0 0 14px;
   margin: 0;
 }
-.macos-ai-app.zeus-shell .project-git-navigator .project-git-reference-section-heading > small {
+.macos-ai-app.astra-shell .project-git-navigator .project-git-reference-section-heading > small {
   float: none;
   flex: 0 0 auto;
   margin-inline-start: auto;
 }
-.macos-ai-app.zeus-shell .project-git-navigator .project-git-branch-section-icon {
+.macos-ai-app.astra-shell .project-git-navigator .project-git-branch-section-icon {
   inline-size: 14px;
   block-size: 14px;
   margin-inline-end: 6px;
   vertical-align: -2px;
 }
-.macos-ai-app.zeus-shell .project-git-navigator button {
+.macos-ai-app.astra-shell .project-git-navigator button {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1419,61 +1419,61 @@ body:has(.macos-ai-app.zeus-shell) {
   box-shadow: none !important;
   text-align: start;
 }
-.macos-ai-app.zeus-shell .project-git-navigator button:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--zeus-interaction-hover) !important;
+.macos-ai-app.astra-shell .project-git-navigator button:hover:not(:disabled):not([aria-disabled='true']) {
+  background: var(--astra-interaction-hover) !important;
 }
 
-.macos-ai-app.zeus-shell .project-git-navigator button[aria-current='true'] {
-  background: var(--zeus-card-background) !important;
+.macos-ai-app.astra-shell .project-git-navigator button[aria-current='true'] {
+  background: var(--astra-card-background) !important;
 }
-.macos-ai-app.zeus-shell .project-git-navigator button:is(.project-git-navigation-repository, .project-git-navigation-stash)[aria-current='true'],
-.macos-ai-app.zeus-shell .project-git-navigator button:is(.project-git-navigation-repository, .project-git-navigation-stash)[aria-current='true']:hover {
-  background: var(--zeus-source-list-selected) !important;
-  color: var(--zeus-brand-text);
+.macos-ai-app.astra-shell .project-git-navigator button:is(.project-git-navigation-repository, .project-git-navigation-stash)[aria-current='true'],
+.macos-ai-app.astra-shell .project-git-navigator button:is(.project-git-navigation-repository, .project-git-navigation-stash)[aria-current='true']:hover {
+  background: var(--astra-source-list-selected) !important;
+  color: var(--astra-brand-text);
   box-shadow: none !important;
   font-weight: 600;
 }
-.macos-ai-app.zeus-shell .project-git-navigator .project-git-repository-scope {
+.macos-ai-app.astra-shell .project-git-navigator .project-git-repository-scope {
   margin: 8px 0 4px;
   padding: 8px;
   border-top: 0;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 11px;
   overflow-wrap: anywhere;
 }
-.macos-ai-app.zeus-shell .project-git-navigator .project-git-repository-scope strong {
-  color: var(--zeus-brand-text);
+.macos-ai-app.astra-shell .project-git-navigator .project-git-repository-scope strong {
+  color: var(--astra-brand-text);
 }
-.macos-ai-app.zeus-shell .project-git-navigator button > span {
+.macos-ai-app.astra-shell .project-git-navigator button > span {
   flex: 1;
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
-.macos-ai-app.zeus-shell .project-git-navigator button svg {
+.macos-ai-app.astra-shell .project-git-navigator button svg {
   flex: 0 0 16px;
   width: 16px;
   height: 16px;
 }
-.macos-ai-app.zeus-shell .project-git-navigator button small {
+.macos-ai-app.astra-shell .project-git-navigator button small {
   display: block;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 11px;
 }
 /* 仓库行与源码更改列表一致：色块、名称和分支同行，同步状态留在行尾。 */
-.macos-ai-app.zeus-shell .project-git-navigator .project-git-navigation-repository > .project-git-navigation-repository-color {
+.macos-ai-app.astra-shell .project-git-navigator .project-git-navigation-repository > .project-git-navigation-repository-color {
   flex: 0 0 9px;
   inline-size: 9px;
   block-size: 9px;
   border-radius: 2px;
 }
-.macos-ai-app.zeus-shell .project-git-navigator .project-git-navigation-repository-label {
+.macos-ai-app.astra-shell .project-git-navigator .project-git-navigation-repository-label {
   display: flex;
   align-items: baseline;
   gap: 6px;
   overflow: hidden;
   white-space: nowrap;
 }
-.macos-ai-app.zeus-shell .project-git-navigator .project-git-navigation-repository-label > strong {
+.macos-ai-app.astra-shell .project-git-navigator .project-git-navigation-repository-label > strong {
   flex: 0 1 auto;
   min-inline-size: 0;
   max-inline-size: 55%;
@@ -1481,27 +1481,27 @@ body:has(.macos-ai-app.zeus-shell) {
   text-overflow: ellipsis;
   font-weight: 650;
 }
-.macos-ai-app.zeus-shell .project-git-navigator .project-git-navigation-repository-label > small {
+.macos-ai-app.astra-shell .project-git-navigator .project-git-navigation-repository-label > small {
   flex: 1;
   min-inline-size: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   font-weight: 400;
 }
-.macos-ai-app.zeus-shell .project-git-navigator p {
+.macos-ai-app.astra-shell .project-git-navigator p {
   margin: 6px 12px;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 12px;
 }
-.macos-ai-app.zeus-shell .project-git-navigator-layout > .project-git-commit-rail {
+.macos-ai-app.astra-shell .project-git-navigator-layout > .project-git-commit-rail {
   grid-column: 1 / -1;
 }
 
 /* 仓库目录使用紧凑树形缩进，跟踪关系固定在行尾。 */
-.macos-ai-app.zeus-shell .project-git-navigator .git-repository-directory + .git-repository-directory {
+.macos-ai-app.astra-shell .project-git-navigator .git-repository-directory + .git-repository-directory {
   margin-block-start: 2px;
 }
-.macos-ai-app.zeus-shell .project-git-navigator .git-repository-directory > summary {
+.macos-ai-app.astra-shell .project-git-navigator .git-repository-directory > summary {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1509,46 +1509,46 @@ body:has(.macos-ai-app.zeus-shell) {
   list-style: none;
   font-weight: 500;
 }
-.macos-ai-app.zeus-shell .git-repository-directory > summary::-webkit-details-marker {
+.macos-ai-app.astra-shell .git-repository-directory > summary::-webkit-details-marker {
   display: none;
 }
-.macos-ai-app.zeus-shell .git-repository-directory > summary::marker {
+.macos-ai-app.astra-shell .git-repository-directory > summary::marker {
   content: '';
 }
-.macos-ai-app.zeus-shell .git-repository-directory > summary > span {
+.macos-ai-app.astra-shell .git-repository-directory > summary > span {
   min-inline-size: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.macos-ai-app.zeus-shell .git-repository-directory > summary:hover {
-  background: var(--zeus-interaction-hover);
+.macos-ai-app.astra-shell .git-repository-directory > summary:hover {
+  background: var(--astra-interaction-hover);
   border-radius: 6px;
 }
-.macos-ai-app.zeus-shell .git-repository-directory[open] > summary > svg:first-child {
+.macos-ai-app.astra-shell .git-repository-directory[open] > summary > svg:first-child {
   transform: rotate(90deg);
 }
-.macos-ai-app.zeus-shell .git-repository-directory summary svg {
+.macos-ai-app.astra-shell .git-repository-directory summary svg {
   flex: 0 0 14px;
   width: 14px;
   height: 14px;
   vertical-align: middle;
 }
-.macos-ai-app.zeus-shell .git-repository-directory-children {
+.macos-ai-app.astra-shell .git-repository-directory-children {
   padding-inline-start: 12px;
 }
-.macos-ai-app.zeus-shell .project-git-navigator button > .git-tracking-badge {
+.macos-ai-app.astra-shell .project-git-navigator button > .git-tracking-badge {
   flex: 0 0 auto;
   font-size: 10px;
   padding: 2px 5px;
   border-radius: 5px;
-  background: var(--zeus-interaction-hover);
-  color: var(--zeus-product-muted);
+  background: var(--astra-interaction-hover);
+  color: var(--astra-product-muted);
   white-space: nowrap;
 }
 
 /* SourceTree 式固定导航：右侧历史上方是提交图，下方是文件、元数据与差异。 */
-.macos-ai-app.zeus-shell .project-git-browser-layout {
+.macos-ai-app.astra-shell .project-git-browser-layout {
   display: grid;
   grid-template-areas: 'navigation content';
   grid-template-columns: clamp(180px, 20%, 260px) minmax(0, 1fr);
@@ -1558,7 +1558,7 @@ body:has(.macos-ai-app.zeus-shell) {
   min-height: 0;
   overflow: hidden;
 }
-.macos-ai-app.zeus-shell .project-git-browser-content {
+.macos-ai-app.astra-shell .project-git-browser-content {
   grid-area: content;
   display: flex;
   flex-direction: column;
@@ -1566,36 +1566,36 @@ body:has(.macos-ai-app.zeus-shell) {
   min-height: 0;
   overflow: auto;
 }
-.macos-ai-app.zeus-shell .project-git-browser-content > .project-git-navigator-layout {
+.macos-ai-app.astra-shell .project-git-browser-content > .project-git-navigator-layout {
   grid-template-areas: 'tree diff' 'commit commit';
   grid-template-columns: minmax(180px, 30%) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto;
   flex: 1;
 }
-.macos-ai-app.zeus-shell .project-git-browser-content .project-git-repository-rail {
+.macos-ai-app.astra-shell .project-git-browser-content .project-git-repository-rail {
   display: none;
 }
-.macos-ai-app.zeus-shell .project-git-browser-content > .project-git-log-layout {
+.macos-ai-app.astra-shell .project-git-browser-content > .project-git-log-layout {
   display: grid;
   grid-template-columns: minmax(0, var(--git-history-columns, 65%)) 6px minmax(180px, 1fr);
   grid-template-rows: minmax(0, 1fr);
   flex: 1;
   min-height: 0;
 }
-.macos-ai-app.zeus-shell :is(.project-git-browser-content, .git-comparison-editor) .project-git-inspector {
+.macos-ai-app.astra-shell :is(.project-git-browser-content, .git-comparison-editor) .project-git-inspector {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, var(--git-details, 55%)) 6px minmax(0, 1fr);
   border: 0;
 }
-.macos-ai-app.zeus-shell .project-git-inspector > .project-git-changed-files {
+.macos-ai-app.astra-shell .project-git-inspector > .project-git-changed-files {
   grid-column: 1;
   grid-row: 1;
   max-height: none;
   min-height: 0;
   overflow: auto;
 }
-.macos-ai-app.zeus-shell .project-git-inspector > .project-git-commit-detail {
+.macos-ai-app.astra-shell .project-git-inspector > .project-git-commit-detail {
   grid-column: 1;
   grid-row: 2;
   min-height: 0;
@@ -1608,9 +1608,9 @@ body:has(.macos-ai-app.zeus-shell) {
   max-height: calc(100vh - 80px);
   overflow: auto;
   padding: 24px;
-  border: 1px solid var(--zeus-product-line);
+  border: 1px solid var(--astra-product-line);
   border-radius: 16px;
-  background: var(--zeus-product-panel);
+  background: var(--astra-product-panel);
   display: grid;
   gap: 16px;
 }
@@ -1634,118 +1634,118 @@ body:has(.macos-ai-app.zeus-shell) {
 }
 
 /* 工作台布局为共享分隔条预留独立网格轨道。 */
-.macos-ai-app.zeus-shell .project-git-browser-layout {
+.macos-ai-app.astra-shell .project-git-browser-layout {
   grid-template-areas: 'navigation resize content';
   grid-template-columns: minmax(140px, var(--git-navigation, 20%)) 6px minmax(0, 1fr);
 }
-.macos-ai-app.zeus-shell .git-separator-navigation {
+.macos-ai-app.astra-shell .git-separator-navigation {
   grid-area: resize;
 }
-.macos-ai-app.zeus-shell .project-git-browser-content > .project-git-navigator-layout {
+.macos-ai-app.astra-shell .project-git-browser-content > .project-git-navigator-layout {
   grid-template-areas: 'tree resize diff' 'commit commit commit';
   grid-template-columns: minmax(120px, var(--git-files, 30%)) 6px minmax(0, 1fr);
 }
-.macos-ai-app.zeus-shell .git-separator-files {
+.macos-ai-app.astra-shell .git-separator-files {
   grid-area: resize;
 }
-.macos-ai-app.zeus-shell .project-git-browser-content > .project-git-log-layout {
+.macos-ai-app.astra-shell .project-git-browser-content > .project-git-log-layout {
   grid-template-columns: minmax(0, var(--git-history-columns, 65%)) 6px minmax(180px, 1fr);
   grid-template-rows: minmax(0, 1fr);
 }
-.macos-ai-app.zeus-shell .project-git-log-layout > .project-git-commit-list {
+.macos-ai-app.astra-shell .project-git-log-layout > .project-git-commit-list {
   grid-row: 1;
   grid-column: 1;
   min-height: 0;
 }
-.macos-ai-app.zeus-shell .git-separator-history-columns {
+.macos-ai-app.astra-shell .git-separator-history-columns {
   grid-row: 1;
   grid-column: 2;
 }
-.macos-ai-app.zeus-shell .project-git-log-layout > .project-git-inspector {
+.macos-ai-app.astra-shell .project-git-log-layout > .project-git-inspector {
   grid-row: 1;
   grid-column: 3;
   min-height: 0;
 }
-.macos-ai-app.zeus-shell :is(.project-git-browser-content, .git-comparison-editor) .project-git-inspector {
+.macos-ai-app.astra-shell :is(.project-git-browser-content, .git-comparison-editor) .project-git-inspector {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, var(--git-details, 55%)) 6px minmax(0, 1fr);
   overflow: hidden;
 }
-.macos-ai-app.zeus-shell .git-separator-details {
+.macos-ai-app.astra-shell .git-separator-details {
   grid-column: 1;
   grid-row: 2;
 }
-.macos-ai-app.zeus-shell .project-git-inspector > .project-git-commit-detail {
+.macos-ai-app.astra-shell .project-git-inspector > .project-git-commit-detail {
   grid-row: 3;
 }
 
 /* 工具区低对比背景、列表轻量行态，减少按钮堆叠与卡片嵌套。 */
-.macos-ai-app.zeus-shell .project-git-toolbar {
+.macos-ai-app.astra-shell .project-git-toolbar {
   gap: 12px;
   padding: 10px 14px;
   flex-wrap: wrap;
   flex-basis: auto;
 }
-.macos-ai-app.zeus-shell .project-git-toolbar-actions {
+.macos-ai-app.astra-shell .project-git-toolbar-actions {
   display: flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
 }
-.macos-ai-app.zeus-shell .project-git-tabs {
+.macos-ai-app.astra-shell .project-git-tabs {
   padding: 6px 10px;
   gap: 6px;
-  background: var(--zeus-page-background);
+  background: var(--astra-page-background);
   flex-wrap: wrap;
 }
-.macos-ai-app.zeus-shell .project-git-tabs > button {
+.macos-ai-app.astra-shell .project-git-tabs > button {
   border-radius: 7px;
   box-shadow: none;
   padding: 7px 12px;
 }
-.macos-ai-app.zeus-shell .project-git-change-tree {
+.macos-ai-app.astra-shell .project-git-change-tree {
   padding: 8px;
   border: 0;
 }
-.macos-ai-app.zeus-shell .project-git-change-tree > header,
-.macos-ai-app.zeus-shell .project-git-changed-files > header {
+.macos-ai-app.astra-shell .project-git-change-tree > header,
+.macos-ai-app.astra-shell .project-git-changed-files > header {
   padding: 8px 10px;
   font-size: 12px;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
 }
-.macos-ai-app.zeus-shell .project-git-navigator button {
+.macos-ai-app.astra-shell .project-git-navigator button {
   min-height: 30px;
   padding: 6px 8px;
   font-size: 12px;
 }
-.macos-ai-app.zeus-shell .project-git-navigator details + details {
+.macos-ai-app.astra-shell .project-git-navigator details + details {
   margin-block-start: 14px;
 }
-.macos-ai-app.zeus-shell .project-git-commit-detail {
+.macos-ai-app.astra-shell .project-git-commit-detail {
   padding: 14px;
   gap: 8px;
   overflow-wrap: anywhere;
 }
-.macos-ai-app.zeus-shell .project-git-commit-actions {
+.macos-ai-app.astra-shell .project-git-commit-actions {
   flex-direction: row;
   flex-wrap: wrap;
   margin-top: 4px;
 }
-.macos-ai-app.zeus-shell .project-git-commit-rail {
+.macos-ai-app.astra-shell .project-git-commit-rail {
   padding: 10px 14px;
-  background: var(--zeus-page-background);
+  background: var(--astra-page-background);
 }
-.macos-ai-app.zeus-shell .project-git-diff-toolbar {
+.macos-ai-app.astra-shell .project-git-diff-toolbar {
   min-width: 0;
   gap: 8px;
 }
 
 /* 提交说明与按钮常驻变更页，窄窗口中自动换行。 */
-.macos-ai-app.zeus-shell .project-git-commit-composer {
+.macos-ai-app.astra-shell .project-git-commit-composer {
   grid-template-columns: minmax(0, 1fr);
   align-items: stretch;
 }
-.macos-ai-app.zeus-shell .project-git-commit-composer .project-git-commit-summary {
+.macos-ai-app.astra-shell .project-git-commit-composer .project-git-commit-summary {
   grid-column: 1 / -1;
   flex-wrap: wrap;
   gap: 6px 12px;
@@ -1763,9 +1763,9 @@ body:has(.macos-ai-app.zeus-shell) {
   max-height: 180px;
   resize: vertical;
   padding: 8px 10px;
-  border: 1px solid var(--zeus-product-line);
+  border: 1px solid var(--astra-product-line);
   border-radius: 6px;
-  background: var(--zeus-product-panel);
+  background: var(--astra-product-panel);
   color: inherit;
   font: inherit;
 }
@@ -1775,7 +1775,7 @@ body:has(.macos-ai-app.zeus-shell) {
   gap: 8px;
 }
 @media (max-width: 760px) {
-  .macos-ai-app.zeus-shell .project-git-commit-composer {
+  .macos-ai-app.astra-shell .project-git-commit-composer {
     grid-template-columns: minmax(0, 1fr);
   }
   .project-git-commit-actions {
@@ -1790,45 +1790,45 @@ body:has(.macos-ai-app.zeus-shell) {
   justify-content: space-between;
   gap: 12px;
 }
-.project-git-commit-message-heading .zeus-button {
+.project-git-commit-message-heading .astra-button {
   min-height: 26px;
   font-size: 12px;
   padding: 3px 8px;
 }
 
 /* 提交面板独立分配高度，文本框填满剩余空间，避免与自身拖拽柄竞争。 */
-.macos-ai-app.zeus-shell .project-git-browser-content > .project-git-changes-layout {
+.macos-ai-app.astra-shell .project-git-browser-content > .project-git-changes-layout {
   grid-template-areas: 'tree resize diff' 'commit-resize commit-resize commit-resize' 'commit commit commit';
   grid-template-rows: minmax(80px, min(var(--git-commit, 65%), calc(100% - 186px))) 6px minmax(180px, 1fr);
   min-height: 266px;
 }
-.macos-ai-app.zeus-shell .git-separator-commit {
+.macos-ai-app.astra-shell .git-separator-commit {
   grid-area: commit-resize;
 }
-.macos-ai-app.zeus-shell .project-git-commit-composer {
+.macos-ai-app.astra-shell .project-git-commit-composer {
   grid-template-rows: minmax(24px, auto) minmax(110px, 1fr) auto;
   gap: 8px;
   min-height: 0;
   overflow: auto;
 }
-.macos-ai-app.zeus-shell .project-git-commit-composer .project-git-commit-message {
+.macos-ai-app.astra-shell .project-git-commit-composer .project-git-commit-message {
   align-self: stretch;
   min-height: 0;
   grid-template-rows: auto minmax(0, 1fr);
 }
-.macos-ai-app.zeus-shell .project-git-commit-message textarea {
+.macos-ai-app.astra-shell .project-git-commit-message textarea {
   height: 100%;
   min-height: 36px;
   max-height: none;
   resize: none;
 }
 @media (max-width: 760px) {
-  .macos-ai-app.zeus-shell .project-git-commit-composer {
+  .macos-ai-app.astra-shell .project-git-commit-composer {
     grid-template-rows: minmax(24px, auto) minmax(140px, 1fr) auto;
   }
 }
 
-.macos-ai-app.zeus-shell .project-git-commit-composer > .project-git-commit-actions {
+.macos-ai-app.astra-shell .project-git-commit-composer > .project-git-commit-actions {
   flex-direction: row;
   justify-content: flex-end;
   flex-wrap: wrap;
@@ -1836,7 +1836,7 @@ body:has(.macos-ai-app.zeus-shell) {
   gap: 6px;
   padding-top: 6px;
 }
-.macos-ai-app.zeus-shell .project-git-commit-composer > .project-git-commit-actions .zeus-button {
+.macos-ai-app.astra-shell .project-git-commit-composer > .project-git-commit-actions .astra-button {
   height: 26px;
   min-height: 26px;
   min-width: 0;
@@ -1846,13 +1846,13 @@ body:has(.macos-ai-app.zeus-shell) {
   line-height: 18px;
   font-weight: 500;
 }
-.macos-ai-app.zeus-shell .project-git-commit-composer .project-git-commit-generation-controls .zeus-button {
+.macos-ai-app.astra-shell .project-git-commit-composer .project-git-commit-generation-controls .astra-button {
   min-height: 28px;
   height: 28px;
   padding: 3px 8px;
   font-size: 12px;
 }
-.macos-ai-app.zeus-shell .project-git-commit-composer .project-git-commit-generation-controls .zeus-button[aria-label] {
+.macos-ai-app.astra-shell .project-git-commit-composer .project-git-commit-generation-controls .astra-button[aria-label] {
   width: 28px;
   min-width: 28px;
   padding: 6px;
@@ -1868,16 +1868,16 @@ body:has(.macos-ai-app.zeus-shell) {
   flex-wrap: wrap;
   min-width: 0;
 }
-.macos-ai-app.zeus-shell .project-git-commit-generation-controls select {
+.macos-ai-app.astra-shell .project-git-commit-generation-controls select {
   width: 200px;
   height: 28px;
   max-width: 100%;
   min-width: 0;
   padding: 4px 28px 4px 8px;
-  border: 1px solid var(--zeus-product-line);
+  border: 1px solid var(--astra-product-line);
   border-radius: 6px;
-  background-color: var(--zeus-product-panel);
-  background-image: var(--zeus-select-caret-icon);
+  background-color: var(--astra-product-panel);
+  background-image: var(--astra-select-caret-icon);
   background-repeat: no-repeat;
   background-position: right 8px center;
   background-size: 12px 12px;
@@ -1891,7 +1891,7 @@ body:has(.macos-ai-app.zeus-shell) {
 }
 .project-git-commit-generation-feedback {
   max-width: 280px;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 11px;
   line-height: 16px;
   overflow-wrap: anywhere;
@@ -1901,12 +1901,12 @@ body:has(.macos-ai-app.zeus-shell) {
 }
 
 /* 两组暂存状态各占独立区域，标题固定，文件列表分别滚动。 */
-.macos-ai-app.zeus-shell .project-git-change-tree {
+.macos-ai-app.astra-shell .project-git-change-tree {
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
-.macos-ai-app.zeus-shell .project-git-change-tree > header {
+.macos-ai-app.astra-shell .project-git-change-tree > header {
   flex: 0 0 auto;
 }
 .project-git-stage-panels {
@@ -1923,7 +1923,7 @@ body:has(.macos-ai-app.zeus-shell) {
   min-height: 0;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--zeus-product-line);
+  border: 1px solid var(--astra-product-line);
   border-radius: 6px;
 }
 .project-git-stage-panel > header {
@@ -1943,7 +1943,7 @@ body:has(.macos-ai-app.zeus-shell) {
   font-weight: 600;
 }
 .project-git-stage-panel > header > span {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 11px;
   line-height: 18px;
 }
@@ -1958,7 +1958,7 @@ body:has(.macos-ai-app.zeus-shell) {
   margin: 8px 10px;
   font-size: 11px;
   line-height: 18px;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
 }
 
 /* 空工作区使用一个明确状态替代两块等高空列表，减少无意义的分割与留白。 */
@@ -1970,7 +1970,7 @@ body:has(.macos-ai-app.zeus-shell) {
   justify-content: center;
   min-width: 0;
   min-height: 0;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   text-align: center;
 }
 .project-git-clean-state {
@@ -1984,7 +1984,7 @@ body:has(.macos-ai-app.zeus-shell) {
   gap: 6px;
   width: 100%;
   padding: 32px;
-  background: color-mix(in oklch, var(--zeus-page-background) 55%, transparent);
+  background: color-mix(in oklch, var(--astra-page-background) 55%, transparent);
 }
 .project-git-empty-symbol {
   display: grid;
@@ -1993,8 +1993,8 @@ body:has(.macos-ai-app.zeus-shell) {
   height: 30px;
   margin-bottom: 3px;
   border-radius: 50%;
-  background: color-mix(in oklch, var(--zeus-status-success-text) 10%, transparent);
-  color: var(--zeus-status-success-text);
+  background: color-mix(in oklch, var(--astra-status-success-text) 10%, transparent);
+  color: var(--astra-status-success-text);
 }
 .project-git-empty-symbol > svg {
   width: 17px;
@@ -2002,7 +2002,7 @@ body:has(.macos-ai-app.zeus-shell) {
 }
 .project-git-clean-state > strong,
 .project-git-change-diff-empty > strong {
-  color: var(--zeus-product-text);
+  color: var(--astra-product-text);
   font-size: 12px;
   line-height: 18px;
 }
@@ -2013,7 +2013,7 @@ body:has(.macos-ai-app.zeus-shell) {
   line-height: 17px;
 }
 /* 收起时只保留提交摘要，激活后恢复可拖动的完整编辑面板。 */
-.macos-ai-app.zeus-shell .project-git-browser-content > .project-git-changes-layout[data-commit-active='false'] {
+.macos-ai-app.astra-shell .project-git-browser-content > .project-git-changes-layout[data-commit-active='false'] {
   grid-template-areas: 'tree resize diff' 'commit commit commit';
   grid-template-rows: minmax(0, 1fr) 44px;
 }
@@ -2025,7 +2025,7 @@ body:has(.macos-ai-app.zeus-shell) {
   padding: 6px 10px;
   min-width: 0;
   border-top: 0;
-  background: var(--zeus-page-background);
+  background: var(--astra-page-background);
 }
 .project-git-commit-collapsed > span {
   max-width: 140px;
@@ -2034,16 +2034,16 @@ body:has(.macos-ai-app.zeus-shell) {
   white-space: nowrap;
   font-size: 12px;
 }
-.macos-ai-app.zeus-shell .project-git-commit-collapsed > button {
+.macos-ai-app.astra-shell .project-git-commit-collapsed > button {
   flex: 1;
   min-width: 0;
   min-height: 28px;
   text-align: left;
   padding: 5px 10px;
-  border: 1px solid var(--zeus-product-line);
+  border: 1px solid var(--astra-product-line);
   border-radius: 4px;
-  background: var(--zeus-product-panel);
-  color: var(--zeus-product-muted);
+  background: var(--astra-product-panel);
+  color: var(--astra-product-muted);
   font: inherit;
   font-size: 12px;
   overflow: hidden;
@@ -2051,15 +2051,15 @@ body:has(.macos-ai-app.zeus-shell) {
   white-space: nowrap;
   box-shadow: none;
 }
-.macos-ai-app.zeus-shell .project-git-commit-collapsed > button:disabled {
+.macos-ai-app.astra-shell .project-git-commit-collapsed > button:disabled {
   background: transparent;
-  color: color-mix(in oklch, var(--zeus-product-muted) 72%, transparent);
+  color: color-mix(in oklch, var(--astra-product-muted) 72%, transparent);
 }
 .project-git-commit-collapsed > button:focus-visible {
-  outline: 2px solid var(--zeus-product-accent, var(--zeus-brand-primary));
+  outline: 2px solid var(--astra-product-accent, var(--astra-brand-primary));
   outline-offset: 1px;
 }
-.macos-ai-app.zeus-shell .project-git-stage-panel {
+.macos-ai-app.astra-shell .project-git-stage-panel {
   border-radius: 0;
   border: 0;
 }
@@ -2070,10 +2070,10 @@ body:has(.macos-ai-app.zeus-shell) {
 }
 
 /* 文件树采用独立行间距，树叶按钮不继承全局玻璃按钮样式。 */
-.macos-ai-app.zeus-shell .project-git-stage-scroll {
+.macos-ai-app.astra-shell .project-git-stage-scroll {
   padding: 3px 0 6px;
 }
-.macos-ai-app.zeus-shell .project-git-change-folder > summary {
+.macos-ai-app.astra-shell .project-git-change-folder > summary {
   min-height: 25px;
   min-block-size: 25px;
   padding-block: 1px;
@@ -2082,14 +2082,14 @@ body:has(.macos-ai-app.zeus-shell) {
   line-height: 1.5;
   gap: 6px;
 }
-.macos-ai-app.zeus-shell .project-git-change-file-row {
+.macos-ai-app.astra-shell .project-git-change-file-row {
   min-height: 25px;
   min-block-size: 25px;
   margin-block: 1px;
   padding-block: 0;
   border-radius: 5px;
 }
-.macos-ai-app.zeus-shell .project-git-change-file-row > button {
+.macos-ai-app.astra-shell .project-git-change-file-row > button {
   min-height: 25px;
   min-block-size: 25px;
   padding-inline: 0 !important;
@@ -2102,12 +2102,12 @@ body:has(.macos-ai-app.zeus-shell) {
   line-height: 1.5;
   gap: 7px;
 }
-.macos-ai-app.zeus-shell .project-git-change-file-row > button::before,
-.macos-ai-app.zeus-shell .project-git-change-file-row > button::after {
+.macos-ai-app.astra-shell .project-git-change-file-row > button::before,
+.macos-ai-app.astra-shell .project-git-change-file-row > button::after {
   display: none;
 }
-.macos-ai-app.zeus-shell .project-git-change-file-row:focus-within {
-  outline: 1px solid var(--zeus-product-accent, var(--zeus-brand-primary));
+.macos-ai-app.astra-shell .project-git-change-file-row:focus-within {
+  outline: 1px solid var(--astra-product-accent, var(--astra-brand-primary));
   outline-offset: -1px;
 }
 
@@ -2118,7 +2118,7 @@ body:has(.macos-ai-app.zeus-shell) {
 .project-git-context-menu > strong {
   padding: 7px 9px;
   font-size: 11px;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2129,7 +2129,7 @@ body:has(.macos-ai-app.zeus-shell) {
   width: min(480px, calc(100vw - 40px));
   padding: 20px;
   border-radius: 10px;
-  background: var(--zeus-product-panel, white);
+  background: var(--astra-product-panel, white);
   display: grid;
   gap: 16px;
 }
@@ -2174,7 +2174,7 @@ body:has(.macos-ai-app.zeus-shell) {
   width: 38px;
   height: 24px;
   border-radius: 4px;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
 }
 .project-git-file-view-control > svg:first-child {
   width: 15px;
@@ -2186,7 +2186,7 @@ body:has(.macos-ai-app.zeus-shell) {
 }
 
 /* Git 工具控件采用统一的紧凑平面样式，覆盖通用玻璃按钮与输入框装饰。 */
-.macos-ai-app.zeus-shell .project-git-toolbar {
+.macos-ai-app.astra-shell .project-git-toolbar {
   padding: 8px 12px !important;
   min-block-size: 44px;
   border: 0 !important;
@@ -2194,21 +2194,21 @@ body:has(.macos-ai-app.zeus-shell) {
   border-radius: 0 !important;
   box-shadow: none !important;
 }
-.macos-ai-app.zeus-shell .project-git-toolbar-actions {
+.macos-ai-app.astra-shell .project-git-toolbar-actions {
   gap: 6px;
 }
-.macos-ai-app.zeus-shell .project-git-toolbar-actions .zeus-button {
+.macos-ai-app.astra-shell .project-git-toolbar-actions .astra-button {
   min-block-size: 28px !important;
   padding: 4px 10px !important;
   border-radius: 6px !important;
-  border: 1px solid var(--zeus-product-line) !important;
-  background: var(--zeus-control-bg) !important;
+  border: 1px solid var(--astra-product-line) !important;
+  background: var(--astra-control-bg) !important;
   box-shadow: none !important;
   font-size: 12px !important;
   line-height: 18px !important;
   font-weight: 500;
 }
-.macos-ai-app.zeus-shell .project-git-tabs {
+.macos-ai-app.astra-shell .project-git-tabs {
   min-block-size: 38px;
   padding: 0 10px !important;
   gap: 2px !important;
@@ -2218,7 +2218,7 @@ body:has(.macos-ai-app.zeus-shell) {
   border-radius: 0 !important;
   box-shadow: none !important;
 }
-.macos-ai-app.zeus-shell .project-git-tabs > button {
+.macos-ai-app.astra-shell .project-git-tabs > button {
   min-block-size: 38px !important;
   padding: 3px 10px !important;
   border: 0 !important;
@@ -2227,50 +2227,50 @@ body:has(.macos-ai-app.zeus-shell) {
   box-shadow: none !important;
   font-size: 12px !important;
   line-height: 20px !important;
-  color: var(--zeus-product-muted) !important;
+  color: var(--astra-product-muted) !important;
 }
-.macos-ai-app.zeus-shell .project-git-tabs > button.is-active {
+.macos-ai-app.astra-shell .project-git-tabs > button.is-active {
   /* 当前页面用中性文字和细线标识，避免与分支和提交选择共享整块紫底。 */
   background: transparent !important;
-  color: var(--zeus-product-text) !important;
-  box-shadow: inset 0 -2px var(--zeus-brand-primary) !important;
+  color: var(--astra-product-text) !important;
+  box-shadow: inset 0 -2px var(--astra-brand-primary) !important;
   border-radius: 0 !important;
   font-weight: 600;
 }
-.macos-ai-app.zeus-shell .project-git-tabs > button > span {
+.macos-ai-app.astra-shell .project-git-tabs > button > span {
   min-width: 18px;
   padding: 0 5px;
   font-size: 10px;
   line-height: 16px;
   border-radius: 8px;
-  background: var(--zeus-interaction-hover);
+  background: var(--astra-interaction-hover);
 }
-.macos-ai-app.zeus-shell .project-git-tab-facts {
+.macos-ai-app.astra-shell .project-git-tab-facts {
   min-width: 0;
   gap: 8px;
 }
-.macos-ai-app.zeus-shell .project-git-tab-facts > label {
+.macos-ai-app.astra-shell .project-git-tab-facts > label {
   box-sizing: border-box;
   height: 30px;
   min-block-size: 30px;
   gap: 6px;
   padding: 0 8px;
-  border: 1px solid var(--zeus-product-line);
+  border: 1px solid var(--astra-product-line);
   border-radius: 6px;
-  background: var(--zeus-control-bg);
+  background: var(--astra-control-bg);
   box-shadow: none;
 }
-.macos-ai-app.zeus-shell .project-git-tab-facts > label:focus-within {
+.macos-ai-app.astra-shell .project-git-tab-facts > label:focus-within {
   /* Git 复合输入与普通输入共用单层焦点。 */
-  border-color: var(--zeus-field-focus-line);
-  box-shadow: var(--zeus-field-focus);
+  border-color: var(--astra-field-focus-line);
+  box-shadow: var(--astra-field-focus);
 }
-.macos-ai-app.zeus-shell .project-git-tab-facts > label > svg {
+.macos-ai-app.astra-shell .project-git-tab-facts > label > svg {
   flex: 0 0 14px;
   height: 14px;
 }
-.macos-ai-app.zeus-shell .project-git-tab-facts input,
-.macos-ai-app.zeus-shell .project-git-tab-facts input:focus {
+.macos-ai-app.astra-shell .project-git-tab-facts input,
+.macos-ai-app.astra-shell .project-git-tab-facts input:focus {
   min-block-size: 0 !important;
   height: 26px !important;
   padding: 0 !important;
@@ -2282,7 +2282,7 @@ body:has(.macos-ai-app.zeus-shell) {
   font-size: 12px !important;
   line-height: 20px !important;
 }
-.macos-ai-app.zeus-shell .project-git-change-tree > header {
+.macos-ai-app.astra-shell .project-git-change-tree > header {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2290,12 +2290,12 @@ body:has(.macos-ai-app.zeus-shell) {
   min-height: 34px;
   padding: 4px 8px;
 }
-.macos-ai-app.zeus-shell .project-git-change-tree > header > strong {
+.macos-ai-app.astra-shell .project-git-change-tree > header > strong {
   margin-right: auto;
   font-size: 11.5px;
   font-weight: 600;
 }
-.macos-ai-app.zeus-shell .project-git-change-tree > header > span {
+.macos-ai-app.astra-shell .project-git-change-tree > header > span {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2303,11 +2303,11 @@ body:has(.macos-ai-app.zeus-shell) {
   height: 20px;
   padding: 0;
   background: transparent;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 11px;
   line-height: 20px;
 }
-.macos-ai-app.zeus-shell .project-git-file-view-select {
+.macos-ai-app.astra-shell .project-git-file-view-select {
   position: absolute;
   inset: 0;
   appearance: auto !important;
@@ -2323,21 +2323,21 @@ body:has(.macos-ai-app.zeus-shell) {
   opacity: 0;
   cursor: pointer;
 }
-.macos-ai-app.zeus-shell .project-git-file-view-control:hover:has(.project-git-file-view-select:not(:disabled)),
-.macos-ai-app.zeus-shell .project-git-file-view-control:focus-within {
-  background-color: var(--zeus-source-list-hover) !important;
+.macos-ai-app.astra-shell .project-git-file-view-control:hover:has(.project-git-file-view-select:not(:disabled)),
+.macos-ai-app.astra-shell .project-git-file-view-control:focus-within {
+  background-color: var(--astra-source-list-hover) !important;
 }
-.macos-ai-app.zeus-shell .project-git-file-view-control:focus-within {
-  box-shadow: inset 0 0 0 1px var(--zeus-product-accent, var(--zeus-brand-primary)) !important;
+.macos-ai-app.astra-shell .project-git-file-view-control:focus-within {
+  box-shadow: inset 0 0 0 1px var(--astra-product-accent, var(--astra-brand-primary)) !important;
 }
-.macos-ai-app.zeus-shell .project-git-file-view-control:has(.project-git-file-view-select:disabled) {
+.macos-ai-app.astra-shell .project-git-file-view-control:has(.project-git-file-view-select:disabled) {
   opacity: 0.55;
 }
-.macos-ai-app.zeus-shell .project-git-navigator .project-git-branch-folder {
+.macos-ai-app.astra-shell .project-git-navigator .project-git-branch-folder {
   margin: 0;
 }
-.macos-ai-app.zeus-shell .project-git-navigator .project-git-branch-folder > summary,
-.macos-ai-app.zeus-shell .project-git-navigator .project-git-branch-directory-tree button {
+.macos-ai-app.astra-shell .project-git-navigator .project-git-branch-folder > summary,
+.macos-ai-app.astra-shell .project-git-navigator .project-git-branch-directory-tree button {
   box-sizing: border-box;
   /* 分支和目录共用紧凑行距，不缩小文字与层级缩进。 */
   min-height: 24px;
@@ -2354,95 +2354,95 @@ body:has(.macos-ai-app.zeus-shell) {
   background: transparent !important;
   box-shadow: none !important;
 }
-.macos-ai-app.zeus-shell .project-git-navigator .project-git-branch-directory-tree button.is-current {
-  background: var(--zeus-source-list-selected) !important;
+.macos-ai-app.astra-shell .project-git-navigator .project-git-branch-directory-tree button.is-current {
+  background: var(--astra-source-list-selected) !important;
   font-weight: 600;
-  color: var(--zeus-brand-text);
+  color: var(--astra-brand-text);
 }
-.macos-ai-app.zeus-shell .project-git-branch-directory-tree button:focus-visible,
-.macos-ai-app.zeus-shell .project-git-branch-folder > summary:focus-visible {
-  outline: 2px solid var(--zeus-product-accent, var(--zeus-brand-primary));
+.macos-ai-app.astra-shell .project-git-branch-directory-tree button:focus-visible,
+.macos-ai-app.astra-shell .project-git-branch-folder > summary:focus-visible {
+  outline: 2px solid var(--astra-product-accent, var(--astra-brand-primary));
   outline-offset: -2px;
 }
-.macos-ai-app.zeus-shell .project-git-toolbar-actions .zeus-button[data-button-variant='secondary']:hover:not(:disabled):not([aria-disabled='true']),
-.macos-ai-app.zeus-shell .project-git-tabs > button:hover:not(:disabled):not([aria-disabled='true']):not(.is-active),
-.macos-ai-app.zeus-shell .project-git-branch-directory-tree button:hover:not(:disabled):not([aria-disabled='true']):not(.is-current),
-.macos-ai-app.zeus-shell .project-git-branch-folder > summary:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--zeus-source-list-hover) !important;
+.macos-ai-app.astra-shell .project-git-toolbar-actions .astra-button[data-button-variant='secondary']:hover:not(:disabled):not([aria-disabled='true']),
+.macos-ai-app.astra-shell .project-git-tabs > button:hover:not(:disabled):not([aria-disabled='true']):not(.is-active),
+.macos-ai-app.astra-shell .project-git-branch-directory-tree button:hover:not(:disabled):not([aria-disabled='true']):not(.is-current),
+.macos-ai-app.astra-shell .project-git-branch-folder > summary:hover:not(:disabled):not([aria-disabled='true']) {
+  background: var(--astra-source-list-hover) !important;
 }
-.macos-ai-app.zeus-shell .project-git-toolbar-actions .zeus-button::before,
-.macos-ai-app.zeus-shell .project-git-toolbar-actions .zeus-button::after,
-.macos-ai-app.zeus-shell .project-git-tabs > button::before,
-.macos-ai-app.zeus-shell .project-git-tabs > button::after,
-.macos-ai-app.zeus-shell .project-git-branch-directory-tree button::before,
-.macos-ai-app.zeus-shell .project-git-branch-directory-tree button::after {
+.macos-ai-app.astra-shell .project-git-toolbar-actions .astra-button::before,
+.macos-ai-app.astra-shell .project-git-toolbar-actions .astra-button::after,
+.macos-ai-app.astra-shell .project-git-tabs > button::before,
+.macos-ai-app.astra-shell .project-git-tabs > button::after,
+.macos-ai-app.astra-shell .project-git-branch-directory-tree button::before,
+.macos-ai-app.astra-shell .project-git-branch-directory-tree button::after {
   display: none !important;
 }
 
-.macos-ai-app.zeus-shell .project-git-sync-summary {
+.macos-ai-app.astra-shell .project-git-sync-summary {
   display: inline-flex;
   align-items: center;
   min-width: 0;
   max-width: min(260px, 22vw);
   gap: 6px;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: 11px;
 }
-.macos-ai-app.zeus-shell .project-git-sync-summary > span:first-child {
+.macos-ai-app.astra-shell .project-git-sync-summary > span:first-child {
   font-weight: 600;
 }
-.macos-ai-app.zeus-shell .project-git-sync-summary .is-clean {
-  color: var(--zeus-product-muted);
+.macos-ai-app.astra-shell .project-git-sync-summary .is-clean {
+  color: var(--astra-product-muted);
 }
-.macos-ai-app.zeus-shell .project-git-sync-summary .is-dirty {
-  color: var(--zeus-control-warning-text, #a56a00);
+.macos-ai-app.astra-shell .project-git-sync-summary .is-dirty {
+  color: var(--astra-control-warning-text, #a56a00);
 }
-.macos-ai-app.zeus-shell .project-git-sync-summary small {
+.macos-ai-app.astra-shell .project-git-sync-summary small {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.macos-ai-app.zeus-shell .project-git-sync-counts {
-  color: var(--zeus-product-accent, #306cff);
+.macos-ai-app.astra-shell .project-git-sync-counts {
+  color: var(--astra-product-accent, #306cff);
   white-space: nowrap;
 }
 
-.macos-ai-app.zeus-shell .project-git-conflict-banner {
+.macos-ai-app.astra-shell .project-git-conflict-banner {
   display: flex;
   align-items: center;
   gap: 9px;
   min-height: 40px;
   padding: 5px 12px;
-  border-bottom: 1px solid var(--zeus-control-danger-line, #e6b8b8);
-  background: var(--zeus-control-danger-bg, #fff5f5);
-  color: var(--zeus-control-danger-text, #a52c2c);
+  border-bottom: 1px solid var(--astra-control-danger-line, #e6b8b8);
+  background: var(--astra-control-danger-bg, #fff5f5);
+  color: var(--astra-control-danger-text, #a52c2c);
 }
-.macos-ai-app.zeus-shell .project-git-conflict-banner > span {
+.macos-ai-app.astra-shell .project-git-conflict-banner > span {
   display: grid;
   min-width: 0;
   gap: 1px;
   flex: 1;
 }
-.macos-ai-app.zeus-shell .project-git-conflict-banner small {
-  color: var(--zeus-product-muted);
+.macos-ai-app.astra-shell .project-git-conflict-banner small {
+  color: var(--astra-product-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.macos-ai-app.zeus-shell .project-git-conflict-files {
+.macos-ai-app.astra-shell .project-git-conflict-files {
   margin: 0 0 10px;
   padding: 7px;
   border-bottom: 0;
 }
-.macos-ai-app.zeus-shell .project-git-conflict-files > header {
+.macos-ai-app.astra-shell .project-git-conflict-files > header {
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 4px 5px 6px;
-  color: var(--zeus-control-danger-text, #a52c2c);
+  color: var(--astra-control-danger-text, #a52c2c);
   font-size: 11px;
 }
-.macos-ai-app.zeus-shell .project-git-conflict-files > button {
+.macos-ai-app.astra-shell .project-git-conflict-files > button {
   /* 文件图标与路径保持同一行，长路径使用剩余宽度省略显示。 */
   align-items: center;
   display: grid;
@@ -2453,20 +2453,20 @@ body:has(.macos-ai-app.zeus-shell) {
   padding: 4px 6px;
   border-radius: 4px;
   font-size: 11px;
-  color: var(--zeus-control-danger-text, #a52c2c);
+  color: var(--astra-control-danger-text, #a52c2c);
   text-align: start;
 }
-.macos-ai-app.zeus-shell .project-git-conflict-files > button span {
+.macos-ai-app.astra-shell .project-git-conflict-files > button span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.macos-ai-app.zeus-shell .project-git-conflict-files > button.is-current {
-  background: var(--zeus-control-danger-bg, #fff5f5) !important;
+.macos-ai-app.astra-shell .project-git-conflict-files > button.is-current {
+  background: var(--astra-control-danger-bg, #fff5f5) !important;
 }
 
 /* 项目页保留统一外围留白，主内容区和内部工作台均不绘制装饰外框。 */
-.macos-ai-app.zeus-shell .ai-workspace.classic-project-workspace {
+.macos-ai-app.astra-shell .ai-workspace.classic-project-workspace {
   --project-frame-gap: 12px;
   box-sizing: border-box;
   display: flex;
@@ -2476,20 +2476,20 @@ body:has(.macos-ai-app.zeus-shell) {
   min-inline-size: 0;
   min-block-size: 0;
   overflow: hidden;
-  background: var(--zeus-page-background) !important;
+  background: var(--astra-page-background) !important;
 }
-.macos-ai-app.zeus-shell.main-layout-upstream .ai-workspace.classic-project-workspace > .project-tools-layout > .project-main-content > .workspace-view {
-  border: 1px solid var(--zeus-card-border) !important;
+.macos-ai-app.astra-shell.main-layout-upstream .ai-workspace.classic-project-workspace > .project-tools-layout > .project-main-content > .workspace-view {
+  border: 1px solid var(--astra-card-border) !important;
 }
-.macos-ai-app.zeus-shell .project-first-sidebar .is-active-project-root {
-  background: var(--zeus-source-list-selected) !important;
+.macos-ai-app.astra-shell .project-first-sidebar .is-active-project-root {
+  background: var(--astra-source-list-selected) !important;
   border-radius: 6px;
 }
-.macos-ai-app.zeus-shell .project-first-sidebar .is-active-project-root .zeus-source-list-row-label {
-  color: var(--zeus-product-text);
+.macos-ai-app.astra-shell .project-first-sidebar .is-active-project-root .astra-source-list-row-label {
+  color: var(--astra-product-text);
 }
 /* 主内容面保留柔和圆角与内容裁剪，移除描边不改变原有轮廓。 */
-.macos-ai-app.zeus-shell .ai-workspace.classic-project-workspace > .project-tools-layout > .project-main-content > .workspace-view {
+.macos-ai-app.astra-shell .ai-workspace.classic-project-workspace > .project-tools-layout > .project-main-content > .workspace-view {
   box-sizing: border-box;
   flex: 1 1 0 !important;
   block-size: auto !important;
@@ -2502,24 +2502,24 @@ body:has(.macos-ai-app.zeus-shell) {
   overflow: hidden;
   border: 0 !important;
   border-radius: 12px !important;
-  background: var(--zeus-card-background) !important;
+  background: var(--astra-card-background) !important;
   box-shadow: none !important;
 }
 
 /* 项目工具沿用外壳轨道，当前布局和经典布局共用右侧宽度。 */
-.macos-ai-app.zeus-shell.project-navigation-rail-shell,
-.macos-ai-app.zeus-shell[data-project-tools-visible='true'] {
-  --zeus-project-activity-rail-width: 40px;
-  --zeus-workspace-right-rail-width: 40px;
-  --zeus-workspace-status-bar-height: 28px;
-  background: var(--zeus-page-background) !important;
+.macos-ai-app.astra-shell.project-navigation-rail-shell,
+.macos-ai-app.astra-shell[data-project-tools-visible='true'] {
+  --astra-project-activity-rail-width: 40px;
+  --astra-workspace-right-rail-width: 40px;
+  --astra-workspace-status-bar-height: 28px;
+  background: var(--astra-page-background) !important;
 }
 
 /* 四边工具区属于应用外壳，页面内容滚动时不跟随移动。 */
-.macos-ai-app.zeus-shell .project-workspace-tool-rail,
-.macos-ai-app.zeus-shell .project-workspace-status-bar {
+.macos-ai-app.astra-shell .project-workspace-tool-rail,
+.macos-ai-app.astra-shell .project-workspace-status-bar {
   align-items: center;
-  background: var(--zeus-page-background);
+  background: var(--astra-page-background);
   box-sizing: border-box;
   display: flex;
   gap: 6px;
@@ -2528,7 +2528,7 @@ body:has(.macos-ai-app.zeus-shell) {
   -webkit-app-region: no-drag;
 }
 
-.macos-ai-app.zeus-shell .project-workspace-tool-rail {
+.macos-ai-app.astra-shell .project-workspace-tool-rail {
   flex-direction: column;
   grid-column: -2 / -1;
   grid-row: 2 / -2;
@@ -2536,7 +2536,7 @@ body:has(.macos-ai-app.zeus-shell) {
   padding: 10px 4px;
 }
 
-.macos-ai-app.zeus-shell .project-workspace-status-bar {
+.macos-ai-app.astra-shell .project-workspace-status-bar {
   border: 0;
   grid-column: 1 / -1;
   grid-row: -2 / -1;
@@ -2544,31 +2544,31 @@ body:has(.macos-ai-app.zeus-shell) {
   padding-inline: 10px;
 }
 
-.macos-ai-app.zeus-shell.project-navigation-rail-shell > .window-drag-strip {
+.macos-ai-app.astra-shell.project-navigation-rail-shell > .window-drag-strip {
   height: 44px;
 }
 
 @media (min-width: 760px) {
-  .macos-ai-app.zeus-shell.ai-native-shell.project-navigation-rail-shell:not(:where(.settings-dedicated-shell)) {
+  .macos-ai-app.astra-shell.ai-native-shell.project-navigation-rail-shell:not(:where(.settings-dedicated-shell)) {
     block-size: 100vh;
-    grid-template-columns: var(--zeus-project-activity-rail-width) var(--zeus-project-sidebar-width) 1px minmax(0, 1fr) var(--zeus-workspace-right-rail-width);
-    grid-template-rows: 44px minmax(0, 1fr) var(--zeus-workspace-status-bar-height);
+    grid-template-columns: var(--astra-project-activity-rail-width) var(--astra-project-sidebar-width) 1px minmax(0, 1fr) var(--astra-workspace-right-rail-width);
+    grid-template-rows: 44px minmax(0, 1fr) var(--astra-workspace-status-bar-height);
   }
 
-  .macos-ai-app.zeus-shell.project-navigation-rail-shell > .project-workspace-project-switcher {
+  .macos-ai-app.astra-shell.project-navigation-rail-shell > .project-workspace-project-switcher {
     grid-column: 1 / -1;
     grid-row: 1;
   }
 
-  .macos-ai-app.zeus-shell.project-navigation-rail-shell > .project-workspace-mode-rail {
+  .macos-ai-app.astra-shell.project-navigation-rail-shell > .project-workspace-mode-rail {
     grid-column: 1;
     grid-row: 2;
     /* 可见侧栏还包含内容卡片前的 8px 沟槽，图标按完整宽度居中。 */
-    inline-size: calc(var(--zeus-project-activity-rail-width) + 8px);
+    inline-size: calc(var(--astra-project-activity-rail-width) + 8px);
     justify-self: start;
   }
 
-  .macos-ai-app.zeus-shell.project-navigation-rail-shell.project-session-source-list-shell > .project-first-sidebar {
+  .macos-ai-app.astra-shell.project-navigation-rail-shell.project-session-source-list-shell > .project-first-sidebar {
     block-size: auto;
     grid-column: 2;
     grid-row: 2;
@@ -2579,26 +2579,26 @@ body:has(.macos-ai-app.zeus-shell) {
     padding-top: 8px !important;
   }
 
-  .macos-ai-app.zeus-shell.project-navigation-rail-shell.project-session-source-list-shell > .project-sidebar-resizer {
+  .macos-ai-app.astra-shell.project-navigation-rail-shell.project-session-source-list-shell > .project-sidebar-resizer {
     grid-column: 3;
     grid-row: 2;
     min-block-size: 0;
   }
 
-  .macos-ai-app.zeus-shell.project-navigation-rail-shell > .ai-workspace {
+  .macos-ai-app.astra-shell.project-navigation-rail-shell > .ai-workspace {
     grid-column: 2 / -2;
     grid-row: 2;
   }
 
-  .macos-ai-app.zeus-shell.project-navigation-rail-shell.project-session-source-list-shell > .ai-workspace {
+  .macos-ai-app.astra-shell.project-navigation-rail-shell.project-session-source-list-shell > .ai-workspace {
     grid-column: 4;
     grid-row: 2;
   }
 }
 
-.macos-ai-app.zeus-shell .project-workspace-project-switcher {
+.macos-ai-app.astra-shell .project-workspace-project-switcher {
   align-items: center;
-  background: var(--zeus-navigation-background, var(--zeus-card-background));
+  background: var(--astra-navigation-background, var(--astra-card-background));
   border: 0;
   box-sizing: border-box;
   display: flex;
@@ -2612,7 +2612,7 @@ body:has(.macos-ai-app.zeus-shell) {
   -webkit-app-region: drag;
 }
 
-.macos-ai-app.zeus-shell .project-workspace-project-switcher-leading {
+.macos-ai-app.astra-shell .project-workspace-project-switcher-leading {
   align-items: center;
   display: flex;
   flex: 1 1 auto;
@@ -2621,11 +2621,11 @@ body:has(.macos-ai-app.zeus-shell) {
   -webkit-app-region: no-drag;
 }
 
-.macos-ai-app.zeus-shell .project-workspace-project-switcher :where(button, input) {
+.macos-ai-app.astra-shell .project-workspace-project-switcher :where(button, input) {
   -webkit-app-region: no-drag;
 }
 
-.macos-ai-app.zeus-shell .project-workspace-project-slots {
+.macos-ai-app.astra-shell .project-workspace-project-slots {
   align-items: center;
   display: flex;
   flex: 0 1 auto;
@@ -2637,18 +2637,18 @@ body:has(.macos-ai-app.zeus-shell) {
   -webkit-app-region: no-drag;
 }
 
-.macos-ai-app.zeus-shell .project-workspace-project-slots::-webkit-scrollbar {
+.macos-ai-app.astra-shell .project-workspace-project-slots::-webkit-scrollbar {
   display: none;
 }
 
-.macos-ai-app.zeus-shell .project-workspace-project-slot {
+.macos-ai-app.astra-shell .project-workspace-project-slot {
   align-items: center;
   background: transparent;
   border: 1px solid transparent;
   border-radius: 8px;
   block-size: 32px;
   box-sizing: border-box;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   display: flex;
   flex: 0 0 auto;
   gap: 2px;
@@ -2659,14 +2659,14 @@ body:has(.macos-ai-app.zeus-shell) {
   position: relative;
 }
 
-.macos-ai-app.zeus-shell .project-workspace-project-slot > .zeus-select,
-.macos-ai-app.zeus-shell .project-workspace-project-slot-trigger {
+.macos-ai-app.astra-shell .project-workspace-project-slot > .astra-select,
+.macos-ai-app.astra-shell .project-workspace-project-slot-trigger {
   inline-size: fit-content;
   max-inline-size: 224px;
   min-inline-size: 104px;
 }
 
-.macos-ai-app.zeus-shell .project-workspace-project-slot-trigger {
+.macos-ai-app.astra-shell .project-workspace-project-slot-trigger {
   background: transparent !important;
   block-size: 26px !important;
   border: 0 !important;
@@ -2679,24 +2679,24 @@ body:has(.macos-ai-app.zeus-shell) {
   padding-inline: 0 6px !important;
 }
 
-.macos-ai-app.zeus-shell .project-workspace-project-slot-trigger .zeus-select-trigger-icon {
+.macos-ai-app.astra-shell .project-workspace-project-slot-trigger .astra-select-trigger-icon {
   grid-column: 2;
   grid-row: 1;
 }
 
-.macos-ai-app.zeus-shell .project-workspace-project-slot-trigger .zeus-select-trigger-icon > svg {
+.macos-ai-app.astra-shell .project-workspace-project-slot-trigger .astra-select-trigger-icon > svg {
   block-size: 16px;
   inline-size: 16px;
 }
 
 /* 会话状态占用原文件夹位置，不改变项目标签和关闭按钮的命中范围。 */
-.macos-ai-app.zeus-shell .project-workspace-project-slot-trigger .session-conversation-status-icon {
+.macos-ai-app.astra-shell .project-workspace-project-slot-trigger .session-conversation-status-icon {
   flex-basis: 16px;
   block-size: 16px;
   inline-size: 16px;
 }
 
-.macos-ai-app.zeus-shell .project-workspace-project-slot-trigger .zeus-select-value {
+.macos-ai-app.astra-shell .project-workspace-project-slot-trigger .astra-select-value {
   grid-column: 3;
   grid-row: 1;
   inline-size: max-content;
@@ -2705,7 +2705,7 @@ body:has(.macos-ai-app.zeus-shell) {
 }
 
 /* 左侧下拉区独立命中，右侧关闭按钮不参与项目切换。 */
-.macos-ai-app.zeus-shell .project-workspace-project-slot-trigger .zeus-select-chevron {
+.macos-ai-app.astra-shell .project-workspace-project-slot-trigger .astra-select-chevron {
   grid-column: 1;
   grid-row: 1;
   background-position: center;
@@ -2718,7 +2718,7 @@ body:has(.macos-ai-app.zeus-shell) {
 }
 
 /* 中部只激活项目，两端分别留给下拉与关闭按钮。 */
-.macos-ai-app.zeus-shell .project-workspace-project-slot-primary {
+.macos-ai-app.astra-shell .project-workspace-project-slot-primary {
   appearance: none;
   background: transparent;
   border: 1px solid transparent;
@@ -2733,13 +2733,13 @@ body:has(.macos-ai-app.zeus-shell) {
   -webkit-app-region: no-drag;
 }
 
-.macos-ai-app.zeus-shell .project-workspace-project-slot-close {
+.macos-ai-app.astra-shell .project-workspace-project-slot-close {
   align-items: center;
   appearance: none;
   background: transparent;
   border: 0;
   border-radius: 5px;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   cursor: pointer;
   display: inline-flex;
   flex: 0 0 22px;
@@ -2751,63 +2751,63 @@ body:has(.macos-ai-app.zeus-shell) {
   z-index: 3;
 }
 
-.macos-ai-app.zeus-shell .project-workspace-project-slot-close:hover:not(:disabled),
-.macos-ai-app.zeus-shell .project-workspace-project-slot-close:focus-visible {
-  background: color-mix(in srgb, var(--zeus-product-text) 8%, transparent);
-  color: var(--zeus-product-text);
+.macos-ai-app.astra-shell .project-workspace-project-slot-close:hover:not(:disabled),
+.macos-ai-app.astra-shell .project-workspace-project-slot-close:focus-visible {
+  background: color-mix(in srgb, var(--astra-product-text) 8%, transparent);
+  color: var(--astra-product-text);
 }
 
-.macos-ai-app.zeus-shell .project-workspace-project-slot-close:disabled {
+.macos-ai-app.astra-shell .project-workspace-project-slot-close:disabled {
   cursor: default;
   opacity: 0.4;
 }
 
-.macos-ai-app.zeus-shell .project-workspace-project-slot-close:focus-visible {
-  box-shadow: var(--zeus-control-focus);
+.macos-ai-app.astra-shell .project-workspace-project-slot-close:focus-visible {
+  box-shadow: var(--astra-control-focus);
   outline: 0;
 }
 
-.macos-ai-app.zeus-shell .project-workspace-project-slot-primary[aria-disabled='true'] {
+.macos-ai-app.astra-shell .project-workspace-project-slot-primary[aria-disabled='true'] {
   cursor: default;
 }
 
-.macos-ai-app.zeus-shell .project-workspace-project-slot-primary:focus-visible {
+.macos-ai-app.astra-shell .project-workspace-project-slot-primary:focus-visible {
   box-shadow: none;
   outline: 0;
 }
 
-.macos-ai-app.zeus-shell .project-workspace-project-slot-trigger:focus-visible {
+.macos-ai-app.astra-shell .project-workspace-project-slot-trigger:focus-visible {
   outline: 0;
 }
 
-.macos-ai-app.zeus-shell .project-workspace-project-slot:hover {
-  background: var(--zeus-source-list-hover);
-  color: var(--zeus-product-text);
+.macos-ai-app.astra-shell .project-workspace-project-slot:hover {
+  background: var(--astra-source-list-hover);
+  color: var(--astra-product-text);
 }
 
-.macos-ai-app.zeus-shell .project-workspace-project-slot:has(button:focus-visible) {
-  box-shadow: inset 0 0 0 1px var(--zeus-focus-line);
+.macos-ai-app.astra-shell .project-workspace-project-slot:has(button:focus-visible) {
+  box-shadow: inset 0 0 0 1px var(--astra-focus-line);
 }
 
-.macos-ai-app.zeus-shell .project-workspace-project-slot.is-active {
-  background: color-mix(in srgb, var(--agentdesk-accent) 8%, var(--zeus-page-background));
+.macos-ai-app.astra-shell .project-workspace-project-slot.is-active {
+  background: color-mix(in srgb, var(--agentdesk-accent) 8%, var(--astra-page-background));
   border-color: color-mix(in srgb, var(--agentdesk-accent) 18%, transparent);
   color: var(--agentdesk-accent-strong);
 }
 
-.macos-ai-app.zeus-shell .project-workspace-project-slot.is-active:hover {
-  background: color-mix(in srgb, var(--agentdesk-accent) 12%, var(--zeus-page-background));
+.macos-ai-app.astra-shell .project-workspace-project-slot.is-active:hover {
+  background: color-mix(in srgb, var(--agentdesk-accent) 12%, var(--astra-page-background));
 }
 
-.macos-ai-app.zeus-shell .zeus-select-option[data-value='__create_new_project__'] {
-  border-block-start: 1px solid var(--zeus-product-line-soft);
+.macos-ai-app.astra-shell .astra-select-option[data-value='__create_new_project__'] {
+  border-block-start: 1px solid var(--astra-product-line-soft);
   border-radius: 0 0 7px 7px;
   color: var(--agentdesk-accent-strong);
   margin-block-start: 4px;
   padding-block-start: 8px;
 }
 
-.macos-ai-app.zeus-shell .zeus-select-option[data-value='__create_new_project__'] .zeus-select-option-label::before {
+.macos-ai-app.astra-shell .astra-select-option[data-value='__create_new_project__'] .astra-select-option-label::before {
   content: '+';
   display: inline-block;
   font-size: 16px;
@@ -2819,7 +2819,7 @@ body:has(.macos-ai-app.zeus-shell) {
   vertical-align: -1px;
 }
 
-.macos-ai-app.zeus-shell .project-workspace-add-project {
+.macos-ai-app.astra-shell .project-workspace-add-project {
   align-items: center;
   appearance: none;
   background: transparent;
@@ -2830,9 +2830,9 @@ body:has(.macos-ai-app.zeus-shell) {
   font: inherit;
   min-block-size: 30px;
   transition:
-    background-color 120ms var(--zeus-motion-ease-out),
-    border-color 120ms var(--zeus-motion-ease-out),
-    color 120ms var(--zeus-motion-ease-out);
+    background-color 120ms var(--astra-motion-ease-out),
+    border-color 120ms var(--astra-motion-ease-out),
+    color 120ms var(--astra-motion-ease-out);
   flex: 0 0 30px;
   inline-size: 30px;
   justify-content: center;
@@ -2840,46 +2840,46 @@ body:has(.macos-ai-app.zeus-shell) {
   -webkit-app-region: no-drag;
 }
 
-.macos-ai-app.zeus-shell .project-workspace-add-project-select {
+.macos-ai-app.astra-shell .project-workspace-add-project-select {
   flex: 0 0 30px;
   inline-size: 30px;
 }
 
-.macos-ai-app.zeus-shell .project-workspace-add-project-select > .project-workspace-add-project {
+.macos-ai-app.astra-shell .project-workspace-add-project-select > .project-workspace-add-project {
   inline-size: 30px;
 }
 
-.macos-ai-app.zeus-shell .project-workspace-add-project .zeus-select-trigger-icon {
+.macos-ai-app.astra-shell .project-workspace-add-project .astra-select-trigger-icon {
   align-items: center;
   display: flex;
   justify-content: center;
 }
 
-.macos-ai-app.zeus-shell .project-workspace-add-project .zeus-select-chevron {
+.macos-ai-app.astra-shell .project-workspace-add-project .astra-select-chevron {
   display: none;
 }
 
-.macos-ai-app.zeus-shell .project-workspace-add-project:hover:not(:disabled),
-.macos-ai-app.zeus-shell .project-workspace-add-project:focus-visible {
-  background: var(--zeus-source-list-hover);
-  border-color: var(--zeus-card-border);
+.macos-ai-app.astra-shell .project-workspace-add-project:hover:not(:disabled),
+.macos-ai-app.astra-shell .project-workspace-add-project:focus-visible {
+  background: var(--astra-source-list-hover);
+  border-color: var(--astra-card-border);
   color: var(--agentdesk-text);
 }
 
-.macos-ai-app.zeus-shell .project-workspace-add-project:disabled {
+.macos-ai-app.astra-shell .project-workspace-add-project:disabled {
   cursor: default;
   opacity: 0.45;
 }
 
-.macos-ai-app.zeus-shell .project-workspace-add-project svg {
+.macos-ai-app.astra-shell .project-workspace-add-project svg {
   block-size: 18px;
   inline-size: 18px;
 }
 
-.macos-ai-app.zeus-shell .project-workspace-mode-rail {
+.macos-ai-app.astra-shell .project-workspace-mode-rail {
   align-items: center;
-  background: var(--zeus-card-background);
-  border: 1px solid var(--zeus-card-border);
+  background: var(--astra-card-background);
+  border: 1px solid var(--astra-card-border);
   border-radius: 10px;
   box-sizing: border-box;
   display: flex;
@@ -2894,7 +2894,7 @@ body:has(.macos-ai-app.zeus-shell) {
   -webkit-app-region: drag;
 }
 
-.macos-ai-app.zeus-shell :is(.project-workspace-mode-rail, .project-workspace-tool-rail) > button {
+.macos-ai-app.astra-shell :is(.project-workspace-mode-rail, .project-workspace-tool-rail) > button {
   align-items: center;
   appearance: none;
   background: transparent;
@@ -2910,34 +2910,34 @@ body:has(.macos-ai-app.zeus-shell) {
   padding: 0;
   position: relative;
   transition:
-    background-color 140ms var(--zeus-motion-ease-out),
-    color 140ms var(--zeus-motion-ease-out);
+    background-color 140ms var(--astra-motion-ease-out),
+    color 140ms var(--astra-motion-ease-out);
   -webkit-app-region: no-drag;
 }
 
-.macos-ai-app.zeus-shell :is(.project-workspace-mode-rail, .project-workspace-tool-rail) > button:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--zeus-source-list-hover);
+.macos-ai-app.astra-shell :is(.project-workspace-mode-rail, .project-workspace-tool-rail) > button:hover:not(:disabled):not([aria-disabled='true']) {
+  background: var(--astra-source-list-hover);
   color: var(--agentdesk-text);
 }
 
-.macos-ai-app.zeus-shell :is(.project-workspace-mode-rail, .project-workspace-tool-rail) > button.is-active {
-  background: color-mix(in srgb, var(--agentdesk-accent) 9%, var(--zeus-card-background));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--agentdesk-accent) 24%, var(--zeus-card-border));
+.macos-ai-app.astra-shell :is(.project-workspace-mode-rail, .project-workspace-tool-rail) > button.is-active {
+  background: color-mix(in srgb, var(--agentdesk-accent) 9%, var(--astra-card-background));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--agentdesk-accent) 24%, var(--astra-card-border));
   color: var(--agentdesk-accent-strong);
 }
 
-.macos-ai-app.zeus-shell :is(.project-workspace-mode-rail, .project-workspace-tool-rail) > button:focus-visible {
+.macos-ai-app.astra-shell :is(.project-workspace-mode-rail, .project-workspace-tool-rail) > button:focus-visible {
   outline: 2px solid var(--agentdesk-accent);
   outline-offset: -2px;
 }
 
-.macos-ai-app.zeus-shell .project-workspace-mode-rail-spacer {
+.macos-ai-app.astra-shell .project-workspace-mode-rail-spacer {
   flex: 1 1 auto;
   min-block-size: 8px;
 }
 
-.macos-ai-app.zeus-shell .project-workspace-mode-icon,
-.macos-ai-app.zeus-shell .project-workspace-mode-icon > svg {
+.macos-ai-app.astra-shell .project-workspace-mode-icon,
+.macos-ai-app.astra-shell .project-workspace-mode-icon > svg {
   block-size: 19px;
   color: inherit;
   display: block;
@@ -2945,7 +2945,7 @@ body:has(.macos-ai-app.zeus-shell) {
 }
 
 /* 仅图标活动栏隐藏文字；上游横向工具栏保留图标与文字。 */
-.macos-ai-app.zeus-shell .project-workspace-mode-rail .project-workspace-mode-label {
+.macos-ai-app.astra-shell .project-workspace-mode-rail .project-workspace-mode-label {
   block-size: 1px;
   clip: rect(0 0 0 0);
   clip-path: inset(50%);
@@ -2955,39 +2955,39 @@ body:has(.macos-ai-app.zeus-shell) {
   white-space: nowrap;
 }
 
-.macos-ai-app.zeus-shell.project-navigation-rail-shell .project-first-sidebar .project-sidebar-brand {
+.macos-ai-app.astra-shell.project-navigation-rail-shell .project-first-sidebar .project-sidebar-brand {
   display: none;
 }
 
-.macos-ai-app.zeus-shell.project-navigation-rail-shell.project-session-source-list-shell > .project-first-sidebar {
-  background: var(--zeus-surface-sidebar) !important;
-  border: 1px solid var(--zeus-card-border) !important;
+.macos-ai-app.astra-shell.project-navigation-rail-shell.project-session-source-list-shell > .project-first-sidebar {
+  background: var(--astra-surface-sidebar) !important;
+  border: 1px solid var(--astra-card-border) !important;
   border-radius: 12px !important;
   box-shadow: none !important;
   overflow: hidden;
 }
 
-.macos-ai-app.zeus-shell .project-first-sidebar .project-context-actions {
+.macos-ai-app.astra-shell .project-first-sidebar .project-context-actions {
   gap: 4px;
   margin-block-end: 6px;
 }
 
 /* 无项目时保留全局入口；按内容确定高度，避免继承通用导航的全高规则。 */
-.macos-ai-app.zeus-shell .project-first-sidebar .project-global-tools {
+.macos-ai-app.astra-shell .project-first-sidebar .project-global-tools {
   block-size: auto;
-  border-block-start: 1px solid var(--zeus-product-line-soft);
+  border-block-start: 1px solid var(--astra-product-line-soft);
   display: grid;
   flex: 0 0 auto;
   gap: 2px;
   padding-block-start: 6px;
 }
 
-.macos-ai-app.zeus-shell .project-first-sidebar .project-global-tools > button {
+.macos-ai-app.astra-shell .project-first-sidebar .project-global-tools > button {
   align-items: center;
   background: transparent;
   border: 1px solid transparent;
   border-radius: 8px;
-  color: var(--zeus-product-text);
+  color: var(--astra-product-text);
   display: grid;
   font-size: 13px;
   font-weight: 520;
@@ -3000,27 +3000,27 @@ body:has(.macos-ai-app.zeus-shell) {
   text-align: start;
 }
 
-.macos-ai-app.zeus-shell .project-first-sidebar .project-global-tools > button:hover:not(:disabled):not([aria-disabled='true']),
-.macos-ai-app.zeus-shell .project-first-sidebar .project-global-tools > button:focus-visible,
-.macos-ai-app.zeus-shell .project-first-sidebar .project-global-tools > button.active {
-  background: var(--zeus-native-row-hover);
-  border-color: var(--zeus-product-line-soft);
+.macos-ai-app.astra-shell .project-first-sidebar .project-global-tools > button:hover:not(:disabled):not([aria-disabled='true']),
+.macos-ai-app.astra-shell .project-first-sidebar .project-global-tools > button:focus-visible,
+.macos-ai-app.astra-shell .project-first-sidebar .project-global-tools > button.active {
+  background: var(--astra-native-row-hover);
+  border-color: var(--astra-product-line-soft);
 }
 
-.macos-ai-app.zeus-shell .project-first-sidebar .project-global-tools > button > span {
+.macos-ai-app.astra-shell .project-first-sidebar .project-global-tools > button > span {
   align-items: center;
   display: inline-flex;
   inline-size: 22px;
   justify-content: center;
 }
 
-.macos-ai-app.zeus-shell .project-first-sidebar .project-global-tools svg {
+.macos-ai-app.astra-shell .project-first-sidebar .project-global-tools svg {
   block-size: 16px;
   inline-size: 16px;
 }
 
 /* 库内轮廓保持原路径，未迁移的自绘图形沿用原描边。 */
-.macos-ai-app.zeus-shell .project-first-sidebar .project-global-tools svg:not([data-icon-source='phosphor']) {
+.macos-ai-app.astra-shell .project-first-sidebar .project-global-tools svg:not([data-icon-source='phosphor']) {
   fill: none;
   stroke: currentcolor;
   stroke-linecap: round;
@@ -3029,11 +3029,11 @@ body:has(.macos-ai-app.zeus-shell) {
 }
 
 /* 原横向模式栏移出工作区后，项目页采用 IDE 式大卡片工作面。 */
-.macos-ai-app.zeus-shell.project-navigation-rail-shell > .ai-workspace {
+.macos-ai-app.astra-shell.project-navigation-rail-shell > .ai-workspace {
   --project-frame-gap: 8px;
   /* 工作区位于标题栏下方，不能继续沿用旧壳层的 100vh，否则底部输入框会被窗口裁切。 */
   block-size: auto !important;
-  background: var(--zeus-page-background) !important;
+  background: var(--astra-page-background) !important;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -3045,10 +3045,10 @@ body:has(.macos-ai-app.zeus-shell) {
   padding: var(--project-frame-gap) !important;
 }
 
-.macos-ai-app.zeus-shell.project-navigation-rail-shell > .ai-workspace > .project-tools-layout > .project-main-content > .workspace-view {
-  background: var(--zeus-card-background) !important;
+.macos-ai-app.astra-shell.project-navigation-rail-shell > .ai-workspace > .project-tools-layout > .project-main-content > .workspace-view {
+  background: var(--astra-card-background) !important;
   block-size: auto !important;
-  border: 1px solid var(--zeus-card-border) !important;
+  border: 1px solid var(--astra-card-border) !important;
   border-radius: 12px !important;
   box-shadow: none !important;
   box-sizing: border-box;
@@ -3063,31 +3063,31 @@ body:has(.macos-ai-app.zeus-shell) {
 }
 
 /* 任务、Git、源码、命令及会话共用连续底色；源码和命令共用代码工作区，外层不绘制卡片边缘。 */
-.macos-ai-app.zeus-shell .ai-workspace:has(.session-workspace-root, .workspace-view-project-sessions, .workspace-view-project-tasks, .workspace-view-project-git, .workspace-view-project-code),
-.macos-ai-app.zeus-shell.main-layout-upstream
+.macos-ai-app.astra-shell .ai-workspace:has(.session-workspace-root, .workspace-view-project-sessions, .workspace-view-project-tasks, .workspace-view-project-git, .workspace-view-project-code),
+.macos-ai-app.astra-shell.main-layout-upstream
   .ai-workspace.classic-project-workspace
   > .project-tools-layout
   > .project-main-content
   > :is(.workspace-view-project-sessions, .workspace-view-project-tasks, .workspace-view-project-git, .workspace-view-project-code),
-.macos-ai-app.zeus-shell.project-navigation-rail-shell
+.macos-ai-app.astra-shell.project-navigation-rail-shell
   > .ai-workspace
   > .project-tools-layout
   > .project-main-content
   > :is(.workspace-view-project-sessions, .workspace-view-project-tasks, .workspace-view-project-git, .workspace-view-project-code),
-.macos-ai-app.zeus-shell .workspace-view:has(.session-workspace-root),
-.macos-ai-app.zeus-shell .conversation-detail-pane:has(.session-workspace-root) {
-  background: var(--zeus-page-background) !important;
+.macos-ai-app.astra-shell .workspace-view:has(.session-workspace-root),
+.macos-ai-app.astra-shell .conversation-detail-pane:has(.session-workspace-root) {
+  background: var(--astra-page-background) !important;
   background-image: none !important;
   border: 0 !important;
   border-radius: 0 !important;
   box-shadow: none !important;
 }
-.macos-ai-app.zeus-shell .workspace-view-project-sessions,
-.macos-ai-app.zeus-shell .conversation-detail-pane:has(.session-workspace-root) {
+.macos-ai-app.astra-shell .workspace-view-project-sessions,
+.macos-ai-app.astra-shell .conversation-detail-pane:has(.session-workspace-root) {
   padding: 0 !important;
   gap: 0;
 }
-.macos-ai-app.zeus-shell .session-workspace-root {
+.macos-ai-app.astra-shell .session-workspace-root {
   border: 0;
   border-radius: 0;
   box-shadow: none;
@@ -3098,39 +3098,39 @@ body:has(.macos-ai-app.zeus-shell) {
 /* 扩展页由外层统一滚动，不能沿用工作区卡片的内容裁剪。 */
 
 /* 工作区只调整两侧留白，正文与输入框沿用共用列宽。 */
-.macos-ai-app.zeus-shell.project-navigation-rail-shell .session-workspace-root {
+.macos-ai-app.astra-shell.project-navigation-rail-shell .session-workspace-root {
   --session-gutter: clamp(18px, 2.6vw, 36px);
   /* 主会话和详情共用标题起点，窄栏随现有会话留白收缩。 */
   --session-header-inset: var(--session-gutter);
 }
 
 @media (max-width: 759px) {
-  .macos-ai-app.zeus-shell.ai-native-shell.project-navigation-rail-shell:not(:where(.settings-dedicated-shell)) {
-    --zeus-workspace-right-rail-width: 36px;
-    grid-template-columns: minmax(0, 1fr) var(--zeus-workspace-right-rail-width);
-    grid-template-rows: 44px 44px minmax(0, 1fr) var(--zeus-workspace-status-bar-height);
+  .macos-ai-app.astra-shell.ai-native-shell.project-navigation-rail-shell:not(:where(.settings-dedicated-shell)) {
+    --astra-workspace-right-rail-width: 36px;
+    grid-template-columns: minmax(0, 1fr) var(--astra-workspace-right-rail-width);
+    grid-template-rows: 44px 44px minmax(0, 1fr) var(--astra-workspace-status-bar-height);
   }
 
-  .macos-ai-app.zeus-shell.ai-native-shell.project-navigation-rail-shell.project-session-source-list-shell {
-    grid-template-rows: 44px 44px auto minmax(0, 1fr) var(--zeus-workspace-status-bar-height);
+  .macos-ai-app.astra-shell.ai-native-shell.project-navigation-rail-shell.project-session-source-list-shell {
+    grid-template-rows: 44px 44px auto minmax(0, 1fr) var(--astra-workspace-status-bar-height);
   }
 
-  .macos-ai-app.zeus-shell.project-navigation-rail-shell > .project-workspace-project-switcher {
+  .macos-ai-app.astra-shell.project-navigation-rail-shell > .project-workspace-project-switcher {
     grid-column: 1 / -1;
     grid-row: 1;
     padding-inline-start: 100px;
   }
 
-  .macos-ai-app.zeus-shell .project-workspace-project-slots {
+  .macos-ai-app.astra-shell .project-workspace-project-slots {
     flex: 1 1 auto;
   }
 
-  .macos-ai-app.zeus-shell .project-workspace-project-slot {
+  .macos-ai-app.astra-shell .project-workspace-project-slot {
     flex-basis: auto;
     inline-size: fit-content;
   }
 
-  .macos-ai-app.zeus-shell.project-navigation-rail-shell > .project-workspace-mode-rail {
+  .macos-ai-app.astra-shell.project-navigation-rail-shell > .project-workspace-mode-rail {
     flex-direction: row;
     grid-column: 1 / -1;
     grid-row: 2;
@@ -3140,7 +3140,7 @@ body:has(.macos-ai-app.zeus-shell) {
     padding: 3px 6px;
   }
 
-  .macos-ai-app.zeus-shell.project-navigation-rail-shell.project-session-source-list-shell > .project-first-sidebar {
+  .macos-ai-app.astra-shell.project-navigation-rail-shell.project-session-source-list-shell > .project-first-sidebar {
     grid-column: 1;
     grid-row: 3;
     margin: 4px 8px;
@@ -3148,26 +3148,26 @@ body:has(.macos-ai-app.zeus-shell) {
     padding-top: 8px !important;
   }
 
-  .macos-ai-app.zeus-shell.project-navigation-rail-shell.project-session-source-list-shell > .project-sidebar-resizer {
+  .macos-ai-app.astra-shell.project-navigation-rail-shell.project-session-source-list-shell > .project-sidebar-resizer {
     display: none;
   }
 
-  .macos-ai-app.zeus-shell.project-navigation-rail-shell > .ai-workspace {
+  .macos-ai-app.astra-shell.project-navigation-rail-shell > .ai-workspace {
     grid-column: 1;
     grid-row: 3;
   }
 
-  .macos-ai-app.zeus-shell.project-navigation-rail-shell.project-session-source-list-shell > .ai-workspace {
+  .macos-ai-app.astra-shell.project-navigation-rail-shell.project-session-source-list-shell > .ai-workspace {
     grid-row: 4;
   }
 
-  .macos-ai-app.zeus-shell.project-navigation-rail-shell > .project-workspace-tool-rail {
+  .macos-ai-app.astra-shell.project-navigation-rail-shell > .project-workspace-tool-rail {
     grid-row: 3 / -2;
   }
 }
 
 /* Git 导航与右侧工作面独立成卡，工作区外层保持透明。 */
-.macos-ai-app.zeus-shell.project-navigation-rail-shell > .ai-workspace > .project-tools-layout > .project-main-content > .workspace-view-project-git {
+.macos-ai-app.astra-shell.project-navigation-rail-shell > .ai-workspace > .project-tools-layout > .project-main-content > .workspace-view-project-git {
   background: transparent !important;
   border: 0 !important;
   border-radius: 0 !important;
@@ -3175,24 +3175,24 @@ body:has(.macos-ai-app.zeus-shell) {
 
 /* 源码页只由工作区外框提供圆角；内部工作面贴边衔接，避免卡片与工具栏重复描边。 */
 /* 源码页内部工作面贴边衔接，与无外框的工作区保持一致。 */
-.macos-ai-app.zeus-shell .workspace-view-project-code :is(.project-code-mode-host, .project-code-mode-pane, .project-source-workspace) {
+.macos-ai-app.astra-shell .workspace-view-project-code :is(.project-code-mode-host, .project-code-mode-pane, .project-source-workspace) {
   border-radius: 0 !important;
 }
-.macos-ai-app.zeus-shell .workspace-view-project-code .project-source-workspace {
+.macos-ai-app.astra-shell .workspace-view-project-code .project-source-workspace {
   border: 0 !important;
   box-shadow: none !important;
 }
 
 /* 截图反馈：项目槽位、活动栏和会话内容轴统一为轻量桌面工作区层级。 */
-.macos-ai-app.zeus-shell.project-navigation-rail-shell > .project-workspace-project-switcher {
+.macos-ai-app.astra-shell.project-navigation-rail-shell > .project-workspace-project-switcher {
   /* 顶栏与工作区共用主题底色，保持连续的平面。 */
-  background: var(--zeus-page-background);
+  background: var(--astra-page-background);
   /* 搜索与主内容卡片共用右边界，避开右侧预留工具轨道。 */
-  padding-inline-end: calc(var(--zeus-workspace-right-rail-width) + 8px);
+  padding-inline-end: calc(var(--astra-workspace-right-rail-width) + 8px);
   padding-inline-start: 92px;
 }
 
-.macos-ai-app.zeus-shell .project-workspace-project-slot-trigger .zeus-select-value {
+.macos-ai-app.astra-shell .project-workspace-project-slot-trigger .astra-select-value {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3200,7 +3200,7 @@ body:has(.macos-ai-app.zeus-shell) {
 
 @media (min-width: 760px) {
   /* 统一搜索已迁入右侧工具栏，标题网格只保留项目槽位。 */
-  .macos-ai-app.zeus-shell .project-workspace-project-switcher {
+  .macos-ai-app.astra-shell .project-workspace-project-switcher {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     /* 下方内容区另有 8px 顶部留白，控件下移其一半，使距窗口顶部与内容区的间距相等。 */
@@ -3208,17 +3208,17 @@ body:has(.macos-ai-app.zeus-shell) {
     padding-inline-end: 12px;
   }
 
-  .macos-ai-app.zeus-shell .project-workspace-project-switcher-leading {
+  .macos-ai-app.astra-shell .project-workspace-project-switcher-leading {
     grid-column: 1;
     grid-row: 1;
   }
 
-  .macos-ai-app.zeus-shell .project-workspace-project-slots {
+  .macos-ai-app.astra-shell .project-workspace-project-slots {
     max-inline-size: 100%;
   }
 }
 
-.macos-ai-app.zeus-shell.project-navigation-rail-shell > .project-workspace-mode-rail {
+.macos-ai-app.astra-shell.project-navigation-rail-shell > .project-workspace-mode-rail {
   /* 活动栏留在外层工作台，不再伪装成第三张卡片。 */
   background: transparent;
   border: 0;
@@ -3229,109 +3229,109 @@ body:has(.macos-ai-app.zeus-shell) {
 }
 
 /* 两张大卡片之间由底层沟槽分隔；拖拽线仅在交互时出现。 */
-.macos-ai-app.zeus-shell.project-navigation-rail-shell .project-sidebar-resizer::after {
+.macos-ai-app.astra-shell.project-navigation-rail-shell .project-sidebar-resizer::after {
   background: transparent;
 }
 
-.macos-ai-app.zeus-shell.project-navigation-rail-shell .project-sidebar-resizer:hover:not(:disabled):not([aria-disabled='true'])::after,
-.macos-ai-app.zeus-shell.project-navigation-rail-shell .project-sidebar-resizer:focus-visible::after,
-.macos-ai-app.zeus-shell.project-navigation-rail-shell[data-project-sidebar-resizing='true'] .project-sidebar-resizer::after {
-  background: var(--zeus-product-accent);
+.macos-ai-app.astra-shell.project-navigation-rail-shell .project-sidebar-resizer:hover:not(:disabled):not([aria-disabled='true'])::after,
+.macos-ai-app.astra-shell.project-navigation-rail-shell .project-sidebar-resizer:focus-visible::after,
+.macos-ai-app.astra-shell.project-navigation-rail-shell[data-project-sidebar-resizing='true'] .project-sidebar-resizer::after {
+  background: var(--astra-product-accent);
 }
 
-.macos-ai-app.zeus-shell .project-workspace-mode-rail > button {
+.macos-ai-app.astra-shell .project-workspace-mode-rail > button {
   border-radius: 9px;
   flex-basis: 36px;
   inline-size: 36px;
 }
 
-.macos-ai-app.zeus-shell :is(.project-workspace-mode-rail, .project-workspace-tool-rail) > button.is-active {
+.macos-ai-app.astra-shell :is(.project-workspace-mode-rail, .project-workspace-tool-rail) > button.is-active {
   background: color-mix(in srgb, var(--agentdesk-accent) 12%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--agentdesk-accent) 22%, transparent);
 }
 
 /* 右侧按钮尺寸跟随轨道，窄窗口仍保留独立的键盘焦点与点击区域。 */
-.macos-ai-app.zeus-shell .project-workspace-tool-rail > button {
+.macos-ai-app.astra-shell .project-workspace-tool-rail > button {
   border-radius: 8px;
-  flex-basis: calc(var(--zeus-workspace-right-rail-width) - 8px);
-  inline-size: calc(var(--zeus-workspace-right-rail-width) - 8px);
-  min-block-size: calc(var(--zeus-workspace-right-rail-width) - 8px);
+  flex-basis: calc(var(--astra-workspace-right-rail-width) - 8px);
+  inline-size: calc(var(--astra-workspace-right-rail-width) - 8px);
+  min-block-size: calc(var(--astra-workspace-right-rail-width) - 8px);
 }
 
 /* 项目工具保持原有线性图标尺寸，不随轨道宽度放大。 */
-.macos-ai-app.zeus-shell .project-workspace-tool-rail > button > svg {
+.macos-ai-app.astra-shell .project-workspace-tool-rail > button > svg {
   block-size: 18px;
   inline-size: 18px;
 }
 
 /* 经典布局新增真实网格列，避免工具覆盖内容、滚动条或窗口按钮。 */
-.macos-ai-app.zeus-shell.main-layout-upstream[data-project-tools-visible='true'] > .project-workspace-tool-rail:not(.project-workspace-search-rail) {
+.macos-ai-app.astra-shell.main-layout-upstream[data-project-tools-visible='true'] > .project-workspace-tool-rail:not(.project-workspace-search-rail) {
   grid-column: -2 / -1;
   grid-row: 1 / -1;
-  padding-block-start: var(--zeus-workspace-right-rail-top-padding, 44px);
+  padding-block-start: var(--astra-workspace-right-rail-top-padding, 44px);
 }
 
 /* 搜索固定在内容区最右上角；Windows 原生标题栏位于页面之外。 */
-.macos-ai-app.zeus-shell > .project-workspace-tool-rail.project-workspace-search-rail {
+.macos-ai-app.astra-shell > .project-workspace-tool-rail.project-workspace-search-rail {
   position: fixed;
   inset: 0 0 auto auto;
   z-index: 32;
-  inline-size: var(--zeus-workspace-right-rail-width);
+  inline-size: var(--astra-workspace-right-rail-width);
   block-size: 44px;
   padding: 6px 4px;
   overflow: visible;
 }
 
 @media (min-width: 760px) {
-  .macos-ai-app.zeus-shell.ai-native-shell.main-layout-upstream[data-project-tools-visible='true']:not(:where(.settings-dedicated-shell)) {
-    grid-template-columns: var(--zeus-project-sidebar-width) 1px minmax(0, 1fr) var(--zeus-workspace-right-rail-width);
+  .macos-ai-app.astra-shell.ai-native-shell.main-layout-upstream[data-project-tools-visible='true']:not(:where(.settings-dedicated-shell)) {
+    grid-template-columns: var(--astra-project-sidebar-width) 1px minmax(0, 1fr) var(--astra-workspace-right-rail-width);
     grid-template-rows: minmax(0, 1fr);
   }
 }
 
 @media (max-width: 759px) {
-  .macos-ai-app.zeus-shell.ai-native-shell.main-layout-upstream[data-project-tools-visible='true']:not(:where(.settings-dedicated-shell)) {
-    --zeus-workspace-right-rail-width: 36px;
-    grid-template-columns: minmax(0, 1fr) var(--zeus-workspace-right-rail-width);
+  .macos-ai-app.astra-shell.ai-native-shell.main-layout-upstream[data-project-tools-visible='true']:not(:where(.settings-dedicated-shell)) {
+    --astra-workspace-right-rail-width: 36px;
+    grid-template-columns: minmax(0, 1fr) var(--astra-workspace-right-rail-width);
     grid-template-rows: auto minmax(0, 1fr);
   }
 
-  .macos-ai-app.zeus-shell.main-layout-upstream[data-project-tools-visible='true'] > :is(.project-first-sidebar, .ai-workspace) {
+  .macos-ai-app.astra-shell.main-layout-upstream[data-project-tools-visible='true'] > :is(.project-first-sidebar, .ai-workspace) {
     grid-column: 1;
   }
 
-  .macos-ai-app.zeus-shell.main-layout-upstream[data-project-tools-visible='true'] > .project-sidebar-resizer {
+  .macos-ai-app.astra-shell.main-layout-upstream[data-project-tools-visible='true'] > .project-sidebar-resizer {
     display: none;
   }
 }
 
 /* 经典会话页的品牌、会话工具和右栏标签共用一条顶栏，窗口拖拽止于下沿。 */
-.macos-ai-app.zeus-shell[data-session-topbar='true'] {
-  --zeus-session-topbar-height: 48px;
+.macos-ai-app.astra-shell[data-session-topbar='true'] {
+  --astra-session-topbar-height: 48px;
 }
 
-.macos-ai-app.zeus-shell[data-session-topbar='true'] > .window-drag-strip {
-  height: var(--zeus-session-topbar-height);
+.macos-ai-app.astra-shell[data-session-topbar='true'] > .window-drag-strip {
+  height: var(--astra-session-topbar-height);
 }
 
-.macos-ai-app.zeus-shell[data-session-topbar='true'] > .project-first-sidebar {
-  --zeus-navigation-background: color-mix(in srgb, var(--zeus-page-background) 96%, var(--zeus-product-text));
+.macos-ai-app.astra-shell[data-session-topbar='true'] > .project-first-sidebar {
+  --astra-navigation-background: color-mix(in srgb, var(--astra-page-background) 96%, var(--astra-product-text));
   position: relative;
 }
 
-.macos-ai-app.zeus-shell[data-session-topbar='true'] .project-first-sidebar > .project-sidebar-brand-row {
-  block-size: var(--zeus-session-topbar-height);
-  border-block-end: 1px solid var(--zeus-product-line-soft);
+.macos-ai-app.astra-shell[data-session-topbar='true'] .project-first-sidebar > .project-sidebar-brand-row {
+  block-size: var(--astra-session-topbar-height);
+  border-block-end: 1px solid var(--astra-product-line-soft);
   box-sizing: border-box;
   gap: 2px;
   inset: 0 0 auto;
   margin-block-end: 0;
-  padding-inline: var(--zeus-sidebar-brand-inset) 8px;
+  padding-inline: var(--astra-sidebar-brand-inset) 8px;
   position: absolute;
   z-index: 31;
 }
 
-.macos-ai-app.zeus-shell[data-session-topbar='true'] .project-sidebar-brand-row > .project-sidebar-brand {
+.macos-ai-app.astra-shell[data-session-topbar='true'] .project-sidebar-brand-row > .project-sidebar-brand {
   display: block;
   flex: 1 1 auto;
   min-block-size: 0;
@@ -3342,131 +3342,131 @@ body:has(.macos-ai-app.zeus-shell) {
   white-space: nowrap;
 }
 
-.macos-ai-app.zeus-shell[data-session-topbar='true'] .project-sidebar-brand-row > :is(.project-workspace-search-trigger, .automation-notification-trigger) {
+.macos-ai-app.astra-shell[data-session-topbar='true'] .project-sidebar-brand-row > :is(.project-workspace-search-trigger, .automation-notification-trigger) {
   block-size: 28px;
   flex: 0 0 28px;
   inline-size: 28px;
 }
 
-.macos-ai-app.zeus-shell[data-session-topbar='true'] .project-sidebar-brand-row > .project-workspace-search-trigger {
+.macos-ai-app.astra-shell[data-session-topbar='true'] .project-sidebar-brand-row > .project-workspace-search-trigger {
   app-region: no-drag;
   border-radius: 6px;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   display: grid;
   padding: 0;
   place-items: center;
   -webkit-app-region: no-drag;
 }
 
-.macos-ai-app.zeus-shell[data-session-topbar='true'] .project-sidebar-brand-row > .project-workspace-search-trigger:is(:hover, [aria-expanded='true']) {
-  background: var(--zeus-interaction-hover);
-  color: var(--zeus-product-text);
+.macos-ai-app.astra-shell[data-session-topbar='true'] .project-sidebar-brand-row > .project-workspace-search-trigger:is(:hover, [aria-expanded='true']) {
+  background: var(--astra-interaction-hover);
+  color: var(--astra-product-text);
 }
 
-.macos-ai-app.zeus-shell[data-session-topbar='true'] .project-workspace-search-trigger > svg {
+.macos-ai-app.astra-shell[data-session-topbar='true'] .project-workspace-search-trigger > svg {
   block-size: 18px;
   inline-size: 18px;
 }
 
 /* 会话面覆盖最右网格列，右侧工具列从标题下方开始。 */
-.macos-ai-app.zeus-shell[data-session-topbar='true'] > .ai-workspace.classic-project-workspace {
+.macos-ai-app.astra-shell[data-session-topbar='true'] > .ai-workspace.classic-project-workspace {
   --project-frame-gap: 0px;
   grid-column: -3 / -1;
 }
 
 /* 正文与底部工具避开右侧工具列，顶栏使用同一段空间。 */
-.macos-ai-app.zeus-shell[data-session-topbar='true'] .conversation-detail-pane .session-workspace-root {
-  --session-topbar-extension: var(--zeus-workspace-right-rail-width);
+.macos-ai-app.astra-shell[data-session-topbar='true'] .conversation-detail-pane .session-workspace-root {
+  --session-topbar-extension: var(--astra-workspace-right-rail-width);
 }
 
-.macos-ai-app.zeus-shell[data-session-topbar='true'] .conversation-detail-pane .session-primary-pane {
+.macos-ai-app.astra-shell[data-session-topbar='true'] .conversation-detail-pane .session-primary-pane {
   padding-inline-end: var(--session-topbar-extension);
 }
 
-.macos-ai-app.zeus-shell[data-session-topbar='true'] .conversation-detail-pane .task-digital-team-progress {
-  margin-inline-end: var(--zeus-workspace-right-rail-width);
+.macos-ai-app.astra-shell[data-session-topbar='true'] .conversation-detail-pane .task-digital-team-progress {
+  margin-inline-end: var(--astra-workspace-right-rail-width);
 }
 
-.macos-ai-app.zeus-shell[data-session-topbar='true'] .conversation-detail-pane .session-terminal-panel:not([data-position='right']) {
+.macos-ai-app.astra-shell[data-session-topbar='true'] .conversation-detail-pane .session-terminal-panel:not([data-position='right']) {
   inline-size: calc(100% - var(--session-topbar-extension, 0px));
 }
 
 /* 团队进展和右停靠终端有独立操作区，会话标题跟随自己的正文列。 */
-.macos-ai-app.zeus-shell[data-session-topbar='true'] .conversation-detail-pane :is(
+.macos-ai-app.astra-shell[data-session-topbar='true'] .conversation-detail-pane :is(
     .session-workspace-root:has(> .session-terminal-panel[data-position='right']),
     .task-conversation-with-team-progress:has(> .task-digital-team-progress) > .session-workspace-root
   ) {
   --session-topbar-extension: 0px;
-  padding-inline-end: var(--zeus-workspace-right-rail-width);
+  padding-inline-end: var(--astra-workspace-right-rail-width);
 }
 
-.macos-ai-app.zeus-shell[data-session-topbar='true'] > .ai-workspace > .project-tools-layout > :is(.project-tools-panel, .project-terminal-overlay-host) {
-  inset-inline-end: var(--zeus-workspace-right-rail-width);
+.macos-ai-app.astra-shell[data-session-topbar='true'] > .ai-workspace > .project-tools-layout > :is(.project-tools-panel, .project-terminal-overlay-host) {
+  inset-inline-end: var(--astra-workspace-right-rail-width);
 }
 
-.macos-ai-app.zeus-shell[data-session-topbar='true'] .workspace-view-project-sessions .session-thread-header {
-  border-block-end: 1px solid var(--zeus-product-line-soft);
+.macos-ai-app.astra-shell[data-session-topbar='true'] .workspace-view-project-sessions .session-thread-header {
+  border-block-end: 1px solid var(--astra-product-line-soft);
   box-sizing: border-box;
   margin-inline-end: calc(-1 * var(--session-topbar-extension, 0px));
-  min-block-size: var(--zeus-session-topbar-height);
+  min-block-size: var(--astra-session-topbar-height);
 }
 
 /* 旧会话的项目名称保留在顶栏内，长名称只压缩本行。 */
-.macos-ai-app.zeus-shell[data-session-topbar='true'] .session-thread-header:has(> .session-thread-subtitle-row) {
+.macos-ai-app.astra-shell[data-session-topbar='true'] .session-thread-header:has(> .session-thread-subtitle-row) {
   padding-block: 4px;
 }
 
-.macos-ai-app.zeus-shell[data-session-topbar='true'] .session-thread-subtitle-row {
+.macos-ai-app.astra-shell[data-session-topbar='true'] .session-thread-subtitle-row {
   line-height: 14px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.macos-ai-app.zeus-shell[data-session-topbar='true'] .browser-tab-strip .zeus-workspace-tab-shell[data-active] {
-  background: var(--zeus-product-accent-soft);
+.macos-ai-app.astra-shell[data-session-topbar='true'] .browser-tab-strip .astra-workspace-tab-shell[data-active] {
+  background: var(--astra-product-accent-soft);
   border-color: transparent;
-  color: var(--zeus-brand-text);
+  color: var(--astra-brand-text);
 }
 
-.macos-ai-app.zeus-shell[data-session-topbar='true'] .browser-tab-strip .browser-view-actions {
-  border-inline-start: 1px solid var(--zeus-product-line-soft);
+.macos-ai-app.astra-shell[data-session-topbar='true'] .browser-tab-strip .browser-view-actions {
+  border-inline-start: 1px solid var(--astra-product-line-soft);
   padding-inline-start: 4px;
 }
 
 /* 快捷操作浮层以会话按钮为右缘，留在项目工具列以内。 */
-.macos-ai-app.zeus-shell[data-session-topbar='true'] .session-quick-actions-surface[data-presentation='popover'] {
+.macos-ai-app.astra-shell[data-session-topbar='true'] .session-quick-actions-surface[data-presentation='popover'] {
   inset-inline-end: var(--session-topbar-extension, 0px);
 }
 
 /* 项目工具从顶栏分隔线下方起排，右侧只保留一列工具。 */
-.macos-ai-app.zeus-shell.main-layout-upstream[data-session-topbar='true'] > .project-workspace-tool-rail {
-  --zeus-workspace-right-rail-top-padding: 6px;
-  margin-block-start: var(--zeus-session-topbar-height);
+.macos-ai-app.astra-shell.main-layout-upstream[data-session-topbar='true'] > .project-workspace-tool-rail {
+  --astra-workspace-right-rail-top-padding: 6px;
+  margin-block-start: var(--astra-session-topbar-height);
   z-index: 1;
 }
 
 /* 窄窗保留侧栏与会话的同行关系，右栏按会话的实际宽度决定是否覆盖正文。 */
 @media (max-width: 759px) {
-  .macos-ai-app.zeus-shell.ai-native-shell.main-layout-upstream[data-session-topbar='true'] {
-    grid-template-columns: var(--zeus-project-sidebar-width) minmax(0, 1fr) var(--zeus-workspace-right-rail-width);
+  .macos-ai-app.astra-shell.ai-native-shell.main-layout-upstream[data-session-topbar='true'] {
+    grid-template-columns: var(--astra-project-sidebar-width) minmax(0, 1fr) var(--astra-workspace-right-rail-width);
     grid-template-rows: minmax(0, 1fr);
   }
 }
 
 /* 分栏顶栏必须与正文共用完整宽度，不能再叠加普通标题栏的左右留白。 */
-.macos-ai-app.zeus-shell.project-navigation-rail-shell .session-thread-header:not(.session-sidecar-layout > .session-thread-header, [data-context-toolbar='true']) {
+.macos-ai-app.astra-shell.project-navigation-rail-shell .session-thread-header:not(.session-sidecar-layout > .session-thread-header, [data-context-toolbar='true']) {
   padding-inline-end: 24px;
 }
 /* 任务页复用统一外框，移除内部重复卡片及其外围空隙。 */
-.macos-ai-app.zeus-shell .workspace-view-project-tasks > .task-management-detail-pane {
+.macos-ai-app.astra-shell .workspace-view-project-tasks > .task-management-detail-pane {
   padding: 0 !important;
   border: 0 !important;
   border-radius: 0 !important;
   box-shadow: none !important;
   background: transparent !important;
 }
-.macos-ai-app.zeus-shell .workspace-view-project-tasks .task-table-workbench {
+.macos-ai-app.astra-shell .workspace-view-project-tasks .task-table-workbench {
   margin: 0 !important;
   border: 0 !important;
   border-radius: 0 !important;
@@ -3481,13 +3481,13 @@ body:has(.macos-ai-app.zeus-shell) {
 }
 
 /* 项目整行复用列表按钮，标签裁剪不缩小点击范围，焦点沿用共享样式。 */
-.macos-ai-app.zeus-shell .project-first-sidebar .zeus-source-list-row-main {
+.macos-ai-app.astra-shell .project-first-sidebar .astra-source-list-row-main {
   display: grid;
   grid-template-columns: 18px minmax(0, 1fr);
   min-width: 0;
   overflow: visible;
 }
-.macos-ai-app.zeus-shell .project-first-sidebar .zeus-source-list-row-label {
+.macos-ai-app.astra-shell .project-first-sidebar .astra-source-list-row-label {
   display: block;
   width: 100%;
   min-width: 0;
@@ -3495,89 +3495,89 @@ body:has(.macos-ai-app.zeus-shell) {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.macos-ai-app.zeus-shell .project-first-sidebar .project-sidebar-item,
-.macos-ai-app.zeus-shell .project-first-sidebar .project-sidebar-conversations,
-.macos-ai-app.zeus-shell .project-first-sidebar .session-conversation-project-group,
-.macos-ai-app.zeus-shell .project-first-sidebar .session-conversation-tree-item {
+.macos-ai-app.astra-shell .project-first-sidebar .project-sidebar-item,
+.macos-ai-app.astra-shell .project-first-sidebar .project-sidebar-conversations,
+.macos-ai-app.astra-shell .project-first-sidebar .session-conversation-project-group,
+.macos-ai-app.astra-shell .project-first-sidebar .session-conversation-tree-item {
   background: transparent !important;
   border: 0 !important;
   box-shadow: none !important;
 }
 /* 项目行引用共用层级尺寸，会话缩进统一由基础样式管理。 */
-.macos-ai-app.zeus-shell .project-first-sidebar .native-folder-icon {
-  inline-size: var(--zeus-sidebar-folder-size);
-  block-size: var(--zeus-sidebar-folder-size);
+.macos-ai-app.astra-shell .project-first-sidebar .native-folder-icon {
+  inline-size: var(--astra-sidebar-folder-size);
+  block-size: var(--astra-sidebar-folder-size);
 }
-.macos-ai-app.zeus-shell .project-first-sidebar .zeus-source-list-row[data-source-list-level='root'] {
+.macos-ai-app.astra-shell .project-first-sidebar .astra-source-list-row[data-source-list-level='root'] {
   padding-inline: 0;
   border: 0;
 }
-.macos-ai-app.zeus-shell .project-first-sidebar .zeus-source-list-row[data-source-list-level='root'] > .zeus-source-list-row-main {
-  padding-inline-start: var(--zeus-sidebar-row-inset);
+.macos-ai-app.astra-shell .project-first-sidebar .astra-source-list-row[data-source-list-level='root'] > .astra-source-list-row-main {
+  padding-inline-start: var(--astra-sidebar-row-inset);
   border: 0;
-  grid-template-columns: var(--zeus-sidebar-icon-column) minmax(0, 1fr);
-  gap: var(--zeus-sidebar-label-gap);
+  grid-template-columns: var(--astra-sidebar-icon-column) minmax(0, 1fr);
+  gap: var(--astra-sidebar-label-gap);
 }
-.macos-ai-app.zeus-shell .project-first-sidebar .session-conversation-tree-row {
+.macos-ai-app.astra-shell .project-first-sidebar .session-conversation-tree-row {
   box-shadow: none !important;
   border-color: transparent !important;
   border-radius: 6px;
 }
 
 /* 源码目录保持平面列表；标签选中态使用独立圆角面，贴近编辑器标签的层级表达。 */
-.macos-ai-app.zeus-shell .project-source-tree-scroll {
+.macos-ai-app.astra-shell .project-source-tree-scroll {
   padding: 4px 0 20px;
 }
-.macos-ai-app.zeus-shell .project-source-search {
+.macos-ai-app.astra-shell .project-source-search {
   margin: 0;
   min-height: 32px;
   gap: 8px;
 }
-.macos-ai-app.zeus-shell .project-source-search input {
+.macos-ai-app.astra-shell .project-source-search input {
   height: 30px;
   box-shadow: none;
 }
 /* 全选与文件复选框共用左侧基线，树缩进仅作用于文件内容。 */
-.macos-ai-app.zeus-shell .project-git-stage-panel {
+.macos-ai-app.astra-shell .project-git-stage-panel {
   --git-checkbox-inset: 8px;
 }
-.macos-ai-app.zeus-shell .project-git-stage-panel > header {
+.macos-ai-app.astra-shell .project-git-stage-panel > header {
   padding-inline-start: var(--git-checkbox-inset);
 }
-.macos-ai-app.zeus-shell .project-git-stage-panel .project-git-change-file-row {
+.macos-ai-app.astra-shell .project-git-stage-panel .project-git-change-file-row {
   padding-inline-start: var(--git-checkbox-inset);
   margin-inline: 0;
 }
-.macos-ai-app.zeus-shell .project-git-stage-panel .project-git-stage-select-all > input,
-.macos-ai-app.zeus-shell .project-git-stage-panel .project-git-change-file-row > input {
+.macos-ai-app.astra-shell .project-git-stage-panel .project-git-stage-select-all > input,
+.macos-ai-app.astra-shell .project-git-stage-panel .project-git-change-file-row > input {
   margin: 0 !important;
   width: 14px;
   height: 14px;
   flex: 0 0 14px;
 }
-.macos-ai-app.zeus-shell .project-git-stage-panel .project-git-change-file-row {
+.macos-ai-app.astra-shell .project-git-stage-panel .project-git-change-file-row {
   gap: 6px;
 }
 
 /* 任务表格的固定操作列使用与行一致的不透明表面，横向滚动时不会透出下方字段。 */
-.macos-ai-app.zeus-shell .workspace-view-project-tasks .task-table-header .task-table-cell.task-table-action-cell,
-.macos-ai-app.zeus-shell .workspace-view-project-tasks .task-table-row .task-table-cell.task-table-action-cell {
-  background: var(--zeus-card-background) !important;
+.macos-ai-app.astra-shell .workspace-view-project-tasks .task-table-header .task-table-cell.task-table-action-cell,
+.macos-ai-app.astra-shell .workspace-view-project-tasks .task-table-row .task-table-cell.task-table-action-cell {
+  background: var(--astra-card-background) !important;
   box-shadow:
-    -1px 0 0 var(--zeus-card-border),
-    -14px 0 20px -20px var(--zeus-product-shadow, black) !important;
+    -1px 0 0 var(--astra-card-border),
+    -14px 0 20px -20px var(--astra-product-shadow, black) !important;
 }
 
-.macos-ai-app.zeus-shell .workspace-view-project-tasks .task-table-row.selected .task-table-action-cell {
-  background: color-mix(in srgb, var(--agentdesk-accent) 12%, var(--zeus-card-background)) !important;
+.macos-ai-app.astra-shell .workspace-view-project-tasks .task-table-row.selected .task-table-action-cell {
+  background: color-mix(in srgb, var(--agentdesk-accent) 12%, var(--astra-card-background)) !important;
 }
 
-.macos-ai-app.zeus-shell .workspace-view-project-tasks .task-table-row:not(.selected):where(:hover, :focus-visible) .task-table-action-cell {
-  background: color-mix(in srgb, var(--agentdesk-accent) 4%, var(--zeus-card-background)) !important;
+.macos-ai-app.astra-shell .workspace-view-project-tasks .task-table-row:not(.selected):where(:hover, :focus-visible) .task-table-action-cell {
+  background: color-mix(in srgb, var(--agentdesk-accent) 4%, var(--astra-card-background)) !important;
 }
 
 @media (max-width: 760px) {
-  .macos-ai-app.zeus-shell .workspace-view-project-tasks .task-table-row .task-table-cell.task-table-action-cell {
+  .macos-ai-app.astra-shell .workspace-view-project-tasks .task-table-row .task-table-cell.task-table-action-cell {
     background: transparent !important;
     box-shadow: none !important;
     position: static;

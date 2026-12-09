@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { ZeusDatabasePort } from './databasePort.js';
+import type { AstraDatabasePort } from './databasePort.js';
 import { runtimeSessionProcessOwningStatuses } from './runtimeSessionStore.js';
 
 export const EXECUTION_HOST_HANDOFF_MIGRATION_ID = '20260821_0003_execution_host_durable_handoff';
@@ -133,12 +133,12 @@ const pendingRequestCheckpointSql = `
 `;
 
 /** Execution Host 交接账本与请求快照和业务会话共享同一个 SQLite 提交边界。 */
-export function migrateExecutionHostHandoffSchema(db: ZeusDatabasePort): void {
+export function migrateExecutionHostHandoffSchema(db: AstraDatabasePort): void {
   const checksum = `sha256:${createHash('sha256').update('execution-host-handoff-journal-v1:single-active:request-cas:dispatch-fence').digest('hex')}`;
   db.transaction(() => {
     const existing = db.get<{ checksum: string }>(`SELECT checksum FROM schema_migrations WHERE migration_id = ?`, [EXECUTION_HOST_HANDOFF_MIGRATION_ID]);
     if (existing && existing.checksum !== checksum) {
-      throw handoffError('ZEUS_EXECUTION_HOST_HANDOFF_SCHEMA_CONFLICT', 'Execution Host 交接迁移账本与当前结构定义不一致，已拒绝继续打开数据库。');
+      throw handoffError('ASTRA_EXECUTION_HOST_HANDOFF_SCHEMA_CONFLICT', 'Execution Host 交接迁移账本与当前结构定义不一致，已拒绝继续打开数据库。');
     }
     db.execute(`
       CREATE TABLE IF NOT EXISTS execution_host_handoffs (
@@ -202,13 +202,13 @@ export function migrateExecutionHostHandoffSchema(db: ZeusDatabasePort): void {
  * draining/prepared/claim/restore 与 dispatch_enabled 都由 SQLite 原子裁决；Main 不持有业务快照。
  */
 export class ExecutionHostHandoffRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   startDraining(input: { sourceInstanceId: string; sourceAppVersion: string; targetAppVersion: string; startedAt: string }): ExecutionHostHandoffRecord {
     const id = `execution_host_handoff_${randomUUID()}`;
     this.db.durableTransactionSync(() => {
       const active = this.active();
-      if (active) throw handoffError('ZEUS_EXECUTION_HOST_HANDOFF_ALREADY_ACTIVE', `Execution Host 交接 ${active.id} 仍处于 ${active.status}。`);
+      if (active) throw handoffError('ASTRA_EXECUTION_HOST_HANDOFF_ALREADY_ACTIVE', `Execution Host 交接 ${active.id} 仍处于 ${active.status}。`);
       this.db.execute(
         `INSERT INTO execution_host_handoffs
          (id, source_instance_id, source_app_version, target_app_version, status, checkpoint_sha256,
@@ -227,7 +227,7 @@ export class ExecutionHostHandoffRepository {
       const current = this.require(id);
       if (current.status !== 'draining') return;
       this.db.execute(`UPDATE execution_host_handoffs SET status = 'aborted', failure_json = ?, updated_at = ? WHERE id = ? AND status = 'draining'`, [
-        JSON.stringify({ code: 'ZEUS_EXECUTION_HOST_HANDOFF_BLOCKED', reason: input.reason }),
+        JSON.stringify({ code: 'ASTRA_EXECUTION_HOST_HANDOFF_BLOCKED', reason: input.reason }),
         input.abandonedAt,
         id,
       ]);
@@ -273,12 +273,12 @@ export class ExecutionHostHandoffRepository {
     let revalidationBlockers: ExecutionHostHandoffBlockers | null = null;
     const prepared = this.db.durableTransactionSync(() => {
       const handoff = this.require(id);
-      if (handoff.status !== 'draining') throw handoffError('ZEUS_EXECUTION_HOST_HANDOFF_NOT_DRAINING', `Execution Host 交接 ${id} 不处于 draining。`);
+      if (handoff.status !== 'draining') throw handoffError('ASTRA_EXECUTION_HOST_HANDOFF_NOT_DRAINING', `Execution Host 交接 ${id} 不处于 draining。`);
       const blockers = this.readBlockers();
       if (hasBlockers(blockers)) {
         revalidationBlockers = blockers;
         this.db.execute(`UPDATE execution_host_handoffs SET status = 'recovery_required', failure_json = ?, updated_at = ? WHERE id = ?`, [
-          JSON.stringify({ code: 'ZEUS_EXECUTION_HOST_HANDOFF_REVALIDATION_FAILED', blockers }),
+          JSON.stringify({ code: 'ASTRA_EXECUTION_HOST_HANDOFF_REVALIDATION_FAILED', blockers }),
           preparedAt,
           id,
         ]);
@@ -331,7 +331,7 @@ export class ExecutionHostHandoffRepository {
       return { handoffId: id, checkpointSha256, requestCount: identities.length, preparedAt };
     });
     if (!prepared || revalidationBlockers) {
-      throw handoffError('ZEUS_EXECUTION_HOST_HANDOFF_REVALIDATION_FAILED', `Execution Host 在冻结 Provider 后复核失败：${JSON.stringify(revalidationBlockers)}`);
+      throw handoffError('ASTRA_EXECUTION_HOST_HANDOFF_REVALIDATION_FAILED', `Execution Host 在冻结 Provider 后复核失败：${JSON.stringify(revalidationBlockers)}`);
     }
     return prepared;
   }
@@ -535,7 +535,7 @@ export class ExecutionHostHandoffRepository {
 
   private require(id: string): ExecutionHostHandoffRecord {
     const handoff = this.getById(id);
-    if (!handoff) throw handoffError('ZEUS_EXECUTION_HOST_HANDOFF_NOT_FOUND', `Execution Host 交接不存在：${id}`);
+    if (!handoff) throw handoffError('ASTRA_EXECUTION_HOST_HANDOFF_NOT_FOUND', `Execution Host 交接不存在：${id}`);
     return handoff;
   }
 
@@ -544,14 +544,14 @@ export class ExecutionHostHandoffRepository {
       `UPDATE execution_host_handoffs
           SET status = 'recovery_required', failure_json = ?, updated_at = ?
         WHERE id = ? AND status IN ('draining', 'prepared', 'claimed')`,
-      [JSON.stringify({ code: 'ZEUS_EXECUTION_HOST_HANDOFF_RECOVERY_REQUIRED', reason }), occurredAt, id],
+      [JSON.stringify({ code: 'ASTRA_EXECUTION_HOST_HANDOFF_RECOVERY_REQUIRED', reason }), occurredAt, id],
     );
     for (const conversationId of conversationIds) {
       this.db.execute(
         `UPDATE conversation_turns
             SET status = 'paused', error_json = ?, updated_at = ?
           WHERE conversation_id = ? AND status IN ('dispatching', 'running', 'waiting')`,
-        [JSON.stringify({ code: 'ZEUS_EXECUTION_HOST_HANDOFF_CAS_MISMATCH', reason }), occurredAt, conversationId],
+        [JSON.stringify({ code: 'ASTRA_EXECUTION_HOST_HANDOFF_CAS_MISMATCH', reason }), occurredAt, conversationId],
       );
       this.db.execute(
         `UPDATE conversations
@@ -687,11 +687,11 @@ function assertCount(value: number): number {
   return value;
 }
 
-function assertSingleCasChange(db: ZeusDatabasePort, conversationId: string | null, step: string): void {
+function assertSingleCasChange(db: AstraDatabasePort, conversationId: string | null, step: string): void {
   const count = db.get<{ count: number }>(`SELECT changes() AS count`)?.count ?? 0;
   if (count !== 1) {
     throw Object.assign(new Error(`Execution Host 交接 CAS 未命中唯一记录：${step}`), {
-      code: 'ZEUS_EXECUTION_HOST_HANDOFF_CAS_UPDATE_MISMATCH',
+      code: 'ASTRA_EXECUTION_HOST_HANDOFF_CAS_UPDATE_MISMATCH',
       conversationId,
       step,
     });
@@ -699,7 +699,7 @@ function assertSingleCasChange(db: ZeusDatabasePort, conversationId: string | nu
 }
 
 function isHandoffCasMismatch(error: unknown): error is Error & { conversationId: string | null; step: string } {
-  return error instanceof Error && (error as { code?: unknown }).code === 'ZEUS_EXECUTION_HOST_HANDOFF_CAS_UPDATE_MISMATCH' && typeof (error as { step?: unknown }).step === 'string';
+  return error instanceof Error && (error as { code?: unknown }).code === 'ASTRA_EXECUTION_HOST_HANDOFF_CAS_UPDATE_MISMATCH' && typeof (error as { step?: unknown }).step === 'string';
 }
 
 function handoffError(code: string, message: string): Error {

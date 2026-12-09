@@ -1,4 +1,4 @@
-import { type CommandEnvelope, type CommandScopeKind } from '@zeus/shared';
+import { type CommandEnvelope, type CommandScopeKind } from '@astra/shared';
 import { buildRendererCommandRequest, randomIdentity, type RendererCommandPayload } from '../../commandRequest.js';
 
 export const gitClientCommandTypes = {
@@ -33,7 +33,7 @@ export async function buildGitCommandRequest<TInput extends object>(input: {
     scopeId: input.scopeId(operationIdentity),
     operationIdentity,
     commandIdPrefix: 'command_git_',
-    actorId: 'zeus-desktop-git',
+    actorId: 'astra-desktop-git',
     expectedRevision: null,
   });
 }

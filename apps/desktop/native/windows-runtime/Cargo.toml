@@ -1,7 +1,7 @@
 # Windows 原生运行组件保持独立构建，不依赖用户安装的 Provider。
 [package]
-# 产物由桌面构建脚本重命名为 ZeusWindowsRuntime.exe。
-name = "zeus-windows-runtime"
+# 产物由桌面构建脚本重命名为 AstraWindowsRuntime.exe。
+name = "astra-windows-runtime"
 # Cargo 元数据版本只用于工具链，不进入产品界面。
 version = "0.1.0"
 # 使用与现有原生工具链兼容的 Rust 语法。

@@ -8,13 +8,13 @@ import { createInitialSessionState, sessionReducer } from './sessionReducer.js';
 import { ProjectToolContext } from '../features/workspace/projectToolContext.js';
 import { platformShortcutLabel } from '../platform.js';
 import { systemMessageScope, recordSystemMessage, recoverSystemMessageOperation, bindDraftSystemMessages, useConversationSystemMessages, handledMessageDeliveryErrors } from './conversationSystemMessages.js';
-import type { ConversationProcessGroup } from '@zeus/shared';
+import type { ConversationProcessGroup } from '@astra/shared';
 import { ActivitySkillCatalogContext } from './SessionActivity.js';
 import { FilePreviewDialog, FilePreviewOpenContext } from '../code/FilePreview.js';
 import { MotionPresence } from '../ui/MotionPresence.js';
 import { useMotionPresence } from '../ui/useMotionPresence.js';
 import { ReadingStateScope, useReadingScroll } from '../ui/readingState.js';
-import { temporaryWorkspaceId, isConversationWorktreeOptions, offlineNetworkNotice, userFacingErrorCause, userFacingNetworkIssue, type ConversationWorktreeOptions, type AsyncQuestionAnswer, type UserFacingErrorCause } from '@zeus/shared';
+import { temporaryWorkspaceId, isConversationWorktreeOptions, offlineNetworkNotice, userFacingErrorCause, userFacingNetworkIssue, type ConversationWorktreeOptions, type AsyncQuestionAnswer, type UserFacingErrorCause } from '@astra/shared';
 import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -51,9 +51,9 @@ import {
   type ConversationFileLocation,
   type ConversationOpenTarget,
   type TurnChangeFile,
-  type ZeusBrowserConversationSnapshot,
-  type ZeusBrowserPreparedSubmission,
-} from '@zeus/shared';
+  type AstraBrowserConversationSnapshot,
+  type AstraBrowserPreparedSubmission,
+} from '@astra/shared';
 import type { DashboardClient, ProjectGitAction, ProjectGitActionResponse, ProjectRecord } from '../apiClient.js';
 import type { ProjectGitQueryClient } from '../git/projectGitWorkbenchState.js';
 import { openConversationResourceInMain, openTurnChangeFileInMain } from '../appShellBridge.js';
@@ -69,6 +69,7 @@ import { AsyncQuestionPanel, asyncQuestionIdentity, useAsyncQuestionDock } from 
 import { PermissionModeControl } from './PermissionModeControl.js';
 import { CollaborationModeControl } from './CollaborationModeControl.js';
 import { ComposerDropdown } from './ComposerDropdown.js';
+import { ReasoningEffortControl } from './ReasoningEffortControl.js';
 import { PlanImplementationRequestSurface } from './PlanImplementationRequestSurface.js';
 import { PlanWorkspace } from './PlanWorkspace.js';
 import { BrowserWorkspace } from './BrowserWorkspace.js';
@@ -162,7 +163,7 @@ export interface NewConversationBrowserDraft {
   /** 草稿的独立归属身份，浏览器资源和创建前系统消息共用。 */
   conversationId: string;
   /** 待发送批注；仅浏览网页时为空。 */
-  submission: ZeusBrowserPreparedSubmission | null;
+  submission: AstraBrowserPreparedSubmission | null;
 }
 
 export interface SessionWorkspaceStartInput {
@@ -247,7 +248,7 @@ export interface SessionWorkspaceActions {
   onReconnectCodex?: () => void | Promise<void>;
   onDraftChange?: (draft: string) => void;
   onSubmit?: (delivery: 'queue' | 'steer_now', settings?: NativeTurnSettingsSelection) => void | Promise<void>;
-  onStageBrowserComments?: (prepared: ZeusBrowserPreparedSubmission) => void | Promise<void>;
+  onStageBrowserComments?: (prepared: AstraBrowserPreparedSubmission) => void | Promise<void>;
   onRemoveBrowserSubmission?: () => void;
   onContextDraftChange?: (draft: ConversationContextDraft) => void;
   onInterrupt?: (turnId: string) => void | Promise<void>;
@@ -301,7 +302,7 @@ export interface SessionWorkspaceActions {
   onLoadTurnChangeFilePreview?: (changeSet: TurnChangeSet, file: TurnChangeFile) => Promise<ConversationResourcePreview>;
   onCallMcpAppTool?: (input: import('./McpAppFrame.js').McpAppToolCall) => Promise<import('./McpAppFrame.js').McpAppToolResult>;
   /** 会话信息浮层按需读取历史费用与资源使用清单。 */
-  onLoadConversationInformation?: (signal: AbortSignal) => Promise<import('@zeus/shared').ConversationInformation>;
+  onLoadConversationInformation?: (signal: AbortSignal) => Promise<import('@astra/shared').ConversationInformation>;
   onLoadSubagents?: () => Promise<NativeSubagentListSnapshot>;
   onLoadSubagentThread?: (threadId: string) => Promise<NativeSubagentThreadSnapshot>;
   /** 停止操作代理沿用现有队列取消与轮次中断命令。 */
@@ -420,7 +421,7 @@ export interface ConnectedSessionWorkspaceProps {
   /** 侧栏收到已确认的归档状态后，将未发送内容交回新会话草稿。 */
   onArchivedSideQuestion?: (state: NativeSessionState) => void;
   /** 所有 Provider 共用专用建议设置，不继承会话模型。 */
-  inputSuggestionSettings?: import('@zeus/shared').InputSuggestionSettings;
+  inputSuggestionSettings?: import('@astra/shared').InputSuggestionSettings;
   gitContext?: { client: DashboardClient; project: ProjectRecord };
   language: SessionUiLanguage;
   client: SessionControllerClient;
@@ -758,7 +759,7 @@ export function ConnectedSessionWorkspace(props: ConnectedSessionWorkspaceProps)
       onLoadV2ToolResult: connectedActions.onLoadV2ToolResult,
       onOpenResource: async (resource, target, location) => {
         const result = await openConversationResourceInMain({
-          zeus: window.zeus,
+          astra: window.astra,
           projectId,
           conversationId,
           resourceId: resource.id,
@@ -777,7 +778,7 @@ export function ConnectedSessionWorkspace(props: ConnectedSessionWorkspaceProps)
       },
       onOpenTurnChangeFile: async (changeSet, file, target, location) => {
         const result = await openTurnChangeFileInMain({
-          zeus: window.zeus,
+          astra: window.astra,
           projectId,
           conversationId,
           turnId: changeSet.providerTurnId,
@@ -1325,7 +1326,7 @@ export function createProjectConversationStartEnvelopeManager(options: {
       try {
         options.storage.setItem(storageKey, JSON.stringify({ version: 1, fingerprint, request } satisfies PersistedProjectConversationStartEnvelope));
       } catch (error) {
-        throw Object.assign(new Error(error instanceof Error ? error.message : String(error)), { code: 'ZEUS_PROJECT_CONVERSATION_START_PERSIST_FAILED', cause: error });
+        throw Object.assign(new Error(error instanceof Error ? error.message : String(error)), { code: 'ASTRA_PROJECT_CONVERSATION_START_PERSIST_FAILED', cause: error });
       }
       return request;
     },
@@ -1652,7 +1653,7 @@ export function createNativeConversationStartEnvelopeManager(options: {
       try {
         options.storage.setItem(storageKey, JSON.stringify(envelope));
       } catch (error) {
-        throw Object.assign(new Error(error instanceof Error ? error.message : String(error)), { code: 'ZEUS_NATIVE_CONVERSATION_START_PERSIST_FAILED', cause: error });
+        throw Object.assign(new Error(error instanceof Error ? error.message : String(error)), { code: 'ASTRA_NATIVE_CONVERSATION_START_PERSIST_FAILED', cause: error });
       }
       return request;
     },
@@ -1896,7 +1897,7 @@ export interface SessionWorkspaceProps {
     toolbarHost: HTMLElement | null,
   ) => ReactNode;
   /** 仅主输入框消费这份独立建议设置。 */
-  inputSuggestionSettings?: import('@zeus/shared').InputSuggestionSettings;
+  inputSuggestionSettings?: import('@astra/shared').InputSuggestionSettings;
   /** 客户端由真实会话身份绑定轮次请求，不接收任意预测材料。 */
   onGenerateInputSuggestion?: ConversationComposerProps['onGenerateInputSuggestion'];
   gitContext?: { client: DashboardClient; project: ProjectRecord };
@@ -2151,7 +2152,7 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
   }, [props.focusComposerRequest]);
   const contextReturnFocusRef = useRef<HTMLElement | null>(null);
   const terminalReturnFocusRef = useRef<HTMLElement | null>(null);
-  const browserSnapshotRef = useRef<ZeusBrowserConversationSnapshot | null>(null);
+  const browserSnapshotRef = useRef<AstraBrowserConversationSnapshot | null>(null);
   /** 防止关闭后的空标签通知重复触发同一会话的清理。 */
   const closingBrowserConversationsRef = useRef(new Set<string>());
   const [requestErrors, setRequestErrors] = useState<Record<string, string>>({});
@@ -2322,7 +2323,7 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
   const realtimeExpected = sessionStateNeedsRealtime(props.state);
   /** 初始化错误属于本地历史读取，冷历史没有实时订阅也必须可见。 */
   const transcriptPreparationError =
-    props.state?.transportState === 'failed' && ['ZEUS_CONVERSATION_TRANSCRIPT_INITIALIZATION_PENDING', 'ZEUS_CONVERSATION_TRANSCRIPT_INITIALIZATION_FAILED'].includes(props.state.error?.code ?? '') ? props.state.error : null;
+    props.state?.transportState === 'failed' && ['ASTRA_CONVERSATION_TRANSCRIPT_INITIALIZATION_PENDING', 'ASTRA_CONVERSATION_TRANSCRIPT_INITIALIZATION_FAILED'].includes(props.state.error?.code ?? '') ? props.state.error : null;
   // 空闲历史会话只读本地快照，不存在“连接失败”；只有真实轮次、排队或待处理请求需要实时连接时才报告连接错误。
   const transportError = !transcriptPreparationError && realtimeExpected && props.state?.transportState === 'failed' && props.state.error?.retryable === false ? (props.state.error ?? props.loadError ?? copy.failed) : null;
   /** 会话自身可恢复的失败留在会话工作面，不阻断用户操作其他会话。 */
@@ -2363,8 +2364,8 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
     if (Math.abs(from - to) < 1) return;
     /** 与接续动效共用时长（毫秒）和缓动曲线。 */
     const animation = incoming.animate([{ blockSize: `${from}px` }, { blockSize: `${to}px` }], {
-      duration: Number.parseFloat(style.getPropertyValue('--zeus-motion-duration-layer-enter')) || 160,
-      easing: style.getPropertyValue('--zeus-motion-ease-out').trim() || 'ease-out',
+      duration: Number.parseFloat(style.getPropertyValue('--astra-motion-duration-layer-enter')) || 160,
+      easing: style.getPropertyValue('--astra-motion-ease-out').trim() || 'ease-out',
     });
     return () => animation.cancel();
   }, [outgoingPlan, planDockRef]);
@@ -2493,7 +2494,7 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
   }, [props.conversation?.id, sessionReady]);
 
   useEffect(() => {
-    const bridge = window.zeus;
+    const bridge = window.astra;
     if (!bridge?.onBrowserEvent || !props.conversation) return;
     /** 浏览器归属沿用真实会话，稳定导航别名不参与宿主请求。 */
     const conversationId = props.state?.conversationId ?? props.conversation.id;
@@ -2502,7 +2503,7 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
     /** 实时快照优先于订阅时补读的旧状态。 */
     let snapshotReceived = false;
     /** 加载中的网页也会推送快照，打开意图从任一权威快照恢复。 */
-    const restoreSnapshot = (snapshot: ZeusBrowserConversationSnapshot): void => {
+    const restoreSnapshot = (snapshot: AstraBrowserConversationSnapshot): void => {
       browserSnapshotRef.current = snapshot;
       if (snapshot.openRequested && snapshot.tabs.length > 0) {
         setContextFullWidth(false);
@@ -2569,12 +2570,12 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
 
   useEffect(() => {
     if (!contextOpen) {
-      window.zeus?.notifySessionContextActivity?.({ active: false, kind: 'none' });
+      window.astra?.notifySessionContextActivity?.({ active: false, kind: 'none' });
     }
   }, [contextOpen]);
 
   useEffect(() => {
-    const bridge = window.zeus;
+    const bridge = window.astra;
     if (!bridge?.onNativeCloseActiveContextTab) return;
     return bridge.onNativeCloseActiveContextTab((ownerConversationId) => {
       /** 原生关闭命令只作用于当前焦点所在的右侧面板。 */
@@ -2588,7 +2589,7 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
 
   useEffect(
     () => () => {
-      window.zeus?.notifySessionContextActivity?.({ active: false, kind: 'none' });
+      window.astra?.notifySessionContextActivity?.({ active: false, kind: 'none' });
     },
     [],
   );
@@ -2970,7 +2971,7 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
     const toolbarWidth = sessionContextToolbarWidth(contextMotionRef.current);
     setClosingContext((current) => (current?.workspace === workspace ? current : { workspace, paneWidth, toolbarWidth }));
     setContextWorkspaceError(null);
-    window.zeus?.notifySessionContextActivity?.({ active: false, kind: 'none' });
+    window.astra?.notifySessionContextActivity?.({ active: false, kind: 'none' });
     /** 显式返回输入框时不再恢复工具入口。 */
     const target = options.focusComposer ? null : contextReturnFocusRef.current;
     contextReturnFocusRef.current = null;
@@ -2985,11 +2986,11 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
     const isCurrent = (): boolean => workspaceIdentityRef.current === conversationId && contextWorkspaceRef.current === workspace;
     /** 先让原生视区走完分栏过渡，再执行原有标签清理。 */
     async function finishClose(): Promise<void> {
-      if (workspace.kind === 'browser' && conversationId && window.zeus?.closeBrowserConversation) {
+      if (workspace.kind === 'browser' && conversationId && window.astra?.closeBrowserConversation) {
         if (closingBrowserConversationsRef.current.has(conversationId)) return;
         closingBrowserConversationsRef.current.add(conversationId);
         try {
-          await window.zeus.closeBrowserConversation(conversationId);
+          await window.astra.closeBrowserConversation(conversationId);
         } catch (error) {
           if (isCurrent()) {
             setContextWorkspaceError(error);
@@ -3865,12 +3866,12 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
       onPointerDownCapture={(event) => {
         if (!contextOpen || !(event.target instanceof Element)) return;
         const active = Boolean(event.target.closest('.session-context-sidecar, .session-context-toolbar-host'));
-        window.zeus?.notifySessionContextActivity?.({ active, kind: active ? contextActivityKind : 'none', ownerConversationId: props.conversation?.id });
+        window.astra?.notifySessionContextActivity?.({ active, kind: active ? contextActivityKind : 'none', ownerConversationId: props.conversation?.id });
       }}
       onFocusCapture={(event) => {
         if (!contextOpen || !(event.target instanceof Element)) return;
         const active = Boolean(event.target.closest('.session-context-sidecar, .session-context-toolbar-host'));
-        window.zeus?.notifySessionContextActivity?.({ active, kind: active ? contextActivityKind : 'none', ownerConversationId: props.conversation?.id });
+        window.astra?.notifySessionContextActivity?.({ active, kind: active ? contextActivityKind : 'none', ownerConversationId: props.conversation?.id });
       }}
     >
       <div
@@ -4143,7 +4144,7 @@ export function NewConversationComposer(props: {
   /** 主动发送失败先判断原始原因，离线反馈只留在输入区。 */
   function showSubmissionFailure(failure: NativeConversationStartFailure, error: unknown = failure.cause ?? failure): void {
     if (userFacingNetworkIssue(error, window.navigator.onLine === false) === 'offline') {
-      setOfflineSubmission(userFacingErrorCause(error).code === 'ZEUS_LOCAL_API_WRITE_OUTCOME_UNKNOWN' ? 'unconfirmed' : 'blocked');
+      setOfflineSubmission(userFacingErrorCause(error).code === 'ASTRA_LOCAL_API_WRITE_OUTCOME_UNKNOWN' ? 'unconfirmed' : 'blocked');
       return;
     }
     setLocalError(failure);
@@ -4161,7 +4162,7 @@ export function NewConversationComposer(props: {
   }
   /** 成功创建前的准备故障按其真实结果更新，历史仍保留。 */
   const recoverDraftOperation = useCallback(
-    (operation: import('@zeus/shared').ConversationSystemMessageInput['operation']): void => {
+    (operation: import('@astra/shared').ConversationSystemMessageInput['operation']): void => {
       recoverSystemMessageOperation(systemScope, operation);
     },
     [systemScope],
@@ -4223,7 +4224,7 @@ export function NewConversationComposer(props: {
   }, []);
 
   useEffect(() => {
-    return window.zeus?.onBrowserEvent?.((event) => {
+    return window.astra?.onBrowserEvent?.((event) => {
       if ((event.type !== 'comments_saved' && event.type !== 'comments_removed') || event.conversationId !== browserDraft.conversationId) return;
       setBrowserDraft((current) => {
         if (event.type === 'comments_saved') return { ...current, submission: mergeBrowserSubmissions(current.submission, event.prepared) };
@@ -4240,7 +4241,7 @@ export function NewConversationComposer(props: {
     (action: 'close' | 'hide' = 'close'): void => {
       const toolbarWidth = sessionContextToolbarWidth(browserMotionRef.current);
       setBrowserClosing((current) => current ?? { action, toolbarWidth });
-      window.zeus?.notifySessionContextActivity?.({ active: false, kind: 'none' });
+      window.astra?.notifySessionContextActivity?.({ active: false, kind: 'none' });
       requestAnimationFrame(() => textareaRef.current?.focus());
     },
     [browserMotionRef],
@@ -4255,7 +4256,7 @@ export function NewConversationComposer(props: {
     async function finishClose(): Promise<void> {
       try {
         if (action === 'close') {
-          await window.zeus?.closeBrowserConversation?.(browserDraft.conversationId);
+          await window.astra?.closeBrowserConversation?.(browserDraft.conversationId);
           if (cancelled) return;
           recoverDraftOperation('browser_close');
         }
@@ -4485,7 +4486,7 @@ export function NewConversationComposer(props: {
         signal: request.signal,
         loadModels: async () => {
           const refreshed = await props.onLoadCapabilities?.(conversationContext.projectId, true);
-          if (!refreshed) throw new Error('ZEUS_MODEL_UNAVAILABLE');
+          if (!refreshed) throw new Error('ASTRA_MODEL_UNAVAILABLE');
           return refreshed.models;
         },
         onComplete: async (reference) => {
@@ -4494,7 +4495,7 @@ export function NewConversationComposer(props: {
           if (request.signal.aborted) return;
           /** 订阅登录优先选用可用的订阅模型，自定义接入遵循用户明确选择。 */
           const model = reference ? resolveModelCapability(refreshed?.models, reference) : refreshed?.models.find((candidate) => candidate.sourceId === 'codex' && candidate.available !== false);
-          if (!refreshed || !hasAvailableConversationModel(refreshed) || !model || model.available === false) throw new Error('ZEUS_MODEL_UNAVAILABLE');
+          if (!refreshed || !hasAvailableConversationModel(refreshed) || !model || model.available === false) throw new Error('ASTRA_MODEL_UNAVAILABLE');
           setCapabilities(refreshed);
           recoverDraftOperation('model_capabilities');
           if (resolveModelCapability(refreshed.models, selectedModelId)?.id === model.id) setSelectedModelId(model.id);
@@ -4697,7 +4698,7 @@ export function NewConversationComposer(props: {
         {props.owner?.kind === 'project' && props.projects?.length ? (
           <NewConversationExecutionContext
             language={props.language}
-            taskBranchPrefix={props.taskBranchPrefix ?? 'zeus'}
+            taskBranchPrefix={props.taskBranchPrefix ?? 'astra'}
             projectId={props.owner.projectId}
             projects={props.projects}
             createTask={createTask}
@@ -4912,11 +4913,10 @@ export function NewConversationComposer(props: {
                   onChange={changeNewConversationModel}
                 />
                 {selectedModel?.supportedReasoningEfforts.length ? (
-                  <ComposerDropdown
+                  <ReasoningEffortControl
                     label={props.language === 'zh-CN' ? '推理强度' : 'Reasoning effort'}
-                    triggerLabel={`${props.language === 'zh-CN' ? '推理强度' : 'Reasoning effort'}：${selectedEffort}`}
                     value={selectedEffort}
-                    options={(selectedModel?.supportedReasoningEfforts ?? []).map((effort) => ({ value: effort, label: effort }))}
+                    efforts={selectedModel.supportedReasoningEfforts}
                     disabled={submitting || !props.owner || !selectedEffort}
                     onChange={setSelectedEffort}
                   />
@@ -4964,12 +4964,12 @@ export function NewConversationComposer(props: {
       onPointerDownCapture={(event) => {
         /** 原生网页和输入框沿用已有会话的焦点归属通知。 */
         const active = browserVisible && event.target instanceof Element && Boolean(event.target.closest('.session-context-sidecar, .session-context-toolbar-host'));
-        window.zeus?.notifySessionContextActivity?.({ active, kind: active ? 'browser' : 'none', ownerConversationId: browserDraft.conversationId });
+        window.astra?.notifySessionContextActivity?.({ active, kind: active ? 'browser' : 'none', ownerConversationId: browserDraft.conversationId });
       }}
       onFocusCapture={(event) => {
         /** 焦点移入浏览器后，原生关闭标签快捷键只作用于当前网页。 */
         const active = browserVisible && event.target instanceof Element && Boolean(event.target.closest('.session-context-sidecar, .session-context-toolbar-host'));
-        window.zeus?.notifySessionContextActivity?.({ active, kind: active ? 'browser' : 'none', ownerConversationId: browserDraft.conversationId });
+        window.astra?.notifySessionContextActivity?.({ active, kind: active ? 'browser' : 'none', ownerConversationId: browserDraft.conversationId });
       }}
     >
       <header className="session-thread-header" data-context-toolbar={browserPresent || undefined}>
@@ -5140,7 +5140,7 @@ function SessionRuntimeDetails(props: {
   conversation: NativeConversationChoice | null;
   language: SessionUiLanguage;
   capabilities?: CodexConversationCapabilities | null;
-  onLoadInformation?: (signal: AbortSignal) => Promise<import('@zeus/shared').ConversationInformation>;
+  onLoadInformation?: (signal: AbortSignal) => Promise<import('@astra/shared').ConversationInformation>;
 }) {
   const model = props.state.providerSettings?.model?.trim() || props.state.snapshot?.model?.id?.trim() || props.conversation?.model?.id?.trim() || null;
   const effort = props.state.providerSettings?.effort?.trim() || props.state.snapshot?.nextTurnSettings?.effort?.trim() || null;

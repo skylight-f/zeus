@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import type { ZeusBrowserComment } from '@zeus/shared';
+import type { AstraBrowserComment } from '@astra/shared';
 import { PreviewImage } from '../code/FilePreview.js';
 
 /** 草稿、排队消息和历史消息共用评论文字与截图预览。 */
-export function BrowserCommentPreview(props: { comments: ZeusBrowserComment[]; zh: boolean }) {
+export function BrowserCommentPreview(props: { comments: AstraBrowserComment[]; zh: boolean }) {
   return (
     <section className="session-message-context-summary session-browser-comment-previews" aria-label={props.zh ? '网页评论' : 'Browser comments'}>
       <header>
@@ -20,7 +20,7 @@ export function BrowserCommentPreview(props: { comments: ZeusBrowserComment[]; z
 }
 
 /** 按需读取评论专属目录，避免把截图误当成普通上传附件。 */
-function BrowserCommentEntry(props: { comment: ZeusBrowserComment; zh: boolean }) {
+function BrowserCommentEntry(props: { comment: AstraBrowserComment; zh: boolean }) {
   /** 只在展开时加载图片，收起后释放大图。 */
   const [open, setOpen] = useState(false);
   /** null 表示尚未完成，空串表示读取失败。 */
@@ -33,7 +33,7 @@ function BrowserCommentEntry(props: { comment: ZeusBrowserComment; zh: boolean }
     let active = true;
     setUrl(null);
     if (open && path) {
-      void (window.zeus?.getBrowserCommentPreview(path) ?? Promise.resolve(null))
+      void (window.astra?.getBrowserCommentPreview(path) ?? Promise.resolve(null))
         .then((preview) => {
           if (active) setUrl(preview?.previewUrl ?? '');
         })

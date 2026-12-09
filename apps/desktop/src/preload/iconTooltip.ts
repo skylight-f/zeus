@@ -2,11 +2,11 @@ import { createHoverIntent } from './hoverIntent.js';
 
 /** 图标提示的共享样式；网页评论在自己的 ShadowRoot 内复用，并沿用应用主题或系统明暗色。 */
 export const iconTooltipStyles = `
-.zeus-icon-tooltip {
-  background: var(--zeus-product-panel, light-dark(#fff, #202124));
-  border: 1px solid var(--zeus-product-line, light-dark(#dedee3, #48484e));
+.astra-icon-tooltip {
+  background: var(--astra-product-panel, light-dark(#fff, #202124));
+  border: 1px solid var(--astra-product-line, light-dark(#dedee3, #48484e));
   border-radius: 7px; box-shadow: 0 6px 20px rgb(0 0 0 / 16%); box-sizing: border-box;
-  color: var(--zeus-product-text, light-dark(#202124, #f1f1f3));
+  color: var(--astra-product-text, light-dark(#202124, #f1f1f3));
   font: 500 12px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   width: max-content; max-width: min(300px, calc(100vw - 16px)); max-height: calc(100vh - 16px); padding: 6px 9px;
   position: fixed; inset: auto; margin: 0; white-space: pre-line; z-index: 2147483647;
@@ -14,7 +14,7 @@ export const iconTooltipStyles = `
 }
 [data-icon-tooltip]:disabled { pointer-events: auto; }
 @media (forced-colors: active) {
-  .zeus-icon-tooltip { background: Canvas; border-color: CanvasText; color: CanvasText; }
+  .astra-icon-tooltip { background: Canvas; border-color: CanvasText; color: CanvasText; }
 }`;
 
 /** 在页面或评论 ShadowRoot 内管理明确标记的图标提示，不增加包裹层或逐按钮监听。 */
@@ -31,8 +31,8 @@ export function installIconTooltips(root: Document | ShadowRoot): () => void {
   (root instanceof Document ? root.head : root).append(style);
   /** 一个根内只显示一个提示，并关联到实际控件。 */
   const tooltip = document.createElement('span');
-  tooltip.id = `zeus-icon-tooltip-${window.crypto.randomUUID()}`;
-  tooltip.className = 'zeus-icon-tooltip';
+  tooltip.id = `astra-icon-tooltip-${window.crypto.randomUUID()}`;
+  tooltip.className = 'astra-icon-tooltip';
   tooltip.setAttribute('role', 'tooltip');
   tooltip.setAttribute('popover', 'manual');
   /** 当前触发器包括工具栏的包裹层和直接标记的按钮。 */

@@ -1,8 +1,8 @@
-import { defaultTaskManagementStatusConfig, findAwaitingReleaseTaskStatus, matchesTaskDeadline, isTaskDeadlineFilter, type TaskDeadlineFilter } from '@zeus/shared';
+import { defaultTaskManagementStatusConfig, findAwaitingReleaseTaskStatus, matchesTaskDeadline, isTaskDeadlineFilter, type TaskDeadlineFilter } from '@astra/shared';
 import './task-deadline.css';
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { GearSixIcon as GearSix } from '@phosphor-icons/react/dist/csr/GearSix';
-import { type TaskBoardFilterGroup, type TaskManagementStatusDefinition } from '@zeus/shared';
+import { type TaskBoardFilterGroup, type TaskManagementStatusDefinition } from '@astra/shared';
 import type {
   AiRuntimeSession,
   RuntimeStatusSnapshot,
@@ -21,7 +21,7 @@ import type {
   UpdateTaskRequest,
 } from '../apiClient.js';
 import type { NativeConversationChoice } from '../session/sessionTypes.js';
-import { ZeusSelect } from '../ZeusSelect.js';
+import { AstraSelect } from '../AstraSelect.js';
 import {
   createTaskWorkspaceViewModel,
   defaultTaskTableColumnWidths,
@@ -397,7 +397,7 @@ export function TaskWorkspace(props: TaskWorkspaceProps) {
             ))}
           </div>
           {/* 截止筛选复用统一选择器的菜单、选中标记和键盘交互。 */}
-          <ZeusSelect
+          <AstraSelect
             size="compact"
             searchable={false}
             className="task-deadline-quick-filter"
@@ -618,7 +618,7 @@ export function TaskWorkspace(props: TaskWorkspaceProps) {
                 </Button>
                 <label className="task-table-bulk-status-control" aria-label={props.copy.bulkStatusTargetTitle}>
                   <span className="sr-only">{props.copy.bulkStatusTargetTitle}</span>
-                  <ZeusSelect
+                  <AstraSelect
                     size="compact"
                     ariaLabel={props.copy.bulkStatusTargetAria}
                     value={bulkTargetStatus}

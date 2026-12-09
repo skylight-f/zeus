@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { setImmediate as yieldToCore } from 'node:timers/promises';
-import { assistantMessageMetadata } from '@zeus/shared';
-import type { ZeusDatabasePort } from './databasePort.js';
+import { assistantMessageMetadata } from '@astra/shared';
+import type { AstraDatabasePort } from './databasePort.js';
 import { ConversationExecutionRepository } from './conversationExecutionStore.js';
 import { ConversationProviderItemRepository, conversationProviderItemStoreGeneration } from './conversationProviderItemStore.js';
 import type { ConversationAgentKind, ConversationItemPhase, ConversationItemStatus, ConversationItemType } from './conversationItemTypes.js';
@@ -46,7 +46,7 @@ const legacyItemBatchSize = 1_000;
 const retirementBatchSize = 128;
 
 /** 旧库仍有源表时才允许迁移或安装兼容读取。 */
-export function hasLegacyConversationItems(db: ZeusDatabasePort): boolean {
+export function hasLegacyConversationItems(db: AstraDatabasePort): boolean {
   return Boolean(db.get("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'conversation_items'"));
 }
 
@@ -60,7 +60,7 @@ type LegacyItemEvidence = {
 };
 
 /** 迁移旧条目、核对真实目标内容，再在原库内原子删表。源表保留到最后一笔提交。 */
-export async function retireLegacyConversationItems(db: ZeusDatabasePort, shouldStop: () => boolean): Promise<{ sourceRows: number; copiedMessages: number; reusedProcessRows: number; sourceDigest: string } | undefined> {
+export async function retireLegacyConversationItems(db: AstraDatabasePort, shouldStop: () => boolean): Promise<{ sourceRows: number; copiedMessages: number; reusedProcessRows: number; sourceDigest: string } | undefined> {
   if (!hasLegacyConversationItems(db) || shouldStop()) return;
   assertLegacyWriteFenceClosed(db);
   /** 旧安装可能重建过空表。已经写好的逐条对账回执保持原样。 */
@@ -146,7 +146,7 @@ export async function retireLegacyConversationItems(db: ZeusDatabasePort, should
 }
 
 /** 按旧库已有的会话时间索引扫描，跨批次保持原有顺序。 */
-async function* readRetirementBatches(db: ZeusDatabasePort, shouldStop: () => boolean): AsyncGenerator<LegacyItemRow[]> {
+async function* readRetirementBatches(db: AstraDatabasePort, shouldStop: () => boolean): AsyncGenerator<LegacyItemRow[]> {
   let cursor: [string, string, string] = ['', '', ''];
   while (!shouldStop()) {
     await yieldToCore();
@@ -160,7 +160,7 @@ async function* readRetirementBatches(db: ZeusDatabasePort, shouldStop: () => bo
 }
 
 /** 按同一会话、轮次和旧条目来源寻找不可变的过程副本。 */
-function legacyProcessCopy(db: ZeusDatabasePort, row: LegacyItemRow): { id: string; payloadJson: string; textContent: string } | undefined {
+function legacyProcessCopy(db: AstraDatabasePort, row: LegacyItemRow): { id: string; payloadJson: string; textContent: string } | undefined {
   const match = db.get<{ id: string }>(
     `SELECT p.id FROM conversation_runtime_segments AS s
       JOIN conversation_process_items AS p ON p.segment_id = s.id AND p.source_event_id = ?
@@ -172,7 +172,7 @@ function legacyProcessCopy(db: ZeusDatabasePort, row: LegacyItemRow): { id: stri
 }
 
 /** 读回过程正文时固定来源身份，避免引用另一条命令或另一会话。 */
-function readLegacyProcessCopy(db: ZeusDatabasePort, id: string, row: Pick<LegacyItemRow, 'id' | 'conversation_id' | 'turn_id'>): { id: string; payloadJson: string; textContent: string } | undefined {
+function readLegacyProcessCopy(db: AstraDatabasePort, id: string, row: Pick<LegacyItemRow, 'id' | 'conversation_id' | 'turn_id'>): { id: string; payloadJson: string; textContent: string } | undefined {
   const record = db.get<{ detail_json: string }>('SELECT detail_json FROM conversation_process_items WHERE id = ? AND conversation_id = ? AND turn_id = ? AND source_event_id = ?', [
     id,
     row.conversation_id,
@@ -185,21 +185,21 @@ function readLegacyProcessCopy(db: ZeusDatabasePort, id: string, row: Pick<Legac
 }
 
 /** 时间线只保留需要迁入的源字段。已有逐字相同的过程正文按身份引用。 */
-function saveLegacyItemEvidence(db: ZeusDatabasePort, timelineId: string, row: LegacyItemRow, processId?: string): void {
+function saveLegacyItemEvidence(db: AstraDatabasePort, timelineId: string, row: LegacyItemRow, processId?: string): void {
   const { text_content, payload_json, ...source } = row;
   const evidence: LegacyItemEvidence = { source, sourceHash: legacyRowHash(row), ...(processId ? { processId } : { textContent: text_content, payloadJson: payload_json }) };
   db.execute('UPDATE conversation_timeline_events SET payload_json = ? WHERE id = ?', [JSON.stringify(evidence), timelineId]);
 }
 
 /** 区分已迁入的完整证据和旧候选工具只写过的摘要。 */
-function readLegacyItemEvidence(db: ZeusDatabasePort, timelineId: string): LegacyItemEvidence | undefined {
+function readLegacyItemEvidence(db: AstraDatabasePort, timelineId: string): LegacyItemEvidence | undefined {
   const row = db.get<{ payload_json: string }>("SELECT payload_json FROM conversation_timeline_events WHERE id = ? AND event_kind = 'legacy_item_migrated'", [timelineId]);
   const value = row ? (JSON.parse(row.payload_json) as Partial<LegacyItemEvidence>) : undefined;
   return value?.source && typeof value.sourceHash === 'string' ? (value as LegacyItemEvidence) : undefined;
 }
 
 /** 只补当前正文账本缺失的旧用户或助手消息，不重复生成同轮正文。 */
-function restoreMissingLegacyMessage(db: ZeusDatabasePort, history: ConversationExecutionRepository, row: LegacyItemRow, mappedAt: string): boolean {
+function restoreMissingLegacyMessage(db: AstraDatabasePort, history: ConversationExecutionRepository, row: LegacyItemRow, mappedAt: string): boolean {
   if (!row.text_content) return false;
   const role = row.item_type === 'userMessage' ? 'user' : 'assistant';
   if (
@@ -236,7 +236,7 @@ function restoreMissingLegacyMessage(db: ZeusDatabasePort, history: Conversation
   return true;
 }
 
-export function migrateConversationLegacyCutoverSchema(db: ZeusDatabasePort): void {
+export function migrateConversationLegacyCutoverSchema(db: AstraDatabasePort): void {
   db.execute(`
     CREATE TABLE IF NOT EXISTS conversation_legacy_cutover_metadata (
       singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
@@ -265,7 +265,7 @@ export function migrateConversationLegacyCutoverSchema(db: ZeusDatabasePort): vo
  * 只允许对离线候选副本调用。旧表保持只读；每条旧记录获得：
  * 1) 有界 Provider 摄取状态；2) 统一时间线稳定身份；3) 消息类统一模型历史。
  */
-export function migrateLegacyConversationItemsCandidate(db: ZeusDatabasePort, input: { rollbackDatabaseIdentity: string; now?: string }): ConversationLegacyCutoverReceipt {
+export function migrateLegacyConversationItemsCandidate(db: AstraDatabasePort, input: { rollbackDatabaseIdentity: string; now?: string }): ConversationLegacyCutoverReceipt {
   const rollbackDatabaseIdentity = normalizeIdentity(input.rollbackDatabaseIdentity, 'rollbackDatabaseIdentity');
   const startedAt = normalizeTimestamp(input.now ?? new Date().toISOString());
   migrateConversationLegacyCutoverSchema(db);
@@ -339,7 +339,7 @@ export function migrateLegacyConversationItemsCandidate(db: ZeusDatabasePort, in
   }
 }
 
-function readLegacyBatch(db: ZeusDatabasePort, conversationId: string, updatedAt: string, id: string, limit = legacyItemBatchSize): LegacyItemRow[] {
+function readLegacyBatch(db: AstraDatabasePort, conversationId: string, updatedAt: string, id: string, limit = legacyItemBatchSize): LegacyItemRow[] {
   return db.select<LegacyItemRow>(
     `SELECT id, conversation_id, turn_id, provider_thread_id, provider_turn_id, provider_item_id,
             item_type, status, phase, text_content, payload_json, started_at, completed_at,
@@ -373,7 +373,7 @@ function migrateProviderState(repository: ConversationProviderItemRepository, ro
   else repository.upsertCompleted({ ...base, status: row.status, completedAt: row.completed_at ?? row.updated_at });
 }
 
-function ensureUnifiedTimelineIdentity(db: ZeusDatabasePort, row: LegacyItemRow, mappedAt: string): string {
+function ensureUnifiedTimelineIdentity(db: AstraDatabasePort, row: LegacyItemRow, mappedAt: string): string {
   const existing = db.get<{ target_identity: string }>(
     `SELECT target_identity
        FROM conversation_migration_mappings
@@ -415,7 +415,7 @@ function ensureUnifiedTimelineIdentity(db: ZeusDatabasePort, row: LegacyItemRow,
   return targetIdentity;
 }
 
-function ensureMessageHistory(db: ZeusDatabasePort, row: LegacyItemRow, mappedAt: string): void {
+function ensureMessageHistory(db: AstraDatabasePort, row: LegacyItemRow, mappedAt: string): void {
   if (row.item_type !== 'userMessage' && row.item_type !== 'agentMessage') return;
   const priorTarget = db.get<{ target_identity: string }>(
     `SELECT mapping.target_identity
@@ -456,7 +456,7 @@ function ensureMessageHistory(db: ZeusDatabasePort, row: LegacyItemRow, mappedAt
   );
 }
 
-function ensureMigrationSegment(db: ZeusDatabasePort, row: LegacyItemRow, occurredAt: string): string {
+function ensureMigrationSegment(db: AstraDatabasePort, row: LegacyItemRow, occurredAt: string): string {
   const existing = db.get<{ id: string }>(
     `SELECT id FROM conversation_runtime_segments
       WHERE conversation_id = ?
@@ -479,13 +479,13 @@ function ensureMigrationSegment(db: ZeusDatabasePort, row: LegacyItemRow, occurr
   return segmentId;
 }
 
-function nextSequence(db: ZeusDatabasePort, conversationId: string, column: 'timeline_sequence' | 'model_history_sequence'): number {
+function nextSequence(db: AstraDatabasePort, conversationId: string, column: 'timeline_sequence' | 'model_history_sequence'): number {
   db.execute(`INSERT OR IGNORE INTO conversation_sequence_counters (conversation_id) VALUES (?)`, [conversationId]);
   db.execute(`UPDATE conversation_sequence_counters SET ${column} = ${column} + 1 WHERE conversation_id = ?`, [conversationId]);
   return db.get<Record<typeof column, number>>(`SELECT ${column} FROM conversation_sequence_counters WHERE conversation_id = ?`, [conversationId])![column];
 }
 
-function countCoveredProviderStates(db: ZeusDatabasePort): number {
+function countCoveredProviderStates(db: AstraDatabasePort): number {
   return (
     db.get<{ row_count: number }>(
       `SELECT COUNT(*) AS row_count
@@ -499,7 +499,7 @@ function countCoveredProviderStates(db: ZeusDatabasePort): number {
   );
 }
 
-function countCutoverMappings(db: ZeusDatabasePort): number {
+function countCutoverMappings(db: AstraDatabasePort): number {
   return (
     db.get<{ row_count: number }>(
       `SELECT COUNT(*) AS row_count
@@ -514,7 +514,7 @@ function countCutoverMappings(db: ZeusDatabasePort): number {
   );
 }
 
-function digestCutoverMappings(db: ZeusDatabasePort): string {
+function digestCutoverMappings(db: AstraDatabasePort): string {
   const hash = createHash('sha256');
   let cursor = '';
   while (true) {
@@ -534,7 +534,7 @@ function digestCutoverMappings(db: ZeusDatabasePort): string {
   return hash.digest('hex');
 }
 
-function assertLegacyWriteFenceClosed(db: ZeusDatabasePort): void {
+function assertLegacyWriteFenceClosed(db: AstraDatabasePort): void {
   const fence = db.get<{ current_writer_open: number }>(`SELECT current_writer_open FROM conversation_legacy_write_fence WHERE singleton = 1`);
   if (!fence || fence.current_writer_open !== 0) throw new Error('旧 conversation_items 写入围栏未关闭，拒绝候选切换。');
   const triggerCount =

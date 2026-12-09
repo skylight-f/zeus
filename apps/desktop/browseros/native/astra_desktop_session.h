@@ -1,6 +1,6 @@
-// Zeus 原生桌面会话：只有宿主显式绑定的 WebContents 才能访问桌面服务。
-#ifndef CHROME_BROWSER_UI_WEBUI_ZEUS_ZEUS_DESKTOP_SESSION_H_
-#define CHROME_BROWSER_UI_WEBUI_ZEUS_ZEUS_DESKTOP_SESSION_H_
+// Astra 原生桌面会话：只有宿主显式绑定的 WebContents 才能访问桌面服务。
+#ifndef CHROME_BROWSER_UI_WEBUI_ASTRA_ASTRA_DESKTOP_SESSION_H_
+#define CHROME_BROWSER_UI_WEBUI_ASTRA_ASTRA_DESKTOP_SESSION_H_
 
 #include <string>
 #include <string_view>
@@ -15,10 +15,10 @@ namespace content {
 class WebContents;
 }
 
-namespace zeus {
+namespace astra {
 
 // 固定窗口的原生桌面服务入口；回调运行在浏览器 UI 线程，载荷使用共用 wire 编码。
-class ZeusDesktopSession : public base::SupportsUserData::Data {
+class AstraDesktopSession : public base::SupportsUserData::Data {
  public:
   // 服务响应区分失败与成功；成功值必须是有效 wire 载荷，失败值为错误文字。
   using Reply = base::OnceCallback<void(bool, base::Value)>;
@@ -34,13 +34,13 @@ class ZeusDesktopSession : public base::SupportsUserData::Data {
   // 关闭窗口或撤销其桌面权限时移除服务绑定。
   static void Revoke(content::WebContents* contents);
   // 只读取原生对象上的绑定，不从 URL、JS 参数或浏览器资料推导权限。
-  static ZeusDesktopSession* Get(content::WebContents* contents);
+  static AstraDesktopSession* Get(content::WebContents* contents);
   // WebContents 销毁时同步撤销事件和未完成请求的会话身份。
-  ~ZeusDesktopSession() override;
+  ~AstraDesktopSession() override;
   // 桌面会话不能复制到另一个窗口。
-  ZeusDesktopSession(const ZeusDesktopSession&) = delete;
+  AstraDesktopSession(const AstraDesktopSession&) = delete;
   // 桌面会话不能赋值覆盖另一个窗口的身份。
-  ZeusDesktopSession& operator=(const ZeusDesktopSession&) = delete;
+  AstraDesktopSession& operator=(const AstraDesktopSession&) = delete;
 
   // 转交已校验的请求；没有自动重试或跨窗口回退。
   void InvokeChannel(std::string channel, base::Value arguments, Reply reply);
@@ -51,11 +51,11 @@ class ZeusDesktopSession : public base::SupportsUserData::Data {
   // 页面允许接收 JS 时订阅，刷新或导航时通过订阅对象释放。
   base::CallbackListSubscription Subscribe(Event event);
   // 异步响应使用弱身份，不能保活已关闭的窗口。
-  base::WeakPtr<ZeusDesktopSession> GetWeakPtr();
+  base::WeakPtr<AstraDesktopSession> GetWeakPtr();
 
  private:
   // 绑定只能由 Bind 创建，避免未归属窗口的游离会话。
-  ZeusDesktopSession(Invoke invoke, Send send);
+  AstraDesktopSession(Invoke invoke, Send send);
   // 请求回调由可信原生宿主提供。
   Invoke invoke_;
   // 通知回调由可信原生宿主提供。
@@ -63,7 +63,7 @@ class ZeusDesktopSession : public base::SupportsUserData::Data {
   // 事件订阅随本次窗口绑定销毁。
   base::RepeatingCallbackList<void(std::string_view, const base::Value&)> events_;
   // 最后声明以先撤销异步弱引用。
-  base::WeakPtrFactory<ZeusDesktopSession> weak_factory_{this};
+  base::WeakPtrFactory<AstraDesktopSession> weak_factory_{this};
 };
 
 // 验证共用 wire 的节点、深度、文本、二进制与对象字段限制。
@@ -73,6 +73,6 @@ bool IsValidDesktopArguments(const base::Value& value);
 // 按请求、通知、事件分别查找共用接口生成的通道清单。
 bool IsDesktopChannel(std::string_view kind, std::string_view channel);
 
-}  // namespace zeus
+}  // namespace astra
 
-#endif  // CHROME_BROWSER_UI_WEBUI_ZEUS_ZEUS_DESKTOP_SESSION_H_
+#endif  // CHROME_BROWSER_UI_WEBUI_ASTRA_ASTRA_DESKTOP_SESSION_H_

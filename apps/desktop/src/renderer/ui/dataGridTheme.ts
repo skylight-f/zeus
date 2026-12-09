@@ -1,16 +1,16 @@
 import { themeQuartz } from 'ag-grid-community';
 
-/** 数据表共用 Zeus 色板、字体和紧凑表头，业务视图可调整行高和网格线。 */
+/** 数据表共用 Astra 色板、字体和紧凑表头，业务视图可调整行高和网格线。 */
 export const dataGridTheme = themeQuartz.withParams({
-  backgroundColor: 'var(--zeus-product-canvas)',
-  dataBackgroundColor: 'var(--zeus-product-canvas)',
-  oddRowBackgroundColor: 'var(--zeus-product-canvas)',
-  foregroundColor: 'var(--zeus-product-text)',
-  headerBackgroundColor: 'var(--zeus-card-background)',
-  headerTextColor: 'var(--zeus-product-muted)',
-  borderColor: 'var(--zeus-card-border)',
-  accentColor: 'var(--zeus-accent)',
-  rowHoverColor: 'color-mix(in srgb, var(--zeus-product-text) 3%, var(--zeus-product-canvas))',
+  backgroundColor: 'var(--astra-product-canvas)',
+  dataBackgroundColor: 'var(--astra-product-canvas)',
+  oddRowBackgroundColor: 'var(--astra-product-canvas)',
+  foregroundColor: 'var(--astra-product-text)',
+  headerBackgroundColor: 'var(--astra-card-background)',
+  headerTextColor: 'var(--astra-product-muted)',
+  borderColor: 'var(--astra-card-border)',
+  accentColor: 'var(--astra-accent)',
+  rowHoverColor: 'color-mix(in srgb, var(--astra-product-text) 3%, var(--astra-product-canvas))',
   fontFamily: 'inherit',
   fontSize: 12,
   headerFontSize: 11,
@@ -24,5 +24,5 @@ export const dataGridTheme = themeQuartz.withParams({
   rowBorder: false,
   headerRowBorder: false,
   columnBorder: false,
-  headerColumnResizeHandleColor: 'var(--zeus-control-accent)',
+  headerColumnResizeHandleColor: 'var(--astra-control-accent)',
 });

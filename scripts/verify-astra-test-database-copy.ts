@@ -7,18 +7,18 @@ import { DatabaseSync } from 'node:sqlite';
 import { inspectReadOnlyValidationManifest, verifyReadOnlyValidationDescriptor } from '../packages/local-server/src/readOnlyValidation.js';
 
 const repositoryRoot = resolve(import.meta.dirname, '..');
-const probeRoot = await mkdtemp(join(tmpdir(), 'zeus-test-database-copy-probe-'));
-const sourcePath = join(probeRoot, 'active-wal-source', 'data', 'zeus.db');
+const probeRoot = await mkdtemp(join(tmpdir(), 'astra-test-database-copy-probe-'));
+const sourcePath = join(probeRoot, 'active-wal-source', 'data', 'astra.db');
 const validationRoot = join(probeRoot, 'isolated-test-data');
 const destinationDirectoryPath = join(validationRoot, 'data');
-const destinationPath = join(destinationDirectoryPath, 'zeus.db');
+const destinationPath = join(destinationDirectoryPath, 'astra.db');
 const validationManifestPath = `${destinationPath}.read-only-validation.json`;
 const activeWalStrictBase = join(probeRoot, 'active-wal-test-instance');
 const activeWalStrictRoot = join(activeWalStrictBase, 'read-only-validation', '66666666-6666-4666-8666-666666666666');
-const activeWalStrictDestinationPath = join(activeWalStrictRoot, 'data', 'zeus.db');
+const activeWalStrictDestinationPath = join(activeWalStrictRoot, 'data', 'astra.db');
 const preloadedStrictBase = join(probeRoot, 'preloaded-strict-test-instance');
 const preloadedStrictRoot = join(preloadedStrictBase, 'read-only-validation', '55555555-5555-4555-8555-555555555555');
-const preloadedStrictDestinationPath = join(preloadedStrictRoot, 'data', 'zeus.db');
+const preloadedStrictDestinationPath = join(preloadedStrictRoot, 'data', 'astra.db');
 const observed: Record<string, unknown> = {};
 
 try {
@@ -27,7 +27,7 @@ try {
   await mkdir(join(activeWalStrictRoot, 'data'), { mode: 0o700, recursive: true });
   await mkdir(join(preloadedStrictRoot, 'data'), { mode: 0o700, recursive: true });
   await mkdir(join(preloadedStrictRoot, 'profile'), { mode: 0o700 });
-  await writeFile(join(preloadedStrictRoot, 'zeus.config.json'), '{"must":"survive"}\n', { mode: 0o600 });
+  await writeFile(join(preloadedStrictRoot, 'astra.config.json'), '{"must":"survive"}\n', { mode: 0o600 });
   const canonicalValidationRoot = await realpath(validationRoot);
   const source = new DatabaseSync(sourcePath);
   try {
@@ -59,10 +59,10 @@ try {
     ]);
     observed.preloadedStrictRootRejectedBeforePublish =
       preloadedStrictRun.status !== 0 &&
-      `${preloadedStrictRun.stdout}\n${preloadedStrictRun.stderr}`.includes('ZEUS_TEST_DATABASE_COPY_VALIDATION_ROOT_NOT_PRISTINE') &&
+      `${preloadedStrictRun.stdout}\n${preloadedStrictRun.stderr}`.includes('ASTRA_TEST_DATABASE_COPY_VALIDATION_ROOT_NOT_PRISTINE') &&
       !(await pathExists(preloadedStrictDestinationPath)) &&
-      !(await pathExists(join(preloadedStrictRoot, '.zeus-root-identity.json'))) &&
-      (await readFile(join(preloadedStrictRoot, 'zeus.config.json'), 'utf8')) === '{"must":"survive"}\n';
+      !(await pathExists(join(preloadedStrictRoot, '.astra-root-identity.json'))) &&
+      (await readFile(join(preloadedStrictRoot, 'astra.config.json'), 'utf8')) === '{"must":"survive"}\n';
 
     const strictActiveWalRun = runCopyTool([
       '--source',
@@ -77,7 +77,7 @@ try {
     ]);
     observed.strictActiveWalExitCode = strictActiveWalRun.status;
     observed.strictActiveWalRejectedBeforePublish =
-      strictActiveWalRun.status !== 0 && `${strictActiveWalRun.stdout}\n${strictActiveWalRun.stderr}`.includes('ZEUS_TEST_DATABASE_COPY_SOURCE_NOT_QUIESCENT') && !(await pathExists(activeWalStrictDestinationPath));
+      strictActiveWalRun.status !== 0 && `${strictActiveWalRun.stdout}\n${strictActiveWalRun.stderr}`.includes('ASTRA_TEST_DATABASE_COPY_SOURCE_NOT_QUIESCENT') && !(await pathExists(activeWalStrictDestinationPath));
 
     source.prepare(`INSERT INTO copy_probe (id, fact) VALUES (?, ?)`).run(2, 'committed-after-plan-same-inode');
     const copyRun = runCopyTool([...copyArguments, '--confirmation', String(plan.expectedConfirmation)]);
@@ -136,7 +136,7 @@ try {
 
     const overwriteRun = runCopyTool([...copyArguments, '--confirmation', String(plan.expectedConfirmation)]);
     observed.overwriteExitCode = overwriteRun.status;
-    observed.overwriteRejected = overwriteRun.status !== 0 && `${overwriteRun.stdout}\n${overwriteRun.stderr}`.includes('ZEUS_TEST_DATABASE_COPY_DESTINATION_EXISTS');
+    observed.overwriteRejected = overwriteRun.status !== 0 && `${overwriteRun.stdout}\n${overwriteRun.stderr}`.includes('ASTRA_TEST_DATABASE_COPY_DESTINATION_EXISTS');
 
     assertProbe(copyRun.status === 0 && result.status === 'completed' && result.method === 'node:sqlite-backup-api', '确认后必须由 SQLite Backup API 生成 Test 副本');
     assertProbe(
@@ -189,7 +189,7 @@ try {
 console.log(JSON.stringify({ status: 'passed', observed }, null, 2));
 
 function runCopyTool(arguments_: string[], environment: NodeJS.ProcessEnv = process.env): ReturnType<typeof spawnSync> {
-  return spawnSync('pnpm', ['exec', 'tsx', 'scripts/create-zeus-test-database-copy.ts', ...arguments_], {
+  return spawnSync('pnpm', ['exec', 'tsx', 'scripts/create-astra-test-database-copy.ts', ...arguments_], {
     cwd: repositoryRoot,
     encoding: 'utf8',
     env: environment,
@@ -199,7 +199,7 @@ function runCopyTool(arguments_: string[], environment: NodeJS.ProcessEnv = proc
 
 function runCopyToolAsync(arguments_: string[], environment: NodeJS.ProcessEnv = process.env): Promise<{ status: number | null; stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
-    const child = spawn('pnpm', ['exec', 'tsx', 'scripts/create-zeus-test-database-copy.ts', ...arguments_], {
+    const child = spawn('pnpm', ['exec', 'tsx', 'scripts/create-astra-test-database-copy.ts', ...arguments_], {
       cwd: repositoryRoot,
       env: environment,
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -221,11 +221,11 @@ function runCopyToolAsync(arguments_: string[], environment: NodeJS.ProcessEnv =
 
 async function verifyOnlineBackupSnapshot(root: string): Promise<Record<string, unknown>> {
   const sourceDirectory = join(root, 'online-source', 'data');
-  const sourceDatabasePath = join(sourceDirectory, 'zeus.db');
+  const sourceDatabasePath = join(sourceDirectory, 'astra.db');
   const validationBase = join(root, 'online-test-instance');
   const runId = '88888888-8888-4888-8888-888888888888';
   const rootPath = join(validationBase, 'read-only-validation', runId);
-  const destinationPath = join(rootPath, 'data', 'zeus.db');
+  const destinationPath = join(rootPath, 'data', 'astra.db');
   const manifestPath = `${destinationPath}.read-only-validation.json`;
   await mkdir(sourceDirectory, { mode: 0o700, recursive: true });
   await mkdir(join(rootPath, 'data'), { mode: 0o700, recursive: true });
@@ -304,26 +304,26 @@ async function verifyOnlineBackupSnapshot(root: string): Promise<Record<string, 
     assertProbe(facts[0] === 'captured-by-online-backup' && !facts.includes('source-advanced-after-copy') && facts.length <= sourceWritesDuringBackup + 1, '在线快照必须冻结 Backup API 时间点，复制完成后的正式来源前进不得污染副本。');
 
     const overwriteRun = runCopyTool([...arguments_, '--confirmation', String(plan.expectedConfirmation)]);
-    assertProbe(overwriteRun.status !== 0 && `${overwriteRun.stdout}\n${overwriteRun.stderr}`.includes('ZEUS_TEST_DATABASE_COPY_DESTINATION_EXISTS'), '在线模式已有目标也必须失败关闭。');
+    assertProbe(overwriteRun.status !== 0 && `${overwriteRun.stdout}\n${overwriteRun.stderr}`.includes('ASTRA_TEST_DATABASE_COPY_DESTINATION_EXISTS'), '在线模式已有目标也必须失败关闭。');
     const insufficientSpace = await verifyOnlineFailure(
       root,
       sourceDatabasePath,
       '99999999-9999-4999-8999-999999999999',
       {
-        ZEUS_TEST_DATABASE_COPY_PROBE_MODE: '1',
-        ZEUS_TEST_DATABASE_COPY_PROBE_AVAILABLE_BYTES: '0',
+        ASTRA_TEST_DATABASE_COPY_PROBE_MODE: '1',
+        ASTRA_TEST_DATABASE_COPY_PROBE_AVAILABLE_BYTES: '0',
       },
-      'ZEUS_TEST_DATABASE_COPY_INSUFFICIENT_SPACE',
+      'ASTRA_TEST_DATABASE_COPY_INSUFFICIENT_SPACE',
     );
     const interrupted = await verifyOnlineFailure(
       root,
       sourceDatabasePath,
       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
       {
-        ZEUS_TEST_DATABASE_COPY_PROBE_MODE: '1',
-        ZEUS_TEST_DATABASE_COPY_PROBE_ABORT_AFTER_PROGRESS: '1',
+        ASTRA_TEST_DATABASE_COPY_PROBE_MODE: '1',
+        ASTRA_TEST_DATABASE_COPY_PROBE_ABORT_AFTER_PROGRESS: '1',
       },
-      'ZEUS_TEST_DATABASE_COPY_PROBE_INTERRUPTED',
+      'ASTRA_TEST_DATABASE_COPY_PROBE_INTERRUPTED',
     );
     const replacement = await verifyOnlineSourceReplacement(root);
     return {
@@ -350,7 +350,7 @@ async function verifyOnlineBackupSnapshot(root: string): Promise<Record<string, 
 async function verifyOnlineFailure(root: string, sourcePath: string, runId: string, overrides: NodeJS.ProcessEnv, expectedCode: string): Promise<Record<string, unknown>> {
   const validationBase = join(root, `online-failure-${runId}`);
   const validationRoot = join(validationBase, 'read-only-validation', runId);
-  const destinationPath = join(validationRoot, 'data', 'zeus.db');
+  const destinationPath = join(validationRoot, 'data', 'astra.db');
   await mkdir(join(validationRoot, 'data'), { mode: 0o700, recursive: true });
   const arguments_ = [
     '--source',
@@ -376,11 +376,11 @@ async function verifyOnlineFailure(root: string, sourcePath: string, runId: stri
 
 async function verifyOnlineSourceReplacement(root: string): Promise<Record<string, unknown>> {
   const sourceDirectory = join(root, 'online-replacement-source', 'data');
-  const sourcePath = join(sourceDirectory, 'zeus.db');
+  const sourcePath = join(sourceDirectory, 'astra.db');
   const validationBase = join(root, 'online-replacement-test');
   const runId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
   const validationRoot = join(validationBase, 'read-only-validation', runId);
-  const destinationPath = join(validationRoot, 'data', 'zeus.db');
+  const destinationPath = join(validationRoot, 'data', 'astra.db');
   await mkdir(sourceDirectory, { mode: 0o700, recursive: true });
   await mkdir(join(validationRoot, 'data'), { mode: 0o700, recursive: true });
   const original = new DatabaseSync(sourcePath);
@@ -416,7 +416,7 @@ async function verifyStrictQuiescentCopy(root: string): Promise<Record<string, u
   const strictRunId = '77777777-7777-4777-8777-777777777777';
   const strictValidationRoot = join(strictValidationBase, 'read-only-validation', strictRunId);
   const strictDestinationDirectoryPath = join(strictValidationRoot, 'data');
-  const strictDestinationPath = join(strictDestinationDirectoryPath, 'zeus.db');
+  const strictDestinationPath = join(strictDestinationDirectoryPath, 'astra.db');
   await mkdir(sourceDirectoryPath, { mode: 0o700 });
   await mkdir(strictDestinationDirectoryPath, { mode: 0o700, recursive: true });
   const database = new DatabaseSync(strictSourcePath);

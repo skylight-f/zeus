@@ -75,7 +75,7 @@ export {
   isGenericShellCriticalConfirmationSatisfied,
 } from './features/workspace/workspaceFormatters.js';
 export { resolveRuntimeNormalizedLogPath } from './features/workspace/WorkspaceChrome.js';
-/** Zeus 主界面：展示真实 API snapshot；无真实记录时才展示空状态。 */
+/** Astra 主界面：展示真实 API snapshot；无真实记录时才展示空状态。 */
 export function WorkspacePage(props: WorkspacePageProps) {
   const state = useWorkspaceQueryState(props);
   const domainActions = useWorkspaceDomainActions(state);

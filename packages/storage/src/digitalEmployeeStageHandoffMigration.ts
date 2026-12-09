@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { ZeusDatabasePort } from './databasePort.js';
+import type { AstraDatabasePort } from './databasePort.js';
 
 export const digitalEmployeeStageHandoffMigrationId = '20260828_0373_digital_employee_stage_handoff_v1';
 
@@ -7,7 +7,7 @@ export const digitalEmployeeStageHandoffMigrationId = '20260828_0373_digital_emp
  * ZEUS-0373 只做前向加列；既有数字员工和阶段迁移的 checksum 必须保持不变。
  * 旧执行通过默认值明确保留为单会话模式，不凭空补造阶段、员工快照或交付物。
  */
-export function migrateDigitalEmployeeStageHandoffSchema(db: ZeusDatabasePort): void {
+export function migrateDigitalEmployeeStageHandoffSchema(db: AstraDatabasePort): void {
   const checksumSource = [
     'task_stages:employee_mode,employee_id',
     'task_stage_attempts:work_execution_id,employee_id,employee_revision,employee_snapshot_json,skill_id,effective_permissions_json',
@@ -48,7 +48,7 @@ export function migrateDigitalEmployeeStageHandoffSchema(db: ZeusDatabasePort): 
   });
 }
 
-function addColumn(db: ZeusDatabasePort, table: string, column: string, definition: string): void {
+function addColumn(db: AstraDatabasePort, table: string, column: string, definition: string): void {
   const exists = db.select<{ name: string }>(`PRAGMA table_info(${table})`).some((row) => row.name === column);
   if (!exists) db.execute(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
 }

@@ -1,8 +1,8 @@
 import { workflowRunnableNodes } from './workflowGraphEngine.js';
 import { createHash } from 'node:crypto';
 import { WorkflowPrimitiveRuntime } from './workflowPrimitiveRuntime.js';
-import { usesWorkflowPrimitives, workflowSubflowNodes, workflowValueIssue, type WorkflowToolReference, type WorkflowValue } from '@zeus/shared';
-import { getGitRepositoryContext, getGitWorktreeClean, getTaskWorkspaceReview, prepareWorkflowCandidate } from '@zeus/git-core';
+import { usesWorkflowPrimitives, workflowSubflowNodes, workflowValueIssue, type WorkflowToolReference, type WorkflowValue } from '@astra/shared';
+import { getGitRepositoryContext, getGitWorktreeClean, getTaskWorkspaceReview, prepareWorkflowCandidate } from '@astra/git-core';
 import {
   digitalTeamExecutionDefinition,
   digitalTeamWorkflowSchemaGeneration,
@@ -17,7 +17,7 @@ import {
   type DigitalTeamStructuredResult,
   type DigitalTeamWorkflowDefinition,
   type DigitalTeamRunRuntimeState,
-} from '@zeus/shared';
+} from '@astra/shared';
 import {
   type ArtifactStore,
   type ConversationProviderItemRepository,
@@ -40,10 +40,10 @@ import {
   type TaskRepository,
   type TaskWorkspaceRepository,
   type TurnChangeSetRepository,
-  type ZeusProjectRepositoryRecord,
-  type ZeusTaskWorkspaceRecord,
-  type ZeusTaskRecord,
-} from '@zeus/storage';
+  type AstraProjectRepositoryRecord,
+  type AstraTaskWorkspaceRecord,
+  type AstraTaskRecord,
+} from '@astra/storage';
 import type { BrowserAutomationToolCall, BrowserAutomationToolResult } from './browserAutomation.js';
 import type {
   DigitalTeamApprovalInput,
@@ -84,7 +84,7 @@ interface PreparedDigitalTeamRun {
   /** 逐仓冻结基线。 */
   baseRevisions: DigitalTeamBaseRevision[];
   /** 逐仓登记记录，供后续 worktree 绑定。 */
-  repositories: ZeusProjectRepositoryRecord[];
+  repositories: AstraProjectRepositoryRecord[];
 }
 
 /** 手动、状态与自动化统一使用的项目流程指派输入。 */
@@ -108,7 +108,7 @@ interface DigitalTeamTaskCreationPort {
   /** 在同一 Core transaction 创建任务。 */
   create(input: CreateUserTaskInput, taskId: string, context: DigitalTeamCommandContext & { /** 可信团队来源不替换真实操作者。 */ taskOrigin: 'digital_team_workflow' }): unknown;
   /** 用户明确授权时在同一 Core transaction 更新任务权限，并保留任务审计和事件。 */
-  grantCodeAuthority?(taskId: string, expectedUpdatedAt: string, context: DigitalTeamCommandContext): ZeusTaskRecord;
+  grantCodeAuthority?(taskId: string, expectedUpdatedAt: string, context: DigitalTeamCommandContext): AstraTaskRecord;
 }
 
 /** 协调器依赖均为已有权威仓储或受控执行端口。 */
@@ -146,7 +146,7 @@ export interface DigitalTeamWorkflowCoordinatorOptions {
   /** 任务仓储。 */
   tasks: Pick<TaskRepository, 'getById'>;
   /** 复用项目自定义的任务完成与取消状态。 */
-  isTaskTerminal(task: ZeusTaskRecord): boolean;
+  isTaskTerminal(task: AstraTaskRecord): boolean;
   /** 项目仓库登记。 */
   projectRepositories: Pick<ProjectRepositoryRegistrationRepository, 'listByProject'>;
   /** 任务环境仓储。 */
@@ -231,7 +231,7 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
   /** 工具目录不能跨项目借用会话授权。 */
   async listWorkflowTools(projectId: string, conversationId: string): Promise<unknown> {
     this.requireProject(projectId);
-    if (this.options.conversations.getRecordById(conversationId)?.projectId !== projectId) throw routeError('ZEUS_WORKFLOW_TOOL_SCOPE', '工具授权会话不属于当前项目。', 403);
+    if (this.options.conversations.getRecordById(conversationId)?.projectId !== projectId) throw routeError('ASTRA_WORKFLOW_TOOL_SCOPE', '工具授权会话不属于当前项目。', 403);
     return (await this.options.listWorkflowTools?.(conversationId)) ?? [];
   }
 
@@ -239,10 +239,10 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
   acceptDefectRisk(runId: string, input: { defectId: string; reason: string; expectedRevision: number }, context: DigitalTeamCommandContext): unknown {
     requireHumanActor(context);
     const run = this.requireRun(runId, input.expectedRevision);
-    if (!this.options.defects.listByRun(run.id).some((defect) => defect.id === input.defectId)) throw routeError('ZEUS_DIGITAL_TEAM_DEFECT_NOT_FOUND', '正式缺陷不属于当前父流程。', 404);
+    if (!this.options.defects.listByRun(run.id).some((defect) => defect.id === input.defectId)) throw routeError('ASTRA_DIGITAL_TEAM_DEFECT_NOT_FOUND', '正式缺陷不属于当前父流程。', 404);
     this.options.defects.acceptRisk(input.defectId, requiredText(input.reason, '接受风险需要明确理由。', 2_000), context.actor.id!);
     if (!['completed', 'cancelled'].includes(run.status))
-      this.options.runs.update(run.id, { expectedRevision: run.revision, controlState: 'paused', error: { code: 'ZEUS_DIGITAL_TEAM_RISK_ACCEPTED', message: '人工已接受正式缺陷风险；真实测试结论保留，自动派发已暂停。' } });
+      this.options.runs.update(run.id, { expectedRevision: run.revision, controlState: 'paused', error: { code: 'ASTRA_DIGITAL_TEAM_RISK_ACCEPTED', message: '人工已接受正式缺陷风险；真实测试结论保留，自动派发已暂停。' } });
     return this.getRunProjection(run.id);
   }
 
@@ -250,8 +250,8 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
   async prepareEmployeeAssignment(projectId: string, input: DigitalTeamEmployeeAssignmentInput): Promise<PreparedDigitalTeamRun | null> {
     this.requireProject(projectId);
     const task = this.options.tasks.getById(input.taskId);
-    if (!task || task.projectId !== projectId || this.options.isTaskTerminal(task)) throw routeError('ZEUS_DIGITAL_TEAM_TASK_NOT_AVAILABLE', '任务不存在、已结束或不属于当前项目。');
-    if (input.expectedTaskUpdatedAt && task.updatedAt !== input.expectedTaskUpdatedAt) throw routeError('ZEUS_DIGITAL_TEAM_TASK_CONFLICT', '任务已变化，请重新读取后指派。');
+    if (!task || task.projectId !== projectId || this.options.isTaskTerminal(task)) throw routeError('ASTRA_DIGITAL_TEAM_TASK_NOT_AVAILABLE', '任务不存在、已结束或不属于当前项目。');
+    if (input.expectedTaskUpdatedAt && task.updatedAt !== input.expectedTaskUpdatedAt) throw routeError('ASTRA_DIGITAL_TEAM_TASK_CONFLICT', '任务已变化，请重新读取后指派。');
     /** 在途工作先读取冻结安排，当前模板编辑只能影响新接纳。 */
     const existing = this.options.runs.listByTask(task.id).find((run) => !['completed', 'failed', 'cancelled'].includes(run.status));
     /** 人工改派采用原冻结配置，不把新模板强塞进在途流程。 */
@@ -262,7 +262,7 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
       const execution = digitalTeamExecutionDefinition({ ...existing, runtimeState: { ...existing.runtimeState, entryNodeId: frozenEntry.id } });
       this.requireRunStatuses(existing, execution);
       if (permissionMode === 'read-only' && execution.nodes.some((node) => node.type === 'employee' && node.data.executionMode === 'isolated_write'))
-        throw routeError('ZEUS_DIGITAL_TEAM_CODE_AUTHORITY_REQUIRED', '本次只读权限不允许执行冻结流程中的代码分工。');
+        throw routeError('ASTRA_DIGITAL_TEAM_CODE_AUTHORITY_REQUIRED', '本次只读权限不允许执行冻结流程中的代码分工。');
       /** 交接默认绑定当前流程已经正式核验的成果，未完成工作不冒充有效输入。 */
       const inputs = input.inputDeliverableIds ?? [
         ...new Set([
@@ -273,7 +273,7 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
         ]),
       ];
       if (existing.runtimeState.entryNodeId !== frozenEntry.id && existing.definitionSnapshot.edges.some((edge) => edge.target === frozenEntry.id) && !inputs.length)
-        throw routeError('ZEUS_DIGITAL_TEAM_ENTRY_INPUT_REQUIRED', '旧工作尚未形成正式成果，不能从中间员工开始新安排。');
+        throw routeError('ASTRA_DIGITAL_TEAM_ENTRY_INPUT_REQUIRED', '旧工作尚未形成正式成果，不能从中间员工开始新安排。');
       /** 选择已有准确候选作为新入口现场，避免丢掉已经完成的上游代码。 */
       const entryCodeRevisions = existing.candidateRevisions.length
         ? existing.candidateRevisions.map((candidate) => ({ repositoryId: candidate.repositoryId, sourceRef: 'HEAD', baseSha: candidate.headSha }))
@@ -281,7 +281,7 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
       for (const candidate of existing.candidateRevisions) {
         const workspace = this.options.workspaces.getById(candidate.workspaceRef);
         const review = workspace?.worktreePath ? await getTaskWorkspaceReview(workspace.worktreePath) : null;
-        if (!review?.clean || review.headSha !== candidate.headSha) throw routeError('ZEUS_DIGITAL_TEAM_ENTRY_CODE_STALE', '当前任务候选现场已变化，不能交接为新的入口代码。');
+        if (!review?.clean || review.headSha !== candidate.headSha) throw routeError('ASTRA_DIGITAL_TEAM_ENTRY_CODE_STALE', '当前任务候选现场已变化，不能交接为新的入口代码。');
       }
       return {
         templateId: existing.templateId ?? '',
@@ -308,7 +308,7 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
   acceptEmployeeAssignment(projectId: string, input: DigitalTeamEmployeeAssignmentInput, context: DigitalTeamCommandContext, prepared: PreparedDigitalTeamRun): unknown {
     const preparedTask = this.options.tasks.getById(input.taskId);
     if (!preparedTask || preparedTask.projectId !== projectId || (prepared.expectedTaskUpdatedAt && preparedTask.updatedAt !== prepared.expectedTaskUpdatedAt))
-      throw routeError('ZEUS_DIGITAL_TEAM_TASK_CONFLICT', '任务在流程预检之后变化，请重新读取后指派。');
+      throw routeError('ASTRA_DIGITAL_TEAM_TASK_CONFLICT', '任务在流程预检之后变化，请重新读取后指派。');
     if (prepared.existingRunId) {
       const run = this.requireRun(prepared.existingRunId);
       const entryNodeId = prepared.runtimeState?.entryNodeId;
@@ -319,7 +319,7 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
       /** 只有仍在交接的同一目标可复用，历史入口不能冒充当前执行人。 */
       if (run.runtimeState.handoff && run.runtimeState.handoff.status !== 'completed') {
         if (run.runtimeState.handoff.entryNodeId === entryNodeId) return this.getRunProjection(run.id);
-        throw routeError('ZEUS_DIGITAL_TEAM_HANDOFF_IN_PROGRESS', '当前交接尚未完成，请等待停止结果后再更换执行人。');
+        throw routeError('ASTRA_DIGITAL_TEAM_HANDOFF_IN_PROGRESS', '当前交接尚未完成，请等待停止结果后再更换执行人。');
       }
       requireHumanActor(context);
       const reason = requiredText(input.reason ?? '人工重新指派任务', '改派原因不能为空。', 2_000);
@@ -337,7 +337,7 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
       return this.getRunProjection(run.id);
     }
     const task = this.options.tasks.getById(input.taskId);
-    if (!task || task.projectId !== projectId) throw routeError('ZEUS_DIGITAL_TEAM_TASK_NOT_FOUND', '任务不属于当前项目。', 404);
+    if (!task || task.projectId !== projectId) throw routeError('ASTRA_DIGITAL_TEAM_TASK_NOT_FOUND', '任务不属于当前项目。', 404);
     return this.createRun(
       projectId,
       {
@@ -360,12 +360,12 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
   saveTemplate(input: DigitalTeamTemplateSaveInput, operationIdentity: string): unknown {
     const id = typeof input.id === 'string' && input.id.trim() ? input.id.trim() : stableIdentity('digital_team_template', operationIdentity);
     const existing = this.options.templates.getById(id);
-    if (existing && input.expectedRevision !== existing.revision) throw routeError('ZEUS_DIGITAL_TEAM_TEMPLATE_CONFLICT', '模板作用域或修订已变化，请重新读取。');
-    if (!existing && (typeof input.name !== 'string' || typeof input.description !== 'string' || !isRecord(input.definition))) throw routeError('ZEUS_DIGITAL_TEAM_TEMPLATE_INVALID', '模板名称、说明和画布定义不能为空。', 400);
+    if (existing && input.expectedRevision !== existing.revision) throw routeError('ASTRA_DIGITAL_TEAM_TEMPLATE_CONFLICT', '模板作用域或修订已变化，请重新读取。');
+    if (!existing && (typeof input.name !== 'string' || typeof input.description !== 'string' || !isRecord(input.definition))) throw routeError('ASTRA_DIGITAL_TEAM_TEMPLATE_INVALID', '模板名称、说明和画布定义不能为空。', 400);
     /** 团队保存使用全局任务状态目录，不在配置阶段建立项目员工实例。 */
     if (isRecord(input.definition) || existing) this.requireProjectStatuses('', normalizeDigitalTeamWorkflowDefinition(isRecord(input.definition) ? (input.definition as unknown as DigitalTeamWorkflowDefinition) : existing!.definition));
     if (existing) {
-      if (!Number.isSafeInteger(input.expectedRevision) || input.expectedRevision! < 1) throw routeError('ZEUS_DIGITAL_TEAM_TEMPLATE_CONFLICT', '模板作用域不匹配或缺少有效修订。');
+      if (!Number.isSafeInteger(input.expectedRevision) || input.expectedRevision! < 1) throw routeError('ASTRA_DIGITAL_TEAM_TEMPLATE_CONFLICT', '模板作用域不匹配或缺少有效修订。');
       return this.options.templates.update(id, {
         expectedRevision: input.expectedRevision!,
         ...(typeof input.name === 'string' ? { name: input.name } : {}),
@@ -373,7 +373,7 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
         ...(isRecord(input.definition) ? { definition: input.definition as never } : {}),
       });
     }
-    if (typeof input.name !== 'string' || typeof input.description !== 'string' || !isRecord(input.definition)) throw routeError('ZEUS_DIGITAL_TEAM_TEMPLATE_INVALID', '模板名称、说明和画布定义不能为空.', 400);
+    if (typeof input.name !== 'string' || typeof input.description !== 'string' || !isRecord(input.definition)) throw routeError('ASTRA_DIGITAL_TEAM_TEMPLATE_INVALID', '模板名称、说明和画布定义不能为空.', 400);
     return this.options.templates.create({ id, name: input.name, description: input.description, definition: input.definition as never });
   }
 
@@ -416,20 +416,20 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
 
   /** 删除统一团队模板，历史运行继续读取自己的快照。 */
   deleteTemplate(templateId: string, expectedRevision: number): unknown {
-    if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1) throw routeError('ZEUS_DIGITAL_TEAM_REVISION_INVALID', '模板修订无效。', 400);
+    if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1) throw routeError('ASTRA_DIGITAL_TEAM_REVISION_INVALID', '模板修订无效。', 400);
     const template = this.options.templates.getById(templateId);
-    if (!template) throw routeError('ZEUS_DIGITAL_TEAM_TEMPLATE_NOT_FOUND', '数字团队流程模板不存在。', 404);
+    if (!template) throw routeError('ASTRA_DIGITAL_TEAM_TEMPLATE_NOT_FOUND', '数字团队流程模板不存在。', 404);
     return this.options.templates.delete(template.id, expectedRevision);
   }
 
   /** 按真实项目、任务与可选会话关联读取运行，不把旧流程挂到新的独立员工会话。 */
   listRuns(projectId: string, taskId?: string, conversationId?: string): unknown {
     this.requireProject(projectId);
-    if (conversationId !== undefined && taskId === undefined) throw routeError('ZEUS_DIGITAL_TEAM_TASK_REQUIRED', '会话团队进展必须指定所属任务。', 400);
+    if (conversationId !== undefined && taskId === undefined) throw routeError('ASTRA_DIGITAL_TEAM_TASK_REQUIRED', '会话团队进展必须指定所属任务。', 400);
     if (taskId === undefined) return this.options.runs.listByProject(projectId);
     /** 当前任务单独读取全部运行，避免被项目最近一百条记录挤出入口。 */
     const task = this.options.tasks.getById(requiredText(taskId, '任务身份无效。', 512));
-    if (!task || task.projectId !== projectId) throw routeError('ZEUS_DIGITAL_TEAM_TASK_NOT_FOUND', '任务不存在或不属于当前项目。', 404);
+    if (!task || task.projectId !== projectId) throw routeError('ASTRA_DIGITAL_TEAM_TASK_NOT_FOUND', '任务不存在或不属于当前项目。', 404);
     return this.options.runs.listByTask(task.id, conversationId);
   }
 
@@ -447,12 +447,12 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
 
   /** 把有界命令回执解析为模板或运行的当前公开投影。 */
   resolveMutationResult(result: unknown): unknown {
-    if (!isRecord(result)) throw routeError('ZEUS_DIGITAL_TEAM_MUTATION_RESULT_INVALID', '数字团队命令回执缺少资源身份。', 500);
+    if (!isRecord(result)) throw routeError('ASTRA_DIGITAL_TEAM_MUTATION_RESULT_INVALID', '数字团队命令回执缺少资源身份。', 500);
     if (result.resourceKind === 'run' && typeof result.runId === 'string') return this.getRunProjection(result.runId);
     if (result.resourceKind === 'template' && typeof result.templateId === 'string') {
       return this.options.templates.getById(result.templateId) ?? result;
     }
-    throw routeError('ZEUS_DIGITAL_TEAM_MUTATION_RESULT_INVALID', '数字团队命令回执资源身份无效。', 500);
+    throw routeError('ASTRA_DIGITAL_TEAM_MUTATION_RESULT_INVALID', '数字团队命令回执资源身份无效。', 500);
   }
 
   /** 在 Core 状态和持久文件都成功后发布准确资源变化。 */
@@ -476,12 +476,12 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
 
   /** 递归预检固定子流程，拒绝循环引用并冻结同一次接纳的能力修订。 */
   private async prepareRunSnapshot(projectId: string, input: DigitalTeamRunCreateInput, ancestors: string[], budget: { nodes: number }): Promise<PreparedDigitalTeamRun> {
-    if (ancestors.length > 4 || ancestors.includes(input.templateId)) throw routeError('ZEUS_WORKFLOW_SUBFLOW_CYCLE', '子流程不能循环引用，嵌套不能超过四层。', 400);
+    if (ancestors.length > 4 || ancestors.includes(input.templateId)) throw routeError('ASTRA_WORKFLOW_SUBFLOW_CYCLE', '子流程不能循环引用，嵌套不能超过四层。', 400);
     const project = this.requireProject(projectId);
-    if (!Number.isSafeInteger(input.templateRevision) || input.templateRevision < 1) throw routeError('ZEUS_DIGITAL_TEAM_REVISION_INVALID', '模板修订无效。', 400);
+    if (!Number.isSafeInteger(input.templateRevision) || input.templateRevision < 1) throw routeError('ASTRA_DIGITAL_TEAM_REVISION_INVALID', '模板修订无效。', 400);
     const template = this.options.templates.getById(requiredText(input.templateId, '请选择流程模板。', 512));
     if (!template || (template.projectId !== null && template.projectId !== project.id) || template.revision !== input.templateRevision || !template.ready) {
-      throw routeError('ZEUS_DIGITAL_TEAM_TEMPLATE_CONFLICT', '流程模板不存在、尚未通过校验或已被修改。');
+      throw routeError('ASTRA_DIGITAL_TEAM_TEMPLATE_CONFLICT', '流程模板不存在、尚未通过校验或已被修改。');
     }
     /** 节点员工由模板唯一确定；存储边界会在创建运行时解析项目中的可执行实例。 */
     const definition = template.definition;
@@ -489,10 +489,10 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
     /** 只计算本次入口后的实际动作权限，不把未执行上游的能力带入。 */
     const execution = digitalTeamExecutionDefinition({ definitionSnapshot: definition, plan: null, runtimeState: { entryNodeId: input.entryNodeId } });
     if (!requiredText(input.title, '任务名称不能为空。', 240) || typeof input.description !== 'string' || !isRecord(input.taskFacts)) {
-      throw routeError('ZEUS_DIGITAL_TEAM_RUN_INVALID', '任务名称、说明和任务事实无效。', 400);
+      throw routeError('ASTRA_DIGITAL_TEAM_RUN_INVALID', '任务名称、说明和任务事实无效。', 400);
     }
     budget.nodes += execution.nodes.length;
-    if (budget.nodes > 512) throw routeError('ZEUS_WORKFLOW_GRAPH_LIMIT', '本流程及子流程不能超过五百一十二个配置节点。', 400);
+    if (budget.nodes > 512) throw routeError('ASTRA_WORKFLOW_GRAPH_LIMIT', '本流程及子流程不能超过五百一十二个配置节点。', 400);
     const existingTask = this.requireExistingTask(projectId, input);
     /** 子流程输入在执行时绑定，权限只继承父任务已有授权或本次明确授予的范围。 */
     const inheritedFacts = existingTask ?? input.taskFacts;
@@ -556,14 +556,14 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
     const needsRepository = [...execution.nodes, ...nestedNodes].some((node) => node.type === 'employee' && node.data.executionMode !== 'read_only');
     const repositories = needsRepository ? this.options.projectRepositories.listByProject(project.id) : [];
     if (!needsRepository) return { templateId: template.id, templateRevision: template.revision, definition, baseRevisions: [], repositories, runtimeState, employeeConfigurations };
-    if (repositories.length === 0) throw routeError('ZEUS_DIGITAL_TEAM_REPOSITORY_REQUIRED', '项目尚未登记可冻结的 Git 仓库。');
-    if (repositories.length !== 1) throw routeError('ZEUS_DIGITAL_TEAM_MULTI_REPOSITORY_UNSUPPORTED', '代码集成目前需要选择单一仓库；普通协作不受仓库数量限制。');
+    if (repositories.length === 0) throw routeError('ASTRA_DIGITAL_TEAM_REPOSITORY_REQUIRED', '项目尚未登记可冻结的 Git 仓库。');
+    if (repositories.length !== 1) throw routeError('ASTRA_DIGITAL_TEAM_MULTI_REPOSITORY_UNSUPPORTED', '代码集成目前需要选择单一仓库；普通协作不受仓库数量限制。');
     const baseRevisions = await Promise.all(
       repositories.map(async (repository) => {
         const [context, clean] = await Promise.all([getGitRepositoryContext(repository.localPath), getGitWorktreeClean(repository.localPath)]);
-        if (!context.isRepository || !context.headSha) throw routeError('ZEUS_DIGITAL_TEAM_REPOSITORY_REQUIRED', `仓库 ${repository.name} 不是可用 Git 仓库。`);
+        if (!context.isRepository || !context.headSha) throw routeError('ASTRA_DIGITAL_TEAM_REPOSITORY_REQUIRED', `仓库 ${repository.name} 不是可用 Git 仓库。`);
         if (!clean && input.taskFacts.confirmCommittedBaseline !== true) {
-          throw routeError('ZEUS_DIGITAL_TEAM_DIRTY_BASELINE_CONFIRMATION_REQUIRED', `仓库 ${repository.name} 有未提交改动；这些改动不会进入冻结基线，请先处理或明确确认只使用已提交版本。`);
+          throw routeError('ASTRA_DIGITAL_TEAM_DIRTY_BASELINE_CONFIRMATION_REQUIRED', `仓库 ${repository.name} 有未提交改动；这些改动不会进入冻结基线，请先处理或明确确认只使用已提交版本。`);
         }
         /** 已选择成果的代码身份优先于项目当前 HEAD，保证中间入口不切换被测版本。 */
         const inputResults =
@@ -576,14 +576,14 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
                 .filter((result) => result.repositoryId === repository.id)
             : [];
         const heads = [...new Set(inputResults.map((result) => result.headSha))];
-        if (heads.length > 1) throw routeError('ZEUS_DIGITAL_TEAM_ENTRY_CODE_AMBIGUOUS', '入口成果绑定了不同代码版本，请选择准确的被测成果。');
+        if (heads.length > 1) throw routeError('ASTRA_DIGITAL_TEAM_ENTRY_CODE_AMBIGUOUS', '入口成果绑定了不同代码版本，请选择准确的被测成果。');
         if (
           input.entryNodeId &&
           definition.edges.some((edge) => edge.target === input.entryNodeId) &&
           definition.nodes.some((node) => node.id === input.entryNodeId && node.type === 'employee' && node.data.executionMode === 'candidate_read_only') &&
           !heads.length
         )
-          throw routeError('ZEUS_DIGITAL_TEAM_ENTRY_CODE_REQUIRED', '测试入口缺少正式上游成果中的准确代码身份。');
+          throw routeError('ASTRA_DIGITAL_TEAM_ENTRY_CODE_REQUIRED', '测试入口缺少正式上游成果中的准确代码身份。');
         return { repositoryId: repository.id, sourceRef: context.detached || !context.branch ? 'HEAD' : context.branch, baseSha: heads[0] ?? context.headSha };
       }),
     );
@@ -595,7 +595,7 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
     const prepared = preparedValue as PreparedDigitalTeamRun;
     const template = this.options.templates.getById(prepared.templateId);
     if (!template || (template.projectId !== null && template.projectId !== projectId) || template.revision !== prepared.templateRevision || template.revision !== input.templateRevision) {
-      throw routeError('ZEUS_DIGITAL_TEAM_TEMPLATE_CONFLICT', '流程模板在预检后发生变化。');
+      throw routeError('ASTRA_DIGITAL_TEAM_TEMPLATE_CONFLICT', '流程模板在预检后发生变化。');
     }
     this.requireProjectStatuses(projectId, prepared.definition);
     const runId = stableIdentity('digital_team_run', context.operationIdentity);
@@ -610,9 +610,9 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
     );
     if (grantTaskCodeAuthority) {
       /** 只有本次明确用户动作可授予新权限，系统和员工不能借流程名称扩大任务能力。 */
-      if (!['user', 'local_api', 'remote_control'].includes(context.actor.kind)) throw routeError('ZEUS_DIGITAL_TEAM_CODE_AUTHORITY_ACTOR_INVALID', '任务代码授权必须由真实用户入口发起。', 400);
+      if (!['user', 'local_api', 'remote_control'].includes(context.actor.kind)) throw routeError('ASTRA_DIGITAL_TEAM_CODE_AUTHORITY_ACTOR_INVALID', '任务代码授权必须由真实用户入口发起。', 400);
       if (existingTask && (!existingTask.allowCodeChanges || !existingTask.allowTests || !existingTask.allowGitCommit)) {
-        if (!this.options.taskCreation.grantCodeAuthority) throw routeError('ZEUS_DIGITAL_TEAM_CODE_AUTHORITY_UNAVAILABLE', '任务代码授权入口尚未就绪。', 500);
+        if (!this.options.taskCreation.grantCodeAuthority) throw routeError('ASTRA_DIGITAL_TEAM_CODE_AUTHORITY_UNAVAILABLE', '任务代码授权入口尚未就绪。', 500);
         existingTask = this.options.taskCreation.grantCodeAuthority(existingTask.id, existingTask.updatedAt, context);
       }
     }
@@ -644,7 +644,7 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
         { ...context, taskOrigin: 'digital_team_workflow' },
       );
     for (const [employeeId, configuration] of Object.entries(prepared.employeeConfigurations ?? {})) {
-      if (stableJson(this.options.employees.previewProjectEmployee(projectId, employeeId)) !== configuration) throw routeError('ZEUS_DIGITAL_TEAM_EMPLOYEE_CHANGED', '员工配置已变化，请重新预览后启动。');
+      if (stableJson(this.options.employees.previewProjectEmployee(projectId, employeeId)) !== configuration) throw routeError('ASTRA_DIGITAL_TEAM_EMPLOYEE_CHANGED', '员工配置已变化，请重新预览后启动。');
     }
     const run = this.options.runs.create({
       id: runId,
@@ -674,37 +674,37 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
   }
 
   /** 新授权只来自类型明确的用户选择；本次只读权限和真实执行范围仍是上限。 */
-  private requireRunCodeAuthority(input: DigitalTeamRunCreateInput, definition: DigitalTeamWorkflowDefinition, existingTask: ZeusTaskRecord | null, nestedWritesCode = false): boolean {
-    if (input.grantTaskCodeAuthority !== undefined && typeof input.grantTaskCodeAuthority !== 'boolean') throw routeError('ZEUS_DIGITAL_TEAM_CODE_AUTHORITY_INVALID', '任务代码授权必须是明确的布尔选择。', 400);
+  private requireRunCodeAuthority(input: DigitalTeamRunCreateInput, definition: DigitalTeamWorkflowDefinition, existingTask: AstraTaskRecord | null, nestedWritesCode = false): boolean {
+    if (input.grantTaskCodeAuthority !== undefined && typeof input.grantTaskCodeAuthority !== 'boolean') throw routeError('ASTRA_DIGITAL_TEAM_CODE_AUTHORITY_INVALID', '任务代码授权必须是明确的布尔选择。', 400);
     /** 入口前未执行的代码步骤不进入本次授权范围。 */
     const execution = digitalTeamExecutionDefinition({ definitionSnapshot: definition, plan: null, runtimeState: { entryNodeId: input.entryNodeId } });
     /** 实际写入能力只取冻结节点模式，不从名称或职责推断。 */
     const writesCode = nestedWritesCode || execution.nodes.some((node) => node.type === 'employee' && node.data.executionMode === 'isolated_write');
     /** 顶层字段是为旧任务新增能力的唯一入口，普通事实字段不能代替用户选择。 */
     const grantTaskCodeAuthority = input.grantTaskCodeAuthority === true;
-    if (input.permissionMode === 'read-only' && (writesCode || grantTaskCodeAuthority)) throw routeError('ZEUS_DIGITAL_TEAM_CODE_AUTHORITY_REQUIRED', '本次只读权限不允许执行代码分工或授予代码写入权限。');
-    if (grantTaskCodeAuthority && !writesCode) throw routeError('ZEUS_DIGITAL_TEAM_CODE_AUTHORITY_SCOPE_INVALID', '本流程没有修改代码的分工，不需要代码授权。', 400);
+    if (input.permissionMode === 'read-only' && (writesCode || grantTaskCodeAuthority)) throw routeError('ASTRA_DIGITAL_TEAM_CODE_AUTHORITY_REQUIRED', '本次只读权限不允许执行代码分工或授予代码写入权限。');
+    if (grantTaskCodeAuthority && !writesCode) throw routeError('ASTRA_DIGITAL_TEAM_CODE_AUTHORITY_SCOPE_INVALID', '本流程没有修改代码的分工，不需要代码授权。', 400);
     if (writesCode && !grantTaskCodeAuthority && (input.taskFacts.allowCodeChanges !== true || input.taskFacts.allowGitCommit !== true || (existingTask && (!existingTask.allowCodeChanges || !existingTask.allowGitCommit))))
-      throw routeError('ZEUS_DIGITAL_TEAM_CODE_AUTHORITY_REQUIRED', '本次代码工作需要明确允许开发、检查并本地提交。');
+      throw routeError('ASTRA_DIGITAL_TEAM_CODE_AUTHORITY_REQUIRED', '本次代码工作需要明确允许开发、检查并本地提交。');
     return grantTaskCodeAuthority;
   }
 
   /** 任务入口与新建入口共用创建链路；现有任务必须仍可执行且没有活动运行。 */
-  private requireExistingTask(projectId: string, input: DigitalTeamRunCreateInput): ZeusTaskRecord | null {
+  private requireExistingTask(projectId: string, input: DigitalTeamRunCreateInput): AstraTaskRecord | null {
     if (input.taskId === undefined) return null;
     /** 按真实身份读取，禁止跨项目绑定。 */
     const task = this.options.tasks.getById(requiredText(input.taskId, '任务身份无效。', 512));
-    if (!task || task.projectId !== projectId) throw routeError('ZEUS_DIGITAL_TEAM_TASK_NOT_FOUND', '任务不存在或不属于当前项目。', 404);
-    if (!input.expectedTaskUpdatedAt || task.updatedAt !== input.expectedTaskUpdatedAt) throw routeError('ZEUS_DIGITAL_TEAM_TASK_CONFLICT', '任务内容已变化，请返回任务详情刷新后重试。');
-    if (this.options.isTaskTerminal(task) || task.status === 'completed' || task.status === 'cancelled') throw routeError('ZEUS_DIGITAL_TEAM_TASK_TERMINAL', '请先重新打开任务，再使用数字团队流程。');
-    if (this.options.runs.listByTask(task.id).some((run) => !['completed', 'failed', 'cancelled'].includes(run.status))) throw routeError('ZEUS_DIGITAL_TEAM_TASK_RUNNING', '当前任务已有未结束的团队运行，请先查看现有运行。');
+    if (!task || task.projectId !== projectId) throw routeError('ASTRA_DIGITAL_TEAM_TASK_NOT_FOUND', '任务不存在或不属于当前项目。', 404);
+    if (!input.expectedTaskUpdatedAt || task.updatedAt !== input.expectedTaskUpdatedAt) throw routeError('ASTRA_DIGITAL_TEAM_TASK_CONFLICT', '任务内容已变化，请返回任务详情刷新后重试。');
+    if (this.options.isTaskTerminal(task) || task.status === 'completed' || task.status === 'cancelled') throw routeError('ASTRA_DIGITAL_TEAM_TASK_TERMINAL', '请先重新打开任务，再使用数字团队流程。');
+    if (this.options.runs.listByTask(task.id).some((run) => !['completed', 'failed', 'cancelled'].includes(run.status))) throw routeError('ASTRA_DIGITAL_TEAM_TASK_RUNNING', '当前任务已有未结束的团队运行，请先查看现有运行。');
     return task;
   }
 
   /** 人工批准只处理当前精确 attempt，并核对上游终态和绑定摘要。 */
   decideApproval(runId: string, input: DigitalTeamApprovalInput, context: DigitalTeamCommandContext, preparedValue?: unknown): unknown {
     if (!Number.isSafeInteger(input.attempt) || input.attempt < 1 || typeof input.approved !== 'boolean' || typeof input.reason !== 'string' || input.reason.length > 2_000) {
-      throw routeError('ZEUS_DIGITAL_TEAM_APPROVAL_INVALID', '批准 attempt、决定或说明无效。', 400);
+      throw routeError('ASTRA_DIGITAL_TEAM_APPROVAL_INVALID', '批准 attempt、决定或说明无效。', 400);
     }
     const run = this.requireRun(runId, input.expectedRevision);
     const target = requireNode(run, input.nodeId);
@@ -714,20 +714,20 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
     }
     requireHumanActor(context);
     const node = target;
-    if (node.type !== 'human_confirmation') throw routeError('ZEUS_DIGITAL_TEAM_APPROVAL_INVALID', '目标不是人工确认节点。', 400);
+    if (node.type !== 'human_confirmation') throw routeError('ASTRA_DIGITAL_TEAM_APPROVAL_INVALID', '目标不是人工确认节点。', 400);
     const attempt = this.options.attempts.getCurrentByNode(run.id, node.id);
-    if (!attempt || attempt.attempt !== input.attempt) throw routeError('ZEUS_DIGITAL_TEAM_APPROVAL_STALE', '人工确认节点已经变化。');
+    if (!attempt || attempt.attempt !== input.attempt) throw routeError('ASTRA_DIGITAL_TEAM_APPROVAL_STALE', '人工确认节点已经变化。');
     const boundSha256 = node.data.purpose === 'plan_approval' ? run.planSha256 : attempt.inputSha256;
-    if (!boundSha256) throw routeError('ZEUS_DIGITAL_TEAM_APPROVAL_STALE', '待批准的规划或候选不存在。');
+    if (!boundSha256) throw routeError('ASTRA_DIGITAL_TEAM_APPROVAL_STALE', '待批准的规划或候选不存在。');
     this.assertApprovalUpstreamTerminal(run, node);
     /** 只有代码集成的下游确认需要复核候选；先核对再写入批准事实。 */
     const integration = digitalTeamExecutionDefinition(run).nodes.find((candidate) => candidate.type === 'code_integration');
     const checksCandidate = node.data.purpose === 'final_acceptance' && integration && descendantIds(run, integration.id).has(node.id) && run.candidateRevisions.length > 0;
-    if (input.approved && checksCandidate && (!isRecord(preparedValue) || preparedValue.candidateSetSha256 !== run.candidateSetSha256)) throw routeError('ZEUS_DIGITAL_TEAM_CANDIDATE_STALE', '验收前未完成准确候选复核。');
+    if (input.approved && checksCandidate && (!isRecord(preparedValue) || preparedValue.candidateSetSha256 !== run.candidateSetSha256)) throw routeError('ASTRA_DIGITAL_TEAM_CANDIDATE_STALE', '验收前未完成准确候选复核。');
     if (!input.approved) {
       const affected = new Set(directPredecessorIds(run, node.id).flatMap((nodeId) => [...descendantIds(run, nodeId)]));
       if (this.currentAttempts(run).some((current) => affected.has(current.nodeId) && (inFlightAttemptStatuses.has(current.status) || current.status === 'outcome_unknown')))
-        throw routeError('ZEUS_DIGITAL_TEAM_REWORK_IN_FLIGHT', '相关分支仍在执行或结果待核对，请先暂停并核对，再退回成果。');
+        throw routeError('ASTRA_DIGITAL_TEAM_REWORK_IN_FLIGHT', '相关分支仍在执行或结果待核对，请先暂停并核对，再退回成果。');
     }
     const commanded = this.options.attempts.update(attempt.id, { expectedRevision: attempt.revision, commandId: context.commandId });
     const decided = this.options.attempts.decideApproval(commanded.id, {
@@ -769,36 +769,36 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
     if (!integration || !descendantIds(run, integration.id).has(node.id) || !run.candidateRevisions.length) return { candidateSetSha256: null };
     for (const candidate of run.candidateRevisions) {
       const workspace = this.options.workspaces.getById(candidate.workspaceRef);
-      if (!workspace?.worktreePath || workspace.repositoryId !== candidate.repositoryId) throw routeError('ZEUS_DIGITAL_TEAM_CANDIDATE_STALE', '候选工作区不存在或仓库身份不一致。');
+      if (!workspace?.worktreePath || workspace.repositoryId !== candidate.repositoryId) throw routeError('ASTRA_DIGITAL_TEAM_CANDIDATE_STALE', '候选工作区不存在或仓库身份不一致。');
       const review = await getTaskWorkspaceReview(workspace.worktreePath);
-      if (!review.clean || review.headSha !== candidate.headSha) throw routeError('ZEUS_DIGITAL_TEAM_CANDIDATE_STALE', '候选工作区已变化或包含未提交修改，不能最终验收。');
+      if (!review.clean || review.headSha !== candidate.headSha) throw routeError('ASTRA_DIGITAL_TEAM_CANDIDATE_STALE', '候选工作区已变化或包含未提交修改，不能最终验收。');
     }
     return { candidateSetSha256: run.candidateSetSha256 };
   }
 
   /** 暂停先关闭派发；恢复前拒绝任何未知结果。 */
   controlRun(runId: string, input: DigitalTeamRunControlInput, context: DigitalTeamCommandContext): unknown {
-    if (input.state !== 'running' && input.state !== 'paused') throw routeError('ZEUS_DIGITAL_TEAM_CONTROL_INVALID', '只支持暂停或继续运行。', 400);
+    if (input.state !== 'running' && input.state !== 'paused') throw routeError('ASTRA_DIGITAL_TEAM_CONTROL_INVALID', '只支持暂停或继续运行。', 400);
     requireHumanActor(context);
     const run = this.requireRun(runId, input.expectedRevision);
-    if (['completed', 'failed', 'cancelled'].includes(run.status)) throw routeError('ZEUS_DIGITAL_TEAM_RUN_TERMINAL', '已经结束的运行不能暂停或继续。');
+    if (['completed', 'failed', 'cancelled'].includes(run.status)) throw routeError('ASTRA_DIGITAL_TEAM_RUN_TERMINAL', '已经结束的运行不能暂停或继续。');
     if (input.state === 'running' && this.options.attempts.listByRun(run.id).some((attempt) => attempt.status === 'outcome_unknown')) {
-      throw routeError('ZEUS_DIGITAL_TEAM_UNKNOWN_OUTCOME', '仍有结果未知的外部操作，核对前不能继续派发。');
+      throw routeError('ASTRA_DIGITAL_TEAM_UNKNOWN_OUTCOME', '仍有结果未知的外部操作，核对前不能继续派发。');
     }
     /** 用户明确继续已确定取消的测试时，旧轮完整留证，沿同一候选接纳新的验收轮。 */
     const cancelledVerification =
       input.state === 'running' && run.runtimeState.verificationRound?.phase === 'collecting' && run.runtimeState.verificationRound.tests.some((test) => this.options.attempts.getById(test.attemptId)?.status === 'cancelled');
-    if (cancelledVerification && this.currentAttempts(run).some((attempt) => inFlightAttemptStatuses.has(attempt.status))) throw routeError('ZEUS_DIGITAL_TEAM_STOPPING', '本轮测试仍在停止核对，请等待全部在途工作终结后继续。');
+    if (cancelledVerification && this.currentAttempts(run).some((attempt) => inFlightAttemptStatuses.has(attempt.status))) throw routeError('ASTRA_DIGITAL_TEAM_STOPPING', '本轮测试仍在停止核对，请等待全部在途工作终结后继续。');
     if (cancelledVerification)
       for (const test of run.runtimeState.verificationRound!.tests) this.options.attempts.invalidateCurrentAndDescendants({ runId: run.id, nodeId: test.nodeId, reason: '用户继续已确定取消的验收，原轮结果保留，沿原候选重新测试。' });
     for (const childId of this.associatedExecutionRunIds(run)) {
       const child = this.options.runs.getById(childId);
       if (input.state === 'running' && child && (child.status === 'outcome_unknown' || this.currentAttempts(child).some((attempt) => attempt.status === 'outcome_unknown')))
-        throw routeError('ZEUS_DIGITAL_TEAM_UNKNOWN_OUTCOME', '修复子流程仍有停止结果未知的外部操作，核对前不能继续。');
+        throw routeError('ASTRA_DIGITAL_TEAM_UNKNOWN_OUTCOME', '修复子流程仍有停止结果未知的外部操作，核对前不能继续。');
       if (child && !['completed', 'failed', 'cancelled'].includes(child.status)) this.options.runs.update(child.id, { expectedRevision: child.revision, controlState: input.state });
     }
     /** 暂停或继续只更新控制提示，保留仍需返工或人工核对的真实失败原因。 */
-    const controlError = input.state === 'paused' ? (run.error ?? { code: 'ZEUS_DIGITAL_TEAM_STOPPING', message: '已停止新派发，正在核对在途工作。' }) : run.error?.code === 'ZEUS_DIGITAL_TEAM_STOPPING' ? null : run.error;
+    const controlError = input.state === 'paused' ? (run.error ?? { code: 'ASTRA_DIGITAL_TEAM_STOPPING', message: '已停止新派发，正在核对在途工作。' }) : run.error?.code === 'ASTRA_DIGITAL_TEAM_STOPPING' ? null : run.error;
     this.options.runs.update(run.id, {
       expectedRevision: run.revision,
       controlState: input.state,
@@ -814,16 +814,16 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
     requireHumanActor(context);
     const run = this.requireRun(runId, input.expectedRevision);
     /** 已完成或已取消的流程不能通过返工先失效历史再碰到终态限制。 */
-    if (['completed', 'cancelled'].includes(run.status)) throw routeError('ZEUS_DIGITAL_TEAM_RUN_STATE_INVALID', '已经结束的流程运行不能再返工。');
+    if (['completed', 'cancelled'].includes(run.status)) throw routeError('ASTRA_DIGITAL_TEAM_RUN_STATE_INVALID', '已经结束的流程运行不能再返工。');
     /** 旧失败流程释放任务后，新运行拥有独占权，不能再同时复活旧流程。 */
     if (run.status === 'failed' && this.options.runs.listByTask(run.taskId).some((candidate) => candidate.id !== run.id && !['completed', 'failed', 'cancelled'].includes(candidate.status)))
-      throw routeError('ZEUS_DIGITAL_TEAM_TASK_RUNNING', '当前任务已有新的团队运行，请先查看现有运行。');
+      throw routeError('ASTRA_DIGITAL_TEAM_TASK_RUNNING', '当前任务已有新的团队运行，请先查看现有运行。');
     /** 失败流程只有无在途与未知尝试才能恢复，拒绝时不能先失效其他节点。 */
     if (run.status === 'failed' && this.currentAttempts(run).some((attempt) => ['prepared', 'dispatching', 'active', 'outcome_unknown'].includes(attempt.status)))
-      throw routeError('ZEUS_DIGITAL_TEAM_REWORK_IN_FLIGHT', '失败流程仍有在途或未知结果，不能恢复执行。');
+      throw routeError('ASTRA_DIGITAL_TEAM_REWORK_IN_FLIGHT', '失败流程仍有在途或未知结果，不能恢复执行。');
     const reason = requiredText(input.reason, '返工原因不能为空。', 2_000);
     const node = requireNode(run, input.nodeId);
-    if (node.type === 'start' || node.type === 'end' || node.type === 'human_confirmation') throw routeError('ZEUS_DIGITAL_TEAM_REWORK_INVALID', '请选择需要重新执行的员工或集成节点。', 400);
+    if (node.type === 'start' || node.type === 'end' || node.type === 'human_confirmation') throw routeError('ASTRA_DIGITAL_TEAM_REWORK_INVALID', '请选择需要重新执行的员工或集成节点。', 400);
     const affected = descendantIds(run, node.id);
     const current = this.options.attempts.listByRun(run.id).filter((attempt) => affected.has(attempt.nodeId) && this.options.attempts.getCurrentByNode(run.id, attempt.nodeId)?.id === attempt.id);
     if (
@@ -832,8 +832,8 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
         return child && !['completed', 'failed', 'cancelled'].includes(child.status);
       })
     )
-      throw routeError('ZEUS_WORKFLOW_CHILD_IN_FLIGHT', '受影响子流程尚未结束，请先暂停并核对。');
-    if (current.some((attempt) => inFlightAttemptStatuses.has(attempt.status))) throw routeError('ZEUS_DIGITAL_TEAM_REWORK_IN_FLIGHT', '受影响节点仍在执行，请先暂停并完成在途核对。');
+      throw routeError('ASTRA_WORKFLOW_CHILD_IN_FLIGHT', '受影响子流程尚未结束，请先暂停并核对。');
+    if (current.some((attempt) => inFlightAttemptStatuses.has(attempt.status))) throw routeError('ASTRA_DIGITAL_TEAM_REWORK_IN_FLIGHT', '受影响节点仍在执行，请先暂停并完成在途核对。');
     /** 父验收返工不能绕过本轮修复的停止核对，避免旧修复继续写入新候选。 */
     if (
       run.runtimeState.verificationRound?.tests.some((test) => affected.has(test.nodeId)) &&
@@ -842,13 +842,13 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
         return child && (child.status === 'outcome_unknown' || this.currentAttempts(child).some((attempt) => inFlightAttemptStatuses.has(attempt.status) || attempt.status === 'outcome_unknown'));
       })
     )
-      throw routeError('ZEUS_DIGITAL_TEAM_REWORK_IN_FLIGHT', '本轮修复仍在执行或停止结果未知，请先暂停并核对。');
+      throw routeError('ASTRA_DIGITAL_TEAM_REWORK_IN_FLIGHT', '本轮修复仍在执行或停止结果未知，请先暂停并核对。');
     /** 显式返工等同于用户确认这些未知结果不得采用；保留历史后再失效，不推断成功。 */
     for (const attempt of current.filter((candidate) => candidate.status === 'outcome_unknown')) {
-      this.options.attempts.update(attempt.id, { expectedRevision: attempt.revision, status: 'failed', error: { code: 'ZEUS_DIGITAL_TEAM_UNKNOWN_DISCARDED_FOR_REWORK', message: reason }, completedAt: this.options.now().toISOString() });
+      this.options.attempts.update(attempt.id, { expectedRevision: attempt.revision, status: 'failed', error: { code: 'ASTRA_DIGITAL_TEAM_UNKNOWN_DISCARDED_FOR_REWORK', message: reason }, completedAt: this.options.now().toISOString() });
     }
     const unrelatedUnknown = this.currentAttempts(run).some((attempt) => attempt.status === 'outcome_unknown' && !affected.has(attempt.nodeId));
-    if (unrelatedUnknown) throw routeError('ZEUS_DIGITAL_TEAM_UNKNOWN_OUTCOME', '未受本次返工影响的并行节点仍有未知结果，请先明确处置对应节点。');
+    if (unrelatedUnknown) throw routeError('ASTRA_DIGITAL_TEAM_UNKNOWN_OUTCOME', '未受本次返工影响的并行节点仍有未知结果，请先明确处置对应节点。');
     this.options.attempts.invalidateCurrentAndDescendants({ runId: run.id, nodeId: node.id, reason, invalidatedByAttemptId: this.options.attempts.getCurrentByNode(run.id, node.id)?.id });
     const targetStage = reworkRunStatus(node);
     const clearsCandidate =
@@ -1111,7 +1111,7 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
       this.options.runs.update(latestRun.id, {
         expectedRevision: latestRun.revision,
         controlState: 'paused',
-        error: { code: 'ZEUS_DIGITAL_TEAM_FINAL_VERIFICATION_REQUIRED', message: unresolvedDefects.length ? '正式阻塞缺陷尚未通过父流程复验。' : '最终代码候选缺少准确测试验收，流程已暂停。' },
+        error: { code: 'ASTRA_DIGITAL_TEAM_FINAL_VERIFICATION_REQUIRED', message: unresolvedDefects.length ? '正式阻塞缺陷尚未通过父流程复验。' : '最终代码候选缺少准确测试验收，流程已暂停。' },
       });
       return;
     }
@@ -1121,7 +1121,7 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
       const workspace = this.options.workspaces.getById(candidate.workspaceRef);
       const review = workspace?.worktreePath ? await getTaskWorkspaceReview(workspace.worktreePath) : null;
       if (!review?.clean || review.headSha !== candidate.headSha) {
-        this.options.runs.update(latestRun.id, { expectedRevision: latestRun.revision, controlState: 'paused', error: { code: 'ZEUS_DIGITAL_TEAM_CANDIDATE_STALE', message: '最终候选现场已变化，必须核对后重新验收。' } });
+        this.options.runs.update(latestRun.id, { expectedRevision: latestRun.revision, controlState: 'paused', error: { code: 'ASTRA_DIGITAL_TEAM_CANDIDATE_STALE', message: '最终候选现场已变化，必须核对后重新验收。' } });
         return;
       }
     }
@@ -1159,9 +1159,9 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
       taskFacts: { ...attempt.execution!.input, allowCodeChanges: task.allowCodeChanges, allowTests: task.allowTests, allowGitCommit: task.allowGitCommit },
     };
     const frozen = parent.runtimeState.graph?.subflows?.[node.id];
-    if (!frozen) throw routeError('ZEUS_WORKFLOW_FROZEN_CAPABILITY_MISSING', '父运行没有冻结此子流程，请重新创建运行。');
+    if (!frozen) throw routeError('ASTRA_WORKFLOW_FROZEN_CAPABILITY_MISSING', '父运行没有冻结此子流程，请重新创建运行。');
     for (const [employeeId, configuration] of Object.entries(frozen.employeeConfigurations ?? {}))
-      if (stableJson(this.options.employees.previewProjectEmployee(parent.projectId, employeeId)) !== configuration) throw routeError('ZEUS_DIGITAL_TEAM_EMPLOYEE_CHANGED', '子流程员工配置已变化，请核对后创建新运行。');
+      if (stableJson(this.options.employees.previewProjectEmployee(parent.projectId, employeeId)) !== configuration) throw routeError('ASTRA_DIGITAL_TEAM_EMPLOYEE_CHANGED', '子流程员工配置已变化，请核对后创建新运行。');
     const context: DigitalTeamCommandContext = { commandId: operationIdentity, operationIdentity, actor: { kind: 'system', id: operationIdentity } };
     const taskId = stableIdentity('task', `${operationIdentity}\0digital-team`);
     const accept = (): void => {
@@ -1206,7 +1206,7 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
 
   /** 没有执行或未知副作用的确定失败终结运行，保留全部结果供重新配置或显式返工。 */
   private settleDefiniteRunFailure(run: DigitalTeamWorkflowRunRecord): boolean {
-    if (run.error?.code !== 'ZEUS_DIGITAL_TEAM_NODE_FAILED' || ['completed', 'failed', 'cancelled', 'outcome_unknown'].includes(run.status)) return false;
+    if (run.error?.code !== 'ASTRA_DIGITAL_TEAM_NODE_FAILED' || ['completed', 'failed', 'cancelled', 'outcome_unknown'].includes(run.status)) return false;
     /** 测试收齐后仍可能登记自动修复，旧修复轮也必须先恢复真实关系，不能提前终结。 */
     if (run.runtimeState.verificationRound || run.runtimeState.repairVerificationNodeId) return false;
     /** 当前有效尝试决定是否仍可能执行，不从历史失败数量推断可安全接纳新流程。 */
@@ -1238,7 +1238,7 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
       (candidate) => (!affectedNodeIds || affectedNodeIds.has(candidate.nodeId)) && (inFlightAttemptStatuses.has(candidate.status) || (candidate.status === 'cancelled' && Boolean(candidate.workItemId))),
     )) {
       if (inFlightAttemptStatuses.has(attempt.status) && (!attempt.workItemId || (attempt.status === 'dispatching' && !attempt.submissionId))) {
-        this.options.attempts.update(attempt.id, { expectedRevision: attempt.revision, status: 'outcome_unknown', error: { code: 'ZEUS_DIGITAL_TEAM_DISPATCH_UNKNOWN', message: '暂停时无法确认 Provider 是否已接纳。' } });
+        this.options.attempts.update(attempt.id, { expectedRevision: attempt.revision, status: 'outcome_unknown', error: { code: 'ASTRA_DIGITAL_TEAM_DISPATCH_UNKNOWN', message: '暂停时无法确认 Provider 是否已接纳。' } });
         unknown = true;
         continue;
       }
@@ -1254,8 +1254,8 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
     }
     const latestRun = this.options.runs.getById(run.id)!;
     if (unknown && (latestRun.status !== 'outcome_unknown' || latestRun.controlState !== 'paused'))
-      this.options.runs.update(latestRun.id, { expectedRevision: latestRun.revision, status: 'outcome_unknown', controlState: 'paused', error: { code: 'ZEUS_DIGITAL_TEAM_STOP_UNKNOWN', message: '至少一个在途工作停止结果未知。' } });
-    else if (!unknown && latestRun.error?.code === 'ZEUS_DIGITAL_TEAM_STOPPING') this.options.runs.update(latestRun.id, { expectedRevision: latestRun.revision, error: null });
+      this.options.runs.update(latestRun.id, { expectedRevision: latestRun.revision, status: 'outcome_unknown', controlState: 'paused', error: { code: 'ASTRA_DIGITAL_TEAM_STOP_UNKNOWN', message: '至少一个在途工作停止结果未知。' } });
+    else if (!unknown && latestRun.error?.code === 'ASTRA_DIGITAL_TEAM_STOPPING') this.options.runs.update(latestRun.id, { expectedRevision: latestRun.revision, error: null });
   }
 
   /** 人工改派先停止准确旧工作，迟到结果留在历史尝试里但不能推进新安排。 */
@@ -1330,7 +1330,7 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
         );
       })
     ) {
-      this.options.runs.update(run.id, { expectedRevision: run.revision, controlState: 'paused', error: { code: 'ZEUS_DIGITAL_TEAM_REPAIR_RELATION_UNPROVEN', message: '旧验收轮的正式来源或修复关系无法唯一恢复，请核对原记录。' } });
+      this.options.runs.update(run.id, { expectedRevision: run.revision, controlState: 'paused', error: { code: 'ASTRA_DIGITAL_TEAM_REPAIR_RELATION_UNPROVEN', message: '旧验收轮的正式来源或修复关系无法唯一恢复，请核对原记录。' } });
       return false;
     }
     this.options.runs.update(run.id, {
@@ -1357,16 +1357,16 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
     const round = run.runtimeState.verificationRound!;
     const attempts = round.tests.map((test) => this.options.attempts.getById(test.attemptId));
     if (attempts.some((attempt) => attempt && ['outcome_unknown', 'cancelled', 'invalidated'].includes(attempt.status))) {
-      this.options.runs.update(run.id, { expectedRevision: run.revision, controlState: 'paused', error: { code: 'ZEUS_DIGITAL_TEAM_VERIFICATION_INCOMPLETE', message: '本轮并行测试有未知、取消或失效结果，核对前不启动修复。' } });
+      this.options.runs.update(run.id, { expectedRevision: run.revision, controlState: 'paused', error: { code: 'ASTRA_DIGITAL_TEAM_VERIFICATION_INCOMPLETE', message: '本轮并行测试有未知、取消或失效结果，核对前不启动修复。' } });
       return false;
     }
     if (attempts.some((attempt) => !attempt || ['prepared', 'dispatching', 'active'].includes(attempt.status))) return true;
     if (run.candidateSetSha256 !== round.candidateSetSha256) {
-      this.options.runs.update(run.id, { expectedRevision: run.revision, controlState: 'paused', error: { code: 'ZEUS_DIGITAL_TEAM_CANDIDATE_STALE', message: '并行验收候选已变化，必须重新核对全部测试。' } });
+      this.options.runs.update(run.id, { expectedRevision: run.revision, controlState: 'paused', error: { code: 'ASTRA_DIGITAL_TEAM_CANDIDATE_STALE', message: '并行验收候选已变化，必须重新核对全部测试。' } });
       return false;
     }
     if (attempts.some((attempt) => !['succeeded', 'failed'].includes(attempt!.status) || (attempt!.status === 'succeeded' && attempt!.verifiedCandidateSetSha256 !== round.candidateSetSha256))) {
-      this.options.runs.update(run.id, { expectedRevision: run.revision, controlState: 'paused', error: { code: 'ZEUS_DIGITAL_TEAM_VERIFICATION_INCOMPLETE', message: '本轮测试尚无准确候选的完整验真终态，不能接纳复验。' } });
+      this.options.runs.update(run.id, { expectedRevision: run.revision, controlState: 'paused', error: { code: 'ASTRA_DIGITAL_TEAM_VERIFICATION_INCOMPLETE', message: '本轮测试尚无准确候选的完整验真终态，不能接纳复验。' } });
       return false;
     }
     if (attempts.every((attempt) => attempt!.status === 'succeeded')) {
@@ -1376,8 +1376,8 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
       return true;
     }
     const failed = attempts.filter((attempt) => attempt!.status === 'failed');
-    if (failed.some((attempt) => attempt!.error?.code !== 'ZEUS_DIGITAL_TEAM_DEFECTS_FOUND' || !attempt!.result?.defects?.length)) {
-      this.options.runs.update(run.id, { expectedRevision: run.revision, controlState: 'paused', error: { code: 'ZEUS_DIGITAL_TEAM_VERIFICATION_INCOMPLETE', message: '本轮测试失败缺少已验真的正式缺陷，不能推断可自动修复。' } });
+    if (failed.some((attempt) => attempt!.error?.code !== 'ASTRA_DIGITAL_TEAM_DEFECTS_FOUND' || !attempt!.result?.defects?.length)) {
+      this.options.runs.update(run.id, { expectedRevision: run.revision, controlState: 'paused', error: { code: 'ASTRA_DIGITAL_TEAM_VERIFICATION_INCOMPLETE', message: '本轮测试失败缺少已验真的正式缺陷，不能推断可自动修复。' } });
       return false;
     }
     for (const attempt of failed) this.registerAttemptDefects(run, requireNode(run, attempt!.nodeId) as DigitalTeamEmployeeNode, attempt!, attempt!.result!);
@@ -1397,7 +1397,7 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
         expectedRevision: run.revision,
         controlState: 'paused',
         error: {
-          code: allowed ? 'ZEUS_DIGITAL_TEAM_REPAIR_LIMIT_REACHED' : 'ZEUS_DIGITAL_TEAM_REPAIR_AUTHORITY_REQUIRED',
+          code: allowed ? 'ASTRA_DIGITAL_TEAM_REPAIR_LIMIT_REACHED' : 'ASTRA_DIGITAL_TEAM_REPAIR_AUTHORITY_REQUIRED',
           message: allowed ? '自动修复额度已用尽，正式缺陷仍阻塞完成。' : '全部正式缺陷已登记；缺少预先授权修复员工或父任务代码权限。',
         },
       });
@@ -1433,7 +1433,7 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
         (child) => !child || ['outcome_unknown', 'failed', 'cancelled'].includes(child.status) || child.controlState === 'paused' || this.currentAttempts(child).some((attempt) => ['failed', 'outcome_unknown'].includes(attempt.status)),
       )
     ) {
-      this.options.runs.update(run.id, { expectedRevision: run.revision, controlState: 'paused', error: { code: 'ZEUS_DIGITAL_TEAM_REPAIR_BLOCKED', message: '本轮修复流程缺失、失败、暂停或结果未知，需要核对后继续。' } });
+      this.options.runs.update(run.id, { expectedRevision: run.revision, controlState: 'paused', error: { code: 'ASTRA_DIGITAL_TEAM_REPAIR_BLOCKED', message: '本轮修复流程缺失、失败、暂停或结果未知，需要核对后继续。' } });
       return false;
     }
     if (children.some((child) => child!.status !== 'completed')) return false;
@@ -1441,7 +1441,7 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
       const child = children.find((item) => item?.id === defect.repairRunId);
       const results = child ? this.currentAttempts(child).flatMap((attempt) => (attempt.status === 'succeeded' ? (attempt.result?.repositoryResults ?? []) : [])) : [];
       if (!child || !results.length || results.some((result) => result.repositoryId !== defect.repositoryId || result.baseSha !== defect.headSha) || results.every((result) => result.headSha === defect.headSha)) {
-        this.options.runs.update(run.id, { expectedRevision: run.revision, controlState: 'paused', error: { code: 'ZEUS_DIGITAL_TEAM_REPAIR_NO_PROGRESS', message: '修复没有从准确被测版本形成新的真实代码成果，已暂停。' } });
+        this.options.runs.update(run.id, { expectedRevision: run.revision, controlState: 'paused', error: { code: 'ASTRA_DIGITAL_TEAM_REPAIR_NO_PROGRESS', message: '修复没有从准确被测版本形成新的真实代码成果，已暂停。' } });
         return false;
       }
       this.options.defects.submitRepair(defect.id, child.id, results);
@@ -1476,7 +1476,7 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
   private createDefectRepairRun(parent: DigitalTeamWorkflowRunRecord, defect: DefectWorkflowRecord, childId: string): void {
     if (!this.options.runs.getById(childId)) {
       const task = this.options.tasks.getById(defect.defectTaskId);
-      if (!task || task.projectId !== parent.projectId) throw routeError('ZEUS_DIGITAL_TEAM_DEFECT_TASK_MISSING', '正式缺陷子任务不存在。');
+      if (!task || task.projectId !== parent.projectId) throw routeError('ASTRA_DIGITAL_TEAM_DEFECT_TASK_MISSING', '正式缺陷子任务不存在。');
       const repairEmployeeId = parent.definitionSnapshot.repairEmployeeId!;
       const node: DigitalTeamEmployeeNode = {
         id: 'repair',
@@ -1546,18 +1546,18 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
   private async reconcileAttempt(run: DigitalTeamWorkflowRunRecord, attempt: DigitalTeamNodeAttemptRecord): Promise<void> {
     if (attempt.status === 'dispatching') {
       if (!attempt.submissionId || !attempt.conversationId) {
-        if (!this.activeExternalAttemptIds.has(attempt.id)) this.markAttemptUnknown(attempt, 'ZEUS_DIGITAL_TEAM_DISPATCH_UNKNOWN', '派发没有留下耐久 submission，Zeus 不会自动重放。');
+        if (!this.activeExternalAttemptIds.has(attempt.id)) this.markAttemptUnknown(attempt, 'ASTRA_DIGITAL_TEAM_DISPATCH_UNKNOWN', '派发没有留下耐久 submission，Astra 不会自动重放。');
         return;
       }
       const turn = this.options.turns.listByConversation(attempt.conversationId).find((candidate) => candidate.clientSubmissionId === attempt.submissionId);
       if (!turn) {
         const submission = this.options.submissions.getById(attempt.submissionId);
         if (!submission || submission.conversationId !== attempt.conversationId) {
-          this.markAttemptUnknown(attempt, 'ZEUS_DIGITAL_TEAM_SUBMISSION_MISSING', '派发记录指向的 Provider submission 不存在或会话不一致。');
+          this.markAttemptUnknown(attempt, 'ASTRA_DIGITAL_TEAM_SUBMISSION_MISSING', '派发记录指向的 Provider submission 不存在或会话不一致。');
         } else if (['failed', 'cancelled', 'deleted'].includes(submission.status)) {
-          this.failAttempt(attempt, 'ZEUS_DIGITAL_TEAM_DISPATCH_FAILED', `Provider submission 以 ${submission.status} 结束且没有创建轮次。`);
+          this.failAttempt(attempt, 'ASTRA_DIGITAL_TEAM_DISPATCH_FAILED', `Provider submission 以 ${submission.status} 结束且没有创建轮次。`);
         } else if (['completed', 'resolved'].includes(submission.status)) {
-          this.markAttemptUnknown(attempt, 'ZEUS_DIGITAL_TEAM_TURN_MISSING', 'Provider submission 已结束但没有可验真的轮次。');
+          this.markAttemptUnknown(attempt, 'ASTRA_DIGITAL_TEAM_TURN_MISSING', 'Provider submission 已结束但没有可验真的轮次。');
         }
         return;
       }
@@ -1579,7 +1579,7 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
     const turn = this.options.turns.listByConversation(attempt.conversationId).find((candidate) => candidate.id === attempt.turnId);
     if (!turn || !terminalTurnStatuses.has(turn.status)) return;
     if (turn.status !== 'completed') {
-      this.failAttempt(attempt, 'ZEUS_DIGITAL_TEAM_TURN_FAILED', `Provider 轮次以 ${turn.status} 结束。`);
+      this.failAttempt(attempt, 'ASTRA_DIGITAL_TEAM_TURN_FAILED', `Provider 轮次以 ${turn.status} 结束。`);
       return;
     }
     const node = requireNode(run, attempt.nodeId);
@@ -1713,8 +1713,8 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
       const latest = this.options.attempts.getById(attempt.id);
       if (latest && inFlightAttemptStatuses.has(latest.status)) {
         const message = error instanceof Error ? error.message : String(error);
-        if (!externalOutcomeUncertain || error instanceof DigitalTeamWorkflowRouteError || providerWriteDefinitelyDidNotStart(error)) this.failAttempt(latest, 'ZEUS_DIGITAL_TEAM_DISPATCH_FAILED', message);
-        else this.markAttemptUnknown(latest, 'ZEUS_DIGITAL_TEAM_EXTERNAL_OUTCOME_UNKNOWN', message);
+        if (!externalOutcomeUncertain || error instanceof DigitalTeamWorkflowRouteError || providerWriteDefinitelyDidNotStart(error)) this.failAttempt(latest, 'ASTRA_DIGITAL_TEAM_DISPATCH_FAILED', message);
+        else this.markAttemptUnknown(latest, 'ASTRA_DIGITAL_TEAM_EXTERNAL_OUTCOME_UNKNOWN', message);
       }
     } finally {
       this.activeExternalAttemptIds.delete(attempt.id);
@@ -1723,7 +1723,7 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
   }
 
   /** 写入节点从 exact base 和全部上游工作提交准备独立工作区。 */
-  private async prepareEmployeeWorkspace(run: DigitalTeamWorkflowRunRecord, node: DigitalTeamEmployeeNode, attempt: DigitalTeamNodeAttemptRecord): Promise<ZeusTaskWorkspaceRecord | null> {
+  private async prepareEmployeeWorkspace(run: DigitalTeamWorkflowRunRecord, node: DigitalTeamEmployeeNode, attempt: DigitalTeamNodeAttemptRecord): Promise<AstraTaskWorkspaceRecord | null> {
     /** 新人工入口从明确交接代码开始，父验收的原始基线仍保留供审计。 */
     const inputBases = run.runtimeState.entryCodeRevisions ?? run.baseRevisions;
     if (node.data.executionMode === 'read_only') {
@@ -1740,17 +1740,17 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
         baseSha: base.baseSha,
         upstreamCommitShas,
       });
-      if (prepared.state !== 'ready' || !prepared.candidateSha) throw routeError('ZEUS_DIGITAL_TEAM_WORKSPACE_CONFLICT', `上游代码成果存在未解决冲突：${prepared.conflictFiles.join('、')}`);
+      if (prepared.state !== 'ready' || !prepared.candidateSha) throw routeError('ASTRA_DIGITAL_TEAM_WORKSPACE_CONFLICT', `上游代码成果存在未解决冲突：${prepared.conflictFiles.join('、')}`);
       return this.registerPreparedWorkspace(run, attempt.id, repository, base, prepared.worktreePath, prepared.branchName, prepared.candidateSha);
     }
     if (node.data.executionMode === 'candidate_read_only') {
-      if (run.candidateRevisions.length !== 1) throw routeError('ZEUS_DIGITAL_TEAM_MULTI_REPOSITORY_UNSUPPORTED', '当前真实验证入口要求运行只有一个候选仓库。');
+      if (run.candidateRevisions.length !== 1) throw routeError('ASTRA_DIGITAL_TEAM_MULTI_REPOSITORY_UNSUPPORTED', '当前真实验证入口要求运行只有一个候选仓库。');
       /** 每份测试从同一准确候选建立独立现场，命令与环境占用不会相互干扰。 */
       const candidate = run.candidateRevisions[0]!;
       const workspace = this.options.workspaces.getById(candidate.workspaceRef);
       const review = workspace?.worktreePath ? await getTaskWorkspaceReview(workspace.worktreePath) : null;
       if (!workspace?.environmentId || workspace.taskId !== run.taskId || workspace.projectId !== run.projectId || workspace.repositoryId !== candidate.repositoryId || !review?.clean || review.headSha !== candidate.headSha)
-        throw routeError('ZEUS_DIGITAL_TEAM_CANDIDATE_STALE', '候选工作区不存在、已变化或包含未提交修改。');
+        throw routeError('ASTRA_DIGITAL_TEAM_CANDIDATE_STALE', '候选工作区不存在、已变化或包含未提交修改。');
       const repository = this.requireRepository(run.projectId, candidate.repositoryId);
       const base = { repositoryId: candidate.repositoryId, sourceRef: 'HEAD', baseSha: candidate.headSha };
       const prepared = await prepareWorkflowCandidate({
@@ -1761,10 +1761,10 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
         baseSha: candidate.headSha,
         upstreamCommitShas: [],
       });
-      if (prepared.state !== 'ready' || prepared.candidateSha !== candidate.headSha) throw routeError('ZEUS_DIGITAL_TEAM_CANDIDATE_STALE', '独立验收现场没有保持准确候选版本。');
+      if (prepared.state !== 'ready' || prepared.candidateSha !== candidate.headSha) throw routeError('ASTRA_DIGITAL_TEAM_CANDIDATE_STALE', '独立验收现场没有保持准确候选版本。');
       return this.registerPreparedWorkspace(run, attempt.id, repository, base, prepared.worktreePath, prepared.branchName, candidate.headSha);
     }
-    if (inputBases.length !== 1) throw routeError('ZEUS_DIGITAL_TEAM_MULTI_REPOSITORY_UNSUPPORTED', '当前真实开发入口要求项目只登记一个 Git 仓库。');
+    if (inputBases.length !== 1) throw routeError('ASTRA_DIGITAL_TEAM_MULTI_REPOSITORY_UNSUPPORTED', '当前真实开发入口要求项目只登记一个 Git 仓库。');
     const base = inputBases[0]!;
     const repository = this.requireRepository(run.projectId, base.repositoryId);
     const upstreamCommitShas = collectUpstreamWorkCommits(run, node.id, this.currentAttempts(run), base.repositoryId);
@@ -1777,7 +1777,7 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
       baseSha: base.baseSha,
       upstreamCommitShas,
     });
-    if (prepared.state !== 'ready' || !prepared.candidateSha) throw routeError('ZEUS_DIGITAL_TEAM_WORKSPACE_CONFLICT', `工作节点存在未解决冲突：${prepared.conflictFiles.join('、')}`);
+    if (prepared.state !== 'ready' || !prepared.candidateSha) throw routeError('ASTRA_DIGITAL_TEAM_WORKSPACE_CONFLICT', `工作节点存在未解决冲突：${prepared.conflictFiles.join('、')}`);
     return this.registerPreparedWorkspace(run, attempt.id, repository, base, prepared.worktreePath, prepared.branchName, prepared.candidateSha);
   }
 
@@ -1789,11 +1789,11 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
     try {
       /** Git 候选创建前先保存外部动作身份，进程退出后只核对、不盲目重放。 */
       await this.options.save();
-      if (run.baseRevisions.length !== 1) throw routeError('ZEUS_DIGITAL_TEAM_MULTI_REPOSITORY_UNSUPPORTED', '当前内部候选入口要求项目只登记一个 Git 仓库。');
+      if (run.baseRevisions.length !== 1) throw routeError('ASTRA_DIGITAL_TEAM_MULTI_REPOSITORY_UNSUPPORTED', '当前内部候选入口要求项目只登记一个 Git 仓库。');
       const base = run.baseRevisions[0]!;
       const repository = this.requireRepository(run.projectId, base.repositoryId);
       const upstreamCommitShas = collectAllWorkCommits(run, this.currentAttempts(run), base.repositoryId);
-      if (upstreamCommitShas.length === 0) throw routeError('ZEUS_DIGITAL_TEAM_INTEGRATION_INPUT_MISSING', '没有可核对的写入节点提交。');
+      if (upstreamCommitShas.length === 0) throw routeError('ASTRA_DIGITAL_TEAM_INTEGRATION_INPUT_MISSING', '没有可核对的写入节点提交。');
       externalOutcomeUncertain = true;
       const prepared = await prepareWorkflowCandidate({
         repositoryPath: repository.localPath,
@@ -1806,7 +1806,7 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
       });
       externalOutcomeUncertain = false;
       if (prepared.state !== 'ready' || !prepared.candidateSha) {
-        this.failAttempt(dispatching, 'ZEUS_DIGITAL_TEAM_INTEGRATION_CONFLICT', `候选存在冲突：${prepared.conflictFiles.join('、')}`);
+        this.failAttempt(dispatching, 'ASTRA_DIGITAL_TEAM_INTEGRATION_CONFLICT', `候选存在冲突：${prepared.conflictFiles.join('、')}`);
         return;
       }
       const workspace = this.registerPreparedWorkspace(run, attempt.id, repository, base, prepared.worktreePath, prepared.branchName, prepared.candidateSha);
@@ -1826,8 +1826,8 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
       const latest = this.options.attempts.getById(attempt.id);
       if (latest && latest.status === 'dispatching') {
         const message = error instanceof Error ? error.message : String(error);
-        if (!externalOutcomeUncertain || error instanceof DigitalTeamWorkflowRouteError) this.failAttempt(latest, 'ZEUS_DIGITAL_TEAM_INTEGRATION_FAILED', message);
-        else this.markAttemptUnknown(latest, 'ZEUS_DIGITAL_TEAM_INTEGRATION_UNKNOWN', message);
+        if (!externalOutcomeUncertain || error instanceof DigitalTeamWorkflowRouteError) this.failAttempt(latest, 'ASTRA_DIGITAL_TEAM_INTEGRATION_FAILED', message);
+        else this.markAttemptUnknown(latest, 'ASTRA_DIGITAL_TEAM_INTEGRATION_UNKNOWN', message);
       }
     } finally {
       this.activeExternalAttemptIds.delete(attempt.id);
@@ -1846,7 +1846,7 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
     await this.options.save();
     const operationId = stableIdentity('digital_team_candidate', `${latestRun.id}\0${sourceSha256}`);
     try {
-      if (latestRun.baseRevisions.length !== 1) throw routeError('ZEUS_DIGITAL_TEAM_MULTI_REPOSITORY_UNSUPPORTED', '当前自动代码候选入口要求项目只登记一个 Git 仓库。');
+      if (latestRun.baseRevisions.length !== 1) throw routeError('ASTRA_DIGITAL_TEAM_MULTI_REPOSITORY_UNSUPPORTED', '当前自动代码候选入口要求项目只登记一个 Git 仓库。');
       const base = latestRun.baseRevisions[0]!;
       const repository = this.requireRepository(latestRun.projectId, base.repositoryId);
       const upstreamCommitShas = [
@@ -1856,12 +1856,12 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
           ...repairs.filter((result) => result.repositoryId === base.repositoryId).map((result) => result.headSha),
         ]),
       ];
-      if (upstreamCommitShas.length === 0 && !required) throw routeError('ZEUS_DIGITAL_TEAM_INTEGRATION_INPUT_MISSING', '代码分工没有提交可集成的版本。');
+      if (upstreamCommitShas.length === 0 && !required) throw routeError('ASTRA_DIGITAL_TEAM_INTEGRATION_INPUT_MISSING', '代码分工没有提交可集成的版本。');
       const prepared = await prepareWorkflowCandidate({
         repositoryPath: repository.localPath,
         projectSlug: this.requireProject(latestRun.projectId).slug,
         candidateId: operationId,
-        branchName: `zeus/digital-team-${sha256(`${latestRun.id}\0${sourceSha256}\0${repository.id}`).slice(0, 20)}`,
+        branchName: `astra/digital-team-${sha256(`${latestRun.id}\0${sourceSha256}\0${repository.id}`).slice(0, 20)}`,
         baseSha: base.baseSha,
         upstreamCommitShas,
       });
@@ -1870,7 +1870,7 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
           expectedRevision: latestRun.revision,
           status: 'executing',
           controlState: 'paused',
-          error: { code: 'ZEUS_DIGITAL_TEAM_INTEGRATION_CONFLICT', message: `代码成果存在冲突：${prepared.conflictFiles.join('、')}。请返工相关员工分工后重试。` },
+          error: { code: 'ASTRA_DIGITAL_TEAM_INTEGRATION_CONFLICT', message: `代码成果存在冲突：${prepared.conflictFiles.join('、')}。请返工相关员工分工后重试。` },
         });
         return false;
       }
@@ -1895,17 +1895,17 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
   private registerPreparedWorkspace(
     run: DigitalTeamWorkflowRunRecord,
     operationId: string,
-    repository: ZeusProjectRepositoryRecord,
+    repository: AstraProjectRepositoryRecord,
     base: DigitalTeamBaseRevision,
     worktreePath: string,
     branchName: string,
     inputHeadSha: string,
-  ): ZeusTaskWorkspaceRecord {
+  ): AstraTaskWorkspaceRecord {
     const environmentId = stableIdentity('task_environment', operationId).slice(0, 41);
     const workspaceId = stableIdentity('task_workspace', `${operationId}\0${repository.id}`).slice(0, 39);
     const existing = this.options.workspaces.getById(workspaceId);
     if (existing) {
-      if (existing.taskId !== run.taskId || existing.worktreePath !== worktreePath || existing.headSha !== inputHeadSha) throw routeError('ZEUS_DIGITAL_TEAM_WORKSPACE_MISMATCH', '恢复的工作区与冻结节点输入不一致。');
+      if (existing.taskId !== run.taskId || existing.worktreePath !== worktreePath || existing.headSha !== inputHeadSha) throw routeError('ASTRA_DIGITAL_TEAM_WORKSPACE_MISMATCH', '恢复的工作区与冻结节点输入不一致。');
       return existing;
     }
     const environment = this.options.environments.getById(environmentId) ?? this.options.environments.create({ id: environmentId, projectId: run.projectId, taskId: run.taskId, rootPath: worktreePath, state: 'ready' });
@@ -1933,7 +1933,7 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
     const pending = isRecord(attempt.artifactRef) && attempt.artifactRef.kind === 'pending_team_plan' ? attempt.artifactRef.plan : null;
     const errors = validateDigitalTeamStructuredPlan(run.definitionSnapshot, pending);
     if (errors.length > 0) {
-      this.failAttempt(attempt, 'ZEUS_DIGITAL_TEAM_PLAN_MISSING', errors[0] ?? '负责人 未提交结构化计划。');
+      this.failAttempt(attempt, 'ASTRA_DIGITAL_TEAM_PLAN_MISSING', errors[0] ?? '负责人 未提交结构化计划。');
       return;
     }
     const latestRun = this.options.runs.getById(run.id)!;
@@ -1947,7 +1947,7 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
   private async acceptTerminalResult(run: DigitalTeamWorkflowRunRecord, node: DigitalTeamEmployeeNode, attempt: DigitalTeamNodeAttemptRecord): Promise<void> {
     const submittedResult = attempt.result;
     if (!submittedResult) {
-      this.failAttempt(attempt, 'ZEUS_DIGITAL_TEAM_RESULT_MISSING', 'Provider 轮次结束前未提交结构化结果。');
+      this.failAttempt(attempt, 'ASTRA_DIGITAL_TEAM_RESULT_MISSING', 'Provider 轮次结束前未提交结构化结果。');
       return;
     }
     /** 内部证据身份、摘要和状态只由 Core 从当前准确轮次生成，模型不能伪造或猜测。 */
@@ -1995,11 +1995,11 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
         return;
       }
       if (result.defects?.length) {
-        this.failAttempt(attempt, 'ZEUS_DIGITAL_TEAM_DEFECTS_FOUND', result.summary, result);
+        this.failAttempt(attempt, 'ASTRA_DIGITAL_TEAM_DEFECTS_FOUND', result.summary, result);
         return;
       }
       if (result.outcome !== 'succeeded' || (node.data.purpose === 'verify' && result.verification !== 'passed')) {
-        this.failAttempt(attempt, 'ZEUS_DIGITAL_TEAM_RESULT_FAILED', result.summary, result);
+        this.failAttempt(attempt, 'ASTRA_DIGITAL_TEAM_RESULT_FAILED', result.summary, result);
         return;
       }
       const latest = this.options.attempts.getById(attempt.id)!;
@@ -2029,7 +2029,7 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
       }
       if (statusId && !(this.options.isCompletedTaskStatus?.(run.projectId, statusId) ?? statusId === 'completed')) this.options.advanceTaskStatus?.(run.taskId, statusId, { runId: run.id, nodeId: node.id, phase: 'completed' });
     } catch (error) {
-      this.failAttempt(attempt, 'ZEUS_DIGITAL_TEAM_RESULT_EVIDENCE_INVALID', error instanceof Error ? error.message : String(error), result);
+      this.failAttempt(attempt, 'ASTRA_DIGITAL_TEAM_RESULT_EVIDENCE_INVALID', error instanceof Error ? error.message : String(error), result);
     }
   }
 
@@ -2115,41 +2115,41 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
   private async invokeWorkTool(call: BrowserAutomationToolCall): Promise<BrowserAutomationToolResult> {
     try {
       const turn = this.options.turns.listByConversation(call.conversationId).find((candidate) => candidate.providerThreadId === call.threadId && candidate.providerTurnId === call.turnId);
-      if (!turn) throw routeError('ZEUS_DIGITAL_TEAM_TOOL_SCOPE', '当前 Provider 轮次未登记。');
+      if (!turn) throw routeError('ASTRA_DIGITAL_TEAM_TOOL_SCOPE', '当前 Provider 轮次未登记。');
       const conversation = this.options.conversations.getRecordById(call.conversationId);
-      if (!conversation?.taskId) throw routeError('ZEUS_DIGITAL_TEAM_TOOL_SCOPE', '当前会话不属于任务。');
+      if (!conversation?.taskId) throw routeError('ASTRA_DIGITAL_TEAM_TOOL_SCOPE', '当前会话不属于任务。');
       const attempt = this.options.runs
         .listByTask(conversation.taskId)
         .flatMap((run) => this.options.attempts.listByRun(run.id))
         .find((candidate) => candidate.conversationId === call.conversationId && candidate.submissionId === turn.clientSubmissionId && candidate.turnId === turn.id && candidate.status === 'active');
-      if (!attempt || this.options.attempts.getCurrentByNode(attempt.runId, attempt.nodeId)?.id !== attempt.id) throw routeError('ZEUS_DIGITAL_TEAM_TOOL_SCOPE', '该轮次不是当前数字团队节点尝试。');
+      if (!attempt || this.options.attempts.getCurrentByNode(attempt.runId, attempt.nodeId)?.id !== attempt.id) throw routeError('ASTRA_DIGITAL_TEAM_TOOL_SCOPE', '该轮次不是当前数字团队节点尝试。');
       const run = this.options.runs.getById(attempt.runId)!;
       const node = requireNode(run, attempt.nodeId);
-      if (node.type !== 'employee') throw routeError('ZEUS_DIGITAL_TEAM_TOOL_SCOPE', '只有员工节点可以提交结构化结果。');
+      if (node.type !== 'employee') throw routeError('ASTRA_DIGITAL_TEAM_TOOL_SCOPE', '只有员工节点可以提交结构化结果。');
       if (call.tool === 'submit_team_plan') {
-        if (node.data.purpose !== 'plan') throw routeError('ZEUS_DIGITAL_TEAM_TOOL_SCOPE', '当前节点不是负责人规划节点。');
+        if (node.data.purpose !== 'plan') throw routeError('ASTRA_DIGITAL_TEAM_TOOL_SCOPE', '当前节点不是负责人规划节点。');
         const errors = validateDigitalTeamStructuredPlan(run.definitionSnapshot, call.arguments);
-        if (errors.length > 0) throw routeError('ZEUS_DIGITAL_TEAM_PLAN_INVALID', errors[0]!, 400);
+        if (errors.length > 0) throw routeError('ASTRA_DIGITAL_TEAM_PLAN_INVALID', errors[0]!, 400);
         const next = { kind: 'pending_team_plan', plan: structuredClone(call.arguments), callId: call.callId, turnId: turn.id };
-        if (attempt.artifactRef && stableJson(attempt.artifactRef) !== stableJson(next)) throw routeError('ZEUS_DIGITAL_TEAM_TOOL_REPLAY_CONFLICT', '当前尝试已提交不同规划。');
+        if (attempt.artifactRef && stableJson(attempt.artifactRef) !== stableJson(next)) throw routeError('ASTRA_DIGITAL_TEAM_TOOL_REPLAY_CONFLICT', '当前尝试已提交不同规划。');
         if (!attempt.artifactRef) this.options.attempts.update(attempt.id, { expectedRevision: attempt.revision, artifactRef: next });
       } else if (call.tool === 'submit_team_result') {
-        if (!isStructuredResultSubmission(call.arguments)) throw routeError('ZEUS_DIGITAL_TEAM_RESULT_INVALID', '结构化结果字段不完整。', 400);
+        if (!isStructuredResultSubmission(call.arguments)) throw routeError('ASTRA_DIGITAL_TEAM_RESULT_INVALID', '结构化结果字段不完整。', 400);
         /** 在活跃轮次拒绝字符串化或不完整引用，让员工立即修正而不是交付后才失败。 */
         if (call.arguments.artifactRefs.some((reference) => !isRecord(reference) || typeof reference.sha256 !== 'string' || !isRecord(reference.owner) || typeof reference.owner.kind !== 'string' || typeof reference.owner.id !== 'string'))
-          throw routeError('ZEUS_DIGITAL_TEAM_RESULT_INVALID', 'artifactRefs 必须填写 publish_artifact 返回的对象，包含 sha256 和 owner；不能填写 JSON 字符串。', 400);
+          throw routeError('ASTRA_DIGITAL_TEAM_RESULT_INVALID', 'artifactRefs 必须填写 publish_artifact 返回的对象，包含 sha256 和 owner；不能填写 JSON 字符串。', 400);
         /** 在写入待核验结果前反馈职责字段错误，让只读节点在当前轮次纠正，避免结束后才发现无法采用。 */
         if (node.data.executionMode !== 'isolated_write' && call.arguments.repositoryResults.length > 0)
-          throw routeError('ZEUS_DIGITAL_TEAM_RESULT_INVALID', '只读节点的 repositoryResults 必须为空数组；请将已验证候选填写到 verifiedCandidates 后重新提交。', 400);
+          throw routeError('ASTRA_DIGITAL_TEAM_RESULT_INVALID', '只读节点的 repositoryResults 必须为空数组；请将已验证候选填写到 verifiedCandidates 后重新提交。', 400);
         /** 先保存业务结论；准确证据在轮次终态后由 Core 补齐。 */
         if (node.data.outputSchema) {
           const issue = workflowValueIssue(call.arguments.output, node.data.outputSchema);
-          if (issue) throw routeError('ZEUS_WORKFLOW_OUTPUT_INVALID', issue, 400);
+          if (issue) throw routeError('ASTRA_WORKFLOW_OUTPUT_INVALID', issue, 400);
         }
         const result = { ...structuredClone(call.arguments), evidence: [] } as DigitalTeamStructuredResult;
-        if (attempt.result && stableJson(attempt.result) !== stableJson(result)) throw routeError('ZEUS_DIGITAL_TEAM_TOOL_REPLAY_CONFLICT', '当前尝试已提交不同结果。');
+        if (attempt.result && stableJson(attempt.result) !== stableJson(result)) throw routeError('ASTRA_DIGITAL_TEAM_TOOL_REPLAY_CONFLICT', '当前尝试已提交不同结果。');
         if (!attempt.result) this.options.attempts.update(attempt.id, { expectedRevision: attempt.revision, result });
-      } else throw routeError('ZEUS_DIGITAL_TEAM_TOOL_UNKNOWN', '不支持该数字团队工具。', 400);
+      } else throw routeError('ASTRA_DIGITAL_TEAM_TOOL_UNKNOWN', '不支持该数字团队工具。', 400);
       await this.options.save();
       this.publishRunChanged(run.id);
       this.kick();
@@ -2185,7 +2185,7 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
     if (!latest || !['active', 'dispatching', 'prepared'].includes(latest.status)) return;
     this.options.attempts.update(latest.id, { expectedRevision: latest.revision, status: 'failed', ...(result ? { result } : {}), error: { code, message }, completedAt: this.options.now().toISOString() });
     const run = this.options.runs.getById(latest.runId);
-    if (run && !['completed', 'failed', 'cancelled', 'outcome_unknown'].includes(run.status)) this.options.runs.update(run.id, { expectedRevision: run.revision, error: { code: 'ZEUS_DIGITAL_TEAM_NODE_FAILED', message } });
+    if (run && !['completed', 'failed', 'cancelled', 'outcome_unknown'].includes(run.status)) this.options.runs.update(run.id, { expectedRevision: run.revision, error: { code: 'ASTRA_DIGITAL_TEAM_NODE_FAILED', message } });
     if (latest.workRunId) this.options.taskWork.settleWorkflowWorkItem(latest.workRunId, 'failed', message);
   }
 
@@ -2224,23 +2224,23 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
   /** 要求项目存在。 */
   private requireProject(projectId: string) {
     const project = this.options.projects.getById(projectId);
-    if (!project) throw routeError('ZEUS_PROJECT_NOT_FOUND', '项目不存在。', 404);
+    if (!project) throw routeError('ASTRA_PROJECT_NOT_FOUND', '项目不存在。', 404);
     return project;
   }
 
   /** 要求运行存在且修订准确。 */
   private requireRun(runId: string, expectedRevision?: number): DigitalTeamWorkflowRunRecord {
     const run = this.options.runs.getById(runId);
-    if (!run) throw routeError('ZEUS_DIGITAL_TEAM_RUN_NOT_FOUND', '数字团队运行不存在。', 404);
-    if (expectedRevision !== undefined && (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1)) throw routeError('ZEUS_DIGITAL_TEAM_REVISION_INVALID', '运行修订无效。', 400);
-    if (expectedRevision !== undefined && run.revision !== expectedRevision) throw routeError('ZEUS_DIGITAL_TEAM_REVISION_CONFLICT', '运行已变化，请刷新后重试。');
+    if (!run) throw routeError('ASTRA_DIGITAL_TEAM_RUN_NOT_FOUND', '数字团队运行不存在。', 404);
+    if (expectedRevision !== undefined && (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1)) throw routeError('ASTRA_DIGITAL_TEAM_REVISION_INVALID', '运行修订无效。', 400);
+    if (expectedRevision !== undefined && run.revision !== expectedRevision) throw routeError('ASTRA_DIGITAL_TEAM_REVISION_CONFLICT', '运行已变化，请刷新后重试。');
     return run;
   }
 
   /** 要求逐仓登记存在且仍属于项目。 */
-  private requireRepository(projectId: string, repositoryId: string): ZeusProjectRepositoryRecord {
+  private requireRepository(projectId: string, repositoryId: string): AstraProjectRepositoryRecord {
     const repository = this.options.projectRepositories.listByProject(projectId).find((candidate) => candidate.id === repositoryId);
-    if (!repository) throw routeError('ZEUS_DIGITAL_TEAM_REPOSITORY_STALE', '冻结仓库登记已经失效。');
+    if (!repository) throw routeError('ASTRA_DIGITAL_TEAM_REPOSITORY_STALE', '冻结仓库登记已经失效。');
     return repository;
   }
 
@@ -2249,7 +2249,7 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
     const snapshot = run.roleSnapshots.find((candidate) => candidate.employeeId === employeeId);
     const configuration = snapshot?.configuration;
     if (!snapshot || !isRecord(configuration) || configuration.id !== employeeId || configuration.projectId !== run.projectId || configuration.revision !== snapshot.employeeRevision) {
-      throw routeError('ZEUS_DIGITAL_TEAM_EMPLOYEE_SNAPSHOT_INVALID', '运行中的冻结员工配置已损坏。', 500);
+      throw routeError('ASTRA_DIGITAL_TEAM_EMPLOYEE_SNAPSHOT_INVALID', '运行中的冻结员工配置已损坏。', 500);
     }
     return structuredClone(configuration) as unknown as DigitalEmployeeRecord;
   }
@@ -2259,10 +2259,10 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
     const current = new Map(this.currentAttempts(run).map((attempt) => [attempt.nodeId, attempt]));
     for (const predecessorId of directPredecessorIds(run, node.id)) {
       const predecessor = current.get(predecessorId);
-      if (!predecessor || predecessor.status !== 'succeeded') throw routeError('ZEUS_DIGITAL_TEAM_APPROVAL_UPSTREAM_INCOMPLETE', '批准节点的上游尚未成功完成。');
+      if (!predecessor || predecessor.status !== 'succeeded') throw routeError('ASTRA_DIGITAL_TEAM_APPROVAL_UPSTREAM_INCOMPLETE', '批准节点的上游尚未成功完成。');
       if (predecessor.turnId) {
         const turn = predecessor.conversationId ? this.options.turns.listByConversation(predecessor.conversationId).find((candidate) => candidate.id === predecessor.turnId) : undefined;
-        if (!turn || turn.status !== 'completed') throw routeError('ZEUS_DIGITAL_TEAM_APPROVAL_UPSTREAM_INCOMPLETE', '上游 Provider 轮次尚未成功终结。');
+        if (!turn || turn.status !== 'completed') throw routeError('ASTRA_DIGITAL_TEAM_APPROVAL_UPSTREAM_INCOMPLETE', '上游 Provider 轮次尚未成功终结。');
       }
     }
   }
@@ -2270,7 +2270,7 @@ export class DigitalTeamWorkflowCoordinator implements DigitalTeamWorkflowRouteC
 
 /** Provider 登录门禁发生在写入前，可以安全归类为失败并允许人工返工。 */
 function providerWriteDefinitelyDidNotStart(error: unknown): boolean {
-  return Boolean(error && typeof error === 'object' && Reflect.get(error, 'code') === 'ZEUS_CODEX_LOGIN_REQUIRED');
+  return Boolean(error && typeof error === 'object' && Reflect.get(error, 'code') === 'ASTRA_CODEX_LOGIN_REQUIRED');
 }
 
 /** 直接前驱全部成功后才可派发。 */
@@ -2289,7 +2289,7 @@ function directPredecessorIds(run: DigitalTeamWorkflowRunRecord, nodeId: string)
 function reworkRunStatus(node: DigitalTeamNode): Extract<DigitalTeamWorkflowRunRecord['status'], 'planning' | 'executing' | 'verifying' | 'summarizing'> {
   if (node.type === 'code_integration') return 'executing';
   if (['invoke', 'await', 'route', 'join'].includes(node.type)) return 'executing';
-  if (node.type !== 'employee') throw routeError('ZEUS_DIGITAL_TEAM_REWORK_INVALID', '该节点不支持返工。', 400);
+  if (node.type !== 'employee') throw routeError('ASTRA_DIGITAL_TEAM_REWORK_INVALID', '该节点不支持返工。', 400);
   if (node.data.purpose === 'plan') return 'planning';
   if (node.data.purpose === 'verify') return 'verifying';
   if (node.data.purpose === 'summary') return 'summarizing';
@@ -2421,14 +2421,14 @@ function buildNodePrompt(run: DigitalTeamWorkflowRunRecord, node: DigitalTeamEmp
   /** 保留各冻结图原有提交入口，不改变旧规划工具与当前结果工具的范围。 */
   const action =
     node.data.purpose === 'plan' && run.definitionSnapshot.schemaGeneration !== digitalTeamWorkflowSchemaGeneration
-      ? '请使用 zeus_work.submit_team_plan 提交计划，逐项覆盖 planningScope.existingWork；需要额外分工时，只能使用本次已授权成员，以新的 nodeId、employeeId 和可选 dependencyIds 指定。'
-      : '请使用 zeus_work.submit_team_result 提交结构化结果；最终文字不会推进流程。上游资料先读目录和摘要，按需读取有界正文。测试发现正式阻塞缺陷时先用 zeus_work.inspect 查询当前真实命令证据身份，提交 outcome=failed、verification=failed，以及 defects 中稳定 key、title、description、reproductionEvidence、repositoryId、准确被测 headSha。开发自查局部修正留在本分工，不创建缺陷子任务。';
+      ? '请使用 astra_work.submit_team_plan 提交计划，逐项覆盖 planningScope.existingWork；需要额外分工时，只能使用本次已授权成员，以新的 nodeId、employeeId 和可选 dependencyIds 指定。'
+      : '请使用 astra_work.submit_team_result 提交结构化结果；最终文字不会推进流程。上游资料先读目录和摘要，按需读取有界正文。测试发现正式阻塞缺陷时先用 astra_work.inspect 查询当前真实命令证据身份，提交 outcome=failed、verification=failed，以及 defects 中稳定 key、title、description、reproductionEvidence、repositoryId、准确被测 headSha。开发自查局部修正留在本分工，不创建缺陷子任务。';
   return `${node.data.instructions}\n\n数字团队冻结上下文：\n${stableJson({ runId: run.id, nodeId: node.id, attempt: attempt.attempt, executionMode: node.data.executionMode, acceptanceCriteria: node.data.acceptanceCriteria, expectedDeliverables: node.data.expectedDeliverables, planningScope, authorizedMembers: node.data.purpose === 'plan' ? run.roleSnapshots.filter((member) => node.data.settings?.delegation?.employeeIds.includes(member.employeeId)).map((member) => ({ employeeId: member.employeeId, name: member.configuration.name, role: member.configuration.role })) : undefined, reworkReason, previousResult: previous ? { summary: previous.result?.summary, remainingIssues: previous.result?.remainingIssues, evidence: previous.result?.evidence, deliverableId: previous.deliverableId, artifactRef: previous.artifactRef } : undefined, taskFacts: run.taskFacts, plan: run.plan, baseRevisions: run.baseRevisions, candidateRevisions: run.candidateRevisions, verificationCommands: node.data.purpose === 'verify' ? node.data.verificationCommands : undefined, assignment, upstream })}\n\n${completionBoundary}\n${readOnlyDelivery}\n\n${action}`;
 }
 
 /** 构造符合现有分支约束的短稳定名字。 */
 function workflowBranchName(run: DigitalTeamWorkflowRunRecord, node: DigitalTeamNode, attempt: DigitalTeamNodeAttemptRecord, repositoryId: string): string {
-  return `zeus/digital-team-${sha256(`${run.id}\0${node.id}\0${attempt.attempt}\0${repositoryId}`).slice(0, 20)}`;
+  return `astra/digital-team-${sha256(`${run.id}\0${node.id}\0${attempt.attempt}\0${repositoryId}`).slice(0, 20)}`;
 }
 
 /** 构造稳定节点 attempt 身份。 */
@@ -2490,13 +2490,13 @@ function isStructuredResultSubmission(value: unknown): value is Omit<DigitalTeam
 /** 要求冻结画布节点存在。 */
 function requireNode(run: DigitalTeamWorkflowRunRecord, nodeId: string): DigitalTeamNode {
   const node = digitalTeamExecutionDefinition(run).nodes.find((candidate) => candidate.id === nodeId);
-  if (!node) throw routeError('ZEUS_DIGITAL_TEAM_NODE_NOT_FOUND', '运行节点不存在。', 404);
+  if (!node) throw routeError('ASTRA_DIGITAL_TEAM_NODE_NOT_FOUND', '运行节点不存在。', 404);
   return node;
 }
 
 /** 人工批准拒绝系统或 worker 冒充用户。 */
 function requireHumanActor(context: DigitalTeamCommandContext): void {
-  if (!['user', 'local_api', 'remote_control'].includes(context.actor.kind)) throw routeError('ZEUS_DIGITAL_TEAM_APPROVAL_ACTOR_INVALID', '人工批准必须由真实用户入口发起。', 400);
+  if (!['user', 'local_api', 'remote_control'].includes(context.actor.kind)) throw routeError('ASTRA_DIGITAL_TEAM_APPROVAL_ACTOR_INVALID', '人工批准必须由真实用户入口发起。', 400);
 }
 
 /** 读取任务事实布尔开关。 */
@@ -2506,7 +2506,7 @@ function taskFactBoolean(facts: Record<string, unknown>, key: string, fallback: 
 
 /** 校验有界必填文字。 */
 function requiredText(value: unknown, message: string, maximum: number): string {
-  if (typeof value !== 'string' || !value.trim() || value.trim().length > maximum) throw routeError('ZEUS_DIGITAL_TEAM_INPUT_INVALID', message, 400);
+  if (typeof value !== 'string' || !value.trim() || value.trim().length > maximum) throw routeError('ASTRA_DIGITAL_TEAM_INPUT_INVALID', message, 400);
   return value.trim();
 }
 
@@ -2522,7 +2522,7 @@ function toolResult(success: boolean, value: unknown): BrowserAutomationToolResu
 
 /** 将异常压缩为可展示且不含堆栈的结构。 */
 function serializeError(error: unknown): { code: string; message: string } {
-  const code = isRecord(error) && typeof error.code === 'string' ? error.code : 'ZEUS_DIGITAL_TEAM_FAILED';
+  const code = isRecord(error) && typeof error.code === 'string' ? error.code : 'ASTRA_DIGITAL_TEAM_FAILED';
   return { code, message: error instanceof Error ? error.message : String(error) };
 }
 

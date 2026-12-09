@@ -6,7 +6,7 @@
  */
 export { createDashboardClient, type DashboardClient } from './dashboardClient.js';
 export { createEmptyWorkspaceSnapshot, createEmptyDashboardSnapshot, normalizeDashboardSnapshot } from './features/dashboard/dashboardApiClient.js';
-export { isLikelyLocalServerConnectionError, ZeusApiError, type ZeusClientPerformanceSpan } from './transport/localApiTransport.js';
+export { isLikelyLocalServerConnectionError, AstraApiError, type AstraClientPerformanceSpan } from './transport/localApiTransport.js';
 
 export type {
   CommandArtifact,
@@ -29,7 +29,7 @@ export type {
   TaskType,
   ZentaoInstanceRecord,
   ZentaoInstanceVerifyResult,
-} from '@zeus/shared';
+} from '@astra/shared';
 
 export type * from './features/codex/codexContracts.js';
 export type * from './features/automations/automationContracts.js';

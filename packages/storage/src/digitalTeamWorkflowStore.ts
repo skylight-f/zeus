@@ -35,8 +35,8 @@ import {
   type UpdateDigitalTeamNodeAttemptInput,
   type UpdateDigitalTeamWorkflowRunInput,
   type UpdateDigitalTeamWorkflowTemplateInput,
-} from '@zeus/shared';
-import type { ZeusDatabasePort } from './databasePort.js';
+} from '@astra/shared';
+import type { AstraDatabasePort } from './databasePort.js';
 import { DigitalEmployeeRepository, DigitalEmployeeTemplateRepository } from './digitalEmployeeStore.js';
 import { TaskWorkPlanningRepository } from './taskWorkPlanningStore.js';
 import { randomId } from './randomId.js';
@@ -56,7 +56,7 @@ export type {
   UpdateDigitalTeamNodeAttemptInput,
   UpdateDigitalTeamWorkflowRunInput,
   UpdateDigitalTeamWorkflowTemplateInput,
-} from '@zeus/shared';
+} from '@astra/shared';
 
 /** 数字团队流程存储迁移身份。 */
 export const digitalTeamWorkflowSchemaMigrationId = '20260915_0630_digital_team_workflow';
@@ -80,12 +80,12 @@ export class DigitalTeamWorkflowStoreError extends Error {
 }
 
 /** 创建数字团队模板、运行和节点尝试表，不接管旧阶段或团队配方。 */
-export function migrateDigitalTeamWorkflowSchema(db: ZeusDatabasePort): void {
+export function migrateDigitalTeamWorkflowSchema(db: AstraDatabasePort): void {
   const checksumSource = 'digital-team-workflow:templates,runs,node-attempts:frozen-graph,roles,facts,base-revisions,turn-bound-evidence,approval,candidate-validation,invalidation';
   const checksum = createHash('sha256').update(checksumSource).digest('hex');
   db.transaction(() => {
     const existing = db.get<{ checksum: string }>('SELECT checksum FROM schema_migrations WHERE migration_id = ?', [digitalTeamWorkflowSchemaMigrationId]);
-    if (existing && existing.checksum !== checksum) throw storeError('ZEUS_DIGITAL_TEAM_SCHEMA_CONFLICT', '数字团队流程迁移账本与当前结构不一致。', 500);
+    if (existing && existing.checksum !== checksum) throw storeError('ASTRA_DIGITAL_TEAM_SCHEMA_CONFLICT', '数字团队流程迁移账本与当前结构不一致。', 500);
     db.execute(`
       CREATE TABLE IF NOT EXISTS digital_team_workflow_templates (
         id TEXT PRIMARY KEY,
@@ -212,7 +212,7 @@ export function migrateDigitalTeamWorkflowSchema(db: ZeusDatabasePort): void {
 }
 
 /** 扩展原尝试账本的节点和状态约束，保留全部身份、关联与历史数据。 */
-function migrateWorkflowPrimitiveAttempts(db: ZeusDatabasePort): void {
+function migrateWorkflowPrimitiveAttempts(db: AstraDatabasePort): void {
   /** 同一事务内重建约束；延期核对外键直到原表名和全部身份恢复。 */
   const migrationId = '20261112_workflow_primitives';
   if (db.get('SELECT migration_id FROM schema_migrations WHERE migration_id = ?', [migrationId])) return;
@@ -243,7 +243,7 @@ function migrateWorkflowPrimitiveAttempts(db: ZeusDatabasePort): void {
 }
 
 /** 员工全局身份完成后再导入旧配方与未执行草稿，准确绑定无需再次推断。 */
-export function migrateLegacyEmployeeTeamTemplates(db: ZeusDatabasePort): void {
+export function migrateLegacyEmployeeTeamTemplates(db: AstraDatabasePort): void {
   /** 一次性将旧配方和未执行草稿复制为统一模板，活动安排及所有历史记录保持原身份。 */
   const recipesMigration = '20260926_employee_arrangements_to_team_templates';
   if (!db.get('SELECT migration_id FROM schema_migrations WHERE migration_id = ?', [recipesMigration]))
@@ -290,7 +290,7 @@ export function migrateLegacyEmployeeTeamTemplates(db: ZeusDatabasePort): void {
 }
 
 /** 员工身份升格前固定原项目的实际执行人，不改变共享模板或已冻结运行。 */
-export function migrateDigitalTeamProjectEmployeeReferences(db: ZeusDatabasePort, input: { projectId: string; globalEmployeeId: string; employeeId: string }, timestamp: string): void {
+export function migrateDigitalTeamProjectEmployeeReferences(db: AstraDatabasePort, input: { projectId: string; globalEmployeeId: string; employeeId: string }, timestamp: string): void {
   /** 只处理原项目自己的可用模板，项目流程已经使用独立副本。 */
   const templates = db.select<Pick<DigitalTeamWorkflowTemplateRow, 'id' | 'definition_json'>>('SELECT id,definition_json FROM digital_team_workflow_templates WHERE project_id=? AND deleted_at IS NULL', [input.projectId]);
   for (const template of templates) {
@@ -318,7 +318,7 @@ export function migrateDigitalTeamProjectEmployeeReferences(db: ZeusDatabasePort
 }
 
 /** 允许新团队模板不绑定项目，同时原样保留旧项目模板和历史运行引用。 */
-function migrateGlobalDigitalTeamTemplates(db: ZeusDatabasePort): void {
+function migrateGlobalDigitalTeamTemplates(db: AstraDatabasePort): void {
   if (db.get('SELECT migration_id FROM schema_migrations WHERE migration_id = ?', [globalDigitalTeamTemplateMigrationId])) return;
   db.transaction(() => {
     const projectColumn = db.select<{ name: string; notnull: number }>('PRAGMA table_info(digital_team_workflow_templates)').find((column) => column.name === 'project_id');
@@ -343,7 +343,7 @@ function migrateGlobalDigitalTeamTemplates(db: ZeusDatabasePort): void {
       db.execute('DROP TABLE digital_team_workflow_templates');
       db.execute('ALTER TABLE digital_team_workflow_templates_global RENAME TO digital_team_workflow_templates');
       db.execute('CREATE INDEX idx_digital_team_templates_project ON digital_team_workflow_templates(project_id, deleted_at, updated_at DESC)');
-      if (db.select('PRAGMA foreign_key_check').length) throw storeError('ZEUS_DIGITAL_TEAM_SCHEMA_CONFLICT', '全局团队模板迁移后外键核对失败。', 500);
+      if (db.select('PRAGMA foreign_key_check').length) throw storeError('ASTRA_DIGITAL_TEAM_SCHEMA_CONFLICT', '全局团队模板迁移后外键核对失败。', 500);
       db.execute('PRAGMA defer_foreign_keys = OFF');
     }
     db.execute('CREATE INDEX IF NOT EXISTS idx_digital_team_templates_global ON digital_team_workflow_templates(deleted_at, updated_at DESC) WHERE project_id IS NULL');
@@ -357,7 +357,7 @@ function migrateGlobalDigitalTeamTemplates(db: ZeusDatabasePort): void {
 }
 
 /** 员工全局身份就绪后，将旧项目团队无损收口到统一目录，历史运行保持冻结。 */
-export function migrateUnifiedDigitalTeamTemplates(db: ZeusDatabasePort, statusReplacements: Record<string, Record<string, string>> = {}): boolean {
+export function migrateUnifiedDigitalTeamTemplates(db: AstraDatabasePort, statusReplacements: Record<string, Record<string, string>> = {}): boolean {
   return db.transaction(() => {
     /** 调用方只在实际迁移后持久保存，不让正常启动重复写文件。 */
     let migrated = false;
@@ -388,7 +388,7 @@ export function migrateUnifiedDigitalTeamTemplates(db: ZeusDatabasePort, statusR
 }
 
 /** 可编辑团队统一保存全局员工引用，任务运行再解析内部项目执行身份。 */
-function unifyDigitalTeamEmployeeReferences(db: ZeusDatabasePort, source: DigitalTeamWorkflowDefinition): DigitalTeamWorkflowDefinition {
+function unifyDigitalTeamEmployeeReferences(db: AstraDatabasePort, source: DigitalTeamWorkflowDefinition): DigitalTeamWorkflowDefinition {
   /** 结构不完整的旧草稿原样保留，不能因为配置收口阻止整个宿主启动。 */
   if (!source || typeof source !== 'object' || Array.isArray(source) || !Array.isArray(source.nodes) || !Array.isArray(source.edges)) return source;
   /** 不改输入对象，历史运行引用也不会被模板保存操作覆盖。 */
@@ -470,7 +470,7 @@ function definitionFromWorkStages(stages: EmployeeWorkStageInput[], settings: Em
 export class DigitalTeamWorkflowTemplateRepository {
   /** 保存数据库和可替换时钟。 */
   constructor(
-    private readonly db: ZeusDatabasePort,
+    private readonly db: AstraDatabasePort,
     private readonly now: () => string = () => new Date().toISOString(),
   ) {}
 
@@ -547,7 +547,7 @@ export class DigitalTeamWorkflowTemplateRepository {
   /** 要求模板存在。 */
   private require(id: string): DigitalTeamWorkflowTemplateRecord {
     const record = this.getById(id);
-    if (!record) throw storeError('ZEUS_DIGITAL_TEAM_TEMPLATE_NOT_FOUND', '数字团队流程模板不存在。', 404);
+    if (!record) throw storeError('ASTRA_DIGITAL_TEAM_TEMPLATE_NOT_FOUND', '数字团队流程模板不存在。', 404);
     return record;
   }
 
@@ -566,7 +566,7 @@ export class DigitalTeamWorkflowTemplateRepository {
 export class DigitalTeamWorkflowRunRepository {
   /** 保存数据库和可替换时钟。 */
   constructor(
-    private readonly db: ZeusDatabasePort,
+    private readonly db: AstraDatabasePort,
     private readonly now: () => string = () => new Date().toISOString(),
   ) {}
 
@@ -615,18 +615,18 @@ export class DigitalTeamWorkflowRunRepository {
     if (binding?.enabled) return binding.id;
     const global = new DigitalEmployeeTemplateRepository(this.db).getById(employeeId);
     if (global && !global.builtIn) return global.id;
-    throw storeError('ZEUS_DIGITAL_TEAM_EMPLOYEE_UNAVAILABLE', '员工不存在、停用或不属于当前项目。', 409);
+    throw storeError('ASTRA_DIGITAL_TEAM_EMPLOYEE_UNAVAILABLE', '员工不存在、停用或不属于当前项目。', 409);
   }
 
   /** 创建运行并一次冻结画布、全部角色、任务事实和逐仓 baseSha。 */
   create(input: CreateDigitalTeamWorkflowRunInput, frozenParentRunId?: string): DigitalTeamWorkflowRunRecord {
     /** 同任务接纳由唯一活动运行约束，修复子任务仍使用自己的任务身份。 */
     const active = this.listByTask(input.taskId).find((run) => !['completed', 'failed', 'cancelled'].includes(run.status));
-    if (active) throw storeError('ZEUS_DIGITAL_TEAM_TASK_ALREADY_RUNNING', '当前任务已有有效流程，请关联原执行或完成交接后改派。', 409);
+    if (active) throw storeError('ASTRA_DIGITAL_TEAM_TASK_ALREADY_RUNNING', '当前任务已有有效流程，请关联原执行或完成交接后改派。', 409);
     let definition = normalizeDigitalTeamWorkflowDefinition(input.definition);
     assertDigitalTeamWorkflowReady(definition);
     const task = this.db.get<{ project_id: string }>('SELECT project_id FROM tasks WHERE id = ?', [identity(input.taskId, 'taskId')]);
-    if (!task || task.project_id !== input.projectId) throw storeError('ZEUS_DIGITAL_TEAM_TASK_NOT_FOUND', '任务不存在或不属于当前项目。', 404);
+    if (!task || task.project_id !== input.projectId) throw storeError('ASTRA_DIGITAL_TEAM_TASK_NOT_FOUND', '任务不存在或不属于当前项目。', 404);
     const templateId = input.templateId ? identity(input.templateId, 'templateId') : null;
     let templateRevision: number | null = null;
     /** 只有真实父尝试中已接纳的快照可以继续使用历史模板修订。 */
@@ -644,7 +644,7 @@ export class DigitalTeamWorkflowRunRepository {
         canonicalCommandInputJson(frozenSource.definition) !== canonicalCommandInputJson(definition) ||
         this.db.get<{ id: string }>('SELECT id FROM digital_team_node_attempts WHERE run_id = ? AND node_id = ? ORDER BY attempt DESC LIMIT 1', [parentAttempt.run_id, parentAttempt.node_id])?.id !== parentAttempt.id)
     )
-      throw storeError('ZEUS_WORKFLOW_FROZEN_CAPABILITY_INVALID', '子流程没有绑定父运行当前准确尝试的冻结能力。', 409);
+      throw storeError('ASTRA_WORKFLOW_FROZEN_CAPABILITY_INVALID', '子流程没有绑定父运行当前准确尝试的冻结能力。', 409);
     if (templateId && frozenSource) {
       definition = resolveGlobalTeamEmployees(this.db, input.projectId, frozenSource.definition, true);
       templateRevision = frozenSource.templateRevision;
@@ -653,11 +653,11 @@ export class DigitalTeamWorkflowRunRepository {
         'SELECT project_id, revision, definition_json, deleted_at FROM digital_team_workflow_templates WHERE id = ?',
         [templateId],
       );
-      if (!template || template.deleted_at || (template.project_id !== null && template.project_id !== input.projectId)) throw storeError('ZEUS_DIGITAL_TEAM_TEMPLATE_NOT_FOUND', '运行来源模板不存在或不能用于当前项目。', 404);
+      if (!template || template.deleted_at || (template.project_id !== null && template.project_id !== input.projectId)) throw storeError('ASTRA_DIGITAL_TEAM_TEMPLATE_NOT_FOUND', '运行来源模板不存在或不能用于当前项目。', 404);
       /** 客户端只能提交模板中的节点配置，不能在创建运行时替换员工。 */
       const sourceDefinition = normalizeDigitalTeamWorkflowDefinition(JSON.parse(template.definition_json) as DigitalTeamWorkflowDefinition);
       if (template.revision !== input.templateRevision || canonicalCommandInputJson(sourceDefinition) !== canonicalCommandInputJson(definition))
-        throw storeError('ZEUS_DIGITAL_TEAM_TEMPLATE_CONFLICT', '流程模板已变化，请重新读取后创建运行。', 409);
+        throw storeError('ASTRA_DIGITAL_TEAM_TEMPLATE_CONFLICT', '流程模板已变化，请重新读取后创建运行。', 409);
       /** 全局节点按员工模板自动解析本项目唯一的启用实例，不再接收第二份用户绑定。 */
       definition = resolveGlobalTeamEmployees(this.db, input.projectId, sourceDefinition, true);
       templateRevision = template.revision;
@@ -674,10 +674,10 @@ export class DigitalTeamWorkflowRunRepository {
       frozenParentRunId &&
       (!parentRun || parentRun.projectId !== input.projectId || input.runtimeState?.parentRepair?.runId !== parentRun.id || employeeIds.some((employeeId) => employeeId !== parentRun.definitionSnapshot.repairEmployeeId))
     )
-      throw storeError('ZEUS_DIGITAL_TEAM_REPAIR_SCOPE_INVALID', '修复子流程不能超出父任务冻结的修复员工授权。');
+      throw storeError('ASTRA_DIGITAL_TEAM_REPAIR_SCOPE_INVALID', '修复子流程不能超出父任务冻结的修复员工授权。');
     const roleSnapshots = employeeIds.map((employeeId) => {
       const inherited = parentRun?.roleSnapshots.find((snapshot) => snapshot.employeeId === employeeId);
-      if (parentRun && !inherited) throw storeError('ZEUS_DIGITAL_TEAM_REPAIR_EMPLOYEE_MISSING', '父验收没有冻结该修复员工。');
+      if (parentRun && !inherited) throw storeError('ASTRA_DIGITAL_TEAM_REPAIR_EMPLOYEE_MISSING', '父验收没有冻结该修复员工。');
       return inherited ? structuredClone(inherited) : freezeEmployee(this.db, input.projectId, employeeId);
     });
     const baseRevisions = normalizeBaseRevisions(input.baseRevisions);
@@ -687,9 +687,9 @@ export class DigitalTeamWorkflowRunRepository {
       runtimeState.permissionMode === 'read-only' &&
       digitalTeamExecutionDefinition({ definitionSnapshot: definition, plan: null, runtimeState }).nodes.some((node) => node.type === 'employee' && node.data.executionMode === 'isolated_write')
     )
-      throw storeError('ZEUS_DIGITAL_TEAM_CODE_AUTHORITY_REQUIRED', '本次只读权限不允许执行代码分工。');
+      throw storeError('ASTRA_DIGITAL_TEAM_CODE_AUTHORITY_REQUIRED', '本次只读权限不允许执行代码分工。');
     if (digitalTeamExecutionDefinition({ definitionSnapshot: definition, plan: null, runtimeState }).nodes.some((node) => node.type === 'employee' && node.data.executionMode !== 'read_only') && !baseRevisions.length)
-      throw storeError('ZEUS_DIGITAL_TEAM_BASE_REVISION_INVALID', '实际代码工作或候选验证需要冻结仓库基线。');
+      throw storeError('ASTRA_DIGITAL_TEAM_BASE_REVISION_INVALID', '实际代码工作或候选验证需要冻结仓库基线。');
     const id = input.id ? identity(input.id, 'run.id') : `digital_team_run_${randomId(12)}`;
     const timestamp = this.now();
     this.db.execute(
@@ -735,9 +735,9 @@ export class DigitalTeamWorkflowRunRepository {
       /** 精确失败状态、修订及任务占用在同一事务内复核。 */
       const current = this.require(id);
       assertRevision(current.revision, input.expectedRevision, '流程运行');
-      if (current.status !== 'failed' || !['planning', 'executing', 'verifying', 'summarizing'].includes(input.status)) throw storeError('ZEUS_DIGITAL_TEAM_RUN_STATE_INVALID', '仅确定失败的流程可以明确返工恢复。', 409);
+      if (current.status !== 'failed' || !['planning', 'executing', 'verifying', 'summarizing'].includes(input.status)) throw storeError('ASTRA_DIGITAL_TEAM_RUN_STATE_INVALID', '仅确定失败的流程可以明确返工恢复。', 409);
       if (this.listByTask(current.taskId).some((run) => run.id !== current.id && !['completed', 'failed', 'cancelled'].includes(run.status)))
-        throw storeError('ZEUS_DIGITAL_TEAM_TASK_ALREADY_RUNNING', '当前任务已有有效流程，不能同时恢复旧流程。', 409);
+        throw storeError('ASTRA_DIGITAL_TEAM_TASK_ALREADY_RUNNING', '当前任务已有有效流程，不能同时恢复旧流程。', 409);
       /** 失败记录仍有实际在途或未知尝试时，拒绝恢复，避免二次执行。 */
       const pending = this.db.get<{ id: string }>(
         `SELECT current.id FROM digital_team_node_attempts AS current
@@ -746,7 +746,7 @@ export class DigitalTeamWorkflowRunRepository {
          LIMIT 1`,
         [current.id],
       );
-      if (pending) throw storeError('ZEUS_DIGITAL_TEAM_REWORK_IN_FLIGHT', '失败流程仍有在途或未知结果，不能恢复执行。', 409);
+      if (pending) throw storeError('ASTRA_DIGITAL_TEAM_REWORK_IN_FLIGHT', '失败流程仍有在途或未知结果，不能恢复执行。', 409);
       return this.updateRun(id, { ...input, completedAt: null }, true);
     });
   }
@@ -756,13 +756,13 @@ export class DigitalTeamWorkflowRunRepository {
     /** 当前修订决定本次原子更新可以接纳的字段。 */
     const current = this.require(id);
     assertRevision(current.revision, input.expectedRevision, '流程运行');
-    if (['completed', 'cancelled'].includes(current.status)) throw storeError('ZEUS_DIGITAL_TEAM_RUN_STATE_INVALID', '已经结束的流程运行不能再修改。', 409);
+    if (['completed', 'cancelled'].includes(current.status)) throw storeError('ASTRA_DIGITAL_TEAM_RUN_STATE_INVALID', '已经结束的流程运行不能再修改。', 409);
     /** 新阶段只有明确返工可以从失败终态恢复。 */
     const status = input.status ?? current.status;
     /** 控制状态保留真实暂停事实，不随返工自动扩大执行权限。 */
     const controlState = input.controlState ?? current.controlState;
     if (explicitFailedRework) {
-      if (current.status !== 'failed' || !['planning', 'executing', 'verifying', 'summarizing'].includes(status)) throw storeError('ZEUS_DIGITAL_TEAM_RUN_STATE_INVALID', '仅确定失败的流程可以明确返工恢复。', 409);
+      if (current.status !== 'failed' || !['planning', 'executing', 'verifying', 'summarizing'].includes(status)) throw storeError('ASTRA_DIGITAL_TEAM_RUN_STATE_INVALID', '仅确定失败的流程可以明确返工恢复。', 409);
     } else assertRunTransition(current.status, status);
     member(controlState, digitalTeamRunControlStates, 'controlState');
     /** 候选变更仍沿用原失效边界，不能绕开旧验证结果的取消。 */
@@ -807,9 +807,9 @@ export class DigitalTeamWorkflowRunRepository {
   submitPlan(id: string, input: { expectedRevision: number; plan: DigitalTeamStructuredPlan }): DigitalTeamWorkflowRunRecord {
     const current = this.require(id);
     assertRevision(current.revision, input.expectedRevision, '流程运行');
-    if (['completed', 'cancelled', 'failed'].includes(current.status)) throw storeError('ZEUS_DIGITAL_TEAM_RUN_STATE_INVALID', '已结束的运行不能提交规划。', 409);
+    if (['completed', 'cancelled', 'failed'].includes(current.status)) throw storeError('ASTRA_DIGITAL_TEAM_RUN_STATE_INVALID', '已结束的运行不能提交规划。', 409);
     const errors = validateDigitalTeamStructuredPlan(current.definitionSnapshot, input.plan);
-    if (errors.length > 0) throw storeError('ZEUS_DIGITAL_TEAM_PLAN_INVALID', errors[0]!, 400);
+    if (errors.length > 0) throw storeError('ASTRA_DIGITAL_TEAM_PLAN_INVALID', errors[0]!, 400);
     const timestamp = nextTimestamp(current.updatedAt, this.now());
     const planJson = boundedJson(input.plan, 'plan');
     this.db.execute(
@@ -825,7 +825,7 @@ export class DigitalTeamWorkflowRunRepository {
     const current = this.require(id);
     assertRevision(current.revision, input.expectedRevision, '流程运行');
     if (['completed', 'failed', 'cancelled'].includes(current.status) || !current.planSha256 || current.planSha256 !== sha256(input.planSha256, 'planSha256'))
-      throw storeError('ZEUS_DIGITAL_TEAM_PLAN_APPROVAL_STALE', '规划已变化或运行已结束。', 409);
+      throw storeError('ASTRA_DIGITAL_TEAM_PLAN_APPROVAL_STALE', '规划已变化或运行已结束。', 409);
     const timestamp = nextTimestamp(current.updatedAt, this.now());
     /** 只登记批准事实，不能借批准解除另一分支的未知结果保护。 */
     this.db.execute('UPDATE digital_team_workflow_runs SET approved_plan_sha256 = plan_sha256, plan_approved_by = ?, plan_approved_at = ?, revision = revision + 1, updated_at = ? WHERE id = ? AND revision = ?', [
@@ -842,7 +842,7 @@ export class DigitalTeamWorkflowRunRepository {
   /** 要求运行存在。 */
   private require(id: string): DigitalTeamWorkflowRunRecord {
     const record = this.getById(id);
-    if (!record) throw storeError('ZEUS_DIGITAL_TEAM_RUN_NOT_FOUND', '数字团队运行不存在。', 404);
+    if (!record) throw storeError('ASTRA_DIGITAL_TEAM_RUN_NOT_FOUND', '数字团队运行不存在。', 404);
     return record;
   }
 }
@@ -851,7 +851,7 @@ export class DigitalTeamWorkflowRunRepository {
 export class DigitalTeamNodeAttemptRepository {
   /** 保存数据库和可替换时钟。 */
   constructor(
-    private readonly db: ZeusDatabasePort,
+    private readonly db: AstraDatabasePort,
     private readonly now: () => string = () => new Date().toISOString(),
   ) {}
 
@@ -875,10 +875,10 @@ export class DigitalTeamNodeAttemptRepository {
   /** 为节点创建下一次尝试；活跃、成功或结果未知时拒绝隐式重放。 */
   create(input: CreateDigitalTeamNodeAttemptInput): DigitalTeamNodeAttemptRecord {
     const run = requireRun(this.db, input.runId);
-    if (run.controlState === 'cancelled' || ['completed', 'cancelled'].includes(run.status)) throw storeError('ZEUS_DIGITAL_TEAM_RUN_NOT_DISPATCHABLE', '流程已经结束，不能创建节点尝试。', 409);
+    if (run.controlState === 'cancelled' || ['completed', 'cancelled'].includes(run.status)) throw storeError('ASTRA_DIGITAL_TEAM_RUN_NOT_DISPATCHABLE', '流程已经结束，不能创建节点尝试。', 409);
     const node = requireNode(digitalTeamExecutionDefinition(run), input.nodeId);
     const current = this.getCurrentByNode(run.id, node.id);
-    if (current && !['changes_requested', 'invalidated', 'failed', 'cancelled'].includes(current.status)) throw storeError('ZEUS_DIGITAL_TEAM_ATTEMPT_ACTIVE', '节点已有不可重放的当前尝试。', 409);
+    if (current && !['changes_requested', 'invalidated', 'failed', 'cancelled'].includes(current.status)) throw storeError('ASTRA_DIGITAL_TEAM_ATTEMPT_ACTIVE', '节点已有不可重放的当前尝试。', 409);
     const attempt = (current?.attempt ?? 0) + 1;
     const id = input.id ? identity(input.id, 'attempt.id') : `digital_team_attempt_${randomId(12)}`;
     const timestamp = this.now();
@@ -902,7 +902,7 @@ export class DigitalTeamNodeAttemptRepository {
     assertAttemptTransition(current.status, status);
     const run = requireRun(this.db, current.runId);
     const verifiedCandidate = input.verifiedCandidateSetSha256 === undefined ? current.verifiedCandidateSetSha256 : input.verifiedCandidateSetSha256 ? sha256(input.verifiedCandidateSetSha256, 'verifiedCandidateSetSha256') : null;
-    if (verifiedCandidate && verifiedCandidate !== run.candidateSetSha256) throw storeError('ZEUS_DIGITAL_TEAM_CANDIDATE_STALE', '验证结果没有绑定当前集成候选。', 409);
+    if (verifiedCandidate && verifiedCandidate !== run.candidateSetSha256) throw storeError('ASTRA_DIGITAL_TEAM_CANDIDATE_STALE', '验证结果没有绑定当前集成候选。', 409);
     const timestamp = nextTimestamp(current.updatedAt, this.now());
     this.db.execute(
       `UPDATE digital_team_node_attempts SET execution_json = ?, status = ?, work_item_id = ?, work_run_id = ?, conversation_id = ?, submission_id = ?, turn_id = ?, segment_id = ?,
@@ -976,7 +976,7 @@ export class DigitalTeamNodeAttemptRepository {
     const current = this.requireCurrent(id);
     const run = requireRun(this.db, current.runId);
     const node = requireNode(digitalTeamExecutionDefinition(run), current.nodeId);
-    if (node.type !== 'employee' || current.status !== 'active') throw storeError('ZEUS_DIGITAL_TEAM_RESULT_STATE_INVALID', '只有当前活动员工尝试可以提交结果。', 409);
+    if (node.type !== 'employee' || current.status !== 'active') throw storeError('ASTRA_DIGITAL_TEAM_RESULT_STATE_INVALID', '只有当前活动员工尝试可以提交结果。', 409);
     validateStructuredResult(node, input.result, run);
     const verifiedCandidateSetSha256 = node.data.executionMode === 'candidate_read_only' ? run.candidateSetSha256 : input.verifiedCandidateSetSha256;
     return this.update(id, { ...input, verifiedCandidateSetSha256, status: input.result.outcome === 'succeeded' ? 'succeeded' : 'failed', completedAt: this.now() });
@@ -987,9 +987,9 @@ export class DigitalTeamNodeAttemptRepository {
     const current = this.requireCurrent(id);
     const run = requireRun(this.db, current.runId);
     const node = requireNode(digitalTeamExecutionDefinition(run), current.nodeId);
-    if (node.type !== 'human_confirmation' || current.status !== 'awaiting_approval' || node.data.purpose !== input.approval.purpose) throw storeError('ZEUS_DIGITAL_TEAM_APPROVAL_STATE_INVALID', '人工决定不属于当前等待批准节点。', 409);
+    if (node.type !== 'human_confirmation' || current.status !== 'awaiting_approval' || node.data.purpose !== input.approval.purpose) throw storeError('ASTRA_DIGITAL_TEAM_APPROVAL_STATE_INVALID', '人工决定不属于当前等待批准节点。', 409);
     const expectedSha = node.data.purpose === 'plan_approval' ? run.planSha256 : current.inputSha256;
-    if (!expectedSha || expectedSha !== sha256(input.approval.boundSha256, 'approval.boundSha256')) throw storeError('ZEUS_DIGITAL_TEAM_APPROVAL_STALE', '人工决定绑定的规划或上游成果已经变化。', 409);
+    if (!expectedSha || expectedSha !== sha256(input.approval.boundSha256, 'approval.boundSha256')) throw storeError('ASTRA_DIGITAL_TEAM_APPROVAL_STALE', '人工决定绑定的规划或上游成果已经变化。', 409);
     return this.update(id, { expectedRevision: input.expectedRevision, approval: normalizeApproval(input.approval), status: input.approval.decision === 'approved' ? 'succeeded' : 'changes_requested', completedAt: this.now() });
   }
 
@@ -999,7 +999,7 @@ export class DigitalTeamNodeAttemptRepository {
     requireNode(digitalTeamExecutionDefinition(run), input.nodeId);
     const affected = descendants(digitalTeamExecutionDefinition(run), input.nodeId);
     const current = this.listByRun(run.id).filter((candidate) => affected.has(candidate.nodeId) && candidate.id === this.getCurrentByNode(run.id, candidate.nodeId)?.id);
-    if (current.some((candidate) => candidate.status === 'outcome_unknown')) throw storeError('ZEUS_DIGITAL_TEAM_UNKNOWN_OUTCOME', '受影响节点仍有未知外部结果，核对前不能创建返工尝试。', 409);
+    if (current.some((candidate) => candidate.status === 'outcome_unknown')) throw storeError('ASTRA_DIGITAL_TEAM_UNKNOWN_OUTCOME', '受影响节点仍有未知外部结果，核对前不能创建返工尝试。', 409);
     const reason = boundedText(input.reason, 'reason', 2_000);
     const invalidatedByAttemptId = optionalIdentity(input.invalidatedByAttemptId ?? null, 'invalidatedByAttemptId');
     const timestamp = this.now();
@@ -1018,8 +1018,8 @@ export class DigitalTeamNodeAttemptRepository {
   /** 要求尝试仍是该节点最新尝试。 */
   private requireCurrent(id: string): DigitalTeamNodeAttemptRecord {
     const current = this.getById(id);
-    if (!current) throw storeError('ZEUS_DIGITAL_TEAM_ATTEMPT_NOT_FOUND', '节点尝试不存在。', 404);
-    if (this.getCurrentByNode(current.runId, current.nodeId)?.id !== current.id) throw storeError('ZEUS_DIGITAL_TEAM_ATTEMPT_STALE', '迟到结果属于旧节点尝试，已拒绝接纳。', 409);
+    if (!current) throw storeError('ASTRA_DIGITAL_TEAM_ATTEMPT_NOT_FOUND', '节点尝试不存在。', 404);
+    if (this.getCurrentByNode(current.runId, current.nodeId)?.id !== current.id) throw storeError('ASTRA_DIGITAL_TEAM_ATTEMPT_STALE', '迟到结果属于旧节点尝试，已拒绝接纳。', 409);
     return current;
   }
 }
@@ -1200,7 +1200,7 @@ function mapAttempt(row: DigitalTeamNodeAttemptRow): DigitalTeamNodeAttemptRecor
 }
 
 /** 按节点选择的全局员工模板解析当前项目中唯一的启用实例。 */
-function resolveGlobalTeamEmployees(db: ZeusDatabasePort, projectId: string, definition: DigitalTeamWorkflowDefinition, materialize = false): DigitalTeamWorkflowDefinition {
+function resolveGlobalTeamEmployees(db: AstraDatabasePort, projectId: string, definition: DigitalTeamWorkflowDefinition, materialize = false): DigitalTeamWorkflowDefinition {
   /** 项目员工只承担运行时权限与配置落地，不再要求用户重复选择。 */
   const employeeIdsByTemplate = new Map<string, string[]>();
   /** 显式项目绑定身份同样保留，历史流程无需改写。 */
@@ -1221,8 +1221,8 @@ function resolveGlobalTeamEmployees(db: ZeusDatabasePort, projectId: string, def
       return materialize ? employees.ensureProjectEmployee(projectId, employeeId).id : (employees.resolveProjectEmployee(projectId, employeeId)?.id ?? employeeId);
     }
     const employeeIds = employeeIdsByTemplate.get(employeeId) ?? [];
-    if (employeeIds.length === 0) throw storeError('ZEUS_DIGITAL_TEAM_EMPLOYEE_UNAVAILABLE', `流程“${title}”配置的数字员工尚未加入当前项目。`, 409);
-    if (employeeIds.length > 1) throw storeError('ZEUS_DIGITAL_TEAM_EMPLOYEE_AMBIGUOUS', `流程“${title}”配置的数字员工在当前项目存在多个启用实例，请明确唯一项目绑定。`, 409);
+    if (employeeIds.length === 0) throw storeError('ASTRA_DIGITAL_TEAM_EMPLOYEE_UNAVAILABLE', `流程“${title}”配置的数字员工尚未加入当前项目。`, 409);
+    if (employeeIds.length > 1) throw storeError('ASTRA_DIGITAL_TEAM_EMPLOYEE_AMBIGUOUS', `流程“${title}”配置的数字员工在当前项目存在多个启用实例，请明确唯一项目绑定。`, 409);
     return employeeIds[0]!;
   };
   return {
@@ -1253,19 +1253,19 @@ function resolveGlobalTeamEmployees(db: ZeusDatabasePort, projectId: string, def
 }
 
 /** 从权威员工记录冻结不含凭据的完整角色配置。 */
-function freezeEmployee(db: ZeusDatabasePort, projectId: string, employeeId: string): DigitalTeamRoleSnapshot {
+function freezeEmployee(db: AstraDatabasePort, projectId: string, employeeId: string): DigitalTeamRoleSnapshot {
   const employee = new DigitalEmployeeRepository(db).getById(identity(employeeId, 'employeeId'));
-  if (!employee?.enabled || employee.projectId !== identity(projectId, 'projectId')) throw storeError('ZEUS_DIGITAL_TEAM_EMPLOYEE_UNAVAILABLE', '流程中的数字员工不存在、已停用或不属于当前项目。', 409);
+  if (!employee?.enabled || employee.projectId !== identity(projectId, 'projectId')) throw storeError('ASTRA_DIGITAL_TEAM_EMPLOYEE_UNAVAILABLE', '流程中的数字员工不存在、已停用或不属于当前项目。', 409);
   if (employee.entrypoint?.kind !== 'agent' || employee.entrypointMigrationState !== 'ready') {
-    throw storeError('ZEUS_DIGITAL_TEAM_EMPLOYEE_NOT_READY', `数字员工“${employee.name}”尚未完成 Agent 配置。`, 409);
+    throw storeError('ASTRA_DIGITAL_TEAM_EMPLOYEE_NOT_READY', `数字员工“${employee.name}”尚未完成 Agent 配置。`, 409);
   }
   /** 员工只提供身份与工作要求；节点和本次任务权限由运行接纳边界统一约束。 */
   return { employeeId: employee.id, employeeRevision: employee.revision, configuration: structuredClone(employee) as unknown as Record<string, unknown> };
 }
 
 /** 控制快照中的入口和成果必须属于本任务，不伪造中间节点的上游成功。 */
-function normalizeRuntimeState(db: ZeusDatabasePort, taskId: string, definition: DigitalTeamWorkflowDefinition, state: DigitalTeamRunRuntimeState): DigitalTeamRunRuntimeState {
-  if (!state || typeof state !== 'object' || Array.isArray(state)) throw storeError('ZEUS_DIGITAL_TEAM_RUNTIME_INVALID', '流程控制快照无效。');
+function normalizeRuntimeState(db: AstraDatabasePort, taskId: string, definition: DigitalTeamWorkflowDefinition, state: DigitalTeamRunRuntimeState): DigitalTeamRunRuntimeState {
+  if (!state || typeof state !== 'object' || Array.isArray(state)) throw storeError('ASTRA_DIGITAL_TEAM_RUNTIME_INVALID', '流程控制快照无效。');
   if (
     state.executionSettings &&
     (typeof state.executionSettings !== 'object' ||
@@ -1276,16 +1276,16 @@ function normalizeRuntimeState(db: ZeusDatabasePort, taskId: string, definition:
           validateDigitalTeamWorkflowDefinition({ ...definition, nodes: definition.nodes.map((node) => (node.id === nodeId && node.type === 'employee' ? { ...node, data: { ...node.data, settings } } : node)) }).length > 0,
       ))
   )
-    throw storeError('ZEUS_DIGITAL_TEAM_RUNTIME_INVALID', '冻结节点执行配置无效。');
-  if (state.permissionMode !== undefined && !['read-only', 'auto', 'auto-review', 'full-access'].includes(state.permissionMode)) throw storeError('ZEUS_DIGITAL_TEAM_PERMISSION_INVALID', '本次流程权限无效。');
+    throw storeError('ASTRA_DIGITAL_TEAM_RUNTIME_INVALID', '冻结节点执行配置无效。');
+  if (state.permissionMode !== undefined && !['read-only', 'auto', 'auto-review', 'full-access'].includes(state.permissionMode)) throw storeError('ASTRA_DIGITAL_TEAM_PERMISSION_INVALID', '本次流程权限无效。');
   if (state.entryCodeRevisions) normalizeBaseRevisions(state.entryCodeRevisions);
   /** 默认额度从零累计，创建子任务和重启均不另计。 */
-  if (state.repairRound !== undefined && (!Number.isSafeInteger(state.repairRound) || state.repairRound < 0 || state.repairRound > 20)) throw storeError('ZEUS_DIGITAL_TEAM_REPAIR_LIMIT_INVALID', '已使用修复轮数无效。');
+  if (state.repairRound !== undefined && (!Number.isSafeInteger(state.repairRound) || state.repairRound < 0 || state.repairRound > 20)) throw storeError('ASTRA_DIGITAL_TEAM_REPAIR_LIMIT_INVALID', '已使用修复轮数无效。');
   /** 父验收轮只能冻结本图内唯一测试尝试及有界关系，不接受任意执行身份。 */
   if (state.verificationRound) {
     const round = state.verificationRound;
     identity(round.id, 'verificationRound.id');
-    if (!Array.isArray(round.defectIds) || !Array.isArray(round.repairRunIds)) throw storeError('ZEUS_DIGITAL_TEAM_VERIFICATION_ROUND_INVALID', '本轮正式缺陷和修复关系必须是有界列表。');
+    if (!Array.isArray(round.defectIds) || !Array.isArray(round.repairRunIds)) throw storeError('ASTRA_DIGITAL_TEAM_VERIFICATION_ROUND_INVALID', '本轮正式缺陷和修复关系必须是有界列表。');
     if (
       !/^[a-f0-9]{64}$/.test(round.candidateSetSha256) ||
       !['collecting', 'repairing'].includes(round.phase) ||
@@ -1296,28 +1296,28 @@ function normalizeRuntimeState(db: ZeusDatabasePort, taskId: string, definition:
       new Set(round.tests.map((test) => test.attemptId)).size !== round.tests.length ||
       round.tests.some((test) => !definition.nodes.some((node) => node.id === test.nodeId && node.type === 'employee' && node.data.executionMode === 'candidate_read_only'))
     )
-      throw storeError('ZEUS_DIGITAL_TEAM_VERIFICATION_ROUND_INVALID', '父验收轮缺少准确候选或唯一测试身份。');
+      throw storeError('ASTRA_DIGITAL_TEAM_VERIFICATION_ROUND_INVALID', '父验收轮缺少准确候选或唯一测试身份。');
     normalizeCandidateRevisions(round.candidates);
     for (const id of [...round.tests.map((test) => test.attemptId), ...round.defectIds, ...round.repairRunIds]) identity(id, 'verificationRound.reference');
-    if (round.defectIds.length > 128 || round.repairRunIds.length > 128) throw storeError('ZEUS_DIGITAL_TEAM_VERIFICATION_ROUND_INVALID', '本轮缺陷或修复关系超出支持范围。');
+    if (round.defectIds.length > 128 || round.repairRunIds.length > 128) throw storeError('ASTRA_DIGITAL_TEAM_VERIFICATION_ROUND_INVALID', '本轮缺陷或修复关系超出支持范围。');
   }
   /** 中间入口只能接收本任务明确验收的资料。 */
   const inputs = [...new Set(state.inputDeliverableIds ?? [])];
-  if (!Array.isArray(state.inputDeliverableIds ?? []) || inputs.length > 64) throw storeError('ZEUS_DIGITAL_TEAM_INPUT_INVALID', '上游成果数量无效。');
+  if (!Array.isArray(state.inputDeliverableIds ?? []) || inputs.length > 64) throw storeError('ASTRA_DIGITAL_TEAM_INPUT_INVALID', '上游成果数量无效。');
   for (const id of inputs)
     if (!db.get("SELECT id FROM task_work_deliverables WHERE id = ? AND task_id = ? AND status = 'accepted'", [identity(id, 'inputDeliverableId'), taskId]))
-      throw storeError('ZEUS_DIGITAL_TEAM_INPUT_UNAVAILABLE', '入口成果必须是当前任务已验收的正式资料。', 409);
+      throw storeError('ASTRA_DIGITAL_TEAM_INPUT_UNAVAILABLE', '入口成果必须是当前任务已验收的正式资料。', 409);
   if (state.entryNodeId) {
-    if (!definition.nodes.some((node) => node.type === 'employee' && node.id === state.entryNodeId)) throw storeError('ZEUS_DIGITAL_TEAM_ENTRY_NOT_FOUND', '流程入口不属于冻结配置。');
-    if (definition.edges.some((edge) => edge.target === state.entryNodeId) && !inputs.length && !state.parentRepair) throw storeError('ZEUS_DIGITAL_TEAM_ENTRY_INPUT_REQUIRED', '从中间员工开始需要明确绑定当前任务已验收的上游成果。', 409);
+    if (!definition.nodes.some((node) => node.type === 'employee' && node.id === state.entryNodeId)) throw storeError('ASTRA_DIGITAL_TEAM_ENTRY_NOT_FOUND', '流程入口不属于冻结配置。');
+    if (definition.edges.some((edge) => edge.target === state.entryNodeId) && !inputs.length && !state.parentRepair) throw storeError('ASTRA_DIGITAL_TEAM_ENTRY_INPUT_REQUIRED', '从中间员工开始需要明确绑定当前任务已验收的上游成果。', 409);
   }
   return { ...structuredClone(state), inputDeliverableIds: inputs, repairRound: state.repairRound ?? 0 };
 }
 
 /** 读取运行并验证冻结定义。 */
-function requireRun(db: ZeusDatabasePort, runId: string): DigitalTeamWorkflowRunRecord {
+function requireRun(db: AstraDatabasePort, runId: string): DigitalTeamWorkflowRunRecord {
   const row = db.get<DigitalTeamWorkflowRunRow>('SELECT * FROM digital_team_workflow_runs WHERE id = ?', [identity(runId, 'runId')]);
-  if (!row) throw storeError('ZEUS_DIGITAL_TEAM_RUN_NOT_FOUND', '数字团队运行不存在。', 404);
+  if (!row) throw storeError('ASTRA_DIGITAL_TEAM_RUN_NOT_FOUND', '数字团队运行不存在。', 404);
   const run = mapRun(row);
   assertDigitalTeamWorkflowReady(run.definitionSnapshot);
   return run;
@@ -1326,27 +1326,27 @@ function requireRun(db: ZeusDatabasePort, runId: string): DigitalTeamWorkflowRun
 /** 读取冻结画布中的节点。 */
 function requireNode(definition: DigitalTeamWorkflowDefinition, nodeId: string): DigitalTeamNode {
   const node = definition.nodes.find((candidate) => candidate.id === identity(nodeId, 'nodeId'));
-  if (!node) throw storeError('ZEUS_DIGITAL_TEAM_NODE_NOT_FOUND', '运行中的节点不存在。', 404);
+  if (!node) throw storeError('ASTRA_DIGITAL_TEAM_NODE_NOT_FOUND', '运行中的节点不存在。', 404);
   return node;
 }
 
 /** 规范并验证逐仓来源提交。 */
 function normalizeBaseRevisions(values: DigitalTeamBaseRevision[]): DigitalTeamBaseRevision[] {
-  if (!Array.isArray(values)) throw storeError('ZEUS_DIGITAL_TEAM_BASE_REVISION_INVALID', '代码基线必须是仓库列表。');
+  if (!Array.isArray(values)) throw storeError('ASTRA_DIGITAL_TEAM_BASE_REVISION_INVALID', '代码基线必须是仓库列表。');
   const normalized = values.map((value) => ({ repositoryId: identity(value.repositoryId, 'base.repositoryId'), sourceRef: identity(value.sourceRef, 'base.sourceRef'), baseSha: gitSha(value.baseSha, 'base.baseSha') }));
-  if (new Set(normalized.map((value) => value.repositoryId)).size !== normalized.length) throw storeError('ZEUS_DIGITAL_TEAM_BASE_REVISION_INVALID', '同一仓库不能重复冻结 baseSha。');
+  if (new Set(normalized.map((value) => value.repositoryId)).size !== normalized.length) throw storeError('ASTRA_DIGITAL_TEAM_BASE_REVISION_INVALID', '同一仓库不能重复冻结 baseSha。');
   return normalized.sort((left, right) => left.repositoryId.localeCompare(right.repositoryId));
 }
 
 /** 规范并验证逐仓候选提交。 */
 function normalizeCandidateRevisions(values: DigitalTeamCandidateRevision[]): DigitalTeamCandidateRevision[] {
-  if (!Array.isArray(values)) throw storeError('ZEUS_DIGITAL_TEAM_CANDIDATE_INVALID', '集成候选必须按仓库提交。');
+  if (!Array.isArray(values)) throw storeError('ASTRA_DIGITAL_TEAM_CANDIDATE_INVALID', '集成候选必须按仓库提交。');
   const normalized = values.map((value) => ({
     repositoryId: identity(value.repositoryId, 'candidate.repositoryId'),
     headSha: gitSha(value.headSha, 'candidate.headSha'),
     workspaceRef: identity(value.workspaceRef, 'candidate.workspaceRef'),
   }));
-  if (new Set(normalized.map((value) => value.repositoryId)).size !== normalized.length) throw storeError('ZEUS_DIGITAL_TEAM_CANDIDATE_INVALID', '同一仓库不能出现多个当前候选。');
+  if (new Set(normalized.map((value) => value.repositoryId)).size !== normalized.length) throw storeError('ASTRA_DIGITAL_TEAM_CANDIDATE_INVALID', '同一仓库不能出现多个当前候选。');
   return normalized.sort((left, right) => left.repositoryId.localeCompare(right.repositoryId));
 }
 
@@ -1363,7 +1363,7 @@ function validateStructuredResult(node: Extract<DigitalTeamNode, { type: 'employ
     !Array.isArray(result.remainingIssues) ||
     !result.remainingIssues.every((issue) => typeof issue === 'string' && Boolean(issue.trim()))
   )
-    throw storeError('ZEUS_DIGITAL_TEAM_RESULT_INVALID', '员工结果必须包含结论、验证状态、摘要、剩余问题和当前尝试的真实证据。');
+    throw storeError('ASTRA_DIGITAL_TEAM_RESULT_INVALID', '员工结果必须包含结论、验证状态、摘要、剩余问题和当前尝试的真实证据。');
   for (const evidence of result.evidence) {
     if (
       !evidence ||
@@ -1372,39 +1372,39 @@ function validateStructuredResult(node: Extract<DigitalTeamNode, { type: 'employ
       !sha256(evidence.sha256, 'evidence.sha256') ||
       !boundedText(evidence.status, 'evidence.status', 128)
     )
-      throw storeError('ZEUS_DIGITAL_TEAM_RESULT_INVALID', '员工结果包含无效证据。');
+      throw storeError('ASTRA_DIGITAL_TEAM_RESULT_INVALID', '员工结果包含无效证据。');
   }
-  if (node.data.executionMode === 'isolated_write' && (!Array.isArray(result.repositoryResults) || result.repositoryResults.length === 0)) throw storeError('ZEUS_DIGITAL_TEAM_RESULT_INVALID', '写入节点必须提交逐仓 baseSha 和 headSha。');
-  if (node.data.executionMode !== 'isolated_write' && Array.isArray(result.repositoryResults) && result.repositoryResults.length > 0) throw storeError('ZEUS_DIGITAL_TEAM_RESULT_INVALID', '非写入节点不能提交代码版本。');
+  if (node.data.executionMode === 'isolated_write' && (!Array.isArray(result.repositoryResults) || result.repositoryResults.length === 0)) throw storeError('ASTRA_DIGITAL_TEAM_RESULT_INVALID', '写入节点必须提交逐仓 baseSha 和 headSha。');
+  if (node.data.executionMode !== 'isolated_write' && Array.isArray(result.repositoryResults) && result.repositoryResults.length > 0) throw storeError('ASTRA_DIGITAL_TEAM_RESULT_INVALID', '非写入节点不能提交代码版本。');
   if (
     !Array.isArray(result.repositoryResults) ||
     result.repositoryResults.some((value) => !value || !identity(value.repositoryId, 'result.repositoryId') || !gitSha(value.baseSha, 'result.baseSha') || !gitSha(value.headSha, 'result.headSha'))
   )
-    throw storeError('ZEUS_DIGITAL_TEAM_RESULT_INVALID', '逐仓代码结果字段无效。');
+    throw storeError('ASTRA_DIGITAL_TEAM_RESULT_INVALID', '逐仓代码结果字段无效。');
   if (!Array.isArray(result.verifiedCandidates) || (node.data.executionMode !== 'candidate_read_only' && result.verifiedCandidates.length > 0))
-    throw storeError('ZEUS_DIGITAL_TEAM_RESULT_INVALID', '只有实际核对代码候选的节点可以声明候选验证。');
+    throw storeError('ASTRA_DIGITAL_TEAM_RESULT_INVALID', '只有实际核对代码候选的节点可以声明候选验证。');
   if (node.data.executionMode === 'candidate_read_only') {
     const verified = normalizeVerifiedCandidates(result.verifiedCandidates);
     const current = run.candidateRevisions.map((value) => ({ repositoryId: value.repositoryId, headSha: value.headSha }));
-    if (result.outcome === 'succeeded' && result.verification !== 'passed') throw storeError('ZEUS_DIGITAL_TEAM_RESULT_INVALID', '候选验证只有取得 passed 结论后才能成功。');
-    if (run.candidateSetSha256 === null || digest(verified) !== digest(current)) throw storeError('ZEUS_DIGITAL_TEAM_CANDIDATE_STALE', '验证结果没有覆盖当前逐仓集成候选。', 409);
+    if (result.outcome === 'succeeded' && result.verification !== 'passed') throw storeError('ASTRA_DIGITAL_TEAM_RESULT_INVALID', '候选验证只有取得 passed 结论后才能成功。');
+    if (run.candidateSetSha256 === null || digest(verified) !== digest(current)) throw storeError('ASTRA_DIGITAL_TEAM_CANDIDATE_STALE', '验证结果没有覆盖当前逐仓集成候选。', 409);
   }
 }
 
 /** 规范候选验证列表。 */
 function normalizeVerifiedCandidates(values: DigitalTeamStructuredResult['verifiedCandidates']): Array<{ repositoryId: string; headSha: string }> {
-  if (!Array.isArray(values) || values.length === 0) throw storeError('ZEUS_DIGITAL_TEAM_RESULT_INVALID', '候选验证结果不能为空。');
+  if (!Array.isArray(values) || values.length === 0) throw storeError('ASTRA_DIGITAL_TEAM_RESULT_INVALID', '候选验证结果不能为空。');
   const normalized = values
     .map((value) => ({ repositoryId: identity(value.repositoryId, 'verified.repositoryId'), headSha: gitSha(value.headSha, 'verified.headSha') }))
     .sort((left, right) => left.repositoryId.localeCompare(right.repositoryId));
-  if (new Set(normalized.map((value) => value.repositoryId)).size !== normalized.length) throw storeError('ZEUS_DIGITAL_TEAM_RESULT_INVALID', '同一仓库不能重复提交候选验证。');
+  if (new Set(normalized.map((value) => value.repositoryId)).size !== normalized.length) throw storeError('ASTRA_DIGITAL_TEAM_RESULT_INVALID', '同一仓库不能重复提交候选验证。');
   return normalized;
 }
 
 /** 规范人工决定。 */
 function normalizeApproval(value: DigitalTeamApprovalDecision): DigitalTeamApprovalDecision {
   if (!['plan_approval', 'final_acceptance'].includes(value.purpose) || !['approved', 'changes_requested'].includes(value.decision) || !['user', 'system', 'local_api', 'remote_control', 'worker'].includes(value.actorKind))
-    throw storeError('ZEUS_DIGITAL_TEAM_APPROVAL_INVALID', '人工决定字段无效。');
+    throw storeError('ASTRA_DIGITAL_TEAM_APPROVAL_INVALID', '人工决定字段无效。');
   return { ...value, actorId: identity(value.actorId, 'approval.actorId'), boundSha256: sha256(value.boundSha256, 'approval.boundSha256'), reason: boundedText(value.reason, 'approval.reason', 2_000, true) };
 }
 
@@ -1424,7 +1424,7 @@ function descendants(definition: DigitalTeamWorkflowDefinition, nodeId: string):
 }
 
 /** 候选提交变化时让验证及全部后继当前结果失效，避免沿用旧验证。 */
-function invalidateCandidateConsumersInCurrentTransaction(db: ZeusDatabasePort, run: DigitalTeamWorkflowRunRecord, timestamp: string): void {
+function invalidateCandidateConsumersInCurrentTransaction(db: AstraDatabasePort, run: DigitalTeamWorkflowRunRecord, timestamp: string): void {
   /** 候选变化使所有相关分支失效，不能只失效第一位验证人员。 */
   const definition = digitalTeamExecutionDefinition(run);
   const integration = definition.nodes.find((node) => node.type === 'code_integration');
@@ -1440,7 +1440,7 @@ function invalidateCandidateConsumersInCurrentTransaction(db: ZeusDatabasePort, 
     )
     .map(mapAttempt)
     .filter((attempt) => affected.has(attempt.nodeId) && !['invalidated', 'cancelled'].includes(attempt.status));
-  if (attempts.some((attempt) => attempt.status === 'outcome_unknown')) throw storeError('ZEUS_DIGITAL_TEAM_UNKNOWN_OUTCOME', '旧候选仍有未知外部结果，核对前不能替换候选。', 409);
+  if (attempts.some((attempt) => attempt.status === 'outcome_unknown')) throw storeError('ASTRA_DIGITAL_TEAM_UNKNOWN_OUTCOME', '旧候选仍有未知外部结果，核对前不能替换候选。', 409);
   for (const attempt of attempts) {
     db.execute(
       "UPDATE digital_team_node_attempts SET status = 'invalidated', invalidation_reason = '集成候选已经变化，旧验证和下游结果失效。', revision = revision + 1, completed_at = COALESCE(completed_at, ?), updated_at = ? WHERE id = ? AND revision = ?",
@@ -1454,7 +1454,7 @@ function invalidateCandidateConsumersInCurrentTransaction(db: ZeusDatabasePort, 
 function assertRunTransition(from: DigitalTeamRunStatus, to: DigitalTeamRunStatus): void {
   if (from === to) return;
   /** 业务阶段只用于展示；终态和未知结果仍由实际尝试控制，不限制图中的合法依赖顺序。 */
-  if (['completed', 'failed', 'cancelled'].includes(from) || !digitalTeamRunStatuses.includes(to)) throw storeError('ZEUS_DIGITAL_TEAM_RUN_STATE_INVALID', `流程不能从 ${from} 进入 ${to}。`, 409);
+  if (['completed', 'failed', 'cancelled'].includes(from) || !digitalTeamRunStatuses.includes(to)) throw storeError('ASTRA_DIGITAL_TEAM_RUN_STATE_INVALID', `流程不能从 ${from} 进入 ${to}。`, 409);
 }
 
 /** 校验节点尝试状态迁移。 */
@@ -1474,23 +1474,23 @@ function assertAttemptTransition(from: DigitalTeamNodeAttemptStatus, to: Digital
     outcome_unknown: ['succeeded', 'failed'],
     cancelled: [],
   };
-  if (!allowed[from].includes(to)) throw storeError('ZEUS_DIGITAL_TEAM_ATTEMPT_STATE_INVALID', `节点尝试不能从 ${from} 进入 ${to}。`, 409);
+  if (!allowed[from].includes(to)) throw storeError('ASTRA_DIGITAL_TEAM_ATTEMPT_STATE_INVALID', `节点尝试不能从 ${from} 进入 ${to}。`, 409);
 }
 
 /** 校验乐观并发修订。 */
 function assertRevision(current: number, expected: number, label: string): void {
-  if (current !== expected) throw storeError('ZEUS_DIGITAL_TEAM_REVISION_CONFLICT', `${label}已变化，请刷新后重试。`, 409);
+  if (current !== expected) throw storeError('ASTRA_DIGITAL_TEAM_REVISION_CONFLICT', `${label}已变化，请刷新后重试。`, 409);
 }
 
 /** 校验上一条更新实际命中一行。 */
-function assertChanged(db: ZeusDatabasePort, message: string): void {
-  if ((db.get<{ count: number }>('SELECT changes() AS count')?.count ?? 0) !== 1) throw storeError('ZEUS_DIGITAL_TEAM_REVISION_CONFLICT', message, 409);
+function assertChanged(db: AstraDatabasePort, message: string): void {
+  if ((db.get<{ count: number }>('SELECT changes() AS count')?.count ?? 0) !== 1) throw storeError('ASTRA_DIGITAL_TEAM_REVISION_CONFLICT', message, 409);
 }
 
 /** 校验稳定身份。 */
 function identity(value: string, field: string): string {
   const normalized = value.trim();
-  if (!normalized || normalized.length > 512) throw storeError('ZEUS_DIGITAL_TEAM_INPUT_INVALID', `${field} 无效。`);
+  if (!normalized || normalized.length > 512) throw storeError('ASTRA_DIGITAL_TEAM_INPUT_INVALID', `${field} 无效。`);
   return normalized;
 }
 
@@ -1507,14 +1507,14 @@ function patchIdentity(value: string | null | undefined, current: string | null,
 /** 校验有限文字。 */
 function boundedText(value: string, field: string, maximum: number, allowEmpty = false): string {
   const normalized = value.trim();
-  if ((!allowEmpty && !normalized) || normalized.length > maximum) throw storeError('ZEUS_DIGITAL_TEAM_INPUT_INVALID', `${field} 无效。`);
+  if ((!allowEmpty && !normalized) || normalized.length > maximum) throw storeError('ASTRA_DIGITAL_TEAM_INPUT_INVALID', `${field} 无效。`);
   return normalized;
 }
 
 /** 序列化有大小上限的 JSON。 */
 function boundedJson(value: unknown, field: string): string {
   const serialized = JSON.stringify(value);
-  if (serialized === undefined || Buffer.byteLength(serialized, 'utf8') > 1024 * 1024) throw storeError('ZEUS_DIGITAL_TEAM_INPUT_INVALID', `${field} 超过 1 MiB，请改用 ArtifactRef。`);
+  if (serialized === undefined || Buffer.byteLength(serialized, 'utf8') > 1024 * 1024) throw storeError('ASTRA_DIGITAL_TEAM_INPUT_INVALID', `${field} 超过 1 MiB，请改用 ArtifactRef。`);
   return serialized;
 }
 
@@ -1528,27 +1528,27 @@ function parseJson<T>(value: string, field: string): T {
   try {
     return JSON.parse(value) as T;
   } catch {
-    throw storeError('ZEUS_DIGITAL_TEAM_DATA_CORRUPTED', `${field} 已损坏。`, 500);
+    throw storeError('ASTRA_DIGITAL_TEAM_DATA_CORRUPTED', `${field} 已损坏。`, 500);
   }
 }
 
 /** 校验枚举成员。 */
 function member<const TValues extends readonly string[]>(value: string, values: TValues, field: string): TValues[number] {
-  if (!values.includes(value)) throw storeError('ZEUS_DIGITAL_TEAM_DATA_CORRUPTED', `${field} 包含未知值。`, 500);
+  if (!values.includes(value)) throw storeError('ASTRA_DIGITAL_TEAM_DATA_CORRUPTED', `${field} 包含未知值。`, 500);
   return value as TValues[number];
 }
 
 /** 校验完整 Git 提交。 */
 function gitSha(value: string, field: string): string {
   const normalized = value.toLowerCase();
-  if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u.test(normalized)) throw storeError('ZEUS_DIGITAL_TEAM_INPUT_INVALID', `${field} 必须是完整 Git 提交。`);
+  if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u.test(normalized)) throw storeError('ASTRA_DIGITAL_TEAM_INPUT_INVALID', `${field} 必须是完整 Git 提交。`);
   return normalized;
 }
 
 /** 校验 SHA-256。 */
 function sha256(value: string, field: string): string {
   const normalized = value.toLowerCase();
-  if (!/^[0-9a-f]{64}$/u.test(normalized)) throw storeError('ZEUS_DIGITAL_TEAM_INPUT_INVALID', `${field} 必须是 SHA-256。`);
+  if (!/^[0-9a-f]{64}$/u.test(normalized)) throw storeError('ASTRA_DIGITAL_TEAM_INPUT_INVALID', `${field} 必须是 SHA-256。`);
   return normalized;
 }
 
@@ -1565,7 +1565,7 @@ function digestJson(value: string): string {
 /** 校验可空时间。 */
 function optionalTimestamp(value: string | null, field: string): string | null {
   if (value === null) return null;
-  if (!Number.isFinite(Date.parse(value))) throw storeError('ZEUS_DIGITAL_TEAM_INPUT_INVALID', `${field} 不是有效时间。`);
+  if (!Number.isFinite(Date.parse(value))) throw storeError('ASTRA_DIGITAL_TEAM_INPUT_INVALID', `${field} 不是有效时间。`);
   return value;
 }
 

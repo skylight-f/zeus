@@ -4,7 +4,7 @@ import { releaseTag, releaseVersionPaths, readDistributionVersion } from './desk
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { zeusDistribution as d } from './desktop-distribution.mjs';
+import { astraDistribution as d } from './desktop-distribution.mjs';
 import { requiredVersion, assertVersionAfterTag, validateReleaseNotes } from './release-script-utils.mjs';
 
 // 支持尚无自有 GitHub Release 的首次发布；只准备文件，不提交、推送或发布。

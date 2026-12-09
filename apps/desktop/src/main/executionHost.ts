@@ -4,8 +4,8 @@ import { appendFile, mkdir, readFile, unlink, writeFile } from 'node:fs/promises
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
-import { waitForCodexDaemonCommands } from '@zeus/ai-runtime';
-import { readOnlyValidationIdentity, type ExecutionHostStopActiveCommandRequest } from '@zeus/shared';
+import { waitForCodexDaemonCommands } from '@astra/ai-runtime';
+import { readOnlyValidationIdentity, type ExecutionHostStopActiveCommandRequest } from '@astra/shared';
 import { createReconnectableBrowserAutomationProxy } from './browserAutomationBridge.js';
 import {
   acquireExecutionHostKernelLease,
@@ -32,7 +32,7 @@ import {
 import { type DesktopLocalServerRuntime, startOwnedDesktopLocalServer, verifyReadOnlyValidationBeforeOwnedCoreLock } from './localServerRuntime.js';
 import { closeExecutionHostResources } from './executionHostClosePlan.js';
 import { closeLocalHttpServer } from './closeLocalHttpServer.js';
-import { isZeusDataRootHostIdentity, sameZeusDataRootHostIdentity, type ZeusDataRootHostIdentity } from './dataRootIdentity.js';
+import { isAstraDataRootHostIdentity, sameAstraDataRootHostIdentity, type AstraDataRootHostIdentity } from './dataRootIdentity.js';
 
 // Main 的短时高 CPU 或网络恢复不能让仍被界面使用的 Core 误判为孤儿；
 // 超时后仍有 30 秒空闲回收，正常退出与升级交接不依赖该兜底。
@@ -49,7 +49,7 @@ let startupFailureContext:
       appVersion: string;
       startedAt: string;
       readOnlyValidation?: ReturnType<typeof readOnlyValidationIdentity>;
-      dataRootIdentity: ZeusDataRootHostIdentity;
+      dataRootIdentity: AstraDataRootHostIdentity;
     }
   | undefined;
 let startupKernelLease:
@@ -57,7 +57,7 @@ let startupKernelLease:
       userDataPath: string;
       generationId: string;
       lease: ExecutionHostKernelLease;
-      dataRootIdentity: ZeusDataRootHostIdentity;
+      dataRootIdentity: AstraDataRootHostIdentity;
     }
   | undefined;
 let startupFailureLogDirectory: string | undefined;
@@ -69,8 +69,8 @@ interface UiLeaseState {
 }
 
 async function runExecutionHost(): Promise<void> {
-  const bootstrapPath = process.env.ZEUS_EXECUTION_HOST_BOOTSTRAP_PATH?.trim();
-  if (!bootstrapPath) throw new Error('ZEUS_EXECUTION_HOST_BOOTSTRAP_PATH is required.');
+  const bootstrapPath = process.env.ASTRA_EXECUTION_HOST_BOOTSTRAP_PATH?.trim();
+  if (!bootstrapPath) throw new Error('ASTRA_EXECUTION_HOST_BOOTSTRAP_PATH is required.');
   const bootstrap = await readExecutionHostBootstrap(bootstrapPath);
   const dataLayout = executionHostBootstrapDataLayout(bootstrap);
   if (bootstrap.readOnlyValidation) await verifyReadOnlyValidationBeforeOwnedCoreLock(bootstrap.readOnlyValidation);
@@ -98,7 +98,7 @@ async function runExecutionHost(): Promise<void> {
     }
   });
   await unlink(bootstrapPath).catch(() => undefined);
-  if (bootstrap.protocolVersion !== executionHostProtocolVersion) throw new Error('Zeus execution-host bootstrap protocol is incompatible.');
+  if (bootstrap.protocolVersion !== executionHostProtocolVersion) throw new Error('Astra execution-host bootstrap protocol is incompatible.');
 
   const instanceId = bootstrap.requestedInstanceId;
   const startedAt = new Date().toISOString();
@@ -161,12 +161,12 @@ async function runExecutionHost(): Promise<void> {
   };
 
   async function readWorkStatus(): Promise<ExecutionHostWorkStatus> {
-    if (!runtime) throw new Error('Zeus execution-host runtime is not ready.');
+    if (!runtime) throw new Error('Astra execution-host runtime is not ready.');
     const response = await fetch(`${runtime.config.baseUrl}/api/execution-host/status`, {
       headers: { authorization: `Bearer ${runtime.config.apiToken}` },
       signal: AbortSignal.timeout(5_000),
     });
-    if (!response.ok) throw new Error(`Zeus execution-host work status failed with HTTP ${response.status}.`);
+    if (!response.ok) throw new Error(`Astra execution-host work status failed with HTTP ${response.status}.`);
     return (await response.json()) as ExecutionHostWorkStatus;
   }
 
@@ -233,7 +233,7 @@ async function runExecutionHost(): Promise<void> {
     dataRootIdentity: bootstrap.dataRootIdentity,
     currentAppVersion: () => currentUiAppVersion,
     apiToken,
-    telegramToken: bootstrap.readOnlyValidation ? undefined : process.env.ZEUS_TELEGRAM_BOT_TOKEN,
+    telegramToken: bootstrap.readOnlyValidation ? undefined : process.env.ASTRA_TELEGRAM_BOT_TOKEN,
     telegramAllowedUserIds: bootstrap.readOnlyValidation ? undefined : bootstrap.telegramAllowedUserIds,
     codexNativeEnabled: bootstrap.readOnlyValidation ? false : bootstrap.codexNativeEnabled,
     codexLegacyImportRoot: bootstrap.readOnlyValidation ? undefined : bootstrap.codexLegacyImportRoot,
@@ -270,8 +270,8 @@ async function runExecutionHost(): Promise<void> {
       token: controlToken,
       status: controlStatus,
       registerBrowserBridge: async (registration) => {
-        if (!sameZeusDataRootHostIdentity(registration.dataRootIdentity, bootstrap.dataRootIdentity)) {
-          throw Object.assign(new Error('Zeus Browser bridge 的数据根 profile/identity 与 Execution Host 不一致。'), { statusCode: 409 });
+        if (!sameAstraDataRootHostIdentity(registration.dataRootIdentity, bootstrap.dataRootIdentity)) {
+          throw Object.assign(new Error('Astra Browser bridge 的数据根 profile/identity 与 Execution Host 不一致。'), { statusCode: 409 });
         }
         assertLoopbackUrl(registration.baseUrl);
         currentUiAppVersion = registration.appVersion;
@@ -282,7 +282,7 @@ async function runExecutionHost(): Promise<void> {
         return leaseStatus();
       },
       heartbeat: async (leaseId) => {
-        if (!uiLease || uiLease.leaseId !== leaseId) throw Object.assign(new Error('Zeus 界面租约已经失效。'), { statusCode: 409 });
+        if (!uiLease || uiLease.leaseId !== leaseId) throw Object.assign(new Error('Astra 界面租约已经失效。'), { statusCode: 409 });
         uiLease = { ...uiLease, lastHeartbeatAt: new Date().toISOString() };
         return leaseStatus();
       },
@@ -296,7 +296,7 @@ async function runExecutionHost(): Promise<void> {
         return controlStatus();
       },
       stopActiveWork: async (input) => {
-        if (!runtime) throw new Error('Zeus execution-host runtime is not ready.');
+        if (!runtime) throw new Error('Astra execution-host runtime is not ready.');
         const response = await fetch(`${runtime.config.baseUrl}/api/execution-host/stop-active`, {
           method: 'POST',
           headers: { authorization: `Bearer ${runtime.config.apiToken}`, 'content-type': 'application/json' },
@@ -304,7 +304,7 @@ async function runExecutionHost(): Promise<void> {
           signal: AbortSignal.timeout(executionHostStopWorkTimeoutMs),
         });
         const payload = (await response.json().catch(() => ({}))) as unknown;
-        if (!response.ok) throw new Error(`Zeus execution-host stop failed with HTTP ${response.status}.`);
+        if (!response.ok) throw new Error(`Astra execution-host stop failed with HTTP ${response.status}.`);
         await record('execution_host.stop_requested', {
           commandId: input.command.commandId,
           operationIdentity: input.command.payload.operationIdentity,
@@ -322,7 +322,7 @@ async function runExecutionHost(): Promise<void> {
         });
       },
       handoff: async (input) => {
-        if (!runtime) throw new Error('Zeus execution-host runtime is not ready.');
+        if (!runtime) throw new Error('Astra execution-host runtime is not ready.');
         const verificationUrl = new URL(`/api/execution-host/handoff/${encodeURIComponent(input.handoffId)}/prepared`, runtime.config.baseUrl);
         verificationUrl.searchParams.set('checkpointSha256', input.checkpointSha256);
         const verification = await fetch(verificationUrl, {
@@ -426,7 +426,7 @@ interface ControlRequestServices {
 
 async function handleControlRequest(request: IncomingMessage, response: ServerResponse, services: ControlRequestServices): Promise<void> {
   if (request.headers.authorization !== `Bearer ${services.token}`) {
-    sendJson(response, 401, { error: 'ZEUS_EXECUTION_HOST_UNAUTHORIZED', message: '执行宿主控制凭据无效。' });
+    sendJson(response, 401, { error: 'ASTRA_EXECUTION_HOST_UNAUTHORIZED', message: '执行宿主控制凭据无效。' });
     return;
   }
   try {
@@ -469,11 +469,11 @@ async function handleControlRequest(request: IncomingMessage, response: ServerRe
       sendJson(response, 202, { accepted: true });
       return;
     }
-    sendJson(response, 404, { error: 'ZEUS_EXECUTION_HOST_CONTROL_NOT_FOUND', message: '执行宿主控制路径不存在。' });
+    sendJson(response, 404, { error: 'ASTRA_EXECUTION_HOST_CONTROL_NOT_FOUND', message: '执行宿主控制路径不存在。' });
   } catch (error) {
     const statusCode = error instanceof Error && 'statusCode' in error && typeof error.statusCode === 'number' ? error.statusCode : 500;
     sendJson(response, statusCode, {
-      error: 'ZEUS_EXECUTION_HOST_CONTROL_FAILED',
+      error: 'ASTRA_EXECUTION_HOST_CONTROL_FAILED',
       message: error instanceof Error ? error.message : '执行宿主控制请求失败。',
     });
   }
@@ -491,7 +491,7 @@ async function acquireExecutionHostLock(userDataPath: string, identity: Executio
 }
 
 function isBrowserBridgeRegistration(value: unknown): value is ExecutionHostBrowserBridgeRegistration {
-  return isRecord(value) && isNonEmptyString(value.leaseId) && isNonEmptyString(value.baseUrl) && isNonEmptyString(value.token) && isNonEmptyString(value.appVersion) && isZeusDataRootHostIdentity(value.dataRootIdentity);
+  return isRecord(value) && isNonEmptyString(value.leaseId) && isNonEmptyString(value.baseUrl) && isNonEmptyString(value.token) && isNonEmptyString(value.appVersion) && isAstraDataRootHostIdentity(value.dataRootIdentity);
 }
 
 function isHandoffControlRequest(value: unknown): value is { handoffId: string; checkpointSha256: string } {

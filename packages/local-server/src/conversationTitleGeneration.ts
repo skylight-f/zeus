@@ -1,5 +1,14 @@
-import { generateConfiguredModelText, modelRef } from '@zeus/ai-runtime';
-import type { ConversationRepository, ConversationSnapshotV2Repository, ConversationSubmissionRepository, ConversationTitleGenerationAttempt, TaskEventRepository, TaskRepository, ZeusDatabase, ZeusConversationRecord } from '@zeus/storage';
+import { generateConfiguredModelText, modelRef } from '@astra/ai-runtime';
+import type {
+  ConversationRepository,
+  ConversationSnapshotV2Repository,
+  ConversationSubmissionRepository,
+  ConversationTitleGenerationAttempt,
+  TaskEventRepository,
+  TaskRepository,
+  AstraDatabase,
+  AstraConversationRecord,
+} from '@astra/storage';
 import type { ModelConnectionService } from './modelConnectionService.js';
 import { createCodexTextPool, type CodexTextGenerationOptions } from './gitCommitCodexGeneration.js';
 import type { NativeConversationAttachmentInput } from './codexNativeConversationContracts.js';
@@ -20,7 +29,7 @@ type ConversationTitleRequest = {
 /** 一次独立文本请求只负责命名，不创建产品会话，不占用主会话轮次。 */
 export function createConversationTitleGeneration(options: {
   /** 使用现有事务保证会话名和新任务名一致。 */
-  db: ZeusDatabase;
+  db: AstraDatabase;
   /** 读取主记录及持久命名状态。 */
   conversations: ConversationRepository;
   /** 首条提交保留用户显示正文及模型身份。 */
@@ -110,7 +119,7 @@ export function createConversationTitleGeneration(options: {
   }
 
   /** 使用创建时已经持久化的模型，不读取之后改变的下一轮选择。 */
-  async function generate(conversation: ZeusConversationRecord, prompt: string, signal: AbortSignal): Promise<string> {
+  async function generate(conversation: AstraConversationRecord, prompt: string, signal: AbortSignal): Promise<string> {
     /** 连接与模型同时确定身份，不能按显示名称选中其他模型。 */
     const sourceId = conversation.modelSourceId ?? (conversation.agentKind === 'codex' ? 'codex' : null);
     const modelId = conversation.modelId ?? conversation.providerModel;

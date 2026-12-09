@@ -1,6 +1,6 @@
 import { basename, isAbsolute } from 'node:path';
-import { isNonCodexAiCliAdapterId, type NonCodexAiCliAdapterId } from '@zeus/ai-runtime';
-import type { ZeusConversationWithMessagesRecord } from '@zeus/storage';
+import { isNonCodexAiCliAdapterId, type NonCodexAiCliAdapterId } from '@astra/ai-runtime';
+import type { AstraConversationWithMessagesRecord } from '@astra/storage';
 
 const legacyRuntimeProvenanceSources = new Set(['task_prompt', 'task_runtime_reconnected']);
 const canonicalCommands: Readonly<Record<NonCodexAiCliAdapterId, string>> = {
@@ -15,7 +15,7 @@ export type NonCodexLegacyCommandPolicy = Readonly<{
 }>;
 
 export type WritableNonCodexLegacyConversationContext = Readonly<{
-  conversation: ZeusConversationWithMessagesRecord;
+  conversation: AstraConversationWithMessagesRecord;
   adapterId: NonCodexAiCliAdapterId;
   recordedCommand: string | null;
 }>;
@@ -24,7 +24,7 @@ export type WritableNonCodexLegacyConversationContext = Readonly<{
  * 将可写 legacy conversation 收窄为明确的非 Codex Runtime 上下文。
  * 任一 transport、adapter 或 command 声明未知/冲突时均 fail-closed。
  */
-export function resolveWritableNonCodexLegacyConversation(conversation: ZeusConversationWithMessagesRecord, commandPolicy: NonCodexLegacyCommandPolicy = {}): WritableNonCodexLegacyConversationContext | null {
+export function resolveWritableNonCodexLegacyConversation(conversation: AstraConversationWithMessagesRecord, commandPolicy: NonCodexLegacyCommandPolicy = {}): WritableNonCodexLegacyConversationContext | null {
   if (conversation.transportKind !== 'legacy_cli') return null;
 
   const adapterIds = new Set<NonCodexAiCliAdapterId>();

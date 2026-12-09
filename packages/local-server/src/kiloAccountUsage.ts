@@ -1,5 +1,5 @@
-import type { ModelConnectionRecord } from '@zeus/ai-runtime';
-import type { KiloAccountUsage, KiloPassUsage } from '@zeus/shared';
+import type { ModelConnectionRecord } from '@astra/ai-runtime';
+import type { KiloAccountUsage, KiloPassUsage } from '@astra/shared';
 
 /** Kilo 的公开模型目录同时提供美元 Token 单价，不需要发送账户凭据。 */
 export const kiloModelsUrl = 'https://ai-gateway.kilo.ai/api/v1/models';

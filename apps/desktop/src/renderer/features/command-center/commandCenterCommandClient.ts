@@ -1,4 +1,4 @@
-import { type CommandEnvelope, type CommandScopeKind } from '@zeus/shared';
+import { type CommandEnvelope, type CommandScopeKind } from '@astra/shared';
 import { buildRendererCommandRequest, randomIdentity, type RendererCommandPayload } from '../../commandRequest.js';
 
 export const commandCenterClientCommandTypes = {
@@ -27,6 +27,6 @@ export async function buildCommandCenterCommandRequest<TInput extends object>(in
     scopeId: input.scopeId(operationIdentity),
     operationIdentity,
     commandIdPrefix: 'command_command_center_',
-    actorId: 'zeus-desktop-command-center',
+    actorId: 'astra-desktop-command-center',
   });
 }

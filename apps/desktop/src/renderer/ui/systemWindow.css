@@ -1,28 +1,28 @@
 /* 标题、表面和原生窗口按钮使用同一行；标题避开两端的系统控制区。 */
 body:is([data-surface='system-window'], [data-surface='task-git-delivery'], [data-surface='project-git-diff']) {
-  --zeus-system-titlebar-height: 36px;
-  --zeus-system-titlebar-edge: max(84px, calc(100vw - env(titlebar-area-width, 100vw) + 8px));
+  --astra-system-titlebar-height: 36px;
+  --astra-system-titlebar-edge: max(84px, calc(100vw - env(titlebar-area-width, 100vw) + 8px));
 }
 
-.zeus-system-window-titlebar {
+.astra-system-window-titlebar {
   -webkit-app-region: drag;
   align-items: center;
   /* 居中布局下仍横跨窗口，标题两侧也能拖动。 */
   align-self: stretch;
-  background: var(--zeus-solid-surface-bg);
+  background: var(--astra-solid-surface-bg);
   box-sizing: border-box;
-  color: var(--zeus-product-text);
+  color: var(--astra-product-text);
   display: grid;
   flex: none;
   font-size: 13px;
   font-weight: 600;
   grid-template-columns: minmax(0, 1fr);
-  min-block-size: var(--zeus-system-titlebar-height);
-  padding-inline: var(--zeus-system-titlebar-edge);
+  min-block-size: var(--astra-system-titlebar-height);
+  padding-inline: var(--astra-system-titlebar-edge);
   text-align: center;
   user-select: none;
 }
-.zeus-system-window-titlebar > span {
+.astra-system-window-titlebar > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -36,10 +36,10 @@ body[data-surface='system-window'] {
   width: 100vw;
   height: 100dvh;
   overflow: hidden;
-  background: var(--zeus-solid-surface-bg, light-dark(oklch(98% 0.001 255), var(--zeus-dark-surface)));
+  background: var(--astra-solid-surface-bg, light-dark(oklch(98% 0.001 255), var(--astra-dark-surface)));
 }
-body[data-surface='system-window'] .zeus-system-window-root.macos-ai-app[data-zeus-primitive='modal'],
-body[data-surface='system-window'] .zeus-system-window-root.macos-ai-app[data-zeus-primitive='modal'] > .zeus-modal-backdrop {
+body[data-surface='system-window'] .astra-system-window-root.macos-ai-app[data-astra-primitive='modal'],
+body[data-surface='system-window'] .astra-system-window-root.macos-ai-app[data-astra-primitive='modal'] > .astra-modal-backdrop {
   box-sizing: border-box;
   inset: 0;
   width: 100%;
@@ -52,11 +52,11 @@ body[data-surface='system-window'] .zeus-system-window-root.macos-ai-app[data-ze
   transition: none;
   animation: none;
 }
-body[data-surface='system-window'] .zeus-system-window-root.macos-ai-app[data-zeus-primitive='modal'] {
+body[data-surface='system-window'] .astra-system-window-root.macos-ai-app[data-astra-primitive='modal'] {
   display: flex;
   flex-direction: column;
 }
-body[data-surface='system-window'] .zeus-system-window-root.macos-ai-app[data-zeus-primitive='modal'] > .zeus-modal-backdrop {
+body[data-surface='system-window'] .astra-system-window-root.macos-ai-app[data-astra-primitive='modal'] > .astra-modal-backdrop {
   display: flex;
   align-items: stretch;
   justify-content: flex-start;
@@ -65,7 +65,7 @@ body[data-surface='system-window'] .zeus-system-window-root.macos-ai-app[data-ze
   min-height: 0;
   position: relative;
 }
-body[data-surface='system-window'] .zeus-system-window-root.macos-ai-app[data-zeus-primitive='modal'] > .zeus-modal-backdrop > :first-child {
+body[data-surface='system-window'] .astra-system-window-root.macos-ai-app[data-astra-primitive='modal'] > .astra-modal-backdrop > :first-child {
   box-sizing: border-box;
   flex: 1;
   width: 100%;
@@ -98,25 +98,25 @@ body[data-system-window='git-update'] .project-git-update-dialog {
 body[data-system-window='git-update'] .project-git-update-dialog > main {
   min-block-size: 0;
 }
-body[data-system-window='git-update'] .project-git-update-actions > .zeus-button {
+body[data-system-window='git-update'] .project-git-update-actions > .astra-button {
   border-radius: 5px;
   font-weight: 500;
   min-inline-size: 68px;
 }
-body[data-system-window='git-update'] .project-git-update-actions > .zeus-button[data-button-variant='primary'] {
+body[data-system-window='git-update'] .project-git-update-actions > .astra-button[data-button-variant='primary'] {
   /* 键盘焦点与主按钮色块间隔 1px，边框变化不挤动布局。 */
-  --zeus-control-focus: 0 0 0 1px var(--zeus-solid-surface-bg), 0 0 0 3px var(--zeus-brand-text);
+  --astra-control-focus: 0 0 0 1px var(--astra-solid-surface-bg), 0 0 0 3px var(--astra-brand-text);
 }
 
 /* 系统窗口只显示一个标题，任务所属项目仍保留在正文。 */
-body[data-surface='system-window'] .zeus-system-window-root .git-push-heading,
-body[data-surface='system-window'] .zeus-system-window-root .project-git-update-dialog > header,
-body[data-surface='system-window'] .zeus-system-window-root .file-preview-dialog-header,
-body[data-surface='system-window'] .zeus-system-window-root .task-model-push-header strong,
-body[data-surface='system-window'] .zeus-system-window-root .task-model-push-header > button {
+body[data-surface='system-window'] .astra-system-window-root .git-push-heading,
+body[data-surface='system-window'] .astra-system-window-root .project-git-update-dialog > header,
+body[data-surface='system-window'] .astra-system-window-root .file-preview-dialog-header,
+body[data-surface='system-window'] .astra-system-window-root .task-model-push-header strong,
+body[data-surface='system-window'] .astra-system-window-root .task-model-push-header > button {
   display: none;
 }
-body[data-surface='system-window'] .zeus-system-window-root .task-model-push-header {
+body[data-surface='system-window'] .astra-system-window-root .task-model-push-header {
   padding-block-start: 4px;
 }
 /* 创建失败保留明确退出入口，不静默退回旧弹窗。 */
@@ -125,9 +125,9 @@ body[data-surface='system-window'] .zeus-system-window-root .task-model-push-hea
   inset: auto 24px 24px;
   z-index: 1000;
   padding: 16px;
-  background: var(--zeus-solid-surface-bg);
-  color: var(--zeus-product-text);
-  border: 1px solid var(--zeus-product-line);
+  background: var(--astra-solid-surface-bg);
+  color: var(--astra-product-text);
+  border: 1px solid var(--astra-product-line);
 }
 
 /* 系统工作窗口缩小时允许操作换行，阅读内容由自己的滚动区承载。 */

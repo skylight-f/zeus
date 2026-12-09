@@ -1,5 +1,5 @@
 import { memo, useMemo, useRef } from 'react';
-import { detectSourceLanguage } from '@zeus/shared';
+import { detectSourceLanguage } from '@astra/shared';
 import { EditorState } from '@codemirror/state';
 import { Decoration, EditorView, GutterMarker, ViewPlugin, gutter, lineNumbers, type ViewUpdate } from '@codemirror/view';
 import type { ConflictBlock, ConflictSide, ConflictSideState } from '../task/taskConflictModel.js';
@@ -90,15 +90,15 @@ export const ConflictCodeEditor = memo(function ConflictCodeEditor(props: Confli
         : [],
       EditorView.theme({
         '.cm-line.is-conflict': { backgroundColor: 'color-mix(in srgb, #d74733 16%, transparent)' },
-        '.cm-line.is-conflict-resolved': { backgroundColor: 'color-mix(in srgb, var(--zeus-brand-primary) 12%, transparent)' },
+        '.cm-line.is-conflict-resolved': { backgroundColor: 'color-mix(in srgb, var(--astra-brand-primary) 12%, transparent)' },
         '.conflict-code-actions': { minWidth: '48px' },
         '.conflict-code-actions .cm-gutterElement': { display: 'flex', alignItems: 'center' },
         '.conflict-code-actions [data-conflict-block]': { display: 'inline-flex' },
         '.conflict-code-actions button': { width: '24px', height: '24px', padding: '0', border: '0', borderRadius: '3px', background: 'transparent', fontSize: '18px', lineHeight: '20px', cursor: 'pointer' },
-        '.conflict-code-actions .is-accepted': { color: 'var(--zeus-status-success-text)' },
-        '.conflict-code-actions .is-ignored': { color: 'var(--zeus-danger-text, #c43c32)' },
-        '.conflict-code-actions button[aria-pressed=true], .conflict-code-actions button:hover:not(:disabled)': { background: 'var(--zeus-control-bg)' },
-        '.conflict-code-actions button:focus-visible': { outline: '2px solid var(--zeus-control-accent)', outlineOffset: '-2px' },
+        '.conflict-code-actions .is-accepted': { color: 'var(--astra-status-success-text)' },
+        '.conflict-code-actions .is-ignored': { color: 'var(--astra-danger-text, #c43c32)' },
+        '.conflict-code-actions button[aria-pressed=true], .conflict-code-actions button:hover:not(:disabled)': { background: 'var(--astra-control-bg)' },
+        '.conflict-code-actions button:focus-visible': { outline: '2px solid var(--astra-control-accent)', outlineOffset: '-2px' },
         '.conflict-code-actions button:disabled': { opacity: '0.45', cursor: 'not-allowed' },
       }),
     ],

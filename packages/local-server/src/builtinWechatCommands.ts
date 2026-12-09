@@ -1,12 +1,12 @@
-import { CommandDefinitionRepository, SettingRepository, type ZeusDatabase } from '@zeus/storage';
-import { type CommandDefinitionInput, type CommandParameterDefinition, type CommandShell, validateCommandDefinitionInput } from '@zeus/shared';
+import { CommandDefinitionRepository, SettingRepository, type AstraDatabase } from '@astra/storage';
+import { type CommandDefinitionInput, type CommandParameterDefinition, type CommandShell, validateCommandDefinitionInput } from '@astra/shared';
 
 /** 内置操作只有固定动作名，用户数据继续通过环境变量传入。 */
 export function builtinWechatInvocation(action: string, platform: NodeJS.Platform = process.platform): { command: string; shell: CommandShell } {
   if (!['upload', 'preview', 'auto-preview', 'remote-debug'].includes(action)) throw new Error('微信内置操作无效。');
   return platform === 'win32'
-    ? { shell: 'powershell', command: `$env:ELECTRON_RUN_AS_NODE='1'; & $env:ZEUS_BUILTIN_NODE $env:ZEUS_BUILTIN_WECHAT ${action}; exit $LASTEXITCODE` }
-    : { shell: 'sh', command: `ELECTRON_RUN_AS_NODE=1 "$ZEUS_BUILTIN_NODE" "$ZEUS_BUILTIN_WECHAT" ${action}` };
+    ? { shell: 'powershell', command: `$env:ELECTRON_RUN_AS_NODE='1'; & $env:ASTRA_BUILTIN_NODE $env:ASTRA_BUILTIN_WECHAT ${action}; exit $LASTEXITCODE` }
+    : { shell: 'sh', command: `ELECTRON_RUN_AS_NODE=1 "$ASTRA_BUILTIN_NODE" "$ASTRA_BUILTIN_WECHAT" ${action}` };
 }
 
 /** 所有微信操作共用的项目与开发者工具参数；留空时使用当前项目和标准安装位置。 */
@@ -41,7 +41,7 @@ export const builtinWechatCommands: CommandDefinitionInput[] = [
 }));
 
 /** 首次启动补齐内置命令；同名或同别名的用户定义优先，后续启动不恢复用户删除的命令。 */
-export function installBuiltinWechatCommands(db: ZeusDatabase): void {
+export function installBuiltinWechatCommands(db: AstraDatabase): void {
   /** 持久化初始化标记，避免启动时覆盖用户修改或重新启用已删除命令。 */
   const installationKey = 'commands.builtinWechatInstalled';
   /** 默认命令属于应用设置，不写入受防降级保护的数据库结构迁移历史。 */

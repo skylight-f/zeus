@@ -1,6 +1,6 @@
 import { conversationExecutionWorkspace, resolveConversationGitRepository } from './conversationGitWorkspace.js';
 import { inspectConversationWorktrees, removeConversationWorktrees } from './conversationWorktreeLifecycle.js';
-import { createAiRuntimeSessionManager, isManagedAgentKind, parseModelRef, type AiRuntimeSession, type ManagedAgentKind } from '@zeus/ai-runtime';
+import { createAiRuntimeSessionManager, isManagedAgentKind, parseModelRef, type AiRuntimeSession, type ManagedAgentKind } from '@astra/ai-runtime';
 import {
   withGitRepositoryOperation,
   buildGitPatchExport,
@@ -13,6 +13,7 @@ import {
   completeTaskIntegrationCommit,
   discardTaskWorktree,
   executeProjectGitAction,
+  managedWorktreeContainer,
   fetchGitRemote,
   finalizeTaskBranchIntegration,
   getGitBranchHead,
@@ -37,8 +38,8 @@ import {
   startTaskIntegrationAttempt,
   writeTaskIntegrationDraft,
   writeTaskIntegrationResolution,
-} from '@zeus/git-core';
-import { buildTaskCommitMessageSuggestion, defaultGitDeliveryMergeMode, type TaskWorkspaceConflictRecovery } from '@zeus/shared';
+} from '@astra/git-core';
+import { buildTaskCommitMessageSuggestion, defaultGitDeliveryMergeMode, type TaskWorkspaceConflictRecovery } from '@astra/shared';
 import {
   ConversationRepository,
   ConversationSubmissionRepository,
@@ -54,15 +55,15 @@ import {
   TaskRepository,
   TaskWorkspaceRepository,
   isCancellableSubmission,
-  type ZeusConversationWithMessagesRecord,
-  type ZeusDatabase,
-  type ZeusProjectRecord,
-  type ZeusProjectRepositoryRecord,
-  type ZeusTaskEnvironmentRecord,
-  type ZeusTaskIntegrationRecord,
-  type ZeusTaskRecord,
-  type ZeusTaskWorkspaceRecord,
-} from '@zeus/storage';
+  type AstraConversationWithMessagesRecord,
+  type AstraDatabase,
+  type AstraProjectRecord,
+  type AstraProjectRepositoryRecord,
+  type AstraTaskEnvironmentRecord,
+  type AstraTaskIntegrationRecord,
+  type AstraTaskRecord,
+  type AstraTaskWorkspaceRecord,
+} from '@astra/storage';
 import { type FastifyReply } from 'fastify';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
@@ -92,8 +93,8 @@ export type GitIntegrationOperationDependencies = Record<string, any> & {
   conversationTurns: ConversationTurnRepository;
   conversations: ConversationRepository;
   /** 各执行器确认轮次停止后才允许清理目录。 */
-  interruptConversationTurn(conversation: import('@zeus/storage').ZeusConversationWithMessagesRecord, providerTurnId: string): Promise<unknown>;
-  db: ZeusDatabase;
+  interruptConversationTurn(conversation: import('@astra/storage').AstraConversationWithMessagesRecord, providerTurnId: string): Promise<unknown>;
+  db: AstraDatabase;
   getProjectGitQueries(): ProjectGitQueryApplication;
   /** 始终读取当前已生效设置，让保存后的新任务立即使用新前缀。 */
   readTaskBranchPrefix(): string;
@@ -113,7 +114,7 @@ export type GitIntegrationOperationDependencies = Record<string, any> & {
 };
 
 /** 从现存工作区刷新未完成合入的冲突清单，避免继续使用持久记录中的转义路径或已解决路径。 */
-export async function readTaskIntegrationSnapshot(integration: ZeusTaskIntegrationRecord): Promise<ZeusTaskIntegrationRecord> {
+export async function readTaskIntegrationSnapshot(integration: AstraTaskIntegrationRecord): Promise<AstraTaskIntegrationRecord> {
   if (integration.state !== 'conflicted' || !integration.integrationPath) return integration;
   try {
     return { ...integration, conflictFiles: await readTaskIntegrationConflictPaths(integration.integrationPath) };
@@ -162,7 +163,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
     taskWorkspaces,
     tasks,
   } = dependencies;
-  function taskPushRepositoryRevision(repositories: ZeusProjectRepositoryRecord[]): string {
+  function taskPushRepositoryRevision(repositories: AstraProjectRepositoryRecord[]): string {
     return createHash('sha256')
       .update(
         repositories
@@ -211,15 +212,15 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
   }
 
   async function resolveTaskPushRepositoryCapability(
-    project: ZeusProjectRecord,
-    task: ZeusTaskRecord,
-    registeredRepository: ZeusProjectRepositoryRecord,
+    project: AstraProjectRecord,
+    task: AstraTaskRecord,
+    registeredRepository: AstraProjectRepositoryRecord,
     refreshRemote: boolean,
     observed?: { context: GitRepositoryContext; clean: boolean },
   ) {
     let repository = observed?.context ?? (await getGitRepositoryContext(registeredRepository.localPath));
     let clean = observed?.clean ?? (await getGitWorktreeClean(registeredRepository.localPath, projectRepositoryIgnoredPaths(project.id, registeredRepository.id, registeredRepository.localPath)));
-    if (!repository.isRepository) throw nativeApiError('ZEUS_PROJECT_REPOSITORY_UNAVAILABLE', `Project repository is unavailable: ${registeredRepository.relativePath}`);
+    if (!repository.isRepository) throw nativeApiError('ASTRA_PROJECT_REPOSITORY_UNAVAILABLE', `Project repository is unavailable: ${registeredRepository.relativePath}`);
     const defaultRemoteName = repository.remotes.includes('origin') ? 'origin' : (repository.remotes[0] ?? '');
     let remoteRefreshError: string | null = null;
     let remoteRefreshStatus: 'not_requested' | 'succeeded' | 'failed' = 'not_requested';
@@ -280,18 +281,18 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
    * 弹窗读取能力时已经需要完整 Git 快照；真正创建工作区时还会再次刷新远端并冻结来源提交。
    * 提交阶段只复验模型和运行能力，避免在工作区准备前再做一次完整仓库扫描。
    */
-  async function resolveTaskPushExecutionCapabilities(project: ZeusProjectRecord, selectedModelRef: string) {
+  async function resolveTaskPushExecutionCapabilities(project: AstraProjectRecord, selectedModelRef: string) {
     return resolveConversationCapabilities(project, selectedModelRef);
   }
 
   async function resolveTaskPushEnvironment(
-    project: ZeusProjectRecord,
-    task: ZeusTaskRecord,
+    project: AstraProjectRecord,
+    task: AstraTaskRecord,
     selection: unknown,
     stableOperationId: string,
-  ): Promise<{ environment: ZeusTaskEnvironmentRecord; workspaces: ZeusTaskWorkspaceRecord[]; cwd: string; writableRoots: string[] }> {
+  ): Promise<{ environment: AstraTaskEnvironmentRecord; workspaces: AstraTaskWorkspaceRecord[]; cwd: string; writableRoots: string[] }> {
     if (!isNativeApiRecord(selection) || (selection.mode !== 'create' && selection.mode !== 'existing' && selection.mode !== 'local')) {
-      throw nativeApiError('ZEUS_TASK_ENVIRONMENT_CHOICE_REQUIRED', 'Choose a new task environment or an existing task environment.');
+      throw nativeApiError('ASTRA_TASK_ENVIRONMENT_CHOICE_REQUIRED', 'Choose a new task environment or an existing task environment.');
     }
 
     if (selection.mode === 'existing') {
@@ -300,17 +301,17 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
       const legacyWorkspace = legacyWorkspaceId ? taskWorkspaces.getById(legacyWorkspaceId) : undefined;
       const environment = taskEnvironments.getById(requestedEnvironmentId || legacyWorkspace?.environmentId || '');
       if (!environment || environment.projectId !== project.id || environment.taskId !== task.id) {
-        throw nativeApiError('ZEUS_TASK_ENVIRONMENT_INVALID', 'Selected task environment does not belong to this task.');
+        throw nativeApiError('ASTRA_TASK_ENVIRONMENT_INVALID', 'Selected task environment does not belong to this task.');
       }
-      if (environment.state === 'reclaimed') throw nativeApiError('ZEUS_TASK_ENVIRONMENT_CLOSED', 'Reclaimed task environments cannot be selected again.');
+      if (environment.state === 'reclaimed') throw nativeApiError('ASTRA_TASK_ENVIRONMENT_CLOSED', 'Reclaimed task environments cannot be selected again.');
       assertTaskEnvironmentWritable(environment);
       const members = taskWorkspaces.listByEnvironment(environment.id);
       // 旧环境按已有成员继续工作；新增仓库由用户在环境配置中按需补入。
-      if (members.length === 0) throw nativeApiError('ZEUS_TASK_ENVIRONMENT_INVALID', '任务环境没有可继续的仓库工作区。');
-      const restored: Array<{ workspace: ZeusTaskWorkspaceRecord; prepared: Awaited<ReturnType<typeof prepareTaskWorktree>> }> = [];
+      if (members.length === 0) throw nativeApiError('ASTRA_TASK_ENVIRONMENT_INVALID', '任务环境没有可继续的仓库工作区。');
+      const restored: Array<{ workspace: AstraTaskWorkspaceRecord; prepared: Awaited<ReturnType<typeof prepareTaskWorktree>> }> = [];
       try {
         for (const workspace of members) {
-          if (workspace.state === 'merged' || workspace.state === 'discarded') throw nativeApiError('ZEUS_TASK_WORKSPACE_CLOSED', `Task repository workspace is closed: ${workspace.repositoryRelativePath}`);
+          if (workspace.state === 'merged' || workspace.state === 'discarded') throw nativeApiError('ASTRA_TASK_WORKSPACE_CLOSED', `Task repository workspace is closed: ${workspace.repositoryRelativePath}`);
           const repositoryPath = workspace.repositoryPath || project.localPath;
           const prepared = await prepareTaskWorktree({
             repositoryPath,
@@ -351,24 +352,24 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
     // 首次清单尚未完整时不得创建只隔离部分仓库的任务环境；既有环境继续路径不受影响。
     const discovery = readProjectRepositoryDiscovery(dependencies.settings, project);
     if (!discovery.completedAt) {
-      throw nativeApiError('ZEUS_WORKTREE_DISCOVERY_REQUIRED', discovery.error ?? '项目仓库发现尚未完成，请等待发现完成或刷新本地仓库。');
+      throw nativeApiError('ASTRA_WORKTREE_DISCOVERY_REQUIRED', discovery.error ?? '项目仓库发现尚未完成，请等待发现完成或刷新本地仓库。');
     }
     const registeredRepositories = projectRepositories.listByProject(project.id);
     if (registeredRepositories.length === 0) {
-      throw nativeApiError('ZEUS_WORKTREE_REPOSITORY_REQUIRED', 'No Git repository was found in the project directory. Initialize a repository or use the project directory directly.');
+      throw nativeApiError('ASTRA_WORKTREE_REPOSITORY_REQUIRED', 'No Git repository was found in the project directory. Initialize a repository or use the project directory directly.');
     }
     const requestedRepositoryRevision = typeof selection.repositoryRevision === 'string' ? selection.repositoryRevision.trim() : '';
     if (!requestedRepositoryRevision || requestedRepositoryRevision !== taskPushRepositoryRevision(registeredRepositories)) {
-      throw nativeApiError('ZEUS_TASK_REPOSITORY_SNAPSHOT_CHANGED', 'Project repositories changed after the task push form was opened. Refresh the repository selection and try again.');
+      throw nativeApiError('ASTRA_TASK_REPOSITORY_SNAPSHOT_CHANGED', 'Project repositories changed after the task push form was opened. Refresh the repository selection and try again.');
     }
     const requestedRepositories = Array.isArray(selection.repositories) ? selection.repositories : [];
     if (registeredRepositories.length !== requestedRepositories.length) {
-      throw nativeApiError('ZEUS_TASK_REPOSITORY_SELECTION_INCOMPLETE', 'Every registered project repository requires an explicit source branch.');
+      throw nativeApiError('ASTRA_TASK_REPOSITORY_SELECTION_INCOMPLETE', 'Every registered project repository requires an explicit source branch.');
     }
     const requestedById = new Map<string, Record<string, unknown>>();
     for (const requested of requestedRepositories) {
       if (!isNativeApiRecord(requested) || typeof requested.repositoryId !== 'string' || requestedById.has(requested.repositoryId)) {
-        throw nativeApiError('ZEUS_TASK_REPOSITORY_SELECTION_INVALID', 'Task repository selections must be explicit and unique.');
+        throw nativeApiError('ASTRA_TASK_REPOSITORY_SELECTION_INVALID', 'Task repository selections must be explicit and unique.');
       }
       requestedById.set(requested.repositoryId, requested);
     }
@@ -380,7 +381,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
     }
     const environmentRoot = registeredRepositories.length > 0 ? buildTaskEnvironmentRootPath(project.localPath, project.slug, task.taskCode, reservedEnvironmentId) : project.localPath;
     const preparedMembers: Array<{
-      repository: ZeusProjectRepositoryRecord;
+      repository: AstraProjectRepositoryRecord;
       prepared: Awaited<ReturnType<typeof prepareTaskWorktree>>;
       remoteName: string;
     }> = [];
@@ -389,18 +390,18 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
     const repositoryContexts = await mapTaskRepositoriesWithConcurrency(registeredRepositories, async (registeredRepository) => {
       const projectRelativePath = relative(project.localPath, registeredRepository.localPath);
       if (projectRelativePath === '..' || projectRelativePath.startsWith(`..${sep}`) || isAbsolute(projectRelativePath)) {
-        throw nativeApiError('ZEUS_PROJECT_REPOSITORY_UNAVAILABLE', `Project repository path is outside the project directory: ${registeredRepository.relativePath}`);
+        throw nativeApiError('ASTRA_PROJECT_REPOSITORY_UNAVAILABLE', `Project repository path is outside the project directory: ${registeredRepository.relativePath}`);
       }
       const repository = await getGitRepositoryContext(registeredRepository.localPath);
       if (!repository.isRepository || resolve(repository.topLevel) !== resolve(registeredRepository.localPath)) {
-        throw nativeApiError('ZEUS_PROJECT_REPOSITORY_UNAVAILABLE', `Project repository is unavailable: ${registeredRepository.relativePath}`);
+        throw nativeApiError('ASTRA_PROJECT_REPOSITORY_UNAVAILABLE', `Project repository is unavailable: ${registeredRepository.relativePath}`);
       }
       /** 公共目录由 Git 和文件系统解析，不把不同工作树路径当成不同仓库。 */
       const commonDirectory = await getGitCommonDirectory(registeredRepository.localPath);
       /** 提示两条重复登记路径，供刷新清单前核对。 */
       const priorPath = repositoryPathsByIdentity.get(commonDirectory);
       if (priorPath !== undefined) {
-        throw nativeApiError('ZEUS_PROJECT_REPOSITORY_DUPLICATED', `同一 Git 仓库被重复登记：${priorPath}、${registeredRepository.relativePath}。请刷新本地仓库后重新推送；已有分支和工作区保持不变。`);
+        throw nativeApiError('ASTRA_PROJECT_REPOSITORY_DUPLICATED', `同一 Git 仓库被重复登记：${priorPath}、${registeredRepository.relativePath}。请刷新本地仓库后重新推送；已有分支和工作区保持不变。`);
       }
       repositoryPathsByIdentity.set(commonDirectory, registeredRepository.relativePath);
       return repository;
@@ -434,7 +435,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
         lane.sort((left, right) => resolve(left.targetPath).length - resolve(right.targetPath).length);
         for (const { registeredRepository, repository, targetPath } of lane) {
           const requested = requestedById.get(registeredRepository.id);
-          if (!requested) throw nativeApiError('ZEUS_TASK_REPOSITORY_SELECTION_INCOMPLETE', `Choose a source branch for ${registeredRepository.relativePath}.`);
+          if (!requested) throw nativeApiError('ASTRA_TASK_REPOSITORY_SELECTION_INCOMPLETE', `Choose a source branch for ${registeredRepository.relativePath}.`);
           const requestedBranchName = typeof requested.branchName === 'string' ? requested.branchName.trim() : '';
           // 未指定分支时沿用能力查询的避让规则；用户明确指定的名称继续原样校验。
           const branchName =
@@ -452,10 +453,10 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
           let sourceRemoteName = '';
           if (adoptLocalBranch) {
             if (!requestedBranchName || !requestedBranchName.startsWith(buildTaskBranchPrefix(task.taskCode, taskBranchPrefix)) || !repository.localBranches.includes(requestedBranchName)) {
-              throw nativeApiError('ZEUS_TASK_LOCAL_BRANCH_INVALID', `Choose an existing local branch that belongs to ${task.taskCode}: ${registeredRepository.relativePath}.`);
+              throw nativeApiError('ASTRA_TASK_LOCAL_BRANCH_INVALID', `Choose an existing local branch that belongs to ${task.taskCode}: ${registeredRepository.relativePath}.`);
             }
             if (repository.worktrees.some((worktree) => worktree.branch === requestedBranchName)) {
-              throw nativeApiError('ZEUS_TASK_LOCAL_BRANCH_CHECKED_OUT', `The local task branch is already checked out in another worktree: ${requestedBranchName}`);
+              throw nativeApiError('ASTRA_TASK_LOCAL_BRANCH_CHECKED_OUT', `The local task branch is already checked out in another worktree: ${requestedBranchName}`);
             }
           } else {
             const requestedSourceRef = typeof requested.sourceRef === 'string' ? requested.sourceRef.trim() : '';
@@ -467,7 +468,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
             const sourceUnborn = sourceKind === 'local' && !repository.detached && !repository.headSha && sourceRef === repository.branch;
             const sourceExists = sourceKind === 'remote' ? repository.remoteBranches.includes(sourceRef) : repository.localBranches.includes(sourceRef) || sourceUnborn;
             if (!sourceRef || !sourceExists) {
-              throw nativeApiError('ZEUS_TASK_SOURCE_BRANCH_INVALID', `Choose an available local or locally known remote branch for ${registeredRepository.relativePath}.`);
+              throw nativeApiError('ASTRA_TASK_SOURCE_BRANCH_INVALID', `Choose an available local or locally known remote branch for ${registeredRepository.relativePath}.`);
             }
             const sourceRemoteSeparator = sourceKind === 'remote' ? sourceRef.indexOf('/') : -1;
             sourceRemoteName = sourceRemoteSeparator > 0 ? sourceRef.slice(0, sourceRemoteSeparator) : '';
@@ -475,7 +476,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
           }
           const remoteName = sourceRemoteName || (repository.remotes.includes('origin') ? 'origin' : (repository.remotes[0] ?? ''));
           if (taskWorkspaces.getByRepositoryBranch(registeredRepository.id, branchName)) {
-            throw nativeApiError('ZEUS_TASK_BRANCH_ALREADY_MANAGED', `Task branch is already managed in ${registeredRepository.relativePath}: ${branchName}`);
+            throw nativeApiError('ASTRA_TASK_BRANCH_ALREADY_MANAGED', `Task branch is already managed in ${registeredRepository.relativePath}: ${branchName}`);
           }
           const workspaceId = `task_workspace_${createHash('sha256').update(`${stableOperationId}\0${registeredRepository.id}`).digest('hex').slice(0, 24)}`;
           if (resolve(targetPath) !== resolve(environmentRoot) && existsSync(targetPath)) {
@@ -512,8 +513,8 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
       throw error;
     }
 
-    let environment: ZeusTaskEnvironmentRecord;
-    let workspaces: ZeusTaskWorkspaceRecord[];
+    let environment: AstraTaskEnvironmentRecord;
+    let workspaces: AstraTaskWorkspaceRecord[];
     try {
       ({ environment, workspaces } = db.transaction(() => {
         const createdEnvironment = taskEnvironments.create({ id: reservedEnvironmentId, projectId: project.id, taskId: task.id, rootPath: environmentRoot, state: 'ready' });
@@ -567,9 +568,9 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
     return { environment, workspaces, cwd: environmentRoot, writableRoots: resolveTaskEnvironmentWritableRoots(project, workspaces) };
   }
 
-  function assertTaskEnvironmentWritable(environment: ZeusTaskEnvironmentRecord): void {
+  function assertTaskEnvironmentWritable(environment: AstraTaskEnvironmentRecord): void {
     if (taskEnvironmentHasActiveWritableConversation(environment.id)) {
-      throw nativeApiError('ZEUS_TASK_ENVIRONMENT_BUSY', 'The selected task environment already has an active writable Codex turn.');
+      throw nativeApiError('ASTRA_TASK_ENVIRONMENT_BUSY', 'The selected task environment already has an active writable Codex turn.');
     }
   }
 
@@ -578,24 +579,24 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
   }
 
   /** 父子仓库的代码交付互不联动，但物理目录回收必须先子后父。 */
-  function assertNestedTaskWorktreesReclaimed(workspace: ZeusTaskWorkspaceRecord): void {
+  function assertNestedTaskWorktreesReclaimed(workspace: AstraTaskWorkspaceRecord): void {
     const nested = nestedTaskWorkspacesWithWorktree(workspace);
     if (nested.length === 0) return;
-    throw nativeApiError('ZEUS_TASK_WORKSPACE_NESTED_BUSY', `请先回收嵌套仓库的 Worktree：${nested.map((entry) => entry.repositoryRelativePath).join('、')}`);
+    throw nativeApiError('ASTRA_TASK_WORKSPACE_NESTED_BUSY', `请先回收嵌套仓库的 Worktree：${nested.map((entry) => entry.repositoryRelativePath).join('、')}`);
   }
 
-  function nestedTaskWorkspacesWithWorktree(workspace: ZeusTaskWorkspaceRecord): ZeusTaskWorkspaceRecord[] {
+  function nestedTaskWorkspacesWithWorktree(workspace: AstraTaskWorkspaceRecord): AstraTaskWorkspaceRecord[] {
     if (!workspace.environmentId || !workspace.worktreePath) return [];
     return taskWorkspaces.listByEnvironment(workspace.environmentId).filter((candidate) => candidate.id !== workspace.id && Boolean(candidate.worktreePath) && isPathInsideRoot(candidate.worktreePath!, workspace.worktreePath!));
   }
 
   /** 只查未归档会话的主记录；仍可继续开发时，自动回收不能删除其任务目录。 */
-  function taskWorkspaceHasOpenConversation(workspace: ZeusTaskWorkspaceRecord): boolean {
+  function taskWorkspaceHasOpenConversation(workspace: AstraTaskWorkspaceRecord): boolean {
     return conversations.listRecordsByTask(workspace.taskId).some((conversation) => (workspace.environmentId ? conversation.environmentId === workspace.environmentId : conversation.workspaceId === workspace.id));
   }
 
   /** 本地合入只结束本次交付；仍有关联会话时保留目录，交由显式回收或任务终态清理。 */
-  async function markTaskWorkspaceDelivered(workspace: ZeusTaskWorkspaceRecord): Promise<boolean> {
+  async function markTaskWorkspaceDelivered(workspace: AstraTaskWorkspaceRecord): Promise<boolean> {
     if (workspace.kind === 'conflict') {
       taskWorkspaces.update(workspace.id, { state: 'ready', lastError: null });
       return false;
@@ -681,7 +682,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
     taskEnvironments.update(environment.id, { rootPath: null, state: 'reclaimed', lastError: null });
   }
 
-  function countTaskWorkspaceActiveConversations(workspace: ZeusTaskWorkspaceRecord): number {
+  function countTaskWorkspaceActiveConversations(workspace: AstraTaskWorkspaceRecord): number {
     let count = 0;
     for (const conversation of listTaskWorkspaceConversations(workspace)) {
       const hasPendingWrite = conversationSubmissions.hasInFlightByConversation(conversation.id);
@@ -692,7 +693,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
   }
 
   /** 共享目录直接引用真实路径，不应作为所属仓库 worktree 的代码变化进入提交与回收门禁。 */
-  function taskWorkspaceIgnoredPaths(workspace: ZeusTaskWorkspaceRecord): string[] {
+  function taskWorkspaceIgnoredPaths(workspace: AstraTaskWorkspaceRecord): string[] {
     const repositoryPath = workspace.repositoryPath;
     if (!repositoryPath) return [];
     return projectRepositoryIgnoredPaths(workspace.projectId, workspace.repositoryId, repositoryPath);
@@ -710,8 +711,8 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
     return Array.from(new Set([...nestedRepositories, ...sharedPaths].map((localPath) => relative(repositoryPath, localPath).split(sep).join('/')).filter((path) => Boolean(path) && path !== '.')));
   }
 
-  function readTaskWorkspaceReview(workspace: ZeusTaskWorkspaceRecord, repositoryContext?: GitRepositoryContext) {
-    if (!workspace.worktreePath) throw nativeApiError('ZEUS_TASK_WORKTREE_UNAVAILABLE', 'Task worktree is not available.');
+  function readTaskWorkspaceReview(workspace: AstraTaskWorkspaceRecord, repositoryContext?: GitRepositoryContext) {
+    if (!workspace.worktreePath) throw nativeApiError('ASTRA_TASK_WORKTREE_UNAVAILABLE', 'Task worktree is not available.');
     return getTaskWorkspaceReview(workspace.worktreePath, taskWorkspaceIgnoredPaths(workspace), repositoryContext);
   }
 
@@ -726,7 +727,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
   }
 
   /** 只关联原冲突尝试和当前 Git 现场，不另建会话或套用历史候选。 */
-  async function readTaskWorkspaceConflictRecovery(workspace: ZeusTaskWorkspaceRecord, review: Awaited<ReturnType<typeof getTaskWorkspaceReview>> | null, updatedBranch?: string | null): Promise<TaskWorkspaceConflictRecovery | null> {
+  async function readTaskWorkspaceConflictRecovery(workspace: AstraTaskWorkspaceRecord, review: Awaited<ReturnType<typeof getTaskWorkspaceReview>> | null, updatedBranch?: string | null): Promise<TaskWorkspaceConflictRecovery | null> {
     if (workspace.kind !== 'conflict' || !workspace.worktreePath || !review?.conflictFiles.length) return null;
     /** 会话主记录已足够判断归属，禁止为恢复入口读取完整消息。 */
     const candidates = [...conversations.listRecordsByTask(workspace.taskId), ...conversations.listRecordsByTask(workspace.taskId, { archived: true })].filter((conversation) => {
@@ -774,10 +775,10 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
     };
   }
 
-  async function readTaskWorkspaceSnapshot(project: ZeusProjectRecord, workspace: ZeusTaskWorkspaceRecord): Promise<Record<string, unknown>> {
+  async function readTaskWorkspaceSnapshot(project: AstraProjectRecord, workspace: AstraTaskWorkspaceRecord): Promise<Record<string, unknown>> {
     const repositoryPath = workspace.repositoryPath || project.localPath;
     const repository = await getGitRepositoryContext(repositoryPath);
-    if (!repository.isRepository) throw nativeApiError('ZEUS_PROJECT_REPOSITORY_UNAVAILABLE', `Project repository is unavailable: ${workspace.repositoryRelativePath}`);
+    if (!repository.isRepository) throw nativeApiError('ASTRA_PROJECT_REPOSITORY_UNAVAILABLE', `Project repository is unavailable: ${workspace.repositoryRelativePath}`);
     const capture = async <Value>(promise: Promise<Value>): Promise<{ value: Value | null; error?: string }> => {
       try {
         return { value: await promise };
@@ -814,7 +815,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
     };
   }
 
-  function unavailableTaskWorkspaceSnapshot(workspace: ZeusTaskWorkspaceRecord, error: unknown): Record<string, unknown> {
+  function unavailableTaskWorkspaceSnapshot(workspace: AstraTaskWorkspaceRecord, error: unknown): Record<string, unknown> {
     const message = error instanceof Error ? error.message : 'Task workspace repository is unavailable.';
     return {
       ...workspace,
@@ -835,7 +836,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
     };
   }
 
-  function listTaskWorkspaceConversations(workspace: ZeusTaskWorkspaceRecord): ZeusConversationWithMessagesRecord[] {
+  function listTaskWorkspaceConversations(workspace: AstraTaskWorkspaceRecord): AstraConversationWithMessagesRecord[] {
     return workspace.environmentId ? conversations.listByEnvironment(workspace.environmentId) : conversations.listByWorkspace(workspace.id);
   }
 
@@ -902,7 +903,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
     };
   }
 
-  function taskConversationHasActiveWork(conversation: ZeusConversationWithMessagesRecord): boolean {
+  function taskConversationHasActiveWork(conversation: AstraConversationWithMessagesRecord): boolean {
     const hasPendingWrite = conversationSubmissions.hasInFlightByConversation(conversation.id);
     const providerBusy = conversation.providerState === 'binding' || conversation.providerState === 'active' || conversation.providerState === 'waiting';
     return hasPendingWrite || providerBusy;
@@ -961,7 +962,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
         }
         /** 退出确认必须先于工作目录删除，避免仍存活的进程继续写入。 */
         const stopped = runtimeSessions.getById(session.id);
-        if (stopped && !runtimeSessionIsConfirmedTerminal(stopped)) throw nativeApiError('ZEUS_TASK_RUNTIME_CLEANUP_FAILED', `任务进程 ${session.id} 未能停止，工作目录已保留。`);
+        if (stopped && !runtimeSessionIsConfirmedTerminal(stopped)) throw nativeApiError('ASTRA_TASK_RUNTIME_CLEANUP_FAILED', `任务进程 ${session.id} 未能停止，工作目录已保留。`);
       }),
     );
 
@@ -975,7 +976,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
           interrupted += 1;
         } catch (error) {
           const code = error instanceof Error && typeof (error as Error & { code?: unknown }).code === 'string' ? String((error as Error & { code: string }).code) : '';
-          if (code !== 'ZEUS_NATIVE_TURN_NOT_ACTIVE') throw error;
+          if (code !== 'ASTRA_NATIVE_TURN_NOT_ACTIVE') throw error;
         }
       }
       for (const submission of conversationSubmissions.listByConversation(conversation.id)) {
@@ -1089,10 +1090,10 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
   }
 
   /** 手动归档和交付归档共用任务清理；仅回收本次会话独占的工作目录。 */
-  async function prepareConversationArchive(conversation: import('@zeus/storage').ZeusConversationRecord, confirmed: boolean): Promise<(beforeExternalWrite?: () => void) => Promise<void>> {
+  async function prepareConversationArchive(conversation: import('@astra/storage').AstraConversationRecord, confirmed: boolean): Promise<(beforeExternalWrite?: () => void) => Promise<void>> {
     const project = projects.getById(conversation.projectId);
     const current = conversations.getById(conversation.id);
-    if (!project || !current) throw nativeApiError('ZEUS_CONVERSATION_NOT_FOUND', '会话或项目不存在。');
+    if (!project || !current) throw nativeApiError('ASTRA_CONVERSATION_NOT_FOUND', '会话或项目不存在。');
     const cleanup = conversation.taskId
       ? await inspectTaskTerminalCleanup(conversation.taskId, project.localPath, false)
       : ({
@@ -1153,7 +1154,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
     cleanup.requiresConfirmation = cleanup.dirtyWorkspaceCount > 0 || cleanup.activeRuntimeSessionCount > 0 || cleanup.integrations.length > 0;
     if (cleanup.requiresConfirmation && !confirmed)
       throw Object.assign(new Error('工作树包含未提交内容、合入现场或活动进程。确认归档后将停止相关进程并清理这些工作树；Git 分支会保留。'), {
-        code: 'ZEUS_CONVERSATION_WORKTREE_CLEANUP_CONFIRMATION_REQUIRED',
+        code: 'ASTRA_CONVERSATION_WORKTREE_CLEANUP_CONFIRMATION_REQUIRED',
         statusCode: 409,
         dirtyWorkspaceCount: cleanup.dirtyWorkspaceCount,
         activeRuntimeSessionCount: cleanup.activeRuntimeSessionCount,
@@ -1164,14 +1165,14 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
     };
   }
 
-  function resolveTaskWorkspaceRequest(taskId: string, workspaceId: string): { task: ZeusTaskRecord; project: ZeusProjectRecord; workspace: ZeusTaskWorkspaceRecord } | { status: 404; error: { error: string; message: string } } {
+  function resolveTaskWorkspaceRequest(taskId: string, workspaceId: string): { task: AstraTaskRecord; project: AstraProjectRecord; workspace: AstraTaskWorkspaceRecord } | { status: 404; error: { error: string; message: string } } {
     const task = tasks.getById(taskId);
-    if (!task) return { status: 404, error: { error: 'ZEUS_TASK_NOT_FOUND', message: 'Task not found' } };
+    if (!task) return { status: 404, error: { error: 'ASTRA_TASK_NOT_FOUND', message: 'Task not found' } };
     const project = projects.getById(task.projectId);
-    if (!project) return { status: 404, error: { error: 'ZEUS_PROJECT_NOT_FOUND', message: 'Project not found' } };
+    if (!project) return { status: 404, error: { error: 'ASTRA_PROJECT_NOT_FOUND', message: 'Project not found' } };
     const workspace = taskWorkspaces.getById(workspaceId);
     if (!workspace || workspace.taskId !== task.id || workspace.projectId !== project.id) {
-      return { status: 404, error: { error: 'ZEUS_TASK_WORKSPACE_NOT_FOUND', message: 'Task workspace not found' } };
+      return { status: 404, error: { error: 'ASTRA_TASK_WORKSPACE_NOT_FOUND', message: 'Task workspace not found' } };
     }
     return { task, project, workspace };
   }
@@ -1179,17 +1180,17 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
   function resolveTaskIntegrationRequest(
     taskId: string,
     integrationId: string,
-  ): { task: ZeusTaskRecord; project: ZeusProjectRecord; workspace: ZeusTaskWorkspaceRecord; integration: ZeusTaskIntegrationRecord } | { status: 404; error: { error: string; message: string } } {
+  ): { task: AstraTaskRecord; project: AstraProjectRecord; workspace: AstraTaskWorkspaceRecord; integration: AstraTaskIntegrationRecord } | { status: 404; error: { error: string; message: string } } {
     const task = tasks.getById(taskId);
-    if (!task) return { status: 404, error: { error: 'ZEUS_TASK_NOT_FOUND', message: 'Task not found' } };
+    if (!task) return { status: 404, error: { error: 'ASTRA_TASK_NOT_FOUND', message: 'Task not found' } };
     const project = projects.getById(task.projectId);
-    if (!project) return { status: 404, error: { error: 'ZEUS_PROJECT_NOT_FOUND', message: 'Project not found' } };
+    if (!project) return { status: 404, error: { error: 'ASTRA_PROJECT_NOT_FOUND', message: 'Project not found' } };
     const integration = taskIntegrations.getById(integrationId);
     if (!integration || integration.taskId !== task.id || integration.projectId !== project.id) {
-      return { status: 404, error: { error: 'ZEUS_TASK_INTEGRATION_NOT_FOUND', message: 'Task integration not found' } };
+      return { status: 404, error: { error: 'ASTRA_TASK_INTEGRATION_NOT_FOUND', message: 'Task integration not found' } };
     }
     const workspace = taskWorkspaces.getById(integration.workspaceId);
-    if (!workspace) return { status: 404, error: { error: 'ZEUS_TASK_WORKSPACE_NOT_FOUND', message: 'Task workspace not found' } };
+    if (!workspace) return { status: 404, error: { error: 'ASTRA_TASK_WORKSPACE_NOT_FOUND', message: 'Task workspace not found' } };
     return { task, project, workspace, integration };
   }
 
@@ -1209,12 +1210,12 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
       const projectId = requireWorkspaceGitIdentity(input.projectId, 'projectId');
       const repositoryId = requireWorkspaceGitIdentity(input.repositoryId, 'repositoryId');
       const project = projects.getById(projectId);
-      if (!project) workspaceGitReject(404, 'ZEUS_PROJECT_NOT_FOUND', 'Project not found');
+      if (!project) workspaceGitReject(404, 'ASTRA_PROJECT_NOT_FOUND', 'Project not found');
       const repository =
         input.commandType === workspaceGitCommandTypes.workbenchAction && repositoryId.startsWith('conversation:')
           ? { ...(await resolveConversationGitRepository(project, repositoryId.slice('conversation:'.length), conversations, conversationSubmissions)), projectId: project.id }
           : projectRepositories.getById(repositoryId);
-      if (!repository || repository.projectId !== project.id) workspaceGitReject(404, 'ZEUS_PROJECT_REPOSITORY_NOT_FOUND', 'Project repository not found');
+      if (!repository || repository.projectId !== project.id) workspaceGitReject(404, 'ASTRA_PROJECT_REPOSITORY_NOT_FOUND', 'Project repository not found');
       opaque.projectId = project.id;
       opaque.repositoryId = repository.id;
       resourceId = `git_repository:${repository.id}`;
@@ -1228,14 +1229,14 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
       if (input.commandType === workspaceGitCommandTypes.taskPushRepositoryRefreshRemote) {
         const taskId = requireWorkspaceGitIdentity(input.value.taskId, 'taskId');
         const task = tasks.getById(taskId);
-        if (!task || task.projectId !== project.id) workspaceGitReject(404, 'ZEUS_TASK_NOT_FOUND', 'Task not found');
+        if (!task || task.projectId !== project.id) workspaceGitReject(404, 'ASTRA_TASK_NOT_FOUND', 'Task not found');
         opaque.taskId = task.id;
       }
     } else if (input.commandType === workspaceGitCommandTypes.taskRepositoryAttach || input.commandType === workspaceGitCommandTypes.taskWorkspaceCommitAll || input.commandType === workspaceGitCommandTypes.taskWorkspacePushAll) {
       const taskId = requireWorkspaceGitIdentity(input.taskId, 'taskId');
       const task = tasks.getById(taskId);
-      if (!task) workspaceGitReject(404, 'ZEUS_TASK_NOT_FOUND', 'Task not found');
-      if (!projects.getById(task.projectId)) workspaceGitReject(404, 'ZEUS_PROJECT_NOT_FOUND', 'Project not found');
+      if (!task) workspaceGitReject(404, 'ASTRA_TASK_NOT_FOUND', 'Task not found');
+      if (!projects.getById(task.projectId)) workspaceGitReject(404, 'ASTRA_PROJECT_NOT_FOUND', 'Project not found');
       opaque.taskId = task.id;
       resourceId = `task:${task.id}`;
     } else if (
@@ -1269,17 +1270,17 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
     } else if (input.commandType === workspaceGitCommandTypes.projectSnapshotCreate || input.commandType === workspaceGitCommandTypes.projectPatchExport) {
       const projectId = requireWorkspaceGitIdentity(input.projectId, 'projectId');
       const project = projects.getById(projectId);
-      if (!project) workspaceGitReject(404, 'ZEUS_PROJECT_NOT_FOUND', 'Project not found');
+      if (!project) workspaceGitReject(404, 'ASTRA_PROJECT_NOT_FOUND', 'Project not found');
       opaque.projectId = project.id;
       resourceId = `git_repository:project:${project.id}`;
       if (input.commandType === workspaceGitCommandTypes.projectSnapshotCreate) {
         const taskId = requireWorkspaceGitIdentity(input.value.taskId, 'taskId');
         const task = tasks.getById(taskId);
-        if (!task || task.projectId !== project.id) workspaceGitReject(404, 'ZEUS_TASK_NOT_FOUND', 'Task not found for this project');
+        if (!task || task.projectId !== project.id) workspaceGitReject(404, 'ASTRA_TASK_NOT_FOUND', 'Task not found for this project');
         opaque.taskId = task.id;
       }
     } else {
-      workspaceGitReject(400, 'ZEUS_WORKSPACE_GIT_COMMAND_INVALID', `Unsupported Workspace Git command: ${input.commandType}`);
+      workspaceGitReject(400, 'ASTRA_WORKSPACE_GIT_COMMAND_INVALID', `Unsupported Workspace Git command: ${input.commandType}`);
     }
     const externalOperationId = `workspace_git_${createHash('sha256').update(`${input.commandType}\0${resourceId}\0${input.operationIdentity}`).digest('hex')}`;
     return { destinationId: 'workspace-git-command-application', resourceId, externalOperationId, opaque };
@@ -1300,7 +1301,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
     const ordered = [...new Set(paths)].sort();
     const executeLocked = (index: number): Promise<WorkspaceGitRouteExecution> => (index === ordered.length ? executeWorkspaceGitCommandUnlocked(input) : withGitRepositoryOperation(ordered[index]!, () => executeLocked(index + 1)));
     return executeLocked(0).catch((error) => {
-      if ((error as { code?: string }).code === 'ZEUS_GIT_BUSY') workspaceGitReject(409, 'ZEUS_GIT_BUSY', (error as Error).message);
+      if ((error as { code?: string }).code === 'ASTRA_GIT_BUSY') workspaceGitReject(409, 'ASTRA_GIT_BUSY', (error as Error).message);
       throw error;
     });
   }
@@ -1309,7 +1310,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
     const opaque = input.prepared.opaque as WorkspaceGitPreparedOpaque;
     switch (input.commandType) {
       case workspaceGitCommandTypes.deliveryRepositoryAction:
-        return workspaceGitReject(400, 'ZEUS_GIT_DELIVERY_SCOPE_REQUIRED', '组合交付必须通过已接纳的运行执行。');
+        return workspaceGitReject(400, 'ASTRA_GIT_DELIVERY_SCOPE_REQUIRED', '组合交付必须通过已接纳的运行执行。');
       case workspaceGitCommandTypes.taskRepositoryAttach:
         return executeTaskRepositoryAttach(opaque, input.value);
       case workspaceGitCommandTypes.workbenchAction:
@@ -1348,7 +1349,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
   }
 
   function requireWorkspaceGitIdentity(value: unknown, field: string): string {
-    if (typeof value !== 'string' || !value.trim()) workspaceGitReject(400, 'ZEUS_WORKSPACE_GIT_COMMAND_INVALID', `${field} is required`);
+    if (typeof value !== 'string' || !value.trim()) workspaceGitReject(400, 'ASTRA_WORKSPACE_GIT_COMMAND_INVALID', `${field} is required`);
     return value.trim();
   }
 
@@ -1373,15 +1374,15 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
     return { response: { statusCode, body }, ...(commitAccepted ? { commitAccepted } : {}) };
   }
 
-  function requirePreparedProject(opaque: WorkspaceGitPreparedOpaque): ZeusProjectRecord {
+  function requirePreparedProject(opaque: WorkspaceGitPreparedOpaque): AstraProjectRecord {
     const project = opaque.projectId ? projects.getById(opaque.projectId) : null;
-    if (!project) workspaceGitReject(404, 'ZEUS_PROJECT_NOT_FOUND', 'Project not found');
+    if (!project) workspaceGitReject(404, 'ASTRA_PROJECT_NOT_FOUND', 'Project not found');
     return project;
   }
 
-  function requirePreparedTask(opaque: WorkspaceGitPreparedOpaque): ZeusTaskRecord {
+  function requirePreparedTask(opaque: WorkspaceGitPreparedOpaque): AstraTaskRecord {
     const task = opaque.taskId ? tasks.getById(opaque.taskId) : null;
-    if (!task) workspaceGitReject(404, 'ZEUS_TASK_NOT_FOUND', 'Task not found');
+    if (!task) workspaceGitReject(404, 'ASTRA_TASK_NOT_FOUND', 'Task not found');
     return task;
   }
 
@@ -1404,7 +1405,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
       : opaque.repositoryId
         ? projectRepositories.getById(opaque.repositoryId)
         : null;
-    if (!repository || repository.projectId !== project.id) workspaceGitReject(404, 'ZEUS_PROJECT_REPOSITORY_NOT_FOUND', 'Project repository not found');
+    if (!repository || repository.projectId !== project.id) workspaceGitReject(404, 'ASTRA_PROJECT_REPOSITORY_NOT_FOUND', 'Project repository not found');
     const action = parseProjectGitAction(value);
     const result = await executeProjectGitAction(repository.localPath, action);
     return workspaceGitResponse({
@@ -1419,7 +1420,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
   async function executeWorkspaceGitCommitAll(opaque: WorkspaceGitPreparedOpaque, value: Record<string, unknown>): Promise<WorkspaceGitRouteExecution> {
     const task = requirePreparedTask(opaque);
     const requestedMessage = value.message;
-    if (requestedMessage !== undefined && typeof requestedMessage !== 'string') workspaceGitReject(400, 'ZEUS_GIT_COMMIT_MESSAGE_INVALID', 'message must be a string');
+    if (requestedMessage !== undefined && typeof requestedMessage !== 'string') workspaceGitReject(400, 'ASTRA_GIT_COMMIT_MESSAGE_INVALID', 'message must be a string');
     const commitMessage =
       (typeof requestedMessage === 'string' ? requestedMessage.trim() : '') ||
       buildTaskCommitMessageSuggestion({
@@ -1496,15 +1497,15 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
 
   /** 仅识别共享提交实现中保证发生在格式化和 Git 写入之前的拒绝。 */
   function isTaskCommitPreflightRejection(error: unknown): boolean {
-    return ['ZEUS_TASK_COMMIT_SELECTION_CHANGED', 'ZEUS_TASK_WORKSPACE_CONFLICTED'].includes(taskGitErrorCode(error));
+    return ['ASTRA_TASK_COMMIT_SELECTION_CHANGED', 'ASTRA_TASK_WORKSPACE_CONFLICTED'].includes(taskGitErrorCode(error));
   }
 
   async function executeSingleTaskWorkspaceCommit(opaque: WorkspaceGitPreparedOpaque, value: Record<string, unknown>): Promise<WorkspaceGitRouteExecution> {
     const { task, workspace } = requirePreparedWorkspace(opaque);
-    if (!workspace.worktreePath) workspaceGitReject(409, 'ZEUS_TASK_WORKTREE_UNAVAILABLE', 'Task worktree is not available.');
-    if (value.message !== undefined && typeof value.message !== 'string') workspaceGitReject(400, 'ZEUS_GIT_COMMIT_MESSAGE_INVALID', 'message must be a string');
+    if (!workspace.worktreePath) workspaceGitReject(409, 'ASTRA_TASK_WORKTREE_UNAVAILABLE', 'Task worktree is not available.');
+    if (value.message !== undefined && typeof value.message !== 'string') workspaceGitReject(400, 'ASTRA_GIT_COMMIT_MESSAGE_INVALID', 'message must be a string');
     if (value.selectedPaths !== undefined && (!Array.isArray(value.selectedPaths) || !value.selectedPaths.every((path) => typeof path === 'string'))) {
-      workspaceGitReject(400, 'ZEUS_GIT_PATH_INVALID', 'selectedPaths must be an array of strings');
+      workspaceGitReject(400, 'ASTRA_GIT_PATH_INVALID', 'selectedPaths must be an array of strings');
     }
     const selectedPaths = (value.selectedPaths as string[] | undefined) ?? [];
     const result = await commitTaskWorkspace({
@@ -1536,8 +1537,8 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
 
   async function executeSingleTaskWorkspacePush(opaque: WorkspaceGitPreparedOpaque): Promise<WorkspaceGitRouteExecution> {
     const { task, workspace } = requirePreparedWorkspace(opaque);
-    if (!workspace.worktreePath) workspaceGitReject(409, 'ZEUS_TASK_WORKTREE_UNAVAILABLE', 'Task worktree is not available.');
-    if (!workspace.remoteName) workspaceGitReject(409, 'ZEUS_TASK_GIT_REMOTE_UNAVAILABLE', 'This repository has no Git remote. Configure a remote before pushing.');
+    if (!workspace.worktreePath) workspaceGitReject(409, 'ASTRA_TASK_WORKTREE_UNAVAILABLE', 'Task worktree is not available.');
+    if (!workspace.remoteName) workspaceGitReject(409, 'ASTRA_TASK_GIT_REMOTE_UNAVAILABLE', 'This repository has no Git remote. Configure a remote before pushing.');
     const result = await pushTaskWorkspace({ cwd: workspace.worktreePath, ignoredPaths: taskWorkspaceIgnoredPaths(workspace), remoteName: workspace.remoteName, remoteBranch: workspace.remoteBranch });
     const review = await readTaskWorkspaceReview(workspace);
     return workspaceGitResponse({ workspace: { ...workspace, headSha: result.headSha, state: 'ready', lastError: null }, result, review }, 200, () => {
@@ -1591,16 +1592,16 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
     /** 从项目清单解析真实来源目录。 */
     const repository = projectRepositories.getById(repositoryId);
     if (!environment || environment.taskId !== task.id || environment.projectId !== project.id || !environment.rootPath || environment.state !== 'ready')
-      workspaceGitReject(409, 'ZEUS_TASK_ENVIRONMENT_INVALID', '只能向当前任务可用的隔离环境补入仓库。');
-    if (!repository || repository.projectId !== project.id || !isPathInsideRoot(repository.localPath, project.localPath)) workspaceGitReject(404, 'ZEUS_PROJECT_REPOSITORY_NOT_FOUND', '项目仓库不存在或路径已变化。');
+      workspaceGitReject(409, 'ASTRA_TASK_ENVIRONMENT_INVALID', '只能向当前任务可用的隔离环境补入仓库。');
+    if (!repository || repository.projectId !== project.id || !isPathInsideRoot(repository.localPath, project.localPath)) workspaceGitReject(404, 'ASTRA_PROJECT_REPOSITORY_NOT_FOUND', '项目仓库不存在或路径已变化。');
     assertTaskEnvironmentWritable(environment);
-    if (attachingEnvironments.has(environment.id)) workspaceGitReject(409, 'ZEUS_TASK_ENVIRONMENT_BUSY', '任务仓库正在补入，或上次补入结果尚待核对。');
+    if (attachingEnvironments.has(environment.id)) workspaceGitReject(409, 'ASTRA_TASK_ENVIRONMENT_BUSY', '任务仓库正在补入，或上次补入结果尚待核对。');
     /** 已登记的同一真实仓库不重复创建分支。 */
     const members = taskWorkspaces.listByEnvironment(environment.id);
     if (!missingTaskRepositories([repository], members).length) return workspaceGitResponse({ workspace: members.find((member) => resolve(member.repositoryPath) === resolve(repository.localPath)) });
     /** 同一环境沿用现有开发线；不把冲突分支当成普通任务分支。 */
     const branchName = members.find((member) => member.kind !== 'conflict' && member.state !== 'discarded')?.branchName;
-    if (!branchName) workspaceGitReject(409, 'ZEUS_TASK_ENVIRONMENT_INVALID', '当前环境没有可继续的任务分支。');
+    if (!branchName) workspaceGitReject(409, 'ASTRA_TASK_ENVIRONMENT_INVALID', '当前环境没有可继续的任务分支。');
     attachingEnvironments.add(environment.id);
     /** Git 写出后不自动重试或删除目录，交由耐久命令保留未知结果。 */
     let writeStarted = false;
@@ -1608,18 +1609,18 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
       /** 来源只接受项目内真实仓库；当前 unborn 命名分支同样可以补入任务环境。 */
       const context = await getGitRepositoryContext(repository.localPath);
       if (!context.isRepository || context.detached || !context.branch || (await realpath(context.topLevel)) !== (await realpath(repository.localPath)))
-        workspaceGitReject(409, 'ZEUS_PROJECT_REPOSITORY_UNAVAILABLE', '仓库需要检出一个本地命名分支。');
+        workspaceGitReject(409, 'ASTRA_PROJECT_REPOSITORY_UNAVAILABLE', '仓库需要检出一个本地命名分支。');
       /** 环境根与最近存在的父目录均复验，拒绝通过符号链接写入原项目或其他任务。 */
       const root = await realpath(environment.rootPath);
       /** 任务目录必须位于项目约定的隔离根内。 */
-      const container = await realpath(join(dirname(project.localPath), '.zeus-worktrees'));
+      const container = await realpath(managedWorktreeContainer(project.localPath, environment.rootPath));
       /** 按项目相对布局定位新增任务工作目录。 */
       const target = resolve(root, repository.relativePath);
-      if (!isPathInsideRoot(root, container) || (target !== root && !isPathInsideRoot(target, root))) workspaceGitReject(409, 'ZEUS_TASK_WORKTREE_PATH_INVALID', '新增仓库必须位于当前隔离环境内部。');
+      if (!isPathInsideRoot(root, container) || (target !== root && !isPathInsideRoot(target, root))) workspaceGitReject(409, 'ASTRA_TASK_WORKTREE_PATH_INVALID', '新增仓库必须位于当前隔离环境内部。');
       /** 逐级检查最近存在的父目录，防止穿过外部链接。 */
       let parent = target === root ? root : dirname(target);
       while (!existsSync(parent) && parent !== root) parent = dirname(parent);
-      if (!isPathInsideRoot(await realpath(parent), root) && (await realpath(parent)) !== root) workspaceGitReject(409, 'ZEUS_TASK_WORKTREE_PATH_INVALID', '仓库父目录指向当前任务以外的位置。');
+      if (!isPathInsideRoot(await realpath(parent), root) && (await realpath(parent)) !== root) workspaceGitReject(409, 'ASTRA_TASK_WORKTREE_PATH_INVALID', '仓库父目录指向当前任务以外的位置。');
       /** 只允许把原仓库的镜像链接替换为隔离目录，其他链接一律拒绝。 */
       const entry = await lstat(target).catch((error: NodeJS.ErrnoException) => {
         if (error.code === 'ENOENT') return null;
@@ -1627,8 +1628,8 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
       });
       /** 保留原链接目标，失败且目标空缺时可恢复链接。 */
       const originalLink = entry?.isSymbolicLink() ? await readlink(target) : null;
-      if (originalLink !== null && (await realpath(target)) !== (await realpath(repository.localPath))) workspaceGitReject(409, 'ZEUS_TASK_WORKTREE_PATH_OCCUPIED', '该目录链接到其他位置，不能补入仓库。');
-      if (context.localBranches.includes(branchName)) workspaceGitReject(409, 'ZEUS_TASK_BRANCH_ALREADY_EXISTS', '新增仓库已有同名任务分支，请先核对其归属和上次补入结果。');
+      if (originalLink !== null && (await realpath(target)) !== (await realpath(repository.localPath))) workspaceGitReject(409, 'ASTRA_TASK_WORKTREE_PATH_OCCUPIED', '该目录链接到其他位置，不能补入仓库。');
+      if (context.localBranches.includes(branchName)) workspaceGitReject(409, 'ASTRA_TASK_BRANCH_ALREADY_EXISTS', '新增仓库已有同名任务分支，请先核对其归属和上次补入结果。');
       /** 环境与仓库共同决定稳定身份，与有无远端无关。 */
       const workspaceId = `task_workspace_${createHash('sha256').update(`${environment.id}\0${repository.id}`).digest('hex').slice(0, 24)}`;
       writeStarted = true;
@@ -1697,7 +1698,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
     const { task, project, workspace } = requirePreparedWorkspace(opaque);
     if (!workspace.worktreePath) {
       if (workspace.state === 'reclaimed') return workspaceGitResponse({ workspace });
-      workspaceGitReject(409, 'ZEUS_TASK_WORKTREE_UNAVAILABLE', 'Task worktree is not available.');
+      workspaceGitReject(409, 'ASTRA_TASK_WORKTREE_UNAVAILABLE', 'Task worktree is not available.');
     }
     assertNestedTaskWorktreesReclaimed(workspace);
     const result = await reclaimTaskWorktree({
@@ -1725,7 +1726,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
     } catch (error) {
       workspaceGitReject(409, taskGitErrorCode(error), error instanceof Error ? error.message : '嵌套仓库尚未回收。');
     }
-    if (value.confirmationText !== undefined && typeof value.confirmationText !== 'string') workspaceGitReject(400, 'ZEUS_GIT_CONFIRMATION_INVALID', 'confirmationText must be a string');
+    if (value.confirmationText !== undefined && typeof value.confirmationText !== 'string') workspaceGitReject(400, 'ASTRA_GIT_CONFIRMATION_INVALID', 'confirmationText must be a string');
     const result = await discardTaskWorktree({
       repositoryPath: workspace.repositoryPath || project.localPath,
       worktreePath: workspace.worktreePath,
@@ -1742,7 +1743,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
     });
   }
 
-  async function reclaimPredictedDeliveredAncestors(closingWorkspace: ZeusTaskWorkspaceRecord): Promise<Array<{ workspaceId: string; headSha?: string; lastError?: string }>> {
+  async function reclaimPredictedDeliveredAncestors(closingWorkspace: AstraTaskWorkspaceRecord): Promise<Array<{ workspaceId: string; headSha?: string; lastError?: string }>> {
     if (!closingWorkspace.environmentId) return [];
     const members = taskWorkspaces.listByEnvironment(closingWorkspace.environmentId);
     const removedWorkspaceIds = new Set([closingWorkspace.id]);
@@ -1779,9 +1780,9 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
   async function executeProjectGitSnapshotCommand(opaque: WorkspaceGitPreparedOpaque): Promise<WorkspaceGitRouteExecution> {
     const project = requirePreparedProject(opaque);
     const task = requirePreparedTask(opaque);
-    if (task.projectId !== project.id) workspaceGitReject(404, 'ZEUS_TASK_NOT_FOUND', 'Task not found for this project');
+    if (task.projectId !== project.id) workspaceGitReject(404, 'ASTRA_TASK_NOT_FOUND', 'Task not found for this project');
     const gitScope = getProjectGitQueries().resolveProjectScope(project);
-    if ('limitation' in gitScope) workspaceGitReject(409, 'ZEUS_PROJECT_GIT_SCOPE_UNSUPPORTED', gitScope.limitation);
+    if ('limitation' in gitScope) workspaceGitReject(409, 'ASTRA_PROJECT_GIT_SCOPE_UNSUPPORTED', gitScope.limitation);
     const diff = await readGitDiff(gitScope.path);
     const body = {
       projectId: project.id,
@@ -1801,7 +1802,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
   async function executeProjectGitPatchCommand(opaque: WorkspaceGitPreparedOpaque): Promise<WorkspaceGitRouteExecution> {
     const project = requirePreparedProject(opaque);
     const gitScope = getProjectGitQueries().resolveProjectScope(project);
-    if ('limitation' in gitScope) workspaceGitReject(409, 'ZEUS_PROJECT_GIT_SCOPE_UNSUPPORTED', gitScope.limitation);
+    if ('limitation' in gitScope) workspaceGitReject(409, 'ASTRA_PROJECT_GIT_SCOPE_UNSUPPORTED', gitScope.limitation);
     const patch = buildGitPatchExport(await readGitDiff(gitScope.path));
     return workspaceGitResponse(patch, 200, () => {
       appendAuditLog({
@@ -1818,16 +1819,16 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
   async function executeTaskPushRepositoryRefreshRemoteCommand(opaque: WorkspaceGitPreparedOpaque): Promise<WorkspaceGitRouteExecution> {
     const project = requirePreparedProject(opaque);
     const task = requirePreparedTask(opaque);
-    if (task.projectId !== project.id) workspaceGitReject(404, 'ZEUS_TASK_NOT_FOUND', 'Task not found');
+    if (task.projectId !== project.id) workspaceGitReject(404, 'ASTRA_TASK_NOT_FOUND', 'Task not found');
     const repository = opaque.repositoryId ? projectRepositories.getById(opaque.repositoryId) : null;
-    if (!repository || repository.projectId !== project.id) workspaceGitReject(404, 'ZEUS_PROJECT_REPOSITORY_NOT_FOUND', 'Project repository not found');
+    if (!repository || repository.projectId !== project.id) workspaceGitReject(404, 'ASTRA_PROJECT_REPOSITORY_NOT_FOUND', 'Project repository not found');
     const projectRelativePath = relative(project.localPath, repository.localPath);
     if (projectRelativePath === '..' || projectRelativePath.startsWith(`..${sep}`) || isAbsolute(projectRelativePath)) {
-      workspaceGitReject(409, 'ZEUS_PROJECT_REPOSITORY_UNAVAILABLE', 'Project repository path is outside the project directory.');
+      workspaceGitReject(409, 'ASTRA_PROJECT_REPOSITORY_UNAVAILABLE', 'Project repository path is outside the project directory.');
     }
     const repositoryContext = await getGitRepositoryContext(repository.localPath);
     if (!repositoryContext.isRepository || resolve(repositoryContext.topLevel) !== resolve(repository.localPath)) {
-      workspaceGitReject(409, 'ZEUS_PROJECT_REPOSITORY_UNAVAILABLE', 'Project repository is unavailable.');
+      workspaceGitReject(409, 'ASTRA_PROJECT_REPOSITORY_UNAVAILABLE', 'Project repository is unavailable.');
     }
     const clean = await getGitWorktreeClean(repository.localPath, projectRepositoryIgnoredPaths(project.id, repository.id, repository.localPath));
     return workspaceGitResponse(await resolveTaskPushRepositoryCapability(project, task, repository, true, { context: repositoryContext, clean }));
@@ -1836,36 +1837,36 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
   /** 将任务成果合入所选本地分支；未指定时沿用检出来源，写入前验证目标仍然存在。 */
   async function executeTaskWorkspaceIntegration(opaque: WorkspaceGitPreparedOpaque, value: Record<string, unknown>, operationIdentity: string): Promise<WorkspaceGitRouteExecution> {
     const { task, project, workspace } = requirePreparedWorkspace(opaque);
-    if (workspace.state === 'discarded') workspaceGitReject(409, 'ZEUS_TASK_WORKSPACE_CLOSED', 'Discarded task branches cannot be merged.');
-    if (value.targetBranch !== undefined && typeof value.targetBranch !== 'string') workspaceGitReject(400, 'ZEUS_TARGET_BRANCH_INVALID', 'targetBranch must be a string');
+    if (workspace.state === 'discarded') workspaceGitReject(409, 'ASTRA_TASK_WORKSPACE_CLOSED', 'Discarded task branches cannot be merged.');
+    if (value.targetBranch !== undefined && typeof value.targetBranch !== 'string') workspaceGitReject(400, 'ASTRA_TARGET_BRANCH_INVALID', 'targetBranch must be a string');
     /** 省略合入方式的接口请求采用与交付界面一致的默认值。 */
     const mode = value.mode === undefined ? defaultGitDeliveryMergeMode : value.mode;
-    if (mode !== 'merge' && mode !== 'squash') workspaceGitReject(400, 'ZEUS_TASK_INTEGRATION_MODE_INVALID', 'mode must be merge or squash');
-    if (value.prepareOnly !== undefined && typeof value.prepareOnly !== 'boolean') workspaceGitReject(400, 'ZEUS_TASK_INTEGRATION_PREPARE_ONLY_INVALID', 'prepareOnly must be a boolean');
+    if (mode !== 'merge' && mode !== 'squash') workspaceGitReject(400, 'ASTRA_TASK_INTEGRATION_MODE_INVALID', 'mode must be merge or squash');
+    if (value.prepareOnly !== undefined && typeof value.prepareOnly !== 'boolean') workspaceGitReject(400, 'ASTRA_TASK_INTEGRATION_PREPARE_ONLY_INVALID', 'prepareOnly must be a boolean');
     const repositoryPath = workspace.repositoryPath || project.localPath;
     const repository = await getGitRepositoryContext(repositoryPath);
-    if (!repository.isRepository) workspaceGitReject(409, 'ZEUS_TARGET_BRANCH_UNAVAILABLE', 'Project repository is unavailable.');
+    if (!repository.isRepository) workspaceGitReject(409, 'ASTRA_TARGET_BRANCH_UNAVAILABLE', 'Project repository is unavailable.');
     /** 合入目标只能是本地命名分支；当前 unborn 来源也允许完成首次交付。 */
     const targetBranch = typeof value.targetBranch === 'string' ? value.targetBranch.trim() : workspace.sourceBranch;
-    if (!targetBranch || targetBranch === workspace.branchName) workspaceGitReject(400, 'ZEUS_TARGET_BRANCH_INVALID', '请选择与任务分支不同的本地目标分支。');
+    if (!targetBranch || targetBranch === workspace.branchName) workspaceGitReject(400, 'ASTRA_TARGET_BRANCH_INVALID', '请选择与任务分支不同的本地目标分支。');
     const targetUnborn = workspace.sourceHeadSha === '' && !repository.detached && !repository.headSha && repository.branch === targetBranch && targetBranch === workspace.sourceBranch;
-    if (!repository.localBranches.includes(targetBranch) && !targetUnborn) workspaceGitReject(409, 'ZEUS_TARGET_BRANCH_UNAVAILABLE', '所选目标分支在本地不存在，请刷新后重新选择。');
+    if (!repository.localBranches.includes(targetBranch) && !targetUnborn) workspaceGitReject(409, 'ASTRA_TARGET_BRANCH_UNAVAILABLE', '所选目标分支在本地不存在，请刷新后重新选择。');
     if (workspace.worktreePath) {
       const taskReview = await readTaskWorkspaceReview(workspace);
       if (taskReview.conflictFiles.length > 0) {
         if (workspace.kind === 'conflict') return workspaceGitResponse({ conflictRecovery: await readTaskWorkspaceConflictRecovery(workspace, taskReview) }, 202);
-        workspaceGitReject(409, 'ZEUS_TASK_WORKSPACE_CONFLICTED', 'Resolve task workspace conflicts before merging.');
+        workspaceGitReject(409, 'ASTRA_TASK_WORKSPACE_CONFLICTED', 'Resolve task workspace conflicts before merging.');
       }
-      if (!taskReview.clean) workspaceGitReject(409, 'ZEUS_TASK_WORKSPACE_DIRTY', 'Commit or discard every task workspace change before merging.');
+      if (!taskReview.clean) workspaceGitReject(409, 'ASTRA_TASK_WORKSPACE_DIRTY', 'Commit or discard every task workspace change before merging.');
     } else if (workspace.state !== 'reclaimed' && workspace.state !== 'merged') {
-      workspaceGitReject(409, 'ZEUS_TASK_WORKTREE_UNAVAILABLE', 'Task worktree is unavailable before delivery preparation completed.');
+      workspaceGitReject(409, 'ASTRA_TASK_WORKTREE_UNAVAILABLE', 'Task worktree is unavailable before delivery preparation completed.');
     }
     if (workspace.kind === 'conflict') {
       const baseWorkspace = workspace.baseWorkspaceId ? taskWorkspaces.getById(workspace.baseWorkspaceId) : undefined;
       if (!baseWorkspace || baseWorkspace.taskId !== task.id || baseWorkspace.projectId !== project.id) {
-        workspaceGitReject(409, 'ZEUS_CONFLICT_BASE_WORKSPACE_UNAVAILABLE', '冲突处理开发线对应的原任务分支不可用。');
+        workspaceGitReject(409, 'ASTRA_CONFLICT_BASE_WORKSPACE_UNAVAILABLE', '冲突处理开发线对应的原任务分支不可用。');
       }
-      if (!workspace.worktreePath) workspaceGitReject(409, 'ZEUS_TASK_WORKTREE_UNAVAILABLE', '冲突处理开发线的 Worktree 不可用。');
+      if (!workspace.worktreePath) workspaceGitReject(409, 'ASTRA_TASK_WORKTREE_UNAVAILABLE', '冲突处理开发线的 Worktree 不可用。');
       const refreshed = await refreshConflictTaskWorkspace({ cwd: workspace.worktreePath, sourceBranch: workspace.sourceBranch, taskBranch: baseWorkspace.branchName });
       taskWorkspaces.update(workspace.id, { headSha: refreshed.headSha, state: 'ready', lastError: null });
       if (refreshed.conflictFiles.length > 0) {
@@ -1892,7 +1893,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
       /** 冲突开发线可能已交付原任务成果；只用当前 Git 包含关系关闭过期记录，绝不删除旧处理现场。 */
       const comparison = targetHeadSha ? await getTaskBranchComparison(repositoryPath, targetBranch, workspace.branchName) : null;
       if (!comparison || comparison.ahead !== 0 || comparison.taskHeadSha !== taskHeadSha || comparison.sourceHeadSha !== targetHeadSha) {
-        workspaceGitReject(409, 'ZEUS_TASK_HEAD_CHANGED', '原合入基线已变化，仍有尚未合入的任务提交；请进入原冲突会话保留已有处理成果后继续完整交付。');
+        workspaceGitReject(409, 'ASTRA_TASK_HEAD_CHANGED', '原合入基线已变化，仍有尚未合入的任务提交；请进入原冲突会话保留已有处理成果后继续完整交付。');
       }
       taskIntegrations.update(active.id, { state: 'failed', lastError: '当前来源分支已包含任务提交，旧候选已失效；原处理现场保留，由本次完整交付重新记录当前合入事实。' });
       await db.save();
@@ -1909,8 +1910,8 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
         taskBranch: workspace.branchName,
         mode,
       });
-      if (started.targetHeadSha !== targetHeadSha) throw nativeApiError('ZEUS_TARGET_HEAD_CHANGED', 'Target branch changed while the integration candidate was being created.');
-      if (started.taskHeadSha !== taskHeadSha) throw nativeApiError('ZEUS_TASK_HEAD_CHANGED', 'Task branch changed while the integration candidate was being created.');
+      if (started.targetHeadSha !== targetHeadSha) throw nativeApiError('ASTRA_TARGET_HEAD_CHANGED', 'Target branch changed while the integration candidate was being created.');
+      if (started.taskHeadSha !== taskHeadSha) throw nativeApiError('ASTRA_TASK_HEAD_CHANGED', 'Task branch changed while the integration candidate was being created.');
       let updated = taskIntegrations.update(integration.id, {
         integrationPath: started.integrationPath,
         resultHeadSha: started.resultHeadSha,
@@ -1995,12 +1996,12 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
     const resolved = requirePreparedIntegration(opaque);
     /** 路径来自文件清单，保留文件名中的首尾空白。 */
     const path = typeof value.path === 'string' ? value.path : '';
-    if (!path) workspaceGitReject(400, 'ZEUS_GIT_PATH_REQUIRED', 'path is required');
-    if (typeof value.content !== 'string') workspaceGitReject(400, 'ZEUS_TASK_CONFLICT_CONTENT_REQUIRED', 'Conflict draft content is required.');
+    if (!path) workspaceGitReject(400, 'ASTRA_GIT_PATH_REQUIRED', 'path is required');
+    if (typeof value.content !== 'string') workspaceGitReject(400, 'ASTRA_TASK_CONFLICT_CONTENT_REQUIRED', 'Conflict draft content is required.');
     const fingerprint = typeof value.fingerprint === 'string' ? value.fingerprint.trim() : '';
-    if (!fingerprint) workspaceGitReject(400, 'ZEUS_TASK_CONFLICT_FINGERPRINT_REQUIRED', 'Conflict fingerprint is required.');
+    if (!fingerprint) workspaceGitReject(400, 'ASTRA_TASK_CONFLICT_FINGERPRINT_REQUIRED', 'Conflict fingerprint is required.');
     const permissionMode = parseConversationPermissionMode(value.permissionMode);
-    if (!permissionMode) workspaceGitReject(400, 'ZEUS_INVALID_PERMISSION_MODE', 'permissionMode must be read-only, auto, or full-access.');
+    if (!permissionMode) workspaceGitReject(400, 'ASTRA_INVALID_PERMISSION_MODE', 'permissionMode must be read-only, auto, or full-access.');
     const accepted = await executeTaskConversationIdempotent(
       resolved.project,
       resolved.task,
@@ -2018,10 +2019,10 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
     );
     const acceptance = accepted.body;
     if (!isNativeApiRecord(acceptance) || !isNativeApiRecord(acceptance.conversation) || typeof acceptance.conversation.id !== 'string') {
-      throw nativeApiError('ZEUS_NATIVE_ACCEPTANCE_NOT_DURABLE', 'Conflict conversation acceptance did not return the reserved conversation.');
+      throw nativeApiError('ASTRA_NATIVE_ACCEPTANCE_NOT_DURABLE', 'Conflict conversation acceptance did not return the reserved conversation.');
     }
     const conversation = conversations.getById(acceptance.conversation.id);
-    if (!conversation) throw nativeApiError('ZEUS_NATIVE_ACCEPTANCE_NOT_DURABLE', 'Conflict conversation acceptance was not persisted.');
+    if (!conversation) throw nativeApiError('ASTRA_NATIVE_ACCEPTANCE_NOT_DURABLE', 'Conflict conversation acceptance was not persisted.');
     return workspaceGitResponse(
       {
         path,
@@ -2037,11 +2038,11 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
 
   async function executeTaskIntegrationConflictResolve(opaque: WorkspaceGitPreparedOpaque, value: Record<string, unknown>): Promise<WorkspaceGitRouteExecution> {
     const resolved = requirePreparedIntegration(opaque);
-    if (!resolved.integration.integrationPath) workspaceGitReject(409, 'ZEUS_TASK_INTEGRATION_PATH_UNAVAILABLE', 'Integration worktree is unavailable.');
+    if (!resolved.integration.integrationPath) workspaceGitReject(409, 'ASTRA_TASK_INTEGRATION_PATH_UNAVAILABLE', 'Integration worktree is unavailable.');
     /** 保存时沿用读取时的原始路径，不能裁剪成另一个文件名。 */
     const path = typeof value.path === 'string' ? value.path : '';
-    if (!path) workspaceGitReject(400, 'ZEUS_GIT_PATH_REQUIRED', 'path is required');
-    if (typeof value.content !== 'string') workspaceGitReject(400, 'ZEUS_TASK_CONFLICT_CONTENT_REQUIRED', 'Resolved content is required.');
+    if (!path) workspaceGitReject(400, 'ASTRA_GIT_PATH_REQUIRED', 'path is required');
+    if (typeof value.content !== 'string') workspaceGitReject(400, 'ASTRA_TASK_CONFLICT_CONTENT_REQUIRED', 'Resolved content is required.');
     try {
       await assertTaskIntegrationStillCurrent(resolved.project, resolved.workspace, resolved.integration);
     } catch (error) {
@@ -2062,7 +2063,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
 
   async function executeTaskIntegrationFinalize(opaque: WorkspaceGitPreparedOpaque): Promise<WorkspaceGitRouteExecution> {
     const { task, project, integration, workspace } = requirePreparedIntegration(opaque);
-    if (!integration.integrationPath) workspaceGitReject(409, 'ZEUS_TASK_INTEGRATION_PATH_UNAVAILABLE', 'Integration worktree is unavailable.');
+    if (!integration.integrationPath) workspaceGitReject(409, 'ASTRA_TASK_INTEGRATION_PATH_UNAVAILABLE', 'Integration worktree is unavailable.');
     /** 核对后用于读取原始提交标题的任务头。 */
     let taskHeadSha: string;
     try {
@@ -2141,9 +2142,9 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
   async function executeTaskIntegrationPush(opaque: WorkspaceGitPreparedOpaque): Promise<WorkspaceGitRouteExecution> {
     const { task, project, integration, workspace } = requirePreparedIntegration(opaque);
     if (integration.state !== 'merged') {
-      workspaceGitReject(409, 'ZEUS_TASK_INTEGRATION_NOT_MERGED', '请先完成所选目标分支的本地合入，再执行推送。');
+      workspaceGitReject(409, 'ASTRA_TASK_INTEGRATION_NOT_MERGED', '请先完成所选目标分支的本地合入，再执行推送。');
     }
-    if (!workspace.remoteName) workspaceGitReject(409, 'ZEUS_TASK_GIT_REMOTE_UNAVAILABLE', 'This repository has no Git remote. Configure a remote before pushing.');
+    if (!workspace.remoteName) workspaceGitReject(409, 'ASTRA_TASK_GIT_REMOTE_UNAVAILABLE', 'This repository has no Git remote. Configure a remote before pushing.');
     const result = await pushLocalBranch({ repositoryPath: workspace.repositoryPath || project.localPath, remoteName: workspace.remoteName, branchName: integration.targetBranch });
     return workspaceGitResponse({ integration, workspace, result }, 200, () => {
       recordTaskEvent({ taskId: task.id, eventType: 'task.git_integration.source_pushed', title: `目标分支 ${integration.targetBranch} 已推送`, payload: { integrationId: integration.id, workspaceId: workspace.id, ...result } });
@@ -2159,14 +2160,14 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
   }
 
   /** 校验候选使用的任务与来源提交，并返回已核对的任务头。 */
-  async function assertTaskIntegrationStillCurrent(project: ZeusProjectRecord, workspace: ZeusTaskWorkspaceRecord, integration: ZeusTaskIntegrationRecord): Promise<string> {
+  async function assertTaskIntegrationStillCurrent(project: AstraProjectRecord, workspace: AstraTaskWorkspaceRecord, integration: AstraTaskIntegrationRecord): Promise<string> {
     const repositoryPath = workspace.repositoryPath || project.localPath;
     const taskHeadSha = await getGitBranchHead(repositoryPath, workspace.branchName);
     if (!integration.taskHeadSha || integration.taskHeadSha !== taskHeadSha) {
-      throw nativeApiError('ZEUS_TASK_HEAD_CHANGED', 'Task branch changed after the integration candidate was created. Rebuild from the current task HEAD.');
+      throw nativeApiError('ASTRA_TASK_HEAD_CHANGED', 'Task branch changed after the integration candidate was created. Rebuild from the current task HEAD.');
     }
     const targetHeadSha = await getGitBranchHead(repositoryPath, integration.targetBranch).catch(() => (integration.targetBranch === workspace.sourceBranch ? workspace.sourceHeadSha : null));
-    if (targetHeadSha !== integration.targetHeadSha) throw nativeApiError('ZEUS_TARGET_HEAD_CHANGED', 'Local target branch advanced while the integration was being prepared.');
+    if (targetHeadSha !== integration.targetHeadSha) throw nativeApiError('ASTRA_TARGET_HEAD_CHANGED', 'Local target branch advanced while the integration was being prepared.');
     return taskHeadSha;
   }
 
@@ -2180,7 +2181,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
       ).code === 'string'
         ? String((error as Error & { code: string }).code)
         : '';
-    return code === 'ZEUS_TARGET_HEAD_CHANGED' || code === 'ZEUS_TASK_HEAD_CHANGED';
+    return code === 'ASTRA_TARGET_HEAD_CHANGED' || code === 'ASTRA_TASK_HEAD_CHANGED';
   }
 
   function sendTaskGitApiError(reply: FastifyReply, error: unknown) {
@@ -2196,7 +2197,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
   }
 
   function taskGitErrorCode(error: unknown): string {
-    return error instanceof Error && typeof (error as Error & { code?: unknown }).code === 'string' ? String((error as Error & { code: string }).code) : 'ZEUS_TASK_GIT_OPERATION_FAILED';
+    return error instanceof Error && typeof (error as Error & { code?: unknown }).code === 'string' ? String((error as Error & { code: string }).code) : 'ASTRA_TASK_GIT_OPERATION_FAILED';
   }
 
   async function prepareTaskIntegrationAiAttempt(input: {
@@ -2334,16 +2335,16 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
     }
   }
 
-  async function retryTaskIntegrationAiPreparation(conversation: ZeusConversationWithMessagesRecord, attempt: NonNullable<ReturnType<TaskIntegrationAttemptRepository['getByConversationId']>>): Promise<void> {
+  async function retryTaskIntegrationAiPreparation(conversation: AstraConversationWithMessagesRecord, attempt: NonNullable<ReturnType<TaskIntegrationAttemptRepository['getByConversationId']>>): Promise<void> {
     const submission = conversationSubmissions.getById(attempt.submissionId);
-    if (!submission || submission.conversationId !== conversation.id) throw nativeApiError('ZEUS_NATIVE_ACCEPTANCE_NOT_DURABLE', '冲突处理首条消息不存在。');
+    if (!submission || submission.conversationId !== conversation.id) throw nativeApiError('ASTRA_NATIVE_ACCEPTANCE_NOT_DURABLE', '冲突处理首条消息不存在。');
     const persistedInput = parseJsonObject(submission.inputJson);
     const context = isNativeApiRecord(persistedInput.context) ? persistedInput.context : {};
     const operationContext = isNativeApiRecord(context.operationContext) ? context.operationContext : {};
     const envelope = isNativeApiRecord(operationContext.conflictPreparation) ? operationContext.conflictPreparation : {};
     const required = (key: string): string => {
       const value = envelope[key];
-      if (typeof value !== 'string' || !value) throw nativeApiError('ZEUS_CONFLICT_PREPARATION_ENVELOPE_INVALID', `冲突处理准备信封缺少 ${key}。`);
+      if (typeof value !== 'string' || !value) throw nativeApiError('ASTRA_CONFLICT_PREPARATION_ENVELOPE_INVALID', `冲突处理准备信封缺少 ${key}。`);
       return value;
     };
     const integrationId = required('integrationId');
@@ -2351,7 +2352,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
     const conflictContent = required('conflictContent');
     const conflictFingerprint = required('conflictFingerprint');
     const skills = readNativeSubmissionSkills(submission);
-    if (integrationId !== attempt.integrationId) throw nativeApiError('ZEUS_NATIVE_RESERVED_RESOURCE_CONFLICT', '冲突处理准备信封与业务操作身份不一致。');
+    if (integrationId !== attempt.integrationId) throw nativeApiError('ASTRA_NATIVE_RESERVED_RESOURCE_CONFLICT', '冲突处理准备信封与业务操作身份不一致。');
     taskIntegrationAttempts.update(attempt.id, { state: 'preparing', lastError: null });
     taskConflictAiOperations.set(attempt.id, { conversationId: conversation.id, submissionId: submission.id, running: false, finalizing: false });
     await db.save();
@@ -2428,7 +2429,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
       attempt ? finalizeTaskIntegrationAttemptAfterAi(attempt.id, conversationId) : finalizeLegacyTaskIntegrationAfterAi(operationId, conversationId),
     ).catch((error) => {
       // 占用时保持原现场；组合运行会在用户继续时再次核对，不能抢占原操作。
-      if ((error as { code?: string }).code !== 'ZEUS_GIT_BUSY') throw error;
+      if ((error as { code?: string }).code !== 'ASTRA_GIT_BUSY') throw error;
     });
   }
 
@@ -2452,7 +2453,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
       const repositoryPath = workspace.repositoryPath || project.localPath;
       const [latestTargetHeadSha, latestTaskHeadSha] = await Promise.all([getGitBranchHead(repositoryPath, integration.targetBranch), getGitBranchHead(repositoryPath, workspace.branchName)]);
       if (attempt.targetHeadSha !== latestTargetHeadSha || attempt.taskHeadSha !== latestTaskHeadSha) {
-        throw nativeApiError('ZEUS_TASK_INTEGRATION_ATTEMPT_STALE', '来源分支或任务分支已推进，已保留当前冲突处理成果；请在原会话代码交付中审阅并同步最新分支后继续。');
+        throw nativeApiError('ASTRA_TASK_INTEGRATION_ATTEMPT_STALE', '来源分支或任务分支已推进，已保留当前冲突处理成果；请在原会话代码交付中审阅并同步最新分支后继续。');
       }
       /** 使用 AI 冲突工作树实际纳入的源和目标提交范围。 */
       const commit = await completeTaskIntegrationCommit({
@@ -2539,7 +2540,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
       publishRealtimeEvent('task.git_delivery.changed', { taskId: task.id, integrationId: integration.id, conversationId });
     } catch (error) {
       /** 分支推进只使旧候选失效，不能据此删除已暂存或未提交的冲突处理成果。 */
-      const stale = isStaleTaskIntegrationError(error) || taskGitErrorCode(error) === 'ZEUS_TASK_INTEGRATION_ATTEMPT_STALE';
+      const stale = isStaleTaskIntegrationError(error) || taskGitErrorCode(error) === 'ASTRA_TASK_INTEGRATION_ATTEMPT_STALE';
       taskIntegrationAttempts.update(attempt.id, {
         state: 'active',
         lastError: error instanceof Error ? error.message : 'AI 本地合入未完成。',
@@ -2559,11 +2560,11 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
   }
 
   /** 过期尝试只能回收干净现场；尚未提交的修改必须留在原命名工作区。 */
-  async function cleanupTaskIntegrationAttemptWorktree(worktreePath: string, integration: ZeusTaskIntegrationRecord): Promise<void> {
+  async function cleanupTaskIntegrationAttemptWorktree(worktreePath: string, integration: AstraTaskIntegrationRecord): Promise<void> {
     const workspace = taskWorkspaces.getById(integration.workspaceId);
     const project = projects.getById(integration.projectId);
     if (!workspace || !project || !existsSync(worktreePath)) return;
-    if (!(await getGitWorktreeClean(worktreePath))) throw nativeApiError('ZEUS_TASK_WORKSPACE_DIRTY', '冲突处理现场仍有未提交修改，已保留工作区。');
+    if (!(await getGitWorktreeClean(worktreePath))) throw nativeApiError('ASTRA_TASK_WORKSPACE_DIRTY', '冲突处理现场仍有未提交修改，已保留工作区。');
     await cleanupTaskIntegrationWorktree({ repositoryPath: workspace.repositoryPath || project.localPath, integrationPath: worktreePath });
   }
 
@@ -2574,7 +2575,7 @@ export function createGitIntegrationOperations(dependencies: GitIntegrationOpera
       const resolved = resolveTaskIntegrationRequest(currentIntegration.taskId, currentIntegration.id);
       if ('error' in resolved) throw nativeApiError(resolved.error.error, resolved.error.message);
       const { task, project, integration, workspace } = resolved;
-      if (!integration.integrationPath) throw nativeApiError('ZEUS_TASK_INTEGRATION_PATH_UNAVAILABLE', 'Integration worktree is unavailable.');
+      if (!integration.integrationPath) throw nativeApiError('ASTRA_TASK_INTEGRATION_PATH_UNAVAILABLE', 'Integration worktree is unavailable.');
       /** AI 续提使用当前候选已核对的任务头。 */
       const taskHeadSha = await assertTaskIntegrationStillCurrent(project, workspace, integration);
       /** 沿用当前 AI 会话关联的合入范围。 */

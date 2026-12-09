@@ -13,11 +13,11 @@ import { resolveArchivedTaskManagementStatus, type ArchivedProjectTaskStatuses }
 import { resolveConversationGitRepository, resolveConversationGitWorkspace, resolveRecoveredConversationGitRepositories } from './conversationGitWorkspace.js';
 import { parseJsonObject, resolveInteractiveRuntimeShell } from './localServerPlatformSupport.js';
 import { missingTaskRepositories } from './taskRepositoryMembership.js';
-import type { AutomationExecutionState, CommandActor, CodexSubscriptionConnectionDiagnostic, FilePreviewIntent, FilePreviewRequest, InputSuggestionModelOption } from '@zeus/shared';
-import { DefectWorkflowRepository, EmployeeMemoryProposalRepository, InputSuggestionJobRepository, migrateEmployeeAutomationsToUnified, WorkArtifactRepository } from '@zeus/storage';
+import type { AutomationExecutionState, CommandActor, CodexSubscriptionConnectionDiagnostic, FilePreviewIntent, FilePreviewRequest, InputSuggestionModelOption } from '@astra/shared';
+import { DefectWorkflowRepository, EmployeeMemoryProposalRepository, InputSuggestionJobRepository, migrateEmployeeAutomationsToUnified, WorkArtifactRepository } from '@astra/storage';
 import { WorkArtifactDelivery } from './workArtifactDelivery.js';
 import type { TaskWorkToolPort } from './taskWorkDynamicTools.js';
-import { TaskWorkPlanningRepository, TaskWorkReviewRepository, TaskWorkDeploymentRepository } from '@zeus/storage';
+import { TaskWorkPlanningRepository, TaskWorkReviewRepository, TaskWorkDeploymentRepository } from '@astra/storage';
 import { hasDatabaseUriPassword } from './projectCore.js';
 import { createAutomationConversationDispatch } from './automationConversationDispatch.js';
 import { createAutomationNotificationService } from './automationNotificationService.js';
@@ -43,7 +43,7 @@ import {
   type ModelConnectionRecord,
   modelRef,
   parseModelRef,
-} from '@zeus/ai-runtime';
+} from '@astra/ai-runtime';
 import {
   buildGitPatchExport,
   getGitRepositoryContext,
@@ -63,10 +63,10 @@ import {
   type GitDiffSummary,
   type GitPatchExport,
   readTaskIntegrationConflict,
-} from '@zeus/git-core';
+} from '@astra/git-core';
 import { normalizeProjectConfig, type ProjectConfigSnapshot, type UpdateProjectConfigBody } from './projectCore.js';
 import { getSecretPresenceLabel } from './securityCore.js';
-import { automationEventTaskMissing, isCodexServiceTierId, resolveAutomationTaskSelection, temporaryWorkspaceId, type TaskAttachmentReference, type TaskPushParentAttachmentOption } from '@zeus/shared';
+import { automationEventTaskMissing, isCodexServiceTierId, resolveAutomationTaskSelection, temporaryWorkspaceId, type TaskAttachmentReference, type TaskPushParentAttachmentOption } from '@astra/shared';
 import {
   AutomationRunRepository,
   AutomationTaskRepository,
@@ -104,13 +104,13 @@ import {
   TaskWorkRunRepository,
   TaskWorkspaceRepository,
   TerminalEventRepository,
-  type ZeusConversationRecord,
-  type ZeusConversationSubmissionRecord,
-  type ZeusProjectRecord,
-  type ZeusTaskIntegrationAttemptRecord,
-  type ZeusTaskRecord,
-  type ZeusTaskEnvironmentRecord,
-} from '@zeus/storage';
+  type AstraConversationRecord,
+  type AstraConversationSubmissionRecord,
+  type AstraProjectRecord,
+  type AstraTaskIntegrationAttemptRecord,
+  type AstraTaskRecord,
+  type AstraTaskEnvironmentRecord,
+} from '@astra/storage';
 import { type TaskStatus } from './taskCore.js';
 import { createTelegramBotMessageClient, getTelegramConfigurationState, type TelegramMessageSender, type TelegramPollingService } from './telegramAdapter.js';
 import { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
@@ -237,7 +237,7 @@ import { registerWorkManagementTaskCommandRoutes } from './workManagementTaskCom
 import { WorkManagementTaskEffectService } from './workManagementTaskEffectService.js';
 import { WorkManagementTaskOperations } from './workManagementTaskOperations.js';
 import { registerWorkspaceGitCommandRoutes } from './workspaceGitCommandRoutes.js';
-import { registerZeusPluginRoutes } from './zeusPluginRoutes.js';
+import { registerAstraPluginRoutes } from './astraPluginRoutes.js';
 import { imInternalCommandRequest } from './localServerPlatformSupport.js';
 import { registerGlobalAgentSettingsRoutes } from './globalAgentSettings.js';
 
@@ -245,7 +245,7 @@ export { inspectReadOnlyValidationManifest, verifyReadOnlyValidationDescriptor, 
 
 /** 官方安装器使用的稳定版发布元数据入口。 */
 const codexLatestReleaseUrl = 'https://releases.openai.com/codex/channels/latest';
-/** Zeus 管理的 standalone 由官方安装器原子切换版本。 */
+/** Astra 管理的 standalone 由官方安装器原子切换版本。 */
 const codexInstallerUrl = process.platform === 'win32' ? 'https://releases.openai.com/codex/install.ps1' : 'https://releases.openai.com/codex/install.sh';
 /** 发布元数据只需读取版本标签，限制正文避免异常响应占满内存。 */
 const codexReleaseMetadataMaximumBytes = 512_000;
@@ -267,7 +267,7 @@ function parseLatestCodexVersion(value: unknown): string {
   return match[1]!;
 }
 
-/** 仅为 Zeus 管理的安装检查官方稳定版，外部安装不访问发布源。 */
+/** 仅为 Astra 管理的安装检查官方稳定版，外部安装不访问发布源。 */
 async function checkPublishedCodexUpdate(adapter: AiCliAdapterStatus, checkedAt: string, codexHome: string | undefined): Promise<CodexRuntimeUpdateStatus> {
   /** 安装归属来自实际程序路径，不相信界面提供的安装方式。 */
   const managedInstallation = isManagedCodexStandalone(adapter.resolvedCommandPath, codexHome);
@@ -276,23 +276,23 @@ async function checkPublishedCodexUpdate(adapter: AiCliAdapterStatus, checkedAt:
   const signal = AbortSignal.timeout(10_000);
   /** 固定官方 HTTPS 来源且禁止重定向，避免版本判断漂移到未知站点。 */
   const response = await fetch(codexLatestReleaseUrl, { headers: { accept: 'application/json' }, redirect: 'error', signal }).catch((cause: unknown) => {
-    throw Object.assign(new Error('无法连接 Codex 官方更新服务。', { cause }), { code: signal.aborted ? 'ZEUS_CODEX_UPDATE_TIMEOUT' : 'ZEUS_CODEX_UPDATE_NETWORK' });
+    throw Object.assign(new Error('无法连接 Codex 官方更新服务。', { cause }), { code: signal.aborted ? 'ASTRA_CODEX_UPDATE_TIMEOUT' : 'ASTRA_CODEX_UPDATE_NETWORK' });
   });
   /** 服务端声明超限时不再读取正文。 */
   const declaredBytes = Number(response.headers.get('content-length') ?? 0);
   if (!response.ok || declaredBytes > codexReleaseMetadataMaximumBytes) {
     await response.body?.cancel();
-    throw Object.assign(new Error(response.ok ? 'Codex 官方更新信息超过读取上限。' : `Codex 官方更新服务返回 HTTP ${response.status}。`), { code: 'ZEUS_CODEX_UPDATE_UNAVAILABLE' });
+    throw Object.assign(new Error(response.ok ? 'Codex 官方更新信息超过读取上限。' : `Codex 官方更新服务返回 HTTP ${response.status}。`), { code: 'ASTRA_CODEX_UPDATE_UNAVAILABLE' });
   }
   /** 未声明大小时仍按实际 UTF-8 字节数复验。 */
   const body = await response.text();
-  if (Buffer.byteLength(body) > codexReleaseMetadataMaximumBytes) throw Object.assign(new Error('Codex 官方更新信息超过读取上限。'), { code: 'ZEUS_CODEX_UPDATE_UNAVAILABLE' });
+  if (Buffer.byteLength(body) > codexReleaseMetadataMaximumBytes) throw Object.assign(new Error('Codex 官方更新信息超过读取上限。'), { code: 'ASTRA_CODEX_UPDATE_UNAVAILABLE' });
   /** 外部 JSON 先保持未知类型，再由版本解析器校验。 */
   let metadata: unknown;
   try {
     metadata = JSON.parse(body);
   } catch (cause) {
-    throw Object.assign(new Error('Codex 官方更新信息格式无效。', { cause }), { code: 'ZEUS_CODEX_UPDATE_INVALID' });
+    throw Object.assign(new Error('Codex 官方更新信息格式无效。', { cause }), { code: 'ASTRA_CODEX_UPDATE_INVALID' });
   }
   /** 只有通过格式校验的版本才参与比较。 */
   const latestVersion = parseLatestCodexVersion(metadata);
@@ -306,43 +306,43 @@ async function checkPublishedCodexUpdate(adapter: AiCliAdapterStatus, checkedAt:
   };
 }
 
-/** 读取固定官方来源的安装脚本；Zeus 管理的 standalone 无法通过 CLI 自更新。 */
+/** 读取固定官方来源的安装脚本；Astra 管理的 standalone 无法通过 CLI 自更新。 */
 async function readOfficialCodexInstaller(onProgress: (progress: number | null, stage: string) => void, firstInstall: boolean): Promise<Buffer> {
   onProgress(null, 'preparing');
   /** 安装脚本和资产下载共用更新总等待上限。 */
   const signal = AbortSignal.timeout(codexUpdateTimeoutMs);
   /** 直接访问最终官方地址且禁止重定向，避免执行未知站点内容。 */
   const response = await fetch(codexInstallerUrl, { headers: { accept: 'text/plain' }, redirect: 'error', signal }).catch((cause: unknown) => {
-    throw Object.assign(new Error('无法下载 Codex 官方安装脚本。', { cause }), { code: signal.aborted ? 'ZEUS_CODEX_UPDATE_TIMEOUT' : 'ZEUS_CODEX_UPDATE_NETWORK' });
+    throw Object.assign(new Error('无法下载 Codex 官方安装脚本。', { cause }), { code: signal.aborted ? 'ASTRA_CODEX_UPDATE_TIMEOUT' : 'ASTRA_CODEX_UPDATE_NETWORK' });
   });
   /** 响应必须成功且满足脚本大小上限。 */
   const declaredBytes = Number(response.headers.get('content-length') ?? 0);
   if (!response.ok || declaredBytes > codexInstallerMaximumBytes) {
     await response.body?.cancel();
-    throw Object.assign(new Error(response.ok ? 'Codex 官方安装脚本超过读取上限。' : `Codex 官方安装服务返回 HTTP ${response.status}。`), { code: 'ZEUS_CODEX_UPDATE_UNAVAILABLE' });
+    throw Object.assign(new Error(response.ok ? 'Codex 官方安装脚本超过读取上限。' : `Codex 官方安装服务返回 HTTP ${response.status}。`), { code: 'ASTRA_CODEX_UPDATE_UNAVAILABLE' });
   }
   /** 未声明大小时仍按实际字节数复验。 */
   const script = Buffer.from(await response.arrayBuffer());
-  if (script.byteLength > codexInstallerMaximumBytes) throw Object.assign(new Error('Codex 官方安装脚本超过读取上限。'), { code: 'ZEUS_CODEX_UPDATE_UNAVAILABLE' });
+  if (script.byteLength > codexInstallerMaximumBytes) throw Object.assign(new Error('Codex 官方安装脚本超过读取上限。'), { code: 'ASTRA_CODEX_UPDATE_UNAVAILABLE' });
   /** 成功状态不能替代脚本身份，拒绝 HTML 或未知正文。 */
   const header = script.subarray(0, Math.min(script.byteLength, 4_096)).toString('utf8');
   let source = script.toString('utf8');
   if (process.platform === 'win32') {
     if (!script.toString('utf8').includes('$ReleasesBaseUri = "https://releases.openai.com/codex"') || !script.toString('utf8').includes('CODEX_RELEASE'))
-      throw Object.assign(new Error('Codex 官方 Windows 安装脚本格式无法识别。'), { code: 'ZEUS_CODEX_UPDATE_INVALID' });
+      throw Object.assign(new Error('Codex 官方 Windows 安装脚本格式无法识别。'), { code: 'ASTRA_CODEX_UPDATE_INVALID' });
     if (!firstInstall) return script;
     /** 官方脚本完成程序落盘后才进入用户 PATH 和冲突安装处理，首次托管只执行前半段。 */
     const integration = source.indexOf('\nMaybe-HandleConflictingInstall -Conflict $conflictingInstall');
-    if (integration < 0) throw Object.assign(new Error('无法确认 Windows 官方安装器的受管安装边界。'), { code: 'ZEUS_CODEX_UPDATE_INVALID' });
+    if (integration < 0) throw Object.assign(new Error('无法确认 Windows 官方安装器的受管安装边界。'), { code: 'ASTRA_CODEX_UPDATE_INVALID' });
     return Buffer.from(source.slice(0, integration + 1));
   }
   if (!header.startsWith('#!/bin/sh\n') || !header.includes('RELEASES_BASE_URL="https://releases.openai.com/codex"')) {
-    throw Object.assign(new Error('Codex 官方安装脚本格式无法识别。'), { code: 'ZEUS_CODEX_UPDATE_INVALID' });
+    throw Object.assign(new Error('Codex 官方安装脚本格式无法识别。'), { code: 'ASTRA_CODEX_UPDATE_INVALID' });
   }
   if (firstInstall) {
-    /** 首装使用 Zeus 的绝对可执行路径，保留官方校验并跳过外部终端配置。 */
+    /** 首装使用 Astra 的绝对可执行路径，保留官方校验并跳过外部终端配置。 */
     const shellSetup = '\nadd_to_path\nverify_visible_command\n';
-    if (!source.includes(shellSetup)) throw Object.assign(new Error('无法确认官方 Codex 安装器的受管安装边界。'), { code: 'ZEUS_CODEX_UPDATE_INVALID' });
+    if (!source.includes(shellSetup)) throw Object.assign(new Error('无法确认官方 Codex 安装器的受管安装边界。'), { code: 'ASTRA_CODEX_UPDATE_INVALID' });
     source = source.replace(shellSetup, '\nverify_visible_command\n');
   }
   /** 只为真实资产下载打开 curl 原生进度；元数据与校验文件继续静默。 */
@@ -350,25 +350,25 @@ async function readOfficialCodexInstaller(onProgress: (progress: number | null, 
   const downloadFunctionStart = source.indexOf('download_file() {');
   /** download_text 是相邻的下一个官方函数。 */
   const downloadFunctionEnd = source.indexOf('\n}\n\ndownload_text() {', downloadFunctionStart);
-  if (downloadFunctionStart < 0 || downloadFunctionEnd < 0) throw Object.assign(new Error('Codex 官方安装脚本缺少下载函数。'), { code: 'ZEUS_CODEX_UPDATE_INVALID' });
+  if (downloadFunctionStart < 0 || downloadFunctionEnd < 0) throw Object.assign(new Error('Codex 官方安装脚本缺少下载函数。'), { code: 'ASTRA_CODEX_UPDATE_INVALID' });
   /** 当前函数正文只增加显示选项，不改变来源、超时、目标路径或校验流程。 */
   const downloadFunction = source.slice(downloadFunctionStart, downloadFunctionEnd + 2);
   const instrumentedDownloadFunction = downloadFunction
     .replace('  output="$2"\n', '  output="$2"\n  codex_progress_option="-s"\n  if [ "${archive_path:-}" = "$output" ]; then codex_progress_option="--progress-bar"; fi\n')
     .replaceAll('curl -fsSL', 'curl -fSL "$codex_progress_option"');
   if (instrumentedDownloadFunction === downloadFunction || !instrumentedDownloadFunction.includes('curl -fSL "$codex_progress_option"') || instrumentedDownloadFunction.includes('curl -fsSL')) {
-    throw Object.assign(new Error('Codex 官方安装脚本无法提供下载进度。'), { code: 'ZEUS_CODEX_UPDATE_INVALID' });
+    throw Object.assign(new Error('Codex 官方安装脚本无法提供下载进度。'), { code: 'ASTRA_CODEX_UPDATE_INVALID' });
   }
   onProgress(null, 'preparing');
   return Buffer.from(`${source.slice(0, downloadFunctionStart)}${instrumentedDownloadFunction}${source.slice(downloadFunctionEnd + 2)}`);
 }
 
-/** 安装和升级均使用官方安装器，仅写入 Zeus 的受管目录。 */
+/** 安装和升级均使用官方安装器，仅写入 Astra 的受管目录。 */
 async function runManagedCodexInstaller(commandPath: string, codexHome: string | undefined, targetVersion: string | undefined, onProgress: (progress: number | null, stage: string) => void): Promise<void> {
-  if (!isManagedCodexStandalone(commandPath, codexHome)) throw Object.assign(new Error('Zeus 不管理这份 Codex。'), { code: 'ZEUS_CODEX_UPDATE_EXTERNAL_INSTALLATION' });
+  if (!isManagedCodexStandalone(commandPath, codexHome)) throw Object.assign(new Error('Astra 不管理这份 Codex。'), { code: 'ASTRA_CODEX_UPDATE_EXTERNAL_INSTALLATION' });
   /** 更新使用已确认版本，首次安装使用官方最新稳定版。 */
   const installer = await readOfficialCodexInstaller(onProgress, targetVersion === undefined);
-  /** 更新命令只继承当前服务环境，并显式固定 Zeus 的 Codex 数据目录。 */
+  /** 更新命令只继承当前服务环境，并显式固定 Astra 的 Codex 数据目录。 */
   const environment = {
     ...process.env,
     CODEX_HOME: codexHome,
@@ -432,10 +432,10 @@ async function runManagedCodexInstaller(commandPath: string, codexHome: string |
       if (error) rejectUpdate(error);
       else resolveUpdate();
     };
-    child.on('error', (cause) => finish(Object.assign(new Error('无法启动 Codex 官方更新命令。', { cause }), { code: 'ZEUS_CODEX_UPDATE_START_FAILED' })));
+    child.on('error', (cause) => finish(Object.assign(new Error('无法启动 Codex 官方更新命令。', { cause }), { code: 'ASTRA_CODEX_UPDATE_START_FAILED' })));
     /** 安装器提前退出时，输入管道错误也走统一失败出口，不能让宿主崩溃。 */
     child.stdin?.on('error', (cause) => {
-      inputFailure = Object.assign(new Error('无法向 Codex 安装器传递安装内容。', { cause }), { code: 'ZEUS_CODEX_UPDATE_FAILED' });
+      inputFailure = Object.assign(new Error('无法向 Codex 安装器传递安装内容。', { cause }), { code: 'ASTRA_CODEX_UPDATE_FAILED' });
       child.kill('SIGTERM');
     });
     child.stdin?.end(installer);
@@ -449,7 +449,7 @@ async function runManagedCodexInstaller(commandPath: string, codexHome: string |
       const detail = output.toString('utf8').trim().slice(-4_000);
       finish(
         Object.assign(new Error(detail ? `Codex 更新失败：${detail}` : `Codex 更新失败（${String(code ?? signal ?? 'unknown')}）。`), {
-          code: timedOut ? 'ZEUS_CODEX_UPDATE_TIMEOUT' : 'ZEUS_CODEX_UPDATE_FAILED',
+          code: timedOut ? 'ASTRA_CODEX_UPDATE_TIMEOUT' : 'ASTRA_CODEX_UPDATE_FAILED',
         }),
       );
     });
@@ -497,14 +497,14 @@ async function stopCodexRemoteControlDaemon(commandPath: string, codexHome: stri
       if (error) rejectStop(error);
       else resolveStop();
     };
-    child.on('error', (cause) => finish(Object.assign(new Error('无法启动 Codex 远程接管停止命令。', { cause }), { code: 'ZEUS_CODEX_REMOTE_CONTROL_STOP_FAILED' })));
+    child.on('error', (cause) => finish(Object.assign(new Error('无法启动 Codex 远程接管停止命令。', { cause }), { code: 'ASTRA_CODEX_REMOTE_CONTROL_STOP_FAILED' })));
     child.on('close', (code, signal) => {
       if (code === 0) return finish();
       /** 文本只作为错误原因，不参与是否成功的判断。 */
       const detail = output.toString('utf8').trim().slice(-4_000);
       finish(
         Object.assign(new Error(detail ? `Codex 远程接管停止失败：${detail}` : `Codex 远程接管停止失败（${String(code ?? signal ?? 'unknown')}）。`), {
-          code: timedOut ? 'ZEUS_CODEX_REMOTE_CONTROL_STOP_TIMEOUT' : 'ZEUS_CODEX_REMOTE_CONTROL_STOP_FAILED',
+          code: timedOut ? 'ASTRA_CODEX_REMOTE_CONTROL_STOP_TIMEOUT' : 'ASTRA_CODEX_REMOTE_CONTROL_STOP_FAILED',
         }),
       );
     });
@@ -567,7 +567,7 @@ export type LocalServerPlatformRouteDependencies = Record<string, any> & {
   usageRefreshingSources(): string[];
   /** 关闭服务时等待实际在途来源，而非启动时的快照。 */
   waitForUsageRefresh(): Promise<void>;
-  /** 当前 Zeus 实际使用的全局规则目录。 */
+  /** 当前 Astra 实际使用的全局规则目录。 */
   codexHome?: string;
   taskBoards: TaskBoardRepository;
   taskEvents: TaskEventRepository;
@@ -591,7 +591,7 @@ async function withCodexConnectionDiagnosticTimeout<T>(operation: Promise<T>): P
     return await Promise.race([
       operation,
       new Promise<T>((_resolve, reject) => {
-        timeout = setTimeout(() => reject(Object.assign(new Error('Codex 订阅真实请求检查在 35 秒内没有完成。'), { code: 'ZEUS_CODEX_CONNECTION_TIMEOUT' })), codexConnectionDiagnosticTimeoutMs);
+        timeout = setTimeout(() => reject(Object.assign(new Error('Codex 订阅真实请求检查在 35 秒内没有完成。'), { code: 'ASTRA_CODEX_CONNECTION_TIMEOUT' })), codexConnectionDiagnosticTimeoutMs);
       }),
     ]);
   } finally {
@@ -612,7 +612,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
 }> {
   const {
     server,
-    zeusLocalServerHost,
+    astraLocalServerHost,
     listConversationSubagents,
     stopConversationSubagents,
     conversationRuntime,
@@ -651,10 +651,10 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     codexAppServerManager,
     copilotRuntimeManager,
     codexConfigImportService,
-    zeusSkillDefaultCwd,
-    zeusSkillService,
-    zeusPluginService,
-    zeusConversationPluginRuntime,
+    astraSkillDefaultCwd,
+    astraSkillService,
+    astraPluginService,
+    astraConversationPluginRuntime,
     dangerouslyBypassPluginHookTrust,
     codexExternalAgentHome,
     codexLegacyImportService,
@@ -844,11 +844,11 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     return {
       // Core 在只读故障态仍可服务读取和诊断；status/database 单独表达写入不可用，不能伪装为全健康。
       ok: true,
-      app: 'Zeus',
-      host: zeusLocalServerHost,
+      app: 'Astra',
+      host: astraLocalServerHost,
       port: boundPort,
       status: storage.state === 'read_only_validation' ? 'read_only_validation' : storage.writesAllowed ? 'ok' : 'degraded',
-      appName: 'Zeus',
+      appName: 'Astra',
       version: readProjectVersion(projectRoot),
       database: storage.state === 'read_only_validation' ? 'read_only_validation' : storage.writesAllowed ? 'ok' : 'read_only_fault',
       runtime: readOnlyValidation ? 'blocked_by_read_only_validation' : 'ok',
@@ -861,8 +861,8 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     const origin = normalizeHeaderValue(request.headers.origin);
     if (!isAllowedLocalAppOrigin(origin)) {
       await reply.code(403).send({
-        error: 'ZEUS_FORBIDDEN_ORIGIN',
-        message: 'Zeus local API only accepts local app origins',
+        error: 'ASTRA_FORBIDDEN_ORIGIN',
+        message: 'Astra local API only accepts local app origins',
       });
       return;
     }
@@ -883,15 +883,15 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     const summarySocketAuthorized = request.method === 'GET' && /^\/api\/projects\/[^/]+\/git\/summary-events$/u.test(requestPath) && isAuthorizedRealtimeRequest(request);
     if (header !== `Bearer ${options.apiToken}` && !summarySocketAuthorized) {
       await reply.code(401).send({
-        error: 'ZEUS_UNAUTHORIZED',
-        message: 'Missing or invalid Zeus local API token',
+        error: 'ASTRA_UNAUTHORIZED',
+        message: 'Missing or invalid Astra local API token',
       });
       return;
     }
     const isMutation = !['GET', 'HEAD', 'OPTIONS'].includes(request.method);
     if (readOnlyValidation && (isMutation || isReadOnlyValidationExternalRead(requestPath))) {
       await reply.code(503).send({
-        error: 'ZEUS_READ_ONLY_VALIDATION_CAPABILITY_BLOCKED',
+        error: 'ASTRA_READ_ONLY_VALIDATION_CAPABILITY_BLOCKED',
         message: '该能力在正式数据只读验证中已失败关闭；不会写副本，也不会访问 Provider、Keychain、Git、Runtime、Telegram、更新服务器或网页。',
         limitation: '复制库中的路径只作历史投影；只读验证不解析记录、不生成打开意图，也不读取目标文件。',
         mode: readOnlyValidation.mode,
@@ -906,8 +906,8 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     const storage = db.storageHealthSnapshot();
     if (isMutation && !isRecoveryPreflight && !storage.writesAllowed) {
       await reply.code(503).send({
-        error: 'ZEUS_STORAGE_READ_ONLY_FAULT',
-        message: 'Zeus 存储已进入只读保护；现有数据仍可读取，新的消息、任务、Git/终端命令与其他副作用已停止。请先恢复磁盘空间或权限，再执行恢复核验并重启 Zeus Core。',
+        error: 'ASTRA_STORAGE_READ_ONLY_FAULT',
+        message: 'Astra 存储已进入只读保护；现有数据仍可读取，新的消息、任务、Git/终端命令与其他副作用已停止。请先恢复磁盘空间或权限，再执行恢复核验并重启 Astra Core。',
         recoveryRequired: true,
         storage,
       });
@@ -918,7 +918,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
   server.get('/api/diagnostics/storage', async () => db.storageHealthSnapshot());
 
   server.get('/api/diagnostics/read-only-validation', async (_request, reply) => {
-    if (!readOnlyValidation) return reply.code(404).send({ error: 'ZEUS_READ_ONLY_VALIDATION_NOT_ACTIVE', message: '当前 Core 不是只读验证世代。' });
+    if (!readOnlyValidation) return reply.code(404).send({ error: 'ASTRA_READ_ONLY_VALIDATION_NOT_ACTIVE', message: '当前 Core 不是只读验证世代。' });
     return {
       mode: readOnlyValidation.mode,
       runId: readOnlyValidation.runId,
@@ -946,7 +946,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     } catch (error) {
       return reply.code(503).send({
         state: 'degraded',
-        error: 'ZEUS_ARTIFACT_STORAGE_DIAGNOSTIC_FAILED',
+        error: 'ASTRA_ARTIFACT_STORAGE_DIAGNOSTIC_FAILED',
         message: error instanceof Error ? error.message : 'Artifact 存储诊断失败。',
         health: artifactStore.health(),
         databaseReadOnlyFault: db.storageHealthSnapshot(),
@@ -981,7 +981,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
   registerProjectGitQueryRoutes({ server, application: projectGitQueries });
 
   server.get('/api/projects/:projectId/git/commit-models', async (request: FastifyRequest<{ Params: { projectId: string } }>, reply) => {
-    if (!projects.getById(request.params.projectId)) return reply.code(404).send({ error: 'ZEUS_PROJECT_NOT_FOUND', message: '项目不存在。' });
+    if (!projects.getById(request.params.projectId)) return reply.code(404).send({ error: 'ASTRA_PROJECT_NOT_FOUND', message: '项目不存在。' });
     /** 只有提交模型入口预热提交池，建议目录读取不启动额外提交进程。 */
     const result = await loadTextGenerationModels();
     if (codexNativeEnabled && !readOnlyValidation && result.items.some((item) => item.id.startsWith('codex:'))) {
@@ -1034,7 +1034,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       const account = source === 'codex' ? await codexAppServerManager.readAccount() : await codexAppServerManager.readAccount({ cachedOnly: true }).catch(() => null);
       if (account?.requiresOpenaiAuth && !account.signedIn) {
         codexLoginRequired = true;
-        throw new Error('请先在 Zeus 中登录 Codex，再刷新模型列表。');
+        throw new Error('请先在 Astra 中登录 Codex，再刷新模型列表。');
       }
       items.push(
         ...capabilities.models
@@ -1072,9 +1072,9 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       reply,
     ) => {
       const project = projects.getById(request.params.projectId);
-      if (!project) return reply.code(404).send({ error: 'ZEUS_PROJECT_NOT_FOUND', message: '项目不存在。' });
+      if (!project) return reply.code(404).send({ error: 'ASTRA_PROJECT_NOT_FOUND', message: '项目不存在。' });
       const body = request.body;
-      if (readOnlyValidation) return reply.code(403).send({ error: 'ZEUS_READ_ONLY_VALIDATION', message: '只读验收模式不运行 AI 提交说明生成。' });
+      if (readOnlyValidation) return reply.code(403).send({ error: 'ASTRA_READ_ONLY_VALIDATION', message: '只读验收模式不运行 AI 提交说明生成。' });
       if (
         typeof body?.repositoryId !== 'string' ||
         body.repositoryId.length > 200 ||
@@ -1084,7 +1084,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
         (body.effort !== undefined && (typeof body.effort !== 'string' || body.effort.length > 100)) ||
         (body.serviceTier !== undefined && body.serviceTier !== null && !isCodexServiceTierId(body.serviceTier))
       ) {
-        return reply.code(400).send({ error: 'ZEUS_GIT_COMMIT_MESSAGE_INPUT_INVALID', message: '已暂存改动内容无效或过大，请缩小提交范围。' });
+        return reply.code(400).send({ error: 'ASTRA_GIT_COMMIT_MESSAGE_INPUT_INVALID', message: '已暂存改动内容无效或过大，请缩小提交范围。' });
       }
       type CommitSelection = { repositoryId: string; relativePath: string; paths: string[] };
       const validSelection = (value: unknown): value is CommitSelection => {
@@ -1112,11 +1112,11 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
           body.selection.reduce((count, item) => count + item.paths.length, 0) > 2000 ||
           new Set(body.selection.map((item) => item.repositoryId)).size !== body.selection.length)
       ) {
-        return reply.code(400).send({ error: 'ZEUS_GIT_COMMIT_MESSAGE_INPUT_INVALID', message: '所选提交范围无效或过大，请重新选择。' });
+        return reply.code(400).send({ error: 'ASTRA_GIT_COMMIT_MESSAGE_INPUT_INVALID', message: '所选提交范围无效或过大，请重新选择。' });
       }
       const selection = body.selection as CommitSelection[] | undefined;
       /** 任务身份必须属于请求中的项目；客户端不能跨项目读取任务工作树。 */
-      if (typeof body.taskId === 'string' && tasks.getById(body.taskId)?.projectId !== project.id) return reply.code(404).send({ error: 'ZEUS_TASK_NOT_FOUND', message: '当前项目中没有此任务。' });
+      if (typeof body.taskId === 'string' && tasks.getById(body.taskId)?.projectId !== project.id) return reply.code(404).send({ error: 'ASTRA_TASK_NOT_FOUND', message: '当前项目中没有此任务。' });
       /** 保留项目与独立会话入口，任务入口仅使用持久化工作区身份。 */
       const resolveRepository = async (target: { repositoryId: string; relativePath?: string }) =>
         typeof body.taskId === 'string'
@@ -1228,7 +1228,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
         return await generate();
       } catch (error) {
         const status = typeof error === 'object' && error !== null && 'statusCode' in error && typeof error.statusCode === 'number' ? error.statusCode : 500;
-        return reply.code(status).send({ error: 'ZEUS_GIT_COMMIT_MESSAGE_FAILED', message: error instanceof Error ? error.message : 'AI 生成失败。' });
+        return reply.code(status).send({ error: 'ASTRA_GIT_COMMIT_MESSAGE_FAILED', message: error instanceof Error ? error.message : 'AI 生成失败。' });
       } finally {
         reply.raw.off('close', disconnected);
       }
@@ -1281,11 +1281,11 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       /** Codex 检测与登录共用程序来源，且只运行版本和能力探针。 */
       checkAdapter: async (adapterId, configuredCommandPath) => {
         if (adapterId !== 'codex') return checkAiCliAdapter(adapterId, { commandPath: configuredCommandPath });
-        /** 普通登录与远程接管共用 Zeus 受管程序，不读取系统 PATH 或旧的外部路径。 */
+        /** 普通登录与远程接管共用 Astra 受管程序，不读取系统 PATH 或旧的外部路径。 */
         const remote = platformMutableState.codexRemoteControlEnabled;
         /** 只读取安装位置，不启动或接管后台服务。 */
         const standalone = readManagedCodexStandalone();
-        if (!standalone.commandPath) throw nativeApiError('ZEUS_CODEX_HOME_UNAVAILABLE', 'Zeus 的 Codex 数据目录不可用。');
+        if (!standalone.commandPath) throw nativeApiError('ASTRA_CODEX_HOME_UNAVAILABLE', 'Astra 的 Codex 数据目录不可用。');
         /** 缺少受管入口属于待安装，不是用户填写了无效路径。 */
         const status = await checkAiCliAdapter('codex', { commandPath: standalone.commandPath });
         return {
@@ -1327,15 +1327,15 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
         scopeKind: 'settings',
         expectedScopeId: () => 'codex-runtime-install',
       });
-      if (Object.keys(parsed.input).length !== 0) return reply.code(400).send({ error: 'ZEUS_CODEX_INSTALL_INVALID_REQUEST', message: '首次安装使用官方稳定版。' });
-      if (readOnlyValidation) throw nativeApiError('ZEUS_CODEX_INSTALL_NOT_AVAILABLE', '只读验证模式不能安装 Codex。');
+      if (Object.keys(parsed.input).length !== 0) return reply.code(400).send({ error: 'ASTRA_CODEX_INSTALL_INVALID_REQUEST', message: '首次安装使用官方稳定版。' });
+      if (readOnlyValidation) throw nativeApiError('ASTRA_CODEX_INSTALL_NOT_AVAILABLE', '只读验证模式不能安装 Codex。');
 
       const operation = codexUpdateChain.then(async () => {
         reportCodexProgress(null, 'checking');
         const detected = await runtimeQueries.checkAdapter('codex');
         if (detected.available) return detected;
         const runMaintenance = codexAppServerManager.runExclusiveMaintenance?.bind(codexAppServerManager);
-        if (!runMaintenance) throw nativeApiError('ZEUS_CODEX_INSTALL_NOT_AVAILABLE', '当前 Codex 运行服务不支持托管安装。');
+        if (!runMaintenance) throw nativeApiError('ASTRA_CODEX_INSTALL_NOT_AVAILABLE', '当前 Codex 运行服务不支持托管安装。');
         reportCodexProgress(null, 'waiting');
         return runMaintenance(async () => {
           const adapter = await runtimeQueries.checkAdapter('codex');
@@ -1343,7 +1343,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
           // 首装时尚无可执行文件，使用当前数据根预留的受管路径。
           const commandPath = readManagedCodexStandalone().commandPath;
           if (!commandPath || adapter.installationIssue !== 'not_found' || !isManagedCodexStandalone(commandPath, dependencies.codexHome)) {
-            throw nativeApiError('ZEUS_CODEX_INSTALL_NOT_AVAILABLE', '当前程序不能作为首次安装处理，请重新检测或查看官方安装指南。');
+            throw nativeApiError('ASTRA_CODEX_INSTALL_NOT_AVAILABLE', '当前程序不能作为首次安装处理，请重新检测或查看官方安装指南。');
           }
           const result = await settingsCommands.executeExternal({
             parsed,
@@ -1355,7 +1355,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
               reportCodexProgress(null, 'verifying');
               const installed = await runtimeQueries.checkAdapter('codex');
               if (!installed.available || !isManagedCodexStandalone(installed.resolvedCommandPath, dependencies.codexHome)) {
-                throw nativeApiError('ZEUS_CODEX_INSTALL_NOT_APPLIED', 'Codex 安装结束，但尚未确认受管程序已就绪，请重新检测。');
+                throw nativeApiError('ASTRA_CODEX_INSTALL_NOT_APPLIED', 'Codex 安装结束，但尚未确认受管程序已就绪，请重新检测。');
               }
               return installed;
             },
@@ -1371,7 +1371,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
           });
           /** 重放时以当前磁盘为准，不能把历史安装回执当作当前就绪状态。 */
           const installed = result.replayed ? await runtimeQueries.checkAdapter('codex') : result.result;
-          if (!installed.available) throw nativeApiError('ZEUS_CODEX_INSTALL_NOT_APPLIED', '历史安装已完成，当前未找到可运行的受管程序，请重新检测。');
+          if (!installed.available) throw nativeApiError('ASTRA_CODEX_INSTALL_NOT_APPLIED', '历史安装已完成，当前未找到可运行的受管程序，请重新检测。');
           return installed;
         });
       });
@@ -1384,7 +1384,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       return installed;
     } catch (error) {
       const code = error && typeof error === 'object' && 'code' in error && typeof error.code === 'string' ? error.code : '';
-      if (code.startsWith('ZEUS_CODEX_')) return sendNativeConversationApiError(reply, error);
+      if (code.startsWith('ASTRA_CODEX_')) return sendNativeConversationApiError(reply, error);
       const mapped = settingsCommandHttpError(error, redactSensitiveText);
       return reply.code(mapped.statusCode).send(mapped.body);
     }
@@ -1401,9 +1401,9 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
         expectedScopeId: () => 'codex-runtime-update',
       });
       if (Object.keys(parsed.input).length !== 1 || typeof parsed.input.targetVersion !== 'string') {
-        return reply.code(400).send({ error: 'ZEUS_CODEX_UPDATE_CONFIRMATION_REQUIRED', message: '请先检测更新，再选择要安装的 Codex 版本。' });
+        return reply.code(400).send({ error: 'ASTRA_CODEX_UPDATE_CONFIRMATION_REQUIRED', message: '请先检测更新，再选择要安装的 Codex 版本。' });
       }
-      if (readOnlyValidation) throw nativeApiError('ZEUS_CODEX_UPDATE_NOT_AVAILABLE', '只读验证模式不能更新 Codex。');
+      if (readOnlyValidation) throw nativeApiError('ASTRA_CODEX_UPDATE_NOT_AVAILABLE', '只读验证模式不能更新 Codex。');
       /** 当前请求进入串行队列，前一轮完成后会重新检测是否仍需更新。 */
       const operation = codexUpdateChain.then(async () => {
         reportCodexProgress(null, 'checking');
@@ -1425,7 +1425,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
         }
         /** 只有多世代运行管理器能原子阻止新任务进入维护窗口。 */
         const runMaintenance = codexAppServerManager.runExclusiveMaintenance?.bind(codexAppServerManager);
-        if (!runMaintenance) throw nativeApiError('ZEUS_CODEX_UPDATE_NOT_AVAILABLE', '当前 Codex 运行服务不支持安全在线更新。');
+        if (!runMaintenance) throw nativeApiError('ASTRA_CODEX_UPDATE_NOT_AVAILABLE', '当前 Codex 运行服务不支持安全在线更新。');
         /** 已有轮次、目标和授权自然收口；设置页明确展示等待，不把排队误报成失败。 */
         reportCodexProgress(null, 'waiting');
         /** 取得维护窗口后不接纳新的 Codex 写操作；已有查询仍可返回。 */
@@ -1441,7 +1441,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
           if (available.status === 'available') {
             /** 只执行探针解析出的真实路径，禁止客户端指定任意命令。 */
             const commandPath = available.adapter.resolvedCommandPath;
-            if (!commandPath || !available.latestVersion) throw nativeApiError('ZEUS_CODEX_UPDATE_NOT_AVAILABLE', '没有可安全更新的 Codex 程序。');
+            if (!commandPath || !available.latestVersion) throw nativeApiError('ASTRA_CODEX_UPDATE_NOT_AVAILABLE', '没有可安全更新的 Codex 程序。');
             /** 外部更新回执只保存磁盘版本事实；运行时接管失败时可安全重试而不重复下载。 */
             await settingsCommands.executeExternal({
               parsed,
@@ -1454,7 +1454,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
                 /** 成功退出后重新探测同一配置，不能把 CLI 的文字提示当成更新成功。 */
                 const adapter = await runtimeQueries.checkAdapter('codex');
                 if (!adapter.available || adapter.version !== parsed.input.targetVersion) {
-                  throw Object.assign(new Error('Codex 安装结束，但无法确认程序与选择的版本一致。请重新检测，不要自动重试安装。'), { code: 'ZEUS_CODEX_UPDATE_NOT_APPLIED' });
+                  throw Object.assign(new Error('Codex 安装结束，但无法确认程序与选择的版本一致。请重新检测，不要自动重试安装。'), { code: 'ASTRA_CODEX_UPDATE_NOT_APPLIED' });
                 }
                 return {
                   adapter,
@@ -1479,7 +1479,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
             /** 断线重放可能晚于后续升级；接管目标始终重新探测当前磁盘，不能沿用旧回执路径。 */
             const installedAdapter = await runtimeQueries.checkAdapter('codex');
             if (!installedAdapter.available || installedAdapter.version !== parsed.input.targetVersion || !isManagedCodexStandalone(installedAdapter.resolvedCommandPath, dependencies.codexHome)) {
-              throw nativeApiError('ZEUS_CODEX_UPDATE_NOT_APPLIED', 'Codex 安装后程序来源或版本已变化，请重新检测。');
+              throw nativeApiError('ASTRA_CODEX_UPDATE_NOT_APPLIED', 'Codex 安装后程序来源或版本已变化，请重新检测。');
             }
             updated = {
               adapter: installedAdapter,
@@ -1502,7 +1502,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
             (platformMutableState.codexRemoteControlEnabled && Boolean(targetVersion) && Boolean(updated.adapter.resolvedCommandPath) && currentRuntimeState.type !== 'ready') ||
             (currentRuntimeState.type === 'ready' && Boolean(targetVersion) && currentRuntimeVersion !== targetVersion);
           if (!runtimeSwitchRequired) return updated;
-          if (!targetVersion || !updated.adapter.resolvedCommandPath) throw nativeApiError('ZEUS_CODEX_UPDATE_NOT_APPLIED', 'Codex 更新后无法确认可运行的程序版本。');
+          if (!targetVersion || !updated.adapter.resolvedCommandPath) throw nativeApiError('ASTRA_CODEX_UPDATE_NOT_APPLIED', 'Codex 更新后无法确认可运行的程序版本。');
           reportCodexProgress(null, 'switching');
           try {
             /** 新程序可能改变共享状态；先关闭空闲旧实例，失败后也不能自动继续使用旧程序。 */
@@ -1516,11 +1516,11 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
             /** 主动刷新会发布模型更新事件，让所有模型选择器同步收到新目录。 */
             const capabilities = await codexAppServerManager.refreshModels();
             if (capabilities.providerVersion !== targetVersion) {
-              throw Object.assign(new Error(`Codex 已安装 ${targetVersion}，但当前运行进程仍是 ${String(capabilities.providerVersion ?? 'unknown')}。`), { code: 'ZEUS_CODEX_RUNTIME_VERSION_MISMATCH' });
+              throw Object.assign(new Error(`Codex 已安装 ${targetVersion}，但当前运行进程仍是 ${String(capabilities.providerVersion ?? 'unknown')}。`), { code: 'ASTRA_CODEX_RUNTIME_VERSION_MISMATCH' });
             }
           } catch (cause) {
             /** 新程序可能已写入持久状态；连接失败不能自动降级或覆盖升级后的对话。 */
-            throw Object.assign(new Error('Codex 程序已安装，但连接尚未完成。请重新连接 Codex；Zeus 未自动降级或恢复旧对话数据。', { cause }), { code: 'ZEUS_CODEX_UPDATE_ACTIVATION_FAILED' });
+            throw Object.assign(new Error('Codex 程序已安装，但连接尚未完成。请重新连接 Codex；Astra 未自动降级或恢复旧对话数据。', { cause }), { code: 'ASTRA_CODEX_UPDATE_ACTIVATION_FAILED' });
           }
           return updated;
         });
@@ -1537,7 +1537,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     } catch (error) {
       /** 维护门禁和运行时热切换错误保留自身错误码，其余命令错误按外部写入语义返回。 */
       const code = error && typeof error === 'object' && 'code' in error && typeof error.code === 'string' ? error.code : '';
-      if (code.startsWith('ZEUS_CODEX_')) return sendNativeConversationApiError(reply, error);
+      if (code.startsWith('ASTRA_CODEX_')) return sendNativeConversationApiError(reply, error);
       const mapped = settingsCommandHttpError(error, redactSensitiveText);
       return reply.code(mapped.statusCode).send(mapped.body);
     }
@@ -1565,7 +1565,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       const state = codexAppServerManager.getState();
       return resolveContextCapacityPolicy(
         state.type === 'ready' ? state.capabilities : null,
-        modelConnections.listMetadata().find((connection: import('@zeus/ai-runtime').ModelConnectionRecord) => connection.id === model.sourceId),
+        modelConnections.listMetadata().find((connection: import('@astra/ai-runtime').ModelConnectionRecord) => connection.id === model.sourceId),
         model.model,
         model.agentKind,
         model.agentKind === 'copilot' ? model.contextWindow : null,
@@ -1642,7 +1642,8 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       return sourceId ? modelRef(sourceId, selected) : null;
     },
     /** 只读取本会话队列，提交尚未建轮次时也不能使用上一轮回复。 */
-    hasPendingSubmission: (conversationId) => conversationSubmissions.listQueueProjectionByConversation(conversationId).some((submission: ZeusConversationSubmissionRecord) => ['queued', 'dispatching', 'active'].includes(submission.status)),
+    hasPendingSubmission: (conversationId) =>
+      conversationSubmissions.listQueueProjectionByConversation(conversationId).some((submission: AstraConversationSubmissionRecord) => ['queued', 'dispatching', 'active'].includes(submission.status)),
     readSettings: () => (readOnlyValidation ? undefined : platformMutableState.appShellSettings.inputSuggestions),
     modelConnections,
     recordDiagnostic: inputSuggestionDiagnostics?.record,
@@ -1653,11 +1654,11 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       /** 项目规则使用登记的项目根，与正常会话一致；新草稿不猜测项目归属。 */
       const project = projectId ? projects.getById(projectId) : undefined;
       // 请求指定的项目失效时直接停止，不能降级成只带全局规则的请求。
-      if (projectId && !project) throw Object.assign(new Error('输入建议所属项目已不可用。'), { code: 'ZEUS_PROJECT_NOT_FOUND' });
+      if (projectId && !project) throw Object.assign(new Error('输入建议所属项目已不可用。'), { code: 'ASTRA_PROJECT_NOT_FOUND' });
       /** 全局与项目规则复用正常会话的受控读取、合并顺序和子目录索引。 */
-      const catalog = new ContextSourceCatalog([{ id: 'zeus:agent-rules', path: dataLayout.agentRules }, ...(project ? [{ id: `project:${project.id}`, path: project.localPath }] : [])]);
+      const catalog = new ContextSourceCatalog([{ id: 'astra:agent-rules', path: dataLayout.agentRules }, ...(project ? [{ id: `project:${project.id}`, path: project.localPath }] : [])]);
       /** 无项目草稿仍读取全局规则，不扫描无关项目。 */
-      const agentRules = await catalog.agentRulesFragment({ globalRootId: 'zeus:agent-rules', ...(project ? { projectRootId: `project:${project.id}`, projectId: project.id } : {}), idPrefix: 'agent-rules' });
+      const agentRules = await catalog.agentRulesFragment({ globalRootId: 'astra:agent-rules', ...(project ? { projectRootId: `project:${project.id}`, projectId: project.id } : {}), idPrefix: 'agent-rules' });
       /** 任务归属来自当前会话，禁止按任务名称寻找其他项目材料。 */
       const conversation = conversationId ? conversations.getRecordById(conversationId) : undefined;
       /** 新草稿没有任务身份，不猜测用户当前选中了哪项任务。 */
@@ -1677,8 +1678,8 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
             : null,
         memories: longTermMemories
           .resolveForContext({ projectId, asOf: now().toISOString() })
-          .selected.filter((memory: import('@zeus/storage').LongTermMemoryRecord) => memory.confirmationLevel !== 'observed' && (memory.scope.kind === 'global' || memory.scope.kind === 'project'))
-          .map((memory: import('@zeus/storage').LongTermMemoryRecord) => ({ ...memory, content: redactSensitiveText(memory.content).text })),
+          .selected.filter((memory: import('@astra/storage').LongTermMemoryRecord) => memory.confirmationLevel !== 'observed' && (memory.scope.kind === 'global' || memory.scope.kind === 'project'))
+          .map((memory: import('@astra/storage').LongTermMemoryRecord) => ({ ...memory, content: redactSensitiveText(memory.content).text })),
       };
     },
     codexOptions: () => ({ commandPath: currentCodexRuntimeCommandPath(), codexHome: options.codexHome ?? dataLayout.codexHome, ...(codexExternalAgentHome ? { externalAgentHome: codexExternalAgentHome } : {}) }),
@@ -1757,8 +1758,8 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     },
     serverIdentity: () => {
       const boundPort = getBoundPort();
-      if (boundPort === null) throw new Error('Zeus local-server 尚未完成监听，不能发布实时连接身份。');
-      return { app: 'Zeus', host: zeusLocalServerHost, port: boundPort };
+      if (boundPort === null) throw new Error('Astra local-server 尚未完成监听，不能发布实时连接身份。');
+      return { app: 'Astra', host: astraLocalServerHost, port: boundPort };
     },
   });
 
@@ -1807,7 +1808,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       const run = commandRuns.getById(request.params.runId);
       if (!releaseNotesAuthorizedRequests.has(request) || !capability?.used || !run || run.projectId !== capability.projectId) {
         return reply.code(403).send({
-          error: 'ZEUS_RELEASE_NOTES_CAPABILITY_REQUIRED',
+          error: 'ASTRA_RELEASE_NOTES_CAPABILITY_REQUIRED',
           message: '发布说明能力无效、已使用或与命令不匹配。',
         });
       }
@@ -1816,7 +1817,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
         return await generateReleaseNotesWithDeepSeek(modelConnections, { prompt });
       } catch (error) {
         const statusCode = typeof error === 'object' && error !== null && 'statusCode' in error && typeof error.statusCode === 'number' ? error.statusCode : 500;
-        const code = typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string' ? error.code : 'ZEUS_RELEASE_NOTES_GENERATION_FAILED';
+        const code = typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string' ? error.code : 'ASTRA_RELEASE_NOTES_GENERATION_FAILED';
         return reply.code(statusCode).send({
           error: code,
           message: error instanceof Error ? error.message : '发布说明生成失败。',
@@ -1897,7 +1898,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     pauseBackgroundAdmission: pauseTelegramAdmission,
     readBackgroundMutationBlockers: () => {
       const workers = heavyWorkerPoolSnapshot();
-      const activeTaskIntegrationOperationIds = new Set(taskIntegrationAttempts.listByState('preparing').map((attempt: ZeusTaskIntegrationAttemptRecord) => attempt.id));
+      const activeTaskIntegrationOperationIds = new Set(taskIntegrationAttempts.listByState('preparing').map((attempt: AstraTaskIntegrationAttemptRecord) => attempt.id));
       for (const [operationId, operation] of taskConflictAiOperations) {
         if (operation.running || operation.finalizing) activeTaskIntegrationOperationIds.add(operationId);
       }
@@ -1943,8 +1944,8 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     const currentProjects = projects.list();
     const boundPort = getBoundPort();
     return {
-      app: 'Zeus',
-      localServer: { host: zeusLocalServerHost, port: boundPort },
+      app: 'Astra',
+      localServer: { host: astraLocalServerHost, port: boundPort },
       projects: currentProjects,
       tasks: currentProjects.flatMap((project) => tasks.listByProject(project.id)),
       conversationAttentionByProject: conversationChoiceQueries.attentionByProject(currentProjects.map((project) => project.id)),
@@ -1962,12 +1963,12 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     application: codexPublicCommands,
     configImport: codexConfigImportService,
     legacyImport: codexLegacyImportService,
-    skills: zeusSkillService,
-    plugins: zeusPluginService,
+    skills: astraSkillService,
+    plugins: astraPluginService,
     resolveSkillCwd: (projectId) => {
-      if (!projectId) return zeusSkillDefaultCwd;
+      if (!projectId) return astraSkillDefaultCwd;
       const project = projects.getById(projectId);
-      if (!project) throw Object.assign(new Error('项目不存在，无法读取项目级 Skill。'), { code: 'ZEUS_PROJECT_NOT_FOUND', statusCode: 404 });
+      if (!project) throw Object.assign(new Error('项目不存在，无法读取项目级 Skill。'), { code: 'ASTRA_PROJECT_NOT_FOUND', statusCode: 404 });
       return project.localPath;
     },
     account: {
@@ -2034,10 +2035,10 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
   const managedCoordinatorFor = (kind: ManagedAgentKind) => (kind === 'antigravity' ? antigravityNativeCoordinator : kind === 'copilot' ? copilotNativeCoordinator : piNativeCoordinator);
   /** 原生 app-server 与托管客户端共用产品队列和对话操作。 */
   const conversationCoordinatorFor = (kind: unknown) => (isManagedAgentKind(kind) ? managedCoordinatorFor(kind) : codexNativeCoordinator);
-  registerZeusPluginRoutes({
+  registerAstraPluginRoutes({
     server,
-    plugins: zeusPluginService,
-    runtime: zeusConversationPluginRuntime,
+    plugins: astraPluginService,
+    runtime: astraConversationPluginRuntime,
     dangerouslyBypassHookTrust: dangerouslyBypassPluginHookTrust === true,
     hasProject: (projectId) => Boolean(projects.getById(projectId)),
   });
@@ -2060,7 +2061,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       const project = projects.getById(projectId);
       if (!project) {
         return reply.code(404).send({
-          error: 'ZEUS_PROJECT_NOT_FOUND',
+          error: 'ASTRA_PROJECT_NOT_FOUND',
           message: 'Project not found',
         });
       }
@@ -2119,7 +2120,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       const identity = model ?? capabilities.preferredModel ?? conversation.modelId ?? conversation.providerModel;
       const selected = capabilities.models.find((entry) => entry.id === identity || entry.model === identity);
       if (!selected?.contextCapacity?.choices.includes(conversation.contextCapacityTokens))
-        throw Object.assign(new Error(selected?.contextCapacity?.reason ?? '目标模型不支持会话已冻结预算。'), { code: 'ZEUS_CONTEXT_CAPACITY_UNSUPPORTED', statusCode: 400 });
+        throw Object.assign(new Error(selected?.contextCapacity?.reason ?? '目标模型不支持会话已冻结预算。'), { code: 'ASTRA_CONTEXT_CAPACITY_UNSUPPORTED', statusCode: 400 });
     },
     isConversationIdle: (conversation) => inferNativeConversationSnapshotState(conversation).type === 'idle',
     isTaskTerminal: taskManagementStatusIsTerminal,
@@ -2150,10 +2151,10 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
         const conversation = requireNativeQueueConversation(params);
         /** 只复用当前会话拥有的提交授权。 */
         const submission = conversationSubmissions.getById(params.submissionId);
-        if (!submission || submission.conversationId !== conversation.id) throw nativeApiError('ZEUS_NATIVE_SUBMISSION_NOT_FOUND', 'Native submission was not found.', 404);
+        if (!submission || submission.conversationId !== conversation.id) throw nativeApiError('ASTRA_NATIVE_SUBMISSION_NOT_FOUND', 'Native submission was not found.', 404);
         /** 新附件按原会话项目校验可信目录。 */
         const project = projects.getById(conversation.projectId);
-        if (!project) throw nativeApiError('ZEUS_PROJECT_NOT_FOUND', 'Conversation project was not found.', 404);
+        if (!project) throw nativeApiError('ASTRA_PROJECT_NOT_FOUND', 'Conversation project was not found.', 404);
         /** 这里只读取服务端自己的持久化输入，忽略客户端声明的 authorizedPath。 */
         const persisted = JSON.parse(submission.inputJson) as { attachments?: NativeConversationAttachmentInput[] };
         /** 省略字段保留旧附件，明确传列表时复验每个资源。 */
@@ -2183,16 +2184,16 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
         });
         const updatedConversation = conversations.getById(conversation.id);
         const submission = conversationSubmissions.getById(operation.submissionId);
-        if (!updatedConversation || !submission) throw nativeApiError('ZEUS_NATIVE_ACCEPTANCE_NOT_DURABLE', 'Native send-now acceptance was not persisted.');
+        if (!updatedConversation || !submission) throw nativeApiError('ASTRA_NATIVE_ACCEPTANCE_NOT_DURABLE', 'Native send-now acceptance was not persisted.');
         return toNativeDurableAcceptance(operationIdentity, operation.submissionId, updatedConversation, submission);
       },
       turnInterrupt: async ({ params, operationIdentity }) => {
         const conversation = requireNativeQueueConversation(params);
         const turn = conversationTurns.listByConversation(conversation.id).find((candidate) => candidate.id === params.turnId || candidate.providerTurnId === params.turnId);
-        if (!turn) throw Object.assign(nativeApiError('ZEUS_NATIVE_TURN_NOT_FOUND', 'Native provider turn not found'), { statusCode: 404 });
+        if (!turn) throw Object.assign(nativeApiError('ASTRA_NATIVE_TURN_NOT_FOUND', 'Native provider turn not found'), { statusCode: 404 });
         if (!turn.providerTurnId && turn.clientSubmissionId) {
           const executions = conversationExperts.listExecutionsBySubmission(turn.clientSubmissionId);
-          if (executions.length === 0) throw Object.assign(nativeApiError('ZEUS_NATIVE_TURN_NOT_FOUND', 'Native provider turn not found'), { statusCode: 404 });
+          if (executions.length === 0) throw Object.assign(nativeApiError('ASTRA_NATIVE_TURN_NOT_FOUND', 'Native provider turn not found'), { statusCode: 404 });
           const interruptedAt = now().toISOString();
           for (const execution of executions) {
             if (['completed', 'failed', 'interrupted', 'cancelled'].includes(execution.status)) continue;
@@ -2226,7 +2227,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
           queueMicrotask(() => void dispatchUnifiedConversationQueueHead?.(conversation.id).catch(() => undefined));
           const updatedConversation = conversations.getById(conversation.id);
           const submission = conversationSubmissions.getById(turn.clientSubmissionId);
-          if (!updatedConversation) throw nativeApiError('ZEUS_NATIVE_ACCEPTANCE_NOT_DURABLE', 'Native interrupt acceptance was not persisted.');
+          if (!updatedConversation) throw nativeApiError('ASTRA_NATIVE_ACCEPTANCE_NOT_DURABLE', 'Native interrupt acceptance was not persisted.');
           return toNativeInterruptAcceptance(operationIdentity, params.turnId, updatedConversation, submission);
         }
         await stopConversationSubagents(conversation.id);
@@ -2235,7 +2236,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
           : await codexNativeCoordinator.interruptTurn({ conversationId: conversation.id, providerTurnId: turn.providerTurnId! });
         const updatedConversation = conversations.getById(conversation.id);
         const submission = operation.submissionId ? conversationSubmissions.getById(operation.submissionId) : undefined;
-        if (!updatedConversation) throw nativeApiError('ZEUS_NATIVE_ACCEPTANCE_NOT_DURABLE', 'Native interrupt acceptance was not persisted.');
+        if (!updatedConversation) throw nativeApiError('ASTRA_NATIVE_ACCEPTANCE_NOT_DURABLE', 'Native interrupt acceptance was not persisted.');
         return toNativeInterruptAcceptance(operationIdentity, turn.providerTurnId!, updatedConversation, submission);
       },
       serverRequestRespond: executeConversationDispatchRequestResponse,
@@ -2246,7 +2247,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
         if (planRequest?.conversationId === conversation.id && planRequest.status !== 'pending') return [];
         /** 在修改计划前复用普通会话的路径、授权与资源格式校验。 */
         const project = projects.getById(conversation.projectId);
-        if (!project) throw Object.assign(nativeApiError('ZEUS_PROJECT_NOT_FOUND', 'Conversation project not found.'), { statusCode: 404 });
+        if (!project) throw Object.assign(nativeApiError('ASTRA_PROJECT_NOT_FOUND', 'Conversation project not found.'), { statusCode: 404 });
         return normalizeNativeConversationAttachments(attachments, project.localPath);
       },
       planImplementationRespond: async ({ params, action, feedback, attachments, operationIdentity }) => {
@@ -2261,13 +2262,13 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
         });
         const planRequest = conversationPlanActions.getById(params.requestId);
         const updatedConversation = conversations.getById(conversation.id);
-        if (!planRequest || !updatedConversation) throw nativeApiError('ZEUS_NATIVE_ACCEPTANCE_NOT_DURABLE', 'Plan implementation response was not persisted.');
+        if (!planRequest || !updatedConversation) throw nativeApiError('ASTRA_NATIVE_ACCEPTANCE_NOT_DURABLE', 'Plan implementation response was not persisted.');
         return { operation, request: planRequest, queue: toNativeQueueApiSnapshot(updatedConversation), acknowledged: true };
       },
       requestSnooze: ({ params }) => {
         const conversation = requireNativeQueueConversation(params);
         const providerRequest = conversationRequests.getById(params.requestId);
-        if (!providerRequest || providerRequest.conversationId !== conversation.id) throw Object.assign(nativeApiError('ZEUS_CODEX_SERVER_REQUEST_NOT_FOUND', 'Codex server request not found'), { statusCode: 404 });
+        if (!providerRequest || providerRequest.conversationId !== conversation.id) throw Object.assign(nativeApiError('ASTRA_CODEX_SERVER_REQUEST_NOT_FOUND', 'Codex server request not found'), { statusCode: 404 });
         conversationQueueCoreMutations.snooze({ conversationId: conversation.id, requestId: providerRequest.id });
         return { request: toNativeServerRequest(conversationRequests.getById(providerRequest.id)!) };
       },
@@ -2324,8 +2325,8 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       }),
   });
 
-  type PreparedConversationProject = { kind: 'project'; project: ZeusProjectRecord };
-  type PreparedConversationTask = { kind: 'task'; project: ZeusProjectRecord; task: ZeusTaskRecord };
+  type PreparedConversationProject = { kind: 'project'; project: AstraProjectRecord };
+  type PreparedConversationTask = { kind: 'task'; project: AstraProjectRecord; task: AstraTaskRecord };
 
   registerConversationStartCommandRoutes({
     server,
@@ -2333,9 +2334,9 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     operations: {
       prepareProjectConversation: async ({ projectId, value }) => {
         const project = projects.getById(projectId);
-        if (!project) conversationStartReject(404, 'ZEUS_PROJECT_NOT_FOUND', 'Project not found');
+        if (!project) conversationStartReject(404, 'ASTRA_PROJECT_NOT_FOUND', 'Project not found');
         assertRequestedAgentKind(value);
-        if (value.mode !== 'create') conversationStartReject(400, 'ZEUS_INVALID_CONVERSATION_START', 'Project conversations require mode create.');
+        if (value.mode !== 'create') conversationStartReject(400, 'ASTRA_INVALID_CONVERSATION_START', 'Project conversations require mode create.');
         return { kind: 'project', project } satisfies PreparedConversationProject;
       },
       startProjectConversation: ({ prepared, value, operationIdentity, markExternalWriteStarted }) => {
@@ -2344,13 +2345,13 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       },
       prepareTaskConversation: async ({ taskId, value }) => {
         const task = tasks.getById(taskId);
-        if (!task) conversationStartReject(404, 'ZEUS_TASK_NOT_FOUND', 'Task not found');
+        if (!task) conversationStartReject(404, 'ASTRA_TASK_NOT_FOUND', 'Task not found');
         // 新建仍遵循任务状态；继续已存在且未归档的会话由会话入口核对资格。
         if (value.mode !== 'resume' && taskManagementStatusIsTerminal(task)) {
-          conversationStartReject(409, 'ZEUS_TASK_REOPEN_REQUIRED', 'This task is completed or cancelled. Reopen the task and restore one archived conversation before continuing.');
+          conversationStartReject(409, 'ASTRA_TASK_REOPEN_REQUIRED', 'This task is completed or cancelled. Reopen the task and restore one archived conversation before continuing.');
         }
         const project = projects.getById(task.projectId);
-        if (!project) conversationStartReject(404, 'ZEUS_PROJECT_NOT_FOUND', 'Project not found');
+        if (!project) conversationStartReject(404, 'ASTRA_PROJECT_NOT_FOUND', 'Project not found');
         assertRequestedAgentKind(value);
         return { kind: 'task', project, task } satisfies PreparedConversationTask;
       },
@@ -2365,14 +2366,14 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
 
   function requirePreparedConversationProject(value: unknown): PreparedConversationProject {
     if (!isNativeApiRecord(value) || value.kind !== 'project' || !isNativeApiRecord(value.project)) {
-      conversationStartReject(500, 'ZEUS_CONVERSATION_START_PREPARE_MISSING', 'Prepared project command context is unavailable.');
+      conversationStartReject(500, 'ASTRA_CONVERSATION_START_PREPARE_MISSING', 'Prepared project command context is unavailable.');
     }
     return value as unknown as PreparedConversationProject;
   }
 
   function requirePreparedConversationTask(value: unknown): PreparedConversationTask {
     if (!isNativeApiRecord(value) || value.kind !== 'task' || !isNativeApiRecord(value.project) || !isNativeApiRecord(value.task)) {
-      conversationStartReject(500, 'ZEUS_CONVERSATION_START_PREPARE_MISSING', 'Prepared task conversation context is unavailable.');
+      conversationStartReject(500, 'ASTRA_CONVERSATION_START_PREPARE_MISSING', 'Prepared task conversation context is unavailable.');
     }
     return value as unknown as PreparedConversationTask;
   }
@@ -2380,7 +2381,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
   server.get('/api/projects/:projectId/conversations/:conversationId/goal', async (request: FastifyRequest<{ Params: { projectId: string; conversationId: string } }>, reply) => {
     const conversation = conversations.getById(request.params.conversationId);
     if (!conversation || conversation.projectId !== request.params.projectId || conversation.transportKind !== 'codex_native') {
-      return reply.code(404).send({ error: 'ZEUS_NATIVE_CONVERSATION_NOT_FOUND', message: 'Native conversation not found' });
+      return reply.code(404).send({ error: 'ASTRA_NATIVE_CONVERSATION_NOT_FOUND', message: 'Native conversation not found' });
     }
     if (readOnlyValidation) {
       return {
@@ -2411,10 +2412,10 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       reply,
     ) => {
       const project = projects.getById(request.params.projectId);
-      if (!project) return reply.code(404).send({ error: 'ZEUS_PROJECT_NOT_FOUND', message: 'Project not found' });
+      if (!project) return reply.code(404).send({ error: 'ASTRA_PROJECT_NOT_FOUND', message: 'Project not found' });
       const conversation = conversations.getRecordById(request.params.conversationId);
       if (!conversation || conversation.projectId !== project.id) {
-        return reply.code(404).send({ error: 'ZEUS_CONVERSATION_NOT_FOUND', message: 'Conversation not found' });
+        return reply.code(404).send({ error: 'ASTRA_CONVERSATION_NOT_FOUND', message: 'Conversation not found' });
       }
       return conversationChoiceQueries.toChoice(conversation, conversationChoiceQueries.buildContext(project.id));
     },
@@ -2429,10 +2430,10 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       reply,
     ) => {
       const project = projects.getById(request.params.projectId);
-      if (!project) return reply.code(404).send({ error: 'ZEUS_PROJECT_NOT_FOUND', message: 'Project not found' });
+      if (!project) return reply.code(404).send({ error: 'ASTRA_PROJECT_NOT_FOUND', message: 'Project not found' });
       const conversation = conversations.getRecordById(request.params.conversationId);
       if (!conversation || conversation.projectId !== project.id) {
-        return reply.code(404).send({ error: 'ZEUS_CONVERSATION_NOT_FOUND', message: 'Conversation not found' });
+        return reply.code(404).send({ error: 'ASTRA_CONVERSATION_NOT_FOUND', message: 'Conversation not found' });
       }
       const pendingPlanAction = conversationPlanActions.getLatestPending(conversation.id);
       // 询问回答是用户参与会话的正文历史，不是一次性 pending UI。只补回已经解决的
@@ -2475,21 +2476,21 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       const project = projects.getById(request.params.projectId);
       if (!project) {
         return reply.code(404).send({
-          error: 'ZEUS_PROJECT_NOT_FOUND',
+          error: 'ASTRA_PROJECT_NOT_FOUND',
           message: 'Project not found',
         });
       }
       const conversation = conversations.getById(request.params.conversationId);
       if (!conversation || conversation.projectId !== project.id) {
         return reply.code(404).send({
-          error: 'ZEUS_CONVERSATION_NOT_FOUND',
+          error: 'ASTRA_CONVERSATION_NOT_FOUND',
           message: 'Conversation not found',
         });
       }
       reply.header('deprecation', 'true');
       reply.header('link', `</api/projects/${encodeURIComponent(project.id)}/conversations/${encodeURIComponent(conversation.id)}/snapshot-v2>; rel="successor-version"`);
       return reply.code(410).send({
-        error: 'ZEUS_CONVERSATION_SNAPSHOT_V1_RETIRED',
+        error: 'ASTRA_CONVERSATION_SNAPSHOT_V1_RETIRED',
         message: '会话 V1 快照已经退役；请使用 Snapshot V2。',
         successor: `/api/projects/${encodeURIComponent(project.id)}/conversations/${encodeURIComponent(conversation.id)}/snapshot-v2`,
       });
@@ -2499,7 +2500,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
   server.get('/api/projects/:projectId/conversations/:conversationId/resources', async (request: FastifyRequest<{ Params: { projectId: string; conversationId: string } }>, reply) => {
     const conversation = conversations.getById(request.params.conversationId);
     if (!conversation || conversation.projectId !== request.params.projectId) {
-      return reply.code(404).send({ error: 'ZEUS_CONVERSATION_NOT_FOUND', message: 'Conversation not found' });
+      return reply.code(404).send({ error: 'ASTRA_CONVERSATION_NOT_FOUND', message: 'Conversation not found' });
     }
     return {
       items: conversationResources
@@ -2512,7 +2513,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
   server.get('/api/projects/:projectId/conversations/:conversationId/resources/:resourceId/open-intent', async (request: FastifyRequest<{ Params: { projectId: string; conversationId: string; resourceId: string } }>, reply) => {
     const record = conversationResources.getById(request.params.resourceId);
     if (!record || record.projectId !== request.params.projectId || record.conversationId !== request.params.conversationId) {
-      return reply.code(404).send({ error: 'ZEUS_CONVERSATION_RESOURCE_NOT_FOUND', message: 'Conversation resource not found' });
+      return reply.code(404).send({ error: 'ASTRA_CONVERSATION_RESOURCE_NOT_FOUND', message: 'Conversation resource not found' });
     }
     return toConversationResourceOpenIntent(record);
   });
@@ -2520,11 +2521,11 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
   server.get('/api/projects/:projectId/conversations/:conversationId/resources/:resourceId/preview', async (request: FastifyRequest<{ Params: { projectId: string; conversationId: string; resourceId: string } }>, reply) => {
     const record = conversationResources.getById(request.params.resourceId);
     if (!record || record.projectId !== request.params.projectId || record.conversationId !== request.params.conversationId) {
-      return reply.code(404).send({ error: 'ZEUS_CONVERSATION_RESOURCE_NOT_FOUND', message: 'Conversation resource not found' });
+      return reply.code(404).send({ error: 'ASTRA_CONVERSATION_RESOURCE_NOT_FOUND', message: 'Conversation resource not found' });
     }
     const resource = toConversationResource(record);
     if (!resource || resource.kind === 'website') {
-      return reply.code(400).send({ error: 'ZEUS_CONVERSATION_RESOURCE_NOT_PREVIEWABLE', message: 'This resource is not a local previewable file' });
+      return reply.code(400).send({ error: 'ASTRA_CONVERSATION_RESOURCE_NOT_PREVIEWABLE', message: 'This resource is not a local previewable file' });
     }
     try {
       /** 源码与通用文件审阅使用相同的授权和 Git 比较口径。 */
@@ -2533,9 +2534,9 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       return { ...preview, review: await readConversationFileReview(resource, intent) };
     } catch (error) {
       const code = error instanceof Error && 'code' in error ? String((error as Error & { code?: unknown }).code ?? '') : '';
-      const status = code === 'ZEUS_CONVERSATION_RESOURCE_FORBIDDEN' ? 403 : code === 'ZEUS_CONVERSATION_RESOURCE_TOO_LARGE' ? 413 : 409;
+      const status = code === 'ASTRA_CONVERSATION_RESOURCE_FORBIDDEN' ? 403 : code === 'ASTRA_CONVERSATION_RESOURCE_TOO_LARGE' ? 413 : 409;
       return reply.code(status).send({
-        error: code || 'ZEUS_CONVERSATION_RESOURCE_PREVIEW_FAILED',
+        error: code || 'ASTRA_CONVERSATION_RESOURCE_PREVIEW_FAILED',
         message: error instanceof Error ? error.message : 'Conversation resource preview failed',
       });
     }
@@ -2551,20 +2552,20 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
   function resolveTurnChangeFileRecord(params: TurnChangeFileOpenParams) {
     const conversation = conversations.getById(params.conversationId);
     if (!conversation || conversation.projectId !== params.projectId) {
-      throw turnChangeFileOpenError('ZEUS_CONVERSATION_NOT_FOUND', 'Conversation not found.', 404);
+      throw turnChangeFileOpenError('ASTRA_CONVERSATION_NOT_FOUND', 'Conversation not found.', 404);
     }
     const turn = conversationTurns.listByConversation(conversation.id).find((candidate) => candidate.id === params.turnId || candidate.providerTurnId === params.turnId);
-    if (!turn) throw turnChangeFileOpenError('ZEUS_CONVERSATION_TURN_NOT_FOUND', 'Conversation turn not found.', 404);
+    if (!turn) throw turnChangeFileOpenError('ASTRA_CONVERSATION_TURN_NOT_FOUND', 'Conversation turn not found.', 404);
     const changeSet = turnChangeSets.getByTurn(conversation.id, turn.id);
     if (!changeSet || changeSet.id !== params.changeSetId || changeSet.projectId !== params.projectId) {
-      throw turnChangeFileOpenError('ZEUS_TURN_CHANGE_SET_NOT_FOUND', 'Turn change set not found.', 404);
+      throw turnChangeFileOpenError('ASTRA_TURN_CHANGE_SET_NOT_FOUND', 'Turn change set not found.', 404);
     }
     const file = turnChangeFiles.getById(params.fileId);
     if (!file || file.changeSetId !== changeSet.id) {
-      throw turnChangeFileOpenError('ZEUS_TURN_CHANGE_FILE_NOT_FOUND', 'Turn change file not found.', 404);
+      throw turnChangeFileOpenError('ASTRA_TURN_CHANGE_FILE_NOT_FOUND', 'Turn change file not found.', 404);
     }
     if (changeSet.state === 'capturing' || changeSet.state === 'undoing' || changeSet.state === 'reapplying') {
-      throw turnChangeFileOpenError('ZEUS_TURN_CHANGE_FILE_TRANSITIONING', 'The changed file is currently being updated. Try again after the operation finishes.', 409);
+      throw turnChangeFileOpenError('ASTRA_TURN_CHANGE_FILE_TRANSITIONING', 'The changed file is currently being updated. Try again after the operation finishes.', 409);
     }
     return { conversation, turn, changeSet, file };
   }
@@ -2573,11 +2574,11 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     const { conversation, turn, changeSet, file } = resolveTurnChangeFileRecord(params);
     const currentPath = changeSet.state === 'undone' ? file.oldPath : file.newPath;
     if (!currentPath) {
-      throw turnChangeFileOpenError('ZEUS_TURN_CHANGE_FILE_NOT_PRESENT', 'The changed file does not exist in the current workspace state.', 409);
+      throw turnChangeFileOpenError('ASTRA_TURN_CHANGE_FILE_NOT_PRESENT', 'The changed file does not exist in the current workspace state.', 409);
     }
     const executionRoot = resolveNativeConversationExecutionRoot(conversation);
     if (!executionRoot) {
-      throw turnChangeFileOpenError('ZEUS_TURN_CHANGE_FILE_ROOT_UNAVAILABLE', 'The current workspace for this conversation is unavailable.', 409);
+      throw turnChangeFileOpenError('ASTRA_TURN_CHANGE_FILE_ROOT_UNAVAILABLE', 'The current workspace for this conversation is unavailable.', 409);
     }
     const grant = createConversationFileOpenGrant({
       id: `turn_change_file_open_${file.id}`,
@@ -2590,7 +2591,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       now: now().toISOString(),
     });
     if (!grant) {
-      throw turnChangeFileOpenError('ZEUS_TURN_CHANGE_FILE_PATH_FORBIDDEN', 'The changed file path is outside the current workspace.', 403);
+      throw turnChangeFileOpenError('ASTRA_TURN_CHANGE_FILE_PATH_FORBIDDEN', 'The changed file path is outside the current workspace.', 403);
     }
     const absolutePath = typeof grant.intent.target.absolutePath === 'string' ? grant.intent.target.absolutePath : '';
     const allowedRoot = typeof grant.intent.authority.allowedRoot === 'string' ? grant.intent.authority.allowedRoot : '';
@@ -2599,18 +2600,18 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     try {
       rootRealPath = realpathSync(allowedRoot);
     } catch {
-      throw turnChangeFileOpenError('ZEUS_TURN_CHANGE_FILE_ROOT_UNAVAILABLE', 'The current workspace for this conversation is unavailable.', 409);
+      throw turnChangeFileOpenError('ASTRA_TURN_CHANGE_FILE_ROOT_UNAVAILABLE', 'The current workspace for this conversation is unavailable.', 409);
     }
     try {
       fileRealPath = realpathSync(absolutePath);
     } catch {
-      throw turnChangeFileOpenError('ZEUS_TURN_CHANGE_FILE_NOT_PRESENT', 'The changed file does not exist in the current workspace state.', 409);
+      throw turnChangeFileOpenError('ASTRA_TURN_CHANGE_FILE_NOT_PRESENT', 'The changed file does not exist in the current workspace state.', 409);
     }
     if (!isPathInsideRoot(fileRealPath, rootRealPath) || fileRealPath === rootRealPath) {
-      throw turnChangeFileOpenError('ZEUS_TURN_CHANGE_FILE_PATH_FORBIDDEN', 'The changed file resolves outside the current workspace.', 403);
+      throw turnChangeFileOpenError('ASTRA_TURN_CHANGE_FILE_PATH_FORBIDDEN', 'The changed file resolves outside the current workspace.', 403);
     }
     if (!statSync(fileRealPath).isFile()) {
-      throw turnChangeFileOpenError('ZEUS_TURN_CHANGE_FILE_NOT_FILE', 'The changed path is not a regular file.', 409);
+      throw turnChangeFileOpenError('ASTRA_TURN_CHANGE_FILE_NOT_FILE', 'The changed path is not a regular file.', 409);
     }
     return grant;
   }
@@ -2618,9 +2619,9 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
   function sendTurnChangeFileOpenError(reply: FastifyReply, error: unknown) {
     const code = error instanceof Error && 'code' in error ? String((error as Error & { code?: unknown }).code ?? '') : '';
     const explicitStatus = error instanceof Error && 'statusCode' in error && typeof (error as Error & { statusCode?: unknown }).statusCode === 'number' ? (error as Error & { statusCode: number }).statusCode : null;
-    const status = explicitStatus ?? (code === 'ZEUS_CONVERSATION_RESOURCE_FORBIDDEN' ? 403 : code === 'ZEUS_CONVERSATION_RESOURCE_TOO_LARGE' ? 413 : 409);
+    const status = explicitStatus ?? (code === 'ASTRA_CONVERSATION_RESOURCE_FORBIDDEN' ? 403 : code === 'ASTRA_CONVERSATION_RESOURCE_TOO_LARGE' ? 413 : 409);
     return reply.code(status).send({
-      error: code || 'ZEUS_TURN_CHANGE_FILE_OPEN_FAILED',
+      error: code || 'ASTRA_TURN_CHANGE_FILE_OPEN_FAILED',
       message: error instanceof Error ? error.message : 'Turn change file open failed.',
     });
   }
@@ -2645,12 +2646,12 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
   server.get('/api/projects/:projectId/conversations/:conversationId/turns/:turnId/change-set', async (request: FastifyRequest<{ Params: { projectId: string; conversationId: string; turnId: string } }>, reply) => {
     const conversation = conversations.getById(request.params.conversationId);
     if (!conversation || conversation.projectId !== request.params.projectId) {
-      return reply.code(404).send({ error: 'ZEUS_CONVERSATION_NOT_FOUND', message: 'Conversation not found' });
+      return reply.code(404).send({ error: 'ASTRA_CONVERSATION_NOT_FOUND', message: 'Conversation not found' });
     }
     const turn = conversationTurns.listByConversation(conversation.id).find((candidate) => candidate.id === request.params.turnId || candidate.providerTurnId === request.params.turnId);
-    if (!turn) return reply.code(404).send({ error: 'ZEUS_CONVERSATION_TURN_NOT_FOUND', message: 'Conversation turn not found' });
+    if (!turn) return reply.code(404).send({ error: 'ASTRA_CONVERSATION_TURN_NOT_FOUND', message: 'Conversation turn not found' });
     const changeSet = turnChangeSetService.getByTurn(conversation.id, turn.id);
-    if (!changeSet) return reply.code(404).send({ error: 'ZEUS_TURN_CHANGE_SET_NOT_FOUND', message: 'Turn change set not found' });
+    if (!changeSet) return reply.code(404).send({ error: 'ASTRA_TURN_CHANGE_SET_NOT_FOUND', message: 'Turn change set not found' });
     return changeSet;
   });
 
@@ -2664,13 +2665,13 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     const conversation = conversations.getRecordById(request.params.conversationId);
     if (!conversation || conversation.projectId !== request.params.projectId)
       return reply.code(404).send({
-        error: 'ZEUS_CONVERSATION_NOT_FOUND',
+        error: 'ASTRA_CONVERSATION_NOT_FOUND',
         message: 'Conversation not found',
       });
     const handle = request.query.handle ?? request.params.handle;
     if (!handle)
       return reply.code(400).send({
-        error: 'ZEUS_CONVERSATION_TOOL_RESULT_INVALID_HANDLE',
+        error: 'ASTRA_CONVERSATION_TOOL_RESULT_INVALID_HANDLE',
         message: '工具结果句柄不能为空。',
       });
     try {
@@ -2690,8 +2691,8 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
                 }
               ).code ?? '',
             )
-          : 'ZEUS_CONVERSATION_TOOL_RESULT_READ_FAILED';
-      return reply.code(code === 'ZEUS_CONVERSATION_TOOL_RESULT_NOT_FOUND' ? 404 : 409).send({
+          : 'ASTRA_CONVERSATION_TOOL_RESULT_READ_FAILED';
+      return reply.code(code === 'ASTRA_CONVERSATION_TOOL_RESULT_NOT_FOUND' ? 404 : 409).send({
         error: code,
         message: error instanceof Error ? error.message : '工具结果读取失败。',
       });
@@ -2720,7 +2721,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     const project = projects.getById(request.params.projectId);
     if (!project)
       return reply.code(404).send({
-        error: 'ZEUS_PROJECT_NOT_FOUND',
+        error: 'ASTRA_PROJECT_NOT_FOUND',
         message: 'Project not found',
       });
     return readProjectDatabaseSecretSnapshot(project.id);
@@ -2743,11 +2744,11 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
           expectedScopeId: () => request.params.projectId,
         });
         const project = projects.getById(request.params.projectId);
-        if (!project) return reply.code(404).send({ error: 'ZEUS_PROJECT_NOT_FOUND', message: 'Project not found' });
+        if (!project) return reply.code(404).send({ error: 'ASTRA_PROJECT_NOT_FOUND', message: 'Project not found' });
         const secretKey = getProjectDatabasePasswordSecretKey(project.id);
-        if (!secretKey) return reply.code(400).send({ error: 'ZEUS_DATABASE_CONNECTION_NOT_CONFIGURED', message: 'Project database connection name is required before saving a password' });
+        if (!secretKey) return reply.code(400).send({ error: 'ASTRA_DATABASE_CONNECTION_NOT_CONFIGURED', message: 'Project database connection name is required before saving a password' });
         const password = parsed.input.password?.trim();
-        if (!password) return reply.code(400).send({ error: 'ZEUS_INVALID_SECRET', message: 'Database connection password is required' });
+        if (!password) return reply.code(400).send({ error: 'ASTRA_INVALID_SECRET', message: 'Database connection password is required' });
         const mutation = await settingsCommands.executeExternal({
           parsed,
           destinationId: 'project_database_secret',
@@ -2786,9 +2787,9 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
           scopeKind: 'project',
           expectedScopeId: () => request.params.projectId,
         });
-        if (Object.keys(parsed.input).length !== 0) return reply.code(400).send({ error: 'ZEUS_SETTINGS_COMMAND_INVALID', message: 'Database secret delete input must be empty.' });
+        if (Object.keys(parsed.input).length !== 0) return reply.code(400).send({ error: 'ASTRA_SETTINGS_COMMAND_INVALID', message: 'Database secret delete input must be empty.' });
         const project = projects.getById(request.params.projectId);
-        if (!project) return reply.code(404).send({ error: 'ZEUS_PROJECT_NOT_FOUND', message: 'Project not found' });
+        if (!project) return reply.code(404).send({ error: 'ASTRA_PROJECT_NOT_FOUND', message: 'Project not found' });
         const secretKey = getProjectDatabasePasswordSecretKey(project.id);
         const mutation = await settingsCommands.executeExternal({
           parsed,
@@ -2818,7 +2819,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
   );
 
   /** 项目模型偏好已退役，旧调用不能继续写入隐藏覆盖。 */
-  server.put('/api/projects/:projectId/model-service-tier-preference', async (_request, reply) => reply.code(410).send({ error: 'ZEUS_PROJECT_PREFERENCES_REMOVED', message: '项目独立设置已移除，请在当前任务或会话中选择模型档位。' }));
+  server.put('/api/projects/:projectId/model-service-tier-preference', async (_request, reply) => reply.code(410).send({ error: 'ASTRA_PROJECT_PREFERENCES_REMOVED', message: '项目独立设置已移除，请在当前任务或会话中选择模型档位。' }));
 
   server.put(
     '/api/projects/:projectId/config',
@@ -2837,15 +2838,15 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
           expectedScopeId: () => request.params.projectId,
         });
         const project = projects.getById(request.params.projectId);
-        if (!project) return reply.code(404).send({ error: 'ZEUS_PROJECT_NOT_FOUND', message: 'Project not found' });
+        if (!project) return reply.code(404).send({ error: 'ASTRA_PROJECT_NOT_FOUND', message: 'Project not found' });
         /** 资源接口拒绝已退役字段，不接受隐藏的项目偏好。 */
         if (Object.keys(parsed.input).some((key) => !['vcs', 'database', 'security'].includes(key))) {
-          return reply.code(400).send({ error: 'ZEUS_PROJECT_PREFERENCES_REMOVED', message: '项目独立设置已移除，仅可保存连接资源与授权。' });
+          return reply.code(400).send({ error: 'ASTRA_PROJECT_PREFERENCES_REMOVED', message: '项目独立设置已移除，仅可保存连接资源与授权。' });
         }
         const nextConfig = normalizeProjectConfig(project.id, parsed.input, readProjectConfig(project.id));
-        if (!nextConfig) return reply.code(400).send({ error: 'ZEUS_INVALID_PROJECT_CONFIG', message: 'Project config must use safe single-line values and supported options' });
+        if (!nextConfig) return reply.code(400).send({ error: 'ASTRA_INVALID_PROJECT_CONFIG', message: 'Project config must use safe single-line values and supported options' });
         if (hasDatabaseUriPassword(nextConfig.database.connectionName)) {
-          return reply.code(400).send({ error: 'ZEUS_DATABASE_CONNECTION_SECRET_IN_URI', message: 'Database connection URI must not include a password; save the password in the project Keychain field.' });
+          return reply.code(400).send({ error: 'ASTRA_DATABASE_CONNECTION_SECRET_IN_URI', message: 'Database connection URI must not include a password; save the password in the project Keychain field.' });
         }
         const mutation = settingsCommands.executeCore({
           parsed,
@@ -2873,9 +2874,9 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
 
   server.get('/api/tasks/:taskId/git-workspaces', async (request: FastifyRequest<{ Params: { taskId: string } }>, reply) => {
     const task = tasks.getById(request.params.taskId);
-    if (!task) return reply.code(404).send({ error: 'ZEUS_TASK_NOT_FOUND', message: 'Task not found' });
+    if (!task) return reply.code(404).send({ error: 'ASTRA_TASK_NOT_FOUND', message: 'Task not found' });
     const project = projects.getById(task.projectId);
-    if (!project) return reply.code(404).send({ error: 'ZEUS_PROJECT_NOT_FOUND', message: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: 'ASTRA_PROJECT_NOT_FOUND', message: 'Project not found' });
     let items: Array<Record<string, unknown>>;
     try {
       items = await mapTaskRepositoriesWithConcurrency(taskWorkspaces.listByTask(task.id), async (workspace) => {
@@ -2901,15 +2902,15 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
 
   server.get('/api/tasks/:taskId/git-workspaces/index', async (request: FastifyRequest<{ Params: { taskId: string } }>, reply) => {
     const task = tasks.getById(request.params.taskId);
-    if (!task) return reply.code(404).send({ error: 'ZEUS_TASK_NOT_FOUND', message: 'Task not found' });
+    if (!task) return reply.code(404).send({ error: 'ASTRA_TASK_NOT_FOUND', message: 'Task not found' });
     const project = projects.getById(task.projectId);
-    if (!project) return reply.code(404).send({ error: 'ZEUS_PROJECT_NOT_FOUND', message: 'Project not found' });
+    if (!project) return reply.code(404).send({ error: 'ASTRA_PROJECT_NOT_FOUND', message: 'Project not found' });
     const items = taskWorkspaces.listByTask(task.id).map((workspace) => ({
       ...workspace,
       activeConversationCount: countTaskWorkspaceActiveConversations(workspace),
     }));
     /** 新增仓库按任务环境展示，不因缺少任务工作区记录而从交付页消失。 */
-    const pendingRepositories = taskEnvironments.listByTask(task.id).flatMap((environment: ZeusTaskEnvironmentRecord) => {
+    const pendingRepositories = taskEnvironments.listByTask(task.id).flatMap((environment: AstraTaskEnvironmentRecord) => {
       /** 已关闭环境保留历史成果，不重新扩展其仓库成员。 */
       const members = taskWorkspaces.listByEnvironment(environment.id);
       if (!environment.rootPath || environment.state !== 'ready' || !members.some((member) => member.kind !== 'conflict' && member.state !== 'discarded')) return [];
@@ -2946,14 +2947,14 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       const resolved = resolveTaskWorkspaceRequest(request.params.taskId, request.params.workspaceId);
       if ('error' in resolved) return reply.code(resolved.status).send(resolved.error);
       const path = request.query.path?.trim();
-      if (!path) return reply.code(400).send({ error: 'ZEUS_GIT_PATH_REQUIRED', message: 'path is required' });
+      if (!path) return reply.code(400).send({ error: 'ASTRA_GIT_PATH_REQUIRED', message: 'path is required' });
       try {
         if (request.query.scope === 'committed') {
           return await getTaskBranchFileDiff(resolved.workspace.repositoryPath || resolved.project.localPath, resolved.workspace.sourceBranch, resolved.workspace.branchName, path, resolved.workspace.sourceHeadSha);
         }
         if (!resolved.workspace.worktreePath)
           return reply.code(409).send({
-            error: 'ZEUS_TASK_WORKTREE_UNAVAILABLE',
+            error: 'ASTRA_TASK_WORKTREE_UNAVAILABLE',
             message: 'Task worktree is not available.',
           });
         return await getTaskWorkspaceFileDiff(resolved.workspace.worktreePath, path);
@@ -3073,7 +3074,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
 
   server.get('/api/tasks/:taskId/integrations', async (request: FastifyRequest<{ Params: { taskId: string } }>, reply) => {
     const task = tasks.getById(request.params.taskId);
-    if (!task) return reply.code(404).send({ error: 'ZEUS_TASK_NOT_FOUND', message: 'Task not found' });
+    if (!task) return reply.code(404).send({ error: 'ASTRA_TASK_NOT_FOUND', message: 'Task not found' });
     try {
       /** 只读验收沿用复制库投影；正常打开交付页时读取真实冲突路径，不改写历史记录。 */
       const items = readOnlyValidation ? taskIntegrations.listByTask(task.id) : await Promise.all(taskIntegrations.listByTask(task.id).map(readTaskIntegrationSnapshot));
@@ -3086,10 +3087,10 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
   server.get('/api/tasks/:taskId/integrations/:integrationId/conflict', async (request: FastifyRequest<{ Params: { taskId: string; integrationId: string }; Querystring: { path?: string } }>, reply) => {
     const resolved = resolveTaskIntegrationRequest(request.params.taskId, request.params.integrationId);
     if ('error' in resolved) return reply.code(resolved.status).send(resolved.error);
-    if (!resolved.integration.integrationPath) return reply.code(409).send({ error: 'ZEUS_TASK_INTEGRATION_PATH_UNAVAILABLE', message: 'Integration worktree is unavailable.' });
+    if (!resolved.integration.integrationPath) return reply.code(409).send({ error: 'ASTRA_TASK_INTEGRATION_PATH_UNAVAILABLE', message: 'Integration worktree is unavailable.' });
     /** 查询参数传递真实文件名，首尾空白不属于可清理的输入噪声。 */
     const path = request.query.path;
-    if (!path) return reply.code(400).send({ error: 'ZEUS_GIT_PATH_REQUIRED', message: 'path is required' });
+    if (!path) return reply.code(400).send({ error: 'ASTRA_GIT_PATH_REQUIRED', message: 'path is required' });
     try {
       return await readTaskIntegrationConflict(resolved.integration.integrationPath, path);
     } catch (error) {
@@ -3151,18 +3152,18 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     application: workManagementCommands,
     prepareTelegramNotification: async ({ taskId, status }) => {
       const task = tasks.getById(taskId);
-      if (!task) throw nativeApiError('ZEUS_TASK_NOT_FOUND', 'Task not found');
+      if (!task) throw nativeApiError('ASTRA_TASK_NOT_FOUND', 'Task not found');
       const taskStatus = status as TaskStatus;
       const notificationTitle = telegramTaskNotificationTitle(taskStatus);
-      if (!notificationTitle) throw nativeApiError('ZEUS_TELEGRAM_TASK_STATUS_UNSUPPORTED', 'The task status does not produce a Telegram notification.');
+      if (!notificationTitle) throw nativeApiError('ASTRA_TELEGRAM_TASK_STATUS_UNSUPPORTED', 'The task status does not produce a Telegram notification.');
       if (!platformMutableState.telegramNotificationSettings.enabled || (platformMutableState.telegramNotificationSettings.silentMode && !isCriticalTelegramTaskStatus(taskStatus))) {
-        throw nativeApiError('ZEUS_TELEGRAM_NOTIFICATION_DISABLED', 'Telegram task notifications are disabled by the current local settings.');
+        throw nativeApiError('ASTRA_TELEGRAM_NOTIFICATION_DISABLED', 'Telegram task notifications are disabled by the current local settings.');
       }
       const chatIds = [...platformMutableState.telegramNotificationSettings.chatIds];
       const token = await readTelegramToken();
-      if (!token || chatIds.length === 0) throw nativeApiError('ZEUS_TELEGRAM_NOTIFICATION_UNAVAILABLE', 'Telegram task notification has no configured bot token or recipient.');
+      if (!token || chatIds.length === 0) throw nativeApiError('ASTRA_TELEGRAM_NOTIFICATION_UNAVAILABLE', 'Telegram task notification has no configured bot token or recipient.');
       const project = projects.getById(task.projectId);
-      const text = [`Zeus ${notificationTitle}`, `任务：${task.title} (${task.id})`, `状态：${taskStatus}`, project ? `项目：${project.name}` : `项目：${task.projectId}`].join('\n');
+      const text = [`Astra ${notificationTitle}`, `任务：${task.title} (${task.id})`, `状态：${taskStatus}`, project ? `项目：${project.name}` : `项目：${task.projectId}`].join('\n');
       const sender = createTelegramBotMessageClient({ token });
       return {
         recipientCount: chatIds.length,
@@ -3179,9 +3180,9 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
   type WorkManagementTaskCleanup = Awaited<ReturnType<typeof inspectTaskTerminalCleanup>>;
   type WorkManagementRuntimePreflight = Awaited<ReturnType<typeof prepareWorkManagementRuntimeStart>>;
   type WorkManagementRuntimeEffect = Awaited<ReturnType<typeof invokeWorkManagementRuntimeStart>> | { kind: 'stop'; stoppedSessionCount: number };
-  type WorkManagementRuntimeResult = ReturnType<typeof finalizeWorkManagementRuntimeStart> | ZeusTaskRecord;
+  type WorkManagementRuntimeResult = ReturnType<typeof finalizeWorkManagementRuntimeStart> | AstraTaskRecord;
   const workManagementRuntimePreflights = new Map<string, WorkManagementRuntimePreflight>();
-  const workManagementTaskOperations = new WorkManagementTaskOperations<WorkManagementTaskCleanup, ZeusConversationRecord, WorkManagementRuntimeEffect, WorkManagementRuntimeResult>({
+  const workManagementTaskOperations = new WorkManagementTaskOperations<WorkManagementTaskCleanup, AstraConversationRecord, WorkManagementRuntimeEffect, WorkManagementRuntimeResult>({
     projects,
     tasks,
     taskBoards,
@@ -3237,23 +3238,23 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     validateRuntimeAction: (action, task, project) => {
       if (action !== 'run' && action !== 'continue') return;
       if (platformMutableState.runtimeSettings.defaultAdapterId === 'codex') {
-        if (!codexNativeEnabled) throw nativeApiError('ZEUS_CODEX_NATIVE_DISABLED', 'Codex native conversation writes are disabled by ZEUS_CODEX_NATIVE_ENABLED.');
+        if (!codexNativeEnabled) throw nativeApiError('ASTRA_CODEX_NATIVE_DISABLED', 'Codex native conversation writes are disabled by ASTRA_CODEX_NATIVE_ENABLED.');
         if (action === 'continue') {
-          throw nativeApiError('ZEUS_CONVERSATION_CHOICE_REQUIRED', 'Codex continue requires an explicitly selected native conversation. Use POST /api/tasks/:taskId/conversations with mode resume.');
+          throw nativeApiError('ASTRA_CONVERSATION_CHOICE_REQUIRED', 'Codex continue requires an explicitly selected native conversation. Use POST /api/tasks/:taskId/conversations with mode resume.');
         }
         if (conversationChoiceQueries.listTaskHistory(task.id, project.id).length > 0) {
-          throw nativeApiError('ZEUS_CONVERSATION_CHOICE_REQUIRED', 'This task already has conversation history. Choose an exact conversation to resume, reference legacy history, or explicitly create a new conversation.');
+          throw nativeApiError('ASTRA_CONVERSATION_CHOICE_REQUIRED', 'This task already has conversation history. Choose an exact conversation to resume, reference legacy history, or explicitly create a new conversation.');
         }
         return;
       }
       if (!isNonCodexAiCliAdapterId(platformMutableState.runtimeSettings.defaultAdapterId)) {
-        throw nativeApiError('ZEUS_AI_RUNTIME_ADAPTER_NOT_FOUND', `AI CLI adapter not found: ${String(platformMutableState.runtimeSettings.defaultAdapterId)}`);
+        throw nativeApiError('ASTRA_AI_RUNTIME_ADAPTER_NOT_FOUND', `AI CLI adapter not found: ${String(platformMutableState.runtimeSettings.defaultAdapterId)}`);
       }
     },
     invokeRuntimeAction: async (action, task, project, operationIdentity) => {
       const preflight = workManagementRuntimePreflights.get(operationIdentity);
       workManagementRuntimePreflights.delete(operationIdentity);
-      if (!preflight) throw nativeApiError('ZEUS_WORK_MANAGEMENT_RUNTIME_PREFLIGHT_MISSING', 'Task Runtime preflight was not bound to this stable operation identity.');
+      if (!preflight) throw nativeApiError('ASTRA_WORK_MANAGEMENT_RUNTIME_PREFLIGHT_MISSING', 'Task Runtime preflight was not bound to this stable operation identity.');
       return invokeWorkManagementRuntimeStart(action, task, project, operationIdentity, preflight);
     },
     stopRuntimeSessions: async (taskId) => ({ kind: 'stop' as const, stoppedSessionCount: stopRunningTaskRuntimeSessions(taskId) }),
@@ -3291,7 +3292,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     beforeRuntimeActionWrite: async (action, plan, operationIdentity) => {
       if (action !== 'run' && action !== 'continue') return;
       if (!workManagementRuntimePreflights.has(operationIdentity) && workManagementRuntimePreflights.size >= 256) {
-        throw nativeApiError('ZEUS_WORK_MANAGEMENT_RUNTIME_PREFLIGHT_CAPACITY', 'Task Runtime preflight capacity is exhausted; retry after active starts settle.');
+        throw nativeApiError('ASTRA_WORK_MANAGEMENT_RUNTIME_PREFLIGHT_CAPACITY', 'Task Runtime preflight capacity is exhausted; retry after active starts settle.');
       }
       workManagementRuntimePreflights.set(
         operationIdentity,
@@ -3300,7 +3301,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
           plan.project,
           tasks.getById(plan.taskId) ??
             (() => {
-              throw nativeApiError('ZEUS_TASK_NOT_FOUND', 'Task not found');
+              throw nativeApiError('ASTRA_TASK_NOT_FOUND', 'Task not found');
             })(),
         ),
       );
@@ -3385,7 +3386,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
         });
         const body = executed.result.body as { conversation?: { id?: unknown } };
         const conversationId = typeof body.conversation?.id === 'string' ? body.conversation.id : '';
-        if (!conversationId) throw nativeApiError('ZEUS_IM_CONVERSATION_ACCEPTANCE_INVALID', 'IM project conversation acceptance omitted its durable conversation identity.');
+        if (!conversationId) throw nativeApiError('ASTRA_IM_CONVERSATION_ACCEPTANCE_INVALID', 'IM project conversation acceptance omitted its durable conversation identity.');
         return { conversationId };
       },
       sendConversationMessage: async ({ projectId, conversationId, content, attachments, delivery, operationIdentity }) => {
@@ -3496,20 +3497,20 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
           if (item.sequence <= afterSequence || item.role !== 'assistant' || item.reasoningSummary || item.toolPairId) continue;
           let text = item.content.preview;
           if (item.content.truncated) {
-            if (!item.content.contentHandle || item.content.refreshRequired) throw nativeApiError('ZEUS_IM_CONTENT_INCOMPLETE', 'Snapshot V2 正文句柄不可用于完整 Telegram 回传。');
+            if (!item.content.contentHandle || item.content.refreshRequired) throw nativeApiError('ASTRA_IM_CONTENT_INCOMPLETE', 'Snapshot V2 正文句柄不可用于完整 Telegram 回传。');
             let offset = 0;
             let complete = '';
             for (let pageIndex = 0; pageIndex < 16_384; pageIndex += 1) {
               const page = conversationSnapshotV2.readContentPage({ conversationId, handle: item.content.contentHandle, offset, byteLimit: 64 * 1024 });
-              if (page.kind !== 'model_content' || page.offset !== offset || page.totalBytes !== item.content.byteLength) throw nativeApiError('ZEUS_IM_CONTENT_INTEGRITY_FAILED', 'Snapshot V2 完整正文分页身份或总量不一致。');
+              if (page.kind !== 'model_content' || page.offset !== offset || page.totalBytes !== item.content.byteLength) throw nativeApiError('ASTRA_IM_CONTENT_INTEGRITY_FAILED', 'Snapshot V2 完整正文分页身份或总量不一致。');
               complete += page.text;
               if (page.nextOffset === null) {
                 text = complete;
                 break;
               }
-              if (page.nextOffset <= offset) throw nativeApiError('ZEUS_IM_CONTENT_INTEGRITY_FAILED', 'Snapshot V2 完整正文分页偏移未前进。');
+              if (page.nextOffset <= offset) throw nativeApiError('ASTRA_IM_CONTENT_INTEGRITY_FAILED', 'Snapshot V2 完整正文分页偏移未前进。');
               offset = page.nextOffset;
-              if (pageIndex === 16_383) throw nativeApiError('ZEUS_IM_CONTENT_INTEGRITY_FAILED', 'Snapshot V2 完整正文分页超过安全上限。');
+              if (pageIndex === 16_383) throw nativeApiError('ASTRA_IM_CONTENT_INTEGRITY_FAILED', 'Snapshot V2 完整正文分页超过安全上限。');
             }
           }
           const resources = [];
@@ -3601,7 +3602,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
         const conversation = conversations.getRecordById(conversationId);
         const pending = conversationPlanActions.getById(requestId);
         if (!conversation || conversation.projectId !== projectId || !pending || pending.conversationId !== conversationId || pending.status !== 'pending')
-          throw nativeApiError('ZEUS_IM_PLAN_REQUEST_NOT_FOUND', 'IM plan request is not pending in the bound project.');
+          throw nativeApiError('ASTRA_IM_PLAN_REQUEST_NOT_FOUND', 'IM plan request is not pending in the bound project.');
         const input = { action, ...(feedback !== undefined ? { feedback } : {}) };
         const request = imInternalCommandRequest({
           commandType: conversationDispatchCommandTypes.planImplementationRespond,
@@ -3629,7 +3630,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
         });
         const accepted = conversationPlanActions.getById(requestId);
         if (!accepted || accepted.conversationId !== conversationId || conversations.getRecordById(conversationId)?.projectId !== projectId)
-          throw nativeApiError('ZEUS_NATIVE_ACCEPTANCE_NOT_DURABLE', 'Plan implementation response was not persisted.');
+          throw nativeApiError('ASTRA_NATIVE_ACCEPTANCE_NOT_DURABLE', 'Plan implementation response was not persisted.');
       },
       listTasks: (projectId) => tasks.listByProject(projectId),
       listTaskManagementStatuses: (projectId) => {
@@ -3660,24 +3661,24 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
         }
         const rawAttachments = Array.isArray(source.attachments) ? source.attachments : [];
         if (rawAttachments.length === 0) return [];
-        if (!taskAttachmentRoot) throw nativeApiError('ZEUS_IM_TASK_ATTACHMENT_ROOT_UNAVAILABLE', '任务附件授权根不可用，已阻止 Telegram 推送。');
+        if (!taskAttachmentRoot) throw nativeApiError('ASTRA_IM_TASK_ATTACHMENT_ROOT_UNAVAILABLE', '任务附件授权根不可用，已阻止 Telegram 推送。');
         return rawAttachments.map((raw) => {
-          if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw nativeApiError('ZEUS_IM_TASK_ATTACHMENT_INVALID', '任务附件记录无效，已阻止 Telegram 推送。');
+          if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw nativeApiError('ASTRA_IM_TASK_ATTACHMENT_INVALID', '任务附件记录无效，已阻止 Telegram 推送。');
           const attachment = raw as Record<string, unknown>;
           const path = typeof attachment.path === 'string' ? resolve(attachment.path) : '';
           const root = resolve(taskAttachmentRoot);
-          if (!path || path === root || !isPathInsideRoot(path, root)) throw nativeApiError('ZEUS_IM_TASK_ATTACHMENT_FORBIDDEN', '任务附件不在授权根内，已阻止 Telegram 推送。');
+          if (!path || path === root || !isPathInsideRoot(path, root)) throw nativeApiError('ASTRA_IM_TASK_ATTACHMENT_FORBIDDEN', '任务附件不在授权根内，已阻止 Telegram 推送。');
           try {
             const realRoot = realpathSync(root);
             const realFile = realpathSync(path);
             const stats = statSync(realFile);
-            if (!isPathInsideRoot(realFile, realRoot) || !stats.isFile() || stats.size > 20 * 1024 * 1024) throw nativeApiError('ZEUS_IM_TASK_ATTACHMENT_FORBIDDEN', '任务附件未通过文件身份或大小校验，已阻止 Telegram 推送。');
+            if (!isPathInsideRoot(realFile, realRoot) || !stats.isFile() || stats.size > 20 * 1024 * 1024) throw nativeApiError('ASTRA_IM_TASK_ATTACHMENT_FORBIDDEN', '任务附件未通过文件身份或大小校验，已阻止 Telegram 推送。');
             const mime = typeof attachment.mimeType === 'string' ? attachment.mimeType : 'application/octet-stream';
             const name = typeof attachment.name === 'string' && attachment.name.trim() ? attachment.name.trim() : basename(realFile);
             return { name, mime, size: stats.size, localPath: realFile };
           } catch (error) {
-            if (error && typeof error === 'object' && 'code' in error && String((error as { code?: unknown }).code).startsWith('ZEUS_IM_')) throw error;
-            throw nativeApiError('ZEUS_IM_TASK_ATTACHMENT_UNAVAILABLE', '任务附件文件不可用，已阻止 Telegram 推送。');
+            if (error && typeof error === 'object' && 'code' in error && String((error as { code?: unknown }).code).startsWith('ASTRA_IM_')) throw error;
+            throw nativeApiError('ASTRA_IM_TASK_ATTACHMENT_UNAVAILABLE', '任务附件文件不可用，已阻止 Telegram 推送。');
           }
         });
       },
@@ -3807,11 +3808,11 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
           mutateAcceptedBusinessState: (effect) => workManagementTaskOperations.mutateRuntimeAction(action, prepared.state, effect, context),
           mutateFailureBusinessState: () => workManagementRuntimePreflights.delete(operationIdentity),
         });
-        return tasks.getById(task.id) ?? (executed.result as ZeusTaskRecord);
+        return tasks.getById(task.id) ?? (executed.result as AstraTaskRecord);
       },
       pushTask: async ({ task, content, preset, operationIdentity }) => {
         const project = projects.getById(task.projectId);
-        if (!project) throw nativeApiError('ZEUS_PROJECT_NOT_FOUND', 'Project not found');
+        if (!project) throw nativeApiError('ASTRA_PROJECT_NOT_FOUND', 'Project not found');
         const value: Record<string, unknown> = {
           mode: 'create',
           content,
@@ -3836,14 +3837,14 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
         });
         const body = executed.result.body as { conversation?: { id?: unknown } };
         const conversationId = typeof body.conversation?.id === 'string' ? body.conversation.id : '';
-        if (!conversationId) throw nativeApiError('ZEUS_IM_CONVERSATION_ACCEPTANCE_INVALID', 'IM task conversation acceptance omitted its durable conversation identity.');
+        if (!conversationId) throw nativeApiError('ASTRA_IM_CONVERSATION_ACCEPTANCE_INVALID', 'IM task conversation acceptance omitted its durable conversation identity.');
         return { conversationId };
       },
     },
   });
 
   // 复用已有提交后广播，变化只唤醒对应连接，不建立第二套消息队列。
-  setImRealtimeObserver((event: import('./index.js').ZeusRealtimeEvent) => imTelegramService.notifyChange(event));
+  setImRealtimeObserver((event: import('./index.js').AstraRealtimeEvent) => imTelegramService.notifyChange(event));
   server.addHook('onClose', async () => {
     setImRealtimeObserver(undefined);
   });
@@ -3937,7 +3938,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
   });
   gitSummaries.register();
   /** 接收提交后的领域事件，进度消息不再冒充 Git 文件变化。 */
-  const unsubscribeGitEvents = subscribeRealtimeEvents((event: import('./index.js').ZeusRealtimeEvent) => {
+  const unsubscribeGitEvents = subscribeRealtimeEvents((event: import('./index.js').AstraRealtimeEvent) => {
     if (event.type.startsWith('command.run.')) gitDelivery.wakeWaiting();
     if (
       ['conversation.thread.changed', 'conversation.turn.completed', 'conversation.request.created', 'conversation.request.changed', 'conversation.request.resolved', 'conversation.queue.changed'].includes(event.type) &&
@@ -4009,10 +4010,10 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     /** 自动化预检完成后，仅在实际写入新接纳时复核控制状态。 */
     assertCanAccept?: () => void;
   }): Promise<{ workflowRunId: string } | null> => {
-    if (!digitalTeamWorkflowCoordinator) throw nativeApiError('ZEUS_DIGITAL_TEAM_NOT_READY', '项目流程服务尚未就绪。');
+    if (!digitalTeamWorkflowCoordinator) throw nativeApiError('ASTRA_DIGITAL_TEAM_NOT_READY', '项目流程服务尚未就绪。');
     /** 本次入口权限必须进入运行快照，不能被任务长期授权或员工默认扩大。 */
     const permissionMode = input.context?.permissionMode;
-    if (permissionMode !== undefined && !['read-only', 'auto', 'full-access'].includes(String(permissionMode))) throw nativeApiError('ZEUS_DIGITAL_TEAM_PERMISSION_INVALID', '本次流程权限无效。');
+    if (permissionMode !== undefined && !['read-only', 'auto', 'full-access'].includes(String(permissionMode))) throw nativeApiError('ASTRA_DIGITAL_TEAM_PERMISSION_INVALID', '本次流程权限无效。');
     /** 过期任务事实与正式成果选择一起冻结。 */
     const assignment = {
       taskId: input.taskId,
@@ -4047,7 +4048,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       mutateBusinessState: () => {
         input.assertCanAccept?.();
         /** 在途流程已冻结自己的执行输入，不能用它的回执确认一条新指令。 */
-        if (input.automationInstruction) throw new Error('ZEUS_AUTOMATION_WORKFLOW_IN_PROGRESS: 目标任务已有在途团队流程，无法接纳本次自动化指令。');
+        if (input.automationInstruction) throw new Error('ASTRA_AUTOMATION_WORKFLOW_IN_PROGRESS: 目标任务已有在途团队流程，无法接纳本次自动化指令。');
         return digitalTeamWorkflowCoordinator!.acceptEmployeeAssignment(input.projectId, assignment, { commandId: parsed.command.commandId, operationIdentity: parsed.operationIdentity, actor: parsed.command.actor }, prepared);
       },
     });
@@ -4102,8 +4103,8 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     artifacts: artifactStore,
     workArtifacts,
     acceptProjectWorkflowAssignment,
-    skills: zeusSkillService,
-    plugins: zeusPluginService,
+    skills: astraSkillService,
+    plugins: astraPluginService,
     conversationCapabilities: conversationCapabilityQueries,
     normalizeTaskPushSupplementalAttachments,
     executeTaskConversationIdempotent: (project, task, body, idempotencyKey) => executeTaskConversationIdempotent(project, task, body, idempotencyKey),
@@ -4131,16 +4132,16 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       const deliverable = taskWorkDeliverables.getById(id);
       const verified = new DigitalTeamNodeAttemptRepository(db).listByRun(run.id).some((attempt) => attempt.deliverableId === id && attempt.status === 'succeeded');
       if (!deliverable || deliverable.projectId !== run.projectId || deliverable.taskId !== run.taskId || deliverable.artifactSha256 !== sha256 || (deliverable.status !== 'accepted' && !verified))
-        throw nativeApiError('ZEUS_WORKFLOW_ARTIFACT_SCOPE', '固定成果不属于本任务已验收或当前流程已核验的准确交付。');
+        throw nativeApiError('ASTRA_WORKFLOW_ARTIFACT_SCOPE', '固定成果不属于本任务已验收或当前流程已核验的准确交付。');
       const stored = await artifactStore.resolveAuthorized({ sha256, owner: { kind: 'task_work_deliverable', id }, verifyHash: true });
-      return JSON.parse(JSON.stringify({ id, ...stored.ref })) as import('@zeus/shared').WorkflowValue;
+      return JSON.parse(JSON.stringify({ id, ...stored.ref })) as import('@astra/shared').WorkflowValue;
     },
-    listWorkflowTools: async (conversationId) => (await zeusConversationPluginRuntime.getCatalog(conversationId)).tools,
+    listWorkflowTools: async (conversationId) => (await astraConversationPluginRuntime.getCatalog(conversationId)).tools,
     invokeWorkflowTool: (run, reference, input, approved, signal) =>
-      invokeWorkflowPluginTool({ conversationProjectId: conversations.getRecordById(reference.conversationId)?.projectId, runtime: zeusConversationPluginRuntime }, run, reference, input, approved, signal),
+      invokeWorkflowPluginTool({ conversationProjectId: conversations.getRecordById(reference.conversationId)?.projectId, runtime: astraConversationPluginRuntime }, run, reference, input, approved, signal),
     defects: new DefectWorkflowRepository(db),
     isCompletedTaskStatus: (projectId, statusId) => resolveTaskManagementStatusConfigForProject(projectId).roles.completedStatusId === statusId,
-    validateTaskStatus: (projectId, statusId) => resolveTaskManagementStatusConfigForProject(projectId).statuses.some((status: import('@zeus/shared').TaskManagementStatusDefinition) => status.id === statusId),
+    validateTaskStatus: (projectId, statusId) => resolveTaskManagementStatusConfigForProject(projectId).statuses.some((status: import('@astra/shared').TaskManagementStatusDefinition) => status.id === statusId),
     resolveLegacyTaskStatus: (projectId, statusId, runId) => resolveArchivedTaskStatus(projectId, statusId, { runId }),
     advanceTaskStatus: (taskId, statusId, source) => {
       /** 流程产生的状态事件保留发生前后身份并阻止自触发。 */
@@ -4214,13 +4215,13 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       publish: publishRealtimeEvent,
       dispatch: createAutomationConversationDispatch({ conversations, modelConnections, executeConversationDispatchMessage, executeProjectConversationIdempotent, publish: publishNativeConversationEvent }),
       prepareAction: async ({ run, snapshot, project }) => {
-        if (!digitalEmployeeOrchestrator) throw nativeApiError('ZEUS_AUTOMATION_WORK_UNAVAILABLE', '员工工作服务尚未就绪。');
+        if (!digitalEmployeeOrchestrator) throw nativeApiError('ASTRA_AUTOMATION_WORK_UNAVAILABLE', '员工工作服务尚未就绪。');
         /** 员工绑定与任务在业务接纳前解析并交由调度器冻结。 */
         const employee = digitalEmployees.ensureProjectEmployee(project.id, snapshot.action.projectEmployeeIds?.[project.id] ?? snapshot.action.employeeId!);
-        if (!employee.enabled) throw nativeApiError('ZEUS_DIGITAL_EMPLOYEE_DISABLED', '自动化选择的员工未启用。');
+        if (!employee.enabled) throw nativeApiError('ASTRA_DIGITAL_EMPLOYEE_DISABLED', '自动化选择的员工未启用。');
         /** 必须依据冻结修订选择目标。 */
         const selection = resolveAutomationTaskSelection(snapshot.action, run.sourceEvent?.projectId === project.id);
-        if (automationEventTaskMissing(snapshot.action, run.sourceEvent, project.id)) throw nativeApiError('ZEUS_AUTOMATION_EVENT_TASK_REQUIRED', '该规则只能由携带任务的事件触发。');
+        if (automationEventTaskMissing(snapshot.action, run.sourceEvent, project.id)) throw nativeApiError('ASTRA_AUTOMATION_EVENT_TASK_REQUIRED', '该规则只能由携带任务的事件触发。');
         /** 任务池为空明确跳过，不创建替代任务。 */
         const pooledTask = selection === 'pool' ? digitalEmployeeOrchestrator.selectEligibleAutomationTask(project.id, employee.id, undefined, snapshot.action.taskFilter) : null;
         if (selection === 'pool' && !pooledTask) return null;
@@ -4235,28 +4236,28 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
                   ? run.sourceEvent.taskId
                   : null
                 : stableIdentity('automation_work_task', `${run.id}:${project.id}`);
-        if (!taskId) throw nativeApiError('ZEUS_AUTOMATION_TASK_REQUIRED', '所选策略没有可用目标任务。');
+        if (!taskId) throw nativeApiError('ASTRA_AUTOMATION_TASK_REQUIRED', '所选策略没有可用目标任务。');
         /** 已有目标必须属于当前项目且仍可执行，新建身份也不能覆盖旧任务。 */
         const task = tasks.getById(taskId);
-        if (selection !== 'create' && (!task || task.projectId !== project.id)) throw nativeApiError('ZEUS_AUTOMATION_TASK_SCOPE', '自动化目标任务不属于已选择项目。');
-        if (task && taskManagementStatusIsTerminal(task)) throw nativeApiError('ZEUS_AUTOMATION_TASK_TERMINAL', '目标任务已经结束，过期事件不重新执行。');
+        if (selection !== 'create' && (!task || task.projectId !== project.id)) throw nativeApiError('ASTRA_AUTOMATION_TASK_SCOPE', '自动化目标任务不属于已选择项目。');
+        if (task && taskManagementStatusIsTerminal(task)) throw nativeApiError('ASTRA_AUTOMATION_TASK_TERMINAL', '目标任务已经结束，过期事件不重新执行。');
         if (selection !== 'create' && !digitalEmployeeOrchestrator.selectEligibleAutomationTask(project.id, employee.id, taskId, snapshot.action.taskFilter)) return null;
         return { taskId, employeeId: employee.id };
       },
       dispatchAction: async ({ run, snapshot, project, target }) => {
-        if (!digitalEmployeeOrchestrator) throw nativeApiError('ZEUS_AUTOMATION_WORK_UNAVAILABLE', '员工工作服务尚未就绪。');
+        if (!digitalEmployeeOrchestrator) throw nativeApiError('ASTRA_AUTOMATION_WORK_UNAVAILABLE', '员工工作服务尚未就绪。');
         /** 只使用已经耐久冻结的任务与项目绑定，不再读取当前选择。 */
         const taskId = target.taskId!;
         /** 历史绑定的有效授权仍需实时核对，但不能换成另一员工。 */
         const employee = digitalEmployees.getById(target.employeeId!);
-        if (!employee || employee.projectId !== project.id || !employee.enabled) throw nativeApiError('ZEUS_DIGITAL_EMPLOYEE_DISABLED', '已冻结的自动化员工不可用。');
+        if (!employee || employee.projectId !== project.id || !employee.enabled) throw nativeApiError('ASTRA_DIGITAL_EMPLOYEE_DISABLED', '已冻结的自动化员工不可用。');
         /** 新建任务的需求正文已经承载自动化指令，已有任务使用独立的执行输入。 */
         const selection = resolveAutomationTaskSelection(snapshot.action, run.sourceEvent?.projectId === project.id);
         /** 创建任务采用原运行与项目的稳定身份，中断恢复只读取原记录。 */
         let task = tasks.getById(taskId);
         if (!task) {
           /** 只有明确新建策略或既有新建语义才有创建权限。 */
-          if (selection !== 'create') throw nativeApiError('ZEUS_AUTOMATION_TASK_REQUIRED', '已冻结的待领取任务已不可用，不能创建替代任务。');
+          if (selection !== 'create') throw nativeApiError('ASTRA_AUTOMATION_TASK_REQUIRED', '已冻结的待领取任务已不可用，不能创建替代任务。');
           task = workManagementCoreOperations.createUserTask(
             {
               projectId: project.id,
@@ -4276,15 +4277,15 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
           );
           await db.save();
         }
-        if (task.projectId !== project.id) throw nativeApiError('ZEUS_AUTOMATION_TASK_SCOPE', '已冻结的自动化目标不属于当前项目。');
-        if (taskManagementStatusIsTerminal(task)) throw nativeApiError('ZEUS_AUTOMATION_TASK_TERMINAL', '目标任务已经结束，过期事件不重新执行。');
+        if (task.projectId !== project.id) throw nativeApiError('ASTRA_AUTOMATION_TASK_SCOPE', '已冻结的自动化目标不属于当前项目。');
+        if (taskManagementStatusIsTerminal(task)) throw nativeApiError('ASTRA_AUTOMATION_TASK_TERMINAL', '目标任务已经结束，过期事件不重新执行。');
         /** 预检返回后在各接纳写入前复核人工控制、原修订授权和当前预算。 */
         const assertCanAccept = (): void => {
-          if (automationRuns.getById(run.id)?.status !== 'dispatching' || automationTasks.getById(run.automationId)?.status !== 'active') throw new Error('ZEUS_AUTOMATION_DISPATCH_INTERRUPTED: 自动化已暂停、删除或不再允许派发新工作。');
+          if (automationRuns.getById(run.id)?.status !== 'dispatching' || automationTasks.getById(run.automationId)?.status !== 'active') throw new Error('ASTRA_AUTOMATION_DISPATCH_INTERRUPTED: 自动化已暂停、删除或不再允许派发新工作。');
           /** 原运行修订的授权必须仍然有效，不能借用后来修订的授权。 */
           const authorizationRevision = automationTasks.getRevision(run.automationRevisionId);
           if (snapshot.permissionMode === 'full-access' && (!authorizationRevision || !automationTasks.hasFullAccessGrant(run.automationId, authorizationRevision.revision)))
-            throw nativeApiError('ZEUS_AUTOMATION_PERMISSION_GRANT_REQUIRED', '原运行的完全访问授权已失效，请重新保存授权后运行。');
+            throw nativeApiError('ASTRA_AUTOMATION_PERMISSION_GRANT_REQUIRED', '原运行的完全访问授权已失效，请重新保存授权后运行。');
           automationRuns.assertDailyTokenBudget(run.automationId, automationNow());
         };
         assertCanAccept();
@@ -4305,21 +4306,22 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
         if (reference.kind === 'task_plan') {
           /** 原安排按准确代次等待整体完成，不采用重新安排后的成功状态。 */
           const plan = reference.taskId ? new TaskWorkPlanningRepository(db).get(reference.taskId) : null;
-          if (!plan || plan.id !== reference.id || plan.generation !== reference.generation) return { status: 'outcome_unknown', errorCode: 'ZEUS_AUTOMATION_PLAN_REPLACED', errorMessage: '自动化关联的原工作安排已变化，请核对原分工交付。' };
+          if (!plan || plan.id !== reference.id || plan.generation !== reference.generation)
+            return { status: 'outcome_unknown', errorCode: 'ASTRA_AUTOMATION_PLAN_REPLACED', errorMessage: '自动化关联的原工作安排已变化，请核对原分工交付。' };
           /** 串行占位覆盖本代全部分工，非必要分工也可能仍在执行。 */
           const items = plan.stages.flatMap((stage) => stage.items);
           /** 读取各分工当前运行，安排取消本身不能证明 Provider 已停止。 */
           const runs = items.map((item) => (item.currentRunId ? taskWorkRuns.getById(item.currentRunId) : undefined));
           if (runs.some((run) => run && ['prepared', 'dispatching', 'active', 'waiting_input'].includes(run.status))) return { status: 'running' };
-          if (runs.some((run) => run?.status === 'outcome_unknown')) return { status: 'outcome_unknown', errorCode: 'ZEUS_AUTOMATION_PLAN_OUTCOME_UNKNOWN', errorMessage: '原工作安排存在结果未知的分工。' };
+          if (runs.some((run) => run?.status === 'outcome_unknown')) return { status: 'outcome_unknown', errorCode: 'ASTRA_AUTOMATION_PLAN_OUTCOME_UNKNOWN', errorMessage: '原工作安排存在结果未知的分工。' };
           /** 全部分工停止后仍保留必要分工的失败，不用取消状态掩盖失败原因。 */
           const required = items.filter((item) => item.arrangement?.required !== false);
-          if (required.some((item) => item.status === 'failed')) return { status: 'failed', errorCode: 'ZEUS_AUTOMATION_PLAN_WORK_FAILED', errorMessage: '原工作安排的必要分工失败。' };
+          if (required.some((item) => item.status === 'failed')) return { status: 'failed', errorCode: 'ASTRA_AUTOMATION_PLAN_WORK_FAILED', errorMessage: '原工作安排的必要分工失败。' };
           return { status: plan.state === 'completed' ? 'completed' : plan.state === 'cancelled' ? 'cancelled' : 'running', paused: plan.state === 'paused' || plan.state === 'draft' };
         }
         if (reference.kind === 'workflow') {
           /** 等待完整流程终结，第一份员工会话结束不能宣布成功。 */
-          const run = (digitalTeamWorkflowCoordinator?.getRunProjection(reference.id) as { run: import('@zeus/shared').DigitalTeamWorkflowRunRecord } | undefined)?.run;
+          const run = (digitalTeamWorkflowCoordinator?.getRunProjection(reference.id) as { run: import('@astra/shared').DigitalTeamWorkflowRunRecord } | undefined)?.run;
           if (!run) return undefined;
           return {
             status: run.status === 'completed' ? 'completed' : run.status === 'failed' ? 'failed' : run.status === 'cancelled' ? 'cancelled' : run.status === 'outcome_unknown' ? 'outcome_unknown' : 'running',
@@ -4368,7 +4370,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       isAutomationMigrated: (automationId) => Boolean(automationTasks.getById(automationId)),
       readProjectWorkflowRun: (runId) => {
         /** 员工入口同样读取完整流程终态，而非初始会话。 */
-        const run = (digitalTeamWorkflowCoordinator?.getRunProjection(runId) as { run: import('@zeus/shared').DigitalTeamWorkflowRunRecord } | undefined)?.run;
+        const run = (digitalTeamWorkflowCoordinator?.getRunProjection(runId) as { run: import('@astra/shared').DigitalTeamWorkflowRunRecord } | undefined)?.run;
         return run
           ? {
               status: run.status === 'completed' ? 'completed' : run.status === 'failed' ? 'failed' : run.status === 'cancelled' ? 'cancelled' : run.status === 'outcome_unknown' ? 'outcome_unknown' : 'running',
@@ -4453,7 +4455,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
             return {
               ok: false,
               stage,
-              code: 'ZEUS_CODEX_SUBSCRIPTION_REQUIRED',
+              code: 'ASTRA_CODEX_SUBSCRIPTION_REQUIRED',
               message: '请先在“模型供应商”中登录 Codex 订阅。',
               latencyMs: latencyMs(),
               modelIds: [],
@@ -4467,15 +4469,15 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
           const capabilities = await codexAppServerManager.refreshModels();
           /** 隐藏模型不能用于用户对话，连接检查选择第一个可见模型。 */
           const model = capabilities.models.find((candidate: CodexModelCapability) => candidate.raw.hidden !== true);
-          if (!model) throw Object.assign(new Error('Codex 订阅没有返回可用于对话的模型。'), { code: 'ZEUS_CODEX_MODEL_UNAVAILABLE' });
+          if (!model) throw Object.assign(new Error('Codex 订阅没有返回可用于对话的模型。'), { code: 'ASTRA_CODEX_MODEL_UNAVAILABLE' });
           testedModelId = model.model;
           stage = 'inference';
           /** 临时线程只回答 ok，不携带项目内容、工具或写权限。 */
-          await probeCodexConversation({ manager: codexAppServerManager, model, cwd: zeusSkillDefaultCwd });
+          await probeCodexConversation({ manager: codexAppServerManager, model, cwd: astraSkillDefaultCwd });
           return {
             ok: true,
             stage,
-            code: 'ZEUS_CODEX_INFERENCE_AVAILABLE',
+            code: 'ASTRA_CODEX_INFERENCE_AVAILABLE',
             message: `Codex 模型 ${model.displayName || model.model} 已完成真实请求；这证明当前连接可发起对话。`,
             latencyMs: latencyMs(),
             modelIds: capabilities.models.map((model: CodexModelCapability) => model.model),
@@ -4487,7 +4489,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       );
     } catch (error) {
       /** 错误码和文案均先脱敏，避免 Provider 输出带入本地路径或凭据。 */
-      const code = error instanceof Error && 'code' in error && typeof (error as Error & { code?: unknown }).code === 'string' ? String((error as Error & { code: string }).code) : 'ZEUS_CODEX_CONNECTION_FAILED';
+      const code = error instanceof Error && 'code' in error && typeof (error as Error & { code?: unknown }).code === 'string' ? String((error as Error & { code: string }).code) : 'ASTRA_CODEX_CONNECTION_FAILED';
       return {
         ok: false,
         stage,
@@ -4509,7 +4511,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     /** 运行实例编号防止重新启动后的旧页面认领新登录。 */
     const { generationId } = request.query;
     if (!loginId.trim() || loginId.length > 200 || typeof generationId !== 'string' || !generationId.trim() || generationId.length > 200) {
-      return reply.code(400).send({ error: 'ZEUS_CODEX_LOGIN_ID_INVALID', message: '登录编号和运行实例编号无效。' });
+      return reply.code(400).send({ error: 'ASTRA_CODEX_LOGIN_ID_INVALID', message: '登录编号和运行实例编号无效。' });
     }
     try {
       return await codexAppServerManager.readChatGptLoginStatus({ loginId, generationId });
@@ -4526,7 +4528,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
 
   /** 显式显示或刷新才检查官方数据，普通读取始终无网络及持久化副作用。 */
   server.post('/api/usage-overview/refresh', async (request: FastifyRequest<{ Body: { force?: boolean } }>, reply) => {
-    if (request.body?.force !== undefined && typeof request.body.force !== 'boolean') return reply.code(400).send({ error: 'ZEUS_USAGE_REFRESH_INVALID' });
+    if (request.body?.force !== undefined && typeof request.body.force !== 'boolean') return reply.code(400).send({ error: 'ASTRA_USAGE_REFRESH_INVALID' });
     /** 各供应源独立刷新，Kilo 不以 Codex 运行状态作为查询前提。 */
     const maxAgeMs = request.body?.force === true ? 15_000 : 10 * 60_000;
     scheduleOfficialUsageRefresh({ maxAgeMs, includePricing: false });
@@ -4543,7 +4545,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     ) => {
       const range = request.query.range ?? '30d';
       if (range !== '7d' && range !== '30d' && range !== '90d' && range !== 'all') {
-        return reply.code(400).send({ error: 'ZEUS_USAGE_RANGE_INVALID', message: 'range must be 7d, 30d, 90d, or all.' });
+        return reply.code(400).send({ error: 'ASTRA_USAGE_RANGE_INVALID', message: 'range must be 7d, 30d, 90d, or all.' });
       }
       return usageOverviewService.readAnalytics({
         range,
@@ -4563,7 +4565,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     ) => {
       const range = request.query.range ?? '30d';
       if (range !== '7d' && range !== '30d' && range !== '90d' && range !== 'all') {
-        return reply.code(400).send({ error: 'ZEUS_CODEX_USAGE_RANGE_INVALID', message: 'range must be 7d, 30d, 90d, or all.' });
+        return reply.code(400).send({ error: 'ASTRA_CODEX_USAGE_RANGE_INVALID', message: 'range must be 7d, 30d, 90d, or all.' });
       }
       return codexUsageService.readAnalytics({
         range,
@@ -4576,18 +4578,18 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
   server.get('/api/tasks/:taskId/diff', async (request: FastifyRequest<{ Params: { taskId: string } }>, reply): Promise<GitDiffSummary | unknown> => {
     const task = tasks.getById(request.params.taskId);
     if (!task) {
-      return reply.code(404).send({ error: 'ZEUS_TASK_NOT_FOUND', message: 'Task not found' });
+      return reply.code(404).send({ error: 'ASTRA_TASK_NOT_FOUND', message: 'Task not found' });
     }
     const project = projects.getById(task.projectId);
     if (!project) {
       return reply.code(404).send({
-        error: 'ZEUS_PROJECT_NOT_FOUND',
+        error: 'ASTRA_PROJECT_NOT_FOUND',
         message: 'Task project not found',
       });
     }
     const gitScope = projectGitQueries.resolveProjectScope(project);
     if ('limitation' in gitScope) {
-      return reply.code(409).send({ error: 'ZEUS_PROJECT_GIT_SCOPE_UNSUPPORTED', message: gitScope.limitation });
+      return reply.code(409).send({ error: 'ASTRA_PROJECT_GIT_SCOPE_UNSUPPORTED', message: gitScope.limitation });
     }
     const diff = await readGitDiff(gitScope.path);
     return diff;
@@ -4609,7 +4611,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
   server.get('/api/developer/agents', async (_request, reply) => {
     if (!platformMutableState.appShellSettings.developerModeEnabled) {
       return reply.code(404).send({
-        error: 'ZEUS_DEVELOPER_AGENT_CATALOG_DISABLED',
+        error: 'ASTRA_DEVELOPER_AGENT_CATALOG_DISABLED',
         message: 'Developer agent catalog is disabled.',
       });
     }
@@ -4720,7 +4722,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
         expectedScopeId: () => 'runtime',
       });
       const nextSettings = normalizeImportedRuntimeSettings(parsed.input as RuntimeSettingsSnapshot);
-      if (!nextSettings) return reply.code(400).send({ error: 'ZEUS_INVALID_RUNTIME_SETTINGS', message: 'Runtime settings are invalid, unsafe, or select the Generic shell without confirmation.' });
+      if (!nextSettings) return reply.code(400).send({ error: 'ASTRA_INVALID_RUNTIME_SETTINGS', message: 'Runtime settings are invalid, unsafe, or select the Generic shell without confirmation.' });
       const mutation = await settingsCommands.executeExternal({
         parsed,
         destinationId: 'runtime_log_retention',
@@ -4767,7 +4769,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       });
       /** 拒绝旧界面提交项目独立设置，不能重新写入已退役覆盖。 */
       if (['taskManagementStatusByProject', 'taskTableColumnsByProject', 'taskStatusFilterByProject', 'taskViewModeByProject', 'taskPageViewByProject'].some((key) => Object.prototype.hasOwnProperty.call(parsed.input, key))) {
-        return reply.code(400).send({ error: 'ZEUS_PROJECT_PREFERENCES_REMOVED', message: '项目独立设置已移除，请保存全局设置。' });
+        return reply.code(400).send({ error: 'ASTRA_PROJECT_PREFERENCES_REMOVED', message: '项目独立设置已移除，请保存全局设置。' });
       }
       const previousSettings = platformMutableState.appShellSettings;
       const nextSettings = patchAppShellSettings(previousSettings, parsed.input, settingsIdentityCatalog);
@@ -4785,7 +4787,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
             const carriesSystemBehavior = Object.values(previousConfig.roles).includes(removedStatusId);
             if ((taskCount > 0 || carriesSystemBehavior) && (!replacementStatusId || !nextStatusIds.has(replacementStatusId))) {
               return reply.code(409).send({
-                error: 'ZEUS_TASK_MANAGEMENT_STATUS_REPLACEMENT_REQUIRED',
+                error: 'ASTRA_TASK_MANAGEMENT_STATUS_REPLACEMENT_REQUIRED',
                 message: 'A replacement status is required before deleting a status that is in use.',
                 projectId: project.id,
                 statusId: removedStatusId,
@@ -4868,7 +4870,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
   server.get('/api/settings/export', async (): Promise<LocalSettingsExportSnapshot> => {
     const exportedAt = new Date().toISOString();
     return {
-      app: 'Zeus',
+      app: 'Astra',
       schemaVersion: 1,
       exportedAt,
       redaction: { secretsRedacted: true },
@@ -4898,7 +4900,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
         scopeKind: 'settings',
         expectedScopeId: () => 'local-settings-import',
       });
-      if (parsed.input.schemaVersion !== 1 || !parsed.input.settings) return reply.code(400).send({ error: 'ZEUS_INVALID_SETTINGS_IMPORT', message: 'schemaVersion 1 and settings are required' });
+      if (parsed.input.schemaVersion !== 1 || !parsed.input.settings) return reply.code(400).send({ error: 'ASTRA_INVALID_SETTINGS_IMPORT', message: 'schemaVersion 1 and settings are required' });
 
       // 全部字段先完成 parse/normalize/关联约束计划，之后才允许写 Artifact、SQLite 或文件。
       const plannedAppShell = parsed.input.settings.appShell ? patchAppShellSettings(platformMutableState.appShellSettings, parsed.input.settings.appShell, settingsIdentityCatalog) : null;
@@ -4908,7 +4910,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
           Object.prototype.hasOwnProperty.call(parsed.input.settings?.appShell ?? {}, key),
         )
       ) {
-        return reply.code(400).send({ error: 'ZEUS_PROJECT_PREFERENCES_REMOVED', message: '导入内容包含已移除的项目独立设置，请使用全局设置。' });
+        return reply.code(400).send({ error: 'ASTRA_PROJECT_PREFERENCES_REMOVED', message: '导入内容包含已移除的项目独立设置，请使用全局设置。' });
       }
       /** 脱敏快照未携带的执行配置保留本机值，不能用空值覆盖已有凭据。 */
       const plannedRuntime = parsed.input.settings.runtime
@@ -4921,9 +4923,9 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
         : null;
       const plannedTelegramNotification = parsed.input.settings.telegramNotification ? normalizeImportedTelegramNotificationSettings(parsed.input.settings.telegramNotification) : null;
       const plannedTelegramSecurity = parsed.input.settings.telegramSecurity ? normalizeImportedTelegramSecuritySettings(parsed.input.settings.telegramSecurity) : null;
-      if (parsed.input.settings.runtime && !plannedRuntime) return reply.code(400).send({ error: 'ZEUS_INVALID_SETTINGS_IMPORT', message: 'runtime settings are invalid or unsafe' });
-      if (parsed.input.settings.telegramNotification && !plannedTelegramNotification) return reply.code(400).send({ error: 'ZEUS_INVALID_SETTINGS_IMPORT', message: 'telegram notification settings are invalid' });
-      if (parsed.input.settings.telegramSecurity && !plannedTelegramSecurity) return reply.code(400).send({ error: 'ZEUS_INVALID_SETTINGS_IMPORT', message: 'telegram security settings are invalid' });
+      if (parsed.input.settings.runtime && !plannedRuntime) return reply.code(400).send({ error: 'ASTRA_INVALID_SETTINGS_IMPORT', message: 'runtime settings are invalid or unsafe' });
+      if (parsed.input.settings.telegramNotification && !plannedTelegramNotification) return reply.code(400).send({ error: 'ASTRA_INVALID_SETTINGS_IMPORT', message: 'telegram notification settings are invalid' });
+      if (parsed.input.settings.telegramSecurity && !plannedTelegramSecurity) return reply.code(400).send({ error: 'ASTRA_INVALID_SETTINGS_IMPORT', message: 'telegram security settings are invalid' });
       if (plannedAppShell && Object.prototype.hasOwnProperty.call(parsed.input.settings.appShell, 'taskManagementStatusTemplate')) {
         for (const project of [...projects.list(), ...projects.listArchived()]) {
           const previousConfig = platformMutableState.appShellSettings.taskManagementStatusTemplate;
@@ -4934,7 +4936,13 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
             if (taskCount > 0 || Object.values(previousConfig.roles).includes(removedStatusId)) {
               return reply
                 .code(409)
-                .send({ error: 'ZEUS_SETTINGS_IMPORT_STATUS_IN_USE', message: 'Settings import cannot remove an in-use task management status without an explicit replacement.', projectId: project.id, statusId: removedStatusId, taskCount });
+                .send({
+                  error: 'ASTRA_SETTINGS_IMPORT_STATUS_IN_USE',
+                  message: 'Settings import cannot remove an in-use task management status without an explicit replacement.',
+                  projectId: project.id,
+                  statusId: removedStatusId,
+                  taskCount,
+                });
             }
           }
         }
@@ -5002,15 +5010,15 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
         scopeKind: 'settings',
         expectedScopeId: () => 'local-business-data-import',
       });
-      if (parsed.input.app !== 'Zeus' || ![1, 2].includes(parsed.input.schemaVersion) || parsed.input.redaction?.secretsRedacted !== true || !parsed.input.data) {
-        return reply.code(400).send({ error: 'ZEUS_INVALID_DATA_IMPORT', message: 'Zeus data import requires a redacted schemaVersion 1 or 2 snapshot' });
+      if (parsed.input.app !== 'Astra' || ![1, 2].includes(parsed.input.schemaVersion) || parsed.input.redaction?.secretsRedacted !== true || !parsed.input.data) {
+        return reply.code(400).send({ error: 'ASTRA_INVALID_DATA_IMPORT', message: 'Astra data import requires a redacted schemaVersion 1 or 2 snapshot' });
       }
       const validationError = validateLocalBusinessDataImport(db, parsed.input);
-      if (validationError) return reply.code(400).send({ error: 'ZEUS_INVALID_DATA_IMPORT', message: validationError });
+      if (validationError) return reply.code(400).send({ error: 'ASTRA_INVALID_DATA_IMPORT', message: validationError });
       const invalidProjectPaths = findInvalidPortableProjectPaths(parsed.input);
       if (invalidProjectPaths.length > 0) {
         return reply.code(400).send({
-          error: 'ZEUS_INVALID_DATA_IMPORT_PROJECT_PATH',
+          error: 'ASTRA_INVALID_DATA_IMPORT_PROJECT_PATH',
           message: `Imported projects must reference existing local directories: ${invalidProjectPaths.slice(0, 3).join(', ')}`,
           invalidProjectPaths: invalidProjectPaths.slice(0, 20),
         });
@@ -5162,7 +5170,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     const commandError = telegramCommandHttpError(error);
     if (commandError) return reply.code(commandError.statusCode).send(commandError.payload);
     const statusCode = typeof error === 'object' && error !== null && typeof (error as { statusCode?: unknown }).statusCode === 'number' ? Number((error as { statusCode: number }).statusCode) : 500;
-    const code = typeof error === 'object' && error !== null && typeof (error as { code?: unknown }).code === 'string' ? String((error as { code: string }).code).slice(0, 128) : 'ZEUS_TELEGRAM_COMMAND_FAILED';
+    const code = typeof error === 'object' && error !== null && typeof (error as { code?: unknown }).code === 'string' ? String((error as { code: string }).code).slice(0, 128) : 'ASTRA_TELEGRAM_COMMAND_FAILED';
     const rawMessage = error instanceof Error ? error.message : String(error);
     return reply.code(statusCode).send({ error: code, message: redactSensitiveText(rawMessage).text.slice(0, 2_048) });
   };
@@ -5391,7 +5399,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       cleanupErrors.push(error);
     }
     if (cleanupErrors.length === 1) throw cleanupErrors[0];
-    if (cleanupErrors.length > 1) throw new AggregateError(cleanupErrors, 'Zeus local-server shutdown cleanup failed.');
+    if (cleanupErrors.length > 1) throw new AggregateError(cleanupErrors, 'Astra local-server shutdown cleanup failed.');
   };
   return {
     close: closeLocalServerResources,

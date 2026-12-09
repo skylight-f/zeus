@@ -1,8 +1,8 @@
-import { type CodexCollaborationMode, type CodexDynamicToolSpec, type CodexThreadGoal, toCodexWireReasoningEffort } from '@zeus/ai-runtime';
-import { isCodexServiceTierId, type CodexServiceTierId } from '@zeus/shared';
+import { type CodexCollaborationMode, type CodexDynamicToolSpec, type CodexThreadGoal, toCodexWireReasoningEffort } from '@astra/ai-runtime';
+import { isCodexServiceTierId, type CodexServiceTierId } from '@astra/shared';
 import { performance } from 'node:perf_hooks';
 import type { ConversationDispatchPerformanceSample } from './performanceObservability.js';
-import type { ConversationCollaborationMode, ConversationNextTurnSettings, ConversationRepository, ZeusConversationGoalRecord, ZeusConversationSubmissionRecord, ZeusConversationWithMessagesRecord } from '@zeus/storage';
+import type { ConversationCollaborationMode, ConversationNextTurnSettings, ConversationRepository, AstraConversationGoalRecord, AstraConversationSubmissionRecord, AstraConversationWithMessagesRecord } from '@astra/storage';
 import { ensureInitialCodexGoal } from './codexGoalApplication.js';
 import type {
   ConversationDispatchContext,
@@ -37,10 +37,10 @@ import type { ConversationSegmentLifecycle } from './conversationExecutionCoordi
 import { readDelegatedTaskText } from './localUserSubmissionProjection.js';
 import { isServiceTierUnavailableError } from './codexServiceTierDowngrade.js';
 import { persistThreadProviderSettings } from './codexThreadMetadataProjection.js';
-import type { ZeusToolBroker } from './zeusToolRegistry.js';
+import type { AstraToolBroker } from './astraToolRegistry.js';
 
 /** 新建和恢复共用完整宿主目录，补充来源工具时保留已有工具与 Plugin 入口。 */
-export function codexConversationDynamicTools(broker: ZeusToolBroker | undefined, pluginTools: CodexDynamicToolSpec[] = []): CodexDynamicToolSpec[] {
+export function codexConversationDynamicTools(broker: AstraToolBroker | undefined, pluginTools: CodexDynamicToolSpec[] = []): CodexDynamicToolSpec[] {
   return [...conversationToolResultDynamicTools(), ...(broker ? broker.registry.codexTools : []), ...pluginTools];
 }
 
@@ -64,11 +64,11 @@ interface CodexNativeDispatchPipelineDependencies {
   runStates: Map<string, NativeConversationRunState>;
   contexts: Map<string, ConversationDispatchContext>;
   volatileSubmissionText: Map<string, string>;
-  zeusToolBroker?: ZeusToolBroker;
+  astraToolBroker?: AstraToolBroker;
 
-  accepted(submission: ZeusConversationSubmissionRecord, status: NativeOperationStatus, providerThreadId: string | null, providerTurnId: string | null): NativeAcceptedOperation;
+  accepted(submission: AstraConversationSubmissionRecord, status: NativeOperationStatus, providerThreadId: string | null, providerTurnId: string | null): NativeAcceptedOperation;
 
-  dispatchContextForSubmission(submission: ZeusConversationSubmissionRecord): ConversationDispatchContext;
+  dispatchContextForSubmission(submission: AstraConversationSubmissionRecord): ConversationDispatchContext;
 
   ensureConversationExecutionContext(conversationId: string, mode: 'dispatch', allowProductConversation?: boolean): Promise<void>;
 
@@ -76,39 +76,39 @@ interface CodexNativeDispatchPipelineDependencies {
 
   executeSessionCommand: NativeSessionCommandExecutor;
 
-  inferRunState(conversation: ZeusConversationWithMessagesRecord): NativeConversationRunState;
+  inferRunState(conversation: AstraConversationWithMessagesRecord): NativeConversationRunState;
 
   markConversationProviderArchived(conversationId: string, error: unknown): void;
 
   nextTurnSettingsFromContext(context: ConversationDispatchContext): ConversationNextTurnSettings;
 
-  persistProviderReportedServiceTierDowngrade(conversationId: string, submission: ZeusConversationSubmissionRecord, context: ConversationDispatchContext, actualServiceTier: string | null): void;
+  persistProviderReportedServiceTierDowngrade(conversationId: string, submission: AstraConversationSubmissionRecord, context: ConversationDispatchContext, actualServiceTier: string | null): void;
 
   /** 保存标准速度重试所用的上下文及被拒绝的原档位。 */
-  persistSubmissionDispatchContext(submission: ZeusConversationSubmissionRecord, context: ConversationDispatchContext, rejectedServiceTier: CodexServiceTierId): void;
+  persistSubmissionDispatchContext(submission: AstraConversationSubmissionRecord, context: ConversationDispatchContext, rejectedServiceTier: CodexServiceTierId): void;
 
-  planControlModeForSubmission(submission: ZeusConversationSubmissionRecord): ConversationCollaborationMode | null;
+  planControlModeForSubmission(submission: AstraConversationSubmissionRecord): ConversationCollaborationMode | null;
 
-  projectGoal(conversationId: string, goal: CodexThreadGoal, providerTurnId: string | null, occurredAt: string): ZeusConversationGoalRecord;
+  projectGoal(conversationId: string, goal: CodexThreadGoal, providerTurnId: string | null, occurredAt: string): AstraConversationGoalRecord;
 
-  recordServiceTierDowngrade(conversationId: string, submission: ZeusConversationSubmissionRecord, context: ConversationDispatchContext, reason: 'model_unsupported' | 'app_server_rejected', actualServiceTier?: string | null): void;
+  recordServiceTierDowngrade(conversationId: string, submission: AstraConversationSubmissionRecord, context: ConversationDispatchContext, reason: 'model_unsupported' | 'app_server_rejected', actualServiceTier?: string | null): void;
 
   /** 回执异常后核对先到达的用户回显，不重新发送原请求。 */
   reconcilePersistedUserMessageAcceptances(conversationId: string): number;
 
-  recoverPausedConversation(conversationId: string, mode: 'dispatch'): Promise<ZeusConversationWithMessagesRecord>;
+  recoverPausedConversation(conversationId: string, mode: 'dispatch'): Promise<AstraConversationWithMessagesRecord>;
 
-  requireConversation(conversationId: string): ZeusConversationWithMessagesRecord;
+  requireConversation(conversationId: string): AstraConversationWithMessagesRecord;
 
   requestQueueDrain(): void;
 
   restoreArchivedProviderThread(conversationId: string): Promise<NativeQueueSnapshot>;
 
-  submissionGoalObjective(submission: ZeusConversationSubmissionRecord): string | null;
+  submissionGoalObjective(submission: AstraConversationSubmissionRecord): string | null;
 
-  submissionProviderInput(submission: ZeusConversationSubmissionRecord, context: ConversationDispatchContext): Record<string, unknown>[];
+  submissionProviderInput(submission: AstraConversationSubmissionRecord, context: ConversationDispatchContext): Record<string, unknown>[];
 
-  submissionText(submission: ZeusConversationSubmissionRecord): string;
+  submissionText(submission: AstraConversationSubmissionRecord): string;
 }
 
 export function createCodexNativeDispatchPipeline(dependencies: CodexNativeDispatchPipelineDependencies) {
@@ -142,7 +142,7 @@ export function createCodexNativeDispatchPipeline(dependencies: CodexNativeDispa
     submissionProviderInput,
     submissionText,
     volatileSubmissionText,
-    zeusToolBroker,
+    astraToolBroker,
   } = dependencies;
   const dispatchLeases = new Map<string, NativeConversationDispatchLease>();
   const now = options.now;
@@ -188,8 +188,8 @@ export function createCodexNativeDispatchPipeline(dependencies: CodexNativeDispa
   }
 
   function dispatchSubmission(
-    conversationInput: ZeusConversationWithMessagesRecord | ReturnType<ConversationRepository['create']>,
-    submission: ZeusConversationSubmissionRecord,
+    conversationInput: AstraConversationWithMessagesRecord | ReturnType<ConversationRepository['create']>,
+    submission: AstraConversationSubmissionRecord,
     providerWriteLifecycle?: NativeProviderWriteLifecycle,
     providerArchiveRecoveryAttempted = false,
     segmentLifecycle?: ConversationSegmentLifecycle,
@@ -221,8 +221,8 @@ export function createCodexNativeDispatchPipeline(dependencies: CodexNativeDispa
   }
 
   async function dispatchSubmissionWithLease(
-    conversationInput: ZeusConversationWithMessagesRecord | ReturnType<ConversationRepository['create']>,
-    submission: ZeusConversationSubmissionRecord,
+    conversationInput: AstraConversationWithMessagesRecord | ReturnType<ConversationRepository['create']>,
+    submission: AstraConversationSubmissionRecord,
     lease: NativeConversationDispatchLease,
     providerArchiveRecoveryAttempted: boolean,
     segmentLifecycle?: ConversationSegmentLifecycle,
@@ -233,7 +233,7 @@ export function createCodexNativeDispatchPipeline(dependencies: CodexNativeDispa
     /** 异步阶段始终沿用同一会话身份，不依赖恢复过程重赋值的记录对象。 */
     const conversationId = conversationInput.id;
     let conversation = options.conversations.getById(conversationId);
-    if (!conversation) throw coordinatorError('ZEUS_NATIVE_CONVERSATION_NOT_FOUND', 'Native conversation was not found.');
+    if (!conversation) throw coordinatorError('ASTRA_NATIVE_CONVERSATION_NOT_FOUND', 'Native conversation was not found.');
     try {
       await measureDispatchPhase(conversationId, submission.id, 'execution_context', () => ensureConversationExecutionContext(conversationId, 'dispatch', segmentLifecycle?.requiresNewSegment === true));
       assertSubmissionDispatchable(submission.id);
@@ -352,11 +352,11 @@ export function createCodexNativeDispatchPipeline(dependencies: CodexNativeDispa
       const developerInstructions = [developerInstructionsFor(context, options.browserAutomation !== undefined), pluginPreparation?.developerInstructions ?? ''].filter(Boolean).join('\n');
       /** 默认轮补充执行清单规则；计划轮必须把协作模板完全交还 app-server。 */
       const turnDeveloperInstructions = context.workMode === 'default' ? [developerInstructions, defaultModeDeveloperInstructions()].filter(Boolean).join('\n') : null;
-      const dynamicTools = codexConversationDynamicTools(zeusToolBroker, pluginPreparation?.codexDynamicTools);
+      const dynamicTools = codexConversationDynamicTools(astraToolBroker, pluginPreparation?.codexDynamicTools);
       if (retryProviderThreadId) {
         // 首轮被拒绝后恢复已创建的候选线程，避免重新提交 thread/start 或改写其请求身份。
         const resumed = await options.manager.resumeThread({ threadId: retryProviderThreadId, cwd: context.projectLocalPath, dynamicTools, contextCapacityTokens: context.contextCapacityTokens });
-        if (resumed.id !== retryProviderThreadId) throw coordinatorError('ZEUS_CODEX_THREAD_IDENTITY_MISMATCH', 'Codex returned a different thread during dispatch retry.');
+        if (resumed.id !== retryProviderThreadId) throw coordinatorError('ASTRA_CODEX_THREAD_IDENTITY_MISMATCH', 'Codex returned a different thread during dispatch retry.');
         providerThreadAuthority.markSubscribed(resumed.id);
       }
       const providerBootstrapUtf8Bytes = Buffer.byteLength(
@@ -547,7 +547,7 @@ export function createCodexNativeDispatchPipeline(dependencies: CodexNativeDispa
       const transferredGoal = goalControl?.source === 'handoff' ? options.goals.get(conversation.id) : undefined;
       const initialGoalObjective = submissionGoalObjective(submission) ?? transferredGoal?.objective;
       const remainingBudget = transferredGoal?.tokenBudget === null || transferredGoal === undefined ? undefined : Math.max(0, transferredGoal.tokenBudget - transferredGoal.tokensUsed);
-      // 原生接口只接受正预算；零余额使用暂停状态，真实总预算仍由 Zeus 账本保存。
+      // 原生接口只接受正预算；零余额使用暂停状态，真实总预算仍由 Astra 账本保存。
       const nativeTokenBudget = remainingBudget === 0 ? null : (remainingBudget ?? null);
       const initialGoalStatus =
         transferredGoal?.tokenBudget !== null && transferredGoal && !goalControl?.usageComplete
@@ -739,7 +739,7 @@ export function createCodexNativeDispatchPipeline(dependencies: CodexNativeDispa
     } catch (cause) {
       /** 输入已被明确拒绝，重试同一内容只会掩盖长度错误。 */
       const inputTooLong = cause instanceof Error && isRuntimeRejected(cause) && /^Input exceeds the maximum length of \d+ characters\.?$/u.test(cause.message);
-      const error = inputTooLong ? Object.assign(coordinatorError('ZEUS_CODEX_INPUT_TOO_LONG', cause.message), { cause, dispatchDisposition: 'runtime_rejected' }) : cause;
+      const error = inputTooLong ? Object.assign(coordinatorError('ASTRA_CODEX_INPUT_TOO_LONG', cause.message), { cause, dispatchDisposition: 'runtime_rejected' }) : cause;
       const fallbackTier = !serviceTierFallbackAttempted && isCodexServiceTierId(context.serviceTier) && isServiceTierUnavailableError(error, context.serviceTier) ? context.serviceTier : null;
       /** 需要恢复首轮线程时仍可重试一次；长度拒绝必须减少输入。 */
       const retryStart = !inputTooLong && !fallbackTier && !turnStartRetryAttempted && threadStartedForSubmission && isRuntimeRejected(error);

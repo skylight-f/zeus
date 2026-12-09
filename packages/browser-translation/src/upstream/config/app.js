@@ -1,4 +1,4 @@
-/* Modified for Zeus on 2026-11-04; see UPSTREAM.md for host adaptations. */
+/* Modified for Astra on 2026-11-04; see UPSTREAM.md for host adaptations. */
 /**
  * @file app.js
  * @description 定义应用的基本信息与全局 UI 常量，例如 DOM 注入元素的 ID、版本解析以及主题名称。

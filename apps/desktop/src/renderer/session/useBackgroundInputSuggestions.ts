@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from 'react';
-import type { ZeusRealtimeEvent } from '../apiClient.js';
-import type { InputSuggestionSettings } from '@zeus/shared';
+import type { AstraRealtimeEvent } from '../apiClient.js';
+import type { InputSuggestionSettings } from '@astra/shared';
 import type { WorkspacePageProps } from '../features/workspace/workspaceContracts.js';
 import {
   configureAutomaticInputSuggestionClient,
@@ -17,7 +17,7 @@ export function useBackgroundInputSuggestions(options: {
   client: WorkspacePageProps['nativeConversationClient'];
   /** 手动输入与自动投影继续共用同一配置身份。 */
   settings: InputSuggestionSettings | undefined;
-}): (event: ZeusRealtimeEvent) => void {
+}): (event: AstraRealtimeEvent) => void {
   const { client } = options;
   const modelKey = inputSuggestionIdentity({ settings: options.settings }).modelKey;
   const enabled = options.settings?.enabled === true;
@@ -28,7 +28,7 @@ export function useBackgroundInputSuggestions(options: {
   useEffect(() => {
     if (options.settings !== undefined) synchronizeInputSuggestionSettings(modelKey, enabled);
   }, [modelKey, enabled, options.settings]);
-  return useCallback((event: ZeusRealtimeEvent) => {
+  return useCallback((event: AstraRealtimeEvent) => {
     if (event.type === 'server.connected' || event.type === 'input_suggestions.network.changed') {
       refreshAutomaticInputSuggestions();
       return;

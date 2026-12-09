@@ -13,12 +13,12 @@
     "sourceMap": true,
     "baseUrl": ".",
     "paths": {
-      "@zeus/shared": ["packages/shared/src/index.ts"],
-      "@zeus/storage": ["packages/storage/src/index.ts"],
-      "@zeus/local-server": ["packages/local-server/src/index.ts"],
-      "@zeus/ai-runtime": ["packages/ai-runtime/src/index.ts"],
-      "@zeus/git-core": ["packages/git-core/src/index.ts"],
-      "@zeus/storage/platform-security": ["packages/storage/src/platformSecurity.ts"]
+      "@astra/shared": ["packages/shared/src/index.ts"],
+      "@astra/storage": ["packages/storage/src/index.ts"],
+      "@astra/local-server": ["packages/local-server/src/index.ts"],
+      "@astra/ai-runtime": ["packages/ai-runtime/src/index.ts"],
+      "@astra/git-core": ["packages/git-core/src/index.ts"],
+      "@astra/storage/platform-security": ["packages/storage/src/platformSecurity.ts"]
     }
   }
 }

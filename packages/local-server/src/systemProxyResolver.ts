@@ -53,7 +53,7 @@ function routes(reference, target) {
 }
 // 目标通过私有进程环境传入，不把网址或查询凭据放入命令行。
 function run() {
-  var target = $.NSURL.URLWithString($.NSProcessInfo.processInfo.environment.objectForKey('ZEUS_SYSTEM_PROXY_TARGET'));
+  var target = $.NSURL.URLWithString($.NSProcessInfo.processInfo.environment.objectForKey('ASTRA_SYSTEM_PROXY_TARGET'));
   return JSON.stringify(routes($.CFNetworkCopyProxiesForURL(target, $.CFNetworkCopySystemProxySettings()), target));
 }`;
 
@@ -61,7 +61,7 @@ function run() {
 const windowsSystemProxyScript = `
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-$target = [Uri][Environment]::GetEnvironmentVariable('ZEUS_SYSTEM_PROXY_TARGET')
+$target = [Uri][Environment]::GetEnvironmentVariable('ASTRA_SYSTEM_PROXY_TARGET')
 $proxy = [Net.WebRequest]::GetSystemWebProxy()
 if ($null -eq $proxy -or $proxy.IsBypassed($target)) {
   '[{"kind":"direct"}]'
@@ -112,7 +112,7 @@ async function querySystemProxyRoutes(target: URL): Promise<SystemProxyRoute[]> 
   try {
     if (process.platform === 'darwin') {
       /** JXA 仅调用系统网络框架，不启动窗口或读取模型凭据。 */
-      const result = await execFileAsync('/usr/bin/osascript', ['-l', 'JavaScript', '-e', macSystemProxyScript], { env: { ...process.env, ZEUS_SYSTEM_PROXY_TARGET: target.href }, timeout: 10_000, maxBuffer: 65_536 });
+      const result = await execFileAsync('/usr/bin/osascript', ['-l', 'JavaScript', '-e', macSystemProxyScript], { env: { ...process.env, ASTRA_SYSTEM_PROXY_TARGET: target.href }, timeout: 10_000, maxBuffer: 65_536 });
       return parseSystemProxyRoutes(result.stdout);
     }
     if (process.platform === 'win32') {
@@ -120,7 +120,7 @@ async function querySystemProxyRoutes(target: URL): Promise<SystemProxyRoute[]> 
       const executable = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
       /** 网址只通过子进程环境传入，不参与 PowerShell 命令解析。 */
       const result = await execFileAsync(executable, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', windowsSystemProxyScript], {
-        env: { ...process.env, ZEUS_SYSTEM_PROXY_TARGET: target.href },
+        env: { ...process.env, ASTRA_SYSTEM_PROXY_TARGET: target.href },
         windowsHide: true,
         timeout: 10_000,
         maxBuffer: 65_536,

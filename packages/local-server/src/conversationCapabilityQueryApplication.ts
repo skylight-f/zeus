@@ -1,4 +1,4 @@
-import type { ConversationFeatureCatalog, ConversationFeatureAvailability, TaskPushNoteOption } from '@zeus/shared';
+import type { ConversationFeatureCatalog, ConversationFeatureAvailability, TaskPushNoteOption } from '@astra/shared';
 import { createHash } from 'node:crypto';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import {
@@ -12,8 +12,8 @@ import {
   type CodexTransportState,
   type CopilotModelInfo,
   type SelectableConnectionModel,
-} from '@zeus/ai-runtime';
-import { buildTaskBranchName, buildTaskBranchPrefix, type GitRepositoryContext } from '@zeus/git-core';
+} from '@astra/ai-runtime';
+import { buildTaskBranchName, buildTaskBranchPrefix, type GitRepositoryContext } from '@astra/git-core';
 import { mapWithConcurrency } from './localServerPlatformSupport.js';
 import { readProjectRepositoryDiscovery } from './projectRepositoryDiscovery.js';
 import type {
@@ -26,12 +26,12 @@ import type {
   TaskEnvironmentRepository,
   TaskRepository,
   TaskWorkspaceRepository,
-  ZeusConversationWithMessagesRecord,
-  ZeusProjectRecord,
-  ZeusProjectRepositoryRecord,
-  ZeusTaskEnvironmentRecord,
-  ZeusTaskRecord,
-} from '@zeus/storage';
+  AstraConversationWithMessagesRecord,
+  AstraProjectRecord,
+  AstraProjectRepositoryRecord,
+  AstraTaskEnvironmentRecord,
+  AstraTaskRecord,
+} from '@astra/storage';
 
 interface TaskPushContextProjection {
   revision: string;
@@ -59,7 +59,7 @@ export interface TaskPushGitReadPort {
 
 interface ConversationCapabilityQueryPorts {
   /** 已存在的目录与运行验收证据只读投影，不为查询启动引擎。 */
-  readContextCapacitySupport?: (model: ConversationCapabilityModel) => import('@zeus/shared').ContextCapacityCapability;
+  readContextCapacitySupport?: (model: ConversationCapabilityModel) => import('@astra/shared').ContextCapacityCapability;
   /** 只读取本地仓库发现的持久状态，不启动扫描。 */
   settings: Pick<SettingRepository, 'getJson'>;
   projects: Pick<ProjectRepository, 'getById'>;
@@ -86,8 +86,8 @@ interface ConversationCapabilityQueryPorts {
   readAntigravityModels?: () => AntigravityModel[];
   git: TaskPushGitReadPort;
   taskContext: {
-    read(project: ZeusProjectRecord, task: ZeusTaskRecord): TaskPushContextProjection;
-    readAttachmentOptions(project: ZeusProjectRecord, task: ZeusTaskRecord): unknown[];
+    read(project: AstraProjectRecord, task: AstraTaskRecord): TaskPushContextProjection;
+    readAttachmentOptions(project: AstraProjectRecord, task: AstraTaskRecord): unknown[];
   };
   /** 读取全局默认模型；项目级默认模型已移除，新项目沿用该默认值。 */
   readDefaultModel(): string | null;
@@ -99,7 +99,7 @@ interface ConversationCapabilityQueryPorts {
 
 export interface ConversationCapabilityModel {
   /** 服务端可验证的指定预算与不可用原因。 */
-  contextCapacity?: import('@zeus/shared').ContextCapacityCapability;
+  contextCapacity?: import('@astra/shared').ContextCapacityCapability;
   id: string;
   model: string;
   displayName?: string;
@@ -202,9 +202,9 @@ export class ConversationCapabilityQueryApplication {
   async readTaskPush(projectId: string, rawTaskId: string | undefined, options: { readProviderAccount?: boolean } = {}): Promise<Record<string, unknown>> {
     const project = this.requireProject(projectId);
     const taskId = rawTaskId?.trim();
-    if (!taskId) throw queryError('ZEUS_TASK_ID_REQUIRED', 'taskId is required', 400);
+    if (!taskId) throw queryError('ASTRA_TASK_ID_REQUIRED', 'taskId is required', 400);
     const task = this.ports.tasks.getById(taskId);
-    if (!task || task.projectId !== project.id) throw queryError('ZEUS_TASK_NOT_FOUND', 'Task not found', 404);
+    if (!task || task.projectId !== project.id) throw queryError('ASTRA_TASK_NOT_FOUND', 'Task not found', 404);
     /** 同一次能力快照冻结当前设置，避免仓库并发读取时出现多个分支前缀。 */
     const taskBranchPrefix = this.ports.readTaskBranchPrefix();
     const taskContext = this.ports.taskContext.read(project, task);
@@ -275,7 +275,7 @@ export class ConversationCapabilityQueryApplication {
         defaultRemoteName: primaryRepository?.defaultRemoteName ?? '',
         sourceRefs: primaryRepository?.sourceRefs ?? [],
         suggestedBranchName: primaryRepository?.suggestedBranchName ?? buildTaskBranchName(task.taskCode, task.title, this.ports.environments.listByTask(task.id).length + 1, taskBranchPrefix),
-        worktreeRoot: join(dirname(project.localPath), '.zeus-worktrees'),
+        worktreeRoot: join(dirname(project.localPath), '.astra-worktrees'),
       },
     };
   }
@@ -286,7 +286,7 @@ export class ConversationCapabilityQueryApplication {
 
   /** 组装统一模型能力；调用方已开始目录读取时直接复用，避免串行等待账号。 */
   async buildConversationCapabilities(
-    project: ZeusProjectRecord,
+    project: AstraProjectRecord,
     codexCapabilities: CodexCapabilitiesSnapshot | null,
     codexAccount: CodexAccountSnapshot | UnavailableCodexAccount,
     preloadedConnectionCatalog?: SelectableConnectionModel[],
@@ -298,9 +298,9 @@ export class ConversationCapabilityQueryApplication {
       ...model,
       contextCapacity: this.ports.readContextCapacitySupport?.(model),
     }));
-    if (models.length === 0) throw queryError('ZEUS_MODEL_UNAVAILABLE', '当前项目没有可用模型。');
+    if (models.length === 0) throw queryError('ASTRA_MODEL_UNAVAILABLE', '当前项目没有可用模型。');
     const defaultModel = this.ports.readDefaultModel();
-    // 新项目沿用 Zeus 全局默认模型；会话/推送模型由各入口的“记住上次选择”覆盖。
+    // 新项目沿用 Astra 全局默认模型；会话/推送模型由各入口的“记住上次选择”覆盖。
     const preferredModel = defaultModel ? (resolveModelCapability(models, defaultModel)?.id ?? defaultModel) : (models.find((candidate) => candidate.available !== false)?.id ?? null);
     return {
       goals: codexCapabilities?.goals ?? { supported: false, enabled: false, stage: null },
@@ -314,7 +314,7 @@ export class ConversationCapabilityQueryApplication {
   }
 
   /** 目录查询只读本地账户缓存，单一供应商账号故障不能阻断其他来源。 */
-  private async readExisting(project: ZeusProjectRecord, options: { readProviderAccount?: boolean; selectedModelRef?: string } = {}): Promise<ConversationCapabilitiesSnapshot> {
+  private async readExisting(project: AstraProjectRecord, options: { readProviderAccount?: boolean; selectedModelRef?: string } = {}): Promise<ConversationCapabilitiesSnapshot> {
     const transport = this.ports.provider.getState();
     const codexCapabilities = this.ports.codexNativeEnabled() && transport.type === 'ready' ? transport.capabilities : null;
     /** 缓存缺失属于未知状态，只有其他读取异常才将 Codex 标记为不可用。 */
@@ -323,7 +323,7 @@ export class ConversationCapabilityQueryApplication {
     const [codexAccount, connectionCatalog] = await Promise.all([
       codexCapabilities && options.readProviderAccount !== false
         ? this.ports.provider.readAccount({ cachedOnly: true }).catch((error: unknown) => {
-            codexAccountReadFailed = !isRecord(error) || error.code !== 'ZEUS_CODEX_ACCOUNT_SNAPSHOT_UNAVAILABLE';
+            codexAccountReadFailed = !isRecord(error) || error.code !== 'ASTRA_CODEX_ACCOUNT_SNAPSHOT_UNAVAILABLE';
             return this.unavailableCodexAccount();
           })
         : Promise.resolve(this.unavailableCodexAccount()),
@@ -340,7 +340,7 @@ export class ConversationCapabilityQueryApplication {
       }
       return snapshot;
     } catch (error) {
-      if (!isRecord(error) || error.code !== 'ZEUS_MODEL_UNAVAILABLE') throw error;
+      if (!isRecord(error) || error.code !== 'ASTRA_MODEL_UNAVAILABLE') throw error;
       return {
         generationId: codexCapabilities?.generationId ?? 'provider-unavailable',
         initializedAt: codexCapabilities?.initializedAt ?? this.ports.now().toISOString(),
@@ -355,11 +355,11 @@ export class ConversationCapabilityQueryApplication {
     }
   }
 
-  private async readRepositoryCapability(project: ZeusProjectRecord, task: ZeusTaskRecord, registered: ZeusProjectRepositoryRecord, taskBranchPrefix: string) {
+  private async readRepositoryCapability(project: AstraProjectRecord, task: AstraTaskRecord, registered: AstraProjectRepositoryRecord, taskBranchPrefix: string) {
     try {
       const repository = await this.ports.git.readRepositoryContext(registered.localPath);
       const clean = await this.ports.git.readWorktreeClean(registered.localPath, this.repositoryIgnoredPaths(project.id, registered.id, registered.localPath));
-      if (!repository.isRepository) throw queryError('ZEUS_PROJECT_REPOSITORY_UNAVAILABLE', `Project repository is unavailable: ${registered.relativePath}`);
+      if (!repository.isRepository) throw queryError('ASTRA_PROJECT_REPOSITORY_UNAVAILABLE', `Project repository is unavailable: ${registered.relativePath}`);
       const defaultRemoteName = repository.remotes.includes('origin') ? 'origin' : (repository.remotes[0] ?? '');
       /** unborn 当前分支没有 refs/heads 记录，但已经是 Git 确认的本地来源。 */
       const localSourceBranches = !repository.detached && !repository.headSha && repository.branch && !repository.localBranches.includes(repository.branch) ? [repository.branch, ...repository.localBranches] : repository.localBranches;
@@ -435,7 +435,7 @@ export class ConversationCapabilityQueryApplication {
   }
 
   /** 与实际继续环境的校验一致，关闭状态检查所有仓库成员。 */
-  private readEnvironmentMembers(environment: ZeusTaskEnvironmentRecord) {
+  private readEnvironmentMembers(environment: AstraTaskEnvironmentRecord) {
     /** 仓库状态与会话占用分别决定关闭和暂时占用。 */
     const workspaces = this.ports.workspaces.listByEnvironment(environment.id);
     return {
@@ -466,14 +466,14 @@ export class ConversationCapabilityQueryApplication {
     }
   }
 
-  private conversationHasActiveWork(conversation: ZeusConversationWithMessagesRecord): boolean {
+  private conversationHasActiveWork(conversation: AstraConversationWithMessagesRecord): boolean {
     const hasPendingWrite = this.ports.submissions.hasInFlightByConversation(conversation.id);
     return hasPendingWrite || conversation.providerState === 'binding' || conversation.providerState === 'active' || conversation.providerState === 'waiting';
   }
 
-  private requireProject(projectId: string): ZeusProjectRecord {
+  private requireProject(projectId: string): AstraProjectRecord {
     const project = this.ports.projects.getById(projectId);
-    if (!project) throw queryError('ZEUS_PROJECT_NOT_FOUND', 'Project not found', 404);
+    if (!project) throw queryError('ASTRA_PROJECT_NOT_FOUND', 'Project not found', 404);
     return project;
   }
 }
@@ -573,7 +573,7 @@ function conversationFeatureCatalog(model: ConversationCapabilityModel, piTools:
   const unknown = (reason: string): ConversationFeatureAvailability => ({ state: 'unknown', reason });
   const unavailable = (reason: string): ConversationFeatureAvailability => ({ state: 'unsupported', reason });
   if (model.agentKind === 'antigravity') {
-    /** agy 自己提供工具和上下文，Zeus 展示 ACP 实际请求的权限。 */
+    /** agy 自己提供工具和上下文，Astra 展示 ACP 实际请求的权限。 */
     const localOnly = unavailable('此功能在 Antigravity 会话中不可用。');
     return {
       skills: localOnly,
@@ -598,7 +598,7 @@ function conversationFeatureCatalog(model: ConversationCapabilityModel, piTools:
       : nativeKernel
         ? unknown('app-server 未逐项报告本轮工具目录；实际可用性还取决于工作模式，允许正常尝试。')
         : piTools.has(name)
-          ? available('已注册 Zeus 共用工具。')
+          ? available('已注册 Astra 共用工具。')
           : unknown('当前执行内核尚未报告该工具，允许正常尝试。');
   const external = unknown('以本轮已启用的 MCP 和实际工具目录为准；调用时返回具体配置或接口错误。');
   const result: ConversationFeatureCatalog = {
@@ -614,13 +614,13 @@ function conversationFeatureCatalog(model: ConversationCapabilityModel, piTools:
     autoReview: model.agentKind === 'copilot' ? unavailable('Copilot 独立权限审查尚未接入；工具审批需人工处理。') : nativeKernel ? unknown('原生接口支持请求独立审批审查；是否启用以实际调用回报为准，允许正常尝试。') : tools('bash'),
     mcp: external,
     search: { ...external, reason: '搜索通过当前已启用 MCP 提供；未注册搜索服务时明确报告。' },
-    browser: unknown('以本轮 Zeus 浏览器工具注册和浏览器状态为准。'),
+    browser: unknown('以本轮 Astra 浏览器工具注册和浏览器状态为准。'),
   };
   if (!model.available) for (const key of Object.keys(result) as Array<keyof ConversationFeatureCatalog>) result[key] = { state: 'needs_configuration', reason: model.availabilityReason };
   return result;
 }
 
-function createTaskRuntimePrompt(task: ZeusTaskRecord): string {
+function createTaskRuntimePrompt(task: AstraTaskRecord): string {
   return buildAiRuntimePrompt({
     taskTitle: task.title,
     taskType: task.taskType,
@@ -633,7 +633,7 @@ function createTaskRuntimePrompt(task: ZeusTaskRecord): string {
   });
 }
 
-function repositoryRevision(repositories: ZeusProjectRepositoryRecord[]): string {
+function repositoryRevision(repositories: AstraProjectRepositoryRecord[]): string {
   return createHash('sha256')
     .update(
       repositories

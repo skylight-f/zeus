@@ -20,10 +20,10 @@ async function publishReleaseAssets(directory, windowsOnly) {
   const groups = await waitForReleaseOperations(
     platforms.map(async (platform) => {
       /** 平台清单必须精确属于本次官方稳定候选。 */
-      const name = platform === 'win32' ? 'zeus-release-manifest-win32.json' : 'zeus-release-manifest.json';
+      const name = platform === 'win32' ? 'astra-release-manifest-win32.json' : 'astra-release-manifest.json';
       const manifest = JSON.parse(await readFile(join(directory, name), 'utf8'));
       if (
-        manifest.app !== 'Zeus' ||
+        manifest.app !== 'Astra' ||
         manifest.repository !== 'imchenway/zeus' ||
         manifest.channel !== 'stable' ||
         manifest.schemaVersion !== 1 ||
@@ -37,7 +37,7 @@ async function publishReleaseAssets(directory, windowsOnly) {
       if (!Array.isArray(manifest.artifacts) || manifest.artifacts.length !== architectures.length) throw new Error(`GitHub 安装包数量不符：${name}`);
       const installers = await waitForReleaseOperations(
         architectures.map(async (arch) => {
-          const fileName = `Zeus-${version}${platform === 'win32' ? '-win32' : ''}-${arch}.${platform === 'win32' ? 'exe' : 'dmg'}`;
+          const fileName = `Astra-${version}${platform === 'win32' ? '-win32' : ''}-${arch}.${platform === 'win32' ? 'exe' : 'dmg'}`;
           const artifact = manifest.artifacts.find((entry) => entry.arch === arch);
           if (
             !artifact ||

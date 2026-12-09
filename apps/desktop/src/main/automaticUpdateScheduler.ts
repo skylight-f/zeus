@@ -31,7 +31,7 @@ interface CreateAutomaticUpdateSchedulerOptions {
   onIndicatorChange: (state: HomebrewUpdateIndicatorState) => void;
   /** 下载完成通知区分手动安装与重启安装；点击保留窗口打开结果。 */
   notifyReady: (latestVersion: string, showProgress: () => Promise<void>, manualInstall: boolean) => boolean;
-  /** 与 Zeus 检测共用到期触发，受管 Codex 经过持久化门禁后进入既有安全更新链。 */
+  /** 与 Astra 检测共用到期触发，受管 Codex 经过持久化门禁后进入既有安全更新链。 */
   updateCodexAutomatically?: (reserveUpdate: ReserveAutomaticCodexUpdate) => Promise<void>;
 }
 
@@ -99,9 +99,9 @@ export function createAutomaticUpdateScheduler(options: CreateAutomaticUpdateSch
     checking = true;
     try {
       /** 两类更新从同一个到期点开始，任一失败都不阻断另一类。 */
-      const [zeusResult, companionResult] = await Promise.allSettled([options.controller.checkAutomatically({ blockedPrepareVersion: persisted.blockedPrepareVersion }), options.updateCodexAutomatically?.(reserveCodexUpdate)]);
-      const loaded = zeusResult.status === 'fulfilled' ? zeusResult.value : false;
-      if (zeusResult.status === 'rejected') console.warn('Zeus 自动更新检测失败。', zeusResult.reason);
+      const [astraResult, companionResult] = await Promise.allSettled([options.controller.checkAutomatically({ blockedPrepareVersion: persisted.blockedPrepareVersion }), options.updateCodexAutomatically?.(reserveCodexUpdate)]);
+      const loaded = astraResult.status === 'fulfilled' ? astraResult.value : false;
+      if (astraResult.status === 'rejected') console.warn('Astra 自动更新检测失败。', astraResult.reason);
       if (companionResult.status === 'rejected') console.warn('Codex 后台更新未完成；已发起的目标不会自动重发，请在设置中检查。', companionResult.reason);
       if (!loaded && !stopped) scheduleAt(Date.now() + (options.failedCheckRetryMs ?? defaultFailedCheckRetryMs));
     } finally {
@@ -203,17 +203,17 @@ export function createAutomaticUpdateScheduler(options: CreateAutomaticUpdateSch
         }
       })
       .catch((error: unknown) => {
-        console.warn('Zeus 无法持久化自动更新状态。', error);
+        console.warn('Astra 无法持久化自动更新状态。', error);
         return false;
       });
     return persistChain;
   }
 
-  /** 恢复同一份调度文件；Zeus 自身版本变化不能清除 Codex 的安装防重记录。 */
+  /** 恢复同一份调度文件；Astra 自身版本变化不能清除 Codex 的安装防重记录。 */
   async function start(): Promise<void> {
     if (started || stopped) return;
     started = true;
-    /** 当前指示器仅用来替换不再匹配 Zeus 版本的旧展示状态。 */
+    /** 当前指示器仅用来替换不再匹配 Astra 版本的旧展示状态。 */
     const restored = await readPersistedState(options.statePath, persisted);
     persisted = restored;
     options.controller.restoreIndicatorState(restored.indicator);
@@ -264,7 +264,7 @@ async function readPersistedState(path: string, fallback: PersistedAutomaticUpda
     /** 缺失字段只表示该文件由尚未记录 Codex 安装目标的旧程序创建。 */
     const codexUpdateAttempts = value.codexUpdateAttempts === undefined ? [] : value.codexUpdateAttempts;
     if (codexUpdateAttempts !== null && (!Array.isArray(codexUpdateAttempts) || !codexUpdateAttempts.every(isAutomaticCodexUpdateTarget))) throw new Error('Codex 自动安装记录格式无效。');
-    /** Zeus 升级后仍按原规则重置自己的调度展示，但保留独立的 Codex 安装记录。 */
+    /** Astra 升级后仍按原规则重置自己的调度展示，但保留独立的 Codex 安装记录。 */
     if (!isIndicatorState(value.indicator, fallback.indicator.currentVersion)) return { ...fallback, codexUpdateAttempts };
     return {
       schemaVersion: 1,

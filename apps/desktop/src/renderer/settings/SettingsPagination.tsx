@@ -1,7 +1,7 @@
 import { CaretLeftIcon } from '@phosphor-icons/react/dist/csr/CaretLeft';
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight';
 import { Button } from '../ui/Button.js';
-import { ZeusSelect } from '../ZeusSelect.js';
+import { AstraSelect } from '../AstraSelect.js';
 
 /** 设置中的长列表统一每页十条，避免将整个历史一次铺满页面。 */
 export const settingsPageSize = 10;
@@ -48,7 +48,7 @@ export function SettingsPagination(props: {
         >
           <CaretLeftIcon aria-hidden="true" />
         </Button>
-        <ZeusSelect
+        <AstraSelect
           size="regular"
           ariaLabel={`${props.label} ${zh ? '选择页码' : 'Choose page'}`}
           value={String(page)}

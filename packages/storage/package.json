@@ -1,5 +1,5 @@
 {
-  "name": "@zeus/storage",
+  "name": "@astra/storage",
   "version": "0.1.0",
   "type": "module",
   "main": "dist/index.js",
@@ -8,7 +8,7 @@
     "build": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@zeus/shared": "workspace:*"
+    "@astra/shared": "workspace:*"
   },
   "exports": {
     ".": {

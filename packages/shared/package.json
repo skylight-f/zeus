@@ -1,5 +1,5 @@
 {
-  "name": "@zeus/shared",
+  "name": "@astra/shared",
   "version": "0.1.0",
   "type": "module",
   "main": "dist/index.js",

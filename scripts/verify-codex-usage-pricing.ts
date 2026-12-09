@@ -11,7 +11,7 @@ import {
   ConversationTurnRepository,
   ProjectRepository,
   SettingRepository,
-  createZeusDatabase,
+  createAstraDatabase,
 } from '../packages/storage/src/index.js';
 import {
   codexUsageObservationIdentity,
@@ -83,11 +83,11 @@ assert.throws(() => parsePublishedCodexPrices(document.replace('Short context in
 assert.throws(() => parsePublishedCodexPrices(document.replace('$2', '$-2')));
 
 /** 所有写入限定在独立临时目录。 */
-const root = await mkdtemp(join(tmpdir(), 'zeus-usage-pricing-'));
+const root = await mkdtemp(join(tmpdir(), 'astra-usage-pricing-'));
 /** 探针始终恢复系统网络入口。 */
 const originalFetch = globalThis.fetch;
 /** 实际 SQLite 账本验证幂等更新与缓存重载。 */
-const db = await createZeusDatabase(join(root, 'usage.db'));
+const db = await createAstraDatabase(join(root, 'usage.db'));
 /** 共用真实仓库入口，不模拟账本存储行为。 */
 const ledger = new CodexUsageLedgerRepository(db);
 /** 现有设置存储保存官方原文与获取时间。 */
@@ -842,9 +842,9 @@ const sourceIndex = process.argv.indexOf('--pricing-url');
 if (sourceIndex >= 0) {
   const url = process.argv[sourceIndex + 1];
   assert.ok(url);
-  const liveRoot = await mkdtemp(join(tmpdir(), 'zeus-pricing-page-'));
-  const liveDb = await createZeusDatabase(join(liveRoot, 'pricing.db'));
-  const connection = { id: 'pricing-live-probe', pricingUrl: url, enabled: true, templateId: 'custom', models: [] } as unknown as import('@zeus/ai-runtime').ModelConnectionRecord;
+  const liveRoot = await mkdtemp(join(tmpdir(), 'astra-pricing-page-'));
+  const liveDb = await createAstraDatabase(join(liveRoot, 'pricing.db'));
+  const connection = { id: 'pricing-live-probe', pricingUrl: url, enabled: true, templateId: 'custom', models: [] } as unknown as import('@astra/ai-runtime').ModelConnectionRecord;
   const pricing = createModelPricingService({
     settings: new SettingRepository(liveDb),
     connections: () => [connection],

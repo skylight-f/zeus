@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import type { CopilotRuntimeManager } from '@zeus/ai-runtime';
-import { userFacingErrorCause } from '@zeus/shared';
+import type { CopilotRuntimeManager } from '@astra/ai-runtime';
+import { userFacingErrorCause } from '@astra/shared';
 
 /** Copilot 账户和模型目录由 Core 持有；Renderer 只接收授权状态和设备码。 */
 export function registerCopilotAccountRoutes(input: { server: FastifyInstance; manager: CopilotRuntimeManager; readOnlyValidation: boolean }): void {
@@ -18,7 +18,7 @@ export function registerCopilotAccountRoutes(input: { server: FastifyInstance; m
       return { account, models, quotas: manager.readQuotas() };
     } catch (cause) {
       console.warn('Copilot account refresh failed', userFacingErrorCause(cause));
-      return reply.code(503).send({ error: 'ZEUS_COPILOT_ACCOUNT_UNAVAILABLE', message: 'Copilot 账户状态暂不可用。' });
+      return reply.code(503).send({ error: 'ASTRA_COPILOT_ACCOUNT_UNAVAILABLE', message: 'Copilot 账户状态暂不可用。' });
     }
   });
 
@@ -29,24 +29,24 @@ export function registerCopilotAccountRoutes(input: { server: FastifyInstance; m
       return await manager.beginLogin();
     } catch (cause) {
       console.warn('Copilot sign-in failed', userFacingErrorCause(cause));
-      return reply.code(503).send({ error: 'ZEUS_COPILOT_LOGIN_UNAVAILABLE', message: 'Copilot 登录暂不可用。' });
+      return reply.code(503).send({ error: 'ASTRA_COPILOT_LOGIN_UNAVAILABLE', message: 'Copilot 登录暂不可用。' });
     }
   });
 
   /** 授权等待只读内存状态，刷新页面不会再次发起 SDK 登录。 */
   server.get('/api/copilot/account/login/:loginId', async (request: FastifyRequest<{ Params: { loginId: string } }>, reply) => {
     const step = manager.readLoginStep(request.params.loginId);
-    return step ? { step } : reply.code(404).send({ error: 'ZEUS_COPILOT_LOGIN_NOT_FOUND' });
+    return step ? { step } : reply.code(404).send({ error: 'ASTRA_COPILOT_LOGIN_NOT_FOUND' });
   });
 
   /** 推进一次 SDK 登录由 Core 后台完成，HTTP 不等待用户在浏览器确认。 */
   server.post('/api/copilot/account/login/:loginId/advance', async (request: FastifyRequest<{ Params: { loginId: string }; Body: { input?: string } }>, reply) => {
     if (input.readOnlyValidation) return unavailable(reply);
-    if (request.body?.input !== undefined && (typeof request.body.input !== 'string' || request.body.input.length > 4_096)) return reply.code(400).send({ error: 'ZEUS_COPILOT_LOGIN_INPUT_INVALID' });
+    if (request.body?.input !== undefined && (typeof request.body.input !== 'string' || request.body.input.length > 4_096)) return reply.code(400).send({ error: 'ASTRA_COPILOT_LOGIN_INPUT_INVALID' });
     try {
       return { step: manager.startLoginAdvance(request.params.loginId, request.body?.input) };
     } catch {
-      return reply.code(404).send({ error: 'ZEUS_COPILOT_LOGIN_NOT_FOUND' });
+      return reply.code(404).send({ error: 'ASTRA_COPILOT_LOGIN_NOT_FOUND' });
     }
   });
 
@@ -58,7 +58,7 @@ export function registerCopilotAccountRoutes(input: { server: FastifyInstance; m
       return { cancelled: true };
     } catch (cause) {
       console.warn('Copilot sign-in cancellation failed', userFacingErrorCause(cause));
-      return reply.code(503).send({ error: 'ZEUS_COPILOT_LOGIN_CANCEL_FAILED' });
+      return reply.code(503).send({ error: 'ASTRA_COPILOT_LOGIN_CANCEL_FAILED' });
     }
   });
 
@@ -69,12 +69,12 @@ export function registerCopilotAccountRoutes(input: { server: FastifyInstance; m
       return { account: await manager.logout(), models: [], quotas: [] };
     } catch (cause) {
       console.warn('Copilot sign-out failed', userFacingErrorCause(cause));
-      return reply.code(503).send({ error: 'ZEUS_COPILOT_LOGOUT_FAILED' });
+      return reply.code(503).send({ error: 'ASTRA_COPILOT_LOGOUT_FAILED' });
     }
   });
 }
 
 /** 只读验证进程不能启动真实 Copilot 进程或修改账户。 */
 function unavailable(reply: FastifyReply): FastifyReply {
-  return reply.code(409).send({ error: 'ZEUS_COPILOT_READ_ONLY_VALIDATION' });
+  return reply.code(409).send({ error: 'ASTRA_COPILOT_READ_ONLY_VALIDATION' });
 }

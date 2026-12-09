@@ -11,7 +11,7 @@ import { useMotionPresence } from '../ui/useMotionPresence.js';
 import { Button } from '../ui/Button.js';
 import { ModalPortal } from '../ui/ModalPortal.js';
 import type { ProjectGitAction, ProjectGitRepositoryWorkbenchItem } from '../apiClient.js';
-import type { ProjectGitBranchRepository } from '@zeus/git-core';
+import type { ProjectGitBranchRepository } from '@astra/git-core';
 import type { BusyState, BranchKind, ExecutionOutcome, ProjectGitUpdateStrategy } from './gitWorkbenchTypes.js';
 import { ArrowDownIcon as ArrowDown } from '@phosphor-icons/react/dist/csr/ArrowDown';
 import { ArrowRightIcon as ArrowRight } from '@phosphor-icons/react/dist/csr/ArrowRight';
@@ -1000,7 +1000,7 @@ export function RevisionContextMenu(props: {
       ref={menuRef}
       id={props.id}
       submenuAnchor={props.submenuAnchor}
-      className="zeus-context-menu project-git-branch-context-menu"
+      className="astra-context-menu project-git-branch-context-menu"
       role="menu"
       aria-label={props.zh ? `引用操作：${props.revision}` : `Reference actions: ${props.revision}`}
       style={{ left: props.x, top: props.y }}
@@ -1642,7 +1642,7 @@ export function BranchContextMenu(props: {
       ref={menuRef}
       id={props.id}
       submenuAnchor={props.submenuAnchor}
-      className="zeus-context-menu project-git-branch-context-menu"
+      className="astra-context-menu project-git-branch-context-menu"
       role="menu"
       aria-label={props.zh ? `分支操作：${props.branch}` : `Reference actions: ${props.branch}`}
       style={{ left: props.x, top: props.y }}

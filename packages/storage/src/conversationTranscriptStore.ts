@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import type { ConversationTranscriptEnvelope, ConversationTranscriptPlacement, ConversationTranscriptPlacementBatch, ConversationTranscriptSourceStamp } from '@zeus/shared';
-import { conversationProcessProviderItemId, userFacingErrorCause } from '@zeus/shared';
-import type { ZeusDatabasePort } from './databasePort.js';
+import type { ConversationTranscriptEnvelope, ConversationTranscriptPlacement, ConversationTranscriptPlacementBatch, ConversationTranscriptSourceStamp } from '@astra/shared';
+import { conversationProcessProviderItemId, userFacingErrorCause } from '@astra/shared';
+import type { AstraDatabasePort } from './databasePort.js';
 
 /** 会话位置索引当前结构迁移身份。 */
 const conversationTranscriptMigrationId = '20260916_001_conversation_transcript_placement';
@@ -175,7 +175,7 @@ interface TranscriptOrderBatch {
 }
 
 /** 建立只保存身份、位置与归属的会话显示索引。 */
-export function migrateConversationTranscriptStoreSchema(db: ZeusDatabasePort): void {
+export function migrateConversationTranscriptStoreSchema(db: AstraDatabasePort): void {
   db.execute(`
     CREATE TABLE IF NOT EXISTS conversation_transcript_state (
       conversation_id TEXT PRIMARY KEY,
@@ -253,7 +253,7 @@ export function migrateConversationTranscriptStoreSchema(db: ZeusDatabasePort): 
 }
 
 /** 为升级前会话分批建立确定位置；只读取身份、关系、顺序与短结构字段。 */
-export async function initializeConversationTranscriptIndexes(db: ZeusDatabasePort, background = false): Promise<void> {
+export async function initializeConversationTranscriptIndexes(db: AstraDatabasePort, background = false): Promise<void> {
   const repository = new ConversationTranscriptRepository(db);
   const repairId = '20260916_transcript_pi_source_identity';
   if (!db.get(`SELECT migration_id FROM schema_migrations WHERE migration_id = ?`, [repairId])) {
@@ -334,7 +334,7 @@ export async function initializeConversationTranscriptIndexes(db: ZeusDatabasePo
         }
       } catch (error) {
         /** 保存已提交断点与脱敏原因，公开读取和摄取等待得到同一个真实失败。 */
-        const failure = Object.assign(transcriptError('ZEUS_CONVERSATION_TRANSCRIPT_INITIALIZATION_FAILED', '会话历史准备失败，请查看错误详情。'), {
+        const failure = Object.assign(transcriptError('ASTRA_CONVERSATION_TRANSCRIPT_INITIALIZATION_FAILED', '会话历史准备失败，请查看错误详情。'), {
           cause: userFacingErrorCause(error),
           conversationId,
           initializationCursor: db.get<{ initialization_cursor_json: string | null }>('SELECT initialization_cursor_json FROM conversation_transcript_state WHERE conversation_id = ?', [conversationId])?.initialization_cursor_json ?? null,
@@ -366,18 +366,18 @@ interface TranscriptInitializationWork {
   barriers: Map<string, { promise: Promise<void>; resolve: () => void; reject: (error: unknown) => void }>;
 }
 /** 数据库生命周期拥有初始化队列，不在关闭后保留后台写入。 */
-const transcriptInitializationWork = new WeakMap<ZeusDatabasePort, TranscriptInitializationWork>();
+const transcriptInitializationWork = new WeakMap<AstraDatabasePort, TranscriptInitializationWork>();
 
 /** 关闭或交接数据库时取消后台推进，断点已随每批写入保存。 */
-export function stopConversationTranscriptInitialization(db: ZeusDatabasePort): void {
+export function stopConversationTranscriptInitialization(db: AstraDatabasePort): void {
   const work = transcriptInitializationWork.get(db);
   if (work?.timer) clearImmediate(work.timer);
-  for (const barrier of work?.barriers.values() ?? []) barrier.reject(transcriptError('ZEUS_CONVERSATION_TRANSCRIPT_INITIALIZATION_STOPPED', '数据库已停止初始化。'));
+  for (const barrier of work?.barriers.values() ?? []) barrier.reject(transcriptError('ASTRA_CONVERSATION_TRANSCRIPT_INITIALIZATION_STOPPED', '数据库已停止初始化。'));
   transcriptInitializationWork.delete(db);
 }
 
 /** 请求中的会话优先完成；失败不得伪装为永远重试的初始化状态。 */
-function prioritizeTranscriptInitialization(db: ZeusDatabasePort, conversationId: string, priority = 1): void {
+function prioritizeTranscriptInitialization(db: AstraDatabasePort, conversationId: string, priority = 1): void {
   const work = transcriptInitializationWork.get(db);
   if (!work) return;
   if (work.errors.has(conversationId)) throw work.errors.get(conversationId);
@@ -393,14 +393,14 @@ function prioritizeTranscriptInitialization(db: ZeusDatabasePort, conversationId
 }
 
 /** 同一数据库的各仓库实例共享事务内位置通知，广播由宿主在提交后执行。 */
-const placementChangeWriters = new WeakMap<ZeusDatabasePort, (conversationId: string, orderEpoch: number, revision: number) => void>();
+const placementChangeWriters = new WeakMap<AstraDatabasePort, (conversationId: string, orderEpoch: number, revision: number) => void>();
 
 /** 管理会话显示身份、位置与来源修订，不保存正文副本。 */
 export class ConversationTranscriptRepository {
   /** 仅存在于一次同步登记事务中，结束或回滚时释放。 */
   private orderBatch: TranscriptOrderBatch | null = null;
   /** 绑定共享 SQLite 事务端口。 */
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   /** Provider 串行摄取等待完整索引，期间事件保留在原有队列中。 */
   async waitUntilReady(conversationId: string): Promise<void> {
@@ -569,7 +569,7 @@ export class ConversationTranscriptRepository {
           AND (alias.entry_id IS NULL OR entry.id IS NULL OR alias.entry_id <> fact.preferred_entry_id) LIMIT 1`,
       [conversationId],
     );
-    if (missing) throw transcriptError('ZEUS_CONVERSATION_TRANSCRIPT_INCOMPLETE', `来源尚未完成位置登记：${missing.source_id}`);
+    if (missing) throw transcriptError('ASTRA_CONVERSATION_TRANSCRIPT_INCOMPLETE', `来源尚未完成位置登记：${missing.source_id}`);
     /** 可见位置、输入、阶段及阶段说明都必须完整，不读取正文。 */
     const invalid = this.db.get<{ id: string }>(
       `SELECT entry.id FROM conversation_transcript_entries AS entry
@@ -580,7 +580,7 @@ export class ConversationTranscriptRepository {
            OR input.id IS NULL OR (entry.display_stage_id IS NOT NULL AND (stage.id IS NULL OR stage.opening_input_id IS NOT entry.opening_input_id))) LIMIT 1`,
       [conversationId],
     );
-    if (invalid) throw transcriptError('ZEUS_CONVERSATION_TRANSCRIPT_INCOMPLETE', `显示条目的位置或归属不完整：${invalid.id}`);
+    if (invalid) throw transcriptError('ASTRA_CONVERSATION_TRANSCRIPT_INCOMPLETE', `显示条目的位置或归属不完整：${invalid.id}`);
   }
 
   /** 注册或更新一个来源；重复内容不递增修订，内容更新不移动条目。 */
@@ -671,7 +671,7 @@ export class ConversationTranscriptRepository {
   readPlacementBatch(conversationId: string, entryIds: readonly string[]): ConversationTranscriptPlacementBatch {
     const state = this.requireReadyState(conversationId);
     const uniqueIds = [...new Set(entryIds.filter((entryId) => entryId.trim()))];
-    if (uniqueIds.length > conversationTranscriptPlacementBatchLimit) throw transcriptError('ZEUS_CONVERSATION_TRANSCRIPT_BATCH_TOO_LARGE', '单批最多核对 256 个显示身份。');
+    if (uniqueIds.length > conversationTranscriptPlacementBatchLimit) throw transcriptError('ASTRA_CONVERSATION_TRANSCRIPT_BATCH_TOO_LARGE', '单批最多核对 256 个显示身份。');
     if (uniqueIds.length === 0) return { conversationId, orderEpoch: state.order_epoch, revision: state.next_revision, placements: [], uncoveredEntryIds: [], removedEntryIds: [] };
     const rows = this.db.select<TranscriptEntryRow>(`SELECT * FROM conversation_transcript_entries WHERE conversation_id = ? AND id IN (${uniqueIds.map(() => '?').join(', ')})`, [conversationId, ...uniqueIds]);
     const byId = new Map(rows.map((row) => [row.id, row]));
@@ -681,7 +681,7 @@ export class ConversationTranscriptRepository {
     /** 将身份本身与辅助锚点也纳入预算，不能只计算可见位置。 */
     const batch = { conversationId, orderEpoch: state.order_epoch, revision: state.next_revision, placements, uncoveredEntryIds, removedEntryIds };
     uncoveredEntryIds.push(...uniqueIds);
-    if (Buffer.byteLength(JSON.stringify(batch)) > conversationTranscriptPlacementByteLimit) throw transcriptError('ZEUS_CONVERSATION_TRANSCRIPT_BATCH_TOO_LARGE', '位置身份超过响应字节预算。');
+    if (Buffer.byteLength(JSON.stringify(batch)) > conversationTranscriptPlacementByteLimit) throw transcriptError('ASTRA_CONVERSATION_TRANSCRIPT_BATCH_TOO_LARGE', '位置身份超过响应字节预算。');
     for (const entryId of uniqueIds) {
       const row = byId.get(entryId);
       if (!row) continue;
@@ -756,10 +756,10 @@ export class ConversationTranscriptRepository {
   /** 先完成本批关系，再统一写位置；构建期间不生成公开读取信封。 */
   private registerSourceBatch(inputs: readonly RegisterConversationTranscriptSourceInput[], allowBuilding: boolean): void {
     if (!inputs.length) return;
-    if (this.orderBatch) throw transcriptError('ZEUS_CONVERSATION_TRANSCRIPT_INVALID_BATCH', '位置登记批次不能嵌套。');
+    if (this.orderBatch) throw transcriptError('ASTRA_CONVERSATION_TRANSCRIPT_INVALID_BATCH', '位置登记批次不能嵌套。');
     /** 一个批次只属于一个会话，防止误用其他会话的邻居。 */
     const conversationId = inputs[0]!.conversationId;
-    if (inputs.some((input) => input.conversationId !== conversationId)) throw transcriptError('ZEUS_CONVERSATION_TRANSCRIPT_INVALID_BATCH', '位置登记批次不能跨会话。');
+    if (inputs.some((input) => input.conversationId !== conversationId)) throw transcriptError('ASTRA_CONVERSATION_TRANSCRIPT_INVALID_BATCH', '位置登记批次不能跨会话。');
     for (const input of inputs) validateRegistration(input);
     if (!allowBuilding && this.state(conversationId)) this.requireReadyState(conversationId);
     /** 先处理已有身份合并，避免登记中途改变已缓存的邻接位置。 */
@@ -898,7 +898,7 @@ export class ConversationTranscriptRepository {
   private planDisplayOrder(input: RegisterConversationTranscriptSourceInput, openingInputId: string, stageId: string | null): void {
     /** 当前登记批次由同步调用拥有，禁止脱离批次单独写位置。 */
     const batch = this.orderBatch;
-    if (!batch) throw transcriptError('ZEUS_CONVERSATION_TRANSCRIPT_INVALID_BATCH', '显示位置缺少登记批次。');
+    if (!batch) throw transcriptError('ASTRA_CONVERSATION_TRANSCRIPT_INVALID_BATCH', '显示位置缺少登记批次。');
     /** 先使用最窄的明确归属；普通输入只使用本地轮次范围。 */
     const scopes: Array<['display_stage_id' | 'opening_input_id' | 'turn_id', string | null]> =
       input.kind === 'ordinary_input'
@@ -917,7 +917,7 @@ export class ConversationTranscriptRepository {
         input.conversationId,
         input.beforeEntryId,
       ]);
-      if (!next) throw transcriptError('ZEUS_CONVERSATION_TRANSCRIPT_INVALID_ANCHOR', '系统消息关联位置不可用。');
+      if (!next) throw transcriptError('ASTRA_CONVERSATION_TRANSCRIPT_INVALID_ANCHOR', '系统消息关联位置不可用。');
       right = { id: next.id, order: next.display_order };
     }
     if (input.afterEntryId) {
@@ -926,7 +926,7 @@ export class ConversationTranscriptRepository {
         input.conversationId,
         input.afterEntryId,
       ]);
-      if (!anchor) throw transcriptError('ZEUS_CONVERSATION_TRANSCRIPT_INVALID_ANCHOR', '系统消息关联位置不可用。');
+      if (!anchor) throw transcriptError('ASTRA_CONVERSATION_TRANSCRIPT_INVALID_ANCHOR', '系统消息关联位置不可用。');
       left = { id: anchor.id, order: anchor.display_order };
     }
     for (const [column, identity] of scopes) {
@@ -1039,7 +1039,7 @@ export class ConversationTranscriptRepository {
         .map((entry) => ({ id: entry.id, order: entry.display_order }));
       for (const gap of batch.gaps.values()) entries.push(...gap.entries);
       entries.sort(compareTranscriptOrder);
-      if (!Number.isSafeInteger(entries.length * conversationTranscriptOrderGap)) throw transcriptError('ZEUS_CONVERSATION_TRANSCRIPT_ORDER_EXHAUSTED', '显示位置已超出安全整数容量。');
+      if (!Number.isSafeInteger(entries.length * conversationTranscriptOrderGap)) throw transcriptError('ASTRA_CONVERSATION_TRANSCRIPT_ORDER_EXHAUSTED', '显示位置已超出安全整数容量。');
       /** 重编号属于一个位置修订和代次，不改变身份与归属。 */
       const revision = this.nextRevision(batch.conversationId);
       this.db.execute('UPDATE conversation_transcript_entries SET display_order = NULL WHERE conversation_id = ?', [batch.conversationId]);
@@ -1096,7 +1096,7 @@ export class ConversationTranscriptRepository {
     if (!state) return { conversation_id: conversationId, next_revision: 0, order_epoch: 1, initialization_state: 'ready', initialization_cursor_json: null, reconstructed_count: 0 };
     if (state.initialization_state !== 'ready') {
       prioritizeTranscriptInitialization(this.db, conversationId);
-      throw transcriptError('ZEUS_CONVERSATION_TRANSCRIPT_INITIALIZING', '会话显示位置正在初始化。');
+      throw transcriptError('ASTRA_CONVERSATION_TRANSCRIPT_INITIALIZING', '会话显示位置正在初始化。');
     }
     return state;
   }
@@ -1140,7 +1140,7 @@ export class ConversationTranscriptRepository {
          WHERE history.conversation_id = ? AND history.id = ?`,
         [fact.conversationId, fact.sourceId],
       );
-      if (!history) throw transcriptError('ZEUS_CONVERSATION_TRANSCRIPT_SOURCE_MISSING', `历史来源不存在：${fact.sourceId}`);
+      if (!history) throw transcriptError('ASTRA_CONVERSATION_TRANSCRIPT_SOURCE_MISSING', `历史来源不存在：${fact.sourceId}`);
       normalized.preferredEntryId =
         history.role === 'user' && history.client_message_id
           ? `user-message:${history.client_message_id}`
@@ -1157,7 +1157,7 @@ export class ConversationTranscriptRepository {
         fact.sourceScope,
         fact.sourceId,
       ]);
-      if (!provider) throw transcriptError('ZEUS_CONVERSATION_TRANSCRIPT_SOURCE_MISSING', `Provider 来源不存在：${fact.sourceId}`);
+      if (!provider) throw transcriptError('ASTRA_CONVERSATION_TRANSCRIPT_SOURCE_MISSING', `Provider 来源不存在：${fact.sourceId}`);
       normalized.kind = provider.item_type === 'userMessage' ? 'ordinary_input' : fact.facet === 'tool_activity' ? 'tool_activity' : 'content';
       normalized.startsStage = fact.facet === 'reasoning_block';
       if (provider.item_type === 'userMessage') {
@@ -1170,7 +1170,7 @@ export class ConversationTranscriptRepository {
             WHERE alias.conversation_id = ? AND alias.provider_thread_id = ? AND alias.provider_item_id = ? AND message.role = 'user' AND message.client_message_id IS NOT NULL`,
           [fact.conversationId, fact.sourceScope, fact.sourceId, fact.conversationId, fact.sourceScope, fact.sourceId],
         );
-        if (identities.length > 1) throw transcriptError('ZEUS_CONVERSATION_TRANSCRIPT_IDENTITY_CONFLICT', `Provider 回显关联到不同提交：${fact.sourceId}`);
+        if (identities.length > 1) throw transcriptError('ASTRA_CONVERSATION_TRANSCRIPT_IDENTITY_CONFLICT', `Provider 回显关联到不同提交：${fact.sourceId}`);
         if (identities[0]) {
           normalized.preferredEntryId = `user-message:${identities[0].client_message_id}`;
           normalized.identityEvidence = 'confirmed-message-alias';
@@ -1191,7 +1191,7 @@ export class ConversationTranscriptRepository {
     /** 明确关系相互矛盾时保留事实并拒绝本批。 */
     const uniqueRelation = (field: 'turnId' | 'openingInputId' | 'displayStageId'): string | null => {
       const values = [...new Set(sources.map((source) => source[field]).filter((value): value is string => Boolean(value)))];
-      if (values.length > 1) throw transcriptError('ZEUS_CONVERSATION_TRANSCRIPT_RELATION_CONFLICT', `同一显示身份的 ${field} 证据冲突：${fact.preferredEntryId}`);
+      if (values.length > 1) throw transcriptError('ASTRA_CONVERSATION_TRANSCRIPT_RELATION_CONFLICT', `同一显示身份的 ${field} 证据冲突：${fact.preferredEntryId}`);
       return values[0] ?? null;
     };
     /** 有明确普通输入来源时统一为普通输入，不让 Provider 回显变成正文。 */
@@ -1525,7 +1525,7 @@ function assertVisiblePlacement(row: TranscriptEntryRow): void {
   if (row.removed_revision !== null) return;
   if (row.kind === 'hidden_input_anchor' || row.kind === 'hidden_stage_anchor') return;
   if (row.display_order === null || !Number.isSafeInteger(row.display_order)) {
-    throw transcriptError('ZEUS_CONVERSATION_TRANSCRIPT_INCOMPLETE', `显示条目缺少持久位置：${row.id}`);
+    throw transcriptError('ASTRA_CONVERSATION_TRANSCRIPT_INCOMPLETE', `显示条目缺少持久位置：${row.id}`);
   }
 }
 
@@ -1595,7 +1595,7 @@ function parseInitializationCursor(value: string | null): ConversationTranscript
   } catch {
     // 原游标保留在数据库；错误中不复制不可信的完整 JSON。
   }
-  throw transcriptError('ZEUS_CONVERSATION_TRANSCRIPT_INVALID_CURSOR', '会话历史准备断点损坏或阶段不受支持，已保留原始事实。');
+  throw transcriptError('ASTRA_CONVERSATION_TRANSCRIPT_INVALID_CURSOR', '会话历史准备断点损坏或阶段不受支持，已保留原始事实。');
 }
 
 /** Provider 原生条目按运行分段、原生身份与内容部分生成显示身份。 */
@@ -1649,9 +1649,9 @@ function validateRegistration(input: RegisterConversationTranscriptSourceInput):
     ['preferredEntryId', input.preferredEntryId],
     ['contentHash', input.contentHash],
   ] as const) {
-    if (!value.trim() || Buffer.byteLength(value) > 4_096) throw transcriptError('ZEUS_CONVERSATION_TRANSCRIPT_INVALID_IDENTITY', `${name} 格式无效。`);
+    if (!value.trim() || Buffer.byteLength(value) > 4_096) throw transcriptError('ASTRA_CONVERSATION_TRANSCRIPT_INVALID_IDENTITY', `${name} 格式无效。`);
   }
-  if (!Number.isFinite(Date.parse(input.firstSeenAt))) throw transcriptError('ZEUS_CONVERSATION_TRANSCRIPT_INVALID_TIME', '来源首次出现时间无效。');
+  if (!Number.isFinite(Date.parse(input.firstSeenAt))) throw transcriptError('ASTRA_CONVERSATION_TRANSCRIPT_INVALID_TIME', '来源首次出现时间无效。');
 }
 
 /** 创建带稳定错误码的索引错误。 */

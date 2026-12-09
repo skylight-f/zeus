@@ -12,7 +12,7 @@ import { mergeTranscriptItem } from '../apps/desktop/src/renderer/session/transc
 import type { ConversationResource } from '../packages/shared/src/conversationResources.js';
 import { migrateEmployeeAutomationsToUnified } from '../packages/storage/src/automationEmployeeMigration.js';
 import { migrateDigitalTeamProjectEmployeeReferences, migrateUnifiedDigitalTeamTemplates } from '../packages/storage/src/digitalTeamWorkflowStore.js';
-import type { ZeusDatabasePort } from '../packages/storage/src/databasePort.js';
+import type { AstraDatabasePort } from '../packages/storage/src/databasePort.js';
 import {
   digitalTeamWorkflowSchemaGeneration,
   legacyDigitalTeamWorkflowSchemaGeneration,
@@ -27,7 +27,7 @@ import {
   type DigitalTeamNodeAttemptRecord,
 } from '../packages/shared/src/digitalTeamWorkflow.js';
 import {
-  createZeusDatabase,
+  createAstraDatabase,
   ArtifactStore,
   AutomationTaskRepository,
   AutomationRunRepository,
@@ -59,7 +59,7 @@ import {
 /** 探针使用的真实证据摘要。 */
 const evidenceSha = 'e'.repeat(64);
 /** 探针数据库所在临时目录。 */
-const probeRoot = await mkdtemp(join(tmpdir(), 'zeus-digital-team-workflow-probe-'));
+const probeRoot = await mkdtemp(join(tmpdir(), 'astra-digital-team-workflow-probe-'));
 /** 探针数据库路径。 */
 const databasePath = join(probeRoot, 'workflow.db');
 
@@ -89,7 +89,7 @@ if (process.argv.includes('--failure-state-only')) {
 
 try {
   /** 探针使用真实 SQLite 持久化入口。 */
-  const database = await createZeusDatabase(databasePath);
+  const database = await createAstraDatabase(databasePath);
   try {
     /** 项目持久化入口。 */
     const projects = new ProjectRepository(database);
@@ -176,7 +176,7 @@ try {
     const cyclicDefinition = structuredClone(parallelDefinition);
     cyclicDefinition.edges.push({ id: 'downstream_root_one', source: 'downstream', target: 'root_one' });
     assert(
-      validateDigitalTeamWorkflowDefinition(cyclicDefinition).some((issue) => issue.code === 'ZEUS_DIGITAL_TEAM_WORKFLOW_CYCLE'),
+      validateDigitalTeamWorkflowDefinition(cyclicDefinition).some((issue) => issue.code === 'ASTRA_DIGITAL_TEAM_WORKFLOW_CYCLE'),
       '循环依赖必须被拒绝。',
     );
     /** 旧模板定义用于验证技术节点会折叠为最近员工依赖。 */
@@ -334,7 +334,7 @@ try {
 /** 确定失败仅在没有在途、未知和自动修复工作时终结，历史及明确返工能力均保留。 */
 async function verifyDefiniteRunFailureSettlement(): Promise<void> {
   /** 独立 SQLite 避免其他探针的未派发 fixture 进入扫描。 */
-  const database = await createZeusDatabase(join(probeRoot, 'failure-settlement.db'));
+  const database = await createAstraDatabase(join(probeRoot, 'failure-settlement.db'));
   try {
     /** 项目、任务、运行及节点均采用当前真实仓储。 */
     const projects = new ProjectRepository(database);
@@ -401,7 +401,7 @@ async function verifyDefiniteRunFailureSettlement(): Promise<void> {
         expectedRevision: first.revision,
         status: 'failed',
         result: { ...readOnlyResult(), outcome: 'blocked', remainingIssues: ['仍有明确阻塞问题'] },
-        error: { code: 'ZEUS_DIGITAL_TEAM_RESULT_FAILED', message: '明确阻塞' },
+        error: { code: 'ASTRA_DIGITAL_TEAM_RESULT_FAILED', message: '明确阻塞' },
         completedAt: new Date().toISOString(),
       });
       if (parallelStatus === 'succeeded') completeEmployeeAttempt(attempts, run.id, 'parallel');
@@ -411,7 +411,7 @@ async function verifyDefiniteRunFailureSettlement(): Promise<void> {
         if (parallelStatus === 'outcome_unknown') parallel = attempts.update(parallel.id, { expectedRevision: parallel.revision, status: 'dispatching' });
         if (parallelStatus !== 'prepared') attempts.update(parallel.id, { expectedRevision: parallel.revision, status: parallelStatus });
       }
-      return runs.update(run.id, { expectedRevision: run.revision, error: { code: 'ZEUS_DIGITAL_TEAM_NODE_FAILED', message: '明确阻塞' } });
+      return runs.update(run.id, { expectedRevision: run.revision, error: { code: 'ASTRA_DIGITAL_TEAM_NODE_FAILED', message: '明确阻塞' } });
     };
     /** 明确失败只改变父终态，不能丢失失败结果或暂停控制。 */
     const failed = createFixture('确定失败可以重新配置');
@@ -420,7 +420,7 @@ async function verifyDefiniteRunFailureSettlement(): Promise<void> {
     await boundary.processRun(failed.id);
     /** 真正经过流程结算的父状态。 */
     const settled = runs.getById(failed.id)!;
-    assert(settled.status === 'failed' && settled.controlState === 'running' && Boolean(settled.completedAt) && settled.error?.code === 'ZEUS_DIGITAL_TEAM_NODE_FAILED', '确定失败必须终结并保留原因和控制事实。');
+    assert(settled.status === 'failed' && settled.controlState === 'running' && Boolean(settled.completedAt) && settled.error?.code === 'ASTRA_DIGITAL_TEAM_NODE_FAILED', '确定失败必须终结并保留原因和控制事实。');
     assert(JSON.stringify(attempts.listByRun(failed.id)) === failedHistory && JSON.stringify(settled.definitionSnapshot) === JSON.stringify(failed.definitionSnapshot), '终结不得修改旧失败节点、冻结图或结果。');
     assert(!runs.listRecoverable().some((run) => run.id === failed.id) && !boundary.settleDefiniteRunFailure(settled), '失败终态必须退出扫描，重复结算不得增加修订。');
     /** 同任务实际接纳新运行，证明旧失败不再永久占用入口。 */
@@ -433,7 +433,7 @@ async function verifyDefiniteRunFailureSettlement(): Promise<void> {
     try {
       coordinator.requestRework(settled.id, { nodeId: 'first', expectedRevision: settled.revision, reason: '明确返工' }, { commandId: 'failed-rework-conflict', operationIdentity: 'failed-rework-conflict', actor: { kind: 'user' } });
     } catch (error) {
-      duplicateReworkRejected = error instanceof Error && (error as Error & { code?: string }).code === 'ZEUS_DIGITAL_TEAM_TASK_RUNNING';
+      duplicateReworkRejected = error instanceof Error && (error as Error & { code?: string }).code === 'ASTRA_DIGITAL_TEAM_TASK_RUNNING';
     }
     assert(duplicateReworkRejected && JSON.stringify({ run: runs.getById(settled.id), attempts: attempts.listByRun(settled.id) }) === conflictBefore, '新运行存在时必须拒绝重开旧失败流程，不能半失效历史。');
     /** 直接存储调用也不能绕过同任务独占约束。 */
@@ -441,7 +441,7 @@ async function verifyDefiniteRunFailureSettlement(): Promise<void> {
     try {
       runs.reopenFailedRun(settled.id, { expectedRevision: settled.revision, status: 'executing', error: null, candidateRevisions: [], runtimeState: { repairRound: 1 } });
     } catch (error) {
-      storageConflictRejected = error instanceof Error && (error as Error & { code?: string }).code === 'ZEUS_DIGITAL_TEAM_TASK_ALREADY_RUNNING';
+      storageConflictRejected = error instanceof Error && (error as Error & { code?: string }).code === 'ASTRA_DIGITAL_TEAM_TASK_ALREADY_RUNNING';
     }
     assert(storageConflictRejected && JSON.stringify({ run: runs.getById(settled.id), attempts: attempts.listByRun(settled.id) }) === conflictBefore, '存储冲突必须原子拒绝所有字段变化。');
     /** 没有新运行时，明确返工仍可恢复原流程。 */
@@ -454,7 +454,7 @@ async function verifyDefiniteRunFailureSettlement(): Promise<void> {
     try {
       runs.update(recoverable.id, { expectedRevision: recoverableSettled.revision, status: 'executing', completedAt: null, error: null });
     } catch (error) {
-      genericFailureRejected = error instanceof Error && (error as Error & { code?: string }).code === 'ZEUS_DIGITAL_TEAM_RUN_STATE_INVALID';
+      genericFailureRejected = error instanceof Error && (error as Error & { code?: string }).code === 'ASTRA_DIGITAL_TEAM_RUN_STATE_INVALID';
     }
     assert(genericFailureRejected && runs.getById(recoverable.id)?.revision === recoverableSettled.revision, '普通更新必须保留 failed 终态限制。');
     /** 拒绝过期修订与非法快照不能产生先恢复阶段、后失败写字段的中间结果。 */
@@ -465,7 +465,7 @@ async function verifyDefiniteRunFailureSettlement(): Promise<void> {
       try {
         runs.reopenFailedRun(recoverable.id, { expectedRevision, status: 'executing', completedAt: null, error: null, candidateRevisions: [], runtimeState: { repairRound: -1 } });
       } catch (error) {
-        rejected = error instanceof Error && ['ZEUS_DIGITAL_TEAM_REVISION_CONFLICT', 'ZEUS_DIGITAL_TEAM_REPAIR_LIMIT_INVALID'].includes((error as Error & { code?: string }).code ?? '');
+        rejected = error instanceof Error && ['ASTRA_DIGITAL_TEAM_REVISION_CONFLICT', 'ASTRA_DIGITAL_TEAM_REPAIR_LIMIT_INVALID'].includes((error as Error & { code?: string }).code ?? '');
       }
       assert(rejected && JSON.stringify({ run: runs.getById(recoverable.id), attempts: attempts.listByRun(recoverable.id) }) === atomicBefore, '拒绝恢复时状态、候选、控制、错误及历史必须一并保持。');
     }
@@ -504,7 +504,7 @@ async function verifyDefiniteRunFailureSettlement(): Promise<void> {
         try {
           operation();
         } catch (error) {
-          rejected = error instanceof Error && (error as Error & { code?: string }).code === 'ZEUS_DIGITAL_TEAM_RUN_STATE_INVALID';
+          rejected = error instanceof Error && (error as Error & { code?: string }).code === 'ASTRA_DIGITAL_TEAM_RUN_STATE_INVALID';
         }
         assert(rejected && JSON.stringify({ run: runs.getById(terminal.id), attempts: attempts.listByRun(terminal.id) }) === terminalBefore, 'completed 和 cancelled 必须拒绝普通更新及显式返工且历史不变。');
       }
@@ -567,7 +567,7 @@ async function verifyDefiniteRunFailureSettlement(): Promise<void> {
 /** 使用真实仓储和协调器核对导航身份与交接停止边界。 */
 async function verifyTaskDetailNavigationAndHandoff(): Promise<void> {
   /** 每次检查使用独立 SQLite，不影响任何开发或正式任务。 */
-  const database = await createZeusDatabase(databasePath);
+  const database = await createAstraDatabase(databasePath);
   try {
     /** 复用生产仓储写入真实身份与修订。 */
     const projects = new ProjectRepository(database);
@@ -834,7 +834,7 @@ function definition(nodes: DigitalTeamEmployeeNode[], edges: DigitalTeamWorkflow
 }
 
 /** 旧全局身份分离后，项目流程继续指向原员工，其他项目及历史运行不变。 */
-function verifyMigratedProjectEmployeeReferences(database: ZeusDatabasePort, projectId: string, employeeId: string, globalEmployeeId: string): void {
+function verifyMigratedProjectEmployeeReferences(database: AstraDatabasePort, projectId: string, employeeId: string, globalEmployeeId: string): void {
   /** 真实模板与运行仓储复用正式保存和员工解析入口。 */
   const templates = new DigitalTeamWorkflowTemplateRepository(database);
   /** 冻结运行只读核对，不用当前模板替代历史事实。 */
@@ -993,7 +993,7 @@ function assert(condition: unknown, message: string): asserts condition {
 }
 
 /** 既有专项探针补验动作冻结、流程终态和旧规则原子移交，不启动 Provider。 */
-async function verifyAssignmentResultBoundaries(database: ZeusDatabasePort, projectId: string, employeeId: string): Promise<void> {
+async function verifyAssignmentResultBoundaries(database: AstraDatabasePort, projectId: string, employeeId: string): Promise<void> {
   /** 本段只核对活动提交与入口预检，不启动 Provider 或执行成果冻结。 */
   const tasks = new TaskRepository(database);
   /** 当前尝试和运行均使用真实 SQLite 仓储。 */
@@ -1155,7 +1155,7 @@ async function verifyAssignmentResultBoundaries(database: ZeusDatabasePort, proj
   try {
     stateCoordinator.saveTemplate({ name: '非法状态', description: '', definition: invalidState }, 'probe-invalid-state');
   } catch (error) {
-    rejected = (error as { code?: string }).code === 'ZEUS_DIGITAL_TEAM_COMPLETION_STATUS_INVALID';
+    rejected = (error as { code?: string }).code === 'ASTRA_DIGITAL_TEAM_COMPLETION_STATUS_INVALID';
   }
   assert(rejected, '统一团队保存必须拒绝开始即完成。');
   /** 本次只读入口不执行无关的独立代码分支。 */
@@ -1216,7 +1216,7 @@ async function verifyAssignmentResultBoundaries(database: ZeusDatabasePort, proj
 }
 
 /** 团队直接创建与正式缺陷均走真实 Core，来源不回流自动化且保留实际操作者。 */
-async function verifyTeamInternalTaskOrigins(database: ZeusDatabasePort, projectId: string, employeeId: string): Promise<void> {
+async function verifyTeamInternalTaskOrigins(database: AstraDatabasePort, projectId: string, employeeId: string): Promise<void> {
   /** 当前业务任务与事件存储。 */
   const tasks = new TaskRepository(database);
   /** 核对任务创建的原始持久事件。 */
@@ -1348,7 +1348,7 @@ async function verifyTeamInternalTaskOrigins(database: ZeusDatabasePort, project
 }
 
 /** 并行验收探针只核对真实仓储和协调接纳，不把 fixture 结果当成实际 Provider 交付。 */
-async function verifyParallelVerificationRound(database: ZeusDatabasePort, projectId: string, employeeId: string): Promise<void> {
+async function verifyParallelVerificationRound(database: AstraDatabasePort, projectId: string, employeeId: string): Promise<void> {
   /** 全部事实由当前真实 SQLite 仓储维护。 */
   const tasks = new TaskRepository(database);
   const runs = new DigitalTeamWorkflowRunRepository(database);
@@ -1401,7 +1401,7 @@ async function verifyParallelVerificationRound(database: ZeusDatabasePort, proje
     verification: 'failed',
     defects: [{ key, title: key, description: 'fixture 独立缺陷', reproductionEvidence: ['fixture-command'], repositoryId: 'parallel-fixture-repository', headSha: 'a'.repeat(40) }],
   });
-  attempts.update(one.id, { expectedRevision: one.revision, status: 'failed', result: failedResult('parallel-one'), error: { code: 'ZEUS_DIGITAL_TEAM_DEFECTS_FOUND', message: 'fixture' } });
+  attempts.update(one.id, { expectedRevision: one.revision, status: 'failed', result: failedResult('parallel-one'), error: { code: 'ASTRA_DIGITAL_TEAM_DEFECTS_FOUND', message: 'fixture' } });
   /** 停止端口仅替代 Provider，当前工作及节点状态仍保存在真实账本。 */
   const workItems = new TaskWorkItemRepository(database);
   /** 定向验证停止成功与明确未知两条路径。 */
@@ -1466,12 +1466,12 @@ async function verifyParallelVerificationRound(database: ZeusDatabasePort, proje
       },
     },
   });
-  attempts.update(one.id, { expectedRevision: one.revision, status: 'failed', result: failedResult('parallel-one'), error: { code: 'ZEUS_DIGITAL_TEAM_DEFECTS_FOUND', message: 'fixture' } });
+  attempts.update(one.id, { expectedRevision: one.revision, status: 'failed', result: failedResult('parallel-one'), error: { code: 'ASTRA_DIGITAL_TEAM_DEFECTS_FOUND', message: 'fixture' } });
   /** 实际派发失败的缺项返工保留另一位已发现的缺陷结果及原候选、零预算。 */
-  attempts.update(two.id, { expectedRevision: two.revision, status: 'failed', error: { code: 'ZEUS_DIGITAL_TEAM_DISPATCH_FAILED', message: 'fixture 环境占用' } });
+  attempts.update(two.id, { expectedRevision: two.revision, status: 'failed', error: { code: 'ASTRA_DIGITAL_TEAM_DISPATCH_FAILED', message: 'fixture 环境占用' } });
   const retainedFailure = JSON.stringify(attempts.getById(one.id));
   const beforePartialRework = runs.getById(run.id)!;
-  runs.update(run.id, { expectedRevision: beforePartialRework.revision, controlState: 'paused', error: { code: 'ZEUS_DIGITAL_TEAM_VERIFICATION_INCOMPLETE', message: 'fixture 缺项' } });
+  runs.update(run.id, { expectedRevision: beforePartialRework.revision, controlState: 'paused', error: { code: 'ASTRA_DIGITAL_TEAM_VERIFICATION_INCOMPLETE', message: 'fixture 缺项' } });
   coordinator.requestRework(
     run.id,
     { nodeId: 'qa_two', reason: '只补齐派发失败的测试，保留另一位正式失败。', expectedRevision: runs.getById(run.id)!.revision },
@@ -1492,7 +1492,7 @@ async function verifyParallelVerificationRound(database: ZeusDatabasePort, proje
     { commandId: 'fixture-partial-continue-command', operationIdentity: 'fixture-partial-continue', actor: { kind: 'user', id: 'fixture-user' } },
   );
   two = attempts.create({ id: resumedRound.tests[1]!.attemptId, runId: run.id, nodeId: 'qa_two', inputSha256: evidenceSha });
-  attempts.update(two.id, { expectedRevision: two.revision, status: 'failed', result: failedResult('parallel-two'), error: { code: 'ZEUS_DIGITAL_TEAM_DEFECTS_FOUND', message: 'fixture' } });
+  attempts.update(two.id, { expectedRevision: two.revision, status: 'failed', result: failedResult('parallel-two'), error: { code: 'ASTRA_DIGITAL_TEAM_DEFECTS_FOUND', message: 'fixture' } });
   await boundary.settleVerificationRound(runs.getById(run.id)!);
   /** 同一父验收轮保留两条正式缺陷和全部修复子流程，但只消耗一次额度。 */
   const admitted = runs.getById(run.id)!;
@@ -1575,7 +1575,7 @@ async function verifyParallelVerificationRound(database: ZeusDatabasePort, proje
     summaryAttempt = attempts.update(summaryAttempt.id, { expectedRevision: summaryAttempt.revision, status: 'active', workItemId: summaryWorkItem.id });
     /** 后一份测试发现缺陷，进入本次自动修复。 */
     const secondQa = attempts.create({ runId: sequential.id, nodeId: tests[1]!.id, inputSha256: evidenceSha });
-    attempts.update(secondQa.id, { expectedRevision: secondQa.revision, status: 'failed', result: failedResult('sequential-late-defect'), error: { code: 'ZEUS_DIGITAL_TEAM_DEFECTS_FOUND', message: 'fixture' } });
+    attempts.update(secondQa.id, { expectedRevision: secondQa.revision, status: 'failed', result: failedResult('sequential-late-defect'), error: { code: 'ASTRA_DIGITAL_TEAM_DEFECTS_FOUND', message: 'fixture' } });
     runs.update(sequential.id, {
       expectedRevision: runs.getById(sequential.id)!.revision,
       runtimeState: {
@@ -1644,7 +1644,7 @@ async function verifyFinalTaskCompletionGate(): Promise<void> {
   /** 原克隆分支只作 fixture 工作区身份，不在来源仓库建分支。 */
   const branchName = execFileSync('git', ['-C', repositoryPath, 'branch', '--show-current'], { encoding: 'utf8' }).trim();
   /** 本段独立账本避免其他探针工作进入同一恢复扫描。 */
-  const database = await createZeusDatabase(join(probeRoot, 'completion.db'));
+  const database = await createAstraDatabase(join(probeRoot, 'completion.db'));
   try {
     /** 本段项目、任务、员工、节点及工作区均持久化在真实 SQLite。 */
     const projects = new ProjectRepository(database);
@@ -1836,7 +1836,14 @@ async function verifyFinalTaskCompletionGate(): Promise<void> {
     const qaTask = tasks.create({ projectId: project.id, title: '同候选并行验收环境', taskType: 'requirement', description: '', createdFrom: 'digital-team-probe', sourceContext: {} });
     const qaNodes = ['qa_left', 'qa_right'].map((id) => ({ ...employeeNode(id, employee.id, id), data: { ...employeeNode(id, employee.id, id).data, purpose: 'verify' as const, executionMode: 'candidate_read_only' as const } }));
     const qaRun = runs.create({ projectId: project.id, taskId: qaTask.id, definition: definition(qaNodes, []), taskFacts: {}, baseRevisions: [{ repositoryId: repository.id, sourceRef: 'HEAD', baseSha: headSha }] });
-    const canonicalPrepared = await prepareWorkflowCandidate({ repositoryPath, projectSlug: project.slug, candidateId: 'parallel-fixture-canonical', branchName: 'zeus/parallel-fixture-canonical', baseSha: headSha, upstreamCommitShas: [] });
+    const canonicalPrepared = await prepareWorkflowCandidate({
+      repositoryPath,
+      projectSlug: project.slug,
+      candidateId: 'parallel-fixture-canonical',
+      branchName: 'astra/parallel-fixture-canonical',
+      baseSha: headSha,
+      upstreamCommitShas: [],
+    });
     assert(canonicalPrepared.state === 'ready' && canonicalPrepared.candidateSha === headSha, '探针父候选必须从真实准确提交创建。');
     const canonicalEnvironment = environments.create({ projectId: project.id, taskId: qaTask.id, rootPath: canonicalPrepared.worktreePath });
     const canonicalWorkspace = workspaces.create({
@@ -1874,7 +1881,7 @@ async function verifyFinalTaskCompletionGate(): Promise<void> {
     try {
       await coordinator.processRuns();
       assert(attempts.getById(active.id)?.status === 'succeeded', `末端写入结果必须经过真实 HEAD/clean 核对并接纳，不能用提交失败掩盖关单门禁：${JSON.stringify(attempts.getById(active.id)?.error)}。`);
-      assert(runs.getById(run.id)?.controlState === 'paused' && runs.getById(run.id)?.error?.code === 'ZEUS_DIGITAL_TEAM_FINAL_VERIFICATION_REQUIRED', '未验证代码必须被最终门禁暂停。');
+      assert(runs.getById(run.id)?.controlState === 'paused' && runs.getById(run.id)?.error?.code === 'ASTRA_DIGITAL_TEAM_FINAL_VERIFICATION_REQUIRED', '未验证代码必须被最终门禁暂停。');
       assert(tasks.getById(task.id)?.managementStatus !== 'done', '接纳写入结果不能在最终验证之前完成任务。');
       /** 第二段只核对实际 Git await 期间发生的正常返工，不再派发节点。 */
       const reworkTask = tasks.create({ projectId: project.id, title: '最终 Git 核对期间返工', taskType: 'requirement', description: '', createdFrom: 'digital-team-probe', sourceContext: {} });
@@ -1925,7 +1932,7 @@ async function verifyFinalTaskCompletionGate(): Promise<void> {
 }
 
 /** 既有专项探针补验动作冻结、流程终态和旧规则原子移交，不启动 Provider。 */
-async function verifyUnifiedAutomation(database: ZeusDatabasePort, projectId: string, employeeId: string): Promise<void> {
+async function verifyUnifiedAutomation(database: AstraDatabasePort, projectId: string, employeeId: string): Promise<void> {
   /** 真实 Core 创建边界核对自动化 payload；不以模拟 dispatch 代替领域校验。 */
   const taskRepository = new TaskRepository(database);
   /** 原始事件由真实存储记录。 */
@@ -2054,7 +2061,7 @@ async function verifyUnifiedAutomation(database: ZeusDatabasePort, projectId: st
       await acceptedReview.close();
       assert(automationRuns.getById(first.id)?.status === 'succeeded' && automationRuns.getById(third.id)?.queuePosition === 1 && dispatches === 1, '验收旧成果不能提前推进正在执行工作之后的队列。');
       /** 已确认取消沿真实持久化队列释放后续触发，重启不会重派已停止工作。 */
-      const stopped = createAutomationScheduler({ ...reviewOptions, readExecution: () => ({ status: 'cancelled', errorCode: 'ZEUS_FORCED_QUIT_INTERRUPTED', errorMessage: '用户已停止工作。' }) });
+      const stopped = createAutomationScheduler({ ...reviewOptions, readExecution: () => ({ status: 'cancelled', errorCode: 'ASTRA_FORCED_QUIT_INTERRUPTED', errorMessage: '用户已停止工作。' }) });
       await stopped.close();
       assert(automationRuns.getById(second.id)?.status === 'cancelled' && automationRuns.getById(third.id)?.status === 'running' && dispatches === 2, '确认取消必须保持准确终态并仅派发下一条触发。');
       /** 下一次恢复只读取新的活动执行，原取消记录不能被反复派发。 */
@@ -2275,7 +2282,7 @@ async function verifyUnifiedAutomation(database: ZeusDatabasePort, projectId: st
 }
 
 /** 旧规则按准确修订和事件边界解析，多项目同名状态不能扩大触发与领取范围。 */
-async function verifyLegacyAutomationStatusScopes(database: ZeusDatabasePort, projectId: string, secondProjectId: string, employeeId: string, schedulerOptions: AutomationSchedulerOptions): Promise<void> {
+async function verifyLegacyAutomationStatusScopes(database: AstraDatabasePort, projectId: string, secondProjectId: string, employeeId: string, schedulerOptions: AutomationSchedulerOptions): Promise<void> {
   /** 复用真实规则、运行、任务及事件存储。 */
   const rules = new AutomationTaskRepository(database);
   /** 真实运行账本。 */

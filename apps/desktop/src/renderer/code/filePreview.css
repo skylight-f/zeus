@@ -10,7 +10,7 @@
 }
 /* 带行号引用在全文预览中持续标出目标行，不依赖输入焦点。 */
 .file-preview-text .cm-line[data-selected='true'] {
-  background: var(--zeus-source-list-selected, var(--zeus-code-editor-active-line));
+  background: var(--astra-source-list-selected, var(--astra-code-editor-active-line));
 }
 .file-preview-toolbar {
   display: flex;
@@ -50,12 +50,12 @@
 }
 .file-preview-toolbar button[aria-pressed='true'],
 .file-preview-toolbar .file-preview-icon-button[aria-pressed='true'] {
-  color: var(--zeus-control-accent);
-  background: color-mix(in srgb, var(--zeus-control-accent) 10%, transparent);
+  color: var(--astra-control-accent);
+  background: color-mix(in srgb, var(--astra-control-accent) 10%, transparent);
 }
 .file-preview-toolbar button:focus-visible,
 .file-preview-toolbar .file-preview-icon-button:focus-visible {
-  outline: 2px solid var(--zeus-control-accent);
+  outline: 2px solid var(--astra-control-accent);
   outline-offset: 2px;
 }
 .file-preview p {
@@ -90,10 +90,10 @@
   font-variant-numeric: tabular-nums;
 }
 .file-review-stats > .is-addition {
-  color: var(--zeus-code-addition-text);
+  color: var(--astra-code-addition-text);
 }
 .file-review-stats > .is-deletion {
-  color: var(--zeus-control-danger-text);
+  color: var(--astra-control-danger-text);
 }
 .file-preview-image {
   display: flex;
@@ -111,8 +111,8 @@
   display: grid;
   place-items: center;
   padding: clamp(24px, 4vw, 52px);
-  background: color-mix(in srgb, var(--zeus-product-canvas) 78%, var(--zeus-product-panel));
-  color: var(--zeus-product-text);
+  background: color-mix(in srgb, var(--astra-product-canvas) 78%, var(--astra-product-panel));
+  color: var(--astra-product-text);
 }
 /* 棋盘格只铺在图片元素自身，透明范围清晰但不会形成整屏视觉噪声。 */
 .file-preview-checker img {
@@ -122,11 +122,11 @@
   max-width: 100%;
   max-height: 60vh;
   object-fit: contain;
-  background-color: var(--zeus-product-panel, #fff);
-  background-image: conic-gradient(color-mix(in srgb, var(--zeus-product-text) 6%, transparent) 25%, transparent 0 50%, color-mix(in srgb, var(--zeus-product-text) 6%, transparent) 0 75%, transparent 0);
+  background-color: var(--astra-product-panel, #fff);
+  background-image: conic-gradient(color-mix(in srgb, var(--astra-product-text) 6%, transparent) 25%, transparent 0 50%, color-mix(in srgb, var(--astra-product-text) 6%, transparent) 0 75%, transparent 0);
   background-size: 12px 12px;
   border-radius: 4px;
-  outline: 1px solid color-mix(in srgb, var(--zeus-product-text) 10%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--astra-product-text) 10%, transparent);
   box-shadow:
     0 18px 44px -28px rgb(15 23 42 / 0.46),
     0 4px 14px -10px rgb(15 23 42 / 0.24);
@@ -147,7 +147,7 @@
 .file-preview-pdf-body {
   flex: 1;
   min-height: 220px;
-  background: var(--zeus-product-panel);
+  background: var(--astra-product-panel);
 }
 .file-preview video {
   max-width: 100%;
@@ -180,8 +180,8 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--zeus-solid-surface-bg, var(--zeus-product-panel, #fff));
-  color: var(--zeus-product-text, #222);
+  background: var(--astra-solid-surface-bg, var(--astra-product-panel, #fff));
+  color: var(--astra-product-text, #222);
   border-radius: 14px;
   box-shadow:
     0 28px 80px -28px rgb(15 23 42 / 0.48),
@@ -192,14 +192,14 @@
   position: sticky;
   top: 0;
   z-index: 1;
-  background: var(--zeus-solid-surface-bg, var(--zeus-product-panel, #fff));
+  background: var(--astra-solid-surface-bg, var(--astra-product-panel, #fff));
   display: flex;
   align-items: center;
   gap: 10px;
   min-height: 52px;
   padding: 8px 12px 8px 18px;
   flex-shrink: 0;
-  border-bottom: 1px solid var(--zeus-product-line-soft, var(--zeus-product-line));
+  border-bottom: 1px solid var(--astra-product-line-soft, var(--astra-product-line));
 }
 .file-preview-dialog-header > strong {
   min-width: 0;
@@ -250,13 +250,13 @@
   justify-content: flex-end;
   min-height: 44px;
   padding: 6px 12px;
-  border-top: 1px solid var(--zeus-product-line-soft, var(--zeus-product-line));
-  background: var(--zeus-product-panel, #fff);
+  border-top: 1px solid var(--astra-product-line-soft, var(--astra-product-line));
+  background: var(--astra-product-panel, #fff);
   font-size: 12px;
 }
 .file-preview-image-compact > .file-preview-toolbar > span {
   margin-right: auto;
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-variant-numeric: tabular-nums;
 }
 .file-preview-image-compact button {
@@ -272,7 +272,7 @@
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   padding: 24px;
-  background: color-mix(in srgb, var(--zeus-product-text) 2%, var(--zeus-product-panel));
+  background: color-mix(in srgb, var(--astra-product-text) 2%, var(--astra-product-panel));
   color: inherit;
 }
 .file-preview-image-compact img:not(.is-actual-size) {
@@ -305,8 +305,8 @@
   gap: 4px 12px;
   min-height: 28px;
   padding: 2px 12px;
-  border-top: 1px solid var(--zeus-control-border);
-  color: var(--session-text-muted, var(--zeus-control-muted-text));
+  border-top: 1px solid var(--astra-control-border);
+  color: var(--session-text-muted, var(--astra-control-muted-text));
   font-size: 11px;
 }
 .file-preview-statusbar > small {
@@ -340,7 +340,7 @@
   padding: 2px 4px;
   font: inherit;
   line-height: 1.4;
-  color: var(--zeus-control-text);
+  color: var(--astra-control-text);
   background: transparent;
   border: 0;
   border-radius: 4px;
@@ -366,9 +366,9 @@
   flex: 0 0 auto;
   white-space: nowrap;
   font-size: 11px;
-  color: var(--zeus-control-muted-text);
+  color: var(--astra-control-muted-text);
 }
-.spreadsheet-preview-toolbar .zeus-select {
+.spreadsheet-preview-toolbar .astra-select {
   min-width: 0;
   max-width: min(280px, 55vw);
 }
@@ -383,7 +383,7 @@
 .spreadsheet-preview-cell > span {
   min-width: 36px;
   padding-block: 5px;
-  color: var(--zeus-control-muted-text);
+  color: var(--astra-control-muted-text);
 }
 .spreadsheet-preview-cell textarea {
   flex: 1;
@@ -392,10 +392,10 @@
   max-height: 160px;
   resize: vertical;
   padding: 4px 6px;
-  border: 1px solid var(--zeus-control-border);
+  border: 1px solid var(--astra-control-border);
   border-radius: 4px;
   color: inherit;
-  background: var(--zeus-product-canvas);
+  background: var(--astra-product-canvas);
   font: inherit;
 }
 .spreadsheet-preview-table {
@@ -409,19 +409,19 @@
 /* 合并区域盖住底层空白单元格，行列号仍保留原始位置。 */
 .spreadsheet-preview-table .spreadsheet-preview-merged {
   z-index: 1;
-  background: var(--zeus-product-canvas);
+  background: var(--astra-product-canvas);
 }
 .spreadsheet-preview-table .spreadsheet-preview-row-number {
   text-align: right;
-  color: var(--zeus-control-muted-text);
-  background: var(--zeus-card-background);
+  color: var(--astra-control-muted-text);
+  background: var(--astra-card-background);
 }
 
 /* 匹配状态随 AG Grid 虚拟化单元格移动。 */
 .spreadsheet-preview-table .ag-cell.spreadsheet-find-match {
-  background: color-mix(in srgb, var(--zeus-control-accent) 14%, transparent);
+  background: color-mix(in srgb, var(--astra-control-accent) 14%, transparent);
 }
 .spreadsheet-preview-table .ag-cell.spreadsheet-find-active {
-  background: color-mix(in srgb, var(--zeus-control-accent) 28%, transparent);
-  box-shadow: inset 0 0 0 1px var(--zeus-control-accent);
+  background: color-mix(in srgb, var(--astra-control-accent) 28%, transparent);
+  box-shadow: inset 0 0 0 1px var(--astra-control-accent);
 }

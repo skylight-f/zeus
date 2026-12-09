@@ -1,4 +1,4 @@
-/** Zeus 可可靠识别并交给语法解析器的源码或文本配置语言。 */
+/** Astra 可可靠识别并交给语法解析器的源码或文本配置语言。 */
 export type SourceLanguageId =
   | 'c'
   | 'cmake'

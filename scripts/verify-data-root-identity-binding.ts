@@ -4,23 +4,23 @@ import { chmod, cp, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, syml
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { createZeusDataLayout } from '../packages/local-server/src/zeusDataLayout.js';
+import { createAstraDataLayout } from '../packages/local-server/src/astraDataLayout.js';
 import { describeUserFacingError } from '../packages/shared/src/userFacingError.js';
 import {
   expectedBundleIdForDataRootProfile,
-  prepareZeusDataRootIdentity,
-  readAndVerifyZeusDataRootIdentity,
-  verifyZeusDataRootHostIdentity,
-  zeusDataRootHostIdentity,
-  zeusDataRootIdentityPath,
-  type ZeusDataRootHostIdentity,
-  type ZeusDataRootProfile,
+  prepareAstraDataRootIdentity,
+  readAndVerifyAstraDataRootIdentity,
+  verifyAstraDataRootHostIdentity,
+  astraDataRootHostIdentity,
+  astraDataRootIdentityPath,
+  type AstraDataRootHostIdentity,
+  type AstraDataRootProfile,
 } from '../apps/desktop/src/main/dataRootIdentity.js';
 import { executionHostProtocolVersion, executionHostRendezvousPath, type ExecutionHostRendezvous } from '../apps/desktop/src/main/executionHostProtocol.js';
 import { startDesktopLocalServer } from '../apps/desktop/src/main/localServerRuntime.js';
 import { resolveDesktopKeychainService } from '../apps/desktop/src/main/secretServiceIdentity.js';
-import { prepareZeusDataRoot } from '../apps/desktop/src/main/zeusDataMigration.js';
-import { canonicalizeZeusDataRootPath } from '../apps/desktop/src/main/zeusDataRootPath.js';
+import { prepareAstraDataRoot } from '../apps/desktop/src/main/astraDataMigration.js';
+import { canonicalizeAstraDataRootPath } from '../apps/desktop/src/main/astraDataRootPath.js';
 
 const probeRoot = await realpath(await mkdtemp(join(tmpdir(), 'zeus-data-root-identity-')));
 const observed: Record<string, unknown> = {};
@@ -28,7 +28,7 @@ const observed: Record<string, unknown> = {};
 try {
   const emptyTestRoot = join(probeRoot, 'empty-test-root');
   const test = claimEmptyRoot(emptyTestRoot, 'test');
-  const testStats = await lstat(zeusDataRootIdentityPath(emptyTestRoot));
+  const testStats = await lstat(astraDataRootIdentityPath(emptyTestRoot));
   observed.emptyRootClaim = {
     profile: test.marker.profile,
     bundleIdentityKind: test.marker.bundleIdentityKind,
@@ -52,8 +52,8 @@ try {
   await mkdir(aliasedDevelopmentRoot, { mode: 0o700 });
   await writeFile(join(aliasedDevelopmentRoot, 'existing-user-data.txt'), 'must-survive\n', { mode: 0o600 });
   /** 规范路径应落到真实父目录，并贯穿钥匙串与身份标记。 */
-  const canonicalDevelopmentRoot = canonicalizeZeusDataRootPath(aliasedDevelopmentRoot);
-  const aliasedDevelopmentPreparation = prepareZeusDataRoot(aliasedDevelopmentRoot, [], {
+  const canonicalDevelopmentRoot = canonicalizeAstraDataRootPath(aliasedDevelopmentRoot);
+  const aliasedDevelopmentPreparation = prepareAstraDataRoot(aliasedDevelopmentRoot, [], {
     profile: 'development',
     bundleId: expectedBundleIdForDataRootProfile('development'),
     keychainService: resolveDesktopKeychainService({ profile: 'development', dataRootPath: aliasedDevelopmentRoot }),
@@ -86,14 +86,14 @@ try {
   const production = claimEmptyRoot(emptyProductionRoot, 'production');
   observed.profileIsolation = {
     testRejectsProduction: rejectionCode(() =>
-      readAndVerifyZeusDataRootIdentity(emptyProductionRoot, {
+      readAndVerifyAstraDataRootIdentity(emptyProductionRoot, {
         profile: 'test',
         bundleId: expectedBundleIdForDataRootProfile('test'),
         keychainService: test.keychainService,
       }),
     ),
     productionRejectsTest: rejectionCode(() =>
-      readAndVerifyZeusDataRootIdentity(emptyTestRoot, {
+      readAndVerifyAstraDataRootIdentity(emptyTestRoot, {
         profile: 'production',
         bundleId: expectedBundleIdForDataRootProfile('production'),
         keychainService: production.keychainService,
@@ -101,8 +101,8 @@ try {
     ),
   };
   assert.deepEqual(observed.profileIsolation, {
-    testRejectsProduction: 'ZEUS_DATA_ROOT_PROFILE_MISMATCH',
-    productionRejectsTest: 'ZEUS_DATA_ROOT_PROFILE_MISMATCH',
+    testRejectsProduction: 'ASTRA_DATA_ROOT_PROFILE_MISMATCH',
+    productionRejectsTest: 'ASTRA_DATA_ROOT_PROFILE_MISMATCH',
   });
 
   const customRoot = join(probeRoot, 'unmarked-custom-root');
@@ -112,34 +112,34 @@ try {
   const customService = resolveDesktopKeychainService({ profile: 'test', dataRootPath: customRoot });
   observed.unmarkedCustomRoot = {
     rejection: rejectionCode(() =>
-      prepareZeusDataRootIdentity({
+      prepareAstraDataRootIdentity({
         rootPath: customRoot,
         profile: 'test',
         bundleId: expectedBundleIdForDataRootProfile('test'),
         keychainService: customService,
       }),
     ),
-    markerAbsent: !(await pathExists(zeusDataRootIdentityPath(customRoot))),
+    markerAbsent: !(await pathExists(astraDataRootIdentityPath(customRoot))),
     sentinel: await readFile(sentinel, 'utf8'),
   };
   assert.deepEqual(observed.unmarkedCustomRoot, {
-    rejection: 'ZEUS_DATA_ROOT_OFFLINE_ADOPTION_REQUIRED',
+    rejection: 'ASTRA_DATA_ROOT_OFFLINE_ADOPTION_REQUIRED',
     markerAbsent: true,
     sentinel: 'must-survive\n',
   });
 
   /** 未经 Main 明确选择的开发目录仍然拒绝自动认领。 */
   const unknownDevelopmentRoot = rejectionCode(() => claimEmptyRoot(customRoot, 'development'));
-  assert.equal(unknownDevelopmentRoot, 'ZEUS_DATA_ROOT_OFFLINE_ADOPTION_REQUIRED');
+  assert.equal(unknownDevelopmentRoot, 'ASTRA_DATA_ROOT_OFFLINE_ADOPTION_REQUIRED');
   /** Main 明确选择且没有活动 Host 的旧开发目录应原地补发身份，不再要求换空目录。 */
-  const developmentRecovery = prepareZeusDataRoot(customRoot, [], {
+  const developmentRecovery = prepareAstraDataRoot(customRoot, [], {
     profile: 'development',
     bundleId: expectedBundleIdForDataRootProfile('development'),
     keychainService: resolveDesktopKeychainService({ profile: 'development', dataRootPath: customRoot }),
     knownDevelopmentAdoptionRoots: [customRoot],
   });
   assert.equal(developmentRecovery.rootIdentity.profile, 'development');
-  assert.equal(await pathExists(zeusDataRootIdentityPath(customRoot)), true);
+  assert.equal(await pathExists(astraDataRootIdentityPath(customRoot)), true);
   assert.equal(await readFile(sentinel, 'utf8'), 'must-survive\n');
   observed.developmentRecovery = {
     unknownRootRejected: unknownDevelopmentRoot,
@@ -154,8 +154,8 @@ try {
 
   const knownLegacyRoot = join(probeRoot, 'known-production-legacy-root');
   await mkdir(knownLegacyRoot, { mode: 0o700 });
-  await writeFile(join(knownLegacyRoot, 'zeus.config.json'), '{}\n', { mode: 0o600 });
-  const legacyPreparation = prepareZeusDataRoot(knownLegacyRoot, [], {
+  await writeFile(join(knownLegacyRoot, 'astra.config.json'), '{}\n', { mode: 0o600 });
+  const legacyPreparation = prepareAstraDataRoot(knownLegacyRoot, [], {
     profile: 'production',
     bundleId: expectedBundleIdForDataRootProfile('production'),
     keychainService: production.keychainService,
@@ -164,32 +164,32 @@ try {
   observed.knownLegacyAdoption = {
     status: legacyPreparation.status,
     profile: legacyPreparation.rootIdentity.profile,
-    markerMode: ((await lstat(zeusDataRootIdentityPath(knownLegacyRoot))).mode & 0o777).toString(8).padStart(4, '0'),
+    markerMode: ((await lstat(astraDataRootIdentityPath(knownLegacyRoot))).mode & 0o777).toString(8).padStart(4, '0'),
   };
   assert.deepEqual(observed.knownLegacyAdoption, { status: 'initialized', profile: 'production', markerMode: '0600' });
 
   const writerFenceResults: Record<string, unknown> = {};
   for (const metadataName of ['host.lock', 'rendezvous.json'] as const) {
     const root = join(probeRoot, `known-production-${metadataName.replace('.', '-')}`);
-    const hostDirectory = createZeusDataLayout(root).executionHost;
+    const hostDirectory = createAstraDataLayout(root).executionHost;
     await mkdir(hostDirectory, { recursive: true, mode: 0o700 });
-    await writeFile(join(root, 'zeus.config.json'), '{}\n', { mode: 0o600 });
+    await writeFile(join(root, 'astra.config.json'), '{}\n', { mode: 0o600 });
     await writeFile(join(hostDirectory, metadataName), '{}\n', { mode: 0o600 });
     writerFenceResults[metadataName] = {
       rejection: rejectionCode(() => prepareKnownProductionRoot(root)),
-      markerAbsent: !(await pathExists(zeusDataRootIdentityPath(root))),
+      markerAbsent: !(await pathExists(astraDataRootIdentityPath(root))),
     };
   }
   const leasedRoot = join(probeRoot, 'known-production-kernel-lease');
-  const leasedHostDirectory = createZeusDataLayout(leasedRoot).executionHost;
+  const leasedHostDirectory = createAstraDataLayout(leasedRoot).executionHost;
   await mkdir(leasedHostDirectory, { recursive: true, mode: 0o700 });
-  await writeFile(join(leasedRoot, 'zeus.config.json'), '{}\n', { mode: 0o600 });
+  await writeFile(join(leasedRoot, 'astra.config.json'), '{}\n', { mode: 0o600 });
   const heldLease = new DatabaseSync(join(leasedHostDirectory, 'owner-lease.sqlite'));
   heldLease.exec('BEGIN EXCLUSIVE');
   try {
     writerFenceResults.kernelLease = {
       rejection: rejectionCode(() => prepareKnownProductionRoot(leasedRoot)),
-      markerAbsent: !(await pathExists(zeusDataRootIdentityPath(leasedRoot))),
+      markerAbsent: !(await pathExists(astraDataRootIdentityPath(leasedRoot))),
     };
   } finally {
     heldLease.exec('ROLLBACK');
@@ -197,22 +197,22 @@ try {
   }
   observed.knownLegacyWriterFences = writerFenceResults;
   assert.deepEqual(writerFenceResults, {
-    'host.lock': { rejection: 'ZEUS_DATA_ROOT_OFFLINE_ADOPTION_REQUIRED', markerAbsent: true },
-    'rendezvous.json': { rejection: 'ZEUS_DATA_ROOT_OFFLINE_ADOPTION_REQUIRED', markerAbsent: true },
-    kernelLease: { rejection: 'ZEUS_DATA_ROOT_OFFLINE_ADOPTION_REQUIRED', markerAbsent: true },
+    'host.lock': { rejection: 'ASTRA_DATA_ROOT_OFFLINE_ADOPTION_REQUIRED', markerAbsent: true },
+    'rendezvous.json': { rejection: 'ASTRA_DATA_ROOT_OFFLINE_ADOPTION_REQUIRED', markerAbsent: true },
+    kernelLease: { rejection: 'ASTRA_DATA_ROOT_OFFLINE_ADOPTION_REQUIRED', markerAbsent: true },
   });
 
   const reusedRoot = join(probeRoot, 'reused-root-id');
   await mkdir(reusedRoot, { mode: 0o700 });
-  await cp(zeusDataRootIdentityPath(emptyTestRoot), zeusDataRootIdentityPath(reusedRoot));
-  await chmod(zeusDataRootIdentityPath(reusedRoot), 0o600);
-  observed.rootIdReuseRejected = rejectionCode(() => readAndVerifyZeusDataRootIdentity(reusedRoot));
-  assert.equal(observed.rootIdReuseRejected, 'ZEUS_DATA_ROOT_IDENTITY_REUSED');
+  await cp(astraDataRootIdentityPath(emptyTestRoot), astraDataRootIdentityPath(reusedRoot));
+  await chmod(astraDataRootIdentityPath(reusedRoot), 0o600);
+  observed.rootIdReuseRejected = rejectionCode(() => readAndVerifyAstraDataRootIdentity(reusedRoot));
+  assert.equal(observed.rootIdReuseRejected, 'ASTRA_DATA_ROOT_IDENTITY_REUSED');
 
   const symlinkRoot = join(probeRoot, 'test-root-alias');
   await symlink(emptyTestRoot, symlinkRoot);
-  observed.symlinkRejected = rejectionCode(() => readAndVerifyZeusDataRootIdentity(symlinkRoot));
-  assert.equal(observed.symlinkRejected, 'ZEUS_DATA_ROOT_PATH_UNSAFE');
+  observed.symlinkRejected = rejectionCode(() => readAndVerifyAstraDataRootIdentity(symlinkRoot));
+  assert.equal(observed.symlinkRejected, 'ASTRA_DATA_ROOT_PATH_UNSAFE');
 
   observed.oppositeHostFences = {
     testRejectsProductionHost: await verifyOppositeHostRejectedBeforeEffects({
@@ -247,42 +247,42 @@ async function verifyDirectoryPermissions(): Promise<Record<string, unknown>> {
     keychainService: resolveDesktopKeychainService({ profile: 'test', dataRootPath: root }),
   };
   /** 完整准备必须接受已有 0755 根，并为敏感子目录设置私有权限。 */
-  const prepared = prepareZeusDataRoot(root, [], identity);
+  const prepared = prepareAstraDataRoot(root, [], identity);
   assert.equal((await lstat(root)).mode & 0o777, 0o755);
   for (const directory of [prepared.layout.dataDirectory, prepared.layout.providersDirectory, prepared.layout.runtimeDirectory, prepared.layout.electronUserData]) {
     assert.equal((await lstat(directory)).mode & 0o777, 0o700);
   }
-  assert.equal((await lstat(zeusDataRootIdentityPath(root))).mode & 0o777, 0o600);
-  assert.equal(prepareZeusDataRoot(root, [], identity).rootIdentity.rootId, prepared.rootIdentity.rootId);
+  assert.equal((await lstat(astraDataRootIdentityPath(root))).mode & 0o777, 0o600);
+  assert.equal(prepareAstraDataRoot(root, [], identity).rootIdentity.rootId, prepared.rootIdentity.rootId);
   /** 纯读取和宿主校验同样接受该根，且不改目录权限或身份文件。 */
   const before = await treeEvidence(root);
-  assert.equal(readAndVerifyZeusDataRootIdentity(root, identity).rootId, prepared.rootIdentity.rootId);
-  verifyZeusDataRootHostIdentity({ rootPath: root, expected: zeusDataRootHostIdentity(prepared.rootIdentity), keychainService: identity.keychainService });
+  assert.equal(readAndVerifyAstraDataRootIdentity(root, identity).rootId, prepared.rootIdentity.rootId);
+  verifyAstraDataRootHostIdentity({ rootPath: root, expected: astraDataRootHostIdentity(prepared.rootIdentity), keychainService: identity.keychainService });
   assert.deepEqual(await treeEvidence(root), before);
   assert.equal((await lstat(root)).mode & 0o777, 0o755);
   /** 数据根放行不放宽敏感身份文件的权限要求。 */
-  await chmod(zeusDataRootIdentityPath(root), 0o644);
+  await chmod(astraDataRootIdentityPath(root), 0o644);
   assert.equal(
-    rejectionCode(() => readAndVerifyZeusDataRootIdentity(root, identity)),
-    'ZEUS_DATA_ROOT_IDENTITY_UNSAFE',
+    rejectionCode(() => readAndVerifyAstraDataRootIdentity(root, identity)),
+    'ASTRA_DATA_ROOT_IDENTITY_UNSAFE',
   );
-  await chmod(zeusDataRootIdentityPath(root), 0o600);
+  await chmod(astraDataRootIdentityPath(root), 0o600);
   return { readableRootAccepted: true, repeatedPreparationAccepted: true, readOnlyVerificationUnchanged: true, privateChildrenPreserved: true, unsafeMarkerRejected: true };
 }
 
-function claimEmptyRoot(root: string, profile: ZeusDataRootProfile): { marker: ReturnType<typeof prepareZeusDataRootIdentity>; hostIdentity: ZeusDataRootHostIdentity; keychainService: string } {
+function claimEmptyRoot(root: string, profile: AstraDataRootProfile): { marker: ReturnType<typeof prepareAstraDataRootIdentity>; hostIdentity: AstraDataRootHostIdentity; keychainService: string } {
   const keychainService = resolveDesktopKeychainService({ profile, dataRootPath: root });
-  const marker = prepareZeusDataRootIdentity({
+  const marker = prepareAstraDataRootIdentity({
     rootPath: root,
     profile,
     bundleId: expectedBundleIdForDataRootProfile(profile),
     keychainService,
   });
-  return { marker, hostIdentity: zeusDataRootHostIdentity(marker), keychainService };
+  return { marker, hostIdentity: astraDataRootHostIdentity(marker), keychainService };
 }
 
-function prepareKnownProductionRoot(root: string): ReturnType<typeof prepareZeusDataRoot> {
-  return prepareZeusDataRoot(root, [], {
+function prepareKnownProductionRoot(root: string): ReturnType<typeof prepareAstraDataRoot> {
+  return prepareAstraDataRoot(root, [], {
     profile: 'production',
     bundleId: expectedBundleIdForDataRootProfile('production'),
     keychainService: resolveDesktopKeychainService({ profile: 'production', dataRootPath: root }),
@@ -290,8 +290,8 @@ function prepareKnownProductionRoot(root: string): ReturnType<typeof prepareZeus
   });
 }
 
-async function verifyOppositeHostRejectedBeforeEffects(input: { root: string; ownIdentity: ZeusDataRootHostIdentity; ownKeychainService: string; oppositeIdentity: ZeusDataRootHostIdentity }): Promise<Record<string, unknown>> {
-  const layout = createZeusDataLayout(input.root);
+async function verifyOppositeHostRejectedBeforeEffects(input: { root: string; ownIdentity: AstraDataRootHostIdentity; ownKeychainService: string; oppositeIdentity: AstraDataRootHostIdentity }): Promise<Record<string, unknown>> {
+  const layout = createAstraDataLayout(input.root);
   await mkdir(layout.executionHost, { recursive: true, mode: 0o700 });
   const rendezvous: ExecutionHostRendezvous = {
     protocolVersion: executionHostProtocolVersion,
@@ -332,7 +332,7 @@ async function verifyOppositeHostRejectedBeforeEffects(input: { root: string; ow
   );
   const treeAfter = await treeEvidence(input.root);
   await rm(executionHostRendezvousPath(input.root));
-  assert.equal(error.code, 'ZEUS_EXECUTION_HOST_DATA_ROOT_IDENTITY_MISMATCH');
+  assert.equal(error.code, 'ASTRA_EXECUTION_HOST_DATA_ROOT_IDENTITY_MISMATCH');
   assert.equal(browserInvokeCount, 0);
   assert.deepEqual(treeAfter, treeBefore);
   assert.equal(await pathExists(layout.database), false);

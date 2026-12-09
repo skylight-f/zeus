@@ -5,14 +5,14 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { commandEnvelopeSchemaGeneration, type CommandEnvelope } from '../packages/shared/src/commandEnvelope.js';
 import { CommandDeliveryRepository } from '../packages/storage/src/commandDeliveryStore.js';
-import { createZeusDatabase, ZeusStorageWriteFaultError } from '../packages/storage/src/index.js';
+import { createAstraDatabase, AstraStorageWriteFaultError } from '../packages/storage/src/index.js';
 
-const probeRoot = await mkdtemp(join(tmpdir(), 'zeus-storage-fault-probe-'));
+const probeRoot = await mkdtemp(join(tmpdir(), 'astra-storage-fault-probe-'));
 const databasePath = join(probeRoot, 'probe.db');
 const observed: Record<string, unknown> = {};
 
 try {
-  const database = await createZeusDatabase(databasePath);
+  const database = await createAstraDatabase(databasePath);
   try {
     database.execute(`CREATE TABLE storage_fault_probe (id INTEGER PRIMARY KEY, payload BLOB NOT NULL)`);
     database.execute(`INSERT INTO storage_fault_probe (id, payload) VALUES (1, x'626173656c696e65')`);
@@ -55,10 +55,10 @@ try {
 
     const health = observed.healthAfterFailure as ReturnType<typeof database.storageHealthSnapshot>;
     const preflight = observed.preflight as ReturnType<typeof database.runWriteRecoveryPreflight>;
-    assertProbe(observed.firstWriteFailure === 'ZEUS_STORAGE_READ_ONLY_FAULT:disk_full', '首次 SQLITE_FULL 必须进入全局只读故障态');
+    assertProbe(observed.firstWriteFailure === 'ASTRA_STORAGE_READ_ONLY_FAULT:disk_full', '首次 SQLITE_FULL 必须进入全局只读故障态');
     assertProbe(health.state === 'read_only_fault' && health.readsAvailable && !health.writesAllowed, '故障态必须保留读取并拒绝写入');
     assertProbe(observed.baselineStillReadable === true && observed.failedWriteInvisible === true, '故障后旧事实必须可读，失败写入不得可见');
-    assertProbe(observed.secondWriteFailure === 'ZEUS_STORAGE_READ_ONLY_FAULT:disk_full', '后续副作用必须由同一故障身份失败关闭');
+    assertProbe(observed.secondWriteFailure === 'ASTRA_STORAGE_READ_ONLY_FAULT:disk_full', '后续副作用必须由同一故障身份失败关闭');
     assertProbe(preflight.transactionRolledBack && preflight.quickCheck === 'ok' && preflight.walCheckpoint === 'ok', '恢复预检必须核对事务、quick_check 与 WAL');
     assertProbe(preflight.foreignKeyCheck === 'ok' && preflight.commandLedgerCheck === 'ok' && preflight.commandLedgerViolations === 0, '恢复预检必须核对外键与 Command Inbox/Outbox/receipt 语义');
     assertProbe(
@@ -77,7 +77,7 @@ try {
     maintenanceDatabase.close();
   }
 
-  const restartedDatabase = await createZeusDatabase(databasePath);
+  const restartedDatabase = await createAstraDatabase(databasePath);
   try {
     observed.restartHealth = restartedDatabase.storageHealthSnapshot();
     observed.restartBaselineReadable = restartedDatabase.get<{ payload: Uint8Array }>(`SELECT payload FROM storage_fault_probe WHERE id = 1`)?.payload.byteLength === 8;
@@ -91,7 +91,7 @@ try {
   }
 
   const permissionDatabasePath = join(probeRoot, 'permission.db');
-  const permissionDatabase = await createZeusDatabase(permissionDatabasePath);
+  const permissionDatabase = await createAstraDatabase(permissionDatabasePath);
   let blockingReader: DatabaseSync | null = null;
   try {
     permissionDatabase.execute(`CREATE TABLE permission_fault_probe (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)`);
@@ -114,8 +114,8 @@ try {
     observed.healthAfterFailedPreflight = permissionDatabase.storageHealthSnapshot();
 
     const failedPreflight = observed.busyCheckpointPreflight as ReturnType<typeof permissionDatabase.runWriteRecoveryPreflight>;
-    assertProbe(observed.permissionFaultReported === 'ZEUS_STORAGE_READ_ONLY_FAULT:permission_denied', 'EACCES 必须进入 permission_denied 统一只读故障态');
-    assertProbe(observed.permissionOldRead === true && observed.permissionSecondWrite === 'ZEUS_STORAGE_READ_ONLY_FAULT:permission_denied', '权限故障后旧事实必须可读且第二写失败关闭');
+    assertProbe(observed.permissionFaultReported === 'ASTRA_STORAGE_READ_ONLY_FAULT:permission_denied', 'EACCES 必须进入 permission_denied 统一只读故障态');
+    assertProbe(observed.permissionOldRead === true && observed.permissionSecondWrite === 'ASTRA_STORAGE_READ_ONLY_FAULT:permission_denied', '权限故障后旧事实必须可读且第二写失败关闭');
     assertProbe(failedPreflight.walCheckpoint === 'failed' && !failedPreflight.eligibleForCoreRestart, '有活动 reader 阻断 WAL 完整 checkpoint 时预检不得报成功');
     assertProbe((observed.healthAfterFailedPreflight as ReturnType<typeof permissionDatabase.storageHealthSnapshot>).writesAllowed === false, '用户预检未通过不得在原 Core generation 恢复写入');
 
@@ -139,7 +139,7 @@ try {
     await permissionDatabase.close().catch(() => undefined);
   }
 
-  const permissionRestart = await createZeusDatabase(permissionDatabasePath);
+  const permissionRestart = await createAstraDatabase(permissionDatabasePath);
   try {
     observed.permissionRestartWritable = permissionRestart.storageHealthSnapshot().writesAllowed;
     observed.permissionRestartOldRead = permissionRestart.get<{ payload: string }>(`SELECT payload FROM permission_fault_probe WHERE id = 1`)?.payload === 'baseline';
@@ -149,7 +149,7 @@ try {
   }
 
   const transactionVisibilityPath = join(probeRoot, 'transaction-visibility.db');
-  const transactionVisibilityDatabase = await createZeusDatabase(transactionVisibilityPath);
+  const transactionVisibilityDatabase = await createAstraDatabase(transactionVisibilityPath);
   let uncommittedCallbackPublished = false;
   try {
     transactionVisibilityDatabase.execute(`CREATE TABLE transaction_visibility_probe (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)`);
@@ -170,7 +170,7 @@ try {
   }
 
   const integrityFaultPath = join(probeRoot, 'integrity-fault.db');
-  const integrityFaultDatabase = await createZeusDatabase(integrityFaultPath);
+  const integrityFaultDatabase = await createAstraDatabase(integrityFaultPath);
   try {
     integrityFaultDatabase.execute(`CREATE TABLE integrity_fault_probe (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)`);
     integrityFaultDatabase.execute(`INSERT INTO integrity_fault_probe (id, payload) VALUES (1, 'committed-but-not-safe-after-corruption-signal')`);
@@ -179,13 +179,13 @@ try {
     observed.integrityFaultHealth = integrityFaultDatabase.storageHealthSnapshot();
     observed.integrityFaultRead = captureFault(() => integrityFaultDatabase.get(`SELECT payload FROM integrity_fault_probe WHERE id = 1`));
     const integrityHealth = observed.integrityFaultHealth as ReturnType<typeof integrityFaultDatabase.storageHealthSnapshot>;
-    assertProbe(!integrityHealth.readsAvailable && observed.integrityFaultRead === 'ZEUS_STORAGE_READ_ONLY_FAULT:integrity_error', '已知 SQLite 完整性错误不得继续宣称或提供历史读取');
+    assertProbe(!integrityHealth.readsAvailable && observed.integrityFaultRead === 'ASTRA_STORAGE_READ_ONLY_FAULT:integrity_error', '已知 SQLite 完整性错误不得继续宣称或提供历史读取');
   } finally {
     await integrityFaultDatabase.close().catch(() => undefined);
   }
 
   const corruptedLedgerPath = join(probeRoot, 'corrupted-command-ledger.db');
-  const corruptedLedgerDatabase = await createZeusDatabase(corruptedLedgerPath);
+  const corruptedLedgerDatabase = await createAstraDatabase(corruptedLedgerPath);
   try {
     const corruptedDelivery = new CommandDeliveryRepository(corruptedLedgerDatabase);
     const corruptedAttempt = corruptedDelivery.acceptAndPrepare({
@@ -208,7 +208,7 @@ try {
   }
 
   const foreignKeyViolationPath = join(probeRoot, 'foreign-key-violation.db');
-  const foreignKeySeed = await createZeusDatabase(foreignKeyViolationPath);
+  const foreignKeySeed = await createAstraDatabase(foreignKeyViolationPath);
   try {
     foreignKeySeed.execute(`CREATE TABLE recovery_parent (id INTEGER PRIMARY KEY)`);
     foreignKeySeed.execute(`CREATE TABLE recovery_child (id INTEGER PRIMARY KEY, parent_id INTEGER NOT NULL REFERENCES recovery_parent(id))`);
@@ -222,7 +222,7 @@ try {
   } finally {
     foreignKeyInjector.close();
   }
-  const foreignKeyViolationDatabase = await createZeusDatabase(foreignKeyViolationPath);
+  const foreignKeyViolationDatabase = await createAstraDatabase(foreignKeyViolationPath);
   try {
     foreignKeyViolationDatabase.reportExternalWriteFault('foreign-key-violation-probe', Object.assign(new Error('synthetic disk I/O error'), { code: 'EIO' }));
     observed.foreignKeyViolationPreflight = foreignKeyViolationDatabase.runWriteRecoveryPreflight();
@@ -242,7 +242,7 @@ function captureFault(operation: () => unknown): string | null {
     operation();
     return null;
   } catch (error) {
-    if (error instanceof ZeusStorageWriteFaultError) return `${error.code}:${error.fault.kind}`;
+    if (error instanceof AstraStorageWriteFaultError) return `${error.code}:${error.fault.kind}`;
     return error instanceof Error ? `${error.name}:${error.message}` : String(error);
   }
 }

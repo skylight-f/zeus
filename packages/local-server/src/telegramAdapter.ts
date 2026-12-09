@@ -178,7 +178,7 @@ export function parseTelegramCommand(text: string): TelegramCommand {
   const [rawCommand = '', ...args] = text.trim().split(/\s+/u);
   const command = rawCommand.replace(/^\//u, '').split('@')[0] ?? '';
   if (!supportedCommands.has(command)) {
-    throw new Error(`Unsupported Zeus Telegram command: ${rawCommand}`);
+    throw new Error(`Unsupported Astra Telegram command: ${rawCommand}`);
   }
   return { command, args };
 }
@@ -361,14 +361,14 @@ export function dispatchTelegramUpdate(update: TelegramUpdate, options: { allowe
     if (!allowed) {
       return {
         allowed: false,
-        reason: 'Telegram 用户不在 Zeus 白名单。',
+        reason: 'Telegram 用户不在 Astra 白名单。',
         auditEvent,
       };
     }
     // 白名单用户输入未知命令时给出可执行恢复路径，不把 parser 异常升级成 polling 故障。
     return {
       allowed: true,
-      reason: `未知 Zeus 远程命令：/${rawCommand}。发送 /help 查看可用命令。`,
+      reason: `未知 Astra 远程命令：/${rawCommand}。发送 /help 查看可用命令。`,
       auditEvent,
     };
   }
@@ -382,7 +382,7 @@ export function dispatchTelegramUpdate(update: TelegramUpdate, options: { allowe
   if (!allowed) {
     return {
       allowed: false,
-      reason: 'Telegram 用户不在 Zeus 白名单。',
+      reason: 'Telegram 用户不在 Astra 白名单。',
       auditEvent,
     };
   }
@@ -706,7 +706,7 @@ async function sendTelegramFile(input: { fetchImpl: typeof fetch; token: string;
 
 function parseTelegramCallbackData(data: string): TelegramCommand {
   const [namespace, action, ...parts] = data.split('|');
-  if (namespace !== 'zc') throw new Error('Unsupported Zeus Telegram callback');
+  if (namespace !== 'zc') throw new Error('Unsupported Astra Telegram callback');
   if (action === 'ps') return { command: 'commands', args: [] };
   if (action === 'p' && parts[0]) return { command: 'commands', args: [decodeCallbackPart(parts[0])] };
   if (action === 'd' && parts[0] && parts[1]) {
@@ -715,7 +715,7 @@ function parseTelegramCallbackData(data: string): TelegramCommand {
   if (action === 'r' && parts[0] && parts[1]) {
     return { command: 'command', args: ['run', decodeCallbackPart(parts[0]), decodeCallbackPart(parts[1])] };
   }
-  throw new Error('Unsupported Zeus Telegram callback');
+  throw new Error('Unsupported Astra Telegram callback');
 }
 
 function decodeCallbackPart(value: string): string {

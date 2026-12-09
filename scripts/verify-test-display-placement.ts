@@ -20,10 +20,10 @@ assert.deepEqual(placement, {
 });
 
 for (const [requestedDisplayId, expectedCode] of [
-  ['', 'ZEUS_TEST_DISPLAY_ID_INVALID'],
-  ['404', 'ZEUS_TEST_DISPLAY_NOT_FOUND'],
-  ['1', 'ZEUS_TEST_DISPLAY_NOT_EXTERNAL'],
-  ['5', 'ZEUS_TEST_DISPLAY_IS_PRIMARY'],
+  ['', 'ASTRA_TEST_DISPLAY_ID_INVALID'],
+  ['404', 'ASTRA_TEST_DISPLAY_NOT_FOUND'],
+  ['1', 'ASTRA_TEST_DISPLAY_NOT_EXTERNAL'],
+  ['5', 'ASTRA_TEST_DISPLAY_IS_PRIMARY'],
 ] as const) {
   assert.throws(
     () =>

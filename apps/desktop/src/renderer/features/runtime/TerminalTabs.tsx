@@ -67,7 +67,7 @@ export function TerminalTabs(props: TerminalTabsProps) {
     document.addEventListener('pointerdown', updateActivity);
     updateActivity();
     /** 关闭复用标签按钮的流程和并发门禁。 */
-    const unsubscribe = window.zeus?.onNativeCloseActiveTerminalTab?.(() => {
+    const unsubscribe = window.astra?.onNativeCloseActiveTerminalTab?.(() => {
       /** 关闭读取最新列表和并发门禁，订阅本身保持稳定。 */
       const current = currentPropsRef.current;
       if (!active || current.closeDisabled) return;
@@ -98,7 +98,7 @@ export function TerminalTabs(props: TerminalTabsProps) {
   }, [props.visible, props.activeId]);
 
   return (
-    <div ref={tabsRef} className="zeus-terminal-tabs" role="tablist" aria-label={zh ? '终端' : 'Terminal'}>
+    <div ref={tabsRef} className="astra-terminal-tabs" role="tablist" aria-label={zh ? '终端' : 'Terminal'}>
       {props.sessions.map((session, index) => {
         /** 路径最后一段作为短标题，完整路径保留在悬浮提示。 */
         const base =
@@ -116,7 +116,7 @@ export function TerminalTabs(props: TerminalTabsProps) {
         /** 关闭状态使用文字和图标同时呈现。 */
         const closeLabel = `${zh ? '关闭终端标签' : 'Close terminal tab'}: ${title}`;
         return (
-          <div key={session.id} className="zeus-terminal-tab-shell" data-active={active || undefined} role="presentation">
+          <div key={session.id} className="astra-terminal-tab-shell" data-active={active || undefined} role="presentation">
             <Button
               data-busy-behavior="background"
               unstyled
@@ -128,7 +128,7 @@ export function TerminalTabs(props: TerminalTabsProps) {
               aria-selected={active}
               tabIndex={active ? 0 : -1}
               data-icon-tooltip={session.cwd}
-              className="zeus-terminal-tab"
+              className="astra-terminal-tab"
               onClick={() => props.onSelect(session.id)}
               onKeyDown={(event) => {
                 if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
@@ -145,14 +145,14 @@ export function TerminalTabs(props: TerminalTabsProps) {
               <span>{title}</span>
               <i data-status={session.status} aria-label={statusLabels[session.status]} data-icon-tooltip={statusLabels[session.status]} />
             </Button>
-            <Button unstyled className="zeus-terminal-tab-close" type="button" aria-label={closeLabel} data-icon-tooltip={closeLabel} disabled={props.closeDisabled} onClick={() => props.onClose(session)}>
-              {props.closingId === session.id ? <CircleNotch aria-hidden="true" className="zeus-terminal-spinner" /> : <X aria-hidden="true" />}
+            <Button unstyled className="astra-terminal-tab-close" type="button" aria-label={closeLabel} data-icon-tooltip={closeLabel} disabled={props.closeDisabled} onClick={() => props.onClose(session)}>
+              {props.closingId === session.id ? <CircleNotch aria-hidden="true" className="astra-terminal-spinner" /> : <X aria-hidden="true" />}
             </Button>
           </div>
         );
       })}
-      <Button unstyled className="zeus-terminal-action" type="button" aria-label={zh ? '新建终端' : 'New terminal'} data-icon-tooltip={zh ? '新建终端' : 'New terminal'} disabled={props.newDisabled} onClick={props.onNew}>
-        {props.starting ? <CircleNotch aria-hidden="true" className="zeus-terminal-spinner" /> : <Plus aria-hidden="true" />}
+      <Button unstyled className="astra-terminal-action" type="button" aria-label={zh ? '新建终端' : 'New terminal'} data-icon-tooltip={zh ? '新建终端' : 'New terminal'} disabled={props.newDisabled} onClick={props.onNew}>
+        {props.starting ? <CircleNotch aria-hidden="true" className="astra-terminal-spinner" /> : <Plus aria-hidden="true" />}
       </Button>
     </div>
   );
@@ -162,5 +162,5 @@ export function TerminalTabs(props: TerminalTabsProps) {
 function notifyTerminalActivity(target: EventTarget | null): void {
   /** 只接受终端表面内部的元素，忽略页面与原生窗口之外的焦点。 */
   const panel = target instanceof Element ? target.closest('.session-terminal-panel, .project-terminal') : null;
-  window.zeus?.notifyTerminalActivity?.(Boolean(panel && panel.isConnected && !panel.closest('[inert], [aria-hidden="true"]')));
+  window.astra?.notifyTerminalActivity?.(Boolean(panel && panel.isConnected && !panel.closest('[inert], [aria-hidden="true"]')));
 }

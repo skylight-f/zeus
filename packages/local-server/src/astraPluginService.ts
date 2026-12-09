@@ -13,18 +13,18 @@ import {
   type PluginRegistrationRecord,
   type PluginRevisionRecord,
   type PluginScope,
-} from '@zeus/storage';
+} from '@astra/storage';
 import type { SecretStore } from './securityCore.js';
-import { inspectZeusPluginDirectory, ZeusPluginManifestError, type ZeusPluginManifestInspection } from './zeusPluginManifest.js';
+import { inspectAstraPluginDirectory, AstraPluginManifestError, type AstraPluginManifestInspection } from './astraPluginManifest.js';
 import { skillFrontmatterScalar } from './skillFrontmatter.js';
-import { discoverMarketplace, inspectSafeSourceTree, materializePluginSource, normalizePluginSource, pathExists, ZeusPluginSourceError, type ZeusMarketplaceEntry, type ZeusPluginDirectSource } from './zeusPluginSource.js';
+import { discoverMarketplace, inspectSafeSourceTree, materializePluginSource, normalizePluginSource, pathExists, AstraPluginSourceError, type AstraMarketplaceEntry, type AstraPluginDirectSource } from './astraPluginSource.js';
 
 const maximumMarketplaceNodes = 25_000;
 const maximumMarketplaceBytes = 512 * 1024 * 1024;
 
-export type ZeusPluginInstallSource = ZeusPluginDirectSource | { kind: 'marketplace'; marketplaceId: string; pluginName: string };
+export type AstraPluginInstallSource = AstraPluginDirectSource | { kind: 'marketplace'; marketplaceId: string; pluginName: string };
 
-export interface ZeusPluginDescriptor {
+export interface AstraPluginDescriptor {
   plugin: PluginRegistrationRecord;
   revision: PluginRevisionRecord;
   hooks: PluginHookTrustRecord[];
@@ -34,7 +34,7 @@ export interface ZeusPluginDescriptor {
   updateAvailable: boolean;
 }
 
-export interface ZeusPluginSkillDescriptor {
+export interface AstraPluginSkillDescriptor {
   id: string;
   namespace: string;
   pluginId: string;
@@ -47,10 +47,10 @@ export interface ZeusPluginSkillDescriptor {
   sourceKind: PluginRegistrationRecord['sourceKind'];
 }
 
-export interface ZeusMarketplaceCatalog {
+export interface AstraMarketplaceCatalog {
   marketplace: PluginMarketplaceRecord;
   displayName: string;
-  entries: ZeusMarketplaceEntry[];
+  entries: AstraMarketplaceEntry[];
 }
 
 export interface PluginActivationState {
@@ -68,21 +68,21 @@ export interface PluginActivationState {
   resolvedAt: string;
 }
 
-export interface ZeusPluginService {
+export interface AstraPluginService {
   /** 释放原生 Plugin 静态目录的文件监听和内存副本。 */
   close(): void;
-  list(input?: { projectId?: string | null }): Promise<ZeusPluginDescriptor[]>;
-  listSkills(input?: { projectId?: string | null }): Promise<ZeusPluginSkillDescriptor[]>;
-  install(input: { scope: PluginScope; projectId?: string | null; source: ZeusPluginInstallSource }): Promise<ZeusPluginDescriptor>;
-  update(input: { pluginId: string }): Promise<ZeusPluginDescriptor>;
+  list(input?: { projectId?: string | null }): Promise<AstraPluginDescriptor[]>;
+  listSkills(input?: { projectId?: string | null }): Promise<AstraPluginSkillDescriptor[]>;
+  install(input: { scope: PluginScope; projectId?: string | null; source: AstraPluginInstallSource }): Promise<AstraPluginDescriptor>;
+  update(input: { pluginId: string }): Promise<AstraPluginDescriptor>;
   remove(input: { pluginId: string; expectedRevision?: number }): Promise<{ removed: true; pluginId: string; retainedRevisionIds: string[] }>;
-  setEnabled(input: { pluginId: string; enabled: boolean; expectedRevision?: number }): Promise<ZeusPluginDescriptor>;
+  setEnabled(input: { pluginId: string; enabled: boolean; expectedRevision?: number }): Promise<AstraPluginDescriptor>;
   trustHook(input: { pluginId: string; pluginRevisionId: string; hookId: string; trusted: boolean }): Promise<PluginHookTrustRecord>;
   setHookEnabled(input: { pluginId: string; pluginRevisionId: string; hookId: string; enabled: boolean }): Promise<PluginHookTrustRecord>;
-  addMarketplace(input: { scope: PluginScope; projectId?: string | null; source: ZeusPluginDirectSource }): Promise<ZeusMarketplaceCatalog>;
-  refreshMarketplace(input: { marketplaceId: string }): Promise<ZeusMarketplaceCatalog>;
+  addMarketplace(input: { scope: PluginScope; projectId?: string | null; source: AstraPluginDirectSource }): Promise<AstraMarketplaceCatalog>;
+  refreshMarketplace(input: { marketplaceId: string }): Promise<AstraMarketplaceCatalog>;
   removeMarketplace(input: { marketplaceId: string }): Promise<{ removed: true; marketplaceId: string }>;
-  listMarketplaces(input?: { projectId?: string | null }): Promise<ZeusMarketplaceCatalog[]>;
+  listMarketplaces(input?: { projectId?: string | null }): Promise<AstraMarketplaceCatalog[]>;
   bindConnector(input: { pluginId: string; connectorId: string; appTechnicalId: string; serverConfig: Record<string, unknown>; secret?: string | null; connected: boolean }): Promise<PluginConnectorBindingRecord>;
   revokeConnectorAuthorization(input: { connectorId: string }): Promise<{ revoked: true; connectorId: string; affectedPluginIds: string[] }>;
   setMcpPolicy(input: { pluginId: string; serverId: string; toolName?: string; enabled: boolean; approvalMode: PluginApprovalMode }): Promise<PluginMcpPolicyRecord>;
@@ -92,8 +92,8 @@ export interface ZeusPluginService {
   resolveCurrentActivations(input: { projectId?: string | null; explicitReferences?: Array<{ kind: 'plugin' | 'skill'; id: string }> }): Promise<PluginActivationState[]>;
 }
 
-export class ZeusPluginServiceError extends Error {
-  readonly name = 'ZeusPluginServiceError';
+export class AstraPluginServiceError extends Error {
+  readonly name = 'AstraPluginServiceError';
 
   constructor(
     readonly code: string,
@@ -104,7 +104,7 @@ export class ZeusPluginServiceError extends Error {
   }
 }
 
-export function createZeusPluginService(options: {
+export function createAstraPluginService(options: {
   bundlesRoot: string;
   dataRoot: string;
   runtimeRoot: string;
@@ -113,13 +113,13 @@ export function createZeusPluginService(options: {
   secretStore: SecretStore;
   save(): Promise<void>;
   now?: () => Date;
-}): ZeusPluginService {
+}): AstraPluginService {
   const bundlesRoot = requireAbsolutePath(options.bundlesRoot, 'Plugin 缓存目录');
   const dataRoot = requireAbsolutePath(options.dataRoot, 'Plugin 数据目录');
   const runtimeRoot = requireAbsolutePath(options.runtimeRoot, 'Plugin 临时目录');
   const codexHome = options.codexHome ? requireAbsolutePath(options.codexHome, 'Codex Home') : null;
   const now = options.now ?? (() => new Date());
-  /** 只缓存原生目录冲突索引；Zeus 启停、权限、信任和修订仍逐次读取。 */
+  /** 只缓存原生目录冲突索引；Astra 启停、权限、信任和修订仍逐次读取。 */
   let legacyNames: Set<string> | null = null;
   /** 文件变更水位防止迟到扫描覆盖已失效的索引。 */
   let legacyNamesRevision = 0;
@@ -142,7 +142,7 @@ export function createZeusPluginService(options: {
 
   /** 监听可用时复用静态索引；缺目录或监听故障时保持逐次读取。 */
   async function readProviderLegacyNames(): Promise<Set<string>> {
-    if (closed) throw new ZeusPluginServiceError('ZEUS_PLUGIN_SERVICE_CLOSED', 'Plugin 服务已关闭。', 409);
+    if (closed) throw new AstraPluginServiceError('ASTRA_PLUGIN_SERVICE_CLOSED', 'Plugin 服务已关闭。', 409);
     if (!codexHome) return new Set();
     if (!legacyNamesWatcher) {
       try {
@@ -178,14 +178,14 @@ export function createZeusPluginService(options: {
     invalidateLegacyNames(true);
   }
 
-  async function list(input: { projectId?: string | null } = {}): Promise<ZeusPluginDescriptor[]> {
+  async function list(input: { projectId?: string | null } = {}): Promise<AstraPluginDescriptor[]> {
     const legacyNames = await readProviderLegacyNames();
     return options.repository.list({ projectId: input.projectId }).map((plugin) => toDescriptor(plugin, legacyNames.has(plugin.name)));
   }
 
-  async function listSkills(input: { projectId?: string | null } = {}): Promise<ZeusPluginSkillDescriptor[]> {
+  async function listSkills(input: { projectId?: string | null } = {}): Promise<AstraPluginSkillDescriptor[]> {
     const plugins = await list(input);
-    const skills: ZeusPluginSkillDescriptor[] = [];
+    const skills: AstraPluginSkillDescriptor[] = [];
     for (const descriptor of plugins) {
       if (!descriptor.plugin.enabled || descriptor.providerLegacyConflict) continue;
       for (const skill of descriptor.revision.components.skills) {
@@ -211,7 +211,7 @@ export function createZeusPluginService(options: {
     return skills;
   }
 
-  async function install(input: { scope: PluginScope; projectId?: string | null; source: ZeusPluginInstallSource }): Promise<ZeusPluginDescriptor> {
+  async function install(input: { scope: PluginScope; projectId?: string | null; source: AstraPluginInstallSource }): Promise<AstraPluginDescriptor> {
     validateScope(input.scope, input.projectId);
     const resolvedSource = await resolveInstallSource(input.source);
     return installResolved({
@@ -222,41 +222,41 @@ export function createZeusPluginService(options: {
     });
   }
 
-  async function update(input: { pluginId: string }): Promise<ZeusPluginDescriptor> {
+  async function update(input: { pluginId: string }): Promise<AstraPluginDescriptor> {
     const plugin = requirePlugin(input.pluginId);
     const resolvedSource = await sourceForUpdate(plugin);
     return installResolved({ scope: plugin.scope, projectId: plugin.projectId, resolvedSource, updatePluginId: plugin.id });
   }
 
-  async function installResolved(input: { scope: PluginScope; projectId: string | null; resolvedSource: ResolvedInstallSource; updatePluginId: string | null }): Promise<ZeusPluginDescriptor> {
+  async function installResolved(input: { scope: PluginScope; projectId: string | null; resolvedSource: ResolvedInstallSource; updatePluginId: string | null }): Promise<AstraPluginDescriptor> {
     await mkdir(bundlesRoot, { recursive: true, mode: 0o700 });
     await mkdir(runtimeRoot, { recursive: true, mode: 0o700 });
     const stagingRoot = await mkdtemp(join(runtimeRoot, '.plugin-install-'));
     let createdBundlePath: string | null = null;
     try {
       const sourceRoot = await materializePluginSource(input.resolvedSource.source, stagingRoot);
-      const sourceInspection = await inspectZeusPluginDirectory(sourceRoot);
+      const sourceInspection = await inspectAstraPluginDirectory(sourceRoot);
       if (input.resolvedSource.expectedName && input.resolvedSource.expectedName !== sourceInspection.name) {
-        throw new ZeusPluginServiceError('ZEUS_PLUGIN_MARKETPLACE_NAME_MISMATCH', `Marketplace 条目 ${input.resolvedSource.expectedName} 指向了 Plugin ${sourceInspection.name}。`, 422);
+        throw new AstraPluginServiceError('ASTRA_PLUGIN_MARKETPLACE_NAME_MISMATCH', `Marketplace 条目 ${input.resolvedSource.expectedName} 指向了 Plugin ${sourceInspection.name}。`, 422);
       }
       const sameSourceInstallation = options.repository
         .listAll()
         .find((plugin) => plugin.scope === input.scope && plugin.projectId === input.projectId && plugin.name === sourceInspection.name && sameSourceIdentity(plugin, input.resolvedSource));
       if (!input.updatePluginId && sameSourceInstallation) {
-        throw new ZeusPluginServiceError('ZEUS_PLUGIN_ALREADY_INSTALLED', `Plugin “${sourceInspection.name}” 已从相同来源安装；请使用更新入口。`, 409);
+        throw new AstraPluginServiceError('ASTRA_PLUGIN_ALREADY_INSTALLED', `Plugin “${sourceInspection.name}” 已从相同来源安装；请使用更新入口。`, 409);
       }
       if (input.updatePluginId && sameSourceInstallation && sameSourceInstallation.id !== input.updatePluginId) {
-        throw new ZeusPluginServiceError('ZEUS_PLUGIN_SOURCE_CONFLICT', `Plugin “${sourceInspection.name}”的该来源已由另一安装身份占用。`, 409);
+        throw new AstraPluginServiceError('ASTRA_PLUGIN_SOURCE_CONFLICT', `Plugin “${sourceInspection.name}”的该来源已由另一安装身份占用。`, 409);
       }
 
       const readyPath = join(stagingRoot, `ready-${randomUUID()}`);
       await cp(sourceRoot, readyPath, { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true });
-      const stagedInspection = await inspectZeusPluginDirectory(readyPath);
+      const stagedInspection = await inspectAstraPluginDirectory(readyPath);
       assertStableInspection(sourceInspection, stagedInspection);
       const finalPath = join(bundlesRoot, safeDirectoryName(stagedInspection.name), stagedInspection.contentSha256);
       await mkdir(dirname(finalPath), { recursive: true, mode: 0o700 });
       if (await pathExists(finalPath)) {
-        const existingInspection = await inspectZeusPluginDirectory(finalPath);
+        const existingInspection = await inspectAstraPluginDirectory(finalPath);
         assertStableInspection(stagedInspection, existingInspection);
       } else {
         await rename(readyPath, finalPath);
@@ -322,11 +322,11 @@ export function createZeusPluginService(options: {
     return { removed: true, pluginId: plugin.id, retainedRevisionIds };
   }
 
-  async function setEnabled(input: { pluginId: string; enabled: boolean; expectedRevision?: number }): Promise<ZeusPluginDescriptor> {
+  async function setEnabled(input: { pluginId: string; enabled: boolean; expectedRevision?: number }): Promise<AstraPluginDescriptor> {
     const plugin = requirePlugin(input.pluginId);
     const legacyConflict = (await readProviderLegacyNames()).has(plugin.name);
     if (input.enabled && legacyConflict) {
-      throw new ZeusPluginServiceError('ZEUS_PLUGIN_PROVIDER_LEGACY_CONFLICT', `Provider 已原生安装同名 Plugin “${plugin.name}”；Zeus 不会启用第二份并造成重复执行。`, 409);
+      throw new AstraPluginServiceError('ASTRA_PLUGIN_PROVIDER_LEGACY_CONFLICT', `Provider 已原生安装同名 Plugin “${plugin.name}”；Astra 不会启用第二份并造成重复执行。`, 409);
     }
     const updated = options.repository.setEnabled(plugin.id, input.enabled, input.expectedRevision);
     await options.save();
@@ -347,7 +347,7 @@ export function createZeusPluginService(options: {
     return hook;
   }
 
-  async function addMarketplace(input: { scope: PluginScope; projectId?: string | null; source: ZeusPluginDirectSource }): Promise<ZeusMarketplaceCatalog> {
+  async function addMarketplace(input: { scope: PluginScope; projectId?: string | null; source: AstraPluginDirectSource }): Promise<AstraMarketplaceCatalog> {
     validateScope(input.scope, input.projectId);
     return persistMarketplace({
       id: null,
@@ -357,10 +357,10 @@ export function createZeusPluginService(options: {
     });
   }
 
-  async function refreshMarketplace(input: { marketplaceId: string }): Promise<ZeusMarketplaceCatalog> {
+  async function refreshMarketplace(input: { marketplaceId: string }): Promise<AstraMarketplaceCatalog> {
     const marketplace = options.repository.getMarketplace(input.marketplaceId);
-    if (!marketplace) throw new ZeusPluginServiceError('ZEUS_PLUGIN_MARKETPLACE_NOT_FOUND', 'Plugin Marketplace 不存在。', 404);
-    const source: ZeusPluginDirectSource =
+    if (!marketplace) throw new AstraPluginServiceError('ASTRA_PLUGIN_MARKETPLACE_NOT_FOUND', 'Plugin Marketplace 不存在。', 404);
+    const source: AstraPluginDirectSource =
       marketplace.sourceKind === 'local'
         ? { kind: 'local', path: marketplace.sourceLocator }
         : {
@@ -373,7 +373,7 @@ export function createZeusPluginService(options: {
   }
 
   /** 市场保存归一后的来源，刷新时继续读取同一个分支及目录。 */
-  async function persistMarketplace(input: { id: string | null; scope: PluginScope; projectId: string | null; source: ZeusPluginDirectSource }): Promise<ZeusMarketplaceCatalog> {
+  async function persistMarketplace(input: { id: string | null; scope: PluginScope; projectId: string | null; source: AstraPluginDirectSource }): Promise<AstraMarketplaceCatalog> {
     input = { ...input, source: await normalizePluginSource(input.source) };
     await mkdir(bundlesRoot, { recursive: true, mode: 0o700 });
     await mkdir(runtimeRoot, { recursive: true, mode: 0o700 });
@@ -385,7 +385,7 @@ export function createZeusPluginService(options: {
       const readyPath = join(stagingRoot, `ready-${randomUUID()}`);
       await cp(materializedRoot, readyPath, { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true });
       const readyInventory = await inspectSafeSourceTree(readyPath, { maximumNodes: maximumMarketplaceNodes, maximumBytes: maximumMarketplaceBytes });
-      if (sourceInventory.contentSha256 !== readyInventory.contentSha256) throw new ZeusPluginServiceError('ZEUS_PLUGIN_SOURCE_CHANGED', 'Marketplace 来源在复制期间发生变化，请确认来源稳定后重试。', 422);
+      if (sourceInventory.contentSha256 !== readyInventory.contentSha256) throw new AstraPluginServiceError('ASTRA_PLUGIN_SOURCE_CHANGED', 'Marketplace 来源在复制期间发生变化，请确认来源稳定后重试。', 422);
       const document = await discoverMarketplace(readyPath);
       const marketplaceId = input.id ?? `plugin_marketplace_${randomUUID().replaceAll('-', '')}`;
       const snapshotPath = join(bundlesRoot, '.marketplaces', marketplaceId, readyInventory.contentSha256);
@@ -424,8 +424,8 @@ export function createZeusPluginService(options: {
     return { removed: true, marketplaceId: input.marketplaceId };
   }
 
-  async function listMarketplaces(input: { projectId?: string | null } = {}): Promise<ZeusMarketplaceCatalog[]> {
-    const catalogs: ZeusMarketplaceCatalog[] = [];
+  async function listMarketplaces(input: { projectId?: string | null } = {}): Promise<AstraMarketplaceCatalog[]> {
+    const catalogs: AstraMarketplaceCatalog[] = [];
     for (const marketplace of options.repository.listMarketplaces(input)) {
       try {
         const document = await discoverMarketplace(marketplace.snapshotPath);
@@ -441,17 +441,17 @@ export function createZeusPluginService(options: {
     const plugin = requirePlugin(input.pluginId);
     const revision = requireRevision(plugin.activeRevisionId);
     if (!revision.components.apps.some((app) => app.technicalId === input.appTechnicalId)) {
-      throw new ZeusPluginServiceError('ZEUS_PLUGIN_APP_NOT_FOUND', 'Plugin 未声明该 App 技术 ID。', 404);
+      throw new AstraPluginServiceError('ASTRA_PLUGIN_APP_NOT_FOUND', 'Plugin 未声明该 App 技术 ID。', 404);
     }
     const connectorId = requiredIdentity(input.connectorId, 'connectorId');
     const secretAccount = connectorSecretAccount(connectorId);
     if (input.secret !== undefined && input.secret !== null) {
-      if (!input.secret || input.secret.length > 64 * 1024 || input.secret.includes('\0')) throw new ZeusPluginServiceError('ZEUS_PLUGIN_CONNECTOR_SECRET_INVALID', 'Connector 授权值无效。');
+      if (!input.secret || input.secret.length > 64 * 1024 || input.secret.includes('\0')) throw new AstraPluginServiceError('ASTRA_PLUGIN_CONNECTOR_SECRET_INVALID', 'Connector 授权值无效。');
       await options.secretStore.setSecret(secretAccount, input.secret);
     }
     const hasStoredSecret = Boolean(await options.secretStore.getSecret(secretAccount));
     if (input.connected && requiresConnectorSecret(input.serverConfig) && !hasStoredSecret) {
-      throw new ZeusPluginServiceError('ZEUS_PLUGIN_CONNECTOR_AUTH_REQUIRED', 'Connector 尚未完成授权；授权失败不等同于 Plugin 安装失败。', 409);
+      throw new AstraPluginServiceError('ASTRA_PLUGIN_CONNECTOR_AUTH_REQUIRED', 'Connector 尚未完成授权；授权失败不等同于 Plugin 安装失败。', 409);
     }
     const binding = options.repository.upsertConnectorBinding({
       pluginId: plugin.id,
@@ -493,7 +493,7 @@ export function createZeusPluginService(options: {
     const plugin = requirePlugin(input.pluginId);
     const revision = requireRevision(plugin.activeRevisionId);
     if (!revision.components.mcpServers.some((server) => server.id === input.serverId) && !options.repository.listConnectorBindings(plugin.id).some((binding) => binding.connectorId === input.serverId)) {
-      throw new ZeusPluginServiceError('ZEUS_PLUGIN_MCP_SERVER_NOT_FOUND', 'Plugin MCP Server 或 Connector 不存在。', 404);
+      throw new AstraPluginServiceError('ASTRA_PLUGIN_MCP_SERVER_NOT_FOUND', 'Plugin MCP Server 或 Connector 不存在。', 404);
     }
     const policy = options.repository.upsertMcpPolicy({
       pluginId: plugin.id,
@@ -508,7 +508,7 @@ export function createZeusPluginService(options: {
   }
 
   async function resolveExplicitReferences(input: { projectId?: string | null; text: string }): Promise<Array<{ kind: 'plugin' | 'skill'; id: string }>> {
-    if (typeof input.text !== 'string' || input.text.length > 1_000_000) throw new ZeusPluginServiceError('ZEUS_PLUGIN_REFERENCE_INVALID', 'Plugin/Skill 引用文本无效。');
+    if (typeof input.text !== 'string' || input.text.length > 1_000_000) throw new AstraPluginServiceError('ASTRA_PLUGIN_REFERENCE_INVALID', 'Plugin/Skill 引用文本无效。');
     const descriptors = (await list({ projectId: input.projectId })).filter((descriptor) => descriptor.plugin.enabled && !descriptor.providerLegacyConflict);
     const skills = await listSkills({ projectId: input.projectId });
     const references: Array<{ kind: 'plugin' | 'skill'; id: string }> = [];
@@ -519,7 +519,7 @@ export function createZeusPluginService(options: {
       if (!hasMention(input.text, descriptor.plugin.name)) continue;
       const sameName = descriptors.filter((candidate) => candidate.plugin.name === descriptor.plugin.name);
       if (sameName.length > 1) {
-        throw new ZeusPluginServiceError('ZEUS_PLUGIN_SOURCE_SELECTION_REQUIRED', `Plugin “${descriptor.plugin.name}”来自多个来源，请在会话选择器中按安装身份明确选择。`, 409);
+        throw new AstraPluginServiceError('ASTRA_PLUGIN_SOURCE_SELECTION_REQUIRED', `Plugin “${descriptor.plugin.name}”来自多个来源，请在会话选择器中按安装身份明确选择。`, 409);
       }
       references.push({ kind: 'plugin', id: descriptor.plugin.id });
     }
@@ -528,7 +528,7 @@ export function createZeusPluginService(options: {
 
   async function validateExplicitReferences(input: { projectId?: string | null; references: unknown }): Promise<Array<{ kind: 'plugin' | 'skill'; id: string }>> {
     if (!Array.isArray(input.references) || input.references.length > 64) {
-      throw new ZeusPluginServiceError('ZEUS_PLUGIN_REFERENCE_INVALID', 'Plugin/Skill 结构化引用必须是最多 64 项的数组。');
+      throw new AstraPluginServiceError('ASTRA_PLUGIN_REFERENCE_INVALID', 'Plugin/Skill 结构化引用必须是最多 64 项的数组。');
     }
     const references = normalizeExplicitReferences(input.references as Array<{ kind: 'plugin' | 'skill'; id: string }>);
     const descriptors = (await list({ projectId: input.projectId })).filter((descriptor) => descriptor.plugin.enabled && !descriptor.providerLegacyConflict);
@@ -537,7 +537,7 @@ export function createZeusPluginService(options: {
     for (const reference of references) {
       const available = reference.kind === 'plugin' ? pluginIds.has(reference.id) : skillIds.has(reference.id);
       if (!available) {
-        throw new ZeusPluginServiceError('ZEUS_PLUGIN_REFERENCE_NOT_FOUND', `Plugin/Skill 引用 ${reference.id} 在当前项目不可用。`, 404);
+        throw new AstraPluginServiceError('ASTRA_PLUGIN_REFERENCE_NOT_FOUND', `Plugin/Skill 引用 ${reference.id} 在当前项目不可用。`, 404);
       }
     }
     return references;
@@ -553,7 +553,7 @@ export function createZeusPluginService(options: {
       const candidates = enabled.filter((plugin) => plugin.name === duplicateName);
       const selected = candidates.filter((plugin) => explicitReferences.some((reference) => reference.id === plugin.id || reference.id.startsWith(`plugin:${plugin.id}:skill:`)));
       if (selected.length !== 1) {
-        throw new ZeusPluginServiceError('ZEUS_PLUGIN_SOURCE_SELECTION_REQUIRED', `Plugin “${duplicateName}”在多个来源或作用域中同名，必须显式选择其中一个安装身份。`, 409);
+        throw new AstraPluginServiceError('ASTRA_PLUGIN_SOURCE_SELECTION_REQUIRED', `Plugin “${duplicateName}”在多个来源或作用域中同名，必须显式选择其中一个安装身份。`, 409);
       }
       enabled = enabled.filter((plugin) => plugin.name !== duplicateName || plugin.id === selected[0]!.id);
     }
@@ -578,13 +578,13 @@ export function createZeusPluginService(options: {
   }
 
   /** 插件注册与更新共用归一来源，防止页面 URL 和克隆 URL 形成重复身份。 */
-  async function resolveInstallSource(source: ZeusPluginInstallSource): Promise<ResolvedInstallSource> {
-    if (!source || typeof source !== 'object') throw new ZeusPluginServiceError('ZEUS_PLUGIN_INPUT_INVALID', 'Plugin 安装来源无效。');
+  async function resolveInstallSource(source: AstraPluginInstallSource): Promise<ResolvedInstallSource> {
+    if (!source || typeof source !== 'object') throw new AstraPluginServiceError('ASTRA_PLUGIN_INPUT_INVALID', 'Plugin 安装来源无效。');
     if (source.kind === 'local') {
       return { source, sourceKind: 'local', sourceLocator: source.path, sourceRef: null, sourceSubdirectory: null, marketplaceId: null, expectedName: null };
     }
     if (source.kind === 'git') {
-      source = (await normalizePluginSource(source)) as Extract<ZeusPluginDirectSource, { kind: 'git' }>;
+      source = (await normalizePluginSource(source)) as Extract<AstraPluginDirectSource, { kind: 'git' }>;
       return {
         source,
         sourceKind: 'git',
@@ -595,14 +595,14 @@ export function createZeusPluginService(options: {
         expectedName: null,
       };
     }
-    if (source.kind !== 'marketplace') throw new ZeusPluginServiceError('ZEUS_PLUGIN_INPUT_INVALID', '不支持的 Plugin 安装来源。');
+    if (source.kind !== 'marketplace') throw new AstraPluginServiceError('ASTRA_PLUGIN_INPUT_INVALID', '不支持的 Plugin 安装来源。');
     const marketplace = options.repository.getMarketplace(requiredIdentity(source.marketplaceId, 'marketplaceId'));
-    if (!marketplace || !marketplace.enabled) throw new ZeusPluginServiceError('ZEUS_PLUGIN_MARKETPLACE_NOT_FOUND', 'Plugin Marketplace 不存在或已停用。', 404);
+    if (!marketplace || !marketplace.enabled) throw new AstraPluginServiceError('ASTRA_PLUGIN_MARKETPLACE_NOT_FOUND', 'Plugin Marketplace 不存在或已停用。', 404);
     const document = await discoverMarketplace(marketplace.snapshotPath);
     const pluginName = requiredKebabName(source.pluginName, 'pluginName');
     const entry = document.entries.find((candidate) => candidate.name === pluginName);
-    if (!entry) throw new ZeusPluginServiceError('ZEUS_PLUGIN_MARKETPLACE_ENTRY_NOT_FOUND', `Marketplace 中没有 Plugin “${pluginName}”。`, 404);
-    if (entry.policy.installation === 'NOT_AVAILABLE') throw new ZeusPluginServiceError('ZEUS_PLUGIN_MARKETPLACE_ENTRY_UNAVAILABLE', `Marketplace 策略禁止安装 Plugin “${pluginName}”。`, 409);
+    if (!entry) throw new AstraPluginServiceError('ASTRA_PLUGIN_MARKETPLACE_ENTRY_NOT_FOUND', `Marketplace 中没有 Plugin “${pluginName}”。`, 404);
+    if (entry.policy.installation === 'NOT_AVAILABLE') throw new AstraPluginServiceError('ASTRA_PLUGIN_MARKETPLACE_ENTRY_UNAVAILABLE', `Marketplace 策略禁止安装 Plugin “${pluginName}”。`, 409);
     return {
       source: entry.source,
       sourceKind: 'marketplace',
@@ -616,7 +616,7 @@ export function createZeusPluginService(options: {
 
   async function sourceForUpdate(plugin: PluginRegistrationRecord): Promise<ResolvedInstallSource> {
     if (plugin.sourceKind === 'marketplace') {
-      if (!plugin.marketplaceId) throw new ZeusPluginServiceError('ZEUS_PLUGIN_SOURCE_UNAVAILABLE', 'Plugin 缺少 Marketplace 来源身份。', 404);
+      if (!plugin.marketplaceId) throw new AstraPluginServiceError('ASTRA_PLUGIN_SOURCE_UNAVAILABLE', 'Plugin 缺少 Marketplace 来源身份。', 404);
       return resolveInstallSource({ kind: 'marketplace', marketplaceId: plugin.marketplaceId, pluginName: plugin.name });
     }
     return resolveInstallSource(
@@ -631,7 +631,7 @@ export function createZeusPluginService(options: {
     );
   }
 
-  function toDescriptor(plugin: PluginRegistrationRecord, providerLegacyConflict: boolean): ZeusPluginDescriptor {
+  function toDescriptor(plugin: PluginRegistrationRecord, providerLegacyConflict: boolean): AstraPluginDescriptor {
     const revision = requireRevision(plugin.activeRevisionId);
     return {
       plugin,
@@ -646,20 +646,20 @@ export function createZeusPluginService(options: {
 
   function requirePlugin(id: string): PluginRegistrationRecord {
     const plugin = options.repository.get(requiredIdentity(id, 'pluginId'));
-    if (!plugin) throw new ZeusPluginServiceError('ZEUS_PLUGIN_NOT_FOUND', 'Plugin 不存在。', 404);
+    if (!plugin) throw new AstraPluginServiceError('ASTRA_PLUGIN_NOT_FOUND', 'Plugin 不存在。', 404);
     return plugin;
   }
 
   function requireRevision(id: string): PluginRevisionRecord {
     const revision = options.repository.getRevision(requiredIdentity(id, 'pluginRevisionId'));
-    if (!revision) throw new ZeusPluginServiceError('ZEUS_PLUGIN_REVISION_NOT_FOUND', 'Plugin 修订不存在。', 404);
+    if (!revision) throw new AstraPluginServiceError('ASTRA_PLUGIN_REVISION_NOT_FOUND', 'Plugin 修订不存在。', 404);
     return revision;
   }
 
   function requireOwnedRevision(pluginId: string, revisionId: string): PluginRevisionRecord {
     const plugin = requirePlugin(pluginId);
     const revision = requireRevision(revisionId);
-    if (revision.pluginId !== plugin.id) throw new ZeusPluginServiceError('ZEUS_PLUGIN_REVISION_IDENTITY_MISMATCH', 'Plugin 修订不属于路径指定的 Plugin。', 409);
+    if (revision.pluginId !== plugin.id) throw new AstraPluginServiceError('ASTRA_PLUGIN_REVISION_IDENTITY_MISMATCH', 'Plugin 修订不属于路径指定的 Plugin。', 409);
     return revision;
   }
 
@@ -703,7 +703,7 @@ function requiresConnectorSecret(serverConfig: Record<string, unknown>): boolean
 }
 
 interface ResolvedInstallSource {
-  source: ZeusPluginDirectSource;
+  source: AstraPluginDirectSource;
   sourceKind: PluginRegistrationRecord['sourceKind'];
   sourceLocator: string;
   sourceRef: string | null;
@@ -722,15 +722,15 @@ function sameSourceIdentity(plugin: PluginRegistrationRecord, source: ResolvedIn
   );
 }
 
-function assertStableInspection(before: ZeusPluginManifestInspection, after: ZeusPluginManifestInspection): void {
+function assertStableInspection(before: AstraPluginManifestInspection, after: AstraPluginManifestInspection): void {
   if (before.name !== after.name || before.contentSha256 !== after.contentSha256) {
-    throw new ZeusPluginServiceError('ZEUS_PLUGIN_SOURCE_CHANGED', 'Plugin 来源在复制期间发生变化，请确认来源稳定后重试。', 422);
+    throw new AstraPluginServiceError('ASTRA_PLUGIN_SOURCE_CHANGED', 'Plugin 来源在复制期间发生变化，请确认来源稳定后重试。', 422);
   }
 }
 
-function deriveConnectionState(inspection: ZeusPluginManifestInspection, providerLegacyConflict: boolean): { state: PluginRegistrationRecord['connectionState']; reason: string | null } {
-  if (providerLegacyConflict) return { state: 'incompatible', reason: 'Provider 已原生安装同名 Plugin；为避免双重执行，Zeus 安装保持禁用。' };
-  if (inspection.components.apps.length > 0) return { state: 'needs_connection', reason: 'Plugin 的 .app.json 注册连接需要绑定到 Zeus MCP Connector。' };
+function deriveConnectionState(inspection: AstraPluginManifestInspection, providerLegacyConflict: boolean): { state: PluginRegistrationRecord['connectionState']; reason: string | null } {
+  if (providerLegacyConflict) return { state: 'incompatible', reason: 'Provider 已原生安装同名 Plugin；为避免双重执行，Astra 安装保持禁用。' };
+  if (inspection.components.apps.length > 0) return { state: 'needs_connection', reason: 'Plugin 的 .app.json 注册连接需要绑定到 Astra MCP Connector。' };
   return { state: 'ready', reason: null };
 }
 
@@ -754,7 +754,7 @@ async function discoverProviderLegacyNames(codexHome: string | null): Promise<Se
             const parsed: unknown = JSON.parse(await readFile(manifestPath, 'utf8'));
             if (isRecord(parsed) && typeof parsed.name === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(parsed.name)) result.add(parsed.name);
           } catch {
-            // Provider legacy 内容只用于冲突探测；损坏条目由 Provider 自己报告，Zeus 不接管。
+            // Provider legacy 内容只用于冲突探测；损坏条目由 Provider 自己报告，Astra 不接管。
           }
           continue;
         }
@@ -770,7 +770,7 @@ function normalizeExplicitReferences(values: Array<{ kind: 'plugin' | 'skill'; i
   const seen = new Set<string>();
   const result: Array<{ kind: 'plugin' | 'skill'; id: string }> = [];
   for (const value of values) {
-    if (!value || (value.kind !== 'plugin' && value.kind !== 'skill')) throw new ZeusPluginServiceError('ZEUS_PLUGIN_REFERENCE_INVALID', 'Plugin/Skill 引用无效。');
+    if (!value || (value.kind !== 'plugin' && value.kind !== 'skill')) throw new AstraPluginServiceError('ASTRA_PLUGIN_REFERENCE_INVALID', 'Plugin/Skill 引用无效。');
     const id = requiredIdentity(value.id, `${value.kind} reference`);
     const identity = `${value.kind}:${id}`;
     if (seen.has(identity)) continue;
@@ -798,40 +798,40 @@ function duplicateValues(values: string[]): string[] {
 function resolveComponentPath(pluginRoot: string, relativePath: string): string {
   const target = resolve(pluginRoot, relativePath);
   const path = relative(pluginRoot, target);
-  if (path === '..' || path.startsWith(`..${sep}`) || isAbsolute(path)) throw new ZeusPluginServiceError('ZEUS_PLUGIN_ACTIVATION_CORRUPT', 'Plugin 组件路径离开不可变安装根目录。', 409);
+  if (path === '..' || path.startsWith(`..${sep}`) || isAbsolute(path)) throw new AstraPluginServiceError('ASTRA_PLUGIN_ACTIVATION_CORRUPT', 'Plugin 组件路径离开不可变安装根目录。', 409);
   return target;
 }
 
 function validateScope(scope: PluginScope, projectId: string | null | undefined): void {
-  if (scope !== 'personal' && scope !== 'project') throw new ZeusPluginServiceError('ZEUS_PLUGIN_INPUT_INVALID', 'Plugin scope 无效。');
+  if (scope !== 'personal' && scope !== 'project') throw new AstraPluginServiceError('ASTRA_PLUGIN_INPUT_INVALID', 'Plugin scope 无效。');
   if (scope === 'project') requiredIdentity(projectId, 'projectId');
 }
 
 function requiredKebabName(value: unknown, label: string): string {
   const text = requiredIdentity(value, label);
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(text)) throw new ZeusPluginServiceError('ZEUS_PLUGIN_INPUT_INVALID', `${label} 必须使用 kebab-case。`);
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(text)) throw new AstraPluginServiceError('ASTRA_PLUGIN_INPUT_INVALID', `${label} 必须使用 kebab-case。`);
   return text;
 }
 
 function requiredIdentity(value: unknown, label: string): string {
-  if (typeof value !== 'string' || !value.trim() || value.trim().length > 512 || value.includes('\0')) throw new ZeusPluginServiceError('ZEUS_PLUGIN_INPUT_INVALID', `${label} 无效。`);
+  if (typeof value !== 'string' || !value.trim() || value.trim().length > 512 || value.includes('\0')) throw new AstraPluginServiceError('ASTRA_PLUGIN_INPUT_INVALID', `${label} 无效。`);
   return value.trim();
 }
 
 function requireAbsolutePath(value: string, label: string): string {
-  if (!isAbsolute(value)) throw new ZeusPluginServiceError('ZEUS_PLUGIN_CONFIGURATION_INVALID', `${label}必须是绝对路径。`);
+  if (!isAbsolute(value)) throw new AstraPluginServiceError('ASTRA_PLUGIN_CONFIGURATION_INVALID', `${label}必须是绝对路径。`);
   return resolve(value);
 }
 
 function safeDirectoryName(value: string): string {
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(value)) throw new ZeusPluginServiceError('ZEUS_PLUGIN_INPUT_INVALID', 'Plugin 目录名无效。');
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(value)) throw new AstraPluginServiceError('ASTRA_PLUGIN_INPUT_INVALID', 'Plugin 目录名无效。');
   return value;
 }
 
 function normalizeServiceError(error: unknown): Error {
-  if (error instanceof ZeusPluginServiceError) return error;
-  if (error instanceof ZeusPluginSourceError) return new ZeusPluginServiceError(error.code, error.message, error.statusCode);
-  if (error instanceof ZeusPluginManifestError) return new ZeusPluginServiceError(error.code, error.message, error.code === 'ZEUS_PLUGIN_MANIFEST_MISSING' ? 404 : 422);
+  if (error instanceof AstraPluginServiceError) return error;
+  if (error instanceof AstraPluginSourceError) return new AstraPluginServiceError(error.code, error.message, error.statusCode);
+  if (error instanceof AstraPluginManifestError) return new AstraPluginServiceError(error.code, error.message, error.code === 'ASTRA_PLUGIN_MANIFEST_MISSING' ? 404 : 422);
   return error instanceof Error ? error : new Error(String(error));
 }
 

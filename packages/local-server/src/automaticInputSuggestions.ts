@@ -7,8 +7,8 @@ import {
   type InputSuggestionRequest,
   type InputSuggestionResult,
   type InputSuggestionSettings,
-} from '@zeus/shared';
-import type { InputSuggestionJob, InputSuggestionJobRepository } from '@zeus/storage';
+} from '@astra/shared';
+import type { InputSuggestionJob, InputSuggestionJobRepository } from '@astra/storage';
 
 /** Core 独立消费持久自动建议，窗口只读取状态，不再拥有任务生命周期。 */
 export function createAutomaticInputSuggestions(options: {

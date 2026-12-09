@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import type { DigitalTeamNode, DigitalTeamWorkflowDefinition, DigitalTeamWorkflowTemplateRecord, WorkflowBinding, WorkflowDataContract, WorkflowToolReference, WorkflowValue } from '@zeus/shared';
-import { ZeusSelect } from '../../ZeusSelect.js';
+import type { DigitalTeamNode, DigitalTeamWorkflowDefinition, DigitalTeamWorkflowTemplateRecord, WorkflowBinding, WorkflowDataContract, WorkflowToolReference, WorkflowValue } from '@astra/shared';
+import { AstraSelect } from '../../AstraSelect.js';
 import { Button } from '../../ui/Button.js';
 
 /** JSON 配置保留输入中的错误，并让正式校验阻止使用旧的有效值保存。 */
@@ -52,7 +52,7 @@ function WorkflowInputFields(props: { node: DigitalTeamNode; definition: Digital
             <span>字段名</span>
             <input value={name} onChange={(event) => replace(index, event.currentTarget.value, binding)} />
           </label>
-          <ZeusSelect
+          <AstraSelect
             size="regular"
             ariaLabel={`输入 ${name} 的来源`}
             value={binding.source}
@@ -87,7 +87,7 @@ function WorkflowInputFields(props: { node: DigitalTeamNode; definition: Digital
           ) : (
             <>
               {binding.source === 'node' ? (
-                <ZeusSelect
+                <AstraSelect
                   size="regular"
                   ariaLabel={`输入 ${name} 的上游节点`}
                   value={binding.nodeId}
@@ -155,7 +155,7 @@ export function WorkflowPrimitiveFields(props: {
     <>
       {node.type === 'invoke' ? (
         <>
-          <ZeusSelect
+          <AstraSelect
             size="regular"
             ariaLabel="调用能力"
             value={node.data.capability.kind}
@@ -167,7 +167,7 @@ export function WorkflowPrimitiveFields(props: {
             onChange={(kind) => patch({ capability: kind === 'tool' ? { kind, reference: { conversationId: '', tool: {} } } : kind === 'workflow' ? { kind, templateId: '', templateRevision: 1 } : { kind: 'transform' } })}
           />
           {node.data.capability.kind === 'workflow' ? (
-            <ZeusSelect
+            <AstraSelect
               size="regular"
               ariaLabel="子流程模板"
               value={node.data.capability.templateId}
@@ -196,7 +196,7 @@ export function WorkflowPrimitiveFields(props: {
               >
                 {loading ? '读取中…' : '读取工具'}
               </Button>
-              <ZeusSelect
+              <AstraSelect
                 size="regular"
                 ariaLabel="调用工具"
                 value={String(node.data.capability.reference.tool.name ?? '')}
@@ -212,7 +212,7 @@ export function WorkflowPrimitiveFields(props: {
       ) : null}
       {node.type === 'await' ? (
         <>
-          <ZeusSelect
+          <AstraSelect
             size="regular"
             ariaLabel="等待来源"
             value={node.data.mode}
@@ -250,7 +250,7 @@ export function WorkflowPrimitiveFields(props: {
             <input type="number" min={0.001} max={31_536_000} step="any" value={node.data.timeoutMs / 1000} onChange={(event) => patch({ timeoutMs: Math.round(Number(event.currentTarget.value) * 1000) })} />
           </label>
           {node.data.mode !== 'timer' ? (
-            <ZeusSelect
+            <AstraSelect
               size="regular"
               ariaLabel="超时处理"
               value={node.data.onTimeout}
@@ -274,7 +274,7 @@ export function WorkflowPrimitiveFields(props: {
                   <span>输入字段</span>
                   <input value={rule.field} onChange={(event) => update({ field: event.currentTarget.value })} />
                 </label>
-                <ZeusSelect
+                <AstraSelect
                   size="regular"
                   ariaLabel={`分支 ${index + 1} 比较方式`}
                   value={rule.operator}
@@ -290,7 +290,7 @@ export function WorkflowPrimitiveFields(props: {
                   onChange={(operator) => update({ operator })}
                 />
                 {rule.operator !== 'exists' ? <WorkflowJsonField label={`分支 ${index + 1} 比较值`} value={rule.value} onInvalid={() => update({ parseError: true })} onChange={(value) => update({ value, parseError: undefined })} /> : null}
-                <ZeusSelect size="regular" ariaLabel={`分支 ${index + 1} 出口`} value={rule.targetId} options={targets} onChange={(targetId) => update({ targetId })} />
+                <AstraSelect size="regular" ariaLabel={`分支 ${index + 1} 出口`} value={rule.targetId} options={targets} onChange={(targetId) => update({ targetId })} />
                 <Button size="compact" onClick={() => patch({ cases: node.data.cases.filter((_item, position) => position !== index) })}>
                   移除分支
                 </Button>
@@ -300,7 +300,7 @@ export function WorkflowPrimitiveFields(props: {
           <Button size="compact" onClick={() => patch({ cases: [...node.data.cases, { field: '', operator: 'eq', value: true, targetId: targets[0]?.value ?? '' }] })}>
             添加分支
           </Button>
-          <ZeusSelect
+          <AstraSelect
             size="regular"
             ariaLabel="默认出口"
             value={node.data.defaultTargetId ?? ''}

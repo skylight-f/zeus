@@ -1,4 +1,4 @@
-import type { CodexAppServerManager } from '@zeus/ai-runtime';
+import type { CodexAppServerManager } from '@astra/ai-runtime';
 
 /**
  * 验证 Core 需要让查询组合完成依赖注入，但绝不能构造会 spawn Provider 的真实 manager。
@@ -8,7 +8,7 @@ export function createReadOnlyValidationCodexManager(): CodexAppServerManager {
   const unavailable = (): Promise<never> =>
     Promise.reject(
       Object.assign(new Error('只读验证模式未构造 Codex Provider manager。'), {
-        code: 'ZEUS_READ_ONLY_VALIDATION_CAPABILITY_BLOCKED',
+        code: 'ASTRA_READ_ONLY_VALIDATION_CAPABILITY_BLOCKED',
         statusCode: 503,
       }),
     );

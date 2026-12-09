@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight';
 import { XIcon } from '@phosphor-icons/react/dist/csr/X';
 import type { ModelSetupController, SubscriptionSetupProvider } from './useModelSetup.js';
-import { ZeusSelect } from '../ZeusSelect.js';
+import { AstraSelect } from '../AstraSelect.js';
 import { Button } from '../ui/Button.js';
 import { ModalPortal } from '../ui/ModalPortal.js';
 import { VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
@@ -28,10 +28,10 @@ export function CodexAccountSettings({ controller }: { controller: ModelSetupCon
   const canOfferLogin = controller.accountChecked || controller.installationCheck?.available === true;
   /** 总览读取不完整时提供真实重连入口，不能把未知账号状态伪装成未登录。 */
   const reconnectNeeded =
-    !installationMissing && Boolean(controller.error) && (!controller.accountChecked || !controller.modelsChecked || (typeof controller.error !== 'string' && controller.error?.code === 'ZEUS_CODEX_UPDATE_ACTIVATION_FAILED'));
+    !installationMissing && Boolean(controller.error) && (!controller.accountChecked || !controller.modelsChecked || (typeof controller.error !== 'string' && controller.error?.code === 'ASTRA_CODEX_UPDATE_ACTIVATION_FAILED'));
   /** 账号与版本操作共用当前程序的忙碌状态。 */
   const actionsDisabled = controller.operation !== 'idle' || controller.installingCodex;
-  /** 已确认的外部安装不显示 Zeus 托管更新入口。 */
+  /** 已确认的外部安装不显示 Astra 托管更新入口。 */
   const showUpdate = !installationMissing && !controller.installingCodex && controller.operation !== 'updating' && controller.updateCheck?.managedInstallation !== false;
   /** 只有检测到受管程序的目标版本才提供安装更新。 */
   const updateAvailable = showUpdate && controller.updateCheck?.managedInstallation && controller.updateCheck.status === 'available';
@@ -127,8 +127,8 @@ export function CodexAccountSettings({ controller }: { controller: ModelSetupCon
         {updateAvailable ? (
           <p>
             {zh
-              ? '更新后将重新连接。若连接失败，请先重新连接；Zeus 不会自动降级或用旧数据覆盖对话。'
-              : 'Updating reconnects Codex. If it fails, reconnect first; Zeus will not downgrade automatically or overwrite conversations with older data.'}
+              ? '更新后将重新连接。若连接失败，请先重新连接；Astra 不会自动降级或用旧数据覆盖对话。'
+              : 'Updating reconnects Codex. If it fails, reconnect first; Astra will not downgrade automatically or overwrite conversations with older data.'}
           </p>
         ) : null}
       </div>
@@ -204,7 +204,7 @@ export function ModelSetupDialog({ controller: c }: { controller: ModelSetupCont
   ];
   return (
     <ModalPortal rootClassName="model-setup-portal" dismissDisabled={locked} onDismiss={c.close} role="dialog" aria-labelledby="model-setup-title" aria-describedby={c.step === 'choose' ? 'model-setup-description' : undefined}>
-      <section className="model-setup-dialog zeus-solid-form-surface" data-modal-surface="dialog">
+      <section className="model-setup-dialog astra-solid-form-surface" data-modal-surface="dialog">
         <header className="model-setup-heading">
           <div className="model-setup-heading-content">
             {c.step === 'codex' || c.step === 'config' ? <ModelProviderMark provider="codex" /> : null}
@@ -279,7 +279,7 @@ export function ModelSetupDialog({ controller: c }: { controller: ModelSetupCont
               <ModelProviderIdentity provider={selection.provider} name={subscriptionProviderNames[selection.provider]} connected>
                 {zh ? '已连接' : 'Connected'}
               </ModelProviderIdentity>
-              <ZeusSelect size="regular" value={selectedId} onChange={setModelId} ariaLabel={zh ? '选择模型' : 'Choose a model'} disabled={locked} options={modelOptions} />
+              <AstraSelect size="regular" value={selectedId} onChange={setModelId} ariaLabel={zh ? '选择模型' : 'Choose a model'} disabled={locked} options={modelOptions} />
             </section>
           ) : null}
           <div hidden={c.step !== 'custom'}>
@@ -333,8 +333,8 @@ export function ModelSetupDialog({ controller: c }: { controller: ModelSetupCont
                                     ? '完成程序准备后，即可继续订阅登录。'
                                     : 'Prepare Codex to continue signing in.'
                                   : zh
-                                    ? '登录将打开系统浏览器中的官方授权页。Zeus 不会复制其他应用的账号、密钥或历史会话。'
-                                    : 'Sign-in opens the official authorization page in your system browser. Zeus will not copy accounts, keys, or history from other apps.'}
+                                    ? '登录将打开系统浏览器中的官方授权页。Astra 不会复制其他应用的账号、密钥或历史会话。'
+                                    : 'Sign-in opens the official authorization page in your system browser. Astra will not copy accounts, keys, or history from other apps.'}
                 </p>
               )}
               {!c.installingCodex && c.installationCheck ? (

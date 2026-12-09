@@ -1,5 +1,5 @@
 import { createMemoryApiClient, type MemoryApiClient } from '../memory/memoryApiClient.js';
-import type { EmployeeWorkSettings, EmployeeWorkStageInput, EmployeeTeamRecipe } from '@zeus/shared';
+import type { EmployeeWorkSettings, EmployeeWorkStageInput, EmployeeTeamRecipe } from '@astra/shared';
 import type { EmployeeMemoryProposal, TaskWorkPlan, TaskWorkReviewNote } from './digitalEmployeeContracts.js';
 import { jsonRequest, type LocalApiTransport } from '../../transport/localApiTransport.js';
 import { commandInputSha256 } from '../../commandRequest.js';

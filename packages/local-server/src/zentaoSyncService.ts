@@ -13,8 +13,8 @@ import {
   type ZentaoTaskEffort,
   type ZentaoTaskEffortRequest,
   type ZentaoTaskEffortsResult,
-} from '@zeus/shared';
-import type { ZeusTaskRecord } from '@zeus/storage';
+} from '@astra/shared';
+import type { AstraTaskRecord } from '@astra/storage';
 import type { ZentaoCredentialService } from './zentaoCredentialService.js';
 
 const maximumRemoteItems = 2_000;
@@ -33,11 +33,11 @@ export interface ZentaoSyncService {
   listItems(instanceId: string, input: { kind: ZentaoRemoteKind; projectId: string; executionId?: string; productId?: string; query?: string; offset?: number; limit?: number }): Promise<ZentaoRemoteListResult>;
   listMyItems(instanceId: string, input: { kind?: ZentaoRemoteKind; query?: string; offset?: number; limit?: number }): Promise<ZentaoRemoteListResult>;
   getItem(instanceId: string, kind: ZentaoRemoteKind, objectId: string): Promise<ZentaoRemoteItemDetail>;
-  pushTask(instanceId: string, input: ZentaoTaskSyncRequest, task: ZeusTaskRecord): Promise<ZentaoRemoteWriteResult>;
+  pushTask(instanceId: string, input: ZentaoTaskSyncRequest, task: AstraTaskRecord): Promise<ZentaoRemoteWriteResult>;
   /** 根据本地受控关联读取禅道工时汇总和日志。 */
-  getEfforts(instanceId: string, task: ZeusTaskRecord): Promise<ZentaoTaskEffortsResult>;
+  getEfforts(instanceId: string, task: AstraTaskRecord): Promise<ZentaoTaskEffortsResult>;
   /** 为已关联的禅道任务登记一次实际工时。 */
-  recordEffort(instanceId: string, input: ZentaoTaskEffortRequest, task: ZeusTaskRecord): Promise<ZentaoRemoteItemDetail>;
+  recordEffort(instanceId: string, input: ZentaoTaskEffortRequest, task: AstraTaskRecord): Promise<ZentaoRemoteItemDetail>;
 }
 
 /** 禅道数据适配层：接口字段在这里归一化，渲染层不依赖具体禅道版本的字段命名。 */
@@ -46,7 +46,7 @@ export function createZentaoSyncService(options: { credentials: ZentaoCredential
 
   async function request(instanceId: string, path: string, method: 'GET' | 'POST' | 'PUT' = 'GET', body?: Record<string, unknown>): Promise<{ instance: ZentaoInstanceRecord; status: number; payload: unknown }> {
     const instance = await options.credentials.get(instanceId);
-    if (!instance) throw syncError('ZEUS_ZENTAO_INSTANCE_NOT_FOUND', '禅道实例不存在。', 404);
+    if (!instance) throw syncError('ASTRA_ZENTAO_INSTANCE_NOT_FOUND', '禅道实例不存在。', 404);
     const response = await options.credentials.request(instanceId, { path, method, body });
     return { instance, ...response };
   }
@@ -54,20 +54,20 @@ export function createZentaoSyncService(options: { credentials: ZentaoCredential
   async function successfulRequest(instanceId: string, path: string, method: 'GET' | 'POST' | 'PUT' = 'GET', body?: Record<string, unknown>) {
     const response = await request(instanceId, path, method, body);
     if (response.status < 200 || response.status >= 300) {
-      throw syncError(`ZEUS_ZENTAO_HTTP_${response.status}`, remoteMessage(response.payload, response.status), response.status >= 400 && response.status < 600 ? response.status : 502);
+      throw syncError(`ASTRA_ZENTAO_HTTP_${response.status}`, remoteMessage(response.payload, response.status), response.status >= 400 && response.status < 600 ? response.status : 502);
     }
     if (isRecord(response.payload) && (response.payload.status === 'fail' || response.payload.status === 'error' || response.payload.result === false)) {
-      throw syncError('ZEUS_ZENTAO_REMOTE_REJECTED', remoteMessage(response.payload, response.status), 502);
+      throw syncError('ASTRA_ZENTAO_REMOTE_REJECTED', remoteMessage(response.payload, response.status), 502);
     }
     return response;
   }
 
   async function successfulMyWorkRequest(instanceId: string, kind: ZentaoRemoteKind) {
     const instance = await options.credentials.get(instanceId);
-    if (!instance) throw syncError('ZEUS_ZENTAO_INSTANCE_NOT_FOUND', '禅道实例不存在。', 404);
+    if (!instance) throw syncError('ASTRA_ZENTAO_INSTANCE_NOT_FOUND', '禅道实例不存在。', 404);
     const response = await options.credentials.requestMyWork(instanceId, kind);
     if (response.status < 200 || response.status >= 300) {
-      throw syncError(`ZEUS_ZENTAO_HTTP_${response.status}`, remoteMessage(response.payload, response.status), response.status >= 400 && response.status < 600 ? response.status : 502);
+      throw syncError(`ASTRA_ZENTAO_HTTP_${response.status}`, remoteMessage(response.payload, response.status), response.status >= 400 && response.status < 600 ? response.status : 502);
     }
     return { instance, ...response };
   }
@@ -110,7 +110,7 @@ export function createZentaoSyncService(options: { credentials: ZentaoCredential
             : input.productId
               ? `/products/${encodeURIComponent(requireId(input.productId, '产品'))}/bugs`
               : `/projects/${encodeURIComponent(projectId)}/bugs`;
-      if (!path) throw syncError('ZEUS_ZENTAO_EXECUTION_REQUIRED', '读取禅道任务前必须选择执行。', 400);
+      if (!path) throw syncError('ASTRA_ZENTAO_EXECUTION_REQUIRED', '读取禅道任务前必须选择执行。', 400);
       const response = await successfulRequest(instanceId, path);
       const normalized = extractRecords(response.payload, input.kind === 'task' ? ['tasks', 'items'] : ['bugs', 'items'])
         .slice(0, maximumRemoteItems)
@@ -165,7 +165,7 @@ export function createZentaoSyncService(options: { credentials: ZentaoCredential
       const [detail, logs] = await Promise.all([successfulRequest(instanceId, `/tasks/${encodeURIComponent(link.objectId)}`), successfulRequest(instanceId, `/tasks/${encodeURIComponent(link.objectId)}/estimate`)]);
       /** 禅道的日志列表可能按日志编号组成对象。 */
       const raw = unwrapRecord(logs.payload);
-      if (!isRecord(raw.effort) && !Array.isArray(raw.effort) && !Array.isArray(raw.efforts)) throw syncError('ZEUS_ZENTAO_EFFORT_RESPONSE_INVALID', '禅道日志响应格式无效，无法确认日志列表。', 502);
+      if (!isRecord(raw.effort) && !Array.isArray(raw.effort) && !Array.isArray(raw.efforts)) throw syncError('ASTRA_ZENTAO_EFFORT_RESPONSE_INVALID', '禅道日志响应格式无效，无法确认日志列表。', 502);
       /** 将受限响应归一化为日志数组，不把缺失小时数伪造为零。 */
       const records: Record<string, unknown>[] = isRecord(raw.effort)
         ? Object.entries(raw.effort).flatMap(([id, value]) => (isRecord(value) ? [{ ...value, id: value.id ?? id }] : []))
@@ -192,27 +192,27 @@ export function createZentaoSyncService(options: { credentials: ZentaoCredential
       /** 写入返回必须确实指向目标任务，不能将错误报文当作成功。 */
       const raw = unwrapRecord(response.payload);
       if (objectIdFrom(raw, 'task') !== link.objectId || remoteHours(raw.consumed) === undefined || remoteHours(raw.left) === undefined)
-        throw syncError('ZEUS_ZENTAO_EFFORT_RESULT_UNKNOWN', '禅道已响应，但工时登记结果未能确认，请先在禅道核对，勿重复提交。', 502);
+        throw syncError('ASTRA_ZENTAO_EFFORT_RESULT_UNKNOWN', '禅道已响应，但工时登记结果未能确认，请先在禅道核对，勿重复提交。', 502);
       return normalizeDetail('task', raw, response.instance, link.objectId);
     },
     async pushTask(instanceId, input, task) {
       validateZentaoTaskSyncInput(input);
       const existing = readTaskZentaoLink(task.sourceContextJson);
-      if (existing && (existing.instanceId !== instanceId || existing.kind !== input.kind)) throw syncError('ZEUS_ZENTAO_LINK_CONFLICT', '任务已关联禅道对象，不能更换实例或对象类型。', 409);
-      if (!existing && input.kind !== 'task') throw syncError('ZEUS_ZENTAO_SYNC_KIND_INVALID', '新同步对象统一创建为禅道任务。', 400);
+      if (existing && (existing.instanceId !== instanceId || existing.kind !== input.kind)) throw syncError('ASTRA_ZENTAO_LINK_CONFLICT', '任务已关联禅道对象，不能更换实例或对象类型。', 409);
+      if (!existing && input.kind !== 'task') throw syncError('ASTRA_ZENTAO_SYNC_KIND_INVALID', '新同步对象统一创建为禅道任务。', 400);
       if (existing && ((existing.projectId && existing.projectId !== input.projectId) || (existing.executionId && input.executionId && existing.executionId !== input.executionId)))
-        throw syncError('ZEUS_ZENTAO_LINK_CONFLICT', '已关联任务不能在同步时更换禅道项目或执行。', 409);
+        throw syncError('ASTRA_ZENTAO_LINK_CONFLICT', '已关联任务不能在同步时更换禅道项目或执行。', 409);
       const sameRemote = existing?.instanceId === instanceId && existing.kind === input.kind;
       const remoteId = sameRemote ? existing?.objectId : undefined;
       const projectId = input.projectId || existing?.projectId;
       const executionId = input.executionId || existing?.executionId;
       const productId = input.productId || existing?.productId;
-      if (!projectId) throw syncError('ZEUS_ZENTAO_PROJECT_REQUIRED', '同步到禅道前必须选择项目。', 400);
+      if (!projectId) throw syncError('ASTRA_ZENTAO_PROJECT_REQUIRED', '同步到禅道前必须选择项目。', 400);
 
       let path: string;
       let body: Record<string, unknown>;
       if (input.kind === 'task') {
-        if (!remoteId && !executionId) throw syncError('ZEUS_ZENTAO_EXECUTION_REQUIRED', '创建禅道任务前必须选择执行。', 400);
+        if (!remoteId && !executionId) throw syncError('ASTRA_ZENTAO_EXECUTION_REQUIRED', '创建禅道任务前必须选择执行。', 400);
         path = remoteId ? `/tasks/${encodeURIComponent(remoteId)}` : `/executions/${encodeURIComponent(executionId!)}/tasks`;
         body = taskPayload(task, { ...input, projectId, executionId });
         if (remoteId && input.remoteType === undefined) delete body.type;
@@ -240,8 +240,8 @@ export function createZentaoSyncService(options: { credentials: ZentaoCredential
       const response = await successfulRequest(instanceId, path, remoteId ? 'PUT' : 'POST', body);
       const returned = unwrapRecord(response.payload);
       const objectId = extractObjectId(response.payload, input.kind);
-      if (!objectId) throw syncError('ZEUS_ZENTAO_OBJECT_ID_MISSING', '禅道已响应，但未返回对象编号，请先在禅道核对写入结果。', 502);
-      if (remoteId && objectId !== remoteId) throw syncError('ZEUS_ZENTAO_OBJECT_ID_MISMATCH', '禅道返回的对象编号与已关联对象不一致，请先核对写入结果。', 502);
+      if (!objectId) throw syncError('ASTRA_ZENTAO_OBJECT_ID_MISSING', '禅道已响应，但未返回对象编号，请先在禅道核对写入结果。', 502);
+      if (remoteId && objectId !== remoteId) throw syncError('ASTRA_ZENTAO_OBJECT_ID_MISMATCH', '禅道返回的对象编号与已关联对象不一致，请先核对写入结果。', 502);
       const remote = normalizeSummary(input.kind, returned, response.instance, objectId) ?? {
         kind: input.kind,
         objectId,
@@ -275,7 +275,7 @@ export function createZentaoSyncService(options: { credentials: ZentaoCredential
   };
 }
 
-function taskPayload(task: ZeusTaskRecord, input: ZentaoTaskSyncRequest & { projectId: string; executionId?: string }): Record<string, unknown> {
+function taskPayload(task: AstraTaskRecord, input: ZentaoTaskSyncRequest & { projectId: string; executionId?: string }): Record<string, unknown> {
   const payload: Record<string, unknown> = {
     name: task.title,
     desc: [
@@ -299,7 +299,7 @@ function taskPayload(task: ZeusTaskRecord, input: ZentaoTaskSyncRequest & { proj
   return payload;
 }
 
-function bugPayload(task: ZeusTaskRecord, input: ZentaoTaskSyncRequest & { projectId: string; executionId?: string; productId?: string }): Record<string, unknown> {
+function bugPayload(task: AstraTaskRecord, input: ZentaoTaskSyncRequest & { projectId: string; executionId?: string; productId?: string }): Record<string, unknown> {
   const sections = [
     task.defectCurrentState ? `缺陷现象：\n${task.defectCurrentState}` : '',
     task.defectReproductionSteps ? `重现步骤：\n${task.defectReproductionSteps}` : '',
@@ -329,10 +329,10 @@ function remoteHours(value: unknown): number | undefined {
 
 /** 任务详情在读取、写入和日志回执中采用同一归一化规则。 */
 function normalizeDetail(kind: ZentaoRemoteKind, raw: Record<string, unknown>, instance: ZentaoInstanceRecord, id: string): ZentaoRemoteItemDetail {
-  if (objectIdFrom(raw, kind) && objectIdFrom(raw, kind) !== id) throw syncError('ZEUS_ZENTAO_OBJECT_INVALID', '禅道返回的对象编号与请求不一致。', 502);
+  if (objectIdFrom(raw, kind) && objectIdFrom(raw, kind) !== id) throw syncError('ASTRA_ZENTAO_OBJECT_INVALID', '禅道返回的对象编号与请求不一致。', 502);
   /** 对象名称与身份必须来自真实响应。 */
   const summary = normalizeSummary(kind, raw, instance, id);
-  if (!summary) throw syncError('ZEUS_ZENTAO_OBJECT_INVALID', '禅道返回的对象详情不完整。', 502);
+  if (!summary) throw syncError('ASTRA_ZENTAO_OBJECT_INVALID', '禅道返回的对象详情不完整。', 502);
   return {
     ...summary,
     description: firstText(raw, ['desc', 'description', 'spec', 'content', ...(kind === 'bug' ? ['steps'] : [])]) ?? '',
@@ -360,23 +360,23 @@ function normalizeEffort(raw: Record<string, unknown>): ZentaoTaskEffort | null 
 }
 
 /** 拒绝客户端指定任意远端任务，工时只登记到本地已关联对象。 */
-export function requireZentaoTaskLink(task: ZeusTaskRecord, instanceId: string): ZentaoTaskSyncLink {
+export function requireZentaoTaskLink(task: AstraTaskRecord, instanceId: string): ZentaoTaskSyncLink {
   /** 解析已有受控关联，不创建新的关联。 */
   const link = readTaskZentaoLink(task.sourceContextJson);
-  if (!link || link.instanceId !== instanceId || link.kind !== 'task') throw syncError('ZEUS_ZENTAO_TASK_LINK_REQUIRED', '工时登记仅支持当前实例中已关联的禅道任务。', 409);
+  if (!link || link.instanceId !== instanceId || link.kind !== 'task') throw syncError('ASTRA_ZENTAO_TASK_LINK_REQUIRED', '工时登记仅支持当前实例中已关联的禅道任务。', 409);
   return link;
 }
 
 /** HTTP 入口和服务写入均校验工时，防止绕过界面约束。 */
 export function validateZentaoEffort(input: ZentaoTaskEffortRequest): void {
-  if (typeof input.taskId !== 'string' || !input.taskId.trim() || typeof input.expectedUpdatedAt !== 'string' || !input.expectedUpdatedAt.trim()) throw syncError('ZEUS_ZENTAO_EFFORT_INPUT_INVALID', '任务编号和修订时间不能为空。', 400);
-  if (typeof input.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/u.test(input.date)) throw syncError('ZEUS_ZENTAO_DATE_INVALID', '工作日期格式无效。', 400);
+  if (typeof input.taskId !== 'string' || !input.taskId.trim() || typeof input.expectedUpdatedAt !== 'string' || !input.expectedUpdatedAt.trim()) throw syncError('ASTRA_ZENTAO_EFFORT_INPUT_INVALID', '任务编号和修订时间不能为空。', 400);
+  if (typeof input.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/u.test(input.date)) throw syncError('ASTRA_ZENTAO_DATE_INVALID', '工作日期格式无效。', 400);
   /** 额外检查日历有效性，拒绝二月三十日等日期。 */
   const date = new Date(`${input.date}T00:00:00Z`);
-  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== input.date) throw syncError('ZEUS_ZENTAO_DATE_INVALID', '工作日期无效。', 400);
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== input.date) throw syncError('ASTRA_ZENTAO_DATE_INVALID', '工作日期无效。', 400);
   if (typeof input.consumed !== 'number' || !Number.isFinite(input.consumed) || input.consumed <= 0 || typeof input.left !== 'number' || !Number.isFinite(input.left) || input.left < 0)
-    throw syncError('ZEUS_ZENTAO_HOURS_INVALID', '本次耗时必须大于零，剩余工时必须为非负数，单位为小时。', 400);
-  if (typeof input.work !== 'string' || !input.work.trim()) throw syncError('ZEUS_ZENTAO_WORK_REQUIRED', '请填写本次工作说明。', 400);
+    throw syncError('ASTRA_ZENTAO_HOURS_INVALID', '本次耗时必须大于零，剩余工时必须为非负数，单位为小时。', 400);
+  if (typeof input.work !== 'string' || !input.work.trim()) throw syncError('ASTRA_ZENTAO_WORK_REQUIRED', '请填写本次工作说明。', 400);
 }
 
 function normalizeProject(value: Record<string, unknown>): ZentaoRemoteProjectSummary | null {
@@ -564,19 +564,19 @@ function readTaskZentaoLink(sourceContextJson: string): ReturnType<typeof parseZ
 
 /** 在远端写入标记之前检查同步字段，错误输入可以安全修正后再提交。 */
 export function validateZentaoTaskSyncInput(input: ZentaoTaskSyncRequest): void {
-  if (!input.taskId.trim() || !input.expectedUpdatedAt.trim() || !input.projectId.trim()) throw syncError('ZEUS_ZENTAO_SYNC_INPUT_INVALID', '禅道同步参数不完整。', 400);
-  if (input.kind !== 'task' && input.kind !== 'bug') throw syncError('ZEUS_ZENTAO_SYNC_KIND_INVALID', '禅道同步对象类型无效。', 400);
+  if (!input.taskId.trim() || !input.expectedUpdatedAt.trim() || !input.projectId.trim()) throw syncError('ASTRA_ZENTAO_SYNC_INPUT_INVALID', '禅道同步参数不完整。', 400);
+  if (input.kind !== 'task' && input.kind !== 'bug') throw syncError('ASTRA_ZENTAO_SYNC_KIND_INVALID', '禅道同步对象类型无效。', 400);
   for (const value of [input.estStarted, input.deadline, input.remoteType]) {
-    if (value !== undefined && typeof value !== 'string') throw syncError('ZEUS_ZENTAO_SYNC_INPUT_INVALID', '禅道日期和任务类型必须为文本。', 400);
+    if (value !== undefined && typeof value !== 'string') throw syncError('ASTRA_ZENTAO_SYNC_INPUT_INVALID', '禅道日期和任务类型必须为文本。', 400);
   }
-  if (input.estStarted && !/^\d{4}-\d{2}-\d{2}$/u.test(input.estStarted)) throw syncError('ZEUS_ZENTAO_DATE_INVALID', '预计开始日期格式无效。', 400);
-  if (input.deadline && !/^\d{4}-\d{2}-\d{2}$/u.test(input.deadline)) throw syncError('ZEUS_ZENTAO_DATE_INVALID', '截止日期格式无效。', 400);
-  if (input.estimate !== undefined && (typeof input.estimate !== 'number' || !Number.isFinite(input.estimate) || input.estimate < 0)) throw syncError('ZEUS_ZENTAO_HOURS_INVALID', '预计工时必须为非负数，单位为小时。', 400);
+  if (input.estStarted && !/^\d{4}-\d{2}-\d{2}$/u.test(input.estStarted)) throw syncError('ASTRA_ZENTAO_DATE_INVALID', '预计开始日期格式无效。', 400);
+  if (input.deadline && !/^\d{4}-\d{2}-\d{2}$/u.test(input.deadline)) throw syncError('ASTRA_ZENTAO_DATE_INVALID', '截止日期格式无效。', 400);
+  if (input.estimate !== undefined && (typeof input.estimate !== 'number' || !Number.isFinite(input.estimate) || input.estimate < 0)) throw syncError('ASTRA_ZENTAO_HOURS_INVALID', '预计工时必须为非负数，单位为小时。', 400);
 }
 
 function requireId(value: string | undefined, label: string): string {
   const normalized = value?.trim() ?? '';
-  if (!/^\d+$/u.test(normalized)) throw syncError('ZEUS_ZENTAO_ID_INVALID', `${label}编号无效。`, 400);
+  if (!/^\d+$/u.test(normalized)) throw syncError('ASTRA_ZENTAO_ID_INVALID', `${label}编号无效。`, 400);
   return normalized;
 }
 

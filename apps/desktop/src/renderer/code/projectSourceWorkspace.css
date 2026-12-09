@@ -1,16 +1,16 @@
 .project-source-workspace {
-  --zeus-code-editor-bg: var(--zeus-product-panel, #fff);
-  --zeus-code-editor-gutter: var(--zeus-product-panel-muted, #f5f7fa);
-  --zeus-code-editor-active-line: color-mix(in srgb, var(--zeus-control-accent, var(--zeus-brand-primary)) 7%, transparent);
-  --zeus-code-editor-selection: color-mix(in srgb, var(--zeus-control-accent, var(--zeus-brand-primary)) 22%, transparent);
+  --astra-code-editor-bg: var(--astra-product-panel, #fff);
+  --astra-code-editor-gutter: var(--astra-product-panel-muted, #f5f7fa);
+  --astra-code-editor-active-line: color-mix(in srgb, var(--astra-control-accent, var(--astra-brand-primary)) 7%, transparent);
+  --astra-code-editor-selection: color-mix(in srgb, var(--astra-control-accent, var(--astra-brand-primary)) 22%, transparent);
   display: flex;
   min-width: 0;
   min-height: 0;
   height: 100%;
   flex: 1;
   flex-direction: column;
-  color: var(--zeus-control-text);
-  background: var(--zeus-product-panel);
+  color: var(--astra-control-text);
+  background: var(--astra-product-panel);
 }
 
 .project-source-toolbar {
@@ -20,7 +20,7 @@
   gap: 10px;
   padding: 0 12px;
   border-bottom: 0;
-  background: var(--zeus-product-panel);
+  background: var(--astra-product-panel);
   -webkit-app-region: no-drag;
 }
 
@@ -43,7 +43,7 @@
   font-size: 13px;
 }
 .project-source-project-identity small {
-  color: var(--zeus-control-muted-text);
+  color: var(--astra-control-muted-text);
   font-size: 11px;
 }
 
@@ -53,7 +53,7 @@
   gap: 6px;
 }
 
-.project-source-toolbar-actions > button:not(.zeus-button),
+.project-source-toolbar-actions > button:not(.astra-button),
 .project-source-tree-toggle,
 .project-source-operation-modal header button {
   display: inline-flex;
@@ -64,14 +64,14 @@
   gap: 1px;
   border: 0;
   border-radius: 6px;
-  color: var(--zeus-control-muted-text);
+  color: var(--astra-control-muted-text);
   background: transparent;
 }
 
 .project-source-tree-toggle:hover:not(:disabled):not([aria-disabled='true']),
 .project-source-operation-modal header button:hover:not(:disabled):not([aria-disabled='true']) {
-  color: var(--zeus-control-text);
-  background: var(--zeus-interaction-hover);
+  color: var(--astra-control-text);
+  background: var(--astra-interaction-hover);
 }
 
 .project-source-tree-toggle svg {
@@ -87,7 +87,7 @@
   min-width: 0;
   min-height: 0;
   flex: 1;
-  grid-template-columns: var(--zeus-source-tree-width) 4px minmax(0, 1fr);
+  grid-template-columns: var(--astra-source-tree-width) 4px minmax(0, 1fr);
 }
 
 .project-source-tree {
@@ -99,14 +99,14 @@
   flex-direction: column;
   border: 0;
   border-radius: 0;
-  background: var(--zeus-product-panel-muted);
+  background: var(--astra-product-panel-muted);
 }
 .project-source-comparison {
   width: min(1200px, 94vw);
   height: 80vh;
   display: flex;
   flex-direction: column;
-  background: var(--zeus-product-panel);
+  background: var(--astra-product-panel);
   border-radius: 10px;
   overflow: hidden;
 }
@@ -190,16 +190,16 @@
   padding: 0;
   border: 0;
   border-radius: 5px;
-  color: var(--zeus-control-muted-text);
+  color: var(--astra-control-muted-text);
   background: transparent;
 }
 .project-source-module-actions button:hover:not(:disabled):not([aria-disabled='true']),
 .project-source-module-actions button:focus-visible {
-  color: var(--zeus-control-text);
-  background: var(--zeus-interaction-hover);
+  color: var(--astra-control-text);
+  background: var(--astra-interaction-hover);
 }
 .project-source-module-actions button:focus-visible {
-  outline: 2px solid var(--zeus-control-accent);
+  outline: 2px solid var(--astra-control-accent);
   outline-offset: -1px;
 }
 .project-source-module-actions svg {
@@ -230,7 +230,7 @@
   min-width: 0;
   align-items: center;
   margin: 0;
-  color: var(--zeus-control-muted-text);
+  color: var(--astra-control-muted-text);
 }
 
 /* 放大镜放在输入框内，点击图标时仍由输入标签聚焦搜索框。 */
@@ -248,11 +248,11 @@
   height: 28px;
   flex: 1;
   padding: 0 8px 0 28px;
-  border: 1px solid var(--zeus-control-border);
+  border: 1px solid var(--astra-control-border);
   border-radius: 6px;
   outline: none;
-  color: var(--zeus-control-text);
-  background: var(--zeus-control-bg);
+  color: var(--astra-control-text);
+  background: var(--astra-control-bg);
   font: inherit;
   font-size: 12px;
 }
@@ -266,7 +266,7 @@
 
 .project-source-empty {
   margin: 12px 8px;
-  color: var(--zeus-control-muted-text);
+  color: var(--astra-control-muted-text);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -290,13 +290,13 @@
   position: absolute;
   inset: 0 auto 0 50%;
   width: 1px;
-  background: var(--zeus-product-line);
-  transition: background-color var(--zeus-button-motion);
+  background: var(--astra-product-line);
+  transition: background-color var(--astra-button-motion);
 }
 .project-source-tree-resizer:hover:not(:disabled):not([aria-disabled='true'])::after,
 .project-source-tree-resizer:focus-visible::after,
 .project-source-tree-resizer[data-dragging='true']::after {
-  background: var(--zeus-product-accent);
+  background: var(--astra-product-accent);
 }
 
 .project-source-editor-pane {
@@ -304,7 +304,7 @@
   min-width: 0;
   min-height: 0;
   grid-template-rows: auto auto minmax(0, 1fr) auto;
-  background: var(--zeus-code-editor-bg);
+  background: var(--astra-code-editor-bg);
 }
 
 /* Compare 占用编辑器正文，文件标签栏始终处在同一位置。 */
@@ -361,7 +361,7 @@
 }
 
 .project-source-revision-tree .git-log-path-file[aria-pressed='true'] {
-  background: var(--zeus-source-list-selected);
+  background: var(--astra-source-list-selected);
 }
 
 .project-source-revision-tree .git-log-path-file span:last-child {
@@ -375,7 +375,7 @@
   display: flex;
   min-width: 0;
   align-items: stretch;
-  background: var(--zeus-product-panel-muted);
+  background: var(--astra-product-panel-muted);
 }
 
 .project-source-tabs {
@@ -383,12 +383,12 @@
   padding: 4px 8px;
 }
 .project-source-tabs i {
-  color: var(--zeus-brand-text);
+  color: var(--astra-brand-text);
   font-style: normal;
   font-size: 9px;
 }
 .project-source-tabs i.external {
-  color: var(--zeus-control-danger-text);
+  color: var(--astra-control-danger-text);
   font-size: 12px;
   font-weight: 700;
 }
@@ -419,8 +419,8 @@
   gap: 4px 14px;
   padding: 0 12px;
   border-top: 0;
-  color: var(--zeus-control-muted-text);
-  background: var(--zeus-product-panel-muted);
+  color: var(--astra-control-muted-text);
+  background: var(--astra-product-panel-muted);
   font-size: 10px;
 }
 /* 恢复按钮随现有状态栏换行，窄窗口仍可操作。 */
@@ -433,7 +433,7 @@
   margin-inline-end: auto;
 }
 .project-source-status-actions strong {
-  color: var(--zeus-control-danger-text);
+  color: var(--astra-control-danger-text);
 }
 
 /* 图片在可用区域内等比缩放，透明区域沿用页面背景。 */
@@ -462,12 +462,12 @@
   flex-direction: column;
   gap: 10px;
   padding: 32px;
-  color: var(--zeus-control-muted-text);
+  color: var(--astra-control-muted-text);
   text-align: center;
 }
 .project-source-readonly strong,
 .project-source-editor-empty strong {
-  color: var(--zeus-control-text);
+  color: var(--astra-control-text);
   font-size: 14px;
 }
 .project-source-readonly p {
@@ -502,10 +502,10 @@
 .project-source-operation-modal {
   position: relative;
   width: min(440px, calc(100vw - 32px));
-  border: 1px solid var(--zeus-control-border);
+  border: 1px solid var(--astra-control-border);
   border-radius: 12px;
   box-shadow: 0 24px 70px rgb(0 0 0 / 26%);
-  background: var(--zeus-solid-surface-bg, var(--zeus-product-panel));
+  background: var(--astra-solid-surface-bg, var(--astra-product-panel));
 }
 .project-source-operation-modal > header,
 .project-source-operation-modal > footer {
@@ -537,22 +537,22 @@
 .project-source-operation-modal label {
   display: grid;
   gap: 6px;
-  color: var(--zeus-control-muted-text);
+  color: var(--astra-control-muted-text);
   font-size: 12px;
 }
 .project-source-operation-modal input {
   height: 34px;
   padding: 0 9px;
-  border: 1px solid var(--zeus-control-border);
+  border: 1px solid var(--astra-control-border);
   border-radius: 7px;
-  color: var(--zeus-control-text);
-  background: var(--zeus-control-bg);
+  color: var(--astra-control-text);
+  background: var(--astra-control-bg);
   font: inherit;
 }
 .project-source-tree-backdrop {
   display: none;
   opacity: 1;
-  transition: opacity var(--zeus-motion-duration-layer-enter) var(--zeus-motion-ease-out);
+  transition: opacity var(--astra-motion-duration-layer-enter) var(--astra-motion-ease-out);
 }
 
 @media (max-width: 900px) {
@@ -560,7 +560,7 @@
     display: inline-flex;
     flex: 0 0 36px;
     min-height: 36px;
-    border-right: 1px solid var(--zeus-control-border);
+    border-right: 1px solid var(--astra-control-border);
     border-radius: 0;
   }
   .project-source-main {
@@ -575,13 +575,13 @@
     position: absolute;
     z-index: 5;
     inset: 0 auto 0 0;
-    width: min(var(--zeus-source-tree-width), calc(100vw - 56px));
+    width: min(var(--astra-source-tree-width), calc(100vw - 56px));
     box-shadow: 14px 0 38px rgb(0 0 0 / 22%);
     visibility: hidden;
     transform: translateX(-105%);
     transition:
-      transform var(--zeus-motion-duration-layer-enter) var(--zeus-motion-ease-out),
-      visibility 0s linear var(--zeus-motion-duration-layer-enter);
+      transform var(--astra-motion-duration-layer-enter) var(--astra-motion-ease-out),
+      visibility 0s linear var(--astra-motion-duration-layer-enter);
   }
   .project-source-workspace[data-tree-open='true'] .project-source-tree {
     visibility: visible;
@@ -605,7 +605,7 @@
 .project-source-tree-backdrop[data-motion-state='closing'] {
   opacity: 0;
   pointer-events: none;
-  transition-duration: var(--zeus-motion-duration-layer-exit);
+  transition-duration: var(--astra-motion-duration-layer-exit);
 }
 @starting-style {
   .project-source-tree-backdrop {
@@ -618,7 +618,7 @@
   display: flex;
   min-width: 0;
 }
-.macos-ai-app .project-source-worktree-select .zeus-select-trigger {
+.macos-ai-app .project-source-worktree-select .astra-select-trigger {
   margin: 0;
   min-inline-size: 0;
   inline-size: 100%;
@@ -664,22 +664,22 @@
   justify-content: center;
   border: 0;
   border-radius: 5px;
-  color: var(--zeus-control-muted-text);
+  color: var(--astra-control-muted-text);
   background: transparent;
   cursor: pointer;
 }
 .project-source-view-modes button:hover,
 .project-source-preview-refresh:hover {
-  color: var(--zeus-control-text);
-  background: var(--zeus-interaction-hover);
+  color: var(--astra-control-text);
+  background: var(--astra-interaction-hover);
 }
 .project-source-view-modes button[aria-pressed='true'] {
-  color: var(--zeus-control-text);
-  background: color-mix(in srgb, var(--zeus-control-accent) 14%, transparent);
+  color: var(--astra-control-text);
+  background: color-mix(in srgb, var(--astra-control-accent) 14%, transparent);
 }
 .project-source-view-modes button:focus-visible,
 .project-source-preview-refresh:focus-visible {
-  outline: 2px solid var(--zeus-control-accent);
+  outline: 2px solid var(--astra-control-accent);
   outline-offset: -2px;
 }
 /* 编辑器持续挂载，查看效果不会丢失草稿、滚动或撤销历史。 */
@@ -709,7 +709,7 @@
   min-height: 0;
   height: 100%;
   overflow: hidden;
-  background: var(--zeus-product-panel);
+  background: var(--astra-product-panel);
 }
 .project-source-html-preview {
   display: block;
@@ -723,7 +723,7 @@
   z-index: 1;
   top: 5px;
   right: 8px;
-  background: var(--zeus-product-panel);
+  background: var(--astra-product-panel);
 }
 .project-source-preview-message {
   margin: 0;

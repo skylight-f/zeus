@@ -1,10 +1,10 @@
 import { useEffect } from 'react';
-import { temporaryWorkspaceId } from '@zeus/shared';
+import { temporaryWorkspaceId } from '@astra/shared';
 import { isMacOSPlatform } from '../../platform.js';
 import { conversationGitDeliveryTarget } from '../../git/conversationGitDeliveryTarget.js';
 import { isDurableNativeConversationAcceptance } from '../../session/SessionWorkspace.js';
 import { clearPendingConflictAiStart, listPendingConflictAiStarts } from '../../task/TaskGitMergeModal.js';
-import { ZeusApiError } from '../../apiClient.js';
+import { AstraApiError } from '../../apiClient.js';
 import { commandDefinitionsQuery } from '../command-center/commandDefinitionsQuery.js';
 import { errorToLocalUiMessage, redactLocalUiErrorMessage } from './WorkspaceChrome.js';
 import { completeNativeConversationChoiceTaskLoad, executionHostSupportsConversationSource, failNativeConversationChoiceTaskLoad, isDefinitiveNativeConversationStartRejection } from './workspaceSupport.js';
@@ -37,7 +37,7 @@ export function useWorkspaceLifecycle(state: WorkspaceQueryState, domainActions:
     setSelectedNativeConversationPresentation,
     setSessionDrawerTarget,
     setTaskDetail,
-    setZeusWindowForeground,
+    setAstraWindowForeground,
     settingsCategory,
     snapshot,
     sourceWorkspaceDirty,
@@ -46,7 +46,7 @@ export function useWorkspaceLifecycle(state: WorkspaceQueryState, domainActions:
     sessionDrawerReady,
     sessionDrawerTarget,
     taskTableLayoutDirty,
-    zeusWindowForeground,
+    astraWindowForeground,
   } = state;
   const { acknowledgeNativeConversationAttention, nativeConversationAttentionRetryRevision, openTaskConflictAiConversation, openTaskGitDelivery, recordLocalError, refreshArchivedConversations } = domainActions;
   const { openProjectSection, openProjectCommands, toggleProjectGit, refreshCodexConfigImport, requestWorkspaceLeave } = operations;
@@ -59,7 +59,7 @@ export function useWorkspaceLifecycle(state: WorkspaceQueryState, domainActions:
     void refreshArchivedConversations();
   }, [activeNavTarget, archivedConversationLoadState, props.nativeConversationClient, settingsCategory]);
   useEffect(() => {
-    const bridge = window.zeus;
+    const bridge = window.astra;
     const subscribe = bridge?.onUnsavedChangesCloseRequested ?? bridge?.onTaskTableLayoutCloseRequested;
     const resolve = bridge?.resolveUnsavedChangesCloseRequest ?? bridge?.resolveTaskTableLayoutCloseRequest;
     if (!subscribe || !resolve) return;
@@ -159,7 +159,7 @@ export function useWorkspaceLifecycle(state: WorkspaceQueryState, domainActions:
           await openTaskConflictAiConversation(pending.taskId, operation.conversationId);
         })
         .catch((error) => {
-          if (error instanceof ZeusApiError && error.status >= 400 && error.status < 500) clearPendingConflictAiStart(pending.idempotencyKey);
+          if (error instanceof AstraApiError && error.status >= 400 && error.status < 500) clearPendingConflictAiStart(pending.idempotencyKey);
           if (disposed) return;
           const message = redactLocalUiErrorMessage(errorToLocalUiMessage(error, state.appShellSettings.appLanguage));
           setNativeConversationChoiceTaskStates((current) => ({ ...current, [pending.taskId]: failNativeConversationChoiceTaskLoad(current[pending.taskId], message) }));
@@ -197,7 +197,7 @@ export function useWorkspaceLifecycle(state: WorkspaceQueryState, domainActions:
       /** 输入框聚焦也能打开交付；子编辑器已消费的按键仍由 defaultPrevented 排除。 */
       const target = conversationGitDeliveryTarget(selectedNativeConversation);
       if (target.taskId) openTaskGitDelivery(target.taskId, target.workspaceId);
-      else if (window.zeus?.openTaskGitDeliveryWindow) void window.zeus.openTaskGitDeliveryWindow(target).catch((error: unknown) => recordLocalError('task-git-delivery-window-open', error));
+      else if (window.astra?.openTaskGitDeliveryWindow) void window.astra.openTaskGitDeliveryWindow(target).catch((error: unknown) => recordLocalError('task-git-delivery-window-open', error));
       else recordLocalError('task-git-delivery-window-open', new Error('当前环境无法打开代码交付窗口。 / The code delivery window is unavailable in this environment.'));
     }
     window.addEventListener('keydown', onCodeDeliveryShortcut);
@@ -234,16 +234,16 @@ export function useWorkspaceLifecycle(state: WorkspaceQueryState, domainActions:
     return () => window.removeEventListener('keydown', onProjectWorkspaceShortcut, true);
   }, [activeNavTarget, selectedProject, sourceWorkspaceDirty, taskTableLayoutDirty, openProjectSection, openProjectCommands, toggleProjectGit, props.commandClient]);
   useEffect(() => {
-    const bridge = window.zeus;
+    const bridge = window.astra;
     if (bridge?.getRequestingWindowForeground && bridge.onRequestingWindowForegroundChanged) {
       let active = true;
       const dispose = bridge.onRequestingWindowForegroundChanged((foreground) => {
-        if (active) setZeusWindowForeground(foreground);
+        if (active) setAstraWindowForeground(foreground);
       });
       void bridge
         .getRequestingWindowForeground()
         .then(({ foreground }) => {
-          if (active) setZeusWindowForeground(foreground);
+          if (active) setAstraWindowForeground(foreground);
         })
         .catch((error: unknown) => recordLocalError('requesting-window-foreground', error));
       return () => {
@@ -252,7 +252,7 @@ export function useWorkspaceLifecycle(state: WorkspaceQueryState, domainActions:
       };
     }
     /** 浏览器入口沿用真实可见性与焦点事实，不依赖挂载前已经发生的窗口事件。 */
-    const synchronizeForeground = () => setZeusWindowForeground(document.visibilityState === 'visible' && document.hasFocus());
+    const synchronizeForeground = () => setAstraWindowForeground(document.visibilityState === 'visible' && document.hasFocus());
     window.addEventListener('focus', synchronizeForeground);
     window.addEventListener('blur', synchronizeForeground);
     document.addEventListener('visibilitychange', synchronizeForeground);
@@ -266,10 +266,10 @@ export function useWorkspaceLifecycle(state: WorkspaceQueryState, domainActions:
 
   useEffect(() => {
     // 断线或校准期间保留提醒；主栏和侧栏只确认各自前台实际可见的最新修订。
-    if (nativeConversationStatusSyncState !== 'connected' || !zeusWindowForeground) return;
+    if (nativeConversationStatusSyncState !== 'connected' || !astraWindowForeground) return;
     for (const conversation of latestContentVisibleConversations) {
       if (!conversation.hasUnreadAttention || conversation.taskPushCreating) continue;
       acknowledgeNativeConversationAttention(conversation.projectId, conversation.id, conversation.attentionRevision);
     }
-  }, [acknowledgeNativeConversationAttention, latestContentVisibleConversations, nativeConversationAttentionRetryRevision, nativeConversationStatusSyncState, zeusWindowForeground]);
+  }, [acknowledgeNativeConversationAttention, latestContentVisibleConversations, nativeConversationAttentionRetryRevision, nativeConversationStatusSyncState, astraWindowForeground]);
 }

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { AgentProviderPayloadDiagnostic, AgentRuntimeEvent, FollowUpAgentRunInput, StartAgentRunInput, SteerAgentRunInput } from './agentRuntimeContracts.js';
-import { createPiSdkRuntimeDriver, type PiRuntimeConnection, type PiSdkRuntimeDriver, type PiZeusToolDefinitionSpec, type PiZeusToolRequest, type PiZeusToolResult } from './piSdkRuntimeDriver.js';
+import { createPiSdkRuntimeDriver, type PiRuntimeConnection, type PiSdkRuntimeDriver, type PiAstraToolDefinitionSpec, type PiAstraToolRequest, type PiAstraToolResult } from './piSdkRuntimeDriver.js';
 import {
   isPiRuntimeCoreToWorkerMessage,
   piRuntimeWorkerError,
@@ -18,7 +18,7 @@ interface WorkerInitialization {
   adapterVersion: string;
   agentDirectory: string;
   sessionDirectory: string;
-  nativeTools: PiZeusToolDefinitionSpec[];
+  nativeTools: PiAstraToolDefinitionSpec[];
 }
 
 /** IPC 提交用标志表示 Core 是否提供摘要请求回调。 */
@@ -44,7 +44,7 @@ interface PendingReverseRequest {
 }
 
 const noCommandResponse = Symbol('no-command-response');
-const generationId = process.env.ZEUS_PI_WORKER_GENERATION_ID?.trim() || `invalid_generation_${randomUUID()}`;
+const generationId = process.env.ASTRA_PI_WORKER_GENERATION_ID?.trim() || `invalid_generation_${randomUUID()}`;
 const pendingReverseRequests = new Map<string, PendingReverseRequest>();
 /** 每个 Pi 会话仅保留当前轮次的诊断回调身份。 */
 const runCallbacks = new Map<string, RunCallbackBinding>();
@@ -95,7 +95,7 @@ async function handleCoreMessage(message: PiRuntimeCoreToWorkerMessage): Promise
 
 async function handleRequest(request: PiRuntimeWorkerRequest): Promise<unknown | typeof noCommandResponse> {
   if (request.method === 'initialize') {
-    if (driver) throw workerError('ZEUS_PI_WORKER_ALREADY_INITIALIZED', 'Pi Worker 已经完成初始化。');
+    if (driver) throw workerError('ASTRA_PI_WORKER_ALREADY_INITIALIZED', 'Pi Worker 已经完成初始化。');
     const input = readInitialization(request.payload);
     driver = createPiSdkRuntimeDriver({
       ...input,
@@ -155,7 +155,7 @@ async function handleRequest(request: PiRuntimeWorkerRequest): Promise<unknown |
       await closeDriver();
       return undefined;
     default:
-      throw workerError('ZEUS_PI_WORKER_METHOD_UNSUPPORTED', 'Pi Worker 收到不兼容的方法。');
+      throw workerError('ASTRA_PI_WORKER_METHOD_UNSUPPORTED', 'Pi Worker 收到不兼容的方法。');
   }
 }
 
@@ -201,9 +201,9 @@ async function beforeProviderWrite(sessionId: string, model: { sourceId: string 
   if (binding) await reverseRequest('provider_payload_observed', { callbackToken: binding.callbackToken, model, diagnostic }, undefined, binding.traceIdentity);
 }
 
-async function reverseToolRequest(request: PiZeusToolRequest): Promise<PiZeusToolResult> {
+async function reverseToolRequest(request: PiAstraToolRequest): Promise<PiAstraToolResult> {
   const { signal, ...serializable } = request;
-  return (await reverseRequest('tool_execute', serializable, signal)) as PiZeusToolResult;
+  return (await reverseRequest('tool_execute', serializable, signal)) as PiAstraToolResult;
 }
 
 function forwardRuntimeEvent(event: AgentRuntimeEvent): void {
@@ -215,9 +215,9 @@ function forwardRuntimeEvent(event: AgentRuntimeEvent): void {
 }
 
 function reverseRequest(method: Parameters<typeof sendReverseRequest>[0], payload: unknown, signal?: AbortSignal, traceIdentity: string | null = null): Promise<unknown> {
-  if (closing) return Promise.reject(workerError('ZEUS_PI_WORKER_CLOSING', 'Pi Worker 正在关闭。'));
+  if (closing) return Promise.reject(workerError('ASTRA_PI_WORKER_CLOSING', 'Pi Worker 正在关闭。'));
   // 取消可能先于监听注册；已经取消的调用不能进入无限等待或再发送工具操作。
-  if (signal?.aborted) return Promise.reject(workerError('ZEUS_PI_TOOL_ABORTED', 'Pi 工具调用已取消。'));
+  if (signal?.aborted) return Promise.reject(workerError('ASTRA_PI_TOOL_ABORTED', 'Pi 工具调用已取消。'));
   const id = `pi_reverse_${randomUUID()}`;
   return new Promise((resolve, reject) => {
     const timeoutMs = reverseRequestTimeout(method);
@@ -230,7 +230,7 @@ function reverseRequest(method: Parameters<typeof sendReverseRequest>[0], payloa
             pending.abortCleanup?.();
             pendingReverseRequests.delete(id);
             send({ kind: 'reverse_cancel', protocolVersion: piRuntimeWorkerProtocolVersion, generationId, id });
-            reject(workerError('ZEUS_PI_WORKER_REVERSE_RPC_TIMEOUT', `Pi Worker 反向 RPC 超时：${method}`));
+            reject(workerError('ASTRA_PI_WORKER_REVERSE_RPC_TIMEOUT', `Pi Worker 反向 RPC 超时：${method}`));
           }, timeoutMs);
     timeout?.unref();
     const abort = () => {
@@ -239,7 +239,7 @@ function reverseRequest(method: Parameters<typeof sendReverseRequest>[0], payloa
       clearTimeout(pending.timeout);
       pendingReverseRequests.delete(id);
       send({ kind: 'reverse_cancel', protocolVersion: piRuntimeWorkerProtocolVersion, generationId, id });
-      reject(Object.assign(new Error('Pi 工具调用已取消。'), { name: 'AbortError', code: 'ZEUS_PI_TOOL_ABORTED' }));
+      reject(Object.assign(new Error('Pi 工具调用已取消。'), { name: 'AbortError', code: 'ASTRA_PI_TOOL_ABORTED' }));
     };
     pendingReverseRequests.set(id, { traceIdentity, resolve, reject, timeout, abortCleanup: signal ? () => signal.removeEventListener('abort', abort) : null });
     signal?.addEventListener('abort', abort, { once: true });
@@ -258,7 +258,7 @@ function settleReverseRequest(response: PiRuntimeWorkerReverseResponse): void {
   pending.abortCleanup?.();
   pendingReverseRequests.delete(response.id);
   if ((response.traceIdentity ?? null) !== pending.traceIdentity) {
-    pending.reject(workerError('ZEUS_PI_WORKER_TRACE_IDENTITY_MISMATCH', 'Pi Worker 反向 RPC 回执的性能 trace identity 不一致。'));
+    pending.reject(workerError('ASTRA_PI_WORKER_TRACE_IDENTITY_MISMATCH', 'Pi Worker 反向 RPC 回执的性能 trace identity 不一致。'));
     return;
   }
   if (response.ok) pending.resolve(response.value);
@@ -274,10 +274,10 @@ function readInitialization(value: unknown): WorkerInitialization {
   return { adapterVersion, agentDirectory, sessionDirectory, nativeTools };
 }
 
-function readNativeToolDefinition(value: unknown): PiZeusToolDefinitionSpec {
+function readNativeToolDefinition(value: unknown): PiAstraToolDefinitionSpec {
   const record = asRecord(value);
   const parameters = asRecord(record.parameters);
-  if (parameters.type !== 'object') throw workerError('ZEUS_PI_WORKER_INITIALIZATION_INVALID', 'Pi 原生工具参数必须是 JSON object schema。');
+  if (parameters.type !== 'object') throw workerError('ASTRA_PI_WORKER_INITIALIZATION_INVALID', 'Pi 原生工具参数必须是 JSON object schema。');
   return {
     name: requiredString(record.name, 'nativeTools.name'),
     label: requiredString(record.label, 'nativeTools.label'),
@@ -289,7 +289,7 @@ function readNativeToolDefinition(value: unknown): PiZeusToolDefinitionSpec {
 }
 
 function requireDriver(): PiSdkRuntimeDriver {
-  if (!driver) throw workerError('ZEUS_PI_WORKER_NOT_INITIALIZED', 'Pi Worker 尚未完成初始化。');
+  if (!driver) throw workerError('ASTRA_PI_WORKER_NOT_INITIALIZED', 'Pi Worker 尚未完成初始化。');
   return driver;
 }
 
@@ -300,7 +300,7 @@ async function closeDriver(): Promise<void> {
   for (const pending of pendingReverseRequests.values()) {
     clearTimeout(pending.timeout);
     pending.abortCleanup?.();
-    pending.reject(workerError('ZEUS_PI_WORKER_CLOSING', 'Pi Worker 正在关闭。'));
+    pending.reject(workerError('ASTRA_PI_WORKER_CLOSING', 'Pi Worker 正在关闭。'));
   }
   pendingReverseRequests.clear();
   runCallbacks.clear();
@@ -320,7 +320,7 @@ function send(message: PiRuntimeWorkerToCoreMessage | { kind: 'reverse_cancel'; 
 }
 
 function requiredString(value: unknown, field: string): string {
-  if (typeof value !== 'string' || !value.trim()) throw workerError('ZEUS_PI_WORKER_INITIALIZATION_INVALID', `Pi Worker 初始化字段无效：${field}`);
+  if (typeof value !== 'string' || !value.trim()) throw workerError('ASTRA_PI_WORKER_INITIALIZATION_INVALID', `Pi Worker 初始化字段无效：${field}`);
   return value;
 }
 

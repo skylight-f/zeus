@@ -19,7 +19,7 @@ import {
   type UsageProviderAnalytics,
   type UsageProviderSummary,
   type KiloAccountUsage,
-} from '@zeus/shared';
+} from '@astra/shared';
 import {
   conversationModelRequestId,
   type CodexUsageLedgerRecord,
@@ -29,10 +29,10 @@ import {
   type ConversationUsageWriteFailure,
   ConversationRepository,
   ProjectRepository,
-} from '@zeus/storage';
+} from '@astra/storage';
 import type { CodexUsageService } from './codexUsageService.js';
 import type { ModelConnectionService } from './modelConnectionService.js';
-import type { AgentRuntimeRegistry, AgentRuntimeUsageProvider } from '@zeus/ai-runtime';
+import type { AgentRuntimeRegistry, AgentRuntimeUsageProvider } from '@astra/ai-runtime';
 
 interface CreateUsageOverviewServiceOptions {
   ledger: CodexUsageLedgerRepository;

@@ -1,4 +1,4 @@
-import { isTaskAttachmentField, taskAttachmentLimit, type TaskAttachmentField, type TaskAttachmentReference } from '@zeus/shared';
+import { isTaskAttachmentField, taskAttachmentLimit, type TaskAttachmentField, type TaskAttachmentReference } from '@astra/shared';
 
 export type TaskAttachmentKind = TaskAttachmentReference['kind'];
 

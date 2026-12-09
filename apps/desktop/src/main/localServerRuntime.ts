@@ -1,4 +1,4 @@
-import { zeusDistribution } from './desktopDistribution.js';
+import { astraDistribution } from './desktopDistribution.js';
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { closeSync, existsSync, fstatSync, openSync, readSync } from 'node:fs';
@@ -6,18 +6,18 @@ import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { createCodexRuntimeGenerationManager, inspectWindowsRuntimeIdentity, spawnDetachedWindowsRuntime, stopWindowsRuntimeIdentity } from '@zeus/ai-runtime';
+import { createCodexRuntimeGenerationManager, inspectWindowsRuntimeIdentity, spawnDetachedWindowsRuntime, stopWindowsRuntimeIdentity } from '@astra/ai-runtime';
 import {
   type BrowserAutomationPort,
-  createZeusDataLayout,
+  createAstraDataLayout,
   hasCodexFinalizationOwnershipClaim,
   prepareUnifiedConversationStoreMigration,
-  type RunningZeusLocalServer,
-  startZeusLocalServer,
+  type RunningAstraLocalServer,
+  startAstraLocalServer,
   verifyReadOnlyValidationDescriptor,
-  type ZeusDataLayout,
-} from '@zeus/local-server';
-import { type ReadOnlyValidationDescriptor, readOnlyValidationIdentity, type ReadOnlyValidationIdentity, redactUserFacingErrorDetails, sameReadOnlyValidationIdentity } from '@zeus/shared';
+  type AstraDataLayout,
+} from '@astra/local-server';
+import { type ReadOnlyValidationDescriptor, readOnlyValidationIdentity, type ReadOnlyValidationIdentity, redactUserFacingErrorDetails, sameReadOnlyValidationIdentity } from '@astra/shared';
 import { startDesktopBrowserAutomationBridge } from './browserAutomationBridge.js';
 import { createExecutionHostStopActiveCommandRequest } from './executionHostStopCommand.js';
 import { createReadOnlyValidationCodexManager } from './readOnlyValidationCodexManager.js';
@@ -47,7 +47,7 @@ import {
 } from './executionHostProtocol.js';
 import type { DesktopLocalServerCloseMode } from './beforeQuitCleanup.js';
 import { executionHostForcedExitTimeoutMs, executionHostGracefulExitTimeoutMs, executionHostShutdownTimeoutMs, executionHostStopBeforeShutdownTimeoutMs, withCloseTimeout } from './executionHostClosePlan.js';
-import { sameZeusDataRootHostIdentity, verifyZeusDataRootHostIdentity, type ZeusDataRootHostIdentity } from './dataRootIdentity.js';
+import { sameAstraDataRootHostIdentity, verifyAstraDataRootHostIdentity, type AstraDataRootHostIdentity } from './dataRootIdentity.js';
 
 const readOnlyValidationVerifiedBeforeOwnedCoreLock = new WeakSet<ReadOnlyValidationDescriptor>();
 
@@ -78,7 +78,7 @@ export interface DesktopLocalServerRuntime {
   dbPath: string;
   configPath: string;
   config: RendererLocalServerConfig;
-  readonly server?: RunningZeusLocalServer;
+  readonly server?: RunningAstraLocalServer;
   executionHost: {
     mode: 'embedded' | 'detached';
     instanceId: string | null;
@@ -97,10 +97,10 @@ export interface StartDesktopLocalServerOptions {
   userDataPath: string;
   /** Main 进入退出清理后，取消尚未完成的独立 Core 启动。 */
   shutdownSignal?: AbortSignal;
-  dataLayout?: ZeusDataLayout;
+  dataLayout?: AstraDataLayout;
   projectRoot: string;
   /** Main 已从 0600 root marker 核验；Browser/Core/Host 写入前必须再次匹配。 */
-  dataRootIdentity: ZeusDataRootHostIdentity;
+  dataRootIdentity: AstraDataRootHostIdentity;
   /** Main 按正式/Test 身份与规范数据根派生；Detached Core 只能原样消费。 */
   keychainService: string;
   /** Main 已核验的正式副本描述符；Detached Core 必须复验并绑定同一 identity。 */
@@ -136,7 +136,7 @@ export interface StartDesktopLocalServerOptions {
 }
 
 export interface DesktopLocalAppConfigFile {
-  appName: 'Zeus';
+  appName: 'Astra';
   projectRoot: string;
   dbPath: string;
   localLogDirectory: string;
@@ -169,7 +169,7 @@ interface ExecutionHostPerformanceDiagnostics {
 }
 
 export interface ExecutionHostMaintenanceStatus {
-  code: 'ZEUS_EXECUTION_HOST_PROTOCOL_INCOMPATIBLE' | 'ZEUS_EXECUTION_HOST_DATA_ROOT_IDENTITY_MISMATCH' | 'ZEUS_EXECUTION_HOST_OWNER_METADATA_CONFLICT' | 'ZEUS_EXECUTION_HOST_OWNER_UNCONFIRMED' | 'ZEUS_EXECUTION_HOST_STARTUP_TIMEOUT';
+  code: 'ASTRA_EXECUTION_HOST_PROTOCOL_INCOMPATIBLE' | 'ASTRA_EXECUTION_HOST_DATA_ROOT_IDENTITY_MISMATCH' | 'ASTRA_EXECUTION_HOST_OWNER_METADATA_CONFLICT' | 'ASTRA_EXECUTION_HOST_OWNER_UNCONFIRMED' | 'ASTRA_EXECUTION_HOST_STARTUP_TIMEOUT';
   currentProtocolVersion: number;
   hostProtocolVersion: number | null;
   hostAppVersion: string | null;
@@ -196,7 +196,7 @@ export interface ExecutionHostLaunchCleanupCapability {
 
 export interface ExecutionHostLaunchCleanupCapabilityInput {
   userDataPath: string;
-  dataRootIdentity: ZeusDataRootHostIdentity;
+  dataRootIdentity: AstraDataRootHostIdentity;
   requestedGenerationId: string;
   spawnedPid: number | null;
   rendezvous: ExecutionHostRendezvous;
@@ -215,11 +215,11 @@ export type ExecutionHostConnection =
 
 export class ExecutionHostCompatibilityError extends Error {
   readonly name = 'ExecutionHostCompatibilityError';
-  readonly code = 'ZEUS_EXECUTION_HOST_PROTOCOL_INCOMPATIBLE' as const;
+  readonly code = 'ASTRA_EXECUTION_HOST_PROTOCOL_INCOMPATIBLE' as const;
   readonly maintenance: ExecutionHostMaintenanceStatus;
 
   constructor(identity: IncompatibleExecutionHostIdentity) {
-    const message = `Zeus ${identity.appVersion} 的执行宿主仍在运行，但其协议 ${identity.protocolVersion} 与当前协议 ${executionHostProtocolVersion} 不兼容。为保护 SQLite 唯一写入者，当前版本已进入维护模式且没有启动第二宿主。`;
+    const message = `Astra ${identity.appVersion} 的执行宿主仍在运行，但其协议 ${identity.protocolVersion} 与当前协议 ${executionHostProtocolVersion} 不兼容。为保护 SQLite 唯一写入者，当前版本已进入维护模式且没有启动第二宿主。`;
     super(message);
     this.maintenance = {
       code: this.code,
@@ -241,7 +241,7 @@ class ExecutionHostOwnershipError extends Error {
   readonly maintenance: ExecutionHostMaintenanceStatus;
 
   constructor(input: {
-    code: Exclude<ExecutionHostMaintenanceStatus['code'], 'ZEUS_EXECUTION_HOST_PROTOCOL_INCOMPATIBLE'>;
+    code: Exclude<ExecutionHostMaintenanceStatus['code'], 'ASTRA_EXECUTION_HOST_PROTOCOL_INCOMPATIBLE'>;
     message: string;
     protocolVersion?: number | null;
     appVersion?: string | null;
@@ -271,7 +271,7 @@ class ExecutionHostOwnershipError extends Error {
  */
 async function writeDesktopLocalAppConfig(input: { configPath: string; userDataPath: string; projectRoot: string; dbPath: string; /** 日志目录来自本次运行的数据布局，不按数据库文件名猜测。 */ localLogDirectory: string }): Promise<void> {
   const configFile: DesktopLocalAppConfigFile = {
-    appName: 'Zeus',
+    appName: 'Astra',
     projectRoot: input.projectRoot,
     dbPath: input.dbPath,
     localLogDirectory: input.localLogDirectory,
@@ -288,10 +288,10 @@ async function writeDesktopLocalAppConfig(input: { configPath: string; userDataP
  * 有发现文件但无法解析，或任一 rootId/profile/digest 不同，都不能降级成“没有 Host”。
  */
 export async function assertDataRootAndAdvertisedHostIdentityBeforeEffects(options: StartDesktopLocalServerOptions): Promise<void> {
-  verifyZeusDataRootHostIdentity({ rootPath: options.userDataPath, expected: options.dataRootIdentity, keychainService: options.keychainService });
+  verifyAstraDataRootHostIdentity({ rootPath: options.userDataPath, expected: options.dataRootIdentity, keychainService: options.keychainService });
   if (options.readOnlyValidation && options.dataRootIdentity.profile !== 'test') {
-    throw Object.assign(new Error('Zeus read_only_validation 只能使用 test 数据根 profile。'), {
-      code: 'ZEUS_EXECUTION_HOST_DATA_ROOT_IDENTITY_MISMATCH',
+    throw Object.assign(new Error('Astra read_only_validation 只能使用 test 数据根 profile。'), {
+      code: 'ASTRA_EXECUTION_HOST_DATA_ROOT_IDENTITY_MISMATCH',
       failClosed: true as const,
     });
   }
@@ -303,7 +303,7 @@ export async function assertDataRootAndAdvertisedHostIdentityBeforeEffects(optio
   if (existsSync(executionHostRendezvousPath(options.userDataPath)) && !rendezvous) throw advertisedHostIdentityError('rendezvous.json 存在但无法安全解析。');
   if (existsSync(executionHostStartupPath(options.userDataPath)) && !startup) throw advertisedHostIdentityError('startup.json 存在但无法安全解析。');
   for (const identity of [lock.kind === 'current' ? lock.identity.dataRootIdentity : undefined, rendezvous?.dataRootIdentity, startup?.dataRootIdentity]) {
-    if (identity && !sameZeusDataRootHostIdentity(identity, options.dataRootIdentity)) {
+    if (identity && !sameAstraDataRootHostIdentity(identity, options.dataRootIdentity)) {
       throw advertisedHostIdentityError('既有 Execution Host 元数据绑定了不同的 rootId/profile/distribution。');
     }
   }
@@ -311,8 +311,8 @@ export async function assertDataRootAndAdvertisedHostIdentityBeforeEffects(optio
 
 function advertisedHostIdentityError(detail: string): ExecutionHostOwnershipError {
   return new ExecutionHostOwnershipError({
-    code: 'ZEUS_EXECUTION_HOST_DATA_ROOT_IDENTITY_MISMATCH',
-    message: `Zeus 在 Browser/Core 启动前拒绝相反数据根 Host：${detail}`,
+    code: 'ASTRA_EXECUTION_HOST_DATA_ROOT_IDENTITY_MISMATCH',
+    message: `Astra 在 Browser/Core 启动前拒绝相反数据根 Host：${detail}`,
   });
 }
 
@@ -327,8 +327,8 @@ export async function startDesktopLocalServer(options: StartDesktopLocalServerOp
   const shutdownSignal = options.shutdownSignal ? AbortSignal.any([options.shutdownSignal, closingController.signal]) : closingController.signal;
   assertReadOnlyValidationDesktopOptions(options);
   await assertDataRootAndAdvertisedHostIdentityBeforeEffects(options);
-  if (!options.browserAutomation) throw new Error('Zeus execution-host requires the Electron BrowserHost bridge.');
-  if (!options.conversationAttachmentGrantSecretPath) throw new Error('Zeus execution-host requires a durable conversation attachment grant secret path.');
+  if (!options.browserAutomation) throw new Error('Astra execution-host requires the Electron BrowserHost bridge.');
+  if (!options.conversationAttachmentGrantSecretPath) throw new Error('Astra execution-host requires a durable conversation attachment grant secret path.');
 
   const browserBridge = await startDesktopBrowserAutomationBridge(options.browserAutomation);
   const leaseId = randomUUID();
@@ -367,7 +367,7 @@ export async function startDesktopLocalServer(options: StartDesktopLocalServerOp
       protocolVersion: connection.protocolVersion,
       lastControlHeartbeatAt: Date.now(),
     };
-    const executionHostLogPath = join((options.dataLayout ?? createZeusDataLayout(options.userDataPath)).executionHost, 'host.log');
+    const executionHostLogPath = join((options.dataLayout ?? createAstraDataLayout(options.userDataPath)).executionHost, 'host.log');
     let controlEventWrite = Promise.resolve();
     const recordControlEvent = (event: string, detail: Record<string, unknown>, host = { instanceId: connection.instanceId, pid: connection.pid }) => {
       controlEventWrite = controlEventWrite
@@ -392,7 +392,7 @@ export async function startDesktopLocalServer(options: StartDesktopLocalServerOp
           headers: { authorization: `Bearer ${snapshotApiToken}` },
           signal: AbortSignal.timeout(5_000),
         }).then(async (response) => {
-          if (!response.ok) throw new Error(`Zeus performance diagnostics failed with HTTP ${response.status}.`);
+          if (!response.ok) throw new Error(`Astra performance diagnostics failed with HTTP ${response.status}.`);
           return (await response.json()) as ExecutionHostPerformanceDiagnostics;
         }),
       ]);
@@ -502,7 +502,7 @@ export async function startDesktopLocalServer(options: StartDesktopLocalServerOp
     };
 
     const refreshConfig = async (): Promise<RendererLocalServerConfig> => {
-      if (closing) throw new Error('Zeus execution-host connection is closing.');
+      if (closing) throw new Error('Astra execution-host connection is closing.');
       const advertised = await readExecutionHostRendezvous(options.userDataPath);
       if (advertised && connectionChanged(advertised)) await recover(true);
       else {
@@ -538,7 +538,7 @@ export async function startDesktopLocalServer(options: StartDesktopLocalServerOp
 
     return {
       dbPath: connection.dbPath,
-      configPath: (options.dataLayout ?? createZeusDataLayout(options.userDataPath)).localConfig,
+      configPath: (options.dataLayout ?? createAstraDataLayout(options.userDataPath)).localConfig,
       config,
       executionHost,
       getStatus: async () => {
@@ -569,7 +569,7 @@ export async function startDesktopLocalServer(options: StartDesktopLocalServerOp
         if (mode === 'force_quit') {
           return forceTerminateExecutionHost(options, connection, client).finally(() => {
             /** 浏览器桥由 Main 持有，关闭结果不影响已核验的 Core 退出。 */
-            void browserBridge.close().catch((error: unknown) => console.error('Zeus 浏览器桥关闭失败。', error));
+            void browserBridge.close().catch((error: unknown) => console.error('Astra 浏览器桥关闭失败。', error));
           });
         }
         if (closePromise) return closePromise;
@@ -592,7 +592,7 @@ export async function startDesktopLocalServer(options: StartDesktopLocalServerOp
           } catch (error) {
             errors.push(error);
           }
-          throwCollectedCleanupErrors(errors, 'Zeus desktop execution-host disconnect failed.');
+          throwCollectedCleanupErrors(errors, 'Astra desktop execution-host disconnect failed.');
         })();
         return closePromise;
       },
@@ -604,8 +604,8 @@ export async function startDesktopLocalServer(options: StartDesktopLocalServerOp
 }
 
 /** 首次启动和维护页重试共享完全相同的旧宿主清退与数据库预检顺序。 */
-export async function prepareDesktopConversationStoreMigration(userDataPath: string, dataRootIdentity: ZeusDataRootHostIdentity, providedLayout?: ZeusDataLayout) {
-  const dataLayout = providedLayout ?? createZeusDataLayout(userDataPath);
+export async function prepareDesktopConversationStoreMigration(userDataPath: string, dataRootIdentity: AstraDataRootHostIdentity, providedLayout?: AstraDataLayout) {
+  const dataLayout = providedLayout ?? createAstraDataLayout(userDataPath);
   return prepareUnifiedConversationStoreMigration(dataLayout, {
     preflightGuard: () => retireDetachedExecutionHost(userDataPath, dataRootIdentity, { requireFreeLease: true }),
   });
@@ -613,18 +613,18 @@ export async function prepareDesktopConversationStoreMigration(userDataPath: str
 
 /** Local Server、SQLite 与 Codex app-server 由当前进程直接持有。 */
 export async function startOwnedDesktopLocalServer(options: StartDesktopLocalServerOptions): Promise<DesktopLocalServerRuntime> {
-  verifyZeusDataRootHostIdentity({ rootPath: options.userDataPath, expected: options.dataRootIdentity, keychainService: options.keychainService });
+  verifyAstraDataRootHostIdentity({ rootPath: options.userDataPath, expected: options.dataRootIdentity, keychainService: options.keychainService });
   const canonicalValidationLayout = assertReadOnlyValidationDesktopOptions(options);
   if (options.readOnlyValidation && !readOnlyValidationVerifiedBeforeOwnedCoreLock.delete(options.readOnlyValidation)) {
     await verifyReadOnlyValidationDescriptor(options.readOnlyValidation);
   }
   const apiToken = options.apiToken ?? randomBytes(24).toString('base64url');
-  const dataLayout = canonicalValidationLayout ?? options.dataLayout ?? createZeusDataLayout(options.userDataPath);
+  const dataLayout = canonicalValidationLayout ?? options.dataLayout ?? createAstraDataLayout(options.userDataPath);
   const dbPath = dataLayout.database;
   const configPath = dataLayout.localConfig;
   const restartDelayMs = 1_000;
   const shareDesktopHistory = process.platform === 'darwin' && options.dataRootIdentity.profile === 'production' && !options.readOnlyValidation;
-  // 内嵌 Local Server 不再经过独立宿主的 spawn 环境，必须让所有运行世代固定使用 Zeus 的 Codex Home。
+  // 内嵌 Local Server 不再经过独立宿主的 spawn 环境，必须让所有运行世代固定使用 Astra 的 Codex Home。
   const codexAppServerManager = options.readOnlyValidation
     ? createReadOnlyValidationCodexManager()
     : createCodexRuntimeGenerationManager({
@@ -637,7 +637,7 @@ export async function startOwnedDesktopLocalServer(options: StartDesktopLocalSer
   let restartPromise: Promise<void> | undefined;
   let closePromise: Promise<void> | undefined;
   let closingMode: DesktopLocalServerCloseMode = 'final_quit';
-  let shutdownOwner: RunningZeusLocalServer | undefined;
+  let shutdownOwner: RunningAstraLocalServer | undefined;
   let shutdownOwnerFinalized = false;
   // 业务 HTTP 服务启动前先完成候选库构建、校验和同卷提升，并暴露不含数据内容的阶段水位。
   await options.onStartupStage?.('migration_preflight_started');
@@ -652,7 +652,7 @@ export async function startOwnedDesktopLocalServer(options: StartDesktopLocalSer
       localLogDirectory: dataLayout.localLogs,
     });
   }
-  let currentServer: RunningZeusLocalServer;
+  let currentServer: RunningAstraLocalServer;
   try {
     await options.onStartupStage?.('core_runtime_starting');
     currentServer = await launchServer();
@@ -668,7 +668,7 @@ export async function startOwnedDesktopLocalServer(options: StartDesktopLocalSer
     } catch (error) {
       cleanupErrors.push(error);
     }
-    if (cleanupErrors.length > 0) throw new AggregateError([launchError, ...cleanupErrors], 'Initial Zeus local-server launch and manager cleanup failed.');
+    if (cleanupErrors.length > 0) throw new AggregateError([launchError, ...cleanupErrors], 'Initial Astra local-server launch and manager cleanup failed.');
     throw launchError;
   }
   const config: RendererLocalServerConfig = {
@@ -678,9 +678,9 @@ export async function startOwnedDesktopLocalServer(options: StartDesktopLocalSer
     ...(options.readOnlyValidation ? { readOnlyValidation: readOnlyValidationIdentity(options.readOnlyValidation) } : {}),
   };
 
-  async function launchServer(): Promise<RunningZeusLocalServer> {
-    const server = await startZeusLocalServer({
-      distribution: zeusDistribution,
+  async function launchServer(): Promise<RunningAstraLocalServer> {
+    const server = await startAstraLocalServer({
+      distribution: astraDistribution,
       dbPath,
       dataLayout,
       localConfigPath: configPath,
@@ -745,7 +745,7 @@ export async function startOwnedDesktopLocalServer(options: StartDesktopLocalSer
         errors.push(error);
       }
       shutdownOwnerFinalized = true;
-      throwCollectedCleanupErrors(errors, 'Late Zeus local-server restart cleanup failed.');
+      throwCollectedCleanupErrors(errors, 'Late Astra local-server restart cleanup failed.');
       return;
     }
     currentServer = restartedServer;
@@ -771,7 +771,7 @@ export async function startOwnedDesktopLocalServer(options: StartDesktopLocalSer
         headers: { authorization: `Bearer ${config.apiToken}` },
         signal: AbortSignal.timeout(5_000),
       });
-      if (!response.ok) throw new Error(`Zeus execution-host status failed with HTTP ${response.status}.`);
+      if (!response.ok) throw new Error(`Astra execution-host status failed with HTTP ${response.status}.`);
       return (await response.json()) as ExecutionHostWorkStatus;
     },
     refreshConfig: async () => cloneRendererLocalServerConfig(config),
@@ -784,7 +784,7 @@ export async function startOwnedDesktopLocalServer(options: StartDesktopLocalSer
         body: serializedBody,
         signal: AbortSignal.timeout(executionHostStopWorkTimeoutMs),
       });
-      if (!response.ok) throw new Error(`Zeus execution-host stop failed with HTTP ${response.status}.`);
+      if (!response.ok) throw new Error(`Astra execution-host stop failed with HTTP ${response.status}.`);
     },
     close: (mode = 'final_quit') => {
       if (closePromise) return closePromise;
@@ -832,7 +832,7 @@ export async function startOwnedDesktopLocalServer(options: StartDesktopLocalSer
         } catch (error) {
           errors.push(error);
         }
-        throwCollectedCleanupErrors(errors, 'Zeus desktop local-server shutdown failed.');
+        throwCollectedCleanupErrors(errors, 'Astra desktop local-server shutdown failed.');
       })();
       return closePromise;
     },
@@ -892,12 +892,12 @@ export async function handleExecutionHostAttachFailure(error: unknown, capabilit
   try {
     const outcome = await capability.cleanupAfterAttachFailure();
     if (outcome === 'identity_mismatch') {
-      throw Object.assign(new Error('Zeus 拒绝收口身份已漂移或不可证明仍属于本次启动的 execution-host。'), {
-        code: 'ZEUS_EXECUTION_HOST_ATTACH_CLEANUP_IDENTITY_MISMATCH' as const,
+      throw Object.assign(new Error('Astra 拒绝收口身份已漂移或不可证明仍属于本次启动的 execution-host。'), {
+        code: 'ASTRA_EXECUTION_HOST_ATTACH_CLEANUP_IDENTITY_MISMATCH' as const,
       });
     }
   } catch (cleanupError) {
-    throw new AggregateError([error, cleanupError], 'Zeus 新建 execution-host attach 失败，且本次启动的 Host 未能完成安全收口。');
+    throw new AggregateError([error, cleanupError], 'Astra 新建 execution-host attach 失败，且本次启动的 Host 未能完成安全收口。');
   }
   throw error;
 }
@@ -918,7 +918,7 @@ async function cleanupExecutionHostLaunchedByInvocation(input: ExecutionHostLaun
     lock.protocolVersion !== expected.protocolVersion ||
     lock.appVersion !== expected.appVersion ||
     !sameReadOnlyValidationIdentity(lock.readOnlyValidation, expected.readOnlyValidation) ||
-    !sameZeusDataRootHostIdentity(lock.dataRootIdentity, input.dataRootIdentity) ||
+    !sameAstraDataRootHostIdentity(lock.dataRootIdentity, input.dataRootIdentity) ||
     inspectExecutionHostKernelLease(input.userDataPath, input.dataRootIdentity) !== 'held' ||
     !processExists(input.spawnedPid)
   ) {
@@ -934,7 +934,7 @@ async function cleanupExecutionHostLaunchedByInvocation(input: ExecutionHostLaun
     status.appVersion !== expected.appVersion ||
     status.startedAt !== expected.startedAt ||
     !sameReadOnlyValidationIdentity(status.capabilities?.readOnlyValidation, expected.readOnlyValidation) ||
-    !sameZeusDataRootHostIdentity(status.capabilities?.dataRootIdentity, input.dataRootIdentity)
+    !sameAstraDataRootHostIdentity(status.capabilities?.dataRootIdentity, input.dataRootIdentity)
   ) {
     return 'identity_mismatch';
   }
@@ -961,14 +961,14 @@ function sameExecutionHostLaunchIdentity(current: ExecutionHostRendezvous, expec
     current.dbPath === expected.dbPath &&
     current.projectRoot === expected.projectRoot &&
     current.ownershipMode === 'kernel_lease_v1' &&
-    sameZeusDataRootHostIdentity(current.dataRootIdentity, expected.dataRootIdentity) &&
+    sameAstraDataRootHostIdentity(current.dataRootIdentity, expected.dataRootIdentity) &&
     sameReadOnlyValidationIdentity(current.readOnlyValidation, expected.readOnlyValidation)
   );
 }
 
 /** 只读取本次启动的 stderr 尾部，并在进入界面错误详情前移除凭据、个人路径和堆栈。 */
 function executionHostChildExitError(descriptor: number, code: number | null, signal: NodeJS.Signals | null): Error {
-  const summary = `Zeus Core 在发布控制面前退出（code=${String(code)}, signal=${String(signal)}）。`;
+  const summary = `Astra Core 在发布控制面前退出（code=${String(code)}, signal=${String(signal)}）。`;
   try {
     /** 启动诊断最多读取 16 KiB，避免异常输出阻塞 Main 或占用无界内存。 */
     const maximumBytes = 16 * 1024;
@@ -994,13 +994,13 @@ async function connectOrLaunchExecutionHost(options: StartDesktopLocalServerOpti
   await shutdownExecutionHost(options, host, createExecutionHostControlClient(host), createExecutionHostStopActiveCommandRequest({ reason: 'embedded_owner_retirement' }));
   shutdownSignal.throwIfAborted();
   const replacement = await discoverOrLaunchExecutionHost(options, shutdownSignal);
-  if (replacement.rendezvous.appVersion !== appVersion) throw new Error(`Zeus ${appVersion} 无法接入 Core ${replacement.rendezvous.appVersion}。`);
+  if (replacement.rendezvous.appVersion !== appVersion) throw new Error(`Astra ${appVersion} 无法接入 Core ${replacement.rendezvous.appVersion}。`);
   return replacement;
 }
 
 /** 发现已核验的宿主，或通过内核租约启动新的唯一宿主。 */
 async function discoverOrLaunchExecutionHost(options: StartDesktopLocalServerOptions, shutdownSignal: AbortSignal): Promise<ExecutionHostConnection> {
-  const dataLayout = assertReadOnlyValidationDesktopOptions(options) ?? options.dataLayout ?? createZeusDataLayout(options.userDataPath);
+  const dataLayout = assertReadOnlyValidationDesktopOptions(options) ?? options.dataLayout ?? createAstraDataLayout(options.userDataPath);
   const expectedValidationIdentity = options.readOnlyValidation ? readOnlyValidationIdentity(options.readOnlyValidation) : undefined;
   const ownerBeforeConnect = await readExecutionHostOwnerState(options.userDataPath, options.dataRootIdentity, expectedValidationIdentity);
   assertExecutionHostIdentities(ownerBeforeConnect, options.dataRootIdentity, expectedValidationIdentity);
@@ -1053,15 +1053,15 @@ async function discoverOrLaunchExecutionHost(options: StartDesktopLocalServerOpt
   const entryPath = join(dirname(fileURLToPath(import.meta.url)), 'executionHost.js');
   const childEnvironment = { ...process.env };
   if (options.readOnlyValidation) {
-    for (const key of ['CODEX_HOME', 'ZEUS_TELEGRAM_BOT_TOKEN', 'ZEUS_TELEGRAM_ALLOWED_USER_IDS', 'ZEUS_RELEASE_UPDATE_MANIFEST_URL', 'ZEUS_ALLOW_UNTRUSTED_UPDATE_TEST']) delete childEnvironment[key];
+    for (const key of ['CODEX_HOME', 'ASTRA_TELEGRAM_BOT_TOKEN', 'ASTRA_TELEGRAM_ALLOWED_USER_IDS', 'ASTRA_RELEASE_UPDATE_MANIFEST_URL', 'ASTRA_ALLOW_UNTRUSTED_UPDATE_TEST']) delete childEnvironment[key];
   }
   /** 两个平台传给实际 Core 的环境一致；Windows helper 在启动前移除内部请求字段。 */
   const executionEnvironment = {
     ...childEnvironment,
     ELECTRON_RUN_AS_NODE: '1',
-    ZEUS_EXECUTION_HOST_BOOTSTRAP_PATH: bootstrapPath,
+    ASTRA_EXECUTION_HOST_BOOTSTRAP_PATH: bootstrapPath,
     ...(options.readOnlyValidation ? {} : { CODEX_HOME: options.codexHome ?? dataLayout.codexHome }),
-    ...(!options.readOnlyValidation && options.telegramToken ? { ZEUS_TELEGRAM_BOT_TOKEN: options.telegramToken } : {}),
+    ...(!options.readOnlyValidation && options.telegramToken ? { ASTRA_TELEGRAM_BOT_TOKEN: options.telegramToken } : {}),
   };
   // bootstrap 已验证宿主目录私有权限；每轮独占文件防止并发启动混入其他 Core 的报错。
   // 继承文件句柄让 Core 在 Main 退出后继续运行，不把后台宿主绑定到 Main 的管道寿命。
@@ -1079,7 +1079,7 @@ async function discoverOrLaunchExecutionHost(options: StartDesktopLocalServerOpt
       childFailure = error;
     });
     child.once('exit', (code, signal) => {
-      childFailure ??= diagnosticOpen ? executionHostChildExitError(diagnosticDescriptor, code, signal) : new Error(`Zeus Core 已退出（code=${String(code)}, signal=${String(signal)}）。`);
+      childFailure ??= diagnosticOpen ? executionHostChildExitError(diagnosticDescriptor, code, signal) : new Error(`Astra Core 已退出（code=${String(code)}, signal=${String(signal)}）。`);
       // 控制面发布后的退出也要留证，不能只有下一次心跳失败而没有退出身份。
       void appendFile(join(dataLayout.executionHost, 'host.log'), `${JSON.stringify({ timestamp: new Date().toISOString(), event: 'execution_host.process_exited', mainPid: process.pid, executionHostPid: child.pid, code, signal })}\n`, {
         encoding: 'utf8',
@@ -1094,7 +1094,7 @@ async function discoverOrLaunchExecutionHost(options: StartDesktopLocalServerOpt
         if (process.platform === 'win32') child.kill('SIGKILL');
         else process.kill(-child.pid, 'SIGKILL');
       } catch (error) {
-        if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH')) console.error('Zeus 无法结束正在启动的 Core。', error);
+        if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH')) console.error('Astra 无法结束正在启动的 Core。', error);
       }
     };
     shutdownSignal?.addEventListener('abort', cancelLaunch, { once: true });
@@ -1132,7 +1132,7 @@ async function discoverOrLaunchExecutionHost(options: StartDesktopLocalServerOpt
       });
       return cleanupCapability ? { rendezvous: launched, launchedByThisInvocation: true, cleanupCapability } : existingExecutionHostConnection(launched);
     }
-    throw new Error('Zeus Core 未发布可连接控制面。');
+    throw new Error('Astra Core 未发布可连接控制面。');
   } finally {
     diagnosticOpen = false;
     closeSync(diagnosticDescriptor);
@@ -1143,11 +1143,11 @@ async function discoverOrLaunchExecutionHost(options: StartDesktopLocalServerOpt
  * read_only_validation 在任何 Browser bridge、宿主锁或 bootstrap 目录动作前绑定唯一规范根。
  * 返回值只供调用方复用已验证布局；普通可写启动不改变既有布局选择规则。
  */
-export function assertReadOnlyValidationDesktopOptions(options: StartDesktopLocalServerOptions): ZeusDataLayout | null {
+export function assertReadOnlyValidationDesktopOptions(options: StartDesktopLocalServerOptions): AstraDataLayout | null {
   const descriptor = options.readOnlyValidation;
   if (!descriptor) return null;
-  const expected = createZeusDataLayout(descriptor.validationRoot);
-  const provided = options.dataLayout ?? createZeusDataLayout(options.userDataPath);
+  const expected = createAstraDataLayout(descriptor.validationRoot);
+  const provided = options.dataLayout ?? createAstraDataLayout(options.userDataPath);
   const expectedKeychainService = resolveDesktopKeychainService({ profile: 'test', dataRootPath: expected.root });
   const expectedGrantSecret = createHash('sha256').update(`zeus-read-only-validation-grant:${descriptor.runId}:${descriptor.manifestHash}`).digest('base64url');
   const pathBindings: Array<[label: string, actual: string | undefined, canonical: string]> = [
@@ -1190,8 +1190,8 @@ export function assertReadOnlyValidationDesktopOptions(options: StartDesktopLoca
 }
 
 function readOnlyValidationDesktopBindingError(detail: string): Error {
-  return Object.assign(new Error(`Zeus read_only_validation 启动身份不一致：${detail}`), {
-    code: 'ZEUS_READ_ONLY_VALIDATION_BOOTSTRAP_MISMATCH' as const,
+  return Object.assign(new Error(`Astra read_only_validation 启动身份不一致：${detail}`), {
+    code: 'ASTRA_READ_ONLY_VALIDATION_BOOTSTRAP_MISMATCH' as const,
     failClosed: true as const,
   });
 }
@@ -1210,7 +1210,7 @@ async function waitForExecutionHostReady(input: {
   userDataPath: string;
   initialOwnerPid: number | null;
   allowOwnerExit: boolean;
-  expectedDataRootIdentity: ZeusDataRootHostIdentity;
+  expectedDataRootIdentity: AstraDataRootHostIdentity;
   expectedValidationIdentity?: ReadOnlyValidationIdentity;
   childFailure?: () => Error | null;
 }): Promise<ExecutionHostRendezvous | null> {
@@ -1230,7 +1230,7 @@ async function waitForExecutionHostReady(input: {
     if (owner.certainty === 'unconfirmed') {
       ownerUnconfirmedSince ??= Date.now();
       if (Date.now() - ownerUnconfirmedSince >= executionHostUnconfirmedOwnerLimitMs) {
-        throw await createExecutionHostOwnershipError(input.userDataPath, owner, owner.metadataConflict ? 'ZEUS_EXECUTION_HOST_OWNER_METADATA_CONFLICT' : 'ZEUS_EXECUTION_HOST_OWNER_UNCONFIRMED');
+        throw await createExecutionHostOwnershipError(input.userDataPath, owner, owner.metadataConflict ? 'ASTRA_EXECUTION_HOST_OWNER_METADATA_CONFLICT' : 'ASTRA_EXECUTION_HOST_OWNER_UNCONFIRMED');
       }
     } else {
       ownerUnconfirmedSince = null;
@@ -1252,8 +1252,8 @@ async function waitForExecutionHostReady(input: {
   const stage = startup?.stage ?? 'lock_or_bootstrap_pending';
   const pid = lock?.pid ?? observedOwnerPid ?? 'unknown';
   throw new ExecutionHostOwnershipError({
-    code: 'ZEUS_EXECUTION_HOST_STARTUP_TIMEOUT',
-    message: `Zeus Core 在 ${startupLimitMs / 1_000} 秒安全上限内仍未就绪（generation=${generationId}, pid=${String(pid)}, stage=${stage}）；为保护 SQLite 唯一写入者，未创建第二宿主。`,
+    code: 'ASTRA_EXECUTION_HOST_STARTUP_TIMEOUT',
+    message: `Astra Core 在 ${startupLimitMs / 1_000} 秒安全上限内仍未就绪（generation=${generationId}, pid=${String(pid)}, stage=${stage}）；为保护 SQLite 唯一写入者，未创建第二宿主。`,
     generationId: generationId === 'unknown' ? null : generationId,
     pid: typeof pid === 'number' ? pid : null,
     stage,
@@ -1271,7 +1271,7 @@ export interface ExecutionHostOwnerState {
   metadataConflict: boolean;
 }
 
-export async function readExecutionHostOwnerState(userDataPath: string, expectedDataRootIdentity: ZeusDataRootHostIdentity, expectedValidationIdentity?: ReadOnlyValidationIdentity): Promise<ExecutionHostOwnerState> {
+export async function readExecutionHostOwnerState(userDataPath: string, expectedDataRootIdentity: AstraDataRootHostIdentity, expectedValidationIdentity?: ReadOnlyValidationIdentity): Promise<ExecutionHostOwnerState> {
   const kernelLeaseHeld = inspectExecutionHostKernelLease(userDataPath, expectedDataRootIdentity) === 'held';
   const lock = await readExecutionHostLockObservation(userDataPath);
   const rendezvous = await readExecutionHostRendezvous(userDataPath);
@@ -1280,9 +1280,9 @@ export async function readExecutionHostOwnerState(userDataPath: string, expected
     const pid = processExists(lockPid) ? lockPid : processExists(rendezvous?.pid ?? null) ? rendezvous!.pid : null;
     const metadataConflict =
       lock.kind === 'current' &&
-      (!sameZeusDataRootHostIdentity(lock.identity.dataRootIdentity, expectedDataRootIdentity) ||
+      (!sameAstraDataRootHostIdentity(lock.identity.dataRootIdentity, expectedDataRootIdentity) ||
         !sameReadOnlyValidationIdentity(lock.identity.readOnlyValidation, expectedValidationIdentity) ||
-        (rendezvous !== null && (!sameZeusDataRootHostIdentity(lock.identity.dataRootIdentity, rendezvous.dataRootIdentity) || !sameReadOnlyValidationIdentity(lock.identity.readOnlyValidation, rendezvous.readOnlyValidation))));
+        (rendezvous !== null && (!sameAstraDataRootHostIdentity(lock.identity.dataRootIdentity, rendezvous.dataRootIdentity) || !sameReadOnlyValidationIdentity(lock.identity.readOnlyValidation, rendezvous.readOnlyValidation))));
     return { ownerPresent: true, certainty: metadataConflict ? 'unconfirmed' : 'confirmed', kernelLeaseHeld: true, pid, lock, rendezvous, metadataConflict };
   }
 
@@ -1290,9 +1290,9 @@ export async function readExecutionHostOwnerState(userDataPath: string, expected
   // 只有实际取得同 rootId lease 的 Child 才能 CAS quarantine/replace。PID 可能复用，不参与否决。
   if (lock.kind === 'current' && lock.identity.ownershipMode === 'kernel_lease_v1') {
     const metadataConflict =
-      !sameZeusDataRootHostIdentity(lock.identity.dataRootIdentity, expectedDataRootIdentity) ||
+      !sameAstraDataRootHostIdentity(lock.identity.dataRootIdentity, expectedDataRootIdentity) ||
       !sameReadOnlyValidationIdentity(lock.identity.readOnlyValidation, expectedValidationIdentity) ||
-      (rendezvous !== null && (!sameZeusDataRootHostIdentity(lock.identity.dataRootIdentity, rendezvous.dataRootIdentity) || !sameReadOnlyValidationIdentity(lock.identity.readOnlyValidation, rendezvous.readOnlyValidation)));
+      (rendezvous !== null && (!sameAstraDataRootHostIdentity(lock.identity.dataRootIdentity, rendezvous.dataRootIdentity) || !sameReadOnlyValidationIdentity(lock.identity.readOnlyValidation, rendezvous.readOnlyValidation)));
     if (metadataConflict) {
       return { ownerPresent: true, certainty: 'unconfirmed', kernelLeaseHeld: false, pid: lock.identity.pid, lock, rendezvous, metadataConflict: true };
     }
@@ -1318,7 +1318,7 @@ export async function readExecutionHostOwnerState(userDataPath: string, expected
       (lock.identity.pid !== rendezvous.pid ||
         (lock.kind === 'current' &&
           (lock.identity.generationId !== rendezvous.instanceId ||
-            !sameZeusDataRootHostIdentity(lock.identity.dataRootIdentity, rendezvous.dataRootIdentity) ||
+            !sameAstraDataRootHostIdentity(lock.identity.dataRootIdentity, rendezvous.dataRootIdentity) ||
             !sameReadOnlyValidationIdentity(lock.identity.readOnlyValidation, rendezvous.readOnlyValidation))));
     if (metadataConflict) return { ownerPresent: true, certainty: 'unconfirmed', kernelLeaseHeld: false, pid: lock.identity.pid, lock, rendezvous, metadataConflict: true };
     if (processExists(lock.identity.pid)) return { ownerPresent: true, certainty: 'confirmed', kernelLeaseHeld: false, pid: lock.identity.pid, lock, rendezvous, metadataConflict: false };
@@ -1330,11 +1330,11 @@ export async function readExecutionHostOwnerState(userDataPath: string, expected
   return { ownerPresent: false, certainty: 'none', kernelLeaseHeld: false, pid: null, lock, rendezvous, metadataConflict: false };
 }
 
-function assertExecutionHostIdentities(owner: ExecutionHostOwnerState, expectedDataRootIdentity: ZeusDataRootHostIdentity, expected: ReadOnlyValidationIdentity | undefined): void {
-  const observedRoots = [owner.lock.kind === 'current' ? owner.lock.identity.dataRootIdentity : undefined, owner.rendezvous?.dataRootIdentity].filter((identity): identity is ZeusDataRootHostIdentity => identity !== undefined);
-  if (observedRoots.some((identity) => !sameZeusDataRootHostIdentity(identity, expectedDataRootIdentity))) {
-    throw Object.assign(new Error('Zeus 拒绝附着 distribution/profile 或 rootId 不匹配的既有 Core。'), {
-      code: 'ZEUS_EXECUTION_HOST_DATA_ROOT_IDENTITY_MISMATCH',
+function assertExecutionHostIdentities(owner: ExecutionHostOwnerState, expectedDataRootIdentity: AstraDataRootHostIdentity, expected: ReadOnlyValidationIdentity | undefined): void {
+  const observedRoots = [owner.lock.kind === 'current' ? owner.lock.identity.dataRootIdentity : undefined, owner.rendezvous?.dataRootIdentity].filter((identity): identity is AstraDataRootHostIdentity => identity !== undefined);
+  if (observedRoots.some((identity) => !sameAstraDataRootHostIdentity(identity, expectedDataRootIdentity))) {
+    throw Object.assign(new Error('Astra 拒绝附着 distribution/profile 或 rootId 不匹配的既有 Core。'), {
+      code: 'ASTRA_EXECUTION_HOST_DATA_ROOT_IDENTITY_MISMATCH',
       failClosed: true as const,
     });
   }
@@ -1342,13 +1342,13 @@ function assertExecutionHostIdentities(owner: ExecutionHostOwnerState, expectedD
   if (!owner.ownerPresent && observed.length === 0) return;
   if (observed.length === 0 && expected === undefined) return;
   if (observed.length > 0 && observed.every((identity) => sameReadOnlyValidationIdentity(identity, expected))) return;
-  throw Object.assign(new Error('Zeus 拒绝附着 read_only_validation 身份不匹配的既有 Core。'), {
-    code: 'ZEUS_EXECUTION_HOST_VALIDATION_IDENTITY_MISMATCH',
+  throw Object.assign(new Error('Astra 拒绝附着 read_only_validation 身份不匹配的既有 Core。'), {
+    code: 'ASTRA_EXECUTION_HOST_VALIDATION_IDENTITY_MISMATCH',
     failClosed: true as const,
   });
 }
 
-async function createExecutionHostOwnershipError(userDataPath: string, owner: ExecutionHostOwnerState, code: 'ZEUS_EXECUTION_HOST_OWNER_METADATA_CONFLICT' | 'ZEUS_EXECUTION_HOST_OWNER_UNCONFIRMED'): Promise<ExecutionHostOwnershipError> {
+async function createExecutionHostOwnershipError(userDataPath: string, owner: ExecutionHostOwnerState, code: 'ASTRA_EXECUTION_HOST_OWNER_METADATA_CONFLICT' | 'ASTRA_EXECUTION_HOST_OWNER_UNCONFIRMED'): Promise<ExecutionHostOwnershipError> {
   const startup = await readExecutionHostStartupStatus(userDataPath);
   const lockIdentity = owner.lock.kind === 'current' ? owner.lock.identity : null;
   const reason =
@@ -1361,7 +1361,7 @@ async function createExecutionHostOwnershipError(userDataPath: string, owner: Ex
         : 'host.lock 存在，但无法证明其 owner 已安全退出';
   return new ExecutionHostOwnershipError({
     code,
-    message: `Zeus 无法确认旧执行宿主的唯一写入者状态：${reason}。当前版本已进入维护模式，没有删除锁、结束进程或启动第二个 Core。`,
+    message: `Astra 无法确认旧执行宿主的唯一写入者状态：${reason}。当前版本已进入维护模式，没有删除锁、结束进程或启动第二个 Core。`,
     protocolVersion: lockIdentity?.protocolVersion ?? owner.rendezvous?.protocolVersion ?? null,
     appVersion: lockIdentity?.appVersion ?? owner.rendezvous?.appVersion ?? null,
     pid: owner.pid,
@@ -1379,8 +1379,8 @@ function buildExecutionHostTransition(currentAppVersion: string, hostAppVersion:
   };
 }
 
-function assertReportedDataRootIdentity(capabilities: ExecutionHostCapabilities | undefined, expected: ZeusDataRootHostIdentity): void {
-  if (!sameZeusDataRootHostIdentity(capabilities?.dataRootIdentity, expected)) {
+function assertReportedDataRootIdentity(capabilities: ExecutionHostCapabilities | undefined, expected: AstraDataRootHostIdentity): void {
+  if (!sameAstraDataRootHostIdentity(capabilities?.dataRootIdentity, expected)) {
     throw advertisedHostIdentityError('Execution Host capability/attach 回执的数据根身份不匹配。');
   }
 }
@@ -1395,8 +1395,8 @@ function resolveExecutionHostCapabilities(hostAppVersion: string, reported?: Exe
       ...(reported.readOnlyValidation ? { readOnlyValidation: reported.readOnlyValidation } : {}),
     };
   }
-  throw Object.assign(new Error(`Zeus ${hostAppVersion} 的 Execution Host 未声明数据根身份能力，拒绝兼容附着。`), {
-    code: 'ZEUS_EXECUTION_HOST_DATA_ROOT_IDENTITY_MISMATCH' as const,
+  throw Object.assign(new Error(`Astra ${hostAppVersion} 的 Execution Host 未声明数据根身份能力，拒绝兼容附着。`), {
+    code: 'ASTRA_EXECUTION_HOST_DATA_ROOT_IDENTITY_MISMATCH' as const,
     failClosed: true as const,
   });
 }
@@ -1418,7 +1418,7 @@ function cloneRendererLocalServerConfig(config: RendererLocalServerConfig): Rend
 }
 
 /** 数据库维护和验收副本清理还需要确认当前数据目录可独占使用。 */
-async function waitForExecutionHostRelease(userDataPath: string, instanceId: string, pid: number, dataRootIdentity: ZeusDataRootHostIdentity, timeoutMs = executionHostGracefulExitTimeoutMs): Promise<void> {
+async function waitForExecutionHostRelease(userDataPath: string, instanceId: string, pid: number, dataRootIdentity: AstraDataRootHostIdentity, timeoutMs = executionHostGracefulExitTimeoutMs): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     // Main 永不清理 lock/rendezvous 路径；旧宿主在仍持有内核租约时清理自己的身份，随后才退出。
@@ -1426,15 +1426,15 @@ async function waitForExecutionHostRelease(userDataPath: string, instanceId: str
     if (!processExists(pid) && inspectExecutionHostKernelLease(userDataPath, dataRootIdentity) === 'available') return;
     await wait(200);
   }
-  throw new Error(`Zeus execution-host 未能在 ${timeoutMs / 1_000} 秒内完成安全退出（generation=${instanceId}, pid=${pid}）。`);
+  throw new Error(`Astra execution-host 未能在 ${timeoutMs / 1_000} 秒内完成安全退出（generation=${instanceId}, pid=${pid}）。`);
 }
 
-async function readHealthyExecutionHost(userDataPath: string, expectedDataRootIdentity: ZeusDataRootHostIdentity, expectedValidationIdentity?: ReadOnlyValidationIdentity): Promise<ExecutionHostRendezvous | null> {
+async function readHealthyExecutionHost(userDataPath: string, expectedDataRootIdentity: AstraDataRootHostIdentity, expectedValidationIdentity?: ReadOnlyValidationIdentity): Promise<ExecutionHostRendezvous | null> {
   const kernelLeaseHeld = inspectExecutionHostKernelLease(userDataPath, expectedDataRootIdentity) === 'held';
   const lock = await readExecutionHostLockObservation(userDataPath);
   const rendezvous = await readExecutionHostRendezvous(userDataPath);
   if (!rendezvous || rendezvous.protocolVersion !== executionHostProtocolVersion) return null;
-  if (!sameZeusDataRootHostIdentity(rendezvous.dataRootIdentity, expectedDataRootIdentity)) return null;
+  if (!sameAstraDataRootHostIdentity(rendezvous.dataRootIdentity, expectedDataRootIdentity)) return null;
   if (!sameReadOnlyValidationIdentity(rendezvous.readOnlyValidation, expectedValidationIdentity)) return null;
   if (kernelLeaseHeld) {
     if (
@@ -1443,7 +1443,7 @@ async function readHealthyExecutionHost(userDataPath: string, expectedDataRootId
       rendezvous.ownershipMode !== 'kernel_lease_v1' ||
       lock.identity.generationId !== rendezvous.instanceId ||
       lock.identity.pid !== rendezvous.pid ||
-      !sameZeusDataRootHostIdentity(lock.identity.dataRootIdentity, rendezvous.dataRootIdentity) ||
+      !sameAstraDataRootHostIdentity(lock.identity.dataRootIdentity, rendezvous.dataRootIdentity) ||
       !sameReadOnlyValidationIdentity(lock.identity.readOnlyValidation, rendezvous.readOnlyValidation)
     )
       return null;
@@ -1454,7 +1454,7 @@ async function readHealthyExecutionHost(userDataPath: string, expectedDataRootId
     if (lock.kind === 'legacy' && lock.identity.pid !== rendezvous.pid) return null;
     if (
       lock.kind === 'current' &&
-      (lock.identity.ownershipMode !== undefined || lock.identity.generationId !== rendezvous.instanceId || lock.identity.pid !== rendezvous.pid || !sameZeusDataRootHostIdentity(lock.identity.dataRootIdentity, rendezvous.dataRootIdentity))
+      (lock.identity.ownershipMode !== undefined || lock.identity.generationId !== rendezvous.instanceId || lock.identity.pid !== rendezvous.pid || !sameAstraDataRootHostIdentity(lock.identity.dataRootIdentity, rendezvous.dataRootIdentity))
     )
       return null;
     if (lock.kind === 'unconfirmed') return null;
@@ -1471,7 +1471,7 @@ async function readHealthyExecutionHost(userDataPath: string, expectedDataRootId
       status.pid !== rendezvous.pid ||
       status.protocolVersion !== executionHostProtocolVersion ||
       status.appVersion !== rendezvous.appVersion ||
-      !sameZeusDataRootHostIdentity(status.capabilities?.dataRootIdentity, expectedDataRootIdentity) ||
+      !sameAstraDataRootHostIdentity(status.capabilities?.dataRootIdentity, expectedDataRootIdentity) ||
       !sameReadOnlyValidationIdentity(status.capabilities?.readOnlyValidation, expectedValidationIdentity)
     )
       return null;
@@ -1482,7 +1482,7 @@ async function readHealthyExecutionHost(userDataPath: string, expectedDataRootId
 }
 
 /** 关闭当前数据根遗留的独立 Core。数据库迁移在回收后还需确认独占租约空闲。 */
-export async function retireDetachedExecutionHost(userDataPath: string, dataRootIdentity: ZeusDataRootHostIdentity, options: { requireFreeLease?: boolean } = {}): Promise<void> {
+export async function retireDetachedExecutionHost(userDataPath: string, dataRootIdentity: AstraDataRootHostIdentity, options: { requireFreeLease?: boolean } = {}): Promise<void> {
   const deadline = Date.now() + 45_000;
   const commandRequest = createExecutionHostStopActiveCommandRequest({ reason: 'embedded_owner_retirement' });
   while (Date.now() < deadline) {
@@ -1501,7 +1501,7 @@ export async function retireDetachedExecutionHost(userDataPath: string, dataRoot
     // 旧宿主可能已持有内核租约但仍在迁移数据库；等待其控制面就绪后再安全清退。
     await wait(200);
   }
-  throw new Error('Zeus 旧版 execution-host 在 45 秒内仍不可控，为避免两个 SQLite 写入者，已取消本次启动。');
+  throw new Error('Astra 旧版 execution-host 在 45 秒内仍不可控，为避免两个 SQLite 写入者，已取消本次启动。');
 }
 
 /** 先停止活动工作并请求退出。旧 Core 未按时退出时复用有身份核验的强制关闭。 */
@@ -1512,13 +1512,13 @@ async function shutdownExecutionHost(
   commandRequest: ReturnType<typeof createExecutionHostStopActiveCommandRequest>,
 ): Promise<void> {
   try {
-    await withCloseTimeout(client.stopActiveWork(commandRequest), executionHostStopBeforeShutdownTimeoutMs, 'Zeus 停止后台工作超过十秒。').catch((error: unknown) => {
-      console.error('Zeus 停止后台工作未完成，继续关闭 Core。', error);
+    await withCloseTimeout(client.stopActiveWork(commandRequest), executionHostStopBeforeShutdownTimeoutMs, 'Astra 停止后台工作超过十秒。').catch((error: unknown) => {
+      console.error('Astra 停止后台工作未完成，继续关闭 Core。', error);
     });
     await client.shutdown();
     await waitForProcessExit(connection.pid, Date.now() + executionHostShutdownTimeoutMs);
   } catch (error) {
-    console.error('Zeus Core 未能在有界关闭窗口内退出，将使用已验证进程身份完成收口。', error);
+    console.error('Astra Core 未能在有界关闭窗口内退出，将使用已验证进程身份完成收口。', error);
     await forceTerminateExecutionHost(options, connection, client);
   }
 }
@@ -1543,12 +1543,12 @@ async function forceTerminateExecutionHost(
       advertised!.pid === connection.pid &&
       advertised!.appVersion === connection.appVersion &&
       advertised!.protocolVersion === connection.protocolVersion &&
-      sameZeusDataRootHostIdentity(advertised!.dataRootIdentity, options.dataRootIdentity) &&
+      sameAstraDataRootHostIdentity(advertised!.dataRootIdentity, options.dataRootIdentity) &&
       sameReadOnlyValidationIdentity(advertised!.readOnlyValidation, connection.readOnlyValidation) &&
       inspectExecutionHostKernelLease(options.userDataPath, options.dataRootIdentity) === 'held';
   }
   if (!identityConfirmed || connection.pid <= 1 || connection.pid === process.pid) {
-    throw new Error('Zeus 拒绝结束身份无法确认的执行宿主。');
+    throw new Error('Astra 拒绝结束身份无法确认的执行宿主。');
   }
   try {
     // Execution Host 是独立进程组组长；结束进程组可同时收口其 Provider 和 Runtime 子进程。
@@ -1568,7 +1568,7 @@ async function forceTerminateExecutionHost(
 /** 确认旧 Core 进程退出。deadline 为 Unix 毫秒，后继 Core 自行获取数据目录租约。 */
 async function waitForProcessExit(pid: number, deadline: number): Promise<void> {
   while (processExists(pid)) {
-    if (Date.now() >= deadline) throw new Error(`Zeus Core PID ${pid} 未在期限内退出。`);
+    if (Date.now() >= deadline) throw new Error(`Astra Core PID ${pid} 未在期限内退出。`);
     await wait(200);
   }
 }

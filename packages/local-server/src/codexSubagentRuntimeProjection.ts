@@ -1,8 +1,8 @@
 import { createReadStream } from 'node:fs';
 import { lstat, realpath, stat } from 'node:fs/promises';
 import { isAbsolute, relative } from 'node:path';
-import type { CodexThreadSnapshot } from '@zeus/ai-runtime';
-import { calculateCacheHitRate, estimateCodexUsageWithRateSnapshot, unavailableRateSnapshot, type TokenUsageBreakdown } from '@zeus/shared';
+import type { CodexThreadSnapshot } from '@astra/ai-runtime';
+import { calculateCacheHitRate, estimateCodexUsageWithRateSnapshot, unavailableRateSnapshot, type TokenUsageBreakdown } from '@astra/shared';
 
 export const codexSubagentRuntimeMaximumJsonlBytes = 512 * 1024 * 1024;
 export const codexSubagentRuntimeMaximumJsonlLineBytes = 16 * 1024 * 1024;
@@ -558,5 +558,5 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function runtimeError(message: string): Error {
-  return Object.assign(new Error(message), { code: 'ZEUS_CODEX_SUBAGENT_RUNTIME_INVALID' });
+  return Object.assign(new Error(message), { code: 'ASTRA_CODEX_SUBAGENT_RUNTIME_INVALID' });
 }

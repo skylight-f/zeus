@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
-import { CONVERSATION_HOT_QUERY_INDEX_MIGRATION_ID, conversationHotQueryIndexes, conversationQueryPlanDefinitions, createZeusDatabase } from '../packages/storage/src/index.js';
+import { CONVERSATION_HOT_QUERY_INDEX_MIGRATION_ID, conversationHotQueryIndexes, conversationQueryPlanDefinitions, createAstraDatabase } from '../packages/storage/src/index.js';
 
 interface QueryPlanRow {
   id: number;
@@ -21,9 +21,9 @@ function parseDatabaseArgument(arguments_: string[]): { databasePath: string | n
 }
 
 async function prepareTemporaryDatabase(): Promise<{ root: string; databasePath: string }> {
-  const root = await mkdtemp(join(tmpdir(), 'zeus-zarch-010-query-plan-'));
-  const databasePath = join(root, 'zeus-query-plan.db');
-  const database = await createZeusDatabase(databasePath);
+  const root = await mkdtemp(join(tmpdir(), 'astra-zarch-010-query-plan-'));
+  const databasePath = join(root, 'astra-query-plan.db');
+  const database = await createAstraDatabase(databasePath);
   await database.close();
   return { root, databasePath };
 }

@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { openRegularFileNoFollow } from '@zeus/storage/platform-security';
+import { openRegularFileNoFollow } from '@astra/storage/platform-security';
 import { constants } from 'node:fs';
 import { mkdir, open, rename, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import type { GlobalAgentSettingsMetadata, GlobalAgentSettingsSnapshot, SaveGlobalAgentSettingsInput } from '@zeus/shared';
+import type { GlobalAgentSettingsMetadata, GlobalAgentSettingsSnapshot, SaveGlobalAgentSettingsInput } from '@astra/shared';
 import type { FastifyInstance } from 'fastify';
 import { SettingsCommandApplication, SettingsCommandApplicationError, SettingsExternalOperationRejectedError, settingsCommandHttpError, settingsCommandTypes } from './settingsCommandApplication.js';
 import { ensureGlobalAgentRules } from './taskAttachmentLifecycle.js';
@@ -42,7 +42,7 @@ export class GlobalAgentSettings {
       /** 在打开后校验真实文件类型与大小。 */
       const stat = await handle.stat();
       if (!stat.isFile()) throw new SettingsExternalOperationRejectedError('AGENTS.md 不是普通文件。');
-      if (stat.size > maximumAgentsBytes) throw new SettingsCommandApplicationError('ZEUS_SETTINGS_COMMAND_RESULT_TOO_LARGE', 'AGENTS.md 超过 1 MiB，无法在此编辑。', 413);
+      if (stat.size > maximumAgentsBytes) throw new SettingsCommandApplicationError('ASTRA_SETTINGS_COMMAND_RESULT_TOO_LARGE', 'AGENTS.md 超过 1 MiB，无法在此编辑。', 413);
       /** 多读一字节，识别读取期间增大的文件，禁止截断。 */
       const buffer = Buffer.alloc(maximumAgentsBytes + 1);
       /** 分段读取的有效长度。 */
@@ -53,7 +53,7 @@ export class GlobalAgentSettings {
         if (!bytesRead) break;
         size += bytesRead;
       }
-      if (size > maximumAgentsBytes) throw new SettingsCommandApplicationError('ZEUS_SETTINGS_COMMAND_RESULT_TOO_LARGE', 'AGENTS.md 超过 1 MiB，无法在此编辑。', 413);
+      if (size > maximumAgentsBytes) throw new SettingsCommandApplicationError('ASTRA_SETTINGS_COMMAND_RESULT_TOO_LARGE', 'AGENTS.md 超过 1 MiB，无法在此编辑。', 413);
       /** 保留 BOM，非法编码报错，避免替换字符污染原文。 */
       const content = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(buffer.subarray(0, size));
       return { path: this.path, exists: true, content, revision: createHash('sha256').update(buffer.subarray(0, size)).digest('hex') };
@@ -124,9 +124,9 @@ export function validateGlobalAgentSettingsInput(input: SaveGlobalAgentSettingsI
     Buffer.from(input.content, 'utf8').toString('utf8') !== input.content ||
     (input.baseRevision !== null && (typeof input.baseRevision !== 'string' || !/^[a-f0-9]{64}$/.test(input.baseRevision)))
   ) {
-    throw new SettingsCommandApplicationError('ZEUS_SETTINGS_COMMAND_INVALID', '全局规则需要有效正文和读取时的内容摘要。', 400);
+    throw new SettingsCommandApplicationError('ASTRA_SETTINGS_COMMAND_INVALID', '全局规则需要有效正文和读取时的内容摘要。', 400);
   }
-  if (Buffer.byteLength(input.content, 'utf8') > maximumAgentsBytes) throw new SettingsCommandApplicationError('ZEUS_SETTINGS_COMMAND_RESULT_TOO_LARGE', 'AGENTS.md 不能超过 1 MiB。', 413);
+  if (Buffer.byteLength(input.content, 'utf8') > maximumAgentsBytes) throw new SettingsCommandApplicationError('ASTRA_SETTINGS_COMMAND_RESULT_TOO_LARGE', 'AGENTS.md 不能超过 1 MiB。', 413);
 }
 
 /** 沿用设置命令回执，正文不进入回执或审计。 */
@@ -147,7 +147,7 @@ export function registerGlobalAgentSettingsRoutes(options: {
   /** 单个服务实例负责该目标的写入顺序。 */
   const file = options.agentRulesDirectory ? new GlobalAgentSettings(options.agentRulesDirectory, options.codexHome) : null;
   options.server.get('/api/settings/agents', async (_request, reply) => {
-    if (!file) return reply.code(503).send({ error: 'ZEUS_AGENTS_SETTINGS_UNAVAILABLE', message: '当前 Zeus 全局规则目录不可用。' });
+    if (!file) return reply.code(503).send({ error: 'ASTRA_AGENTS_SETTINGS_UNAVAILABLE', message: '当前 Astra 全局规则目录不可用。' });
     try {
       return await file.read();
     } catch (error) {
@@ -157,7 +157,7 @@ export function registerGlobalAgentSettingsRoutes(options: {
     }
   });
   options.server.put('/api/settings/agents', { bodyLimit: 8 * 1024 * 1024 }, async (request, reply) => {
-    if (!file) return reply.code(503).send({ error: 'ZEUS_AGENTS_SETTINGS_UNAVAILABLE', message: '当前 Zeus 全局规则目录不可用。' });
+    if (!file) return reply.code(503).send({ error: 'ASTRA_AGENTS_SETTINGS_UNAVAILABLE', message: '当前 Astra 全局规则目录不可用。' });
     try {
       /** 文件摘要是业务输入，命令封装保留原有身份规则。 */
       const parsed = options.commands.parse<SaveGlobalAgentSettingsInput>({ value: request.body, commandType: settingsCommandTypes.agentsPut, scopeKind: 'settings', expectedScopeId: () => 'agents' });

@@ -1,6 +1,6 @@
-import { classifyAssistantMessage } from '@zeus/shared';
-import { readCodexTurnItems, type CodexAppServerManager, type CodexThreadListInput, type CodexThreadSnapshot, type CodexThreadsPage, type CodexTransportState } from '@zeus/ai-runtime';
-import type { ConversationProviderItemRepository, ConversationRepository, ConversationRuntimeRepository, ConversationTurnRepository, ConversationExecutionRepository, ZeusConversationRecord } from '@zeus/storage';
+import { classifyAssistantMessage } from '@astra/shared';
+import { readCodexTurnItems, type CodexAppServerManager, type CodexThreadListInput, type CodexThreadSnapshot, type CodexThreadsPage, type CodexTransportState } from '@astra/ai-runtime';
+import type { ConversationProviderItemRepository, ConversationRepository, ConversationRuntimeRepository, ConversationTurnRepository, ConversationExecutionRepository, AstraConversationRecord } from '@astra/storage';
 import { readSubagentInputMessage, type CodexSubagentRuntimeReadPort, type SubagentInputMessage, type SubagentRuntimeDetails } from './codexSubagentRuntimeProjection.js';
 import { sanitizeConversationItemPayload } from './conversationResources.js';
 
@@ -17,7 +17,7 @@ interface CodexSubagentQueryPorts {
   providerItems: Pick<ConversationProviderItemRepository, 'listByConversation'>;
   provider: CodexSubagentProviderReadPort;
   runtime: CodexSubagentRuntimeReadPort;
-  /** Zeus 持久子会话与原生子线程共同投影到现有面板。 */
+  /** Astra 持久子会话与原生子线程共同投影到现有面板。 */
   owned?: {
     relations: ConversationRuntimeRepository;
     turns: ConversationTurnRepository;
@@ -45,7 +45,7 @@ export class CodexSubagentQueryApplication {
 
   async list(projectId: string, conversationId: string): Promise<ConversationSubagentsSnapshot> {
     const conversation = this.ports.conversations.getById(conversationId);
-    if (!conversation || conversation.projectId !== projectId) throw queryError('ZEUS_CONVERSATION_NOT_FOUND', '会话不存在。', 404);
+    if (!conversation || conversation.projectId !== projectId) throw queryError('ASTRA_CONVERSATION_NOT_FOUND', '会话不存在。', 404);
     const owned = this.ports.owned?.list(conversation.id) ?? [];
     if (conversation.agentKind === 'pi' || conversation.agentKind === 'copilot') return { conversationId, parentThreadId: conversation.id, items: owned };
     const parent = this.requireCodexConversation(projectId, conversationId);
@@ -59,17 +59,17 @@ export class CodexSubagentQueryApplication {
 
   async read(projectId: string, conversationId: string, threadId: string): Promise<ConversationSubagentThreadSnapshot> {
     const parent = this.ports.conversations.getById(conversationId);
-    if (!parent || parent.projectId !== projectId) throw queryError('ZEUS_CONVERSATION_NOT_FOUND', '会话不存在。', 404);
+    if (!parent || parent.projectId !== projectId) throw queryError('ASTRA_CONVERSATION_NOT_FOUND', '会话不存在。', 404);
     const owned = this.ports.owned?.list(conversationId).find((item) => item.id === threadId);
     if (owned) return this.readOwned(parent, owned);
     const conversation = this.requireCodexConversation(projectId, conversationId);
     const activity = this.readActivity(conversation.id);
     const snapshot = await this.load(conversation, activity);
     const agent = snapshot.items.find((item) => item.id === threadId);
-    if (!agent) throw queryError('ZEUS_CODEX_SUBAGENT_NOT_FOUND', 'Subagent thread not found.', 404);
+    if (!agent) throw queryError('ASTRA_CODEX_SUBAGENT_NOT_FOUND', 'Subagent thread not found.', 404);
     this.assertProviderReady();
     const thread = await this.ports.provider.readThread({ threadId: agent.id, includeTurns: false });
-    if (thread.id !== agent.id) throw queryError('ZEUS_CODEX_SUBAGENT_IDENTITY_MISMATCH', '返回的子线程身份与请求不一致。', 409);
+    if (thread.id !== agent.id) throw queryError('ASTRA_CODEX_SUBAGENT_IDENTITY_MISMATCH', '返回的子线程身份与请求不一致。', 409);
     /** 先读取轮次元信息，继承的父线程正文不进入详情读取。 */
     const metadata: Record<string, unknown>[] = [];
     /** 原生游标只用于当前线程，重复时中止读取。 */
@@ -82,7 +82,7 @@ export class CodexSubagentQueryApplication {
       metadata.push(...page.data);
       cursor = page.nextCursor;
       if (cursor) {
-        if (seenCursors.has(cursor) || metadata.length >= 2_000) throw queryError('ZEUS_NATIVE_SYNC_CURSOR_INVALID', '子线程历史未能在分页预算内完整读取。', 409);
+        if (seenCursors.has(cursor) || metadata.length >= 2_000) throw queryError('ASTRA_NATIVE_SYNC_CURSOR_INVALID', '子线程历史未能在分页预算内完整读取。', 409);
         seenCursors.add(cursor);
       }
     } while (cursor);
@@ -125,8 +125,8 @@ export class CodexSubagentQueryApplication {
     };
   }
 
-  /** 子会话直接读取 Zeus 原记录，不启动 Provider 或按回复文字猜测状态。 */
-  private readOwned(parent: ZeusConversationRecord, agent: ConversationSubagentSummary): ConversationSubagentThreadSnapshot {
+  /** 子会话直接读取 Astra 原记录，不启动 Provider 或按回复文字猜测状态。 */
+  private readOwned(parent: AstraConversationRecord, agent: ConversationSubagentSummary): ConversationSubagentThreadSnapshot {
     const ports = this.ports.owned!;
     const child = this.ports.conversations.getById(agent.id)!;
     const relation = ports.relations.getSubagent(agent.id)!;
@@ -222,18 +222,18 @@ export class CodexSubagentQueryApplication {
     };
   }
 
-  private requireCodexConversation(projectId: string, conversationId: string): ZeusConversationRecord {
+  private requireCodexConversation(projectId: string, conversationId: string): AstraConversationRecord {
     const conversation = this.ports.conversations.getById(conversationId);
-    if (!conversation || conversation.projectId !== projectId) throw queryError('ZEUS_CONVERSATION_NOT_FOUND', 'Conversation not found', 404);
+    if (!conversation || conversation.projectId !== projectId) throw queryError('ASTRA_CONVERSATION_NOT_FOUND', 'Conversation not found', 404);
     if (conversation.transportKind !== 'codex_native' || (conversation.agentKind !== 'codex' && conversation.providerId !== 'codex')) {
-      throw queryError('ZEUS_CODEX_SUBAGENTS_UNAVAILABLE', 'Subagents are only available for native Codex conversations.', 409);
+      throw queryError('ASTRA_CODEX_SUBAGENTS_UNAVAILABLE', 'Subagents are only available for native Codex conversations.', 409);
     }
     return conversation;
   }
 
-  private async load(conversation: ZeusConversationRecord, activity = this.readActivity(conversation.id)): Promise<ConversationSubagentsSnapshot> {
+  private async load(conversation: AstraConversationRecord, activity = this.readActivity(conversation.id)): Promise<ConversationSubagentsSnapshot> {
     const parentThreadId = conversation.providerThreadId;
-    if (!parentThreadId) throw queryError('ZEUS_CODEX_THREAD_UNAVAILABLE', '当前会话没有可读取的 Codex 线程。');
+    if (!parentThreadId) throw queryError('ASTRA_CODEX_THREAD_UNAVAILABLE', '当前会话没有可读取的 Codex 线程。');
     let listError: unknown;
     const listed = await this.listProviderThreads(parentThreadId).catch((error) => {
       listError = error;
@@ -277,7 +277,7 @@ export class CodexSubagentQueryApplication {
 
   private assertProviderReady(): void {
     if (this.ports.provider.getState().type !== 'ready') {
-      throw queryError('ZEUS_CODEX_SUBAGENTS_UNAVAILABLE', 'Codex transport 尚未就绪；只读子智能体查询不会启动 Provider。');
+      throw queryError('ASTRA_CODEX_SUBAGENTS_UNAVAILABLE', 'Codex transport 尚未就绪；只读子智能体查询不会启动 Provider。');
     }
   }
 
@@ -498,7 +498,7 @@ function taskInstruction(thread: Record<string, unknown>, threadId: string, acti
     state: 'unavailable',
     text: null,
     source: null,
-    reason: '当前 Codex Provider 未在子线程读取协议中返回原始子任务指令；Zeus 不会用继承的主任务提示词冒充。',
+    reason: '当前 Codex Provider 未在子线程读取协议中返回原始子任务指令；Astra 不会用继承的主任务提示词冒充。',
   };
 }
 

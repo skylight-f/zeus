@@ -1,18 +1,18 @@
-import type { CodexAppServerManager } from '@zeus/ai-runtime';
-import type { CodexBootstrapAdditionalContext } from '@zeus/shared';
+import type { CodexAppServerManager } from '@astra/ai-runtime';
+import type { CodexBootstrapAdditionalContext } from '@astra/shared';
 import { emitPluginCompactionHook } from './codexConversationDispatchContext.js';
 import { mergeCodexAdditionalContext } from './codexNativeContextProtocol.js';
 import { runCodexPortableContextCompaction } from './codexPortableContextCompaction.js';
 import type { CodexProviderCommandApplicationService } from './codexProviderCommandApplication.js';
 import type { ContextDispatchEnvelope, ProviderDispatchContextCompiler } from './contextDispatchService.js';
 import type { ConversationSegmentLifecycle } from './conversationExecutionCoordinator.js';
-import type { ZeusConversationPluginRuntime } from './zeusConversationPluginRuntime.js';
+import type { AstraConversationPluginRuntime } from './astraConversationPluginRuntime.js';
 
 interface PrepareCodexContextInput {
   manager: CodexAppServerManager;
   providerCommands: CodexProviderCommandApplicationService;
   compileDispatchContext?: ProviderDispatchContextCompiler;
-  plugins?: ZeusConversationPluginRuntime;
+  plugins?: AstraConversationPluginRuntime;
   segmentLifecycle?: ConversationSegmentLifecycle;
   conversation: { id: string; projectId: string };
   submission: { id: string; createdAt: string };

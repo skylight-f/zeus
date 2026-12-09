@@ -1,5 +1,5 @@
-import { classifyAssistantMessage, isReportedTokenFields, type AsyncQuestionAnswer, type AsyncQuestionResponse, type TurnChangeSet } from '@zeus/shared';
-import { userFacingErrorCause } from '@zeus/shared';
+import { classifyAssistantMessage, isReportedTokenFields, type AsyncQuestionAnswer, type AsyncQuestionResponse, type TurnChangeSet } from '@astra/shared';
+import { userFacingErrorCause } from '@astra/shared';
 import type {
   ConversationState,
   NativeConversationAttachment,
@@ -30,8 +30,8 @@ import type {
 import { isAssistantDeliverableItem } from './sessionTypes.js';
 import { hasUnfinishedConversationTurn } from './conversationQueuePresentation.js';
 import { selectPendingExecutionMessage } from './sessionSelectors.js';
-import type { ZeusBrowserComment, ZeusBrowserPreparedSubmission } from '@zeus/shared';
-import { type ConversationContextDraft, emptyConversationContextDraft, type TaskPushMessageLayout } from '@zeus/shared';
+import type { AstraBrowserComment, AstraBrowserPreparedSubmission } from '@astra/shared';
+import { type ConversationContextDraft, emptyConversationContextDraft, type TaskPushMessageLayout } from '@astra/shared';
 import { mergeConversationContentV2, reconcileConversationHistoryCache } from './conversationSnapshotV2Adapter.js';
 import { latestReasoningSummaryText, reconcileCurrentReasoningItem } from './reasoningSummary.js';
 import { isTranscriptContentUpdate } from './transcriptProjection.js';
@@ -42,7 +42,7 @@ import { retainResourcesOwnedByItem } from './conversationResourceProjection.js'
 
 export type NativeSessionAction =
   /** 系统消息命令回执或历史页不推进实时事件水位。 */
-  | { type: 'system_messages_loaded'; page: import('@zeus/shared').ConversationSystemMessagePage; history?: boolean }
+  | { type: 'system_messages_loaded'; page: import('@astra/shared').ConversationSystemMessagePage; history?: boolean }
   | { type: 'transport_changed'; transportState: TransportState; reconnectAttempt?: number; error?: NativeSessionError | null }
   /** 只更新准备状态，不触碰消息、排序、草稿或当前快照。 */
   | { type: 'transcript_initialization_changed'; initializing: boolean }
@@ -84,7 +84,7 @@ export type NativeSessionAction =
   | { type: 'event_received'; event: NativeConversationEvent; suppressRequestAuthority?: boolean }
   | { type: 'draft_changed'; draft: string }
   | { type: 'attachments_changed'; attachments: NativeConversationAttachment[] }
-  | { type: 'browser_submission_changed'; browserSubmission: ZeusBrowserPreparedSubmission | null }
+  | { type: 'browser_submission_changed'; browserSubmission: AstraBrowserPreparedSubmission | null }
   | { type: 'context_draft_changed'; contextDraft: ConversationContextDraft }
   | {
       type: 'send_started';
@@ -95,9 +95,9 @@ export type NativeSessionAction =
       composerDraft?: string;
       attachments: NativeConversationAttachment[];
       submittedAttachments: NativeConversationAttachment[];
-      browserSubmission: ZeusBrowserPreparedSubmission | null;
+      browserSubmission: AstraBrowserPreparedSubmission | null;
       contextDraft: ConversationContextDraft;
-      browserComments: ZeusBrowserComment[];
+      browserComments: AstraBrowserComment[];
       delivery: 'queue' | 'steer_now';
       previousConversationState: ConversationState;
       startedAt: string;
@@ -1972,7 +1972,7 @@ function submissionUserMessagePayload(submission: NativeQueuedSubmission): Recor
     submission.error ??
     (submission.pausedReason === 'user_confirmation'
       ? {
-          code: 'ZEUS_NATIVE_SUBMISSION_NOT_DISPATCHED',
+          code: 'ASTRA_NATIVE_SUBMISSION_NOT_DISPATCHED',
           message: 'The submission was not dispatched to the provider.',
           recoveryRequired: false,
           retryable: true,
@@ -2256,7 +2256,7 @@ function tokenUsageFrom(payload: Record<string, unknown>): NativeTokenUsageSnaps
     estimatedCredits: numberValue(payload.estimatedCredits),
     costs: Array.isArray(payload.costs)
       ? payload.costs.filter(
-          (cost): cost is import('@zeus/shared').EstimatedMoney => typeof cost?.currency === 'string' && /^[A-Z]{3}$/u.test(cost.currency) && typeof cost.amount === 'number' && Number.isFinite(cost.amount) && cost.amount >= 0,
+          (cost): cost is import('@astra/shared').EstimatedMoney => typeof cost?.currency === 'string' && /^[A-Z]{3}$/u.test(cost.currency) && typeof cost.amount === 'number' && Number.isFinite(cost.amount) && cost.amount >= 0,
         )
       : undefined,
     apiEquivalentUsd: numberValue(payload.apiEquivalentUsd),

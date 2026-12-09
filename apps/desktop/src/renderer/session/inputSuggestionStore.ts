@@ -7,10 +7,10 @@ import {
   type InputSuggestionResult,
   type InputSuggestionSettings,
   type InputSuggestionUiDiagnostic,
-} from '@zeus/shared';
+} from '@astra/shared';
 import type { ConversationApiClient } from '../features/conversations/conversationApiClient.js';
 
-export { inputSuggestionRetryDelay } from '@zeus/shared';
+export { inputSuggestionRetryDelay } from '@astra/shared';
 
 /** 后台触发和输入框读取共用完全相同的会话、模型及轮次身份。 */
 export function inputSuggestionIdentity(options: {
@@ -275,7 +275,7 @@ class InputSuggestionSession {
     const record = (event: InputSuggestionUiDiagnostic['event'], outcome?: string, outputCharacters?: number): void => {
       try {
         if (typeof window !== 'undefined')
-          window.zeus?.reportInputSuggestionDiagnostic?.({ requestId: diagnosticId, event, mode: options.request.mode, trigger: options.request.trigger, elapsedMs: Math.round(performance.now() - startedAt), outcome, outputCharacters });
+          window.astra?.reportInputSuggestionDiagnostic?.({ requestId: diagnosticId, event, mode: options.request.mode, trigger: options.request.trigger, elapsedMs: Math.round(performance.now() - startedAt), outcome, outputCharacters });
       } catch {
         /* 诊断不可用不阻断用户的生成操作。 */
       }

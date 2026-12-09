@@ -111,7 +111,7 @@ export function createInputSuggestionDiagnosticLog(options: {
         })
         .catch(() => {
           droppedEntries += 1;
-          if (!writeFailureReported) console.error('Zeus 输入建议诊断日志无法写入；生成结果不受影响。');
+          if (!writeFailureReported) console.error('Astra 输入建议诊断日志无法写入；生成结果不受影响。');
           writeFailureReported = true;
         })
         .finally(() => {

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { ZeusDatabasePort } from './databasePort.js';
+import type { AstraDatabasePort } from './databasePort.js';
 import { captureCompletedInputSuggestion } from './inputSuggestionStore.js';
 import { nextQueuePositionFor } from './conversationStore.js';
 import { modelHistoryContentWithToolProjectionSql } from './conversationExecutionStore.js';
@@ -72,7 +72,7 @@ export interface AcceptConversationExpertRoundInput {
 }
 
 /** 建立会话专家参与者、专家执行与模型历史 actor 身份。 */
-export function migrateConversationExpertSchema(db: ZeusDatabasePort): void {
+export function migrateConversationExpertSchema(db: AstraDatabasePort): void {
   db.execute(`
     CREATE TABLE IF NOT EXISTS conversation_expert_participants (
       id TEXT PRIMARY KEY,
@@ -134,7 +134,7 @@ export class ConversationExpertRepository {
   private readonly transcript: ConversationTranscriptRepository;
 
   /** 绑定共享数据库和会话显示位置索引。 */
-  constructor(private readonly db: ZeusDatabasePort) {
+  constructor(private readonly db: AstraDatabasePort) {
     this.transcript = new ConversationTranscriptRepository(db);
   }
 
@@ -227,11 +227,11 @@ export class ConversationExpertRepository {
   acceptRound(input: AcceptConversationExpertRoundInput): { submissionId: string; turnId: string; segmentId: string; userSequence: number; executions: ConversationExpertExecutionRecord[] } {
     const existing = this.db.get<{ id: string; request_hash: string }>(`SELECT id, request_hash FROM conversation_submissions WHERE conversation_id = ? AND idempotency_key = ?`, [input.conversationId, input.idempotencyKey]);
     if (existing) {
-      if (existing.id !== input.submissionId || existing.request_hash !== input.requestHash) throw expertStoreError('ZEUS_EXPERT_ROUND_IDEMPOTENCY_CONFLICT', '专家轮次幂等身份与既有提交冲突。');
+      if (existing.id !== input.submissionId || existing.request_hash !== input.requestHash) throw expertStoreError('ASTRA_EXPERT_ROUND_IDEMPOTENCY_CONFLICT', '专家轮次幂等身份与既有提交冲突。');
       const execution = this.listExecutionsBySubmission(existing.id);
       const turn = this.db.get<{ id: string }>(`SELECT id FROM conversation_turns WHERE client_submission_id = ? ORDER BY created_at, id LIMIT 1`, [existing.id]);
       const user = this.db.get<{ sequence: number; segment_id: string }>(`SELECT sequence, segment_id FROM conversation_model_history WHERE submission_id = ? AND role = 'user' ORDER BY sequence LIMIT 1`, [existing.id]);
-      if (!turn || !user) throw expertStoreError('ZEUS_EXPERT_ROUND_DURABILITY_INCOMPLETE', '既有专家轮次缺少持久接纳证据。');
+      if (!turn || !user) throw expertStoreError('ASTRA_EXPERT_ROUND_DURABILITY_INCOMPLETE', '既有专家轮次缺少持久接纳证据。');
       return { submissionId: existing.id, turnId: turn.id, segmentId: user.segment_id, userSequence: user.sequence, executions: execution };
     }
     return this.db.transaction(() => {
@@ -250,7 +250,7 @@ export class ConversationExpertRepository {
          (id, conversation_id, runtime_kind, state, execution_snapshot_id, provider_id, native_session_id, native_session_path,
           provider_model, provider_protocol_version, provider_binary_version, provisional_for_submission_id, opened_at, accepted_at,
           sealed_at, seal_reason, created_at, updated_at)
-         VALUES (?, ?, 'codex', 'sealed', NULL, 'zeus-expert-router', NULL, NULL, NULL, 'internal', NULL, NULL, ?, ?, ?, 'expert_round_projection', ?, ?)`,
+         VALUES (?, ?, 'codex', 'sealed', NULL, 'astra-expert-router', NULL, NULL, NULL, 'internal', NULL, NULL, ?, ?, ?, 'expert_round_projection', ?, ?)`,
         [segmentId, input.conversationId, input.createdAt, input.createdAt, input.createdAt, input.createdAt, input.createdAt],
       );
       this.db.execute(
@@ -411,7 +411,7 @@ export class ConversationExpertRepository {
   activateRound(submissionId: string, updatedAt: string): ConversationExpertExecutionRecord[] | null {
     return this.db.transaction(() => {
       const submission = this.db.get<{ conversation_id: string; status: string; timeline_sequence: number }>(`SELECT conversation_id, status, timeline_sequence FROM conversation_submissions WHERE id = ?`, [submissionId]);
-      if (!submission) throw expertStoreError('ZEUS_EXPERT_ROUND_NOT_FOUND', '专家轮次不存在。');
+      if (!submission) throw expertStoreError('ASTRA_EXPERT_ROUND_NOT_FOUND', '专家轮次不存在。');
       if (submission.status !== 'queued' && submission.status !== 'active') return null;
       const earlier = this.db.get<{ present: number }>(
         `SELECT 1 AS present
@@ -461,7 +461,7 @@ export class ConversationExpertRepository {
         [input.status, input.childSubmissionId ?? null, input.answer ?? null, input.error === undefined ? null : JSON.stringify(input.error), input.updatedAt, startedAt, completedAt, input.executionId],
       );
       const row = this.db.get<ExecutionRow>(`SELECT * FROM conversation_expert_executions WHERE id = ?`, [input.executionId]);
-      if (!row) throw expertStoreError('ZEUS_EXPERT_EXECUTION_NOT_FOUND', '专家执行不存在。');
+      if (!row) throw expertStoreError('ASTRA_EXPERT_EXECUTION_NOT_FOUND', '专家执行不存在。');
       const execution = mapExecution(row);
       this.registerExpertExecutionTranscript(execution);
       return execution;
@@ -471,7 +471,7 @@ export class ConversationExpertRepository {
   appendExpertAnswer(input: { executionId: string; answer: string; completedAt: string }): ConversationExpertExecutionRecord {
     return this.db.transaction(() => {
       const executionRow = this.db.get<ExecutionRow>(`SELECT * FROM conversation_expert_executions WHERE id = ?`, [input.executionId]);
-      if (!executionRow) throw expertStoreError('ZEUS_EXPERT_EXECUTION_NOT_FOUND', '专家执行不存在。');
+      if (!executionRow) throw expertStoreError('ASTRA_EXPERT_EXECUTION_NOT_FOUND', '专家执行不存在。');
       const execution = mapExecution(executionRow);
       if (['completed', 'failed', 'interrupted', 'cancelled'].includes(execution.status)) return execution;
       const completed = this.setExecutionStatus({ executionId: execution.id, status: 'completed', updatedAt: input.completedAt, answer: input.answer });
@@ -484,8 +484,8 @@ export class ConversationExpertRepository {
   retryExecution(executionId: string, updatedAt: string, queued = false): ConversationExpertExecutionRecord {
     return this.db.transaction(() => {
       const execution = this.getExecution(executionId);
-      if (!execution) throw expertStoreError('ZEUS_EXPERT_EXECUTION_NOT_FOUND', '专家执行不存在。');
-      if (execution.status !== 'failed') throw expertStoreError('ZEUS_EXPERT_EXECUTION_NOT_RETRYABLE', '只有失败的专家位置可以单独重试。');
+      if (!execution) throw expertStoreError('ASTRA_EXPERT_EXECUTION_NOT_FOUND', '专家执行不存在。');
+      if (execution.status !== 'failed') throw expertStoreError('ASTRA_EXPERT_EXECUTION_NOT_RETRYABLE', '只有失败的专家位置可以单独重试。');
       this.db.execute(
         `UPDATE conversation_expert_executions
             SET status = 'queued', child_submission_id = NULL, answer = NULL, error_json = NULL,
@@ -553,7 +553,7 @@ export class ConversationExpertRepository {
   private projectTerminalExecutions(submissionId: string): void {
     const turn = this.db.get<{ id: string }>(`SELECT id FROM conversation_turns WHERE client_submission_id = ? ORDER BY created_at, id LIMIT 1`, [submissionId]);
     const userHistory = this.db.get<{ segment_id: string }>(`SELECT segment_id FROM conversation_model_history WHERE submission_id = ? AND role = 'user' ORDER BY sequence LIMIT 1`, [submissionId]);
-    if (!turn || !userHistory) throw expertStoreError('ZEUS_EXPERT_ROUND_DURABILITY_INCOMPLETE', '专家轮次缺少父会话历史身份。');
+    if (!turn || !userHistory) throw expertStoreError('ASTRA_EXPERT_ROUND_DURABILITY_INCOMPLETE', '专家轮次缺少父会话历史身份。');
     for (const execution of this.listExecutionsBySubmission(submissionId)) {
       if (this.db.get<{ id: string }>(`SELECT id FROM conversation_model_history WHERE expert_execution_id = ? LIMIT 1`, [execution.id])) continue;
       const actor = parseJson(execution.employeeSnapshotJson) as ConversationExpertActorSnapshot;

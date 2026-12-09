@@ -1,12 +1,12 @@
-import { classifyAssistantMessage, conversationFileLocationFromReference, conversationMarkdownReferences, filePreviewKind, filePreviewMime } from '@zeus/shared';
+import { classifyAssistantMessage, conversationFileLocationFromReference, conversationMarkdownReferences, filePreviewKind, filePreviewMime } from '@astra/shared';
 import { createHash, randomUUID } from 'node:crypto';
 import { chmodSync, closeSync, constants as fsConstants, fsyncSync, linkSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { ConversationAttachmentResource, ConversationFileIconKind, ConversationFileLocation, ConversationFileResource, ConversationResource, ConversationResourcePresentation, ConversationWebsiteResource } from '@zeus/shared';
-import type { ConversationResourceRepository, ZeusConversationItemRecord, ZeusConversationResourceRecord } from '@zeus/storage';
-import { conversationImageAttachmentRef } from '@zeus/storage';
+import type { ConversationAttachmentResource, ConversationFileIconKind, ConversationFileLocation, ConversationFileResource, ConversationResource, ConversationResourcePresentation, ConversationWebsiteResource } from '@astra/shared';
+import type { ConversationResourceRepository, AstraConversationItemRecord, AstraConversationResourceRecord } from '@astra/storage';
+import { conversationImageAttachmentRef } from '@astra/storage';
 import type { BrowserLocalFileScope } from './browserAutomation.js';
 
 interface ResourceCandidateBase {
@@ -54,7 +54,7 @@ interface AttachmentResourceCandidate extends ResourceCandidateBase {
 type ResourceCandidate = FileResourceCandidate | WebsiteResourceCandidate | AttachmentResourceCandidate;
 
 /** 归档只需要正文身份与状态，确认历史可能没有原生线程记录。 */
-type ConversationResourceSourceItem = Pick<ZeusConversationItemRecord, 'id' | 'itemType' | 'status' | 'phase' | 'payloadJson'> & { providerThreadId?: string };
+type ConversationResourceSourceItem = Pick<AstraConversationItemRecord, 'id' | 'itemType' | 'status' | 'phase' | 'payloadJson'> & { providerThreadId?: string };
 
 export interface NormalizeConversationResourcesInput {
   projectId: string;
@@ -114,7 +114,7 @@ export function syncConversationResources(input: NormalizeConversationResourcesI
   /** 状态增量和局部归档失败不能删除同一消息已经登记的其他资源。 */
   const previous = resources.listByItem(input.item.id);
   /** 归档图片沿用原图身份；普通附件按实际目标匹配，避免同名文件共用资源身份。 */
-  const identity = (resource: Pick<ZeusConversationResourceRecord, 'kind' | 'presentation' | 'displayJson' | 'canonicalTargetDigest'>) => {
+  const identity = (resource: Pick<AstraConversationResourceRecord, 'kind' | 'presentation' | 'displayJson' | 'canonicalTargetDigest'>) => {
     const attachment = resource.kind === 'attachment' ? parseJsonRecord(resource.displayJson) : null;
     /** 正文图片以完整引用区分同一文件的不同写法，重放也能替换同一条旧记录。 */
     const sourceReference = attachment?.origin === 'assistant_markdown_image' ? stringValue(attachment.sourceReference) : null;
@@ -138,7 +138,7 @@ export function syncConversationResources(input: NormalizeConversationResourcesI
   return (changed ? resources.replaceForItem(input.item.id, merged, input.now) : previous).map(toConversationResource).filter((resource): resource is ConversationResource => resource !== null);
 }
 
-export function normalizeConversationResources(input: NormalizeConversationResourcesInput): Array<Omit<ZeusConversationResourceRecord, 'createdAt' | 'updatedAt'>> {
+export function normalizeConversationResources(input: NormalizeConversationResourcesInput): Array<Omit<AstraConversationResourceRecord, 'createdAt' | 'updatedAt'>> {
   const candidates: ResourceCandidate[] = [];
   const assistantImageArchiveBudget = { remainingBytes: maximumArchivedAssistantImageBatchBytes };
   const assistantImageSourceRoots = [input.projectRoot, input.registeredProjectRoot, ...input.trustedAttachmentRoots, input.generatedImageRoot, input.artifactsDirectory, tmpdir(), '/private/tmp']
@@ -326,7 +326,7 @@ function normalizeViewedImageResource(input: {
 
 /**
  * 助手明确交付的本地图片不能继续依赖 /tmp、任务 worktree 或 Provider 临时目录。
- * 资源投影完成时把图片复制进 Zeus 自管目录；目标身份由会话、item 与原始引用共同决定，
+ * 资源投影完成时把图片复制进 Astra 自管目录；目标身份由会话、item 与原始引用共同决定，
  * 后续即使来源已清理，也能从同一稳定位置恢复，而不会在重复水合时删除已归档图片。
  */
 /** 可重试的归档请求持久保存在资源授权记录中，不依赖临时内存或原消息重放。 */
@@ -382,7 +382,7 @@ function normalizeArchivedAssistantImage(input: {
 /** 归档与重试共用同一权限、格式和原子写入规则；已完成归档不再依赖原图。 */
 function ensureAssistantImageArchive(destination: string, archiveRoot: string, request: AssistantImageArchiveRequest, budget = { remainingBytes: maximumArchivedAssistantImageBatchBytes }): void {
   /** 失败原因必须能通过既有错误详情呈现，不能伪装成仍在准备。 */
-  const unavailable = (code: string, message: string) => Object.assign(new Error(message), { code: `ZEUS_CONVERSATION_IMAGE_${code}` });
+  const unavailable = (code: string, message: string) => Object.assign(new Error(message), { code: `ASTRA_CONVERSATION_IMAGE_${code}` });
   if (!request.sourcePath) throw unavailable('REFERENCE_UNSUPPORTED', '这张图片的引用无法作为本地附件归档。请提供本地图片或已保存的附件。');
   if (!request.mimeType) throw unavailable('FORMAT_UNSUPPORTED', '这张图片的格式不支持会话预览。');
   if (!isInsideRoot(destination, archiveRoot) || destination === archiveRoot) throw unavailable('FORBIDDEN', '图片归档目标不在授权目录中。');
@@ -699,7 +699,7 @@ function fileChangeResourcePaths(value: Record<string, unknown>): string[] {
   return [stringValue(kind.move_path ?? kind.movePath), stringValue(value.path)].filter((path, index, paths): path is string => Boolean(path) && paths.indexOf(path) === index);
 }
 
-export function toConversationResource(record: ZeusConversationResourceRecord): ConversationResource | null {
+export function toConversationResource(record: AstraConversationResourceRecord): ConversationResource | null {
   const display = parseJsonRecord(record.displayJson);
   const target = parseJsonRecord(record.targetJson);
   const base = {
@@ -770,7 +770,7 @@ export function toConversationResource(record: ZeusConversationResourceRecord): 
 }
 
 /** 预览和打开都使用已登记的归档请求，重试沿用同一资源。 */
-export function toConversationResourceOpenIntent(record: ZeusConversationResourceRecord): ConversationResourceOpenIntent {
+export function toConversationResourceOpenIntent(record: AstraConversationResourceRecord): ConversationResourceOpenIntent {
   const display = parseJsonRecord(record.displayJson);
   const authority = parseJsonRecord(record.authorityJson);
   const target = parseJsonRecord(record.targetJson);
@@ -786,7 +786,7 @@ export function toConversationResourceOpenIntent(record: ZeusConversationResourc
       (typeof request.repositoryRoot === 'string' || request.repositoryRoot === null) &&
       (typeof request.mimeType === 'string' || request.mimeType === null)
     ))
-      throw Object.assign(new Error('图片归档记录不完整，无法安全读取。'), { code: 'ZEUS_CONVERSATION_IMAGE_ARCHIVE_INVALID' });
+      throw Object.assign(new Error('图片归档记录不完整，无法安全读取。'), { code: 'ASTRA_CONVERSATION_IMAGE_ARCHIVE_INVALID' });
     /** 旧记录从已保存的正文引用恢复源路径和图片类型，沿用原归档目录和授权。 */
     const sourceReference = request.sourcePath === null ? stringValue(display.sourceReference) : null;
     const sourcePath = sourceReference ? localMarkdownImagePath(sourceReference) : null;

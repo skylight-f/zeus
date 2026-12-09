@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createZeusDatabase, ProjectRepository, ConversationWorktreeRecoveryRepository } from '../packages/storage/src/index.js';
+import { createAstraDatabase, ProjectRepository, ConversationWorktreeRecoveryRepository } from '../packages/storage/src/index.js';
 import { removeConversationWorktrees, type ConversationWorktreeCleanup } from '../packages/local-server/src/conversationWorktreeLifecycle.js';
 
 /** 只在临时仓库执行固定 Git 参数，不访问用户仓库。 */
@@ -22,9 +22,9 @@ async function repository(path: string): Promise<void> {
 }
 
 /** 全部 Git 与 SQLite 数据均限于独立临时目录。 */
-const root = await realpath(await mkdtemp(join(tmpdir(), 'zeus-worktree-cleanup-')));
+const root = await realpath(await mkdtemp(join(tmpdir(), 'astra-worktree-cleanup-')));
 /** 使用真实恢复仓储，验证删除前已保存全部成员身份。 */
-const db = await createZeusDatabase(join(root, 'check.db'));
+const db = await createAstraDatabase(join(root, 'check.db'));
 try {
   /** 来源项目只用于临时数据库外键与恢复记录。 */
   const project = new ProjectRepository(db).create({ name: 'Cleanup check', localPath: root });
@@ -59,7 +59,7 @@ try {
     }));
     if (dirtyParent) await writeFile(join(worktree, 'file.txt'), 'keep this change\n');
     if (dirtyParent) {
-      await assert.rejects(removeConversationWorktrees(db, plans), { code: 'ZEUS_TASK_WORKSPACE_DIRTY' });
+      await assert.rejects(removeConversationWorktrees(db, plans), { code: 'ASTRA_TASK_WORKSPACE_DIRTY' });
       assert.equal(existsSync(worktree), true);
       assert.equal(existsSync(nested), false);
     } else {

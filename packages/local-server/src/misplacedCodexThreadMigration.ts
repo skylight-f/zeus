@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { constants as fsConstants, createReadStream } from 'node:fs';
 import { chmod, copyFile, lstat, mkdir, open, realpath, stat, unlink } from 'node:fs/promises';
-import { publishFile, windowsSecurityRequestAsync } from '@zeus/storage/platform-security';
+import { publishFile, windowsSecurityRequestAsync } from '@astra/storage/platform-security';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import type { ConversationRepository, ZeusConversationRecord, ZeusDatabase } from '@zeus/storage';
+import type { ConversationRepository, AstraConversationRecord, AstraDatabase } from '@astra/storage';
 
 const sessionMetadataReadLimit = 1024 * 1024;
 
@@ -50,7 +50,7 @@ export interface MisplacedCodexThreadMigrationReport {
 }
 
 export interface MisplacedCodexThreadMigrationInput {
-  db: ZeusDatabase;
+  db: AstraDatabase;
   conversations: ConversationRepository;
   sourceCodexHome: string;
   targetCodexHome: string;
@@ -76,7 +76,7 @@ export async function copyCodexThreadRollout(input: { sourcePath: string; source
 }
 
 /**
- * 旧运行时曾把 Zeus 会话写入默认 Codex Home。这里只迁移数据库已经持久化的精确文件，
+ * 旧运行时曾把 Astra 会话写入默认 Codex Home。这里只迁移数据库已经持久化的精确文件，
  * 不扫描目录猜测线程，也不移动或删除源文件。
  */
 export async function migrateMisplacedCodexThreadRollouts(input: MisplacedCodexThreadMigrationInput): Promise<MisplacedCodexThreadMigrationReport> {
@@ -163,7 +163,7 @@ export async function migrateMisplacedCodexThreadRollouts(input: MisplacedCodexT
   return report;
 }
 
-function skippedBeforeTarget(conversation: ZeusConversationRecord, reason: 'source_missing' | 'target_directory_unsafe' | 'migration_io_failed'): MisplacedCodexThreadMigrationSkip {
+function skippedBeforeTarget(conversation: AstraConversationRecord, reason: 'source_missing' | 'target_directory_unsafe' | 'migration_io_failed'): MisplacedCodexThreadMigrationSkip {
   return {
     conversationId: conversation.id,
     providerThreadId: conversation.providerThreadId!,
@@ -173,7 +173,7 @@ function skippedBeforeTarget(conversation: ZeusConversationRecord, reason: 'sour
   };
 }
 
-function isStoredSourceCandidate(conversation: ZeusConversationRecord, sourceSessions: string): boolean {
+function isStoredSourceCandidate(conversation: AstraConversationRecord, sourceSessions: string): boolean {
   if (!conversation.providerThreadId || !conversation.providerThreadPath || !isAbsolute(conversation.providerThreadPath)) return false;
   return isPathInsideRoot(resolve(conversation.providerThreadPath), sourceSessions) && resolve(conversation.providerThreadPath) !== sourceSessions;
 }

@@ -10,11 +10,11 @@ import {
   isNonCodexAiCliAdapterId,
   listAiCliAdapters,
   type NonCodexAiCliAdapterId,
-} from '@zeus/ai-runtime';
+} from '@astra/ai-runtime';
 import { createDefaultProjectConfig, normalizeProjectConfig, type ProjectConfigSnapshot } from './projectCore.js';
 import { buildAutoUpdatePolicy, detectReleaseReadiness, readReleaseUpdateStatus, type ReleaseUpdateArtifactArch, type ReleaseUpdateStatus } from './releaseCore.js';
 import { getSecretPresenceLabel, type SecretStore } from './securityCore.js';
-import { commandNeedsHighRiskConfirmation, isTaskAttachmentField, type TaskAttachmentField } from '@zeus/shared';
+import { commandNeedsHighRiskConfirmation, isTaskAttachmentField, type TaskAttachmentField } from '@astra/shared';
 import {
   CommandArtifactRepository,
   CommandDefinitionRepository,
@@ -25,10 +25,10 @@ import {
   SettingRepository,
   TaskEventRepository,
   TaskRepository,
-  type ZeusConversationWithMessagesRecord,
-  type ZeusProjectRecord,
-  type ZeusTaskRecord,
-} from '@zeus/storage';
+  type AstraConversationWithMessagesRecord,
+  type AstraProjectRecord,
+  type AstraTaskRecord,
+} from '@astra/storage';
 import { type TaskStatus } from './taskCore.js';
 import { createTelegramBotMessageClient, getTelegramConfigurationState, type TelegramCommand, type TelegramCommandResponse, type TelegramMessageSender, type TelegramPollingService, type TelegramUpdate } from './telegramAdapter.js';
 import { type FastifyInstance, type FastifyRequest } from 'fastify';
@@ -204,7 +204,7 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
       .map((entry) => `${entry.stream}: ${entry.text}`)
       .join('\n')
       .slice(0, 1200);
-    const text = ['Zeus Runtime 阶段摘要', `任务：${task.title} (${task.id})`, `会话：${session.id}`, `日志数：${logCount}`, '最近真实日志：', recentLogs].join('\n');
+    const text = ['Astra Runtime 阶段摘要', `任务：${task.title} (${task.id})`, `会话：${session.id}`, `日志数：${logCount}`, '最近真实日志：', recentLogs].join('\n');
     const sender = createTelegramBotMessageClient({ token });
     try {
       const results = await Promise.all(chatIds.map((chatId) => sendTelegramNotificationOnce(sender, chatId, text)));
@@ -252,14 +252,14 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
 
   function assertTelegramCommandInputKeys(value: object, allowedKeys: readonly string[]): void {
     const allowed = new Set(allowedKeys);
-    if (Object.keys(value).some((key) => !allowed.has(key))) throw telegramCommandRouteError('ZEUS_TELEGRAM_COMMAND_INVALID', 'Telegram command input contains unsupported fields.', 400);
+    if (Object.keys(value).some((key) => !allowed.has(key))) throw telegramCommandRouteError('ASTRA_TELEGRAM_COMMAND_INVALID', 'Telegram command input contains unsupported fields.', 400);
   }
 
   function parseTelegramNotificationSettingsInput(value: UpdateTelegramNotificationSettingsBody, fallback: TelegramNotificationSettingsSnapshot): TelegramNotificationSettingsSnapshot {
-    if (value.enabled !== undefined && typeof value.enabled !== 'boolean') throw telegramCommandRouteError('ZEUS_INVALID_TELEGRAM_NOTIFICATION_SETTINGS', 'Telegram enabled must be a boolean.', 400);
-    if (value.silentMode !== undefined && typeof value.silentMode !== 'boolean') throw telegramCommandRouteError('ZEUS_INVALID_TELEGRAM_NOTIFICATION_SETTINGS', 'Telegram silentMode must be a boolean.', 400);
+    if (value.enabled !== undefined && typeof value.enabled !== 'boolean') throw telegramCommandRouteError('ASTRA_INVALID_TELEGRAM_NOTIFICATION_SETTINGS', 'Telegram enabled must be a boolean.', 400);
+    if (value.silentMode !== undefined && typeof value.silentMode !== 'boolean') throw telegramCommandRouteError('ASTRA_INVALID_TELEGRAM_NOTIFICATION_SETTINGS', 'Telegram silentMode must be a boolean.', 400);
     if (value.chatIds !== undefined && (!Array.isArray(value.chatIds) || value.chatIds.length > 256 || !value.chatIds.every((chatId) => Number.isSafeInteger(chatId) && chatId > 0))) {
-      throw telegramCommandRouteError('ZEUS_INVALID_TELEGRAM_NOTIFICATION_SETTINGS', 'Telegram chatIds must contain at most 256 positive safe integers.', 400);
+      throw telegramCommandRouteError('ASTRA_INVALID_TELEGRAM_NOTIFICATION_SETTINGS', 'Telegram chatIds must contain at most 256 positive safe integers.', 400);
     }
     return normalizeTelegramNotificationSettings(
       {
@@ -273,7 +273,7 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
 
   function parseTelegramSecuritySettingsInput(value: UpdateTelegramSecuritySettingsBody, fallback: TelegramSecuritySettingsSnapshot): TelegramSecuritySettingsSnapshot {
     if (value.allowedUserIds !== undefined && (!Array.isArray(value.allowedUserIds) || value.allowedUserIds.length > 256 || !value.allowedUserIds.every((userId) => Number.isSafeInteger(userId) && userId > 0))) {
-      throw telegramCommandRouteError('ZEUS_INVALID_TELEGRAM_SECURITY_SETTINGS', 'Telegram allowedUserIds must contain at most 256 positive safe integers.', 400);
+      throw telegramCommandRouteError('ASTRA_INVALID_TELEGRAM_SECURITY_SETTINGS', 'Telegram allowedUserIds must contain at most 256 positive safe integers.', 400);
     }
     return normalizeTelegramSecuritySettings({ allowedUserIds: value.allowedUserIds ?? fallback.allowedUserIds }, fallback);
   }
@@ -281,12 +281,12 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
   function parseTelegramDispatchPreviewInput(value: TelegramDispatchPreviewBody): TelegramUpdate {
     assertTelegramCommandInputKeys(value as unknown as Record<string, unknown>, ['updateId', 'chatId', 'userId', 'text', 'messageId', 'callbackQueryId', 'callbackData']);
     if (!Number.isSafeInteger(value.updateId) || !Number.isSafeInteger(value.chatId) || !Number.isSafeInteger(value.userId) || typeof value.text !== 'string' || value.text.length === 0 || value.text.length > 4_096) {
-      throw telegramCommandRouteError('ZEUS_INVALID_TELEGRAM_UPDATE', 'Telegram update payload is invalid or exceeds the 4096 character preview budget.', 400);
+      throw telegramCommandRouteError('ASTRA_INVALID_TELEGRAM_UPDATE', 'Telegram update payload is invalid or exceeds the 4096 character preview budget.', 400);
     }
-    if (value.messageId !== undefined && !Number.isSafeInteger(value.messageId)) throw telegramCommandRouteError('ZEUS_INVALID_TELEGRAM_UPDATE', 'Telegram messageId must be a safe integer.', 400);
-    if (value.callbackQueryId !== undefined && (typeof value.callbackQueryId !== 'string' || value.callbackQueryId.length > 256)) throw telegramCommandRouteError('ZEUS_INVALID_TELEGRAM_UPDATE', 'Telegram callbackQueryId is invalid.', 400);
+    if (value.messageId !== undefined && !Number.isSafeInteger(value.messageId)) throw telegramCommandRouteError('ASTRA_INVALID_TELEGRAM_UPDATE', 'Telegram messageId must be a safe integer.', 400);
+    if (value.callbackQueryId !== undefined && (typeof value.callbackQueryId !== 'string' || value.callbackQueryId.length > 256)) throw telegramCommandRouteError('ASTRA_INVALID_TELEGRAM_UPDATE', 'Telegram callbackQueryId is invalid.', 400);
     if (value.callbackData !== undefined && (typeof value.callbackData !== 'string' || Buffer.byteLength(value.callbackData, 'utf8') > 64))
-      throw telegramCommandRouteError('ZEUS_INVALID_TELEGRAM_UPDATE', 'Telegram callbackData exceeds 64 bytes.', 400);
+      throw telegramCommandRouteError('ASTRA_INVALID_TELEGRAM_UPDATE', 'Telegram callbackData exceeds 64 bytes.', 400);
     return value;
   }
 
@@ -345,14 +345,14 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
     const shellEnv: NodeJS.ProcessEnv = platformMutableState.runtimeSettings.shell.path
       ? {
           SHELL: platformMutableState.runtimeSettings.shell.path,
-          ZEUS_SHELL_LOGIN: platformMutableState.runtimeSettings.shell.login ? '1' : '0',
+          ASTRA_SHELL_LOGIN: platformMutableState.runtimeSettings.shell.login ? '1' : '0',
         }
-      : { ZEUS_SHELL_LOGIN: platformMutableState.runtimeSettings.shell.login ? '1' : '0' };
+      : { ASTRA_SHELL_LOGIN: platformMutableState.runtimeSettings.shell.login ? '1' : '0' };
     const mergedEnv = businessProcessEnvironment({
       ...process.env,
       ...platformMutableState.runtimeSettings.terminalEnv,
-      ZEUS_RUNTIME_TIMEOUT_SECONDS: String(platformMutableState.runtimeSettings.executionTimeoutSeconds),
-      ZEUS_CODEX_COMMAND_PATH: readManagedCodexStandalone().commandPath ?? '',
+      ASTRA_RUNTIME_TIMEOUT_SECONDS: String(platformMutableState.runtimeSettings.executionTimeoutSeconds),
+      ASTRA_CODEX_COMMAND_PATH: readManagedCodexStandalone().commandPath ?? '',
       ...shellEnv,
     });
     return {
@@ -581,7 +581,7 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
   function buildReleaseStatusSnapshot(): ReleaseStatusSnapshot {
     const signingConfigured = Boolean(releaseEnvironment.CSC_LINK && releaseEnvironment.CSC_KEY_PASSWORD);
     const notarizationConfigured = Boolean(releaseEnvironment.APPLE_ID && releaseEnvironment.APPLE_APP_SPECIFIC_PASSWORD && releaseEnvironment.APPLE_TEAM_ID);
-    const caskPath = `${projectRoot}/Casks/zeus.rb`;
+    const caskPath = `${projectRoot}/Casks/astra.rb`;
     const workflowPath = `${projectRoot}/.github/workflows/release.yml`;
     const configuredCurrentVersion = typeof options.currentAppVersion === 'function' ? options.currentAppVersion().trim() : options.currentAppVersion?.trim();
     const currentVersion = configuredCurrentVersion || readProjectVersion(projectRoot);
@@ -610,7 +610,7 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
       },
       homebrewCask: {
         configured: existsSync(caskPath),
-        label: existsSync(caskPath) ? '已检测到 Casks/zeus.rb' : '等待 Homebrew cask 文件',
+        label: existsSync(caskPath) ? '已检测到 Casks/astra.rb' : '等待 Homebrew cask 文件',
       },
       releaseWorkflow: {
         configured: releaseWorkflowConfigured,
@@ -663,7 +663,7 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
     if (url.searchParams.get('token') === options.apiToken) return true;
     const protocol = request.headers['sec-websocket-protocol'];
     const protocols = Array.isArray(protocol) ? protocol : typeof protocol === 'string' ? protocol.split(',').map((item) => item.trim()) : [];
-    return protocols.includes(`zeus-token.${toBase64Url(options.apiToken)}`);
+    return protocols.includes(`astra-token.${toBase64Url(options.apiToken)}`);
   }
 
   function toBase64Url(value: string): string {
@@ -685,7 +685,7 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
         return formatTelegramHelp(await readTelegramToken());
       case 'projects': {
         const rows = projects.list();
-        if (rows.length === 0) return '项目列表为空。请先在 Zeus 桌面端添加真实本地代码库。';
+        if (rows.length === 0) return '项目列表为空。请先在 Astra 桌面端添加真实本地代码库。';
         return `项目列表：\n${rows.map((project) => `- ${project.name} (${project.id}) ${project.localPath}`).join('\n')}`;
       }
       case 'tasks': {
@@ -721,7 +721,7 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
       case 'continue':
         return continueTelegramTask(command.args[0]);
       default:
-        return '未知 Zeus 远程命令。';
+        return '未知 Astra 远程命令。';
     }
   }
 
@@ -730,7 +730,7 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
     const polling = getTelegramPollingService()?.status();
     // Help 是远程入口的安全边界说明；只展示配置状态和命令格式，不回显 token、路径密钥或终端输出。
     return [
-      'Zeus 远程命令帮助',
+      'Astra 远程命令帮助',
       '可用命令：',
       '/projects',
       '/commands [project]',
@@ -753,7 +753,7 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
   function formatTelegramCommandMenu(projectIdentifier: string | undefined, editOriginalMessage: boolean): TelegramCommandResponse {
     if (!projectIdentifier) {
       const rows = projects.list();
-      if (rows.length === 0) return { text: '项目列表为空。请先在 Zeus 桌面端添加真实本地代码库。' };
+      if (rows.length === 0) return { text: '项目列表为空。请先在 Astra 桌面端添加真实本地代码库。' };
       return {
         text: '选择要执行命令的项目：',
         inlineKeyboard: rows.map((project) => [
@@ -770,7 +770,7 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
     const commands = commandDefinitions.listMerged(project.id, true).filter((command) => command.telegramEnabled);
     if (commands.length === 0) {
       return {
-        text: `${project.name} 当前没有已授权的 Telegram 命令。请在 Zeus 桌面端逐条开启。`,
+        text: `${project.name} 当前没有已授权的 Telegram 命令。请在 Astra 桌面端逐条开启。`,
         inlineKeyboard: [[{ text: '返回项目', callbackData: telegramCallbackData('projects') }]],
         editOriginalMessage,
       };
@@ -858,19 +858,19 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
       ...(update?.callbackData && update.messageId ? { messageId: update.messageId } : {}),
     });
     return {
-      text: [`命令已启动：${command.title}`, `项目：${project.name}`, `执行 ID：${run.id}`, `状态：${run.status}`, 'Zeus 会在同一条命令消息中更新进度；完成后回传已登记产物。'].join('\n'),
+      text: [`命令已启动：${command.title}`, `项目：${project.name}`, `执行 ID：${run.id}`, `状态：${run.status}`, 'Astra 会在同一条命令消息中更新进度；完成后回传已登记产物。'].join('\n'),
       editOriginalMessage: Boolean(update?.callbackData),
     };
   }
 
-  function resolveTelegramProject(identifier: string): ZeusProjectRecord | undefined {
+  function resolveTelegramProject(identifier: string): AstraProjectRecord | undefined {
     const normalized = identifier.trim().toLocaleLowerCase();
     return projects.list().find((project) => {
       return project.id.toLocaleLowerCase() === normalized || project.name.trim().toLocaleLowerCase() === normalized;
     });
   }
 
-  function parseTelegramCommandParameters(parameters: import('@zeus/shared').CommandParameterDefinition[], args: string[]): { parameters: Record<string, string | number | boolean> } | { error: string } {
+  function parseTelegramCommandParameters(parameters: import('@astra/shared').CommandParameterDefinition[], args: string[]): { parameters: Record<string, string | number | boolean> } | { error: string } {
     const values: Record<string, string | number | boolean> = {};
     for (const arg of args) {
       const separatorIndex = arg.indexOf('=');
@@ -897,7 +897,7 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
 
   function formatTelegramCommandApiFailure(response: { json: <T>() => T; statusCode: number }): string {
     const payload = response.json<{ message?: string; error?: string; issues?: Array<{ message?: string }> }>();
-    return [`命令请求被 Zeus 拒绝（${response.statusCode}）。`, payload.message ?? payload.error ?? '未知错误', ...(payload.issues ?? []).map((issue) => `- ${issue.message ?? '参数无效'}`)].join('\n');
+    return [`命令请求被 Astra 拒绝（${response.statusCode}）。`, payload.message ?? payload.error ?? '未知错误', ...(payload.issues ?? []).map((issue) => `- ${issue.message ?? '参数无效'}`)].join('\n');
   }
 
   function telegramCallbackData(action: 'projects' | 'project' | 'detail' | 'run', ...parts: string[]): string {
@@ -980,7 +980,7 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
     }
   }
 
-  function formatTelegramCommandRunStatus(run: import('@zeus/shared').CommandRun): string {
+  function formatTelegramCommandRunStatus(run: import('@astra/shared').CommandRun): string {
     const logs = run.runtimeSessionId ? runtimeSessions.listRecentLogs(run.runtimeSessionId, 8) : [];
     const tail = logs
       .filter((log) => log.stream === 'stdout' || log.stream === 'stderr')
@@ -1013,11 +1013,11 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
     }
   }
 
-  function formatTelegramTaskListRow(task: ZeusTaskRecord): string {
+  function formatTelegramTaskListRow(task: AstraTaskRecord): string {
     return `- ${task.title} (${task.id}) 状态：${task.status}；更新：${task.updatedAt}；下一步：${formatTelegramTaskNextAction(task)}`;
   }
 
-  function formatTelegramTaskNextAction(task: ZeusTaskRecord): string {
+  function formatTelegramTaskNextAction(task: AstraTaskRecord): string {
     switch (task.status) {
       case 'draft':
       case 'ready':
@@ -1037,7 +1037,7 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
     }
   }
 
-  function formatTelegramTaskStatus(task: ZeusTaskRecord): string {
+  function formatTelegramTaskStatus(task: AstraTaskRecord): string {
     const runtimeLine = formatTelegramTaskRuntimeStatus(task);
     const recentEvents = taskEvents.listByTask(task.id).slice(-3);
     // /status 是远程排障入口：只汇总本地事实源，不读取终端长正文，也不伪造 Runtime 进度。
@@ -1052,7 +1052,7 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
     ].join('\n');
   }
 
-  function formatTelegramTaskRuntimeStatus(task: ZeusTaskRecord): string {
+  function formatTelegramTaskRuntimeStatus(task: AstraTaskRecord): string {
     const sessions = collectTaskRuntimeSessions(task);
     if (sessions.length === 0) return 'Runtime：暂无运行中会话';
     const counts = sessions.reduce<Record<string, number>>((acc, session) => {
@@ -1064,7 +1064,7 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
       .join('，')}`;
   }
 
-  function collectTaskRuntimeSessions(task: ZeusTaskRecord): AiRuntimeSession[] {
+  function collectTaskRuntimeSessions(task: AstraTaskRecord): AiRuntimeSession[] {
     const memorySessions = aiRuntimeManager.listSessions().filter((session) => session.taskId === task.id);
     const memorySessionIds = new Set(memorySessions.map((session) => session.id));
     const persistedSessions = runtimeSessions
@@ -1089,7 +1089,7 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
     return createTelegramRuntimeConfirmation('run', project, task, () => runTelegramTaskAfterConfirmation(project, task.id));
   }
 
-  async function runTelegramTaskAfterConfirmation(project: ZeusProjectRecord, taskId: string): Promise<string> {
+  async function runTelegramTaskAfterConfirmation(project: AstraProjectRecord, taskId: string): Promise<string> {
     const task = tasks.getById(taskId);
     if (!task) return `未找到任务：${taskId}`;
     const adapterId = platformMutableState.runtimeSettings.defaultAdapterId;
@@ -1212,8 +1212,8 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
 
   async function createTelegramRuntimeConfirmation(
     action: TelegramRuntimeConfirmation['action'],
-    project: ZeusProjectRecord,
-    task: ZeusTaskRecord,
+    project: AstraProjectRecord,
+    task: AstraTaskRecord,
     execute: () => Promise<string>,
     options: { affectsTaskStatus?: boolean } = {},
   ): Promise<string> {
@@ -1395,7 +1395,7 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
     return telegramConfirmationTtlMs <= 0 || Date.now() > confirmation.expiresAt;
   }
 
-  function createTaskRuntimePrompt(task: ZeusTaskRecord, descriptionSupplement?: string): string {
+  function createTaskRuntimePrompt(task: AstraTaskRecord, descriptionSupplement?: string): string {
     return buildAiRuntimePrompt({
       taskTitle: task.title,
       taskType: task.taskType,
@@ -1409,7 +1409,7 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
     });
   }
 
-  function taskPushContentAttachmentFields(taskType: ZeusTaskRecord['taskType']): ReadonlySet<TaskAttachmentField> {
+  function taskPushContentAttachmentFields(taskType: AstraTaskRecord['taskType']): ReadonlySet<TaskAttachmentField> {
     return new Set<TaskAttachmentField>(
       taskType === 'defect'
         ? (['defectCurrentState', 'defectExpectedOutcome', 'defectReproductionSteps'] as const)
@@ -1419,7 +1419,7 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
     );
   }
 
-  function getNonCodexTaskAttachmentsUnsupportedMessage(adapterId: NonCodexAiCliAdapterId, task: ZeusTaskRecord): string | null {
+  function getNonCodexTaskAttachmentsUnsupportedMessage(adapterId: NonCodexAiCliAdapterId, task: AstraTaskRecord): string | null {
     const sourceContext = parseTaskSourceContext(task);
     const contentFields = taskPushContentAttachmentFields(task.taskType);
     const hasTaskPushAttachments =
@@ -1432,9 +1432,9 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
     return hasTaskPushAttachments ? `Runtime adapter ${adapterId} 不支持任务附件，未启动会话。` : null;
   }
 
-  function assertNonCodexTaskAttachmentsSupported(adapterId: NonCodexAiCliAdapterId, task: ZeusTaskRecord): void {
+  function assertNonCodexTaskAttachmentsSupported(adapterId: NonCodexAiCliAdapterId, task: AstraTaskRecord): void {
     const unsupportedMessage = getNonCodexTaskAttachmentsUnsupportedMessage(adapterId, task);
-    if (unsupportedMessage) throw nativeApiError('ZEUS_NON_CODEX_TASK_ATTACHMENTS_UNSUPPORTED', unsupportedMessage);
+    if (unsupportedMessage) throw nativeApiError('ASTRA_NON_CODEX_TASK_ATTACHMENTS_UNSUPPORTED', unsupportedMessage);
   }
 
   function resolveExistingRuntimeSessionAdapter(command: string): AiCliAdapterDescriptor | null {
@@ -1455,7 +1455,7 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
     return candidates.size === 1 ? (candidates.values().next().value ?? null) : null;
   }
 
-  function createNonCodexTaskRuntimeInvocation(adapterId: NonCodexAiCliAdapterId, project: ZeusProjectRecord, task: ZeusTaskRecord, instruction?: string, prompt = createTaskRuntimePrompt(task, instruction), commandPathOverride?: string) {
+  function createNonCodexTaskRuntimeInvocation(adapterId: NonCodexAiCliAdapterId, project: AstraProjectRecord, task: AstraTaskRecord, instruction?: string, prompt = createTaskRuntimePrompt(task, instruction), commandPathOverride?: string) {
     assertNonCodexTaskAttachmentsSupported(adapterId, task);
     // 项目级默认模型已移除；非 Codex 适配直接沿用全局 Runtime 模型。
     return createNonCodexAiCliAdapterInvocation(adapterId, prompt, {
@@ -1465,7 +1465,7 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
     });
   }
 
-  function buildNonCodexLegacyContinuationPrompt(context: WritableNonCodexLegacyConversationContext, task: ZeusTaskRecord): string {
+  function buildNonCodexLegacyContinuationPrompt(context: WritableNonCodexLegacyConversationContext, task: AstraTaskRecord): string {
     const recentHistory = context.conversation.messages
       // 产品诊断不进入模型上下文，包括未来恢复的历史会话。
       .filter((message) => message.source !== 'zeus_system')
@@ -1486,7 +1486,7 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
 
   type NonCodexLiveSessionResolution = { type: 'writable'; session: AiRuntimeSession } | { type: 'missing-or-stopped' } | { type: 'mismatch'; reason: string };
 
-  function resolveNonCodexLiveSession(project: ZeusProjectRecord, context: WritableNonCodexLegacyConversationContext): NonCodexLiveSessionResolution {
+  function resolveNonCodexLiveSession(project: AstraProjectRecord, context: WritableNonCodexLegacyConversationContext): NonCodexLiveSessionResolution {
     const sessionId = context.conversation.sessionId;
     if (!sessionId) return { type: 'missing-or-stopped' };
     const session = aiRuntimeManager.getSession(sessionId);
@@ -1524,10 +1524,10 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
   }
 
   async function reconnectNonCodexLegacyConversationRuntime(
-    project: ZeusProjectRecord,
+    project: AstraProjectRecord,
     context: WritableNonCodexLegacyConversationContext,
     previousSessionId: string,
-  ): Promise<{ runtimeSession: AiRuntimeSession; conversation: ZeusConversationWithMessagesRecord } | { runtimeError: { message: string } }> {
+  ): Promise<{ runtimeSession: AiRuntimeSession; conversation: AstraConversationWithMessagesRecord } | { runtimeError: { message: string } }> {
     const conversation = context.conversation;
     if (!conversation.taskId) {
       return { runtimeError: { message: '当前对话未绑定任务，无法自动续接 Runtime。' } };
@@ -1613,7 +1613,7 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
     }
   }
 
-  function createTaskRuntimeConversation(adapterId: NonCodexAiCliAdapterId, adapterCommand: string, project: ZeusProjectRecord, task: ZeusTaskRecord, prompt: string, eventType: string): ZeusConversationWithMessagesRecord {
+  function createTaskRuntimeConversation(adapterId: NonCodexAiCliAdapterId, adapterCommand: string, project: AstraProjectRecord, task: AstraTaskRecord, prompt: string, eventType: string): AstraConversationWithMessagesRecord {
     const createdAt = new Date().toISOString();
     const conversation = conversations.create({
       projectId: project.id,
@@ -1639,7 +1639,7 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
     });
     const withMessages = conversations.getById(conversation.id);
     if (!withMessages) {
-      throw new Error(`Zeus conversation not found: ${conversation.id}`);
+      throw new Error(`Astra conversation not found: ${conversation.id}`);
     }
     return withMessages;
   }

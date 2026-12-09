@@ -11,7 +11,7 @@ export type SystemWindowKind = 'git-push' | 'git-update' | 'git-commit' | 'task-
 /** 原生控制按钮由系统绘制，内容区只提供标题和拖动区域。 */
 export function SystemWindowTitleBar({ title }: { title: string }) {
   return (
-    <div className="zeus-system-window-titlebar" aria-hidden="true">
+    <div className="astra-system-window-titlebar" aria-hidden="true">
       <span>{title}</span>
     </div>
   );
@@ -28,11 +28,11 @@ export function SystemWindowPortal(props: { kind: SystemWindowKind; title: strin
   closeRef.current = props.onClose;
   useLayoutEffect(() => {
     /** 会话隐藏后重新显示时，重新分配原生窗口身份。 */
-    const name = `zeus-system:${props.kind}:${crypto.randomUUID()}`;
+    const name = `astra-system:${props.kind}:${crypto.randomUUID()}`;
     /** 桌面桥接仅用于窗口生命周期，业务调用保持原授权。 */
-    const bridge = window.zeus;
+    const bridge = window.astra;
     if (!bridge?.updateSystemWindow || !bridge.onSystemWindowCloseRequest) {
-      setError('系统窗口服务尚未就绪，请更新并重启 Zeus。');
+      setError('系统窗口服务尚未就绪，请更新并重启 Astra。');
       return;
     }
     /** about:blank 保留同源 DOM；主进程只允许固定名称与空白地址。 */
@@ -107,7 +107,7 @@ export function SystemWindowPortal(props: { kind: SystemWindowKind; title: strin
     /** 内容提交到该文档后再显示；已离开的窗口不能回写显示错误。 */
     let cancelled = false;
     const frame = window.requestAnimationFrame(() => {
-      void window.zeus?.updateSystemWindow(target.name, 'show').catch((reason: unknown) => {
+      void window.astra?.updateSystemWindow(target.name, 'show').catch((reason: unknown) => {
         if (!cancelled) setError(reason instanceof Error ? reason.message : '系统窗口无法显示。');
       });
     });

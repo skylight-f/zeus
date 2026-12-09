@@ -16,7 +16,7 @@ interface CodexConfigImportSettingsProps {
 const copy = {
   'zh-CN': {
     title: '从 Codex App 导入配置',
-    help: '把 Codex 的指令、规则、提示词、技能以及 Computer/Browser 工具组件复制到 Zeus 专属目录。不会导入账号、密钥或历史会话。',
+    help: '把 Codex 的指令、规则、提示词、技能以及 Computer/Browser 工具组件复制到 Astra 专属目录。不会导入账号、密钥或历史会话。',
     scan: '重新检查',
     importing: '正在导入…',
     activating: '正在启用…',
@@ -24,13 +24,13 @@ const copy = {
     activate: '重试启用',
     empty: '没有发现可安全导入的 Codex 配置。',
     source: '来源',
-    target: 'Zeus 目录',
+    target: 'Astra 目录',
     skipped: (count: number) => `另有 ${count} 项因缺失、安全限制、格式不支持或属于可重装运行缓存而跳过。`,
     completed: (count: number, active: boolean) => (active ? `已导入并启用 ${count} 项；新 Codex 会话将直接使用这些配置。` : `已导入 ${count} 项，但新的 Codex 运行服务尚未就绪。`),
   },
   'en-US': {
     title: 'Import configuration from Codex App',
-    help: 'Copy Codex instructions, rules, prompts, skills, and Computer/Browser tool components into the Zeus-owned directory. Accounts, secrets, and conversation history are excluded.',
+    help: 'Copy Codex instructions, rules, prompts, skills, and Computer/Browser tool components into the Astra-owned directory. Accounts, secrets, and conversation history are excluded.',
     scan: 'Check again',
     importing: 'Importing…',
     activating: 'Enabling…',
@@ -38,7 +38,7 @@ const copy = {
     activate: 'Retry enabling',
     empty: 'No Codex configuration is available for safe import.',
     source: 'Source',
-    target: 'Zeus directory',
+    target: 'Astra directory',
     skipped: (count: number) => `${count} additional item(s) were skipped because they are missing, unsafe, unsupported, or generated runtime cache.`,
     completed: (count: number, active: boolean) => (active ? `${count} item(s) imported and enabled. New Codex conversations will use this configuration.` : `${count} item(s) imported, but the fresh Codex runtime is not ready.`),
   },

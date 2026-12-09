@@ -9,9 +9,9 @@ import type {
   AutomationTaskRepository,
   ConversationRepository,
   ConversationSubmissionRepository,
-  ZeusProjectRecord,
-} from '@zeus/storage';
-import { automationEventStatusId, localParts, parseAutomationOnceAt, parseAutomationWeekdays, zonedLocalToUtc, type AutomationDispatchTarget, type AutomationExecutionReference, type AutomationExecutionState } from '@zeus/shared';
+  AstraProjectRecord,
+} from '@astra/storage';
+import { automationEventStatusId, localParts, parseAutomationOnceAt, parseAutomationWeekdays, zonedLocalToUtc, type AutomationDispatchTarget, type AutomationExecutionReference, type AutomationExecutionState } from '@astra/shared';
 
 export interface AutomationDispatchResult {
   conversationId: string;
@@ -26,20 +26,20 @@ export interface AutomationSchedulerOptions {
   /** 按原规则修订或原事件序号解释退役项目状态，不扩大多项目筛选范围。 */
   resolveLegacyTaskStatus?(projectId: string, statusId: string, source: { revisionId: string } | { eventSequence: number }): string;
   /** 接纳前解析并冻结任务与项目绑定，任务池为空返回明确跳过。 */
-  prepareAction?(input: { run: AutomationRunRecord; snapshot: AutomationDefinitionSnapshot; project: ZeusProjectRecord; target: AutomationDispatchTarget }): Promise<{ taskId: string; employeeId: string } | null>;
+  prepareAction?(input: { run: AutomationRunRecord; snapshot: AutomationDefinitionSnapshot; project: AstraProjectRecord; target: AutomationDispatchTarget }): Promise<{ taskId: string; employeeId: string } | null>;
   /** 每次只接纳一个已冻结目标，准确引用由调度器耐久保存。 */
-  dispatchAction?(input: { run: AutomationRunRecord; snapshot: AutomationDefinitionSnapshot; project: ZeusProjectRecord; target: AutomationDispatchTarget }): Promise<AutomationExecutionReference | null>;
+  dispatchAction?(input: { run: AutomationRunRecord; snapshot: AutomationDefinitionSnapshot; project: AstraProjectRecord; target: AutomationDispatchTarget }): Promise<AutomationExecutionReference | null>;
   /** 读取真实工作或完整流程，暂停不等于终态。 */
   readExecution?(reference: AutomationExecutionReference): AutomationExecutionState | undefined;
   tasks: AutomationTaskRepository;
   runs: AutomationRunRepository;
   conversations: ConversationRepository;
   submissions: ConversationSubmissionRepository;
-  getProject(projectId: string): ZeusProjectRecord | undefined;
-  /** 无项目运行按需创建 Zeus 托管的临时会话工作区。 */
-  ensureTemporaryWorkspace(runId: string): ZeusProjectRecord;
+  getProject(projectId: string): AstraProjectRecord | undefined;
+  /** 无项目运行按需创建 Astra 托管的临时会话工作区。 */
+  ensureTemporaryWorkspace(runId: string): AstraProjectRecord;
   /** 一次派发接收整组冻结项目，只能产生一个会话。 */
-  dispatch(input: { run: AutomationRunRecord; snapshot: AutomationDefinitionSnapshot; project: ZeusProjectRecord; projects: ZeusProjectRecord[] }): Promise<AutomationDispatchResult>;
+  dispatch(input: { run: AutomationRunRecord; snapshot: AutomationDefinitionSnapshot; project: AstraProjectRecord; projects: AstraProjectRecord[] }): Promise<AutomationDispatchResult>;
   save(): Promise<void>;
   now(): string;
   publish(type: string, payload: Record<string, unknown>): void;
@@ -52,7 +52,7 @@ export interface AutomationScheduler {
 
 const interactionConversationStages = new Set(['waiting_user', 'waiting_approval', 'paused', 'archived']);
 /** 删除规则只取消尚未接纳的目标，已接纳工作仍按原引用结算。 */
-const deletedTargetReason = 'ZEUS_AUTOMATION_DELETED: 自动化已删除，未接纳的目标已取消。';
+const deletedTargetReason = 'ASTRA_AUTOMATION_DELETED: 自动化已删除，未接纳的目标已取消。';
 /** 读取系统原生电源状态，不改变休眠设置或唤醒显示器。 */
 const readSystemPowerState = promisify(execFile);
 
@@ -66,7 +66,7 @@ async function systemReadyForAutomationDispatch(): Promise<boolean> {
     const capabilities = /^Current System Capabilities are:([^\r\n]*)/mu.exec(stdout)?.[1];
     return !/^(?:Current Power State|Desired State):\s*[0-3]\s*$/mu.test(stdout) && (capabilities === undefined || /\bGraphics\b/u.test(capabilities));
   } catch (error) {
-    console.warn('Zeus 自动化未能读取 macOS 电源状态，沿用现有派发流程。', error);
+    console.warn('Astra 自动化未能读取 macOS 电源状态，沿用现有派发流程。', error);
     return true;
   }
 }
@@ -245,7 +245,7 @@ export function createAutomationScheduler(options: AutomationSchedulerOptions): 
     if (run.status === 'outcome_unknown') return;
     // 结果未知时暂停后续调度，避免旧操作仍在执行而新队列继续产生副作用。
     if (options.tasks.getById(run.automationId)) options.tasks.setStatus(run.automationId, 'paused');
-    options.runs.setTerminal(run.id, 'outcome_unknown', 'ZEUS_AUTOMATION_DISPATCH_OUTCOME_UNKNOWN', message);
+    options.runs.setTerminal(run.id, 'outcome_unknown', 'ASTRA_AUTOMATION_DISPATCH_OUTCOME_UNKNOWN', message);
     options.publish('automation.run.terminal', { automationId: run.automationId, runId: run.id, projectId: run.projectId, status: 'outcome_unknown', unread: true });
   }
 
@@ -274,7 +274,7 @@ export function createAutomationScheduler(options: AutomationSchedulerOptions): 
       const deletedDispatch = candidate.status === 'dispatching' && !options.tasks.getById(candidate.automationId);
       const run = deletedDispatch ? reconcileDeletedDispatch(candidate) : candidate;
       /** 持久化原因按错误码识别，文案调整不改变旧运行的取消语义。 */
-      const cancelledByDeletion = run.dispatchTargets.some((target) => target.status === 'skipped' && target.reason?.startsWith('ZEUS_AUTOMATION_DELETED:'));
+      const cancelledByDeletion = run.dispatchTargets.some((target) => target.status === 'skipped' && target.reason?.startsWith('ASTRA_AUTOMATION_DELETED:'));
       /** 未决回执不能当作取消成功；仍有工作时继续等其真实结果。 */
       if (deletedDispatch && run.status === 'dispatching' && run.executionReferences.length === 0) {
         markOutcomeUnknown(run, run.dispatchTargets.find((target) => target.status === 'accepting')?.reason ?? '删除后的接纳结果尚不能核对。');
@@ -285,8 +285,8 @@ export function createAutomationScheduler(options: AutomationSchedulerOptions): 
         continue;
       }
       if (run.status === 'running' && run.dispatchCompletedAt && run.executionReferences.length === 0) {
-        if (cancelledByDeletion) settle(run, 'cancelled', 'ZEUS_AUTOMATION_DELETED', '自动化已删除，尚未接纳的工作已取消。');
-        else settle(run, 'blocked', 'ZEUS_AUTOMATION_NO_ELIGIBLE_TASK', '全部目标均无可领取任务，本次没有执行工作。');
+        if (cancelledByDeletion) settle(run, 'cancelled', 'ASTRA_AUTOMATION_DELETED', '自动化已删除，尚未接纳的工作已取消。');
+        else settle(run, 'blocked', 'ASTRA_AUTOMATION_NO_ELIGIBLE_TASK', '全部目标均无可领取任务，本次没有执行工作。');
         continue;
       }
       if ((run.status === 'running' || run.status === 'awaiting_review' || run.status === 'outcome_unknown' || deletedDispatch) && run.executionReferences.length > 0) {
@@ -308,9 +308,9 @@ export function createAutomationScheduler(options: AutomationSchedulerOptions): 
         const failed = states.find((state) => state?.status === 'failed');
         /** 全部执行均已停止后，准确保留用户取消结果，同时释放下一次独立触发。 */
         const cancelled = states.find((state) => state?.status === 'cancelled');
-        if (failed) settle(run, 'failed', failed.errorCode ?? 'ZEUS_AUTOMATION_EXECUTION_FAILED', failed.errorMessage ?? '关联工作或流程未完成。');
-        else if (cancelled) settle(run, 'cancelled', cancelled.errorCode ?? 'ZEUS_AUTOMATION_EXECUTION_CANCELLED', cancelled.errorMessage ?? '关联工作或流程已取消。');
-        else if (cancelledByDeletion) settle(run, 'cancelled', 'ZEUS_AUTOMATION_DELETED', '自动化已删除，部分未接纳的目标已取消。');
+        if (failed) settle(run, 'failed', failed.errorCode ?? 'ASTRA_AUTOMATION_EXECUTION_FAILED', failed.errorMessage ?? '关联工作或流程未完成。');
+        else if (cancelled) settle(run, 'cancelled', cancelled.errorCode ?? 'ASTRA_AUTOMATION_EXECUTION_CANCELLED', cancelled.errorMessage ?? '关联工作或流程已取消。');
+        else if (cancelledByDeletion) settle(run, 'cancelled', 'ASTRA_AUTOMATION_DELETED', '自动化已删除，部分未接纳的目标已取消。');
         else if (states.some((state) => state?.status === 'awaiting_review')) {
           /** 全部工作停止执行后，独立员工工作可排下一轮；项目流程继续等待验收。 */
           const updated = options.runs.markAwaitingReview(run.id);
@@ -331,9 +331,9 @@ export function createAutomationScheduler(options: AutomationSchedulerOptions): 
       }
       // 原会话可能同时存在其他轮次，不能用整条会话的完成态替代本次提交结果。
       if (submission.status === 'completed' || submission.status === 'resolved') settle(run, 'succeeded');
-      else if (submission.status === 'failed') settle(run, 'failed', 'ZEUS_AUTOMATION_DISPATCH_PROVIDER_FAILED', '模型运行失败。');
+      else if (submission.status === 'failed') settle(run, 'failed', 'ASTRA_AUTOMATION_DISPATCH_PROVIDER_FAILED', '模型运行失败。');
       else if (['cancelled', 'deleted', 'paused'].includes(submission.status) || (submission.status === 'active' && interactionConversationStages.has(conversation.stage))) {
-        settle(run, 'blocked', 'ZEUS_AUTOMATION_DISPATCH_INTERACTION_REQUIRED', '自动化运行需要用户处理审批、问题或恢复边界。');
+        settle(run, 'blocked', 'ASTRA_AUTOMATION_DISPATCH_INTERACTION_REQUIRED', '自动化运行需要用户处理审批、问题或恢复边界。');
       }
     }
   }
@@ -352,11 +352,11 @@ export function createAutomationScheduler(options: AutomationSchedulerOptions): 
     /** 只读取运行冻结修订，当前编辑不会影响剩余目标。 */
     const revision = options.tasks.getRevision(running.automationRevisionId);
     if (!revision) {
-      options.runs.setTerminal(running.id, 'blocked', 'ZEUS_AUTOMATION_CONFIG_TARGET_UNAVAILABLE', '运行修订已不可用。');
+      options.runs.setTerminal(running.id, 'blocked', 'ASTRA_AUTOMATION_CONFIG_TARGET_UNAVAILABLE', '运行修订已不可用。');
       return;
     }
     /** 身份迁移后旧运行不借用当前规则映射；原接纳工作终结后才释放串行占位。 */
-    const migratedTarget = running.dispatchTargets.find((target) => target.reason?.startsWith('ZEUS_AUTOMATION_EMPLOYEE_IDENTITY_MIGRATED:'));
+    const migratedTarget = running.dispatchTargets.find((target) => target.reason?.startsWith('ASTRA_AUTOMATION_EMPLOYEE_IDENTITY_MIGRATED:'));
     if (migratedTarget) {
       for (const target of running.dispatchTargets.filter((entry) => entry.status === 'accepting')) {
         /** 迁移时未知的外部接纳必须先核对，不能因暂缺运行引用就结束占位。 */
@@ -364,7 +364,7 @@ export function createAutomationScheduler(options: AutomationSchedulerOptions): 
           const accepted = options.runs.findAcceptedExecution(target);
           options.runs.updateDispatchTarget(running.id, { ...target, status: accepted ? 'accepted' : accepted === false ? 'skipped' : 'pending', reference: accepted || null, reason: accepted ? null : target.reason });
         } catch (error) {
-          if (!(error instanceof Error) || !error.message.startsWith('ZEUS_AUTOMATION_DISPATCH_OUTCOME_UNKNOWN:')) throw error;
+          if (!(error instanceof Error) || !error.message.startsWith('ASTRA_AUTOMATION_DISPATCH_OUTCOME_UNKNOWN:')) throw error;
           options.runs.pauseDispatch(running.id, errorCode(error), error.message);
           await options.save();
           return;
@@ -384,7 +384,7 @@ export function createAutomationScheduler(options: AutomationSchedulerOptions): 
         })
       )
         return;
-      options.runs.setTerminal(running.id, 'blocked', 'ZEUS_AUTOMATION_EMPLOYEE_IDENTITY_MIGRATED', migratedTarget.reason);
+      options.runs.setTerminal(running.id, 'blocked', 'ASTRA_AUTOMATION_EMPLOYEE_IDENTITY_MIGRATED', migratedTarget.reason);
       await options.save();
       return;
     }
@@ -413,16 +413,16 @@ export function createAutomationScheduler(options: AutomationSchedulerOptions): 
               continue;
             }
           }
-          if (revision.snapshot.action.kind === 'project_task' && !revision.snapshot.action.taskFilter) throw new Error('ZEUS_AUTOMATION_MIGRATION_REVIEW_REQUIRED: 原运行未冻结任务筛选，请核对规则后重新运行。');
+          if (revision.snapshot.action.kind === 'project_task' && !revision.snapshot.action.taskFilter) throw new Error('ASTRA_AUTOMATION_MIGRATION_REVIEW_REQUIRED: 原运行未冻结任务筛选，请核对规则后重新运行。');
           /** 手动、定时、事件和恢复都在准备新目标前核对实际用量。 */
           options.runs.assertDailyTokenBudget(running.automationId, options.now());
           assertFullAccessGrant(running, revision);
           /** 缺失项目明确阻塞，已有目标引用不被清空。 */
           const project = options.getProject(target.projectId) ?? (running.projectIds.length === 0 ? options.ensureTemporaryWorkspace(running.id) : undefined);
-          if (!project) throw new Error('ZEUS_AUTOMATION_CONFIG_TARGET_UNAVAILABLE: 目标项目已不可用。');
+          if (!project) throw new Error('ASTRA_AUTOMATION_CONFIG_TARGET_UNAVAILABLE: 目标项目已不可用。');
           /** 多项目领取按各自原状态语义核对，不能共享合并后的筛选列表。 */
           const snapshot = snapshotForProject(revision, project.id);
-          if (!options.prepareAction || !options.dispatchAction) throw new Error('ZEUS_AUTOMATION_ACTION_UNAVAILABLE: 员工工作入口不可用。');
+          if (!options.prepareAction || !options.dispatchAction) throw new Error('ASTRA_AUTOMATION_ACTION_UNAVAILABLE: 员工工作入口不可用。');
           if (!target.taskId || !target.employeeId) {
             /** 尚未接纳的目标只解析一次，跳过也须耐久记账。 */
             const prepared = await options.prepareAction({ run: options.runs.getById(running.id)!, snapshot, project, target });
@@ -460,12 +460,12 @@ export function createAutomationScheduler(options: AutomationSchedulerOptions): 
               continue;
             }
             /** 人工控制中止保留原目标，暂停可继续，删除由既有对账收口。 */
-            const interrupted = errorCode(error) === 'ZEUS_AUTOMATION_DISPATCH_INTERRUPTED';
+            const interrupted = errorCode(error) === 'ASTRA_AUTOMATION_DISPATCH_INTERRUPTED';
             options.runs.updateDispatchTarget(running.id, { ...target, status: 'pending', reason: interrupted ? null : error instanceof Error ? error.message : String(error) });
             if (!interrupted) {
               /** 部分接纳遇到日额度耗尽时保留原占位并等待下一自然日，其他错误仍需人工恢复。 */
               if (options.runs.getById(running.id)?.executionReferences.length) {
-                if (errorCode(error) !== 'ZEUS_AUTOMATION_BUDGET_TOKENS_EXHAUSTED') options.runs.pauseDispatch(running.id, errorCode(error), error instanceof Error ? error.message : String(error));
+                if (errorCode(error) !== 'ASTRA_AUTOMATION_BUDGET_TOKENS_EXHAUSTED') options.runs.pauseDispatch(running.id, errorCode(error), error instanceof Error ? error.message : String(error));
               } else options.runs.setTerminal(running.id, 'blocked', errorCode(error), error instanceof Error ? error.message : String(error));
             }
           } catch (reconciliationError) {
@@ -488,13 +488,13 @@ export function createAutomationScheduler(options: AutomationSchedulerOptions): 
     /** 普通会话仅恢复已有接纳回执，不再触发新会话。 */
     const accepted = options.runs.findAcceptedSubmission(running);
     if (accepted) options.runs.markRunning(running.id, accepted.conversationId, accepted.submissionId);
-    else options.runs.setTerminal(running.id, 'blocked', 'ZEUS_AUTOMATION_MIGRATION_REVIEW_REQUIRED', '普通会话自动化已停止，请选择数字员工或项目流程并重新运行。');
+    else options.runs.setTerminal(running.id, 'blocked', 'ASTRA_AUTOMATION_MIGRATION_REVIEW_REQUIRED', '普通会话自动化已停止，请选择数字员工或项目流程并重新运行。');
   }
 
   /** 逐次接纳核对冻结修订授权，撤销与配置变化立即阻止尚未派发的目标。 */
   function assertFullAccessGrant(run: AutomationRunRecord, revision: AutomationRevisionRecord): void {
     if (revision.snapshot.permissionMode === 'full-access' && !options.tasks.hasFullAccessGrant(run.automationId, revision.revision)) {
-      throw new Error('ZEUS_AUTOMATION_PERMISSION_GRANT_REQUIRED: 原运行修订的完全访问授权已失效，请保存并授权新修订后重新运行。');
+      throw new Error('ASTRA_AUTOMATION_PERMISSION_GRANT_REQUIRED: 原运行修订的完全访问授权已失效，请保存并授权新修订后重新运行。');
     }
   }
 
@@ -524,8 +524,8 @@ export function createAutomationScheduler(options: AutomationSchedulerOptions): 
 
 function errorCode(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
-  const match = /\b(ZEUS_[A-Z0-9_]+)\b/u.exec(message);
-  return match?.[1] ?? 'ZEUS_AUTOMATION_DISPATCH_FAILED';
+  const match = /\b(ASTRA_[A-Z0-9_]+)\b/u.exec(message);
+  return match?.[1] ?? 'ASTRA_AUTOMATION_DISPATCH_FAILED';
 }
 
 /** 返回严格晚于查询时刻的计划时间；规则已结束时返回空值。 */
@@ -538,7 +538,7 @@ export function computeNextRun(task: AutomationTaskRecord, from: Date): string |
   }
   if (task.triggerKind === 'interval') {
     const minutes = Number(task.triggerConfig.everyMinutes ?? 60);
-    if (!Number.isFinite(minutes) || minutes < 1) throw new Error('ZEUS_AUTOMATION_CONFIG_INTERVAL_INVALID: 间隔必须至少一分钟。');
+    if (!Number.isFinite(minutes) || minutes < 1) throw new Error('ASTRA_AUTOMATION_CONFIG_INTERVAL_INVALID: 间隔必须至少一分钟。');
     return new Date(from.getTime() + Math.trunc(minutes) * 60_000).toISOString();
   }
   if (task.triggerKind === 'rrule') return nextRrule(task, from);
@@ -599,7 +599,7 @@ function parseRruleNumbers(value: string, field: string, maximum: number): numbe
   const numbers = value.split(',').map((entry) => {
     /** 转换后仍需核对原文，防止空串或科学计数法被接受。 */
     const number = Number(entry);
-    if (!/^\d+$/u.test(entry) || !Number.isInteger(number) || number < 0 || number > maximum) throw new Error(`ZEUS_AUTOMATION_CONFIG_RRULE_INVALID: ${field} 必须是 0 至 ${maximum} 的整数列表。`);
+    if (!/^\d+$/u.test(entry) || !Number.isInteger(number) || number < 0 || number > maximum) throw new Error(`ASTRA_AUTOMATION_CONFIG_RRULE_INVALID: ${field} 必须是 0 至 ${maximum} 的整数列表。`);
     return number;
   });
   return [...new Set(numbers)].sort((left, right) => left - right);
@@ -608,18 +608,18 @@ function parseRruleNumbers(value: string, field: string, maximum: number): numbe
 /** 带 IANA 时区的计划仅接收 UTC 截止时刻，防止宿主时区改变边界。 */
 function parseRruleUntil(value: string | undefined): number | null {
   if (value === undefined) return null;
-  if (!/^\d{8}T\d{6}Z$/u.test(value)) throw new Error('ZEUS_AUTOMATION_CONFIG_RRULE_UNTIL_INVALID: UNTIL 必须为 YYYYMMDDTHHMMSSZ 格式的 UTC 时间。');
+  if (!/^\d{8}T\d{6}Z$/u.test(value)) throw new Error('ASTRA_AUTOMATION_CONFIG_RRULE_UNTIL_INVALID: UNTIL 必须为 YYYYMMDDTHHMMSSZ 格式的 UTC 时间。');
   /** 显式 UTC 格式供日期解析，随后回写比对以拒绝不存在的日期。 */
   const iso = `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)}T${value.slice(9, 11)}:${value.slice(11, 13)}:${value.slice(13, 15)}.000Z`;
   /** 截止时刻，单位为 UTC 毫秒。 */
   const timestamp = Date.parse(iso);
-  if (!Number.isFinite(timestamp) || new Date(timestamp).toISOString() !== iso) throw new Error('ZEUS_AUTOMATION_CONFIG_RRULE_UNTIL_INVALID: UNTIL 必须是有效的 UTC 日期和时间。');
+  if (!Number.isFinite(timestamp) || new Date(timestamp).toISOString() !== iso) throw new Error('ASTRA_AUTOMATION_CONFIG_RRULE_UNTIL_INVALID: UNTIL 必须是有效的 UTC 日期和时间。');
   return timestamp;
 }
 
 /** 统一校验规则语法和支持范围，禁止默默忽略未知或重复字段。 */
 function parseAutomationRrule(value: string | undefined): ParsedAutomationRrule {
-  if (typeof value !== 'string' || !value.trim()) throw new Error('ZEUS_AUTOMATION_CONFIG_RRULE_REQUIRED: 高级调度必须提供 RRULE。');
+  if (typeof value !== 'string' || !value.trim()) throw new Error('ASTRA_AUTOMATION_CONFIG_RRULE_REQUIRED: 高级调度必须提供 RRULE。');
   /** 可选前缀不参与规则字段解析。 */
   const source = value.trim().replace(/^RRULE:/iu, '');
   /** 字段名统一为大写，映射保留重复检查所需的存在性。 */
@@ -628,24 +628,24 @@ function parseAutomationRrule(value: string | undefined): ParsedAutomationRrule 
   for (const part of source.split(';')) {
     /** 字段允许等号两侧空白，不允许多行日历内容。 */
     const match = /^([A-Z]+)\s*=\s*([^=\s]+)$/u.exec(part.trim().toUpperCase());
-    if (!match) throw new Error('ZEUS_AUTOMATION_CONFIG_RRULE_INVALID: RRULE 必须由分号分隔的字段和值组成。');
+    if (!match) throw new Error('ASTRA_AUTOMATION_CONFIG_RRULE_INVALID: RRULE 必须由分号分隔的字段和值组成。');
     /** 当前字段身份和值。 */
     const [, key, entry] = match;
-    if (!rruleFields.has(key)) throw new Error(`ZEUS_AUTOMATION_CONFIG_RRULE_UNSUPPORTED: 不支持 RRULE 字段 ${key}。`);
-    if (values.has(key)) throw new Error(`ZEUS_AUTOMATION_CONFIG_RRULE_INVALID: RRULE 字段 ${key} 不能重复。`);
+    if (!rruleFields.has(key)) throw new Error(`ASTRA_AUTOMATION_CONFIG_RRULE_UNSUPPORTED: 不支持 RRULE 字段 ${key}。`);
+    if (values.has(key)) throw new Error(`ASTRA_AUTOMATION_CONFIG_RRULE_INVALID: RRULE 字段 ${key} 不能重复。`);
     values.set(key, entry);
   }
   /** 当前只支持四种既有重复单位。 */
   const frequency = values.get('FREQ');
-  if (frequency !== 'MINUTELY' && frequency !== 'HOURLY' && frequency !== 'DAILY' && frequency !== 'WEEKLY') throw new Error('ZEUS_AUTOMATION_CONFIG_RRULE_UNSUPPORTED: 当前支持 MINUTELY、HOURLY、DAILY 和 WEEKLY。');
+  if (frequency !== 'MINUTELY' && frequency !== 'HOURLY' && frequency !== 'DAILY' && frequency !== 'WEEKLY') throw new Error('ASTRA_AUTOMATION_CONFIG_RRULE_UNSUPPORTED: 当前支持 MINUTELY、HOURLY、DAILY 和 WEEKLY。');
   /** INTERVAL 沿用 RFC 整数上限，不截断小数或非法尾部。 */
   const intervalSource = values.get('INTERVAL') ?? '1';
   /** 相邻活动周期的单位数。 */
   const interval = Number(intervalSource);
-  if (!/^\d+$/u.test(intervalSource) || !Number.isInteger(interval) || interval < 1 || interval > 2_147_483_647) throw new Error('ZEUS_AUTOMATION_CONFIG_RRULE_INVALID: INTERVAL 必须是 1 至 2147483647 的整数。');
+  if (!/^\d+$/u.test(intervalSource) || !Number.isInteger(interval) || interval < 1 || interval > 2_147_483_647) throw new Error('ASTRA_AUTOMATION_CONFIG_RRULE_INVALID: INTERVAL 必须是 1 至 2147483647 的整数。');
   if ((frequency === 'MINUTELY' || frequency === 'HOURLY') && ['BYHOUR', 'BYMINUTE', 'BYDAY', 'WKST'].some((field) => values.has(field)))
-    throw new Error('ZEUS_AUTOMATION_CONFIG_RRULE_UNSUPPORTED: 分钟和小时规则仅支持 FREQ、INTERVAL、UNTIL。');
-  if (frequency !== 'WEEKLY' && values.has('WKST')) throw new Error('ZEUS_AUTOMATION_CONFIG_RRULE_UNSUPPORTED: WKST 仅用于每周规则。');
+    throw new Error('ASTRA_AUTOMATION_CONFIG_RRULE_UNSUPPORTED: 分钟和小时规则仅支持 FREQ、INTERVAL、UNTIL。');
+  if (frequency !== 'WEEKLY' && values.has('WKST')) throw new Error('ASTRA_AUTOMATION_CONFIG_RRULE_UNSUPPORTED: WKST 仅用于每周规则。');
   /** 星期列表中任一无效项都会拒绝整条规则。 */
   const weekdays = values.has('BYDAY')
     ? values
@@ -654,13 +654,13 @@ function parseAutomationRrule(value: string | undefined): ParsedAutomationRrule 
         .map((day) => {
           /** 已登记的星期编号，零也是有效值。 */
           const weekday = rruleWeekdays.get(day);
-          if (weekday === undefined) throw new Error('ZEUS_AUTOMATION_CONFIG_RRULE_INVALID: BYDAY 必须是 MO、TU、WE、TH、FR、SA、SU 的列表。');
+          if (weekday === undefined) throw new Error('ASTRA_AUTOMATION_CONFIG_RRULE_INVALID: BYDAY 必须是 MO、TU、WE、TH、FR、SA、SU 的列表。');
           return weekday;
         })
     : null;
   /** 默认以星期一划分活动周。 */
   const weekStart = rruleWeekdays.get(values.get('WKST') ?? 'MO');
-  if (weekStart === undefined) throw new Error('ZEUS_AUTOMATION_CONFIG_RRULE_INVALID: WKST 必须是有效的星期缩写。');
+  if (weekStart === undefined) throw new Error('ASTRA_AUTOMATION_CONFIG_RRULE_INVALID: WKST 必须是有效的星期缩写。');
   return {
     frequency,
     interval,
@@ -678,7 +678,7 @@ function nextRrule(task: AutomationTaskRecord, from: Date): string | null {
   const rule = parseAutomationRrule(task.triggerConfig.rrule);
   /** RRULE 以秒为时间精度，创建时间的小数毫秒不参与周期。 */
   const anchor = new Date(Math.floor(Date.parse(task.createdAt) / 1000) * 1000);
-  if (!Number.isFinite(anchor.getTime()) || !Number.isFinite(from.getTime())) throw new Error('ZEUS_AUTOMATION_CONFIG_RRULE_ANCHOR_INVALID: 周期基点和查询时间必须有效。');
+  if (!Number.isFinite(anchor.getTime()) || !Number.isFinite(from.getTime())) throw new Error('ASTRA_AUTOMATION_CONFIG_RRULE_ANCHOR_INVALID: 周期基点和查询时间必须有效。');
   if (rule.until !== null && from.getTime() >= rule.until) return null;
   if (rule.frequency === 'MINUTELY' || rule.frequency === 'HOURLY') {
     /** 高频规则按实际经过时长推进，单位为毫秒。 */
@@ -744,6 +744,6 @@ function parseLocalTime(value: string): [number, number] {
   const match = /^(\d{1,2}):(\d{2})$/u.exec(value);
   const hour = Number(match?.[1]);
   const minute = Number(match?.[2]);
-  if (!match || hour < 0 || hour > 23 || minute < 0 || minute > 59) throw new Error('ZEUS_AUTOMATION_CONFIG_LOCAL_TIME_INVALID: 时间必须为 HH:mm。');
+  if (!match || hour < 0 || hour > 23 || minute < 0 || minute > 59) throw new Error('ASTRA_AUTOMATION_CONFIG_LOCAL_TIME_INVALID: 时间必须为 HH:mm。');
   return [hour, minute];
 }

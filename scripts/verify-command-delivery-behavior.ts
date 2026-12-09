@@ -4,14 +4,14 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { commandEnvelopeSchemaGeneration, type CommandEnvelope } from '../packages/shared/src/commandEnvelope.js';
 import { CommandDeliveryRepository, CommandDeliveryStoreError } from '../packages/storage/src/commandDeliveryStore.js';
-import { createZeusDatabase } from '../packages/storage/src/index.js';
+import { createAstraDatabase } from '../packages/storage/src/index.js';
 
-const probeRoot = await mkdtemp(join(tmpdir(), 'zeus-command-delivery-probe-'));
+const probeRoot = await mkdtemp(join(tmpdir(), 'astra-command-delivery-probe-'));
 const databasePath = join(probeRoot, 'probe.db');
 const observed: Record<string, unknown> = {};
 
 try {
-  const db = await createZeusDatabase(databasePath);
+  const db = await createAstraDatabase(databasePath);
   try {
     db.execute(`CREATE TABLE probe_business_state (command_id TEXT PRIMARY KEY, state TEXT NOT NULL)`);
     await db.save();
@@ -259,28 +259,28 @@ try {
     observed.businessStateCommitted = db.get<{ state: string }>(`SELECT state FROM probe_business_state WHERE command_id = ?`, [unknownCommand.commandId])?.state ?? null;
     observed.quickCheck = db.get<{ quick_check: string }>(`PRAGMA quick_check`)?.quick_check ?? null;
 
-    assertProbe(observed.unknownReplayBlocked === 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED', 'unknown 必须阻断重放');
+    assertProbe(observed.unknownReplayBlocked === 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED', 'unknown 必须阻断重放');
     assertProbe(observed.coreAtomicAccepted === 'accepted' && observed.coreReplayCreated === false && observed.coreMutationCount === 1, 'Core Application accepted 与业务 mutation 必须同事务且重放不重复 mutation');
     assertProbe(observed.coreOperationIdentity === 'task:probe-core-resource:revision:1', 'Core Application 必须使用独立 operation identity');
     assertProbe(
-      observed.coreOperationIdentityConflict === 'ZEUS_COMMAND_DELIVERY_IDEMPOTENCY_CONFLICT' &&
+      observed.coreOperationIdentityConflict === 'ASTRA_COMMAND_DELIVERY_IDEMPOTENCY_CONFLICT' &&
         observed.coreConflictingMutationCount === 0 &&
         observed.coreConflictingInboxCount === 0 &&
         observed.coreLookupByOperationIdentity === coreCommand.commandId,
       '不同 CommandId 不得复用 Core operationIdentity，且必须在 mutation 前失败关闭',
     );
     assertProbe(observed.coreAtomicRollback === true && observed.coreRollbackInboxCount === 0 && observed.coreRollbackOutboxCount === 0 && observed.coreRollbackBusinessCount === 0, 'Core Application 任一步失败必须整体回滚');
-    assertProbe(observed.acceptedReplayBlocked === 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED', 'accepted 必须阻断重放');
+    assertProbe(observed.acceptedReplayBlocked === 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED', 'accepted 必须阻断重放');
     assertProbe(JSON.stringify(observed.safeRetryAttempts) === JSON.stringify(['explicitly_rejected', 'accepted']), '明确拒绝后只能建立下一 attempt');
     assertProbe(observed.startupUnknownSealed === 1 && observed.startupOutcome === 'outcome_unknown_after_write', '无回执写出标记必须在启动恢复时收口为 unknown');
     assertProbe(observed.unknownListedForRecovery === true, 'unknown 必须进入显式恢复清单而不是被当作普通终态隐藏');
     assertProbe(observed.reconciledOutcome === 'accepted' && observed.reconciliationReceiptCount === 2, 'Provider 原生证据必须通过追加回执把 unknown 收敛为 accepted');
-    assertProbe(observed.externalOperationIdentity === 'git:probe-external-resource:attempt:1' && observed.externalUnknownReplayBlocked === 'ZEUS_COMMAND_DELIVERY_REPLAY_BLOCKED', 'External operation 必须保存独立身份且 unknown 禁止重放');
+    assertProbe(observed.externalOperationIdentity === 'git:probe-external-resource:attempt:1' && observed.externalUnknownReplayBlocked === 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED', 'External operation 必须保存独立身份且 unknown 禁止重放');
     assertProbe(
-      observed.externalOperationIdentityConflict === 'ZEUS_COMMAND_DELIVERY_IDEMPOTENCY_CONFLICT' && observed.externalConflictingInboxCount === 0 && observed.externalLookupByOperationIdentity === externalCommand.commandId,
+      observed.externalOperationIdentityConflict === 'ASTRA_COMMAND_DELIVERY_IDEMPOTENCY_CONFLICT' && observed.externalConflictingInboxCount === 0 && observed.externalLookupByOperationIdentity === externalCommand.commandId,
       '不同 CommandId 不得复用同 destination/externalOperationId',
     );
-    assertProbe(observed.idempotencyConflict === 'ZEUS_COMMAND_DELIVERY_IDEMPOTENCY_CONFLICT', '幂等身份冲突必须失败关闭');
+    assertProbe(observed.idempotencyConflict === 'ASTRA_COMMAND_DELIVERY_IDEMPOTENCY_CONFLICT', '幂等身份冲突必须失败关闭');
     assertProbe(observed.businessAndOutboxRollback === true && observed.rolledBackInboxCount === 0 && observed.rolledBackOutboxCount === 0 && observed.rolledBackBusinessCount === 0, '业务写与 Inbox/Outbox 任一步失败时必须整体回滚');
     assertProbe(observed.immutableReceipt === true, '回执必须不可变');
     assertProbe(observed.businessStateCommitted === 'dispatching', '业务状态与首个 Outbox 必须共同提交');

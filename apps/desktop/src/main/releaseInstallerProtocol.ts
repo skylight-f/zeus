@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { chmod, lstat, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
-import { createLegacyFlatZeusDataLayout, createZeusDataLayout } from '@zeus/local-server/zeus-data-layout';
+import { createLegacyFlatAstraDataLayout, createAstraDataLayout } from '@astra/local-server/astra-data-layout';
 
 export const releaseInstallerProtocolVersion = 1;
 
@@ -29,7 +29,7 @@ export interface ReleaseInstallerResult {
 }
 
 export function releaseUpdateDirectory(userDataPath: string): string {
-  return existsSync(join(userDataPath, 'data')) ? createZeusDataLayout(userDataPath).releaseUpdates : createLegacyFlatZeusDataLayout(userDataPath).releaseUpdates;
+  return existsSync(join(userDataPath, 'data')) ? createAstraDataLayout(userDataPath).releaseUpdates : createLegacyFlatAstraDataLayout(userDataPath).releaseUpdates;
 }
 
 export function releaseInstallerResultPath(userDataPath: string, transactionId: string): string {
@@ -47,7 +47,7 @@ export async function writeReleaseInstallerBootstrap(userDataPath: string, input
 
 export async function readReleaseInstallerBootstrap(path: string): Promise<ReleaseInstallerBootstrap> {
   const value = JSON.parse(await readSecureJson(path)) as unknown;
-  if (!isReleaseInstallerBootstrap(value)) throw new Error('Zeus release installer bootstrap is invalid.');
+  if (!isReleaseInstallerBootstrap(value)) throw new Error('Astra release installer bootstrap is invalid.');
   return value;
 }
 
@@ -64,9 +64,9 @@ export async function writeReleaseInstallerResult(userDataPath: string, result: 
 
 async function readSecureJson(path: string): Promise<string> {
   const fileStat = await lstat(path);
-  if (!fileStat.isFile() || fileStat.isSymbolicLink()) throw new Error('Zeus release installer metadata must be a regular file.');
-  if ((fileStat.mode & 0o077) !== 0) throw new Error('Zeus release installer metadata permissions are too broad.');
-  if (typeof process.getuid === 'function' && fileStat.uid !== process.getuid()) throw new Error('Zeus release installer metadata owner does not match the current user.');
+  if (!fileStat.isFile() || fileStat.isSymbolicLink()) throw new Error('Astra release installer metadata must be a regular file.');
+  if ((fileStat.mode & 0o077) !== 0) throw new Error('Astra release installer metadata permissions are too broad.');
+  if (typeof process.getuid === 'function' && fileStat.uid !== process.getuid()) throw new Error('Astra release installer metadata owner does not match the current user.');
   return readFile(path, 'utf8');
 }
 

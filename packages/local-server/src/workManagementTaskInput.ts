@@ -1,4 +1,4 @@
-import { isTaskAttachmentField, taskAttachmentLimit, type TaskAttachmentReference } from '@zeus/shared';
+import { isTaskAttachmentField, taskAttachmentLimit, type TaskAttachmentReference } from '@astra/shared';
 
 /** 工作管理写入口共用的字段级附件规范化；只接受有限、可归属的本地引用。 */
 export function normalizeWorkManagementTaskAttachments(value: unknown): TaskAttachmentReference[] | null {

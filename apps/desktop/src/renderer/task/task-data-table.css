@@ -24,7 +24,7 @@
 }
 
 .task-data-table .ag-cell-value > *,
-.task-data-table .zeus-select {
+.task-data-table .astra-select {
   max-width: 100%;
 }
 
@@ -38,7 +38,7 @@
 }
 
 /* 所有只读与可编辑胶囊共用尺寸和表面，颜色继续表达各自状态。 */
-.macos-ai-app .task-data-table :is(.task-status-chip, .task-status-select > .zeus-select-trigger) {
+.macos-ai-app .task-data-table :is(.task-status-chip, .task-status-select > .astra-select-trigger) {
   box-sizing: border-box;
   block-size: 26px;
   min-block-size: 26px;
@@ -55,18 +55,18 @@
   line-height: 1;
 }
 
-.macos-ai-app .task-data-table :is(.task-status-chip strong, .task-status-select .zeus-select-value) {
+.macos-ai-app .task-data-table :is(.task-status-chip strong, .task-status-select .astra-select-value) {
   font: inherit;
 }
 
 /* 只在键盘导航时提示焦点，鼠标点击不留下整格描边。 */
 .task-data-table .ag-cell:focus-visible {
-  outline: 1px solid var(--zeus-product-muted);
+  outline: 1px solid var(--astra-product-muted);
   outline-offset: -2px;
 }
 
-.macos-ai-app .task-data-table .task-status-select > .zeus-select-trigger:focus-visible {
-  outline: 1px solid var(--zeus-product-muted);
+.macos-ai-app .task-data-table .task-status-select > .astra-select-trigger:focus-visible {
+  outline: 1px solid var(--astra-product-muted);
   outline-offset: 2px;
 }
 
@@ -76,7 +76,7 @@
 }
 
 .task-data-table .task-data-table-selected {
-  background: color-mix(in srgb, var(--zeus-product-text) 5%, var(--zeus-card-background));
+  background: color-mix(in srgb, var(--astra-product-text) 5%, var(--astra-card-background));
 }
 
 .task-data-table-sort {
@@ -103,12 +103,12 @@
 }
 
 .task-data-table-sort:focus-visible {
-  outline: 2px solid var(--zeus-accent);
+  outline: 2px solid var(--astra-accent);
   outline-offset: -2px;
 }
 
 .task-data-table-text small {
-  color: var(--zeus-product-muted);
+  color: var(--astra-product-muted);
   font-size: inherit;
 }
 
@@ -145,7 +145,7 @@
   display: grid;
   place-items: center;
   /* 空态与加载态继续覆盖正文底层，避免表格切换时整块变亮。 */
-  background: var(--zeus-product-canvas);
+  background: var(--astra-product-canvas);
 }
 
 .task-data-table-overlay > section {

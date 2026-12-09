@@ -4,7 +4,7 @@ Use GitHub Issues for reproducible bugs and feature requests.
 
 Before opening an issue, include:
 
-- Zeus version or commit;
+- Astra version or commit;
 - macOS and CPU architecture;
 - install path: Homebrew, DMG, ZIP, or source build;
 - commands run, such as `pnpm verify:release`, `pnpm build`, or `pnpm package:mac`;

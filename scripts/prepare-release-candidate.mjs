@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { distributionAppName, distributionArtifactPrefix } from './desktop-distribution.mjs';
-import { zeusDistribution, releaseTag, versionFromReleaseTag, releaseVersionPaths, assertDistributionVersions } from './desktop-distribution.mjs';
+import { astraDistribution, releaseTag, versionFromReleaseTag, releaseVersionPaths, assertDistributionVersions } from './desktop-distribution.mjs';
 /* global console, process */
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -85,8 +85,8 @@ function main() {
 
   console.log(`发布候选准备：${result}`);
   console.log(`计划或结果：${planPath}`);
-  console.log(`ZEUS_ARTIFACT_FILE=${planPath}`);
-  console.log(`ZEUS_ARTIFACT_FILE=${notesSnapshotPath}`);
+  console.log(`ASTRA_ARTIFACT_FILE=${planPath}`);
+  console.log(`ASTRA_ARTIFACT_FILE=${notesSnapshotPath}`);
 }
 
 function requiredFile(rawValue, name) {
@@ -99,7 +99,7 @@ function requiredFile(rawValue, name) {
 }
 
 function resolveLatestStableTag() {
-  const tag = git(['describe', '--tags', '--abbrev=0', '--match', `${zeusDistribution.releaseTagPrefix}[0-9]*`]);
+  const tag = git(['describe', '--tags', '--abbrev=0', '--match', `${astraDistribution.releaseTagPrefix}[0-9]*`]);
   if (!versionFromReleaseTag(tag)) throw new Error(`最新稳定标签格式无效：${tag}`);
   return tag;
 }
@@ -193,9 +193,9 @@ function buildPlan(input) {
 }
 
 function resolveOutputDirectory(version) {
-  const commandRunDirectory = process.env.ZEUS_COMMAND_RUN_DIR?.trim();
+  const commandRunDirectory = process.env.ASTRA_COMMAND_RUN_DIR?.trim();
   if (commandRunDirectory) return resolve(commandRunDirectory);
-  return mkdtempSync(join(tmpdir(), `zeus-release-prepare-${version}-`));
+  return mkdtempSync(join(tmpdir(), `astra-release-prepare-${version}-`));
 }
 
 function relativeToRepository(path) {

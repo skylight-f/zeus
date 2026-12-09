@@ -14,7 +14,7 @@ const outputDirectory = resolve(desktopRoot, 'dist/native');
 /** Swift 编译目标与当前 Node 架构保持一致。 */
 const architecture = process.arch === 'x64' ? 'x86_64' : 'arm64';
 
-if (!['darwin', 'win32'].includes(process.platform)) throw new Error('Zeus 原生辅助程序仅支持 macOS 和 Windows。');
+if (!['darwin', 'win32'].includes(process.platform)) throw new Error('Astra 原生辅助程序仅支持 macOS 和 Windows。');
 
 await rm(outputDirectory, { recursive: true, force: true });
 await mkdir(outputDirectory, { recursive: true });
@@ -44,7 +44,7 @@ if (process.platform === 'darwin') {
         'QuartzCore',
         resolve(desktopRoot, 'native/MenuBarAppearance.mm'),
         '-o',
-        resolve(outputDirectory, 'ZeusMenuBarAppearance.node'),
+        resolve(outputDirectory, 'AstraMenuBarAppearance.node'),
       ],
       { stdio: 'inherit' },
     );
@@ -54,25 +54,25 @@ if (process.platform === 'darwin') {
 
   await compileSwift({
     source: resolve(desktopRoot, 'native/GitAskpass.swift'),
-    output: resolve(outputDirectory, 'ZeusGitAskpass'),
+    output: resolve(outputDirectory, 'AstraGitAskpass'),
     frameworks: ['AppKit', 'Security'],
   });
   await compileSwift({
     source: resolve(desktopRoot, 'native/UpdateProgressPanel.swift'),
-    output: resolve(outputDirectory, 'ZeusUpdateProgress'),
+    output: resolve(outputDirectory, 'AstraUpdateProgress'),
     frameworks: ['AppKit'],
   });
 
   await compileSwift({
     source: resolve(desktopRoot, 'native/BrowserNativeMessagingHost.swift'),
-    output: resolve(outputDirectory, 'ZeusBrowserNativeHost'),
+    output: resolve(outputDirectory, 'AstraBrowserNativeHost'),
     frameworks: [],
   });
-  await chmod(resolve(outputDirectory, 'ZeusBrowserNativeHost'), 0o755);
+  await chmod(resolve(outputDirectory, 'AstraBrowserNativeHost'), 0o755);
   // 系统播放频谱由独立助手计算，主进程只接收分析值。
   await compileSwift({
     source: resolve(desktopRoot, 'native/ConversationAudio.swift'),
-    output: resolve(outputDirectory, 'ZeusConversationAudio'),
+    output: resolve(outputDirectory, 'AstraConversationAudio'),
     frameworks: ['CoreAudio', 'Accelerate'],
   });
 } else {
@@ -114,10 +114,10 @@ async function prepareComputerWorker() {
   if (process.platform === 'win32') return;
   // 官方 worker 的环境白名单不含主题目录；固定启动器仅补入本应用只读资源路径。
   await writeFile(
-    resolve(outputDirectory, 'ZeusComputerWorker'),
-    '#!/bin/sh\n# Zeus 私有 CUA worker：继承宿主身份，不创建可重连的外部服务。\nworker_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1\nexport CUA_DRIVER_CURSOR_THEME_DIR="$worker_dir/../../assets/computer-cursor"\nexec "$worker_dir/cua-driver" "$@"\n',
+    resolve(outputDirectory, 'AstraComputerWorker'),
+    '#!/bin/sh\n# Astra 私有 CUA worker：继承宿主身份，不创建可重连的外部服务。\nworker_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1\nexport CUA_DRIVER_CURSOR_THEME_DIR="$worker_dir/../../assets/computer-cursor"\nexec "$worker_dir/cua-driver" "$@"\n',
   );
-  await chmod(resolve(outputDirectory, 'ZeusComputerWorker'), 0o755);
+  await chmod(resolve(outputDirectory, 'AstraComputerWorker'), 0o755);
 }
 
 /** 编译当前架构的 Swift 辅助程序，失败直接停止构建。 */
@@ -132,7 +132,7 @@ async function compileSwift({ source, output, frameworks }) {
     child.once('error', rejectBuild);
     child.once('exit', (code, signal) => {
       if (code === 0) resolveBuild();
-      else rejectBuild(new Error(`Zeus 原生辅助程序构建失败（${source}）${signal ? `：signal=${signal}` : `：code=${code ?? 'unknown'}`}`));
+      else rejectBuild(new Error(`Astra 原生辅助程序构建失败（${source}）${signal ? `：signal=${signal}` : `：code=${code ?? 'unknown'}`}`));
     });
   });
 }
@@ -164,9 +164,9 @@ async function buildWindowsSecurityHelper() {
     '-o',
     publishDirectory,
   ]);
-  await copyFile(resolve(publishDirectory, 'zeus-windows-security.exe'), resolve(outputDirectory, 'zeus-windows-security.exe'));
+  await copyFile(resolve(publishDirectory, 'astra-windows-security.exe'), resolve(outputDirectory, 'astra-windows-security.exe'));
   // 文件名选择 askpass 入口，避免全局模式变量误导其他安全组件请求。
-  await copyFile(resolve(publishDirectory, 'zeus-windows-security.exe'), resolve(outputDirectory, 'ZeusGitAskpass.exe'));
+  await copyFile(resolve(publishDirectory, 'astra-windows-security.exe'), resolve(outputDirectory, 'AstraGitAskpass.exe'));
 }
 
 /** Rust 运行时单独编译，输出目录不与 .NET 或 CUA 构建共享。 */
@@ -176,7 +176,7 @@ async function buildWindowsRuntime() {
   /** 显式目标防止 ARM Windows 上的 x64 编译器静默生成错误架构。 */
   const rustTarget = process.arch === 'arm64' ? 'aarch64-pc-windows-msvc' : 'x86_64-pc-windows-msvc';
   await executeNativeBuild('cargo', ['build', '--release', '--locked', '--target', rustTarget, '--manifest-path', resolve(desktopRoot, 'native/windows-runtime/Cargo.toml'), '--target-dir', targetDirectory]);
-  await copyFile(resolve(targetDirectory, rustTarget, 'release/zeus-windows-runtime.exe'), resolve(outputDirectory, 'ZeusWindowsRuntime.exe'));
+  await copyFile(resolve(targetDirectory, rustTarget, 'release/astra-windows-runtime.exe'), resolve(outputDirectory, 'AstraWindowsRuntime.exe'));
 }
 
 /** 所有原生编译直接传递参数，Windows 路径中的空格不会改变命令边界。 */

@@ -1,4 +1,4 @@
-import { ZeusSelect } from '../../ZeusSelect.js';
+import { AstraSelect } from '../../AstraSelect.js';
 import { TaskWorkReviewPanel } from './TaskWorkReviewPanel.js';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ConversationMarkdown } from '../../session/ConversationMarkdown.js';
@@ -65,7 +65,7 @@ export function TaskDeliverableReader(props: {
   }, [props.client, props.taskId, props.deliverable.id, props.deliverable.contentSha256, props.deliverable.version, retry, zh]);
   return (
     <ModalPortal rootClassName="task-deliverable-reader-root" backdropClassName="task-work-decision-backdrop" onDismiss={props.onClose} role="dialog" aria-labelledby={titleId}>
-      <section className="task-deliverable-reader zeus-solid-form-surface" data-modal-surface="dialog">
+      <section className="task-deliverable-reader astra-solid-form-surface" data-modal-surface="dialog">
         <header>
           <span>
             <small>
@@ -80,7 +80,7 @@ export function TaskDeliverableReader(props: {
         {revisions.length ? (
           <div className="task-deliverable-comparison-control">
             <span>{zh ? '对照其他修订' : 'Compare revisions'}</span>
-            <ZeusSelect
+            <AstraSelect
               ariaLabel={zh ? '对照其他修订' : 'Compare revisions'}
               size="compact"
               value={comparison?.id ?? ''}

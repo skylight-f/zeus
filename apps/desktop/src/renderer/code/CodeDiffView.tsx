@@ -2,7 +2,7 @@ import { memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode 
 import { ModalPortal } from '../ui/ModalPortal.js';
 import { VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
 import { createPortal } from 'react-dom';
-import { detectSourceLanguage, type FilePreviewBlameLine, type FilePreviewChangeRange } from '@zeus/shared';
+import { detectSourceLanguage, type FilePreviewBlameLine, type FilePreviewChangeRange } from '@astra/shared';
 import { Decoration, EditorView, GutterMarker, ViewPlugin, WidgetType, gutter, gutterLineClass, gutterWidgetClass, type ViewUpdate } from '@codemirror/view';
 import { Text, Prec, RangeSet, type Extension } from '@codemirror/state';
 import type { TaskGitFileDiff } from '../session/sessionTypes.js';

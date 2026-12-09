@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { WorkflowValue } from '@zeus/shared';
+import type { WorkflowValue } from '@astra/shared';
 import { Button } from '../../ui/Button.js';
 
 /** 回应表单只提交当前尝试，服务端再次核对权限、期限及绑定摘要。 */

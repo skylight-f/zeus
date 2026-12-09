@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
-import type { ZeusDatabasePort } from './databasePort.js';
+import type { AstraDatabasePort } from './databasePort.js';
 
 /** 员工经验沿用长期记忆的来源、纠正与失效机制，仅扩展作用范围。 */
-export function migrateEmployeeMemorySchema(db: ZeusDatabasePort): void {
+export function migrateEmployeeMemorySchema(db: AstraDatabasePort): void {
   /** 员工范围迁移独立于旧记忆结构账本。 */
   const migrationId = '20260910_employee_memory_scope';
   if (db.get('SELECT migration_id FROM schema_migrations WHERE migration_id = ?', [migrationId])) return;

@@ -356,7 +356,7 @@ function plainTextFileReferenceCandidates(value: string): string[] {
 function extractEmbeddedFileReferenceCandidates(value: string): string[] {
   const candidates: string[] = [];
   // 只提取明确的 file:// 引用；不再从正文中抓取内嵌绝对路径，避免把日志里
-  // <zeus_attachment> 描述的附件地址误当成待写入的文件附件。
+  // <astra_attachment> 描述的附件地址误当成待写入的文件附件。
   for (const match of value.matchAll(clipboardFileUrlPattern)) {
     candidates.push(match[0]);
   }

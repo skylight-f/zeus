@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { ConversationCodeComment, ConversationCodeCommentPosition } from '@zeus/shared';
+import type { ConversationCodeComment, ConversationCodeCommentPosition } from '@astra/shared';
 import type { SessionUiLanguage } from './ThreadItemView.js';
 import { Button } from '../ui/Button.js';
 

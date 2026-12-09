@@ -1,7 +1,7 @@
 import { fork, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { normalizePerformanceTraceIdentity } from '@zeus/shared';
+import { normalizePerformanceTraceIdentity } from '@astra/shared';
 import type {
   AcceptedAgentRun,
   AgentDescriptor,
@@ -31,9 +31,9 @@ import type {
   PiPortableHistoryImportResult,
   PiRuntimeConnection,
   PiToolImageRequest,
-  PiZeusToolBroker,
-  PiZeusToolDefinitionSpec,
-  PiZeusToolRequest,
+  PiAstraToolBroker,
+  PiAstraToolDefinitionSpec,
+  PiAstraToolRequest,
 } from './piSdkRuntimeDriver.js';
 import {
   isPiRuntimeWorkerToCoreMessage,
@@ -51,8 +51,8 @@ export interface CreatePiRuntimeWorkerDriverOptions {
   agentDirectory: string;
   sessionDirectory: string;
   loadConnections: () => Promise<PiRuntimeConnection[]>;
-  toolBroker: PiZeusToolBroker;
-  nativeTools?: PiZeusToolDefinitionSpec[];
+  toolBroker: PiAstraToolBroker;
+  nativeTools?: PiAstraToolDefinitionSpec[];
   now?: () => string;
   startupTimeoutMs?: number;
   shutdownTimeoutMs?: number;
@@ -150,13 +150,13 @@ export function createPiRuntimeWorkerDriver(options: CreatePiRuntimeWorkerDriver
   }
 
   async function ensureReady(allowRecovery: boolean): Promise<void> {
-    if (closing) throw driverError('ZEUS_PI_WORKER_CLOSED', 'Pi Worker 驱动正在关闭。');
+    if (closing) throw driverError('ASTRA_PI_WORKER_CLOSED', 'Pi Worker 驱动正在关闭。');
     if (child?.connected && (lifecycle === 'healthy' || lifecycle === 'degraded') && circuitState === 'closed') return;
     if (startPromise) return startPromise;
     if (circuitState === 'open' && !allowRecovery) throw circuitOpenError();
     startPromise = startWorker(allowRecovery)
       .catch(async (error: unknown) => {
-        if (circuitState !== 'open') openCircuit(failure('startup', 'ZEUS_PI_WORKER_START_FAILED', error instanceof Error ? error.message : 'Pi Worker 启动失败。', false));
+        if (circuitState !== 'open') openCircuit(failure('startup', 'ASTRA_PI_WORKER_START_FAILED', error instanceof Error ? error.message : 'Pi Worker 启动失败。', false));
         await terminateWorker(false);
         throw error;
       })
@@ -188,10 +188,10 @@ export function createPiRuntimeWorkerDriver(options: CreatePiRuntimeWorkerDriver
     });
     spawned.on('message', (message: unknown) => handleWorkerMessage(spawned, nextGeneration, message));
     spawned.once('error', (error) => {
-      if (spawned.pid === undefined) handleWorkerExit(spawned, nextGeneration, failure('startup', 'ZEUS_PI_WORKER_START_FAILED', error instanceof Error ? error.message : 'Pi Worker 无法启动。', false));
+      if (spawned.pid === undefined) handleWorkerExit(spawned, nextGeneration, failure('startup', 'ASTRA_PI_WORKER_START_FAILED', error instanceof Error ? error.message : 'Pi Worker 无法启动。', false));
     });
     spawned.once('exit', (code, signal) => {
-      handleWorkerExit(spawned, nextGeneration, failure('process_exit', 'ZEUS_PI_WORKER_EXITED', `Pi Worker 已退出（${String(code ?? signal ?? 'unknown')}）。`, activeRuns.size > 0));
+      handleWorkerExit(spawned, nextGeneration, failure('process_exit', 'ASTRA_PI_WORKER_EXITED', `Pi Worker 已退出（${String(code ?? signal ?? 'unknown')}）。`, activeRuns.size > 0));
     });
     await waitForHello(nextGeneration);
     await requestCurrentGeneration(
@@ -199,7 +199,7 @@ export function createPiRuntimeWorkerDriver(options: CreatePiRuntimeWorkerDriver
       { adapterVersion: options.adapterVersion, agentDirectory: options.agentDirectory, sessionDirectory: options.sessionDirectory, nativeTools: options.nativeTools ?? [] },
       { timeoutMs: startupTimeoutMs, effectful: false },
     );
-    if (child !== spawned || generationId !== nextGeneration) throw driverError('ZEUS_PI_WORKER_STALE_GENERATION', 'Pi Worker 在初始化期间更换了运行代次。');
+    if (child !== spawned || generationId !== nextGeneration) throw driverError('ASTRA_PI_WORKER_STALE_GENERATION', 'Pi Worker 在初始化期间更换了运行代次。');
     lifecycle = 'healthy';
     circuitState = 'closed';
     circuitOpenedAt = null;
@@ -211,7 +211,7 @@ export function createPiRuntimeWorkerDriver(options: CreatePiRuntimeWorkerDriver
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
         if (pendingHello?.generationId === expectedGenerationId) pendingHello = null;
-        const timeoutFailure = failure('startup', 'ZEUS_PI_WORKER_START_TIMEOUT', 'Pi Worker 未在启动时限内完成协议握手。', false);
+        const timeoutFailure = failure('startup', 'ASTRA_PI_WORKER_START_TIMEOUT', 'Pi Worker 未在启动时限内完成协议握手。', false);
         openCircuit(timeoutFailure);
         void terminateWorker(false);
         reject(snapshotError(timeoutFailure));
@@ -233,21 +233,21 @@ export function createPiRuntimeWorkerDriver(options: CreatePiRuntimeWorkerDriver
     if (source !== child || sourceGeneration !== generationId) return;
     const rawRecord = asRecord(raw);
     if (rawRecord.protocolVersion !== piRuntimeWorkerProtocolVersion) {
-      const protocolFailure = failure('protocol_incompatible', 'ZEUS_PI_WORKER_PROTOCOL_INCOMPATIBLE', 'Pi Worker 协议版本不兼容。', false);
+      const protocolFailure = failure('protocol_incompatible', 'ASTRA_PI_WORKER_PROTOCOL_INCOMPATIBLE', 'Pi Worker 协议版本不兼容。', false);
       clearPendingHello(snapshotError(protocolFailure));
       openCircuit(protocolFailure);
       void terminateWorker(false);
       return;
     }
     if (!isPiRuntimeWorkerToCoreMessage(raw) || raw.generationId !== sourceGeneration) {
-      const protocolFailure = failure('protocol_incompatible', 'ZEUS_PI_WORKER_PROTOCOL_INVALID', 'Pi Worker 返回了不兼容的协议帧。', false);
+      const protocolFailure = failure('protocol_incompatible', 'ASTRA_PI_WORKER_PROTOCOL_INVALID', 'Pi Worker 返回了不兼容的协议帧。', false);
       openCircuit(protocolFailure);
       void terminateWorker(false);
       return;
     }
     if (raw.kind === 'hello') {
       if (!pendingHello || pendingHello.generationId !== raw.generationId || raw.pid !== source.pid) {
-        const protocolFailure = failure('protocol_incompatible', 'ZEUS_PI_WORKER_HELLO_INVALID', 'Pi Worker 握手身份不一致。', false);
+        const protocolFailure = failure('protocol_incompatible', 'ASTRA_PI_WORKER_HELLO_INVALID', 'Pi Worker 握手身份不一致。', false);
         openCircuit(protocolFailure);
         void terminateWorker(false);
         return;
@@ -279,7 +279,7 @@ export function createPiRuntimeWorkerDriver(options: CreatePiRuntimeWorkerDriver
     clearTimeout(pending.timeout);
     pendingRequests.delete(response.id);
     if ((response.traceIdentity ?? null) !== pending.traceIdentity) {
-      pending.reject(driverError('ZEUS_PI_WORKER_TRACE_IDENTITY_MISMATCH', 'Pi Worker 回执的性能 trace identity 与请求不一致。'));
+      pending.reject(driverError('ASTRA_PI_WORKER_TRACE_IDENTITY_MISMATCH', 'Pi Worker 回执的性能 trace identity 与请求不一致。'));
       return;
     }
     if (response.ok) {
@@ -338,7 +338,7 @@ export function createPiRuntimeWorkerDriver(options: CreatePiRuntimeWorkerDriver
   async function executeReverseTool(request: PiRuntimeWorkerReverseRequest) {
     const controller = new AbortController();
     reverseControllers.set(request.id, controller);
-    const input = request.payload as Omit<PiZeusToolRequest, 'signal'>;
+    const input = request.payload as Omit<PiAstraToolRequest, 'signal'>;
     return options.toolBroker.execute({ ...input, signal: controller.signal });
   }
 
@@ -349,7 +349,7 @@ export function createPiRuntimeWorkerDriver(options: CreatePiRuntimeWorkerDriver
     /** 只认可 Core 接纳的会话绑定。 */
     const binding = input?.session ? sessions.get(input.session.nativeSessionId) : undefined;
     if (!input || !binding || input.session.agentKind !== 'pi' || input.session.runtimeInstanceId !== generationId || input.session.nativeSessionPath !== binding.identity.nativeSessionPath || !options.toolBroker.readImage) {
-      throw driverError('ZEUS_PI_TOOL_IMAGE_SESSION_MISSING', '工具图片请求不属于当前 Worker 的已绑定会话。');
+      throw driverError('ASTRA_PI_TOOL_IMAGE_SESSION_MISSING', '工具图片请求不属于当前 Worker 的已绑定会话。');
     }
     /** 复用既有取消通道，Worker 中止后不再继续回传图片。 */
     const controller = new AbortController();
@@ -364,10 +364,10 @@ export function createPiRuntimeWorkerDriver(options: CreatePiRuntimeWorkerDriver
     const callbacks = runCallbacks.get(callbackToken);
     const pending = pendingRequests.get(commandRequestId);
     if (!callbacks || callbacks.commandRequestId !== commandRequestId || !pending || pending.method !== 'startRun') {
-      throw driverError('ZEUS_PI_WORKER_ACCEPTANCE_IDENTITY_MISMATCH', 'Pi Worker 接纳回执与当前提交不匹配。');
+      throw driverError('ASTRA_PI_WORKER_ACCEPTANCE_IDENTITY_MISMATCH', 'Pi Worker 接纳回执与当前提交不匹配。');
     }
     if ((request.traceIdentity ?? null) !== callbacks.traceIdentity || pending.traceIdentity !== callbacks.traceIdentity) {
-      throw driverError('ZEUS_PI_WORKER_TRACE_IDENTITY_MISMATCH', 'Pi Worker 接纳回执的性能 trace identity 与提交不一致。');
+      throw driverError('ASTRA_PI_WORKER_TRACE_IDENTITY_MISMATCH', 'Pi Worker 接纳回执的性能 trace identity 与提交不一致。');
     }
     const acceptance = readAcceptance(payload.acceptance);
     callbacks.callbacks.preflightResult?.(true);
@@ -408,13 +408,13 @@ export function createPiRuntimeWorkerDriver(options: CreatePiRuntimeWorkerDriver
     const binding = runCallbacks.get(callbackToken);
     const notify = binding?.callbacks.compactionRequestObserved;
     if (!notify || !binding || binding.traceIdentity !== (request.traceIdentity ?? null) || (pendingRequests.get(binding.commandRequestId)?.method !== 'startRun' && activeRuns.get(nativeRunId)?.callbackToken !== callbackToken)) {
-      throw driverError('ZEUS_PI_WORKER_COMPACTION_IDENTITY_MISMATCH', 'Pi 摘要回执不属于当前提交。');
+      throw driverError('ASTRA_PI_WORKER_COMPACTION_IDENTITY_MISMATCH', 'Pi 摘要回执不属于当前提交。');
     }
     const requestId = requiredString(observation.requestId, 'requestId');
     const state = observation.state;
     const model = asRecord(observation.model);
     if (!/^pi_compaction_[a-f0-9-]{36}$/u.test(requestId) || (state !== 'started' && state !== 'completed' && state !== 'failed' && state !== 'aborted')) {
-      throw driverError('ZEUS_PI_WORKER_COMPACTION_RECEIPT_INVALID', 'Pi 摘要回执身份或状态无效。');
+      throw driverError('ASTRA_PI_WORKER_COMPACTION_RECEIPT_INVALID', 'Pi 摘要回执身份或状态无效。');
     }
     const identity = { requestId, nativeRunId, model: { sourceId: requiredString(model.sourceId, 'sourceId'), modelId: requiredString(model.modelId, 'modelId'), displayName: null } };
     await notify(state === 'started' ? { ...identity, state } : { ...identity, state, usage: observation.usage }, binding.session);
@@ -422,7 +422,7 @@ export function createPiRuntimeWorkerDriver(options: CreatePiRuntimeWorkerDriver
 
   function handleRuntimeEvent(event: AgentRuntimeEvent): void {
     if (event.runtimeInstanceId !== generationId || event.agentKind !== 'pi') {
-      const protocolFailure = failure('protocol_incompatible', 'ZEUS_PI_WORKER_EVENT_IDENTITY_INVALID', 'Pi Worker 事件运行身份不一致。', false);
+      const protocolFailure = failure('protocol_incompatible', 'ASTRA_PI_WORKER_EVENT_IDENTITY_INVALID', 'Pi Worker 事件运行身份不一致。', false);
       openCircuit(protocolFailure);
       void terminateWorker(false);
       return;
@@ -448,14 +448,14 @@ export function createPiRuntimeWorkerDriver(options: CreatePiRuntimeWorkerDriver
   }
 
   function requestCurrentGeneration(method: PiRuntimeWorkerMethod, payload: unknown, input: { timeoutMs: number; effectful: boolean; traceIdentity?: string | null }): Promise<unknown> {
-    if (!child?.connected || !generationId) return Promise.reject(driverError('ZEUS_PI_WORKER_UNAVAILABLE', 'Pi Worker 当前不可用。'));
+    if (!child?.connected || !generationId) return Promise.reject(driverError('ASTRA_PI_WORKER_UNAVAILABLE', 'Pi Worker 当前不可用。'));
     const id = `${generationId}:${++requestSequence}`;
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
         const pending = pendingRequests.get(id);
         if (!pending) return;
         pendingRequests.delete(id);
-        const timeoutFailure = failure('timeout', input.effectful ? 'ZEUS_PROVIDER_WORKER_RESULT_UNKNOWN' : 'ZEUS_PI_WORKER_RPC_TIMEOUT', `Pi Worker 调用超时：${method}`, input.effectful);
+        const timeoutFailure = failure('timeout', input.effectful ? 'ASTRA_PROVIDER_WORKER_RESULT_UNKNOWN' : 'ASTRA_PI_WORKER_RPC_TIMEOUT', `Pi Worker 调用超时：${method}`, input.effectful);
         // 独立审查超时只转人工，不能杀死仍在等待审批的主会话。
         if (method === 'reviewPermission') {
           pending.reject(snapshotError(timeoutFailure));
@@ -473,13 +473,13 @@ export function createPiRuntimeWorkerDriver(options: CreatePiRuntimeWorkerDriver
       } catch (error) {
         clearTimeout(timeout);
         pendingRequests.delete(id);
-        reject(error instanceof Error ? error : driverError('ZEUS_PI_WORKER_SEND_FAILED', 'Pi Worker IPC 写入失败。'));
+        reject(error instanceof Error ? error : driverError('ASTRA_PI_WORKER_SEND_FAILED', 'Pi Worker IPC 写入失败。'));
       }
     });
   }
 
   function sendToWorker(message: Parameters<NonNullable<ChildProcess['send']>>[0]): void {
-    if (!child?.connected || !child.send) throw driverError('ZEUS_PI_WORKER_UNAVAILABLE', 'Pi Worker IPC 已断开。');
+    if (!child?.connected || !child.send) throw driverError('ASTRA_PI_WORKER_UNAVAILABLE', 'Pi Worker IPC 已断开。');
     child.send(message);
   }
 
@@ -495,7 +495,7 @@ export function createPiRuntimeWorkerDriver(options: CreatePiRuntimeWorkerDriver
     for (const [id, pending] of pendingRequests) {
       clearTimeout(pending.timeout);
       pendingRequests.delete(id);
-      const requestFailure = pending.effectful ? failure('process_exit', 'ZEUS_PROVIDER_WORKER_RESULT_UNKNOWN', `Pi Worker 在 ${pending.method} 结果确认前退出。`, true) : exitFailure;
+      const requestFailure = pending.effectful ? failure('process_exit', 'ASTRA_PROVIDER_WORKER_RESULT_UNKNOWN', `Pi Worker 在 ${pending.method} 结果确认前退出。`, true) : exitFailure;
       pending.reject(snapshotError(requestFailure));
     }
     for (const controller of reverseControllers.values()) controller.abort();
@@ -512,7 +512,7 @@ export function createPiRuntimeWorkerDriver(options: CreatePiRuntimeWorkerDriver
           sequence: Number.MAX_SAFE_INTEGER,
           type: 'runtime_error',
           payload: {
-            code: 'ZEUS_PROVIDER_WORKER_RESULT_UNKNOWN',
+            code: 'ASTRA_PROVIDER_WORKER_RESULT_UNKNOWN',
             message: 'Pi Worker 在轮次终态确认前退出。',
             resultUnknown: true,
             generationId: sourceGeneration,
@@ -546,9 +546,9 @@ export function createPiRuntimeWorkerDriver(options: CreatePiRuntimeWorkerDriver
   }
 
   async function recoverRuntime(): Promise<AgentRuntimeHealthSnapshot> {
-    if (closing) throw driverError('ZEUS_PI_WORKER_CLOSED', 'Pi Worker 驱动正在关闭。');
+    if (closing) throw driverError('ASTRA_PI_WORKER_CLOSED', 'Pi Worker 驱动正在关闭。');
     if (child && (activeRuns.size > 0 || pendingRequests.size > 0 || reverseControllers.size > 0 || startPromise !== null)) {
-      throw driverError('ZEUS_PI_WORKER_RECOVERY_BUSY', 'Pi Worker 仍有活动轮次或未完成 RPC，不能切换运行代次。');
+      throw driverError('ASTRA_PI_WORKER_RECOVERY_BUSY', 'Pi Worker 仍有活动轮次或未完成 RPC，不能切换运行代次。');
     }
     if (child) await terminateWorker(true);
     expectedExit = false;
@@ -557,7 +557,7 @@ export function createPiRuntimeWorkerDriver(options: CreatePiRuntimeWorkerDriver
     try {
       for (const binding of sessions.values()) {
         const path = binding.identity.nativeSessionPath;
-        if (!path) throw driverError('ZEUS_PI_SESSION_PATH_REQUIRED', 'Pi Worker 恢复原生会话需要既有 session path；不会创建替代会话。');
+        if (!path) throw driverError('ASTRA_PI_SESSION_PATH_REQUIRED', 'Pi Worker 恢复原生会话需要既有 session path；不会创建替代会话。');
         const resumed = (await requestCurrentGeneration(
           'resumeSession',
           { nativeSessionId: binding.identity.nativeSessionId, nativeSessionPath: path, ...(binding.cwd ? { cwd: binding.cwd } : {}) },
@@ -567,7 +567,7 @@ export function createPiRuntimeWorkerDriver(options: CreatePiRuntimeWorkerDriver
         binding.identity = resumed;
       }
     } catch (error) {
-      const identityFailure = failure('protocol_incompatible', readErrorCode(error) ?? 'ZEUS_PI_SESSION_RECOVERY_FAILED', error instanceof Error ? error.message : 'Pi Worker 原生身份恢复失败。', false);
+      const identityFailure = failure('protocol_incompatible', readErrorCode(error) ?? 'ASTRA_PI_SESSION_RECOVERY_FAILED', error instanceof Error ? error.message : 'Pi Worker 原生身份恢复失败。', false);
       openCircuit(identityFailure);
       await terminateWorker(false);
       throw snapshotError(identityFailure);
@@ -581,7 +581,7 @@ export function createPiRuntimeWorkerDriver(options: CreatePiRuntimeWorkerDriver
   }
 
   function rememberSession(identity: AgentSessionIdentity, cwd: string | null): AgentSessionIdentity {
-    if (identity.agentKind !== 'pi' || identity.runtimeInstanceId !== generationId) throw driverError('ZEUS_PI_WORKER_SESSION_IDENTITY_INVALID', 'Pi Worker 返回了不属于当前运行代次的会话身份。');
+    if (identity.agentKind !== 'pi' || identity.runtimeInstanceId !== generationId) throw driverError('ASTRA_PI_WORKER_SESSION_IDENTITY_INVALID', 'Pi Worker 返回了不属于当前运行代次的会话身份。');
     sessions.set(identity.nativeSessionId, { identity, cwd });
     return identity;
   }
@@ -617,7 +617,7 @@ export function createPiRuntimeWorkerDriver(options: CreatePiRuntimeWorkerDriver
       await ensureReady(false);
       const callbackToken = `pi_callbacks_${randomUUID()}`;
       const { preflightResult, durableTransactionSync, providerWriteMayStart, providerPayloadObserved, compactionRequestObserved, ...serializable } = withCurrentSession(input);
-      if (!generationId) throw driverError('ZEUS_PI_WORKER_UNAVAILABLE', 'Pi Worker 当前不可用。');
+      if (!generationId) throw driverError('ASTRA_PI_WORKER_UNAVAILABLE', 'Pi Worker 当前不可用。');
       const commandRequestId = `${generationId}:${requestSequence + 1}`;
       const traceIdentity = serializable.traceIdentity ?? null;
       runCallbacks.set(callbackToken, { commandRequestId, traceIdentity, session: serializable.session, callbacks: { preflightResult, durableTransactionSync, providerWriteMayStart, providerPayloadObserved, compactionRequestObserved } });
@@ -683,7 +683,7 @@ export function createPiRuntimeWorkerDriver(options: CreatePiRuntimeWorkerDriver
       lifecycle = 'stopped';
       for (const pending of pendingRequests.values()) {
         clearTimeout(pending.timeout);
-        pending.reject(driverError('ZEUS_PI_WORKER_CLOSED', 'Pi Worker 驱动已经关闭。'));
+        pending.reject(driverError('ASTRA_PI_WORKER_CLOSED', 'Pi Worker 驱动已经关闭。'));
       }
       pendingRequests.clear();
       listeners.clear();
@@ -699,7 +699,7 @@ export function createPiRuntimeWorkerDriver(options: CreatePiRuntimeWorkerDriver
   return api;
 
   function circuitOpenError(): Error & { code: string; failureKind: AgentRuntimeFailureKind | null } {
-    return Object.assign(driverError('ZEUS_PI_WORKER_CIRCUIT_OPEN', `Pi Worker 熔断已打开${lastFailure ? `：${lastFailure.message}` : '。'}请先执行受控恢复。`), { failureKind: circuitReason });
+    return Object.assign(driverError('ASTRA_PI_WORKER_CIRCUIT_OPEN', `Pi Worker 熔断已打开${lastFailure ? `：${lastFailure.message}` : '。'}请先执行受控恢复。`), { failureKind: circuitReason });
   }
 }
 
@@ -732,9 +732,9 @@ function workerEnvironment(generationId: string): NodeJS.ProcessEnv {
     'SSH_ASKPASS_REQUIRE',
     'SSH_AUTH_SOCK',
     'DISPLAY',
-    'ZEUS_GIT_ASKPASS_SERVICE',
+    'ASTRA_GIT_ASKPASS_SERVICE',
   ];
-  const environment: NodeJS.ProcessEnv = { ZEUS_PI_WORKER_GENERATION_ID: generationId };
+  const environment: NodeJS.ProcessEnv = { ASTRA_PI_WORKER_GENERATION_ID: generationId };
   for (const key of allowed) {
     const value = process.env[key];
     if (value !== undefined) environment[key] = value;
@@ -753,7 +753,7 @@ function timeoutForMethod(method: PiRuntimeWorkerMethod): number {
 }
 
 function classifyOperationFailure(error: Error & { code?: string }, resultUnknown: boolean): AgentRuntimeFailureSnapshot {
-  const code = error.code ?? 'ZEUS_PI_WORKER_OPERATION_FAILED';
+  const code = error.code ?? 'ASTRA_PI_WORKER_OPERATION_FAILED';
   const message = error.message;
   if (/PROTOCOL|INCOMPATIBLE/u.test(code)) return failure('protocol_incompatible', code, message, resultUnknown);
   if (/TIMEOUT/u.test(code)) return failure('timeout', code, message, resultUnknown);
@@ -764,7 +764,7 @@ function classifyOperationFailure(error: Error & { code?: string }, resultUnknow
 
 function classifyRuntimeEventFailure(event: AgentRuntimeEvent): AgentRuntimeFailureSnapshot {
   const payload = asRecord(event.payload);
-  const code = typeof payload.code === 'string' ? payload.code : 'ZEUS_PI_RUNTIME_FAILED';
+  const code = typeof payload.code === 'string' ? payload.code : 'ASTRA_PI_RUNTIME_FAILED';
   const message = typeof payload.message === 'string' ? payload.message : 'Pi Runtime 返回失败事件。';
   if (isAuthenticationFailure(message, code)) return failure('authentication', code, message, false);
   if (isRateLimitFailure(message, code)) return failure('rate_limit', code, message, false);
@@ -800,7 +800,7 @@ function readAcceptance(value: unknown): AcceptedAgentRun {
     budget &&
     (!['contextWindow', 'reserveTokens', 'keepRecentTokens'].every((key) => Number.isSafeInteger(budget[key]) && Number(budget[key]) > 0) || (budget.contextCapacityTokens !== null && budget.contextWindow !== budget.contextCapacityTokens))
   ) {
-    throw driverError('ZEUS_CONTEXT_CAPACITY_UNSUPPORTED', 'Pi Worker 返回了无效的预算读回。');
+    throw driverError('ASTRA_CONTEXT_CAPACITY_UNSUPPORTED', 'Pi Worker 返回了无效的预算读回。');
   }
   return {
     nativeRunId: requiredString(record.nativeRunId, 'nativeRunId'),
@@ -811,7 +811,7 @@ function readAcceptance(value: unknown): AcceptedAgentRun {
 
 function assertSameNativeIdentity(expected: AgentSessionIdentity, actual: AgentSessionIdentity): void {
   if (actual.agentKind !== 'pi' || actual.nativeSessionId !== expected.nativeSessionId || (expected.nativeSessionPath && actual.nativeSessionPath !== expected.nativeSessionPath)) {
-    throw driverError('ZEUS_PI_SESSION_IDENTITY_MISMATCH', 'Pi Worker 恢复后的原生会话身份不一致；Zeus 不会创建替代会话。');
+    throw driverError('ASTRA_PI_SESSION_IDENTITY_MISMATCH', 'Pi Worker 恢复后的原生会话身份不一致；Astra 不会创建替代会话。');
   }
 }
 
@@ -832,7 +832,7 @@ function rememberCredentialValues(connections: readonly PiRuntimeConnection[], t
 }
 
 function requiredString(value: unknown, field: string): string {
-  if (typeof value !== 'string' || !value.trim()) throw driverError('ZEUS_PI_WORKER_PROTOCOL_INVALID', `Pi Worker 字段无效：${field}`);
+  if (typeof value !== 'string' || !value.trim()) throw driverError('ASTRA_PI_WORKER_PROTOCOL_INVALID', `Pi Worker 字段无效：${field}`);
   return value;
 }
 

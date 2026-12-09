@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import type { AuditLogRepository, RuntimeSessionRepository } from '@zeus/storage';
+import type { AuditLogRepository, RuntimeSessionRepository } from '@astra/storage';
 
 interface RuntimeLogRetentionManifest {
   kind: 'runtime-log-retention';

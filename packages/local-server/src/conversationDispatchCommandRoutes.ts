@@ -104,7 +104,7 @@ export function registerConversationDispatchCommandRoutes(options: {
         });
         assertExactInputKeys(parsed.input, ['changeSetId', 'expectedState'], parsed.command.commandType);
         const changeSetId = requiredString(parsed.input.changeSetId, 'changeSetId');
-        if (parsed.input.expectedState !== 'applied' && parsed.input.expectedState !== 'undone') throw routeError('ZEUS_TURN_CHANGE_SET_REQUEST_INVALID', 'expectedState must be applied or undone.', 400);
+        if (parsed.input.expectedState !== 'applied' && parsed.input.expectedState !== 'undone') throw routeError('ASTRA_TURN_CHANGE_SET_REQUEST_INVALID', 'expectedState must be applied or undone.', 400);
         const executed = await application.executeExternal({
           parsed,
           destinationId: 'conversation-turn-change-set-files',
@@ -155,7 +155,7 @@ export function registerConversationDispatchCommandRoutes(options: {
     try {
       const parsed = parseSubmissionCommand(request, conversationDispatchCommandTypes.queueUpdate);
       assertOnlyInputKeys(parsed.input, ['content', 'attachments'], parsed.command.commandType);
-      if (typeof parsed.input.content !== 'string') throw routeError('ZEUS_INVALID_CONVERSATION_MESSAGE', 'Queued message content must be a string.', 400);
+      if (typeof parsed.input.content !== 'string') throw routeError('ASTRA_INVALID_CONVERSATION_MESSAGE', 'Queued message content must be a string.', 400);
       /** 空正文是否有效由业务层结合原附件、替换附件和结构化内容判断。 */
       const content = parsed.input.content.trim();
       const executed = application.executeCore({
@@ -296,13 +296,13 @@ export function registerConversationDispatchCommandRoutes(options: {
         const parsed = parseRequestCommand(request, conversationDispatchCommandTypes.planImplementationRespond);
         assertOnlyInputKeys(parsed.input, ['action', 'feedback', 'attachments'], parsed.command.commandType);
         const action = parsed.input.action;
-        if (action !== 'implement' && action !== 'refine' && action !== 'dismiss') throw routeError('ZEUS_INVALID_PLAN_IMPLEMENTATION_RESPONSE', 'action must be implement, refine, or dismiss.', 400);
-        if (parsed.input.feedback !== undefined && typeof parsed.input.feedback !== 'string') throw routeError('ZEUS_INVALID_PLAN_IMPLEMENTATION_RESPONSE', 'feedback must be a string.', 400);
+        if (action !== 'implement' && action !== 'refine' && action !== 'dismiss') throw routeError('ASTRA_INVALID_PLAN_IMPLEMENTATION_RESPONSE', 'action must be implement, refine, or dismiss.', 400);
+        if (parsed.input.feedback !== undefined && typeof parsed.input.feedback !== 'string') throw routeError('ASTRA_INVALID_PLAN_IMPLEMENTATION_RESPONSE', 'feedback must be a string.', 400);
         // 附件仅归属修改意见，确认和跳过不能静默丢弃已提供的资源。
         if (parsed.input.attachments !== undefined && (action !== 'refine' || !Array.isArray(parsed.input.attachments) || parsed.input.attachments.length > 100))
-          throw routeError('ZEUS_INVALID_PLAN_IMPLEMENTATION_RESPONSE', 'Only refinement accepts attachments, as an array with no more than 100 entries.', 400);
+          throw routeError('ASTRA_INVALID_PLAN_IMPLEMENTATION_RESPONSE', 'Only refinement accepts attachments, as an array with no more than 100 entries.', 400);
         if (action === 'refine' && !parsed.input.feedback?.trim() && !(Array.isArray(parsed.input.attachments) && parsed.input.attachments.length))
-          throw routeError('ZEUS_PLAN_REFINEMENT_REQUIRED', 'Plan refinement feedback or attachments are required.', 400);
+          throw routeError('ASTRA_PLAN_REFINEMENT_REQUIRED', 'Plan refinement feedback or attachments are required.', 400);
         /** 先完成资源授权校验，再创建可能交付给模型的操作。 */
         const attachments = parsed.input.attachments === undefined ? [] : operations.preparePlanImplementationAttachments({ params: request.params, attachments: parsed.input.attachments });
         const executed = await application.executeExternal({
@@ -355,7 +355,7 @@ export function registerConversationDispatchCommandRoutes(options: {
       /** 校验后的意图与命令身份绑定，检查回执不能被复用为继续执行。 */
       const parsed = parseConversationCommand(request, conversationDispatchCommandTypes.queueRecover);
       assertExactInputKeys(parsed.input, ['intent'], parsed.command.commandType);
-      if (parsed.input.intent !== 'check' && parsed.input.intent !== 'continue') throw routeError('ZEUS_CONVERSATION_DISPATCH_COMMAND_INVALID', 'intent must be check or continue.', 400);
+      if (parsed.input.intent !== 'check' && parsed.input.intent !== 'continue') throw routeError('ASTRA_CONVERSATION_DISPATCH_COMMAND_INVALID', 'intent must be check or continue.', 400);
       /** 只读检查不记录外部写入开始，失败可安全再次检查。 */
       const intent = parsed.input.intent;
       await application.executeExternal({
@@ -378,7 +378,7 @@ export function registerConversationDispatchCommandRoutes(options: {
       const parsed = parseConversationCommand(request, conversationDispatchCommandTypes.queueReorder);
       assertExactInputKeys(parsed.input, ['orderedSubmissionIds'], parsed.command.commandType);
       if (!Array.isArray(parsed.input.orderedSubmissionIds) || parsed.input.orderedSubmissionIds.some((id) => typeof id !== 'string')) {
-        throw routeError('ZEUS_INVALID_NATIVE_QUEUE_REORDER', 'orderedSubmissionIds must be an array of submission ids.', 400);
+        throw routeError('ASTRA_INVALID_NATIVE_QUEUE_REORDER', 'orderedSubmissionIds must be an array of submission ids.', 400);
       }
       const orderedSubmissionIds = [...parsed.input.orderedSubmissionIds] as string[];
       const executed = application.executeCore({
@@ -465,17 +465,17 @@ function assertExactInputKeys(value: object, expected: readonly string[], comman
   const actual = Object.keys(value).sort();
   const normalized = [...expected].sort();
   if (actual.length === normalized.length && actual.every((key, index) => key === normalized[index])) return;
-  throw routeError('ZEUS_CONVERSATION_DISPATCH_COMMAND_INVALID', `${commandType} input must contain exactly: ${normalized.join(', ')}.`, 400);
+  throw routeError('ASTRA_CONVERSATION_DISPATCH_COMMAND_INVALID', `${commandType} input must contain exactly: ${normalized.join(', ')}.`, 400);
 }
 
 function assertOnlyInputKeys(value: object, allowed: readonly string[], commandType: string): void {
   const unexpected = Object.keys(value).filter((key) => !allowed.includes(key));
   if (unexpected.length === 0) return;
-  throw routeError('ZEUS_CONVERSATION_DISPATCH_COMMAND_INVALID', `${commandType} input contains unsupported fields: ${unexpected.join(', ')}.`, 400);
+  throw routeError('ASTRA_CONVERSATION_DISPATCH_COMMAND_INVALID', `${commandType} input contains unsupported fields: ${unexpected.join(', ')}.`, 400);
 }
 
 function requiredString(value: unknown, field: string): string {
-  if (typeof value !== 'string' || !value.trim()) throw routeError('ZEUS_CONVERSATION_DISPATCH_COMMAND_INVALID', `${field} must be a non-empty string.`, 400);
+  if (typeof value !== 'string' || !value.trim()) throw routeError('ASTRA_CONVERSATION_DISPATCH_COMMAND_INVALID', `${field} must be a non-empty string.`, 400);
   return value;
 }
 
@@ -488,7 +488,7 @@ function isExplicitRouteRejection(error: unknown): boolean {
   return (
     Boolean(error) &&
     typeof error === 'object' &&
-    ((error as { code?: unknown }).code === 'ZEUS_ASYNC_QUESTION_TURN_ENDED' ||
+    ((error as { code?: unknown }).code === 'ASTRA_ASYNC_QUESTION_TURN_ENDED' ||
       (typeof (error as { statusCode?: unknown }).statusCode === 'number' && (error as { statusCode: number }).statusCode >= 400 && (error as { statusCode: number }).statusCode < 500))
   );
 }

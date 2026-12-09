@@ -1,4 +1,4 @@
-import type { CommandDefinition, CommandDefinitionInput, CommandRun, CommandRunHistoryPage } from '@zeus/shared';
+import type { CommandDefinition, CommandDefinitionInput, CommandRun, CommandRunHistoryPage } from '@astra/shared';
 import type { CommandConfirmationResponse, CommandRunDetail, CommandRunTerminalOutput, CreateCommandConfirmationRequest, LoadCommandRunOptions, StartCommandRunRequest } from '../runtime/runtimeContracts.js';
 import { buildCommandCenterCommandRequest, commandCenterClientCommandTypes } from './commandCenterCommandClient.js';
 import type { LocalApiTransport } from '../../transport/localApiTransport.js';

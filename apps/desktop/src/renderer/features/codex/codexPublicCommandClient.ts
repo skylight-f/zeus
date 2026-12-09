@@ -1,10 +1,10 @@
-import { type CommandEnvelope, type CommandScopeKind } from '@zeus/shared';
+import { type CommandEnvelope, type CommandScopeKind } from '@astra/shared';
 import { buildRendererCommandRequest, randomIdentity, type RendererCommandPayload } from '../../commandRequest.js';
 
 export const codexPublicClientCommandTypes = {
   accountLoginStart: 'codex.account.login.start',
   accountLoginCancel: 'codex.account.login.cancel',
-  /** 主动退出当前 Zeus 使用的 Codex 账户。 */
+  /** 主动退出当前 Astra 使用的 Codex 账户。 */
   accountLogout: 'codex.account.logout',
   remoteControlEnable: 'codex.remote_control.enable',
   remoteControlDisable: 'codex.remote_control.disable',
@@ -21,7 +21,7 @@ export const codexPublicClientScopeIds = {
   account: 'codex-account',
   remoteControl: 'codex-remote-control',
   configuration: 'codex-configuration',
-  skills: 'zeus-skills',
+  skills: 'astra-skills',
   legacyImport: 'codex-legacy-import',
 } as const;
 
@@ -41,7 +41,7 @@ export async function buildCodexPublicCommandRequest<TInput extends object>(inpu
     ...input,
     operationIdentity,
     commandIdPrefix: 'command_codex_public_',
-    actorId: 'zeus-desktop-codex-control',
+    actorId: 'astra-desktop-codex-control',
     expectedRevision: null,
   });
 }

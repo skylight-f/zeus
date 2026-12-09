@@ -109,5 +109,5 @@ export function MenuSurface({
       if (element.contains(ownerDocument.activeElement) && previous?.isConnected && !previous.closest('[inert]')) previous.focus({ preventScroll: true });
     };
   }, [open, ref, props.style?.left, props.style?.top, submenuAnchor?.row, submenuAnchor?.parent, toggleAnchor]);
-  return <PopoverSurface {...props} ref={ref} role="menu" data-zeus-primitive="menu" />;
+  return <PopoverSurface {...props} ref={ref} role="menu" data-astra-primitive="menu" />;
 }

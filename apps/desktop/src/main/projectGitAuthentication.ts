@@ -10,6 +10,6 @@ export function configureProjectGitAuthentication(helperPath: string, service: s
   process.env.GIT_ASKPASS ||= helperPath;
   process.env.SSH_ASKPASS ||= helperPath;
   process.env.SSH_ASKPASS_REQUIRE ||= 'force';
-  process.env.DISPLAY ||= 'zeus';
-  process.env.ZEUS_GIT_ASKPASS_SERVICE = `${service}.Git.SSH`;
+  process.env.DISPLAY ||= 'astra';
+  process.env.ASTRA_GIT_ASKPASS_SERVICE = `${service}.Git.SSH`;
 }

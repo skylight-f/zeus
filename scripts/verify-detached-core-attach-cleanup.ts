@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createZeusDataLayout } from '../packages/local-server/src/index.ts';
+import { createAstraDataLayout } from '../packages/local-server/src/index.ts';
 import {
   acquireExecutionHostKernelLease,
   createExecutionHostControlClient,
@@ -25,7 +25,7 @@ import {
   writeExecutionHostRendezvous,
 } from '../apps/desktop/src/main/executionHostProtocol.js';
 import { createExecutionHostLaunchCleanupCapability, handleExecutionHostAttachFailure } from '../apps/desktop/src/main/localServerRuntime.js';
-import { expectedBundleIdForDataRootProfile, prepareZeusDataRootIdentity, readAndVerifyZeusDataRootIdentity, zeusDataRootHostIdentity, type ZeusDataRootHostIdentity } from '../apps/desktop/src/main/dataRootIdentity.js';
+import { expectedBundleIdForDataRootProfile, prepareAstraDataRootIdentity, readAndVerifyAstraDataRootIdentity, astraDataRootHostIdentity, type AstraDataRootHostIdentity } from '../apps/desktop/src/main/dataRootIdentity.js';
 import { resolveDesktopKeychainService } from '../apps/desktop/src/main/secretServiceIdentity.js';
 
 const childMode = process.argv[2] === '--host-child';
@@ -34,7 +34,7 @@ if (childMode) await runVerificationHostChild(process.argv[3] ?? '', process.arg
 else await verifyBehavior();
 
 async function verifyBehavior(): Promise<void> {
-  const temporaryRoot = await realpath(await mkdtemp(join(tmpdir(), 'zeus-detached-attach-cleanup-')));
+  const temporaryRoot = await realpath(await mkdtemp(join(tmpdir(), 'astra-detached-attach-cleanup-')));
   await chmod(temporaryRoot, 0o700);
   const children = new Set<ChildProcess>();
   // Production Main 自身持有 Electron event loop；探针显式保活，才能覆盖 runtime 内部刻意 unref 的 200ms 轮询。
@@ -111,21 +111,21 @@ async function verifyBehavior(): Promise<void> {
 interface VerificationHost {
   child: ChildProcess;
   rendezvous: ExecutionHostRendezvous;
-  dataRootIdentity: ZeusDataRootHostIdentity;
+  dataRootIdentity: AstraDataRootHostIdentity;
 }
 
 async function startVerificationHost(userDataPath: string, generationId: string, children: Set<ChildProcess>): Promise<VerificationHost> {
   await mkdir(userDataPath, { recursive: true, mode: 0o700 });
   const keychainService = resolveDesktopKeychainService({ profile: 'test', dataRootPath: userDataPath });
-  const dataRootIdentity = zeusDataRootHostIdentity(
-    prepareZeusDataRootIdentity({
+  const dataRootIdentity = astraDataRootHostIdentity(
+    prepareAstraDataRootIdentity({
       rootPath: userDataPath,
       profile: 'test',
       bundleId: expectedBundleIdForDataRootProfile('test'),
       keychainService,
     }),
   );
-  await mkdir(dirname(createZeusDataLayout(userDataPath).database), { recursive: true, mode: 0o700 });
+  await mkdir(dirname(createAstraDataLayout(userDataPath).database), { recursive: true, mode: 0o700 });
   const child = spawn(process.execPath, ['--import=tsx', fileURLToPath(import.meta.url), '--host-child', userDataPath, generationId], {
     stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
   });
@@ -186,8 +186,8 @@ async function waitForChildExit(child: ChildProcess): Promise<void> {
 
 async function runVerificationHostChild(userDataPath: string, generationId: string): Promise<void> {
   assert(userDataPath && generationId, '验证 Host child 缺少身份参数。');
-  await mkdir(dirname(createZeusDataLayout(userDataPath).database), { recursive: true, mode: 0o700 });
-  const dataRootIdentity = zeusDataRootHostIdentity(readAndVerifyZeusDataRootIdentity(userDataPath));
+  await mkdir(dirname(createAstraDataLayout(userDataPath).database), { recursive: true, mode: 0o700 });
+  const dataRootIdentity = astraDataRootHostIdentity(readAndVerifyAstraDataRootIdentity(userDataPath));
   const kernelLease = acquireExecutionHostKernelLease(userDataPath, dataRootIdentity);
   const startedAt = new Date().toISOString();
   const controlToken = randomBytes(32).toString('base64url');
@@ -269,7 +269,7 @@ async function runVerificationHostChild(userDataPath: string, generationId: stri
       apiToken,
       controlUrl: baseUrl,
       controlToken,
-      dbPath: createZeusDataLayout(userDataPath).database,
+      dbPath: createAstraDataLayout(userDataPath).database,
       projectRoot: userDataPath,
       dataRootIdentity,
       startedAt,

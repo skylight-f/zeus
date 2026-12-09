@@ -16,8 +16,8 @@ import {
   ConversationProviderItemRepository,
   ConversationResourceRepository,
   ConversationSnapshotV2Repository,
-  ZeusStorageWriteFaultError,
-  createZeusDatabase,
+  AstraStorageWriteFaultError,
+  createAstraDatabase,
   type ArtifactOwnerIdentity,
 } from '../packages/storage/src/index.js';
 import { ManagedConversationToolResultStore, PortableConversationContextBuilder, planPortableContextCompaction } from '../packages/local-server/src/conversationPortableContext.js';
@@ -26,7 +26,7 @@ import { completedItemProjection, liveProgressProjection } from '../packages/loc
 import { normalizeConversationResources, syncConversationResources, toConversationResource, toConversationResourceOpenIntent } from '../packages/local-server/src/conversationResources.js';
 import { readConversationResourcePreview } from '../packages/local-server/src/conversationResourcePreview.js';
 
-const probeRoot = await mkdtemp(join(tmpdir(), 'zeus-artifact-store-probe-'));
+const probeRoot = await mkdtemp(join(tmpdir(), 'astra-artifact-store-probe-'));
 const observed: Record<string, unknown> = {};
 
 try {
@@ -48,7 +48,7 @@ async function verifyHomeSummaryAndDisplayCache(): Promise<void> {
   const root = join(probeRoot, 'home-summary');
   await mkdir(root);
   const databasePath = join(root, 'core.db');
-  const database = await createZeusDatabase(databasePath);
+  const database = await createAstraDatabase(databasePath);
   try {
     const projects = new ProjectRepository(database);
     const tasks = new TaskRepository(database);
@@ -138,7 +138,7 @@ async function verifyConversationFileResources(): Promise<void> {
   const resourceIds: string[] = [];
   /** 独立账本不接触任何用户会话。 */
   const databasePath = join(root, 'resources.db');
-  const database = await createZeusDatabase(databasePath);
+  const database = await createAstraDatabase(databasePath);
   try {
     /** 消息和资源沿用产品实际仓储。 */
     const items = new ConversationProviderItemRepository(database);
@@ -254,7 +254,7 @@ async function verifyConversationFileResources(): Promise<void> {
     await database.close();
   }
   /** 重新打开真实账本，确认资源不依赖进程内缓存。 */
-  const reopened = await createZeusDatabase(databasePath);
+  const reopened = await createAstraDatabase(databasePath);
   try {
     const resources = new ConversationResourceRepository(reopened);
     assertProbe(
@@ -284,7 +284,7 @@ async function verifyConversationFileResources(): Promise<void> {
 /** 在真实文件、ripgrep、SQLite 和原件存储上检查上下文边界与可恢复性。 */
 async function verifyContextBudgetAndSearch(): Promise<void> {
   /** 独立账本只服务本次上下文检查。 */
-  const database = await createZeusDatabase(join(probeRoot, 'context.db'));
+  const database = await createAstraDatabase(join(probeRoot, 'context.db'));
   try {
     /** 通过产品仓储读取历史，保留原始完成记录作为核对证据。 */
     const execution = new ConversationExecutionRepository(database);
@@ -425,7 +425,7 @@ async function verifyConversationToolResultReplay(): Promise<void> {
   /** 工具原件只落在本次探针的临时目录。 */
   const artifactRoot = join(probeRoot, 'tool-artifacts');
   /** 首次打开的数据库连接。 */
-  const database = await createZeusDatabase(databasePath);
+  const database = await createAstraDatabase(databasePath);
   /** 保存重启后仍需读取的原始句柄。 */
   let originalHandle = '';
   /** 超过投影上限的原文，确保回显不是完整原件。 */
@@ -486,7 +486,7 @@ async function verifyConversationToolResultReplay(): Promise<void> {
     await database.close();
   }
   /** 重开数据库排除仅靠进程内缓存去重的实现。 */
-  const reopened = await createZeusDatabase(databasePath);
+  const reopened = await createAstraDatabase(databasePath);
   try {
     /** 新实例仍通过已保存的唯一键复用结果。 */
     const store = new ManagedConversationToolResultStore(artifactRoot, new ConversationExecutionRepository(reopened), new ArtifactStore(reopened, artifactRoot, undefined, { minimumFreeBytes: 0 }));
@@ -498,7 +498,7 @@ async function verifyConversationToolResultReplay(): Promise<void> {
 }
 
 async function verifyCasAuthorizationAndGc(): Promise<void> {
-  const database = await createZeusDatabase(join(probeRoot, 'cas.db'));
+  const database = await createAstraDatabase(join(probeRoot, 'cas.db'));
   try {
     const store = new ArtifactStore(database, join(probeRoot, 'cas-artifacts'), () => '2026-08-21T00:00:00.000Z', { minimumFreeBytes: 0, writeFaultReporter: database });
     const ownerA = owner('tool_result', 'result-a');
@@ -550,9 +550,9 @@ async function verifyCasAuthorizationAndGc(): Promise<void> {
     observed.casQuickCheck = database.get<{ quick_check: string }>(`PRAGMA quick_check`)?.quick_check ?? null;
 
     assertProbe(observed.deduplicatedSha256 === true && observed.objectCount === 1 && observed.ownerCount === 2, '同内容双 owner 必须只占一个 CAS 对象');
-    assertProbe(observed.authorizedRoundTrip === true && observed.unauthorizedRead === 'ZEUS_ARTIFACT_OWNER_MISMATCH', '授权读必须精确匹配 owner');
+    assertProbe(observed.authorizedRoundTrip === true && observed.unauthorizedRead === 'ASTRA_ARTIFACT_OWNER_MISMATCH', '授权读必须精确匹配 owner');
     assertProbe(observed.heldArtifactExcluded === true, '活动保留锁必须排除 GC 候选');
-    assertProbe(observed.newOwnerMakesCandidateUnsafe === true && observed.quarantineBlockedByNewOwner === 'ZEUS_ARTIFACT_GC_CONFLICT', '候选后新引用必须阻断隔离');
+    assertProbe(observed.newOwnerMakesCandidateUnsafe === true && observed.quarantineBlockedByNewOwner === 'ASTRA_ARTIFACT_GC_CONFLICT', '候选后新引用必须阻断隔离');
     assertProbe(observed.quarantineAndRestore === true && observed.capacityDiagnostic === true, '隔离必须可恢复且容量诊断可观测');
     assertProbe(observed.casQuickCheck === 'ok', 'Artifact 临时账本 quick_check 必须通过');
   } finally {
@@ -561,7 +561,7 @@ async function verifyCasAuthorizationAndGc(): Promise<void> {
 }
 
 async function verifyQuotaCompensation(): Promise<void> {
-  const database = await createZeusDatabase(join(probeRoot, 'quota.db'));
+  const database = await createAstraDatabase(join(probeRoot, 'quota.db'));
   try {
     const store = new ArtifactStore(database, join(probeRoot, 'quota-artifacts'), () => '2026-08-21T01:00:00.000Z', {
       quotaBytes: 1,
@@ -571,7 +571,7 @@ async function verifyQuotaCompensation(): Promise<void> {
     observed.quotaRejection = await captureArtifactCode(() => store.putText({ text: 'larger than one byte', mimeType: 'text/plain', owner: owner('tool_result', 'quota') }));
     observed.quotaLeavesNoReference = database.countRows('artifact_objects') === 0 && database.countRows('artifact_owners') === 0 && database.countRows('artifact_staging_operations') === 0;
     observed.quotaKeepsCoreWritable = database.storageHealthSnapshot().writesAllowed;
-    assertProbe(observed.quotaRejection === 'ZEUS_ARTIFACT_CAPACITY_EXHAUSTED' && observed.quotaLeavesNoReference === true, '配额拒绝必须补偿为零引用');
+    assertProbe(observed.quotaRejection === 'ASTRA_ARTIFACT_CAPACITY_EXHAUSTED' && observed.quotaLeavesNoReference === true, '配额拒绝必须补偿为零引用');
     assertProbe(observed.quotaKeepsCoreWritable === true, '业务配额拒绝不得冒充硬存储故障');
   } finally {
     await database.close();
@@ -579,7 +579,7 @@ async function verifyQuotaCompensation(): Promise<void> {
 }
 
 async function verifyExternalFaultBridge(): Promise<void> {
-  const database = await createZeusDatabase(join(probeRoot, 'fault.db'));
+  const database = await createAstraDatabase(join(probeRoot, 'fault.db'));
   try {
     database.execute(`CREATE TABLE artifact_fault_probe (id INTEGER PRIMARY KEY, value TEXT NOT NULL)`);
     database.execute(`INSERT INTO artifact_fault_probe (id, value) VALUES (1, 'baseline')`);
@@ -603,10 +603,10 @@ async function verifyExternalFaultBridge(): Promise<void> {
     observed.externalFaultNoPartialReference = database.countRows('artifact_objects') === 0 && database.countRows('artifact_owners') === 0;
     observed.externalFaultArtifactPreflight = await store.runRecoveryPreflight();
 
-    assertProbe(observed.externalArtifactFailure === 'ZEUS_ARTIFACT_EXTERNAL_WRITE_FAILED', 'Artifact staging EACCES 必须返回外部写故障');
+    assertProbe(observed.externalArtifactFailure === 'ASTRA_ARTIFACT_EXTERNAL_WRITE_FAILED', 'Artifact staging EACCES 必须返回外部写故障');
     assertProbe(health.state === 'read_only_fault' && health.fault?.kind === 'permission_denied' && !health.writesAllowed, '外部硬故障必须进入 Core 统一只读态');
     assertProbe(observed.externalFaultRecorded === true && observed.externalFaultOldRead === true, '故障证据和旧事实必须可读');
-    assertProbe(observed.externalFaultSecondWrite === 'ZEUS_STORAGE_READ_ONLY_FAULT:permission_denied' && observed.externalFaultNoPartialReference === true, '故障后第二写必须失败关闭且无半引用');
+    assertProbe(observed.externalFaultSecondWrite === 'ASTRA_STORAGE_READ_ONLY_FAULT:permission_denied' && observed.externalFaultNoPartialReference === true, '故障后第二写必须失败关闭且无半引用');
     const artifactPreflight = observed.externalFaultArtifactPreflight as Awaited<ReturnType<typeof store.runRecoveryPreflight>>;
     assertProbe(!artifactPreflight.eligibleForCoreRestart && artifactPreflight.stagingWrite === 'failed' && artifactPreflight.errorCode === 'EACCES', 'Artifact staging 仍不可写时恢复预检必须失败关闭');
   } finally {
@@ -632,7 +632,7 @@ function captureStorageFault(operation: () => unknown): string | null {
     operation();
     return null;
   } catch (error) {
-    return error instanceof ZeusStorageWriteFaultError ? `${error.code}:${error.fault.kind}` : error instanceof Error ? `${error.name}:${error.message}` : String(error);
+    return error instanceof AstraStorageWriteFaultError ? `${error.code}:${error.fault.kind}` : error instanceof Error ? `${error.name}:${error.message}` : String(error);
   }
 }
 

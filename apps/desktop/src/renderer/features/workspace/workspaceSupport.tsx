@@ -1,5 +1,5 @@
 import {
-  formatZeusDateTime,
+  formatAstraDateTime,
   asyncMessageQuestions,
   compareConversationWorkStartedDesc,
   defaultTaskBranchPrefix,
@@ -18,7 +18,7 @@ import {
   temporaryWorkspaceId,
   type ThirdPartyTaskExtract,
   type ZentaoInstanceRecord,
-} from '@zeus/shared';
+} from '@astra/shared';
 import { createZentaoTaskDestination, isZentaoDestinationComplete, type ZentaoTaskDestination, ZentaoTaskDestinationFields } from '../../task/ZentaoSyncModal.js';
 import { usePresenceOpen } from '../../ui/MotionPresence.js';
 import { retainInputFocus } from '../../ui/retainInputFocus.js';
@@ -44,7 +44,7 @@ import {
   toPersistedTaskAttachment,
 } from '../../task/taskAttachments.js';
 import { normalizeTaskTableColumnPreferences, normalizeTaskTableEnumSortOrders, resolveTaskManagementStatus, type TaskWorkspaceViewMode } from '../../task/taskWorkspaceModel.js';
-import { ZeusSelect } from '../../ZeusSelect.js';
+import { AstraSelect } from '../../AstraSelect.js';
 import { Button, type ButtonVariant } from '../../ui/Button.js';
 import { ModalPortal } from '../../ui/ModalPortal.js';
 import {
@@ -81,8 +81,8 @@ import {
   type TaskTemplateRecord,
   type TaskType,
   type WorkspaceSnapshot,
-  ZeusApiError,
-  type ZeusRealtimeEvent,
+  AstraApiError,
+  type AstraRealtimeEvent,
 } from '../../apiClient.js';
 import { Form } from '../../ui/Form.js';
 import { ResourceLoading } from '../../ui/ResourceLoading.js';
@@ -536,7 +536,7 @@ export type TaskRuntimeConversationNavigation = {
   hash: '#project-sessions';
 };
 
-export function shouldRefreshConversationForRuntimeEvent(event: ZeusRealtimeEvent, conversation: Pick<ConversationHistoryItem, 'sessionId' | 'archived'> | undefined): boolean {
+export function shouldRefreshConversationForRuntimeEvent(event: AstraRealtimeEvent, conversation: Pick<ConversationHistoryItem, 'sessionId' | 'archived'> | undefined): boolean {
   if (event.type !== 'runtime.session.ended') return false;
   const sessionId = typeof event.payload.sessionId === 'string' ? event.payload.sessionId : undefined;
   return Boolean(sessionId && conversation && !conversation.archived && conversation.sessionId === sessionId);
@@ -546,13 +546,13 @@ export const realtimeRuntimeConversationMessageLimit = 2_000;
 export const realtimeRuntimeConversationByteLimit = 4 * 1024 * 1024;
 export const realtimeRuntimeConversationEncoder = new TextEncoder();
 
-export function isRuntimeConversationOutputEvent(event: ZeusRealtimeEvent, conversation: Pick<ConversationHistoryItem, 'sessionId' | 'archived'> | undefined): boolean {
+export function isRuntimeConversationOutputEvent(event: AstraRealtimeEvent, conversation: Pick<ConversationHistoryItem, 'sessionId' | 'archived'> | undefined): boolean {
   if (event.type !== 'runtime.session.output' && event.type !== 'runtime.session.error') return false;
   const sessionId = typeof event.payload.sessionId === 'string' ? event.payload.sessionId : undefined;
   return Boolean(sessionId && conversation && !conversation.archived && conversation.sessionId === sessionId);
 }
 
-export function appendRuntimeOutputEventsToConversation(conversation: ConversationHistoryItem, events: readonly ZeusRealtimeEvent[], language: 'zh-CN' | 'en-US'): ConversationHistoryItem {
+export function appendRuntimeOutputEventsToConversation(conversation: ConversationHistoryItem, events: readonly AstraRealtimeEvent[], language: 'zh-CN' | 'en-US'): ConversationHistoryItem {
   if (!conversation.sessionId) return conversation;
   const matchingEvents = events.filter((event) => event.payload.sessionId === conversation.sessionId);
   if (matchingEvents.length === 0) return conversation;
@@ -625,7 +625,7 @@ export function appendRuntimeOutputEventsToConversation(conversation: Conversati
   return { ...conversation, status: 'running', updatedAt: latestCreatedAt, messages: [...persistedMessages, ...kept] };
 }
 
-export function applyRuntimeEndedEventToConversation(conversation: ConversationHistoryItem, event: ZeusRealtimeEvent, language: 'zh-CN' | 'en-US'): ConversationHistoryItem {
+export function applyRuntimeEndedEventToConversation(conversation: ConversationHistoryItem, event: AstraRealtimeEvent, language: 'zh-CN' | 'en-US'): ConversationHistoryItem {
   const sessionId = typeof event.payload.sessionId === 'string' ? event.payload.sessionId : null;
   if (!sessionId || conversation.sessionId !== sessionId) return conversation;
   const status = typeof event.payload.status === 'string' ? event.payload.status : conversation.status;
@@ -663,7 +663,7 @@ export function isProjectConversationAttentionState(value: unknown): value is Pr
 }
 
 /** 问题完成时刷新未打开的会话，普通工具输出与流式增量不触发列表查询。 */
-export function shouldRefreshNativeConversationListForRealtimeEvent(event: ZeusRealtimeEvent): boolean {
+export function shouldRefreshNativeConversationListForRealtimeEvent(event: AstraRealtimeEvent): boolean {
   /** 只接受协议中有效的异步问题，不能把普通消息完成当作待回复。 */
   const asyncQuestionCompleted =
     event.type === 'conversation.item.completed' && event.payload.itemPayload !== null && typeof event.payload.itemPayload === 'object' && asyncMessageQuestions(event.payload.itemPayload as Record<string, unknown>).length > 0;
@@ -807,9 +807,9 @@ export function browserNativeConversationStartStorage(): NativeConversationStart
   }
 }
 
-export function isDefinitiveNativeConversationStartRejection(error: unknown): error is ZeusApiError {
+export function isDefinitiveNativeConversationStartRejection(error: unknown): error is AstraApiError {
   // 只有服务端明确拒绝且无需恢复时才结束重试；网络错误、服务端故障和结果未知仍保留原幂等身份。
-  return error instanceof ZeusApiError && error.status >= 400 && error.status < 500 && !error.recoveryRequired;
+  return error instanceof AstraApiError && error.status >= 400 && error.status < 500 && !error.recoveryRequired;
 }
 
 export const codexConfigImportPromptStorageKey = 'zeus.codex-config-import-prompt';
@@ -1120,7 +1120,7 @@ export function formatDataPortabilityStatus(status: DataPortabilityStatusState, 
 export function formatArchivedConversationDate(value: string, appLanguage: AppLanguage): string {
   const timestamp = Date.parse(value);
   if (!Number.isFinite(timestamp)) return value;
-  return formatZeusDateTime(timestamp, appLanguage, { dateStyle: 'medium', timeStyle: 'short' });
+  return formatAstraDateTime(timestamp, appLanguage, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
 /** Runtime 日志导出状态只存结构化事实，渲染时按当前语言输出，避免英文界面残留中文状态。 */
@@ -1275,7 +1275,7 @@ export function normalizeTaskCreateDraft(form: TaskCreateFormState, titleRequire
       priority: form.priority,
       deadline,
       tags,
-      // 任务持久化只保存 Zeus 托管后的本机路径与元信息；data URL 预览只留在本次 UI 状态，避免把大图写入任务 JSON。
+      // 任务持久化只保存 Astra 托管后的本机路径与元信息；data URL 预览只留在本次 UI 状态，避免把大图写入任务 JSON。
       attachments: form.attachments.map(toPersistedTaskAttachment),
     },
   };
@@ -1302,7 +1302,7 @@ export function taskSubtreeHeight(taskId: string, tasks: readonly TaskRecord[]):
 /** Runtime 适配器 ID 是真实配置值，界面只在已知内置适配器上转换成人话标签，未知 ID 保留原值方便排障。 */
 export function formatRuntimeAdapterDisplayName(adapterId: string, adapters: AiRuntimeAdapterDescriptor[], copy: { codexCliDisplayName: string; genericShellDisplayName: string }): string {
   const displayName = adapters.find((adapter) => adapter.id === adapterId)?.displayName;
-  // 只本地化 Zeus 内置 Generic shell 默认标签；如果后端或插件提供了自定义 displayName，保留真实值便于排障。
+  // 只本地化 Astra 内置 Generic shell 默认标签；如果后端或插件提供了自定义 displayName，保留真实值便于排障。
   if (adapterId === 'generic' && (!displayName || displayName === 'Generic shell')) return copy.genericShellDisplayName;
   return displayName ?? (adapterId === 'codex' ? copy.codexCliDisplayName : adapterId);
 }
@@ -1918,7 +1918,7 @@ export function TaskCreateModal(props: {
       aria-describedby={describedBy}
     >
       <Form
-        className="task-create-modal zeus-solid-form-surface"
+        className="task-create-modal astra-solid-form-surface"
         aria-busy={props.sourceLoading || props.busy || undefined}
         onPaste={handleTaskCreateClipboardPaste}
         onDragOver={(event) => {
@@ -2040,7 +2040,7 @@ export function TaskCreateModal(props: {
               <div className="task-create-field task-create-title-field">
                 <span id="task-create-title-label">{props.copy.taskCreateTitleLabel}</span>
                 <div className="task-create-title-control" role="group" aria-labelledby="task-create-title-label">
-                  <ZeusSelect
+                  <AstraSelect
                     size="regular"
                     className="task-create-type-select"
                     ariaLabel={props.copy.taskCreateTypeLabel}
@@ -2062,7 +2062,7 @@ export function TaskCreateModal(props: {
                     onChange={(event) => props.onFormChange('title', event.currentTarget.value)}
                     disabled={textInputDisabled}
                   />
-                  <ZeusSelect
+                  <AstraSelect
                     size="regular"
                     className="task-create-priority-select"
                     ariaLabel={props.copy.taskCreatePriorityLabel}
@@ -2245,7 +2245,7 @@ export function TaskCreateModal(props: {
                 <div ref={settingsPanelRef} id="task-create-options" className="task-create-options">
                   <div className="task-create-field task-create-parent-field">
                     <span>{props.copy.taskCountPrefix === 'Tasks' ? 'Parent task' : '父任务'}</span>
-                    <ZeusSelect
+                    <AstraSelect
                       size="regular"
                       ariaLabel={props.copy.taskCountPrefix === 'Tasks' ? 'Parent task' : '父任务'}
                       value={props.form.parentTaskId ?? ''}
@@ -2359,7 +2359,7 @@ export function TaskTableLayoutDecisionDialog(props: { open: boolean; title: str
       aria-labelledby="task-table-layout-dialog-title"
       aria-describedby="task-table-layout-dialog-description"
     >
-      <section className="task-table-layout-dialog zeus-solid-form-surface" tabIndex={-1} data-modal-surface="dialog">
+      <section className="task-table-layout-dialog astra-solid-form-surface" tabIndex={-1} data-modal-surface="dialog">
         <header>
           <strong id="task-table-layout-dialog-title">{props.title}</strong>
           <p id="task-table-layout-dialog-description">{props.description}</p>
@@ -2411,7 +2411,7 @@ export function TaskTerminalCleanupDialog(props: {
       aria-labelledby="task-terminal-cleanup-dialog-title"
       aria-describedby="task-terminal-cleanup-dialog-description task-terminal-cleanup-dialog-effects task-terminal-cleanup-dialog-preserved"
     >
-      <section className="task-terminal-cleanup-dialog zeus-solid-form-surface" data-modal-surface="alertdialog">
+      <section className="task-terminal-cleanup-dialog astra-solid-form-surface" data-modal-surface="alertdialog">
         <header>
           <span className="task-terminal-cleanup-dialog-icon" aria-hidden="true">
             <WarningCircle weight="fill" />
@@ -2421,15 +2421,15 @@ export function TaskTerminalCleanupDialog(props: {
             <p id="task-terminal-cleanup-dialog-description">
               {archiving
                 ? zh
-                  ? '会话工作树包含未提交内容、合入现场或活动进程。继续后，Zeus 会：'
-                  : 'The conversation worktrees contain local changes, integration work or active processes. If you continue, Zeus will:'
+                  ? '会话工作树包含未提交内容、合入现场或活动进程。继续后，Astra 会：'
+                  : 'The conversation worktrees contain local changes, integration work or active processes. If you continue, Astra will:'
                 : taskCount !== undefined
                   ? zh
-                    ? `继续后，Zeus 会对这 ${taskCount} 个任务执行以下操作：`
-                    : `If you continue, Zeus will do the following for these ${taskCount} tasks:`
+                    ? `继续后，Astra 会对这 ${taskCount} 个任务执行以下操作：`
+                    : `If you continue, Astra will do the following for these ${taskCount} tasks:`
                   : zh
-                    ? '这个任务还有未提交内容或活动会话。继续后，Zeus 会：'
-                    : 'This task still has local changes or active sessions. If you continue, Zeus will:'}
+                    ? '这个任务还有未提交内容或活动会话。继续后，Astra 会：'
+                    : 'This task still has local changes or active sessions. If you continue, Astra will:'}
             </p>
           </span>
         </header>
@@ -2486,7 +2486,7 @@ export function TaskDeleteRelationshipDialog(props: { task?: TaskRecord; allTask
   const replacementCandidates = props.allTasks.filter((task) => !branchTaskIds.has(task.id) && taskHierarchyDepth(task, props.allTasks) + movedBranchHeight <= 3);
   return (
     <ModalPortal rootClassName="task-delete-dialog-portal" backdropClassName="task-create-modal-backdrop" dismissDisabled={props.busy} onDismiss={props.onCancel} role="dialog" aria-labelledby="task-delete-dialog-title">
-      <section className="task-delete-dialog zeus-solid-form-surface" data-modal-surface="dialog">
+      <section className="task-delete-dialog astra-solid-form-surface" data-modal-surface="dialog">
         <header>
           <strong id="task-delete-dialog-title">{zh ? `删除“${props.task.title}”` : `Delete “${props.task.title}”`}</strong>
           <p>
@@ -2509,7 +2509,7 @@ export function TaskDeleteRelationshipDialog(props: { task?: TaskRecord; allTask
               </span>
             </label>
             {strategy === 'reparent' ? (
-              <ZeusSelect
+              <AstraSelect
                 size="regular"
                 ariaLabel={zh ? '选择新的父任务' : 'Choose the new parent task'}
                 value={replacementParentTaskId}

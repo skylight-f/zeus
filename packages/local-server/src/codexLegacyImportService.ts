@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { chmod, mkdir, open, realpath, rename, rm } from 'node:fs/promises';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
-import type { CodexAppServerManager, ExternalAgentConfigMigrationItem, ExternalAgentImportEvent, ExternalAgentImportFailure, ExternalAgentImportSuccess } from '@zeus/ai-runtime';
-import type { CodexLegacyImportRepository, ConversationRepository, ZeusCodexLegacyImportRecord, ZeusConversationWithMessagesRecord, ZeusDatabase } from '@zeus/storage';
+import type { CodexAppServerManager, ExternalAgentConfigMigrationItem, ExternalAgentImportEvent, ExternalAgentImportFailure, ExternalAgentImportSuccess } from '@astra/ai-runtime';
+import type { CodexLegacyImportRepository, ConversationRepository, AstraCodexLegacyImportRecord, AstraConversationWithMessagesRecord, AstraDatabase } from '@astra/storage';
 
 export interface CodexLegacyImportEligibleSession {
   sourceConversationId: string;
@@ -14,18 +14,18 @@ export interface CodexLegacyImportEligibleSession {
 
 export interface CodexLegacyImportSnapshot {
   eligible: CodexLegacyImportEligibleSession[];
-  runs: ZeusCodexLegacyImportRecord[];
+  runs: AstraCodexLegacyImportRecord[];
 }
 
 export interface CodexLegacyImportStartResult {
   importId: string;
   status: 'waiting' | 'completed' | 'failed';
-  runs: ZeusCodexLegacyImportRecord[];
+  runs: AstraCodexLegacyImportRecord[];
 }
 
 export interface CreateCodexLegacyImportServiceOptions {
   manager: CodexAppServerManager;
-  db: ZeusDatabase;
+  db: AstraDatabase;
   conversations: ConversationRepository;
   imports: CodexLegacyImportRepository;
   sourceRoot: string;
@@ -44,7 +44,7 @@ export interface CodexLegacyImportService {
 }
 
 export function createCodexLegacyImportService(options: CreateCodexLegacyImportServiceOptions): CodexLegacyImportService {
-  if (!isAbsolute(options.sourceRoot)) throw importError('ZEUS_CODEX_LEGACY_SOURCE_ROOT_INVALID', 'Codex legacy import root must be absolute.');
+  if (!isAbsolute(options.sourceRoot)) throw importError('ASTRA_CODEX_LEGACY_SOURCE_ROOT_INVALID', 'Codex legacy import root must be absolute.');
   let eventChain = Promise.resolve();
   let closed = false;
   const unsubscribe = options.manager.subscribeExternalAgentImport((event) => {
@@ -87,7 +87,7 @@ export function createCodexLegacyImportService(options: CreateCodexLegacyImportS
     assertOpen();
     const sourceConversationIds = [...new Set(input.sourceConversationIds)];
     if (sourceConversationIds.length === 0 || sourceConversationIds.length !== input.sourceConversationIds.length) {
-      throw importError('ZEUS_CODEX_LEGACY_IMPORT_SELECTION_INVALID', 'Codex legacy import requires unique source conversation ids.');
+      throw importError('ASTRA_CODEX_LEGACY_IMPORT_SELECTION_INVALID', 'Codex legacy import requires unique source conversation ids.');
     }
     const snapshot = await detect();
     const eligibleById = new Map(snapshot.eligible.map((entry) => [entry.sourceConversationId, entry]));
@@ -96,17 +96,17 @@ export function createCodexLegacyImportService(options: CreateCodexLegacyImportS
     if (sourceConversationIds.every((id) => !eligibleById.has(id))) {
       const providerImportIds = [...new Set(latestHistorical.map((run) => run.providerImportId!))];
       if (providerImportIds.length === 1) return buildResult(providerImportIds[0]!);
-      throw importError('ZEUS_CODEX_LEGACY_IMPORT_SOURCE_INELIGIBLE', 'Selected legacy conversations are not eligible for import.');
+      throw importError('ASTRA_CODEX_LEGACY_IMPORT_SOURCE_INELIGIBLE', 'Selected legacy conversations are not eligible for import.');
     }
     if (sourceConversationIds.some((id) => !eligibleById.has(id))) {
-      throw importError('ZEUS_CODEX_LEGACY_IMPORT_SOURCE_INELIGIBLE', 'Every selected legacy conversation must be eligible for import.');
+      throw importError('ASTRA_CODEX_LEGACY_IMPORT_SOURCE_INELIGIBLE', 'Every selected legacy conversation must be eligible for import.');
     }
     const canonicalSourceRoot = await ready();
     const materializedById = new Map<string, CodexLegacyImportEligibleSession>();
     for (const sourceConversationId of sourceConversationIds) {
       const eligible = eligibleById.get(sourceConversationId)!;
       const conversation = options.conversations.getById(sourceConversationId);
-      if (!conversation) throw importError('ZEUS_CODEX_LEGACY_IMPORT_SOURCE_INELIGIBLE', 'Selected legacy conversation no longer exists.');
+      if (!conversation) throw importError('ASTRA_CODEX_LEGACY_IMPORT_SOURCE_INELIGIBLE', 'Selected legacy conversation no longer exists.');
       const snapshot = await writeConversationSnapshot(canonicalSourceRoot, eligible.cwd, conversation);
       materializedById.set(sourceConversationId, { ...eligible, ...snapshot });
     }
@@ -123,7 +123,7 @@ export function createCodexLegacyImportService(options: CreateCodexLegacyImportS
     });
     const alreadyStartedIds = [...new Set(runs.flatMap((run) => (run.providerImportId ? [run.providerImportId] : [])))];
     if (alreadyStartedIds.length === 1 && runs.every((run) => run.status !== 'prepared')) return buildResult(alreadyStartedIds[0]!);
-    if (runs.some((run) => run.status !== 'prepared')) throw importError('ZEUS_CODEX_LEGACY_IMPORT_STATE_CONFLICT', 'Selected legacy imports are not in one recoverable state.');
+    if (runs.some((run) => run.status !== 'prepared')) throw importError('ASTRA_CODEX_LEGACY_IMPORT_STATE_CONFLICT', 'Selected legacy imports are not in one recoverable state.');
     const sessions = sourceConversationIds.map((id) => {
       const eligible = materializedById.get(id)!;
       return { path: eligible.snapshotPath, cwd: eligible.cwd, title: eligible.title || null };
@@ -131,12 +131,12 @@ export function createCodexLegacyImportService(options: CreateCodexLegacyImportS
     const migrationItems: ExternalAgentConfigMigrationItem[] = [
       {
         itemType: 'SESSIONS',
-        description: `${sessions.length} Zeus legacy session${sessions.length === 1 ? '' : 's'}`,
+        description: `${sessions.length} Astra legacy session${sessions.length === 1 ? '' : 's'}`,
         cwd: sessions.length === 1 ? sessions[0]!.cwd : null,
         details: { sessions },
       },
     ];
-    const response = await options.manager.startExternalAgentImport({ source: 'zeus-legacy', migrationItems });
+    const response = await options.manager.startExternalAgentImport({ source: 'astra-legacy', migrationItems });
     for (const run of runs) options.imports.markStarted(run.id, response.importId);
     await options.db.save();
     const result = buildResult(response.importId);
@@ -203,13 +203,13 @@ export function createCodexLegacyImportService(options: CreateCodexLegacyImportS
 
   function buildResult(importId: string): CodexLegacyImportStartResult {
     const runs = options.imports.getByImportId(importId);
-    if (runs.length === 0) throw importError('ZEUS_CODEX_LEGACY_IMPORT_NOT_FOUND', `Codex legacy import not found: ${importId}`);
+    if (runs.length === 0) throw importError('ASTRA_CODEX_LEGACY_IMPORT_NOT_FOUND', `Codex legacy import not found: ${importId}`);
     const status = runs.every((run) => run.status === 'completed') ? 'completed' : runs.some((run) => run.status === 'waiting' || run.status === 'prepared') ? 'waiting' : 'failed';
     return { importId, status, runs };
   }
 
   function assertOpen(): void {
-    if (closed) throw importError('ZEUS_CODEX_LEGACY_IMPORT_CLOSED', 'Codex legacy import service is closed.');
+    if (closed) throw importError('ASTRA_CODEX_LEGACY_IMPORT_CLOSED', 'Codex legacy import service is closed.');
   }
 
   function notifyUpdated(result: CodexLegacyImportStartResult): void {
@@ -236,7 +236,7 @@ export function createCodexLegacyImportService(options: CreateCodexLegacyImportS
   };
 }
 
-async function writeConversationSnapshot(sourceRoot: string, cwd: string, conversation: ZeusConversationWithMessagesRecord): Promise<{ snapshotPath: string; snapshotSha256: string }> {
+async function writeConversationSnapshot(sourceRoot: string, cwd: string, conversation: AstraConversationWithMessagesRecord): Promise<{ snapshotPath: string; snapshotSha256: string }> {
   const rendered = renderConversationSnapshot(sourceRoot, cwd, conversation);
   const projectDirectory = resolve(rendered.snapshotPath, '..');
   await mkdir(projectDirectory, { recursive: true, mode: 0o700 });
@@ -260,7 +260,7 @@ async function writeConversationSnapshot(sourceRoot: string, cwd: string, conver
 }
 
 /** GET detect 只能在内存中生成摘要；真实 snapshot 文件只在 Command write marker 后落盘。 */
-function renderConversationSnapshot(sourceRoot: string, cwd: string, conversation: ZeusConversationWithMessagesRecord): { snapshotPath: string; snapshotSha256: string; bytes: Buffer } {
+function renderConversationSnapshot(sourceRoot: string, cwd: string, conversation: AstraConversationWithMessagesRecord): { snapshotPath: string; snapshotSha256: string; bytes: Buffer } {
   const projectDirectory = join(sourceRoot, 'projects', `project-${createHash('sha256').update(cwd).digest('hex').slice(0, 24)}`);
   const snapshotPath = join(projectDirectory, `${safeFileName(conversation.id)}.jsonl`);
   const records: Record<string, unknown>[] = [{ type: 'custom-title', customTitle: conversation.title }];

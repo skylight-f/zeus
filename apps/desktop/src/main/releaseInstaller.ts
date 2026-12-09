@@ -14,12 +14,12 @@ const reopenedUiTestTimeoutMs = 10_000;
 const pollIntervalMs = 250;
 
 async function runReleaseInstaller(): Promise<void> {
-  const bootstrapPath = process.env.ZEUS_RELEASE_INSTALLER_BOOTSTRAP_PATH?.trim();
-  if (!bootstrapPath) throw new Error('ZEUS_RELEASE_INSTALLER_BOOTSTRAP_PATH is required.');
+  const bootstrapPath = process.env.ASTRA_RELEASE_INSTALLER_BOOTSTRAP_PATH?.trim();
+  if (!bootstrapPath) throw new Error('ASTRA_RELEASE_INSTALLER_BOOTSTRAP_PATH is required.');
   const bootstrap = await readReleaseInstallerBootstrap(bootstrapPath);
   await unlink(bootstrapPath).catch(() => undefined);
   try {
-    if (bootstrap.protocolVersion !== releaseInstallerProtocolVersion) throw new Error('Zeus release installer protocol is incompatible.');
+    if (bootstrap.protocolVersion !== releaseInstallerProtocolVersion) throw new Error('Astra release installer protocol is incompatible.');
     validateInstallerPaths(bootstrap);
     await updateResult(bootstrap, 'ready', '安装辅助进程已经就绪，正在等待旧界面退出。');
   } catch (error) {
@@ -32,7 +32,7 @@ async function runReleaseInstaller(): Promise<void> {
     return;
   }
 
-  await updateResult(bootstrap, 'installing', '正在原子替换 Zeus App。');
+  await updateResult(bootstrap, 'installing', '正在原子替换 Astra App。');
   let movedOriginal = false;
   let installedNewApp = false;
   let failedNewUiLeaseId: string | null = null;
@@ -53,7 +53,7 @@ async function runReleaseInstaller(): Promise<void> {
       failedNewUiLeaseId = await readCurrentUiLeaseId(bootstrap.userDataPath);
       throw new Error('新版界面未在允许时间内重新连接执行宿主。');
     }
-    await updateResult(bootstrap, 'completed', '升级完成，新版 Zeus 已重新连接执行宿主；旧 App 备份将在该宿主停止后清理。');
+    await updateResult(bootstrap, 'completed', '升级完成，新版 Astra 已重新连接执行宿主；旧 App 备份将在该宿主停止后清理。');
   } catch (error) {
     const failure = error instanceof Error ? error : new Error(String(error));
     try {
@@ -79,7 +79,7 @@ async function runReleaseInstaller(): Promise<void> {
 async function launchApp(appPath: string, executableRelativePath: string): Promise<number> {
   const environment = { ...process.env };
   delete environment.ELECTRON_RUN_AS_NODE;
-  delete environment.ZEUS_RELEASE_INSTALLER_BOOTSTRAP_PATH;
+  delete environment.ASTRA_RELEASE_INSTALLER_BOOTSTRAP_PATH;
   const child = spawn(join(appPath, executableRelativePath), [], {
     detached: true,
     stdio: 'ignore',
@@ -90,7 +90,7 @@ async function launchApp(appPath: string, executableRelativePath: string): Promi
     child.once('error', rejectSpawn);
   });
   child.unref();
-  if (!child.pid) throw new Error('Zeus release installer could not launch the App.');
+  if (!child.pid) throw new Error('Astra release installer could not launch the App.');
   return child.pid;
 }
 
@@ -167,11 +167,11 @@ function validateInstallerPaths(input: ReleaseInstallerBootstrap): void {
   const staged = resolve(input.stagedAppPath);
   const backup = resolve(input.backupAppPath);
   const parent = dirname(target);
-  if (dirname(staged) !== parent || dirname(backup) !== parent) throw new Error('Zeus update staging and backup paths must share the installed App parent directory.');
+  if (dirname(staged) !== parent || dirname(backup) !== parent) throw new Error('Astra update staging and backup paths must share the installed App parent directory.');
   if (!basename(target).endsWith('.app') || !basename(staged).startsWith('.') || !basename(backup).startsWith('.')) {
-    throw new Error('Zeus release installer App paths are invalid.');
+    throw new Error('Astra release installer App paths are invalid.');
   }
-  if (target === staged || target === backup || staged === backup) throw new Error('Zeus release installer App paths must be distinct.');
+  if (target === staged || target === backup || staged === backup) throw new Error('Astra release installer App paths must be distinct.');
   if (!input.testMode && basename(target) !== `${distributionAppName}.app`) throw new Error(`Production release installer can only replace ${distributionAppName}.app.`);
   if (input.testMode) {
     for (const path of [target, staged, backup, resolve(input.userDataPath)]) {

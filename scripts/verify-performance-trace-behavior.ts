@@ -8,7 +8,7 @@ import { parsePerformanceTraceIdentity } from '../packages/shared/src/commandEnv
 import { LocalApiPerformanceCollector } from '../packages/local-server/src/performanceObservability.js';
 import { DatabasePerformanceCollector } from '../packages/storage/dist/databasePerformance.js';
 
-const probeRoot = await mkdtemp(join(tmpdir(), 'zeus-performance-trace-'));
+const probeRoot = await mkdtemp(join(tmpdir(), 'astra-performance-trace-'));
 const databasePath = join(probeRoot, 'trace-probe.db');
 const database = new DatabaseSync(databasePath);
 const databasePerformance = new DatabasePerformanceCollector(databasePath, 5);
@@ -40,7 +40,7 @@ const abortHandlerStarted = new Promise<void>((resolve) => {
 
 try {
   assertBehavior(parsePerformanceTraceIdentity(alphaTraceId.toUpperCase()) === alphaTraceId, 'Command trace identity 必须规范化为小写 UUID。');
-  assertBehavior(captureTraceIdentityError(hostileTraceHeader) === 'ZEUS_COMMAND_ENVELOPE_INVALID', 'CommandEnvelope 不得接纳含调用方载荷的 trace identity。');
+  assertBehavior(captureTraceIdentityError(hostileTraceHeader) === 'ASTRA_COMMAND_ENVELOPE_INVALID', 'CommandEnvelope 不得接纳含调用方载荷的 trace identity。');
   database.exec('CREATE TABLE trace_probe_alpha (marker TEXT PRIMARY KEY) STRICT; CREATE TABLE trace_probe_bravo (marker TEXT PRIMARY KEY) STRICT');
   database.prepare('INSERT INTO trace_probe_alpha(marker) VALUES (?)').run(parameterSecrets.alpha);
   database.prepare('INSERT INTO trace_probe_bravo(marker) VALUES (?)').run(parameterSecrets.bravo);

@@ -6,7 +6,7 @@ diff --git a/crates/cua-driver/src/private_worker.rs b/crates/cua-driver/src/pri
                  .arguments
                  .unwrap_or_else(|| Value::Object(serde_json::Map::new()));
 +            #[cfg(target_os = "windows")]
-+            let background_guard = match platform_windows::zeus_background::before(name, &arguments, request.session_handle.as_deref().unwrap_or("")) {
++            let background_guard = match platform_windows::astra_background::before(name, &arguments, request.session_handle.as_deref().unwrap_or("")) {
 +                Ok(guard) => guard,
 +                Err(error) => return ChannelResponse::error(request_id, generation, "input_not_started", error, ActionCompletion::NotStarted),
 +            };
@@ -29,7 +29,7 @@ diff --git a/crates/cua-driver/src/private_worker.rs b/crates/cua-driver/src/pri
                  );
              };
 +            #[cfg(target_os = "windows")]
-+            platform_windows::zeus_background::close_session(handle);
++            platform_windows::astra_background::close_session(handle);
              if let Some(session) = sessions.remove(handle) {
                  session.close();
              }
@@ -56,7 +56,7 @@ diff --git a/crates/platform-windows/src/input/inject.rs b/crates/platform-windo
 -        let _ = AttachThreadInput(my_tid, cur_tid, false);
 -    }
 -    GetForegroundWindow() == target
-+    // Zeus 不使用显式前台抢占或恢复；保留签名供上游安全拒绝路径复用。
++    // Astra 不使用显式前台抢占或恢复；保留签名供上游安全拒绝路径复用。
 +    let _ = target;
 +    false
  }
@@ -81,7 +81,7 @@ diff --git a/crates/platform-windows/src/input/inject.rs b/crates/platform-windo
 -        sleep(Duration::from_millis(25));
 -    }
 -    (false, true)
-+    // Zeus 不使用显式前台抢占或恢复；保留签名供上游安全拒绝路径复用。
++    // Astra 不使用显式前台抢占或恢复；保留签名供上游安全拒绝路径复用。
 +    let _ = target;
 +    (false, false)
  }
@@ -91,8 +91,8 @@ diff --git a/crates/platform-windows/src/input/inject.rs b/crates/platform-windo
      count: usize,
      button: &str,
  ) -> Result<()> {
-+    // Zeus 的私有 worker 不允许实体输入或先抢焦点后恢复。
-+    crate::zeus_background::reject_physical_input()?;
++    // Astra 的私有 worker 不允许实体输入或先抢焦点后恢复。
++    crate::astra_background::reject_physical_input()?;
      if target == 0 {
          bail!("inject_click_screen: null target window");
      }
@@ -100,8 +100,8 @@ diff --git a/crates/platform-windows/src/input/inject.rs b/crates/platform-windo
      steps: usize,
      button: &str,
  ) -> Result<()> {
-+    // Zeus 的私有 worker 不允许实体输入或先抢焦点后恢复。
-+    crate::zeus_background::reject_physical_input()?;
++    // Astra 的私有 worker 不允许实体输入或先抢焦点后恢复。
++    crate::astra_background::reject_physical_input()?;
      if target == 0 {
          bail!("inject_drag_screen: null target window");
      }
@@ -112,7 +112,7 @@ diff --git a/crates/platform-windows/src/input/keyboard.rs b/crates/platform-win
  
  /// Post a Unicode character as WM_CHAR.
  pub fn post_char(hwnd: u64, ch: char) -> Result<()> {
-+    crate::zeus_background::check_window(hwnd)?;
++    crate::astra_background::check_window(hwnd)?;
      if let Some(msg) = crate::input::post_message_blocked_by_uipi(hwnd) {
          anyhow::bail!(msg);
      }
@@ -120,7 +120,7 @@ diff --git a/crates/platform-windows/src/input/keyboard.rs b/crates/platform-win
  
      let mut prev_was_cr = false;
      for ch in text.chars() {
-+        crate::zeus_background::check_window(hwnd)?;
++        crate::astra_background::check_window(hwnd)?;
          match ch {
              // `\r\n` (Windows-style line ending) → single Enter. The `\r`
              // does the Enter; the following `\n` is consumed silently.
@@ -128,7 +128,7 @@ diff --git a/crates/platform-windows/src/input/keyboard.rs b/crates/platform-win
  
  /// Press a named key (and optional modifiers) via WM_KEYDOWN/WM_KEYUP.
  pub fn post_key(hwnd: u64, key: &str, modifiers: &[&str]) -> Result<()> {
-+    crate::zeus_background::check_window(hwnd)?;
++    crate::astra_background::check_window(hwnd)?;
      if let Some(msg) = crate::input::post_message_blocked_by_uipi(hwnd) {
          anyhow::bail!(msg);
      }
@@ -136,7 +136,7 @@ diff --git a/crates/platform-windows/src/input/keyboard.rs b/crates/platform-win
      let mut events: Vec<INPUT> = Vec::with_capacity(text.len() * 2);
      let mut prev_was_cr = false;
      for ch in text.chars() {
-+        crate::zeus_background::check_window(hwnd)?;
++        crate::astra_background::check_window(hwnd)?;
          match ch {
              '\n' if prev_was_cr => {
                  prev_was_cr = false;
@@ -144,8 +144,8 @@ diff --git a/crates/platform-windows/src/input/keyboard.rs b/crates/platform-win
      focus: impl FnOnce() -> Result<()>,
      body: impl FnOnce() -> Result<T>,
  ) -> Result<T> {
-+    // Zeus 的私有 worker 不允许实体输入或先抢焦点后恢复。
-+    crate::zeus_background::reject_physical_input()?;
++    // Astra 的私有 worker 不允许实体输入或先抢焦点后恢复。
++    crate::astra_background::reject_physical_input()?;
      let previous = unsafe { GetForegroundWindow() };
      let _ = unsafe { crate::input::force_foreground_assisted(target) };
      if !wait_for_exact_foreground(target, Duration::from_millis(500)) {
@@ -156,7 +156,7 @@ diff --git a/crates/platform-windows/src/input/mouse.rs b/crates/platform-window
      // categorically non-activatable until the complete burst has settled.
      let _noact = crate::input::NoActivateGuard::arm(hwnd);
      for i in 0..count {
-+        crate::zeus_background::check_window(target_root.0 as u64)?;
++        crate::astra_background::check_window(target_root.0 as u64)?;
          let press_msg = posted_press_message(down_msg, double_msg, i, wants_double);
          unsafe {
              // WM_MOUSEMOVE first so hover state is correct before the click.
@@ -164,8 +164,8 @@ diff --git a/crates/platform-windows/src/input/mouse.rs b/crates/platform-window
      modifiers: &[&str],
      activate: bool,
  ) -> Result<()> {
-+    // Zeus 的私有 worker 不允许实体输入或先抢焦点后恢复。
-+    crate::zeus_background::reject_physical_input()?;
++    // Astra 的私有 worker 不允许实体输入或先抢焦点后恢复。
++    crate::astra_background::reject_physical_input()?;
      let target = HWND(target as *mut _);
      if target.0.is_null() {
          bail!("invalid target hwnd");
@@ -173,8 +173,8 @@ diff --git a/crates/platform-windows/src/input/mouse.rs b/crates/platform-window
      steps: usize,
      button: &str,
  ) -> Result<()> {
-+    // Zeus 的私有 worker 不允许实体输入或先抢焦点后恢复。
-+    crate::zeus_background::reject_physical_input()?;
++    // Astra 的私有 worker 不允许实体输入或先抢焦点后恢复。
++    crate::astra_background::reject_physical_input()?;
      let target = HWND(target as *mut _);
      if target.0.is_null() {
          bail!("invalid target hwnd");
@@ -182,8 +182,8 @@ diff --git a/crates/platform-windows/src/input/mouse.rs b/crates/platform-window
  /// delivery follows the cursor, so positioning the cursor is sufficient. The
  /// cursor is restored to its previous position afterward.
  pub fn send_wheel_synthesized(sx: i32, sy: i32, ticks: i32, horizontal: bool) -> Result<()> {
-+    // Zeus 的私有 worker 不允许实体输入或先抢焦点后恢复。
-+    crate::zeus_background::reject_physical_input()?;
++    // Astra 的私有 worker 不允许实体输入或先抢焦点后恢复。
++    crate::astra_background::reject_physical_input()?;
      let flag = if horizontal {
          MOUSEEVENTF_HWHEEL
      } else {
@@ -191,8 +191,8 @@ diff --git a/crates/platform-windows/src/input/mouse.rs b/crates/platform-window
  
  /// Move the real OS pointer to a desktop coordinate.
  pub fn move_cursor_desktop(x: i32, y: i32) -> Result<()> {
-+    // Zeus 的私有 worker 不允许实体输入或先抢焦点后恢复。
-+    crate::zeus_background::reject_physical_input()?;
++    // Astra 的私有 worker 不允许实体输入或先抢焦点后恢复。
++    crate::astra_background::reject_physical_input()?;
      unsafe { SetCursorPos(x, y) }
          .map_err(|error| anyhow::anyhow!("SetCursorPos({x}, {y}) failed: {error}"))
  }
@@ -205,16 +205,16 @@ diff --git a/crates/platform-windows/src/lib.rs b/crates/platform-windows/src/li
  use cua_driver_core::tool::ToolRegistry;
 +
 +#[cfg(target_os = "windows")]
-+pub mod zeus_background;
++pub mod astra_background;
  
  pub mod diagnostics;
  pub mod health_report;
-diff --git a/crates/platform-windows/src/zeus_background.rs b/crates/platform-windows/src/zeus_background.rs
+diff --git a/crates/platform-windows/src/astra_background.rs b/crates/platform-windows/src/astra_background.rs
 new file mode 100644
 --- /dev/null
-+++ b/crates/platform-windows/src/zeus_background.rs
++++ b/crates/platform-windows/src/astra_background.rs
 @@ -0,0 +1,109 @@
-+//! Zeus 私有 Windows worker 的后台输入边界；不产生实体输入，也不恢复或抢占用户焦点。
++//! Astra 私有 Windows worker 的后台输入边界；不产生实体输入，也不恢复或抢占用户焦点。
 +use serde_json::Value;
 +use std::{collections::HashMap, sync::{Mutex, OnceLock}};
 +use windows::Win32::{Foundation::{CloseHandle, FILETIME, HWND}, System::{Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION}}, UI::{WindowsAndMessaging::*}};
@@ -247,7 +247,7 @@ new file mode 100644
 +    }
 +}
 +/// 物理输入、坐标合成和显式前台路径都不能成为后台失败的兜底。
-+pub fn reject_physical_input() -> anyhow::Result<()> { anyhow::bail!("background_unavailable: 此控件需要实体输入或前台焦点；Zeus 未投递输入。") }
++pub fn reject_physical_input() -> anyhow::Result<()> { anyhow::bail!("background_unavailable: 此控件需要实体输入或前台焦点；Astra 未投递输入。") }
 +
 +/// 后台语义动作期间保存目标身份，不改变目标可用状态。
 +pub struct ActionGuard {
@@ -277,7 +277,7 @@ new file mode 100644
 +    };
 +    if desktop.is_err() {
 +        if let Ok(mut records) = observations().lock() { records.clear(); }
-+        return Err("ZEUS_COMPUTER_SYSTEM_UNAVAILABLE: 当前桌面不可交互，请恢复后重新观察。".into());
++        return Err("ASTRA_COMPUTER_SYSTEM_UNAVAILABLE: 当前桌面不可交互，请恢复后重新观察。".into());
 +    }
 +    // 输入工具使用互斥的 target 对象；观察工具使用顶层窗口身份。
 +    let target = args.get("target").filter(|target| target.get("kind").and_then(Value::as_str) == Some("window")).unwrap_or(args);
@@ -296,7 +296,7 @@ new file mode 100644
 +        let record = records.get(&window).ok_or("先观察此窗口，再执行后台操作。")?;
 +        if record.session != session || record.pid != pid || record.birth != actual.1 { return Err("window_target_mismatch: 观察身份已经过期。".into()); }
 +    }
-+    if args.get("delivery_mode").and_then(Value::as_str).is_some_and(|value| value != "background") || args.get("scope").and_then(Value::as_str) == Some("desktop") { return Err("background_unavailable: Zeus 只允许后台窗口操作。".into()); }
++    if args.get("delivery_mode").and_then(Value::as_str).is_some_and(|value| value != "background") || args.get("scope").and_then(Value::as_str) == Some("desktop") { return Err("background_unavailable: Astra 只允许后台窗口操作。".into()); }
 +    // 官方源码明确这些宿主会自行抢焦点；不得临时禁用用户窗口绕过该行为。
 +    let mut class = [0u16; 256];
 +    let length = unsafe { GetClassNameW(hwnd, &mut class) };
@@ -357,7 +357,7 @@ diff --git a/crates/platform-windows/src/uia/fg_bypass.rs b/crates/platform-wind
 -//! (`flash-repro/15-non-uwp.ps1`, Notepad: 0/45 baseline z-drops). The bypass
 -//! is therefore gated on `is_xaml_host_hwnd || is_chromium_target_window` and is
 -//! a no-op for other hosts.
-+//! Zeus 不允许通过临时禁用用户窗口阻止应用激活；不安全宿主在私有入口提前拒绝。
++//! Astra 不允许通过临时禁用用户窗口阻止应用激活；不安全宿主在私有入口提前拒绝。
  
 -use windows::Win32::Foundation::HWND;
 -use windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
@@ -547,7 +547,7 @@ diff --git a/crates/platform-windows/src/capture.rs b/crates/platform-windows/sr
 -    Ok((pixels, w, h, geometry))
 +/// 桌面裁剪可能返回遮挡应用的像素；私有后台后端只允许目标窗口自身的采集路线。
 +unsafe fn screenshot_via_screen_region(_hwnd: HWND) -> Result<(Vec<u8>, i32, i32, FrameGeometry)> {
-+    bail!("ZEUS_COMPUTER_CAPTURE_UNAVAILABLE: 无法采集目标窗口；未读取桌面或遮挡窗口，请重新观察。")
++    bail!("ASTRA_COMPUTER_CAPTURE_UNAVAILABLE: 无法采集目标窗口；未读取桌面或遮挡窗口，请重新观察。")
  }
  
  /// Capture a window by HWND, returning raw PNG bytes.
@@ -606,7 +606,7 @@ diff --git a/crates/platform-windows/src/capture.rs b/crates/platform-windows/sr
 +        let _ = DeleteObject(bitmap);
 +        let _ = DeleteDC(mem_dc);
 +        ReleaseDC(hwnd, screen_dc);
-+        bail!("ZEUS_COMPUTER_CAPTURE_UNAVAILABLE: PrintWindow 未提供目标窗口画面。")
++        bail!("ASTRA_COMPUTER_CAPTURE_UNAVAILABLE: PrintWindow 未提供目标窗口画面。")
      }
  
      // Compute the DWM-extended-frame bounds. On Win10+ the OS draws an

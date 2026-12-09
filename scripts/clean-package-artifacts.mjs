@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 /** 只识别打包器生成的稳定版本安装包及配套文件。 */
-const artifactPattern = new RegExp(`^(?:(Zeus-Test)-|${distributionArtifactPrefix}-)(\\d+\\.\\d+\\.\\d+)-(arm64|x64)\\.(dmg|zip)(\\.blockmap)?$`, 'u');
+const artifactPattern = new RegExp(`^(?:(Astra-Test)-|${distributionArtifactPrefix}-)(\\d+\\.\\d+\\.\\d+)-(arm64|x64)\\.(dmg|zip)(\\.blockmap)?$`, 'u');
 
 /** 按身份和架构保留最新实际安装包；默认只预览，不递归删除目录或跟随符号链接。 */
 export async function cleanPackageArtifacts(outputRoot, { apply = false, variant, arch } = {}) {
@@ -16,7 +16,7 @@ export async function cleanPackageArtifacts(outputRoot, { apply = false, variant
     throw error;
   });
   if (!directory) return [];
-  if (!directory.isDirectory()) throw new Error(`Zeus 安装包清理拒绝非普通目录：${outputRoot}`);
+  if (!directory.isDirectory()) throw new Error(`Astra 安装包清理拒绝非普通目录：${outputRoot}`);
 
   /** 候选仅来自输出目录第一层的普通文件。 */
   const artifacts = [];
@@ -65,13 +65,13 @@ async function main() {
   /** 输出路径与打包入口保持一致。 */
   const rootDir = resolve(import.meta.dirname, '..');
   /** 沿用打包入口已有的自定义输出目录设置。 */
-  const configuredOutputRoot = process.env.ZEUS_PACKAGE_OUTPUT_DIR?.trim();
+  const configuredOutputRoot = process.env.ASTRA_PACKAGE_OUTPUT_DIR?.trim();
   /** 默认目录不递归扫描，避免触及用户文件与应用内容。 */
   const outputRoots = configuredOutputRoot ? [resolve(rootDir, configuredOutputRoot)] : [join(rootDir, 'dist'), join(rootDir, 'dist', 'test')];
   for (const outputRoot of outputRoots) {
     /** 清单只包含本次实际命中的旧安装包。 */
     const obsolete = await cleanPackageArtifacts(outputRoot, { apply });
-    console.log(`Zeus 安装包清理${apply ? '完成' : '预览'}：${outputRoot}；${obsolete.length} 个文件，${(obsolete.reduce((bytes, artifact) => bytes + artifact.sizeBytes, 0) / 1024 ** 3).toFixed(2)} GiB。`);
+    console.log(`Astra 安装包清理${apply ? '完成' : '预览'}：${outputRoot}；${obsolete.length} 个文件，${(obsolete.reduce((bytes, artifact) => bytes + artifact.sizeBytes, 0) / 1024 ** 3).toFixed(2)} GiB。`);
     for (const artifact of obsolete) console.log(`- ${artifact.path}`);
   }
   if (!apply) console.log('仅预览，未删除文件；确认清单后执行 pnpm package:clean --apply。');

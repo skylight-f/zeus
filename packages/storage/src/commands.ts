@@ -13,9 +13,9 @@ import {
   type CommandShell,
   type NotificationPosition,
   defaultCommandRiskFlags,
-} from '@zeus/shared';
+} from '@astra/shared';
 import type { ArtifactRef, ArtifactStore } from './artifactStore.js';
-import type { SqlValue, ZeusDatabasePort } from './databasePort.js';
+import type { SqlValue, AstraDatabasePort } from './databasePort.js';
 
 interface DbCommandDefinitionRow {
   id: string;
@@ -114,7 +114,7 @@ export interface UpdateCommandRunRecordInput {
 }
 
 /** 命令中心迁移只创建结构和索引，不注入任何默认命令或用户脚本。 */
-export function migrateCommandCenterSchema(db: ZeusDatabasePort): void {
+export function migrateCommandCenterSchema(db: AstraDatabasePort): void {
   const migrationId = '20260728_0009_command_center';
   if (db.get<{ migration_id: string }>(`SELECT migration_id FROM schema_migrations WHERE migration_id = ?`, [migrationId])) {
     migrateCommandArtifactRefColumn(db);
@@ -205,7 +205,7 @@ export function migrateCommandCenterSchema(db: ZeusDatabasePort): void {
 }
 
 /** 新增执行结果未读状态；历史执行默认已读，不在升级时集中补发。 */
-function migrateCommandRunNotifications(db: ZeusDatabasePort): void {
+function migrateCommandRunNotifications(db: AstraDatabasePort): void {
   /** 独立登记迁移，保持已有迁移记录不变。 */
   const migrationId = '20261016_command_run_notifications';
   if (db.get('SELECT migration_id FROM schema_migrations WHERE migration_id = ?', [migrationId])) return;
@@ -219,7 +219,7 @@ function migrateCommandRunNotifications(db: ZeusDatabasePort): void {
 }
 
 /** 用独立迁移固定旧脚本的 sh 语义，不改变已有迁移校验和。 */
-function migrateCommandShell(db: ZeusDatabasePort): void {
+function migrateCommandShell(db: AstraDatabasePort): void {
   /** 此迁移只登记解释器，不转换用户脚本。 */
   const migrationId = '20261015_command_shell';
   if (db.get('SELECT migration_id FROM schema_migrations WHERE migration_id = ?', [migrationId])) return;
@@ -234,7 +234,7 @@ function migrateCommandShell(db: ZeusDatabasePort): void {
   });
 }
 
-function migrateCommandArtifactRefColumn(db: ZeusDatabasePort): void {
+function migrateCommandArtifactRefColumn(db: AstraDatabasePort): void {
   try {
     db.execute(`ALTER TABLE command_artifacts ADD COLUMN artifact_ref_json TEXT`);
   } catch {
@@ -243,7 +243,7 @@ function migrateCommandArtifactRefColumn(db: ZeusDatabasePort): void {
 }
 
 export class CommandDefinitionRepository {
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   create(input: CreateStoredCommandInput): CommandDefinition {
     const timestamp = input.createdAt ?? nowIso();
@@ -441,7 +441,7 @@ export class CommandDefinitionRepository {
 /** 命令执行结果与通知状态共用同一权威记录。 */
 export class CommandRunRepository {
   /** 复用命令执行及通知确认的事务边界。 */
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   create(input: CreateCommandRunRecordInput): CommandRun {
     const id = input.id ?? `command_run_${randomId(12)}`;
@@ -546,7 +546,7 @@ export class CommandRunRepository {
 
 export class CommandArtifactRepository {
   constructor(
-    private readonly db: ZeusDatabasePort,
+    private readonly db: AstraDatabasePort,
     private readonly artifactStore?: ArtifactStore,
   ) {}
 
@@ -568,7 +568,7 @@ export class CommandArtifactRepository {
   }
 
   createFromFile(input: { runId: string; projectId: string; relativePath: string; sourcePath: string; mimeType: string | null; createdAt?: string }): CommandArtifact {
-    if (!this.artifactStore) throw new Error('ZEUS_COMMAND_ARTIFACT_STORE_REQUIRED');
+    if (!this.artifactStore) throw new Error('ASTRA_COMMAND_ARTIFACT_STORE_REQUIRED');
     const existing = this.db.get<DbCommandArtifactRow>(`${commandArtifactSelectSql()} WHERE run_id = ? AND relative_path = ?`, [input.runId, input.relativePath]);
     if (existing) return mapCommandArtifactRow(existing);
     const id = `command_artifact_${randomId(12)}`;

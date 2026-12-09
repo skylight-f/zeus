@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { BellIcon } from '@phosphor-icons/react/dist/csr/Bell';
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check';
-import { formatZeusDateTime, formatTaskDeadline, type AutomationNotificationStatus, type CommandRunNotification } from '@zeus/shared';
+import { formatAstraDateTime, formatTaskDeadline, type AutomationNotificationStatus, type CommandRunNotification } from '@astra/shared';
 import type { NotificationsModel } from './useNotifications.js';
 import { Button } from '../../ui/Button.js';
 import { VisibleApplicationError } from '../../ui/ApplicationErrorDialog.js';
@@ -46,12 +46,12 @@ export function NotificationCenter({
   useEffect(() => {
     /** 系统摘要打开同一个列表，不自动确认任何未读。 */
     const showNotifications = () => surface.current?.showPopover();
-    window.addEventListener('zeus:task-reminders:show', showNotifications);
-    return () => window.removeEventListener('zeus:task-reminders:show', showNotifications);
+    window.addEventListener('astra:task-reminders:show', showNotifications);
+    return () => window.removeEventListener('astra:task-reminders:show', showNotifications);
   }, []);
 
   useLayoutEffect(() => {
-    setPortalHost(trigger.current?.closest<HTMLElement>('.macos-ai-app.zeus-shell') ?? null);
+    setPortalHost(trigger.current?.closest<HTMLElement>('.macos-ai-app.astra-shell') ?? null);
   }, []);
 
   useLayoutEffect(() => {
@@ -204,7 +204,7 @@ export function NotificationCenter({
                             </div>
                           )}
                           <time className="automation-notification-time" dateTime={item.occurredAt}>
-                            {formatZeusDateTime(item.occurredAt, language, { dateStyle: 'short', timeStyle: 'short' })}
+                            {formatAstraDateTime(item.occurredAt, language, { dateStyle: 'short', timeStyle: 'short' })}
                           </time>
                           <Button
                             size="compact"

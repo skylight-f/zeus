@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { distributionAppName, distributionArtifactPrefix, readDistributionVersion } from './desktop-distribution.mjs';
 /* global console, process */
-import { zeusDistribution } from './desktop-distribution.mjs';
+import { astraDistribution } from './desktop-distribution.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -19,19 +19,19 @@ function normalizeCaskArchitecture(arch) {
   if (arch === 'x64') {
     return { artifact: 'x64', homebrew: ':x86_64' };
   }
-  throw new Error(`Zeus Homebrew cask 不支持架构：${arch}`);
+  throw new Error(`Astra Homebrew cask 不支持架构：${arch}`);
 }
 
 export function renderHomebrewCask({ version, arch, sha256 }) {
   const normalizedArch = normalizeCaskArchitecture(arch);
-  return `cask "${zeusDistribution.cask}" do
+  return `cask "${astraDistribution.cask}" do
   version "${version}"
   sha256 "${sha256}"
 
-  url "https://github.com/${zeusDistribution.repository}/releases/download/${zeusDistribution.releaseTagPrefix}#{version}/${distributionArtifactPrefix}-#{version}-${normalizedArch.artifact}.dmg"
+  url "https://github.com/${astraDistribution.repository}/releases/download/${astraDistribution.releaseTagPrefix}#{version}/${distributionArtifactPrefix}-#{version}-${normalizedArch.artifact}.dmg"
   name "${distributionAppName}"
   desc "Local-first AI development workbench"
-  homepage "https://github.com/${zeusDistribution.repository}"
+  homepage "https://github.com/${astraDistribution.repository}"
 
   depends_on macos: :ventura
   depends_on arch: ${normalizedArch.homebrew}
@@ -41,9 +41,9 @@ export function renderHomebrewCask({ version, arch, sha256 }) {
   uninstall quit: "dev.hypha.zeus"
 
   zap trash: [
-    "~/Library/Application Support/Zeus",
+    "~/Library/Application Support/Astra",
     "~/Library/Caches/dev.hypha.zeus",
-    "~/Library/Logs/Zeus",
+    "~/Library/Logs/Astra",
     "~/Library/Preferences/dev.hypha.zeus.plist",
   ]
 end
@@ -62,14 +62,14 @@ async function main() {
   const version = process.argv[2] ?? readDistributionVersion();
   const arch = process.argv[3] ?? (process.arch === 'x64' ? 'x64' : 'arm64');
   const dmgPath = process.argv[4] ?? join(rootDir, 'dist', `${distributionArtifactPrefix}-${version}-${arch}.dmg`);
-  const outputPath = process.argv[5] ?? join(rootDir, 'dist', 'homebrew', `${zeusDistribution.cask}.rb`);
+  const outputPath = process.argv[5] ?? join(rootDir, 'dist', 'homebrew', `${astraDistribution.cask}.rb`);
   const result = await generateHomebrewCask({
     version,
     arch,
     dmgPath,
     outputPath,
   });
-  console.log(`Zeus Homebrew cask generated: ${result.outputPath}`);
+  console.log(`Astra Homebrew cask generated: ${result.outputPath}`);
   console.log(`sha256=${result.sha256}`);
 }
 

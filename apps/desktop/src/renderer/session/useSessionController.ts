@@ -1,13 +1,13 @@
-import type { ConversationSystemMessage, ConversationSystemMessageInput, ConversationSystemMessagePage } from '@zeus/shared';
-import type { ConversationProcessGroup } from '@zeus/shared';
+import type { ConversationSystemMessage, ConversationSystemMessageInput, ConversationSystemMessagePage } from '@astra/shared';
+import type { ConversationProcessGroup } from '@astra/shared';
 import { restoreSessionViewCache } from './sessionHotCache.js';
 import { attachV2ResourcesToSnapshot } from './conversationResourceProjection.js';
-import { asyncMessageQuestions, formatAsyncQuestionAnswer, validateCanonicalRequestUserInputAnswers, type AsyncQuestionAnswer, type AsyncQuestionResponse } from '@zeus/shared';
-import { userFacingErrorCause } from '@zeus/shared';
-import type { ConversationTranscriptEnvelope, ConversationTranscriptPlacementBatch, ConversationNavigationSnapshot } from '@zeus/shared';
+import { asyncMessageQuestions, formatAsyncQuestionAnswer, validateCanonicalRequestUserInputAnswers, type AsyncQuestionAnswer, type AsyncQuestionResponse } from '@astra/shared';
+import { userFacingErrorCause } from '@astra/shared';
+import type { ConversationTranscriptEnvelope, ConversationTranscriptPlacementBatch, ConversationNavigationSnapshot } from '@astra/shared';
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ConversationControllerRetentionContext } from './ConversationWorkspaceCache.js';
-import { mergeBrowserSubmissions, serializeBrowserComments, type ConversationContextDraft, emptyConversationContextDraft, hasConversationContext, serializeConversationContext, type ZeusBrowserPreparedSubmission } from '@zeus/shared';
+import { mergeBrowserSubmissions, serializeBrowserComments, type ConversationContextDraft, emptyConversationContextDraft, hasConversationContext, serializeConversationContext, type AstraBrowserPreparedSubmission } from '@astra/shared';
 import { createInitialSessionState, durableUserMessageIdentity, sessionReducer, sessionTranscriptEntryId } from './sessionReducer.js';
 import {
   type CodexConversationCapabilities,
@@ -81,7 +81,7 @@ export const conversationGoalHydrationTimeoutMs = 1_000;
 /** 接纳超时不能证明消息未执行，原消息继续保留供核对。 */
 class ConversationSendAcceptanceTimeoutError extends Error {
   /** 送达组件按此错误保留结果未知，而非明确失败。 */
-  readonly code = 'ZEUS_CONVERSATION_SEND_ACCEPTANCE_TIMEOUT';
+  readonly code = 'ASTRA_CONVERSATION_SEND_ACCEPTANCE_TIMEOUT';
 
   /** 提示用户当前等待的是接纳结果。 */
   constructor() {
@@ -91,7 +91,7 @@ class ConversationSendAcceptanceTimeoutError extends Error {
 }
 
 class ConversationHydrationTimeoutError extends Error {
-  readonly code = 'ZEUS_CONVERSATION_HYDRATION_TIMEOUT';
+  readonly code = 'ASTRA_CONVERSATION_HYDRATION_TIMEOUT';
 
   constructor() {
     super('会话在 20 秒内未完成读取，请重新加载。');
@@ -102,7 +102,7 @@ class ConversationHydrationTimeoutError extends Error {
 /** 正常准备超过本轮恢复预算，与服务端真实失败分开呈现。 */
 class ConversationInitializationPendingError extends Error {
   /** 允许用户稍后重新读取，不表示需要重新执行模型。 */
-  readonly code = 'ZEUS_CONVERSATION_TRANSCRIPT_INITIALIZATION_PENDING';
+  readonly code = 'ASTRA_CONVERSATION_TRANSCRIPT_INITIALIZATION_PENDING';
   /** 预算用尽可以明确重试读取。 */
   readonly retryable = true;
   /** 创建可读的等待结果。 */
@@ -170,7 +170,7 @@ function waitForTranscriptRetry(milliseconds: number, signal: AbortSignal): Prom
 }
 
 class ConversationRealtimeOpenTimeoutError extends Error {
-  readonly code = 'ZEUS_CONVERSATION_REALTIME_OPEN_TIMEOUT';
+  readonly code = 'ASTRA_CONVERSATION_REALTIME_OPEN_TIMEOUT';
 
   constructor() {
     super('会话历史已读取，但实时连接在 5 秒内未就绪。');
@@ -268,7 +268,7 @@ function appendRealtimeEvent(buffer: BufferedRealtimeEvents, event: NativeRealti
 
 function realtimeBufferBudgetError(kind: RealtimeBufferKind): Error {
   const error = new Error(`会话 ${kind} 缓冲已达到 ${sessionRealtimeBufferBudget.maxEntries} 条或 ${sessionRealtimeBufferBudget.maxBytes} 字节硬上限；已停止增量投影并回到权威 Snapshot V2。`);
-  error.name = 'ZeusRealtimeBufferBudgetExceededError';
+  error.name = 'AstraRealtimeBufferBudgetExceededError';
   return error;
 }
 
@@ -278,7 +278,7 @@ export interface SessionControllerClient {
   /** 任务侧边提问保留任务归属。 */
   startNativeConversation?: import('../features/conversations/conversationApiClient.js').ConversationApiClient['startNativeConversation'];
   /** 独立生成建议或润色候选；只读客户端可省略此能力。 */
-  generateInputSuggestion?(input: import('@zeus/shared').InputSuggestionRequest, signal: AbortSignal, diagnosticId?: string): Promise<import('@zeus/shared').InputSuggestionResult>;
+  generateInputSuggestion?(input: import('@astra/shared').InputSuggestionRequest, signal: AbortSignal, diagnosticId?: string): Promise<import('@astra/shared').InputSuggestionResult>;
   /** 独立读取全历史目录，不参与事件消费。 */
   /** 持久系统消息的独立命令与读取端口。 */
   saveConversationSystemMessage?(projectId: string, conversationId: string, input: ConversationSystemMessageInput): Promise<ConversationSystemMessage>;
@@ -294,7 +294,7 @@ export interface SessionControllerClient {
   loadNativeConversationTranscriptPlacements?(projectId: string, conversationId: string, entryIds: string[], expectedOrderEpoch?: number): Promise<ConversationTranscriptPlacementBatch>;
   loadNativeConversationSessionMetrics?(projectId: string, conversationId: string): Promise<NativeSessionMetricsSnapshot>;
   /** 会话浮层按需读取完整费用拆分和实际使用清单。 */
-  loadNativeConversationInformation?(projectId: string, conversationId: string, signal?: AbortSignal): Promise<import('@zeus/shared').ConversationInformation>;
+  loadNativeConversationInformation?(projectId: string, conversationId: string, signal?: AbortSignal): Promise<import('@astra/shared').ConversationInformation>;
   /** 有界读取环境事实，不影响正文和队列状态。 */
   loadNativeConversationExecutionContext?(projectId: string, conversationId: string): Promise<NativeConversationExecutionContext>;
   loadNativeConversationChoice(projectId: string, conversationId: string): Promise<NativeConversationChoice>;
@@ -428,9 +428,9 @@ export interface SessionController {
   getDiagnostics(): SessionControllerDiagnostics;
   setDraft(draft: string): void;
   setAttachments(attachments: NativeConversationAttachment[]): void;
-  setBrowserSubmission(browserSubmission: ZeusBrowserPreparedSubmission | null): void;
+  setBrowserSubmission(browserSubmission: AstraBrowserPreparedSubmission | null): void;
   /** 新确认的评论按身份加入已有草稿，保留其他网页和输入内容。 */
-  stageBrowserComments(prepared: ZeusBrowserPreparedSubmission): void;
+  stageBrowserComments(prepared: AstraBrowserPreparedSubmission): void;
   /** 网页删除只移除对应评论，不影响其他草稿内容。 */
   removeBrowserComments(commentIds: string[]): void;
   setContextDraft(contextDraft: ConversationContextDraft): void;
@@ -522,7 +522,7 @@ interface PendingSendEnvelope {
   draft: string;
   attachments: NativeConversationAttachment[];
   composerAttachments: NativeConversationAttachment[];
-  browserSubmission: ZeusBrowserPreparedSubmission | null;
+  browserSubmission: AstraBrowserPreparedSubmission | null;
   contextDraft: ConversationContextDraft;
   delivery: 'queue' | 'steer_now';
   expectedTurnId?: string;
@@ -560,7 +560,7 @@ type FailedSendReconciliation = { kind: 'durable'; acceptance: NativeOperationAc
 interface PersistedDraft {
   draft: string;
   attachments: NativeConversationAttachment[];
-  browserSubmission?: ZeusBrowserPreparedSubmission | null;
+  browserSubmission?: AstraBrowserPreparedSubmission | null;
   contextDraft?: ConversationContextDraft;
   /** 旧草稿的单消息发送槽，仅用于读取迁移。 */
   pendingSend?: PendingSendEnvelope;
@@ -590,7 +590,7 @@ interface SessionTurnReadIdentity {
 
 class SocketDisconnectedDuringHydrationError extends Error {
   constructor() {
-    super('Zeus event socket disconnected during authoritative conversation hydration.');
+    super('Astra event socket disconnected during authoritative conversation hydration.');
     this.name = 'SocketDisconnectedDuringHydrationError';
   }
 }
@@ -611,7 +611,7 @@ export function createSessionController(options: CreateSessionControllerOptions)
     ...new Map(
       [...(persisted.recoverableSends ?? []), ...(legacySend ? [legacySend] : [])].map((envelope) => [
         envelope.clientUserMessageId,
-        !envelope.deliveryState || envelope.deliveryState === 'pending' || envelope.deliveryError?.code === 'ZEUS_NATIVE_ACCEPTANCE_HYDRATION_PENDING'
+        !envelope.deliveryState || envelope.deliveryState === 'pending' || envelope.deliveryError?.code === 'ASTRA_NATIVE_ACCEPTANCE_HYDRATION_PENDING'
           ? { ...envelope, deliveryState: 'uncertain' as const, deliveryError: undefined }
           : envelope,
       ]),
@@ -740,7 +740,7 @@ export function createSessionController(options: CreateSessionControllerOptions)
         type: 'send_failed',
         clientUserMessageId: recoveredSend.clientUserMessageId,
         previousConversationState,
-        error: recoveredSend.deliveryError ?? { code: 'ZEUS_CONVERSATION_SEND_FAILED', message: '消息发送失败。', recoveryRequired: false, retryable: true },
+        error: recoveredSend.deliveryError ?? { code: 'ASTRA_CONVERSATION_SEND_FAILED', message: '消息发送失败。', recoveryRequired: false, retryable: true },
       });
     } else if (recoveredSend.deliveryState === 'accepted' && recoveredSend.acceptance) {
       /** 恢复数据只采纳明确字符串身份，避免旧草稿中的宽类型污染消息归属。 */
@@ -874,7 +874,7 @@ export function createSessionController(options: CreateSessionControllerOptions)
     realtimeBufferWatermarks.set(kind, next);
     if (previous && entryBucket <= previous.entryBucket && byteBucket <= previous.byteBucket) return;
     try {
-      performance.measure('zeus.session.realtime_buffer.high_watermark', {
+      performance.measure('astra.session.realtime_buffer.high_watermark', {
         start: performance.now(),
         duration: 0,
         detail: { kind, entries: next.entries, bytes: next.bytes, ...sessionRealtimeBufferBudget },
@@ -1132,7 +1132,7 @@ export function createSessionController(options: CreateSessionControllerOptions)
         } satisfies PersistedDraft),
       );
     } catch (error) {
-      reportApplicationError(error, { title: '草稿保存失败', summary: '输入和评论仍保留在当前窗口，但未能保存到本地。请先保留内容再退出 Zeus。' });
+      reportApplicationError(error, { title: '草稿保存失败', summary: '输入和评论仍保留在当前窗口，但未能保存到本地。请先保留内容再退出 Astra。' });
       throw error;
     }
   }
@@ -1285,7 +1285,7 @@ export function createSessionController(options: CreateSessionControllerOptions)
   async function applyAuthoritativeSnapshot(snapshot: NativeConversationSnapshot): Promise<void> {
     const token = connectionToken;
     if (snapshot.conversationSchemaGeneration !== CONVERSATION_SCHEMA_GENERATION || snapshot.syncStreamGeneration !== CONVERSATION_SYNC_STREAM_GENERATION || !Number.isSafeInteger(snapshot.throughEventSeq) || snapshot.throughEventSeq < 0) {
-      throw new Error('Zeus Renderer 与本地服务的会话结构代次不匹配，已拒绝猜测旧新字段。');
+      throw new Error('Astra Renderer 与本地服务的会话结构代次不匹配，已拒绝猜测旧新字段。');
     }
     /** 首屏与完整快照共用正文水位，补齐队列不重复读取 Git 环境和统计。 */
     const refreshMetadata = metadataHydrationConnection !== connectionToken || state.snapshot?.throughEventSeq !== snapshot.throughEventSeq;
@@ -1749,7 +1749,7 @@ export function createSessionController(options: CreateSessionControllerOptions)
     if (browserCommentMarkFlush) return browserCommentMarkFlush;
     const mark =
       options.markBrowserCommentsSent ??
-      (typeof window !== 'undefined' && window.zeus?.markBrowserCommentsSent ? (input: { conversationId: string; tabId: string; commentIds: string[] }) => window.zeus!.markBrowserCommentsSent!(input) : undefined);
+      (typeof window !== 'undefined' && window.astra?.markBrowserCommentsSent ? (input: { conversationId: string; tabId: string; commentIds: string[] }) => window.astra!.markBrowserCommentsSent!(input) : undefined);
     if (!mark || pendingBrowserCommentMarks.length === 0) return Promise.resolve();
 
     const attempted = new Set<string>();
@@ -1813,7 +1813,7 @@ export function createSessionController(options: CreateSessionControllerOptions)
     return reserved;
   }
 
-  function browserSubmissionUsesReservedComments(browserSubmission: ZeusBrowserPreparedSubmission | null): boolean {
+  function browserSubmissionUsesReservedComments(browserSubmission: AstraBrowserPreparedSubmission | null): boolean {
     if (!browserSubmission) return false;
     const reserved = reservedBrowserCommentIds();
     return browserSubmission.commentIds.some((commentId) => reserved.has(commentId));
@@ -1942,7 +1942,7 @@ export function createSessionController(options: CreateSessionControllerOptions)
         }
         // 核对结束仍未知时交回原错误组件；接纳和明确失败已由 reducer 排除。
         dispatch({ type: 'send_reconcile_progress', clientUserMessageId, attempt: 0, maxAttempts: pendingSendReconcileAttempts });
-        if (!resolved && recoverableSend(clientUserMessageId)) window.zeus?.reportRendererRuntimeError?.(`消息 ${clientUserMessageId} 连续 ${pendingSendReconcileAttempts} 次未取得权威状态，已保留原消息。`);
+        if (!resolved && recoverableSend(clientUserMessageId)) window.astra?.reportRendererRuntimeError?.(`消息 ${clientUserMessageId} 连续 ${pendingSendReconcileAttempts} 次未取得权威状态，已保留原消息。`);
       }
     })().finally(() => {
       pendingSendReconcileRun = null;
@@ -1985,7 +1985,7 @@ export function createSessionController(options: CreateSessionControllerOptions)
         type: 'send_failed',
         clientUserMessageId: envelope.clientUserMessageId,
         previousConversationState: state.conversationState,
-        error: envelope.deliveryError ?? { code: 'ZEUS_CONVERSATION_SEND_FAILED', message: '消息发送失败。', recoveryRequired: false, retryable: true },
+        error: envelope.deliveryError ?? { code: 'ASTRA_CONVERSATION_SEND_FAILED', message: '消息发送失败。', recoveryRequired: false, retryable: true },
       });
       persistDraft();
       return true;
@@ -2218,7 +2218,7 @@ export function createSessionController(options: CreateSessionControllerOptions)
     const handleDisconnect = (): void => {
       if (!active || disconnected) return;
       disconnected = true;
-      if (!opened) rejectOpen(new Error('Zeus event socket disconnected before opening.'));
+      if (!opened) rejectOpen(new Error('Astra event socket disconnected before opening.'));
       onDisconnected();
     };
     eventTarget.addEventListener('open', handleOpen);
@@ -2310,11 +2310,11 @@ export function createSessionController(options: CreateSessionControllerOptions)
       if (context.controller.signal.aborted) throw context.controller.signal.reason;
       /** 准备预算用尽和真实失败保留业务错误码，不包装成笼统读取错误。 */
       const code = toSessionError(error, false).code;
-      if (code === 'ZEUS_CONVERSATION_TRANSCRIPT_INITIALIZATION_PENDING') throw error;
-      if (code === 'ZEUS_CONVERSATION_TRANSCRIPT_INITIALIZATION_FAILED') throw Object.assign(new Error(errorMessage(error)), { code, retryable: false, cause: userFacingErrorCause(error) });
+      if (code === 'ASTRA_CONVERSATION_TRANSCRIPT_INITIALIZATION_PENDING') throw error;
+      if (code === 'ASTRA_CONVERSATION_TRANSCRIPT_INITIALIZATION_FAILED') throw Object.assign(new Error(errorMessage(error)), { code, retryable: false, cause: userFacingErrorCause(error) });
       const failure = toSessionError(error, true);
       throw Object.assign(new Error('会话内容暂时无法刷新'), {
-        code: 'ZEUS_CONVERSATION_READ_FAILED',
+        code: 'ASTRA_CONVERSATION_READ_FAILED',
         cause: userFacingErrorCause(error),
         retryable: failure.retryable,
         recoveryRequired: failure.recoveryRequired,
@@ -2336,7 +2336,7 @@ export function createSessionController(options: CreateSessionControllerOptions)
         return readable;
       } catch (error) {
         if (context.controller.signal.aborted) throw context.controller.signal.reason;
-        if (toSessionError(error, false).code !== 'ZEUS_CONVERSATION_TRANSCRIPT_INITIALIZING') throw error;
+        if (toSessionError(error, false).code !== 'ASTRA_CONVERSATION_TRANSCRIPT_INITIALIZING') throw error;
         context.initializing = true;
         if (!disposed && context.token === connectionToken) dispatch({ type: 'transcript_initialization_changed', initializing: true });
         /** 服务端等待提示无效时采用当前协议的一秒间隔。 */
@@ -2603,7 +2603,7 @@ export function createSessionController(options: CreateSessionControllerOptions)
         (error instanceof ConversationRealtimeOpenTimeoutError ||
           error instanceof ConversationHydrationTimeoutError ||
           error instanceof SocketDisconnectedDuringHydrationError ||
-          failure.code === 'ZEUS_CONVERSATION_READ_FAILED' ||
+          failure.code === 'ASTRA_CONVERSATION_READ_FAILED' ||
           socketLifecycle?.isDisconnected() === true);
       if (!disposed && token === connectionToken) {
         socketLifecycle?.markInactive();
@@ -2784,7 +2784,7 @@ export function createSessionController(options: CreateSessionControllerOptions)
         /** 统一错误结构只写入当前消息气泡。 */
         const failure = toSessionError(error, true);
         /** 明确拒绝可继续接纳后续消息，未知结果必须先核对顺序。 */
-        const explicitFailure = sendFailureIsExplicit(failure) || failure.code === 'ZEUS_ASYNC_QUESTION_TURN_ENDED';
+        const explicitFailure = sendFailureIsExplicit(failure) || failure.code === 'ASTRA_ASYNC_QUESTION_TURN_ENDED';
         /** 失败副本保留原附件、消息身份和幂等键。 */
         const unresolvedEnvelope: PendingSendEnvelope = {
           ...trackedEnvelope,
@@ -2837,7 +2837,7 @@ export function createSessionController(options: CreateSessionControllerOptions)
   /** 记录送达迁移及实际阻塞条件，不记录正文、附件或上下文内容。 */
   function reportSendState(clientUserMessageId: string, phase: string): void {
     if (typeof window === 'undefined') return;
-    window.zeus?.reportRendererRuntimeError?.(
+    window.astra?.reportRendererRuntimeError?.(
       JSON.stringify({
         kind: 'conversation_delivery',
         conversationId: options.conversationId,
@@ -3643,7 +3643,7 @@ export function createSessionController(options: CreateSessionControllerOptions)
         cancelReconnectLoop();
         // 与真实读取并行；任何权威内容或本地消息先到达，都禁止缓存再占位。
         if (!state.snapshot && state.itemOrder.length === 0 && typeof window !== 'undefined') {
-          void window.zeus
+          void window.astra
             ?.loadSessionViewCache?.({ projectId: options.projectId, conversationId: options.conversationId })
             .then((value) => {
               if (disposed || state.snapshot || state.itemOrder.length > 0 || state.transportState === 'ready') return;
@@ -4322,7 +4322,7 @@ export function useSessionControllerInstance(options: CreateSessionControllerOpt
     if (options.enabled === false) return;
     // 浏览器订阅属于可选宿主能力；桥接对象存在时也可能没有此接口。
     // 控制器持有最新草稿，连续确认无需等待 React 重绘，也不关闭浏览器。
-    return window.zeus?.onBrowserEvent?.((event) => {
+    return window.astra?.onBrowserEvent?.((event) => {
       if ((event.type !== 'comments_saved' && event.type !== 'comments_removed') || event.conversationId !== options.conversationId) return;
       if (event.type === 'comments_saved') controller.stageBrowserComments(event.prepared);
       else controller.removeBrowserComments(event.commentIds);
@@ -4501,9 +4501,9 @@ function isNativeSessionError(value: unknown): value is NativeSessionError {
   );
 }
 
-function isBrowserPreparedSubmission(value: unknown): value is ZeusBrowserPreparedSubmission {
+function isBrowserPreparedSubmission(value: unknown): value is AstraBrowserPreparedSubmission {
   if (typeof value !== 'object' || value === null) return false;
-  const submission = value as Partial<ZeusBrowserPreparedSubmission>;
+  const submission = value as Partial<AstraBrowserPreparedSubmission>;
   return (
     typeof submission.tabId === 'string' &&
     Boolean(submission.tabId) &&
@@ -4540,7 +4540,7 @@ function sameAttachments(left: NativeConversationAttachment[], right: NativeConv
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
-function sameBrowserSubmission(left: ZeusBrowserPreparedSubmission | null, right: ZeusBrowserPreparedSubmission | null): boolean {
+function sameBrowserSubmission(left: AstraBrowserPreparedSubmission | null, right: AstraBrowserPreparedSubmission | null): boolean {
   return JSON.stringify(left) === JSON.stringify(right);
 }
 

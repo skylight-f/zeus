@@ -1,4 +1,4 @@
-import { distributionAppName, zeusDistribution } from './desktopDistribution.js';
+import { distributionAppName, astraDistribution } from './desktopDistribution.js';
 import { execFile as execFileCallback, spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { constants as fsConstants, createReadStream, existsSync, realpathSync } from 'node:fs';
@@ -7,10 +7,10 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { addAbortSignal, Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { ensurePrivatePathSync, publishFileSync } from '@zeus/storage/platform-security';
-import { userFacingErrorCause, type UserFacingErrorCause } from '@zeus/shared';
-import { createLegacyFlatZeusDataLayout, createZeusDataLayout } from '@zeus/local-server/zeus-data-layout';
-import { isTrustedReleaseResponseUrl, readReleaseUpdateStatus, releaseArtifactDownloadUrls } from '@zeus/local-server/release-core';
+import { ensurePrivatePathSync, publishFileSync } from '@astra/storage/platform-security';
+import { userFacingErrorCause, type UserFacingErrorCause } from '@astra/shared';
+import { createLegacyFlatAstraDataLayout, createAstraDataLayout } from '@astra/local-server/astra-data-layout';
+import { isTrustedReleaseResponseUrl, readReleaseUpdateStatus, releaseArtifactDownloadUrls } from '@astra/local-server/release-core';
 import { installWindowsRelease, openWindowsRecoveryInstaller, verifyWindowsReleaseSignature } from './windowsReleaseInstaller.js';
 import { executionHostProtocolVersion } from './executionHostProtocol.js';
 import { releaseInstallerProtocolVersion, releaseInstallerResultPath, writeReleaseInstallerBootstrap } from './releaseInstallerProtocol.js';
@@ -32,7 +32,7 @@ async function requestDirectUpdate(options: Electron.ClientRequestConstructorOpt
   const { net, session } = await import('electron');
   directUpdateSession ??= (async () => {
     /** 非持久会话不沿用浏览器缓存、登录状态或已有代理连接。 */
-    const isolated = session.fromPartition('zeus-release-updates-direct', { cache: false });
+    const isolated = session.fromPartition('astra-release-updates-direct', { cache: false });
     /** 会话初始化也有截止时间，原生设置异常不能让检查永久等待。 */
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -150,7 +150,7 @@ export interface ReleaseUpdateService {
  */
 export async function cleanupStaleReleaseBackups(currentAppPath: string): Promise<string[]> {
   const appName = basename(currentAppPath, '.app');
-  if (!appName || basename(currentAppPath) !== `${appName}.app`) throw new Error('Zeus App 路径无效，不能清理升级备份。');
+  if (!appName || basename(currentAppPath) !== `${appName}.app`) throw new Error('Astra App 路径无效，不能清理升级备份。');
   const parent = dirname(currentAppPath);
   const prefix = `.${appName}.backup-`;
   const suffix = '.app';
@@ -209,7 +209,7 @@ export function createReleaseUpdateService(options: CreateReleaseUpdateServiceOp
         assertDownloadAllowed(update, options);
         await discardOutdatedHandoff(update);
         const artifact = update.artifact!;
-        const dataLayout = existsSync(join(options.userDataPath, 'data')) ? createZeusDataLayout(options.userDataPath) : createLegacyFlatZeusDataLayout(options.userDataPath);
+        const dataLayout = existsSync(join(options.userDataPath, 'data')) ? createAstraDataLayout(options.userDataPath) : createLegacyFlatAstraDataLayout(options.userDataPath);
         const downloadDirectory = join(dataLayout.releaseUpdates, 'downloads', update.latestVersion);
         await mkdir(downloadDirectory, { recursive: true, mode: 0o700 });
         if (process.platform === 'win32') ensurePrivatePathSync(downloadDirectory, 'directory');
@@ -250,7 +250,7 @@ export function createReleaseUpdateService(options: CreateReleaseUpdateServiceOp
         if (process.platform === 'win32' && !(options.testMode && options.allowUntrustedTestUpdate))
           await verifyWindowsReleaseSignature(prepared.artifactPath, options.currentExecutablePath, { allowUnsignedInstaller: !update.automaticInstallEnabled });
         await options.openDownloadedArtifact(prepared.artifactPath);
-        return { accepted: true, update, reason: process.platform === 'win32' ? '已请求在文件管理器中显示安装包；退出 Zeus 后仍可运行安装器。' : '已请求系统打开安装包，请按提示完成手动安装。' };
+        return { accepted: true, update, reason: process.platform === 'win32' ? '已请求在文件管理器中显示安装包；退出 Astra 后仍可运行安装器。' : '已请求系统打开安装包，请按提示完成手动安装。' };
       }),
     install: () =>
       exclusive(async () => {
@@ -259,14 +259,14 @@ export function createReleaseUpdateService(options: CreateReleaseUpdateServiceOp
         await discardOutdatedHandoff(update);
         if (preparedInstallerHandoff) {
           if (preparedInstallerHandoff.updateVersion !== update.latestVersion || preparedInstallerHandoff.artifactSha256 !== update.artifact!.sha256) {
-            throw new Error('已有另一版本的更新等待重启，请先重新启动 Zeus 再检查新版本。');
+            throw new Error('已有另一版本的更新等待重启，请先重新启动 Astra 再检查新版本。');
           }
           const accepted = await requestInstallerHandoff(preparedInstallerHandoff);
           return {
             accepted: true,
             restartAccepted: accepted,
             update,
-            reason: accepted ? '安装辅助进程已就绪；Zeus 将完整关闭并在成功后自动重新打开。' : '更新已经准备完成，等待你确认停止活动工作并重启。',
+            reason: accepted ? '安装辅助进程已就绪；Astra 将完整关闭并在成功后自动重新打开。' : '更新已经准备完成，等待你确认停止活动工作并重启。',
           };
         }
         if (!prepared || prepared.update.latestVersion !== update.latestVersion || prepared.update.artifact?.sha256 !== update.artifact?.sha256) {
@@ -315,7 +315,7 @@ export function createReleaseUpdateService(options: CreateReleaseUpdateServiceOp
           accepted: true,
           restartAccepted: accepted,
           update,
-          reason: accepted ? '安装辅助进程已就绪；Zeus 将完整关闭并在成功后自动重新打开。' : '更新已经准备完成，等待你确认停止活动工作并重启。',
+          reason: accepted ? '安装辅助进程已就绪；Astra 将完整关闭并在成功后自动重新打开。' : '更新已经准备完成，等待你确认停止活动工作并重启。',
         };
       }),
   };
@@ -324,7 +324,7 @@ export function createReleaseUpdateService(options: CreateReleaseUpdateServiceOp
   async function requestWindowsInstall(update: DesktopReleaseUpdateStatus, artifactPath: string): Promise<DesktopReleaseUpdateOperation> {
     /** 只有安装器已持有旧进程句柄并确认就绪，Main 才能继续完整退出。 */
     const accepted = await installWindowsRelease(options, artifactPath, update);
-    return { accepted: true, restartAccepted: accepted, update, reason: accepted ? '安装器已就绪，Zeus 将完整退出后安装更新。' : '更新已保留，等待确认重启。' };
+    return { accepted: true, restartAccepted: accepted, update, reason: accepted ? '安装器已就绪，Astra 将完整退出后安装更新。' : '更新已保留，等待确认重启。' };
   }
 
   /** 取消重启后可以选择更新的发布包，但已经启动的安装交接不能被替换。 */
@@ -396,13 +396,13 @@ export async function readDesktopReleaseUpdateStatus(
     headers: { authorization: `Bearer ${config.apiToken}` },
     signal: AbortSignal.timeout(10_000),
   });
-  if (!response.ok) throw new Error(`Zeus execution host status failed with HTTP ${response.status}.`);
+  if (!response.ok) throw new Error(`Astra execution host status failed with HTTP ${response.status}.`);
   /** 来自本机 API 的状态仍需检查协议字段。 */
   const executionHost: unknown = await response.json();
-  if (!isRecord(executionHost) || typeof executionHost.protocolVersion !== 'number' || !Number.isInteger(executionHost.protocolVersion)) throw new Error('Zeus execution host status response is invalid.');
+  if (!isRecord(executionHost) || typeof executionHost.protocolVersion !== 'number' || !Number.isInteger(executionHost.protocolVersion)) throw new Error('Astra execution host status response is invalid.');
   /** 共享解析器继续验证官方来源、平台、摘要及安装门禁。 */
   const update = await readReleaseUpdateStatus({
-    distribution: zeusDistribution,
+    distribution: astraDistribution,
     currentVersion: options.currentAppVersion,
     manifestUrl: options.releaseUpdateManifestUrl,
     platformArch: process.arch === 'x64' ? 'x64' : 'arm64',
@@ -454,7 +454,7 @@ export async function fetchDesktopReleaseManifest(url: string, init: RequestInit
 
 /** 下载只要求可信产物和匹配架构，签名、公证及协议约束留在自动安装入口。 */
 function assertDownloadAllowed(update: DesktopReleaseUpdateStatus, options: CreateReleaseUpdateServiceOptions): void {
-  if (!options.isPackaged) throw new Error('Zeus 只允许打包应用下载更新。');
+  if (!options.isPackaged) throw new Error('Astra 只允许打包应用下载更新。');
   if (update.currentVersion !== options.currentAppVersion) throw new Error('更新状态中的当前版本与正在运行的 App 不一致。');
   if (update.status !== 'available' || !update.artifact) throw new Error('当前没有可安装的更新。');
   if (!/^\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/u.test(update.latestVersion) || update.latestVersion.length > 128) throw new Error('更新版本号无效。');
@@ -483,7 +483,7 @@ async function openReleaseDownload(source: URL, testMode: boolean, externalSigna
     const signal = AbortSignal.any([AbortSignal.timeout(10 * 60_000), ...(externalSignal ? [externalSignal] : [])]);
     /** 首次连接不能消耗完整下载期限；十五秒无响应即可尝试备用源。 */
     const connectionTimeout = setTimeout(() => {
-      reject(new Error('更新下载连接超时。', { cause: { code: 'ZEUS_UPDATE_DOWNLOAD_INTERRUPTED' } }));
+      reject(new Error('更新下载连接超时。', { cause: { code: 'ASTRA_UPDATE_DOWNLOAD_INTERRUPTED' } }));
       request.abort();
     }, 15_000);
     /** 每个请求最多跟随五次官方重定向。 */
@@ -499,13 +499,13 @@ async function openReleaseDownload(source: URL, testMode: boolean, externalSigna
       clearTimeout(connectionTimeout);
       signal.removeEventListener('abort', abortRequest);
     });
-    request.on('error', (cause) => reject(new Error('更新下载连接中断。', { cause: { code: 'ZEUS_UPDATE_DOWNLOAD_INTERRUPTED', cause } })));
+    request.on('error', (cause) => reject(new Error('更新下载连接中断。', { cause: { code: 'ASTRA_UPDATE_DOWNLOAD_INTERRUPTED', cause } })));
     request.on('redirect', (_status, _method, target) => {
       try {
         /** 仅显式隔离模式允许跳转到本机 HTTP 服务。 */
         const url = new URL(target);
         const loopbackTestResponse = testMode && url.protocol === 'http:' && url.hostname === '127.0.0.1' && Boolean(url.port) && !url.username && !url.password;
-        if (++redirects > 5 || (!loopbackTestResponse && !isTrustedReleaseResponseUrl(url, zeusDistribution))) throw new Error('更新下载重定向离开了官方来源或超过允许次数。');
+        if (++redirects > 5 || (!loopbackTestResponse && !isTrustedReleaseResponseUrl(url, astraDistribution))) throw new Error('更新下载重定向离开了官方来源或超过允许次数。');
         request.followRedirect();
       } catch (error) {
         reject(error);
@@ -515,7 +515,7 @@ async function openReleaseDownload(source: URL, testMode: boolean, externalSigna
     request.once('response', (response) => {
       clearTimeout(connectionTimeout);
       if (response.statusCode < 200 || response.statusCode >= 300 || response.statusCode === 204 || response.statusCode === 205) {
-        reject(new Error(`更新下载失败：HTTP ${response.statusCode}`, { cause: { code: 'ZEUS_UPDATE_DOWNLOAD_INTERRUPTED' } }));
+        reject(new Error(`更新下载失败：HTTP ${response.statusCode}`, { cause: { code: 'ASTRA_UPDATE_DOWNLOAD_INTERRUPTED' } }));
         request.abort();
         return;
       }
@@ -552,13 +552,13 @@ export async function downloadVerifiedArtifact(input: ReleaseArtifactDownloadInp
   input.onProgress?.({ phase: 'verifying' });
   if (await verifyExistingArtifact(input.targetPath, input.expectedSha256, input.expectedSizeBytes)) return;
   /** 隔离文件和回环服务不访问公网备用源。 */
-  const sources = source.protocol === 'https:' ? releaseArtifactDownloadUrls(input.version, input.fileName, zeusDistribution) : [source.href];
+  const sources = source.protocol === 'https:' ? releaseArtifactDownloadUrls(input.version, input.fileName, astraDistribution) : [source.href];
   for (let index = 0; index < sources.length; index += 1) {
     try {
       await downloadArtifactFromSource({ ...input, url: sources[index]! }, openDownload);
       return;
     } catch (error) {
-      if (index + 1 === sources.length || userFacingErrorCause(error).cause?.code !== 'ZEUS_UPDATE_DOWNLOAD_INTERRUPTED') throw error;
+      if (index + 1 === sources.length || userFacingErrorCause(error).cause?.code !== 'ASTRA_UPDATE_DOWNLOAD_INTERRUPTED') throw error;
     }
   }
 }
@@ -605,7 +605,7 @@ export async function downloadArtifactFromSource(input: ReleaseArtifactDownloadI
       (error instanceof Error &&
         (['TimeoutError', 'AbortError'].includes(error.name) || error.message.startsWith('net::ERR_') || ['ECONNRESET', 'EPIPE', 'ETIMEDOUT', 'ERR_STREAM_PREMATURE_CLOSE'].includes(String((error as NodeJS.ErrnoException).code ?? ''))))
     ) {
-      throw new Error('更新下载中断，请重试。', { cause: { code: 'ZEUS_UPDATE_DOWNLOAD_INTERRUPTED', cause: error } });
+      throw new Error('更新下载中断，请重试。', { cause: { code: 'ASTRA_UPDATE_DOWNLOAD_INTERRUPTED', cause: error } });
     }
     throw error;
   } finally {
@@ -643,7 +643,7 @@ async function verifyExistingArtifact(path: string, expectedSha256: string, expe
 
 async function stageUpdateApp(input: { dmgPath: string; transactionId: string; targetAppPath: string; expectedVersion: string; testMode: boolean }): Promise<{ appPath: string; appVersion: string }> {
   const targetStat = await lstat(input.targetAppPath);
-  if (!targetStat.isDirectory() || targetStat.isSymbolicLink()) throw new Error('当前 Zeus App 不是可安全替换的普通目录。');
+  if (!targetStat.isDirectory() || targetStat.isSymbolicLink()) throw new Error('当前 Astra App 不是可安全替换的普通目录。');
   const targetParent = dirname(input.targetAppPath);
   await access(targetParent, fsConstants.W_OK);
   const stagedAppPath = join(targetParent, `.${basename(input.targetAppPath, '.app')}.update-${input.transactionId}.app`);
@@ -676,7 +676,7 @@ async function mountDmg(dmgPath: string): Promise<string> {
   return mount;
 }
 
-/** 安装前后复验同一 Zeus 身份及签发团队；正式运行不依赖用户安装 Xcode 工具。 */
+/** 安装前后复验同一 Astra 身份及签发团队；正式运行不依赖用户安装 Xcode 工具。 */
 export async function verifyReleaseApp(appPath: string, expectedVersion: string, testMode: boolean, currentAppPath: string): Promise<void> {
   await execFile('/usr/bin/codesign', ['--verify', '--deep', '--strict', '--verbose=2', appPath], { timeout: 60_000, maxBuffer: 8 * 1024 * 1024 });
   const expectedBundleId = testMode ? 'dev.hypha.zeus.test' : 'dev.hypha.zeus';
@@ -689,7 +689,7 @@ export async function verifyReleaseApp(appPath: string, expectedVersion: string,
   if (fields[0] !== expectedBundleId || fields[1] !== expectedVersion || fields[2] !== expectedVersion) throw new Error('更新 App 的身份或版本与发布信息不一致。');
   if (testMode) return;
   const teamId = await readSigningTeam(currentAppPath);
-  if (!teamId) throw new Error('当前 Zeus 缺少可信的正式签发团队，请先手动安装正式签名版本。');
+  if (!teamId) throw new Error('当前 Astra 缺少可信的正式签发团队，请先手动安装正式签名版本。');
   await execFile('/usr/bin/codesign', ['--verify', '--strict', '-R', `=anchor apple generic and notarized and identifier "${expectedBundleId}" and certificate leaf[subject.OU] = "${teamId}"`, appPath], {
     timeout: 60_000,
     maxBuffer: 8 * 1024 * 1024,
@@ -718,7 +718,7 @@ async function launchInstallerAndWaitUntilReady(bootstrapPath: string, userDataP
     env: {
       ...process.env,
       ELECTRON_RUN_AS_NODE: '1',
-      ZEUS_RELEASE_INSTALLER_BOOTSTRAP_PATH: bootstrapPath,
+      ASTRA_RELEASE_INSTALLER_BOOTSTRAP_PATH: bootstrapPath,
     },
   });
   /** 记录子进程结束，启动失败或超时后先停止它，再允许重新准备。 */
@@ -785,7 +785,7 @@ function trustedReleaseDownloadUrl(value: string, testMode: boolean, version: st
   /** 测试源不得带账号信息，也不能指向临时目录以外的文件。 */
   const isolatedTestSource =
     testMode && !source.username && !source.password && ((source.protocol === 'file:' && isUnderTemporaryDirectory(fileURLToPath(source))) || (source.protocol === 'http:' && source.hostname === '127.0.0.1' && Boolean(source.port)));
-  if (!isolatedTestSource && !releaseArtifactDownloadUrls(version, fileName, zeusDistribution).includes(source.href)) throw new Error('更新下载地址不是当前版本的官方安装包。');
+  if (!isolatedTestSource && !releaseArtifactDownloadUrls(version, fileName, astraDistribution).includes(source.href)) throw new Error('更新下载地址不是当前版本的官方安装包。');
   return source;
 }
 

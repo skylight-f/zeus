@@ -107,7 +107,7 @@ private final class AudioSpectrum {
 @available(macOS 14.2, *)
 private func capture() throws {
     let description = CATapDescription(monoGlobalTapButExcludeProcesses: [])
-    description.name = "Zeus Conversation Audio"
+    description.name = "Astra Conversation Audio"
     description.isPrivate = true
     description.muteBehavior = .unmuted
     var tap = AudioObjectID(kAudioObjectUnknown)
@@ -132,7 +132,7 @@ private func capture() throws {
 
     // This private input device contains only the tap and is never set as a system device.
     let configuration: [String: Any] = [
-        kAudioAggregateDeviceNameKey: "Zeus Conversation Audio",
+        kAudioAggregateDeviceNameKey: "Astra Conversation Audio",
         kAudioAggregateDeviceUIDKey: UUID().uuidString,
         kAudioAggregateDeviceIsPrivateKey: true,
         kAudioAggregateDeviceTapAutoStartKey: true,
@@ -151,7 +151,7 @@ private func capture() throws {
     try check(AudioDeviceStart(device, ioProc))
     defer { AudioDeviceStop(device, ioProc) }
 
-    // The pipe stays open while the owning Zeus process has a visible subscriber.
+    // The pipe stays open while the owning Astra process has a visible subscriber.
     let queue = DispatchQueue(label: "dev.hypha.zeus.conversation-audio")
     let timer = DispatchSource.makeTimerSource(queue: queue)
     timer.schedule(deadline: .now(), repeating: .milliseconds(32), leeway: .milliseconds(4))
@@ -161,7 +161,7 @@ private func capture() throws {
     queue.sync { timer.cancel() }
 }
 
-/// A closed parent pipe ends capture, including when Zeus exits unexpectedly.
+/// A closed parent pipe ends capture, including when Astra exits unexpectedly.
 @main
 private enum ConversationAudio {
     static func main() {

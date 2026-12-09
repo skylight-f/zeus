@@ -358,5 +358,5 @@ export function registerWorkspaceGitCommandRoutes(options: {
 function assertOnlyInputKeys(value: object, allowed: readonly string[], commandType: string): void {
   const unexpected = Object.keys(value).filter((key) => !allowed.includes(key));
   if (unexpected.length === 0) return;
-  throw Object.assign(new Error(`${commandType} input contains unsupported fields: ${unexpected.join(', ')}.`), { code: 'ZEUS_WORKSPACE_GIT_COMMAND_INVALID', statusCode: 400 });
+  throw Object.assign(new Error(`${commandType} input contains unsupported fields: ${unexpected.join(', ')}.`), { code: 'ASTRA_WORKSPACE_GIT_COMMAND_INVALID', statusCode: 400 });
 }

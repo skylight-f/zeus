@@ -1,22 +1,22 @@
-import { ensurePrivatePathSync } from '@zeus/storage/platform-security';
+import { ensurePrivatePathSync } from '@astra/storage/platform-security';
 import { createHash, randomUUID } from 'node:crypto';
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { createLegacyFlatZeusDataLayout, createZeusDataLayout, type ZeusDataLayout } from '@zeus/local-server/zeus-data-layout';
-import { prepareZeusDataRootIdentity, withZeusDataRootPreparationLock, zeusDataRootIdentityFileName, type ExpectedZeusDataRootIdentity, type ZeusDataRootIdentityMarker } from './dataRootIdentity.js';
-import { canonicalizeZeusDataRootPath } from './zeusDataRootPath.js';
+import { createLegacyFlatAstraDataLayout, createAstraDataLayout, type AstraDataLayout } from '@astra/local-server/astra-data-layout';
+import { prepareAstraDataRootIdentity, withAstraDataRootPreparationLock, type ExpectedAstraDataRootIdentity, type AstraDataRootIdentityMarker } from './dataRootIdentity.js';
+import { canonicalizeAstraDataRootPath } from './astraDataRootPath.js';
 
-export type ZeusDataPreparationStatus = 'initialized' | 'already-layered' | 'migrated' | 'legacy-host-active';
+export type AstraDataPreparationStatus = 'initialized' | 'already-layered' | 'migrated' | 'legacy-host-active';
 
-export interface ZeusDataPreparationResult {
-  status: ZeusDataPreparationStatus;
-  layout: ZeusDataLayout;
-  rootIdentity: ZeusDataRootIdentityMarker;
+export interface AstraDataPreparationResult {
+  status: AstraDataPreparationStatus;
+  layout: AstraDataLayout;
+  rootIdentity: AstraDataRootIdentityMarker;
   migrationManifestPath: string | null;
 }
 
-export interface ZeusDataPreparationIdentityOptions extends ExpectedZeusDataRootIdentity {
+export interface AstraDataPreparationIdentityOptions extends ExpectedAstraDataRootIdentity {
   /** 仅限 Main 已知的正式默认根和历史 Application Support 根。 */
   knownProductionAdoptionRoots?: readonly string[];
   /** 仅限 Main 本次源码启动明确选择的开发数据根。 */
@@ -121,24 +121,24 @@ const jsonPathColumns = [
 
 const contentMirroredLegacyTopLevels = new Set(['task-attachments', 'conversation-attachments', 'browser-comments', 'browser-downloads', 'sessions', 'turn-change-sets', 'command-runs', 'command-scripts', 'pi-sessions', 'agent-runtimes']);
 /**
- * 在 Electron 建立 profile 前准备 Zeus 本机资料目录。
+ * 在 Electron 建立 profile 前准备 Astra 本机资料目录。
  * 旧执行宿主仍存活时只返回兼容布局，绝不与它争抢数据库或移动文件。
  */
-export function prepareZeusDataRoot(rootPath: string, legacyRoots: readonly string[] = [], identity: ZeusDataPreparationIdentityOptions): ZeusDataPreparationResult {
+export function prepareAstraDataRoot(rootPath: string, legacyRoots: readonly string[] = [], identity: AstraDataPreparationIdentityOptions): AstraDataPreparationResult {
   /** 所有布局、身份、锁和迁移都只使用同一个真实数据根。 */
-  const root = canonicalizeZeusDataRootPath(normalizeAbsolutePath(rootPath, 'Zeus 数据根目录'));
+  const root = canonicalizeAstraDataRootPath(normalizeAbsolutePath(rootPath, 'Astra 数据根目录'));
   /** 旧根同样先规范化，避免迁移清单和路径替换混入系统别名。 */
-  const canonicalLegacyRoots = legacyRoots.map((legacyRoot) => canonicalizeZeusDataRootPath(normalizeAbsolutePath(legacyRoot, 'Zeus 旧数据根目录')));
-  return withZeusDataRootPreparationLock(root, () => prepareZeusDataRootWithoutLock(root, canonicalLegacyRoots, identity));
+  const canonicalLegacyRoots = legacyRoots.map((legacyRoot) => canonicalizeAstraDataRootPath(normalizeAbsolutePath(legacyRoot, 'Astra 旧数据根目录')));
+  return withAstraDataRootPreparationLock(root, () => prepareAstraDataRootWithoutLock(root, canonicalLegacyRoots, identity));
 }
 
-function prepareZeusDataRootWithoutLock(root: string, legacyRoots: readonly string[], identity: ZeusDataPreparationIdentityOptions): ZeusDataPreparationResult {
-  const layered = createZeusDataLayout(root);
-  const flat = createLegacyFlatZeusDataLayout(root);
+function prepareAstraDataRootWithoutLock(root: string, legacyRoots: readonly string[], identity: AstraDataPreparationIdentityOptions): AstraDataPreparationResult {
+  const layered = createAstraDataLayout(root);
+  const flat = createLegacyFlatAstraDataLayout(root);
   // 标记验证/发布发生在目录迁移、Core、Browser profile 或业务文件写入之前。
   // 无标记正式根只有在数据根准备锁内、且分层/旧 Host 都不可能持有 writer 时才允许补标。
   const writerMayExist = executionHostMayOwnData(layered.executionHost) || executionHostMayOwnData(flat.executionHost);
-  const rootIdentity = prepareZeusDataRootIdentity({
+  const rootIdentity = prepareAstraDataRootIdentity({
     rootPath: root,
     profile: identity.profile,
     bundleId: identity.bundleId,
@@ -149,7 +149,7 @@ function prepareZeusDataRootWithoutLock(root: string, legacyRoots: readonly stri
   });
   const hasLayeredDatabase = existsSync(layered.database);
   const hasFlatDatabase = existsSync(flat.database);
-  if (hasLayeredDatabase && hasFlatDatabase) throw new Error('Zeus 同时存在分层与平铺数据库，已停止启动以避免选错数据源。');
+  if (hasLayeredDatabase && hasFlatDatabase) throw new Error('Astra 同时存在分层与平铺数据库，已停止启动以避免选错数据源。');
 
   if (hasLayeredDatabase) {
     ensureLayeredDirectories(layered);
@@ -170,9 +170,9 @@ function prepareZeusDataRootWithoutLock(root: string, legacyRoots: readonly stri
   return migrateFlatRoot({ flat, layered, legacyRoots, rootIdentity });
 }
 
-export function readLatestZeusDataMigrationManifest(rootPath: string): MigrationManifest | null {
+export function readLatestAstraDataMigrationManifest(rootPath: string): MigrationManifest | null {
   /** 维护入口与启动入口必须读取同一个真实根下的迁移清单。 */
-  const layout = createZeusDataLayout(canonicalizeZeusDataRootPath(normalizeAbsolutePath(rootPath, 'Zeus 数据根目录')));
+  const layout = createAstraDataLayout(canonicalizeAstraDataRootPath(normalizeAbsolutePath(rootPath, 'Astra 数据根目录')));
   if (!existsSync(layout.migrationState)) return null;
   const names = readdirSync(layout.migrationState)
     .filter((name) => name.endsWith('.json'))
@@ -195,17 +195,17 @@ export function readLatestZeusDataMigrationManifest(rootPath: string): Migration
  */
 export function retireVerifiedLegacyRoot(rootPath: string, legacyRootPath: string): { removedBytes: number; removedFiles: number } {
   /** 显式回收也只比较真实路径，防止别名绕过父子目录保护。 */
-  const root = canonicalizeZeusDataRootPath(normalizeAbsolutePath(rootPath, 'Zeus 数据根目录'));
+  const root = canonicalizeAstraDataRootPath(normalizeAbsolutePath(rootPath, 'Astra 数据根目录'));
   /** 旧根使用相同规范化规则，保证迁移清单能够精确匹配。 */
-  const legacyRoot = canonicalizeZeusDataRootPath(normalizeAbsolutePath(legacyRootPath, 'Zeus 旧数据根目录'));
-  if (legacyRoot === root || isPathInside(legacyRoot, root) || isPathInside(root, legacyRoot)) throw new Error('Zeus 旧根与正式根存在包含关系，拒绝删除。');
-  const layout = createZeusDataLayout(root);
-  if (!existsSync(layout.database)) throw new Error('Zeus 分层数据库不存在，拒绝回收旧根。');
+  const legacyRoot = canonicalizeAstraDataRootPath(normalizeAbsolutePath(legacyRootPath, 'Astra 旧数据根目录'));
+  if (legacyRoot === root || isPathInside(legacyRoot, root) || isPathInside(root, legacyRoot)) throw new Error('Astra 旧根与正式根存在包含关系，拒绝删除。');
+  const layout = createAstraDataLayout(root);
+  if (!existsSync(layout.database)) throw new Error('Astra 分层数据库不存在，拒绝回收旧根。');
   if (executionHostMayOwnData(layout.executionHost) || executionHostMayOwnData(join(legacyRoot, 'execution-host'))) {
-    throw new Error('Zeus 执行宿主仍在运行，拒绝回收旧根。');
+    throw new Error('Astra 执行宿主仍在运行，拒绝回收旧根。');
   }
   assertDatabaseQuickCheck(layout.database);
-  const manifest = readLatestZeusDataMigrationManifest(root);
+  const manifest = readLatestAstraDataMigrationManifest(root);
   const validation = manifest?.validatedLegacyRoots.find((item) => item.root === legacyRoot);
   if (!validation || validation.managedPathCount <= 0) throw new Error('迁移清单没有该旧根的逐路径镜像校验证据，拒绝删除。');
   const db = new DatabaseSync(layout.database, { readOnly: true });
@@ -238,7 +238,7 @@ export function retireVerifiedLegacyRoot(rootPath: string, legacyRootPath: strin
   return { removedBytes: inventory.bytes, removedFiles: inventory.files };
 }
 
-function migrateFlatRoot(input: { flat: ZeusDataLayout; layered: ZeusDataLayout; legacyRoots: readonly string[]; rootIdentity: ZeusDataRootIdentityMarker }): ZeusDataPreparationResult {
+function migrateFlatRoot(input: { flat: AstraDataLayout; layered: AstraDataLayout; legacyRoots: readonly string[]; rootIdentity: AstraDataRootIdentityMarker }): AstraDataPreparationResult {
   const { flat, layered } = input;
   const migrationId = randomUUID();
   const createdAt = new Date().toISOString();
@@ -260,7 +260,7 @@ function migrateFlatRoot(input: { flat: ZeusDataLayout; layered: ZeusDataLayout;
   const normalizedLegacyRoots = legacyValidations.map((item) => item.root);
 
   mkdirSecure(layered.databaseBackups);
-  const databaseBackupPath = join(layered.databaseBackups, `zeus.db.pre-layered-${fileTimestamp()}-${migrationId}.bak`);
+  const databaseBackupPath = join(layered.databaseBackups, `astra.db.pre-layered-${fileTimestamp()}-${migrationId}.bak`);
   copyFileSync(flat.database, databaseBackupPath, 0);
   ensurePrivatePathSync(databaseBackupPath, 'file');
 
@@ -290,13 +290,13 @@ function migrateFlatRoot(input: { flat: ZeusDataLayout; layered: ZeusDataLayout;
     moveIfPresent(flat.executionHost, layered.executionHost, moves);
     moveIfPresent(flat.browserExtensionRuntime, layered.browserExtensionRuntime, moves);
     moveIfPresent(flat.releaseUpdates, layered.releaseUpdates, moves);
-    for (const name of readdirSync(flat.root).filter((item) => /^zeus\.db\..*\.bak$/u.test(item))) {
+    for (const name of readdirSync(flat.root).filter((item) => /^(astra|zeus)\.db\..*\.bak$/u.test(item))) {
       moveIfPresent(join(flat.root, name), join(layered.databaseBackups, name), moves);
     }
     for (const name of electronProfileEntries) moveIfPresent(join(flat.root, name), join(layered.electronUserData, name), moves);
 
-    const remaining = readdirSync(flat.root).filter((name) => !structuredRootNames.has(name) && name !== zeusDataRootIdentityFileName);
-    if (remaining.length > 0) throw new Error(`Zeus 平铺根仍有未分类内容：${remaining.join('、')}`);
+    const remaining = readdirSync(flat.root).filter((name) => !structuredRootNames.has(name) && name !== basename(flat.rootIdentity));
+    if (remaining.length > 0) throw new Error(`Astra 平铺根仍有未分类内容：${remaining.join('、')}`);
     ensureLayeredDirectories(layered);
 
     const mappings = buildPathMappings(flat, layered, normalizedLegacyRoots);
@@ -326,7 +326,7 @@ function migrateFlatRoot(input: { flat: ZeusDataLayout; layered: ZeusDataLayout;
   }
 }
 
-function ensureLayeredDirectories(layout: ZeusDataLayout): void {
+function ensureLayeredDirectories(layout: AstraDataLayout): void {
   const directories = [
     layout.dataDirectory,
     dirname(layout.localLogs),
@@ -348,7 +348,7 @@ function ensureLayeredDirectories(layout: ZeusDataLayout): void {
   for (const directory of directories) mkdirSecure(directory);
 }
 
-function buildPathMappings(flat: ZeusDataLayout, layered: ZeusDataLayout, legacyRoots: readonly string[]): PathMapping[] {
+function buildPathMappings(flat: AstraDataLayout, layered: AstraDataLayout, legacyRoots: readonly string[]): PathMapping[] {
   const pairs: Array<[string, string]> = [
     [flat.taskAttachments, layered.taskAttachments],
     [flat.conversationAttachments, layered.conversationAttachments],
@@ -396,7 +396,7 @@ function rebindDatabasePaths(databasePath: string, mappings: readonly PathMappin
       db,
       mappings.map((mapping) => mapping.source),
     );
-    if (remaining.size > 0) throw new Error(`Zeus 路径重绑后仍有 ${remaining.size} 个托管字段指向旧位置。`);
+    if (remaining.size > 0) throw new Error(`Astra 路径重绑后仍有 ${remaining.size} 个托管字段指向旧位置。`);
     return rewritten;
   } catch (error) {
     try {
@@ -525,7 +525,7 @@ function collectJsonPaths(value: unknown, roots: readonly string[], output: Set<
 }
 
 function validateLegacyRootMirror(db: DatabaseSync, legacyRoot: string, authoritativeRoot: string): LegacyRootValidation {
-  if (executionHostMayOwnData(join(legacyRoot, 'execution-host'))) throw new Error(`Zeus 旧根执行宿主仍可能持有数据：${legacyRoot}`);
+  if (executionHostMayOwnData(join(legacyRoot, 'execution-host'))) throw new Error(`Astra 旧根执行宿主仍可能持有数据：${legacyRoot}`);
   const managedPaths = [...collectManagedPaths(db, [legacyRoot])];
   let fileCount = 0;
   let directoryCount = 0;
@@ -533,11 +533,11 @@ function validateLegacyRootMirror(db: DatabaseSync, legacyRoot: string, authorit
   let authoritativeOverrideCount = 0;
   for (const legacyPath of managedPaths) {
     const mirrorPath = join(authoritativeRoot, relative(legacyRoot, legacyPath));
-    if (!existsSync(legacyPath) || !existsSync(mirrorPath)) throw new Error(`Zeus 旧根托管内容缺少镜像：${legacyPath}`);
+    if (!existsSync(legacyPath) || !existsSync(mirrorPath)) throw new Error(`Astra 旧根托管内容缺少镜像：${legacyPath}`);
     const legacyStat = statSync(legacyPath);
     const mirrorStat = statSync(mirrorPath);
     if (legacyStat.isDirectory() || mirrorStat.isDirectory()) {
-      if (!legacyStat.isDirectory() || !mirrorStat.isDirectory()) throw new Error(`Zeus 旧根镜像类型不一致：${legacyPath}`);
+      if (!legacyStat.isDirectory() || !mirrorStat.isDirectory()) throw new Error(`Astra 旧根镜像类型不一致：${legacyPath}`);
       directoryCount += 1;
       continue;
     }
@@ -547,7 +547,7 @@ function validateLegacyRootMirror(db: DatabaseSync, legacyRoot: string, authorit
       continue;
     }
     if (!legacyStat.isFile() || !mirrorStat.isFile() || legacyStat.size !== mirrorStat.size || hashFile(legacyPath) !== hashFile(mirrorPath)) {
-      throw new Error(`Zeus 旧根镜像内容不一致：${legacyPath}`);
+      throw new Error(`Astra 旧根镜像内容不一致：${legacyPath}`);
     }
     fileCount += 1;
     totalFileBytes += legacyStat.size;
@@ -559,27 +559,27 @@ function validateLegacyRootMirror(db: DatabaseSync, legacyRoot: string, authorit
  * 处理“旧根已按已提交清单回收，但数据库回滚到迁移前快照”的恢复场景。
  * 旧根已经不存在时不能重新比较内容，只能复用原逐路径校验证据，并要求当前镜像集合完全一致。
  */
-function validateRetiredLegacyRootRecovery(db: DatabaseSync, legacyRoot: string, authoritativeRoot: string, layered: ZeusDataLayout, managedPaths: readonly string[]): LegacyRootValidation {
+function validateRetiredLegacyRootRecovery(db: DatabaseSync, legacyRoot: string, authoritativeRoot: string, layered: AstraDataLayout, managedPaths: readonly string[]): LegacyRootValidation {
   const evidence = readLegacyRootRetirementEvidence(layered, legacyRoot);
-  if (!evidence) throw new Error(`Zeus 数据库仍引用已不存在的旧根，且缺少可信回收记录：${legacyRoot}`);
+  if (!evidence) throw new Error(`Astra 数据库仍引用已不存在的旧根，且缺少可信回收记录：${legacyRoot}`);
   const { validation } = evidence;
   if (managedPaths.length !== validation.managedPathCount) {
-    throw new Error(`Zeus 已回收旧根的当前引用数为 ${managedPaths.length}，与原校验清单 ${validation.managedPathCount} 不一致，拒绝自动恢复。`);
+    throw new Error(`Astra 已回收旧根的当前引用数为 ${managedPaths.length}，与原校验清单 ${validation.managedPathCount} 不一致，拒绝自动恢复。`);
   }
   if (validation.fileCount + validation.directoryCount + validation.authoritativeOverrideCount !== validation.managedPathCount) {
-    throw new Error('Zeus 旧根原校验清单计数不闭合，拒绝自动恢复。');
+    throw new Error('Astra 旧根原校验清单计数不闭合，拒绝自动恢复。');
   }
   for (const legacyPath of managedPaths) {
     const mirrorPath = join(authoritativeRoot, relative(legacyRoot, legacyPath));
-    if (!existsSync(mirrorPath)) throw new Error(`Zeus 已回收旧根的当前镜像缺失：${mirrorPath}`);
+    if (!existsSync(mirrorPath)) throw new Error(`Astra 已回收旧根的当前镜像缺失：${mirrorPath}`);
   }
   // 再次从当前连接收集，防止调用方传入的集合与实际数据库漂移。
-  if (collectManagedPaths(db, [legacyRoot]).size !== managedPaths.length) throw new Error('Zeus 已回收旧根的路径集合在校验期间发生变化。');
+  if (collectManagedPaths(db, [legacyRoot]).size !== managedPaths.length) throw new Error('Astra 已回收旧根的路径集合在校验期间发生变化。');
   return { ...validation, evidenceMode: 'retired-record' };
 }
 
 function readLegacyRootRetirementEvidence(
-  layout: ZeusDataLayout,
+  layout: AstraDataLayout,
   legacyRoot: string,
 ): {
   record: LegacyRootRetirementRecord;
@@ -651,7 +651,7 @@ function rewriteJsonFilePaths(path: string, mappings: readonly PathMapping[]): v
 
 function moveIfPresent(source: string, destination: string, moves: RecordedMove[]): void {
   if (!pathEntryExists(source)) return;
-  if (pathEntryExists(destination)) throw new Error(`Zeus 目录迁移遇到同名目标：${destination}`);
+  if (pathEntryExists(destination)) throw new Error(`Astra 目录迁移遇到同名目标：${destination}`);
   mkdirSecure(dirname(destination));
   renameSync(source, destination);
   moves.push({ source, destination });
@@ -669,7 +669,7 @@ function mergeDirectoryIfPresent(source: string, destination: string, moves: Rec
   rmdirSync(source);
 }
 
-function restoreMigration(databaseBackupPath: string, flat: ZeusDataLayout, layered: ZeusDataLayout, moves: readonly RecordedMove[]): void {
+function restoreMigration(databaseBackupPath: string, flat: AstraDataLayout, layered: AstraDataLayout, moves: readonly RecordedMove[]): void {
   if (existsSync(layered.database) && existsSync(databaseBackupPath)) copyFileSync(databaseBackupPath, layered.database, 0);
   for (const move of [...moves].reverse()) {
     if (!pathEntryExists(move.destination) || pathEntryExists(move.source)) continue;
@@ -701,7 +701,7 @@ function assertDatabaseQuickCheck(path: string): void {
 
 function assertDatabaseQuickCheckConnection(db: DatabaseSync): void {
   const rows = db.prepare('PRAGMA quick_check').all() as Array<{ quick_check: unknown }>;
-  if (rows.length !== 1 || rows[0]?.quick_check !== 'ok') throw new Error('Zeus 数据库完整性检查失败，已停止目录迁移。');
+  if (rows.length !== 1 || rows[0]?.quick_check !== 'ok') throw new Error('Astra 数据库完整性检查失败，已停止目录迁移。');
 }
 
 function hasColumn(db: DatabaseSync, table: string, column: string): boolean {
@@ -734,7 +734,7 @@ function executionHostMayOwnData(executionHostDirectory: string): boolean {
 }
 
 function cleanupSupersededBackups(
-  layout: ZeusDataLayout,
+  layout: AstraDataLayout,
   currentDatabaseBackupPath: string,
 ): {
   removedBytes: number;
@@ -778,7 +778,7 @@ function cleanupSupersededBackups(
 }
 
 function assertRewrittenTargetExists(path: string): void {
-  if (!existsSync(path)) throw new Error(`Zeus 路径重绑后的目标不存在：${path}`);
+  if (!existsSync(path)) throw new Error(`Astra 路径重绑后的目标不存在：${path}`);
 }
 
 function matchesRoot(value: string, roots: readonly string[]): boolean {

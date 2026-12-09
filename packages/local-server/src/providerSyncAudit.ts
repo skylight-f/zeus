@@ -102,6 +102,6 @@ function digest(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
 
-function auditError(message: string): Error & { code: 'ZEUS_PROVIDER_SYNC_AUDIT_INVALID' } {
-  return Object.assign(new Error(message), { code: 'ZEUS_PROVIDER_SYNC_AUDIT_INVALID' as const });
+function auditError(message: string): Error & { code: 'ASTRA_PROVIDER_SYNC_AUDIT_INVALID' } {
+  return Object.assign(new Error(message), { code: 'ASTRA_PROVIDER_SYNC_AUDIT_INVALID' as const });
 }

@@ -1,6 +1,6 @@
-import { discoverGitRepositories } from '@zeus/git-core';
-import type { ProjectRepositoryDiscovery } from '@zeus/shared';
-import type { ProjectRepository, ProjectRepositoryRegistrationRepository, SettingRepository, ZeusDatabase, ZeusProjectRecord } from '@zeus/storage';
+import { discoverGitRepositories } from '@astra/git-core';
+import type { ProjectRepositoryDiscovery } from '@astra/shared';
+import type { ProjectRepository, ProjectRepositoryRegistrationRepository, SettingRepository, AstraDatabase, AstraProjectRecord } from '@astra/storage';
 
 /** 仓库发现记录与项目其他设置共用持久存储。 */
 const discoverySettingsPrefix = 'project-repository-discovery:';
@@ -12,7 +12,7 @@ interface DiscoveryRecord extends ProjectRepositoryDiscovery {
 }
 
 /** 只读取当前项目目录的发现状态；查询路径不会补扫或写入设置。 */
-export function readProjectRepositoryDiscovery(settings: Pick<SettingRepository, 'getJson'>, project: ZeusProjectRecord): ProjectRepositoryDiscovery {
+export function readProjectRepositoryDiscovery(settings: Pick<SettingRepository, 'getJson'>, project: AstraProjectRecord): ProjectRepositoryDiscovery {
   /** 只接受属于当前项目目录的记录。 */
   const record = settings.getJson<DiscoveryRecord>(discoverySettingsPrefix + project.id);
   if (record?.localPath === project.localPath) {
@@ -33,7 +33,7 @@ export class ProjectRepositoryDiscoveryService {
   /** 复用已有存储、事务与实时通知端口。 */
   constructor(
     private readonly ports: {
-      db: ZeusDatabase;
+      db: AstraDatabase;
       projects: Pick<ProjectRepository, 'getById' | 'list'>;
       repositories: Pick<ProjectRepositoryRegistrationRepository, 'replaceForProject'>;
       settings: Pick<SettingRepository, 'getJson' | 'setJson'>;
@@ -43,7 +43,7 @@ export class ProjectRepositoryDiscoveryService {
   ) {}
 
   /** 在项目创建、路径修改或刷新命令的事务内调用；响应无需等待扫描。 */
-  request(project: ZeusProjectRecord, requestId: string): ProjectRepositoryDiscovery {
+  request(project: AstraProjectRecord, requestId: string): ProjectRepositoryDiscovery {
     /** 同目录的进行中请求只合并，不清空上次成功时间。 */
     const current = this.ports.settings.getJson<DiscoveryRecord>(discoverySettingsPrefix + project.id);
     if (current?.localPath === project.localPath && current.status === 'running') {

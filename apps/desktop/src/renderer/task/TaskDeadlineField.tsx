@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { BellIcon as Bell } from '@phosphor-icons/react/dist/csr/Bell';
 import { BellSlashIcon as BellSlash } from '@phosphor-icons/react/dist/csr/BellSlash';
-import { formatTaskDeadline, normalizeTaskDeadline, type TaskDeadline } from '@zeus/shared';
+import { formatTaskDeadline, normalizeTaskDeadline, type TaskDeadline } from '@astra/shared';
 import type { TaskRecord } from '../apiClient.js';
 import type { TaskEditResult } from './TaskDetailPaneContent.js';
 import { Button } from '../ui/Button.js';

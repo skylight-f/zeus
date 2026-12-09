@@ -6,12 +6,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import {
-  adoptZeusDataRootOffline,
+  adoptAstraDataRootOffline,
   expectedBundleIdForDataRootProfile,
-  planZeusDataRootOfflineAdoption,
-  readAndVerifyZeusDataRootIdentity,
-  zeusDataRootIdentityPath,
-  type ZeusDataRootOfflineAdoptionProfile,
+  planAstraDataRootOfflineAdoption,
+  readAndVerifyAstraDataRootIdentity,
+  astraDataRootIdentityPath,
+  type AstraDataRootOfflineAdoptionProfile,
 } from '../apps/desktop/src/main/dataRootIdentity.js';
 import { resolveDesktopKeychainService } from '../apps/desktop/src/main/secretServiceIdentity.js';
 
@@ -22,7 +22,7 @@ const observed: Record<string, unknown> = {};
 try {
   observed.noArgumentCli = await verifyNoArgumentCli(probeRoot);
 
-  const productionRoot = await createSyntheticZeusRoot(join(probeRoot, 'production-cli-success'), 'layered');
+  const productionRoot = await createSyntheticAstraRoot(join(probeRoot, 'production-cli-success'), 'layered');
   const productionBefore = await treeEvidence(productionRoot);
   const planned = runCli(['--data-root', productionRoot, '--profile', 'production', '--distribution-label', expectedBundleIdForDataRootProfile('production'), '--plan']);
   assert.equal(planned.status, 0, planned.stderr);
@@ -34,16 +34,16 @@ try {
   assert.deepEqual(await treeEvidence(productionRoot), productionBefore);
   const adopted = runCli(['--data-root', productionRoot, '--profile', 'production', '--distribution-label', expectedBundleIdForDataRootProfile('production'), '--confirm-token', planOutput.plan.confirmationToken]);
   assert.equal(adopted.status, 0, adopted.stderr);
-  const productionMarker = readAndVerifyZeusDataRootIdentity(productionRoot, {
+  const productionMarker = readAndVerifyAstraDataRootIdentity(productionRoot, {
     profile: 'production',
     bundleId: expectedBundleIdForDataRootProfile('production'),
     keychainService: resolveDesktopKeychainService({ profile: 'production', dataRootPath: productionRoot }),
   });
-  const productionMarkerStats = await lstat(zeusDataRootIdentityPath(productionRoot));
+  const productionMarkerStats = await lstat(astraDataRootIdentityPath(productionRoot));
   assert.equal(productionMarkerStats.mode & 0o777, 0o600);
   assert.equal(productionMarkerStats.nlink, 1);
   assert.equal(
-    (await readdir(productionRoot)).some((name) => name.includes('.zeus-root-identity.json.') && name.endsWith('.tmp')),
+    (await readdir(productionRoot)).some((name) => name.includes('.astra-root-identity.json.') && name.endsWith('.tmp')),
     false,
   );
   observed.productionCliSuccess = {
@@ -54,11 +54,11 @@ try {
     preexistingTreePreserved: (await readFile(join(productionRoot, 'data', 'business-sentinel.txt'), 'utf8')) === 'preserve-business-data\n',
   };
 
-  const testRoot = await createSyntheticZeusRoot(join(probeRoot, 'test-success'), 'legacy-flat');
+  const testRoot = await createSyntheticAstraRoot(join(probeRoot, 'test-success'), 'legacy-flat');
   const testRequest = requestFor(testRoot, 'test');
-  const testPlan = planZeusDataRootOfflineAdoption(testRequest);
+  const testPlan = planAstraDataRootOfflineAdoption(testRequest);
   assert.equal(testPlan.layoutKind, 'legacy-flat');
-  const testMarker = adoptZeusDataRootOffline({ ...testRequest, confirmationToken: testPlan.confirmationToken });
+  const testMarker = adoptAstraDataRootOffline({ ...testRequest, confirmationToken: testPlan.confirmationToken });
   assert.equal(testMarker.profile, 'test');
   assert.equal(testMarker.bundleId, 'dev.hypha.zeus.test');
   observed.testSuccess = {
@@ -68,92 +68,92 @@ try {
     keychainIdentityBound: testPlan.keychainServiceIdentitySha256 === testMarker.keychainServiceIdentitySha256,
   };
 
-  const confirmationRoot = await createSyntheticZeusRoot(join(probeRoot, 'confirmation-mismatch'), 'layered');
+  const confirmationRoot = await createSyntheticAstraRoot(join(probeRoot, 'confirmation-mismatch'), 'layered');
   const confirmationRequest = requestFor(confirmationRoot, 'production');
-  const confirmationPlan = planZeusDataRootOfflineAdoption(confirmationRequest);
+  const confirmationPlan = planAstraDataRootOfflineAdoption(confirmationRequest);
   const confirmationBefore = await treeEvidence(confirmationRoot);
   const confirmationCode = rejectionCode(() =>
-    adoptZeusDataRootOffline({
+    adoptAstraDataRootOffline({
       ...confirmationRequest,
       confirmationToken: confirmationPlan.confirmationToken === '0'.repeat(64) ? '1'.repeat(64) : '0'.repeat(64),
     }),
   );
-  assert.equal(confirmationCode, 'ZEUS_DATA_ROOT_OFFLINE_CONFIRMATION_MISMATCH');
+  assert.equal(confirmationCode, 'ASTRA_DATA_ROOT_OFFLINE_CONFIRMATION_MISMATCH');
   assert.deepEqual(await treeEvidence(confirmationRoot), confirmationBefore);
-  observed.confirmationMismatch = { code: confirmationCode, treeUnchanged: true, markerAbsent: !(await pathExists(zeusDataRootIdentityPath(confirmationRoot))) };
+  observed.confirmationMismatch = { code: confirmationCode, treeUnchanged: true, markerAbsent: !(await pathExists(astraDataRootIdentityPath(confirmationRoot))) };
 
   const hostBlockers: Record<string, unknown> = {};
   for (const name of ['host.lock', 'rendezvous.json', 'startup.json', 'owner-lease.sqlite', 'bootstrap-in-flight.json', '.host-lock-in-flight.tmp']) {
-    const root = await createSyntheticZeusRoot(join(probeRoot, `host-${safeName(name)}`), 'layered');
+    const root = await createSyntheticAstraRoot(join(probeRoot, `host-${safeName(name)}`), 'layered');
     const path = join(root, 'runtime', 'execution-host', name);
     await mkdir(dirname(path), { recursive: true, mode: 0o700 });
     await writeFile(path, '{}\n', { mode: 0o600 });
-    hostBlockers[name] = await expectRejectedWithoutTreeMutation(root, () => planZeusDataRootOfflineAdoption(requestFor(root, 'production')), 'ZEUS_DATA_ROOT_OFFLINE_HOST_METADATA_PRESENT');
+    hostBlockers[name] = await expectRejectedWithoutTreeMutation(root, () => planAstraDataRootOfflineAdoption(requestFor(root, 'production')), 'ASTRA_DATA_ROOT_OFFLINE_HOST_METADATA_PRESENT');
   }
   observed.hostBlockers = hostBlockers;
 
   const sqliteSidecars: Record<string, unknown> = {};
   for (const suffix of ['-wal', '-shm', '-journal']) {
-    const root = await createSyntheticZeusRoot(join(probeRoot, `sidecar-${safeName(suffix)}`), 'layered');
-    await writeFile(join(root, 'data', `zeus.db${suffix}`), 'synthetic-sidecar\n', { mode: 0o600 });
-    sqliteSidecars[suffix] = await expectRejectedWithoutTreeMutation(root, () => planZeusDataRootOfflineAdoption(requestFor(root, 'production')), 'ZEUS_DATA_ROOT_OFFLINE_SQLITE_SIDECAR_PRESENT');
+    const root = await createSyntheticAstraRoot(join(probeRoot, `sidecar-${safeName(suffix)}`), 'layered');
+    await writeFile(join(root, 'data', `astra.db${suffix}`), 'synthetic-sidecar\n', { mode: 0o600 });
+    sqliteSidecars[suffix] = await expectRejectedWithoutTreeMutation(root, () => planAstraDataRootOfflineAdoption(requestFor(root, 'production')), 'ASTRA_DATA_ROOT_OFFLINE_SQLITE_SIDECAR_PRESENT');
   }
   observed.sqliteSidecars = sqliteSidecars;
 
-  const writerRoot = await createSyntheticZeusRoot(join(probeRoot, 'observable-writer'), 'layered');
-  const writerDatabase = new DatabaseSync(join(writerRoot, 'data', 'zeus.db'));
+  const writerRoot = await createSyntheticAstraRoot(join(probeRoot, 'observable-writer'), 'layered');
+  const writerDatabase = new DatabaseSync(join(writerRoot, 'data', 'astra.db'));
   writerDatabase.exec('BEGIN EXCLUSIVE');
   try {
-    observed.observableWriter = await expectRejectedWithoutTreeMutation(writerRoot, () => planZeusDataRootOfflineAdoption(requestFor(writerRoot, 'production')), 'ZEUS_DATA_ROOT_OFFLINE_WRITER_OBSERVED');
+    observed.observableWriter = await expectRejectedWithoutTreeMutation(writerRoot, () => planAstraDataRootOfflineAdoption(requestFor(writerRoot, 'production')), 'ASTRA_DATA_ROOT_OFFLINE_WRITER_OBSERVED');
   } finally {
     writerDatabase.exec('ROLLBACK');
     writerDatabase.close();
   }
 
   const markerBefore = await treeEvidence(productionRoot);
-  const existingMarkerCode = rejectionCode(() => planZeusDataRootOfflineAdoption(requestFor(productionRoot, 'production')));
-  assert.equal(existingMarkerCode, 'ZEUS_DATA_ROOT_IDENTITY_EXISTS');
+  const existingMarkerCode = rejectionCode(() => planAstraDataRootOfflineAdoption(requestFor(productionRoot, 'production')));
+  assert.equal(existingMarkerCode, 'ASTRA_DATA_ROOT_IDENTITY_EXISTS');
   assert.deepEqual(await treeEvidence(productionRoot), markerBefore);
   observed.existingMarker = { code: existingMarkerCode, treeUnchanged: true };
 
-  const symlinkTarget = await createSyntheticZeusRoot(join(probeRoot, 'symlink-target'), 'layered');
+  const symlinkTarget = await createSyntheticAstraRoot(join(probeRoot, 'symlink-target'), 'layered');
   const symlinkAlias = join(probeRoot, 'symlink-alias');
   await symlink(symlinkTarget, symlinkAlias);
   const symlinkBefore = await treeEvidence(symlinkTarget);
-  const symlinkCode = rejectionCode(() => planZeusDataRootOfflineAdoption(requestFor(symlinkAlias, 'test')));
-  assert.ok(symlinkCode === 'ZEUS_DATA_ROOT_PATH_UNSAFE' || symlinkCode === 'ZEUS_DATA_ROOT_OFFLINE_SYMLINK_REJECTED');
+  const symlinkCode = rejectionCode(() => planAstraDataRootOfflineAdoption(requestFor(symlinkAlias, 'test')));
+  assert.ok(symlinkCode === 'ASTRA_DATA_ROOT_PATH_UNSAFE' || symlinkCode === 'ASTRA_DATA_ROOT_OFFLINE_SYMLINK_REJECTED');
   assert.deepEqual(await treeEvidence(symlinkTarget), symlinkBefore);
   observed.symlinkRoot = { code: symlinkCode, targetTreeUnchanged: true };
 
-  const hardlinkRoot = await createSyntheticZeusRoot(join(probeRoot, 'hardlink-root'), 'layered');
+  const hardlinkRoot = await createSyntheticAstraRoot(join(probeRoot, 'hardlink-root'), 'layered');
   await link(join(hardlinkRoot, 'data', 'business-sentinel.txt'), join(hardlinkRoot, 'data', 'business-sentinel-hardlink.txt'));
-  observed.hardlink = await expectRejectedWithoutTreeMutation(hardlinkRoot, () => planZeusDataRootOfflineAdoption(requestFor(hardlinkRoot, 'test')), 'ZEUS_DATA_ROOT_OFFLINE_HARDLINK_REJECTED');
+  observed.hardlink = await expectRejectedWithoutTreeMutation(hardlinkRoot, () => planAstraDataRootOfflineAdoption(requestFor(hardlinkRoot, 'test')), 'ASTRA_DATA_ROOT_OFFLINE_HARDLINK_REJECTED');
 
-  const ordinaryDirectory = join(probeRoot, 'not-a-zeus-root');
+  const ordinaryDirectory = join(probeRoot, 'not-a-astra-root');
   await mkdir(ordinaryDirectory, { mode: 0o700 });
-  await writeFile(join(ordinaryDirectory, 'notes.txt'), 'not Zeus\n', { mode: 0o600 });
-  observed.notZeusRoot = await expectRejectedWithoutTreeMutation(ordinaryDirectory, () => planZeusDataRootOfflineAdoption(requestFor(ordinaryDirectory, 'production')), 'ZEUS_DATA_ROOT_OFFLINE_NOT_ZEUS_ROOT');
+  await writeFile(join(ordinaryDirectory, 'notes.txt'), 'not Astra\n', { mode: 0o600 });
+  observed.notAstraRoot = await expectRejectedWithoutTreeMutation(ordinaryDirectory, () => planAstraDataRootOfflineAdoption(requestFor(ordinaryDirectory, 'production')), 'ASTRA_DATA_ROOT_OFFLINE_NOT_ASTRA_ROOT');
 
-  const stalePlanRoot = await createSyntheticZeusRoot(join(probeRoot, 'stale-plan'), 'layered');
+  const stalePlanRoot = await createSyntheticAstraRoot(join(probeRoot, 'stale-plan'), 'layered');
   const staleRequest = requestFor(stalePlanRoot, 'production');
-  const stalePlan = planZeusDataRootOfflineAdoption(staleRequest);
+  const stalePlan = planAstraDataRootOfflineAdoption(staleRequest);
   await writeFile(join(stalePlanRoot, 'data', 'business-sentinel.txt'), 'operator changed data after plan\n', { mode: 0o600 });
   const staleBeforeApply = await treeEvidence(stalePlanRoot);
-  const staleCode = rejectionCode(() => adoptZeusDataRootOffline({ ...staleRequest, confirmationToken: stalePlan.confirmationToken }));
-  assert.equal(staleCode, 'ZEUS_DATA_ROOT_OFFLINE_CONFIRMATION_MISMATCH');
+  const staleCode = rejectionCode(() => adoptAstraDataRootOffline({ ...staleRequest, confirmationToken: stalePlan.confirmationToken }));
+  assert.equal(staleCode, 'ASTRA_DATA_ROOT_OFFLINE_CONFIRMATION_MISMATCH');
   assert.deepEqual(await treeEvidence(stalePlanRoot), staleBeforeApply);
-  observed.stalePlan = { code: staleCode, treeUnchangedDuringApply: true, markerAbsent: !(await pathExists(zeusDataRootIdentityPath(stalePlanRoot))) };
+  observed.stalePlan = { code: staleCode, treeUnchangedDuringApply: true, markerAbsent: !(await pathExists(astraDataRootIdentityPath(stalePlanRoot))) };
 
-  const distributionRoot = await createSyntheticZeusRoot(join(probeRoot, 'distribution-mismatch'), 'layered');
+  const distributionRoot = await createSyntheticAstraRoot(join(probeRoot, 'distribution-mismatch'), 'layered');
   observed.distributionMismatch = await expectRejectedWithoutTreeMutation(
     distributionRoot,
     () =>
-      planZeusDataRootOfflineAdoption({
+      planAstraDataRootOfflineAdoption({
         rootPath: distributionRoot,
         profile: 'test',
         distributionLabel: expectedBundleIdForDataRootProfile('production'),
       }),
-    'ZEUS_DATA_ROOT_OFFLINE_DISTRIBUTION_MISMATCH',
+    'ASTRA_DATA_ROOT_OFFLINE_DISTRIBUTION_MISMATCH',
   );
 } finally {
   await rm(probeRoot, { recursive: true, force: true });
@@ -161,13 +161,13 @@ try {
 
 process.stdout.write(`${JSON.stringify({ status: 'passed', probeRootKind: 'temporary-synthetic-only', observed }, null, 2)}\n`);
 
-function requestFor(rootPath: string, profile: ZeusDataRootOfflineAdoptionProfile) {
+function requestFor(rootPath: string, profile: AstraDataRootOfflineAdoptionProfile) {
   return { rootPath, profile, distributionLabel: expectedBundleIdForDataRootProfile(profile) } as const;
 }
 
-async function createSyntheticZeusRoot(root: string, layoutKind: 'layered' | 'legacy-flat'): Promise<string> {
-  const databasePath = layoutKind === 'layered' ? join(root, 'data', 'zeus.db') : join(root, 'zeus.db');
-  const configPath = layoutKind === 'layered' ? join(root, 'data', 'zeus.config.json') : join(root, 'zeus.config.json');
+async function createSyntheticAstraRoot(root: string, layoutKind: 'layered' | 'legacy-flat'): Promise<string> {
+  const databasePath = layoutKind === 'layered' ? join(root, 'data', 'astra.db') : join(root, 'astra.db');
+  const configPath = layoutKind === 'layered' ? join(root, 'data', 'astra.config.json') : join(root, 'astra.config.json');
   await mkdir(dirname(databasePath), { recursive: true, mode: 0o700 });
   await chmod(root, 0o700);
   const database = new DatabaseSync(databasePath);
@@ -181,11 +181,11 @@ async function createSyntheticZeusRoot(root: string, layoutKind: 'layered' | 'le
 
 async function verifyNoArgumentCli(root: string): Promise<Record<string, unknown>> {
   const fakeHome = join(root, 'synthetic-home');
-  const fakeDefaultRoot = join(fakeHome, '.zeus');
+  const fakeDefaultRoot = join(fakeHome, '.astra');
   await mkdir(fakeDefaultRoot, { recursive: true, mode: 0o700 });
   await writeFile(join(fakeDefaultRoot, 'sentinel.txt'), 'must-not-be-read-or-changed\n', { mode: 0o600 });
   const before = await treeEvidence(fakeHome);
-  const env = { ...process.env, HOME: fakeHome, ZEUS_USER_DATA_DIR: fakeDefaultRoot };
+  const env = { ...process.env, HOME: fakeHome, ASTRA_USER_DATA_DIR: fakeDefaultRoot };
   const cases = [
     { name: 'no-arguments', args: [], expectedStatus: 2 },
     { name: 'help', args: ['--help'], expectedStatus: 0 },
@@ -205,7 +205,7 @@ async function verifyNoArgumentCli(root: string): Promise<Record<string, unknown
   });
   assert.deepEqual(await treeEvidence(fakeHome), before);
   assert.equal(
-    (await readdir(fakeHome)).some((name) => name.includes('zeus-data-preparation-lock')),
+    (await readdir(fakeHome)).some((name) => name.includes('astra-data-preparation-lock')),
     false,
   );
   return { cases: results, syntheticDefaultRootUnchanged: true, siblingPreparationLockAbsent: true };
@@ -227,7 +227,7 @@ async function expectRejectedWithoutTreeMutation(root: string, operation: () => 
   const after = await treeEvidence(root);
   assert.equal(code, expectedCode);
   assert.deepEqual(after, before);
-  assert.equal(await pathExists(zeusDataRootIdentityPath(root)), false);
+  assert.equal(await pathExists(astraDataRootIdentityPath(root)), false);
   return { code, treeUnchanged: true, markerAbsent: true };
 }
 

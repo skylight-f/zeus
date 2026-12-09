@@ -1,31 +1,31 @@
-import type { CodexAppServerManager } from '@zeus/ai-runtime';
+import type { CodexAppServerManager } from '@astra/ai-runtime';
 import type {
   ConversationRepository,
   ConversationServerRequestRepository,
   ConversationSubmissionRepository,
   ConversationTurnRepository,
-  ZeusConversationServerRequestRecord,
-  ZeusConversationSubmissionRecord,
-  ZeusConversationTurnRecord,
-  ZeusConversationWithMessagesRecord,
-} from '@zeus/storage';
+  AstraConversationServerRequestRecord,
+  AstraConversationSubmissionRecord,
+  AstraConversationTurnRecord,
+  AstraConversationWithMessagesRecord,
+} from '@astra/storage';
 import type { NativeConversationRunState } from './codexNativeConversationContracts.js';
 import { classifySnapshotTurn, coordinatorError, isRecord, serializeError } from './codexNativeConversationPolicy.js';
 import { CodexProviderCommandApplicationService } from './codexProviderCommandApplication.js';
 
 const providerStopRecoveryDelaysMs = [1_000, 2_000, 5_000, 15_000] as const;
 const providerStopConfirmationDelaysMs = [0, 250, 500, 1_000, 2_000, 4_000] as const;
-const providerStopPendingCode = 'ZEUS_PROVIDER_STOP_PENDING';
-const providerStopRecoveryRequiredCode = 'ZEUS_PROVIDER_STOP_RECOVERY_REQUIRED';
-const recoveredUnsentConfirmationRequiredCode = 'ZEUS_RECOVERED_UNSENT_CONFIRMATION_REQUIRED';
+const providerStopPendingCode = 'ASTRA_PROVIDER_STOP_PENDING';
+const providerStopRecoveryRequiredCode = 'ASTRA_PROVIDER_STOP_RECOVERY_REQUIRED';
+const recoveredUnsentConfirmationRequiredCode = 'ASTRA_RECOVERED_UNSENT_CONFIRMATION_REQUIRED';
 
 type ProviderStopCandidate = {
-  turn: ZeusConversationTurnRecord;
+  turn: AstraConversationTurnRecord;
   stopCommandId: string;
   requestedAt: string;
   compatibility: boolean;
   historicalStopEvidence: boolean;
-  orphanedUserInputRequest: ZeusConversationServerRequestRecord | null;
+  orphanedUserInputRequest: AstraConversationServerRequestRecord | null;
 };
 
 type ProviderStopAuthority = { type: 'terminal'; status: 'completed' | 'interrupted' | 'failed' } | { type: 'target_active' } | { type: 'unknown_active'; providerTurnIds: string[] };
@@ -129,7 +129,7 @@ export function createCodexProviderStopRecoveryApplication(options: CodexProvide
     if (!pendingSubmission) return null;
     const historicalStopSubmission = [...submissions].reverse().find((submission) => {
       const error = parseError(submission.errorJson);
-      return submission.status === 'cancelled' && error.code === 'ZEUS_FORCED_QUIT_INTERRUPTED' && (submission.resolvedAt ?? submission.updatedAt) <= pendingSubmission.createdAt;
+      return submission.status === 'cancelled' && error.code === 'ASTRA_FORCED_QUIT_INTERRUPTED' && (submission.resolvedAt ?? submission.updatedAt) <= pendingSubmission.createdAt;
     });
     if (!historicalStopSubmission) return null;
     const compatibleTurn = [...turns].reverse().find((turn) => Boolean(turn.providerTurnId) && turn.providerThreadId === conversation.providerThreadId && isTerminalTurn(turn) && turn.createdAt <= pendingSubmission.createdAt);
@@ -145,7 +145,7 @@ export function createCodexProviderStopRecoveryApplication(options: CodexProvide
     };
   }
 
-  function orphanedUserInputRequest(conversationId: string, turnId: string): ZeusConversationServerRequestRecord | null {
+  function orphanedUserInputRequest(conversationId: string, turnId: string): AstraConversationServerRequestRecord | null {
     return [...options.requests.listByConversation(conversationId)].reverse().find((request) => request.turnId === turnId && isOrphanedUserInputRequest(request)) ?? null;
   }
 
@@ -162,7 +162,7 @@ export function createCodexProviderStopRecoveryApplication(options: CodexProvide
         const remainingMs = Math.max(0, deadline - Date.now());
         if (remainingMs === 0) break;
         const authority = await withTimeout(readProviderStopAuthority(input.providerThreadId, input.providerTurnId), remainingMs, () =>
-          coordinatorError('ZEUS_PROVIDER_STOP_CONFIRMATION_TIMEOUT', 'Provider turn terminal confirmation exceeded its bounded exit window.'),
+          coordinatorError('ASTRA_PROVIDER_STOP_CONFIRMATION_TIMEOUT', 'Provider turn terminal confirmation exceeded its bounded exit window.'),
         );
         if (authority.type === 'terminal') return { terminalConfirmed: true };
       } catch {
@@ -203,7 +203,7 @@ export function createCodexProviderStopRecoveryApplication(options: CodexProvide
         return 'ready';
       }
       if (beforeInterrupt.type === 'unknown_active') {
-        await failRecovery(conversation, candidate, coordinatorError('ZEUS_PROVIDER_STOP_UNKNOWN_ACTIVE_TURN', 'Provider thread contains an unknown active turn; automatic recovery is blocked.'), beforeInterrupt.providerTurnIds);
+        await failRecovery(conversation, candidate, coordinatorError('ASTRA_PROVIDER_STOP_UNKNOWN_ACTIVE_TURN', 'Provider thread contains an unknown active turn; automatic recovery is blocked.'), beforeInterrupt.providerTurnIds);
         return 'recovery_required';
       }
       await markPending(conversation, candidate);
@@ -220,7 +220,7 @@ export function createCodexProviderStopRecoveryApplication(options: CodexProvide
         return 'ready';
       }
       if (afterInterrupt.type === 'unknown_active') {
-        await failRecovery(conversation, candidate, coordinatorError('ZEUS_PROVIDER_STOP_UNKNOWN_ACTIVE_TURN', 'Provider thread contains an unknown active turn; automatic recovery is blocked.'), afterInterrupt.providerTurnIds);
+        await failRecovery(conversation, candidate, coordinatorError('ASTRA_PROVIDER_STOP_UNKNOWN_ACTIVE_TURN', 'Provider thread contains an unknown active turn; automatic recovery is blocked.'), afterInterrupt.providerTurnIds);
         return 'recovery_required';
       }
       options.broadcast('conversation.native.provider_stop_pending', {
@@ -252,21 +252,21 @@ export function createCodexProviderStopRecoveryApplication(options: CodexProvide
 
   async function readProviderStopAuthority(providerThreadId: string, providerTurnId: string, candidate?: ProviderStopCandidate): Promise<ProviderStopAuthority> {
     const thread = await options.manager.readThread({ threadId: providerThreadId, priority: 'control' });
-    if (thread.id !== providerThreadId) throw coordinatorError('ZEUS_CODEX_THREAD_IDENTITY_MISMATCH', 'Codex returned a different thread while recovering a stopped turn.');
+    if (thread.id !== providerThreadId) throw coordinatorError('ASTRA_CODEX_THREAD_IDENTITY_MISMATCH', 'Codex returned a different thread while recovering a stopped turn.');
     const status = thread.status;
-    if (!status) throw coordinatorError('ZEUS_NATIVE_PROVIDER_STATE_UNCONFIRMED', 'Provider thread omitted its authoritative runtime status.');
+    if (!status) throw coordinatorError('ASTRA_NATIVE_PROVIDER_STATE_UNCONFIRMED', 'Provider thread omitted its authoritative runtime status.');
     // 线程可能保留上一轮失败标记，停止结果以同一线程中目标轮次的真实终态为准。
     const page = await options.manager.listThreadTurns({ threadId: providerThreadId, limit: 100, sortDirection: 'desc', itemsView: 'notLoaded', priority: 'control' });
     const target = page.data.find((turn) => turn.id === providerTurnId);
-    if (!target) throw coordinatorError('ZEUS_PROVIDER_STOP_TURN_MISSING', 'The stopped Provider turn is missing from its original thread.');
+    if (!target) throw coordinatorError('ASTRA_PROVIDER_STOP_TURN_MISSING', 'The stopped Provider turn is missing from its original thread.');
     const targetClassification = classifySnapshotTurn(target);
-    if (targetClassification === 'unknown') throw coordinatorError('ZEUS_NATIVE_PROVIDER_TURN_INVALID', 'The stopped Provider turn has an unknown status.');
+    if (targetClassification === 'unknown') throw coordinatorError('ASTRA_NATIVE_PROVIDER_TURN_INVALID', 'The stopped Provider turn has an unknown status.');
     const activeTurns = page.data.filter((turn) => classifySnapshotTurn(turn) === 'active');
     const unknownActiveTurnIds = activeTurns.filter((turn) => turn.id !== providerTurnId).map((turn) => turn.id);
     if (unknownActiveTurnIds.length > 0) return { type: 'unknown_active', providerTurnIds: unknownActiveTurnIds };
     if (status.type === 'active') {
       if (targetClassification === 'active' && activeTurns.length === 1) return { type: 'target_active' };
-      // Remote Control daemon 可以跨 Zeus 重启继续存活：旧连接已把 turn 标成 interrupted，
+      // Remote Control daemon 可以跨 Astra 重启继续存活：旧连接已把 turn 标成 interrupted，
       // 但未答复的 request_user_input 仍会让 thread 保持 waitingOnUserInput。
       // 只有数据库中存在同一 turn 的失败请求时，才把这一无活动 turn 的状态视为目标遗留交互。
       if (candidate?.orphanedUserInputRequest && activeTurns.length === 0 && status.activeFlags.includes('waitingOnUserInput')) return { type: 'target_active' };
@@ -292,13 +292,13 @@ export function createCodexProviderStopRecoveryApplication(options: CodexProvide
       invoke: (traceIdentity) => options.manager.interruptTurn({ threadId: input.providerThreadId, turnId: input.providerTurnId, traceIdentity }),
       recoverAccepted: async (nativeSessionId, nativeTurnId) => {
         if (nativeSessionId !== input.providerThreadId || nativeTurnId !== input.providerTurnId) {
-          throw coordinatorError('ZEUS_CODEX_PROVIDER_ACCEPTED_IDENTITY_MISMATCH', 'Provider interrupt ledger identity does not match the stopped turn.');
+          throw coordinatorError('ASTRA_CODEX_PROVIDER_ACCEPTED_IDENTITY_MISMATCH', 'Provider interrupt ledger identity does not match the stopped turn.');
         }
       },
     });
   }
 
-  async function markPending(conversation: ZeusConversationWithMessagesRecord, candidate: ProviderStopCandidate, cause?: unknown): Promise<void> {
+  async function markPending(conversation: AstraConversationWithMessagesRecord, candidate: ProviderStopCandidate, cause?: unknown): Promise<void> {
     const providerThreadId = candidate.turn.providerThreadId;
     const providerTurnId = candidate.turn.providerTurnId!;
     const timestamp = options.now();
@@ -329,7 +329,7 @@ export function createCodexProviderStopRecoveryApplication(options: CodexProvide
     options.broadcast('conversation.queue.changed', { conversationId: conversation.id, providerThreadId, providerTurnId, waitReason: 'provider_stop_pending' });
   }
 
-  async function completeRecovery(conversation: ZeusConversationWithMessagesRecord, candidate: ProviderStopCandidate, providerStatus: 'completed' | 'interrupted' | 'failed'): Promise<void> {
+  async function completeRecovery(conversation: AstraConversationWithMessagesRecord, candidate: ProviderStopCandidate, providerStatus: 'completed' | 'interrupted' | 'failed'): Promise<void> {
     stopRetry(conversation.id);
     const timestamp = options.now();
     const providerThreadId = candidate.turn.providerThreadId;
@@ -338,8 +338,8 @@ export function createCodexProviderStopRecoveryApplication(options: CodexProvide
       ...candidate.turn,
       status: 'interrupted',
       error: {
-        code: 'ZEUS_FORCED_QUIT_INTERRUPTED',
-        message: '用户停止活动工作并退出 Zeus。',
+        code: 'ASTRA_FORCED_QUIT_INTERRUPTED',
+        message: '用户停止活动工作并退出 Astra。',
         providerOutcomeUnconfirmed: false,
         providerStopPending: false,
         providerTerminalStatus: providerStatus,
@@ -429,7 +429,7 @@ export function createCodexProviderStopRecoveryApplication(options: CodexProvide
     if (!requiresIndividualConfirmation && resumable.length === 1) options.requestQueueDrain();
   }
 
-  async function failRecovery(conversation: ZeusConversationWithMessagesRecord, candidate: ProviderStopCandidate, cause: unknown, unknownProviderTurnIds: string[] = []): Promise<void> {
+  async function failRecovery(conversation: AstraConversationWithMessagesRecord, candidate: ProviderStopCandidate, cause: unknown, unknownProviderTurnIds: string[] = []): Promise<void> {
     stopRetry(conversation.id);
     const timestamp = options.now();
     const providerThreadId = candidate.turn.providerThreadId;
@@ -466,7 +466,7 @@ export function createCodexProviderStopRecoveryApplication(options: CodexProvide
     options.broadcast('conversation.queue.changed', { conversationId: conversation.id, providerThreadId, waitReason: 'recovery_required' });
   }
 
-  function resumableSubmissions(conversationId: string, candidate: ProviderStopCandidate): ZeusConversationSubmissionRecord[] {
+  function resumableSubmissions(conversationId: string, candidate: ProviderStopCandidate): AstraConversationSubmissionRecord[] {
     return options.submissions.listByConversation(conversationId).filter((submission) => {
       if (submission.providerTurnId || (submission.status !== 'queued' && submission.status !== 'paused')) return false;
       if (submission.status === 'queued' && submission.createdAt >= candidate.requestedAt) return true;
@@ -501,11 +501,11 @@ export function createCodexProviderStopRecoveryApplication(options: CodexProvide
   };
 }
 
-function isOrphanedUserInputRequest(request: ZeusConversationServerRequestRecord): boolean {
+function isOrphanedUserInputRequest(request: AstraConversationServerRequestRecord): boolean {
   if (request.requestKind !== 'request_user_input' || request.status !== 'failed' || !request.turnId) return false;
   const failure = parseError(request.responseJson);
   const code = typeof failure.code === 'string' ? failure.code : typeof failure.error === 'string' ? failure.error : '';
-  return code === 'ZEUS_FORCED_QUIT_INTERRUPTED' || code === 'ZEUS_CODEX_FINAL_QUIT_OUTCOME_UNCONFIRMED';
+  return code === 'ASTRA_FORCED_QUIT_INTERRUPTED' || code === 'ASTRA_CODEX_FINAL_QUIT_OUTCOME_UNCONFIRMED';
 }
 
 export function providerStopPendingError(input: { providerThreadId: string; providerTurnId: string; stopCommandId: string; requestedAt: string; cause?: unknown }) {
@@ -524,11 +524,11 @@ export function providerStopPendingError(input: { providerThreadId: string; prov
   };
 }
 
-export function isProviderStopPendingTurn(turn: ZeusConversationTurnRecord): boolean {
+export function isProviderStopPendingTurn(turn: AstraConversationTurnRecord): boolean {
   return isTerminalTurn(turn) && isProviderStopPendingError(parseError(turn.errorJson));
 }
 
-export function shouldPreserveProviderStopTerminalTurn(input: { turn: ZeusConversationTurnRecord; submissions: readonly ZeusConversationSubmissionRecord[] }): boolean {
+export function shouldPreserveProviderStopTerminalTurn(input: { turn: AstraConversationTurnRecord; submissions: readonly AstraConversationSubmissionRecord[] }): boolean {
   if (!isTerminalTurn(input.turn) || !input.turn.providerTurnId) return false;
   if (isProviderStopPendingTurn(input.turn)) return true;
   const pendingSubmission = input.submissions.find(
@@ -537,7 +537,7 @@ export function shouldPreserveProviderStopTerminalTurn(input: { turn: ZeusConver
   if (!pendingSubmission) return false;
   return input.submissions.some((submission) => {
     const error = parseError(submission.errorJson);
-    return submission.status === 'cancelled' && error.code === 'ZEUS_FORCED_QUIT_INTERRUPTED' && (submission.resolvedAt ?? submission.updatedAt) <= pendingSubmission.createdAt;
+    return submission.status === 'cancelled' && error.code === 'ASTRA_FORCED_QUIT_INTERRUPTED' && (submission.resolvedAt ?? submission.updatedAt) <= pendingSubmission.createdAt;
   });
 }
 
@@ -545,7 +545,7 @@ function isProviderStopPendingError(error: Record<string, unknown>): boolean {
   return error.providerStopPending === true && error.providerOutcomeUnconfirmed !== false;
 }
 
-function isTerminalTurn(turn: ZeusConversationTurnRecord): boolean {
+function isTerminalTurn(turn: AstraConversationTurnRecord): boolean {
   return turn.status === 'completed' || turn.status === 'interrupted' || turn.status === 'failed';
 }
 
@@ -563,10 +563,10 @@ function isTerminalRecoveryError(error: unknown): boolean {
   const code = isRecord(error) && typeof error.code === 'string' ? error.code : '';
   const message = error instanceof Error ? error.message : String(error);
   return (
-    code === 'ZEUS_CODEX_THREAD_IDENTITY_MISMATCH' ||
-    code === 'ZEUS_PROVIDER_STOP_TURN_MISSING' ||
-    code === 'ZEUS_NATIVE_PROVIDER_TURN_INVALID' ||
-    code === 'ZEUS_PROVIDER_STOP_UNKNOWN_ACTIVE_TURN' ||
+    code === 'ASTRA_CODEX_THREAD_IDENTITY_MISMATCH' ||
+    code === 'ASTRA_PROVIDER_STOP_TURN_MISSING' ||
+    code === 'ASTRA_NATIVE_PROVIDER_TURN_INVALID' ||
+    code === 'ASTRA_PROVIDER_STOP_UNKNOWN_ACTIVE_TURN' ||
     code.includes('THREAD_NOT_FOUND') ||
     code.includes('NOT_FOUND') ||
     code.includes('ARCHIVED') ||

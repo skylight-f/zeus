@@ -20,7 +20,7 @@ import {
   type DigitalTeamWorkflowTemplateRecord,
   type DigitalTeamWorkflowValidationIssue,
   type TaskManagementStatusDefinition,
-} from '@zeus/shared';
+} from '@astra/shared';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type FormEvent } from 'react';
 import { ArrowClockwiseIcon as Refresh } from '@phosphor-icons/react/dist/csr/ArrowClockwise';
 import { CopyIcon as Copy } from '@phosphor-icons/react/dist/csr/Copy';
@@ -29,7 +29,7 @@ import { PlayIcon as Play } from '@phosphor-icons/react/dist/csr/Play';
 import { PlusIcon as Plus } from '@phosphor-icons/react/dist/csr/Plus';
 import { TrashIcon as Trash } from '@phosphor-icons/react/dist/csr/Trash';
 import type { DashboardClient } from '../../dashboardClient.js';
-import { ZeusSelect } from '../../ZeusSelect.js';
+import { AstraSelect } from '../../AstraSelect.js';
 import { VisibleApplicationError } from '../../ui/ApplicationErrorDialog.js';
 import { Button } from '../../ui/Button.js';
 import { ResourceLoading } from '../../ui/ResourceLoading.js';
@@ -71,10 +71,10 @@ const noProjectValue = '__no_digital_team_project__';
 const unassignedEmployeeId = '__unassigned_digital_team_employee__';
 
 /** 待分配属于正常草稿配置，仍阻止创建运行但不展示红色错误。 */
-const unassignedEmployeeIssueCode = 'ZEUS_DIGITAL_TEAM_EMPLOYEE_UNASSIGNED';
+const unassignedEmployeeIssueCode = 'ASTRA_DIGITAL_TEAM_EMPLOYEE_UNASSIGNED';
 
 /** 保存回执只在本窗口传递，让离开后返回的编辑器安全接纳准确新基线。 */
-const draftSavedEvent = 'zeus:digital-team-draft-saved';
+const draftSavedEvent = 'astra:digital-team-draft-saved';
 
 /** 提交原值与真实保存结果必须一起传递，不能仅凭团队身份覆盖新输入。 */
 interface DraftSavedDetail {
@@ -221,11 +221,11 @@ export function DigitalTeamWorkspace(props: DigitalTeamWorkspaceProps) {
       const employee = employeeById.get(node.data.employeeId);
       if (!employee)
         issues.push({
-          code: node.data.employeeId === unassignedEmployeeId ? unassignedEmployeeIssueCode : 'ZEUS_DIGITAL_TEAM_EMPLOYEE_TEMPLATE_UNAVAILABLE',
+          code: node.data.employeeId === unassignedEmployeeId ? unassignedEmployeeIssueCode : 'ASTRA_DIGITAL_TEAM_EMPLOYEE_TEMPLATE_UNAVAILABLE',
           message: node.data.employeeId === unassignedEmployeeId ? '分工尚未选择执行员工。' : '执行员工已不可用，请重新选择。',
           nodeId: node.id,
         });
-      else if ('enabled' in employee && !employee.enabled) issues.push({ code: 'ZEUS_DIGITAL_TEAM_EMPLOYEE_UNAVAILABLE', message: '员工节点绑定的项目数字员工已停用。', nodeId: node.id });
+      else if ('enabled' in employee && !employee.enabled) issues.push({ code: 'ASTRA_DIGITAL_TEAM_EMPLOYEE_UNAVAILABLE', message: '员工节点绑定的项目数字员工已停用。', nodeId: node.id });
     }
     return issues;
   }, [draft.definition, draft.sourceIssues, memberCatalog, projectId, projectStatuses, projectStatusRoles]);
@@ -389,8 +389,8 @@ export function DigitalTeamWorkspace(props: DigitalTeamWorkspaceProps) {
 
   useEffect(() => {
     /** 草稿已经持久暂存时不再让窗口关闭依赖服务端流程保存。 */
-    window.zeus?.setUnsavedChangeState?.('digital-team-template', dirty && !draftPersisted);
-    return () => window.zeus?.setUnsavedChangeState?.('digital-team-template', false);
+    window.astra?.setUnsavedChangeState?.('digital-team-template', dirty && !draftPersisted);
+    return () => window.astra?.setUnsavedChangeState?.('digital-team-template', false);
   }, [dirty, draftPersisted]);
 
   useEffect(() => {
@@ -878,7 +878,7 @@ export function DigitalTeamWorkspace(props: DigitalTeamWorkspaceProps) {
               {zh ? '执行记录' : 'Runs'}
             </Button>
           </div>
-          <ZeusSelect
+          <AstraSelect
             ariaLabel={zh ? '任务运行项目' : 'Task project'}
             disabled={Boolean(props.task) || busy || loading}
             value={projectId || noProjectValue}
@@ -977,7 +977,7 @@ export function DigitalTeamWorkspace(props: DigitalTeamWorkspaceProps) {
         <div className="digital-team-editor-layout" inert={busy || loading}>
           <main className="digital-team-canvas-column">
             <div className="digital-team-template-browser">
-              <ZeusSelect
+              <AstraSelect
                 ariaLabel={zh ? '选择团队' : 'Choose team'}
                 value={draft.id ?? '__new_template__'}
                 options={[
@@ -1050,7 +1050,7 @@ export function DigitalTeamWorkspace(props: DigitalTeamWorkspaceProps) {
                   <div className="digital-team-repair-settings">
                     <label>
                       <span>{zh ? '缺陷修复员工' : 'Defect repair employee'}</span>
-                      <ZeusSelect
+                      <AstraSelect
                         size="regular"
                         ariaLabel="选择缺陷修复员工"
                         value={draft.definition.repairEmployeeId ?? ''}
@@ -1328,7 +1328,7 @@ function NodeInspector(props: {
   /** 可调用的固定修订子流程。 */
   templates: DigitalTeamWorkflowTemplateRecord[];
   /** 当前会话的真实工具目录。 */
-  loadTools?(conversationId: string): Promise<import('@zeus/shared').WorkflowToolReference['tool'][]>;
+  loadTools?(conversationId: string): Promise<import('@astra/shared').WorkflowToolReference['tool'][]>;
   /** 预览和配置共用当前任务客户端。 */
   client: DashboardClient | null;
   projectId: string;
@@ -1423,7 +1423,7 @@ function KeyboardConnectionEditor(props: {
       <h3>先完成的分工</h3>
       {candidates.length > 0 ? (
         <div className="digital-team-connection-add">
-          <ZeusSelect
+          <AstraSelect
             ariaLabel="选择需要先完成的分工"
             value={selectedSourceId}
             options={candidates.map((candidate) => ({
@@ -1504,7 +1504,7 @@ function EmployeeNodeFields(props: {
         <>
           <label>
             <span>执行员工</span>
-            <ZeusSelect
+            <AstraSelect
               ariaLabel="选择执行员工"
               value={props.node.data.employeeId}
               options={props.employees.map((employee) => ({ value: employee.id, label: employee.name, description: employee.role }))}
@@ -1528,7 +1528,7 @@ function EmployeeNodeFields(props: {
           <div className="digital-team-node-field-grid">
             <label>
               <span>职责</span>
-              <ZeusSelect
+              <AstraSelect
                 size="regular"
                 ariaLabel="研发职责"
                 value={props.node.data.purpose}
@@ -1547,7 +1547,7 @@ function EmployeeNodeFields(props: {
             </label>
             <label>
               <span>工作方式</span>
-              <ZeusSelect
+              <AstraSelect
                 size="regular"
                 ariaLabel="工作方式"
                 value={props.node.data.executionMode}
@@ -1608,7 +1608,7 @@ function EmployeeNodeFields(props: {
           {(['triggerStatusId', 'startStatusId', 'completionStatusId'] as const).map((key, index) => (
             <label key={key}>
               <span>{['状态触发', '开始状态', '完成状态'][index]}</span>
-              <ZeusSelect
+              <AstraSelect
                 size="regular"
                 ariaLabel={['状态触发', '开始状态', '完成状态'][index]!}
                 value={props.node.data[key] ?? ''}
@@ -1672,7 +1672,7 @@ function RunInspector(props: {
   history: DigitalTeamNodeAttemptRecord[];
   onOpenConversation?(conversationId: string): Promise<void>;
   /** 精确等待回应仍通过 Core 命令入口提交。 */
-  onRespond?(response: import('@zeus/shared').WorkflowValue, approved: boolean): Promise<void>;
+  onRespond?(response: import('@astra/shared').WorkflowValue, approved: boolean): Promise<void>;
   onApprove(kind: 'approve' | 'reject'): void;
   onRework(): void;
 }) {
@@ -1903,7 +1903,7 @@ function templateDraft(template: DigitalTeamWorkflowTemplateRecord): TemplateDra
   /** 只隔离无法绘制的结构；缺少分工、状态或员工的普通草稿仍能直接编辑。 */
   const issues = validateDigitalTeamWorkflowDefinition(template.definition);
   /** 非法节点和边不能交给画布 map，也不能把安全空视图直接写回原定义。 */
-  const sourceIssues = issues.some((issue) => ['ZEUS_DIGITAL_TEAM_WORKFLOW_SHAPE_INVALID', 'ZEUS_DIGITAL_TEAM_WORKFLOW_NODE_INVALID', 'ZEUS_DIGITAL_TEAM_WORKFLOW_EDGE_INVALID'].includes(issue.code)) ? issues : undefined;
+  const sourceIssues = issues.some((issue) => ['ASTRA_DIGITAL_TEAM_WORKFLOW_SHAPE_INVALID', 'ASTRA_DIGITAL_TEAM_WORKFLOW_NODE_INVALID', 'ASTRA_DIGITAL_TEAM_WORKFLOW_EDGE_INVALID'].includes(issue.code)) ? issues : undefined;
   return { id: template.id, revision: template.revision, name: template.name, description: template.description, definition: sourceIssues ? emptyTemplateDraft().definition : structuredClone(template.definition), sourceIssues };
 }
 

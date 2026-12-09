@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { userFacingErrorCause, type UserFacingErrorCause } from '@zeus/shared';
+import { userFacingErrorCause, type UserFacingErrorCause } from '@astra/shared';
 import type { AppShellSettings, CodexConfigImportPreview } from '../apiClient.js';
 import type { CodexAccountSnapshot, CodexTaskPushModelCapability } from '../session/sessionTypes.js';
 import type { AiRuntimeAdapterStatus, CodexRuntimeUpdateStatus } from '../features/runtime/runtimeContracts.js';
@@ -287,7 +287,7 @@ export function useModelSetup(input: {
           const catalog = await current.client.loadSelectablePiModels();
           if (!isCurrent()) return;
           const available = new Set(catalog.filter((model) => model.available).map((model) => model.id));
-          if (!available.has(reference)) throw new Error('ZEUS_MODEL_UNAVAILABLE');
+          if (!available.has(reference)) throw new Error('ASTRA_MODEL_UNAVAILABLE');
         }
         if (!isCurrent()) return;
         await target.onComplete(reference);
@@ -351,7 +351,7 @@ export function useModelSetup(input: {
       const catalog = await target.loadModels();
       if (!isCurrent()) return;
       const models = catalog.filter((model) => model.sourceId === provider && model.available !== false);
-      if (!models.length) throw new Error('ZEUS_MODEL_UNAVAILABLE');
+      if (!models.length) throw new Error('ASTRA_MODEL_UNAVAILABLE');
       setSubscriptionSelection({ provider, models });
       setStep('select_model');
     } catch (failure) {
@@ -509,7 +509,7 @@ export function useModelSetup(input: {
         if (targetRef.current && 'signal' in targetRef.current) void chooseSubscriptionModels('codex');
         else void finish(null).catch(() => undefined);
       },
-      recordActivationError: () => console.warn('[Zeus] 登录已成功，窗口自动激活未完成。'),
+      recordActivationError: () => console.warn('[Astra] 登录已成功，窗口自动激活未完成。'),
     };
   }
 
@@ -626,7 +626,7 @@ export function useModelSetup(input: {
         if (result.imported.length > 0 && !result.runtimeReloaded) {
           writeCodexConfigImportPromptPreference(browserNativeConversationStartStorage(), 'activation-required');
           setNeedsActivation(true);
-          throw new Error('ZEUS_CODEX_CONFIG_ACTIVATION_REQUIRED');
+          throw new Error('ASTRA_CODEX_CONFIG_ACTIVATION_REQUIRED');
         }
       }
       if (requestRef.current !== request) return;
@@ -668,7 +668,7 @@ export function useModelSetup(input: {
   /** 仅在官方退出成功后清除显示；发生未知结果时要求重新检查。 */
   async function logoutAccount(): Promise<void> {
     if (!input.client || operation !== 'idle') return;
-    if (!window.confirm(zh ? '退出 Zeus 的 Codex 订阅账号？之后使用订阅模型需要重新登录。' : 'Sign out of Codex in Zeus? Subscription models will require signing in again.')) return;
+    if (!window.confirm(zh ? '退出 Astra 的 Codex 订阅账号？之后使用订阅模型需要重新登录。' : 'Sign out of Codex in Astra? Subscription models will require signing in again.')) return;
     /** 使此前的账号检查回执失效。 */
     const request = ++requestRef.current;
     setOperation('checking');
@@ -696,7 +696,7 @@ export function useModelSetup(input: {
     const request = requestRef.current;
     try {
       /** 安装指引继续经过既有安全打开入口。 */
-      const result = await openExternalHttpsUrlInMain({ zeus: window.zeus, url: 'https://developers.openai.com/codex/cli' });
+      const result = await openExternalHttpsUrlInMain({ astra: window.astra, url: 'https://developers.openai.com/codex/cli' });
       if (requestRef.current === request && !result.opened) setError(zh ? '无法打开官方安装指引，请检查系统浏览器。' : 'Could not open the official installation guide. Check your system browser.');
     } catch (failure) {
       if (requestRef.current === request) setError(userFacingErrorCause(failure));
@@ -708,8 +708,8 @@ export function useModelSetup(input: {
     /** 只向发起打开操作的设置状态报告失败。 */
     const request = requestRef.current;
     try {
-      /** 点数购买和扣费规则由官方页面管理，Zeus 只提供入口。 */
-      const result = await openExternalHttpsUrlInMain({ zeus: window.zeus, url: 'https://chatgpt.com/codex/settings/usage' });
+      /** 点数购买和扣费规则由官方页面管理，Astra 只提供入口。 */
+      const result = await openExternalHttpsUrlInMain({ astra: window.astra, url: 'https://chatgpt.com/codex/settings/usage' });
       if (requestRef.current === request && !result.opened) setError(zh ? '无法打开官方用量页面，请检查系统浏览器。' : 'Could not open the official usage page. Check your system browser.');
     } catch (failure) {
       if (requestRef.current === request) setError(userFacingErrorCause(failure));

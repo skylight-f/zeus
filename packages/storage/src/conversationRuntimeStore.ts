@@ -1,4 +1,4 @@
-import type { ZeusDatabasePort } from './databasePort.js';
+import type { AstraDatabasePort } from './databasePort.js';
 
 /** 工具进程归属持久化，进程与日志仍由已有 Runtime 管理。 */
 export interface ConversationToolProcessRecord {
@@ -52,7 +52,7 @@ export interface ConversationSubagentRecord {
 }
 
 /** 幂等建立归属表，不改变已有进程和会话数据。 */
-export function migrateConversationRuntimeSchema(db: ZeusDatabasePort): void {
+export function migrateConversationRuntimeSchema(db: AstraDatabasePort): void {
   db.execute(`CREATE TABLE IF NOT EXISTS conversation_tool_processes (process_id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, turn_id TEXT NOT NULL, request_hash TEXT NOT NULL, permission TEXT NOT NULL)`);
   db.execute(`CREATE INDEX IF NOT EXISTS idx_conversation_tool_processes_owner ON conversation_tool_processes(conversation_id)`);
   db.execute(`CREATE TABLE IF NOT EXISTS conversation_subagents (conversation_id TEXT PRIMARY KEY, parent_id TEXT NOT NULL, root_id TEXT NOT NULL, state_json TEXT NOT NULL)`);
@@ -63,7 +63,7 @@ export function migrateConversationRuntimeSchema(db: ZeusDatabasePort): void {
 /** 只保存工具调用归属，不复制 Runtime 的状态机或日志。 */
 export class ConversationRuntimeRepository {
   /** 使用宿主同一数据库，保证写前归属可以持久提交。 */
-  constructor(private readonly db: ZeusDatabasePort) {}
+  constructor(private readonly db: AstraDatabasePort) {}
 
   /** 创建前先保留归属，宿主重启后未知发送结果不另建代理。 */
   bindSubagent(record: ConversationSubagentRecord): void {

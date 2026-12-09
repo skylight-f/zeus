@@ -1,6 +1,6 @@
 appId: dev.hypha.zeus
-productName: Zeus
-artifactName: Zeus-${version}-${arch}.${ext}
+productName: Astra
+artifactName: Astra-${version}-${arch}.${ext}
 # Electron 版本由根 package.json 指定，打包入口显式传递，避免产物继续使用旧版本。
 directories:
   output: ../../dist
@@ -50,13 +50,13 @@ mac:
   minimumSystemVersion: '13.0'
   extendInfo:
     # macOS 在打开系统播放采集权限时展示用途。
-    NSAudioCaptureUsageDescription: Zeus uses system playback to animate conversation navigation.
+    NSAudioCaptureUsageDescription: Astra uses system playback to animate conversation navigation.
   hardenedRuntime: true
   entitlements: assets/entitlements.mac.plist
   entitlementsInherit: assets/entitlements.mac.inherit.plist
   target:
     - dir
 dmg:
-  title: Zeus
-  artifactName: Zeus-${version}-${arch}.dmg
+  title: Astra
+  artifactName: Astra-${version}-${arch}.dmg
 publish: null

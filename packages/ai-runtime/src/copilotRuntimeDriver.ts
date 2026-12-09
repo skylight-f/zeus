@@ -33,11 +33,11 @@ import {
   type PiPortableHistoryImportInput,
   type PiPortableHistoryImportResult,
   type PiSdkRuntimeDriver,
-  type PiZeusToolBroker,
-  type PiZeusToolDefinitionSpec,
+  type PiAstraToolBroker,
+  type PiAstraToolDefinitionSpec,
 } from './piSdkRuntimeDriver.js';
 
-/** Copilot 原生会话与当前 Zeus 轮次的绑定；SDK 事件只能进入所属轮次。 */
+/** Copilot 原生会话与当前 Astra 轮次的绑定；SDK 事件只能进入所属轮次。 */
 interface CopilotSessionBinding {
   session: CopilotSession;
   identity: AgentSessionIdentity;
@@ -52,11 +52,11 @@ interface CopilotSessionBinding {
   pendingEvents: AgentRuntimeEvent[];
 }
 
-/** Copilot 仅通过 Zeus 已审计的工具 broker 访问文件、进程和外部应用。 */
+/** Copilot 仅通过 Astra 已审计的工具 broker 访问文件、进程和外部应用。 */
 export interface CreateCopilotRuntimeDriverOptions {
   manager: CopilotRuntimeManager;
-  toolBroker: PiZeusToolBroker;
-  nativeTools?: PiZeusToolDefinitionSpec[];
+  toolBroker: PiAstraToolBroker;
+  nativeTools?: PiAstraToolDefinitionSpec[];
   now?: () => string;
 }
 
@@ -139,7 +139,7 @@ export class CopilotRuntimeDriver implements SupervisedAgentRuntimeDriver, PiSdk
     return describeCopilotRuntime(await this.probe());
   }
 
-  /** 新会话固定工作目录及 Zeus 工具目录；SDK 自行持久化会话身份。 */
+  /** 新会话固定工作目录及 Astra 工具目录；SDK 自行持久化会话身份。 */
   async openSession(input: OpenAgentSessionInput): Promise<AgentSessionIdentity> {
     await this.requireAuthenticated();
     const client = await this.options.manager.ensureReady();
@@ -150,7 +150,7 @@ export class CopilotRuntimeDriver implements SupervisedAgentRuntimeDriver, PiSdk
     return identity;
   }
 
-  /** 重启后按原生 ID 恢复历史，并重新绑定 Zeus 工具及权限。 */
+  /** 重启后按原生 ID 恢复历史，并重新绑定 Astra 工具及权限。 */
   async resumeSession(input: ResumeAgentSessionInput): Promise<AgentSessionIdentity> {
     await this.requireAuthenticated();
     const existing = this.bindings.get(input.nativeSessionId);
@@ -262,7 +262,7 @@ export class CopilotRuntimeDriver implements SupervisedAgentRuntimeDriver, PiSdk
     await binding.session.abort();
   }
 
-  /** Zeus 的审批和问答沿用 Core broker 的等待身份。 */
+  /** Astra 的审批和问答沿用 Core broker 的等待身份。 */
   async respondToInteraction(input: RespondAgentInteractionInput): Promise<void> {
     if (!this.options.toolBroker.respond) throw new Error('Copilot 工具交互当前无法回答。');
     await this.options.toolBroker.respond(input);
@@ -347,7 +347,7 @@ export class CopilotRuntimeDriver implements SupervisedAgentRuntimeDriver, PiSdk
     input.providerWriteMayStart?.();
     try {
       await binding.session.send({
-        prompt: [binding.importedSummary ? `[ZEUS_IMPORTED_HISTORY_SUMMARY]\n${binding.importedSummary}\n[/ZEUS_IMPORTED_HISTORY_SUMMARY]` : null, input.content, input.untrustedContext?.content].filter(Boolean).join('\n\n'),
+        prompt: [binding.importedSummary ? `[ASTRA_IMPORTED_HISTORY_SUMMARY]\n${binding.importedSummary}\n[/ASTRA_IMPORTED_HISTORY_SUMMARY]` : null, input.content, input.untrustedContext?.content].filter(Boolean).join('\n\n'),
         mode,
         ...(input.workMode === 'plan' ? { agentMode: 'plan' as const } : {}),
         ...(input.images?.length ? { attachments: input.images.map((image) => ({ type: 'blob' as const, data: image.data, mimeType: image.mimeType })) } : {}),
@@ -365,7 +365,7 @@ export class CopilotRuntimeDriver implements SupervisedAgentRuntimeDriver, PiSdk
         for (const event of binding.pendingEvents.splice(0)) this.emit(event);
       });
       this.recordFailure(error, 'unknown', true);
-      throw Object.assign(new Error('Copilot 发送结果未知，需先核对原生会话。'), { code: 'ZEUS_PROVIDER_RESULT_UNKNOWN', cause: error });
+      throw Object.assign(new Error('Copilot 发送结果未知，需先核对原生会话。'), { code: 'ASTRA_PROVIDER_RESULT_UNKNOWN', cause: error });
     }
   }
 
@@ -394,12 +394,12 @@ export class CopilotRuntimeDriver implements SupervisedAgentRuntimeDriver, PiSdk
     });
   }
 
-  /** 每个自定义工具都回到 Zeus broker；未登记的 CLI 内置工具一律不可用。 */
+  /** 每个自定义工具都回到 Astra broker；未登记的 CLI 内置工具一律不可用。 */
   private sessionConfig(cwd: string, model?: string, metadata?: Record<string, unknown>, run?: StartAgentRunInput): SessionConfig & ResumeSessionConfig {
-    const dynamic = Array.isArray(metadata?.zeusPluginTools) ? metadata.zeusPluginTools.filter(isToolSpec) : [];
+    const dynamic = Array.isArray(metadata?.astraPluginTools) ? metadata.astraPluginTools.filter(isToolSpec) : [];
     const definitions = [...readPiBuiltinToolCatalog(), ...(this.options.nativeTools ?? []), ...dynamic];
     const tools: Tool[] = definitions.map((definition) => {
-      const name = definition.name.startsWith('zeus_') ? definition.name : `zeus_${definition.name}`;
+      const name = definition.name.startsWith('astra_') ? definition.name : `astra_${definition.name}`;
       return {
         name,
         description: definition.description,
@@ -434,7 +434,7 @@ export class CopilotRuntimeDriver implements SupervisedAgentRuntimeDriver, PiSdk
       availableTools: tools.map((tool) => `custom:${tool.name}`),
       tools,
       skipCustomInstructions: true,
-      onPermissionRequest: async () => ({ kind: 'reject', feedback: '仅允许 Zeus 已登记且经过当前会话授权的工具。' }),
+      onPermissionRequest: async () => ({ kind: 'reject', feedback: '仅允许 Astra 已登记且经过当前会话授权的工具。' }),
       ...(run?.applicationContext ? { systemMessage: { mode: 'append', content: run.applicationContext.content } } : {}),
       ...(run?.skillCatalog?.length ? { skillDirectories: [...new Set(run.skillCatalog.map((skill) => dirname(skill.path)))] } : {}),
     };
@@ -462,19 +462,19 @@ export class CopilotRuntimeDriver implements SupervisedAgentRuntimeDriver, PiSdk
     const status = await this.options.manager.refreshAccount();
     this.generationId ??= randomUUID();
     this.lifecycle = 'healthy';
-    if (!status.authenticated) throw Object.assign(new Error('请先登录 GitHub Copilot。'), { code: 'ZEUS_COPILOT_AUTH_REQUIRED' });
+    if (!status.authenticated) throw Object.assign(new Error('请先登录 GitHub Copilot。'), { code: 'ASTRA_COPILOT_AUTH_REQUIRED' });
   }
 
   /** 记录传输故障与未知结果，恢复只能显式创建新代次。 */
   private recordFailure(error: unknown, kind: AgentRuntimeFailureKind, resultUnknown: boolean): void {
     this.consecutiveFailures += 1;
     this.lifecycle = 'degraded';
-    this.lastFailure = { kind, code: 'ZEUS_COPILOT_RUNTIME_FAILURE', message: error instanceof Error ? error.message : String(error), occurredAt: this.now(), resultUnknown };
+    this.lastFailure = { kind, code: 'ASTRA_COPILOT_RUNTIME_FAILURE', message: error instanceof Error ? error.message : String(error), occurredAt: this.now(), resultUnknown };
   }
 }
 
 /** 工具元数据只从 Core 编译的 Plugin 快照接收完整定义。 */
-function isToolSpec(value: unknown): value is PiZeusToolDefinitionSpec {
+function isToolSpec(value: unknown): value is PiAstraToolDefinitionSpec {
   return isRecord(value) && typeof value.name === 'string' && typeof value.description === 'string' && isRecord(value.parameters);
 }
 

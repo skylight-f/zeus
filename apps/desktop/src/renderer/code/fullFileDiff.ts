@@ -1,4 +1,4 @@
-import type { FilePreviewItem, FileReviewDiff } from '@zeus/shared';
+import type { FilePreviewItem, FileReviewDiff } from '@astra/shared';
 import { diffArrays, diffWordsWithSpace } from 'diff';
 
 /** 两端正文可以来自授权文件预览，也可以来自当前编辑器的内存草稿。 */

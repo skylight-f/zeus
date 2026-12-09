@@ -1,5 +1,5 @@
 import type { SessionUiLanguage } from './ThreadItemView.js';
-import type { EstimatedMoney } from '@zeus/shared';
+import type { EstimatedMoney } from '@astra/shared';
 
 const TOKEN_USAGE_UNITS = [
   { suffix: '', divisor: 1 },

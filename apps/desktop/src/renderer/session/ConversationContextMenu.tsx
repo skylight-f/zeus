@@ -148,11 +148,11 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
   if (!open) return null;
 
   /** 和项目菜单一样挂到应用壳层，避免会话列表的折叠和滚动容器裁剪浮层。 */
-  const menuPortalHost = document.querySelector<HTMLElement>('.macos-ai-app.zeus-shell') ?? document.body;
+  const menuPortalHost = document.querySelector<HTMLElement>('.macos-ai-app.astra-shell') ?? document.body;
   return (
     <>
       {createPortal(
-        <MenuSurface onClose={onClose} style={{ left: position.x, top: position.y }} className="zeus-context-menu conversation-context-menu" aria-label={language === 'zh-CN' ? '会话操作' : 'Conversation actions'}>
+        <MenuSurface onClose={onClose} style={{ left: position.x, top: position.y }} className="astra-context-menu conversation-context-menu" aria-label={language === 'zh-CN' ? '会话操作' : 'Conversation actions'}>
           {/* 重命名 */}
           {onRename ? (
             <Button unstyled type="button" role="menuitem" onClick={handleRename}>
@@ -184,7 +184,7 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
           role="dialog"
           aria-labelledby="conversation-rename-dialog-title"
         >
-          <Form className="conversation-rename-dialog zeus-solid-form-surface" onSubmit={handleRenameSubmit}>
+          <Form className="conversation-rename-dialog astra-solid-form-surface" onSubmit={handleRenameSubmit}>
             <header className="conversation-rename-dialog-header">
               <strong id="conversation-rename-dialog-title">{copy.renameDialogTitle}</strong>
             </header>

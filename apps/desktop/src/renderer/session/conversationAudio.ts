@@ -14,7 +14,7 @@ function reconcileCapture(): void {
   queueMicrotask(() => {
     const active = spectrumListeners.size > 0;
     if (active === captureRequested) return;
-    const bridge = window.zeus;
+    const bridge = window.astra;
     if (!bridge?.subscribeConversationAudio || !bridge.onConversationAudioFrame || !bridge.onConversationAudioUnavailable) return;
     captureRequested = active;
     if (active) {

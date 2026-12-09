@@ -1,4 +1,4 @@
-# Zeus Roadmap
+# Astra Roadmap
 
 本路线图按设计书目标模式维护：已经由真实命令验证的能力放入“当前已验证能力”，依赖用户凭据或尚未批准依赖的能力放入“外部配置等待项”。不得把等待项写成已完成。
 
@@ -17,7 +17,7 @@
 
 - `pnpm verify:release`：通过。
 - 自动化测试体系已经退役；当前交付证据来自静态检查、生产构建、正式打包和真实运行验收。
-- App 产物：ad-hoc 签名且未公证的 DMG/ZIP、`dist/mac-arm64/Zeus.app`、`dist/homebrew/zeus.rb`。
+- App 产物：ad-hoc 签名且未公证的 DMG/ZIP、`dist/mac-arm64/Astra.app`、`dist/homebrew/astra.rb`。
 - 包内 Electron 加载：`electron=36.9.5;node=22.19.0;arch=arm64`。
 - AI CLI adapter 探针：`ai-cli-adapters=checked;codex=available@0.145.0;claude=available@2.1.198;gemini=available@0.32.1;authStatus=real-probe-or-unknown`。
 - GitHub Release `v0.1.0` 与 `imchenway/homebrew-tap` 已公开；标准 Homebrew 命令已完成真实下载、安装和启动验收。

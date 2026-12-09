@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { randomId } from './randomId.js';
 import type { ArtifactRef } from './artifactStore.js';
-import type { ZeusDatabasePort } from './databasePort.js';
+import type { AstraDatabasePort } from './databasePort.js';
 
 export const taskStageSchemaMigrationId = '20260825_0263_task_stage_workflows_v1';
 export const taskStageDeliverableArtifactGeneration = '2026-08-25-task-stage-deliverable-v1';
@@ -20,19 +20,19 @@ export type TaskStageWorkMode = 'default' | 'plan';
 export type TaskStageEmployeeMode = 'none' | 'inherit' | 'explicit';
 
 export type TaskStageStoreErrorCode =
-  | 'ZEUS_TASK_WORKFLOW_NOT_FOUND'
-  | 'ZEUS_TASK_WORKFLOW_ALREADY_EXISTS'
-  | 'ZEUS_TASK_STAGE_NOT_FOUND'
-  | 'ZEUS_TASK_STAGE_NOT_CONFIGURED'
-  | 'ZEUS_TASK_STAGE_NOT_READY'
-  | 'ZEUS_TASK_STAGE_ACTIVE_ATTEMPT_EXISTS'
-  | 'ZEUS_TASK_STAGE_ATTEMPT_NOT_FOUND'
-  | 'ZEUS_TASK_STAGE_CONVERSATION_CONFLICT'
-  | 'ZEUS_TASK_STAGE_DELIVERABLE_NOT_FOUND'
-  | 'ZEUS_TASK_STAGE_DELIVERABLE_CONFLICT'
-  | 'ZEUS_TASK_STAGE_REVISION_CONFLICT'
-  | 'ZEUS_TASK_STAGE_INVALID_ARGUMENT'
-  | 'ZEUS_TASK_STAGE_DOWNSTREAM_STARTED';
+  | 'ASTRA_TASK_WORKFLOW_NOT_FOUND'
+  | 'ASTRA_TASK_WORKFLOW_ALREADY_EXISTS'
+  | 'ASTRA_TASK_STAGE_NOT_FOUND'
+  | 'ASTRA_TASK_STAGE_NOT_CONFIGURED'
+  | 'ASTRA_TASK_STAGE_NOT_READY'
+  | 'ASTRA_TASK_STAGE_ACTIVE_ATTEMPT_EXISTS'
+  | 'ASTRA_TASK_STAGE_ATTEMPT_NOT_FOUND'
+  | 'ASTRA_TASK_STAGE_CONVERSATION_CONFLICT'
+  | 'ASTRA_TASK_STAGE_DELIVERABLE_NOT_FOUND'
+  | 'ASTRA_TASK_STAGE_DELIVERABLE_CONFLICT'
+  | 'ASTRA_TASK_STAGE_REVISION_CONFLICT'
+  | 'ASTRA_TASK_STAGE_INVALID_ARGUMENT'
+  | 'ASTRA_TASK_STAGE_DOWNSTREAM_STARTED';
 
 export class TaskStageStoreError extends Error {
   readonly name = 'TaskStageStoreError';
@@ -47,7 +47,7 @@ export class TaskStageStoreError extends Error {
   }
 }
 
-export interface ZeusTaskWorkflowRecord {
+export interface AstraTaskWorkflowRecord {
   id: string;
   taskId: string;
   templateKey: string;
@@ -59,7 +59,7 @@ export interface ZeusTaskWorkflowRecord {
   updatedAt: string;
 }
 
-export interface ZeusTaskStageRecord {
+export interface AstraTaskStageRecord {
   id: string;
   workflowId: string;
   taskId: string;
@@ -85,7 +85,7 @@ export interface ZeusTaskStageRecord {
   updatedAt: string;
 }
 
-export interface ZeusTaskStageAttemptRecord {
+export interface AstraTaskStageAttemptRecord {
   id: string;
   taskId: string;
   stageId: string;
@@ -118,7 +118,7 @@ export interface ZeusTaskStageAttemptRecord {
   updatedAt: string;
 }
 
-export interface ZeusTaskStageDeliverableRecord {
+export interface AstraTaskStageDeliverableRecord {
   id: string;
   taskId: string;
   stageId: string;
@@ -140,14 +140,14 @@ export interface ZeusTaskStageDeliverableRecord {
   updatedAt: string;
 }
 
-export interface ZeusTaskStageSnapshot extends ZeusTaskStageRecord {
-  attempts: ZeusTaskStageAttemptRecord[];
-  deliverables: ZeusTaskStageDeliverableRecord[];
+export interface AstraTaskStageSnapshot extends AstraTaskStageRecord {
+  attempts: AstraTaskStageAttemptRecord[];
+  deliverables: AstraTaskStageDeliverableRecord[];
 }
 
-export interface ZeusTaskWorkflowSnapshot {
-  workflow: ZeusTaskWorkflowRecord;
-  stages: ZeusTaskStageSnapshot[];
+export interface AstraTaskWorkflowSnapshot {
+  workflow: AstraTaskWorkflowRecord;
+  stages: AstraTaskStageSnapshot[];
 }
 
 export interface CreateTaskStageInput {
@@ -344,7 +344,7 @@ const selectJoinedDeliverableFields = selectDeliverableFields
   .map((field) => `deliverable.${field} AS ${field}`)
   .join(', ');
 
-export function migrateTaskStageSchema(db: ZeusDatabasePort): void {
+export function migrateTaskStageSchema(db: AstraDatabasePort): void {
   const checksumSource = 'task-stage-workflows:v1:workflow,ordered-stage,immutable-attempt,versioned-artifact-ref,manual-or-auto-acceptance,review-rework-loop';
   const checksum = `sha256:${createHash('sha256').update(checksumSource).digest('hex')}`;
   db.transaction(() => {
@@ -468,17 +468,17 @@ export function migrateTaskStageSchema(db: ZeusDatabasePort): void {
 }
 
 /** 现有阶段表保留全部列和索引，仅扩大 Agent 类型约束以接纳 Copilot。 */
-export function migrateTaskStageCopilotSchema(db: ZeusDatabasePort): void {
+export function migrateTaskStageCopilotSchema(db: AstraDatabasePort): void {
   migrateTaskStageAgentConstraint(db, '20261109_task_stage_copilot', 'copilot', '任务阶段与执行尝试允许 GitHub Copilot Agent');
 }
 
 /** 使存量阶段及执行尝试能保存实际选中的 Google Antigravity 运行时。 */
-export function migrateTaskStageAntigravitySchema(db: ZeusDatabasePort): void {
+export function migrateTaskStageAntigravitySchema(db: AstraDatabasePort): void {
   migrateTaskStageAgentConstraint(db, '20261125_task_stage_antigravity', 'antigravity', '任务阶段与执行尝试允许 Google Antigravity Agent');
 }
 
 /** 事务内扩大阶段 Agent 约束，保留原有行、列、外键和索引。 */
-function migrateTaskStageAgentConstraint(db: ZeusDatabasePort, migrationId: string, agentKind: 'copilot' | 'antigravity', description: string): void {
+function migrateTaskStageAgentConstraint(db: AstraDatabasePort, migrationId: string, agentKind: 'copilot' | 'antigravity', description: string): void {
   if (db.get('SELECT 1 FROM schema_migrations WHERE migration_id = ?', [migrationId])) return;
   /** SQLite 重建两张表时暂时关闭外键，提交前用 foreign_key_check 核对完整引用。 */
   const foreignKeysEnabled = db.get<{ foreign_keys: number }>('PRAGMA foreign_keys')?.foreign_keys === 1;
@@ -522,11 +522,11 @@ function migrateTaskStageAgentConstraint(db: ZeusDatabasePort, migrationId: stri
 
 export class TaskStageRepository {
   constructor(
-    private readonly db: ZeusDatabasePort,
+    private readonly db: AstraDatabasePort,
     private readonly now: () => string = () => new Date().toISOString(),
   ) {}
 
-  getWorkflowByTask(taskId: string): ZeusTaskWorkflowSnapshot | null {
+  getWorkflowByTask(taskId: string): AstraTaskWorkflowSnapshot | null {
     const row = this.db.get<TaskWorkflowRow>(`SELECT ${selectWorkflowFields} FROM task_workflows WHERE task_id = ?`, [taskId]);
     if (!row) return null;
     const workflow = mapWorkflowRow(row);
@@ -541,37 +541,37 @@ export class TaskStageRepository {
     return { workflow, stages };
   }
 
-  getStage(stageId: string): ZeusTaskStageRecord | null {
+  getStage(stageId: string): AstraTaskStageRecord | null {
     const row = this.db.get<TaskStageRow>(`SELECT ${selectStageFields} FROM task_stages WHERE id = ?`, [stageId]);
     return row ? mapStageRow(row) : null;
   }
 
-  getAttempt(attemptId: string): ZeusTaskStageAttemptRecord | null {
+  getAttempt(attemptId: string): AstraTaskStageAttemptRecord | null {
     const row = this.db.get<TaskStageAttemptRow>(`SELECT ${selectAttemptFields} FROM task_stage_attempts WHERE id = ?`, [attemptId]);
     return row ? mapAttemptRow(row) : null;
   }
 
-  getAttemptByOperation(operationIdentity: string): ZeusTaskStageAttemptRecord | null {
+  getAttemptByOperation(operationIdentity: string): AstraTaskStageAttemptRecord | null {
     const row = this.db.get<TaskStageAttemptRow>(`SELECT ${selectAttemptFields} FROM task_stage_attempts WHERE operation_identity = ?`, [operationIdentity]);
     return row ? mapAttemptRow(row) : null;
   }
 
-  getAttemptByConversation(conversationId: string): ZeusTaskStageAttemptRecord | null {
+  getAttemptByConversation(conversationId: string): AstraTaskStageAttemptRecord | null {
     const row = this.db.get<TaskStageAttemptRow>(`SELECT ${selectAttemptFields} FROM task_stage_attempts WHERE conversation_id = ?`, [conversationId]);
     return row ? mapAttemptRow(row) : null;
   }
 
-  getDeliverable(deliverableId: string): ZeusTaskStageDeliverableRecord | null {
+  getDeliverable(deliverableId: string): AstraTaskStageDeliverableRecord | null {
     const row = this.db.get<TaskStageDeliverableRow>(`SELECT ${selectDeliverableFields} FROM task_stage_deliverables WHERE id = ?`, [deliverableId]);
     return row ? mapDeliverableRow(row) : null;
   }
 
-  getDeliverableByOperation(operationIdentity: string): ZeusTaskStageDeliverableRecord | null {
+  getDeliverableByOperation(operationIdentity: string): AstraTaskStageDeliverableRecord | null {
     const row = this.db.get<TaskStageDeliverableRow>(`SELECT ${selectDeliverableFields} FROM task_stage_deliverables WHERE operation_identity = ?`, [operationIdentity]);
     return row ? mapDeliverableRow(row) : null;
   }
 
-  initializeDefault(input: { taskId: string; templateKey?: string; templateRevision?: number; stages: CreateTaskStageInput[] }): ZeusTaskWorkflowSnapshot {
+  initializeDefault(input: { taskId: string; templateKey?: string; templateRevision?: number; stages: CreateTaskStageInput[] }): AstraTaskWorkflowSnapshot {
     const existing = this.getWorkflowByTask(input.taskId);
     if (existing) return existing;
     const stages = validateInitialStages(input.stages);
@@ -618,15 +618,15 @@ export class TaskStageRepository {
     return this.requireWorkflow(input.taskId);
   }
 
-  updateStage(stageId: string, input: UpdateTaskStageInput): ZeusTaskWorkflowSnapshot {
+  updateStage(stageId: string, input: UpdateTaskStageInput): AstraTaskWorkflowSnapshot {
     this.assertLegacyStage(stageId);
     const stage = this.requireStage(stageId);
     if (stage.revision !== input.expectedRevision) throw revisionConflict(stage);
     if (stage.status !== 'pending' && stage.status !== 'ready') {
-      throw storeError('ZEUS_TASK_STAGE_NOT_READY', '阶段开始后配置已冻结；请创建新的阶段尝试，而不是改写历史配置。', 409, { stageId, status: stage.status });
+      throw storeError('ASTRA_TASK_STAGE_NOT_READY', '阶段开始后配置已冻结；请创建新的阶段尝试，而不是改写历史配置。', 409, { stageId, status: stage.status });
     }
     if (this.listAttemptsByStage(stage.id).length > 0) {
-      throw storeError('ZEUS_TASK_STAGE_NOT_READY', '已有执行尝试的阶段不能再修改配置。', 409, { stageId });
+      throw storeError('ASTRA_TASK_STAGE_NOT_READY', '已有执行尝试的阶段不能再修改配置。', 409, { stageId });
     }
     const next = normalizeStageUpdate(stage, input);
     const timestamp = nextTimestamp(stage.updatedAt, this.now());
@@ -643,15 +643,15 @@ export class TaskStageRepository {
     return this.requireWorkflow(stage.taskId);
   }
 
-  assignEmployee(stageId: string, input: AssignTaskStageEmployeeInput): ZeusTaskWorkflowSnapshot {
+  assignEmployee(stageId: string, input: AssignTaskStageEmployeeInput): AstraTaskWorkflowSnapshot {
     this.assertLegacyStage(stageId);
     const stage = this.requireStage(stageId);
     if (stage.revision !== input.expectedRevision) throw revisionConflict(stage);
     if (stage.status !== 'pending' && stage.status !== 'ready' && stage.status !== 'changes_requested' && stage.status !== 'failed') {
-      throw storeError('ZEUS_TASK_STAGE_NOT_READY', '活动阶段不允许切换数字员工；请等待本次尝试结束。', 409, { stageId, status: stage.status });
+      throw storeError('ASTRA_TASK_STAGE_NOT_READY', '活动阶段不允许切换数字员工；请等待本次尝试结束。', 409, { stageId, status: stage.status });
     }
     const activeAttempt = this.db.get<{ id: string }>(`SELECT id FROM task_stage_attempts WHERE stage_id = ? AND status IN ('starting', 'active')`, [stage.id]);
-    if (activeAttempt) throw storeError('ZEUS_TASK_STAGE_ACTIVE_ATTEMPT_EXISTS', '当前阶段已有活动尝试，不能切换数字员工。', 409, { stageId, attemptId: activeAttempt.id });
+    if (activeAttempt) throw storeError('ASTRA_TASK_STAGE_ACTIVE_ATTEMPT_EXISTS', '当前阶段已有活动尝试，不能切换数字员工。', 409, { stageId, attemptId: activeAttempt.id });
     const normalized = normalizeStageUpdate(stage, {
       expectedRevision: input.expectedRevision,
       agentKind: input.agentKind,
@@ -678,24 +678,24 @@ export class TaskStageRepository {
     return this.requireWorkflow(stage.taskId);
   }
 
-  prepareAttempt(input: PrepareTaskStageAttemptInput): ZeusTaskStageAttemptRecord {
+  prepareAttempt(input: PrepareTaskStageAttemptInput): AstraTaskStageAttemptRecord {
     this.assertLegacyStage(input.stageId);
 
     const operationIdentity = boundedString(input.operationIdentity, 'operationIdentity', 256);
     const existing = this.getAttemptByOperation(operationIdentity);
     if (existing) {
       if (existing.stageId !== input.stageId) {
-        throw storeError('ZEUS_TASK_STAGE_CONVERSATION_CONFLICT', '同一操作身份已经属于另一个任务阶段。', 409, { attemptId: existing.id, stageId: existing.stageId });
+        throw storeError('ASTRA_TASK_STAGE_CONVERSATION_CONFLICT', '同一操作身份已经属于另一个任务阶段。', 409, { attemptId: existing.id, stageId: existing.stageId });
       }
       return existing;
     }
     const stage = this.requireStage(input.stageId);
     assertStageConfigReady(stage);
     if (stage.status !== 'ready' && stage.status !== 'changes_requested' && stage.status !== 'failed') {
-      throw storeError('ZEUS_TASK_STAGE_NOT_READY', '当前阶段尚未就绪，或已有结果正在等待验收。', 409, { stageId: stage.id, status: stage.status });
+      throw storeError('ASTRA_TASK_STAGE_NOT_READY', '当前阶段尚未就绪，或已有结果正在等待验收。', 409, { stageId: stage.id, status: stage.status });
     }
     const activeAttempt = this.db.get<{ id: string }>(`SELECT id FROM task_stage_attempts WHERE stage_id = ? AND status IN ('starting', 'active')`, [stage.id]);
-    if (activeAttempt) throw storeError('ZEUS_TASK_STAGE_ACTIVE_ATTEMPT_EXISTS', '当前阶段已有启动中或运行中的执行尝试。', 409, { stageId: stage.id, attemptId: activeAttempt.id });
+    if (activeAttempt) throw storeError('ASTRA_TASK_STAGE_ACTIVE_ATTEMPT_EXISTS', '当前阶段已有启动中或运行中的执行尝试。', 409, { stageId: stage.id, attemptId: activeAttempt.id });
     this.assertUpstreamAccepted(stage);
     const timestamp = nextTimestamp(stage.updatedAt, this.now());
     const attemptNumber = (this.db.get<{ maximum: number }>(`SELECT COALESCE(MAX(attempt_number), 0) AS maximum FROM task_stage_attempts WHERE stage_id = ?`, [stage.id])?.maximum ?? 0) + 1;
@@ -703,7 +703,7 @@ export class TaskStageRepository {
     const inputDeliverableIds = this.acceptedInputDeliverables(stage).map((deliverable) => deliverable.id);
     const employeeId = nullableString(input.employeeId, 'employeeId', 256);
     if (stage.employeeMode === 'explicit' && employeeId !== stage.employeeId) {
-      throw storeError('ZEUS_TASK_STAGE_INVALID_ARGUMENT', '阶段尝试的实际员工与阶段指派不一致。', 409, { stageId: stage.id });
+      throw storeError('ASTRA_TASK_STAGE_INVALID_ARGUMENT', '阶段尝试的实际员工与阶段指派不一致。', 409, { stageId: stage.id });
     }
     const employeeRevision = input.employeeRevision === null || input.employeeRevision === undefined ? null : nonNegativeInteger(input.employeeRevision, 'employeeRevision');
     const employeeSnapshot = input.employeeSnapshot === null || input.employeeSnapshot === undefined ? null : plainRecord(input.employeeSnapshot, 'employeeSnapshot');
@@ -746,11 +746,11 @@ export class TaskStageRepository {
     return this.requireAttempt(attemptId);
   }
 
-  bindAttempt(input: BindTaskStageAttemptInput): ZeusTaskStageAttemptRecord {
+  bindAttempt(input: BindTaskStageAttemptInput): AstraTaskStageAttemptRecord {
     const attempt = this.requireAttempt(input.attemptId);
     if (attempt.conversationId) {
       if (attempt.conversationId !== input.conversationId || attempt.submissionId !== input.submissionId) {
-        throw storeError('ZEUS_TASK_STAGE_CONVERSATION_CONFLICT', '阶段尝试已经绑定到另一条会话。', 409, { attemptId: attempt.id, conversationId: attempt.conversationId });
+        throw storeError('ASTRA_TASK_STAGE_CONVERSATION_CONFLICT', '阶段尝试已经绑定到另一条会话。', 409, { attemptId: attempt.id, conversationId: attempt.conversationId });
       }
       return attempt;
     }
@@ -766,10 +766,10 @@ export class TaskStageRepository {
     return this.requireAttempt(attempt.id);
   }
 
-  bindExistingConversationAttempt(input: BindExistingTaskStageAttemptInput): ZeusTaskStageAttemptRecord {
+  bindExistingConversationAttempt(input: BindExistingTaskStageAttemptInput): AstraTaskStageAttemptRecord {
     const attempt = this.requireAttempt(input.attemptId);
     if (attempt.conversationId) {
-      if (attempt.conversationId !== input.conversationId) throw storeError('ZEUS_TASK_STAGE_CONVERSATION_CONFLICT', '阶段尝试已经绑定到另一条会话。', 409, { attemptId: attempt.id });
+      if (attempt.conversationId !== input.conversationId) throw storeError('ASTRA_TASK_STAGE_CONVERSATION_CONFLICT', '阶段尝试已经绑定到另一条会话。', 409, { attemptId: attempt.id });
       return attempt;
     }
     const timestamp = nextTimestamp(attempt.updatedAt, this.now());
@@ -783,7 +783,7 @@ export class TaskStageRepository {
     return this.requireAttempt(attempt.id);
   }
 
-  failAttempt(attemptId: string, input: { outcomeUnknown: boolean; error: Record<string, unknown> }): ZeusTaskStageAttemptRecord {
+  failAttempt(attemptId: string, input: { outcomeUnknown: boolean; error: Record<string, unknown> }): AstraTaskStageAttemptRecord {
     const attempt = this.requireAttempt(attemptId);
     if (attempt.status === 'completed' || attempt.status === 'cancelled') return attempt;
     const stage = this.requireStage(attempt.stageId);
@@ -797,25 +797,25 @@ export class TaskStageRepository {
     return this.requireAttempt(attempt.id);
   }
 
-  createDeliverable(input: CreateTaskStageDeliverableInput): ZeusTaskWorkflowSnapshot {
+  createDeliverable(input: CreateTaskStageDeliverableInput): AstraTaskWorkflowSnapshot {
     this.assertLegacyStage(input.stageId);
     const existing = this.getDeliverableByOperation(input.operationIdentity);
     if (existing) {
       if (existing.taskId !== input.taskId || existing.stageId !== input.stageId || existing.attemptId !== input.attemptId || existing.artifactSha256 !== input.artifactRef.sha256) {
-        throw storeError('ZEUS_TASK_STAGE_DELIVERABLE_CONFLICT', '同一操作身份已经提交了不同的阶段交付物。', 409, { deliverableId: existing.id });
+        throw storeError('ASTRA_TASK_STAGE_DELIVERABLE_CONFLICT', '同一操作身份已经提交了不同的阶段交付物。', 409, { deliverableId: existing.id });
       }
       return this.requireWorkflow(existing.taskId);
     }
     const stage = this.requireStage(input.stageId);
     const attempt = this.requireAttempt(input.attemptId);
     if (stage.taskId !== input.taskId || attempt.taskId !== input.taskId || attempt.stageId !== stage.id) {
-      throw storeError('ZEUS_TASK_STAGE_INVALID_ARGUMENT', '交付物的任务、阶段与执行尝试不一致。', 400);
+      throw storeError('ASTRA_TASK_STAGE_INVALID_ARGUMENT', '交付物的任务、阶段与执行尝试不一致。', 400);
     }
     if (!attempt.conversationId || (attempt.status !== 'active' && attempt.status !== 'starting')) {
-      throw storeError('ZEUS_TASK_STAGE_NOT_READY', '只有已绑定真实会话的活动阶段尝试才能提交交付物。', 409, { attemptId: attempt.id, status: attempt.status });
+      throw storeError('ASTRA_TASK_STAGE_NOT_READY', '只有已绑定真实会话的活动阶段尝试才能提交交付物。', 409, { attemptId: attempt.id, status: attempt.status });
     }
     if (input.artifactRef.owner.kind !== 'task_stage_deliverable' || input.artifactRef.owner.id === '') {
-      throw storeError('ZEUS_TASK_STAGE_INVALID_ARGUMENT', '阶段交付物必须由专属资产 owner 持有。', 400);
+      throw storeError('ASTRA_TASK_STAGE_INVALID_ARGUMENT', '阶段交付物必须由专属资产 owner 持有。', 400);
     }
     const timestamp = nextTimestamp(attempt.updatedAt, this.now());
     const version = (this.db.get<{ maximum: number }>(`SELECT COALESCE(MAX(version), 0) AS maximum FROM task_stage_deliverables WHERE stage_id = ?`, [stage.id])?.maximum ?? 0) + 1;
@@ -858,14 +858,14 @@ export class TaskStageRepository {
     return this.requireWorkflow(input.taskId);
   }
 
-  acceptDeliverable(deliverableId: string, expectedStageRevision: number): ZeusTaskWorkflowSnapshot {
+  acceptDeliverable(deliverableId: string, expectedStageRevision: number): AstraTaskWorkflowSnapshot {
     const deliverable = this.requireDeliverable(deliverableId);
     this.assertLegacyStage(deliverable.stageId);
     const stage = this.requireStage(deliverable.stageId);
     if (deliverable.status === 'accepted') return this.requireWorkflow(deliverable.taskId);
     if (stage.revision !== expectedStageRevision) throw revisionConflict(stage);
     if (deliverable.status !== 'submitted' || stage.status !== 'awaiting_acceptance') {
-      throw storeError('ZEUS_TASK_STAGE_DELIVERABLE_CONFLICT', '只有当前待验收版本可以被接受。', 409, { deliverableId, status: deliverable.status, stageStatus: stage.status });
+      throw storeError('ASTRA_TASK_STAGE_DELIVERABLE_CONFLICT', '只有当前待验收版本可以被接受。', 409, { deliverableId, status: deliverable.status, stageStatus: stage.status });
     }
     const timestamp = nextTimestamp(stage.updatedAt, this.now());
     this.db.transaction(() => {
@@ -877,7 +877,7 @@ export class TaskStageRepository {
     return this.requireWorkflow(deliverable.taskId);
   }
 
-  requestChanges(deliverableId: string, input: { expectedStageRevision: number; reason: string; stayOnStage?: boolean }): ZeusTaskWorkflowSnapshot {
+  requestChanges(deliverableId: string, input: { expectedStageRevision: number; reason: string; stayOnStage?: boolean }): AstraTaskWorkflowSnapshot {
     const deliverable = this.requireDeliverable(deliverableId);
     this.assertLegacyStage(deliverable.stageId);
     const stage = this.requireStage(deliverable.stageId);
@@ -885,7 +885,7 @@ export class TaskStageRepository {
     if (deliverable.status === 'changes_requested' && deliverable.decisionReason === reason) return this.requireWorkflow(deliverable.taskId);
     if (stage.revision !== input.expectedStageRevision) throw revisionConflict(stage);
     if (deliverable.status !== 'submitted' && deliverable.status !== 'accepted') {
-      throw storeError('ZEUS_TASK_STAGE_DELIVERABLE_CONFLICT', '只有待验收或已接受的当前交付物可以要求修改。', 409, { deliverableId, status: deliverable.status });
+      throw storeError('ASTRA_TASK_STAGE_DELIVERABLE_CONFLICT', '只有待验收或已接受的当前交付物可以要求修改。', 409, { deliverableId, status: deliverable.status });
     }
     this.assertNoStartedDownstream(stage);
     const timestamp = nextTimestamp(stage.updatedAt, this.now());
@@ -893,7 +893,7 @@ export class TaskStageRepository {
       this.db.execute(`UPDATE task_stage_deliverables SET status = 'changes_requested', decision_reason = ?, accepted_at = NULL, updated_at = ? WHERE id = ?`, [reason, timestamp, deliverable.id]);
       if (stage.kind === 'code_review' && input.stayOnStage !== true) {
         const implementation = this.previousImplementationStage(stage);
-        if (!implementation) throw storeError('ZEUS_TASK_STAGE_INVALID_ARGUMENT', '代码审查阶段缺少可返工的实施阶段。', 409, { stageId: stage.id });
+        if (!implementation) throw storeError('ASTRA_TASK_STAGE_INVALID_ARGUMENT', '代码审查阶段缺少可返工的实施阶段。', 409, { stageId: stage.id });
         this.db.execute(`UPDATE task_stages SET status = 'changes_requested', revision = revision + 1, updated_at = ? WHERE id = ?`, [timestamp, implementation.id]);
         this.db.execute(`UPDATE task_stages SET status = 'pending', revision = revision + 1, updated_at = ? WHERE id = ?`, [timestamp, stage.id]);
         this.db.execute(`UPDATE task_workflows SET status = 'active', current_stage_id = ?, revision = revision + 1, updated_at = ? WHERE id = ?`, [implementation.id, timestamp, stage.workflowId]);
@@ -905,12 +905,12 @@ export class TaskStageRepository {
     return this.requireWorkflow(deliverable.taskId);
   }
 
-  skipStage(stageId: string, expectedRevision: number, reason: string): ZeusTaskWorkflowSnapshot {
+  skipStage(stageId: string, expectedRevision: number, reason: string): AstraTaskWorkflowSnapshot {
     this.assertLegacyStage(stageId);
     const stage = this.requireStage(stageId);
     if (stage.status === 'skipped') return this.requireWorkflow(stage.taskId);
     if (stage.revision !== expectedRevision) throw revisionConflict(stage);
-    if (stage.status !== 'ready') throw storeError('ZEUS_TASK_STAGE_NOT_READY', '只有当前已就绪且尚未开始的阶段可以跳过。', 409, { stageId, status: stage.status });
+    if (stage.status !== 'ready') throw storeError('ASTRA_TASK_STAGE_NOT_READY', '只有当前已就绪且尚未开始的阶段可以跳过。', 409, { stageId, status: stage.status });
     this.assertUpstreamAccepted(stage);
     boundedString(reason, 'reason', 4_000);
     const timestamp = nextTimestamp(stage.updatedAt, this.now());
@@ -921,7 +921,7 @@ export class TaskStageRepository {
     return this.requireWorkflow(stage.taskId);
   }
 
-  acceptedInputDeliverables(stage: ZeusTaskStageRecord): ZeusTaskStageDeliverableRecord[] {
+  acceptedInputDeliverables(stage: AstraTaskStageRecord): AstraTaskStageDeliverableRecord[] {
     return this.db
       .select<TaskStageDeliverableRow>(
         `SELECT ${selectJoinedDeliverableFields}
@@ -936,71 +936,71 @@ export class TaskStageRepository {
       .map(mapDeliverableRow);
   }
 
-  latestAttempt(stageId: string): ZeusTaskStageAttemptRecord | null {
+  latestAttempt(stageId: string): AstraTaskStageAttemptRecord | null {
     const row = this.db.get<TaskStageAttemptRow>(`SELECT ${selectAttemptFields} FROM task_stage_attempts WHERE stage_id = ? ORDER BY attempt_number DESC LIMIT 1`, [stageId]);
     return row ? mapAttemptRow(row) : null;
   }
 
-  private listAttemptsByStage(stageId: string): ZeusTaskStageAttemptRecord[] {
+  private listAttemptsByStage(stageId: string): AstraTaskStageAttemptRecord[] {
     return this.db.select<TaskStageAttemptRow>(`SELECT ${selectAttemptFields} FROM task_stage_attempts WHERE stage_id = ? ORDER BY attempt_number, id`, [stageId]).map(mapAttemptRow);
   }
 
-  private listDeliverablesByStage(stageId: string): ZeusTaskStageDeliverableRecord[] {
+  private listDeliverablesByStage(stageId: string): AstraTaskStageDeliverableRecord[] {
     return this.db.select<TaskStageDeliverableRow>(`SELECT ${selectDeliverableFields} FROM task_stage_deliverables WHERE stage_id = ? ORDER BY version, id`, [stageId]).map(mapDeliverableRow);
   }
 
   /** 拒绝跨执行归属改写统一安排，历史读取仍保留。 */
   private assertLegacyStage(stageId: string): void {
     if (this.db.get("SELECT w.id FROM task_workflows w JOIN task_stages s ON s.workflow_id = w.id WHERE s.id = ? AND w.execution_owner = 'task_work'", [stageId]))
-      throw storeError('ZEUS_TASK_STAGE_NOT_READY', '该阶段由员工工作统一管理，请使用任务中的工作安排入口。', 409);
+      throw storeError('ASTRA_TASK_STAGE_NOT_READY', '该阶段由员工工作统一管理，请使用任务中的工作安排入口。', 409);
   }
 
-  private requireWorkflow(taskId: string): ZeusTaskWorkflowSnapshot {
+  private requireWorkflow(taskId: string): AstraTaskWorkflowSnapshot {
     const workflow = this.getWorkflowByTask(taskId);
-    if (!workflow) throw storeError('ZEUS_TASK_WORKFLOW_NOT_FOUND', '任务尚未启用阶段工作流。', 404, { taskId });
+    if (!workflow) throw storeError('ASTRA_TASK_WORKFLOW_NOT_FOUND', '任务尚未启用阶段工作流。', 404, { taskId });
     return workflow;
   }
 
-  private requireStage(stageId: string): ZeusTaskStageRecord {
+  private requireStage(stageId: string): AstraTaskStageRecord {
     const stage = this.getStage(stageId);
-    if (!stage) throw storeError('ZEUS_TASK_STAGE_NOT_FOUND', '任务阶段不存在。', 404, { stageId });
+    if (!stage) throw storeError('ASTRA_TASK_STAGE_NOT_FOUND', '任务阶段不存在。', 404, { stageId });
     return stage;
   }
 
-  private requireAttempt(attemptId: string): ZeusTaskStageAttemptRecord {
+  private requireAttempt(attemptId: string): AstraTaskStageAttemptRecord {
     const attempt = this.getAttempt(attemptId);
-    if (!attempt) throw storeError('ZEUS_TASK_STAGE_ATTEMPT_NOT_FOUND', '阶段执行尝试不存在。', 404, { attemptId });
+    if (!attempt) throw storeError('ASTRA_TASK_STAGE_ATTEMPT_NOT_FOUND', '阶段执行尝试不存在。', 404, { attemptId });
     return attempt;
   }
 
-  private requireDeliverable(deliverableId: string): ZeusTaskStageDeliverableRecord {
+  private requireDeliverable(deliverableId: string): AstraTaskStageDeliverableRecord {
     const deliverable = this.getDeliverable(deliverableId);
-    if (!deliverable) throw storeError('ZEUS_TASK_STAGE_DELIVERABLE_NOT_FOUND', '阶段交付物不存在。', 404, { deliverableId });
+    if (!deliverable) throw storeError('ASTRA_TASK_STAGE_DELIVERABLE_NOT_FOUND', '阶段交付物不存在。', 404, { deliverableId });
     return deliverable;
   }
 
-  private assertUpstreamAccepted(stage: ZeusTaskStageRecord): void {
+  private assertUpstreamAccepted(stage: AstraTaskStageRecord): void {
     const incomplete = this.db.get<{ id: string; status: TaskStageStatus }>(`SELECT id, status FROM task_stages WHERE workflow_id = ? AND sequence < ? AND status NOT IN ('accepted', 'skipped') ORDER BY sequence LIMIT 1`, [
       stage.workflowId,
       stage.sequence,
     ]);
-    if (incomplete) throw storeError('ZEUS_TASK_STAGE_NOT_READY', '上游阶段尚未验收，不能启动当前阶段。', 409, { stageId: stage.id, upstreamStageId: incomplete.id, upstreamStatus: incomplete.status });
+    if (incomplete) throw storeError('ASTRA_TASK_STAGE_NOT_READY', '上游阶段尚未验收，不能启动当前阶段。', 409, { stageId: stage.id, upstreamStageId: incomplete.id, upstreamStatus: incomplete.status });
   }
 
-  private assertNoStartedDownstream(stage: ZeusTaskStageRecord): void {
+  private assertNoStartedDownstream(stage: AstraTaskStageRecord): void {
     const downstream = this.db.get<{ id: string; status: TaskStageStatus }>(`SELECT id, status FROM task_stages WHERE workflow_id = ? AND sequence > ? AND status NOT IN ('pending', 'ready', 'skipped') ORDER BY sequence LIMIT 1`, [
       stage.workflowId,
       stage.sequence,
     ]);
-    if (downstream) throw storeError('ZEUS_TASK_STAGE_DOWNSTREAM_STARTED', '下游阶段已经开始，不能静默改写上游验收结论。请先显式取消或返工下游。', 409, { stageId: stage.id, downstreamStageId: downstream.id });
+    if (downstream) throw storeError('ASTRA_TASK_STAGE_DOWNSTREAM_STARTED', '下游阶段已经开始，不能静默改写上游验收结论。请先显式取消或返工下游。', 409, { stageId: stage.id, downstreamStageId: downstream.id });
   }
 
-  private previousImplementationStage(stage: ZeusTaskStageRecord): ZeusTaskStageRecord | null {
+  private previousImplementationStage(stage: AstraTaskStageRecord): AstraTaskStageRecord | null {
     const row = this.db.get<TaskStageRow>(`SELECT ${selectStageFields} FROM task_stages WHERE workflow_id = ? AND sequence < ? AND kind = 'implementation' ORDER BY sequence DESC LIMIT 1`, [stage.workflowId, stage.sequence]);
     return row ? mapStageRow(row) : null;
   }
 
-  private advanceAfterAcceptedStage(stage: ZeusTaskStageRecord, timestamp: string): void {
+  private advanceAfterAcceptedStage(stage: AstraTaskStageRecord, timestamp: string): void {
     const nextRow = this.db.get<TaskStageRow>(`SELECT ${selectStageFields} FROM task_stages WHERE workflow_id = ? AND sequence > ? AND status <> 'skipped' ORDER BY sequence LIMIT 1`, [stage.workflowId, stage.sequence]);
     if (!nextRow) {
       this.db.execute(`UPDATE task_workflows SET status = 'completed', current_stage_id = NULL, revision = revision + 1, updated_at = ? WHERE id = ?`, [timestamp, stage.workflowId]);
@@ -1017,11 +1017,11 @@ export class TaskStageRepository {
 }
 
 function validateInitialStages(stages: CreateTaskStageInput[]): CreateTaskStageInput[] {
-  if (!Array.isArray(stages) || stages.length < 1 || stages.length > 12) throw storeError('ZEUS_TASK_STAGE_INVALID_ARGUMENT', '任务工作流必须包含 1 到 12 个阶段。', 400);
+  if (!Array.isArray(stages) || stages.length < 1 || stages.length > 12) throw storeError('ASTRA_TASK_STAGE_INVALID_ARGUMENT', '任务工作流必须包含 1 到 12 个阶段。', 400);
   const keys = new Set<string>();
   for (const stage of stages) {
     const key = boundedString(stage.stageKey, 'stageKey', 80);
-    if (keys.has(key)) throw storeError('ZEUS_TASK_STAGE_INVALID_ARGUMENT', `任务阶段 key 重复：${key}`, 400);
+    if (keys.has(key)) throw storeError('ASTRA_TASK_STAGE_INVALID_ARGUMENT', `任务阶段 key 重复：${key}`, 400);
     keys.add(key);
   }
   return stages;
@@ -1048,7 +1048,7 @@ function normalizeCreateStage(stage: CreateTaskStageInput): CreateTaskStageInput
   return normalized;
 }
 
-function normalizeStageUpdate(stage: ZeusTaskStageRecord, input: UpdateTaskStageInput): Omit<ZeusTaskStageRecord, 'revision' | 'createdAt' | 'updatedAt'> & { outputContractJson: string } {
+function normalizeStageUpdate(stage: AstraTaskStageRecord, input: UpdateTaskStageInput): Omit<AstraTaskStageRecord, 'revision' | 'createdAt' | 'updatedAt'> & { outputContractJson: string } {
   const next = {
     ...stage,
     title: input.title === undefined ? stage.title : boundedString(input.title, 'title', 160),
@@ -1067,21 +1067,21 @@ function normalizeStageUpdate(stage: ZeusTaskStageRecord, input: UpdateTaskStage
   return next;
 }
 
-function assertKindExecutionPolicy(stage: Pick<ZeusTaskStageRecord, 'kind' | 'workMode' | 'permissionMode'>): void {
+function assertKindExecutionPolicy(stage: Pick<AstraTaskStageRecord, 'kind' | 'workMode' | 'permissionMode'>): void {
   if (stage.kind === 'plan' && stage.permissionMode !== 'read-only') {
-    throw storeError('ZEUS_TASK_STAGE_INVALID_ARGUMENT', '计划阶段固定为只读权限；工作态由具体编排决定。', 400);
+    throw storeError('ASTRA_TASK_STAGE_INVALID_ARGUMENT', '计划阶段固定为只读权限；工作态由具体编排决定。', 400);
   }
   if (stage.kind === 'code_review' && (stage.workMode !== 'default' || stage.permissionMode !== 'read-only')) {
-    throw storeError('ZEUS_TASK_STAGE_INVALID_ARGUMENT', '代码审查阶段固定为默认工作态和只读权限。', 400);
+    throw storeError('ASTRA_TASK_STAGE_INVALID_ARGUMENT', '代码审查阶段固定为默认工作态和只读权限。', 400);
   }
 }
 
-function assertStageConfigReady(stage: ZeusTaskStageRecord): void {
-  if (!stage.modelRef.trim()) throw storeError('ZEUS_TASK_STAGE_NOT_CONFIGURED', '请先为当前阶段选择可用模型。', 409, { stageId: stage.id });
+function assertStageConfigReady(stage: AstraTaskStageRecord): void {
+  if (!stage.modelRef.trim()) throw storeError('ASTRA_TASK_STAGE_NOT_CONFIGURED', '请先为当前阶段选择可用模型。', 409, { stageId: stage.id });
   assertKindExecutionPolicy(stage);
 }
 
-function assertFrozenExecutionMatches(attempt: ZeusTaskStageAttemptRecord, input: BindTaskStageAttemptInput): void {
+function assertFrozenExecutionMatches(attempt: AstraTaskStageAttemptRecord, input: BindTaskStageAttemptInput): void {
   const matches =
     attempt.agentKind === input.agentKind &&
     attempt.modelRef === input.modelRef &&
@@ -1089,11 +1089,11 @@ function assertFrozenExecutionMatches(attempt: ZeusTaskStageAttemptRecord, input
     attempt.serviceTier === (input.serviceTier ?? null) &&
     attempt.workMode === input.workMode &&
     attempt.permissionMode === input.permissionMode;
-  if (!matches) throw storeError('ZEUS_TASK_STAGE_CONVERSATION_CONFLICT', '真实会话配置与阶段尝试的冻结配置不一致。', 409, { attemptId: attempt.id });
+  if (!matches) throw storeError('ASTRA_TASK_STAGE_CONVERSATION_CONFLICT', '真实会话配置与阶段尝试的冻结配置不一致。', 409, { attemptId: attempt.id });
 }
 
-function revisionConflict(stage: ZeusTaskStageRecord): TaskStageStoreError {
-  return storeError('ZEUS_TASK_STAGE_REVISION_CONFLICT', '任务阶段已在其他位置更新，请载入最新状态后重试。', 409, { stageId: stage.id, currentRevision: stage.revision });
+function revisionConflict(stage: AstraTaskStageRecord): TaskStageStoreError {
+  return storeError('ASTRA_TASK_STAGE_REVISION_CONFLICT', '任务阶段已在其他位置更新，请载入最新状态后重试。', 409, { stageId: stage.id, currentRevision: stage.revision });
 }
 
 function storeError(code: TaskStageStoreErrorCode, message: string, statusCode: number, details: Readonly<Record<string, string | number | boolean | null>> = {}): TaskStageStoreError {
@@ -1101,10 +1101,10 @@ function storeError(code: TaskStageStoreErrorCode, message: string, statusCode: 
 }
 
 function boundedString(value: unknown, label: string, maximum: number, allowEmpty = false): string {
-  if (typeof value !== 'string') throw storeError('ZEUS_TASK_STAGE_INVALID_ARGUMENT', `${label} 必须是字符串。`, 400);
+  if (typeof value !== 'string') throw storeError('ASTRA_TASK_STAGE_INVALID_ARGUMENT', `${label} 必须是字符串。`, 400);
   const normalized = value.trim();
-  if (!allowEmpty && !normalized) throw storeError('ZEUS_TASK_STAGE_INVALID_ARGUMENT', `${label} 不能为空。`, 400);
-  if (normalized.length > maximum) throw storeError('ZEUS_TASK_STAGE_INVALID_ARGUMENT', `${label} 不能超过 ${maximum} 个字符。`, 400);
+  if (!allowEmpty && !normalized) throw storeError('ASTRA_TASK_STAGE_INVALID_ARGUMENT', `${label} 不能为空。`, 400);
+  if (normalized.length > maximum) throw storeError('ASTRA_TASK_STAGE_INVALID_ARGUMENT', `${label} 不能超过 ${maximum} 个字符。`, 400);
   return normalized;
 }
 
@@ -1114,26 +1114,26 @@ function nullableString(value: unknown, label: string, maximum: number): string 
 }
 
 function enumValue<const T extends readonly string[]>(value: unknown, allowed: T, label: string): T[number] {
-  if (typeof value !== 'string' || !allowed.includes(value as T[number])) throw storeError('ZEUS_TASK_STAGE_INVALID_ARGUMENT', `${label} 不是受支持的值。`, 400);
+  if (typeof value !== 'string' || !allowed.includes(value as T[number])) throw storeError('ASTRA_TASK_STAGE_INVALID_ARGUMENT', `${label} 不是受支持的值。`, 400);
   return value as T[number];
 }
 
 function plainRecord(value: unknown, label: string): Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw storeError('ZEUS_TASK_STAGE_INVALID_ARGUMENT', `${label} 必须是对象。`, 400);
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw storeError('ASTRA_TASK_STAGE_INVALID_ARGUMENT', `${label} 必须是对象。`, 400);
   return value as Record<string, unknown>;
 }
 
 function positiveInteger(value: unknown, label: string): number {
-  if (!Number.isSafeInteger(value) || Number(value) < 1) throw storeError('ZEUS_TASK_STAGE_INVALID_ARGUMENT', `${label} 必须是正整数。`, 400);
+  if (!Number.isSafeInteger(value) || Number(value) < 1) throw storeError('ASTRA_TASK_STAGE_INVALID_ARGUMENT', `${label} 必须是正整数。`, 400);
   return Number(value);
 }
 
 function nonNegativeInteger(value: unknown, label: string): number {
-  if (!Number.isSafeInteger(value) || Number(value) < 0) throw storeError('ZEUS_TASK_STAGE_INVALID_ARGUMENT', `${label} 必须是非负整数。`, 400);
+  if (!Number.isSafeInteger(value) || Number(value) < 0) throw storeError('ASTRA_TASK_STAGE_INVALID_ARGUMENT', `${label} 必须是非负整数。`, 400);
   return Number(value);
 }
 
-function changesCount(db: ZeusDatabasePort): number {
+function changesCount(db: AstraDatabasePort): number {
   return db.get<{ count: number }>(`SELECT changes() AS count`)?.count ?? 0;
 }
 
@@ -1151,7 +1151,7 @@ function parseStringArray(value: string): string[] {
   }
 }
 
-function mapWorkflowRow(row: TaskWorkflowRow): ZeusTaskWorkflowRecord {
+function mapWorkflowRow(row: TaskWorkflowRow): AstraTaskWorkflowRecord {
   return {
     id: row.id,
     taskId: row.task_id,
@@ -1165,7 +1165,7 @@ function mapWorkflowRow(row: TaskWorkflowRow): ZeusTaskWorkflowRecord {
   };
 }
 
-function mapStageRow(row: TaskStageRow): ZeusTaskStageRecord {
+function mapStageRow(row: TaskStageRow): AstraTaskStageRecord {
   return {
     id: row.id,
     workflowId: row.workflow_id,
@@ -1193,7 +1193,7 @@ function mapStageRow(row: TaskStageRow): ZeusTaskStageRecord {
   };
 }
 
-function mapAttemptRow(row: TaskStageAttemptRow): ZeusTaskStageAttemptRecord {
+function mapAttemptRow(row: TaskStageAttemptRow): AstraTaskStageAttemptRecord {
   return {
     id: row.id,
     taskId: row.task_id,
@@ -1228,7 +1228,7 @@ function mapAttemptRow(row: TaskStageAttemptRow): ZeusTaskStageAttemptRecord {
   };
 }
 
-function mapDeliverableRow(row: TaskStageDeliverableRow): ZeusTaskStageDeliverableRecord {
+function mapDeliverableRow(row: TaskStageDeliverableRow): AstraTaskStageDeliverableRecord {
   return {
     id: row.id,
     taskId: row.task_id,

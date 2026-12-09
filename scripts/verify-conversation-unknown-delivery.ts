@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
-import type { ZeusConversationSubmissionRecord, ZeusConversationWithMessagesRecord } from '@zeus/storage';
+import type { AstraConversationSubmissionRecord, AstraConversationWithMessagesRecord } from '@astra/storage';
 import { createCodexRemoteControlConversationSyncApplication } from '../packages/local-server/src/codexRemoteControlConversationSyncApplication.js';
 
 /** 在隔离内存中核对候选线程恢复顺序，不连接 Provider 或改写用户数据。 */
 async function verifyRecovery(initialThread: string | null, accepted: boolean, fromList: boolean, archived = false): Promise<void> {
   /** 只提供同步入口实际读取的会话事实。 */
-  let conversation = { id: 'conversation', agentKind: 'codex', archived, providerState: 'ready', providerThreadId: initialThread } as ZeusConversationWithMessagesRecord;
+  let conversation = { id: 'conversation', agentKind: 'codex', archived, providerState: 'ready', providerThreadId: initialThread } as AstraConversationWithMessagesRecord;
   /** 未知发送即使没有活动轮次，也必须进入后台核对。 */
-  const submission = { status: 'paused', submissionOutcome: 'outcome_unknown' } as ZeusConversationSubmissionRecord;
+  const submission = { status: 'paused', submissionOutcome: 'outcome_unknown' } as AstraConversationSubmissionRecord;
   /** 记录恢复和历史读取的顺序，确保不会先读取旧线程。 */
   const calls: string[] = [];
   /** 仅接入只读核对端口，整个检查不具备发送消息的能力。 */

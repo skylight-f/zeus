@@ -13,22 +13,22 @@ import type {
   CodexTurnSnapshot,
   CodexTurnStartInput,
   CodexTurnSteerInput,
-} from '@zeus/ai-runtime';
-import { ConversationRepository, ConversationServerRequestRepository, ConversationSubmissionRepository, ConversationTurnRepository, createZeusDatabase } from '../packages/storage/src/index.js';
+} from '@astra/ai-runtime';
+import { ConversationRepository, ConversationServerRequestRepository, ConversationSubmissionRepository, ConversationTurnRepository, createAstraDatabase } from '../packages/storage/src/index.js';
 import { conversationDispatchInputSha256 } from '../packages/local-server/src/conversationDispatchCommandApplication.js';
 import { conversationStartInputSha256 } from '../packages/local-server/src/conversationStartCommandApplication.js';
-import { createZeusDataLayout, startZeusLocalServer, type RunningZeusLocalServer } from '../packages/local-server/src/index.js';
+import { createAstraDataLayout, startAstraLocalServer, type RunningAstraLocalServer } from '../packages/local-server/src/index.js';
 import { workManagementInputSha256 } from '../packages/local-server/src/workManagementCommandApplication.js';
 import { ContextDispatchApplicationService } from '../packages/local-server/src/contextDispatchService.js';
 
 type JsonObject = Record<string, unknown>;
 
-const probeRoot = await mkdtemp(join(tmpdir(), 'zeus-conversation-queue-restart-'));
+const probeRoot = await mkdtemp(join(tmpdir(), 'astra-conversation-queue-restart-'));
 const dataRoot = join(probeRoot, 'data-root');
 /** 隔离 Skill 目录必须非空，才能覆盖目录不得混入用户正文的回归。 */
 const codexHome = join(dataRoot, 'providers', 'codex');
 const projectRoot = join(probeRoot, 'project');
-const databasePath = join(dataRoot, 'data', 'zeus.db');
+const databasePath = join(dataRoot, 'data', 'astra.db');
 const apiToken = 'conversation-queue-restart-probe-token';
 const projectId = `project_${randomUUID().replaceAll('-', '')}`;
 const providerThreadId = `thread_${randomUUID().replaceAll('-', '')}`;
@@ -42,7 +42,7 @@ const quotaRecoveryTurnId = `turn_${randomUUID().replaceAll('-', '')}`;
 const piConversationId = `conversation_pi_${randomUUID()}`;
 /** 暂停队首与后续请求用于覆盖真实 Pi 入口校验。 */
 const piSubmissionIds = [randomUUID(), randomUUID()];
-let runningServer: RunningZeusLocalServer | null = null;
+let runningServer: RunningAstraLocalServer | null = null;
 /** 在真实上下文准备完成、尚未写出时插入一次页面状态核对。 */
 let inspectPreparingDispatch: (() => Promise<void>) | null = null;
 /** 保留真实上下文编译，只控制探针中的并发时机。 */
@@ -128,7 +128,7 @@ try {
   runningServer = null;
 
   // 精确复现升级/Host 重启窗口：Provider 已结束上一轮，但 Core 的 durable projection 仍是 running。
-  const database = await createZeusDatabase(databasePath);
+  const database = await createAstraDatabase(databasePath);
   try {
     const conversations = new ConversationRepository(database);
     const submissions = new ConversationSubmissionRepository(database);
@@ -185,7 +185,7 @@ try {
       try {
         database.execute(`UPDATE conversation_submissions SET ${column} = ? WHERE id = ?`, ['changed', firstSubmission.id]);
       } catch (error) {
-        rejected = String(error).includes('ZEUS_IMMUTABLE_SUBMISSION_PAYLOAD');
+        rejected = String(error).includes('ASTRA_IMMUTABLE_SUBMISSION_PAYLOAD');
       }
       assertBehavior(rejected, `存储层允许改写已派发消息的 ${column}`);
     }
@@ -261,7 +261,7 @@ try {
   const piRequest = commandRequest({ commandType: 'conversation.queue.send_now', scopeKind: 'submission', scopeId: piSubmissionIds[1]!, operationIdentity: randomUUID(), input: {}, inputSha256: conversationDispatchInputSha256({}) });
   /** Pi 不需要启动模型就能验证本地写前拒绝。 */
   const piRejected = await requestJson(runningServer, `/api/projects/${projectId}/conversations/${piConversationId}/queue/${piSubmissionIds[1]}/send-now`, { method: 'POST', body: piRequest });
-  assertBehavior(piRejected.body.error === 'ZEUS_NATIVE_QUEUE_HEAD_REQUIRED', `Pi 队首拒绝被错误包装：${JSON.stringify(piRejected)}`);
+  assertBehavior(piRejected.body.error === 'ASTRA_NATIVE_QUEUE_HEAD_REQUIRED', `Pi 队首拒绝被错误包装：${JSON.stringify(piRejected)}`);
   /** 只读查询真实路由落下的回执，不能以错误文案代替写入证据。 */
   const piDatabase = new DatabaseSync(databasePath, { readOnly: true });
   try {
@@ -615,7 +615,7 @@ async function verifyModelRetryOutputFeedback() {
     const conversationId = requiredResultString(created.body, ['conversation', 'id']);
     await waitFor(() => provider.startTurnInputs.length === 1, '恢复提示场景未启动首轮。');
     /** 只读取本探针自己的持久事件，避免仅检查适配器回调。 */
-    const db = new DatabaseSync(join(retryDataRoot, 'data', 'zeus.db'), { readOnly: true });
+    const db = new DatabaseSync(join(retryDataRoot, 'data', 'astra.db'), { readOnly: true });
     /** 最新的连接事件就是 Renderer 接收的权威恢复状态。 */
     const recovery = () => {
       /** 仅读取此会话的连接事件，正文和其他状态不参与推断。 */
@@ -638,7 +638,7 @@ async function verifyModelRetryOutputFeedback() {
         await new Promise<void>((resolve) => setTimeout(resolve, 31_000));
         await provider.publishResponse(provider.startTurnInputs.length - 1, '模型仍在正常生成');
       }
-      assertBehavior(provider.interruptTurnCalls === 0, '正常生成超过一分钟后被 Zeus 主动停止。');
+      assertBehavior(provider.interruptTurnCalls === 0, '正常生成超过一分钟后被 Astra 主动停止。');
       for (let attempt = 1; attempt <= 5; attempt += 1) {
         /** 终态先确认旧尝试失败，再由现有自动恢复入口创建新轮次。 */
         const previousIndex = provider.startTurnInputs.length - 1;
@@ -675,7 +675,7 @@ async function verifyModelRetryOutputFeedback() {
 }
 
 /** 从真实 HTTP 入口检查连续引导、回显、队首保护与写入边界，只写临时数据。 */
-async function verifyContinuousSteering(server: RunningZeusLocalServer, conversationId: string, provider: ReturnType<typeof createRestartProbeManager>) {
+async function verifyContinuousSteering(server: RunningAstraLocalServer, conversationId: string, provider: ReturnType<typeof createRestartProbeManager>) {
   /** 只读查看本探针数据库，不绕过产品命令修改提交。 */
   const db = new DatabaseSync(databasePath, { readOnly: true });
   /** 路径和原资源都位于临时项目。 */
@@ -722,7 +722,7 @@ async function verifyContinuousSteering(server: RunningZeusLocalServer, conversa
     const ids = [await enqueue(), await enqueue(), await enqueue(true)];
     /** 非队首请求必须在写入前被拒绝。 */
     const early = await requestJson(server, `${base}/queue/${ids[1]}/send-now`, { method: 'POST', body: steerRequest(ids[1]!) });
-    assertBehavior(early.status === 400 && early.body.error === 'ZEUS_NATIVE_QUEUE_HEAD_REQUIRED' && provider.steerTurnInputs.length === 0, `非队首引导不应写出或误报未知：${JSON.stringify(early)}`);
+    assertBehavior(early.status === 400 && early.body.error === 'ASTRA_NATIVE_QUEUE_HEAD_REQUIRED' && provider.steerTurnInputs.length === 0, `非队首引导不应写出或误报未知：${JSON.stringify(early)}`);
     for (const id of ids) {
       const before = submission(id);
       const body = steerRequest(id);
@@ -733,7 +733,7 @@ async function verifyContinuousSteering(server: RunningZeusLocalServer, conversa
       );
       /** 下一次点击使用新的操作身份，原提交状态仍必须阻止重复写出。 */
       const repeated = await requestJson(server, `${base}/queue/${id}/send-now`, { method: 'POST', body: steerRequest(id) });
-      assertBehavior(repeated.status === 409 && repeated.body.error === 'ZEUS_NATIVE_SUBMISSION_NOT_QUEUED', `新的重复点击绕过了提交派发保护：${JSON.stringify(repeated)}`);
+      assertBehavior(repeated.status === 409 && repeated.body.error === 'ASTRA_NATIVE_SUBMISSION_NOT_QUEUED', `新的重复点击绕过了提交派发保护：${JSON.stringify(repeated)}`);
       assertBehavior((await inspect()).status === 202, '活动轮次检查失败');
       const after = submission(id);
       assertBehavior(after.status === 'dispatching' && after.target_provider_turn_id === after.provider_turn_id, '无回显的活动引导必须保持等待处理');
@@ -767,7 +767,7 @@ async function verifyContinuousSteering(server: RunningZeusLocalServer, conversa
     provider.rejectNextSteer('unknown');
     const unknownBody = steerRequest(unknownId);
     const unknown = await requestJson(server, `${base}/queue/${unknownId}/send-now`, { method: 'POST', body: unknownBody });
-    assertBehavior(unknown.status === 409 && unknown.body.error === 'ZEUS_CONVERSATION_DISPATCH_COMMAND_OUTCOME_UNKNOWN', '真正未知缺少恢复保护');
+    assertBehavior(unknown.status === 409 && unknown.body.error === 'ASTRA_CONVERSATION_DISPATCH_COMMAND_OUTCOME_UNKNOWN', '真正未知缺少恢复保护');
     await inspect();
     const queue = await requestJson(server, `${base}/queue-state`);
     assertBehavior(
@@ -777,7 +777,7 @@ async function verifyContinuousSteering(server: RunningZeusLocalServer, conversa
     const callsBefore = provider.steerTurnInputs.length;
     await requestJson(server, `${base}/queue/${unknownId}/send-now`, { method: 'POST', body: unknownBody });
     const blocked = await requestJson(server, `${base}/queue/${blockedId}/send-now`, { method: 'POST', body: steerRequest(blockedId) });
-    assertBehavior(blocked.status === 400 && blocked.body.error === 'ZEUS_NATIVE_QUEUE_HEAD_REQUIRED' && provider.steerTurnInputs.length === callsBefore, '真正未知或后续消息被重发');
+    assertBehavior(blocked.status === 400 && blocked.body.error === 'ASTRA_NATIVE_QUEUE_HEAD_REQUIRED' && provider.steerTurnInputs.length === callsBefore, '真正未知或后续消息被重发');
     await provider.completeTurn(provider.startTurnInputs.length - 1);
     await inspect();
     assertBehavior(submission(unknownId).status === 'paused' && provider.steerTurnInputs.length === callsBefore, '轮次结束但无回显的未知引导被自动重发或确认');
@@ -808,7 +808,7 @@ async function verifyInteractionRestart(conversationId: string, initialProvider:
     await runningServer!.close();
     runningServer = null;
     /** 关闭服务后构造截图中的退出失败记录，避免并发改动运行中的数据库。 */
-    const db = await createZeusDatabase(databasePath);
+    const db = await createAstraDatabase(databasePath);
     /** 待回答记录的稳定身份随数据库重启保留。 */
     let requestId: string;
     try {
@@ -836,7 +836,7 @@ async function verifyInteractionRestart(conversationId: string, initialProvider:
         providerRequestId: `question-${answer}`,
         requestKind: pluginApproval ? 'command' : 'request_user_input',
         payload: pluginApproval
-          ? { threadId: providerThreadId, turnId: turn.providerTurnId, zeusPluginToolApproval: true, command: 'MCP probe.inspect', availableDecisions: ['accept', 'decline', 'cancel'] }
+          ? { threadId: providerThreadId, turnId: turn.providerTurnId, astraPluginToolApproval: true, command: 'MCP probe.inspect', availableDecisions: ['accept', 'decline', 'cancel'] }
           : {
               threadId: providerThreadId,
               turnId: turn.providerTurnId,
@@ -855,7 +855,7 @@ async function verifyInteractionRestart(conversationId: string, initialProvider:
               ],
             },
         status: 'failed',
-        response: { code: 'ZEUS_FORCED_QUIT_INTERRUPTED' },
+        response: { code: 'ASTRA_FORCED_QUIT_INTERRUPTED' },
         createdAt: timestamp,
       }).id;
       conversations.bindProvider(conversationId, { providerId: 'codex', providerThreadId, providerModel: 'gpt-5.6-sol', providerState: 'ready' });
@@ -902,10 +902,10 @@ async function verifyInteractionRestart(conversationId: string, initialProvider:
 }
 
 /** 在指定临时目录启动真实本地服务，默认沿用重启场景数据。 */
-async function startProbeServer(manager: CodexAppServerManager, instanceId: string, probeDataRoot = dataRoot): Promise<RunningZeusLocalServer> {
-  return startZeusLocalServer({
-    dbPath: join(probeDataRoot, 'data', 'zeus.db'),
-    dataLayout: createZeusDataLayout(probeDataRoot),
+async function startProbeServer(manager: CodexAppServerManager, instanceId: string, probeDataRoot = dataRoot): Promise<RunningAstraLocalServer> {
+  return startAstraLocalServer({
+    dbPath: join(probeDataRoot, 'data', 'astra.db'),
+    dataLayout: createAstraDataLayout(probeDataRoot),
     apiToken,
     keychainService: 'dev.hypha.zeus.test.conversation-queue-restart',
     projectRoot: probeRoot,
@@ -1086,7 +1086,7 @@ function createRestartProbeManager(input: { providerThreadId: string; turnIds: s
         lostReceiptOrder = null;
         await emit('turn/started', { threadId: input.providerThreadId, turn });
         if (order === 'before') await publishUserMessage(startTurnInputs.length - 1);
-        throw Object.assign(new Error('已写出的成功回执无法读取'), { code: 'ZEUS_CODEX_RPC_PROTOCOL_ERROR' });
+        throw Object.assign(new Error('已写出的成功回执无法读取'), { code: 'ASTRA_CODEX_RPC_PROTOCOL_ERROR' });
       }
       return turn;
     },
@@ -1101,7 +1101,7 @@ function createRestartProbeManager(input: { providerThreadId: string; turnIds: s
         turn.completedAt = new Date().toISOString();
         throw new Error('no active turn to steer');
       }
-      if (failure === 'unknown') throw Object.assign(new Error('引导写出后连接断开'), { code: 'ZEUS_CODEX_RPC_PROTOCOL_ERROR' });
+      if (failure === 'unknown') throw Object.assign(new Error('引导写出后连接断开'), { code: 'ASTRA_CODEX_RPC_PROTOCOL_ERROR' });
       return { turnId: steerInput.turnId };
     },
     detectExternalAgentConfig: async () => ({ status: 'not_found', sourceRoot: null, candidates: [], warnings: [] }),
@@ -1213,10 +1213,10 @@ function commandRequest(input: { commandType: string; scopeKind: 'project' | 'pr
   };
 }
 
-async function requestJson(server: RunningZeusLocalServer, path: string, input: { method?: string; body?: unknown } = {}): Promise<{ status: number; body: JsonObject }> {
+async function requestJson(server: RunningAstraLocalServer, path: string, input: { method?: string; body?: unknown } = {}): Promise<{ status: number; body: JsonObject }> {
   const response = await fetch(`${server.baseUrl}${path}`, {
     method: input.method ?? 'GET',
-    headers: { origin: 'app://zeus', authorization: `Bearer ${apiToken}`, ...(input.body === undefined ? {} : { 'content-type': 'application/json' }) },
+    headers: { origin: 'app://astra', authorization: `Bearer ${apiToken}`, ...(input.body === undefined ? {} : { 'content-type': 'application/json' }) },
     ...(input.body === undefined ? {} : { body: JSON.stringify(input.body) }),
   });
   const text = await response.text();

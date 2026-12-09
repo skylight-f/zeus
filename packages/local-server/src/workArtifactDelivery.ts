@@ -17,7 +17,7 @@ import {
   type TaskWorkspaceRepository,
   type WorkArtifactFile,
   type WorkArtifactRepository,
-} from '@zeus/storage';
+} from '@astra/storage';
 
 /** 固定成果正文和附件共用的最大读取容量。 */
 const maximumArtifactBytes = 12 * 1024 * 1024;
@@ -206,7 +206,7 @@ export class WorkArtifactDelivery {
       links.push(`- [${markdownText(deliverable.title)}](${encodeURI(`${folder}/交接.md`)})：${markdownText(deliverable.summary)}（${deliverable.status}；成果 ${deliverable.id}；摘要 ${deliverable.contentSha256}）`);
     }
     /** 主索引只由 Core 写；工作员工不能通过共享 docs 覆盖它。 */
-    const index = `<!-- zeus-task:${task.id} -->\n# ${markdownText(task.taskCode)} ${markdownText(task.title)}\n\n${task.description}\n\n## 当前资料\n\n${links.join('\n') || '尚无正式成果。'}\n${legacy.links.length ? `\n## 原任务资料\n\n${legacy.links.join('\n')}\n` : ''}${legacy.issues.length ? `\n## 待处理迁移\n\n${legacy.issues.map((issue) => `- ${issue}`).join('\n')}\n` : ''}`;
+    const index = `<!-- astra-task:${task.id} -->\n# ${markdownText(task.taskCode)} ${markdownText(task.title)}\n\n${task.description}\n\n## 当前资料\n\n${links.join('\n') || '尚无正式成果。'}\n${legacy.links.length ? `\n## 原任务资料\n\n${legacy.links.join('\n')}\n` : ''}${legacy.issues.length ? `\n## 待处理迁移\n\n${legacy.issues.map((issue) => `- ${issue}`).join('\n')}\n` : ''}`;
     writeOwnedFile(root, 'README.md', Buffer.from(index), ownedFiles);
     this.options.publications.saveLocation(taskId, root, ownedFiles, legacySources);
     for (const publication of publications) this.options.publications.exported(publication.deliverableId, root, null);
@@ -418,7 +418,7 @@ function writeOwnedFile(root: string, path: string, bytes: Uint8Array, ownedFile
   }
   mkdirSync(dirname(target), { recursive: true });
   /** 临时文件仅用于同目录原子替换；正常路径不暴露半份文档。 */
-  const pending = `${target}.${randomUUID()}.zeus-pending`;
+  const pending = `${target}.${randomUUID()}.astra-pending`;
   try {
     writeFileSync(pending, bytes, { mode: 0o600, flag: 'wx' });
     renameSync(pending, target);
@@ -446,5 +446,5 @@ function boundedInteger(value: number, minimum: number, maximum: number, label: 
 
 /** 业务权限与目录冲突使用既有工作错误契约。 */
 function scopeError(message: string): TaskWorkStoreError {
-  return new TaskWorkStoreError('ZEUS_WORK_ARTIFACT_SCOPE', message);
+  return new TaskWorkStoreError('ASTRA_WORK_ARTIFACT_SCOPE', message);
 }

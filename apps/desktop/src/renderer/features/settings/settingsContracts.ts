@@ -1,13 +1,13 @@
-import type { CommandDefinition, ProjectCodeWorkspacePreference, TaskManagementStatusConfig, TaskPageViewMode, TaskStatusFilter } from '@zeus/shared';
+import type { CommandDefinition, ProjectCodeWorkspacePreference, TaskManagementStatusConfig, TaskPageViewMode, TaskStatusFilter } from '@astra/shared';
 import type { ProjectRecord } from '../projects/projectContracts.js';
 import type { RuntimeSettings } from '../runtime/runtimeContracts.js';
 import type { TaskEventRecord, TaskRecord, TaskTableColumnPreferences, TaskTableEnumSortOrders, TaskTemplateRecord } from '../tasks/taskContracts.js';
 import type { TelegramNotificationSettings, TelegramSecuritySettings } from '../telegram/telegramContracts.js';
-import type { InputSuggestionSettings, NetworkProxySettings, SidebarConversationFilters } from '@zeus/shared';
+import type { InputSuggestionSettings, NetworkProxySettings, SidebarConversationFilters } from '@astra/shared';
 
 export interface AppShellSettings {
   /** 操作任务的独立模型，空值保留主会话执行。 */
-  automationModels?: import('@zeus/shared').AutomationModelSettings;
+  automationModels?: import('@astra/shared').AutomationModelSettings;
   /** 完全退出并重开应用后使用的网络代理。 */
   networkProxy?: NetworkProxySettings;
   /** 首次接入状态；旧资料未记录时不自动弹出引导。 */
@@ -73,7 +73,7 @@ export type UpdateAppShellSettingsRequest = Partial<
   >
 > & {
   /** 单个能力保存时保留另一个能力的服务端当前选择。 */
-  automationModels?: Partial<import('@zeus/shared').AutomationModelSettings>;
+  automationModels?: Partial<import('@astra/shared').AutomationModelSettings>;
   /** 省略时保留当前代理，兼容其他设置的局部保存。 */
   networkProxy?: NetworkProxySettings;
   /** 首次接入状态；旧资料未记录时不自动弹出引导。 */
@@ -100,7 +100,7 @@ export type UpdateAppShellSettingsRequest = Partial<
 };
 
 export interface LocalSettingsExportSnapshot {
-  app: 'Zeus';
+  app: 'Astra';
   schemaVersion: 1;
   exportedAt: string;
   redaction: {
@@ -133,7 +133,7 @@ export interface ImportLocalSettingsResult {
 }
 
 export interface LocalBusinessDataSnapshot {
-  app: 'Zeus';
+  app: 'Astra';
   schemaVersion: 1 | 2;
   exportedAt: string;
   redaction: {

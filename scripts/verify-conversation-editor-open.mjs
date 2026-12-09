@@ -9,7 +9,7 @@ import { openConversationResource, openTurnChangeFile } from '../apps/desktop/sr
 /** 本检查只核对 macOS 打开协议，不启动或控制外部编辑器。 */
 assert.equal(process.platform, 'darwin');
 /** 临时目录转为真实路径，与生产授权校验使用相同身份。 */
-const root = await realpath(await mkdtemp(join(tmpdir(), 'zeus-editor-open-')));
+const root = await realpath(await mkdtemp(join(tmpdir(), 'astra-editor-open-')));
 /** 文件名覆盖空格、中文和 URL 特殊字符。 */
 const path = join(root, '打开 文件 #检查.md');
 /** 只记录生产入口实际发出的命令和参数。 */
@@ -48,7 +48,7 @@ try {
     assert.deepEqual(launches.at(-1), { command, args: ['--goto', `${path}:2:3`] });
   }
   installed.delete('/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code');
-  await assert.rejects(openConversationResource({ projectId: 'project', conversationId: 'conversation', resourceId: 'resource', target: 'editor:vscode' }, services), { code: 'ZEUS_CONVERSATION_RESOURCE_TARGET_UNAVAILABLE' });
+  await assert.rejects(openConversationResource({ projectId: 'project', conversationId: 'conversation', resourceId: 'resource', target: 'editor:vscode' }, services), { code: 'ASTRA_CONVERSATION_RESOURCE_TARGET_UNAVAILABLE' });
   assert.equal(launches.length, 8);
   console.log('PASS: 四个编辑器、两个打开入口、完整路径及行列参数正确；CLI 缺失时不执行打开。');
 } finally {
