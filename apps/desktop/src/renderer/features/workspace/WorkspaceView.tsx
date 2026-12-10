@@ -87,8 +87,10 @@ import type { WorkspaceOperations } from './useWorkspaceOperations.js';
 import type { TaskRecord } from '../tasks/taskContracts.js';
 
 const TaskPlanWorkspace = lazy(() => import('../../task/TaskPlanWorkspace.js').then((module) => ({ default: module.TaskPlanWorkspace })));
+const PersonalScheduleWorkspace = lazy(() => import('../schedule/PersonalScheduleWorkspace.js').then((module) => ({ default: module.PersonalScheduleWorkspace })));
 const PlanTaskCreateModal = lazy(() => import('../../task/PlanDialogs.js').then((module) => ({ default: module.PlanTaskCreateModal })));
 const PlanZentaoImportModal = lazy(() => import('../../task/PlanDialogs.js').then((module) => ({ default: module.PlanZentaoImportModal })));
+const PlanZentaoStoryImportModal = lazy(() => import('../../task/PlanDialogs.js').then((module) => ({ default: module.PlanZentaoStoryImportModal })));
 
 /** 模型接入状态留在首页，设置和对话框只在打开时加载。 */
 const ModelSetupDialog = lazy(() => import('../../settings/ModelSetup.js').then((module) => ({ default: module.ModelSetupDialog })));
@@ -143,7 +145,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
   /** 一次编辑一个字段，新增字段无需继续拉长页面。 */
   const [taskField, setTaskField] = useState<'status' | 'priority' | 'runStatus'>('status');
   const [zentaoImportOpen, setZentaoImportOpen] = useState(false);
-  const [planImport, setPlanImport] = useState<{ projectId: string; tasks: TaskRecord[] } | null>(null);
+  const [planImport, setPlanImport] = useState<{ kind: 'items' | 'story'; projectId: string; tasks: TaskRecord[] } | null>(null);
   const { state, domainActions, operations } = input;
   /** 创建和导入入口共用服务端验证的实例，不按是否保存密码猜测登录。 */
   const zentaoInstances = useZentaoInstances(state.props.commandClient);
@@ -760,6 +762,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     activeNavTarget !== 'digital-teams' &&
     activeNavTarget !== 'automations' &&
     activeNavTarget !== 'plan' &&
+    activeNavTarget !== 'schedule' &&
     activeProjectSection === 'sessions';
   const sessionCodexParityVisible = upstreamMainLayout ? activeProjectSection === 'sessions' && (activeNavTarget === 'projects' || activeNavTarget === 'conversations') : projectSessionSourceListVisible;
   /** 经典会话页的来源列表、会话和右栏共用顶栏高度。 */
@@ -1353,7 +1356,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                     zentaoClient={props.commandClient}
                     zentaoInstances={zentaoInstances}
                     onZentaoChange={(zentao) => setTaskCreateForm((current) => ({ ...current, zentao }))}
-                    projects={snapshot.projects}
+                    projects={taskCreateForm.chooseProject ? snapshot.projects.filter((project) => project.id !== temporaryWorkspaceId) : snapshot.projects}
                     onProjectChange={(projectId) => setTaskCreateForm((current) => ({ ...current, projectId, parentTaskId: null }))}
                     open={taskCreateModalOpen}
                     copy={taskWorkspaceCopy}
@@ -1384,6 +1387,29 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
               ) : null}
             </MotionPresence>
             {activeNavTarget === 'automations' ? <toolPages.automations client={props.commandClient ?? null} projects={snapshot.projects} language={appShellSettings.appLanguage} /> : null}
+            {activeNavTarget === 'schedule' ? (
+              <PersonalScheduleWorkspace
+                client={props.commandClient ?? null}
+                language={appShellSettings.appLanguage}
+                projects={snapshot.projects}
+                knownTasks={snapshot.tasks}
+                loadProjectTasks={props.onLoadTasks}
+                onOpenPlan={openPlannedTask}
+                onCreateTask={(event) => {
+                  const zh = appShellSettings.appLanguage === 'zh-CN';
+                  const dateTime = new Intl.DateTimeFormat(appShellSettings.appLanguage, { dateStyle: 'medium', timeStyle: 'short' });
+                  const range = event.allDay ? `${event.start.slice(0, 10)} · ${zh ? '全天' : 'All day'}` : dateTime.formatRange(new Date(event.start), new Date(event.end));
+                  openTaskCreateModal(null, { taskType: 'task' });
+                  setTaskCreateForm((current) => ({
+                    ...current,
+                    chooseProject: true,
+                    projectId: '',
+                    title: event.title,
+                    description: [zh ? '来源 · 钉钉我的日历' : 'Source · DingTalk My Calendar', range, event.location].filter(Boolean).join('\n'),
+                  }));
+                }}
+              />
+            ) : null}
             {activeNavTarget === 'plan' ? (
               <Suspense fallback={null}>
                 <TaskPlanWorkspace
@@ -1401,14 +1427,31 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                     if (parent) mergeTaskRecord(parent);
                     openTaskCreateModal(parent?.id ?? null, { projectId, taskType });
                   }}
-                  onImport={zentaoInstances.length ? (projectId, tasks) => setPlanImport({ projectId, tasks }) : undefined}
+                  onImport={zentaoInstances.length && props.commandClient ? (projectId, tasks) => setPlanImport({ kind: 'items', projectId, tasks }) : undefined}
+                  onImportStory={zentaoInstances.length && props.commandClient ? (projectId, tasks) => setPlanImport({ kind: 'story', projectId, tasks }) : undefined}
                   onOpenSource={openThirdPartyLinkInBrowser}
                   onOpen={openPlannedTask}
                   onContinue={continuePlannedTask}
-                  onUpdateSchedule={updateTaskContent}
+                  onUpdateContent={updateTaskContent}
                   onUpdateRelationship={domainActions.updateTaskRelationships}
                 />
-                {planImport ? (
+                {planImport?.kind === 'story' && props.commandClient ? (
+                  <PlanZentaoStoryImportModal
+                    appearance={appShellSettings.appearance}
+                    instances={zentaoInstances}
+                    language={appShellSettings.appLanguage}
+                    client={props.commandClient}
+                    defaultProjectId={planImport.projectId}
+                    projects={snapshot.projects.filter((project) => project.id !== temporaryWorkspaceId)}
+                    existingTasks={[...snapshot.tasks, ...planImport.tasks]}
+                    onImported={mergeTaskRecord}
+                    onOpen={(task) => {
+                      setPlanImport(null);
+                      openPlannedTask(task);
+                    }}
+                    onClose={() => setPlanImport(null)}
+                  />
+                ) : planImport?.kind === 'items' ? (
                   <PlanZentaoImportModal
                     appearance={appShellSettings.appearance}
                     instances={zentaoInstances}
@@ -1431,6 +1474,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
             activeNavTarget !== 'digital-teams' &&
             activeNavTarget !== 'automations' &&
             activeNavTarget !== 'plan' &&
+            activeNavTarget !== 'schedule' &&
             snapshot.projects.length > 0 &&
             (activeProjectSection === 'tasks' || activeProjectSection === 'sessions') ? (
               <section

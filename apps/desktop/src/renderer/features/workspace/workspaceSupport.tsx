@@ -89,7 +89,7 @@ import { Form } from '../../ui/Form.js';
 import { ResourceLoading } from '../../ui/ResourceLoading.js';
 
 /** 全局数字员工与数字团队均从首页独立进入。 */
-export type MainNavTarget = 'projects' | 'conversations' | 'plan' | 'automations' | 'skills' | 'digital-employees' | 'digital-teams' | 'settings';
+export type MainNavTarget = 'projects' | 'conversations' | 'plan' | 'schedule' | 'automations' | 'skills' | 'digital-employees' | 'digital-teams' | 'settings';
 export type LegacyMainNavTarget = MainNavTarget | 'dashboard' | 'tasks' | 'runtime' | 'git-diff' | 'telegram' | 'settings-data';
 /** 项目工作区仅保留任务、源码和会话，Git 归属源码内部。 */
 export type ProjectWorkspaceSection = 'tasks' | 'code' | 'sessions';
@@ -174,6 +174,8 @@ export type TaskCreateFormState = {
   projectId: string;
   /** 复制草稿显示专用标题；保存仍走普通创建命令。 */
   copiedFromTaskId: string | null;
+  /** 日程转任务时由用户选定目标项目。 */
+  chooseProject?: boolean;
   parentTaskId: string | null;
   title: string;
   taskType: TaskType | '';
@@ -1319,6 +1321,7 @@ export function normalizeMainNavTarget(hash: string | undefined): MainNavTarget 
   if (target === 'digital-teams') return 'digital-teams';
   if (target === 'automations') return 'automations';
   if (target === 'plan') return 'plan';
+  if (target === 'schedule') return 'schedule';
   if (target === 'telegram' || target === 'settings' || target?.startsWith('settings-')) return 'settings';
   return 'conversations';
 }
@@ -2031,21 +2034,26 @@ export function TaskCreateModal(props: {
                 </small>
               ) : null}
               {props.form.copiedFromTaskId ? (
-                <>
-                  <p className="task-flow-context">
-                    {props.copy.taskCountPrefix === 'Tasks' ? 'Copy content, tags and attachments into a new task. History and relationships stay with the original.' : '复制正文、标签和附件为新任务，原任务的执行历史和任务关系保留在原处。'}
-                  </p>
-                  <label className="task-create-field">
-                    <span>{props.copy.taskCountPrefix === 'Tasks' ? 'Target project' : '目标项目'}</span>
-                    <select value={props.form.projectId} onChange={(event) => props.onProjectChange(event.currentTarget.value)} disabled={interactionBusy} required>
-                      {props.projects.map((project) => (
-                        <option key={project.id} value={project.id}>
-                          {project.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </>
+                <p className="task-flow-context">
+                  {props.copy.taskCountPrefix === 'Tasks' ? 'Copy content, tags and attachments into a new task. History and relationships stay with the original.' : '复制正文、标签和附件为新任务，原任务的执行历史和任务关系保留在原处。'}
+                </p>
+              ) : null}
+              {props.form.copiedFromTaskId || props.form.chooseProject ? (
+                <label className="task-create-field">
+                  <span>{props.copy.taskCountPrefix === 'Tasks' ? 'Target project' : '目标项目'}</span>
+                  <select value={props.form.projectId} onChange={(event) => props.onProjectChange(event.currentTarget.value)} disabled={interactionBusy} required>
+                    {props.form.chooseProject ? (
+                      <option value="" disabled>
+                        {props.copy.taskCountPrefix === 'Tasks' ? 'Select a project' : '请选择项目'}
+                      </option>
+                    ) : null}
+                    {props.projects.map((project) => (
+                      <option key={project.id} value={project.id}>
+                        {project.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               ) : null}
               <div className="task-create-field task-create-title-field">
                 <span id="task-create-title-label">{props.copy.taskCreateTitleLabel}</span>

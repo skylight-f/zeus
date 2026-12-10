@@ -5,6 +5,7 @@ import type {
   ZentaoPlanItemsRequest,
   ZentaoPlanItemsResult,
   ZentaoRemoteKind,
+  ZentaoStoryDetail,
   ZentaoTaskSyncRequest,
   ZentaoTaskEffortRequest,
   ZentaoTaskEffortsResult,
@@ -71,6 +72,7 @@ export interface IntegrationApiClient {
   loadZentaoPlanItems: (instanceId: string, input: ZentaoPlanItemsRequest) => Promise<ZentaoPlanItemsResult>;
   loadZentaoMyItems: (instanceId: string, input: { kind?: ZentaoRemoteKind; query?: string; offset?: number; limit?: number }) => Promise<ZentaoRemoteListResult>;
   loadZentaoItem: (instanceId: string, kind: ZentaoRemoteKind, objectId: string) => Promise<ZentaoRemoteItemDetail>;
+  loadZentaoStory: (instanceId: string, objectId: string) => Promise<ZentaoStoryDetail>;
   syncTaskToZentao: (instanceId: string, input: ZentaoTaskSyncRequest) => Promise<ZentaoTaskSyncResult>;
   /** 读取已关联任务的禅道工时，不传任意远端身份。 */
   loadZentaoTaskEfforts: (instanceId: string, taskId: string) => Promise<ZentaoTaskEffortsResult>;
@@ -268,6 +270,7 @@ export function createIntegrationApiClient(transport: LocalApiTransport): Integr
       return zentaoRead<ZentaoRemoteListResult>(`${zentaoInstancePath(instanceId)}/my-items?${query.toString()}`);
     },
     loadZentaoItem: (instanceId, kind, objectId) => zentaoRead(`${zentaoInstancePath(instanceId)}/items/${encodeURIComponent(kind)}/${encodeURIComponent(objectId)}`),
+    loadZentaoStory: (instanceId, objectId) => zentaoRead(`${zentaoInstancePath(instanceId)}/stories/${encodeURIComponent(objectId)}`),
     syncTaskToZentao: (instanceId, input) => zentaoCommand(instanceId, integrationClientCommandTypes.zentaoTaskSync, 'task_sync', 'POST', '/sync-task', input) as ReturnType<IntegrationApiClient['syncTaskToZentao']>,
     loadZentaoTaskEfforts: (instanceId, taskId) => zentaoRead(`${zentaoInstancePath(instanceId)}/tasks/${encodeURIComponent(taskId)}/efforts`),
     recordZentaoTaskEffort: (instanceId, input) =>

@@ -23,6 +23,7 @@ import { DownloadSimpleIcon as DownloadSimple } from '@phosphor-icons/react/dist
 import { SpinnerGapIcon as SpinnerGap } from '@phosphor-icons/react/dist/csr/SpinnerGap';
 import { ListChecksIcon as WorkspaceTasksIcon } from '@phosphor-icons/react/dist/csr/ListChecks';
 import { CalendarBlankIcon } from '@phosphor-icons/react/dist/csr/CalendarBlank';
+import { CalendarDotsIcon } from '@phosphor-icons/react/dist/csr/CalendarDots';
 import { ChatCircleDotsIcon as ChatCircleDots } from '@phosphor-icons/react/dist/csr/ChatCircleDots';
 import { type AutomaticUpdateIndicatorState } from '../../appShellBridge.js';
 import {
@@ -483,7 +484,7 @@ export function ProjectWorkspaceNavigation(props: {
           />
         </div>
       </header>
-      <nav className="project-workspace-mode-rail" aria-label={zh ? '项目工作区' : 'Project workspace'}>
+      <nav className="project-workspace-mode-rail" aria-label={zh ? '项目工作区' : 'Project workspace'} data-icon-tooltip-placement="right">
         <Button
           data-busy-behavior="background"
           unstyled
@@ -544,6 +545,19 @@ export function ProjectWorkspaceNavigation(props: {
             <CalendarBlankIcon size={18} />
           </span>
           <span className="project-workspace-mode-label">{zh ? '计划' : 'Plan'}</span>
+        </Button>
+        <Button
+          unstyled
+          data-icon-tooltip={zh ? '日程' : 'Schedule'}
+          aria-label={zh ? '日程' : 'Schedule'}
+          className={props.activeNavTarget === 'schedule' ? 'is-active' : ''}
+          aria-current={props.activeNavTarget === 'schedule' ? 'page' : undefined}
+          onClick={() => props.onNavigate('schedule')}
+        >
+          <span className="project-workspace-mode-icon" aria-hidden="true">
+            <CalendarDotsIcon size={18} />
+          </span>
+          <span className="project-workspace-mode-label">{zh ? '日程' : 'Schedule'}</span>
         </Button>
         <span className="project-workspace-mode-rail-spacer" aria-hidden="true" />
         <Button
@@ -751,37 +765,41 @@ export function SidebarNav(props: {
   const scopedProjects = scopeToCurrentProject ? props.projects.filter((project) => project.id === props.activeProjectId) : props.projects;
   const scopedConversationGroups = scopeToCurrentProject ? props.conversationGroups.filter((group) => group.projectId === props.activeProjectId) : props.conversationGroups;
   const contextTitle =
-    props.activeNavTarget === 'plan'
+    props.activeNavTarget === 'schedule'
       ? zh
-        ? '计划'
-        : 'Plan'
-      : props.activeNavTarget === 'automations'
+        ? '日程'
+        : 'Schedule'
+      : props.activeNavTarget === 'plan'
         ? zh
-          ? '自动化'
-          : 'Automations'
-        : props.activeNavTarget === 'skills'
-          ? copy.skills
-          : props.activeNavTarget === 'digital-employees'
-            ? zh
-              ? '数字员工'
-              : 'Digital employees'
-            : props.activeNavTarget === 'digital-teams'
+          ? '计划'
+          : 'Plan'
+        : props.activeNavTarget === 'automations'
+          ? zh
+            ? '自动化'
+            : 'Automations'
+          : props.activeNavTarget === 'skills'
+            ? copy.skills
+            : props.activeNavTarget === 'digital-employees'
               ? zh
-                ? '数字团队'
-                : 'Digital teams'
-              : props.activeProjectSection === 'tasks'
+                ? '数字员工'
+                : 'Digital employees'
+              : props.activeNavTarget === 'digital-teams'
                 ? zh
-                  ? '任务'
-                  : 'Tasks'
-                : props.activeProjectSection === 'code'
-                  ? props.activeProjectCodeMode === 'git'
-                    ? 'Git'
+                  ? '数字团队'
+                  : 'Digital teams'
+                : props.activeProjectSection === 'tasks'
+                  ? zh
+                    ? '任务'
+                    : 'Tasks'
+                  : props.activeProjectSection === 'code'
+                    ? props.activeProjectCodeMode === 'git'
+                      ? 'Git'
+                      : zh
+                        ? '源码'
+                        : 'Source'
                     : zh
-                      ? '源码'
-                      : 'Source'
-                  : zh
-                    ? '会话'
-                    : 'Conversations';
+                      ? '会话'
+                      : 'Conversations';
   const openProjectRenameDialog = (project: ProjectRecord) => {
     closeProjectContextMenu();
     setProjectRenameTarget(project);
@@ -919,6 +937,12 @@ export function SidebarNav(props: {
               <CalendarBlankIcon size={18} />
             </span>
             <span className="project-quick-action-label">{zh ? '计划' : 'Plan'}</span>
+          </Button>
+          <Button unstyled className={`project-quick-action${props.activeNavTarget === 'schedule' ? ' is-active' : ''}`} aria-current={props.activeNavTarget === 'schedule' ? 'page' : undefined} onClick={() => props.onNavigate('schedule')}>
+            <span className="project-quick-action-icon" aria-hidden="true">
+              <CalendarDotsIcon size={18} />
+            </span>
+            <span className="project-quick-action-label">{zh ? '日程' : 'Schedule'}</span>
           </Button>
           <Button
             unstyled
@@ -1106,6 +1130,7 @@ export function SidebarNav(props: {
                 props.activeNavTarget !== 'digital-employees' &&
                 props.activeNavTarget !== 'digital-teams' &&
                 props.activeNavTarget !== 'plan' &&
+                props.activeNavTarget !== 'schedule' &&
                 props.activeNavTarget !== 'automations';
               const pinned = props.pinnedProjectIds.includes(project.id);
               const expanded = !props.collapsedProjectIds.includes(project.id);
@@ -1289,6 +1314,10 @@ export function SidebarNav(props: {
             <Button unstyled type="button" className={props.activeNavTarget === 'plan' ? 'active' : ''} aria-current={props.activeNavTarget === 'plan' ? 'page' : undefined} onClick={() => props.onNavigate('plan')}>
               <CalendarBlankIcon size={18} aria-hidden="true" />
               {zh ? '计划' : 'Plan'}
+            </Button>
+            <Button unstyled type="button" className={props.activeNavTarget === 'schedule' ? 'active' : ''} aria-current={props.activeNavTarget === 'schedule' ? 'page' : undefined} onClick={() => props.onNavigate('schedule')}>
+              <CalendarDotsIcon size={18} aria-hidden="true" />
+              {zh ? '日程' : 'Schedule'}
             </Button>
             <Button unstyled type="button" className={props.activeNavTarget === 'automations' ? 'active' : ''} aria-current={props.activeNavTarget === 'automations' ? 'page' : undefined} onClick={() => props.onNavigate('automations')}>
               <span aria-hidden="true">

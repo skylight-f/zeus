@@ -21,7 +21,7 @@ interface TimelineProps {
   completedStatusId: string;
   busyIds: ReadonlySet<string>;
   statusLabel(item: PlanItem): string;
-  onSelect(item: PlanItem): void;
+  onSelect(item: PlanItem, trigger: HTMLElement): void;
   onToggle(id: string): void;
   onSave(item: PlanItem, schedule: TaskSchedule): Promise<boolean>;
 }
@@ -79,7 +79,7 @@ export function TaskPlanTimeline(props: TimelineProps) {
                     <span className="task-plan-chevron-spacer" aria-hidden="true" />
                   )}
                   <TaskPlanTypeIcon kind={item.kind} />
-                  <Button type="text" className="task-plan-item-title" title={task.title} onClick={() => props.onSelect(item)}>
+                  <Button type="text" className="task-plan-item-title" title={task.title} aria-haspopup="dialog" onClick={(event) => props.onSelect(item, event.currentTarget)}>
                     {task.taskCode ? <small>{task.taskCode}</small> : null}
                     <span>{task.title}</span>
                   </Button>
@@ -100,7 +100,7 @@ export function TaskPlanTimeline(props: TimelineProps) {
                     selected={selected}
                     complete={task.managementStatus === props.completedStatusId}
                     busy={props.busyIds.has(task.id)}
-                    onSelect={() => props.onSelect(item)}
+                    onSelect={(trigger) => props.onSelect(item, trigger)}
                     onSave={(dates) => props.onSave(item, dates)}
                   />
                 ) : null}
@@ -119,7 +119,7 @@ export function TaskPlanTimeline(props: TimelineProps) {
                   <div className="task-plan-item-cell">
                     <span className="task-plan-chevron-spacer" aria-hidden="true" />
                     <TaskPlanTypeIcon kind={item.kind} />
-                    <Button type="text" className="task-plan-item-title" title={item.task.title} onClick={() => props.onSelect(item)}>
+                    <Button type="text" className="task-plan-item-title" title={item.task.title} aria-haspopup="dialog" onClick={(event) => props.onSelect(item, event.currentTarget)}>
                       {item.task.taskCode ? <small>{item.task.taskCode}</small> : null}
                       <span>{item.task.title}</span>
                     </Button>
@@ -128,7 +128,7 @@ export function TaskPlanTimeline(props: TimelineProps) {
                     {props.statusLabel(item)}
                   </Tag>
                 </div>
-                <Button type="text" className="task-plan-text-action" onClick={() => props.onSelect(item)}>
+                <Button type="text" className="task-plan-text-action" aria-haspopup="dialog" onClick={(event) => props.onSelect(item, event.currentTarget)}>
                   {zh ? '安排日期' : 'Schedule'}
                 </Button>
               </div>
@@ -151,7 +151,7 @@ interface ScheduleBarProps {
   selected: boolean;
   complete: boolean;
   busy: boolean;
-  onSelect(): void;
+  onSelect(trigger: HTMLElement): void;
   onSave(schedule: TaskSchedule): Promise<boolean>;
 }
 
@@ -228,7 +228,7 @@ function ScheduleBar({ item, schedule, language, firstDay, lastDay, selected, co
       onPointerCancel={(event) => finishPointer(event, false)}
       onLostPointerCapture={(event) => finishPointer(event, false)}
       onClick={(event) => {
-        if (!clickedAfterDrag.current || event.detail === 0) onSelect();
+        if (!clickedAfterDrag.current || event.detail === 0) onSelect(event.currentTarget);
         clickedAfterDrag.current = false;
       }}
     >

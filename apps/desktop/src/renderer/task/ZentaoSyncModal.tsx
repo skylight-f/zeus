@@ -739,7 +739,7 @@ function createTaskFromZentaoDetail(projectId: string, instanceId: string, detai
     defectExpectedOutcome: detail.kind === 'bug' ? detail.expectedOutcome : undefined,
     sourceContext: { type: 'zentao', sourceUrl: detail.sourceUrl, zentao: link },
     tags: ['zentao'],
-    priority: toLocalPriority(detail.priority),
+    priority: zentaoImportPriority(detail.priority),
   };
 }
 
@@ -766,7 +766,7 @@ function updateTaskFromZentaoDetail(task: TaskRecord, detail: ZentaoRemoteItemDe
     defectReproductionSteps: detail.kind === 'bug' ? detail.reproductionSteps : '',
     defectExpectedOutcome: detail.kind === 'bug' ? detail.expectedOutcome : '',
     sourceContext: { ...readSourceContext(task.sourceContextJson), sourceUrl: detail.sourceUrl, zentao: link },
-    priority: toLocalPriority(detail.priority),
+    priority: zentaoImportPriority(detail.priority),
   };
 }
 
@@ -791,7 +791,7 @@ function syncKey(instanceId: string, kind: ZentaoRemoteKind, objectId: string): 
   return `${instanceId}:${kind}:${objectId}`;
 }
 
-function toLocalPriority(value: string): TaskPriority {
+export function zentaoImportPriority(value: string): TaskPriority {
   const normalized = value.trim().toLowerCase();
   if (/^p[0-4]$/u.test(normalized)) return normalized as TaskPriority;
   const numeric = Number(normalized);

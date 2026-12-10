@@ -13,6 +13,7 @@ import { createProjectApiClient, type ProjectApiClient } from './features/projec
 import { createRemoteControlApiClient, type RemoteControlApiClient } from './features/remote/remoteControlApiClient.js';
 import { createRuntimeApiClient, type RuntimeApiClient } from './features/runtime/runtimeApiClient.js';
 import { createSettingsApiClient, type SettingsApiClient } from './features/settings/settingsApiClient.js';
+import { createPersonalScheduleApiClient, type PersonalScheduleApiClient } from './features/schedule/personalScheduleApiClient.js';
 import { createTaskApiClient, type TaskApiClient } from './features/tasks/taskApiClient.js';
 import { createTelegramApiClient, type TelegramApiClient } from './features/telegram/telegramApiClient.js';
 import type { DashboardClientOptions, AstraRealtimeConnectionState, AstraRealtimeEvent } from './transport/dashboardClientContracts.js';
@@ -35,6 +36,7 @@ export interface DashboardClient
     RemoteControlApiClient,
     RuntimeApiClient,
     SettingsApiClient,
+    PersonalScheduleApiClient,
     TaskApiClient,
     TelegramApiClient {
   memory: MemoryApiClient;
@@ -117,6 +119,7 @@ export function createDashboardClient(options: DashboardClientOptions): Dashboar
     ...conversations,
     ...git,
     ...createIntegrationApiClient(transport),
+    ...createPersonalScheduleApiClient(transport),
     ...projects,
     ...remoteControl,
     ...createRuntimeApiClient(transport),

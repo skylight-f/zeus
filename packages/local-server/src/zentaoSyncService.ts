@@ -1,6 +1,7 @@
 import {
+  flattenZentaoPageText,
   normalizeTaskSchedule,
-  parseZentaoTaskSyncLink,
+  parseZentaoSourceLink,
   type ZentaoLinkKind,
   type ZentaoPlanItem,
   type ZentaoPlanItemsRequest,
@@ -14,6 +15,7 @@ import {
   type ZentaoRemoteProjectSummary,
   type ZentaoTaskSyncLink,
   type ZentaoTaskSyncRequest,
+  type ZentaoStoryDetail,
   type ZentaoInstanceRecord,
   type ZentaoTaskEffort,
   type ZentaoTaskEffortRequest,
@@ -46,6 +48,7 @@ export interface ZentaoSyncService {
   listMyItems(instanceId: string, input: { kind?: ZentaoRemoteKind; query?: string; offset?: number; limit?: number }): Promise<ZentaoRemoteListResult>;
   listPlanItems(instanceId: string, input: ZentaoPlanItemsRequest): Promise<ZentaoPlanItemsResult>;
   getItem(instanceId: string, kind: ZentaoRemoteKind, objectId: string): Promise<ZentaoRemoteItemDetail>;
+  getStory(instanceId: string, objectId: string): Promise<ZentaoStoryDetail>;
   pushTask(instanceId: string, input: ZentaoTaskSyncRequest, task: AstraTaskRecord): Promise<ZentaoRemoteWriteResult>;
   /** 根据本地受控关联读取禅道工时汇总和日志。 */
   getEfforts(instanceId: string, task: AstraTaskRecord): Promise<ZentaoTaskEffortsResult>;
@@ -217,6 +220,19 @@ export function createZentaoSyncService(options: { credentials: ZentaoCredential
       const id = requireObjectId(objectId);
       const response = await successfulRequest(instanceId, `/${kind === 'task' ? 'tasks' : 'bugs'}/${encodeURIComponent(id)}`);
       return normalizeDetail(kind, unwrapRecord(response.payload), response.instance, id);
+    },
+    async getStory(instanceId, objectId) {
+      const id = requireObjectId(objectId);
+      const response = await successfulRequest(instanceId, `/stories/${encodeURIComponent(id)}`);
+      const envelope = unwrapRecord(response.payload);
+      const raw = isRecord(envelope.story) ? envelope.story : envelope;
+      const summary = normalizeSummary('story', raw, response.instance);
+      if (summary?.objectId !== id) throw syncError('ASTRA_ZENTAO_OBJECT_INVALID', '禅道返回的需求编号或标题无效。', 502);
+      return {
+        ...summary,
+        description: flattenZentaoPageText(firstText(raw, ['spec', 'description']) ?? ''),
+        acceptanceCriteria: flattenZentaoPageText(firstText(raw, ['verify']) ?? ''),
+      };
     },
     async getEfforts(instanceId, task) {
       /** 远端编号只接受本地任务已经保存的关联。 */
@@ -424,7 +440,7 @@ export function requireZentaoTaskLink(task: AstraTaskRecord, instanceId: string)
   /** 解析已有受控关联，不创建新的关联。 */
   const link = readTaskZentaoLink(task.sourceContextJson);
   if (!link || link.instanceId !== instanceId || link.kind !== 'task') throw syncError('ASTRA_ZENTAO_TASK_LINK_REQUIRED', '工时登记仅支持当前实例中已关联的禅道任务。', 409);
-  return link;
+  return { ...link, kind: link.kind };
 }
 
 /** HTTP 入口和服务写入均校验工时，防止绕过界面约束。 */
@@ -510,7 +526,9 @@ function normalizePlanItems(kind: ZentaoLinkKind, rows: Record<string, unknown>[
     const storyId = kind === 'story' ? undefined : nestedIdentity(row, ['story', 'storyID', 'storyId']).id;
     const endDate = firstText(row, ['deadline'])?.slice(0, 10);
     const deadline = normalizeTaskSchedule({ startDate: endDate, endDate })?.endDate;
-    const schedule = normalizeTaskSchedule({ startDate: firstText(row, ['estStarted'])?.slice(0, 10), endDate: deadline });
+    const start = firstText(row, ['estStarted'])?.slice(0, 10);
+    const startDate = normalizeTaskSchedule({ startDate: start, endDate: start })?.startDate;
+    const schedule = normalizeTaskSchedule({ startDate, endDate: deadline });
     items.set(item.objectId, {
       ...item,
       projectId: item.projectId && item.projectId !== '0' ? item.projectId : scope?.projectId,
@@ -519,6 +537,7 @@ function normalizePlanItems(kind: ZentaoLinkKind, rows: Record<string, unknown>[
       statusLabel: firstText(row, ['statusName']) ?? undefined,
       storyId: storyId === '0' ? undefined : storyId,
       storyTitle: kind === 'story' ? undefined : (firstText(row, ['storyTitle']) ?? undefined),
+      startDate,
       deadline,
       schedule: schedule ?? undefined,
     });
@@ -662,11 +681,11 @@ function readNonnegativeNumber(value: unknown): number | null {
   return Number.isSafeInteger(number) && number >= 0 ? number : null;
 }
 
-function readTaskZentaoLink(sourceContextJson: string): ReturnType<typeof parseZentaoTaskSyncLink> {
+function readTaskZentaoLink(sourceContextJson: string): ReturnType<typeof parseZentaoSourceLink> {
   try {
     const parsed = JSON.parse(sourceContextJson) as unknown;
     if (!isRecord(parsed)) return null;
-    return parseZentaoTaskSyncLink(parsed.zentao);
+    return parseZentaoSourceLink(parsed.zentao);
   } catch {
     return null;
   }

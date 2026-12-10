@@ -12,7 +12,7 @@ import { TrashIcon } from '@phosphor-icons/react/dist/csr/Trash';
 import { PaperclipIcon } from '@phosphor-icons/react/dist/csr/Paperclip';
 import { retainInputFocus } from '../ui/retainInputFocus.js';
 import { type ClipboardEvent as ReactClipboardEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
-import { isTaskPriority, taskAttachmentLimit, taskNoteMaxLength, type TaskAttachmentField, type TaskAttachmentReference, type TaskManagementStatusDefinition } from '@astra/shared';
+import { isTaskPriority, parseZentaoSourceLink, taskAttachmentLimit, taskNoteMaxLength, type TaskAttachmentField, type TaskAttachmentReference, type TaskManagementStatusDefinition } from '@astra/shared';
 import { type ProjectRecord, type TaskEventRecord, type TaskManagementStatus, type TaskPriority, type TaskRecord, type TaskType, type UpdateTaskRelationshipsRequest, type UpdateTaskRequest, AstraApiError } from '../apiClient.js';
 import { Button } from '../ui/Button.js';
 import { IconTooltip } from '../ui/IconTooltip.js';
@@ -42,7 +42,7 @@ import { formatTaskEventTitle, formatTaskSource, formatTaskType, formatTaskUpdat
 
 import type { DashboardClient } from '../dashboardClient.js';
 import type { WorkspacePageProps } from '../features/workspace/workspaceContracts.js';
-import { readTaskZentaoLink, ZentaoPushModal } from './ZentaoSyncModal.js';
+import { readSourceContext, ZentaoPushModal } from './ZentaoSyncModal.js';
 import { ZentaoEffortModal } from './ZentaoEffortModal.js';
 import { useZentaoInstances } from './useZentaoInstances.js';
 import { TaskDetailDeliverables } from './TaskDetailDeliverables.js';
@@ -1019,9 +1019,9 @@ export function TaskDetailPaneContent(props: TaskDetailPaneContentProps) {
   /** 登录验证控制所有禅道操作，不因旧任务含关联就展示入口。 */
   const zentaoInstances = useZentaoInstances(props.zentaoClient);
   /** 从任务来源上下文读取的受控关联。 */
-  const zentaoLink = readTaskZentaoLink(props.task);
+  const zentaoLink = parseZentaoSourceLink(readSourceContext(props.task.sourceContextJson).zentao);
   /** 仅对当前已登录实例显示任务操作。 */
-  const zentaoAvailable = zentaoInstances.length > 0 && (!zentaoLink || zentaoInstances.some((instance) => instance.id === zentaoLink.instanceId));
+  const zentaoAvailable = zentaoLink?.kind !== 'story' && zentaoInstances.length > 0 && (!zentaoLink || zentaoInstances.some((instance) => instance.id === zentaoLink.instanceId));
   /** 手动同步弹窗的打开状态。 */
   const [zentaoSyncOpen, setZentaoSyncOpen] = useState(false);
   /** 工时弹窗的打开状态。 */

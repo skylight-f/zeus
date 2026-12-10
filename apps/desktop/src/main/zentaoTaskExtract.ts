@@ -1,5 +1,5 @@
 import { net, session } from 'electron';
-import { parseZentaoTaskUrl, zentaoTaskType, type TaskAttachmentReference, type ZentaoInstanceRecord, type ZentaoLinkKind, type ZentaoTaskExtract } from '@astra/shared';
+import { decodeZentaoHtmlEntities, flattenZentaoPageText, parseZentaoTaskUrl, zentaoTaskType, type TaskAttachmentReference, type ZentaoInstanceRecord, type ZentaoLinkKind, type ZentaoTaskExtract } from '@astra/shared';
 import { browserPartition } from './browserHost.js';
 import { attemptZentaoRestDetail, downloadZentaoRestFile, readBoundedZentaoResponse, zentaoResponseFileName, type ZentaoRestEndpoint } from './zentaoApi.js';
 
@@ -607,22 +607,6 @@ function normalizeZentaoTitle(rawTitle: string, zentaoKind: ZentaoLinkKind, obje
   return (title || rawTitle.trim()).slice(0, ZENTAO_TITLE_CHAR_LIMIT);
 }
 
-function flattenZentaoPageText(html: string): string {
-  const withoutBlocks = html
-    .replace(/<head[\s\S]*?<\/head>/giu, ' ')
-    .replace(/<script[\s\S]*?<\/script>/giu, ' ')
-    .replace(/<style[\s\S]*?<\/style>/giu, ' ')
-    .replace(/<!--[\s\S]*?-->/gu, ' ')
-    .replace(/<br\s*\/?>/giu, '\n')
-    .replace(/<\/(p|div|tr|li|h[1-6]|table|section|ul|ol|pre|td|th)>/giu, '\n')
-    .replace(/<[^>]+>/gu, ' ');
-  return decodeZentaoHtmlEntities(withoutBlocks)
-    .replace(/[ \t\u00a0]+/gu, ' ')
-    .replace(/ *\n */gu, '\n')
-    .replace(/\n{3,}/gu, '\n\n')
-    .trim();
-}
-
 function extractZentaoLabeledSection(body: string, startLabels: readonly string[]): string {
   for (const label of startLabels) {
     const startPattern = new RegExp(`(^|\\n)\\s*${escapeZentaoRegExp(label)}\\s*[:：]?\\s*`, 'u');
@@ -656,22 +640,6 @@ function firstNonEmpty(...values: string[]): string {
     if (value.trim()) return value;
   }
   return '';
-}
-
-function decodeZentaoHtmlEntities(value: string): string {
-  return value
-    .replace(/&#x([0-9a-f]+);/giu, (_match, hex: string) => zentaoCodePoint(Number.parseInt(hex, 16)))
-    .replace(/&#(\d+);/gu, (_match, dec: string) => zentaoCodePoint(Number.parseInt(dec, 10)))
-    .replace(/&nbsp;/giu, ' ')
-    .replace(/&amp;/giu, '&')
-    .replace(/&lt;/giu, '<')
-    .replace(/&gt;/giu, '>')
-    .replace(/&quot;/giu, '"')
-    .replace(/&apos;|&#39;/giu, "'");
-}
-
-function zentaoCodePoint(code: number): string {
-  return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
 }
 
 function escapeZentaoRegExp(value: string): string {

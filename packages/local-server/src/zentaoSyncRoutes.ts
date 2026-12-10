@@ -105,6 +105,14 @@ export function registerZentaoSyncRoutes(options: {
     }
   });
 
+  server.get('/api/zentao-instances/:instanceId/stories/:objectId', async (request: FastifyRequest<{ Params: { instanceId: string; objectId: string } }>, reply) => {
+    try {
+      return await options.service.getStory(request.params.instanceId, request.params.objectId);
+    } catch (error) {
+      return sendZentaoError(reply, error, options.redactSensitiveText, '禅道需求读取失败。');
+    }
+  });
+
   server.get('/api/zentao-instances/:instanceId/items/:kind/:objectId', async (request: FastifyRequest<{ Params: { instanceId: string; kind: string; objectId: string } }>, reply) => {
     try {
       const kind = parseRemoteKind(request.params.kind);
