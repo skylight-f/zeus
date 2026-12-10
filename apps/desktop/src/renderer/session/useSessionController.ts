@@ -2859,7 +2859,7 @@ export function createSessionController(options: CreateSessionControllerOptions)
   /** 普通消息与问题回答共用待发队列；只冻结一次内容，内部等待结束后自动接续。 */
   function sendOrDeferEnvelope(envelope: PendingSendEnvelope): Promise<NativeOperationAcceptance | void> {
     /** 普通连续发送按意图顺序接纳；直接引导不等待普通提交的回执。 */
-    const waitingForAcceptance = envelope.delivery === 'queue' && (deferredSends.length > 0 || hasUnresolvedAdmission());
+    const waitingForAcceptance = envelope.delivery === 'queue' && (Boolean(activeOperation) || deferredSends.length > 0 || hasUnresolvedAdmission());
     /** 普通排队只依赖会话身份；直接引导仍须等实时状态完成核验。 */
     const waitingForConnection = state.snapshot?.id !== options.conversationId || (envelope.delivery !== 'queue' && (state.transportState !== 'ready' || !realtimeSubscribed));
     if (waitingForAcceptance || waitingForConnection) {
@@ -3832,7 +3832,8 @@ export function createSessionController(options: CreateSessionControllerOptions)
     send(delivery, expectedTurnId, settings, message) {
       const normalizedExpectedTurnId = expectedTurnId || undefined;
       const requestedCollaborationMode = settings?.collaborationMode ?? state.snapshot?.collaborationMode ?? 'default';
-      if (activeOperation) return rejectSend(new Error(`Session operation already in progress: ${activeOperation.key}`));
+      // 暂停期间的新消息先留在本地，等停止请求收口后再送到服务端。
+      if (activeOperation && (delivery !== 'queue' || !activeOperation.key.startsWith('interrupt:'))) return rejectSend(new Error(`Session operation already in progress: ${activeOperation.key}`));
       const draft = message ? message.content : state.draft;
       const composerAttachments = message ? [] : [...state.attachments];
       const browserSubmission = !message && state.browserSubmission ? structuredClone(state.browserSubmission) : null;

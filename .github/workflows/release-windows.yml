@@ -50,9 +50,9 @@ jobs:
           # 补发与主发布使用相同的官方分发目标。
           ALIYUN_OIDC_PROVIDER_ARN: ${{ vars.ALIYUN_OIDC_PROVIDER_ARN }}
           ALIYUN_ROLE_ARN: ${{ vars.ALIYUN_ROLE_ARN }}
-          ASTRA_OSS_BUCKET: ${{ vars.ZEUS_OSS_BUCKET }}
-          ASTRA_OSS_REGION: ${{ vars.ZEUS_OSS_REGION }}
-          ASTRA_DOWNLOAD_BASE_URL: ${{ vars.ZEUS_DOWNLOAD_BASE_URL }}
+          ASTRA_OSS_BUCKET: ${{ vars.ASTRA_OSS_BUCKET || vars.ZEUS_OSS_BUCKET }}
+          ASTRA_OSS_REGION: ${{ vars.ASTRA_OSS_REGION || vars.ZEUS_OSS_REGION }}
+          ASTRA_DOWNLOAD_BASE_URL: ${{ vars.ASTRA_DOWNLOAD_BASE_URL || vars.ZEUS_DOWNLOAD_BASE_URL }}
         run: |
           if [ "$GITHUB_REF" != 'refs/heads/main' ]; then
             echo '正式补发的 OIDC 身份只允许 main 分支。' >&2
@@ -157,9 +157,9 @@ jobs:
       # 非密钥配置复用仓库 Variables。
       ALIYUN_OIDC_PROVIDER_ARN: ${{ vars.ALIYUN_OIDC_PROVIDER_ARN }}
       ALIYUN_ROLE_ARN: ${{ vars.ALIYUN_ROLE_ARN }}
-      ASTRA_OSS_BUCKET: ${{ vars.ZEUS_OSS_BUCKET }}
-      ASTRA_OSS_REGION: ${{ vars.ZEUS_OSS_REGION }}
-      ASTRA_DOWNLOAD_BASE_URL: ${{ vars.ZEUS_DOWNLOAD_BASE_URL }}
+      ASTRA_OSS_BUCKET: ${{ vars.ASTRA_OSS_BUCKET || vars.ZEUS_OSS_BUCKET }}
+      ASTRA_OSS_REGION: ${{ vars.ASTRA_OSS_REGION || vars.ZEUS_OSS_REGION }}
+      ASTRA_DOWNLOAD_BASE_URL: ${{ vars.ASTRA_DOWNLOAD_BASE_URL || vars.ZEUS_DOWNLOAD_BASE_URL }}
     steps:
       - uses: actions/checkout@v4
         with:

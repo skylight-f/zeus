@@ -1183,6 +1183,32 @@ async function verifyIdleTransitionReleasesSubscription() {
   return { socketClosed: 1, connections: harness.connectedAfterSequences.length, transportState: 'ready' };
 }
 
+async function verifyContinuationAfterInterrupt(): Promise<true> {
+  const harness = createHarness();
+  const interrupted = Promise.withResolvers<Awaited<ReturnType<SessionControllerClient['interruptNativeTurn']>>>();
+  harness.client.interruptNativeTurn = async (_project, _conversation, turnId) => {
+    assert(turnId === 'turn', '暂停必须指向当前轮次。');
+    return interrupted.promise;
+  };
+  try {
+    await harness.controller.start();
+    harness.emit(conversationEvent(1, 'conversation.turn.started', { turnId: 'turn' }));
+    await waitUntil(() => harness.controller.getState().startedTurnId === 'turn', '当前轮次开始');
+    const pause = harness.controller.interruptActiveTurn();
+    harness.controller.setDraft('继续');
+    await harness.controller.send('queue');
+    assert(harness.sendCalls() === 0 && harness.controller.getState().draft === '', '暂停处理中应接收草稿，等停止完成后才能派发。');
+    harness.emit(conversationEvent(2, 'conversation.turn.completed', { turnId: 'turn', status: 'interrupted' }));
+    interrupted.resolve({ operation: { status: 'interrupted' }, conversation: { id: conversationId } });
+    await pause;
+    await waitUntil(() => harness.sendCalls() === 1, '暂停后派发继续消息');
+    assert(harness.sentMessages[0]?.content === '继续' && harness.sentMessages[0]?.delivery === 'queue', '继续消息应在原会话作为下一轮普通输入发送。');
+    return true;
+  } finally {
+    harness.controller.dispose();
+  }
+}
+
 /** 验证事件流五次失败停止，恢复按钮可重新连接，已有草稿不会丢失。 */
 async function verifyConnectionRetryBudget() {
   /** 初次连接正常，之后让实际控制器遇到连续读取失败。 */
@@ -2253,8 +2279,66 @@ if (process.argv.includes('--process-structure-only')) {
   process.exit(0);
 }
 
+function verifyDeliveryFailureOrder(): true {
+  let state: NativeSessionState = { ...createInitialSessionState(), conversationId, providerThreadId: threadId };
+  const earlier = '2026-12-09T07:39:05.429Z';
+  const later = '2026-12-09T07:40:47.407Z';
+  for (const [id, startedAt] of [
+    ['earlier', earlier],
+    ['later', later],
+  ] as const) {
+    state = sessionReducer(state, {
+      type: 'send_started',
+      clientUserMessageId: id,
+      durableClientUserMessageId: id,
+      draft: id,
+      attachments: [],
+      submittedAttachments: [],
+      browserSubmission: null,
+      contextDraft: state.contextDraft,
+      browserComments: [],
+      delivery: 'queue',
+      previousConversationState: state.conversationState,
+      startedAt,
+    });
+  }
+  const failed = {
+    id: 'earlier-submission',
+    clientUserMessageId: 'earlier',
+    content: 'earlier',
+    status: 'paused',
+    pausedReason: 'recovery_required',
+    error: { code: 'WRITER_BUSY', message: 'thread already has an active writer' },
+    createdAt: earlier,
+    position: 1,
+  };
+  const next = { ...failed, id: 'later-submission', clientUserMessageId: 'later', content: 'later', createdAt: later };
+  const orderedMessages = () =>
+    orderTranscriptItemsWithQueue(
+      state.itemOrder.map((key) => state.items[key]!),
+      state.queue,
+    )
+      .map((item) => item.text)
+      .join('|');
+  state = sessionReducer(state, { type: 'queue_hydrated', queue: { throughEventSeq: 1, state: { type: 'idle' }, submissions: [failed] } });
+  assert(orderedMessages() === 'earlier|later', '旧错误仍在队列时，新消息应显示在其下方。');
+  state = sessionReducer(state, { type: 'queue_hydrated', queue: { throughEventSeq: 2, state: { type: 'idle' }, submissions: [next] } });
+  assert(orderedMessages() === 'earlier|later', '旧提交退出队列后，后发消息取得队首位置也不能颠倒会话顺序。');
+  return true;
+}
+
+if (process.argv.includes('--delivery-failure-order-only')) {
+  console.log(JSON.stringify({ deliveryFailureOrder: verifyDeliveryFailureOrder() }));
+  process.exit(0);
+}
+
 if (process.argv.includes('--active-queue-projection-only')) {
   console.log(JSON.stringify({ activeTurnQueueProjection: await verifyActiveTurnQueueProjection() }));
+  process.exit(0);
+}
+
+if (process.argv.includes('--continuation-after-interrupt-only')) {
+  console.log(JSON.stringify({ continuationAfterInterrupt: await verifyContinuationAfterInterrupt() }));
   process.exit(0);
 }
 
@@ -2290,6 +2374,7 @@ if (process.argv.includes('--recovery-presentation-only')) {
   process.exit(0);
 }
 
+verifyDeliveryFailureOrder();
 const placementTakeover = await verifyPlacementEpochTakeover();
 console.log(JSON.stringify({ placementTakeover }));
 
@@ -2324,6 +2409,7 @@ const result =
           queuedRetryReconciliation,
           activeSnapshotWatermarkSubscription: await verifyActiveSnapshotWatermarkSubscription(),
           idleTransitionReleasesSubscription: await verifyIdleTransitionReleasesSubscription(),
+          continuationAfterInterrupt: await verifyContinuationAfterInterrupt(),
           providerStreamRecoveryStatus: await verifyProviderStreamRecoveryStatus(),
           connectionRetryBudget: await verifyConnectionRetryBudget(),
           failedTurnRetry: await verifyFailedTurnRetry(),

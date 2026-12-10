@@ -18,7 +18,7 @@ export function isUnacceptedTranscriptMessage(item: NativeSessionItemBuffer): bo
   return !(item.payload.delivery === 'steer_now' && item.status === 'steering');
 }
 
-/** 待发送消息按权威队列顺序放在记录末尾，恢复时不会被提交时间插回旧回复之前。 */
+/** 待发送消息留在历史末尾，已退出队列的气泡沿用首次显示时间。 */
 export function orderTranscriptItemsWithQueue(items: readonly NativeSessionItemBuffer[], queue: NativeQueueSnapshot | null): NativeSessionItemBuffer[] {
   /** 提交与客户端消息身份共同覆盖本地气泡和冷开队列投影。 */
   const positions = new Map<string, number>();
@@ -28,29 +28,31 @@ export function orderTranscriptItemsWithQueue(items: readonly NativeSessionItemB
     positions.set(submission.id, index);
     if (submission.clientUserMessageId) positions.set(submission.clientUserMessageId, index);
   });
-  /** 排序与失败记录插入共用接纳判断，避免两种展示各自把旧输入推向队尾。 */
-  const queuePosition = (item: NativeSessionItemBuffer): number | undefined => {
-    if (!isUnacceptedTranscriptMessage(item)) return undefined;
-    for (const id of [item.payload.submissionId, item.clientUserMessageId, item.durableClientUserMessageId]) {
-      if (typeof id === 'string' && positions.has(id)) return positions.get(id);
+  const history: NativeSessionItemBuffer[] = [];
+  const queued: { item: NativeSessionItemBuffer; position: number }[] = [];
+  const outsideQueue: NativeSessionItemBuffer[] = [];
+  for (const item of items) {
+    if (!isUnacceptedTranscriptMessage(item)) {
+      history.push(item);
+      continue;
     }
-    // 本地消息尚无队列回执时，也必须排在既有待发消息之后。
-    return submissions.length;
-  };
-  return [...items].sort((left, right) => {
-    /** 已有队列身份和等待本地回执的消息统一在历史末尾排序。 */
-    const leftPosition = queuePosition(left);
-    /** 同时比较两端，保证已确认历史位于待发队列之前。 */
-    const rightPosition = queuePosition(right);
-    if (leftPosition === undefined && rightPosition === undefined) {
-      // 已接纳历史已经由持久显示位置排好，队列层不得跨来源再次排序。
-      return 0;
+    const position = [item.payload.submissionId, item.clientUserMessageId, item.durableClientUserMessageId].map((id) => (typeof id === 'string' ? positions.get(id) : undefined)).find((position) => position !== undefined);
+    if (position === undefined) outsideQueue.push(item);
+    else queued.push({ item, position });
+  }
+  const shownAt = (item: NativeSessionItemBuffer) => item.timelineAt ?? item.messageCreatedAt ?? '';
+  queued.sort((left, right) => left.position - right.position || shownAt(left.item).localeCompare(shownAt(right.item)));
+  outsideQueue.sort((left, right) => shownAt(left).localeCompare(shownAt(right)));
+  /** 旧提交的气泡可能仍在正文中，队列缩短或新回执到达时仍按首次显示时间插入。 */
+  let nextOutsideQueue = 0;
+  for (const { item } of queued) {
+    const queuedAt = shownAt(item);
+    while (nextOutsideQueue < outsideQueue.length && shownAt(outsideQueue[nextOutsideQueue]!) < queuedAt) {
+      history.push(outsideQueue[nextOutsideQueue++]!);
     }
-    if (leftPosition === undefined) return -1;
-    if (rightPosition === undefined) return 1;
-    /** 同时等待本地回执时按首次显示时间排序，状态更新时间不能移动气泡。 */
-    return leftPosition - rightPosition || (left.timelineAt ?? '').localeCompare(right.timelineAt ?? '');
-  });
+    history.push(item);
+  }
+  return history.concat(outsideQueue.slice(nextOutsideQueue));
 }
 
 /** 沿用提交的稳定队列顺序，保留模型接手前的消息及发送失败后的重试入口。 */

@@ -1824,7 +1824,13 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
           // 恢复耗时随完整历史增长，固定超时无法区分“仍在加载”和“已经失败”。
           // 等待明确回包；宿主交接时由调用方 signal 结束本地等待。
           { timeoutMs: null, ...(input.signal ? { signal: input.signal } : {}) },
-        ),
+        ).catch((error: unknown) => {
+          if (error instanceof Error && error.message === `thread ${input.threadId} already has an active writer`) {
+            // 恢复被拒绝发生在 turn/start 之前，保留原消息供用户在写入者释放后继续。
+            throw Object.assign(new Error(error.message, { cause: error }), { code: 'ASTRA_CODEX_THREAD_WRITER_BUSY' });
+          }
+          throw error;
+        }),
       );
       const thread = parseThread(response.thread);
       const responseModel = typeof response.model === 'string' ? response.model : threadModels.get(thread.id);

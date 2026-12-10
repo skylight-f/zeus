@@ -59,10 +59,9 @@ function addPaths(target, paths) {
   }
 }
 
-function resolveCommittedRange() {
-  const requestedHead = process.env.ZEUS_VERIFY_HEAD?.trim();
+function resolveCommittedRange(requestedHead) {
   const head = hasCommit(requestedHead) ? requestedHead : 'HEAD';
-  const requestedBase = process.env.ZEUS_VERIFY_BASE?.trim();
+  const requestedBase = process.env.ASTRA_VERIFY_BASE?.trim() || process.env.ZEUS_VERIFY_BASE?.trim();
 
   if (hasCommit(requestedBase)) {
     return { base: requestedBase, head, source: '环境变量' };
@@ -78,10 +77,10 @@ function resolveCommittedRange() {
 function collectChangeContext() {
   const paths = new Set();
   const diffChecks = [];
-  const requestedHead = process.env.ZEUS_VERIFY_HEAD?.trim();
+  const requestedHead = process.env.ASTRA_VERIFY_HEAD?.trim() || process.env.ZEUS_VERIFY_HEAD?.trim();
 
   if (requestedHead) {
-    const range = resolveCommittedRange();
+    const range = resolveCommittedRange(requestedHead);
     if (range) {
       addPaths(paths, changedPaths(['diff', range.base, range.head]));
       diffChecks.push(['diff', '--check', range.base, range.head]);

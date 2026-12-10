@@ -56,9 +56,9 @@ jobs:
       RELEASE_TAG: ${{ inputs.tag }}
       ALIYUN_OIDC_PROVIDER_ARN: ${{ vars.ALIYUN_OIDC_PROVIDER_ARN }}
       ALIYUN_ROLE_ARN: ${{ vars.ALIYUN_ROLE_ARN }}
-      ASTRA_OSS_BUCKET: ${{ vars.ZEUS_OSS_BUCKET }}
-      ASTRA_OSS_REGION: ${{ vars.ZEUS_OSS_REGION }}
-      ASTRA_DOWNLOAD_BASE_URL: ${{ vars.ZEUS_DOWNLOAD_BASE_URL }}
+      ASTRA_OSS_BUCKET: ${{ vars.ASTRA_OSS_BUCKET || vars.ZEUS_OSS_BUCKET }}
+      ASTRA_OSS_REGION: ${{ vars.ASTRA_OSS_REGION || vars.ZEUS_OSS_REGION }}
+      ASTRA_DOWNLOAD_BASE_URL: ${{ vars.ASTRA_DOWNLOAD_BASE_URL || vars.ZEUS_DOWNLOAD_BASE_URL }}
     steps:
       - uses: actions/checkout@v4
         with:

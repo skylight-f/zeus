@@ -228,7 +228,7 @@ export async function packageMac({ dmg = false } = {}) {
       env: packageEnv,
     },
   );
-  verifyPackagedApp(appPath, { expectedElectronVersion: version });
+  verifyPackagedApp(appPath, { expectedElectronVersion: version, expectedAppVersion: appVersion });
   await verifyCodesignPackagedApp(appPath);
   /** 定位文件在签名完成后另存，不写入应用或磁盘映像。 */
   const symbols = await archivePackageSymbols({

@@ -185,6 +185,7 @@ export function ConversationComposer(props: ConversationComposerProps) {
   /** 本地送达等待不显示停止按钮，实际运行由 Provider 轮次接管。 */
   const active = selectHasActiveProviderTurn(props.state);
   const busy = Boolean(props.state.busyOperation);
+  const pausing = props.state.busyOperation?.startsWith('interrupt:') === true;
   const writable = props.readOnly !== true && props.state.conversationState !== 'legacy_readonly';
   const inputWritable = writable && props.inputBlocked !== true;
   /** 文件、图片和长文本附件可以单独发送。 */
@@ -194,6 +195,7 @@ export function ConversationComposer(props: ConversationComposerProps) {
   /** 正文、附件或上下文均可组成待发送草稿。 */
   const hasDraft = editorValue.trim().length > 0 || hasAttachments || hasContextDraft;
   const goalInputActive = goalInputScope === editorScopeKey && !props.goal;
+  const sendBlocked = busy && (!pausing || goalInputActive);
   /** 使用当前草稿的字符数判断能否创建目标。 */
   const goalCount = goalInputActive ? [...editorValue.trim()].length : 0;
   const goalDraftValid = goalCount > 0 && goalCount <= 4_000;
@@ -271,7 +273,7 @@ export function ConversationComposer(props: ConversationComposerProps) {
   /** 发送按钮明确允许采纳灰字；输入框 Enter 沿用原有草稿发送行为。 */
   function submit(nextDelivery: 'queue' | 'steer_now', acceptSuggestion = false): void {
     // 附件尚在导入时不能提交，避免正文先发出而附件随后落回草稿。
-    if (!inputWritable || busy || goalOperationBusy || isComposing || composingRef.current || inputResources.processing) return;
+    if (!inputWritable || sendBlocked || (busy && nextDelivery === 'steer_now') || goalOperationBusy || isComposing || composingRef.current || inputResources.processing) return;
     if (nextDelivery === 'queue' && !selectedCapability) return;
     // 点击按钮后编辑器已失去焦点，使用核对空原文的事务；失败时不发送或清空候选。
     if (acceptSuggestion && sendableSuggestion?.trim()) {
@@ -420,7 +422,7 @@ export function ConversationComposer(props: ConversationComposerProps) {
         void runGoalCommand(editorValue.trim());
         return;
       }
-      if (inputWritable && hasDraft && !busy) submit('queue');
+      if (hasDraft) submit('queue');
       return;
     }
     if (intent === 'escape' && goalInputActive) {
@@ -509,7 +511,7 @@ export function ConversationComposer(props: ConversationComposerProps) {
               textareaRef={textareaRef}
               projectId={props.projectId}
               language={props.language}
-              disabled={!inputWritable || busy || goalOperationBusy}
+              disabled={!inputWritable || sendBlocked || goalOperationBusy}
               ariaLabel={inputLabel}
               ariaKeyShortcuts="Tab Enter Shift+Enter Escape Meta+A Control+A"
               placeholder={props.inputBlocked ? copy.recoveredInputBlocked : copy.placeholder}
@@ -712,10 +714,10 @@ export function ConversationComposer(props: ConversationComposerProps) {
                   className="session-send-button"
                   aria-label={goalInputActive ? copy.createGoal : sendableSuggestion ? copy.sendSuggestion : copy.send}
                   onClick={() => (goalInputActive ? setGoalObjective(editorValue) : submit('queue', true))}
-                  disabled={!inputWritable || !settingsWritable || busy || goalOperationBusy || inputResources.processing || (goalInputActive ? !goalDraftValid : !hasSendableContent)}
-                  aria-busy={busy || goalOperationBusy || inputResources.processing || undefined}
+                  disabled={!inputWritable || !settingsWritable || sendBlocked || goalOperationBusy || inputResources.processing || (goalInputActive ? !goalDraftValid : !hasSendableContent)}
+                  aria-busy={sendBlocked || goalOperationBusy || inputResources.processing || undefined}
                 >
-                  {busy || goalOperationBusy || inputResources.processing ? <span className="session-command-spinner" aria-hidden="true" /> : <ArrowUp aria-hidden="true" weight="bold" />}
+                  {sendBlocked || goalOperationBusy || inputResources.processing ? <span className="session-command-spinner" aria-hidden="true" /> : <ArrowUp aria-hidden="true" weight="bold" />}
                 </Button>
               ) : (
                 <Button

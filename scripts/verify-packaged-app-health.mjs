@@ -234,10 +234,11 @@ function assertPackagedComputerSdk(appRoot) {
 }
 
 /** 验证包身份、内容及原生组件加载；成功不代表应用界面已启动或权限已授权。 */
-export function verifyPackagedApp(appPath, { expectedElectronVersion } = {}) {
+export function verifyPackagedApp(appPath, { expectedElectronVersion, expectedAppVersion } = {}) {
   const appRoot = resolve(appPath);
   /** 正式产物与测试产物分别校验，拒绝改名的系统小程序样本。 */
   const identity = verifyPackagedAppIdentity(appRoot, basename(appRoot) === `${distributionPackageIdentity('test').name}.app` ? 'test' : 'release');
+  if (expectedAppVersion && identity.version !== expectedAppVersion) throw new Error(`Astra 应用包的版本是 ${identity.version}，预期为 ${expectedAppVersion}。`);
   /** 校验实际装入包的运行时，依赖清单升级不能代替产物版本检查。 */
   const electronVersion = execFileSync('/usr/bin/plutil', ['-extract', 'CFBundleVersion', 'raw', '-o', '-', join(appRoot, 'Contents/Frameworks/Electron Framework.framework/Resources/Info.plist')], {
     encoding: 'utf8',
