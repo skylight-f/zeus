@@ -6,10 +6,10 @@
 
 本地优先的 AI 研发工作台 · macOS / Windows
 
-[官网](https://zeus-ai-workbench.imchenway.chatgpt.site/) · [下载](#下载与安装) · [产品导览](https://zeus-ai-workbench.imchenway.chatgpt.site/tour.html) · [问题反馈](https://github.com/skylight-f/zeus/issues)
+[官网](https://zeus-ai-workbench.imchenway.chatgpt.site/) · [下载](#下载与安装) · [升级](#升级-astra) · [产品导览](https://zeus-ai-workbench.imchenway.chatgpt.site/tour.html) · [问题反馈](https://github.com/skylight-f/zeus/issues)
 
 [![Latest release](https://img.shields.io/github/v/release/skylight-f/zeus?style=flat-square&color=7560D8&label=release)](https://github.com/skylight-f/zeus/releases/latest)
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-7560D8?style=flat-square)](LICENSE)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-7560D8?style=flat-square)](COPYING)
 
 <a href="https://zeus-ai-workbench.imchenway.chatgpt.site/">
   <img src=".github/assets/astra-hero.png" width="420" alt="Astra 品牌插画：坐在云上使用电脑的宙斯">
@@ -24,7 +24,7 @@ Astra 将项目任务、AI 会话、源码编辑、Git 和自动化协作整合�
 | 工作区 | 可以做什么 |
 | --- | --- |
 | **任务管理** | 在列表与看板之间切换，管理状态、优先级、标签和截止时间，关联任务会话。 |
-| **计划** | 在「全部计划」按需求、任务和 Bug 分组查看。禅道默认显示「指派给我」，也可查看「我参与的」或浏览「全部项目事项」。禅道列表在当前窗口内复用 5 分钟，点击「刷新禅道」可立即更新。按编号导入需求时默认选中当前 Astra 项目，确认前可换项目，导入后可在「已导入到 Astra」中找到。Astra 新建的事项推送后仍标为「Astra」。 |
+| **计划** | 在「全部计划」按需求、任务和 Bug 分组查看。点击 Astra 事项可在浮层中设置起止日期，再到甘特图查看排期。禅道默认显示「指派给我」，也可查看「我参与的」或浏览「全部项目事项」。禅道列表在当前窗口内复用 5 分钟，点击「刷新禅道」可立即更新。按编号导入需求时默认选中当前 Astra 项目，确认前可换项目，导入后可在「已导入到 Astra」中找到。Astra 新建的事项推送后仍标为「Astra」。 |
 | **源码** | 浏览目录、搜索文件、多标签编辑与保存，在查看改动时定位到对应源码。 |
 | **Git** | 查看多仓库状态、Diff 和提交历史，管理分支、比较改动并处理合并。 |
 | **自定义命令** | 配置全局或项目命令，设置参数与超时，查看运行日志、生成文件和执行历史。 |
@@ -53,7 +53,7 @@ Astra 将项目任务、AI 会话、源码编辑、Git 和自动化协作整合�
 
 在 [Astra 最新发布](https://github.com/skylight-f/zeus/releases/latest)下载当前系统对应的安装包。
 
-macOS 也可以通过 Homebrew 安装。
+macOS 13 或更高版本的 Apple Silicon Mac 可通过 Homebrew 安装。
 
 ```bash
 brew install --cask skylight-f/tap/astra
@@ -72,18 +72,17 @@ brew install --cask skylight-f/tap/astra
 
 </details>
 
-<details>
-<summary><strong>如何升级</strong></summary>
+### 升级 Astra
 
-Homebrew 用户：
+通过 Homebrew 安装的用户可以先保存工作并退出 Astra，再运行以下命令。
 
 ```bash
-brew upgrade --cask skylight-f/tap/astra
+brew update && brew upgrade --cask skylight-f/tap/astra
 ```
 
-手动安装用户：先退出 Astra，再从[下载与安装](#下载与安装)获取对应系统与架构的安装包，完成升级。更新内容与签名状态请查看[最新发布](https://github.com/skylight-f/zeus/releases/latest)中的发布说明和清单。
+升级后可运行 `brew list --cask --versions astra` 查看已安装版本。
 
-</details>
+通过安装包安装的用户可以在「Astra → 检查更新…」查看新版本。也可以先退出 Astra，再下载并安装对应系统与架构的安装包。更新内容、签名和公证状态见对应版本的发布说明和清单。[查看最新发布](https://github.com/skylight-f/zeus/releases/latest)
 
 ## 开始使用
 
@@ -101,13 +100,23 @@ Astra 采用本地优先的工作方式。使用外部模型、插件或集成�
 开发环境使用 **Node.js 24.x** 和 **pnpm 10.31.0**。
 
 ```bash
-git clone https://github.com/imchenway/zeus.git
-cd astra
+git clone --branch develop https://github.com/skylight-f/zeus.git
+cd zeus
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
 开发模式默认使用独立数据目录，与安装版数据隔离。
+
+### 更新已有源码
+
+在本项目目录内执行以下命令，拉取当前跟踪分支的更新并按锁文件同步依赖。
+
+```bash
+git pull --ff-only
+pnpm install --frozen-lockfile
+pnpm dev
+```
 
 <details>
 <summary><strong>原生构建与验证</strong></summary>
@@ -137,4 +146,4 @@ pnpm verify:publish
 
 ## 许可证
 
-Astra 使用 [Apache-2.0](LICENSE) 许可证。
+Astra 的桌面应用按 GPL-3.0 分发。原有源码的 Apache-2.0 条款和第三方归属说明随项目保留。[GPL-3.0](COPYING) · [Apache-2.0](LICENSE) · [第三方声明](NOTICE)
