@@ -714,15 +714,13 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
     }
     return result;
   }, [turnRows, navigationEntries]);
-  const defaultExpandedRowKeys = useMemo(() => defaultExpandedTurnProcessKeys(baseTurnRows, props.state.turnsByProviderId, props.state.terminalTurnIds), [props.state.terminalTurnIds, props.state.turnsByProviderId, baseTurnRows]);
   const expandedRowKeys = useMemo(() => {
-    const expanded = new Set(defaultExpandedRowKeys);
+    const expanded = new Set<string>();
     for (const [rowKey, open] of rowExpansionOverrides) {
       if (open) expanded.add(rowKey);
-      else expanded.delete(rowKey);
     }
     return expanded;
-  }, [defaultExpandedRowKeys, rowExpansionOverrides]);
+  }, [rowExpansionOverrides]);
   /** 文本变化不重建虚拟窗口键数组。 */
   const previousTurnRowKeys = useRef<string[]>([]);
   const turnRowKeys = useMemo(() => {
@@ -1527,6 +1525,12 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
       const turnActive = turn ? isActiveSessionTurn(turn) : row.live;
       /** 只有当前输入所属的活动轮次显示外置进展。 */
       const processLive = row.live && turnActive;
+      const latestActivity = processLive
+        ? row.segments
+            .flatMap((segment) => segment.rows)
+            .findLast((child) => child.kind === 'activity')
+            ?.items.at(-1)
+        : undefined;
       /** 逐段进展使用真实操作数量；最终正文可见后的整轮入口改用实际用时。 */
       const processActivityCount = Math.max(row.systemMessageBoundary ? 0 : (row.processGroup?.itemCount ?? 0), turnProcessActivityCount(row.segments));
       /** 过程展开后保留原始顺序；完成轮次的中途说明也在这里回看。 */
@@ -1582,6 +1586,7 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
                 language={props.language}
                 afterSummary={agentProgress}
                 summaryLabel={summaryLabel}
+                latestActivity={latestActivity}
                 itemCount={row.replyVisible || (handoff && isTurnSummary) ? undefined : processActivityCount}
                 loading={Boolean(row.loadMore && processPaging?.loading)}
                 error={row.loadMore ? processPaging?.error : null}
@@ -1615,6 +1620,7 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
               language={props.language}
               afterSummary={agentProgress}
               summaryLabel={summaryLabel}
+              latestActivity={latestActivity}
               turn={handoff || (turnActive && !row.replyVisible) || !isTurnSummary ? undefined : turn}
               replyVisible={row.replyVisible}
               requests={props.state.pendingRequests}
@@ -3308,29 +3314,6 @@ function turnProcessExpansionKey(identity: string): string {
 
 function turnByAnyIdentity(turnsByProviderId: NativeSessionState['turnsByProviderId'], identity: string) {
   return turnsByProviderId[identity] ?? Object.values(turnsByProviderId).find((turn) => turn.id === identity || turn.providerTurnId === identity);
-}
-
-function defaultExpandedTurnProcessKeys(rows: readonly TranscriptTurnRow[], turnsByProviderId: NativeSessionState['turnsByProviderId'], terminalTurnIds: NativeSessionState['terminalTurnIds']): ReadonlySet<string> {
-  /** 运行中与已完成过程统一默认收起，仅异常中断仍主动暴露最后现场。 */
-  const expanded = new Set<string>();
-  let latestTurnId: string | null = null;
-  for (let index = rows.length - 1; index >= 0; index -= 1) {
-    latestTurnId = transcriptTurnRowTurnId(rows[index]!);
-    if (latestTurnId) break;
-  }
-  if (!latestTurnId) return expanded;
-
-  const turn = turnByAnyIdentity(turnsByProviderId, latestTurnId);
-  const providerTurnId = turn?.providerTurnId;
-  const interrupted = terminalTurnIds[latestTurnId] === 'interrupted' || (providerTurnId ? terminalTurnIds[providerTurnId] === 'interrupted' : false) || turn?.status === 'interrupted';
-  if (!interrupted) return expanded;
-
-  // 编排层会把意外退出后的轮次写成 interrupted 终态，但产品语义仍是“过程没有正常结束”。
-  // 只让最后一轮中断过程默认展开，避免旧中断记录把整段历史长期撑开；用户仍可手动收起。
-  const interruptedTurnIds = new Set([latestTurnId, providerTurnId, turn?.id].filter((turnId): turnId is string => Boolean(turnId)));
-  const latestInterruptedProcess = [...rows].reverse().find((row): row is TranscriptTurnWorkRow => row.kind === 'turn_work' && interruptedTurnIds.has(row.turnId));
-  if (latestInterruptedProcess) expanded.add(turnProcessExpansionKey(latestInterruptedProcess.key));
-  return expanded;
 }
 
 function transcriptTurnRowTurnId(row: TranscriptViewportRow): string | null {

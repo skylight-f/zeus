@@ -1,5 +1,7 @@
 import { distributionAppName } from '../tooling/distribution.js';
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { ArrowRightIcon } from '@phosphor-icons/react/dist/csr/ArrowRight';
+import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown';
 import type { CodexOfficialRateWindow, UsageModelCostBreakdown, UsageModelOutputRateBreakdown, UsageOverviewSnapshot, UsageProviderSummary, UsageOverviewRange, CodexLocalUsageTotals } from '@astra/shared';
 import { isCodexSubscriptionUsage, hasPositiveCodexCredits, formatCodexCredits } from '@astra/shared';
 import type { AppShellSettings, DashboardClient } from '../apiClient.js';
@@ -15,11 +17,6 @@ type UsageClient = Pick<DashboardClient, 'loadUsageOverview' | 'subscribeEvents'
 const applicationName = new URLSearchParams(window.location.search).get('applicationName')?.trim() || distributionAppName;
 
 const overviewRangeOrder: UsageOverviewRange[] = ['today', '7d', '30d', 'all'];
-type ChartDimension = 'tokens' | 'cost';
-type ChartSource = 'local' | 'account';
-type DailySlot = { date: string; value: number | null; complete: boolean };
-const chartDimensionStorageKey = 'zeus.menu-bar-usage.chart-dimension';
-
 const snapshotStorageKey = 'zeus.menu-bar-usage.snapshot';
 const selectionStorageKey = 'zeus.menu-bar-usage.selection';
 /** 菜单栏独立保存供应商顺序，不改变供应商配置或后台统计顺序。 */
@@ -27,16 +24,15 @@ const providerOrderStorageKey = 'zeus.menu-bar-usage.provider-order';
 
 const copy = {
   'zh-CN': {
-    all: '全部',
     overviewRanges: { today: '今日', '7d': '近 7 日', '30d': '近 30 日', all: '全部' },
     overview: '统计范围',
-    tokens: 'Token',
+    tokens: 'Token 总量',
     outputRate: '输出速率',
     estimatedCost: '估算费用',
     equivalentCost: 'API 等价费用',
     equivalentCostHint: '按 API 单价换算的等价费用，不代表订阅实际扣款。',
     remainingCredits: '剩余点数',
-    allProviders: '全部供应源',
+    allProviders: '全部供应商',
     providers: '供应商',
     reorderHelp: '拖动排序，或按 ↑ ↓ 调整顺序',
     reorder: '排序',
@@ -45,60 +41,37 @@ const copy = {
     noProvidersDetail: '使用 AI 后，这里会显示各个服务的用量。',
     quota: '配额剩余',
     noQuota: '暂无官方配额数据',
-    todayToken: '今日 token',
-    available: '可用',
-    localOnly: '本机统计',
-    staleStatus: '数据过期',
     signedOut: '未登录',
-    unavailableStatus: '配额异常',
-    removedStatus: '已移除',
-    officialAndLocal: `官方配额 + ${applicationName} 本地统计`,
-    localQuotaUnavailable: `${applicationName} 本地统计；官方配额暂不可用`,
-    localQuotaSignIn: `${applicationName} 本地统计；登录后可查看官方配额`,
     today: `今日 ${applicationName} Token`,
     todayShort: `今日 ${applicationName} Token`,
     todaySummary: '今日',
-    sevenDays: `近 7 日 ${applicationName} Token`,
-    sevenDaysShort: `近 7 日 ${applicationName}`,
-    sevenDaysSummary: '近 7 日',
     cache: '缓存命中率',
     cacheUnsupported: '供应源未提供',
-    cost: '近 7 日估算费用',
-    costShort: '7 日估算费用',
     pricingBackfill: '含历史补算：按补价时价格估算',
     noPrice: '暂无价格',
-    recentUsage: `${applicationName} 本地 Token`,
-    accountRecentUsage: 'Codex 账户 Token',
-    statisticsSource: '统计来源',
-    localSource: `${applicationName} 本地统计`,
-    accountSource: 'Codex 账户统计',
-    accountSourceHint: '账户统计包含其他客户端的 Token；官方未提供每日费用。',
+    localUsage: `${applicationName} 本机用量`,
+    sevenDayTrend: '近 7 日 Token 趋势',
     costDetail: '查看模型费用依据',
     unitPrice: '单价',
     consumedTokens: '消耗 Token',
     model: '模型',
-    officialUsageUnavailable: '官方账户暂未提供日用量',
     insufficientHistory: '用量积累后显示趋势',
     missingDay: '暂无数据',
-    fullStatistics: '用量详情',
+    fullStatistics: '查看用量详情',
     showAstra: `显示 ${applicationName}`,
-    quitAstra: `退出 ${applicationName}`,
     retry: '重新读取',
     stale: '上次成功结果',
     failed: '暂时无法更新用量',
-    failedDetail: '未能读取本地用量数据，请重试。',
     codexOnlyCompatibility: '当前后台版本只能显示 Codex 用量；后台更新后将显示其他服务。',
-    updated: '更新于',
-    resets: '重置于',
+    resets: '重置',
     subscription: '订阅账户',
     api: 'API 供应源',
     deleted: '配置已移除，历史用量保留',
   },
   'en-US': {
-    all: 'All',
     overviewRanges: { today: 'Today', '7d': '7 days', '30d': '30 days', all: 'All' },
     overview: 'Statistics range',
-    tokens: 'Tokens',
+    tokens: 'Total tokens',
     outputRate: 'Output rate',
     estimatedCost: 'Estimated cost',
     equivalentCost: 'API equivalent cost',
@@ -113,50 +86,28 @@ const copy = {
     noProvidersDetail: 'Usage for each AI service appears here after you use it.',
     quota: 'Quota remaining',
     noQuota: 'No official quota data',
-    todayToken: 'Today tokens',
-    available: 'Available',
-    localOnly: 'Local stats',
-    staleStatus: 'Stale data',
     signedOut: 'Signed out',
-    unavailableStatus: 'Quota error',
-    removedStatus: 'Removed',
-    officialAndLocal: `Official quota + ${applicationName} local stats`,
-    localQuotaUnavailable: `${applicationName} local stats; official quota unavailable`,
-    localQuotaSignIn: `${applicationName} local stats; sign in for official quota`,
     today: `${applicationName} tokens today`,
     todayShort: `${applicationName} today`,
     todaySummary: 'Today',
-    sevenDays: `${applicationName} tokens in 7 days`,
-    sevenDaysShort: `${applicationName} · 7 days`,
-    sevenDaysSummary: '7 days',
     cache: 'Cache hit rate',
     cacheUnsupported: 'Not provided',
-    cost: 'Estimated cost · 7 days',
-    costShort: '7-day estimate',
     pricingBackfill: 'Includes historical usage estimated at backfill-time prices',
     noPrice: 'No pricing',
-    recentUsage: `${applicationName} local tokens`,
-    accountRecentUsage: 'Codex account tokens',
-    statisticsSource: 'Statistics source',
-    localSource: `${applicationName} local stats`,
-    accountSource: 'Codex account stats',
-    accountSourceHint: 'Account tokens include other clients; official daily cost is unavailable.',
+    localUsage: `${applicationName} local usage`,
+    sevenDayTrend: 'Tokens over the last 7 days',
     costDetail: 'View model cost details',
     unitPrice: 'Unit price',
     consumedTokens: 'Tokens used',
     model: 'Model',
-    officialUsageUnavailable: 'Official daily account usage is unavailable',
     insufficientHistory: 'A trend appears after usage is recorded',
     missingDay: 'No data',
     fullStatistics: 'Usage details',
     showAstra: `Show ${applicationName}`,
-    quitAstra: `Quit ${applicationName}`,
     retry: 'Reload',
     stale: 'Last successful result',
     failed: 'Usage cannot be updated',
-    failedDetail: 'Local usage data could not be read. Please retry.',
     codexOnlyCompatibility: 'The current background service can only show Codex usage. Other services will appear after it is updated.',
-    updated: 'Updated',
     resets: 'Resets',
     subscription: 'Subscription',
     api: 'API provider',
@@ -237,8 +188,8 @@ export function MenuBarUsageWindow(props: { client: UsageClient; language: Langu
     );
     const refreshWhenShown = () => void load('if-stale');
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      if (document.querySelector('.menu-bar-usage-cost-detail:popover-open')) return;
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (document.querySelector('.menu-bar-usage-cost-detail:popover-open, .menu-bar-usage-provider-select:open')) return;
       event.preventDefault();
       void window.astra?.hideMenuBarUsage?.();
     };
@@ -263,20 +214,6 @@ export function MenuBarUsageWindow(props: { client: UsageClient; language: Langu
   const select = (providerId: string) => {
     setSelection(providerId);
     storeSelection(providerId);
-  };
-  const handleTabKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
-    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-    const tabs = Array.from(event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? []);
-    const currentIndex = tabs.indexOf(event.currentTarget);
-    if (currentIndex < 0 || tabs.length === 0) return;
-
-    const nextIndex = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (currentIndex + (event.key === 'ArrowLeft' ? -1 : 1) + tabs.length) % tabs.length;
-    const nextTab = tabs[nextIndex];
-    if (!nextTab) return;
-
-    event.preventDefault();
-    nextTab.click();
-    nextTab.focus();
   };
   /** 已保存供应商按偏好排列，新出现的供应商沿用后台顺序追加。 */
   const providerRanks = new Map(providerOrder.map((id, index) => [id, index]));
@@ -341,26 +278,17 @@ export function MenuBarUsageWindow(props: { client: UsageClient; language: Langu
           </span>
         </header>
 
-        <nav className="menu-bar-usage-tabs" role="tablist" aria-label={text.allProviders}>
-          <button type="button" role="tab" aria-selected={selection === 'all'} tabIndex={selection === 'all' ? 0 : -1} onClick={() => select('all')} onKeyDown={handleTabKeyDown}>
-            {text.all}
-          </button>
-          {providers.map((provider) => (
-            <button
-              key={provider.providerId}
-              type="button"
-              role="tab"
-              aria-label={providerDisplayName(provider)}
-              aria-selected={selection === provider.providerId}
-              tabIndex={selection === provider.providerId ? 0 : -1}
-              title={provider.deleted ? providerDisplayName(provider) : undefined}
-              onClick={() => select(provider.providerId)}
-              onKeyDown={handleTabKeyDown}
-            >
-              {providerDisplayName(provider, true)}
-            </button>
-          ))}
-        </nav>
+        <div className="menu-bar-usage-provider-picker">
+          <select className="menu-bar-usage-provider-select" aria-label={text.providers} value={selectedProvider?.providerId ?? 'all'} disabled={providers.length === 0} onChange={(event) => select(event.currentTarget.value)}>
+            <option value="all">{text.allProviders}</option>
+            {providers.map((provider) => (
+              <option key={provider.providerId} value={provider.providerId}>
+                {providerDisplayName(provider)}
+              </option>
+            ))}
+          </select>
+          <CaretDownIcon aria-hidden="true" />
+        </div>
 
         <div className="menu-bar-usage-status-stack">
           {snapshot?.providerCoverage === 'codex-only-compatibility' ? (
@@ -370,7 +298,7 @@ export function MenuBarUsageWindow(props: { client: UsageClient; language: Langu
           ) : null}
         </div>
 
-        <div className="menu-bar-usage-content" role="tabpanel">
+        <div className="menu-bar-usage-content">
           {!snapshot && error ? (
             <UsageLoadFailure error={error} language={surfaceSettings.language} loading={loading} onRetry={() => load('force')} />
           ) : !snapshot ? (
@@ -383,14 +311,12 @@ export function MenuBarUsageWindow(props: { client: UsageClient; language: Langu
         </div>
 
         <footer className="menu-bar-usage-actions">
-          <button className="menu-bar-usage-primary-action" type="button" onClick={() => void window.astra?.openMenuBarUsageSettings?.('usage')}>
-            {text.fullStatistics}
-          </button>
           <button type="button" onClick={() => void window.astra?.showMainWindowFromMenuBarUsage?.()}>
             {text.showAstra}
           </button>
-          <button type="button" onClick={() => void window.astra?.quitFromMenuBarUsage?.()}>
-            {text.quitAstra}
+          <button className="menu-bar-usage-primary-action" type="button" onClick={() => void window.astra?.openMenuBarUsageSettings?.('usage')}>
+            {text.fullStatistics}
+            <ArrowRightIcon aria-hidden="true" />
           </button>
         </footer>
       </section>
@@ -524,6 +450,7 @@ function ProviderDetail(props: { provider: UsageProviderSummary; language: Langu
   const text = copy[language];
   const [range, setRange] = useState<UsageOverviewRange>('7d');
   const summary = provider.overviewRanges[range];
+  const today = provider.overviewRanges.today;
   const local = summary.local;
   const complete = summary.complete === true;
   const equivalentCost = isCodexSubscriptionUsage(provider);
@@ -531,179 +458,115 @@ function ProviderDetail(props: { provider: UsageProviderSummary; language: Langu
   return (
     <article className="menu-bar-usage-detail">
       <ProviderSummaryCard provider={provider} language={language} />
-      <nav className="menu-bar-usage-range" aria-label={text.overview}>
-        {overviewRangeOrder.map((entry) => (
-          <button key={entry} type="button" aria-pressed={range === entry} onClick={() => setRange(entry)}>
-            {text.overviewRanges[entry]}
-          </button>
-        ))}
-      </nav>
-      <dl className="menu-bar-usage-metrics">
-        <Metric label={text.tokens} value={formatIncompleteTokens(local.totalTokens, summary.complete, language)} />
-        <Metric label={text.cache} value={!complete ? '—' : provider.cacheUsageAvailable ? formatPercent(local.cacheHitRate, language, '—') : text.cacheUnsupported} />
-        <Metric label={costLabel} accessibleLabel={equivalentCost ? text.equivalentCostHint : costLabel} value={complete ? formatCost(local, language, text.noPrice) : '—'} costBreakdown={summary.costBreakdown} language={language} />
-        <Metric label={text.outputRate} value={local.outputTokensPerSecond == null ? '—' : `${formatTokens(local.outputTokensPerSecond, language)} / s`} outputRateBreakdown={summary.outputRateBreakdown} language={language} />
-      </dl>
-      {local.hasBackfilledPricing && <small className="menu-bar-usage-account-source">{text.pricingBackfill}</small>}
-      <DailyBars key={provider.providerId} provider={provider} language={language} />
+      <section className="menu-bar-usage-local" aria-label={text.localUsage}>
+        <header className="menu-bar-usage-local-header">
+          <h2>{text.localUsage}</h2>
+          {range !== 'today' ? (
+            <small>
+              {text.todaySummary} <strong>{formatIncompleteTokens(today.local.totalTokens, today.complete, language)} Token</strong>
+            </small>
+          ) : null}
+        </header>
+        <div className="menu-bar-usage-range" role="group" aria-label={text.overview}>
+          {overviewRangeOrder.map((entry) => (
+            <button key={entry} type="button" aria-pressed={range === entry} onClick={() => setRange(entry)}>
+              {text.overviewRanges[entry]}
+            </button>
+          ))}
+        </div>
+        <dl className="menu-bar-usage-metrics">
+          <Metric label={text.tokens} value={formatIncompleteTokens(local.totalTokens, summary.complete, language)} />
+          <Metric label={costLabel} accessibleLabel={equivalentCost ? text.equivalentCostHint : costLabel} value={complete ? formatCost(local, language, text.noPrice) : '—'} costBreakdown={summary.costBreakdown} language={language} />
+          <Metric label={text.cache} value={!complete ? '—' : provider.cacheUsageAvailable ? formatPercent(local.cacheHitRate, language, '—') : text.cacheUnsupported} />
+          <Metric label={text.outputRate} value={local.outputTokensPerSecond == null ? '—' : `${formatTokens(local.outputTokensPerSecond, language)} Token/s`} outputRateBreakdown={summary.outputRateBreakdown} language={language} />
+        </dl>
+        {local.hasBackfilledPricing && <small className="menu-bar-usage-data-note">{text.pricingBackfill}</small>}
+      </section>
+      <DailyBars provider={provider} language={language} />
     </article>
   );
 }
 
-/** 展示状态栏可见的官方额度窗口。 */
+/** 官方额度按自身周期展示，不受本机统计范围影响。 */
 function ProviderSummaryCard(props: { provider: UsageProviderSummary; language: Language }) {
   const { provider, language } = props;
   const text = copy[language];
-  const name = providerDisplayName(provider);
-  const todayValue = formatIncompleteTokens(provider.overviewRanges.today.local.totalTokens, provider.overviewRanges.today.complete, language);
-  const visibleWindows = menuBarRateLimitWindows(provider);
-  /** 无官方额度时保留原有空态；多项额度按官方顺序逐一显示。 */
-  const windows = visibleWindows.length ? visibleWindows : [undefined];
-  /** 读屏摘要与可见额度保持一致。 */
-  const quotaSummary = visibleWindows.map((window) => `${windowRemainingLabel(window, language)} ${formatPercent(window.remainingPercent / 100, language)}`).join('，') || text.noQuota;
-  const source = visibleWindows.length ? text.officialAndLocal : provider.officialState === 'signed_out' ? text.localQuotaSignIn : text.localQuotaUnavailable;
+  const windows = menuBarRateLimitWindows(provider);
+  if (windows.length === 0) {
+    if (!provider.officialState || provider.officialState === 'unsupported') return null;
+    return <small className="menu-bar-usage-data-note">{provider.officialState === 'signed_out' ? text.signedOut : text.noQuota}</small>;
+  }
   return (
-    <section className="menu-bar-usage-account-card" aria-label={`${name}，${quotaSummary}，${text.todayToken} ${todayValue}`}>
-      <div className="menu-bar-usage-account-body">
-        <div className="menu-bar-usage-account-quotas">
-          {windows.map((window, index) => {
-            /** 名称包含额度池和周期，同名的短期与长期额度也能区分。 */
-            const quotaHeading = window ? windowRemainingLabel(window, language) : text.quota;
-            /** 百分比使用该窗口的官方余额，空态不推算额度。 */
-            const quotaValue = window ? formatPercent(window.remainingPercent / 100, language) : text.noQuota;
-            return (
-              <div key={`${window?.limitId ?? 'default'}-${window?.kind ?? 'empty'}-${index}`} className="menu-bar-usage-account-quota" data-empty={window ? 'false' : 'true'}>
-                <small title={quotaHeading}>{quotaHeading}</small>
-                <strong>{quotaValue}</strong>
-                {window ? (
-                  <>
-                    <span className="menu-bar-usage-progress" role="progressbar" aria-label={quotaHeading} aria-valuemin={0} aria-valuemax={100} aria-valuenow={window.remainingPercent}>
-                      <i style={{ inlineSize: `${Math.max(0, Math.min(100, window.remainingPercent))}%` }} />
-                    </span>
-                    {index === 0 && provider.providerId === 'codex' && hasPositiveCodexCredits(provider.officialCreditBalance) ? (
-                      <small title={provider.officialCreditBalance ?? undefined}>
-                        {text.remainingCredits} {formatCodexCredits(provider.officialCreditBalance, language)}
-                      </small>
-                    ) : null}
-                    <time dateTime={window.resetsAt ? new Date(window.resetsAt * 1_000).toISOString() : undefined} title={window.resetsAt ? formatReset(window.resetsAt, language, text.resets) : undefined}>
-                      {window.resetsAt ? formatReset(window.resetsAt, language, text.resets) : '—'}
-                    </time>
-                  </>
-                ) : provider.officialState === 'signed_out' ? (
-                  <small>{text.signedOut}</small>
+    <section className="menu-bar-usage-account-card" aria-label={text.quota}>
+      {windows.map((window, index) => {
+        const quotaHeading = windowRemainingLabel(window, provider, language);
+        const quotaValue = formatPercent(window.remainingPercent / 100, language);
+        const resetsAt = window.resetsAt;
+        const showCredits = index === 0 && provider.providerId === 'codex' && hasPositiveCodexCredits(provider.officialCreditBalance);
+        return (
+          <div key={`${window.limitId ?? 'default'}-${window.kind}-${index}`} className="menu-bar-usage-account-quota">
+            <div className="menu-bar-usage-quota-heading">
+              <span>{quotaHeading}</span>
+              <strong>{quotaValue}</strong>
+            </div>
+            <span className="menu-bar-usage-progress" role="progressbar" aria-label={quotaHeading} aria-valuemin={0} aria-valuemax={100} aria-valuenow={window.remainingPercent}>
+              <i style={{ inlineSize: `${Math.max(0, Math.min(100, window.remainingPercent))}%` }} />
+            </span>
+            {resetsAt || showCredits ? (
+              <div className="menu-bar-usage-quota-meta">
+                {resetsAt ? <time dateTime={new Date(resetsAt * 1_000).toISOString()}>{formatReset(resetsAt, language, text.resets)}</time> : null}
+                {showCredits ? (
+                  <small title={provider.officialCreditBalance ?? undefined}>
+                    {text.remainingCredits} {formatCodexCredits(provider.officialCreditBalance, language)}
+                  </small>
                 ) : null}
               </div>
-            );
-          })}
-        </div>
-        <div className="menu-bar-usage-account-today">
-          <small>{text.todayToken}</small>
-          <strong>{todayValue}</strong>
-        </div>
-      </div>
-
-      <small className="menu-bar-usage-account-source" title={source}>
-        {source}
-      </small>
+            ) : null}
+          </div>
+        );
+      })}
     </section>
   );
 }
 
-/** 按原统计来源展示每日柱形、日期与数值，缺失数据不推算成零。 */
-function DailyBars(props: { provider: UsageProviderSummary; language: Language }) {
-  const text = copy[props.language];
-  /** Codex 可切换来源，首次展示本机账本；其他供应商始终使用本机账本。 */
-  const [source, setSource] = useState<'local' | 'account'>('local');
-  const [localDimension, setLocalDimension] = useState<ChartDimension>(readStoredChartDimension);
-  const codex = props.provider.providerId === 'codex';
-  const accountUsage = codex && source === 'account';
-  const dimension: ChartDimension = accountUsage ? 'tokens' : localDimension;
-  const costDimension = dimension === 'cost';
-  const costLabel = isCodexSubscriptionUsage(props.provider) ? text.equivalentCost : text.estimatedCost;
-  const buckets = accountUsage ? (props.provider.dailyAccount ?? null) : props.provider.dailyLocal;
-  const label = costDimension ? costLabel : accountUsage ? text.accountRecentUsage : text.recentUsage;
-  const sourcePicker = codex ? (
-    <label className="menu-bar-usage-chart-source-picker" title={accountUsage ? text.accountSourceHint : text.localSource}>
-      <span className="menu-bar-usage-sr-only">{text.statisticsSource}</span>
-      <select aria-label={text.statisticsSource} value={source} onChange={(event) => setSource(event.currentTarget.value === 'account' ? 'account' : 'local')}>
-        <option value="local">{text.localSource}</option>
-        <option value="account">{text.accountSource}</option>
-      </select>
-    </label>
-  ) : null;
-  if (buckets === null)
-    return (
-      <div className="menu-bar-usage-chart-empty">
-        {sourcePicker ?? <span>{label}</span>}
-        <small>{text.officialUsageUnavailable}</small>
-      </div>
-    );
-  if (buckets.length === 0 && (accountUsage || !props.provider.collectionStartedAt))
-    return (
-      <div className="menu-bar-usage-chart-empty">
-        {sourcePicker ?? <span>{label}</span>}
-        <small>{text.insufficientHistory}</small>
-      </div>
-    );
-  const slots = buildDailySlots(props.provider, dimension, accountUsage ? 'account' : 'local');
-  const maximum = Math.max(...slots.flatMap((slot) => (slot.value && slot.value > 0 ? [slot.value] : [])), 1);
-  const todayValue = accountUsage
-    ? formatOptionalTokens(props.provider.accountTodayTokens, props.language)
-    : formatIncompleteTokens(props.provider.overviewRanges.today.local.totalTokens, props.provider.overviewRanges.today.complete, props.language);
-  const sevenDayValue = accountUsage
-    ? formatOptionalTokens(props.provider.accountSevenDayTokens, props.language)
-    : formatIncompleteTokens(props.provider.overviewRanges['7d'].local.totalTokens, props.provider.overviewRanges['7d'].complete, props.language);
+/** 趋势始终使用最近七个自然日的本机 Token，保留缺失与零用量的区别。 */
+function DailyBars({ provider, language }: { provider: UsageProviderSummary; language: Language }) {
+  const text = copy[language];
+  const slots = buildDailySlots(provider);
+  const maximum = Math.max(1, ...slots.map((slot) => slot.value ?? 0));
   return (
-    <figure className="menu-bar-usage-bars" aria-label={`${providerDisplayName(props.provider)} ${label}`}>
-      <figcaption>
-        {sourcePicker ?? <span>{label}</span>}
-        <dl>
-          <div>
-            <dt>{text.todaySummary}</dt>
-            <dd>{todayValue}</dd>
+    <figure className="menu-bar-usage-bars">
+      <figcaption>{text.sevenDayTrend}</figcaption>
+      {slots.every((slot) => slot.value === null) ? (
+        <small className="menu-bar-usage-data-note">{text.insufficientHistory}</small>
+      ) : (
+        <>
+          <ol className="menu-bar-usage-bars-plot" aria-label={text.sevenDayTrend}>
+            {slots.map(({ date, value, incomplete }) => {
+              const dateLabel = formatShortDate(date, language);
+              const usageLabel = value === null ? text.missingDay : `${incomplete ? '≥' : ''}${formatTokens(value, language)} Token`;
+              return (
+                <li key={date} title={`${dateLabel} · ${usageLabel}`}>
+                  <span className="menu-bar-usage-sr-only">
+                    {dateLabel} · {usageLabel}
+                  </span>
+                  {value === null ? (
+                    <span className="menu-bar-usage-bar-missing" aria-hidden="true">
+                      —
+                    </span>
+                  ) : (
+                    <span className="menu-bar-usage-bar" data-zero={value === 0} aria-hidden="true" style={value === 0 ? undefined : { blockSize: `${(value / maximum) * 100}%` }} />
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+          <div className="menu-bar-usage-bars-dates" aria-hidden="true">
+            <span>{formatShortDate(slots[0].date, language)}</span>
+            <span>{formatShortDate(slots[slots.length - 1].date, language)}</span>
           </div>
-          <div>
-            <dt>{text.sevenDaysSummary}</dt>
-            <dd>{sevenDayValue}</dd>
-          </div>
-        </dl>
-      </figcaption>
-      {!accountUsage ? (
-        <nav className="menu-bar-usage-range" aria-label={label}>
-          {(['tokens', 'cost'] as const).map((entry) => (
-            <button
-              key={entry}
-              type="button"
-              aria-pressed={dimension === entry}
-              onClick={() => {
-                setLocalDimension(entry);
-                try {
-                  localStorage.setItem(chartDimensionStorageKey, entry);
-                } catch {
-                  /* 偏好不可写时仅更新当前窗口。 */
-                }
-              }}
-            >
-              {entry === 'tokens' ? text.tokens : costLabel}
-            </button>
-          ))}
-        </nav>
-      ) : null}
-      <div className="menu-bar-usage-bars-plot">
-        {slots.map((slot) => {
-          const state = slot.value === null ? 'missing' : slot.value === 0 ? 'zero' : 'positive';
-          const value = slot.value === null ? text.missingDay : costDimension ? `${slot.complete ? '~' : '≥'}${formatCostAmount(slot.value, 'USD', props.language)}` : `${formatTokens(slot.value, props.language)} Token`;
-          return (
-            <span key={slot.date} data-state={state} aria-label={`${formatShortDate(slot.date, props.language)} ${value}`} title={`${slot.date} · ${value}`}>
-              <span className="menu-bar-usage-bar-slot">{slot.value === null ? <em aria-hidden="true">—</em> : <i style={{ blockSize: slot.value === 0 ? '2px' : `${Math.max(10, (slot.value / maximum) * 100)}%` }} />}</span>
-              <small>{formatShortDate(slot.date, props.language)}</small>
-              <strong className="menu-bar-usage-bar-value">
-                {slot.value === null ? '—' : costDimension ? `${slot.complete ? '~' : '≥'}${formatCostAmount(slot.value, 'USD', props.language)}` : formatOptionalTokens(slot.value, props.language)}
-              </strong>
-            </span>
-          );
-        })}
-      </div>
+        </>
+      )}
     </figure>
   );
 }
@@ -870,33 +733,26 @@ function RefreshPendingIcon() {
   return <span className="menu-bar-usage-spinner" aria-hidden="true" />;
 }
 
-function providerDisplayName(provider: UsageProviderSummary, compact = false): string {
-  const name = provider.deleted ? provider.sourceId.trim() || provider.providerId : provider.name;
-  if (!compact || !provider.deleted || name.length <= 22) return name;
-  return `${name.slice(0, 12)}…${name.slice(-8)}`;
+function providerDisplayName(provider: UsageProviderSummary): string {
+  return provider.deleted ? provider.sourceId.trim() || provider.providerId : provider.name;
 }
 
-function buildDailySlots(provider: UsageProviderSummary, dimension: ChartDimension, source: ChartSource): DailySlot[] {
-  /** 账户图使用官方历史；费用维度与普通供应商沿用本地日账本。 */
-  const accountUsage = provider.providerId === 'codex' && source === 'account';
-  const buckets = accountUsage ? (provider.dailyAccount ?? []) : provider.dailyLocal.map((day) => ({ date: day.date, totalTokens: dimension === 'cost' ? day.apiEquivalentUsd : day.totalTokens }));
-  /** 按日期查找数值，本地采集起点只用于普通供应商的空白日期。 */
-  const bucketsByDate = new Map(buckets.map((bucket) => [bucket.date, bucket.totalTokens]));
-  /** 费用有数值也可能只覆盖部分请求，每天独立保留缺价状态。 */
-  const pricingByDate = new Map(provider.dailyLocal.map((day) => [day.date, day.priceCoverage]));
+function buildDailySlots(provider: UsageProviderSummary) {
+  const buckets = new Map(provider.dailyLocal.map((day) => [day.date, day.totalTokens]));
   const collectionStart = timestampDateKey(provider.collectionStartedAt);
-  /** 以本地自然日对应顶部今日指标，七天范围包含当天。 */
+  const incompleteDates = new Set(provider.incompleteLocalDates);
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   return Array.from({ length: 7 }, (_, index) => {
-    /** 每根柱对应独立自然日，最后一根固定为当天。 */
     const date = new Date(today);
     date.setDate(date.getDate() - 6 + index);
     const dateKey = localDateKey(date);
-    /** 官方缺失继续显示破折号；本地采集后的无记录日期才视作零，未定价日期按缺失处理。 */
-    const recorded = bucketsByDate.get(dateKey);
-    const value = recorded === null ? null : recorded === undefined ? (!accountUsage && collectionStart !== null && dateKey >= collectionStart ? 0 : null) : Math.max(0, recorded);
-    return { date: dateKey, value, complete: value !== null && (dimension !== 'cost' || recorded === undefined || pricingByDate.get(dateKey) === 1) };
+    const recorded = buckets.get(dateKey);
+    const incomplete = incompleteDates.has(dateKey);
+    /** 采集后的空白日期才可能是零，缺报且没有已知用量时按缺失展示。 */
+    const hasLocalHistory = recorded !== undefined || (collectionStart !== null && dateKey >= collectionStart);
+    const value = recorded && recorded > 0 ? recorded : !incomplete && hasLocalHistory ? 0 : null;
+    return { date: dateKey, value, incomplete };
   });
 }
 
@@ -913,12 +769,12 @@ function localDateKey(value: Date): string {
   return `${year}-${month}-${day}`;
 }
 
-/** 同时标明额度池和周期，缺少名称时保留官方标识，不猜测对应模型。 */
-function windowRemainingLabel(window: CodexOfficialRateWindow, language: Language): string {
-  /** 官方名称优先，标识只在没有名称时补充。 */
+/** 已选供应商的同名额度池省去重复名称，独立额度池仍保留名称。 */
+function windowRemainingLabel(window: CodexOfficialRateWindow, provider: UsageProviderSummary, language: Language): string {
   const name = window.limitName || window.limitId;
-  /** 官方未提供时长时使用窗口类别，避免同一额度池出现无法区分的两行。 */
-  const duration = !window.windowDurationMins
+  const showName = name && ![provider.name, provider.providerId].some((value) => value.toLowerCase() === name.toLowerCase());
+  const minutes = window.windowDurationMins;
+  const period = !minutes
     ? window.kind === 'primary'
       ? language === 'zh-CN'
         ? '主要窗口'
@@ -926,14 +782,14 @@ function windowRemainingLabel(window: CodexOfficialRateWindow, language: Languag
       : language === 'zh-CN'
         ? '次要窗口'
         : 'Secondary window'
-    : window.windowDurationMins >= 1_440
+    : minutes >= 1_440
       ? language === 'zh-CN'
-        ? `${window.windowDurationMins / 1_440} 日`
-        : `${window.windowDurationMins / 1_440} day`
+        ? `${minutes / 1_440} 日额度`
+        : `${minutes / 1_440}-day quota`
       : language === 'zh-CN'
-        ? `${window.windowDurationMins / 60} 小时`
-        : `${window.windowDurationMins / 60} hour`;
-  return `${name ? `${name} · ` : ''}${duration}${language === 'zh-CN' ? '剩余' : ' remaining'}`;
+        ? `${minutes / 60} 小时额度`
+        : `${minutes / 60}-hour quota`;
+  return `${showName ? `${name} · ` : ''}${period}${language === 'zh-CN' ? '剩余' : ' remaining'}`;
 }
 
 function formatTokens(value: number, language: Language): string {
@@ -943,10 +799,6 @@ function formatTokens(value: number, language: Language): string {
 function formatIncompleteTokens(value: number, complete: boolean | undefined, language: Language): string {
   const formatted = formatTokens(value, language);
   return complete === true ? formatted : `≥${formatted}`;
-}
-
-function formatOptionalTokens(value: number | null | undefined, language: Language): string {
-  return value === null || value === undefined ? '—' : formatTokens(value, language);
 }
 
 function formatPercent(value: number | null, language: Language, unavailable = ''): string {
@@ -972,7 +824,8 @@ function formatCost(local: CodexLocalUsageTotals, language: Language, unavailabl
 
 /** 直接显示本地日期和时间，跨日重置无需悬停猜测。 */
 function formatReset(timestamp: number, language: Language, prefix: string): string {
-  return `${prefix} ${new Intl.DateTimeFormat(language, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(timestamp * 1_000))}`;
+  const date = new Intl.DateTimeFormat(language, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(timestamp * 1_000));
+  return language === 'zh-CN' ? `${date} ${prefix}` : `${prefix} ${date}`;
 }
 
 /** 正常状态仅显示时间；读取失败时保留过期数据说明。 */
@@ -981,7 +834,7 @@ function formatUpdatedAt(value: string, language: Language, prefix: string): str
 }
 
 function formatShortDate(value: string, language: Language): string {
-  return new Intl.DateTimeFormat(language, { month: 'numeric', day: 'numeric' }).format(new Date(`${value}T12:00:00`));
+  return new Intl.DateTimeFormat(language, { month: 'short', day: 'numeric' }).format(new Date(`${value}T12:00:00`));
 }
 
 function readStoredSnapshot(): UsageOverviewSnapshot | null {
@@ -1037,14 +890,6 @@ function storeSelection(value: string): void {
     localStorage.setItem(selectionStorageKey, value);
   } catch {
     // 选择偏好不可写时，仅保留当前窗口内状态。
-  }
-}
-
-function readStoredChartDimension(): ChartDimension {
-  try {
-    return localStorage.getItem(chartDimensionStorageKey) === 'cost' ? 'cost' : 'tokens';
-  } catch {
-    return 'tokens';
   }
 }
 
