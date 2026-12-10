@@ -1,4 +1,4 @@
-import type { TaskDeadline, TaskDeadlineFilter } from '@astra/shared';
+import type { TaskDeadline, TaskDeadlineFilter, TaskSchedule } from '@astra/shared';
 import type { ConversationHistoryItem } from '../conversations/conversationContracts.js';
 import type { TaskAttachmentReference, TaskManagementStatus, TaskPriority, TaskType } from '@astra/shared';
 import type { AiRuntimeSession } from '../runtime/runtimeContracts.js';
@@ -33,6 +33,7 @@ export interface TaskTableEnumSortOrders {
 }
 
 export interface TaskRecord {
+  schedule?: TaskSchedule | null;
   /** 截止配置；显式空值清除截止和提醒。 */
   deadline?: TaskDeadline | null;
   /** 正文在详情读取，列表预览只供显示。 */
@@ -279,6 +280,7 @@ export interface LoadTasksRequest {
 }
 
 export interface UpdateTaskRequest {
+  schedule?: TaskSchedule | null;
   /** 截止配置；显式空值清除截止和提醒。 */
   deadline?: TaskDeadline | null;
   /** 修改任务归属时传入目标项目。 */

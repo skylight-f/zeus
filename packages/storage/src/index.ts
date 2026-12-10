@@ -1031,6 +1031,7 @@ export async function createAstraDatabase(filePath: string, options: CreateAstra
     migrateTaskManagementStatus(astraDb);
     migrateTaskTypesAndContents(astraDb);
     migrateTaskNote(astraDb);
+    migrateTaskSchedule(astraDb);
     migrateDigitalEmployeeSchema(astraDb);
     migrateImSchema(astraDb);
     migrateAutomationSchema(astraDb);
@@ -1876,6 +1877,16 @@ function migrateTaskNote(db: AstraDatabase): void {
       db.execute("ALTER TABLE tasks ADD COLUMN note TEXT NOT NULL DEFAULT ''");
     }
     recordSchemaMigration(db, { migrationId, description: '增加任务备注 Markdown 原文字段', checksumSource: 'tasks.note:TEXT:empty-default' });
+  });
+}
+
+/** 排期与截止提醒独立，旧任务初始保留在未排期。 */
+function migrateTaskSchedule(db: AstraDatabase): void {
+  const migrationId = '20261210_0001_task_schedule';
+  if (db.get('SELECT migration_id FROM schema_migrations WHERE migration_id = ?', [migrationId])) return;
+  db.transaction(() => {
+    db.execute('ALTER TABLE tasks ADD COLUMN schedule_json TEXT');
+    recordSchemaMigration(db, { migrationId, description: '保存任务计划起止日期', checksumSource: 'tasks.schedule_json:TEXT:nullable' });
   });
 }
 

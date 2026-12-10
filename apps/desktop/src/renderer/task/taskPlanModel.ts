@@ -1,0 +1,92 @@
+import { parseZentaoTaskSyncLink, taskScheduleDate, taskScheduleDay, type TaskSchedule } from '@astra/shared';
+import type { TaskRecord } from '../features/tasks/taskContracts.js';
+import { readSourceContext } from './ZentaoSyncModal.js';
+
+export type PlanKind = 'requirement' | 'task' | 'defect';
+export type PlanScale = 'week' | 'month';
+export type PlanDay = { date: string; weekend: boolean };
+export type PlanItem = {
+  task: TaskRecord;
+  kind: PlanKind;
+  source: ReturnType<typeof parseZentaoTaskSyncLink>;
+  fromZentao: boolean;
+  requirementId: string | null;
+  schedule: TaskSchedule | null;
+};
+
+export function buildPlanItems(tasks: readonly TaskRecord[]): PlanItem[] {
+  const items: PlanItem[] = tasks.map((task) => {
+    const context = readSourceContext(task.sourceContextJson);
+    const source = parseZentaoTaskSyncLink(context.zentao);
+    const fromZentao = context.type === 'zentao';
+    const localKind = task.taskType === 'defect' || task.taskType === 'requirement' ? task.taskType : 'task';
+    const kind = fromZentao && source ? (source.kind === 'bug' ? 'defect' : 'task') : localKind;
+    return { task, kind, source, fromZentao, requirementId: null, schedule: task.schedule ?? null };
+  });
+  const byId = new Map(items.map((item) => [item.task.id, item]));
+  const ranges = new Map<string, TaskSchedule>();
+  for (const item of items) {
+    const seen = new Set([item.task.id]);
+    let parentId = item.task.parentTaskId;
+    while (parentId && !seen.has(parentId)) {
+      const parent = byId.get(parentId);
+      if (!parent || parent.task.projectId !== item.task.projectId) break;
+      seen.add(parentId);
+      if (parent.kind === 'requirement') {
+        item.requirementId ??= parentId;
+        if (item.schedule) {
+          const range = ranges.get(parentId);
+          const { startDate, endDate } = item.schedule;
+          ranges.set(parentId, {
+            startDate: range && range.startDate < startDate ? range.startDate : startDate,
+            endDate: range && range.endDate > endDate ? range.endDate : endDate,
+          });
+        }
+      }
+      parentId = parent.task.parentTaskId;
+    }
+  }
+  for (const item of items) item.schedule ??= ranges.get(item.task.id) ?? null;
+  return items;
+}
+
+function calendarDate(date: string): Date {
+  return new Date(date + 'T00:00:00Z');
+}
+
+/** 本地的今天用于选中日，跨日和跨月计算都使用 UTC 日历。 */
+export function todayForPlan(): string {
+  const now = new Date();
+  return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+}
+
+export function planPeriod(anchor: string, scale: PlanScale): PlanDay[] {
+  const date = calendarDate(anchor);
+  if (scale === 'month') date.setUTCDate(1);
+  else date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
+  const first = taskScheduleDay(date.toISOString().slice(0, 10))!;
+  const end = new Date(date);
+  end.setUTCMonth(end.getUTCMonth() + 1);
+  const length = scale === 'week' ? 7 : taskScheduleDay(end.toISOString().slice(0, 10))! - first;
+  return Array.from({ length }, (_, index) => {
+    const day = taskScheduleDate(first + index);
+    const weekday = calendarDate(day).getUTCDay();
+    return { date: day, weekend: weekday === 0 || weekday === 6 };
+  });
+}
+
+export function stepPlanPeriod(firstDate: string, scale: PlanScale, direction: -1 | 1): string {
+  if (scale === 'week') return taskScheduleDate(taskScheduleDay(firstDate)! + direction * 7);
+  const date = calendarDate(firstDate);
+  date.setUTCMonth(date.getUTCMonth() + direction);
+  return date.toISOString().slice(0, 10);
+}
+
+export function formatPlanDate(date: string, language: 'zh-CN' | 'en-US', includeWeekday = false): string {
+  return new Intl.DateTimeFormat(language, includeWeekday ? { day: '2-digit', weekday: 'short', timeZone: 'UTC' } : { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(calendarDate(date));
+}
+
+export function formatPlanRange(schedule: TaskSchedule, language: 'zh-CN' | 'en-US'): string {
+  const start = formatPlanDate(schedule.startDate, language);
+  return schedule.startDate === schedule.endDate ? start : start + ' – ' + formatPlanDate(schedule.endDate, language);
+}

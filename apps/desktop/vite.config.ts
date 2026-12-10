@@ -61,6 +61,13 @@ export default defineConfig(({ command }) => ({
               priority: 90,
             },
             {
+              // 下拉、表格和弹层共用键盘与动效模块，避免按体积拆入业务块后形成初始化环。
+              name: 'tl-design-runtime',
+              test: /node_modules[\\/](?:@skylight-f[\\/]tl-design|@ant-design[\\/][^\\/]+|@rc-component[\\/][^\\/]+)[\\/]/u,
+              priority: 89,
+              maxSize: 8 * 1024 * 1024,
+            },
+            {
               name: 'icon-runtime',
               test: /node_modules[\\/]@phosphor-icons[\\/]react[\\/]/u,
               priority: 80,

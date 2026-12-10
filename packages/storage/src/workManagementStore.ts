@@ -1,6 +1,7 @@
 import { randomId } from './randomId.js';
 import {
   normalizeTaskDeadline,
+  normalizeTaskSchedule,
   taskDeadlineTimes,
   matchesTaskDeadline,
   type TaskDeadline,
@@ -16,6 +17,7 @@ import {
   type TaskBoardViewSnapshot,
   type TaskManagementStatus,
   type TaskPriority,
+  type TaskSchedule,
   type TaskType,
 } from '@astra/shared';
 import type { AstraDatabasePort } from './databasePort.js';
@@ -72,6 +74,7 @@ export interface AstraProjectSharedPathRecord {
 }
 
 export interface AstraTaskRecord {
+  schedule?: TaskSchedule | null;
   /** 截止日期、具体时间、时区及提醒方式。 */
   deadline?: TaskDeadline | null;
   /** 任务备注的 Markdown 原文，仅在任务详情查询中返回。 */
@@ -401,7 +404,24 @@ export interface CreateTaskFromTemplateInput {
 /** 列表只携带排序、筛选与入口字段；正文和来源上下文仍由详情查询返回。 */
 export type AstraTaskSummary = Pick<
   AstraTaskRecord,
-  'id' | 'projectId' | 'taskCode' | 'taskSequence' | 'parentTaskId' | 'relatedTaskIds' | 'title' | 'taskType' | 'managementStatus' | 'status' | 'priority' | 'tags' | 'createdAt' | 'updatedAt' | 'createdFrom' | 'templateId' | 'deadline'
+  | 'id'
+  | 'projectId'
+  | 'taskCode'
+  | 'taskSequence'
+  | 'parentTaskId'
+  | 'relatedTaskIds'
+  | 'title'
+  | 'taskType'
+  | 'managementStatus'
+  | 'status'
+  | 'priority'
+  | 'tags'
+  | 'createdAt'
+  | 'updatedAt'
+  | 'createdFrom'
+  | 'templateId'
+  | 'deadline'
+  | 'schedule'
 > & { contentPreview: string; matchedQuery?: string };
 /** 游标绑定项目和排序条件，不能跨查询使用。 */
 export interface TaskSummaryPage {
@@ -456,6 +476,7 @@ export interface UpdateTaskInput {
 
 export type TaskEditableField =
   | 'deadline'
+  | 'schedule'
   | 'projectId'
   | 'title'
   | 'taskType'
@@ -475,6 +496,7 @@ export type TaskEditableField =
   | 'allowGitCommit';
 
 export interface UpdateTaskContentInput extends UpdateTaskInput {
+  schedule?: TaskSchedule | null;
   /** 修改归属时由业务层解析目标项目的初始状态。 */
   projectId?: string;
   /** 仅跨项目时使用，不作为普通内容编辑入口。 */
@@ -880,7 +902,7 @@ export class ProjectRepository {
 
 const selectTaskFields = `id, project_id, task_code, task_sequence, parent_task_id, title, task_type, description,
   defect_current_state, defect_expected_outcome, defect_reproduction_steps, optimization_current_state, optimization_expected_outcome,
-  management_status, status, priority, deadline_json, tags_json, template_id,
+  management_status, status, priority, deadline_json, schedule_json, tags_json, template_id,
   allow_code_changes, allow_tests, allow_git_commit, created_from, source_context_json, created_at, updated_at`;
 
 /** 任务仓储保存真实任务定义，初始状态统一为 ready，等待用户或 runtime 执行。 */
@@ -1183,6 +1205,8 @@ export class TaskRepository {
       const optimizationExpectedOutcome = input.optimizationExpectedOutcome ?? existing.optimizationExpectedOutcome;
       /** 截止配置只在显式修改时更换。 */
       const deadline = input.deadline === undefined ? (existing.deadline ?? null) : normalizeTaskDeadline(input.deadline);
+      const schedule = input.schedule === undefined ? (existing.schedule ?? null) : normalizeTaskSchedule(input.schedule);
+      if (input.schedule != null && !schedule) throw Object.assign(new Error('计划起止日期无效。'), { code: 'ASTRA_INVALID_TASK_SCHEDULE' });
       const priority = input.priority ?? existing.priority;
       const tags = input.tags === undefined ? existing.tags : normalizeTags(input.tags);
       const allowCodeChanges = input.allowCodeChanges ?? existing.allowCodeChanges;
@@ -1204,6 +1228,7 @@ export class TaskRepository {
       const changedFields: TaskEditableField[] = [];
       if (projectChanged) changedFields.push('projectId');
       if (canonicalJson(deadline) !== canonicalJson(existing.deadline ?? null)) changedFields.push('deadline');
+      if (canonicalJson(schedule) !== canonicalJson(existing.schedule ?? null)) changedFields.push('schedule');
       if (title !== existing.title) changedFields.push('title');
       if (taskType !== existing.taskType) changedFields.push('taskType');
       if (description !== existing.description) changedFields.push('description');
@@ -1251,7 +1276,7 @@ export class TaskRepository {
          SET project_id = ?, task_sequence = ?, task_code = ?, parent_task_id = ?, management_status = ?, status = ?, template_id = ?, created_from = ?,
              title = ?, task_type = ?, description = ?, note = COALESCE(?, note), defect_current_state = ?, defect_expected_outcome = ?, defect_reproduction_steps = ?,
              optimization_current_state = ?, optimization_expected_outcome = ?, priority = ?, tags_json = ?, source_context_json = ?,
-             allow_code_changes = ?, allow_tests = ?, allow_git_commit = ?, updated_at = ?
+             allow_code_changes = ?, allow_tests = ?, allow_git_commit = ?, schedule_json = ?, updated_at = ?
          WHERE id = ? AND updated_at = ? AND deleted_at IS NULL`,
         [
           projectId,
@@ -1277,6 +1302,7 @@ export class TaskRepository {
           allowCodeChanges ? 1 : 0,
           allowTests ? 1 : 0,
           allowGitCommit ? 1 : 0,
+          schedule ? JSON.stringify(schedule) : null,
           timestamp,
           taskId,
           input.expectedUpdatedAt,
@@ -1476,11 +1502,17 @@ export class TaskRepository {
 
   /** 所有摘要入口共用字段映射与任务关系读取。 */
   private readSummaries(where: string, values: Array<string | number>): AstraTaskSummary[] {
-    const rows = this.db.select<Omit<AstraTaskSummary, 'tags' | 'relatedTaskIds' | 'deadline'> & { tagsJson: string; deadlineJson: string | null }>(
-      `SELECT id, project_id AS projectId, task_code AS taskCode, task_sequence AS taskSequence, parent_task_id AS parentTaskId, title, task_type AS taskType, management_status AS managementStatus, status, priority, deadline_json AS deadlineJson, tags_json AS tagsJson, created_from AS createdFrom, template_id AS templateId, substr(CASE task_type WHEN 'defect' THEN defect_current_state WHEN 'optimization' THEN optimization_current_state ELSE description END, 1, 160) AS contentPreview, created_at AS createdAt, updated_at AS updatedAt FROM tasks WHERE ${where}`,
+    const rows = this.db.select<Omit<AstraTaskSummary, 'tags' | 'relatedTaskIds' | 'deadline' | 'schedule'> & { tagsJson: string; deadlineJson: string | null; scheduleJson: string | null }>(
+      `SELECT id, project_id AS projectId, task_code AS taskCode, task_sequence AS taskSequence, parent_task_id AS parentTaskId, title, task_type AS taskType, management_status AS managementStatus, status, priority, deadline_json AS deadlineJson, schedule_json AS scheduleJson, tags_json AS tagsJson, created_from AS createdFrom, template_id AS templateId, substr(CASE task_type WHEN 'defect' THEN defect_current_state WHEN 'optimization' THEN optimization_current_state ELSE description END, 1, 160) AS contentPreview, created_at AS createdAt, updated_at AS updatedAt FROM tasks WHERE ${where}`,
       values,
     );
-    const summaries = rows.map(({ tagsJson, deadlineJson, ...row }) => ({ ...row, deadline: deadlineJson ? (JSON.parse(deadlineJson) as TaskDeadline) : null, tags: JSON.parse(tagsJson) as string[], relatedTaskIds: [] as string[] }));
+    const summaries = rows.map(({ tagsJson, deadlineJson, scheduleJson, ...row }) => ({
+      ...row,
+      deadline: deadlineJson ? (JSON.parse(deadlineJson) as TaskDeadline) : null,
+      schedule: scheduleJson ? normalizeTaskSchedule(JSON.parse(scheduleJson)) : null,
+      tags: JSON.parse(tagsJson) as string[],
+      relatedTaskIds: [] as string[],
+    }));
     this.attachRelatedTaskIds(summaries);
     return summaries;
   }
@@ -2375,6 +2407,7 @@ interface DbTaskRow {
   note?: string;
   /** 已标准化的截止配置。 */
   deadline_json: string | null;
+  schedule_json: string | null;
   id: string;
   project_id: string;
   task_code: string | null;
@@ -2560,6 +2593,7 @@ function mapTaskRow(row: DbTaskRow): AstraTaskRecord {
     status: row.status,
     priority: row.priority || 'normal',
     deadline: row.deadline_json ? (JSON.parse(row.deadline_json) as TaskDeadline) : null,
+    schedule: row.schedule_json ? normalizeTaskSchedule(JSON.parse(row.schedule_json)) : null,
     allowCodeChanges: row.allow_code_changes === 1,
     allowTests: row.allow_tests === 1,
     allowGitCommit: row.allow_git_commit === 1,

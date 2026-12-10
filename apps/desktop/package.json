@@ -19,6 +19,7 @@
     "package:windows:release": "node ../../scripts/package-windows.mjs --release"
   },
   "dependencies": {
+    "@skylight-f/tl-design": "https://github.com/skylight-f/TL-design/releases/download/v0.0.1/skylight-f-tl-design-0.0.1.tgz",
     "@trycua/cua-driver": "0.30.4",
     "@xterm/addon-search": "^0.16.0",
     "@xyflow/react": "^12.12.0",

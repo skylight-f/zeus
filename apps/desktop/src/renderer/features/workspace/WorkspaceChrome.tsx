@@ -22,6 +22,7 @@ import { CheckCircleIcon as CheckCircle } from '@phosphor-icons/react/dist/csr/C
 import { DownloadSimpleIcon as DownloadSimple } from '@phosphor-icons/react/dist/csr/DownloadSimple';
 import { SpinnerGapIcon as SpinnerGap } from '@phosphor-icons/react/dist/csr/SpinnerGap';
 import { ListChecksIcon as WorkspaceTasksIcon } from '@phosphor-icons/react/dist/csr/ListChecks';
+import { CalendarBlankIcon } from '@phosphor-icons/react/dist/csr/CalendarBlank';
 import { ChatCircleDotsIcon as ChatCircleDots } from '@phosphor-icons/react/dist/csr/ChatCircleDots';
 import { type AutomaticUpdateIndicatorState } from '../../appShellBridge.js';
 import {
@@ -327,8 +328,7 @@ export function ProjectWorkspaceNavigation(props: {
     tasks: <WorkspaceTasksIcon size={18} weight="regular" aria-hidden="true" />,
   };
   /** 全局工作区激活时不保留上一个项目工作区的伪选中态。 */
-  const projectWorkspaceActive =
-    props.activeNavTarget !== 'settings' && props.activeNavTarget !== 'skills' && props.activeNavTarget !== 'digital-employees' && props.activeNavTarget !== 'digital-teams' && props.activeNavTarget !== 'automations';
+  const projectWorkspaceActive = props.activeNavTarget === 'projects' || props.activeNavTarget === 'conversations';
   /** 顶部允许并列打开多个项目槽位；每个槽位保留独立的项目下拉。 */
   const projectSlotSequenceRef = useRef(1);
   const projectStatuses = useMemo(() => summarizeProjectConversationStatuses(props.conversationGroups, props.conversationStates, props.language), [props.conversationGroups, props.conversationStates, props.language]);
@@ -531,6 +531,20 @@ export function ProjectWorkspaceNavigation(props: {
             </Button>
           );
         })}
+        <Button
+          unstyled
+          type="button"
+          data-icon-tooltip={zh ? '计划' : 'Plan'}
+          aria-label={zh ? '计划' : 'Plan'}
+          className={props.activeNavTarget === 'plan' ? 'is-active' : ''}
+          aria-current={props.activeNavTarget === 'plan' ? 'page' : undefined}
+          onClick={() => props.onNavigate('plan')}
+        >
+          <span className="project-workspace-mode-icon" aria-hidden="true">
+            <CalendarBlankIcon size={18} />
+          </span>
+          <span className="project-workspace-mode-label">{zh ? '计划' : 'Plan'}</span>
+        </Button>
         <span className="project-workspace-mode-rail-spacer" aria-hidden="true" />
         <Button
           unstyled
@@ -731,41 +745,43 @@ export function SidebarNav(props: {
   };
   const copy = getLanguageCopy(props.appLanguage).sidebar;
   const zh = props.appLanguage === 'zh-CN';
-  const showConversationNavigation =
-    props.mainLayout === 'upstream' ||
-    (props.activeNavTarget !== 'skills' && props.activeNavTarget !== 'digital-employees' && props.activeNavTarget !== 'digital-teams' && props.activeNavTarget !== 'automations' && props.activeProjectSection === 'sessions');
+  const showConversationNavigation = props.mainLayout === 'upstream' || ((props.activeNavTarget === 'projects' || props.activeNavTarget === 'conversations') && props.activeProjectSection === 'sessions');
   const scopeToCurrentProject = showConversationNavigation && props.mainLayout !== 'upstream' && props.activeProjectId;
   /** 会话侧栏严格跟随顶部选中的当前项目，其他项目通过顶部入口切换。 */
   const scopedProjects = scopeToCurrentProject ? props.projects.filter((project) => project.id === props.activeProjectId) : props.projects;
   const scopedConversationGroups = scopeToCurrentProject ? props.conversationGroups.filter((group) => group.projectId === props.activeProjectId) : props.conversationGroups;
   const contextTitle =
-    props.activeNavTarget === 'automations'
+    props.activeNavTarget === 'plan'
       ? zh
-        ? '自动化'
-        : 'Automations'
-      : props.activeNavTarget === 'skills'
-        ? copy.skills
-        : props.activeNavTarget === 'digital-employees'
-          ? zh
-            ? '数字员工'
-            : 'Digital employees'
-          : props.activeNavTarget === 'digital-teams'
+        ? '计划'
+        : 'Plan'
+      : props.activeNavTarget === 'automations'
+        ? zh
+          ? '自动化'
+          : 'Automations'
+        : props.activeNavTarget === 'skills'
+          ? copy.skills
+          : props.activeNavTarget === 'digital-employees'
             ? zh
-              ? '数字团队'
-              : 'Digital teams'
-            : props.activeProjectSection === 'tasks'
+              ? '数字员工'
+              : 'Digital employees'
+            : props.activeNavTarget === 'digital-teams'
               ? zh
-                ? '任务'
-                : 'Tasks'
-              : props.activeProjectSection === 'code'
-                ? props.activeProjectCodeMode === 'git'
-                  ? 'Git'
+                ? '数字团队'
+                : 'Digital teams'
+              : props.activeProjectSection === 'tasks'
+                ? zh
+                  ? '任务'
+                  : 'Tasks'
+                : props.activeProjectSection === 'code'
+                  ? props.activeProjectCodeMode === 'git'
+                    ? 'Git'
+                    : zh
+                      ? '源码'
+                      : 'Source'
                   : zh
-                    ? '源码'
-                    : 'Source'
-                : zh
-                  ? '会话'
-                  : 'Conversations';
+                    ? '会话'
+                    : 'Conversations';
   const openProjectRenameDialog = (project: ProjectRecord) => {
     closeProjectContextMenu();
     setProjectRenameTarget(project);
@@ -891,6 +907,18 @@ export function SidebarNav(props: {
               <HugeiconsIcon name="edit" />
             </span>
             <span className="project-quick-action-label">{copy.newChat}</span>
+          </Button>
+          <Button
+            unstyled
+            type="button"
+            className={`project-quick-action${props.activeNavTarget === 'plan' ? ' is-active' : ''}`}
+            aria-current={props.activeNavTarget === 'plan' ? 'page' : undefined}
+            onClick={() => props.onNavigate('plan')}
+          >
+            <span className="project-quick-action-icon" aria-hidden="true">
+              <CalendarBlankIcon size={18} />
+            </span>
+            <span className="project-quick-action-label">{zh ? '计划' : 'Plan'}</span>
           </Button>
           <Button
             unstyled
@@ -1077,6 +1105,7 @@ export function SidebarNav(props: {
                 props.activeNavTarget !== 'skills' &&
                 props.activeNavTarget !== 'digital-employees' &&
                 props.activeNavTarget !== 'digital-teams' &&
+                props.activeNavTarget !== 'plan' &&
                 props.activeNavTarget !== 'automations';
               const pinned = props.pinnedProjectIds.includes(project.id);
               const expanded = !props.collapsedProjectIds.includes(project.id);
@@ -1257,6 +1286,10 @@ export function SidebarNav(props: {
         {/* 上游布局的全局入口已在顶部呈现，只有当前布局需要底部兜底。 */}
         {!props.activeProjectId && props.mainLayout !== 'upstream' ? (
           <nav className="project-global-tools" aria-label={copy.quickActionsLabel}>
+            <Button unstyled type="button" className={props.activeNavTarget === 'plan' ? 'active' : ''} aria-current={props.activeNavTarget === 'plan' ? 'page' : undefined} onClick={() => props.onNavigate('plan')}>
+              <CalendarBlankIcon size={18} aria-hidden="true" />
+              {zh ? '计划' : 'Plan'}
+            </Button>
             <Button unstyled type="button" className={props.activeNavTarget === 'automations' ? 'active' : ''} aria-current={props.activeNavTarget === 'automations' ? 'page' : undefined} onClick={() => props.onNavigate('automations')}>
               <span aria-hidden="true">
                 <HugeiconsIcon name="automation" />

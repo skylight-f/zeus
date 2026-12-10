@@ -93,6 +93,18 @@ export function registerZentaoSyncRoutes(options: {
     },
   );
 
+  server.get('/api/zentao-instances/:instanceId/plan-items', async (request: FastifyRequest<{ Params: { instanceId: string }; Querystring: { kind?: string; scope?: string; projectId?: string; executionId?: string } }>, reply) => {
+    try {
+      const { kind, scope = 'project', projectId, executionId } = request.query;
+      if (kind !== 'story' && kind !== 'task' && kind !== 'bug') return reply.code(400).send({ error: 'ASTRA_ZENTAO_LIST_INPUT_INVALID', message: '请选择禅道事项类型。' });
+      if (scope === 'assigned' || scope === 'participated') return await options.service.listPlanItems(request.params.instanceId, { kind, scope });
+      if (scope !== 'project' || !projectId || (kind === 'task' && !executionId)) return reply.code(400).send({ error: 'ASTRA_ZENTAO_LIST_INPUT_INVALID', message: '请选择禅道事项类型和项目，读取任务时还需选择执行。' });
+      return await options.service.listPlanItems(request.params.instanceId, { kind, scope, projectId, executionId });
+    } catch (error) {
+      return sendZentaoError(reply, error, options.redactSensitiveText, '禅道计划事项读取失败。');
+    }
+  });
+
   server.get('/api/zentao-instances/:instanceId/items/:kind/:objectId', async (request: FastifyRequest<{ Params: { instanceId: string; kind: string; objectId: string } }>, reply) => {
     try {
       const kind = parseRemoteKind(request.params.kind);

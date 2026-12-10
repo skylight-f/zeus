@@ -2,6 +2,7 @@ import { getNextTaskStatus, type TaskStatus } from './taskCore.js';
 import {
   isTaskBoardGroupProperty,
   isTaskNote,
+  normalizeTaskSchedule,
   taskBoardEmptyGroupId,
   type TaskBoardGroupProperty,
   taskBoardLayoutKey,
@@ -513,6 +514,7 @@ export class WorkManagementTaskOperations<TCleanup, TConversation extends Reopen
   updateTask(taskId: string, input: UpdateTaskContentCommandInput, context: WorkManagementTaskCommandContext): AstraTaskRecord {
     const existing = this.requireTask(taskId);
     requireExpectedUpdatedAt(input.expectedUpdatedAt);
+    if (input.schedule != null && !normalizeTaskSchedule(input.schedule)) throw routeError(400, 'ASTRA_INVALID_TASK_SCHEDULE', '请输入有效的计划起止日期，结束日期不能早于开始日期。');
     if (input.projectId !== undefined && (typeof input.projectId !== 'string' || !input.projectId.trim() || input.projectId.length > 256)) throw routeError(400, 'ASTRA_INVALID_TASK_PROJECT', '请选择有效的目标项目。');
     /** 归属改变后使用目标项目的初始状态，避免沿用未配置的状态标识。 */
     const targetManagementStatus = input.projectId && input.projectId !== existing.projectId ? this.options.resolveManagementStatusConfig(this.requireProject(input.projectId).id).roles.defaultStatusId : undefined;
@@ -561,6 +563,7 @@ export class WorkManagementTaskOperations<TCleanup, TConversation extends Reopen
       optimizationExpectedOutcome: input.optimizationExpectedOutcome,
       priority: input.priority,
       deadline: input.deadline,
+      schedule: input.schedule,
       tags: input.tags,
       attachments,
       noteAttachments,

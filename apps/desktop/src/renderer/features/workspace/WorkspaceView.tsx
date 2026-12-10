@@ -84,6 +84,11 @@ import {
 import type { WorkspaceQueryState } from './useWorkspaceQueryState.js';
 import type { WorkspaceDomainActions } from './useWorkspaceDomainActions.js';
 import type { WorkspaceOperations } from './useWorkspaceOperations.js';
+import type { TaskRecord } from '../tasks/taskContracts.js';
+
+const TaskPlanWorkspace = lazy(() => import('../../task/TaskPlanWorkspace.js').then((module) => ({ default: module.TaskPlanWorkspace })));
+const PlanTaskCreateModal = lazy(() => import('../../task/PlanDialogs.js').then((module) => ({ default: module.PlanTaskCreateModal })));
+const PlanZentaoImportModal = lazy(() => import('../../task/PlanDialogs.js').then((module) => ({ default: module.PlanZentaoImportModal })));
 
 /** 模型接入状态留在首页，设置和对话框只在打开时加载。 */
 const ModelSetupDialog = lazy(() => import('../../settings/ModelSetup.js').then((module) => ({ default: module.ModelSetupDialog })));
@@ -138,6 +143,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
   /** 一次编辑一个字段，新增字段无需继续拉长页面。 */
   const [taskField, setTaskField] = useState<'status' | 'priority' | 'runStatus'>('status');
   const [zentaoImportOpen, setZentaoImportOpen] = useState(false);
+  const [planImport, setPlanImport] = useState<{ projectId: string; tasks: TaskRecord[] } | null>(null);
   const { state, domainActions, operations } = input;
   /** 创建和导入入口共用服务端验证的实例，不按是否保存密码猜测登录。 */
   const zentaoInstances = useZentaoInstances(state.props.commandClient);
@@ -597,11 +603,11 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
   }, [sourceReady, sourceWorkspaceTarget, activeProjectId, activeProjectSection, projectSourceWorkspaceRef]);
   /** 全局搜索允许跨项目跳转；等目标工作区真正挂载后再打开详情或源码文件。 */
   useEffect(() => {
-    if (!pendingGlobalTask || pendingGlobalTask.projectId !== activeProjectId || activeProjectSection !== 'tasks') return;
+    if (!pendingGlobalTask || pendingGlobalTask.projectId !== activeProjectId || activeProjectSection !== 'tasks' || activeNavTarget !== 'projects') return;
     const target = pendingGlobalTask;
     setPendingGlobalTask(null);
     void openTaskDetailPane(target.taskId, target.presentation);
-  }, [activeProjectId, activeProjectSection, openTaskDetailPane, pendingGlobalTask]);
+  }, [activeNavTarget, activeProjectId, activeProjectSection, openTaskDetailPane, pendingGlobalTask]);
   /** 任务详情也可从会话页打开；接入上下文仍由原工作面身份约束，关闭或切换后旧回执失效。 */
   const modelSetupTask = snapshot.tasks.find((task) => task.id === taskModelPushTaskId);
   /** 团队执行读取最新任务授权与修订，避免授权保存后继续携带旧任务进入下一次操作。 */
@@ -740,6 +746,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     }))
     .filter((group) => group.items.length > 0);
   const visibleSettingsItems = visibleSettingsGroups.flatMap((group) => group.items);
+  const CreateTaskDialog = activeNavTarget === 'plan' ? PlanTaskCreateModal : TaskCreateModal;
   const settingsNavigationTabStop = visibleSettingsItems.some(([id]) => id === settingsCategory) ? settingsCategory : visibleSettingsItems[0]?.[0];
   const upstreamMainLayout = appShellSettings.mainLayout === 'upstream';
   const projectWorkspaceNavigationVisible = !upstreamMainLayout && Boolean(selectedProject);
@@ -752,10 +759,9 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     activeNavTarget !== 'digital-employees' &&
     activeNavTarget !== 'digital-teams' &&
     activeNavTarget !== 'automations' &&
+    activeNavTarget !== 'plan' &&
     activeProjectSection === 'sessions';
-  const sessionCodexParityVisible = upstreamMainLayout
-    ? activeProjectSection === 'sessions' && activeNavTarget !== 'settings' && activeNavTarget !== 'skills' && activeNavTarget !== 'digital-employees' && activeNavTarget !== 'digital-teams' && activeNavTarget !== 'automations'
-    : projectSessionSourceListVisible;
+  const sessionCodexParityVisible = upstreamMainLayout ? activeProjectSection === 'sessions' && (activeNavTarget === 'projects' || activeNavTarget === 'conversations') : projectSessionSourceListVisible;
   /** 经典会话页的来源列表、会话和右栏共用顶栏高度。 */
   const sessionTopbar = upstreamMainLayout && sessionCodexParityVisible;
 
@@ -910,6 +916,27 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     if (!project) return;
     setPendingGlobalTask({ taskId, projectId });
     openProjectSection(project, 'tasks');
+  }
+
+  function openPlannedTask(task: TaskRecord): void {
+    const project = snapshot.projects.find((item) => item.id === task.projectId);
+    if (!project) return;
+    openProjectSection(project, 'tasks', 'source', null, {
+      onNavigated: () => {
+        mergeTaskRecord(task);
+        setPendingGlobalTask({ taskId: task.id, projectId: task.projectId });
+      },
+    });
+  }
+
+  async function continuePlannedTask(task: TaskRecord): Promise<void> {
+    const snapshot = await refreshNativeConversationChoices(task.id).catch(() => null);
+    const latest = snapshot?.choices.filter((conversation) => !conversation.archived).sort(compareConversationWorkStartedDesc)[0];
+    if (latest) {
+      await domainActions.openNativeConversationPage(latest);
+      return;
+    }
+    openPlannedTask(task);
   }
 
   /** 搜索提示与读屏名称共用平台快捷键。 */
@@ -1320,46 +1347,90 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
             {/* 任务、会话和全局团队共用同一个任务创建入口。 */}
             <MotionPresence>
               {taskCreateModalOpen ? (
-                <TaskCreateModal
-                  zentaoClient={props.commandClient}
-                  zentaoInstances={zentaoInstances}
-                  onZentaoChange={(zentao) => setTaskCreateForm((current) => ({ ...current, zentao }))}
-                  projects={snapshot.projects}
-                  onProjectChange={(projectId) => setTaskCreateForm((current) => ({ ...current, projectId, parentTaskId: null }))}
-                  open={taskCreateModalOpen}
-                  copy={taskWorkspaceCopy}
-                  form={taskCreateForm}
-                  parentTasks={snapshot.tasks.filter((task) => task.projectId === taskCreateForm.projectId && taskHierarchyDepth(task, snapshot.tasks) < 3)}
-                  error={taskCreateError}
-                  busy={creatingTaskBusy}
-                  sourceLoading={taskCopyLoading}
-                  titleInputRef={taskCreateTitleInputRef}
-                  onFormChange={updateTaskCreateForm}
-                  onTaskTypeChange={updateTaskCreateType}
-                  onPriorityChange={updateTaskCreatePriority}
-                  onParentChange={(parentTaskId) => setTaskCreateForm((current) => ({ ...current, parentTaskId }))}
-                  onAuthorizeFiles={authorizeTaskCreateFiles}
-                  onMaterializeResources={materializeTaskCreateResources}
-                  onReadClipboardResources={readTaskCreateClipboardResources}
-                  onParseThirdPartyLink={(url, onMetadata) => props.onParseThirdPartyTaskLink?.(url, onMetadata) ?? Promise.resolve({ kind: 'unsupported', sourceUrl: url })}
-                  onApplyThirdPartyTaskInfo={applyThirdPartyTaskExtract}
-                  onOpenThirdPartyLink={openThirdPartyLinkInBrowser}
-                  onAddAttachments={addTaskCreateAttachments}
-                  onLoadAttachmentPreview={props.onLoadTaskAttachmentPreview}
-                  onOpenAttachment={props.onOpenTaskAttachment}
-                  onRemoveAttachment={removeTaskCreateAttachment}
-                  onClose={closeTaskCreateModal}
-                  onSubmit={(event, pushAfterCreate) => submitTaskCreateModal(event, pushAfterCreate)}
-                />
+                <Suspense fallback={null}>
+                  <CreateTaskDialog
+                    {...(activeNavTarget === 'plan' ? { appearance: appShellSettings.appearance } : {})}
+                    zentaoClient={props.commandClient}
+                    zentaoInstances={zentaoInstances}
+                    onZentaoChange={(zentao) => setTaskCreateForm((current) => ({ ...current, zentao }))}
+                    projects={snapshot.projects}
+                    onProjectChange={(projectId) => setTaskCreateForm((current) => ({ ...current, projectId, parentTaskId: null }))}
+                    open={taskCreateModalOpen}
+                    copy={taskWorkspaceCopy}
+                    form={taskCreateForm}
+                    parentTasks={snapshot.tasks.filter((task) => task.projectId === taskCreateForm.projectId && taskHierarchyDepth(task, snapshot.tasks) < 3)}
+                    error={taskCreateError}
+                    busy={creatingTaskBusy}
+                    sourceLoading={taskCopyLoading}
+                    titleInputRef={taskCreateTitleInputRef}
+                    onFormChange={updateTaskCreateForm}
+                    onTaskTypeChange={updateTaskCreateType}
+                    onPriorityChange={updateTaskCreatePriority}
+                    onParentChange={(parentTaskId) => setTaskCreateForm((current) => ({ ...current, parentTaskId }))}
+                    onAuthorizeFiles={authorizeTaskCreateFiles}
+                    onMaterializeResources={materializeTaskCreateResources}
+                    onReadClipboardResources={readTaskCreateClipboardResources}
+                    onParseThirdPartyLink={(url, onMetadata) => props.onParseThirdPartyTaskLink?.(url, onMetadata) ?? Promise.resolve({ kind: 'unsupported', sourceUrl: url })}
+                    onApplyThirdPartyTaskInfo={applyThirdPartyTaskExtract}
+                    onOpenThirdPartyLink={openThirdPartyLinkInBrowser}
+                    onAddAttachments={addTaskCreateAttachments}
+                    onLoadAttachmentPreview={props.onLoadTaskAttachmentPreview}
+                    onOpenAttachment={props.onOpenTaskAttachment}
+                    onRemoveAttachment={removeTaskCreateAttachment}
+                    onClose={closeTaskCreateModal}
+                    onSubmit={(event, pushAfterCreate) => submitTaskCreateModal(event, pushAfterCreate)}
+                  />
+                </Suspense>
               ) : null}
             </MotionPresence>
             {activeNavTarget === 'automations' ? <toolPages.automations client={props.commandClient ?? null} projects={snapshot.projects} language={appShellSettings.appLanguage} /> : null}
+            {activeNavTarget === 'plan' ? (
+              <Suspense fallback={null}>
+                <TaskPlanWorkspace
+                  projects={snapshot.projects}
+                  activeProjectId={activeProjectId}
+                  knownTasks={snapshot.tasks}
+                  loadProjectTasks={props.onLoadTasks}
+                  statusDefinitions={activeTaskManagementStatusConfig.statuses}
+                  completedStatusId={activeTaskManagementStatusConfig.roles.completedStatusId}
+                  language={appShellSettings.appLanguage}
+                  appearance={appShellSettings.appearance}
+                  zentaoInstances={zentaoInstances}
+                  zentaoClient={props.commandClient ?? undefined}
+                  onCreate={(taskType, projectId, parent) => {
+                    if (parent) mergeTaskRecord(parent);
+                    openTaskCreateModal(parent?.id ?? null, { projectId, taskType });
+                  }}
+                  onImport={zentaoInstances.length ? (projectId, tasks) => setPlanImport({ projectId, tasks }) : undefined}
+                  onOpenSource={openThirdPartyLinkInBrowser}
+                  onOpen={openPlannedTask}
+                  onContinue={continuePlannedTask}
+                  onUpdateSchedule={updateTaskContent}
+                  onUpdateRelationship={domainActions.updateTaskRelationships}
+                />
+                {planImport ? (
+                  <PlanZentaoImportModal
+                    appearance={appShellSettings.appearance}
+                    instances={zentaoInstances}
+                    open
+                    language={appShellSettings.appLanguage}
+                    client={props.commandClient}
+                    projectId={planImport.projectId}
+                    projectName={snapshot.projects.find((project) => project.id === planImport.projectId)?.name}
+                    existingTasks={planImport.tasks}
+                    onImported={mergeTaskRecord}
+                    onClose={() => setPlanImport(null)}
+                  />
+                ) : null}
+              </Suspense>
+            ) : null}
 
             {activeNavTarget !== 'settings' &&
             activeNavTarget !== 'skills' &&
             activeNavTarget !== 'digital-employees' &&
             activeNavTarget !== 'digital-teams' &&
             activeNavTarget !== 'automations' &&
+            activeNavTarget !== 'plan' &&
             snapshot.projects.length > 0 &&
             (activeProjectSection === 'tasks' || activeProjectSection === 'sessions') ? (
               <section
@@ -2240,7 +2311,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                         />
                       </section>
                     ) : null}
-                    {settingsCategory === 'terminal' ? <TerminalSettingsPane client={props.commandClient ?? null} language={appShellSettings.appLanguage} /> : null}
+                    {settingsCategory === 'terminal' ? <TerminalSettingsPane client={props.commandClient ?? null} language={appShellSettings.appLanguage} appearance={appShellSettings.appearance} /> : null}
                     {settingsCategory === 'browser' ? (
                       <BrowserSettingsPane language={appShellSettings.appLanguage} appSettings={appShellSettings} client={props.nativeConversationClient?.settings ?? null} onAppSettingsChange={setAppShellSettings} />
                     ) : null}

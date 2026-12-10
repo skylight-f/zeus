@@ -1,14 +1,16 @@
+import { Button, Input } from '@skylight-f/tl-design';
 import { useEffect, useState } from 'react';
 import type { SettingsApiClient } from '../features/settings/settingsApiClient.js';
+import type { AppShellSettings } from '../features/settings/settingsContracts.js';
 import { NativeControlRow, NativeSettingsPane } from '../features/workspace/workspaceSupport.js';
-import { Button } from '../ui/Button.js';
 import { VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
+import { TLDesignScope } from '../ui/TLDesignScope.js';
 import { SettingsSaveStatus, useSettingsAutosave } from './useSettingsAutosave.js';
 import type { CommandShell } from '@astra/shared';
 import { AstraSelect } from '../AstraSelect.js';
 
 /** 启动命令需显式保存，避免编辑到一半的文本被新终端执行。 */
-export function TerminalSettingsPane(props: { client: Pick<SettingsApiClient, 'loadRuntimeSettings' | 'saveRuntimeSettings'> | null; language: 'zh-CN' | 'en-US' }) {
+export function TerminalSettingsPane(props: { client: Pick<SettingsApiClient, 'loadRuntimeSettings' | 'saveRuntimeSettings'> | null; language: AppShellSettings['appLanguage']; appearance: AppShellSettings['appearance'] }) {
   /** 文案与字段说明跟随应用语言。 */
   const zh = props.language === 'zh-CN';
   /** 未读取时禁用保存，空字符串是用户主动关闭启动命令。 */
@@ -51,7 +53,8 @@ export function TerminalSettingsPane(props: { client: Pick<SettingsApiClient, 'l
     });
   }
 
-  return (
+  const isSaving = saving.status === 'saving';
+  const panel = (
     <section className="settings-product-pane" aria-label={zh ? '终端' : 'Terminal'}>
       <header className="settings-page-heading">
         <h2 className="settings-page-title">{zh ? '终端' : 'Terminal'}</h2>
@@ -73,7 +76,7 @@ export function TerminalSettingsPane(props: { client: Pick<SettingsApiClient, 'l
               setScriptShell(value);
               saving.reset();
             }}
-            disabled={command === null || saving.status === 'saving'}
+            disabled={command === null || isSaving}
           />
         </NativeControlRow>
         <NativeControlRow
@@ -82,7 +85,7 @@ export function TerminalSettingsPane(props: { client: Pick<SettingsApiClient, 'l
           description={zh ? '每个新终端在当前项目目录执行一次。留空则不执行，保存后对新终端生效。' : 'Runs once in the current project directory for each new terminal. Leave blank to disable. Changes apply to new terminals after saving.'}
         >
           {/* 终端启动命令使用 Shell 的原始文本。 */}
-          <textarea
+          <Input.TextArea
             data-markdown-lists="off"
             aria-label={zh ? '启动命令' : 'Startup command'}
             rows={5}
@@ -92,7 +95,7 @@ export function TerminalSettingsPane(props: { client: Pick<SettingsApiClient, 'l
             autoComplete="off"
             placeholder="pwd"
             value={command ?? ''}
-            disabled={!props.client || command === null || saving.status === 'saving'}
+            disabled={!props.client || command === null || isSaving}
             onChange={(event) => {
               setCommand(event.currentTarget.value);
               saving.reset();
@@ -109,10 +112,12 @@ export function TerminalSettingsPane(props: { client: Pick<SettingsApiClient, 'l
           <Button onClick={() => setRevision((value) => value + 1)}>{zh ? '重新读取' : 'Retry loading'}</Button>
         </div>
       ) : (
-        <Button disabled={!props.client || command === null || saving.status === 'saving'} onClick={() => save()}>
-          {saving.status === 'saving' ? (zh ? '保存中…' : 'Saving…') : zh ? '保存终端设置' : 'Save terminal settings'}
+        <Button disabled={!props.client || command === null || isSaving} loading={isSaving} aria-busy={isSaving || undefined} onClick={() => save()}>
+          {isSaving ? (zh ? '保存中…' : 'Saving…') : zh ? '保存终端设置' : 'Save terminal settings'}
         </Button>
       )}
     </section>
   );
+
+  return <TLDesignScope appearance={props.appearance}>{panel}</TLDesignScope>;
 }

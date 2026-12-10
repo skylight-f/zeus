@@ -1,4 +1,4 @@
-import { userFacingErrorCause, type TaskDeadline } from '@astra/shared';
+import { userFacingErrorCause, type TaskDeadline, type TaskSchedule } from '@astra/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { CommandActor, TaskAttachmentReference, TaskBoardMoveRequest } from '@astra/shared';
 import type { CommandDeliveryOutcome, TaskPriority, TaskType, AstraTaskRecord } from '@astra/storage';
@@ -29,6 +29,7 @@ export type TaskRuntimeCommandAction = 'run' | 'pause' | 'continue' | 'cancel';
 export type EmptyTaskRuntimeCommandInput = Record<string, never>;
 
 export interface UpdateTaskContentCommandInput {
+  schedule?: TaskSchedule | null;
   /** 截止配置；显式空值清除截止和提醒。 */
   deadline?: TaskDeadline | null;
   /** 用户选择的目标项目；省略时保持当前归属。 */

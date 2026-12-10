@@ -46,6 +46,7 @@ import {
 import { normalizeTaskTableColumnPreferences, normalizeTaskTableEnumSortOrders, resolveTaskManagementStatus, type TaskWorkspaceViewMode } from '../../task/taskWorkspaceModel.js';
 import { AstraSelect } from '../../AstraSelect.js';
 import { Button, type ButtonVariant } from '../../ui/Button.js';
+import type { PlanDialogControls } from '../../task/PlanDialogs.js';
 import { ModalPortal } from '../../ui/ModalPortal.js';
 import {
   type AiRuntimeAdapterDescriptor,
@@ -88,7 +89,7 @@ import { Form } from '../../ui/Form.js';
 import { ResourceLoading } from '../../ui/ResourceLoading.js';
 
 /** 全局数字员工与数字团队均从首页独立进入。 */
-export type MainNavTarget = 'projects' | 'conversations' | 'automations' | 'skills' | 'digital-employees' | 'digital-teams' | 'settings';
+export type MainNavTarget = 'projects' | 'conversations' | 'plan' | 'automations' | 'skills' | 'digital-employees' | 'digital-teams' | 'settings';
 export type LegacyMainNavTarget = MainNavTarget | 'dashboard' | 'tasks' | 'runtime' | 'git-diff' | 'telegram' | 'settings-data';
 /** 项目工作区仅保留任务、源码和会话，Git 归属源码内部。 */
 export type ProjectWorkspaceSection = 'tasks' | 'code' | 'sessions';
@@ -1317,6 +1318,7 @@ export function normalizeMainNavTarget(hash: string | undefined): MainNavTarget 
   if (target === 'digital-employees') return 'digital-employees';
   if (target === 'digital-teams') return 'digital-teams';
   if (target === 'automations') return 'automations';
+  if (target === 'plan') return 'plan';
   if (target === 'telegram' || target === 'settings' || target?.startsWith('settings-')) return 'settings';
   return 'conversations';
 }
@@ -1557,6 +1559,7 @@ export function TaskCreateFieldAttachments(props: {
 
 /** 创建和复制共用内容表单，第三方读取完成后回到草稿确认。 */
 export function TaskCreateModal(props: {
+  controls?: PlanDialogControls;
   /** 禅道控件与其他任务入口共用已验证实例。 */
   zentaoInstances?: ZentaoInstanceRecord[];
   /** 沿用现有集成客户端。 */
@@ -1907,6 +1910,13 @@ export function TaskCreateModal(props: {
     });
   }
 
+  const ActionButton = props.controls?.Button ?? Button;
+  const ChoiceField = props.controls?.Select ?? AstraSelect;
+  const TextField = props.controls?.Input ?? 'input';
+  const TextAreaField = props.controls?.Textarea ?? 'textarea';
+  const Toggle = props.controls?.Checkbox;
+  const syncToZentao = (checked: boolean) => props.onZentaoChange?.(checked ? createZentaoTaskDestination(props.zentaoInstances?.[0]?.id) : undefined);
+  const zentaoLabel = props.copy.taskCountPrefix === 'Tasks' ? 'Create in ZenTao too' : '同步创建到禅道';
   const modalSurface = (
     <ModalPortal
       rootClassName="task-create-modal-portal-root"
@@ -1947,7 +1957,7 @@ export function TaskCreateModal(props: {
           </strong>
           <div className="task-create-modal-header-actions">
             {!thirdPartyOpen ? (
-              <Button
+              <ActionButton
                 variant="secondary"
                 size="compact"
                 onClick={() => {
@@ -1958,11 +1968,11 @@ export function TaskCreateModal(props: {
                 disabled={interactionBusy}
               >
                 {props.copy.taskCreateThirdPartyLinkLabel}
-              </Button>
+              </ActionButton>
             ) : null}
-            <Button unstyled type="button" className="task-create-modal-close" aria-label={props.copy.taskCreateClose} onClick={closeTaskCreateModal} disabled={props.busy || resourcesBusy}>
+            <ActionButton unstyled type="button" className="task-create-modal-close" aria-label={props.copy.taskCreateClose} onClick={closeTaskCreateModal} disabled={props.busy || resourcesBusy}>
               ×
-            </Button>
+            </ActionButton>
           </div>
         </header>
         <div className="task-create-modal-body">
@@ -1970,7 +1980,7 @@ export function TaskCreateModal(props: {
           {thirdPartyOpen ? (
             <div id="task-create-third-party-panel" className="task-create-field task-create-third-party-field">
               <span id="task-create-third-party-label">{props.copy.taskCreateThirdPartyUrlLabel}</span>
-              <input
+              <TextField
                 autoFocus
                 id="task-create-third-party-input"
                 className="task-create-title-input task-create-third-party-input"
@@ -2003,9 +2013,9 @@ export function TaskCreateModal(props: {
                   ? [
                       thirdPartyHint.text,
                       thirdPartyHint.openUrl ? (
-                        <Button unstyled key="open" type="button" className="task-create-third-party-open-button" onClick={() => handleThirdPartyLogin(thirdPartyHint.openUrl as string)} disabled={interactionBusy}>
+                        <ActionButton unstyled key="open" type="button" className="task-create-third-party-open-button" onClick={() => handleThirdPartyLogin(thirdPartyHint.openUrl as string)} disabled={interactionBusy}>
                           {props.copy.taskCreateThirdPartyOpenLink}
-                        </Button>
+                        </ActionButton>
                       ) : null,
                     ]
                   : thirdPartyParsing
@@ -2040,7 +2050,7 @@ export function TaskCreateModal(props: {
               <div className="task-create-field task-create-title-field">
                 <span id="task-create-title-label">{props.copy.taskCreateTitleLabel}</span>
                 <div className="task-create-title-control" role="group" aria-labelledby="task-create-title-label">
-                  <AstraSelect
+                  <ChoiceField
                     size="regular"
                     className="task-create-type-select"
                     ariaLabel={props.copy.taskCreateTypeLabel}
@@ -2050,7 +2060,7 @@ export function TaskCreateModal(props: {
                     searchable={false}
                     disabled={interactionBusy}
                   />
-                  <input
+                  <TextField
                     ref={props.titleInputRef}
                     id="task-create-title-input"
                     className="task-create-title-input"
@@ -2062,7 +2072,7 @@ export function TaskCreateModal(props: {
                     onChange={(event) => props.onFormChange('title', event.currentTarget.value)}
                     disabled={textInputDisabled}
                   />
-                  <AstraSelect
+                  <ChoiceField
                     size="regular"
                     className="task-create-priority-select"
                     ariaLabel={props.copy.taskCreatePriorityLabel}
@@ -2089,7 +2099,7 @@ export function TaskCreateModal(props: {
                     onLoadPreview={props.onLoadAttachmentPreview}
                     onOpenAttachment={props.onOpenAttachment}
                   />
-                  <textarea
+                  <TextAreaField
                     id="task-create-description-input"
                     className="task-create-description-input"
                     value={props.form.description}
@@ -2114,7 +2124,7 @@ export function TaskCreateModal(props: {
                       onLoadPreview={props.onLoadAttachmentPreview}
                       onOpenAttachment={props.onOpenAttachment}
                     />
-                    <textarea
+                    <TextAreaField
                       id="task-create-defect-current-state-input"
                       className="task-create-description-input"
                       value={props.form.defectCurrentState}
@@ -2136,7 +2146,7 @@ export function TaskCreateModal(props: {
                       onLoadPreview={props.onLoadAttachmentPreview}
                       onOpenAttachment={props.onOpenAttachment}
                     />
-                    <textarea
+                    <TextAreaField
                       id="task-create-defect-expected-outcome-input"
                       className="task-create-description-input"
                       value={props.form.defectExpectedOutcome}
@@ -2158,7 +2168,7 @@ export function TaskCreateModal(props: {
                       onLoadPreview={props.onLoadAttachmentPreview}
                       onOpenAttachment={props.onOpenAttachment}
                     />
-                    <textarea
+                    <TextAreaField
                       id="task-create-defect-reproduction-steps-input"
                       className="task-create-description-input"
                       value={props.form.defectReproductionSteps}
@@ -2184,7 +2194,7 @@ export function TaskCreateModal(props: {
                       onLoadPreview={props.onLoadAttachmentPreview}
                       onOpenAttachment={props.onOpenAttachment}
                     />
-                    <textarea
+                    <TextAreaField
                       id="task-create-optimization-current-state-input"
                       className="task-create-description-input"
                       value={props.form.optimizationCurrentState}
@@ -2206,7 +2216,7 @@ export function TaskCreateModal(props: {
                       onLoadPreview={props.onLoadAttachmentPreview}
                       onOpenAttachment={props.onOpenAttachment}
                     />
-                    <textarea
+                    <TextAreaField
                       id="task-create-optimization-expected-outcome-input"
                       className="task-create-description-input"
                       value={props.form.optimizationExpectedOutcome}
@@ -2220,17 +2230,19 @@ export function TaskCreateModal(props: {
               ) : null}
               {props.zentaoInstances?.length ? (
                 <section className="task-create-zentao-options">
-                  <label className="task-create-zentao-toggle">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(props.form.zentao)}
-                      onChange={(event) => props.onZentaoChange?.(event.currentTarget.checked ? createZentaoTaskDestination(props.zentaoInstances?.[0]?.id) : undefined)}
-                      disabled={interactionBusy}
-                    />
-                    <span>{props.copy.taskCountPrefix === 'Tasks' ? 'Create in ZenTao too' : '同步创建到禅道'}</span>
-                  </label>
+                  {Toggle ? (
+                    <Toggle className="task-create-zentao-toggle" checked={Boolean(props.form.zentao)} disabled={interactionBusy} onChange={syncToZentao}>
+                      {zentaoLabel}
+                    </Toggle>
+                  ) : (
+                    <label className="task-create-zentao-toggle">
+                      <input type="checkbox" checked={Boolean(props.form.zentao)} onChange={(event) => syncToZentao(event.currentTarget.checked)} disabled={interactionBusy} />
+                      <span>{zentaoLabel}</span>
+                    </label>
+                  )}
                   {props.form.zentao ? (
                     <ZentaoTaskDestinationFields
+                      controls={props.controls}
                       client={props.zentaoClient}
                       instances={props.zentaoInstances}
                       value={props.form.zentao}
@@ -2245,7 +2257,7 @@ export function TaskCreateModal(props: {
                 <div ref={settingsPanelRef} id="task-create-options" className="task-create-options">
                   <div className="task-create-field task-create-parent-field">
                     <span>{props.copy.taskCountPrefix === 'Tasks' ? 'Parent task' : '父任务'}</span>
-                    <AstraSelect
+                    <ChoiceField
                       size="regular"
                       ariaLabel={props.copy.taskCountPrefix === 'Tasks' ? 'Parent task' : '父任务'}
                       value={props.form.parentTaskId ?? ''}
@@ -2271,7 +2283,7 @@ export function TaskCreateModal(props: {
                       onLoadPreview={props.onLoadAttachmentPreview}
                       onOpenAttachment={props.onOpenAttachment}
                     />
-                    <input
+                    <TextField
                       id="task-create-tags-input"
                       className="task-create-tags-input"
                       value={props.form.tags}
@@ -2294,22 +2306,30 @@ export function TaskCreateModal(props: {
         <footer className="task-create-modal-footer">
           {thirdPartyOpen ? (
             <>
-              <Button variant="secondary" size="regular" onClick={handleThirdPartyBack} disabled={props.busy || resourcesBusy}>
+              <ActionButton variant="secondary" size="regular" onClick={handleThirdPartyBack} disabled={props.busy || resourcesBusy}>
                 {props.copy.taskCreateThirdPartyBack}
-              </Button>
-              <Button type="submit" variant="primary" size="regular" busy={thirdPartyParsing} disabled={interactionBusy || !thirdPartyLinkInput.trim()}>
+              </ActionButton>
+              <ActionButton type="submit" variant="primary" size="regular" busy={thirdPartyParsing} disabled={interactionBusy || !thirdPartyLinkInput.trim()}>
                 {thirdPartyParsing ? props.copy.taskCreateThirdPartyParsing : props.copy.taskCreateThirdPartyParse}
-              </Button>
+              </ActionButton>
             </>
           ) : (
             <>
-              <Button variant="secondary" size="regular" className="task-create-cancel-button" onClick={closeTaskCreateModal} disabled={props.busy || resourcesBusy}>
+              <ActionButton variant="secondary" size="regular" className="task-create-cancel-button" onClick={closeTaskCreateModal} disabled={props.busy || resourcesBusy}>
                 {props.copy.taskCreateCancel}
-              </Button>
-              <Button variant="secondary" size="regular" className="task-create-settings-toggle" aria-expanded={settingsOpen} aria-controls="task-create-options" onClick={() => setSettingsOpen((open) => !open)} disabled={interactionBusy}>
+              </ActionButton>
+              <ActionButton
+                variant="secondary"
+                size="regular"
+                className="task-create-settings-toggle"
+                aria-expanded={settingsOpen}
+                aria-controls="task-create-options"
+                onClick={() => setSettingsOpen((open) => !open)}
+                disabled={interactionBusy}
+              >
                 {props.copy.taskCreateMoreSettings}
-              </Button>
-              <Button
+              </ActionButton>
+              <ActionButton
                 type="submit"
                 variant="secondary"
                 size="regular"
@@ -2318,8 +2338,8 @@ export function TaskCreateModal(props: {
                 disabled={interactionBusy || thirdPartyParsing || Boolean(props.form.zentao && !isZentaoDestinationComplete(props.form.zentao))}
               >
                 {props.busy ? props.copy.taskCreateSubmitting : props.copy.taskCreateSubmit}
-              </Button>
-              <Button
+              </ActionButton>
+              <ActionButton
                 type="submit"
                 name="task-create-action"
                 value="create-and-push"
@@ -2329,7 +2349,7 @@ export function TaskCreateModal(props: {
                 disabled={interactionBusy || thirdPartyParsing || Boolean(props.form.zentao && !isZentaoDestinationComplete(props.form.zentao))}
               >
                 {props.copy.taskCreateSubmitAndPush}
-              </Button>
+              </ActionButton>
             </>
           )}
         </footer>

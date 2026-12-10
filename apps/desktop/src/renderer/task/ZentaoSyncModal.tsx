@@ -5,6 +5,7 @@ import { isZentaoWriteUnknown } from './useZentaoInstances.js';
 import type { DashboardClient } from '../dashboardClient.js';
 import type { CreateTaskRequest, TaskRecord, UpdateTaskRequest } from '../apiClient.js';
 import { Button } from '../ui/Button.js';
+import type { PlanDialogControls } from './PlanDialogs.js';
 import { ModalPortal } from '../ui/ModalPortal.js';
 import { VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
 import type { ZentaoRemoteExecutionSummary, ZentaoRemoteProjectSummary, ZentaoTaskSyncResult } from '../features/integrations/integrationContracts.js';
@@ -12,6 +13,7 @@ import type { ZentaoRemoteExecutionSummary, ZentaoRemoteProjectSummary, ZentaoTa
 const pageSize = 24;
 
 export interface ZentaoImportModalProps {
+  controls?: PlanDialogControls;
   /** 由工作区统一分发已验证实例，失效后立即移除。 */
   instances: ZentaoInstanceRecord[];
   open: boolean;
@@ -38,6 +40,9 @@ export interface ZentaoPushModalProps {
 /** 从禅道列表导入只修改 Astra；最后一步仍需用户明确确认。 */
 export function ZentaoImportModal(props: ZentaoImportModalProps) {
   const zh = props.language === 'zh-CN';
+  const ActionButton = props.controls?.Button ?? Button;
+  const SearchInput = props.controls?.Input ?? 'input';
+  const Toggle = props.controls?.Checkbox;
   const titleId = useId();
   const descriptionId = useId();
   /** 只展示宿主当前验证通过的实例。 */
@@ -144,9 +149,9 @@ export function ZentaoImportModal(props: ZentaoImportModalProps) {
   function renderItem(item: ZentaoRemoteItemSummary) {
     const itemKey = syncKey(instanceId, item.kind, item.objectId);
     const alreadyImported = importedKeys.has(itemKey);
-    return (
-      <label className={`zentao-sync-item${alreadyImported ? ' is-imported' : ''}`} key={itemKey}>
-        <input type="checkbox" checked={Boolean(selected[itemKey])} onChange={() => toggleItem(item)} />
+    const className = `zentao-sync-item${alreadyImported ? ' is-imported' : ''}`;
+    const content = (
+      <>
         <span className="zentao-sync-item-main">
           <strong>{item.title}</strong>
           <small>
@@ -154,6 +159,19 @@ export function ZentaoImportModal(props: ZentaoImportModalProps) {
           </small>
         </span>
         {alreadyImported ? <span className="zentao-sync-item-state">{zh ? '已关联 · 可更新' : 'Linked · updateable'}</span> : null}
+      </>
+    );
+    if (Toggle) {
+      return (
+        <Toggle className={className} key={itemKey} checked={Boolean(selected[itemKey])} onChange={() => toggleItem(item)}>
+          {content}
+        </Toggle>
+      );
+    }
+    return (
+      <label className={className} key={itemKey}>
+        <input type="checkbox" checked={Boolean(selected[itemKey])} onChange={() => toggleItem(item)} />
+        {content}
       </label>
     );
   }
@@ -193,17 +211,18 @@ export function ZentaoImportModal(props: ZentaoImportModalProps) {
                 : `Read tasks and bugs assigned to the current ZenTao account, then confirm before importing into ${props.projectName ?? 'the current project'}.`}
             </p>
           </div>
-          <Button className="zentao-sync-modal-close" aria-label={zh ? '关闭' : 'Close'} onClick={props.onClose} disabled={busy}>
+          <ActionButton className="zentao-sync-modal-close" aria-label={zh ? '关闭' : 'Close'} onClick={props.onClose} disabled={busy}>
             ×
-          </Button>
+          </ActionButton>
         </header>
         {confirming ? (
-          <ConfirmImportView zh={zh} items={selectedItems} projectName={props.projectName} busy={busy} onBack={() => setConfirming(false)} onConfirm={() => importSelected()} />
+          <ConfirmImportView controls={props.controls} zh={zh} items={selectedItems} projectName={props.projectName} busy={busy} onBack={() => setConfirming(false)} onConfirm={() => importSelected()} />
         ) : (
           <>
             <div className="zentao-sync-modal-body">
               <div className="zentao-sync-toolbar zentao-sync-import-toolbar">
                 <SelectField
+                  controls={props.controls}
                   label={zh ? '禅道实例' : 'Instance'}
                   value={instanceId}
                   onChange={(value) => {
@@ -218,7 +237,7 @@ export function ZentaoImportModal(props: ZentaoImportModalProps) {
               <div className="zentao-sync-toolbar zentao-sync-import-toolbar">
                 <label className="zentao-sync-field">
                   <span>{zh ? '搜索我的任务/缺陷' : 'Search my tasks/bugs'}</span>
-                  <input
+                  <SearchInput
                     type="search"
                     value={query}
                     onChange={(event) => {
@@ -267,12 +286,12 @@ export function ZentaoImportModal(props: ZentaoImportModalProps) {
               <div className="zentao-sync-pagination">
                 <span>{zh ? `共 ${total} 条` : `${total} total`}</span>
                 <span>
-                  <Button size="compact" disabled={page === 0 || loading} onClick={() => setPage((current) => Math.max(0, current - 1))}>
+                  <ActionButton size="compact" disabled={page === 0 || loading} onClick={() => setPage((current) => Math.max(0, current - 1))}>
                     {zh ? '上一页' : 'Previous'}
-                  </Button>
-                  <Button size="compact" disabled={!hasMore || loading} onClick={() => setPage((current) => current + 1)}>
+                  </ActionButton>
+                  <ActionButton size="compact" disabled={!hasMore || loading} onClick={() => setPage((current) => current + 1)}>
                     {zh ? '下一页' : 'Next'}
-                  </Button>
+                  </ActionButton>
                 </span>
               </div>
             </div>
@@ -282,12 +301,12 @@ export function ZentaoImportModal(props: ZentaoImportModalProps) {
                 {props.projectName ? ` · ${props.projectName}` : ''}
               </span>
               <span>
-                <Button onClick={props.onClose} disabled={busy}>
+                <ActionButton onClick={props.onClose} disabled={busy}>
                   {zh ? '取消' : 'Cancel'}
-                </Button>
-                <Button variant="primary" disabled={selectedItems.length === 0 || !props.projectId || busy} onClick={() => setConfirming(true)}>
+                </ActionButton>
+                <ActionButton variant="primary" disabled={selectedItems.length === 0 || !props.projectId || busy} onClick={() => setConfirming(true)}>
                   {zh ? '确认导入' : 'Review import'}
-                </Button>
+                </ActionButton>
               </span>
             </footer>
           </>
@@ -325,6 +344,7 @@ export function isZentaoDestinationComplete(value: ZentaoTaskDestination): boole
 
 /** 创建与手动同步共享目标选择、日期和预计工时控件。 */
 export function ZentaoTaskDestinationFields(props: {
+  controls?: PlanDialogControls;
   /** 使用现有本地服务客户端。 */
   client?: DashboardClient;
   /** 只传入当前服务验证通过的实例。 */
@@ -344,6 +364,8 @@ export function ZentaoTaskDestinationFields(props: {
   /** 历史 Bug 更新不要求补充执行。 */
   requireExecution?: boolean;
 }) {
+  const ActionButton = props.controls?.Button ?? Button;
+  const TextField = props.controls?.Input ?? 'input';
   /** 列表只保存当前实例的数据。 */
   const [projects, setProjects] = useState<ZentaoRemoteProjectSummary[]>([]);
   /** 当前项目的可选执行。 */
@@ -405,6 +427,7 @@ export function ZentaoTaskDestinationFields(props: {
     <div className="zentao-sync-target-fields">
       <div className="zentao-sync-toolbar">
         <SelectField
+          controls={props.controls}
           label={props.zh ? '禅道实例' : 'ZenTao instance'}
           value={instanceId}
           onChange={(next) => props.onChange({ ...props.value, instanceId: next, projectId: '', executionId: '' })}
@@ -412,6 +435,7 @@ export function ZentaoTaskDestinationFields(props: {
           disabled={props.disabled || props.lockedTarget}
         />
         <SelectField
+          controls={props.controls}
           label={props.zh ? '禅道项目' : 'ZenTao project'}
           value={projectId}
           onChange={(next) => props.onChange({ ...props.value, projectId: next, executionId: '' })}
@@ -423,6 +447,7 @@ export function ZentaoTaskDestinationFields(props: {
           disabled={props.disabled || props.lockedTarget || loadingProjects || !instanceId}
         />
         <SelectField
+          controls={props.controls}
           label={props.zh ? '禅道执行' : 'ZenTao execution'}
           value={props.value.executionId}
           onChange={(next) => props.onChange({ ...props.value, executionId: next })}
@@ -437,24 +462,24 @@ export function ZentaoTaskDestinationFields(props: {
       <div className="zentao-sync-toolbar">
         <label className="zentao-sync-field">
           <span>{props.zh ? '预计开始' : 'Estimated start'}</span>
-          <input type="date" required value={props.value.estStarted} onChange={(event) => props.onChange({ ...props.value, estStarted: event.currentTarget.value })} disabled={props.disabled} />
+          <TextField type="date" required value={props.value.estStarted} onChange={(event) => props.onChange({ ...props.value, estStarted: event.currentTarget.value })} disabled={props.disabled} />
         </label>
         <label className="zentao-sync-field">
           <span>{props.zh ? '截止日期' : 'Deadline'}</span>
-          <input type="date" required value={props.value.deadline} onChange={(event) => props.onChange({ ...props.value, deadline: event.currentTarget.value })} disabled={props.disabled} />
+          <TextField type="date" required value={props.value.deadline} onChange={(event) => props.onChange({ ...props.value, deadline: event.currentTarget.value })} disabled={props.disabled} />
         </label>
         <label className="zentao-sync-field">
           <span>{props.zh ? '预计工时（小时）' : 'Estimated hours'}</span>
-          <input type="number" min="0" step="any" value={props.value.estimate} onChange={(event) => props.onChange({ ...props.value, estimate: event.currentTarget.value })} disabled={props.disabled || props.estimateDisabled} />
+          <TextField type="number" min="0" step="any" value={props.value.estimate} onChange={(event) => props.onChange({ ...props.value, estimate: event.currentTarget.value })} disabled={props.disabled || props.estimateDisabled} />
         </label>
       </div>
       {props.estimateDisabled ? <small>{props.zh ? '已开始的任务保留最初预计工时；历史 Bug 不登记任务工时。' : 'Started tasks keep their original estimate; task hours do not apply to bugs.'}</small> : null}
       {error ? (
         <div role="alert" className="zentao-sync-error">
           {error}{' '}
-          <Button onClick={() => setReload((current) => current + 1)} disabled={props.disabled}>
+          <ActionButton onClick={() => setReload((current) => current + 1)} disabled={props.disabled}>
             {props.zh ? '重新读取' : 'Reload'}
-          </Button>
+          </ActionButton>
         </div>
       ) : null}
     </div>
@@ -636,7 +661,8 @@ export function ZentaoPushModal(props: ZentaoPushModalProps) {
 }
 
 /** 导入确认继续使用既有共享弹窗布局。 */
-function ConfirmImportView(props: { zh: boolean; items: ZentaoRemoteItemSummary[]; projectName?: string; busy: boolean; onBack: () => void; onConfirm: () => void }) {
+function ConfirmImportView(props: { controls?: PlanDialogControls; zh: boolean; items: ZentaoRemoteItemSummary[]; projectName?: string; busy: boolean; onBack: () => void; onConfirm: () => void }) {
+  const ActionButton = props.controls?.Button ?? Button;
   return (
     <section className="zentao-sync-confirm zentao-sync-modal-body">
       <h3>{props.zh ? '确认导入清单' : 'Review import'}</h3>
@@ -653,18 +679,26 @@ function ConfirmImportView(props: { zh: boolean; items: ZentaoRemoteItemSummary[
         ))}
       </div>
       <footer className="zentao-sync-modal-footer">
-        <Button onClick={props.onBack} disabled={props.busy}>
+        <ActionButton onClick={props.onBack} disabled={props.busy}>
           {props.zh ? '返回选择' : 'Back'}
-        </Button>
-        <Button variant="primary" busy={props.busy} onClick={props.onConfirm}>
+        </ActionButton>
+        <ActionButton variant="primary" busy={props.busy} onClick={props.onConfirm}>
           {props.zh ? `确认处理 ${props.items.length} 条` : `Confirm ${props.items.length}`}
-        </Button>
+        </ActionButton>
       </footer>
     </section>
   );
 }
 
-function SelectField(props: { label: string; value: string; onChange: (value: string) => void; options: Array<{ value: string; label: string }>; disabled?: boolean }) {
+function SelectField(props: { controls?: PlanDialogControls; label: string; value: string; onChange: (value: string) => void; options: Array<{ value: string; label: string }>; disabled?: boolean }) {
+  if (props.controls) {
+    return (
+      <div className="zentao-sync-field">
+        <span>{props.label}</span>
+        <props.controls.Select ariaLabel={props.label} value={props.value} disabled={props.disabled} onChange={props.onChange} options={[{ value: '', label: '—' }, ...props.options]} size="regular" />
+      </div>
+    );
+  }
   return (
     <label className="zentao-sync-field">
       <span>{props.label}</span>
@@ -686,6 +720,7 @@ function createTaskFromZentaoDetail(projectId: string, instanceId: string, detai
     kind: detail.kind,
     objectId: detail.objectId,
     sourceUrl: detail.sourceUrl,
+    bugSeverity: detail.bugSeverity,
     projectId: detail.projectId,
     executionId: detail.executionId,
     productId: detail.productId,
@@ -714,6 +749,7 @@ function updateTaskFromZentaoDetail(task: TaskRecord, detail: ZentaoRemoteItemDe
     kind: detail.kind,
     objectId: detail.objectId,
     sourceUrl: detail.sourceUrl,
+    bugSeverity: detail.bugSeverity,
     projectId: detail.projectId,
     executionId: detail.executionId,
     productId: detail.productId,
@@ -729,7 +765,7 @@ function updateTaskFromZentaoDetail(task: TaskRecord, detail: ZentaoRemoteItemDe
     defectCurrentState: detail.kind === 'bug' ? detail.currentState : '',
     defectReproductionSteps: detail.kind === 'bug' ? detail.reproductionSteps : '',
     defectExpectedOutcome: detail.kind === 'bug' ? detail.expectedOutcome : '',
-    sourceContext: { ...readSourceContext(task.sourceContextJson), type: 'zentao', sourceUrl: detail.sourceUrl, zentao: link },
+    sourceContext: { ...readSourceContext(task.sourceContextJson), sourceUrl: detail.sourceUrl, zentao: link },
     priority: toLocalPriority(detail.priority),
   };
 }
@@ -742,7 +778,7 @@ export function readTaskZentaoLink(task: TaskRecord): ZentaoTaskSyncLink | null 
   }
 }
 
-function readSourceContext(value?: string): Record<string, unknown> {
+export function readSourceContext(value?: string): Record<string, unknown> {
   try {
     const parsed = JSON.parse(value ?? '{}') as unknown;
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};

@@ -1,6 +1,15 @@
 import { userFacingErrorCause, type UserFacingErrorCause } from '@astra/shared';
 import { randomUUID } from 'node:crypto';
-import { parseZentaoInstanceBaseUrl, zentaoInstanceApiBase, zentaoSecretAccount, type SaveZentaoInstanceRequest, type ZentaoInstanceRecord, type ZentaoInstanceVerifyCode, type ZentaoInstanceVerifyResult } from '@astra/shared';
+import {
+  parseZentaoInstanceBaseUrl,
+  zentaoInstanceApiBase,
+  zentaoSecretAccount,
+  type SaveZentaoInstanceRequest,
+  type ZentaoInstanceRecord,
+  type ZentaoInstanceVerifyCode,
+  type ZentaoInstanceVerifyResult,
+  type ZentaoLinkKind,
+} from '@astra/shared';
 import type { SecretStore } from './securityCore.js';
 import type { SettingRepository } from '@astra/storage';
 
@@ -12,6 +21,9 @@ const zentaoAccountMaxLength = 200;
 const zentaoVerifyTimeoutMs = 12_000;
 /** 我的任务和缺陷列表在内存中的最长复用毫秒数。 */
 const zentaoMyWorkCacheMs = 30_000;
+
+export type ZentaoPersonalRelation = 'assignedTo' | 'openedBy' | 'reviewedBy' | 'closedBy' | 'resolvedBy' | 'myInvolved';
+export type ZentaoMyWorkPage = { page: number; pageSize: number; relation?: ZentaoPersonalRelation };
 
 export interface ZentaoCredentialService {
   list(): Promise<ZentaoInstanceRecord[]>;
@@ -27,7 +39,7 @@ export interface ZentaoCredentialService {
   /** 仅供本机禅道同步服务使用；密码和令牌不会离开此服务。 */
   request(id: string, input: { path: string; method?: 'GET' | 'POST' | 'PUT'; body?: Record<string, unknown> }): Promise<{ status: number; payload: unknown }>;
   /** 读取当前账号“我的地盘”列表；禅道此接口使用 Web 会话 Cookie。 */
-  requestMyWork(id: string, kind: 'task' | 'bug'): Promise<{ status: number; payload: unknown }>;
+  requestMyWork(id: string, kind: ZentaoLinkKind, pagination?: ZentaoMyWorkPage): Promise<{ status: number; payload: unknown }>;
 }
 
 /** 禅道实例元数据进 SQLite settings，密码只进 SecretStore。 */
@@ -49,10 +61,10 @@ export function createZentaoCredentialService(options: { settings: SettingReposi
 
   /** 撤销列表及在途请求身份，旧响应不能恢复已失效的列表。 */
   function invalidateMyWork(id: string): void {
-    for (const kind of ['task', 'bug']) {
-      const key = `${id}:${kind}`;
-      myWorkResponses.delete(key);
-      myWorkRequests.delete(key);
+    for (const requests of [myWorkResponses, myWorkRequests]) {
+      for (const key of requests.keys()) {
+        if (key.startsWith(`${id}:`)) requests.delete(key);
+      }
     }
   }
 
@@ -299,9 +311,11 @@ export function createZentaoCredentialService(options: { settings: SettingReposi
   }
 
   /** 成功列表在 30 秒内复用，并合并同类在途读取。 */
-  async function requestMyWork(id: string, kind: 'task' | 'bug'): Promise<ZentaoCredentialResponse> {
+  async function requestMyWork(id: string, kind: ZentaoLinkKind, pagination?: ZentaoMyWorkPage): Promise<ZentaoCredentialResponse> {
     /** 实例和对象类型隔离完整列表，搜索词和页码不改变远端读取范围。 */
-    const key = `${id}:${kind}`;
+    const relation = pagination?.relation ?? 'assignedTo';
+    const entry = relation === 'assignedTo' || relation === 'myInvolved' ? 'work' : 'contribute';
+    const key = pagination ? `${id}:${kind}:${relation}:${pagination.pageSize}:${pagination.page}` : `${id}:${kind}`;
     /** 复用期限从远端读取完成时开始计算。 */
     const cached = myWorkResponses.get(key);
     if (cached && cached.expiresAt > Date.parse(now())) return cached.response;
@@ -313,7 +327,7 @@ export function createZentaoCredentialService(options: { settings: SettingReposi
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), zentaoVerifyTimeoutMs * 2);
       try {
-        const workPath = kind === 'task' ? '/my-work-task.json' : '/my-work-bug-assignedTo--id_desc.json';
+        const workPath = pagination ? `/my-${entry}-${kind}-${relation}--id_desc-0-${pagination.pageSize}-${pagination.page}.json` : kind === 'task' ? '/my-work-task.json' : `/my-work-${kind}-assignedTo--id_desc.json`;
         const response = await fetcher(`${instance.host}${instance.basePath}${workPath}`, {
           method: 'GET',
           headers: {
@@ -340,6 +354,7 @@ export function createZentaoCredentialService(options: { settings: SettingReposi
       const response = await pending;
       /** 失败响应和已撤销的在途读取不进入缓存。 */
       if (
+        !pagination &&
         myWorkRequests.get(key) === pending &&
         response.status >= 200 &&
         response.status < 300 &&

@@ -1,4 +1,4 @@
-import { isTaskNote, normalizeTaskDeadline, taskDeadlineTimes, type TaskDeadline } from '@astra/shared';
+import { isTaskNote, normalizeTaskDeadline, normalizeTaskSchedule, taskDeadlineTimes, type TaskDeadline, type TaskSchedule } from '@astra/shared';
 import { statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { type CommandDefinition, isTaskAttachmentField, type TaskAttachmentField, validateCommandDefinitionInput } from '@astra/shared';
@@ -46,6 +46,7 @@ export interface PortableProjectRecord {
 }
 
 export interface PortableTaskRecord {
+  schedule?: TaskSchedule | null;
   /** 可移植的截止日期、时区和提醒配置。 */
   deadline?: TaskDeadline | null;
   /** 任务备注原文，旧备份可以省略。 */
@@ -124,6 +125,7 @@ export function exportLocalBusinessData(db: AstraDatabase, exportedAt: string): 
                 task_sequence,
                 priority,
                 deadline_json,
+                schedule_json,
                 created_from,
                 source_context_json,
                 created_at,
@@ -239,8 +241,8 @@ export function importLocalBusinessData(db: AstraDatabase, snapshot: LocalDataEx
     const taskType = isTaskType(task.taskType) ? task.taskType : 'requirement';
     db.execute(
       `INSERT OR REPLACE INTO tasks (id, project_id, title, task_type, description, note, defect_current_state, defect_expected_outcome, defect_reproduction_steps,
-        optimization_current_state, optimization_expected_outcome, management_status, status, tags_json, template_id, task_code, task_sequence, priority, created_from, source_context_json, archived, created_at, updated_at, deleted_at, deadline_json, deadline_at, reminder_at, reminder_revision)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, NULL, ?, ?, ?, 1)`,
+        optimization_current_state, optimization_expected_outcome, management_status, status, tags_json, template_id, task_code, task_sequence, priority, created_from, source_context_json, archived, created_at, updated_at, deleted_at, deadline_json, deadline_at, reminder_at, reminder_revision, schedule_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, NULL, ?, ?, ?, 1, ?)`,
       [
         task.id,
         task.projectId,
@@ -267,6 +269,7 @@ export function importLocalBusinessData(db: AstraDatabase, snapshot: LocalDataEx
         deadline ? JSON.stringify(deadline) : null,
         deadlineTimes?.dueAt ?? null,
         deadlineTimes?.remindAt ?? null,
+        task.schedule ? JSON.stringify(normalizeTaskSchedule(task.schedule)) : null,
       ],
     );
   }
@@ -394,6 +397,7 @@ export interface PortableProjectDbRow {
 }
 
 export interface PortableTaskDbRow {
+  schedule_json?: string | null;
   /** 存储层截止配置。 */
   deadline_json?: string | null;
   /** 存储层保留的备注 Markdown。 */
@@ -478,6 +482,7 @@ export function mapPortableTaskRow(row: PortableTaskDbRow): PortableTaskRecord {
     taskSequence: row.task_sequence,
     priority: row.priority ?? 'normal',
     deadline: row.deadline_json ? normalizeTaskDeadline(JSON.parse(row.deadline_json)) : null,
+    schedule: row.schedule_json ? normalizeTaskSchedule(JSON.parse(row.schedule_json)) : null,
     createdFrom: row.created_from,
     sourceContextJson: row.source_context_json,
     createdAt: row.created_at,
@@ -539,6 +544,7 @@ export function isPortableTaskRecord(value: unknown): value is PortableTaskRecor
     typeof record.title === 'string' &&
     typeof record.description === 'string' &&
     (record.note === undefined || isTaskNote(record.note)) &&
+    (record.schedule == null || normalizeTaskSchedule(record.schedule) !== null) &&
     typeof record.status === 'string' &&
     Array.isArray(record.tags) &&
     typeof record.createdFrom === 'string' &&

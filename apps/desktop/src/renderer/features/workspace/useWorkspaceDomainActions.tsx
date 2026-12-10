@@ -1414,12 +1414,12 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
   }
 
   /** 用户主动新建任务时，将当前项目固定为草稿目标。 */
-  function openTaskCreateModal(parentTaskId: string | null = null): void {
+  function openTaskCreateModal(parentTaskId: string | null = null, preset?: { projectId?: string; taskType?: TaskType }): void {
     taskCopyRevisionRef.current += 1;
     setTaskCopyLoading(false);
     setTaskCreateTeamId(null);
     taskCreateReturnFocusRef.current = typeof document !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setTaskCreateForm({ ...buildTaskCreateInitialForm(appShellSettings.appLanguage), projectId: activeProjectId ?? '', parentTaskId });
+    setTaskCreateForm({ ...buildTaskCreateInitialForm(appShellSettings.appLanguage), projectId: preset?.projectId ?? activeProjectId ?? '', parentTaskId, ...(preset?.taskType ? { taskType: preset.taskType } : {}) });
     setTaskCreateError('');
     setTaskCreateModalOpen(true);
   }

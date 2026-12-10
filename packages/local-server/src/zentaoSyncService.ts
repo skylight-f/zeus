@@ -1,5 +1,10 @@
 import {
+  normalizeTaskSchedule,
   parseZentaoTaskSyncLink,
+  type ZentaoLinkKind,
+  type ZentaoPlanItem,
+  type ZentaoPlanItemsRequest,
+  type ZentaoPlanItemsResult,
   type ZentaoRemoteExecutionSummary,
   type ZentaoRemoteItemDetail,
   type ZentaoRemoteItemSummary,
@@ -15,10 +20,17 @@ import {
   type ZentaoTaskEffortsResult,
 } from '@astra/shared';
 import type { AstraTaskRecord } from '@astra/storage';
-import type { ZentaoCredentialService } from './zentaoCredentialService.js';
+import type { ZentaoCredentialService, ZentaoMyWorkPage, ZentaoPersonalRelation } from './zentaoCredentialService.js';
 
 const maximumRemoteItems = 2_000;
 const maximumPageSize = 100;
+const planCollections: Record<ZentaoLinkKind, string> = { story: 'stories', task: 'tasks', bug: 'bugs' };
+const participationRelations: Record<ZentaoLinkKind, readonly ZentaoPersonalRelation[]> = {
+  story: ['assignedTo', 'openedBy', 'reviewedBy', 'closedBy'],
+  task: ['myInvolved'],
+  bug: ['assignedTo', 'openedBy', 'resolvedBy', 'closedBy'],
+};
+const involvedTaskFields = ['assignedTo', 'openedBy', 'finishedBy', 'canceledBy', 'closedBy', 'lastEditedBy'];
 
 export interface ZentaoRemoteWriteResult {
   mode: 'created' | 'updated';
@@ -32,6 +44,7 @@ export interface ZentaoSyncService {
   listProducts(instanceId: string): Promise<ZentaoRemoteProductSummary[]>;
   listItems(instanceId: string, input: { kind: ZentaoRemoteKind; projectId: string; executionId?: string; productId?: string; query?: string; offset?: number; limit?: number }): Promise<ZentaoRemoteListResult>;
   listMyItems(instanceId: string, input: { kind?: ZentaoRemoteKind; query?: string; offset?: number; limit?: number }): Promise<ZentaoRemoteListResult>;
+  listPlanItems(instanceId: string, input: ZentaoPlanItemsRequest): Promise<ZentaoPlanItemsResult>;
   getItem(instanceId: string, kind: ZentaoRemoteKind, objectId: string): Promise<ZentaoRemoteItemDetail>;
   pushTask(instanceId: string, input: ZentaoTaskSyncRequest, task: AstraTaskRecord): Promise<ZentaoRemoteWriteResult>;
   /** 根据本地受控关联读取禅道工时汇总和日志。 */
@@ -62,20 +75,41 @@ export function createZentaoSyncService(options: { credentials: ZentaoCredential
     return response;
   }
 
-  async function successfulMyWorkRequest(instanceId: string, kind: ZentaoRemoteKind) {
+  async function successfulMyWorkRequest(instanceId: string, kind: ZentaoLinkKind, pagination?: ZentaoMyWorkPage) {
     const instance = await options.credentials.get(instanceId);
     if (!instance) throw syncError('ASTRA_ZENTAO_INSTANCE_NOT_FOUND', '禅道实例不存在。', 404);
-    const response = await options.credentials.requestMyWork(instanceId, kind);
+    const response = await options.credentials.requestMyWork(instanceId, kind, pagination);
     if (response.status < 200 || response.status >= 300) {
       throw syncError(`ASTRA_ZENTAO_HTTP_${response.status}`, remoteMessage(response.payload, response.status), response.status >= 400 && response.status < 600 ? response.status : 502);
     }
     return { instance, ...response };
   }
 
+  async function readPersonalPlanRelation(instanceId: string, kind: ZentaoLinkKind, relation: ZentaoPersonalRelation) {
+    const readPage = async (page: number) => {
+      const response = await successfulMyWorkRequest(instanceId, kind, { page, pageSize: maximumPageSize, relation });
+      const content = nestedPayloadCandidates(response.payload).find((candidate): candidate is Record<string, unknown> => {
+        if (!isRecord(candidate)) return false;
+        const records = candidate[planCollections[kind]];
+        return Array.isArray(records) || isRecord(records);
+      });
+      if (!content) throw syncError('ASTRA_ZENTAO_MY_PLAN_RESPONSE_INVALID', '禅道没有返回可读取的个人事项列表。', 502);
+      const pager = isRecord(content.pager) ? content.pager : {};
+      const rows = keyedRecords(content[planCollections[kind]], kind);
+      return { rows, instance: response.instance, total: readNonnegativeNumber(pager.recTotal) ?? rows.length, pageSize: readNonnegativeNumber(pager.recPerPage) || maximumPageSize };
+    };
+    const first = await readPage(1);
+    await appendPlanPages(first.rows, first.total, first.pageSize, async (page) => (await readPage(page)).rows);
+    // 只接受返回记录中能核对到当前账号的关系。部分禅道版本会对不识别的筛选条件返回普通列表。
+    const fields = relation === 'myInvolved' ? involvedTaskFields : [relation];
+    const rows = first.rows.slice(0, maximumRemoteItems).filter((row) => fields.some((field) => matchesPersonalAccount(row[field], first.instance.account, field === 'reviewedBy')));
+    return { rows, instance: first.instance, truncated: first.total > maximumRemoteItems };
+  }
+
   return {
     async listProjects(instanceId) {
       // 禅道项目列表必须显式带 status=doing，避免把已归档项目带入导入选择器。
-      const response = await successfulRequest(instanceId, '/projects?status=doing');
+      const response = await successfulRequest(instanceId, '/projects?status=doing&limit=100');
       return extractRecords(response.payload, ['projects', 'items'])
         .slice(0, maximumRemoteItems)
         .map((item) => normalizeProject(item))
@@ -83,7 +117,7 @@ export function createZentaoSyncService(options: { credentials: ZentaoCredential
     },
     async listExecutions(instanceId, projectId) {
       const normalizedProjectId = requireId(projectId, '项目');
-      const response = await successfulRequest(instanceId, `/projects/${encodeURIComponent(normalizedProjectId)}/executions`);
+      const response = await successfulRequest(instanceId, `/projects/${encodeURIComponent(normalizedProjectId)}/executions?limit=100`);
       return extractRecords(response.payload, ['executions', 'items'])
         .slice(0, maximumRemoteItems)
         .map((item) => normalizeExecution(item, normalizedProjectId))
@@ -152,6 +186,32 @@ export function createZentaoSyncService(options: { credentials: ZentaoCredential
         limit,
         hasMore: offset + limit < filtered.length,
       };
+    },
+    async listPlanItems(instanceId, input) {
+      if (input.scope !== 'project') {
+        const { kind } = input;
+        const relations = input.scope === 'assigned' ? (['assignedTo'] as const) : participationRelations[kind];
+        const results = await Promise.all(relations.map((relation) => readPersonalPlanRelation(instanceId, kind, relation)));
+        const items = normalizePlanItems(
+          kind,
+          results.flatMap((result) => result.rows),
+          results[0]!.instance,
+        );
+        if (input.scope === 'participated') items.sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '') || Number(b.objectId) - Number(a.objectId));
+        return { items: items.slice(0, maximumRemoteItems), truncated: items.length > maximumRemoteItems || results.some((result) => result.truncated) };
+      }
+      const projectId = requireId(input.projectId, '项目');
+      const executionId = input.kind === 'task' ? requireId(input.executionId ?? '', '执行') : undefined;
+      const collection = planCollections[input.kind];
+      const parent = executionId ? `/executions/${encodeURIComponent(executionId)}` : `/projects/${encodeURIComponent(projectId)}`;
+      const readPage = (page: number) => successfulRequest(instanceId, `${parent}/${collection}?page=${page}&limit=${maximumPageSize}`);
+      const first = await readPage(1);
+      const rows = extractRecords(first.payload, [collection, 'items']);
+      const envelope = isRecord(first.payload) && isRecord(first.payload.data) ? first.payload.data : first.payload;
+      const total = isRecord(envelope) ? readNonnegativeNumber(envelope.total) : null;
+      const pageSize = isRecord(envelope) ? readNonnegativeNumber(envelope.limit) || maximumPageSize : maximumPageSize;
+      await appendPlanPages(rows, total ?? rows.length, pageSize, async (page) => extractRecords((await readPage(page)).payload, [collection, 'items']));
+      return { items: normalizePlanItems(input.kind, rows.slice(0, maximumRemoteItems), first.instance, { projectId, executionId }), truncated: (total ?? rows.length) > maximumRemoteItems };
     },
     async getItem(instanceId, kind, objectId) {
       const id = requireObjectId(objectId);
@@ -397,7 +457,7 @@ function normalizeProduct(value: Record<string, unknown>): ZentaoRemoteProductSu
   return id && name ? { id, name, status: firstText(value, ['status', 'statusName']) ?? undefined } : null;
 }
 
-function normalizeSummary(kind: ZentaoRemoteKind, value: Record<string, unknown>, instance: ZentaoInstanceRecord, fallbackId?: string): ZentaoRemoteItemSummary | null {
+function normalizeSummary<Kind extends ZentaoLinkKind>(kind: Kind, value: Record<string, unknown>, instance: ZentaoInstanceRecord, fallbackId?: string): ZentaoRemoteItemSummary<Kind> | null {
   const objectId = fallbackId ?? objectIdFrom(value, kind);
   const title = firstText(value, ['name', 'title', 'bugTitle', 'taskName']) ?? '';
   if (!objectId || !title) return null;
@@ -410,6 +470,7 @@ function normalizeSummary(kind: ZentaoRemoteKind, value: Record<string, unknown>
     title,
     status: firstText(value, ['status', 'statusName', 'state']) ?? '未知',
     priority: firstText(value, ['pri', 'priority', 'priorityName']) ?? '未设置',
+    bugSeverity: kind === 'bug' ? (firstText(value, ['severityName', 'severity']) ?? undefined) : undefined,
     sourceUrl: buildSourceUrl(instance, kind, objectId),
     projectId: project.id,
     projectName: project.name,
@@ -431,6 +492,49 @@ function extractRecords(payload: unknown, preferredKeys: string[]): Record<strin
   if (Array.isArray(payload.data)) return payload.data.filter(isRecord).slice(0, maximumRemoteItems);
   if (isRecord(payload.data)) return extractRecords(payload.data, preferredKeys);
   return [];
+}
+
+async function appendPlanPages(rows: Record<string, unknown>[], total: number, pageSize: number, readPage: (page: number) => Promise<Record<string, unknown>[]>): Promise<void> {
+  const pages = Math.ceil(Math.min(total, maximumRemoteItems) / pageSize);
+  for (let page = 2; page <= pages; page += 4) {
+    const batch = await Promise.all(Array.from({ length: Math.min(4, pages - page + 1) }, (_, offset) => readPage(page + offset)));
+    for (const records of batch) rows.push(...records);
+  }
+}
+
+function normalizePlanItems(kind: ZentaoLinkKind, rows: Record<string, unknown>[], instance: ZentaoInstanceRecord, scope?: { projectId: string; executionId?: string }): ZentaoPlanItem[] {
+  const items = new Map<string, ZentaoPlanItem>();
+  for (const row of rows) {
+    const item = normalizeSummary(kind, row, instance);
+    if (!item || items.has(item.objectId)) continue;
+    const storyId = kind === 'story' ? undefined : nestedIdentity(row, ['story', 'storyID', 'storyId']).id;
+    const endDate = firstText(row, ['deadline'])?.slice(0, 10);
+    const deadline = normalizeTaskSchedule({ startDate: endDate, endDate })?.endDate;
+    const schedule = normalizeTaskSchedule({ startDate: firstText(row, ['estStarted'])?.slice(0, 10), endDate: deadline });
+    items.set(item.objectId, {
+      ...item,
+      projectId: item.projectId && item.projectId !== '0' ? item.projectId : scope?.projectId,
+      projectName: item.projectName ?? firstText(row, ['projectName']) ?? undefined,
+      executionId: item.executionId && item.executionId !== '0' ? item.executionId : scope?.executionId,
+      statusLabel: firstText(row, ['statusName']) ?? undefined,
+      storyId: storyId === '0' ? undefined : storyId,
+      storyTitle: kind === 'story' ? undefined : (firstText(row, ['storyTitle']) ?? undefined),
+      deadline,
+      schedule: schedule ?? undefined,
+    });
+  }
+  return [...items.values()];
+}
+
+function assignedAccount(value: unknown): string | null {
+  if (typeof value === 'string') return value.trim();
+  return isRecord(value) ? firstText(value, ['account']) : null;
+}
+
+function matchesPersonalAccount(value: unknown, account: string, multiple: boolean): boolean {
+  if (!multiple) return assignedAccount(value) === account;
+  const accounts = Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : [value];
+  return accounts.some((entry) => assignedAccount(entry) === account);
 }
 
 function extractMyWorkRecords(payload: unknown, kind: ZentaoRemoteKind): Record<string, unknown>[] {
@@ -481,7 +585,7 @@ function nestedPayloadCandidates(payload: unknown): unknown[] {
   return candidates;
 }
 
-function keyedRecords(value: unknown, kind: ZentaoRemoteKind): Record<string, unknown>[] {
+function keyedRecords(value: unknown, kind: ZentaoLinkKind): Record<string, unknown>[] {
   if (Array.isArray(value)) return value.filter(isRecord).slice(0, maximumRemoteItems);
   if (!isRecord(value)) return [];
   return Object.entries(value)
@@ -548,8 +652,14 @@ function remotePriority(priority: string): number {
   return Number.isInteger(numeric) && numeric >= 1 && numeric <= 5 ? numeric : 3;
 }
 
-function buildSourceUrl(instance: ZentaoInstanceRecord, kind: ZentaoRemoteKind, objectId: string): string {
+function buildSourceUrl(instance: ZentaoInstanceRecord, kind: ZentaoLinkKind, objectId: string): string {
   return `${instance.host}${instance.basePath}/${kind}-view-${encodeURIComponent(objectId)}.html`;
+}
+
+function readNonnegativeNumber(value: unknown): number | null {
+  if (typeof value !== 'number' && (typeof value !== 'string' || !/^\d+$/u.test(value))) return null;
+  const number = Number(value);
+  return Number.isSafeInteger(number) && number >= 0 ? number : null;
 }
 
 function readTaskZentaoLink(sourceContextJson: string): ReturnType<typeof parseZentaoTaskSyncLink> {

@@ -3,6 +3,7 @@ export * from './gitDelivery.js';
 export * from './filePreview.js';
 /** 任务截止时间与提醒共用的跨层契约。 */
 export * from './taskDeadline.js';
+export * from './taskSchedule.js';
 /** 自动化通知中心的跨层查询与确认契约。 */
 export * from './automationNotifications.js';
 /** 自动化表单、配置存储和调度器共用时间转换与校验。 */
@@ -725,12 +726,13 @@ export interface ZentaoRemoteProductSummary {
   status?: string;
 }
 
-export interface ZentaoRemoteItemSummary {
-  kind: ZentaoRemoteKind;
+export interface ZentaoRemoteItemSummary<Kind extends ZentaoLinkKind = ZentaoRemoteKind> {
+  kind: Kind;
   objectId: string;
   title: string;
   status: string;
   priority: string;
+  bugSeverity?: string;
   sourceUrl: string;
   projectId?: string;
   projectName?: string;
@@ -763,6 +765,22 @@ export interface ZentaoRemoteListResult {
   offset: number;
   limit: number;
   hasMore: boolean;
+}
+
+/** 计划页直接浏览禅道项目；远端条目无需先创建 Astra 任务。 */
+export interface ZentaoPlanItem extends ZentaoRemoteItemSummary<ZentaoLinkKind> {
+  statusLabel?: string;
+  storyId?: string;
+  storyTitle?: string;
+  deadline?: string;
+  schedule?: import('./taskSchedule.js').TaskSchedule;
+}
+
+export type ZentaoPlanItemsRequest = { kind: ZentaoLinkKind } & ({ scope: 'assigned' | 'participated' } | { scope: 'project'; projectId: string; executionId?: string });
+
+export interface ZentaoPlanItemsResult {
+  items: ZentaoPlanItem[];
+  truncated: boolean;
 }
 
 /** 写入远端前由界面明确选择目标空间，并在二次确认后提交。 */
@@ -825,6 +843,7 @@ export interface ZentaoTaskSyncLink {
   kind: ZentaoRemoteKind;
   objectId: string;
   sourceUrl: string;
+  bugSeverity?: string;
   projectId?: string;
   executionId?: string;
   productId?: string;
@@ -848,6 +867,7 @@ export function parseZentaoTaskSyncLink(value: unknown): ZentaoTaskSyncLink | nu
     kind,
     objectId,
     sourceUrl,
+    bugSeverity: kind === 'bug' ? stringOrUndefined(candidate.bugSeverity) : undefined,
     projectId: stringOrUndefined(candidate.projectId),
     executionId: stringOrUndefined(candidate.executionId),
     productId: stringOrUndefined(candidate.productId),

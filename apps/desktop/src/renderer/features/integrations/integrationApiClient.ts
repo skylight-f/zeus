@@ -1,4 +1,14 @@
-import type { SaveZentaoInstanceRequest, ZentaoInstanceRecord, ZentaoInstanceVerifyResult, ZentaoRemoteKind, ZentaoTaskSyncRequest, ZentaoTaskEffortRequest, ZentaoTaskEffortsResult } from '@astra/shared';
+import type {
+  SaveZentaoInstanceRequest,
+  ZentaoInstanceRecord,
+  ZentaoInstanceVerifyResult,
+  ZentaoPlanItemsRequest,
+  ZentaoPlanItemsResult,
+  ZentaoRemoteKind,
+  ZentaoTaskSyncRequest,
+  ZentaoTaskEffortRequest,
+  ZentaoTaskEffortsResult,
+} from '@astra/shared';
 import type {
   ModelCapabilityProbeSummary,
   ModelReasoningAuditResult,
@@ -58,6 +68,7 @@ export interface IntegrationApiClient {
   loadZentaoExecutions: (instanceId: string, projectId: string) => Promise<ZentaoRemoteExecutionSummary[]>;
   loadZentaoProducts: (instanceId: string) => Promise<ZentaoRemoteProductSummary[]>;
   loadZentaoItems: (instanceId: string, input: { kind: ZentaoRemoteKind; projectId: string; executionId?: string; productId?: string; query?: string; offset?: number; limit?: number }) => Promise<ZentaoRemoteListResult>;
+  loadZentaoPlanItems: (instanceId: string, input: ZentaoPlanItemsRequest) => Promise<ZentaoPlanItemsResult>;
   loadZentaoMyItems: (instanceId: string, input: { kind?: ZentaoRemoteKind; query?: string; offset?: number; limit?: number }) => Promise<ZentaoRemoteListResult>;
   loadZentaoItem: (instanceId: string, kind: ZentaoRemoteKind, objectId: string) => Promise<ZentaoRemoteItemDetail>;
   syncTaskToZentao: (instanceId: string, input: ZentaoTaskSyncRequest) => Promise<ZentaoTaskSyncResult>;
@@ -239,6 +250,14 @@ export function createIntegrationApiClient(transport: LocalApiTransport): Integr
       if (input.offset !== undefined) query.set('offset', String(input.offset));
       if (input.limit !== undefined) query.set('limit', String(input.limit));
       return zentaoRead<ZentaoRemoteListResult>(`${zentaoInstancePath(instanceId)}/items?${query.toString()}`);
+    },
+    loadZentaoPlanItems: (instanceId, input) => {
+      const query = new URLSearchParams({ kind: input.kind, scope: input.scope });
+      if (input.scope === 'project') {
+        query.set('projectId', input.projectId);
+        if (input.executionId) query.set('executionId', input.executionId);
+      }
+      return zentaoRead<ZentaoPlanItemsResult>(`${zentaoInstancePath(instanceId)}/plan-items?${query}`);
     },
     loadZentaoMyItems: (instanceId, input) => {
       const query = new URLSearchParams();
