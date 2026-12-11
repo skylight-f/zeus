@@ -3,7 +3,7 @@ import tseslint from 'typescript-eslint';
 import globals from 'globals';
 
 export default [
-  { ignores: ['**/dist/**', '**/node_modules/**', '**/.tmp/**', '**/*.d.ts'] },
+  { ignores: ['**/dist/**', '**/node_modules/**', '**/.tmp/**', '**/*.d.ts', 'docs/releases/**'] },
   js.configs.recommended,
   {
     // 既有脚本的 global 注释可重复声明宿主内置对象；代码中的重复声明仍报错。
