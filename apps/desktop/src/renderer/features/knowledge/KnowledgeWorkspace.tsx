@@ -32,7 +32,7 @@ export function KnowledgeWorkspace({ client, language }: { client?: KnowledgeApi
   return (
     <section className="knowledge-workspace">
       <h1>{language === 'zh-CN' ? '知识库' : 'Knowledge base'}</h1>
-      <p role="status">{language === 'zh-CN' ? '正在连接本地服务…' : 'Connecting to the local service…'}</p>
+      <p role="status">{language === 'zh-CN' ? '正在打开知识库…' : 'Opening the knowledge base…'}</p>
     </section>
   );
 }
