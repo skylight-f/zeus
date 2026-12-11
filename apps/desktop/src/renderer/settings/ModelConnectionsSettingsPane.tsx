@@ -38,6 +38,7 @@ import { ModalPortal } from '../ui/ModalPortal.js';
 import { useHoverIntent } from '../ui/useHoverIntent.js';
 import { FormDialog } from '../ui/FormDialog.js';
 import { SettingsPagination, settingsPage, settingsPageSize } from './SettingsPagination.js';
+import { ModelProviderMark } from './ModelProviderIdentity.js';
 
 /** 编辑中的供应商；密钥只在当前编辑器内存中短暂保留。 */
 interface ModelConnectionDraft extends Omit<SaveModelConnectionRequest, 'pricingUrl'> {
@@ -605,12 +606,16 @@ export function ModelConnectionsSettingsPane(props: {
   ) : null;
 
   return (
-    <section className="settings-product-pane model-connections-settings" aria-label={zh ? '模型供应商' : 'Model providers'}>
+    <section className={`settings-product-pane model-connections-settings${props.onComplete ? '' : ' model-connections-settings-page'}`} aria-label={zh ? '模型供应商' : 'Model providers'}>
       <header className="settings-section-heading model-connections-heading">
         {!props.onComplete ? (
-          <span>
-            <strong>{zh ? '自定义供应商' : 'Custom providers'}</strong>
-          </span>
+          <div className="model-connections-heading-identity">
+            <ModelProviderMark provider="custom" />
+            <span>
+              <strong>{zh ? '自定义供应商' : 'Custom providers'}</strong>
+              <small>{zh ? '使用 API Key 或已有连接' : 'Use an API key or an existing connection'}</small>
+            </span>
+          </div>
         ) : null}
         <span className="settings-heading-actions">
           {!props.onSaveStateChange ? <SettingsSaveStatus status={saveState} language={props.language} /> : null}

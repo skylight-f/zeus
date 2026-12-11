@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { AntigravityAccountCatalog } from '@astra/ai-runtime';
 import type { NativeConversationAppClient } from '../features/workspace/workspaceSupport.js';
 import { Button } from '../ui/Button.js';
-import { ModelProviderIdentity } from './ModelProviderIdentity.js';
+import { ModelProviderAvailableModels, ModelProviderIdentity } from './ModelProviderIdentity.js';
 
 /** 复用已在官方 CLI 授权的账号，状态以 ACP 探测结果为准。 */
 export function CodeBuddyAccountSettings({ client, language, choosingModel, onChooseModel }: { client: NativeConversationAppClient | null; language: 'zh-CN' | 'en-US'; choosingModel?: boolean; onChooseModel?: () => Promise<void> }) {
@@ -58,6 +58,14 @@ export function CodeBuddyAccountSettings({ client, language, choosingModel, onCh
           </Button>
         ) : null}
       </div>
+      {account?.status === 'ready' && ready && !onChooseModel ? (
+        <ModelProviderAvailableModels
+          provider="codebuddy"
+          zh={zh}
+          models={account.models.map((model) => ({ id: model.id, model: model.id, displayName: model.name }))}
+          message={zh ? '此账号暂无可用模型。' : 'No models are available for this account.'}
+        />
+      ) : null}
     </section>
   );
 }

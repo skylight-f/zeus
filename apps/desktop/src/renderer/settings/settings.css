@@ -1322,6 +1322,39 @@
     align-items: center;
     padding-inline-end: calc(var(--settings-card-padding) + 1px);
   }
+  .model-connections-settings-page {
+    gap: 0;
+    border: 1px solid var(--astra-card-border) !important;
+    border-radius: var(--settings-card-radius);
+    background: var(--astra-card-background) !important;
+    overflow: hidden;
+  }
+  .model-connections-settings-page > .model-connections-heading {
+    min-block-size: 78px;
+    padding: 16px var(--settings-card-padding);
+    border-block-end: 1px solid var(--astra-product-line-soft);
+  }
+  .model-connections-heading-identity {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-inline-size: 0;
+  }
+  .model-connections-heading-identity > span:last-child {
+    display: grid;
+    gap: 4px;
+  }
+  .model-connections-settings-page > .model-connections-layout {
+    gap: 20px;
+    padding: var(--settings-card-padding);
+  }
+  .model-connections-settings-page .model-connection-list {
+    padding-inline-end: 20px;
+    border-inline-end: 1px solid var(--astra-product-line-soft);
+  }
+  .model-connections-settings-page .model-connection-editor {
+    padding: 0;
+  }
   .model-provider-accounts .codex-update-row {
     flex-wrap: wrap;
     padding-inline-start: 55px;
@@ -1760,6 +1793,11 @@
     }
   }
   @media (max-width: 960px) {
+    .model-connections-settings-page .model-connection-list {
+      padding: 0 0 12px;
+      border-inline-end: 0;
+      border-block-end: 1px solid var(--astra-product-line-soft);
+    }
     .model-connections-layout,
     .model-connection-field-grid {
       grid-template-columns: minmax(0, 1fr);

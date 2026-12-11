@@ -774,9 +774,8 @@ export function SidebarNav(props: {
   const copy = getLanguageCopy(props.appLanguage).sidebar;
   const zh = props.appLanguage === 'zh-CN';
   const showConversationNavigation = props.mainLayout === 'upstream' || ((props.activeNavTarget === 'projects' || props.activeNavTarget === 'conversations') && props.activeProjectSection === 'sessions');
-  const scopeToCurrentProject = showConversationNavigation && props.mainLayout !== 'upstream' && props.activeProjectId;
-  /** 会话侧栏严格跟随顶部选中的当前项目，其他项目通过顶部入口切换。 */
-  const scopedProjects = scopeToCurrentProject ? props.projects.filter((project) => project.id === props.activeProjectId) : props.projects;
+  const scopeToCurrentProject = showConversationNavigation && props.mainLayout === 'current' && Boolean(props.activeProjectId);
+  /** 紧凑会话侧栏跟随顶部选中的项目。 */
   const scopedConversationGroups = scopeToCurrentProject ? props.conversationGroups.filter((group) => group.projectId === props.activeProjectId) : props.conversationGroups;
   const contextTitle =
     props.activeNavTarget === 'schedule'
@@ -899,14 +898,14 @@ export function SidebarNav(props: {
     };
   });
   /** 空项目是否隐藏由独立显示选项决定；全部模式仍保留空项目。 */
-  const visibleProjects = scopedProjects.filter((project) => {
+  const visibleProjects = props.projects.filter((project) => {
     /** 列表与漏斗共用已筛选的数据，不能由被筛掉的会话撑起空项目。 */
     const group = filteredConversationGroups.find((candidate) => candidate.projectId === project.id);
     /** 项目直属会话与符合状态的任务会话。 */
     const conversations = [...(group?.conversations ?? []), ...(group?.tasks.flatMap((task) => task.conversations) ?? [])];
     return !(showConversationNavigation && hasConversationFilter && hideEmptyFilteredProjects && conversations.length === 0);
   });
-  const enteringProjectIds = useNewItemMotionIds(scopedProjects.map((project) => project.id));
+  const enteringProjectIds = useNewItemMotionIds(props.projects.map((project) => project.id));
   /** macOS 的窗口按钮覆盖应用内容，Windows 的系统标题栏在内容区之外。 */
   const hasTrafficLights = isMacOSPlatform();
   /** 会话顶栏用横向安全区安放应用入口，正文从整条顶栏下方开始。 */
@@ -926,6 +925,110 @@ export function SidebarNav(props: {
     </div>
   );
   const projectMenuPortalHost = typeof document === 'undefined' ? undefined : (document.querySelector<HTMLElement>('.macos-ai-app.astra-shell') ?? undefined);
+
+  const conversationFilter = (
+    <AstraSelect
+      ariaLabel={copy.filterConversationsByTaskStatus}
+      value={activeStatusFilters[0] ?? statusFilterOptions[0]!.value}
+      selectedValues={activeStatusFilters}
+      options={statusFilterOptions}
+      onChange={(value) => {
+        updateConversationFilters({ conversationStatusFilters: activeStatusFilters.includes(value) ? activeStatusFilters.filter((status) => status !== value) : [...activeStatusFilters, value] });
+        setVisibleConversationCountByProject({});
+      }}
+      triggerIcon={<Funnel aria-hidden="true" weight={hasConversationFilter ? 'fill' : 'regular'} />}
+      triggerClassName={`project-conversation-filter-button${hasConversationFilter ? ' is-filtered' : ''}`}
+      triggerTooltip={props.appLanguage === 'zh-CN' ? '筛选会话' : 'Filter conversations'}
+      triggerTitle={`${copy.filterConversationsByTaskStatus}: ${statusFilterLabel}${latestConversationOnly ? ` · ${copy.latestConversationOnly}` : ''}`}
+      searchable={false}
+      hideSelectedLabel
+      popoverClassName="project-conversation-filter-popover"
+      popoverMinWidth={248}
+      header={
+        <>
+          <span>{copy.conversationFilterTitle}</span>
+          <Button
+            unstyled
+            type="button"
+            className="project-conversation-filter-clear"
+            disabled={!hasStatusFilter}
+            onClick={() => {
+              updateConversationFilters({ conversationStatusFilters: [] });
+              setVisibleConversationCountByProject({});
+            }}
+          >
+            {copy.clearConversationSelection}
+          </Button>
+        </>
+      }
+      footer={
+        <>
+          {!scopeToCurrentProject ? (
+            <label className="project-conversation-filter-display" data-icon-tooltip={copy.hideEmptyFilteredProjects}>
+              <span>{copy.hideEmptyFilteredProjectsLabel}</span>
+              <span className="settings-switch-state">
+                <input
+                  className="native-switch-input"
+                  type="checkbox"
+                  role="switch"
+                  aria-label={copy.hideEmptyFilteredProjects}
+                  checked={hideEmptyFilteredProjects}
+                  onChange={(event) => updateConversationFilters({ hideEmptyFilteredProjects: event.currentTarget.checked })}
+                />
+                <span className="native-switch-track" aria-hidden="true" />
+              </span>
+            </label>
+          ) : null}
+          <label className="project-conversation-filter-display">
+            <span>{copy.latestConversationOnly}</span>
+            <span className="settings-switch-state">
+              <input
+                className="native-switch-input"
+                type="checkbox"
+                role="switch"
+                aria-label={copy.latestConversationOnly}
+                checked={latestConversationOnly}
+                onChange={(event) => {
+                  updateConversationFilters({ latestConversationOnly: event.currentTarget.checked });
+                  setVisibleConversationCountByProject({});
+                }}
+              />
+              <span className="native-switch-track" aria-hidden="true" />
+            </span>
+          </label>
+        </>
+      }
+      size="compact"
+    />
+  );
+  function renderConversationGroup(group: ProjectConversationGroup) {
+    return (
+      <ProjectConversationTree
+        key={group.projectId}
+        groups={[group.projectId === temporaryWorkspaceId ? { ...group, projectName: copy.withoutProject } : group]}
+        selectedConversationId={props.selectedConversationId}
+        conversationStates={props.conversationStates}
+        onSelectConversation={props.onSelectConversation}
+        onPrepareConversation={props.onPrepareConversation}
+        onArchiveConversation={props.onArchiveConversation}
+        onCompleteTask={props.onCompleteTask}
+        onRenameConversation={props.onRenameConversation}
+        language={props.appLanguage}
+        compactProjectLabel
+        showEmptyState={scopeToCurrentProject}
+        visibleConversationCount={scopeToCurrentProject ? undefined : (visibleConversationCountByProject[group.projectId] ?? defaultVisibleConversationCount)}
+        onShowMore={
+          scopeToCurrentProject
+            ? undefined
+            : () =>
+                setVisibleConversationCountByProject((current) => ({
+                  ...current,
+                  [group.projectId]: (current[group.projectId] ?? defaultVisibleConversationCount) + additionalVisibleConversationCount,
+                }))
+        }
+      />
+    );
+  }
 
   return (
     <aside className="astra-sidebar ai-sidebar project-first-sidebar astra-titlebar-protected-source-list" aria-label={copy.ariaLabel} style={titlebarProtectedSidebarStyle}>
@@ -1020,7 +1123,11 @@ export function SidebarNav(props: {
           </Button>
         </nav>
       ) : (
-        <nav className="project-quick-actions codex-source-list-quick-actions project-context-actions" aria-label={props.activeNavTarget === 'knowledge' ? (zh ? '知识库' : 'Knowledge base') : contextTitle}>
+        <nav
+          className="project-quick-actions codex-source-list-quick-actions project-context-actions"
+          aria-label={props.activeNavTarget === 'knowledge' ? (zh ? '知识库' : 'Knowledge base') : contextTitle}
+          data-compact-conversations={scopeToCurrentProject || undefined}
+        >
           {showConversationNavigation ? (
             <Button unstyled type="button" className="project-quick-action" onClick={props.onCreateConversation} disabled={props.createProjectBusy}>
               <span className="project-quick-action-icon" aria-hidden="true">
@@ -1029,308 +1136,219 @@ export function SidebarNav(props: {
               <span className="project-quick-action-label">{copy.newChat}</span>
             </Button>
           ) : null}
+          {scopeToCurrentProject ? <span className="project-sidebar-heading-actions">{conversationFilter}</span> : null}
         </nav>
       )}
-      {/* 项目分组始终保留新建入口，空列表也可直接创建项目。 */}
-      <section className="project-sidebar-list astra-source-list" role="navigation" data-source-list-keyboard="vertical" aria-label={copy.projectListLabel} onKeyDown={handleSourceListKeyboardNavigation} onScroll={handleSidebarScroll}>
-        {/* 整栏切换分组，筛选和新建作为独立按钮覆盖在右侧。 */}
-        <div className="project-quick-actions codex-source-list-quick-actions project-sidebar-group-header">
-          <Button
-            unstyled
-            type="button"
-            className="project-quick-action project-sidebar-group-toggle"
-            aria-label={copy.projects}
-            aria-expanded={projectsExpanded}
-            aria-controls={projectsListId}
-            onClick={() => setProjectsExpanded((value) => !value)}
-          >
-            <span className="project-quick-action-icon" aria-hidden="true">
-              <HugeiconsIcon name="folders" />
-            </span>
-            <span className="project-quick-action-label">{copy.projects}</span>
-          </Button>
-          <span className="project-sidebar-heading-actions">
-            {showConversationNavigation ? (
-              <AstraSelect
-                ariaLabel={copy.filterConversationsByTaskStatus}
-                value={activeStatusFilters[0] ?? statusFilterOptions[0]!.value}
-                selectedValues={activeStatusFilters}
-                options={statusFilterOptions}
-                onChange={(value) => {
-                  updateConversationFilters({ conversationStatusFilters: activeStatusFilters.includes(value) ? activeStatusFilters.filter((status) => status !== value) : [...activeStatusFilters, value] });
-                  setVisibleConversationCountByProject({});
-                }}
-                triggerIcon={<Funnel aria-hidden="true" weight={hasConversationFilter ? 'fill' : 'regular'} />}
-                triggerClassName={`project-conversation-filter-button${hasConversationFilter ? ' is-filtered' : ''}`}
-                triggerTooltip={props.appLanguage === 'zh-CN' ? '筛选会话' : 'Filter conversations'}
-                triggerTitle={`${copy.filterConversationsByTaskStatus}: ${statusFilterLabel}${latestConversationOnly ? ` · ${copy.latestConversationOnly}` : ''}`}
-                searchable={false}
-                hideSelectedLabel
-                popoverClassName="project-conversation-filter-popover"
-                popoverMinWidth={248}
-                header={
-                  <>
-                    <span>{copy.conversationFilterTitle}</span>
-                    <Button
-                      unstyled
-                      type="button"
-                      className="project-conversation-filter-clear"
-                      disabled={!hasStatusFilter}
-                      onClick={() => {
-                        updateConversationFilters({ conversationStatusFilters: [] });
-                        setVisibleConversationCountByProject({});
-                      }}
-                    >
-                      {copy.clearConversationSelection}
-                    </Button>
-                  </>
-                }
-                footer={
-                  <>
-                    <label className="project-conversation-filter-display" data-icon-tooltip={copy.hideEmptyFilteredProjects}>
-                      <span>{copy.hideEmptyFilteredProjectsLabel}</span>
-                      <span className="settings-switch-state">
-                        <input
-                          className="native-switch-input"
-                          type="checkbox"
-                          role="switch"
-                          aria-label={copy.hideEmptyFilteredProjects}
-                          checked={hideEmptyFilteredProjects}
-                          onChange={(event) => updateConversationFilters({ hideEmptyFilteredProjects: event.currentTarget.checked })}
-                        />
-                        <span className="native-switch-track" aria-hidden="true" />
-                      </span>
-                    </label>
-                    <label className="project-conversation-filter-display">
-                      <span>{copy.latestConversationOnly}</span>
-                      <span className="settings-switch-state">
-                        <input
-                          className="native-switch-input"
-                          type="checkbox"
-                          role="switch"
-                          aria-label={copy.latestConversationOnly}
-                          checked={latestConversationOnly}
-                          onChange={(event) => {
-                            updateConversationFilters({ latestConversationOnly: event.currentTarget.checked });
-                            setVisibleConversationCountByProject({});
-                          }}
-                        />
-                        <span className="native-switch-track" aria-hidden="true" />
-                      </span>
-                    </label>
-                  </>
-                }
-                size="compact"
-              />
-            ) : null}
+      {scopeToCurrentProject ? (
+        <div className="project-sidebar-list project-sidebar-conversations project-sidebar-conversations-flat" onScroll={handleSidebarScroll}>
+          {filteredConversationGroups[0] ? renderConversationGroup(filteredConversationGroups[0]) : null}
+        </div>
+      ) : (
+        /* 项目分组保留新建入口，空列表也可直接创建项目。 */
+        <section className="project-sidebar-list astra-source-list" role="navigation" data-source-list-keyboard="vertical" aria-label={copy.projectListLabel} onKeyDown={handleSourceListKeyboardNavigation} onScroll={handleSidebarScroll}>
+          {/* 整栏切换分组，筛选和新建作为独立按钮覆盖在右侧。 */}
+          <div className="project-quick-actions codex-source-list-quick-actions project-sidebar-group-header">
             <Button
               unstyled
               type="button"
-              className="project-add-button"
-              aria-label={copy.addProject}
-              data-icon-tooltip={copy.addProject}
-              onClick={props.onCreateProject}
-              disabled={!props.canCreateProject}
-              {...controlBusyProps(props.createProjectBusy)}
+              className="project-quick-action project-sidebar-group-toggle"
+              aria-label={copy.projects}
+              aria-expanded={projectsExpanded}
+              aria-controls={projectsListId}
+              onClick={() => setProjectsExpanded((value) => !value)}
             >
-              <Plus aria-hidden="true" weight="regular" />
+              <span className="project-quick-action-icon" aria-hidden="true">
+                <HugeiconsIcon name="folders" />
+              </span>
+              <span className="project-quick-action-label">{copy.projects}</span>
             </Button>
-          </span>
-        </div>
-        <Collapsible open={projectsExpanded} id={projectsListId}>
-          {visibleProjects.length === 0 ? (
-            <p className="project-search-empty-row" role="status">
-              {hasConversationFilter ? copy.noConversationMatches : copy.noProjectMatches}
-            </p>
-          ) : (
-            visibleProjects.map((project) => {
-              /** 固定工作区身份用于识别未归入用户项目的会话。 */
-              const isTemporaryWorkspace = project.id === temporaryWorkspaceId;
-              /** 侧栏标题和读屏名称共用当前语言的分组名称。 */
-              const projectLabel = isTemporaryWorkspace ? copy.withoutProject : project.name;
-              const isActiveProject =
-                project.id === props.activeProjectId &&
-                props.activeNavTarget !== 'settings' &&
-                props.activeNavTarget !== 'skills' &&
-                props.activeNavTarget !== 'digital-employees' &&
-                props.activeNavTarget !== 'digital-teams' &&
-                props.activeNavTarget !== 'plan' &&
-                props.activeNavTarget !== 'schedule' &&
-                props.activeNavTarget !== 'knowledge' &&
-                props.activeNavTarget !== 'automations';
-              const pinned = props.pinnedProjectIds.includes(project.id);
-              const expanded = !props.collapsedProjectIds.includes(project.id);
-              /** 保留关闭动画的视觉表面，输入入口只取当前业务菜单。 */
-              const menuOpen = projectContextMenu?.projectId === project.id;
-              const menuPosition = menuOpen ? projectContextMenu.position : undefined;
-              const conversationGroup = filteredConversationGroups.find((group) => group.projectId === project.id);
-              /** 每个项目的整行按钮与会话区域使用同一稳定关联。 */
-              const projectConversationsId = `${projectsListId}-${project.id}`;
-              const projectMorePopover =
-                menuOpen && menuPosition ? (
-                  <MenuSurface
-                    onClose={() => closeProjectContextMenu()}
-                    id={`project-more-menu-${project.id}`}
-                    className="astra-context-menu project-more-popover"
-                    aria-label={`${project.name} ${copy.moreProjectActionsPrefix}`}
-                    style={{ left: menuPosition.left, top: menuPosition.top }}
-                  >
-                    {/* 项目菜单提升到应用壳层，位置由右键或键盘触发行决定，避免被侧栏滚动容器横向裁剪。 */}
-                    {showConversationNavigation ? (
+            <span className="project-sidebar-heading-actions">
+              {showConversationNavigation ? conversationFilter : null}
+              <Button
+                unstyled
+                type="button"
+                className="project-add-button"
+                aria-label={copy.addProject}
+                data-icon-tooltip={copy.addProject}
+                onClick={props.onCreateProject}
+                disabled={!props.canCreateProject}
+                {...controlBusyProps(props.createProjectBusy)}
+              >
+                <Plus aria-hidden="true" weight="regular" />
+              </Button>
+            </span>
+          </div>
+          <Collapsible open={projectsExpanded} id={projectsListId}>
+            {visibleProjects.length === 0 ? (
+              <p className="project-search-empty-row" role="status">
+                {hasConversationFilter ? copy.noConversationMatches : copy.noProjectMatches}
+              </p>
+            ) : (
+              visibleProjects.map((project) => {
+                /** 固定工作区身份用于识别未归入用户项目的会话。 */
+                const isTemporaryWorkspace = project.id === temporaryWorkspaceId;
+                /** 侧栏标题和读屏名称共用当前语言的分组名称。 */
+                const projectLabel = isTemporaryWorkspace ? copy.withoutProject : project.name;
+                const isActiveProject =
+                  project.id === props.activeProjectId &&
+                  props.activeNavTarget !== 'settings' &&
+                  props.activeNavTarget !== 'skills' &&
+                  props.activeNavTarget !== 'digital-employees' &&
+                  props.activeNavTarget !== 'digital-teams' &&
+                  props.activeNavTarget !== 'plan' &&
+                  props.activeNavTarget !== 'schedule' &&
+                  props.activeNavTarget !== 'knowledge' &&
+                  props.activeNavTarget !== 'automations';
+                const pinned = props.pinnedProjectIds.includes(project.id);
+                const expanded = !props.collapsedProjectIds.includes(project.id);
+                /** 保留关闭动画的视觉表面，输入入口只取当前业务菜单。 */
+                const menuOpen = projectContextMenu?.projectId === project.id;
+                const menuPosition = menuOpen ? projectContextMenu.position : undefined;
+                const conversationGroup = filteredConversationGroups.find((group) => group.projectId === project.id);
+                /** 每个项目的整行按钮与会话区域使用同一稳定关联。 */
+                const projectConversationsId = `${projectsListId}-${project.id}`;
+                const projectMorePopover =
+                  menuOpen && menuPosition ? (
+                    <MenuSurface
+                      onClose={() => closeProjectContextMenu()}
+                      id={`project-more-menu-${project.id}`}
+                      className="astra-context-menu project-more-popover"
+                      aria-label={`${project.name} ${copy.moreProjectActionsPrefix}`}
+                      style={{ left: menuPosition.left, top: menuPosition.top }}
+                    >
+                      {/* 项目菜单提升到应用壳层，位置由右键或键盘触发行决定，避免被侧栏滚动容器横向裁剪。 */}
+                      {showConversationNavigation ? (
+                        <Button
+                          unstyled
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            closeProjectContextMenu();
+                            return props.onOpenProjectSection(project, 'tasks');
+                          }}
+                        >
+                          <WorkspaceTasksIcon weight="regular" aria-hidden="true" />
+                          <span>{copy.openProjectTasks}</span>
+                        </Button>
+                      ) : null}
                       <Button
                         unstyled
                         type="button"
                         role="menuitem"
                         onClick={() => {
+                          props.onTogglePinnedProject(project.id);
                           closeProjectContextMenu();
-                          return props.onOpenProjectSection(project, 'tasks');
                         }}
                       >
-                        <WorkspaceTasksIcon weight="regular" aria-hidden="true" />
-                        <span>{copy.openProjectTasks}</span>
+                        {pinned ? <PushPinSlash weight="regular" aria-hidden="true" /> : <PushPin weight="regular" aria-hidden="true" />}
+                        <span>{pinned ? copy.unpinProject : copy.pinProject}</span>
                       </Button>
-                    ) : null}
-                    <Button
-                      unstyled
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        props.onTogglePinnedProject(project.id);
-                        closeProjectContextMenu();
-                      }}
-                    >
-                      {pinned ? <PushPinSlash weight="regular" aria-hidden="true" /> : <PushPin weight="regular" aria-hidden="true" />}
-                      <span>{pinned ? copy.unpinProject : copy.pinProject}</span>
-                    </Button>
-                    <Button
-                      unstyled
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        closeProjectContextMenu();
-                        return props.onRevealProjectInFinder(project.localPath).catch(() => undefined);
-                      }}
-                    >
-                      <FolderOpen weight="regular" aria-hidden="true" />
-                      <span>{copy.revealProjectInFinder}</span>
-                    </Button>
-                    <Button unstyled type="button" role="menuitem" onClick={() => openProjectRenameDialog(project)}>
-                      <PencilSimple weight="regular" aria-hidden="true" />
-                      <span>{copy.renameProject}</span>
-                    </Button>
-                    <hr />
-                    <Button unstyled type="button" role="menuitem" onClick={() => props.onPrepareProjectDelete(project.id)}>
-                      <Trash aria-hidden="true" />
-                      <span>{copy.deleteProject}</span>
-                    </Button>
-                    {props.pendingProjectDeleteId === project.id ? (
                       <Button
                         unstyled
                         type="button"
                         role="menuitem"
-                        className="project-menu-confirm-remove-action"
-                        data-danger
                         onClick={() => {
-                          props.onConfirmProjectDelete(project.id);
                           closeProjectContextMenu();
+                          return props.onRevealProjectInFinder(project.localPath).catch(() => undefined);
                         }}
                       >
+                        <FolderOpen weight="regular" aria-hidden="true" />
+                        <span>{copy.revealProjectInFinder}</span>
+                      </Button>
+                      <Button unstyled type="button" role="menuitem" onClick={() => openProjectRenameDialog(project)}>
+                        <PencilSimple weight="regular" aria-hidden="true" />
+                        <span>{copy.renameProject}</span>
+                      </Button>
+                      <hr />
+                      <Button unstyled type="button" role="menuitem" onClick={() => props.onPrepareProjectDelete(project.id)}>
                         <Trash aria-hidden="true" />
-                        <span>{copy.confirmDeleteProject}</span>
+                        <span>{copy.deleteProject}</span>
                       </Button>
+                      {props.pendingProjectDeleteId === project.id ? (
+                        <Button
+                          unstyled
+                          type="button"
+                          role="menuitem"
+                          className="project-menu-confirm-remove-action"
+                          data-danger
+                          onClick={() => {
+                            props.onConfirmProjectDelete(project.id);
+                            closeProjectContextMenu();
+                          }}
+                        >
+                          <Trash aria-hidden="true" />
+                          <span>{copy.confirmDeleteProject}</span>
+                        </Button>
+                      ) : null}
+                    </MenuSurface>
+                  ) : null;
+                return (
+                  <section
+                    className="project-sidebar-item"
+                    key={project.id}
+                    aria-label={isTemporaryWorkspace ? projectLabel : `${copy.projects}${copy.labelSeparator}${projectLabel}`}
+                    data-motion-surface="list-item"
+                    data-motion-state={enteringProjectIds.has(project.id) ? 'entering' : undefined}
+                  >
+                    <SourceListRow
+                      rowProps={{
+                        ref: (row) => {
+                          /** 菜单关闭后返回整行按钮，继续支持键盘展开与收起。 */
+                          const anchor = row?.querySelector<HTMLButtonElement>('.astra-source-list-row-main');
+                          if (anchor) projectMenuAnchorRefs.current.set(project.id, anchor);
+                          else projectMenuAnchorRefs.current.delete(project.id);
+                        },
+                        onContextMenu: (event) => {
+                          if (isTemporaryWorkspace) return;
+                          event.preventDefault();
+                          event.stopPropagation();
+                          /** 整行的右边缘作为锚点，不遮挡项目名称。 */
+                          const rect = event.currentTarget.getBoundingClientRect();
+                          openProjectContextMenu(project.id, { left: rect.right + 6, top: rect.top });
+                        },
+                        onKeyDown: (event) => {
+                          // 标准菜单键可替代右键；普通方向键仍由项目列表处理。
+                          if (isTemporaryWorkspace || (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10'))) return;
+                          event.preventDefault();
+                          event.stopPropagation();
+                          /** 键盘与右键在整行右侧的同一位置打开。 */
+                          const rect = event.currentTarget.getBoundingClientRect();
+                          openProjectContextMenu(project.id, { left: rect.right + 6, top: rect.top });
+                        },
+                      }}
+                      level="root"
+                      surface="fill"
+                      expanded={showConversationNavigation ? expanded : undefined}
+                      icon={<HugeiconsIcon name="folder" className="native-folder-icon astra-avatar-token" />}
+                      label={<strong>{projectLabel}</strong>}
+                      buttonProps={{
+                        type: 'button',
+                        tabIndex: isActiveProject ? 0 : -1,
+                        'data-source-list-item': 'true',
+                        'aria-label': isTemporaryWorkspace ? projectLabel : `${zh ? '项目' : 'Project'}${copy.labelSeparator}${projectLabel}`,
+                        'aria-current': isActiveProject ? 'true' : undefined,
+                        'aria-haspopup': isTemporaryWorkspace ? undefined : 'menu',
+                        'aria-controls': showConversationNavigation ? projectConversationsId : menuOpen ? `project-more-menu-${project.id}` : undefined,
+                        // 有会话子级的布局整行切换展开；纯项目导航布局继续进入项目。
+                        onClick: () => {
+                          if (showConversationNavigation) toggleProjectCollapsed(project.id, expanded);
+                          else props.onOpenProjectSection(project, isTemporaryWorkspace ? 'sessions' : 'tasks');
+                        },
+                      }}
+                      actions={isTemporaryWorkspace ? undefined : projectMenuPortalHost ? createPortal(<MotionPresence>{projectMorePopover}</MotionPresence>, projectMenuPortalHost) : <MotionPresence>{projectMorePopover}</MotionPresence>}
+                    />
+                    {showConversationNavigation ? (
+                      <Collapsible open={expanded} id={projectConversationsId} animateHeight heightMotionTiming={projectConversationHeightMotion}>
+                        <div className="project-sidebar-conversations">{conversationGroup ? renderConversationGroup(conversationGroup) : null}</div>
+                      </Collapsible>
                     ) : null}
-                  </MenuSurface>
-                ) : null;
-              return (
-                <section
-                  className="project-sidebar-item"
-                  key={project.id}
-                  aria-label={isTemporaryWorkspace ? projectLabel : `${copy.projects}${copy.labelSeparator}${projectLabel}`}
-                  data-motion-surface="list-item"
-                  data-motion-state={enteringProjectIds.has(project.id) ? 'entering' : undefined}
-                >
-                  <SourceListRow
-                    rowProps={{
-                      ref: (row) => {
-                        /** 菜单关闭后返回整行按钮，继续支持键盘展开与收起。 */
-                        const anchor = row?.querySelector<HTMLButtonElement>('.astra-source-list-row-main');
-                        if (anchor) projectMenuAnchorRefs.current.set(project.id, anchor);
-                        else projectMenuAnchorRefs.current.delete(project.id);
-                      },
-                      onContextMenu: (event) => {
-                        if (isTemporaryWorkspace) return;
-                        event.preventDefault();
-                        event.stopPropagation();
-                        /** 整行的右边缘作为锚点，不遮挡项目名称。 */
-                        const rect = event.currentTarget.getBoundingClientRect();
-                        openProjectContextMenu(project.id, { left: rect.right + 6, top: rect.top });
-                      },
-                      onKeyDown: (event) => {
-                        // 标准菜单键可替代右键；普通方向键仍由项目列表处理。
-                        if (isTemporaryWorkspace || (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10'))) return;
-                        event.preventDefault();
-                        event.stopPropagation();
-                        /** 键盘与右键在整行右侧的同一位置打开。 */
-                        const rect = event.currentTarget.getBoundingClientRect();
-                        openProjectContextMenu(project.id, { left: rect.right + 6, top: rect.top });
-                      },
-                    }}
-                    level="root"
-                    surface="fill"
-                    expanded={showConversationNavigation ? expanded : undefined}
-                    icon={<HugeiconsIcon name="folder" className="native-folder-icon astra-avatar-token" />}
-                    label={<strong>{projectLabel}</strong>}
-                    buttonProps={{
-                      type: 'button',
-                      tabIndex: isActiveProject ? 0 : -1,
-                      'data-source-list-item': 'true',
-                      'aria-label': isTemporaryWorkspace ? projectLabel : `${zh ? '项目' : 'Project'}${copy.labelSeparator}${projectLabel}`,
-                      'aria-current': isActiveProject ? 'true' : undefined,
-                      'aria-haspopup': isTemporaryWorkspace ? undefined : 'menu',
-                      'aria-controls': showConversationNavigation ? projectConversationsId : menuOpen ? `project-more-menu-${project.id}` : undefined,
-                      // 有会话子级的布局整行切换展开；纯项目导航布局继续进入项目。
-                      onClick: () => {
-                        if (showConversationNavigation) toggleProjectCollapsed(project.id, expanded);
-                        else props.onOpenProjectSection(project, isTemporaryWorkspace ? 'sessions' : 'tasks');
-                      },
-                    }}
-                    actions={isTemporaryWorkspace ? undefined : projectMenuPortalHost ? createPortal(<MotionPresence>{projectMorePopover}</MotionPresence>, projectMenuPortalHost) : <MotionPresence>{projectMorePopover}</MotionPresence>}
-                  />
-                  {showConversationNavigation ? (
-                    <Collapsible open={expanded} id={projectConversationsId} animateHeight heightMotionTiming={projectConversationHeightMotion}>
-                      <div className="project-sidebar-conversations">
-                        {showConversationNavigation && conversationGroup ? (
-                          <ProjectConversationTree
-                            groups={[isTemporaryWorkspace ? { ...conversationGroup, projectName: projectLabel } : conversationGroup]}
-                            selectedConversationId={props.selectedConversationId}
-                            conversationStates={props.conversationStates}
-                            onSelectConversation={props.onSelectConversation}
-                            onPrepareConversation={props.onPrepareConversation}
-                            onArchiveConversation={props.onArchiveConversation}
-                            onCompleteTask={props.onCompleteTask}
-                            onRenameConversation={props.onRenameConversation}
-                            language={props.appLanguage}
-                            compactProjectLabel
-                            showEmptyState={false}
-                            query=""
-                            visibleConversationCount={visibleConversationCountByProject[project.id] ?? defaultVisibleConversationCount}
-                            onShowMore={() =>
-                              setVisibleConversationCountByProject((current) => ({
-                                ...current,
-                                [project.id]: (current[project.id] ?? defaultVisibleConversationCount) + additionalVisibleConversationCount,
-                              }))
-                            }
-                          />
-                        ) : null}
-                      </div>
-                    </Collapsible>
-                  ) : null}
-                </section>
-              );
-            })
-          )}
-        </Collapsible>
-      </section>
+                  </section>
+                );
+              })
+            )}
+          </Collapsible>
+        </section>
+      )}
 
       <footer className="project-sidebar-footer">
         <AutomaticUpdateIndicatorButton state={props.automaticUpdateIndicator} language={props.appLanguage} onOpen={props.onOpenAutomaticUpdate} />

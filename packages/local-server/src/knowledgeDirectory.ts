@@ -5,7 +5,6 @@ import { basename, extname, isAbsolute, join, parse, relative, sep } from 'node:
 import { knowledgeFileFormat, parseKnowledgeFile } from './knowledgeFile.js';
 
 const ignoredDirectories = new Set(['node_modules', 'vendor', 'dist', 'build', 'coverage', '__pycache__', 'target']);
-const maxFiles = 300;
 const maxEntries = 20_000;
 const maxTextBytes = 20 * 1024 * 1024;
 
@@ -58,7 +57,6 @@ export async function scanKnowledgeDirectory(selectedPath: string, expectedPath?
       if (entry.isDirectory() && !ignoredDirectories.has(entry.name)) directories.push(path);
       const format = knowledgeFileFormat(entry.name);
       if (!entry.isFile() || !format) continue;
-      if (files.size === maxFiles) throw directoryError(`一个目录知识库最多可索引 ${maxFiles} 份文件。请选择更具体的子目录。`);
       const name = relative(root, path).split(sep).join('/');
       const verifiedPath = await realpath(path).catch(() => null);
       const bytes = verifiedPath === path ? await readBytes(path, format.limit).catch(() => null) : null;

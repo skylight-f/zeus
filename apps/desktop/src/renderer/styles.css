@@ -3011,6 +3011,9 @@ a {
   padding-block: 0;
   padding-inline: var(--astra-sidebar-label-start) 0;
 }
+.macos-ai-app.astra-shell .project-first-sidebar .project-sidebar-conversations-flat .session-conversation-tree-row {
+  padding-inline-start: var(--astra-sidebar-row-inset);
+}
 .project-sidebar-conversations .session-conversation-tree-row .session-conversation-title {
   font-size: 12px;
   font-weight: 400;
@@ -20846,6 +20849,12 @@ html[data-astra-theme='dark'] body > .macos-ai-app .native-switch-input {
   gap: 1px;
   grid-auto-flow: column;
   grid-auto-columns: 26px;
+}
+
+.macos-ai-app.astra-shell .project-first-sidebar .project-context-actions[data-compact-conversations='true'] {
+  align-items: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 .macos-ai-app.astra-shell .project-first-sidebar :where(.project-conversation-filter-button, .project-add-button) {

@@ -96,6 +96,7 @@ export interface AntigravityRuntimeOptions {
 
 type AcpConnectionKey = string;
 const probeConnectionKey = 'antigravity-cli';
+const codeBuddyCancelTimeoutMs = 5_000;
 const codeBuddyFreeModelId = 'hy4flash-free';
 
 /** 与一条官方 ACP 请求对应的回执。 */
@@ -220,6 +221,8 @@ interface SessionBinding {
     verificationNotice: string | null;
     messageId: string;
     abort: AbortController;
+    cancellation?: Promise<void>;
+    completeCancellation?: () => void;
     /** 包含已完成调用，重复终态和迟到的增量沿用同一身份。 */
     tools: Map<string, Record<string, unknown>>;
     /** 当前连续的原生思考摘要与其过程身份。 */
@@ -393,10 +396,15 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
   /** 在选定的官方会话目录中创建原生会话。 */
   async openSession(input: OpenAgentSessionInput): Promise<AgentSessionIdentity> {
     const cliConnection = await this.requireAccount();
-    const connection = this.kind === 'codebuddy' ? await this.connectCodeBuddyProject(input.cwd) : this.desktopHistoryDirectory ? await this.connect('antigravity') : cliConnection;
-    const config = record(await connection.request('session/new', { cwd: input.cwd, mcpServers: [] }));
-    if (typeof config.sessionId !== 'string' || !config.sessionId) throw agyError('ASTRA_AGY_PROTOCOL', 'Antigravity CLI 未返回会话 ID。');
-    return this.bind(connection, config.sessionId, config);
+    const connection = this.kind === 'codebuddy' ? await this.connectCodeBuddySession(input.cwd) : this.desktopHistoryDirectory ? await this.connect('antigravity') : cliConnection;
+    try {
+      const config = record(await connection.request('session/new', { cwd: input.cwd, mcpServers: [] }));
+      if (typeof config.sessionId !== 'string' || !config.sessionId) throw agyError('ASTRA_AGY_PROTOCOL', `${acpRuntimeIdentities[this.kind].displayName} CLI 未返回会话 ID。`);
+      return this.bind(connection, config.sessionId, config);
+    } catch (error) {
+      if (this.kind === 'codebuddy') connection.close();
+      throw error;
+    }
   }
 
   /** 使用原生会话 ID 恢复，历史展示继续使用 Astra 已保存的事件。 */
@@ -408,13 +416,18 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
       const cliConnection = await this.requireAccount();
       const present = this.sessions.get(input.nativeSessionId);
       if (present && !this.needsSessionReload(present.identity)) return present.identity;
-      const connection = present?.connection ?? (this.kind === 'codebuddy' ? await this.connectCodeBuddyProject(input.cwd!) : this.usesDesktopHistory(input) ? await this.connect('antigravity') : cliConnection);
+      const connection = present?.connection ?? (this.kind === 'codebuddy' ? await this.connectCodeBuddySession(input.cwd!) : this.usesDesktopHistory(input) ? await this.connect('antigravity') : cliConnection);
       if (present) {
         await connection.request('session/close', { sessionId: input.nativeSessionId });
         this.sessions.delete(input.nativeSessionId);
       }
-      const config = record(await connection.request('session/load', { sessionId: input.nativeSessionId, cwd: input.cwd, mcpServers: [] }));
-      return this.bind(connection, input.nativeSessionId, config);
+      try {
+        const config = record(await connection.request('session/load', { sessionId: input.nativeSessionId, cwd: input.cwd, mcpServers: [] }));
+        return this.bind(connection, input.nativeSessionId, config);
+      } catch (error) {
+        if (this.kind === 'codebuddy') connection.close();
+        throw error;
+      }
     })();
     const tracked = operation.finally(() => this.loadingSessions.delete(input.nativeSessionId));
     this.loadingSessions.set(input.nativeSessionId, tracked);
@@ -444,7 +457,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     await this.requireAccount();
     const session = this.requireSession(input.session);
     const { connection } = session;
-    if (session.run) throw agyError('ASTRA_AGY_BUSY', 'Antigravity 会话已有运行中的轮次。');
+    if (session.run) throw agyError('ASTRA_AGY_BUSY', `${acpRuntimeIdentities[this.kind].displayName} 会话已有运行中的轮次。`);
     const sessionId = session.identity.nativeSessionId;
     const config = selectConfig(session.config, 'model');
     if (this.kind === 'codebuddy' && (input.model?.modelId !== codeBuddyFreeModelId || !config)) {
@@ -524,7 +537,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
           }
           this.finish(session, cancelled, cancelled ? null : (run.interactionError ?? acpStopError(result.stopReason)));
         } catch (error) {
-          this.finish(session, false, error instanceof Error ? error : agyError('ASTRA_AGY_RUN_FAILED', 'Antigravity 请求失败。'));
+          if (session.run === run) this.finish(session, false, error instanceof Error ? error : agyError('ASTRA_AGY_RUN_FAILED', `${acpRuntimeIdentities[this.kind].displayName} 请求失败。`));
         }
       })();
     });
@@ -562,9 +575,23 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
   /** 取消原生轮次并释放挂起的工具审批。 */
   async interruptRun(input: InterruptAgentRunInput): Promise<void> {
     const session = this.requireSession(input.session);
-    if (session.run?.id !== input.nativeRunId) return;
-    session.run.abort.abort();
+    const run = session.run;
+    if (run?.id !== input.nativeRunId) return;
+    if (run.cancellation) return run.cancellation;
+    run.abort.abort();
     session.connection.write({ method: 'session/cancel', params: { sessionId: input.session.nativeSessionId } });
+    if (this.kind !== 'codebuddy') return;
+    // CLI 可能不返回已取消轮次的终态。超时后回收会话进程，续聊时恢复原生历史。
+    run.cancellation = new Promise<void>((resolve) => {
+      const timer = setTimeout(() => {
+        session.connection.close(agyError('ASTRA_PROVIDER_WORKER_RESULT_UNKNOWN', 'CodeBuddy 未确认取消，已关闭此会话的 CLI 连接。'));
+      }, codeBuddyCancelTimeoutMs);
+      run.completeCancellation = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+    });
+    return run.cancellation;
   }
 
   /** 将宿主已经持久接纳的批准或拒绝交回 ACP。 */
@@ -754,9 +781,9 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     void this.checkAccount(false, true);
   }
 
-  /** 过滤替代认证环境，使用 Astra 持有的官方 CLI 启动 ACP。 */
-  private connectCodeBuddyProject(cwd: string): Promise<AcpConnection> {
-    return cwd === this.probeDirectory ? this.connect() : this.connect(cwd, cwd);
+  /** CodeBuddy 的 ACP 提示词队列会复用进程内首个会话，探测与会话分别启动 CLI。 */
+  private connectCodeBuddySession(cwd: string): Promise<AcpConnection> {
+    return this.connect(`codebuddy-session:${randomUUID()}`, cwd);
   }
 
   private connect(historyStore: AcpConnectionKey = probeConnectionKey, cwd = this.probeDirectory): Promise<AcpConnection> {
@@ -1075,6 +1102,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     if (error) this.emit(session, 'runtime_error', { ...context, code: record(error).code ?? 'ASTRA_AGY_RUN_FAILED', message: error.message }, run.id, usage);
     else this.emit(session, 'agent_settled', { ...context, cancelled }, run.id, usage);
     session.run = undefined;
+    run.completeCancellation?.();
   }
 
   /** 断开只结束原进程的会话，正在进行的请求保留结果未知。 */
@@ -1084,7 +1112,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     if (connection.historyStore === 'antigravity-cli' && this.catalog.status === 'ready') this.setAccountCatalog({ status: 'unavailable', models: [], message: error.message });
     for (const [id, session] of this.sessions) {
       if (session.connection !== connection) continue;
-      this.finish(session, false, agyError('ASTRA_PROVIDER_WORKER_RESULT_UNKNOWN', 'Antigravity CLI 已断开，此轮结果待核对。'));
+      this.finish(session, false, record(error).code === 'ASTRA_PROVIDER_WORKER_RESULT_UNKNOWN' ? error : agyError('ASTRA_PROVIDER_WORKER_RESULT_UNKNOWN', `${acpRuntimeIdentities[this.kind].displayName} CLI 已断开，此轮结果待核对。`));
       this.sessions.delete(id);
     }
   }
