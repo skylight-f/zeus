@@ -1,4 +1,3 @@
-import { astraReleaseBaseUrl } from '../../tooling/distribution.js';
 import { ProjectSourceWorktreeSelect } from '../../code/ProjectSourceWorktreeSelect.js';
 import { ProjectTerminalPanel } from '../runtime/ProjectTerminalPanel.js';
 import { WorkspaceSearch } from '../../code/WorkspaceSearch.js';
@@ -7,7 +6,7 @@ import type { ProjectGitWorkbenchSnapshot } from '../git/gitContracts.js';
 import type { ProjectSourceWorkspaceHandle } from '../../code/ProjectSourceWorkspace.js';
 import type { GitBranchComparisonEditor, GitBranchComparisonTarget, GitSourceEditorTarget } from '../../git/gitWorkbenchTypes.js';
 import { isMacOSPlatform, platformShortcutLabel } from '../../platform.js';
-import { toolPages } from '../../tooling/index.js';
+import { astraReleaseBaseUrl, toolPages } from '../../tooling/index.js';
 import { compareConversationWorkStartedDesc, faultReportContext, temporaryWorkspaceId, type CommandRun } from '@astra/shared';
 import { MotionPresence } from '../../ui/MotionPresence.js';
 import { SettingsSaveStatus, useSettingsAutosave, type SettingsSaveState } from '../../settings/useSettingsAutosave.js';

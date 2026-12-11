@@ -1,4 +1,6 @@
 import { lazy } from 'react';
+export { astraReleaseBaseUrl } from './distribution.js';
+
 /** 自动化页面只在用户打开时加载。 */
 const AutomationsWorkspace = lazy(() => import('./tools/AutomationsWorkspace.js').then((module) => ({ default: module.AutomationsWorkspace })));
 
