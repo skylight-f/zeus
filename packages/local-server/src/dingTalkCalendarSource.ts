@@ -98,12 +98,7 @@ function normalizeEvent(value: unknown): SourceEvent {
   const location = typeof source.location === 'string' ? source.location : (source.location as { displayName?: unknown } | undefined)?.displayName;
   const onlineMeeting = source.onlineMeetingInfo as { conferenceId?: unknown; url?: unknown } | null | undefined;
   // 钉钉会把组织者纳入参会列表，只有组织者的个人日程不算会议。
-  const isMeeting = Boolean(
-    string(onlineMeeting?.conferenceId) ||
-    string(onlineMeeting?.url) ||
-    (Array.isArray(source.meetingRooms) && source.meetingRooms.length > 0) ||
-    (Array.isArray(source.attendees) && source.attendees.length > 1),
-  );
+  const isMeeting = Boolean(string(onlineMeeting?.conferenceId) || string(onlineMeeting?.url) || (Array.isArray(source.meetingRooms) && source.meetingRooms.length > 0) || (Array.isArray(source.attendees) && source.attendees.length > 1));
   return {
     id: sourceId,
     sourceId,

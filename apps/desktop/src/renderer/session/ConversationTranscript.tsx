@@ -1525,7 +1525,12 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
       const turnActive = turn ? isActiveSessionTurn(turn) : row.live;
       /** 只有当前输入所属的活动轮次显示外置进展。 */
       const processLive = row.live && turnActive;
-      const latestActivity = processLive ? row.segments.flatMap((segment) => segment.rows).findLast((child) => child.kind === 'activity')?.items.at(-1) : undefined;
+      const latestActivity = processLive
+        ? row.segments
+            .flatMap((segment) => segment.rows)
+            .findLast((child) => child.kind === 'activity')
+            ?.items.at(-1)
+        : undefined;
       /** 逐段进展使用真实操作数量；最终正文可见后的整轮入口改用实际用时。 */
       const processActivityCount = Math.max(row.systemMessageBoundary ? 0 : (row.processGroup?.itemCount ?? 0), turnProcessActivityCount(row.segments));
       /** 过程展开后保留原始顺序；完成轮次的中途说明也在这里回看。 */
