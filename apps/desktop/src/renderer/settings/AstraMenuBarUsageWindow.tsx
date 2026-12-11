@@ -132,7 +132,7 @@ export function MenuBarUsageWindow(props: { client: UsageClient; language: Langu
     document.title = surfaceSettings.language === 'zh-CN' ? `${applicationName} 用量` : `${applicationName} Usage`;
   }, [surfaceSettings.language]);
   const load = useCallback(
-    (refresh: 'if-stale' | 'force' = 'if-stale') => {
+    (refresh?: 'if-stale' | 'force') => {
       if (requestRef.current) return requestRef.current;
       const request = (async () => {
         setLoading(true);
@@ -174,7 +174,8 @@ export function MenuBarUsageWindow(props: { client: UsageClient; language: Langu
           return;
         }
         dirty = false;
-        void load('if-stale').finally(schedule);
+        // 通知只读快照。发起刷新会再次发布同类通知，形成循环。
+        void load().finally(schedule);
       }, 150);
     };
     const unsubscribe = props.client.subscribeEvents(
@@ -273,7 +274,7 @@ export function MenuBarUsageWindow(props: { client: UsageClient; language: Langu
               {freshness}
             </small>
             <button className="menu-bar-usage-refresh" type="button" aria-label={loading ? text.loading : text.retry} title={loading ? text.loading : text.retry} aria-busy={loading} disabled={loading} onClick={() => void load('force')}>
-              {loading ? <RefreshPendingIcon /> : <RefreshIcon />}
+              <RefreshIcon />
             </button>
           </span>
         </header>
@@ -726,11 +727,6 @@ function RefreshIcon() {
       <path d="M13.5 2v4h-4M2.5 14v-4h4M3.1 5.5a5.2 5.2 0 0 1 8.6-1.7L13.5 6M2.5 10l1.8 2.2a5.2 5.2 0 0 0 8.6-1.7" />
     </svg>
   );
-}
-
-/** 细圆环在固定按钮内匀速旋转，避免翻转沙漏带来的视觉跳动。 */
-function RefreshPendingIcon() {
-  return <span className="menu-bar-usage-spinner" aria-hidden="true" />;
 }
 
 function providerDisplayName(provider: UsageProviderSummary): string {

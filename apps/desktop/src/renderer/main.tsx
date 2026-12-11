@@ -341,6 +341,8 @@ async function renderWithClient(
 
 async function renderMenuBarUsageWithClient(client: DashboardClient): Promise<void> {
   const macPopover = new URLSearchParams(window.location.search).get('nativePopover') === '1';
+  // 构建可能将两套用量样式加载到同一文档，通过窗口标记限定各自的作用域。
+  document.documentElement.toggleAttribute('data-native-menu-bar-usage', macPopover);
   const [{ MenuBarUsageWindow }, appShellSettings] = await Promise.all([
     macPopover ? import('./settings/AstraMenuBarUsageWindow.js') : import('./settings/MenuBarUsageWindow.js'),
     client.settings.loadAppShellSettings().catch(() => ({ appLanguage: 'zh-CN' as const, appearance: 'system' as const })),
