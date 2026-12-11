@@ -86,7 +86,7 @@ export function installIconTooltips(root: Document | ShadowRoot): () => void {
     described = null;
   }
 
-  /** 实测尺寸后限制窗口边界；优先上方，顶部不足时改到下方。 */
+  /** 实测尺寸后将提示限制在视口内；右侧放不下时沿用上下定位。 */
   function update(): void {
     if (!active) return;
     /** 只有显式标记的模型字段才复制共享图标，其他提示仍用纯文本。 */
@@ -109,10 +109,18 @@ export function installIconTooltips(root: Document | ShadowRoot): () => void {
     const triggerRect = active.getBoundingClientRect();
     /** 文案换行后的实际尺寸。 */
     const tooltipRect = tooltip.getBoundingClientRect();
-    /** 优先采用上方位置。 */
+    const maxLeft = window.innerWidth - tooltipRect.width - margin;
+    const maxTop = window.innerHeight - tooltipRect.height - margin;
+    const right = triggerRect.right + margin;
+    const placement = active.closest('[data-icon-tooltip-placement]')?.getAttribute('data-icon-tooltip-placement');
+    if (placement === 'right' && right <= maxLeft) {
+      tooltip.style.left = `${Math.max(margin, right)}px`;
+      tooltip.style.top = `${Math.max(margin, Math.min(triggerRect.top + (triggerRect.height - tooltipRect.height) / 2, maxTop))}px`;
+      return;
+    }
     const above = triggerRect.top - tooltipRect.height - margin;
-    tooltip.style.left = `${Math.max(margin, Math.min(triggerRect.left + (triggerRect.width - tooltipRect.width) / 2, window.innerWidth - tooltipRect.width - margin))}px`;
-    tooltip.style.top = `${Math.max(margin, Math.min(above >= margin ? above : triggerRect.bottom + margin, window.innerHeight - tooltipRect.height - margin))}px`;
+    tooltip.style.left = `${Math.max(margin, Math.min(triggerRect.left + (triggerRect.width - tooltipRect.width) / 2, maxLeft))}px`;
+    tooltip.style.top = `${Math.max(margin, Math.min(above >= margin ? above : triggerRect.bottom + margin, maxTop))}px`;
   }
 
   /** 提示跟随当前模态或菜单，并使用顶层浮层避免裁切。 */

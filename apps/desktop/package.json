@@ -31,6 +31,7 @@
     "@astra/storage": "workspace:*",
     "ag-grid-community": "36.1.0",
     "ag-grid-react": "36.1.0",
+    "dayjs": "1.11.23",
     "diff": "8.0.4",
     "katex": "0.16.47",
     "markstream-react": "2.0.6",

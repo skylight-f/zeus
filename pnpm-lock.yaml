@@ -133,6 +133,9 @@ importers:
       ag-grid-react:
         specifier: 36.1.0
         version: 36.1.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      dayjs:
+        specifier: 1.11.23
+        version: 1.11.23
       diff:
         specifier: 8.0.4
         version: 8.0.4

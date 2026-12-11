@@ -175,6 +175,7 @@ import { activateHeavyWorkerJobs, closeHeavyWorkerJobs, runGitDiffHeavyJob, runG
 import { IntegrationCommandApplication } from './integrationCommandApplication.js';
 import { migrateLegacyCodexThreads } from './legacyCodexThreadMigration.js';
 import { registerLocalServerPlatformRoutes } from './localServerPlatformRoutes.js';
+import { registerPersonalScheduleRoutes } from './personalScheduleRoutes.js';
 import {
   type AppShellSettingsSnapshot,
   codexRemoteControlEnabledSettingKey,
@@ -4391,6 +4392,13 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     workManagementCommands,
     workspaceGitCommands,
     zentaoCredentials,
+  });
+  registerPersonalScheduleRoutes({
+    server,
+    settings,
+    enabled: executionHostDispatchMayResume,
+    canSync: () => executionHostMutationFence.state() === 'open' && db.storageHealthSnapshot().writesAllowed,
+    save: () => db.save(),
   });
   const unsubscribeCodexRpcRetries = codexAppServerManager.subscribeRpcRetries((progress) => {
     publishRealtimeEvent('codex.rpc.retrying', { ...progress });

@@ -11088,6 +11088,17 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   color: var(--session-text);
 }
 
+.session-codex-parity-v1 .session-turn-process-control > button[data-live-activity] {
+  max-inline-size: 100%;
+}
+
+.session-codex-parity-v1 .session-turn-process-control > button[data-live-activity] > span[aria-live] {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .session-codex-parity-v1 .session-turn-process-control > button:focus-visible {
   outline: 2px solid var(--session-focus-outline);
   outline-offset: 2px;

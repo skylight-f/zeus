@@ -668,6 +668,8 @@ export function SessionTurnProcessDisclosure(props: {
   afterSummary?: ReactNode;
   /** 操作任务仍在执行时，用当前状态覆盖轮次用时。 */
   summaryLabel?: string;
+  /** 活动阶段收起时，只显示最后一条操作。 */
+  latestActivity?: NativeSessionItemBuffer;
   onOpen?: () => void | Promise<void>;
   /** 目录晚于用户展开抵达时，按同一持久分组补读一次。 */
   loadKey?: string;
@@ -723,9 +725,11 @@ export function SessionTurnProcessDisclosure(props: {
           : 'View process';
   /** 阶段入口保持固定数量，整轮入口未传数量时显示真实用时。 */
   const visibleCountLabel = props.labelKind !== 'details' ? countLabel : null;
+  const latestActivity = open ? undefined : props.latestActivity;
+  const latestActivityTitle = latestActivity ? presentationLiveText(latestActivity) ?? activityItemTitle(latestActivity, props.language) : null;
+  const LatestActivityIcon = latestActivity ? activityItemIcon(latestActivity) : null;
   /** 悬停提示和无障碍名称仍说明查看或收起动作，并保留真实操作数量。 */
-  const detailLabel = props.summaryLabel ?? countLabel;
-  const accessibleLabel = detailLabel ? `${label}${props.language === 'zh-CN' ? '，' : ', '}${detailLabel}` : label;
+  const accessibleLabel = [label, latestActivityTitle, latestActivityTitle ? countLabel : props.summaryLabel ?? countLabel].filter(Boolean).join(props.language === 'zh-CN' ? '，' : ', ');
   return (
     <section className="session-turn-process" data-label-kind={props.labelKind ?? 'process'} data-open={open || undefined} aria-busy={props.loading || undefined}>
       <div className="session-turn-process-control">
@@ -734,6 +738,7 @@ export function SessionTurnProcessDisclosure(props: {
           type="button"
           aria-label={accessibleLabel}
           data-icon-tooltip={accessibleLabel}
+          data-live-activity={Boolean(latestActivity) || undefined}
           aria-expanded={open}
           aria-controls={bodyId}
           onClick={(event) => {
@@ -742,8 +747,13 @@ export function SessionTurnProcessDisclosure(props: {
             return props.onOpenChange?.(nextOpen, event.currentTarget);
           }}
         >
-          <span>
-            {props.summaryLabel ?? visibleCountLabel ?? (props.turn ? <SessionTurnDuration turn={props.turn} requests={props.requests ?? []} language={props.language} fallback={label} replyVisible={props.replyVisible} /> : label)}
+          {LatestActivityIcon ? (
+            <span className="session-activity-item-icon" aria-hidden="true">
+              <LatestActivityIcon weight="regular" />
+            </span>
+          ) : null}
+          <span aria-live={latestActivity ? 'polite' : undefined}>
+            {latestActivityTitle ?? props.summaryLabel ?? visibleCountLabel ?? (props.turn ? <SessionTurnDuration turn={props.turn} requests={props.requests ?? []} language={props.language} fallback={label} replyVisible={props.replyVisible} /> : label)}
           </span>
           <CaretDown className="session-turn-process-caret" aria-hidden="true" weight="bold" />
         </Button>

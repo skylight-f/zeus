@@ -1,4 +1,4 @@
-import { parseZentaoTaskSyncLink, taskScheduleDate, taskScheduleDay, type TaskSchedule } from '@astra/shared';
+import { parseZentaoSourceLink, taskScheduleDate, taskScheduleDay, type TaskSchedule } from '@astra/shared';
 import type { TaskRecord } from '../features/tasks/taskContracts.js';
 import { readSourceContext } from './ZentaoSyncModal.js';
 
@@ -8,7 +8,7 @@ export type PlanDay = { date: string; weekend: boolean };
 export type PlanItem = {
   task: TaskRecord;
   kind: PlanKind;
-  source: ReturnType<typeof parseZentaoTaskSyncLink>;
+  source: ReturnType<typeof parseZentaoSourceLink>;
   fromZentao: boolean;
   requirementId: string | null;
   schedule: TaskSchedule | null;
@@ -17,10 +17,10 @@ export type PlanItem = {
 export function buildPlanItems(tasks: readonly TaskRecord[]): PlanItem[] {
   const items: PlanItem[] = tasks.map((task) => {
     const context = readSourceContext(task.sourceContextJson);
-    const source = parseZentaoTaskSyncLink(context.zentao);
-    const fromZentao = context.type === 'zentao';
+    const source = parseZentaoSourceLink(context.zentao);
+    const fromZentao = context.type === 'zentao' || (task.taskType === 'requirement' && source?.kind === 'story');
     const localKind = task.taskType === 'defect' || task.taskType === 'requirement' ? task.taskType : 'task';
-    const kind = fromZentao && source ? (source.kind === 'bug' ? 'defect' : 'task') : localKind;
+    const kind = fromZentao && source ? (source.kind === 'bug' ? 'defect' : source.kind === 'story' ? 'requirement' : 'task') : localKind;
     return { task, kind, source, fromZentao, requirementId: null, schedule: task.schedule ?? null };
   });
   const byId = new Map(items.map((item) => [item.task.id, item]));

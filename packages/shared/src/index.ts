@@ -759,6 +759,43 @@ export interface ZentaoRemoteItemDetail extends ZentaoRemoteItemSummary {
   left?: number;
 }
 
+export interface ZentaoStoryDetail extends ZentaoRemoteItemSummary<'story'> {
+  description: string;
+  acceptanceCriteria: string;
+}
+
+export function flattenZentaoPageText(html: string): string {
+  const withoutBlocks = html
+    .replace(/<head[\s\S]*?<\/head>/giu, ' ')
+    .replace(/<script[\s\S]*?<\/script>/giu, ' ')
+    .replace(/<style[\s\S]*?<\/style>/giu, ' ')
+    .replace(/<!--[\s\S]*?-->/gu, ' ')
+    .replace(/<br\s*\/?>/giu, '\n')
+    .replace(/<\/(p|div|tr|li|h[1-6]|table|section|ul|ol|pre|td|th)>/giu, '\n')
+    .replace(/<[^>]+>/gu, ' ');
+  return decodeZentaoHtmlEntities(withoutBlocks)
+    .replace(/[ \t\u00a0]+/gu, ' ')
+    .replace(/ *\n */gu, '\n')
+    .replace(/\n{3,}/gu, '\n\n')
+    .trim();
+}
+
+export function decodeZentaoHtmlEntities(value: string): string {
+  return value
+    .replace(/&#x([0-9a-f]+);/giu, (_match, hex: string) => zentaoCodePoint(Number.parseInt(hex, 16)))
+    .replace(/&#(\d+);/gu, (_match, dec: string) => zentaoCodePoint(Number.parseInt(dec, 10)))
+    .replace(/&nbsp;/giu, ' ')
+    .replace(/&amp;/giu, '&')
+    .replace(/&lt;/giu, '<')
+    .replace(/&gt;/giu, '>')
+    .replace(/&quot;/giu, '"')
+    .replace(/&apos;|&#39;/giu, "'");
+}
+
+function zentaoCodePoint(code: number): string {
+  return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
+}
+
 export interface ZentaoRemoteListResult {
   items: ZentaoRemoteItemSummary[];
   total: number;
@@ -772,6 +809,7 @@ export interface ZentaoPlanItem extends ZentaoRemoteItemSummary<ZentaoLinkKind> 
   statusLabel?: string;
   storyId?: string;
   storyTitle?: string;
+  startDate?: string;
   deadline?: string;
   schedule?: import('./taskSchedule.js').TaskSchedule;
 }
@@ -838,9 +876,9 @@ export interface ZentaoTaskEffortsResult {
   items: ZentaoTaskEffort[];
 }
 
-export interface ZentaoTaskSyncLink {
+export interface ZentaoSourceLink<Kind extends ZentaoLinkKind = ZentaoLinkKind> {
   instanceId: string;
-  kind: ZentaoRemoteKind;
+  kind: Kind;
   objectId: string;
   sourceUrl: string;
   bugSeverity?: string;
@@ -852,12 +890,14 @@ export interface ZentaoTaskSyncLink {
   lastSyncedAt: string;
 }
 
-/** 任务来源上下文允许保留其他来源字段；这里只读取受控的禅道关联。 */
-export function parseZentaoTaskSyncLink(value: unknown): ZentaoTaskSyncLink | null {
+export type ZentaoTaskSyncLink = ZentaoSourceLink<ZentaoRemoteKind>;
+
+/** 任务来源上下文允许保留其他来源字段；这里只读取受控的禅道来源。 */
+export function parseZentaoSourceLink(value: unknown): ZentaoSourceLink | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const candidate = value as Record<string, unknown>;
   const instanceId = typeof candidate.instanceId === 'string' ? candidate.instanceId.trim() : '';
-  const kind = candidate.kind === 'task' || candidate.kind === 'bug' ? candidate.kind : null;
+  const kind = candidate.kind === 'task' || candidate.kind === 'bug' || candidate.kind === 'story' ? candidate.kind : null;
   const objectId = typeof candidate.objectId === 'string' ? candidate.objectId.trim() : '';
   const sourceUrl = typeof candidate.sourceUrl === 'string' ? candidate.sourceUrl.trim() : '';
   const lastSyncedAt = typeof candidate.lastSyncedAt === 'string' ? candidate.lastSyncedAt.trim() : '';
@@ -875,6 +915,11 @@ export function parseZentaoTaskSyncLink(value: unknown): ZentaoTaskSyncLink | nu
     remoteUpdatedAt: stringOrUndefined(candidate.remoteUpdatedAt),
     lastSyncedAt,
   };
+}
+
+export function parseZentaoTaskSyncLink(value: unknown): ZentaoTaskSyncLink | null {
+  const link = parseZentaoSourceLink(value);
+  return link && link.kind !== 'story' ? { ...link, kind: link.kind } : null;
 }
 
 function stringOrUndefined(value: unknown): string | undefined {
@@ -954,3 +999,4 @@ export { gitConflictPreservationInstructions } from './gitConflictGuidance.js';
 export type { GitEnvironmentScope, GitEnvironmentWorkspace, GitEnvironmentSummary, GitEnvironmentStatus } from './gitEnvironmentSummary.js';
 
 export * from './workflowPrimitives.js';
+export * from './personalSchedule.js';
