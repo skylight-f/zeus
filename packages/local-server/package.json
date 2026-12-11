@@ -174,15 +174,21 @@
     "build": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@fastify/websocket": "^11.3.1",
-    "@langchain/core": "^1.4.0",
-    "@langchain/langgraph": "^1.7.3",
-    "@modelcontextprotocol/client": "^2.2.0",
     "@astra/ai-runtime": "workspace:*",
     "@astra/git-core": "workspace:*",
     "@astra/shared": "workspace:*",
     "@astra/storage": "workspace:*",
+    "@fastify/websocket": "^11.3.1",
+    "@langchain/core": "^1.4.0",
+    "@langchain/langgraph": "^1.7.3",
+    "@modelcontextprotocol/client": "^2.2.0",
+    "@peculiar/asn1-schema": "3.1.0",
+    "@peculiar/x509": "3.1.0",
+    "asn1js": "4.1.0",
     "fastify": "^5.12.5",
-    "miniprogram-automator": "0.12.1"
+    "mammoth": "1.13.1",
+    "miniprogram-automator": "0.12.1",
+    "pdfjs-dist": "6.5.438",
+    "reflect-metadata": "0.2.2"
   }
 }

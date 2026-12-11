@@ -517,6 +517,7 @@ export function createDesktopApi(transport: DesktopTransport) {
     reportRendererBootstrapReady: () => rendererBootstrapReporter.reportReady(),
     /** 通过原生选择器选择项目目录。 */
     chooseProjectDirectory: () => transport.invoke('astra:choose-project-directory'),
+    chooseKnowledgeDirectory: () => transport.invoke('astra:choose-project-directory', 'knowledge'),
     /** 通过宿主在系统文件管理器中显示项目。 */
     revealProjectInFinder: (projectPath: string) => transport.invoke('astra:reveal-project-in-finder', projectPath),
     /** 通过原生选择器选择会话附件。 */

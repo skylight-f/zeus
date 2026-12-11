@@ -3024,7 +3024,7 @@ function setupIpc(): void {
     manualWindowDragStates.delete(event.sender.id);
     return { dragging: false };
   });
-  ipcMain.handle('astra:choose-project-directory', (event) => {
+  ipcMain.handle('astra:choose-project-directory', (event, purpose: unknown) => {
     /** 目录选择器归属发起操作的受信工作窗口，避免独立面板漂离应用。 */
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) {
@@ -3033,7 +3033,7 @@ function setupIpc(): void {
     return chooseProjectDirectory(() =>
       dialog.showOpenDialog(activeSystemWindow(requestingWindow), {
         properties: ['openDirectory'],
-        title: nativeText('选择项目目录', 'Choose a project folder'),
+        title: purpose === 'knowledge' ? nativeText('选择知识库目录', 'Choose a knowledge base folder') : nativeText('选择项目目录', 'Choose a project folder'),
       }),
     );
   });

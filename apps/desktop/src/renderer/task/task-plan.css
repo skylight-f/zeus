@@ -420,29 +420,21 @@
   --tl-btn-text-color: var(--astra-product-text);
   --tl-btn-text-color-hover: var(--astra-product-text);
   --tl-btn-text-color-active: var(--astra-product-text);
-  display: grid;
-  justify-items: start;
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-start;
   block-size: auto;
-  gap: 2px;
+  gap: 6px;
   line-height: 1.3;
   text-decoration: none;
 }
 
 .task-plan-list .task-plan-item-title span {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  min-inline-size: 0;
 }
 
 .task-plan-list .task-plan-item-title small {
-  max-inline-size: 100%;
-}
-
-.task-plan .task-plan-edit-requirement {
-  flex: none;
-  color: var(--astra-product-muted);
+  max-inline-size: none;
 }
 
 .task-plan-list .tl-table-tbody > tr:not(.task-plan-group-heading, .task-plan-group-empty):hover > td,
@@ -457,12 +449,13 @@
 
 .task-plan-timeline {
   --plan-fixed-width: calc(var(--plan-item-width) + var(--plan-status-width));
-  min-inline-size: calc(var(--plan-fixed-width) + var(--plan-days) * 54px);
+  --plan-actions-width: 108px;
+  min-inline-size: calc(var(--plan-fixed-width) + var(--plan-days) * 54px + var(--plan-actions-width));
 }
 
 .task-plan-chart-row {
   display: grid;
-  grid-template-columns: var(--plan-fixed-width) minmax(0, 1fr);
+  grid-template-columns: var(--plan-fixed-width) minmax(0, 1fr) var(--plan-actions-width);
   min-block-size: var(--plan-row-height);
   border-block-end: 1px solid var(--plan-line);
   background: var(--plan-surface);
@@ -487,6 +480,16 @@
   align-items: center;
   min-inline-size: 0;
   border-inline-end: 1px solid var(--plan-line);
+  background: inherit;
+}
+
+.task-plan-chart-actions {
+  position: sticky;
+  z-index: 2;
+  inset-inline-end: 0;
+  display: grid;
+  place-items: center;
+  border-inline-start: 1px solid var(--plan-line);
   background: inherit;
 }
 
@@ -853,17 +856,6 @@
   gap: 4px;
   color: var(--astra-product-muted);
   font-size: 12px;
-}
-
-.task-plan-requirement-editor,
-.task-plan-requirement-editor > label {
-  display: grid;
-  gap: 6px;
-  min-inline-size: 0;
-}
-
-.task-plan-requirement-editor {
-  gap: 10px;
 }
 
 .task-plan .task-plan-date-picker {

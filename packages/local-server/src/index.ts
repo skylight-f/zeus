@@ -333,6 +333,8 @@ export interface CreateLocalServerOptions {
   conversationAttachmentRoot?: string;
   /** Electron Main 与 Local Server 共享的路径 capability 验签密钥。 */
   conversationAttachmentGrantSecret?: string;
+  /** 桌面宿主构建并提供的本机 OCR 辅助程序。 */
+  knowledgeOcrExecutable?: string;
   /** Electron Main 提供的内置浏览器自动化端口。 */
   browserAutomation?: BrowserAutomationPort;
   /** 仅由已核验 manifest 的 Main/Detached Core 传入；所有写入和外部能力必须失败关闭。 */

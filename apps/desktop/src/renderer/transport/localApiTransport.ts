@@ -86,6 +86,9 @@ const localApiTaskPushCapabilitiesTimeoutMs = 5_000;
 const localApiAdapterCheckTimeoutMs = 20_000;
 /** 禅道读取含一次登录和远端查询，覆盖服务端最长 12 秒加 24 秒的等待。 */
 const localApiZentaoReadTimeoutMs = 40_000;
+/** 知识库问答等待模型完整回执，宿主负责中断已取消或超时的生成。 */
+const localApiKnowledgeAnswerTimeoutMs = 85_000;
+const localApiKnowledgeDirectoryTimeoutMs = 75_000;
 
 /** 读取超时保留脱敏路由与同次 HTTP 请求的 trace 身份，供服务端日志关联。 */
 class LocalApiReadTimeoutError extends Error {
@@ -391,15 +394,21 @@ async function runWithRequestTimeout<T>(init: RequestInit, path: string, traceId
 
   /** 主动检测和禅道读取保留完整等待时间；任务推送入口优先快速恢复用户操作。 */
   const timeoutMs =
-    method !== 'GET' && method !== 'HEAD'
-      ? localApiWriteAcceptanceTimeoutMs
-      : /^\/api\/runtime\/adapters\/[^/?]+\/check(?:\?.*)?$/.test(path)
-        ? localApiAdapterCheckTimeoutMs
-        : /^\/api\/projects\/[^/?]+\/codex-task-push-capabilities(?:\?.*)?$/.test(path)
-          ? localApiTaskPushCapabilitiesTimeoutMs
-          : /^\/api\/zentao-instances(?:\/|$)/u.test(path)
-            ? localApiZentaoReadTimeoutMs
-            : localApiReadTimeoutMs;
+    method === 'POST' && path === '/api/knowledge/ask'
+      ? localApiKnowledgeAnswerTimeoutMs
+      : method === 'POST' && (path === '/api/knowledge/extract-file' || path === '/api/knowledge/directory-libraries' || path.startsWith('/api/knowledge/teams/') || /^\/api\/knowledge\/libraries\/[^/]+\/refresh-directory$/u.test(path))
+        ? localApiKnowledgeDirectoryTimeoutMs
+        : method !== 'GET' && method !== 'HEAD'
+          ? localApiWriteAcceptanceTimeoutMs
+          : /^\/api\/runtime\/adapters\/[^/?]+\/check(?:\?.*)?$/.test(path)
+            ? localApiAdapterCheckTimeoutMs
+            : /^\/api\/projects\/[^/?]+\/codex-task-push-capabilities(?:\?.*)?$/.test(path)
+              ? localApiTaskPushCapabilitiesTimeoutMs
+              : /^\/api\/zentao-instances(?:\/|$)/u.test(path)
+                ? localApiZentaoReadTimeoutMs
+                : path.startsWith('/api/knowledge/search?')
+                  ? 16_000
+                  : localApiReadTimeoutMs;
   const controller = new AbortController();
   const callerSignal = init.signal;
   let timedOut = false;

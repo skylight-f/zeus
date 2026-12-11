@@ -702,6 +702,7 @@ export async function startOwnedDesktopLocalServer(options: StartDesktopLocalSer
       browserAttachmentRoot: options.browserAttachmentRoot,
       conversationAttachmentRoot: options.conversationAttachmentRoot,
       conversationAttachmentGrantSecret: options.conversationAttachmentGrantSecret,
+      knowledgeOcrExecutable: process.platform === 'darwin' ? fileURLToPath(new URL('../native/AstraKnowledgeOCR', import.meta.url)).replace(/app\.asar([/\\])/u, 'app.asar.unpacked$1') : undefined,
       browserAutomation: options.browserAutomation,
       executionHost: options.executionHost,
       codexAppServerManager,

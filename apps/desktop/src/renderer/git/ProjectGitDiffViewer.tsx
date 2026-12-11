@@ -15,8 +15,6 @@ import type { PreparedFilePreview } from '../code/preparedFilePreview.js';
 const CodeDiffView = lazy(() => import('../code/CodeDiffView.js').then((module) => ({ default: module.CodeDiffView })));
 
 import '../styles.css';
-import '../ui/primitives.css';
-import '../agentdesk-theme.css';
 import { Button } from '../ui/Button.js';
 import { SystemWindowTitleBar } from '../ui/SystemWindowPortal.js';
 

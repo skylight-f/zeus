@@ -14,7 +14,6 @@ import planDatePickerChineseModule from '@skylight-f/tl-design/es/date-picker/lo
 import { CaretLeftIcon } from '@phosphor-icons/react/dist/csr/CaretLeft';
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight';
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass';
-import { PencilSimpleIcon } from '@phosphor-icons/react/dist/csr/PencilSimple';
 import { XIcon } from '@phosphor-icons/react/dist/csr/X';
 import dayjs from 'dayjs';
 import 'dayjs/locale/zh-cn.js';
@@ -25,7 +24,7 @@ import { PopoverSurface } from '../ui/MotionPresence.js';
 import { useAsyncAction } from '../ui/useAsyncAction.js';
 import type { TaskRecord, UpdateTaskRelationshipsRequest, UpdateTaskRequest } from '../features/tasks/taskContracts.js';
 import type { TaskEditResult } from './TaskDetailPaneContent.js';
-import { TaskPlanTimeline, TaskPlanTypeIcon, type PlanTimelineRow } from './TaskPlanTimeline.js';
+import { TaskPlanEditAction, TaskPlanTimeline, TaskPlanTypeIcon, type PlanTimelineItem, type PlanTimelineRow } from './TaskPlanTimeline.js';
 import { buildPlanItems, formatPlanRange, planPeriod, stepPlanPeriod, todayForPlan, type PlanItem, type PlanKind, type PlanScale } from './taskPlanModel.js';
 import { resolveTaskManagementStatus } from './taskWorkspaceModel.js';
 import { useZentaoPlanFeed, type ZentaoPlanClient } from './useZentaoPlanFeed.js';
@@ -36,7 +35,7 @@ type Language = 'zh-CN' | 'en-US';
 type PlanView = PlanKind | 'all' | 'gantt';
 type PlanProject = { id: string; name: string };
 type PlanSource = 'all' | 'zentao' | 'imported' | 'local';
-type PlanColumn = 'title' | 'source' | 'project' | 'requirement' | 'severity' | 'status' | 'priority' | 'dates' | 'startDate' | 'endDate';
+type PlanColumn = 'title' | 'source' | 'project' | 'requirement' | 'severity' | 'status' | 'priority' | 'dates' | 'startDate' | 'endDate' | 'actions';
 type PlanTableRow = Partial<Record<PlanColumn, ReactNode>> & { key: string; group?: PlanKind; selected?: boolean; fullWidth?: boolean };
 
 type PlanFilterOption<Value extends string> = { value: Value; label: string };
@@ -86,7 +85,7 @@ interface TaskPlanWorkspaceProps {
   onUpdateRelationship(id: string, input: UpdateTaskRelationshipsRequest): Promise<TaskEditResult>;
 }
 
-function isEditableRequirement(item: PlanItem): boolean {
+function usesLocalRequirementTitle(item: PlanItem): boolean {
   return item.kind === 'requirement' && (!item.fromZentao || item.source?.kind === 'story');
 }
 
@@ -107,7 +106,6 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
   const detailId = useId();
   const detailAnchor = `--task-plan-item-${detailId.replace(/[^\w-]/gu, '')}`;
   const detailPopover = useRef<HTMLDivElement>(null);
-  const [editingRequirementId, setEditingRequirementId] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const groupSections = useRef<Partial<Record<PlanKind, HTMLElement | null>>>({});
   const [collapsedPlanGroups, setCollapsedPlanGroups] = useState<ReadonlySet<PlanKind>>(new Set());
@@ -128,8 +126,8 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
   const { tasks, loading, failed, reload } = usePlanTasks(projectIds, props.loadProjectTasks, props.knownTasks);
   const items = useMemo(() => buildPlanItems(tasks), [tasks]);
   const byId = useMemo(() => new Map(items.map((item) => [item.task.id, item])), [items]);
-  const showZentao = view !== 'gantt' && sourceFilter !== 'local' && sourceFilter !== 'imported' && Boolean(props.zentaoClient);
-  const remoteKind = showZentao ? (view === 'all' ? 'all' : zentaoKinds[view]) : undefined;
+  const showZentao = sourceFilter !== 'local' && sourceFilter !== 'imported' && Boolean(props.zentaoClient);
+  const remoteKind = showZentao ? (view === 'all' || view === 'gantt' ? 'all' : zentaoKinds[view]) : undefined;
   const feed = useZentaoPlanFeed(props.zentaoClient, props.zentaoInstances, remoteKind);
   const remoteItems = useMemo(() => new Map(feed.items.map((item) => [zentaoPlanKey(item), item])), [feed.items]);
   const scopedItems = items.filter((item) => !scope || item.task.projectId === scope);
@@ -163,7 +161,6 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
       (!search || [remote?.title, task.title, task.taskCode, source?.objectId && `#${source.objectId}`, projectNames.get(task.projectId)].some((word) => word?.toLocaleLowerCase().includes(search)))
     );
   });
-  const awaiting = filtered.filter((item) => !item.schedule);
   const list = filtered
     .filter((item) => (view === 'all' || item.kind === view) && (view !== 'requirement' || requirementFilter === 'all' || !item.schedule))
     .sort((a, b) => {
@@ -174,8 +171,8 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
     (item) =>
       !linkedKeys.has(zentaoPlanKey(item)) &&
       (view !== 'requirement' || requirementFilter === 'all' || !item.schedule) &&
-      (!status || `zentao:${item.status}` === status) &&
-      (!priorityFilter || zentaoPlanPriority(item.priority) === priorityFilter) &&
+      (view === 'gantt' || !status || `zentao:${item.status}` === status) &&
+      (view === 'gantt' || !priorityFilter || zentaoPlanPriority(item.priority) === priorityFilter) &&
       (!search || [item.title, `#${item.objectId}`, item.projectName ?? feed.project?.name].some((word) => word?.toLocaleLowerCase().includes(search))),
   );
   const listKinds = view === 'all' ? planKinds : view === 'gantt' ? [] : [view];
@@ -190,7 +187,51 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
   const days = useMemo(() => planPeriod(anchor, scale), [anchor, scale]);
   const firstDate = days[0]!.date;
   const lastDate = days.at(-1)!.date;
-  const timelineRows = view === 'gantt' && !onlyUnscheduled ? groupTimelineRows(filtered, byId, firstDate, lastDate, collapsed) : [];
+  const timelineById = new Map<string, PlanTimelineItem>();
+  const timelineItems: PlanTimelineItem[] = [];
+  if (view === 'gantt') {
+    const linkedStories = new Map<string, string>();
+    for (const item of scopedItems) {
+      const { task, source } = item;
+      if (item.kind === 'requirement' && source?.kind === 'story' && source.instanceId === feed.instanceId) {
+        linkedStories.set(source.objectId, task.id);
+      }
+      timelineById.set(task.id, {
+        id: task.id,
+        title: task.title,
+        code: task.taskCode,
+        kind: item.kind,
+        parentId: item.requirementId ?? undefined,
+        schedule: item.schedule,
+        status: statusLabel(item),
+        statusId: task.managementStatus,
+        complete: task.managementStatus === props.completedStatusId,
+        busy: busyIds.has(task.id),
+        onOpen: (trigger) => selectItem(item, trigger),
+        onEdit: () => props.onOpen(task),
+        onSave: task.schedule ? (dates) => saveSchedule(item, dates) : undefined,
+      });
+    }
+    for (const item of filtered) timelineItems.push(timelineById.get(item.task.id)!);
+    for (const item of remoteList) {
+      if (item.kind === 'story') continue;
+      // 禅道只给出一端日期时，在该日显示事项。
+      const schedule = item.schedule ?? normalizeTaskSchedule({ startDate: item.startDate ?? item.deadline, endDate: item.deadline ?? item.startDate });
+      timelineItems.push({
+        id: 'zentao:' + zentaoPlanKey(item),
+        title: item.title,
+        code: `#${item.objectId}`,
+        kind: planKindsByZentao[item.kind],
+        parentId: item.storyId ? linkedStories.get(item.storyId) : undefined,
+        schedule,
+        status: zentaoStatusLabel(item, lang),
+        sourceUrl: item.sourceUrl,
+        onOpen: () => void openSource(item.sourceUrl),
+      });
+    }
+  }
+  const awaiting = timelineItems.filter((item) => !item.schedule);
+  const timelineRows = !onlyUnscheduled ? groupTimelineRows(timelineItems, timelineById, firstDate, lastDate, collapsed) : [];
   const selectedItem = selectedId ? byId.get(selectedId) : undefined;
   const selected = selectedItem && isInZentaoScope(selectedItem) ? selectedItem : undefined;
   const hasDetails = Boolean(selected);
@@ -213,16 +254,14 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
     if (!hasDetails && open) popover.hidePopover();
   }, [hasDetails, selectedId, detailOpener]);
 
-  function selectItem(item: PlanItem, edit = false, trigger?: HTMLElement) {
+  function selectItem(item: PlanItem, trigger?: HTMLElement) {
     if (trigger) setDetailOpener(trigger);
     setSelectedId(item.task.id);
-    setEditingRequirementId(edit ? item.task.id : null);
     setFeedback(null);
   }
 
   function closeDetails() {
     setSelectedId(null);
-    setEditingRequirementId(null);
     setDetailOpener(null);
   }
 
@@ -288,6 +327,7 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
     { key: 'dates', title: zh ? '计划日期' : 'Planned dates', width: 125 },
     { key: 'startDate', title: zh ? '开始时间' : 'Start date', width: 112 },
     { key: 'endDate', title: zh ? '结束时间' : 'End date', width: 112 },
+    { key: 'actions', title: zh ? '操作' : 'Actions', width: 108 },
   ];
   const visibleColumns = columnDefinitions.filter(({ key }) => {
     if (key === 'dates') return view !== 'all';
@@ -335,29 +375,17 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
       const sourceCode = item.source && `#${item.source.objectId}`;
       const code = item.source?.kind === 'story' ? sourceCode : [item.task.taskCode, sourceCode].filter(Boolean).join(' · ');
       const priority = remote ? zentaoPlanPriority(remote.priority) : item.task.priority;
+      const title = usesLocalRequirementTitle(item) ? item.task.title : (remote?.title ?? item.task.title);
       rows.push({
         key: item.task.id,
         selected: item.task.id === selectedId,
         title: (
           <div className="task-plan-item-cell">
             <TaskPlanTypeIcon kind={item.kind} />
-            <Button type="link" className="task-plan-item-title" aria-haspopup="dialog" onClick={(event) => selectItem(item, false, event.currentTarget)}>
-              <span>{isEditableRequirement(item) ? item.task.title : (remote?.title ?? item.task.title)}</span>
+            <Button type="link" className="task-plan-item-title" title={title} aria-haspopup="dialog" onClick={(event) => selectItem(item, event.currentTarget)}>
               {code ? <small>{code}</small> : null}
+              <span>{title}</span>
             </Button>
-            {isEditableRequirement(item) ? (
-              <Button
-                type="text"
-                size="small"
-                className="task-plan-edit-requirement"
-                icon={<PencilSimpleIcon size={15} aria-hidden="true" />}
-                title={zh ? '编辑需求' : 'Edit requirement'}
-                aria-label={zh ? `编辑需求 ${item.task.title}` : `Edit requirement ${item.task.title}`}
-                disabled={!item.task.updatedAt || busyIds.has(item.task.id)}
-                aria-haspopup="dialog"
-                onClick={(event) => selectItem(item, true, event.currentTarget)}
-              />
-            ) : null}
           </div>
         ),
         source: <PlanSourceTag zentao={item.fromZentao} language={lang} />,
@@ -370,21 +398,10 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
           </Tag>
         ),
         priority: priority?.toUpperCase() ?? '—',
-        dates: (
-          <Button type="text" className="task-plan-text-action" aria-haspopup="dialog" onClick={(event) => selectItem(item, false, event.currentTarget)}>
-            {item.schedule ? formatPlanRange(item.schedule, lang) : zh ? '安排日期' : 'Schedule'}
-          </Button>
-        ),
-        startDate: view === 'all' && (
-          <Button type="text" className="task-plan-text-action" aria-haspopup="dialog" onClick={(event) => selectItem(item, false, event.currentTarget)} title={zh ? '设置开始时间' : 'Set start date'}>
-            {item.schedule?.startDate ?? (zh ? '设置开始' : 'Set start')}
-          </Button>
-        ),
-        endDate: view === 'all' && (
-          <Button type="text" className="task-plan-text-action" aria-haspopup="dialog" onClick={(event) => selectItem(item, false, event.currentTarget)} title={zh ? '设置结束时间' : 'Set end date'}>
-            {item.schedule?.endDate ?? (zh ? '设置结束' : 'Set end')}
-          </Button>
-        ),
+        dates: item.schedule ? formatPlanRange(item.schedule, lang) : '—',
+        startDate: item.schedule?.startDate ?? '—',
+        endDate: item.schedule?.endDate ?? '—',
+        actions: <TaskPlanEditAction title={item.task.title} language={lang} onEdit={() => props.onOpen(item.task)} />,
       });
     }
     for (const item of remoteRows.slice(0, remoteLimit)) {
@@ -393,9 +410,9 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
         title: (
           <div className="task-plan-item-cell">
             <TaskPlanTypeIcon kind={planKindsByZentao[item.kind]} />
-            <Button type="link" className="task-plan-item-title" aria-label={zh ? `打开禅道原单 #${item.objectId} ${item.title}` : `Open #${item.objectId} ${item.title} in ZenTao`} onClick={() => void openSource(item.sourceUrl)}>
-              <span>{item.title}</span>
+            <Button type="link" className="task-plan-item-title" title={item.title} aria-label={zh ? `打开禅道原单 #${item.objectId} ${item.title}` : `Open #${item.objectId} ${item.title} in ZenTao`} onClick={() => void openSource(item.sourceUrl)}>
               <small>#{item.objectId}</small>
+              <span>{item.title}</span>
             </Button>
           </div>
         ),
@@ -412,6 +429,7 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
         dates: item.schedule ? formatPlanRange(item.schedule, lang) : (item.deadline ?? '—'),
         startDate: item.schedule?.startDate ?? item.startDate ?? '—',
         endDate: item.schedule?.endDate ?? item.deadline ?? '—',
+        actions: <TaskPlanEditAction title={item.title} language={lang} remote onEdit={() => void openSource(item.sourceUrl)} />,
       });
     }
     if (remoteRows.length > remoteLimit) {
@@ -564,11 +582,6 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
             onlyUnscheduled={onlyUnscheduled}
             unscheduled={awaiting}
             selectedId={selectedId}
-            completedStatusId={props.completedStatusId}
-            busyIds={busyIds}
-            statusLabel={statusLabel}
-            onSelect={(item, trigger) => selectItem(item, false, trigger)}
-            onSave={saveSchedule}
             onToggle={(id) =>
               setCollapsed((current) => {
                 const next = new Set(current);
@@ -621,10 +634,6 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
             children={selectedChildren}
             requirements={sameProjectRequirements}
             busy={busyIds.has(selected.task.id)}
-            editingRequirement={editingRequirementId === selected.task.id}
-            onEditRequirement={() => setEditingRequirementId(selected.task.id)}
-            onCancelRequirementEdit={() => setEditingRequirementId((current) => (current === selected.task.id ? null : current))}
-            onSaveRequirement={(input) => save(selected, () => props.onUpdateContent(selected.task.id, input))}
             onClose={() => {
               closeDetails();
               detailOpener?.focus();
@@ -789,19 +798,19 @@ function ZentaoPlanScope({
   );
 }
 
-function groupTimelineRows(items: PlanItem[], byId: ReadonlyMap<string, PlanItem>, firstDate: string, lastDate: string, collapsed: ReadonlySet<string>): PlanTimelineRow[] {
-  const visible = new Map<string, PlanItem>();
+function groupTimelineRows(items: PlanTimelineItem[], byId: ReadonlyMap<string, PlanTimelineItem>, firstDate: string, lastDate: string, collapsed: ReadonlySet<string>): PlanTimelineRow[] {
+  const visible = new Map<string, PlanTimelineItem>();
   for (const item of items) {
     if (!item.schedule || item.schedule.startDate > lastDate || item.schedule.endDate < firstDate) continue;
-    let ancestor: PlanItem | undefined = item;
-    while (ancestor && !visible.has(ancestor.task.id)) {
-      visible.set(ancestor.task.id, ancestor);
-      ancestor = ancestor.requirementId ? byId.get(ancestor.requirementId) : undefined;
+    let ancestor: PlanTimelineItem | undefined = item;
+    while (ancestor && !visible.has(ancestor.id)) {
+      visible.set(ancestor.id, ancestor);
+      ancestor = ancestor.parentId ? byId.get(ancestor.parentId) : undefined;
     }
   }
-  const children = new Map<string | null, PlanItem[]>();
+  const children = new Map<string | null, PlanTimelineItem[]>();
   for (const item of visible.values()) {
-    const parent = item.requirementId && visible.has(item.requirementId) ? item.requirementId : null;
+    const parent = item.parentId && visible.has(item.parentId) ? item.parentId : null;
     const siblings = children.get(parent) ?? [];
     siblings.push(item);
     children.set(parent, siblings);
@@ -809,10 +818,10 @@ function groupTimelineRows(items: PlanItem[], byId: ReadonlyMap<string, PlanItem
   const rows: PlanTimelineRow[] = [];
   function addRows(parentId: string | null) {
     for (const item of children.get(parentId) ?? []) {
-      const expandable = children.has(item.task.id);
-      const isCollapsed = expandable && collapsed.has(item.task.id);
+      const expandable = children.has(item.id);
+      const isCollapsed = expandable && collapsed.has(item.id);
       rows.push({ item, nested: parentId !== null, expandable, collapsed: isCollapsed });
-      if (expandable && !isCollapsed) addRows(item.task.id);
+      if (expandable && !isCollapsed) addRows(item.id);
     }
   }
   addRows(null);
@@ -827,10 +836,6 @@ interface PlanDetailsProps {
   children: PlanItem[];
   requirements: PlanItem[];
   busy: boolean;
-  editingRequirement: boolean;
-  onEditRequirement(): void;
-  onCancelRequirementEdit(): void;
-  onSaveRequirement(input: UpdateTaskRequest): Promise<boolean>;
   onClose(): void;
   onSelect(item: PlanItem): void;
   onCreate(kind: 'task' | 'defect'): void;
@@ -869,8 +874,6 @@ function PlanDetails(props: PlanDetailsProps) {
   const sourceSafe = sourceUrl && /^https?:\/\//iu.test(sourceUrl);
   const continueAction = useAsyncAction(props.onContinue);
   const linked = props.requirements.some((entry) => entry.task.id === item.requirementId) ? (item.requirementId ?? '') : '';
-  const canEditRequirement = isEditableRequirement(item);
-  const editingRequirement = canEditRequirement && props.editingRequirement;
 
   async function submit() {
     if (!validated || busy) return;
@@ -893,7 +896,6 @@ function PlanDetails(props: PlanDetailsProps) {
           {props.status}
         </Tag>
       </div>
-      {editingRequirement ? <RequirementEditForm task={item.task} language={props.language} busy={busy} onSave={props.onSaveRequirement} onClose={props.onCancelRequirementEdit} /> : null}
       <Form className="task-plan-date-form" onFinish={() => void submit()}>
         <label>
           {zh ? '计划开始' : 'Planned start'}
@@ -977,16 +979,11 @@ function PlanDetails(props: PlanDetailsProps) {
           ) : null}
         </>
       )}
-      {!editingRequirement && description?.trim() ? <p className="task-plan-description">{description}</p> : null}
+      {description?.trim() ? <p className="task-plan-description">{description}</p> : null}
       <footer className="task-plan-detail-actions">
         {item.kind !== 'requirement' ? (
           <Button size="small" loading={continueAction.pending} onClick={continueAction.execute}>
             {zh ? '继续开发' : 'Continue development'}
-          </Button>
-        ) : null}
-        {canEditRequirement && !editingRequirement ? (
-          <Button size="small" onClick={props.onEditRequirement} disabled={busy || !item.task.updatedAt}>
-            {zh ? '编辑需求' : 'Edit requirement'}
           </Button>
         ) : null}
         <Button size="small" onClick={props.onOpen}>
@@ -999,46 +996,5 @@ function PlanDetails(props: PlanDetailsProps) {
         ) : null}
       </footer>
     </div>
-  );
-}
-
-function RequirementEditForm({ task, language, busy, onSave, onClose }: { task: TaskRecord; language: Language; busy: boolean; onSave(input: UpdateTaskRequest): Promise<boolean>; onClose(): void }) {
-  const zh = language === 'zh-CN';
-  const [original] = useState(() => ({ title: task.title, description: task.description ?? '', updatedAt: task.updatedAt ?? '' }));
-  const [title, setTitle] = useState(original.title);
-  const [description, setDescription] = useState(original.description);
-  const changedTitle = title.trim() !== original.title;
-  const changedDescription = description !== original.description;
-  const canSave = Boolean(original.updatedAt && title.trim() && (changedTitle || changedDescription) && !busy);
-
-  async function submit() {
-    if (!canSave) return;
-    const updated = await onSave({
-      expectedUpdatedAt: original.updatedAt,
-      ...(changedTitle ? { title: title.trim() } : {}),
-      ...(changedDescription ? { description } : {}),
-    });
-    if (updated) onClose();
-  }
-
-  return (
-    <Form className="task-plan-requirement-editor" aria-label={zh ? '编辑需求' : 'Edit requirement'} onFinish={() => void submit()}>
-      <label>
-        {zh ? '需求标题' : 'Requirement title'}
-        <Input value={title} onChange={(event) => setTitle(event.target.value)} required autoFocus disabled={busy} />
-      </label>
-      <label>
-        {zh ? '需求说明' : 'Requirement description'}
-        <Input.TextArea value={description} onChange={(event) => setDescription(event.target.value)} rows={4} disabled={busy} />
-      </label>
-      <div className="task-plan-detail-actions">
-        <Button htmlType="submit" type="primary" size="small" loading={busy} disabled={!canSave}>
-          {zh ? '保存需求' : 'Save requirement'}
-        </Button>
-        <Button size="small" onClick={onClose} disabled={busy}>
-          {zh ? '取消' : 'Cancel'}
-        </Button>
-      </div>
-    </Form>
   );
 }

@@ -6,9 +6,26 @@ import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight';
 import { BugIcon } from '@phosphor-icons/react/dist/csr/Bug';
 import { FileTextIcon } from '@phosphor-icons/react/dist/csr/FileText';
 import { CheckSquareIcon } from '@phosphor-icons/react/dist/csr/CheckSquare';
-import { formatPlanDate, formatPlanRange, type PlanDay, type PlanItem } from './taskPlanModel.js';
+import { formatPlanDate, formatPlanRange, type PlanDay, type PlanKind } from './taskPlanModel.js';
 
-export type PlanTimelineRow = { item: PlanItem; nested: boolean; expandable?: boolean; collapsed?: boolean };
+export interface PlanTimelineItem {
+  id: string;
+  title: string;
+  code?: string;
+  kind: PlanKind;
+  parentId?: string;
+  schedule: TaskSchedule | null;
+  status: string;
+  statusId?: string;
+  complete?: boolean;
+  busy?: boolean;
+  sourceUrl?: string;
+  onOpen(trigger: HTMLElement): void;
+  onEdit?(): void;
+  onSave?(schedule: TaskSchedule): Promise<boolean>;
+}
+
+export type PlanTimelineRow = { item: PlanTimelineItem; nested: boolean; expandable?: boolean; collapsed?: boolean };
 
 interface TimelineProps {
   language: 'zh-CN' | 'en-US';
@@ -16,19 +33,23 @@ interface TimelineProps {
   days: PlanDay[];
   rows: PlanTimelineRow[];
   onlyUnscheduled: boolean;
-  unscheduled: PlanItem[];
+  unscheduled: PlanTimelineItem[];
   selectedId: string | null;
-  completedStatusId: string;
-  busyIds: ReadonlySet<string>;
-  statusLabel(item: PlanItem): string;
-  onSelect(item: PlanItem, trigger: HTMLElement): void;
   onToggle(id: string): void;
-  onSave(item: PlanItem, schedule: TaskSchedule): Promise<boolean>;
 }
 
-export function TaskPlanTypeIcon({ kind }: { kind: PlanItem['kind'] }) {
+export function TaskPlanTypeIcon({ kind }: { kind: PlanKind }) {
   const Icon = kind === 'requirement' ? FileTextIcon : kind === 'defect' ? BugIcon : CheckSquareIcon;
   return <Icon className={'task-plan-kind task-plan-kind-' + kind} size={17} aria-hidden="true" />;
+}
+
+export function TaskPlanEditAction({ title, language, remote, onEdit }: { title: string; language: TimelineProps['language']; remote?: boolean; onEdit(trigger: HTMLElement): void }) {
+  const label = remote ? (language === 'zh-CN' ? '去禅道编辑' : 'Edit in ZenTao') : (language === 'zh-CN' ? '编辑' : 'Edit');
+  return (
+    <Button type="text" size="small" className="task-plan-text-action" aria-label={label + ' ' + title} onClick={(event) => onEdit(event.currentTarget)}>
+      {label}
+    </Button>
+  );
 }
 
 export function TaskPlanTimeline(props: TimelineProps) {
@@ -38,6 +59,27 @@ export function TaskPlanTimeline(props: TimelineProps) {
   const firstDay = taskScheduleDay(firstDate)!;
   const lastDay = taskScheduleDay(lastDate)!;
   const columns = { '--plan-days': props.days.length } as CSSProperties;
+
+  function itemTitle(item: PlanTimelineItem) {
+    return (
+      <Button type="text" className="task-plan-item-title" title={item.title} aria-haspopup={item.sourceUrl ? undefined : 'dialog'} onClick={(event) => item.onOpen(event.currentTarget)}>
+        {item.code ? <small>{item.code}</small> : null}
+        <span>{item.title}</span>
+      </Button>
+    );
+  }
+
+  function itemStatus(item: PlanTimelineItem) {
+    return <Tag variant="filled" role="cell" className="task-plan-status" data-status={item.statusId}>{item.status}</Tag>;
+  }
+
+  function itemActions(item: PlanTimelineItem) {
+    return (
+      <div className="task-plan-chart-actions" role="cell">
+        <TaskPlanEditAction title={item.title} language={props.language} remote={Boolean(item.sourceUrl)} onEdit={item.onEdit ?? item.onOpen} />
+      </div>
+    );
+  }
 
   function dayCells(header: boolean) {
     return props.days.map(({ date, weekend }, index) => (
@@ -63,30 +105,26 @@ export function TaskPlanTimeline(props: TimelineProps) {
           <div className="task-plan-days" role="columnheader">
             {dayCells(true)}
           </div>
+          <span className="task-plan-chart-actions" role="columnheader">{zh ? '操作' : 'Actions'}</span>
         </div>
         {props.rows.map(({ item, nested, expandable, collapsed }) => {
-          const { task, schedule } = item;
-          const selected = task.id === props.selectedId;
+          const { schedule } = item;
+          const selected = item.id === props.selectedId;
           return (
-            <div className="task-plan-chart-row" data-selected={selected || undefined} role="row" key={task.id}>
+            <div className="task-plan-chart-row" data-selected={selected || undefined} role="row" key={item.id}>
               <div className="task-plan-frozen" role="presentation">
                 <div className="task-plan-item-cell" data-nested={nested || undefined} role="cell">
                   {expandable ? (
-                    <Button type="text" aria-label={task.title} aria-expanded={!collapsed} className="task-plan-chevron" onClick={() => props.onToggle(task.id)}>
+                    <Button type="text" aria-label={item.title} aria-expanded={!collapsed} className="task-plan-chevron" onClick={() => props.onToggle(item.id)}>
                       {collapsed ? <CaretRightIcon size={13} /> : <CaretDownIcon size={13} />}
                     </Button>
                   ) : (
                     <span className="task-plan-chevron-spacer" aria-hidden="true" />
                   )}
                   <TaskPlanTypeIcon kind={item.kind} />
-                  <Button type="text" className="task-plan-item-title" title={task.title} aria-haspopup="dialog" onClick={(event) => props.onSelect(item, event.currentTarget)}>
-                    {task.taskCode ? <small>{task.taskCode}</small> : null}
-                    <span>{task.title}</span>
-                  </Button>
+                  {itemTitle(item)}
                 </div>
-                <Tag variant="filled" role="cell" className="task-plan-status" data-status={task.managementStatus}>
-                  {props.statusLabel(item)}
-                </Tag>
+                {itemStatus(item)}
               </div>
               <div className="task-plan-days" role="cell">
                 {dayCells(false)}
@@ -98,13 +136,10 @@ export function TaskPlanTimeline(props: TimelineProps) {
                     firstDay={firstDay}
                     lastDay={lastDay}
                     selected={selected}
-                    complete={task.managementStatus === props.completedStatusId}
-                    busy={props.busyIds.has(task.id)}
-                    onSelect={(trigger) => props.onSelect(item, trigger)}
-                    onSave={(dates) => props.onSave(item, dates)}
                   />
                 ) : null}
               </div>
+              {itemActions(item)}
             </div>
           );
         })}
@@ -114,23 +149,17 @@ export function TaskPlanTimeline(props: TimelineProps) {
           <section className="task-plan-backlog" aria-label={zh ? '未排期' : 'Unscheduled'}>
             <h3>{zh ? '未排期' : 'Unscheduled'}</h3>
             {props.unscheduled.map((item) => (
-              <div className="task-plan-chart-row" data-selected={item.task.id === props.selectedId || undefined} key={item.task.id}>
-                <div className="task-plan-frozen">
-                  <div className="task-plan-item-cell">
+              <div className="task-plan-chart-row" role="row" data-selected={item.id === props.selectedId || undefined} key={item.id}>
+                <div className="task-plan-frozen" role="presentation">
+                  <div className="task-plan-item-cell" role="cell">
                     <span className="task-plan-chevron-spacer" aria-hidden="true" />
                     <TaskPlanTypeIcon kind={item.kind} />
-                    <Button type="text" className="task-plan-item-title" title={item.task.title} aria-haspopup="dialog" onClick={(event) => props.onSelect(item, event.currentTarget)}>
-                      {item.task.taskCode ? <small>{item.task.taskCode}</small> : null}
-                      <span>{item.task.title}</span>
-                    </Button>
+                    {itemTitle(item)}
                   </div>
-                  <Tag variant="filled" className="task-plan-status" data-status={item.task.managementStatus}>
-                    {props.statusLabel(item)}
-                  </Tag>
+                  {itemStatus(item)}
                 </div>
-                <Button type="text" className="task-plan-text-action" aria-haspopup="dialog" onClick={(event) => props.onSelect(item, event.currentTarget)}>
-                  {zh ? '安排日期' : 'Schedule'}
-                </Button>
+                <div role="cell" />
+                {itemActions(item)}
               </div>
             ))}
           </section>
@@ -143,25 +172,21 @@ export function TaskPlanTimeline(props: TimelineProps) {
 type DragMode = 'move' | 'start' | 'end';
 
 interface ScheduleBarProps {
-  item: PlanItem;
+  item: PlanTimelineItem;
   schedule: TaskSchedule;
   language: TimelineProps['language'];
   firstDay: number;
   lastDay: number;
   selected: boolean;
-  complete: boolean;
-  busy: boolean;
-  onSelect(trigger: HTMLElement): void;
-  onSave(schedule: TaskSchedule): Promise<boolean>;
 }
 
-function ScheduleBar({ item, schedule, language, firstDay, lastDay, selected, complete, busy, onSelect, onSave }: ScheduleBarProps) {
+function ScheduleBar({ item, schedule, language, firstDay, lastDay, selected }: ScheduleBarProps) {
   const start = taskScheduleDay(schedule.startDate)!;
   const end = taskScheduleDay(schedule.endDate)!;
   const [preview, setPreview] = useState<{ start: number; end: number } | null>(null);
   const drag = useRef<{ pointerId: number; x: number; dayWidth: number; mode: DragMode; start: number; end: number; startDate: number; endDate: number } | null>(null);
   const clickedAfterDrag = useRef(false);
-  const draggable = Boolean(item.task.schedule) && !busy;
+  const draggable = Boolean(item.onSave) && !item.busy;
 
   function pointerDown(event: PointerEvent<HTMLElement>) {
     clickedAfterDrag.current = false;
@@ -201,7 +226,7 @@ function ScheduleBar({ item, schedule, language, firstDay, lastDay, selected, co
     setPreview(null);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
     if (save && (current.start !== current.startDate || current.end !== current.endDate)) {
-      void onSave({ startDate: taskScheduleDate(current.start), endDate: taskScheduleDate(current.end) });
+      void item.onSave?.({ startDate: taskScheduleDate(current.start), endDate: taskScheduleDate(current.end) });
     }
   }
 
@@ -215,20 +240,20 @@ function ScheduleBar({ item, schedule, language, firstDay, lastDay, selected, co
       className="task-plan-bar"
       style={{ gridColumn: offset(displayStart) + ' / ' + (offset(displayEnd) + 1) }}
       data-kind={item.kind}
-      data-complete={complete || undefined}
+      data-complete={item.complete || undefined}
       data-draggable={draggable || undefined}
-      data-derived={!item.task.schedule || undefined}
+      data-derived={!item.onSave && !item.sourceUrl || undefined}
       data-dragging={Boolean(preview) || undefined}
-      title={item.task.title + ' · ' + dates}
-      aria-label={item.task.title + ' · ' + dates}
-      disabled={busy}
+      title={item.title + ' · ' + dates}
+      aria-label={item.title + ' · ' + dates}
+      disabled={item.busy}
       onPointerDown={pointerDown}
       onPointerMove={pointerMove}
       onPointerUp={(event) => finishPointer(event, true)}
       onPointerCancel={(event) => finishPointer(event, false)}
       onLostPointerCapture={(event) => finishPointer(event, false)}
       onClick={(event) => {
-        if (!clickedAfterDrag.current || event.detail === 0) onSelect(event.currentTarget);
+        if (!clickedAfterDrag.current || event.detail === 0) item.onOpen(event.currentTarget);
         clickedAfterDrag.current = false;
       }}
     >

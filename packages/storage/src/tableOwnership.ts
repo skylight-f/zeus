@@ -1,4 +1,15 @@
-export const storageTableOwnerIds = ['storage_platform', 'integration_platform', 'agent_runtime', 'memory_governance', 'work_management', 'conversation_orchestration', 'execution_assets', 'projection_indexer', 'cache_manager'] as const;
+export const storageTableOwnerIds = [
+  'storage_platform',
+  'integration_platform',
+  'agent_runtime',
+  'memory_governance',
+  'knowledge_library',
+  'work_management',
+  'conversation_orchestration',
+  'execution_assets',
+  'projection_indexer',
+  'cache_manager',
+] as const;
 
 export type StorageTableOwnerId = (typeof storageTableOwnerIds)[number];
 
@@ -70,6 +81,18 @@ const ownershipGroups = [
     authorityClass: 'M',
     // 范围迁移的中间表同属记忆治理，完成迁移后即改回正式表名。
     tables: ['long_term_memories', 'employee_memories_migration'],
+  },
+  {
+    owner: 'knowledge_library',
+    documentationOwnerLabel: '本地知识库',
+    authorityClass: 'Z',
+    tables: ['knowledge_libraries', 'knowledge_documents', 'knowledge_vector_models', 'knowledge_team_host', 'knowledge_team_members', 'knowledge_team_grants', 'knowledge_team_connections'],
+  },
+  {
+    owner: 'knowledge_library',
+    documentationOwnerLabel: '本地知识库',
+    authorityClass: 'D',
+    tables: ['knowledge_passages', 'knowledge_vectors', 'knowledge_graph_passages'],
   },
   {
     owner: 'work_management',

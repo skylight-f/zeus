@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: Report a Astra issue with real local evidence
+about: 报告可复现的 Astra 问题
 ---
 
 ## 现象
@@ -9,7 +9,7 @@ about: Report a Astra issue with real local evidence
 
 ## 影响
 
-- 影响的入口：Dashboard / Projects / Tasks / Code Map / Runtime / Git / Telegram / Settings / Packaging
+- 影响的入口（例如项目、任务、会话、Git、知识库、集成、设置或安装升级）：
 - 影响范围：单个项目 / 所有项目 / 单个任务 / 所有任务 / 仅本机配置
 - 是否阻断继续使用：是 / 否
 
@@ -37,10 +37,10 @@ about: Report a Astra issue with real local evidence
 
 ## 环境
 
-- macOS 版本：
+- 操作系统及版本：
 - CPU 架构：arm64 / x64
 - Astra 版本：
-- 启动方式：`pnpm dev` / packaged app / DMG / ZIP / Homebrew cask
+- 安装或启动方式：`pnpm dev` / 测试应用 / DMG / Homebrew / Windows 安装器
 - 是否配置外部能力：AI CLI / Telegram Bot Token / Apple signing / Homebrew tap token
 
 ## 回归验证
@@ -49,4 +49,3 @@ about: Report a Astra issue with real local evidence
 - [ ] 已说明真实数据来源或外部配置等待项。
 - [ ] 已说明期望的空态、失败态或成功态。
 - [ ] 修复后需要补充聚焦验收命令或真实运行证据。
-- [ ] 发布前需要按影响范围运行 `pnpm verify:release` 或说明无法运行的原因。

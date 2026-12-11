@@ -14,7 +14,8 @@ import { resolveConversationGitRepository, resolveConversationGitWorkspace, reso
 import { parseJsonObject, resolveInteractiveRuntimeShell } from './localServerPlatformSupport.js';
 import { missingTaskRepositories } from './taskRepositoryMembership.js';
 import type { AutomationExecutionState, CommandActor, CodexSubscriptionConnectionDiagnostic, FilePreviewIntent, FilePreviewRequest, InputSuggestionModelOption } from '@astra/shared';
-import { DefectWorkflowRepository, EmployeeMemoryProposalRepository, InputSuggestionJobRepository, migrateEmployeeAutomationsToUnified, WorkArtifactRepository } from '@astra/storage';
+import { DefectWorkflowRepository, EmployeeMemoryProposalRepository, InputSuggestionJobRepository, KnowledgeRepository, KnowledgeTeamRepository, migrateEmployeeAutomationsToUnified, WorkArtifactRepository } from '@astra/storage';
+import { registerKnowledgeRoutes } from './knowledgeRoutes.js';
 import { WorkArtifactDelivery } from './workArtifactDelivery.js';
 import type { TaskWorkToolPort } from './taskWorkDynamicTools.js';
 import { TaskWorkPlanningRepository, TaskWorkReviewRepository, TaskWorkDeploymentRepository } from '@astra/storage';
@@ -1614,6 +1615,19 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     modelConnections,
     loadModels: (selectedModelRef, source) => loadTextGenerationModels(selectedModelRef, 'text', source),
     codexOptions: () => ({ commandPath: currentCodexRuntimeCommandPath(), codexHome: options.codexHome ?? dataLayout.codexHome, ...(codexExternalAgentHome ? { externalAgentHome: codexExternalAgentHome } : {}) }),
+  });
+  registerKnowledgeRoutes({
+    server,
+    repository: new KnowledgeRepository(db),
+    teams: new KnowledgeTeamRepository(db),
+    secrets: secretStore,
+    ocrExecutable: options.knowledgeOcrExecutable,
+    models: modelConnections,
+    loadModels: async (modelId) => (await loadTextGenerationModels(modelId, 'text')).items,
+    codexOptions: () => ({ commandPath: currentCodexRuntimeCommandPath(), codexHome: options.codexHome ?? dataLayout.codexHome, ...(codexExternalAgentHome ? { externalAgentHome: codexExternalAgentHome } : {}) }),
+    redact: (text) => redactSensitiveText(text).text,
+    readOnly: Boolean(readOnlyValidation),
+    canWrite: () => executionHostMutationFence.state() === 'open' && db.storageHealthSnapshot().writesAllowed,
   });
 
   /** 正式运行持久保存诊断；只读验收不向正式目录写入文件。 */

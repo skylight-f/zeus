@@ -4,8 +4,6 @@ import { createDashboardClient, type DashboardClient } from '../src/renderer/das
 import { DigitalTeamWorkspace, type DigitalTeamEntrySelection } from '../src/renderer/features/digital-teams/DigitalTeamWorkspace.js';
 import type { ProjectRecord } from '../src/renderer/features/projects/projectContracts.js';
 import '../src/renderer/styles.css';
-import '../src/renderer/ui/primitives.css';
-import '../src/renderer/agentdesk-theme.css';
 import '../src/renderer/features/digital-teams/digitalTeams.css';
 
 /** 验收页挂载正式数字团队页面，所有保存、运行和回应都访问隔离的真实服务。 */

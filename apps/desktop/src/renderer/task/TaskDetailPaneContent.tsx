@@ -12,7 +12,7 @@ import { TrashIcon } from '@phosphor-icons/react/dist/csr/Trash';
 import { PaperclipIcon } from '@phosphor-icons/react/dist/csr/Paperclip';
 import { retainInputFocus } from '../ui/retainInputFocus.js';
 import { type ClipboardEvent as ReactClipboardEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
-import { isTaskPriority, parseZentaoSourceLink, taskAttachmentLimit, taskNoteMaxLength, type TaskAttachmentField, type TaskAttachmentReference, type TaskManagementStatusDefinition } from '@astra/shared';
+import { isTaskPriority, normalizeTaskSchedule, parseZentaoSourceLink, taskAttachmentLimit, taskNoteMaxLength, type TaskAttachmentField, type TaskAttachmentReference, type TaskManagementStatusDefinition, type TaskSchedule } from '@astra/shared';
 import { type ProjectRecord, type TaskEventRecord, type TaskManagementStatus, type TaskPriority, type TaskRecord, type TaskType, type UpdateTaskRelationshipsRequest, type UpdateTaskRequest, AstraApiError } from '../apiClient.js';
 import { Button } from '../ui/Button.js';
 import { IconTooltip } from '../ui/IconTooltip.js';
@@ -46,6 +46,7 @@ import { readSourceContext, ZentaoPushModal } from './ZentaoSyncModal.js';
 import { ZentaoEffortModal } from './ZentaoEffortModal.js';
 import { useZentaoInstances } from './useZentaoInstances.js';
 import { TaskDetailDeliverables } from './TaskDetailDeliverables.js';
+import { formatPlanRange } from './taskPlanModel.js';
 import './task-detail.css';
 
 export interface TaskDetailPaneCopy {
@@ -932,6 +933,83 @@ function TaskImmediateSelect<T extends string>(props: {
   );
 }
 
+function TaskScheduleEditor({ task, language, busy, onUpdateTaskContent }: Pick<TaskDetailPaneContentProps, 'task' | 'language' | 'busy' | 'onUpdateTaskContent'>) {
+  const zh = language === 'zh-CN';
+  const [draft, setDraft] = useState<{ dates: TaskSchedule; expectedUpdatedAt: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const schedule = normalizeTaskSchedule(draft?.dates);
+  const cleared = draft && !draft.dates.startDate && !draft.dates.endDate;
+  const changed = Boolean(schedule || cleared) && (schedule?.startDate !== task.schedule?.startDate || schedule?.endDate !== task.schedule?.endDate);
+
+  async function save() {
+    if (!draft || !changed || busy || saving) return;
+    setSaving(true);
+    setError('');
+    try {
+      const result = await onUpdateTaskContent(task.id, { schedule, expectedUpdatedAt: draft.expectedUpdatedAt });
+      if (result.kind === 'updated') setDraft(null);
+      else setError(zh ? '事项已更新。请关闭并重新打开排期编辑。' : 'This item changed. Close and reopen the schedule editor.');
+    } catch (cause) {
+      setError(taskEditErrorMessage(cause, zh ? '保存排期失败，请重试。' : 'Could not save the schedule. Try again.', zh ? 'zh-CN' : 'en'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <>
+      <Button
+        size="compact"
+        aria-label={zh ? '编辑排期' : 'Edit schedule'}
+        disabled={busy || !task.updatedAt}
+        onClick={() => {
+          setError('');
+          setDraft({ dates: task.schedule ?? { startDate: '', endDate: '' }, expectedUpdatedAt: task.updatedAt ?? '' });
+        }}
+      >
+        {task.schedule ? formatPlanRange(task.schedule, zh ? 'zh-CN' : 'en-US') : zh ? '未排期' : 'Unscheduled'}
+      </Button>
+      {draft ? (
+        <FormDialog
+          title={zh ? '编辑排期' : 'Edit schedule'}
+          className="task-deadline-dialog"
+          zh={zh}
+          busy={busy || saving}
+          submitLabel={zh ? '保存' : 'Save'}
+          submitDisabled={!changed || draft.expectedUpdatedAt !== task.updatedAt}
+          onClose={() => setDraft(null)}
+          onSubmit={(event) => {
+            event.preventDefault();
+            return save();
+          }}
+        >
+          <div className="task-deadline-date-fields">
+            <label>
+              {zh ? '计划开始' : 'Planned start'}
+              <input type="date" min="0001-01-01" max={draft.dates.endDate || '9999-12-31'} value={draft.dates.startDate} onChange={(event) => setDraft({ ...draft, dates: { ...draft.dates, startDate: event.currentTarget.value } })} />
+            </label>
+            <label>
+              {zh ? '计划结束' : 'Planned end'}
+              <input type="date" min={draft.dates.startDate || '0001-01-01'} max="9999-12-31" value={draft.dates.endDate} onChange={(event) => setDraft({ ...draft, dates: { ...draft.dates, endDate: event.currentTarget.value } })} />
+            </label>
+          </div>
+          {task.schedule ? (
+            <Button size="compact" disabled={busy || saving || Boolean(cleared)} onClick={() => setDraft({ ...draft, dates: { startDate: '', endDate: '' } })}>
+              {zh ? '清除排期' : 'Clear schedule'}
+            </Button>
+          ) : null}
+          {error || draft.expectedUpdatedAt !== task.updatedAt ? (
+            <p role="alert" className="task-inline-edit-feedback is-error">
+              {error || (zh ? '事项已更新。请关闭并重新打开排期编辑。' : 'This item changed. Close and reopen the schedule editor.')}
+            </p>
+          ) : null}
+        </FormDialog>
+      ) : null}
+    </>
+  );
+}
+
 /** 移动通过共用表单提交；失败保留目标项目，不占用任务正文。 */
 function TaskProjectMoveDialog(props: Pick<TaskDetailPaneContentProps, 'task' | 'projects' | 'language' | 'busy' | 'onUpdateTaskContent'> & { onClose(): void }) {
   /** 明确选定其他项目后才允许提交。 */
@@ -1657,6 +1735,10 @@ export function TaskDetailPaneContent(props: TaskDetailPaneContentProps) {
                   isTaskPriority(priority) ? props.onUpdateTaskContent(props.task.id, { expectedUpdatedAt, priority }) : Promise.reject(new Error(zh ? '无效的任务优先级。' : 'Invalid task priority.'))
                 }
               />
+            </div>
+            <div className="task-detail-attribute">
+              <span className="task-detail-attribute-label">{zh ? '计划排期' : 'Schedule'}</span>
+              <TaskScheduleEditor key={props.task.id} task={props.task} language={props.language} busy={props.busy} onUpdateTaskContent={props.onUpdateTaskContent} />
             </div>
             <div className="task-detail-attribute task-detail-deadline" aria-label={zh ? '截止时间' : 'Deadline'}>
               <span className="task-detail-attribute-label">{zh ? '截止时间' : 'Deadline'}</span>

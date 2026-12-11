@@ -24,6 +24,7 @@ import { SpinnerGapIcon as SpinnerGap } from '@phosphor-icons/react/dist/csr/Spi
 import { ListChecksIcon as WorkspaceTasksIcon } from '@phosphor-icons/react/dist/csr/ListChecks';
 import { CalendarBlankIcon } from '@phosphor-icons/react/dist/csr/CalendarBlank';
 import { CalendarDotsIcon } from '@phosphor-icons/react/dist/csr/CalendarDots';
+import { BooksIcon } from '@phosphor-icons/react/dist/csr/Books';
 import { ChatCircleDotsIcon as ChatCircleDots } from '@phosphor-icons/react/dist/csr/ChatCircleDots';
 import { type AutomaticUpdateIndicatorState } from '../../appShellBridge.js';
 import {
@@ -559,6 +560,19 @@ export function ProjectWorkspaceNavigation(props: {
           </span>
           <span className="project-workspace-mode-label">{zh ? '日程' : 'Schedule'}</span>
         </Button>
+        <Button
+          unstyled
+          data-icon-tooltip={zh ? '知识库' : 'Knowledge base'}
+          aria-label={zh ? '知识库' : 'Knowledge base'}
+          className={props.activeNavTarget === 'knowledge' ? 'is-active' : ''}
+          aria-current={props.activeNavTarget === 'knowledge' ? 'page' : undefined}
+          onClick={() => props.onNavigate('knowledge')}
+        >
+          <span className="project-workspace-mode-icon" aria-hidden="true">
+            <BooksIcon size={18} />
+          </span>
+          <span className="project-workspace-mode-label">{zh ? '知识库' : 'Knowledge base'}</span>
+        </Button>
         <span className="project-workspace-mode-rail-spacer" aria-hidden="true" />
         <Button
           unstyled
@@ -946,6 +960,17 @@ export function SidebarNav(props: {
           </Button>
           <Button
             unstyled
+            className={`project-quick-action${props.activeNavTarget === 'knowledge' ? ' is-active' : ''}`}
+            aria-current={props.activeNavTarget === 'knowledge' ? 'page' : undefined}
+            onClick={() => props.onNavigate('knowledge')}
+          >
+            <span className="project-quick-action-icon" aria-hidden="true">
+              <BooksIcon size={18} />
+            </span>
+            <span className="project-quick-action-label">{zh ? '知识库' : 'Knowledge base'}</span>
+          </Button>
+          <Button
+            unstyled
             type="button"
             className={`project-quick-action${props.activeNavTarget === 'automations' ? ' is-active' : ''}`}
             aria-current={props.activeNavTarget === 'automations' ? 'page' : undefined}
@@ -995,7 +1020,7 @@ export function SidebarNav(props: {
           </Button>
         </nav>
       ) : (
-        <nav className="project-quick-actions codex-source-list-quick-actions project-context-actions" aria-label={contextTitle}>
+        <nav className="project-quick-actions codex-source-list-quick-actions project-context-actions" aria-label={props.activeNavTarget === 'knowledge' ? (zh ? '知识库' : 'Knowledge base') : contextTitle}>
           {showConversationNavigation ? (
             <Button unstyled type="button" className="project-quick-action" onClick={props.onCreateConversation} disabled={props.createProjectBusy}>
               <span className="project-quick-action-icon" aria-hidden="true">
@@ -1131,6 +1156,7 @@ export function SidebarNav(props: {
                 props.activeNavTarget !== 'digital-teams' &&
                 props.activeNavTarget !== 'plan' &&
                 props.activeNavTarget !== 'schedule' &&
+                props.activeNavTarget !== 'knowledge' &&
                 props.activeNavTarget !== 'automations';
               const pinned = props.pinnedProjectIds.includes(project.id);
               const expanded = !props.collapsedProjectIds.includes(project.id);
@@ -1318,6 +1344,10 @@ export function SidebarNav(props: {
             <Button unstyled type="button" className={props.activeNavTarget === 'schedule' ? 'active' : ''} aria-current={props.activeNavTarget === 'schedule' ? 'page' : undefined} onClick={() => props.onNavigate('schedule')}>
               <CalendarDotsIcon size={18} aria-hidden="true" />
               {zh ? '日程' : 'Schedule'}
+            </Button>
+            <Button unstyled type="button" className={props.activeNavTarget === 'knowledge' ? 'active' : ''} aria-current={props.activeNavTarget === 'knowledge' ? 'page' : undefined} onClick={() => props.onNavigate('knowledge')}>
+              <BooksIcon size={18} aria-hidden="true" />
+              {zh ? '知识库' : 'Knowledge base'}
             </Button>
             <Button unstyled type="button" className={props.activeNavTarget === 'automations' ? 'active' : ''} aria-current={props.activeNavTarget === 'automations' ? 'page' : undefined} onClick={() => props.onNavigate('automations')}>
               <span aria-hidden="true">

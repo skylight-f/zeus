@@ -313,6 +313,7 @@ declare global {
       reportInputSuggestionDiagnostic: (entry: import('@astra/shared').InputSuggestionUiDiagnostic) => void;
       reportRendererBootstrapReady: () => void;
       chooseProjectDirectory: () => Promise<string | null>;
+      chooseKnowledgeDirectory: () => Promise<string | null>;
       revealProjectInFinder: (projectPath: string) => Promise<{ revealed: true; path: string }>;
       chooseConversationResources: () => Promise<ConversationInputResourceBridge[]>;
       authorizeConversationFiles: (

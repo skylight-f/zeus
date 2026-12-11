@@ -3,7 +3,6 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import type { DashboardClient, ProjectRecord, TaskRecord } from '../apiClient.js';
 import type { NativeConversationChoice } from '../session/sessionTypes.js';
 import '../styles.css';
-import '../ui/primitives.css';
 import { TaskGitMergeModal } from './TaskGitMergeModal.js';
 import { RepositoryGitDeliveryContent } from '../git/RepositoryGitDeliveryContent.js';
 import { ConversationGitDeliveryContent } from '../session/ConversationGitDeliveryContent.js';

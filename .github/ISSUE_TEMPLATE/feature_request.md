@@ -1,6 +1,6 @@
 ---
 name: Feature request
-about: Propose a Astra capability backed by real local data
+about: 建议改进 Astra 的功能或工作流程
 ---
 
 ## 业务目标

@@ -18,8 +18,6 @@ import { AstraSelect } from '../src/renderer/AstraSelect.js';
 import { installIconTooltips } from '../src/preload/iconTooltip.js';
 import '../src/renderer/styles.css';
 import '../src/renderer/session/session.css';
-import '../src/renderer/agentdesk-theme.css';
-import '../src/renderer/ui/primitives.css';
 import './git-delivery-preview.css';
 
 /** 展示控件布局，不连接任何 Git 或命令执行接口。 */

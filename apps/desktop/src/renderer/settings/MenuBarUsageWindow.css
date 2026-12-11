@@ -1,5 +1,3 @@
-@import '../ui/brand.css';
-
 @scope (:root:not([data-native-menu-bar-usage])) {
   :scope:has(.menu-bar-usage-root),
   body:has(.menu-bar-usage-root),

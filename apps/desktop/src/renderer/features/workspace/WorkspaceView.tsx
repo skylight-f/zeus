@@ -88,6 +88,7 @@ import type { TaskRecord } from '../tasks/taskContracts.js';
 
 const TaskPlanWorkspace = lazy(() => import('../../task/TaskPlanWorkspace.js').then((module) => ({ default: module.TaskPlanWorkspace })));
 const PersonalScheduleWorkspace = lazy(() => import('../schedule/PersonalScheduleWorkspace.js').then((module) => ({ default: module.PersonalScheduleWorkspace })));
+const KnowledgeWorkspace = lazy(() => import('../knowledge/KnowledgeWorkspace.js').then((module) => ({ default: module.KnowledgeWorkspace })));
 const PlanTaskCreateModal = lazy(() => import('../../task/PlanDialogs.js').then((module) => ({ default: module.PlanTaskCreateModal })));
 const PlanZentaoImportModal = lazy(() => import('../../task/PlanDialogs.js').then((module) => ({ default: module.PlanZentaoImportModal })));
 const PlanZentaoStoryImportModal = lazy(() => import('../../task/PlanDialogs.js').then((module) => ({ default: module.PlanZentaoStoryImportModal })));
@@ -763,6 +764,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     activeNavTarget !== 'automations' &&
     activeNavTarget !== 'plan' &&
     activeNavTarget !== 'schedule' &&
+    activeNavTarget !== 'knowledge' &&
     activeProjectSection === 'sessions';
   const sessionCodexParityVisible = upstreamMainLayout ? activeProjectSection === 'sessions' && (activeNavTarget === 'projects' || activeNavTarget === 'conversations') : projectSessionSourceListVisible;
   /** 经典会话页的来源列表、会话和右栏共用顶栏高度。 */
@@ -1387,6 +1389,11 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
               ) : null}
             </MotionPresence>
             {activeNavTarget === 'automations' ? <toolPages.automations client={props.commandClient ?? null} projects={snapshot.projects} language={appShellSettings.appLanguage} /> : null}
+            {activeNavTarget === 'knowledge' ? (
+              <Suspense fallback={null}>
+                <KnowledgeWorkspace client={props.commandClient?.knowledge} language={appShellSettings.appLanguage} />
+              </Suspense>
+            ) : null}
             {activeNavTarget === 'schedule' ? (
               <PersonalScheduleWorkspace
                 client={props.commandClient ?? null}
@@ -1475,6 +1482,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
             activeNavTarget !== 'automations' &&
             activeNavTarget !== 'plan' &&
             activeNavTarget !== 'schedule' &&
+            activeNavTarget !== 'knowledge' &&
             snapshot.projects.length > 0 &&
             (activeProjectSection === 'tasks' || activeProjectSection === 'sessions') ? (
               <section

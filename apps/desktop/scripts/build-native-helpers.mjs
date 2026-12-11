@@ -75,6 +75,11 @@ if (process.platform === 'darwin') {
     output: resolve(outputDirectory, 'AstraConversationAudio'),
     frameworks: ['CoreAudio', 'Accelerate'],
   });
+  await compileSwift({
+    source: resolve(desktopRoot, 'native/KnowledgeOCR.swift'),
+    output: resolve(outputDirectory, 'AstraKnowledgeOCR'),
+    frameworks: ['AppKit', 'ImageIO', 'PDFKit', 'Vision'],
+  });
 } else {
   await buildWindowsHelpers();
 }

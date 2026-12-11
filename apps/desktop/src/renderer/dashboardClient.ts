@@ -14,6 +14,7 @@ import { createRemoteControlApiClient, type RemoteControlApiClient } from './fea
 import { createRuntimeApiClient, type RuntimeApiClient } from './features/runtime/runtimeApiClient.js';
 import { createSettingsApiClient, type SettingsApiClient } from './features/settings/settingsApiClient.js';
 import { createPersonalScheduleApiClient, type PersonalScheduleApiClient } from './features/schedule/personalScheduleApiClient.js';
+import { createKnowledgeApiClient, type KnowledgeApiClient } from './features/knowledge/knowledgeApiClient.js';
 import { createTaskApiClient, type TaskApiClient } from './features/tasks/taskApiClient.js';
 import { createTelegramApiClient, type TelegramApiClient } from './features/telegram/telegramApiClient.js';
 import type { DashboardClientOptions, AstraRealtimeConnectionState, AstraRealtimeEvent } from './transport/dashboardClientContracts.js';
@@ -40,6 +41,7 @@ export interface DashboardClient
     TaskApiClient,
     TelegramApiClient {
   memory: MemoryApiClient;
+  knowledge: KnowledgeApiClient;
   conversations: ConversationApiClient;
   projects: ProjectApiClient;
   tasks: TaskApiClient;
@@ -99,6 +101,7 @@ export function createDashboardClient(options: DashboardClientOptions): Dashboar
 
   return {
     memory,
+    knowledge: createKnowledgeApiClient(transport),
     ...automations,
     ...notifications,
     conversations,

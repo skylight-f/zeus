@@ -6,6 +6,9 @@ import { migrateTaskReminders } from './taskReminderStore.js';
 /** 任务提醒与任务共用数据库和耐久事务。 */
 export { TaskReminderRepository } from './taskReminderStore.js';
 import { migrateEmployeeMemoryProposalSchema } from './employeeMemoryProposalStore.js';
+import { migrateKnowledgeSchema } from './knowledgeStore.js';
+export { KnowledgeRepository, KnowledgeStoreError } from './knowledgeStore.js';
+export { KnowledgeTeamRepository } from './knowledgeTeamStore.js';
 export * from './employeeMemoryProposalStore.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { constants as fsConstants, lstatSync, realpathSync } from 'node:fs';
@@ -1032,6 +1035,7 @@ export async function createAstraDatabase(filePath: string, options: CreateAstra
     migrateTaskTypesAndContents(astraDb);
     migrateTaskNote(astraDb);
     migrateTaskSchedule(astraDb);
+    migrateKnowledgeSchema(astraDb);
     migrateDigitalEmployeeSchema(astraDb);
     migrateImSchema(astraDb);
     migrateAutomationSchema(astraDb);
