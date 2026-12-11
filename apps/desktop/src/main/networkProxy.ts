@@ -69,6 +69,7 @@ export function parseDesktopNetworkProxyAddress(value: unknown): URL {
 
 /** Main 与浏览器共用已校验的 Core 网络出口。 */
 export async function applyDesktopNetworkProxy(address: URL, browserSession: Electron.Session): Promise<void> {
+  const previousAddress = runtimeProxyAddress;
   runtimeProxyAddress = address;
   applyNetworkProxyEnvironment(networkProxyEnvironment({ mode: 'manual', url: address.href, bypass: '' }));
   /** 用户绕过列表由 Core 处理，客户端只固定绕过本机 API。 */
@@ -76,8 +77,10 @@ export async function applyDesktopNetworkProxy(address: URL, browserSession: Ele
   /** 默认会话与内置浏览器可能复用同一个 Session。 */
   const sessions = [...new Set([session.defaultSession, browserSession])];
   await withOperationTimeout(Promise.all([app.setProxy(proxy), ...sessions.map((target) => target.setProxy(proxy))]), '网络代理初始化超时。');
-  /** Core 重建后丢弃指向旧回环端口的连接，不保留旧代理池。 */
-  await withOperationTimeout(Promise.all(sessions.map((target) => target.closeAllConnections())), '旧网络连接清理超时。');
+  /** 仅在 Core 出口切换后清理旧连接。首次设置时开发窗口可能还在直连 Vite 加载模块。 */
+  if (previousAddress && previousAddress.href !== address.href) {
+    await withOperationTimeout(Promise.all(sessions.map((target) => target.closeAllConnections())), '旧网络连接清理超时。');
+  }
 }
 
 /** 将请求耗时限制为非负整数，避免系统时钟调整污染显示。 */

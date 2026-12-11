@@ -1,4 +1,3 @@
-import { astraReleaseBaseUrl } from '../../tooling/distribution.js';
 import type { FilePreviewSourceWorkspace } from '@astra/shared';
 import { mergeTaskProjection } from '../tasks/taskQueryStore.js';
 import { compareConversationWorkStartedDesc, cloneTaskManagementStatusConfig, defaultTaskManagementStatusConfig, matchesTaskDeadline, projectTerminalOutput, type TaskDeadlineFilter, temporaryWorkspaceId } from '@astra/shared';
@@ -22,7 +21,7 @@ import { useProjectFeatureController } from '../projects/useProjectFeatureContro
 import { useSettingsFeatureController } from '../settings/useSettingsFeatureController.js';
 import { useTaskFeatureController } from '../tasks/useTaskFeatureController.js';
 import { defaultTaskTableEnumSortOrders, filterVisibleTasks, normalizeTaskTableColumnPreferences, resolveTaskManagementStatus, taskAgentRunStatusFromConversation, taskAgentRunStatusFromSession } from '../../task/taskWorkspaceModel.js';
-import { useApplicationErrorDialog } from '../../ui/ApplicationErrorDialog.js';
+import { reportApplicationError, useApplicationErrorDialog } from '../../ui/ApplicationErrorDialog.js';
 import type { StorageRecoveryFaultState } from '../../storageRecoveryError.js';
 import { createSessionOperationId } from '../../sessionOperationIdentity.js';
 import { type ProjectSourceWorkspaceHandle } from '../../code/ProjectSourceWorkspace.js';
@@ -505,11 +504,41 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
       },
     },
   );
-  const { snapshot: settingsQuery, update: setAppShellSettings } = useSettingsFeatureController({ client: props.nativeConversationClient?.settings ?? null, initialValue: initialAppShellSettings });
+  const { snapshot: settingsQuery, update: setAppShellSettings, load: reloadAppShellSettings } = useSettingsFeatureController({ client: props.nativeConversationClient?.settings ?? null, initialValue: initialAppShellSettings });
   const appShellSettings = settingsQuery.value;
   const appShellSettingsRef = useRef(appShellSettings);
   const codeWorkspacePreferenceTimerRef = useRef<number | null>(null);
   appShellSettingsRef.current = appShellSettings;
+  useEffect(() => {
+    const failures = props.initialReadFailures;
+    const zh = appShellSettingsRef.current.appLanguage === 'zh-CN';
+    const language = zh ? 'zh-CN' : 'en';
+    const label = zh ? '重试读取' : 'Retry';
+    if (failures?.projects) {
+      reportApplicationError(failures.projects.error, {
+        language,
+        title: zh ? '项目列表读取失败' : 'Could not load projects',
+        action: {
+          label,
+          onClick: async () => {
+            await reloadProjects();
+          },
+        },
+      });
+    }
+    if (failures?.settings) {
+      reportApplicationError(failures.settings.error, {
+        language,
+        title: zh ? '界面设置读取失败' : 'Could not load appearance and workspace settings',
+        action: {
+          label,
+          onClick: async () => {
+            await reloadAppShellSettings();
+          },
+        },
+      });
+    }
+  }, [props.initialReadFailures, reloadAppShellSettings, reloadProjects]);
   useEffect(
     () => () => {
       if (codeWorkspacePreferenceTimerRef.current !== null) window.clearTimeout(codeWorkspacePreferenceTimerRef.current);
@@ -637,51 +666,31 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
   );
   const [externalApiKeyInput, setExternalApiKeyInput] = useState('');
   const [securityAuditLogs, setSecurityAuditLogs] = useState<SecurityAuditLogEntry[]>(() => props.initialSecurityAuditLogs ?? []);
-  const [releaseStatus, setReleaseStatus] = useState<ReleaseStatusSnapshot>(
-    () =>
-      props.initialReleaseStatus ?? {
-        signing: { configured: false, label: '等待 Apple 签名证书' },
-        notarization: { configured: false, label: '等待 Apple 公证凭据' },
-        homebrewCask: { configured: false, label: '等待 Homebrew cask 文件' },
-        releaseWorkflow: {
-          configured: false,
-          label: '等待 GitHub Release 工作流',
-        },
-        readiness: {
-          canBuildUnsignedArtifacts: true,
-          canSign: false,
-          canNotarize: false,
-          waitingFor: ['Apple signing certificate', 'Apple notarization credentials'],
-        },
-        autoUpdate: {
-          currentVersion: '0.1.0',
-          channel: 'manual',
-          checkMode: 'manual',
-          updateFeedConfigured: false,
-          changelogPath: 'docs/release.md',
-          waitingFor: ['signed and notarized artifacts'],
-          label: '手动更新 · 0.1.0',
-        },
-      },
-  );
-  const [releaseUpdateStatus, setReleaseUpdateStatus] = useState<ReleaseUpdateStatusSnapshot>(
-    () =>
-      props.initialReleaseUpdateStatus ?? {
-        status: 'unavailable',
-        currentVersion: '0.1.0',
-        latestVersion: '0.1.0',
-        channel: 'stable',
-        releasePageUrl: `${astraReleaseBaseUrl}/latest`,
-        artifact: null,
-        executionHostProtocolVersion: 2,
-        automaticInstallEnabled: false,
-        recommendedAction: 'open_download_page',
-        label: '暂未检查更新',
-        reason: '点击检查更新后读取 GitHub Release 发布清单；实际升级由当前系统的原生更新窗口承载。',
-        checkedAt: '',
-      },
-  );
+  const [releaseStatus, setReleaseStatus] = useState<ReleaseStatusSnapshot | null>(() => props.initialReleaseStatus ?? null);
+  const [releaseUpdateStatus, setReleaseUpdateStatus] = useState<ReleaseUpdateStatusSnapshot | null>(() => props.initialReleaseUpdateStatus ?? null);
   const [releaseUpdateCheckState, setReleaseUpdateCheckState] = useState<'idle' | 'loading' | 'failed'>('idle');
+  const releaseUpdateInFlight = useRef(false);
+  const runReleaseUpdateCheck = useCallback(async (check: () => Promise<ReleaseUpdateStatusSnapshot>): Promise<boolean> => {
+    if (releaseUpdateInFlight.current) return false;
+    releaseUpdateInFlight.current = true;
+    setReleaseUpdateCheckState('loading');
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    try {
+      // IPC 可能还在等待本机服务启动，为页面上的检查状态设定独立期限。
+      const deadline = new Promise<never>((_resolve, reject) => {
+        timeout = setTimeout(() => reject(new Error('检查更新超时。')), 30_000);
+      });
+      setReleaseUpdateStatus(await Promise.race([deadline, check()]));
+      setReleaseUpdateCheckState('idle');
+      return true;
+    } catch (error) {
+      setReleaseUpdateCheckState('failed');
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+      releaseUpdateInFlight.current = false;
+    }
+  }, []);
   const [automaticUpdateIndicator, setAutomaticUpdateIndicator] = useState<AutomaticUpdateIndicatorState | null>(null);
   const [telegramTokenInput, setTelegramTokenInput] = useState('');
   const [telegramPollingStatus, setTelegramPollingStatus] = useState<TelegramPollingStatus>({
@@ -810,21 +819,21 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
     return 'general';
   });
   const settingsCategory = props.shellNavigation?.settingsCategory ?? localSettingsCategory;
-  const [releaseLoadState, setReleaseLoadState] = useState<'loading' | 'ready' | 'failed'>(props.initialReleaseStatus && props.initialReleaseUpdateStatus ? 'ready' : 'loading');
+  const [releaseLoadState, setReleaseLoadState] = useState<'loading' | 'ready' | 'failed'>(props.initialReleaseStatus ? 'ready' : 'loading');
   const [releaseLoadRevision, setReleaseLoadRevision] = useState(0);
   useEffect(() => {
     if (activeNavTarget !== 'settings' || settingsCategory !== 'release') return;
-    if (!props.onLoadReleaseStatus || !props.onLoadReleaseUpdateStatus) {
-      setReleaseLoadState(props.initialReleaseStatus && props.initialReleaseUpdateStatus ? 'ready' : 'failed');
+    if (!props.onLoadReleaseStatus) {
+      setReleaseLoadState(props.initialReleaseStatus ? 'ready' : 'failed');
       return;
     }
     let cancelled = false;
     setReleaseLoadState('loading');
-    void Promise.all([props.onLoadReleaseStatus(), props.onLoadReleaseUpdateStatus()])
-      .then(([status, update]) => {
+    void props
+      .onLoadReleaseStatus()
+      .then((status) => {
         if (cancelled) return;
         setReleaseStatus(status);
-        setReleaseUpdateStatus(update);
         setReleaseLoadState('ready');
       })
       .catch(() => {
@@ -833,7 +842,13 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
     return () => {
       cancelled = true;
     };
-  }, [activeNavTarget, settingsCategory, props.onLoadReleaseStatus, props.onLoadReleaseUpdateStatus, props.initialReleaseStatus, props.initialReleaseUpdateStatus, releaseLoadRevision]);
+  }, [activeNavTarget, settingsCategory, props.onLoadReleaseStatus, props.initialReleaseStatus, releaseLoadRevision]);
+  useEffect(() => {
+    if (activeNavTarget !== 'settings' || settingsCategory !== 'release' || !props.onLoadReleaseUpdateStatus) return;
+    void runReleaseUpdateCheck(props.onLoadReleaseUpdateStatus).catch(() => {
+      // 失败状态在更新区显示，保留页面和上次成功结果。
+    });
+  }, [activeNavTarget, settingsCategory, props.onLoadReleaseUpdateStatus, runReleaseUpdateCheck]);
   /** 设置页先处理未保存草稿，再等待目标模块就绪后替换当前页面。 */
   const setSettingsCategory = (category: SettingsCategory): void => {
     /** 重选当前分类也更新目标，覆盖尚未完成的切换，但不触发离开确认。 */
@@ -1798,8 +1813,7 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
     setProjectWorkspaceConfigError,
     setProjectWorkspaceConfigStatus,
     setReleaseStatus,
-    setReleaseUpdateCheckState,
-    setReleaseUpdateStatus,
+    runReleaseUpdateCheck,
     setRestoringArchivedConversationId,
     setRuntimeAdapterChecks,
     setRuntimeAdapters,

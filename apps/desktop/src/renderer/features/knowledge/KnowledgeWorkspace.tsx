@@ -1,7 +1,6 @@
 import type {
   KnowledgeAnswer,
   KnowledgeDirectoryProgress,
-  KnowledgeDirectorySync,
   KnowledgeDocument,
   KnowledgeDocumentInput,
   KnowledgeDocumentSummary,
@@ -11,6 +10,7 @@ import type {
   KnowledgeSearchMode,
 } from '@astra/shared';
 import { BookOpenIcon } from '@phosphor-icons/react/dist/csr/BookOpen';
+import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown';
 import { FileTextIcon } from '@phosphor-icons/react/dist/csr/FileText';
 import { FolderOpenIcon } from '@phosphor-icons/react/dist/csr/FolderOpen';
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass';
@@ -54,19 +54,25 @@ function KnowledgePanel({ client, language }: { client: KnowledgeApiClient; lang
   const [revision, refresh] = useState(0);
   const [libraries, setLibraries] = useState<KnowledgeLibrary[]>();
   const [libraryId, setLibraryId] = useState('');
-  const [listing, setListing] = useState<{ key: string; documents: KnowledgeDocumentSummary[] }>();
+  const [listing, setListing] = useState<{ key: string; documents?: KnowledgeDocumentSummary[]; error?: string }>();
   const [view, setView] = useState<View>('documents');
   const [kind, setKind] = useState<'all' | KnowledgeDocumentSummary['kind']>('all');
   const [tag, setTag] = useState('');
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [listError, setListError] = useState('');
-  const [directoryResult, setDirectoryResult] = useState<KnowledgeDirectorySync>();
-  const [directoryProgress, setDirectoryProgress] = useState<{ libraryId: string; progress: KnowledgeDirectoryProgress }>();
-  const [refreshingDirectory, setRefreshingDirectory] = useState(false);
+  const [directoryGeneration, checkDirectory] = useState(0);
+  const [directoryProgress, setDirectoryProgress] = useState<{ key: string; progress?: KnowledgeDirectoryProgress; error?: string }>();
+  const [librariesRevision, setLibrariesRevision] = useState(-1);
   const library = libraries?.find((entry) => entry.id === libraryId);
-  const directoryBusy = Boolean(library && directoryProgress?.libraryId === library.id && directoryProgress.progress.running);
+  const directoryId = library?.directoryPath ? library.id : undefined;
+  const directoryKey = `${directoryId}:${directoryGeneration}`;
+  const directoryState = directoryProgress?.key === directoryKey ? directoryProgress : undefined;
+  const progress = directoryState?.progress;
+  const directoryBusy = progress?.running === true;
+  const libraryActionsDisabled = directoryBusy || librariesRevision !== revision;
   const docKey = `${libraryId}:${revision}`;
-  const documents = listing?.key === docKey ? listing.documents : undefined;
+  const documentListing = listing?.key === docKey ? listing : undefined;
+  const documents = documentListing?.documents;
   const tags = [...new Set(documents?.flatMap((document) => document.tags) ?? [])].sort((left, right) => left.localeCompare(right, language));
   const visibleDocuments = documents?.filter((document) => (kind === 'all' || kind === document.kind) && (!tags.includes(tag) || document.tags.includes(tag)));
 
@@ -77,6 +83,7 @@ function KnowledgePanel({ client, language }: { client: KnowledgeApiClient; lang
       .then((rows) => {
         if (!active) return;
         setLibraries(rows);
+        setLibrariesRevision(revision);
         setLibraryId((current) => (rows.some((entry) => entry.id === current) ? current : (rows[0]?.id ?? '')));
       })
       .catch((error: unknown) => {
@@ -96,28 +103,28 @@ function KnowledgePanel({ client, language }: { client: KnowledgeApiClient; lang
         if (active) setListing({ key: docKey, documents: rows });
       })
       .catch((error: unknown) => {
-        if (active) setListError(message(error, zh ? '无法读取资料。' : 'Could not load documents.'));
+        if (active) setListing({ key: docKey, error: message(error, zh ? '无法读取资料。' : 'Could not load documents.') });
       });
     return () => {
       active = false;
     };
   }, [client, docKey, libraryId, zh]);
 
-  const watchedDirectoryId = directoryProgress?.progress.running ? directoryProgress.libraryId : undefined;
   useEffect(() => {
-    if (!watchedDirectoryId) return;
-    const id = watchedDirectoryId;
+    if (!directoryId) return;
+    const id = directoryId;
     let active = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     async function load() {
       try {
-        const progress = await client.getDirectoryProgress(id);
+        const next = await client.getDirectoryProgress(id);
         if (!active) return;
-        setDirectoryProgress({ libraryId: id, progress });
-        if (progress.running) timer = setTimeout(() => void load(), 1600);
-        else refresh((value) => value + 1);
+        setDirectoryProgress({ key: directoryKey, progress: next });
+        if (next.running) timer = setTimeout(() => void load(), 1600);
+        else if (next.indexed !== undefined) refresh((value) => value + 1);
       } catch (error) {
-        if (active) setListError(message(error, zh ? '无法读取索引进度。' : 'Could not read indexing progress.'));
+        if (!active) return;
+        setDirectoryProgress({ key: directoryKey, error: message(error, zh ? '无法读取索引进度。' : 'Could not read indexing progress.') });
       }
     }
     void load();
@@ -125,7 +132,7 @@ function KnowledgePanel({ client, language }: { client: KnowledgeApiClient; lang
       active = false;
       clearTimeout(timer);
     };
-  }, [client, watchedDirectoryId, zh]);
+  }, [client, directoryId, directoryKey, zh]);
 
   function reload() {
     setListError('');
@@ -144,34 +151,28 @@ function KnowledgePanel({ client, language }: { client: KnowledgeApiClient; lang
   }
 
   async function saveLibrary(input: Parameters<KnowledgeApiClient['createLibrary']>[0], directoryPath: string, editing?: KnowledgeLibrary) {
-    setDirectoryResult(undefined);
     if (directoryPath) {
       const created = await client.createDirectoryLibrary(input, directoryPath);
-      setDirectoryProgress({ libraryId: created.id, progress: { running: true } });
       selectLibrary(created.id);
       setView('documents');
       reload();
       return;
     }
     const saved = editing ? await client.updateLibrary(editing.id, editing.revision, input) : await client.createLibrary(input);
-    setDirectoryProgress(undefined);
     selectLibrary(saved.id);
     setView('documents');
     reload();
   }
 
   async function refreshDirectory(library: KnowledgeLibrary) {
-    setRefreshingDirectory(true);
-    setDirectoryResult(undefined);
-    setDirectoryProgress(undefined);
     setListError('');
     try {
-      setDirectoryResult(await client.refreshDirectory(library.id, library.revision));
-      reload();
+      const accepted = await client.refreshDirectory(library.id, library.revision);
+      setDirectoryProgress({ key: `${library.id}:${directoryGeneration + 1}`, progress: accepted });
+      checkDirectory((value) => value + 1);
     } catch (error) {
       setListError(message(error, zh ? '无法刷新目录。' : 'Could not refresh the folder.'));
-    } finally {
-      setRefreshingDirectory(false);
+      checkDirectory((value) => value + 1);
     }
   }
 
@@ -217,7 +218,7 @@ function KnowledgePanel({ client, language }: { client: KnowledgeApiClient; lang
           {!library ? (
             <div className="knowledge-empty" role="status">
               <BookOpenIcon size={35} aria-hidden="true" />
-              <h2>{libraries?.length === 0 ? (zh ? '还没有知识库' : 'No libraries yet') : zh ? '正在读取知识库…' : 'Loading libraries…'}</h2>
+              <h2>{listError ? (zh ? '知识库暂时无法读取' : 'Libraries unavailable') : libraries?.length === 0 ? (zh ? '还没有知识库' : 'No libraries yet') : zh ? '正在读取知识库…' : 'Loading libraries…'}</h2>
               {libraries?.length === 0 ? <p>{zh ? '新建一个库，然后添加文档或常见问答。' : 'Create a library, then add documents or FAQs.'}</p> : null}
             </div>
           ) : (
@@ -234,44 +235,42 @@ function KnowledgePanel({ client, language }: { client: KnowledgeApiClient; lang
                 </div>
                 <div className="knowledge-actions knowledge-library-controls">
                   {library.directoryPath ? (
-                    <Button size="compact" disabled={refreshingDirectory || directoryBusy} onClick={() => void refreshDirectory(library)}>
-                      {refreshingDirectory ? (zh ? '正在刷新…' : 'Refreshing…') : zh ? '刷新目录' : 'Refresh folder'}
+                    <Button size="compact" disabled={libraryActionsDisabled || !directoryState} busyLabel={zh ? '正在提交…' : 'Starting…'} onClick={() => refreshDirectory(library)}>
+                      {directoryBusy ? (zh ? '正在索引…' : 'Indexing…') : zh ? '刷新目录' : 'Refresh folder'}
                     </Button>
                   ) : null}
                   <details className="knowledge-library-menu">
-                    <summary>{zh ? '管理' : 'Manage'}</summary>
+                    <summary>{zh ? '管理' : 'Manage'} <CaretDownIcon size={12} aria-hidden="true" /></summary>
                     <div>
-                      <Button size="compact" onClick={() => setDialog({ kind: 'library', library })}>
+                      <Button size="compact" disabled={libraryActionsDisabled || Boolean(directoryId && !directoryState)} onClick={(event) => {
+                        event.currentTarget.closest('details')?.removeAttribute('open');
+                        setDialog({ kind: 'library', library });
+                      }}>
                         {zh ? '编辑知识库' : 'Edit library'}
                       </Button>
-                      <Button size="compact" variant="danger" onClick={() => setDialog({ kind: 'remove-library', library })}>
+                      <Button size="compact" variant="danger" disabled={libraryActionsDisabled || Boolean(directoryId && !directoryState)} onClick={(event) => {
+                        event.currentTarget.closest('details')?.removeAttribute('open');
+                        setDialog({ kind: 'remove-library', library });
+                      }}>
                         {zh ? '删除知识库' : 'Delete library'}
                       </Button>
                     </div>
                   </details>
                 </div>
               </header>
-              {directoryProgress?.libraryId === library.id ? (
-                <p className="knowledge-hint" role={directoryProgress.progress.error ? 'alert' : 'status'}>
-                  {directoryProgress.progress.error
-                    ? directoryProgress.progress.error
-                    : directoryProgress.progress.running
-                      ? zh
-                        ? '正在后台建立索引…'
-                        : 'Indexing in the background…'
-                      : zh
-                        ? `已索引 ${directoryProgress.progress.indexed ?? 0} 份文件`
-                        : `${directoryProgress.progress.indexed ?? 0} files indexed`}
-                  {!directoryProgress.progress.running && !directoryProgress.progress.error && directoryProgress.progress.skipped
-                    ? zh
-                      ? `，${directoryProgress.progress.skipped} 份无法提取，保留已有索引。`
-                      : `; ${directoryProgress.progress.skipped} could not be read. Existing entries were kept.`
-                    : null}
-                </p>
-              ) : directoryResult?.id === library.id ? (
-                <p className="knowledge-hint" role="status">
-                  {zh ? `已索引 ${directoryResult.indexed} 份文件` : `${directoryResult.indexed} files indexed`}
-                  {directoryResult.skipped ? (zh ? `，${directoryResult.skipped} 份无法提取，保留已有索引。` : `; ${directoryResult.skipped} could not be read. Existing entries were kept.`) : null}
+              {directoryState?.error ? (
+                <div className="knowledge-feedback" role="alert">
+                  <span>{directoryState.error}</span>
+                  <Button size="compact" onClick={() => checkDirectory((value) => value + 1)}>{zh ? '重试读取进度' : 'Retry progress check'}</Button>
+                </div>
+              ) : progress?.error ? (
+                <p className="knowledge-error" role="alert">{progress.error}</p>
+              ) : progress?.running || progress?.indexed !== undefined ? (
+                <p className="knowledge-directory-status knowledge-hint" role="status">
+                  {progress.running
+                    ? (zh ? '正在扫描目录并提取文件内容。' : 'Scanning the folder and extracting file contents.')
+                    : (zh ? `已索引 ${progress.indexed} 份文件` : `${progress.indexed} files indexed`)}
+                  {progress.skipped ? (zh ? `，${progress.skipped} 份无法提取，保留已有索引。` : `. Skipped ${progress.skipped} unreadable files and kept their existing entries.`) : null}
                 </p>
               ) : null}
               <div className="knowledge-toolbar">
@@ -337,17 +336,35 @@ function KnowledgePanel({ client, language }: { client: KnowledgeApiClient; lang
                         </li>
                       ))}
                     </ul>
-                  ) : (
+                  ) : documentListing?.error ? (
+                    <div className="knowledge-empty" role="alert">
+                      <p>{documentListing.error}</p>
+                      <Button onClick={reload}>{zh ? '重试' : 'Retry'}</Button>
+                    </div>
+                  ) : directoryBusy || !documents ? (
                     <div className="knowledge-empty" role="status">
-                      <p>{documents === undefined ? (zh ? '正在读取资料…' : 'Loading documents…') : zh ? '没有匹配的资料。' : 'No matching documents.'}</p>
+                      <p>{directoryBusy ? (zh ? '索引完成后将显示资料。' : 'Documents will appear after indexing.') : (zh ? '正在读取资料…' : 'Loading documents…')}</p>
+                    </div>
+                  ) : documents.length ? (
+                    <div className="knowledge-empty">
+                      <p role="status">{zh ? '没有匹配的资料。' : 'No matching documents.'}</p>
+                      <Button onClick={() => { setKind('all'); setTag(''); }}>{zh ? '清除筛选' : 'Clear filters'}</Button>
+                    </div>
+                  ) : (
+                    <div className="knowledge-empty">
+                      <FileTextIcon size={32} aria-hidden="true" />
+                      <h2>{zh ? '暂无资料' : 'No documents yet'}</h2>
+                      <p>{library.directoryPath
+                        ? (zh ? '将文件放入关联目录后刷新，也可以直接导入文件或新增资料。' : 'Add files to the linked folder and refresh, or add documents directly.')
+                        : (zh ? '导入本地文件，或新增文档与常见问答。' : 'Import local files or add a document or FAQ.')}</p>
                     </div>
                   )}
                 </section>
               ) : view === 'graph' ? (
-                <KnowledgeGraph key={libraryId} client={client} libraryId={libraryId} zh={zh} openDocument={openDocument} />
+                <KnowledgeGraph key={docKey} client={client} libraryId={libraryId} zh={zh} openDocument={openDocument} />
               ) : (
                 <>
-                  {view === 'search' ? <KnowledgeVectorIndex key={libraryId} client={client} libraryId={libraryId} zh={zh} /> : null}
+                  {view === 'search' ? <KnowledgeVectorIndex key={docKey} client={client} libraryId={libraryId} zh={zh} /> : null}
                   <KnowledgeQuery key={`${libraryId}:${view}`} client={client} libraryId={libraryId} mode={view} zh={zh} openDocument={openDocument} />
                 </>
               )}

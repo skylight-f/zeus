@@ -200,6 +200,8 @@ export type WorkspacePageProps = {
   initialProjectConfig?: ProjectConfig;
   initialProjectDatabaseSecret?: ProjectDatabaseSecretSnapshot;
   initialAppShellSettings?: AppShellSettings;
+  /** 首页附属读取失败时仍挂载工作台，恢复操作交给对应查询。 */
+  initialReadFailures?: { projects?: { error: unknown }; settings?: { error: unknown } };
   initialReleaseStatus?: ReleaseStatusSnapshot;
   initialReleaseUpdateStatus?: ReleaseUpdateStatusSnapshot;
   initialSecurityAuditLogs?: SecurityAuditLogEntry[];

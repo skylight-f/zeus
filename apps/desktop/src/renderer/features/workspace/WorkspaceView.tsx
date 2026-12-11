@@ -1,3 +1,4 @@
+import { astraReleaseBaseUrl } from '../../tooling/distribution.js';
 import { ProjectSourceWorktreeSelect } from '../../code/ProjectSourceWorktreeSelect.js';
 import { ProjectTerminalPanel } from '../runtime/ProjectTerminalPanel.js';
 import { WorkspaceSearch } from '../../code/WorkspaceSearch.js';
@@ -2394,137 +2395,139 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                     {settingsCategory === 'release' ? (
                       <section className="settings-product-pane" aria-label={settingsWorkspaceCopy.categories.release}>
                         <h2 className="settings-page-title">{settingsWorkspaceCopy.categories.release}</h2>
-                        {releaseLoadState !== 'ready' ? (
-                          <section className="settings-product-section" aria-busy={releaseLoadState === 'loading'}>
-                            <p role="status">
-                              {appShellSettings.appLanguage === 'zh-CN'
-                                ? releaseLoadState === 'loading'
-                                  ? '正在读取发布与更新状态…'
-                                  : '无法读取发布与更新状态，请重试。'
-                                : releaseLoadState === 'loading'
-                                  ? 'Loading release and update status…'
-                                  : 'Unable to load release and update status. Please retry.'}
-                            </p>
-                            {releaseLoadState === 'failed' ? (
-                              <Button unstyled type="button" onClick={() => setReleaseLoadRevision((value) => value + 1)}>
-                                {appShellSettings.appLanguage === 'zh-CN' ? '重试' : 'Retry'}
-                              </Button>
-                            ) : null}
+                        <div className="settings-group-stack">
+                          <section className="release-update-workbench" aria-label={settingsWorkspaceCopy.release.updateAria}>
+                            <section className="release-update-command-row" aria-label={settingsWorkspaceCopy.release.updateActionAria}>
+                              <span className="release-update-copy">
+                                <strong>{settingsWorkspaceCopy.release.updateTitle}</strong>
+                                <small role="status">
+                                  {releaseUpdateCheckState === 'failed' ? settingsWorkspaceCopy.release.updateFailed : releaseUpdateStatus ? formatReleaseUpdateReason(releaseUpdateStatus, settingsWorkspaceCopy.release) : null}
+                                </small>
+                              </span>
+                              <span className="release-update-field">
+                                {/* 设置页保留发布清单证据；用户升级操作统一由 macOS 原生 Homebrew 窗口承载。 */}
+                                <span>
+                                  {releaseUpdateBusy ? settingsWorkspaceCopy.release.checking : releaseUpdateStatus ? formatReleaseUpdateLabel(releaseUpdateStatus, settingsWorkspaceCopy.release) : settingsWorkspaceCopy.release.notChecked}
+                                </span>
+                                <small>{settingsWorkspaceCopy.release.installHelp()}</small>
+                              </span>
+                              <span className="release-update-command-rail">
+                                <Button unstyled type="button" onClick={() => checkReleaseUpdate()} disabled={!props.onCheckReleaseUpdate || releaseUpdateBusy} {...controlBusyProps(releaseUpdateBusy)}>
+                                  {releaseUpdateCheckState === 'loading' ? settingsWorkspaceCopy.release.checking : settingsWorkspaceCopy.release.checkUpdates}
+                                </Button>
+                              </span>
+                            </section>
+                            <section className="release-update-version-row" aria-label={settingsWorkspaceCopy.release.versionAria}>
+                              <span className="release-update-copy">
+                                <strong>{settingsWorkspaceCopy.release.versionTitle}</strong>
+                                <small>
+                                  {releaseUpdateStatus?.checkedAt
+                                    ? settingsWorkspaceCopy.release.checkedAt(formatArchivedConversationDate(releaseUpdateStatus.checkedAt, appShellSettings.appLanguage))
+                                    : settingsWorkspaceCopy.release.notChecked}
+                                </small>
+                              </span>
+                              <span className="release-update-field">
+                                <span>{settingsWorkspaceCopy.release.currentVersion(releaseUpdateStatus?.currentVersion ?? releaseStatus?.autoUpdate.currentVersion ?? '—')}</span>
+                                <span>{settingsWorkspaceCopy.release.latestVersion(releaseUpdateStatus?.latestVersion ?? '—')}</span>
+                                {releaseUpdateStatus ? <small>{formatReleaseUpdateChannel(releaseUpdateStatus.channel, settingsWorkspaceCopy.release)}</small> : null}
+                              </span>
+                              <span className="release-update-command-rail">
+                                <a href={releaseUpdateStatus?.releasePageUrl ?? `${astraReleaseBaseUrl}/latest`}>GitHub Release</a>
+                              </span>
+                            </section>
                           </section>
-                        ) : (
-                          <div className="settings-group-stack">
-                            <section className="release-update-workbench" aria-label={settingsWorkspaceCopy.release.updateAria}>
-                              <section className="release-update-command-row" aria-label={settingsWorkspaceCopy.release.updateActionAria}>
-                                <span className="release-update-copy">
-                                  <strong>{settingsWorkspaceCopy.release.updateTitle}</strong>
-                                  <small>{formatReleaseUpdateReason(releaseUpdateStatus, settingsWorkspaceCopy.release)}</small>
-                                </span>
-                                <span className="release-update-field">
-                                  {/* 设置页保留发布清单证据；用户升级操作统一由 macOS 原生 Homebrew 窗口承载。 */}
-                                  <span>{formatReleaseUpdateLabel(releaseUpdateStatus, settingsWorkspaceCopy.release)}</span>
-                                  <small>{settingsWorkspaceCopy.release.installHelp()}</small>
-                                </span>
-                                <span className="release-update-command-rail">
-                                  <Button unstyled type="button" onClick={() => checkReleaseUpdate()} disabled={!props.onCheckReleaseUpdate || releaseUpdateBusy} {...controlBusyProps(releaseUpdateBusy)}>
-                                    {releaseUpdateCheckState === 'loading' ? settingsWorkspaceCopy.release.checking : settingsWorkspaceCopy.release.checkUpdates}
+                          <section className="release-technical-details">
+                            <h3>{appShellSettings.appLanguage === 'zh-CN' ? '安装包与发布详情' : 'Package and release details'}</h3>
+                            <section className="release-update-artifact-row" aria-label={settingsWorkspaceCopy.release.artifactAria}>
+                              <span className="release-update-copy">
+                                <strong>{settingsWorkspaceCopy.release.artifactTitle}</strong>
+                                <small>
+                                  {releaseUpdateStatus?.artifact
+                                    ? `${releaseUpdateStatus.artifact.arch} · ${formatReleaseArtifactKind(releaseUpdateStatus.artifact.kind, settingsWorkspaceCopy.release)}`
+                                    : settingsWorkspaceCopy.release.waitingArtifact}
+                                </small>
+                              </span>
+                              <span className="release-update-field">
+                                {releaseUpdateStatus?.artifact ? (
+                                  <>
+                                    <span>{releaseUpdateStatus.artifact.fileName}</span>
+                                    <small>{releaseUpdateStatus.artifact.sha256}</small>
+                                  </>
+                                ) : (
+                                  <span>{releaseUpdateStatus ? settingsWorkspaceCopy.release.noArtifact : settingsWorkspaceCopy.release.notChecked}</span>
+                                )}
+                              </span>
+                              <span className="release-update-command-rail">
+                                {releaseUpdateStatus ? <span className="settings-action-meta">{settingsWorkspaceCopy.release.recommendedActions[releaseUpdateStatus.recommendedAction]}</span> : null}
+                              </span>
+                            </section>
+                            {!releaseStatus ? (
+                              <section className="settings-product-section" aria-busy={releaseLoadState === 'loading'}>
+                                <p role="status">
+                                  {appShellSettings.appLanguage === 'zh-CN'
+                                    ? releaseLoadState === 'loading'
+                                      ? '正在读取本机发布状态…'
+                                      : '无法读取本机发布状态，请重试。'
+                                    : releaseLoadState === 'loading'
+                                      ? 'Loading local release status…'
+                                      : 'Unable to load local release status. Please retry.'}
+                                </p>
+                                {releaseLoadState === 'failed' ? (
+                                  <Button unstyled type="button" onClick={() => setReleaseLoadRevision((value) => value + 1)}>
+                                    {appShellSettings.appLanguage === 'zh-CN' ? '重试' : 'Retry'}
                                   </Button>
-                                </span>
+                                ) : null}
                               </section>
-                              <section className="release-update-version-row" aria-label={settingsWorkspaceCopy.release.versionAria}>
-                                <span className="release-update-copy">
-                                  <strong>{settingsWorkspaceCopy.release.versionTitle}</strong>
-                                  <small>
-                                    {releaseUpdateStatus.checkedAt
-                                      ? settingsWorkspaceCopy.release.checkedAt(formatArchivedConversationDate(releaseUpdateStatus.checkedAt, appShellSettings.appLanguage))
-                                      : settingsWorkspaceCopy.release.notChecked}
-                                  </small>
-                                </span>
-                                <span className="release-update-field">
-                                  <span>{settingsWorkspaceCopy.release.currentVersion(releaseUpdateStatus.currentVersion)}</span>
-                                  <span>{settingsWorkspaceCopy.release.latestVersion(releaseUpdateStatus.latestVersion)}</span>
-                                  <small>{formatReleaseUpdateChannel(releaseUpdateStatus.channel, settingsWorkspaceCopy.release)}</small>
-                                </span>
-                                <span className="release-update-command-rail">
-                                  <a href={releaseUpdateStatus.releasePageUrl}>GitHub Release</a>
-                                </span>
-                              </section>
-                            </section>
-                            <section className="release-technical-details">
-                              <h3>{appShellSettings.appLanguage === 'zh-CN' ? '安装包与发布详情' : 'Package and release details'}</h3>
-                              <section className="release-update-artifact-row" aria-label={settingsWorkspaceCopy.release.artifactAria}>
-                                <span className="release-update-copy">
-                                  <strong>{settingsWorkspaceCopy.release.artifactTitle}</strong>
-                                  <small>
-                                    {releaseUpdateStatus.artifact
-                                      ? `${releaseUpdateStatus.artifact.arch} · ${formatReleaseArtifactKind(releaseUpdateStatus.artifact.kind, settingsWorkspaceCopy.release)}`
-                                      : settingsWorkspaceCopy.release.waitingArtifact}
-                                  </small>
-                                </span>
-                                <span className="release-update-field">
-                                  {releaseUpdateStatus.artifact ? (
-                                    <>
-                                      <span>{releaseUpdateStatus.artifact.fileName}</span>
-                                      <small>{releaseUpdateStatus.artifact.sha256}</small>
-                                    </>
-                                  ) : (
-                                    <span>{settingsWorkspaceCopy.release.noArtifact}</span>
-                                  )}
-                                </span>
-                                <span className="release-update-command-rail">
-                                  {releaseUpdateCheckState === 'failed' ? (
-                                    <span role="status">{settingsWorkspaceCopy.release.updateFailed}</span>
-                                  ) : (
-                                    <span className="settings-action-meta">{settingsWorkspaceCopy.release.recommendedActions[releaseUpdateStatus.recommendedAction]}</span>
-                                  )}
-                                </span>
-                              </section>
-                              <section className="settings-state-row settings-release-signing-state-row" aria-label={settingsWorkspaceCopy.release.signingAria}>
-                                <span className="settings-row-copy">
-                                  <strong>{settingsWorkspaceCopy.release.signingTitle}</strong>
-                                </span>
-                                <span className="settings-row-field">
-                                  <span>{formatReleasePresenceStatus('signing', releaseStatus.signing, settingsWorkspaceCopy.release)}</span>
-                                  <small>{settingsWorkspaceCopy.release.signingEnvironmentOnly}</small>
-                                </span>
-                              </section>
-                              <section className="settings-state-row settings-release-notarization-state-row" aria-label={settingsWorkspaceCopy.release.notarizationAria}>
-                                <span className="settings-row-copy">
-                                  <strong>{settingsWorkspaceCopy.release.notarizationTitle}</strong>
-                                </span>
-                                <span className="settings-row-field">
-                                  <span>{formatReleasePresenceStatus('notarization', releaseStatus.notarization, settingsWorkspaceCopy.release)}</span>
-                                  <small>{settingsWorkspaceCopy.release.notarizationDescription}</small>
-                                </span>
-                              </section>
-                              <section className="settings-state-row settings-release-cask-state-row" aria-label={settingsWorkspaceCopy.release.caskAria}>
-                                <span className="settings-row-copy">
-                                  <strong>{settingsWorkspaceCopy.release.caskTitle}</strong>
-                                </span>
-                                <span className="settings-row-field">
-                                  <span>{formatReleasePresenceStatus('homebrewCask', releaseStatus.homebrewCask, settingsWorkspaceCopy.release)}</span>
-                                  <small>{releaseStatus.readiness.canBuildUnsignedArtifacts ? settingsWorkspaceCopy.release.unsignedBuildAvailable : settingsWorkspaceCopy.release.unsignedBuildUnavailable}</small>
-                                </span>
-                              </section>
-                              <section className="settings-log-row release-detail-row" aria-label={settingsWorkspaceCopy.release.detailAria}>
-                                <span className="settings-row-copy">
-                                  <strong>{settingsWorkspaceCopy.release.detailTitle}</strong>
-                                  <small>{settingsWorkspaceCopy.release.detailDescription}</small>
-                                </span>
-                                <span className="settings-row-field settings-evidence-list">
-                                  <span>
-                                    {settingsWorkspaceCopy.release.autoUpdateReserved} · {formatReleaseAutoUpdateLabel(releaseStatus.autoUpdate, settingsWorkspaceCopy.release)}
+                            ) : (
+                              <>
+                                <section className="settings-state-row settings-release-signing-state-row" aria-label={settingsWorkspaceCopy.release.signingAria}>
+                                  <span className="settings-row-copy">
+                                    <strong>{settingsWorkspaceCopy.release.signingTitle}</strong>
                                   </span>
-                                  {releaseStatus.autoUpdate.changelogPath ? <small>{releaseStatus.autoUpdate.changelogPath}</small> : null}
-                                  <small>{formatReleaseWaitingForItems(releaseStatus.readiness.waitingFor, settingsWorkspaceCopy.release)}</small>
-                                  <small>{formatReleaseWaitingForItems(releaseStatus.autoUpdate.waitingFor, settingsWorkspaceCopy.release)}</small>
-                                </span>
-                                <span className="settings-row-action-rail">
-                                  <span className="settings-action-meta">{settingsWorkspaceCopy.release.realReleaseStatus}</span>
-                                </span>
-                              </section>
-                            </section>
-                          </div>
-                        )}
+                                  <span className="settings-row-field">
+                                    <span>{formatReleasePresenceStatus('signing', releaseStatus.signing, settingsWorkspaceCopy.release)}</span>
+                                    <small>{settingsWorkspaceCopy.release.signingEnvironmentOnly}</small>
+                                  </span>
+                                </section>
+                                <section className="settings-state-row settings-release-notarization-state-row" aria-label={settingsWorkspaceCopy.release.notarizationAria}>
+                                  <span className="settings-row-copy">
+                                    <strong>{settingsWorkspaceCopy.release.notarizationTitle}</strong>
+                                  </span>
+                                  <span className="settings-row-field">
+                                    <span>{formatReleasePresenceStatus('notarization', releaseStatus.notarization, settingsWorkspaceCopy.release)}</span>
+                                    <small>{settingsWorkspaceCopy.release.notarizationDescription}</small>
+                                  </span>
+                                </section>
+                                <section className="settings-state-row settings-release-cask-state-row" aria-label={settingsWorkspaceCopy.release.caskAria}>
+                                  <span className="settings-row-copy">
+                                    <strong>{settingsWorkspaceCopy.release.caskTitle}</strong>
+                                  </span>
+                                  <span className="settings-row-field">
+                                    <span>{formatReleasePresenceStatus('homebrewCask', releaseStatus.homebrewCask, settingsWorkspaceCopy.release)}</span>
+                                    <small>{releaseStatus.readiness.canBuildUnsignedArtifacts ? settingsWorkspaceCopy.release.unsignedBuildAvailable : settingsWorkspaceCopy.release.unsignedBuildUnavailable}</small>
+                                  </span>
+                                </section>
+                                <section className="settings-log-row release-detail-row" aria-label={settingsWorkspaceCopy.release.detailAria}>
+                                  <span className="settings-row-copy">
+                                    <strong>{settingsWorkspaceCopy.release.detailTitle}</strong>
+                                    <small>{settingsWorkspaceCopy.release.detailDescription}</small>
+                                  </span>
+                                  <span className="settings-row-field settings-evidence-list">
+                                    <span>
+                                      {settingsWorkspaceCopy.release.autoUpdateReserved} · {formatReleaseAutoUpdateLabel(releaseStatus.autoUpdate, settingsWorkspaceCopy.release)}
+                                    </span>
+                                    {releaseStatus.autoUpdate.changelogPath ? <small>{releaseStatus.autoUpdate.changelogPath}</small> : null}
+                                    <small>{formatReleaseWaitingForItems(releaseStatus.readiness.waitingFor, settingsWorkspaceCopy.release)}</small>
+                                    <small>{formatReleaseWaitingForItems(releaseStatus.autoUpdate.waitingFor, settingsWorkspaceCopy.release)}</small>
+                                  </span>
+                                  <span className="settings-row-action-rail">
+                                    <span className="settings-action-meta">{settingsWorkspaceCopy.release.realReleaseStatus}</span>
+                                  </span>
+                                </section>
+                              </>
+                            )}
+                          </section>
+                        </div>
                       </section>
                     ) : null}
                     {settingsCategory === 'data' ? (

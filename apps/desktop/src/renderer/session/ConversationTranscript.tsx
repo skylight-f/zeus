@@ -847,7 +847,7 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
   const motionFocus = props.historyOnly ? null : resolveSessionMotionFocus(props.state, transcriptItems, showActiveStatus);
   const interactionAuthorityMissing = props.state.queue?.state.type === 'paused' && props.state.queue.state.reason === 'interaction_authority_missing' && Boolean(props.state.activeTurnId);
   const awaitingReplyMessageIdsKey = items
-    .filter(isOptimisticMessageAwaitingReply)
+    .filter((item) => isOptimisticMessageAwaitingReply(item) && !recoveryRequiredSubmissionForItem(item, props.state.queue))
     .map((item) => item.clientUserMessageId)
     .filter((value): value is string => Boolean(value))
     .join('\u0000');
@@ -2617,8 +2617,14 @@ function renderTranscriptRow(row: TranscriptRow, options: TranscriptRowRenderOpt
   }
   /** 任务首发的失败也使用原消息反馈，重试期间由连接状态接管。 */
   const taskCreation = row.item.payload.taskPushLayout ? options.props.creationStatus : undefined;
-  const showPendingDeliveryFeedback = row.item.optimistic && (!taskCreation || taskCreation.state === 'failed') && shouldShowPendingMessageDeliveryFeedback(row.item, options.showActiveStatus);
   const queuedSubmission = queuedSubmissionForItem(row.item, options.props.state.queue);
+  const recoverySubmission = recoveryRequiredSubmissionForItem(row.item, options.props.state.queue, queuedSubmission);
+  // 已保存的用户气泡可能先到达，送达状态以同一提交的队列记录为准。
+  const deliveryItem = recoverySubmission
+    ? { ...row.item, status: recoverySubmission.status, payload: { ...row.item.payload, pausedReason: recoverySubmission.pausedReason, deliveryError: recoverySubmission.error } }
+    : row.item;
+  const showPendingDeliveryFeedback =
+    (row.item.optimistic || recoverySubmission) && (!taskCreation || taskCreation.state === 'failed') && shouldShowPendingMessageDeliveryFeedback(deliveryItem, options.showActiveStatus);
   if (row.item.payload.internalOperation === true) {
     return (
       <MessageDeliveryOutcomeFeedback
@@ -2661,7 +2667,7 @@ function renderTranscriptRow(row: TranscriptRow, options: TranscriptRowRenderOpt
       />
       {showPendingDeliveryFeedback ? (
         <MessageDeliveryOutcomeFeedback
-          item={row.item}
+          item={deliveryItem}
           submissionId={queuedSubmission?.id}
           language={options.props.language}
           onOpenAiSettings={options.props.onOpenAiSettings}
@@ -2870,16 +2876,19 @@ export function MessageDeliveryOutcomeFeedback(props: {
   /** 复用统一错误解释，仅将内部送达核对说明替换为用户可理解的结果获取失败。 */
   const explanation = feedbackError ? describeUserFacingError(feedbackError, zh ? 'zh-CN' : 'en') : null;
   /** 没有送达结论时不能声称消息未发送，更不能声称模型仍在回复。 */
+  const codexConnectionClosed = pausedReason === 'recovery_required' && nativeSessionErrorFrom(feedbackError)?.code === 'ASTRA_CODEX_CLOSED';
   const message =
-    explanation && explanation.action !== 'check'
-      ? explanation.message
-      : (unconfirmed && pausedReason !== 'recovered_unsent') || explanation?.action === 'check'
-        ? zh
-          ? '无法获取请求结果，请重试。'
-          : 'Unable to retrieve the request result. Please retry.'
-        : zh
-          ? '消息尚未发送。'
-          : 'This message has not been sent.';
+    codexConnectionClosed
+      ? (zh ? 'Codex 连接已关闭，消息已暂停。' : 'The Codex connection closed and the message is paused.')
+      : explanation && explanation.action !== 'check'
+        ? explanation.message
+        : (unconfirmed && pausedReason !== 'recovered_unsent') || explanation?.action === 'check'
+          ? zh
+            ? '无法获取请求结果，请重试。'
+            : 'Unable to retrieve the request result. Please retry.'
+          : zh
+            ? '消息尚未发送。'
+            : 'This message has not been sent.';
   /** 已落库消息沿用提交身份，本地发送失败沿用原客户端消息身份。 */
   const canRetry = props.submissionId ? Boolean(props.onRetryQueuedSubmission) : Boolean(props.clientUserMessageId && props.onRetryPendingSend);
   /** 只有明确失败消息可以本地取消；结果未知不能伪装成未发送。 */
@@ -3676,6 +3685,11 @@ function queuedSubmissionForItem(item: NativeSessionItemBuffer, queue: NativeQue
   /** 身份集合只用于精确匹配，不根据正文猜测归属。 */
   const identities = new Set(submissionIds);
   return queue?.submissions.find((submission) => identities.has(submission.id) || Boolean(submission.clientUserMessageId && clientIds.includes(submission.clientUserMessageId))) ?? null;
+}
+
+function recoveryRequiredSubmissionForItem(item: NativeSessionItemBuffer, queue: NativeQueueSnapshot | null, submission = queuedSubmissionForItem(item, queue)): NativeQueuedSubmission | null {
+  if (itemRole(item) !== 'user' || submission?.status !== 'paused' || submission.pausedReason !== 'recovery_required' || submission.providerTurnId) return null;
+  return submission;
 }
 
 /**

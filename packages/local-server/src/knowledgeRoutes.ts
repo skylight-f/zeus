@@ -185,8 +185,9 @@ export function registerKnowledgeRoutes(options: {
     return error instanceof Error && /^([\p{Script=Han}]|Ollama)/u.test(error.message) ? error.message : '目录索引失败，请检查目录和服务后重试。';
   }
 
-  async function performDirectorySync(root: string, target: Parameters<KnowledgeRepository['syncDirectory']>[2]): Promise<KnowledgeDirectorySync> {
-    const { files, indexed, skipped } = await scanKnowledgeDirectory(root, root, options.ocrExecutable);
+  async function performDirectorySync(root: string, target: Parameters<KnowledgeRepository['syncDirectory']>[2], signal: AbortSignal): Promise<KnowledgeDirectorySync> {
+    const { files, indexed, skipped } = await scanKnowledgeDirectory(root, root, options.ocrExecutable, signal);
+    signal.throwIfAborted();
     requireWritable();
     const id = repository.syncDirectory(root, files, target);
     scheduleVectorRefresh(id);
@@ -196,7 +197,7 @@ export function registerKnowledgeRoutes(options: {
   function startDirectoryRun(id: string, root: string, target: { id: string; revision: number }): void {
     const controller = new AbortController();
     const run: DirectoryRun = { controller };
-    run.task = performDirectorySync(root, target)
+    run.task = performDirectorySync(root, target, controller.signal)
       .then(({ indexed, skipped }) => {
         run.indexed = indexed;
         run.skipped = skipped;
@@ -267,11 +268,8 @@ export function registerKnowledgeRoutes(options: {
     const path = repository.requireDirectory(id, expectedRevision);
     if (indexing || directoryRuns.get(id)?.task) directoryBusyError();
     indexing = true;
-    try {
-      return await performDirectorySync(path, { id, revision: expectedRevision });
-    } finally {
-      indexing = false;
-    }
+    startDirectoryRun(id, path, { id, revision: expectedRevision });
+    return { running: true } satisfies KnowledgeDirectoryProgress;
   });
   server.put<{ Params: LibraryParams; Body: unknown }>(`${base}/libraries/:libraryId`, async (request) => {
     requireWritable();
@@ -280,6 +278,9 @@ export function registerKnowledgeRoutes(options: {
   server.delete<{ Params: LibraryParams; Querystring: { revision?: string } }>(`${base}/libraries/:libraryId`, async (request, reply) => {
     requireWritable();
     repository.deleteLibrary(request.params.libraryId, revision(request.query.revision));
+    const directoryRun = directoryRuns.get(request.params.libraryId);
+    directoryRun?.controller.abort();
+    directoryRuns.delete(request.params.libraryId);
     return reply.code(204).send();
   });
   server.get<{ Params: LibraryParams }>(`${base}/libraries/:libraryId/documents`, (request) => repository.listDocuments(request.params.libraryId));

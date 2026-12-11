@@ -546,6 +546,8 @@ export interface CodexAppServerManager {
   /** 仅正式桌面宿主提供官方会话库；管理、安装和账号操作仍归各自宿主。 */
   configureOfficialHistory?(history: { home: string; commandPath(): string; ownsThread(threadId: string): boolean }): void;
   ensureOfficialThreadReady?(threadId: string): Promise<string | null>;
+  /** 从派发前的状态核对到轮次接纳，保留官方会话使用的实例。 */
+  withOfficialThreadLease?<Result>(threadId: string, operation: () => Promise<Result>): Promise<Result>;
   /** 在首轮预算和回执生成前取得实际承载新线程的世代。 */
   ensureOfficialThreadStartReady?(input: Pick<CodexThreadStartInput, 'ephemeral'>): Promise<string | null>;
   ensureReady(input: CodexRuntimeActivationInput): Promise<CodexCapabilitiesSnapshot>;

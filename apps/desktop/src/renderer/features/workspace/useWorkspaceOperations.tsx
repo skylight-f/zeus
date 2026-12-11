@@ -157,8 +157,7 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
     setProjectSidebarPreferredWidth,
     setProjectSidebarResizing,
     setReleaseStatus,
-    setReleaseUpdateCheckState,
-    setReleaseUpdateStatus,
+    runReleaseUpdateCheck,
     setRuntimeAdapterChecks,
     setRuntimeAdapters,
     setRuntimeConfirmation,
@@ -632,14 +631,11 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
 
   async function checkReleaseUpdate(): Promise<void> {
     if (!props.onCheckReleaseUpdate) return;
-    setReleaseUpdateCheckState('loading');
     try {
-      const update = await props.onCheckReleaseUpdate();
-      setReleaseUpdateStatus(update);
-      void recordManualUpdateCheckInMain({ astra: globalThis.window.astra });
-      setReleaseUpdateCheckState('idle');
+      if (await runReleaseUpdateCheck(props.onCheckReleaseUpdate)) {
+        void recordManualUpdateCheckInMain({ astra: globalThis.window.astra });
+      }
     } catch (error) {
-      setReleaseUpdateCheckState('failed');
       recordLocalError('renderer-action', error);
     }
   }

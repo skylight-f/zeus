@@ -12,7 +12,7 @@ import {
   type FaultReportInput,
   type FaultReportReceipt,
 } from '@astra/shared';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check';
 import { WarningCircleIcon as WarningCircle } from '@phosphor-icons/react/dist/csr/WarningCircle';
 import { Button } from './Button.js';
@@ -76,6 +76,7 @@ export function setApplicationErrorContext(context: Record<string, unknown>): ()
 
 const listeners = new Set<() => void>();
 let queue: ApplicationErrorEntry[] = [];
+let notificationRevision = 0;
 /** 当前操作最近一次需要显示的网络提示，可独立关闭。 */
 let networkNotice: Pick<ApplicationErrorEntry, 'language' | 'summary' | 'action'> | undefined;
 let nextErrorId = 1;
@@ -124,6 +125,7 @@ const copyByLanguage = {
 } as const;
 
 function notifyListeners(): void {
+  notificationRevision += 1;
   for (const listener of listeners) listener();
 }
 
@@ -347,6 +349,10 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
+function getNotificationRevision(): number {
+  return notificationRevision;
+}
+
 function dismissCurrentError(): void {
   if (queue.length === 0) return;
   queue = queue.slice(1);
@@ -377,12 +383,12 @@ async function submitCurrentFault(entry: ApplicationErrorEntry): Promise<void> {
 }
 
 export function ApplicationErrorDialogHost(props: { language: ApplicationErrorLanguage }) {
-  const [, forceRender] = useState(0);
+  // 启动错误可能在弹窗宿主完成订阅之前入队，按版本读取可补上首次更新。
+  useSyncExternalStore(subscribe, getNotificationRevision);
   const [detailsOpen, setDetailsOpen] = useState(false);
   /** 上报动作禁用前，将该按钮上的焦点移至关闭按钮。 */
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const current = queue[0];
-  useEffect(() => subscribe(() => forceRender((value) => value + 1)), []);
   useEffect(() => setDetailsOpen(current?.showDetails ?? false), [current?.id, current?.showDetails]);
   const copy = copyByLanguage[current?.language ?? props.language];
   /** 同一按钮依次表达上报、发送、回执和重试。 */

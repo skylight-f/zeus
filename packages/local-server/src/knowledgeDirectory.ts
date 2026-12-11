@@ -42,7 +42,7 @@ export async function resolveKnowledgeDirectoryRoot(selectedPath: string): Promi
   return root;
 }
 
-export async function scanKnowledgeDirectory(selectedPath: string, expectedPath?: string, ocrExecutable?: string) {
+export async function scanKnowledgeDirectory(selectedPath: string, expectedPath: string, ocrExecutable: string | undefined, signal: AbortSignal) {
   const root = await resolveKnowledgeDirectoryRoot(selectedPath);
   if (expectedPath && expectedPath !== root) throw directoryError('无法访问已选目录，请确认目录仍在原位置。');
   const files = new Map<string, KnowledgeDocumentInput | null>();
@@ -51,12 +51,15 @@ export async function scanKnowledgeDirectory(selectedPath: string, expectedPath?
   let indexed = 0;
   let textBytes = 0;
   const timeout = AbortSignal.timeout(60_000);
+  const extractionSignal = AbortSignal.any([signal, timeout]);
   for (const directory of directories) {
+    signal.throwIfAborted();
     if ((await realpath(directory).catch(() => null)) !== directory) throw directoryError('目录结构已改变，请重新刷新。');
     const entries = await opendir(directory).catch(() => {
       throw directoryError('目录或其中的子目录无法读取。');
     });
     for await (const entry of entries) {
+      signal.throwIfAborted();
       if (timeout.aborted) throw directoryError('建立索引用时过长，请选择更具体的子目录。');
       if (++visited > maxEntries) throw directoryError('目录内容过多，请选择更具体的子目录。');
       if (entry.name.startsWith('.')) continue;
@@ -67,7 +70,7 @@ export async function scanKnowledgeDirectory(selectedPath: string, expectedPath?
       const name = relative(root, path).split(sep).join('/');
       const verifiedPath = await realpath(path).catch(() => null);
       const bytes = verifiedPath === path ? await readBytes(path, format.limit).catch(() => null) : null;
-      const content = bytes ? (await parseKnowledgeFile(bytes, format.extension, ocrExecutable, timeout).catch(() => '')).trim() : '';
+      const content = bytes ? (await parseKnowledgeFile(bytes, format.extension, ocrExecutable, extractionSignal).catch(() => '')).trim() : '';
       if (!content || content.length > knowledgeDocumentTextLimit || content.includes('\0')) {
         files.set(name, null);
         continue;
@@ -79,6 +82,7 @@ export async function scanKnowledgeDirectory(selectedPath: string, expectedPath?
       indexed += 1;
     }
   }
+  signal.throwIfAborted();
   if (timeout.aborted) throw directoryError('建立索引用时过长，请选择更具体的子目录。');
   return { root, files, indexed, skipped: files.size - indexed };
 }

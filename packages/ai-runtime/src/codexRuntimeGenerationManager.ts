@@ -31,7 +31,7 @@ interface RuntimeEntry {
   unsubscribeExternalImport: () => void;
   unsubscribeRpcRetry: () => void;
   activationSequence: number;
-  inFlightWrites: number;
+  inFlightOperations: number;
   releaseWhenIdle: boolean;
   closing: boolean;
   closePromise: Promise<void> | null;
@@ -167,7 +167,7 @@ export function createCodexRuntimeGenerationManager(
 
   /** 只有真实写入、活动轮次、活动目标或待处理交互会占用运行世代。 */
   function hasActiveWork(): boolean {
-    return [...entries].some((entry) => entry.inFlightWrites > 0 || entry.activeTurns.size > 0 || entry.activeGoals.size > 0 || entry.pendingRequests.size > 0);
+    return [...entries].some((entry) => entry.inFlightOperations > 0 || entry.activeTurns.size > 0 || entry.activeGoals.size > 0 || entry.pendingRequests.size > 0);
   }
 
   /** 最后一份活动工作收口时同步取得维护门禁，避免新写入插入更新切换。 */
@@ -254,14 +254,14 @@ export function createCodexRuntimeGenerationManager(
     if (entry.closing || entry.manager.getState().type === 'closed') {
       throw managerError('ASTRA_CODEX_GENERATION_EXITED', 'Codex runtime generation closed before the writer operation could start.');
     }
-    entry.inFlightWrites += 1;
+    entry.inFlightOperations += 1;
     let released = false;
     return {
       entry,
       release() {
         if (released) return;
         released = true;
-        entry.inFlightWrites -= 1;
+        entry.inFlightOperations -= 1;
         void tryDrain(entry);
       },
     };
@@ -360,6 +360,8 @@ export function createCodexRuntimeGenerationManager(
     // thread/resume 会为没有目标的线程发送 goal/cleared。只有实际活动目标结束才释放 writer。
     const endedActiveGoal = threadId && entry.activeGoals.has(threadId) && (event.method === 'thread/goal/cleared' || (event.method === 'thread/goal/updated' && isRecord(params.goal) && params.goal.status !== 'active'));
     const releasesOfficialWriter = entry.officialHistory && Boolean(threadId) && (event.method === 'turn/completed' || endedActiveGoal);
+    // 上一轮可能已请求释放写锁。本次终态仍须投影完成后才能重新检查空闲。
+    if (releasesOfficialWriter) entry.inFlightOperations += 1;
     if (threadId) bindThread(entry, threadId);
     if (event.method === 'turn/started' && threadId) {
       const turn = isRecord(params.turn) ? params.turn : {};
@@ -416,6 +418,7 @@ export function createCodexRuntimeGenerationManager(
     const releaseOfficialWriter = () => {
       if (!releasesOfficialWriter) return;
       // 正式客户端接续需要原生 writer 锁；终态事件先投影，再释放空闲连接。
+      entry.inFlightOperations -= 1;
       entry.releaseWhenIdle = true;
       void tryDrain(entry).catch(() => undefined);
     };
@@ -444,7 +447,7 @@ export function createCodexRuntimeGenerationManager(
   }
 
   /** 按当前配置复用或建立运行实例，启动失败不改变已请求的接管模式。 */
-  async function activate(input: CodexRuntimeActivationInput, forceFreshGeneration = false, officialHome?: string): Promise<RuntimeEntry> {
+  async function activate(input: CodexRuntimeActivationInput, forceFreshGeneration = false, officialHome?: string, reserve?: (entry: RuntimeEntry) => void): Promise<RuntimeEntry> {
     if (preparingForShutdown) throw managerError('ASTRA_CODEX_CLOSED', 'Codex runtime generation manager is closing.');
     // 启动回执失败时 daemon 仍可能持有线程；后续省略配置的恢复必须沿用同一传输，不能另起 stdio writer。
     if (input.remoteControl === true) remoteControlEnabled = true;
@@ -472,6 +475,7 @@ export function createCodexRuntimeGenerationManager(
           : [...entries].filter((entry) => entryMatchesRuntime(entry, runtimeIdentity)).sort((left, right) => right.activationSequence - left.activationSequence)[0];
     }
     if (reusable) {
+      reserve?.(reusable);
       const capabilities = await reusable.manager.ensureReady(normalizedInput);
       reusable.capabilities = capabilities;
       rememberGeneration(reusable, capabilities.generationId);
@@ -525,7 +529,7 @@ export function createCodexRuntimeGenerationManager(
       unsubscribeExternalImport: () => undefined,
       unsubscribeRpcRetry: () => undefined,
       activationSequence: 0,
-      inFlightWrites: 0,
+      inFlightOperations: 0,
       releaseWhenIdle: false,
       closing: false,
       closePromise: null,
@@ -535,6 +539,7 @@ export function createCodexRuntimeGenerationManager(
     provisional.unsubscribeRpcRetry = manager.subscribeRpcRetries(forwardRpcRetry);
     entries.add(provisional);
     try {
+      reserve?.(provisional);
       const capabilities = await manager.ensureReady(normalizedInput);
       provisional.capabilities = capabilities;
       rememberGeneration(provisional, capabilities.generationId);
@@ -552,10 +557,10 @@ export function createCodexRuntimeGenerationManager(
   }
 
   /** 复用正式客户端的存储与协议版本，Astra 受管目录继续服务原有会话。 */
-  function ensureOfficialHistoryEntry(): Promise<RuntimeEntry> {
+  function ensureOfficialHistoryEntry(reserve?: (entry: RuntimeEntry) => void): Promise<RuntimeEntry> {
     const history = officialHistory;
     if (!history) return Promise.reject(managerError('ASTRA_CODEX_NOT_READY', '官方 Codex 会话库不可用。'));
-    const activation = activationChain.then(() => activate({ commandPath: history.commandPath(), remoteControl: false }, false, history.home));
+    const activation = activationChain.then(() => activate({ commandPath: history.commandPath(), remoteControl: false }, false, history.home, reserve));
     activationChain = activation.catch(() => undefined);
     return activation;
   }
@@ -567,7 +572,7 @@ export function createCodexRuntimeGenerationManager(
   async function tryDrain(entry: RuntimeEntry): Promise<void> {
     /** 排队更新优先取得刚释放的空闲窗口；活动目标仍可在终态前继续运行。 */
     acquireQueuedMaintenanceIfIdle();
-    if (entry === activeEntry || (entry.officialHistory && !entry.releaseWhenIdle) || entry.inFlightWrites > 0 || entry.activeTurns.size > 0 || entry.activeGoals.size > 0 || entry.pendingRequests.size > 0) return;
+    if (entry === activeEntry || (entry.officialHistory && !entry.releaseWhenIdle) || entry.inFlightOperations > 0 || entry.activeTurns.size > 0 || entry.activeGoals.size > 0 || entry.pendingRequests.size > 0) return;
     if (entry.closePromise) return entry.closePromise;
     entry.closing = true;
     entry.closePromise = (async () => {
@@ -613,8 +618,31 @@ export function createCodexRuntimeGenerationManager(
       officialHistory = history;
     },
     async ensureOfficialThreadReady(threadId) {
-      if (!(entriesByThread.get(threadId)?.officialHistory || officialHistory?.ownsThread(threadId))) return null;
+      const owner = entriesByThread.get(threadId);
+      if (owner?.officialHistory && !owner.closing && owner.manager.getState().type === 'ready') return entryGeneration(owner);
+      if (!(owner?.officialHistory || officialHistory?.ownsThread(threadId))) return null;
       return entryGeneration(await ensureOfficialHistoryEntry());
+    },
+    async withOfficialThreadLease(threadId, operation) {
+      const owner = entriesByThread.get(threadId);
+      if (!(owner?.officialHistory || officialHistory?.ownsThread(threadId))) return operation();
+      let lease: RuntimeLease | undefined;
+      try {
+        if (owner?.officialHistory && !owner.closing && owner.manager.getState().type !== 'closed') {
+          lease = retainEntry(owner);
+        } else {
+          if (owner?.closing) await owner.closePromise;
+          // 在激活链交出实例前取得租约，防止旧轮次恰好在切换期间释放写锁。
+          await ensureOfficialHistoryEntry((entry) => {
+            lease = retainEntry(entry);
+          });
+        }
+        return await operation();
+      } finally {
+        // 派发在轮次建立前失败时也要释放可能已取得的原生写锁。
+        if (lease) lease.entry.releaseWhenIdle = true;
+        lease?.release();
+      }
     },
     async ensureOfficialThreadStartReady(input) {
       return usesOfficialHistoryForNewThread(input) ? entryGeneration(await ensureOfficialHistoryEntry()) : null;

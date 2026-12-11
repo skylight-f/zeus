@@ -2615,7 +2615,11 @@ export function createSessionController(options: CreateSessionControllerOptions)
       if (hydrationOverflowError) throw hydrationOverflowError;
       realtimeSubscribed = true;
       syncProjectionSuspended = false;
-      for (const event of buffered.events) applyRealtimeEvent(event);
+      for (const event of buffered.events) {
+        applyRealtimeEvent(event);
+        // 回放可能已关闭连接并安排重连，不能再把这次连接标记为就绪。
+        if (disposed || token !== connectionToken || socket !== nextSocket || syncProjectionSuspended) return;
+      }
       buffered.events.length = 0;
       buffered.bytes = 0;
       hydrating = false;

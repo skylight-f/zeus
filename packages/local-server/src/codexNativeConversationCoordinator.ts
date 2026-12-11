@@ -1219,7 +1219,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
   /** 队首沿用原提交身份，并在写出前仅核对本会话的旧线程与停止结果。 */
   async function dispatchQueuedMessage(input: { conversationId: string; submissionId: string; segmentLifecycle: ConversationSegmentLifecycle }): Promise<NativeAcceptedOperation> {
     assertOpen();
-    let conversation = input.segmentLifecycle.requiresNewSegment ? requireProductConversation(input.conversationId) : requireConversation(input.conversationId);
+    const conversation = input.segmentLifecycle.requiresNewSegment ? requireProductConversation(input.conversationId) : requireConversation(input.conversationId);
     const submission = requireOwnedSubmission(input.conversationId, input.submissionId);
     if (submission.status !== 'queued') {
       throw coordinatorError('ASTRA_NATIVE_SUBMISSION_NOT_QUEUED', 'Only a queued native submission can be dispatched.');
@@ -1227,8 +1227,18 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     if (!submission.executionSnapshotId) {
       throw coordinatorError('ASTRA_CONVERSATION_EXECUTION_SNAPSHOT_REQUIRED', 'Queued submission does not have a frozen execution snapshot.');
     }
+    const threadId = input.segmentLifecycle.requiresNewSegment ? null : conversation.providerThreadId;
+    const dispatch = () => dispatchPreparedQueueHead(input.segmentLifecycle, conversation, submission);
+    return threadId && options.manager.withOfficialThreadLease ? options.manager.withOfficialThreadLease(threadId, dispatch) : dispatch();
+  }
 
-    if (!input.segmentLifecycle.requiresNewSegment) {
+  async function dispatchPreparedQueueHead(
+    segmentLifecycle: ConversationSegmentLifecycle,
+    conversation: AstraConversationWithMessagesRecord,
+    submission: AstraConversationSubmissionRecord,
+  ): Promise<NativeAcceptedOperation> {
+    assertSubmissionDispatchable(submission.id);
+    if (!segmentLifecycle.requiresNewSegment) {
       if (providerStopRecovery.hasPendingEvidence(conversation.id)) {
         const recovery = await providerStopRecovery.recoverForNewSubmission(conversation.id);
         if (recovery === 'pending' || recovery === 'recovery_required') return accepted(options.submissions.getById(submission.id) ?? submission, recovery === 'pending' ? 'queued' : 'recovery_required', conversation.providerThreadId, null);
@@ -1239,23 +1249,23 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
 
     // 统一队列排空必须沿用首次接受时的提交和请求哈希。再次调用 submitMessage 会重建 payload，
     // 既破坏不可变审计身份，也会让相同 idempotency key 被存储层判定为冲突。
-    await input.segmentLifecycle.prepare(submission);
+    await segmentLifecycle.prepare(submission);
     await persist();
     assertSubmissionDispatchable(submission.id);
     // Provider 内部归档不改变未归档产品会话的继续资格。
-    if (!input.segmentLifecycle.requiresNewSegment && conversation.providerState === 'archived') {
+    if (!segmentLifecycle.requiresNewSegment && conversation.providerState === 'archived') {
       await restoreArchivedProviderThread(conversation.id);
       conversation = requireConversation(conversation.id);
     }
     let state = runStates.get(conversation.id) ?? inferRunState(conversation);
-    if (!input.segmentLifecycle.requiresNewSegment && state.type === 'paused' && (state.reason === 'recovery_required' || state.reason === 'interrupted')) {
+    if (!segmentLifecycle.requiresNewSegment && state.type === 'paused' && (state.reason === 'recovery_required' || state.reason === 'interrupted')) {
       conversation = await recoverPausedConversation(conversation.id, 'dispatch');
       state = runStates.get(conversation.id) ?? inferRunState(conversation);
     }
     assertSubmissionDispatchable(submission.id);
     // 旧轮次已结束时允许切换模型；未知送达和停止待确认仍保留原边界。
     if (
-      input.segmentLifecycle.requiresNewSegment &&
+      segmentLifecycle.requiresNewSegment &&
       state.type === 'paused' &&
       ['recovery_required', 'interrupted', 'provider_archived'].includes(state.reason) &&
       !options.turns.getLatestActiveByConversation(conversation.id) &&
@@ -1268,7 +1278,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
       if (state.type === 'active' && conversation.providerThreadId) providerThreadAuthority.observe(conversation.id, conversation.providerThreadId);
       return accepted(submission, 'queued', conversation.providerThreadId, null);
     }
-    return dispatchSubmission(conversation, submission, undefined, false, input.segmentLifecycle);
+    return dispatchSubmission(conversation, submission, undefined, false, segmentLifecycle);
   }
 
   /** 直接引导从首次持久化起就绑定目标轮次，与队列引导共用后续处理。 */

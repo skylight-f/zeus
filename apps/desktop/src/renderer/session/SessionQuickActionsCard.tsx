@@ -4,7 +4,7 @@ import { HugeiconsIcon, type HugeiconsIconName } from '../ui/HugeiconsIcon.js';
 import { Collapsible } from '../ui/Collapsible.js';
 import { MotionPresence } from '../ui/MotionPresence.js';
 import { useMotionPresence } from '../ui/useMotionPresence.js';
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { FileTypeIcon } from '../code/FileTypeIcon.js';
 import { PlusIcon as Plus } from '@phosphor-icons/react/dist/csr/Plus';
@@ -451,7 +451,12 @@ export function SessionQuickActionsCard(props: SessionQuickActionsCardProps) {
   }
 
   return (
-    <div className="session-quick-actions-anchor" ref={rootRef} data-presentation={persistent ? 'persistent' : 'collapsed'}>
+    <div
+      className="session-quick-actions-anchor"
+      ref={rootRef}
+      data-presentation={persistent ? 'persistent' : 'collapsed'}
+      style={props.conversationColumnWidth > 0 ? ({ '--session-quick-actions-column-width': `${props.conversationColumnWidth}px` } as CSSProperties) : undefined}
+    >
       {workspaceError ? (
         <span role="alert">
           <VisibleApplicationError error={workspaceError} language={zh ? 'zh-CN' : 'en'} />

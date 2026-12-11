@@ -5,7 +5,7 @@ import { RendererErrorBoundary } from './ErrorBoundary.js';
 import { distributionAppName } from './tooling/distribution.js';
 import { ModelProviderAppearanceScope } from './modelProviderAppearance.js';
 import './modelProviderAppearance.css';
-import { createDashboardClient, type DashboardClient, type WorkspaceSnapshot, type ExecutionHostTransition, type ReadOnlyValidationIdentity, AstraApiError } from './apiClient.js';
+import { createDashboardClient, createEmptyWorkspaceSnapshot, type DashboardClient, type WorkspaceSnapshot, type ExecutionHostTransition, type ReadOnlyValidationIdentity, AstraApiError } from './apiClient.js';
 import { openSourceInMain, revealProjectInFinderInMain } from './appShellBridge.js';
 import { initializeNativeCloseLayerRouting } from './ui/nativeCloseLayer.js';
 import { ApplicationErrorDialogHost, reportApplicationError } from './ui/ApplicationErrorDialog.js';
@@ -47,25 +47,43 @@ async function renderWithClient(
     appModule: Promise<typeof import('./App.js')>;
   },
 ): Promise<void> {
-  const [appModule, snapshot, appShellSettings] = await Promise.all([
+  const [appModule, home, settings] = await Promise.all([
     bootstrap?.appModule ?? import('./App.js'),
-    (() => {
+    (async () => {
       const startedAt = performance.now();
-      return client.loadHome().then((home) => {
+      try {
+        const snapshot = await client.loadHome();
         window.astra?.reportStartupSpan?.({ stage: 'home_query', durationMs: performance.now() - startedAt });
-        return home;
-      });
+        return { snapshot };
+      } catch (error) {
+        // 宿主交接沿用启动重试；项目目录单独读取失败时仍可打开其他功能。
+        if (error instanceof AstraApiError && error.error === 'ASTRA_EXECUTION_HOST_DRAINING') throw error;
+        return { snapshot: createEmptyWorkspaceSnapshot(), failure: { error } };
+      }
     })(),
-    window.astra?.getStartupSettings?.().then((settings) => settings ?? client.settings.loadAppShellSettings()) ?? client.settings.loadAppShellSettings(),
+    (async () => {
+      const cached = await window.astra?.getStartupSettings?.().catch(() => null);
+      try {
+        return { value: cached ?? (await client.settings.loadAppShellSettings()) };
+      } catch (error) {
+        return { failure: { error } };
+      }
+    })(),
   ]);
   const { App, buildProjectDirectoryResolution, buildTemplateTaskDraft } = appModule;
+  const { snapshot } = home;
+  const appShellSettings = settings.value;
   /** 命令回执提供精确变更，工作台自己维护已经加载的项目和分页。 */
   const changed = (change: Partial<Pick<WorkspaceSnapshot, 'projects' | 'tasks' | 'removedProjectIds' | 'removedTaskIds'>>): WorkspaceSnapshot => ({ ...snapshot, kind: 'change', projects: [], tasks: [], ...change });
+  /** 首次目录读取失败后也能按已选择的项目取得真实工作路径。 */
+  const loadProjectPath = async (projectId: string): Promise<string> =>
+    (snapshot.projects.find((project) => project.id === projectId) ?? (await client.projects.loadProject(projectId))).localPath;
   const root = document.getElementById('root');
   if (!root) throw new Error('Astra renderer root element is missing');
   const reactRoot = createRoot(root);
-  startupLanguage = appShellSettings.appLanguage;
-  const errorLanguage = appShellSettings.appLanguage === 'zh-CN' ? 'zh-CN' : 'en';
+  const appLanguage = appShellSettings?.appLanguage ?? startupLanguage;
+  startupLanguage = appLanguage;
+  const errorLanguage = appLanguage === 'zh-CN' ? 'zh-CN' : 'en';
   reactRoot.render(
     <ModelProviderAppearanceScope client={client}>
       {readOnlyValidation ? (
@@ -94,7 +112,7 @@ async function renderWithClient(
         </aside>
       ) : null}
       <RendererErrorBoundary
-        appLanguage={appShellSettings.appLanguage}
+        appLanguage={appLanguage}
         onFatalError={(error) => {
           reportApplicationError(error, {
             language: errorLanguage,
@@ -104,6 +122,7 @@ async function renderWithClient(
         <Profiler id="App" onRender={rendererPerformance.onReactRender}>
           <App
             initialAppShellSettings={appShellSettings}
+            initialReadFailures={{ projects: home.failure, settings: settings.failure }}
             snapshot={snapshot}
             executionHostTransition={executionHostTransition}
             nativeConversationClient={client}
@@ -111,7 +130,7 @@ async function renderWithClient(
             onChooseProjectDirectory={async () => {
               const selectedPath = await window.astra?.chooseProjectDirectory?.();
               // 选择真实仓库失败或取消时保留现有列表；开源分发包不能内置维护者本机路径。
-              const resolved = buildProjectDirectoryResolution(selectedPath, appShellSettings.appLanguage);
+              const resolved = buildProjectDirectoryResolution(selectedPath, appLanguage);
               return resolved.path;
             }}
             onCreateCurrentProject={async (request) => {
@@ -139,13 +158,13 @@ async function renderWithClient(
             onLoadTaskAttachmentPreview={(path) => window.astra?.getTaskAttachmentPreview?.(path) ?? Promise.resolve(null)}
             onOpenTaskAttachment={(path) => window.astra?.openTaskAttachment?.(path) ?? Promise.resolve({ opened: false, error: 'open_attachment_unavailable' })}
             onCreateTaskFromTemplate={async (templateId, projectId, idempotencyKey) => {
-              const templateTaskDraft = buildTemplateTaskDraft(appShellSettings.appLanguage);
+              const templateTaskDraft = buildTemplateTaskDraft(appLanguage);
               const task = await client.createTaskFromTemplate(templateId, {
                 idempotencyKey,
                 projectId,
                 title: templateTaskDraft.title,
                 variables: {
-                  project_path: snapshot.projects.find((project) => project.id === projectId)?.localPath ?? snapshot.projects[0]?.localPath ?? '',
+                  project_path: await loadProjectPath(projectId),
                   ...templateTaskDraft.variables,
                 },
               });
@@ -171,7 +190,7 @@ async function renderWithClient(
                 priority: draft.priority,
                 deadline: draft.deadline,
                 sourceContext: {
-                  path: snapshot.projects.find((project) => project.id === projectId)?.localPath ?? snapshot.projects[0]?.localPath ?? '',
+                  path: await loadProjectPath(projectId),
                   attachments: draft.attachments,
                 },
               });

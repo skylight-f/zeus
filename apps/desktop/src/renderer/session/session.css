@@ -147,6 +147,7 @@
 }
 
 .session-codex-parity-v1 .session-quick-actions-anchor {
+  --session-quick-actions-trigger-size: 36px;
   display: inline-flex;
   position: relative;
 }
@@ -159,8 +160,8 @@
   color: var(--session-text-muted);
   display: inline-flex;
   justify-content: center;
-  block-size: 36px;
-  inline-size: 36px;
+  block-size: var(--session-quick-actions-trigger-size);
+  inline-size: var(--session-quick-actions-trigger-size);
   padding: 0;
 }
 

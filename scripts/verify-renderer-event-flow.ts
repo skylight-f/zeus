@@ -1183,6 +1183,26 @@ async function verifyIdleTransitionReleasesSubscription() {
   return { socketClosed: 1, connections: harness.connectedAfterSequences.length, transportState: 'ready' };
 }
 
+async function verifyFailedReplayContinuesReconnect(): Promise<true> {
+  const harness = createHarness();
+  const connectEvents = harness.client.connectEvents;
+  harness.client.connectEvents = (onEvent, options) => {
+    const socket = connectEvents(onEvent, options);
+    if (harness.sockets.length === 2) onEvent(conversationEvent(0, 'conversation.settings.changed'));
+    return socket;
+  };
+  try {
+    await harness.controller.start();
+    harness.sockets[0]!.close();
+    await waitUntil(() => harness.sockets.length === 3 && harness.controller.getState().transportState === 'ready', '回放失败后继续重连');
+    assert(harness.sockets[1]?.closeCount === 1, '回放失败的连接应关闭一次。');
+    assert(!harness.controller.getDiagnostics().syncProjectionSuspended, '新连接就绪后应恢复处理会话事件。');
+    return true;
+  } finally {
+    harness.controller.dispose();
+  }
+}
+
 async function verifyContinuationAfterInterrupt(): Promise<true> {
   const harness = createHarness();
   const interrupted = Promise.withResolvers<Awaited<ReturnType<SessionControllerClient['interruptNativeTurn']>>>();
@@ -2388,7 +2408,7 @@ const restoredSubmissionOrder = verifyRestoredSubmissionOrder();
 /** 默认仍执行既有全量入口；专项参数只缩小本地验收范围。 */
 const result =
   process.argv.includes('--queue-retry-only') || process.argv.includes('--session-recovery-only')
-    ? { queuedRetryReconciliation, stableHydrationPages, restoredSubmissionOrder }
+    ? { queuedRetryReconciliation, stableHydrationPages, restoredSubmissionOrder, failedReplayContinuesReconnect: await verifyFailedReplayContinuesReconnect() }
     : process.argv.includes('--change-review-only')
       ? { turnChangeReview }
       : {
@@ -2408,6 +2428,7 @@ const result =
           transcriptInitialization: await verifyTranscriptInitializationRecovery(),
           queuedRetryReconciliation,
           activeSnapshotWatermarkSubscription: await verifyActiveSnapshotWatermarkSubscription(),
+          failedReplayContinuesReconnect: await verifyFailedReplayContinuesReconnect(),
           idleTransitionReleasesSubscription: await verifyIdleTransitionReleasesSubscription(),
           continuationAfterInterrupt: await verifyContinuationAfterInterrupt(),
           providerStreamRecoveryStatus: await verifyProviderStreamRecoveryStatus(),

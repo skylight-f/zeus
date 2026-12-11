@@ -28716,7 +28716,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
       grid-column: 2;
       grid-row: 2;
       height: auto;
-      margin: 8px 0 8px 8px;
+      margin: var(--astra-project-content-top-gap) 0 8px 8px;
       min-block-size: 0;
       padding-block-start: 8px !important;
       padding-top: 8px !important;
@@ -29188,6 +29188,16 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
     padding: var(--project-frame-gap) !important;
   }
 
+  @media (min-width: 760px) {
+    .macos-ai-app.astra-shell.project-navigation-rail-shell.project-session-source-list-shell {
+      --astra-project-content-top-gap: 8px;
+    }
+
+    .macos-ai-app.astra-shell.project-navigation-rail-shell.project-session-source-list-shell > .ai-workspace {
+      padding-block-start: var(--astra-project-content-top-gap) !important;
+    }
+  }
+
   .macos-ai-app.astra-shell.project-navigation-rail-shell > .ai-workspace > .project-tools-layout > .project-main-content > .workspace-view {
     background: var(--astra-card-background) !important;
     block-size: auto !important;
@@ -29600,6 +29610,32 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
   /* 分栏顶栏必须与正文共用完整宽度，不能再叠加普通标题栏的左右留白。 */
   .macos-ai-app.astra-shell.project-navigation-rail-shell .session-thread-header:not(.session-sidecar-layout > .session-thread-header, [data-context-toolbar='true']) {
     padding-inline-end: 24px;
+  }
+
+  /* 会话顶栏与来源列表从同一水平线开始，环境浮层跟随顶栏上沿。 */
+  .macos-ai-app.astra-shell.project-session-source-list-shell .workspace-view-project-sessions .session-thread-header {
+    align-items: stretch;
+    min-block-size: 48px;
+    padding-block: 0;
+  }
+
+  .macos-ai-app.astra-shell.project-session-source-list-shell .session-thread-header > .session-thread-title-copy {
+    align-content: center;
+  }
+
+  .macos-ai-app.astra-shell.project-session-source-list-shell .session-thread-header :is(.session-context-header-tools, .session-thread-header-actions) {
+    align-items: stretch;
+  }
+
+  .macos-ai-app.astra-shell.project-session-source-list-shell .session-thread-header .session-quick-actions-anchor {
+    align-items: center;
+  }
+
+  .macos-ai-app.astra-shell.project-session-source-list-shell .session-thread-header .session-quick-actions-surface[data-presentation='popover'] {
+    inline-size: min(360px, calc(100vw - 96px), calc(var(--session-quick-actions-column-width, 100vw) - 80px));
+    inset-block-start: 0;
+    /* 工作目录错误也在按钮容器内，浮层只为触发按钮预留横向空间。 */
+    inset-inline-end: calc(var(--session-quick-actions-trigger-size) + 8px);
   }
   /* 任务页复用统一外框，移除内部重复卡片及其外围空隙。 */
   .macos-ai-app.astra-shell .workspace-view-project-tasks > .task-management-detail-pane {
