@@ -1,16 +1,18 @@
+import { isAcpAgentKind } from '@astra/ai-runtime';
 import { piSdkBinaryVersion } from '@astra/ai-runtime';
 import { contextCapacityChoices, type ContextCapacityCapability } from '@astra/shared';
 import type { CodexCapabilitiesSnapshot, ModelConnectionRecord } from '@astra/ai-runtime';
 
 /** 选项由引擎窗口配置能力及模型目录上限共同决定。 */
 export function readContextCapacitySupport(identity: {
-  runtime: 'codex' | 'pi' | 'copilot' | 'antigravity';
+  runtime: 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy';
   runtimeVersion: string | null;
   sourceId: string;
   sourceRevision: string;
   modelId: string;
   contextWindow: number | null;
 }): ContextCapacityCapability {
+  if (identity.runtime === 'codebuddy') return { choices: [], reason: 'CodeBuddy 由官方 CLI 管理上下文容量。' };
   if (identity.runtime === 'antigravity') return { choices: [], reason: 'Antigravity 由 agy 管理上下文容量。' };
   if (identity.runtime === 'copilot') return { choices: [], reason: 'Copilot SDK 当前只报告模型窗口，不提供修改上下文容量的会话配置。' };
   const maximum = identity.contextWindow;
@@ -23,7 +25,7 @@ export function resolveContextCapacityPolicy(
   native: CodexCapabilitiesSnapshot | null,
   connection: ModelConnectionRecord | undefined,
   modelId: string,
-  runtime: 'codex' | 'pi' | 'copilot' | 'antigravity',
+  runtime: 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy',
   managedContextWindow: number | null = null,
 ) {
   const model = connection?.models.find((candidate) => candidate.id === modelId);
@@ -31,7 +33,7 @@ export function resolveContextCapacityPolicy(
   const contextWindow = model?.contextWindow ?? (runtime === 'codex' ? (budget?.maximumContextWindowTokens ?? budget?.contextWindowTokens) : runtime === 'copilot' ? managedContextWindow : null) ?? null;
   const identity = {
     runtime,
-    runtimeVersion: runtime === 'pi' ? piSdkBinaryVersion : runtime === 'copilot' ? 'copilot-sdk' : runtime === 'antigravity' ? 'acp' : (native?.providerVersion ?? null),
+    runtimeVersion: runtime === 'pi' ? piSdkBinaryVersion : runtime === 'copilot' ? 'copilot-sdk' : isAcpAgentKind(runtime) ? 'acp' : (native?.providerVersion ?? null),
     sourceId: connection?.id ?? runtime,
     sourceRevision: connection?.updatedAt ?? `${runtime}-managed-account`,
     modelId,

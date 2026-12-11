@@ -94,7 +94,7 @@ export type TaskStageAttemptStatus = 'starting' | 'active' | 'completed' | 'fail
 export type TaskStageDeliverableStatus = 'submitted' | 'accepted' | 'changes_requested' | 'superseded';
 export type TaskStageAdvanceMode = 'manual' | 'auto';
 /** 阶段保存所选模型的实际运行时。 */
-export type TaskStageAgentKind = 'codex' | 'pi' | 'copilot' | 'antigravity';
+export type TaskStageAgentKind = 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy';
 export type TaskStagePermissionMode = 'read-only' | 'auto' | 'full-access';
 export type TaskStageWorkMode = 'default' | 'plan';
 export type TaskStageEmployeeMode = 'none' | 'inherit' | 'explicit';

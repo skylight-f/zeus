@@ -135,6 +135,7 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
     if (selected && selected.agentKind !== 'codex') return capabilities;
     /** 已删除的 API 模型不能改用 Codex 或其他供应商。 */
     const reference = identity ? parseModelRef(identity) : null;
+    if (reference?.sourceId === 'codebuddy') throw nativeApiError('ASTRA_MODEL_NOT_READY', '请在模型供应商中检查 CodeBuddy 连接。');
     if (reference?.sourceId === 'antigravity') throw nativeApiError('ASTRA_AGY_AUTH_REQUIRED', '请在模型供应商中检查 Google 登录和 Antigravity 模型。');
     if (reference && reference.sourceId !== 'codex') throw nativeApiError('ASTRA_MODEL_UNAVAILABLE', '所选模型连接已不可用，请重新选择模型。');
     if (codexNativeEnabled) await codexAppServerManager.ensureReady({ commandPath: currentCodexRuntimeCommandPath(), ...(codexExternalAgentHome ? { externalAgentHome: codexExternalAgentHome } : {}) });

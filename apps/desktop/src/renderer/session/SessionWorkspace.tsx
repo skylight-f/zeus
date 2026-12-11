@@ -187,7 +187,7 @@ export interface SessionWorkspaceStartInput {
   serviceTierSelection: NativeServiceTierSelection;
   model?: string;
   effort?: string;
-  agentKind?: 'codex' | 'pi' | 'copilot' | 'antigravity';
+  agentKind?: 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy';
   goalObjective?: string;
   skillId?: string;
   pluginReferences?: PluginSkillReference[];
@@ -362,7 +362,7 @@ type StartNativeConversationPayload =
       serviceTier?: string | null;
       model?: string;
       effort?: string;
-      agentKind?: 'codex' | 'pi' | 'copilot' | 'antigravity';
+      agentKind?: 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy';
       goalObjective?: string;
       skillId?: string;
       pluginReferences?: PluginSkillReference[];
@@ -1800,7 +1800,7 @@ function isStartNativeConversationRequest(value: unknown): value is StartNativeC
           typeof request.model === 'string' &&
           Boolean(request.model) &&
           (request.effort === undefined || typeof request.effort === 'string') &&
-          (request.agentKind === 'codex' || request.agentKind === 'pi' || request.agentKind === 'copilot' || request.agentKind === 'antigravity'))) &&
+          (request.agentKind === 'codex' || request.agentKind === 'pi' || request.agentKind === 'copilot' || request.agentKind === 'antigravity' || request.agentKind === 'codebuddy'))) &&
       permissionModeField(request.permissionMode) !== undefined &&
       (request.collaborationMode === 'default' || request.collaborationMode === 'plan') &&
       serviceTierOverrideField(request.serviceTier) &&
@@ -4469,7 +4469,7 @@ export function NewConversationComposer(props: {
     )
       return;
     /** Codex 和 Copilot 依赖远端服务；自定义模型仍可通过本机端点运行。 */
-    if (window.navigator.onLine === false && (selectedModel?.sourceId === 'codex' || selectedModel?.sourceId === 'copilot' || selectedModel?.sourceId === 'antigravity')) {
+    if (window.navigator.onLine === false && (selectedModel?.sourceId === 'codex' || selectedModel?.sourceId === 'copilot' || selectedModel?.sourceId === 'antigravity' || selectedModel?.sourceId === 'codebuddy')) {
       setOfflineSubmission('blocked');
       return;
     }

@@ -96,6 +96,8 @@ export interface CodexRuntimeUpdateProgress {
 
 export interface CodexApiClient {
   /** 读取 agy 已观察到的 Google 账号状态。 */
+  loadCodeBuddyAccount: () => Promise<AntigravityAccountCatalog>;
+  refreshCodeBuddyAccount: () => Promise<AntigravityAccountCatalog>;
   loadAntigravityAccount: () => Promise<AntigravityAccountCatalog>;
   /** 用户主动验证时读取一次 Google 的验证链接。 */
   loadAntigravityVerification: () => Promise<{ url: string | null }>;
@@ -242,6 +244,8 @@ export function createCodexApiClient(transport: LocalApiTransport): CodexApiClie
   };
 
   return {
+    loadCodeBuddyAccount: () => transport.request<AntigravityAccountCatalog>('/api/codebuddy/account'),
+    refreshCodeBuddyAccount: () => transport.request<AntigravityAccountCatalog>('/api/codebuddy/account/refresh', { method: 'POST', body: '{}' }),
     loadAntigravityAccount: () => transport.request<AntigravityAccountCatalog>('/api/antigravity/account'),
     loadAntigravityVerification: () => transport.request<{ url: string | null }>('/api/antigravity/account/verification'),
     refreshAntigravityAccount: () => transport.request<AntigravityAccountCatalog>('/api/antigravity/account/refresh', { method: 'POST', body: '{}' }),

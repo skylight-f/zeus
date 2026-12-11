@@ -43,7 +43,7 @@ import { migrateLongTermMemorySchema } from './longTermMemoryStore.js';
 import { migratePluginStoreSchema } from './pluginStore.js';
 import { migrateTaskEventFileProjectionSchema } from './taskEventFileProjectionStore.js';
 import { migrateInputSuggestionSchema } from './inputSuggestionStore.js';
-import { migrateTaskStageAntigravitySchema, migrateTaskStageCopilotSchema, migrateTaskStageSchema } from './taskStageStore.js';
+import { migrateTaskStageAntigravitySchema, migrateTaskStageCodeBuddySchema, migrateTaskStageCopilotSchema, migrateTaskStageSchema } from './taskStageStore.js';
 import { migrateTaskWorkReviewSchema } from './taskWorkReviewStore.js';
 import { migrateTaskWorkDeploymentSchema } from './taskWorkDeploymentStore.js';
 import { migrateTaskWorkPlanningSchema } from './taskWorkPlanningStore.js';
@@ -1065,6 +1065,7 @@ export async function createAstraDatabase(filePath: string, options: CreateAstra
     migrateTaskWorkPlanningSchema(astraDb);
     migrateTaskStageCopilotSchema(astraDb);
     migrateTaskStageAntigravitySchema(astraDb);
+    migrateTaskStageCodeBuddySchema(astraDb);
     migrateTaskWorkReviewSchema(astraDb);
     migrateTaskWorkDeploymentSchema(astraDb);
     migrateDigitalTeamWorkflowSchema(astraDb);

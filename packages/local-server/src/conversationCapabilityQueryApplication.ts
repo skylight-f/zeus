@@ -1,3 +1,4 @@
+import { isAcpAgentKind } from '@astra/ai-runtime';
 import type { ConversationFeatureCatalog, ConversationFeatureAvailability, TaskPushNoteOption } from '@astra/shared';
 import { createHash } from 'node:crypto';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
@@ -83,6 +84,7 @@ interface ConversationCapabilityQueryPorts {
     readModels(): CopilotModelInfo[];
   };
   /** 项目会话只展示当前 Google 账号实际返回的模型。 */
+  readCodeBuddyModels?: () => AntigravityModel[];
   readAntigravityModels?: () => AntigravityModel[];
   git: TaskPushGitReadPort;
   taskContext: {
@@ -103,7 +105,7 @@ export interface ConversationCapabilityModel {
   id: string;
   model: string;
   displayName?: string;
-  agentKind: 'codex' | 'pi' | 'copilot' | 'antigravity';
+  agentKind: 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy';
   sourceId: string;
   sourceName: string;
   available: boolean;
@@ -174,6 +176,7 @@ export class ConversationCapabilityQueryApplication {
       await this.ports.modelCatalog.listSelectableModels(),
       this.ports.copilotCatalog.readAccount()?.authenticated ? this.ports.copilotCatalog.readModels() : [],
       this.ports.readAntigravityModels?.(),
+      this.ports.readCodeBuddyModels?.(),
     ).map((model) => ({ ...model, contextCapacity: this.ports.readContextCapacitySupport?.(model) }));
     const preferred = this.ports.readDefaultModel();
     const snapshot = {
@@ -291,13 +294,16 @@ export class ConversationCapabilityQueryApplication {
     codexAccount: CodexAccountSnapshot | UnavailableCodexAccount,
     preloadedConnectionCatalog?: SelectableConnectionModel[],
     antigravityModels: AntigravityModel[] = [],
+    codeBuddyModels: AntigravityModel[] = this.ports.readCodeBuddyModels?.() ?? [],
   ): Promise<ConversationCapabilitiesSnapshot> {
     const connectionCatalog = preloadedConnectionCatalog ?? (await this.ports.modelCatalog.listSelectableModels());
     // 项目不再维护模型白名单；供应商中启用的模型全局可用，真实能力以运行探针结果为准。
-    const models = mapConversationCapabilityModels(codexCapabilities, connectionCatalog, this.ports.copilotCatalog.readAccount()?.authenticated ? this.ports.copilotCatalog.readModels() : [], antigravityModels).map((model) => ({
-      ...model,
-      contextCapacity: this.ports.readContextCapacitySupport?.(model),
-    }));
+    const models = mapConversationCapabilityModels(codexCapabilities, connectionCatalog, this.ports.copilotCatalog.readAccount()?.authenticated ? this.ports.copilotCatalog.readModels() : [], antigravityModels, codeBuddyModels).map(
+      (model) => ({
+        ...model,
+        contextCapacity: this.ports.readContextCapacitySupport?.(model),
+      }),
+    );
     if (models.length === 0) throw queryError('ASTRA_MODEL_UNAVAILABLE', '当前项目没有可用模型。');
     const defaultModel = this.ports.readDefaultModel();
     // 新项目沿用 Astra 全局默认模型；会话/推送模型由各入口的“记住上次选择”覆盖。
@@ -483,6 +489,7 @@ function mapConversationCapabilityModels(
   connectionCatalog: SelectableConnectionModel[],
   copilotCatalog: CopilotModelInfo[],
   antigravityCatalog: AntigravityModel[] = [],
+  codeBuddyCatalog: AntigravityModel[] = [],
 ): ConversationCapabilityModel[] {
   const codexModels: ConversationCapabilityModel[] = (codexCapabilities?.models ?? []).map((model) => ({
     id: model.id,
@@ -544,27 +551,31 @@ function mapConversationCapabilityModels(
     protocolFamily: 'copilot_sdk',
     authenticationScheme: 'github_oauth',
   }));
-  /** ACP 目录保留 Google 分配的模型 ID 和名称。 */
-  const antigravityModels: ConversationCapabilityModel[] = antigravityCatalog.map((model) => ({
-    id: modelRef('antigravity', model.id),
-    model: model.id,
-    displayName: model.name,
-    agentKind: 'antigravity',
-    sourceId: 'antigravity',
-    sourceName: 'Google Antigravity',
-    available: true,
-    availabilityReason: 'Antigravity CLI 已返回该模型。',
-    supportedReasoningEfforts: model.supportedReasoningEfforts ?? [],
-    defaultReasoningEffort: model.defaultReasoningEffort ?? null,
-    serviceTiers: [],
-    supports1MContext: false,
-    contextWindow: null,
-    runtimeAdapter: 'antigravity_acp',
-    protocolFamily: 'antigravity_acp',
-    authenticationScheme: 'google_oauth',
-  }));
+  /** ACP 目录保留对应 CLI 返回的模型身份。 */
+  const acpModels = (kind: 'antigravity' | 'codebuddy', catalog: AntigravityModel[]): ConversationCapabilityModel[] =>
+    catalog.map((model) => ({
+      id: modelRef(kind, model.id),
+      model: model.id,
+      displayName: model.name,
+      agentKind: kind,
+      sourceId: kind,
+      sourceName: kind === 'codebuddy' ? 'CodeBuddy' : 'Google Antigravity',
+      available: true,
+      availabilityReason: '官方 CLI 已返回该模型。',
+      supportedReasoningEfforts: model.supportedReasoningEfforts ?? [],
+      defaultReasoningEffort: model.defaultReasoningEffort ?? null,
+      serviceTiers: [],
+      supports1MContext: false,
+      contextWindow: null,
+      runtimeAdapter: `${kind}_acp`,
+      protocolFamily: `${kind}_acp`,
+      authenticationScheme: kind === 'codebuddy' ? 'tencent_oauth' : 'google_oauth',
+    }));
   const piTools = new Set(readPiBuiltinToolCatalog().map((tool) => tool.name));
-  return [...codexModels, ...connectionModels, ...copilotModels, ...antigravityModels].map((model) => ({ ...model, features: conversationFeatureCatalog(model, piTools, codexCapabilities) }));
+  return [...codexModels, ...connectionModels, ...copilotModels, ...acpModels('antigravity', antigravityCatalog), ...acpModels('codebuddy', codeBuddyCatalog)].map((model) => ({
+    ...model,
+    features: conversationFeatureCatalog(model, piTools, codexCapabilities),
+  }));
 }
 
 /** 执行内核、模型接口和会话工具分别提供事实，不能把看图能力当成生图能力。 */
@@ -572,20 +583,20 @@ function conversationFeatureCatalog(model: ConversationCapabilityModel, piTools:
   const available = (reason: string): ConversationFeatureAvailability => ({ state: 'available', reason });
   const unknown = (reason: string): ConversationFeatureAvailability => ({ state: 'unknown', reason });
   const unavailable = (reason: string): ConversationFeatureAvailability => ({ state: 'unsupported', reason });
-  if (model.agentKind === 'antigravity') {
+  if (isAcpAgentKind(model.agentKind)) {
     /** agy 自己提供工具和上下文，Astra 展示 ACP 实际请求的权限。 */
-    const localOnly = unavailable('此功能在 Antigravity 会话中不可用。');
+    const localOnly = unavailable('此功能在当前 ACP 会话中不可用。');
     return {
       skills: localOnly,
-      imageInput: unknown('是否支持图片以 Antigravity 会话为准。'),
+      imageInput: unknown('是否支持图片以当前 ACP 会话为准。'),
       imageGeneration: localOnly,
-      questions: available('通过 Antigravity 原生提问收集本轮回答。'),
-      plan: unknown('是否支持计划模式以 Antigravity 会话公布的模式为准。'),
+      questions: unknown('通过 ACP 会话实际发送的提问请求收集回答。'),
+      plan: unknown('是否支持计划模式以当前会话公布的模式为准。'),
       processes: localOnly,
       steering: localOnly,
       goals: localOnly,
       subagents: localOnly,
-      autoReview: unknown('优先使用当前 Antigravity 会话公布的 Auto 审查，需确认时转人工。'),
+      autoReview: model.agentKind === 'codebuddy' ? unavailable('CodeBuddy 工具审批由 Astra 接收并交给用户确认。') : unknown('优先使用 Antigravity 会话公布的 Auto 审查，需确认时转人工。'),
       mcp: localOnly,
       search: localOnly,
       browser: localOnly,

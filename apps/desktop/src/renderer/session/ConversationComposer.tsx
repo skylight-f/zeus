@@ -48,7 +48,7 @@ export interface ComposerRuntimeSettings {
   /** 下一轮选择的上下文容量。 */
   contextCapacityTokens?: number | null;
   model: string;
-  agentKind?: 'codex' | 'pi' | 'copilot' | 'antigravity';
+  agentKind?: 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy';
   effort?: string;
   serviceTier?: string | null;
   permissionMode: NativePermissionMode;
@@ -205,7 +205,15 @@ export function ConversationComposer(props: ConversationComposerProps) {
   const selectedCapability = resolveModelCapability(modelPresentation.models, effectiveModel);
   const providerLabel =
     selectedCapability?.sourceName?.trim() ||
-    (selectedCapability?.agentKind === 'antigravity' ? 'Google Antigravity' : selectedCapability?.agentKind === 'copilot' ? 'GitHub Copilot' : selectedCapability?.agentKind === 'pi' ? 'Pi' : 'Codex');
+    (selectedCapability?.agentKind === 'codebuddy'
+      ? 'CodeBuddy'
+      : selectedCapability?.agentKind === 'antigravity'
+        ? 'Google Antigravity'
+        : selectedCapability?.agentKind === 'copilot'
+          ? 'GitHub Copilot'
+          : selectedCapability?.agentKind === 'pi'
+            ? 'Pi'
+            : 'Codex');
   const inputLabel = copy.input(providerLabel);
   const settingsWritable = !settingsLoading && props.readOnly !== true && props.inputBlocked !== true && Boolean(selectedCapability);
   const modelSelectionWritable = !settingsLoading && props.readOnly !== true && props.inputBlocked !== true && modelPresentation.options.length > 0;
@@ -905,7 +913,7 @@ export function resolveComposerKeyIntent(input: { key: string; shiftKey: boolean
 
 /** 判断当前轮次是否仍可接纳引导，实时订阅状态不改变轮次的可操作性。 */
 export function canSteerActiveTurn(state: NativeSessionState): boolean {
-  if (state.snapshot?.agent?.kind === 'antigravity') return false;
+  if (state.snapshot?.agent?.kind === 'antigravity' || state.snapshot?.agent?.kind === 'codebuddy') return false;
   const active = state.conversationState === 'active_prework' || state.conversationState === 'active_final_answer';
   if (!active || !state.activeTurnId || state.startedTurnId !== state.activeTurnId) return false;
   // 正式正文或正式计划完成后，用户看到的这一轮已经交付；Provider 的后台收尾不能继续开放“引导”。

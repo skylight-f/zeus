@@ -13,7 +13,7 @@ export type TaskStageAttemptStatus = 'starting' | 'active' | 'completed' | 'fail
 export type TaskStageDeliverableStatus = 'submitted' | 'accepted' | 'changes_requested' | 'superseded';
 export type TaskStageAdvanceMode = 'manual' | 'auto';
 /** 阶段和执行尝试使用同一组原生运行时身份。 */
-const taskStageAgentKinds = ['codex', 'pi', 'copilot', 'antigravity'] as const;
+const taskStageAgentKinds = ['codex', 'pi', 'copilot', 'antigravity', 'codebuddy'] as const;
 export type TaskStageAgentKind = (typeof taskStageAgentKinds)[number];
 export type TaskStagePermissionMode = 'read-only' | 'auto' | 'auto-review' | 'full-access';
 export type TaskStageWorkMode = 'default' | 'plan';
@@ -477,8 +477,13 @@ export function migrateTaskStageAntigravitySchema(db: AstraDatabasePort): void {
   migrateTaskStageAgentConstraint(db, '20261125_task_stage_antigravity', 'antigravity', '任务阶段与执行尝试允许 Google Antigravity Agent');
 }
 
+/** 扩大任务阶段与执行尝试的 Agent 约束。 */
+export function migrateTaskStageCodeBuddySchema(db: AstraDatabasePort): void {
+  migrateTaskStageAgentConstraint(db, '20261211_task_stage_codebuddy', 'codebuddy', '任务阶段与执行尝试允许 CodeBuddy Agent');
+}
+
 /** 事务内扩大阶段 Agent 约束，保留原有行、列、外键和索引。 */
-function migrateTaskStageAgentConstraint(db: AstraDatabasePort, migrationId: string, agentKind: 'copilot' | 'antigravity', description: string): void {
+function migrateTaskStageAgentConstraint(db: AstraDatabasePort, migrationId: string, agentKind: 'copilot' | 'antigravity' | 'codebuddy', description: string): void {
   if (db.get('SELECT 1 FROM schema_migrations WHERE migration_id = ?', [migrationId])) return;
   /** SQLite 重建两张表时暂时关闭外键，提交前用 foreign_key_check 核对完整引用。 */
   const foreignKeysEnabled = db.get<{ foreign_keys: number }>('PRAGMA foreign_keys')?.foreign_keys === 1;

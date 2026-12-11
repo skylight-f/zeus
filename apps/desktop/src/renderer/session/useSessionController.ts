@@ -527,7 +527,7 @@ interface PendingSendEnvelope {
   delivery: 'queue' | 'steer_now';
   expectedTurnId?: string;
   model?: string;
-  agentKind?: 'codex' | 'pi' | 'copilot' | 'antigravity';
+  agentKind?: 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy';
   effort?: string;
   /** 本次发送冻结的窗口容量。 */
   contextCapacityTokens?: number | null;

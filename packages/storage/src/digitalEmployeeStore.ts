@@ -7,7 +7,7 @@ import type { AstraDatabasePort } from './databasePort.js';
 export const digitalEmployeeSchemaMigrationId = '20260825_0001_digital_employees_v1';
 
 /** 数字员工允许绑定已实现原生会话驱动的 Agent。 */
-export const digitalEmployeeAgentKinds = ['codex', 'pi', 'copilot', 'antigravity'] as const;
+export const digitalEmployeeAgentKinds = ['codex', 'pi', 'copilot', 'antigravity', 'codebuddy'] as const;
 export const digitalEmployeePermissionModes = ['read-only', 'auto', 'auto-review', 'full-access'] as const;
 export const digitalEmployeeWorkModes = ['default', 'plan'] as const;
 export const digitalEmployeeAutomationTriggerKinds = ['immediate', 'once', 'daily', 'weekly', 'interval', 'task_created', 'task_updated', 'task_status_changed', 'code_changed'] as const;
@@ -1613,7 +1613,7 @@ function normalizeTemplateInput(input: CreateDigitalEmployeeTemplateInput): Omit
     skillIds: normalizeEmployeeSkillIds(input.skillIds ?? []),
     contextCapacityTokens: input.contextCapacityTokens ?? null,
     prompt: boundedText(input.prompt, 'template.prompt', 1, 20_000),
-    agentKind: source ? (source === 'codex' || source === 'copilot' || source === 'antigravity' ? source : 'pi') : fallbackKind,
+    agentKind: source ? (source === 'codex' || source === 'copilot' || source === 'antigravity' || source === 'codebuddy' ? source : 'pi') : fallbackKind,
     model,
     reasoningEffort: nullableText(input.reasoningEffort, 120),
     serviceTier: nullableText(input.serviceTier, 120),

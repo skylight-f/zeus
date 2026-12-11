@@ -1,3 +1,4 @@
+import { isAcpAgentKind } from '@astra/ai-runtime';
 export interface ConversationQueueDispatchSchedulerOptions {
   dispatch(conversationId: string): Promise<void>;
   onError(conversationId: string, error: unknown): Promise<void> | void;
@@ -12,11 +13,11 @@ interface ConversationQueueDispatchState {
   waiters: Array<{ revision: number; resolve(): void }>;
 }
 
-export function mustWaitForInProcessRuntimeTurn(runtimeKind: 'codex' | 'pi' | 'copilot' | 'antigravity', inProgressTurns: ReadonlyArray<{ agentKind: string | null }>): boolean {
+export function mustWaitForInProcessRuntimeTurn(runtimeKind: 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy', inProgressTurns: ReadonlyArray<{ agentKind: string | null }>): boolean {
   if (inProgressTurns.length === 0) return false;
   // Pi Worker 是唯一活动权威时，只能等待它发出终态。Codex Provider 则允许 coordinator
   // 继续观察 Provider thread，以收口 Core 重启后残留的本地 active 状态。
-  return runtimeKind !== 'codex' || inProgressTurns.some((turn) => turn.agentKind === 'pi' || turn.agentKind === 'copilot' || turn.agentKind === 'antigravity');
+  return runtimeKind !== 'codex' || inProgressTurns.some((turn) => turn.agentKind === 'pi' || turn.agentKind === 'copilot' || isAcpAgentKind(turn.agentKind));
 }
 
 export function shouldRequestConversationQueueDispatch(type: string, payload: Readonly<Record<string, unknown>>): boolean {

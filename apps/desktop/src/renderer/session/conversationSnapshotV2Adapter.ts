@@ -116,6 +116,7 @@ export function adaptConversationSnapshotV2(input: ConversationSnapshotV2Bootstr
         snapshot.conversation.agentKind === 'pi' ||
         snapshot.conversation.agentKind === 'copilot' ||
         snapshot.conversation.agentKind === 'antigravity' ||
+        snapshot.conversation.agentKind === 'codebuddy' ||
         snapshot.conversation.agentKind === 'claude'
           ? snapshot.conversation.agentKind
           : null,

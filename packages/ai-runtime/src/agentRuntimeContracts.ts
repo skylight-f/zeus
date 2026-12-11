@@ -1,13 +1,17 @@
 import type { TokenUsageBreakdown } from '@astra/shared';
 
-export type AgentKind = 'codex' | 'pi' | 'copilot' | 'antigravity' | 'claude';
+export type AgentKind = 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy' | 'claude';
 
 /** 会话由 Astra 的托管运行时编排持久派发。 */
-export type ManagedAgentKind = Extract<AgentKind, 'pi' | 'copilot' | 'antigravity'>;
+export type ManagedAgentKind = Extract<AgentKind, 'pi' | 'copilot' | 'antigravity' | 'codebuddy'>;
 
 /** 将托管 Provider 和 app-server/legacy Provider 的路由分开。 */
+export function isAcpAgentKind(kind: unknown): kind is 'antigravity' | 'codebuddy' {
+  return kind === 'antigravity' || kind === 'codebuddy';
+}
+
 export function isManagedAgentKind(kind: unknown): kind is ManagedAgentKind {
-  return kind === 'pi' || kind === 'copilot' || kind === 'antigravity';
+  return kind === 'pi' || kind === 'copilot' || isAcpAgentKind(kind);
 }
 
 export type AgentTransportKind = 'app_server' | 'rpc' | 'sdk';
@@ -284,6 +288,8 @@ export interface AgentTurnUsage {
   fields: (keyof TokenUsageBreakdown)[];
   /** 输入与输出均有完整统计时为真。 */
   complete: boolean;
+  /** 供应商上报的实际积分，零值有效。 */
+  credits?: number;
 }
 
 export interface AgentRuntimeEvent {

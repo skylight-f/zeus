@@ -1,3 +1,4 @@
+import { isAcpAgentKind } from '@astra/ai-runtime';
 import { backfillConnectionPrices } from './modelPricingBackfill.js';
 import { CopilotRuntimeManager, piSdkBinaryVersion, codexInstallationCommand, codexStandaloneCandidates, findExecutable } from '@astra/ai-runtime';
 import { isManagedCodexStandalone } from './runtimeQueryApplication.js';
@@ -552,7 +553,7 @@ export interface CreateConversationMessageBody {
   serviceTier?: string | null;
   permissionMode?: ConversationPermissionMode;
   collaborationMode?: ConversationCollaborationMode;
-  agentKind?: 'codex' | 'pi' | 'copilot' | 'antigravity' | 'claude';
+  agentKind?: 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy' | 'claude';
   pluginReferences?: unknown;
   expertMentions?: Array<{ employeeId: string }>;
   skillReferences?: Array<{ id: string }>;
@@ -640,7 +641,7 @@ export type StartTaskConversationBody = (
   clientUserMessageId?: string;
   displayText?: string;
   collaborationMode?: ConversationCollaborationMode;
-  agentKind?: 'codex' | 'pi' | 'copilot' | 'antigravity' | 'claude';
+  agentKind?: 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy' | 'claude';
   expertMentions?: Array<{ employeeId: string }>;
   skillReferences?: Array<{ id: string }>;
   computerUseRequested?: boolean;
@@ -672,7 +673,7 @@ export interface StartProjectConversationBody {
   model?: string;
   effort?: string;
   clientUserMessageId?: string;
-  agentKind?: 'codex' | 'pi' | 'copilot' | 'antigravity' | 'claude';
+  agentKind?: 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy' | 'claude';
   goalObjective?: string;
   pluginReferences?: unknown;
   displayText?: string;
@@ -1631,15 +1632,15 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
       }),
       modelConnections,
       usageLedger: codexUsageLedger,
-      agentDirectory: runtimeKind === 'antigravity' ? dataLayout.root : runtimeKind === 'copilot' ? join(dataLayout.root, 'copilot') : piAgentDirectory,
-      antigravity:
-        runtimeKind === 'antigravity'
-          ? {
-              agentRulesDirectory: dataLayout.agentRules,
-              shareDesktopHistory: options.shareAntigravityDesktopHistory,
-              onAccountCatalogChanged: () => publishRealtimeEvent('antigravity.models.changed', {}),
-            }
-          : undefined,
+      agentDirectory: isAcpAgentKind(runtimeKind) ? dataLayout.root : runtimeKind === 'copilot' ? join(dataLayout.root, 'copilot') : piAgentDirectory,
+      antigravity: isAcpAgentKind(runtimeKind)
+        ? {
+            kind: runtimeKind,
+            agentRulesDirectory: dataLayout.agentRules,
+            shareDesktopHistory: options.shareAntigravityDesktopHistory,
+            onAccountCatalogChanged: () => publishRealtimeEvent(`${runtimeKind}.models.changed`, {}),
+          }
+        : undefined,
       loadSkills: loadConversationSkills,
       processes: createConversationToolProcesses({
         runtime: () => aiRuntimeManager,
@@ -1705,14 +1706,15 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
         await db.save();
       },
       /** agy 原生加载项目与 Astra 规则，额外资料仍需可核验的 ACP 模型窗口。 */
-      compileDispatchContext: runtimeKind === 'antigravity' ? undefined : compileProviderDispatchContext,
+      compileDispatchContext: isAcpAgentKind(runtimeKind) ? undefined : compileProviderDispatchContext,
     });
   const piNativeCoordinator = readOnlyValidation ? createReadOnlyValidationPiCoordinator(() => now().toISOString()) : createSdkCoordinator('pi');
   const copilotNativeCoordinator = readOnlyValidation ? createReadOnlyValidationPiCoordinator(() => now().toISOString()) : createSdkCoordinator('copilot');
   /** Antigravity 使用自己的 ACP 进程和独立的消息派发身份。 */
   const antigravityNativeCoordinator = readOnlyValidation ? createReadOnlyValidationPiCoordinator(() => now().toISOString()) : createSdkCoordinator('antigravity');
   /** 托管会话的派发和停止均使用原始运行类型。 */
-  const managedCoordinatorFor = (kind: ManagedAgentKind) => (kind === 'antigravity' ? antigravityNativeCoordinator : kind === 'copilot' ? copilotNativeCoordinator : piNativeCoordinator);
+  const codeBuddyNativeCoordinator = readOnlyValidation ? createReadOnlyValidationPiCoordinator(() => now().toISOString()) : createSdkCoordinator('codebuddy');
+  const managedCoordinatorFor = (kind: ManagedAgentKind) => (kind === 'codebuddy' ? codeBuddyNativeCoordinator : kind === 'antigravity' ? antigravityNativeCoordinator : kind === 'copilot' ? copilotNativeCoordinator : piNativeCoordinator);
   const repairedPiConversationIdentityCount = piNativeCoordinator.repairPersistedConversationIdentities();
   const repairedPiAgentMessageProjectionCount = piNativeCoordinator.repairPersistedAgentMessageProjections();
   if (repairedPiConversationIdentityCount > 0 || repairedPiAgentMessageProjectionCount > 0) await db.save();
@@ -2285,7 +2287,11 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
         return { name: 'Codex', kind: 'subscription', active: official.state === 'available', showInAnalytics: true, cacheUsageAvailable: true, official };
       },
     },
-    [createCopilotRuntimeRegistration(copilotRuntimeManager), createAntigravityRuntimeRegistration(() => antigravityNativeCoordinator.antigravityDriver?.readAccount())],
+    [
+      createCopilotRuntimeRegistration(copilotRuntimeManager),
+      createAntigravityRuntimeRegistration(() => antigravityNativeCoordinator.antigravityDriver?.readAccount()),
+      createAntigravityRuntimeRegistration(() => codeBuddyNativeCoordinator.antigravityDriver?.readAccount(), 'codebuddy'),
+    ],
   );
   const usageOverviewService = createUsageOverviewService({
     ledger: codexUsageLedger,
@@ -2526,8 +2532,8 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
           return;
         }
       }
-      if (frozen.runtimeKind === 'antigravity') {
-        const driver = antigravityNativeCoordinator.antigravityDriver;
+      if (isAcpAgentKind(frozen.runtimeKind)) {
+        const driver = managedCoordinatorFor(frozen.runtimeKind).antigravityDriver;
         const cached = driver?.readAccount();
         const account = cached?.status === 'ready' ? cached : driver ? await driver.refreshAccount() : null;
         /** 模型资格变动时保留队列中的原档位，交给用户决定如何重试。 */
@@ -2535,9 +2541,9 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
         const effortUnavailable = Boolean(frozen.effort && model && !model.supportedReasoningEfforts?.includes(frozen.effort));
         if (
           frozen.connectionId ||
-          frozen.credentialSlotId !== 'antigravity-managed-account' ||
-          frozen.endpointIdentity !== 'antigravity://managed-account' ||
-          frozen.protocolFamily !== 'antigravity_acp' ||
+          frozen.credentialSlotId !== `${frozen.runtimeKind}-managed-account` ||
+          frozen.endpointIdentity !== `${frozen.runtimeKind}://managed-account` ||
+          frozen.protocolFamily !== `${frozen.runtimeKind}_acp` ||
           account?.status !== 'ready' ||
           !model ||
           effortUnavailable
@@ -2547,7 +2553,7 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
             pausedReason: 'semantic_route_changed',
             error: {
               code: 'ASTRA_CONVERSATION_ROUTE_CHANGED',
-              message: account?.message ?? (effortUnavailable ? 'Antigravity 不再提供队列中的思考档位，请重新选择档位。' : '请检查 Google 登录和 Antigravity 模型目录。'),
+              message: account?.message ?? (effortUnavailable ? '当前运行时不再提供队列中的思考档位，请重新选择档位。' : '请检查运行时账号和模型目录。'),
             },
             updatedAt: pausedAt,
           });
@@ -2599,7 +2605,7 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
         workspaceIdentity,
         providerId: frozen.runtimeKind === 'pi' ? `pi:${frozen.connectionId ?? 'custom'}` : frozen.runtimeKind,
         providerModel: frozen.connectionId ? modelRef(frozen.connectionId, frozen.modelId) : frozen.modelId,
-        providerProtocolVersion: frozen.runtimeKind === 'antigravity' ? 'acp' : frozen.runtimeKind === 'copilot' ? 'copilot-sdk' : frozen.runtimeKind === 'codex' ? 'app-server' : piRuntimeWorkerProtocolVersion,
+        providerProtocolVersion: isAcpAgentKind(frozen.runtimeKind) ? 'acp' : frozen.runtimeKind === 'copilot' ? 'copilot-sdk' : frozen.runtimeKind === 'codex' ? 'app-server' : piRuntimeWorkerProtocolVersion,
         providerBinaryVersion: frozen.runtimeKind === 'pi' ? piSdkBinaryVersion : null,
       };
       const lifecycle = conversationExecutionCoordinator.createLifecycle({
@@ -2634,7 +2640,7 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
             cwd: executionRoot,
             prompt: content,
             ...(typeof persisted.goalObjective === 'string' ? { goalObjective: persisted.goalObjective } : {}),
-            model: { sourceId: frozen.runtimeKind === 'antigravity' ? 'antigravity' : frozen.connectionId, modelId: frozen.modelId, displayName: null },
+            model: { sourceId: isAcpAgentKind(frozen.runtimeKind) ? frozen.runtimeKind : frozen.connectionId, modelId: frozen.modelId, displayName: null },
             ...(frozen.effort ? { thinkingLevel: frozen.effort } : {}),
             permissionMode: frozen.permissionMode as 'read-only' | 'auto' | 'auto-review' | 'full-access',
             workMode: frozen.collaborationMode as 'default' | 'plan',
@@ -2653,7 +2659,7 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
             conversation,
             submissionId: head.id,
             content,
-            model: { sourceId: frozen.runtimeKind === 'antigravity' ? 'antigravity' : frozen.connectionId, modelId: frozen.modelId, displayName: null },
+            model: { sourceId: isAcpAgentKind(frozen.runtimeKind) ? frozen.runtimeKind : frozen.connectionId, modelId: frozen.modelId, displayName: null },
             ...(frozen.effort ? { thinkingLevel: frozen.effort } : {}),
             permissionMode: frozen.permissionMode as 'read-only' | 'auto' | 'auto-review' | 'full-access',
             workMode: frozen.collaborationMode as 'default' | 'plan',
@@ -3374,9 +3380,9 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
       if (mappedType === 'plugin.mcp.tool_completed') {
         agentCapabilitySnapshots.create({
           agentKind: isManagedAgentKind(conversation.agentKind) ? conversation.agentKind : 'codex',
-          transportKind: conversation.agentKind === 'antigravity' ? 'rpc' : isManagedAgentKind(conversation.agentKind) ? 'sdk' : 'app_server',
+          transportKind: isAcpAgentKind(conversation.agentKind) ? 'rpc' : isManagedAgentKind(conversation.agentKind) ? 'sdk' : 'app_server',
           supportStatus: 'verified',
-          protocolVersion: conversation.agentKind === 'antigravity' ? 'acp' : conversation.agentKind === 'copilot' ? 'copilot-sdk' : conversation.agentKind === 'pi' ? piRuntimeWorkerProtocolVersion : 'app-server',
+          protocolVersion: isAcpAgentKind(conversation.agentKind) ? 'acp' : conversation.agentKind === 'copilot' ? 'copilot-sdk' : conversation.agentKind === 'pi' ? piRuntimeWorkerProtocolVersion : 'app-server',
           capabilities: { tools: { state: 'supported', reason: 'Plugin MCP 工具完成了真实调用。' } },
           evidence: { source: 'plugin_mcp_tool_completed', conversationId, model: conversation.modelId ?? conversation.providerModel ?? null, eventType: mappedType },
           checkedAt: now().toISOString(),
@@ -3730,6 +3736,7 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     copilotRuntimeManager,
     copilotNativeCoordinator,
     antigravityNativeCoordinator,
+    codeBuddyNativeCoordinator,
     artifactStore,
     appendAuditLog,
     assertCodexAccountReady,
@@ -4307,6 +4314,7 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     piNativeCoordinator,
     copilotNativeCoordinator,
     antigravityNativeCoordinator,
+    codeBuddyNativeCoordinator,
     prepareConversationQueueReroute,
     prepareWorkManagementRuntimeStart,
     prepareWorkspaceGitCommand,

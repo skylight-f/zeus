@@ -87,7 +87,7 @@ export function conversationProcessPresentation(kind: string, detail: unknown, o
                 : 'dynamicToolCall';
   // 宿主已归一化的 MCP 身份交给所有运行时共用的工具清单。
   if (kind === 'tool' && source.type === 'mcpToolCall' && typeof source.server === 'string' && typeof source.tool === 'string') return { type: 'mcpToolCall', payload };
-  if (record.provider === 'antigravity' && kind === 'tool') {
+  if ((record.provider === 'antigravity' || record.provider === 'codebuddy') && kind === 'tool') {
     const toolKind = source.toolKind;
     if (toolKind === 'execute' || source.command) type = 'commandExecution';
     else if (toolKind === 'edit' || toolKind === 'delete' || toolKind === 'move') type = 'fileChange';

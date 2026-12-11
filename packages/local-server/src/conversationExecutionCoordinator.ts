@@ -1,3 +1,4 @@
+import { isAcpAgentKind } from '@astra/ai-runtime';
 import { createHash } from 'node:crypto';
 import { userFacingErrorCause, type CodexBootstrapAdditionalContext, type PortableConversationContext } from '@astra/shared';
 import type { CommandDeliveryRepository, ConversationExecutionRepository, ConversationRuntimeKind, ConversationSubmissionRepository, AstraConversationSubmissionRecord, AstraDatabase } from '@astra/storage';
@@ -276,7 +277,7 @@ export class ConversationExecutionCoordinator {
         await this.options.db.save();
       },
       completeContextCompaction: async (completed) => {
-        if (!contextCompactionPlan || !portableContext || !portableContextId || !submissionId || !segmentId || compactionCompleted || input.route.runtimeKind === 'antigravity') return;
+        if (!contextCompactionPlan || !portableContext || !portableContextId || !submissionId || !segmentId || compactionCompleted || isAcpAgentKind(input.route.runtimeKind)) return;
         applyPortableContextCompaction(portableContext, contextCompactionPlan, completed.summary, input.route.runtimeKind);
         const turnId = stableCompactionTurnId(input.conversationId, segmentId, submissionId);
         const request = this.options.execution.observeModelRequest({

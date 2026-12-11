@@ -525,6 +525,7 @@ export type LocalServerPlatformRouteDependencies = Record<string, any> & {
   copilotNativeCoordinator: ReturnType<typeof createPiNativeConversationCoordinator>;
   /** Antigravity 会话和账号共用同一官方 ACP 进程。 */
   antigravityNativeCoordinator: ReturnType<typeof createPiNativeConversationCoordinator>;
+  codeBuddyNativeCoordinator: ReturnType<typeof createPiNativeConversationCoordinator>;
   conversationChoiceQueries: ConversationChoiceQueryApplication;
   conversationExecution: ConversationExecutionRepository;
   conversationExperts: ConversationExpertRepository;
@@ -748,6 +749,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     piNativeCoordinator,
     copilotNativeCoordinator,
     antigravityNativeCoordinator,
+    codeBuddyNativeCoordinator,
     prepareConversationQueueReroute,
     prepareWorkManagementRuntimeStart,
     prepareWorkspaceGitCommand,
@@ -1589,6 +1591,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       hasConfiguredProvider: () => modelConnections.listMetadata().length > 0,
       listSelectableModels: (selectedModelRef) => modelConnections.listSelectableModels(selectedModelRef),
     },
+    readCodeBuddyModels: () => codeBuddyNativeCoordinator.antigravityDriver?.readAvailableModels() ?? [],
     readAntigravityModels: () => antigravityNativeCoordinator.antigravityDriver?.readAvailableModels() ?? [],
     copilotCatalog: {
       readAccount: () => copilotRuntimeManager.readAccount(),
@@ -2046,7 +2049,21 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
   registerCopilotAccountRoutes({ server, manager: copilotRuntimeManager, readOnlyValidation });
   registerAntigravityAccountRoutes({ server, driver: antigravityNativeCoordinator.antigravityDriver, settings, persist: () => db.save() });
   /** 停止、继续与工具审批返回会话原有的 Provider。 */
-  const managedCoordinatorFor = (kind: ManagedAgentKind) => (kind === 'antigravity' ? antigravityNativeCoordinator : kind === 'copilot' ? copilotNativeCoordinator : piNativeCoordinator);
+  server.get('/api/codebuddy/account', async () => codeBuddyNativeCoordinator.antigravityDriver?.readAccount() ?? { status: 'unavailable', models: [] });
+  server.post('/api/codebuddy/account/refresh', async () => {
+    const catalog = await codeBuddyNativeCoordinator.antigravityDriver?.refreshAccount();
+    if (catalog?.status === 'ready' && settings.getJson('codebuddy.enabled') !== true) {
+      settings.setJson('codebuddy.enabled', true);
+      await db.save();
+    }
+    return catalog ?? { status: 'unavailable', models: [] };
+  });
+  if (settings.getJson('codebuddy.enabled') === true) {
+    server.addHook('onReady', async () => {
+      void codeBuddyNativeCoordinator.antigravityDriver?.refreshAccount();
+    });
+  }
+  const managedCoordinatorFor = (kind: ManagedAgentKind) => (kind === 'codebuddy' ? codeBuddyNativeCoordinator : kind === 'antigravity' ? antigravityNativeCoordinator : kind === 'copilot' ? copilotNativeCoordinator : piNativeCoordinator);
   /** 原生 app-server 与托管客户端共用产品队列和对话操作。 */
   const conversationCoordinatorFor = (kind: unknown) => (isManagedAgentKind(kind) ? managedCoordinatorFor(kind) : codexNativeCoordinator);
   registerAstraPluginRoutes({
@@ -5338,6 +5355,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     try {
       await copilotNativeCoordinator.close();
       await antigravityNativeCoordinator.close();
+      await codeBuddyNativeCoordinator.close();
     } catch (error) {
       cleanupErrors.push(error);
     }

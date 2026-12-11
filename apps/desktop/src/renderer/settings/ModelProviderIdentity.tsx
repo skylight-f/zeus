@@ -8,7 +8,7 @@ import type { SubscriptionSetupProvider } from './useModelSetup.js';
 export function ModelProviderMark({ provider }: { provider: SubscriptionSetupProvider | 'custom' }): React.JSX.Element {
   return (
     <span className="model-provider-symbol" data-provider={provider} aria-hidden="true">
-      {provider === 'custom' ? <PlugsConnectedIcon size={23} /> : null}
+      {provider === 'custom' || provider === 'codebuddy' ? <PlugsConnectedIcon size={23} /> : null}
     </span>
   );
 }
