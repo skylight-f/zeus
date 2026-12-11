@@ -187,6 +187,18 @@ export class KnowledgeRepository {
     });
   }
 
+  /** 只创建目录库元数据，文档由后台扫描完成后写入。 */
+  createDirectoryLibrary(input: KnowledgeLibraryInput, directoryPath: string): string {
+    return this.db.durableTransactionSync(() => {
+      if (this.db.get('SELECT id FROM knowledge_libraries WHERE directory_path = ?', [directoryPath])) {
+        throw new KnowledgeStoreError(409, 'ASTRA_KNOWLEDGE_DUPLICATE_DIRECTORY', '这个目录已经关联到知识库。');
+      }
+      const id = randomUUID();
+      this.writeLibrary(id, input, directoryPath);
+      return id;
+    });
+  }
+
   private writeLibrary(id: string, input: KnowledgeLibraryInput, directoryPath: string | null = null) {
     if (this.db.get('SELECT id FROM knowledge_libraries WHERE name = ? AND id <> ?', [input.name, id])) {
       throw new KnowledgeStoreError(409, 'ASTRA_KNOWLEDGE_DUPLICATE_LIBRARY', '已经有同名知识库。');

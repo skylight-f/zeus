@@ -396,7 +396,7 @@ async function runWithRequestTimeout<T>(init: RequestInit, path: string, traceId
   const timeoutMs =
     method === 'POST' && path === '/api/knowledge/ask'
       ? localApiKnowledgeAnswerTimeoutMs
-      : method === 'POST' && (path === '/api/knowledge/extract-file' || path === '/api/knowledge/directory-libraries' || path.startsWith('/api/knowledge/teams/') || /^\/api\/knowledge\/libraries\/[^/]+\/refresh-directory$/u.test(path))
+      : method === 'POST' && (path === '/api/knowledge/extract-file' || path.startsWith('/api/knowledge/teams/') || /^\/api\/knowledge\/libraries\/[^/]+\/refresh-directory$/u.test(path))
         ? localApiKnowledgeDirectoryTimeoutMs
         : method !== 'GET' && method !== 'HEAD'
           ? localApiWriteAcceptanceTimeoutMs

@@ -689,6 +689,8 @@ export function SidebarNav(props: {
   onCompleteTask?: (taskId: string) => Promise<void>;
   /** 只在真实会话客户端就绪时提供重命名能力。 */
   onRenameConversation?: (conversation: NativeConversationChoice, title: string) => Promise<void>;
+  /** 只在真实会话客户端就绪时提供彻底删除能力。 */
+  onDeleteConversation?: (conversation: NativeConversationChoice) => Promise<void>;
   onNavigate: (target: WorkspaceViewId) => void;
   onOpenAutomaticUpdate: () => void;
   onOpenProjectSection: (project: ProjectRecord, section: ProjectWorkspaceSection, codeMode?: ProjectCodeWorkspaceMode) => void;
@@ -1013,6 +1015,7 @@ export function SidebarNav(props: {
         onArchiveConversation={props.onArchiveConversation}
         onCompleteTask={props.onCompleteTask}
         onRenameConversation={props.onRenameConversation}
+        onDeleteConversation={props.onDeleteConversation}
         language={props.appLanguage}
         compactProjectLabel
         showEmptyState={scopeToCurrentProject}

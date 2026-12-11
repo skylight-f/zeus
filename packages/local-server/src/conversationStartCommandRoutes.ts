@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { unexpectedInputKeys } from './conversationCommandInputKeys.js';
 import { ConversationStartCommandApplication, conversationStartCommandHttpError, conversationStartCommandTypes, type ConversationStartMutationRequest } from './conversationStartCommandApplication.js';
 /** 会话首发的数据约束。 */
 type ProjectParams = { projectId: string };
@@ -226,7 +227,7 @@ function requirePrepared(value: unknown): unknown {
 
 /** 拒绝首发入口未声明的输入字段。 */
 function assertOnlyInputKeys(value: object, allowed: readonly string[], commandType: string): void {
-  const unexpected = Object.keys(value).filter((key) => !allowed.includes(key));
+  const unexpected = unexpectedInputKeys(value, allowed);
   if (unexpected.length === 0) return;
   conversationStartReject(400, 'ASTRA_CONVERSATION_START_COMMAND_INVALID', `${commandType} input contains unsupported fields: ${unexpected.join(', ')}.`);
 }

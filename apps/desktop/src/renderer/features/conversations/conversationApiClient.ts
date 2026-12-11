@@ -1,5 +1,4 @@
 import type { ConversationSystemMessage, ConversationSystemMessageInput, ConversationSystemMessagePage } from '@astra/shared';
-import type { SendConversationMessageResult } from './conversationContracts.js';
 import type { ConversationNavigationSnapshot } from '@astra/shared';
 import type { ConversationHistoryItem } from '../conversations/conversationContracts.js';
 import type {
@@ -67,7 +66,6 @@ export interface ConversationApiClient {
   /** 读取旧会话正文，保留已有历史查看行为。 */
   loadLegacyConversation: (projectId: string, conversationId: string) => Promise<ConversationHistoryItem>;
   /** 向既有普通会话发送消息。 */
-  sendConversationMessage: (projectId: string, conversationId: string, content: string) => Promise<SendConversationMessageResult>;
   loadArchivedConversations: () => Promise<ArchivedConversationChoicesSnapshot>;
   loadProjectConversationChoices: (projectId: string) => Promise<NativeProjectConversationChoicesSnapshot>;
   loadProjectConversationChoiceGroups: (projectId: string) => Promise<NativeProjectConversationChoiceGroupsSnapshot>;
@@ -127,6 +125,8 @@ export interface ConversationApiClient {
   loadNativeConversationChoice: (projectId: string, conversationId: string) => Promise<NativeConversationChoice>;
   archiveNativeConversation: (projectId: string, conversationId: string, options?: { confirmWorktreeCleanup?: boolean }) => Promise<ConversationHistoryItem>;
   restoreConversationArchive: (projectId: string, conversationId: string) => Promise<ConversationHistoryItem>;
+  /** 彻底删除会话及其私有数据，可选确认清理含未提交内容的工作树。 */
+  deleteNativeConversation: (projectId: string, conversationId: string, options?: { confirmWorktreeCleanup?: boolean }) => Promise<void>;
   loadConversationResourcePreview: (projectId: string, conversationId: string, resourceId: string) => Promise<ConversationResourcePreview>;
   loadTurnChangeFilePreview: (projectId: string, conversationId: string, turnId: string, changeSetId: string, fileId: string) => Promise<ConversationResourcePreview>;
   loadTurnChangeSet: (projectId: string, conversationId: string, turnId: string) => Promise<TurnChangeSet>;
@@ -185,8 +185,6 @@ export function createConversationApiClient(transport: LocalApiTransport): Conve
     ensureAutomaticInputSuggestion: (projectId, conversationId, signal) => transport.request('/api/input-suggestions/automatic/ensure', { ...jsonRequest('POST', { projectId, conversationId }), signal }),
     dismissAutomaticInputSuggestion: (projectId, conversationId, completedTurnId, signal) => transport.request('/api/input-suggestions/automatic/dismiss', { ...jsonRequest('POST', { projectId, conversationId, completedTurnId }), signal }),
     loadLegacyConversation: (projectId, conversationId) => transport.request<ConversationHistoryItem>(`/api/projects/${projectId}/conversations/${conversationId}`),
-    sendConversationMessage: (projectId, conversationId, content) =>
-      transport.request<SendConversationMessageResult>(`/api/projects/${projectId}/conversations/${conversationId}/messages`, { method: 'POST', body: JSON.stringify({ content }) }),
     loadArchivedConversations: () => transport.request<ArchivedConversationChoicesSnapshot>('/api/conversations/archived'),
     loadProjectConversationChoices: (projectId) => transport.request(`/api/projects/${encodeURIComponent(projectId)}/conversation-choices`),
     loadProjectConversationChoiceGroups: (projectId) => transport.request(`/api/projects/${encodeURIComponent(projectId)}/conversation-choice-groups`),
@@ -286,6 +284,10 @@ export function createConversationApiClient(transport: LocalApiTransport): Conve
     restoreConversationArchive: async (projectId, conversationId) => {
       const body = await buildConversationCommandRequest({ commandType: conversationClientCommandTypes.restore, conversationId, value: {} });
       return transport.request<ConversationHistoryItem>(`${conversationPath(projectId, conversationId)}/restore`, jsonRequest('POST', body));
+    },
+    deleteNativeConversation: async (projectId, conversationId, options) => {
+      const body = await buildConversationCommandRequest({ commandType: conversationClientCommandTypes.delete, conversationId, value: options?.confirmWorktreeCleanup === true ? { confirmWorktreeCleanup: true } : {} });
+      await transport.request<void>(`${conversationPath(projectId, conversationId)}/delete`, jsonRequest('POST', body));
     },
     loadConversationResourcePreview: (projectId, conversationId, resourceId) => transport.request<ConversationResourcePreview>(`${conversationPath(projectId, conversationId)}/resources/${encodeURIComponent(resourceId)}/preview`),
     loadTurnChangeFilePreview: (projectId, conversationId, turnId, changeSetId, fileId) =>

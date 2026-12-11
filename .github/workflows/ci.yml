@@ -99,6 +99,61 @@ jobs:
         with:
           arch: ${{ matrix.arch }}
       - run: pnpm install --frozen-lockfile
+      - name: 计算 Windows CUA 构建缓存身份
+        id: cua_inputs
+        run: node apps/desktop/scripts/build-computer-native.mjs --cache-info | ForEach-Object { $_.Replace('\', '/') } >> $env:GITHUB_OUTPUT
+      - name: 恢复 Windows CUA 编译成品
+        id: cua_cache
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          # 普通 CI 的缓存与签名发布缓存隔离，成品使用架构与工具链的精确键。
+          path: ${{ steps.cua_inputs.outputs.artifact_path }}
+          key: windows-ci-${{ steps.cua_inputs.outputs.native_key }}
+      - name: 清理未精确命中的 Windows CUA 成品
+        if: ${{ steps.cua_cache.outputs.cache-hit != 'true' }}
+        run: node apps/desktop/scripts/build-computer-native.mjs --clear-artifacts
+      - name: 恢复 Windows Cargo 编译缓存
+        id: cua_cargo_cache
+        if: ${{ steps.cua_cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          # 只恢复编译中间产物与公开依赖，工具链兼容性由现有缓存键约束。
+          path: |
+            ${{ steps.cua_inputs.outputs.cargo_target_path }}
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            ~/.cargo/registry/src
+            ~/.cargo/git/db
+          key: windows-ci-${{ steps.cua_inputs.outputs.cargo_key }}
+          restore-keys: windows-ci-${{ steps.cua_inputs.outputs.cargo_restore_key }}
       # PR CI 没有可信签名凭据，只编译并检查原生架构，不提供不可启动的安装器。
       - name: 编译 Windows 与核对原生产物
+        id: windows_build
         run: pnpm build:windows
+      - name: 保存已验证的 Windows CUA 编译成品
+        if: >-
+          ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') &&
+              steps.windows_build.outcome == 'success' && steps.cua_cache.outputs.cache-hit != 'true' &&
+              steps.cua_cache.outputs.cache-primary-key != '' }}
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: ${{ steps.cua_inputs.outputs.artifact_path }}
+          key: ${{ steps.cua_cache.outputs.cache-primary-key }}
+      - name: 保存已验证的 Windows Cargo 编译缓存
+        if: >-
+          ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') &&
+              steps.windows_build.outcome == 'success' && steps.cua_cache.outputs.cache-hit != 'true' &&
+              steps.cua_cargo_cache.outputs.cache-hit != 'true' && steps.cua_cargo_cache.outputs.cache-primary-key != '' }}
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: |
+            ${{ steps.cua_inputs.outputs.cargo_target_path }}
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            ~/.cargo/registry/src
+            ~/.cargo/git/db
+          key: ${{ steps.cua_cargo_cache.outputs.cache-primary-key }}

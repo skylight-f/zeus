@@ -258,8 +258,8 @@ export interface SessionWorkspaceActions {
   onRemoveAttachment?: (attachment: NativeConversationAttachment) => void;
   onEditQueuedSubmission?: (submissionId: string, content: string, attachments: NativeConversationAttachment[]) => void | Promise<void>;
   onRetryQueuedSubmission?: (submissionId: string) => void | Promise<void>;
-  /** 网络失败停止后，只续跑用户明确选择的最新轮次。 */
-  onRetryFailedTurn?: (providerTurnId: string) => void | Promise<void>;
+  /** 只续接用户明确选择的最新失败或中断轮次。 */
+  onContinueTurn?: (providerTurnId: string) => void | Promise<void>;
   onRetryPendingSend?: (clientUserMessageId: string, intent: 'check' | 'continue') => void | Promise<void>;
   onCancelPendingSend?: (clientUserMessageId: string) => void | Promise<void>;
   onRerouteQueuedSubmission?: (submissionId: string, settings: NativeNextTurnSettings) => void | Promise<void>;
@@ -811,9 +811,9 @@ export function ConnectedSessionWorkspace(props: ConnectedSessionWorkspaceProps)
                       setContinuedHistoryConversationId(conversationId);
                       return connectedActions.onSubmit?.(delivery, settings);
                     },
-                    /** 显式恢复历史失败轮次时，沿用继续输入的控制器与实时连接。 */
-                    onRetryFailedTurn: async (providerTurnId: string) => {
-                      await connectedActions.onRetryFailedTurn?.(providerTurnId);
+                    /** 显式续接历史轮次时，沿用继续输入的控制器与实时连接。 */
+                    onContinueTurn: async (providerTurnId: string) => {
+                      await connectedActions.onContinueTurn?.(providerTurnId);
                       setContinuedHistoryConversationId(conversationId);
                     },
                     onChooseAttachments: connectedActions.onChooseAttachments,
@@ -1131,7 +1131,7 @@ export function createConnectedSessionActions(input: { controller: SessionContro
   };
   return {
     onReconnect: () => settle(input.controller.reconnect()),
-    onRetryFailedTurn: (providerTurnId) => input.controller.retryFailedTurn(providerTurnId).then(() => undefined),
+    onContinueTurn: (providerTurnId) => input.controller.continueTerminalTurn(providerTurnId).then(() => undefined),
     onDraftChange: input.controller.setDraft,
     onSubmit: (delivery, settings) => {
       const currentState = input.controller.getState();
@@ -3543,7 +3543,7 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
                     }
                     onOpenAiSettings={actions.onOpenAiSettings}
                     onReconnect={transcriptInteractionsEnabled ? actions.onReconnect : undefined}
-                    onRetryFailedTurn={transcriptInteractionsEnabled || historyComposerWritable ? actions.onRetryFailedTurn : undefined}
+                    onContinueTurn={transcriptInteractionsEnabled || historyComposerWritable ? actions.onContinueTurn : undefined}
                     onReconnectCodex={transcriptInteractionsEnabled ? actions.onReconnectCodex : undefined}
                     onInterrupt={!props.historyOnly && actions.onInterrupt ? actions.onInterrupt : undefined}
                     onRetryQueuedSubmission={transcriptInteractionsEnabled ? actions.onRetryQueuedSubmission : undefined}

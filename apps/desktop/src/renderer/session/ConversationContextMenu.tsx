@@ -2,12 +2,13 @@ import { platformShortcutLabel } from '../platform.js';
 /**
  * 会话右键菜单组件
  *
- * 提供会话列表项的上下文菜单，仅显示实际接入的重命名和归档操作。
+ * 提供会话列表项的上下文菜单，仅显示实际接入的重命名、归档和删除操作。
  */
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ArchiveIcon as Archive } from '@phosphor-icons/react/dist/csr/Archive';
 import { PencilSimpleIcon as PencilSimple } from '@phosphor-icons/react/dist/csr/PencilSimple';
+import { TrashIcon as Trash } from '@phosphor-icons/react/dist/csr/Trash';
 import { MenuSurface } from '../ui/MenuSurface.js';
 import { ModalPortal } from '../ui/ModalPortal.js';
 import { Button } from '../ui/Button.js';
@@ -37,6 +38,8 @@ export interface ConversationContextMenuProps {
   onRestore?: (conversation: NativeConversationChoice) => void | Promise<void>;
   /** 重命名会话 */
   onRename?: (conversation: NativeConversationChoice, newTitle: string) => void | Promise<void>;
+  /** 彻底删除会话 */
+  onDelete?: (conversation: NativeConversationChoice) => void | Promise<void>;
 }
 
 /** 菜单与重命名弹窗的中英文文案。 */
@@ -52,6 +55,12 @@ const labels = {
     renameCancel: '取消',
     renameSave: '保存',
     renameSaving: '保存中...',
+    delete: '删除',
+    deleteTitle: '删除会话',
+    deleteDescription: '彻底删除该会话及其在本机的资料与索引，无法恢复。源目录文件和用量记录会保留。',
+    deleteCancel: '取消',
+    deleteConfirm: '确认删除',
+    deleteDeleting: '删除中...',
   },
   'en-US': {
     rename: 'Rename',
@@ -64,6 +73,12 @@ const labels = {
     renameCancel: 'Cancel',
     renameSave: 'Save',
     renameSaving: 'Saving...',
+    delete: 'Delete',
+    deleteTitle: 'Delete conversation',
+    deleteDescription: 'Permanently delete this conversation and its local documents and index. This cannot be undone. Source files and usage records are kept.',
+    deleteCancel: 'Cancel',
+    deleteConfirm: 'Delete',
+    deleteDeleting: 'Deleting...',
   },
 } as const;
 
@@ -71,7 +86,7 @@ const labels = {
  * 会话右键菜单
  */
 export function ConversationContextMenu(props: ConversationContextMenuProps) {
-  const { conversation, open, position, onClose, language, onArchive, onRestore, onRename } = props;
+  const { conversation, open, position, onClose, language, onArchive, onRestore, onRename, onDelete } = props;
 
   /** 当前语言下的菜单文案。 */
   const copy = labels[language];
@@ -83,6 +98,10 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
   const [renameBusy, setRenameBusy] = useState(false);
   /** 弹窗进入后定位标题输入框。 */
   const renameInputRef = useRef<HTMLInputElement>(null);
+  /** 删除确认弹窗状态与提交保护。 */
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const deletePending = useRef(false);
 
   // 打开重命名对话框时聚焦输入框
   useEffect(() => {
@@ -99,6 +118,9 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
     if (!open) {
       setRenameDialogOpen(false);
       setRenameDraft(conversation.title);
+      setDeleteDialogOpen(false);
+      setDeleteBusy(false);
+      deletePending.current = false;
     }
   }, [open, conversation.title]);
 
@@ -137,6 +159,31 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
     setRenameDialogOpen(true);
   }
 
+  /** 打开删除确认弹窗。 */
+  function handleDelete(): void {
+    setDeleteDialogOpen(true);
+  }
+
+  /** 确认删除；失败时保留弹窗，错误由全局弹窗呈现。 */
+  function handleDeleteSubmit(event: FormEvent<HTMLFormElement>): void | Promise<void> {
+    event.preventDefault();
+    if (deletePending.current || !onDelete) return;
+    deletePending.current = true;
+    setDeleteBusy(true);
+    return Promise.resolve(onDelete(conversation))
+      .then(() => {
+        setDeleteDialogOpen(false);
+        onClose();
+      })
+      .catch((error: unknown) => {
+        reportApplicationError(error, { language: language === 'zh-CN' ? 'zh-CN' : 'en' });
+      })
+      .finally(() => {
+        deletePending.current = false;
+        setDeleteBusy(false);
+      });
+  }
+
   /** 调用已接入的归档或恢复入口。 */
   function handleArchive(): void | Promise<void> {
     /** 菜单立即关闭，完成回执仍交给调用方观察。 */
@@ -170,6 +217,14 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
               <kbd>{copy.archiveShortcut}</kbd>
             </Button>
           )}
+
+          {/* 彻底删除，与其余操作分隔 */}
+          {onDelete ? (
+            <Button unstyled type="button" role="menuitem" className="conversation-context-menu-danger" onClick={handleDelete}>
+              <Trash aria-hidden="true" />
+              <span>{copy.delete}</span>
+            </Button>
+          ) : null}
         </MenuSurface>,
         menuPortalHost,
       )}
@@ -198,6 +253,38 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
               </Button>
               <Button type="submit" variant="primary" size="regular" busy={renameBusy} disabled={!renameDraft.trim() || renameBusy}>
                 {renameBusy ? copy.renameSaving : copy.renameSave}
+              </Button>
+            </footer>
+          </Form>
+        </ModalPortal>
+      )}
+
+      {/* 删除确认对话框 */}
+      {deleteDialogOpen && (
+        <ModalPortal
+          rootClassName="conversation-rename-dialog-portal-root"
+          backdropClassName="conversation-rename-dialog-backdrop"
+          dismissDisabled={deleteBusy}
+          onDismiss={() => {
+            if (!deleteBusy) setDeleteDialogOpen(false);
+          }}
+          role="alertdialog"
+          aria-labelledby="conversation-delete-dialog-title"
+          aria-describedby="conversation-delete-dialog-description"
+        >
+          <Form className="conversation-rename-dialog astra-solid-form-surface" onSubmit={handleDeleteSubmit}>
+            <header className="conversation-rename-dialog-header">
+              <strong id="conversation-delete-dialog-title">{copy.deleteTitle}</strong>
+            </header>
+            <div className="conversation-rename-dialog-body">
+              <p id="conversation-delete-dialog-description">{copy.deleteDescription}</p>
+            </div>
+            <footer className="conversation-rename-dialog-footer">
+              <Button variant="secondary" size="regular" onClick={() => setDeleteDialogOpen(false)} disabled={deleteBusy}>
+                {copy.deleteCancel}
+              </Button>
+              <Button type="submit" variant="danger" size="regular" busy={deleteBusy} disabled={deleteBusy}>
+                {deleteBusy ? copy.deleteDeleting : copy.deleteConfirm}
               </Button>
             </footer>
           </Form>

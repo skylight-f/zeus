@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { hasExactInputKeys, unexpectedInputKeys } from './conversationCommandInputKeys.js';
 import type { NativeConversationAttachmentInput } from './codexNativeConversationContracts.js';
 import { ConversationDispatchCommandApplication, conversationDispatchCommandHttpError, conversationDispatchCommandTypes, type ConversationDispatchMutationRequest } from './conversationDispatchCommandApplication.js';
 
@@ -462,14 +463,13 @@ export function registerConversationDispatchCommandRoutes(options: {
 }
 
 function assertExactInputKeys(value: object, expected: readonly string[], commandType: string): void {
-  const actual = Object.keys(value).sort();
   const normalized = [...expected].sort();
-  if (actual.length === normalized.length && actual.every((key, index) => key === normalized[index])) return;
+  if (hasExactInputKeys(value, normalized)) return;
   throw routeError('ASTRA_CONVERSATION_DISPATCH_COMMAND_INVALID', `${commandType} input must contain exactly: ${normalized.join(', ')}.`, 400);
 }
 
 function assertOnlyInputKeys(value: object, allowed: readonly string[], commandType: string): void {
-  const unexpected = Object.keys(value).filter((key) => !allowed.includes(key));
+  const unexpected = unexpectedInputKeys(value, allowed);
   if (unexpected.length === 0) return;
   throw routeError('ASTRA_CONVERSATION_DISPATCH_COMMAND_INVALID', `${commandType} input contains unsupported fields: ${unexpected.join(', ')}.`, 400);
 }

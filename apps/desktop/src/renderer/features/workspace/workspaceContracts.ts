@@ -24,13 +24,10 @@ import {
   type GitPatchExport,
   type ConversationHistoryItem,
   type HighRiskGitOperation,
-  type ImportLocalBusinessDataResult,
   type ImportLocalSettingsRequest,
   type ImportLocalSettingsResult,
   type LoadRuntimeSessionsRequest,
-  type LocalBusinessDataSnapshot,
   type LocalSettingsExportSnapshot,
-  type ProjectArchiveConfirmation,
   type ProjectConfig,
   type ProjectDatabaseSecretSnapshot,
   type ProjectRecord,
@@ -43,14 +40,11 @@ import {
   type SecurityAuditLogEntry,
   type SecurityResetResult,
   type SecuritySecretsSnapshot,
-  type SendConversationMessageResult,
   type TaskEventRecord,
   type TaskManagementStatus,
   type TaskRecord,
-  type TaskStatus,
   type TaskTemplateRecord,
   type TelegramNotificationSettings,
-  type TelegramPollingLogEntry,
   type TelegramPollingStatus,
   type TelegramSecuritySettings,
   type TelegramTestConnectionResult,
@@ -68,14 +62,12 @@ import {
   type SettingsCategory,
   type TaskCreateAttachmentCandidate,
   type TaskCreateDraft,
-  type TaskRuntimeControlHandlerResult,
 } from './workspaceSupport.js';
 export type WorkspacePageProps = {
   /** 读取已有会话正文，供历史会话展示使用。 */
   onLoadLegacyConversation?: (projectId: string, conversationId: string) => Promise<ConversationHistoryItem>;
   snapshot?: WorkspaceSnapshot;
   executionHostTransition?: ExecutionHostTransition;
-  onSendConversationMessage?: (projectId: string, conversationId: string, content: string) => Promise<SendConversationMessageResult>;
   nativeConversationClient?: NativeConversationAppClient;
   commandClient?: DashboardClient;
   initialNativeConversationChoices?: NativeConversationChoicesSnapshot[];
@@ -84,13 +76,9 @@ export type WorkspacePageProps = {
   onSubscribeRealtimeEvents?: (onEvent: (event: AstraRealtimeEvent) => void, onConnectionState: (state: AstraRealtimeConnectionState) => void) => (() => void) | void;
   onChooseProjectDirectory?: () => Promise<string | null>;
   onCreateCurrentProject?: (request: CreateProjectRequest) => Promise<WorkspaceSnapshot>;
-  onLoadProjects?: (query?: string) => Promise<ProjectRecord[]>;
   onLoadProject?: (projectId: string) => Promise<ProjectRecord>;
   onLoadProjectConfig?: (projectId: string) => Promise<ProjectConfig>;
   onSaveProjectConfig?: (projectId: string, input: SaveProjectConfigRequest) => Promise<ProjectConfig>;
-  onLoadProjectDatabaseSecret?: (projectId: string) => Promise<ProjectDatabaseSecretSnapshot>;
-  onSaveProjectDatabasePassword?: (projectId: string, password: string) => Promise<ProjectDatabaseSecretSnapshot>;
-  onClearProjectDatabasePassword?: (projectId: string) => Promise<ProjectDatabaseSecretSnapshot>;
   onUpdateProject?: (
     projectId: string,
     input: {
@@ -102,11 +90,8 @@ export type WorkspacePageProps = {
   ) => Promise<WorkspaceSnapshot>;
   onRevealProjectInFinder?: (projectPath: string) => Promise<{ revealed: boolean; path?: string; error?: string }>;
   onDeleteProject?: (projectId: string) => Promise<WorkspaceSnapshot>;
-  onCreateProjectArchiveConfirmation?: (projectId: string) => Promise<ProjectArchiveConfirmation>;
-  onArchiveProject?: (projectId: string) => Promise<WorkspaceSnapshot>;
   onRestoreProject?: (projectId: string) => Promise<WorkspaceSnapshot>;
   onLoadArchivedProjects?: () => Promise<ProjectRecord[]>;
-  onLoadArchivedTasks?: (projectId: string) => Promise<TaskRecord[]>;
   onChooseTaskAttachments?: () => Promise<TaskCreateAttachmentCandidate[]>;
   onChooseConversationResources?: () => Promise<NativeConversationAttachment[]>;
   onAuthorizeTaskFiles?: (files: File[], source: 'paste' | 'drop') => Promise<TaskResourceAuthorizationResult>;
@@ -121,13 +106,7 @@ export type WorkspacePageProps = {
   onLoadTask?: (taskId: string) => Promise<TaskRecord>;
   onUpdateTask?: (taskId: string, input: UpdateTaskRequest) => Promise<WorkspaceSnapshot>;
   onUpdateTaskRelationships?: (taskId: string, input: UpdateTaskRelationshipsRequest) => Promise<WorkspaceSnapshot>;
-  onUpdateTaskTags?: (taskId: string, tags: string[], expectedUpdatedAt: string) => Promise<WorkspaceSnapshot>;
   onDeleteTask?: (taskId: string, input?: DeleteTaskRequest) => Promise<WorkspaceSnapshot>;
-  onRunTask?: (taskId: string) => Promise<TaskRuntimeControlHandlerResult>;
-  onPauseTask?: (taskId: string) => Promise<WorkspaceSnapshot>;
-  onContinueTask?: (taskId: string) => Promise<TaskRuntimeControlHandlerResult>;
-  onCancelTask?: (taskId: string) => Promise<WorkspaceSnapshot>;
-  onRetryTask?: (taskId: string) => Promise<WorkspaceSnapshot>;
   onOpenSource?: (source: { projectRoot?: string; sourceRef: string; lineStart?: number }) => Promise<{
     opened: boolean;
     filePath: string | null;
@@ -147,19 +126,11 @@ export type WorkspacePageProps = {
   onSaveAppShellSettings?: (input: AppShellSettingsSavePayload) => Promise<AppShellSettings>;
   onExportLocalSettings?: () => Promise<LocalSettingsExportSnapshot>;
   onImportLocalSettings?: (input: ImportLocalSettingsRequest) => Promise<ImportLocalSettingsResult>;
-  onExportLocalBusinessData?: () => Promise<LocalBusinessDataSnapshot>;
-  onImportLocalBusinessData?: (input: LocalBusinessDataSnapshot) => Promise<ImportLocalBusinessDataResult>;
   onExportSettingsFile?: (snapshot: LocalSettingsExportSnapshot) => Promise<{ saved: boolean; filePath: string | null }>;
-  onExportBusinessDataFile?: (snapshot: LocalBusinessDataSnapshot) => Promise<{ saved: boolean; filePath: string | null }>;
   onImportSettingsFile?: () => Promise<{
     imported: boolean;
     filePath: string | null;
     snapshot?: LocalSettingsExportSnapshot;
-  }>;
-  onImportBusinessDataFile?: () => Promise<{
-    imported: boolean;
-    filePath: string | null;
-    snapshot?: LocalBusinessDataSnapshot;
   }>;
   onLoadRuntimeAdapters?: () => Promise<AiRuntimeAdapterDescriptor[]>;
   onCheckRuntimeAdapter?: (adapterId: string) => Promise<AiRuntimeAdapterStatus>;
@@ -202,10 +173,6 @@ export type WorkspacePageProps = {
   onClearExternalApiKey?: () => Promise<SecuritySecretsSnapshot>;
   onResetSecurity?: () => Promise<SecurityResetResult>;
   onLoadTelegramPollingStatus?: () => Promise<TelegramPollingStatus>;
-  onLoadTelegramPollingLogs?: () => Promise<TelegramPollingLogEntry[]>;
-  onStartTelegramPolling?: () => Promise<TelegramPollingStatus>;
-  onStopTelegramPolling?: () => Promise<TelegramPollingStatus>;
-  onPollTelegramOnce?: () => Promise<TelegramPollingStatus>;
   onTestTelegramConnection?: () => Promise<TelegramTestConnectionResult>;
   onLoadTelegramNotificationSettings?: () => Promise<TelegramNotificationSettings>;
   onSaveTelegramNotificationSettings?: (input: TelegramNotificationSettings) => Promise<TelegramNotificationSettings>;
@@ -213,10 +180,7 @@ export type WorkspacePageProps = {
   onSaveTelegramSecuritySettings?: (input: TelegramSecuritySettings) => Promise<TelegramSecuritySettings>;
   onLoadTaskTemplates?: (projectId?: string) => Promise<TaskTemplateRecord[]>;
   onLoadTaskEvents?: (taskId: string) => Promise<TaskEventRecord[]>;
-  onUpdateTaskStatus?: (taskId: string, status: TaskStatus) => Promise<WorkspaceSnapshot>;
   onUpdateTaskManagementStatus?: (taskId: string, status: TaskManagementStatus, expectedUpdatedAt: string, confirmWorktreeCleanup?: boolean, reopenConversationId?: string) => Promise<WorkspaceSnapshot>;
-  onArchiveTask?: (taskId: string) => Promise<WorkspaceSnapshot>;
-  onRestoreTask?: (taskId: string) => Promise<WorkspaceSnapshot>;
   onCreateGitConfirmation?: (operation: HighRiskGitOperation, message?: string) => Promise<GitOperationConfirmation>;
   onConfirmGitOperation?: (confirmationId: string) => Promise<GitOperationConfirmation>;
   onRejectGitOperation?: (confirmationId: string, reason?: string) => Promise<GitOperationConfirmation>;

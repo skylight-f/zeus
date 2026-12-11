@@ -157,6 +157,19 @@ export interface KnowledgeModelOption {
   label: string;
 }
 
+/** 建库请求只返回库编号，目录扫描与落库在后台进行。 */
+export interface KnowledgeDirectoryCreateResult {
+  id: string;
+}
+
+/** 目录后台扫描的进度，供界面轮询并决定何时刷新资料列表。 */
+export interface KnowledgeDirectoryProgress {
+  running: boolean;
+  indexed?: number;
+  skipped?: number;
+  error?: string;
+}
+
 export interface KnowledgeDirectorySync {
   id: string;
   indexed: number;

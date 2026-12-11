@@ -35,9 +35,16 @@ async function readBytes(path: string, limit: number): Promise<Buffer | null> {
   return bytes;
 }
 
-export async function scanKnowledgeDirectory(selectedPath: string, expectedPath?: string, ocrExecutable?: string) {
+/** 解析并校验目录根路径，供建库请求同步校验与后台扫描复用。 */
+export async function resolveKnowledgeDirectoryRoot(selectedPath: string): Promise<string> {
   const root = isAbsolute(selectedPath) ? await realpath(selectedPath).catch(() => null) : null;
-  if (!root || root === parse(root).root || (expectedPath && expectedPath !== root)) throw directoryError('无法访问已选目录，请确认目录仍在原位置。');
+  if (!root || root === parse(root).root) throw directoryError('无法访问已选目录，请确认目录仍在原位置。');
+  return root;
+}
+
+export async function scanKnowledgeDirectory(selectedPath: string, expectedPath?: string, ocrExecutable?: string) {
+  const root = await resolveKnowledgeDirectoryRoot(selectedPath);
+  if (expectedPath && expectedPath !== root) throw directoryError('无法访问已选目录，请确认目录仍在原位置。');
   const files = new Map<string, KnowledgeDocumentInput | null>();
   const directories = [root];
   let visited = 0;

@@ -123,7 +123,7 @@ export interface ConversationTranscriptProps {
   /** 本地连接预算耗尽后由用户手动重新连接。 */
   onReconnect?: () => void | Promise<void>;
   /** 最新网络失败轮次的显式续跑入口。 */
-  onRetryFailedTurn?: (providerTurnId: string) => void | Promise<void>;
+  onContinueTurn?: (providerTurnId: string) => void | Promise<void>;
   onReconnectCodex?: () => void | Promise<void>;
   onInterrupt?: (turnId: string) => void | Promise<void>;
   onRetryQueuedSubmission?: (submissionId: string) => void | Promise<void>;
@@ -463,6 +463,8 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
         .at(-1),
     [props.state.turnsByProviderId],
   );
+  const canContinueTurn = props.onContinueTurn && !props.state.activeTurnId && !props.state.queue?.submissions.some((submission) => ['queued', 'paused', 'dispatching', 'active'].includes(submission.status));
+  const interruptedTurnId = latestTurn?.status === 'interrupted' ? latestTurn.providerTurnId : null;
   const queuedSubmissions = useMemo(() => visibleQueuedSubmissions(props.state.queue), [props.state.queue]);
   /** 正文与排队卡片使用同一轮次状态；接管的提交不能同时出现在会话时间线。 */
   const composerQueue = useMemo(
@@ -1462,11 +1464,8 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
         />
       );
     if (row.kind === 'turn_failure') {
-      /** 最新明确失败的轮次允许手动续跑；错误分类只解释原因，不隐藏恢复入口。 */
-      const retryable =
-        // 送达尚未核对的提交只开放原恢复入口，不能从旧失败卡发起另一条续接。
-        !props.state.queue?.submissions.some((submission) => ['queued', 'paused', 'dispatching', 'active'].includes(submission.status)) && !props.state.activeTurnId && latestTurn?.providerTurnId === row.turnId;
-      return <TurnFailureCard failure={row.failure} occurredAt={row.occurredAt} language={props.language} onRetry={retryable && props.onRetryFailedTurn ? () => props.onRetryFailedTurn?.(row.turnId) : undefined} />;
+      const retryable = canContinueTurn && latestTurn?.providerTurnId === row.turnId;
+      return <TurnFailureCard failure={row.failure} occurredAt={row.occurredAt} language={props.language} onRetry={retryable ? () => props.onContinueTurn?.(row.turnId) : undefined} />;
     }
     /** 邻近视口的预读失败留在原位；只有显式跳转失败才生成系统消息。 */
     if (row.kind === 'navigation_placeholder')
@@ -1863,6 +1862,7 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
             </ConversationNotice>
           ) : null}
           {interactionAuthorityMissing && props.state.activeTurnId ? <InteractionAuthorityMissingNotice language={props.language} turnId={props.state.activeTurnId} onInterrupt={props.onInterrupt} /> : null}
+          {canContinueTurn && interruptedTurnId ? <TurnContinuationActions key={interruptedTurnId} language={props.language} onContinue={() => props.onContinueTurn?.(interruptedTurnId)} /> : null}
           <span ref={latestContentMarkerRef} className="session-latest-content-marker" aria-hidden="true" />
         </section>
         {showNavigation ? <ConversationNavigation key={props.state.conversationId} entries={navigationEntries} activeRowKey={activeNavigationKey} language={props.language} shellRef={shellRef} onNavigate={navigateToEntry} /> : null}
@@ -2069,41 +2069,48 @@ export function SystemMessageNotice(props: { message: ConversationSystemMessageI
 
 /** 终态说明沿用本轮发生时间及用户发起的恢复操作。 */
 function TurnFailureCard(props: { failure: NativeTurnFailureSnapshot; occurredAt: string; language: SessionUiLanguage; onRetry?: () => void | Promise<void> }) {
-  /** 请求提交期间禁用重复点击，失败原因保留在原提示中。 */
-  const [pending, setPending] = useState(false);
-  /** 手动续跑失败不能覆盖原轮次的官方错误。 */
-  const [retryError, setRetryError] = useState<unknown>(null);
-  /** 续跑沿用会话的耐久发送链路，未知结果不产生第二个提交。 */
-  async function retry(): Promise<void> {
-    if (pending || !props.onRetry) return;
-    setPending(true);
-    setRetryError(null);
-    try {
-      await props.onRetry();
-    } catch (error) {
-      setRetryError(error);
-    } finally {
-      setPending(false);
-    }
-  }
-  /** 错误名称和详情入口使用同一语言。 */
   const zh = props.language === 'zh-CN';
   return (
     <ConversationNotice label={zh ? '本轮执行失败' : 'Turn failed'}>
       <VisibleApplicationError error={{ ...props.failure, occurredAt: props.occurredAt }} language={zh ? 'zh-CN' : 'en'} detailsLabel={zh ? '查看详情' : 'View details'} />
-      <span className="session-message-delivery-actions">
-        {retryError ? (
-          <Button unstyled type="button" className="application-error-details-link" onClick={() => reportApplicationError(retryError, { language: zh ? 'zh-CN' : 'en', showDetails: true })}>
-            {zh ? '重试失败原因' : 'Retry failure details'}
-          </Button>
-        ) : null}
-        {props.onRetry ? (
-          <Button unstyled type="button" disabled={pending} onClick={() => retry()}>
-            {pending ? (zh ? '正在重试…' : 'Retrying…') : zh ? '重试' : 'Retry'}
-          </Button>
-        ) : null}
-      </span>
+      <TurnContinuationActions language={props.language} onContinue={props.onRetry} retry />
     </ConversationNotice>
+  );
+}
+
+function TurnContinuationActions(props: { language: SessionUiLanguage; onContinue?: () => void | Promise<void>; retry?: boolean }) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const zh = props.language === 'zh-CN';
+  const label = props.retry ? (zh ? '重试' : 'Retry') : zh ? '继续' : 'Continue';
+  const pendingLabel = props.retry ? (zh ? '正在重试…' : 'Retrying…') : zh ? '正在继续…' : 'Continuing…';
+
+  async function continueTurn(): Promise<void> {
+    if (pending || !props.onContinue) return;
+    setPending(true);
+    setError(null);
+    try {
+      await props.onContinue();
+    } catch (cause) {
+      setError(cause);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <span className="session-message-delivery-actions">
+      {error ? (
+        <Button unstyled type="button" className="application-error-details-link" onClick={() => reportApplicationError(error, { language: zh ? 'zh-CN' : 'en', showDetails: true })}>
+          {zh ? `${label}失败原因` : `${label} failure details`}
+        </Button>
+      ) : null}
+      {props.onContinue ? (
+        <Button unstyled type="button" disabled={pending} onClick={() => continueTurn()}>
+          {pending ? pendingLabel : label}
+        </Button>
+      ) : null}
+    </span>
   );
 }
 

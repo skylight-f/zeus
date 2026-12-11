@@ -451,7 +451,7 @@ export interface SessionController {
   answerAsyncQuestion(item: NativeSessionItemBuffer, answers: AsyncQuestionAnswer['answers'], asNewMessage?: boolean, answerAttachments?: Record<string, NativeConversationAttachment[]>): Promise<NativeOperationAcceptance | void>;
   retryPendingSend(clientUserMessageId: string, intent: 'check' | 'continue'): Promise<NativeOperationAcceptance | void>;
   /** 已失败轮次显式续跑，保留草稿与原轮次的发送事实。 */
-  retryFailedTurn(providerTurnId: string): Promise<NativeOperationAcceptance | void>;
+  continueTerminalTurn(providerTurnId: string): Promise<NativeOperationAcceptance | void>;
   cancelPendingSend(clientUserMessageId: string): Promise<void>;
   editQueuedSubmission(submissionId: string, content: string, attachments?: NativeConversationAttachment[]): Promise<NativeQueueSnapshot>;
   retryQueuedSubmission(submissionId: string): Promise<NativeQueueSnapshot>;
@@ -624,6 +624,8 @@ export function createSessionController(options: CreateSessionControllerOptions)
   }));
   /** 发送占用释放后，显示记录独立保留到同一持久正文到达。 */
   let acceptedDisplaySends: PendingSendEnvelope[] = persisted.acceptedDisplaySends ?? [];
+  let acceptedDisplayReceiptCheckRunning = false;
+  let acceptedDisplayReceiptCheckRequested = false;
   let pendingBrowserCommentMarks = persisted.pendingBrowserCommentMarks ?? [];
   const cachedStateCandidate =
     options.initialCachedState?.projectId === options.projectId &&
@@ -1089,10 +1091,12 @@ export function createSessionController(options: CreateSessionControllerOptions)
     }
     const previousThreadId = state.providerThreadId;
     const previousTransportKind = state.snapshot?.transportKind ?? null;
+    const previousQueue = state.queue;
     const next = sessionReducer(state, action);
     if (next === state) return;
     state = next;
     if (reconcileAcceptedDisplays()) persistDraft();
+    if (state.queue && state.queue !== previousQueue) void reconcileMissingAcceptedDisplays();
     if (state.providerThreadId !== previousThreadId || (state.snapshot?.transportKind ?? null) !== previousTransportKind) identityEpoch += 1;
     if (renderBatchActive) renderBatchChanged = true;
     else for (const listener of listeners) listener();
@@ -1137,30 +1141,50 @@ export function createSessionController(options: CreateSessionControllerOptions)
     }
   }
 
-  /** 持久正文或明确终态清理显示账本；替代提交按权威队列同步换代。 */
+  /** 当前正文接管后释放显示账本。 */
   function reconcileAcceptedDisplays(): boolean {
-    let changed = false;
-    const retained = acceptedDisplaySends.flatMap((envelope) => {
-      if (selectHasConfirmedUserMessage(state, envelope.clientUserMessageId) || (state.snapshot && envelopeWasTerminalWithoutProviderFact(state.snapshot, envelope))) {
-        changed = true;
-        return [];
-      }
-      const submissionId = envelope.acceptance?.submission?.id;
-      const replacement = submissionId ? state.queue?.submissions.find((submission) => submission.replacementOfSubmissionId === submissionId) : undefined;
-      if (!replacement) return [envelope];
-      const replacementDisplay = replacementDisplayEnvelope(envelope, replacement);
-      changed = true;
-      return replacementDisplay ? [replacementDisplay] : [];
-    });
-    if (!changed) return false;
+    const retained = acceptedDisplaySends.filter((envelope) => !selectHasConfirmedUserMessage(state, envelope.clientUserMessageId));
+    if (retained.length === acceptedDisplaySends.length) return false;
     acceptedDisplaySends = retained;
     return true;
+  }
+
+  /** 队列只包含仍待处理的提交；缺席时读取该消息的回执后才能撤下气泡。 */
+  async function reconcileMissingAcceptedDisplays(): Promise<void> {
+    if (disposed || !options.client.loadNativeSubmissionReceipt || acceptedDisplaySends.length === 0) return;
+    acceptedDisplayReceiptCheckRequested = true;
+    if (acceptedDisplayReceiptCheckRunning) return;
+    acceptedDisplayReceiptCheckRunning = true;
+    try {
+      while (acceptedDisplayReceiptCheckRequested && !disposed) {
+        acceptedDisplayReceiptCheckRequested = false;
+        const queuedIds = new Set(state.queue?.submissions.map((submission) => submission.id));
+        for (const envelope of acceptedDisplaySends) {
+          if (disposed) return;
+          const submissionId = envelope.acceptance?.submission?.id;
+          if (!submissionId || queuedIds.has(submissionId)) continue;
+          try {
+            const receipt = await readEnvelopeReceipt(envelope, submissionId);
+            if (disposed || !receipt || !acceptedDisplaySends.includes(envelope)) continue;
+            if (!receipt.hasTranscriptEntry && receipt.status !== 'cancelled' && receipt.status !== 'deleted') continue;
+            removeAcceptedDisplay(submissionId, envelope.clientUserMessageId);
+            dispatch({ type: 'send_terminal', clientUserMessageId: envelope.clientUserMessageId });
+            persistDraft();
+          } catch {
+            // 读取失败保留气泡，下次权威队列更新时重查。
+          }
+        }
+      }
+    } finally {
+      acceptedDisplayReceiptCheckRunning = false;
+    }
   }
 
   /** 接纳回执释放发送占用时，按稳定身份保存唯一显示记录。 */
   function retainAcceptedDisplay(envelope: PendingSendEnvelope): void {
     if (selectHasConfirmedUserMessage(state, envelope.clientUserMessageId)) return;
     acceptedDisplaySends = [...acceptedDisplaySends.filter((candidate) => candidate.clientUserMessageId !== envelope.clientUserMessageId), envelope];
+    if (state.queue) void reconcileMissingAcceptedDisplays();
   }
 
   /** 明确删除或替换提交时同步移除旧显示记录，防止冷恢复复活。 */
@@ -1845,14 +1869,11 @@ export function createSessionController(options: CreateSessionControllerOptions)
 
   /** 历史分页不能决定已接收消息的送达状态；只读回执也不会重放旧消息。 */
   async function reconcileSubmissionReceipt(envelope: PendingSendEnvelope): Promise<boolean> {
-    const load = options.client.loadNativeSubmissionReceipt;
     const submissionId = envelope.acceptance?.submission?.id;
-    if (!load || !submissionId) return false;
-    const receipt = await withSessionTimeout(load(options.projectId, options.conversationId, submissionId), conversationHydrationTimeoutMs, () => new ConversationHydrationTimeoutError());
+    if (!submissionId) return false;
+    const receipt = await readEnvelopeReceipt(envelope, submissionId);
+    if (!receipt) return false;
     if (disposed || !recoverableSend(envelope.clientUserMessageId)) return true;
-    if (receipt.id !== submissionId || receipt.conversationId !== options.conversationId || receipt.clientUserMessageId !== envelope.clientUserMessageId) {
-      throw new Error('消息提交回执身份不一致，已保留草稿，请重新连接后再试。');
-    }
     if (submissionIsDurableEnvelopeEvidence(receipt)) {
       finalizeDurableEnvelope(envelope);
       return true;
@@ -1862,6 +1883,16 @@ export function createSessionController(options: CreateSessionControllerOptions)
       return true;
     }
     return false;
+  }
+
+  async function readEnvelopeReceipt(envelope: PendingSendEnvelope, submissionId: string): Promise<NativeSubmissionReceipt | null> {
+    const load = options.client.loadNativeSubmissionReceipt;
+    if (!load) return null;
+    const receipt = await withSessionTimeout(load(options.projectId, options.conversationId, submissionId), conversationHydrationTimeoutMs, () => new ConversationHydrationTimeoutError());
+    if (receipt.id !== submissionId || receipt.conversationId !== options.conversationId || receipt.clientUserMessageId !== envelope.clientUserMessageId) {
+      throw new Error('消息提交回执身份不一致，已保留草稿，请重新连接后再试。');
+    }
+    return receipt;
   }
 
   /** 已接收消息只核对回执与权威快照；销账成功返回 true，仍未收敛返回 false 交给静默重试。 */
@@ -3974,18 +4005,18 @@ export function createSessionController(options: CreateSessionControllerOptions)
       return sendOrDeferEnvelope(envelope);
     },
     retryPendingSend,
-    /** 用户点击重试后，沿用已有耐久发送链路继续最新失败请求。 */
-    async retryFailedTurn(providerTurnId) {
+    /** 沿用耐久发送链路续接最新失败或中断的轮次。 */
+    async continueTerminalTurn(providerTurnId) {
       /** 历史浏览按需订阅实时事件，续接前先接入，保留后续回复与重连进度。 */
       await ensureRealtimeConnection();
       /** 先取得权威终态；旧失败卡片不能在其他轮次运行时重新派发。 */
       await applyAuthoritativeSnapshot(await loadConversationForHydration());
-      /** 只续跑最新的明确失败，不自动重放未知送达或已完成的请求。 */
+      /** 只续接最新的明确终态，不重放未知送达或已完成的请求。 */
       const turn = state.snapshot?.turns.toSorted((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id)).at(-1);
-      if (turn?.providerTurnId !== providerTurnId || turn.status !== 'failed') throw new Error('该轮次已改变，请检查当前会话后重试。');
+      if (turn?.providerTurnId !== providerTurnId || (turn.status !== 'failed' && turn.status !== 'interrupted')) throw new Error('该轮次已改变，请检查当前会话后继续。');
       if (activeOperation || sendOperations.size > 0 || deferredSends.length || state.queue?.submissions.some((submission) => ['queued', 'paused', 'dispatching', 'active'].includes(submission.status)))
         throw new Error('请先处理尚未确认的消息。');
-      /** 同一失败轮次的重复点击和重启复用发送身份。 */
+      /** 同一轮次的重复点击和重启复用发送身份。 */
       const identity = `connection-retry:${providerTurnId}`;
       // 恢复是系统动作，不创建本地用户气泡，也不消耗正在编辑的草稿。
       return runOperation(

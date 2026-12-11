@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto';
-import { commandEnvelopeSchemaGeneration, parseCommandEnvelope, type CommandEnvelope, type CommandScopeKind } from '@astra/shared';
+import { commandEnvelopeSchemaGeneration, type CommandEnvelope, type CommandScopeKind } from '@astra/shared';
 import { currentDatabasePerformanceTraceId, type CommandDeliveryRepository } from '@astra/storage';
+import { hashProviderCommandRequest, parseStoredProviderCommandEnvelope, providerCommandId, providerCommandIdempotencyKey } from './providerCommandIdentity.js';
 
 export type PiProviderCommandOperation = 'session_open' | 'session_compact' | 'run_start' | 'run_steer' | 'run_interrupt';
 
@@ -181,9 +181,9 @@ export class PiProviderCommandApplicationService {
   ) {}
 
   prepare(input: PreparePiProviderCommandInput): PiProviderCommandAttempt {
-    const requestSha256 = sha256(canonicalJson(input.requestIdentity));
+    const requestSha256 = hashProviderCommandRequest(input.requestIdentity);
     const traceIdentity = input.traceIdentity === undefined ? currentDatabasePerformanceTraceId() : input.traceIdentity;
-    const commandId = stableCommandId(this.providerKind, input.operation, input.scope.kind, input.scope.id, input.commandKey);
+    const commandId = providerCommandId(this.providerKind, input.operation, input.scope, input.commandKey);
     const freshEnvelope: CommandEnvelope<PiProviderCommandPayload> = {
       schemaGeneration: commandEnvelopeSchemaGeneration,
       commandId,
@@ -191,7 +191,7 @@ export class PiProviderCommandApplicationService {
       actor: { kind: 'local_api', id: 'astra-local-server' },
       scope: input.scope,
       expectedRevision: null,
-      idempotencyKey: stableIdempotencyKey(this.providerKind, input.operation, input.idempotencyKey),
+      idempotencyKey: providerCommandIdempotencyKey(this.providerKind, input.operation, input.idempotencyKey),
       issuedAt: input.issuedAt,
       traceIdentity,
       payload: {
@@ -202,7 +202,9 @@ export class PiProviderCommandApplicationService {
       },
     };
     const existing = this.commandDeliveries.get(commandId);
-    const envelope = existing ? parseStoredEnvelope(existing.inbox.envelopeJson, freshEnvelope) : freshEnvelope;
+    const envelope = existing
+      ? parseStoredProviderCommandEnvelope(existing.inbox.envelopeJson, freshEnvelope, () => commandError('ASTRA_PI_PROVIDER_COMMAND_IDENTITY_CONFLICT', '既有 Pi Provider 命令与当前请求身份不一致，拒绝重放。'))
+      : freshEnvelope;
     const prepared = this.commandDeliveries.acceptAndPrepare({
       envelope,
       requestSha256,
@@ -213,24 +215,6 @@ export class PiProviderCommandApplicationService {
     });
     return new PiProviderCommandAttempt(this.commandDeliveries, input.operation, commandId, prepared.outbox.id, envelope.traceIdentity ?? null, input.providerGenerationId, this.providerKind, this.now, this.redactSensitiveText);
   }
-}
-
-function parseStoredEnvelope(serialized: string, expected: CommandEnvelope<PiProviderCommandPayload>): CommandEnvelope<PiProviderCommandPayload> {
-  const parsed = parseCommandEnvelope<PiProviderCommandPayload>(JSON.parse(serialized) as unknown);
-  if (
-    parsed.commandId !== expected.commandId ||
-    parsed.commandType !== expected.commandType ||
-    parsed.scope.kind !== expected.scope.kind ||
-    parsed.scope.id !== expected.scope.id ||
-    parsed.idempotencyKey !== expected.idempotencyKey ||
-    parsed.payload.provider !== expected.payload.provider ||
-    parsed.payload.operation !== expected.payload.operation ||
-    parsed.payload.resourceId !== expected.payload.resourceId ||
-    parsed.payload.requestSha256 !== expected.payload.requestSha256
-  ) {
-    throw commandError('ASTRA_PI_PROVIDER_COMMAND_IDENTITY_CONFLICT', '既有 Pi Provider 命令与当前请求身份不一致，拒绝重放。');
-  }
-  return parsed;
 }
 
 function commandType(providerKind: 'pi' | 'copilot' | 'antigravity' | 'codebuddy', operation: PiProviderCommandOperation): string {
@@ -246,30 +230,6 @@ function commandType(providerKind: 'pi' | 'copilot' | 'antigravity' | 'codebuddy
     case 'run_interrupt':
       return `provider.${providerKind}.run.interrupt`;
   }
-}
-
-function stableCommandId(providerKind: 'pi' | 'copilot' | 'antigravity' | 'codebuddy', operation: PiProviderCommandOperation, scopeKind: string, scopeId: string, commandKey: string): string {
-  return `command_${providerKind}_${operation}_${sha256(canonicalJson([scopeKind, scopeId, commandKey])).slice(0, 32)}`;
-}
-
-function stableIdempotencyKey(providerKind: 'pi' | 'copilot' | 'antigravity' | 'codebuddy', operation: PiProviderCommandOperation, value: string): string {
-  return `${providerKind}:${operation}:${sha256(value)}`;
-}
-
-function canonicalJson(value: unknown): string {
-  if (value === null || typeof value !== 'object') {
-    const encoded = JSON.stringify(value);
-    return encoded === undefined ? JSON.stringify(String(value)) : encoded;
-  }
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
-  return `{${Object.entries(value as Record<string, unknown>)
-    .sort(([left], [right]) => left.localeCompare(right))
-    .map(([key, entry]) => `${JSON.stringify(key)}:${canonicalJson(entry)}`)
-    .join(',')}}`;
-}
-
-function sha256(value: string): string {
-  return createHash('sha256').update(value).digest('hex');
 }
 
 function serializeError(error: unknown, redactSensitiveText: (value: string) => { text: string }): Record<string, unknown> {

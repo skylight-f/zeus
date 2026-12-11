@@ -117,17 +117,9 @@ async function renderWithClient(
             onCreateCurrentProject={async (request) => {
               return changed({ projects: [await client.projects.createProject(request)] });
             }}
-            onArchiveProject={async (projectId) => {
-              await client.projects.archiveProject(projectId);
-              return changed({ removedProjectIds: [projectId] });
-            }}
-            onLoadProjects={(query) => client.projects.loadProjects({ query })}
             onLoadProject={(projectId) => client.projects.loadProject(projectId)}
             onLoadProjectConfig={(projectId) => client.projects.loadProjectConfig(projectId)}
             onSaveProjectConfig={(projectId, input) => client.projects.saveProjectConfig(projectId, input)}
-            onLoadProjectDatabaseSecret={(projectId) => client.projects.loadProjectDatabaseSecret(projectId)}
-            onSaveProjectDatabasePassword={(projectId, password) => client.projects.saveProjectDatabasePassword(projectId, password)}
-            onClearProjectDatabasePassword={(projectId) => client.projects.clearProjectDatabasePassword(projectId)}
             onUpdateProject={async (projectId, input) => {
               return changed({ projects: [await client.projects.updateProject(projectId, input)] });
             }}
@@ -136,12 +128,10 @@ async function renderWithClient(
               await client.projects.deleteProject(projectId);
               return changed({ removedProjectIds: [projectId] });
             }}
-            onCreateProjectArchiveConfirmation={(projectId) => client.projects.createProjectArchiveConfirmation(projectId)}
             onRestoreProject={async (projectId) => {
               return changed({ projects: [await client.projects.restoreProject(projectId)] });
             }}
             onLoadArchivedProjects={() => client.projects.loadArchivedProjects()}
-            onLoadArchivedTasks={(projectId) => client.tasks.loadArchivedTasks(projectId)}
             onAuthorizeTaskFiles={(files, source) => window.astra?.authorizeTaskFiles?.(files, source) ?? Promise.resolve({ resources: [], failedCount: files.length })}
             onMaterializeTaskResources={(resources) => window.astra?.materializeTaskResources?.(resources) ?? Promise.resolve([])}
             onReadTaskClipboardResources={(keepLongText) => window.astra?.readTaskClipboardResources?.(keepLongText) ?? Promise.resolve({ resources: [], text: '' })}
@@ -206,42 +196,11 @@ async function renderWithClient(
             onUpdateTaskRelationships={async (taskId, input) => {
               return changed({ tasks: [await client.tasks.updateTaskRelationships(taskId, input)] });
             }}
-            onUpdateTaskTags={async (taskId, tags, expectedUpdatedAt) => {
-              return changed({ tasks: [await client.tasks.updateTaskTags(taskId, tags, expectedUpdatedAt)] });
-            }}
             onDeleteTask={async (taskId, input) => {
               const result = await client.tasks.deleteTask(taskId, input);
               return changed({ removedTaskIds: result.deletedTaskIds, tasks: await Promise.all(result.movedChildTaskIds.map((id) => client.tasks.loadTask(id))) });
             }}
-            onRunTask={async (taskId) => {
-              const result = await client.tasks.runTask(taskId);
-              return {
-                snapshot: changed({ tasks: [result.task] }),
-                task: result.task,
-                conversation: result.conversation,
-                runtimeError: result.runtimeError,
-              };
-            }}
-            onPauseTask={async (taskId) => {
-              return changed({ tasks: [await client.tasks.pauseTask(taskId)] });
-            }}
-            onContinueTask={async (taskId) => {
-              const result = await client.tasks.continueTask(taskId);
-              return {
-                snapshot: changed({ tasks: [result.task] }),
-                task: result.task,
-                conversation: result.conversation,
-                runtimeError: result.runtimeError,
-              };
-            }}
-            onCancelTask={async (taskId) => {
-              return changed({ tasks: [await client.tasks.cancelTask(taskId)] });
-            }}
-            onRetryTask={async (taskId) => {
-              return changed({ tasks: [await client.tasks.retryTask(taskId)] });
-            }}
             onLoadLegacyConversation={(projectId, conversationId) => client.loadLegacyConversation(projectId, conversationId)}
-            onSendConversationMessage={(projectId, conversationId, content) => client.sendConversationMessage(projectId, conversationId, content)}
             onSubscribeRealtimeEvents={(onEvent, onConnectionState) => client.subscribeEvents(onEvent, onConnectionState)}
             onOpenSource={(source) => openSourceInMain({ astra: window.astra, source })}
             onLoadTaskTemplates={(projectId) => client.loadTaskTemplates(projectId)}
@@ -260,12 +219,8 @@ async function renderWithClient(
             onActivateCodexConfig={() => client.activateCodexConfig()}
             onExportLocalSettings={() => client.settings.exportLocalSettings()}
             onImportLocalSettings={(input) => client.settings.importLocalSettings(input)}
-            onExportLocalBusinessData={() => client.exportLocalBusinessData()}
-            onImportLocalBusinessData={(input) => client.importLocalBusinessData(input)}
             onExportSettingsFile={(snapshot) => window.astra?.exportSettingsSnapshotToFile?.(snapshot) ?? Promise.resolve({ saved: false, filePath: null })}
-            onExportBusinessDataFile={(snapshot) => window.astra?.exportSettingsSnapshotToFile?.(snapshot) ?? Promise.resolve({ saved: false, filePath: null })}
             onImportSettingsFile={() => window.astra?.importSettingsSnapshotFromFile?.() ?? Promise.resolve({ imported: false, filePath: null })}
-            onImportBusinessDataFile={() => window.astra?.importBusinessDataSnapshotFromFile?.() ?? Promise.resolve({ imported: false, filePath: null })}
             onLoadRuntimeAdapters={() => client.loadRuntimeAdapters()}
             onCheckRuntimeAdapter={(adapterId) => client.checkRuntimeAdapter(adapterId)}
             onLoadRuntimeSessions={(input) => client.loadRuntimeSessions(input)}
@@ -297,28 +252,14 @@ async function renderWithClient(
             onClearExternalApiKey={() => client.clearExternalApiKey()}
             onResetSecurity={() => client.resetSecurity()}
             onLoadTelegramPollingStatus={() => client.loadTelegramPollingStatus()}
-            onLoadTelegramPollingLogs={() => client.loadTelegramMessages()}
-            onStartTelegramPolling={() => client.startTelegramPolling()}
-            onStopTelegramPolling={() => client.stopTelegramPolling()}
-            onPollTelegramOnce={() => client.pollTelegramOnce()}
             onTestTelegramConnection={() => client.testTelegramConnection()}
             onLoadTelegramNotificationSettings={() => client.loadTelegramNotificationSettings()}
             onSaveTelegramNotificationSettings={(input) => client.saveTelegramNotificationSettings(input)}
             onLoadTelegramSecuritySettings={() => client.loadTelegramSecuritySettings()}
             onSaveTelegramSecuritySettings={(input) => client.saveTelegramSecuritySettings(input)}
             onLoadTaskEvents={(taskId) => client.tasks.loadTaskEvents(taskId)}
-            onUpdateTaskStatus={async (taskId, status) => {
-              return changed({ tasks: [await client.tasks.updateTaskStatus(taskId, status)] });
-            }}
             onUpdateTaskManagementStatus={async (taskId, status, expectedUpdatedAt, confirmWorktreeCleanup, reopenConversationId) => {
               return changed({ tasks: [await client.tasks.updateTaskManagementStatus(taskId, status, expectedUpdatedAt, confirmWorktreeCleanup, reopenConversationId)] });
-            }}
-            onArchiveTask={async (taskId) => {
-              await client.tasks.archiveTask(taskId);
-              return changed({ removedTaskIds: [taskId] });
-            }}
-            onRestoreTask={async (taskId) => {
-              return changed({ tasks: [await client.tasks.restoreTask(taskId)] });
             }}
             onCreateGitConfirmation={(operation, message) =>
               client.git.createGitConfirmation({

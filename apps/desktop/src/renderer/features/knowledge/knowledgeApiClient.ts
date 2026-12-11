@@ -1,5 +1,7 @@
 import type {
   KnowledgeAnswer,
+  KnowledgeDirectoryCreateResult,
+  KnowledgeDirectoryProgress,
   KnowledgeDirectorySync,
   KnowledgeDocument,
   KnowledgeDocumentInput,
@@ -33,8 +35,9 @@ export function createKnowledgeApiClient(transport: LocalApiTransport) {
   return {
     listLibraries: () => transport.request<KnowledgeLibrary[]>(`${base}/libraries`),
     createLibrary: (input: KnowledgeLibraryInput) => transport.request<{ id: string }>(`${base}/libraries`, jsonRequest('POST', input)),
-    createDirectoryLibrary: (input: KnowledgeLibraryInput, directoryPath: string) => transport.request<KnowledgeDirectorySync>(`${base}/directory-libraries`, jsonRequest('POST', { ...input, directoryPath })),
+    createDirectoryLibrary: (input: KnowledgeLibraryInput, directoryPath: string) => transport.request<KnowledgeDirectoryCreateResult>(`${base}/directory-libraries`, jsonRequest('POST', { ...input, directoryPath })),
     refreshDirectory: (id: string, revision: number) => transport.request<KnowledgeDirectorySync>(`${library(id)}/refresh-directory`, jsonRequest('POST', { revision })),
+    getDirectoryProgress: (id: string) => transport.request<KnowledgeDirectoryProgress>(`${library(id)}/directory-progress`),
     updateLibrary: (id: string, revision: number, input: KnowledgeLibraryInput) => transport.request<{ id: string }>(library(id), jsonRequest('PUT', { ...input, revision })),
     deleteLibrary: (id: string, revision: number) => transport.request<void>(`${library(id)}?revision=${revision}`, { method: 'DELETE' }),
     listDocuments: (id: string) => transport.request<KnowledgeDocumentSummary[]>(documents(id)),

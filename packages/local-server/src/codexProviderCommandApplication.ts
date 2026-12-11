@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto';
-import { commandEnvelopeSchemaGeneration, parseCommandEnvelope, userFacingErrorCause, type CommandEnvelope, type CommandScopeKind } from '@astra/shared';
+import { commandEnvelopeSchemaGeneration, userFacingErrorCause, type CommandEnvelope, type CommandScopeKind } from '@astra/shared';
 import { currentDatabasePerformanceTraceId, type CommandDeliveryReceiptRecord, type CommandDeliveryRepository, type AstraDatabase } from '@astra/storage';
+import { hashProviderCommandRequest, parseStoredProviderCommandEnvelope, providerCommandId, providerCommandIdempotencyKey } from './providerCommandIdentity.js';
 
 export type CodexProviderCommandOperation = 'thread_start' | 'thread_archive' | 'thread_unarchive' | 'thread_compact' | 'turn_start' | 'turn_steer' | 'turn_interrupt' | 'goal_set' | 'goal_clear' | 'server_request_response';
 
@@ -141,9 +141,9 @@ export class CodexProviderCommandApplicationService {
     input: ExecuteCodexProviderCommandBase<unknown>,
     destinationKind: 'provider_session' | 'provider_turn',
   ): { state: 'prepared'; outboxId: string; traceIdentity: string | null } | { state: 'accepted_replay'; receipt: CommandDeliveryReceiptRecord } {
-    const requestSha256 = sha256(canonicalJson(input.requestIdentity));
+    const requestSha256 = hashProviderCommandRequest(input.requestIdentity);
     const traceIdentity = input.traceIdentity === undefined ? currentDatabasePerformanceTraceId() : input.traceIdentity;
-    const commandId = stableCommandId(input.operation, input.scope.kind, input.scope.id, input.commandKey);
+    const commandId = providerCommandId('codex', input.operation, input.scope, input.commandKey);
     const freshEnvelope: CommandEnvelope<CodexProviderCommandPayload> = {
       schemaGeneration: commandEnvelopeSchemaGeneration,
       commandId,
@@ -151,13 +151,15 @@ export class CodexProviderCommandApplicationService {
       actor: { kind: 'local_api', id: 'astra-local-server' },
       scope: input.scope,
       expectedRevision: null,
-      idempotencyKey: `codex:${input.operation}:${sha256(input.idempotencyKey)}`,
+      idempotencyKey: providerCommandIdempotencyKey('codex', input.operation, input.idempotencyKey),
       issuedAt: input.issuedAt,
       traceIdentity,
       payload: { provider: 'codex', operation: input.operation, resourceId: input.resourceId, requestSha256 },
     };
     const existing = this.commandDeliveries.get(commandId);
-    const envelope = existing ? parseStoredEnvelope(existing.inbox.envelopeJson, freshEnvelope) : freshEnvelope;
+    const envelope = existing
+      ? parseStoredProviderCommandEnvelope(existing.inbox.envelopeJson, freshEnvelope, () => commandError('ASTRA_CODEX_PROVIDER_COMMAND_IDENTITY_CONFLICT', '既有 Codex Provider 命令与当前请求身份不一致，拒绝重放。'))
+      : freshEnvelope;
     try {
       const prepared = this.commandDeliveries.acceptAndPrepare({
         envelope,
@@ -193,46 +195,8 @@ export class CodexProviderCommandApplicationService {
   }
 }
 
-function parseStoredEnvelope(serialized: string, expected: CommandEnvelope<CodexProviderCommandPayload>): CommandEnvelope<CodexProviderCommandPayload> {
-  const parsed = parseCommandEnvelope<CodexProviderCommandPayload>(JSON.parse(serialized) as unknown);
-  if (
-    parsed.commandId !== expected.commandId ||
-    parsed.commandType !== expected.commandType ||
-    parsed.scope.kind !== expected.scope.kind ||
-    parsed.scope.id !== expected.scope.id ||
-    parsed.idempotencyKey !== expected.idempotencyKey ||
-    parsed.payload.provider !== 'codex' ||
-    parsed.payload.operation !== expected.payload.operation ||
-    parsed.payload.resourceId !== expected.payload.resourceId ||
-    parsed.payload.requestSha256 !== expected.payload.requestSha256
-  ) {
-    throw commandError('ASTRA_CODEX_PROVIDER_COMMAND_IDENTITY_CONFLICT', '既有 Codex Provider 命令与当前请求身份不一致，拒绝重放。');
-  }
-  return parsed;
-}
-
 function commandType(operation: CodexProviderCommandOperation): string {
   return `provider.codex.${operation.replaceAll('_', '.')}`;
-}
-
-function stableCommandId(operation: CodexProviderCommandOperation, scopeKind: string, scopeId: string, commandKey: string): string {
-  return `command_codex_${operation}_${sha256(canonicalJson([scopeKind, scopeId, commandKey])).slice(0, 32)}`;
-}
-
-function canonicalJson(value: unknown): string {
-  if (value === null || typeof value !== 'object') {
-    const encoded = JSON.stringify(value);
-    return encoded === undefined ? JSON.stringify(String(value)) : encoded;
-  }
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
-  return `{${Object.entries(value as Record<string, unknown>)
-    .sort(([left], [right]) => left.localeCompare(right))
-    .map(([key, entry]) => `${JSON.stringify(key)}:${canonicalJson(entry)}`)
-    .join(',')}}`;
-}
-
-function sha256(value: string): string {
-  return createHash('sha256').update(value).digest('hex');
 }
 
 function requiredIdentity(value: unknown, field: string): string {

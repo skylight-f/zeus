@@ -16,6 +16,7 @@ export const conversationCommandTypes = {
   providerThreadRestore: 'conversation.provider_thread.restore',
   archive: 'conversation.archive',
   restore: 'conversation.restore',
+  delete: 'conversation.delete',
   rename: 'conversation.rename',
   /** 记录 Astra 系统消息或补充恢复事实。 */
   systemMessageSave: 'conversation.system_message.save',

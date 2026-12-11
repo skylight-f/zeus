@@ -1,4 +1,3 @@
-import type { AiRuntimeSession } from '../runtime/runtimeContracts.js';
 import type { NativeProjectConversationChoicesSnapshot, NativeConversationChoicesSnapshot } from '../../session/sessionTypes.js';
 
 export interface NativeProjectConversationChoiceGroupsSnapshot {
@@ -40,9 +39,4 @@ export interface ConversationMessage {
   source: string;
   metadata: Record<string, unknown>;
   createdAt: string;
-}
-export interface SendConversationMessageResult {
-  conversation: ConversationHistoryItem;
-  runtimeSession?: AiRuntimeSession;
-  runtimeError?: { message: string };
 }

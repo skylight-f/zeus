@@ -1,6 +1,7 @@
 import { parseConversationSystemMessage, type ConversationSystemMessageInput, type ConversationSystemMessage } from '@astra/shared';
 import { assertContextCapacity } from '@astra/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { hasExactInputKeys, unexpectedInputKeys } from './conversationCommandInputKeys.js';
 import type {
   ConversationCollaborationMode,
   ConversationGoalRepository,
@@ -79,7 +80,7 @@ interface ProviderThreadRestoreResult {
 
 interface AppendConversationAuditInput {
   actorType: 'local_api';
-  action: 'conversation.archived' | 'conversation.restored';
+  action: 'conversation.archived' | 'conversation.restored' | 'conversation.deleted';
   resourceType: 'conversation';
   resourceId: string;
   payload: { projectId: string; conversationId: string };
@@ -93,7 +94,18 @@ export function registerConversationCommandRoutes(options: {
   tasks: Pick<TaskRepository, 'getById'>;
   conversations: Pick<
     ConversationRepository,
-    'getById' | 'getRecordById' | 'getNextTurnSettings' | 'setSessionFileEditGrant' | 'updateNextTurnSettings' | 'updatePermissionMode' | 'updateCollaborationMode' | 'acknowledgeAttention' | 'archive' | 'restore' | 'updateTitle'
+    | 'getById'
+    | 'getRecordById'
+    | 'getNextTurnSettings'
+    | 'setSessionFileEditGrant'
+    | 'updateNextTurnSettings'
+    | 'updatePermissionMode'
+    | 'updateCollaborationMode'
+    | 'acknowledgeAttention'
+    | 'archive'
+    | 'restore'
+    | 'deleteConversation'
+    | 'updateTitle'
   >;
   /** 在命令事务内写系统消息与耐久事件。 */
   saveSystemMessage(conversationId: string, input: ConversationSystemMessageInput): ConversationSystemMessage;
@@ -110,6 +122,8 @@ export function registerConversationCommandRoutes(options: {
   archiveNativeConversation(conversation: AstraConversationRecord, beforeExternalWrite?: () => void): Promise<void>;
   /** Provider 归档前完成目录检查，归档确认后执行同一清理计划。 */
   prepareConversationArchive(conversation: AstraConversationRecord, confirmed: boolean): Promise<(beforeExternalWrite?: () => void) => Promise<void>>;
+  /** 删除前先归档 Provider 线程；本地记录由路由在资源清理完成后删除。 */
+  archiveNativeConversationForDeletion(conversation: AstraConversationRecord, beforeExternalWrite?: () => void): Promise<void>;
   /** 纯本地恢复不记录外部写出。 */
   restoreNativeConversation(conversation: AstraConversationRecord, beforeExternalWrite?: () => void): Promise<void>;
   /** 模型变更前校验会话已冻结预算，不修改任何持久状态。 */
@@ -397,6 +411,56 @@ export function registerConversationCommandRoutes(options: {
     return executeLifecycle(request, reply, 'restore');
   });
 
+  /** 彻底删除会话：命令回执模式与归档一致，但成功后会话记录不再存在。 */
+  server.post('/api/projects/:projectId/conversations/:conversationId/delete', async (request: FastifyRequest<{ Params: ConversationParams; Body: ConversationMutationRequest<ConversationLifecycleInput> }>, reply) => {
+    try {
+      const parsed = parseCommand(request, conversationCommandTypes.delete);
+      assertExpectedRevision(parsed, null);
+      assertOnlyInputKeys(parsed.input, ['confirmWorktreeCleanup'], parsed.command.commandType);
+      if (parsed.input.confirmWorktreeCleanup !== undefined && typeof parsed.input.confirmWorktreeCleanup !== 'boolean') throw routeError('ASTRA_CONVERSATION_COMMAND_INVALID', 'confirmWorktreeCleanup must be a boolean.', 400);
+      requireProject(request.params.projectId);
+      /**
+       * 会话身份检查延迟到 beforeWrite：已接纳的命令重放时会话已删除，
+       * executeExternal 走 accepted_replay 分支直接返回原回执，不再要求记录存在。
+       */
+      let taskId: string | null = null;
+      /** 清理计划只在本次命令接纳时创建，重试重新检查目录与共享使用者。 */
+      let cleanup: ((beforeExternalWrite?: () => void) => Promise<void>) | undefined;
+      await application.executeExternal({
+        parsed,
+        destinationId: 'conversation-delete-application',
+        resourceId: request.params.conversationId,
+        manualExternalWriteStart: true,
+        beforeWrite: async () => {
+          requireProject(request.params.projectId);
+          const current = requireConversation(request.params);
+          taskId = current.taskId;
+          cleanup = await options.prepareConversationArchive(current, parsed.input.confirmWorktreeCleanup === true);
+        },
+        invoke: async (beforeExternalWrite) => {
+          const current = requireConversation(request.params);
+          /** 先归档 Provider、清理工作树和待发消息，全部成功后才删除本地记录。 */
+          await options.archiveNativeConversationForDeletion(current, beforeExternalWrite);
+          await cleanup?.(beforeExternalWrite);
+          options.conversations.deleteConversation(current.id);
+          return { conversationId: current.id, deleted: true };
+        },
+        isExplicitRejection: isConversationLifecycleExplicitRejection,
+        mutateAcceptedBusinessState: (accepted) => {
+          options.publishNativeEvent('conversation.deleted', {
+            conversationId: accepted.conversationId,
+            projectId: request.params.projectId,
+            taskId,
+          });
+          appendLifecycleAudit('delete', request.params.projectId, accepted.conversationId);
+        },
+      });
+      return reply.code(204).send();
+    } catch (error) {
+      return sendRouteError(reply, error);
+    }
+  });
+
   async function executeLifecycle(request: FastifyRequest<{ Params: ConversationParams; Body: ConversationMutationRequest<ConversationLifecycleInput> }>, reply: FastifyReply, action: 'archive' | 'restore') {
     try {
       const parsed = parseCommand(request, action === 'archive' ? conversationCommandTypes.archive : conversationCommandTypes.restore);
@@ -506,10 +570,10 @@ export function registerConversationCommandRoutes(options: {
     return { goal, timeline: options.goals.listEvents(conversation.id), capability: options.goalCapability(conversation) };
   }
 
-  function appendLifecycleAudit(action: 'archive' | 'restore', projectId: string, conversationId: string): void {
+  function appendLifecycleAudit(action: 'archive' | 'restore' | 'delete', projectId: string, conversationId: string): void {
     options.appendAuditLog({
       actorType: 'local_api',
-      action: action === 'archive' ? 'conversation.archived' : 'conversation.restored',
+      action: action === 'archive' ? 'conversation.archived' : action === 'restore' ? 'conversation.restored' : 'conversation.deleted',
       resourceType: 'conversation',
       resourceId: conversationId,
       payload: { projectId, conversationId },
@@ -576,14 +640,13 @@ function assertExpectedRevision(parsed: ParsedConversationMutation<object>, expe
 }
 
 function assertExactInputKeys(value: object, expected: readonly string[], commandType: string): void {
-  const actual = Object.keys(value).sort();
   const normalizedExpected = [...expected].sort();
-  if (actual.length === normalizedExpected.length && actual.every((key, index) => key === normalizedExpected[index])) return;
+  if (hasExactInputKeys(value, normalizedExpected)) return;
   throw routeError('ASTRA_CONVERSATION_COMMAND_INVALID', `${commandType} input must contain exactly: ${normalizedExpected.join(', ')}.`, 400);
 }
 
 function assertOnlyInputKeys(value: object, allowed: readonly string[], commandType: string): void {
-  const unexpected = Object.keys(value).filter((key) => !allowed.includes(key));
+  const unexpected = unexpectedInputKeys(value, allowed);
   if (unexpected.length > 0) throw routeError('ASTRA_CONVERSATION_COMMAND_INVALID', `${commandType} input contains unsupported fields: ${unexpected.sort().join(', ')}.`, 400);
 }
 

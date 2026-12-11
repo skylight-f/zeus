@@ -65,6 +65,8 @@ export interface ProjectConversationTreeProps {
   onCompleteTask?: (taskId: string) => Promise<void>;
   /** 重命名会话 */
   onRenameConversation?: (conversation: NativeConversationChoice, newTitle: string) => Promise<void> | void;
+  /** 彻底删除会话 */
+  onDeleteConversation?: (conversation: NativeConversationChoice) => Promise<void> | void;
   language: SessionUiLanguage;
   compactProjectLabel?: boolean;
   query?: string;
@@ -96,6 +98,7 @@ const labels = {
     archive: '归档会话',
     archiveLegacyUnavailable: '旧版只读会话无法与 Codex 线程同步归档',
     archiving: '正在归档',
+    deleting: '正在删除',
     completeTask: '将任务标记为已完成',
     completingTask: '正在完成任务',
     showMore: '展开更多',
@@ -120,6 +123,7 @@ const labels = {
     archive: 'Archive conversation',
     archiveLegacyUnavailable: 'Legacy read-only conversations cannot be archived together with their Codex thread',
     archiving: 'Archiving',
+    deleting: 'Deleting',
     completeTask: 'Mark task as completed',
     completingTask: 'Completing task',
     showMore: 'Show more',
@@ -199,6 +203,12 @@ export function ProjectConversationTree(props: ProjectConversationTreeProps) {
     /** 客户端就绪后才有持久化归档入口。 */
     const archive = props.onArchiveConversation;
     if (archive) return runRowAction(conversation.id, copy.archiving, () => archive(conversation));
+  }
+
+  /** 彻底删除会话与归档共用行内进度与错误反馈。 */
+  function deleteConversation(conversation: NativeConversationChoice): Promise<void> | undefined {
+    const remove = props.onDeleteConversation;
+    if (remove) return runRowAction(conversation.id, copy.deleting, () => remove(conversation));
   }
 
   /** 右键菜单处理 */
@@ -354,6 +364,7 @@ export function ProjectConversationTree(props: ProjectConversationTreeProps) {
         language={props.language as ConversationContextMenuLanguage}
         onArchive={props.onArchiveConversation && contextMenuState && resolveConversationTreeRuntimeState(contextMenuState.conversation, props.conversationStates) !== 'legacy_readonly' ? archiveConversation : undefined}
         onRename={props.onRenameConversation}
+        onDelete={props.onDeleteConversation ? deleteConversation : undefined}
       />
     </>
   );

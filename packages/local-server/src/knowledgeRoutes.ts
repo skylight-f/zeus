@@ -5,6 +5,7 @@ import {
   knowledgeImportBatchLimit,
   knowledgeScanByteLimit,
   knowledgeSearchModes,
+  type KnowledgeDirectoryProgress,
   type KnowledgeDirectorySync,
   type KnowledgeDocumentInput,
   type KnowledgeLibraryInput,
@@ -14,7 +15,7 @@ import {
 import type { KnowledgeRepository, KnowledgeTeamRepository } from '@astra/storage';
 import type { FastifyInstance } from 'fastify';
 import { createCodexTextPool, type CodexTextGenerationOptions } from './gitCommitCodexGeneration.js';
-import { scanKnowledgeDirectory } from './knowledgeDirectory.js';
+import { resolveKnowledgeDirectoryRoot, scanKnowledgeDirectory } from './knowledgeDirectory.js';
 import { knowledgeFileFormat, parseKnowledgeFile } from './knowledgeFile.js';
 import { buildKnowledgeGraph, buildKnowledgeVectorIndex, listKnowledgeEmbeddingModels, retrieveKnowledge } from './knowledgeRetrieval.js';
 import { registerKnowledgeTeamRoutes } from './knowledgeTeams.js';
@@ -75,6 +76,7 @@ function searchMode(value: unknown): KnowledgeSearchMode {
 type LibraryParams = { libraryId: string };
 type DocumentParams = LibraryParams & { documentId: string };
 type IndexRun = { task?: Promise<void>; controller: AbortController; error?: string };
+type DirectoryRun = { task?: Promise<void>; controller: AbortController; indexed?: number; skipped?: number; error?: string };
 
 export function registerKnowledgeRoutes(options: {
   server: FastifyInstance;
@@ -96,11 +98,13 @@ export function registerKnowledgeRoutes(options: {
   let extracting = false;
   const codexPool = createCodexTextPool();
   const indexRuns = new Map<string, IndexRun>();
+  const directoryRuns = new Map<string, DirectoryRun>();
   const pendingVectorRefreshes = new Set<string>();
   server.addHook('onClose', async () => {
     pendingVectorRefreshes.clear();
-    for (const run of indexRuns.values()) run.controller.abort();
-    await Promise.allSettled([codexPool.close(), ...[...indexRuns.values()].map(({ task }) => task)]);
+    const runs = [...indexRuns.values(), ...directoryRuns.values()];
+    for (const run of runs) run.controller.abort();
+    await Promise.allSettled([codexPool.close(), ...runs.map(({ task }) => task)]);
   });
 
   function requireWritable() {
@@ -173,19 +177,38 @@ export function registerKnowledgeRoutes(options: {
     throw unavailable();
   }
 
-  async function syncDirectory(path: string, target: Parameters<KnowledgeRepository['syncDirectory']>[2]): Promise<KnowledgeDirectorySync> {
+  function directoryBusyError(): never {
+    throw Object.assign(new Error('已有目录正在建立索引，请稍后重试。'), { statusCode: 409, code: 'ASTRA_KNOWLEDGE_INDEX_BUSY' });
+  }
+
+  function directoryErrorMessage(error: unknown): string {
+    return error instanceof Error && /^([\p{Script=Han}]|Ollama)/u.test(error.message) ? error.message : '目录索引失败，请检查目录和服务后重试。';
+  }
+
+  async function performDirectorySync(root: string, target: Parameters<KnowledgeRepository['syncDirectory']>[2]): Promise<KnowledgeDirectorySync> {
+    const { files, indexed, skipped } = await scanKnowledgeDirectory(root, root, options.ocrExecutable);
     requireWritable();
-    if (indexing) throw Object.assign(new Error('已有目录正在建立索引，请稍后重试。'), { statusCode: 409, code: 'ASTRA_KNOWLEDGE_INDEX_BUSY' });
-    indexing = true;
-    try {
-      const { root, files, indexed, skipped } = await scanKnowledgeDirectory(path, 'id' in target ? path : undefined, options.ocrExecutable);
-      requireWritable();
-      const id = repository.syncDirectory(root, files, target);
-      scheduleVectorRefresh(id);
-      return { id, indexed, skipped };
-    } finally {
-      indexing = false;
-    }
+    const id = repository.syncDirectory(root, files, target);
+    scheduleVectorRefresh(id);
+    return { id, indexed, skipped };
+  }
+
+  function startDirectoryRun(id: string, root: string, target: { id: string; revision: number }): void {
+    const controller = new AbortController();
+    const run: DirectoryRun = { controller };
+    run.task = performDirectorySync(root, target)
+      .then(({ indexed, skipped }) => {
+        run.indexed = indexed;
+        run.skipped = skipped;
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) run.error = directoryErrorMessage(error);
+      })
+      .finally(() => {
+        run.task = undefined;
+        indexing = false;
+      });
+    directoryRuns.set(id, run);
   }
 
   server.get(`${base}/libraries`, () => repository.listLibraries());
@@ -219,15 +242,36 @@ export function registerKnowledgeRoutes(options: {
     return reply.code(201).send({ id: repository.saveLibrary(libraryInput(request.body)) });
   });
   server.post<{ Body: unknown }>(`${base}/directory-libraries`, async (request, reply) => {
+    requireWritable();
     const body = record(request.body);
     const path = body.directoryPath;
     if (typeof path !== 'string' || path.length > 4096 || path.includes('\0')) inputError('请选择有效的本地目录。');
-    return reply.code(201).send(await syncDirectory(path, { input: libraryInput(body) }));
+    const input = libraryInput(body);
+    const root = await resolveKnowledgeDirectoryRoot(path);
+    if (indexing) directoryBusyError();
+    indexing = true;
+    let id: string;
+    try {
+      id = repository.createDirectoryLibrary(input, root);
+    } catch (error) {
+      indexing = false;
+      throw error;
+    }
+    startDirectoryRun(id, root, { id, revision: 1 });
+    return reply.code(201).send({ id });
   });
   server.post<{ Params: LibraryParams; Body: unknown }>(`${base}/libraries/:libraryId/refresh-directory`, async (request) => {
     const id = request.params.libraryId;
     const expectedRevision = revision(record(request.body).revision);
-    return syncDirectory(repository.requireDirectory(id, expectedRevision), { id, revision: expectedRevision });
+    requireWritable();
+    const path = repository.requireDirectory(id, expectedRevision);
+    if (indexing || directoryRuns.get(id)?.task) directoryBusyError();
+    indexing = true;
+    try {
+      return await performDirectorySync(path, { id, revision: expectedRevision });
+    } finally {
+      indexing = false;
+    }
   });
   server.put<{ Params: LibraryParams; Body: unknown }>(`${base}/libraries/:libraryId`, async (request) => {
     requireWritable();
@@ -265,6 +309,15 @@ export function registerKnowledgeRoutes(options: {
     return retrieveKnowledge(repository, libraryId, query, searchMode(request.query.mode), 24, AbortSignal.timeout(13_000));
   });
   server.get(`${base}/embedding-models`, async () => (await listKnowledgeEmbeddingModels()).map(({ model }) => model));
+  server.get<{ Params: LibraryParams }>(`${base}/libraries/:libraryId/directory-progress`, (request) => {
+    const run = directoryRuns.get(request.params.libraryId);
+    return {
+      running: Boolean(run?.task),
+      ...(run?.indexed === undefined ? {} : { indexed: run.indexed }),
+      ...(run?.skipped === undefined ? {} : { skipped: run.skipped }),
+      ...(run?.error ? { error: run.error } : {}),
+    } satisfies KnowledgeDirectoryProgress;
+  });
   server.get<{ Params: LibraryParams }>(`${base}/libraries/:libraryId/vector`, (request) => ({ ...indexProgress(request.params.libraryId, 'vector'), model: repository.vectorModels(request.params.libraryId)[0]?.model ?? null }));
   server.post<{ Params: LibraryParams; Body: unknown }>(`${base}/libraries/:libraryId/vector`, (request, reply) => {
     const id = request.params.libraryId;

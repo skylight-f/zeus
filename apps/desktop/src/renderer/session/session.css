@@ -13286,6 +13286,16 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   z-index: 100;
 }
 
+/* 删除会话的危险菜单项，与归档等操作区分 */
+.conversation-context-menu .conversation-context-menu-danger {
+  color: var(--danger-color, #d13438);
+}
+
+.conversation-rename-dialog-body p {
+  margin: 0;
+  line-height: 1.5;
+}
+
 /* 重命名对话框 */
 .conversation-rename-dialog-portal-root {
   position: fixed;

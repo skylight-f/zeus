@@ -32,6 +32,7 @@ export const conversationEventTypeRegistry = {
     'conversation.thread.changed',
     'conversation.thread.archived',
     'conversation.thread.unarchived',
+    'conversation.deleted',
     'conversation.transport.changed',
     'conversation.turn.started',
     'conversation.system_message.updated',

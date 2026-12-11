@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "typecheck": "tsc -b",
     "build": "pnpm -r --if-present build",
+    "build:dev": "pnpm -r --filter \"./packages/**\" --if-present build && pnpm --filter @astra/desktop build:dev",
     "package:mac": "pnpm --filter @astra/desktop package:mac",
     "package:mac:test": "pnpm --filter @astra/desktop package:mac:test",
     "package:mac:release": "pnpm --filter @astra/desktop package:mac:release",

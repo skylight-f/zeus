@@ -404,6 +404,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     applyThirdPartyTaskExtract,
     archiveConversation,
     renameConversation,
+    deleteConversation,
     authorizeTaskCreateFiles,
     changedFiles,
     chooseProjectDirectoryForCreate,
@@ -1222,6 +1223,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
           onArchiveConversation={props.nativeConversationClient ? archiveConversation : undefined}
           onCompleteTask={props.onUpdateTaskManagementStatus ? completeSidebarTask : undefined}
           onRenameConversation={props.nativeConversationClient ? renameConversation : undefined}
+          onDeleteConversation={props.nativeConversationClient ? deleteConversation : undefined}
           onNavigate={handleMainNavigate}
           onOpenAutomaticUpdate={() => openAutomaticUpdateIndicatorInMain({ astra: globalThis.window.astra })}
           onOpenProjectSection={openProjectSection}

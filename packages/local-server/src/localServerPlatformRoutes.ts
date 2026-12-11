@@ -620,6 +620,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     conversationRuntime,
     archiveNativeConversation,
     prepareConversationArchive,
+    archiveNativeConversationForDeletion,
     buildRuntimeProcessEnv,
     commandDeliveries,
     createReleaseNotesCapability,
@@ -1713,6 +1714,19 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     readSubmissionReceipt: (conversationId, submissionId) => {
       const submission = conversationSubmissions.getById(submissionId);
       if (!submission || submission.conversationId !== conversationId) return null;
+      // 按正式显示位置确认接管，已分页移出首屏的正文也能释放本地气泡。
+      const hasTranscriptEntry = Boolean(
+        db.get(
+          `SELECT 1 FROM conversation_model_history AS history
+           JOIN conversation_transcript_aliases AS alias ON alias.conversation_id = history.conversation_id
+             AND alias.source_domain = 'model_history' AND alias.source_scope = history.segment_id AND alias.source_id = history.id AND alias.facet = 'body'
+           JOIN conversation_transcript_entries AS entry ON entry.conversation_id = alias.conversation_id AND entry.id = alias.entry_id
+           WHERE history.conversation_id = ? AND history.submission_id = ? AND history.role = 'user'
+             AND entry.kind = 'ordinary_input' AND entry.removed_revision IS NULL AND entry.display_order IS NOT NULL
+           LIMIT 1`,
+          [conversationId, submissionId],
+        ),
+      );
       return {
         id: submission.id,
         conversationId: submission.conversationId,
@@ -1720,6 +1734,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
         status: submission.status,
         pausedReason: submission.pausedReason,
         providerTurnId: submission.providerTurnId,
+        hasTranscriptEntry,
       };
     },
     readExecutionContext: async (conversationId) => {
@@ -2143,6 +2158,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     },
     archiveNativeConversation,
     prepareConversationArchive,
+    archiveNativeConversationForDeletion,
     restoreNativeConversation,
     validateContextCapacity: async (conversation, model) => {
       if (conversation.contextCapacityTokens === null) return;

@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 /* global process */
-import { chmod, copyFile, cp, mkdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, cp, mkdir, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { promisify } from 'node:util';
 import { prepareComputerNativeArtifacts, resolveComputerNativeBuildInputs } from './build-computer-native.mjs';
 
 /** 桌面应用构建根目录。 */
@@ -20,66 +22,7 @@ await rm(outputDirectory, { recursive: true, force: true });
 await mkdir(outputDirectory, { recursive: true });
 
 if (process.platform === 'darwin') {
-  // 使用稳定 Node-API，避免与 Electron 的 V8 ABI 绑定；头文件来自构建用 Node。
-  await new Promise((resolveBuild, rejectBuild) => {
-    const child = spawn(
-      '/usr/bin/xcrun',
-      [
-        '--sdk',
-        'macosx',
-        'clang++',
-        '-std=c++17',
-        '-fobjc-arc',
-        '-shared',
-        '-undefined',
-        'dynamic_lookup',
-        '-arch',
-        architecture,
-        '-mmacosx-version-min=13.0',
-        '-I',
-        resolve(dirname(process.execPath), '../include/node'),
-        '-framework',
-        'Cocoa',
-        '-framework',
-        'QuartzCore',
-        resolve(desktopRoot, 'native/MenuBarAppearance.mm'),
-        '-o',
-        resolve(outputDirectory, 'AstraMenuBarAppearance.node'),
-      ],
-      { stdio: 'inherit' },
-    );
-    child.once('error', rejectBuild);
-    child.once('exit', (code) => (code === 0 ? resolveBuild() : rejectBuild(new Error(`菜单栏原生外观构建失败：${code}`))));
-  });
-
-  await compileSwift({
-    source: resolve(desktopRoot, 'native/GitAskpass.swift'),
-    output: resolve(outputDirectory, 'AstraGitAskpass'),
-    frameworks: ['AppKit', 'Security'],
-  });
-  await compileSwift({
-    source: resolve(desktopRoot, 'native/UpdateProgressPanel.swift'),
-    output: resolve(outputDirectory, 'AstraUpdateProgress'),
-    frameworks: ['AppKit'],
-  });
-
-  await compileSwift({
-    source: resolve(desktopRoot, 'native/BrowserNativeMessagingHost.swift'),
-    output: resolve(outputDirectory, 'AstraBrowserNativeHost'),
-    frameworks: [],
-  });
-  await chmod(resolve(outputDirectory, 'AstraBrowserNativeHost'), 0o755);
-  // 系统播放频谱由独立助手计算，主进程只接收分析值。
-  await compileSwift({
-    source: resolve(desktopRoot, 'native/ConversationAudio.swift'),
-    output: resolve(outputDirectory, 'AstraConversationAudio'),
-    frameworks: ['CoreAudio', 'Accelerate'],
-  });
-  await compileSwift({
-    source: resolve(desktopRoot, 'native/KnowledgeOCR.swift'),
-    output: resolve(outputDirectory, 'AstraKnowledgeOCR'),
-    frameworks: ['AppKit', 'ImageIO', 'PDFKit', 'Vision'],
-  });
+  await buildMacHelpers();
 } else {
   await buildWindowsHelpers();
 }
@@ -125,21 +68,85 @@ async function prepareComputerWorker() {
   await chmod(resolve(outputDirectory, 'AstraComputerWorker'), 0o755);
 }
 
-/** 编译当前架构的 Swift 辅助程序，失败直接停止构建。 */
-async function compileSwift({ source, output, frameworks }) {
-  /** 每个系统框架分别传参，避免经过 shell 解析。 */
-  const frameworkArgs = frameworks.flatMap((framework) => ['-framework', framework]);
-  await new Promise((resolveBuild, rejectBuild) => {
-    /** 构建子进程继承日志，并由退出状态确定构建结果。 */
-    const child = spawn('/usr/bin/xcrun', ['swiftc', '-parse-as-library', '-O', ...frameworkArgs, '-target', `${architecture}-apple-macos13.0`, ...[source].flat(), '-o', output], {
-      stdio: 'inherit',
+/** 工作树内的原生缓存按工具链和每个助手的编译输入分别失效。 */
+async function buildMacHelpers() {
+  const cacheRoot = resolve(desktopRoot, '../../.tmp/macos-native-helpers');
+  const nodeHeaders = resolve(dirname(process.execPath), '../include/node');
+  const xcrun = '/usr/bin/xcrun';
+  const execute = promisify(execFile);
+  const toolchain = await Promise.all([['--show-sdk-path'], ['--show-sdk-build-version'], ['clang++', '--version'], ['swiftc', '--version']].map(async (args) => (await execute(xcrun, ['--sdk', 'macosx', ...args])).stdout.trim()));
+  const compilerEnvironment = Object.fromEntries(
+    ['DEVELOPER_DIR', 'SDKROOT', 'TOOLCHAINS', 'CPATH', 'CPLUS_INCLUDE_PATH', 'C_INCLUDE_PATH', 'OBJC_INCLUDE_PATH', 'LIBRARY_PATH', 'MACOSX_DEPLOYMENT_TARGET'].map((name) => [name, process.env[name] ?? '']),
+  );
+  // 外部头文件和库可在路径不变时更新，使用这些覆盖项的构建直接编译。
+  const cacheEnabled = !['CPATH', 'CPLUS_INCLUDE_PATH', 'C_INCLUDE_PATH', 'OBJC_INCLUDE_PATH', 'LIBRARY_PATH'].some((name) => compilerEnvironment[name]);
+  const buildIdentity = [architecture, toolchain, compilerEnvironment, sha256(await readFile(fileURLToPath(import.meta.url)))];
+  const swiftHelpers = [
+    ['GitAskpass.swift', 'AstraGitAskpass', ['AppKit', 'Security']],
+    ['UpdateProgressPanel.swift', 'AstraUpdateProgress', ['AppKit']],
+    ['BrowserNativeMessagingHost.swift', 'AstraBrowserNativeHost', []],
+    ['ConversationAudio.swift', 'AstraConversationAudio', ['CoreAudio', 'Accelerate']],
+    ['KnowledgeOCR.swift', 'AstraKnowledgeOCR', ['AppKit', 'ImageIO', 'PDFKit', 'Vision']],
+  ];
+  await mkdir(cacheRoot, { recursive: true });
+  await buildMacHelper(
+    'MenuBarAppearance.mm',
+    'AstraMenuBarAppearance.node',
+    ['clang++', '-std=c++17', '-fobjc-arc', '-shared', '-undefined', 'dynamic_lookup', '-arch', architecture, '-mmacosx-version-min=13.0', '-I', nodeHeaders, '-framework', 'Cocoa', '-framework', 'QuartzCore'],
+    await hashNodeHeaders(nodeHeaders),
+  );
+  for (const [source, name, frameworks] of swiftHelpers) {
+    await buildMacHelper(source, name, ['swiftc', '-parse-as-library', '-O', ...frameworks.flatMap((framework) => ['-framework', framework]), '-target', `${architecture}-apple-macos13.0`]);
+  }
+
+  async function buildMacHelper(sourceName, name, args, headerHash) {
+    const source = resolve(desktopRoot, 'native', sourceName);
+    const output = resolve(outputDirectory, name);
+    const compile = () => executeNativeBuild(xcrun, ['--sdk', 'macosx', ...args, source, '-o', output]);
+    if (!cacheEnabled) {
+      await compile();
+      return;
+    }
+    const sourceHash = sha256(await readFile(source));
+    const key = sha256(JSON.stringify([buildIdentity, sourceName, name, args, sourceHash, headerHash]));
+    const cachePath = resolve(cacheRoot, `${name}-${key}`);
+    const cached = await readFile(cachePath).catch((error) => {
+      if (error.code === 'ENOENT') return null;
+      throw error;
     });
-    child.once('error', rejectBuild);
-    child.once('exit', (code, signal) => {
-      if (code === 0) resolveBuild();
-      else rejectBuild(new Error(`Astra 原生辅助程序构建失败（${source}）${signal ? `：signal=${signal}` : `：code=${code ?? 'unknown'}`}`));
-    });
-  });
+    if (cached && cached.length > 32 && cached.subarray(0, 32).toString('hex') === sha256(cached.subarray(32))) {
+      await writeFile(output, cached.subarray(32), { mode: 0o755 });
+      console.log(`macOS 原生助手缓存命中：${name}`);
+      return;
+    }
+
+    await compile();
+    if (sha256(await readFile(source)) !== sourceHash) throw new Error(`原生助手源码在编译期间变更：${sourceName}`);
+    const binary = await readFile(output);
+    const staged = `${cachePath}.${randomUUID()}`;
+    try {
+      // 摘要与二进制在同一个文件中原子发布，失败或并发构建不会留下半份缓存。
+      await writeFile(staged, Buffer.concat([Buffer.from(sha256(binary), 'hex'), binary]), { flag: 'wx' });
+      await rename(staged, cachePath);
+    } finally {
+      await rm(staged, { force: true });
+    }
+  }
+}
+
+async function hashNodeHeaders(root) {
+  const entries = await readdir(root, { recursive: true, withFileTypes: true });
+  const files = entries
+    .filter((entry) => !entry.isDirectory())
+    .map((entry) => resolve(entry.parentPath, entry.name))
+    .sort();
+  const hash = createHash('sha256');
+  for (const file of files) hash.update(JSON.stringify([file, sha256(await readFile(file))]));
+  return hash.digest('hex');
+}
+
+function sha256(value) {
+  return createHash('sha256').update(value).digest('hex');
 }
 
 /** Windows 安全与运行时助手均按当前目标架构编译，不复用其他平台二进制。 */

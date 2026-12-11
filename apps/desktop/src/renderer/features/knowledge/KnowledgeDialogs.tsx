@@ -79,7 +79,7 @@ export function LibraryEditor({ zh, library, onClose, onSave }: ActionProps & { 
       zh={zh}
       title={library ? (zh ? '编辑知识库' : 'Edit library') : zh ? '新建知识库' : 'New library'}
       busy={busy}
-      submitLabel={directoryPath ? (zh ? '创建并索引' : 'Create and index') : zh ? '保存' : 'Save'}
+      submitLabel={directoryPath ? (zh ? '创建并后台索引' : 'Create and index in background') : zh ? '保存' : 'Save'}
       submitDisabled={!name.trim() || choosing}
       onClose={onClose}
       onSubmit={(event) => {
@@ -100,7 +100,9 @@ export function LibraryEditor({ zh, library, onClose, onSave }: ActionProps & { 
             ) : null}
           </div>
           {directoryPath ? <p>{directoryPath}</p> : null}
-          <p className="knowledge-hint">{zh ? '可用现有目录及其子目录创建知识库。文件变化后可手动刷新索引。' : 'Create a library from a folder and its subfolders. Refresh its index when files change.'}</p>
+          <p className="knowledge-hint">
+            {zh ? '可用现有目录及其子目录创建知识库，索引会在后台进行。文件变化后可手动刷新索引。' : 'Create a library from a folder and its subfolders. Indexing runs in the background; refresh the index when files change.'}
+          </p>
           <ErrorMessage error={pickerError} />
         </div>
       ) : null}

@@ -100,14 +100,16 @@ function run(command, args, environment, logPath) {
 
 try {
   await ensureNodePtySpawnHelperExecutable();
-  // 首次准备主进程、preload 和本地辅助程序；后续前端编辑不再执行构建。
+  // 只准备工作区依赖和运行产物，Renderer 由下面的 Vite 开发服务提供。
   // Windows 直接执行当前 pnpm 的 JS 入口，避免 .cmd 与参数的二次解析。
   const pnpmEntry = process.env.npm_execpath;
   if (process.platform === 'win32' && (!pnpmEntry || !/\.(?:c?js|mjs)$/u.test(pnpmEntry))) throw new Error('Windows 开发入口请使用 pnpm dev。');
-  const code = await run(process.platform === 'win32' ? process.execPath : 'pnpm', process.platform === 'win32' ? [pnpmEntry, 'build'] : ['build'], env);
+  const prepareStartedAt = performance.now();
+  const code = await run(process.platform === 'win32' ? process.execPath : 'pnpm', process.platform === 'win32' ? [pnpmEntry, 'run', 'build:dev'] : ['run', 'build:dev'], env);
   if (code !== 0 || stopping) {
     await stop(code);
   } else {
+    console.log(`Astra 开发运行产物已就绪（${((performance.now() - prepareStartedAt) / 1000).toFixed(2)} 秒）`);
     server = await createServer({
       root: desktop,
       mode,

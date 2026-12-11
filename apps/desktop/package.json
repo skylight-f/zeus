@@ -6,7 +6,9 @@
   "main": "dist/main/main.js",
   "scripts": {
     "dev": "node scripts/dev.mjs",
-    "build": "node scripts/clean-build-output.mjs && node scripts/prepare-distribution-assets.mjs && vite build && node scripts/build-native-helpers.mjs && node scripts/build-browser-extensions.mjs && tsc -p tsconfig.preload.json && node scripts/bundle-preload.mjs && tsc -p tsconfig.main.json",
+    "build": "node scripts/clean-build-output.mjs && node scripts/prepare-distribution-assets.mjs && vite build && pnpm run build:runtime",
+    "build:dev": "node scripts/clean-build-output.mjs --development && node scripts/prepare-distribution-assets.mjs && pnpm run build:runtime",
+    "build:runtime": "node scripts/build-native-helpers.mjs && node scripts/build-browser-extensions.mjs && tsc -p tsconfig.preload.json && node scripts/bundle-preload.mjs && tsc -p tsconfig.main.json",
     "build:chromium-ui": "tsc -p tsconfig.chromium.json && node scripts/build-chromium-ui.mjs",
     "prepare:browseros": "node scripts/prepare-browseros.mjs",
     "stage:browseros-webui": "node scripts/stage-browseros-webui.mjs",

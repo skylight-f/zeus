@@ -1676,6 +1676,71 @@ export class ConversationRepository {
     return restored;
   }
 
+  /**
+   * 彻底删除会话及其私有数据。
+   * 用量账本、通知、交付审计和导入历史属于独立事实，不随会话删除；
+   * 指向会话的审计外键置空而非连带删除，避免丢失运行与交付记录。
+   */
+  deleteConversation(conversationId: string): void {
+    const existing = this.getById(conversationId);
+    if (!existing) {
+      throw new Error(`Astra conversation not found: ${conversationId}`);
+    }
+    this.db.durableTransactionSync(() => {
+      const present = new Set(this.db.select<{ name: string }>(`SELECT name FROM sqlite_master WHERE type = 'table'`).map((row) => row.name));
+      const ownedTables = [
+        'conversation_messages',
+        'conversation_goals',
+        'conversation_goal_events',
+        'conversation_turns',
+        'conversation_resources',
+        'turn_change_sets',
+        'conversation_submissions',
+        'conversation_server_requests',
+        'conversation_session_file_edit_grants',
+        'conversation_plan_actions',
+        'conversation_message_provider_aliases',
+        'conversation_provider_sync_checkpoints',
+        'conversation_sync_event_streams',
+        'conversation_sync_events',
+        'conversation_transcript_state',
+        'conversation_transcript_entries',
+        'conversation_transcript_aliases',
+        'conversation_transcript_initialization_facts',
+        'conversation_sequence_counters',
+        'conversation_execution_snapshots',
+        'conversation_runtime_segments',
+        'conversation_switch_operations',
+        'conversation_timeline_events',
+        'conversation_model_history',
+        'conversation_process_items',
+        'conversation_portable_contexts',
+        'conversation_context_checkpoints',
+        'conversation_tool_results',
+        'conversation_model_requests',
+        'conversation_config_evidence',
+        'conversation_persistent_warnings',
+        'conversation_migration_mappings',
+        'conversation_recovery_events',
+        'conversation_tool_processes',
+        'conversation_subagents',
+        'conversation_goal_control',
+        'conversation_provider_item_states',
+        'conversation_expert_participants',
+        'conversation_expert_executions',
+        'im_chat_bindings',
+        'im_delivery_cursors',
+      ];
+      for (const table of ownedTables) {
+        if (present.has(table)) this.db.execute(`DELETE FROM ${table} WHERE conversation_id = ?`, [conversationId]);
+      }
+      this.db.execute(`UPDATE digital_team_workflow_runs SET main_conversation_id = NULL WHERE main_conversation_id = ?`, [conversationId]);
+      this.db.execute(`UPDATE digital_team_node_attempts SET conversation_id = NULL WHERE conversation_id = ?`, [conversationId]);
+      this.db.execute(`UPDATE task_stage_attempts SET conversation_id = NULL WHERE conversation_id = ?`, [conversationId]);
+      this.db.execute(`DELETE FROM conversations WHERE id = ?`, [conversationId]);
+    });
+  }
+
   /** 每页恢复最多 25 个已有成功轮次的待命名会话或旧版任务占位。 */
   listPendingAutomaticTitleIds(afterId: string, legacyPlaceholder: string): string[] {
     return this.db

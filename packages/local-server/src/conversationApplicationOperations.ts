@@ -1438,6 +1438,16 @@ export function createConversationApplicationOperations(dependencies: Conversati
     await codexNativeCoordinator.archiveConversation({ conversationId: conversation.id, beforeExternalWrite });
   }
 
+  /** 删除前先按执行器归档 Provider 线程；本地记录由路由在资源清理完成后删除。 */
+  async function archiveNativeConversationForDeletion(conversation: AstraConversationRecord, beforeExternalWrite?: () => void): Promise<void> {
+    if (isManagedAgentKind(conversation.agentKind)) {
+      await sdkCoordinator(conversation.agentKind).archiveConversation({ conversationId: conversation.id, beforeExternalWrite });
+    } else if (conversation.agentKind === null || conversation.agentKind === 'codex') {
+      await codexNativeCoordinator.archiveConversation({ conversationId: conversation.id, beforeExternalWrite });
+    }
+    /** pi 与旧版只读会话没有独立的 Provider 线程归档入口，无需外部动作。 */
+  }
+
   /** 按执行器恢复会话，任务命令可分别观察工作树与会话状态的写入。 */
   async function restoreNativeConversation(conversation: AstraConversationRecord, beforeExternalWrite?: () => void, beforeLocalRestore?: () => void): Promise<void> {
     if (isManagedAgentKind(conversation.agentKind)) {
@@ -1653,7 +1663,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
         input.body.clientUserMessageId !== idempotencyKey ||
         Object.keys(input.body).some((key) => !['retryOfTurnId', 'idempotencyKey', 'clientUserMessageId'].includes(key))
       ) {
-        throw Object.assign(nativeApiError('ASTRA_INVALID_CONVERSATION_RETRY', '恢复请求只能指定原失败轮次。'), { statusCode: 400 });
+        throw Object.assign(nativeApiError('ASTRA_INVALID_CONVERSATION_RETRY', '恢复请求只能指定原轮次。'), { statusCode: 400 });
       }
       /** 原回执已接纳时只返回原提交，重复点击不能创建另一轮。 */
       const existing = conversationSubmissions.listByConversation(conversation.id).find((submission) => submission.idempotencyKey === idempotencyKey);
@@ -1661,14 +1671,14 @@ export function createConversationApplicationOperations(dependencies: Conversati
         if (parseJsonObject(existing.inputJson).internalOperation !== true) throw nativeApiError('ASTRA_INVALID_CONVERSATION_RETRY', '该恢复身份已由其他请求使用。');
         return { statusCode: 202, body: toNativeDurableAcceptance(input.operationIdentity, idempotencyKey, conversation, existing) };
       }
-      /** 手动续接只要求最新轮次明确失败，错误分类不限制恢复；仍拒绝活动轮次和未知送达。 */
+      /** 手动续接只接受最新失败或中断轮次，同时拒绝活动轮次和未知送达。 */
       const turn = conversationTurns
         .listByConversation(conversation.id)
         .sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id))
         .at(-1);
       if (
         turn?.providerTurnId !== retryOfTurnId ||
-        turn.status !== 'failed' ||
+        (turn.status !== 'failed' && turn.status !== 'interrupted') ||
         conversationTurns.getLatestActiveByConversation(conversation.id) ||
         conversationSubmissions.listQueueProjectionByConversation(conversation.id).some((submission) => ['queued', 'paused', 'dispatching', 'active'].includes(submission.status))
       ) {
@@ -1678,7 +1688,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
       /** 新提交只携带服务端生成的续接意图，不复制原用户消息和附件。 */
       const restored = await acceptNativeConversationMessage(
         conversation,
-        failedTurnRetryPrompt,
+        turn.status === 'interrupted' ? '请从上次中断处继续完成原请求。先检查已完成的操作，避免重复执行。' : failedTurnRetryPrompt,
         {
           clientUserMessageId: idempotencyKey,
           displayText: '已请求继续上次中断的操作',
@@ -2237,14 +2247,14 @@ export function createConversationApplicationOperations(dependencies: Conversati
       throw nativeApiError('ASTRA_CONFLICT_PREPARATION_NOT_ACTIVE', '冲突现场尚未准备完成，补充消息只能进入当前会话队列。');
     }
     if (internalOperation === true) {
-      /** 模型能力读取期间会话可能变化，入队前再次核对同一失败身份。 */
+      /** 模型能力读取期间会话可能变化，入队前再次核对原轮次。 */
       const latest = conversationTurns
         .listByConversation(conversation.id)
         .sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id))
         .at(-1);
       if (
         !latest?.providerTurnId ||
-        latest.status !== 'failed' ||
+        (latest.status !== 'failed' && latest.status !== 'interrupted') ||
         idempotencyKey !== `connection-retry:${latest.providerTurnId}` ||
         conversationTurns.getLatestActiveByConversation(conversation.id) ||
         conversationSubmissions.listQueueProjectionByConversation(conversation.id).some((submission) => ['queued', 'paused', 'dispatching', 'active'].includes(submission.status))
@@ -4855,6 +4865,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
     listConversationSubagents,
     archiveNativeConversation,
     restoreNativeConversation,
+    archiveNativeConversationForDeletion,
     toNativeSubmission,
     toNativeSubmissionError,
     toNativeServerRequest,
