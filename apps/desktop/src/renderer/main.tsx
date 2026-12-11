@@ -76,8 +76,7 @@ async function renderWithClient(
   /** 命令回执提供精确变更，工作台自己维护已经加载的项目和分页。 */
   const changed = (change: Partial<Pick<WorkspaceSnapshot, 'projects' | 'tasks' | 'removedProjectIds' | 'removedTaskIds'>>): WorkspaceSnapshot => ({ ...snapshot, kind: 'change', projects: [], tasks: [], ...change });
   /** 首次目录读取失败后也能按已选择的项目取得真实工作路径。 */
-  const loadProjectPath = async (projectId: string): Promise<string> =>
-    (snapshot.projects.find((project) => project.id === projectId) ?? (await client.projects.loadProject(projectId))).localPath;
+  const loadProjectPath = async (projectId: string): Promise<string> => (snapshot.projects.find((project) => project.id === projectId) ?? (await client.projects.loadProject(projectId))).localPath;
   const root = document.getElementById('root');
   if (!root) throw new Error('Astra renderer root element is missing');
   const reactRoot = createRoot(root);

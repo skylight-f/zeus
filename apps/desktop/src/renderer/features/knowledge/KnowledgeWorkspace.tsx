@@ -1,14 +1,4 @@
-import type {
-  KnowledgeAnswer,
-  KnowledgeDirectoryProgress,
-  KnowledgeDocument,
-  KnowledgeDocumentInput,
-  KnowledgeDocumentSummary,
-  KnowledgeLibrary,
-  KnowledgeMatch,
-  KnowledgeModelOption,
-  KnowledgeSearchMode,
-} from '@astra/shared';
+import type { KnowledgeAnswer, KnowledgeDirectoryProgress, KnowledgeDocument, KnowledgeDocumentInput, KnowledgeDocumentSummary, KnowledgeLibrary, KnowledgeMatch, KnowledgeModelOption, KnowledgeSearchMode } from '@astra/shared';
 import { BookOpenIcon } from '@phosphor-icons/react/dist/csr/BookOpen';
 import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown';
 import { FileTextIcon } from '@phosphor-icons/react/dist/csr/FileText';
@@ -240,18 +230,29 @@ function KnowledgePanel({ client, language }: { client: KnowledgeApiClient; lang
                     </Button>
                   ) : null}
                   <details className="knowledge-library-menu">
-                    <summary>{zh ? '管理' : 'Manage'} <CaretDownIcon size={12} aria-hidden="true" /></summary>
+                    <summary>
+                      {zh ? '管理' : 'Manage'} <CaretDownIcon size={12} aria-hidden="true" />
+                    </summary>
                     <div>
-                      <Button size="compact" disabled={libraryActionsDisabled || Boolean(directoryId && !directoryState)} onClick={(event) => {
-                        event.currentTarget.closest('details')?.removeAttribute('open');
-                        setDialog({ kind: 'library', library });
-                      }}>
+                      <Button
+                        size="compact"
+                        disabled={libraryActionsDisabled || Boolean(directoryId && !directoryState)}
+                        onClick={(event) => {
+                          event.currentTarget.closest('details')?.removeAttribute('open');
+                          setDialog({ kind: 'library', library });
+                        }}
+                      >
                         {zh ? '编辑知识库' : 'Edit library'}
                       </Button>
-                      <Button size="compact" variant="danger" disabled={libraryActionsDisabled || Boolean(directoryId && !directoryState)} onClick={(event) => {
-                        event.currentTarget.closest('details')?.removeAttribute('open');
-                        setDialog({ kind: 'remove-library', library });
-                      }}>
+                      <Button
+                        size="compact"
+                        variant="danger"
+                        disabled={libraryActionsDisabled || Boolean(directoryId && !directoryState)}
+                        onClick={(event) => {
+                          event.currentTarget.closest('details')?.removeAttribute('open');
+                          setDialog({ kind: 'remove-library', library });
+                        }}
+                      >
                         {zh ? '删除知识库' : 'Delete library'}
                       </Button>
                     </div>
@@ -261,15 +262,17 @@ function KnowledgePanel({ client, language }: { client: KnowledgeApiClient; lang
               {directoryState?.error ? (
                 <div className="knowledge-feedback" role="alert">
                   <span>{directoryState.error}</span>
-                  <Button size="compact" onClick={() => checkDirectory((value) => value + 1)}>{zh ? '重试读取进度' : 'Retry progress check'}</Button>
+                  <Button size="compact" onClick={() => checkDirectory((value) => value + 1)}>
+                    {zh ? '重试读取进度' : 'Retry progress check'}
+                  </Button>
                 </div>
               ) : progress?.error ? (
-                <p className="knowledge-error" role="alert">{progress.error}</p>
+                <p className="knowledge-error" role="alert">
+                  {progress.error}
+                </p>
               ) : progress?.running || progress?.indexed !== undefined ? (
                 <p className="knowledge-directory-status knowledge-hint" role="status">
-                  {progress.running
-                    ? (zh ? '正在扫描目录并提取文件内容。' : 'Scanning the folder and extracting file contents.')
-                    : (zh ? `已索引 ${progress.indexed} 份文件` : `${progress.indexed} files indexed`)}
+                  {progress.running ? (zh ? '正在扫描目录并提取文件内容。' : 'Scanning the folder and extracting file contents.') : zh ? `已索引 ${progress.indexed} 份文件` : `${progress.indexed} files indexed`}
                   {progress.skipped ? (zh ? `，${progress.skipped} 份无法提取，保留已有索引。` : `. Skipped ${progress.skipped} unreadable files and kept their existing entries.`) : null}
                 </p>
               ) : null}
@@ -343,20 +346,33 @@ function KnowledgePanel({ client, language }: { client: KnowledgeApiClient; lang
                     </div>
                   ) : directoryBusy || !documents ? (
                     <div className="knowledge-empty" role="status">
-                      <p>{directoryBusy ? (zh ? '索引完成后将显示资料。' : 'Documents will appear after indexing.') : (zh ? '正在读取资料…' : 'Loading documents…')}</p>
+                      <p>{directoryBusy ? (zh ? '索引完成后将显示资料。' : 'Documents will appear after indexing.') : zh ? '正在读取资料…' : 'Loading documents…'}</p>
                     </div>
                   ) : documents.length ? (
                     <div className="knowledge-empty">
                       <p role="status">{zh ? '没有匹配的资料。' : 'No matching documents.'}</p>
-                      <Button onClick={() => { setKind('all'); setTag(''); }}>{zh ? '清除筛选' : 'Clear filters'}</Button>
+                      <Button
+                        onClick={() => {
+                          setKind('all');
+                          setTag('');
+                        }}
+                      >
+                        {zh ? '清除筛选' : 'Clear filters'}
+                      </Button>
                     </div>
                   ) : (
                     <div className="knowledge-empty">
                       <FileTextIcon size={32} aria-hidden="true" />
                       <h2>{zh ? '暂无资料' : 'No documents yet'}</h2>
-                      <p>{library.directoryPath
-                        ? (zh ? '将文件放入关联目录后刷新，也可以直接导入文件或新增资料。' : 'Add files to the linked folder and refresh, or add documents directly.')
-                        : (zh ? '导入本地文件，或新增文档与常见问答。' : 'Import local files or add a document or FAQ.')}</p>
+                      <p>
+                        {library.directoryPath
+                          ? zh
+                            ? '将文件放入关联目录后刷新，也可以直接导入文件或新增资料。'
+                            : 'Add files to the linked folder and refresh, or add documents directly.'
+                          : zh
+                            ? '导入本地文件，或新增文档与常见问答。'
+                            : 'Import local files or add a document or FAQ.'}
+                      </p>
                     </div>
                   )}
                 </section>

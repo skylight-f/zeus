@@ -1232,11 +1232,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     return threadId && options.manager.withOfficialThreadLease ? options.manager.withOfficialThreadLease(threadId, dispatch) : dispatch();
   }
 
-  async function dispatchPreparedQueueHead(
-    segmentLifecycle: ConversationSegmentLifecycle,
-    conversation: AstraConversationWithMessagesRecord,
-    submission: AstraConversationSubmissionRecord,
-  ): Promise<NativeAcceptedOperation> {
+  async function dispatchPreparedQueueHead(segmentLifecycle: ConversationSegmentLifecycle, conversation: AstraConversationWithMessagesRecord, submission: AstraConversationSubmissionRecord): Promise<NativeAcceptedOperation> {
     assertSubmissionDispatchable(submission.id);
     if (!segmentLifecycle.requiresNewSegment) {
       if (providerStopRecovery.hasPendingEvidence(conversation.id)) {

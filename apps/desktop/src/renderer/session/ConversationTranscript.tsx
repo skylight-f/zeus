@@ -2620,11 +2620,8 @@ function renderTranscriptRow(row: TranscriptRow, options: TranscriptRowRenderOpt
   const queuedSubmission = queuedSubmissionForItem(row.item, options.props.state.queue);
   const recoverySubmission = recoveryRequiredSubmissionForItem(row.item, options.props.state.queue, queuedSubmission);
   // 已保存的用户气泡可能先到达，送达状态以同一提交的队列记录为准。
-  const deliveryItem = recoverySubmission
-    ? { ...row.item, status: recoverySubmission.status, payload: { ...row.item.payload, pausedReason: recoverySubmission.pausedReason, deliveryError: recoverySubmission.error } }
-    : row.item;
-  const showPendingDeliveryFeedback =
-    (row.item.optimistic || recoverySubmission) && (!taskCreation || taskCreation.state === 'failed') && shouldShowPendingMessageDeliveryFeedback(deliveryItem, options.showActiveStatus);
+  const deliveryItem = recoverySubmission ? { ...row.item, status: recoverySubmission.status, payload: { ...row.item.payload, pausedReason: recoverySubmission.pausedReason, deliveryError: recoverySubmission.error } } : row.item;
+  const showPendingDeliveryFeedback = (row.item.optimistic || recoverySubmission) && (!taskCreation || taskCreation.state === 'failed') && shouldShowPendingMessageDeliveryFeedback(deliveryItem, options.showActiveStatus);
   if (row.item.payload.internalOperation === true) {
     return (
       <MessageDeliveryOutcomeFeedback
@@ -2877,18 +2874,19 @@ export function MessageDeliveryOutcomeFeedback(props: {
   const explanation = feedbackError ? describeUserFacingError(feedbackError, zh ? 'zh-CN' : 'en') : null;
   /** 没有送达结论时不能声称消息未发送，更不能声称模型仍在回复。 */
   const codexConnectionClosed = pausedReason === 'recovery_required' && nativeSessionErrorFrom(feedbackError)?.code === 'ASTRA_CODEX_CLOSED';
-  const message =
-    codexConnectionClosed
-      ? (zh ? 'Codex 连接已关闭，消息已暂停。' : 'The Codex connection closed and the message is paused.')
-      : explanation && explanation.action !== 'check'
-        ? explanation.message
-        : (unconfirmed && pausedReason !== 'recovered_unsent') || explanation?.action === 'check'
-          ? zh
-            ? '无法获取请求结果，请重试。'
-            : 'Unable to retrieve the request result. Please retry.'
-          : zh
-            ? '消息尚未发送。'
-            : 'This message has not been sent.';
+  const message = codexConnectionClosed
+    ? zh
+      ? 'Codex 连接已关闭，消息已暂停。'
+      : 'The Codex connection closed and the message is paused.'
+    : explanation && explanation.action !== 'check'
+      ? explanation.message
+      : (unconfirmed && pausedReason !== 'recovered_unsent') || explanation?.action === 'check'
+        ? zh
+          ? '无法获取请求结果，请重试。'
+          : 'Unable to retrieve the request result. Please retry.'
+        : zh
+          ? '消息尚未发送。'
+          : 'This message has not been sent.';
   /** 已落库消息沿用提交身份，本地发送失败沿用原客户端消息身份。 */
   const canRetry = props.submissionId ? Boolean(props.onRetryQueuedSubmission) : Boolean(props.clientUserMessageId && props.onRetryPendingSend);
   /** 只有明确失败消息可以本地取消；结果未知不能伪装成未发送。 */
