@@ -415,7 +415,13 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
         title: (
           <div className="task-plan-item-cell">
             <TaskPlanTypeIcon kind={planKindsByZentao[item.kind]} />
-            <Button type="link" className="task-plan-item-title" title={item.title} aria-label={zh ? `打开禅道原单 #${item.objectId} ${item.title}` : `Open #${item.objectId} ${item.title} in ZenTao`} onClick={() => void openSource(item.sourceUrl)}>
+            <Button
+              type="link"
+              className="task-plan-item-title"
+              title={item.title}
+              aria-label={zh ? `打开禅道原单 #${item.objectId} ${item.title}` : `Open #${item.objectId} ${item.title} in ZenTao`}
+              onClick={() => void openSource(item.sourceUrl)}
+            >
               <small>#{item.objectId}</small>
               <span>{item.title}</span>
             </Button>

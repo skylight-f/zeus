@@ -159,12 +159,13 @@ export function PersonalScheduleWorkspace(props: {
   const planTasks = usePlanTasks(planProjectIds, props.loadProjectTasks, props.knownTasks);
   const { completedStatusId, cancelledStatusId } = props.statusRoles;
   const scheduledPlans = useMemo(
-    () => buildPlanItems(planTasks.tasks).flatMap(({ task, schedule }) => {
-      if (!schedule) return [];
-      const status = resolveTaskManagementStatus(task);
-      const state = status === cancelledStatusId ? 'cancelled' : status === completedStatusId ? 'done' : undefined;
-      return [{ task, schedule, state }];
-    }),
+    () =>
+      buildPlanItems(planTasks.tasks).flatMap(({ task, schedule }) => {
+        if (!schedule) return [];
+        const status = resolveTaskManagementStatus(task);
+        const state = status === cancelledStatusId ? 'cancelled' : status === completedStatusId ? 'done' : undefined;
+        return [{ task, schedule, state }];
+      }),
     [planTasks.tasks, completedStatusId, cancelledStatusId],
   );
   const selectedPlan = selection?.kind === 'plan' ? scheduledPlans.find(({ task }) => task.id === selection.taskId) : undefined;
@@ -329,9 +330,7 @@ export function PersonalScheduleWorkspace(props: {
             <span>
               {zh ? '钉钉 · 我的日历' : 'DingTalk · My Calendar'} · {snapshot.account.label}
             </span>
-            {snapshot.syncing || snapshot.connected ? (
-              <span>{snapshot.syncing ? (zh ? '同步中…' : 'Syncing…') : zh ? '自动同步已连接' : 'Automatic sync connected'}</span>
-            ) : null}
+            {snapshot.syncing || snapshot.connected ? <span>{snapshot.syncing ? (zh ? '同步中…' : 'Syncing…') : zh ? '自动同步已连接' : 'Automatic sync connected'}</span> : null}
           </div>
         ) : null}
         <div className="personal-schedule-actions">

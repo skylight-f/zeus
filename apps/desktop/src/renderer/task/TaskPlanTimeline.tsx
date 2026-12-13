@@ -46,7 +46,7 @@ export function TaskPlanTypeIcon({ kind }: { kind: PlanKind }) {
 }
 
 export function TaskPlanEditAction({ title, language, remote, onEdit }: { title: string; language: TimelineProps['language']; remote?: boolean; onEdit(trigger: HTMLElement): void }) {
-  const label = remote ? (language === 'zh-CN' ? '去禅道编辑' : 'Edit in ZenTao') : (language === 'zh-CN' ? '编辑' : 'Edit');
+  const label = remote ? (language === 'zh-CN' ? '去禅道编辑' : 'Edit in ZenTao') : language === 'zh-CN' ? '编辑' : 'Edit';
   return (
     <Button type="text" size="small" className="task-plan-text-action" aria-label={label + ' ' + title} onClick={(event) => onEdit(event.currentTarget)}>
       {label}
@@ -157,7 +157,11 @@ export function TaskPlanTimeline(props: TimelineProps) {
   }
 
   function itemStatus(item: PlanTimelineItem) {
-    return <Tag variant="filled" role="cell" className="task-plan-status" data-status={item.statusId}>{item.status}</Tag>;
+    return (
+      <Tag variant="filled" role="cell" className="task-plan-status" data-status={item.statusId}>
+        {item.status}
+      </Tag>
+    );
   }
 
   function itemActions(item: PlanTimelineItem) {
@@ -175,9 +179,7 @@ export function TaskPlanTimeline(props: TimelineProps) {
         <span key={date} className="task-plan-day" title={header ? date : undefined} style={{ gridColumn: index + 1 }} data-weekend={weekend || undefined} data-today={date === props.today || undefined} aria-hidden={!header || undefined}>
           {header ? (
             <>
-              {date === props.today ? <small>{zh ? '今天' : 'Today'}</small> : date.endsWith('-01') ? (
-                <span className="task-plan-month">{month.format(new Date(date))}</span>
-              ) : null}
+              {date === props.today ? <small>{zh ? '今天' : 'Today'}</small> : date.endsWith('-01') ? <span className="task-plan-month">{month.format(new Date(date))}</span> : null}
               {props.period.scale === 'week' ? formatPlanDate(date, props.language, true) : date.slice(-2)}
             </>
           ) : null}
@@ -198,7 +200,9 @@ export function TaskPlanTimeline(props: TimelineProps) {
           <div ref={headerRef} className="task-plan-days" role="columnheader">
             {dayCells.header}
           </div>
-          <span className="task-plan-chart-actions" role="columnheader">{zh ? '操作' : 'Actions'}</span>
+          <span className="task-plan-chart-actions" role="columnheader">
+            {zh ? '操作' : 'Actions'}
+          </span>
         </div>
         {props.rows.map(({ item, nested, expandable, collapsed }) => {
           const { schedule } = item;
@@ -221,16 +225,7 @@ export function TaskPlanTimeline(props: TimelineProps) {
               </div>
               <div className="task-plan-days" role="cell">
                 {dayCells.row}
-                {schedule && schedule.startDate <= lastDate && schedule.endDate >= firstDate ? (
-                  <ScheduleBar
-                    item={item}
-                    schedule={schedule}
-                    language={props.language}
-                    firstDay={firstDay}
-                    lastDay={lastDay}
-                    selected={selected}
-                  />
-                ) : null}
+                {schedule && schedule.startDate <= lastDate && schedule.endDate >= firstDate ? <ScheduleBar item={item} schedule={schedule} language={props.language} firstDay={firstDay} lastDay={lastDay} selected={selected} /> : null}
               </div>
               {itemActions(item)}
             </div>
@@ -335,7 +330,7 @@ function ScheduleBar({ item, schedule, language, firstDay, lastDay, selected }: 
       data-kind={item.kind}
       data-complete={item.complete || undefined}
       data-draggable={draggable || undefined}
-      data-derived={!item.onSave && !item.sourceUrl || undefined}
+      data-derived={(!item.onSave && !item.sourceUrl) || undefined}
       data-dragging={Boolean(preview) || undefined}
       title={item.title + ' · ' + dates}
       aria-label={item.title + ' · ' + dates}

@@ -1921,7 +1921,8 @@ export function TaskCreateModal(props: {
     });
   }
 
-  const submitDisabled = interactionBusy || thirdPartyParsing || Boolean(props.form.zentao && !isZentaoDestinationComplete(props.form.zentao)) || Boolean(props.form.chooseProject && !props.projects.some((project) => project.id === props.form.projectId));
+  const submitDisabled =
+    interactionBusy || thirdPartyParsing || Boolean(props.form.zentao && !isZentaoDestinationComplete(props.form.zentao)) || Boolean(props.form.chooseProject && !props.projects.some((project) => project.id === props.form.projectId));
   const ActionButton = props.controls?.Button ?? Button;
   const TextField = props.controls?.Input ?? 'input';
   const TextAreaField = props.controls?.Textarea ?? 'textarea';
@@ -2348,25 +2349,10 @@ export function TaskCreateModal(props: {
               >
                 {props.copy.taskCreateMoreSettings}
               </ActionButton>
-              <ActionButton
-                type="submit"
-                variant="secondary"
-                size="regular"
-                className="task-create-submit-button"
-                busy={props.busy}
-                disabled={submitDisabled}
-              >
+              <ActionButton type="submit" variant="secondary" size="regular" className="task-create-submit-button" busy={props.busy} disabled={submitDisabled}>
                 {props.busy ? props.copy.taskCreateSubmitting : props.copy.taskCreateSubmit}
               </ActionButton>
-              <ActionButton
-                type="submit"
-                name="task-create-action"
-                value="create-and-push"
-                variant="primary"
-                size="regular"
-                className="task-create-push-button"
-                disabled={submitDisabled}
-              >
+              <ActionButton type="submit" name="task-create-action" value="create-and-push" variant="primary" size="regular" className="task-create-push-button" disabled={submitDisabled}>
                 {props.copy.taskCreateSubmitAndPush}
               </ActionButton>
             </>

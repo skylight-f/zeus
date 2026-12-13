@@ -689,30 +689,33 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
     const failed = status.status === 'unavailable' && status.latestVersion === status.currentVersion;
     setReleaseUpdateCheckState(failed ? 'failed' : 'idle');
   }, []);
-  const runReleaseUpdateCheck = useCallback(async (check: () => Promise<ReleaseUpdateStatusSnapshot>): Promise<void> => {
-    if (releaseUpdateInFlight.current) return;
-    const request = Symbol();
-    releaseUpdateInFlight.current = request;
-    setReleaseUpdateCheckState('loading');
-    // 新检查不能同时展示旧清单里的“无需更新”和旧安装包。
-    setReleaseUpdateStatus(null);
-    let timeout: ReturnType<typeof setTimeout> | undefined;
-    try {
-      // IPC 可能还在等待本机服务启动，为页面上的检查状态设定独立期限。
-      const deadline = new Promise<never>((_resolve, reject) => {
-        timeout = setTimeout(() => reject(new Error('检查更新超时。')), 30_000);
-      });
-      const status = await Promise.race([deadline, check()]);
-      if (releaseUpdateInFlight.current === request) applyReleaseUpdateStatus(status);
-    } catch (error) {
-      if (releaseUpdateInFlight.current !== request) return;
-      releaseUpdateInFlight.current = null;
-      setReleaseUpdateCheckState('failed');
-      throw error;
-    } finally {
-      clearTimeout(timeout);
-    }
-  }, [applyReleaseUpdateStatus]);
+  const runReleaseUpdateCheck = useCallback(
+    async (check: () => Promise<ReleaseUpdateStatusSnapshot>): Promise<void> => {
+      if (releaseUpdateInFlight.current) return;
+      const request = Symbol();
+      releaseUpdateInFlight.current = request;
+      setReleaseUpdateCheckState('loading');
+      // 新检查不能同时展示旧清单里的“无需更新”和旧安装包。
+      setReleaseUpdateStatus(null);
+      let timeout: ReturnType<typeof setTimeout> | undefined;
+      try {
+        // IPC 可能还在等待本机服务启动，为页面上的检查状态设定独立期限。
+        const deadline = new Promise<never>((_resolve, reject) => {
+          timeout = setTimeout(() => reject(new Error('检查更新超时。')), 30_000);
+        });
+        const status = await Promise.race([deadline, check()]);
+        if (releaseUpdateInFlight.current === request) applyReleaseUpdateStatus(status);
+      } catch (error) {
+        if (releaseUpdateInFlight.current !== request) return;
+        releaseUpdateInFlight.current = null;
+        setReleaseUpdateCheckState('failed');
+        throw error;
+      } finally {
+        clearTimeout(timeout);
+      }
+    },
+    [applyReleaseUpdateStatus],
+  );
   const [automaticUpdateIndicator, setAutomaticUpdateIndicator] = useState<AutomaticUpdateIndicatorState | null>(null);
   const [telegramTokenInput, setTelegramTokenInput] = useState('');
   const [telegramPollingStatus, setTelegramPollingStatus] = useState<TelegramPollingStatus>({
