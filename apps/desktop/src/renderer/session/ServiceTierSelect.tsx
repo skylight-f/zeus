@@ -12,29 +12,14 @@ const lightningPath = 'M13.6 2.8 5.2 12.2c-.6.7-.1 1.8.8 1.8h4.2l-1 6.1c-.2 1 .9
 /** 前层闪电和它的遮罩使用相同位置。 */
 const frontLightningTransform = 'translate(-.7 2.1) scale(.89)';
 
-/** 单个可用加速档位可以直接切换，多个可用档位使用共享菜单。 */
-export function ServiceTierSelect(props: {
-  language: SessionUiLanguage;
-  model: CodexTaskPushModelCapability | null | undefined;
-  value: NativeServiceTierSelection;
-  disabled?: boolean;
-  onChange: (selection: NativeServiceTierSelection) => void | Promise<void>;
-}) {
+/** 标准速度为空心，已生效的加速档位为实心，超快显示双闪电。 */
+export function ServiceTierIcon({ tierId, size = 20 }: { tierId?: string; size?: number }) {
   /** 遮罩 ID 独立于同一窗口的其他速度按钮。 */
   const lightningGapId = useId();
-  /** 会话速度菜单使用英文档位名与说明，与输出速率明细一致。 */
-  const options = serviceTierOptions(props.model, 'en-US');
-  /** 当前有效的速度用于菜单选中状态。 */
-  const value = serviceTierPickerValue(props.value, props.model);
-  const selected = options.find((option) => option.value === value) ?? options[0]!;
-  const active = selected !== options[0];
-  /** 单闪电用于已选的加速档位，超快沿用已有双闪电。 */
-  const ultrafast = active && value === 'ultrafast';
-  /** 中英文速度按钮共用图形及点击规则。 */
-  const zh = props.language === 'zh-CN';
-  /** 图标对两种触发器保持同一尺寸。 */
-  const icon = (
-    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill={active ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
+  const active = Boolean(tierId);
+  const ultrafast = tierId === 'ultrafast';
+  return (
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill={active ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
       {ultrafast ? (
         <>
           {/* 沿前层轮廓从后层留出透明间隔，叠放时仍可辨认两道闪电。 */}
@@ -52,6 +37,25 @@ export function ServiceTierSelect(props: {
       )}
     </svg>
   );
+}
+
+/** 单个可用加速档位可以直接切换，多个可用档位使用共享菜单。 */
+export function ServiceTierSelect(props: {
+  language: SessionUiLanguage;
+  model: CodexTaskPushModelCapability | null | undefined;
+  value: NativeServiceTierSelection;
+  disabled?: boolean;
+  onChange: (selection: NativeServiceTierSelection) => void | Promise<void>;
+}) {
+  /** 会话速度菜单使用英文档位名与说明，与输出速率明细一致。 */
+  const options = serviceTierOptions(props.model, 'en-US');
+  /** 当前有效的速度用于菜单选中状态。 */
+  const value = serviceTierPickerValue(props.value, props.model);
+  const selected = options.find((option) => option.value === value) ?? options[0]!;
+  const active = selected !== options[0];
+  /** 中英文速度按钮共用图形及点击规则。 */
+  const zh = props.language === 'zh-CN';
+  const icon = <ServiceTierIcon tierId={active ? value : undefined} />;
 
   /** 速度提示与下拉选项共用目录名称。 */
   const title = zh ? `速度：${selected.label}` : `Speed: ${selected.label}`;

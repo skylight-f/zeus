@@ -593,8 +593,8 @@ export function createDesktopApi(transport: DesktopTransport) {
     checkReleaseUpdate: () => transport.invoke('astra:release:check-update'),
     /** 通过命令入口打开更新提示。 */
     openAutomaticUpdateIndicator: () => invokeMainCommand('astra:automatic-update-indicator:open', 'desktop.automatic_update.open', 'execution_host', 'desktop-update'),
-    /** 记录用户主动检查更新的请求。 */
-    recordManualUpdateCheck: () => invokeMainCommand('astra:automatic-update-indicator:record-manual-check', 'desktop.automatic_update.record_manual_check', 'execution_host', 'desktop-update'),
+    /** 原生更新检查返回的清单可直接刷新设置页。 */
+    onReleaseUpdateStatusChanged: (listener: (status: unknown) => void) => transport.subscribe('astra:release:update-status', listener),
     /** 订阅更新提示状态变化。 */
     onAutomaticUpdateIndicatorChanged: (listener: (state: unknown) => void) => {
       const handler = (state: unknown) => listener(state);

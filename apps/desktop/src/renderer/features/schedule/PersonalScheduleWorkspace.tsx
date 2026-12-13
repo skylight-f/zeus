@@ -4,9 +4,10 @@ import { CaretLeftIcon } from '@phosphor-icons/react/dist/csr/CaretLeft';
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight';
 import { ColumnsIcon } from '@phosphor-icons/react/dist/csr/Columns';
 import { XIcon } from '@phosphor-icons/react/dist/csr/X';
-import { personalScheduleStages, temporaryWorkspaceId, type PersonalScheduleAccount, type PersonalScheduleEvent, type PersonalScheduleSnapshot, type PersonalScheduleStage } from '@astra/shared';
+import { personalScheduleStages, temporaryWorkspaceId, type PersonalScheduleAccount, type PersonalScheduleEvent, type PersonalScheduleSnapshot, type PersonalScheduleStage, type TaskManagementStatusRoles } from '@astra/shared';
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { buildPlanItems, formatPlanRange } from '../../task/taskPlanModel.js';
+import { resolveTaskManagementStatus } from '../../task/taskWorkspaceModel.js';
 import { usePlanTasks } from '../../task/usePlanTasks.js';
 import { Button } from '../../ui/Button.js';
 import { FormDialog } from '../../ui/FormDialog.js';
@@ -109,6 +110,7 @@ export function PersonalScheduleWorkspace(props: {
   client: PersonalScheduleApiClient | null;
   language: 'zh-CN' | 'en-US';
   projects: readonly { id: string; name: string }[];
+  statusRoles: TaskManagementStatusRoles;
   knownTasks: readonly TaskRecord[];
   loadProjectTasks?: (projectId: string) => Promise<TaskRecord[]>;
   onOpenPlan(task: TaskRecord): void;
@@ -116,7 +118,7 @@ export function PersonalScheduleWorkspace(props: {
 }) {
   const { client, language } = props;
   const zh = language === 'zh-CN';
-  const [view, setView] = useState<ScheduleView>('board');
+  const [view, setView] = useState<ScheduleView>('calendar');
   const [month, setMonth] = useState(() => monthStart(new Date()));
   const [snapshot, setSnapshot] = useState<PersonalScheduleSnapshot | null>(null);
   const [busy, setBusy] = useState(false);
@@ -155,7 +157,16 @@ export function PersonalScheduleWorkspace(props: {
   const projectNames = useMemo(() => new Map(props.projects.filter((project) => project.id !== temporaryWorkspaceId).map((project) => [project.id, project.name])), [props.projects]);
   const planProjectIds = view === 'calendar' ? Array.from(projectNames.keys()).sort().join('\n') : '';
   const planTasks = usePlanTasks(planProjectIds, props.loadProjectTasks, props.knownTasks);
-  const scheduledPlans = useMemo(() => buildPlanItems(planTasks.tasks).flatMap(({ task, schedule }) => (schedule ? [{ task, schedule }] : [])), [planTasks.tasks]);
+  const { completedStatusId, cancelledStatusId } = props.statusRoles;
+  const scheduledPlans = useMemo(
+    () => buildPlanItems(planTasks.tasks).flatMap(({ task, schedule }) => {
+      if (!schedule) return [];
+      const status = resolveTaskManagementStatus(task);
+      const state = status === cancelledStatusId ? 'cancelled' : status === completedStatusId ? 'done' : undefined;
+      return [{ task, schedule, state }];
+    }),
+    [planTasks.tasks, completedStatusId, cancelledStatusId],
+  );
   const selectedPlan = selection?.kind === 'plan' ? scheduledPlans.find(({ task }) => task.id === selection.taskId) : undefined;
   const planLabel = zh ? '计划排期' : 'Planned work';
   const detailTitle = selectedPlan ? (zh ? '计划详情' : 'Plan details') : zh ? '日程详情' : 'Event details';
@@ -227,6 +238,8 @@ export function PersonalScheduleWorkspace(props: {
     const date = new Date(`${eventDay(event.start)}T00:00:00`);
     const time = eventTime(event, language);
     const compact = day !== undefined;
+    const state = event.sourceStatus === 'available' ? event.stage : event.sourceStatus;
+    const statusLabel = event.sourceStatus === 'available' ? labels[event.stage] : eventStatus(event);
     const isSelected = selection?.kind === 'event' && selection.eventId === event.id && selection.day === day;
     return (
       <Button
@@ -236,15 +249,15 @@ export function PersonalScheduleWorkspace(props: {
         className={compact ? 'personal-schedule-calendar-event' : 'personal-schedule-card'}
         data-event-status={event.sourceStatus}
         data-all-day={compact && event.allDay ? true : undefined}
-        data-stage={compact ? event.stage : undefined}
+        data-calendar-state={compact ? state : undefined}
         aria-pressed={isSelected}
-        aria-label={compact && event.stage === 'done' && event.sourceStatus === 'available' ? `${time} · ${eventTitle(event)} · ${labels.done}` : undefined}
+        aria-label={compact ? `${time} · ${eventTitle(event)} · ${statusLabel}` : undefined}
         aria-haspopup="dialog"
         popoverTarget={detailId}
         popoverTargetAction="show"
         style={isSelected ? { anchorName: detailAnchor } : undefined}
         onClick={() => setSelection({ kind: 'event', eventId: event.id, day })}
-        title={eventTitle(event)}
+        title={compact ? `${eventTitle(event)} · ${statusLabel}` : eventTitle(event)}
       >
         {compact ? (
           <>
@@ -311,7 +324,22 @@ export function PersonalScheduleWorkspace(props: {
     <section className="personal-schedule" aria-label={labelTitle}>
       <header className="personal-schedule-heading">
         <h1>{labelTitle}</h1>
+        {snapshot?.account ? (
+          <div className="personal-schedule-source" role="status">
+            <span>
+              {zh ? '钉钉 · 我的日历' : 'DingTalk · My Calendar'} · {snapshot.account.label}
+            </span>
+            {snapshot.syncing || snapshot.connected ? (
+              <span>{snapshot.syncing ? (zh ? '同步中…' : 'Syncing…') : zh ? '自动同步已连接' : 'Automatic sync connected'}</span>
+            ) : null}
+          </div>
+        ) : null}
         <div className="personal-schedule-actions">
+          {snapshot?.account && snapshot.syncedAt ? (
+            <span className="personal-schedule-last-sync" role="status">
+              {zh ? '上次同步' : 'Last synced'} {infoFormat.format(new Date(snapshot.syncedAt))}
+            </span>
+          ) : null}
           {snapshot?.account ? (
             <Button disabled={busy || snapshot.syncing} onClick={() => client && void run(async () => setSnapshot(await client.refreshPersonalSchedule()))}>
               <ArrowClockwiseIcon size={15} aria-hidden="true" />
@@ -352,19 +380,6 @@ export function PersonalScheduleWorkspace(props: {
           </Button>
         </div>
       </div>
-      {snapshot?.account ? (
-        <div className="personal-schedule-source" role="status">
-          <span>
-            {zh ? '钉钉 · 我的日历' : 'DingTalk · My Calendar'} · {snapshot.account.label}
-          </span>
-          <span>{snapshot.syncing ? (zh ? '同步中…' : 'Syncing…') : snapshot.connected ? (zh ? '自动同步已连接' : 'Automatic sync connected') : null}</span>
-          {snapshot.syncedAt ? (
-            <span>
-              {zh ? '上次同步' : 'Last synced'} {infoFormat.format(new Date(snapshot.syncedAt))}
-            </span>
-          ) : null}
-        </div>
-      ) : null}
       {failure || snapshot?.error ? (
         <div className="personal-schedule-error" role="alert">
           {failure || errorLabel(snapshot?.error ?? null, zh)}
@@ -433,14 +448,16 @@ export function PersonalScheduleWorkspace(props: {
                     </div>
                     {scheduledPlans
                       .filter(({ schedule }) => schedule.startDate <= key && key <= schedule.endDate)
-                      .map(({ task, schedule }) => {
-                        const detail = [planLabel, task.title, projectNames.get(task.projectId), formatPlanRange(schedule, language)].filter(Boolean).join(' · ');
+                      .map(({ task, schedule, state }) => {
+                        const statusLabel = state === 'cancelled' ? (zh ? '已取消' : 'Cancelled') : state === 'done' ? labels.done : undefined;
+                        const detail = [planLabel, task.title, projectNames.get(task.projectId), formatPlanRange(schedule, language), statusLabel].filter(Boolean).join(' · ');
                         const isSelected = selection?.kind === 'plan' && selection.taskId === task.id && selection.day === key;
                         return (
                           <Button
                             key={`plan:${task.id}`}
                             unstyled
                             className="personal-schedule-calendar-event personal-schedule-plan-event"
+                            data-calendar-state={state}
                             title={detail}
                             aria-label={detail}
                             aria-pressed={isSelected}

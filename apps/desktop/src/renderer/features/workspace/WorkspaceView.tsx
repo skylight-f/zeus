@@ -44,7 +44,6 @@ import type { NativeConversationChoice } from '../../session/sessionTypes.js';
 import { TaskGitReviewModal } from '../../task/TaskGitReviewModal.js';
 import { persistPendingConflictAiStart, TaskGitMergeModal } from '../../task/TaskGitMergeModal.js';
 import { TaskModelPushModal } from '../../task/TaskModelPushModal.js';
-import { TaskWorkspace } from '../../task/TaskWorkspace.js';
 import { ZentaoImportModal } from '../../task/ZentaoSyncModal.js';
 import { useZentaoInstances } from '../../task/useZentaoInstances.js';
 import { SettingsPagination, settingsPage, settingsPageSize } from '../../settings/SettingsPagination.js';
@@ -87,6 +86,7 @@ import type { WorkspaceDomainActions } from './useWorkspaceDomainActions.js';
 import type { WorkspaceOperations } from './useWorkspaceOperations.js';
 import type { TaskRecord } from '../tasks/taskContracts.js';
 
+const TaskWorkspace = lazy(() => import('../../task/TaskWorkspace.js').then((module) => ({ default: module.TaskWorkspace })));
 const TaskPlanWorkspace = lazy(() => import('../../task/TaskPlanWorkspace.js').then((module) => ({ default: module.TaskPlanWorkspace })));
 const PersonalScheduleWorkspace = lazy(() => import('../schedule/PersonalScheduleWorkspace.js').then((module) => ({ default: module.PersonalScheduleWorkspace })));
 const KnowledgeWorkspace = lazy(() => import('../knowledge/KnowledgeWorkspace.js').then((module) => ({ default: module.KnowledgeWorkspace })));
@@ -536,6 +536,8 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     }
   }
 
+  // 页面还在读取清单时，原生窗口仍能立即显示检查或下载进度。
+  const updateButtonBusy = !automaticUpdateIndicator && releaseUpdateBusy;
   /** 任务详情各展示形态统一用任务编码作为顶栏身份，避免重复展示泛化标题。 */
   const taskDetailPresentationLabel = taskDetailPaneTask
     ? `${taskWorkspaceCopy.taskCodeLabel ?? (appShellSettings.appLanguage === 'zh-CN' ? '任务编码' : 'Task code')} ${taskDetailPaneTask.taskCode?.trim() || taskDetailPaneTask.id}`
@@ -1405,6 +1407,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
               <PersonalScheduleWorkspace
                 client={props.commandClient ?? null}
                 language={appShellSettings.appLanguage}
+                statusRoles={activeTaskManagementStatusConfig.roles}
                 projects={snapshot.projects}
                 knownTasks={snapshot.tasks}
                 loadProjectTasks={props.onLoadTasks}
@@ -1439,7 +1442,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                   zentaoClient={props.commandClient ?? undefined}
                   onCreate={(taskType, projectId, parent) => {
                     if (parent) mergeTaskRecord(parent);
-                    openTaskCreateModal(parent?.id ?? null, { projectId, taskType });
+                    openTaskCreateModal(parent?.id ?? null, { projectId, taskType, chooseProject: true });
                   }}
                   onImport={zentaoInstances.length && props.commandClient ? (projectId, tasks) => setPlanImport({ kind: 'items', projectId, tasks }) : undefined}
                   onImportStory={zentaoInstances.length && props.commandClient ? (projectId, tasks) => setPlanImport({ kind: 'story', projectId, tasks }) : undefined}
@@ -1501,7 +1504,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                   aria-label={activeProjectSection === 'tasks' ? taskWorkspaceCopy.detailAria : sessionWorkspaceCopy.detailAria}
                 >
                   {activeProjectSection === 'tasks' ? (
-                    <>
+                    <Suspense fallback={null}>
                       {/* 默认仍是完整宽度的任务列表；看板可按项目切换，只有全页详情会临时替换任务工作区。 */}
                       {taskDetailPaneTask && taskDetailPresentation === 'full_page' ? (
                         <section className="task-detail-full-page" aria-label={taskDetailPresentationLabel}>
@@ -1515,6 +1518,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                         </section>
                       ) : (
                         <TaskWorkspace
+                          appearance={appShellSettings.appearance}
                           projectName={selectedProject?.name}
                           tasks={currentProjectTasks}
                           boardTasks={visibleTasks}
@@ -1604,7 +1608,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                         onImported={mergeTaskRecord}
                         onClose={() => setZentaoImportOpen(false)}
                       />
-                    </>
+                    </Suspense>
                   ) : sessionDrawerTarget ? null : (
                     // 任务详情抽屉打开时保留会话正文和滚动位置，供关闭后继续阅读。
                     renderNativeConversationWorkspace((taskId) => void openTaskDetailPane(taskId))
@@ -2412,7 +2416,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                                 </small>
                               </span>
                               <span className="release-update-field">
-                                {/* 设置页保留发布清单证据；用户升级操作统一由 macOS 原生 Homebrew 窗口承载。 */}
+                                {/* 进入页面只读取清单，主动检查才打开原生更新窗口。 */}
                                 <span>
                                   {releaseUpdateBusy
                                     ? settingsWorkspaceCopy.release.checking
@@ -2422,11 +2426,11 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                                         ? formatReleaseUpdateLabel(releaseUpdateStatus, settingsWorkspaceCopy.release)
                                         : settingsWorkspaceCopy.release.notChecked}
                                 </span>
-                                <small>{settingsWorkspaceCopy.release.installHelp()}</small>
+                                {automaticUpdateIndicator ? <small>{settingsWorkspaceCopy.release.installHelp}</small> : null}
                               </span>
                               <span className="release-update-command-rail">
-                                <Button unstyled type="button" onClick={() => checkReleaseUpdate()} disabled={!props.onCheckReleaseUpdate || releaseUpdateBusy} {...controlBusyProps(releaseUpdateBusy)}>
-                                  {releaseUpdateBusy ? settingsWorkspaceCopy.release.checking : releaseUpdateCheckState === 'failed' ? settingsWorkspaceCopy.release.retryCheck : settingsWorkspaceCopy.release.checkUpdates}
+                                <Button unstyled type="button" onClick={() => checkReleaseUpdate()} disabled={updateButtonBusy || (!automaticUpdateIndicator && !props.onCheckReleaseUpdate)} {...controlBusyProps(updateButtonBusy)}>
+                                  {updateButtonBusy ? settingsWorkspaceCopy.release.checking : releaseUpdateCheckState === 'failed' ? settingsWorkspaceCopy.release.retryCheck : settingsWorkspaceCopy.release.checkUpdates}
                                 </Button>
                               </span>
                             </section>

@@ -681,10 +681,18 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
   const [releaseStatus, setReleaseStatus] = useState<ReleaseStatusSnapshot | null>(() => props.initialReleaseStatus ?? null);
   const [releaseUpdateStatus, setReleaseUpdateStatus] = useState<ReleaseUpdateStatusSnapshot | null>(() => props.initialReleaseUpdateStatus ?? null);
   const [releaseUpdateCheckState, setReleaseUpdateCheckState] = useState<'idle' | 'loading' | 'failed'>('idle');
-  const releaseUpdateInFlight = useRef(false);
-  const runReleaseUpdateCheck = useCallback(async (check: () => Promise<ReleaseUpdateStatusSnapshot>): Promise<boolean> => {
-    if (releaseUpdateInFlight.current) return false;
-    releaseUpdateInFlight.current = true;
+  const releaseUpdateInFlight = useRef<symbol | null>(null);
+  const applyReleaseUpdateStatus = useCallback((status: ReleaseUpdateStatusSnapshot) => {
+    // 原生检查返回后，较早的页面查询和超时都不能覆盖其结果。
+    releaseUpdateInFlight.current = null;
+    setReleaseUpdateStatus(status);
+    const failed = status.status === 'unavailable' && status.latestVersion === status.currentVersion;
+    setReleaseUpdateCheckState(failed ? 'failed' : 'idle');
+  }, []);
+  const runReleaseUpdateCheck = useCallback(async (check: () => Promise<ReleaseUpdateStatusSnapshot>): Promise<void> => {
+    if (releaseUpdateInFlight.current) return;
+    const request = Symbol();
+    releaseUpdateInFlight.current = request;
     setReleaseUpdateCheckState('loading');
     // 新检查不能同时展示旧清单里的“无需更新”和旧安装包。
     setReleaseUpdateStatus(null);
@@ -695,19 +703,16 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
         timeout = setTimeout(() => reject(new Error('检查更新超时。')), 30_000);
       });
       const status = await Promise.race([deadline, check()]);
-      setReleaseUpdateStatus(status);
-      // 未获取清单时 latestVersion 是当前版本的占位值，不能据此推迟后台重试。
-      const failed = status.status === 'unavailable' && status.latestVersion === status.currentVersion;
-      setReleaseUpdateCheckState(failed ? 'failed' : 'idle');
-      return !failed;
+      if (releaseUpdateInFlight.current === request) applyReleaseUpdateStatus(status);
     } catch (error) {
+      if (releaseUpdateInFlight.current !== request) return;
+      releaseUpdateInFlight.current = null;
       setReleaseUpdateCheckState('failed');
       throw error;
     } finally {
       clearTimeout(timeout);
-      releaseUpdateInFlight.current = false;
     }
-  }, []);
+  }, [applyReleaseUpdateStatus]);
   const [automaticUpdateIndicator, setAutomaticUpdateIndicator] = useState<AutomaticUpdateIndicatorState | null>(null);
   const [telegramTokenInput, setTelegramTokenInput] = useState('');
   const [telegramPollingStatus, setTelegramPollingStatus] = useState<TelegramPollingStatus>({
@@ -861,11 +866,15 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
     };
   }, [activeNavTarget, settingsCategory, props.onLoadReleaseStatus, props.initialReleaseStatus, releaseLoadRevision]);
   useEffect(() => {
-    if (activeNavTarget !== 'settings' || settingsCategory !== 'release' || !props.onLoadReleaseUpdateStatus) return;
-    void runReleaseUpdateCheck(props.onLoadReleaseUpdateStatus).catch(() => {
-      // 失败状态在更新区显示，保留页面和上次成功结果。
-    });
-  }, [activeNavTarget, settingsCategory, props.onLoadReleaseUpdateStatus, runReleaseUpdateCheck]);
+    if (activeNavTarget !== 'settings' || settingsCategory !== 'release') return;
+    const unsubscribe = globalThis.window.astra?.onReleaseUpdateStatusChanged?.(applyReleaseUpdateStatus);
+    if (props.onLoadReleaseUpdateStatus) {
+      void runReleaseUpdateCheck(props.onLoadReleaseUpdateStatus).catch(() => {
+        // 失败状态在更新区显示。
+      });
+    }
+    return unsubscribe;
+  }, [activeNavTarget, settingsCategory, props.onLoadReleaseUpdateStatus, runReleaseUpdateCheck, applyReleaseUpdateStatus]);
   /** 设置页先处理未保存草稿，再等待目标模块就绪后替换当前页面。 */
   const setSettingsCategory = (category: SettingsCategory): void => {
     /** 重选当前分类也更新目标，覆盖尚未完成的切换，但不触发离开确认。 */

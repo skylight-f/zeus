@@ -1055,8 +1055,8 @@ export const languageCopy = {
         },
         updateReasons: {
           current: '当前已是最新版本。',
-          availableManual: '发现新版本，可由 Homebrew 在后台下载并校验，等待你确认重启。',
-          availableInstallable: '发现新版本，可由 Homebrew 在后台下载并校验，等待你确认重启。',
+          availableManual: '发现新版本，下载后请按提示完成安装。',
+          availableInstallable: '发现新版本，下载并校验后可重启安装。',
           noArtifact: '发现新版本，但没有适用于当前系统和架构的安装包。',
           unavailable: '无法读取 GitHub Release 发布清单。',
         },
@@ -1066,7 +1066,7 @@ export const languageCopy = {
           'GitHub Release workflow': '等待 GitHub Release 工作流',
           'signed and notarized artifacts': '需要已签名和公证的发布产物',
         },
-        installHelp: () => '从“Astra”菜单选择“检查更新”，可在原生窗口中下载；下载完成前不会替换当前 App。',
+        installHelp: '点击“检查更新”打开更新窗口。发现可用安装包时会自动下载，安装前会请你确认。',
         checking: '检查中',
         checkUpdates: '检查更新',
         retryCheck: '重新检查',
@@ -1093,8 +1093,8 @@ export const languageCopy = {
         updateFailed: '更新检查失败，请稍后重试。',
         recommendedActions: {
           none: '无需更新',
-          open_download_page: '使用 Homebrew 更新',
-          download_and_install: '使用 Homebrew 更新',
+          open_download_page: '手动安装',
+          download_and_install: '下载并安装',
         },
       },
       data: {
@@ -2284,8 +2284,8 @@ export const languageCopy = {
         },
         updateReasons: {
           current: 'You are using the latest version.',
-          availableManual: 'A new version is available. Homebrew can download and verify it in the background, then wait for your restart confirmation.',
-          availableInstallable: 'A new version is available. Homebrew can download and verify it in the background, then wait for your restart confirmation.',
+          availableManual: 'A new version is available. Follow the prompts to install it after downloading.',
+          availableInstallable: 'A new version is available. Once the download is verified, restart to install it.',
           noArtifact: 'A new version is available, but there is no package for this platform and architecture.',
           unavailable: 'Astra could not read the GitHub Release manifest.',
         },
@@ -2295,7 +2295,7 @@ export const languageCopy = {
           'GitHub Release workflow': 'GitHub Release workflow',
           'signed and notarized artifacts': 'signed and notarized artifacts',
         },
-        installHelp: () => 'Choose Check for Updates from the Astra menu to download in a native window. The current app is not replaced before the download completes.',
+        installHelp: 'Click “Check updates” to open the update window. Available packages download automatically. You’ll be asked to confirm before installation.',
         checking: 'Checking',
         checkUpdates: 'Check updates',
         retryCheck: 'Try again',
@@ -2322,8 +2322,8 @@ export const languageCopy = {
         updateFailed: 'Update check failed. Try again later.',
         recommendedActions: {
           none: 'No update needed',
-          open_download_page: 'Update with Homebrew',
-          download_and_install: 'Update with Homebrew',
+          open_download_page: 'Manual installation',
+          download_and_install: 'Download and install',
         },
       },
       data: {

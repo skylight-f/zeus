@@ -405,7 +405,7 @@ declare global {
       /** 桌面检查复用原生更新服务的网络与清单校验。 */
       checkReleaseUpdate: () => Promise<ReleaseUpdateStatusSnapshot>;
       openAutomaticUpdateIndicator: () => Promise<{ opened: boolean }>;
-      recordManualUpdateCheck: () => Promise<{ recorded: boolean }>;
+      onReleaseUpdateStatusChanged: (listener: (status: ReleaseUpdateStatusSnapshot) => void) => () => void;
       /** 空值表示当前进程的更新入口已停用。 */
       onAutomaticUpdateIndicatorChanged: (listener: (state: AutomaticUpdateIndicatorState | null) => void) => () => void;
       listConversationResourceOpenTargets: (request: { projectId: string; conversationId: string; resourceId: string }) => Promise<{ resourceId: string; targets: ConversationResourceOpenTarget[] }>;

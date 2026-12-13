@@ -1,12 +1,13 @@
 import { Button, Empty, Tag } from '@skylight-f/tl-design';
-import { useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { taskScheduleDate, taskScheduleDay, type TaskSchedule } from '@astra/shared';
 import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown';
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight';
 import { BugIcon } from '@phosphor-icons/react/dist/csr/Bug';
 import { FileTextIcon } from '@phosphor-icons/react/dist/csr/FileText';
 import { CheckSquareIcon } from '@phosphor-icons/react/dist/csr/CheckSquare';
-import { formatPlanDate, formatPlanRange, type PlanDay, type PlanKind } from './taskPlanModel.js';
+import { formatPlanDate, formatPlanRange, planDays, type planPeriod, type PlanKind } from './taskPlanModel.js';
 
 export interface PlanTimelineItem {
   id: string;
@@ -30,7 +31,8 @@ export type PlanTimelineRow = { item: PlanTimelineItem; nested: boolean; expanda
 interface TimelineProps {
   language: 'zh-CN' | 'en-US';
   today: string;
-  days: PlanDay[];
+  period: ReturnType<typeof planPeriod>;
+  onRangeChange(range: { first: number; last: number }): void;
   rows: PlanTimelineRow[];
   onlyUnscheduled: boolean;
   unscheduled: PlanTimelineItem[];
@@ -52,13 +54,98 @@ export function TaskPlanEditAction({ title, language, remote, onEdit }: { title:
   );
 }
 
+function useTimelineScroll({ period, onRangeChange }: TimelineProps) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLDivElement>(null);
+  const [firstDay, setFirstDay] = useState(period.first - period.length);
+  const count = period.length * 3;
+
+  useLayoutEffect(() => {
+    const scroller = scrollRef.current!;
+    const header = headerRef.current!;
+    let origin = period.first - period.length;
+    let dayWidth = 0;
+    let visibleDays = 0;
+    let position = period.first;
+
+    function syncRange() {
+      if (!dayWidth) return;
+      const previous = Math.round(position);
+      position = origin + scroller.scrollLeft / dayWidth;
+      const first = Math.round(position);
+      if (first === previous) return;
+      const range = { first, last: first + visibleDays - 1 };
+
+      // 前后各预留一个时段。换入下一段日期和恢复滚动位置必须在同一帧完成。
+      const offset = first - origin - period.length;
+      if (Math.abs(offset) >= period.length / 2) {
+        origin += offset;
+        flushSync(() => {
+          setFirstDay(origin);
+          onRangeChange(range);
+        });
+        scroller.scrollLeft = (position - origin) * dayWidth;
+      } else {
+        onRangeChange(range);
+      }
+    }
+
+    function measure() {
+      const width = header.getBoundingClientRect().width;
+      const available = scroller.clientWidth - (scroller.scrollWidth - width);
+      if (width <= 0 || available <= 0 || width / count === dayWidth) return;
+      const initial = !dayWidth;
+      dayWidth = width / count;
+      visibleDays = Math.round(available / dayWidth);
+      if (initial && period.focus >= position + visibleDays) {
+        position = period.focus - Math.floor(visibleDays / 2);
+      }
+      const first = Math.round(position);
+      origin = first - period.length;
+      setFirstDay(origin);
+      scroller.scrollLeft = (position - origin) * dayWidth;
+      onRangeChange({ first, last: first + visibleDays - 1 });
+    }
+
+    function scrollHeader(event: WheelEvent) {
+      if (event.ctrlKey || event.shiftKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+      event.preventDefault();
+      scroller.scrollLeft += event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? 1 : dayWidth);
+    }
+
+    function scrollByKey(event: KeyboardEvent) {
+      if (!dayWidth || event.target !== scroller || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      const step = event.shiftKey ? visibleDays : 1;
+      const column = Math.round(scroller.scrollLeft / dayWidth);
+      scroller.scrollLeft = (column + (event.key === 'ArrowLeft' ? -step : step)) * dayWidth;
+    }
+
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(scroller);
+    scroller.addEventListener('scroll', syncRange);
+    scroller.addEventListener('keydown', scrollByKey);
+    header.addEventListener('wheel', scrollHeader, { passive: false });
+    return () => {
+      observer.disconnect();
+      scroller.removeEventListener('scroll', syncRange);
+      scroller.removeEventListener('keydown', scrollByKey);
+      header.removeEventListener('wheel', scrollHeader);
+    };
+  }, [count, period, onRangeChange]);
+
+  const days = useMemo(() => planDays(firstDay, count), [firstDay, count]);
+  return { scrollRef, headerRef, days, firstDay, lastDay: firstDay + count - 1 };
+}
+
 export function TaskPlanTimeline(props: TimelineProps) {
   const zh = props.language === 'zh-CN';
-  const firstDate = props.days[0]!.date;
-  const lastDate = props.days.at(-1)!.date;
-  const firstDay = taskScheduleDay(firstDate)!;
-  const lastDay = taskScheduleDay(lastDate)!;
-  const columns = { '--plan-days': props.days.length } as CSSProperties;
+  const { scrollRef, headerRef, days, firstDay, lastDay } = useTimelineScroll(props);
+  const firstDate = days[0]!.date;
+  const lastDate = days.at(-1)!.date;
+  const columns = { '--plan-days': days.length, '--plan-period': props.period.length } as CSSProperties;
 
   function itemTitle(item: PlanTimelineItem) {
     return (
@@ -81,29 +168,35 @@ export function TaskPlanTimeline(props: TimelineProps) {
     );
   }
 
-  function dayCells(header: boolean) {
-    return props.days.map(({ date, weekend }, index) => (
-      <span key={date} className="task-plan-day" style={{ gridColumn: index + 1 }} data-weekend={weekend || undefined} data-today={date === props.today || undefined} aria-hidden={!header || undefined}>
-        {header ? (
-          <>
-            {date === props.today ? <small>{zh ? '今天' : 'Today'}</small> : null}
-            {props.days.length === 7 ? formatPlanDate(date, props.language, true) : date.slice(-2)}
-          </>
-        ) : null}
-      </span>
-    ));
-  }
+  const dayCells = useMemo(() => {
+    const month = new Intl.DateTimeFormat(props.language, { month: 'short', timeZone: 'UTC' });
+    function cells(header: boolean) {
+      return days.map(({ date, weekend }, index) => (
+        <span key={date} className="task-plan-day" title={header ? date : undefined} style={{ gridColumn: index + 1 }} data-weekend={weekend || undefined} data-today={date === props.today || undefined} aria-hidden={!header || undefined}>
+          {header ? (
+            <>
+              {date === props.today ? <small>{zh ? '今天' : 'Today'}</small> : date.endsWith('-01') ? (
+                <span className="task-plan-month">{month.format(new Date(date))}</span>
+              ) : null}
+              {props.period.scale === 'week' ? formatPlanDate(date, props.language, true) : date.slice(-2)}
+            </>
+          ) : null}
+        </span>
+      ));
+    }
+    return { header: cells(true), row: cells(false) };
+  }, [days, props.language, props.period.scale, props.today, zh]);
 
   return (
-    <div className="task-plan-scroll task-plan-timeline-scroll" tabIndex={0} aria-label={zh ? '排期时间轴' : 'Schedule timeline'}>
-      <div className="task-plan-timeline" role="table" aria-label={zh ? '甘特图' : 'Gantt chart'} style={columns}>
+    <div ref={scrollRef} className="task-plan-scroll task-plan-timeline-scroll" tabIndex={0} role="region" aria-label={zh ? '排期时间轴' : 'Schedule timeline'}>
+      <div className="task-plan-timeline" data-scale={props.period.scale} role="table" aria-label={zh ? '甘特图' : 'Gantt chart'} style={columns}>
         <div className="task-plan-chart-row task-plan-chart-header" role="row">
           <div className="task-plan-frozen" role="presentation">
             <span role="columnheader">{zh ? '事项' : 'Item'}</span>
             <span role="columnheader">{zh ? '状态' : 'Status'}</span>
           </div>
-          <div className="task-plan-days" role="columnheader">
-            {dayCells(true)}
+          <div ref={headerRef} className="task-plan-days" role="columnheader">
+            {dayCells.header}
           </div>
           <span className="task-plan-chart-actions" role="columnheader">{zh ? '操作' : 'Actions'}</span>
         </div>
@@ -127,7 +220,7 @@ export function TaskPlanTimeline(props: TimelineProps) {
                 {itemStatus(item)}
               </div>
               <div className="task-plan-days" role="cell">
-                {dayCells(false)}
+                {dayCells.row}
                 {schedule && schedule.startDate <= lastDate && schedule.endDate >= firstDate ? (
                   <ScheduleBar
                     item={item}

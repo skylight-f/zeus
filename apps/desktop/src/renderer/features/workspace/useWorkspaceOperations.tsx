@@ -2,7 +2,7 @@ import type { FilePreviewSourceWorkspace } from '@astra/shared';
 import { formatVisibleApplicationError, modelSetupRequestedEvent } from '../../ui/ApplicationErrorDialog.js';
 import { useCallback, useMemo, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { temporaryWorkspaceId, cloneTaskManagementStatusConfig, type TaskManagementStatusConfig } from '@astra/shared';
-import { notifyMainAppShellSettingsChanged, recordManualUpdateCheckInMain } from '../../appShellBridge.js';
+import { notifyMainAppShellSettingsChanged, openAutomaticUpdateIndicatorInMain } from '../../appShellBridge.js';
 import { ConnectedSessionWorkspace, SessionWorkspace, readCachedCodexConversationCapabilities, refreshCodexConversationCapabilities, type NewConversationDraftStore } from '../../session/SessionWorkspace.js';
 import { ConversationWorkspaceCache } from '../../session/ConversationWorkspaceCache.js';
 import type { SessionTerminalClient } from '../../session/SessionTerminal.js';
@@ -630,10 +630,12 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
   }
 
   async function checkReleaseUpdate(): Promise<void> {
-    if (!props.onCheckReleaseUpdate) return;
     try {
-      if (await runReleaseUpdateCheck(props.onCheckReleaseUpdate)) {
-        void recordManualUpdateCheckInMain({ astra: globalThis.window.astra });
+      // 原生控制器即使空闲也提供指示器。下载和重试由窗口管理，不受页面查询超时限制。
+      if (state.automaticUpdateIndicator) {
+        await openAutomaticUpdateIndicatorInMain({ astra: globalThis.window.astra });
+      } else if (props.onCheckReleaseUpdate) {
+        await runReleaseUpdateCheck(props.onCheckReleaseUpdate);
       }
     } catch (error) {
       recordLocalError('renderer-action', error);

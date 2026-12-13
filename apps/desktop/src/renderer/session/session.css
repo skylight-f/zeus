@@ -7094,8 +7094,8 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   opacity: 0.55;
 }
 
-/* 面板内的菜单按视口定位，不能让外层过渡创建新的定位容器。 */
-.macos-ai-app .session-model-panel[popover] {
+/* 优先于通用浮层的 will-change: transform，避免打包后样式顺序改变菜单的固定定位参照。 */
+.macos-ai-app .session-model-panel[popover][data-astra-select-host] {
   --model-accent: light-dark(var(--astra-brand-swatch), var(--astra-brand-highlight));
   app-region: no-drag;
   -webkit-app-region: no-drag;
@@ -12834,7 +12834,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 .session-codex-parity-v1 .session-composer-command-row .session-model-pill,
 .session-codex-parity-v1 .session-model-direct.astra-select[data-astra-primitive='select'][data-control-size='compact'] > .session-composer-dropdown-trigger {
   align-items: center;
-  background: color-mix(in srgb, var(--session-text-muted) 9%, var(--session-control));
+  background: transparent;
   block-size: 28px;
   border-radius: 999px;
   color: var(--session-text);
@@ -12864,6 +12864,10 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 .session-model-name {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.session-model-pill > svg {
+  flex: none;
 }
 
 .session-model-effort {

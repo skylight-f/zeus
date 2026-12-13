@@ -6,7 +6,6 @@ import type { HomebrewUpdateController, HomebrewUpdateIndicatorState } from './h
 export interface AutomaticUpdateScheduler {
   start(): Promise<void>;
   checkIfDue(): void;
-  recordCheckCompleted(checkedAt?: string): void;
   getIndicatorState(): HomebrewUpdateIndicatorState;
   stop(): void;
 }
@@ -129,7 +128,7 @@ export function createAutomaticUpdateScheduler(options: CreateAutomaticUpdateSch
     return true;
   }
 
-  function recordCheckCompleted(checkedAt = new Date().toISOString()): void {
+  function recordCheckCompleted(checkedAt: string): void {
     const normalized = normalizeIsoDate(checkedAt) ?? new Date().toISOString();
     persisted = { ...persisted, lastCheckCompletedAt: normalized };
     schedulePersistence();
@@ -235,7 +234,6 @@ export function createAutomaticUpdateScheduler(options: CreateAutomaticUpdateSch
       const lastCheck = parseTimestamp(persisted.lastCheckCompletedAt);
       if (lastCheck === null || Date.now() >= lastCheck + options.intervalMs) scheduleAt(Date.now());
     },
-    recordCheckCompleted,
     getIndicatorState: () => ({ ...persisted.indicator }),
     stop: () => {
       if (stopped) return;

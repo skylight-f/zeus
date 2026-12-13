@@ -69,25 +69,6 @@
   margin-inline-start: auto;
 }
 
-.task-plan-tabs {
-  display: flex;
-  min-inline-size: 0;
-  padding-block: 4px;
-  overflow-x: auto;
-  overflow-y: hidden;
-}
-
-.task-plan-tabs > .tl-segmented {
-  flex: none;
-}
-
-/* 隐藏的单选输入只负责交互，避免全局表单尺寸撑高滚动区。 */
-.macos-ai-app .task-plan-tabs .tl-segmented-item-input {
-  min-block-size: 0;
-  min-inline-size: 0;
-  padding: 0;
-}
-
 .task-plan-toolbar button[aria-pressed='true'] {
   background: var(--astra-accent-soft);
   color: var(--astra-accent);
@@ -189,8 +170,10 @@
   margin-inline-start: auto;
 }
 
-.task-plan-period > .task-plan-filter-select {
-  min-inline-size: min(62px, 100%);
+.task-plan-period-step > span {
+  min-inline-size: 10em;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 
 .task-plan-period-step {
@@ -447,10 +430,40 @@
   background: var(--astra-accent-soft);
 }
 
+.task-plan-timeline-scroll {
+  container-type: inline-size;
+  overflow-anchor: none;
+  overscroll-behavior-inline: contain;
+}
+
 .task-plan-timeline {
   --plan-fixed-width: calc(var(--plan-item-width) + var(--plan-status-width));
   --plan-actions-width: 108px;
-  min-inline-size: calc(var(--plan-fixed-width) + var(--plan-days) * 54px + var(--plan-actions-width));
+  --plan-min-day: 64px;
+  --plan-side-width: calc(var(--plan-fixed-width) + var(--plan-actions-width));
+  --plan-available: calc(100cqi - var(--plan-side-width));
+  --plan-visible-days: clamp(1, round(down, var(--plan-available) / var(--plan-min-day)), var(--plan-period));
+  --plan-day-width: calc(var(--plan-available) / var(--plan-visible-days));
+  inline-size: calc(var(--plan-side-width) + var(--plan-days) * var(--plan-day-width));
+}
+
+.task-plan-timeline[data-scale='month'] {
+  --plan-min-day: 36px;
+}
+
+@container (width < 760px) {
+  .task-plan-timeline {
+    --plan-item-width: 32cqi;
+    --plan-status-width: 84px;
+    --plan-actions-width: 80px;
+  }
+}
+
+.task-plan-timeline :is(.task-plan-backlog h3, .task-plan-empty-chart) {
+  position: sticky;
+  inset-inline-start: 0;
+  box-sizing: border-box;
+  inline-size: 100cqi;
 }
 
 .task-plan-chart-row {
@@ -526,6 +539,11 @@
 .task-plan-day[data-today] {
   border-inline-start: 1px solid var(--astra-accent);
   color: var(--astra-accent);
+}
+
+.task-plan-day .task-plan-month {
+  color: var(--astra-product-muted);
+  font-size: 11px;
 }
 
 .task-plan-day small {

@@ -2235,17 +2235,6 @@ a {
 }
 
 /* ZEUS-0293：任务看板沿用 Astra 控件和颜色变量，只复刻可观察的看板行为。 */
-.macos-ai-app .task-table-page-view-segments {
-  display: inline-flex;
-  min-height: 28px;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--astra-control-border);
-  border-radius: 7px;
-  background: var(--astra-product-panel-muted);
-}
-
 .macos-ai-app .task-board-workbench {
   --task-board-column-width: 282px;
   display: flex;
@@ -2957,10 +2946,6 @@ a {
 }
 
 @media (max-width: 760px) {
-  .macos-ai-app .task-table-page-view-segments {
-    flex: 0 0 auto;
-  }
-
   .macos-ai-app .task-board-command-row {
     overflow-x: auto;
   }
@@ -18813,67 +18798,39 @@ body[data-surface='task-git-delivery'] .task-git-merge-header :where(button, inp
   min-inline-size: 78px;
 }
 
-.macos-ai-app .task-table-primary-toolbar .task-table-status-segments {
-  grid-column: 1 / 3;
-  grid-row: 2;
-  justify-self: start;
-}
-
 .macos-ai-app .task-table-primary-toolbar .task-table-view-actions {
   grid-column: 3;
   grid-row: 2;
   justify-self: end;
 }
 
-.macos-ai-app .task-table-status-segments {
-  align-items: center;
-  background: var(--astra-control-bg, var(--astra-product-panel));
-  border: 1px solid var(--astra-control-border, var(--astra-product-line));
-  border-radius: 9px;
-  display: inline-flex;
-  gap: 2px;
-  min-block-size: 30px;
-  padding: 2px;
-  white-space: nowrap;
+.task-view-tabs {
+  display: flex;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding-block: 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
-.macos-ai-app .task-table-status-segment {
-  align-items: center;
-  background: transparent;
-  border: 0;
-  border-radius: 7px;
-  color: var(--astra-product-muted);
-  display: inline-flex;
-  font-size: 12px;
-  font-weight: 620;
-  justify-content: center;
-  min-block-size: 24px;
-  padding: 0 9px;
+.task-view-tabs > .tl-segmented {
+  flex: none;
 }
 
-.macos-ai-app .task-status-filter-dot {
+/* 隐藏的单选输入只负责交互，避免全局表单尺寸撑高滚动区。 */
+.macos-ai-app .task-view-tabs .tl-segmented-item-input {
+  min-block-size: 0;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding: 0;
+}
+
+.task-status-filter-dot {
+  display: inline-block;
   block-size: 7px;
-  border-radius: 50%;
-  flex: 0 0 auto;
   inline-size: 7px;
-  margin-inline-end: 5px;
-}
-
-.macos-ai-app .task-table-status-segment:hover:not(:disabled):not([aria-disabled='true']),
-.macos-ai-app .task-table-status-segment:focus-visible {
-  background: var(--astra-source-list-hover);
-  color: var(--astra-product-text);
-  outline: 0;
-}
-
-.macos-ai-app .task-table-status-segment:focus-visible {
-  box-shadow: var(--astra-control-focus);
-}
-
-.macos-ai-app .task-table-status-segment[aria-pressed='true'] {
-  background: var(--astra-product-panel-muted);
-  box-shadow: none;
-  color: var(--astra-product-text);
+  border-radius: 50%;
+  vertical-align: middle;
 }
 
 .macos-ai-app .task-table-view-actions {
@@ -19696,7 +19653,6 @@ body[data-surface='task-git-delivery'] .task-git-merge-header :where(button, inp
   }
 
   .macos-ai-app .task-table-primary-toolbar .task-toolbar-search,
-  .macos-ai-app .task-table-primary-toolbar .task-table-status-segments,
   .macos-ai-app .task-table-primary-toolbar .task-table-view-actions,
   .macos-ai-app .task-table-primary-toolbar .task-table-new-task-button {
     grid-column: 1;
@@ -19707,14 +19663,6 @@ body[data-surface='task-git-delivery'] .task-git-merge-header :where(button, inp
   .macos-ai-app .task-table-primary-toolbar .task-toolbar-search {
     justify-self: start;
     max-inline-size: 280px;
-  }
-
-  .macos-ai-app .task-table-status-segments {
-    justify-content: stretch;
-  }
-
-  .macos-ai-app .task-table-status-segment {
-    flex: 1 1 0;
   }
 }
 
@@ -22087,20 +22035,10 @@ html[data-astra-theme='dark'] body > .macos-ai-app .native-switch-input {
   text-align: start;
 }
 
-.macos-ai-app .task-table-status-segments,
-.macos-ai-app .task-table-page-view-segments {
-  border-color: var(--astra-segment-line);
-  border-radius: 7px;
-  background: var(--astra-segment-bg);
-  box-shadow: none;
-}
-
-.macos-ai-app .task-table-status-segment,
 .macos-ai-app .task-table-view-pill {
   border-radius: 5px;
 }
 
-.macos-ai-app .task-table-status-segment[aria-pressed='true'],
 .macos-ai-app .task-table-view-pill[aria-pressed='true'] {
   border-color: var(--astra-segment-line);
   background: var(--astra-segment-selected-bg);
@@ -22686,12 +22624,6 @@ html[data-astra-theme='dark'] body > .macos-ai-app .native-switch-input {
 
   .macos-ai-app .task-table-primary-toolbar .task-table-new-task-button {
     grid-column: 2;
-  }
-
-  .macos-ai-app .task-table-primary-toolbar .task-table-status-segments {
-    grid-column: 1 / -1;
-    max-inline-size: 100%;
-    overflow-x: auto;
   }
 
   .macos-ai-app .task-table-primary-toolbar .task-table-view-actions {
@@ -24568,7 +24500,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
   animation: astra-modal-backdrop-enter var(--astra-motion-duration-object) var(--astra-motion-ease-out) both;
 }
 
-.macos-ai-app :where(.project-workspace-mode-toolbar button, .settings-section-button, .task-table-status-segment) {
+.macos-ai-app :where(.project-workspace-mode-toolbar button, .settings-section-button) {
   transition:
     background-color var(--astra-motion-duration-state) var(--astra-motion-ease-out),
     border-color var(--astra-motion-duration-state) var(--astra-motion-ease-out),
@@ -26038,7 +25970,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
   .macos-ai-app .astra-source-list-row,
   .macos-ai-app .astra-source-list-row-main,
   .macos-ai-app .project-source-tree,
-  .macos-ai-app :where(.settings-section-button, .task-table-status-segment) {
+  .macos-ai-app :where(.settings-section-button) {
     transition: none;
     will-change: auto;
   }
@@ -26396,9 +26328,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
       .project-settings-section-tabs button,
       .project-git-tabs > button,
       .digital-employee-section-tabs button,
-      .task-table-status-segment,
-      .task-table-view-pill,
-      .task-table-page-view-segments button
+      .task-table-view-pill
     ) {
     border-radius: var(--agentdesk-radius-tab);
   }
@@ -26407,7 +26337,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
     color: var(--agentdesk-accent-strong);
   }
 
-  .macos-ai-app.astra-shell :is(.project-settings-section-tabs, .digital-employee-section-tabs, .task-table-status-segments, .task-table-page-view-segments) {
+  .macos-ai-app.astra-shell :is(.project-settings-section-tabs, .digital-employee-section-tabs) {
     border-radius: var(--agentdesk-radius-tab-rail);
     background: light-dark(color-mix(in srgb, var(--agentdesk-accent) 6%, var(--agentdesk-surface-inset)), var(--astra-dark-surface));
     border-color: var(--agentdesk-border);
@@ -26417,9 +26347,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
     :is(
       .project-settings-section-tabs button[aria-selected='true'],
       .digital-employee-section-tabs button.is-selected,
-      .task-table-status-segment[aria-pressed='true'],
-      .task-table-view-pill[aria-pressed='true'],
-      .task-table-page-view-segments button[aria-pressed='true']
+      .task-table-view-pill[aria-pressed='true']
     ) {
     background: light-dark(color-mix(in srgb, var(--agentdesk-accent) 14%, var(--agentdesk-surface-strong)), var(--astra-dark-selected));
     border-color: color-mix(in srgb, var(--agentdesk-accent) 32%, var(--agentdesk-border));
@@ -26617,7 +26545,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
     background: light-dark(rgb(213 230 246 / 58%), var(--astra-dark-surface));
   }
 
-  .macos-ai-app.astra-shell :where(.task-filter-control-row, .task-filter-option-row, .task-table-status-segments, .task-table-page-view-segments) {
+  .macos-ai-app.astra-shell :where(.task-filter-control-row, .task-filter-option-row) {
     border-color: var(--agentdesk-border);
     background: light-dark(rgb(213 230 246 / 62%), var(--astra-dark-surface));
   }
@@ -26762,7 +26690,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
     color: #b4232d;
   }
 
-  .macos-ai-app.astra-shell :is(.settings-section-button, .project-git-tabs > button, .task-table-view-pill, .task-table-status-segment) {
+  .macos-ai-app.astra-shell :is(.settings-section-button, .project-git-tabs > button, .task-table-view-pill) {
     min-block-size: 30px;
     padding-inline: 10px;
     border-radius: var(--agentdesk-radius-tab);
@@ -26835,14 +26763,6 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
   .macos-ai-app.astra-shell .task-toolbar-search input {
     block-size: var(--astra-control-height);
     border-radius: var(--astra-control-radius);
-  }
-
-  .macos-ai-app.astra-shell :is(.task-table-status-segments, .task-table-page-view-segments) {
-    background: light-dark(rgb(229 235 252 / 62%), var(--astra-dark-surface));
-    border: 1px solid rgb(148 163 184 / 22%);
-    border-radius: var(--agentdesk-radius-tab-rail);
-    gap: 2px;
-    padding: 2px;
   }
 
   .macos-ai-app.astra-shell .workspace-view-project-tasks > .task-management-detail-pane {
@@ -26944,18 +26864,18 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
     background-image: none !important;
   }
 
-  .macos-ai-app.astra-shell :where(.task-filter-control-row, .task-table-status-segments, .task-table-page-view-segments, .settings-sidebar-shell) {
+  .macos-ai-app.astra-shell :where(.task-filter-control-row, .settings-sidebar-shell) {
     background: light-dark(rgb(255 255 255 / 22%), var(--astra-dark-surface)) !important;
     background-image: none !important;
   }
 
-  .macos-ai-app.astra-shell.theme-dark :where(.task-filter-control-row, .task-table-status-segments, .task-table-page-view-segments, .settings-sidebar-shell, .ai-sidebar, .astra-sidebar) {
+  .macos-ai-app.astra-shell.theme-dark :where(.task-filter-control-row, .settings-sidebar-shell, .ai-sidebar, .astra-sidebar) {
     background: var(--astra-dark-surface) !important;
     background-image: none !important;
   }
 
   @media (prefers-color-scheme: dark) {
-    .macos-ai-app.astra-shell.theme-system :where(.task-filter-control-row, .task-table-status-segments, .task-table-page-view-segments, .settings-sidebar-shell, .ai-sidebar, .astra-sidebar) {
+    .macos-ai-app.astra-shell.theme-system :where(.task-filter-control-row, .settings-sidebar-shell, .ai-sidebar, .astra-sidebar) {
       background: var(--astra-dark-surface) !important;
       background-image: none !important;
     }
@@ -27066,7 +26986,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
   }
 
   /* 分段导航使用扁平轨道，选中项依靠底色区分，不增加投影或高光。 */
-  .macos-ai-app.astra-shell :where(.project-git-tabs, .project-settings-section-tabs, .digital-employee-section-tabs, .menu-bar-usage-tabs, .task-table-status-segments, .task-table-page-view-segments) {
+  .macos-ai-app.astra-shell :where(.project-git-tabs, .project-settings-section-tabs, .digital-employee-section-tabs, .menu-bar-usage-tabs) {
     background: var(--astra-card-background) !important;
     background-image: none !important;
     border: 0 !important;
@@ -27119,20 +27039,6 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
     background: var(--astra-control-bg);
   }
 
-  .macos-ai-app.astra-shell .task-table-primary-toolbar :is(.task-table-status-segments, .task-table-page-view-segments) {
-    display: inline-flex;
-    flex-wrap: wrap;
-    min-block-size: 0;
-    max-inline-size: 100%;
-    gap: 4px;
-    padding: 0;
-    border: 0 !important;
-    border-radius: 0;
-    background: transparent !important;
-    box-shadow: none !important;
-    overflow: visible;
-  }
-
   .macos-ai-app.astra-shell .task-table-primary-toolbar .task-table-view-actions {
     flex-wrap: wrap;
     gap: 6px;
@@ -27143,7 +27049,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
     box-shadow: none;
   }
 
-  .macos-ai-app.astra-shell .task-table-primary-toolbar :is(.task-table-status-segment, .task-table-view-pill, .task-table-new-task-button) {
+  .macos-ai-app.astra-shell .task-table-primary-toolbar :is(.task-table-view-pill, .task-table-new-task-button) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -27161,7 +27067,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
     text-align: center;
   }
 
-  .macos-ai-app.astra-shell .task-table-primary-toolbar :is(.task-table-page-view-segments button, .task-table-new-task-button) {
+  .macos-ai-app.astra-shell .task-table-primary-toolbar .task-table-new-task-button {
     gap: 6px;
   }
   .macos-ai-app.astra-shell .task-table-primary-toolbar :is(.task-table-field-settings-trigger, .task-table-more-settings-trigger) {
@@ -27170,12 +27076,12 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
     padding: 0;
   }
 
-  .macos-ai-app.astra-shell .task-table-primary-toolbar :is(.task-table-status-segment, .task-table-view-pill):hover:not(:disabled):not([aria-disabled='true']) {
+  .macos-ai-app.astra-shell .task-table-primary-toolbar .task-table-view-pill:hover:not(:disabled):not([aria-disabled='true']) {
     background: var(--astra-source-list-hover);
     color: var(--agentdesk-text);
   }
 
-  .macos-ai-app.astra-shell .task-table-primary-toolbar :is(.task-table-status-segment, .task-table-view-pill)[aria-pressed='true'],
+  .macos-ai-app.astra-shell .task-table-primary-toolbar .task-table-view-pill[aria-pressed='true'],
   .macos-ai-app.astra-shell .task-table-primary-toolbar :is(.task-table-field-settings, .task-table-more-settings):has(> :popover-open) > button {
     background: var(--agentdesk-accent-soft);
     color: var(--agentdesk-accent-strong);

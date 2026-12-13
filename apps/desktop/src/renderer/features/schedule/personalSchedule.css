@@ -28,9 +28,28 @@
   gap: 8px;
 }
 
-.personal-schedule-heading,
 .personal-schedule-detail > header {
   justify-content: space-between;
+}
+
+.personal-schedule-heading {
+  column-gap: 16px;
+}
+
+.personal-schedule-heading .personal-schedule-source {
+  flex: 1 1 240px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.personal-schedule-heading .personal-schedule-actions {
+  margin-inline-start: auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.personal-schedule-last-sync {
+  margin-inline-end: 6px;
 }
 
 .personal-schedule-toolbar {
@@ -94,6 +113,7 @@
 }
 
 .personal-schedule-source,
+.personal-schedule-last-sync,
 .personal-schedule-event-status {
   color: var(--astra-product-text-muted);
   font-size: 12px;
@@ -205,7 +225,7 @@
 
 .personal-schedule-calendar {
   --schedule-calendar-line: var(--astra-product-line-soft);
-  --schedule-calendar-event-dot: light-dark(#278a59, #72c497);
+  --schedule-calendar-event-dot: light-dark(#00bd58, #24df80);
   --schedule-calendar-secondary: var(--astra-product-muted);
   display: grid;
   min-width: 560px;
@@ -350,29 +370,38 @@
   content: '';
 }
 
-.personal-schedule button.personal-schedule-plan-event:is(:hover, [aria-pressed='true']) {
-  background: color-mix(in srgb, var(--astra-accent) 18%, var(--astra-product-canvas));
-}
-
-.personal-schedule button[data-event-status='cancelled'] strong {
-  text-decoration: line-through;
-}
-
 .personal-schedule button[data-event-status='missing'] {
   color: var(--astra-product-text-muted);
 }
 
-.personal-schedule-day[data-outside] button.personal-schedule-calendar-event,
-.personal-schedule button.personal-schedule-calendar-event:is([data-event-status='cancelled'], [data-event-status='missing'], [data-stage='done']) {
+.personal-schedule-day[data-outside] button.personal-schedule-calendar-event {
   color: var(--schedule-calendar-secondary);
 }
 
-.personal-schedule button.personal-schedule-calendar-event:is([data-event-status='cancelled'], [data-event-status='missing'], [data-stage='done']) {
-  --schedule-calendar-event-dot: var(--schedule-calendar-secondary);
+.personal-schedule button.personal-schedule-calendar-event:is([data-calendar-state='done'], [data-calendar-state='cancelled'], [data-calendar-state='missing']) {
+  color: color-mix(in srgb, var(--schedule-calendar-secondary) 68%, var(--astra-product-canvas));
 }
 
-.personal-schedule-calendar-event[data-event-status='cancelled'] .personal-schedule-event-time {
+.personal-schedule-calendar-event[data-calendar-state='done']::before {
+  opacity: 0.55;
+}
+
+.personal-schedule button.personal-schedule-calendar-event:is([data-calendar-state='cancelled'], [data-calendar-state='missing']) {
+  --schedule-calendar-event-dot: var(--schedule-calendar-secondary);
+  background: transparent;
+}
+
+.personal-schedule-calendar-event:is([data-calendar-state='cancelled'], [data-calendar-state='missing'])::before {
+  opacity: 0.25;
+}
+
+.personal-schedule-card[data-event-status='cancelled'] strong,
+.personal-schedule-calendar-event[data-calendar-state='cancelled'] :is(.personal-schedule-event-time, strong) {
   text-decoration: line-through;
+}
+
+.personal-schedule button.personal-schedule-plan-event:is(:hover, [aria-pressed='true']) {
+  background: color-mix(in srgb, var(--astra-accent) 18%, var(--astra-product-canvas));
 }
 
 .personal-schedule button[data-event-status]:is(:hover, [aria-pressed='true']) {

@@ -60,14 +60,18 @@ export function todayForPlan(): string {
   return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
 }
 
-export function planPeriod(anchor: string, scale: PlanScale): PlanDay[] {
+export function planPeriod(anchor: string, scale: PlanScale, step: -1 | 0 | 1 = 0) {
   const date = calendarDate(anchor);
-  if (scale === 'month') date.setUTCDate(1);
-  else date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
+  if (scale === 'month') date.setUTCMonth(date.getUTCMonth() + step, 1);
+  else date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7) + step * 7);
   const first = taskScheduleDay(date.toISOString().slice(0, 10))!;
   const end = new Date(date);
   end.setUTCMonth(end.getUTCMonth() + 1);
   const length = scale === 'week' ? 7 : taskScheduleDay(end.toISOString().slice(0, 10))! - first;
+  return { scale, first, length, focus: step ? first : taskScheduleDay(anchor)! };
+}
+
+export function planDays(first: number, length: number): PlanDay[] {
   return Array.from({ length }, (_, index) => {
     const day = taskScheduleDate(first + index);
     const weekday = calendarDate(day).getUTCDay();
@@ -75,18 +79,15 @@ export function planPeriod(anchor: string, scale: PlanScale): PlanDay[] {
   });
 }
 
-export function stepPlanPeriod(firstDate: string, scale: PlanScale, direction: -1 | 1): string {
-  if (scale === 'week') return taskScheduleDate(taskScheduleDay(firstDate)! + direction * 7);
-  const date = calendarDate(firstDate);
-  date.setUTCMonth(date.getUTCMonth() + direction);
-  return date.toISOString().slice(0, 10);
-}
-
 export function formatPlanDate(date: string, language: 'zh-CN' | 'en-US', includeWeekday = false): string {
   return new Intl.DateTimeFormat(language, includeWeekday ? { day: '2-digit', weekday: 'short', timeZone: 'UTC' } : { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(calendarDate(date));
 }
 
-export function formatPlanRange(schedule: TaskSchedule, language: 'zh-CN' | 'en-US'): string {
+export function formatPlanRange(schedule: TaskSchedule, language: 'zh-CN' | 'en-US', includeYear = false): string {
+  if (includeYear) {
+    const formatter = new Intl.DateTimeFormat(language, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
+    return formatter.formatRange(calendarDate(schedule.startDate), calendarDate(schedule.endDate));
+  }
   const start = formatPlanDate(schedule.startDate, language);
   return schedule.startDate === schedule.endDate ? start : start + ' – ' + formatPlanDate(schedule.endDate, language);
 }

@@ -1592,7 +1592,7 @@ async function checkForUpdatesFromMenu(): Promise<void> {
   await openAutomaticUpdateWindow('desktop.automatic_update.menu_check', { envelope: createSystemMainCommandEnvelope('desktop.automatic_update.menu_check', 'desktop-update'), body: null });
 }
 
-/** 菜单与侧栏共用更新窗口，并在退出开始后停止接收打开和检查请求。 */
+/** 菜单、设置和侧栏共用更新窗口，并在退出开始后停止接收打开和检查请求。 */
 async function openAutomaticUpdateWindow(commandType: 'desktop.automatic_update.menu_check' | 'desktop.automatic_update.open', request: MainCommandRequest): Promise<{ opened: boolean }> {
   if (!desktopShutdown.signal.aborted) await auxiliaryServicesReady;
   if (desktopShutdown.signal.aborted) return { opened: false };
@@ -2946,18 +2946,6 @@ function setupIpc(): void {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) throw new Error('Automatic update open request came from an untrusted window.');
     return openAutomaticUpdateWindow('desktop.automatic_update.open', request).catch(showUpdateOpenFailure);
-  });
-  ipcMain.handle('astra:automatic-update-indicator:record-manual-check', async (event, request: MainCommandRequest) => {
-    const requestingWindow = BrowserWindow.fromWebContents(event.sender);
-    if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) throw new Error('Automatic update scheduling request came from an untrusted window.');
-    await auxiliaryServicesReady;
-    const scheduler = automaticUpdateScheduler;
-    return activeMainCommandLedger().execute(request, 'desktop.automatic_update.record_manual_check', async (_body, command) => {
-      if (!scheduler) throw new Error('Automatic update scheduler is unavailable.');
-      await command.markWriteStarted();
-      scheduler.recordCheckCompleted();
-      return { recorded: true };
-    });
   });
   ipcMain.handle('astra:conversation-resource:list-open-targets', (event, request: ConversationResourceRequest) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
@@ -4714,9 +4702,17 @@ async function initializeApplication(): Promise<void> {
           homebrewUpdateController = createHomebrewUpdateController({
             helperPath: process.platform === 'win32' ? nativeDesktopHelperPath('astra-windows-security.exe') : nativeUpdateProgressHelperPath(),
             language: () => appShellSettings.appLanguage,
-            loadUpdateStatus: () => {
+            loadUpdateStatus: async () => {
               if (!releaseUpdateService) throw new Error('Astra 发布更新服务尚未就绪。');
-              return releaseUpdateService.check();
+              const status = await releaseUpdateService.check();
+              // 清单一到就同步设置页，无需等下载结束或另发一次检查请求。
+              const snapshot = { ...status };
+              delete snapshot.executionHost;
+              for (const window of windows) {
+                if (window.isDestroyed() || window.webContents.isDestroyed()) continue;
+                window.webContents.send('astra:release:update-status', snapshot);
+              }
+              return status;
             },
             direct: releaseUpdateService,
             /** 发布清单中的链接也必须属于 Astra 官方发布目录。 */

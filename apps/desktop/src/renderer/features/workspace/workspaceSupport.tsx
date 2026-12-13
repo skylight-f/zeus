@@ -176,7 +176,7 @@ export type TaskCreateFormState = {
   projectId: string;
   /** 复制草稿显示专用标题；保存仍走普通创建命令。 */
   copiedFromTaskId: string | null;
-  /** 日程转任务时由用户选定目标项目。 */
+  /** 计划、日程等跨项目入口展示目标项目选择。 */
   chooseProject?: boolean;
   parentTaskId: string | null;
   title: string;
@@ -1579,7 +1579,7 @@ export function TaskCreateModal(props: {
   /** 勾选、取消和目标编辑均只修改本次草稿。 */
   onZentaoChange?: (value: ZentaoTaskDestination | undefined) => void;
   open: boolean;
-  /** 复制任务可选择目标项目；新建任务沿用打开时的项目。 */
+  /** 复制和跨项目新建时可选择目标项目。 */
   projects: ProjectRecord[];
   /** 切换项目时由上层解除原项目的父任务选择。 */
   onProjectChange: (projectId: string) => void;
@@ -1921,6 +1921,7 @@ export function TaskCreateModal(props: {
     });
   }
 
+  const submitDisabled = interactionBusy || thirdPartyParsing || Boolean(props.form.zentao && !isZentaoDestinationComplete(props.form.zentao)) || Boolean(props.form.chooseProject && !props.projects.some((project) => project.id === props.form.projectId));
   const ActionButton = props.controls?.Button ?? Button;
   const TextField = props.controls?.Input ?? 'input';
   const TextAreaField = props.controls?.Textarea ?? 'textarea';
@@ -2353,7 +2354,7 @@ export function TaskCreateModal(props: {
                 size="regular"
                 className="task-create-submit-button"
                 busy={props.busy}
-                disabled={interactionBusy || thirdPartyParsing || Boolean(props.form.zentao && !isZentaoDestinationComplete(props.form.zentao))}
+                disabled={submitDisabled}
               >
                 {props.busy ? props.copy.taskCreateSubmitting : props.copy.taskCreateSubmit}
               </ActionButton>
@@ -2364,7 +2365,7 @@ export function TaskCreateModal(props: {
                 variant="primary"
                 size="regular"
                 className="task-create-push-button"
-                disabled={interactionBusy || thirdPartyParsing || Boolean(props.form.zentao && !isZentaoDestinationComplete(props.form.zentao))}
+                disabled={submitDisabled}
               >
                 {props.copy.taskCreateSubmitAndPush}
               </ActionButton>

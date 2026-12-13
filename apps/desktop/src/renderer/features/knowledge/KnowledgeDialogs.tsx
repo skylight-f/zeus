@@ -15,7 +15,9 @@ import {
 import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown';
 import { CaretUpIcon } from '@phosphor-icons/react/dist/csr/CaretUp';
 import { XIcon } from '@phosphor-icons/react/dist/csr/X';
-import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState, type RefObject, type ReactNode } from 'react';
+import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass';
+import { ConversationMarkdown } from '../../session/ConversationMarkdown.js';
 import { Button } from '../../ui/Button.js';
 import { FormDialog } from '../../ui/FormDialog.js';
 import { ModalPortal } from '../../ui/ModalPortal.js';
@@ -233,11 +235,11 @@ export function ImportDocuments({ zh, client, onClose, onSave }: ActionProps & {
 export type DocumentTarget = Pick<KnowledgeDocumentSummary, 'id' | 'libraryId' | 'title'> & { excerpt?: string };
 
 /** 长文只标记当前位置，避免高频词产生大量 DOM 节点。 */
-function PreviewText({ text, excerpt, zh }: { text: string; excerpt?: string; zh: boolean }) {
+function PreviewText({ text, excerpt, zh, markdownId, showFind, inputRef }: { text: string; excerpt?: string; zh: boolean; markdownId?: string; showFind: boolean; inputRef: RefObject<HTMLInputElement | null> }) {
   const [query, setQuery] = useState('');
   const [cursor, setCursor] = useState(0);
   const mark = useRef<HTMLElement>(null);
-  const needle = query || excerpt || '';
+  const needle = showFind ? query || excerpt || '' : '';
   const offsets = useMemo(() => (needle ? Array.from(knowledgeTextMatches(text, needle), (hit) => hit.index) : []), [text, needle]);
   const offset = offsets[cursor];
   const noMatch = query ? (zh ? '未找到' : 'No matches') : zh ? '未定位到原文片段' : 'Excerpt not found';
@@ -255,49 +257,59 @@ function PreviewText({ text, excerpt, zh }: { text: string; excerpt?: string; zh
 
   return (
     <>
-      <div className="knowledge-preview-find">
-        <input
-          type="search"
-          aria-label={zh ? '在资料中查找' : 'Find in document'}
-          placeholder={zh ? '在资料中查找…' : 'Find in document…'}
-          value={query}
-          maxLength={300}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setCursor(0);
-          }}
-          onKeyDown={(event) => {
-            if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
-            event.preventDefault();
-            move(event.shiftKey ? -1 : 1);
-          }}
-        />
-        <span role="status" className="knowledge-hint">
-          {needle && (offsets.length ? `${matchLabel}${cursor + 1} / ${offsets.length}` : noMatch)}
-        </span>
-        <Button size="compact" aria-label={previous} title={previous} disabled={offsets.length < 2} onClick={() => move(-1)}>
-          <CaretUpIcon size={14} aria-hidden="true" />
-        </Button>
-        <Button size="compact" aria-label={next} title={next} disabled={offsets.length < 2} onClick={() => move(1)}>
-          <CaretDownIcon size={14} aria-hidden="true" />
-        </Button>
-      </div>
-      <div className="knowledge-text knowledge-preview-content" tabIndex={0}>
-        {offset === undefined ? (
-          text
-        ) : (
-          <>
-            {text.slice(0, offset)}
-            <mark ref={mark}>{text.slice(offset, offset + needle.length)}</mark>
-            {text.slice(offset + needle.length)}
-          </>
-        )}
-      </div>
+      {showFind ? (
+        <div className="knowledge-preview-find">
+          <input
+            ref={inputRef}
+            type="search"
+            aria-label={zh ? '在资料中查找' : 'Find in document'}
+            placeholder={zh ? '在资料中查找…' : 'Find in document…'}
+            value={query}
+            maxLength={300}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setCursor(0);
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              move(event.shiftKey ? -1 : 1);
+            }}
+          />
+          <span role="status" className="knowledge-hint">
+            {needle && (offsets.length ? `${matchLabel}${cursor + 1} / ${offsets.length}` : noMatch)}
+          </span>
+          <Button size="compact" aria-label={previous} title={previous} disabled={offsets.length < 2} onClick={() => move(-1)}>
+            <CaretUpIcon size={14} aria-hidden="true" />
+          </Button>
+          <Button size="compact" aria-label={next} title={next} disabled={offsets.length < 2} onClick={() => move(1)}>
+            <CaretDownIcon size={14} aria-hidden="true" />
+          </Button>
+        </div>
+      ) : null}
+      {markdownId && !needle ? (
+        <div className="knowledge-preview-content" tabIndex={0}>
+          <ConversationMarkdown text={text} streamId={markdownId} phase="final" language={zh ? 'zh-CN' : 'en-US'} documentMode showDocumentOutline={false} />
+        </div>
+      ) : (
+        <div className="knowledge-text knowledge-preview-content" tabIndex={0}>
+          {offset === undefined ? (
+            text
+          ) : (
+            <>
+              {text.slice(0, offset)}
+              <mark ref={mark}>{text.slice(offset, offset + needle.length)}</mark>
+              {text.slice(offset + needle.length)}
+            </>
+          )}
+        </div>
+      )}
     </>
   );
 }
 
 export function DocumentPreview({
+  inline,
   zh,
   document,
   title,
@@ -308,6 +320,7 @@ export function DocumentPreview({
   onEdit,
   onRemove,
 }: ActionProps & {
+  inline?: boolean;
   document?: KnowledgeDocument;
   title: string;
   excerpt?: string;
@@ -317,45 +330,78 @@ export function DocumentPreview({
   onRemove(): void;
 }) {
   const titleId = useId();
-  return (
-    <ModalPortal onDismiss={onClose} role="dialog" aria-labelledby={titleId}>
-      <section
-        className="knowledge-preview astra-solid-form-surface"
-        onKeyDown={(event) => {
-          if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'f' || event.altKey || event.shiftKey) return;
-          const input = event.currentTarget.querySelector<HTMLInputElement>('input[type="search"]');
-          if (!input) return;
-          event.preventDefault();
+  const [finding, setFinding] = useState(false);
+  const findInput = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    if (finding) findInput.current?.select();
+  }, [finding]);
+  const preview = (
+    <section
+      className={inline ? 'knowledge-reader' : 'knowledge-preview astra-solid-form-surface'}
+      onKeyDown={(event) => {
+        if (inline && event.key === 'Escape' && finding) {
           event.stopPropagation();
-          input.focus();
-          input.select();
-        }}
-      >
-        <header>
-          <h2 id={titleId}>{title}</h2>
+          setFinding(false);
+          return;
+        }
+        if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'f' || event.altKey || event.shiftKey) return;
+        if (!document) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (inline && !finding) setFinding(true);
+        else findInput.current?.select();
+      }}
+    >
+      <header className={inline ? 'knowledge-reader-title' : undefined}>
+        <h2 id={titleId}>{title}</h2>
+        {inline ? (
+          <Button size="compact" aria-label={zh ? '在资料中查找' : 'Find in document'} aria-pressed={finding} disabled={!document} onClick={() => setFinding(!finding)}>
+            <MagnifyingGlassIcon size={15} aria-hidden="true" />
+          </Button>
+        ) : (
           <Button size="compact" aria-label={zh ? '关闭' : 'Close'} onClick={onClose}>
             <XIcon size={16} aria-hidden="true" />
           </Button>
-        </header>
-        {document ? (
-          <>
-            {libraryName || document.sourceName || document.tags.length ? <p className="knowledge-preview-meta">{[libraryName, document.sourceName, ...document.tags].filter(Boolean).join(' · ')}</p> : null}
-            <PreviewText text={document.content} excerpt={excerpt} zh={zh} />
-            {document.directoryFile ? (
-              <p className="knowledge-hint">{zh ? '编辑源文件后刷新目录即可更新这份资料。' : 'Edit the original file, then refresh the folder to update this document.'}</p>
-            ) : (
-              <footer>
-                <Button variant="danger" onClick={onRemove}>
-                  {zh ? '删除资料' : 'Delete document'}
-                </Button>
-                <Button onClick={onEdit}>{zh ? '编辑' : 'Edit'}</Button>
-              </footer>
-            )}
-          </>
-        ) : (
-          message
         )}
-      </section>
+      </header>
+      {document ? (
+        <>
+          {inline ? (
+            <p className="knowledge-preview-meta knowledge-reader-meta">{[document.kind === 'faq' ? 'FAQ' : null, ...document.tags, new Date(document.updatedAt).toLocaleDateString(zh ? 'zh-CN' : 'en-US')].filter(Boolean).join(' · ')}</p>
+          ) : libraryName || document.sourceName || document.tags.length ? (
+            <p className="knowledge-preview-meta">{[libraryName, document.sourceName, ...document.tags].filter(Boolean).join(' · ')}</p>
+          ) : null}
+          <div className="knowledge-reader-body">
+            <PreviewText
+              inputRef={findInput}
+              showFind={!inline || finding}
+              text={document.content}
+              excerpt={excerpt}
+              zh={zh}
+              markdownId={inline && (!document.sourceName || /\.(md|markdown)$/iu.test(document.sourceName)) ? document.id : undefined}
+            />
+          </div>
+          {document.directoryFile ? (
+            <p className="knowledge-hint">{zh ? '编辑源文件后刷新目录即可更新这份资料。' : 'Edit the original file, then refresh the folder to update this document.'}</p>
+          ) : (
+            <footer>
+              <Button variant="danger" onClick={onRemove}>
+                {zh ? '删除资料' : 'Delete document'}
+              </Button>
+              <Button onClick={onEdit}>{zh ? '编辑' : 'Edit'}</Button>
+            </footer>
+          )}
+        </>
+      ) : (
+        message
+      )}
+    </section>
+  );
+  return inline ? (
+    preview
+  ) : (
+    <ModalPortal onDismiss={onClose} role="dialog" aria-labelledby={titleId}>
+      {preview}
     </ModalPortal>
   );
 }

@@ -6,8 +6,8 @@ import { PopoverSurface } from '../ui/MotionPresence.js';
 import { ComposerDropdown } from './ComposerDropdown.js';
 import { ModelBrainIcon } from './ModelBrainIcon.js';
 import { ReasoningEffortControl } from './ReasoningEffortControl.js';
-import { ServiceTierSelect } from './ServiceTierSelect.js';
-import { selectionFromEffectiveServiceTier, serviceTierOptions, serviceTierSelectionValue } from './serviceTierSelection.js';
+import { ServiceTierIcon, ServiceTierSelect } from './ServiceTierSelect.js';
+import { selectionFromEffectiveServiceTier, serviceTierOptions, serviceTierPickerValue, serviceTierSelectionValue } from './serviceTierSelection.js';
 import type { CodexTaskPushModelCapability, NativeServiceTierSelection } from './sessionTypes.js';
 import type { SessionUiLanguage } from './ThreadItemView.js';
 
@@ -82,8 +82,9 @@ function ModelSettingsPanel({ language, presentation, model, name, menu, speeds,
   const defaultTier = selectionFromEffectiveServiceTier(speeds.find((item) => item.value === model.defaultServiceTier)?.value);
   const canReset = selected !== defaultEffort || serviceTierSelectionValue(tier) !== serviceTierSelectionValue(defaultTier);
   const reset = zh ? '恢复当前模型的默认推理强度和速度' : 'Reset effort and speed for this model';
-  const speed = speeds.find((item) => item.value === serviceTierSelectionValue(tier))?.label;
-  const summary = [zh ? `模型：${presentation.triggerLabel}` : `Model: ${presentation.triggerLabel}`, selected && `${effortLabel} ${effortName(selected)}`, hasSpeed && speed].filter(Boolean).join(' · ');
+  const speedValue = serviceTierPickerValue(tier, model);
+  const speed = speeds.find((item) => item.value === speedValue) ?? speeds[0]!;
+  const summary = [zh ? `模型：${presentation.triggerLabel}` : `Model: ${presentation.triggerLabel}`, selected && `${effortLabel} ${effortName(selected)}`, hasSpeed && speed.label].filter(Boolean).join(' · ');
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -112,9 +113,13 @@ function ModelSettingsPanel({ language, presentation, model, name, menu, speeds,
         popoverTarget={id}
         style={{ anchorName: anchor }}
       >
-        <span className="session-model-compact" aria-hidden="true">
-          <ModelBrainIcon />
-        </span>
+        {speed !== speeds[0] ? (
+          <ServiceTierIcon tierId={speed.value} size={16} />
+        ) : (
+          <span className="session-model-compact" aria-hidden="true">
+            <ModelBrainIcon />
+          </span>
+        )}
         <span className="session-model-name">{name}</span>
         {selected ? <span className="session-model-effort">{effortName(selected)}</span> : null}
       </Button>

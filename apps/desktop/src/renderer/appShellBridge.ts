@@ -67,7 +67,6 @@ export interface AppShellBridgeWindow {
     activateRequestingWindow?: () => Promise<RequestingWindowActivationResult>;
     getAutomaticUpdateIndicator?: () => Promise<AutomaticUpdateIndicatorState | null>;
     openAutomaticUpdateIndicator?: () => Promise<{ opened: boolean }>;
-    recordManualUpdateCheck?: () => Promise<{ recorded: boolean }>;
     /** 空值表示当前进程的更新入口已停用。 */
     onAutomaticUpdateIndicatorChanged?: (listener: (state: AutomaticUpdateIndicatorState | null) => void) => () => void;
     listConversationResourceOpenTargets?: (request: { projectId: string; conversationId: string; resourceId: string }) => Promise<{ resourceId: string; targets: ConversationResourceOpenTarget[] }>;
@@ -126,10 +125,6 @@ export async function loadAutomaticUpdateIndicatorFromMain(input: { astra: AppSh
 
 export async function openAutomaticUpdateIndicatorInMain(input: { astra: AppShellBridgeWindow['astra'] }): Promise<{ opened: boolean }> {
   return input.astra?.openAutomaticUpdateIndicator ? input.astra.openAutomaticUpdateIndicator() : { opened: false };
-}
-
-export async function recordManualUpdateCheckInMain(input: { astra: AppShellBridgeWindow['astra'] }): Promise<{ recorded: boolean }> {
-  return input.astra?.recordManualUpdateCheck ? input.astra.recordManualUpdateCheck() : { recorded: false };
 }
 
 export async function listConversationResourceOpenTargetsInMain(input: {

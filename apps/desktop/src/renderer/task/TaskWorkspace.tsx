@@ -1,5 +1,8 @@
 import { defaultTaskManagementStatusConfig, findAwaitingReleaseTaskStatus, matchesTaskDeadline, isTaskDeadlineFilter, type TaskDeadlineFilter } from '@astra/shared';
 import './task-deadline.css';
+import { Segmented } from '@skylight-f/tl-design';
+import type { AppShellSettings } from '../features/settings/settingsContracts.js';
+import { TLDesignScope } from '../ui/TLDesignScope.js';
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { GearSixIcon as GearSix } from '@phosphor-icons/react/dist/csr/GearSix';
 import { ColumnsIcon } from '@phosphor-icons/react/dist/csr/Columns';
@@ -151,6 +154,7 @@ export type TaskWorkspaceBulkActionStatus = { kind: 'idle' | 'running' | 'done' 
 export type TaskWorkspaceListState = 'ready' | 'loading' | 'error';
 
 export interface TaskWorkspaceProps {
+  appearance: AppShellSettings['appearance'];
   /** 时间筛选、共享时钟及条件修改入口。 */
   deadlineFilter?: TaskDeadlineFilter;
   deadlineNow?: number;
@@ -377,10 +381,11 @@ export function TaskWorkspace(props: TaskWorkspaceProps) {
     setBulkTargetStatus(bulkStatusOptions[0]);
   }, [bulkStatusOptions, bulkTargetStatus]);
 
-  return (
+  const workspace = (
     <section
       onScrollCapture={(event) => {
         const target = event.target as HTMLElement;
+        if (target.scrollHeight <= target.clientHeight) return;
         if (props.hasMoreTasks && !props.loadingMoreTasks && !props.taskPageError && target.scrollHeight - target.scrollTop - target.clientHeight < 160) return props.onLoadMoreTasks?.();
       }}
       className="task-management-codex-layout task-table-only-layout task-table-layout"
@@ -388,20 +393,23 @@ export function TaskWorkspace(props: TaskWorkspaceProps) {
     >
       <section className="task-management-navigation task-table-workbench" aria-label={props.copy.filterAria}>
         <section className="task-filter-workbench task-filter-toolbar task-table-toolbar task-table-primary-toolbar" aria-label={props.copy.filterAria}>
+          <div className="task-view-tabs">
+            <Segmented<TaskStatusFilter>
+              aria-label={props.copy.statusAria}
+              value={props.statusFilter}
+              options={statusSegmentOptions.map((status) => ({
+                value: status,
+                label: statusLabel(status),
+                icon: status !== '' && status !== 'unfinished' ? <span className="task-status-filter-dot" style={{ backgroundColor: statusColorById.get(status) ?? '#6b7280' }} aria-hidden="true" /> : undefined,
+              }))}
+              onChange={props.onStatusFilterChange}
+            />
+          </div>
           <label className="task-filter-control-row task-filter-search task-toolbar-search" aria-label={props.copy.searchAria}>
             <span className="sr-only">{props.copy.searchTitle}</span>
             <MagnifyingGlassIcon size={16} aria-hidden="true" />
             <input type="search" aria-label={props.copy.searchAria} placeholder={props.copy.searchTitle} value={props.searchQuery} onChange={(event) => props.onSearchChange(event.currentTarget.value)} />
           </label>
-          <div className="task-filter-control-row task-filter-field task-table-status-segments" role="group" aria-label={props.copy.statusAria}>
-            <span className="sr-only">{props.copy.statusTitle}</span>
-            {statusSegmentOptions.map((status) => (
-              <Button unstyled className="task-table-status-segment" type="button" aria-pressed={props.statusFilter === status} key={status || 'all'} onClick={() => props.onStatusFilterChange(status)}>
-                {status !== '' && status !== 'unfinished' ? <span className="task-status-filter-dot" style={{ backgroundColor: statusColorById.get(status) ?? '#6b7280' }} aria-hidden="true" /> : null}
-                {statusLabel(status)}
-              </Button>
-            ))}
-          </div>
           {/* 截止筛选复用统一选择器的菜单、选中标记和键盘交互。 */}
           <AstraSelect
             size="compact"
@@ -421,15 +429,16 @@ export function TaskWorkspace(props: TaskWorkspaceProps) {
             ]}
           />
           <div className="task-table-view-actions" aria-label={isEnglishCopy ? 'Task view actions' : '任务视图动作'}>
-            <div className="task-table-page-view-segments" role="group" aria-label={isEnglishCopy ? 'Task view' : '任务视图'}>
-              <Button unstyled className="task-table-view-pill" type="button" aria-pressed={props.pageViewMode === 'list'} onClick={() => props.onPageViewModeChange('list')}>
-                <ListBulletsIcon size={16} aria-hidden="true" />
-                {isEnglishCopy ? 'List' : '列表'}
-              </Button>
-              <Button unstyled className="task-table-view-pill" type="button" aria-pressed={props.pageViewMode === 'board'} onClick={() => props.onPageViewModeChange('board')}>
-                <KanbanIcon size={16} aria-hidden="true" />
-                {isEnglishCopy ? 'Board' : '看板'}
-              </Button>
+            <div className="task-view-tabs">
+              <Segmented<TaskPageViewMode>
+                aria-label={isEnglishCopy ? 'Task view' : '任务视图'}
+                value={props.pageViewMode}
+                options={[
+                  { value: 'list', icon: <ListBulletsIcon size={16} aria-hidden="true" />, label: isEnglishCopy ? 'List' : '列表' },
+                  { value: 'board', icon: <KanbanIcon size={16} aria-hidden="true" />, label: isEnglishCopy ? 'Board' : '看板' },
+                ]}
+                onChange={props.onPageViewModeChange}
+              />
             </div>
             {props.pageViewMode === 'board' ? (
               <>
@@ -763,5 +772,10 @@ export function TaskWorkspace(props: TaskWorkspaceProps) {
         )}
       </section>
     </section>
+  );
+  return (
+    <TLDesignScope appearance={props.appearance} controlHeight={32}>
+      {workspace}
+    </TLDesignScope>
   );
 }

@@ -1,6 +1,7 @@
 import {
   formatTaskManagementStatusLabel,
   normalizeTaskSchedule,
+  taskScheduleDate,
   temporaryWorkspaceId,
   type TaskManagementStatusDefinition,
   type TaskSchedule,
@@ -25,7 +26,7 @@ import { useAsyncAction } from '../ui/useAsyncAction.js';
 import type { TaskRecord, UpdateTaskRelationshipsRequest, UpdateTaskRequest } from '../features/tasks/taskContracts.js';
 import type { TaskEditResult } from './TaskDetailPaneContent.js';
 import { TaskPlanEditAction, TaskPlanTimeline, TaskPlanTypeIcon, type PlanTimelineItem, type PlanTimelineRow } from './TaskPlanTimeline.js';
-import { buildPlanItems, formatPlanRange, planPeriod, stepPlanPeriod, todayForPlan, type PlanItem, type PlanKind, type PlanScale } from './taskPlanModel.js';
+import { buildPlanItems, formatPlanRange, planPeriod, todayForPlan, type PlanItem, type PlanKind, type PlanScale } from './taskPlanModel.js';
 import { resolveTaskManagementStatus } from './taskWorkspaceModel.js';
 import { useZentaoPlanFeed, type ZentaoPlanClient } from './useZentaoPlanFeed.js';
 import { usePlanTasks } from './usePlanTasks.js';
@@ -109,8 +110,9 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const groupSections = useRef<Partial<Record<PlanKind, HTMLElement | null>>>({});
   const [collapsedPlanGroups, setCollapsedPlanGroups] = useState<ReadonlySet<PlanKind>>(new Set());
-  const [anchor, setAnchor] = useState(todayForPlan);
-  const [scale, setScale] = useState<PlanScale>('week');
+  const [period, setPeriod] = useState(() => planPeriod(todayForPlan(), 'week'));
+  const [visibleRange, setVisibleRange] = useState({ first: period.first, last: period.first + period.length - 1 });
+  const { scale } = period;
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(new Set());
   const requests = useRef(new Set<string>());
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -118,7 +120,8 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
   const projects = useMemo(() => props.projects.filter((project) => project.id !== temporaryWorkspaceId), [props.projects]);
   const projectNames = useMemo(() => new Map(projects.map((project) => [project.id, project.name])), [projects]);
   const scope = projectNames.has(projectFilter) ? projectFilter : '';
-  const createProject = scope || (props.activeProjectId && projectNames.has(props.activeProjectId) ? props.activeProjectId : projects[0]?.id);
+  const createProject = scope || (projects.length === 1 ? projects[0].id : '');
+  const importProject = scope || (props.activeProjectId && projectNames.has(props.activeProjectId) ? props.activeProjectId : projects[0]?.id);
   const projectIds = projects
     .map((project) => project.id)
     .sort()
@@ -184,9 +187,11 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
   });
   const showRelatedRequirement = view !== 'requirement';
   const showSeverity = view === 'all' || view === 'defect';
-  const days = useMemo(() => planPeriod(anchor, scale), [anchor, scale]);
-  const firstDate = days[0]!.date;
-  const lastDate = days.at(-1)!.date;
+  const firstDate = taskScheduleDate(visibleRange.first);
+  const lastDate = taskScheduleDate(visibleRange.last);
+  const middleDate = taskScheduleDate(Math.floor((visibleRange.first + visibleRange.last) / 2));
+  const today = todayForPlan();
+  const year = today.slice(0, 4);
   const timelineById = new Map<string, PlanTimelineItem>();
   const timelineItems: PlanTimelineItem[] = [];
   if (view === 'gantt') {
@@ -454,18 +459,18 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
       <header className="task-plan-heading">
         <div className="task-plan-heading-main">
           <h1>{zh ? '计划' : 'Plan'}</h1>
-          <div className="task-plan-tabs">
+          <div className="task-view-tabs">
             <Segmented<PlanView> aria-label={zh ? '计划视图' : 'Planning views'} value={view} options={views.map((value) => ({ value, label: viewLabels[lang][value] }))} onChange={setView} />
           </div>
         </div>
         <div className="task-plan-heading-actions">
-          {createProject && props.onImportStory && (view === 'all' || view === 'requirement') ? <Button onClick={() => props.onImportStory?.(createProject, tasks)}>{zh ? '按编号导入需求' : 'Import requirement by ID'}</Button> : null}
-          {createProject && props.onImport && view !== 'requirement' ? <Button onClick={() => props.onImport?.(createProject, tasks)}>{zh ? '导入禅道任务 / Bug' : 'Import ZenTao tasks / bugs'}</Button> : null}
+          {importProject && props.onImportStory && (view === 'all' || view === 'requirement') ? <Button onClick={() => props.onImportStory?.(importProject, tasks)}>{zh ? '按编号导入需求' : 'Import requirement by ID'}</Button> : null}
+          {importProject && props.onImport && view !== 'requirement' ? <Button onClick={() => props.onImport?.(importProject, tasks)}>{zh ? '导入禅道任务 / Bug' : 'Import ZenTao tasks / bugs'}</Button> : null}
           <Button
             type="primary"
-            disabled={!createProject}
+            disabled={!projects.length}
             onClick={() => {
-              if (createProject) props.onCreate(view === 'all' || view === 'gantt' ? 'requirement' : view, createProject);
+              props.onCreate(view === 'all' || view === 'gantt' ? 'requirement' : view, createProject);
             }}
           >
             {zh ? '新建' : 'New'}
@@ -512,25 +517,27 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
               {zh ? '未排期' : 'Unscheduled'} {awaiting.length}
             </Button>
             <div className="task-plan-period">
-              <Button onClick={() => setAnchor(todayForPlan())}>{zh ? '今天' : 'Today'}</Button>
+              <Button onClick={() => setPeriod(planPeriod(todayForPlan(), scale))}>{zh ? '今天' : 'Today'}</Button>
               <div className="task-plan-period-step">
-                <Button type="text" aria-label={zh ? '上一时段' : 'Previous period'} onClick={() => setAnchor(stepPlanPeriod(firstDate, scale, -1))}>
+                <Button type="text" aria-label={zh ? '上一时段' : 'Previous period'} onClick={() => setPeriod(planPeriod(middleDate, scale, -1))}>
                   <CaretLeftIcon size={14} />
                 </Button>
-                <span>{formatPlanRange({ startDate: firstDate, endDate: lastDate }, lang)}</span>
-                <Button type="text" aria-label={zh ? '下一时段' : 'Next period'} onClick={() => setAnchor(stepPlanPeriod(firstDate, scale, 1))}>
+                <span>{formatPlanRange({ startDate: firstDate, endDate: lastDate }, lang, !firstDate.startsWith(year) || !lastDate.startsWith(year))}</span>
+                <Button type="text" aria-label={zh ? '下一时段' : 'Next period'} onClick={() => setPeriod(planPeriod(middleDate, scale, 1))}>
                   <CaretRightIcon size={14} />
                 </Button>
               </div>
-              <PlanFilterSelect<PlanScale>
-                aria-label={zh ? '日期范围' : 'Date scale'}
-                value={scale}
-                options={[
-                  { value: 'week', label: zh ? '周' : 'Week' },
-                  { value: 'month', label: zh ? '月' : 'Month' },
-                ]}
-                onChange={setScale}
-              />
+              <div className="task-view-tabs">
+                <Segmented<PlanScale>
+                  aria-label={zh ? '日期范围' : 'Date scale'}
+                  value={scale}
+                  options={[
+                    { value: 'week', label: zh ? '周' : 'Week' },
+                    { value: 'month', label: zh ? '月' : 'Month' },
+                  ]}
+                  onChange={(next) => setPeriod(planPeriod(today >= firstDate && today <= lastDate ? today : middleDate, next))}
+                />
+              </div>
             </div>
           </>
         ) : (
@@ -576,8 +583,9 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
         {view === 'gantt' ? (
           <TaskPlanTimeline
             language={lang}
-            today={todayForPlan()}
-            days={days}
+            today={today}
+            period={period}
+            onRangeChange={setVisibleRange}
             rows={timelineRows}
             onlyUnscheduled={onlyUnscheduled}
             unscheduled={awaiting}

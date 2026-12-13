@@ -1420,13 +1420,18 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
     }
   }
 
-  /** 用户主动新建任务时，将当前项目固定为草稿目标。 */
-  function openTaskCreateModal(parentTaskId: string | null = null, preset?: { projectId?: string; taskType?: TaskType }): void {
+  /** 跨项目入口允许选择目标，其余入口沿用当前项目。 */
+  function openTaskCreateModal(parentTaskId: string | null = null, preset?: { projectId?: string; taskType?: TaskType; chooseProject?: boolean }): void {
     taskCopyRevisionRef.current += 1;
     setTaskCopyLoading(false);
     setTaskCreateTeamId(null);
     taskCreateReturnFocusRef.current = typeof document !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setTaskCreateForm({ ...buildTaskCreateInitialForm(appShellSettings.appLanguage), projectId: preset?.projectId ?? activeProjectId ?? '', parentTaskId, ...(preset?.taskType ? { taskType: preset.taskType } : {}) });
+    setTaskCreateForm({
+      ...buildTaskCreateInitialForm(appShellSettings.appLanguage),
+      ...preset,
+      projectId: preset?.projectId ?? activeProjectId ?? '',
+      parentTaskId,
+    });
     setTaskCreateError('');
     setTaskCreateModalOpen(true);
   }
@@ -1600,6 +1605,10 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
   async function submitTaskCreateModal(event: FormEvent<HTMLFormElement>, pushAfterCreate = false): Promise<void> {
     event.preventDefault();
     if (taskCreateSubmittingRef.current) return;
+    if (taskCreateForm.chooseProject && !snapshot.projects.some((project) => project.id !== temporaryWorkspaceId && project.id === taskCreateForm.projectId)) {
+      setTaskCreateError(appShellSettings.appLanguage === 'zh-CN' ? '请选择目标项目。' : 'Select a target project.');
+      return;
+    }
     /** 提交前完成标题与类型校验，失败时保留当前草稿和焦点。 */
     const normalized = normalizeTaskCreateDraft(taskCreateForm, taskWorkspaceCopy.taskCreateTitleRequired, taskWorkspaceCopy.taskCreateTypeRequired);
     if ('error' in normalized) {
