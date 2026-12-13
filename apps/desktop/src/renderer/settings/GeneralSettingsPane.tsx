@@ -15,7 +15,7 @@ import { SettingsSaveStatus } from './useSettingsAutosave.js';
 import { selectionFromEffectiveServiceTier, serviceTierOptions, serviceTierPickerValue, serviceTierSelectionValue } from '../session/serviceTierSelection.js';
 
 /** 通用偏好只保存所属字段，避免自动保存顺带覆盖其他页面的配置。 */
-type GeneralPreferences = Pick<AppShellSettings, 'appLanguage' | 'appearance' | 'accentColor' | 'mainLayout' | 'taskBranchPrefix' | 'desktopNotificationsEnabled' | 'inputSuggestions' | 'followUpBehavior'>;
+type GeneralPreferences = Pick<AppShellSettings, 'appLanguage' | 'appearance' | 'accentColor' | 'taskBranchPrefix' | 'desktopNotificationsEnabled' | 'inputSuggestions' | 'followUpBehavior'>;
 
 /** 通用设置即时应用、顺序保存；失败后保留当前选择并提供重试。 */
 export function GeneralSettingsPane(props: {
@@ -107,7 +107,6 @@ export function GeneralSettingsPane(props: {
       appLanguage: next.appLanguage,
       appearance: next.appearance,
       accentColor: next.accentColor,
-      mainLayout: next.mainLayout,
       taskBranchPrefix: next.taskBranchPrefix,
       desktopNotificationsEnabled: next.desktopNotificationsEnabled,
       inputSuggestions: next.inputSuggestions,
@@ -192,18 +191,6 @@ export function GeneralSettingsPane(props: {
                 );
               })}
             </span>
-          </NativeControlRow>
-          <NativeControlRow title={zh ? '主界面布局' : 'Main layout'}>
-            <AstraSelect
-              size="regular"
-              ariaLabel={zh ? '主界面布局' : 'Main layout'}
-              value={props.value.mainLayout}
-              onChange={(mainLayout) => save({ mainLayout })}
-              options={[
-                { value: 'upstream', label: zh ? '经典布局' : 'Classic layout' },
-                { value: 'current', label: zh ? '紧凑布局' : 'Compact layout' },
-              ]}
-            />
           </NativeControlRow>
           <NativeControlRow title={zh ? '桌面通知' : 'Desktop notifications'} description={zh ? '在任务完成或需要你处理时提醒。' : 'Notify when work finishes or needs your attention.'}>
             <label className="settings-switch-state">

@@ -7,6 +7,7 @@ import { isCodexSubscriptionUsage, hasPositiveCodexCredits, formatCodexCredits }
 import type { AppShellSettings, DashboardClient } from '../apiClient.js';
 import { VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
 import { menuBarRateLimitWindows, renderClassicTray } from './menuBarClassicTray.js';
+import { ModelProviderBadge } from '../modelProviderAppearance.js';
 import './AstraMenuBarUsageWindow.css';
 
 type Language = AppShellSettings['appLanguage'];
@@ -430,7 +431,10 @@ function AllProviders(props: { providers: UsageProviderSummary[]; language: Lang
             ) : null}
             <button className="menu-bar-usage-provider-open" type="button" title={provider.deleted ? fullName : undefined} onClick={() => props.onSelect(provider.providerId)}>
               <span className="menu-bar-usage-provider-copy">
-                <strong title={provider.deleted ? fullName : undefined}>{fullName}</strong>
+                <strong className="model-provider-labelled" title={provider.deleted ? fullName : undefined}>
+                  <ModelProviderBadge sourceId={provider.sourceId} sourceName={fullName} />
+                  <span>{fullName}</span>
+                </strong>
                 <small>{providerDetail}</small>
               </span>
               <span className="menu-bar-usage-provider-value">

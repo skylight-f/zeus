@@ -97,5 +97,5 @@ export function useDraftCompletion(options: {
     else session.dismiss(result.requestId);
     return accepted;
   }
-  return { text, pending: Boolean(visible && result.pending), setActive, accept, dismiss, suppress };
+  return { active, text, pending: Boolean(visible && result.pending), setActive, accept, dismiss, suppress };
 }

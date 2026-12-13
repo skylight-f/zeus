@@ -15,8 +15,6 @@ export interface AppShellSettings {
   appLanguage: 'zh-CN' | 'en-US';
   appearance: 'system' | 'light' | 'dark';
   accentColor: AppAccentColor;
-  /** 保留已持久化的布局值；界面分别显示为经典布局和紧凑布局。 */
-  mainLayout: 'upstream' | 'current';
   /** 新建任务与会话工作树使用的分支命名空间，不包含结尾斜杠。 */
   taskBranchPrefix: string;
   webviewDebugEnabled: boolean;
@@ -64,7 +62,6 @@ export type UpdateAppShellSettingsRequest = Partial<
     | 'appLanguage'
     | 'appearance'
     | 'accentColor'
-    | 'mainLayout'
     | 'taskBranchPrefix'
     | 'webviewDebugEnabled'
     | 'developerModeEnabled'

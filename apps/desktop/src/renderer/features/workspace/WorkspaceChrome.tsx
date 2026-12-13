@@ -1,4 +1,3 @@
-import { distributionAppName } from '../../tooling/distribution.js';
 import { MotionPresence } from '../../ui/MotionPresence.js';
 import { isMacOSPlatform, platformShortcutLabel } from '../../platform.js';
 import { temporaryWorkspaceId, normalizeSidebarConversationFilters, sidebarConversationRunStatusGroup, sidebarConversationRunStatusGroups, type SidebarConversationFilters } from '@astra/shared';
@@ -663,11 +662,6 @@ const projectConversationHeightMotion = { enterMs: 280, exitMs: 220, easing: 'cu
 
 /** 项目导航保留状态筛选，会话始终平铺，文字检索统一在搜索弹窗。 */
 export function SidebarNav(props: {
-  /** 通知状态驻留工作台，标题行仅承载全局入口。 */
-  notificationCenter?: ReactNode;
-  /** 经典会话页把全局搜索放到品牌和通知同行。 */
-  headerSearch?: ReactNode;
-  mainLayout?: 'current' | 'upstream';
   activeNavTarget: WorkspaceViewId;
   activeProjectId?: string;
   activeProjectSection: ProjectWorkspaceSection;
@@ -783,8 +777,8 @@ export function SidebarNav(props: {
   };
   const copy = getLanguageCopy(props.appLanguage).sidebar;
   const zh = props.appLanguage === 'zh-CN';
-  const showConversationNavigation = props.mainLayout === 'upstream' || ((props.activeNavTarget === 'projects' || props.activeNavTarget === 'conversations') && props.activeProjectSection === 'sessions');
-  const scopeToCurrentProject = showConversationNavigation && props.mainLayout === 'current' && Boolean(props.activeProjectId);
+  const showConversationNavigation = (props.activeNavTarget === 'projects' || props.activeNavTarget === 'conversations') && props.activeProjectSection === 'sessions';
+  const scopeToCurrentProject = showConversationNavigation && Boolean(props.activeProjectId);
   /** 紧凑会话侧栏跟随顶部选中的项目。 */
   const scopedConversationGroups = scopeToCurrentProject ? props.conversationGroups.filter((group) => group.projectId === props.activeProjectId) : props.conversationGroups;
   const contextTitle =
@@ -918,22 +912,14 @@ export function SidebarNav(props: {
   const enteringProjectIds = useNewItemMotionIds(props.projects.map((project) => project.id));
   /** macOS 的窗口按钮覆盖应用内容，Windows 的系统标题栏在内容区之外。 */
   const hasTrafficLights = isMacOSPlatform();
-  /** 会话顶栏用横向安全区安放应用入口，正文从整条顶栏下方开始。 */
+  /** 紧凑布局侧栏从隐藏标题栏下方的安全区开始。 */
   const titlebarProtectedSidebarStyle = {
-    '--astra-hidden-titlebar-safe-top': props.headerSearch ? 'calc(var(--astra-session-topbar-height) + 8px)' : hasTrafficLights && props.mainLayout === 'upstream' ? '44px' : '8px',
+    '--astra-hidden-titlebar-safe-top': '8px',
     '--astra-traffic-light-no-content-zone': hasTrafficLights ? '44px' : '0px',
     '--astra-sidebar-brand-inset': hasTrafficLights ? '84px' : '14px',
     paddingBlockStart: 'var(--astra-hidden-titlebar-safe-top, 44px)',
     paddingTop: 'var(--astra-hidden-titlebar-safe-top, 44px)',
   } as CSSProperties;
-  /** 品牌和通知在经典布局各页面共用，只有会话页加入搜索。 */
-  const brandRow = (
-    <div className="project-sidebar-brand-row">
-      <strong className="project-sidebar-brand">{distributionAppName}</strong>
-      {props.headerSearch}
-      {props.notificationCenter}
-    </div>
-  );
   const projectMenuPortalHost = typeof document === 'undefined' ? undefined : (document.querySelector<HTMLElement>('.macos-ai-app.astra-shell') ?? undefined);
 
   function clearStatusFilters() {
@@ -1054,112 +1040,21 @@ export function SidebarNav(props: {
   return (
     <aside className="astra-sidebar ai-sidebar project-first-sidebar astra-titlebar-protected-source-list" aria-label={copy.ariaLabel} style={titlebarProtectedSidebarStyle}>
       <div className="project-window-control-reserved-space" aria-hidden="true" />
-      {props.headerSearch ? brandRow : null}
-      {props.mainLayout === 'upstream' ? (
-        <nav className="project-quick-actions codex-source-list-quick-actions" aria-label={copy.quickActionsLabel}>
-          {props.headerSearch ? null : brandRow}
-          <Button unstyled type="button" className="project-quick-action" onClick={props.onCreateConversation} disabled={!props.activeProjectId}>
+      <nav
+        className="project-quick-actions codex-source-list-quick-actions project-context-actions"
+        aria-label={props.activeNavTarget === 'knowledge' ? (zh ? '知识库' : 'Knowledge base') : contextTitle}
+        data-compact-conversations={scopeToCurrentProject || undefined}
+      >
+        {showConversationNavigation ? (
+          <Button unstyled type="button" className="project-quick-action" onClick={props.onCreateConversation} disabled={props.createProjectBusy}>
             <span className="project-quick-action-icon" aria-hidden="true">
               <NotePencilIcon size={18} aria-hidden="true" />
             </span>
             <span className="project-quick-action-label">{copy.newChat}</span>
           </Button>
-          <Button
-            unstyled
-            type="button"
-            className={`project-quick-action${props.activeNavTarget === 'plan' ? ' is-active' : ''}`}
-            aria-current={props.activeNavTarget === 'plan' ? 'page' : undefined}
-            onClick={() => props.onNavigate('plan')}
-          >
-            <span className="project-quick-action-icon" aria-hidden="true">
-              <KanbanIcon size={18} />
-            </span>
-            <span className="project-quick-action-label">{zh ? '计划' : 'Plan'}</span>
-          </Button>
-          <Button unstyled className={`project-quick-action${props.activeNavTarget === 'schedule' ? ' is-active' : ''}`} aria-current={props.activeNavTarget === 'schedule' ? 'page' : undefined} onClick={() => props.onNavigate('schedule')}>
-            <span className="project-quick-action-icon" aria-hidden="true">
-              <CalendarDotsIcon size={18} />
-            </span>
-            <span className="project-quick-action-label">{zh ? '日程' : 'Schedule'}</span>
-          </Button>
-          <Button
-            unstyled
-            className={`project-quick-action${props.activeNavTarget === 'knowledge' ? ' is-active' : ''}`}
-            aria-current={props.activeNavTarget === 'knowledge' ? 'page' : undefined}
-            onClick={() => props.onNavigate('knowledge')}
-          >
-            <span className="project-quick-action-icon" aria-hidden="true">
-              <BooksIcon size={18} />
-            </span>
-            <span className="project-quick-action-label">{zh ? '知识库' : 'Knowledge base'}</span>
-          </Button>
-          <Button
-            unstyled
-            type="button"
-            className={`project-quick-action${props.activeNavTarget === 'automations' ? ' is-active' : ''}`}
-            aria-current={props.activeNavTarget === 'automations' ? 'page' : undefined}
-            onClick={() => props.onNavigate('automations')}
-          >
-            <span className="project-quick-action-icon" aria-hidden="true">
-              <WorkspaceIcon name="automation" />
-            </span>
-            <span className="project-quick-action-label">{props.appLanguage === 'zh-CN' ? '自动化' : 'Automations'}</span>
-          </Button>
-          <Button
-            unstyled
-            type="button"
-            className={`project-quick-action${props.activeNavTarget === 'skills' ? ' is-active' : ''}`}
-            aria-current={props.activeNavTarget === 'skills' ? 'page' : undefined}
-            onClick={() => props.onNavigate('skills')}
-          >
-            <span className="project-quick-action-icon" aria-hidden="true">
-              <WorkspaceIcon name="extensions" />
-            </span>
-            <span className="project-quick-action-label">{copy.skills}</span>
-          </Button>
-          {/* 上游首页也保持员工在团队上方的相同顺序。 */}
-          <Button
-            unstyled
-            type="button"
-            className={`project-quick-action${props.activeNavTarget === 'digital-employees' ? ' is-active' : ''}`}
-            aria-current={props.activeNavTarget === 'digital-employees' ? 'page' : undefined}
-            onClick={() => props.onNavigate('digital-employees')}
-          >
-            <span className="project-quick-action-icon" aria-hidden="true">
-              <WorkspaceIcon name="employee" />
-            </span>
-            <span className="project-quick-action-label">{zh ? '数字员工' : 'Digital employees'}</span>
-          </Button>
-          <Button
-            unstyled
-            type="button"
-            className={`project-quick-action${props.activeNavTarget === 'digital-teams' ? ' is-active' : ''}`}
-            aria-current={props.activeNavTarget === 'digital-teams' ? 'page' : undefined}
-            onClick={() => props.onNavigate('digital-teams')}
-          >
-            <span className="project-quick-action-icon" aria-hidden="true">
-              <WorkspaceIcon name="users" />
-            </span>
-            <span className="project-quick-action-label">{zh ? '数字团队' : 'Digital teams'}</span>
-          </Button>
-        </nav>
-      ) : (
-        <nav
-          className="project-quick-actions codex-source-list-quick-actions project-context-actions"
-          aria-label={props.activeNavTarget === 'knowledge' ? (zh ? '知识库' : 'Knowledge base') : contextTitle}
-          data-compact-conversations={scopeToCurrentProject || undefined}
-        >
-          {showConversationNavigation ? (
-            <Button unstyled type="button" className="project-quick-action" onClick={props.onCreateConversation} disabled={props.createProjectBusy}>
-              <span className="project-quick-action-icon" aria-hidden="true">
-                <NotePencilIcon size={18} aria-hidden="true" />
-              </span>
-              <span className="project-quick-action-label">{copy.newChat}</span>
-            </Button>
-          ) : null}
-          {scopeToCurrentProject ? <span className="project-sidebar-heading-actions">{conversationFilter}</span> : null}
-        </nav>
-      )}
+        ) : null}
+        {scopeToCurrentProject ? <span className="project-sidebar-heading-actions">{conversationFilter}</span> : null}
+      </nav>
       {scopeToCurrentProject ? (
         <div className="project-sidebar-list project-sidebar-conversations project-sidebar-conversations-flat" onScroll={handleSidebarScroll}>
           {filteredConversationGroups[0] ? renderConversationGroup(filteredConversationGroups[0]) : null}
@@ -1373,8 +1268,8 @@ export function SidebarNav(props: {
 
       <footer className="project-sidebar-footer">
         <AutomaticUpdateIndicatorButton state={props.automaticUpdateIndicator} language={props.appLanguage} onOpen={props.onOpenAutomaticUpdate} />
-        {/* 上游布局的全局入口已在顶部呈现，只有当前布局需要底部兜底。 */}
-        {!props.activeProjectId && props.mainLayout !== 'upstream' ? (
+        {/* 无项目时由底部提供全局入口。 */}
+        {!props.activeProjectId ? (
           <nav className="project-global-tools" aria-label={copy.quickActionsLabel}>
             <Button unstyled type="button" className={props.activeNavTarget === 'plan' ? 'active' : ''} aria-current={props.activeNavTarget === 'plan' ? 'page' : undefined} onClick={() => props.onNavigate('plan')}>
               <KanbanIcon size={18} aria-hidden="true" />
@@ -1427,7 +1322,7 @@ export function SidebarNav(props: {
             </Button>
           </nav>
         ) : null}
-        {props.mainLayout === 'upstream' || !props.activeProjectId ? (
+        {!props.activeProjectId ? (
           <section className="project-global-settings" aria-label={copy.globalSettingsLabel}>
             <Button unstyled type="button" className={props.activeNavTarget === 'settings' ? 'active' : ''} onClick={() => props.onNavigate('settings')}>
               <span aria-hidden="true">

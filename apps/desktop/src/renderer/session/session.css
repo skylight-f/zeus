@@ -6743,6 +6743,11 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   padding: 0;
 }
 
+/* 静置时只显示框内灰字，指针移入或键盘聚焦才显示采纳按钮。 */
+.session-codex-parity-v1 .session-composer-editor-with-suggestion:not(:hover) .session-suggestion-button:has(kbd):not(:focus-visible) {
+  opacity: 0;
+}
+
 .session-codex-parity-v1 .session-suggestion-button kbd {
   background: var(--session-control);
   border: 1px solid var(--session-line);
@@ -11888,6 +11893,12 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
 
 .session-codex-parity-v1 .structured-composer-editor .cm-placeholder {
   color: var(--session-text-muted);
+}
+
+/* 下一步建议和继续输入后的后缀使用同一种灰字，保持正文排版。 */
+.session-codex-parity-v1 .structured-composer-editor [aria-autocomplete='inline'] :is(.cm-placeholder, .cm-inline-completion) {
+  color: color-mix(in srgb, var(--session-text-muted) 65%, transparent);
+  user-select: none;
 }
 
 /* 编辑器绘制的光标沿用正文颜色，适配当前会话主题。 */

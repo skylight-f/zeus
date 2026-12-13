@@ -129,7 +129,7 @@ import { conversationRuntimePreferenceKind, readConversationRuntimePreferences, 
 import { readProjectModelPreferences, singleConversationSkill, writeProjectConversationPreferences, writeProjectModelPreferences } from './projectModelPreferences.js';
 import { readProjectConversationCreationPreferences, writeProjectConversationCreationPreferences, type ProjectConversationCreationPreferences } from './projectConversationCreationPreferences.js';
 import { contextCapacitySelectionAllowed } from './contextCapacitySelection.js';
-import { hasAvailableConversationModel, resolveModelCapability } from './modelSelection.js';
+import { hasAvailableConversationModel, inputSuggestionModelRef, resolveModelCapability } from './modelSelection.js';
 import { GoalPanel, GoalRail } from './GoalPanel.js';
 import { presentModelOptions } from '../modelOptionPresentation.js';
 import { NewConversationExecutionContext } from './NewConversationExecutionContext.js';
@@ -1195,7 +1195,9 @@ export function createConnectedSessionActions(input: { controller: SessionContro
     onRespondToRequest: (requestId, response) => input.controller.respondToRequest(requestId, response).then(() => undefined),
     onRespondToPlanImplementationRequest: (requestId, response) => input.controller.respondToPlanImplementationRequest(requestId, response),
     onSnoozeRequest: (requestId) => input.controller.snoozeRequest(requestId).then(() => undefined),
-    onNextTurnSettingsChange: (settings) => input.controller.setNextTurnSettings(settings).then(() => undefined),
+    // agentKind 只用于发送消息，下一轮设置接口不接受它。没有推理档位的模型省略空值。
+    onNextTurnSettingsChange: ({ model, permissionMode, collaborationMode, effort, serviceTier, contextCapacityTokens }) =>
+      input.controller.setNextTurnSettings({ model, permissionMode, collaborationMode, ...(effort ? { effort } : {}), serviceTier, contextCapacityTokens }).then(() => undefined),
     onPermissionModeChange: (permissionMode) => settle(input.controller.setPermissionMode(permissionMode)),
     onCollaborationModeChange: (collaborationMode) => settle(input.controller.setCollaborationMode(collaborationMode)),
     onLoadEarlierHistory: () => settle(Promise.all([input.controller.loadEarlierHistory(), input.controller.loadEarlierSystemMessages()])),
@@ -4677,7 +4679,7 @@ export function NewConversationComposer(props: {
   /** 新草稿支持停顿补全与主动润色，按项目和任务隔离请求结果。 */
   const suggestion = useInputSuggestion({
     scopeKey: `new:${props.owner?.kind === 'task' ? props.owner.taskId : (props.owner?.projectId ?? '')}`,
-    conversationModelRef: selectedModel?.id,
+    conversationModelRef: inputSuggestionModelRef(selectedModel),
     projectId: props.owner?.projectId,
     draft: content,
     eligible: Boolean(props.owner) && !submitting && !goalInputActive && !isComposing && !inputResources.processing,

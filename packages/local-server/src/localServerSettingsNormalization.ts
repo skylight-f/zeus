@@ -343,8 +343,6 @@ export interface AppShellSettingsSnapshot {
   appLanguage: AppLanguage;
   appearance: AppAppearance;
   accentColor: AppAccentColor;
-  /** 主工作区布局；旧设置缺省时继续使用当前布局。 */
-  mainLayout: 'upstream' | 'current';
   /** 新建任务与会话工作树使用的分支命名空间，不包含结尾斜杠。 */
   taskBranchPrefix: string;
   webviewDebugEnabled: boolean;
@@ -395,7 +393,6 @@ export interface UpdateAppShellSettingsBody {
   appLanguage?: AppLanguage;
   appearance?: AppAppearance;
   accentColor?: AppAccentColor;
-  mainLayout?: 'upstream' | 'current';
   /** 新建任务与会话工作树使用的分支命名空间，不包含结尾斜杠。 */
   taskBranchPrefix?: string;
   webviewDebugEnabled?: boolean;
@@ -537,7 +534,6 @@ export function normalizeImportedRuntimeSettings(value: RuntimeSettingsSnapshot 
 export function normalizeAppShellSettings(value: AppShellSettingsSnapshot | undefined, fallbackLogDirectory: string, fallbackConfigPath: string, identities: SettingsIdentityCatalog): AppShellSettingsSnapshot {
   const appearance: AppAppearance = value?.appearance === 'light' || value?.appearance === 'dark' || value?.appearance === 'system' ? value.appearance : 'system';
   const appLanguage: AppLanguage = value?.appLanguage === 'en-US' ? 'en-US' : 'zh-CN';
-  const mainLayout: 'upstream' | 'current' = value?.mainLayout === 'current' ? 'current' : 'upstream';
   const taskManagementStatusTemplate = normalizeTaskManagementStatusConfig(value?.taskManagementStatusTemplate, defaultTaskManagementStatusConfig);
   return {
     networkProxy: normalizeNetworkProxySettings(value?.networkProxy),
@@ -547,7 +543,6 @@ export function normalizeAppShellSettings(value: AppShellSettingsSnapshot | unde
     appLanguage,
     appearance,
     accentColor: normalizeAppAccentColor(value?.accentColor),
-    mainLayout,
     taskBranchPrefix: normalizeTaskBranchPrefix(value?.taskBranchPrefix) ?? defaultTaskBranchPrefix,
     webviewDebugEnabled: value?.webviewDebugEnabled === true,
     developerModeEnabled: value?.developerModeEnabled === true,
@@ -602,7 +597,6 @@ export function patchAppShellSettings(current: AppShellSettingsSnapshot, input: 
       appLanguage: input.appLanguage === 'en-US' || input.appLanguage === 'zh-CN' ? input.appLanguage : current.appLanguage,
       appearance: input.appearance ?? current.appearance,
       accentColor: normalizeAppAccentColor(input.accentColor, current.accentColor),
-      mainLayout: input.mainLayout === 'upstream' || input.mainLayout === 'current' ? input.mainLayout : current.mainLayout,
       taskBranchPrefix,
       webviewDebugEnabled: typeof input.webviewDebugEnabled === 'boolean' ? input.webviewDebugEnabled : current.webviewDebugEnabled,
       developerModeEnabled: typeof input.developerModeEnabled === 'boolean' ? input.developerModeEnabled : current.developerModeEnabled,

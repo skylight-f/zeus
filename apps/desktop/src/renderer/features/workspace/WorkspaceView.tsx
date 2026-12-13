@@ -756,11 +756,9 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
   const visibleSettingsItems = visibleSettingsGroups.flatMap((group) => group.items);
   const CreateTaskDialog = activeNavTarget === 'plan' ? PlanTaskCreateModal : TaskCreateModal;
   const settingsNavigationTabStop = visibleSettingsItems.some(([id]) => id === settingsCategory) ? settingsCategory : visibleSettingsItems[0]?.[0];
-  const upstreamMainLayout = appShellSettings.mainLayout === 'upstream';
-  const projectWorkspaceNavigationVisible = !upstreamMainLayout && Boolean(selectedProject);
+  const projectWorkspaceNavigationVisible = Boolean(selectedProject);
   /** 会话使用项目/会话来源列表；其他模式由各自工作区提供紧邻活动栏的上下文导航。 */
   const projectSessionSourceListVisible =
-    !upstreamMainLayout &&
     Boolean(selectedProject) &&
     activeNavTarget !== 'settings' &&
     activeNavTarget !== 'skills' &&
@@ -771,9 +769,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     activeNavTarget !== 'schedule' &&
     activeNavTarget !== 'knowledge' &&
     activeProjectSection === 'sessions';
-  const sessionCodexParityVisible = upstreamMainLayout ? activeProjectSection === 'sessions' && (activeNavTarget === 'projects' || activeNavTarget === 'conversations') : projectSessionSourceListVisible;
-  /** 经典会话页的来源列表、会话和右栏共用顶栏高度。 */
-  const sessionTopbar = upstreamMainLayout && sessionCodexParityVisible;
+  const sessionCodexParityVisible = projectSessionSourceListVisible;
 
   /** 项目工具与源码工作区共用应用语言。 */
   const codeWorkspaceZh = appShellSettings.appLanguage === 'zh-CN';
@@ -836,27 +832,12 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
   }, [closeProjectGit]);
   /** 命令内容按调用项目取值，背景页面保持原位。 */
   const commandsProject = snapshot.projects.find((project) => project.id === projectCommandsProjectId);
-  /** 两种布局共用右侧入口、原有导航与草稿保护，不另存项目身份。 */
+  /** 右侧入口、原有导航与草稿保护不另存项目身份。 */
   const projectToolRail = (
     <nav className="project-workspace-tool-rail" data-workspace-tool-slot="right" aria-label={codeWorkspaceZh ? '工作区工具' : 'Workspace tools'}>
+      <NotificationCenter model={notifications} language={appShellSettings.appLanguage} />
       {projectToolsVisible && selectedProject ? (
         <>
-          {/* 当前布局的任务入口已在左侧，经典布局继续从右侧打开。 */}
-          {upstreamMainLayout ? (
-            <Button
-              unstyled
-              type="button"
-              className={(activeNavTarget === 'projects' || activeNavTarget === 'conversations') && activeProjectSection === 'tasks' ? 'is-active' : ''}
-              onClick={() => openProjectSection(selectedProject, 'tasks')}
-              aria-label={platformShortcutLabel(codeWorkspaceZh ? '任务（⌘1）' : 'Tasks (⌘1)')}
-              data-icon-tooltip={platformShortcutLabel(codeWorkspaceZh ? '任务（⌘1）' : 'Tasks (⌘1)')}
-              aria-keyshortcuts={`${isMacOSPlatform() ? 'Meta' : 'Control'}+1`}
-              data-project-tool="tasks"
-              aria-current={(activeNavTarget === 'projects' || activeNavTarget === 'conversations') && activeProjectSection === 'tasks' ? 'page' : undefined}
-            >
-              <WorkspaceIcon name="tasks" size={20} weight="duotone" />
-            </Button>
-          ) : null}
           <Button
             unstyled
             type="button"
@@ -954,7 +935,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
 
   /** 搜索提示与读屏名称共用平台快捷键。 */
   const workspaceSearchLabel = platformShortcutLabel(codeWorkspaceZh ? '搜索（⇧⌘F）' : 'Search (⇧⌘F)');
-  /** 会话顶栏与其他页面的右上角共用同一个搜索入口。 */
+  /** 各工作区共用右上角的搜索入口。 */
   const workspaceSearchTrigger = (
     <Button
       unstyled
@@ -975,11 +956,9 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
   /** 会话与停靠侧栏中的命令详情共用工作台弹窗。 */
   const workspace = (
     <main
-      className={`astra-shell ai-native-shell macos-ai-app codex-thread-workbench workspace-product-shell theme-${appShellSettings.appearance}${upstreamMainLayout ? ' main-layout-upstream' : ' main-layout-current'}${activeNavTarget === 'settings' ? ' settings-dedicated-shell' : ''}${activeNavTarget === 'skills' ? ' skills-dedicated-shell' : ''}${activeNavTarget === 'digital-teams' ? ' digital-teams-dedicated-shell' : ''}${activeNavTarget === 'automations' ? ' automations-dedicated-shell' : ''}${sessionCodexParityVisible ? ' session-codex-parity-v1' : ''}${projectSessionSourceListVisible ? ' project-session-source-list-shell' : ''}${projectWorkspaceNavigationVisible ? ' project-navigation-rail-shell' : ''}`}
+      className={`astra-shell ai-native-shell macos-ai-app codex-thread-workbench workspace-product-shell theme-${appShellSettings.appearance}${activeNavTarget === 'settings' ? ' settings-dedicated-shell' : ''}${activeNavTarget === 'skills' ? ' skills-dedicated-shell' : ''}${activeNavTarget === 'digital-teams' ? ' digital-teams-dedicated-shell' : ''}${activeNavTarget === 'automations' ? ' automations-dedicated-shell' : ''}${sessionCodexParityVisible ? ' session-codex-parity-v1' : ''}${projectSessionSourceListVisible ? ' project-session-source-list-shell' : ''}${projectWorkspaceNavigationVisible ? ' project-navigation-rail-shell' : ''}`}
       data-theme={appShellSettings.appearance}
       data-language={appShellSettings.appLanguage}
-      data-main-layout={appShellSettings.mainLayout}
-      data-session-topbar={sessionTopbar || undefined}
       data-project-tools-visible="true"
       data-project-sidebar-resizing={projectSidebarResizing ? 'true' : 'false'}
       style={projectSidebarShellStyle}
@@ -1181,7 +1160,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
           />
         ) : null}
       </MotionPresence>
-      {!upstreamMainLayout && projectWorkspaceNavigationVisible && selectedProject ? (
+      {projectWorkspaceNavigationVisible && selectedProject ? (
         <ProjectWorkspaceNavigation
           project={selectedProject}
           projects={orderedProjects}
@@ -1200,12 +1179,9 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
           conversationStates={nativeConversationRuntimeStates}
         />
       ) : null}
-      {!upstreamMainLayout && projectWorkspaceNavigationVisible ? <div className="project-workspace-status-bar" data-workspace-tool-slot="bottom" aria-hidden="true" /> : null}
-      {activeNavTarget !== 'settings' && (upstreamMainLayout || !selectedProject || projectSessionSourceListVisible) ? (
+      {projectWorkspaceNavigationVisible ? <div className="project-workspace-status-bar" data-workspace-tool-slot="bottom" aria-hidden="true" /> : null}
+      {activeNavTarget !== 'settings' && (!selectedProject || projectSessionSourceListVisible) ? (
         <SidebarNav
-          notificationCenter={<NotificationCenter model={notifications} language={appShellSettings.appLanguage} />}
-          headerSearch={sessionTopbar ? workspaceSearchTrigger : undefined}
-          mainLayout={appShellSettings.mainLayout}
           activeNavTarget={activeNavTarget}
           activeProjectId={activeProjectId}
           activeProjectSection={activeProjectSection}
@@ -1243,7 +1219,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
         />
       ) : null}
       {/* 无项目时沿用首页三列布局，分隔列必须存在，避免内容误占一像素列。 */}
-      {((upstreamMainLayout || !selectedProject) && activeNavTarget !== 'settings') || projectSessionSourceListVisible ? (
+      {(!selectedProject && activeNavTarget !== 'settings') || projectSessionSourceListVisible ? (
         <div
           className="project-sidebar-resizer"
           role="separator"
@@ -1259,7 +1235,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
           onPointerDown={handleProjectSidebarResizePointerDown}
         />
       ) : null}
-      <section className={`workspace ai-workspace${upstreamMainLayout && selectedProject && (activeNavTarget === 'projects' || activeNavTarget === 'conversations') ? ' classic-project-workspace' : ''}`}>
+      <section className="workspace ai-workspace">
         <ProjectToolsWorkspace
           project={projectToolsVisible ? selectedProject : undefined}
           open={projectGitOpen}
@@ -2687,11 +2663,9 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
           </Suspense>
         </ProjectToolsWorkspace>
       </section>
-      {sessionTopbar ? null : (
-        <nav className="project-workspace-tool-rail project-workspace-search-rail" aria-label={codeWorkspaceZh ? '全局搜索' : 'Global search'}>
-          {workspaceSearchTrigger}
-        </nav>
-      )}
+      <nav className="project-workspace-tool-rail project-workspace-search-rail" aria-label={codeWorkspaceZh ? '全局搜索' : 'Global search'}>
+        {workspaceSearchTrigger}
+      </nav>
       {projectToolRail}
     </main>
   );

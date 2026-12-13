@@ -176,6 +176,7 @@ export function MarkdownComposerEditor(props: MarkdownComposerEditorProps) {
           selection: { anchor: text.length },
           effects: composerTokenReplacement.of({ before: latest.current.tokens, after: relocated }),
           annotations: [Transaction.userEvent.of('input.polish'), isolateHistory.of('full')],
+          scrollIntoView: true,
         });
         return true;
       },

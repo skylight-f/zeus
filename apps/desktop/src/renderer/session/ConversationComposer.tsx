@@ -29,7 +29,7 @@ import { CollaborationModeControl } from './CollaborationModeControl.js';
 import { ConversationComposerAttachments } from './ConversationComposerAttachments.js';
 import { ContextUsageIndicator } from './ContextUsageIndicator.js';
 import { IconTooltip } from '../ui/IconTooltip.js';
-import { resolveModelCapability } from './modelSelection.js';
+import { inputSuggestionModelRef, resolveModelCapability } from './modelSelection.js';
 import { useConversationInputResources } from './useConversationInputResources.js';
 import { normalizeServiceTierSelection, selectionFromEffectiveServiceTier, serviceTierSelectionValue, serviceTierWireOverride } from './serviceTierSelection.js';
 import { browserProjectModelPreferenceStorage, readProjectModelPreferences } from './projectModelPreferences.js';
@@ -270,10 +270,15 @@ export function ConversationComposer(props: ConversationComposerProps) {
   /** 队列或本地待接纳消息优先，未发送的附件也不能让上轮建议占用输入框。 */
   const suggestion = useInputSuggestion({
     state: props.state,
-    conversationModelRef: effectiveModel,
+    conversationModelRef: inputSuggestionModelRef(selectedCapability) ?? effectiveModel,
     draft: editorValue,
     automaticEligible:
-      !resumeId && !hasDraft && !props.state.activeTurnId && !props.state.queue?.submissions.some((entry) => ['queued', 'paused', 'dispatching', 'active'].includes(entry.status)) && !selectPendingExecutionMessage(props.state),
+      !resumeId &&
+      !hasAttachments &&
+      !hasContextDraft &&
+      !props.state.activeTurnId &&
+      !props.state.queue?.submissions.some((entry) => ['queued', 'paused', 'dispatching', 'active'].includes(entry.status)) &&
+      !selectPendingExecutionMessage(props.state),
     settings: props.inputSuggestionSettings,
     generate: props.onGenerateInputSuggestion,
     eligible: inputWritable && !busy && !goalInputActive && !goalOperationBusy && !isComposing && !inputResources.processing,

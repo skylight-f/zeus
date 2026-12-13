@@ -1206,7 +1206,6 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
       hasLegacyTaskViewSettings ||
       (persistedAppShellSettings &&
         (JSON.stringify(persistedAppShellSettings.taskTableColumns) !== JSON.stringify(appShellSettings.taskTableColumns) ||
-          persistedAppShellSettings.mainLayout !== appShellSettings.mainLayout ||
           JSON.stringify(persistedAppShellSettings.taskTableEnumSortOrders) !== JSON.stringify(appShellSettings.taskTableEnumSortOrders) ||
           JSON.stringify(persistedAppShellSettings.taskManagementStatusTemplate) !== JSON.stringify(appShellSettings.taskManagementStatusTemplate) ||
           persistedAppShellSettings.taskStatusFilter !== appShellSettings.taskStatusFilter ||

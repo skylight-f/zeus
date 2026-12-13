@@ -21,3 +21,8 @@ export function resolveModelCapability<T extends ModelSelectionIdentity>(models:
   const legacyMatches = models.filter((candidate) => candidate.model === normalized);
   return legacyMatches.length === 1 ? legacyMatches[0]! : null;
 }
+
+/** 会话目录沿用 Codex 原始 ID，纯文本建议目录按供应商和实际模型名索引。 */
+export function inputSuggestionModelRef(model: (ModelSelectionIdentity & { sourceId?: string }) | null): string | undefined {
+  return model?.sourceId === 'codex' ? `codex:${model.model}` : model?.id;
+}

@@ -1659,6 +1659,12 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       const selected = snapshot.conversation.nextTurnSettings?.model ?? (conversation.modelId && sourceId ? modelRef(sourceId, conversation.modelId) : conversation.providerModel);
       if (!selected) return null;
       if (parseModelRef(selected)) return selected;
+      // 切换到 Codex 时下一轮保存的是原始目录 ID，不能沿用上轮连接。只接受就绪目录的精确命中。
+      const transport = codexAppServerManager.getState();
+      if (transport.type === 'ready' && snapshot.conversation.nextTurnSettings?.model && (sourceId === 'codex' || selected !== conversation.modelId)) {
+        const codexModel = transport.capabilities.models.find((model: CodexModelCapability) => model.id === selected);
+        if (codexModel) return `codex:${codexModel.model}`;
+      }
       return sourceId ? modelRef(sourceId, selected) : null;
     },
     /** 只读取本会话队列，提交尚未建轮次时也不能使用上一轮回复。 */
@@ -4888,7 +4894,6 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
               appLanguage: nextSettings.appLanguage,
               appearance: nextSettings.appearance,
               accentColor: nextSettings.accentColor,
-              mainLayout: nextSettings.mainLayout,
               webviewDebugEnabled: nextSettings.webviewDebugEnabled,
               developerModeEnabled: nextSettings.developerModeEnabled,
               multiWindowEnabled: nextSettings.multiWindowEnabled,

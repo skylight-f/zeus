@@ -475,7 +475,6 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
       appLanguage: 'zh-CN',
       appearance: 'system',
       accentColor: 'stellar',
-      mainLayout: 'upstream',
       taskBranchPrefix: 'astra',
       webviewDebugEnabled: false,
       developerModeEnabled: false,
@@ -1004,17 +1003,8 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
         .sort((left, right) => (left.createdAt ?? '').localeCompare(right.createdAt ?? '') || left.id.localeCompare(right.id)),
     [activeProjectId, projectTaskModelPushManagementStatus, snapshot.tasks],
   );
-  /** 上游侧栏同时展示所有项目，只加载列表摘要；当前布局仍按当前项目读取。 */
-  const conversationChoiceScopeSignature = useMemo(
-    () =>
-      JSON.stringify(
-        (appShellSettings.mainLayout === 'upstream'
-          ? orderedProjects.filter((project) => !appShellSettings.collapsedProjectIds.includes(project.id) || project.id === activeProjectId)
-          : orderedProjects.filter((project) => project.id === activeProjectId)
-        ).map((project) => project.id),
-      ),
-    [activeProjectId, appShellSettings.mainLayout, appShellSettings.collapsedProjectIds, orderedProjects],
-  );
+  /** 紧凑布局只按当前项目读取会话摘要。 */
+  const conversationChoiceScopeSignature = useMemo(() => JSON.stringify(orderedProjects.filter((project) => project.id === activeProjectId).map((project) => project.id)), [activeProjectId, orderedProjects]);
   /** 首页只加载可见项目首批摘要；筛选和看板需要完整候选时继续读取后续页。 */
   useEffect(() => {
     for (const projectId of JSON.parse(conversationChoiceScopeSignature) as string[]) {

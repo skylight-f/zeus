@@ -685,7 +685,6 @@ export type AppShellSettingsSavePayload = Pick<
   | 'networkProxy'
   | 'appLanguage'
   | 'appearance'
-  | 'mainLayout'
   | 'taskBranchPrefix'
   | 'webviewDebugEnabled'
   | 'developerModeEnabled'
@@ -1009,7 +1008,6 @@ export function normalizeRendererAppShellSettings(settings: AppShellSettings): A
     accentColor: normalizeAppAccentColor(settings.accentColor),
     inputSuggestions: normalizeInputSuggestionSettings(settings.inputSuggestions),
     followUpBehavior: settings.followUpBehavior === 'steer_now' ? 'steer_now' : 'queue',
-    mainLayout: settings.mainLayout === 'current' ? 'current' : 'upstream',
     taskBranchPrefix: normalizeTaskBranchPrefix(settings.taskBranchPrefix) ?? defaultTaskBranchPrefix,
     collapsedProjectIds: Array.isArray(settings.collapsedProjectIds) ? [...new Set(settings.collapsedProjectIds.filter((id): id is string => typeof id === 'string' && Boolean(id.trim())).map((id) => id.trim()))].slice(0, 100) : [],
     taskTableColumns: normalizeTaskTableColumnPreferences(settings.taskTableColumns),
@@ -1031,7 +1029,6 @@ export function toAppShellSettingsSavePayload(settings: AppShellSettings, taskMa
     networkProxy: settings.networkProxy,
     appLanguage: settings.appLanguage,
     appearance: settings.appearance,
-    mainLayout: settings.mainLayout,
     taskBranchPrefix: settings.taskBranchPrefix,
     webviewDebugEnabled: settings.webviewDebugEnabled,
     developerModeEnabled: settings.developerModeEnabled,

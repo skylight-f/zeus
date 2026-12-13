@@ -19,7 +19,7 @@ export function useInputSuggestion(options: {
   draft: string;
   /** 只读、组合输入和目标输入限制主动操作及采用。 */
   eligible: boolean;
-  /** 空草稿和可编辑状态决定自动建议是否可以展示及采用。 */
+  /** 附件、上下文和队列状态决定是否可用本轮建议。 */
   automaticEligible?: boolean;
   /** 自动开关、深度和速度独立配置，模型可显式跟随当前会话。 */
   settings?: InputSuggestionSettings;
@@ -50,8 +50,17 @@ export function useInputSuggestion(options: {
   const cachedAutomaticResult = useSyncExternalStore(subscribeAutomatic, automaticSession.getSnapshot, automaticSession.getSnapshot);
   /** 新轮次或队列已接管输入时，旧候选的进度、错误和正文都不占用输入框。 */
   const automaticResult = enabled && options.automaticEligible ? cachedAutomaticResult : null;
-  /** 手动操作优先处理当前草稿；空输入的手动失败不能遮住后台建议。 */
-  const result = manualResult?.sourceDraft === options.draft && (options.draft.length > 0 || manualResult.pending || manualResult.text || !automaticResult) ? manualResult : automaticResult;
+  /** 用户沿着灰字输入时复用同一条建议，不再为相同前缀发起补全请求。 */
+  function matchesPrefix(candidate: typeof manualResult): boolean {
+    return Boolean(options.draft && candidate?.sourceDraft === '' && candidate.text?.startsWith(options.draft) && candidate.text.length > options.draft.length);
+  }
+  /** 手动润色或起草优先，空输入的手动失败不能遮住后台建议。 */
+  const manualMatchesDraft = manualResult?.sourceDraft === options.draft && (options.draft.length > 0 || manualResult.pending || manualResult.text || !automaticResult);
+  const result = manualMatchesDraft || matchesPrefix(manualResult) ? manualResult : automaticResult;
+  const matchesContext = Boolean(
+    result && result.modelKey === modelKey && (!options.settings?.followConversationModel || !result.text || result.modelRef === options.conversationModelRef) && (result.trigger === 'manual' ? result.key === resultKey : enabled),
+  );
+  const suffix = matchesContext && matchesPrefix(result) ? result?.text?.slice(options.draft.length) : null;
   /** 采用失败属于当前候选和草稿；继续编辑或重新生成后不保留旧提示。 */
   const [failedAdoption, setFailedAdoption] = useState<{ result: typeof result; draft: string } | null>(null);
   /** 按住已被建议接管的 Tab 时，后续按键仍属于同一次操作。 */
@@ -87,7 +96,7 @@ export function useInputSuggestion(options: {
   const completion = useDraftCompletion({
     sessionKey,
     modelKey,
-    enabled: enabled && hasModel && options.eligible && !(result?.mode === 'polish' && result.sourceDraft === options.draft),
+    enabled: enabled && !suffix && hasModel && options.eligible && !(result?.mode === 'polish' && result.sourceDraft === options.draft),
     draft: options.draft,
     modelRef: modelRef ?? options.conversationModelRef ?? null,
     projectId,
@@ -141,18 +150,11 @@ export function useInputSuggestion(options: {
     },
     [session, automaticSession, completion.dismiss],
   );
-  /** 后台状态自身拥有完成轮次；展示核对当前草稿和模型，不依赖本地轮次水合。 */
-  const visible = Boolean(
-    result &&
-    result.sourceDraft === options.draft &&
-    result.modelKey === modelKey &&
-    (!options.settings?.followConversationModel || !result.text || result.modelRef === options.conversationModelRef) &&
-    (result.trigger === 'manual' ? result.key === resultKey : enabled),
-  );
-  /** 输入暂时不可用时仍显示进度和失败原因，只有采用内容继续遵守输入限制。 */
+  /** 光标离开文末时，隐藏的后缀不能占用 Tab 或 Escape。 */
+  const visible = matchesContext && (result?.sourceDraft === options.draft || Boolean(suffix && completion.active));
   const usable = visible && options.eligible && Boolean(options.generate);
-  /** 有原文的手动结果用预览，空输入继续用灰字。 */
-  const preview = result?.mode === 'polish' || options.draft.length > 0 || Boolean(result?.sourceDraft.length);
+  /** 只对已有草稿的手动改写打开差异预览。 */
+  const preview = Boolean(result?.sourceDraft);
   /** 主动操作仅使用已配置的模型与当前可编辑状态。 */
   const available = Boolean(hasModel && options.eligible && generate.current);
 
@@ -165,7 +167,9 @@ export function useInputSuggestion(options: {
   function accept(input: ComposerInputHandle | null): boolean {
     if (completion.text && !isSuggestionShown()) return completion.accept(input);
     if (!usable || !result?.text || !isSuggestionShown() || (result.trigger === 'automatic' ? automaticSession : session).getSnapshot() !== result) return false;
-    if (input?.replaceDraft?.(options.draft, result.text) !== true) {
+    // 前缀属于用户，只追加灰字。撤销一次即可回到手输的文本。
+    const accepted = suffix ? input?.appendCompletion?.(options.draft, suffix) : input?.replaceDraft?.(options.draft, result.text);
+    if (!accepted) {
       setFailedAdoption({ result, draft: options.draft });
       return false;
     }
@@ -182,8 +186,10 @@ export function useInputSuggestion(options: {
       if (!visible && !completion.text && !completion.pending) return false;
       event.preventDefault();
       event.stopPropagation();
-      if (visible) dismiss(preview ? result?.requestId : undefined);
-      else completion.suppress();
+      if (visible) {
+        if (suffix) completion.suppress();
+        dismiss(preview ? result?.requestId : undefined);
+      } else completion.suppress();
       return true;
     }
     if (event.key !== 'Tab' || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return false;
@@ -197,13 +203,13 @@ export function useInputSuggestion(options: {
   }
 
   return {
-    completion: completion.text,
+    completion: usable && suffix ? suffix : completion.text,
     completionPending: completion.pending,
     onCompletionActiveChange: completion.setActive,
     requestId: visible ? result!.requestId : null,
     previewRef,
     claimPreview: session.claimPreview,
-    text: usable && !preview ? result!.text : null,
+    text: usable && !preview && !suffix ? result!.text : null,
     // 仅有效的手动草稿结果进入预览，继续输入后立即清除。
     polishedText: usable && preview ? result!.text : null,
     sourceDraft: usable ? result!.sourceDraft : null,

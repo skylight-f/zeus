@@ -430,6 +430,17 @@
     font-size: 12px;
   }
 
+  /* 名称前的供应商标志与文字同行，超长名称仍可省略。 */
+  .menu-bar-usage-root .model-provider-badge {
+    --model-provider-size: 18px;
+  }
+
+  .menu-bar-usage-provider-copy .model-provider-labelled > span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .menu-bar-usage-provider-copy small,
   .menu-bar-usage-provider-value small {
     color: var(--usage-muted);
