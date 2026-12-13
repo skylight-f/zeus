@@ -9081,7 +9081,7 @@ html[data-astra-theme='dark'] .startup-failure-shell {
   text-align: start;
 }
 
-/* 与启动占位页共用透明底图标，保留品牌底板并随样式打包。 */
+/* 与启动页共用透明底星核图标。 */
 .startup-failure-mark {
   background: url('../../assets/startup-mark.png') center / contain no-repeat;
   block-size: 64px;

@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="Astra">
+  <defs>
+    <path id="tile" d="M390 100H634C728 100 775 100 826 129C855 145 879 169 895 198C924 249 924 296 924 390V634C924 728 924 775 895 826C879 855 855 879 826 895C775 924 728 924 634 924H390C296 924 249 924 198 895C169 879 145 855 129 826C100 775 100 728 100 634V390C100 296 100 249 129 198C145 169 169 145 198 129C249 100 296 100 390 100Z"/>
+    <linearGradient id="surface" x1=".5" y1="0" x2=".5" y2="1">
+      <stop stop-color="#ffffff"/>
+      <stop offset=".63" stop-color="#f8f9ff"/>
+      <stop offset="1" stop-color="#ebedf6"/>
+    </linearGradient>
+    <linearGradient id="bevel" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#d0d4df"/><stop offset=".12" stop-color="#ffffff"/><stop offset=".85" stop-color="#dcdeeb"/><stop offset="1" stop-color="#bfc4d7"/>
+    </linearGradient>
+    <filter id="soft" x="-15%" y="-15%" width="130%" height="135%"><feGaussianBlur stdDeviation="14"/></filter>
+    <path id="fold" d="M0 -69C46 -137 43 -231 16 -303Q0 -344 -16 -303C-76 -131 -131 -76 -303 -16C-231 -43 -137 -46 -69 0Q-28 -28 0 -69Z"/>
+    <radialGradient id="tone0" gradientUnits="userSpaceOnUse" cx="-47" cy="-299" r="272">
+      <stop offset="0" stop-color="#3271ff"/>
+      <stop offset="0.32" stop-color="#1ed4ff"/>
+      <stop offset="0.66" stop-color="#1262f9"/>
+      <stop offset="1" stop-color="#091571"/>
+    </radialGradient>
+    <radialGradient id="tone1" gradientUnits="userSpaceOnUse" cx="-47" cy="-299" r="272">
+      <stop offset="0" stop-color="#b62afa"/>
+      <stop offset="0.32" stop-color="#bb6aff"/>
+      <stop offset="0.66" stop-color="#6031ed"/>
+      <stop offset="1" stop-color="#12077c"/>
+    </radialGradient>
+    <radialGradient id="tone2" gradientUnits="userSpaceOnUse" cx="-47" cy="-299" r="272">
+      <stop offset="0" stop-color="#7912ed"/>
+      <stop offset="0.32" stop-color="#c763ff"/>
+      <stop offset="0.66" stop-color="#7b19e7"/>
+      <stop offset="1" stop-color="#260469"/>
+    </radialGradient>
+    <radialGradient id="tone3" gradientUnits="userSpaceOnUse" cx="-47" cy="-299" r="272">
+      <stop offset="0" stop-color="#087eff"/>
+      <stop offset="0.32" stop-color="#51e4ff"/>
+      <stop offset="0.66" stop-color="#3351ff"/>
+      <stop offset="1" stop-color="#180974"/>
+    </radialGradient>
+    <radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(-40 -189) rotate(-53) scale(110 33)">
+      <stop stop-color="#ffffff" stop-opacity=".6"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="line" gradientUnits="userSpaceOnUse" x1="-16" y1="-148" x2="31" y2="-150">
+      <stop stop-color="#ffffff" stop-opacity="0"/><stop offset=".89" stop-color="#ffffff" stop-opacity=".1"/><stop offset="1" stop-color="#ffffff" stop-opacity=".28"/>
+    </linearGradient>
+  </defs>
+  <use xlink:href="#tile" y="18" fill="#141526" opacity=".25" filter="url(#soft)"/>
+  <use xlink:href="#tile" fill="url(#surface)" stroke="url(#bevel)" stroke-width="5"/>
+  <g transform="translate(512 512)">
+    <path transform="rotate(0)" d="M0 -69C46 -137 43 -231 16 -303" fill="none" stroke="#3e26c2" stroke-width="1.5"/>
+    <path transform="rotate(90)" d="M0 -69C46 -137 43 -231 16 -303" fill="none" stroke="#3e26c2" stroke-width="1.5"/>
+    <path transform="rotate(180)" d="M0 -69C46 -137 43 -231 16 -303" fill="none" stroke="#3e26c2" stroke-width="1.5"/>
+    <path transform="rotate(270)" d="M0 -69C46 -137 43 -231 16 -303" fill="none" stroke="#3e26c2" stroke-width="1.5"/>
+    <g transform="rotate(0)">
+      <use xlink:href="#fold" fill="url(#tone0)"/>
+      <use xlink:href="#fold" fill="url(#glow)"/>
+      <use xlink:href="#fold" fill="url(#line)"/>
+    </g>
+    <g transform="rotate(90)">
+      <use xlink:href="#fold" fill="url(#tone1)"/>
+      <use xlink:href="#fold" fill="url(#glow)"/>
+      <use xlink:href="#fold" fill="url(#line)"/>
+    </g>
+    <g transform="rotate(180)">
+      <use xlink:href="#fold" fill="url(#tone2)"/>
+      <use xlink:href="#fold" fill="url(#glow)"/>
+      <use xlink:href="#fold" fill="url(#line)"/>
+    </g>
+    <g transform="rotate(270)">
+      <use xlink:href="#fold" fill="url(#tone3)"/>
+      <use xlink:href="#fold" fill="url(#glow)"/>
+      <use xlink:href="#fold" fill="url(#line)"/>
+    </g>
+  </g>
+</svg>

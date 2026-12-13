@@ -52,6 +52,13 @@
         min-inline-size: 0;
       }
 
+      .astra-startup-mark {
+        display: block;
+        width: clamp(56px, 16vh, 96px);
+        height: auto;
+        margin: 0 auto 20px;
+      }
+
       .astra-startup-content h1 {
         margin: 0;
         text-align: center;
@@ -130,6 +137,7 @@
     <div id="root">
       <div class="astra-startup-loader">
         <section class="astra-startup-content" aria-labelledby="astra-startup-title">
+          <img class="astra-startup-mark" src="./assets/startup-mark.png" width="96" height="96" alt="" draggable="false" />
           <h1 id="astra-startup-title">Astra · 聚智能，成所想。</h1>
           <p class="astra-startup-tagline" lang="en">Many minds. One purpose.</p>
           <p class="astra-startup-stage" role="status"><span id="astra-startup-stage">正在检查本机数据</span><span data-startup-step>第 1 步，共 3 步</span></p>
