@@ -4,7 +4,9 @@ import {
   defaultTaskManagementStatusConfig,
   isTaskStatusFilter,
   normalizeNetworkProxySettings,
+  normalizeAppAccentColor,
   normalizeInputSuggestionSettings,
+  type AppAccentColor,
   normalizeAutomationModelSettings,
   normalizeSidebarConversationFilters,
   normalizeTaskBranchPrefix,
@@ -340,6 +342,7 @@ export interface AppShellSettingsSnapshot {
   modelSetupStatus?: 'pending' | 'skipped' | 'completed' | null;
   appLanguage: AppLanguage;
   appearance: AppAppearance;
+  accentColor: AppAccentColor;
   /** 主工作区布局；旧设置缺省时继续使用当前布局。 */
   mainLayout: 'upstream' | 'current';
   /** 新建任务与会话工作树使用的分支命名空间，不包含结尾斜杠。 */
@@ -391,6 +394,7 @@ export interface UpdateAppShellSettingsBody {
   modelSetupStatus?: 'pending' | 'skipped' | 'completed' | null;
   appLanguage?: AppLanguage;
   appearance?: AppAppearance;
+  accentColor?: AppAccentColor;
   mainLayout?: 'upstream' | 'current';
   /** 新建任务与会话工作树使用的分支命名空间，不包含结尾斜杠。 */
   taskBranchPrefix?: string;
@@ -542,6 +546,7 @@ export function normalizeAppShellSettings(value: AppShellSettingsSnapshot | unde
     automationModels: normalizeAutomationModelSettings(value?.automationModels),
     appLanguage,
     appearance,
+    accentColor: normalizeAppAccentColor(value?.accentColor),
     mainLayout,
     taskBranchPrefix: normalizeTaskBranchPrefix(value?.taskBranchPrefix) ?? defaultTaskBranchPrefix,
     webviewDebugEnabled: value?.webviewDebugEnabled === true,
@@ -596,6 +601,7 @@ export function patchAppShellSettings(current: AppShellSettingsSnapshot, input: 
       automationModels: input.automationModels === undefined ? current.automationModels : normalizeAutomationModelSettings({ ...current.automationModels, ...input.automationModels }),
       appLanguage: input.appLanguage === 'en-US' || input.appLanguage === 'zh-CN' ? input.appLanguage : current.appLanguage,
       appearance: input.appearance ?? current.appearance,
+      accentColor: normalizeAppAccentColor(input.accentColor, current.accentColor),
       mainLayout: input.mainLayout === 'upstream' || input.mainLayout === 'current' ? input.mainLayout : current.mainLayout,
       taskBranchPrefix,
       webviewDebugEnabled: typeof input.webviewDebugEnabled === 'boolean' ? input.webviewDebugEnabled : current.webviewDebugEnabled,

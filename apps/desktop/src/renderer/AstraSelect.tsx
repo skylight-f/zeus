@@ -505,7 +505,8 @@ export function AstraSelect<T extends string>(props: AstraSelectProps<T>) {
     setActiveValue(enabledVisibleOptions[0]?.value ?? props.value);
   }, [activeValue, enabledVisibleOptions, open, props.value]);
 
-  const portalHost = typeof document === 'undefined' ? null : (rootRef.current?.closest('.macos-ai-app') ?? document.body);
+  // 原生顶层面板中的选择菜单需留在面板内，避免被遮挡或点击时触发外层关闭。
+  const portalHost = typeof document === 'undefined' ? null : (rootRef.current?.closest('[data-astra-select-host], .macos-ai-app') ?? document.body);
   const popover = popoverPresent ? (
     <span className={portalHost === document.body ? 'macos-ai-app astra-select-portal-root' : 'astra-select-portal-root'} data-astra-primitive="select-popover" data-control-size={props.size} inert={!open} aria-hidden={!open}>
       <span

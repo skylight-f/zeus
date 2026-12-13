@@ -91,6 +91,7 @@ export function migrateKnowledgeSchema(db: AstraDatabasePort): void {
     ['20261211_knowledge_directories', directorySchema, '本地知识库目录关联'],
     ['20261211_knowledge_retrieval', retrievalSchema, '本地向量索引与知识图谱'],
     ['20261211_knowledge_native_teams', teamSchema, 'Astra 知识库成员、授权和主机连接'],
+    ['20261213_knowledge_directory_digest', 'ALTER TABLE knowledge_documents ADD COLUMN directory_digest TEXT;', '复用已成功提取的目录文件正文'],
   ] as const) {
     const checksum = `sha256:${createHash('sha256').update(sql).digest('hex')}`;
     db.transaction(() => {
@@ -187,7 +188,7 @@ export class KnowledgeRepository {
     });
   }
 
-  /** 只创建目录库元数据，文档由后台扫描完成后写入。 */
+  /** 只创建目录库元数据，文档由后台分批写入。 */
   createDirectoryLibrary(input: KnowledgeLibraryInput, directoryPath: string): string {
     return this.db.durableTransactionSync(() => {
       if (this.db.get('SELECT id FROM knowledge_libraries WHERE directory_path = ?', [directoryPath])) {
@@ -210,34 +211,45 @@ export class KnowledgeRepository {
     );
   }
 
-  syncDirectory(directoryPath: string, files: ReadonlyMap<string, KnowledgeDocumentInput | null>, target: { input: KnowledgeLibraryInput } | { id: string; revision: number }): string {
-    return this.db.durableTransactionSync(() => {
-      const now = new Date().toISOString();
-      const id = 'id' in target ? target.id : randomUUID();
-      if ('id' in target) {
-        this.requireDirectory(id, target.revision);
-        this.db.execute('UPDATE knowledge_libraries SET revision = revision + 1, updated_at = ? WHERE id = ?', [now, id]);
-      } else {
-        if (this.db.get('SELECT id FROM knowledge_libraries WHERE directory_path = ?', [directoryPath])) {
-          throw new KnowledgeStoreError(409, 'ASTRA_KNOWLEDGE_DUPLICATE_DIRECTORY', '这个目录已经关联到知识库。');
-        }
-        this.writeLibrary(id, target.input, directoryPath);
-      }
+  directoryDigests(id: string, revision: number) {
+    this.requireDirectory(id, revision);
+    const rows = this.db.select<{ path: string; digest: string }>('SELECT directory_file AS path, directory_digest AS digest FROM knowledge_documents WHERE library_id = ? AND directory_file IS NOT NULL AND directory_digest IS NOT NULL', [
+      id,
+    ]);
+    return new Map(rows.map(({ path, digest }) => [path, digest]));
+  }
 
-      const current = this.db.select<{ id: string; path: string }>('SELECT id, directory_file AS path FROM knowledge_documents WHERE library_id = ? AND directory_file IS NOT NULL', [id]);
-      const currentByPath = new Map(current.map((file) => [file.path, file.id]));
-      for (const file of current) {
-        if (!files.has(file.path)) this.removeDocument(id, file.id);
-      }
-      for (const [path, input] of files) {
-        if (!input) continue;
-        const documentId = currentByPath.get(path);
-        if (!documentId) this.insertDocument(id, input, now, path);
-        else if (this.db.get<{ content: string }>('SELECT content FROM knowledge_documents WHERE id = ?', [documentId])?.content !== input.content) {
-          this.writeDocument(id, documentId, input, now);
+  saveDirectoryBatch(id: string, revision: number, batch: ReadonlyMap<string, { input: KnowledgeDocumentInput; digest: string }>): number {
+    return this.db.durableTransactionSync(() => {
+      this.requireDirectory(id, revision);
+      const now = new Date().toISOString();
+      for (const [path, { input, digest }] of batch) {
+        const current = this.db.get<{ id: string; content: string }>('SELECT id, content FROM knowledge_documents WHERE library_id = ? AND directory_file = ?', [id, path]);
+        if (!current) {
+          this.insertDocument(id, input, now, path, digest);
+          continue;
         }
+        if (current.content !== input.content) this.writeDocument(id, current.id, input, now);
+        this.db.execute('UPDATE knowledge_documents SET directory_digest = ? WHERE id = ?', [digest, current.id]);
       }
-      return id;
+      this.db.execute('UPDATE knowledge_libraries SET revision = revision + 1, updated_at = ? WHERE id = ?', [now, id]);
+      return revision + 1;
+    });
+  }
+
+  /** 只有完整扫描成功才能清理失效路径。提取失败的文件仍在清单内，保留原文和索引。 */
+  finishDirectorySync(id: string, revision: number, paths: ReadonlySet<string>): number {
+    return this.db.durableTransactionSync(() => {
+      this.requireDirectory(id, revision);
+      const current = this.db.select<{ id: string; path: string }>('SELECT id, directory_file AS path FROM knowledge_documents WHERE library_id = ? AND directory_file IS NOT NULL', [id]);
+      const removed = current.filter((file) => !paths.has(file.path));
+      if (!removed.length) return revision;
+      // 全文表的 document_id 没有索引，合并清理避免每移除一份资料都扫描整张表。
+      const ids = JSON.stringify(removed.map((file) => file.id));
+      this.db.execute('DELETE FROM knowledge_passages WHERE library_id = ? AND document_id IN (SELECT value FROM json_each(?))', [id, ids]);
+      this.db.execute('DELETE FROM knowledge_documents WHERE library_id = ? AND id IN (SELECT value FROM json_each(?))', [id, ids]);
+      this.db.execute('UPDATE knowledge_libraries SET revision = revision + 1, updated_at = ? WHERE id = ?', [new Date().toISOString(), id]);
+      return revision + 1;
     });
   }
 
@@ -260,10 +272,7 @@ export class KnowledgeRepository {
     return readDocument(row);
   }
 
-  private replaceIndex(libraryId: string, id: string, input: KnowledgeDocumentInput): void {
-    this.db.execute('DELETE FROM knowledge_passages WHERE document_id = ?', [id]);
-    this.db.execute('DELETE FROM knowledge_vectors WHERE document_id = ?', [id]);
-    this.db.execute('DELETE FROM knowledge_graph_passages WHERE document_id = ?', [id]);
+  private insertPassages(libraryId: string, id: string, input: KnowledgeDocumentInput): void {
     const tags = input.tags.join(' ');
     makePassages(input.content).forEach((passage, ordinal) => {
       this.db.execute('INSERT INTO knowledge_passages(title, body, tags, library_id, document_id, ordinal) VALUES (?, ?, ?, ?, ?, ?)', [input.title, passage, tags, libraryId, id, ordinal + 1]);
@@ -278,14 +287,14 @@ export class KnowledgeRepository {
     });
   }
 
-  private insertDocument(libraryId: string, input: KnowledgeDocumentInput, now: string, directoryFile: string | null = null) {
+  private insertDocument(libraryId: string, input: KnowledgeDocumentInput, now: string, directoryFile: string | null = null, digest: string | null = null) {
     const id = randomUUID();
     this.db.execute(
-      `INSERT INTO knowledge_documents(id, library_id, title, kind, content, tags_json, source_name, directory_file, revision, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
-      [id, libraryId, input.title, input.kind, input.content, JSON.stringify(input.tags), input.sourceName, directoryFile, now],
+      `INSERT INTO knowledge_documents(id, library_id, title, kind, content, tags_json, source_name, directory_file, directory_digest, revision, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+      [id, libraryId, input.title, input.kind, input.content, JSON.stringify(input.tags), input.sourceName, directoryFile, digest, now],
     );
-    this.replaceIndex(libraryId, id, input);
+    this.insertPassages(libraryId, id, input);
   }
 
   updateDocument(libraryId: string, id: string, revision: number, input: KnowledgeDocumentInput): void {
@@ -301,7 +310,10 @@ export class KnowledgeRepository {
       WHERE id = ? AND library_id = ?`,
       [input.title, input.kind, input.content, JSON.stringify(input.tags), input.sourceName, now, id, libraryId],
     );
-    this.replaceIndex(libraryId, id, input);
+    this.db.execute('DELETE FROM knowledge_passages WHERE document_id = ?', [id]);
+    this.db.execute('DELETE FROM knowledge_vectors WHERE document_id = ?', [id]);
+    this.db.execute('DELETE FROM knowledge_graph_passages WHERE document_id = ?', [id]);
+    this.insertPassages(libraryId, id, input);
   }
 
   private requireEditableDocument(libraryId: string, id: string, revision: number) {

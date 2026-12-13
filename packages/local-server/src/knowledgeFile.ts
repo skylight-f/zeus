@@ -11,7 +11,7 @@ export function knowledgeFileFormat(name: string) {
   const extension = extname(name).slice(1).toLowerCase();
   if (!formats.has(extension)) return null;
   const scan = extension === 'pdf' || images.has(extension);
-  return { extension, limit: scan ? knowledgeScanByteLimit : knowledgeFileByteLimit };
+  return { extension, scan, limit: scan ? knowledgeScanByteLimit : knowledgeFileByteLimit };
 }
 
 function recognize(executable: string, kind: 'image' | 'pdf', bytes: Buffer, operation: AbortSignal): Promise<string> {

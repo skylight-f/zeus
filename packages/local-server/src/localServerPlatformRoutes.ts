@@ -4869,6 +4869,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
             payload: {
               appLanguage: nextSettings.appLanguage,
               appearance: nextSettings.appearance,
+              accentColor: nextSettings.accentColor,
               mainLayout: nextSettings.mainLayout,
               webviewDebugEnabled: nextSettings.webviewDebugEnabled,
               developerModeEnabled: nextSettings.developerModeEnabled,

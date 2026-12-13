@@ -7,6 +7,7 @@ import {
   extractThirdPartyTaskLink,
   formatTaskManagementStatusLabel,
   isTaskStatusFilter,
+  normalizeAppAccentColor,
   normalizeInputSuggestionSettings,
   normalizeTaskBranchPrefix,
   normalizeTaskDeadline,
@@ -23,7 +24,8 @@ import { createZentaoTaskDestination, isZentaoDestinationComplete, type ZentaoTa
 import { usePresenceOpen } from '../../ui/MotionPresence.js';
 import { retainInputFocus } from '../../ui/retainInputFocus.js';
 import { VisibleApplicationError } from '../../ui/ApplicationErrorDialog.js';
-import { type ClipboardEvent as ReactClipboardEvent, type DragEvent as ReactDragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { type ClipboardEvent as ReactClipboardEvent, type DragEvent as ReactDragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import { XIcon } from '@phosphor-icons/react/dist/csr/X';
 import { WarningCircleIcon as WarningCircle } from '@phosphor-icons/react/dist/csr/WarningCircle';
 import { PENDING_RESOURCE_LONG_TEXT_THRESHOLD } from '../../ui/pendingResourcePolicy.js';
 import { clipboardNeedsResourceRead, clipboardTextAfterResources, dataTransferFiles, usePendingResourcePreviews } from '../../ui/usePendingResourcePreviews.js';
@@ -1004,6 +1006,7 @@ export function normalizeRendererAppShellSettings(settings: AppShellSettings): A
   const taskManagementStatusTemplate = normalizeTaskManagementStatusConfig(settings.taskManagementStatusTemplate, defaultTaskManagementStatusConfig);
   return {
     ...settings,
+    accentColor: normalizeAppAccentColor(settings.accentColor),
     inputSuggestions: normalizeInputSuggestionSettings(settings.inputSuggestions),
     followUpBehavior: settings.followUpBehavior === 'steer_now' ? 'steer_now' : 'queue',
     mainLayout: settings.mainLayout === 'current' ? 'current' : 'upstream',
@@ -1161,13 +1164,13 @@ export function formatReleaseAutoUpdateLabel(status: ReleaseStatusSnapshot['auto
 
 export function formatReleaseUpdateLabel(status: ReleaseUpdateStatusSnapshot, copy: ReturnType<typeof getLanguageCopy>['settingsWorkspace']['release']): string {
   if (status.status === 'up_to_date') return copy.updateStatusLabels.up_to_date(status.currentVersion);
-  if (status.status === 'available') return copy.updateStatusLabels.available(status.latestVersion);
+  if (status.status === 'available' || status.latestVersion !== status.currentVersion) return copy.updateStatusLabels.available(status.latestVersion);
   return copy.updateStatusLabels.unavailable;
 }
 
 export function formatReleaseUpdateReason(status: ReleaseUpdateStatusSnapshot, copy: ReturnType<typeof getLanguageCopy>['settingsWorkspace']['release']): string {
   if (status.status === 'up_to_date') return copy.updateReasons.current;
-  if (status.status === 'available' && !status.artifact) return copy.updateReasons.noArtifact;
+  if (!status.artifact && status.latestVersion !== status.currentVersion) return copy.updateReasons.noArtifact;
   if (status.status === 'available') return status.automaticInstallEnabled ? copy.updateReasons.availableInstallable : copy.updateReasons.availableManual;
   return copy.updateReasons.unavailable;
 }
@@ -1633,7 +1636,6 @@ export function TaskCreateModal(props: {
   const [thirdPartyHint, setThirdPartyHint] = useState<{ tone: 'ok' | 'error'; text: string; openUrl?: string } | null>(null);
   /** 仅当前弹窗的请求可回填；关闭、重开和卸载都会使旧请求失效。 */
   const thirdPartyRequestRef = useRef<symbol | null>(null);
-  const taskTypeOptions = useMemo(() => [{ value: '' as const, label: props.copy.taskCreateTypePlaceholder, disabled: true }, ...props.copy.taskCreateTypeOptions], [props.copy.taskCreateTypeOptions, props.copy.taskCreateTypePlaceholder]);
   useEffect(() => {
     setResourceError(null);
     if (interactionOpen) {
@@ -1920,7 +1922,6 @@ export function TaskCreateModal(props: {
   }
 
   const ActionButton = props.controls?.Button ?? Button;
-  const ChoiceField = props.controls?.Select ?? AstraSelect;
   const TextField = props.controls?.Input ?? 'input';
   const TextAreaField = props.controls?.Textarea ?? 'textarea';
   const Toggle = props.controls?.Checkbox;
@@ -1966,9 +1967,9 @@ export function TaskCreateModal(props: {
           </strong>
           <div className="task-create-modal-header-actions">
             {!thirdPartyOpen ? (
-              <ActionButton
+              <Button
                 variant="secondary"
-                size="compact"
+                size="regular"
                 onClick={() => {
                   setThirdPartyHint(null);
                   setThirdPartyOpen(true);
@@ -1977,11 +1978,11 @@ export function TaskCreateModal(props: {
                 disabled={interactionBusy}
               >
                 {props.copy.taskCreateThirdPartyLinkLabel}
-              </ActionButton>
+              </Button>
             ) : null}
-            <ActionButton unstyled type="button" className="task-create-modal-close" aria-label={props.copy.taskCreateClose} onClick={closeTaskCreateModal} disabled={props.busy || resourcesBusy}>
-              ×
-            </ActionButton>
+            <Button unstyled type="button" className="task-create-modal-close" aria-label={props.copy.taskCreateClose} onClick={closeTaskCreateModal} disabled={props.busy || resourcesBusy}>
+              <XIcon size={16} weight="bold" aria-hidden="true" />
+            </Button>
           </div>
         </header>
         <div className="task-create-modal-body">
@@ -2064,12 +2065,13 @@ export function TaskCreateModal(props: {
               <div className="task-create-field task-create-title-field">
                 <span id="task-create-title-label">{props.copy.taskCreateTitleLabel}</span>
                 <div className="task-create-title-control" role="group" aria-labelledby="task-create-title-label">
-                  <ChoiceField
+                  <AstraSelect
                     size="regular"
                     className="task-create-type-select"
                     ariaLabel={props.copy.taskCreateTypeLabel}
                     value={props.form.taskType}
-                    options={taskTypeOptions}
+                    options={props.copy.taskCreateTypeOptions}
+                    triggerLabel={props.form.taskType ? undefined : props.copy.taskCreateTypePlaceholder}
                     onChange={props.onTaskTypeChange}
                     searchable={false}
                     disabled={interactionBusy}
@@ -2086,9 +2088,10 @@ export function TaskCreateModal(props: {
                     onChange={(event) => props.onFormChange('title', event.currentTarget.value)}
                     disabled={textInputDisabled}
                   />
-                  <ChoiceField
+                  <AstraSelect
                     size="regular"
                     className="task-create-priority-select"
+                    popoverBoundarySelector=".task-create-modal"
                     ariaLabel={props.copy.taskCreatePriorityLabel}
                     value={props.form.priority}
                     triggerLabel={props.form.priority.toUpperCase()}
@@ -2271,9 +2274,10 @@ export function TaskCreateModal(props: {
                 <div ref={settingsPanelRef} id="task-create-options" className="task-create-options">
                   <div className="task-create-field task-create-parent-field">
                     <span>{props.copy.taskCountPrefix === 'Tasks' ? 'Parent task' : '父任务'}</span>
-                    <ChoiceField
+                    <AstraSelect
                       size="regular"
                       ariaLabel={props.copy.taskCountPrefix === 'Tasks' ? 'Parent task' : '父任务'}
+                      popoverBoundarySelector=".task-create-modal"
                       value={props.form.parentTaskId ?? ''}
                       options={[
                         { value: '', label: props.copy.taskCountPrefix === 'Tasks' ? 'No parent (root task)' : '无父任务（根任务）' },

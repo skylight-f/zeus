@@ -1,4 +1,4 @@
-import type { CommandDefinition, ProjectCodeWorkspacePreference, TaskManagementStatusConfig, TaskPageViewMode, TaskStatusFilter } from '@astra/shared';
+import type { AppAccentColor, CommandDefinition, ProjectCodeWorkspacePreference, TaskManagementStatusConfig, TaskPageViewMode, TaskStatusFilter } from '@astra/shared';
 import type { ProjectRecord } from '../projects/projectContracts.js';
 import type { RuntimeSettings } from '../runtime/runtimeContracts.js';
 import type { TaskEventRecord, TaskRecord, TaskTableColumnPreferences, TaskTableEnumSortOrders, TaskTemplateRecord } from '../tasks/taskContracts.js';
@@ -14,6 +14,7 @@ export interface AppShellSettings {
   modelSetupStatus?: 'pending' | 'skipped' | 'completed' | null;
   appLanguage: 'zh-CN' | 'en-US';
   appearance: 'system' | 'light' | 'dark';
+  accentColor: AppAccentColor;
   /** 保留已持久化的布局值；界面分别显示为经典布局和紧凑布局。 */
   mainLayout: 'upstream' | 'current';
   /** 新建任务与会话工作树使用的分支命名空间，不包含结尾斜杠。 */
@@ -62,6 +63,7 @@ export type UpdateAppShellSettingsRequest = Partial<
     AppShellSettings,
     | 'appLanguage'
     | 'appearance'
+    | 'accentColor'
     | 'mainLayout'
     | 'taskBranchPrefix'
     | 'webviewDebugEnabled'

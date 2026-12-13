@@ -6,6 +6,7 @@ import { access, chmod, lstat, mkdir, open, readdir, readFile, rename, rm } from
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { addAbortSignal, Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { ensurePrivatePathSync, publishFileSync } from '@astra/storage/platform-security';
 import { userFacingErrorCause, type UserFacingErrorCause } from '@astra/shared';
@@ -20,38 +21,8 @@ const maximumUpdateBytes = 2 * 1024 * 1024 * 1024;
 const installerReadyTimeoutMs = 10_000;
 const installerPollIntervalMs = 100;
 
-/** 更新会话独立于模型和浏览器代理，初始化失败时允许下一次检查重新建立。 */
-let directUpdateSession: Promise<Electron.Session> | undefined;
-
 /** 更新请求可注入原生请求实现，隔离验证无需修改全局网络。 */
 type ReleaseNetworkRequest = (options: Electron.ClientRequestConstructorOptions) => Electron.ClientRequest | Promise<Electron.ClientRequest>;
-
-/** 清单与安装包共用直连会话，不携带浏览器登录凭据或改变默认会话。 */
-async function requestDirectUpdate(options: Electron.ClientRequestConstructorOptions): Promise<Electron.ClientRequest> {
-  /** 安装辅助进程仅导入文件校验时不加载 Electron。 */
-  const { net, session } = await import('electron');
-  directUpdateSession ??= (async () => {
-    /** 非持久会话不沿用浏览器缓存、登录状态或已有代理连接。 */
-    const isolated = session.fromPartition('astra-release-updates-direct', { cache: false });
-    /** 会话初始化也有截止时间，原生设置异常不能让检查永久等待。 */
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      await Promise.race([
-        isolated.setProxy({ mode: 'direct' }),
-        new Promise<never>((_resolve, reject) => {
-          timer = setTimeout(() => reject(new Error('更新直连通道初始化超时。')), 5_000);
-        }),
-      ]);
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
-    return isolated;
-  })().catch((error: unknown) => {
-    directUpdateSession = undefined;
-    throw error;
-  });
-  return net.request({ ...options, session: await directUpdateSession, credentials: 'omit' });
-}
 
 export interface DesktopReleaseUpdateStatus {
   status: 'up_to_date' | 'available' | 'unavailable';
@@ -91,7 +62,7 @@ export interface DesktopReleaseUpdateOperation {
 
 /** 直接更新只报告真实收到的字节；校验期间不伪造下载进度。 */
 export interface ReleaseDownloadProgress {
-  phase: 'downloading' | 'verifying';
+  phase: 'downloading' | 'reconnecting' | 'verifying';
   downloadedBytes?: number;
   totalBytes?: number;
 }
@@ -173,6 +144,8 @@ export function createReleaseUpdateService(options: CreateReleaseUpdateServiceOp
   let prepared: PreparedUpdate | null = null;
   let preparedInstallerHandoff: PreparedInstallerHandoff | null = null;
   let operationChain: Promise<DesktopReleaseUpdateOperation> | null = null;
+  /** 菜单、设置页与定时检查只合并并发读取，下载和安装仍独立复验。 */
+  let checking: Promise<DesktopReleaseUpdateStatus> | undefined;
   /** 恢复与下载、安装互斥，不能借用另一个操作的成功结果。 */
   let recoveryRunning = false;
 
@@ -186,7 +159,12 @@ export function createReleaseUpdateService(options: CreateReleaseUpdateServiceOp
   }
 
   return {
-    check: () => readDesktopReleaseUpdateStatus(options),
+    check: () => {
+      checking ??= readDesktopReleaseUpdateStatus(options).finally(() => {
+        checking = undefined;
+      });
+      return checking;
+    },
     downloadedArtifactPath: async (update) => {
       assertDownloadAllowed(update, options);
       if (!prepared || prepared.update.latestVersion !== update.latestVersion || prepared.update.artifact?.sha256 !== update.artifact!.sha256) throw new Error('未找到当前版本已下载的更新包，请重新下载。');
@@ -385,7 +363,7 @@ async function manualInstallReason(update: DesktopReleaseUpdateStatus, options: 
   return null;
 }
 
-/** 清单与安装包共用专属直连网络，不依赖模型代理或包管理器同步。 */
+/** 清单与安装包通过 Main 的 Node 网络出口读取，沿用 Core 代理规则，不共享浏览器登录态。 */
 export async function readDesktopReleaseUpdateStatus(
   options: Pick<CreateReleaseUpdateServiceOptions, 'currentAppVersion' | 'localServerConfig' | 'testMode' | 'allowUntrustedTestUpdate' | 'releaseUpdateManifestUrl'>,
 ): Promise<DesktopReleaseUpdateStatus> {
@@ -394,7 +372,7 @@ export async function readDesktopReleaseUpdateStatus(
   /** 保留实际宿主协议与工作状态，不能用当前 Main 版本推断旧宿主身份。 */
   const response = await fetch(`${config.baseUrl}/api/execution-host/status`, {
     headers: { authorization: `Bearer ${config.apiToken}` },
-    signal: AbortSignal.timeout(10_000),
+    signal: AbortSignal.timeout(5_000),
   });
   if (!response.ok) throw new Error(`Astra execution host status failed with HTTP ${response.status}.`);
   /** 来自本机 API 的状态仍需检查协议字段。 */
@@ -414,8 +392,10 @@ export async function readDesktopReleaseUpdateStatus(
   return { ...update, executionHost };
 }
 
-/** Electron net.fetch 会取消 manual 跳转；将原生跳转事件显式返回给共享清单校验器。 */
-export async function fetchDesktopReleaseManifest(url: string, init: RequestInit, request: ReleaseNetworkRequest = requestDirectUpdate): Promise<Response> {
+/** 默认使用宿主网络；显式提供 Chromium 请求时将原生跳转事件转换为标准响应。 */
+export async function fetchDesktopReleaseManifest(url: string, init: RequestInit, request?: ReleaseNetworkRequest): Promise<Response> {
+  // Node fetch 的手动重定向保留 Location，逐跳交给共享校验器，避免 Chromium 代理认证丢失。
+  if (!request) return fetch(url, { ...init, redirect: 'manual', credentials: 'omit', cache: 'no-store' });
   init.signal?.throwIfAborted();
   /** 请求创建后仍由下面的取消检查拦截已过期操作，不发送请求正文。 */
   const pending = await request({ url, redirect: 'manual' });
@@ -427,7 +407,11 @@ export async function fetchDesktopReleaseManifest(url: string, init: RequestInit
     };
     for (const [name, value] of new Headers(init.headers)) pending.setHeader(name, value);
     init.signal?.addEventListener('abort', abort, { once: true });
-    pending.once('close', () => init.signal?.removeEventListener('abort', abort));
+    pending.once('close', () => {
+      init.signal?.removeEventListener('abort', abort);
+      // 无响应即关闭时结束等待，避免共享检查一直占用。
+      rejectResponse(new Error('更新清单连接提前关闭。'));
+    });
     pending.once('error', rejectResponse);
     pending.on('redirect', (status, _method, target) => {
       resolveResponse(new Response(null, { status, headers: { location: target } }));
@@ -473,61 +457,36 @@ function assertInstallAllowed(update: DesktopReleaseUpdateStatus, options: Creat
   }
 }
 
-/** Chromium 的重定向事件提供真实地址，避免依赖 net.fetch 不可靠的 Response.url。 */
+/** 更新包和清单走同一网络出口。每跳校验来源，下载正文不继承首包的短超时。 */
 async function openReleaseDownload(source: URL, testMode: boolean, externalSignal?: AbortSignal): Promise<Readable> {
-  externalSignal?.throwIfAborted();
-  /** 下载与清单必须使用同一条直连通道，模型代理失效不能阻止取得更新。 */
-  const request = await requestDirectUpdate({ url: source.href, redirect: 'manual' });
-  return new Promise((resolve, reject) => {
-    /** 请求和响应正文共用十分钟下载期限。 */
-    const signal = AbortSignal.any([AbortSignal.timeout(10 * 60_000), ...(externalSignal ? [externalSignal] : [])]);
-    /** 首次连接不能消耗完整下载期限；十五秒无响应即可尝试备用源。 */
-    const connectionTimeout = setTimeout(() => {
-      reject(new Error('更新下载连接超时。', { cause: { code: 'ASTRA_UPDATE_DOWNLOAD_INTERRUPTED' } }));
-      request.abort();
-    }, 15_000);
-    /** 每个请求最多跟随五次官方重定向。 */
-    let redirects = 0;
-    /** 尚未收到响应时，超时必须同时结束等待和网络请求。 */
-    const abortRequest = () => {
-      reject(signal.reason);
-      request.abort();
-    };
-    signal.addEventListener('abort', abortRequest, { once: true });
-    if (signal.aborted) abortRequest();
-    request.once('close', () => {
-      clearTimeout(connectionTimeout);
-      signal.removeEventListener('abort', abortRequest);
-    });
-    request.on('error', (cause) => reject(new Error('更新下载连接中断。', { cause: { code: 'ASTRA_UPDATE_DOWNLOAD_INTERRUPTED', cause } })));
-    request.on('redirect', (_status, _method, target) => {
-      try {
-        /** 仅显式隔离模式允许跳转到本机 HTTP 服务。 */
-        const url = new URL(target);
-        const loopbackTestResponse = testMode && url.protocol === 'http:' && url.hostname === '127.0.0.1' && Boolean(url.port) && !url.username && !url.password;
-        if (++redirects > 5 || (!loopbackTestResponse && !isTrustedReleaseResponseUrl(url, astraDistribution))) throw new Error('更新下载重定向离开了官方来源或超过允许次数。');
-        request.followRedirect();
-      } catch (error) {
-        reject(error);
-        request.abort();
+  const connection = new AbortController();
+  const timer = setTimeout(() => connection.abort(new Error('更新下载连接超时。')), 15_000);
+  const signal = AbortSignal.any([connection.signal, AbortSignal.timeout(10 * 60_000), ...(externalSignal ? [externalSignal] : [])]);
+  let url = source;
+  try {
+    for (let redirects = 0; redirects <= 5; redirects += 1) {
+      const response = await fetch(url, { signal, redirect: 'manual', credentials: 'omit', cache: 'no-store', headers: { 'accept-encoding': 'identity' } }).catch((cause: unknown) => {
+        externalSignal?.throwIfAborted();
+        throw new Error('更新下载连接中断。', { cause: { code: 'ASTRA_UPDATE_DOWNLOAD_INTERRUPTED', cause } });
+      });
+      if (response.status === 200 && response.body) {
+        return Readable.fromWeb(response.body as import('node:stream/web').ReadableStream<Uint8Array>, { signal });
       }
-    });
-    request.once('response', (response) => {
-      clearTimeout(connectionTimeout);
-      if (response.statusCode < 200 || response.statusCode >= 300 || response.statusCode === 204 || response.statusCode === 205) {
-        reject(new Error(`更新下载失败：HTTP ${response.statusCode}`, { cause: { code: 'ASTRA_UPDATE_DOWNLOAD_INTERRUPTED' } }));
-        request.abort();
-        return;
+      await response.body?.cancel();
+      if (![301, 302, 303, 307, 308].includes(response.status)) {
+        const transient = response.status === 408 || response.status === 429 || response.status >= 500;
+        throw new Error(`更新下载失败：HTTP ${response.status}`, transient ? { cause: { code: 'ASTRA_UPDATE_DOWNLOAD_INTERRUPTED' } } : undefined);
       }
-      signal.removeEventListener('abort', abortRequest);
-      /** Electron 正文是 Node Readable，使用标准流处理背压、超时和提前终止。 */
-      const body = response as unknown as Readable;
-      body.once('error', reject);
-      body.once('close', () => request.abort());
-      resolve(addAbortSignal(signal, body));
-    });
-    request.end();
-  });
+      const location = response.headers.get('location');
+      const next = location ? URL.parse(location, url) : null;
+      const loopback = testMode && next?.protocol === 'http:' && next.hostname === '127.0.0.1' && next.port && !next.username && !next.password;
+      if (!next || (!loopback && !isTrustedReleaseResponseUrl(next, astraDistribution))) throw new Error('更新下载重定向离开了官方来源。');
+      url = next;
+    }
+    throw new Error('更新下载重定向超过允许次数。');
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** 同一次下载的两个来源使用同一版本、目标路径和完整性要求。 */
@@ -545,7 +504,7 @@ interface ReleaseArtifactDownloadInput {
   onProgress?: (progress: ReleaseDownloadProgress) => void;
 }
 
-/** 只在网络不可用时切换到同版本 GitHub 制品，摘要和大小错误始终拒绝。 */
+/** 传输中断时优先切换同版本来源；单来源发行版只重连一次，不重试校验失败。 */
 export async function downloadVerifiedArtifact(input: ReleaseArtifactDownloadInput, openDownload = openReleaseDownload): Promise<void> {
   /** 即使命中缓存，也必须先确认本次发布的下载来源可信。 */
   const source = trustedReleaseDownloadUrl(input.url, input.testMode, input.version, input.fileName);
@@ -553,12 +512,17 @@ export async function downloadVerifiedArtifact(input: ReleaseArtifactDownloadInp
   if (await verifyExistingArtifact(input.targetPath, input.expectedSha256, input.expectedSizeBytes)) return;
   /** 隔离文件和回环服务不访问公网备用源。 */
   const sources = source.protocol === 'https:' ? releaseArtifactDownloadUrls(input.version, input.fileName, astraDistribution) : [source.href];
-  for (let index = 0; index < sources.length; index += 1) {
+  const attempts = source.protocol === 'https:' ? 2 : 1;
+  for (let index = 0; index < attempts; index += 1) {
+    input.signal?.throwIfAborted();
     try {
-      await downloadArtifactFromSource({ ...input, url: sources[index]! }, openDownload);
+      await downloadArtifactFromSource({ ...input, url: sources[index] ?? sources[0]! }, openDownload);
       return;
     } catch (error) {
-      if (index + 1 === sources.length || userFacingErrorCause(error).cause?.code !== 'ASTRA_UPDATE_DOWNLOAD_INTERRUPTED') throw error;
+      input.signal?.throwIfAborted();
+      if (index + 1 === attempts || userFacingErrorCause(error).cause?.code !== 'ASTRA_UPDATE_DOWNLOAD_INTERRUPTED') throw error;
+      input.onProgress?.({ phase: 'reconnecting' });
+      if (sources.length === 1) await delay(1000, undefined, { signal: input.signal });
     }
   }
 }
@@ -575,6 +539,7 @@ export async function downloadArtifactFromSource(input: ReleaseArtifactDownloadI
   let lastProgressAt = 0;
   /** 未写完的暂存文件在关闭句柄后删除，避免 Windows 拒绝删除打开中的文件。 */
   let downloadComplete = false;
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
   try {
     if (source.protocol === 'file:') {
       const bytes = await readFile(fileURLToPath(source));
@@ -585,7 +550,10 @@ export async function downloadArtifactFromSource(input: ReleaseArtifactDownloadI
       input.onProgress?.({ phase: 'downloading', ...(input.expectedSizeBytes === null ? {} : { totalBytes: input.expectedSizeBytes }) });
       /** 两个平台共用受信任的重定向和下载流。 */
       const response = await openDownload(source, input.testMode, input.signal);
+      // 收到响应头后连接仍可能停滞，持续传输的慢速连接不受空闲期限影响。
+      idleTimer = setTimeout(() => response.destroy(new Error('更新下载长时间没有进展。', { cause: { code: 'ASTRA_UPDATE_DOWNLOAD_INTERRUPTED' } })), 35_000);
       for await (const chunk of response) {
+        idleTimer.refresh();
         const bytes = Buffer.from(chunk);
         receivedBytes += bytes.length;
         if (receivedBytes > maximumUpdateBytes || (input.expectedSizeBytes !== null && receivedBytes > input.expectedSizeBytes)) throw new Error('更新包超过允许大小。');
@@ -597,6 +565,7 @@ export async function downloadArtifactFromSource(input: ReleaseArtifactDownloadI
         }
       }
     }
+    clearTimeout(idleTimer);
     await output.sync();
     downloadComplete = true;
   } catch (error) {
@@ -609,6 +578,7 @@ export async function downloadArtifactFromSource(input: ReleaseArtifactDownloadI
     }
     throw error;
   } finally {
+    clearTimeout(idleTimer);
     await output.close();
     if (!downloadComplete) await rm(temporaryPath, { force: true }).catch(() => undefined);
   }

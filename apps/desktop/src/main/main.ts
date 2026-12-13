@@ -2897,6 +2897,7 @@ function setupIpc(): void {
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) throw new Error('Release update request came from an untrusted window.');
     if (readOnlyValidationDescriptor) throw new Error('Release update checks are unavailable in read-only validation.');
     await auxiliaryServicesReady;
+    if (releaseUpdateService) return releaseUpdateService.check();
     /** 本机清单覆盖仅限测试发行且显式启用，正式发行不能改写官方地址。 */
     const allowUntrustedReleaseUpdateTest = isTestDistribution() && process.env.ASTRA_ALLOW_UNTRUSTED_UPDATE_TEST === '1';
     return readDesktopReleaseUpdateStatus({

@@ -629,6 +629,8 @@ export function createLocalServerSupportOperations(dependencies: LocalServerSupp
       distribution: options.distribution,
       currentVersion: configuredCurrentVersion || readProjectVersion(projectRoot),
       manifestUrl: releaseUpdateManifestUrl,
+      // Core 启动时已为 fetch 配置统一出口，手动重定向仍由清单读取器校验。
+      request: fetch,
       platformArch: resolveReleaseUpdateArch(),
       platform: process.platform === 'win32' ? 'win32' : 'darwin',
       executionHostProtocolVersion: options.executionHost?.protocolVersion ?? 2,

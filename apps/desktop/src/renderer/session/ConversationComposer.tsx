@@ -4,7 +4,6 @@ import { useHoverIntent } from '../ui/useHoverIntent.js';
 import { ChatCircleIcon as ChatCircle } from '@phosphor-icons/react/dist/csr/ChatCircle';
 import { PlayIcon as Play } from '@phosphor-icons/react/dist/csr/Play';
 import { ArrowUpIcon as ArrowUp } from '@phosphor-icons/react/dist/csr/ArrowUp';
-import { ModelBrainIcon } from './ModelBrainIcon.js';
 import { BrowserCommentPreview } from './BrowserCommentPreview.js';
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus';
 import { SquareIcon as Square } from '@phosphor-icons/react/dist/csr/Square';
@@ -21,17 +20,15 @@ import type {
   NativeSessionState,
   NativeTurnSettingsSelection,
 } from './sessionTypes.js';
-import { ComposerDropdown } from './ComposerDropdown.js';
+import { ComposerModelPicker } from './ComposerModelPicker.js';
 import { ComposerFollowUpActions, followUpActions, type FollowUpBehavior } from './ComposerFollowUpActions.js';
 import { isMacOSPlatform, platformShortcutLabel } from '../platform.js';
-import { ReasoningEffortControl } from './ReasoningEffortControl.js';
 import { PermissionModeControl } from './PermissionModeControl.js';
 import type { SessionUiLanguage } from './ThreadItemView.js';
 import { CollaborationModeControl } from './CollaborationModeControl.js';
 import { ConversationComposerAttachments } from './ConversationComposerAttachments.js';
 import { ContextUsageIndicator } from './ContextUsageIndicator.js';
 import { IconTooltip } from '../ui/IconTooltip.js';
-import { ServiceTierSelect } from './ServiceTierSelect.js';
 import { resolveModelCapability } from './modelSelection.js';
 import { useConversationInputResources } from './useConversationInputResources.js';
 import { normalizeServiceTierSelection, selectionFromEffectiveServiceTier, serviceTierSelectionValue, serviceTierWireOverride } from './serviceTierSelection.js';
@@ -110,11 +107,7 @@ const labels = {
     attach: '添加附件',
     removeAttachment: '移除附件',
     interruptConfirm: '再次按 Escape 停止当前响应',
-    model: '模型',
-    effort: '推理强度',
     unsynced: '未同步',
-    searchModel: '搜索供应商或模型',
-    noModel: '没有匹配模型',
     goal: '目标',
     createGoal: '创建目标',
     goalInput: '目标内容',
@@ -131,11 +124,7 @@ const labels = {
     attach: 'Add attachment',
     removeAttachment: 'Remove attachment',
     interruptConfirm: 'Press Escape again to stop the current response',
-    model: 'Model',
-    effort: 'Reasoning effort',
     unsynced: 'Not synced',
-    searchModel: 'Search providers or models',
-    noModel: 'No matching models',
     goal: 'Goal',
     createGoal: 'Create goal',
     goalInput: 'Goal objective',
@@ -231,9 +220,7 @@ export function ConversationComposer(props: ConversationComposerProps) {
   const inputLabel = copy.input(providerLabel);
   const settingsWritable = !settingsLoading && props.readOnly !== true && props.inputBlocked !== true && Boolean(selectedCapability);
   const modelSelectionWritable = !settingsLoading && props.readOnly !== true && props.inputBlocked !== true && modelPresentation.options.length > 0;
-  const modelOptions = modelPresentation.options;
   const selectedModelLabel = settingsLoading && !selectedModel ? (props.language === 'zh-CN' ? '读取中…' : 'Loading…') : modelPresentation.triggerLabel || copy.unsynced;
-  const efforts = selectedCapability?.supportedReasoningEfforts ?? [];
   const inputResources = useConversationInputResources({
     attachments: props.state.attachments,
     language: props.language === 'zh-CN' ? 'zh-CN' : 'en',
@@ -649,38 +636,27 @@ export function ConversationComposer(props: ConversationComposerProps) {
           <span className="session-composer-trailing-actions">
             <span className="session-composer-runtime-settings">
               <ContextUsageIndicator contextCapacityEvidence={props.state.snapshot?.contextCapacityEvidence} contextCapacityTokens={selectedCapacity} unifiedUsage={props.state.unifiedUsage} language={props.language} />
-              <ServiceTierSelect
+              <ComposerModelPicker
                 language={props.language}
+                presentation={modelPresentation}
                 model={selectedCapability}
-                value={selectedServiceTier}
-                disabled={!settingsWritable}
-                onChange={(selection) => {
-                  setSelectedServiceTier(selection);
+                fallbackLabel={selectedModelLabel}
+                effort={selectedEffort}
+                tier={selectedServiceTier}
+                disabled={!modelSelectionWritable}
+                onSettingsChange={(effort, tier) => {
+                  setSelectedEffort(effort);
+                  setSelectedServiceTier(tier);
                   return props.onRuntimeSettingsChange?.({
                     contextCapacityTokens: selectedCapacity,
                     model: effectiveModel,
-                    effort: selectedEffort,
-                    ...serviceTierWireOverride(selection),
+                    effort,
+                    ...serviceTierWireOverride(tier),
                     permissionMode: props.permissionMode,
                     collaborationMode: props.collaborationMode,
                   });
                 }}
-              />
-              <ComposerDropdown
-                label={copy.model}
-                triggerLabel={`${copy.model}：${selectedModelLabel}`}
-                displayLabel={selectedModelLabel}
-                // 当前选择暂时没有目录选项时，用通用图标保留模型入口。
-                triggerIcon={<ModelBrainIcon />}
-                className="session-composer-model-dropdown"
-                value={effectiveModel}
-                options={modelOptions}
-                pinning={modelPresentation.pinning}
-                disabled={!modelSelectionWritable}
-                searchable
-                searchPlaceholder={copy.searchModel}
-                emptyLabel={copy.noModel}
-                onChange={(model) => {
+                onModelChange={(model) => {
                   /** 模型能力包含供应商身份及当前允许的参数。 */
                   const capability = resolveModelCapability(props.capabilities?.models, model);
                   /** 完整身份用于区分不同供应商的同名模型。 */
@@ -720,25 +696,6 @@ export function ConversationComposer(props: ConversationComposerProps) {
                   });
                 }}
               />
-              {efforts.length > 0 ? (
-                <ReasoningEffortControl
-                  label={copy.effort}
-                  value={selectedEffort}
-                  efforts={efforts}
-                  disabled={!settingsWritable}
-                  onChange={(effort) => {
-                    setSelectedEffort(effort);
-                    return props.onRuntimeSettingsChange?.({
-                      contextCapacityTokens: selectedCapacity,
-                      model: effectiveModel,
-                      effort,
-                      ...serviceTierWireOverride(selectedServiceTier),
-                      permissionMode: props.permissionMode,
-                      collaborationMode: props.collaborationMode,
-                    });
-                  }}
-                />
-              ) : null}
             </span>
             {showFollowUp ? (
               <ComposerFollowUpActions

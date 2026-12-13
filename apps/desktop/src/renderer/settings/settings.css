@@ -397,7 +397,7 @@
     color: white;
   }
   .settings-content-column [data-button-variant='primary']:hover:not(:disabled):not([aria-disabled='true']) {
-    background: color-mix(in srgb, var(--astra-product-accent) 88%, black);
+    background: var(--astra-interaction-primary-hover);
   }
   .settings-content-column [data-button-variant='danger'],
   .settings-content-column button.is-danger {
@@ -535,6 +535,60 @@
     gap: 8px;
     justify-content: flex-end;
     min-inline-size: 0;
+  }
+  /* 色块保留原生单选键盘行为，选中状态同时显示外环、对勾和名称。 */
+  .settings-accent-picker {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .settings-accent-name {
+    margin-inline-end: 8px;
+    color: var(--astra-product-muted);
+    font-size: 12px;
+  }
+  .settings-accent-option {
+    position: relative;
+    display: grid;
+    place-items: center;
+    inline-size: 32px;
+    block-size: 32px;
+    cursor: pointer;
+  }
+  .settings-accent-option input[type='radio'] {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: inherit;
+  }
+  .settings-accent-option > span {
+    display: grid;
+    place-items: center;
+    inline-size: 22px;
+    block-size: 22px;
+    border-radius: var(--astra-radius-pill);
+    color: white;
+    box-shadow: inset 0 0 0 1px rgb(128 128 128 / 38%);
+    pointer-events: none;
+  }
+  .settings-accent-option input:not(:checked) + span > svg {
+    visibility: hidden;
+  }
+  .settings-accent-option:hover > span {
+    outline: 2px solid var(--astra-product-line);
+    outline-offset: 2px;
+  }
+  .settings-accent-option input:checked + span {
+    outline: 2px solid var(--astra-brand-text);
+    outline-offset: 2px;
+  }
+  .settings-accent-option input:focus-visible + span {
+    outline: 2px dashed var(--astra-product-text);
+    outline-offset: 3px;
   }
   /* 多行终端命令使用完整宽度，长命令与解释保持在同一分组内。 */
   .native-control-row.terminal-startup-row {

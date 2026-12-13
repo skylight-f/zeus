@@ -6,7 +6,6 @@ import {
   knowledgeScanByteLimit,
   knowledgeSearchModes,
   type KnowledgeDirectoryProgress,
-  type KnowledgeDirectorySync,
   type KnowledgeDocumentInput,
   type KnowledgeLibraryInput,
   type KnowledgeModelOption,
@@ -76,7 +75,7 @@ function searchMode(value: unknown): KnowledgeSearchMode {
 type LibraryParams = { libraryId: string };
 type DocumentParams = LibraryParams & { documentId: string };
 type IndexRun = { task?: Promise<void>; controller: AbortController; error?: string };
-type DirectoryRun = { task?: Promise<void>; controller: AbortController; indexed?: number; skipped?: number; error?: string };
+type DirectoryRun = IndexRun & { progress: Omit<KnowledgeDirectoryProgress, 'running' | 'error'> };
 
 export function registerKnowledgeRoutes(options: {
   server: FastifyInstance;
@@ -185,23 +184,24 @@ export function registerKnowledgeRoutes(options: {
     return error instanceof Error && /^([\p{Script=Han}]|Ollama)/u.test(error.message) ? error.message : '目录索引失败，请检查目录和服务后重试。';
   }
 
-  async function performDirectorySync(root: string, target: Parameters<KnowledgeRepository['syncDirectory']>[2], signal: AbortSignal): Promise<KnowledgeDirectorySync> {
-    const { files, indexed, skipped } = await scanKnowledgeDirectory(root, root, options.ocrExecutable, signal);
+  async function performDirectorySync(id: string, root: string, revision: number, run: DirectoryRun) {
+    const { signal } = run.controller;
+    const digests = repository.directoryDigests(id, revision);
+    const paths = await scanKnowledgeDirectory(root, options.ocrExecutable, signal, digests, (batch, progress) => {
+      requireWritable();
+      if (batch.size) revision = repository.saveDirectoryBatch(id, revision, batch);
+      run.progress = { ...progress, revision };
+    });
     signal.throwIfAborted();
     requireWritable();
-    const id = repository.syncDirectory(root, files, target);
+    run.progress.revision = repository.finishDirectorySync(id, revision, paths);
     scheduleVectorRefresh(id);
-    return { id, indexed, skipped };
   }
 
-  function startDirectoryRun(id: string, root: string, target: { id: string; revision: number }): void {
+  function startDirectoryRun(id: string, root: string, revision: number): void {
     const controller = new AbortController();
-    const run: DirectoryRun = { controller };
-    run.task = performDirectorySync(root, target, controller.signal)
-      .then(({ indexed, skipped }) => {
-        run.indexed = indexed;
-        run.skipped = skipped;
-      })
+    const run: DirectoryRun = { controller, progress: { indexed: 0, skipped: 0, revision } };
+    run.task = performDirectorySync(id, root, revision, run)
       .catch((error: unknown) => {
         if (!controller.signal.aborted) run.error = directoryErrorMessage(error);
       })
@@ -258,7 +258,7 @@ export function registerKnowledgeRoutes(options: {
       indexing = false;
       throw error;
     }
-    startDirectoryRun(id, root, { id, revision: 1 });
+    startDirectoryRun(id, root, 1);
     return reply.code(201).send({ id });
   });
   server.post<{ Params: LibraryParams; Body: unknown }>(`${base}/libraries/:libraryId/refresh-directory`, async (request) => {
@@ -268,7 +268,7 @@ export function registerKnowledgeRoutes(options: {
     const path = repository.requireDirectory(id, expectedRevision);
     if (indexing || directoryRuns.get(id)?.task) directoryBusyError();
     indexing = true;
-    startDirectoryRun(id, path, { id, revision: expectedRevision });
+    startDirectoryRun(id, path, expectedRevision);
     return { running: true } satisfies KnowledgeDirectoryProgress;
   });
   server.put<{ Params: LibraryParams; Body: unknown }>(`${base}/libraries/:libraryId`, async (request) => {
@@ -314,8 +314,7 @@ export function registerKnowledgeRoutes(options: {
     const run = directoryRuns.get(request.params.libraryId);
     return {
       running: Boolean(run?.task),
-      ...(run?.indexed === undefined ? {} : { indexed: run.indexed }),
-      ...(run?.skipped === undefined ? {} : { skipped: run.skipped }),
+      ...run?.progress,
       ...(run?.error ? { error: run.error } : {}),
     } satisfies KnowledgeDirectoryProgress;
   });

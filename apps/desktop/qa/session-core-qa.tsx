@@ -615,11 +615,14 @@ function QueueActionsQa() {
     const expectedCheck = scenario === 'outcome_unknown' ? pendingCount : 0;
     /** 无需错误详情也能重试已确认未发送的消息。 */
     const expectedRetry = ['failed', 'preflight_failed', 'recovery_required', 'recovered_unsent'].includes(scenario) ? pendingCount : 0;
-    /** 每条卡片固定提供五个操作入口；不可执行的箭头和引导保持可见但有禁用语义。 */
+    /** 编辑和删除始终保留，多条排队时才显示两个排序按钮。 */
+    const rowActions = expectedCards > 1 ? 4 : 2;
+    /** 准备中没有可引导的回复，中断后只有队首可以继续整条队列。 */
+    const sendActions = preparing ? 0 : scenario === 'interrupted' ? Math.min(1, expectedCards) : expectedCards;
     const queuedActionCount = surface.current?.querySelectorAll('.session-queued-message-actions button').length ?? 0;
     if (
       surface.current?.querySelectorAll('.session-queued-message').length !== expectedCards ||
-      queuedActionCount !== expectedCards * 5 ||
+      queuedActionCount !== expectedCards * rowActions + sendActions ||
       [...(surface.current?.querySelectorAll('button') ?? [])].filter((button) => button.textContent === (language === 'zh-CN' ? '检查处理状态' : 'Check processing status')).length !== expectedCheck ||
       [...(surface.current?.querySelectorAll('button') ?? [])].filter((button) => button.textContent === (language === 'zh-CN' ? '重试' : 'Retry')).length !== expectedRetry
     )

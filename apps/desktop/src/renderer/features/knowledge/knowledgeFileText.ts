@@ -13,3 +13,9 @@ export async function readKnowledgeFile(file: File, client: KnowledgeApiClient):
   });
   return (await client.extractFile(file.name, base64)).text;
 }
+
+/** 按原文字面量查找，保留原始字符串偏移，避免大小写转换改变字符长度。 */
+export function knowledgeTextMatches(text: string, query: string) {
+  const literal = query.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+  return text.matchAll(new RegExp(literal, 'giu'));
+}

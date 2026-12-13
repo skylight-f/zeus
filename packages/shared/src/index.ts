@@ -43,6 +43,13 @@ export * from './contextCapacity.js';
 /** 独立输入建议的设置、目录和回执契约。 */
 export * from './inputSuggestion.js';
 
+/** 主题色只存稳定标识，旧配置和不可识别的值回退到星际蓝。 */
+export const appAccentColors = ['stellar', 'sky', 'pine', 'indigo', 'graphite'] as const;
+export type AppAccentColor = (typeof appAccentColors)[number];
+export function normalizeAppAccentColor(value: unknown, fallback: AppAccentColor = 'stellar'): AppAccentColor {
+  return appAccentColors.find((color) => color === value) ?? fallback;
+}
+
 /** 项目本地仓库发现状态；完成时间只代表当前目录最近一次完整扫描。 */
 export interface ProjectRepositoryDiscovery {
   /** 本次发现所属的项目。 */

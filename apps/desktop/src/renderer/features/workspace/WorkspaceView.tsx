@@ -1,13 +1,14 @@
 import { ProjectSourceWorktreeSelect } from '../../code/ProjectSourceWorktreeSelect.js';
 import { ProjectTerminalPanel } from '../runtime/ProjectTerminalPanel.js';
 import { WorkspaceSearch } from '../../code/WorkspaceSearch.js';
+import { AccentColorContext } from '../../ui/accentColor.js';
 import { WorkspaceIcon } from '../../ui/WorkspaceIcon.js';
 import type { ProjectGitWorkbenchSnapshot } from '../git/gitContracts.js';
 import type { ProjectSourceWorkspaceHandle } from '../../code/ProjectSourceWorkspace.js';
 import type { GitBranchComparisonEditor, GitBranchComparisonTarget, GitSourceEditorTarget } from '../../git/gitWorkbenchTypes.js';
 import { isMacOSPlatform, platformShortcutLabel } from '../../platform.js';
 import { astraReleaseBaseUrl, toolPages } from '../../tooling/index.js';
-import { compareConversationWorkStartedDesc, faultReportContext, temporaryWorkspaceId, type CommandRun } from '@astra/shared';
+import { compareConversationWorkStartedDesc, describeUserFacingError, faultReportContext, temporaryWorkspaceId, type CommandRun } from '@astra/shared';
 import { MotionPresence } from '../../ui/MotionPresence.js';
 import { SettingsSaveStatus, useSettingsAutosave, type SettingsSaveState } from '../../settings/useSettingsAutosave.js';
 import { FileTextIcon } from '@phosphor-icons/react/dist/csr/FileText';
@@ -2403,19 +2404,29 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                               <span className="release-update-copy">
                                 <strong>{settingsWorkspaceCopy.release.updateTitle}</strong>
                                 <small role="status">
-                                  {releaseUpdateCheckState === 'failed' ? settingsWorkspaceCopy.release.updateFailed : releaseUpdateStatus ? formatReleaseUpdateReason(releaseUpdateStatus, settingsWorkspaceCopy.release) : null}
+                                  {releaseUpdateStatus?.error
+                                    ? describeUserFacingError(releaseUpdateStatus.error, appShellSettings.appLanguage).message
+                                    : releaseUpdateCheckState === 'failed'
+                                      ? settingsWorkspaceCopy.release.updateFailed
+                                      : releaseUpdateStatus && formatReleaseUpdateReason(releaseUpdateStatus, settingsWorkspaceCopy.release)}
                                 </small>
                               </span>
                               <span className="release-update-field">
                                 {/* 设置页保留发布清单证据；用户升级操作统一由 macOS 原生 Homebrew 窗口承载。 */}
                                 <span>
-                                  {releaseUpdateBusy ? settingsWorkspaceCopy.release.checking : releaseUpdateStatus ? formatReleaseUpdateLabel(releaseUpdateStatus, settingsWorkspaceCopy.release) : settingsWorkspaceCopy.release.notChecked}
+                                  {releaseUpdateBusy
+                                    ? settingsWorkspaceCopy.release.checking
+                                    : releaseUpdateCheckState === 'failed'
+                                      ? settingsWorkspaceCopy.release.updateStatusLabels.unavailable
+                                      : releaseUpdateStatus
+                                        ? formatReleaseUpdateLabel(releaseUpdateStatus, settingsWorkspaceCopy.release)
+                                        : settingsWorkspaceCopy.release.notChecked}
                                 </span>
                                 <small>{settingsWorkspaceCopy.release.installHelp()}</small>
                               </span>
                               <span className="release-update-command-rail">
                                 <Button unstyled type="button" onClick={() => checkReleaseUpdate()} disabled={!props.onCheckReleaseUpdate || releaseUpdateBusy} {...controlBusyProps(releaseUpdateBusy)}>
-                                  {releaseUpdateCheckState === 'loading' ? settingsWorkspaceCopy.release.checking : settingsWorkspaceCopy.release.checkUpdates}
+                                  {releaseUpdateBusy ? settingsWorkspaceCopy.release.checking : releaseUpdateCheckState === 'failed' ? settingsWorkspaceCopy.release.retryCheck : settingsWorkspaceCopy.release.checkUpdates}
                                 </Button>
                               </span>
                             </section>
@@ -2430,7 +2441,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                               </span>
                               <span className="release-update-field">
                                 <span>{settingsWorkspaceCopy.release.currentVersion(releaseUpdateStatus?.currentVersion ?? releaseStatus?.autoUpdate.currentVersion ?? '—')}</span>
-                                <span>{settingsWorkspaceCopy.release.latestVersion(releaseUpdateStatus?.latestVersion ?? '—')}</span>
+                                <span>{settingsWorkspaceCopy.release.latestVersion(releaseUpdateCheckState === 'failed' ? '—' : (releaseUpdateStatus?.latestVersion ?? '—'))}</span>
                                 {releaseUpdateStatus ? <small>{formatReleaseUpdateChannel(releaseUpdateStatus.channel, settingsWorkspaceCopy.release)}</small> : null}
                               </span>
                               <span className="release-update-command-rail">
@@ -2669,5 +2680,9 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
       {projectToolRail}
     </main>
   );
-  return <GitDeliveryCommandRunContext.Provider value={props.commandClient ? setCommandRunTarget : null}>{workspace}</GitDeliveryCommandRunContext.Provider>;
+  return (
+    <AccentColorContext.Provider value={appShellSettings.accentColor}>
+      <GitDeliveryCommandRunContext.Provider value={props.commandClient ? setCommandRunTarget : null}>{workspace}</GitDeliveryCommandRunContext.Provider>
+    </AccentColorContext.Provider>
+  );
 }

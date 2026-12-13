@@ -490,13 +490,13 @@ export async function readReleaseUpdateStatus(input: ReadReleaseUpdateStatusOpti
   }
 }
 
-/** 清单只读请求最多两次，每次含响应正文限时十秒，总预算小于调用方三十秒。 */
+/** 清单先短等再长等，含可选 CDN 和本机状态查询也要留在页面的三十秒期限内。 */
 async function loadReleaseUpdateManifest(releaseUpdateManifestUrl: string, request: NonNullable<ReadReleaseUpdateStatusOptions['request']>, allowUntrustedTest: boolean, distribution?: DistributionConfig): Promise<ReleaseUpdateManifest> {
   const attempts = releaseUpdateManifestUrl.startsWith(`${releaseDownloadBaseUrl}/`) ? 1 : 2;
   for (let attempt = 0; ; attempt += 1) {
     try {
       /** 超时同时约束连接、重定向与正文读取。 */
-      const signal = AbortSignal.timeout(releaseUpdateManifestUrl.startsWith(`${releaseDownloadBaseUrl}/`) ? 5_000 : 10_000);
+      const signal = AbortSignal.timeout(attempts === 1 ? 5_000 : attempt === 0 ? 6_000 : 10_000);
       /** 网络错误与清单校验错误分开标记，不能把格式错误当作断网重试。 */
       const response = await requestReleaseManifest(releaseUpdateManifestUrl, request, signal, allowUntrustedTest, distribution);
       if (!response.ok) {

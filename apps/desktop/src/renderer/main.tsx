@@ -1,4 +1,5 @@
 import { describeUserFacingError } from '@astra/shared';
+import { initializeWindowAccent } from './ui/accentColor.js';
 import { Profiler, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RendererErrorBoundary } from './ErrorBoundary.js';
@@ -308,6 +309,7 @@ async function renderMenuBarUsageWithClient(client: DashboardClient): Promise<vo
   ]);
   const root = document.getElementById('root');
   if (!root) throw new Error('Astra renderer root element is missing');
+  initializeWindowAccent('accentColor' in appShellSettings ? appShellSettings.accentColor : undefined);
   document.body.dataset.surface = 'menu-bar-usage';
   startupLanguage = appShellSettings.appLanguage;
   const errorLanguage = appShellSettings.appLanguage === 'zh-CN' ? 'zh-CN' : 'en';
@@ -388,6 +390,7 @@ async function renderTaskGitDeliveryWithClient(client: DashboardClient, paramete
         ? { kind: 'conversation', project: project!, conversation }
         : { kind: 'project', project: project! };
   document.body.dataset.surface = 'task-git-delivery';
+  initializeWindowAccent(appShellSettings.accentColor);
   document.title = `${appShellSettings.appLanguage === 'zh-CN' ? '代码交付' : 'Code Delivery'} · ${task ? (task.taskCode ?? task.id) : (conversation?.title ?? project!.name)}`;
   startupLanguage = appShellSettings.appLanguage;
   const errorLanguage = appShellSettings.appLanguage === 'zh-CN' ? 'zh-CN' : 'en';
@@ -405,6 +408,7 @@ async function renderTaskGitDeliveryWithClient(client: DashboardClient, paramete
 async function renderProjectGitDiffWithClient(client: DashboardClient, parameters: URLSearchParams): Promise<void> {
   const [{ ProjectGitDiffWindow }, appShellSettings] = await Promise.all([import('./git/ProjectGitDiffViewer.js'), client.settings.loadAppShellSettings()]);
   /** 快照来源由主进程固定到当前窗口，不从地址栏接收补丁正文。 */
+  initializeWindowAccent(appShellSettings.accentColor);
   const snapshotMode = parameters.get('snapshot') === 'true';
   /** 系统窗口只读取自己的预览快照，保留推送时的比较范围。 */
   const snapshot = snapshotMode ? await window.astra?.loadProjectGitDiffSnapshot?.() : undefined;

@@ -32,7 +32,6 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { ArrowUpIcon as ArrowUp } from '@phosphor-icons/react/dist/csr/ArrowUp';
-import { ModelBrainIcon } from './ModelBrainIcon.js';
 import { GlobeSimpleIcon as GlobeSimple } from '@phosphor-icons/react/dist/csr/GlobeSimple';
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus';
 import { TargetIcon as Target } from '@phosphor-icons/react/dist/csr/Target';
@@ -69,8 +68,7 @@ import { hasPendingRequestDetails, PendingRequestSurface, requestKind } from './
 import { AsyncQuestionPanel, asyncQuestionIdentity, useAsyncQuestionDock } from './AsyncQuestionMessage.js';
 import { PermissionModeControl } from './PermissionModeControl.js';
 import { CollaborationModeControl } from './CollaborationModeControl.js';
-import { ComposerDropdown } from './ComposerDropdown.js';
-import { ReasoningEffortControl } from './ReasoningEffortControl.js';
+import { ComposerModelPicker } from './ComposerModelPicker.js';
 import { PlanImplementationRequestSurface } from './PlanImplementationRequestSurface.js';
 import { PlanWorkspace } from './PlanWorkspace.js';
 import { BrowserWorkspace } from './BrowserWorkspace.js';
@@ -123,7 +121,6 @@ import { useInputSuggestion } from './useInputSuggestion.js';
 import { InputSuggestionButton } from './InputSuggestionControl.js';
 import { ContextUsageIndicator } from './ContextUsageIndicator.js';
 import { IconTooltip } from '../ui/IconTooltip.js';
-import { ServiceTierSelect } from './ServiceTierSelect.js';
 import { useConversationInputResources } from './useConversationInputResources.js';
 import { SessionQuickActionsCard } from './SessionQuickActionsCard.js';
 import type { SessionCodeReviewSelection } from './SessionCodeReviewDialog.js';
@@ -4410,7 +4407,6 @@ export function NewConversationComposer(props: {
     [activeCapabilities, props.language, selectedModelId],
   );
   const selectedModel = resolveModelCapability(modelPresentation.models, modelPresentation.selectedId);
-  const selectedModelLabel = modelPresentation.triggerLabel;
   /** 空目录和未登录的订阅目录均允许点击发送进入接入引导。 */
   const needsModelSetup = Boolean(activeCapabilities && !hasAvailableConversationModel(activeCapabilities));
   const goalAvailable = Boolean(selectedModel?.features?.goals.state === 'available' || (!selectedModel?.features && activeCapabilities?.goals?.supported && activeCapabilities?.goals?.enabled));
@@ -4890,42 +4886,19 @@ export function NewConversationComposer(props: {
             {selectedModel || modelPresentation.options.length > 0 ? (
               <span className="session-composer-runtime-settings">
                 <ContextUsageIndicator contextCapacityTokens={contextCapacityTokens} unifiedUsage={null} language={props.language} />
-                {selectedModel && (selectedModel.serviceTiers.length || serviceTierSelection.type === 'catalog') ? (
-                  <ServiceTierSelect
-                    language={props.language}
-                    model={selectedModel}
-                    value={serviceTierSelection}
-                    disabled={submitting || !props.owner}
-                    onChange={(selection) => {
-                      setServiceTierSelection(selection);
-                    }}
-                  />
-                ) : null}
-                <ComposerDropdown
-                  label={props.language === 'zh-CN' ? '模型' : 'Model'}
-                  triggerLabel={`${props.language === 'zh-CN' ? '模型' : 'Model'}：${selectedModelLabel}`}
-                  displayLabel={selectedModelLabel}
-                  // 新建会话与已有会话共用窄输入框的模型图标布局。
-                  triggerIcon={<ModelBrainIcon />}
-                  className="session-composer-model-dropdown"
-                  value={modelPresentation.selectedId}
-                  options={modelPresentation.options}
-                  pinning={modelPresentation.pinning}
+                <ComposerModelPicker
+                  language={props.language}
+                  presentation={modelPresentation}
+                  model={selectedModel}
+                  effort={selectedEffort}
+                  tier={serviceTierSelection}
                   disabled={submitting || !props.owner}
-                  searchable
-                  searchPlaceholder={props.language === 'zh-CN' ? '搜索供应商或模型' : 'Search providers or models'}
-                  emptyLabel={props.language === 'zh-CN' ? '没有匹配模型' : 'No matching models'}
-                  onChange={changeNewConversationModel}
+                  onModelChange={changeNewConversationModel}
+                  onSettingsChange={(effort, tier) => {
+                    setSelectedEffort(effort);
+                    setServiceTierSelection(tier);
+                  }}
                 />
-                {selectedModel?.supportedReasoningEfforts.length ? (
-                  <ReasoningEffortControl
-                    label={props.language === 'zh-CN' ? '推理强度' : 'Reasoning effort'}
-                    value={selectedEffort}
-                    efforts={selectedModel.supportedReasoningEfforts}
-                    disabled={submitting || !props.owner || !selectedEffort}
-                    onChange={setSelectedEffort}
-                  />
-                ) : null}
               </span>
             ) : null}
             <span className="session-primary-command-slot" data-primary-command-slot="true">

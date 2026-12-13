@@ -1,4 +1,5 @@
 import type { IconProps } from '@phosphor-icons/react';
+import { AlarmIcon } from '@phosphor-icons/react/dist/csr/Alarm';
 import { ArrowSquareOutIcon } from '@phosphor-icons/react/dist/csr/ArrowSquareOut';
 import { ChatCircleDotsIcon } from '@phosphor-icons/react/dist/csr/ChatCircleDots';
 import { CheckCircleIcon } from '@phosphor-icons/react/dist/csr/CheckCircle';
@@ -12,7 +13,6 @@ import { GitDiffIcon } from '@phosphor-icons/react/dist/csr/GitDiff';
 import { GitForkIcon } from '@phosphor-icons/react/dist/csr/GitFork';
 import { GitPullRequestIcon } from '@phosphor-icons/react/dist/csr/GitPullRequest';
 import { GlobeSimpleIcon } from '@phosphor-icons/react/dist/csr/GlobeSimple';
-import { LightningIcon } from '@phosphor-icons/react/dist/csr/Lightning';
 import { ListChecksIcon } from '@phosphor-icons/react/dist/csr/ListChecks';
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass';
 import { MinusCircleIcon } from '@phosphor-icons/react/dist/csr/MinusCircle';
@@ -27,7 +27,7 @@ import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
 
 /** 导航、项目工具和会话环境中的同一操作共用图形。颜色跟随按钮的选中、禁用和主题状态。 */
 const workspaceIcons = {
-  automation: LightningIcon,
+  automation: AlarmIcon,
   extensions: PuzzlePieceIcon,
   employee: RobotIcon,
   users: UsersThreeIcon,

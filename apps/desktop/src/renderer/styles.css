@@ -41,7 +41,7 @@
 
 /* ═══ 品牌色与深色基础色板 ═══ */
 
-/* 所有窗口共用既定紫色品牌色，应用图标替换不改变交互配色。 */
+/* 所有窗口共用用户选择的主题色，独立于深浅外观。 */
 :root {
   /* 深色正文、工作区与编辑区共用底层表面。 */
   --astra-dark-canvas: #181818;
@@ -61,13 +61,12 @@
   --astra-dark-subtle: #8e8e8e;
   /* 选中是短暂状态，使用低对比度中性提亮。 */
   --astra-dark-selected: rgb(255 255 255 / 8%);
-  /* 深紫色用于主操作与交互反馈。 */
-  --astra-brand-primary: #6155d8;
-  /* 普通悬停统一为浅紫色，主窗口与独立窗口保持同样的轻量反馈。 */
-  --astra-brand-hover: color-mix(in srgb, var(--astra-brand-primary) 5%, transparent);
-  /* 亮紫色用于辅助强调。 */
-  --astra-brand-highlight: #7a6ff0;
-  /* 浅色背景上的强调文字使用品牌主色。 */
+  /* 读取偏好前沿用默认星际蓝。主按钮保留白字对比度，滑轨使用原色。 */
+  --astra-brand-primary: #2563eb;
+  --astra-brand-swatch: var(--astra-brand-primary);
+  --astra-brand-action-hover: #1d4ed8;
+  --astra-brand-hover: color-mix(in srgb, var(--astra-brand-swatch) 5%, transparent);
+  --astra-brand-highlight: #60a5fa;
   --astra-brand-text: var(--astra-brand-primary);
 }
 
@@ -77,7 +76,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app,
 .menu-bar-usage-root[data-appearance='dark'] {
   /* 深色悬停不混入品牌色，品牌色只承担操作强调。 */
   --astra-brand-hover: rgb(255 255 255 / 5%);
-  --astra-brand-text: color-mix(in srgb, var(--astra-brand-highlight) 80%, white);
+  --astra-brand-text: var(--astra-brand-highlight);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -86,8 +85,14 @@ html[data-astra-theme='dark'] body > .macos-ai-app,
   .menu-bar-usage-root[data-appearance='system'] {
     /* 跟随系统深色时与手动深色保持一致。 */
     --astra-brand-hover: rgb(255 255 255 / 5%);
-    --astra-brand-text: color-mix(in srgb, var(--astra-brand-highlight) 80%, white);
+    --astra-brand-text: var(--astra-brand-highlight);
   }
+}
+
+/* 石墨黑在深色面板上提亮按钮底色，保留白色图标与文字的对比度。 */
+html[data-astra-accent='graphite'] :is(.macos-ai-app, .menu-bar-usage-root) {
+  --astra-brand-primary: light-dark(#25262b, #666a74);
+  --astra-brand-action-hover: light-dark(#111217, #565a64);
 }
 
 /* ═══ 文档默认样式与通用界面 ═══ */
@@ -9512,7 +9517,7 @@ html[data-astra-theme='dark'] .startup-failure-shell {
   --astra-product-accent: var(--astra-brand-primary);
   --astra-control-accent: var(--astra-product-accent);
   /* 按下前的悬停色由主色统一加深。 */
-  --astra-control-accent-hover: color-mix(in srgb, var(--astra-brand-primary) 90%, black);
+  --astra-control-accent-hover: var(--astra-brand-action-hover);
   --astra-product-accent-soft: color-mix(in srgb, var(--astra-brand-primary) 8%, var(--astra-product-panel));
   --astra-accent: var(--astra-product-accent);
   --astra-accent-line: color-mix(in srgb, var(--astra-brand-primary) 38%, var(--astra-product-line));
@@ -17817,27 +17822,23 @@ body[data-surface='task-git-delivery'] .task-git-merge-header :where(button, inp
   font-weight: 650;
 }
 
-.macos-ai-app .task-create-field span {
+.macos-ai-app .task-create-field > span {
   color: var(--astra-product-muted);
   font-size: 12px;
   line-height: 16px;
 }
 
-.macos-ai-app .task-create-modal-close {
-  min-block-size: 28px;
-  border-radius: 8px;
-  border: 1px solid var(--astra-control-border);
-  padding: 0 12px;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 650;
-  color: var(--astra-product-text);
-  background: var(--astra-control-bg);
-}
-
-.macos-ai-app .task-create-modal-close {
-  inline-size: 28px;
+.macos-ai-app .task-create-modal-header-actions .task-create-modal-close {
+  display: inline-grid;
+  place-items: center;
+  inline-size: var(--astra-form-action-height);
+  block-size: var(--astra-form-action-height);
+  min-block-size: var(--astra-form-action-height);
   padding: 0;
+  border: 0;
+  border-radius: var(--astra-radius-control);
+  background: transparent;
+  color: var(--astra-product-muted);
 }
 
 .macos-ai-app .task-create-modal-close:hover:not(:disabled):not([aria-disabled='true']) {
@@ -17950,12 +17951,17 @@ body[data-surface='task-git-delivery'] .task-git-merge-header :where(button, inp
 
 .macos-ai-app .task-create-title-control .astra-select-trigger {
   min-block-size: 34px;
+  background: transparent;
   border: 0;
   border-inline-end: 1px solid var(--astra-control-border);
   border-radius: var(--agentdesk-radius-control, 9px) 0 0 var(--agentdesk-radius-control, 9px);
   box-shadow: none;
   font-size: 13px;
   font-weight: 500;
+}
+
+.macos-ai-app .task-create-title-control .astra-select-trigger:is(:focus-visible, [aria-expanded='true']) {
+  background: var(--astra-select-trigger-hover-bg);
 }
 
 .macos-ai-app .task-create-title-control .astra-select-value {
@@ -17972,6 +17978,8 @@ body[data-surface='task-git-delivery'] .task-git-merge-header :where(button, inp
 }
 
 .macos-ai-app .task-create-title-control .task-create-priority-select > .astra-select-trigger {
+  padding-inline: 10px 8px;
+  gap: 4px;
   border-inline-end: 0;
   border-inline-start: 1px solid var(--astra-control-border);
   border-radius: 0 var(--agentdesk-radius-control, 9px) var(--agentdesk-radius-control, 9px) 0;
@@ -24610,7 +24618,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
   --astra-interaction-hover: var(--astra-brand-hover);
   /* 按下加深一档，主操作保留白字，键盘焦点使用独立描边。 */
   --astra-interaction-pressed: light-dark(color-mix(in srgb, var(--astra-product-accent) 10%, transparent), rgb(255 255 255 / 8%));
-  --astra-interaction-primary-hover: color-mix(in srgb, var(--astra-product-accent) 90%, black);
+  --astra-interaction-primary-hover: var(--astra-brand-action-hover);
   --astra-interaction-primary-pressed: color-mix(in srgb, var(--astra-product-accent) 80%, black);
   --astra-interaction-line: light-dark(color-mix(in srgb, var(--astra-product-accent) 38%, var(--astra-product-line)), var(--astra-dark-line-strong));
 }
@@ -26167,7 +26175,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
     --agentdesk-accent: var(--astra-brand-primary);
     --agentdesk-accent-strong: var(--astra-brand-text);
     --agentdesk-accent-secondary: var(--astra-brand-highlight);
-    --agentdesk-accent-highlight: #daa3fa;
+    --agentdesk-accent-highlight: var(--astra-brand-highlight);
     --agentdesk-accent-soft: color-mix(in srgb, var(--agentdesk-accent) 10%, transparent);
     --agentdesk-accent-secondary-soft: color-mix(in srgb, var(--agentdesk-accent-secondary) 10%, transparent);
     /* 选中底色取自中性文字色，所有列表共用同一层级。 */
@@ -26912,7 +26920,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
 
   /*
    * 2026-09-07 玻璃底色校正：页面底色交给 macOS 原生 vibrancy，工作区不再铺设蓝色渐变。
-   * 大面积区域保持透明；需要分层的内容只使用低透明度中性色表面，品牌紫色用于操作和选中态。
+   * 大面积区域保持透明；需要分层的内容只使用低透明度中性色表面，主题色用于操作和选中态。
    */
   html:has(.macos-ai-app.astra-shell),
   body:has(.macos-ai-app.astra-shell) {

@@ -14,7 +14,8 @@ import { useAsyncAction } from '../ui/useAsyncAction.js';
 import { readSourceContext, zentaoImportPriority, ZentaoImportModal } from './ZentaoSyncModal.js';
 import './task-plan.css';
 
-const dialogPopup = (trigger: HTMLElement) => trigger.closest<HTMLElement>('.task-create-modal-portal-root, .zentao-sync-modal-portal') ?? trigger.ownerDocument.body;
+// 门户根不参与鼠标命中，菜单挂在可交互的遮罩内，避开表单滚动区的裁剪。
+const dialogPopup = (trigger: HTMLElement) => trigger.closest<HTMLElement>('.astra-modal-backdrop') ?? trigger.ownerDocument.body;
 
 function PlanDialogButton({ type, size, variant, unstyled, busy, disabled, onClick, children, busyLabel, ...props }: Omit<ButtonProps, 'color'>) {
   const action = useAsyncAction(onClick);
@@ -48,7 +49,6 @@ function PlanDialogSelect<T extends string>(props: AstraSelectProps<T>) {
       onChange={props.onChange}
       disabled={props.disabled}
       size={props.size === 'compact' ? 'small' : 'middle'}
-      variant={props.className === 'task-create-type-select' || props.className === 'task-create-priority-select' ? 'borderless' : undefined}
       showSearch={props.searchable !== false && { optionFilterProp: 'label' }}
       notFoundContent={props.emptyLabel}
       getPopupContainer={dialogPopup}

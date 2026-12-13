@@ -793,7 +793,11 @@
   position: fixed;
   inset: auto;
   position-area: right span-bottom;
-  position-try-fallbacks: flip-inline, flip-block, flip-inline flip-block, --task-plan-details-corner;
+  position-try-fallbacks:
+    flip-inline,
+    flip-block,
+    flip-inline flip-block,
+    --task-plan-details-corner;
   box-sizing: border-box;
   inline-size: min(388px, calc(100vw - 32px));
   max-block-size: min(560px, calc(100dvh - 32px));
@@ -861,18 +865,6 @@
 .task-plan .task-plan-date-picker {
   inline-size: 100%;
   min-inline-size: 0;
-}
-
-.macos-ai-app .task-create-title-control > .tl-select {
-  min-inline-size: 0;
-}
-
-.macos-ai-app .task-create-title-control > .task-create-type-select.tl-select {
-  border-inline-end: 1px solid var(--astra-control-border);
-}
-
-.macos-ai-app .task-create-title-control > .task-create-priority-select.tl-select {
-  border-inline-start: 1px solid var(--astra-control-border);
 }
 
 .macos-ai-app .zentao-sync-item.tl-checkbox-wrapper > .tl-checkbox-label {

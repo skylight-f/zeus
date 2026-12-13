@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { modelProviderOption, modelProviderOptionForRef } from '../modelOptionPresentation.js';
-import { defaultInputSuggestionSettings, isCodexServiceTierId, normalizeTaskBranchPrefix, type InputSuggestionModelOption } from '@astra/shared';
+import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check';
+import { accentPalette, publishAccentColor } from '../ui/accentColor.js';
+import { appAccentColors, defaultInputSuggestionSettings, isCodexServiceTierId, normalizeTaskBranchPrefix, type InputSuggestionModelOption } from '@astra/shared';
 import { codexCapabilitiesChangedEvent } from '../features/codex/codexApiClient.js';
 import type { AppShellSettings } from '../apiClient.js';
 import type { SettingsApiClient } from '../features/settings/settingsApiClient.js';
@@ -13,7 +15,7 @@ import { SettingsSaveStatus } from './useSettingsAutosave.js';
 import { selectionFromEffectiveServiceTier, serviceTierOptions, serviceTierPickerValue, serviceTierSelectionValue } from '../session/serviceTierSelection.js';
 
 /** 通用偏好只保存所属字段，避免自动保存顺带覆盖其他页面的配置。 */
-type GeneralPreferences = Pick<AppShellSettings, 'appLanguage' | 'appearance' | 'mainLayout' | 'taskBranchPrefix' | 'desktopNotificationsEnabled' | 'inputSuggestions' | 'followUpBehavior'>;
+type GeneralPreferences = Pick<AppShellSettings, 'appLanguage' | 'appearance' | 'accentColor' | 'mainLayout' | 'taskBranchPrefix' | 'desktopNotificationsEnabled' | 'inputSuggestions' | 'followUpBehavior'>;
 
 /** 通用设置即时应用、顺序保存；失败后保留当前选择并提供重试。 */
 export function GeneralSettingsPane(props: {
@@ -104,6 +106,7 @@ export function GeneralSettingsPane(props: {
     const input: GeneralPreferences = {
       appLanguage: next.appLanguage,
       appearance: next.appearance,
+      accentColor: next.accentColor,
       mainLayout: next.mainLayout,
       taskBranchPrefix: next.taskBranchPrefix,
       desktopNotificationsEnabled: next.desktopNotificationsEnabled,
@@ -117,6 +120,7 @@ export function GeneralSettingsPane(props: {
       if (!props.client) throw new Error(zh ? '本地设置服务暂不可用。' : 'Settings service is unavailable.');
       /** 服务端校验后再通知桌面宿主，通知失败也明确报告。 */
       const saved = await props.client.saveAppShellSettings(input);
+      if (currentRevision === revision.current) publishAccentColor(saved.accentColor);
       await notifyMainAppShellSettingsChanged({ astra: window.astra, settings: saved });
       if (currentRevision === revision.current) setStatus('saved');
     } catch {
@@ -126,6 +130,8 @@ export function GeneralSettingsPane(props: {
     }
   }
 
+  const accentLabel = zh ? '主题色' : 'Accent color';
+  const colorName = zh ? 'zh' : 'en';
   return (
     <section className="settings-product-pane general-settings-pane" aria-label={zh ? '通用' : 'General'}>
       <header className="settings-page-heading">
@@ -168,6 +174,24 @@ export function GeneralSettingsPane(props: {
                 { value: 'dark', label: zh ? '深色' : 'Dark' },
               ]}
             />
+          </NativeControlRow>
+          <NativeControlRow title={accentLabel}>
+            <span className="settings-accent-picker" role="radiogroup" aria-label={accentLabel}>
+              <span className="settings-accent-name" aria-hidden="true">
+                {accentPalette[props.value.accentColor][colorName]}
+              </span>
+              {appAccentColors.map((color) => {
+                const option = accentPalette[color];
+                return (
+                  <label key={color} className="settings-accent-option" title={option[colorName]}>
+                    <input type="radio" name="accentColor" aria-label={option[colorName]} value={color} checked={props.value.accentColor === color} onChange={() => save({ accentColor: color })} />
+                    <span style={{ backgroundColor: option.swatch }} aria-hidden="true">
+                      <CheckIcon size={14} weight="bold" />
+                    </span>
+                  </label>
+                );
+              })}
+            </span>
           </NativeControlRow>
           <NativeControlRow title={zh ? '主界面布局' : 'Main layout'}>
             <AstraSelect

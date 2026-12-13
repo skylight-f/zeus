@@ -1,4 +1,4 @@
-import { defaultTaskManagementStatusConfig, normalizeInputSuggestionSettings, normalizeTaskManagementStatusConfig } from '@astra/shared';
+import { defaultTaskManagementStatusConfig, normalizeAppAccentColor, normalizeInputSuggestionSettings, normalizeTaskManagementStatusConfig } from '@astra/shared';
 import { type AppLanguage } from './workspaceCopy.js';
 import { normalizeTaskTableColumnPreferences, normalizeTaskTableEnumSortOrders } from '../../task/taskWorkspaceModel.js';
 import { type AiRuntimeLogEntry, type AppShellSettings, type ExecuteGitOperationRequest, type GitDiffHunk, type GitDiffSummary, type GitOperationConfirmation } from '../../apiClient.js';
@@ -165,6 +165,7 @@ export function toSafeAppShellImport(raw: Partial<AppShellSettings> | undefined)
   return {
     appLanguage: raw.appLanguage === 'en-US' ? 'en-US' : 'zh-CN',
     appearance: raw.appearance === 'light' || raw.appearance === 'dark' || raw.appearance === 'system' ? raw.appearance : 'system',
+    accentColor: normalizeAppAccentColor(raw.accentColor),
     mainLayout: raw.mainLayout === 'current' ? 'current' : 'upstream',
     taskBranchPrefix: raw.taskBranchPrefix,
     webviewDebugEnabled: raw.webviewDebugEnabled === true,

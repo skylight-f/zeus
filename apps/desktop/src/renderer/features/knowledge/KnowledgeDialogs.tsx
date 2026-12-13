@@ -7,16 +7,19 @@ import {
   knowledgeFileExtensions,
   type KnowledgeDocument,
   type KnowledgeDocumentInput,
+  type KnowledgeDocumentSummary,
   type KnowledgeDocumentKind,
   type KnowledgeLibrary,
   type KnowledgeLibraryInput,
 } from '@astra/shared';
+import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown';
+import { CaretUpIcon } from '@phosphor-icons/react/dist/csr/CaretUp';
 import { XIcon } from '@phosphor-icons/react/dist/csr/X';
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from '../../ui/Button.js';
 import { FormDialog } from '../../ui/FormDialog.js';
 import { ModalPortal } from '../../ui/ModalPortal.js';
-import { readKnowledgeFile } from './knowledgeFileText.js';
+import { knowledgeTextMatches, readKnowledgeFile } from './knowledgeFileText.js';
 import type { KnowledgeApiClient } from './knowledgeApiClient.js';
 
 type ActionProps = { zh: boolean; onClose(): void };
@@ -227,10 +230,79 @@ export function ImportDocuments({ zh, client, onClose, onSave }: ActionProps & {
   );
 }
 
+export type DocumentTarget = Pick<KnowledgeDocumentSummary, 'id' | 'libraryId' | 'title'> & { excerpt?: string };
+
+/** 长文只标记当前位置，避免高频词产生大量 DOM 节点。 */
+function PreviewText({ text, excerpt, zh }: { text: string; excerpt?: string; zh: boolean }) {
+  const [query, setQuery] = useState('');
+  const [cursor, setCursor] = useState(0);
+  const mark = useRef<HTMLElement>(null);
+  const needle = query || excerpt || '';
+  const offsets = useMemo(() => (needle ? Array.from(knowledgeTextMatches(text, needle), (hit) => hit.index) : []), [text, needle]);
+  const offset = offsets[cursor];
+  const noMatch = query ? (zh ? '未找到' : 'No matches') : zh ? '未定位到原文片段' : 'Excerpt not found';
+  const matchLabel = !query && excerpt ? (zh ? '原文片段 · ' : 'Excerpt · ') : '';
+  const previous = zh ? '上一处' : 'Previous match';
+  const next = zh ? '下一处' : 'Next match';
+
+  useLayoutEffect(() => {
+    mark.current?.scrollIntoView({ block: query ? 'center' : 'start', inline: 'nearest' });
+  }, [offset, needle, query]);
+
+  function move(delta: number) {
+    if (offsets.length > 1) setCursor((index) => (index + delta + offsets.length) % offsets.length);
+  }
+
+  return (
+    <>
+      <div className="knowledge-preview-find">
+        <input
+          type="search"
+          aria-label={zh ? '在资料中查找' : 'Find in document'}
+          placeholder={zh ? '在资料中查找…' : 'Find in document…'}
+          value={query}
+          maxLength={300}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setCursor(0);
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            move(event.shiftKey ? -1 : 1);
+          }}
+        />
+        <span role="status" className="knowledge-hint">
+          {needle && (offsets.length ? `${matchLabel}${cursor + 1} / ${offsets.length}` : noMatch)}
+        </span>
+        <Button size="compact" aria-label={previous} title={previous} disabled={offsets.length < 2} onClick={() => move(-1)}>
+          <CaretUpIcon size={14} aria-hidden="true" />
+        </Button>
+        <Button size="compact" aria-label={next} title={next} disabled={offsets.length < 2} onClick={() => move(1)}>
+          <CaretDownIcon size={14} aria-hidden="true" />
+        </Button>
+      </div>
+      <div className="knowledge-text knowledge-preview-content" tabIndex={0}>
+        {offset === undefined ? (
+          text
+        ) : (
+          <>
+            {text.slice(0, offset)}
+            <mark ref={mark}>{text.slice(offset, offset + needle.length)}</mark>
+            {text.slice(offset + needle.length)}
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
 export function DocumentPreview({
   zh,
   document,
   title,
+  excerpt,
+  libraryName,
   message,
   onClose,
   onEdit,
@@ -238,6 +310,8 @@ export function DocumentPreview({
 }: ActionProps & {
   document?: KnowledgeDocument;
   title: string;
+  excerpt?: string;
+  libraryName?: string;
   message: ReactNode;
   onEdit(): void;
   onRemove(): void;
@@ -245,7 +319,18 @@ export function DocumentPreview({
   const titleId = useId();
   return (
     <ModalPortal onDismiss={onClose} role="dialog" aria-labelledby={titleId}>
-      <section className="knowledge-preview astra-solid-form-surface">
+      <section
+        className="knowledge-preview astra-solid-form-surface"
+        onKeyDown={(event) => {
+          if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'f' || event.altKey || event.shiftKey) return;
+          const input = event.currentTarget.querySelector<HTMLInputElement>('input[type="search"]');
+          if (!input) return;
+          event.preventDefault();
+          event.stopPropagation();
+          input.focus();
+          input.select();
+        }}
+      >
         <header>
           <h2 id={titleId}>{title}</h2>
           <Button size="compact" aria-label={zh ? '关闭' : 'Close'} onClick={onClose}>
@@ -254,8 +339,8 @@ export function DocumentPreview({
         </header>
         {document ? (
           <>
-            {document.sourceName || document.tags.length ? <p className="knowledge-preview-meta">{[document.sourceName, ...document.tags].filter(Boolean).join(' · ')}</p> : null}
-            <div className="knowledge-text knowledge-preview-content">{document.content}</div>
+            {libraryName || document.sourceName || document.tags.length ? <p className="knowledge-preview-meta">{[libraryName, document.sourceName, ...document.tags].filter(Boolean).join(' · ')}</p> : null}
+            <PreviewText text={document.content} excerpt={excerpt} zh={zh} />
             {document.directoryFile ? (
               <p className="knowledge-hint">{zh ? '编辑源文件后刷新目录即可更新这份资料。' : 'Edit the original file, then refresh the folder to update this document.'}</p>
             ) : (

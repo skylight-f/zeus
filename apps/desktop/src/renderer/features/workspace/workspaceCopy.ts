@@ -1057,7 +1057,7 @@ export const languageCopy = {
           current: '当前已是最新版本。',
           availableManual: '发现新版本，可由 Homebrew 在后台下载并校验，等待你确认重启。',
           availableInstallable: '发现新版本，可由 Homebrew 在后台下载并校验，等待你确认重启。',
-          noArtifact: '发现新版本，但没有匹配本机架构的 macOS 产物。',
+          noArtifact: '发现新版本，但没有适用于当前系统和架构的安装包。',
           unavailable: '无法读取 GitHub Release 发布清单。',
         },
         waitingForLabels: {
@@ -1069,6 +1069,7 @@ export const languageCopy = {
         installHelp: () => '从“Astra”菜单选择“检查更新”，可在原生窗口中下载；下载完成前不会替换当前 App。',
         checking: '检查中',
         checkUpdates: '检查更新',
+        retryCheck: '重新检查',
         versionAria: '软件更新版本',
         versionTitle: '版本',
         checkedAt: (value: string) => `检查时间 ${value}`,
@@ -2285,7 +2286,7 @@ export const languageCopy = {
           current: 'You are using the latest version.',
           availableManual: 'A new version is available. Homebrew can download and verify it in the background, then wait for your restart confirmation.',
           availableInstallable: 'A new version is available. Homebrew can download and verify it in the background, then wait for your restart confirmation.',
-          noArtifact: 'A new version is available, but no macOS artifact matches this Mac architecture.',
+          noArtifact: 'A new version is available, but there is no package for this platform and architecture.',
           unavailable: 'Astra could not read the GitHub Release manifest.',
         },
         waitingForLabels: {
@@ -2297,6 +2298,7 @@ export const languageCopy = {
         installHelp: () => 'Choose Check for Updates from the Astra menu to download in a native window. The current app is not replaced before the download completes.',
         checking: 'Checking',
         checkUpdates: 'Check updates',
+        retryCheck: 'Try again',
         versionAria: 'Software update version',
         versionTitle: 'Version',
         checkedAt: (value: string) => `Checked at ${value}`,

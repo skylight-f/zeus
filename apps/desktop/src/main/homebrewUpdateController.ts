@@ -166,6 +166,8 @@ export function createHomebrewUpdateController(options: CreateHomebrewUpdateCont
     try {
       const update = await retryOperation(options.loadUpdateStatus, 2);
       currentUpdate = update;
+      // 网络失败不能推进上次检查时间，否则五分钟后的失败重试会被正常周期挡住。
+      if (update.status === 'unavailable' && update.latestVersion === update.currentVersion) throw new Error(update.reason || '暂时无法取得可用更新。', { cause: update.error });
       const checkedAt = validIsoDate(update.checkedAt) ?? new Date().toISOString();
       for (const listener of checkCompletedListeners) listener(checkedAt);
       if (update.status === 'up_to_date') {
@@ -177,7 +179,6 @@ export function createHomebrewUpdateController(options: CreateHomebrewUpdateCont
         return update;
       }
       if (update.status !== 'available' || !update.artifact) {
-        if (!update.latestVersion || update.latestVersion === update.currentVersion) throw new Error(update.reason || '暂时无法取得可用更新。', { cause: update.error });
         await publishManualUpdate(update);
         return update;
       }
@@ -659,9 +660,7 @@ function progressCopy(language: 'zh-CN' | 'en-US', progress: HomebrewUpdateProgr
     return {
       state: 'downloading',
       title: zh ? '正在重新连接' : 'Reconnecting Download',
-      detail: zh
-        ? `Astra 正在为 ${update.artifact?.fileName ?? update.latestVersion} 建立新的下载连接，并保留已下载内容。`
-        : `Astra is opening a new download connection for ${update.artifact?.fileName ?? update.latestVersion} while keeping downloaded data.`,
+      detail: zh ? `Astra 正在为 ${update.artifact?.fileName ?? update.latestVersion} 重新建立连接并下载。` : `Astra is restarting the download of ${update.artifact?.fileName ?? update.latestVersion}.`,
       progressCaption: zh ? `第 ${progress.reconnectCount ?? 1} 次重新连接` : `Reconnect ${progress.reconnectCount ?? 1}`,
     };
   }

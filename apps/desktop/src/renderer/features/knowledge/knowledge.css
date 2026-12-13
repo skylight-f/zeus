@@ -129,7 +129,7 @@ button.knowledge-citation {
 .knowledge-libraries button.knowledge-library[aria-pressed='true'],
 .knowledge-view-switch > button[aria-pressed='true'] {
   background: var(--astra-accent-soft);
-  color: var(--astra-accent);
+  color: var(--astra-brand-text);
 }
 
 .knowledge-main {
@@ -247,6 +247,18 @@ button.knowledge-citation {
   margin-block-end: 8px;
 }
 
+.knowledge-filters > input {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.knowledge-filter-count {
+  margin-inline-start: auto;
+  color: var(--astra-product-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .knowledge-workspace :is(.knowledge-filters, .knowledge-search-options, .knowledge-model, .knowledge-query-row) > select {
   width: auto;
   max-width: 100%;
@@ -285,7 +297,7 @@ button.knowledge-citation {
 
 .knowledge-file > svg,
 .knowledge-empty > svg {
-  color: var(--astra-accent);
+  color: var(--astra-brand-text);
 }
 
 .knowledge-libraries button.knowledge-library:not([aria-pressed='true']):hover,
@@ -303,7 +315,30 @@ button.knowledge-citation {
 }
 
 .knowledge-directory-status {
+  display: grid;
+  gap: 6px;
   margin-block: 12px 0;
+}
+
+.knowledge-directory-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  color: var(--astra-product-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.knowledge-directory-progress progress {
+  flex: 1 1 100px;
+  min-width: 0;
+  height: 6px;
+  accent-color: var(--astra-accent);
+}
+
+.knowledge-show-more {
+  padding-block: 12px;
+  text-align: center;
 }
 
 .knowledge-empty {
@@ -364,9 +399,19 @@ button.knowledge-citation {
 .knowledge-workspace button.knowledge-result-title {
   display: inline;
   padding: 0;
-  color: var(--astra-accent);
+  color: var(--astra-brand-text);
   white-space: normal;
   text-align: start;
+}
+
+.knowledge-result-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-block-start: 4px;
+  color: var(--astra-product-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 .knowledge-results article > p {
@@ -389,19 +434,49 @@ button.knowledge-citation {
   display: inline;
   min-height: 0;
   padding: 0 2px;
-  color: var(--astra-accent);
+  color: var(--astra-brand-text);
 }
 
 .knowledge-preview {
   display: flex;
   flex-direction: column;
-  width: min(680px, calc(100vw - 32px));
-  max-height: min(76dvh, 680px);
+  width: min(760px, calc(100vw - 32px));
+  max-height: min(84dvh, 800px);
   padding: 16px;
   border: 1px solid var(--astra-product-line-soft);
   border-radius: 12px;
   background: var(--astra-product-panel);
   color: var(--astra-product-text);
+}
+
+.knowledge-preview-meta {
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+  max-height: 4em;
+  overflow: auto;
+}
+
+.knowledge-preview-find {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.knowledge-preview-find > input {
+  flex: 1;
+  min-width: 0;
+}
+
+.knowledge-preview-find > span {
+  font-variant-numeric: tabular-nums;
+}
+
+.knowledge-text mark {
+  background: color-mix(in srgb, var(--astra-accent) 18%, transparent);
+  color: var(--astra-product-text);
+  border-radius: 3px;
+  scroll-margin-block: 2em;
 }
 
 .knowledge-preview-content {

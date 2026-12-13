@@ -1,8 +1,9 @@
-import type { KnowledgeDocumentSummary, KnowledgeGraphEdge, KnowledgeGraphStatus, KnowledgeIndexProgress, KnowledgeModelOption, KnowledgeVectorStatus } from '@astra/shared';
+import type { KnowledgeGraphEdge, KnowledgeGraphStatus, KnowledgeIndexProgress, KnowledgeModelOption, KnowledgeVectorStatus } from '@astra/shared';
 import { Background, Controls, MarkerType, ReactFlow, type Edge, type Node } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button } from '../../ui/Button.js';
+import type { DocumentTarget } from './KnowledgeDialogs.js';
 import type { KnowledgeApiClient } from './knowledgeApiClient.js';
 
 function useIndex<T extends KnowledgeIndexProgress>(read: () => Promise<T>, start: (model: string) => Promise<unknown>, fallback: string) {
@@ -141,7 +142,7 @@ function projectGraph(relations: KnowledgeGraphEdge[]): { nodes: Node[]; edges: 
   return { nodes, edges };
 }
 
-export function KnowledgeGraph({ client, libraryId, zh, openDocument }: { client: KnowledgeApiClient; libraryId: string; zh: boolean; openDocument(target: Pick<KnowledgeDocumentSummary, 'id' | 'libraryId' | 'title'>): void }) {
+export function KnowledgeGraph({ client, libraryId, zh, openDocument }: { client: KnowledgeApiClient; libraryId: string; zh: boolean; openDocument(target: DocumentTarget): void }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('');
   const [model, setModel] = useState('');
@@ -232,7 +233,7 @@ export function KnowledgeGraph({ client, libraryId, zh, openDocument }: { client
                 {edge.subject} → {edge.relation} → {edge.object}
               </strong>
               <p>{edge.evidence}</p>
-              <Button size="compact" onClick={() => openDocument({ id: edge.documentId, libraryId: edge.libraryId, title: edge.title })}>
+              <Button size="compact" onClick={() => openDocument({ id: edge.documentId, libraryId: edge.libraryId, title: edge.title, excerpt: edge.evidence })}>
                 {edge.title}
               </Button>
             </li>

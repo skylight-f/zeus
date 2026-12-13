@@ -165,13 +165,10 @@ export interface KnowledgeDirectoryCreateResult {
 /** 目录后台扫描的进度，供界面轮询并决定何时刷新资料列表。 */
 export interface KnowledgeDirectoryProgress {
   running: boolean;
+  stage?: 'documents' | 'scans';
+  total?: number;
+  revision?: number;
   indexed?: number;
   skipped?: number;
   error?: string;
-}
-
-export interface KnowledgeDirectorySync {
-  id: string;
-  indexed: number;
-  skipped: number;
 }

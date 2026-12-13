@@ -52,6 +52,8 @@ export interface ReleaseUpdateStatusSnapshot {
   recommendedAction: 'none' | 'open_download_page' | 'download_and_install';
   label: string;
   reason: string;
+  /** 共享清单读取器提供的脱敏诊断，用于区分网络故障和清单校验错误。 */
+  error?: import('@astra/shared').UserFacingErrorCause;
   checkedAt: string;
   executionHost?: {
     instanceId: string | null;

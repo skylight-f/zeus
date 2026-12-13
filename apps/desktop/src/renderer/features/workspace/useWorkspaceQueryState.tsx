@@ -1,8 +1,9 @@
+import { applyAccentColor, subscribeAccentColor } from '../../ui/accentColor.js';
 import type { FilePreviewSourceWorkspace } from '@astra/shared';
 import { mergeTaskProjection } from '../tasks/taskQueryStore.js';
 import { compareConversationWorkStartedDesc, cloneTaskManagementStatusConfig, defaultTaskManagementStatusConfig, matchesTaskDeadline, projectTerminalOutput, type TaskDeadlineFilter, temporaryWorkspaceId } from '@astra/shared';
 import type { DigitalTeamEntrySelection } from '../digital-teams/DigitalTeamWorkspace.js';
-import { startTransition, useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
+import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
 import { reuseConversationQueryValue } from '../conversations/conversationQueryReuse.js';
 import type { GlobalAgentSettingsHandle } from '../../settings/GlobalAgentSettingsPane.js';
 import { type AutomaticUpdateIndicatorState, loadAutomaticUpdateIndicatorFromMain } from '../../appShellBridge.js';
@@ -473,6 +474,7 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
     props.initialAppShellSettings ?? {
       appLanguage: 'zh-CN',
       appearance: 'system',
+      accentColor: 'stellar',
       mainLayout: 'upstream',
       taskBranchPrefix: 'astra',
       webviewDebugEnabled: false,
@@ -546,7 +548,17 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
     [],
   );
   const [taskManagementStatusReplacements, setTaskManagementStatusReplacements] = useState<Record<string, Record<string, string>>>({});
-  useEffect(() => {
+  useLayoutEffect(() => {
+    applyAccentColor(appShellSettings.accentColor);
+  }, [appShellSettings.accentColor]);
+  useEffect(
+    () =>
+      subscribeAccentColor((accentColor) => {
+        setAppShellSettings((current) => (current.accentColor === accentColor ? current : { ...current, accentColor }));
+      }),
+    [setAppShellSettings],
+  );
+  useLayoutEffect(() => {
     const root = document.documentElement;
     root.dataset.astraTheme = appShellSettings.appearance;
     return () => {
@@ -674,15 +686,20 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
     if (releaseUpdateInFlight.current) return false;
     releaseUpdateInFlight.current = true;
     setReleaseUpdateCheckState('loading');
+    // 新检查不能同时展示旧清单里的“无需更新”和旧安装包。
+    setReleaseUpdateStatus(null);
     let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
       // IPC 可能还在等待本机服务启动，为页面上的检查状态设定独立期限。
       const deadline = new Promise<never>((_resolve, reject) => {
         timeout = setTimeout(() => reject(new Error('检查更新超时。')), 30_000);
       });
-      setReleaseUpdateStatus(await Promise.race([deadline, check()]));
-      setReleaseUpdateCheckState('idle');
-      return true;
+      const status = await Promise.race([deadline, check()]);
+      setReleaseUpdateStatus(status);
+      // 未获取清单时 latestVersion 是当前版本的占位值，不能据此推迟后台重试。
+      const failed = status.status === 'unavailable' && status.latestVersion === status.currentVersion;
+      setReleaseUpdateCheckState(failed ? 'failed' : 'idle');
+      return !failed;
     } catch (error) {
       setReleaseUpdateCheckState('failed');
       throw error;

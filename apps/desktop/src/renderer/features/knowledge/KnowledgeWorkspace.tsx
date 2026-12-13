@@ -6,12 +6,13 @@ import { FolderOpenIcon } from '@phosphor-icons/react/dist/csr/FolderOpen';
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass';
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus';
 import { UploadSimpleIcon } from '@phosphor-icons/react/dist/csr/UploadSimple';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Button } from '../../ui/Button.js';
-import { ConfirmKnowledgeRemoval, DocumentEditor, DocumentPreview, ImportDocuments, LibraryEditor } from './KnowledgeDialogs.js';
+import { ConfirmKnowledgeRemoval, DocumentEditor, DocumentPreview, type DocumentTarget, ImportDocuments, LibraryEditor } from './KnowledgeDialogs.js';
 import { KnowledgeGraph, KnowledgeVectorIndex } from './KnowledgeIndexes.js';
 import { KnowledgeTeamsDialog } from './KnowledgeTeamsDialog.js';
 import type { KnowledgeApiClient } from './knowledgeApiClient.js';
+import { knowledgeTextMatches } from './knowledgeFileText.js';
 import './knowledge.css';
 
 type View = 'documents' | 'search' | 'ask' | 'graph';
@@ -22,7 +23,7 @@ type Dialog =
   | { kind: 'import'; libraryId: string }
   | { kind: 'document'; libraryId: string; document?: KnowledgeDocument }
   | { kind: 'remove-document'; document: KnowledgeDocument }
-  | { kind: 'preview'; target: Pick<KnowledgeDocumentSummary, 'id' | 'libraryId' | 'title'> };
+  | { kind: 'preview'; target: DocumentTarget };
 
 function message(error: unknown, fallback: string) {
   return error instanceof Error && error.message ? error.message : fallback;
@@ -38,6 +39,36 @@ export function KnowledgeWorkspace({ client, language }: { client?: KnowledgeApi
   );
 }
 
+function DirectoryStatus({ progress, zh }: { progress: KnowledgeDirectoryProgress; zh: boolean }) {
+  const { running, stage, indexed = 0, skipped = 0, total, error } = progress;
+  if (!running && !error && progress.indexed === undefined) return null;
+  const label = stage === 'scans' ? (zh ? '正在识别图片和 PDF' : 'Reading images and PDFs') : zh ? '正在索引文档' : 'Indexing documents';
+  return (
+    <div className="knowledge-directory-status knowledge-hint" role={error ? 'alert' : 'status'}>
+      {error ? <span className="knowledge-error">{error}</span> : null}
+      {running ? (
+        <div className="knowledge-directory-progress">
+          <span>{total ? label : zh ? '正在扫描目录…' : 'Scanning folder…'}</span>
+          <progress aria-label={zh ? '目录索引进度' : 'Folder indexing progress'} value={total ? indexed + skipped : undefined} max={total || 1} />
+          {total ? (
+            <span>
+              {indexed + skipped} / {total}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+      {total || !running ? (
+        <span>
+          {zh ? `已索引 ${indexed} 份文件` : `${indexed} files indexed`}
+          {skipped ? (zh ? `，跳过 ${skipped} 份空文件或无法提取的文件，已有索引保留。` : `. Skipped ${skipped} empty or unreadable files and kept their existing entries.`) : null}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+const documentPageSize = 100;
+
 function KnowledgePanel({ client, language }: { client: KnowledgeApiClient; language: 'zh-CN' | 'en-US' }) {
   const zh = language === 'zh-CN';
   const title = zh ? '知识库' : 'Knowledge base';
@@ -48,6 +79,8 @@ function KnowledgePanel({ client, language }: { client: KnowledgeApiClient; lang
   const [view, setView] = useState<View>('documents');
   const [kind, setKind] = useState<'all' | KnowledgeDocumentSummary['kind']>('all');
   const [tag, setTag] = useState('');
+  const [documentLimit, setDocumentLimit] = useState(documentPageSize);
+  const [documentFilter, setDocumentFilter] = useState('');
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [listError, setListError] = useState('');
   const [directoryGeneration, checkDirectory] = useState(0);
@@ -59,12 +92,22 @@ function KnowledgePanel({ client, language }: { client: KnowledgeApiClient; lang
   const directoryState = directoryProgress?.key === directoryKey ? directoryProgress : undefined;
   const progress = directoryState?.progress;
   const directoryBusy = progress?.running === true;
+  const batchRevision = directoryBusy ? progress.revision : undefined;
   const libraryActionsDisabled = directoryBusy || librariesRevision !== revision;
   const docKey = `${libraryId}:${revision}`;
   const documentListing = listing?.key === docKey ? listing : undefined;
   const documents = documentListing?.documents;
   const tags = [...new Set(documents?.flatMap((document) => document.tags) ?? [])].sort((left, right) => left.localeCompare(right, language));
-  const visibleDocuments = documents?.filter((document) => (kind === 'all' || kind === document.kind) && (!tags.includes(tag) || document.tags.includes(tag)));
+  const activeTag = tags.includes(tag) ? tag : '';
+  const filterText = documentFilter.trim().toLocaleLowerCase(language);
+  const hasFilters = Boolean(documentFilter || activeTag || kind !== 'all');
+  const visibleDocuments = documents?.filter(
+    (document) =>
+      (kind === 'all' || kind === document.kind) &&
+      (!activeTag || document.tags.includes(activeTag)) &&
+      (!filterText || [document.title, document.sourceName, ...document.tags].some((value) => value?.toLocaleLowerCase(language).includes(filterText))),
+  );
+  const dateFormat = new Intl.DateTimeFormat(language, { dateStyle: 'medium' });
 
   useEffect(() => {
     let active = true;
@@ -98,7 +141,7 @@ function KnowledgePanel({ client, language }: { client: KnowledgeApiClient; lang
     return () => {
       active = false;
     };
-  }, [client, docKey, libraryId, zh]);
+  }, [batchRevision, client, docKey, libraryId, zh]);
 
   useEffect(() => {
     if (!directoryId) return;
@@ -129,14 +172,21 @@ function KnowledgePanel({ client, language }: { client: KnowledgeApiClient; lang
     refresh((value) => value + 1);
   }
 
-  function selectLibrary(id: string) {
-    setLibraryId(id);
+  function clearDocumentFilters() {
+    setDocumentLimit(documentPageSize);
+    setDocumentFilter('');
     setKind('all');
     setTag('');
+  }
+
+  function selectLibrary(id: string) {
+    if (id === libraryId) return;
+    setLibraryId(id);
+    clearDocumentFilters();
     setListError('');
   }
 
-  function openDocument(target: Pick<KnowledgeDocumentSummary, 'id' | 'libraryId' | 'title'>) {
+  function openDocument(target: DocumentTarget) {
     setDialog({ kind: 'preview', target });
   }
 
@@ -200,7 +250,7 @@ function KnowledgePanel({ client, language }: { client: KnowledgeApiClient; lang
             <Button key={entry.id} unstyled aria-pressed={entry.id === libraryId} className="knowledge-library" onClick={() => selectLibrary(entry.id)}>
               {entry.directoryPath ? <FolderOpenIcon size={16} aria-hidden="true" /> : <BookOpenIcon size={16} aria-hidden="true" />}
               <span title={entry.name}>{entry.name}</span>
-              <small>{entry.documentCount}</small>
+              <small>{entry.id === directoryId && directoryBusy && documents ? documents.length : entry.documentCount}</small>
             </Button>
           ))}
         </nav>
@@ -266,15 +316,8 @@ function KnowledgePanel({ client, language }: { client: KnowledgeApiClient; lang
                     {zh ? '重试读取进度' : 'Retry progress check'}
                   </Button>
                 </div>
-              ) : progress?.error ? (
-                <p className="knowledge-error" role="alert">
-                  {progress.error}
-                </p>
-              ) : progress?.running || progress?.indexed !== undefined ? (
-                <p className="knowledge-directory-status knowledge-hint" role="status">
-                  {progress.running ? (zh ? '正在扫描目录并提取文件内容。' : 'Scanning the folder and extracting file contents.') : zh ? `已索引 ${progress.indexed} 份文件` : `${progress.indexed} files indexed`}
-                  {progress.skipped ? (zh ? `，${progress.skipped} 份无法提取，保留已有索引。` : `. Skipped ${progress.skipped} unreadable files and kept their existing entries.`) : null}
-                </p>
+              ) : progress ? (
+                <DirectoryStatus progress={progress} zh={zh} />
               ) : null}
               <div className="knowledge-toolbar">
                 <div className="knowledge-view-switch" role="group" aria-label={zh ? '知识库视图' : 'Library view'}>
@@ -301,11 +344,22 @@ function KnowledgePanel({ client, language }: { client: KnowledgeApiClient; lang
                 <section className="knowledge-documents" aria-label={viewLabels.documents}>
                   {documents?.length ? (
                     <div className="knowledge-filters">
+                      <input
+                        type="search"
+                        aria-label={zh ? '筛选资料列表' : 'Filter document list'}
+                        placeholder={zh ? '按标题、文件名或标签筛选…' : 'Filter by title, file name, or tag…'}
+                        value={documentFilter}
+                        onChange={(event) => {
+                          setDocumentLimit(documentPageSize);
+                          setDocumentFilter(event.target.value);
+                        }}
+                      />
                       <select
                         aria-label={zh ? '资料类型' : 'Document type'}
                         value={kind}
                         onChange={(event) => {
                           const value = event.target.value;
+                          setDocumentLimit(documentPageSize);
                           setKind(value === 'document' || value === 'faq' ? value : 'all');
                         }}
                       >
@@ -314,18 +368,33 @@ function KnowledgePanel({ client, language }: { client: KnowledgeApiClient; lang
                         <option value="faq">FAQ</option>
                       </select>
                       {tags.length ? (
-                        <select aria-label={zh ? '标签' : 'Tag'} value={tags.includes(tag) ? tag : ''} onChange={(event) => setTag(event.target.value)}>
+                        <select
+                          aria-label={zh ? '标签' : 'Tag'}
+                          value={activeTag}
+                          onChange={(event) => {
+                            setDocumentLimit(documentPageSize);
+                            setTag(event.target.value);
+                          }}
+                        >
                           <option value="">{zh ? '全部标签' : 'All tags'}</option>
                           {tags.map((entry) => (
                             <option key={entry}>{entry}</option>
                           ))}
                         </select>
                       ) : null}
+                      {hasFilters ? (
+                        <Button size="compact" onClick={clearDocumentFilters}>
+                          {zh ? '清除筛选' : 'Clear filters'}
+                        </Button>
+                      ) : null}
+                      <span className="knowledge-filter-count" role="status">
+                        {zh ? `匹配 ${visibleDocuments?.length} / ${documents.length} 份资料` : `${visibleDocuments?.length} of ${documents.length} documents`}
+                      </span>
                     </div>
                   ) : null}
                   {visibleDocuments?.length ? (
                     <ul className="knowledge-file-list">
-                      {visibleDocuments.map((document) => (
+                      {visibleDocuments.slice(0, documentLimit).map((document) => (
                         <li key={document.id}>
                           <Button unstyled className="knowledge-file" aria-haspopup="dialog" onClick={() => openDocument(document)}>
                             <FileTextIcon size={20} aria-hidden="true" />
@@ -334,31 +403,30 @@ function KnowledgePanel({ client, language }: { client: KnowledgeApiClient; lang
                               {document.sourceName ? <small>{document.sourceName}</small> : null}
                             </span>
                             <span className="knowledge-file-tags">{[document.kind === 'faq' ? 'FAQ' : zh ? '文档' : 'Document', ...document.tags].join(' · ')}</span>
-                            <time dateTime={document.updatedAt}>{new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(new Date(document.updatedAt))}</time>
+                            <time dateTime={document.updatedAt}>{dateFormat.format(new Date(document.updatedAt))}</time>
                           </Button>
                         </li>
                       ))}
+                      {visibleDocuments.length > documentLimit ? (
+                        <li className="knowledge-show-more">
+                          <Button size="compact" onClick={() => setDocumentLimit((limit) => limit + documentPageSize)}>
+                            {zh ? `显示更多（剩余 ${visibleDocuments.length - documentLimit} 份）` : `Show more (${visibleDocuments.length - documentLimit} remaining)`}
+                          </Button>
+                        </li>
+                      ) : null}
                     </ul>
                   ) : documentListing?.error ? (
                     <div className="knowledge-empty" role="alert">
                       <p>{documentListing.error}</p>
                       <Button onClick={reload}>{zh ? '重试' : 'Retry'}</Button>
                     </div>
-                  ) : directoryBusy || !documents ? (
+                  ) : !documents || (directoryBusy && !documents.length) ? (
                     <div className="knowledge-empty" role="status">
-                      <p>{directoryBusy ? (zh ? '索引完成后将显示资料。' : 'Documents will appear after indexing.') : zh ? '正在读取资料…' : 'Loading documents…'}</p>
+                      <p>{directoryBusy ? (zh ? '资料会分批显示，已完成的资料可以立即检索。' : 'Documents appear in batches and can be searched immediately.') : zh ? '正在读取资料…' : 'Loading documents…'}</p>
                     </div>
                   ) : documents.length ? (
                     <div className="knowledge-empty">
-                      <p role="status">{zh ? '没有匹配的资料。' : 'No matching documents.'}</p>
-                      <Button
-                        onClick={() => {
-                          setKind('all');
-                          setTag('');
-                        }}
-                      >
-                        {zh ? '清除筛选' : 'Clear filters'}
-                      </Button>
+                      <p>{zh ? '没有匹配的资料。' : 'No matching documents.'}</p>
                     </div>
                   ) : (
                     <div className="knowledge-empty">
@@ -378,12 +446,13 @@ function KnowledgePanel({ client, language }: { client: KnowledgeApiClient; lang
                 </section>
               ) : view === 'graph' ? (
                 <KnowledgeGraph key={docKey} client={client} libraryId={libraryId} zh={zh} openDocument={openDocument} />
-              ) : (
-                <>
-                  {view === 'search' ? <KnowledgeVectorIndex key={docKey} client={client} libraryId={libraryId} zh={zh} /> : null}
-                  <KnowledgeQuery key={`${libraryId}:${view}`} client={client} libraryId={libraryId} mode={view} zh={zh} openDocument={openDocument} />
-                </>
-              )}
+              ) : null}
+              {/* 同一库内保留两个视图各自的草稿和结果，切库时一并清空。 */}
+              {(['search', 'ask'] as const).map((mode) => (
+                <KnowledgeQuery key={`${libraryId}:${mode}`} active={view === mode} client={client} libraries={libraries ?? []} libraryId={libraryId} revision={revision} mode={mode} zh={zh} openDocument={openDocument}>
+                  {mode === 'search' ? <KnowledgeVectorIndex key={docKey} client={client} libraryId={libraryId} zh={zh} /> : null}
+                </KnowledgeQuery>
+              ))}
             </>
           )}
         </div>
@@ -406,10 +475,11 @@ function KnowledgePanel({ client, language }: { client: KnowledgeApiClient; lang
       ) : null}
       {dialog?.kind === 'preview' ? (
         <OpenDocument
-          key={dialog.target.id}
+          key={`${dialog.target.libraryId}:${dialog.target.id}`}
           client={client}
           zh={zh}
           target={dialog.target}
+          libraryName={libraries?.find((entry) => entry.id === dialog.target.libraryId)?.name}
           onClose={closeDialog}
           onEdit={(document) => setDialog({ kind: 'document', libraryId: document.libraryId, document })}
           onRemove={(document) => setDialog({ kind: 'remove-document', document })}
@@ -455,13 +525,15 @@ function OpenDocument({
   client,
   zh,
   target,
+  libraryName,
   onClose,
   onEdit,
   onRemove,
 }: {
   client: KnowledgeApiClient;
   zh: boolean;
-  target: Pick<KnowledgeDocumentSummary, 'id' | 'libraryId' | 'title'>;
+  target: DocumentTarget;
+  libraryName?: string;
   onClose(): void;
   onEdit(document: KnowledgeDocument): void;
   onRemove(document: KnowledgeDocument): void;
@@ -485,7 +557,9 @@ function OpenDocument({
   return (
     <DocumentPreview
       zh={zh}
-      title={target.title}
+      title={document?.title ?? target.title}
+      excerpt={target.excerpt}
+      libraryName={libraryName}
       document={document}
       message={<p role={error ? 'alert' : 'status'}>{error || (zh ? '正在读取资料…' : 'Loading document…')}</p>}
       onClose={onClose}
@@ -500,17 +574,25 @@ function OpenDocument({
 }
 
 function KnowledgeQuery({
+  active,
+  libraries,
+  revision,
   client,
   libraryId,
   mode,
   zh,
   openDocument,
+  children,
 }: {
+  active: boolean;
+  libraries: KnowledgeLibrary[];
+  revision: number;
   client: KnowledgeApiClient;
   libraryId: string;
   mode: 'search' | 'ask';
   zh: boolean;
-  openDocument(target: Pick<KnowledgeDocumentSummary, 'id' | 'libraryId' | 'title'>): void;
+  openDocument(target: DocumentTarget): void;
+  children?: ReactNode;
 }) {
   const ask = mode === 'ask';
   const [query, setQuery] = useState('');
@@ -518,56 +600,78 @@ function KnowledgeQuery({
   const [searchMode, setSearchMode] = useState<KnowledgeSearchMode>('hybrid');
   const [modelId, setModelId] = useState('');
   const [models, setModels] = useState<KnowledgeModelOption[]>();
-  const [result, setResult] = useState<KnowledgeAnswer>();
+  const [result, setResult] = useState<KnowledgeAnswer & { query: string; all: boolean; revision: number; searchMode: KnowledgeSearchMode; modelId: string }>();
   const [busy, setBusy] = useState(false);
+  const [cancelled, setCancelled] = useState(false);
   const [error, setError] = useState('');
   const [modelError, setModelError] = useState('');
   const abort = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    if (!ask) return;
-    let active = true;
+    if (!ask || !active) return;
+    let current = true;
     void client
       .listModels()
       .then((entries) => {
-        if (active) setModels(entries);
+        if (!current) return;
+        setModels(entries);
+        setModelError('');
+        setModelId((id) => (entries.some((entry) => entry.id === id) ? id : ''));
       })
       .catch((reason: unknown) => {
-        if (active) setModelError(message(reason, zh ? '无法读取模型。' : 'Could not load models.'));
+        if (current) setModelError(message(reason, zh ? '无法读取模型。' : 'Could not load models.'));
       });
     return () => {
-      active = false;
+      current = false;
     };
-  }, [ask, client, zh]);
+  }, [active, ask, client, zh]);
 
-  useEffect(() => () => abort.current?.abort(), []);
+  useEffect(() => () => abort.current?.abort(), [active]);
+
+  if (!active) return null;
+  const changed = result && (result.query !== query.trim() || result.all !== all || result.searchMode !== searchMode || result.modelId !== modelId);
 
   async function submit() {
     if (abort.current || !query.trim() || (ask && !modelId)) return;
     const controller = new AbortController();
     abort.current = controller;
     setBusy(true);
+    setCancelled(false);
     setError('');
     setResult(undefined);
     try {
       const scope = all ? null : libraryId;
       const response = ask ? await client.ask(query, scope, modelId, searchMode, controller.signal) : { answer: null, sources: await client.search(query, scope, searchMode, controller.signal) };
-      if (!controller.signal.aborted) setResult(response);
+      if (!controller.signal.aborted) setResult({ ...response, query: query.trim(), all, revision, searchMode, modelId });
     } catch (failure) {
       if (!controller.signal.aborted) setError(message(failure, zh ? '操作失败，请重试。' : 'Could not complete the request.'));
     } finally {
-      abort.current = null;
-      if (!controller.signal.aborted) setBusy(false);
+      if (abort.current === controller) {
+        if (controller.signal.aborted) setCancelled(true);
+        abort.current = null;
+        setBusy(false);
+      }
     }
   }
 
+  function cancel() {
+    abort.current?.abort();
+    abort.current = null;
+    setBusy(false);
+    setCancelled(true);
+  }
+
   function openSource(source: KnowledgeMatch) {
-    openDocument({ id: source.documentId, libraryId: source.libraryId, title: source.title });
+    openDocument({ id: source.documentId, libraryId: source.libraryId, title: source.title, excerpt: source.excerpt });
   }
 
   return (
     <section className="knowledge-query" aria-label={ask ? (zh ? '问答' : 'Ask') : zh ? '检索' : 'Search'}>
       <form
+        onChange={() => {
+          setCancelled(false);
+          setError('');
+        }}
         onSubmit={(event) => {
           event.preventDefault();
           void submit();
@@ -612,6 +716,7 @@ function KnowledgeQuery({
             <MagnifyingGlassIcon size={15} aria-hidden="true" />
             {ask ? (zh ? '提问' : 'Ask') : zh ? '检索' : 'Search'}
           </Button>
+          {busy ? <Button onClick={cancel}>{zh ? '取消' : 'Cancel'}</Button> : null}
         </div>
         <div className="knowledge-actions knowledge-search-options">
           <select aria-label={zh ? '检索方式' : 'Retrieval method'} value={searchMode} disabled={busy} onChange={(event) => setSearchMode(event.target.value as KnowledgeSearchMode)}>
@@ -625,10 +730,21 @@ function KnowledgeQuery({
           </label>
         </div>
       </form>
+      {children}
       {busy ? <p role="status">{ask ? (zh ? '正在生成答案…' : 'Generating an answer…') : zh ? '正在检索…' : 'Searching…'}</p> : null}
+      {cancelled ? <p role="status">{zh ? '已取消，可以修改后重新提交。' : 'Cancelled. You can edit and submit again.'}</p> : null}
       {error ? (
         <p className="knowledge-error" role="alert">
           {error}
+        </p>
+      ) : null}
+      {changed && result ? (
+        <p role="status" className="knowledge-hint knowledge-text">
+          {zh ? `条件已更改，下方仍是「${result.query}」的上次结果。` : `Inputs changed. Showing previous results for “${result.query}”.`}
+        </p>
+      ) : result && result.revision !== revision ? (
+        <p role="status" className="knowledge-hint">
+          {zh ? '资料已更新，重新提交可获取最新结果。' : 'Documents changed. Submit again to refresh these results.'}
         </p>
       ) : null}
       {result && !result.sources.length ? <p role="status">{zh ? '未找到相关资料。' : 'No relevant documents found.'}</p> : null}
@@ -649,18 +765,41 @@ function KnowledgeQuery({
       ) : null}
       {result?.sources.length ? (
         <section className="knowledge-results" aria-label={ask ? (zh ? '引用资料' : 'Sources') : zh ? '检索结果' : 'Search results'}>
-          <h3>{ask ? (zh ? '引用资料' : 'Sources') : zh ? '检索结果' : 'Search results'}</h3>
+          <h3>
+            {ask ? (zh ? '引用资料' : 'Sources') : zh ? '检索结果' : 'Search results'} · {result.sources.length}
+          </h3>
           {result.sources.map((source, index) => (
             <article key={`${source.documentId}:${source.passage}`}>
               <Button unstyled className="knowledge-result-title" aria-haspopup="dialog" onClick={() => openSource(source)}>
                 {ask ? `[${index + 1}] ` : ''}
                 {source.title}
               </Button>
-              <p className="knowledge-text">{source.excerpt}</p>
+              <div className="knowledge-result-meta">
+                {result.all && <span>{libraries.find((entry) => entry.id === source.libraryId)?.name ?? (zh ? '未知知识库' : 'Unknown library')}</span>}
+                <span>{zh ? `片段 ${source.passage + 1}` : `Passage ${source.passage + 1}`}</span>
+              </div>
+              <p className="knowledge-text">
+                <ResultExcerpt text={source.excerpt} query={result.query} />
+              </p>
             </article>
           ))}
         </section>
       ) : null}
     </section>
+  );
+}
+
+/** 很长的片段从命中处附近开始展示，语义命中则保留片段开头。 */
+function ResultExcerpt({ text, query }: { text: string; query: string }) {
+  const hit = knowledgeTextMatches(text, query).next().value;
+  if (!hit) return text;
+  const before = Array.from(text.slice(0, hit.index).replace(/\s+/gu, ' '));
+  return (
+    <>
+      {before.length > 40 ? '…' : ''}
+      {before.slice(-40).join('')}
+      <mark>{hit[0]}</mark>
+      {text.slice(hit.index + hit[0].length)}
+    </>
   );
 }
