@@ -173,6 +173,7 @@ export function toSafeAppShellImport(raw: Partial<AppShellSettings> | undefined)
     backgroundModeEnabled: typeof raw.backgroundModeEnabled === 'boolean' ? raw.backgroundModeEnabled : true,
     desktopNotificationsEnabled: typeof raw.desktopNotificationsEnabled === 'boolean' ? raw.desktopNotificationsEnabled : true,
     inputSuggestions: raw.inputSuggestions === undefined ? undefined : normalizeInputSuggestionSettings(raw.inputSuggestions),
+    followUpBehavior: raw.followUpBehavior === 'steer_now' ? 'steer_now' : 'queue',
     openAtLoginEnabled: typeof raw.openAtLoginEnabled === 'boolean' ? raw.openAtLoginEnabled : false,
     autoUpdateChannel: 'manual',
     defaultProjectId: typeof raw.defaultProjectId === 'string' ? raw.defaultProjectId : null,

@@ -71,7 +71,7 @@ const explanations: ReadonlyArray<readonly [codes: readonly string[], explanatio
     ['ASTRA_NATIVE_ACCEPTANCE_HYDRATION_PENDING'],
     ['暂时无法继续对话：Astra 尚未取得这次发送后的最新状态。请检查对话状态。', 'The conversation cannot continue until Astra receives the latest state after this send. Check the conversation status.', 'check'],
   ],
-  [['ASTRA_NATIVE_SUBMISSION_NOT_DISPATCHED'], ['这条消息尚未发送给 AI，正在等待发送确认。', 'This message has not been sent to the AI and is waiting for confirmation.']],
+  [['ASTRA_NATIVE_SUBMISSION_NOT_DISPATCHED'], ['这条消息尚未发送给 AI。', 'This message has not been sent to the AI.']],
   [
     ['ASTRA_CODEX_THREAD_WRITER_BUSY'],
     ['Codex 会话仍被另一个连接占用。请在原客户端关闭该会话后，重试这条消息。', 'Another connection is using this Codex conversation. Close the conversation in the original client, then retry this message.', 'retry'],
@@ -995,14 +995,7 @@ const explanations: ReadonlyArray<readonly [codes: readonly string[], explanatio
   ],
   [['ASTRA_RECOVERED_UNSENT_CONFIRMATION_REQUIRED'], ['恢复对话时发现这条消息尚未发送，请选择发送或取消。', 'This message was not sent before the conversation was restored. Choose to send or cancel it.']],
   [['ASTRA_CODEX_LOGIN_REQUIRED'], ['尚未登录 Codex，无法使用该服务。请在“设置 → AI 连接”中登录。', 'Codex is not signed in. Sign in under Settings → AI connections to use this service.', 'sign_in']],
-  [
-    ['ASTRA_CODEX_DEPENDENCY_UNAVAILABLE'],
-    [
-      '无法启动本机 Codex，订阅登录和模型连接暂不可用。请查看错误详情，并按官方安装指引安装或修复 Codex 后重新登录。',
-      'Codex could not start on this computer, so subscription sign-in and model connections are unavailable. See the error details and official installation guide, then install or repair Codex and sign in again.',
-      'settings',
-    ],
-  ],
+  [['ASTRA_CODEX_DEPENDENCY_UNAVAILABLE'], ['本机 Codex 启动失败。请查看原因，检查安装和运行配置。', 'Codex could not start. See the details and check the local installation and runtime settings.', 'settings']],
   [['ASTRA_CODEX_NOT_READY'], ['Codex 服务尚未就绪。请在“设置 → 模型供应商”中点击“重新连接 Codex”后再试。', 'Codex is not ready. Select Reconnect Codex under Settings → Model providers and try again.', 'model_settings']],
   [
     ['ASTRA_CODEX_UPDATE_EXTERNAL_INSTALLATION'],
@@ -1031,6 +1024,7 @@ const explanations: ReadonlyArray<readonly [codes: readonly string[], explanatio
   [['ASTRA_CODEX_LOGIN_TIMED_OUT'], ['登录等待超时，配置已保留。请重新登录。', 'Sign-in timed out. Your configuration is preserved; try again.', 'sign_in']],
   [['ASTRA_CODEX_LOGIN_FAILED'], ['这次 Codex 登录未完成，请重新登录；具体原因可查看详情。', 'This Codex sign-in did not complete. Sign in again and check the details for the cause.', 'sign_in']],
   [['ASTRA_CODEX_LOGIN_UNAVAILABLE'], ['这次 Codex 登录已失效，请重新发起登录。', 'This Codex sign-in is no longer available. Start a new sign-in.', 'sign_in']],
+  [['ASTRA_CODEX_MODEL_LIST_TIMEOUT'], ['读取 Codex 模型列表超时，请稍后重试。', 'Codex took too long to return the model list. Try again shortly.', 'retry']],
   [['ASTRA_CODEX_MODEL_SYNC_FAILED'], ['账号已登录，但订阅模型尚未同步成功。请检查网络和模型来源配置后重试。', 'Signed in, but subscription models have not synced. Check the network and model source configuration, then retry.', 'retry']],
   [
     ['ASTRA_CODEX_MODEL_CATALOG_FIXED'],
@@ -1332,7 +1326,10 @@ export function describeUserFacingError(error: unknown, language: UserFacingErro
     explanationChain.flatMap((item) => {
       /** 完整业务文案去除传输前缀后精确匹配，原始消息仍留在详情中。 */
       const message = unwrapAstraErrorMessage(item.message);
-      return explanations.filter(([codes]) => codes.includes(message) || (item.code && codes.includes(item.code)));
+      // 旧版本在启动阶段把模型列表超时封装为依赖不可用。仅识别明确的只读方法，原始诊断仍留在详情。
+      const legacyModelListTimeout = (item.code === 'ASTRA_CODEX_DEPENDENCY_UNAVAILABLE' || item.code === 'ASTRA_CODEX_RPC_TIMEOUT') && /\bapp-server request timed out: model\/list(?:。|$)/u.test(message);
+      const code = legacyModelListTimeout ? 'ASTRA_CODEX_MODEL_LIST_TIMEOUT' : item.code;
+      return explanations.filter(([codes]) => codes.includes(message) || (code && codes.includes(code)));
     })[0]?.[1] ?? translated;
   const details = chain
     .map((item) => [[item.code, item.message].filter(Boolean).join(': '), item.details].filter(Boolean).join('\n'))

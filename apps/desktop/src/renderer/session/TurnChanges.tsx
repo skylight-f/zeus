@@ -74,7 +74,7 @@ export function TurnChangeCard(props: {
       <header>
         <span className="session-turn-change-summary">
           <span className="session-turn-change-icon">
-            <Files aria-hidden="true" weight="regular" />
+            <Files aria-hidden="true" weight="duotone" />
           </span>
           <span>
             <span className="session-turn-change-heading">
@@ -151,10 +151,8 @@ export function TurnChangeCard(props: {
                   onClick={() => props.onReview?.(changeSet, file.id)}
                   disabled={!props.onReview}
                 >
-                  <FileTypeIcon path={file.newPath ?? file.oldPath ?? ''} />
-                  <span className="session-turn-change-path" data-icon-tooltip={displayPath(file)} data-file-status={file.changeType === 'binary' ? 'modified' : file.changeType}>
-                    {displayPath(file)}
-                  </span>
+                  <FileTypeIcon path={file.newPath ?? file.oldPath ?? ''} size={18} />
+                  <TurnChangePath file={file} />
                   <span className="session-turn-change-file-counts">
                     {file.addedLines ? <span className="session-change-added">+{file.addedLines}</span> : null}
                     {file.deletedLines ? <span className="session-change-deleted">-{file.deletedLines}</span> : null}
@@ -712,6 +710,20 @@ function changeSetTitle(changeSet: TurnChangeSet, language: SessionUiLanguage): 
   if (changeSet.state === 'conflicted') return zh ? `无法安全更新 ${subject}` : `Could not safely update ${subject}`;
   if (changeSet.state === 'unavailable') return zh ? '文件更改' : 'File changes';
   return zh ? `已记录 ${subject}的变更` : `Recorded changes to ${subject}`;
+}
+
+/** 目录优先让出空间；改名时完整路径仍在提示和读屏名称中。 */
+function TurnChangePath({ file }: { file: TurnChangeFile }) {
+  const path = displayPath(file);
+  const target = file.newPath ?? file.oldPath ?? path;
+  const name = target.slice(Math.max(target.lastIndexOf('/'), target.lastIndexOf('\\')) + 1);
+  const prefix = path.slice(0, path.length - name.length);
+  return (
+    <span className="session-turn-change-path" data-icon-tooltip={path} data-file-status={file.changeType === 'binary' ? 'modified' : file.changeType}>
+      {prefix ? <span className="session-turn-change-directory">{prefix}</span> : null}
+      <span className="session-turn-change-name">{name}</span>
+    </span>
+  );
 }
 
 function displayPath(file: TurnChangeFile): string {

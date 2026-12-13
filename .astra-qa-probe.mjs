@@ -19,10 +19,10 @@ const measureScript = `(() => {
   };
   const pill = document.querySelector('section[aria-label="消息发送状态"]') || document.querySelector('.session-turn-failure');
   const message = pill ? pill.querySelector('.session-turn-failure-message') : null;
-  const error = pill ? pill.querySelector('.session-message-delivery-error') : null;
+  const error = message?.querySelector(':scope > [data-astra-selectable="text"]') ?? message?.firstElementChild;
   const details = pill ? pill.querySelector('.application-error-details-link') : null;
   const actions = pill ? pill.querySelector('.session-message-delivery-actions') : null;
-  const button = actions ? actions.querySelector('button') : null;
+  const button = actions?.querySelector('button:not(.application-error-details-link)');
   const footer = document.querySelector('.session-queued-thread-footer');
   const state = footer ? footer.querySelector('.session-item-state') : null;
   const deleteButton = footer ? footer.querySelector('.session-queued-thread-delete') : null;
@@ -52,7 +52,18 @@ const measureScript = `(() => {
 async function waitForContent(win) {
   for (let attempt = 0; attempt < 40; attempt += 1) {
     const ready = await win.webContents.executeJavaScript(`Boolean(document.querySelector('.session-transcript, .session-turn-failure'))`);
-    if (ready) return true;
+    if (ready) {
+      // 会话挂载时文件图标可能还未解码。等待首帧真正绘制，再读取尺寸与画面。
+      return withTimeout(
+        win.webContents.executeJavaScript(`(async () => {
+          await document.fonts.ready;
+          await Promise.allSettled([...document.querySelectorAll('img.file-type-icon')].map((icon) => icon.decode()));
+          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          return true;
+        })()`),
+        5000,
+      );
+    }
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
   return false;

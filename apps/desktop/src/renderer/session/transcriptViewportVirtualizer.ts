@@ -457,11 +457,21 @@ export function useTranscriptViewportVirtualizer(input: {
       }
       if (invalidated) setLayoutRevision((revision) => revision + 1);
     }
-    setViewport((current) => ({
-      scopeKey: input.scopeKey,
-      scrollTop: current.scopeKey === input.scopeKey ? current.scrollTop : null,
-      viewportHeight: positiveMetric(container.clientHeight, current.viewportHeight),
-    }));
+  }, [input.containerRef, input.rowKeys, input.rowLayoutSignature, input.scopeKey, measureElement]);
+
+  // 流式文本会更新行签名，容器尺寸观察只随会话和行集合调整，避免逐字重建观察器。
+  useLayoutEffect(() => {
+    const container = input.containerRef.current;
+    if (!container) return;
+    const updateViewportHeight = () => {
+      const height = container.clientHeight;
+      setViewport((current) => {
+        const viewportHeight = positiveMetric(height, current.viewportHeight);
+        if (current.scopeKey !== input.scopeKey) return { scopeKey: input.scopeKey, scrollTop: null, viewportHeight };
+        return current.viewportHeight === viewportHeight ? current : { ...current, viewportHeight };
+      });
+    };
+    updateViewportHeight();
     if (typeof ResizeObserver !== 'function') return;
     const observer = new ResizeObserver(() => {
       const nextCache = conversationMeasurementCache(input.scopeKey);
@@ -476,12 +486,12 @@ export function useTranscriptViewportVirtualizer(input: {
       } else {
         nextCache.width = nextWidth;
       }
-      setViewport((current) => ({ ...current, viewportHeight: positiveMetric(container.clientHeight, current.viewportHeight) }));
+      updateViewportHeight();
       if (input.isFollowingLatest?.()) input.onFollowingLatestGeometryChange?.();
     });
     observer.observe(container);
     return () => observer.disconnect();
-  }, [input.containerRef, input.isFollowingLatest, input.onFollowingLatestGeometryChange, input.rowKeys, input.rowLayoutSignature, input.scopeKey, measureElement]);
+  }, [input.containerRef, input.isFollowingLatest, input.onFollowingLatestGeometryChange, input.rowKeys, input.scopeKey]);
 
   useLayoutEffect(() => {
     if (typeof ResizeObserver !== 'function') return;

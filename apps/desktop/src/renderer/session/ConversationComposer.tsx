@@ -2,10 +2,11 @@ import { classifyAssistantMessage } from '@astra/shared';
 import { type HTMLAttributes, type KeyboardEvent, type RefObject, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useHoverIntent } from '../ui/useHoverIntent.js';
 import { ChatCircleIcon as ChatCircle } from '@phosphor-icons/react/dist/csr/ChatCircle';
+import { PlayIcon as Play } from '@phosphor-icons/react/dist/csr/Play';
 import { ArrowUpIcon as ArrowUp } from '@phosphor-icons/react/dist/csr/ArrowUp';
 import { ModelBrainIcon } from './ModelBrainIcon.js';
 import { BrowserCommentPreview } from './BrowserCommentPreview.js';
-import { PaperclipIcon as Paperclip } from '@phosphor-icons/react/dist/csr/Paperclip';
+import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus';
 import { SquareIcon as Square } from '@phosphor-icons/react/dist/csr/Square';
 import { TargetIcon as Target } from '@phosphor-icons/react/dist/csr/Target';
 import { XIcon as X } from '@phosphor-icons/react/dist/csr/X';
@@ -21,6 +22,8 @@ import type {
   NativeTurnSettingsSelection,
 } from './sessionTypes.js';
 import { ComposerDropdown } from './ComposerDropdown.js';
+import { ComposerFollowUpActions, followUpActions, type FollowUpBehavior } from './ComposerFollowUpActions.js';
+import { isMacOSPlatform, platformShortcutLabel } from '../platform.js';
 import { ReasoningEffortControl } from './ReasoningEffortControl.js';
 import { PermissionModeControl } from './PermissionModeControl.js';
 import type { SessionUiLanguage } from './ThreadItemView.js';
@@ -40,7 +43,7 @@ import { StructuredComposerInput, type StructuredComposerSelection } from './Str
 import type { ComposerInputHandle } from './MarkdownComposerEditor.js';
 import { useInputSuggestion } from './useInputSuggestion.js';
 import { InputSuggestionButton } from './InputSuggestionControl.js';
-import { selectHasActiveProviderTurn } from './sessionSelectors.js';
+import { canResumeTerminalTurn, selectHasActiveProviderTurn, selectPendingExecutionMessage, selectLatestTurn } from './sessionSelectors.js';
 import { Button } from '../ui/Button.js';
 
 export type ComposerKeyIntent = 'submit' | 'newline' | 'escape' | 'ignore';
@@ -65,7 +68,9 @@ export interface ConversationComposerProps {
   textareaRef?: RefObject<ComposerInputHandle | null>;
   capabilities?: CodexConversationCapabilities | null;
   onDraftChange: (draft: string) => void;
-  onSubmit: (delivery: 'queue' | 'steer_now', settings?: NativeTurnSettingsSelection) => void | Promise<void>;
+  onContinueTurn?: (providerTurnId: string) => void | Promise<void>;
+  followUpBehavior?: FollowUpBehavior;
+  onSubmit: (delivery: FollowUpBehavior, settings?: NativeTurnSettingsSelection, expectedTurnId?: string) => void | Promise<void>;
   onInterrupt: (turnId: string) => void | Promise<void>;
   onChooseAttachments?: () => void | Promise<void>;
   onAddAttachments?: (attachments: NativeConversationAttachment[]) => void;
@@ -98,10 +103,9 @@ export interface ConversationComposerProps {
 const labels = {
   'zh-CN': {
     input: (provider: string) => `发送消息给 ${provider}`,
-    placeholder: '继续对话，Enter 发送，Shift+Enter 换行',
+    placeholder: '继续对话',
     send: '发送',
-    /** 空输入时，发送按钮明确提交当前可见建议。 */
-    sendSuggestion: '发送输入建议',
+    sendHint: 'Enter 发送，Shift+Enter 换行',
     stop: '停止',
     attach: '添加附件',
     removeAttachment: '移除附件',
@@ -120,10 +124,9 @@ const labels = {
   },
   'en-US': {
     input: (provider: string) => `Message ${provider}`,
-    placeholder: 'Continue the conversation. Enter to send, Shift+Enter for a newline.',
+    placeholder: 'Continue the conversation',
     send: 'Send',
-    /** 与中文一致说明直接发送建议的操作。 */
-    sendSuggestion: 'Send input suggestion',
+    sendHint: 'Enter to send, Shift+Enter for a new line',
     stop: 'Stop',
     attach: 'Add attachment',
     removeAttachment: 'Remove attachment',
@@ -157,6 +160,15 @@ export function ConversationComposer(props: ConversationComposerProps) {
   const [isComposing, setIsComposing] = useState(false);
   /** 输入 DOM 可复用，但草稿本地值必须跟随实际会话归属。 */
   const editorScopeKey = JSON.stringify([props.state.projectId, props.state.conversationId]);
+  /** 引用需随下一轮设置提交，普通引导不会携带这些调用意图。 */
+  const [referenceScope, setReferenceScope] = useState<string | null>(null);
+  const changeSelection = useCallback(
+    (selection: StructuredComposerSelection) => {
+      structuredSelectionRef.current = selection;
+      setReferenceScope(selection.composerTokens?.length ? editorScopeKey : null);
+    },
+    [editorScopeKey],
+  );
   /** 输入法组合中的本地文本不回写到其他会话。 */
   const [editorDraft, setEditorDraft] = useState({ key: editorScopeKey, text: props.state.draft });
   /** 切换的首帧即使用新会话草稿，避免旧本地值取消已保存的生成。 */
@@ -195,7 +207,9 @@ export function ConversationComposer(props: ConversationComposerProps) {
   /** 正文、附件或上下文均可组成待发送草稿。 */
   const hasDraft = editorValue.trim().length > 0 || hasAttachments || hasContextDraft;
   const goalInputActive = goalInputScope === editorScopeKey && !props.goal;
-  const sendBlocked = busy && (!pausing || goalInputActive);
+  const [continuingScope, setContinuingScope] = useState<string | null>(null);
+  const continuing = continuingScope === editorScopeKey;
+  const sendBlocked = continuing || (busy && (!pausing || goalInputActive));
   /** 使用当前草稿的字符数判断能否创建目标。 */
   const goalCount = goalInputActive ? [...editorValue.trim()].length : 0;
   const goalDraftValid = goalCount > 0 && goalCount <= 4_000;
@@ -250,23 +264,43 @@ export function ConversationComposer(props: ConversationComposerProps) {
     if (serviceTierSelectionValue(nextServiceTier) !== serviceTierSelectionValue(selectedServiceTier)) setSelectedServiceTier(nextServiceTier);
   }, [props.capabilities, props.runtimeSettings, props.state.snapshot?.nextTurnSettings, props.state.providerSettings?.effort, props.state.providerSettings?.model, selectedEffort, selectedModel, selectedServiceTier, settingsLoading]);
 
-  /** 正文为空且没有网页提交或批注时，普通附件可以与自动建议共存。 */
+  const latestTurn = useMemo(() => selectLatestTurn(props.state.turnsByProviderId), [props.state.turnsByProviderId]);
+  const resumeId = inputWritable && props.onContinueTurn && !goalInputActive && !hasDraft && latestTurn?.status === 'interrupted' && canResumeTerminalTurn(props.state) ? latestTurn.providerTurnId : null;
+  const resumeLabel = props.language === 'zh-CN' ? (continuing ? '正在继续…' : '继续') : continuing ? 'Continuing…' : 'Continue';
+
+  async function resumeTurn(): Promise<void> {
+    if (!resumeId || !props.onContinueTurn || continuing || composingRef.current) return;
+    setContinuingScope(editorScopeKey);
+    try {
+      await props.onContinueTurn(resumeId);
+    } catch (error) {
+      recordSystemMessage(systemScope, error, 'message_send', '继续对话失败。');
+    } finally {
+      setContinuingScope((scope) => (scope === editorScopeKey ? null : scope));
+    }
+  }
+
+  /** 队列或本地待接纳消息优先，未发送的附件也不能让上轮建议占用输入框。 */
   const suggestion = useInputSuggestion({
     state: props.state,
     conversationModelRef: effectiveModel,
     draft: editorValue,
-    // 待处理问题由后台读取权威状态；这里仅报告即时输入限制，避免落后的会话投影漏掉完成事件。
-    automaticEligible: inputWritable && !hasContextDraft && editorValue.length === 0 && !goalInputActive && !goalOperationBusy && !isComposing && !inputResources.processing,
+    automaticEligible:
+      !resumeId && !hasDraft && !props.state.activeTurnId && !props.state.queue?.submissions.some((entry) => ['queued', 'paused', 'dispatching', 'active'].includes(entry.status)) && !selectPendingExecutionMessage(props.state),
     settings: props.inputSuggestionSettings,
     generate: props.onGenerateInputSuggestion,
     eligible: inputWritable && !busy && !goalInputActive && !goalOperationBusy && !isComposing && !inputResources.processing,
   });
-  /** 有附件时，发送按钮使用当前草稿，灰字由用户先采纳。 */
-  const sendableSuggestion = editorValue.length === 0 && !hasAttachments ? suggestion.text : null;
-  /** 按钮启用与真正发送共用当前可提交的内容，生成中和空结果不计入。 */
-  const hasSendableContent = hasDraft || Boolean(sendableSuggestion?.trim());
-  /** 主会话运行中也允许把已生成的建议加入原有发送队列。 */
-  const showSendCommand = props.inputBlocked !== true && (goalInputActive || !active || hasSendableContent);
+  const followUp = active && inputWritable && !goalInputActive;
+  const canSteer = followUp && !busy && referenceScope !== editorScopeKey && props.state.transportState === 'ready' && canSteerActiveTurn(props.state);
+  const delivery = followUpActions(props.followUpBehavior, canSteer);
+  const showFollowUp = followUp && hasDraft;
+  const showStop = active || props.inputBlocked === true;
+  const queueFirst = delivery.primary === 'queue';
+  const followUpHint =
+    props.language === 'zh-CN'
+      ? `Enter ${queueFirst ? '排队' : '引导'}${delivery.alternate ? `，${platformShortcutLabel('⌘Enter')} ${queueFirst ? '引导' : '排队'}` : ''}`
+      : `Enter to ${queueFirst ? 'queue' : 'steer'}${delivery.alternate ? `, ${platformShortcutLabel('⌘Enter')} to ${queueFirst ? 'steer' : 'queue'}` : ''}`;
 
   useEffect(() => {
     // 拼音尚未上屏时由编辑器本地值持有组合文本，避免会话快照或草稿持久化回写打断输入法。
@@ -278,18 +312,14 @@ export function ConversationComposer(props: ConversationComposerProps) {
     setGoalInputScope(null);
   }, [props.goal]);
 
-  /** 发送按钮明确允许采纳灰字；输入框 Enter 沿用原有草稿发送行为。 */
-  function submit(nextDelivery: 'queue' | 'steer_now', acceptSuggestion = false): void {
-    // 附件尚在导入时不能提交，避免正文先发出而附件随后落回草稿。
-    if (!inputWritable || sendBlocked || (busy && nextDelivery === 'steer_now') || goalOperationBusy || isComposing || composingRef.current || inputResources.processing) return;
-    if (nextDelivery === 'queue' && !selectedCapability) return;
-    // 点击按钮后编辑器已失去焦点，使用核对空原文的事务；失败时不发送或清空候选。
-    if (acceptSuggestion && sendableSuggestion?.trim()) {
-      if (!textareaRef.current?.replaceDraft?.('', sendableSuggestion)) return;
-    } else if (!hasDraft) return;
-    suggestion.dismiss();
-    /** 采纳事务同步更新正文与引用后，再捕获发送内容，避免提交空正文。 */
+  /** 只提交用户实际编辑或明确采纳的内容，按键和按钮都校验同一轮次。 */
+  async function submit(nextDelivery: FollowUpBehavior): Promise<void> {
+    if (!hasDraft || !inputWritable || sendBlocked || goalOperationBusy || isComposing || composingRef.current || inputResources.processing) return;
     const structured = structuredSelectionRef.current;
+    if (nextDelivery === 'queue' && !settingsWritable) return;
+    if (nextDelivery === 'steer_now' && (!canSteer || structured.composerTokens?.length)) return;
+    const expectedTurnId = nextDelivery === 'steer_now' ? (props.state.activeTurnId ?? undefined) : undefined;
+    suggestion.dismiss();
     const settings =
       nextDelivery === 'queue' && effectiveModel
         ? {
@@ -310,14 +340,14 @@ export function ConversationComposer(props: ConversationComposerProps) {
           }
         : undefined;
     setInputResourceError(null);
-    void Promise.resolve()
-      .then(() => props.onSubmit(nextDelivery, settings))
-      .then(() => recoverInputOperation('message_send'))
-      .catch((error: unknown) => {
-        // 发送中的连接恢复与失败已经显示在原消息下；前置拒绝仍由系统消息承载。
-        if (error && typeof error === 'object' && handledMessageDeliveryErrors.has(error)) return;
-        recordSystemMessage(systemScope, error, 'message_send', '消息提交失败。');
-      });
+    try {
+      await props.onSubmit(nextDelivery, settings, expectedTurnId);
+      recoverInputOperation('message_send');
+    } catch (error) {
+      // 发送中的连接恢复与失败已经显示在原消息下，前置拒绝仍由系统消息承载。
+      if (error && typeof error === 'object' && handledMessageDeliveryErrors.has(error)) return;
+      recordSystemMessage(systemScope, error, 'message_send', '消息提交失败。');
+    }
   }
 
   /** 普通消息和目标共用会话草稿，输入法组词期间只更新本地文本。 */
@@ -341,12 +371,7 @@ export function ConversationComposer(props: ConversationComposerProps) {
     changeDraft(value);
   }
 
-  /** 切换后把焦点交给当前会话的输入框。 */
-  function changeGoalInput(open: boolean): void {
-    if (goalSubmitting) return;
-    setGoalInputScope(open ? editorScopeKey : null);
-    requestAnimationFrame(() => textareaRef.current?.focus());
-  }
+  const changeGoalInput = useGoalInputSwitch(textareaRef, editorScopeKey, goalInputActive, (open) => setGoalInputScope(open ? editorScopeKey : null), goalSubmitting);
 
   /** 服务端确认后消费已提交的正文，失败时保留草稿。 */
   async function setGoalObjective(objective: string): Promise<void> {
@@ -430,7 +455,9 @@ export function ConversationComposer(props: ConversationComposerProps) {
         void runGoalCommand(editorValue.trim());
         return;
       }
-      if (hasDraft) submit('queue');
+      const alternate = isMacOSPlatform() ? event.metaKey : event.ctrlKey;
+      const action = followUp && alternate ? delivery.alternate : delivery.primary;
+      if (hasDraft && action) void submit(action);
       return;
     }
     if (intent === 'escape' && goalInputActive) {
@@ -511,18 +538,17 @@ export function ConversationComposer(props: ConversationComposerProps) {
               />
             ) : null}
             <StructuredComposerInput
+              key={editorScopeKey}
               value={editorValue}
               onValueChange={changeDraft}
-              onSelectionChange={(selection) => {
-                structuredSelectionRef.current = selection;
-              }}
+              onSelectionChange={changeSelection}
               textareaRef={textareaRef}
               projectId={props.projectId}
               language={props.language}
               disabled={!inputWritable || sendBlocked || goalOperationBusy}
               ariaLabel={inputLabel}
-              ariaKeyShortcuts="Tab Enter Shift+Enter Escape Meta+A Control+A"
-              placeholder={props.inputBlocked ? copy.recoveredInputBlocked : copy.placeholder}
+              ariaKeyShortcuts={`Tab Enter Shift+Enter Escape Meta+A Control+A${delivery.alternate ? (isMacOSPlatform() ? ' Meta+Enter' : ' Control+Enter') : ''}`}
+              placeholder={props.inputBlocked ? copy.recoveredInputBlocked : followUp ? followUpHint : copy.placeholder}
               suggestion={suggestion.text}
               completion={suggestion.completion}
               onCompletionActiveChange={suggestion.onCompletionActiveChange}
@@ -556,13 +582,13 @@ export function ConversationComposer(props: ConversationComposerProps) {
             />
           </div>
         )}
-        <div className="session-composer-command-row">
+        <div className="session-composer-command-row" data-follow-up={showFollowUp || undefined}>
           <span className="session-composer-leading-actions">
             {/* 附件入口直接显示功能提示，禁用时仍可识别用途。 */}
             {props.onChooseAttachments ? (
               <IconTooltip label={copy.attach}>
                 <Button unstyled type="button" className="session-attachment-button" aria-label={copy.attach} aria-haspopup="menu" onClick={inputResources.chooseAttachments} disabled={!inputWritable || busy || inputResources.processing}>
-                  <Paperclip aria-hidden="true" weight="regular" />
+                  <PlusIcon aria-hidden="true" weight="bold" />
                 </Button>
               </IconTooltip>
             ) : null}
@@ -615,7 +641,7 @@ export function ConversationComposer(props: ConversationComposerProps) {
                   }}
                   disabled={props.readOnly === true || props.inputBlocked === true || goalOperationBusy || (props.goal ? !props.onOpenGoal : !props.onSetGoal)}
                 >
-                  <Target aria-hidden="true" weight={goalInputActive || props.goal ? 'fill' : 'regular'} />
+                  <Target aria-hidden="true" weight={goalInputActive || props.goal ? 'fill' : 'duotone'} />
                 </Button>
               </IconTooltip>
             ) : null}
@@ -714,15 +740,41 @@ export function ConversationComposer(props: ConversationComposerProps) {
                 />
               ) : null}
             </span>
+            {showFollowUp ? (
+              <ComposerFollowUpActions
+                language={props.language}
+                actions={delivery}
+                queueReady={settingsWritable}
+                disabled={sendBlocked || goalOperationBusy || inputResources.processing || isComposing}
+                onSubmit={(action) => {
+                  textareaRef.current?.focus({ preventScroll: true });
+                  void submit(action);
+                }}
+              />
+            ) : null}
             <span className="session-primary-command-slot" data-primary-command-slot="true">
-              {showSendCommand ? (
+              {resumeId ? (
                 <Button
                   unstyled
                   type="button"
                   className="session-send-button"
-                  aria-label={goalInputActive ? copy.createGoal : sendableSuggestion ? copy.sendSuggestion : copy.send}
-                  onClick={() => (goalInputActive ? setGoalObjective(editorValue) : submit('queue', true))}
-                  disabled={!inputWritable || !settingsWritable || sendBlocked || goalOperationBusy || inputResources.processing || (goalInputActive ? !goalDraftValid : !hasSendableContent)}
+                  aria-label={resumeLabel}
+                  title={resumeLabel}
+                  disabled={busy || continuing || goalOperationBusy || inputResources.processing || isComposing}
+                  aria-busy={continuing || undefined}
+                  onClick={() => void resumeTurn()}
+                >
+                  {continuing ? <span className="session-command-spinner" aria-hidden="true" /> : <Play aria-hidden="true" weight="fill" />}
+                </Button>
+              ) : !showStop || goalInputActive ? (
+                <Button
+                  unstyled
+                  type="button"
+                  className="session-send-button"
+                  aria-label={goalInputActive ? copy.createGoal : copy.send}
+                  data-icon-tooltip={goalInputActive ? copy.createGoal : copy.sendHint}
+                  onClick={() => (goalInputActive ? setGoalObjective(editorValue) : submit('queue'))}
+                  disabled={!inputWritable || !settingsWritable || sendBlocked || goalOperationBusy || inputResources.processing || (goalInputActive ? !goalDraftValid : !hasDraft)}
                   aria-busy={sendBlocked || goalOperationBusy || inputResources.processing || undefined}
                 >
                   {sendBlocked || goalOperationBusy || inputResources.processing ? <span className="session-command-spinner" aria-hidden="true" /> : <ArrowUp aria-hidden="true" weight="bold" />}
@@ -732,6 +784,7 @@ export function ConversationComposer(props: ConversationComposerProps) {
                   unstyled
                   type="button"
                   className="session-stop-button"
+                  data-icon-tooltip={copy.stop}
                   aria-label={busy ? (props.language === 'zh-CN' ? '正在暂停' : 'Pausing') : copy.stop}
                   aria-busy={busy || undefined}
                   onClick={() => props.state.activeTurnId && props.onInterrupt(props.state.activeTurnId)}
@@ -902,12 +955,26 @@ export function BrowserSubmissionAttachment(props: { submission: AstraBrowserPre
   );
 }
 
+/** 新建与已有会话只在用户切换目标模式的本次布局中交接焦点。 */
+export function useGoalInputSwitch(input: RefObject<ComposerInputHandle | null>, scope: string, active: boolean, setOpen: (open: boolean) => void, busy = false) {
+  const requested = useRef<{ scope: string; open: boolean } | null>(null);
+  useLayoutEffect(() => {
+    const next = requested.current;
+    requested.current = null;
+    if (next?.scope === scope && next.open === active) input.current?.focus();
+  }, [scope, active, input]);
+  return (open: boolean) => {
+    if (busy || open === active) return;
+    requested.current = { scope, open };
+    setOpen(open);
+  };
+}
+
 export function resolveComposerKeyIntent(input: { key: string; shiftKey: boolean; isComposing: boolean; keyCode?: number; repeat: boolean }): ComposerKeyIntent {
-  if (input.repeat) return 'ignore';
+  // 部分输入法结束选词时只保留 229，回车和退出键都应留给输入法。
+  if (input.repeat || input.isComposing || input.keyCode === 229) return 'ignore';
   if (input.key === 'Escape') return 'escape';
   if (input.key !== 'Enter') return 'ignore';
-  // Chromium 在部分输入法收尾按键上只保留 229，不能把该 Enter 当成发送。
-  if (input.isComposing || input.keyCode === 229) return 'ignore';
   return input.shiftKey ? 'newline' : 'submit';
 }
 
@@ -915,7 +982,7 @@ export function resolveComposerKeyIntent(input: { key: string; shiftKey: boolean
 export function canSteerActiveTurn(state: NativeSessionState): boolean {
   if (state.snapshot?.agent?.kind === 'antigravity' || state.snapshot?.agent?.kind === 'codebuddy') return false;
   const active = state.conversationState === 'active_prework' || state.conversationState === 'active_final_answer';
-  if (!active || !state.activeTurnId || state.startedTurnId !== state.activeTurnId) return false;
+  if (!active || !selectHasActiveProviderTurn(state)) return false;
   // 正式正文或正式计划完成后，用户看到的这一轮已经交付；Provider 的后台收尾不能继续开放“引导”。
   return !Object.values(state.items).some((item) => {
     if (item.turnId !== state.activeTurnId || item.status !== 'completed' || !item.text.trim()) return false;

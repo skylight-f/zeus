@@ -1,4 +1,4 @@
-import { ListChecksIcon as ListChecks } from '@phosphor-icons/react/dist/csr/ListChecks';
+import { ClipboardTextIcon as ClipboardText } from '@phosphor-icons/react/dist/csr/ClipboardText';
 import type { NativeCollaborationMode } from './sessionTypes.js';
 import type { SessionUiLanguage } from './ThreadItemView.js';
 import { IconTooltip } from '../ui/IconTooltip.js';
@@ -45,7 +45,7 @@ export function CollaborationModeControl(props: {
         onClick={() => props.onChange(plan ? 'default' : 'plan')}
       >
         <span className="session-collaboration-mode-icon" aria-hidden="true">
-          <ListChecks weight={plan ? 'bold' : 'regular'} />
+          <ClipboardText weight={plan ? 'fill' : 'duotone'} />
         </span>
       </Button>
     </IconTooltip>

@@ -73,6 +73,9 @@ export function InputSuggestionButton(props: { suggestion: SuggestionState; draf
   const previewRef = props.suggestion.previewRef;
   /** 展开状态反映原生浮层，关闭即放弃该候选。 */
   const [previewOpen, setPreviewOpen] = useState(false);
+  /** 明确采用灰字或后缀，鼠标和 Tab 使用同一个可撤销事务。 */
+  const readyToUse = Boolean(props.suggestion.text || props.suggestion.completion);
+  const useLabel = props.language === 'zh-CN' ? '采用输入建议' : 'Use input suggestion';
   /** 只有当前输入对应的手动结果进入预览，空输入仍沿用灰字。 */
   const hasPreview = Boolean(props.suggestion.requestId && props.suggestion.polishedText && props.suggestion.sourceDraft !== null);
   useEffect(() => {
@@ -117,6 +120,11 @@ export function InputSuggestionButton(props: { suggestion: SuggestionState; draf
       : !props.suggestion.pending && failed && props.suggestion.retryAttempt > 0
         ? `${props.language === 'zh-CN' ? '自动重试后仍未成功。' : 'Automatic retry did not succeed. '}${outcomeMessage}`
         : outcomeMessage;
+  /** 发起时就把 Tab 和 Esc 交还给输入框，结果返回时不抢走用户已经移开的焦点。 */
+  function generateForEditor(): void {
+    props.inputRef.current?.focus({ preventScroll: true });
+    props.suggestion.requestManual();
+  }
   /** 提示说明点击时将执行的操作，图标不代替名称。 */
   const actionLabel = failed
     ? canRetry
@@ -134,27 +142,32 @@ export function InputSuggestionButton(props: { suggestion: SuggestionState; draf
         ? props.language === 'zh-CN'
           ? '取消生成'
           : 'Cancel generation'
-        : props.suggestion.text || hasPreview
-          ? props.language === 'zh-CN'
-            ? '重新生成输入建议'
-            : 'Regenerate input suggestion'
-          : props.language === 'zh-CN'
-            ? '生成输入建议'
-            : 'Generate input suggestion';
+        : readyToUse
+          ? useLabel
+          : hasPreview
+            ? props.language === 'zh-CN'
+              ? '重新生成输入建议'
+              : 'Regenerate input suggestion'
+            : props.draft.trim()
+              ? props.language === 'zh-CN'
+                ? '润色草稿'
+                : 'Polish draft'
+              : props.language === 'zh-CN'
+                ? '生成输入建议'
+                : 'Generate input suggestion';
   /** 读屏名称保留实际动作和状态，不重复解释快捷键操作。 */
   const label = [message, actionLabel].filter(Boolean).join(' ');
-  /** 生成期间统一显示简短状态，常态保留名称和快捷键，故障保留具体反馈。 */
-  const tooltip = props.suggestion.pending
-    ? props.suggestion.waitingForNetwork
-      ? message
-      : props.language === 'zh-CN'
-        ? '生成中...'
-        : 'Generating...'
-    : completing
-      ? message
-      : failed || !props.configured || props.suggestion.reason === 'no_change'
-        ? label
-        : [props.language === 'zh-CN' ? '输入建议' : 'Input suggestions', props.suggestion.available && (!props.draft || props.suggestion.completion || hasPreview) ? 'Tab' : ''].filter(Boolean).join(' · ');
+  /** 快捷键提示只在实际可采纳时出现，等待和失败状态保留对应动作。 */
+  const tooltip =
+    readyToUse || (hasPreview && previewOpen)
+      ? props.language === 'zh-CN'
+        ? 'Tab 采纳，Esc 忽略'
+        : 'Tab to accept, Esc to dismiss'
+      : props.suggestion.pending && !props.suggestion.waitingForNetwork
+        ? props.language === 'zh-CN'
+          ? '生成中，点击取消'
+          : 'Generating, click to cancel'
+        : label;
   // 容器标记忙碌，按钮保留取消操作，避免全局忙碌按钮样式追加圆点并屏蔽点击。
   return (
     <span className="session-suggestion-action" aria-busy={props.suggestion.pending || undefined}>
@@ -165,36 +178,39 @@ export function InputSuggestionButton(props: { suggestion: SuggestionState; draf
           type="button"
           className="session-suggestion-button"
           aria-label={label}
+          aria-keyshortcuts={readyToUse ? 'Tab Escape' : undefined}
           data-error={failed || undefined}
-          data-ready={hasPreview || undefined}
+          data-ready={hasPreview || readyToUse || undefined}
           aria-haspopup={hasPreview ? 'dialog' : undefined}
           aria-expanded={hasPreview ? previewOpen : undefined}
           aria-controls={hasPreview ? previewId : undefined}
-          disabled={!props.suggestion.available && !props.suggestion.pending && !failed}
+          disabled={!props.suggestion.available && !props.suggestion.pending && !failed && !readyToUse}
           onMouseDown={(event) => event.preventDefault()}
           onClick={(event) => {
             if (props.suggestion.pending) props.suggestion.dismiss(props.suggestion.requestId ?? undefined);
             else if (canRetry) {
               // 复用主动生成入口，立即进入加载状态；错误原因仍可在重试前悬停或聚焦查看。
               event.preventDefault();
-              props.suggestion.requestManual();
+              generateForEditor();
             } else if (failed)
               reportApplicationError(props.suggestion.cause ?? message, {
                 language: props.language === 'zh-CN' ? 'zh-CN' : 'en',
                 title: props.language === 'zh-CN' ? '输入建议生成失败' : 'Input suggestion failed',
                 showDetails: true,
               });
-            else {
-              // 每次点击都按当前输入生成，不通过原生按钮默认行为重开旧候选。
+            else if (readyToUse) {
+              if (props.suggestion.accept(props.inputRef.current)) props.inputRef.current?.focus();
+            } else {
+              // 没有可采纳的灰字时，按当前输入生成或润色。
               event.preventDefault();
-              props.suggestion.requestManual();
+              generateForEditor();
             }
           }}
           onKeyDown={(event) => {
-            if (event.key !== 'Escape') return;
+            if (event.key !== 'Escape' || (!readyToUse && !props.suggestion.requestId)) return;
             event.preventDefault();
             event.stopPropagation();
-            if (props.suggestion.requestId) props.suggestion.dismiss(props.suggestion.requestId);
+            props.suggestion.dismiss(readyToUse ? undefined : (props.suggestion.requestId ?? undefined));
           }}
         >
           {props.suggestion.pending ? (
@@ -203,6 +219,8 @@ export function InputSuggestionButton(props: { suggestion: SuggestionState; draf
             <ArrowClockwiseIcon aria-hidden="true" />
           ) : failed ? (
             <WarningCircleIcon aria-hidden="true" />
+          ) : readyToUse ? (
+            <kbd aria-hidden="true">Tab</kbd>
           ) : completing ? (
             <CompletionSparkle />
           ) : (
@@ -265,7 +283,7 @@ function InputSuggestionPreview(props: {
     }, []);
   }, [props.suggestion.sourceDraft, props.suggestion.polishedText, props.language]);
   /** 悬浮提示与读屏共用采用说明，预览正文不再重复展示。 */
-  const adoptionHint = props.language === 'zh-CN' ? '点击或按下 Tab 采用，可撤消' : 'Click or press Tab to use; you can undo this change';
+  const adoptionHint = props.language === 'zh-CN' ? '点击或按 Tab 采用，可撤销' : 'Click or press Tab to accept. You can undo this change.';
   if (!props.suggestion.polishedText || props.suggestion.sourceDraft === null) return null;
   return (
     <div

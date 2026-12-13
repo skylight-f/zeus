@@ -2,6 +2,12 @@ import { defaultTaskManagementStatusConfig, findAwaitingReleaseTaskStatus, match
 import './task-deadline.css';
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { GearSixIcon as GearSix } from '@phosphor-icons/react/dist/csr/GearSix';
+import { ColumnsIcon } from '@phosphor-icons/react/dist/csr/Columns';
+import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree';
+import { KanbanIcon } from '@phosphor-icons/react/dist/csr/Kanban';
+import { ListBulletsIcon } from '@phosphor-icons/react/dist/csr/ListBullets';
+import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass';
+import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus';
 import { type TaskBoardFilterGroup, type TaskManagementStatusDefinition } from '@astra/shared';
 import type {
   AiRuntimeSession,
@@ -338,8 +344,7 @@ export function TaskWorkspace(props: TaskWorkspaceProps) {
   const statusLineTitle = taskListLoading ? props.copy.taskListLoadingTitle : props.copy.taskListErrorTitle;
   const statusLineHelp = taskListLoading ? props.copy.taskListLoadingHelp : props.copy.taskListErrorHelp;
   const visibleTaskCountLabel = taskListLoading ? props.copy.taskListLoadingMeta : props.copy.taskListErrorRetry;
-  const columnViewActionLabel = isEnglishCopy ? 'Columns' : '列';
-  const moreViewActionLabel = isEnglishCopy ? 'More' : '更多';
+  const moreViewActionLabel = isEnglishCopy ? 'More task view actions' : '更多任务视图操作';
   const saveViewActionLabel = isEnglishCopy ? 'Save' : '保存';
   const resetColumnsActionLabel = isEnglishCopy ? 'Reset columns' : '恢复默认列';
   /** 一次清空搜索、标签和状态，恢复完整任务列表。 */
@@ -385,6 +390,7 @@ export function TaskWorkspace(props: TaskWorkspaceProps) {
         <section className="task-filter-workbench task-filter-toolbar task-table-toolbar task-table-primary-toolbar" aria-label={props.copy.filterAria}>
           <label className="task-filter-control-row task-filter-search task-toolbar-search" aria-label={props.copy.searchAria}>
             <span className="sr-only">{props.copy.searchTitle}</span>
+            <MagnifyingGlassIcon size={16} aria-hidden="true" />
             <input type="search" aria-label={props.copy.searchAria} placeholder={props.copy.searchTitle} value={props.searchQuery} onChange={(event) => props.onSearchChange(event.currentTarget.value)} />
           </label>
           <div className="task-filter-control-row task-filter-field task-table-status-segments" role="group" aria-label={props.copy.statusAria}>
@@ -417,9 +423,11 @@ export function TaskWorkspace(props: TaskWorkspaceProps) {
           <div className="task-table-view-actions" aria-label={isEnglishCopy ? 'Task view actions' : '任务视图动作'}>
             <div className="task-table-page-view-segments" role="group" aria-label={isEnglishCopy ? 'Task view' : '任务视图'}>
               <Button unstyled className="task-table-view-pill" type="button" aria-pressed={props.pageViewMode === 'list'} onClick={() => props.onPageViewModeChange('list')}>
+                <ListBulletsIcon size={16} aria-hidden="true" />
                 {isEnglishCopy ? 'List' : '列表'}
               </Button>
               <Button unstyled className="task-table-view-pill" type="button" aria-pressed={props.pageViewMode === 'board'} onClick={() => props.onPageViewModeChange('board')}>
+                <KanbanIcon size={16} aria-hidden="true" />
                 {isEnglishCopy ? 'Board' : '看板'}
               </Button>
             </div>
@@ -468,7 +476,7 @@ export function TaskWorkspace(props: TaskWorkspaceProps) {
                     aria-label={props.copy.fieldSettingsAria}
                     data-icon-tooltip={props.copy.fieldSettingsAria}
                   >
-                    <span className="task-table-field-settings-label">{columnViewActionLabel}</span>
+                    <ColumnsIcon size={18} aria-hidden="true" />
                   </Button>
                   <section id={fieldSettingsId} popover="auto" className="task-table-field-settings-popover" role="dialog" aria-label={props.copy.fieldSettingsAria}>
                     {/* 字段弹层是有边界的 popover：标题说明固定、字段列表独立滚动、底部恢复动作固定，避免在小分辨率下被裁切。 */}
@@ -524,8 +532,18 @@ export function TaskWorkspace(props: TaskWorkspaceProps) {
                   </Button>
                 ) : (
                   <div className="task-table-more-settings">
-                    <Button unstyled className="task-table-view-pill task-table-more-settings-trigger" type="button" aria-haspopup="menu" popoverTarget={moreSettingsId} disabled={!moreActionsAvailable} aria-disabled={!moreActionsAvailable}>
-                      {moreViewActionLabel}
+                    <Button
+                      unstyled
+                      className="task-table-view-pill task-table-more-settings-trigger"
+                      type="button"
+                      aria-label={moreViewActionLabel}
+                      data-icon-tooltip={moreViewActionLabel}
+                      aria-haspopup="menu"
+                      popoverTarget={moreSettingsId}
+                      disabled={!moreActionsAvailable}
+                      aria-disabled={!moreActionsAvailable}
+                    >
+                      <DotsThreeIcon size={20} weight="bold" aria-hidden="true" />
                     </Button>
                     {moreActionsAvailable ? (
                       <section ref={moreSettingsPopoverRef} id={moreSettingsId} popover="auto" className="task-table-view-more-panel" role="menu" aria-label={isEnglishCopy ? 'More task view actions' : '更多任务视图动作'}>
@@ -555,6 +573,7 @@ export function TaskWorkspace(props: TaskWorkspaceProps) {
               </Button>
             ) : null}
             <Button unstyled className="task-table-new-task-button" type="button" onClick={props.onCreateTask} disabled={!props.activeProjectId || props.creatingTaskBusy} {...props.controlBusyProps(props.creatingTaskBusy)}>
+              <PlusIcon size={16} aria-hidden="true" />
               {props.copy.newTask}
             </Button>
           </span>

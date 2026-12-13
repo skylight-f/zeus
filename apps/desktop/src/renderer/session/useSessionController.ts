@@ -454,7 +454,7 @@ export interface SessionController {
   continueTerminalTurn(providerTurnId: string): Promise<NativeOperationAcceptance | void>;
   cancelPendingSend(clientUserMessageId: string): Promise<void>;
   editQueuedSubmission(submissionId: string, content: string, attachments?: NativeConversationAttachment[]): Promise<NativeQueueSnapshot>;
-  retryQueuedSubmission(submissionId: string): Promise<NativeQueueSnapshot>;
+  retryQueuedSubmission(submissionId: string, intent?: 'check' | 'continue'): Promise<NativeQueueSnapshot>;
   rerouteQueuedSubmission(submissionId: string, settings: NativeNextTurnSettings): Promise<NativeQueueSnapshot>;
   deleteQueuedSubmission(submissionId: string): Promise<NativeQueueSnapshot>;
   reorderQueue(orderedSubmissionIds: string[]): Promise<NativeQueueSnapshot>;
@@ -2958,7 +2958,14 @@ export function createSessionController(options: CreateSessionControllerOptions)
     if (!envelope || envelope.deliveryState === 'accepted') {
       throw new Error('这条本地消息已经不在待发送状态。');
     }
-    if (intent === 'check') {
+    // 在点击与执行之间可能已经拿到队列回执，此时只核对原请求，不能再从本地提交。
+    const hasReceipt =
+      envelope.deliveryState === 'uncertain' && (state.queue?.submissions.some((entry) => entry.clientUserMessageId === clientUserMessageId) || state.snapshot?.submissions.some((entry) => entry.clientUserMessageId === clientUserMessageId));
+    if (intent === 'check' || hasReceipt) {
+      // 同一会话逐条核对，多条消息等待时立即收起当前消息的操作，避免连点。
+      if (envelope.deliveryState === 'uncertain' && pendingSendReconcileRun) {
+        dispatch({ type: 'send_reconcile_progress', clientUserMessageId, attempt: 1, maxAttempts: pendingSendReconcileAttempts });
+      }
       schedulePendingSendReconcile(envelope);
       return;
     }
@@ -4049,9 +4056,11 @@ export function createSessionController(options: CreateSessionControllerOptions)
         return queue;
       });
     },
-    retryQueuedSubmission(submissionId) {
+    retryQueuedSubmission(submissionId, intent = 'continue') {
+      // 即便核对期间变为「未发送」，本次只读操作也不能顺势发出替代提交。
+      const checkOnly = intent === 'check' || state.queue?.submissions.some((entry) => entry.id === submissionId && entry.pausedReason === 'outcome_unknown');
       return runOperation(
-        `queue:retry:${submissionId}`,
+        `queue:${checkOnly ? 'check' : 'retry'}:${submissionId}`,
         async () => {
           /** 每次重试先取得真实状态，原消息可能在报错后已经被接收。 */
           const queue = await options.client.recoverNativeQueue(options.projectId, options.conversationId, 'check');
@@ -4064,6 +4073,7 @@ export function createSessionController(options: CreateSessionControllerOptions)
             await applyAuthoritativeSnapshot(await loadConversationForHydration());
             return state.queue ?? queue;
           }
+          if (checkOnly) return queue;
           // 服务端在同一事务内再次核对未发送证据和队首身份，防止检查后的竞态。
           /** 服务端已建立替代提交，旧失败气泡应与旧提交一起退出待发区。 */
           const replacementQueue = await options.client.retryNativeQueuedSubmission(options.projectId, options.conversationId, submissionId);

@@ -1,5 +1,8 @@
 import { platformShortcutLabel } from '../platform.js';
-import { type FormEvent, useLayoutEffect, useRef, useState } from 'react';
+import { type FormEvent, useId, useLayoutEffect, useRef, useState } from 'react';
+import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown';
+import { PlayIcon } from '@phosphor-icons/react/dist/csr/Play';
+import { QueueIcon } from '@phosphor-icons/react/dist/csr/Queue';
 import { ArrowBendUpRightIcon as ArrowBendUpRight } from '@phosphor-icons/react/dist/csr/ArrowBendUpRight';
 import { ArrowDownIcon as ArrowDown } from '@phosphor-icons/react/dist/csr/ArrowDown';
 import { ArrowUpIcon as ArrowUp } from '@phosphor-icons/react/dist/csr/ArrowUp';
@@ -56,6 +59,10 @@ const labels = {
     save: '保存',
     cancel: '取消',
     steer: '引导到当前回复',
+    steerAction: '引导',
+    waitForHead: '只有队首消息可以引导，可先将这条消息上移',
+    savingOrder: '正在保存队列顺序',
+    resumeAction: '继续',
     steerHelp: '补充给当前回复，不中断当前执行',
     remove: '删除排队消息',
     moveUp: '上移排队消息',
@@ -83,6 +90,10 @@ const labels = {
     save: 'Save',
     cancel: 'Cancel',
     steer: 'Steer into the current response',
+    steerAction: 'Steer',
+    waitForHead: 'Move this message to the front of the queue to steer',
+    savingOrder: 'Saving queue order',
+    resumeAction: 'Resume',
     steerHelp: 'Add to the current response without interrupting it',
     remove: 'Delete queued message',
     moveUp: 'Move queued message up',
@@ -110,6 +121,8 @@ export function QueuedConversationMessages(props: QueuedConversationMessagesProp
   const copy = labels[props.language];
   /** 独立保存草稿，切换卡片时仍保留正在写入或失败的编辑。 */
   const [editingRows, setEditingRows] = useState<ReadonlyMap<string, NativeQueuedSubmission>>(() => new Map());
+  const listId = useId();
+  const [collapsed, setCollapsed] = useState(false);
   /** 连续点击同一个动作只提交一次，其他操作照常接收点击。 */
   const actionRef = useRef(new Set<string>());
   /** 写入进度只用于原按钮的反馈。 */
@@ -154,9 +167,13 @@ export function QueuedConversationMessages(props: QueuedConversationMessagesProp
   /** 同一条卡片只在首次出现时进入。 */
   const enteringIds = useNewItemMotionIds(queueIds);
   /** 辅助播报读取当前实际行序，隐藏或删除后不再报告旧位置。 */
-  const visibleQueueIds = queueIds.filter((id) => !exits.has(id));
+  const queuePositions = new Map(queueIds.filter((id) => !exits.has(id)).map((id, index) => [id, index + 1]));
+  const grouped = queuePositions.size > 1;
+  useLayoutEffect(() => {
+    if (!grouped) setCollapsed(false);
+  }, [grouped]);
   /** 调序位置与读屏计数均采用可见队列。 */
-  const reorderedIndex = reorderFeedback ? visibleQueueIds.indexOf(reorderFeedback.submissionId) : -1;
+  const reorderedPosition = reorderFeedback ? queuePositions.get(reorderFeedback.submissionId) : undefined;
   /** 历史只读会话不提供队列写入口。 */
   const writable = props.state.conversationState !== 'legacy_readonly';
 
@@ -200,12 +217,13 @@ export function QueuedConversationMessages(props: QueuedConversationMessagesProp
     /** 到达首尾后原方向禁用，消息本身接管焦点，不跳到另一条消息。 */
     const row = regionRef.current?.querySelector<HTMLElement>('[data-reordered="true"]');
     if (!row) return;
-    (button.isConnected ? button : row).focus({ preventScroll: true });
+    (button.isConnected && !button.disabled ? button : row).focus({ preventScroll: true });
     row.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [reorderFeedback, queue]);
 
   /** 错误由原卡片保留，其他卡片的操作不会覆盖它。 */
   function setActionError(id: string, message?: string): void {
+    if (message) setCollapsed(false);
     setActionErrors((current) => {
       if (current.get(id) === message) return current;
       const errors = new Map(current);
@@ -218,7 +236,8 @@ export function QueuedConversationMessages(props: QueuedConversationMessagesProp
   /** 进入编辑态时优先恢复用户在 Composer 中实际输入的草稿。 */
   function startEdit(submission: NativeQueuedSubmission): void {
     const identity = queuedSubmissionIdentity(submission);
-    setEditingRows((current) => new Map([...current].filter(([id]) => actionRef.current.has(`edit:${id}`) || actionErrors.has(id) || !queueIds.includes(id)).concat([[identity, submission]])));
+    // 切换编辑目标时保留其他卡片内未保存的正文、附件和撤销历史。
+    setEditingRows((current) => new Map(current).set(identity, submission));
     setActionError(identity);
     setReorderFeedback(null);
   }
@@ -235,7 +254,12 @@ export function QueuedConversationMessages(props: QueuedConversationMessagesProp
     /** 保存期间允许编辑别的卡片；旧回执只关闭自己打开的编辑框。 */
     const identity = queuedSubmissionIdentity(submission);
     const saved = await runAction(submission, 'edit', () => props.onEdit?.(submission.id, content.trim(), attachments));
-    if (saved) cancelEdit(identity);
+    if (saved) {
+      // 只在用户仍留在原编辑区时归还焦点，避免较晚的保存结果干扰下一条输入。
+      const row = listRef.current?.querySelector(`[data-list-motion-id="${CSS.escape(identity)}"]`);
+      if (row?.contains(document.activeElement)) editFocusRef.current = identity;
+      cancelEdit(identity);
+    }
   }
 
   /** 点击引导或删除即开始退出，拒绝时在当前队列位置反向展开。 */
@@ -296,12 +320,22 @@ export function QueuedConversationMessages(props: QueuedConversationMessagesProp
   /** 最后一条退出时保留可见表面完成过渡。 */
   const panel = (
     <PopoverSurface ref={regionRef} className="session-queued-messages" data-queue-restoring={visibleRows.some((submission) => actionErrors.has(queuedSubmissionIdentity(submission))) || undefined} role="region" aria-label={copy.region}>
-      <h2 className="session-sr-only">{copy.heading(visibleQueueIds.length)}</h2>
+      <h2 className={grouped ? 'session-queue-heading' : 'session-sr-only'}>
+        {grouped ? (
+          <Button unstyled type="button" aria-expanded={!collapsed} aria-controls={listId} onClick={() => setCollapsed((value) => !value)}>
+            <QueueIcon aria-hidden="true" />
+            {copy.heading(queuePositions.size)}
+            <CaretDownIcon aria-hidden="true" />
+          </Button>
+        ) : (
+          copy.heading(queuePositions.size)
+        )}
+      </h2>
       <output className="session-sr-only" aria-live="polite" aria-atomic="true">
-        {reorderedIndex >= 0 ? copy.reordered(reorderedIndex + 1, visibleQueueIds.length) : ''}
+        {reorderedPosition ? copy.reordered(reorderedPosition, queuePositions.size) : ''}
       </output>
-      <ol ref={listRef}>
-        {rows.map((submission) => {
+      <ol ref={listRef} id={listId} hidden={grouped && collapsed}>
+        {rows.map((submission, rowIndex) => {
           /** 编辑、动画和反馈跨越本地投影和权威提交的交接。 */
           const identity = queuedSubmissionIdentity(submission);
           /** 只退出本次操作的卡片，后续卡片仍可点击。 */
@@ -312,15 +346,16 @@ export function QueuedConversationMessages(props: QueuedConversationMessagesProp
           const steering = actions.has(`steer:${identity}`);
           const deleting = actions.has(`delete:${identity}`);
           const editing = editingRows.has(identity);
-          const leftQueue = !queueIds.includes(identity);
+          const leftQueue = !exiting && !queuePositions.has(identity);
           /** 旧暂停卡片保留明确继续入口；活动回复和未知送达不能从这里绕过。 */
           const resumable =
             submission.status === 'paused' &&
             submission.pausedReason === 'interrupted' &&
             reorderableQueue[0]?.id === submission.id &&
             (props.state.queue?.state.type === 'idle' || (props.state.queue?.state.type === 'paused' && props.state.queue.state.reason === 'interrupted'));
-          /** 前端保留引导入口，队首和轮次是否可接收由服务端核对。 */
+          /** 以包含隐藏成员的完整顺序判断队首，服务端仍会在派发前复核。 */
           const steerTurnId = submission.status === 'queued' ? props.state.activeTurnId : null;
+          const steerBlocked = !resumable && (ordering.saving || reorderableQueue[0]?.id !== submission.id);
           /** 中断后继续原队列，活动轮次使用点击时显示的轮次。 */
           const sendAction = resumable ? props.onResumeQueue : steerTurnId && props.onSendNow ? () => props.onSendNow?.(submission.id, steerTurnId) : undefined;
           /** 操作名称明确区分引导当前回复与继续整个队列。 */
@@ -363,8 +398,16 @@ export function QueuedConversationMessages(props: QueuedConversationMessagesProp
                     />
                   ) : (
                     <div className="session-queued-message-content" data-icon-tooltip={queuedMessageAccessiblePreview(submission, copy.attachmentOnly, props.language)}>
-                      <Clock aria-hidden="true" weight="regular" />
-                      <span className="session-queued-message-state">{submission.status === 'paused' ? copy.paused : copy.queued}</span>
+                      {grouped && submission.status === 'queued' ? (
+                        <span className="session-queue-position" aria-hidden="true">
+                          {queuePositions.get(identity) ?? rowIndex + 1}
+                        </span>
+                      ) : (
+                        <>
+                          <Clock aria-hidden="true" weight="regular" />
+                          <span className="session-queued-message-state">{submission.status === 'paused' ? copy.paused : copy.queued}</span>
+                        </>
+                      )}
                       {textPreview ? <span className="session-queued-message-preview">{textPreview}</span> : null}
                       {attachments.length > 0 ? (
                         <span className="session-queued-message-attachment-summary" data-attachment-only={!textPreview || undefined}>
@@ -381,20 +424,6 @@ export function QueuedConversationMessages(props: QueuedConversationMessagesProp
                           <PencilSimple aria-hidden="true" />
                         </Button>
                       ) : null}
-                      {sendAction ? (
-                        <Button
-                          unstyled
-                          type="button"
-                          className="session-queued-message-steer"
-                          data-busy-behavior="background"
-                          busy={resumable ? actions.has(`resume:${identity}`) : steering}
-                          data-icon-tooltip={sendLabel}
-                          aria-label={`${sendLabel}. ${resumable ? copy.resumeHelp : copy.steerHelp}`}
-                          onClick={() => void runAction(submission, resumable ? 'resume' : 'steer', sendAction)}
-                        >
-                          <ArrowBendUpRight aria-hidden="true" weight="bold" />
-                        </Button>
-                      ) : null}
                       {props.onDelete ? (
                         <Button
                           unstyled
@@ -409,14 +438,31 @@ export function QueuedConversationMessages(props: QueuedConversationMessagesProp
                           <Trash aria-hidden="true" />
                         </Button>
                       ) : null}
-                      {canMoveUp ? (
-                        <Button unstyled type="button" data-icon-tooltip={copy.moveUp} aria-label={copy.moveUp} onClick={(event) => reorder(submission, -1, event.currentTarget)}>
+                      {props.onReorder && grouped ? (
+                        <Button unstyled type="button" disabled={!canMoveUp} data-icon-tooltip={copy.moveUp} aria-label={copy.moveUp} onClick={(event) => reorder(submission, -1, event.currentTarget)}>
                           <ArrowUp aria-hidden="true" />
                         </Button>
                       ) : null}
-                      {canMoveDown ? (
-                        <Button unstyled type="button" data-icon-tooltip={copy.moveDown} aria-label={copy.moveDown} onClick={(event) => reorder(submission, 1, event.currentTarget)}>
+                      {props.onReorder && grouped ? (
+                        <Button unstyled type="button" disabled={!canMoveDown} data-icon-tooltip={copy.moveDown} aria-label={copy.moveDown} onClick={(event) => reorder(submission, 1, event.currentTarget)}>
                           <ArrowDown aria-hidden="true" />
+                        </Button>
+                      ) : null}
+                      {sendAction ? (
+                        <Button
+                          unstyled
+                          type="button"
+                          className="session-queued-message-steer"
+                          data-busy-behavior="background"
+                          busy={resumable ? actions.has(`resume:${identity}`) : steering}
+                          disabled={steerBlocked}
+                          data-icon-tooltip={steerBlocked ? (ordering.saving ? copy.savingOrder : copy.waitForHead) : sendLabel}
+                          aria-label={`${sendLabel}. ${resumable ? copy.resumeHelp : copy.steerHelp}`}
+                          aria-description={steerBlocked ? (ordering.saving ? copy.savingOrder : copy.waitForHead) : undefined}
+                          onClick={() => void runAction(submission, resumable ? 'resume' : 'steer', sendAction)}
+                        >
+                          {resumable ? <PlayIcon aria-hidden="true" weight="fill" /> : <ArrowBendUpRight aria-hidden="true" weight="bold" />}
+                          <span>{resumable ? copy.resumeAction : copy.steerAction}</span>
                         </Button>
                       ) : null}
                     </footer>
@@ -530,6 +576,7 @@ function QueuedMessageEditor(props: {
         onChange={(event) => setDraft(event.currentTarget.value)}
         onPaste={inputResources.handlePaste}
         onKeyDown={(event) => {
+          if (event.defaultPrevented || event.repeat || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
           inputResources.handlePasteShortcut(event);
           if (props.busy) return;
           if (event.key === 'Escape') {

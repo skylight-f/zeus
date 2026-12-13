@@ -1,6 +1,6 @@
 import { RuntimeCopyButton } from './RuntimeDetails.js';
 import { IconTooltip } from '../ui/IconTooltip.js';
-import { HugeiconsIcon, type HugeiconsIconName } from '../ui/HugeiconsIcon.js';
+import { WorkspaceIcon, type WorkspaceIconName } from '../ui/WorkspaceIcon.js';
 import { Collapsible } from '../ui/Collapsible.js';
 import { MotionPresence } from '../ui/MotionPresence.js';
 import { useMotionPresence } from '../ui/useMotionPresence.js';
@@ -94,12 +94,12 @@ function SessionBranchCard(props: { kind: 'source' | 'current'; zh: boolean; bra
   const value = copyableBranch ?? (props.branches?.some((entry) => entry.branch) ? props.branches.map((entry) => `${entry.branch ?? (props.zh ? '未记录' : 'Not recorded')} (${entry.repositoryRelativePath})`).join(' · ') : props.emptyLabel);
   return (
     <div className="session-quick-actions-row is-static session-quick-actions-branch">
-      <HugeiconsIcon name={props.kind === 'source' ? 'sourceBranch' : 'branch'} />
+      <WorkspaceIcon name={props.kind === 'source' ? 'sourceBranch' : 'branch'} />
       <span className="session-quick-actions-copy">
         <small>{label}</small>
         <strong title={value}>{value}</strong>
       </span>
-      {copyableBranch ? <RuntimeCopyButton text={copyableBranch} label={props.zh ? `复制${label}` : `Copy ${label.toLowerCase()}`} copiedLabel={props.zh ? `${label}已复制` : `${label} copied`} icon={<HugeiconsIcon name="copy" />} /> : null}
+      {copyableBranch ? <RuntimeCopyButton text={copyableBranch} label={props.zh ? `复制${label}` : `Copy ${label.toLowerCase()}`} copiedLabel={props.zh ? `${label}已复制` : `${label} copied`} icon={<WorkspaceIcon name="copy" />} /> : null}
     </div>
   );
 }
@@ -186,7 +186,7 @@ export function SessionQuickActionsCard(props: SessionQuickActionsCardProps) {
   /** 只区分是否有未提交更改，不读取或显示文件数及差异行数。 */
   const dirty = summary?.dirty ?? false;
   /** 交付行用图形和语义色区分 Git 状态，完整含义供悬停和读屏读取。 */
-  const deliveryStatus: { icon: HugeiconsIconName; state: string; label: string } =
+  const deliveryStatus: { icon: WorkspaceIconName; state: string; label: string } =
     openingDelivery?.conversationId === props.conversation.id
       ? { icon: 'loading', state: 'loading', label: zh ? '正在打开代码交付…' : 'Opening code delivery…' }
       : !summary && (workspaceState === 'idle' || workspaceState === 'loading')
@@ -474,7 +474,7 @@ export function SessionQuickActionsCard(props: SessionQuickActionsCardProps) {
           data-icon-tooltip={zh ? '环境与快捷操作' : 'Environment and quick actions'}
           onClick={() => setOpen((current) => !current)}
         >
-          <HugeiconsIcon name="computer" />
+          <WorkspaceIcon name="computer" />
         </Button>
       )}
 
@@ -505,11 +505,11 @@ export function SessionQuickActionsCard(props: SessionQuickActionsCardProps) {
 
                 <div className="session-quick-actions-list">
                   <div className="session-quick-actions-row is-static" data-icon-tooltip={cwd ?? undefined}>
-                    <HugeiconsIcon name="folder" />
+                    <WorkspaceIcon name="folder" />
                     <span className="session-quick-actions-copy">
                       <strong>{workingDirectoryLabel}</strong>
                     </span>
-                    {cwd ? <RuntimeCopyButton text={cwd} label={zh ? '复制工作目录' : 'Copy working directory'} copiedLabel={zh ? '工作目录已复制' : 'Working directory copied'} icon={<HugeiconsIcon name="copy" />} /> : null}
+                    {cwd ? <RuntimeCopyButton text={cwd} label={zh ? '复制工作目录' : 'Copy working directory'} copiedLabel={zh ? '工作目录已复制' : 'Working directory copied'} icon={<WorkspaceIcon name="copy" />} /> : null}
                   </div>
                   {cwd && window.astra?.openWorkingDirectory ? (
                     <SessionWorkingDirectoryLauncher
@@ -535,12 +535,12 @@ export function SessionQuickActionsCard(props: SessionQuickActionsCardProps) {
 
                   {subagentCount > 0 && props.onOpenSubagents ? (
                     <Button unstyled type="button" className="session-quick-actions-row" onClick={(event) => openSubagents(event.currentTarget)}>
-                      <HugeiconsIcon name="users" />
+                      <WorkspaceIcon name="users" />
                       <span className="session-quick-actions-copy">
                         <strong>{zh ? '智能体' : 'Agents'}</strong>
                         <small>{zh ? `${subagentCount} 个线程` : `${subagentCount} ${subagentCount === 1 ? 'thread' : 'threads'}`}</small>
                       </span>
-                      <HugeiconsIcon name="external" />
+                      <WorkspaceIcon name="external" />
                     </Button>
                   ) : null}
 
@@ -553,7 +553,7 @@ export function SessionQuickActionsCard(props: SessionQuickActionsCardProps) {
                       aria-pressed={props.sideQuestionOpen ?? false}
                       onClick={(event) => toggleTool(event.currentTarget, props.onToggleSideQuestion)}
                     >
-                      <HugeiconsIcon name="chat" />
+                      <WorkspaceIcon name="chat" />
                       <span className="session-quick-actions-copy">
                         <strong>{zh ? '侧边栏会话' : 'Sidebar conversation'}</strong>
                       </span>
@@ -570,7 +570,7 @@ export function SessionQuickActionsCard(props: SessionQuickActionsCardProps) {
                     data-icon-tooltip={platformShortcutLabel('⌘⇧B')}
                     onClick={(event) => toggleTool(event.currentTarget, props.onToggleBrowser)}
                   >
-                    <HugeiconsIcon name="browser" />
+                    <WorkspaceIcon name="browser" />
                     <span className="session-quick-actions-copy">
                       <strong>{zh ? '浏览器' : 'Browser'}</strong>
                     </span>
@@ -587,7 +587,7 @@ export function SessionQuickActionsCard(props: SessionQuickActionsCardProps) {
                       data-icon-tooltip="Ctrl+`"
                       onClick={(event) => toggleTool(event.currentTarget, props.onToggleTerminal)}
                     >
-                      <HugeiconsIcon name="terminal" />
+                      <WorkspaceIcon name="terminal" />
                       <span className="session-quick-actions-copy">
                         <strong>{zh ? '会话终端' : 'Conversation terminal'}</strong>
                       </span>
@@ -595,11 +595,11 @@ export function SessionQuickActionsCard(props: SessionQuickActionsCardProps) {
                   ) : null}
 
                   <Button unstyled type="button" className="session-quick-actions-row" disabled={!canStartCodeReview} data-icon-tooltip={codeReviewUnavailableReason ?? undefined} onClick={openCodeReview}>
-                    <HugeiconsIcon name="review" />
+                    <WorkspaceIcon name="review" />
                     <span className="session-quick-actions-copy">
                       <strong>{zh ? '代码审查' : 'Code review'}</strong>
                     </span>
-                    <HugeiconsIcon name="external" />
+                    <WorkspaceIcon name="external" />
                   </Button>
 
                   <div className="session-quick-actions-delivery">
@@ -614,14 +614,14 @@ export function SessionQuickActionsCard(props: SessionQuickActionsCardProps) {
                       onPointerEnter={preloadDelivery}
                       onFocus={preloadDelivery}
                     >
-                      <HugeiconsIcon name="delivery" />
+                      <WorkspaceIcon name="delivery" />
                       <span className="session-quick-actions-copy">
                         <strong>{zh ? '代码交付' : 'Code delivery'}</strong>
                         {deliveryProgressError ? <small role="status">{zh ? '交付进度读取失败' : 'Delivery progress unavailable'}</small> : null}
                       </span>
                       {deliveryRun ? null : (
                         <IconTooltip label={deliveryStatus.label}>
-                          <HugeiconsIcon
+                          <WorkspaceIcon
                             name={deliveryStatus.icon}
                             role="img"
                             aria-hidden={false}

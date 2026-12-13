@@ -15,8 +15,13 @@ import { activityCategory, isActiveSessionTurn, isLiveActivityItem, isOperationa
 import { itemRole, type SessionUiLanguage, ThreadItemView, transcriptItemText, visibleThreadItemError } from './ThreadItemView.js';
 import { PlanSummary } from './PlanSummary.js';
 import { WifiHighIcon } from '@phosphor-icons/react/dist/csr/WifiHigh';
+import { ArrowDownIcon } from '@phosphor-icons/react/dist/csr/ArrowDown';
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight';
+import { ArrowClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowClockwise';
+import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass';
 import { CircleNotchIcon } from '@phosphor-icons/react/dist/csr/CircleNotch';
+import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info';
+import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle';
 import type {
   ConversationResource,
   ConversationResourcePreview,
@@ -49,12 +54,19 @@ import { reasoningSummaryStatus, SessionReasoningSummary } from './SessionReason
 import { SessionSweepText } from './SessionSweepText.js';
 import { AnsweredRequestHistory, isAnsweredUserInputRequest, type AnsweredRequestHistoryProps } from './AnsweredRequestHistory.js';
 import { newItemMotionDurationMs, useNewItemMotionIds } from '../ui/useNewItemMotion.js';
-import { captureTranscriptViewportAnchor, restoreTranscriptViewportAnchor, type TranscriptViewportAnchor, transcriptViewportReadingRowKey, useTranscriptViewportVirtualizer } from './transcriptViewportVirtualizer.js';
+import {
+  captureTranscriptViewportAnchor,
+  restoreTranscriptViewportAnchor,
+  type TranscriptViewportAnchor,
+  transcriptViewportEstimatedRowHeightPx,
+  transcriptViewportReadingRowKey,
+  useTranscriptViewportVirtualizer,
+} from './transcriptViewportVirtualizer.js';
 import { reportApplicationError, VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
 import { isImageResource } from './ConversationResources.js';
 import { ConversationImageResourcesContext } from './ConversationMarkdown.js';
 import { composerQueuedSubmissions, isUnacceptedTranscriptMessage, orderTranscriptItemsWithQueue, visibleQueuedSubmissions } from './conversationQueuePresentation.js';
-import { selectHasActiveProviderTurn, selectPendingExecutionMessage } from './sessionSelectors.js';
+import { canResumeTerminalTurn, selectHasActiveProviderTurn, selectLatestTurn, selectPendingExecutionMessage } from './sessionSelectors.js';
 import type { McpAppToolCall, McpAppToolResult } from './McpAppFrame.js';
 import { ConversationNavigation, mergeNavigationEntries, navigationRowKey, useConversationNavigation, type TranscriptNavigationEntry } from './ConversationNavigation.js';
 import { ReadingStateScope, useReadingSnapshot, useReadingState } from '../ui/readingState.js';
@@ -126,7 +138,7 @@ export interface ConversationTranscriptProps {
   onContinueTurn?: (providerTurnId: string) => void | Promise<void>;
   onReconnectCodex?: () => void | Promise<void>;
   onInterrupt?: (turnId: string) => void | Promise<void>;
-  onRetryQueuedSubmission?: (submissionId: string) => void | Promise<void>;
+  onRetryQueuedSubmission?: (submissionId: string, intent?: 'check' | 'continue') => void | Promise<void>;
   onRetryPendingSend?: (clientUserMessageId: string, intent: 'check' | 'continue') => void | Promise<void>;
   onCancelPendingSend?: (clientUserMessageId: string) => void | Promise<void>;
   onCancelQueuedSubmission?: (submissionId: string) => void | Promise<void>;
@@ -152,17 +164,6 @@ export interface SessionCreationStatus {
 const sessionConnectionSymbol = (
   <span className="session-connection-symbol" aria-hidden="true">
     <WifiHighIcon weight="regular" />
-  </span>
-);
-
-/** 会话错误和消息状态共用警示图标，不依赖背景颜色区分提示。 */
-const turnFailureSymbol = (
-  <span className="session-turn-failure-icon" aria-hidden="true">
-    <svg viewBox="0 0 24 24">
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7.5v5" />
-      <circle cx="12" cy="16.5" r="0.8" fill="currentColor" stroke="none" />
-    </svg>
   </span>
 );
 
@@ -333,11 +334,17 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
   );
   /** 首次失败捕获最近的真实正文位置，系统消息自身不成为锚点。 */
   useEffect(() => {
-    const latest = Object.values(props.state.items)
-      .filter((item) => (item.type === 'userMessage' || item.type === 'agentMessage') && item.transcript?.placement.order != null)
-      .sort((left, right) => left.transcript!.placement.order! - right.transcript!.placement.order!)
-      .at(-1);
-    setSystemMessageAnchor(systemScope, latest?.transcript?.placement.entryId ?? null);
+    // 收到流式增量时只查找最后一条正文，顺序相同沿用遍历中较晚的记录。
+    let lastOrder = -Infinity;
+    let entryId: string | null = null;
+    for (const item of Object.values(props.state.items)) {
+      if (item.type !== 'userMessage' && item.type !== 'agentMessage') continue;
+      const placement = item.transcript?.placement;
+      if (placement?.order == null || placement.order < lastOrder) continue;
+      lastOrder = placement.order;
+      entryId = placement.entryId;
+    }
+    setSystemMessageAnchor(systemScope, entryId);
   }, [systemScope, props.state.items]);
   /** 导航和预览共用会话外壳，不被正文滚动裁切。 */
   const shellRef = useRef<HTMLDivElement | null>(null);
@@ -345,10 +352,13 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
   const [navigationTargetKey, setNavigationTargetKey] = useState<string | null>(null);
   /** 仅在阅读位置跨过发言时更新当前刻度。 */
   const [activeNavigationKey, setActiveNavigationKey] = useState<string | null>(null);
-  /** 跳转读取失败留在当前工作面，不覆盖正文错误状态。 */
-
   /** 连续点击和会话切换后，旧读取错误不能覆盖当前目标。 */
   const navigationRequestRef = useRef(0);
+  /** 手动滚动或返回最新后，迟到的历史正文可以入缓存，但不能再移动当前视口。 */
+  const cancelNavigation = useCallback(() => {
+    navigationRequestRef.current += 1;
+    setNavigationTargetKey(null);
+  }, []);
   const containerRef = useRef<HTMLElement | null>(null);
   const latestContentMarkerRef = useRef<HTMLSpanElement | null>(null);
   const latestPositionFrameRef = useRef<number | null>(null);
@@ -367,6 +377,8 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
   latestVisibilityCallbackRef.current = props.onLatestContentVisibilityChange;
   /** 到达顶部再加载历史时，记录前插前的阅读点和分页游标。 */
   const historyPrependAnchorRef = useRef<(TranscriptViewportAnchor & { frozenCursor: string }) | null>(null);
+  /** 自动补读时只记录相邻正文的相对位置，不持有被虚拟列表回收的节点。 */
+  const navigationPreloadAnchorRef = useRef<{ rowKey: string; placeholders: string[]; offset: number } | null>(null);
   /** 显式开合过程时保持按钮的屏内位置，单位为 CSS 像素。 */
   const pendingProcessAnchorRef = useRef<{ trigger: HTMLButtonElement; top: number } | null>(null);
   const previousTurnIdRef = useRef<string | null>(null);
@@ -385,9 +397,6 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
   const initialLocalSubmissionRef = useRef(false);
   /** 冷读取等待正文；本地创建和读取失败仍可展示已有消息与恢复入口。 */
   const canRevealHistoryRef = useRef(false);
-  const trackedUserMessageRef = useRef<{ conversationId: string | null; key: string | null; initialized: boolean }>({ conversationId: null, key: null, initialized: false });
-  const awaitingReplyMessageIdsRef = useRef<Set<string>>(new Set());
-  const awaitingReplyConversationIdRef = useRef<string | null>(null);
   const trackedLocalSubmissionRef = useRef<{ conversationId: string | null; revision: number }>({ conversationId: null, revision: 0 });
   const userScrollIntentRef = useRef(false);
   const userScrollPointerActiveRef = useRef(false);
@@ -420,6 +429,8 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
   }, [scrollController]);
   const beginUserScrollIntent = useCallback(
     (pointerActive = false) => {
+      if (navigationTargetKey) cancelNavigation();
+      navigationPreloadAnchorRef.current = null;
       userScrollIntentRef.current = true;
       if (pointerActive) {
         userScrollPointerActiveRef.current = true;
@@ -429,7 +440,7 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
       }
       scheduleUserScrollIntentEnd();
     },
-    [scheduleUserScrollIntentEnd],
+    [cancelNavigation, navigationTargetKey, scheduleUserScrollIntentEnd],
   );
   const finishUserScrollPointerIntent = useCallback(() => {
     if (!userScrollPointerActiveRef.current) return;
@@ -456,15 +467,8 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
     if (historyReady && historyHydrated && props.state.projectId && props.state.conversationId) markConversationNavigationRenderReady(props.state.projectId, props.state.conversationId);
   }, [historyReady, historyHydrated, props.state.projectId, props.state.conversationId]);
   /** 最新轮次取实时状态，不能等待旧首屏快照刷新后才开放重试。 */
-  const latestTurn = useMemo(
-    () =>
-      Object.values(props.state.turnsByProviderId)
-        .toSorted((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id))
-        .at(-1),
-    [props.state.turnsByProviderId],
-  );
-  const canContinueTurn = props.onContinueTurn && !props.state.activeTurnId && !props.state.queue?.submissions.some((submission) => ['queued', 'paused', 'dispatching', 'active'].includes(submission.status));
-  const interruptedTurnId = latestTurn?.status === 'interrupted' ? latestTurn.providerTurnId : null;
+  const latestTurn = useMemo(() => selectLatestTurn(props.state.turnsByProviderId), [props.state.turnsByProviderId]);
+  const canContinueTurn = props.onContinueTurn && canResumeTerminalTurn(props.state);
   const queuedSubmissions = useMemo(() => visibleQueuedSubmissions(props.state.queue), [props.state.queue]);
   /** 正文与排队卡片使用同一轮次状态；接管的提交不能同时出现在会话时间线。 */
   const composerQueue = useMemo(
@@ -618,12 +622,8 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
     // 本地发送和实时回执共用同一入场资格；历史首次水合仍由动效钩子建立基线。
     [...(props.state.transcriptLiveItemKeys ?? []), ...items.filter((item) => item.optimistic).map((item) => item.key)],
   );
-  /** 输入样式也承载智能体来信，不能把后台来信当作当前用户发送。 */
-  const lastUserItem = [...items].reverse().find((entry) => `${entry.type}`.toLocaleLowerCase().includes('user'));
-  /** 可见输入身份仍用于消息样式和动画。 */
-  const lastUserKey = lastUserItem?.key;
-  /** 远程指令沿用当前滚动模式，保留静态阅读位置。 */
-  const lastInputFromAgent = Boolean(lastUserItem?.payload.subagentInput);
+  /** 最新用户消息只决定编辑入口，后台回执和历史补载不改变阅读模式。 */
+  const lastUserKey = items.findLast((entry) => `${entry.type}`.toLocaleLowerCase().includes('user'))?.key;
   const answeredRequests = useMemo(() => props.state.pendingRequests.filter(isAnsweredUserInputRequest), [props.state.pendingRequests]);
   // 当前状态始终读取完整会话事件，不受活动列表的展示筛选影响。
   const activeStatusKind = transcriptRunStatus(props.state);
@@ -846,13 +846,6 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
   const operationSummaryVisible = waitingForOperation && [...projectedTurnWorkKeyByTurn.keys(), ...Object.keys(turnSummaryAnchorKeyByTurn)].some(isPendingOperationTurn);
   const motionFocus = props.historyOnly ? null : resolveSessionMotionFocus(props.state, transcriptItems, showActiveStatus);
   const interactionAuthorityMissing = props.state.queue?.state.type === 'paused' && props.state.queue.state.reason === 'interaction_authority_missing' && Boolean(props.state.activeTurnId);
-  const awaitingReplyMessageIdsKey = items
-    .filter((item) => isOptimisticMessageAwaitingReply(item) && !recoveryRequiredSubmissionForItem(item, props.state.queue))
-    .map((item) => item.clientUserMessageId)
-    .filter((value): value is string => Boolean(value))
-    .join('\u0000');
-  const awaitingReplyMessageIds = useMemo(() => (awaitingReplyMessageIdsKey ? awaitingReplyMessageIdsKey.split('\u0000') : []), [awaitingReplyMessageIdsKey]);
-  const latestSubmittedMessageId = awaitingReplyMessageIds.at(-1) ?? null;
   const responseAnnotationsByItemId = useMemo(() => {
     const byItemId = new Map<string, ConversationResponseAnnotation[]>();
     for (const annotation of props.state.contextDraft.responseAnnotations) {
@@ -1029,6 +1022,51 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
     scheduleLatestContentVisibility,
   ]);
 
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    const previous = navigationPreloadAnchorRef.current;
+    navigationPreloadAnchorRef.current = null;
+    if (!container || !historyPositioned || isFollowingLatest() || navigationTargetKey || historyPrependAnchorRef.current || pendingProcessAnchorRef.current || userScrollPointerActiveRef.current || container.scrollTop === 0) return;
+
+    // 仅补偿上方占位被正文接管产生的剩余位移。新滚动在输入阶段放弃旧锚点。
+    if (previous && previous.placeholders.some((key) => turnRowsByKey.get(key)?.kind === 'item')) {
+      const row = viewportVirtualizer.rowElement(previous.rowKey);
+      if (row) {
+        const delta = row.getBoundingClientRect().top - container.getBoundingClientRect().top - previous.offset;
+        if (Math.abs(delta) >= 1) {
+          container.scrollTop += delta;
+          synchronizeTranscriptViewport(container);
+        }
+      }
+    }
+    // 只检查当前窗口中相邻的占位。以其下方已有正文为准，不用整段 scrollHeight，避免把尾部增量算在内。
+    const placeholders: string[] = [];
+    for (const slot of viewportVirtualizer.projection.slots) {
+      if (slot.kind === 'spacer') {
+        placeholders.length = 0;
+        continue;
+      }
+      const candidate = turnRowsByKey.get(slot.rowKey);
+      if (candidate?.kind === 'navigation_placeholder') {
+        if (!candidate.entry.loaded) placeholders.push(slot.rowKey);
+      } else if (placeholders.length) {
+        const row = viewportVirtualizer.rowElement(slot.rowKey);
+        const first = viewportVirtualizer.rowElement(placeholders[0]!);
+        if (!row || !first) break;
+        const top = container.getBoundingClientRect().top;
+        // 视口下方的预读不能移动上方仍在阅读的消息。
+        if (first.getBoundingClientRect().top > top) break;
+        const bounds = row.getBoundingClientRect();
+        if (bounds.bottom <= top) {
+          placeholders.length = 0;
+          continue;
+        }
+        navigationPreloadAnchorRef.current = { rowKey: slot.rowKey, placeholders, offset: bounds.top - top };
+        break;
+      }
+    }
+  }, [historyPositioned, isFollowingLatest, navigationTargetKey, synchronizeTranscriptViewport, turnRowsByKey, viewportVirtualizer.projection]);
+
   /** 根据可见内容保留阅读行，并更新对应的导航刻度。 */
   const updateVisibleReadingRow = useCallback(
     (container: HTMLElement) => {
@@ -1036,7 +1074,7 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
       if (!historyPositioned) return;
       const readingHistory = !isFollowingLatest();
       const rowKey = readingHistory || props.onLoadNavigation ? transcriptViewportReadingRowKey(container) : null;
-      setReadingRowKey(readingHistory ? rowKey : null);
+      setReadingRowKey(readingHistory ? (navigationPreloadAnchorRef.current?.rowKey ?? rowKey) : null);
       if (!props.onLoadNavigation) return;
       /** 底部留白仍属于最后一次发言。 */
       let next = rowKey ? (navigationKeyByRow.get(rowKey) ?? null) : (navigationEntries.at(-1)?.rowKey ?? null);
@@ -1084,7 +1122,7 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
   useLayoutEffect(() => {
     /** pinnedRowKeys 确保远处目标可以先挂载，再使用实际高度定位。 */
     const container = containerRef.current;
-    if (!container || !navigationTargetKey) return;
+    if (!container || !navigationTargetKey || isFollowingLatest()) return;
     /** 占位替换为真实用户消息时沿用同一行身份。 */
     const entry = navigationEntries.find((candidate) => candidate.rowKey === navigationTargetKey);
     /** 未加载目录先保留目标，真实卡片挂载后才完成定位。 */
@@ -1097,19 +1135,18 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
     setNavigationTargetKey(null);
     viewportVirtualizer.synchronizeViewport(container);
     scheduleLatestContentVisibility();
-  }, [navigationTargetKey, navigationEntries, expandedRowKeys, viewportVirtualizer.projection, scheduleLatestContentVisibility]);
+  }, [navigationTargetKey, navigationEntries, expandedRowKeys, isFollowingLatest, viewportVirtualizer.projection, scheduleLatestContentVisibility]);
 
   useLayoutEffect(() => {
     if (containerRef.current) updateVisibleReadingRow(containerRef.current);
   }, [viewportVirtualizer.projection, updateVisibleReadingRow]);
 
-  useEffect(() => {
-    navigationRequestRef.current += 1;
-    setNavigationTargetKey(null);
+  useLayoutEffect(() => {
+    cancelNavigation();
     return () => {
       navigationRequestRef.current += 1;
     };
-  }, [props.state.conversationId]);
+  }, [cancelNavigation, props.state.conversationId]);
 
   const maintainLatestPosition = useCallback(() => {
     /** 高度变化和贴底在绘制前同时生效，不能先显示新布局、下一帧再把整段正文拉回底部。 */
@@ -1211,24 +1248,30 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
   useEffect(() => {
     window.addEventListener('pointerup', finishUserScrollPointerIntent);
     window.addEventListener('pointercancel', finishUserScrollPointerIntent);
+    window.addEventListener('blur', finishUserScrollPointerIntent);
     return () => {
       window.removeEventListener('pointerup', finishUserScrollPointerIntent);
       window.removeEventListener('pointercancel', finishUserScrollPointerIntent);
+      window.removeEventListener('blur', finishUserScrollPointerIntent);
     };
   }, [finishUserScrollPointerIntent]);
 
   useEffect(
     () => () => {
       if (latestPositionFrameRef.current !== null && latestPositionFrameRef.current >= 0) cancelAnimationFrame(latestPositionFrameRef.current);
-      if (latestPositionFallbackTimerRef.current) clearTimeout(latestPositionFallbackTimerRef.current);
+      if (latestPositionFallbackTimerRef.current !== null) clearTimeout(latestPositionFallbackTimerRef.current);
       if (latestVisibilityFrameRef.current !== null) cancelAnimationFrame(latestVisibilityFrameRef.current);
-      // 缓存会话隐藏时会清理副作用并保留引用，重新显示后必须能安排新的测量。
+      // Activity 隐藏后保留引用。只保留阅读模式，取消的帧和已结束的手势不能阻塞下次显示。
+      latestPositionFrameRef.current = null;
+      latestPositionFallbackTimerRef.current = null;
+      latestPositionConvergenceRequestedRef.current = false;
       latestVisibilityFrameRef.current = null;
-      if (userScrollIntentTimerRef.current) clearTimeout(userScrollIntentTimerRef.current);
+      navigationPreloadAnchorRef.current = null;
+      clearUserScrollIntent();
       lastReportedLatestVisibilityRef.current = false;
       latestVisibilityCallbackRef.current?.(false);
     },
-    [],
+    [clearUserScrollIntent],
   );
 
   useLayoutEffect(() => {
@@ -1290,60 +1333,14 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
     }
     if (!container || revision <= tracked.revision) return;
     tracked.revision = revision;
+    // 仅本地提交恢复跟随。远端新消息、重连回放、队列状态和临时编号接管都沿用当前阅读位置。
+    cancelNavigation();
     clearUserScrollIntent();
-    const effect = scrollController.onMessageSubmitted();
-    if (effect.type === 'scroll_to_bottom') {
-      positionLatest(container);
+    if (scrollController.onMessageSubmitted().type === 'scroll_to_bottom') {
       setReturnToLatestVisible(false);
       maintainLatestPosition();
     }
-  }, [clearUserScrollIntent, maintainLatestPosition, positionLatest, props.localSubmissionRevision, props.state.conversationId, scrollController]);
-
-  useLayoutEffect(() => {
-    const container = containerRef.current;
-    const conversationId = props.state.conversationId;
-    if (awaitingReplyConversationIdRef.current !== conversationId) {
-      awaitingReplyConversationIdRef.current = conversationId;
-      awaitingReplyMessageIdsRef.current = new Set();
-    }
-    const previousIds = awaitingReplyMessageIdsRef.current;
-    const newlyAwaitingIds = awaitingReplyMessageIds.filter((clientId) => !previousIds.has(clientId));
-    awaitingReplyMessageIdsRef.current = new Set(awaitingReplyMessageIds);
-    const newestSubmittedMessageId = newlyAwaitingIds.at(-1);
-    if (!container || !newestSubmittedMessageId) return;
-    // 首次水合带回的旧排队消息只按普通历史定位；只有当前工作面明确提交的新消息才建立新轮次锚点。
-    if (historyHydrated && !activeTurnTrackingInitializedRef.current) return;
-    clearUserScrollIntent();
-    const effect = scrollController.onMessageSubmitted();
-    if (effect.type === 'scroll_to_bottom') {
-      positionLatest(container);
-      setReturnToLatestVisible(false);
-      maintainLatestPosition();
-    }
-  }, [awaitingReplyMessageIds, clearUserScrollIntent, historyHydrated, maintainLatestPosition, positionLatest, props.state.conversationId, scrollController]);
-
-  useLayoutEffect(() => {
-    const container = containerRef.current;
-    const conversationId = props.state.conversationId;
-    if (!container || !historyHydrated || !conversationId) return;
-    const tracked = trackedUserMessageRef.current;
-    if (!tracked.initialized || tracked.conversationId !== conversationId) {
-      trackedUserMessageRef.current = { conversationId, key: lastUserKey ?? null, initialized: true };
-      return;
-    }
-    const previousKey = tracked.key;
-    tracked.key = lastUserKey ?? null;
-    if (!lastUserKey || lastUserKey === previousKey || lastInputFromAgent) return;
-
-    // 以可见用户消息身份作为发送锚点，覆盖“发送后很快被 accepted/完成，来不及进入 awaitingReply 列表”的快速路径。
-    clearUserScrollIntent();
-    const effect = scrollController.onMessageSubmitted();
-    if (effect.type === 'scroll_to_bottom') {
-      positionLatest(container);
-      setReturnToLatestVisible(false);
-      maintainLatestPosition();
-    }
-  }, [clearUserScrollIntent, historyHydrated, lastInputFromAgent, lastUserKey, maintainLatestPosition, positionLatest, props.state.conversationId, scrollController]);
+  }, [cancelNavigation, clearUserScrollIntent, maintainLatestPosition, props.localSubmissionRevision, props.state.conversationId, scrollController]);
 
   useEffect(() => {
     const resolution = resolveCompletedItemAnnouncement(completedAnnouncementTrackerRef.current, items, props.language);
@@ -1362,14 +1359,13 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
     }
     if (activeTurnId && previousTurnIdRef.current !== activeTurnId) {
       const effect = scrollController.onTurnStarted();
-      if (effect.type === 'scroll_to_bottom') {
-        positionLatest(container);
+      if (effect.type === 'scroll_to_bottom' && !userScrollIntentRef.current) {
         setReturnToLatestVisible(false);
         maintainLatestPosition();
       }
     }
     previousTurnIdRef.current = activeTurnId;
-  }, [activeTurnId, historyHydrated, latestSubmittedMessageId, maintainLatestPosition, positionLatest, scrollController]);
+  }, [activeTurnId, historyHydrated, maintainLatestPosition, scrollController]);
 
   useLayoutEffect(() => {
     maintainLatestPosition();
@@ -1390,10 +1386,11 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
 
   /** 用户主动展开过程时进入静态阅读，避免内容增高后的自动贴底移动入口。 */
   const beginProcessReading = useCallback(() => {
+    cancelNavigation();
     clearUserScrollIntent();
     scrollController.onExplicitHistoryRequest();
     setReturnToLatestVisible(true);
-  }, [clearUserScrollIntent, scrollController]);
+  }, [cancelNavigation, clearUserScrollIntent, scrollController]);
 
   /** 整轮开合时记录按钮位置，以便本次操作完成后保留入口。 */
   const setTranscriptRowExpanded = useCallback(
@@ -1790,7 +1787,7 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
           }}
         >
           <V2HistoryPageSentinel
-            key={props.state.conversationId}
+            key={`history:${props.state.conversationId}`}
             state={props.state}
             enabled={historyPagingArmed && !navigation.snapshot}
             onIntersectionChange={updateHistorySentinelIntersection}
@@ -1839,10 +1836,10 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
                   : 'Send a message to start a conversation.'}
             </p>
           ) : null}
-          {showCreationStatus && props.creationStatus ? <SessionCreationNotice key={props.state.conversationId} status={props.creationStatus} language={props.language} /> : null}
+          {showCreationStatus && props.creationStatus ? <SessionCreationNotice key={`creation:${props.state.conversationId}`} status={props.creationStatus} language={props.language} /> : null}
           {showActiveStatus && activeStatusKind && !(operationSummaryVisible && activeTurnId && isPendingOperationTurn(activeTurnId)) ? (
             <TranscriptActiveStatus
-              key={props.state.providerReconnectTurnId ?? activeTurnId ?? props.state.conversationId}
+              key={JSON.stringify(['run', props.state.conversationId, props.state.providerReconnectTurnId ?? activeTurnId])}
               language={props.language}
               kind={activeStatusKind}
               summaryText={props.state.currentReasoningItem?.turnId === activeTurnId ? latestReasoningSummaryText(props.state.currentReasoningItem) : undefined}
@@ -1855,14 +1852,13 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
             <ConversationNotice label={props.language === 'zh-CN' ? '连接失败' : 'Connection failed'}>
               <span>{props.language === 'zh-CN' ? '连接已断开。' : 'Connection lost.'}</span>
               {props.onReconnect ? (
-                <Button unstyled type="button" onClick={() => props.onReconnect?.()}>
-                  {props.language === 'zh-CN' ? '重试' : 'Retry'}
-                </Button>
+                <span className="session-message-delivery-actions">
+                  <NoticeRecoveryButton language={props.language} onClick={() => props.onReconnect?.()} />
+                </span>
               ) : null}
             </ConversationNotice>
           ) : null}
           {interactionAuthorityMissing && props.state.activeTurnId ? <InteractionAuthorityMissingNotice language={props.language} turnId={props.state.activeTurnId} onInterrupt={props.onInterrupt} /> : null}
-          {canContinueTurn && interruptedTurnId ? <TurnContinuationActions key={interruptedTurnId} language={props.language} onContinue={() => props.onContinueTurn?.(interruptedTurnId)} /> : null}
           <span ref={latestContentMarkerRef} className="session-latest-content-marker" aria-hidden="true" />
         </section>
         {showNavigation ? <ConversationNavigation key={props.state.conversationId} entries={navigationEntries} activeRowKey={activeNavigationKey} language={props.language} shellRef={shellRef} onNavigate={navigateToEntry} /> : null}
@@ -1873,19 +1869,22 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
           className="session-return-latest"
           data-visible={returnToLatestVisible || undefined}
           aria-hidden={!returnToLatestVisible}
+          aria-label={props.language === 'zh-CN' ? '返回最新消息' : 'Return to latest'}
+          data-icon-tooltip={props.language === 'zh-CN' ? '返回最新消息' : 'Return to latest'}
           tabIndex={returnToLatestVisible ? 0 : -1}
-          onClick={() => {
+          onClick={(event) => {
             const container = containerRef.current;
             if (!container) return;
             const effect = scrollController.onExplicitLatestRequest();
             if (effect.type !== 'scroll_to_bottom') return;
+            cancelNavigation();
             clearUserScrollIntent();
-            positionLatest(container);
             setReturnToLatestVisible(false);
             maintainLatestPosition();
+            if (event.detail === 0) container.focus({ preventScroll: true });
           }}
         >
-          {props.language === 'zh-CN' ? '返回最新消息' : 'Return to latest'}
+          <ArrowDownIcon size={18} aria-hidden="true" />
         </Button>
         <TranscriptHistoryLoading
           visible={!historyReady && (Boolean(props.historyLoading) || (!props.creationStatus && props.state.transportState !== 'failed'))}
@@ -2007,11 +2006,38 @@ function SessionCreationNotice(props: { status: SessionCreationStatus; language:
       </section>
     );
   }
-  return <TranscriptActiveStatus language={props.language} kind={props.status.state === 'retrying' ? 'reconnecting' : 'executing'} reconnectAttempt={props.status.retryAttempt ?? 1} reconnectAttempts={props.status.maxRetries ?? 5} />;
+  // 创建阶段还没有模型轮次。用户发起重试后立即反馈，连接计数仍按原有延迟显示。
+  const retrying = props.status.state === 'retrying';
+  return (
+    <TranscriptActiveStatus
+      language={props.language}
+      kind={retrying ? 'reconnecting' : 'starting'}
+      summaryText={retrying ? (props.language === 'zh-CN' ? '正在重试' : 'Retrying') : undefined}
+      reconnectAttempt={props.status.retryAttempt ?? 1}
+      reconnectAttempts={props.status.maxRetries ?? 5}
+    />
+  );
+}
+
+/** 核对只查询送达状态，重试沿用原消息的恢复入口。按钮在等待时保留两种文案中较宽的尺寸。 */
+function NoticeRecoveryButton(props: { language: SessionUiLanguage; checking?: boolean; busy?: boolean; disabled?: boolean; label?: string; onClick: () => void | Promise<void> }) {
+  const zh = props.language === 'zh-CN';
+  const label = props.label ?? (zh ? '重试' : 'Retry');
+  const busyLabel = props.checking ? (zh ? '正在检查…' : 'Checking…') : zh ? '正在重试…' : 'Retrying…';
+  const Icon = props.busy ? CircleNotchIcon : props.checking ? MagnifyingGlassIcon : ArrowClockwiseIcon;
+  return (
+    <Button unstyled type="button" className="session-recovery-action" busy={props.busy} aria-label={props.busy ? busyLabel : label} disabled={props.disabled} onClick={props.onClick} data-reserve-label={props.busy ? label : busyLabel}>
+      <span aria-hidden="true">
+        <Icon size={15} weight="bold" />
+        {props.busy ? busyLabel : label}
+      </span>
+    </Button>
+  );
 }
 
 /** 普通状态沿用底部进度样式，只有真正的错误使用警告图标和边框。 */
 function ConversationNotice(props: { children: ReactNode; label: string; role?: 'alert' | 'status'; deliveryState?: 'unconfirmed' | 'failed' | 'provider-stop-pending' | 'interaction-recovery-pending' }) {
+  const Icon = props.deliveryState === 'unconfirmed' ? InfoIcon : WarningCircleIcon;
   return (
     <section
       className={`${props.role === 'status' ? 'session-transcript-thinking' : 'session-turn-failure'}${props.deliveryState ? ' session-message-delivery-feedback' : ''}`}
@@ -2020,7 +2046,7 @@ function ConversationNotice(props: { children: ReactNode; label: string; role?: 
       aria-live={props.role === 'status' ? 'polite' : 'assertive'}
       aria-label={props.label}
     >
-      {props.role === 'status' ? null : turnFailureSymbol}
+      {props.role === 'status' ? null : <Icon className="session-turn-failure-icon" size={20} weight="duotone" aria-hidden="true" />}
       <div className="session-turn-failure-message">{props.children}</div>
     </section>
   );
@@ -2058,9 +2084,9 @@ export function SystemMessageNotice(props: { message: ConversationSystemMessageI
         />
       </span>
       {!props.message.recoveredAt && props.onRetry ? (
-        <Button unstyled type="button" disabled={pending || props.busy} onClick={() => retry()}>
-          {pending || props.busy ? (props.language === 'zh-CN' ? '正在重试…' : 'Retrying…') : props.language === 'zh-CN' ? '重试' : 'Retry'}
-        </Button>
+        <span className="session-message-delivery-actions">
+          <NoticeRecoveryButton language={props.language} busy={pending || props.busy} onClick={retry} />
+        </span>
       ) : null}
       {retryFailed ? <span role="status">{props.language === 'zh-CN' ? '重试未成功。' : 'Retry failed.'}</span> : null}
     </ConversationNotice>
@@ -2073,24 +2099,23 @@ function TurnFailureCard(props: { failure: NativeTurnFailureSnapshot; occurredAt
   return (
     <ConversationNotice label={zh ? '本轮执行失败' : 'Turn failed'}>
       <VisibleApplicationError error={{ ...props.failure, occurredAt: props.occurredAt }} language={zh ? 'zh-CN' : 'en'} detailsLabel={zh ? '查看详情' : 'View details'} />
-      <TurnContinuationActions language={props.language} onContinue={props.onRetry} retry />
+      <TurnRetryActions language={props.language} onRetry={props.onRetry} />
     </ConversationNotice>
   );
 }
 
-function TurnContinuationActions(props: { language: SessionUiLanguage; onContinue?: () => void | Promise<void>; retry?: boolean }) {
+function TurnRetryActions(props: { language: SessionUiLanguage; onRetry?: () => void | Promise<void> }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const zh = props.language === 'zh-CN';
-  const label = props.retry ? (zh ? '重试' : 'Retry') : zh ? '继续' : 'Continue';
-  const pendingLabel = props.retry ? (zh ? '正在重试…' : 'Retrying…') : zh ? '正在继续…' : 'Continuing…';
+  const label = zh ? '重试' : 'Retry';
 
-  async function continueTurn(): Promise<void> {
-    if (pending || !props.onContinue) return;
+  async function retryTurn(): Promise<void> {
+    if (pending || !props.onRetry) return;
     setPending(true);
     setError(null);
     try {
-      await props.onContinue();
+      await props.onRetry();
     } catch (cause) {
       setError(cause);
     } finally {
@@ -2105,11 +2130,7 @@ function TurnContinuationActions(props: { language: SessionUiLanguage; onContinu
           {zh ? `${label}失败原因` : `${label} failure details`}
         </Button>
       ) : null}
-      {props.onContinue ? (
-        <Button unstyled type="button" disabled={pending} onClick={() => continueTurn()}>
-          {pending ? pendingLabel : label}
-        </Button>
-      ) : null}
+      {props.onRetry ? <NoticeRecoveryButton language={props.language} busy={pending} onClick={retryTurn} /> : null}
     </span>
   );
 }
@@ -2516,7 +2537,13 @@ function NavigationHistoryPlaceholder(props: {
     };
   }, [props.entry.turnId, props.onLoad, props.language, attempt]);
   return (
-    <section ref={ref} className="session-navigation-placeholder" aria-busy={status.loading}>
+    <section
+      ref={ref}
+      className="session-navigation-placeholder"
+      aria-busy={status.loading}
+      // 整轮缺失时沿用虚拟列表的估高，防止刚挂载的多轮历史挤进同一屏并一起发起读取。
+      style={status.loading && props.onLoad && !props.entry.loaded ? { minBlockSize: transcriptViewportEstimatedRowHeightPx } : undefined}
+    >
       {status.error && !props.onReadError ? <span role="alert">{status.error}</span> : null}
       {status.error && !props.onReadError ? (
         <Button unstyled type="button" onClick={() => setAttempt((current) => current + 1)}>
@@ -2618,14 +2645,14 @@ function renderTranscriptRow(row: TranscriptRow, options: TranscriptRowRenderOpt
   /** 任务首发的失败也使用原消息反馈，重试期间由连接状态接管。 */
   const taskCreation = row.item.payload.taskPushLayout ? options.props.creationStatus : undefined;
   const queuedSubmission = queuedSubmissionForItem(row.item, options.props.state.queue);
-  const recoverySubmission = recoveryRequiredSubmissionForItem(row.item, options.props.state.queue, queuedSubmission);
+  const recoverySubmission = deliveryProblemForItem(row.item, queuedSubmission);
   // 已保存的用户气泡可能先到达，送达状态以同一提交的队列记录为准。
   const deliveryItem = recoverySubmission ? { ...row.item, status: recoverySubmission.status, payload: { ...row.item.payload, pausedReason: recoverySubmission.pausedReason, deliveryError: recoverySubmission.error } } : row.item;
   const showPendingDeliveryFeedback = (row.item.optimistic || recoverySubmission) && (!taskCreation || taskCreation.state === 'failed') && shouldShowPendingMessageDeliveryFeedback(deliveryItem, options.showActiveStatus);
   if (row.item.payload.internalOperation === true) {
     return (
       <MessageDeliveryOutcomeFeedback
-        item={row.item}
+        item={deliveryItem}
         submissionId={queuedSubmission?.id}
         language={options.props.language}
         onRetryQueuedSubmission={options.props.onRetryQueuedSubmission}
@@ -2638,7 +2665,7 @@ function renderTranscriptRow(row: TranscriptRow, options: TranscriptRowRenderOpt
   return (
     <TranscriptV2ContentBoundary item={row.item} onLoadContent={options.props.onLoadV2Content}>
       <ThreadItemView
-        item={row.item}
+        item={deliveryItem}
         turnUsage={options.props.state.sessionMetrics?.turnUsage?.[row.item.turnId]}
         questionAnswer={row.questionAnswer}
         language={options.props.language}
@@ -2672,7 +2699,7 @@ function renderTranscriptRow(row: TranscriptRow, options: TranscriptRowRenderOpt
           onRetryQueuedSubmission={options.props.onRetryQueuedSubmission}
           onCancelQueuedSubmission={options.props.onCancelQueuedSubmission}
           clientUserMessageId={row.item.clientUserMessageId ?? row.item.durableClientUserMessageId}
-          onRetryPendingSend={taskCreation?.state === 'failed' ? taskCreation.onRetry : options.props.onRetryPendingSend}
+          onRetryPendingSend={taskCreation?.state === 'failed' && deliveryItem.status === 'failed' ? taskCreation.onRetry : options.props.onRetryPendingSend}
           onCancelPendingSend={options.props.onCancelPendingSend}
         />
       ) : null}
@@ -2827,20 +2854,28 @@ export function MessageDeliveryOutcomeFeedback(props: {
   /** 打开现有登录或模型设置页，不代替用户修改配置。 */
   onOpenAiSettings?: (section: 'runtime' | 'models') => void;
   onReconnectCodex?: () => void | Promise<void>;
-  onRetryQueuedSubmission?: (submissionId: string) => void | Promise<void>;
+  onRetryQueuedSubmission?: ConversationTranscriptProps['onRetryQueuedSubmission'];
   onCancelQueuedSubmission?: (submissionId: string) => void | Promise<void>;
   clientUserMessageId?: string;
   onRetryPendingSend?: (clientUserMessageId: string, intent: 'check' | 'continue') => void | Promise<void>;
   onCancelPendingSend?: (clientUserMessageId: string) => void | Promise<void>;
 }): ReactNode {
   /** 同一失败消息一次只执行一个恢复动作，失败原因仍留在原消息旁。 */
-  const [pendingAction, setPendingAction] = useState<'retry' | 'cancel' | null>(null);
+  const [pendingAction, setPendingAction] = useState<'retry' | 'check' | 'cancel' | null>(null);
   /** 保留本次重试或核对的错误，不覆盖原消息的持久送达记录。 */
   const [actionError, setActionError] = useState<unknown>(null);
   /** 次数由发送控制器的真实只读核对循环提供，结束后恢复既有错误操作。 */
   const deliveryReconnectAttempt = Number(props.item.payload.deliveryReconnectAttempt) || 0;
   if (props.item.status === 'unconfirmed' && deliveryReconnectAttempt > 0) {
-    return <TranscriptActiveStatus language={props.language} kind="reconnecting" reconnectAttempt={deliveryReconnectAttempt} reconnectAttempts={Number(props.item.payload.deliveryReconnectAttempts) || 5} />;
+    return (
+      <TranscriptActiveStatus
+        language={props.language}
+        kind="reconnecting"
+        summaryText={props.language === 'zh-CN' ? '正在检查处理状态' : 'Checking processing status'}
+        reconnectAttempt={deliveryReconnectAttempt}
+        reconnectAttempts={Number(props.item.payload.deliveryReconnectAttempts) || 5}
+      />
+    );
   }
   const pausedReason = props.item.payload.pausedReason;
   const interactionResponseRecovery = props.item.payload.recoveryKind === 'interaction_response';
@@ -2863,6 +2898,7 @@ export function MessageDeliveryOutcomeFeedback(props: {
   const failed = props.item.status === 'failed' || pausedReason === 'preflight_failed' || pausedReason === 'runtime_rejected';
   /** 只有尚无明确拒绝事实的暂停或未知状态才显示待确认。 */
   const unconfirmed = !failed && (props.item.status === 'unconfirmed' || props.item.status === 'paused');
+  const unknownOutcome = pausedReason === 'outcome_unknown' || props.item.status === 'unconfirmed';
   // 正常内部续接由底部运行状态承载，不再额外显示带感叹号的系统操作横条。
   if (!failed && !unconfirmed) return null;
   const feedbackState = failed ? 'failed' : 'unconfirmed';
@@ -2870,37 +2906,49 @@ export function MessageDeliveryOutcomeFeedback(props: {
   const feedbackError = actionError ?? deliveryError;
   /** 错误摘要和操作使用同一语言。 */
   const zh = props.language === 'zh-CN';
-  /** 复用统一错误解释，仅将内部送达核对说明替换为用户可理解的结果获取失败。 */
+  /** 核对失败与明确未发送需要不同的提示。 */
   const explanation = feedbackError ? describeUserFacingError(feedbackError, zh ? 'zh-CN' : 'en') : null;
-  /** 没有送达结论时不能声称消息未发送，更不能声称模型仍在回复。 */
-  const codexConnectionClosed = pausedReason === 'recovery_required' && nativeSessionErrorFrom(feedbackError)?.code === 'ASTRA_CODEX_CLOSED';
-  const message = codexConnectionClosed
-    ? zh
-      ? 'Codex 连接已关闭，消息已暂停。'
-      : 'The Codex connection closed and the message is paused.'
-    : explanation && explanation.action !== 'check'
-      ? explanation.message
-      : (unconfirmed && pausedReason !== 'recovered_unsent') || explanation?.action === 'check'
-        ? zh
-          ? '无法获取请求结果，请重试。'
-          : 'Unable to retrieve the request result. Please retry.'
-        : zh
-          ? '消息尚未发送。'
-          : 'This message has not been sent.';
-  /** 已落库消息沿用提交身份，本地发送失败沿用原客户端消息身份。 */
-  const canRetry = props.submissionId ? Boolean(props.onRetryQueuedSubmission) : Boolean(props.clientUserMessageId && props.onRetryPendingSend);
-  /** 只有明确失败消息可以本地取消；结果未知不能伪装成未发送。 */
-  const canCancelLocalSend = failed && !props.submissionId && Boolean(props.clientUserMessageId && props.onCancelPendingSend);
-  /** 现有重试先读取原请求，只有确认未发送才发送；组件不创建新的恢复或重发流程。 */
-  async function retryDelivery(): Promise<void> {
-    if (pendingAction || !canRetry) return;
-    setPendingAction('retry');
+  function deliveryMessage(): string {
+    if (unknownOutcome) {
+      if (actionError) return zh ? '操作未完成，仍无法确认消息是否送达。' : 'The operation failed. Delivery is still unconfirmed.';
+      return zh ? '暂时无法确认消息是否送达。' : 'Message delivery is not yet confirmed.';
+    }
+    if (!failed && !actionError && pausedReason === 'user_confirmation' && deliveryError?.code === 'ASTRA_NATIVE_SUBMISSION_NOT_DISPATCHED') {
+      return zh ? '这条消息尚未发送给 AI，正在等待你确认。' : 'This message is waiting for your confirmation before it is sent to the AI.';
+    }
+    if (pausedReason === 'recovery_required' && nativeSessionErrorFrom(feedbackError)?.code === 'ASTRA_CODEX_CLOSED') {
+      return zh ? 'Codex 连接已关闭，消息已暂停。' : 'The Codex connection closed and the message is paused.';
+    }
+    if (explanation && explanation.action !== 'check') return explanation.message;
+    if ((unconfirmed && pausedReason !== 'recovered_unsent') || explanation?.action === 'check') return zh ? '无法获取请求结果，请重试。' : 'Unable to retrieve the request result. Please retry.';
+    return zh ? '消息尚未发送。' : 'This message has not been sent.';
+  }
+  const message = deliveryMessage();
+  const canRecover = props.submissionId ? Boolean(props.onRetryQueuedSubmission) : Boolean(props.clientUserMessageId && props.onRetryPendingSend);
+  const canCheck = canRecover && unknownOutcome;
+  // 服务端队列结果未知时只核对。纯本地请求可能根本没到服务端，自动核对结束后允许用户用原幂等键重试。
+  const exhaustedLocalSend =
+    props.item.status === 'unconfirmed' &&
+    props.item.optimistic &&
+    !props.submissionId &&
+    !props.item.payload.submissionId &&
+    pausedReason !== 'outcome_unknown' &&
+    Number(props.item.payload.deliveryReconnectAttempts) > 0 &&
+    deliveryReconnectAttempt === 0;
+  const canRetry = canRecover && (!unknownOutcome || exhaustedLocalSend);
+  const canCancelLocalSend = failed && !unknownOutcome && !props.submissionId && Boolean(props.clientUserMessageId && props.onCancelPendingSend);
+  const retryLabel = exhaustedLocalSend ? (zh ? '重试原消息' : 'Retry original message') : zh ? '重试' : 'Retry';
+
+  /** 一次点击只执行用户选择的动作，核对中收到新状态也不升级成写入。 */
+  async function recoverDelivery(intent: 'check' | 'continue'): Promise<void> {
+    if (pendingAction || !(intent === 'check' ? canCheck : canRetry)) return;
+    setPendingAction(intent === 'check' ? 'check' : 'retry');
     setActionError(null);
     try {
       if (props.submissionId) {
-        await props.onRetryQueuedSubmission?.(props.submissionId);
+        await props.onRetryQueuedSubmission?.(props.submissionId, intent);
       } else if (props.clientUserMessageId) {
-        await props.onRetryPendingSend?.(props.clientUserMessageId, 'continue');
+        await props.onRetryPendingSend?.(props.clientUserMessageId, intent);
       }
     } catch (error) {
       setActionError(error);
@@ -2924,20 +2972,19 @@ export function MessageDeliveryOutcomeFeedback(props: {
   }
 
   return (
-    <ConversationNotice deliveryState={feedbackState} label={zh ? '请求错误' : 'Request error'}>
+    <ConversationNotice deliveryState={feedbackState} label={unknownOutcome ? (zh ? '送达状态待确认' : 'Delivery unconfirmed') : zh ? '请求错误' : 'Request error'}>
       <span data-astra-selectable="text">{message}</span>
-      {canRetry || canCancelLocalSend || feedbackError ? (
+      {canRecover || canCancelLocalSend || feedbackError ? (
         <div className="session-message-delivery-actions">
           {feedbackError ? (
             <Button unstyled type="button" className="application-error-details-link" onClick={() => reportApplicationError(feedbackError, { language: zh ? 'zh-CN' : 'en', summary: message, showDetails: true })}>
               {zh ? '查看原因' : 'View details'}
             </Button>
           ) : null}
-          {canRetry ? (
-            <Button unstyled type="button" disabled={pendingAction !== null} onClick={() => retryDelivery()}>
-              {pendingAction === 'retry' ? (zh ? '正在重试…' : 'Retrying…') : zh ? '重试' : 'Retry'}
-            </Button>
+          {canCheck ? (
+            <NoticeRecoveryButton language={props.language} checking disabled={pendingAction !== null} busy={pendingAction === 'check'} onClick={() => recoverDelivery('check')} label={zh ? '检查处理状态' : 'Check processing status'} />
           ) : null}
+          {canRetry ? <NoticeRecoveryButton language={props.language} disabled={pendingAction !== null} busy={pendingAction === 'retry'} onClick={() => recoverDelivery('continue')} label={retryLabel} /> : null}
           {canCancelLocalSend ? (
             <Button unstyled type="button" disabled={pendingAction !== null} onClick={() => cancelDelivery()}>
               {pendingAction === 'cancel' ? (zh ? '正在取消…' : 'Cancelling…') : zh ? '取消发送' : 'Cancel send'}
@@ -2964,14 +3011,6 @@ function shouldShowPendingMessageDeliveryFeedback(item: NativeSessionItemBuffer,
       item.payload.pausedReason === 'recovered_unsent'
     );
   return !showActiveStatus;
-}
-
-function isOptimisticMessageAwaitingReply(item: NativeSessionItemBuffer): boolean {
-  if (!item.optimistic || itemRole(item) !== 'user' || item.status === 'failed' || item.status === 'unconfirmed') return false;
-  if (item.status !== 'paused') return true;
-  const reason = item.payload.pausedReason;
-  // 只有会自动恢复的暂停态继续为即将到来的回复保留空间；需要用户处理或结果待确认时撤销空白区。
-  return reason === undefined || reason === 'conflict_preparing' || reason === 'transport_unavailable';
 }
 
 function nativeSessionErrorFrom(value: unknown): NativeSessionError | null {
@@ -3685,9 +3724,12 @@ function queuedSubmissionForItem(item: NativeSessionItemBuffer, queue: NativeQue
   return queue?.submissions.find((submission) => identities.has(submission.id) || Boolean(submission.clientUserMessageId && clientIds.includes(submission.clientUserMessageId))) ?? null;
 }
 
-function recoveryRequiredSubmissionForItem(item: NativeSessionItemBuffer, queue: NativeQueueSnapshot | null, submission = queuedSubmissionForItem(item, queue)): NativeQueuedSubmission | null {
-  if (itemRole(item) !== 'user' || submission?.status !== 'paused' || submission.pausedReason !== 'recovery_required' || submission.providerTurnId) return null;
-  return submission;
+/** 冷开时已保存的气泡可能先于送达结果出现，需用同一提交的最新状态补回对应操作。 */
+function deliveryProblemForItem(item: NativeSessionItemBuffer, submission: NativeQueuedSubmission | null): NativeQueuedSubmission | null {
+  if (itemRole(item) !== 'user' || !submission || submission.providerTurnId) return null;
+  if (submission.status === 'failed') return submission;
+  if (submission.status !== 'paused') return null;
+  return ['outcome_unknown', 'recovery_required', 'recovered_unsent', 'preflight_failed', 'runtime_rejected'].includes(submission.pausedReason ?? '') ? submission : null;
 }
 
 /**

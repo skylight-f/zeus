@@ -37,8 +37,13 @@ export function useDraftCompletion(options: {
   const available = Boolean(options.generate);
   /** 主动润色、发送及 Escape 都可以清理尚未触发的计时器。 */
   const timerRef = useRef<number | null>(null);
+  /** 忽略后再聚焦、采纳后直接撤销时，都不为相同正文重新请求补全。 */
+  const suppressed = useRef<{ session: typeof session; modelKey: string; modelRef: string | null; draft: string; accepted?: string } | null>(null);
   useEffect(() => {
     session.dismiss();
+    const previous = suppressed.current;
+    if (previous?.session === session && previous.modelKey === options.modelKey && previous.modelRef === options.modelRef && (previous.draft === options.draft || previous.accepted === options.draft)) return;
+    suppressed.current = null;
     if (!active || !options.enabled || !available || !options.draft.trim() || options.draft.length > 16_000) return;
     /** 停顿时间为一千毫秒，每次文字、配置或输入状态变化重新计时。 */
     const timer = window.setTimeout(() => {
@@ -74,15 +79,23 @@ export function useDraftCompletion(options: {
     timerRef.current = null;
     session.dismiss();
   }, [session]);
+  /** 仅显式忽略或采用时记住原文，继续打字仍可正常触发下一次补全。 */
+  function suppress(accepted?: string): void {
+    suppressed.current = { session, modelKey: options.modelKey, modelRef: options.modelRef, draft: options.draft, accepted };
+    dismiss();
+  }
+
   /** 结果只与生成时的原文、配置和编辑状态匹配，不把隐藏候选回填。 */
   const visible = active && options.enabled && result?.sourceDraft === options.draft && result.modelKey === options.modelKey && (!options.modelRef || result.modelRef === options.modelRef);
   /** 只有当前候选参与 Tab 和 Escape，隐藏的旧请求不占用工作区快捷键。 */
   const text = visible ? result.text : null;
   /** 编辑器核对真实正文及光标，尝试后关闭本次候选，保留之后生成的结果。 */
-  function accept(input: ComposerInputHandle | null): void {
-    if (!result || !text || session.getSnapshot() !== result) return;
-    input?.appendCompletion?.(options.draft, text);
-    session.dismiss(result.requestId);
+  function accept(input: ComposerInputHandle | null): boolean {
+    if (!result || !text || session.getSnapshot() !== result) return false;
+    const accepted = input?.appendCompletion?.(options.draft, text) === true;
+    if (accepted) suppress(options.draft + text);
+    else session.dismiss(result.requestId);
+    return accepted;
   }
-  return { text, pending: Boolean(visible && result.pending), setActive, accept, dismiss };
+  return { text, pending: Boolean(visible && result.pending), setActive, accept, dismiss, suppress };
 }

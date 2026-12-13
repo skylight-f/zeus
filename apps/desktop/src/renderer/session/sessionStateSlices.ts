@@ -64,13 +64,18 @@ export function createConversationTranscriptStateSelector(): StateSelector {
   }));
 }
 
+/** 正式计划交付时及时关闭引导入口，生成中的内容不驱动工具栏重绘。 */
+function isCompletedPlan(item: NativeSessionItemBuffer): boolean {
+  return item.status === 'completed' && item.type.toLowerCase() === 'plan';
+}
+
 /** 输入区订阅已完成正文和提交状态以触发建议，仍隔离逐字正文与过程输出。 */
 export function createConversationComposerStateSelector(): StateSelector {
   /** 只在完整回复或待发送消息变化时更新输入区正文投影。 */
   let previousSuggestionItems: NativeSessionState['items'] = emptyItems;
   return cachedSelector((state) => {
     /** 稳定条目引用避免每个流式事件都重绘输入器。 */
-    const entries = Object.entries(state.items).filter(([, item]) => isInputSuggestionReply(item) || isInputSuggestionPendingMessage(item));
+    const entries = Object.entries(state.items).filter(([, item]) => isInputSuggestionReply(item) || isInputSuggestionPendingMessage(item) || isCompletedPlan(item));
     /** 对照上次完整回复与提交集合，不把流式文本带入输入器。 */
     const previousEntries = Object.entries(previousSuggestionItems);
     if (entries.length !== previousEntries.length || entries.some(([key, item], index) => previousEntries[index]?.[0] !== key || previousEntries[index]?.[1] !== item)) previousSuggestionItems = Object.fromEntries(entries);
@@ -196,5 +201,5 @@ function itemNeededByWorkspaceResourcePanels(item: NativeSessionItemBuffer): boo
   /** 底部问题只需要完整题目、答复状态与最终交付边界，不订阅流式正文。 */
   const questionControlItem =
     Boolean(item.payload.questionAnswer) || (item.status === 'completed' && ['agentmessage', 'assistantmessage', 'assistant', 'message'].includes(normalizedType) && classifyAssistantMessage(item.payload, item.phase) !== 'progress');
-  return questionControlItem || recoveredUserInput || normalizedType === 'subagentactivity' || normalizedType === 'collabagenttoolcall' || normalizedType === 'filechange';
+  return questionControlItem || isCompletedPlan(item) || recoveredUserInput || normalizedType === 'subagentactivity' || normalizedType === 'collabagenttoolcall' || normalizedType === 'filechange';
 }

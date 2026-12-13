@@ -6,6 +6,7 @@ import type { CachedQuery } from '../cachedQuery.js';
 import { projectGitQueryEntries, type ProjectGitQueryClient } from '../git/projectGitWorkbenchState.js';
 import { ArrowsClockwiseIcon as ArrowsClockwise } from '@phosphor-icons/react/dist/csr/ArrowsClockwise';
 import { CircleNotchIcon as CircleNotch } from '@phosphor-icons/react/dist/csr/CircleNotch';
+import { DesktopIcon } from '@phosphor-icons/react/dist/csr/Desktop';
 import { FolderIcon as Folder } from '@phosphor-icons/react/dist/csr/Folder';
 import { GitBranchIcon as GitBranch } from '@phosphor-icons/react/dist/csr/GitBranch';
 import type { ProjectGitAction, ProjectGitActionResponse, ProjectGitWorkbenchSnapshot, ProjectRecord } from '../apiClient.js';
@@ -322,7 +323,7 @@ export function NewConversationExecutionContext(props: NewConversationExecutionC
           <VisibleApplicationError error={error} language={zh ? 'zh-CN' : 'en'} />
         </p>
       ) : null}
-      <div className="session-new-conversation-context" aria-label={zh ? '新对话的工作位置' : 'Work location for the new conversation'}>
+      <div className="session-new-conversation-context" role="group" aria-label={zh ? '新对话的工作位置' : 'Work location for the new conversation'}>
         <span className="session-new-conversation-context-control">
           <AstraSelect
             ariaLabel={zh ? `工作目录：${selectedProject?.name ?? '不可用'}` : `Project: ${selectedProject?.name ?? 'Unavailable'}`}
@@ -344,7 +345,7 @@ export function NewConversationExecutionContext(props: NewConversationExecutionC
             searchable
             searchPlaceholder={zh ? '搜索项目' : 'Search projects'}
             size="compact"
-            triggerIcon={<Folder />}
+            triggerIcon={<Folder weight="duotone" />}
             triggerLabel={temporary ? (zh ? '临时会话 · 默认目录' : 'Temporary · Default folder') : (selectedProject?.name ?? (zh ? '项目不可用' : 'Project unavailable'))}
             value={props.projectId}
             disabled={props.disabled || refreshing || branchBusy || projectBusy || props.projects.length === 0 || !props.onSelectProject}
@@ -361,7 +362,7 @@ export function NewConversationExecutionContext(props: NewConversationExecutionC
                 { value: 'direct', label: zh ? '项目目录' : 'Project folder' },
                 { value: 'worktree', label: zh ? '新建工作树' : 'New worktree', disabled: !worktreeAvailable },
               ]}
-              triggerIcon={props.workspaceMode === 'worktree' ? <GitBranch /> : <Folder />}
+              triggerIcon={props.workspaceMode === 'worktree' ? <GitBranch weight="duotone" /> : <DesktopIcon weight="duotone" />}
               triggerLabel={props.workspaceMode === 'worktree' ? (zh ? '新建工作树' : 'New worktree') : zh ? '项目目录' : 'Project folder'}
               size="compact"
               popoverMinWidth={220}

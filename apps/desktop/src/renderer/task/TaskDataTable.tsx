@@ -292,8 +292,8 @@ function TaskActionCell({ task }: { task: TaskRecord }) {
     <span className="task-table-row-actions" onClick={(event) => event.stopPropagation()}>
       {workspace.onPushTaskToNewConversation ? (
         <Button
-          variant="primary"
-          size="compact"
+          unstyled
+          type="button"
           className="task-table-row-action task-table-row-action-push"
           aria-label={label(pushLabel)}
           data-icon-tooltip={terminal ? label(workspace.copy.taskActionTerminalHelp) : label(pushLabel)}
@@ -306,8 +306,8 @@ function TaskActionCell({ task }: { task: TaskRecord }) {
       ) : null}
       {workspace.onOpenTaskCodeDelivery ? (
         <Button
-          variant="secondary"
-          size="compact"
+          unstyled
+          type="button"
           className="task-table-row-action"
           aria-label={label(workspace.copy.taskActionCodeDelivery)}
           data-icon-tooltip={label(workspace.copy.taskActionCodeDelivery)}
@@ -319,9 +319,9 @@ function TaskActionCell({ task }: { task: TaskRecord }) {
       ) : null}
       {workspace.onDeleteTask ? (
         <Button
-          variant="danger"
-          size="compact"
-          className="task-table-row-action"
+          unstyled
+          type="button"
+          className="task-table-row-action task-table-row-action-delete"
           aria-label={label(workspace.copy.taskActionDelete)}
           data-icon-tooltip={label(workspace.copy.taskActionDelete)}
           disabled={Boolean(workspace.taskActionBusy)}
@@ -374,6 +374,9 @@ export function TaskDataTable({ workspace, model, labels, children }: { workspac
     }),
     [workspace, model, edits],
   );
+  // 操作列不参与用户字段排序。按实际按钮数预留 28px 按钮、4px 间距和单元格内边距。
+  const actionCount = [workspace.onPushTaskToNewConversation, workspace.onOpenTaskCodeDelivery, workspace.onDeleteTask].filter(Boolean).length;
+  const actionWidth = actionCount * 32 + 24;
   const columns = useMemo<ColDef<TaskRowViewModel>[]>(
     () => [
       { colId: 'selection', width: 40, minWidth: 40, maxWidth: 40, resizable: false, suppressMovable: true, lockPosition: 'left', headerComponent: TaskSelectionHeader, cellRenderer: TaskCell },
@@ -386,11 +389,24 @@ export function TaskDataTable({ workspace, model, labels, children }: { workspac
         headerComponent: TaskColumnHeader,
         cellRenderer: TaskCell,
       })),
-      ...(workspace.onPushTaskToNewConversation || workspace.onOpenTaskCodeDelivery || workspace.onDeleteTask
-        ? [{ colId: 'actions', headerName: workspace.copy.actionsColumnTitle, initialWidth: 150, minWidth: 120, maxWidth: 220, cellRenderer: TaskCell }]
+      ...(actionCount
+        ? [
+            {
+              colId: 'actions',
+              headerName: workspace.copy.actionsColumnTitle,
+              pinned: 'right' as const,
+              lockPinned: true,
+              suppressMovable: true,
+              resizable: false,
+              width: actionWidth,
+              minWidth: actionWidth,
+              maxWidth: actionWidth,
+              cellRenderer: TaskCell,
+            },
+          ]
         : []),
     ],
-    [labels, workspace.copy.actionsColumnTitle, workspace.onDeleteTask, workspace.onOpenTaskCodeDelivery, workspace.onPushTaskToNewConversation],
+    [labels, workspace.copy.actionsColumnTitle, actionCount, actionWidth],
   );
   const defaults = useMemo<ColDef<TaskRowViewModel>>(
     () => ({ resizable: true, sortable: false, suppressHeaderMenuButton: true, suppressKeyboardEvent: ({ event }) => suppressTaskControlKeys(event), suppressHeaderKeyboardEvent: ({ event }) => suppressTaskControlKeys(event) }),
@@ -399,7 +415,16 @@ export function TaskDataTable({ workspace, model, labels, children }: { workspac
   /** 读取布局草稿时不回写，只有用户完成拖动或缩放才改变草稿。 */
   function applyLayout(api: GridApi<TaskRowViewModel>): void {
     api.applyColumnState({
-      state: [{ colId: 'selection' }, ...layout.columnOrder.map((key) => ({ colId: key, hide: !layout.visibleColumnKeys.includes(key), width: layout.columnWidths?.[key] ?? defaultTaskTableColumnWidths[key] }))],
+      state: [
+        { colId: 'selection' },
+        ...layout.columnOrder.map((key) => ({
+          colId: key,
+          hide: !layout.visibleColumnKeys.includes(key),
+          width: layout.columnWidths?.[key] ?? defaultTaskTableColumnWidths[key],
+          // 标题优先吸收剩余宽度，手动调整后尊重用户指定的列宽。
+          flex: key === 'intent' && !layout.columnWidths?.intent ? 1 : null,
+        })),
+      ],
       applyOrder: true,
     });
   }
@@ -411,7 +436,11 @@ export function TaskDataTable({ workspace, model, labels, children }: { workspac
     if (!event.finished || !['uiColumnMoved', 'uiColumnDragged', 'uiColumnResized', 'autosizeColumns'].includes(event.source)) return;
     const state = event.api.getColumnState().filter((column) => column.colId !== 'selection' && column.colId !== 'actions');
     workspace.onTaskTableColumnsChange(
-      normalizeTaskTableColumnPreferences({ ...model.columnPreferences, columnOrder: state.map((column) => column.colId), columnWidths: Object.fromEntries(state.map((column) => [column.colId, column.width])) }),
+      normalizeTaskTableColumnPreferences({
+        ...model.columnPreferences,
+        columnOrder: state.map((column) => column.colId),
+        columnWidths: Object.fromEntries(state.filter((column) => !column.flex).map((column) => [column.colId, column.width])),
+      }),
     );
   }
   return (

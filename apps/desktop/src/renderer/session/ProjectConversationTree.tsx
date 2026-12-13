@@ -1,5 +1,5 @@
 import { GitBranchIcon as GitBranch } from '@phosphor-icons/react/dist/csr/GitBranch';
-import { type AnimationEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, useEffect, useRef, useState } from 'react';
+import { type AnimationEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { ArchiveIcon as Archive } from '@phosphor-icons/react/dist/csr/Archive';
 import { ChatCircleIcon as ChatCircle } from '@phosphor-icons/react/dist/csr/ChatCircle';
 import { CheckCircleIcon as CheckCircle } from '@phosphor-icons/react/dist/csr/CheckCircle';
@@ -71,6 +71,7 @@ export interface ProjectConversationTreeProps {
   compactProjectLabel?: boolean;
   query?: string;
   showEmptyState?: boolean;
+  emptyState?: ReactNode;
   /** 普通会话的展示数量，进行中的会话不占用此额度。 */
   visibleConversationCount?: number;
   onShowMore?: () => void;
@@ -346,7 +347,7 @@ export function ProjectConversationTree(props: ProjectConversationTreeProps) {
           <section className="session-conversation-project-group" key={project.projectId} aria-label={project.projectName}>
             {!props.compactProjectLabel && props.onStartConversation ? <ProjectConversationHeader project={project} language={props.language} onStartConversation={props.onStartConversation} /> : null}
             <ul className="session-conversation-project-items">{renderConversationItems(visibleConversations)}</ul>
-            {visibleConversations.length === 0 && props.showEmptyState !== false ? <p className="session-conversation-project-empty">{copy.empty}</p> : null}
+            {visibleConversations.length === 0 && props.showEmptyState !== false ? <p className="session-conversation-project-empty">{props.emptyState ?? copy.empty}</p> : null}
             {!normalizedQuery && props.onShowMore && visibleConversations.length < conversations.length ? (
               <Button unstyled type="button" className="session-conversation-show-more" onClick={props.onShowMore}>
                 {copy.showMore}

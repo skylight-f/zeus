@@ -7,12 +7,13 @@ import type { SettingsApiClient } from '../features/settings/settingsApiClient.j
 import { NativeControlRow, NativeSettingsPane } from '../features/workspace/workspaceSupport.js';
 import { notifyMainAppShellSettingsChanged } from '../appShellBridge.js';
 import { Button } from '../ui/Button.js';
+import { platformShortcutLabel } from '../platform.js';
 import { AstraSelect } from '../AstraSelect.js';
 import { SettingsSaveStatus } from './useSettingsAutosave.js';
 import { selectionFromEffectiveServiceTier, serviceTierOptions, serviceTierPickerValue, serviceTierSelectionValue } from '../session/serviceTierSelection.js';
 
 /** 通用偏好只保存所属字段，避免自动保存顺带覆盖其他页面的配置。 */
-type GeneralPreferences = Pick<AppShellSettings, 'appLanguage' | 'appearance' | 'mainLayout' | 'taskBranchPrefix' | 'desktopNotificationsEnabled' | 'inputSuggestions'>;
+type GeneralPreferences = Pick<AppShellSettings, 'appLanguage' | 'appearance' | 'mainLayout' | 'taskBranchPrefix' | 'desktopNotificationsEnabled' | 'inputSuggestions' | 'followUpBehavior'>;
 
 /** 通用设置即时应用、顺序保存；失败后保留当前选择并提供重试。 */
 export function GeneralSettingsPane(props: {
@@ -107,6 +108,7 @@ export function GeneralSettingsPane(props: {
       taskBranchPrefix: next.taskBranchPrefix,
       desktopNotificationsEnabled: next.desktopNotificationsEnabled,
       inputSuggestions: next.inputSuggestions,
+      followUpBehavior: next.followUpBehavior,
     };
     /** 异步反馈的归属序号。 */
     const currentRevision = ++revision.current;
@@ -194,9 +196,32 @@ export function GeneralSettingsPane(props: {
         </NativeSettingsPane>
       </section>
       <section className="settings-product-section">
-        <h3>{zh ? '输入建议' : 'Input suggestions'}</h3>
-        <NativeSettingsPane label={zh ? '输入建议' : 'Input suggestions'}>
-          <NativeControlRow title={zh ? '自动建议' : 'Automatic suggestions'}>
+        <h3>{zh ? '会话输入' : 'Composer'}</h3>
+        <NativeSettingsPane label={zh ? '会话输入' : 'Composer'}>
+          <NativeControlRow
+            title={zh ? '后续消息处理方式' : 'Follow-up behavior'}
+            description={
+              zh
+                ? `回复过程中，按 Enter 使用所选方式，按 ${platformShortcutLabel('⌘Enter')} 仅对这条消息切换方式。`
+                : `While a response is running, press Enter for the default or ${platformShortcutLabel('⌘Enter')} for the other action just once.`
+            }
+          >
+            <AstraSelect
+              size="regular"
+              ariaLabel={zh ? '后续消息处理方式' : 'Follow-up behavior'}
+              value={props.value.followUpBehavior ?? 'queue'}
+              disabled={!props.client}
+              onChange={(followUpBehavior) => save({ followUpBehavior })}
+              options={[
+                { value: 'queue', label: zh ? '排队' : 'Queue', description: zh ? '当前回复结束后发送' : 'Send after the current response' },
+                { value: 'steer_now', label: zh ? '引导' : 'Steer', description: zh ? '立即补充给当前回复' : 'Add to the current response' },
+              ]}
+            />
+          </NativeControlRow>
+          <NativeControlRow
+            title={zh ? '自动建议' : 'Automatic suggestions'}
+            description={zh ? '基于对话预测下一条消息。按 Tab 采纳后可继续编辑，按 Esc 忽略。' : 'Predict the next message from this conversation. Press Tab to accept and edit, or Esc to dismiss.'}
+          >
             <label className="settings-switch-state">
               <input
                 className="native-switch-input"

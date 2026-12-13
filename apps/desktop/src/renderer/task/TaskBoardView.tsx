@@ -22,10 +22,12 @@ import { ArrowRightIcon as ArrowRight } from '@phosphor-icons/react/dist/csr/Arr
 import { ArrowCounterClockwiseIcon as ArrowCounterClockwise } from '@phosphor-icons/react/dist/csr/ArrowCounterClockwise';
 import { ArrowDownIcon as ArrowDown } from '@phosphor-icons/react/dist/csr/ArrowDown';
 import { ArrowUpIcon as ArrowUp } from '@phosphor-icons/react/dist/csr/ArrowUp';
+import { CalendarBlankIcon } from '@phosphor-icons/react/dist/csr/CalendarBlank';
 import { CaretDownIcon as CaretDown } from '@phosphor-icons/react/dist/csr/CaretDown';
 import { CaretRightIcon as CaretRight } from '@phosphor-icons/react/dist/csr/CaretRight';
 import { DotsSixVerticalIcon as DotsSixVertical } from '@phosphor-icons/react/dist/csr/DotsSixVertical';
 import { EyeSlashIcon as EyeSlash } from '@phosphor-icons/react/dist/csr/EyeSlash';
+import { TagIcon } from '@phosphor-icons/react/dist/csr/Tag';
 import { XIcon as X } from '@phosphor-icons/react/dist/csr/X';
 import {
   createDefaultTaskBoardViewSettings,
@@ -166,13 +168,16 @@ function transformStyle(transform: { x: number; y: number; scaleX?: number; scal
 }
 
 function taskBoardPropertyLabel(property: TaskBoardCardProperty, task: TaskRecord, context: TaskBoardProjectionContext): string {
-  if (property === 'deadline') return `${formatTaskDeadline(task.deadline)}${matchesTaskDeadline(task, 'overdue', context.now, context.terminalStatuses) ? (context.language === 'zh-CN' ? ' · 已逾期' : ' · Overdue') : ''}`;
+  if (property === 'deadline') {
+    if (!task.deadline) return '';
+    return `${formatTaskDeadline(task.deadline)}${matchesTaskDeadline(task, 'overdue', context.now, context.terminalStatuses) ? (context.language === 'zh-CN' ? ' · 已逾期' : ' · Overdue') : ''}`;
+  }
   const values = taskBoardCardPropertyValues(task, property, context);
   if (property === 'taskType') return formatTaskType(task.taskType, context.language);
   if (property === 'managementStatus') return new Map(taskBoardGroupOptions(context, 'managementStatus').map((option) => [option.id, option.label])).get(values[0] ?? '') ?? values[0] ?? '—';
   if (property === 'priority') return values[0]?.toUpperCase() ?? '—';
   if (property === 'parentTask') return context.tasks.find((candidate) => candidate.id === values[0])?.title ?? (context.language === 'zh-CN' ? '无父任务' : 'No parent task');
-  if (property === 'tags') return values[0] === taskBoardEmptyGroupId ? (context.language === 'zh-CN' ? '无标签' : 'No tags') : values.join(' · ');
+  if (property === 'tags') return values[0] === taskBoardEmptyGroupId ? '' : values.join(' · ');
   if (property === 'runStatus' || property === 'branchStatus' || property === 'source') {
     const options = new Map(taskBoardGroupOptions(context, property).map((option) => [option.id, option.label]));
     return values.map((value) => options.get(value) ?? value).join(' · ');
@@ -266,6 +271,9 @@ const TaskBoardCard = memo(function TaskBoardCard(props: {
       </div>
       <div className="task-board-card-properties">
         {visibleProperties.map((property) => {
+          const value = taskBoardPropertyLabel(property, props.card.task, props.context);
+          if (!value) return null;
+          const label = translate(cardPropertyLabels[property], props.context.language);
           const accent = taskBoardPropertyAccent(property, props.card.task, props.context);
           const toned = Boolean(accent.color) || accent.tone !== 'neutral';
           return (
@@ -273,10 +281,12 @@ const TaskBoardCard = memo(function TaskBoardCard(props: {
               className={`task-board-card-property task-board-card-property-${property}${toned ? ` is-toned task-board-card-property-tone-${accent.tone}` : ''}`}
               style={accent.color ? ({ '--task-board-property-color': accent.color } as CSSProperties) : undefined}
               key={property}
-              data-icon-tooltip={translate(cardPropertyLabels[property], props.context.language)}
+              data-icon-tooltip={`${label} · ${value}`}
             >
-              <small>{translate(cardPropertyLabels[property], props.context.language)}</small>
-              <span>{taskBoardPropertyLabel(property, props.card.task, props.context)}</span>
+              <span className="sr-only">{label}</span>
+              {property === 'tags' ? <TagIcon size={13} aria-hidden="true" /> : null}
+              {property === 'deadline' ? <CalendarBlankIcon size={13} aria-hidden="true" /> : null}
+              <span>{value}</span>
             </span>
           );
         })}

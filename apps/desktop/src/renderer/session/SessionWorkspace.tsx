@@ -34,11 +34,12 @@ import {
 import { ArrowUpIcon as ArrowUp } from '@phosphor-icons/react/dist/csr/ArrowUp';
 import { ModelBrainIcon } from './ModelBrainIcon.js';
 import { GlobeSimpleIcon as GlobeSimple } from '@phosphor-icons/react/dist/csr/GlobeSimple';
-import { PaperclipIcon as Paperclip } from '@phosphor-icons/react/dist/csr/Paperclip';
+import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus';
 import { TargetIcon as Target } from '@phosphor-icons/react/dist/csr/Target';
 import { XIcon as X } from '@phosphor-icons/react/dist/csr/X';
 import {
   faultReportContext,
+  emptyConversationContextDraft,
   isConversationSourcePreviewable,
   mergeBrowserSubmissions,
   readCommandDeliveryDiagnostic,
@@ -59,7 +60,7 @@ import type { ProjectGitQueryClient } from '../git/projectGitWorkbenchState.js';
 import { openConversationResourceInMain, openTurnChangeFileInMain } from '../appShellBridge.js';
 import { codexCapabilitiesChangedEvent } from '../features/codex/codexApiClient.js';
 import { TaskManagementStatusSelect } from '../task/TaskManagementStatusSelect.js';
-import { canSteerActiveTurn, type ComposerRuntimeSettings, ConversationComposer, BrowserSubmissionAttachment, type ConversationComposerProps, resolveComposerKeyIntent } from './ConversationComposer.js';
+import { canSteerActiveTurn, type ComposerRuntimeSettings, ConversationComposer, BrowserSubmissionAttachment, type ConversationComposerProps, resolveComposerKeyIntent, useGoalInputSwitch } from './ConversationComposer.js';
 import { ConversationTranscript, type ConversationTranscriptProps, hasUnclaimedRecoveredRequestUserInput, type SessionCreationStatus } from './ConversationTranscript.js';
 import { QueuedConversationMessages, type QueuedConversationMessagesProps } from './QueuedConversationMessages.js';
 import { SessionPlanProgress } from './SessionActivity.js';
@@ -247,7 +248,7 @@ export interface SessionWorkspaceActions {
   onReconnect?: () => void | Promise<void>;
   onReconnectCodex?: () => void | Promise<void>;
   onDraftChange?: (draft: string) => void;
-  onSubmit?: (delivery: 'queue' | 'steer_now', settings?: NativeTurnSettingsSelection) => void | Promise<void>;
+  onSubmit?: ConversationComposerProps['onSubmit'];
   onStageBrowserComments?: (prepared: AstraBrowserPreparedSubmission) => void | Promise<void>;
   onRemoveBrowserSubmission?: () => void;
   onContextDraftChange?: (draft: ConversationContextDraft) => void;
@@ -257,7 +258,7 @@ export interface SessionWorkspaceActions {
   onAddAttachments?: (attachments: NativeConversationAttachment[]) => void;
   onRemoveAttachment?: (attachment: NativeConversationAttachment) => void;
   onEditQueuedSubmission?: (submissionId: string, content: string, attachments: NativeConversationAttachment[]) => void | Promise<void>;
-  onRetryQueuedSubmission?: (submissionId: string) => void | Promise<void>;
+  onRetryQueuedSubmission?: ConversationTranscriptProps['onRetryQueuedSubmission'];
   /** 只续接用户明确选择的最新失败或中断轮次。 */
   onContinueTurn?: (providerTurnId: string) => void | Promise<void>;
   onRetryPendingSend?: (clientUserMessageId: string, intent: 'check' | 'continue') => void | Promise<void>;
@@ -422,6 +423,7 @@ export interface ConnectedSessionWorkspaceProps {
   onArchivedSideQuestion?: (state: NativeSessionState) => void;
   /** 所有 Provider 共用专用建议设置，不继承会话模型。 */
   inputSuggestionSettings?: import('@astra/shared').InputSuggestionSettings;
+  followUpBehavior?: ConversationComposerProps['followUpBehavior'];
   gitContext?: { client: DashboardClient; project: ProjectRecord };
   language: SessionUiLanguage;
   client: SessionControllerClient;
@@ -742,7 +744,7 @@ export function ConnectedSessionWorkspace(props: ConnectedSessionWorkspaceProps)
       : controllerVisible && props.creationStatus?.state !== 'warning'
         ? undefined
         : props.creationStatus;
-  const connectedActions = useMemo(() => createConnectedSessionActions({ controller, onChooseAttachments: props.onChooseAttachments }), [controller, props.onChooseAttachments]);
+  const connectedActions = useMemo(() => createConnectedSessionActions({ controller, language: props.language, onChooseAttachments: props.onChooseAttachments }), [controller, props.language, props.onChooseAttachments]);
   /** 同一客户端的读取回调保持稳定，避免会话状态变化触发额外目录请求。 */
   const loadConversationCapabilities = useCallback((projectId: string, force = false) => refreshCodexConversationCapabilities(props.client, projectId, force), [props.client]);
   const workspaceActions = useMemo<SessionWorkspaceActions>(() => {
@@ -807,9 +809,9 @@ export function ConnectedSessionWorkspace(props: ConnectedSessionWorkspaceProps)
               ...(historySnapshotOnly
                 ? {
                     onDraftChange: connectedActions.onDraftChange,
-                    onSubmit: (delivery: 'queue' | 'steer_now', settings?: NativeTurnSettingsSelection) => {
+                    onSubmit: (delivery: 'queue' | 'steer_now', settings?: NativeTurnSettingsSelection, expectedTurnId?: string) => {
                       setContinuedHistoryConversationId(conversationId);
-                      return connectedActions.onSubmit?.(delivery, settings);
+                      return connectedActions.onSubmit?.(delivery, settings, expectedTurnId);
                     },
                     /** 显式续接历史轮次时，沿用继续输入的控制器与实时连接。 */
                     onContinueTurn: async (providerTurnId: string) => {
@@ -1061,6 +1063,7 @@ export function ConnectedSessionWorkspace(props: ConnectedSessionWorkspaceProps)
       }
       focusComposerRequest={props.sideQuestionDisabled ? (props.pendingCodeComments?.at(-1)?.id ?? props.pendingResponseAnnotations?.at(-1)?.id ?? props.conversation.id) : undefined}
       language={props.language}
+      followUpBehavior={props.followUpBehavior}
       inputSuggestionSettings={props.inputSuggestionSettings}
       onGenerateInputSuggestion={props.client.generateInputSuggestion}
       state={displayedState}
@@ -1112,7 +1115,7 @@ export function resolveSessionWorkspaceEscape(input: {
   });
 }
 
-export function createConnectedSessionActions(input: { controller: SessionController; onChooseAttachments?: () => Promise<NativeConversationAttachment[]> }): SessionWorkspaceActions {
+export function createConnectedSessionActions(input: { controller: SessionController; language?: SessionUiLanguage; onChooseAttachments?: () => Promise<NativeConversationAttachment[]> }): SessionWorkspaceActions {
   const settle = async (operation: Promise<unknown>): Promise<void> => {
     try {
       await operation;
@@ -1133,12 +1136,17 @@ export function createConnectedSessionActions(input: { controller: SessionContro
     onReconnect: () => settle(input.controller.reconnect()),
     onContinueTurn: (providerTurnId) => input.controller.continueTerminalTurn(providerTurnId).then(() => undefined),
     onDraftChange: input.controller.setDraft,
-    onSubmit: (delivery, settings) => {
-      const currentState = input.controller.getState();
-      /** 输入框直接引导新消息需要就绪订阅，排队卡片则复用既有提交。 */
-      const effectiveDelivery = delivery === 'steer_now' && currentState.transportState === 'ready' && canSteerActiveTurn(currentState) ? 'steer_now' : 'queue';
-      // 发送失败交回组件记录系统消息；前置校验错误不一定经过控制器的运行操作状态。
-      return input.controller.send(effectiveDelivery, effectiveDelivery === 'steer_now' ? (currentState.activeTurnId ?? undefined) : undefined, effectiveDelivery === 'queue' ? settings : undefined).then(() => undefined);
+    onSubmit: async (delivery, settings, expectedTurnId) => {
+      if (delivery === 'queue') {
+        await input.controller.send('queue', undefined, settings);
+        return;
+      }
+      // 引导只属于按键或点击时显示的轮次，重连或轮次切换后交还用户决定。
+      const current = input.controller.getState();
+      if (!expectedTurnId || current.activeTurnId !== expectedTurnId || current.transportState !== 'ready' || !canSteerActiveTurn(current)) {
+        throw new Error(input.language === 'en-US' ? 'This response can no longer be steered. Your draft is still here.' : '这轮回复已无法接收引导，草稿已保留。');
+      }
+      await input.controller.send('steer_now', expectedTurnId);
     },
     onStageBrowserComments: (prepared) => input.controller.stageBrowserComments(prepared),
     onRemoveBrowserSubmission: () => input.controller.setBrowserSubmission(null),
@@ -1161,8 +1169,8 @@ export function createConnectedSessionActions(input: { controller: SessionContro
       await input.controller.editQueuedSubmission(submissionId, content, attachments);
     },
     // 重试失败必须回到原消息旁，不能吞掉拒绝原因或重复弹出全局错误。
-    onRetryQueuedSubmission: async (submissionId) => {
-      await input.controller.retryQueuedSubmission(submissionId);
+    onRetryQueuedSubmission: async (submissionId, intent) => {
+      await input.controller.retryQueuedSubmission(submissionId, intent);
     },
     // 本地未接受消息的重试/取消必须把拒绝原因返回给气泡，不能像全局状态操作一样静默吞掉。
     onRetryPendingSend: async (clientUserMessageId, intent) => {
@@ -1205,7 +1213,6 @@ export function createConnectedSessionActions(input: { controller: SessionContro
       if (current.transportState !== 'ready' || (!active && current.conversationState !== 'native_idle')) {
         throw new Error('Conversation is not writable.');
       }
-      input.controller.setDraft(content);
       const selectedSettings = current.snapshot?.nextTurnSettings;
       const settings =
         (selectedSettings?.model ?? current.providerSettings?.model)
@@ -1221,7 +1228,8 @@ export function createConnectedSessionActions(input: { controller: SessionContro
               collaborationMode: current.snapshot?.nextTurnSettings?.collaborationMode ?? current.snapshot?.collaborationMode ?? 'default',
             }
           : undefined;
-      await input.controller.send('queue', undefined, settings);
+      // 原消息编辑器只提交自己的正文，保留主输入框中尚未发送的草稿、附件和评论。
+      await input.controller.send('queue', undefined, settings, { content, conversationContext: emptyConversationContextDraft });
     },
   };
 }
@@ -1898,6 +1906,7 @@ export interface SessionWorkspaceProps {
   ) => ReactNode;
   /** 仅主输入框消费这份独立建议设置。 */
   inputSuggestionSettings?: import('@astra/shared').InputSuggestionSettings;
+  followUpBehavior?: ConversationComposerProps['followUpBehavior'];
   /** 客户端由真实会话身份绑定轮次请求，不接收任意预测材料。 */
   onGenerateInputSuggestion?: ConversationComposerProps['onGenerateInputSuggestion'];
   gitContext?: { client: DashboardClient; project: ProjectRecord };
@@ -2018,8 +2027,9 @@ const labels = {
     turnFailed: '本轮失败',
     newConversation: '新建会话',
     newInput: '发送消息',
-    newPlaceholder: '输入消息，Enter 发送，Shift+Enter 换行',
+    newPlaceholder: '描述任务，输入 / 查看命令',
     send: '发送',
+    sendHint: 'Enter 发送，Shift+Enter 换行',
     createGoal: '创建目标',
     goalInput: '目标内容',
     goalPlaceholder: '说明要达成什么、如何验证，以及何时停止',
@@ -2071,8 +2081,9 @@ const labels = {
     turnFailed: 'Turn failed',
     newConversation: 'New conversation',
     newInput: 'Send a message',
-    newPlaceholder: 'Type a message. Enter to send, Shift+Enter for a newline.',
+    newPlaceholder: 'Describe a task or type / for commands',
     send: 'Send',
+    sendHint: 'Enter to send, Shift+Enter for a new line',
     createGoal: 'Create goal',
     goalInput: 'Goal objective',
     goalPlaceholder: 'Describe the outcome, validation, and stopping condition',
@@ -2317,6 +2328,13 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
   const interactionReadOnly = Boolean(props.historyOnly) || hardInteractionReadOnly;
   const composerReadOnly = hardInteractionReadOnly || Boolean(props.historyOnly && !historyComposerWritable);
   const transcriptInteractionsEnabled = !interactionReadOnly;
+  const continueTurn =
+    (transcriptInteractionsEnabled || historyComposerWritable) && actions.onContinueTurn
+      ? (providerTurnId: string) => {
+          setLocalSubmissionRevision((revision) => revision + 1);
+          return actions.onContinueTurn?.(providerTurnId);
+        }
+      : undefined;
   const contextDraftWritable = !composerReadOnly && Boolean(actions.onContextDraftChange);
   // 文件变更审核、历史分页、过程与截断正文都是本地只读查询。会话只读时仍必须允许查看。
   const transcriptReadActionsEnabled = true;
@@ -2624,7 +2642,11 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
 
   function handleWorkspaceKeyDownCapture(event: ReactKeyboardEvent<HTMLElement>): void {
     if (event.target instanceof Element && event.target.closest('.session-workspace-root') !== event.currentTarget) return;
-    if (event.key !== 'Escape') return;
+    if (event.key !== 'Escape' || event.repeat || event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+    // 命令和成员列表自行处理 Escape，包括正在加载和没有匹配项的状态。
+    if (event.target instanceof Element && event.target.closest('.structured-composer-editor [role="textbox"][aria-expanded="true"]')) return;
+    // 编辑消息时先退出局部编辑，不能同时关闭侧栏、处理问答或触发中断。
+    if (event.target instanceof Element && event.target.closest('.session-user-message-editor, .session-queued-message-editor')) return;
     // 原生屏幕控制详情先处理 Esc，不能同时关闭工作面或触发会话中断。
     if (event.currentTarget.querySelector('.session-computer-preview-info:popover-open')) return;
     // 终端搜索先消费 Escape，不能触发工作区关闭或会话操作。
@@ -3113,6 +3135,7 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
     return (
       <SessionComposerProjection
         textareaRef={composerRef}
+        followUpBehavior={props.followUpBehavior}
         inputSuggestionSettings={props.inputSuggestionSettings}
         onGenerateInputSuggestion={props.onGenerateInputSuggestion}
         state={props.state}
@@ -3120,10 +3143,10 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
         language={props.language}
         capabilities={props.capabilities}
         onDraftChange={(draft) => actions.onDraftChange?.(draft)}
-        onSubmit={async (delivery, settings) => {
-          setLocalSubmissionRevision((revision) => revision + 1);
+        onSubmit={async (delivery, settings, expectedTurnId) => {
           if (!actions.onSubmit) return;
-          await actions.onSubmit(delivery, settings);
+          setLocalSubmissionRevision((revision) => revision + 1);
+          await actions.onSubmit(delivery, settings, expectedTurnId);
           /** 使用已发送会话的项目身份，避免写入当前导航中的其他项目。 */
           const projectId = props.state?.projectId ?? props.conversation?.projectId;
           /** 审查和冲突处理不覆盖普通对话的模型偏好。 */
@@ -3135,6 +3158,7 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
             recordSystemMessage(systemMessageScope(projectId, props.conversation?.id ?? null), error, 'message_send', '消息已提交，但配置记忆保存失败。');
           }
         }}
+        onContinueTurn={continueTurn}
         onInterrupt={(turnId) => actions.onInterrupt?.(turnId)}
         onChooseAttachments={actions.onChooseAttachments}
         onAddAttachments={actions.onAddAttachments}
@@ -3177,7 +3201,7 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
         language={props.language}
         onEdit={transcriptInteractionsEnabled ? actions.onEditQueuedSubmission : undefined}
         onDelete={transcriptInteractionsEnabled ? actions.onDeleteQueuedSubmission : undefined}
-        onSendNow={transcriptInteractionsEnabled ? actions.onSendQueuedNow : undefined}
+        onSendNow={transcriptInteractionsEnabled && canSteerActiveTurn(props.state) ? actions.onSendQueuedNow : undefined}
         onResumeQueue={transcriptInteractionsEnabled ? actions.onResumeQueue : undefined}
         onReorder={transcriptInteractionsEnabled ? actions.onReorderQueue : undefined}
       />
@@ -3243,7 +3267,10 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
             item={dockedAsyncQuestion}
             state={props.state}
             language={props.language}
-            onAnswer={actions.onAnswerAsyncQuestion}
+            onAnswer={async (item, answers, asNewMessage, attachments) => {
+              if (asNewMessage) setLocalSubmissionRevision((revision) => revision + 1);
+              await actions.onAnswerAsyncQuestion?.(item, answers, asNewMessage, attachments);
+            }}
             onChooseAttachments={actions.onChooseStartAttachments}
             onDismiss={() => asyncQuestionDock.dismiss(dockedAsyncQuestion)}
           />
@@ -3543,7 +3570,7 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
                     }
                     onOpenAiSettings={actions.onOpenAiSettings}
                     onReconnect={transcriptInteractionsEnabled ? actions.onReconnect : undefined}
-                    onContinueTurn={transcriptInteractionsEnabled || historyComposerWritable ? actions.onContinueTurn : undefined}
+                    onContinueTurn={continueTurn}
                     onReconnectCodex={transcriptInteractionsEnabled ? actions.onReconnectCodex : undefined}
                     onInterrupt={!props.historyOnly && actions.onInterrupt ? actions.onInterrupt : undefined}
                     onRetryQueuedSubmission={transcriptInteractionsEnabled ? actions.onRetryQueuedSubmission : undefined}
@@ -4440,11 +4467,7 @@ export function NewConversationComposer(props: {
     setContent(value);
   }
 
-  /** 模式切换后将焦点交给当前输入框。 */
-  function changeGoalInput(open: boolean): void {
-    setGoalInputOpen(open);
-    requestAnimationFrame(() => textareaRef.current?.focus());
-  }
+  const changeGoalInput = useGoalInputSwitch(textareaRef, failureKey, goalInputActive, setGoalInputOpen, submitting);
 
   /** 创建会话时，目标模式以同一段草稿作为首条消息和目标。 */
   async function submit(goalDraft = goalInputActive ? content : undefined): Promise<void> {
@@ -4695,25 +4718,6 @@ export function NewConversationComposer(props: {
         <BrowserSubmissionAttachment submission={composerState.browserSubmission} language={props.language} disabled={submitting} onRemove={() => setBrowserDraft((current) => ({ ...current, submission: null }))} />
       ) : null}
       <div className="session-composer-input-frame" data-goal-input={goalInputActive ? 'true' : 'false'}>
-        {props.owner?.kind === 'project' && props.projects?.length ? (
-          <NewConversationExecutionContext
-            language={props.language}
-            taskBranchPrefix={props.taskBranchPrefix ?? 'astra'}
-            projectId={props.owner.projectId}
-            projects={props.projects}
-            createTask={createTask}
-            onCreateTaskChange={(enabled) => changeCreationPreferences({ createTask: enabled })}
-            workspaceMode={workspaceMode}
-            worktree={worktree}
-            onWorktreeChange={updateWorktree}
-            onWorkspaceModeChange={(mode) => changeCreationPreferences({ workspaceMode: mode })}
-            disabled={submitting}
-            onSelectProject={props.onSelectProject}
-            projectGitClient={props.projectGitClient}
-            onExecuteProjectGit={props.onExecuteProjectGit}
-            onBusyChange={setExecutionContextBusy}
-          />
-        ) : null}
         {goalInputActive ? (
           <div className="session-goal-compose-context">
             <Target aria-hidden="true" weight="regular" />
@@ -4738,6 +4742,7 @@ export function NewConversationComposer(props: {
             onChange={(event) => changeGoalDraft(event.currentTarget.value)}
             onCompositionStart={() => setIsComposing(true)}
             onCompositionEnd={() => setIsComposing(false)}
+            onBlur={() => setIsComposing(false)}
             onKeyDown={(event) => {
               const intent = resolveComposerKeyIntent({ key: event.key, shiftKey: event.shiftKey, isComposing: isComposing || event.nativeEvent.isComposing, keyCode: event.nativeEvent.keyCode, repeat: event.repeat });
               if (intent === 'escape') {
@@ -4846,7 +4851,7 @@ export function NewConversationComposer(props: {
                   aria-haspopup="menu"
                   onClick={inputResources.chooseAttachments}
                 >
-                  <Paperclip aria-hidden="true" weight="regular" />
+                  <PlusIcon aria-hidden="true" weight="bold" />
                 </Button>
               </IconTooltip>
             ) : null}
@@ -4876,7 +4881,7 @@ export function NewConversationComposer(props: {
                     changeGoalInput(!goalInputActive);
                   }}
                 >
-                  <Target aria-hidden="true" weight={goalInputActive ? 'fill' : 'regular'} />
+                  <Target aria-hidden="true" weight={goalInputActive ? 'fill' : 'duotone'} />
                 </Button>
               </IconTooltip>
             ) : null}
@@ -4929,6 +4934,7 @@ export function NewConversationComposer(props: {
                 type="button"
                 className={needsModelSetup ? 'session-send-button is-model-setup' : 'session-send-button'}
                 aria-label={needsModelSetup ? (props.language === 'zh-CN' ? '配置模型' : 'Set up model') : goalInputActive ? copy.createGoal : copy.send}
+                data-icon-tooltip={needsModelSetup ? undefined : goalInputActive ? copy.createGoal : copy.sendHint}
                 onClick={() => submit()}
                 disabled={
                   submitting ||
@@ -4949,6 +4955,25 @@ export function NewConversationComposer(props: {
           </span>
         </div>
       </div>
+      {props.owner?.kind === 'project' && props.projects?.length ? (
+        <NewConversationExecutionContext
+          language={props.language}
+          taskBranchPrefix={props.taskBranchPrefix ?? 'astra'}
+          projectId={props.owner.projectId}
+          projects={props.projects}
+          createTask={createTask}
+          onCreateTaskChange={(enabled) => changeCreationPreferences({ createTask: enabled })}
+          workspaceMode={workspaceMode}
+          worktree={worktree}
+          onWorktreeChange={updateWorktree}
+          onWorkspaceModeChange={(mode) => changeCreationPreferences({ workspaceMode: mode })}
+          disabled={submitting}
+          onSelectProject={props.onSelectProject}
+          projectGitClient={props.projectGitClient}
+          onExecuteProjectGit={props.onExecuteProjectGit}
+          onBusyChange={setExecutionContextBusy}
+        />
+      ) : null}
     </section>
   );
 
@@ -4956,6 +4981,9 @@ export function NewConversationComposer(props: {
   const browserWidth = resolveBrowserTargetWidth(browserLayoutWidth, 56, browserExpanded);
   /** 全宽浏览器打开时，左列保留画面过渡并退出焦点导航。 */
   const browserCoversConversation = browserVisible && (browserExpanded || browserLayoutWidth <= 840);
+  /** 只有空白项目会话居中，首条消息或系统反馈出现后让出阅读空间。 */
+  const hasTranscript = Boolean(startingTranscript || draftSystemMessages.length);
+  const showWelcome = props.owner?.kind === 'project' && !props.docked && !hasTranscript;
   return (
     <section
       ref={browserMotionRef}
@@ -4974,7 +5002,7 @@ export function NewConversationComposer(props: {
     >
       <header className="session-thread-header" data-context-toolbar={browserPresent || undefined}>
         <div className="session-thread-title-copy" inert={browserCoversConversation}>
-          <strong>{props.language === 'zh-CN' ? '新对话' : 'New conversation'}</strong>
+          <strong className={showWelcome ? 'session-sr-only' : undefined}>{props.language === 'zh-CN' ? '新对话' : 'New conversation'}</strong>
         </div>
         <div className="session-context-header-tools">
           <div className="session-thread-header-actions">
@@ -4988,7 +5016,7 @@ export function NewConversationComposer(props: {
               data-icon-tooltip={platformShortcutLabel(props.language === 'zh-CN' ? '内置浏览器（⌘⇧B）' : 'Built-in browser (⌘⇧B)')}
               onClick={() => (browserVisible && !projectTools.open ? closeBrowser() : openBrowser())}
             >
-              <GlobeSimple aria-hidden="true" weight="regular" />
+              <GlobeSimple aria-hidden="true" weight="duotone" />
             </Button>
           </div>
           <div ref={setBrowserToolbarHost} className="session-context-toolbar-host" inert={!browserVisible} style={sessionContextToolbarExitStyle(browserClosing?.toolbarWidth)} />
@@ -4996,7 +5024,7 @@ export function NewConversationComposer(props: {
       </header>
       <div ref={browserLayoutRef} className="session-conversation-browser-layout" data-browser-open={browserVisible || undefined} data-browser-expanded={(browserVisible && browserExpanded) || undefined}>
         <div className="session-conversation-pane" inert={browserCoversConversation}>
-          {startingTranscript || draftSystemMessages.length ? (
+          {hasTranscript ? (
             <ConversationTranscript
               state={startingTranscript ?? emptyDraftTranscript}
               draftSystemMessageScope={systemScope}
@@ -5005,12 +5033,17 @@ export function NewConversationComposer(props: {
               creationStatus={startingTranscript ? { state: 'creating', message: props.language === 'zh-CN' ? '正在创建会话' : 'Creating conversation' } : undefined}
             />
           ) : null}
-          <div className="session-new-conversation-draft" data-starting={Boolean(startingTranscript) || undefined}>
+          <div className="session-new-conversation-draft" data-has-transcript={hasTranscript || undefined} data-welcome={showWelcome || undefined}>
             {props.docked ? (
               composer
             ) : (
               <section className="session-new-conversation">
-                <span className="session-new-conversation-spacer" aria-hidden="true" />
+                {showWelcome ? (
+                  <h1 className="session-new-conversation-heading">
+                    <img src={new URL('../../../assets/icon.png', import.meta.url).href} alt="" draggable={false} />
+                    {props.language === 'zh-CN' ? '今天想做什么？' : 'What would you like to work on?'}
+                  </h1>
+                ) : null}
                 {composer}
               </section>
             )}

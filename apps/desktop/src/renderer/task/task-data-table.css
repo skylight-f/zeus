@@ -28,6 +28,45 @@
   max-width: 100%;
 }
 
+/* 行内动作常驻，悬停或聚焦时强调当前操作，避免每行都出现整块主色。 */
+.task-data-table .task-table-row-action {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  color: var(--astra-product-muted);
+  display: inline-flex;
+  justify-content: center;
+}
+
+.macos-ai-app .task-data-table .task-table-row-action > svg {
+  inline-size: 17px;
+  block-size: 17px;
+}
+
+.task-data-table .task-table-row-action-push {
+  color: var(--astra-brand-text);
+}
+
+.task-data-table .task-table-row-action:is(:hover, :focus-visible):enabled {
+  background: var(--astra-interaction-hover);
+  color: var(--astra-product-text);
+}
+
+.task-data-table .task-table-row-action-delete:is(:hover, :focus-visible):enabled {
+  background: var(--astra-danger-bg);
+  color: var(--astra-danger-text);
+}
+
+.task-data-table .task-table-row-action:focus-visible {
+  outline: 2px solid var(--astra-product-accent);
+  outline-offset: -2px;
+}
+
+.task-data-table .task-table-row-action:disabled {
+  color: var(--astra-control-disabled-text);
+  cursor: default;
+}
+
 /* 调宽命中区保持原尺寸，静止时不显示分隔线。 */
 .task-data-table .ag-header-cell-resize::after {
   opacity: 0;
@@ -100,6 +139,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 让时区和逾期提示可换到第二行，保持原有行高和完整悬停提示。 */
+.task-data-table .ag-cell[col-id='deadline'] .task-data-table-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 16px;
+  white-space: normal;
 }
 
 .task-data-table-sort:focus-visible {

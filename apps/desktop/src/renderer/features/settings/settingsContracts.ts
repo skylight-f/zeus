@@ -25,6 +25,8 @@ export interface AppShellSettings {
   desktopNotificationsEnabled: boolean;
   /** 回复结束后的灰字建议使用独立开关和专用模型。 */
   inputSuggestions?: InputSuggestionSettings;
+  /** 未设置时，运行中的消息默认排队。 */
+  followUpBehavior?: 'queue' | 'steer_now';
   openAtLoginEnabled: boolean;
   autoUpdateChannel: 'manual';
   defaultProjectId: string | null;
@@ -68,6 +70,7 @@ export type UpdateAppShellSettingsRequest = Partial<
     | 'backgroundModeEnabled'
     | 'desktopNotificationsEnabled'
     | 'inputSuggestions'
+    | 'followUpBehavior'
     | 'openAtLoginEnabled'
     | 'autoUpdateChannel'
   >

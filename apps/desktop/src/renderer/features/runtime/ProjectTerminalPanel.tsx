@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { isInteractiveShellSession } from '@astra/shared';
 import type { AiRuntimeSession, DashboardClient, ProjectRecord } from '../../apiClient.js';
-import { HugeiconsIcon } from '../../ui/HugeiconsIcon.js';
+import { WorkspaceIcon } from '../../ui/WorkspaceIcon.js';
 import '../../commandCenter.css';
 import { createPortal } from 'react-dom';
 import { isMacOSPlatform, platformShortcutLabel } from '../../platform.js';
@@ -275,7 +275,7 @@ export function ProjectTerminalPanel(props: {
         disabled={loading || busy}
         aria-expanded={open}
       >
-        <HugeiconsIcon name="terminal" />
+        <WorkspaceIcon name="terminal" size={20} weight="duotone" />
       </Button>
       {opened && props.dockHost
         ? createPortal(

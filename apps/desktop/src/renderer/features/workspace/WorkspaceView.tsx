@@ -1,7 +1,7 @@
 import { ProjectSourceWorktreeSelect } from '../../code/ProjectSourceWorktreeSelect.js';
 import { ProjectTerminalPanel } from '../runtime/ProjectTerminalPanel.js';
 import { WorkspaceSearch } from '../../code/WorkspaceSearch.js';
-import { HugeiconsIcon } from '../../ui/HugeiconsIcon.js';
+import { WorkspaceIcon } from '../../ui/WorkspaceIcon.js';
 import type { ProjectGitWorkbenchSnapshot } from '../git/gitContracts.js';
 import type { ProjectSourceWorkspaceHandle } from '../../code/ProjectSourceWorkspace.js';
 import type { GitBranchComparisonEditor, GitBranchComparisonTarget, GitSourceEditorTarget } from '../../git/gitWorkbenchTypes.js';
@@ -838,19 +838,22 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     <nav className="project-workspace-tool-rail" data-workspace-tool-slot="right" aria-label={codeWorkspaceZh ? '工作区工具' : 'Workspace tools'}>
       {projectToolsVisible && selectedProject ? (
         <>
-          <Button
-            unstyled
-            type="button"
-            className={(activeNavTarget === 'projects' || activeNavTarget === 'conversations') && activeProjectSection === 'tasks' ? 'is-active' : ''}
-            onClick={() => openProjectSection(selectedProject, 'tasks')}
-            aria-label={platformShortcutLabel(codeWorkspaceZh ? '任务（⌘1）' : 'Tasks (⌘1)')}
-            data-icon-tooltip={platformShortcutLabel(codeWorkspaceZh ? '任务（⌘1）' : 'Tasks (⌘1)')}
-            aria-keyshortcuts={`${isMacOSPlatform() ? 'Meta' : 'Control'}+1`}
-            data-project-tool="tasks"
-            aria-current={(activeNavTarget === 'projects' || activeNavTarget === 'conversations') && activeProjectSection === 'tasks' ? 'page' : undefined}
-          >
-            <HugeiconsIcon name="tasks" />
-          </Button>
+          {/* 当前布局的任务入口已在左侧，经典布局继续从右侧打开。 */}
+          {upstreamMainLayout ? (
+            <Button
+              unstyled
+              type="button"
+              className={(activeNavTarget === 'projects' || activeNavTarget === 'conversations') && activeProjectSection === 'tasks' ? 'is-active' : ''}
+              onClick={() => openProjectSection(selectedProject, 'tasks')}
+              aria-label={platformShortcutLabel(codeWorkspaceZh ? '任务（⌘1）' : 'Tasks (⌘1)')}
+              data-icon-tooltip={platformShortcutLabel(codeWorkspaceZh ? '任务（⌘1）' : 'Tasks (⌘1)')}
+              aria-keyshortcuts={`${isMacOSPlatform() ? 'Meta' : 'Control'}+1`}
+              data-project-tool="tasks"
+              aria-current={(activeNavTarget === 'projects' || activeNavTarget === 'conversations') && activeProjectSection === 'tasks' ? 'page' : undefined}
+            >
+              <WorkspaceIcon name="tasks" size={20} weight="duotone" />
+            </Button>
+          ) : null}
           <Button
             unstyled
             type="button"
@@ -863,7 +866,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
             aria-expanded={projectGitOpen}
             aria-controls="project-tool-panel"
           >
-            <HugeiconsIcon name="branch" />
+            <WorkspaceIcon name="branch" size={20} weight="duotone" />
           </Button>
           <Button
             unstyled
@@ -876,7 +879,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
             data-project-tool="source"
             aria-current={sourceVisible ? 'page' : undefined}
           >
-            <HugeiconsIcon name="source" />
+            <WorkspaceIcon name="source" size={20} weight="duotone" />
           </Button>
           <Button
             unstyled
@@ -891,7 +894,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
             aria-haspopup="dialog"
             aria-expanded={projectCommandsProjectId === selectedProject.id}
           >
-            <HugeiconsIcon name="commands" />
+            <WorkspaceIcon name="commands" size={20} weight="duotone" />
           </Button>
           {props.commandClient ? (
             <ProjectTerminalPanel
@@ -908,7 +911,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
             />
           ) : (
             <Button unstyled type="button" disabled aria-label={codeWorkspaceZh ? '终端' : 'Terminal'} data-icon-tooltip={codeWorkspaceZh ? '终端' : 'Terminal'} data-project-tool="terminal">
-              <HugeiconsIcon name="terminal" />
+              <WorkspaceIcon name="terminal" size={20} weight="duotone" />
             </Button>
           )}
         </>
@@ -962,7 +965,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
       aria-haspopup="dialog"
       aria-expanded={searchOpen}
     >
-      <HugeiconsIcon name="search" />
+      <WorkspaceIcon name="search" size={20} weight="duotone" />
     </Button>
   );
 

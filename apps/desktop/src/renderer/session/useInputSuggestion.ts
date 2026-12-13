@@ -48,14 +48,12 @@ export function useInputSuggestion(options: {
   const subscribeAutomatic = useCallback((listener: () => void) => (enabled ? automaticSession.subscribe(listener) : () => {}), [automaticSession, enabled]);
   /** 后台完成不会写入其他会话的输入框。 */
   const cachedAutomaticResult = useSyncExternalStore(subscribeAutomatic, automaticSession.getSnapshot, automaticSession.getSnapshot);
-  /** 停用后的旧投影不参与手动结果的展示选择。 */
-  const automaticResult = enabled ? cachedAutomaticResult : null;
+  /** 新轮次或队列已接管输入时，旧候选的进度、错误和正文都不占用输入框。 */
+  const automaticResult = enabled && options.automaticEligible ? cachedAutomaticResult : null;
   /** 手动操作优先处理当前草稿；空输入的手动失败不能遮住后台建议。 */
   const result = manualResult?.sourceDraft === options.draft && (options.draft.length > 0 || manualResult.pending || manualResult.text || !automaticResult) ? manualResult : automaticResult;
   /** 采用失败属于当前候选和草稿；继续编辑或重新生成后不保留旧提示。 */
   const [failedAdoption, setFailedAdoption] = useState<{ result: typeof result; draft: string } | null>(null);
-  /** Escape 后的下一次 Tab 保留焦点导航，避免快捷键困住键盘用户。 */
-  const allowTabNavigation = useRef(false);
   /** 按住已被建议接管的 Tab 时，后续按键仍属于同一次操作。 */
   const suggestionHandledTab = useRef(false);
   /** 采用时直接核对原生预览是否展开，隐藏候选不能由 Tab 采用。 */
@@ -113,7 +111,7 @@ export function useInputSuggestion(options: {
   const requestManual = useCallback(() => {
     if (!options.eligible || !hasModel || !generate.current) return;
     completion.dismiss();
-    /** 按钮和 Tab 都按操作时的真实草稿决定生成类型。 */
+    /** 只有显式点击生成才发起手动请求，按草稿决定生成类型。 */
     const mode = options.draft.trim() ? 'polish' : 'suggest';
     // 当前原文变化只替换旧手动请求，后台自动生成继续运行。
     if (session.getSnapshot()?.sourceDraft !== options.draft) session.dismiss();
@@ -152,7 +150,7 @@ export function useInputSuggestion(options: {
     (result.trigger === 'manual' ? result.key === resultKey : enabled),
   );
   /** 输入暂时不可用时仍显示进度和失败原因，只有采用内容继续遵守输入限制。 */
-  const usable = visible && options.eligible && (result?.trigger === 'manual' || options.automaticEligible === true);
+  const usable = visible && options.eligible && Boolean(options.generate);
   /** 有原文的手动结果用预览，空输入继续用灰字。 */
   const preview = result?.mode === 'polish' || options.draft.length > 0 || Boolean(result?.sourceDraft.length);
   /** 主动操作仅使用已配置的模型与当前可编辑状态。 */
@@ -165,42 +163,36 @@ export function useInputSuggestion(options: {
 
   /** 鼠标和 Tab 共用可撤销的替换事务，实际原文或引用不匹配时保留输入。 */
   function accept(input: ComposerInputHandle | null): boolean {
+    if (completion.text && !isSuggestionShown()) return completion.accept(input);
     if (!usable || !result?.text || !isSuggestionShown() || (result.trigger === 'automatic' ? automaticSession : session).getSnapshot() !== result) return false;
     if (input?.replaceDraft?.(options.draft, result.text) !== true) {
       setFailedAdoption({ result, draft: options.draft });
       return false;
     }
-    dismiss(result.requestId);
+    // 已采用空输入候选时，同时收起同一上下文里待显示的自动建议。
+    completion.suppress(result.text);
+    dismiss(preview ? result.requestId : undefined);
     return true;
   }
 
   /** 两个会话输入入口共用建议快捷键，命令菜单在调用前优先处理自己的按键。 */
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement | HTMLDivElement>, input: ComposerInputHandle | null): boolean {
     if (event.defaultPrevented || !options.eligible || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return false;
-    /** 焦点导航只放行 Escape 后紧接的一次 Tab，普通输入恢复建议快捷键。 */
-    const navigate = allowTabNavigation.current;
-    allowTabNavigation.current = event.key === 'Escape';
     if (event.key === 'Escape') {
       if (!visible && !completion.text && !completion.pending) return false;
       event.preventDefault();
       event.stopPropagation();
-      if (visible) dismiss(result?.requestId);
-      else completion.dismiss();
+      if (visible) dismiss(preview ? result?.requestId : undefined);
+      else completion.suppress();
       return true;
     }
     if (event.key !== 'Tab' || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return false;
-    /** 浮层或空输入灰字一旦可见，先接管按键再核对当前候选。 */
-    const suggestionShown = isSuggestionShown();
-    /** 空输入可用 Tab 起草，Escape 后的一次 Tab 用于焦点导航。 */
-    const canStartSuggestion = options.draft.length === 0 && !navigate && available;
-    suggestionHandledTab.current = (event.repeat && suggestionHandledTab.current) || suggestionShown || Boolean(completion.text) || canStartSuggestion;
+    // 只有实际可见的建议才接管 Tab，空白、加载中和已忽略状态保留键盘导航。
+    if (!event.repeat) suggestionHandledTab.current = isSuggestionShown() || Boolean(completion.text);
     if (!suggestionHandledTab.current) return false;
     event.preventDefault();
     event.stopPropagation();
-    if (event.repeat) return true;
-    if (suggestionShown) accept(input);
-    else if (completion.text) completion.accept(input);
-    else if (!(visible && result?.pending)) requestManual();
+    if (!event.repeat) accept(input);
     return true;
   }
 

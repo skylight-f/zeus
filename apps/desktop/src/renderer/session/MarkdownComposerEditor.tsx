@@ -65,7 +65,7 @@ interface MarkdownComposerEditorProps {
   onKeyDown: KeyboardEventHandler<HTMLDivElement>;
   onPaste?: ClipboardEventHandler<HTMLTextAreaElement | HTMLDivElement>;
   onCompositionStart(): void;
-  onCompositionEnd(value: string): void;
+  onCompositionEnd(value: string, caret: number | null): void;
   onBlur?(value: string): void;
 }
 
@@ -78,6 +78,8 @@ export function MarkdownComposerEditor(props: MarkdownComposerEditorProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   /** 编辑器实例用于同步草稿和恢复光标。 */
   const viewRef = useRef<EditorView | null>(null);
+  /** Activity 隐藏时释放视图，选区、撤销历史和滚动位置只跟随当前编辑器实例。 */
+  const retainedEditor = useRef<{ state: EditorState; scrollTo: ReturnType<EditorView['scrollSnapshot']> } | null>(null);
   /** 可变属性通过配置事务更新，保留撤销栈。 */
   const options = useRef(new Compartment());
   /** 发送清空时移除旧消息的撤销记录。 */
@@ -86,41 +88,65 @@ export function MarkdownComposerEditor(props: MarkdownComposerEditorProps) {
   const applying = useRef(false);
   /** 从原生组合输入开始到最终文本收取期间，保持 Markdown 装饰的 DOM 边界。 */
   const composing = useRef(false);
+  const compositionPending = useRef(false);
+  const compositionFrame = useRef<number | null>(null);
+
+  /** 新一轮组词、失焦或切换会话后，旧帧不能把回调发给新编辑器。 */
+  function cancelCompositionFrame(): void {
+    if (compositionFrame.current !== null) cancelAnimationFrame(compositionFrame.current);
+    compositionFrame.current = null;
+  }
+
+  function finishComposition(view: EditorView, restoreMenu = false): void {
+    cancelCompositionFrame();
+    if (!compositionPending.current) return;
+    const caret = restoreMenu && composing.current && view.hasFocus ? view.state.selection.main.head : null;
+    compositionPending.current = false;
+    composing.current = false;
+    latest.current.onCompositionEnd(view.state.doc.toString(), caret);
+  }
 
   useLayoutEffect(() => {
     if (!hostRef.current) return;
+    const retained = retainedEditor.current;
+    retainedEditor.current = null;
+    // 隐藏期间可能已发送、清空或替换草稿，届时必须从新的正文建立编辑历史。
+    const restored = retained?.state.doc.toString() === latest.current.value ? retained : null;
     /** 会话按键在 React 捕获阶段处理，CodeMirror 继续管理普通编辑与撤销。 */
     const view = new EditorView({
       parent: hostRef.current,
-      state: EditorState.create({
-        doc: latest.current.value,
-        extensions: [
-          markdown({ base: markdownLanguage, addKeymap: false, completeHTMLTags: false, pasteURLAsLink: false }),
-          undoSlot.current.of(history()),
-          // 撤销和重做使用同一效果的反向映射，保留原标签身份。
-          invertedEffects.of((transaction) => transaction.effects.flatMap((effect) => (effect.is(composerTokenReplacement) ? [composerTokenReplacement.of({ before: effect.value.after, after: effect.value.before })] : []))),
-          EditorView.lineWrapping,
-          // 使用编辑器绘制光标，避免多行占位建议拉高浏览器原生光标。
-          drawSelection(),
-          markdownListKeymap,
-          keymap.of([{ key: 'Shift-Enter', run: insertNewline }, ...defaultKeymap, ...historyKeymap]),
-          composerMarkdownPreview(
-            () => latest.current.tokens,
-            latest.current.language,
-            () => composing.current,
-          ),
-          composerInlineCompletion(() => ({ draft: latest.current.value, text: latest.current.completion, menuOpen: Boolean(latest.current.listboxId), onActiveChange: latest.current.onCompletionActiveChange })),
-          options.current.of([]),
-          EditorView.updateListener.of((update) => {
-            if (applying.current) return;
-            if (update.docChanged) {
-              /** 只有明确润色及其撤销、重做携带标签恢复效果。 */
-              const replacement = update.transactions.flatMap((transaction) => transaction.effects).find((effect) => effect.is(composerTokenReplacement));
-              latest.current.onChange(update.state.doc.toString(), update.state.selection.main.head, replacement?.is(composerTokenReplacement) ? replacement.value.after : undefined);
-            } else if (update.selectionSet) latest.current.onSelect?.(update.state.selection.main.head);
-          }),
-        ],
-      }),
+      scrollTo: restored?.scrollTo,
+      state:
+        restored?.state ??
+        EditorState.create({
+          doc: latest.current.value,
+          extensions: [
+            markdown({ base: markdownLanguage, addKeymap: false, completeHTMLTags: false, pasteURLAsLink: false }),
+            undoSlot.current.of(history()),
+            // 撤销和重做使用同一效果的反向映射，保留原标签身份。
+            invertedEffects.of((transaction) => transaction.effects.flatMap((effect) => (effect.is(composerTokenReplacement) ? [composerTokenReplacement.of({ before: effect.value.after, after: effect.value.before })] : []))),
+            EditorView.lineWrapping,
+            // 使用编辑器绘制光标，避免多行占位建议拉高浏览器原生光标。
+            drawSelection(),
+            markdownListKeymap,
+            keymap.of([{ key: 'Shift-Enter', run: insertNewline }, ...defaultKeymap, ...historyKeymap]),
+            composerMarkdownPreview(
+              () => latest.current.tokens,
+              latest.current.language,
+              () => composing.current,
+            ),
+            composerInlineCompletion(() => ({ draft: latest.current.value, text: latest.current.completion, menuOpen: Boolean(latest.current.listboxId), onActiveChange: latest.current.onCompletionActiveChange })),
+            options.current.of([]),
+            EditorView.updateListener.of((update) => {
+              if (applying.current) return;
+              if (update.docChanged) {
+                /** 只有明确润色及其撤销、重做携带标签恢复效果。 */
+                const replacement = update.transactions.flatMap((transaction) => transaction.effects).find((effect) => effect.is(composerTokenReplacement));
+                latest.current.onChange(update.state.doc.toString(), update.state.selection.main.head, replacement?.is(composerTokenReplacement) ? replacement.value.after : undefined);
+              } else if (update.selectionSet) latest.current.onSelect?.(update.state.selection.main.head);
+            }),
+          ],
+        }),
     });
     viewRef.current = view;
     /** 光标接口以原文偏移为准，结构化标签和附件恢复沿用同一坐标。 */
@@ -171,6 +197,8 @@ export function MarkdownComposerEditor(props: MarkdownComposerEditorProps) {
     latest.current.inputRef.current = handle;
     if (latest.current.autoFocus) view.focus();
     return () => {
+      finishComposition(view);
+      retainedEditor.current = { state: view.state, scrollTo: view.scrollSnapshot() };
       if (latest.current.inputRef.current === handle) latest.current.inputRef.current = null;
       viewRef.current = null;
       view.destroy();
@@ -195,12 +223,12 @@ export function MarkdownComposerEditor(props: MarkdownComposerEditorProps) {
               : `Completion: ${props.completion} Press Tab to append, or Escape to dismiss.`
             : props.suggestion
               ? props.language === 'zh-CN'
-                ? `输入建议：${props.suggestion} 按 Tab 采纳后编辑，或点击发送按钮直接发送；按 Escape 清除。`
-                : `Input suggestion: ${props.suggestion} Press Tab to accept and edit, click Send to send directly, or press Escape to dismiss.`
+                ? `输入建议：${props.suggestion} 按 Tab 采纳后编辑，按 Escape 忽略。`
+                : `Input suggestion: ${props.suggestion} Press Tab to accept and edit, or Escape to dismiss.`
               : '',
           'aria-keyshortcuts': props.ariaKeyShortcuts ?? '',
           'aria-disabled': String(Boolean(props.disabled)),
-          'aria-autocomplete': props.listboxId ? 'list' : props.completion ? 'inline' : 'none',
+          'aria-autocomplete': props.listboxId ? 'list' : props.completion || props.suggestion ? 'inline' : 'none',
           'aria-expanded': String(Boolean(props.listboxId)),
           'aria-controls': props.listboxId ?? '',
           'aria-activedescendant': props.activeDescendant ?? '',
@@ -241,21 +269,28 @@ export function MarkdownComposerEditor(props: MarkdownComposerEditorProps) {
       }}
       onCompositionStartCapture={(event) => {
         // 单元格拥有独立原生输入；仅正文组合输入需要冻结 CodeMirror 的装饰。
+        cancelCompositionFrame();
+        compositionPending.current = true;
         composing.current = !(event.target instanceof HTMLInputElement);
         props.onCompositionStart();
       }}
       onCompositionEnd={() => {
         // 等待编辑器收取最终组合文本，再解除调用方的草稿持久化保护。
-        requestAnimationFrame(() => {
-          if (viewRef.current) {
-            composing.current = false;
-            latest.current.onCompositionEnd(viewRef.current.state.doc.toString());
-            // 输入法结束后刷新焦点条件，最终上屏事务可能仍处于组合输入标记内。
-            viewRef.current.dispatch({});
-          }
+        const view = viewRef.current;
+        if (!view || !compositionPending.current) return;
+        cancelCompositionFrame();
+        compositionFrame.current = requestAnimationFrame(() => {
+          if (viewRef.current !== view) return;
+          finishComposition(view, true);
+          // 输入法结束后刷新焦点条件，最终上屏事务可能仍处于组合输入标记内。
+          view.dispatch({});
         });
       }}
-      onBlur={() => props.onBlur?.(viewRef.current?.state.doc.toString() ?? props.value)}
+      onBlur={() => {
+        const view = viewRef.current;
+        if (view) finishComposition(view);
+        props.onBlur?.(view?.state.doc.toString() ?? props.value);
+      }}
     />
   );
 }

@@ -87,14 +87,14 @@ export function PermissionModeControl(props: PermissionModeControlProps) {
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   /** 会话工具栏的菜单与当前权限入口共享同一视觉标识。 */
   const options = [
-    { value: 'read-only', label: copy.readOnly, description: copy.readOnlyDescription, icon: <Eye size={20} weight="regular" /> },
-    { value: 'auto', label: copy.auto, description: copy.autoDescription, icon: <ShieldCheck size={20} weight="regular" /> },
+    { value: 'read-only', label: copy.readOnly, description: copy.readOnlyDescription, icon: <Eye size={20} weight="duotone" /> },
+    { value: 'auto', label: copy.auto, description: copy.autoDescription, icon: <ShieldCheck size={20} weight="duotone" /> },
     {
       value: 'auto-review',
       label: copy.autoReview,
       description: props.supportsAutoReview === false ? copy.autoReviewUnavailable : copy.autoReviewDescription,
       disabled: props.supportsAutoReview === false,
-      icon: <ShieldChevron size={20} weight="regular" />,
+      icon: <ShieldChevron size={20} weight="duotone" />,
     },
     { value: 'full-access', label: copy.fullAccess, description: copy.fullAccessDescription, icon: <ShieldWarning size={20} weight="fill" /> },
   ] as const;

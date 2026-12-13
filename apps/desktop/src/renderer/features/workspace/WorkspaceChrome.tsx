@@ -3,7 +3,7 @@ import { MotionPresence } from '../../ui/MotionPresence.js';
 import { isMacOSPlatform, platformShortcutLabel } from '../../platform.js';
 import { temporaryWorkspaceId, normalizeSidebarConversationFilters, sidebarConversationRunStatusGroup, sidebarConversationRunStatusGroups, type SidebarConversationFilters } from '@astra/shared';
 import { Collapsible } from '../../ui/Collapsible.js';
-import { HugeiconsIcon } from '../../ui/HugeiconsIcon.js';
+import { WorkspaceIcon } from '../../ui/WorkspaceIcon.js';
 import { FileTypeIcon } from '../../code/FileTypeIcon.js';
 import { handleSourceListKeyboardNavigation } from './workspaceSupport.js';
 import { type CSSProperties, type FormEvent, type ReactNode, type UIEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -12,6 +12,7 @@ import { FolderOpenIcon as FolderOpen } from '@phosphor-icons/react/dist/csr/Fol
 import { FolderPlusIcon as FolderPlus } from '@phosphor-icons/react/dist/csr/FolderPlus';
 import { FunnelIcon as Funnel } from '@phosphor-icons/react/dist/csr/Funnel';
 import { GearSixIcon as GearSix } from '@phosphor-icons/react/dist/csr/GearSix';
+import { NotePencilIcon } from '@phosphor-icons/react/dist/csr/NotePencil';
 import { PencilSimpleIcon as PencilSimple } from '@phosphor-icons/react/dist/csr/PencilSimple';
 import { PlusIcon as Plus } from '@phosphor-icons/react/dist/csr/Plus';
 import { PushPinIcon as PushPin } from '@phosphor-icons/react/dist/csr/PushPin';
@@ -22,7 +23,7 @@ import { CheckCircleIcon as CheckCircle } from '@phosphor-icons/react/dist/csr/C
 import { DownloadSimpleIcon as DownloadSimple } from '@phosphor-icons/react/dist/csr/DownloadSimple';
 import { SpinnerGapIcon as SpinnerGap } from '@phosphor-icons/react/dist/csr/SpinnerGap';
 import { ListChecksIcon as WorkspaceTasksIcon } from '@phosphor-icons/react/dist/csr/ListChecks';
-import { CalendarBlankIcon } from '@phosphor-icons/react/dist/csr/CalendarBlank';
+import { KanbanIcon } from '@phosphor-icons/react/dist/csr/Kanban';
 import { CalendarDotsIcon } from '@phosphor-icons/react/dist/csr/CalendarDots';
 import { BooksIcon } from '@phosphor-icons/react/dist/csr/Books';
 import { ChatCircleDotsIcon as ChatCircleDots } from '@phosphor-icons/react/dist/csr/ChatCircleDots';
@@ -320,19 +321,21 @@ export function ProjectWorkspaceNavigation(props: {
   const zh = props.language === 'zh-CN';
   /** 会话入口支持 Option 点击创建新会话。 */
   const conversationLabel = zh ? '会话' : 'Conversations';
-  const conversationTitle = zh ? '打开会话；按住 Option 点击可在当前项目创建新会话' : 'Open conversations; Option-click to create one in the current project';
+  const modifier = isMacOSPlatform() ? 'Option' : 'Alt';
+  const conversationTitle = zh ? `按住 ${modifier} 点击可新建会话` : `${modifier}-click to start a conversation`;
   /** 各工作区的可见名称。 */
   const labels: Record<ProjectWorkspaceEntryId, string> = {
     tasks: zh ? '任务' : 'Tasks',
   };
-  /** 同一套线性图标保持一致的视觉重量。 */
+  /** 导航图标保留轻填色，选中和悬停色由入口统一提供。 */
   const icons: Record<ProjectWorkspaceEntryId, ReactNode> = {
-    tasks: <WorkspaceTasksIcon size={18} weight="regular" aria-hidden="true" />,
+    tasks: <WorkspaceIcon name="tasks" size={20} weight="duotone" />,
   };
   /** 全局工作区激活时不保留上一个项目工作区的伪选中态。 */
   const projectWorkspaceActive = props.activeNavTarget === 'projects' || props.activeNavTarget === 'conversations';
   /** 顶部允许并列打开多个项目槽位；每个槽位保留独立的项目下拉。 */
   const projectSlotSequenceRef = useRef(1);
+  const activeSlotRef = useRef<HTMLSpanElement>(null);
   const projectStatuses = useMemo(() => summarizeProjectConversationStatuses(props.conversationGroups, props.conversationStates, props.language), [props.conversationGroups, props.conversationStates, props.language]);
   const [projectSlots, setProjectSlots] = useState<Array<{ id: string; projectId: string }>>(() => [{ id: 'project-slot-0', projectId: props.project.id }]);
   const projectIdsKey = props.projects.map((project) => project.id).join('\u0000');
@@ -349,6 +352,10 @@ export function ProjectWorkspaceNavigation(props: {
     });
   }, [projectIdsKey, props.project.id, props.projects]);
   const openedProjectIds = new Set(projectSlots.map((slot) => slot.projectId).filter(Boolean));
+  // 从加号菜单或其他页面切换项目时，让当前标签回到可见区域。
+  useEffect(() => {
+    activeSlotRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [props.project.id, projectSlots]);
   /** 加号也打开项目选择菜单：已打开项目直接激活，未打开项目新增槽位。 */
   const selectProjectFromAddMenu = (id: string) => {
     if (id === projectSlotCreateValue) {
@@ -388,19 +395,7 @@ export function ProjectWorkspaceNavigation(props: {
               const projectStatus = projectStatuses.get(slot.projectId);
               const selectLabel = slotProject ? (zh ? `选择项目 ${slotProject.name}` : `Select project ${slotProject.name}`) : zh ? '尚未选择项目' : 'No project selected';
               return (
-                <span key={slot.id} className={`project-workspace-project-slot${active ? ' is-active' : ''}`} data-project-slot-id={slot.id}>
-                  <Button
-                    unstyled
-                    type="button"
-                    className="project-workspace-project-slot-primary"
-                    aria-label={projectStatus ? `${selectLabel}，${projectStatus.label}` : selectLabel}
-                    data-icon-tooltip={projectStatus?.label}
-                    aria-pressed={active}
-                    aria-disabled={!slotProject || undefined}
-                    onClick={() => {
-                      if (slotProject && slotProject.id !== props.project.id) return props.onSelectProject(slotProject);
-                    }}
-                  />
+                <span key={slot.id} ref={active ? activeSlotRef : undefined} className={`project-workspace-project-slot${active ? ' is-active' : ''}`} data-project-slot-id={slot.id}>
                   <AstraSelect
                     ariaLabel={zh ? `更改第 ${index + 1} 个项目` : `Change project ${index + 1}`}
                     value={slot.projectId || emptyValue}
@@ -414,6 +409,7 @@ export function ProjectWorkspaceNavigation(props: {
                       {
                         value: projectSlotCreateValue,
                         label: zh ? '创建新项目' : 'Create new project',
+                        icon: <Plus size={16} aria-hidden="true" />,
                         disabled: !props.canCreateProject,
                       },
                     ]}
@@ -427,33 +423,45 @@ export function ProjectWorkspaceNavigation(props: {
                       setProjectSlots((current) => current.map((item) => (item.id === slot.id ? { ...item, projectId: project.id } : item)));
                       if (project.id !== props.project.id) return props.onSelectProject(project);
                     }}
-                    triggerLabel={slotProject?.name ?? (zh ? '选择项目' : 'Select project')}
-                    triggerIcon={projectStatus ? <ConversationStatusIcon {...projectStatus} /> : <FolderOpen size={18} aria-hidden="true" />}
+                    hideSelectedLabel
                     triggerClassName="project-workspace-project-slot-trigger"
-                    triggerTitle={[projectStatus?.label, zh ? '点击左侧箭头切换项目' : 'Use the left arrow to change project'].filter(Boolean).join(' · ')}
+                    triggerTitle={zh ? '切换项目' : 'Change project'}
                     searchable
                     searchPlaceholder={zh ? '搜索项目' : 'Search projects'}
                     emptyLabel={zh ? '没有可选择的项目' : 'No projects available'}
                     popoverMinWidth={260}
-                    popoverArrowAlignment="start"
                     size="compact"
                   />
                   <Button
                     unstyled
                     type="button"
-                    className="project-workspace-project-slot-close"
-                    disabled={projectSlots.length <= 1}
-                    aria-label={slotProject ? (zh ? `关闭项目 ${slotProject.name}` : `Close project ${slotProject.name}`) : zh ? '关闭项目槽位' : 'Close project slot'}
-                    data-icon-tooltip={
-                      projectSlots.length <= 1 ? (zh ? '至少保留一个项目' : 'Keep at least one project open') : slotProject ? (zh ? `关闭 ${slotProject.name}` : `Close ${slotProject.name}`) : zh ? '关闭项目槽位' : 'Close project slot'
-                    }
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      closeProjectSlot(slot.id);
+                    className="project-workspace-project-slot-primary"
+                    aria-label={[selectLabel, projectStatus?.label].filter(Boolean).join(' · ')}
+                    data-icon-tooltip={[slotProject?.name, projectStatus?.label].filter(Boolean).join(' · ')}
+                    aria-pressed={active}
+                    disabled={!slotProject}
+                    onClick={() => {
+                      if (slotProject && !active) return props.onSelectProject(slotProject);
                     }}
                   >
-                    <X size={15} weight="regular" aria-hidden="true" />
+                    {projectStatus ? <ConversationStatusIcon {...projectStatus} /> : <FolderOpen size={16} aria-hidden="true" />}
+                    <span className="project-workspace-project-name">{slotProject?.name ?? (zh ? '选择项目' : 'Select project')}</span>
                   </Button>
+                  {projectSlots.length > 1 ? (
+                    <Button
+                      unstyled
+                      type="button"
+                      className="project-workspace-project-slot-close"
+                      aria-label={slotProject ? (zh ? `关闭项目 ${slotProject.name}` : `Close project ${slotProject.name}`) : zh ? '关闭项目槽位' : 'Close project slot'}
+                      data-icon-tooltip={slotProject ? (zh ? `关闭 ${slotProject.name}` : `Close ${slotProject.name}`) : zh ? '关闭项目槽位' : 'Close project slot'}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        closeProjectSlot(slot.id);
+                      }}
+                    >
+                      <X size={15} weight="regular" aria-hidden="true" />
+                    </Button>
+                  ) : null}
                 </span>
               );
             })}
@@ -467,6 +475,7 @@ export function ProjectWorkspaceNavigation(props: {
               {
                 value: projectSlotCreateValue,
                 label: zh ? '创建新项目' : 'Create new project',
+                icon: <Plus size={16} aria-hidden="true" />,
                 disabled: !props.canCreateProject,
               },
             ]}
@@ -489,10 +498,11 @@ export function ProjectWorkspaceNavigation(props: {
         <Button
           data-busy-behavior="background"
           unstyled
-          data-icon-tooltip={conversationLabel}
+          data-icon-tooltip={`${conversationLabel} · ${conversationTitle}`}
           type="button"
           className={projectWorkspaceActive && props.section === 'sessions' ? 'is-active' : ''}
-          aria-label={conversationTitle}
+          aria-label={conversationLabel}
+          aria-description={conversationTitle}
           aria-current={projectWorkspaceActive && props.section === 'sessions' ? 'page' : undefined}
           onClick={(event) => {
             if (event.altKey) return props.onCreateConversation();
@@ -500,7 +510,7 @@ export function ProjectWorkspaceNavigation(props: {
           }}
         >
           <span className="project-workspace-mode-icon" aria-hidden="true">
-            <ChatCircleDots size={18} weight="regular" />
+            <WorkspaceIcon name="chat" size={20} weight="duotone" />
           </span>
           <span className="project-workspace-mode-label">{conversationLabel}</span>
         </Button>
@@ -511,13 +521,11 @@ export function ProjectWorkspaceNavigation(props: {
           const label = labels[item.id];
           /** 读屏和提示保留快捷键说明。 */
           const shortcutLabel = platformShortcutLabel(zh ? `${label}（⌘${item.shortcutKey}）` : `${label} (⌘${item.shortcutKey})`);
-          /** 浮层使用更接近桌面应用菜单的紧凑排版。 */
-          const tooltipLabel = platformShortcutLabel(`${label}（⌘${item.shortcutKey}）`);
           return (
             <Button
               data-busy-behavior="background"
               unstyled
-              data-icon-tooltip={tooltipLabel}
+              data-icon-tooltip={shortcutLabel}
               key={item.id}
               type="button"
               className={active ? 'is-active' : ''}
@@ -543,7 +551,7 @@ export function ProjectWorkspaceNavigation(props: {
           onClick={() => props.onNavigate('plan')}
         >
           <span className="project-workspace-mode-icon" aria-hidden="true">
-            <CalendarBlankIcon size={18} />
+            <KanbanIcon size={20} weight="duotone" />
           </span>
           <span className="project-workspace-mode-label">{zh ? '计划' : 'Plan'}</span>
         </Button>
@@ -556,7 +564,7 @@ export function ProjectWorkspaceNavigation(props: {
           onClick={() => props.onNavigate('schedule')}
         >
           <span className="project-workspace-mode-icon" aria-hidden="true">
-            <CalendarDotsIcon size={18} />
+            <CalendarDotsIcon size={20} weight="duotone" />
           </span>
           <span className="project-workspace-mode-label">{zh ? '日程' : 'Schedule'}</span>
         </Button>
@@ -569,7 +577,7 @@ export function ProjectWorkspaceNavigation(props: {
           onClick={() => props.onNavigate('knowledge')}
         >
           <span className="project-workspace-mode-icon" aria-hidden="true">
-            <BooksIcon size={18} />
+            <BooksIcon size={20} weight="duotone" />
           </span>
           <span className="project-workspace-mode-label">{zh ? '知识库' : 'Knowledge base'}</span>
         </Button>
@@ -584,7 +592,7 @@ export function ProjectWorkspaceNavigation(props: {
           onClick={() => props.onNavigate('automations')}
         >
           <span className="project-workspace-mode-icon" aria-hidden="true">
-            <HugeiconsIcon name="automation" />
+            <WorkspaceIcon name="automation" size={20} weight="duotone" />
           </span>
           <span className="project-workspace-mode-label">{zh ? '自动化' : 'Automations'}</span>
         </Button>
@@ -598,7 +606,7 @@ export function ProjectWorkspaceNavigation(props: {
           onClick={() => props.onNavigate('skills')}
         >
           <span className="project-workspace-mode-icon" aria-hidden="true">
-            <HugeiconsIcon name="extensions" />
+            <WorkspaceIcon name="extensions" size={20} weight="duotone" />
           </span>
           <span className="project-workspace-mode-label">{zh ? '扩展管理' : 'Extensions'}</span>
         </Button>
@@ -613,7 +621,7 @@ export function ProjectWorkspaceNavigation(props: {
           onClick={() => props.onNavigate('digital-employees')}
         >
           <span className="project-workspace-mode-icon" aria-hidden="true">
-            <HugeiconsIcon name="employee" />
+            <WorkspaceIcon name="employee" size={20} weight="duotone" />
           </span>
           <span className="project-workspace-mode-label">{zh ? '数字员工' : 'Digital employees'}</span>
         </Button>
@@ -627,7 +635,7 @@ export function ProjectWorkspaceNavigation(props: {
           onClick={() => props.onNavigate('digital-teams')}
         >
           <span className="project-workspace-mode-icon" aria-hidden="true">
-            <HugeiconsIcon name="users" />
+            <WorkspaceIcon name="users" size={20} weight="duotone" />
           </span>
           <span className="project-workspace-mode-label">{zh ? '数字团队' : 'Digital teams'}</span>
         </Button>
@@ -641,7 +649,7 @@ export function ProjectWorkspaceNavigation(props: {
           onClick={() => props.onNavigate('settings')}
         >
           <span className="project-workspace-mode-icon" aria-hidden="true">
-            <GearSix size={18} weight="regular" />
+            <GearSix size={20} weight="duotone" />
           </span>
           <span className="project-workspace-mode-label">{zh ? '设置' : 'Settings'}</span>
         </Button>
@@ -912,9 +920,9 @@ export function SidebarNav(props: {
   const hasTrafficLights = isMacOSPlatform();
   /** 会话顶栏用横向安全区安放应用入口，正文从整条顶栏下方开始。 */
   const titlebarProtectedSidebarStyle = {
-    '--astra-hidden-titlebar-safe-top': props.headerSearch ? 'calc(var(--astra-session-topbar-height) + 8px)' : hasTrafficLights ? (props.mainLayout === 'upstream' ? '44px' : '20px') : '8px',
+    '--astra-hidden-titlebar-safe-top': props.headerSearch ? 'calc(var(--astra-session-topbar-height) + 8px)' : hasTrafficLights && props.mainLayout === 'upstream' ? '44px' : '8px',
     '--astra-traffic-light-no-content-zone': hasTrafficLights ? '44px' : '0px',
-    '--astra-sidebar-brand-inset': hasTrafficLights ? '76px' : '14px',
+    '--astra-sidebar-brand-inset': hasTrafficLights ? '84px' : '14px',
     paddingBlockStart: 'var(--astra-hidden-titlebar-safe-top, 44px)',
     paddingTop: 'var(--astra-hidden-titlebar-safe-top, 44px)',
   } as CSSProperties;
@@ -928,6 +936,11 @@ export function SidebarNav(props: {
   );
   const projectMenuPortalHost = typeof document === 'undefined' ? undefined : (document.querySelector<HTMLElement>('.macos-ai-app.astra-shell') ?? undefined);
 
+  function clearStatusFilters() {
+    updateConversationFilters({ conversationStatusFilters: [] });
+    setVisibleConversationCountByProject({});
+  }
+
   const conversationFilter = (
     <AstraSelect
       ariaLabel={copy.filterConversationsByTaskStatus}
@@ -940,8 +953,7 @@ export function SidebarNav(props: {
       }}
       triggerIcon={<Funnel aria-hidden="true" weight={hasConversationFilter ? 'fill' : 'regular'} />}
       triggerClassName={`project-conversation-filter-button${hasConversationFilter ? ' is-filtered' : ''}`}
-      triggerTooltip={props.appLanguage === 'zh-CN' ? '筛选会话' : 'Filter conversations'}
-      triggerTitle={`${copy.filterConversationsByTaskStatus}: ${statusFilterLabel}${latestConversationOnly ? ` · ${copy.latestConversationOnly}` : ''}`}
+      triggerTooltip={hasConversationFilter ? [copy.conversationFilterTitle, statusFilterLabel, latestConversationOnly && copy.latestConversationOnly].filter(Boolean).join(' · ') : copy.conversationFilterTitle}
       searchable={false}
       hideSelectedLabel
       popoverClassName="project-conversation-filter-popover"
@@ -949,16 +961,7 @@ export function SidebarNav(props: {
       header={
         <>
           <span>{copy.conversationFilterTitle}</span>
-          <Button
-            unstyled
-            type="button"
-            className="project-conversation-filter-clear"
-            disabled={!hasStatusFilter}
-            onClick={() => {
-              updateConversationFilters({ conversationStatusFilters: [] });
-              setVisibleConversationCountByProject({});
-            }}
-          >
+          <Button unstyled type="button" className="project-conversation-filter-clear" disabled={!hasStatusFilter} onClick={clearStatusFilters}>
             {copy.clearConversationSelection}
           </Button>
         </>
@@ -1019,6 +1022,21 @@ export function SidebarNav(props: {
         language={props.appLanguage}
         compactProjectLabel
         showEmptyState={scopeToCurrentProject}
+        emptyState={
+          scopeToCurrentProject && hasStatusFilter ? (
+            <>
+              <span role="status">{copy.noConversationMatches}</span>
+              <Button unstyled type="button" onClick={clearStatusFilters}>
+                {copy.clearConversationSelection}
+              </Button>
+            </>
+          ) : scopeToCurrentProject ? (
+            <>
+              <ChatCircleDots size={25} weight="duotone" aria-hidden="true" />
+              <span>{zh ? '暂无对话记录' : 'No conversations yet'}</span>
+            </>
+          ) : undefined
+        }
         visibleConversationCount={scopeToCurrentProject ? undefined : (visibleConversationCountByProject[group.projectId] ?? defaultVisibleConversationCount)}
         onShowMore={
           scopeToCurrentProject
@@ -1042,7 +1060,7 @@ export function SidebarNav(props: {
           {props.headerSearch ? null : brandRow}
           <Button unstyled type="button" className="project-quick-action" onClick={props.onCreateConversation} disabled={!props.activeProjectId}>
             <span className="project-quick-action-icon" aria-hidden="true">
-              <HugeiconsIcon name="edit" />
+              <NotePencilIcon size={18} aria-hidden="true" />
             </span>
             <span className="project-quick-action-label">{copy.newChat}</span>
           </Button>
@@ -1054,7 +1072,7 @@ export function SidebarNav(props: {
             onClick={() => props.onNavigate('plan')}
           >
             <span className="project-quick-action-icon" aria-hidden="true">
-              <CalendarBlankIcon size={18} />
+              <KanbanIcon size={18} />
             </span>
             <span className="project-quick-action-label">{zh ? '计划' : 'Plan'}</span>
           </Button>
@@ -1083,7 +1101,7 @@ export function SidebarNav(props: {
             onClick={() => props.onNavigate('automations')}
           >
             <span className="project-quick-action-icon" aria-hidden="true">
-              <HugeiconsIcon name="automation" />
+              <WorkspaceIcon name="automation" />
             </span>
             <span className="project-quick-action-label">{props.appLanguage === 'zh-CN' ? '自动化' : 'Automations'}</span>
           </Button>
@@ -1095,7 +1113,7 @@ export function SidebarNav(props: {
             onClick={() => props.onNavigate('skills')}
           >
             <span className="project-quick-action-icon" aria-hidden="true">
-              <HugeiconsIcon name="extensions" />
+              <WorkspaceIcon name="extensions" />
             </span>
             <span className="project-quick-action-label">{copy.skills}</span>
           </Button>
@@ -1108,7 +1126,7 @@ export function SidebarNav(props: {
             onClick={() => props.onNavigate('digital-employees')}
           >
             <span className="project-quick-action-icon" aria-hidden="true">
-              <HugeiconsIcon name="employee" />
+              <WorkspaceIcon name="employee" />
             </span>
             <span className="project-quick-action-label">{zh ? '数字员工' : 'Digital employees'}</span>
           </Button>
@@ -1120,7 +1138,7 @@ export function SidebarNav(props: {
             onClick={() => props.onNavigate('digital-teams')}
           >
             <span className="project-quick-action-icon" aria-hidden="true">
-              <HugeiconsIcon name="users" />
+              <WorkspaceIcon name="users" />
             </span>
             <span className="project-quick-action-label">{zh ? '数字团队' : 'Digital teams'}</span>
           </Button>
@@ -1134,7 +1152,7 @@ export function SidebarNav(props: {
           {showConversationNavigation ? (
             <Button unstyled type="button" className="project-quick-action" onClick={props.onCreateConversation} disabled={props.createProjectBusy}>
               <span className="project-quick-action-icon" aria-hidden="true">
-                <HugeiconsIcon name="edit" />
+                <NotePencilIcon size={18} aria-hidden="true" />
               </span>
               <span className="project-quick-action-label">{copy.newChat}</span>
             </Button>
@@ -1161,7 +1179,7 @@ export function SidebarNav(props: {
               onClick={() => setProjectsExpanded((value) => !value)}
             >
               <span className="project-quick-action-icon" aria-hidden="true">
-                <HugeiconsIcon name="folders" />
+                <WorkspaceIcon name="folders" />
               </span>
               <span className="project-quick-action-label">{copy.projects}</span>
             </Button>
@@ -1322,7 +1340,7 @@ export function SidebarNav(props: {
                       level="root"
                       surface="fill"
                       expanded={showConversationNavigation ? expanded : undefined}
-                      icon={<HugeiconsIcon name="folder" className="native-folder-icon astra-avatar-token" />}
+                      icon={<WorkspaceIcon name="folder" className="native-folder-icon astra-avatar-token" />}
                       label={<strong>{projectLabel}</strong>}
                       buttonProps={{
                         type: 'button',
@@ -1359,7 +1377,7 @@ export function SidebarNav(props: {
         {!props.activeProjectId && props.mainLayout !== 'upstream' ? (
           <nav className="project-global-tools" aria-label={copy.quickActionsLabel}>
             <Button unstyled type="button" className={props.activeNavTarget === 'plan' ? 'active' : ''} aria-current={props.activeNavTarget === 'plan' ? 'page' : undefined} onClick={() => props.onNavigate('plan')}>
-              <CalendarBlankIcon size={18} aria-hidden="true" />
+              <KanbanIcon size={18} aria-hidden="true" />
               {zh ? '计划' : 'Plan'}
             </Button>
             <Button unstyled type="button" className={props.activeNavTarget === 'schedule' ? 'active' : ''} aria-current={props.activeNavTarget === 'schedule' ? 'page' : undefined} onClick={() => props.onNavigate('schedule')}>
@@ -1372,13 +1390,13 @@ export function SidebarNav(props: {
             </Button>
             <Button unstyled type="button" className={props.activeNavTarget === 'automations' ? 'active' : ''} aria-current={props.activeNavTarget === 'automations' ? 'page' : undefined} onClick={() => props.onNavigate('automations')}>
               <span aria-hidden="true">
-                <HugeiconsIcon name="automation" />
+                <WorkspaceIcon name="automation" />
               </span>
               {zh ? '自动化' : 'Automations'}
             </Button>
             <Button unstyled type="button" className={props.activeNavTarget === 'skills' ? 'active' : ''} aria-current={props.activeNavTarget === 'skills' ? 'page' : undefined} onClick={() => props.onNavigate('skills')}>
               <span aria-hidden="true">
-                <HugeiconsIcon name="extensions" />
+                <WorkspaceIcon name="extensions" />
               </span>
               {copy.skills}
             </Button>
@@ -1391,7 +1409,7 @@ export function SidebarNav(props: {
               onClick={() => props.onNavigate('digital-employees')}
             >
               <span aria-hidden="true">
-                <HugeiconsIcon name="employee" />
+                <WorkspaceIcon name="employee" />
               </span>
               {zh ? '数字员工' : 'Digital employees'}
             </Button>
@@ -1403,7 +1421,7 @@ export function SidebarNav(props: {
               onClick={() => props.onNavigate('digital-teams')}
             >
               <span aria-hidden="true">
-                <HugeiconsIcon name="users" />
+                <WorkspaceIcon name="users" />
               </span>
               {zh ? '数字团队' : 'Digital teams'}
             </Button>

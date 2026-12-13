@@ -4,7 +4,7 @@ import { BrowserCommentPreview } from './BrowserCommentPreview.js';
 import type { ConversationTurnUsage, AstraBrowserComment } from '@astra/shared';
 import { formatRuntimeCosts, formatTokenCount } from './tokenUsageFormat.js';
 import { AnimatedSize } from '../ui/AnimatedSize.js';
-import { type FormEvent, type KeyboardEvent, memo, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, memo, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from 'react';
 import { useReadingState } from '../ui/readingState.js';
 import { ArrowBendUpRightIcon as ArrowBendUpRight } from '@phosphor-icons/react/dist/csr/ArrowBendUpRight';
 import { ClockIcon as Clock } from '@phosphor-icons/react/dist/csr/Clock';
@@ -357,7 +357,8 @@ function optimisticDeliveryStatus(item: NativeSessionItemBuffer, labels: (typeof
   if (item.providerItemId || item.status === 'active' || item.status === 'completed' || item.status === 'resolved') return null;
   const delivery = primitiveText(item.payload.delivery);
   const pausedReason = primitiveText(item.payload.pausedReason);
-  if (item.status === 'failed' || item.status === 'unconfirmed' || pausedReason === 'recovery_required' || pausedReason === 'recovered_unsent' || pausedReason === 'conflict_preparation_failed' || pausedReason === 'user_confirmation')
+  // 已有独立送达反馈时不在气泡内重复标记为暂停。
+  if (item.status === 'failed' || item.status === 'unconfirmed' || ['outcome_unknown', 'runtime_rejected', 'recovery_required', 'recovered_unsent', 'conflict_preparation_failed', 'user_confirmation'].includes(pausedReason ?? ''))
     return null;
   if (delivery === 'steer_now') {
     return item.status === 'paused' ? null : labels.steering;
@@ -476,6 +477,8 @@ export const ThreadItemView = memo(function ThreadItemView(props: ThreadItemView
   /** 当前 Markdown 渲染组件报告的正文就绪状态。 */
   const [markdownSettled, setMarkdownSettled] = useState(false);
   const editTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const editButtonRef = useRef<HTMLButtonElement | null>(null);
+  const returnEditFocus = useRef(false);
   const articleRef = useRef<HTMLElement | null>(null);
   const role = itemRole(props.item);
   const recoveredRequestUserInput = role === 'request' && normalizeType(props.item.type) === 'requestuserinput' && props.item.payload.recovery === 'content_only';
@@ -579,7 +582,11 @@ export const ThreadItemView = memo(function ThreadItemView(props: ThreadItemView
   const hasActions = !editing && showRoleActions && (Boolean(visibleText) || longUserMessage || Boolean(messageTimestamp) || canEdit);
 
   useEffect(() => {
-    if (!editing) return;
+    if (!editing) {
+      if (returnEditFocus.current && document.activeElement === document.body) editButtonRef.current?.focus({ preventScroll: true });
+      returnEditFocus.current = false;
+      return;
+    }
     const textarea = editTextareaRef.current;
     if (!textarea) return;
     textarea.focus();
@@ -607,12 +614,14 @@ export const ThreadItemView = memo(function ThreadItemView(props: ThreadItemView
   }
 
   function cancelEditing(): void {
+    returnEditFocus.current = true;
     setEditing(false);
     setEditError(null);
     setEditDraft('');
   }
 
   function handleEditKeyDown(event: KeyboardEvent<HTMLTextAreaElement>): void {
+    if (event.defaultPrevented || event.repeat || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
@@ -857,6 +866,7 @@ export const ThreadItemView = memo(function ThreadItemView(props: ThreadItemView
       {canEdit ? (
         <MessageIconButton
           label={labels.edit}
+          buttonRef={editButtonRef}
           onClick={() => {
             setEditDraft(itemText);
             setEditError(null);
@@ -1371,9 +1381,10 @@ function CopyIconButton(props: { label: string; copiedLabel: string; text: strin
   );
 }
 
-function MessageIconButton(props: { label: string; pressed?: boolean; expanded?: boolean; onClick: () => void; children: ReactNode }) {
+function MessageIconButton(props: { label: string; buttonRef?: RefObject<HTMLButtonElement | null>; pressed?: boolean; expanded?: boolean; onClick: () => void; children: ReactNode }) {
   return (
     <Button
+      ref={props.buttonRef}
       unstyled
       type="button"
       className="session-message-action-button"

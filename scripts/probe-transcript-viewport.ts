@@ -109,14 +109,14 @@ if (process.argv.includes('--async-question-recovery')) {
 /** 切回缓存会话的普通读取不能误报断线，真实恢复及已确认运行态继续显示。 */
 function verifyTranscriptRunStatus(): void {
   /** 缓存保留活动轮次，连接由当前订阅重新确认。 */
-  const state: NativeSessionState = { ...createInitialSessionState(), activeTurnId: 'status-turn', conversationState: 'active_prework' };
+  const state: NativeSessionState = { ...createInitialSessionState(), activeTurnId: 'status-turn', startedTurnId: 'status-turn', conversationState: 'active_prework' };
   for (const transportState of ['disconnected', 'connecting', 'hydrating', 'failed', 'reconnecting', 'ready'] as const) {
     assertProbe(
       transcriptRunStatus({ ...state, transportState }) === (transportState === 'reconnecting' ? 'reconnecting' : transportState === 'ready' ? 'executing' : null),
       `${transportState} 必须按真实连接状态显示，不能从缓存活动轮次推断重连。`,
     );
   }
-  assertProbe(transcriptRunStatus({ ...state, transportState: 'hydrating', providerReconnectAttempt: 2, providerReconnectAttempts: 5 }) === 'reconnecting', 'Provider 明确恢复连接时仍须显示。');
+  assertProbe(transcriptRunStatus({ ...state, transportState: 'hydrating', providerReconnectTurnId: state.activeTurnId, providerReconnectAttempt: 2, providerReconnectAttempts: 5 }) === 'reconnecting', 'Provider 明确恢复连接时仍须显示。');
   assertProbe(transcriptRunStatus({ ...state, transportState: 'ready', conversationState: 'waiting_user_input' }) === 'waiting_input', '正常连接时保留等待回答状态。');
   assertProbe(transcriptRunStatus({ ...state, transportState: 'ready', conversationState: 'waiting_approval' }) === 'waiting_approval', '正常连接时保留等待审批状态。');
   assertProbe(transcriptRunStatus({ ...state, transportState: 'connecting', conversationState: 'starting_turn' }) === 'starting', '已提交轮次保留启动处理状态。');

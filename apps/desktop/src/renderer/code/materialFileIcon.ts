@@ -56,7 +56,9 @@ export function materialFolderIconName(path: string): string {
   return namedIcon(materialFileIcons.folderNames, pathSegments(path)) ?? materialFileIcons.folder;
 }
 
-/** 静态 SVG 与 renderer 的 HTML 一起提供，路径相对于当前入口。 */
+/** 开发服务从站点根目录提供公共资源，打包后的 file 页面从入口相邻目录读取。 */
 export function materialIconUrl(name: string): string {
-  return `./file-type-icons/${name}.svg`;
+  const protocol = globalThis.location?.protocol;
+  const base = protocol === 'http:' || protocol === 'https:' ? '' : '.';
+  return `${base}/file-type-icons/${name}.svg`;
 }

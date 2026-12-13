@@ -256,7 +256,8 @@ export function registerCodexPublicCommandRoutes(options: {
         isExplicitRejection: (error) =>
           error !== null &&
           typeof error === 'object' &&
-          (('code' in error && (error.code === 'ASTRA_CODEX_MODEL_SYNC_FAILED' || error.code === 'ASTRA_CODEX_MODEL_CATALOG_FIXED')) || ('dispatchDisposition' in error && error.dispatchDisposition === 'runtime_rejected')),
+          (('code' in error && (error.code === 'ASTRA_CODEX_MODEL_LIST_TIMEOUT' || error.code === 'ASTRA_CODEX_MODEL_SYNC_FAILED' || error.code === 'ASTRA_CODEX_MODEL_CATALOG_FIXED')) ||
+            ('dispatchDisposition' in error && error.dispatchDisposition === 'runtime_rejected')),
       });
       return executed.result;
     } catch (error) {

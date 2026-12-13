@@ -922,11 +922,11 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
       if (child === spawned) {
         spawned.kill('SIGTERM');
       }
-      /** 启动未知必须保持原诊断，不能改写为依赖缺失或建议重新安装。 */
-      if ('code' in failure && failure.code === 'ASTRA_CODEX_REMOTE_CONTROL_BOOTSTRAP_FAILED') throw failure;
+      // 进程已能接收请求时，读取超时不能被解释为缺少可执行程序。
+      if (isCodexRpcTimeout(failure) || ('code' in failure && failure.code === 'ASTRA_CODEX_REMOTE_CONTROL_BOOTSTRAP_FAILED')) throw failure;
+      if (failure.message.startsWith('ASTRA_CODEX_MODEL_') || ('code' in failure && typeof failure.code === 'string' && failure.code.startsWith('ASTRA_CODEX_MODEL_'))) throw failure;
       const unavailableReason = remoteControlTransport ? `Astra 无法启动会话远程接管所需的 Codex Remote Control（${command}）：${failure.message}` : `Astra 管理的 Codex 无法启动兼容的 app-server（${command}）：${failure.message}`;
       const recoveryGuidance = codexRuntimeRecoveryGuidance(env);
-      if (failure.message.startsWith('ASTRA_CODEX_MODEL_') || ('code' in failure && typeof failure.code === 'string' && failure.code.startsWith('ASTRA_CODEX_MODEL_'))) throw failure;
       throw managerError('ASTRA_CODEX_DEPENDENCY_UNAVAILABLE', `${unavailableReason}。${recoveryGuidance}`);
     });
   }
@@ -935,6 +935,8 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
   async function readModelCatalogPages(generationId: string): Promise<CodexModelCapability[]> {
     /** 本次读取的完整目录。 */
     const models: CodexModelCapability[] = [];
+    // 所有分页共用一次读取时限，避免每翻一页就重新等待 30 秒。
+    const deadline = Date.now() + SAFE_READ_RPC_DEADLINE_MS;
     /** 防止异常游标导致无界读取。 */
     const cursors = new Set<string>();
     /** 模型标识必须在同一份目录内唯一。 */
@@ -945,7 +947,7 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
     let cursor: string | undefined;
     for (let page = 0; page < 20; page += 1) {
       /** 每页使用相同的可见模型范围。 */
-      const response = asRecord(await retryableReadRpc(generationId, 'model/list', { limit: 100, includeHidden: false, ...(cursor ? { cursor } : {}) }));
+      const response = asRecord(await retryableReadRpc(generationId, 'model/list', { limit: 100, includeHidden: false, ...(cursor ? { cursor } : {}) }, { deadline }));
       for (const model of parseModels(response)) {
         if (!model.model.trim() || !model.id.trim() || identifiers.has(model.model) || displayIdentifiers.has(model.id)) throw managerError('ASTRA_CODEX_MODEL_SYNC_FAILED', '模型目录分页包含空白或重复条目，未更新列表。');
         identifiers.add(model.model);
@@ -1242,31 +1244,36 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
     });
   }
 
-  async function retryableReadRpc(generationId: string, method: string, params: unknown, input: { traceIdentity?: string | null; timeoutMs?: number } = {}): Promise<unknown> {
+  async function retryableReadRpc(generationId: string, method: string, params: unknown, input: { traceIdentity?: string | null; timeoutMs?: number; deadline?: number } = {}): Promise<unknown> {
     const approved = SAFE_READ_RPC_METHODS.has(method) && (method !== 'account/read' || (isRecord(params) && params.refreshToken !== true));
     if (!approved) throw managerError('ASTRA_CODEX_RPC_RETRY_METHOD_UNSAFE', `Codex RPC is not approved for automatic retry: ${method}`);
-    const deadline = Date.now() + SAFE_READ_RPC_DEADLINE_MS;
+    // 冷启动时模型目录可能仍在同步。让同一请求等待完整的同步窗口，再用剩余时间补读一次。
+    const listingModels = method === 'model/list';
+    const maxRetries = listingModels ? 1 : SAFE_READ_RPC_MAX_RETRIES;
+    const attemptLimit = listingModels ? MODEL_CATALOG_SYNC_TIMEOUT_MS : SAFE_READ_RPC_ATTEMPT_TIMEOUT_MS;
+    const { deadline = Date.now() + SAFE_READ_RPC_DEADLINE_MS, ...request } = input;
     let lastTimeout: unknown;
-    for (let attempt = 0; attempt <= SAFE_READ_RPC_MAX_RETRIES; attempt += 1) {
+    for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
       const remainingMs = deadline - Date.now();
-      if (remainingMs <= 0 && lastTimeout) throw lastTimeout;
-      const timeoutMs = Math.max(1, Math.min(input.timeoutMs ?? requestTimeoutMs, SAFE_READ_RPC_ATTEMPT_TIMEOUT_MS, Math.max(1, remainingMs)));
+      if (remainingMs <= 0) break;
+      const timeoutMs = Math.max(1, Math.min(request.timeoutMs ?? requestTimeoutMs, attemptLimit, remainingMs));
       try {
-        return await rpc(generationId, method, params, { ...input, timeoutMs });
+        return await rpc(generationId, method, params, { ...request, timeoutMs });
       } catch (error) {
-        if (!isCodexRpcTimeout(error) || attempt >= SAFE_READ_RPC_MAX_RETRIES) throw error;
+        if (!isCodexRpcTimeout(error)) throw error;
         lastTimeout = error;
+        if (attempt === maxRetries || Date.now() >= deadline) break;
         const retryAttempt = attempt + 1;
         const nominalDelayMs = SAFE_READ_RPC_INITIAL_DELAY_MS * 2 ** attempt;
         const jitteredDelayMs = Math.max(0, Math.round(nominalDelayMs * (0.9 + Math.random() * 0.2)));
         const remainingAfterAttemptMs = Math.max(0, deadline - Date.now());
-        const remainingAttempts = SAFE_READ_RPC_MAX_RETRIES - retryAttempt + 1;
+        const remainingAttempts = maxRetries - retryAttempt + 1;
         const delayMs = Math.min(jitteredDelayMs, Math.max(0, remainingAfterAttemptMs - remainingAttempts));
         emitRpcRetry({
           generationId,
           method,
           retryAttempt,
-          maxRetries: SAFE_READ_RPC_MAX_RETRIES,
+          maxRetries,
           delayMs,
           occurredAt: now(),
           ...(codexRpcRetryContext.getStore() ?? {}),
@@ -1274,7 +1281,8 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
         if (delayMs > 0) await waitFor(delayMs);
       }
     }
-    throw lastTimeout;
+    if (listingModels) throw managerError('ASTRA_CODEX_MODEL_LIST_TIMEOUT', '读取 Codex 模型列表超时（model/list）。');
+    throw lastTimeout ?? managerError('ASTRA_CODEX_RPC_TIMEOUT', `Codex app-server request timed out: ${method}`);
   }
 
   function emitRpcRetry(event: CodexRpcRetryProgress): void {

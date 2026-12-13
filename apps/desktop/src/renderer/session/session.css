@@ -916,9 +916,9 @@
   /* 排队卡片按实际分栏宽度换行，不能让操作按钮挤掉消息正文。 */
   container-type: inline-size;
   background: var(--session-control);
-  border: 1px solid var(--session-line-soft);
-  border-radius: 12px;
-  box-shadow: 0 4px 14px var(--session-shadow-soft);
+  border: 1px solid var(--session-line);
+  border-radius: var(--astra-radius-card, 12px);
+  box-shadow: 0 2px 6px var(--session-shadow-soft);
   display: grid;
   flex: 0 0 auto;
   grid-template-rows: 1fr;
@@ -954,24 +954,75 @@
   box-shadow: var(--astra-field-focus);
 }
 
-.session-codex-parity-v1 .session-queued-messages-header {
-  align-items: baseline;
-  border-block-end: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  padding: 8px 10px;
-}
-
-.session-codex-parity-v1 .session-queued-messages-header strong {
-  color: var(--session-text);
-  font-size: 12px;
-  font-weight: 620;
-}
-
-.session-codex-parity-v1 .session-queued-messages-header span {
+.session-codex-parity-v1 .session-queued-messages .session-queue-heading {
+  background: color-mix(in srgb, var(--session-text) 3%, transparent);
   color: var(--session-text-muted);
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 18px;
+  margin: 0;
+  min-inline-size: 0;
+}
+
+.session-codex-parity-v1 .session-queued-messages .session-queue-heading button {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  color: inherit;
+  display: flex;
+  font: inherit;
+  gap: 7px;
+  inline-size: 100%;
+  min-block-size: 34px;
+  padding: 6px 14px;
+}
+
+.session-codex-parity-v1 .session-queued-messages .session-queue-heading button:hover {
+  background: var(--session-control-hover);
+  color: var(--session-text);
+}
+
+.session-codex-parity-v1 .session-queue-heading button:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--session-focus-outline);
+  outline: none;
+}
+
+.session-codex-parity-v1 .session-queue-heading svg {
+  block-size: 15px;
+  inline-size: 15px;
+}
+
+.session-codex-parity-v1 .session-queue-heading svg:last-child {
+  margin-inline-start: auto;
+}
+
+.session-codex-parity-v1 .session-queue-heading button[aria-expanded='false'] svg:last-child {
+  rotate: -90deg;
+}
+
+.session-codex-parity-v1 .session-queue-position {
+  align-items: center;
+  background: color-mix(in srgb, var(--session-text) 6%, transparent);
+  block-size: 20px;
+  border-radius: 6px;
+  color: var(--session-text-muted);
+  display: inline-flex;
+  flex: none;
   font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 550;
+  justify-content: center;
+  min-inline-size: 20px;
+  padding-inline: 3px;
+}
+
+.session-codex-parity-v1 .session-queue-heading ~ ol > li:not([data-queue-exiting]) {
+  border-block-start: 1px solid var(--session-line-soft);
+}
+
+.session-codex-parity-v1 .session-queued-messages > ol[hidden] {
+  display: none;
 }
 
 .session-codex-parity-v1 .session-queued-messages > ol {
@@ -1013,8 +1064,10 @@
   gap: 8px;
   grid-template-columns: minmax(0, 1fr) auto;
   min-inline-size: 0;
-  padding: 7px 8px 7px 10px;
-  transition: padding-block var(--astra-motion-duration-layer-exit) var(--astra-motion-ease-out);
+  padding: 7px 10px 7px 12px;
+  transition:
+    padding-block var(--astra-motion-duration-layer-exit) var(--astra-motion-ease-out),
+    background-color var(--astra-button-motion);
 }
 
 .session-codex-parity-v1 .session-queued-message[data-editing='true'] {
@@ -1025,9 +1078,19 @@
 
 /* 窄分栏仍保留一行正文，操作按钮在下一行右侧排列。 */
 @container (max-width: 420px) {
+  /* 每条消息分两行时，让常用窗口高度下的第三排按钮完整可见。 */
+  .session-codex-parity-v1 .session-queued-messages > ol {
+    max-block-size: min(27vh, 220px);
+  }
+
   .session-codex-parity-v1 .session-queued-message {
     grid-template-columns: minmax(0, 1fr);
+    row-gap: 4px;
   }
+}
+
+.session-codex-parity-v1 .session-queued-message:not([data-editing]):is(:hover, :focus-within) {
+  background: color-mix(in srgb, var(--session-text) 3%, transparent);
 }
 
 .session-codex-parity-v1 .session-queued-message[data-queue-status='steering'] {
@@ -1069,7 +1132,8 @@
 .session-codex-parity-v1 .session-queued-message-preview {
   color: var(--session-text);
   flex: 1 1 auto;
-  font-size: 12px;
+  font-size: var(--astra-font-size-ui);
+  line-height: 20px;
   min-inline-size: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1181,26 +1245,35 @@
 }
 
 .session-codex-parity-v1 .session-queued-message-actions .session-queued-message-steer {
-  color: var(--session-accent);
-  font-weight: 610;
+  border-radius: var(--astra-radius-pill);
+  color: var(--astra-brand-text);
+  font-size: 12px;
+  font-weight: 580;
+  gap: 4px;
+  margin-inline-start: 4px;
+  padding-inline: 10px;
+  white-space: nowrap;
 }
 
-/* 队列删除是破坏性操作，静止状态也直接使用危险色。 */
-.session-codex-parity-v1 .session-queued-message-actions .session-queued-message-delete {
-  color: var(--session-danger);
+/* 行尾保持主要动作位置，删除按钮仅在操作意图明确时使用危险色。 */
+.session-codex-parity-v1 .session-queued-message-actions .session-queued-message-steer:not(:disabled, [aria-disabled='true']) {
+  background: color-mix(in srgb, var(--astra-brand-text) 9%, transparent);
 }
 
-.session-codex-parity-v1 .session-queued-message-actions button:hover:not(:disabled):not([aria-disabled='true']),
-.session-codex-parity-v1 .session-queued-message-actions button:focus-visible:not(:disabled):not([aria-disabled='true']),
+.session-codex-parity-v1 .session-queued-message-actions button:where(:hover, :focus-visible):not(:disabled):not([aria-disabled='true']),
 .session-codex-parity-v1 .session-queued-message-editor button:hover:not(:disabled):not([aria-disabled='true']),
 .session-codex-parity-v1 .session-queued-message-editor button:focus-visible {
   background: var(--session-control-hover);
   color: var(--session-text);
 }
 
+.session-codex-parity-v1 .session-queued-message-actions .session-queued-message-steer:is(:hover, :focus-visible):not(:disabled, [aria-disabled='true']) {
+  background: color-mix(in srgb, var(--astra-brand-text) 15%, transparent);
+  color: var(--astra-brand-text);
+}
+
 /* 删除操作在鼠标悬停和键盘聚焦时使用同一危险色反馈。 */
-.session-codex-parity-v1 .session-queued-message-actions .session-queued-message-delete:hover:not(:disabled),
-.session-codex-parity-v1 .session-queued-message-actions .session-queued-message-delete:focus-visible:not(:disabled) {
+.session-codex-parity-v1 .session-queued-message-actions .session-queued-message-delete:is(:hover, :focus-visible):not(:disabled, [aria-disabled='true']) {
   background: color-mix(in srgb, var(--session-danger) 9%, transparent);
   color: var(--session-danger);
 }
@@ -1212,11 +1285,12 @@
   outline-offset: 0;
 }
 
-.session-codex-parity-v1 .session-queued-message-actions button:disabled,
-.session-codex-parity-v1 .session-queued-message-actions button[aria-disabled='true'],
-.session-codex-parity-v1 .session-queued-message-editor button:disabled {
-  color: color-mix(in srgb, var(--session-text-muted) 58%, transparent);
+/* 禁用态只衰减一次，避免叠加工作区的按钮透明度。 */
+.session-codex-parity-v1 .session-queued-messages .session-queued-message-actions button:is(:disabled, [aria-disabled='true']),
+.session-codex-parity-v1 .session-queued-messages .session-queued-message-editor button:disabled {
+  color: color-mix(in srgb, var(--session-text-muted) 63%, transparent);
   cursor: default;
+  opacity: 1;
 }
 
 .session-codex-parity-v1 .session-queued-message-editor {
@@ -1658,7 +1732,7 @@
 .session-codex-parity-v1 .session-message-delivery-actions button {
   background: transparent;
   border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
-  border-radius: 6px;
+  border-radius: var(--astra-radius-control, 8px);
   color: inherit;
   cursor: pointer;
   font-family: inherit;
@@ -1669,9 +1743,23 @@
   padding: 5px 10px;
 }
 
+.session-codex-parity-v1 .session-message-delivery-actions button:hover:not(:disabled):not([aria-disabled='true']) {
+  background: var(--astra-interaction-hover);
+}
+
+.session-codex-parity-v1 .session-message-delivery-actions button:focus-visible {
+  outline: 2px solid var(--session-focus-outline);
+  outline-offset: 2px;
+}
+
 .session-codex-parity-v1 .session-message-delivery-actions button:disabled {
   cursor: default;
   opacity: 0.55;
+}
+
+.session-codex-parity-v1 .session-message-delivery-actions button[aria-busy='true'] {
+  cursor: progress;
+  opacity: 0.8;
 }
 
 /* 历史问题保留轻量回答入口，已移除底部独立提醒。 */
@@ -1691,16 +1779,6 @@
   padding: 5px 12px;
 }
 
-/* 鼠标悬停与键盘焦点保持可见，避免弱化边框后难以辨认可操作区域。 */
-.session-codex-parity-v1 .session-async-question .session-message-delivery-actions button:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--astra-interaction-hover);
-}
-
-.session-codex-parity-v1 .session-async-question .session-message-delivery-actions button:focus-visible {
-  outline: 2px solid var(--session-focus-outline);
-  outline-offset: 2px;
-}
-
 .session-codex-parity-v1 .session-activity-item-output {
   display: grid;
   gap: 5px;
@@ -1714,46 +1792,100 @@
 
 /* 模型错误和消息状态沿用同一提示外观及正文列宽，留白只由父容器提供。 */
 .session-codex-parity-v1 .session-turn-failure {
+  --notice-color: var(--session-danger);
   align-items: center;
-  background: var(--session-canvas);
-  border: 1px solid var(--session-line);
-  border-radius: 999px;
+  background: color-mix(in srgb, var(--notice-color) 3%, var(--session-canvas));
+  border: 1px solid color-mix(in srgb, var(--notice-color) 18%, var(--session-line));
+  border-radius: var(--astra-radius-card, 12px);
   box-sizing: border-box;
   color: var(--session-text);
   display: flex;
-  gap: 12px;
+  gap: 10px;
   inline-size: min(var(--session-thread-max), 100%);
   margin-inline: auto;
   min-block-size: 48px;
-  /* 网格内允许错误摘要收缩，窄分栏仍保留详情与重试按钮。 */
   min-inline-size: 0;
-  padding: 10px 16px;
+  padding: 10px 12px;
+}
+
+.session-codex-parity-v1 .session-turn-failure[data-state='unconfirmed'] {
+  --notice-color: var(--astra-brand-text);
 }
 
 .session-codex-parity-v1 .session-turn-failure-icon {
-  align-items: center;
-  block-size: 20px;
-  display: flex;
-  flex: 0 0 20px;
-  inline-size: 20px;
-  justify-content: center;
+  display: block;
+  flex: none;
+  color: var(--notice-color);
 }
 
-.session-codex-parity-v1 .session-turn-failure-icon svg {
-  block-size: 100%;
-  display: block;
-  fill: none;
-  inline-size: 100%;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-width: 2;
+.session-codex-parity-v1 .session-turn-failure .session-message-delivery-actions {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.session-codex-parity-v1 .session-turn-failure .session-message-delivery-actions button {
+  align-items: center;
+  border-color: transparent;
+  border-radius: var(--astra-radius-control, 8px);
+  color: var(--session-text-muted);
+  display: inline-flex;
+  gap: 5px;
+  justify-content: center;
+  max-inline-size: 100%;
+  padding: 5px 8px;
+}
+
+.session-codex-parity-v1 .session-turn-failure .session-message-delivery-actions .session-recovery-action {
+  background: var(--session-canvas);
+  border-color: var(--session-line);
+  color: var(--session-text);
+  display: inline-grid;
+  gap: 0;
+  padding-inline: 10px;
+  place-items: center;
+}
+
+.session-codex-parity-v1 .session-turn-failure .session-message-delivery-actions button:hover:not(:disabled):not([aria-disabled='true']) {
+  background: var(--session-control-hover);
+  color: var(--session-text);
+}
+
+.session-codex-parity-v1 .session-recovery-action svg {
+  flex: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .session-codex-parity-v1 .session-recovery-action[aria-busy='true'] svg {
+    animation: session-spinner 850ms linear infinite;
+  }
+}
+
+.session-codex-parity-v1 .session-recovery-action > span {
+  align-items: center;
+  display: inline-flex;
+  gap: 5px;
+  grid-area: 1 / 1;
+  min-inline-size: 0;
+}
+
+/* 图标与文案整体居中。另一种文案叠放在同一格，预留图标和间距，切换时不挤动正文。 */
+.session-codex-parity-v1 .session-recovery-action::after {
+  content: attr(data-reserve-label);
+  grid-area: 1 / 1;
+  padding-inline-start: 20px;
+  visibility: hidden;
+}
+
+.session-codex-parity-v1 .session-turn-failure .session-turn-failure-message {
+  color: var(--session-text);
 }
 
 .session-codex-parity-v1 .session-turn-failure-message {
   flex: 1;
-  /* 正文与操作并排：胶囊很宽，按钮不必单独占一行把提示撑高。 */
+  /* 优先并排，为长说明和多语言操作都保留可读宽度。 */
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) fit-content(58%);
   align-items: center;
   gap: 0 12px;
   min-inline-size: 0;
@@ -1777,19 +1909,26 @@
 /* 消息状态的操作行跟在正文右侧，位置与同族的传输失败提示保持一致。 */
 .session-codex-parity-v1 .session-turn-failure-message > .session-message-delivery-actions {
   grid-column: 2;
-  flex-wrap: nowrap;
+  min-inline-size: 0;
   margin-block-start: 0;
 }
 
 /* 窄分栏没有并排空间时退回上下堆叠，避免正文与按钮互相挤压。 */
 @container (max-width: 560px) {
+  .session-codex-parity-v1 .session-turn-failure {
+    align-items: flex-start;
+  }
+
+  .session-codex-parity-v1 .session-turn-failure-icon {
+    margin-block-start: 1px;
+  }
+
   .session-codex-parity-v1 .session-turn-failure-message {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .session-codex-parity-v1 .session-turn-failure-message > .session-message-delivery-actions {
     grid-column: 1;
-    flex-wrap: wrap;
     margin-block-start: 8px;
   }
 }
@@ -2453,28 +2592,14 @@
   }
 }
 
-/* ZEUS-0236：新会话执行上下文位于输入正文上方，项目目录显示当前分支，工作树单独配置来源和新分支。 */
+/* 工作位置独立于可编辑区域，分支在项目与任务开关之间按内容收缩。 */
 .session-codex-parity-v1 .session-new-conversation-context {
   align-items: center;
-  /* 分支入口优先收缩，任务开关保持同行。 */
-  flex-wrap: nowrap;
-  background: color-mix(in srgb, var(--session-line-soft) 58%, transparent);
-  border-radius: 13px 13px 0 0;
+  color: var(--session-text-muted);
   display: flex;
-  gap: 4px;
-  margin: -10px -10px 0;
-  min-block-size: 44px;
-  padding: 7px 12px;
-  position: relative;
-}
-
-.session-codex-parity-v1 .session-new-conversation-context::after {
-  background: var(--session-line-soft);
-  block-size: 1px;
-  content: '';
-  inset-block-end: 0;
-  inset-inline: 12px;
-  position: absolute;
+  gap: 2px;
+  min-inline-size: 0;
+  padding-inline: 4px 10px;
 }
 
 .session-codex-parity-v1 .session-new-conversation-context-control {
@@ -4023,8 +4148,8 @@
   --session-canvas: var(--astra-card-background, #fff);
   /* 问答面板沿用同色投影；消息气泡仅用极淡底色，不制造浮起效果。 */
   --session-message-background: color-mix(in srgb, var(--session-text) 3%, var(--session-canvas));
-  /* 深色用户消息用略亮的底色标出气泡范围。 */
-  --session-user-message-background: light-dark(var(--session-message-background), color-mix(in srgb, var(--session-text) 8%, var(--session-canvas)));
+  /* 仅加深浅色主题下的用户气泡，问答面板继续使用弱底色。 */
+  --session-user-message-background: light-dark(color-mix(in srgb, var(--session-text) 5.5%, var(--session-canvas)), color-mix(in srgb, var(--session-text) 8%, var(--session-canvas)));
   --session-message-shadow: 0 2px 10px var(--session-shadow), 0 1px 3px var(--session-shadow-soft);
   --session-sidebar: var(--session-canvas);
   --session-text: rgb(34 37 41);
@@ -4038,7 +4163,7 @@
   --session-divider: rgb(205 207 210);
   --session-divider-active: rgb(126 130 136);
   --session-accent: var(--astra-product-accent);
-  --session-message-action: rgb(139 143 148);
+  --session-message-action: var(--session-text-muted);
   --session-danger: rgb(148 55 55);
   --session-warning: rgb(126 85 30);
   /* 完成和已回答状态直接跟随当前主题的品牌文字色。 */
@@ -4996,10 +5121,6 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   inline-size: 14px;
 }
 
-.session-codex-parity-v1 .session-queued-thread-footer .session-message-timestamp {
-  font-size: 12px;
-}
-
 /* 消息、摘要与状态入口贴齐共用列左缘，卡片内部留白由各自内容负责。 */
 .session-codex-parity-v1 .session-reasoning-summary,
 .session-codex-parity-v1 .session-transcript-thinking,
@@ -5346,8 +5467,9 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   z-index: 2;
 }
 
-.session-codex-parity-v1 .session-thread-item:hover:not(:disabled):not([aria-disabled='true']) .session-thread-item-actions,
-.session-codex-parity-v1 .session-thread-item:focus-within .session-thread-item-actions {
+/* 最新回复直接显示已有操作。历史消息继续在悬停或键盘聚焦时显示，底栏始终占位。 */
+.session-codex-parity-v1 .session-thread-item-assistant.is-latest > .session-assistant-message-footer > .session-thread-item-actions,
+.session-codex-parity-v1 .session-thread-item:is(:hover, :focus-within) .session-thread-item-actions {
   opacity: 1;
 }
 
@@ -5355,7 +5477,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   justify-content: flex-start;
 }
 
-/* 触屏没有悬停能力，操作保持可见；桌面仍在悬停或键盘聚焦时显示。 */
+/* 触屏没有悬停能力，所有消息的操作保持可见。 */
 @media (hover: none) {
   .session-codex-parity-v1 .session-thread-item-actions {
     opacity: 1;
@@ -5376,32 +5498,34 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   padding: 0;
 }
 
-.session-codex-parity-v1 .session-message-action-button:hover:not(:disabled):not([aria-disabled='true']),
-.session-codex-parity-v1 .session-message-action-button:focus-visible,
-.session-codex-parity-v1 .session-message-action-button[data-selected='true'],
-.session-codex-parity-v1 .session-copy-button:hover:not(:disabled):not([aria-disabled='true']),
-.session-codex-parity-v1 .session-copy-button:focus-visible,
-.session-codex-parity-v1 .session-copy-button[data-copied='true'] {
+.session-codex-parity-v1 :is(.session-message-action-button, .session-copy-button):is(:hover, :focus-visible):where(:not(:disabled, [aria-disabled='true'])) {
   background: var(--session-control-hover);
   color: var(--session-text);
 }
 
-.session-codex-parity-v1 .session-copy-button:focus-visible {
+.session-codex-parity-v1 .session-message-action-button[data-selected='true'],
+.session-codex-parity-v1 .session-copy-button[data-copied='true'] {
+  background: color-mix(in srgb, var(--astra-brand-text) 9%, transparent);
+  color: var(--astra-brand-text);
+}
+
+.session-codex-parity-v1 :is(.session-message-action-button, .session-copy-button):focus-visible {
   box-shadow: 0 0 0 3px var(--session-focus);
-  outline: 0;
+  outline: 1px solid var(--session-focus-outline);
+  outline-offset: 0;
 }
 
 .session-codex-parity-v1 .session-message-action-button svg,
 .session-codex-parity-v1 .session-copy-button svg {
-  block-size: 20px;
+  block-size: 18px;
   display: block;
-  inline-size: 20px;
+  inline-size: 18px;
   vector-effect: non-scaling-stroke;
 }
 
 .session-codex-parity-v1 .session-message-timestamp {
   color: currentColor;
-  font-size: 13px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   line-height: 28px;
   padding-inline: 5px 4px;
@@ -5519,21 +5643,24 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   inline-size: 6px;
 }
 
+/* 返回按钮保持居中，悬停和键盘聚焦都不改变位置。 */
 .session-codex-parity-v1 .session-return-latest {
+  align-items: center;
   background: var(--session-control);
+  block-size: 34px;
   border: 1px solid var(--session-line);
-  border-radius: 999px;
+  border-radius: 50%;
   bottom: 12px;
-  box-shadow: 0 4px 14px var(--session-shadow);
+  box-shadow: 0 3px 10px var(--session-shadow);
   color: var(--session-text);
   contain: layout paint;
-  inline-size: max-content;
+  display: inline-flex;
+  inline-size: 34px;
   inset-inline: 0;
-  line-height: 18px;
+  justify-content: center;
   margin-inline: auto;
-  min-block-size: 30px;
   opacity: 0;
-  padding: 5px 11px;
+  padding: 0;
   pointer-events: none;
   position: absolute;
   transform: none;
@@ -5549,10 +5676,15 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
 
 .session-codex-parity-v1 .session-return-latest:hover:not(:disabled):not([aria-disabled='true']),
 .session-codex-parity-v1 .session-return-latest:focus-visible {
-  /* 悬停色带透明度，必须叠在实色底上，避免消息正文透入悬浮按钮。 */
+  /* 悬停色叠在实色底上，避免消息正文透入悬浮按钮。 */
   background: linear-gradient(var(--session-control-hover), var(--session-control-hover)), var(--session-control);
-  border-color: var(--session-line);
+  border-color: color-mix(in srgb, var(--session-text-muted) 36%, var(--session-line));
   transform: none;
+}
+
+.session-codex-parity-v1 .session-return-latest:focus-visible {
+  outline: 2px solid var(--session-focus-outline);
+  outline-offset: 2px;
 }
 
 .session-codex-parity-v1 .session-command-item {
@@ -6410,6 +6542,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
 }
 
 .session-codex-parity-v1 .session-composer-shell {
+  anchor-scope: --session-command-editor;
   display: grid;
   /* 评论浮层也以当前输入栏计量，不能伸入原生网页区域。 */
   container-type: inline-size;
@@ -6445,9 +6578,8 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
 }
 
 .session-codex-parity-v1 .session-composer-stack > .session-queued-messages {
-  border-radius: 12px 12px 7px 7px;
-  inline-size: calc(100% - 16px);
-  margin: 0 8px -2px;
+  inline-size: 100%;
+  margin: 0;
 }
 
 /* 只在已接纳的计划修改切换中建立可动画的底部高度。 */
@@ -6535,28 +6667,31 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
 }
 
 .session-codex-parity-v1 .session-composer-input-frame {
-  background: var(--astra-product-panel);
+  anchor-name: --session-command-editor;
+  background: var(--session-control);
   border: 1px solid var(--astra-product-line);
-  border-radius: 14px;
+  border-radius: var(--astra-radius-floating);
   box-shadow:
-    0 8px 28px var(--session-shadow),
-    0 1px 2px var(--session-shadow-soft);
+    0 2px 4px var(--session-shadow-soft),
+    0 8px 24px color-mix(in srgb, var(--session-shadow-soft) 76%, transparent);
+  container-name: session-composer;
+  container-type: inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-inline-size: 0;
-  gap: 6px;
-  min-block-size: 96px;
-  padding: 9px;
+  gap: 4px;
+  min-block-size: 84px;
+  padding: 10px clamp(9px, 1.6cqi, 14px);
   transition:
     border-color 120ms ease-out,
     box-shadow 120ms ease-out;
 }
 
 .session-codex-parity-v1 .session-composer-input-frame:focus-within {
-  border-color: var(--session-line);
+  border-color: color-mix(in srgb, var(--session-focus-outline) 52%, var(--session-line));
   box-shadow:
-    0 8px 28px var(--session-shadow),
-    0 1px 2px var(--session-shadow-soft);
+    0 0 0 2px color-mix(in srgb, var(--session-focus-outline) 8%, transparent),
+    0 5px 18px var(--session-shadow-soft);
 }
 
 /* 星光入口只占编辑区右上角，不压住附件、项目选择或底部工具。 */
@@ -6599,6 +6734,31 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
 .session-codex-parity-v1 .session-suggestion-button[data-ready='true'] {
   background: var(--astra-interaction-hover);
   color: var(--session-focus-outline);
+}
+
+/* 可采纳时用键帽替换星光，位置和点击热区保持不变。 */
+.session-codex-parity-v1 .session-suggestion-button[data-ready='true']:has(kbd) {
+  background: transparent;
+  color: var(--session-text-muted);
+  padding: 0;
+}
+
+.session-codex-parity-v1 .session-suggestion-button kbd {
+  background: var(--session-control);
+  border: 1px solid var(--session-line);
+  border-radius: 5px;
+  color: inherit;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 18px;
+  min-inline-size: 28px;
+  text-align: center;
+}
+
+.session-codex-parity-v1 .session-suggestion-button:not(:disabled):hover kbd {
+  background: var(--session-control-hover);
+  color: var(--session-text);
 }
 
 .session-codex-parity-v1 .session-suggestion-button:not(:disabled):hover {
@@ -6846,8 +7006,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
 
 .session-codex-parity-v1 .session-composer-command-row,
 .session-codex-parity-v1 .session-composer-leading-actions,
-.session-codex-parity-v1 .session-composer-trailing-actions,
-.session-codex-parity-v1 .session-delivery-mode {
+.session-codex-parity-v1 .session-composer-trailing-actions {
   align-items: center;
   display: flex;
   gap: 5px;
@@ -6857,22 +7016,12 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   justify-content: space-between;
 }
 
-.session-codex-parity-v1 .session-composer-command-row button,
-.session-codex-parity-v1 .session-delivery-mode button {
+.session-codex-parity-v1 .session-composer-command-row button {
   background: transparent;
   border: 0;
   border-radius: 7px;
   color: var(--session-text-muted);
   padding-inline: 7px;
-}
-
-.session-codex-parity-v1 .session-delivery-mode button[aria-pressed='true'] {
-  /* 同色表面用细轮廓保留选中提示。 */
-  background: var(--session-canvas);
-  outline: 1px solid var(--session-text-muted);
-  outline-offset: -1px;
-  color: var(--session-text);
-  font-weight: 600;
 }
 
 .session-codex-parity-v1 .session-composer-runtime-settings {
@@ -6965,7 +7114,10 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   margin: 6px 0;
   padding: 10px 12px 8px;
   position-area: top span-left;
-  position-try-fallbacks: flip-inline, flip-block, flip-inline flip-block;
+  position-try-fallbacks:
+    flip-inline,
+    flip-block,
+    flip-inline flip-block;
 }
 
 .session-effort-popover > header,
@@ -7064,7 +7216,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   position: relative;
 }
 
-/* 保留工具栏 32px 行槽，圆形主操作缩为 28px 并在槽内居中。 */
+/* 圆形主操作与其他图标热区沿同一条中线排列。 */
 .session-codex-parity-v1 .session-primary-command-slot {
   align-items: center;
   block-size: 32px;
@@ -7074,14 +7226,9 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   justify-content: center;
 }
 
-.session-codex-parity-v1 .session-primary-command-slot button,
-.session-codex-parity-v1 .session-active-draft-submit {
-  block-size: 28px;
-  inline-size: 28px;
-}
-
-.session-codex-parity-v1 .session-primary-command-slot button,
-.session-codex-parity-v1 .session-active-draft-submit {
+.session-codex-parity-v1 .session-primary-command-slot button {
+  block-size: 30px;
+  inline-size: 30px;
   align-items: center;
   background: var(--astra-brand-primary) !important;
   border: 0;
@@ -7093,12 +7240,10 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
 }
 
 /* 发送与停止共用品牌反馈，通过箭头、实心方块及等待动效区分动作。 */
-.session-codex-parity-v1 .session-primary-command-slot button:hover:not(:disabled),
-.session-codex-parity-v1 .session-active-draft-submit:hover:not(:disabled) {
+.session-codex-parity-v1 .session-primary-command-slot button:hover:not(:disabled) {
   background: var(--astra-interaction-primary-hover) !important;
 }
-.session-codex-parity-v1 .session-primary-command-slot button:active:not(:disabled),
-.session-codex-parity-v1 .session-active-draft-submit:active:not(:disabled) {
+.session-codex-parity-v1 .session-primary-command-slot button:active:not(:disabled) {
   background: var(--astra-interaction-primary-pressed) !important;
 }
 
@@ -7383,8 +7528,8 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   min-inline-size: 0;
 }
 
-/* 创建期间输入区按内容占高，将剩余空间留给消息正文。 */
-.session-codex-parity-v1 .session-new-conversation-draft[data-starting='true'] {
+/* 已有正文或系统提示时，输入区按内容占高，保持消息可以滚动。 */
+.session-codex-parity-v1 .session-new-conversation-draft[data-has-transcript] {
   flex: 0 0 auto;
 }
 
@@ -7393,18 +7538,77 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   flex: 1 1 auto;
   flex-direction: column;
   inline-size: 100%;
+  justify-content: flex-end;
   min-block-size: 0;
   min-inline-size: 0;
-  overflow: hidden;
 }
 
-.session-codex-parity-v1 .session-new-conversation-spacer {
-  flex: 1 1 auto;
-  min-block-size: 24px;
+/* 让空白项目的输入区略高于视线中心。分栏与终端改变高度时只压缩留白。 */
+.session-codex-parity-v1 .session-new-conversation-draft[data-welcome] {
+  container: session-start / size;
+  flex: 1 1 0;
+}
+
+.session-codex-parity-v1 .session-new-conversation-draft[data-welcome] .session-new-conversation {
+  justify-content: safe center;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-block: 16px clamp(16px, 11cqh, 112px);
+}
+
+.session-codex-parity-v1 .session-new-conversation-heading {
+  align-items: center;
+  color: var(--session-text);
+  display: flex;
+  flex: none;
+  font-size: clamp(22px, 3.4cqi, 28px);
+  font-weight: 600;
+  gap: 12px;
+  justify-content: center;
+  letter-spacing: -0.025em;
+  line-height: 1.3;
+  margin: 0 var(--session-gutter) 24px;
+  text-wrap: balance;
+}
+
+.session-codex-parity-v1 .session-new-conversation-heading img {
+  block-size: 42px;
+  border-radius: 10px;
+  flex: none;
+  inline-size: 42px;
 }
 
 .session-codex-parity-v1 .session-new-conversation-composer {
+  container-name: session-composer;
   max-inline-size: 100%;
+}
+
+.session-codex-parity-v1 .session-new-conversation-draft[data-welcome] .session-new-conversation-composer {
+  margin-block-end: 0;
+}
+
+@container session-start (min-height: 420px) and (min-width: 520px) {
+  .session-codex-parity-v1 .session-new-conversation-composer .session-composer-input-frame {
+    gap: 8px;
+    padding-block: 12px;
+  }
+
+  .session-codex-parity-v1 .session-new-conversation-composer .structured-composer-editor {
+    font-size: 15px;
+  }
+
+  .session-codex-parity-v1 .session-new-conversation-composer .structured-composer-editor .cm-content {
+    min-block-size: 60px;
+  }
+}
+
+@container session-start (max-height: 400px) or (max-width: 420px) {
+  .session-codex-parity-v1 .session-new-conversation-heading {
+    display: none;
+  }
+  .session-codex-parity-v1 .session-new-conversation-draft[data-welcome] .session-new-conversation {
+    padding-block: 12px;
+  }
 }
 
 .session-codex-parity-v1 .session-request-mode {
@@ -8119,10 +8323,6 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
 
   .session-codex-parity-v1 .session-composer-runtime-settings .session-composer-dropdown + .session-composer-dropdown .session-composer-dropdown-trigger {
     max-inline-size: 72px;
-  }
-
-  .session-codex-parity-v1 .session-delivery-mode button {
-    padding-inline: 5px;
   }
 
   .session-codex-parity-v1 :where(.session-reconnect-notice, .session-transport-failure) {
@@ -9246,6 +9446,12 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   margin-inline-end: 10px;
 }
 
+.session-codex-parity-v1 .session-turn-change-stats {
+  display: inline-flex;
+  font-variant-numeric: tabular-nums;
+  gap: 8px;
+}
+
 .session-codex-parity-v1 .session-change-added {
   color: var(--astra-code-addition-text);
 }
@@ -9337,7 +9543,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   /* 图标和路径各占一列，全列表共享新增、删除两列宽度，避免图标挤走路径或计数换行。 */
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr) max-content max-content;
-  column-gap: 12px;
+  column-gap: 10px;
   list-style: none;
   margin: 0;
   padding: 0 8px 8px;
@@ -9371,9 +9577,30 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
 }
 
 .session-codex-parity-v1 .session-turn-change-path {
+  display: flex;
+  min-inline-size: 0;
+  white-space: nowrap;
+}
+
+.session-codex-parity-v1 .session-turn-change-path > span {
+  min-inline-size: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.session-codex-parity-v1 .session-turn-change-directory {
+  color: var(--session-text-muted);
+}
+
+.session-codex-parity-v1 .session-turn-change-name {
+  color: color-mix(in srgb, currentColor 70%, var(--session-text));
+  flex: none;
+  font-weight: 500;
+  max-inline-size: 100%;
+}
+
+.session-codex-parity-v1 .session-turn-change-path:is(:hover, :focus-within) .session-turn-change-name {
+  color: inherit;
 }
 
 .session-codex-parity-v1 .session-turn-change-file-counts {
@@ -11766,22 +11993,33 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
 }
 
 .session-codex-parity-v1 .structured-composer-menu {
-  background: color-mix(in srgb, var(--astra-product-panel) 96%, transparent);
+  background: var(--astra-native-surface, var(--session-canvas));
   border: 1px solid var(--astra-product-line);
   border-radius: 12px;
-  bottom: calc(100% + 8px);
+  box-sizing: border-box;
   box-shadow:
     0 14px 44px var(--session-shadow),
     0 2px 8px var(--session-shadow-soft);
-  display: grid;
+  color: var(--session-text);
+  container: composer-options / inline-size;
   gap: 2px;
-  inline-size: min(520px, calc(100vw - 48px));
-  inset-inline-start: 0;
-  max-block-size: min(52vh, 420px);
+  inline-size: min(520px, anchor-size(width), calc(100vw - 24px));
+  inset: auto;
+  justify-self: start;
+  margin: 8px 0;
+  max-block-size: min(52vh, 420px, calc(100% - 16px));
+  overscroll-behavior: contain;
   overflow-y: auto;
   padding: 6px;
-  position: absolute;
-  z-index: 30;
+  position: fixed;
+  position-anchor: --session-command-editor;
+  position-area: top span-right;
+  position-try-fallbacks: flip-block;
+  position-try-order: most-height;
+}
+
+.session-codex-parity-v1 .structured-composer-menu:popover-open {
+  display: grid;
 }
 
 .session-codex-parity-v1 .structured-composer-option {
@@ -11790,21 +12028,26 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   column-gap: 10px;
   cursor: pointer;
   display: grid;
-  grid-template-columns: 86px minmax(120px, auto) minmax(0, 1fr);
+  grid-template-columns: 80px minmax(0, 1fr) minmax(0, 1.35fr);
+  min-inline-size: 0;
   min-block-size: 38px;
   padding: 6px 9px;
 }
 
 .session-codex-parity-v1 .structured-composer-option[data-active='true'] {
-  /* 同色表面用细轮廓保留选中提示。 */
-  background: var(--session-canvas);
-  outline: 1px solid var(--session-text-muted);
+  --option-accent: var(--session-accent, var(--astra-brand-primary, var(--session-text)));
+  background: color-mix(in srgb, var(--option-accent) 10%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--option-accent) 32%, transparent);
   outline-offset: -1px;
 }
 
 .session-codex-parity-v1 .structured-composer-option[data-disabled='true'] {
   cursor: default;
-  opacity: 0.48;
+}
+
+.session-codex-parity-v1 .structured-composer-option[data-disabled='true'] > strong {
+  color: var(--session-text-muted);
+  font-weight: 500;
 }
 
 .session-codex-parity-v1 .structured-composer-option-group {
@@ -11853,13 +12096,21 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   white-space: normal;
 }
 
-@media (max-width: 720px) {
+/* 分栏和抽屉会压缩输入区，按菜单本身的可用宽度排列文字。 */
+@container composer-options (max-width: 410px) {
   .session-codex-parity-v1 .structured-composer-option {
-    grid-template-columns: minmax(96px, auto) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 2px;
+  }
+
+  .session-codex-parity-v1 .structured-composer-option-group {
+    grid-column: 2;
+    grid-row: 1;
+    max-inline-size: 72px;
   }
 
   .session-codex-parity-v1 .structured-composer-option > small {
-    display: none;
+    grid-column: 1 / -1;
   }
 }
 
@@ -11938,22 +12189,6 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 }
 
 /* ZEUS-0212：输入优先，左侧保留权限与计划，右侧承载上下文占用、速度、完整模型名与推理强度。 */
-.session-codex-parity-v1 .session-composer-input-frame {
-  /* 按输入框实际宽度收起模型文字，兼顾窗口和浏览器分栏收窄。 */
-  container-name: session-composer;
-  container-type: inline-size;
-  box-shadow:
-    0 5px 18px var(--session-shadow-soft),
-    0 1px 2px var(--session-shadow-soft);
-  min-block-size: 84px;
-}
-
-.session-codex-parity-v1 .session-composer-input-frame:focus-within {
-  box-shadow:
-    0 5px 18px var(--session-shadow-soft),
-    0 1px 2px var(--session-shadow-soft);
-}
-
 .session-codex-parity-v1 .session-composer-input-frame > textarea {
   /* 保持原自动测量函数为目标输入设置的最小高度。 */
   min-block-size: 48px;
@@ -12205,6 +12440,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 .session-codex-parity-v1 .session-attachment-button {
   align-items: center;
   block-size: 32px;
+  color: var(--session-text);
   border-radius: 999px !important;
   display: inline-flex;
   inline-size: var(--session-composer-icon-width, 32px);
@@ -12290,8 +12526,12 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 
 .session-codex-parity-v1 .session-goal-compose-context > button {
   align-items: center;
+  background: transparent;
   block-size: 24px;
+  border: 0;
   border-radius: 999px !important;
+  color: var(--session-text-muted);
+  cursor: pointer;
   display: inline-flex;
   flex: 0 0 auto;
   inline-size: 24px;
@@ -12321,6 +12561,112 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   ):focus-visible {
   box-shadow: 0 0 0 2px var(--session-focus-outline);
   outline: none;
+}
+
+/* 后续消息的两种发送方式共用一套热区，停止按钮始终固定在最右侧。 */
+.session-codex-parity-v1 .session-follow-up-actions {
+  align-items: center;
+  display: inline-flex;
+  flex: none;
+  gap: 3px;
+}
+
+.session-codex-parity-v1 .session-follow-up-actions .session-follow-up-action {
+  align-items: center;
+  block-size: 28px;
+  border-radius: var(--astra-radius-pill);
+  color: var(--session-text);
+  display: inline-flex;
+  flex: none;
+  font-size: 12px;
+  font-weight: 550;
+  gap: 5px;
+  justify-content: center;
+  padding-inline: 9px;
+  transition:
+    background-color var(--astra-button-motion),
+    color var(--astra-button-motion);
+  white-space: nowrap;
+}
+
+.session-codex-parity-v1 .session-follow-up-action > svg {
+  block-size: 16px;
+  flex: none;
+  inline-size: 16px;
+}
+
+.session-codex-parity-v1 .session-follow-up-action[data-primary='true'] {
+  background: var(--astra-brand-primary);
+  color: white;
+}
+
+.session-codex-parity-v1 .session-follow-up-action[data-primary='true']:hover:not(:disabled) {
+  background: var(--astra-interaction-primary-hover);
+}
+
+.session-codex-parity-v1 .session-follow-up-action[data-primary='true']:active:not(:disabled) {
+  background: var(--astra-interaction-primary-pressed);
+}
+
+.session-codex-parity-v1 .session-follow-up-action[data-primary='false']:hover:not(:disabled) {
+  background: var(--session-control-hover);
+}
+
+.session-codex-parity-v1 .session-follow-up-action:focus-visible {
+  outline: 2px solid var(--session-focus-outline);
+  outline-offset: 1px;
+}
+
+.session-codex-parity-v1 .session-composer-command-row[data-follow-up] .session-primary-command-slot .session-stop-button:not([aria-busy='true']) {
+  background: var(--session-control-hover) !important;
+  color: var(--session-text) !important;
+}
+
+.session-codex-parity-v1 .session-composer-command-row[data-follow-up] .session-primary-command-slot .session-stop-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--session-text) 14%, transparent) !important;
+}
+
+@container session-composer (max-width: 465px) {
+  .session-codex-parity-v1 .session-follow-up-actions .session-follow-up-action {
+    inline-size: 28px;
+    padding-inline: 0;
+  }
+
+  .session-codex-parity-v1 .session-follow-up-action > span {
+    display: none;
+  }
+}
+
+/* 很窄的分栏把操作独立成行，保留文字和所有模型控制。 */
+@container session-composer (max-width: 350px) {
+  .session-codex-parity-v1 .session-composer-command-row[data-follow-up] {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    row-gap: 4px;
+  }
+
+  .session-codex-parity-v1 .session-composer-command-row[data-follow-up] .session-composer-trailing-actions {
+    display: contents;
+  }
+
+  .session-codex-parity-v1 .session-composer-command-row[data-follow-up] .session-composer-runtime-settings {
+    grid-column: 2 / -1;
+  }
+
+  .session-codex-parity-v1 .session-follow-up-actions {
+    grid-column: 1 / 3;
+    justify-content: flex-end;
+    margin-inline-end: 4px;
+  }
+
+  .session-codex-parity-v1 .session-follow-up-actions .session-follow-up-action {
+    inline-size: auto;
+    padding-inline: 9px;
+  }
+
+  .session-codex-parity-v1 .session-follow-up-action > span {
+    display: inline;
+  }
 }
 
 .session-codex-parity-v1 .session-send-button > svg {
@@ -12354,10 +12700,10 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   border: 0;
   border-radius: 8px;
   box-shadow: none;
-  color: var(--session-text);
+  color: var(--session-text-muted);
   font-size: 13px;
-  font-weight: 400;
-  gap: 7px;
+  font-weight: 450;
+  gap: 5px;
   inline-size: auto;
   max-inline-size: min(300px, 34vw);
   min-block-size: 30px;
@@ -12463,7 +12809,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   min-inline-size: 0;
   min-block-size: 30px;
   max-inline-size: 100%;
-  flex: 1 1 0;
+  flex: 0 1 auto;
   padding: 0 8px;
 }
 .session-codex-parity-v1 .session-new-conversation-context-branch > .project-git-branch-trigger > span {
@@ -12521,26 +12867,40 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-@container session-composer (max-width: 560px) {
+/* 窄分栏把分支与任务开关放在第二行，名称优先截断，保留入口和焦点。 */
+@container session-composer (max-width: 540px) {
   .session-codex-parity-v1 .session-new-conversation-context {
-    padding-inline: 6px;
-    gap: 2px;
+    display: grid;
+    gap: 2px 6px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    padding-inline: 0;
   }
+
   .session-codex-parity-v1 .session-new-conversation-context-control {
-    max-inline-size: 20%;
+    max-inline-size: 100%;
   }
-  .session-codex-parity-v1 .session-new-conversation-context-branch {
-    max-inline-size: none;
+
+  .session-codex-parity-v1 .session-new-conversation-context-control:nth-child(2) {
+    justify-content: flex-end;
   }
-  .session-codex-parity-v1 .session-new-conversation-context-branch > .project-git-branch-trigger:has(.git-branch-kind) > svg:first-child {
-    display: none;
-  }
+
   .session-codex-parity-v1 .session-new-conversation-context-branch > .project-git-branch-trigger > .project-git-branch-trigger-prefix {
     display: none;
   }
+
   .session-codex-parity-v1 .session-new-conversation-create-task {
-    gap: 4px;
-    font-size: 11px;
+    gap: 6px;
+    min-inline-size: 0;
+    padding-inline-end: 6px;
+  }
+
+  .session-codex-parity-v1 .session-new-conversation-create-task > span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .session-codex-parity-v1 .session-new-conversation-context:not(:has(.session-new-conversation-context-branch)) .session-new-conversation-create-task {
+    grid-column: 1 / -1;
   }
 }
 
@@ -12601,45 +12961,14 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   .session-codex-parity-v1 .session-primary-command-slot {
     flex-basis: 28px;
   }
+  .session-codex-parity-v1 .session-primary-command-slot button:not(.is-model-setup) {
+    block-size: 28px;
+    inline-size: 28px;
+  }
 }
 /* ZEUS-0327：环境弹层打开时让标题栏越过右侧工作面；原生网页仍由 suspended 通道单独隐藏。 */
 .session-codex-parity-v1 .session-thread-header[data-quick-actions-popover-open='true'] {
   z-index: 35;
-}
-
-.session-codex-parity-v1 .session-queued-messages-header {
-  cursor: pointer;
-  list-style: none;
-}
-
-.session-codex-parity-v1 .session-queued-messages:not([open]) > .session-queued-messages-header {
-  border-block-end-color: transparent;
-}
-
-.session-codex-parity-v1 .session-queued-messages-header::-webkit-details-marker {
-  display: none;
-}
-
-.session-codex-parity-v1 .session-queued-messages-header::after {
-  block-size: 7px;
-  border-block-end: 1.5px solid currentColor;
-  border-inline-end: 1.5px solid currentColor;
-  color: var(--session-text-muted);
-  content: '';
-  flex: 0 0 auto;
-  inline-size: 7px;
-  margin-inline-start: auto;
-  transform: rotate(45deg) translateY(-1px);
-  transition: transform 140ms var(--session-ease-out);
-}
-
-.session-codex-parity-v1 .session-queued-messages[open] > .session-queued-messages-header::after {
-  transform: rotate(225deg) translate(-1px, -1px);
-}
-
-.session-codex-parity-v1 .session-queued-messages-header:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--session-focus-outline);
-  outline: none;
 }
 
 /* 动效只属于新消息；外层工作面始终不改变透明度。 */
@@ -13146,8 +13475,8 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   scroll-behavior: auto;
   /* 跟随最新消息时，由滚动控制器随内容增高定位末尾。 */
   overflow-anchor: none;
-  /* 总计约三行正文高度，让最新消息与 composer 之间保留稳定的可滚动安全区。 */
-  padding-block-end: 72px;
+  /* 窄栏为返回最新按钮及焦点环预留空间，宽栏保留约三行正文的间距。 */
+  padding-block-end: clamp(52px, 12cqi, 72px);
 }
 
 /* 历史阅读保留屏内正文，浏览器在布局时将高度变化与输入滚动分别处理。 */
@@ -13155,10 +13484,8 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   overflow-anchor: auto;
 }
 
-/* 占位行和分页标记会进入或离开文档，不能作为稳定阅读点。 */
-.session-codex-parity-v1
-  .session-transcript
-  :where(.session-transcript-window-spacer, .session-transcript-window-row:has(> .session-navigation-placeholder), .session-v2-history-sentinel, .session-turn-process-page-sentinel, .session-latest-content-marker) {
+/* 占位内容和分页标记会被替换，保留外层稳定的虚拟行作为阅读点。 */
+.session-codex-parity-v1 .session-transcript :where(.session-transcript-window-spacer, .session-navigation-placeholder, .session-v2-history-sentinel, .session-turn-process-page-sentinel, .session-latest-content-marker) {
   overflow-anchor: none;
 }
 
@@ -13785,15 +14112,17 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 
 /* 刻度数量自然增长，超出正文区域才在导航内滚动。 */
 .session-codex-parity-v1 .session-navigation-rail {
+  /* 交互范围止于正文边缘，窄窗里也能选中每一行的第一个字。 */
+  --navigation-space: max(var(--session-gutter), (100cqw - var(--session-thread-max)) / 2);
   position: absolute;
   z-index: 4;
-  left: 4px;
+  left: 0;
   top: 50%;
   transform: translateY(-50%);
   box-sizing: border-box;
-  width: 42px;
+  width: min(46px, var(--navigation-space));
   max-height: min(70vh, 640px, calc(100% - 32px));
-  padding: 10px 6px;
+  padding: 10px 2px;
   overflow: hidden auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
@@ -13807,10 +14136,12 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 .session-codex-parity-v1 button.session-navigation-tick {
   display: flex;
   align-items: center;
-  width: 30px;
+  box-sizing: border-box;
+  width: 100%;
   height: 10px;
   min-height: 0;
-  padding: 0;
+  overflow: clip;
+  padding: 0 0 0 clamp(2px, var(--navigation-space) * 0.25 - 2px, 8px);
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -13819,6 +14150,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   touch-action: pan-y;
 }
 .session-codex-parity-v1 .session-navigation-tick > span {
+  flex: none;
   width: 26px;
   height: 2px;
   background: currentColor;
@@ -13921,7 +14253,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 }
 
 .session-codex-parity-v1 .session-navigation-placeholder {
-  /* 保留可观察的读取锚点，后台补读不制造多条空白消息。 */
+  /* 已有用户消息的补读只需要相交锚点，整轮缺失时由虚拟列表提供估高。 */
   min-height: 1px;
   color: var(--session-text-muted);
   font-size: 13px;
@@ -13938,10 +14270,9 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 /* 触摸设备保留逐条可操作面积，刻度数量与键盘顺序不变。 */
 @media (pointer: coarse) {
   .session-codex-parity-v1 .session-navigation-rail {
-    width: 52px;
+    width: min(52px, var(--navigation-space));
   }
   .session-codex-parity-v1 button.session-navigation-tick {
-    width: 40px;
     height: 44px;
   }
 }

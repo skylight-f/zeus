@@ -1806,6 +1806,7 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
           language={appShellSettings.appLanguage}
           client={props.nativeConversationClient}
           controllerEnabled={false}
+          followUpBehavior={appShellSettings.followUpBehavior}
           inputSuggestionSettings={appShellSettings.inputSuggestions}
           localState={pending.session}
           conversation={pending.choice}
@@ -1866,6 +1867,7 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
           language={appShellSettings.appLanguage}
           client={props.nativeConversationClient}
           controllerEnabled={!selectedTaskModelPushOperation || (selectedTaskModelPushOperation.status === 'accepted' && taskModelPushHasRealChoice(selectedTaskModelPushOperation))}
+          followUpBehavior={appShellSettings.followUpBehavior}
           inputSuggestionSettings={appShellSettings.inputSuggestions}
           localState={selectedTaskModelPushOperation?.session}
           localActions={selectedTaskModelPushOperation ? taskModelPushWorkspaceActions(selectedTaskModelPushOperation, onOpenTaskDetail) : undefined}
@@ -1925,6 +1927,7 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
     }
     return (
       <SessionWorkspace
+        followUpBehavior={appShellSettings.followUpBehavior}
         inputSuggestionSettings={appShellSettings.inputSuggestions}
         onGenerateInputSuggestion={props.nativeConversationClient?.generateInputSuggestion}
         newConversationDrafts={newConversationDrafts}

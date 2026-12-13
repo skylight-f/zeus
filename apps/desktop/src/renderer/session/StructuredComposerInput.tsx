@@ -1,7 +1,7 @@
 import { DigitalEmployeeAvatar } from '../features/digital-employees/DigitalEmployeeAvatar.js';
 import { MotionPresence, PopoverSurface } from '../ui/MotionPresence.js';
 import { formatVisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
-import { type ClipboardEventHandler, type KeyboardEvent, type RefObject, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type ClipboardEventHandler, type KeyboardEvent, type RefObject, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { SkillCatalog } from '../features/codex/codexContracts.js';
 import type { DigitalEmployeeRecord } from '../features/digital-employees/digitalEmployeeContracts.js';
 import type { PluginSkillReference } from './sessionTypes.js';
@@ -92,6 +92,8 @@ export function StructuredComposerInput(props: StructuredComposerInputProps) {
   const [tokens, setTokens] = useState<StructuredToken[]>(() => props.tokenDraft?.current ?? []);
   const [trigger, setTrigger] = useState<TriggerRange | null>(null);
   const [activeOption, setActiveOption] = useState(0);
+  const activeOptionRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const [catalog, setCatalog] = useState<SkillCatalog | null>(null);
   const [employees, setEmployees] = useState<DigitalEmployeeRecord[]>([]);
   const [loadingEmployees, setLoadingEmployees] = useState(false);
@@ -127,7 +129,10 @@ export function StructuredComposerInput(props: StructuredComposerInputProps) {
     let active = true;
     setEmployees([]);
     setEmployeeError(null);
-    if (!props.projectId || !props.loadEmployees) return () => undefined;
+    if (!props.projectId || !props.loadEmployees) {
+      setLoadingEmployees(false);
+      return;
+    }
     setLoadingEmployees(true);
     void props
       .loadEmployees(props.projectId)
@@ -162,7 +167,11 @@ export function StructuredComposerInput(props: StructuredComposerInputProps) {
   }, [props.projectId]);
 
   useEffect(() => {
-    setTokens((current) => current.filter((token) => props.value.slice(token.start, token.end) === token.label));
+    setTokens((current) => {
+      if (!current.length) return current;
+      const retained = current.filter((token) => props.value.slice(token.start, token.end) === token.label);
+      return retained.length === current.length ? current : retained;
+    });
     if (!props.value) setTrigger(null);
   }, [props.value]);
 
@@ -214,22 +223,30 @@ export function StructuredComposerInput(props: StructuredComposerInputProps) {
         detail: zh ? '编辑目标' : 'Edit goal',
         action: 'goal',
         disabled: !props.goalAvailable || tokens.some((token) => token.kind === 'expert'),
-        disabledReason: tokens.some((token) => token.kind === 'expert') ? (zh ? '目标模式暂不支持指定数字员工' : 'Goal mode does not support choosing a digital employee') : undefined,
+        disabledReason: !props.goalAvailable
+          ? zh
+            ? '当前会话不支持目标模式'
+            : 'Goals are unavailable in this conversation'
+          : tokens.some((token) => token.kind === 'expert')
+            ? zh
+              ? '目标模式暂不支持指定数字员工'
+              : 'Goal mode does not support choosing a digital employee'
+            : undefined,
       },
       {
         id: 'computer:request',
-        group: 'Computer Use',
+        group: zh ? '工具' : 'Tools',
         label: 'Computer Use',
         detail: computerEnabled ? (zh ? '明确指定使用电脑操作' : 'Request computer interaction') : zh ? '需要先在设置中全局启用' : 'Enable globally in Settings first',
         disabled: !computerEnabled || selectedIds.has('computer:computer-use'),
-        disabledReason: !computerEnabled ? (zh ? 'Computer Use 尚未启用' : 'Computer Use is disabled') : undefined,
+        disabledReason: !computerEnabled ? (zh ? '请先在设置中启用' : 'Enable in settings first') : selectedIds.has('computer:computer-use') ? (zh ? '已加入本轮' : 'Already selected') : undefined,
         token: { kind: 'computer', label: '/Computer Use', stableId: 'computer-use', invocation: zh ? '使用 Computer Use。' : 'Use Computer Use.' },
       },
     ];
     if (!computerEnabled && props.onOpenComputerSettings) {
       fixed.push({
         id: 'computer:settings',
-        group: 'Computer Use',
+        group: zh ? '工具' : 'Tools',
         label: zh ? '前往 Computer Use 设置' : 'Open Computer Use settings',
         detail: zh ? '在设置中启用并授权' : 'Enable and grant permissions in Settings',
         action: 'computer-settings',
@@ -271,8 +288,8 @@ export function StructuredComposerInput(props: StructuredComposerInputProps) {
     return values;
   }, [catalog?.plugins, catalog?.skills, computerEnabled, employees, props.goalActive, props.goalAvailable, props.onOpenComputerSettings, tokens, trigger, zh]);
 
-  useEffect(() => {
-    const nextKey = options.map((option) => option.id).join('\u0000');
+  useLayoutEffect(() => {
+    const nextKey = options.map((option) => `${option.id}:${Boolean(option.disabled)}`).join('\u0000');
     if (nextKey === activeOptionKeyRef.current) return;
     activeOptionKeyRef.current = nextKey;
     setActiveOption(firstEnabledOption(options));
@@ -311,10 +328,7 @@ export function StructuredComposerInput(props: StructuredComposerInputProps) {
       if (option.action === 'plan') props.onPlanMode();
       else if (option.action === 'goal') props.onGoalMode();
       else props.onOpenComputerSettings?.();
-      requestAnimationFrame(() => {
-        props.textareaRef.current?.focus();
-        props.textareaRef.current?.setSelectionRange(trigger.start, trigger.start);
-      });
+      restoreTokenCaret(props.textareaRef.current, next, trigger.start);
       return;
     }
     if (!option.token) return;
@@ -330,43 +344,69 @@ export function StructuredComposerInput(props: StructuredComposerInputProps) {
     props.onSelectionChange(selectionFromTokens(next, nextTokens));
     setTrigger(null);
     props.onValueChange(next);
-    const caret = trigger.start + replacement.length;
-    requestAnimationFrame(() => {
-      props.textareaRef.current?.focus();
-      props.textareaRef.current?.setSelectionRange(caret, caret);
-    });
+    restoreTokenCaret(props.textareaRef.current, next, trigger.start + replacement.length);
   }
 
   /** 先处理命令与原子标签，再交给会话的发送与输入法保护。 */
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
-    if (props.disabled) return;
-    if (!composingRef.current && trigger && options.length > 0) {
+    if (props.disabled || event.defaultPrevented || composingRef.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+    // 持续按住回车不能在选择候选后继续发送，Shift+Enter 始终留给编辑器换行。
+    if (event.key === 'Enter' && event.repeat && !event.shiftKey) {
+      event.preventDefault();
+      return;
+    }
+    if (trigger && event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      setTrigger(null);
+      return;
+    }
+    // 名单还在读取时，回车不能把正在输入的点名当作普通正文发出。
+    if (trigger?.kind === '@' && loadingEmployees && !options.length && event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      return;
+    }
+    if (trigger && options.length > 0) {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
         setActiveOption((current) => nextEnabledOption(options, current, event.key === 'ArrowDown' ? 1 : -1));
         return;
       }
       // 纯 Tab 优先选择命令，带修饰键的 Tab 保留焦点或窗口导航。
-      if ((event.key === 'Enter' || (event.key === 'Tab' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey)) && options[activeOption] && !options[activeOption]!.disabled) {
+      const option = options[activeOption];
+      const acceptWithTab = event.key === 'Tab' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey;
+      if ((event.key === 'Enter' && !event.shiftKey) || (acceptWithTab && option && !option.disabled)) {
         event.preventDefault();
-        choose(options[activeOption]!);
-        return;
-      }
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        setTrigger(null);
+        if (option && !option.disabled) choose(option);
         return;
       }
     }
-    if (!composingRef.current && handleAtomicTokenKey(event, props.textareaRef.current, props.value, tokens, updateValue)) {
+    if (handleAtomicTokenKey(event, props.textareaRef.current, props.value, tokens, updateValue)) {
       setTrigger(null);
       return;
     }
     props.onKeyDown(event);
   }
 
-  const activeDescendant = trigger && options[activeOption] ? `${listboxId}-${safeDomId(options[activeOption]!.id)}` : undefined;
+  const menuOpen = Boolean(trigger && !props.disabled);
+  const activeDescendant = menuOpen && options[activeOption] ? `${listboxId}-${safeDomId(options[activeOption]!.id)}` : undefined;
+  useLayoutEffect(() => {
+    // 顶层菜单避开工作区和抽屉的裁切，快捷键和焦点仍由正文编辑器管理。
+    const menu = menuRef.current;
+    if (!menuOpen || !menu?.isConnected) return;
+    if (!menu.matches(':popover-open')) menu.showPopover();
+    return () => {
+      if (menu.matches(':popover-open')) menu.hidePopover();
+    };
+  }, [menuOpen]);
+  useLayoutEffect(() => {
+    // 焦点留在编辑器，键盘选择超出可视区域时只滚动候选列表。
+    const option = activeOptionRef.current;
+    const menu = option?.parentElement;
+    if (!option || !menu) return;
+    if (option.offsetTop < menu.scrollTop) menu.scrollTop = option.offsetTop;
+    else if (option.offsetTop + option.offsetHeight > menu.scrollTop + menu.clientHeight) menu.scrollTop = option.offsetTop + option.offsetHeight - menu.clientHeight;
+  }, [activeDescendant]);
   return (
     <div className="structured-composer-root">
       <MarkdownComposerEditor
@@ -382,7 +422,7 @@ export function StructuredComposerInput(props: StructuredComposerInputProps) {
         completion={props.completion}
         onCompletionActiveChange={props.onCompletionActiveChange}
         language={props.language}
-        listboxId={trigger ? listboxId : undefined}
+        listboxId={menuOpen ? listboxId : undefined}
         activeDescendant={activeDescendant}
         onChange={updateValue}
         onSelect={updateTrigger}
@@ -393,12 +433,15 @@ export function StructuredComposerInput(props: StructuredComposerInputProps) {
           setTrigger(null);
           return props.onCompositionStart?.();
         }}
-        onCompositionEnd={(value) => {
+        onCompositionEnd={(value, caret) => {
           composingRef.current = false;
+          // 上屏事务可能仍带组词标记，按最终光标重算中文命令和成员候选。失焦时不重开。
+          setTrigger(caret === null || props.disabled ? null : findTrigger(value, caret));
           return props.onCompositionEnd?.(value);
         }}
         onBlur={(value) => {
           composingRef.current = false;
+          setTrigger(null);
           return props.onBlur?.(value);
         }}
       />
@@ -434,18 +477,27 @@ export function StructuredComposerInput(props: StructuredComposerInputProps) {
         </details>
       ) : null}
       <MotionPresence>
-        {trigger && !props.disabled ? (
-          <PopoverSurface className="structured-composer-menu" id={listboxId} role="listbox" aria-label={trigger.kind === '@' ? (zh ? '选择数字员工' : 'Select digital employees') : zh ? '选择命令' : 'Select command'}>
+        {trigger && menuOpen ? (
+          <PopoverSurface
+            ref={menuRef}
+            popover="manual"
+            className="structured-composer-menu"
+            id={listboxId}
+            role="listbox"
+            aria-label={trigger.kind === '@' ? (zh ? '选择数字员工' : 'Select digital employees') : zh ? '选择命令' : 'Select command'}
+          >
             {options.map((option, index) => (
               <div
                 id={`${listboxId}-${safeDomId(option.id)}`}
                 key={option.id}
+                ref={index === activeOption ? activeOptionRef : undefined}
                 role="option"
                 aria-selected={index === activeOption}
                 aria-disabled={option.disabled || undefined}
                 className="structured-composer-option"
                 data-active={index === activeOption ? 'true' : 'false'}
                 data-disabled={option.disabled ? 'true' : 'false'}
+                title={option.disabledReason || option.detail}
                 onPointerMove={() => {
                   if (!option.disabled) setActiveOption(index);
                 }}
@@ -523,6 +575,15 @@ export function reconcileTokens(previousValue: string, nextValue: string, tokens
     .filter((token) => nextValue.slice(token.start, token.end) === token.label);
 }
 
+/** 等待正文回显后只调整原编辑器，不抢回已移到其他会话、设置或目标面板的焦点。 */
+function restoreTokenCaret(input: ComposerInputHandle | null, expected: string, caret: number): void {
+  if (!input) return;
+  requestAnimationFrame(() => {
+    if (!input.isConnected || !input.contains(document.activeElement) || input.value !== expected) return;
+    input.setSelectionRange(caret, caret);
+  });
+}
+
 /** 标签按原文坐标整体移动或删除，避免只留下半个结构化身份。 */
 function handleAtomicTokenKey(event: KeyboardEvent<HTMLDivElement>, input: ComposerInputHandle | null, value: string, tokens: StructuredToken[], update: (value: string, caret: number) => void): boolean {
   if (!input) return false;
@@ -550,14 +611,14 @@ function handleAtomicTokenKey(event: KeyboardEvent<HTMLDivElement>, input: Compo
   let removeEnd = Math.max(end, ...overlapped.map((token) => token.end));
   if (removeEnd < value.length && value[removeEnd] === ' ') removeEnd += 1;
   else if (removeStart > 0 && value[removeStart - 1] === ' ') removeStart -= 1;
-  update(`${value.slice(0, removeStart)}${value.slice(removeEnd)}`, removeStart);
-  requestAnimationFrame(() => input.setSelectionRange(removeStart, removeStart));
+  const next = `${value.slice(0, removeStart)}${value.slice(removeEnd)}`;
+  update(next, removeStart);
+  restoreTokenCaret(input, next, removeStart);
   return true;
 }
 
 function firstEnabledOption(options: MenuOption[]): number {
-  const index = options.findIndex((option) => !option.disabled);
-  return index < 0 ? 0 : index;
+  return options.findIndex((option) => !option.disabled);
 }
 
 function nextEnabledOption(options: MenuOption[], current: number, direction: 1 | -1): number {

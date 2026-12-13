@@ -26,8 +26,8 @@ import { SessionActivityGroup } from '../src/renderer/session/SessionActivity.js
 import { SubagentWorkspace } from '../src/renderer/session/SubagentWorkspace.js';
 import { RuntimeDetails } from '../src/renderer/session/RuntimeDetails.js';
 import type { NativeConversationAttachment, NativeRuntimeDetailsSnapshot, NativeSessionItemBuffer, NativeSessionState, NativeSubagentSummary, NativeSubagentThreadSnapshot } from '../src/renderer/session/sessionTypes.js';
-import { TaskPushLayoutPreview, readTaskModelPushPreferences, writeTaskModelPushPreferences, type TaskModelPushForm } from '../src/renderer/task/TaskModelPushModal.js';
-import { writeConversationRuntimePreferences } from '../src/renderer/session/conversationRuntimePreferences.js';
+import { TaskPushLayoutPreview, readTaskModelPushPreferences, resolveTaskModelPushInitialForm, writeTaskModelPushPreferences, type TaskModelPushForm } from '../src/renderer/task/TaskModelPushModal.js';
+import { readConversationRuntimePreferences, writeConversationRuntimePreferences } from '../src/renderer/session/conversationRuntimePreferences.js';
 import { TurnChangeCard, TurnDiffWorkspace } from '../src/renderer/session/TurnChanges.js';
 import { ThreadItemView } from '../src/renderer/session/ThreadItemView.js';
 import { ProjectConversationTree } from '../src/renderer/session/ProjectConversationTree.js';
@@ -330,8 +330,9 @@ function ConversationVisibilityQa() {
     providerThreadId: null,
     providerModel: null,
     providerState: null,
-    createdAt: '2026-09-10T02:00:00Z',
-    updatedAt: '2026-09-10T02:00:00Z',
+    // 使用创建时间固定预览顺序，避免所有会话同一秒创建时按标识重排。
+    createdAt: new Date(Date.UTC(2026, 8, 10, 1, 59, 24 - index)).toISOString(),
+    updatedAt: new Date(Date.UTC(2026, 8, 10, 2, 0, 24 - index)).toISOString(),
     archived: false,
     hasUnreadAttention: false,
     attentionKind: null,
@@ -609,7 +610,7 @@ function QueueActionsQa() {
     /** 已接纳消息退出队列操作，其余按真实状态计算可见入口。 */
     const pendingCount = submissions.filter((submission) => submission.status !== 'resolved').length;
     /** 只有普通 queued 和安全 paused 项进入输入框卡片。 */
-    const expectedCards = preparing ? Math.max(0, pendingCount - 1) : ['queued', 'restoring', 'interrupted', 'preflight_failed', 'reconnecting', 'reconnected'].includes(scenario) ? pendingCount : 0;
+    const expectedCards = preparing ? Math.max(0, pendingCount - 1) : ['queued', 'restoring', 'interrupted', 'reconnecting', 'reconnected'].includes(scenario) ? pendingCount : 0;
     /** 送达未知只检查；写前失败和待恢复消息提供先核对再发送的重试。 */
     const expectedCheck = scenario === 'outcome_unknown' ? pendingCount : 0;
     /** 无需错误详情也能重试已确认未发送的消息。 */
@@ -728,7 +729,7 @@ function QueueActionsQa() {
           />
         </div>
       </div>
-      <ApplicationErrorDialogHost />
+      <ApplicationErrorDialogHost language={language === 'zh-CN' ? 'zh-CN' : 'en'} />
     </main>
   );
 }
@@ -1988,8 +1989,8 @@ function SendFeedbackQa() {
     });
     if (stage === '1' || stage === '5') state = sessionReducer(state, { type: 'send_reconcile_progress', clientUserMessageId: 'send-preview-message', attempt: Number(stage), maxAttempts: 5 });
   }
-  // 预览入口同时保留最小状态检查，错误或核对阶段不能继续显示独立执行提示。
-  if (transcriptRunStatus(state) !== (stage === 'summary-retry' ? 'reconnecting' : stage === 'pending' || generating ? 'executing' : null)) throw new Error('发送状态未被连接或错误正确接管。');
+  // 本地发送、核对和失败均无已开始的轮次；只有收到模型开始事件才显示执行提示。
+  if (transcriptRunStatus(state) !== (stage === 'summary-retry' ? 'reconnecting' : generating ? 'executing' : null)) throw new Error('发送状态未被连接或错误正确接管。');
   return (
     <main className="macos-ai-app astra-shell session-codex-parity-v1 qa-error-layout theme-light" data-theme="light" data-summary-revision={summaryRevision}>
       <nav className="qa-error-layout-heading" aria-label="发送阶段预览">
@@ -2317,6 +2318,8 @@ function ComposerMarkdownQa() {
 | 2093161985053044748 | 2093161985044656133 | 20260828 | 00000852 | 2093161972491100160 | 000126082800428 | 5 | 2026-08-28 15:40:15 | 2026-08-28 15:40:44 | 1 | 0 | 2026-08-28 18:07:13 |`;
   /** 可以替换样例，检查普通文本、命令及 Markdown 的同一粘贴路径。 */
   const [pasteSample, setPasteSample] = useState(sample);
+  const [previewSuggestion, setPreviewSuggestion] = useState(false);
+  const [steerFirst, setSteerFirst] = useState(false);
   /** 使用真实任务消息组件复现网格字段中的宽表，避免只验证普通正文。 */
   const message = activity(
     {
@@ -2369,13 +2372,22 @@ function ComposerMarkdownQa() {
           onChange={(event) =>
             setState((current) => ({
               ...current,
+              transportState: event.target.checked ? 'ready' : 'disconnected',
               conversationState: event.target.checked ? 'active_prework' : 'native_loading',
               activeTurnId: event.target.checked ? 'qa-turn' : null,
               startedTurnId: event.target.checked ? 'qa-turn' : null,
             }))
           }
         />
-        响应进行中（清空草稿显示停止）
+        响应进行中（可排队或引导）
+      </label>
+      <label>
+        <input type="checkbox" checked={steerFirst} onChange={(event) => setSteerFirst(event.currentTarget.checked)} />
+        默认引导
+      </label>
+      <label>
+        <input type="checkbox" checked={previewSuggestion} onChange={(event) => setPreviewSuggestion(event.currentTarget.checked)} />
+        用粘贴样例预览建议
       </label>
       <button
         type="button"
@@ -2457,6 +2469,17 @@ function ComposerMarkdownQa() {
           state={state}
           language={parameters.has('en') ? 'en-US' : 'zh-CN'}
           readOnly={readOnly}
+          followUpBehavior={steerFirst ? 'steer_now' : 'queue'}
+          inputSuggestionSettings={{ enabled: previewSuggestion, modelRef: settings.model }}
+          onGenerateInputSuggestion={
+            previewSuggestion
+              ? async ({ mode, draft }) => {
+                  // 预览只读取上方现有样例，输入匹配前缀时展示剩余部分，不调用模型。
+                  const text = mode === 'complete' ? (draft && pasteSample.startsWith(draft) ? pasteSample.slice(draft.length) : '') : pasteSample;
+                  return { modelRef: settings.model, completedTurnId: null, text: text || null, reason: text ? null : 'no_change' };
+                }
+              : undefined
+          }
           permissionMode={settings.permissionMode}
           collaborationMode={settings.collaborationMode}
           runtimeSettings={settings}
@@ -2502,7 +2525,13 @@ function ComposerMarkdownQa() {
           onContextDraftChange={(contextDraft) => setState((current) => ({ ...current, contextDraft }))}
           onRemoveBrowserSubmission={() => setState((current) => ({ ...current, browserSubmission: null }))}
           onDraftChange={(draft) => setState((current) => ({ ...current, draft }))}
-          onSubmit={(_delivery, settings) => {
+          onSubmit={(delivery, settings, expectedTurnId) => {
+            // 引导沿用正在运行的模型，预览只显示目标轮次和原始草稿。
+            if (delivery === 'steer_now') {
+              setSubmitted(`引导至 ${expectedTurnId}\n${state.draft}`);
+              setState((current) => ({ ...current, draft: '' }));
+              return;
+            }
             // 当前验收页不加载技能目录，提交正文必须逐字符等于原始草稿。
             if (settings?.promptText !== state.draft) throw new Error('格式预览改变了发送原文。');
             setSubmitted(`原文逐字符一致：是\n${JSON.stringify(settings, null, 2)}`);
@@ -2573,7 +2602,11 @@ export function checkImmediateSendProjection(): void {
   /** 真正追加到活动轮次后的另一条输入仍保留排队语义。 */
   const queued = sessionReducer(active, { ...action, clientUserMessageId: 'qa-next-message' });
   if (composerQueuedSubmissions(queued).length !== 1) throw new Error('活动轮次后的真实排队丢失');
-  if (composerQueuedSubmissions({ ...queued, terminalTurnIds: { ...queued.terminalTurnIds, 'own-turn': 'completed' } }).length) throw new Error('轮次结束后本地消息仍卡在队列');
+  // 前一轮结束与下一条消息被接纳是两个独立事件，期间不能让本地消息提前消失。
+  const finished: NativeSessionState = { ...queued, activeTurnId: null, terminalTurnIds: { ...queued.terminalTurnIds, 'own-turn': 'completed' } };
+  if (composerQueuedSubmissions(finished).length !== 1) throw new Error('接纳回执到达前本地排队消息消失');
+  const accepted = sessionReducer(finished, { type: 'send_accepted', clientUserMessageId: 'qa-next-message', status: 'active', providerTurnId: 'next-turn' });
+  if (composerQueuedSubmissions(accepted).length) throw new Error('下一轮已接纳的消息仍卡在队列');
 }
 
 /** 在既有浏览器场景中重放真实输入事件，核对表格编辑、撤销和原文一致性。 */
@@ -2660,11 +2693,12 @@ function checkTaskPushPreferenceIsolation(): string {
   const restored = readTaskModelPushPreferences(storage, 'qa-project');
   if (restored?.model !== form.model || restored.effort !== form.effort || restored.workMode !== form.workMode || restored.permissionMode !== form.permissionMode || restored.workspaceMode !== form.workspaceMode)
     throw new Error('会话配置覆盖了上次推送选择');
-  if (readTaskModelPushPreferences(storage, 'other-project') !== null) throw new Error('推送偏好跨项目串用');
-  /** 未配置推送的项目继续使用既有会话默认值。 */
-  for (const key of records.keys()) if (key.includes('task-model-push-preferences')) records.delete(key);
-  if (readTaskModelPushPreferences(storage, 'qa-project')?.model !== 'conversation-model') throw new Error('首次推送未恢复会话默认值');
-  return '通过：模型、等级、工作模式、权限和工作区选择不被会话覆盖，项目隔离及首次推送默认值正常。';
+  const firstPush = readTaskModelPushPreferences(storage, 'other-project');
+  if (firstPush !== null) throw new Error('推送偏好跨项目串用');
+  // 首次推送没有项目记录，由模型目录提供默认值。全局会话偏好使用独立的读取入口。
+  if (resolveTaskModelPushInitialForm({ models: [], preferredModel: 'qa-model' }, firstPush).model !== 'qa-model') throw new Error('首次推送未沿用默认模型');
+  if (readConversationRuntimePreferences(storage, 'qa-project', 'task_development')?.model !== 'conversation-model') throw new Error('会话默认值未正确保存');
+  return '通过：项目推送与会话偏好分别恢复，首次推送使用默认模型。';
 }
 
 /** 在真实编辑节点上粘贴文件，检查处理中可输入、完成后的焦点和原选区。 */

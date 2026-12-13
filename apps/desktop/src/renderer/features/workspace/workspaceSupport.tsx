@@ -691,6 +691,7 @@ export type AppShellSettingsSavePayload = Pick<
   | 'backgroundModeEnabled'
   | 'desktopNotificationsEnabled'
   | 'inputSuggestions'
+  | 'followUpBehavior'
   | 'openAtLoginEnabled'
   | 'autoUpdateChannel'
   | 'defaultProjectId'
@@ -1004,6 +1005,7 @@ export function normalizeRendererAppShellSettings(settings: AppShellSettings): A
   return {
     ...settings,
     inputSuggestions: normalizeInputSuggestionSettings(settings.inputSuggestions),
+    followUpBehavior: settings.followUpBehavior === 'steer_now' ? 'steer_now' : 'queue',
     mainLayout: settings.mainLayout === 'current' ? 'current' : 'upstream',
     taskBranchPrefix: normalizeTaskBranchPrefix(settings.taskBranchPrefix) ?? defaultTaskBranchPrefix,
     collapsedProjectIds: Array.isArray(settings.collapsedProjectIds) ? [...new Set(settings.collapsedProjectIds.filter((id): id is string => typeof id === 'string' && Boolean(id.trim())).map((id) => id.trim()))].slice(0, 100) : [],
@@ -1034,6 +1036,7 @@ export function toAppShellSettingsSavePayload(settings: AppShellSettings, taskMa
     backgroundModeEnabled: settings.backgroundModeEnabled,
     desktopNotificationsEnabled: settings.desktopNotificationsEnabled,
     inputSuggestions: settings.inputSuggestions,
+    followUpBehavior: settings.followUpBehavior,
     openAtLoginEnabled: settings.openAtLoginEnabled,
     autoUpdateChannel: settings.autoUpdateChannel,
     defaultProjectId: settings.defaultProjectId,

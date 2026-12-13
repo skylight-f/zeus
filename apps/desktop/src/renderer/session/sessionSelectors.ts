@@ -2,6 +2,17 @@ import { classifyAssistantMessage } from '@astra/shared';
 import type { NativeSessionItemBuffer, NativeSessionState } from './sessionTypes.js';
 import { isSubmissionWaitingInQueue } from './conversationQueuePresentation.js';
 
+/** 正文重试和输入框继续共同使用最新轮次，避免恢复历史轮次。 */
+export function selectLatestTurn(turns: NativeSessionState['turnsByProviderId']) {
+  return Object.values(turns)
+    .toSorted((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id))
+    .at(-1);
+}
+
+export function canResumeTerminalTurn(state: NativeSessionState): boolean {
+  return !state.activeTurnId && !state.queue?.submissions.some((submission) => ['queued', 'paused', 'dispatching', 'active'].includes(submission.status));
+}
+
 /** 执行提示和停止按钮只认已经开始且尚未终结的 Provider 轮次。 */
 export function selectHasActiveProviderTurn(state: NativeSessionState): boolean {
   return Boolean(
