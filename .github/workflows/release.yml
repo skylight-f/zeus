@@ -84,6 +84,19 @@ jobs:
           REQUIRE_APPLE_DISTRIBUTION: ${{ github.event_name == 'push' && vars.REQUIRE_APPLE_DISTRIBUTION == 'true' || inputs.require_apple_distribution == true }}
         run: node scripts/prepare-automatic-release.mjs
 
+  backup-main:
+    # 版本提交由 Actions 写回，不会再次触发 push。读取此刻的 develop，普通推送只允许快进。
+    needs: candidate
+    if: ${{ !cancelled() && github.event_name == 'push' && github.repository == 'skylight-f/zeus' && !github.event.deleted }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: develop
+          fetch-depth: 0
+      - name: 将 develop 备份到 main
+        run: git push origin HEAD:refs/heads/main
+
   preflight:
     needs: candidate
     # 手动发布会跳过源码自动检查；显式检查直接依赖，避免跳过状态沿整条依赖链传播。
