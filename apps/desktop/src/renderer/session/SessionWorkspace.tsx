@@ -4703,13 +4703,6 @@ export function NewConversationComposer(props: {
           {offlineSubmission === 'unconfirmed' ? (props.language === 'zh-CN' ? '暂未确认发送结果，联网后可重试。' : 'Delivery is unconfirmed. Retry when you’re back online.') : offlineNetworkNotice(props.language)}
         </p>
       ) : null}
-      <ConversationComposerAttachments
-        attachments={composerState.attachments}
-        pendingResources={inputResources.pendingResources}
-        language={props.language}
-        disabled={submitting || inputResources.processing}
-        onRemove={(attachment) => setAttachments((current) => current.filter((candidate) => candidate !== attachment))}
-      />
       {composerState.browserSubmission ? (
         <BrowserSubmissionAttachment submission={composerState.browserSubmission} language={props.language} disabled={submitting} onRemove={() => setBrowserDraft((current) => ({ ...current, submission: null }))} />
       ) : null}
@@ -4724,6 +4717,13 @@ export function NewConversationComposer(props: {
             </Button>
           </div>
         ) : null}
+        <ConversationComposerAttachments
+          attachments={composerState.attachments}
+          pendingResources={inputResources.pendingResources}
+          language={props.language}
+          disabled={submitting || inputResources.processing}
+          onRemove={(attachment) => setAttachments((current) => current.filter((candidate) => candidate !== attachment))}
+        />
         {goalInputActive ? (
           <textarea
             ref={(element) => {

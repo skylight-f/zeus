@@ -10417,7 +10417,11 @@ html[data-astra-theme='dark'] .startup-failure-shell {
   position: relative;
 }
 
-/* 保持与状态图标相同的中心，点击区域为 24 × 24px。 */
+/* 快捷操作固定在行末，显隐时不移动状态图标和标题。 */
+.macos-ai-app .session-conversation-tree-row:has(+ .session-conversation-row-action) {
+  --conversation-action-space: 26px;
+}
+
 .macos-ai-app .session-conversation-tree-item > .session-conversation-row-action {
   align-items: center;
   background: transparent;
@@ -10466,25 +10470,14 @@ html[data-astra-theme='dark'] .startup-failure-shell {
 .macos-ai-app .session-conversation-tree-row > .session-conversation-status-icon {
   /* 状态悬浮在标题右端，保留原有提示与整行点击行为。 */
   position: absolute;
-  inset-inline-end: 4px;
+  inset-inline-end: calc(4px + var(--conversation-action-space, 0px));
   inset-block-start: 50%;
   transform: translateY(-50%);
 }
 
-/* 仅有状态时渐隐标题末端；右侧 22px 避开图标，前方 8px 平滑过渡。 */
+/* 标题已为快捷操作留白，末端再避开 18px 状态图标和 4px 间距。 */
 .macos-ai-app .session-conversation-tree-row:has(> .session-conversation-status-icon) > .session-conversation-title {
   mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent calc(100% - 22px));
-}
-
-/* 给右侧按钮留出固定宽度，长标题在窄栏保持单行省略。 */
-.macos-ai-app .session-conversation-tree-row:has(+ .session-conversation-row-action) > .session-conversation-title {
-  margin-inline-end: 26px;
-  mask-image: none;
-}
-
-/* 空闲会话的未读提示与快捷按钮共用位置，焦点仍可读到状态。 */
-.macos-ai-app .session-conversation-tree-item:where(:hover, :focus-within) > .session-conversation-tree-row:has(+ .session-conversation-row-action) > .session-conversation-status-icon {
-  opacity: 0;
 }
 
 .macos-ai-app .session-conversation-tree-row:where(:hover:not(:disabled):not([aria-disabled='true']), :focus-visible, :has(+ .session-conversation-row-action:is(:hover, :focus-visible))) {
@@ -10523,6 +10516,7 @@ html[data-astra-theme='dark'] .startup-failure-shell {
   flex: 1;
   font-size: 13px;
   font-weight: 400;
+  margin-inline-end: var(--conversation-action-space, 0px);
   min-inline-size: 0;
   overflow: hidden;
   text-overflow: ellipsis;
