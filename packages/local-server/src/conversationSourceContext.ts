@@ -13,6 +13,7 @@ const sourcePageByteLimit = 16_384;
 
 /** 来源关系随不可变提交保存，读取只访问同项目、同任务的既有产品历史。 */
 export class ConversationSourceContextReader {
+  automations?: Pick<import('./automationSessions.js').AutomationSessions, 'invoke'>;
   /** 复用产品记录、提交、回答和历史查询，不读取 Provider 私有日志。 */
   constructor(
     private readonly conversations: ConversationRepository,
@@ -73,6 +74,7 @@ export class ConversationSourceContextReader {
 
   /** 模型只能读取当前侧栏已持久关联的来源，不能指定任意会话或文件路径。 */
   async invoke(input: BrowserAutomationToolCall): Promise<BrowserAutomationToolResult> {
+    if (input.tool.startsWith('automation_') && this.automations) return this.automations.invoke(input);
     if (input.tool !== 'read_source') throw coordinatorError('ASTRA_NATIVE_TOOL_UNSUPPORTED', '来源会话工具不存在。');
     /** 公共工具参数在执行边界再次校验，不依赖模型遵守 schema。 */
     const args = input.arguments;
@@ -153,8 +155,36 @@ export function conversationSourceDynamicTools(): CodexDynamicToolSpec[] {
     {
       type: 'namespace',
       name: 'zeus_conversation',
-      description: '读取当前侧栏持久关联的来源会话上下文。',
+      description: '在 Astra 会话中创建定时自动化、查看和修改当前自动化规则，或读取关联的来源会话。',
       tools: [
+        { type: 'function', name: 'automation_inspect', description: '查询本会话绑定的自动化规则、修订、下次执行时间及最近运行。更新规则前调用。', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
+        ...(['automation_create', 'automation_update'] as const).map((name) => ({
+          type: 'function' as const,
+          name,
+          description:
+            name === 'automation_create'
+              ? '仅当用户明确要求在 Astra 创建定时或重复任务时调用。为当前项目创建独立自动化会话，默认只读。不要在定时执行中调用。'
+              : '按用户要求更新本会话绑定的规则，只传变化字段和 inspect 返回的 expectedRevision。修改只影响后续触发。不要在定时执行中调用。',
+          inputSchema: {
+            type: 'object',
+            additionalProperties: false,
+            required: name === 'automation_create' ? ['name', 'prompt', 'triggerKind'] : ['expectedRevision'],
+            properties: {
+              ...(name === 'automation_update'
+                ? { expectedRevision: { type: 'integer' }, renewFullAccess: { type: 'boolean', description: '只在更新已授权的完全访问规则时使用，用户需单独确认新修订持续授权。' }, status: { type: 'string', enum: ['active', 'paused'] } }
+                : {}),
+              name: { type: 'string' },
+              prompt: { type: 'string', description: '每次执行的完整指令，不包含凭据。' },
+              triggerKind: { type: 'string', enum: ['once', 'interval', 'daily', 'weekly', 'rrule', 'manual'] },
+              timezone: { type: 'string', description: 'IANA 时区，例如 Asia/Shanghai' },
+              localTime: { type: 'string', description: '当地时间 HH:mm' },
+              weekdays: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 6 }, description: '每周执行日，周日为 0。' },
+              at: { type: 'string', description: '一次性执行的 ISO 时间，含时区' },
+              everyMinutes: { type: 'integer', minimum: 1 },
+              rrule: { type: 'string' },
+            },
+          },
+        })),
         {
           type: 'function',
           name: 'read_source',

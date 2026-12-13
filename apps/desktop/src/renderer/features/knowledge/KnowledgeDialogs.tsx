@@ -21,7 +21,7 @@ import { ConversationMarkdown } from '../../session/ConversationMarkdown.js';
 import { Button } from '../../ui/Button.js';
 import { FormDialog } from '../../ui/FormDialog.js';
 import { ModalPortal } from '../../ui/ModalPortal.js';
-import { knowledgeTextMatches, readKnowledgeFile } from './knowledgeFileText.js';
+import { knowledgeTextMatches, parseKnowledgeFrontmatter, readKnowledgeFile } from './knowledgeFileText.js';
 import type { KnowledgeApiClient } from './knowledgeApiClient.js';
 
 type ActionProps = { zh: boolean; onClose(): void };
@@ -240,6 +240,7 @@ function PreviewText({ text, excerpt, zh, markdownId, showFind, inputRef }: { te
   const [cursor, setCursor] = useState(0);
   const mark = useRef<HTMLElement>(null);
   const needle = showFind ? query || excerpt || '' : '';
+  const note = useMemo(() => (markdownId ? parseKnowledgeFrontmatter(text) : undefined), [markdownId, text]);
   const offsets = useMemo(() => (needle ? Array.from(knowledgeTextMatches(text, needle), (hit) => hit.index) : []), [text, needle]);
   const offset = offsets[cursor];
   const noMatch = query ? (zh ? '未找到' : 'No matches') : zh ? '未定位到原文片段' : 'Excerpt not found';
@@ -289,7 +290,27 @@ function PreviewText({ text, excerpt, zh, markdownId, showFind, inputRef }: { te
       ) : null}
       {markdownId && !needle ? (
         <div className="knowledge-preview-content" tabIndex={0}>
-          <ConversationMarkdown text={text} streamId={markdownId} phase="final" language={zh ? 'zh-CN' : 'en-US'} documentMode showDocumentOutline={false} />
+          {note && (
+            <section className="knowledge-note-properties">
+              <h3>{zh ? '笔记属性' : 'Properties'}</h3>
+              <dl>
+                {note.properties.map(({ name, values }) => (
+                  <div key={name}>
+                    <dt>{name}</dt>
+                    <dd>
+                      {values.map((value, index) => (
+                        <span key={index} className={name === 'tags' ? 'knowledge-note-tag' : undefined}>
+                          {value || '—'}
+                        </span>
+                      ))}
+                      {!values.length && '—'}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          )}
+          <ConversationMarkdown text={note?.body ?? text} streamId={markdownId} phase="final" language={zh ? 'zh-CN' : 'en-US'} documentMode showDocumentOutline={false} />
         </div>
       ) : (
         <div className="knowledge-text knowledge-preview-content" tabIndex={0}>

@@ -327,7 +327,7 @@ export function createCodexNativeDispatchPipeline(dependencies: CodexNativeDispa
         ).generationId;
       }
       if (!providerThreadId) {
-        options.preflightCodexModelBudget({
+        await options.preflightCodexModelBudget({
           modelId: context.model,
           modelSourceId: context.modelSourceId,
           providerGenerationId: commandProviderGenerationId,

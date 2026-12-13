@@ -1,4 +1,4 @@
-/** 新规则只触发员工或项目流程；普通会话仅供历史记录读取。 */
+/** 专属会话直接执行，员工和项目流程保留各自的工作引用。 */
 export type AutomationActionKind = 'conversation' | 'employee_work' | 'project_task';
 
 /** 冻结到自动化修订中的动作配置。 */

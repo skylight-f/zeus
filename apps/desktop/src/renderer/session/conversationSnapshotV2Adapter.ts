@@ -139,6 +139,7 @@ export function adaptConversationSnapshotV2(input: ConversationSnapshotV2Bootstr
     turns,
     items: bootstrapItems,
     changeSets: input.changeSets ?? [],
+    interruptedInputs: input.queue.interruptedInputs,
     submissions: input.queue.submissions,
     queue: input.queue,
     requests: input.requests,

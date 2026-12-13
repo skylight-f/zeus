@@ -1533,16 +1533,18 @@ export function createConversationApplicationOperations(dependencies: Conversati
     };
   }
 
-  function toNativeQueueApiSnapshot(conversation: AstraConversationRecord, submissions = conversationSubmissions.listQueueProjectionByConversation(conversation.id)) {
+  function toNativeQueueApiSnapshot(conversation: AstraConversationRecord, options?: { includeInterruptedInputs: boolean }) {
     const state = inferNativeConversationSnapshotState(conversation);
     // 目标轮次不能隐藏暂停项；它仍会阻塞队首，必须向界面暴露原始恢复原因。
-    const queuedSubmissions = submissions;
+    const queuedSubmissions = conversationSubmissions.listQueueProjectionByConversation(conversation.id);
     return {
       // 与实时事件共用会话同步水位，不使用更新时间判断快照新旧。
       throughEventSeq: db.get<{ latest_sequence: number }>('SELECT latest_sequence FROM conversation_sync_event_streams WHERE conversation_id = ? AND is_current = 1', [conversation.id])?.latest_sequence ?? 0,
       state,
       waitReason: inferNativeQueueWaitReason(conversation, state, queuedSubmissions),
       submissions: queuedSubmissions.map((submission, index) => toNativeSubmission(submission, { includeRecoveryPayload: true, fallbackPosition: index + 1 })),
+      // 只在打开会话时恢复中断的输入，避免每次队列更新都广播历史正文和附件。
+      ...(options?.includeInterruptedInputs ? { interruptedInputs: conversationSubmissions.listInterruptedInputs(conversation.id).map((submission) => toNativeSubmission(submission, { includeRecoveryPayload: true })) } : {}),
     };
   }
 
@@ -2113,7 +2115,9 @@ export function createConversationApplicationOperations(dependencies: Conversati
     if (skillReferences.length > 0 && !astraSkillService) throw nativeApiError('ASTRA_SKILLS_UNAVAILABLE', '当前执行宿主不支持 Astra Skill。');
     const resolvedSkills = astraSkillService ? await Promise.all(skillReferences.map((reference) => astraSkillService.resolve({ cwd: project.localPath, skillId: reference.id }))) : [];
 
-    const providerContent = resolvedSkills.length > 1 ? `${resolvedSkills.map((skill) => `$${skill.name}`).join(' ')}\n\n${content}` : content;
+    const automationFollowup = conversation.originKind === 'automation' && conversation.id.startsWith('conversation_automation_') && !idempotencyKey.startsWith('automation:');
+    const turnContent = automationFollowup ? '当前是自动化专属会话。需要查看规则、最近运行或调整排程时先调用 zeus_conversation.automation_inspect。只有用户明确要求才更新当前规则。用户本轮消息如下。\n' + content : content;
+    const providerContent = resolvedSkills.length > 1 ? `${resolvedSkills.map((skill) => `$${skill.name}`).join(' ')}\n\n${turnContent}` : turnContent;
     if (body.computerUseRequested !== undefined && typeof body.computerUseRequested !== 'boolean') {
       throw nativeApiError('ASTRA_COMPUTER_USE_REQUEST_INVALID', 'computerUseRequested 必须是布尔值。');
     }
@@ -2122,7 +2126,9 @@ export function createConversationApplicationOperations(dependencies: Conversati
     }
     const displayText =
       body.displayText === undefined
-        ? undefined
+        ? automationFollowup && content
+          ? content
+          : undefined
         : typeof body.displayText === 'string' && body.displayText.trim() && body.displayText.length <= 100_000
           ? body.displayText.trim()
           : (() => {
@@ -2162,12 +2168,13 @@ export function createConversationApplicationOperations(dependencies: Conversati
     let selectedEffort: string | null = null;
     let selectedServiceTier: string | null | undefined;
     let selectedContextWindow: number | null = null;
-    if (requestedModel || requestedEffort || requestedServiceTier.present) {
+    // 专属会话可先于首次触发创建，首条消息按项目的可用默认模型启动。
+    if (requestedModel || requestedEffort || requestedServiceTier.present || (conversation.originKind === 'automation' && !conversation.modelId && !conversation.providerModel)) {
       /** 只修改推理档位时仍绑定原供应商，不能按同名模型重新猜测连接。 */
       const inheritedModel = conversation.modelId && conversation.modelSourceId && conversation.modelSourceId !== 'codex' ? modelRef(conversation.modelSourceId, conversation.modelId) : (conversation.modelId ?? conversation.providerModel);
       const capabilities = await resolveConversationCapabilities(project, requestedModel ?? inheritedModel);
       const model = requestedModel ?? inheritedModel ?? capabilities.preferredModel;
-      const capability = resolveModelCapability(capabilities.models, model);
+      const capability = resolveModelCapability(capabilities.models, model) ?? (!requestedModel && !inheritedModel ? capabilities.models[0] : undefined);
       if (!capability) throw nativeApiError('ASTRA_INVALID_CONVERSATION_SETTINGS', 'Selected Codex model is not available in the current app-server generation.');
       if (capability.available === false) throw nativeApiError('ASTRA_MODEL_NOT_READY', capability.availabilityReason || '所选模型当前不可运行。');
       const effort = requestedEffortForModel(capability, requestedEffort);

@@ -29,9 +29,14 @@ export function orderTranscriptItemsWithQueue(items: readonly NativeSessionItemB
     if (submission.clientUserMessageId) positions.set(submission.clientUserMessageId, index);
   });
   const history: NativeSessionItemBuffer[] = [];
+  const interrupted: NativeSessionItemBuffer[] = [];
   const queued: { item: NativeSessionItemBuffer; position: number }[] = [];
   const outsideQueue: NativeSessionItemBuffer[] = [];
   for (const item of items) {
+    if (item.payload.interruptedBeforeAcceptance === true) {
+      interrupted.push(item);
+      continue;
+    }
     if (!isUnacceptedTranscriptMessage(item)) {
       history.push(item);
       continue;
@@ -41,6 +46,15 @@ export function orderTranscriptItemsWithQueue(items: readonly NativeSessionItemB
     else queued.push({ item, position });
   }
   const shownAt = (item: NativeSessionItemBuffer) => item.timelineAt ?? item.messageCreatedAt ?? '';
+  // 未接纳的输入没有正式显示位置。只插入这些气泡，不改变已有历史的相对顺序。
+  if (interrupted.length) {
+    interrupted.sort((left, right) => shownAt(left).localeCompare(shownAt(right)));
+    let index = 0;
+    for (const item of interrupted) {
+      while (index < history.length && shownAt(history[index]!) <= shownAt(item)) index++;
+      history.splice(index++, 0, item);
+    }
+  }
   queued.sort((left, right) => left.position - right.position || shownAt(left.item).localeCompare(shownAt(right.item)));
   outsideQueue.sort((left, right) => shownAt(left).localeCompare(shownAt(right)));
   /** 旧提交的气泡可能仍在正文中，队列缩短或新回执到达时仍按首次显示时间插入。 */

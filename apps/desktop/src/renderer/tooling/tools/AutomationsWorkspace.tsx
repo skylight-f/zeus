@@ -8,6 +8,7 @@ import { ClockCountdownIcon as Clock } from '@phosphor-icons/react/dist/csr/Cloc
 import { PauseIcon as Pause } from '@phosphor-icons/react/dist/csr/Pause';
 import { PlayIcon as Play } from '@phosphor-icons/react/dist/csr/Play';
 import { PlusIcon as Plus } from '@phosphor-icons/react/dist/csr/Plus';
+import { ChatCircleTextIcon as Chat } from '@phosphor-icons/react/dist/csr/ChatCircleText';
 import { TrashIcon as Trash } from '@phosphor-icons/react/dist/csr/Trash';
 import type { DashboardClient, ProjectRecord } from '../toolPageHost.js';
 import { Button } from '../toolPageHost.js';
@@ -37,8 +38,8 @@ function weeklyScheduleNeedsDays(rule: Pick<Draft, 'triggerKind' | 'triggerConfi
   return rule.triggerKind === 'weekly' && !hasValidAutomationWeekdays(rule.triggerConfig?.weekdays);
 }
 
-/** 自动化仅管理规则；通知中心负责查看运行结果。 */
-export function AutomationsWorkspace(props: { client: DashboardClient | null; projects: ProjectRecord[]; language: 'zh-CN' | 'en-US' }) {
+/** 每条规则都可进入专属会话，规则编辑不触发执行。 */
+export function AutomationsWorkspace(props: { onOpenConversation(session: { conversationId: string; projectId: string }): Promise<void>; client: DashboardClient | null; projects: ProjectRecord[]; language: 'zh-CN' | 'en-US' }) {
   const zh = props.language === 'zh-CN';
   /** 临时会话是技术工作区，不得作为用户项目出现在目标列表。 */
   const userProjects = props.projects.filter((project) => project.id !== temporaryWorkspaceId);
@@ -152,13 +153,13 @@ export function AutomationsWorkspace(props: { client: DashboardClient | null; pr
           : `${selectedProjectNames.length} projects selected`;
   /** 员工动作必须有员工，项目任务必须有业务项目。 */
   const actionValid =
-    draft.action?.kind !== 'conversation' &&
-    Boolean(draft.action?.employeeId) &&
-    (draft.action?.kind !== 'project_task' ||
-      (draft.projectIds.length > 0 &&
-        taskSelectionConfirmed &&
-        (taskSelection !== 'specified' || (Boolean(taskProjectId) && !projectTasksLoading && projectTasks.some((task) => task.id === draft.action?.taskId))) &&
-        (taskSelection !== 'event' || draft.triggerKind === 'event')));
+    draft.action?.kind === 'conversation' ||
+    (Boolean(draft.action?.employeeId) &&
+      (draft.action?.kind !== 'project_task' ||
+        (draft.projectIds.length > 0 &&
+          taskSelectionConfirmed &&
+          (taskSelection !== 'specified' || (Boolean(taskProjectId) && !projectTasksLoading && projectTasks.some((task) => task.id === draft.action?.taskId))) &&
+          (taskSelection !== 'event' || draft.triggerKind === 'event'))));
 
   /** 创建时重置草稿，弹窗负责初始焦点。 */
   function startCreate(): void {
@@ -181,7 +182,7 @@ export function AutomationsWorkspace(props: { client: DashboardClient | null; pr
       description: task.description,
       prompt: task.prompt,
       projectIds: task.projectIds,
-      action: task.action.kind === 'conversation' ? { kind: 'employee_work', employeeId: null } : task.action,
+      action: task.action,
       triggerKind: task.triggerKind,
       triggerConfig: task.triggerConfig,
       onceAtText: formatAutomationOnceInput(task.triggerConfig.at, task.timezone),
@@ -268,7 +269,7 @@ export function AutomationsWorkspace(props: { client: DashboardClient | null; pr
       <header className="automations-header">
         <div>
           <h1 id="automations-title">{zh ? '自动化' : 'Automations'}</h1>
-          <p>{zh ? '管理自动化规则，在通知中心查看运行结果。' : 'Manage automation rules and view results in notifications.'}</p>
+          <p>{zh ? '每条自动化都有专属会话。打开会话可查看运行记录、追问或调整规则。' : 'Open an automation’s conversation to review runs, ask questions, or change the schedule.'}</p>
         </div>
         <div className="automations-header-actions">
           <Button aria-label={zh ? '刷新自动化' : 'Refresh automations'} onClick={() => refresh()} busy={loading} disabled={loading || Boolean(busyId)}>
@@ -301,7 +302,8 @@ export function AutomationsWorkspace(props: { client: DashboardClient | null; pr
                   <span>
                     <strong>{task.name}</strong>
                     <small>
-                      {projectNames(task.projectIds, props.projects, zh)} · {zh ? '统一执行默认' : 'Shared execution defaults'}
+                      {projectNames(task.projectIds, props.projects, zh)} ·{' '}
+                      {task.action.kind === 'conversation' ? (zh ? '自动化会话' : 'Conversation') : task.action.kind === 'employee_work' ? (zh ? '员工工作' : 'Employee work') : zh ? '处理项目任务' : 'Project tasks'}
                     </small>
                     {task.migrationIssue ? <small className="automation-warning">{task.migrationIssue}</small> : null}
                     {weeklyScheduleNeedsDays(task) ? <small className="automation-warning">{zh ? '请补选执行日后继续。' : 'Select run days before resuming.'}</small> : null}
@@ -309,6 +311,21 @@ export function AutomationsWorkspace(props: { client: DashboardClient | null; pr
                   <span className="automation-row-schedule">{scheduleLabel(task, zh)}</span>
                 </Button>
                 <div className="automation-row-actions">
+                  <Button
+                    className="automation-icon-action"
+                    data-icon-tooltip={zh ? '打开自动化会话' : 'Open conversation'}
+                    aria-label={(zh ? '打开自动化会话 ' : 'Open conversation ') + task.name}
+                    busy={busyId === 'chat:' + task.id}
+                    disabled={Boolean(busyId)}
+                    onClick={() =>
+                      mutate('chat:' + task.id, async () => {
+                        const session = await props.client!.openAutomationConversation(task.id);
+                        await props.onOpenConversation(session);
+                      })
+                    }
+                  >
+                    <Chat aria-hidden="true" />
+                  </Button>
                   {task.status === 'active' && !automationEventTaskMissing(task.action) ? (
                     <Button
                       className="automation-icon-action"
@@ -412,21 +429,25 @@ export function AutomationsWorkspace(props: { client: DashboardClient | null; pr
                   {tasks.find((task) => task.id === editingId)?.migrationIssue ? <p role="status">{tasks.find((task) => task.id === editingId)!.migrationIssue}</p> : null}
                   <SelectField
                     label={zh ? '动作' : 'Action'}
-                    value={draft.action?.kind ?? 'employee_work'}
+                    value={draft.action?.kind ?? 'conversation'}
                     options={[
+                      ['conversation', zh ? '自动化会话' : 'Automation conversation'],
                       ['employee_work', zh ? '员工工作' : 'Employee work'],
                       ['project_task', zh ? '处理项目任务' : 'Process project tasks'],
                     ]}
                     onChange={(value) => {
                       setDraft({
                         ...draft,
-                        action: { ...draft.action, kind: value as AutomationActionKind, employeeId: draft.action?.employeeId ?? null },
+                        action: value === 'conversation' ? { kind: 'conversation', employeeId: null } : { ...draft.action, kind: value as AutomationActionKind, employeeId: draft.action?.employeeId ?? null },
                         conversationMode: 'independent',
                         originalConversationId: null,
                       });
                       setFullAccessAcknowledged(false);
                     }}
                   />
+                  {draft.action?.kind === 'conversation' ? (
+                    <small>{zh ? '每次触发都在同一会话中执行。更换首个项目会使用该项目独立的会话。' : 'Runs share one conversation. Changing the first project switches to a separate conversation.'}</small>
+                  ) : null}
                   {draft.action?.kind !== 'conversation' && draft.action?.kind ? (
                     <SelectField
                       label={zh ? '员工' : 'Employee'}
@@ -763,7 +784,7 @@ function emptyDraft(projects: ProjectRecord[]): Draft {
   /** 新建时仍沿用首个真实项目；用户可显式切换为无项目。 */
   const firstProject = projects.find((project) => project.id !== temporaryWorkspaceId);
   return {
-    action: { kind: 'employee_work', employeeId: null },
+    action: { kind: 'conversation', employeeId: null },
     taskStatusesText: '',
     taskTypesText: '',
     requiredTagsText: '',

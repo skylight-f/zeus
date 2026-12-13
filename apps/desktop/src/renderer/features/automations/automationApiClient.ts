@@ -2,7 +2,12 @@ import { buildRendererCommandRequest, randomIdentity } from '../../commandReques
 import { jsonRequest, type LocalApiTransport } from '../../transport/localApiTransport.js';
 import type { AutomationRunRecord, AutomationTaskInput, AutomationTaskRecord } from './automationContracts.js';
 
+export type AutomationConversation = Pick<AutomationTaskRecord, 'id' | 'name' | 'status' | 'nextRunAt' | 'timezone' | 'prompt'> & {
+  runs: Array<Pick<AutomationRunRecord, 'id' | 'scheduledAt' | 'status' | 'errorMessage'> & { taskIds: string[] }>;
+};
 export interface AutomationApiClient {
+  loadAutomationConversation(conversationId: string): Promise<AutomationConversation | null>;
+  openAutomationConversation(id: string): Promise<{ projectId: string; conversationId: string }>;
   loadAutomations(): Promise<AutomationTaskRecord[]>;
   createAutomation(input: AutomationTaskInput): Promise<AutomationTaskRecord>;
   updateAutomation(automationId: string, expectedRevision: number, input: Partial<AutomationTaskInput>): Promise<AutomationTaskRecord>;
@@ -18,6 +23,8 @@ export interface AutomationApiClient {
 
 export function createAutomationApiClient(transport: LocalApiTransport): AutomationApiClient {
   return {
+    loadAutomationConversation: (id) => transport.request<AutomationConversation | null>('/api/automations/conversations/' + encodeURIComponent(id)),
+    openAutomationConversation: (id) => automationRequest(transport, '/api/automations/' + encodeURIComponent(id) + '/conversation', 'POST', {}),
     loadAutomations: async () => (await transport.request<{ items: AutomationTaskRecord[] }>('/api/automations')).items,
     createAutomation: (input) => automationRequest(transport, '/api/automations', 'POST', input),
     updateAutomation: (automationId, expectedRevision, input) => automationRequest(transport, `/api/automations/${encodeURIComponent(automationId)}`, 'PATCH', { ...input, expectedRevision }),

@@ -1,3 +1,4 @@
+import { automationChangeApproval } from './automationSessions.js';
 import { isAcpAgentKind } from '@astra/ai-runtime';
 import { modelResponseRetryPolicy } from '@astra/ai-runtime';
 import { piSdkBinaryVersion } from '@astra/ai-runtime';
@@ -2888,6 +2889,10 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
       if (nativeTool.namespace !== 'zeus_work' && context.permissionMode === 'read-only' && isAstraNativeToolMutation(nativeTool.namespace, nativeTool.tool, request.args)) {
         throw piError('ASTRA_PI_TOOL_READ_ONLY', '当前轮次为只读模式，已拒绝该工具的写入操作。');
       }
+      if (nativeTool.namespace === 'zeus_conversation' && ['automation_create', 'automation_update'].includes(nativeTool.tool)) {
+        const response = await requestInteraction(context, request, 'command', { ...automationChangeApproval(request.toolCallId, nativeTool.tool, request.args), availableDecisions: ['accept', 'decline', 'cancel'] });
+        if (!readApprovalDecision(response)) throw piError('ASTRA_AUTOMATION_CHANGE_DECLINED', '未确认本次自动化变更。');
+      }
       // 员工指派复用当前会话审批，但不能由自动权限审查代替用户决定。
       if (nativeTool.namespace === 'zeus_work' && nativeTool.tool === 'assign') {
         const response = await requestInteraction(context, request, 'command', {
@@ -3215,7 +3220,7 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
     try {
       await options.db.save();
       publish('conversation.request.created', context.conversationId, { requestId: persisted.id, requestKind: kind, request: nativePendingRequestProjection(persisted, options.transcripts) });
-      if (!isAcpAgentKind(runtimeKind) && kind !== 'request_user_input' && !payload.taskWorkAssignment && context.permissionMode === 'auto-review') {
+      if (!isAcpAgentKind(runtimeKind) && kind !== 'request_user_input' && !payload.taskWorkAssignment && !payload.automationChange && context.permissionMode === 'auto-review') {
         // 审查与人工回答竞争同一持久请求；先解决者生效，迟到结果不得覆盖。
         void (async () => {
           let review;

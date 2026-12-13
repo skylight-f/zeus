@@ -647,9 +647,11 @@ export function createCodexRuntimeGenerationManager(
     async ensureOfficialThreadStartReady(input) {
       return usesOfficialHistoryForNewThread(input) ? entryGeneration(await ensureOfficialHistoryEntry()) : null;
     },
-    /** 主动目录读取沿用当前连接，不切换正在执行任务的运行身份。 */
-    refreshModels() {
-      return requireActiveEntry().manager.refreshModels();
+    /** 已绑定线程的派发只能刷新所属连接，不能借用另一账号的活动目录。 */
+    refreshModels(generationId) {
+      const entry = generationId ? entryForGeneration(generationId) : requireActiveEntry();
+      if (!entry) return Promise.reject(managerError('ASTRA_CODEX_STALE_GENERATION', '待刷新的模型目录所属连接已关闭。'));
+      return entry.manager.refreshModels(generationId);
     },
     ensureReady(input) {
       return enqueueActivation(input);

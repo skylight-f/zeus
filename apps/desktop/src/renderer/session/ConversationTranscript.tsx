@@ -523,6 +523,7 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
     props.state.terminalTurnIds,
     props.state.turnsByProviderId,
     props.state.snapshot?.snapshotV2,
+    props.state.snapshot?.interruptedInputs,
     props.state.snapshot?.providerState,
     props.historyOnly,
     props.composerQueueVisible,
@@ -549,7 +550,11 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
       ),
     [composerQueueClientUserMessageIds, composerQueueSubmissionIds, knownHandoffTurnIds, props.historyOnly, props.state.activeTurnId, props.state.itemOrder, props.state.items, props.state.planImplementationRequests],
   );
-  const queuedSubmissionItems = useMemo(() => projectQueuedSubmissionItems(props.state, transcriptQueuedSubmissions, persistedItems), [persistedItems, props.state.conversationId, props.state.providerThreadId, transcriptQueuedSubmissions]);
+  const interruptedInputs = props.state.snapshot?.interruptedInputs;
+  const queuedSubmissionItems = useMemo(
+    () => projectQueuedSubmissionItems(props.state, interruptedInputs?.length ? [...interruptedInputs, ...transcriptQueuedSubmissions] : transcriptQueuedSubmissions, persistedItems),
+    [persistedItems, props.state.conversationId, props.state.providerThreadId, interruptedInputs, transcriptQueuedSubmissions],
+  );
   /** 历史补页、正文补载和连接状态变化不算新消息。 */
   const latestReadingItem = persistedItems.at(-1);
   /** 只比较最新消息身份，避免有界快照的文本长度影响位置恢复。 */
@@ -3778,6 +3783,7 @@ export function projectQueuedSubmissionItems(state: NativeSessionState, submissi
           ...(submission.internalOperation ? { internalOperation: true } : {}),
           content: text,
           submissionId: submission.id,
+          ...(submission.status === 'cancelled' ? { interruptedBeforeAcceptance: true } : {}),
           delivery: submission.delivery ?? 'queue',
           pausedReason: submission.pausedReason,
           // 冷开与实时发送使用同一份题目和答案，不能把结构化回答恢复成普通引导消息。
@@ -3788,7 +3794,7 @@ export function projectQueuedSubmissionItems(state: NativeSessionState, submissi
           ...(deliveryError ? { deliveryError } : {}),
         },
         resources: [],
-        optimistic: true,
+        optimistic: submission.status !== 'cancelled',
         ...(submission.clientUserMessageId ? { clientUserMessageId: submission.clientUserMessageId, durableClientUserMessageId: submission.clientUserMessageId } : {}),
         messageCreatedAt: submission.createdAt,
         ...(timestamp ? { timelineAt: timestamp, updatedAt: submission.updatedAt ?? timestamp } : {}),

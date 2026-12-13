@@ -10,6 +10,11 @@ const brands = new Map<string, { name: string; url: string; monochrome?: boolean
   ['codex', { name: 'Codex', url: new URL('./assets/model-providers/openai-compact.svg', import.meta.url).href, monochrome: true }],
   ['copilot', { name: 'GitHub Copilot', url: new URL('./assets/model-providers/copilot.svg', import.meta.url).href, monochrome: true }],
   ['antigravity', { name: 'Google Antigravity', url: new URL('./assets/model-providers/antigravity.svg', import.meta.url).href }],
+  ['codebuddy', { name: 'CodeBuddy', url: new URL('./assets/model-providers/codebuddy-color.svg', import.meta.url).href }],
+  ['xiaomi', { name: 'Xiaomi MiMo', url: new URL('./assets/model-providers/xiaomi.png', import.meta.url).href }],
+  ['doubao', { name: '豆包', url: new URL('./assets/model-providers/doubao-color.svg', import.meta.url).href }],
+  ['qwen', { name: 'Qwen', url: new URL('./assets/model-providers/qwen-color.svg', import.meta.url).href }],
+  ['claude', { name: 'Claude', url: new URL('./assets/model-providers/claude-color.svg', import.meta.url).href }],
   ['deepseek', { name: 'DeepSeek', url: new URL('./assets/model-providers/deepseek-color.svg', import.meta.url).href }],
   ['bailian', { name: '阿里云百炼', url: new URL('./assets/model-providers/bailian-color.svg', import.meta.url).href }],
   ['kilo', { name: 'Kilo', url: new URL('./assets/model-providers/kilocode.svg', import.meta.url).href, monochrome: true }],
@@ -100,12 +105,39 @@ export function builtinModelProviderName(sourceId: string | null | undefined): s
 }
 
 /** 同一外观也可以直接来自设置草稿或原生用量载荷。 */
-type ModelProviderBadgeProps = { sourceId?: string | null; sourceName?: string | null; templateId?: string; iconDataUrl?: string | null };
+type ModelProviderBadgeProps = { model?: string | null; sourceId?: string | null; sourceName?: string | null; templateId?: string; iconDataUrl?: string | null };
 
-/** 上传、内置品牌、站点及字母回退的顺序由原生菜单和行内组件共用。 */
+/** 聚合连接按型号展示品牌。只匹配名称开头或路径末段，避免误认含有品牌子串的站点。 */
+function customModelBrand(value?: string | null): string | undefined {
+  const name = value?.trim().toLowerCase().split('/').at(-1);
+  if (!name) return undefined;
+  const prefix = name.match(/^(xiaomi|小米|mimo|doubao|glm|zhipu|智谱|z\.ai|kimi|moonshot|qwen|通义千问|deepseek|claude|codebuddy|gpt|openai)(?=$|[\d\s._:-])/u)?.[1];
+  switch (prefix) {
+    case '小米':
+    case 'mimo':
+      return 'xiaomi';
+    case 'glm':
+    case 'zhipu':
+    case '智谱':
+    case 'z.ai':
+      return 'zai';
+    case 'moonshot':
+      return 'kimi';
+    case '通义千问':
+      return 'qwen';
+    case 'gpt':
+    case 'openai':
+      return 'codex';
+    default:
+      return prefix;
+  }
+}
+
+/** 上传图标优先，内置连接保留原品牌，自定义连接无法识别型号时再使用站点图标。 */
 function modelProviderVisual(props: ModelProviderBadgeProps, appearance?: ModelProviderAppearance) {
   const template = props.templateId ?? appearance?.templateId;
-  const brandId = template ?? props.sourceId ?? '';
+  const source = template ?? props.sourceId ?? '';
+  const brandId = brands.has(source) ? source : (customModelBrand(props.model) ?? customModelBrand(props.sourceName || appearance?.name) ?? source);
   const brand = brands.get(brandId);
   const custom = props.iconDataUrl === undefined ? appearance?.iconDataUrl : props.iconDataUrl;
   const images = [custom, brand?.url, template === 'custom' ? appearance?.websiteIconDataUrl : undefined];

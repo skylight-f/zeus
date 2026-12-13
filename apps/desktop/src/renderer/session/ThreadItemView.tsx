@@ -78,6 +78,7 @@ const copy = {
     conflictPreparing: '正在准备冲突现场',
     conflictPreparationFailed: '冲突现场准备失败',
     deliveryPaused: '发送已暂停',
+    interruptedInput: '退出时发送中断，未确认送达',
     preflightFailed: '发送前检查未通过，消息尚未发送',
     waitingConnection: '等待连接恢复',
     providerArchived: '等待恢复原会话',
@@ -125,6 +126,7 @@ const copy = {
     conflictPreparing: 'Preparing conflict workspace',
     conflictPreparationFailed: 'Conflict workspace preparation failed',
     deliveryPaused: 'Sending paused',
+    interruptedInput: 'Sending was interrupted on exit. Delivery was not confirmed.',
     preflightFailed: 'Preflight failed; the message was not sent',
     waitingConnection: 'Waiting for connection',
     providerArchived: 'Waiting for conversation restore',
@@ -506,9 +508,12 @@ export const ThreadItemView = memo(function ThreadItemView(props: ThreadItemView
           ),
       )
     : [];
+  // 未接纳的历史消息没有可供补载资源的服务端轮次。
+  const interruptedInput = role === 'user' && props.item.payload.interruptedBeforeAcceptance === true;
   /** 文本与普通文件也需要补载权威资源，不能只为图片恢复可点击入口。 */
   const needsAuthoritativeAttachmentResources =
     role === 'user' &&
+    !interruptedInput &&
     !props.item.optimistic &&
     (Array.isArray(props.item.payload.attachments) ? props.item.payload.attachments : []).some(
       (attachment) =>
@@ -568,7 +573,7 @@ export const ThreadItemView = memo(function ThreadItemView(props: ThreadItemView
       : label;
   const showVisibleRoleLabel = Boolean(subagentInput || expertActor) || (role !== 'user' && role !== 'assistant' && role !== 'commentary' && role !== 'error');
   // 任务首发消息已经是工作面的稳定内容，内部创建进度只在底部统一呈现。
-  const optimisticStatus = props.item.optimistic && !taskPushLayout ? optimisticDeliveryStatus(props.item, labels, props.waitingInQueue) : null;
+  const optimisticStatus = interruptedInput ? labels.interruptedInput : props.item.optimistic && !taskPushLayout ? optimisticDeliveryStatus(props.item, labels, props.waitingInQueue) : null;
   /** 排队操作沿用父级传入的权限，不从外观或本地状态推断可发送性。 */
   const showQueuedActions = Boolean(props.waitingInQueue && props.queuedSubmissionId && (props.onSteerQueuedSubmission || props.onDeleteQueuedSubmission));
   /** 状态与操作共同决定底栏；已确认未发送可只有操作，未知送达可只有状态。 */
@@ -576,7 +581,7 @@ export const ThreadItemView = memo(function ThreadItemView(props: ThreadItemView
   const showMeta = !command && !recoveredRequestUserInput && (showVisibleRoleLabel || (!showQueuedFooter && Boolean(optimisticStatus)));
   const timestampSource = role === 'user' ? props.item.messageCreatedAt : props.item.updatedAt;
   const messageTimestamp = formatMessageTimestamp(timestampSource, props.language);
-  const canEdit = role === 'user' && props.isLatestUser && Boolean(props.onEdit) && !props.item.optimistic;
+  const canEdit = role === 'user' && !interruptedInput && props.isLatestUser && Boolean(props.onEdit) && !props.item.optimistic;
   const showRoleActions = role === 'user' || (role === 'assistant' && Boolean(props.showAssistantActions ?? props.isLatest));
   const remoteDeviceInput = role === 'user' && props.item.payload.inputOrigin === 'remote_device';
   const hasActions = !editing && showRoleActions && (Boolean(visibleText) || longUserMessage || Boolean(messageTimestamp) || canEdit);
@@ -1539,7 +1544,7 @@ function ItemAttachments(props: { item: NativeSessionItemBuffer; language: Sessi
           <span className="session-resource-card-copy">
             <small>{props.language === 'zh-CN' ? (restoring ? '正在恢复附件' : '附件暂不可用') : restoring ? 'Restoring attachments' : 'Attachments unavailable'}</small>
           </span>
-          {!restoring && props.onLoadResources ? (
+          {!restoring && props.onLoadResources && props.item.payload.interruptedBeforeAcceptance !== true ? (
             <Button unstyled type="button" className="session-open-with-trigger" onClick={() => props.onLoadResources?.(props.item.turnId)}>
               {props.language === 'zh-CN' ? '重试' : 'Retry'}
             </Button>

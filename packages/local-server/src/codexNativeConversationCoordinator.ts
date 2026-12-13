@@ -918,7 +918,8 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     await assertCodexAccountReady();
     const title = projectNativeConversationTitle(input.displayText ?? input.prompt, input.attachments);
     const existingConversation = input.conversationId ? options.conversations.getById(input.conversationId) : undefined;
-    const permissionMode = existingConversation?.permissionMode ?? input.permissionMode ?? 'auto';
+    // 自动化每轮使用本次已核准的配置，不能从上一轮手动消息继承更高权限。
+    const permissionMode = existingConversation?.originKind === 'automation' ? (input.permissionMode ?? 'read-only') : (existingConversation?.permissionMode ?? input.permissionMode ?? 'auto');
     const context: ConversationDispatchContext = {
       contextCapacityTokens: existingConversation ? existingConversation.contextCapacityTokens : (input.contextCapacityTokens ?? null),
       projectId: input.projectId,

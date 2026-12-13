@@ -4365,7 +4365,11 @@ async function initializeApplication(): Promise<void> {
     return previews.respond(url.hostname, url.pathname, request);
   });
   traceApplicationStartup('electron_ready');
-  app.setAboutPanelOptions({ applicationVersion: desktopDisplayVersion(), version: desktopDisplayVersion() });
+  app.setAboutPanelOptions({
+    applicationVersion: desktopDisplayVersion(),
+    version: desktopDisplayVersion(),
+    credits: '聚智能，成所想。\nMany minds. One purpose.',
+  });
   ensureMacOSDockIconVisible();
   applyApplicationVisualIdentity();
   if (readOnlyValidationDescriptor) {

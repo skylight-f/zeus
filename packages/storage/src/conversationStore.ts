@@ -2621,6 +2621,34 @@ export class ConversationSubmissionRepository {
       .map(mapConversationSubmissionRow);
   }
 
+  /** 退出时中断且未接纳的用户输入仅供回看。重试链取最后一次正文，沿用首次发送时间。 */
+  listInterruptedInputs(conversationId: string): AstraConversationSubmissionRecord[] {
+    return this.db
+      .select<DbConversationSubmissionRow & { original_created_at: string }>(
+        `WITH RECURSIVE attempts(leaf_id, id, previous_id, created_at) AS (
+           SELECT s.id, s.id, s.replacement_of_submission_id, s.created_at
+           FROM conversation_submissions s
+           WHERE s.conversation_id = ? AND s.kind = 'message' AND s.status = 'cancelled'
+             AND s.provider_turn_id IS NULL AND s.accepted_at IS NULL
+             AND json_valid(s.error_json) AND json_extract(s.error_json, '$.code') = 'ASTRA_FORCED_QUIT_INTERRUPTED'
+             AND json_valid(s.input_json)
+             AND COALESCE(json_extract(s.input_json, '$.internalOperation'), 0) = 0
+             AND COALESCE(json_extract(s.input_json, '$.expertRound'), 0) = 0
+             AND COALESCE(json_extract(s.input_json, '$.context.ephemeral'), 0) = 0
+             AND NOT EXISTS (SELECT 1 FROM conversation_submissions next WHERE next.conversation_id = s.conversation_id AND next.replacement_of_submission_id = s.id)
+             AND NOT EXISTS (SELECT 1 FROM conversation_model_history h WHERE h.conversation_id = s.conversation_id AND h.submission_id = s.id AND h.role = 'user')
+           UNION
+           SELECT a.leaf_id, previous.id, previous.replacement_of_submission_id, previous.created_at
+           FROM attempts a JOIN conversation_submissions previous ON previous.id = a.previous_id AND previous.conversation_id = ?
+         )
+         SELECT s.*, MIN(a.created_at) AS original_created_at FROM attempts a
+         JOIN conversation_submissions s ON s.id = a.leaf_id
+         GROUP BY a.leaf_id ORDER BY original_created_at, s.id`,
+        [conversationId, conversationId],
+      )
+      .map((row) => mapConversationSubmissionRow({ ...row, created_at: row.original_created_at }));
+  }
+
   /** 展示交接保留 Provider 回显前的提交；本地接纳记录不能提前撤销气泡，调度仍使用独立队列。 */
   listQueueProjectionByConversation(conversationId: string): AstraConversationSubmissionRecord[] {
     return this.db

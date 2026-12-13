@@ -33,13 +33,14 @@ export interface PresentedModelOption extends Pick<AstraSelectOption<string>, 'i
 }
 
 /** 手工构造选项的入口与共享目录使用同一个供应商图标。 */
-export function modelProviderOption({ sourceId, sourceName, templateId, iconDataUrl }: Parameters<typeof ModelProviderBadge>[0]): Pick<AstraSelectOption<string>, 'icon' | 'showIconInTrigger'> {
-  return { icon: createElement(ModelProviderBadge, { sourceId, sourceName, templateId, iconDataUrl }), showIconInTrigger: true };
+export function modelProviderOption({ sourceId, sourceName, templateId, iconDataUrl, model }: Parameters<typeof ModelProviderBadge>[0]): Pick<AstraSelectOption<string>, 'icon' | 'showIconInTrigger'> {
+  return { icon: createElement(ModelProviderBadge, { sourceId, sourceName, templateId, iconDataUrl, model }), showIconInTrigger: true };
 }
 
 /** 目录暂时缺失时，已保存的复合引用仍带有供应商身份。 */
 export function modelProviderOptionForRef(reference: string): Pick<AstraSelectOption<string>, 'icon' | 'showIconInTrigger'> {
-  return modelProviderOption({ sourceId: parseModelRef(reference)?.sourceId });
+  const parsed = parseModelRef(reference);
+  return modelProviderOption({ sourceId: parsed?.sourceId, model: parsed?.modelId });
 }
 
 export interface ModelOptionPresentation<Model extends ModelOptionSource> {

@@ -1,6 +1,9 @@
 import { buildTaskEnvironmentRootPath, cleanupPreparedTaskWorktree, getGitRepositoryContext, managedWorktreeContainer, prepareTaskWorktree } from '@astra/git-core';
 import { restoreConversationWorktrees } from './conversationWorktreeLifecycle.js';
 import {
+  AutomationRunRepository,
+  automationSessionId,
+  AutomationTaskRepository,
   ConversationExpertRepository,
   ConversationRepository,
   ConversationSubmissionRepository,
@@ -211,6 +214,23 @@ export function createConversationExecutionContextOperations(dependencies: Conve
 
   /** 项目会话只恢复服务端登记过的冻结目录，拒绝数据库外路径扩大权限。 */
   function resolveProjectConversationWritableRoots(conversation: AstraConversationRecord, executionRoot: string): string[] {
+    // 自动化分轮核对已接纳的冻结项目。人工追问及过期运行不能沿用历史目录授权。
+    if (conversation.originKind === 'automation' && conversation.id.startsWith('conversation_automation_')) {
+      const primary = resolve(executionRoot);
+      const head = db.get<{ id: string; key: string }>(
+        "SELECT id,idempotency_key AS key FROM conversation_submissions WHERE conversation_id=? AND status IN ('queued','dispatching','active','paused') ORDER BY CASE status WHEN 'active' THEN 0 WHEN 'dispatching' THEN 1 ELSE 2 END,queue_position,created_at,id LIMIT 1",
+        [conversation.id],
+      );
+      if (!head?.key.startsWith('automation:')) return [primary];
+      const run = new AutomationRunRepository(db).getById(head.key.slice('automation:'.length));
+      if (run?.status !== 'running' || run.submissionId !== head.id || run.conversationId !== conversation.id) return [primary];
+      if (!run || run.projectIds.length < 2 || automationSessionId(run.automationId, conversation.projectId) !== conversation.id) return [primary];
+      const revision = new AutomationTaskRepository(db).getRevision(run.automationRevisionId);
+      if (revision?.snapshot.action.kind !== 'conversation' || run.projectIds.some((id) => !revision.projectIds.includes(id))) return [primary];
+      const roots = run.projectIds.map((id) => projects.getById(id)?.localPath);
+      if (roots.some((root) => !root || !existsSync(root) || !statSync(root).isDirectory()) || resolve(roots[0]!) !== primary) return [primary];
+      return roots.map((root) => resolve(root!));
+    }
     /** 当前项目登记表是恢复权限的唯一可信来源。 */
     const registeredRoots = new Set(projects.list().map((project) => resolve(project.localPath)));
     /** 首条带目录上下文的提交记录保存原始冻结范围。 */

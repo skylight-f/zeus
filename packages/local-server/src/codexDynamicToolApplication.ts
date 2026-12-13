@@ -1,3 +1,4 @@
+import { automationChangeApproval } from './automationSessions.js';
 import type { CodexAppServerEvent, CodexAppServerManager, CodexServerRequestResponse } from '@astra/ai-runtime';
 import type { ConversationExecutionRepository, ConversationTurnRepository } from '@astra/storage';
 import type { ManagedConversationToolResultStore } from './conversationPortableContext.js';
@@ -27,6 +28,7 @@ interface CodexDynamicToolApplicationOptions {
     namespace: string;
     tool: string;
     argumentKeys: string[];
+    automationChange?: ReturnType<typeof automationChangeApproval>;
     taskAssignment?: ReturnType<typeof taskWorkAssignmentApproval>;
   }): Promise<boolean>;
   broadcast(event: string, payload: Record<string, unknown>): void;
@@ -249,6 +251,20 @@ async function resolveResponse(input: {
     if (!permissionContext) throw dynamicToolError('ASTRA_TOOL_PERMISSION_CONTEXT_MISSING', '无法核实本轮工具权限。');
     if (input.namespace !== 'zeus_work' && permissionContext.permissionMode === 'read-only' && isAstraNativeToolMutation(input.namespace, input.tool, input.argumentsValue)) {
       throw dynamicToolError('ASTRA_NATIVE_TOOL_READ_ONLY', '当前轮次为只读模式，已拒绝该工具的写入操作。');
+    }
+    if (input.namespace === 'zeus_conversation' && ['automation_create', 'automation_update'].includes(input.tool)) {
+      const allowed = await input.options.requestPluginApproval({
+        conversationId: input.conversation.id,
+        threadId: input.threadId,
+        turnId: input.turnId,
+        callId: input.callId,
+        generationId: input.event.generationId,
+        namespace: input.namespace,
+        tool: input.tool,
+        argumentKeys: Object.keys(input.argumentsValue),
+        automationChange: automationChangeApproval(input.callId, input.tool, input.argumentsValue),
+      });
+      if (!allowed) throw dynamicToolError('ASTRA_AUTOMATION_CHANGE_DECLINED', '未确认本次自动化变更。');
     }
     // 代码写入权限不包含另建员工工作的授权，独立指派须由当前用户确认具体范围。
     if (input.namespace === 'zeus_work' && input.tool === 'assign') {

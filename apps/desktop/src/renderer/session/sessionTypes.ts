@@ -362,6 +362,8 @@ export type NativeQueueWaitReason =
   | 'dispatch_pending';
 
 export interface NativeQueueSnapshot {
+  /** 退出时未确认接纳的历史输入，仅用于时间线展示。 */
+  interruptedInputs?: NativeQueuedSubmission[];
   /** 权威队列读取时的会话同步水位，不推进正文事件游标。 */
   throughEventSeq: number;
   state: NativeConversationRunState;
@@ -607,6 +609,7 @@ export interface NativeConversationSnapshot {
   turns: NativeTurnSnapshot[];
   items: NativeItemSnapshot[];
   changeSets?: TurnChangeSet[];
+  interruptedInputs?: NativeQueuedSubmission[];
   submissions: NativeQueuedSubmission[];
   queue: NativeQueueSnapshot;
   requests: NativePendingRequest[];

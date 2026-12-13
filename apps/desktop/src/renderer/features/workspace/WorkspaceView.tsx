@@ -1397,7 +1397,18 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                 </Suspense>
               ) : null}
             </MotionPresence>
-            {activeNavTarget === 'automations' ? <toolPages.automations client={props.commandClient ?? null} projects={snapshot.projects} language={appShellSettings.appLanguage} /> : null}
+            {activeNavTarget === 'automations' ? (
+              <toolPages.automations
+                onOpenConversation={async ({ projectId, conversationId }) => {
+                  if (!props.nativeConversationClient) throw new Error('会话服务尚未连接。');
+                  const choice = await props.nativeConversationClient.loadNativeConversationChoice(projectId, conversationId);
+                  await selectNativeConversation(choice);
+                }}
+                client={props.commandClient ?? null}
+                projects={snapshot.projects}
+                language={appShellSettings.appLanguage}
+              />
+            ) : null}
             {activeNavTarget === 'knowledge' ? (
               <Suspense fallback={null}>
                 <KnowledgeWorkspace client={props.commandClient?.knowledge} language={appShellSettings.appLanguage} />

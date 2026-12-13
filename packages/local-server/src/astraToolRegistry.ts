@@ -230,13 +230,24 @@ function asSchemaRecord(value: unknown): Record<string, unknown> {
 
 function isSequentialTool(namespace: AstraNativeToolNamespace, tool: string): boolean {
   if (namespace === 'zeus_automation') return !['settings', 'list'].includes(tool);
-  if (namespace === 'zeus_conversation') return false;
+  if (namespace === 'zeus_conversation') return tool === 'automation_create' || tool === 'automation_update';
   if (namespace === 'zeus_work') return tool !== 'inspect';
   if (namespace === 'zeus_computer') return !['list_apps', 'list_windows'].includes(tool);
   return !['list_tabs', 'snapshot', 'element', 'wait', 'screenshot', 'downloads', 'catalog'].includes(tool);
 }
 
 function piToolLabel(namespace: AstraNativeToolNamespace, tool: string): string {
-  const prefix = namespace === 'zeus_automation' ? '操作智能体' : namespace === 'zeus_conversation' ? '会话来源' : namespace === 'zeus_work' ? '任务工作' : namespace === 'zeus_browser' ? '浏览器' : '电脑';
+  const prefix =
+    namespace === 'zeus_automation'
+      ? '操作智能体'
+      : namespace === 'zeus_conversation'
+        ? tool.startsWith('automation_')
+          ? '自动化规则'
+          : '会话来源'
+        : namespace === 'zeus_work'
+          ? '任务工作'
+          : namespace === 'zeus_browser'
+            ? '浏览器'
+            : '电脑';
   return `${prefix} · ${tool}`;
 }

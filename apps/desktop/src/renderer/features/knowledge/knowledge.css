@@ -233,6 +233,50 @@ button.knowledge-citation {
   line-height: 1.75;
 }
 
+.knowledge-note-properties {
+  margin-block: 4px 22px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--astra-product-line-soft);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.knowledge-note-properties h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+
+.knowledge-note-properties dl {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.knowledge-note-properties dl > div {
+  display: grid;
+  grid-template-columns: min(32%, 150px) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.knowledge-note-properties dt {
+  color: var(--astra-product-muted);
+}
+
+.knowledge-note-properties dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.knowledge-note-tag {
+  padding-inline: 9px;
+  border-radius: 999px;
+  background: var(--astra-accent-soft);
+  color: var(--astra-accent);
+}
+
 .knowledge-reader > .knowledge-hint {
   margin: 0;
 }

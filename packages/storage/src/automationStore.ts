@@ -314,14 +314,14 @@ function parseJson<T>(value: string, fallback: T): T {
 }
 
 function normalizeSnapshot(input: CreateAutomationTaskInput | (Partial<CreateAutomationTaskInput> & AutomationDefinitionSnapshot), projectEmployeeIds?: Record<string, string>): AutomationDefinitionSnapshot {
-  /** 新配置只触发员工工作或项目流程，普通会话只保留历史读取。 */
-  const action = { ...(input.action ?? { kind: 'employee_work', employeeId: null }) };
+  /** 会话动作只使用服务端分配的专属会话，不接受调用方传入原会话。 */
+  const action = { ...(input.action ?? { kind: 'conversation', employeeId: null }) };
   /** 请求正文不得注入项目绑定；已有内部映射只从仓储原记录传入。 */
   delete action.projectEmployeeIds;
   if (projectEmployeeIds && Object.keys(projectEmployeeIds).length > 0) action.projectEmployeeIds = projectEmployeeIds;
   /** 员工身份在 HTTP 信任边界只接受非空字符串。 */
-  const employeeId = typeof action.employeeId === 'string' ? action.employeeId.trim() : null;
-  if (!['employee_work', 'project_task'].includes(action.kind) || !employeeId) throw new Error('ASTRA_AUTOMATION_ACTION_INVALID: 请选择数字员工工作或项目流程及执行员工。');
+  const employeeId = action.kind !== 'conversation' && typeof action.employeeId === 'string' ? action.employeeId.trim() : null;
+  if (action.kind !== 'conversation' && (!['employee_work', 'project_task'].includes(action.kind) || !employeeId)) throw new Error('ASTRA_AUTOMATION_ACTION_INVALID: 请选择数字员工工作或项目流程及执行员工。');
   if ((action.taskId != null && typeof action.taskId !== 'string') || (action.title !== undefined && typeof action.title !== 'string') || (action.useEventTask !== undefined && typeof action.useEventTask !== 'boolean'))
     throw new Error('ASTRA_AUTOMATION_ACTION_INVALID: 任务引用或动作配置无效。');
   if (action.taskSelection !== undefined && !['specified', 'event', 'pool', 'create'].includes(action.taskSelection)) throw new Error('ASTRA_AUTOMATION_TASK_SELECTION_INVALID: 项目任务目标策略无效。');
@@ -339,7 +339,7 @@ function normalizeSnapshot(input: CreateAutomationTaskInput | (Partial<CreateAut
   }
   return {
     action: {
-      ...action,
+      ...(action.kind === 'conversation' ? { kind: 'conversation' as const } : action),
       employeeId,
       ...(action.kind === 'project_task'
         ? {
@@ -675,6 +675,17 @@ function migrateAutomationRunTargets(db: AstraDatabasePort): void {
     db.execute(`UPDATE automation_runs SET project_ids_json = json_array(project_id) WHERE project_ids_json IS NULL`);
     db.execute(`INSERT INTO schema_migrations (migration_id, description, checksum, applied_at) VALUES (?, ?, ?, ?)`, [automationRunTargetsMigrationId, '自动化一次触发冻结全部目标项目', checksum, nowIso()]);
   });
+}
+
+// 主项目改变时隔离原项目的上下文。重命名、修订、暂停和运行记录清理不影响身份。
+export function automationSessionId(id: string, projectId: string) {
+  return (
+    'conversation_automation_' +
+    createHash('sha256')
+      .update(JSON.stringify([id, projectId]))
+      .digest('hex')
+      .slice(0, 32)
+  );
 }
 
 export class AutomationTaskRepository {
@@ -1140,10 +1151,12 @@ export class AutomationRunRepository {
   }
 
   findAcceptedSubmission(run: AutomationRunRecord): { conversationId: string; submissionId: string } | undefined {
+    const revision = new AutomationTaskRepository(this.db).getRevision(run.automationRevisionId);
+    const projectId = revision?.projectIds[0] ?? run.projectId;
+    const session = revision?.snapshot.modelId === 'inherit' && revision.snapshot.conversationMode === 'independent' ? automationSessionId(run.automationId, projectId) : null;
     return this.db.get<{ conversationId: string; submissionId: string }>(
-      `SELECT s.conversation_id AS conversationId, s.id AS submissionId FROM conversation_submissions s
-       JOIN conversations c ON c.id = s.conversation_id WHERE s.idempotency_key = ? AND c.project_id = ? LIMIT 1`,
-      [`automation:${run.id}`, run.projectId],
+      'SELECT s.conversation_id AS conversationId, s.id AS submissionId FROM conversation_submissions s JOIN conversations c ON c.id = s.conversation_id WHERE s.idempotency_key = ? AND c.project_id = ? AND (? IS NULL OR s.conversation_id=?) LIMIT 1',
+      ['automation:' + run.id, projectId, session, session],
     );
   }
 
@@ -1186,6 +1199,11 @@ export class AutomationRunRepository {
       ]);
       return this.getById(id)!;
     });
+  }
+
+  /** 员工与项目工作保留真实执行引用，规则会话独立于各子工作的会话。 */
+  bindDispatchConversation(id: string, conversationId: string): void {
+    this.db.execute("UPDATE automation_runs SET conversation_id = ? WHERE id = ? AND status = 'dispatching' AND conversation_id IS NULL", [conversationId, id]);
   }
 
   markRunning(id: string, conversationId: string, submissionId: string): AutomationRunRecord {

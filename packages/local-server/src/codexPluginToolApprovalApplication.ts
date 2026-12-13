@@ -1,3 +1,4 @@
+import type { automationChangeApproval } from './automationSessions.js';
 import type { ConversationRepository, ConversationServerRequestRepository, ConversationTurnRepository, AstraConversationServerRequestRecord } from '@astra/storage';
 import type { NativeAcceptedOperation, NativeConversationRunState, RespondNativeRequestInput } from './codexNativeConversationContracts.js';
 import { coordinatorError, invalidServerRequestResponse, nativePendingRequestProjection, parseJsonRecord } from './codexNativeConversationPolicy.js';
@@ -24,6 +25,7 @@ export function createCodexPluginToolApprovalApplication(options: {
     namespace: string;
     tool: string;
     argumentKeys: string[];
+    automationChange?: ReturnType<typeof automationChangeApproval>;
     taskAssignment?: ReturnType<typeof taskWorkAssignmentApproval>;
   }): Promise<boolean> {
     const conversation = options.conversations.getById(input.conversationId);
@@ -50,6 +52,7 @@ export function createCodexPluginToolApprovalApplication(options: {
         argumentKeys: input.argumentKeys,
         reason: 'Astra Plugin MCP 工具按当前工具级策略需要审批。',
         ...input.taskAssignment,
+        ...input.automationChange,
         availableDecisions: ['accept', 'decline', 'cancel'],
       },
       status: 'pending',

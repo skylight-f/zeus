@@ -296,7 +296,7 @@ export function ProjectConversationTree(props: ProjectConversationTreeProps) {
               setContextMenuState({ conversation, position: { x: rect.right + 6, y: rect.top } });
             }}
           >
-            <ModelProviderBadge sourceId={sourceId} sourceName={sourceName} />
+            <ModelProviderBadge sourceId={sourceId} sourceName={sourceName} model={modelId} />
             <span
               className="session-conversation-workspace-icon"
               data-workspace-mode={workspaceMode ?? undefined}

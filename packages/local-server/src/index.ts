@@ -1354,12 +1354,22 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     reservedOutputSource: string;
     checkedAt: string | null;
   };
-  let resolveCodexDispatchModelBudget: ((modelId: string, providerGenerationId: string | null) => DispatchModelBudget | null) | null = null;
-
-  function requireCodexDispatchModelBudget(modelId: string, providerGenerationId: string | null): DispatchModelBudget {
-    const budget = resolveCodexDispatchModelBudget?.(modelId, providerGenerationId) ?? null;
-    if (!budget) throw nativeApiError('ASTRA_CONTEXT_MODEL_WINDOW_UNAVAILABLE', 'Codex 当前运行世代没有可核验的模型窗口；消息尚未发送。请先重新连接 Codex，再逐条重试。');
-    return budget;
+  /** 首次读取可能早于 CLI 写入模型缓存。只刷新目标连接一次，仍须通过相同的窗口校验。 */
+  async function requireCodexDispatchModelBudget(modelId: string, providerGenerationId: string | null): Promise<DispatchModelBudget> {
+    if (providerGenerationId) {
+      const readBudget = () => {
+        const capabilities = codexAppServerManager.capabilitiesForGeneration(providerGenerationId);
+        if (!capabilities) return null;
+        const model = resolveModelCapability(capabilities.models, modelId);
+        return model ? capabilities.modelBudgets[model.model] : null;
+      };
+      const current = readBudget();
+      if (current) return current;
+      await codexAppServerManager.refreshModels(providerGenerationId);
+      const refreshed = readBudget();
+      if (refreshed) return refreshed;
+    }
+    throw nativeApiError('ASTRA_CONTEXT_MODEL_WINDOW_UNAVAILABLE', 'Codex 当前连接没有可核验的模型窗口，消息尚未发送。请重新连接 Codex 后重试。');
   }
 
   /** 按项目原目录读取任务文档；任务工作目录继续由执行上下文管理。 */
@@ -1402,7 +1412,7 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
             };
           })()
         : input.provider === 'codex'
-          ? requireCodexDispatchModelBudget(input.modelId, input.providerGenerationId)
+          ? await requireCodexDispatchModelBudget(input.modelId, input.providerGenerationId)
           : input.modelSourceId === null
             ? {
                 contextWindowTokens: 256_000,
@@ -2205,14 +2215,6 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
   async function loadConversationSkills(cwd: string) {
     return (await astraSkillService?.list({ cwd, includeProvider: false }))?.skills ?? [];
   }
-  resolveCodexDispatchModelBudget = (modelId, providerGenerationId) => {
-    if (!providerGenerationId) return null;
-    const capabilities = codexAppServerManager.capabilitiesForGeneration(providerGenerationId);
-    if (!capabilities) return null;
-    const model = resolveModelCapability(capabilities.models, modelId);
-    if (!model) return null;
-    return capabilities.modelBudgets[model.model] ?? null;
-  };
 
   async function activateCurrentCodexConfiguration(
     input: {
@@ -2403,9 +2405,9 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
       getProjectRoot: (projectId) => projects.getById(projectId)?.localPath ?? null,
       ensureExecutionContext: ensureNativeConversationExecutionContext,
       validateContextCapacity: validateNativeContextCapacity,
-      preflightCodexModelBudget: ({ modelId, modelSourceId, providerGenerationId }) => {
+      preflightCodexModelBudget: async ({ modelId, modelSourceId, providerGenerationId }) => {
         if (modelSourceId && modelSourceId !== 'codex') return;
-        requireCodexDispatchModelBudget(modelId, providerGenerationId);
+        await requireCodexDispatchModelBudget(modelId, providerGenerationId);
       },
       compileDispatchContext: compileProviderDispatchContext,
       broadcast: publishNativeConversationEvent,
@@ -4439,6 +4441,7 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
       }
     }
   };
+  conversationSources.automations = platformRoutes.automationSessions;
   taskWorkTools = platformRoutes.workTools;
   resumeFailedAgentWork = platformRoutes.resumeFailedAgentWork;
   projectGitQueries = platformRoutes.projectGitQueries;

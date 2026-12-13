@@ -144,7 +144,7 @@ export function createAutomationNotificationService(options: AutomationNotificat
         }
       }
     }
-    if (!run.executionReferences.length && run.conversationId) add('run', run.projectId, run.conversationId);
+    if (!run.executionReferences.length && run.conversationId) add('run', options.tasks.getRevision(run.automationRevisionId)?.projectIds[0] ?? run.projectId, run.conversationId);
     // 部分项目尚未接纳时，即使已有其他会话，也保留失败原因和恢复入口。
     if (canResume || run.status === 'dispatching')
       for (const target of run.dispatchTargets.filter((entry) => entry.status === 'pending' || entry.status === 'accepting')) add(`target:${target.projectId}`, target.projectId, null, target.reason);

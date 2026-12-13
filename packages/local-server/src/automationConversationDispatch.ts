@@ -1,82 +1,34 @@
-import { createHash } from 'node:crypto';
-import { modelRef } from '@astra/ai-runtime';
-import type { ConversationRepository } from '@astra/storage';
 import { isNativeApiRecord, nativeApiError, type createConversationApplicationOperations } from './conversationApplicationOperations.js';
-import type { ModelConnectionService } from './modelConnectionService.js';
 import type { AutomationSchedulerOptions } from './automationScheduler.js';
 
 type ConversationOperations = ReturnType<typeof createConversationApplicationOperations>;
 
-/** 自动化到会话的适配只负责请求映射；运行状态和恢复由调度器拥有。 */
-export function createAutomationConversationDispatch(options: {
-  conversations: Pick<ConversationRepository, 'getById' | 'updateTitle'>;
-  modelConnections: Pick<ModelConnectionService, 'listMetadata'>;
-  executeConversationDispatchMessage: ConversationOperations['executeConversationDispatchMessage'];
-  executeProjectConversationIdempotent: ConversationOperations['executeProjectConversationIdempotent'];
-  publish(type: string, payload: Record<string, unknown>): void;
-}): AutomationSchedulerOptions['dispatch'] {
-  const { conversations, modelConnections, executeConversationDispatchMessage, executeProjectConversationIdempotent, publish } = options;
-  return async ({ run, snapshot, project, projects }) => {
-    const digest = createHash('sha256').update(run.id).digest('hex').slice(0, 24);
-    if (snapshot.conversationMode === 'original') {
-      const originalConversation = snapshot.originalConversationId ? conversations.getById(snapshot.originalConversationId) : undefined;
-      if (!originalConversation || originalConversation.projectId !== project.id) throw nativeApiError('ASTRA_AUTOMATION_CONFIG_ORIGINAL_CONVERSATION_UNAVAILABLE', '原会话已不存在或不属于目标项目。');
-      if (originalConversation.archived) throw nativeApiError('ASTRA_AUTOMATION_DISPATCH_ORIGINAL_CONVERSATION_ARCHIVED', '原会话已归档，自动化不会自行恢复。');
-      const response = await executeConversationDispatchMessage({
-        params: { projectId: project.id, conversationId: originalConversation.id },
-        body: {
-          content: snapshot.prompt,
-          delivery: 'queue',
-          idempotencyKey: `automation:${run.id}`,
-          model: snapshot.modelId,
-          ...(snapshot.reasoningEffort ? { effort: snapshot.reasoningEffort } : {}),
-          ...(snapshot.serviceTier ? { serviceTier: snapshot.serviceTier } : {}),
-          permissionMode: snapshot.permissionMode,
-        },
-        operationIdentity: `automation:${run.id}`,
-        providerWriteLifecycle: { markPrepared: async () => undefined, markRpcStarted: () => undefined },
-      });
-      return readAcceptance(response.body);
-    }
-    const idempotencyKey = `automation:${run.id}`;
-    /** 模型收到一份包含全部项目顺序的单轮指令。 */
-    const content = automationTurnPrompt(snapshot.prompt, projects);
-    const connection = snapshot.modelSourceId === 'codex' ? undefined : modelConnections.listMetadata().find((candidate: { id: string }) => candidate.id === snapshot.modelSourceId);
-    const configuredModel = connection?.models.find((candidate: { id: string }) => candidate.id === snapshot.modelId);
-    // 命中的是模型连接就走 Astra 内核；只有 Codex 订阅来源才交给 app-server。
-    const runtimeKind = configuredModel ? 'pi' : 'codex';
-    const result = await executeProjectConversationIdempotent(
-      project,
-      {
-        mode: 'create',
-        content,
+// 规则的所有触发沿用同一会话，只有每次提交的幂等身份不同。
+export function createAutomationConversationDispatch(execute: ConversationOperations['executeConversationDispatchMessage']): AutomationSchedulerOptions['dispatch'] {
+  return async ({ run, snapshot, project, projects, conversationId }) => {
+    const idempotencyKey = 'automation:' + run.id;
+    const event = run.sourceEvent;
+    const context = [
+      '这是自动化规则的一次执行。仅执行本轮指令，不重复执行历史轮次，不将历史确认作为本次授权，不自行创建或修改规则。',
+      '自动化名称：' + snapshot.name,
+      '计划触发时间：' + run.scheduledAt + '，规则时区：' + snapshot.timezone,
+      ...(event ? ['来源事件：' + JSON.stringify({ projectId: event.projectId, taskId: event.taskId, eventType: event.eventType })] : []),
+    ];
+    const result = await execute({
+      params: { projectId: project.id, conversationId },
+      body: {
+        content: [...context, automationTurnPrompt(snapshot.prompt, projects)].join('\n'),
         displayText: snapshot.prompt,
-        model: snapshot.modelSourceId === 'codex' ? snapshot.modelId : modelRef(snapshot.modelSourceId, snapshot.modelId),
-        agentKind: runtimeKind,
-        ...(snapshot.reasoningEffort ? { effort: snapshot.reasoningEffort } : {}),
-        ...(snapshot.serviceTier ? { serviceTier: snapshot.serviceTier } : {}),
+        delivery: 'queue',
+        idempotencyKey,
+        clientUserMessageId: idempotencyKey,
         permissionMode: snapshot.permissionMode,
         collaborationMode: 'default',
-        clientUserMessageId: `automation-client-${digest}`,
-        ...(snapshot.skillId ? { skillReferences: [{ id: snapshot.skillId }] } : {}),
-        ...(snapshot.pluginIds.length > 0
-          ? {
-              pluginReferences: snapshot.pluginIds.map((id) => ({
-                kind: 'plugin',
-                id,
-              })),
-            }
-          : {}),
       },
-      idempotencyKey,
-      undefined,
-      projects.length > 0 ? projects.map((target) => target.id) : [project.id],
-    );
-    const acceptance = readAcceptance(result.body);
-    /** 自动化名称是这类会话的稳定产品身份，标题变更事件保证侧栏不保留提示词摘要。 */
-    conversations.updateTitle(acceptance.conversationId, snapshot.name);
-    publish('conversation.title.changed', { conversationId: acceptance.conversationId, title: snapshot.name });
-    return acceptance;
+      operationIdentity: idempotencyKey,
+      providerWriteLifecycle: { markPrepared: async () => undefined, markRpcStarted: () => undefined },
+    });
+    return readAcceptance(result.body);
   };
 }
 
@@ -87,16 +39,7 @@ function automationTurnPrompt(prompt: string, projects: Array<{ id: string; name
   }
   /** 目标清单保留用户配置顺序，避免模型自行重排。 */
   const targets = projects.map((project, index) => `${index + 1}. ${project.name}\n   目录：${project.localPath}`).join('\n');
-  return [
-    '你正在执行一次多项目自动化。本次触发只有一个会话和一个轮次。',
-    '请按下列顺序将用户指令应用到每个目标项目，保留项目之间的上下文，并明确区分各项目结果；不要为项目另建会话。',
-    '',
-    '目标项目：',
-    targets,
-    '',
-    '用户指令：',
-    prompt,
-  ].join('\n');
+  return ['本次触发在当前会话内完成。', '请按下列顺序将用户指令应用到每个目标项目，保留项目之间的上下文，并明确区分各项目结果；不要为项目另建会话。', '', '目标项目：', targets, '', '用户指令：', prompt].join('\n');
 }
 
 function readAcceptance(value: unknown): { conversationId: string; submissionId: string } {

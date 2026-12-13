@@ -554,7 +554,7 @@ export interface CodexAppServerManager {
   /** 在运行身份不变时也激活新世代；多世代管理器保留旧活动轮次并让其自然排空。 */
   activateFreshGeneration?(input: CodexRuntimeActivationInput): Promise<CodexCapabilitiesSnapshot>;
   /** 刷新既有连接的完整目录，不重启进程或重放任何模型请求。 */
-  refreshModels(): Promise<CodexCapabilitiesSnapshot>;
+  refreshModels(generationId?: string): Promise<CodexCapabilitiesSnapshot>;
   readAccount(input?: { refreshToken?: boolean; allowCachedOnTransportFailure?: boolean; preferCached?: boolean; cachedOnly?: boolean }): Promise<CodexAccountSnapshot>;
   readAccountRateLimits(): Promise<CodexAccountRateLimitsSnapshot>;
   readAccountUsage(): Promise<CodexAccountUsageSnapshot>;
@@ -1046,7 +1046,8 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
   }
 
   /** 合并同代际刷新并整体替换目录，发送中的调用仍持有原有快照。 */
-  function refreshModels(): Promise<CodexCapabilitiesSnapshot> {
+  function refreshModels(generationId?: string): Promise<CodexCapabilitiesSnapshot> {
+    if (generationId && (state.type !== 'ready' || state.generationId !== generationId)) return Promise.reject(managerError('ASTRA_CODEX_STALE_GENERATION', '待刷新的模型目录所属连接已改变。'));
     if (modelRefreshInFlight) return modelRefreshInFlight;
     /** 请求创建时绑定当前账号变更次数。 */
     const accountRevision = modelAccountRevision;
@@ -1057,7 +1058,14 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
       if (account.signedIn && account.accountType === 'chatgpt') assertFreshModelCatalog(capabilities.providerVersion, models, Date.now() - MODEL_CATALOG_MAXIMUM_AGE_MS);
       const checkedAt = now();
       const modelBudgets = await resolveModelBudgetSnapshotAfterBoundedRetry({ codexHome, generationId: capabilities.generationId, initializedAt: checkedAt, providerVersion: capabilities.providerVersion, models });
-      if (preparingForShutdown || state.type !== 'ready' || state.generationId !== capabilities.generationId || modelAccountRevision !== accountRevision)
+      // 冷启动的账号通知可能晚于目录读取。只在同一连接、同一订阅身份再次确认后采纳结果。
+      let confirmedRevision = accountRevision;
+      if (modelAccountRevision !== accountRevision && account.signedIn && account.accountType === 'chatgpt') {
+        const revision = modelAccountRevision;
+        const current = parseAccountSnapshot(await retryableReadRpc(capabilities.generationId, 'account/read', { refreshToken: false }), capabilities.generationId, accountFingerprintSalt);
+        if (current.signedIn && current.accountType === account.accountType && current.accountScopeId === account.accountScopeId && current.planType === account.planType) confirmedRevision = revision;
+      }
+      if (preparingForShutdown || state.type !== 'ready' || state.generationId !== capabilities.generationId || modelAccountRevision !== confirmedRevision)
         throw managerError('ASTRA_CODEX_STALE_GENERATION', '模型刷新结果所属的连接或账号已改变。');
       const updated = { ...state.capabilities, models, supportedModels: models.map((model) => model.model), modelBudgets };
       state = { type: 'ready', generationId: capabilities.generationId, capabilities: updated };

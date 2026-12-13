@@ -38,8 +38,9 @@ export interface AutomationSchedulerOptions {
   getProject(projectId: string): AstraProjectRecord | undefined;
   /** 无项目运行按需创建 Astra 托管的临时会话工作区。 */
   ensureTemporaryWorkspace(runId: string): AstraProjectRecord;
+  ensureConversation(automationId: string, projectIds: string[]): { conversationId: string; projectId: string; archived: boolean };
   /** 一次派发接收整组冻结项目，只能产生一个会话。 */
-  dispatch(input: { run: AutomationRunRecord; snapshot: AutomationDefinitionSnapshot; project: AstraProjectRecord; projects: AstraProjectRecord[] }): Promise<AutomationDispatchResult>;
+  dispatch(input: { conversationId: string; run: AutomationRunRecord; snapshot: AutomationDefinitionSnapshot; project: AstraProjectRecord; projects: AstraProjectRecord[] }): Promise<AutomationDispatchResult>;
   save(): Promise<void>;
   now(): string;
   publish(type: string, payload: Record<string, unknown>): void;
@@ -388,107 +389,138 @@ export function createAutomationScheduler(options: AutomationSchedulerOptions): 
       await options.save();
       return;
     }
-    if (revision.snapshot.action.kind !== 'conversation') {
-      /** 完整范围先持久化，即使首目标尚未接纳也可以恢复。 */
-      options.runs.ensureDispatchTargets(running.id);
-      await options.save();
-      for (const frozen of options.runs.getById(running.id)!.dispatchTargets) {
-        /** 每个目标重新核对人工控制，等待保存期间取消或暂停后不得继续接纳。 */
-        if (options.runs.getById(running.id)?.status !== 'dispatching' || options.tasks.getById(running.automationId)?.status !== 'active') return;
-        if (frozen.status === 'accepted' || frozen.status === 'skipped') continue;
-        /** 操作中的目标保留准确任务和绑定，异常时据此对账。 */
-        let target = frozen;
-        try {
-          if (target.status === 'accepting') {
-            /** 未收到回执也可能已经接纳，先查现有业务账本。 */
-            const accepted = options.runs.findAcceptedExecution(target);
-            if (accepted === false) {
-              options.runs.updateDispatchTarget(running.id, { ...target, status: 'skipped', reason: '原工作安排没有可领取分工。' });
-              await options.save();
-              continue;
-            }
-            if (accepted) {
-              options.runs.updateDispatchTarget(running.id, { ...target, status: 'accepted', reference: accepted, reason: null });
-              await options.save();
-              continue;
-            }
-          }
-          if (revision.snapshot.action.kind === 'project_task' && !revision.snapshot.action.taskFilter) throw new Error('ASTRA_AUTOMATION_MIGRATION_REVIEW_REQUIRED: 原运行未冻结任务筛选，请核对规则后重新运行。');
-          /** 手动、定时、事件和恢复都在准备新目标前核对实际用量。 */
-          options.runs.assertDailyTokenBudget(running.automationId, options.now());
-          assertFullAccessGrant(running, revision);
-          /** 缺失项目明确阻塞，已有目标引用不被清空。 */
-          const project = options.getProject(target.projectId) ?? (running.projectIds.length === 0 ? options.ensureTemporaryWorkspace(running.id) : undefined);
-          if (!project) throw new Error('ASTRA_AUTOMATION_CONFIG_TARGET_UNAVAILABLE: 目标项目已不可用。');
-          /** 多项目领取按各自原状态语义核对，不能共享合并后的筛选列表。 */
-          const snapshot = snapshotForProject(revision, project.id);
-          if (!options.prepareAction || !options.dispatchAction) throw new Error('ASTRA_AUTOMATION_ACTION_UNAVAILABLE: 员工工作入口不可用。');
-          if (!target.taskId || !target.employeeId) {
-            /** 尚未接纳的目标只解析一次，跳过也须耐久记账。 */
-            const prepared = await options.prepareAction({ run: options.runs.getById(running.id)!, snapshot, project, target });
-            if (!prepared) {
-              options.runs.updateDispatchTarget(running.id, { ...target, status: 'skipped', reason: '没有符合条件且可领取的任务。' });
-              await options.save();
-              continue;
-            }
-            target = { ...target, ...prepared };
-          }
-          target = { ...target, status: 'accepting', reason: null };
-          options.runs.updateDispatchTarget(running.id, target);
-          await options.save();
-          /** 保存可能让出控制权，业务接纳前最后核对暂停或取消。 */
-          if (options.runs.getById(running.id)?.status !== 'dispatching' || options.tasks.getById(running.automationId)?.status !== 'active') return;
-          /** 保存期间可能收到新的用量回执，不能沿用准备前的额度判断。 */
-          options.runs.assertDailyTokenBudget(running.automationId, options.now());
-          assertFullAccessGrant(running, revision);
-          /** 接纳后保存该目标引用，仍保持 dispatching 直到全部目标完成。 */
-          const reference = await options.dispatchAction({ run: options.runs.getById(running.id)!, snapshot, project, target });
-          options.runs.updateDispatchTarget(running.id, { ...target, status: reference ? 'accepted' : 'skipped', reference, reason: reference ? null : '原工作安排没有可领取分工。' });
-          await options.save();
-        } catch (error) {
-          /** 正式账本能证明接纳时保存原引用，不能重派。 */
-          try {
-            const accepted = target.status === 'accepting' ? options.runs.findAcceptedExecution(target) : null;
-            if (accepted === false) {
-              options.runs.updateDispatchTarget(running.id, { ...target, status: 'skipped', reason: '原工作安排没有可领取分工。' });
-              await options.save();
-              continue;
-            }
-            if (accepted) {
-              options.runs.updateDispatchTarget(running.id, { ...target, status: 'accepted', reference: accepted, reason: null });
-              await options.save();
-              continue;
-            }
-            /** 人工控制中止保留原目标，暂停可继续，删除由既有对账收口。 */
-            const interrupted = errorCode(error) === 'ASTRA_AUTOMATION_DISPATCH_INTERRUPTED';
-            options.runs.updateDispatchTarget(running.id, { ...target, status: 'pending', reason: interrupted ? null : error instanceof Error ? error.message : String(error) });
-            if (!interrupted) {
-              /** 部分接纳遇到日额度耗尽时保留原占位并等待下一自然日，其他错误仍需人工恢复。 */
-              if (options.runs.getById(running.id)?.executionReferences.length) {
-                if (errorCode(error) !== 'ASTRA_AUTOMATION_BUDGET_TOKENS_EXHAUSTED') options.runs.pauseDispatch(running.id, errorCode(error), error instanceof Error ? error.message : String(error));
-              } else options.runs.setTerminal(running.id, 'blocked', errorCode(error), error instanceof Error ? error.message : String(error));
-            }
-          } catch (reconciliationError) {
-            /** 接纳事实待核对时同样保留原占位和身份，不能放行后继运行。 */
-            /** 使用当前目标事实，避免把已记账的引用覆盖为未接纳。 */
-            const currentTarget = options.runs.getById(running.id)?.dispatchTargets.find((entry) => entry.projectId === target.projectId);
-            if (currentTarget) options.runs.updateDispatchTarget(running.id, { ...currentTarget, reason: reconciliationError instanceof Error ? reconciliationError.message : String(reconciliationError) });
-            options.runs.pauseDispatch(running.id, errorCode(reconciliationError), reconciliationError instanceof Error ? reconciliationError.message : String(reconciliationError));
-          }
-          await options.save();
-          return;
-        }
+    if (revision.snapshot.action.kind === 'conversation') {
+      const accepted = options.runs.findAcceptedSubmission(running);
+      if (accepted) {
+        options.runs.markRunning(running.id, accepted.conversationId, accepted.submissionId);
+        return;
       }
-      /** 所有目标均明确处理后，才能等待全部真实执行终态。 */
-      const updated = options.runs.completeDispatch(running.id);
+      try {
+        if (revision.snapshot.conversationMode !== 'independent' || revision.snapshot.modelId !== 'inherit') throw new Error('ASTRA_AUTOMATION_MIGRATION_REVIEW_REQUIRED: 请核对旧会话规则并重新保存。');
+        options.runs.assertDailyTokenBudget(running.automationId, options.now());
+        assertFullAccessGrant(running, revision);
+        const session = options.ensureConversation(running.automationId, revision.projectIds);
+        const project = options.getProject(session.projectId);
+        const projects = running.projectIds.map((id) => options.getProject(id));
+        if (!project || projects.some((target) => !target)) throw new Error('ASTRA_AUTOMATION_CONFIG_TARGET_UNAVAILABLE: 目标项目已不可用。');
+        if (session.archived) throw new Error('ASTRA_AUTOMATION_DISPATCH_ARCHIVED: 请先恢复已归档的自动化会话。');
+        // 仅按本次提交身份结算，用户追问及其他运行不会改变本次结果。
+        const result = await options.dispatch({ run: running, snapshot: revision.snapshot, project, projects: projects as AstraProjectRecord[], conversationId: session.conversationId });
+        options.runs.markRunning(running.id, result.conversationId, result.submissionId);
+        options.publish('automation.run.started', { automationId: running.automationId, runId: running.id, ...result });
+      } catch (error) {
+        const receipt = options.runs.findAcceptedSubmission(running);
+        if (receipt) options.runs.markRunning(running.id, receipt.conversationId, receipt.submissionId);
+        else settle(running, 'blocked', errorCode(error), error instanceof Error ? error.message : String(error));
+      }
       await options.save();
-      options.publish('automation.run.started', { automationId: updated.automationId, runId: updated.id, executionReferences: updated.executionReferences, dispatchTargets: updated.dispatchTargets });
       return;
     }
-    /** 普通会话仅恢复已有接纳回执，不再触发新会话。 */
-    const accepted = options.runs.findAcceptedSubmission(running);
-    if (accepted) options.runs.markRunning(running.id, accepted.conversationId, accepted.submissionId);
-    else options.runs.setTerminal(running.id, 'blocked', 'ASTRA_AUTOMATION_MIGRATION_REVIEW_REQUIRED', '普通会话自动化已停止，请选择数字员工或项目流程并重新运行。');
+    if (!running.conversationId) {
+      try {
+        const session = options.ensureConversation(running.automationId, revision.projectIds);
+        options.runs.bindDispatchConversation(running.id, session.conversationId);
+      } catch (error) {
+        settle(running, 'blocked', errorCode(error), error instanceof Error ? error.message : String(error));
+        return;
+      }
+    }
+
+    /** 完整范围先持久化，即使首目标尚未接纳也可以恢复。 */
+    options.runs.ensureDispatchTargets(running.id);
+    await options.save();
+    for (const frozen of options.runs.getById(running.id)!.dispatchTargets) {
+      /** 每个目标重新核对人工控制，等待保存期间取消或暂停后不得继续接纳。 */
+      if (options.runs.getById(running.id)?.status !== 'dispatching' || options.tasks.getById(running.automationId)?.status !== 'active') return;
+      if (frozen.status === 'accepted' || frozen.status === 'skipped') continue;
+      /** 操作中的目标保留准确任务和绑定，异常时据此对账。 */
+      let target = frozen;
+      try {
+        if (target.status === 'accepting') {
+          /** 未收到回执也可能已经接纳，先查现有业务账本。 */
+          const accepted = options.runs.findAcceptedExecution(target);
+          if (accepted === false) {
+            options.runs.updateDispatchTarget(running.id, { ...target, status: 'skipped', reason: '原工作安排没有可领取分工。' });
+            await options.save();
+            continue;
+          }
+          if (accepted) {
+            options.runs.updateDispatchTarget(running.id, { ...target, status: 'accepted', reference: accepted, reason: null });
+            await options.save();
+            continue;
+          }
+        }
+        if (revision.snapshot.action.kind === 'project_task' && !revision.snapshot.action.taskFilter) throw new Error('ASTRA_AUTOMATION_MIGRATION_REVIEW_REQUIRED: 原运行未冻结任务筛选，请核对规则后重新运行。');
+        /** 手动、定时、事件和恢复都在准备新目标前核对实际用量。 */
+        options.runs.assertDailyTokenBudget(running.automationId, options.now());
+        assertFullAccessGrant(running, revision);
+        /** 缺失项目明确阻塞，已有目标引用不被清空。 */
+        const project = options.getProject(target.projectId) ?? (running.projectIds.length === 0 ? options.ensureTemporaryWorkspace(running.id) : undefined);
+        if (!project) throw new Error('ASTRA_AUTOMATION_CONFIG_TARGET_UNAVAILABLE: 目标项目已不可用。');
+        /** 多项目领取按各自原状态语义核对，不能共享合并后的筛选列表。 */
+        const snapshot = snapshotForProject(revision, project.id);
+        if (!options.prepareAction || !options.dispatchAction) throw new Error('ASTRA_AUTOMATION_ACTION_UNAVAILABLE: 员工工作入口不可用。');
+        if (!target.taskId || !target.employeeId) {
+          /** 尚未接纳的目标只解析一次，跳过也须耐久记账。 */
+          const prepared = await options.prepareAction({ run: options.runs.getById(running.id)!, snapshot, project, target });
+          if (!prepared) {
+            options.runs.updateDispatchTarget(running.id, { ...target, status: 'skipped', reason: '没有符合条件且可领取的任务。' });
+            await options.save();
+            continue;
+          }
+          target = { ...target, ...prepared };
+        }
+        target = { ...target, status: 'accepting', reason: null };
+        options.runs.updateDispatchTarget(running.id, target);
+        await options.save();
+        /** 保存可能让出控制权，业务接纳前最后核对暂停或取消。 */
+        if (options.runs.getById(running.id)?.status !== 'dispatching' || options.tasks.getById(running.automationId)?.status !== 'active') return;
+        /** 保存期间可能收到新的用量回执，不能沿用准备前的额度判断。 */
+        options.runs.assertDailyTokenBudget(running.automationId, options.now());
+        assertFullAccessGrant(running, revision);
+        /** 接纳后保存该目标引用，仍保持 dispatching 直到全部目标完成。 */
+        const reference = await options.dispatchAction({ run: options.runs.getById(running.id)!, snapshot, project, target });
+        options.runs.updateDispatchTarget(running.id, { ...target, status: reference ? 'accepted' : 'skipped', reference, reason: reference ? null : '原工作安排没有可领取分工。' });
+        await options.save();
+      } catch (error) {
+        /** 正式账本能证明接纳时保存原引用，不能重派。 */
+        try {
+          const accepted = target.status === 'accepting' ? options.runs.findAcceptedExecution(target) : null;
+          if (accepted === false) {
+            options.runs.updateDispatchTarget(running.id, { ...target, status: 'skipped', reason: '原工作安排没有可领取分工。' });
+            await options.save();
+            continue;
+          }
+          if (accepted) {
+            options.runs.updateDispatchTarget(running.id, { ...target, status: 'accepted', reference: accepted, reason: null });
+            await options.save();
+            continue;
+          }
+          /** 人工控制中止保留原目标，暂停可继续，删除由既有对账收口。 */
+          const interrupted = errorCode(error) === 'ASTRA_AUTOMATION_DISPATCH_INTERRUPTED';
+          options.runs.updateDispatchTarget(running.id, { ...target, status: 'pending', reason: interrupted ? null : error instanceof Error ? error.message : String(error) });
+          if (!interrupted) {
+            /** 部分接纳遇到日额度耗尽时保留原占位并等待下一自然日，其他错误仍需人工恢复。 */
+            if (options.runs.getById(running.id)?.executionReferences.length) {
+              if (errorCode(error) !== 'ASTRA_AUTOMATION_BUDGET_TOKENS_EXHAUSTED') options.runs.pauseDispatch(running.id, errorCode(error), error instanceof Error ? error.message : String(error));
+            } else options.runs.setTerminal(running.id, 'blocked', errorCode(error), error instanceof Error ? error.message : String(error));
+          }
+        } catch (reconciliationError) {
+          /** 接纳事实待核对时同样保留原占位和身份，不能放行后继运行。 */
+          /** 使用当前目标事实，避免把已记账的引用覆盖为未接纳。 */
+          const currentTarget = options.runs.getById(running.id)?.dispatchTargets.find((entry) => entry.projectId === target.projectId);
+          if (currentTarget) options.runs.updateDispatchTarget(running.id, { ...currentTarget, reason: reconciliationError instanceof Error ? reconciliationError.message : String(reconciliationError) });
+          options.runs.pauseDispatch(running.id, errorCode(reconciliationError), reconciliationError instanceof Error ? reconciliationError.message : String(reconciliationError));
+        }
+        await options.save();
+        return;
+      }
+    }
+    /** 所有目标均明确处理后，才能等待全部真实执行终态。 */
+    const updated = options.runs.completeDispatch(running.id);
+    await options.save();
+    options.publish('automation.run.started', { automationId: updated.automationId, runId: updated.id, executionReferences: updated.executionReferences, dispatchTargets: updated.dispatchTargets });
+    return;
   }
 
   /** 逐次接纳核对冻结修订授权，撤销与配置变化立即阻止尚未派发的目标。 */

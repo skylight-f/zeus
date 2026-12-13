@@ -20,6 +20,7 @@ import { WorkArtifactDelivery } from './workArtifactDelivery.js';
 import type { TaskWorkToolPort } from './taskWorkDynamicTools.js';
 import { TaskWorkPlanningRepository, TaskWorkReviewRepository, TaskWorkDeploymentRepository } from '@astra/storage';
 import { hasDatabaseUriPassword } from './projectCore.js';
+import { createAutomationSessions } from './automationSessions.js';
 import { createAutomationConversationDispatch } from './automationConversationDispatch.js';
 import { createAutomationNotificationService } from './automationNotificationService.js';
 import { probeCodexConversation } from './codexConnectionDiagnostic.js';
@@ -604,6 +605,7 @@ async function withCodexConnectionDiagnosticTimeout<T>(operation: Promise<T>): P
 export async function registerLocalServerPlatformRoutes(dependencies: LocalServerPlatformRouteDependencies): Promise<{
   close(): Promise<void>;
   /** 原生工作工具由已注册的工作管理器处理。 */
+  automationSessions: ReturnType<typeof createAutomationSessions>;
   workTools: TaskWorkToolPort;
   /** 队列派发通过工作管理器恢复现有 Agent 工作。 */
   resumeFailedAgentWork: TaskWorkManagementController['resumeFailedAgentWork'];
@@ -1754,7 +1756,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     readQueueState: (conversationId) => {
       const conversation = conversations.getRecordById(conversationId);
       if (!conversation) throw new Error('Conversation not found');
-      return toNativeQueueApiSnapshot(conversation);
+      return toNativeQueueApiSnapshot(conversation, { includeInterruptedInputs: true });
     },
   });
 
@@ -4008,7 +4010,22 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       actor: { kind: 'system', id: 'automation-scheduler' },
     });
 
+  const automationSessions = createAutomationSessions({
+    turns: conversationTurns,
+    requests: conversationRequests,
+    submissions: conversationSubmissions,
+    db,
+    conversations,
+    tasks: automationTasks,
+    runs: automationRuns,
+    now: automationNow,
+    ensureTemporaryWorkspace: ensureAutomationTemporaryWorkspace,
+    kick: () => automationScheduler?.kick(),
+    publish: publishNativeConversationEvent,
+    readOnly: Boolean(readOnlyValidation),
+  });
   registerAutomationRoutes({
+    ensureConversation: automationSessions.ensure,
     server,
     tasks: automationTasks,
     runs: automationRuns,
@@ -4260,7 +4277,8 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       save: () => db.save(),
       now: automationNow,
       publish: publishRealtimeEvent,
-      dispatch: createAutomationConversationDispatch({ conversations, modelConnections, executeConversationDispatchMessage, executeProjectConversationIdempotent, publish: publishNativeConversationEvent }),
+      ensureConversation: automationSessions.ensure,
+      dispatch: createAutomationConversationDispatch(executeConversationDispatchMessage),
       prepareAction: async ({ run, snapshot, project }) => {
         if (!digitalEmployeeOrchestrator) throw nativeApiError('ASTRA_AUTOMATION_WORK_UNAVAILABLE', '员工工作服务尚未就绪。');
         /** 员工绑定与任务在业务接纳前解析并交由调度器冻结。 */
@@ -5450,6 +5468,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
   };
   return {
     close: closeLocalServerResources,
+    automationSessions,
     workTools: {
       invoke: (input) => {
         if (!taskWorkManagement) throw new Error('工作服务已停止。');

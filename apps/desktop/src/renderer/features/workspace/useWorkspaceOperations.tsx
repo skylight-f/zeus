@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState, type CSSProperties, type KeyboardEvent 
 import { temporaryWorkspaceId, cloneTaskManagementStatusConfig, type TaskManagementStatusConfig } from '@astra/shared';
 import { notifyMainAppShellSettingsChanged, openAutomaticUpdateIndicatorInMain } from '../../appShellBridge.js';
 import { ConnectedSessionWorkspace, SessionWorkspace, readCachedCodexConversationCapabilities, refreshCodexConversationCapabilities, type NewConversationDraftStore } from '../../session/SessionWorkspace.js';
+import { AutomationConversationHeader } from '../automations/AutomationConversationHeader.js';
 import { ConversationWorkspaceCache } from '../../session/ConversationWorkspaceCache.js';
 import type { SessionTerminalClient } from '../../session/SessionTerminal.js';
 import { TaskDetailPaneContent } from '../../task/TaskDetailPaneContent.js';
@@ -1755,6 +1756,21 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
       </ConversationWorkspaceCache>
     );
     /** 完整页和任务内嵌页共用准确会话关联，不能由外层任务另取一份旧运行。 */
+    if (selectedNativeConversation?.id.startsWith('conversation_automation_') && props.commandClient) {
+      return retainWorkspace(
+        <div className="task-conversation-with-team-progress">
+          <AutomationConversationHeader
+            key={selectedNativeConversation.id}
+            conversationId={selectedNativeConversation.id}
+            client={props.commandClient}
+            language={appShellSettings.appLanguage}
+            subscribe={props.onSubscribeRealtimeEvents}
+            onOpenTask={onOpenTaskDetail}
+          />
+          {workspace}
+        </div>,
+      );
+    }
     if (embeddedInTask || !nativeSessionTask || !selectedNativeConversation || !props.commandClient) return retainWorkspace(workspace);
     return retainWorkspace(
       <div className="task-conversation-with-team-progress">
