@@ -175,6 +175,7 @@
   },
   "dependencies": {
     "@astra/ai-runtime": "workspace:*",
+    "@astra/distribution": "workspace:*",
     "@astra/git-core": "workspace:*",
     "@astra/shared": "workspace:*",
     "@astra/storage": "workspace:*",

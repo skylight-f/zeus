@@ -47,7 +47,7 @@ async function main() {
 
   announceReleaseStage('读取 GitHub 当前稳定版');
   const stableRelease = readLatestStableRelease();
-  announceReleaseStage('同步远程 main 与稳定标签');
+  announceReleaseStage('同步远程发行分支与稳定标签');
   fetchReleaseFacts(stableRelease.tag);
   const publicCommit = git(['rev-parse', `${stableRelease.tag}^{commit}`]);
   const headSha = initialHeadSha;
@@ -73,7 +73,7 @@ async function main() {
       ].join('\n'),
       { mode: 0o600 },
     );
-    console.log('当前 main 与最新公开稳定版一致；无需重复发布。');
+    console.log('当前发行分支与最新公开稳定版一致，无需重复发布。');
     console.log(`ASTRA_ARTIFACT_FILE=${resultPath}`);
     return;
   }
@@ -132,7 +132,7 @@ async function runIsolatedRelease(input) {
   runInDirectory(isolatedRepository, 'git', ['fetch', '--force', 'origin', `refs/heads/${astraDistribution.releaseBranch}:refs/remotes/origin/${astraDistribution.releaseBranch}`]);
   const isolatedBranch = gitInDirectory(isolatedRepository, ['branch', '--show-current']) || '(detached HEAD)';
   const isolatedHead = gitInDirectory(isolatedRepository, ['rev-parse', 'HEAD']);
-  if (isolatedBranch !== astraDistribution.releaseBranch) throw new Error(`隔离发布副本不在 main：${isolatedBranch}`);
+  if (isolatedBranch !== astraDistribution.releaseBranch) throw new Error(`隔离发布副本不在 ${astraDistribution.releaseBranch}：${isolatedBranch}`);
   if (isolatedHead !== input.sourceHead && !isRecoverableIsolatedReleaseCommit(isolatedRepository, input.sourceHead, isolatedHead)) {
     throw new Error(`隔离发布副本已经偏离发布源，拒绝覆盖或清理：source=${input.sourceHead} isolated=${isolatedHead}`);
   }
@@ -255,7 +255,7 @@ function buildIsolationValidationResult(input, isolatedRepository) {
     '',
     `- 发布源：${input.sourceHead}`,
     `- 隔离副本：${isolatedRepository}`,
-    '- 隔离副本分支：main',
+    `- 隔离副本分支：${astraDistribution.releaseBranch}`,
     '- 隔离副本工作区：干净',
     '- 原仓库 HEAD：保持不变',
     '- 原仓库 porcelain 状态：保持不变',
@@ -383,7 +383,7 @@ function readLatestStableRelease() {
 }
 
 function fetchReleaseFacts(tag) {
-  runRemoteReadInherited('同步远程 main 与稳定标签', 'git', ['--no-pager', 'fetch', 'origin', `refs/heads/${astraDistribution.releaseBranch}:refs/remotes/origin/${astraDistribution.releaseBranch}`, `refs/tags/${tag}:refs/tags/${tag}`]);
+  runRemoteReadInherited('同步远程发行分支与稳定标签', 'git', ['--no-pager', 'fetch', 'origin', `refs/heads/${astraDistribution.releaseBranch}:refs/remotes/origin/${astraDistribution.releaseBranch}`, `refs/tags/${tag}:refs/tags/${tag}`]);
 }
 
 function assertMainRelationship(headSha) {
@@ -504,7 +504,7 @@ function assertNoActiveReleaseWorkflow(replacementCommit) {
   const supersededRunIds = new Set(supersededRuns.map((run) => run.databaseId));
   const blockingRuns = activeRuns.filter((run) => !supersededRunIds.has(run.databaseId));
   for (const run of supersededRuns) {
-    console.warn(`隔离忽略已被 main 替代且超过 15 分钟仍未启动的 Release Workflow：${run.databaseId} ${run.url}`);
+    console.warn(`隔离忽略已被发行分支替代且超过 15 分钟仍未启动的 Release Workflow：${run.databaseId} ${run.url}`);
   }
   if (blockingRuns.length === 0) return;
   const details = blockingRuns.map((run) => `${run.databaseId}:${run.status}:${run.headSha}:${run.url}`).join('\n');
@@ -513,7 +513,7 @@ function assertNoActiveReleaseWorkflow(replacementCommit) {
 
 function isSupersededUnstartedReleaseRun(run, replacementCommit, remoteMainSha) {
   const createdAtMs = Date.parse(run.createdAt ?? '');
-  // 重新绑定发生在新候选 push 之前；安全链必须是“幽灵提交 < 当前远程 main < 本地新候选”。
+  // 重新绑定发生在新候选 push 之前；安全链必须是“幽灵提交 < 当前远程发行分支 < 本地新候选”。
   // 旧 Workflow 即使随后苏醒，也会在公开写入预检中因不再等于 origin 的发行分支而失败。
   if (
     run.status !== 'queued' ||
@@ -762,7 +762,7 @@ async function ensureFastLocalGate(state) {
   });
   // 发布提交固定了 package.json 与 lockfile，typecheck 前必须让本机依赖与锁定内容一致，避免新增依赖只进入 lockfile、未落入 node_modules 时误判为源码错误。
   await runStage('同步锁定依赖', 'pnpm', ['install', '--frozen-lockfile'], process.env);
-  // 自动格式化和版本文件都已进入固定候选；必须在任何 main 推送前运行低成本且能阻断发布的架构与类型检查。
+  // 自动格式化和版本文件都已进入固定候选；必须在推送发行分支前运行低成本且能阻断发布的架构与类型检查。
   await runStage('本地阻塞级架构边界检查', 'pnpm', ['verify:architecture'], process.env);
   await runStage('本地阻塞级 TypeScript 检查', 'pnpm', ['typecheck'], process.env);
   const gateDirectory = join(state.stateDirectory, 'gate');
@@ -841,7 +841,7 @@ async function ensurePublished(state) {
 function assertReleaseHead(state) {
   const headSha = git(['rev-parse', 'HEAD']);
   const status = git(['status', '--short']);
-  if (headSha !== state.releaseCommit || status) throw new Error(`发布阶段要求干净且固定的 main 提交：expected=${state.releaseCommit} actual=${headSha}\n${status}`);
+  if (headSha !== state.releaseCommit || status) throw new Error(`发布阶段要求干净且固定的发行分支提交：expected=${state.releaseCommit} actual=${headSha}\n${status}`);
 }
 
 function buildFinalResult(state) {

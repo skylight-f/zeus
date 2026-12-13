@@ -4,7 +4,7 @@ import { releaseTag } from './desktop-distribution.mjs';
 /* global console, process */
 import { astraDistribution } from './desktop-distribution.mjs';
 import { execFileSync } from 'node:child_process';
-import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseBoolean, sha256File } from './release-script-utils.mjs';
@@ -58,7 +58,6 @@ export function renderReleaseManifest(input) {
     platform,
     // 保留固定候选身份，发布时复核制品确实来自本次提交。
     sourceCommit: input.sourceCommit ?? null,
-    upstream: input.upstream ?? null,
     schemaVersion: 1,
     version,
     channel: input.channel ?? 'stable',
@@ -136,11 +135,8 @@ export async function generateReleaseManifest({
     platform,
   });
   const sourceCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: rootDir, encoding: 'utf8' }).trim();
-  // 上游自身不产生同步基线；派生发行仍须读取真实记录，缺失或损坏时阻断发布。
-  const upstream = astraDistribution.repository === astraDistribution.upstreamRepository ? null : JSON.parse(await readFile(join(rootDir, 'releases/upstream-baseline.json'), 'utf8'));
   const content = renderReleaseManifest({
     sourceCommit,
-    upstream,
     version: normalizedVersion,
     channel,
     repository: normalizedRepository,

@@ -18,8 +18,8 @@ export function distributionPackageIdentity(variant = 'release') {
   return { name, executable: name, bundleId: variant === 'test' ? 'dev.hypha.zeus.test' : 'dev.hypha.zeus' };
 }
 
-/** 二开发行号独立维护；两个 package.json 的版本只跟随上游。 */
-export const releaseVersionPaths = ['packages/distribution/src/config.json'];
+/** 根包版本就是 Astra 版本，桌面包和运行时发行配置随候选同步更新。 */
+export const releaseVersionPaths = ['package.json', 'apps/desktop/package.json', 'packages/distribution/src/config.json'];
 
 export function readDistributionVersion(root = resolve(import.meta.dirname, '..')) {
   return JSON.parse(readFileSync(resolve(root, releaseVersionPaths[0]), 'utf8')).version;
@@ -28,9 +28,9 @@ export function readDistributionVersion(root = resolve(import.meta.dirname, '..'
 export function assertDistributionVersions(root = resolve(import.meta.dirname, '..')) {
   const version = readDistributionVersion(root);
   if (!/^\d+\.\d+\.\d+$/u.test(version)) throw new Error('发行包必须使用三段稳定版本号。');
-  const rootVersion = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')).version;
-  const desktopVersion = JSON.parse(readFileSync(resolve(root, 'apps/desktop/package.json'), 'utf8')).version;
-  if (!/^\d+\.\d+\.\d+$/u.test(rootVersion) || rootVersion !== desktopVersion) throw new Error('根包与桌面包的上游版本必须一致。');
+  for (const path of releaseVersionPaths.slice(1)) {
+    if (JSON.parse(readFileSync(resolve(root, path), 'utf8')).version !== version) throw new Error(`${path} 的版本必须与 Astra 根版本 ${version} 一致。`);
+  }
   return version;
 }
 

@@ -67,6 +67,8 @@ Astra 将项目任务、AI 会话、源码编辑、Git 和自动化协作整合�
 
 在 [Astra 最新发布](https://github.com/skylight-f/zeus/releases/latest)下载当前系统对应的安装包。
 
+Windows 10 22H2 和 Windows 11 用户可在「设置 → 系统 → 系统信息」查看系统类型。Intel 或 AMD 电脑下载 `win32-x64.exe` 结尾的安装包，ARM 电脑下载 `win32-arm64.exe` 结尾的安装包。
+
 macOS 13 或更高版本的 Apple Silicon Mac 可通过 Homebrew 安装。
 
 ```bash

@@ -46,12 +46,17 @@ export function automaticReleaseNotes(version, sourceSha, previousTag) {
     '',
     '## 如何升级',
     '',
-    `从 [${distributionAppName} 发布页](${base}/releases/tag/${releaseTag(version)}) 下载 ${distributionArtifactPrefix}-${version}-arm64.dmg，退出 ${distributionAppName} 后安装。`,
+    `从 [${distributionAppName} 发布页](${base}/releases/tag/${releaseTag(version)}) 下载对应系统和架构的安装包，退出 ${distributionAppName} 后安装。`,
+    '',
+    `- macOS Apple Silicon 使用 \`${distributionArtifactPrefix}-${version}-arm64.dmg\`。`,
+    `- Windows x64 使用 \`${distributionArtifactPrefix}-${version}-win32-x64.exe\`。`,
+    `- Windows ARM64 使用 \`${distributionArtifactPrefix}-${version}-win32-arm64.exe\`。`,
+    '',
     ...(distribution.homebrewEnabled ? [`Homebrew：\`brew upgrade --cask ${distribution.homebrewTap}/${distribution.cask}\`。`] : []),
     '',
     '## 系统要求与已知限制',
     '',
-    '面向 Apple Silicon Mac，要求 macOS 13 或更高版本。签名、公证及自动安装能力以本次更新清单和应用检查结果为准。',
+    '支持 macOS 13 及以上版本的 Apple Silicon Mac、Windows 10 22H2 和 Windows 11。签名和公证状态见各平台更新清单。',
     '',
     '## 发布验证',
     '',
@@ -167,7 +172,7 @@ function main() {
   } else if (process.env.GITHUB_EVENT_NAME === 'workflow_dispatch') {
     const publish = parseBoolean('publish_release', String(event.inputs?.publish_release ?? 'false'), false);
     const commit = git(repositoryRoot, 'rev-parse', 'HEAD');
-    // 候选构建可在贡献者 fork 运行；公开发布仍要求显式绑定上游提交和标签。
+    // 候选构建可在贡献者 fork 运行；公开发布仍要求显式绑定候选提交和标签。
     if (publish) {
       if (process.env.GITHUB_REPOSITORY !== distribution.repository) throw new Error('公开发布仓库与发行配置不一致。');
       if (!/^[a-f0-9]{40}$/u.test(event.inputs?.commit_sha ?? '') || event.inputs.commit_sha !== commit) throw new Error('公开发布要求显式填写与检出代码一致的 40 位提交。');

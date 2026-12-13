@@ -212,7 +212,7 @@ export async function packageMac({ dmg = false } = {}) {
   const artifactPrefix = variant === 'test' ? 'Astra-Test' : distributionArtifactPrefix;
   const appVersion = assertDistributionVersions();
   const brandingArgs = [
-    // 只在打包产物写入发行版本，不改写受版本控制的上游包清单。
+    // 打包产物使用通过一致性检查的 Astra 根版本。
     `--config.extraMetadata.version=${appVersion}`,
     `--config.productName=${identity.name}`,
     `--config.mac.executableName=${identity.executable}`,

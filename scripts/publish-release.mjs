@@ -11,7 +11,7 @@ import { performance } from 'node:perf_hooks';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { commandFailureDetail, commandResultSucceeded, isTransientRemoteReadFailure, releaseRemoteReadAttempts, releaseRemoteReadTimeoutMs, runRemoteReadWithRetrySync } from './release-remote-read.mjs';
-import { parseBoolean, requiredVersion, sha256File, sha256Text, validateReleaseNotes, validateReleaseNotesFile } from './release-script-utils.mjs';
+import { parseBoolean, requiredVersion, sha256File, sha256Text, validatePlatformManifest, validateReleaseNotes, validateReleaseNotesFile, windowsArchitectures } from './release-script-utils.mjs';
 import {
   formatReleaseWorkflowDuration,
   observeReleaseWorkflowExecution,
@@ -313,46 +313,43 @@ export async function verifyPublishedRelease(input) {
   if (actualNotes !== expectedNotes) throw new Error('GitHub Release notes 与标签候选的仓库 Release notes 不一致。');
 
   const expectedDmgName = `${distributionArtifactPrefix}-${input.releaseVersion}-arm64.dmg`;
-  const expectedAssets = new Set([expectedDmgName, 'zeus-release-manifest.json']);
   const actualAssets = input.release.data.assets ?? [];
-  const actualAssetNames = new Set(actualAssets.map((asset) => asset.name));
-  if (actualAssetNames.size !== expectedAssets.size || [...expectedAssets].some((name) => !actualAssetNames.has(name))) {
-    throw new Error(`GitHub Release 资产集合不一致：${[...actualAssetNames].join(', ') || 'empty'}`);
-  }
-
-  const dmgAsset = actualAssets.find((asset) => asset.name === expectedDmgName);
-  const manifestAsset = actualAssets.find((asset) => asset.name === 'zeus-release-manifest.json');
-  if (!/^sha256:[a-f0-9]{64}$/u.test(dmgAsset?.digest ?? '') || !Number.isInteger(dmgAsset?.size) || dmgAsset.size <= 0) {
-    throw new Error('GitHub DMG 资产缺少可信的服务端 SHA-256 或字节数。');
-  }
-  if (!/^sha256:[a-f0-9]{64}$/u.test(manifestAsset?.digest ?? '') || !Number.isInteger(manifestAsset?.size) || manifestAsset.size <= 0) {
-    throw new Error('GitHub manifest 资产缺少可信的服务端 SHA-256 或字节数。');
+  const expectedCount = 3 + windowsArchitectures.length;
+  if (actualAssets.length !== expectedCount || new Set(actualAssets.map((asset) => asset.name)).size !== expectedCount) {
+    throw new Error(`GitHub Release 资产集合不一致：${actualAssets.map((asset) => asset.name).join(', ') || 'empty'}`);
   }
 
   const downloadDirectory = mkdtempSync(join(tmpdir(), `astra-release-public-${input.releaseVersion}-`));
+  /** 逐平台核对清单原文摘要，再对照 GitHub 服务端的安装包大小和摘要。 */
+  async function verifyPlatform(platform) {
+    const name = platform === 'win32' ? 'zeus-release-manifest-win32.json' : 'zeus-release-manifest.json';
+    const asset = actualAssets.find((entry) => entry.name === name);
+    downloadReleaseAsset(input.tag, name, downloadDirectory, publicVerificationReadOptions(input));
+    const path = join(downloadDirectory, name);
+    const hash = await sha256File(path);
+    const size = statSync(path).size;
+    if (!asset || asset.size !== size || asset.digest !== `sha256:${hash}`) throw new Error(`GitHub 清单与下载文件不一致：${name}`);
+    const data = JSON.parse(readFileSync(path, 'utf8'));
+    const installers = validatePlatformManifest(data, platform, input.releaseVersion, input.headSha);
+    for (const installer of installers) {
+      const remote = actualAssets.find((entry) => entry.name === installer.fileName);
+      if (!remote || remote.digest !== `sha256:${installer.sha256}` || remote.size !== installer.sizeBytes) throw new Error(`GitHub 资产与清单不一致：${installer.fileName}`);
+    }
+    return { path, hash, size, data, installers };
+  }
   try {
-    downloadReleaseAsset(input.tag, 'zeus-release-manifest.json', downloadDirectory, publicVerificationReadOptions(input));
-    const manifestPath = join(downloadDirectory, 'zeus-release-manifest.json');
-    const manifestSha256 = await sha256File(manifestPath);
-    const manifestSize = statSync(manifestPath).size;
-    if (manifestAsset.size !== manifestSize || manifestAsset.digest !== `sha256:${manifestSha256}`) {
-      throw new Error('GitHub manifest 资产元数据与下载文件不一致。');
-    }
-    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
-    if (manifest.distributionId !== astraDistribution.id || manifest.repository !== repository || manifest.sourceCommit !== input.headSha || manifest.channel !== astraDistribution.channel)
-      throw new Error('公开清单不属于当前发行版或候选提交。');
-    const manifestArtifact = manifest.artifacts?.find((artifact) => artifact.arch === 'arm64' && artifact.kind === 'dmg' && artifact.fileName === expectedDmgName);
-    if (manifest.version !== input.releaseVersion || manifest.channel !== 'stable' || !manifestArtifact) {
-      throw new Error('公开 manifest 的版本、通道或 DMG 记录不一致。');
-    }
+    const {
+      path: manifestPath,
+      hash: manifestSha256,
+      size: manifestSize,
+      data: manifest,
+      installers: [dmg],
+    } = await verifyPlatform('darwin');
+    const windows = await verifyPlatform('win32');
     if (input.requireAppleDistribution && (!manifest.signed || !manifest.notarized)) {
       throw new Error('本次强制 Apple 正式分发，但公开 manifest 未同时记录 Developer ID 签名和 Apple 公证。');
     }
-    const dmgSha256 = dmgAsset.digest.slice('sha256:'.length);
-    const dmgSize = dmgAsset.size;
-    if (manifestArtifact.sha256 !== dmgSha256 || manifestArtifact.sizeBytes !== dmgSize) {
-      throw new Error('公开 manifest 与 GitHub DMG 服务端摘要或字节数不一致。');
-    }
+    const { sha256: dmgSha256, sizeBytes: dmgSize } = dmg;
 
     if (input.deepVerifyPublicDmg) {
       downloadReleaseAsset(input.tag, expectedDmgName, downloadDirectory, { timeout: 15 * 60_000 });
@@ -377,6 +374,7 @@ export async function verifyPublishedRelease(input) {
     const caskSnapshotPath = join(input.outputDirectory, `${input.tag}-homebrew-cask.rb`);
     writeFileSync(releaseNotesSnapshotPath, releaseNotes, { mode: 0o600 });
     copyFileSync(manifestPath, manifestSnapshotPath);
+    copyFileSync(windows.path, join(input.outputDirectory, `${input.tag}-release-manifest-win32.json`));
     writeFileSync(caskSnapshotPath, cask, { mode: 0o600 });
 
     return {
@@ -385,6 +383,8 @@ export async function verifyPublishedRelease(input) {
       headSha: input.headSha,
       releaseUrl: input.release.data.url,
       workflowUrl: input.workflowRun?.url ?? '已有 Release，本次未触发新 Workflow',
+      windowsInstallers: windows.installers,
+      windowsSigned: windows.data.signed,
       dmgName: expectedDmgName,
       dmgSize,
       dmgSha256,
@@ -413,7 +413,9 @@ function buildPublishResult(input) {
     `- GitHub Release：${input.releaseUrl}`,
     `- Release Workflow：${input.workflowUrl}`,
     `- DMG：${input.dmgName}，${input.dmgSize} 字节，SHA-256 ${input.dmgSha256}`,
-    `- manifest：${input.manifestSize} 字节，SHA-256 ${input.manifestSha256}`,
+    ...input.windowsInstallers.map((installer) => `- Windows ${installer.arch} 安装包 ${installer.fileName}，${installer.sizeBytes} 字节，SHA-256 ${installer.sha256}`),
+    `- Windows 安装包${input.windowsSigned ? '已签名' : '未签名'}`,
+    `- macOS manifest：${input.manifestSize} 字节，SHA-256 ${input.manifestSha256}`,
     `- Release notes SHA-256：${input.releaseNotesSha256}`,
     astraDistribution.homebrewEnabled ? `- Homebrew Cask SHA-256：${input.caskSha256}` : '- Homebrew：当前发行版未启用',
     `- Developer ID 签名：${input.signed ? '是' : '否'}`,
@@ -517,13 +519,16 @@ function resumeReleasePublication(workflowRuns, headSha) {
   const recoveryRun = publicationRun ?? activeRun ?? buildRun;
   if (!recoveryRun || recoveryRun.status !== 'completed' || recoveryRun.conclusion === 'success') return recoveryRun;
   if (!['failure', 'cancelled', 'timed_out'].includes(recoveryRun.conclusion)) throw new Error(`原发布作业状态未知，未重新打包：${recoveryRun.url}`);
-  /** Astra 发布只复用同一次运行的 macOS 制品。 */
+  /** 已经进入公开发布时，必须复用同一次运行的全部平台产物。 */
   if (publicationRun || recoveryRun.jobs.some((job) => job.name === 'package-mac' && job.conclusion === 'success')) {
     const artifacts = ghJson(['api', `repos/${repository}/actions/runs/${recoveryRun.databaseId}/artifacts?per_page=100`], true);
     if (!artifacts.ok || !Array.isArray(artifacts.value?.artifacts)) throw new Error(`无法读取原构建制品，未重跑发布：${artifacts.error || recoveryRun.url}`);
-    const name = `${distributionAppName}-macos-${headSha}`;
-    const matches = artifacts.value.artifacts.filter((artifact) => artifact.name === name);
-    if (matches.length !== 1 || matches[0].expired !== false) throw new Error(`原构建制品缺失或已过期，禁止用重建文件替换同版本：${name}；${recoveryRun.url}`);
+    const names = [`${distributionAppName}-macos-${headSha}`];
+    if (publicationRun) names.push(...windowsArchitectures.map((arch) => `astra-windows-${headSha}-${arch}`));
+    for (const name of names) {
+      const matches = artifacts.value.artifacts.filter((artifact) => artifact.name === name);
+      if (matches.length !== 1 || matches[0].expired !== false) throw new Error(`原构建制品缺失或已过期，禁止用重建文件替换同版本：${name}；${recoveryRun.url}`);
+    }
   }
   /** 单个取消作业按实际编号恢复，覆盖未取得 Runner 就结束的情况。 */
   const retryJobs = recoveryRun.jobs.filter((job) => ['failure', 'cancelled', 'timed_out'].includes(job.conclusion));

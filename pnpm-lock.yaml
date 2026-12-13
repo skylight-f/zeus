@@ -323,6 +323,9 @@ importers:
       '@astra/ai-runtime':
         specifier: workspace:*
         version: link:../ai-runtime
+      '@astra/distribution':
+        specifier: workspace:*
+        version: link:../distribution
       '@astra/git-core':
         specifier: workspace:*
         version: link:../git-core

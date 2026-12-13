@@ -27,7 +27,7 @@ export async function archivePackageSymbols({ asarPath, outputRoot, platform, ar
   /** 复用已随应用生成的完整源码包，保持 TypeScript 对照表指向的源码可用。 */
   const sourcePath = 'dist/licenses/astra-source.tar.gz';
   const packed = readAsarFiles(asarPath, [...scriptPaths, sourcePath, 'package.json']);
-  /** 应用版本与打包入口冻结的发行版本核对；上游源码版本和 Electron 版本仍来自根清单。 */
+  /** 应用版本与打包入口冻结的发行版本核对；源码与 Electron 版本来自根清单。 */
   const app = JSON.parse(packed.get('package.json').toString('utf8'));
   const workspace = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
   if (app.version !== expectedAppVersion) throw new Error(`定位文件归档的应用版本与打包输入不一致：expected=${expectedAppVersion} actual=${app.version}。`);

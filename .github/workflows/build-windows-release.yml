@@ -29,8 +29,8 @@ permissions:
 
 jobs:
   package-windows:
-    # 发行凭据只用于官方仓库的候选。
-    if: ${{ github.repository == 'imchenway/zeus' }}
+    # 发行凭据只用于Astra 仓库的候选。
+    if: ${{ github.repository == 'skylight-f/zeus' }}
     strategy:
       # 两个架构互不取消，并与调用方的 macOS 作业并行。
       fail-fast: false
@@ -127,15 +127,15 @@ jobs:
         if: ${{ !inputs.build_installers }}
         run: pnpm build:windows
       - name: 保存已验证的 CUA 编译成品
-        # 正式缓存仅由 main 的成功安装包写入，任务缓存继续按分支隔离。
-        if: ${{ inputs.build_installers && (inputs.use_task_cache || github.ref == 'refs/heads/main') && steps.cua_cache.outputs.cache-hit != 'true' && steps.cua_cache.outputs.cache-primary-key != '' }}
+        # 正式缓存仅由 develop 的成功安装包写入，任务缓存继续按分支隔离。
+        if: ${{ inputs.build_installers && (inputs.use_task_cache || github.ref == 'refs/heads/develop') && steps.cua_cache.outputs.cache-hit != 'true' && steps.cua_cache.outputs.cache-primary-key != '' }}
         uses: actions/cache/save@v4
         continue-on-error: true
         with:
           path: ${{ steps.cua_inputs.outputs.artifact_path }}
           key: ${{ steps.cua_cache.outputs.cache-primary-key }}
       - name: 保存已验证的 Cargo 编译缓存
-        if: ${{ inputs.build_installers && (inputs.use_task_cache || github.ref == 'refs/heads/main') && steps.cua_cache.outputs.cache-hit != 'true' && steps.cua_cargo_cache.outputs.cache-hit != 'true' && steps.cua_cargo_cache.outputs.cache-primary-key != '' }}
+        if: ${{ inputs.build_installers && (inputs.use_task_cache || github.ref == 'refs/heads/develop') && steps.cua_cache.outputs.cache-hit != 'true' && steps.cua_cargo_cache.outputs.cache-hit != 'true' && steps.cua_cargo_cache.outputs.cache-primary-key != '' }}
         uses: actions/cache/save@v4
         continue-on-error: true
         with:
@@ -153,6 +153,6 @@ jobs:
           # 安装器与架构清单必须实际存在，编译通过不能代替安装器交付。
           if-no-files-found: error
           path: |
-            dist/Astra-*-win32-*.exe
-            dist/zeus-release-manifest-win32-*.json
+            dist/Astra-*-win32-${{ matrix.arch }}.exe
+            dist/zeus-release-manifest-win32-${{ matrix.arch }}.json
             dist/symbols/

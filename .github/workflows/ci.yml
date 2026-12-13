@@ -128,7 +128,7 @@ jobs:
             ~/.cargo/git/db
           key: windows-ci-${{ steps.cua_inputs.outputs.cargo_key }}
           restore-keys: windows-ci-${{ steps.cua_inputs.outputs.cargo_restore_key }}
-      # PR CI 没有可信签名凭据，只编译并检查原生架构，不提供不可启动的安装器。
+      # 普通 CI 只编译并检查原生架构，双架构安装器由 Astra Release 工作流生成。
       - name: 编译 Windows 与核对原生产物
         id: windows_build
         run: pnpm build:windows

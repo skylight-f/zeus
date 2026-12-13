@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { mkdir, open, readFile, stat } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
+import { assertDistributionVersions, distributionArtifactPrefix } from './desktop-distribution.mjs';
 import { generateReleaseManifest } from './generate-release-manifest.mjs';
 import { assertPackagedPreloadEntrypoint, assertPackagedRendererEntrypoint } from './verify-packaged-app-health.mjs';
 import { archivePackageSymbols } from './archive-package-symbols.mjs';
@@ -17,7 +18,8 @@ const compileOnly = process.argv.includes('--compile-only');
 const arch = process.arch;
 /** 当前 pnpm 入口由包脚本传入，Windows 不经过 cmd 的二次参数解析。 */
 const pnpmEntry = process.env.npm_execpath;
-/** 当前包使用的 Electron 版本及应用版本只有根清单这一来源。 */
+/** Electron 来自根依赖，安装器与应用元数据共用 Astra 发行版本。 */
+const version = assertDistributionVersions();
 const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
 /** Windows 安装器统一使用正式 Astra 身份和输出目录。 */
 const output = resolve(root, process.env.ASTRA_PACKAGE_OUTPUT_DIR || 'dist');
@@ -46,13 +48,14 @@ await run(
     '--config',
     'electron-builder.windows.yml',
     `--config.electronVersion=${manifest.devDependencies.electron}`,
+    `--config.extraMetadata.version=${version}`,
     `--config.directories.output=${output}`,
     `--config.forceCodeSigning=${requireSignature}`,
   ],
   join(root, 'apps/desktop'),
 );
 /** 安装器必须实际存在且非空；原生资源必须出现在解包后的物理目录。 */
-const installerName = `Astra-${manifest.version}-win32-${arch}.exe`;
+const installerName = `${distributionArtifactPrefix}-${version}-win32-${arch}.exe`;
 if ((await stat(join(output, installerName))).size === 0) throw new Error('Windows 安装器为空。');
 /** electron-builder 对非 x64 目标使用架构后缀。 */
 const unpacked = join(output, arch === 'x64' ? 'win-unpacked' : `win-${arch}-unpacked`);
@@ -75,9 +78,9 @@ await run(
   root,
   { ASTRA_VERIFY_INSTALLER: join(output, installerName), ASTRA_VERIFY_APP: unpacked },
 );
-await generateReleaseManifest({ version: manifest.version, platform: 'win32', distDir: output, outputPath: join(output, `zeus-release-manifest-win32-${arch}.json`), signed: requireSignature });
+await generateReleaseManifest({ version, platform: 'win32', distDir: output, outputPath: join(output, `zeus-release-manifest-win32-${arch}.json`), signed: requireSignature });
 /** 在最终安装器签名和校验完成后保存对应定位文件。 */
-const symbols = await archivePackageSymbols({ asarPath, outputRoot: output, platform: 'win32', arch, variant: 'release', expectedAppVersion: manifest.version, installerPaths: [join(output, installerName)] });
+const symbols = await archivePackageSymbols({ asarPath, outputRoot: output, platform: 'win32', arch, variant: 'release', expectedAppVersion: version, installerPaths: [join(output, installerName)] });
 console.log(`Astra 定位文件已归档：${symbols}`);
 console.log(`Windows Astra ${requireSignature ? '已签名' : '未签名'}正式安装包已生成：${join(output, installerName)}`);
 

@@ -30,13 +30,11 @@ function main() {
   assertTagDoesNotExist(releaseVersion);
   validateReleaseNotes(sourceNotes, releaseVersion);
 
-  assertDistributionVersions();
-  const versionPath = join(repositoryRoot, releaseVersionPaths[0]);
-  const distributionConfig = readPackage(versionPath);
+  const currentVersion = assertDistributionVersions();
   const preparationState = resolvePreparationState({
     releaseVersion,
     baseVersion,
-    distributionConfig,
+    currentVersion,
     targetNotesPath,
     sourceNotes,
   });
@@ -56,9 +54,7 @@ function main() {
       applyCandidateChanges({
         releaseVersion,
         sourceNotes,
-        versionPath,
         targetNotesPath,
-        distributionConfig,
       });
       result = '已写入版本与 Release notes，等待人工审阅 Git 变更';
     }
@@ -109,19 +105,15 @@ function assertTagDoesNotExist(version) {
   if (result.status === 0) throw new Error(`标签 ${releaseTag(version)} 已存在，拒绝重新准备同版本。`);
 }
 
-function readPackage(path) {
-  return JSON.parse(readFileSync(path, 'utf8'));
-}
-
 function resolvePreparationState(input) {
-  if (input.distributionConfig.version === input.releaseVersion) {
+  if (input.currentVersion === input.releaseVersion) {
     if (!existsSync(input.targetNotesPath) || readFileSync(input.targetNotesPath, 'utf8') !== input.sourceNotes) {
       throw new Error('发行版本已是目标版本，但仓库 Release notes 缺失或与已审阅内容不一致。');
     }
     return 'prepared';
   }
-  if (input.distributionConfig.version !== input.baseVersion) {
-    throw new Error(`当前发行版本既不是公开基线 ${input.baseVersion}，也不是目标版本 ${input.releaseVersion}：${input.distributionConfig.version ?? 'missing'}`);
+  if (input.currentVersion !== input.baseVersion) {
+    throw new Error(`当前发行版本既不是公开基线 ${input.baseVersion}，也不是目标版本 ${input.releaseVersion}：${input.currentVersion ?? 'missing'}`);
   }
   if (existsSync(input.targetNotesPath)) {
     throw new Error(`目标 Release notes 已存在但发行版本尚未升级，拒绝覆盖：${input.targetNotesPath}`);
@@ -142,15 +134,14 @@ function assertOnlyPreparedPathsChanged(status, targetNotesPath) {
 }
 
 function applyCandidateChanges(input) {
-  const originalFiles = [
-    { path: input.versionPath, existed: true, content: readFileSync(input.versionPath, 'utf8') },
-    { path: input.targetNotesPath, existed: existsSync(input.targetNotesPath), content: existsSync(input.targetNotesPath) ? readFileSync(input.targetNotesPath, 'utf8') : '' },
-  ];
-  const nextConfig = JSON.stringify({ ...input.distributionConfig, version: input.releaseVersion }, null, 2) + '\n';
-
+  const versionFiles = releaseVersionPaths.map((relativePath) => {
+    const path = join(repositoryRoot, relativePath);
+    return { path, existed: true, content: readFileSync(path, 'utf8') };
+  });
+  const originalFiles = [...versionFiles, { path: input.targetNotesPath, existed: existsSync(input.targetNotesPath), content: existsSync(input.targetNotesPath) ? readFileSync(input.targetNotesPath, 'utf8') : '' }];
   try {
     mkdirSync(dirname(input.targetNotesPath), { recursive: true });
-    writeFileSync(input.versionPath, nextConfig);
+    for (const file of versionFiles) writeFileSync(file.path, JSON.stringify({ ...JSON.parse(file.content), version: input.releaseVersion }, null, 2) + '\n');
     writeFileSync(input.targetNotesPath, input.sourceNotes);
     run('pnpm', ['exec', 'prettier', '--check', ...releaseVersionPaths]);
     run('git', ['diff', '--check', '--', ...releaseVersionPaths]);
@@ -185,7 +176,7 @@ function buildPlan(input) {
     '',
     '## 边界',
     '',
-    '- 本命令只更新独立发行配置版本和目标 Release notes，上游包版本保持不变。',
+    '- 同步更新根包、桌面包和发行配置中的 Astra 版本，并写入目标 Release notes。',
     '- 本命令不创建分支、提交、PR、标签、GitHub Release 或 Homebrew Tap 变更。',
     '- 写入后必须人工审阅 Git 变更，再进入本地发布门禁。',
     '',

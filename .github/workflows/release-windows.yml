@@ -4,13 +4,13 @@ name: Release Windows
 on:
   workflow_dispatch:
     inputs:
-      # 候选必须固定，重试不能悄悄换为后续 main。
+      # 候选必须固定，重试不能悄悄换为后续提交。
       commit_sha:
         description: 要构建的 40 位固定候选提交
         required: true
       # 上传只使用已有稳定 Release，不创建或移动标签。
       tag:
-        description: 与候选 package.json 一致的目标标签
+        description: 与候选发行版本 一致的目标标签
         required: true
       publish_release:
         description: 上传正式 Astra Windows 安装器到已有稳定 Release，签名状态按实际凭据记录
@@ -35,30 +35,17 @@ concurrency:
 
 jobs:
   preflight:
-    # 只允许官方仓库使用发行凭据。
-    if: ${{ github.repository == 'imchenway/zeus' }}
+    # 只允许Astra 仓库使用发行凭据。
+    if: ${{ github.repository == 'skylight-f/zeus' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           ref: ${{ inputs.commit_sha }}
-      - name: 校验正式分发身份和 OSS 配置
-        if: ${{ inputs.publish_release }}
-        env:
-          RELEASE_TAG: ${{ inputs.tag }}
-          # 补发与主发布使用相同的官方分发目标。
-          ALIYUN_OIDC_PROVIDER_ARN: ${{ vars.ALIYUN_OIDC_PROVIDER_ARN }}
-          ALIYUN_ROLE_ARN: ${{ vars.ALIYUN_ROLE_ARN }}
-          ASTRA_OSS_BUCKET: ${{ vars.ASTRA_OSS_BUCKET || vars.ZEUS_OSS_BUCKET }}
-          ASTRA_OSS_REGION: ${{ vars.ASTRA_OSS_REGION || vars.ZEUS_OSS_REGION }}
-          ASTRA_DOWNLOAD_BASE_URL: ${{ vars.ASTRA_DOWNLOAD_BASE_URL || vars.ZEUS_DOWNLOAD_BASE_URL }}
-        run: |
-          if [ "$GITHUB_REF" != 'refs/heads/main' ]; then
-            echo '正式补发的 OIDC 身份只允许 main 分支。' >&2
-            exit 1
-          fi
-          node scripts/publish-release-cdn.mjs validate
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - name: 核对固定候选与版本
         env:
           RELEASE_COMMIT: ${{ inputs.commit_sha }}
@@ -68,7 +55,7 @@ jobs:
             echo 'Windows 构建必须使用完整、准确的候选提交。' >&2
             exit 1
           fi
-          if [ "$RELEASE_TAG" != "v$(node -p "require('./package.json').version")" ]; then
+          if [ "$RELEASE_TAG" != "$(node scripts/distribution-config.mjs --tag)" ]; then
             echo 'Windows 目标标签与候选版本不一致。' >&2
             exit 1
           fi
@@ -79,6 +66,10 @@ jobs:
           RELEASE_COMMIT: ${{ inputs.commit_sha }}
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
+          if [ "$GITHUB_REF" != "refs/heads/$(node -p "require('./packages/distribution/src/config.json').releaseBranch")" ]; then
+            echo '仅允许从 Astra 发行分支补发。' >&2
+            exit 1
+          fi
           remote_tag_commit="$(git ls-remote --tags origin "refs/tags/$RELEASE_TAG^{}" | awk '{print $1}')"
           if [ -z "$remote_tag_commit" ]; then
             remote_tag_commit="$(git ls-remote --tags origin "refs/tags/$RELEASE_TAG" | awk '{print $1}')"
@@ -123,43 +114,15 @@ jobs:
       WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
       WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
 
-  # 两个发布入口共用同一组并发上传作业，macOS 安装包取自既有 Release。
-  stage-cdn:
+  publish:
     if: ${{ inputs.publish_release }}
     needs: [preflight, verify, package-windows]
     permissions:
-      contents: read
-      actions: read
-      id-token: write
-    uses: ./.github/workflows/stage-release-cdn.yml
-    with:
-      commit_sha: ${{ inputs.commit_sha }}
-      tag: ${{ inputs.tag }}
-      macos_from_release: true
-
-  # 只追加本平台资产；macOS 发布、Release notes 和 Homebrew 均由原有流程维护。
-  publish:
-    if: ${{ inputs.publish_release }}
-    needs: [preflight, verify, package-windows, stage-cdn]
-    runs-on: ubuntu-latest
-    # 两个发布入口共用串行组，稳定清单不会被并发补发覆盖。
-    concurrency:
-      group: astra-stable-release-distribution
-      cancel-in-progress: false
-    permissions:
       contents: write
-      # 只有正式分发作业能申请短期阿里云身份。
-      id-token: write
+    runs-on: ubuntu-latest
     env:
-      GH_TOKEN: ${{ github.token }}
       RELEASE_COMMIT: ${{ inputs.commit_sha }}
       RELEASE_TAG: ${{ inputs.tag }}
-      # 非密钥配置复用仓库 Variables。
-      ALIYUN_OIDC_PROVIDER_ARN: ${{ vars.ALIYUN_OIDC_PROVIDER_ARN }}
-      ALIYUN_ROLE_ARN: ${{ vars.ALIYUN_ROLE_ARN }}
-      ASTRA_OSS_BUCKET: ${{ vars.ASTRA_OSS_BUCKET || vars.ZEUS_OSS_BUCKET }}
-      ASTRA_OSS_REGION: ${{ vars.ASTRA_OSS_REGION || vars.ZEUS_OSS_REGION }}
-      ASTRA_DOWNLOAD_BASE_URL: ${{ vars.ASTRA_DOWNLOAD_BASE_URL || vars.ZEUS_DOWNLOAD_BASE_URL }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -168,80 +131,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: 并发下载 Windows 原构建和已有 macOS 制品
+      - name: 下载同一候选的 Windows 双架构产物
+        uses: actions/download-artifact@v4
+        with:
+          pattern: astra-windows-${{ inputs.commit_sha }}-*
+          merge-multiple: true
+          path: dist
+      - name: 核对标签并合并 Windows 更新清单
         run: |
-          mkdir -p dist
-          # 三个进程写入不同文件，失败后也等待其他下载结束。
-          pids=()
-          for arch in x64 arm64; do
-            gh run download "$GITHUB_RUN_ID" --repo imchenway/zeus --name "astra-windows-$RELEASE_COMMIT-$arch" --dir dist &
-            pids+=("$!")
-          done
-          gh release download "$RELEASE_TAG" --repo imchenway/zeus --pattern "Astra-${RELEASE_TAG#v}-arm64.dmg" --pattern zeus-release-manifest.json --dir dist &
-          pids+=("$!")
-          status=0
-          for pid in "${pids[@]}"; do
-            wait "$pid" || status=1
-          done
-          exit "$status"
-      - name: 合并并复核官方 Windows 清单
-        run: node scripts/assemble-windows-release.mjs dist
-      - name: 重新核对标签与稳定发行
-        run: |
-          remote_tag_commit="$(git ls-remote --tags origin "refs/tags/$RELEASE_TAG^{}" | awk '{print $1}')"
-          if [ -z "$remote_tag_commit" ]; then
-            remote_tag_commit="$(git ls-remote --tags origin "refs/tags/$RELEASE_TAG" | awk '{print $1}')"
-          fi
-          if [ "$remote_tag_commit" != "$RELEASE_COMMIT" ]; then
-            echo '构建期间目标标签已变化，未上传 Windows 产物。' >&2
+          if [ "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")" != "$RELEASE_COMMIT" ]; then
+            echo '构建期间发行标签已变化。' >&2
             exit 1
           fi
-          gh release view "$RELEASE_TAG" --json tagName,isDraft,isPrerelease |
-            jq -e --arg tag "$RELEASE_TAG" '.tagName == $tag and .isDraft == false and .isPrerelease == false'
-      - name: 安装固定版本 OSS 上传工具
-        uses: ./.github/actions/setup-release-oss
-      - name: 申请清单准备身份
-        id: oss_stage_identity
-        uses: aliyun/configure-aliyun-credentials-action@1e5248c8d5d93a8781ac344a68e19a43341e79e6
-        with:
-          oidc-provider-arn: ${{ vars.ALIYUN_OIDC_PROVIDER_ARN }}
-          role-to-assume: ${{ vars.ALIYUN_ROLE_ARN }}
-          audience: sts.aliyuncs.com
-          role-session-expiration: 1800
-      - name: 准备并核验 CDN 固定版本制品
+          node scripts/assemble-windows-release.mjs dist
+          node scripts/distribution-config.mjs --manifest dist/zeus-release-manifest-win32.json
+      - name: 只向已有稳定发行补齐 Windows 安装包及清单
         env:
-          OSS_ACCESS_KEY_ID: ${{ steps.oss_stage_identity.outputs.aliyun-access-key-id }}
-          OSS_ACCESS_KEY_SECRET: ${{ steps.oss_stage_identity.outputs.aliyun-access-key-secret }}
-          OSS_SESSION_TOKEN: ${{ steps.oss_stage_identity.outputs.aliyun-security-token }}
-        run: node scripts/publish-release-cdn.mjs prepare-manifests dist
-      - name: 上传并核对 Windows 资产，最后公开更新清单
-        run: |
-          version="$(node -p "require('./package.json').version")"
-          # 两个安装包并发上传并核验完成后，才公开 Windows 更新清单。
-          node scripts/publish-release-assets.mjs dist win32
-          echo "Windows 两个架构和更新清单已核对：$RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"
-      - name: 刷新稳定清单写入身份
-        id: oss_activate_identity
-        # 官方 MIT Action 固定到不可变提交。
-        uses: aliyun/configure-aliyun-credentials-action@1e5248c8d5d93a8781ac344a68e19a43341e79e6
-        with:
-          oidc-provider-arn: ${{ vars.ALIYUN_OIDC_PROVIDER_ARN }}
-          role-to-assume: ${{ vars.ALIYUN_ROLE_ARN }}
-          audience: sts.aliyuncs.com
-          role-session-expiration: 1800
-      - name: 核对发布正文并激活 CDN 稳定清单
-        env:
-          # 上传只使用本次 OIDC 换取的短期凭据。
-          OSS_ACCESS_KEY_ID: ${{ steps.oss_activate_identity.outputs.aliyun-access-key-id }}
-          OSS_ACCESS_KEY_SECRET: ${{ steps.oss_activate_identity.outputs.aliyun-access-key-secret }}
-          OSS_SESSION_TOKEN: ${{ steps.oss_activate_identity.outputs.aliyun-security-token }}
-        run: |
-          gh release edit "$RELEASE_TAG" --repo imchenway/zeus --notes-file "releases/$RELEASE_TAG.md" &
-          notes_pid=$!
-          node scripts/publish-release-cdn.mjs activate dist &
-          cdn_pid=$!
-          status=0
-          for pid in "$notes_pid" "$cdn_pid"; do
-            wait "$pid" || status=1
-          done
-          exit "$status"
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/publish-release-assets.mjs dist win32

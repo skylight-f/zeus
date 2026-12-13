@@ -61,7 +61,9 @@ pnpm verify:publish
 pnpm verify:release
 ```
 
-`verify:release` 默认先执行 `verify:publish`，随后执行 `package:mac:release` 并核对正式产物。它会生成 DMG，适用于明确要求正式出包或发布的场景。Windows 的构建与安装器检查见 [Windows 正式构建工作流](.github/workflows/build-windows-release.yml)。
+`verify:release` 默认先执行 `verify:publish`，随后执行 `package:mac:release` 并核对正式产物。它会生成 DMG，适用于明确要求正式出包或发布的场景。
+
+Astra 以根 `package.json` 为主版本。准备候选时，桌面包与发行配置同步更新。[自动发布](.github/workflows/release.yml) 对同一提交并行构建 macOS Apple Silicon、Windows x64 和 Windows ARM64 安装包，全部通过后才发布三个安装包与两份平台更新清单。普通 CI 的 `pnpm build:windows` 只做编译检查。需要单独生成 Windows 附件时，在 [Release Windows](.github/workflows/release-windows.yml) 选择 `develop`，填写固定提交和对应的 `skylight-v` 标签，启用 `build_installers` 并保持 `publish_release` 关闭。
 
 依赖审计按需单独运行 `pnpm security:audit`，不放进每次普通推送和实用发布的自动门禁。
 

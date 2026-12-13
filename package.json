@@ -1,6 +1,6 @@
 {
   "name": "astra",
-  "version": "0.5.0",
+  "version": "0.1.60",
   "private": true,
   "type": "module",
   "scripts": {
@@ -22,7 +22,6 @@
     "release:publish": "node scripts/publish-release.mjs",
     "verify:publish": "node scripts/verify-publish.mjs",
     "verify:release-remote-read": "node scripts/verify-release-remote-read-resilience.mjs",
-    "verify:release-cdn": "node --import tsx scripts/verify-release-cdn.mjs",
     "verify:release": "bash scripts/verify-release.sh",
     "verify:architecture": "node --import tsx scripts/verify-architecture-governance.ts",
     "verify:model-reasoning-profile": "tsx scripts/verify-model-reasoning-profile.ts",
@@ -56,8 +55,7 @@
     "package:windows": "pnpm --filter @astra/desktop package:windows",
     "package:windows:release": "pnpm --filter @astra/desktop package:windows:release",
     "release:config": "node scripts/distribution-config.mjs",
-    "release:distribution:prepare": "node scripts/prepare-distribution-release.mjs",
-    "upstream:check": "node scripts/sync-upstream.mjs"
+    "release:distribution:prepare": "node scripts/prepare-distribution-release.mjs"
   },
   "dependencies": {
     "@fastify/websocket": "^11.3.1",
