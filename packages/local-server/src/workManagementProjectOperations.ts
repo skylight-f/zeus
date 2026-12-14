@@ -1,5 +1,5 @@
 import { accessSync, constants as fsConstants, existsSync, mkdirSync, realpathSync, statSync } from 'node:fs';
-import { temporaryWorkspaceId } from '@astra/shared';
+import { automationWorkspaceId, isManagedWorkspaceId, temporaryWorkspaceId } from '@astra/shared';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { createDefaultProjectConfig, type ProjectConfigSnapshot } from './projectCore.js';
 import type { AppendAuditLogInput, ProjectRepository, ProjectSharedPathRepository, AstraProjectRecord, AstraProjectSharedPathRecord } from '@astra/storage';
@@ -41,6 +41,14 @@ interface ProjectOperationPorts {
 /** 项目写模型：路径身份、默认配置、共享目录和审计在同一 Core transaction 中提交。 */
 export class WorkManagementProjectOperations {
   constructor(private readonly ports: ProjectOperationPorts) {}
+
+  /** 只为会话提供稳定归属，不对内部目录执行项目仓库发现。 */
+  ensureAutomationWorkspace(directory: string): AstraProjectRecord {
+    const localPath = requireReadableProjectDirectory(directory);
+    const workspace = this.ports.projects.getById(automationWorkspaceId) ?? this.ports.projects.create({ id: automationWorkspaceId, name: '自动化会话', localPath });
+    if (workspace.id !== automationWorkspaceId || workspace.localPath !== localPath) throw routeError(409, 'ASTRA_AUTOMATION_SESSION_CONFLICT', '自动化工作目录归属不一致。');
+    return workspace;
+  }
 
   create(input: CreateProjectCommandInput, projectId: string, context: WorkManagementTaskCommandContext): AstraProjectRecord {
     // 旧项目默认模板已退役，拒绝新写入，历史引用只保留在数据导出中。
@@ -124,7 +132,7 @@ export class WorkManagementProjectOperations {
 
   /** 默认工作区只禁止用户修改容器，仓库发现等正常初始化仍可读取。 */
   private requireMutableProject(projectId: string): AstraProjectRecord {
-    if (projectId === temporaryWorkspaceId) throw routeError(409, 'ASTRA_TEMPORARY_WORKSPACE_MANAGED', 'Temporary workspace is managed by Astra');
+    if (isManagedWorkspaceId(projectId)) throw routeError(409, 'ASTRA_TEMPORARY_WORKSPACE_MANAGED', 'This workspace is managed by Astra');
     return this.requireProject(projectId);
   }
 
@@ -144,6 +152,18 @@ export class WorkManagementProjectOperations {
       payload: { projectId: project.id, commandId: context.commandId, ...payload },
     });
   }
+}
+
+/** 工作目录只从宿主数据根派生，拒绝经符号链接落入用户项目。 */
+export function ensureSessionDirectory(dataRoot: string, kind: 'automations' | 'knowledge'): string {
+  const root = realpathSync(dataRoot);
+  const workspaces = join(root, 'workspaces');
+  const directory = join(workspaces, kind);
+  for (const path of [workspaces, directory]) {
+    mkdirSync(path, { recursive: true, mode: 0o700 });
+    if (realpathSync(path) !== path) throw new Error('Astra 内部会话目录归属不一致。');
+  }
+  return directory;
 }
 
 function requireReadableProjectDirectory(value: string): string {

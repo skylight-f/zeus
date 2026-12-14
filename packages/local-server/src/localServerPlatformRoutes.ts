@@ -68,7 +68,7 @@ import {
 } from '@astra/git-core';
 import { normalizeProjectConfig, type ProjectConfigSnapshot, type UpdateProjectConfigBody } from './projectCore.js';
 import { getSecretPresenceLabel } from './securityCore.js';
-import { automationEventTaskMissing, isCodexServiceTierId, resolveAutomationTaskSelection, temporaryWorkspaceId, type TaskAttachmentReference, type TaskPushParentAttachmentOption } from '@astra/shared';
+import { automationEventTaskMissing, automationWorkspaceId, isCodexServiceTierId, resolveAutomationTaskSelection, temporaryWorkspaceId, type TaskAttachmentReference, type TaskPushParentAttachmentOption } from '@astra/shared';
 import {
   AutomationRunRepository,
   AutomationTaskRepository,
@@ -232,7 +232,7 @@ import { WorkManagementCommandApplication, workManagementCommandTypes, workManag
 import { registerWorkManagementCoreCommandRoutes } from './workManagementCoreCommandRoutes.js';
 import { WorkManagementCoreOperations } from './workManagementCoreOperations.js';
 import { registerWorkManagementProjectCommandRoutes } from './workManagementProjectCommandRoutes.js';
-import { WorkManagementProjectOperations } from './workManagementProjectOperations.js';
+import { ensureSessionDirectory, WorkManagementProjectOperations } from './workManagementProjectOperations.js';
 import { WorkManagementQueryApplication } from './workManagementQueryApplication.js';
 import { registerWorkManagementQueryRoutes } from './workManagementQueryRoutes.js';
 import { registerWorkManagementTaskCommandRoutes } from './workManagementTaskCommandRoutes.js';
@@ -1630,7 +1630,12 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     ocrExecutable: options.knowledgeOcrExecutable,
     models: modelConnections,
     loadModels: async (modelId) => (await loadTextGenerationModels(modelId, 'text')).items,
-    codexOptions: () => ({ commandPath: currentCodexRuntimeCommandPath(), codexHome: options.codexHome ?? dataLayout.codexHome, ...(codexExternalAgentHome ? { externalAgentHome: codexExternalAgentHome } : {}) }),
+    codexOptions: () => ({
+      workingDirectory: ensureSessionDirectory(dataLayout.root, 'knowledge'),
+      commandPath: currentCodexRuntimeCommandPath(),
+      codexHome: options.codexHome ?? dataLayout.codexHome,
+      ...(codexExternalAgentHome ? { externalAgentHome: codexExternalAgentHome } : {}),
+    }),
     redact: (text) => redactSensitiveText(text).text,
     readOnly: Boolean(readOnlyValidation),
     canWrite: () => executionHostMutationFence.state() === 'open' && db.storageHealthSnapshot().writesAllowed,
@@ -1981,7 +1986,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
   }));
 
   server.get('/api/dashboard', async (): Promise<DashboardSnapshot> => {
-    const currentProjects = projects.list();
+    const currentProjects = projects.list().filter((project) => project.id !== automationWorkspaceId);
     const boundPort = getBoundPort();
     return {
       app: 'Astra',
@@ -3918,6 +3923,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     runs: automationRuns,
     tasks: automationTasks,
     conversations,
+    submissions: conversationSubmissions,
     projects,
     workRuns: taskWorkRuns,
     legacyExecutions: digitalEmployeeExecutions,
@@ -4025,7 +4031,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     tasks: automationTasks,
     runs: automationRuns,
     now: automationNow,
-    ensureTemporaryWorkspace: ensureAutomationTemporaryWorkspace,
+    ensureWorkspace: () => workManagementProjectOperations.ensureAutomationWorkspace(ensureSessionDirectory(dataLayout.root, 'automations')),
     kick: () => automationScheduler?.kick(),
     publish: publishNativeConversationEvent,
     readOnly: Boolean(readOnlyValidation),

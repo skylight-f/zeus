@@ -6,9 +6,9 @@
 
 本地优先的 AI 研发工作台 · macOS / Windows
 
-[官网](https://zeus-ai-workbench.imchenway.chatgpt.site/) · [下载](#下载与安装) · [升级](#升级-astra) · [产品导览](https://zeus-ai-workbench.imchenway.chatgpt.site/tour.html) · [问题反馈](https://github.com/skylight-f/zeus/issues)
+[官网](https://zeus-ai-workbench.imchenway.chatgpt.site/) · [下载](#下载与安装) · [升级](#升级-astra) · [产品导览](https://zeus-ai-workbench.imchenway.chatgpt.site/tour.html) · [问题反馈](https://github.com/skylight-f/Astra/issues)
 
-[![Latest release](https://img.shields.io/github/v/release/skylight-f/zeus?style=flat-square&color=7560D8&label=release)](https://github.com/skylight-f/zeus/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/skylight-f/Astra?style=flat-square&color=7560D8&label=release)](https://github.com/skylight-f/Astra/releases/latest)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-7560D8?style=flat-square)](COPYING)
 
 <a href="https://zeus-ai-workbench.imchenway.chatgpt.site/">
@@ -41,7 +41,7 @@ Astra 将项目任务、AI 会话、源码编辑、Git 和自动化协作整合�
 
 ## 本地知识库
 
-从左侧进入「知识库」，在左下角新建或切换知识库。点旁边的「知识库信息」可查看关联目录、编辑或删除当前库。侧栏按目录层级展示文档，点击文档可在右侧阅读。通过侧栏顶部的快捷入口或右上角的「知识库工具」打开检索、问答或知识图谱，点击「返回资料」继续阅读。
+从左侧进入「知识库」，在左下角新建或切换知识库。点旁边的「知识库信息」可查看关联目录、编辑或删除当前库。侧栏按目录层级展示文档，点击文档可在右侧阅读。通过侧栏顶部的快捷入口或右上角的「知识库工具」打开检索、问答或知识图谱，点击「返回资料」继续阅读。知识库问答与图谱生成使用 Codex 时，工作目录固定在 Astra 数据目录下的 `workspaces/knowledge`。
 
 在侧栏顶部可以录入文档或 FAQ，也可导入 PDF、扫描图片、Word（DOCX）、Markdown 和 UTF-8 文本文件。macOS 使用系统 OCR。在没有系统 OCR 的环境，扫描件可使用本机 Ollama 的视觉模型。资料和索引保存在本机，可以从检索结果打开原文。
 
@@ -58,7 +58,7 @@ Astra 将项目任务、AI 会话、源码编辑、Git 和自动化协作整合�
   - 输入框上方可编辑、删除和排序排队消息。要引导其中一条，先将它移到队首。灰字建议可按 `Tab` 采纳后继续编辑，按 `Esc` 忽略。
 - **数字员工**：为员工配置工作方式、模型、技能和记忆，复用不同角色的工作设置。
 - **可视化团队**：把员工拖入画布、连接依赖、配置节点，在运行视图中查看分工进度与交付。
-- **自动化** 支持按时间或任务事件触发。可在会话中要求创建规则，也可从自动化列表打开专属会话，查看最近运行、修改指令或调整排程。默认动作在同一会话中连续执行，员工和项目任务保留各自的执行记录。更换首个项目会切换到该项目的独立会话。
+- **自动化** 支持按时间或任务事件触发。可在会话中要求创建规则，也可从自动化列表打开专属会话，查看最近运行、修改指令或调整排程。默认动作在同一会话中连续执行，员工和项目任务保留各自的执行记录。自动化会话使用 Astra 数据目录下的 `workspaces/automations`，调整目标项目或顺序不会切换会话。
 - **Skills 与插件**：从本地目录或 Git 仓库安装扩展，按工作类型配置默认技能，管理插件提供的 MCP 工具与应用连接。
 
 还可以按需连接 **Telegram 私聊机器人**，绑定项目与执行角色，并配置远程审批。
@@ -67,7 +67,7 @@ Astra 将项目任务、AI 会话、源码编辑、Git 和自动化协作整合�
 
 ## 下载与安装
 
-在 [Astra 最新发布](https://github.com/skylight-f/zeus/releases/latest)下载当前系统对应的安装包。
+在 [Astra 最新发布](https://github.com/skylight-f/Astra/releases/latest)下载当前系统对应的安装包。
 
 Windows 10 22H2 和 Windows 11 用户可在「设置 → 系统 → 系统信息」查看系统类型。Intel 或 AMD 电脑下载 `win32-x64.exe` 结尾的安装包，ARM 电脑下载 `win32-arm64.exe` 结尾的安装包。
 
@@ -100,7 +100,7 @@ brew update && brew upgrade --cask skylight-f/tap/astra
 
 升级后可运行 `brew list --cask --versions astra` 查看已安装版本。
 
-在「设置 → 发布与更新」点击「检查更新」，或选择菜单栏的「Astra → 检查更新…」，都能打开同一个更新窗口。发现匹配的安装包后，Astra 会自动下载并校验，安装前会请你确认。也可以先退出 Astra，再下载并安装对应系统与架构的安装包。更新内容、签名和公证状态见对应版本的发布说明和清单。[查看最新发布](https://github.com/skylight-f/zeus/releases/latest)
+在「设置 → 发布与更新」点击「检查更新」，或选择菜单栏的「Astra → 检查更新…」，都能打开同一个更新窗口。发现匹配的安装包后，Astra 会自动下载并校验，安装前会请你确认。也可以先退出 Astra，再下载并安装对应系统与架构的安装包。更新内容、签名和公证状态见对应版本的发布说明和清单。[查看最新发布](https://github.com/skylight-f/Astra/releases/latest)
 
 ## 开始使用
 
@@ -118,8 +118,8 @@ Astra 采用本地优先的工作方式。使用外部模型、插件或集成�
 建议使用 **Node.js 24.x** 和 **pnpm 10.31.0**，支持范围见 [package.json](package.json)。
 
 ```bash
-git clone --branch develop https://github.com/skylight-f/zeus.git
-cd zeus
+git clone --branch develop https://github.com/skylight-f/Astra.git
+cd Astra
 pnpm install --frozen-lockfile
 pnpm dev
 ```
@@ -158,7 +158,7 @@ pnpm verify:publish
 
 欢迎报告问题、讨论需求和提交改进。
 
-- **问题与建议**：[创建 Issue](https://github.com/skylight-f/zeus/issues/new/choose)，附上版本、系统和复现步骤。
+- **问题与建议**：[创建 Issue](https://github.com/skylight-f/Astra/issues/new/choose)，附上版本、系统和复现步骤。
 - **代码与文档贡献**：先阅读[贡献指南](CONTRIBUTING.md)。
 - **源码入口与数据流**：参见 [架构与领域边界](CONTEXT-MAP.md)。
 - **安全问题**：按[安全政策](SECURITY.md)私下报告，请勿在公开 Issue 中粘贴凭据或私有项目内容。

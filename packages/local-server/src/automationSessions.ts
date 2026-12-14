@@ -1,6 +1,6 @@
 import { automationSessionId } from '@astra/storage';
 import { createHash } from 'node:crypto';
-import { temporaryWorkspaceId, parseAutomationWeekdays } from '@astra/shared';
+import { automationWorkspaceId, isManagedWorkspaceId, parseAutomationWeekdays } from '@astra/shared';
 import type { AutomationTaskRecord, ConversationRepository, AutomationTriggerConfig, AutomationTriggerKind, UpdateAutomationTaskInput } from '@astra/storage';
 import type { BrowserAutomationToolCall, BrowserAutomationToolResult } from './browserAutomation.js';
 import type { RegisterAutomationRoutesOptions } from './automationRoutes.js';
@@ -8,7 +8,8 @@ import { AutomationMutationApplication } from './automationMutationApplication.j
 import { computeNextRun } from './automationScheduler.js';
 
 export type AutomationSessions = ReturnType<typeof createAutomationSessions>;
-type Options = Pick<RegisterAutomationRoutesOptions, 'db' | 'tasks' | 'runs' | 'now' | 'kick' | 'ensureTemporaryWorkspace'> & {
+type Options = Pick<RegisterAutomationRoutesOptions, 'db' | 'tasks' | 'runs' | 'now' | 'kick'> & {
+  ensureWorkspace(): { id: string };
   conversations: ConversationRepository;
   turns: import('@astra/storage').ConversationTurnRepository;
   requests: import('@astra/storage').ConversationServerRequestRepository;
@@ -20,11 +21,11 @@ type Options = Pick<RegisterAutomationRoutesOptions, 'db' | 'tasks' | 'runs' | '
 export function createAutomationSessions(options: Options) {
   const { tasks, conversations, db } = options;
   const application = new AutomationMutationApplication(db);
-  function ensure(id: string, projectIds: string[]) {
+  function ensure(id: string) {
     const task = tasks.getById(id);
     if (!task) throw new Error('ASTRA_AUTOMATION_CONFIG_NOT_FOUND: 自动化不存在。');
-    const projectId = projectIds[0] ?? options.ensureTemporaryWorkspace('session:' + id).id;
-    const conversationId = automationSessionId(id, projectId);
+    const projectId = options.ensureWorkspace().id;
+    const conversationId = automationSessionId(id);
     const existing = conversations.getRecordById(conversationId);
     if (existing && (existing.originKind !== 'automation' || existing.projectId !== projectId)) throw new Error('ASTRA_AUTOMATION_SESSION_CONFLICT: 自动化会话归属不一致。');
     if (!existing) {
@@ -52,7 +53,7 @@ export function createAutomationSessions(options: Options) {
       permissionMode,
       action: task.action.kind,
       projectIds,
-      conversationId: automationSessionId(id, projectIds[0] ?? temporaryWorkspaceId),
+      conversationId: automationSessionId(id),
       runs: options.runs.listByAutomation(id, 10).map(({ scheduledAt, status, errorMessage, executionReferences }) => ({ scheduledAt, status, errorMessage, executionReferences })),
     };
   }
@@ -61,8 +62,7 @@ export function createAutomationSessions(options: Options) {
     const conversation = conversations.getRecordById(input.conversationId);
     if (!conversation || conversation.archived) throw new Error('当前会话不可用。');
     const { projectId } = conversation;
-    const bound =
-      conversation.originKind === 'automation' ? tasks.list().find((task) => automationSessionId(task.id, projectId) === conversation.id && (tasks.listTargets(task.id)[0]?.projectId ?? temporaryWorkspaceId) === projectId) : undefined;
+    const bound = conversation.originKind === 'automation' && projectId === automationWorkspaceId ? tasks.list().find((task) => automationSessionId(task.id) === conversation.id) : undefined;
     const reply = (data: unknown): BrowserAutomationToolResult => ({ success: true, contentItems: [{ type: 'inputText', text: JSON.stringify(data) }] });
     if (input.tool === 'automation_inspect') return reply(bound ? info(bound) : { bound: false, projectId });
     const create = input.tool === 'automation_create';
@@ -90,7 +90,7 @@ export function createAutomationSessions(options: Options) {
       let saved: AutomationTaskRecord;
       if (create) {
         if (!changes.name || !changes.prompt || !changes.triggerKind) throw new Error('请提供名称、完整指令和触发方式。');
-        saved = tasks.create({ ...changes, name: changes.name, prompt: changes.prompt, projectIds: projectId === temporaryWorkspaceId ? [] : [projectId], permissionMode: 'read-only', action: { kind: 'conversation', employeeId: null } });
+        saved = tasks.create({ ...changes, name: changes.name, prompt: changes.prompt, projectIds: isManagedWorkspaceId(projectId) ? [] : [projectId], permissionMode: 'read-only', action: { kind: 'conversation', employeeId: null } });
       } else {
         if (!bound || bound.migrationIssue) throw new Error('请打开目标自动化的专属会话，旧规则需先在自动化页核对。');
         if (args.expectedRevision !== bound.revision) throw new Error('配置已更改，请重新读取后核对。');
@@ -107,10 +107,7 @@ export function createAutomationSessions(options: Options) {
         if (saved.triggerKind === 'once' && !next) throw new Error('一次性自动化需要未来的执行时间。');
         tasks.setNextRun(saved.id, next);
       }
-      ensure(
-        saved.id,
-        tasks.listTargets(saved.id).map((t) => t.projectId),
-      );
+      ensure(saved.id);
       return { statusCode: 200, body: info(tasks.getById(saved.id)!) };
     });
     options.publish('automation.rule.changed', { conversationId: conversation.id });

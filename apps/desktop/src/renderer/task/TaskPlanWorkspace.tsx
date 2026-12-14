@@ -2,6 +2,7 @@ import {
   formatTaskManagementStatusLabel,
   normalizeTaskSchedule,
   taskScheduleDate,
+  taskScheduleDay,
   temporaryWorkspaceId,
   type TaskManagementStatusDefinition,
   type TaskSchedule,
@@ -229,6 +230,7 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
         kind: planKindsByZentao[item.kind],
         parentId: item.storyId ? linkedStories.get(item.storyId) : undefined,
         schedule,
+        complete: ['done', 'closed', 'cancel'].includes(item.status),
         status: zentaoStatusLabel(item, lang),
         sourceUrl: item.sourceUrl,
         onOpen: () => void openSource(item.sourceUrl),
@@ -236,7 +238,13 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
     }
   }
   const awaiting = timelineItems.filter((item) => !item.schedule);
-  const timelineRows = !onlyUnscheduled ? groupTimelineRows(timelineItems, timelineById, firstDate, lastDate, collapsed) : [];
+  let fitFirst: number | null = null;
+  for (const item of timelineItems) {
+    if (!item.schedule || item.complete) continue;
+    const start = taskScheduleDay(item.schedule.startDate);
+    if (start !== null && (fitFirst === null || start - 3 < fitFirst)) fitFirst = start - 3;
+  }
+  const timelineRows = !onlyUnscheduled ? groupTimelineRows(timelineItems, timelineById, collapsed) : [];
   const selectedItem = selectedId ? byId.get(selectedId) : undefined;
   const selected = selectedItem && isInZentaoScope(selectedItem) ? selectedItem : undefined;
   const hasDetails = Boolean(selected);
@@ -593,6 +601,7 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
             period={period}
             onRangeChange={setVisibleRange}
             rows={timelineRows}
+            fitFirst={fitFirst}
             onlyUnscheduled={onlyUnscheduled}
             unscheduled={awaiting}
             selectedId={selectedId}
@@ -812,10 +821,10 @@ function ZentaoPlanScope({
   );
 }
 
-function groupTimelineRows(items: PlanTimelineItem[], byId: ReadonlyMap<string, PlanTimelineItem>, firstDate: string, lastDate: string, collapsed: ReadonlySet<string>): PlanTimelineRow[] {
+function groupTimelineRows(items: PlanTimelineItem[], byId: ReadonlyMap<string, PlanTimelineItem>, collapsed: ReadonlySet<string>): PlanTimelineRow[] {
   const visible = new Map<string, PlanTimelineItem>();
   for (const item of items) {
-    if (!item.schedule || item.schedule.startDate > lastDate || item.schedule.endDate < firstDate) continue;
+    if (!item.schedule) continue;
     let ancestor: PlanTimelineItem | undefined = item;
     while (ancestor && !visible.has(ancestor.id)) {
       visible.set(ancestor.id, ancestor);

@@ -36,7 +36,7 @@ concurrency:
 jobs:
   preflight:
     # 只允许Astra 仓库使用发行凭据。
-    if: ${{ github.repository == 'skylight-f/zeus' }}
+    if: ${{ github.repository == 'skylight-f/Astra' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -8,7 +8,7 @@ import type { ProjectSourceWorkspaceHandle } from '../../code/ProjectSourceWorks
 import type { GitBranchComparisonEditor, GitBranchComparisonTarget, GitSourceEditorTarget } from '../../git/gitWorkbenchTypes.js';
 import { isMacOSPlatform, platformShortcutLabel } from '../../platform.js';
 import { astraReleaseBaseUrl, toolPages } from '../../tooling/index.js';
-import { compareConversationWorkStartedDesc, describeUserFacingError, faultReportContext, temporaryWorkspaceId, type CommandRun } from '@astra/shared';
+import { compareConversationWorkStartedDesc, describeUserFacingError, faultReportContext, isManagedWorkspaceId, temporaryWorkspaceId, type CommandRun } from '@astra/shared';
 import { MotionPresence } from '../../ui/MotionPresence.js';
 import { SettingsSaveStatus, useSettingsAutosave, type SettingsSaveState } from '../../settings/useSettingsAutosave.js';
 import { FileTextIcon } from '@phosphor-icons/react/dist/csr/FileText';
@@ -776,7 +776,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
   /** 旧项目的工作树目标不能覆盖新项目源码，目录身份始终跟随所属项目。 */
   const activeSourceTarget = sourceWorkspaceTarget?.ownerProjectId === selectedProject?.id && activeProjectSection === 'code' && (activeNavTarget === 'projects' || activeNavTarget === 'conversations') ? sourceWorkspaceTarget : null;
   /** 工具只绑定当前选中的真实项目，临时会话不提供项目操作。 */
-  const projectToolsVisible = Boolean(selectedProject && selectedProject.id !== temporaryWorkspaceId);
+  const projectToolsVisible = Boolean(selectedProject && !isManagedWorkspaceId(selectedProject.id));
   /** 搜索入口和平台快捷键共用弹窗状态，项目范围在弹窗内选择。 */
   const [searchOpen, setSearchOpen] = useState(false);
   /** 所有项目源码搜索结果共用文件导航与未保存保护。 */
@@ -978,7 +978,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
         open={searchOpen}
         language={appShellSettings.appLanguage}
         onClose={() => setSearchOpen(false)}
-        onOpenProject={(project) => openProjectSection(project, project.id === temporaryWorkspaceId ? 'sessions' : 'tasks')}
+        onOpenProject={(project) => openProjectSection(project, isManagedWorkspaceId(project.id) ? 'sessions' : 'tasks')}
         onOpenTask={openSearchedTask}
         onOpenConversation={(conversation) => selectNativeConversation(conversation)}
         onOpenSourceMatch={openSourceMatch}
@@ -1164,7 +1164,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
         <ProjectWorkspaceNavigation
           project={selectedProject}
           projects={orderedProjects}
-          onSelectProject={(project) => openProjectView(project, project.id === temporaryWorkspaceId ? 'sessions' : activeProjectSection, 'source')}
+          onSelectProject={(project) => openProjectView(project, isManagedWorkspaceId(project.id) ? 'sessions' : activeProjectSection, 'source')}
           canCreateProject={projectCreationReady && !creatingProjectBusy}
           createProjectBusy={creatingProjectBusy}
           activeNavTarget={activeNavTarget}

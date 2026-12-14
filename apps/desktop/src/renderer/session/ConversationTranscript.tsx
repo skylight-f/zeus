@@ -2924,8 +2924,9 @@ export function MessageDeliveryOutcomeFeedback(props: {
     if (pausedReason === 'recovery_required' && nativeSessionErrorFrom(feedbackError)?.code === 'ASTRA_CODEX_CLOSED') {
       return zh ? 'Codex 连接已关闭，消息已暂停。' : 'The Codex connection closed and the message is paused.';
     }
-    if (explanation && explanation.action !== 'check') return explanation.message;
-    if ((unconfirmed && pausedReason !== 'recovered_unsent') || explanation?.action === 'check') return zh ? '无法获取请求结果，请重试。' : 'Unable to retrieve the request result. Please retry.';
+    // 核对操作不影响已知原因的展示，例如队首消息因工作目录缺失而暂停。
+    if (explanation) return explanation.message;
+    if (unconfirmed && pausedReason !== 'recovered_unsent') return zh ? '无法获取请求结果，请重试。' : 'Unable to retrieve the request result. Please retry.';
     return zh ? '消息尚未发送。' : 'This message has not been sent.';
   }
   const message = deliveryMessage();

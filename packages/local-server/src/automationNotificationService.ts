@@ -1,6 +1,8 @@
-import { temporaryWorkspaceId, type AutomationNotificationPage, type AutomationNotificationStatus, type NotificationPosition } from '@astra/shared';
+import { automationInteractionRequiredCode, automationWorkspaceId, temporaryWorkspaceId, type AutomationNotificationPage, type AutomationNotificationStatus, type NotificationPosition } from '@astra/shared';
+import { automationConversationStatus } from './automationScheduler.js';
 import {
   AutomationNotificationRepository,
+  automationSessionId,
   DigitalTeamNodeAttemptRepository,
   DigitalTeamWorkflowRunRepository,
   TaskWorkPlanningRepository,
@@ -9,6 +11,7 @@ import {
   type AutomationRunRepository,
   type AutomationTaskRepository,
   type ConversationRepository,
+  type ConversationSubmissionRepository,
   type DigitalEmployeeExecutionRepository,
   type ProjectRepository,
   type TaskWorkRunRepository,
@@ -25,6 +28,8 @@ export interface AutomationNotificationServiceOptions {
   tasks: AutomationTaskRepository;
   /** 会话元数据，不加载正文。 */
   conversations: ConversationRepository;
+  /** 核对旧版交互提醒所指向的原提交。 */
+  submissions: ConversationSubmissionRepository;
   /** 项目显示名称。 */
   projects: ProjectRepository;
   /** 准确员工执行身份。 */
@@ -144,7 +149,10 @@ export function createAutomationNotificationService(options: AutomationNotificat
         }
       }
     }
-    if (!run.executionReferences.length && run.conversationId) add('run', options.tasks.getRevision(run.automationRevisionId)?.projectIds[0] ?? run.projectId, run.conversationId);
+    if (!run.executionReferences.length && run.conversationId) {
+      const owner = run.conversationId === automationSessionId(run.automationId) ? automationWorkspaceId : (options.tasks.getRevision(run.automationRevisionId)?.projectIds[0] ?? run.projectId);
+      add('run', owner, run.conversationId);
+    }
     // 部分项目尚未接纳时，即使已有其他会话，也保留失败原因和恢复入口。
     if (canResume || run.status === 'dispatching')
       for (const target of run.dispatchTargets.filter((entry) => entry.status === 'pending' || entry.status === 'accepting')) add(`target:${target.projectId}`, target.projectId, null, target.reason);
@@ -171,8 +179,19 @@ export function createAutomationNotificationService(options: AutomationNotificat
     }
   }
 
+  /** 旧版将等待和取消都记为受阻。只按原提交校正显示，不重派或改写历史。 */
+  function interactionStatus(run: AutomationRunRecord) {
+    if (run.errorCode !== automationInteractionRequiredCode) return null;
+    if (run.status === 'running') return 'waiting_input';
+    if (run.status !== 'blocked' || !run.submissionId || !run.conversationId) return null;
+    const submission = options.submissions.getById(run.submissionId);
+    const conversation = options.conversations.getRecordById(run.conversationId);
+    return conversation && submission?.conversationId === conversation.id ? automationConversationStatus(submission, conversation) : 'blocked';
+  }
+
   return {
     synchronize,
+    interactionStatus,
     /** 查询前补齐源修订，之后确认才不会错过刚产生的结果。 */
     list(cursor?: string, before?: NotificationPosition): AutomationNotificationPage {
       synchronize();
@@ -185,8 +204,10 @@ export function createAutomationNotificationService(options: AutomationNotificat
         const run = options.runs.getById(item.runId);
         /** 会话删除保留通知，以便用户查看异常并手动确认。 */
         const missing = item.conversationId && (!conversation || conversation.projectId !== item.projectId);
+        const status = run && item.errorCode === automationInteractionRequiredCode ? interactionStatus(run) : null;
         return {
           ...item,
+          ...(status ? { status, errorCode: null, errorMessage: null } : {}),
           ...(missing ? { conversationId: null, errorCode: 'ASTRA_AUTOMATION_CONVERSATION_NOT_FOUND', errorMessage: '原会话已不存在或归属已变化。' } : {}),
           canResume: Boolean(run && options.runs.canResumeDispatch(run)),
         };

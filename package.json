@@ -90,12 +90,12 @@
   "license": "GPL-3.0-only",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/skylight-f/zeus.git"
+    "url": "git+https://github.com/skylight-f/Astra.git"
   },
   "bugs": {
-    "url": "https://github.com/skylight-f/zeus/issues"
+    "url": "https://github.com/skylight-f/Astra/issues"
   },
-  "homepage": "https://github.com/skylight-f/zeus#readme",
+  "homepage": "https://github.com/skylight-f/Astra#readme",
   "pnpm": {
     "overrides": {
       "esbuild": "0.28.1",

@@ -1,7 +1,17 @@
 import { applyAccentColor, subscribeAccentColor } from '../../ui/accentColor.js';
 import type { FilePreviewSourceWorkspace } from '@astra/shared';
 import { mergeTaskProjection } from '../tasks/taskQueryStore.js';
-import { compareConversationWorkStartedDesc, cloneTaskManagementStatusConfig, defaultTaskManagementStatusConfig, matchesTaskDeadline, projectTerminalOutput, type TaskDeadlineFilter, temporaryWorkspaceId } from '@astra/shared';
+import {
+  compareConversationWorkStartedDesc,
+  cloneTaskManagementStatusConfig,
+  defaultTaskManagementStatusConfig,
+  matchesTaskDeadline,
+  projectTerminalOutput,
+  type TaskDeadlineFilter,
+  automationWorkspaceId,
+  isManagedWorkspaceId,
+  temporaryWorkspaceId,
+} from '@astra/shared';
 import type { DigitalTeamEntrySelection } from '../digital-teams/DigitalTeamWorkspace.js';
 import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
 import { reuseConversationQueryValue } from '../conversations/conversationQueryReuse.js';
@@ -431,7 +441,7 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
       return { ...incoming, tasks: incoming.tasks.map((task) => mergeTaskProjection(knownTasks.get(task.id), task)) };
     });
     /** 无项目工作的技术归属可能不进入公开目录，保留已经明确加载的身份。 */
-    const nextProject = projectDetail?.id === temporaryWorkspaceId ? (incoming.projects.find((item) => item.id === projectDetail.id) ?? projectDetail) : syncRecordFromSnapshot(projectDetail, incoming.projects);
+    const nextProject = projectDetail && isManagedWorkspaceId(projectDetail.id) ? (incoming.projects.find((item) => item.id === projectDetail.id) ?? projectDetail) : syncRecordFromSnapshot(projectDetail, incoming.projects);
     /** 正在查看的临时工作成果不能被下一次目录水合替换为其他任务。 */
     const nextTask = taskDetail?.projectId === temporaryWorkspaceId && taskDetail.id === taskDetailPaneTaskId ? (incoming.tasks.find((item) => item.id === taskDetail.id) ?? taskDetail) : syncRecordFromSnapshot(taskDetail, incoming.tasks);
     setProjectDetail(nextProject);
@@ -790,7 +800,11 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
 
   const visibleProjects = useMemo(() => dedupeProjectRecordsByLocalPath(snapshot.projects), [snapshot.projects]);
   /** 项目工作区与侧栏共用冻结的小时顺序，手动置顶即时生效。 */
-  const orderedProjects = useMemo(() => orderProjects(visibleProjects, appShellSettings.pinnedProjectIds), [visibleProjects, appShellSettings.pinnedProjectIds]);
+  const orderedProjects = useMemo(() => {
+    const ordered = orderProjects(visibleProjects, appShellSettings.pinnedProjectIds);
+    // 自动化只在打开专属会话时进入导航，不加入业务项目目录。
+    return projectDetail?.id === automationWorkspaceId && !ordered.some((project) => project.id === automationWorkspaceId) ? [...ordered, projectDetail] : ordered;
+  }, [visibleProjects, appShellSettings.pinnedProjectIds, projectDetail]);
   const firstProject = orderedProjects[0];
   const firstProjectId = firstProject?.id;
   const runtime = runtimeStatus ?? {
@@ -1518,7 +1532,7 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
       resolveTaskManagementStatus(effectiveNativeSessionTaskRecord) === nativeSessionTaskStatusConfig.roles.cancelledStatusId),
   );
   const nativeSessionTask: SessionWorkspaceTask | null = effectiveNativeSessionTaskRecord ? createSessionWorkspaceTask(effectiveNativeSessionTaskRecord, appShellSettings, appShellSettings.appLanguage) : null;
-  const nativeSessionProject = activeProjectId ? snapshot.projects.find((project) => project.id === activeProjectId) : undefined;
+  const nativeSessionProject = selectedProject;
   const nativeSessionOwner: SessionConversationOwner | undefined = nativeSessionTask
     ? {
         kind: 'task',

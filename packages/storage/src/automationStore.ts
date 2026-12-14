@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import {
   automationEventTaskMissing,
+  automationInteractionRequiredCode,
+  automationWorkspaceId,
   localParts,
   parseAutomationOnceAt,
   parseAutomationWeekdays,
@@ -12,7 +14,7 @@ import {
   type AutomationSourceEvent,
 } from '@astra/shared';
 import { randomId } from './randomId.js';
-import { migrateAutomationDispatchNotifications, migrateAutomationNotifications } from './automationNotificationStore.js';
+import { migrateAutomationDispatchNotifications, migrateAutomationNotifications, type PendingAutomationNotification } from './automationNotificationStore.js';
 import type { AstraDatabasePort } from './databasePort.js';
 
 export const automationSchemaMigrationId = '20260829_0374_automation_tasks_v1';
@@ -298,10 +300,10 @@ function stringArray(value: unknown, field: string): string[] {
   return [...new Set(value.map((item) => item.trim()).filter(Boolean))];
 }
 
-/** 旧表需要非空项目锚点；无项目运行只接受 Astra 临时工作区。 */
+/** 旧表需要非空项目锚点，业务目标仍以 projectIds 为准。 */
 function runAnchorProjectId(projectIds: string[], projectId?: string): string {
   const anchor = projectIds[0] ?? projectId;
-  if (!anchor || (projectIds.length === 0 && anchor !== temporaryWorkspaceId)) throw new Error('ASTRA_AUTOMATION_TEMPORARY_WORKSPACE_REQUIRED: 无项目运行需要 Astra 临时工作区。');
+  if (!anchor || (projectIds.length === 0 && anchor !== temporaryWorkspaceId && anchor !== automationWorkspaceId)) throw new Error('ASTRA_AUTOMATION_TEMPORARY_WORKSPACE_REQUIRED: 无项目运行需要 Astra 内部工作区。');
   return anchor;
 }
 
@@ -382,6 +384,7 @@ function normalizeSnapshot(input: CreateAutomationTaskInput | (Partial<CreateAut
 
 /** 已有会话沿用原项目权限边界，不能由自动化静默扩成跨项目会话。 */
 function validateConversationProjects(snapshot: AutomationDefinitionSnapshot, projectIds: string[]): void {
+  if (projectIds.includes(automationWorkspaceId)) throw new Error('ASTRA_AUTOMATION_CONFIG_INVALID: 自动化会话目录不能作为目标项目。');
   if (snapshot.action.kind === 'project_task' && snapshot.action.taskSelection === 'specified' && projectIds.length !== 1) throw new Error('ASTRA_AUTOMATION_TASK_SCOPE: 指定已有任务只能选择一个项目。');
   if (snapshot.action.kind === 'project_task' && snapshot.action.taskSelection === 'event' && snapshot.triggerKind !== 'event') throw new Error('ASTRA_AUTOMATION_EVENT_TASK_REQUIRED: 使用事件任务必须选择事件触发。');
   if (snapshot.action.kind === 'project_task' && projectIds.length === 0) throw new Error('ASTRA_AUTOMATION_ACTION_PROJECT_REQUIRED: 处理项目任务必须选择项目。');
@@ -677,8 +680,8 @@ function migrateAutomationRunTargets(db: AstraDatabasePort): void {
   });
 }
 
-// 主项目改变时隔离原项目的上下文。重命名、修订、暂停和运行记录清理不影响身份。
-export function automationSessionId(id: string, projectId: string) {
+// 新会话只随规则身份变化。显式项目参数只用于核对旧会话及其接纳回执。
+export function automationSessionId(id: string, projectId = automationWorkspaceId) {
   return (
     'conversation_automation_' +
     createHash('sha256')
@@ -690,6 +693,20 @@ export function automationSessionId(id: string, projectId: string) {
 
 export class AutomationTaskRepository {
   constructor(private readonly db: AstraDatabasePort) {}
+
+  /** 旧版用首个目标绑定会话。按原修订查找历史入口，不改写历史消息和正在执行的轮次。 */
+  listLegacyConversations(id: string) {
+    const owners = this.db.select<{ projectId: string }>(`SELECT DISTINCT COALESCE(json_extract(project_ids_json, '$[0]'), ?) AS projectId FROM automation_task_revisions WHERE automation_id = ?`, [temporaryWorkspaceId, id]);
+    return owners.flatMap(({ projectId }) => {
+      const conversationId = automationSessionId(id, projectId);
+      const owner = this.db.get<{ name: string }>(
+        `SELECT p.name FROM conversations c JOIN projects p ON c.project_id = p.id
+         WHERE c.id = ? AND c.project_id = ? AND c.origin_kind = 'automation' AND p.deleted_at IS NULL`,
+        [conversationId, projectId],
+      );
+      return owner ? [{ projectId, conversationId, name: owner.name }] : [];
+    });
+  }
 
   create(input: CreateAutomationTaskInput): AutomationTaskRecord {
     const snapshot = normalizeSnapshot(input);
@@ -1153,10 +1170,12 @@ export class AutomationRunRepository {
   findAcceptedSubmission(run: AutomationRunRecord): { conversationId: string; submissionId: string } | undefined {
     const revision = new AutomationTaskRepository(this.db).getRevision(run.automationRevisionId);
     const projectId = revision?.projectIds[0] ?? run.projectId;
-    const session = revision?.snapshot.modelId === 'inherit' && revision.snapshot.conversationMode === 'independent' ? automationSessionId(run.automationId, projectId) : null;
+    const legacySession = revision?.snapshot.modelId === 'inherit' && revision.snapshot.conversationMode === 'independent' ? automationSessionId(run.automationId, projectId) : null;
     return this.db.get<{ conversationId: string; submissionId: string }>(
-      'SELECT s.conversation_id AS conversationId, s.id AS submissionId FROM conversation_submissions s JOIN conversations c ON c.id = s.conversation_id WHERE s.idempotency_key = ? AND c.project_id = ? AND (? IS NULL OR s.conversation_id=?) LIMIT 1',
-      ['automation:' + run.id, projectId, session, session],
+      `SELECT s.conversation_id AS conversationId, s.id AS submissionId FROM conversation_submissions s JOIN conversations c ON c.id = s.conversation_id
+       WHERE s.idempotency_key = ? AND ((c.project_id = ? AND c.id = ? AND c.origin_kind = 'automation')
+         OR (c.project_id = ? AND (? IS NULL OR c.id = ?))) LIMIT 1`,
+      ['automation:' + run.id, automationWorkspaceId, automationSessionId(run.automationId), projectId, legacySession, legacySession],
     );
   }
 
@@ -1216,6 +1235,42 @@ export class AutomationRunRepository {
       if (snapshot.conversationMode === 'independent') this.db.execute(`UPDATE conversations SET origin_kind = 'automation', listing_scope = 'automation_inbox', automation_run_id = ? WHERE id = ?`, [id, conversationId]);
     });
     return this.getById(id)!;
+  }
+
+  /** 等待交互期间保留原提交和串行占位。只在进入等待时生成一次提醒，恢复时撤下该修订。 */
+  setInteractionRequired(run: AutomationRunRecord, waiting: boolean): void {
+    const timestamp = nowIso();
+    if (waiting) {
+      const snapshot: PendingAutomationNotification['snapshot'] = {
+        status: 'running',
+        conversationId: run.conversationId,
+        errorCode: automationInteractionRequiredCode,
+        errorMessage: null,
+        executionReferences: run.executionReferences,
+        dispatchTargets: run.dispatchTargets,
+        dispatchCompletedAt: run.dispatchCompletedAt,
+      };
+      this.db.execute(
+        `UPDATE automation_runs SET error_code = ?, unread = 1, updated_at = ?, notification_revision = notification_revision + 1,
+          notification_occurred_at = ?, notification_source_json = ?
+         WHERE id = ? AND status = 'running' AND submission_id = ? AND error_code IS NULL`,
+        [automationInteractionRequiredCode, timestamp, timestamp, JSON.stringify(snapshot), run.id, run.submissionId],
+      );
+      return;
+    }
+    this.db.transaction(() => {
+      this.db.execute(
+        `UPDATE automation_notifications SET read_at = ? WHERE run_id = ? AND read_at IS NULL AND revision = (
+          SELECT notification_revision FROM automation_runs WHERE id = ? AND status = 'running' AND error_code = ?)`,
+        [timestamp, run.id, run.id, automationInteractionRequiredCode],
+      );
+      // 恢复可能早于通知投影，作废尚未投影的旧提醒。
+      this.db.execute(
+        `UPDATE automation_runs SET error_code = NULL, unread = 0, updated_at = ?, notification_projected_revision = notification_revision
+         WHERE id = ? AND status = 'running' AND error_code = ?`,
+        [timestamp, run.id, automationInteractionRequiredCode],
+      );
+    });
   }
 
   /** 冻结完整目标，并由真实任务归属补齐旧引用；缺失关系保持待核对。 */

@@ -3,7 +3,8 @@ import { jsonRequest, type LocalApiTransport } from '../../transport/localApiTra
 import type { AutomationRunRecord, AutomationTaskInput, AutomationTaskRecord } from './automationContracts.js';
 
 export type AutomationConversation = Pick<AutomationTaskRecord, 'id' | 'name' | 'status' | 'nextRunAt' | 'timezone' | 'prompt'> & {
-  runs: Array<Pick<AutomationRunRecord, 'id' | 'scheduledAt' | 'status' | 'errorMessage'> & { taskIds: string[] }>;
+  legacyConversations: Array<{ projectId: string; conversationId: string; name: string }>;
+  runs: Array<Pick<AutomationRunRecord, 'id' | 'scheduledAt' | 'errorMessage'> & { status: AutomationRunRecord['status'] | 'waiting_input'; taskIds: string[] }>;
 };
 export interface AutomationApiClient {
   loadAutomationConversation(conversationId: string): Promise<AutomationConversation | null>;

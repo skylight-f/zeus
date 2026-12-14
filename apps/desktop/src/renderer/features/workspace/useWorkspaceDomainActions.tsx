@@ -37,6 +37,7 @@ import {
   readCommandDeliveryDiagnostic,
   renderTaskPushLayoutText,
   temporaryWorkspaceId,
+  automationWorkspaceId,
   type ThirdPartyTaskExtract,
   userFacingErrorCause,
   userFacingNetworkIssue,
@@ -1884,7 +1885,7 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
       /** 抽屉等待的身份与实际展示的主会话一致，避免子会话入口一直停留在加载态。 */
       if (sideQuestion && navigation === 'preserve') setSessionDrawerTarget((current) => (current?.conversationId === sideQuestion.id ? { ...current, conversationId: conversation.id, navigationId } : current));
       /** 查看无项目会话也只读取已存在的托管工作区，不创建替代项目。 */
-      setSnapshot((current) => (current.projects.some((project) => project.id === targetProject.id) ? current : { ...current, projects: [...current.projects, targetProject] }));
+      if (targetProject.id !== automationWorkspaceId) setSnapshot((current) => (current.projects.some((project) => project.id === targetProject.id) ? current : { ...current, projects: [...current.projects, targetProject] }));
       activeProjectIdRef.current = targetProject.id;
       setProjectDetail(targetProject);
       if (task) mergeTaskRecord(task);
@@ -2308,7 +2309,7 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
 
   const prepareNewConversationDraft = (temporary = false): void => {
     void runAfterWorkspaceLeave(async () => {
-      if (temporary || !activeProjectIdRef.current) {
+      if (temporary || !activeProjectIdRef.current || activeProjectIdRef.current === automationWorkspaceId) {
         const workspace = await ensureTemporaryWorkspace();
         activeProjectIdRef.current = workspace.id;
         setProjectDetail(workspace);

@@ -10,6 +10,8 @@ import './notifications.css';
 
 /** 没有具体异常时用结果说明补齐描述，不额外显示状态字段。 */
 const notificationDescriptions: Record<AutomationNotificationStatus | CommandRunNotification['status'], [string, string]> = {
+  waiting_input: ['请在原对话中回答问题、处理审批或恢复运行。', 'Open the original conversation to answer a question, review a request, or resume the run.'],
+  running: ['正在执行。', 'The run is in progress.'],
   awaiting_review: ['执行结果等待验收。', 'The result is awaiting review.'],
   succeeded: ['执行已完成。', 'The run has completed.'],
   failed: ['执行失败。', 'The run failed.'],
@@ -178,24 +180,18 @@ export function NotificationCenter({
                           : notificationDescriptions[item.status][zh ? 0 : 1];
                     /** 无会话异常不能伪装成可导航的标题。 */
                     const canOpen = item.source !== 'automation' || Boolean(item.conversationId);
+                    function openItem() {
+                      // 导航确认弹窗需要正常焦点，取消导航时恢复通知列表。
+                      surface.current?.hidePopover();
+                      return model.open(item).then((opened) => {
+                        if (!opened && surface.current?.isConnected) surface.current.showPopover();
+                      });
+                    }
                     return (
                       <li key={key} className="automation-notification-item">
                         <div className="automation-notification-item-header">
                           {canOpen ? (
-                            <Button
-                              unstyled
-                              type="button"
-                              className="automation-notification-open"
-                              data-icon-tooltip={title}
-                              disabled={Boolean(model.busyId)}
-                              onClick={() => {
-                                // 导航确认弹窗需要正常焦点；取消导航时恢复通知列表。
-                                surface.current?.hidePopover();
-                                return model.open(item).then((opened) => {
-                                  if (!opened && surface.current?.isConnected) surface.current.showPopover();
-                                });
-                              }}
-                            >
+                            <Button unstyled type="button" className="automation-notification-open" data-icon-tooltip={title} disabled={Boolean(model.busyId)} onClick={openItem}>
                               <strong>{title}</strong>
                             </Button>
                           ) : (
@@ -221,6 +217,11 @@ export function NotificationCenter({
                         <p className="automation-notification-description">
                           {item.source === 'automation' && item.errorMessage ? <VisibleApplicationError error={{ code: item.errorCode, message: item.errorMessage }} language={zh ? 'zh-CN' : 'en'} /> : description}
                         </p>
+                        {item.source === 'automation' && item.status === 'waiting_input' && canOpen ? (
+                          <Button size="compact" className="automation-notification-resume" disabled={Boolean(model.busyId)} onClick={openItem}>
+                            {zh ? '打开对话' : 'Open conversation'}
+                          </Button>
+                        ) : null}
                         {item.source === 'automation' && item.canResume ? (
                           <Button
                             size="compact"

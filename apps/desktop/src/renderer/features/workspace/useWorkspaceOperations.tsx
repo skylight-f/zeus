@@ -1,7 +1,7 @@
 import type { FilePreviewSourceWorkspace } from '@astra/shared';
 import { formatVisibleApplicationError, modelSetupRequestedEvent } from '../../ui/ApplicationErrorDialog.js';
 import { useCallback, useMemo, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { temporaryWorkspaceId, cloneTaskManagementStatusConfig, type TaskManagementStatusConfig } from '@astra/shared';
+import { isManagedWorkspaceId, cloneTaskManagementStatusConfig, type TaskManagementStatusConfig } from '@astra/shared';
 import { notifyMainAppShellSettingsChanged, openAutomaticUpdateIndicatorInMain } from '../../appShellBridge.js';
 import { ConnectedSessionWorkspace, SessionWorkspace, readCachedCodexConversationCapabilities, refreshCodexConversationCapabilities, type NewConversationDraftStore } from '../../session/SessionWorkspace.js';
 import { AutomationConversationHeader } from '../automations/AutomationConversationHeader.js';
@@ -1464,7 +1464,7 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
 
   /** 右侧图标与快捷键共用当前项目的 Git 开关。 */
   function toggleProjectGit(): void {
-    if (!selectedProject || selectedProject.id === temporaryWorkspaceId) return;
+    if (!selectedProject || isManagedWorkspaceId(selectedProject.id)) return;
     setProjectGitOpen(!projectGitOpen);
   }
 
@@ -1478,7 +1478,7 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
     options?: { keepGitOpen?: boolean; onNavigated?(): void },
   ): void {
     if (section === 'code' && codeMode === 'git') {
-      if (project.id === temporaryWorkspaceId) return;
+      if (isManagedWorkspaceId(project.id)) return;
       /** 同项目保留底层页面；跨项目更新身份前保护原草稿。 */
       const openGit = () => {
         activeProjectIdRef.current = project.id;
@@ -1526,7 +1526,7 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
   function openProjectCommands(projectId: string): void {
     /** 项目必须仍存在，避免旧会话误用当前项目执行命令。 */
     const project = snapshot.projects.find((candidate) => candidate.id === projectId);
-    if (!project || project.id === temporaryWorkspaceId) {
+    if (!project || isManagedWorkspaceId(project.id)) {
       recordLocalError('project-commands-open', new Error('The conversation project is no longer available.'));
       return;
     }
@@ -1766,6 +1766,15 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
             language={appShellSettings.appLanguage}
             subscribe={props.onSubscribeRealtimeEvents}
             onOpenTask={onOpenTaskDetail}
+            onOpenHistory={async (projectId, conversationId) => {
+              if (!props.nativeConversationClient) return;
+              try {
+                const choice = await props.nativeConversationClient.loadNativeConversationChoice(projectId, conversationId);
+                await domainActions.selectNativeConversation(choice, 'page', 'history');
+              } catch (error) {
+                recordLocalError('automation-history-open', error);
+              }
+            }}
           />
           {workspace}
         </div>,
@@ -1893,7 +1902,7 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
           historyOnly={selectedNativeConversationPresentation === 'history'}
           task={nativeSessionTask}
           owner={nativeSessionOwner}
-          projectPath={snapshot.projects.find((project) => project.id === selectedNativeConversation.projectId)?.localPath}
+          projectPath={selectedProject?.id === selectedNativeConversation.projectId ? selectedProject.localPath : undefined}
           terminalClient={sessionTerminalClient}
           choices={nativeSessionChoices}
           initialCachedState={nativeConversationHotCacheRef.current.get(selectedNativeConversation.id)?.state}
@@ -1936,7 +1945,7 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
           }}
           onOpenTaskDetail={onOpenTaskDetail}
           onTaskManagementStatusChange={(taskId, status) => updateTaskManagementStatus(taskId, status)}
-          gitContext={props.commandClient && selectedProject ? { client: props.commandClient, project: selectedProject } : undefined}
+          gitContext={props.commandClient && selectedProject && !isManagedWorkspaceId(selectedProject.id) ? { client: props.commandClient, project: selectedProject } : undefined}
           onOpenTaskGitDelivery={(taskId, workspaceId) => openTaskGitDelivery(taskId, workspaceId)}
           onLatestContentVisibilityChange={setLatestConversationContentVisible}
         />

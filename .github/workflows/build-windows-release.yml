@@ -30,7 +30,7 @@ permissions:
 jobs:
   package-windows:
     # 发行凭据只用于Astra 仓库的候选。
-    if: ${{ github.repository == 'skylight-f/zeus' }}
+    if: ${{ github.repository == 'skylight-f/Astra' }}
     strategy:
       # 两个架构互不取消，并与调用方的 macOS 作业并行。
       fail-fast: false

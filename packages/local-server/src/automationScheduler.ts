@@ -1,6 +1,8 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type {
+  AstraConversationRecord,
+  AstraConversationSubmissionRecord,
   AutomationDefinitionSnapshot,
   AutomationRevisionRecord,
   AutomationRunRecord,
@@ -11,7 +13,17 @@ import type {
   ConversationSubmissionRepository,
   AstraProjectRecord,
 } from '@astra/storage';
-import { automationEventStatusId, localParts, parseAutomationOnceAt, parseAutomationWeekdays, zonedLocalToUtc, type AutomationDispatchTarget, type AutomationExecutionReference, type AutomationExecutionState } from '@astra/shared';
+import {
+  automationEventStatusId,
+  automationInteractionRequiredCode,
+  localParts,
+  parseAutomationOnceAt,
+  parseAutomationWeekdays,
+  zonedLocalToUtc,
+  type AutomationDispatchTarget,
+  type AutomationExecutionReference,
+  type AutomationExecutionState,
+} from '@astra/shared';
 
 export interface AutomationDispatchResult {
   conversationId: string;
@@ -38,7 +50,7 @@ export interface AutomationSchedulerOptions {
   getProject(projectId: string): AstraProjectRecord | undefined;
   /** 无项目运行按需创建 Astra 托管的临时会话工作区。 */
   ensureTemporaryWorkspace(runId: string): AstraProjectRecord;
-  ensureConversation(automationId: string, projectIds: string[]): { conversationId: string; projectId: string; archived: boolean };
+  ensureConversation(automationId: string): { conversationId: string; projectId: string; archived: boolean };
   /** 一次派发接收整组冻结项目，只能产生一个会话。 */
   dispatch(input: { conversationId: string; run: AutomationRunRecord; snapshot: AutomationDefinitionSnapshot; project: AstraProjectRecord; projects: AstraProjectRecord[] }): Promise<AutomationDispatchResult>;
   save(): Promise<void>;
@@ -52,6 +64,16 @@ export interface AutomationScheduler {
 }
 
 const interactionConversationStages = new Set(['waiting_user', 'waiting_approval', 'paused', 'archived']);
+
+/** 排队中的提交不继承前一轮的审批，等待交互也不结束当前运行。 */
+export function automationConversationStatus(submission: AstraConversationSubmissionRecord, conversation: AstraConversationRecord) {
+  if (submission.status === 'completed' || submission.status === 'resolved') return 'succeeded';
+  if (submission.status === 'failed') return 'failed';
+  if (submission.status === 'cancelled' || submission.status === 'deleted') return 'cancelled';
+  if (submission.status === 'paused' || (submission.status === 'active' && interactionConversationStages.has(conversation.stage))) return 'waiting_input';
+  return 'running';
+}
+
 /** 删除规则只取消尚未接纳的目标，已接纳工作仍按原引用结算。 */
 const deletedTargetReason = 'ASTRA_AUTOMATION_DELETED: 自动化已删除，未接纳的目标已取消。';
 /** 读取系统原生电源状态，不改变休眠设置或唤醒显示器。 */
@@ -211,7 +233,7 @@ export function createAutomationScheduler(options: AutomationSchedulerOptions): 
         .map((entry) => entry.projectId);
       const scheduledAt = task.nextRunAt ?? now;
       /** 无项目定时触发必须先建立回执外键所需的托管工作区。 */
-      const projectId = projectIds[0] ?? options.ensureTemporaryWorkspace(`schedule:${task.id}:${scheduledAt}`).id;
+      const projectId = projectIds[0] ?? (task.action.kind === 'conversation' ? options.ensureConversation(task.id).projectId : options.ensureTemporaryWorkspace(`schedule:${task.id}:${scheduledAt}`).id);
       options.runs.enqueue({
         automationId: task.id,
         projectIds,
@@ -320,21 +342,24 @@ export function createAutomationScheduler(options: AutomationSchedulerOptions): 
         continue;
       }
       if (run.status !== 'running' || !run.conversationId) continue;
-      const conversation = options.conversations.getById(run.conversationId);
+      const conversation = options.conversations.getRecordById(run.conversationId);
       if (!conversation) {
         markOutcomeUnknown(run, '运行关联的会话已不可用，请检查实际执行结果后再恢复自动化。');
         continue;
       }
       const submission = run.submissionId ? options.submissions.getById(run.submissionId) : undefined;
-      if (!submission) {
+      if (!submission || submission.conversationId !== run.conversationId) {
         markOutcomeUnknown(run, '运行关联的提交已不可用，请检查实际执行结果后再恢复自动化。');
         continue;
       }
-      // 原会话可能同时存在其他轮次，不能用整条会话的完成态替代本次提交结果。
-      if (submission.status === 'completed' || submission.status === 'resolved') settle(run, 'succeeded');
-      else if (submission.status === 'failed') settle(run, 'failed', 'ASTRA_AUTOMATION_DISPATCH_PROVIDER_FAILED', '模型运行失败。');
-      else if (['cancelled', 'deleted', 'paused'].includes(submission.status) || (submission.status === 'active' && interactionConversationStages.has(conversation.stage))) {
-        settle(run, 'blocked', 'ASTRA_AUTOMATION_DISPATCH_INTERACTION_REQUIRED', '自动化运行需要用户处理审批、问题或恢复边界。');
+      const status = automationConversationStatus(submission, conversation);
+      if (status === 'failed') settle(run, status, 'ASTRA_AUTOMATION_DISPATCH_PROVIDER_FAILED', '模型运行失败。');
+      else if (status === 'succeeded' || status === 'cancelled') settle(run, status);
+      else {
+        const waiting = status === 'waiting_input';
+        if (waiting === (run.errorCode === automationInteractionRequiredCode)) continue;
+        options.runs.setInteractionRequired(run, waiting);
+        options.publish('automation.run.interaction', { automationId: run.automationId, runId: run.id, conversationId: run.conversationId, waiting });
       }
     }
   }
@@ -399,7 +424,7 @@ export function createAutomationScheduler(options: AutomationSchedulerOptions): 
         if (revision.snapshot.conversationMode !== 'independent' || revision.snapshot.modelId !== 'inherit') throw new Error('ASTRA_AUTOMATION_MIGRATION_REVIEW_REQUIRED: 请核对旧会话规则并重新保存。');
         options.runs.assertDailyTokenBudget(running.automationId, options.now());
         assertFullAccessGrant(running, revision);
-        const session = options.ensureConversation(running.automationId, revision.projectIds);
+        const session = options.ensureConversation(running.automationId);
         const project = options.getProject(session.projectId);
         const projects = running.projectIds.map((id) => options.getProject(id));
         if (!project || projects.some((target) => !target)) throw new Error('ASTRA_AUTOMATION_CONFIG_TARGET_UNAVAILABLE: 目标项目已不可用。');
@@ -418,7 +443,7 @@ export function createAutomationScheduler(options: AutomationSchedulerOptions): 
     }
     if (!running.conversationId) {
       try {
-        const session = options.ensureConversation(running.automationId, revision.projectIds);
+        const session = options.ensureConversation(running.automationId);
         options.runs.bindDispatchConversation(running.id, session.conversationId);
       } catch (error) {
         settle(running, 'blocked', errorCode(error), error instanceof Error ? error.message : String(error));

@@ -215,7 +215,7 @@ class InputSuggestionSession {
     return this.controller !== null || this.automaticRead !== null || this.automaticDismissPending || this.listeners.size > 0;
   }
 
-  /** 发送、采用、明确取消或上下文失效时清理；旧浮层不能取消新请求。 */
+  /** 发送、采用润色、明确取消或上下文失效时清理；旧浮层不能取消新请求。 */
   dismiss = (requestId?: string): void => {
     if (requestId !== undefined && this.result?.requestId !== requestId) return;
     if (this.automaticScope) {

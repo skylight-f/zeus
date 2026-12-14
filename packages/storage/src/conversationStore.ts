@@ -1,4 +1,4 @@
-import { assertContextCapacity } from '@astra/shared';
+import { assertContextCapacity, automationWorkspaceId } from '@astra/shared';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import type { SQLInputValue } from 'node:sqlite';
@@ -1536,9 +1536,10 @@ export class ConversationRepository {
   /** 会话选择列表只读取主记录，避免为每条会话加载完整消息正文。 */
   listRecordsByProject(projectId: string, options: ConversationRecordListOptions = {}): AstraConversationRecord[] {
     return this.db
-      .select<DbConversationRow>(`SELECT ${selectConversationFields} FROM conversations WHERE project_id = ? AND archived = ? AND listing_scope = 'ordinary' ORDER BY stage_updated_at DESC, created_at DESC, id DESC`, [
+      .select<DbConversationRow>(`SELECT ${selectConversationFields} FROM conversations WHERE project_id = ? AND archived = ? AND listing_scope = ? ORDER BY stage_updated_at DESC, created_at DESC, id DESC`, [
         projectId,
         options.archived === true ? 1 : 0,
+        projectId === automationWorkspaceId ? 'automation_inbox' : 'ordinary',
       ])
       .map(mapConversationRow);
   }

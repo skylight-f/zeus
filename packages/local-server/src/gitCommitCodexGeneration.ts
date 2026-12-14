@@ -150,6 +150,8 @@ export interface CodexTextGenerationInput {
 
 /** 调用方控制独立进程身份、取消和反馈，不改变 Provider 配置。 */
 export interface CodexTextGenerationOptions {
+  /** 由宿主管理的固定工作目录，生成器不得删除。 */
+  workingDirectory?: string;
   /** 当前工作树使用的真实 Codex 命令。 */
   commandPath: string;
   /** 当前宿主拥有的独立 Codex 数据目录。 */
@@ -198,8 +200,9 @@ export async function generateCodexText(input: CodexTextGenerationInput, options
   if (!modelId) throw new Error('请选择可用的 Codex 模型。');
   /** 建议和提交说明均采用已有轻量传输管理器。 */
   const manager = options.manager ?? textManager(options.codexHome);
-  /** 临时空目录与项目文件分开，结束时删除。 */
-  const cwd = await mkdtemp(join(tmpdir(), 'astra-text-'));
+  /** 只有生成器自己创建的目录才随请求清理。 */
+  const temporaryDirectory = options.workingDirectory ? null : await mkdtemp(join(tmpdir(), 'astra-text-'));
+  const cwd = temporaryDirectory ?? options.workingDirectory!;
   let threadId = '';
   let unsubscribe = () => {};
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -329,7 +332,7 @@ export async function generateCodexText(input: CodexTextGenerationInput, options
     try {
       if (!options.keepAlive || !succeeded) await manager.close();
     } finally {
-      await rm(cwd, { recursive: true, force: true });
+      if (temporaryDirectory) await rm(temporaryDirectory, { recursive: true, force: true });
     }
   }
 }

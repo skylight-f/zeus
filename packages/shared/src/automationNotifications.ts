@@ -1,5 +1,8 @@
-/** 自动化通知只描述需要查看的运行结果。 */
-export type AutomationNotificationStatus = 'awaiting_review' | 'succeeded' | 'failed' | 'blocked' | 'cancelled' | 'outcome_unknown';
+/** 旧版本曾将等待交互写成受阻终态，读取时兼容原通知。 */
+export const automationInteractionRequiredCode = 'ASTRA_AUTOMATION_DISPATCH_INTERACTION_REQUIRED';
+
+/** 等待用户操作的提醒可以在运行结束前出现。 */
+export type AutomationNotificationStatus = 'waiting_input' | 'running' | 'awaiting_review' | 'succeeded' | 'failed' | 'blocked' | 'cancelled' | 'outcome_unknown';
 
 /** 自动化通知是运行结果的查看入口，不拥有会话正文。 */
 export interface AutomationNotification {

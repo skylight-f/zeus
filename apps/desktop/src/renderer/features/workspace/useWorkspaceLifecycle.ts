@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { temporaryWorkspaceId } from '@astra/shared';
+import { isManagedWorkspaceId } from '@astra/shared';
 import { isMacOSPlatform } from '../../platform.js';
 import { conversationGitDeliveryTarget } from '../../git/conversationGitDeliveryTarget.js';
 import { isDurableNativeConversationAcceptance } from '../../session/SessionWorkspace.js';
@@ -207,7 +207,7 @@ export function useWorkspaceLifecycle(state: WorkspaceQueryState, domainActions:
   useEffect(() => {
     /** 命令定义与弹窗使用同一客户端和项目范围。 */
     const client = props.commandClient;
-    if (!client || !activeProjectId || activeProjectId === temporaryWorkspaceId) return;
+    if (!client || !activeProjectId || isManagedWorkspaceId(activeProjectId)) return;
     /** 项目切换时取消尚未开始的预读。 */
     const idle = window.requestIdleCallback(() => {
       void commandDefinitionsQuery(client, 'project', activeProjectId)

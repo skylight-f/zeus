@@ -1,6 +1,6 @@
 import { automationSessionId } from '@astra/storage';
 import type { AutomationRunRepository, AutomationTaskRepository, CreateAutomationTaskInput, UpdateAutomationTaskInput, AstraDatabasePort } from '@astra/storage';
-import { temporaryWorkspaceId, automationEventTaskMissing, parseAutomationWeekdays } from '@astra/shared';
+import { automationEventTaskMissing, parseAutomationWeekdays } from '@astra/shared';
 import type { AutomationNotificationService } from './automationNotificationService.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { AutomationMutationApplication, type AutomationMutationResult } from './automationMutationApplication.js';
@@ -15,7 +15,7 @@ export interface RegisterAutomationRoutesOptions {
   notifications: AutomationNotificationService;
   /** 无项目触发在写运行前按需创建托管工作区。 */
   ensureTemporaryWorkspace(runIdentity: string): { id: string };
-  ensureConversation(id: string, projectIds: string[]): { conversationId: string; projectId: string };
+  ensureConversation(id: string): { conversationId: string; projectId: string };
   kick(): void;
   now(): string;
 }
@@ -39,7 +39,7 @@ export function registerAutomationRoutes(options: RegisterAutomationRoutesOption
 
   server.get('/api/automations/conversations/:conversationId', async (request: FastifyRequest<{ Params: { conversationId: string } }>) => {
     const { conversationId } = request.params;
-    const task = tasks.list().find((task) => automationSessionId(task.id, tasks.listTargets(task.id)[0]?.projectId ?? temporaryWorkspaceId) === conversationId);
+    const task = tasks.list().find((task) => automationSessionId(task.id) === conversationId);
     if (!task) return null;
     return {
       id: task.id,
@@ -48,16 +48,20 @@ export function registerAutomationRoutes(options: RegisterAutomationRoutesOption
       nextRunAt: task.nextRunAt,
       timezone: task.timezone,
       prompt: task.prompt,
+      legacyConversations: tasks.listLegacyConversations(task.id),
       runs: runs
         .listByAutomation(task.id, 20)
         .filter((run) => !run.conversationId || run.conversationId === conversationId)
-        .map((run) => ({
-          id: run.id,
-          scheduledAt: run.scheduledAt,
-          status: run.status,
-          errorMessage: run.errorMessage,
-          taskIds: Array.from(new Set(run.executionReferences.flatMap((ref) => (ref.taskId ? [ref.taskId] : [])))),
-        })),
+        .map((run) => {
+          const interaction = options.notifications.interactionStatus(run);
+          return {
+            id: run.id,
+            scheduledAt: run.scheduledAt,
+            status: interaction ?? run.status,
+            errorMessage: interaction ? null : run.errorMessage,
+            taskIds: Array.from(new Set(run.executionReferences.flatMap((ref) => (ref.taskId ? [ref.taskId] : [])))),
+          };
+        }),
     };
   });
 
@@ -76,10 +80,7 @@ export function registerAutomationRoutes(options: RegisterAutomationRoutesOption
       const id = request.params.automationId;
       return {
         statusCode: 200,
-        body: options.ensureConversation(
-          id,
-          tasks.listTargets(id).map((target) => target.projectId),
-        ),
+        body: options.ensureConversation(id),
       };
     });
   });
@@ -89,10 +90,7 @@ export function registerAutomationRoutes(options: RegisterAutomationRoutesOption
       if (request.body.triggerKind === 'weekly') parseAutomationWeekdays(request.body.triggerConfig?.weekdays);
       const created = tasks.create(request.body);
       tasks.setNextRun(created.id, computeNextRun(created, new Date(options.now())));
-      options.ensureConversation(
-        created.id,
-        tasks.listTargets(created.id).map((target) => target.projectId),
-      );
+      options.ensureConversation(created.id);
       // 返回已写入下一次时间的记录，使界面与持久化排程一致。
       return { statusCode: 201, body: { ...tasks.getById(created.id)!, projectIds: tasks.listTargets(created.id).map((target) => target.projectId) } };
     });
@@ -109,10 +107,7 @@ export function registerAutomationRoutes(options: RegisterAutomationRoutesOption
       }
       const updated = tasks.update(automationId, request.body);
       tasks.setNextRun(updated.id, computeNextRun(updated, new Date(options.now())));
-      options.ensureConversation(
-        updated.id,
-        tasks.listTargets(updated.id).map((target) => target.projectId),
-      );
+      options.ensureConversation(updated.id);
       // 编辑后的回执携带重算结果，不能返回旧的下一次时间。
       return { statusCode: 200, body: { ...tasks.getById(updated.id)!, projectIds: tasks.listTargets(updated.id).map((target) => target.projectId) } };
     });
@@ -131,7 +126,7 @@ export function registerAutomationRoutes(options: RegisterAutomationRoutesOption
         .filter((target) => target.enabled)
         .map((target) => target.projectId);
       /** 先满足回执外键，再以空 projectIds 保留真实业务语义。 */
-      const projectId = projectIds[0] ?? options.ensureTemporaryWorkspace(`manual:${String(nonce)}`).id;
+      const projectId = projectIds[0] ?? (task.action.kind === 'conversation' ? options.ensureConversation(task.id).projectId : options.ensureTemporaryWorkspace(`manual:${String(nonce)}`).id);
       /** 响应仍保留 items 结构，但一次触发只含一个运行。 */
       const items = [
         runs.enqueue({

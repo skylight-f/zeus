@@ -1,6 +1,6 @@
 import { MotionPresence } from '../../ui/MotionPresence.js';
 import { isMacOSPlatform, platformShortcutLabel } from '../../platform.js';
-import { temporaryWorkspaceId, normalizeSidebarConversationFilters, sidebarConversationRunStatusGroup, sidebarConversationRunStatusGroups, type SidebarConversationFilters } from '@astra/shared';
+import { automationWorkspaceId, isManagedWorkspaceId, temporaryWorkspaceId, normalizeSidebarConversationFilters, sidebarConversationRunStatusGroup, sidebarConversationRunStatusGroups, type SidebarConversationFilters } from '@astra/shared';
 import { Collapsible } from '../../ui/Collapsible.js';
 import { WorkspaceIcon } from '../../ui/WorkspaceIcon.js';
 import { FileTypeIcon } from '../../code/FileTypeIcon.js';
@@ -513,33 +513,34 @@ export function ProjectWorkspaceNavigation(props: {
           </span>
           <span className="project-workspace-mode-label">{conversationLabel}</span>
         </Button>
-        {PROJECT_WORKSPACE_ENTRIES.map((item) => {
-          /** 只对当前可见的项目页面显示选中态。 */
-          const active = projectWorkspaceActive && props.section === item.section;
-          /** 当前入口文案。 */
-          const label = labels[item.id];
-          /** 读屏和提示保留快捷键说明。 */
-          const shortcutLabel = platformShortcutLabel(zh ? `${label}（⌘${item.shortcutKey}）` : `${label} (⌘${item.shortcutKey})`);
-          return (
-            <Button
-              data-busy-behavior="background"
-              unstyled
-              data-icon-tooltip={shortcutLabel}
-              key={item.id}
-              type="button"
-              className={active ? 'is-active' : ''}
-              aria-label={shortcutLabel}
-              aria-current={active ? 'page' : undefined}
-              aria-keyshortcuts={`${isMacOSPlatform() ? 'Meta' : 'Control'}+${item.shortcutKey}`}
-              onClick={() => props.onOpen(item.section, item.codeMode)}
-            >
-              <span className="project-workspace-mode-icon" aria-hidden="true">
-                {icons[item.id]}
-              </span>
-              <span className="project-workspace-mode-label">{label}</span>
-            </Button>
-          );
-        })}
+        {props.project.id !== automationWorkspaceId &&
+          PROJECT_WORKSPACE_ENTRIES.map((item) => {
+            /** 只对当前可见的项目页面显示选中态。 */
+            const active = projectWorkspaceActive && props.section === item.section;
+            /** 当前入口文案。 */
+            const label = labels[item.id];
+            /** 读屏和提示保留快捷键说明。 */
+            const shortcutLabel = platformShortcutLabel(zh ? `${label}（⌘${item.shortcutKey}）` : `${label} (⌘${item.shortcutKey})`);
+            return (
+              <Button
+                data-busy-behavior="background"
+                unstyled
+                data-icon-tooltip={shortcutLabel}
+                key={item.id}
+                type="button"
+                className={active ? 'is-active' : ''}
+                aria-label={shortcutLabel}
+                aria-current={active ? 'page' : undefined}
+                aria-keyshortcuts={`${isMacOSPlatform() ? 'Meta' : 'Control'}+${item.shortcutKey}`}
+                onClick={() => props.onOpen(item.section, item.codeMode)}
+              >
+                <span className="project-workspace-mode-icon" aria-hidden="true">
+                  {icons[item.id]}
+                </span>
+                <span className="project-workspace-mode-label">{label}</span>
+              </Button>
+            );
+          })}
         <Button
           unstyled
           type="button"
@@ -1102,9 +1103,9 @@ export function SidebarNav(props: {
             ) : (
               visibleProjects.map((project) => {
                 /** 固定工作区身份用于识别未归入用户项目的会话。 */
-                const isTemporaryWorkspace = project.id === temporaryWorkspaceId;
+                const managed = isManagedWorkspaceId(project.id);
                 /** 侧栏标题和读屏名称共用当前语言的分组名称。 */
-                const projectLabel = isTemporaryWorkspace ? copy.withoutProject : project.name;
+                const projectLabel = project.id === temporaryWorkspaceId ? copy.withoutProject : project.name;
                 const isActiveProject =
                   project.id === props.activeProjectId &&
                   props.activeNavTarget !== 'settings' &&
@@ -1202,7 +1203,7 @@ export function SidebarNav(props: {
                   <section
                     className="project-sidebar-item"
                     key={project.id}
-                    aria-label={isTemporaryWorkspace ? projectLabel : `${copy.projects}${copy.labelSeparator}${projectLabel}`}
+                    aria-label={managed ? projectLabel : `${copy.projects}${copy.labelSeparator}${projectLabel}`}
                     data-motion-surface="list-item"
                     data-motion-state={enteringProjectIds.has(project.id) ? 'entering' : undefined}
                   >
@@ -1215,7 +1216,7 @@ export function SidebarNav(props: {
                           else projectMenuAnchorRefs.current.delete(project.id);
                         },
                         onContextMenu: (event) => {
-                          if (isTemporaryWorkspace) return;
+                          if (managed) return;
                           event.preventDefault();
                           event.stopPropagation();
                           /** 整行的右边缘作为锚点，不遮挡项目名称。 */
@@ -1224,7 +1225,7 @@ export function SidebarNav(props: {
                         },
                         onKeyDown: (event) => {
                           // 标准菜单键可替代右键；普通方向键仍由项目列表处理。
-                          if (isTemporaryWorkspace || (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10'))) return;
+                          if (managed || (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10'))) return;
                           event.preventDefault();
                           event.stopPropagation();
                           /** 键盘与右键在整行右侧的同一位置打开。 */
@@ -1241,17 +1242,17 @@ export function SidebarNav(props: {
                         type: 'button',
                         tabIndex: isActiveProject ? 0 : -1,
                         'data-source-list-item': 'true',
-                        'aria-label': isTemporaryWorkspace ? projectLabel : `${zh ? '项目' : 'Project'}${copy.labelSeparator}${projectLabel}`,
+                        'aria-label': managed ? projectLabel : `${zh ? '项目' : 'Project'}${copy.labelSeparator}${projectLabel}`,
                         'aria-current': isActiveProject ? 'true' : undefined,
-                        'aria-haspopup': isTemporaryWorkspace ? undefined : 'menu',
+                        'aria-haspopup': managed ? undefined : 'menu',
                         'aria-controls': showConversationNavigation ? projectConversationsId : menuOpen ? `project-more-menu-${project.id}` : undefined,
                         // 有会话子级的布局整行切换展开；纯项目导航布局继续进入项目。
                         onClick: () => {
                           if (showConversationNavigation) toggleProjectCollapsed(project.id, expanded);
-                          else props.onOpenProjectSection(project, isTemporaryWorkspace ? 'sessions' : 'tasks');
+                          else props.onOpenProjectSection(project, managed ? 'sessions' : 'tasks');
                         },
                       }}
-                      actions={isTemporaryWorkspace ? undefined : projectMenuPortalHost ? createPortal(<MotionPresence>{projectMorePopover}</MotionPresence>, projectMenuPortalHost) : <MotionPresence>{projectMorePopover}</MotionPresence>}
+                      actions={managed ? undefined : projectMenuPortalHost ? createPortal(<MotionPresence>{projectMorePopover}</MotionPresence>, projectMenuPortalHost) : <MotionPresence>{projectMorePopover}</MotionPresence>}
                     />
                     {showConversationNavigation ? (
                       <Collapsible open={expanded} id={projectConversationsId} animateHeight heightMotionTiming={projectConversationHeightMotion}>

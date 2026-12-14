@@ -1,5 +1,6 @@
 import { buildTaskEnvironmentRootPath, cleanupPreparedTaskWorktree, getGitRepositoryContext, managedWorktreeContainer, prepareTaskWorktree } from '@astra/git-core';
 import { restoreConversationWorktrees } from './conversationWorktreeLifecycle.js';
+import { automationWorkspaceId } from '@astra/shared';
 import {
   AutomationRunRepository,
   automationSessionId,
@@ -169,6 +170,8 @@ export function createConversationExecutionContextOperations(dependencies: Conve
 
   /** 明确恢复时可定位已回收的原环境；普通只读操作仍要求原仓库可读。 */
   function resolveNativeConversationExecutionRoot(conversation: AstraConversationRecord, restoreWorkspace = false): string | null {
+    // 自动化专属会话以宿主登记目录为准，历史输入中的目标路径不能覆盖当前工作目录。
+    if (conversation.projectId === automationWorkspaceId && conversation.originKind === 'automation') return projects.getById(automationWorkspaceId)?.localPath ?? null;
     const contextualSubmission = conversationSubmissions.listByConversation(conversation.id).find((submission) => {
       const context = parseJsonObject(submission.inputJson).context;
       return isNativeApiRecord(context) && typeof context.projectLocalPath === 'string' && Boolean(context.projectLocalPath.trim());
@@ -224,12 +227,14 @@ export function createConversationExecutionContextOperations(dependencies: Conve
       if (!head?.key.startsWith('automation:')) return [primary];
       const run = new AutomationRunRepository(db).getById(head.key.slice('automation:'.length));
       if (run?.status !== 'running' || run.submissionId !== head.id || run.conversationId !== conversation.id) return [primary];
-      if (!run || run.projectIds.length < 2 || automationSessionId(run.automationId, conversation.projectId) !== conversation.id) return [primary];
+      if (!run.projectIds.length || automationSessionId(run.automationId, conversation.projectId) !== conversation.id) return [primary];
       const revision = new AutomationTaskRepository(db).getRevision(run.automationRevisionId);
       if (revision?.snapshot.action.kind !== 'conversation' || run.projectIds.some((id) => !revision.projectIds.includes(id))) return [primary];
       const roots = run.projectIds.map((id) => projects.getById(id)?.localPath);
-      if (roots.some((root) => !root || !existsSync(root) || !statSync(root).isDirectory()) || resolve(roots[0]!) !== primary) return [primary];
-      return roots.map((root) => resolve(root!));
+      if (roots.some((root) => !root || !existsSync(root) || !statSync(root).isDirectory())) return [primary];
+      // 兼容旧项目会话的首目录约束。新会话的内部目录与冻结目标分别授权。
+      if (conversation.id !== automationSessionId(run.automationId) && resolve(roots[0]!) !== primary) return [primary];
+      return [...new Set([primary, ...roots.map((root) => resolve(root!))])];
     }
     /** 当前项目登记表是恢复权限的唯一可信来源。 */
     const registeredRoots = new Set(projects.list().map((project) => resolve(project.localPath)));
@@ -302,7 +307,7 @@ export function createConversationExecutionContextOperations(dependencies: Conve
       // 归档是产品会话的继续边界；Provider 内部归档和任务状态不代替这个判断。
       if (conversation.archived && input.mode !== 'restore') throw nativeApiError('ASTRA_NATIVE_QUEUE_PROVIDER_ARCHIVED', '会话已归档，请先恢复会话再继续。');
       if (usesProjectConversationWorkspace(conversation)) {
-        await restoreConversationWorktrees({ db, projects, conversations, conversationSubmissions }, conversation, input.beforeWorkspaceWrite);
+        if (conversation.projectId !== automationWorkspaceId) await restoreConversationWorktrees({ db, projects, conversations, conversationSubmissions }, conversation, input.beforeWorkspaceWrite);
         /** 项目会话同样使用所属项目或已记录的路径，Pi 重启后不能退回宿主启动目录。 */
         const executionRoot = resolveNativeConversationExecutionRoot(conversation);
         if (!executionRoot || !existsSync(executionRoot) || !statSync(executionRoot).isDirectory()) throw nativeApiError('ASTRA_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', '会话工作目录不存在或不可用。');

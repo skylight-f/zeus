@@ -5,7 +5,8 @@ import type { DigitalTeamProgressSubscription } from '../digital-teams/TaskDigit
 import { Button } from '../../ui/Button.js';
 import './automationConversation.css';
 
-const statuses: Record<AutomationRunStatus, [string, string]> = {
+const statuses: Record<AutomationRunStatus | 'waiting_input', [string, string]> = {
+  waiting_input: ['等待处理', 'Needs your input'],
   queued: ['排队中', 'Queued'],
   dispatching: ['派发中', 'Dispatching'],
   running: ['执行中', 'Running'],
@@ -24,12 +25,14 @@ export function AutomationConversationHeader({
   language,
   subscribe,
   onOpenTask,
+  onOpenHistory,
 }: {
   conversationId: string;
   client: Pick<AutomationApiClient, 'loadAutomationConversation'>;
   language: 'zh-CN' | 'en-US';
   subscribe?: DigitalTeamProgressSubscription;
   onOpenTask(id: string): void;
+  onOpenHistory(projectId: string, conversationId: string): Promise<void>;
 }) {
   const [rule, setRule] = useState<AutomationConversation | null>();
   const [stale, setStale] = useState(false);
@@ -73,6 +76,13 @@ export function AutomationConversationHeader({
       <div className="automation-conversation-body">
         <p>{rule.prompt}</p>
         <small>{zh ? '在下方输入修改要求，例如“改为每周五 17:30 执行”。' : 'Ask below to change this rule, for example “Run every Friday at 17:30”.'}</small>
+        {rule.legacyConversations?.map((legacy) => (
+          <div className="automation-session-run" key={legacy.conversationId}>
+            <Button onClick={() => onOpenHistory(legacy.projectId, legacy.conversationId)}>
+              {zh ? '查看历史会话' : 'Open previous conversation'} · {legacy.name}
+            </Button>
+          </div>
+        ))}
         <h4>{zh ? '最近运行' : 'Recent runs'}</h4>
         {!rule.runs.length ? (
           <small>{zh ? '尚未执行' : 'No runs yet'}</small>

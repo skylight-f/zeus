@@ -1,6 +1,6 @@
 # Support
 
-可复现的问题与建议请提交到 [Astra Issues](https://github.com/skylight-f/zeus/issues/new/choose)。安全问题请按 [安全政策](SECURITY.md) 私下报告。
+可复现的问题与建议请提交到 [Astra Issues](https://github.com/skylight-f/Astra/issues/new/choose)。安全问题请按 [安全政策](SECURITY.md) 私下报告。
 
 请附上以下信息。
 

@@ -1,4 +1,5 @@
 import type { GitStatusSummary } from '@astra/git-core';
+import { automationWorkspaceId } from '@astra/shared';
 import type { ProjectConfigSnapshot } from './projectCore.js';
 import type { ProjectRepository, ProjectSharedPathRepository, TaskRepository, AstraProjectRecord } from '@astra/storage';
 
@@ -20,7 +21,7 @@ export class ProjectQueryApplication {
   constructor(private readonly ports: ProjectQueryPorts) {}
 
   search(query?: string): AstraProjectRecord[] {
-    return this.ports.projects.search({ query });
+    return this.ports.projects.search({ query }).filter((project) => project.id !== automationWorkspaceId);
   }
 
   listArchived(): AstraProjectRecord[] {

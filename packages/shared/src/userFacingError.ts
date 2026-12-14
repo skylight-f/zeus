@@ -1134,10 +1134,7 @@ const explanations: ReadonlyArray<readonly [codes: readonly string[], explanatio
     ['你已拒绝这次操作，AI 不会继续执行它。', 'You declined this action, so the AI will not perform it.'],
   ],
   [['ASTRA_CONVERSATION_WORKTREE_UNAVAILABLE'], ['会话工作目录不可用。请确认目录仍存在且属于当前项目。', 'The conversation working folder is unavailable. Check that it still exists and belongs to this project.', 'check']],
-  [
-    ['ASTRA_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE'],
-    ['任务工作目录恢复失败，暂时无法继续对话。请检查任务目录和分支后再继续。', 'The task working folder could not be restored, so the conversation cannot continue yet. Check the task folder and branch before continuing.', 'check'],
-  ],
+  [['ASTRA_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE'], ['会话工作目录不可用。请恢复原目录或工作树后重试。', 'The conversation’s working folder is unavailable. Restore the original folder or worktree before retrying.', 'check']],
   [
     ['ASTRA_CONVERSATION_EXECUTION_LEASE_HELD'],
     ['这段对话仍有一次发送准备尚未结束，暂时不能发送下一条消息。请检查对话状态后再继续。', 'A send is still being prepared for this conversation. Check the conversation state before sending another message.', 'check'],

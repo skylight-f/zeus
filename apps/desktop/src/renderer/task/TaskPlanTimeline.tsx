@@ -34,6 +34,7 @@ interface TimelineProps {
   period: ReturnType<typeof planPeriod>;
   onRangeChange(range: { first: number; last: number }): void;
   rows: PlanTimelineRow[];
+  fitFirst: number | null;
   onlyUnscheduled: boolean;
   unscheduled: PlanTimelineItem[];
   selectedId: string | null;
@@ -54,10 +55,11 @@ export function TaskPlanEditAction({ title, language, remote, onEdit }: { title:
   );
 }
 
-function useTimelineScroll({ period, onRangeChange }: TimelineProps) {
+function useTimelineScroll({ period, onRangeChange, fitFirst }: TimelineProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLDivElement>(null);
   const [firstDay, setFirstDay] = useState(period.first - period.length);
+  const previousPeriod = useRef(period);
   const count = period.length * 3;
 
   useLayoutEffect(() => {
@@ -66,6 +68,9 @@ function useTimelineScroll({ period, onRangeChange }: TimelineProps) {
     let origin = period.first - period.length;
     let dayWidth = 0;
     let visibleDays = 0;
+    // 手动切换时段优先。数据重新出现或首次布局重放时，仍按未完成事项定位。
+    const manualNavigation = previousPeriod.current !== period;
+    previousPeriod.current = period;
     let position = period.first;
 
     function syncRange() {
@@ -97,7 +102,9 @@ function useTimelineScroll({ period, onRangeChange }: TimelineProps) {
       const initial = !dayWidth;
       dayWidth = width / count;
       visibleDays = Math.round(available / dayWidth);
-      if (initial && period.focus >= position + visibleDays) {
+      if (initial && !manualNavigation && fitFirst !== null) {
+        position = fitFirst;
+      } else if (initial && period.focus >= position + visibleDays) {
         position = period.focus - Math.floor(visibleDays / 2);
       }
       const first = Math.round(position);
@@ -134,7 +141,7 @@ function useTimelineScroll({ period, onRangeChange }: TimelineProps) {
       scroller.removeEventListener('keydown', scrollByKey);
       header.removeEventListener('wheel', scrollHeader);
     };
-  }, [count, period, onRangeChange]);
+  }, [count, period, onRangeChange, fitFirst]);
 
   const days = useMemo(() => planDays(firstDay, count), [firstDay, count]);
   return { scrollRef, headerRef, days, firstDay, lastDay: firstDay + count - 1 };
@@ -231,7 +238,7 @@ export function TaskPlanTimeline(props: TimelineProps) {
             </div>
           );
         })}
-        {props.rows.length === 0 && !props.onlyUnscheduled ? <Empty className="task-plan-empty-chart" image={Empty.PRESENTED_IMAGE_SIMPLE} description={zh ? '当前时段没有已排期事项' : 'No scheduled items in this period'} /> : null}
+        {props.rows.length === 0 && !props.onlyUnscheduled ? <Empty className="task-plan-empty-chart" image={Empty.PRESENTED_IMAGE_SIMPLE} description={zh ? '当前没有已排期的事项' : 'No scheduled items'} /> : null}
         {props.onlyUnscheduled && !props.unscheduled.length ? <Empty className="task-plan-empty-chart" image={Empty.PRESENTED_IMAGE_SIMPLE} description={zh ? '没有未排期事项' : 'No unscheduled items'} /> : null}
         {props.unscheduled.length ? (
           <section className="task-plan-backlog" aria-label={zh ? '未排期' : 'Unscheduled'}>

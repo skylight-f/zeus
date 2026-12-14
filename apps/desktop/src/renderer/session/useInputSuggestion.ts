@@ -173,9 +173,9 @@ export function useInputSuggestion(options: {
       setFailedAdoption({ result, draft: options.draft });
       return false;
     }
-    // 已采用空输入候选时，同时收起同一上下文里待显示的自动建议。
+    // 空输入建议由草稿匹配控制显隐，清空后仍可再次采纳。润色预览只使用一次。
     completion.suppress(result.text);
-    dismiss(preview ? result.requestId : undefined);
+    if (preview) dismiss(result.requestId);
     return true;
   }
 

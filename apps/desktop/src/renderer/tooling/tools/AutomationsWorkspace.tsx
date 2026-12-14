@@ -420,7 +420,7 @@ export function AutomationsWorkspace(props: { onOpenConversation(session: { conv
                     searchPlaceholder={zh ? '搜索项目' : 'Search projects'}
                     emptyLabel={zh ? '没有匹配的项目' : 'No matching projects'}
                   />
-                  {draft.projectIds.length === 0 ? <small>{zh ? '本次运行不会读取或修改任何用户项目，仅使用 Astra 临时工作区。' : 'This run cannot read or modify user projects and only uses the Astra temporary workspace.'}</small> : null}
+                  {draft.projectIds.length === 0 ? <small>{zh ? '本次运行不会读取或修改任何用户项目，仅使用 Astra 内部工作区。' : 'This run cannot read or modify user projects and only uses an internal Astra workspace.'}</small> : null}
                 </div>
               </fieldset>
               <div className="automation-editor-settings">
@@ -445,9 +445,7 @@ export function AutomationsWorkspace(props: { onOpenConversation(session: { conv
                       setFullAccessAcknowledged(false);
                     }}
                   />
-                  {draft.action?.kind === 'conversation' ? (
-                    <small>{zh ? '每次触发都在同一会话中执行。更换首个项目会使用该项目独立的会话。' : 'Runs share one conversation. Changing the first project switches to a separate conversation.'}</small>
-                  ) : null}
+                  {draft.action?.kind === 'conversation' ? <small>{zh ? '每条规则使用独立的自动化会话。更换目标项目不会切换会话。' : 'Each rule keeps its own conversation when you change target projects.'}</small> : null}
                   {draft.action?.kind !== 'conversation' && draft.action?.kind ? (
                     <SelectField
                       label={zh ? '员工' : 'Employee'}

@@ -6743,8 +6743,8 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   padding: 0;
 }
 
-/* 静置时只显示框内灰字，指针移入或键盘聚焦才显示采纳按钮。 */
-.session-codex-parity-v1 .session-composer-editor-with-suggestion:not(:hover) .session-suggestion-button:has(kbd):not(:focus-visible) {
+/* 输入框聚焦或指针移入时显示 Tab，静置且失焦时只保留灰字。 */
+.session-codex-parity-v1 .session-composer-editor-with-suggestion:not(:hover):not(:focus-within) .session-suggestion-button:has(kbd) {
   opacity: 0;
 }
 
