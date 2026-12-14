@@ -88,11 +88,11 @@ FunctionEnd
     Quit
   ${EndIf}
   ${GetParameters} $R0
-  ${GetOptions} $R0 "/ZEUS-PID=" $R1
+  ${GetOptions} $R0 "/ASTRA-PID=" $R1
   ${IfNot} ${Errors}
-    ${GetOptions} $R0 "/ZEUS-RESULT=" $ZeusResult
-    ${GetOptions} $R0 "/ZEUS-TRANSACTION=" $ZeusTransaction
-    ${GetOptions} $R0 "/ZEUS-TARGET=" $R2
+    ${GetOptions} $R0 "/ASTRA-RESULT=" $ZeusResult
+    ${GetOptions} $R0 "/ASTRA-TRANSACTION=" $ZeusTransaction
+    ${GetOptions} $R0 "/ASTRA-TARGET=" $R2
     ${If} $ZeusResult == ""
     ${OrIf} $ZeusTransaction == ""
       SetErrorLevel 2
