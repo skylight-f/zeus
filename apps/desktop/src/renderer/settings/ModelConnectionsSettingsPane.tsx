@@ -160,7 +160,7 @@ export function ModelConnectionsSettingsPane(props: {
   const [selectableModels, setSelectableModels] = useState<SelectablePiModel[]>([]);
   /** 引导为后续新项目选定的完整模型引用。 */
   const [defaultModelRef, setDefaultModelRef] = useState('');
-  const [pendingInsecureHttpSave, setPendingInsecureHttpSave] = useState<SaveModelConnectionRequest | null>(null);
+  const [pendingInsecureHttpSave, setPendingInsecureHttpSave] = useState<{ input: SaveModelConnectionRequest; afterSave?: () => Promise<void> } | null>(null);
   /** 价格地址单独编辑，普通供应商保存不会提交此草稿。 */
   const [pricingUrlDraft, setPricingUrlDraft] = useState<{ connectionId: string | null; value: string } | null>(null);
   /** 价目令牌只在价格源弹窗的临时状态中存在。 */
@@ -421,7 +421,7 @@ export function ModelConnectionsSettingsPane(props: {
   }
 
   /** 保存供应商配置并按连接 ID 更新列表和编辑器。 */
-  async function persistConnection(input: SaveModelConnectionRequest): Promise<void> {
+  async function persistConnection(input: SaveModelConnectionRequest, afterSave?: () => Promise<void>): Promise<void> {
     if (!props.client || busy || savingRef.current) return;
     savingRef.current = true;
     setStatus('saving');
@@ -440,10 +440,12 @@ export function ModelConnectionsSettingsPane(props: {
       setSaveState('failed');
       if (input.iconDataUrl !== undefined) setDraft((value) => ({ ...value, iconDataUrl: undefined }));
       setMessage(formatVisibleApplicationError(error, zh ? 'zh-CN' : 'en'));
+      return;
     } finally {
       savingRef.current = false;
       setStatus('idle');
     }
+    await afterSave?.();
   }
 
   /** 读取现有本地模型目录，不向外部供应商发送推理请求。 */
@@ -472,22 +474,24 @@ export function ModelConnectionsSettingsPane(props: {
     }
   }
 
-  async function save(value = draft): Promise<void> {
+  async function save(value = draft, afterSave?: () => Promise<void>): Promise<void> {
     const input = createSaveInput(value);
-    if (current && JSON.stringify(input) === JSON.stringify(createSaveInput({ ...current, apiKey: '' }))) return;
+    if (current && JSON.stringify(input) === JSON.stringify(createSaveInput({ ...current, apiKey: '' }))) return afterSave?.();
     if (requiresInsecureHttpConfirmation(input.baseUrl, current?.baseUrl)) {
-      setPendingInsecureHttpSave(input);
+      setPendingInsecureHttpSave({ input, afterSave });
       return;
     }
-    await persistConnection(input);
+    await persistConnection(input, afterSave);
   }
 
   async function refreshModels(): Promise<void> {
-    if (!props.client || !draft.id || busy) return;
+    if (!props.client || !draft.id || !current || busy || savingRef.current) return;
     setMessage(null);
     const client = props.client;
     const id = draft.id;
-    await query.run(id, 'refreshing', () => client.refreshModelConnectionModels(id));
+    await save(draft, async () => {
+      await query.run(id, 'refreshing', () => client.refreshModelConnectionModels(id));
+    });
   }
 
   /** 对已启用模型真实探测一次；探测结果由后端落库，界面只负责刷新与回执。 */
@@ -594,9 +598,9 @@ export function ModelConnectionsSettingsPane(props: {
           variant="danger"
           busy={busy}
           onClick={() => {
-            const input = pendingInsecureHttpSave;
+            const { input, afterSave } = pendingInsecureHttpSave;
             setPendingInsecureHttpSave(null);
-            return persistConnection({ ...input, allowInsecureHttp: true });
+            return persistConnection({ ...input, allowInsecureHttp: true }, afterSave);
           }}
         >
           {zh ? '仍然保存' : 'Save anyway'}
@@ -1081,7 +1085,15 @@ export function ModelConnectionsSettingsPane(props: {
                 {draft.id ? (zh ? '保存供应商' : 'Save provider') : zh ? '创建供应商' : 'Create provider'}
               </Button>
             ) : null}
-            <Button variant="secondary" size="compact" onClick={() => refreshModels()} disabled={busy || !draft.id || !current?.apiKeyConfigured} busy={status === 'refreshing'}>
+            {/* 保留输入焦点，由本次点击串行保存并读取，避免失焦保存先禁用按钮。 */}
+            <Button
+              variant="secondary"
+              size="compact"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => refreshModels()}
+              disabled={busy || !current || (!current.apiKeyConfigured && !draft.apiKey.trim())}
+              busy={status === 'refreshing'}
+            >
               {zh ? '获取模型' : 'Fetch models'}
             </Button>
             <Button

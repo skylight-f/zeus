@@ -45,6 +45,8 @@ export interface PendingRequestSurfaceProps {
   onRespond: (requestId: string, response: Record<string, unknown>) => void | Promise<void>;
   /** 先保存后续轮次的完全访问模式，再批准当前请求。 */
   onRespondWithFullAccess?: (requestId: string, response: Record<string, unknown>) => void | Promise<void>;
+  nextPermissionMode?: NativePermissionMode;
+  canApproveRemainingTurn?: boolean;
   permissionMode?: NativePermissionMode;
   filePaths?: readonly string[];
   onSnooze?: () => void | Promise<void>;
@@ -211,6 +213,8 @@ export function PendingRequestSurface(props: PendingRequestSurfaceProps) {
           error={props.error}
           autoFocus={props.autoFocus !== false}
           approvalIssue={approvalIssue}
+          nextPermissionMode={props.nextPermissionMode}
+          canApproveRemainingTurn={props.canApproveRemainingTurn}
           permissionMode={props.permissionMode ?? 'read-only'}
           onDecision={(decision) => props.onRespond(props.request.id, buildPendingRequestResponse(props.request, { decision: [decision] }))}
           // 工作安排只确认当前指派，不提供顺带修改会话权限的入口。
@@ -294,6 +298,8 @@ interface CompactApprovalPanelProps {
   error?: string | null;
   autoFocus: boolean;
   approvalIssue: { title: string; help: string } | null;
+  canApproveRemainingTurn?: boolean;
+  nextPermissionMode?: NativePermissionMode;
   permissionMode: NativePermissionMode;
   onDecision: (decision: SupportedRequestDecision) => void;
   /** 完全访问属于会话设置，不伪造成引擎支持的审批决定。 */
@@ -370,7 +376,9 @@ function CompactApprovalPanel(props: CompactApprovalPanelProps) {
   const readFiles = props.kind === 'file' && props.request.payload.fileAccess === 'read';
   const label = nativeOperation ? (stringValue(props.request.payload.toolName) ?? copy.approval) : readFiles ? copy.readFiles : props.kind === 'command' ? copy.runCommand : copy.editFiles;
   const question = nativeOperation ? copy.toolQuestion : readFiles ? copy.readQuestion : props.kind === 'command' ? copy.commandQuestion : copy.fileQuestion;
-  const mode = permissionModeLabel(props.permissionMode, props.language);
+  const current = permissionModeLabel(props.permissionMode, props.language);
+  const next = props.nextPermissionMode && permissionModeLabel(props.nextPermissionMode, props.language);
+  const mode = next && next !== current ? (props.language === 'zh-CN' ? `本轮${current} · 下一轮${next}` : `Now ${current} · Next turn ${next}`) : current;
   const Icon = props.kind === 'command' ? TerminalWindow : PencilSimple;
   return (
     <section className="session-pending-request session-approval-request is-compact-approval" aria-busy={props.busy || undefined}>
@@ -447,7 +455,11 @@ function CompactApprovalPanel(props: CompactApprovalPanelProps) {
                     /** 选项说明只在标题旁的图标中展开，不占菜单正文。 */
                     const help =
                       decision === 'full-access'
-                        ? copy.fullAccessScope
+                        ? props.canApproveRemainingTurn
+                          ? props.language === 'zh-CN'
+                            ? '允许本轮后续命令和项目内文件编辑，下一轮起使用完全访问'
+                            : 'Allow remaining commands and project edits this turn. Full access starts next turn.'
+                          : copy.fullAccessScope
                         : decision === 'acceptWithExecpolicyAmendment' && amendment
                           ? `${copy.similarCommandRule}: ${amendment.acceptWithExecpolicyAmendment.execpolicy_amendment.join(' ')}`
                           : props.kind === 'file' && decision === 'acceptForSession'

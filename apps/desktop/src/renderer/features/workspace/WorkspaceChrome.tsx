@@ -7,6 +7,7 @@ import { FileTypeIcon } from '../../code/FileTypeIcon.js';
 import { handleSourceListKeyboardNavigation } from './workspaceSupport.js';
 import { type CSSProperties, type FormEvent, type ReactNode, type UIEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { WarningIcon } from '@phosphor-icons/react/dist/csr/Warning';
 import { FolderOpenIcon as FolderOpen } from '@phosphor-icons/react/dist/csr/FolderOpen';
 import { FolderPlusIcon as FolderPlus } from '@phosphor-icons/react/dist/csr/FolderPlus';
 import { FunnelIcon as Funnel } from '@phosphor-icons/react/dist/csr/Funnel';
@@ -300,6 +301,8 @@ export function ProjectRenameDialog(props: {
 
 /** 项目切换器固定在左上角，左侧活动栏保留会话、任务与全局入口。 */
 export function ProjectWorkspaceNavigation(props: {
+  hasLocationIssue: (project: ProjectRecord) => boolean;
+  onRevealLocationIssue: () => void;
   project: ProjectRecord;
   projects: ProjectRecord[];
   onSelectProject: (project: ProjectRecord) => void;
@@ -392,6 +395,7 @@ export function ProjectWorkspaceNavigation(props: {
               const active = slotProject?.id === props.project.id;
               const emptyValue = `__empty_project_slot_${slot.id}`;
               const projectStatus = projectStatuses.get(slot.projectId);
+              const locationWarning = slotProject && props.hasLocationIssue(slotProject) ? (zh ? '检查项目目录' : 'Check project folder') : undefined;
               const selectLabel = slotProject ? (zh ? `选择项目 ${slotProject.name}` : `Select project ${slotProject.name}`) : zh ? '尚未选择项目' : 'No project selected';
               return (
                 <span key={slot.id} ref={active ? activeSlotRef : undefined} className={`project-workspace-project-slot${active ? ' is-active' : ''}`} data-project-slot-id={slot.id}>
@@ -435,15 +439,16 @@ export function ProjectWorkspaceNavigation(props: {
                     unstyled
                     type="button"
                     className="project-workspace-project-slot-primary"
-                    aria-label={[selectLabel, projectStatus?.label].filter(Boolean).join(' · ')}
-                    data-icon-tooltip={[slotProject?.name, projectStatus?.label].filter(Boolean).join(' · ')}
+                    aria-label={[selectLabel, locationWarning, projectStatus?.label].filter(Boolean).join(' · ')}
+                    data-icon-tooltip={[slotProject?.name, locationWarning, projectStatus?.label].filter(Boolean).join(' · ')}
                     aria-pressed={active}
                     disabled={!slotProject}
                     onClick={() => {
+                      if (active && locationWarning) props.onRevealLocationIssue();
                       if (slotProject && !active) return props.onSelectProject(slotProject);
                     }}
                   >
-                    {projectStatus ? <ConversationStatusIcon {...projectStatus} /> : <FolderOpen size={16} aria-hidden="true" />}
+                    {locationWarning ? <WarningIcon className="project-location-warning" size={16} weight="fill" aria-hidden /> : projectStatus ? <ConversationStatusIcon {...projectStatus} /> : <FolderOpen size={16} aria-hidden="true" />}
                     <span className="project-workspace-project-name">{slotProject?.name ?? (zh ? '选择项目' : 'Select project')}</span>
                   </Button>
                   {projectSlots.length > 1 ? (
@@ -687,6 +692,7 @@ export function SidebarNav(props: {
   /** 经过会话行时优先在后台准备其可读首屏。 */
   onPrepareConversation?: (conversationId: string) => void;
   /** 客户端就绪时可归档已保存的会话。 */
+  onBatchConversations?: (items: readonly NativeConversationChoice[], action: 'archive' | 'delete') => Promise<void>;
   onArchiveConversation?: (conversation: NativeConversationChoice) => Promise<void>;
   /** 会话行使用既有任务完成流程。 */
   onCompleteTask?: (taskId: string) => Promise<void>;
@@ -1002,6 +1008,7 @@ export function SidebarNav(props: {
         conversationStates={props.conversationStates}
         onSelectConversation={props.onSelectConversation}
         onPrepareConversation={props.onPrepareConversation}
+        onBatchConversations={props.onBatchConversations}
         onArchiveConversation={props.onArchiveConversation}
         onCompleteTask={props.onCompleteTask}
         onRenameConversation={props.onRenameConversation}

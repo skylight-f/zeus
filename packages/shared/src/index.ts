@@ -640,6 +640,17 @@ export * from './conversationMarkdownReferences.js';
 export * from './conversationMarkdown.js';
 export * from './portableConversationContext.js';
 export * from './projectSourceWorkspace.js';
+
+export interface ProjectLocationCheck {
+  reason: 'missing' | 'inaccessible' | 'repository' | null;
+  candidates: string[];
+  preview?: {
+    path: string;
+    token: string;
+    owner?: { id: string; name: string; conversations: number; tasks: number };
+    blocked?: 'busy' | 'dependencies' | 'taskConflict' | 'archived';
+  };
+}
 export * from './requestUserInput.js';
 export * from './distribution.js';
 export * from './assistantMessage.js';

@@ -1,3 +1,4 @@
+import { ComposerLocationNotice } from '../features/workspace/ProjectLocationNotice.js';
 import { CachedQuery } from '../cachedQuery.js';
 import { modelCatalogGeneration } from '../features/integrations/modelCatalogEvents.js';
 import { Button } from '../ui/Button.js';
@@ -1988,7 +1989,12 @@ function SessionTranscriptProjection(props: Omit<ConversationTranscriptProps, 's
 function SessionComposerProjection(props: Omit<ConversationComposerProps, 'state'> & { state: NativeSessionState; controller?: SessionController }) {
   const { controller, state: fallbackState, ...composerProps } = props;
   const state = useOptionalSessionStateSlice(controller, fallbackState, createConversationComposerStateSelector);
-  return <ConversationComposer {...composerProps} state={state} />;
+  return (
+    <>
+      <ComposerLocationNotice projectId={fallbackState.projectId} />
+      <ConversationComposer {...composerProps} state={state} />
+    </>
+  );
 }
 
 /** 排队卡片独立订阅队列，避免输入编辑器跟随队列操作重建。 */
@@ -2734,6 +2740,8 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
   }
 
   /** 完全访问先持久化后续轮次设置；失败时保留待审批请求，避免仅批准本次。 */
+  const canApproveRemainingTurn = (props.state?.snapshot?.agent?.kind ?? props.conversation?.providerId) === 'codex' && props.state?.snapshot?.permissionMode !== 'read-only';
+
   async function respond(request: NativePendingRequest, response: Record<string, unknown>, fullAccess = false): Promise<void> {
     if (!actions.onRespondToRequest || !responseGuard.begin(request.id)) return;
     const conversationId = workspaceIdentityRef.current;
@@ -2745,13 +2753,13 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
     try {
       if (fullAccess) {
         if (!composerRuntimeSettings || !actions.onNextTurnSettingsChange) throw new Error('完全访问设置暂不可用，请刷新后重试。');
-        /** 正在执行的轮次保留冻结权限，只更改后续轮次的设置。 */
+        /** 当前轮次保持原沙箱，额外授权仅随明确确认的请求发出。 */
         const settings = { ...composerRuntimeSettings, permissionMode: 'full-access' as const };
         await actions.onNextTurnSettingsChange(settings);
         if (workspaceIdentityRef.current !== conversationId) return;
         updateComposerRuntimeSettings(settings);
       }
-      await actions.onRespondToRequest(request.id, response);
+      await actions.onRespondToRequest(request.id, fullAccess && canApproveRemainingTurn ? { ...response, approveRemainingTurn: true } : response);
     } catch (error) {
       if (workspaceIdentityRef.current !== conversationId) return;
       setRequestErrors((current) => ({ ...current, [request.id]: formatVisibleApplicationError(error, props.language === 'zh-CN' ? 'zh-CN' : 'en') }));
@@ -3215,6 +3223,8 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
         <section className="session-interaction-dock" aria-label={props.language === 'zh-CN' ? '待处理交互' : 'Pending interaction'}>
           {renderQueuedConversationMessages()}
           <PendingRequestSurface
+            nextPermissionMode={props.state?.snapshot?.nextTurnSettings?.permissionMode}
+            canApproveRemainingTurn={canApproveRemainingTurn && blockingPendingRequest.conversationId === props.state?.snapshot?.id}
             key={blockingPendingRequest.id}
             request={blockingPendingRequest}
             language={props.language}
@@ -4700,6 +4710,7 @@ export function NewConversationComposer(props: {
       onDragLeave={inputResources.handleDragLeave}
       onDrop={inputResources.handleDrop}
     >
+      <ComposerLocationNotice projectId={props.owner?.projectId} />
       {offlineSubmission ? (
         <p className="session-composer-unavailable" role="status">
           {offlineSubmission === 'unconfirmed' ? (props.language === 'zh-CN' ? '暂未确认发送结果，联网后可重试。' : 'Delivery is unconfirmed. Retry when you’re back online.') : offlineNetworkNotice(props.language)}

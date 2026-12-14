@@ -564,6 +564,8 @@ export interface InterruptNativeTurnInput {
 type NativeServerRequestResponse = CodexServerRequestResponse extends infer Response ? (Response extends CodexServerRequestResponse ? Omit<Response, 'generationId' | 'requestId'> : never) : never;
 
 export interface RespondNativeRequestInput {
+  /** 审批菜单明确确认的本轮授权，不传给运行时。 */
+  approveRemainingTurn?: boolean;
   requestId: string;
   response: NativeServerRequestResponse;
   answerAttachments?: NativeQuestionAnswerAttachmentInput[];

@@ -163,6 +163,8 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     now,
   });
   const contexts = new Map<string, ConversationDispatchContext>();
+  // 仅在本次派发和原连接内生效，不写入后续提交或恢复上下文。
+  const turnApprovals = new WeakMap<ConversationDispatchContext, { turnId: string; generationId: string }>();
   const executionContextPromises = new Map<string, Promise<void>>();
   const hotReceiptIdentities = new Set<string>();
   const maintainedReceiptGenerations = new Set<string>();
@@ -2380,6 +2382,18 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     });
     if (grantSessionFileEdits) options.conversations.setSessionFileEditGrant(conversation.id, conversation.projectId, true);
     const effectiveResponse = stripRequestTransport(wireResponse);
+    if (
+      input.approveRemainingTurn &&
+      request.turnId &&
+      (effectiveResponse.type === 'command' || effectiveResponse.type === 'file') &&
+      effectiveResponse.decision === 'accept' &&
+      context.permissionMode !== 'read-only' &&
+      !context.applyLegacyTaskGuards &&
+      conversation.originKind !== 'automation' &&
+      options.conversations.getNextTurnSettings(conversation.id)?.permissionMode === 'full-access'
+    ) {
+      turnApprovals.set(context, { turnId: request.turnId, generationId: request.transportGenerationId });
+    }
     const secret = request.containsSecret && effectiveResponse.type === 'request_user_input';
     options.requests.resolve(request.id, {
       response: requestResponseWithAttachmentPresentation(effectiveResponse, input.answerAttachmentPresentation),
@@ -3422,6 +3436,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
         contextFromConversation,
         contextFromSubmission,
         contexts,
+        turnApprovals,
         drainQueuedSubmissions,
         ensurePlanImplementationRequest,
         executeTurnCommand,

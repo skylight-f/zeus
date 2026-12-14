@@ -1,8 +1,9 @@
+import { ChecksIcon as Checks } from '@phosphor-icons/react/dist/csr/Checks';
 import { platformShortcutLabel } from '../platform.js';
 /**
  * 会话右键菜单组件
  *
- * 提供会话列表项的上下文菜单，仅显示实际接入的重命名、归档和删除操作。
+ * 提供会话列表项的上下文菜单，包含多选入口及单条操作。
  */
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
@@ -32,6 +33,7 @@ export interface ConversationContextMenuProps {
   onClose: () => void;
   /** 语言 */
   language: ConversationContextMenuLanguage;
+  onBatch?: () => void;
   /** 归档会话 */
   onArchive?: (conversation: NativeConversationChoice) => void | Promise<void>;
   /** 取消归档 */
@@ -215,6 +217,21 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
               <Archive aria-hidden="true" />
               <span>{conversation.archived ? copy.archive.replace('归档', '取消归档').replace('Archive', 'Restore') : copy.archive}</span>
               <kbd>{copy.archiveShortcut}</kbd>
+            </Button>
+          )}
+
+          {props.onBatch && (
+            <Button
+              unstyled
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                props.onBatch?.();
+                onClose();
+              }}
+            >
+              <Checks aria-hidden="true" />
+              <span>{language === 'zh-CN' ? '批量操作' : 'Select multiple'}</span>
             </Button>
           )}
 

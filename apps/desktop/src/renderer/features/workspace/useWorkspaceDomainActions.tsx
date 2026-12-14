@@ -170,6 +170,7 @@ function isInternalConversationChoice(conversation: NativeConversationChoice): b
 export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
   /** 详情与事件只回填当前打开的任务，关闭或切换后不恢复旧选中态。 */
   const taskDetailTargetRef = state.taskDetailPaneTaskIdRef;
+  const changingConversationIds = useRef(new Set<string>());
   /** 同一任务的并行入口复用正在进行的正文读取。 */
   const taskDetailReadsRef = useRef(new Map<string, Promise<TaskRecord>>());
   /** 复制窗口先打开；读取源任务时禁止把未完整回填的草稿提交。 */
@@ -1725,7 +1726,9 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
 
   /** 归档当前会话后优先选中同一项目的另一个活跃会话。 */
   function resolveConversationAfterArchive(conversationId: string, projectId: string | null, navigationId: string): NativeConversationChoice | null {
-    const candidates = nativeConversationChoices.filter((candidate) => !candidate.archived && candidate.id !== conversationId && resolveConversationNavigationId(candidate) !== navigationId);
+    const candidates = nativeConversationChoices.filter(
+      (candidate) => !candidate.archived && !changingConversationIds.current.has(candidate.id) && candidate.id !== conversationId && resolveConversationNavigationId(candidate) !== navigationId,
+    );
     const preferredProjectId = projectId ?? activeProjectId;
     return candidates.find((candidate) => candidate.projectId === preferredProjectId) ?? candidates[0] ?? null;
   }
@@ -1771,23 +1774,54 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
     });
   }
 
-  /** 归档请求成功前保留原会话；后续目录读取失败由目录自身显示原因。 */
-  async function archiveConversation(conversation: NativeConversationChoice): Promise<void> {
+  /** 单条和批量操作逐条确认工作树清理，仅在结束后刷新受影响的目录。 */
+  async function changeConversations(conversations: readonly NativeConversationChoice[], action: 'archive' | 'delete' | 'deleteArchived'): Promise<void> {
     const client = props.nativeConversationClient;
-    if (!client) return;
-    /** 会话树负责把失败原因留在对应行；请求成功前不会移除原会话。 */
-    try {
-      await client.archiveNativeConversation(conversation.projectId, conversation.id);
-    } catch (error) {
-      if (!(error instanceof AstraApiError && error.error === 'ASTRA_CONVERSATION_WORKTREE_CLEANUP_CONFIRMATION_REQUIRED')) throw error;
-      /** 与任务完成共用明确的丢弃确认，取消时保留会话和目录。 */
-      const confirmed = await new Promise<boolean>((resolve) => setTaskTerminalCleanupConfirmation({ statusLabel: '', archiveConversation: true, resolve }));
-      if (!confirmed) return;
-      await client.archiveNativeConversation(conversation.projectId, conversation.id, { confirmWorktreeCleanup: true });
+    if (!client || conversations.length === 0) return;
+    if (changingConversationIds.current.size) {
+      throw new Error(appShellSettings.appLanguage === 'zh-CN' ? '正在处理其他会话，请稍后再试。' : 'Another conversation operation is in progress. Please try again shortly.');
     }
-    removeConfirmedArchivedConversation(conversation.id, conversation.projectId, conversation.taskId ?? null, conversation.navigationId ?? conversation.id);
-    void (conversation.taskId ? refreshNativeConversationChoices(conversation.taskId) : refreshNativeProjectConversationChoices(conversation.projectId)).catch(() => undefined);
-    void refreshArchivedConversations();
+    changingConversationIds.current = new Set(conversations.map(({ id }) => id));
+    const tasks = new Set<string>();
+    const projects = new Set<string>();
+    let changedCount = 0;
+    try {
+      for (const conversation of conversations) {
+        const submit = (options?: { confirmWorktreeCleanup: true }) =>
+          action === 'archive' ? client.archiveNativeConversation(conversation.projectId, conversation.id, options) : client.conversations.deleteNativeConversation(conversation.projectId, conversation.id, options);
+        try {
+          await submit();
+        } catch (error) {
+          if (!(error instanceof AstraApiError && error.error === 'ASTRA_CONVERSATION_WORKTREE_CLEANUP_CONFIRMATION_REQUIRED')) throw error;
+          /** 取消清理确认时停止后续操作，已成功的条目仍会在 finally 中收敛为最新列表。 */
+          const confirmed = await new Promise<boolean>((resolve) => setTaskTerminalCleanupConfirmation({ statusLabel: '', archiveConversation: true, resolve }));
+          if (!confirmed) return;
+          await submit({ confirmWorktreeCleanup: true });
+        }
+        changedCount += 1;
+        if (action === 'deleteArchived') continue;
+        removeConfirmedArchivedConversation(conversation.id, conversation.projectId, conversation.taskId ?? null, conversation.navigationId ?? conversation.id);
+        if (conversation.taskId) tasks.add(conversation.taskId);
+        else projects.add(conversation.projectId);
+      }
+    } finally {
+      changingConversationIds.current.clear();
+      for (const taskId of tasks) void refreshNativeConversationChoices(taskId).catch(() => undefined);
+      for (const projectId of projects) void refreshNativeProjectConversationChoices(projectId).catch(() => undefined);
+      if (changedCount) void refreshArchivedConversations();
+    }
+  }
+
+  function archiveConversation(conversation: NativeConversationChoice): Promise<void> {
+    return changeConversations([conversation], 'archive');
+  }
+
+  function deleteConversation(conversation: NativeConversationChoice): Promise<void> {
+    return changeConversations([conversation], 'delete');
+  }
+
+  function deleteArchivedConversations(conversations: readonly NativeConversationChoice[]): Promise<void> {
+    return changeConversations(conversations, 'deleteArchived');
   }
 
   /** 保存会话标题后刷新所属目录，避免菜单弹窗成功但列表标题未更新。 */
@@ -1796,23 +1830,6 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
     if (!client) return;
     await client.conversations.renameConversation(conversation.projectId, conversation.id, title);
     await (conversation.taskId ? refreshNativeConversationChoices(conversation.taskId) : refreshNativeProjectConversationChoices(conversation.projectId));
-  }
-
-  /** 彻底删除会话；与归档共用目录清理确认和本地列表移除逻辑。 */
-  async function deleteConversation(conversation: NativeConversationChoice): Promise<void> {
-    const client = props.nativeConversationClient;
-    if (!client) return;
-    try {
-      await client.conversations.deleteNativeConversation(conversation.projectId, conversation.id);
-    } catch (error) {
-      if (!(error instanceof AstraApiError && error.error === 'ASTRA_CONVERSATION_WORKTREE_CLEANUP_CONFIRMATION_REQUIRED')) throw error;
-      const confirmed = await new Promise<boolean>((resolve) => setTaskTerminalCleanupConfirmation({ statusLabel: '', archiveConversation: true, resolve }));
-      if (!confirmed) return;
-      await client.conversations.deleteNativeConversation(conversation.projectId, conversation.id, { confirmWorktreeCleanup: true });
-    }
-    removeConfirmedArchivedConversation(conversation.id, conversation.projectId, conversation.taskId ?? null, conversation.navigationId ?? conversation.id);
-    void (conversation.taskId ? refreshNativeConversationChoices(conversation.taskId) : refreshNativeProjectConversationChoices(conversation.projectId)).catch(() => undefined);
-    void refreshArchivedConversations();
   }
 
   async function restoreTaskConversation(conversation: NativeConversationChoice): Promise<void> {
@@ -3398,9 +3415,11 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
     nativeConversationAttentionRetryRevision,
     addTaskCreateAttachments,
     applyThirdPartyTaskExtract,
+    changeConversations,
     archiveConversation,
     renameConversation,
     deleteConversation,
+    deleteArchivedConversations,
     authorizeTaskCreateFiles,
     changedFiles,
     chooseNativeConversationAttachments,

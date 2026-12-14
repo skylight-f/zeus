@@ -39,10 +39,14 @@ export function mergeAcpTool(previous: Record<string, unknown> | undefined, upda
 }
 
 /** 路径来自工具参数、ACP 位置及编辑差异；命令标题仅用作名称。 */
-export function readAcpTool(call: Record<string, unknown>): AntigravityTool {
+export function readAcpTool(call: Record<string, unknown>, agentKind: 'antigravity' | 'codebuddy'): AntigravityTool {
   const args = acpRecord(call.rawInput);
+  const kind = textField(call.kind) ?? 'other';
+  // CodeBuddy 可能将查看图片归为 other。仅识别单一图片参数，避免把其他操作降为只读。
+  const imagePath = agentKind === 'codebuddy' && call.title === 'ViewImage' && (kind === 'other' || kind === 'read') && Object.keys(args).length === 1 ? textField(args.image_path) : undefined;
   const paths = new Set<string>();
   const targets = [
+    imagePath,
     args.AbsolutePath,
     args.TargetFile,
     args.Path,
@@ -69,7 +73,7 @@ export function readAcpTool(call: Record<string, unknown>): AntigravityTool {
   for (const target of targets) if (typeof target === 'string' && target.trim()) paths.add(target);
   return {
     toolName: textField(call.title, call.kind) ?? 'Antigravity',
-    kind: textField(call.kind) ?? 'other',
+    kind: imagePath ? 'read' : kind,
     args,
     paths: [...paths],
     command: textField(args.CommandLine, args.commandLine, args.command_line, args.command),
@@ -78,8 +82,8 @@ export function readAcpTool(call: Record<string, unknown>): AntigravityTool {
 }
 
 /** 只有 ACP 发来的字段才能成为命令输出、退出码或文件变更。 */
-export function acpToolProgress(call: Record<string, unknown>): Record<string, unknown> {
-  const tool = readAcpTool(call);
+export function acpToolProgress(call: Record<string, unknown>, agentKind: 'antigravity' | 'codebuddy'): Record<string, unknown> {
+  const tool = readAcpTool(call, agentKind);
   const output = acpRecord(call.rawOutput);
   const blocks = Array.isArray(call.content) ? call.content.map(acpRecord) : [];
   const text = blocks

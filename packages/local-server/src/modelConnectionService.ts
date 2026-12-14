@@ -142,8 +142,13 @@ export function createModelConnectionService(options: {
     return readStored().filter((connection) => !selectedModelRef || (connection.enabled && connection.models.some((model) => model.enabled && modelRef(connection.id, model.id) === selectedModelRef)));
   }
 
+  /** 目录、探测和实际请求统一使用去除认证前缀的密钥，保留凭据原值。 */
+  async function readConnectionKey(id: string) {
+    return (await options.secretStore.getSecret(modelConnectionSecretAccount(id)))?.trim().replace(/^Bearer[ \t]+/iu, '') ?? null;
+  }
+
   /** 账户查询只复用已保存的连接密钥，不通过前端的密钥查看接口。 */
-  const kiloUsage = createKiloAccountUsageService({ connections: readStored, readApiKey: (id) => options.secretStore.getSecret(modelConnectionSecretAccount(id)), now, fetch: fetcher });
+  const kiloUsage = createKiloAccountUsageService({ connections: readStored, readApiKey: readConnectionKey, now, fetch: fetcher });
 
   /** 按连接配置读取价格源，并从 SecretStore 获取独立价格凭据。 */
   const pricing = createModelPricingService({
@@ -263,7 +268,7 @@ export function createModelConnectionService(options: {
   }
 
   async function fetchModelIds(connection: ModelConnectionRecord): Promise<string[]> {
-    const apiKey = await options.secretStore.getSecret(modelConnectionSecretAccount(connection.id));
+    const apiKey = await readConnectionKey(connection.id);
     if (!apiKey) throw serviceError('ASTRA_MODEL_API_KEY_REQUIRED', '请先为该连接配置 API Key。', 409);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15_000);
@@ -273,6 +278,9 @@ export function createModelConnectionService(options: {
         headers: { Accept: 'application/json', Authorization: `Bearer ${apiKey}` },
         signal: controller.signal,
       });
+      if (response.status === 401 || response.status === 403) {
+        throw serviceError(`ASTRA_MODEL_HTTP_${response.status}`, `模型目录请求被拒绝，HTTP ${response.status}。`, 502);
+      }
       if (!response.ok)
         throw Object.assign(serviceError('ASTRA_MODEL_CATALOG_REQUEST_FAILED', `模型目录请求失败，HTTP ${response.status}。`, 502), { cause: { code: `ASTRA_MODEL_HTTP_${response.status}`, message: `HTTP ${response.status}` } });
       let payload: unknown;
@@ -358,7 +366,7 @@ export function createModelConnectionService(options: {
       const connection = await requireConnection(id);
       const model = requireModel(connection, modelId);
       if (model.capability.reasoning.options.length === 0) throw serviceError('ASTRA_MODEL_REASONING_UNAVAILABLE', '这个模型还没有档位清单，先设置档位再体检。', 409);
-      const apiKey = await options.secretStore.getSecret(modelConnectionSecretAccount(id));
+      const apiKey = await readConnectionKey(id);
       if (!apiKey) throw serviceError('ASTRA_MODEL_API_KEY_REQUIRED', '请先为该连接配置 API Key。', 409);
       return auditConfiguredModelReasoningLevels({ connection, model, apiKey, ...(options.fetch ? { fetch: options.fetch } : {}) });
     },
@@ -384,7 +392,7 @@ export function createModelConnectionService(options: {
     },
     async probeModels(id) {
       const connection = await requireConnection(id);
-      const apiKey = await options.secretStore.getSecret(modelConnectionSecretAccount(id));
+      const apiKey = await readConnectionKey(id);
       if (!apiKey) throw serviceError('ASTRA_MODEL_API_KEY_REQUIRED', '请先为该连接配置 API Key。', 409);
       const enabledModels = connection.models.filter((model) => model.enabled);
       // ponytail: 单次点击最多探测前 12 个已启用模型、最多 3 路并发，避免几十个模型时一次点击打爆
@@ -437,7 +445,7 @@ export function createModelConnectionService(options: {
       /** 钥匙串读取失败属于当前连接结论，不应把整条本地命令留在结果未知。 */
       let apiKey: string | null | undefined;
       try {
-        apiKey = connection.apiKeyConfigured ? await options.secretStore.getSecret(modelConnectionSecretAccount(id)) : null;
+        apiKey = connection.apiKeyConfigured ? await readConnectionKey(id) : null;
       } catch (error) {
         return {
           ok: false,
@@ -489,7 +497,7 @@ export function createModelConnectionService(options: {
       return Promise.all(
         connections.map(async (connection) => {
           /** 可用状态和实际凭据来自同一次读取，避免重复访问 Keychain。 */
-          const apiKey = await options.secretStore.getSecret(modelConnectionSecretAccount(connection.id));
+          const apiKey = await readConnectionKey(connection.id);
           return { ...connection, pricingCatalog: pricing.read(connection), apiKeyConfigured: Boolean(apiKey), ...(apiKey ? { apiKey } : {}) };
         }),
       );

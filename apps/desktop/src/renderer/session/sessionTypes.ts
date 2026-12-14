@@ -716,6 +716,7 @@ export interface NativeConversationSnapshotV2 {
     providerState: string;
     providerModel: string | null;
     providerSettings: NativeProviderSettingsSnapshot | null;
+    permissionMode?: NativePermissionMode;
     nextTurnSettings: NativeNextTurnSettings | null;
     agentKind: string | null;
     createdAt: string;

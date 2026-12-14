@@ -280,7 +280,10 @@ export class IntegrationCommandApplication {
       });
       return { commandId: input.parsed.command.commandId, operationIdentity: input.parsed.operationIdentity, replayed: false, result };
     } catch (error) {
-      const outcome: Exclude<CommandDeliveryOutcome, 'accepted'> = writeStarted ? 'outcome_unknown_after_write' : 'failed_before_write';
+      // 目录鉴权被明确拒绝时，尚未写入候选模型。其他阶段仍保留结果未知保护。
+      const catalogRejected =
+        input.parsed.command.commandType === integrationCommandTypes.modelConnectionModelsRefresh && error instanceof Error && 'code' in error && (error.code === 'ASTRA_MODEL_HTTP_401' || error.code === 'ASTRA_MODEL_HTTP_403');
+      const outcome: Exclude<CommandDeliveryOutcome, 'accepted'> = !writeStarted ? 'failed_before_write' : catalogRejected ? 'explicitly_rejected' : 'outcome_unknown_after_write';
       try {
         this.options.db.durableTransactionSync(() => {
           this.options.deliveries.recordOutcomeInCurrentTransaction({
@@ -300,7 +303,7 @@ export class IntegrationCommandApplication {
       } catch (receiptError) {
         if (!isReceiptConflict(receiptError)) throw new AggregateError([error, receiptError], 'Integration 外部操作与失败回执同时未能收口。');
       }
-      if (writeStarted) throw outcomeUnknown(error, this.options.redactSensitiveText, input.sensitiveValues);
+      if (outcome === 'outcome_unknown_after_write') throw outcomeUnknown(error, this.options.redactSensitiveText, input.sensitiveValues);
       throw error;
     }
   }

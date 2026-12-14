@@ -1956,6 +1956,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
     } else {
       await codexNativeCoordinator.respondToRequest({
         requestId: providerRequest.id,
+        approveRemainingTurn: runtimeConversation.id === conversation.id && input.response.approveRemainingTurn === true,
         response,
         ...(answerAttachmentInput.groups.length ? { answerAttachments: answerAttachmentInput.groups } : {}),
         ...(Object.keys(answerAttachmentInput.presentation).length ? { answerAttachmentPresentation: answerAttachmentInput.presentation } : {}),

@@ -2989,6 +2989,40 @@ a {
   padding: 0;
   position: relative;
 }
+.conversation-batch-bar {
+  align-items: center;
+  background: var(--astra-product-panel);
+  border-bottom: 1px solid var(--astra-product-border);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 12px;
+  gap: 4px;
+  padding: 4px;
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+.conversation-batch-bar span {
+  margin-inline-end: auto;
+}
+.conversation-batch-bar button {
+  align-items: center;
+  border-radius: 5px;
+  display: flex;
+  min-height: 26px;
+  padding: 0 5px;
+}
+.conversation-batch-bar button:hover:enabled,
+.macos-ai-app .session-conversation-tree-row[aria-pressed='true'] {
+  background: var(--astra-product-accent-soft);
+  color: var(--astra-product-accent);
+}
+.conversation-batch-bar button:disabled {
+  opacity: 0.45;
+}
+.session-conversation-tree-row[aria-pressed] > svg {
+  flex-shrink: 0;
+}
 .project-sidebar-conversations .session-project-conversation-tree {
   padding: 0;
 }

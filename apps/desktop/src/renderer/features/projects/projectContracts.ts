@@ -68,6 +68,7 @@ export interface CreateProjectRequest {
 }
 
 export interface UpdateProjectRequest {
+  relocationToken?: string;
   name?: string;
   localPath?: string;
   description?: string | null;

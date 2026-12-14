@@ -6355,19 +6355,17 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
 }
 
 .session-codex-parity-v1 .is-compact-approval .session-request-preview {
-  /* 命令保留原始行与参数边界，长行横向查看，不拆成碎片。 */
+  /* 保留原始空白并允许长参数折行，超长内容只在预览区滚动。 */
   background: var(--session-canvas);
   box-sizing: border-box;
   color: var(--session-text);
   font-size: 12px;
   line-height: 1.5;
   margin: 4px 0 0;
-  max-block-size: 120px;
+  max-block-size: min(32vh, 288px);
   overflow: auto;
-  overflow-wrap: normal;
   padding: 8px 10px;
-  white-space: pre;
-  word-break: normal;
+  white-space: break-spaces;
 }
 
 .session-codex-parity-v1 .is-compact-approval .session-request-preview:focus-visible {
@@ -10990,6 +10988,9 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
 
 .session-codex-parity-v1 .session-file-approval-targets {
   background: var(--session-canvas);
+  box-sizing: border-box;
+  max-block-size: min(32vh, 288px);
+  overflow: auto;
   border: 0;
   border-radius: 10px;
   display: grid;
@@ -11016,9 +11017,8 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   font-family: 'SFMono-Regular', 'SF Mono', Consolas, monospace;
   font-size: 13px;
   line-height: 18px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .session-codex-parity-v1 .session-file-approval-directory,
@@ -11049,7 +11049,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   container-type: inline-size;
   display: grid;
   gap: 12px;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   min-inline-size: 0;
 }
 
@@ -11061,14 +11061,6 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
 .session-codex-parity-v1 .session-compact-approval-target > :where(.session-file-approval-targets, .session-request-preview) {
   inline-size: 100%;
   margin: 0;
-}
-
-/* 窄审批区域优先保留完整命令列，操作按钮在其下方右对齐。 */
-@container (max-width: 480px) {
-  .session-codex-parity-v1 .session-compact-approval-target:has(> .session-request-preview),
-  .session-codex-parity-v1 .session-compact-approval-target:has(> .session-request-preview) + .session-compact-approval-actions {
-    grid-column: 1 / -1;
-  }
 }
 
 /* 固定高度只约束行内操作，菜单选项按说明内容自然撑高。 */

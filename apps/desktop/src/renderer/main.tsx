@@ -140,7 +140,8 @@ async function renderWithClient(
             onLoadProjectConfig={(projectId) => client.projects.loadProjectConfig(projectId)}
             onSaveProjectConfig={(projectId, input) => client.projects.saveProjectConfig(projectId, input)}
             onUpdateProject={async (projectId, input) => {
-              return changed({ projects: [await client.projects.updateProject(projectId, input)] });
+              const { mergedProjectId, ...request } = input;
+              return changed({ projects: [await client.projects.updateProject(projectId, request)], removedProjectIds: mergedProjectId ? [mergedProjectId] : [] });
             }}
             onRevealProjectInFinder={(projectPath) => revealProjectInFinderInMain({ astra: window.astra, projectPath })}
             onDeleteProject={async (projectId) => {

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { BellIcon } from '@phosphor-icons/react/dist/csr/Bell';
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check';
 import { formatAstraDateTime, formatTaskDeadline, type AutomationNotificationStatus, type CommandRunNotification } from '@astra/shared';
+import type { NativeConversationChoice } from '../../session/sessionTypes.js';
 import type { NotificationsModel } from './useNotifications.js';
 import { Button } from '../../ui/Button.js';
 import { VisibleApplicationError } from '../../ui/ApplicationErrorDialog.js';
@@ -26,12 +27,15 @@ const notificationDescriptions: Record<AutomationNotificationStatus | CommandRun
 export function NotificationCenter({
   model,
   language,
+  pendingApprovals,
 }: {
+  pendingApprovals: NativeConversationChoice[];
   /** 工作台持有统一通知和导航回执。 */
   model: NotificationsModel;
   /** 文案与应用语言一致。 */
   language: 'zh-CN' | 'en-US';
 }) {
+  const count = model.unreadCount + pendingApprovals.length;
   /** 当前文案语言。 */
   const zh = language === 'zh-CN';
   /** 同一工作台的弹层身份保持稳定。 */
@@ -95,13 +99,13 @@ export function NotificationCenter({
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={id}
-        aria-label={zh ? `通知，${model.unreadCount} 条未读` : `Notifications, ${model.unreadCount} unread`}
+        aria-label={zh ? `通知，${model.unreadCount} 条未读，${pendingApprovals.length} 条待审批` : `Notifications, ${model.unreadCount} unread, ${pendingApprovals.length} pending approvals`}
         data-icon-tooltip={zh ? '通知' : 'Notifications'}
       >
         <BellIcon size={20} weight="regular" aria-hidden="true" />
-        {model.unreadCount > 0 ? (
+        {count > 0 ? (
           <span className="automation-notification-badge" aria-hidden="true">
-            {model.unreadCount > 99 ? '99+' : model.unreadCount}
+            {count > 99 ? '99+' : count}
           </span>
         ) : null}
       </Button>
@@ -154,12 +158,32 @@ export function NotificationCenter({
                     {zh ? '正在读取通知…' : 'Loading notifications…'}
                   </p>
                 ) : null}
-                {model.loaded && !model.loading && !model.items.length && !model.loadError ? (
+                {model.loaded && !model.loading && !pendingApprovals.length && !model.items.length && !model.loadError ? (
                   <p className="automation-notification-empty" role="status">
                     {zh ? '暂无未读通知' : 'No unread notifications'}
                   </p>
                 ) : null}
                 <ul>
+                  {pendingApprovals.map((choice) => (
+                    <li key={`approval:${choice.id}`} className="automation-notification-item">
+                      <div className="automation-notification-item-header">
+                        <Button
+                          unstyled
+                          type="button"
+                          className="automation-notification-open"
+                          disabled={Boolean(model.busyId)}
+                          data-icon-tooltip={choice.title}
+                          onClick={async () => {
+                            surface.current?.hidePopover();
+                            if (!(await model.open({ source: 'approval', id: choice.id, projectId: choice.projectId, conversationId: choice.id })) && surface.current?.isConnected) surface.current.showPopover();
+                          }}
+                        >
+                          {choice.title || (zh ? '未命名会话' : 'Untitled conversation')}
+                        </Button>
+                      </div>
+                      <p className="automation-notification-description">{zh ? '待审批' : 'Approval required'}</p>
+                    </li>
+                  ))}
                   {model.items.map((item) => {
                     /** 不同来源的相同业务身份仍是独立通知。 */
                     const key = `${item.source}:${item.id}`;

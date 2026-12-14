@@ -927,7 +927,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
         unfinished.call = mergeAcpTool(unfinished.call, update);
         if (update.status === 'completed' || update.status === 'failed') {
           session.unfinished.delete(update.toolCallId);
-          this.emit(session, 'tool_execution_end', { ...acpToolProgress(unfinished.call), isError: update.status === 'failed', outcome: update.status, lateResult: true }, unfinished.runId);
+          this.emit(session, 'tool_execution_end', { ...acpToolProgress(unfinished.call, this.kind), isError: update.status === 'failed', outcome: update.status, lateResult: true }, unfinished.runId);
         }
         return;
       }
@@ -981,7 +981,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     }
     run.tools.set(id, call);
     const terminal = call.status === 'completed' || call.status === 'failed';
-    this.emit(session, terminal ? 'tool_execution_end' : previous ? 'tool_execution_update' : 'tool_execution_start', { ...acpToolProgress(call), ...(terminal ? { isError: call.status === 'failed' } : {}) });
+    this.emit(session, terminal ? 'tool_execution_end' : previous ? 'tool_execution_update' : 'tool_execution_start', { ...acpToolProgress(call, this.kind), ...(terminal ? { isError: call.status === 'failed' } : {}) });
     return call;
   }
 
@@ -1020,7 +1020,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     let live = false;
     try {
       const call = !question && toolId ? this.projectTool(session, run, toolId, tool) : tool;
-      const operation = readAcpTool(call);
+      const operation = readAcpTool(call, this.kind);
       const request: PiAstraToolRequest = {
         session: session.identity,
         nativeRunId: run.id,
@@ -1091,7 +1091,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
       if (tool.status === 'completed' || tool.status === 'failed') continue;
       const outcome = cancelled ? 'cancelled' : 'outcome_unknown';
       if (!cancelled && !error) session.unfinished.set(id, { runId: run.id, call: tool });
-      this.emit(session, 'tool_execution_end', { ...acpToolProgress(tool), toolCallId: id, status: outcome, outcome, isError: true, summary: cancelled ? '轮次已停止，未收到工具结果。' : '轮次结束前未收到工具结果。' });
+      this.emit(session, 'tool_execution_end', { ...acpToolProgress(tool, this.kind), toolCallId: id, status: outcome, outcome, isError: true, summary: cancelled ? '轮次已停止，未收到工具结果。' : '轮次结束前未收到工具结果。' });
     }
     if (record(error).code === 'ASTRA_AGY_VERIFICATION_REQUIRED') session.run.verificationNotice = null;
     this.endMessage(session);

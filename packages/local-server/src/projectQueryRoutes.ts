@@ -16,6 +16,14 @@ export function registerProjectQueryRoutes(options: { server: FastifyInstance; a
     }
   });
 
+  options.server.get('/api/projects/:projectId/location', async (request: FastifyRequest<{ Params: { projectId: string }; Querystring: { destination?: string } }>, reply) => {
+    try {
+      return await options.application.location(request.params.projectId, request.query.destination);
+    } catch (error) {
+      return sendNativeQueryRouteError(reply, error);
+    }
+  });
+
   options.server.get('/api/projects/:projectId/config', async (request: FastifyRequest<{ Params: { projectId: string } }>, reply) => {
     try {
       return options.application.readConfig(request.params.projectId);

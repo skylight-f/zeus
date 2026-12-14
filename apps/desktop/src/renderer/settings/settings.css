@@ -1752,6 +1752,38 @@
   .settings-archived-conversation-item > button {
     flex: 0 0 auto;
   }
+  .settings-archive-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .settings-archive-actions-output {
+    font-size: 12px;
+    color: var(--astra-product-muted);
+  }
+  .settings-archived-conversation-check {
+    flex: 0 0 auto;
+    inline-size: 16px;
+    block-size: 16px;
+  }
+  .settings-archived-conversation-actions {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 8px;
+  }
+  .settings-archive-select-all {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--astra-product-muted);
+    cursor: pointer;
+  }
+  .settings-archive-delete-button {
+    color: var(--astra-control-danger-text);
+  }
   .settings-content-column .command-center {
     padding: 0;
     gap: 32px;
@@ -2671,4 +2703,44 @@
     animation: none;
     transform: translateX(105%);
   }
+}
+
+/* 归档会话删除确认走公共门户，样式不依赖设置页容器。 */
+.settings-archive-delete-dialog-portal-root {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.settings-archive-delete-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+}
+.settings-archive-delete-dialog {
+  position: relative;
+  z-index: 1;
+  inline-size: min(420px, calc(100vw - 32px));
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+  border: 1px solid var(--astra-card-border);
+  border-radius: 16px;
+  background: var(--astra-card-background);
+  box-shadow: var(--astra-popover-shadow);
+}
+.settings-archive-delete-dialog-header strong {
+  font-size: 16px;
+  font-weight: 610;
+}
+.settings-archive-delete-dialog-body p {
+  margin: 0;
+  line-height: 1.5;
+}
+.settings-archive-delete-dialog-footer {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
 }

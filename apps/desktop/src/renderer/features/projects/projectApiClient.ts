@@ -13,9 +13,10 @@ import type {
 import { jsonRequest, type LocalApiTransport } from '../../transport/localApiTransport.js';
 import { buildSettingsCommandRequest, settingsClientCommandTypes } from '../settings/settingsCommandClient.js';
 import { buildWorkManagementCommandRequest, workManagementClientCommandTypes } from '../work-management/workManagementCommandClient.js';
-import type { ProjectRepositoryDiscovery } from '@astra/shared';
+import type { ProjectLocationCheck, ProjectRepositoryDiscovery } from '@astra/shared';
 
 export interface ProjectApiClient {
+  checkProjectLocation: (projectId: string, destination?: string) => Promise<ProjectLocationCheck>;
   loadProjectOverview: (projectId: string) => Promise<ProjectOverview>;
 
   /** 接纳后台本地仓库发现，立即返回状态，不等待扫描。 */
@@ -41,6 +42,7 @@ export interface ProjectApiClient {
 /** 项目上下文的公开查询/命令映射；路径和 HTTP method 不再泄漏给页面 controller。 */
 export function createProjectApiClient(transport: LocalApiTransport): ProjectApiClient {
   return {
+    checkProjectLocation: (projectId, destination) => transport.request<ProjectLocationCheck>(`${projectPath(projectId)}/location${destination ? '?destination=' + encodeURIComponent(destination) : ''}`),
     loadProjectOverview: (projectId) => transport.request<ProjectOverview>(`/api/projects/${projectId}/overview`),
 
     refreshProjectRepositories: async (projectId) => {

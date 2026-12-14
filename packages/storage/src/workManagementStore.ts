@@ -837,7 +837,7 @@ export class ProjectRepository {
   /**
    * 按规范化路径查找未删除项目，包含归档项目，保证归档态也不会被重复创建绕过。
    */
-  private findByLocalPath(localPath: string, excludeProjectId?: string): AstraProjectRecord | undefined {
+  findByLocalPath(localPath: string, excludeProjectId?: string): AstraProjectRecord | undefined {
     return this.db
       .select<DbProjectRow>(
         `SELECT ${projectSelectFields}
@@ -845,6 +845,69 @@ export class ProjectRepository {
       )
       .map(mapProjectRow)
       .find((project) => project.id !== excludeProjectId && normalizeProjectLocalPath(project.localPath) === localPath);
+  }
+
+  /** 合并只接收能完整转移的业务记录。独立授权、跨仓工作区和编号冲突需先处理。 */
+  relocationStatus(projectId: string, ownerId?: string) {
+    const ids = [projectId, ownerId ?? projectId];
+    const busy = this.db.get(
+      `SELECT 1 FROM runtime_sessions WHERE project_id IN (?, ?) AND status IN ('running','orphan_detected')
+       UNION ALL SELECT 1 FROM conversations c JOIN conversation_submissions s ON c.id=s.conversation_id
+       WHERE c.project_id IN (?, ?) AND s.status IN ('dispatching','active','queued')
+       UNION ALL SELECT 1 FROM conversations c JOIN conversation_turns t ON c.id=t.conversation_id
+       WHERE c.project_id IN (?, ?) AND t.status IN ('running','dispatching','waiting') LIMIT 1`,
+      [...ids, ...ids, ...ids],
+    );
+    const blocked = busy ? ('busy' as const) : undefined;
+    if (!ownerId) return { blocked };
+    const counts = this.db.get<{ conversations: number; tasks: number }>(
+      `SELECT (SELECT COUNT(*) FROM conversations WHERE project_id=?) AS conversations,
+        (SELECT COUNT(*) FROM tasks WHERE project_id=? AND deleted_at IS NULL) AS tasks`,
+      [ownerId, ownerId],
+    )!;
+    const conflict = this.db.get('SELECT 1 FROM tasks a JOIN tasks b ON a.task_code=b.task_code WHERE a.project_id=? AND b.project_id=? LIMIT 1', ids);
+    const archived = this.db.get('SELECT 1 FROM projects WHERE id=? AND archived=1', [ownerId]);
+    const dependencies = [
+      'project_shared_paths',
+      'task_workspaces',
+      'task_environments',
+      'git_delivery_runs',
+      'automation_task_targets',
+      'digital_employees',
+      'digital_team_workflow_runs',
+      'command_definitions',
+      'im_connections',
+      'plugin_registrations',
+      'task_work_items',
+      'conversation_worktree_recovery',
+      'digital_team_workflow_templates',
+      'plugin_marketplaces',
+      'command_runs',
+      'employee_team_recipes',
+      'task_work_runs',
+    ].some((table) => this.db.get(`SELECT 1 FROM ${table} WHERE project_id=? LIMIT 1`, [ownerId]));
+    return { counts, blocked: blocked ?? (archived ? ('archived' as const) : conflict ? ('taskConflict' as const) : dependencies ? ('dependencies' as const) : undefined) };
+  }
+
+  /** 调用方在同一命令事务内核验预览后执行。保留原项目身份和所有会话、任务主键。 */
+  absorbProject(projectId: string, ownerId: string): void {
+    for (const table of [
+      'tasks',
+      'task_templates',
+      'task_board_positions',
+      'task_integrations',
+      'conversations',
+      'runtime_sessions',
+      'conversation_resources',
+      'turn_change_sets',
+      'artifact_owners',
+      'codex_usage_ledger',
+      'git_snapshots',
+      'git_changes',
+    ]) {
+      this.db.execute(`UPDATE ${table} SET project_id=? WHERE project_id=?`, [projectId, ownerId]);
+    }
+    this.delete(ownerId);
   }
 
   prepareArchive(projectId: string): ProjectArchiveConfirmation {

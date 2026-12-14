@@ -1,8 +1,9 @@
 import { accessSync, constants as fsConstants, existsSync, mkdirSync, realpathSync, statSync } from 'node:fs';
 import { automationWorkspaceId, isManagedWorkspaceId, temporaryWorkspaceId } from '@astra/shared';
+import { previewRelocation } from './projectLocation.js';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { createDefaultProjectConfig, type ProjectConfigSnapshot } from './projectCore.js';
-import type { AppendAuditLogInput, ProjectRepository, ProjectSharedPathRepository, AstraProjectRecord, AstraProjectSharedPathRecord } from '@astra/storage';
+import type { AppendAuditLogInput, ProjectRepositoryRegistrationRepository, ProjectRepository, ProjectSharedPathRepository, AstraProjectRecord, AstraProjectSharedPathRecord } from '@astra/storage';
 import type { WorkManagementTaskCommandContext } from './workManagementTaskCommandRoutes.js';
 import { WorkManagementRouteError } from './workManagementCoreCommandRoutes.js';
 import type { ProjectRepositoryDiscoveryService } from './projectRepositoryDiscovery.js';
@@ -16,6 +17,7 @@ export interface CreateProjectCommandInput {
 }
 
 export interface UpdateProjectCommandInput {
+  relocationToken?: string;
   name?: string;
   localPath?: string;
   description?: string | null;
@@ -30,8 +32,10 @@ interface ProjectOperationPorts {
   temporaryWorkspaceDirectory?: string;
   /** 项目命令提交后异步发现本地仓库。 */
   repositoryDiscovery: Pick<ProjectRepositoryDiscoveryService, 'request'>;
-  projects: Pick<ProjectRepository, 'archive' | 'create' | 'delete' | 'getById' | 'prepareArchive' | 'restore' | 'update'>;
-  sharedPaths: Pick<ProjectSharedPathRepository, 'replaceForProject'>;
+  projects: Pick<ProjectRepository, 'relocationStatus' | 'absorbProject' | 'findByLocalPath' | 'archive' | 'create' | 'delete' | 'getById' | 'prepareArchive' | 'restore' | 'update'>;
+  repositories: Pick<ProjectRepositoryRegistrationRepository, 'listByProject' | 'replaceForProject'>;
+  sharedPaths: Pick<ProjectSharedPathRepository, 'listByProject' | 'replaceForProject'>;
+  readProjectConfig(projectId: string): ProjectConfigSnapshot;
   saveProjectConfig(projectId: string, config: ProjectConfigSnapshot): void;
   appendAuditLog(input: Omit<AppendAuditLogInput, 'createdAt'> & { createdAt?: string }): void;
   afterCommit(callback: () => void): void;
@@ -82,8 +86,41 @@ export class WorkManagementProjectOperations {
     if (input && Object.prototype.hasOwnProperty.call(input, 'defaultTemplateId')) throw routeError(400, 'ASTRA_PROJECT_SETTING_RETIRED', 'Project default task template is no longer supported.');
     const existing = this.requireMutableProject(projectId);
     const localPath = typeof input.localPath === 'string' && input.localPath !== existing.localPath ? requireReadableProjectDirectory(input.localPath) : undefined;
+    if (input.relocationToken !== undefined) {
+      if (!localPath) throw routeError(409, 'ASTRA_LOCATION_CHANGED', '项目目录已变更，请重新选择。');
+      const preview = previewRelocation(existing, localPath, this.ports.projects);
+      if (preview.path !== localPath || preview.blocked || preview.token !== input.relocationToken) throw routeError(409, 'ASTRA_LOCATION_CHANGED', '项目状态已变化，请重新预览。');
+      if (preview.owner) {
+        const mergedId = preview.owner.id;
+        this.ports.projects.absorbProject(projectId, mergedId);
+        this.audit(context, 'project.merged', existing, { mergedId, localPath });
+        this.ports.afterCommit(() => this.ports.publishRealtimeEvent('project.deleted', { projectId: mergedId }));
+      }
+    }
     const updated = this.ports.projects.update(existing.id, { ...input, localPath });
-    if (localPath) this.ports.repositoryDiscovery.request(updated, context.commandId);
+    if (localPath) {
+      const config = this.ports.readProjectConfig(projectId);
+      const { vcs } = detectProjectConfigFromLocalFiles(projectId, localPath);
+      this.ports.saveProjectConfig(projectId, { ...config, vcs });
+      const shared = this.ports.sharedPaths.listByProject(projectId);
+      if (shared.length) {
+        const paths = normalizeProjectMemberDirectories(
+          updated,
+          shared.map((item) => ({ localPath: item.relativePath })),
+        );
+        assertPathsDoNotOverlap(paths.map((item) => item.localPath));
+        this.ports.sharedPaths.replaceForProject(
+          projectId,
+          paths.map((item, i) => ({ ...item, projectId, id: shared[i]?.id })),
+        );
+      }
+      const repositories = this.ports.repositories.listByProject(projectId);
+      this.ports.repositories.replaceForProject(
+        projectId,
+        repositories.map((item) => ({ ...item, localPath: join(localPath, item.relativePath) })),
+      );
+      this.ports.repositoryDiscovery.request(updated, context.commandId);
+    }
     this.audit(context, 'project.updated', updated, { name: updated.name, localPath: updated.localPath });
     this.ports.afterCommit(() => this.ports.publishRealtimeEvent('project.updated', { projectId: updated.id, name: updated.name, localPath: updated.localPath }));
     return updated;

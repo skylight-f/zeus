@@ -1,5 +1,6 @@
 import type { GitStatusSummary } from '@astra/git-core';
-import { automationWorkspaceId } from '@astra/shared';
+import { checkProjectLocation, previewRelocation } from './projectLocation.js';
+import { isManagedWorkspaceId, type ProjectLocationCheck, automationWorkspaceId } from '@astra/shared';
 import type { ProjectConfigSnapshot } from './projectCore.js';
 import type { ProjectRepository, ProjectSharedPathRepository, TaskRepository, AstraProjectRecord } from '@astra/storage';
 
@@ -9,9 +10,10 @@ export interface ProjectQueryGitReadEffectPort {
 }
 
 interface ProjectQueryPorts {
-  projects: Pick<ProjectRepository, 'search' | 'listArchived' | 'getById'>;
+  projects: Pick<ProjectRepository, 'search' | 'relocationStatus' | 'findByLocalPath' | 'listArchived' | 'getById'>;
   tasks: Pick<TaskRepository, 'listByProject'>;
   sharedPaths: Pick<ProjectSharedPathRepository, 'listByProject'>;
+  readOnlyValidation: boolean;
   readConfig(projectId: string): ProjectConfigSnapshot;
   git: ProjectQueryGitReadEffectPort;
 }
@@ -34,6 +36,17 @@ export class ProjectQueryApplication {
 
   readConfig(projectId: string): ProjectConfigSnapshot {
     return this.ports.readConfig(this.requireProject(projectId).id);
+  }
+
+  async location(projectId: string, destination?: string): Promise<ProjectLocationCheck> {
+    const project = this.requireProject(projectId);
+    if (this.ports.readOnlyValidation || isManagedWorkspaceId(projectId)) return { reason: null, candidates: [] };
+    if (!destination) return checkProjectLocation(project, this.ports.readConfig(projectId), this.ports.projects);
+    try {
+      return { reason: null, candidates: [], preview: previewRelocation(project, destination, this.ports.projects) };
+    } catch {
+      throw queryError('ASTRA_INVALID_PROJECT_PATH', '请选择其他可访问的项目目录。', 400);
+    }
   }
 
   async readOverview(projectId: string): Promise<Record<string, unknown>> {

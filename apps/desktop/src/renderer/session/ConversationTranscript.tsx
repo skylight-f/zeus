@@ -1847,6 +1847,7 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
               key={JSON.stringify(['run', props.state.conversationId, props.state.providerReconnectTurnId ?? activeTurnId])}
               language={props.language}
               kind={activeStatusKind}
+              hasActiveTurn={Boolean(activeTurnId)}
               summaryText={props.state.currentReasoningItem?.turnId === activeTurnId ? latestReasoningSummaryText(props.state.currentReasoningItem) : undefined}
               reconnectAttempt={props.state.providerReconnectAttempt || props.state.reconnectAttempt}
               reconnectAttempts={props.state.providerReconnectAttempt > 0 ? props.state.providerReconnectAttempts : 5}
@@ -2782,7 +2783,14 @@ export function transcriptRunStatus(state: NativeSessionState): 'starting' | 'ch
 }
 
 /** 任务耗时仍单独显示；此处不把时间增长当作模型继续推进的证据。 */
-function TranscriptActiveStatus(props: { language: SessionUiLanguage; kind: NonNullable<ReturnType<typeof transcriptRunStatus>>; reconnectAttempt: number; reconnectAttempts: number; summaryText?: string }): ReactNode {
+function TranscriptActiveStatus(props: {
+  language: SessionUiLanguage;
+  kind: NonNullable<ReturnType<typeof transcriptRunStatus>>;
+  hasActiveTurn?: boolean;
+  reconnectAttempt: number;
+  reconnectAttempts: number;
+  summaryText?: string;
+}): ReactNode {
   /** 只有连续恢复超过 10 秒才显示连接提示，短暂抖动不占用正文。 */
   const [reconnectStatusVisible, setReconnectStatusVisible] = useState(false);
   useEffect(() => {
@@ -2796,7 +2804,8 @@ function TranscriptActiveStatus(props: { language: SessionUiLanguage; kind: NonN
   }, [props.kind]);
   /** 短暂恢复时保留最近有效摘要，持续断开后由连接提示接管同一行。 */
   const reconnectPending = props.kind === 'reconnecting' && !reconnectStatusVisible;
-  if (reconnectPending && !props.summaryText) return null;
+  // 活动轮次即使还没有摘要，也保留原来的状态行高度，避免底部跟随滚动反复跳动。
+  if (reconnectPending && !props.summaryText && !props.hasActiveTurn) return null;
   // 整理状态与活动记录沿用同一套用户表述，由当前状态位置统一承载进度。
   const labels = {
     starting: ['正在准备', 'Preparing'],
@@ -2817,10 +2826,11 @@ function TranscriptActiveStatus(props: { language: SessionUiLanguage; kind: NonN
       : labels[props.kind][props.language === 'zh-CN' ? 0 : 1];
   /** 静态摘要保持原来的位置，扫光只跟随已确认的实时状态。 */
   const summaryText = props.kind === 'executing' || props.kind === 'cached_summary' || reconnectPending ? props.summaryText : undefined;
+  const statusText = summaryText || (reconnectPending ? (props.language === 'zh-CN' ? '正在同步' : 'Syncing') : retryLabel);
   return (
     <p className="session-transcript-thinking" role="status" aria-live="polite">
       {props.kind === 'reconnecting' && !reconnectPending ? sessionConnectionSymbol : null}
-      <SessionSweepText className="session-current-status-text" text={summaryText || retryLabel} active={props.kind !== 'cached_summary' && !reconnectPending} />
+      <SessionSweepText className="session-current-status-text" text={statusText} active={props.kind !== 'cached_summary' && !reconnectPending} />
     </p>
   );
 }

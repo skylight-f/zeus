@@ -25,7 +25,7 @@ export function useNotifications(input: {
   /** 工作台在前台且准确任务详情已经加载。 */
   taskContentVisible: boolean;
   /** 复用工作台现有离开确认与会话导航，取消返回 false。 */
-  onOpenConversation(item: AutomationNotification): Promise<boolean>;
+  onOpenConversation(item: Pick<AutomationNotification, 'projectId' | 'conversationId'>): Promise<boolean>;
   /** 复用已有任务导航和未保存草稿保护。 */
   onOpenTask(item: TaskReminder): Promise<void>;
   /** 现有执行历史界面已经显示的准确命令执行。 */
@@ -198,7 +198,7 @@ export function useNotifications(input: {
       }
     },
     /** 列表导航成功后才关闭弹层；失败时保留消息并补读失效会话。 */
-    async open(item: NotificationItem): Promise<boolean> {
+    async open(item: NotificationItem | { source: 'approval'; id: string; projectId: string; conversationId: string }): Promise<boolean> {
       if (actionInFlight.current || !client || (item.source === 'automation' && !item.conversationId)) return false;
       actionInFlight.current = true;
       setBusyId(`${item.source}:${item.id}`);
@@ -206,6 +206,7 @@ export function useNotifications(input: {
       try {
         /** 用户取消未保存内容的离开确认时，不产生已读。 */
         let opened = true;
+        if (item.source === 'approval') return await input.onOpenConversation(item);
         if (item.source === 'automation') opened = await input.onOpenConversation(item);
         else if (item.source === 'command') await input.onOpenCommand(item);
         else if (item.source === 'git_delivery') {

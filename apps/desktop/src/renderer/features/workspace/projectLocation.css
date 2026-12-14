@@ -1,0 +1,52 @@
+.project-location-notice {
+  box-sizing: border-box;
+  flex: none;
+  width: min(100%, 768px);
+  align-self: center;
+  margin: 0 auto 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, #d88a15 36%, transparent);
+  background: color-mix(in srgb, #d88a15 8%, var(--astra-product-panel));
+  color: var(--astra-product-text);
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+.project-location-notice strong,
+.project-location-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.project-location-notice strong svg,
+.project-location-warning {
+  color: #d88a15;
+  flex-shrink: 0;
+}
+.project-location-actions {
+  margin-top: 7px;
+  flex-wrap: wrap;
+}
+.project-location-actions > button {
+  max-width: 100%;
+  border-radius: 7px;
+  border: 1px solid var(--astra-product-line);
+  padding: 4px 10px;
+  font: inherit;
+  color: inherit;
+  background: var(--astra-product-panel);
+  cursor: pointer;
+}
+.project-location-actions > button:first-child:not(:last-child) {
+  color: white;
+  background: var(--astra-product-accent, #3064ed);
+}
+.project-location-actions > button:hover {
+  filter: brightness(0.92);
+}
+.project-location-actions > button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}

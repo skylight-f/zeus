@@ -458,6 +458,7 @@ export interface ConversationSnapshotV2 {
     providerState: string;
     providerModel: string | null;
     providerSettings: ConversationSnapshotV2ProviderSettings | null;
+    permissionMode: ConversationSnapshotV2NextTurnSettings['permissionMode'];
     nextTurnSettings: ConversationSnapshotV2NextTurnSettings | null;
     agentKind: string | null;
     createdAt: string;
@@ -1295,6 +1296,7 @@ export class ConversationSnapshotV2Repository {
           : null,
         providerModel: conversation.provider_model,
         providerSettings,
+        permissionMode: conversation.permission_mode === 'auto' || conversation.permission_mode === 'auto-review' || conversation.permission_mode === 'full-access' ? conversation.permission_mode : 'read-only',
         nextTurnSettings: nextTurnSettings ? { ...nextTurnSettings, contextCapacityTokens: conversation.context_capacity_tokens } : null,
         agentKind: conversation.agent_kind,
         createdAt: conversation.created_at,

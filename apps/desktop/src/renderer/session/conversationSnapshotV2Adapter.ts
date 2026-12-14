@@ -49,7 +49,7 @@ export function adaptConversationSnapshotV2(input: ConversationSnapshotV2Bootstr
   const providerTurnByLocalId = providerTurnIdentityMap(turns);
   const bootstrapHistory = modelHistoryWithTurnAnchors(snapshot, input.history.items);
   const bootstrapItems = mergeActiveTurnItems(historyItems(bootstrapHistory, providerTurnByLocalId), activeTurnItems(snapshot.activeTurn?.activeItems ?? [], providerTurnByLocalId));
-  const permissionMode = snapshot.conversation.nextTurnSettings?.permissionMode ?? choice.permissionMode ?? 'read-only';
+  const permissionMode = snapshot.conversation.permissionMode ?? choice.permissionMode ?? 'read-only';
   const collaborationMode = snapshot.conversation.nextTurnSettings?.collaborationMode ?? choice.collaborationMode ?? 'default';
   const nextTurnSettings =
     snapshot.conversation.nextTurnSettings ??

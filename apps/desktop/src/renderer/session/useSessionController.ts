@@ -207,6 +207,7 @@ export const sessionRealtimeBufferBudget = Object.freeze({
 });
 
 type RealtimeBufferKind = 'hydration' | 'targeted-hydration' | 'sync-gap' | 'render-delta';
+type RealtimeMode = 'auto' | 'required' | 'recover';
 
 interface BufferedRealtimeEvents {
   readonly kind: RealtimeBufferKind;
@@ -2205,7 +2206,8 @@ export function createSessionController(options: CreateSessionControllerOptions)
         const delayMs = (attempt < reconnectBackoffMs.length ? reconnectDelayMs(attempt + 1) : backgroundReconnectDelayMs) * (0.8 + Math.random() * 0.4);
         if (!(await waitForReconnectDelay(delayMs, epoch))) return;
         try {
-          await hydrate(true, stateNeedsRealtime() ? 'required' : 'auto');
+          // 断线期间可能已完结，先从服务端核对正文和队列，再决定是否仍需订阅。
+          await hydrate(true, stateNeedsRealtime() ? 'recover' : 'auto');
           if (!disposed && epoch === reconnectLoopEpoch && state.transportState === 'ready') return;
         } catch (error) {
           const failure = toSessionError(error, true);
@@ -2487,7 +2489,7 @@ export function createSessionController(options: CreateSessionControllerOptions)
   }
 
   /** 统一登记自动重连、手动重连和请求答复后的水合，旧任务结束不清除新任务。 */
-  function hydrate(reconnecting: boolean, realtimeMode: 'auto' | 'required' = 'auto'): Promise<void> {
+  function hydrate(reconnecting: boolean, realtimeMode: RealtimeMode = 'auto'): Promise<void> {
     /** 快照和事件订阅共同完成本轮连接接管。 */
     const attempt = hydrateSnapshotAndEvents(reconnecting, realtimeMode);
     /** 后续连接可能先接管，只释放仍属于本轮的等待入口。 */
@@ -2499,13 +2501,16 @@ export function createSessionController(options: CreateSessionControllerOptions)
   }
 
   /** 读取权威快照并按会话活动状态接管实时事件订阅。 */
-  async function hydrateSnapshotAndEvents(reconnecting: boolean, realtimeMode: 'auto' | 'required'): Promise<void> {
+  async function hydrateSnapshotAndEvents(reconnecting: boolean, realtimeMode: RealtimeMode): Promise<void> {
     if (disposed) return;
     flushRenderDeltas();
     // 连接代次更换会取消旧分页请求，保留已显示内容并释放旧请求的读取标记。
     if (state.snapshot?.snapshotV2) dispatchV2Snapshot(resumeCachedConversationSnapshot(state.snapshot));
     for (const context of transcriptHydrations) context.controller.abort(new DOMException('会话连接已更换。', 'AbortError'));
     const token = ++connectionToken;
+    // 旧连接的补拉结果会被代次检查丢弃，不能让它占用新连接的补拉入口。
+    syncGapRecoveryPromise = null;
+    clearPendingSyncGapEvents();
     dispatch({ type: 'transcript_initialization_changed', initializing: false });
     socketLifecycle?.markInactive();
     socket?.close();
@@ -2559,7 +2564,7 @@ export function createSessionController(options: CreateSessionControllerOptions)
           });
       const snapshot = await withSessionTimeout(progressiveHydration, conversationHydrationTimeoutMs, () => new ConversationHydrationTimeoutError());
       if (disposed || token !== connectionToken) return;
-      const lazySnapshotHydration = options.realtimePolicy === 'lazy' && realtimeMode !== 'required';
+      const lazySnapshotHydration = options.realtimePolicy === 'lazy' && realtimeMode === 'auto';
       const subscribeRealtime = realtimeMode === 'required' || (!lazySnapshotHydration && (snapshotNeedsRealtime(snapshot) || recoverableSends.some((envelope) => envelope.deliveryState !== 'failed') || deferredSends.length > 0));
       if (!subscribeRealtime) {
         await applyAuthoritativeSnapshot(snapshot);
@@ -3729,7 +3734,7 @@ export function createSessionController(options: CreateSessionControllerOptions)
       for (const request of resourceRequests) request.abort();
       cancelReconnectLoop();
       dispatch({ type: 'transport_changed', transportState: 'reconnecting', reconnectAttempt: 1 });
-      return hydrate(true, state.snapshot ? 'required' : 'auto');
+      return hydrate(true, state.snapshot ? 'recover' : 'auto');
     },
     dispose() {
       if (disposed) return;

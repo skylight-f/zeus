@@ -1,3 +1,8 @@
+import { ModalPortal } from '../ui/ModalPortal.js';
+import { reportApplicationError } from '../ui/ApplicationErrorDialog.js';
+import { CheckSquareIcon as CheckSquare } from '@phosphor-icons/react/dist/csr/CheckSquare';
+import { SquareIcon as Square } from '@phosphor-icons/react/dist/csr/Square';
+import { TrashIcon as Trash } from '@phosphor-icons/react/dist/csr/Trash';
 import { GitBranchIcon as GitBranch } from '@phosphor-icons/react/dist/csr/GitBranch';
 import { type AnimationEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { ArchiveIcon as Archive } from '@phosphor-icons/react/dist/csr/Archive';
@@ -60,6 +65,7 @@ export interface ProjectConversationTreeProps {
   /** 悬停和键盘焦点可提高目标会话的预取优先级。 */
   onPrepareConversation?: (conversationId: string) => void;
   onStartConversation?: (taskId: string) => void;
+  onBatchConversations?: (items: readonly NativeConversationChoice[], action: 'archive' | 'delete') => Promise<void>;
   onArchiveConversation?: (conversation: NativeConversationChoice) => Promise<void> | void;
   /** 请求把关联任务移到其配置的完成状态。 */
   onCompleteTask?: (taskId: string) => Promise<void>;
@@ -183,6 +189,62 @@ export function ProjectConversationTree(props: ProjectConversationTreeProps) {
   const enteringConversationIds = useNewItemMotionIds(allConversationIds);
   const fallbackTabStopId = props.selectedConversationId && conversationIds.includes(props.selectedConversationId) ? null : (conversationIds[0] ?? null);
 
+  const zh = props.language === 'zh-CN';
+  const [selection, setSelection] = useState<Set<string> | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [batchBusy, setBatchBusy] = useState(false);
+  const selectable = selection ? visibleConversations.map(({ conversation }) => conversation).filter((item) => !item.taskPushCreating && !item.archived) : [];
+  const selected = selectable.filter((item) => selection?.has(conversationNavigationId(item)));
+  const allSelected = selected.length > 0 && selected.length === selectable.length;
+  const canArchive = selected.length > 0 && selected.every((item) => resolveConversationTreeRuntimeState(item, props.conversationStates) !== 'legacy_readonly');
+  const deleteTitle = zh ? `删除选中的 ${selected.length} 个会话？` : `Delete ${selected.length} selected conversations?`;
+
+  // 筛选或实时更新移除的行不保留勾选，防止重新出现后被误删。
+  useEffect(() => {
+    if (!selection || batchBusy) return;
+    if (!selectable.length || (selection.size && !selected.length)) setSelection(null);
+    else if (selected.length !== selection.size) setSelection(new Set(selected.map(conversationNavigationId)));
+    else return;
+    setConfirmDelete(false);
+  }, [selection, batchBusy, selectable.length, selected]);
+
+  function toggleAll() {
+    setSelection(new Set(allSelected ? [] : selectable.map(conversationNavigationId)));
+  }
+
+  function handleListKeyDown(event: KeyboardEvent<HTMLElement>) {
+    if (selection && !batchBusy && !confirmDelete) {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        event.preventDefault();
+        setSelection(null);
+        return;
+      }
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a') {
+        event.stopPropagation();
+        event.preventDefault();
+        if (!allSelected) toggleAll();
+        return;
+      }
+    }
+    handleTreeKeyDown(event);
+  }
+
+  async function submitBatch(action: 'archive' | 'delete') {
+    if (!props.onBatchConversations || rowActionRequestRef.current || !selected.length) return;
+    rowActionRequestRef.current = true;
+    setConfirmDelete(false);
+    setBatchBusy(true);
+    try {
+      await props.onBatchConversations(selected, action);
+    } catch (error) {
+      reportApplicationError(error, { language: zh ? 'zh-CN' : 'en' });
+    } finally {
+      rowActionRequestRef.current = false;
+      setBatchBusy(false);
+    }
+  }
+
   /** 归档和完成任务共用行内进度与错误反馈。 */
   async function runRowAction(conversationId: string, label: string, run: () => Promise<void> | void): Promise<void> {
     if (rowActionRequestRef.current) return;
@@ -216,7 +278,7 @@ export function ProjectConversationTree(props: ProjectConversationTreeProps) {
   function handleContextMenu(event: ReactMouseEvent<HTMLButtonElement>, conversation: NativeConversationChoice): void {
     event.preventDefault();
     event.stopPropagation();
-    if (conversation.taskPushCreating) return;
+    if (selection || conversation.taskPushCreating) return;
     event.currentTarget.focus({ preventScroll: true });
     /** 菜单放在当前行右侧，和项目菜单保持相同间隙。 */
     const rect = event.currentTarget.getBoundingClientRect();
@@ -251,13 +313,14 @@ export function ProjectConversationTree(props: ProjectConversationTreeProps) {
       const taskId = conversation.taskId;
       const completeTask = props.onCompleteTask;
       /** 只有空闲且可写的会话可执行快捷操作，已结束的任务不再提交完成。 */
-      const showAction = runtimeState === 'ready' && !conversation.archived && !conversation.readOnly && !conversation.taskPushCreating && (taskId ? canCompleteTask === true && Boolean(completeTask) : Boolean(props.onArchiveConversation));
+      const showAction =
+        !selection && runtimeState === 'ready' && !conversation.archived && !conversation.readOnly && !conversation.taskPushCreating && (taskId ? canCompleteTask === true && Boolean(completeTask) : Boolean(props.onArchiveConversation));
       /** 当前会话的入口显示等待进度，其他会话保留原有状态。 */
       const pendingLabel = pendingRowAction?.conversationId === conversation.id ? pendingRowAction.label : undefined;
       const actionLabel = pendingLabel ?? (taskId ? copy.completeTask : copy.archive);
       /** 只给尚未打开的持久会话安排后台读取。 */
       const prepareConversation = () => {
-        if (!current && conversation.transportKind === 'codex_native' && !conversation.taskPushCreating) props.onPrepareConversation?.(conversation.id);
+        if (!selection && !current && conversation.transportKind === 'codex_native' && !conversation.taskPushCreating) props.onPrepareConversation?.(conversation.id);
       };
       return (
         <li className="session-conversation-tree-item" key={navigationId} data-list-motion-id={navigationId} data-motion-surface="list-item" data-motion-state={enteringConversationIds.has(navigationId) ? 'entering' : undefined}>
@@ -267,10 +330,11 @@ export function ProjectConversationTree(props: ProjectConversationTreeProps) {
             type="button"
             className={`session-conversation-tree-row${current ? ' is-current' : ''}`}
             aria-current={current ? 'page' : undefined}
-            aria-haspopup={conversation.taskPushCreating ? undefined : 'menu'}
+            aria-pressed={selection?.has(navigationId)}
+            aria-haspopup={selection || conversation.taskPushCreating ? undefined : 'menu'}
             aria-expanded={contextMenuState?.conversation.id === conversation.id}
             aria-busy={Boolean(pendingLabel)}
-            disabled={Boolean(pendingLabel)}
+            disabled={Boolean(pendingLabel || batchBusy || (selection && (conversation.taskPushCreating || conversation.archived)))}
             tabIndex={current || navigationId === fallbackTabStopId ? 0 : -1}
             data-conversation-tree-item="true"
             data-conversation-runtime-state={runtimeState}
@@ -279,6 +343,12 @@ export function ProjectConversationTree(props: ProjectConversationTreeProps) {
             onPointerEnter={prepareConversation}
             onFocus={prepareConversation}
             onClick={() => {
+              if (selection) {
+                const next = new Set(selection);
+                if (!next.delete(navigationId)) next.add(navigationId);
+                setSelection(next);
+                return;
+              }
               if (!current && conversation.transportKind === 'codex_native' && !conversation.taskPushCreating) {
                 beginConversationNavigationTrace(conversation.projectId, conversation.id);
               }
@@ -288,7 +358,7 @@ export function ProjectConversationTree(props: ProjectConversationTreeProps) {
             onKeyDown={(event) => {
               // 菜单键与 Shift+F10 提供右键操作的键盘入口。
               if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
-              if (conversation.taskPushCreating) return;
+              if (selection || conversation.taskPushCreating) return;
               event.preventDefault();
               event.stopPropagation();
               /** 键盘与右键在同一位置打开，窗口边界由共用菜单处理。 */
@@ -296,7 +366,15 @@ export function ProjectConversationTree(props: ProjectConversationTreeProps) {
               setContextMenuState({ conversation, position: { x: rect.right + 6, y: rect.top } });
             }}
           >
-            <ModelProviderBadge sourceId={sourceId} sourceName={sourceName} model={modelId} />
+            {selection ? (
+              selection.has(navigationId) ? (
+                <CheckSquare size={16} weight="fill" aria-hidden="true" />
+              ) : (
+                <Square size={16} aria-hidden="true" />
+              )
+            ) : (
+              <ModelProviderBadge sourceId={sourceId} sourceName={sourceName} model={modelId} />
+            )}
             <span
               className="session-conversation-workspace-icon"
               data-workspace-mode={workspaceMode ?? undefined}
@@ -342,7 +420,24 @@ export function ProjectConversationTree(props: ProjectConversationTreeProps) {
 
   return (
     <>
-      <nav ref={conversationListRef} className="session-project-conversation-tree" aria-label={copy.aria} onKeyDown={handleTreeKeyDown}>
+      <nav ref={conversationListRef} className="session-project-conversation-tree" aria-label={copy.aria} onKeyDown={handleListKeyDown}>
+        {selection && (
+          <div className="conversation-batch-bar" aria-busy={batchBusy}>
+            <Button unstyled type="button" disabled={batchBusy} onClick={toggleAll}>
+              {allSelected ? (zh ? '取消全选' : 'Clear') : zh ? '全选' : 'All'}
+            </Button>
+            <span aria-live="polite">{batchBusy ? (zh ? `处理中 · 剩余 ${selected.length}` : `${selected.length} left`) : zh ? `已选 ${selected.length}` : `${selected.length} selected`}</span>
+            <Button unstyled type="button" aria-label={copy.archive} data-icon-tooltip={copy.archive} disabled={!canArchive || batchBusy} onClick={() => submitBatch('archive')}>
+              <Archive size={16} />
+            </Button>
+            <Button unstyled type="button" aria-label={deleteTitle} data-icon-tooltip={zh ? '删除' : 'Delete'} disabled={!selected.length || batchBusy} onClick={() => setConfirmDelete(true)}>
+              <Trash size={16} />
+            </Button>
+            <Button unstyled type="button" disabled={batchBusy} onClick={() => setSelection(null)}>
+              {zh ? '取消' : 'Cancel'}
+            </Button>
+          </div>
+        )}
         {flattenedGroups.map(({ project, conversations, visibleConversations }) => (
           <section className="session-conversation-project-group" key={project.projectId} aria-label={project.projectName}>
             {!props.compactProjectLabel && props.onStartConversation ? <ProjectConversationHeader project={project} language={props.language} onStartConversation={props.onStartConversation} /> : null}
@@ -356,6 +451,26 @@ export function ProjectConversationTree(props: ProjectConversationTreeProps) {
           </section>
         ))}
       </nav>
+      {confirmDelete && selection && (
+        <ModalPortal rootClassName="conversation-rename-dialog-portal-root" backdropClassName="conversation-rename-dialog-backdrop" onDismiss={() => setConfirmDelete(false)} role="alertdialog" aria-label={deleteTitle}>
+          <div className="conversation-rename-dialog astra-solid-form-surface">
+            <header className="conversation-rename-dialog-header">
+              <strong>{deleteTitle}</strong>
+            </header>
+            <div className="conversation-rename-dialog-body">
+              <p>{zh ? '会话及其本机资料与索引将被永久删除，无法恢复。源目录文件和用量记录会保留。' : 'Conversations and their local documents and indexes will be permanently deleted. Source files and usage records are kept.'}</p>
+            </div>
+            <footer className="conversation-rename-dialog-footer">
+              <Button variant="secondary" onClick={() => setConfirmDelete(false)}>
+                {zh ? '取消' : 'Cancel'}
+              </Button>
+              <Button variant="danger" onClick={() => submitBatch('delete')}>
+                {zh ? '确认删除' : 'Delete'}
+              </Button>
+            </footer>
+          </div>
+        </ModalPortal>
+      )}
       {/* 右键菜单 */}
       <ConversationContextMenu
         conversation={contextMenuState?.conversation ?? ({} as NativeConversationChoice)}
@@ -363,6 +478,7 @@ export function ProjectConversationTree(props: ProjectConversationTreeProps) {
         position={contextMenuState?.position ?? { x: 0, y: 0 }}
         onClose={handleCloseContextMenu}
         language={props.language as ConversationContextMenuLanguage}
+        onBatch={props.onBatchConversations && contextMenuState && !pendingRowAction && !contextMenuState.conversation.archived ? () => setSelection(new Set([conversationNavigationId(contextMenuState.conversation)])) : undefined}
         onArchive={props.onArchiveConversation && contextMenuState && resolveConversationTreeRuntimeState(contextMenuState.conversation, props.conversationStates) !== 'legacy_readonly' ? archiveConversation : undefined}
         onRename={props.onRenameConversation}
         onDelete={props.onDeleteConversation ? deleteConversation : undefined}

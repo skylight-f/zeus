@@ -34,6 +34,7 @@ import {
   coordinatorError,
   hasAuditableFileApprovalTarget,
   hasSecretQuestion,
+  isAdvertisedCommandDecision,
   integerValue,
   isRecord,
   isProviderResponseStreamDisconnected,
@@ -68,6 +69,7 @@ export interface CodexProviderEventProjectionDependencies {
   options: CreateCodexNativeConversationCoordinatorOptions;
   closed: boolean;
   contexts: Map<string, ConversationDispatchContext>;
+  turnApprovals: WeakMap<ConversationDispatchContext, { turnId: string; generationId: string }>;
   failedTurnResults: Map<string, Error & { code: string }>;
   modelRequestTiming: CodexModelRequestTimingTracker;
   runStates: Map<string, NativeConversationRunState>;
@@ -1658,14 +1660,18 @@ export async function projectCodexProviderEvent(dependencies: CodexProviderEvent
           broadcast = { type: 'conversation.native.error', payload: { conversationId: conversation.id, providerThreadId: threadId, providerTurnId, ...recoveryError } };
         }
       } else if (request.status === 'pending') {
-        const sessionFileEditGrantApplies =
+        const context = contexts.get(conversation.id);
+        const grant = context && dependencies.turnApprovals.get(context);
+        const approvedTurn = grant?.generationId === event.generationId && grant.turnId === turn?.id && options.conversations.getNextTurnSettings(conversation.id)?.permissionMode === 'full-access';
+        const approveCommand = requestKind === 'command' && approvedTurn && isAdvertisedCommandDecision(params, 'accept');
+        const approveFile =
           requestKind === 'file' &&
-          options.conversations.hasSessionFileEditGrant(conversation.id) &&
-          hasAuditableFileApprovalTarget(params, conversation, contexts.get(conversation.id) ?? contextFromConversation(conversation), options.providerItems);
+          (approvedTurn || options.conversations.hasSessionFileEditGrant(conversation.id)) &&
+          hasAuditableFileApprovalTarget(params, conversation, context ?? contextFromConversation(conversation), options.providerItems);
         let automaticallyApproved = false;
-        if (sessionFileEditGrantApplies) {
+        if (approveCommand || approveFile) {
           try {
-            await respondToRequest({ requestId: request.id, response: { type: 'file', decision: 'accept' } });
+            await respondToRequest({ requestId: request.id, response: { type: requestKind, decision: 'accept' } });
             automaticallyApproved = true;
           } catch {
             // Provider 拒绝自动答复时保留真实待授权弹窗，禁止伪造已允许状态。

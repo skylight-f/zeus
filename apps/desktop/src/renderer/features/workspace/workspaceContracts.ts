@@ -82,6 +82,8 @@ export type WorkspacePageProps = {
   onUpdateProject?: (
     projectId: string,
     input: {
+      relocationToken?: string;
+      mergedProjectId?: string;
       name: string;
       localPath?: string;
       description?: string | null;
