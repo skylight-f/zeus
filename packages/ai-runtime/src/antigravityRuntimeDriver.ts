@@ -24,6 +24,7 @@ import type {
 } from './agentRuntimeContracts.js';
 import type { AgentRuntimeRegistration } from './agentRuntimeRegistry.js';
 import { installManagedAntigravity, readManagedAntigravity, type AntigravityInstallProgress } from './antigravityInstallation.js';
+import { installManagedCodeBuddy, readManagedCodeBuddy, type CodeBuddyInstallProgress } from './codeBuddyInstallation.js';
 import { acpPermissionOptions, acpQuestionContent, acpQuestions, acpRecord as record, acpToolProgress, mergeAcpTool, readAcpTool, type AntigravityInteraction } from './antigravityAcpInteractions.js';
 export type { AntigravityInteraction } from './antigravityAcpInteractions.js';
 import { resolveCliSearchPath } from './cliSearchPath.js';
@@ -50,7 +51,7 @@ export interface AntigravityAccountCatalog {
   /** 验证地址仅在用户点击验证时单独读取。 */
   verificationAvailable?: boolean;
   /** 仅在准备受管 CLI 时公开具体阶段。 */
-  installation?: AntigravityInstallProgress;
+  installation?: AntigravityInstallProgress | CodeBuddyInstallProgress;
   message?: string;
 }
 
@@ -99,6 +100,11 @@ export interface AntigravityRuntimeOptions {
 type AcpConnectionKey = string;
 const probeConnectionKey = 'antigravity-cli';
 const codeBuddyCancelTimeoutMs = 5_000;
+
+/** 按运行时类型读取 Astra 受管 CLI，两种供应商共用数据根下的独立目录。 */
+function readManagedCli(kind: AcpAgentKind, dataRoot: string): string | null {
+  return kind === 'codebuddy' ? readManagedCodeBuddy(dataRoot) : readManagedAntigravity(dataRoot);
+}
 
 /** 与一条官方 ACP 请求对应的回执。 */
 interface PendingRpc {
@@ -328,7 +334,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
   refreshAccount(): Promise<AntigravityAccountCatalog> {
     if (this.accountOperation) return this.accountOperation;
     if (this.kind === 'antigravity' && !this.googleAccountSelected) {
-      this.setAccountCatalog({ status: readManagedAntigravity(this.probeDirectory) ? 'sign_in_required' : 'missing_cli', models: [] });
+      this.setAccountCatalog({ status: readManagedCli(this.kind, this.probeDirectory) ? 'sign_in_required' : 'missing_cli', models: [] });
       return Promise.resolve(this.catalog);
     }
     if (this.catalog.status === 'verification_required') {
@@ -353,7 +359,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
       this.accountRevision++;
       this.installationAbort?.abort();
       this.accountOperation = null;
-      this.setAccountCatalog({ status: readManagedAntigravity(this.probeDirectory) ? 'sign_in_required' : 'missing_cli', models: [] });
+      this.setAccountCatalog({ status: readManagedCli(this.kind, this.probeDirectory) ? 'sign_in_required' : 'missing_cli', models: [] });
       this.closeConnections();
     }
     return this.catalog;
@@ -654,7 +660,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
   /** 登录走官方个人账号，后台探测期间保留已有的可用目录。 */
   private checkAccount(login: boolean, background = false): Promise<AntigravityAccountCatalog> {
     const revision = ++this.accountRevision;
-    const needsInstallation = this.kind === 'antigravity' && login && !readManagedAntigravity(this.probeDirectory);
+    const needsInstallation = login && !readManagedCli(this.kind, this.probeDirectory);
     if (!background && (login || this.catalog.status !== 'ready')) this.catalog = needsInstallation ? { status: 'installing', models: [], installation: { stage: 'preparing' } } : { status: login ? 'signing_in' : 'checking', models: [] };
     const operation = (async () => {
       /** 同一连接的诊断也用于识别授权或建探测会话时的验证要求。 */
@@ -664,9 +670,11 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
           const abort = new AbortController();
           this.installationAbort = abort;
           try {
-            await installManagedAntigravity(this.probeDirectory, abort.signal, (installation) => {
+            const report = (installation: AntigravityInstallProgress | CodeBuddyInstallProgress) => {
               if (revision === this.accountRevision) this.catalog = { status: 'installing', models: [], installation };
-            });
+            };
+            if (this.kind === 'codebuddy') await installManagedCodeBuddy(this.probeDirectory, abort.signal, report);
+            else await installManagedAntigravity(this.probeDirectory, abort.signal, report);
           } finally {
             if (this.installationAbort === abort) this.installationAbort = null;
           }
@@ -675,7 +683,8 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
         }
         connection = await this.connect();
         if (revision !== this.accountRevision) return this.catalog;
-        if (login) {
+        /** CodeBuddy 复用本机已授权账号，login 只负责准备受管 CLI，不走 Google 浏览器授权。 */
+        if (login && this.kind === 'antigravity') {
           if (!this.authMethods.some((item) => record(item).id === googleLoginMethod)) throw agyError('ASTRA_AGY_PROTOCOL', '请更新 Antigravity CLI 以使用个人 Google 账号登录。');
           await connection.request('authenticate', { methodId: googleLoginMethod }, 5 * 60_000);
           if (revision !== this.accountRevision) return this.catalog;
@@ -810,8 +819,9 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
         for (const key of Object.keys(env)) {
           if (/^(?:CODEBUDDY_|ANTHROPIC_|CLAUDE_)/iu.test(key)) delete env[key];
         }
-        const executable = findExecutable('codebuddy', env, cwd);
-        if (!executable) throw agyError('ASTRA_AGY_MISSING', '未找到 CodeBuddy CLI，请按腾讯官方文档安装。');
+        /** 优先使用 Astra 受管 CLI，未安装时仍复用用户通过官方脚本装在本机 PATH 的版本。 */
+        const executable = readManagedCodeBuddy(this.probeDirectory) ?? findExecutable('codebuddy', env, cwd);
+        if (!executable) throw agyError('ASTRA_AGY_MISSING', '未找到 CodeBuddy CLI，请在设置中安装或按腾讯官方文档安装。');
         const invocation = resolveExecutableInvocation(executable, ['--acp'], { env, cwd });
         const child = spawn(invocation.command, invocation.args, { cwd, env: invocation.env, windowsHide: true, windowsVerbatimArguments: invocation.windowsVerbatimArguments, stdio: 'pipe' });
         return this.initializeConnection(historyStore, child, null);

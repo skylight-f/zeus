@@ -2087,6 +2087,23 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     }
     return catalog ?? { status: 'unavailable', models: [] };
   });
+  /** 准备受管 CodeBuddy CLI 并检查本机已授权账号，成功后记住接入选择。 */
+  server.post('/api/codebuddy/account/login', async () => {
+    const driver = codeBuddyNativeCoordinator.antigravityDriver;
+    if (!driver) return { status: 'unavailable', models: [] };
+    const catalog = driver.beginLogin();
+    void driver
+      .refreshAccount()
+      .then((next) => {
+        if (next.status === 'ready' && settings.getJson('codebuddy.enabled') !== true) {
+          settings.setJson('codebuddy.enabled', true);
+          return db.save();
+        }
+      })
+      .catch(() => undefined);
+    return catalog;
+  });
+  server.post('/api/codebuddy/account/cancel', async () => codeBuddyNativeCoordinator.antigravityDriver?.cancelLogin() ?? { status: 'unavailable', models: [] });
   if (settings.getJson('codebuddy.enabled') === true) {
     server.addHook('onReady', async () => {
       void codeBuddyNativeCoordinator.antigravityDriver?.refreshAccount();
