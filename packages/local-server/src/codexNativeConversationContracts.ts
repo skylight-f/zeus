@@ -266,7 +266,7 @@ export interface NativeTurnCommandInput<T> {
 export type NativeTurnCommandExecutor = <T>(input: NativeTurnCommandInput<T>) => Promise<T>;
 
 export interface NativeSessionCommandInput<T> {
-  operation: 'goal_set' | 'goal_clear' | 'thread_archive' | 'thread_unarchive';
+  operation: 'goal_set' | 'goal_clear' | 'thread_archive' | 'thread_unarchive' | 'thread_delete';
   conversationId: string;
   threadId: string;
   commandKey: string;
@@ -555,6 +555,13 @@ export interface ArchiveConversationInput {
   beforeExternalWrite?: () => void;
 }
 
+/** 删除是独立的外部动作：直接删除 Provider 线程，不先归档。 */
+export interface DeleteConversationInput {
+  conversationId: string;
+  /** 第一次实际外部动作前记录父命令写出标记。 */
+  beforeExternalWrite?: () => void;
+}
+
 export interface InterruptNativeTurnInput {
   conversationId: string;
   providerTurnId: string;
@@ -607,6 +614,7 @@ export interface CodexNativeConversationCoordinator {
   resumeInterruptedQueue(input: ResumeNativeQueueInput): Promise<NativeQueueSnapshot>;
   recoverQueue(input: RecoverNativeQueueInput): Promise<NativeQueueSnapshot>;
   archiveConversation(input: ArchiveConversationInput): Promise<NativeQueueSnapshot>;
+  deleteConversation(input: DeleteConversationInput): Promise<NativeQueueSnapshot>;
   restoreArchivedConversation(input: RestoreArchivedConversationInput): Promise<NativeQueueSnapshot>;
   interruptTurn(input: InterruptNativeTurnInput): Promise<NativeAcceptedOperation>;
   respondToRequest(input: RespondNativeRequestInput): Promise<NativeAcceptedOperation>;

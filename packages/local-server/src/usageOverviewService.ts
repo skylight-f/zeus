@@ -172,6 +172,8 @@ export function createUsageOverviewService(options: CreateUsageOverviewServiceOp
         const rangeRows = rows.filter((row) => !since || row.occurredAt >= since);
         /** 明细按项目和模型共同筛选。 */
         const filteredRows = rangeRows.filter((row) => (!input.projectId || row.projectId === input.projectId) && (!input.model || row.model === input.model));
+        /** 统计只计入用量完整的轮次，缺报轮次只标记日期，不影响整体指标。 */
+        const statsRows = filteredRows.filter((row) => row.usageComplete);
         /** 提示和数据使用同一组筛选，其他模型的失败不影响当前范围。 */
         const providerFailures = usageFailures.get(providerId) ?? [];
         /** 日趋势和完整性摘要使用同一批失败记录。 */
@@ -205,16 +207,16 @@ export function createUsageOverviewService(options: CreateUsageOverviewServiceOp
             projects: [...new Set(filterSources.map((row) => row.projectId))].map((projectId) => ({ id: projectId, label: options.projects.getById(projectId)?.name ?? '已删除项目' })),
           },
           local: {
-            totals: aggregateRows(filteredRows, outputRateByTurn),
-            complete: filteredRows.every((row) => row.usageComplete) && filteredFailures.length === 0,
-            incompleteDates: [...new Set(filteredFailures.map((failure) => localDate(new Date(failure.occurredAt))))],
-            daily: groupRows(filteredRows, (row) => localDate(new Date(row.occurredAt))).map(([date, entries]) => ({ date, ...aggregateRows(entries, outputRateByTurn) })),
-            byModel: groupRows(filteredRows, (row) => row.model).map(([model, entries]) => ({ id: model, label: model, deleted: false, ...aggregateRows(entries, outputRateByTurn) })),
-            byProject: groupRows(filteredRows, (row) => row.projectId).map(([projectId, entries]) => {
+            totals: aggregateRows(statsRows, outputRateByTurn),
+            complete: filteredFailures.length === 0,
+            incompleteDates: [...new Set([...filteredFailures, ...filteredRows.filter((row) => !row.usageComplete)].map((entry) => localDate(new Date(entry.occurredAt))))],
+            daily: groupRows(statsRows, (row) => localDate(new Date(row.occurredAt))).map(([date, entries]) => ({ date, ...aggregateRows(entries, outputRateByTurn) })),
+            byModel: groupRows(statsRows, (row) => row.model).map(([model, entries]) => ({ id: model, label: model, deleted: false, ...aggregateRows(entries, outputRateByTurn) })),
+            byProject: groupRows(statsRows, (row) => row.projectId).map(([projectId, entries]) => {
               const project = options.projects.getById(projectId);
               return { id: projectId, label: project?.name ?? '已删除项目', deleted: !project, ...aggregateRows(entries, outputRateByTurn) };
             }),
-            byConversation: groupRows(filteredRows, (row) => row.conversationId).map(([conversationId, entries]) => {
+            byConversation: groupRows(statsRows, (row) => row.conversationId).map(([conversationId, entries]) => {
               const conversation = options.conversations.getRecordById(conversationId);
               return { id: conversationId, label: conversation?.title || '已删除会话', deleted: !conversation, ...aggregateRows(entries, outputRateByTurn) };
             }),
@@ -272,15 +274,17 @@ function buildProviderSummary(input: {
   const todayBoundary = startOfLocalDay(readAt).toISOString();
   const sevenDayBoundary = addDays(startOfLocalDay(readAt), -6).toISOString();
   const thirtyDayBoundary = addDays(startOfLocalDay(readAt), -29).toISOString();
-  const todayRows = rows.filter((row) => row.occurredAt >= todayBoundary);
-  const sevenDayRows = rows.filter((row) => row.occurredAt >= sevenDayBoundary);
-  const thirtyDayRows = rows.filter((row) => row.occurredAt >= thirtyDayBoundary);
+  /** 用量不完整的轮次只标记缺失日期，不参与任何汇总，个别缺报不再拖垮整体指标。 */
+  const statsRows = rows.filter((row) => row.usageComplete);
+  const todayRows = statsRows.filter((row) => row.occurredAt >= todayBoundary);
+  const sevenDayRows = statsRows.filter((row) => row.occurredAt >= sevenDayBoundary);
+  const thirtyDayRows = statsRows.filter((row) => row.occurredAt >= thirtyDayBoundary);
   const today = localDate(readAt);
   const sevenDayStart = localDate(addDays(startOfLocalDay(readAt), -6));
   /** 快捷范围沿用账本时间边界，只标记范围内发生的失败。 */
   const failureTimes = usageFailures.map((failure) => failure.occurredAt);
-  /** 本地趋势和范围汇总都将缺报的账本记录和未补齐的写入视为不完整。 */
-  const incompleteTimes = [...failureTimes, ...sevenDayRows.filter((row) => !row.usageComplete).map((row) => row.occurredAt)];
+  /** 缺报轮次和未补齐的写入仍按日期标记，供日历提示核对。 */
+  const incompleteTimes = [...failureTimes, ...rows.filter((row) => !row.usageComplete).map((row) => row.occurredAt)];
   const incompleteLocalDates = [...new Set(incompleteTimes.map((timestamp) => localDate(new Date(timestamp))).filter((date) => date >= sevenDayStart && date <= today))];
   /** 价格周期必须参考该供应源的全部账本目录，不能只看今日或近七日窗口。 */
   const pricePeriods = buildUsagePricePeriods(rows);
@@ -304,7 +308,7 @@ function buildProviderSummary(input: {
       outputRateByTurn,
       failureTimes.some((at) => at >= thirtyDayBoundary),
     ),
-    all: buildOverviewRangeSummary(rows, pricePeriods, outputRateByTurn, usageFailures.length > 0),
+    all: buildOverviewRangeSummary(statsRows, pricePeriods, outputRateByTurn, usageFailures.length > 0),
   };
   const accountDays = official?.dailyUsageBuckets?.filter((bucket) => bucket.startDate >= sevenDayStart && bucket.startDate <= today).map((bucket) => ({ date: bucket.startDate, totalTokens: bucket.tokens })) ?? null;
   const latestLocalAt = rows.at(-1)?.occurredAt ?? readAt.toISOString();
@@ -334,13 +338,14 @@ function buildProviderSummary(input: {
   };
 }
 
-/** 统一构造菜单栏单个时间范围的指标、费用明细和模型速率明细。 */
+/** 统一构造菜单栏单个时间范围的指标、费用明细和模型速率明细；传入行已只含用量完整的轮次。 */
 function buildOverviewRangeSummary(rows: readonly CodexUsageLedgerRecord[], pricePeriods: ReadonlyMap<string, UsageModelPricePeriod>, outputRateByTurn: OutputRateIndex, hasWriteFailure: boolean): UsageOverviewRangeSummary {
   return {
     local: aggregateRows(rows, outputRateByTurn),
     costBreakdown: aggregateCostBreakdown(rows, pricePeriods),
     outputRateBreakdown: aggregateOutputRateBreakdown(rows, outputRateByTurn),
-    complete: !hasWriteFailure && rows.every((row) => row.usageComplete),
+    /** 用量不完整的轮次已被剔除，只有未补齐的写入失败仍表示范围内缺了整轮记录。 */
+    complete: !hasWriteFailure,
   };
 }
 

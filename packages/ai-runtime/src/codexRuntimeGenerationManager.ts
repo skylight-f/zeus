@@ -732,6 +732,14 @@ export function createCodexRuntimeGenerationManager(
       if (previous && previous !== active) void tryDrain(previous);
       return thread;
     },
+    async deleteThread(input) {
+      await withThreadOwner(input.threadId, undefined, async (entry) => {
+        if (!entry.manager.deleteThread) throw managerError('ASTRA_CODEX_UNSUPPORTED_METHOD', '当前 Codex 连接不支持删除线程。');
+        await entry.manager.deleteThread(input);
+        if (entriesByThread.get(input.threadId) === entry) entriesByThread.delete(input.threadId);
+        entry.threads.delete(input.threadId);
+      });
+    },
     async readThread(input) {
       return (await routeThread(input.threadId)).manager.readThread(input);
     },

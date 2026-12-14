@@ -25,6 +25,7 @@ import { codexGoalEventKind, createCodexGoalApplication } from './codexGoalAppli
 import { createCodexInteractionRecoveryApplication, isInteractionRecoveryCheckpointRequest } from './codexInteractionRecoveryApplication.js';
 import type {
   ArchiveConversationInput,
+  DeleteConversationInput,
   CodexNativeConversationCoordinator,
   ConversationDispatchContext,
   CreateCodexNativeConversationCoordinatorOptions,
@@ -71,6 +72,7 @@ import {
   isInsideRoot,
   isProviderThreadAlreadyAvailableError,
   isProviderThreadArchivedError,
+  isProviderThreadMissingError,
   isProviderTurnAlreadyEndedSteerError,
   isRecord,
   isSupportedLocalImageAttachment,
@@ -2034,9 +2036,9 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     /** 内存中正在准备的派发也必须阻止本地归档，不能只看尚未绑定的记录。 */
     const state = runStates.get(conversation.id) ?? inferRunState(conversation);
     if (!conversation.providerThreadId) {
-      if (state.type === 'dispatching' || state.type === 'active' || state.type === 'waiting') assertConversationCanBeArchived(conversation);
+      if (state.type === 'dispatching' || state.type === 'active' || state.type === 'waiting') assertConversationSettled(conversation);
       if (await archiveUnboundConversationLocally(options, conversation, () => (runStates.delete(conversation.id), contexts.delete(conversation.id)))) return toQueueSnapshot(conversation.id);
-      assertConversationCanBeArchived(conversation);
+      assertConversationSettled(conversation);
       throw archiveStateUnconfirmed(coordinatorError('ASTRA_NATIVE_PROVIDER_EVENT_INVALID', 'Missing provider thread id.'));
     }
     if (conversation.providerState !== 'archived') {
@@ -2052,7 +2054,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     assertOpen();
     conversation = requireConversation(input.conversationId);
     if (conversation.archived) return toQueueSnapshot(conversation.id);
-    assertConversationCanBeArchived(conversation);
+    assertConversationSettled(conversation);
     const providerThreadId = requireString(conversation.providerThreadId, 'provider thread id');
     if (conversation.providerState !== 'archived') {
       await executeSessionCommand({
@@ -2101,13 +2103,53 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     return toQueueSnapshot(conversation.id);
   }
 
+  /**
+   * 删除是独立的外部动作：直接 thread/delete，不先归档、不降级。
+   * 已验证 0.172.0 对活跃与已归档线程都接受 thread/delete；失败如实抛出。
+   */
+  async function deleteConversation(input: DeleteConversationInput): Promise<NativeQueueSnapshot> {
+    assertOpen();
+    const conversation = requireConversation(input.conversationId);
+    const providerThreadId = conversation.providerThreadId;
+    if (!providerThreadId) {
+      /** 未绑定 Provider 线程的会话没有外部对象；本地记录由删除路由负责移除。 */
+      const state = runStates.get(conversation.id) ?? inferRunState(conversation);
+      if (state.type === 'dispatching' || state.type === 'active' || state.type === 'waiting') assertConversationSettled(conversation);
+      return toQueueSnapshot(conversation.id);
+    }
+    assertConversationSettled(conversation);
+    await executeSessionCommand({
+      operation: 'thread_delete',
+      conversationId: conversation.id,
+      threadId: providerThreadId,
+      commandKey: `delete:${providerThreadId}:${conversation.stageUpdatedAt}`,
+      requestIdentity: { threadId: providerThreadId },
+      invoke: async (traceIdentity) => {
+        input.beforeExternalWrite?.();
+        if (!options.manager.deleteThread) throw coordinatorError('ASTRA_CODEX_UNSUPPORTED_METHOD', '当前 Codex 连接不支持删除线程，请升级 Codex 后重试。');
+        try {
+          await options.manager.deleteThread({ threadId: providerThreadId, traceIdentity });
+        } catch (error) {
+          /** 线程已在 Codex 端被删除时按幂等成功收口；其余失败如实记录并抛出。 */
+          if (!isProviderThreadMissingError(error)) throw error;
+        }
+      },
+    });
+    providerThreadAuthority.stopObserver(conversation.id);
+    providerThreadAuthority.markUnsubscribed(providerThreadId);
+    contexts.delete(conversation.id);
+    runStates.delete(conversation.id);
+    await persist();
+    return toQueueSnapshot(conversation.id);
+  }
+
   /** 核对失败保留底层原因，不把读取失败描述成已发送归档。 */
   function archiveStateUnconfirmed(cause: unknown): Error {
     return Object.assign(coordinatorError('ASTRA_CONVERSATION_ARCHIVE_STATE_UNCONFIRMED', '暂时无法确认上次处理是否结束，尚未归档。'), { cause });
   }
 
-  /** 未知送达和停止结果优先保留，确认结束后才能归档。 */
-  function assertConversationCanBeArchived(conversation: AstraConversationWithMessagesRecord): void {
+  /** 未知送达和停止结果优先保留，确认结束后才能归档或删除。 */
+  function assertConversationSettled(conversation: AstraConversationWithMessagesRecord): void {
     if (
       providerStopRecovery.hasPendingEvidence(conversation.id) ||
       options.submissions.listByConversation(conversation.id).some((submission) => submission.submissionOutcome === 'outcome_unknown' || submission.pausedReason === 'outcome_unknown')
@@ -3298,6 +3340,20 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     turns: options.turns,
     getConversation: (conversationId) => options.conversations.getById(conversationId),
     reconcileOutcomeUnknownSwitches: options.reconcileOutcomeUnknownSwitches,
+    async markProviderArchived(conversationId, error) {
+      const conversation = options.conversations.getRecordById(conversationId);
+      // 已确认归档的会话不重复收口；世代对账路径可能先于周期追赶标记过一次。
+      if (!conversation?.providerThreadId || conversation.providerState === 'archived') return;
+      markConversationProviderArchived(conversationId, error);
+      options.broadcast('conversation.thread.archived', {
+        conversationId,
+        projectId: conversation.projectId,
+        taskId: conversation.taskId,
+        providerThreadId: conversation.providerThreadId,
+        providerState: 'archived',
+      });
+      await persist();
+    },
     async ensureGenerationReconciled(conversationIds) {
       const managedConversationIds = [];
       for (const conversationId of conversationIds) {
@@ -3480,6 +3536,24 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
       const activeFlags = Array.isArray(status.activeFlags) ? status.activeFlags.filter((flag): flag is string => typeof flag === 'string') : [];
       interactionRecovery.scheduleProviderThreadStatusReconciliation(eventThreadId, event.generationId, status.type === 'active' && activeFlags.includes('waitingOnUserInput'));
     }
+    if (eventThreadId && (event.method === 'thread/archived' || event.method === 'thread/deleted')) {
+      const conversation = options.conversations.getByProviderThreadId(eventThreadId);
+      /**
+       * Astra 自己归档或删除后的回声事件已被 archived 状态短路；这里只收口外部动作，
+       * 避免线程在 Codex 端被归档或删除后本地会话长期保持可用假象。
+       */
+      if (conversation && !conversation.archived && conversation.providerState !== 'archived' && conversation.providerState !== 'closed' && conversation.providerState !== 'failed') {
+        markConversationProviderArchived(conversation.id, coordinatorError('ASTRA_CODEX_THREAD_ARCHIVED', event.method === 'thread/deleted' ? 'Codex 端已删除该会话线程。' : 'Codex 端已归档该会话线程。'));
+        options.broadcast('conversation.thread.archived', {
+          conversationId: conversation.id,
+          projectId: conversation.projectId,
+          taskId: conversation.taskId,
+          providerThreadId: eventThreadId,
+          providerState: 'archived',
+        });
+        await persist();
+      }
+    }
     if (eventThreadId && ['turn/started', 'turn/completed', 'item/started', 'item/completed', 'thread/status/changed'].includes(event.method)) {
       /** 只在语义边界补读完整规则记录，不把每片文字增量变成磁盘扫描。 */
       const conversation = options.conversations.getByProviderThreadId(eventThreadId);
@@ -3612,6 +3686,7 @@ export function createCodexNativeConversationCoordinator(options: CreateCodexNat
     resumeInterruptedQueue,
     recoverQueue,
     archiveConversation,
+    deleteConversation,
     restoreArchivedConversation,
     interruptTurn,
     respondToRequest,

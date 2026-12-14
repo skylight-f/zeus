@@ -153,9 +153,35 @@
   margin-inline-start: auto;
   white-space: nowrap;
 }
+/* 描述作为次要信息弱化，与可点击的标题拉开层次。 */
 .automation-notification-description {
   margin: 4px 0 0;
+  color: var(--astra-product-muted);
+  font-size: 12px;
   white-space: pre-wrap;
+}
+/* 待审批是待办状态，用品牌色提示而非次要灰色。 */
+.automation-notification-status-pending {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-block-start: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--astra-brand-primary) 12%, transparent);
+  color: var(--astra-brand-primary);
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+/* 状态圆点不依赖颜色单独表达含义。 */
+.automation-notification-status-pending::before {
+  content: '';
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 50%;
+  background: currentcolor;
 }
 /* 恢复动作置于异常下方，窄窗中不挤占标题和时间。 */
 .macos-ai-app .automation-notification-resume.astra-button[data-button-size='compact'] {

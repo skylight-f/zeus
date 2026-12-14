@@ -683,6 +683,21 @@ export function ModelConnectionsSettingsPane(props: {
             <span className="model-connection-list-loading">
               <ResourceLoading label={zh ? '读取供应商' : 'Loading providers'} />
             </span>
+          ) : connectionSnapshot.error && !connectionSnapshot.hasValue ? (
+            // 读取失败时也必须占住列表列，否则主从布局塌成一条空白带。
+            <div className="model-connection-list-error" role="alert">
+              <p>{formatVisibleApplicationError(connectionSnapshot.error, zh ? 'zh-CN' : 'en')}</p>
+              <Button
+                variant="secondary"
+                size="compact"
+                onClick={() => {
+                  query.connections.invalidate();
+                  void query.connections.load(true).catch(() => {});
+                }}
+              >
+                {zh ? '重试' : 'Retry'}
+              </Button>
+            </div>
           ) : connectionSnapshot.value && connections.length === 0 ? (
             <p>{zh ? '还没有模型供应商。' : 'No model providers yet.'}</p>
           ) : null}

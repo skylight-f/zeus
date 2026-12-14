@@ -31,6 +31,10 @@ export interface AppShellSettings {
   defaultProjectId: string | null;
   pinnedProjectIds: string[];
   collapsedProjectIds: string[];
+  /** 顶部并列打开的项目槽位顺序；重启后按原顺序恢复，未就绪时缺省。 */
+  openProjectSlotIds?: string[];
+  /** 上次活跃的项目；重启后恢复为当前项目标签。 */
+  lastActiveProjectId?: string | null;
   /** 侧边栏漏斗随本机设置恢复；缺省时接收旧本地偏好。 */
   sidebarConversationFilters?: SidebarConversationFilters;
   defaultModel: string | null;
@@ -83,6 +87,10 @@ export type UpdateAppShellSettingsRequest = Partial<
   defaultProjectId?: string | null;
   pinnedProjectIds?: string[];
   collapsedProjectIds?: string[];
+  /** 顶部并列打开的项目槽位顺序；省略时保留当前顺序。 */
+  openProjectSlotIds?: string[];
+  /** 上次活跃的项目；省略时保留当前选择。 */
+  lastActiveProjectId?: string | null;
   /** 只提交侧边栏拥有的筛选，避免通用设置的旧快照覆盖新选择。 */
   sidebarConversationFilters?: SidebarConversationFilters;
   defaultModel?: string | null;

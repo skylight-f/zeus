@@ -107,7 +107,7 @@ export function builtinModelProviderName(sourceId: string | null | undefined): s
 /** 同一外观也可以直接来自设置草稿或原生用量载荷。 */
 type ModelProviderBadgeProps = { model?: string | null; sourceId?: string | null; sourceName?: string | null; templateId?: string; iconDataUrl?: string | null };
 
-/** 聚合连接按型号展示品牌。只匹配名称开头或路径末段，避免误认含有品牌子串的站点。 */
+/** 聚合渠道与内置连接的型号都可按名称识别品牌。只匹配名称开头或路径末段，避免误认含有品牌子串的站点。 */
 function customModelBrand(value?: string | null): string | undefined {
   const name = value?.trim().toLowerCase().split('/').at(-1);
   if (!name) return undefined;
@@ -133,11 +133,11 @@ function customModelBrand(value?: string | null): string | undefined {
   }
 }
 
-/** 上传图标优先，内置连接保留原品牌，自定义连接无法识别型号时再使用站点图标。 */
+/** 上传图标优先，型号可识别时以模型厂商为主，内置品牌也可能是聚合渠道；无法识别再保留来源品牌或站点图标。 */
 function modelProviderVisual(props: ModelProviderBadgeProps, appearance?: ModelProviderAppearance) {
   const template = props.templateId ?? appearance?.templateId;
   const source = template ?? props.sourceId ?? '';
-  const brandId = brands.has(source) ? source : (customModelBrand(props.model) ?? customModelBrand(props.sourceName || appearance?.name) ?? source);
+  const brandId = customModelBrand(props.model) ?? (brands.has(source) ? source : undefined) ?? customModelBrand(props.sourceName || appearance?.name) ?? source;
   const brand = brands.get(brandId);
   const custom = props.iconDataUrl === undefined ? appearance?.iconDataUrl : props.iconDataUrl;
   const images = [custom, brand?.url, template === 'custom' ? appearance?.websiteIconDataUrl : undefined];

@@ -622,7 +622,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     conversationRuntime,
     archiveNativeConversation,
     prepareConversationArchive,
-    archiveNativeConversationForDeletion,
+    deleteNativeConversationForDeletion,
     buildRuntimeProcessEnv,
     commandDeliveries,
     createReleaseNotesCapability,
@@ -2172,7 +2172,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     },
     archiveNativeConversation,
     prepareConversationArchive,
-    archiveNativeConversationForDeletion,
+    deleteNativeConversationForDeletion,
     restoreNativeConversation,
     validateContextCapacity: async (conversation, model) => {
       if (conversation.contextCapacityTokens === null) return;

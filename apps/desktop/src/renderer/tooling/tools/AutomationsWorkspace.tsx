@@ -329,11 +329,17 @@ export function AutomationsWorkspace(props: { onOpenConversation(session: { conv
                   {task.status === 'active' && !automationEventTaskMissing(task.action) ? (
                     <Button
                       className="automation-icon-action"
-                      data-icon-tooltip={zh ? '立即运行' : 'Run now'}
+                      data-icon-tooltip={zh ? '立即运行并进入会话' : 'Run now and open conversation'}
                       aria-label={`${zh ? '立即运行' : 'Run'} ${task.name}`}
                       busy={busyId === `run:${task.id}`}
                       disabled={Boolean(busyId)}
-                      onClick={() => mutate(`run:${task.id}`, () => props.client!.runAutomation(task.id))}
+                      onClick={() =>
+                        mutate(`run:${task.id}`, async () => {
+                          await props.client!.runAutomation(task.id);
+                          const session = await props.client!.openAutomationConversation(task.id);
+                          await props.onOpenConversation(session);
+                        })
+                      }
                     >
                       <Play aria-hidden="true" />
                     </Button>

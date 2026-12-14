@@ -316,6 +316,10 @@ export function ProjectWorkspaceNavigation(props: {
   onNavigate: (target: WorkspaceViewId) => void;
   onCreateProject: () => void;
   onCreateConversation: () => void;
+  /** 重启后恢复的已打开项目槽位顺序；设置未就绪时缺省。 */
+  openProjectSlotIds?: string[];
+  /** 槽位变化即保存，重启后按原顺序恢复。 */
+  onChangeOpenProjectSlots?: (slotProjectIds: string[]) => void;
   conversationGroups: ProjectConversationGroup[];
   conversationStates?: Record<string, ConversationTreeRuntimeState>;
 }) {
@@ -339,7 +343,24 @@ export function ProjectWorkspaceNavigation(props: {
   const projectSlotSequenceRef = useRef(1);
   const activeSlotRef = useRef<HTMLSpanElement>(null);
   const projectStatuses = useMemo(() => summarizeProjectConversationStatuses(props.conversationGroups, props.conversationStates, props.language), [props.conversationGroups, props.conversationStates, props.language]);
-  const [projectSlots, setProjectSlots] = useState<Array<{ id: string; projectId: string }>>(() => [{ id: 'project-slot-0', projectId: props.project.id }]);
+  const [projectSlots, setProjectSlots] = useState<Array<{ id: string; projectId: string }>>(() => {
+    /** 重启后按保存顺序恢复已打开的项目；记录已删除或设置未就绪时保留当前项目。 */
+    const restoredIds = props.openProjectSlotIds ?? [];
+    const knownIds = new Set(props.projects.map((project) => project.id));
+    const restored = restoredIds.filter((id) => knownIds.has(id)).map((id, index) => ({ id: `project-slot-restored-${index + 1}`, projectId: id }));
+    if (!restored.some((slot) => slot.projectId === props.project.id)) restored.push({ id: 'project-slot-0', projectId: props.project.id });
+    return restored;
+  });
+  /** 槽位顺序变化即保存；回调保存在引用中，避免保存回执触发的重渲染再次写盘。 */
+  const onChangeOpenProjectSlotsRef = useRef(props.onChangeOpenProjectSlots);
+  onChangeOpenProjectSlotsRef.current = props.onChangeOpenProjectSlots;
+  /** 设置未就绪（openProjectSlotIds 缺省）时不写回，避免启动期空列表覆盖已存顺序。 */
+  const openProjectSlotsReadyRef = useRef(props.openProjectSlotIds !== undefined);
+  if (props.openProjectSlotIds !== undefined) openProjectSlotsReadyRef.current = true;
+  useEffect(() => {
+    if (!openProjectSlotsReadyRef.current) return;
+    onChangeOpenProjectSlotsRef.current?.(projectSlots.map((slot) => slot.projectId).filter((projectId) => Boolean(projectId)));
+  }, [projectSlots]);
   const projectIdsKey = props.projects.map((project) => project.id).join('\u0000');
   useEffect(() => {
     const knownProjectIds = new Set(props.projects.map((project) => project.id));

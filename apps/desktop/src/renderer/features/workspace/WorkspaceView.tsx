@@ -34,7 +34,7 @@ import { PuzzlePieceIcon } from '@phosphor-icons/react/dist/csr/PuzzlePiece';
 import { TerminalIcon } from '@phosphor-icons/react/dist/csr/Terminal';
 import { ArrowCircleUpIcon } from '@phosphor-icons/react/dist/csr/ArrowCircleUp';
 import { DatabaseIcon } from '@phosphor-icons/react/dist/csr/Database';
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ProjectToolsWorkspace } from './ProjectToolsWorkspace.js';
 import type { ProjectRecord } from '../../apiClient.js';
 import { openAutomaticUpdateIndicatorInMain } from '../../appShellBridge.js';
@@ -651,6 +651,34 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
   const taskModelPushModalOpen = Boolean(modelSetupTask) && (taskModelPushEntry === 'checking' || taskModelPushEntry === 'confirmation') && !modelSetup.step;
   /** 侧栏选项与当前详情相互关联，键盘和读屏均可定位内容。 */
   const settingsPanelId = useId();
+  /** 顶部已打开项目随开关即时保存，重启后按原顺序恢复。 */
+  const saveOpenProjectSlots = useCallback(
+    (slotProjectIds: string[]) => {
+      const currentIds = appShellSettings.openProjectSlotIds ?? [];
+      if (currentIds.length === slotProjectIds.length && currentIds.every((id, index) => id === slotProjectIds[index])) return;
+      setAppShellSettings((current) => ({ ...current, openProjectSlotIds: slotProjectIds }));
+      const client = props.nativeConversationClient?.settings;
+      if (!client) return;
+      void client.saveAppShellSettings({ openProjectSlotIds: slotProjectIds }).catch((error: unknown) => {
+        reportApplicationError(error, { language: appShellSettings.appLanguage === 'zh-CN' ? 'zh-CN' : 'en' });
+      });
+    },
+    [appShellSettings.openProjectSlotIds, appShellSettings.appLanguage, props.nativeConversationClient, setAppShellSettings],
+  );
+  /** 当前项目变化即写入本机设置，重启后恢复为活跃标签。 */
+  const savedActiveProjectIdRef = useRef<string | null>(null);
+  const selectedProjectId = selectedProject?.id ?? null;
+  useEffect(() => {
+    if (savedActiveProjectIdRef.current === selectedProjectId) return;
+    savedActiveProjectIdRef.current = selectedProjectId;
+    const client = props.nativeConversationClient?.settings;
+    if (!client || !selectedProjectId) return;
+    /** 启动恢复的同一项目不重复写盘。 */
+    if (appShellSettings.lastActiveProjectId === selectedProjectId) return;
+    void client.saveAppShellSettings({ lastActiveProjectId: selectedProjectId }).catch((error: unknown) => {
+      reportApplicationError(error, { language: appShellSettings.appLanguage === 'zh-CN' ? 'zh-CN' : 'en' });
+    });
+  }, [selectedProjectId, appShellSettings.lastActiveProjectId, appShellSettings.appLanguage, props.nativeConversationClient]);
   /** 归档筛选只作用于当前列表，不修改任何会话。 */
   const [archiveQuery, setArchiveQuery] = useState('');
   /** 恢复失败归属于归档列表，不升级为全局弹窗。 */
@@ -1283,6 +1311,8 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
           onNavigate={handleMainNavigate}
           onCreateProject={openProjectCreateDialog}
           onCreateConversation={() => prepareNewConversationDraft()}
+          openProjectSlotIds={appShellSettings.openProjectSlotIds}
+          onChangeOpenProjectSlots={saveOpenProjectSlots}
           conversationGroups={nativeConversationGroups}
           conversationStates={nativeConversationRuntimeStates}
         />

@@ -714,6 +714,12 @@ export function taskAgentRunStatusFromSession(state: NativeSessionState): TaskAg
   if (state.queue?.state.type === 'paused') return 'paused';
   if (state.conversationState === 'waiting_user_input') return 'waiting_user';
   if (state.conversationState === 'waiting_approval') return 'waiting_approval';
+  // 末轮已中断且没有新的排队或活动执行时，任务显示为可继续的已暂停状态。
+  const latestTurn = Object.values(state.turnsByProviderId)
+    .toSorted((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id))
+    .at(-1);
+  const queueBusy = state.queue?.submissions.some((submission) => ['queued', 'paused', 'dispatching', 'active'].includes(submission.status)) ?? false;
+  if (latestTurn?.status === 'interrupted' && !state.activeTurnId && !queueBusy) return 'paused';
   if (state.conversationState === 'legacy_readonly') return 'legacy_readonly';
   if (state.conversationState === 'native_idle' || state.conversationState === 'native_loading') return 'idle';
   return 'running';

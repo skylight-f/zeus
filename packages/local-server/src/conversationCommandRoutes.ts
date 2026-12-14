@@ -123,7 +123,7 @@ export function registerConversationCommandRoutes(options: {
   /** Provider 归档前完成目录检查，归档确认后执行同一清理计划。 */
   prepareConversationArchive(conversation: AstraConversationRecord, confirmed: boolean): Promise<(beforeExternalWrite?: () => void) => Promise<void>>;
   /** 删除前先归档 Provider 线程；本地记录由路由在资源清理完成后删除。 */
-  archiveNativeConversationForDeletion(conversation: AstraConversationRecord, beforeExternalWrite?: () => void): Promise<void>;
+  deleteNativeConversationForDeletion(conversation: AstraConversationRecord, beforeExternalWrite?: () => void): Promise<void>;
   /** 纯本地恢复不记录外部写出。 */
   restoreNativeConversation(conversation: AstraConversationRecord, beforeExternalWrite?: () => void): Promise<void>;
   /** 模型变更前校验会话已冻结预算，不修改任何持久状态。 */
@@ -440,7 +440,7 @@ export function registerConversationCommandRoutes(options: {
         invoke: async (beforeExternalWrite) => {
           const current = requireConversation(request.params);
           /** 先归档 Provider、清理工作树和待发消息，全部成功后才删除本地记录。 */
-          await options.archiveNativeConversationForDeletion(current, beforeExternalWrite);
+          await options.deleteNativeConversationForDeletion(current, beforeExternalWrite);
           await cleanup?.(beforeExternalWrite);
           options.conversations.deleteConversation(current.id);
           return { conversationId: current.id, deleted: true };

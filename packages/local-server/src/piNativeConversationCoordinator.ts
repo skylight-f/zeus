@@ -166,6 +166,17 @@ interface PiRunContext {
   currentStageId: string | null;
   /** 工具调用身份到所属展示阶段的映射。 */
   stageIdByToolCallId: Map<string, string>;
+  /** 本轮已收到终态的 Assistant 消息数；多个消息的轮次无法归因整轮输出。 */
+  turnMessageCount: number;
+  /** 本轮工具调用次数；带工具的轮次即使只有一段文本也无法取整轮输出测速。 */
+  turnToolCallCount: number;
+  /** 轮级用量运行时保留的纯文本计时段，轮末在唯一文本段上产出测速样本。 */
+  turnTextSegments: Array<{
+    providerRequestId: string | null;
+    firstVisibleOutputAt: string | null;
+    firstTextOutputAt: string;
+    completedAt: string;
+  }>;
 }
 
 /** 发出请求时可确认的费率来源、独立价格账号与用量映射。 */
@@ -1244,6 +1255,9 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
       pendingModelRequest: null,
       currentStageId: null,
       stageIdByToolCallId: new Map(),
+      turnMessageCount: 0,
+      turnToolCallCount: 0,
+      turnTextSegments: [],
     });
     await options.db.save();
     publish('conversation.turn.started', input.conversationId, { turnId: run.nativeRunId, submissionId: submission.id, status: 'running', startedAt: run.acceptedAt });
@@ -1638,6 +1652,9 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
       pendingModelRequest: null,
       currentStageId: null,
       stageIdByToolCallId: new Map(),
+      turnMessageCount: 0,
+      turnToolCallCount: 0,
+      turnTextSegments: [],
     });
     await options.db.save();
     publish('conversation.turn.started', input.conversation.id, { turnId: run.nativeRunId, submissionId: submission.id, status: 'running', startedAt: run.acceptedAt });
@@ -2083,6 +2100,8 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
     }
     await options.transcripts.waitUntilReady(run.conversationId);
     const payload = asRecord(event.payload);
+    /** 轮级测速要求整轮没有工具调用；带工具的轮次无法把输出归因到文本生成窗口。 */
+    if (event.type === 'tool_execution_start') run.turnToolCallCount += 1;
     if (event.type === 'context_usage') {
       run.contextWindow = optionalTokenCount(payload.contextSize) ?? run.contextWindow;
       recordConversationUsage(run.conversationId, () => {
@@ -2235,6 +2254,7 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
       const messageProtocolFamily = protocolFamily ?? projectionProtocolFamily(run, { executionSnapshotId: null });
       /** 完成事件可能省略已经流过的文字，保留同一请求的累计正文作为可靠后备。 */
       const pendingModelRequest = run.pendingModelRequest;
+      run.turnMessageCount += 1;
       // 接口实际返回的图片沿用工具图片存储；无需按模型名称猜测生图能力。
       const imageProjections: string[] = [];
       for (const [index, part] of content.entries()) {
@@ -2448,6 +2468,22 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
         });
       }
       recordConversationUsage(run.conversationId, () => publish('conversation.sessionMetrics.changed', run.conversationId, {}));
+      /** 轮级用量保留纯文本消息的计时段；带工具调用的消息无法把整轮输出归因到文本生成，不进入测速。 */
+      if (
+        driver.usageGranularity === 'turn' &&
+        !failed &&
+        !isToolUseStage &&
+        pendingModelRequest?.firstTextOutputAt != null &&
+        !pendingModelRequest.hasNonTextOutput &&
+        Date.parse(event.createdAt) > Date.parse(pendingModelRequest.firstTextOutputAt)
+      ) {
+        run.turnTextSegments.push({
+          providerRequestId: pendingModelRequest.providerRequestId,
+          firstVisibleOutputAt: pendingModelRequest.firstVisibleOutputAt,
+          firstTextOutputAt: pendingModelRequest.firstTextOutputAt,
+          completedAt: event.createdAt,
+        });
+      }
       /** 本次响应已经以终态覆盖同一条目，下一次模型请求重新建立缓冲。 */
       run.pendingModelRequest = null;
     }
@@ -2543,6 +2579,19 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
         if (turnUsage) run.usage = turnUsage.usage;
         run.contextWindow = optionalTokenCount(payload.contextSize) ?? run.contextWindow;
       }
+      /** 轮级测速依据：完整用量已回报输出与推理拆分，且整轮只有一条没有工具调用的纯文本响应。 */
+      const turnRateSegment =
+        turnAccounting &&
+        !failed &&
+        !interrupted &&
+        run.usageComplete &&
+        run.turnToolCallCount === 0 &&
+        run.turnMessageCount === 1 &&
+        turnUsage !== undefined &&
+        turnUsage.fields.includes('outputTokens') &&
+        turnUsage.fields.includes('reasoningOutputTokens')
+          ? run.turnTextSegments[0]
+          : undefined;
       if (!recoveringFromWriteFailure && (turnAccounting || run.priceRequests.length > 0)) {
         recordConversationUsage(run.conversationId, () => {
           /** 账本与统计快照在自己的事务内提交，任一失败都不影响已确认终态。 */
@@ -2558,6 +2607,35 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
               usageComplete: run.usageComplete,
               estimate,
             });
+            if (turnRateSegment) {
+              /** 轮级纯文本轮次的测速观测与账本同事务提交，重放终态按稳定身份去重。 */
+              const rateSegment = options.execution.segmentByNativeSession(run.providerThreadId, run.conversationId);
+              if (rateSegment) {
+                options.execution.observeModelRequest({
+                  conversationId: run.conversationId,
+                  turnId: run.turnId,
+                  segmentId: rateSegment.id,
+                  requestKind: 'inference',
+                  observationIdentity: `${runtimeKind}:turn-rate:${run.providerTurnId}`,
+                  modelId: run.modelId,
+                  contextWindow: run.contextWindow,
+                  inputTokens: run.usage.inputTokens,
+                  cachedInputTokens: run.usage.cachedInputTokens,
+                  cacheWriteInputTokens: run.usage.cacheWriteInputTokens,
+                  outputTokens: run.usage.outputTokens,
+                  reasoningOutputTokens: run.usage.reasoningOutputTokens,
+                  totalTokens: run.usage.totalTokens,
+                  estimatedUsd: null,
+                  usageComplete: run.usageComplete,
+                  providerRequestId: turnRateSegment.providerRequestId,
+                  firstVisibleOutputAt: turnRateSegment.firstVisibleOutputAt,
+                  firstTextOutputAt: turnRateSegment.firstTextOutputAt,
+                  completedAt: turnRateSegment.completedAt,
+                  measurementComplete: true,
+                  occurredAt: event.createdAt,
+                });
+              }
+            }
             const snapshot = buildPiUsageSnapshot({
               rows: options.usageLedger.list({ conversationId: run.conversationId }),
               // last 只包含最后一次真实请求，轮次级回执不能当作单次请求用量。
@@ -3641,7 +3719,7 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
       if (controlStopFailure) throw controlStopFailure.error;
       return { submissionId: run.submissionId };
     },
-    async respondToRequest(input: { requestId: string; response: unknown }): Promise<void> {
+    async respondToRequest(input: { requestId: string; response: unknown; approveRemainingTurn?: boolean }): Promise<void> {
       const request = options.requests.getById(input.requestId);
       if (!request || request.status !== 'pending') throw piError('ASTRA_PI_APPROVAL_NOT_PENDING', '该请求已不在等待。');
       const pending = pendingApprovals.get(request.id);
@@ -3688,6 +3766,11 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
       }
       if (!pending) throw piError('ASTRA_PI_APPROVAL_CHANNEL_UNAVAILABLE', '原工具审批通道已断开；不能自动重放可能已执行的操作。');
       if (!activeRun || activeRun.turnId !== request.turnId) throw piError('ASTRA_PI_QUESTION_TURN_CHANGED', '原问题所属轮次已结束，不能向其他轮次提交回答。');
+      /** 审批菜单明确确认的当轮授权：当前命令批准后，本轮后续提权直接按完全访问处理。 */
+      if (input.approveRemainingTurn === true && (request.requestKind === 'command' || request.requestKind === 'file') && readApprovalDecision(input.response)) {
+        const approvalContext = contexts.get(pending.session.nativeSessionId);
+        if (approvalContext && approvalContext.session.runtimeInstanceId === pending.session.runtimeInstanceId && approvalContext.permissionMode !== 'read-only') approvalContext.permissionMode = 'full-access';
+      }
       const reply = { session: pending.session, requestId: request.id, response: input.response };
       if (pending.delivered) {
         const payload = asRecord(JSON.parse(request.payloadJson));

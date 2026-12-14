@@ -87,11 +87,15 @@ export interface IntegrationApiClient {
 }
 
 export function createIntegrationApiClient(transport: LocalApiTransport): IntegrationApiClient {
-  /** 远端写入及付费探测保留原 Envelope，结果未知时不生成第二次操作。 */
+  /** 远端写入保留原 Envelope，结果未知时不生成第二次操作。 */
   // ponytail: 此缓存限定在客户端生命周期；跨重启恢复原命令时应读取既有耐久回执，不新增重试队列。
   const pendingIntegrationWrites = new Map<string, { signature: string; body: Promise<object> }>();
-  /** 保留结果未知的命令身份；只允许同一内容核对回执，不自动重放外部副作用。 */
-  async function retainedCommand(key: string | null, value: object, prepare: () => Promise<object>, path: string, method: 'POST' | 'PUT' | 'DELETE', waitForLateReceipt = false): Promise<unknown> {
+  /**
+   * 保留结果未知的命令身份；只允许同一内容核对回执，不自动重放外部副作用。
+   * retainOnFailure 关闭时（幂等的背景目录操作），失败即释放保留身份，
+   * 下一次用户点击会构造全新命令，不再被 REPLAY_BLOCKED 卡到重启。
+   */
+  async function retainedCommand(key: string | null, value: object, prepare: () => Promise<object>, path: string, method: 'POST' | 'PUT' | 'DELETE', waitForLateReceipt = false, retainOnFailure = true): Promise<unknown> {
     const signature = JSON.stringify(value);
     const previous = key ? pendingIntegrationWrites.get(key) : undefined;
     if (previous && previous.signature !== signature) throw new AstraApiError({ status: 409, error: 'ASTRA_INTEGRATION_COMMAND_OUTCOME_UNKNOWN', recoveryRequired: true, message: '前次操作结果尚未确认，请先核对状态，勿重复提交。' });
@@ -105,8 +109,8 @@ export function createIntegrationApiClient(transport: LocalApiTransport): Integr
       if (key && pendingIntegrationWrites.get(key) === pending) pendingIntegrationWrites.delete(key);
       return result;
     } catch (error) {
-      if (key && pendingIntegrationWrites.get(key) === pending && (!sent || (error instanceof AstraApiError && error.status < 500 && !error.recoveryRequired && error.error !== 'ASTRA_INTEGRATION_COMMAND_OUTCOME_UNKNOWN')))
-        pendingIntegrationWrites.delete(key);
+      const conclusive = !sent || (error instanceof AstraApiError && error.status < 500 && !error.recoveryRequired && error.error !== 'ASTRA_INTEGRATION_COMMAND_OUTCOME_UNKNOWN');
+      if (key && pendingIntegrationWrites.get(key) === pending && (conclusive || !retainOnFailure)) pendingIntegrationWrites.delete(key);
       throw error;
     }
   }
@@ -134,6 +138,8 @@ export function createIntegrationApiClient(transport: LocalApiTransport): Integr
       `${modelConnectionPath(connectionId)}${suffix}`,
       method,
       background,
+      // 目录同步与探测是幂等或显式点击授权的背景操作，失败后允许用新命令身份重试。
+      !background,
     );
     if (typeof window !== 'undefined') window.dispatchEvent(new Event(codexCapabilitiesChangedEvent));
     if (operation === 'update' || operation === 'delete') notifyModelProviderAppearanceChanged();

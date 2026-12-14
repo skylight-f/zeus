@@ -34,6 +34,8 @@ export interface NativeConversationChoiceProjectionContext {
   workspaceById: ReadonlyMap<string, AstraTaskWorkspaceRecord>;
   recoverableSubmissionsByConversationId: ReadonlyMap<string, readonly ChoiceSubmission[]>;
   inProgressTurnsByConversationId: ReadonlyMap<string, readonly ChoiceTurn[]>;
+  /** 末轮停留在中断的会话；侧栏把它显示为可继续的暂停状态。 */
+  latestInterruptedTurnsByConversationId: ReadonlyMap<string, ChoiceTurn>;
   /** 有操作代理在队列中或正在执行的主会话身份。 */
   operationRunningConversationIds: ReadonlySet<string>;
   /** 列表批量读取时，未命中的会话没有交付冲突来源。 */
@@ -51,7 +53,7 @@ interface ConversationChoiceQueryPorts {
   >;
   requests: Pick<ConversationServerRequestRepository, 'listPending' | 'listPendingByConversation'>;
   submissions: Pick<ConversationSubmissionRepository, 'listRecoverable' | 'getEarliestCreatedByConversation' | 'getEarliestOperationIdentityByConversation' | 'getSourceConversationId'>;
-  turns: Pick<ConversationTurnRepository, 'listInProgress'>;
+  turns: Pick<ConversationTurnRepository, 'listInProgress' | 'listLatestInterruptedTurnsByProject'>;
   subagents?: Pick<ConversationRuntimeRepository, 'getSubagent'>;
   workspaces: Pick<TaskWorkspaceRepository, 'listByProject' | 'getById'>;
   codexNativeEnabled: boolean;
@@ -93,6 +95,10 @@ export class ConversationChoiceQueryApplication {
       entries.push(turn);
       inProgressTurnsByConversationId.set(turn.conversationId, entries);
     }
+    const latestInterruptedTurnsByConversationId = new Map<string, ChoiceTurn>();
+    for (const turn of this.ports.turns.listLatestInterruptedTurnsByProject(projectId)) {
+      latestInterruptedTurnsByConversationId.set(turn.conversationId, turn);
+    }
     /** 运行状态沿用已经批量读取的轮次和队列，归属只查活动会话。 */
     const operationRunningConversationIds = new Set<string>();
     const runningConversationIds = new Set([...inProgressTurnsByConversationId.keys(), ...[...recoverableSubmissionsByConversationId].filter(([, submissions]) => submissions.some(isInFlightSubmission)).map(([id]) => id)]);
@@ -107,6 +113,7 @@ export class ConversationChoiceQueryApplication {
       workspaceById: new Map(this.ports.workspaces.listByProject(projectId).map((workspace) => [workspace.id, workspace])),
       recoverableSubmissionsByConversationId,
       inProgressTurnsByConversationId,
+      latestInterruptedTurnsByConversationId,
       operationRunningConversationIds,
       ...(batchDeliveryOrigins ? { deliveryConflictOrigins: this.ports.conversations.listDeliveryConflictOriginsByProject(projectId) } : {}),
     };
@@ -406,6 +413,8 @@ export class ConversationChoiceQueryApplication {
     if (pendingRequestKind === 'approval') return { runtimeState: 'pending_approval' as const, taskRunStatus: 'waiting_approval' as const };
     if (submissions.some((submission) => submission.status === 'dispatching' || submission.status === 'active')) return { runtimeState: 'streaming' as const, taskRunStatus: 'running' as const };
     if (submissions.some((submission) => submission.status === 'queued')) return { runtimeState: 'queued' as const, taskRunStatus: 'running' as const };
+    // 末轮已中断且没有新的排队执行时，会话处于可继续的暂停状态；已关闭的 Provider 不再可续跑。
+    if (context.latestInterruptedTurnsByConversationId.has(conversation.id) && conversation.providerState !== 'closed') return { runtimeState: 'paused' as const, taskRunStatus: 'paused' as const };
     return { runtimeState: 'ready' as const, taskRunStatus: 'idle' as const };
   }
 }

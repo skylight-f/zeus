@@ -341,7 +341,27 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
   const [taskTemplates, setTaskTemplates] = useState<TaskTemplateRecord[]>(() => props.initialTaskTemplates ?? []);
   const [archivedProjects, setArchivedProjects] = useState<ProjectRecord[]>(() => props.initialArchivedProjects ?? []);
   const [conversationDraftOpen, setConversationDraftOpen] = useState(false);
-  const [projectDetail, setProjectDetail] = useState<ProjectRecord | undefined>(() => props.snapshot?.projects[0]);
+  const [projectDetail, setProjectDetail] = useState<ProjectRecord | undefined>(() => {
+    const projects = props.snapshot?.projects;
+    /** 重启后优先恢复上次活跃的项目；记录不存在或属于托管工作区时沿用首个项目。 */
+    const lastActiveId = props.initialAppShellSettings?.lastActiveProjectId;
+    const restored = lastActiveId && projects?.length && !isManagedWorkspaceId(lastActiveId) ? projects.find((project) => project.id === lastActiveId) : undefined;
+    return restored ?? projects?.[0];
+  });
+  /** 启动恢复只执行一次；目录晚于首屏到达时仍按上次活跃项目回填。 */
+  const activeProjectRestoredRef = useRef(Boolean(props.snapshot?.projects.length));
+  useEffect(() => {
+    if (activeProjectRestoredRef.current) return;
+    const projects = snapshot.projects;
+    if (projects.length === 0) return;
+    activeProjectRestoredRef.current = true;
+    const lastActiveId = props.initialAppShellSettings?.lastActiveProjectId;
+    if (!lastActiveId || isManagedWorkspaceId(lastActiveId) || lastActiveId === projects[0]?.id) return;
+    /** 用户已在目录就绪前手动切换项目时不再覆盖。 */
+    if (projectDetail && projectDetail.id !== projects[0]?.id) return;
+    const restored = projects.find((project) => project.id === lastActiveId);
+    if (restored) setProjectDetail(restored);
+  }, [snapshot.projects, projectDetail, props.initialAppShellSettings?.lastActiveProjectId]);
   const [taskDetail, updateTaskDetail] = useState<TaskRecord | undefined>(() => props.snapshot?.tasks[0]);
   /** 详情、实时事件与写回执统一比较修订，旧读取不能覆盖同一任务的新内容。 */
   const setTaskDetail = useCallback((value: SetStateAction<TaskRecord | undefined>): void => {

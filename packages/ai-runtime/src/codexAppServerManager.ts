@@ -570,6 +570,8 @@ export interface CodexAppServerManager {
   resumeThread(input: CodexThreadResumeInput): Promise<CodexThreadSnapshot>;
   archiveThread(input: { threadId: string } & CodexPerformanceTraceContext): Promise<void>;
   unarchiveThread(input: { threadId: string } & CodexPerformanceTraceContext): Promise<CodexThreadSnapshot>;
+  /** 彻底删除 Provider 线程；删除失败如实抛出，不做归档降级。 */
+  deleteThread?(input: { threadId: string } & CodexPerformanceTraceContext): Promise<void>;
   readThread(input: { threadId: string; includeTurns?: boolean; priority?: 'control' }): Promise<CodexThreadSnapshot>;
   /** 可选能力供旧连接保留独立文本生成路径。 */
   sampleThread?(input: CodexThreadSampleInput): Promise<CodexThreadSampleResult>;
@@ -1866,6 +1868,12 @@ export function createCodexAppServerManager(options: CreateCodexAppServerManager
       const capabilities = await awaitCapabilities();
       const response = asRecord(await rpc(capabilities.generationId, 'thread/unarchive', { threadId: input.threadId }, { traceIdentity: input.traceIdentity }));
       return parseThread(response.thread);
+    },
+    async deleteThread(input) {
+      const capabilities = await awaitCapabilities();
+      await rpc(capabilities.generationId, 'thread/delete', { threadId: input.threadId }, { traceIdentity: input.traceIdentity });
+      threadModels.delete(input.threadId);
+      threadCapacities.delete(input.threadId);
     },
     async readThread(input) {
       const capabilities = await awaitCapabilities();

@@ -1438,14 +1438,14 @@ export function createConversationApplicationOperations(dependencies: Conversati
     await codexNativeCoordinator.archiveConversation({ conversationId: conversation.id, beforeExternalWrite });
   }
 
-  /** 删除前先按执行器归档 Provider 线程；本地记录由路由在资源清理完成后删除。 */
-  async function archiveNativeConversationForDeletion(conversation: AstraConversationRecord, beforeExternalWrite?: () => void): Promise<void> {
+  /** 删除前直接删除 Provider 线程（不归档、不降级）；本地记录由路由在资源清理完成后删除。 */
+  async function deleteNativeConversationForDeletion(conversation: AstraConversationRecord, beforeExternalWrite?: () => void): Promise<void> {
     if (isManagedAgentKind(conversation.agentKind)) {
       await sdkCoordinator(conversation.agentKind).archiveConversation({ conversationId: conversation.id, beforeExternalWrite });
     } else if (conversation.agentKind === null || conversation.agentKind === 'codex') {
-      await codexNativeCoordinator.archiveConversation({ conversationId: conversation.id, beforeExternalWrite });
+      await codexNativeCoordinator.deleteConversation({ conversationId: conversation.id, beforeExternalWrite });
     }
-    /** pi 与旧版只读会话没有独立的 Provider 线程归档入口，无需外部动作。 */
+    /** pi 与旧版只读会话没有独立的 Provider 线程删除入口，无需外部动作。 */
   }
 
   /** 按执行器恢复会话，任务命令可分别观察工作树与会话状态的写入。 */
@@ -1961,7 +1961,11 @@ export function createConversationApplicationOperations(dependencies: Conversati
     const answerAttachmentInput = normalizeRequestUserInputAnswerAttachments(providerRequest, input.response, project.localPath);
     if (isManagedAgentKind(runtimeConversation.agentKind)) {
       if (answerAttachmentInput.groups.length > 0) throw nativeApiError('ASTRA_REQUEST_ANSWER_ATTACHMENTS_UNSUPPORTED', 'SDK request answers do not support structured attachments.');
-      await sdkCoordinator(runtimeConversation.agentKind).respondToRequest({ requestId: providerRequest.id, response });
+      await sdkCoordinator(runtimeConversation.agentKind).respondToRequest({
+        requestId: providerRequest.id,
+        approveRemainingTurn: runtimeConversation.id === conversation.id && input.response.approveRemainingTurn === true,
+        response,
+      });
     } else {
       await codexNativeCoordinator.respondToRequest({
         requestId: providerRequest.id,
@@ -4893,7 +4897,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
     listConversationSubagents,
     archiveNativeConversation,
     restoreNativeConversation,
-    archiveNativeConversationForDeletion,
+    deleteNativeConversationForDeletion,
     toNativeSubmission,
     toNativeSubmissionError,
     toNativeServerRequest,

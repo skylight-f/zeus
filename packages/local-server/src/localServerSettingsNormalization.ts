@@ -355,6 +355,10 @@ export interface AppShellSettingsSnapshot {
   defaultProjectId: string | null;
   pinnedProjectIds: string[];
   collapsedProjectIds: string[];
+  /** 顶部并列打开的项目槽位顺序；重启后按原顺序恢复。 */
+  openProjectSlotIds: string[];
+  /** 上次活跃的项目；重启后恢复为当前项目标签。 */
+  lastActiveProjectId: string | null;
   /** 未保存时省略，供界面一次性接收旧本地偏好。 */
   sidebarConversationFilters?: SidebarConversationFilters;
   defaultModel: string | null;
@@ -405,6 +409,10 @@ export interface UpdateAppShellSettingsBody {
   defaultProjectId?: string | null;
   pinnedProjectIds?: string[];
   collapsedProjectIds?: string[];
+  /** 顶部并列打开的项目槽位顺序；省略时保留当前顺序。 */
+  openProjectSlotIds?: string[];
+  /** 上次活跃的项目；省略时保留当前选择。 */
+  lastActiveProjectId?: string | null;
   /** 仅显式提交时更新侧边栏漏斗，其他设置保存保留原选择。 */
   sidebarConversationFilters?: SidebarConversationFilters;
   defaultModel?: string | null;
@@ -554,6 +562,8 @@ export function normalizeAppShellSettings(value: AppShellSettingsSnapshot | unde
     defaultProjectId: normalizeDefaultProjectId(value?.defaultProjectId, identities),
     pinnedProjectIds: normalizeProjectPreferenceIds(value?.pinnedProjectIds),
     collapsedProjectIds: normalizeProjectPreferenceIds(value?.collapsedProjectIds),
+    openProjectSlotIds: normalizeProjectPreferenceIds(value?.openProjectSlotIds),
+    lastActiveProjectId: normalizeDefaultProjectId(value?.lastActiveProjectId, identities),
     sidebarConversationFilters: value?.sidebarConversationFilters === undefined ? undefined : normalizeSidebarConversationFilters(value.sidebarConversationFilters),
     defaultModel: normalizeAppShellDefaultModel(value?.defaultModel),
     modelSetupStatus: value?.modelSetupStatus === 'pending' || value?.modelSetupStatus === 'skipped' || value?.modelSetupStatus === 'completed' ? value.modelSetupStatus : null,
@@ -608,6 +618,8 @@ export function patchAppShellSettings(current: AppShellSettingsSnapshot, input: 
       defaultProjectId: input.defaultProjectId === null ? null : typeof input.defaultProjectId === 'string' ? input.defaultProjectId : current.defaultProjectId,
       pinnedProjectIds: Array.isArray(input.pinnedProjectIds) ? normalizeProjectPreferenceIds(input.pinnedProjectIds) : current.pinnedProjectIds,
       collapsedProjectIds: Array.isArray(input.collapsedProjectIds) ? normalizeProjectPreferenceIds(input.collapsedProjectIds) : current.collapsedProjectIds,
+      openProjectSlotIds: Array.isArray(input.openProjectSlotIds) ? normalizeProjectPreferenceIds(input.openProjectSlotIds) : current.openProjectSlotIds,
+      lastActiveProjectId: input.lastActiveProjectId === null ? null : typeof input.lastActiveProjectId === 'string' ? input.lastActiveProjectId : current.lastActiveProjectId,
       sidebarConversationFilters: input.sidebarConversationFilters === undefined ? current.sidebarConversationFilters : normalizeSidebarConversationFilters(input.sidebarConversationFilters),
       modelSetupStatus: input.modelSetupStatus === undefined ? current.modelSetupStatus : input.modelSetupStatus,
       defaultModel: input.defaultModel === null ? null : typeof input.defaultModel === 'string' ? input.defaultModel : current.defaultModel,

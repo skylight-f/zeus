@@ -179,6 +179,8 @@ export function toSafeAppShellImport(raw: Partial<AppShellSettings> | undefined)
     defaultProjectId: typeof raw.defaultProjectId === 'string' ? raw.defaultProjectId : null,
     pinnedProjectIds: Array.isArray(raw.pinnedProjectIds) ? raw.pinnedProjectIds.filter((id): id is string => typeof id === 'string') : [],
     collapsedProjectIds: Array.isArray(raw.collapsedProjectIds) ? raw.collapsedProjectIds.filter((id): id is string => typeof id === 'string') : [],
+    openProjectSlotIds: Array.isArray(raw.openProjectSlotIds) ? raw.openProjectSlotIds.filter((id): id is string => typeof id === 'string') : [],
+    lastActiveProjectId: typeof raw.lastActiveProjectId === 'string' ? raw.lastActiveProjectId : null,
     defaultModel: typeof raw.defaultModel === 'string' ? raw.defaultModel : null,
     defaultTaskTemplateId: typeof raw.defaultTaskTemplateId === 'string' ? raw.defaultTaskTemplateId : null,
     taskTableColumns: normalizeTaskTableColumnPreferences(raw.taskTableColumns),

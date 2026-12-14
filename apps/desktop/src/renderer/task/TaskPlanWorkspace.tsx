@@ -478,6 +478,7 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
           </div>
         </div>
         <div className="task-plan-heading-actions">
+          {showZentao ? <ZentaoPlanRefreshAction instances={props.zentaoInstances} feed={feed} language={lang} /> : null}
           {importProject && props.onImportStory && (view === 'all' || view === 'requirement') ? <Button onClick={() => props.onImportStory?.(importProject, tasks)}>{zh ? '按编号导入需求' : 'Import requirement by ID'}</Button> : null}
           {importProject && props.onImport && view !== 'requirement' ? <Button onClick={() => props.onImport?.(importProject, tasks)}>{zh ? '导入禅道任务 / Bug' : 'Import ZenTao tasks / bugs'}</Button> : null}
           <Button
@@ -571,8 +572,8 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
             <PlanFilterSelect aria-label={zh ? '优先级' : 'Priority'} value={priorityFilter} options={[{ value: '', label: zh ? '全部优先级' : 'All priorities' }, ...priorityOptions]} onChange={setPriorityFilter} />
           </>
         )}
+        {showZentao ? <ZentaoPlanScopeFields instances={props.zentaoInstances} feed={feed} language={lang} showSetupHint={sourceFilter === 'zentao'} onScopeChange={closeDetails} /> : null}
       </div>
-      {showZentao ? <ZentaoPlanScope instances={props.zentaoInstances} feed={feed} language={lang} showSetupHint={sourceFilter === 'zentao'} onScopeChange={closeDetails} /> : null}
       {loading || failed || feedback ? (
         <Alert
           className="task-plan-feedback"
@@ -722,7 +723,36 @@ function zentaoPlanKey(item: Pick<ZentaoPlanItem, 'kind' | 'objectId'>) {
   return `${item.kind}:${item.objectId}`;
 }
 
-function ZentaoPlanScope({
+function zentaoFeedMessage(feed: ReturnType<typeof useZentaoPlanFeed>, zh: boolean): string | null {
+  return feed.failed
+    ? zh
+      ? feed.items.length
+        ? '禅道部分数据读取失败，已读取的事项仍可查看。'
+        : '禅道读取失败，请重试。'
+      : feed.items.length
+        ? 'Some ZenTao data could not be loaded. Previously loaded items are still available.'
+        : 'Could not load ZenTao. Try again.'
+    : feed.loading
+      ? zh
+        ? '正在读取禅道…'
+        : 'Loading ZenTao…'
+      : feed.scope === 'project' && !feed.project
+        ? zh
+          ? '当前账号没有可选的进行中项目。'
+          : 'This account has no active projects.'
+        : feed.showExecution && !feed.executionId
+          ? zh
+            ? '这个禅道项目没有可选的执行。'
+            : 'This ZenTao project has no available executions.'
+          : feed.truncated
+            ? zh
+              ? '每类最多显示禅道返回的前 2,000 条。'
+              : 'Showing up to 2,000 ZenTao items per type.'
+            : null;
+}
+
+// 禅道范围等筛选并入计划页筛选行，右端与状态、优先级并列。
+function ZentaoPlanScopeFields({
   instances,
   feed,
   language,
@@ -737,37 +767,10 @@ function ZentaoPlanScope({
 }) {
   const zh = language === 'zh-CN';
   if (!instances.length) {
-    return showSetupHint ? <div className="task-plan-feedback">{zh ? '在设置中连接禅道账号后，这里会显示指派给你的事项。' : 'Connect a ZenTao account in Settings to see items assigned to you.'}</div> : null;
+    return showSetupHint ? <span className="task-plan-zentao-message">{zh ? '在设置中连接禅道账号后，这里会显示指派给你的事项。' : 'Connect a ZenTao account in Settings to see items assigned to you.'}</span> : null;
   }
-  const projectScope = feed.scope === 'project';
-  const message = feed.failed
-    ? zh
-      ? feed.items.length
-        ? '禅道部分数据读取失败，已读取的事项仍可查看。'
-        : '禅道读取失败，请重试。'
-      : feed.items.length
-        ? 'Some ZenTao data could not be loaded. Previously loaded items are still available.'
-        : 'Could not load ZenTao. Try again.'
-    : feed.loading
-      ? zh
-        ? '正在读取禅道…'
-        : 'Loading ZenTao…'
-      : projectScope && !feed.project
-        ? zh
-          ? '当前账号没有可选的进行中项目。'
-          : 'This account has no active projects.'
-        : feed.showExecution && !feed.executionId
-          ? zh
-            ? '这个禅道项目没有可选的执行。'
-            : 'This ZenTao project has no available executions.'
-          : feed.truncated
-            ? zh
-              ? '每类最多显示禅道返回的前 2,000 条。'
-              : 'Showing up to 2,000 ZenTao items per type.'
-            : null;
   return (
-    <div className="task-plan-toolbar task-plan-zentao-scope" aria-label={zh ? '禅道范围' : 'ZenTao scope'}>
-      <span>{zh ? '禅道范围' : 'ZenTao scope'}</span>
+    <>
       <PlanFilterSelect
         aria-label={zh ? '禅道范围' : 'ZenTao scope'}
         value={feed.scope}
@@ -789,35 +792,44 @@ function ZentaoPlanScope({
           onChange={feed.selectInstance}
         />
       ) : null}
-      {projectScope ? (
-        <>
-          <span>{zh ? '禅道项目' : 'ZenTao project'}</span>
-          <PlanFilterSelect
-            aria-label={zh ? '禅道项目' : 'ZenTao project'}
-            value={feed.project?.id ?? ''}
-            options={feed.projects?.map((entry) => ({ value: entry.id, label: entry.name })) ?? []}
-            disabled={!feed.projects?.length}
-            onChange={feed.selectProject}
-          />
-        </>
+      {feed.scope === 'project' ? (
+        <PlanFilterSelect
+          aria-label={zh ? '禅道项目' : 'ZenTao project'}
+          value={feed.project?.id ?? ''}
+          options={feed.projects?.map((entry) => ({ value: entry.id, label: entry.name })) ?? []}
+          disabled={!feed.projects?.length}
+          onChange={feed.selectProject}
+        />
       ) : null}
       {feed.showExecution ? (
-        <>
-          <span>{zh ? '执行' : 'Execution'}</span>
-          <PlanFilterSelect
-            aria-label={zh ? '禅道执行' : 'ZenTao execution'}
-            value={feed.executionId ?? ''}
-            options={feed.executions?.map((entry) => ({ value: entry.id, label: entry.name })) ?? []}
-            disabled={!feed.executions?.length}
-            onChange={feed.selectExecution}
-          />
-        </>
+        <PlanFilterSelect
+          aria-label={zh ? '禅道执行' : 'ZenTao execution'}
+          value={feed.executionId ?? ''}
+          options={feed.executions?.map((entry) => ({ value: entry.id, label: entry.name })) ?? []}
+          disabled={!feed.executions?.length}
+          onChange={feed.selectExecution}
+        />
       ) : null}
+    </>
+  );
+}
+
+// 刷新动作与读取状态放在标题操作区，和导入、新建按钮并列。
+function ZentaoPlanRefreshAction({ instances, feed, language }: { instances: readonly ZentaoInstanceRecord[]; feed: ReturnType<typeof useZentaoPlanFeed>; language: Language }) {
+  const zh = language === 'zh-CN';
+  if (!instances.length) return null;
+  const message = zentaoFeedMessage(feed, zh);
+  return (
+    <>
       <Button disabled={feed.loading || feed.refreshing} onClick={feed.refresh}>
         {feed.failed ? (zh ? '重试' : 'Retry') : zh ? '刷新禅道' : 'Refresh ZenTao'}
       </Button>
-      {message ? <span role={feed.failed ? 'alert' : 'status'}>{message}</span> : null}
-    </div>
+      {message ? (
+        <span className="task-plan-zentao-message" role={feed.failed ? 'alert' : 'status'}>
+          {message}
+        </span>
+      ) : null}
+    </>
   );
 }
 

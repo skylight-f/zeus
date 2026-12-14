@@ -1,6 +1,6 @@
 import type { CodexAppServerManager } from '@astra/ai-runtime';
 import type { ConversationProviderSyncCheckpointRepository, ConversationSubmissionRepository, ConversationTurnRepository, AstraConversationWithMessagesRecord } from '@astra/storage';
-import { classifySnapshotTurn } from './codexNativeConversationPolicy.js';
+import { classifySnapshotTurn, isProviderThreadArchivedError } from './codexNativeConversationPolicy.js';
 
 interface CodexRemoteControlConversationSyncPorts {
   isClosed(): boolean;
@@ -11,6 +11,8 @@ interface CodexRemoteControlConversationSyncPorts {
   getConversation(conversationId: string): AstraConversationWithMessagesRecord | undefined;
   /** 先核对候选线程，接纳后再沿新的会话绑定追赶历史。 */
   reconcileOutcomeUnknownSwitches?: (conversationId: string) => Promise<void>;
+  /** 追赶读取撞到 Provider 归档时收口本地状态，避免周期同步静默失败。 */
+  markProviderArchived(conversationId: string, error: unknown): Promise<void>;
   ensureGenerationReconciled(conversationIds: readonly string[]): Promise<void>;
   reconcile(conversation: AstraConversationWithMessagesRecord): Promise<void>;
   persist(): Promise<void>;
@@ -42,30 +44,37 @@ export function createCodexRemoteControlConversationSyncApplication(ports: Codex
     const minimumIntervalMs = Math.max(0, input.minimumIntervalMs ?? 0);
     if (startedAt - (lastCheckStartedAt.get(input.conversationId) ?? 0) < minimumIntervalMs) return Promise.resolve();
     const work = (async () => {
-      if (ports.isClosed()) return;
-      const conversation = ports.getConversation(input.conversationId);
-      if (!conversation || conversation.agentKind !== 'codex' || conversation.archived || conversation.providerState === 'archived' || conversation.providerState === 'closed' || conversation.providerState === 'failed') {
-        return;
+      try {
+        if (ports.isClosed()) return;
+        const conversation = ports.getConversation(input.conversationId);
+        if (!conversation || conversation.agentKind !== 'codex' || conversation.archived || conversation.providerState === 'archived' || conversation.providerState === 'closed' || conversation.providerState === 'failed') {
+          return;
+        }
+        lastCheckStartedAt.set(input.conversationId, startedAt);
+        // 首次发送也可能停在候选分段，此时产品会话还没有已接纳的线程绑定。
+        await ports.reconcileOutcomeUnknownSwitches?.(conversation.id);
+        /** 恢复可能提升新线程或遇到归档，不能继续使用恢复前的会话快照。 */
+        const recovered = ports.getConversation(conversation.id);
+        if (ports.isClosed() || !recovered || recovered.archived || !recovered.providerThreadId) return;
+        // 新执行宿主必须先完成当前世代对账和活动线程订阅恢复；本地仍标记为活动
+        // 恰好是断线现场，不能在世代恢复之前用普通轮询门禁把它短路。
+        await ports.ensureGenerationReconciled([conversation.id]);
+        const current = ports.getConversation(conversation.id);
+        if (!current || current.archived || !current.providerThreadId) return;
+        // 同一世代也可能漏收实时事件；运行态必须允许补同步，只避让发送窗口。
+        if (hasProviderDispatch(current.id)) return;
+        if (!(await providerWaterlineAdvanced(ports, current))) return;
+        /** 读取期间可能开始新发送或切换会话，旧读取不能继续推进该会话。 */
+        const refreshed = ports.getConversation(current.id);
+        if (ports.isClosed() || !refreshed || refreshed.archived || refreshed.providerThreadId !== current.providerThreadId || hasProviderDispatch(current.id)) return;
+        await ports.reconcile(refreshed);
+        await ports.persist();
+      } catch (error) {
+        // 线程在 Codex 端被归档后，追赶读取只会反复失败；分类后收口本地状态，
+        // 不能让打开会话的周期兜底把归档事实吞进后台静默。
+        if (ports.isClosed() || !isProviderThreadArchivedError(error)) throw error;
+        await ports.markProviderArchived(input.conversationId, error);
       }
-      lastCheckStartedAt.set(input.conversationId, startedAt);
-      // 首次发送也可能停在候选分段，此时产品会话还没有已接纳的线程绑定。
-      await ports.reconcileOutcomeUnknownSwitches?.(conversation.id);
-      /** 恢复可能提升新线程或遇到归档，不能继续使用恢复前的会话快照。 */
-      const recovered = ports.getConversation(conversation.id);
-      if (ports.isClosed() || !recovered || recovered.archived || !recovered.providerThreadId) return;
-      // 新执行宿主必须先完成当前世代对账和活动线程订阅恢复；本地仍标记为活动
-      // 恰好是断线现场，不能在世代恢复之前用普通轮询门禁把它短路。
-      await ports.ensureGenerationReconciled([conversation.id]);
-      const current = ports.getConversation(conversation.id);
-      if (!current || current.archived || !current.providerThreadId) return;
-      // 同一世代也可能漏收实时事件；运行态必须允许补同步，只避让发送窗口。
-      if (hasProviderDispatch(current.id)) return;
-      if (!(await providerWaterlineAdvanced(ports, current))) return;
-      /** 读取期间可能开始新发送或切换会话，旧读取不能继续推进该会话。 */
-      const refreshed = ports.getConversation(current.id);
-      if (ports.isClosed() || !refreshed || refreshed.archived || refreshed.providerThreadId !== current.providerThreadId || hasProviderDispatch(current.id)) return;
-      await ports.reconcile(refreshed);
-      await ports.persist();
     })();
     const tracked = work.finally(() => {
       if (inFlight.get(input.conversationId) === tracked) inFlight.delete(input.conversationId);

@@ -4,7 +4,7 @@ import { CheckSquareIcon as CheckSquare } from '@phosphor-icons/react/dist/csr/C
 import { SquareIcon as Square } from '@phosphor-icons/react/dist/csr/Square';
 import { TrashIcon as Trash } from '@phosphor-icons/react/dist/csr/Trash';
 import { GitBranchIcon as GitBranch } from '@phosphor-icons/react/dist/csr/GitBranch';
-import { type AnimationEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type AnimationEvent, Fragment, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { ArchiveIcon as Archive } from '@phosphor-icons/react/dist/csr/Archive';
 import { ChatCircleIcon as ChatCircle } from '@phosphor-icons/react/dist/csr/ChatCircle';
 import { CheckCircleIcon as CheckCircle } from '@phosphor-icons/react/dist/csr/CheckCircle';
@@ -18,6 +18,7 @@ import { ShieldCheckIcon as ShieldCheck } from '@phosphor-icons/react/dist/csr/S
 import { WarningIcon as Warning } from '@phosphor-icons/react/dist/csr/Warning';
 import { WarningCircleIcon as WarningCircle } from '@phosphor-icons/react/dist/csr/WarningCircle';
 import type { NativeConversationChoice, NativeSessionState } from './sessionTypes.js';
+import { canResumeTerminalTurn, selectLatestTurn } from './sessionSelectors.js';
 import { compareConversationWorkStartedDesc, parseModelRef } from '@astra/shared';
 import type { SessionUiLanguage } from './ThreadItemView.js';
 import { conversationDisplayTitle } from './conversationDisplayTitle.js';
@@ -136,6 +137,27 @@ const labels = {
     showMore: 'Show more',
   },
 } as const;
+
+/** 日期分栏文案；只作浏览锚点，不改变会话的排序方式。 */
+const dateGroupLabels = {
+  'zh-CN': { today: '今天', yesterday: '昨天', previous7: '近 7 天', previous30: '近 30 天', earlier: '更早' },
+  'en-US': { today: 'Today', yesterday: 'Yesterday', previous7: 'Previous 7 days', previous30: 'Previous 30 days', earlier: 'Earlier' },
+} as const;
+
+type ConversationDateGroupKey = keyof (typeof dateGroupLabels)['zh-CN'];
+
+/** 与列表排序共用 workStartedAt ?? createdAt，按本地自然日边界把会话归入日期分栏。 */
+function conversationDateGroupKey(conversation: Pick<NativeConversationChoice, 'workStartedAt' | 'createdAt'>, now: Date): ConversationDateGroupKey {
+  const time = Date.parse(conversation.workStartedAt ?? conversation.createdAt);
+  if (!Number.isFinite(time)) return 'earlier';
+  const dayMs = 24 * 60 * 60 * 1000;
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  if (time >= startOfToday) return 'today';
+  if (time >= startOfToday - dayMs) return 'yesterday';
+  if (time >= startOfToday - 7 * dayMs) return 'previous7';
+  if (time >= startOfToday - 30 * dayMs) return 'previous30';
+  return 'earlier';
+}
 
 interface FlattenedConversation {
   conversation: NativeConversationChoice;
@@ -293,10 +315,17 @@ export function ProjectConversationTree(props: ProjectConversationTreeProps) {
     setContextMenuState(null);
   }
 
-  /** 渲染平铺会话及其运行状态和快捷入口。 */
+  /** 渲染平铺会话及其运行状态和快捷入口；浏览态按最近活动日期插入分栏标题。 */
   function renderConversationItems(conversations: FlattenedConversation[]) {
+    const now = new Date();
+    let lastDateGroup: ConversationDateGroupKey | null = null;
     return conversations.map(({ conversation, displayTitle, canCompleteTask }) => {
       const navigationId = conversationNavigationId(conversation);
+      /** 搜索命中列表保持平铺，只在实际浏览时提示日期归属。 */
+      const dateGroup = normalizedQuery ? null : conversationDateGroupKey(conversation, now);
+      /** 同一分栏只在首个会话前显示标题，数量限制截断后也按可见行重新计算。 */
+      const dateGroupHeader = dateGroup && dateGroup !== lastDateGroup ? dateGroup : null;
+      lastDateGroup = dateGroup ?? lastDateGroup;
       const current = navigationId === props.selectedConversationId;
       /** 历史缓存缺少展示身份时，仍可使用已有的持久型号。 */
       const model = conversation.displayModel ?? conversation.model;
@@ -324,97 +353,100 @@ export function ProjectConversationTree(props: ProjectConversationTreeProps) {
         if (!selection && !current && conversation.transportKind === 'codex_native' && !conversation.taskPushCreating) props.onPrepareConversation?.(conversation.id);
       };
       return (
-        <li className="session-conversation-tree-item" key={navigationId} data-list-motion-id={navigationId} data-motion-surface="list-item" data-motion-state={enteringConversationIds.has(navigationId) ? 'entering' : undefined}>
-          <Button
-            data-busy-behavior="background"
-            unstyled
-            type="button"
-            className={`session-conversation-tree-row${current ? ' is-current' : ''}`}
-            aria-current={current ? 'page' : undefined}
-            aria-pressed={selection?.has(navigationId)}
-            aria-haspopup={selection || conversation.taskPushCreating ? undefined : 'menu'}
-            aria-expanded={contextMenuState?.conversation.id === conversation.id}
-            aria-busy={Boolean(pendingLabel)}
-            disabled={Boolean(pendingLabel || batchBusy || (selection && (conversation.taskPushCreating || conversation.archived)))}
-            tabIndex={current || navigationId === fallbackTabStopId ? 0 : -1}
-            data-conversation-tree-item="true"
-            data-conversation-runtime-state={runtimeState}
-            data-icon-tooltip={modelTooltip ? `${displayTitle} · ${modelTooltip}` : displayTitle}
-            data-icon-tooltip-provider={Boolean(modelTooltip) || undefined}
-            onPointerEnter={prepareConversation}
-            onFocus={prepareConversation}
-            onClick={() => {
-              if (selection) {
-                const next = new Set(selection);
-                if (!next.delete(navigationId)) next.add(navigationId);
-                setSelection(next);
-                return;
-              }
-              if (!current && conversation.transportKind === 'codex_native' && !conversation.taskPushCreating) {
-                beginConversationNavigationTrace(conversation.projectId, conversation.id);
-              }
-              return props.onSelectConversation(conversation);
-            }}
-            onContextMenu={(event) => handleContextMenu(event, conversation)}
-            onKeyDown={(event) => {
-              // 菜单键与 Shift+F10 提供右键操作的键盘入口。
-              if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
-              if (selection || conversation.taskPushCreating) return;
-              event.preventDefault();
-              event.stopPropagation();
-              /** 键盘与右键在同一位置打开，窗口边界由共用菜单处理。 */
-              const rect = event.currentTarget.getBoundingClientRect();
-              setContextMenuState({ conversation, position: { x: rect.right + 6, y: rect.top } });
-            }}
-          >
-            {selection ? (
-              selection.has(navigationId) ? (
-                <CheckSquare size={16} weight="fill" aria-hidden="true" />
-              ) : (
-                <Square size={16} aria-hidden="true" />
-              )
-            ) : (
-              <ModelProviderBadge sourceId={sourceId} sourceName={sourceName} model={modelId} />
-            )}
-            <span
-              className="session-conversation-workspace-icon"
-              data-workspace-mode={workspaceMode ?? undefined}
-              role={workspaceLabel ? 'img' : undefined}
-              aria-label={workspaceLabel}
-              data-icon-tooltip={workspaceLabel ? [workspaceLabel, conversation.executionPath].filter(Boolean).join(' · ') : undefined}
-            >
-              {workspaceMode === 'worktree' ? <GitBranch aria-hidden="true" /> : workspaceMode === 'direct' ? <Folder aria-hidden="true" /> : null}
-            </span>
-            <span className="session-conversation-title" data-icon-tooltip={displayTitle}>
-              {displayTitle}
-            </span>
-            {!pendingLabel ? <ConversationRowState conversation={conversation} runtimeState={runtimeState} language={props.language} /> : !showAction ? <ConversationStatusIcon status="running" label={pendingLabel} /> : null}
-          </Button>
-          {showAction ? (
+        <Fragment key={navigationId}>
+          {dateGroupHeader ? <li className="session-conversation-date-group">{dateGroupLabels[props.language][dateGroupHeader]}</li> : null}
+          <li className="session-conversation-tree-item" data-list-motion-id={navigationId} data-motion-surface="list-item" data-motion-state={enteringConversationIds.has(navigationId) ? 'entering' : undefined}>
             <Button
+              data-busy-behavior="background"
               unstyled
               type="button"
-              className="session-conversation-row-action"
-              aria-label={`${actionLabel} · ${displayTitle}`}
+              className={`session-conversation-tree-row${current ? ' is-current' : ''}`}
+              aria-current={current ? 'page' : undefined}
+              aria-pressed={selection?.has(navigationId)}
+              aria-haspopup={selection || conversation.taskPushCreating ? undefined : 'menu'}
+              aria-expanded={contextMenuState?.conversation.id === conversation.id}
               aria-busy={Boolean(pendingLabel)}
-              aria-disabled={Boolean(pendingRowAction) || undefined}
-              data-icon-tooltip={actionLabel}
-              onContextMenu={(event) => handleContextMenu(event, conversation)}
+              disabled={Boolean(pendingLabel || batchBusy || (selection && (conversation.taskPushCreating || conversation.archived)))}
+              tabIndex={current || navigationId === fallbackTabStopId ? 0 : -1}
+              data-conversation-tree-item="true"
+              data-conversation-runtime-state={runtimeState}
+              data-icon-tooltip={modelTooltip ? `${displayTitle} · ${modelTooltip}` : displayTitle}
+              data-icon-tooltip-provider={Boolean(modelTooltip) || undefined}
+              onPointerEnter={prepareConversation}
+              onFocus={prepareConversation}
               onClick={() => {
-                // 保留当前按钮焦点，清理确认取消后仍可回到原处。
-                if (taskId && completeTask) void runRowAction(conversation.id, copy.completingTask, () => completeTask(taskId));
-                else void archiveConversation(conversation);
+                if (selection) {
+                  const next = new Set(selection);
+                  if (!next.delete(navigationId)) next.add(navigationId);
+                  setSelection(next);
+                  return;
+                }
+                if (!current && conversation.transportKind === 'codex_native' && !conversation.taskPushCreating) {
+                  beginConversationNavigationTrace(conversation.projectId, conversation.id);
+                }
+                return props.onSelectConversation(conversation);
+              }}
+              onContextMenu={(event) => handleContextMenu(event, conversation)}
+              onKeyDown={(event) => {
+                // 菜单键与 Shift+F10 提供右键操作的键盘入口。
+                if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+                if (selection || conversation.taskPushCreating) return;
+                event.preventDefault();
+                event.stopPropagation();
+                /** 键盘与右键在同一位置打开，窗口边界由共用菜单处理。 */
+                const rect = event.currentTarget.getBoundingClientRect();
+                setContextMenuState({ conversation, position: { x: rect.right + 6, y: rect.top } });
               }}
             >
-              {pendingLabel ? <ConversationStatusIcon status="running" label={pendingLabel} /> : taskId ? <CheckCircle aria-hidden="true" /> : <Archive aria-hidden="true" />}
+              {selection ? (
+                selection.has(navigationId) ? (
+                  <CheckSquare size={16} weight="fill" aria-hidden="true" />
+                ) : (
+                  <Square size={16} aria-hidden="true" />
+                )
+              ) : (
+                <ModelProviderBadge sourceId={sourceId} sourceName={sourceName} model={modelId} />
+              )}
+              <span
+                className="session-conversation-workspace-icon"
+                data-workspace-mode={workspaceMode ?? undefined}
+                role={workspaceLabel ? 'img' : undefined}
+                aria-label={workspaceLabel}
+                data-icon-tooltip={workspaceLabel ? [workspaceLabel, conversation.executionPath].filter(Boolean).join(' · ') : undefined}
+              >
+                {workspaceMode === 'worktree' ? <GitBranch aria-hidden="true" /> : workspaceMode === 'direct' ? <Folder aria-hidden="true" /> : null}
+              </span>
+              <span className="session-conversation-title" data-icon-tooltip={displayTitle}>
+                {displayTitle}
+              </span>
+              {!pendingLabel ? <ConversationRowState conversation={conversation} runtimeState={runtimeState} language={props.language} /> : !showAction ? <ConversationStatusIcon status="running" label={pendingLabel} /> : null}
             </Button>
-          ) : null}
-          {rowActionError?.conversationId === conversation.id ? (
-            <span className="session-conversation-row-error" role="alert">
-              <VisibleApplicationError error={rowActionError.error} language={props.language === 'zh-CN' ? 'zh-CN' : 'en'} />
-            </span>
-          ) : null}
-        </li>
+            {showAction ? (
+              <Button
+                unstyled
+                type="button"
+                className="session-conversation-row-action"
+                aria-label={`${actionLabel} · ${displayTitle}`}
+                aria-busy={Boolean(pendingLabel)}
+                aria-disabled={Boolean(pendingRowAction) || undefined}
+                data-icon-tooltip={actionLabel}
+                onContextMenu={(event) => handleContextMenu(event, conversation)}
+                onClick={() => {
+                  // 保留当前按钮焦点，清理确认取消后仍可回到原处。
+                  if (taskId && completeTask) void runRowAction(conversation.id, copy.completingTask, () => completeTask(taskId));
+                  else void archiveConversation(conversation);
+                }}
+              >
+                {pendingLabel ? <ConversationStatusIcon status="running" label={pendingLabel} /> : taskId ? <CheckCircle aria-hidden="true" /> : <Archive aria-hidden="true" />}
+              </Button>
+            ) : null}
+            {rowActionError?.conversationId === conversation.id ? (
+              <span className="session-conversation-row-error" role="alert">
+                <VisibleApplicationError error={rowActionError.error} language={props.language === 'zh-CN' ? 'zh-CN' : 'en'} />
+              </span>
+            ) : null}
+          </li>
+        </Fragment>
       );
     });
   }
@@ -732,6 +764,8 @@ export function conversationTreeRuntimeStateFromSession(state: NativeSessionStat
     return 'streaming';
   // 已入队但尚未开始轮次的提交仍会执行，侧栏继续显示进行中。
   if (state.queue?.submissions.some((submission) => submission.status === 'queued')) return 'queued';
+  // 末轮已中断且没有新的排队或活动执行时，会话处于可继续的暂停状态，与列表投影一致。
+  if (selectLatestTurn(state.turnsByProviderId)?.status === 'interrupted' && canResumeTerminalTurn(state)) return 'paused';
   return 'ready';
 }
 

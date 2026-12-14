@@ -2,7 +2,8 @@ import { commandEnvelopeSchemaGeneration, userFacingErrorCause, type CommandEnve
 import { currentDatabasePerformanceTraceId, type CommandDeliveryReceiptRecord, type CommandDeliveryRepository, type AstraDatabase } from '@astra/storage';
 import { hashProviderCommandRequest, parseStoredProviderCommandEnvelope, providerCommandId, providerCommandIdempotencyKey } from './providerCommandIdentity.js';
 
-export type CodexProviderCommandOperation = 'thread_start' | 'thread_archive' | 'thread_unarchive' | 'thread_compact' | 'turn_start' | 'turn_steer' | 'turn_interrupt' | 'goal_set' | 'goal_clear' | 'server_request_response';
+export type CodexProviderCommandOperation =
+  'thread_start' | 'thread_archive' | 'thread_unarchive' | 'thread_delete' | 'thread_compact' | 'turn_start' | 'turn_steer' | 'turn_interrupt' | 'goal_set' | 'goal_clear' | 'server_request_response';
 
 interface ExecuteCodexProviderCommandBase<T> {
   operation: CodexProviderCommandOperation;

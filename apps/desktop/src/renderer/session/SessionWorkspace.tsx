@@ -2750,7 +2750,10 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
   }
 
   /** 完全访问先持久化后续轮次设置；失败时保留待审批请求，避免仅批准本次。 */
-  const canApproveRemainingTurn = (props.state?.snapshot?.agent?.kind ?? props.conversation?.providerId) === 'codex' && props.state?.snapshot?.permissionMode !== 'read-only';
+  const sessionAgentKind: string = props.state?.snapshot?.agent?.kind ?? props.conversation?.providerId ?? '';
+  /** 当轮放行覆盖 codex 与 sdk 托管运行时；只读会话不允许升级。 */
+  const canApproveRemainingTurn =
+    (sessionAgentKind === 'codex' || sessionAgentKind === 'pi' || sessionAgentKind === 'copilot' || sessionAgentKind === 'antigravity' || sessionAgentKind === 'codebuddy') && props.state?.snapshot?.permissionMode !== 'read-only';
 
   async function respond(request: NativePendingRequest, response: Record<string, unknown>, fullAccess = false): Promise<void> {
     if (!actions.onRespondToRequest || !responseGuard.begin(request.id)) return;

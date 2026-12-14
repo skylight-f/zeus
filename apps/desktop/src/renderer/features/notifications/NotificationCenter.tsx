@@ -178,10 +178,10 @@ export function NotificationCenter({
                             if (!(await model.open({ source: 'approval', id: choice.id, projectId: choice.projectId, conversationId: choice.id })) && surface.current?.isConnected) surface.current.showPopover();
                           }}
                         >
-                          {choice.title || (zh ? '未命名会话' : 'Untitled conversation')}
+                          <strong>{choice.title || (zh ? '未命名会话' : 'Untitled conversation')}</strong>
                         </Button>
                       </div>
-                      <p className="automation-notification-description">{zh ? '待审批' : 'Approval required'}</p>
+                      <p className="automation-notification-description automation-notification-status-pending">{zh ? '待审批' : 'Approval required'}</p>
                     </li>
                   ))}
                   {model.items.map((item) => {

@@ -1404,10 +1404,22 @@
   }
   .model-connections-settings-page .model-connection-list {
     padding-inline-end: 20px;
-    border-inline-end: 1px solid var(--astra-product-line-soft);
+    border-inline-end: 1px solid var(--astra-product-line-soft, var(--astra-card-border));
   }
   .model-connections-settings-page .model-connection-editor {
-    padding: 0;
+    /* 主从布局里编辑器自带左右边距，列表列读取失败时内容也不会贴住分栏边缘。 */
+    padding: 0 var(--settings-card-padding);
+  }
+  .model-connection-list-error {
+    display: grid;
+    gap: 10px;
+    padding-block-start: 8px;
+  }
+  .model-connection-list-error > p {
+    margin: 0;
+    color: var(--astra-product-muted);
+    font-size: 12px;
+    overflow-wrap: anywhere;
   }
   .model-provider-accounts .codex-update-row {
     flex-wrap: wrap;
