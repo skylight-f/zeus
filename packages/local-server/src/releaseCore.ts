@@ -1,5 +1,5 @@
 import { createDistributionContext, type DistributionConfig } from '@astra/shared';
-import { desktopDistribution } from '@astra/distribution';
+import { desktopDistribution, isPreviousReleaseManifestUrl, resolveUpdateDistribution } from '@astra/distribution';
 import { describeUserFacingError, userFacingErrorCause, type UserFacingErrorCause } from '@astra/shared';
 import * as http from 'node:http';
 import * as https from 'node:https';
@@ -35,24 +35,28 @@ function requestDirectReleaseManifest(address: string, init: RequestInit): Promi
 /** Local Server 的发布清单与更新判定规则。 */
 export const currentExecutionHostProtocolVersion = 2;
 
+function manifestFileName(platform: ReleaseUpdatePlatform): string {
+  return platform === 'win32' ? 'zeus-release-manifest-win32.json' : 'zeus-release-manifest.json';
+}
+
 /** 两个平台分别使用 Astra 仓库中的稳定更新清单。 */
 export function releaseUpdateManifestUrls(platform: ReleaseUpdatePlatform, distribution: DistributionConfig = desktopDistribution): string[] {
-  const fileName = platform === 'win32' ? 'zeus-release-manifest-win32.json' : 'zeus-release-manifest.json';
-  const github = `https://github.com/${distribution.repository}/releases/latest/download/${fileName}`;
+  const fileName = manifestFileName(platform);
+  const github = `https://github.com/${resolveUpdateDistribution(distribution).repository}/releases/latest/download/${fileName}`;
   return [github];
 }
 
 /** 安装包的仓库、标签与文件名由发行配置和版本共同确定。 */
 export function releaseArtifactDownloadUrls(version: string, fileName: string, distribution: DistributionConfig = desktopDistribution): string[] {
   if (!/^\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/u.test(version) || version.length > 128 || !/^[\w.+-]+\.(?:dmg|exe)$/u.test(fileName) || fileName.length > 256) throw new Error('更新安装包版本或文件名无效。');
-  const github = `https://github.com/${distribution.repository}/releases/download/${distribution.releaseTagPrefix}${encodeURIComponent(version)}/${encodeURIComponent(fileName)}`;
+  const github = `https://github.com/${resolveUpdateDistribution(distribution).repository}/releases/download/${distribution.releaseTagPrefix}${encodeURIComponent(version)}/${encodeURIComponent(fileName)}`;
   return [github];
 }
 
 /** 每一次网络重定向都限定在发行仓库或 GitHub 资产服务内。 */
 export function isTrustedReleaseResponseUrl(url: URL, distribution: DistributionConfig = desktopDistribution): boolean {
   if (url.protocol !== 'https:' || url.port || url.username || url.password) return false;
-  if (url.hostname === 'github.com') return url.pathname.startsWith(`/${distribution.repository}/releases/`);
+  if (url.hostname === 'github.com') return url.pathname.startsWith(`/${resolveUpdateDistribution(distribution).repository}/releases/`);
   return ['objects.githubusercontent.com', 'release-assets.githubusercontent.com'].includes(url.hostname);
 }
 
@@ -266,7 +270,7 @@ export function evaluateReleaseUpdateAvailability(input: EvaluateReleaseUpdateAv
 
 /** 校验远程更新清单；签名、公证布尔值只能开启后续复验，不能替代本机产物校验。 */
 export function parseReleaseUpdateManifest(value: unknown, options: { allowLoopbackDownloadUrls?: boolean; distribution?: DistributionConfig } = {}): ReleaseUpdateManifest {
-  const astraDistribution = options.distribution ?? desktopDistribution;
+  const astraDistribution = resolveUpdateDistribution(options.distribution);
   if (!isRecord(value)) throw new Error('Release update manifest must be an object.');
   if (value.app !== 'Zeus' || value.schemaVersion !== 1) throw new Error('Release update manifest identity or schema is incompatible.');
   if (((astraDistribution.requireManifestIdentity || value.distributionId !== undefined) && value.distributionId !== astraDistribution.id) || value.repository !== astraDistribution.repository) throw new Error('更新清单不属于当前发行版。');
@@ -430,9 +434,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /** 更新清单只信任 Astra 官方下载目录；隔离验收可显式使用本机服务。 */
 export function resolveReleaseUpdateManifestUrl(configured: string | undefined, allowUntrustedTest: boolean, distribution?: DistributionConfig, platform: ReleaseUpdatePlatform = process.platform === 'win32' ? 'win32' : 'darwin'): string {
-  const { isAstraReleaseUrl } = createDistributionContext(distribution ?? desktopDistribution);
+  const { isAstraReleaseUrl, astraDistribution } = createDistributionContext(resolveUpdateDistribution(distribution));
   const fallback = releaseUpdateManifestUrls(platform, distribution)[0]!;
   const candidate = configured?.trim() || fallback;
+  // 只替换当前平台的旧版默认清单，不向旧仓库发送请求或转发任意路径。
+  if (isPreviousReleaseManifestUrl(candidate, astraDistribution, manifestFileName(platform))) return fallback;
   const url = new URL(candidate);
   if (isAstraReleaseUrl(candidate)) return url.toString();
   if (allowUntrustedTest && url.protocol === 'http:' && url.hostname === '127.0.0.1' && Boolean(url.port)) return url.toString();
@@ -467,7 +473,7 @@ export async function readReleaseUpdateStatus(input: ReadReleaseUpdateStatusOpti
       currentVersion: input.currentVersion,
       latestVersion: input.currentVersion,
       channel: 'stable',
-      releasePageUrl: `${createDistributionContext(input.distribution ?? desktopDistribution).astraReleaseBaseUrl}/latest`,
+      releasePageUrl: `${createDistributionContext(resolveUpdateDistribution(input.distribution)).astraReleaseBaseUrl}/latest`,
       artifact: null,
       executionHostProtocolVersion: input.executionHostProtocolVersion ?? currentExecutionHostProtocolVersion,
       automaticInstallEnabled: false,
@@ -523,9 +529,10 @@ async function requestReleaseManifest(source: string, request: NonNullable<ReadR
     if (![301, 302, 303, 307, 308].includes(response.status)) return response;
     const location = response.headers.get('location');
     await response.body?.cancel();
-    const target = location ? new URL(location, url) : null;
+    const target = location ? URL.parse(location, url) : null;
     if (redirects === 5 || !target || (!isTrustedReleaseResponseUrl(target, distribution) && !(allowUntrustedTest && isLoopbackHttpUrl(target.href)))) {
-      throw Object.assign(new Error('更新清单重定向离开了官方来源或超过允许次数。'), { code: 'ASTRA_RELEASE_MANIFEST_INVALID' });
+      const reason = redirects === 5 ? '更新清单重定向超过五次。' : !target ? '缺少有效的更新清单跳转地址。' : '更新清单跳转到了非受信任的地址。';
+      throw Object.assign(new Error(reason), { code: 'ASTRA_RELEASE_MANIFEST_REDIRECT' });
     }
     url = target;
   }

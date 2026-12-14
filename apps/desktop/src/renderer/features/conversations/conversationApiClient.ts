@@ -354,8 +354,10 @@ export function createConversationApiClient(transport: LocalApiTransport): Conve
     },
     connectEvents: (onEvent, options) => transport.connectEvents(onEvent, options),
     sendNativeMessage: async (projectId, conversationId, input) => {
-      /** 续接只发送目标和稳定身份，模型指令由服务端生成。 */
-      const value = input.retryOfTurnId ? { retryOfTurnId: input.retryOfTurnId, idempotencyKey: input.idempotencyKey, clientUserMessageId: input.clientUserMessageId } : input;
+      /** 续接可显式确认消耗积分，模型和指令由服务端决定。 */
+      const value = input.retryOfTurnId
+        ? { retryOfTurnId: input.retryOfTurnId, ...(input.useCodeBuddyCredits ? { useCodeBuddyCredits: true } : {}), idempotencyKey: input.idempotencyKey, clientUserMessageId: input.clientUserMessageId }
+        : input;
       const body = await buildConversationDispatchCommandRequest({
         commandType: conversationDispatchClientCommandTypes.messageSubmit,
         scopeKind: 'product_conversation',

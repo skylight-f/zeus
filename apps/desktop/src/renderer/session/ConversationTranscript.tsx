@@ -1,4 +1,4 @@
-import { redactUserFacingErrorDetails } from '@astra/shared';
+import { isCodeBuddyFreeQuotaError, redactUserFacingErrorDetails } from '@astra/shared';
 import { markConversationNavigationRenderReady } from '../performanceTraceContext.js';
 import type { ConversationSystemMessage, ConversationSystemMessageInput, ConversationTranscriptEnvelope } from '@astra/shared';
 import { systemMessageScope, useConversationSystemMessages, recordSystemMessage, recoverSystemMessage, setSystemMessageAnchor } from './conversationSystemMessages.js';
@@ -135,7 +135,8 @@ export interface ConversationTranscriptProps {
   /** 本地连接预算耗尽后由用户手动重新连接。 */
   onReconnect?: () => void | Promise<void>;
   /** 最新网络失败轮次的显式续跑入口。 */
-  onContinueTurn?: (providerTurnId: string) => void | Promise<void>;
+  codeBuddyCreditsAvailable?: boolean;
+  onContinueTurn?: (providerTurnId: string, useCodeBuddyCredits?: true) => void | Promise<void>;
   onReconnectCodex?: () => void | Promise<void>;
   onInterrupt?: (turnId: string) => void | Promise<void>;
   onRetryQueuedSubmission?: (submissionId: string, intent?: 'check' | 'continue') => void | Promise<void>;
@@ -1467,7 +1468,16 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
       );
     if (row.kind === 'turn_failure') {
       const retryable = canContinueTurn && latestTurn?.providerTurnId === row.turnId;
-      return <TurnFailureCard failure={row.failure} occurredAt={row.occurredAt} language={props.language} onRetry={retryable ? () => props.onContinueTurn?.(row.turnId) : undefined} />;
+      const canUseCredits = retryable && props.codeBuddyCreditsAvailable && isCodeBuddyFreeQuotaError(row.failure.code, row.failure.message);
+      return (
+        <TurnFailureCard
+          failure={row.failure}
+          occurredAt={row.occurredAt}
+          language={props.language}
+          onRetry={retryable ? () => props.onContinueTurn?.(row.turnId) : undefined}
+          onUseCredits={canUseCredits ? () => props.onContinueTurn?.(row.turnId, true) : undefined}
+        />
+      );
     }
     /** 邻近视口的预读失败留在原位；只有显式跳转失败才生成系统消息。 */
     if (row.kind === 'navigation_placeholder')
@@ -2100,32 +2110,39 @@ export function SystemMessageNotice(props: { message: ConversationSystemMessageI
 }
 
 /** 终态说明沿用本轮发生时间及用户发起的恢复操作。 */
-function TurnFailureCard(props: { failure: NativeTurnFailureSnapshot; occurredAt: string; language: SessionUiLanguage; onRetry?: () => void | Promise<void> }) {
+interface TurnRetryProps {
+  language: SessionUiLanguage;
+  onRetry?: () => void | Promise<void>;
+  onUseCredits?: () => void | Promise<void>;
+}
+
+function TurnFailureCard(props: TurnRetryProps & { failure: NativeTurnFailureSnapshot; occurredAt: string }) {
   const zh = props.language === 'zh-CN';
   return (
     <ConversationNotice label={zh ? '本轮执行失败' : 'Turn failed'}>
       <VisibleApplicationError error={{ ...props.failure, occurredAt: props.occurredAt }} language={zh ? 'zh-CN' : 'en'} detailsLabel={zh ? '查看详情' : 'View details'} />
-      <TurnRetryActions language={props.language} onRetry={props.onRetry} />
+      <TurnRetryActions language={props.language} onRetry={props.onRetry} onUseCredits={props.onUseCredits} />
     </ConversationNotice>
   );
 }
 
-function TurnRetryActions(props: { language: SessionUiLanguage; onRetry?: () => void | Promise<void> }) {
-  const [pending, setPending] = useState(false);
+function TurnRetryActions(props: TurnRetryProps) {
+  const [pending, setPending] = useState<'retry' | 'credits' | null>(null);
   const [error, setError] = useState<unknown>(null);
   const zh = props.language === 'zh-CN';
   const label = zh ? '重试' : 'Retry';
 
-  async function retryTurn(): Promise<void> {
-    if (pending || !props.onRetry) return;
-    setPending(true);
+  async function retryTurn(kind: 'retry' | 'credits'): Promise<void> {
+    const action = kind === 'credits' ? props.onUseCredits : props.onRetry;
+    if (pending || !action) return;
+    setPending(kind);
     setError(null);
     try {
-      await props.onRetry();
+      await action();
     } catch (cause) {
       setError(cause);
     } finally {
-      setPending(false);
+      setPending(null);
     }
   }
 
@@ -2136,7 +2153,8 @@ function TurnRetryActions(props: { language: SessionUiLanguage; onRetry?: () => 
           {zh ? `${label}失败原因` : `${label} failure details`}
         </Button>
       ) : null}
-      {props.onRetry ? <NoticeRecoveryButton language={props.language} busy={pending} onClick={retryTurn} /> : null}
+      {props.onUseCredits ? <NoticeRecoveryButton language={props.language} label={zh ? '消耗积分继续' : 'Continue with credits'} disabled={pending !== null} busy={pending === 'credits'} onClick={() => retryTurn('credits')} /> : null}
+      {props.onRetry ? <NoticeRecoveryButton language={props.language} disabled={pending !== null} busy={pending === 'retry'} onClick={() => retryTurn('retry')} /> : null}
     </span>
   );
 }

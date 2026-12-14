@@ -15,7 +15,17 @@ import { FilePreviewDialog, FilePreviewOpenContext } from '../code/FilePreview.j
 import { MotionPresence } from '../ui/MotionPresence.js';
 import { useMotionPresence } from '../ui/useMotionPresence.js';
 import { ReadingStateScope, useReadingScroll } from '../ui/readingState.js';
-import { temporaryWorkspaceId, isConversationWorktreeOptions, offlineNetworkNotice, userFacingErrorCause, userFacingNetworkIssue, type ConversationWorktreeOptions, type AsyncQuestionAnswer, type UserFacingErrorCause } from '@astra/shared';
+import {
+  codeBuddyCreditModelId,
+  temporaryWorkspaceId,
+  isConversationWorktreeOptions,
+  offlineNetworkNotice,
+  userFacingErrorCause,
+  userFacingNetworkIssue,
+  type ConversationWorktreeOptions,
+  type AsyncQuestionAnswer,
+  type UserFacingErrorCause,
+} from '@astra/shared';
 import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -258,7 +268,7 @@ export interface SessionWorkspaceActions {
   onEditQueuedSubmission?: (submissionId: string, content: string, attachments: NativeConversationAttachment[]) => void | Promise<void>;
   onRetryQueuedSubmission?: ConversationTranscriptProps['onRetryQueuedSubmission'];
   /** 只续接用户明确选择的最新失败或中断轮次。 */
-  onContinueTurn?: (providerTurnId: string) => void | Promise<void>;
+  onContinueTurn?: ConversationTranscriptProps['onContinueTurn'];
   onRetryPendingSend?: (clientUserMessageId: string, intent: 'check' | 'continue') => void | Promise<void>;
   onCancelPendingSend?: (clientUserMessageId: string) => void | Promise<void>;
   onRerouteQueuedSubmission?: (submissionId: string, settings: NativeNextTurnSettings) => void | Promise<void>;
@@ -812,8 +822,8 @@ export function ConnectedSessionWorkspace(props: ConnectedSessionWorkspaceProps)
                       return connectedActions.onSubmit?.(delivery, settings, expectedTurnId);
                     },
                     /** 显式续接历史轮次时，沿用继续输入的控制器与实时连接。 */
-                    onContinueTurn: async (providerTurnId: string) => {
-                      await connectedActions.onContinueTurn?.(providerTurnId);
+                    onContinueTurn: async (providerTurnId: string, useCodeBuddyCredits?: true) => {
+                      await connectedActions.onContinueTurn?.(providerTurnId, useCodeBuddyCredits);
                       setContinuedHistoryConversationId(conversationId);
                     },
                     onChooseAttachments: connectedActions.onChooseAttachments,
@@ -1132,7 +1142,7 @@ export function createConnectedSessionActions(input: { controller: SessionContro
   };
   return {
     onReconnect: () => settle(input.controller.reconnect()),
-    onContinueTurn: (providerTurnId) => input.controller.continueTerminalTurn(providerTurnId).then(() => undefined),
+    onContinueTurn: (providerTurnId, useCodeBuddyCredits) => input.controller.continueTerminalTurn(providerTurnId, useCodeBuddyCredits).then(() => undefined),
     onDraftChange: input.controller.setDraft,
     onSubmit: async (delivery, settings, expectedTurnId) => {
       if (delivery === 'queue') {
@@ -2335,9 +2345,9 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
   const transcriptInteractionsEnabled = !interactionReadOnly;
   const continueTurn =
     (transcriptInteractionsEnabled || historyComposerWritable) && actions.onContinueTurn
-      ? (providerTurnId: string) => {
+      ? (providerTurnId: string, useCodeBuddyCredits?: true) => {
           setLocalSubmissionRevision((revision) => revision + 1);
-          return actions.onContinueTurn?.(providerTurnId);
+          return actions.onContinueTurn?.(providerTurnId, useCodeBuddyCredits);
         }
       : undefined;
   const contextDraftWritable = !composerReadOnly && Boolean(actions.onContextDraftChange);
@@ -3580,6 +3590,7 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
                     onOpenAiSettings={actions.onOpenAiSettings}
                     onReconnect={transcriptInteractionsEnabled ? actions.onReconnect : undefined}
                     onContinueTurn={continueTurn}
+                    codeBuddyCreditsAvailable={props.capabilities?.models.some((model) => model.agentKind === 'codebuddy' && model.model === codeBuddyCreditModelId && model.available !== false)}
                     onReconnectCodex={transcriptInteractionsEnabled ? actions.onReconnectCodex : undefined}
                     onInterrupt={!props.historyOnly && actions.onInterrupt ? actions.onInterrupt : undefined}
                     onRetryQueuedSubmission={transcriptInteractionsEnabled ? actions.onRetryQueuedSubmission : undefined}

@@ -238,7 +238,8 @@ export function ProjectConversationTree(props: ProjectConversationTreeProps) {
     try {
       await props.onBatchConversations(selected, action);
     } catch (error) {
-      reportApplicationError(error, { language: zh ? 'zh-CN' : 'en' });
+      const title = action === 'delete' ? (zh ? '批量删除结果' : 'Batch deletion results') : zh ? '批量归档结果' : 'Batch archive results';
+      reportApplicationError(error, { language: zh ? 'zh-CN' : 'en', ...(error instanceof AggregateError ? { title } : {}) });
     } finally {
       rowActionRequestRef.current = false;
       setBatchBusy(false);

@@ -739,6 +739,13 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
       (!archiveProjectId || conversation.projectId === archiveProjectId) &&
       (!normalizedArchiveQuery || `${conversation.title} ${task?.title ?? ''} ${task?.taskCode ?? ''} ${project?.name ?? ''}`.toLocaleLowerCase().includes(normalizedArchiveQuery)),
   );
+  // 删除某个项目最后一条记录后，不保留一个已无法从下拉菜单选择的筛选值。
+  useEffect(() => {
+    if (archivedConversationLoadState !== 'ready' || !archiveProjectId || archiveItems.some(({ conversation }) => conversation.projectId === archiveProjectId)) return;
+    setArchiveProjectId('');
+    setSelectedArchiveIds([]);
+    setArchiveRequestedPage(1);
+  }, [archiveItems, archiveProjectId, archivedConversationLoadState]);
   /** 当前展示页始终对应有效记录范围。 */
   const archivePage = settingsPage(filteredArchives.length, archiveRequestedPage);
   /** 选择只保留仍匹配筛选的条目，避免隐藏项被批量删除。 */
@@ -1185,7 +1192,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
             aria-labelledby="settings-archive-delete-dialog-title"
             aria-describedby="settings-archive-delete-dialog-description"
           >
-            <div className="settings-archive-delete-dialog">
+            <div className="settings-archive-delete-dialog astra-solid-form-surface">
               <header className="settings-archive-delete-dialog-header">
                 <strong id="settings-archive-delete-dialog-title">{settingsWorkspaceCopy.data.archivedDeleteDialogTitle}</strong>
               </header>
@@ -2685,6 +2692,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                                 value={archiveProjectId}
                                 onChange={(id) => {
                                   setArchiveProjectId(id);
+                                  setSelectedArchiveIds([]);
                                   setArchiveRequestedPage(1);
                                 }}
                                 options={[
@@ -2700,6 +2708,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                                 value={archiveQuery}
                                 onChange={(event) => {
                                   setArchiveQuery(event.currentTarget.value);
+                                  setSelectedArchiveIds([]);
                                   setArchiveRequestedPage(1);
                                 }}
                               />
@@ -2769,7 +2778,11 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                                       aria-label={settingsWorkspaceCopy.data.archivedConversationSelectionAria(conversationDisplayTitle(conversation.title, task?.title, appShellSettings.appLanguage))}
                                       checked={selectedArchiveIdSet.has(conversation.id)}
                                       disabled={archiveDeleteBusy}
-                                      onChange={(event) => setSelectedArchiveIds((current) => (event.currentTarget.checked ? [...current, conversation.id] : current.filter((id) => id !== conversation.id)))}
+                                      onChange={(event) => {
+                                        // React 可能延迟执行状态更新，事件返回后 currentTarget 已经失效。
+                                        const checked = event.currentTarget.checked;
+                                        setSelectedArchiveIds((current) => (checked ? [...current, conversation.id] : current.filter((id) => id !== conversation.id)));
+                                      }}
                                     />
                                     <span className="settings-archived-conversation-copy">
                                       <strong>{conversationDisplayTitle(conversation.title, task?.title, appShellSettings.appLanguage)}</strong>

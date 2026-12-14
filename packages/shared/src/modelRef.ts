@@ -10,3 +10,12 @@ export function parseModelRef(value: string): { sourceId: string; modelId: strin
     return null;
   }
 }
+
+/** CodeBuddy 同名的限免与积分模型有独立的 ACP 身份。 */
+export const codeBuddyFreeModelId = 'hy4flash-free';
+export const codeBuddyCreditModelId = 'hy4flash';
+
+/** 兼容仅开放限免模型时保存的通用 ACP 限额错误。 */
+export function isCodeBuddyFreeQuotaError(code: unknown, message: unknown): boolean {
+  return code === 'ASTRA_CODEBUDDY_FREE_QUOTA' || (code === 'ASTRA_AGY_QUOTA' && typeof message === 'string' && message.startsWith('CodeBuddy '));
+}

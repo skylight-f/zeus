@@ -19,7 +19,7 @@
 
 Astra 将项目任务、AI 会话、源码编辑、Git 和自动化协作整合在同一个桌面工作空间。从拆解需求、讨论方案，到修改代码、检查差异与交付，让工作围绕项目持续展开。
 
-使用 WorkBuddy 的 Hy4 flash 限免模型时，先在腾讯官方 CodeBuddy CLI 中运行 `codebuddy` 登录，再到 Astra 的「设置 → 模型供应商 → CodeBuddy」检查连接。模型目录会随账号权益变化。
+使用 CodeBuddy 模型时，先在腾讯官方 CodeBuddy CLI 中运行 `codebuddy` 登录，再到 Astra 的「设置 → 模型供应商 → CodeBuddy」检查连接。模型列表随账号权益变化，积分倍率来自 CLI。Hy4 flash 限免额度用尽时，可点击「消耗积分继续」续接本轮，普通重试仍使用原模型。
 
 ## 项目里的事，在一个地方完成
 

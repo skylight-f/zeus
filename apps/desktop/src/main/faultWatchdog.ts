@@ -164,6 +164,10 @@ async function runWatchdog(bootstrap: FaultMonitorBootstrap): Promise<void> {
   let fault: Promise<void> | undefined;
   /** 当前恢复窗口由守护进程持有，Main 退出不会关闭它的管道。 */
   let panel: ChildProcessWithoutNullStreams | undefined;
+  /** 同一数据目录的多个守护进程各自保存现场，只有持锁者能打开恢复窗口。 */
+  let panelLease: DatabaseSync | undefined;
+  /** 窗口关闭或被其他进程占用时，仍要等现场写完再退出或重新布防。 */
+  let capturing = false;
   /** 关闭或单独选择重启时取消上传，本机报告保持不变。 */
   let upload: AbortController | undefined;
   /** 恢复动作串行执行，重复点击不能启动多个新 Main。 */
@@ -355,46 +359,83 @@ async function runWatchdog(bootstrap: FaultMonitorBootstrap): Promise<void> {
     notes.push('native: 线程采样和转储可能包含路径、线程内存及业务数据；只有用户点击上报后才上传到私有诊断存储。');
   }
 
+  function acquirePanel(): boolean {
+    if (panelLease) return true;
+    // 独立文件不锁业务库。进程异常退出时由系统释放，无需清除陈旧的 PID 标记。
+    let lease: DatabaseSync | undefined;
+    try {
+      lease = new DatabaseSync(join(directory, 'fault-panel.sqlite'));
+      lease.exec('PRAGMA busy_timeout = 0; BEGIN EXCLUSIVE');
+      panelLease = lease;
+      return true;
+    } catch (error) {
+      lease?.close();
+      log(error instanceof Error && 'errcode' in error && error.errcode === 5 ? '已有故障窗口，本次仅保存现场。' : '无法取得故障窗口锁，本次仅保存现场。');
+      return false;
+    }
+  }
+
+  function finishIfDetached(): void {
+    if (parentGone && dismissed && !capturing && !recovering && !cleanExit) {
+      panel?.stdin.end();
+      process.exit(0);
+    }
+  }
+
+  function dismissPanel(): void {
+    dismissed = true;
+    upload?.abort();
+    panelLease?.close();
+    panelLease = undefined;
+    finishIfDetached();
+  }
+
   /** 原生窗口复用现有更新助手的布局与消息循环，不依赖故障 Renderer。 */
   function show(state: string, title: string, detail: string): void {
-    if (cleanExit) return;
+    if (cleanExit || dismissed) return;
+    if (!acquirePanel()) {
+      dismissPanel();
+      return;
+    }
     if (!panel || panel.killed || panel.exitCode !== null) {
       panel = spawn(bootstrap.helperPath, process.platform === 'win32' ? ['--update-progress'] : [], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
-      panel.on('error', () => log('原生故障窗口启动失败；现场仍保留在本机。'));
-      panel.once('exit', () => {
-        if (!recovering && !cleanExit) {
-          panel = undefined;
-          dismissed = true;
-        }
+      const current = panel;
+      panel.on('error', () => log('原生故障窗口启动失败，现场仍保留在本机。'));
+      panel.once('close', () => {
+        if (current !== panel) return;
+        panel = undefined;
+        if (!recovering && !cleanExit) dismissPanel();
       });
       panel.stdin.on('error', () => undefined);
       panel.stderr.on('data', (chunk: Buffer) => log(`原生故障窗口：${chunk.toString('utf8').slice(0, 2000)}`));
       const actions = createInterface({ input: panel.stdout });
       actions.on('line', (line) => {
+        if (current !== panel || dismissed || cleanExit) return;
         try {
           const value = JSON.parse(line) as { action?: string; reproduction?: unknown };
           if (value.action === 'fault_report') void reportFault(value.reproduction);
           else if (value.action === 'fault_restart') void recover(value.reproduction);
-          else if (value.action === 'fault_retry_capture' && !recovering) {
-            if (retrySave) void retrySave().catch(() => showCaptureFailure());
-            else if (lastFault) {
+          else if (value.action === 'fault_retry_capture' && !recovering && !capturing) {
+            if (retrySave) {
+              capturing = true;
+              fault = retrySave()
+                .catch(() => showCaptureFailure())
+                .finally(() => {
+                  capturing = false;
+                  finishIfDetached();
+                });
+            } else if (lastFault) {
               fault = undefined;
               void detect(lastFault.reason, lastFault.windowId, lastFault.detail);
             }
           } else if ((value.action === 'closed' || value.action === 'close') && !recovering) {
-            dismissed = true;
-            if (reporting) upload?.abort();
-            if (parentGone) {
-              panel?.stdin.end();
-              process.exit(0);
-            }
+            dismissPanel();
           }
         } catch {
           /* 无效助手输出不能触发恢复。 */
         }
       });
     }
-    dismissed = false;
     panel.stdin.write(`${JSON.stringify({ type: 'state', state, title, detail, language: pulse.language, appearance: pulse.appearance, reproduction, reproductionEnabled: state === 'fault-saved' && !reproductionLocked })}\n`);
   }
 
@@ -607,6 +648,8 @@ async function runWatchdog(bootstrap: FaultMonitorBootstrap): Promise<void> {
   /** 先写入最小现场，再采样并冻结完整报告，任何网络操作都晚于本机保存。 */
   async function detect(reason: FaultReportScene['reason'], windowId?: number, detail = ''): Promise<void> {
     if (cleanExit || fault) return;
+    dismissed = false;
+    capturing = true;
     lastFault = { reason, windowId, detail };
     fault = (async () => {
       if (reason === 'manual_report') {
@@ -622,10 +665,7 @@ async function runWatchdog(bootstrap: FaultMonitorBootstrap): Promise<void> {
       saved = undefined;
       reproduction = '';
       reproductionLocked = false;
-      if (reporting) {
-        dismissed = true;
-        upload?.abort();
-      }
+      if (reporting) upload?.abort();
       retrySave = undefined;
       const detectedAt = new Date().toISOString();
       const window = pulse.windows.find((entry) => entry.id === (windowId ?? pulse.activeWindowId)) ?? pulse.windows[0];
@@ -697,7 +737,12 @@ async function runWatchdog(bootstrap: FaultMonitorBootstrap): Promise<void> {
       log(error instanceof Error ? error.message : '故障现场保存失败。');
       showCaptureFailure();
     });
-    await fault;
+    try {
+      await fault;
+    } finally {
+      capturing = false;
+      finishIfDetached();
+    }
   }
 
   /** 启动错误页优先打开同一窗口已保存的启动现场，包括早先捕获的超时。 */
@@ -709,11 +754,13 @@ async function runWatchdog(bootstrap: FaultMonitorBootstrap): Promise<void> {
         () => true,
         () => false,
       );
+      dismissed = false;
       if (received) showReported();
       else showSaved();
       return;
     }
     if (fault && lastFault?.windowId === windowId && (lastFault.reason === 'startup_timeout' || lastFault.reason === 'startup_failed')) {
+      dismissed = false;
       showCaptureFailure();
       return;
     }
@@ -739,6 +786,7 @@ async function runWatchdog(bootstrap: FaultMonitorBootstrap): Promise<void> {
   });
   process.on('disconnect', () => {
     parentGone = true;
+    if (fault) finishIfDetached();
     if (pulse.configuration.phase === 'quitting' && !fault) {
       void closeNormally().catch(() => process.exit(1));
       return;
@@ -792,7 +840,7 @@ async function runWatchdog(bootstrap: FaultMonitorBootstrap): Promise<void> {
     );
     if (fault) {
       // 关闭提示后等待真正恢复才重新布防，同一持续故障不能每两秒重新弹窗。
-      if (!dismissed || recovering || mainStalled || stalled || coreFailureReachedDeadline(now)) return;
+      if (capturing || !dismissed || recovering || mainStalled || stalled || coreFailureReachedDeadline(now)) return;
       fault = undefined;
     }
     if (mainStalled) {

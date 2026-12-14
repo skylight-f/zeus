@@ -26,10 +26,8 @@ export interface PresentedModelGroup<Model extends ModelOptionSource> {
 export interface PresentedModelOption extends Pick<AstraSelectOption<string>, 'icon' | 'showIconInTrigger'> {
   value: string;
   label: string;
-  group?: string;
+  group: string;
   searchText: string;
-  /** 置顶区仍需标明供应商，单供应商目录也保留来源。 */
-  description: string;
 }
 
 /** 手工构造选项的入口与共享目录使用同一个供应商图标。 */
@@ -49,7 +47,6 @@ export interface ModelOptionPresentation<Model extends ModelOptionSource> {
   options: readonly PresentedModelOption[];
   selectedId: string;
   triggerLabel: string;
-  showProviderGroups: boolean;
   /** 所有运行模型入口共享本机置顶身份。 */
   pinning: AstraSelectPinning;
 }
@@ -122,7 +119,6 @@ export function presentModelOptions<Model extends ModelOptionSource>(
   }
 
   const providerNames = [...providerModels.keys()].sort(compareModelNames);
-  const showProviderGroups = providerNames.length > 1;
   const groups = providerNames.map((name) => {
     const sortedModels = [...(providerModels.get(name) ?? [])].sort(compareModelOptions);
     return { providerName: name, models: sortedModels } satisfies PresentedModelGroup<Model>;
@@ -138,9 +134,8 @@ export function presentModelOptions<Model extends ModelOptionSource>(
         value: model.id,
         ...modelProviderOption(model),
         label: badges.length > 0 ? `${displayName} · ${badges.join(' · ')}` : displayName,
-        ...(showProviderGroups ? { group: group.providerName } : {}),
+        group: group.providerName,
         searchText: `${group.providerName} ${displayName} ${model.model}${contextBadge ? ' 1M' : ''}`,
-        description: group.providerName,
       } satisfies PresentedModelOption;
     }),
   );
@@ -160,7 +155,6 @@ export function presentModelOptions<Model extends ModelOptionSource>(
         : zh
           ? '没有可运行模型'
           : 'No runnable models',
-    showProviderGroups,
     pinning: {
       storageKey: 'zeus.model-pins',
       groupLabel: zh ? '已置顶' : 'Pinned',

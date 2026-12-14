@@ -1,4 +1,4 @@
-import { type CSSProperties, type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, type KeyboardEvent, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRightIcon as ArrowRight } from '@phosphor-icons/react/dist/csr/ArrowRight';
 import { CheckIcon as Check } from '@phosphor-icons/react/dist/csr/Check';
 import { CaretDownIcon as CaretDown } from '@phosphor-icons/react/dist/csr/CaretDown';
@@ -312,6 +312,8 @@ function CompactApprovalPanel(props: CompactApprovalPanelProps) {
   /** 确认完全访问前保持请求待审批。 */
   const [confirmingFullAccess, setConfirmingFullAccess] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const menuAnchor = `--approval-menu-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  const menuRef = useRef<HTMLDivElement | null>(null);
   const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
   const failClosedRef = useRef<HTMLButtonElement | null>(null);
   const grantDecisions = props.decisions.filter((decision) => !isFailClosedDecision(decision));
@@ -340,9 +342,17 @@ function CompactApprovalPanel(props: CompactApprovalPanelProps) {
     return () => document.removeEventListener('pointerdown', closeOnOutsidePointer);
   }, [menuOpen]);
 
+  // 菜单进入顶层，避免长命令和滚动容器裁掉授权选项。
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    if (!menuOpen || !menu) return;
+    menu.showPopover();
+    menu.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+    return () => menu.hidePopover();
+  }, [menuOpen]);
+
   function openMenu(): void {
     setMenuOpen(true);
-    window.requestAnimationFrame(() => rootRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus());
   }
 
   function choose(decision: SupportedRequestDecision): void {
@@ -423,7 +433,7 @@ function CompactApprovalPanel(props: CompactApprovalPanelProps) {
                 {copy[failClosedDecision]}
               </Button>
             ) : null}
-            <div className="session-approval-grant-control">
+            <div className="session-approval-grant-control" style={{ anchorName: menuAnchor }}>
               {hasAllowOnce ? (
                 <Button unstyled type="button" className="session-request-accept" onClick={() => choose('accept')}>
                   {props.busy ? copy.responding : copy.accept}
@@ -450,7 +460,7 @@ function CompactApprovalPanel(props: CompactApprovalPanelProps) {
                 </Button>
               ) : null}
               {menuDecisions.length > (hasAllowOnce ? 1 : 0) ? (
-                <div className="session-approval-grant-menu" role="menu" inert={!menuOpen} aria-hidden={!menuOpen} hidden={!menuOpen} onKeyDown={handleMenuKeyDown}>
+                <div ref={menuRef} popover="manual" style={{ positionAnchor: menuAnchor }} className="session-approval-grant-menu" role="menu" onKeyDown={handleMenuKeyDown}>
                   {menuDecisions.map((decision) => {
                     /** 选项说明只在标题旁的图标中展开，不占菜单正文。 */
                     const help =

@@ -794,12 +794,15 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
         modelId: input.model.modelId,
       });
     }
-    options.conversations.updateNextTurnSettings(input.conversationId, {
-      model: input.model.sourceId ? modelRef(input.model.sourceId, input.model.modelId) : input.model.modelId,
-      ...(input.thinkingLevel ? { effort: input.thinkingLevel } : {}),
-      permissionMode: input.permissionMode,
-      collaborationMode: input.workMode ?? 'default',
-    });
+    // 积分续接会创建新分段，仍须保留用户下一轮的模型与权限选择。
+    if (!input.internalOperation) {
+      options.conversations.updateNextTurnSettings(input.conversationId, {
+        model: input.model.sourceId ? modelRef(input.model.sourceId, input.model.modelId) : input.model.modelId,
+        ...(input.thinkingLevel ? { effort: input.thinkingLevel } : {}),
+        permissionMode: input.permissionMode,
+        collaborationMode: input.workMode ?? 'default',
+      });
+    }
     const acceptedAt = options.now();
     const existingSubmission = options.submissions.getById(input.submissionId);
     if (existingSubmission && (existingSubmission.conversationId !== input.conversationId || existingSubmission.idempotencyKey !== input.idempotencyKey)) {

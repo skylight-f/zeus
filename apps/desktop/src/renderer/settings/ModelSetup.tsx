@@ -203,7 +203,7 @@ export function ModelSetupDialog({ controller: c }: { controller: ModelSetupCont
     { provider: 'codex', name: subscriptionProviderNames.codex, detail: zh ? 'ChatGPT 订阅或账户点数' : 'ChatGPT subscription or credits' },
     { provider: 'copilot', name: subscriptionProviderNames.copilot, detail: zh ? 'GitHub Copilot 订阅' : 'GitHub Copilot subscription' },
     { provider: 'antigravity', name: subscriptionProviderNames.antigravity, detail: zh ? 'Google 账号和 Google One AI 额度' : 'Google account and Google One AI quota' },
-    { provider: 'codebuddy', name: subscriptionProviderNames.codebuddy, detail: zh ? '腾讯账号和 Hy4 flash 限免额度' : 'Tencent account and Hy4 flash free quota' },
+    { provider: 'codebuddy', name: subscriptionProviderNames.codebuddy, detail: zh ? '腾讯账号可用的模型与积分倍率' : 'Models and credit rates for your Tencent account' },
     { provider: 'custom', name: zh ? '自定义供应商' : 'Custom provider', detail: zh ? 'API Key 或已有连接' : 'API key or existing connection' },
   ];
   return (

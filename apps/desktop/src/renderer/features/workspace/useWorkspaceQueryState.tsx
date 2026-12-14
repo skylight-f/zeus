@@ -138,6 +138,7 @@ import {
   type TaskModelPushNavigationTarget,
   taskTableColumnPreferencesEqual,
   type TrackedTaskModelPushState,
+  type TerminalCleanupConfirmation,
 } from './workspaceSupport.js';
 import type { WorkspacePageProps } from './workspaceContracts.js';
 
@@ -272,14 +273,7 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
   const [optimisticTerminalTaskStatuses, setOptimisticTerminalTaskStatuses] = useState<Record<string, TaskManagementStatus>>({});
   /** 按任务保留最后一次状态选择的请求身份，列表卸载和连续保存都不丢失加载反馈。 */
   const [pendingTaskStatuses, setPendingTaskStatuses] = useState<Record<string, { status: TaskManagementStatus }>>({});
-  const [taskTerminalCleanupConfirmation, setTaskTerminalCleanupConfirmation] = useState<{
-    statusLabel: string;
-    /** 批量清理中需要变更状态的任务数；单任务操作不提供。 */
-    taskCount?: number;
-    /** 会话归档复用清理确认框，但不表示任务进入终态。 */
-    archiveConversation?: boolean;
-    resolve: (confirmed: boolean) => void;
-  } | null>(null);
+  const [taskTerminalCleanupConfirmation, setTaskTerminalCleanupConfirmation] = useState<(TerminalCleanupConfirmation & { resolve: (confirmed: boolean) => void }) | null>(null);
   const archivedConversations = conversationQuery.archived;
   const archivedConversationLoadState = conversationQuery.archivedLoadState;
   const archivedConversationError = conversationQuery.errorCause ?? conversationQuery.error;

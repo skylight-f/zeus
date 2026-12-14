@@ -6313,14 +6313,12 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   color: var(--session-text);
 }
 
-.session-codex-parity-v1 .session-approval-request.is-compact-approval {
-  border-radius: 18px;
-  padding: 16px 20px 18px;
-}
-
-.session-codex-parity-v1 .session-approval-request.is-compact-approval > fieldset {
-  display: grid;
-  gap: 8px;
+.session-codex-parity-v1 .session-approval-request {
+  box-sizing: border-box;
+  background: var(--session-control);
+  border: 1px solid var(--session-line);
+  box-shadow: var(--session-message-shadow);
+  overflow-wrap: anywhere;
 }
 
 .session-codex-parity-v1 .session-compact-approval-heading {
@@ -6414,7 +6412,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   color: var(--session-canvas);
 }
 
-.session-codex-parity-v1 .session-approval-grant-control > .session-request-accept {
+.session-codex-parity-v1 .session-approval-grant-control > .session-request-accept:has(+ .session-request-grant-chevron) {
   border-end-end-radius: 0;
   border-start-end-radius: 0;
 }
@@ -6446,23 +6444,26 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   background: var(--session-sidebar);
   border: 1px solid var(--session-line);
   border-radius: 12px;
-  bottom: calc(100% + 8px);
+  inset: auto;
+  margin: 8px 0;
   box-shadow: 0 8px 24px var(--session-shadow-soft);
   box-sizing: border-box;
   display: grid;
   inline-size: max-content;
   max-inline-size: min(420px, 100cqi, calc(100vw - 32px));
-  min-inline-size: 190px;
-  overflow: hidden;
+  max-block-size: min(38vh, 260px);
+  overflow: auto;
+  overscroll-behavior: contain;
   padding: 5px;
-  position: absolute;
-  right: 0;
+  position: fixed;
+  position-area: top span-left;
+  position-try-fallbacks: flip-block, flip-inline;
   /* 菜单说明允许换行，不继承操作按钮栏的不换行约束。 */
   white-space: normal;
   z-index: 8;
 }
 
-.session-codex-parity-v1 .session-approval-grant-menu[hidden] {
+.session-codex-parity-v1 .session-approval-grant-menu:not(:popover-open) {
   display: none;
 }
 
@@ -10951,10 +10952,13 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
 }
 
 .session-codex-parity-v1 .session-approval-request.is-compact-approval > fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 
 .session-codex-parity-v1 .session-compact-approval-heading {
+  flex-wrap: wrap;
   font-size: 13px;
   justify-content: space-between;
   min-block-size: 20px;
@@ -10983,7 +10987,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   color: var(--session-text-muted);
   font-size: 11px;
   line-height: 18px;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .session-codex-parity-v1 .session-file-approval-targets {
@@ -11037,9 +11041,9 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
 }
 
 .session-codex-parity-v1 .session-compact-approval-actions {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   margin-block-start: 0;
-  min-inline-size: max-content;
+  min-inline-size: 0;
   white-space: nowrap;
 }
 
@@ -11058,7 +11062,9 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   overflow: hidden;
 }
 
-.session-codex-parity-v1 .session-compact-approval-target > :where(.session-file-approval-targets, .session-request-preview) {
+.session-codex-parity-v1 .session-compact-approval-target > :is(.session-file-approval-targets, .session-request-preview) {
+  background: var(--session-user-message-background);
+  border: 1px solid var(--session-line-soft);
   inline-size: 100%;
   margin: 0;
 }
@@ -11092,7 +11098,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   min-block-size: 28px;
 }
 
-.session-codex-parity-v1 .session-approval-grant-control > .session-request-accept {
+.session-codex-parity-v1 .session-approval-grant-control > .session-request-accept:has(+ .session-request-grant-chevron) {
   border-end-end-radius: 0 !important;
   border-start-end-radius: 0 !important;
 }
@@ -11114,7 +11120,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
 }
 
 .session-codex-parity-v1 .session-approval-grant-menu {
-  min-inline-size: 170px;
+  min-inline-size: min(170px, 100cqi);
   padding: 5px;
 }
 
@@ -11210,10 +11216,6 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
 @media (max-width: 559px) {
   .session-codex-parity-v1 .session-approval-request.is-compact-approval {
     padding: 14px;
-  }
-
-  .session-codex-parity-v1 .session-compact-approval-actions {
-    flex-wrap: nowrap;
   }
 }
 
@@ -12826,11 +12828,11 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   white-space: nowrap;
 }
 
-/* 工具栏只显示模型名与档位，供应商信息保留在提示和搜索列表中。 */
+/* 工具栏展示供应商、模型和档位，长名称在可用空间内省略。 */
 .session-codex-parity-v1 .session-model-picker,
 .session-codex-parity-v1 .session-model-direct.astra-select {
   display: inline-flex;
-  max-inline-size: min(320px, 42cqi);
+  max-inline-size: min(380px, 42cqi);
   min-inline-size: 0;
 }
 
@@ -13749,7 +13751,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   line-height: 1.5;
 }
 
-/* 重命名对话框 */
+/* 重命名与删除弹窗挂载到文档根，使用门户可用的公共主题变量。 */
 .conversation-rename-dialog-portal-root {
   position: fixed;
   inset: 0;
@@ -13766,13 +13768,14 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 }
 
 .conversation-rename-dialog {
-  background: var(--session-sidebar);
-  border: 1px solid var(--session-line);
+  background: var(--astra-solid-surface-bg);
+  border: 1px solid var(--astra-product-line);
   border-radius: 16px;
-  box-shadow: 0 24px 48px var(--session-shadow);
+  box-shadow: var(--astra-popover-shadow);
   display: grid;
   gap: 16px;
-  inline-size: min(400px, calc(100vw - 32px));
+  box-sizing: border-box;
+  inline-size: min(440px, 100%);
   padding: 20px;
   position: relative;
   z-index: 1;
@@ -13789,7 +13792,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 }
 
 .conversation-rename-dialog-header small {
-  color: var(--session-text-muted);
+  color: var(--astra-product-muted);
   font-size: 13px;
 }
 
@@ -13799,15 +13802,15 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 }
 
 .conversation-rename-dialog-body label {
-  color: var(--session-text-muted);
+  color: var(--astra-product-muted);
   font-size: 13px;
 }
 
 .conversation-rename-dialog-body input {
-  background: var(--session-canvas);
-  border: 1px solid var(--session-line);
+  background: var(--astra-product-panel);
+  border: 1px solid var(--astra-product-line);
   border-radius: 8px;
-  color: var(--session-text);
+  color: var(--astra-product-text);
   font: inherit;
   min-block-size: 36px;
   padding: 8px 12px;

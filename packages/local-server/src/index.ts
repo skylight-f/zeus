@@ -534,6 +534,8 @@ export interface WorkspaceGitExplicitRejection extends Error {
 export interface CreateConversationMessageBody {
   /** 服务端核对失败轮次后才创建内部续接，拒绝客户端夹带提示词或设置。 */
   retryOfTurnId?: string;
+  /** 仅本次从 Hy4 flash 限免切换到积分续接。 */
+  useCodeBuddyCredits?: true;
   /** 只在下一轮应用的窗口容量。 */
   contextCapacityTokens?: number | null;
   /** 绑定原始异步问题，沿用现有提交及确认链路。 */
@@ -2631,6 +2633,7 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
         const managedCoordinator = managedCoordinatorFor(frozen.runtimeKind);
         if (lifecycle.requiresNewSegment) {
           await managedCoordinator.startConversation({
+            ...(persisted.internalOperation === true ? { internalOperation: true } : {}),
             conversationId,
             submissionId: head.id,
             projectId: conversation.projectId,

@@ -17,7 +17,7 @@ export interface AstraSelectOption<T extends string> {
   disabled?: boolean;
   group?: string;
   searchText?: string;
-  /** 置顶后仍显示来源，避免不同供应商的同名选项混淆。 */
+  /** 选项的补充说明，独立于分组标题。 */
   description?: string;
 }
 
@@ -562,13 +562,13 @@ export function AstraSelect<T extends string>(props: AstraSelectProps<T>) {
               const selected = multiple ? selectedValues.has(option.value) : option.value === props.value;
               /** 置顶区与供应商区分开判断，避免名称碰巧相同时合并标题。 */
               const pinned = pinnedOptions.includes(option);
-              /** 跨供应商置顶使用统一标题，来源仍显示在模型名称下面。 */
-              const group = pinned ? props.pinning?.groupLabel : option.group;
+              /** 置顶区也按来源分组，同名模型无需逐行重复标注供应商。 */
+              const group = pinned ? [props.pinning?.groupLabel, option.group].filter(Boolean).join(' · ') : option.group;
               /** 操作文案包含来源，读屏与悬停均能区分同名模型。 */
               const optionLabel = `${option.description ?? option.group ?? ''} ${option.label}`.trim();
               return (
                 <Fragment key={option.value}>
-                  {group && (index === 0 || pinned !== pinnedOptions.includes(visibleOptions[index - 1]!) || (!pinned && visibleOptions[index - 1]?.group !== group)) ? (
+                  {group && (index === 0 || pinned !== pinnedOptions.includes(visibleOptions[index - 1]!) || visibleOptions[index - 1]?.group !== option.group) ? (
                     <span className="astra-select-option-group" role="presentation">
                       {pinned ? <PushPinIcon size={12} weight="fill" aria-hidden="true" /> : null}
                       {group}
@@ -606,7 +606,7 @@ export function AstraSelect<T extends string>(props: AstraSelectProps<T>) {
                       {option.color ? <span className="astra-select-option-color" style={{ backgroundColor: option.color }} aria-hidden="true" /> : null}
                       <span className="astra-select-option-label">
                         {option.label}
-                        {option.description || (pinned && option.group) ? <small className="astra-select-option-description">{option.description ?? option.group}</small> : null}
+                        {option.description ? <small className="astra-select-option-description">{option.description}</small> : null}
                       </span>
                       <span className="astra-select-option-check" aria-hidden="true">
                         {selected ? '✓' : ''}

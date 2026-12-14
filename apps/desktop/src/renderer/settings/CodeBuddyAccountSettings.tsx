@@ -46,7 +46,7 @@ export function CodeBuddyAccountSettings({ client, language, choosingModel, onCh
       {error ? <p role="alert">{zh ? '无法检查 CodeBuddy 账号，请重试。' : 'Unable to check CodeBuddy. Try again.'}</p> : null}
       {account?.status === 'missing_cli' ? <p>{zh ? '请先安装腾讯官方 CodeBuddy CLI。' : 'Install the official CodeBuddy CLI first.'}</p> : null}
       {account?.status === 'sign_in_required' ? <p>{zh ? '请先在终端运行 codebuddy 并完成登录。' : 'Run codebuddy in your terminal and sign in.'}</p> : null}
-      {account?.status === 'ready' && !ready ? <p>{zh ? '当前账号未提供 Hy4 flash 限免模型。' : 'Hy4 flash free is unavailable for this account.'}</p> : null}
+      {account?.status === 'ready' && !ready ? <p>{zh ? '当前账号暂无可用模型。' : 'No models are available for this account.'}</p> : null}
       {account?.status === 'unavailable' && account.message ? <p role="status">{account.message}</p> : null}
       <div className="model-setup-actions">
         <Button onClick={() => void refresh()} disabled={!client || busy || choosingModel}>

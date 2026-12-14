@@ -1,7 +1,7 @@
 import { isAcpAgentKind } from '@astra/ai-runtime';
 import { isManagedAgentKind, type ManagedAgentKind } from '@astra/ai-runtime';
 import { normalizeWorkManagementTaskAttachments } from './workManagementTaskInput.js';
-import { normalizeAutomationModelSettings } from '@astra/shared';
+import { codeBuddyCreditModelId, codeBuddyFreeModelId, isCodeBuddyFreeQuotaError, normalizeAutomationModelSettings } from '@astra/shared';
 import type { BrowserAutomationPort, BrowserAutomationToolCall, BrowserAutomationToolResult } from './browserAutomation.js';
 import { automationAgentContextFromRelation, type AutomationAgentContext } from './automationAgentDynamicTools.js';
 import { resolveGitDeliveryConflictWorkspace } from './gitDeliveryExecution.js';
@@ -1656,14 +1656,15 @@ export function createConversationApplicationOperations(dependencies: Conversati
     const idempotencyKey = typeof input.body.idempotencyKey === 'string' ? input.body.idempotencyKey.trim() : '';
     if (!idempotencyKey) throw Object.assign(nativeApiError('ASTRA_IDEMPOTENCY_KEY_REQUIRED', 'input.idempotencyKey is required.'), { statusCode: 400 });
     if (input.body.retryOfTurnId !== undefined) {
-      /** 恢复只接受目标和稳定身份，不能夹带新正文、附件或权限设置。 */
+      /** 客户端只能额外确认使用积分，不能指定替代模型、正文或权限。 */
       const retryOfTurnId = typeof input.body.retryOfTurnId === 'string' ? input.body.retryOfTurnId.trim() : '';
       if (
         !retryOfTurnId ||
+        (input.body.useCodeBuddyCredits !== undefined && input.body.useCodeBuddyCredits !== true) ||
         conversation.transportKind !== 'codex_native' ||
         idempotencyKey !== `connection-retry:${retryOfTurnId}` ||
         input.body.clientUserMessageId !== idempotencyKey ||
-        Object.keys(input.body).some((key) => !['retryOfTurnId', 'idempotencyKey', 'clientUserMessageId'].includes(key))
+        Object.keys(input.body).some((key) => !['retryOfTurnId', 'idempotencyKey', 'clientUserMessageId', 'useCodeBuddyCredits'].includes(key))
       ) {
         throw Object.assign(nativeApiError('ASTRA_INVALID_CONVERSATION_RETRY', '恢复请求只能指定原轮次。'), { statusCode: 400 });
       }
@@ -1687,13 +1688,21 @@ export function createConversationApplicationOperations(dependencies: Conversati
         throw Object.assign(nativeApiError('ASTRA_CONVERSATION_RETRY_NOT_READY', '该轮次已改变，或仍有消息尚未确认，请先检查处理状态。'), { statusCode: 409 });
       }
       const continuation = readFrozenContinuation(conversation.id, turn.clientSubmissionId);
+      if (input.body.useCodeBuddyCredits === true) {
+        const failure = parseJsonObject(turn.errorJson ?? '{}');
+        if (turn.status !== 'failed' || continuation.settings.model !== modelRef('codebuddy', codeBuddyFreeModelId) || !isCodeBuddyFreeQuotaError(failure.code, failure.message)) {
+          throw Object.assign(nativeApiError('ASTRA_INVALID_CONVERSATION_RETRY', '只有 Hy4 flash 限免额度受限时才能切换积分续接。'), { statusCode: 409 });
+        }
+        continuation.settings.model = modelRef('codebuddy', codeBuddyCreditModelId);
+      }
       /** 新提交只携带服务端生成的续接意图，不复制原用户消息和附件。 */
       const restored = await acceptNativeConversationMessage(
         conversation,
         turn.status === 'interrupted' ? '请从上次中断处继续完成原请求。先检查已完成的操作，避免重复执行。' : failedTurnRetryPrompt,
         {
           clientUserMessageId: idempotencyKey,
-          displayText: '已请求继续上次中断的操作',
+          displayText: input.body.useCodeBuddyCredits === true ? '已请求消耗积分继续使用 Hy4 flash' : '已请求继续上次中断的操作',
+          ...(input.body.useCodeBuddyCredits === true ? { useCodeBuddyCredits: true } : {}),
           delivery: 'queue',
           ...continuation.settings,
         },
@@ -2247,8 +2256,19 @@ export function createConversationApplicationOperations(dependencies: Conversati
           })
         : null;
     const conversationSkills = segmentLifecycle?.requiresNewSegment ? readNativeConversationSkills(conversationSubmissions.listByConversation(conversation.id)) : [];
-    // 续接属于原会话片段，路由变化不能借恢复动作建立另一线程。
-    if (internalOperation && segmentLifecycle?.requiresNewSegment) throw nativeApiError('ASTRA_CONVERSATION_RETRY_ROUTE_CHANGED', '原模型路由已改变，请检查会话后继续。');
+    // 积分续接只允许同一 CodeBuddy 路由的限免转积分，按正常换模型流程携带已确认的历史。
+    if (internalOperation && segmentLifecycle?.requiresNewSegment) {
+      const current = conversationExecution.currentSegment(conversation.id);
+      const snapshot = current?.executionSnapshotId ? conversationExecution.getExecutionSnapshot(current.executionSnapshotId) : null;
+      if (
+        body.useCodeBuddyCredits !== true ||
+        executionRoute.runtimeKind !== 'codebuddy' ||
+        executionRoute.modelId !== codeBuddyCreditModelId ||
+        snapshot?.routeFingerprint !== routeFingerprint({ ...executionRoute, modelId: codeBuddyFreeModelId })
+      ) {
+        throw nativeApiError('ASTRA_CONVERSATION_RETRY_ROUTE_CHANGED', '原模型路由已改变，请检查会话后继续。');
+      }
+    }
     const conflictAttempt = taskIntegrationAttempts.getByConversationId(conversation.id);
     const conflictPreparationHeld = conflictAttempt?.state === 'preparing' || conflictAttempt?.state === 'failed';
     if (conflictPreparationHeld && delivery === 'steer_now') {

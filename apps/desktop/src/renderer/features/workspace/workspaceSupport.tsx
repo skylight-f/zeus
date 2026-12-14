@@ -2399,24 +2399,29 @@ export function TaskTableLayoutDecisionDialog(props: { open: boolean; title: str
   return surface;
 }
 
-/** 单任务、整批任务和会话归档共用清理风险说明，并明确本次操作范围。 */
-export function TaskTerminalCleanupDialog(props: {
-  confirmation: { statusLabel: string; /** 本批需要变更的任务数，单任务和会话归档不提供。 */ taskCount?: number; archiveConversation?: boolean } | null;
-  language: AppLanguage;
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
+/** 清理授权绑定到本次任务或会话，批量会话仍需逐条确认。 */
+export interface TerminalCleanupConfirmation {
+  statusLabel: string;
+  taskCount?: number;
+  conversation?: { title: string; deleting: boolean; batch: boolean };
+}
+
+export function TaskTerminalCleanupDialog(props: { confirmation: TerminalCleanupConfirmation | null; language: AppLanguage; onCancel: () => void; onConfirm: () => void }) {
   if (!props.confirmation) return null;
   const zh = props.language === 'zh-CN';
-  /** 单会话归档不改变整个任务的状态或其他会话。 */
-  const archiving = props.confirmation.archiveConversation === true;
+  const conversation = props.confirmation.conversation;
+  const deleting = conversation?.deleting;
   /** 批量确认先于任何任务修改，数量仅包含实际需要变更的任务。 */
   const taskCount = props.confirmation.taskCount;
   /** 标题区分会话归档、批量状态变更和单任务状态变更。 */
-  const title = archiving
-    ? zh
-      ? '清理工作树并归档会话？'
-      : 'Clean up worktrees and archive this conversation?'
+  const title = conversation
+    ? deleting
+      ? zh
+        ? '清理工作树并删除会话？'
+        : 'Clean up worktrees and delete this conversation?'
+      : zh
+        ? '清理工作树并归档会话？'
+        : 'Clean up worktrees and archive this conversation?'
     : taskCount !== undefined
       ? zh
         ? `将 ${taskCount} 个任务标记为“${props.confirmation.statusLabel}”？`
@@ -2440,8 +2445,9 @@ export function TaskTerminalCleanupDialog(props: {
           </span>
           <span>
             <strong id="task-terminal-cleanup-dialog-title">{title}</strong>
+            {conversation ? <span className="task-terminal-cleanup-conversation">{conversation.title}</span> : null}
             <p id="task-terminal-cleanup-dialog-description">
-              {archiving
+              {conversation
                 ? zh
                   ? '会话工作树包含未提交内容、合入现场或活动进程。继续后，Astra 会：'
                   : 'The conversation worktrees contain local changes, integration work or active processes. If you continue, Astra will:'
@@ -2457,13 +2463,17 @@ export function TaskTerminalCleanupDialog(props: {
         </header>
         <ul id="task-terminal-cleanup-dialog-effects">
           <li>
-            {archiving
+            {deleting
               ? zh
-                ? '停止工作树内的进程并归档当前会话；消息记录仍可查看。'
-                : 'Stop processes in these worktrees and archive this conversation; its message history remains available.'
-              : zh
-                ? '停止并归档关联会话；消息记录仍可查看。'
-                : 'Stop and archive related sessions; their message history remains available.'}
+                ? '停止工作树内的进程，永久删除这条会话及其本机资料与索引。'
+                : 'Stop processes in the worktrees and permanently delete this conversation, its local documents and indexes.'
+              : conversation
+                ? zh
+                  ? '停止工作树内的进程并归档当前会话；消息记录仍可查看。'
+                  : 'Stop processes in these worktrees and archive this conversation; its message history remains available.'
+                : zh
+                  ? '停止并归档关联会话；消息记录仍可查看。'
+                  : 'Stop and archive related sessions; their message history remains available.'}
           </li>
           <li>{zh ? '永久删除待清理工作树中的未提交和未跟踪文件。' : 'Permanently delete uncommitted and untracked files from the worktrees being cleaned up.'}</li>
         </ul>
@@ -2472,10 +2482,20 @@ export function TaskTerminalCleanupDialog(props: {
         </p>
         <footer>
           <Button variant="secondary" onClick={props.onCancel}>
-            {taskCount !== undefined ? (zh ? '取消整批操作' : 'Cancel batch') : zh ? '先保留现场' : 'Keep workspace'}
+            {conversation?.batch ? (zh ? '跳过此会话' : 'Skip this conversation') : taskCount !== undefined ? (zh ? '取消整批操作' : 'Cancel batch') : zh ? '先保留现场' : 'Keep workspace'}
           </Button>
           <Button variant="danger" onClick={props.onConfirm}>
-            {archiving ? (zh ? '清理并归档' : 'Clean up and archive') : zh ? `清理并标记为“${props.confirmation.statusLabel}”` : `Clean up and mark “${props.confirmation.statusLabel}”`}
+            {deleting
+              ? zh
+                ? '清理并删除'
+                : 'Clean up and delete'
+              : conversation
+                ? zh
+                  ? '清理并归档'
+                  : 'Clean up and archive'
+                : zh
+                  ? `清理并标记为“${props.confirmation.statusLabel}”`
+                  : `Clean up and mark “${props.confirmation.statusLabel}”`}
           </Button>
         </footer>
       </section>

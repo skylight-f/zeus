@@ -1662,6 +1662,8 @@ export interface StartProjectConversationRequest {
 export interface SendNativeMessageRequest {
   /** 用户只指定原失败轮次，续接指令和权限由服务端生成。 */
   retryOfTurnId?: string;
+  /** 仅本次从 Hy4 flash 限免切换到积分续接。 */
+  useCodeBuddyCredits?: true;
   /** 本次发送的容量，独立于当前正在执行的轮次。 */
   contextCapacityTokens?: number | null;
   /** 绑定原始异步问题，沿用现有提交及确认链路。 */

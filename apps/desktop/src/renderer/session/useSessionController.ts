@@ -452,7 +452,7 @@ export interface SessionController {
   answerAsyncQuestion(item: NativeSessionItemBuffer, answers: AsyncQuestionAnswer['answers'], asNewMessage?: boolean, answerAttachments?: Record<string, NativeConversationAttachment[]>): Promise<NativeOperationAcceptance | void>;
   retryPendingSend(clientUserMessageId: string, intent: 'check' | 'continue'): Promise<NativeOperationAcceptance | void>;
   /** 已失败轮次显式续跑，保留草稿与原轮次的发送事实。 */
-  continueTerminalTurn(providerTurnId: string): Promise<NativeOperationAcceptance | void>;
+  continueTerminalTurn(providerTurnId: string, useCodeBuddyCredits?: true): Promise<NativeOperationAcceptance | void>;
   cancelPendingSend(clientUserMessageId: string): Promise<void>;
   editQueuedSubmission(submissionId: string, content: string, attachments?: NativeConversationAttachment[]): Promise<NativeQueueSnapshot>;
   retryQueuedSubmission(submissionId: string, intent?: 'check' | 'continue'): Promise<NativeQueueSnapshot>;
@@ -4022,7 +4022,7 @@ export function createSessionController(options: CreateSessionControllerOptions)
     },
     retryPendingSend,
     /** 沿用耐久发送链路续接最新失败或中断的轮次。 */
-    async continueTerminalTurn(providerTurnId) {
+    async continueTerminalTurn(providerTurnId, useCodeBuddyCredits) {
       /** 历史浏览按需订阅实时事件，续接前先接入，保留后续回复与重连进度。 */
       await ensureRealtimeConnection();
       /** 先取得权威终态；旧失败卡片不能在其他轮次运行时重新派发。 */
@@ -4040,6 +4040,7 @@ export function createSessionController(options: CreateSessionControllerOptions)
         () =>
           options.client.sendNativeMessage(options.projectId, options.conversationId, {
             retryOfTurnId: providerTurnId,
+            ...(useCodeBuddyCredits ? { useCodeBuddyCredits } : {}),
             content: '',
             attachments: [],
             delivery: 'queue',

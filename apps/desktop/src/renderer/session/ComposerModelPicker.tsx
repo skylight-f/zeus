@@ -27,13 +27,12 @@ function effortName(value: string) {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
-/** 两种会话入口共用一个面板。只简化显示名，菜单和持久化仍使用完整的模型身份。 */
+/** 新建和已有会话共用供应商与模型名称，收起面板时也能辨认来源。 */
 export function ComposerModelPicker(props: ComposerModelPickerProps) {
   const { language, presentation, model, fallbackLabel, tier, disabled, onModelChange } = props;
   const zh = language === 'zh-CN';
   const label = zh ? '模型' : 'Model';
-  const name = model?.displayName?.trim() || model?.model || fallbackLabel || presentation.triggerLabel || label;
-  const fullName = model ? presentation.triggerLabel : name;
+  const fullName = model ? presentation.triggerLabel : fallbackLabel || presentation.triggerLabel || label;
   const speeds = serviceTierOptions(model, language);
   const hasSpeed = Boolean(model && (speeds.length > 1 || tier.type === 'catalog'));
   const direct = !model?.supportedReasoningEfforts.length && !hasSpeed;
@@ -41,7 +40,7 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
     <ComposerDropdown
       label={label}
       triggerLabel={zh ? `模型：${fullName}` : `Model: ${fullName}`}
-      displayLabel={name}
+      displayLabel={fullName}
       className={direct ? 'session-model-direct' : 'session-model-menu'}
       triggerIcon={direct ? <ModelBrainIcon /> : undefined}
       value={presentation.selectedId}
@@ -56,18 +55,17 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
   );
   // 没有运行参数时直接打开目录，切回可调模型时面板以关闭状态重新挂载。
   if (direct || !model) return menu;
-  return <ModelSettingsPanel {...props} model={model} name={name} menu={menu} speeds={speeds} hasSpeed={hasSpeed} />;
+  return <ModelSettingsPanel {...props} model={model} menu={menu} speeds={speeds} hasSpeed={hasSpeed} />;
 }
 
 interface ModelSettingsPanelProps extends Pick<ComposerModelPickerProps, 'language' | 'presentation' | 'effort' | 'tier' | 'disabled' | 'onSettingsChange'> {
   model: CodexTaskPushModelCapability;
-  name: string;
   menu: ReactNode;
   speeds: ReturnType<typeof serviceTierOptions>;
   hasSpeed: boolean;
 }
 
-function ModelSettingsPanel({ language, presentation, model, name, menu, speeds, hasSpeed, effort, tier, disabled, onSettingsChange }: ModelSettingsPanelProps) {
+function ModelSettingsPanel({ language, presentation, model, menu, speeds, hasSpeed, effort, tier, disabled, onSettingsChange }: ModelSettingsPanelProps) {
   const id = useId();
   const anchor = `--session-model-${id.replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const panel = useRef<HTMLDivElement>(null);
@@ -120,7 +118,7 @@ function ModelSettingsPanel({ language, presentation, model, name, menu, speeds,
             <ModelBrainIcon />
           </span>
         )}
-        <span className="session-model-name">{name}</span>
+        <span className="session-model-name">{presentation.triggerLabel}</span>
         {selected ? <span className="session-model-effort">{effortName(selected)}</span> : null}
       </Button>
       <PopoverSurface

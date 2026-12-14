@@ -2722,13 +2722,14 @@
 .settings-archive-delete-dialog {
   position: relative;
   z-index: 1;
-  inline-size: min(420px, calc(100vw - 32px));
+  box-sizing: border-box;
+  inline-size: min(460px, 100%);
   display: grid;
   gap: 16px;
   padding: 20px;
-  border: 1px solid var(--astra-card-border);
+  border: 1px solid var(--astra-product-line);
   border-radius: 16px;
-  background: var(--astra-card-background);
+  background: var(--astra-solid-surface-bg);
   box-shadow: var(--astra-popover-shadow);
 }
 .settings-archive-delete-dialog-header strong {

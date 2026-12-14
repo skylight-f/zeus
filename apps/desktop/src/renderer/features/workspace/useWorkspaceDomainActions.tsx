@@ -704,14 +704,14 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
           const taskId = typeof event.payload.taskId === 'string' ? event.payload.taskId : null;
           const projectId = typeof event.payload.projectId === 'string' ? event.payload.projectId : null;
           removeConfirmedArchivedConversation(conversationId, projectId, taskId);
-          void refreshArchivedConversations();
+          if (!changingConversationIds.current.has(conversationId)) void refreshArchivedConversations(true);
         }
         if (event.type === 'conversation.deleted' && typeof event.payload.conversationId === 'string') {
           const conversationId = event.payload.conversationId;
           const taskId = typeof event.payload.taskId === 'string' ? event.payload.taskId : null;
           const projectId = typeof event.payload.projectId === 'string' ? event.payload.projectId : null;
           removeConfirmedArchivedConversation(conversationId, projectId, taskId);
-          void refreshArchivedConversations();
+          if (!changingConversationIds.current.has(conversationId)) void refreshArchivedConversations(true);
         }
         if (event.type === 'conversation.thread.unarchived') {
           const taskId = typeof event.payload.taskId === 'string' ? event.payload.taskId : null;
@@ -1705,9 +1705,11 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
     }
   }
 
-  async function refreshArchivedConversations(): Promise<void> {
+  async function refreshArchivedConversations(afterMutation = false): Promise<void> {
     const client = props.nativeConversationClient;
     if (!client) return;
+    // 写入前发出的查询可能仍含已删除的条目。等旧查询结束后，合并同一批写入的刷新。
+    if (afterMutation && archivedConversationRefreshPromiseRef.current) await archivedConversationRefreshPromiseRef.current;
     if (archivedConversationRefreshPromiseRef.current) return archivedConversationRefreshPromiseRef.current;
     const refresh = (async () => {
       try {
@@ -1774,7 +1776,7 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
     });
   }
 
-  /** 单条和批量操作逐条确认工作树清理，仅在结束后刷新受影响的目录。 */
+  /** 单条和批量操作逐条确认工作树清理；单条遇阻只跳过该条，整批结束后汇总反馈并刷新目录。 */
   async function changeConversations(conversations: readonly NativeConversationChoice[], action: 'archive' | 'delete' | 'deleteArchived'): Promise<void> {
     const client = props.nativeConversationClient;
     if (!client || conversations.length === 0) return;
@@ -1784,7 +1786,9 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
     changingConversationIds.current = new Set(conversations.map(({ id }) => id));
     const tasks = new Set<string>();
     const projects = new Set<string>();
+    const failures: { conversation: NativeConversationChoice; error: unknown }[] = [];
     let changedCount = 0;
+    const zh = appShellSettings.appLanguage === 'zh-CN';
     try {
       for (const conversation of conversations) {
         const submit = (options?: { confirmWorktreeCleanup: true }) =>
@@ -1792,11 +1796,28 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
         try {
           await submit();
         } catch (error) {
-          if (!(error instanceof AstraApiError && error.error === 'ASTRA_CONVERSATION_WORKTREE_CLEANUP_CONFIRMATION_REQUIRED')) throw error;
-          /** 取消清理确认时停止后续操作，已成功的条目仍会在 finally 中收敛为最新列表。 */
-          const confirmed = await new Promise<boolean>((resolve) => setTaskTerminalCleanupConfirmation({ statusLabel: '', archiveConversation: true, resolve }));
-          if (!confirmed) return;
-          await submit({ confirmWorktreeCleanup: true });
+          if (error instanceof AstraApiError && error.error === 'ASTRA_CONVERSATION_WORKTREE_CLEANUP_CONFIRMATION_REQUIRED') {
+            // 清理授权只针对当前工作树，取消时保留该条，继续处理其余会话。
+            const confirmed = await new Promise<boolean>((resolve) =>
+              setTaskTerminalCleanupConfirmation({ statusLabel: '', conversation: { title: conversation.title || conversation.id, deleting: action !== 'archive', batch: conversations.length > 1 }, resolve }),
+            );
+            if (!confirmed) {
+              if (conversations.length === 1) return;
+              failures.push({ conversation, error: new Error(zh ? '已取消工作树清理' : 'Worktree cleanup canceled') });
+              continue;
+            }
+            try {
+              await submit({ confirmWorktreeCleanup: true });
+            } catch (confirmedError) {
+              /** 用户已确认清理但仍遇阻的条目同样只跳过该条。 */
+              failures.push({ conversation, error: confirmedError });
+              continue;
+            }
+          } else {
+            /** 任一会话遇阻只记入失败清单，继续处理其余会话。 */
+            failures.push({ conversation, error });
+            continue;
+          }
         }
         changedCount += 1;
         if (action === 'deleteArchived') continue;
@@ -1808,7 +1829,18 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
       changingConversationIds.current.clear();
       for (const taskId of tasks) void refreshNativeConversationChoices(taskId).catch(() => undefined);
       for (const projectId of projects) void refreshNativeProjectConversationChoices(projectId).catch(() => undefined);
-      if (changedCount) void refreshArchivedConversations();
+      // 删除可能在归档成功后才遇阻，也需要重新读取归档列表。
+      await refreshArchivedConversations(true);
+    }
+    if (conversations.length === 1 && failures.length) throw failures[0]!.error;
+    if (failures.length) {
+      /** 汇总按会话标题列出可解释原因，调用方既可在全局弹窗也可在归档列表就地展示。 */
+      const details = failures.map(({ conversation, error }) => `${conversation.title || conversation.id}（${describeUserFacingError(error, zh ? 'zh-CN' : 'en').message}）`).join('；');
+      const done = action === 'archive' ? (zh ? '归档' : 'archived') : zh ? '删除' : 'deleted';
+      throw new AggregateError(
+        failures.map(({ error }) => error),
+        zh ? `已${done} ${changedCount} 个会话，跳过 ${failures.length} 个遇阻会话：${details}` : `${done} ${changedCount} conversation(s); skipped ${failures.length}: ${details}`,
+      );
     }
   }
 

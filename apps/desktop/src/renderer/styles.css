@@ -19359,6 +19359,12 @@ body[data-surface='task-git-delivery'] .task-git-merge-header :where(button, inp
   inline-size: 24px;
 }
 
+.macos-ai-app .task-terminal-cleanup-conversation {
+  max-block-size: 6lh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
 .macos-ai-app .task-terminal-cleanup-dialog header strong {
   font-size: 15px;
   line-height: 21px;

@@ -4,7 +4,7 @@ import { existsSync, statSync } from 'node:fs';
 import { mkdtemp, open, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { tokenUsageFields } from '@astra/shared';
+import { codeBuddyCreditModelId, codeBuddyFreeModelId, tokenUsageFields } from '@astra/shared';
 import type {
   AcceptedAgentRun,
   AgentDescriptor,
@@ -35,6 +35,8 @@ import type { PiSdkRuntimeDriver, PiAstraToolRequest } from './piSdkRuntimeDrive
 export interface AntigravityModel {
   id: string;
   name: string;
+  /** CLI 声明的积分倍率，不能当作单次请求总费用。 */
+  creditRate?: string;
   /** 当前型号选中后，agy 返回的原生 thought_level 值。 */
   supportedReasoningEfforts?: string[];
   /** 探测会话切换至该型号后，agy 选定的档位。 */
@@ -97,7 +99,6 @@ export interface AntigravityRuntimeOptions {
 type AcpConnectionKey = string;
 const probeConnectionKey = 'antigravity-cli';
 const codeBuddyCancelTimeoutMs = 5_000;
-const codeBuddyFreeModelId = 'hy4flash-free';
 
 /** 与一条官方 ACP 请求对应的回执。 */
 interface PendingRpc {
@@ -231,6 +232,7 @@ interface SessionBinding {
     interactionError?: Error;
     /** prompt 结果才提供整轮 Token，用量更新单独报告上下文占用。 */
     usage?: unknown;
+    modelId?: string;
     codeBuddyUsage?: Map<string, Record<string, unknown>>;
     stopReason?: string;
     contextUsed?: number;
@@ -460,8 +462,8 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     if (session.run) throw agyError('ASTRA_AGY_BUSY', `${acpRuntimeIdentities[this.kind].displayName} 会话已有运行中的轮次。`);
     const sessionId = session.identity.nativeSessionId;
     const config = selectConfig(session.config, 'model');
-    if (this.kind === 'codebuddy' && (input.model?.modelId !== codeBuddyFreeModelId || !config)) {
-      throw agyError('ASTRA_ACP_MODEL_UNCONFIRMED', 'CodeBuddy 未确认限免模型，消息尚未发送。');
+    if (this.kind === 'codebuddy' && (!config || !input.model || !this.catalog.models.some((model) => model.id === input.model?.modelId))) {
+      throw agyError('ASTRA_ACP_MODEL_UNCONFIRMED', 'CodeBuddy 未确认所选模型，消息尚未发送。');
     }
     if (input.model && config) {
       if (!config.options.some((model) => model.id === input.model?.modelId)) throw agyError('ASTRA_AGY_MODEL_UNAVAILABLE', '当前账号无法使用所选模型。');
@@ -503,10 +505,12 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
         if (selectConfig(session.config, thoughtLevelConfig)?.current !== input.thinkingLevel) throw agyError('ASTRA_AGY_EFFORT_UNCONFIRMED', 'Antigravity 未确认所选思考档位，消息尚未发送。');
       }
     }
+    // 模式和思考档位切换可能重算配置，发送前再核对实际计费模型。
+    if (this.kind === 'codebuddy' && selectConfig(session.config, 'model')?.current !== input.model?.modelId) throw agyError('ASTRA_ACP_MODEL_UNCONFIRMED', 'CodeBuddy 模型已改变，消息尚未发送。');
     if (this.connections.get(connection.historyStore) !== connection) throw agyError('ASTRA_AGY_EXIT', 'Antigravity CLI 已断开，消息尚未发送。');
     const acceptance = { nativeRunId: randomUUID(), acceptedAt: this.now() };
     /** 该轮持有 ACP 原生会话内的正文和工具状态。 */
-    const run: NonNullable<SessionBinding['run']> = { id: acceptance.nativeRunId, messageId: randomUUID(), text: '', verificationNotice: null, abort: new AbortController(), tools: new Map() };
+    const run: NonNullable<SessionBinding['run']> = { id: acceptance.nativeRunId, modelId: input.model?.modelId, messageId: randomUUID(), text: '', verificationNotice: null, abort: new AbortController(), tools: new Map() };
     const prompt = [{ type: 'text', text: [input.content, input.untrustedContext?.content].filter(Boolean).join('\n\n') }, ...(input.images ?? []).map((image) => ({ type: 'image', data: image.data, mimeType: image.mimeType }))];
     input.preflightResult?.(true);
     input.durableTransactionSync?.(acceptance);
@@ -683,16 +687,14 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
         let models = options?.options ?? legacyModels(record(probe.models));
         if (typeof probe.sessionId === 'string') {
           try {
-            if (this.kind === 'codebuddy') {
-              models = models.filter((model) => model.id === codeBuddyFreeModelId).map((model) => ({ ...model, name: 'Hy4 flash（限时免费）' }));
-              const model = models[0];
-              if (model && options) {
-                const config = options.current === model.id ? probe : record(await connection.request('session/set_config_option', { sessionId: probe.sessionId, configId: options.id, value: model.id }));
-                if (selectConfig(config, 'model')?.current !== model.id) throw agyError('ASTRA_ACP_MODEL_UNCONFIRMED', 'CodeBuddy 未确认 Hy4 flash 限免模型。');
-                const thinking = selectConfig(config, thoughtLevelConfig);
-                if (thinking) models = [{ ...model, supportedReasoningEfforts: thinking.options.map((item) => item.id), defaultReasoningEffort: thinking.current }];
+            if (this.kind === 'codebuddy' && !options) models = [];
+            else if (options && !verification) {
+              models = await this.readModelReasoningEfforts(connection, probe.sessionId, probe, options);
+              if (this.kind === 'codebuddy') {
+                // 保留原来的限免首选，其他型号沿用账号目录的次序。
+                models.sort((a, b) => Number(b.id === codeBuddyFreeModelId) - Number(a.id === codeBuddyFreeModelId));
               }
-            } else if (options && !verification) models = await this.readModelReasoningEfforts(connection, probe.sessionId, probe, options);
+            }
           } finally {
             await connection.request('session/close', { sessionId: probe.sessionId }).catch(() => undefined);
           }
@@ -742,13 +744,20 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
           config = record(await connection.request('session/set_config_option', { sessionId, configId: modelConfig.id, value: model.id }));
         } catch (error) {
           if (connection !== this.connection || record(error).code === 'ASTRA_AGY_AUTH_REQUIRED') throw error;
+          if (this.kind === 'codebuddy') continue;
           models.push(model);
           continue;
         }
       }
-      const thinking = selectConfig(config, 'model')?.current === model.id ? selectConfig(config, thoughtLevelConfig) : undefined;
+      const confirmed = selectConfig(config, 'model')?.current === model.id;
+      if (this.kind === 'codebuddy' && !confirmed) continue;
+      const thinking = confirmed ? selectConfig(config, thoughtLevelConfig) : undefined;
       const efforts = thinking?.options.map((option) => option.id) ?? [];
       const current = thinking?.current;
+      if (this.kind === 'codebuddy') {
+        const suffix = model.id === codeBuddyFreeModelId ? '限时免费' : (model.creditRate ?? (model.id === codeBuddyCreditModelId ? '消耗积分' : null));
+        if (suffix) model.name = `${model.name}（${suffix}）`;
+      }
       models.push(efforts.length ? { ...model, supportedReasoningEfforts: efforts, defaultReasoningEffort: current && efforts.includes(current) ? current : null } : model);
     }
     return models;
@@ -1099,6 +1108,12 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     /** 上下文是即时读数，账本用量由 ACP 响应单独归一化。 */
     const context = { stopReason: run.stopReason, contextUsed: run.contextUsed, contextSize: run.contextSize };
     const usage = readAntigravityTurnUsage(this.kind === 'codebuddy' ? summarizeCodeBuddyUsage(run.codeBuddyUsage) : run.usage);
+    if (this.kind === 'codebuddy' && record(error).code === 'ASTRA_AGY_QUOTA' && (run.modelId === codeBuddyFreeModelId || run.modelId === codeBuddyCreditModelId)) {
+      error =
+        run.modelId === codeBuddyFreeModelId
+          ? agyError('ASTRA_CODEBUDDY_FREE_QUOTA', 'Hy4 flash 免费额度已用尽或受到限流，可稍后重试。')
+          : agyError('ASTRA_CODEBUDDY_CREDIT_QUOTA', 'Hy4 flash 积分额度不足或受到限流，请检查积分或稍后重试。');
+    }
     if (error) this.emit(session, 'runtime_error', { ...context, code: record(error).code ?? 'ASTRA_AGY_RUN_FAILED', message: error.message }, run.id, usage);
     else this.emit(session, 'agent_settled', { ...context, cancelled }, run.id, usage);
     session.run = undefined;
@@ -1249,7 +1264,10 @@ function selectConfig(result: Record<string, unknown>, category: 'model' | 'mode
     })
     .flatMap((item: unknown) => {
       const option = record(item);
-      return typeof option.value === 'string' && typeof option.name === 'string' ? [{ id: option.value, name: option.name }] : [];
+      if (typeof option.value !== 'string' || !option.value || typeof option.name !== 'string') return [];
+      const credits = record(option._meta).credits;
+      const rate = typeof credits === 'string' ? /^x(\d+(?:\.\d+)?) credits$/i.exec(credits)?.[1] : undefined;
+      return [{ id: option.value, name: option.name, ...(rate ? { creditRate: Number(rate) === 0 ? '免费' : `积分 ×${rate}` } : {}) }];
     });
   return { id: config.id, current: typeof config.currentValue === 'string' ? config.currentValue : null, options };
 }
@@ -1280,6 +1298,8 @@ function acpStopError(reason: unknown): Error | null {
 /** 仅转述 ACP 的已知故障类别，不记录包含授权信息的原始诊断。 */
 function agyRpcError(error: { code: number; message: string }, kind: AcpAgentKind): Error {
   const name = acpRuntimeIdentities[kind].displayName;
+  if (kind === 'codebuddy' && (/quota|rate[ _-]?limit|resource.exhausted|429|免费额度已超出频率限制|额度已用尽/i.test(error.message) || error.code === 429))
+    return agyError('ASTRA_AGY_QUOTA', '当前 CodeBuddy 模型额度已用尽或受到限流，请稍后重试或切换模型。');
   if (/quota|rate limit|resource.exhausted|429/i.test(error.message)) return agyError('ASTRA_AGY_QUOTA', `${name} 额度已用尽或受到限流，请稍后重试。`);
   if (/authentication required|unauthenticated/i.test(error.message) || (kind === 'antigravity' && error.code === -32000)) {
     return agyError('ASTRA_AGY_AUTH_REQUIRED', kind === 'codebuddy' ? '请在终端运行 codebuddy 重新登录。' : '请重新登录 Google 账号。');

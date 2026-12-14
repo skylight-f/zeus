@@ -770,6 +770,7 @@ const explanations: ReadonlyArray<readonly [codes: readonly string[], explanatio
     ['ASTRA_RELEASE_MANIFEST_HTTP_REJECTED'],
     ['GitHub 更新清单无法访问，请查看错误详情中的响应状态。当前版本仍可使用。', 'The GitHub update manifest is not accessible. See the response status in the error details. You can keep using the current version.'],
   ],
+  [['ASTRA_RELEASE_MANIFEST_REDIRECT'], ['无法安全跟随更新清单的跳转，已停止检查。请从官方发布页手动更新。', 'The update manifest redirect could not be followed safely. Update manually from the official releases page.']],
   [['ASTRA_RELEASE_MANIFEST_INVALID'], ['收到的更新清单不完整或格式不正确，已停止本次更新。请稍后重新检查更新。', 'The update manifest is incomplete or invalid, so this update was stopped. Check for updates again later.']],
   [
     ['unauthorized', 'invalid_api_key', 'authentication_error'],
@@ -1079,14 +1080,12 @@ const explanations: ReadonlyArray<readonly [codes: readonly string[], explanatio
     ['ASTRA_STORAGE_READ_ONLY_FAULT'],
     ['Astra 的本地数据发生读写错误，已暂停修改以保护现有数据。请使用页面上的数据恢复入口。', 'Astra encountered a local data error and paused changes to protect existing data. Use the data recovery action on this page.'],
   ],
-  [['ASTRA_CONVERSATION_ARCHIVE_PENDING_MESSAGES'], ['还有消息等待处理，因此暂时不能归档。请先处理或取消这些消息。', 'Messages are still waiting to be processed. Finish or cancel them before archiving.']],
-  [['ASTRA_CONVERSATION_ARCHIVE_PENDING_REQUEST'], ['AI 正在等待你的回答或授权，因此暂时不能归档。请先处理会话中的问题。', 'The AI is waiting for your answer or approval. Resolve the request in the conversation before archiving.']],
-  [['ASTRA_CONVERSATION_ARCHIVE_ACTIVE'], ['AI 仍在处理这段对话，因此暂时不能归档。请等待处理结束，或先停止当前处理。', 'The AI is still working on this conversation. Wait for it to finish or stop the current work before archiving.']],
-  [['ASTRA_NATIVE_CONVERSATION_IN_PROGRESS'], ['会话中仍有未结束的处理，暂时不能归档。请查看会话中的处理状态。', 'This conversation still has unfinished work and cannot be archived yet. Check its current status.']],
-  [
-    ['ASTRA_CONVERSATION_ARCHIVE_STATE_UNCONFIRMED'],
-    ['暂时无法确认上次处理是否结束，尚未归档。请检查会话状态。', 'The conversation has not been archived because its previous work could not be confirmed as finished. Check the conversation status.', 'check'],
-  ],
+  // 删除前也会走归档检查，只说明阻塞原因，操作名称由调用入口提供。
+  [['ASTRA_CONVERSATION_ARCHIVE_PENDING_MESSAGES'], ['还有消息等待处理。请先处理或取消这些消息。', 'Finish or cancel the pending messages first.']],
+  [['ASTRA_CONVERSATION_ARCHIVE_PENDING_REQUEST'], ['AI 正在等待你的回答或授权。请先处理会话中的请求。', 'The AI is waiting for your answer or approval. Resolve the pending request first.']],
+  [['ASTRA_CONVERSATION_ARCHIVE_ACTIVE'], ['AI 仍在处理这段对话。请等待处理结束，或先停止当前处理。', 'The AI is still working on this conversation. Wait for it to finish or stop the current work.']],
+  [['ASTRA_NATIVE_CONVERSATION_IN_PROGRESS'], ['会话中仍有未结束的处理。请查看会话中的处理状态。', 'This conversation still has unfinished work. Check its current status.']],
+  [['ASTRA_CONVERSATION_ARCHIVE_STATE_UNCONFIRMED'], ['暂时无法确认上次处理是否结束。请检查会话状态。', 'The previous work could not be confirmed as finished. Check the conversation status.', 'check']],
   [
     ['ASTRA_CONVERSATION_NOT_FOUND', 'ASTRA_NATIVE_CONVERSATION_NOT_FOUND'],
     ['找不到这段会话。它可能已被移除，请返回会话列表确认。', 'This conversation could not be found. It may have been removed; check the conversation list.'],
