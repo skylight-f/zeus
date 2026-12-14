@@ -15,6 +15,18 @@ export function CodeBuddyAccountSettings({ client, language, choosingModel, onCh
   /** 只接受最后一次读取或账号操作的回执。 */
   const catalogRevision = useRef(0);
   const [error, setError] = useState<string | null>(null);
+  const [copiedHint, setCopiedHint] = useState(false);
+
+  /** 受管 CLI 不在系统 PATH 中，复制完整路径供用户在终端完成登录。 */
+  async function copyLoginCommand(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(account?.managedExecutable ?? 'codebuddy');
+      setCopiedHint(true);
+      setTimeout(() => setCopiedHint(false), 2000);
+    } catch {
+      // 剪贴板不可用时忽略，路径仍可在界面直接选中复制。
+    }
+  }
 
   useEffect(() => {
     if (!client) return;
@@ -125,7 +137,19 @@ export function CodeBuddyAccountSettings({ client, language, choosingModel, onCh
         ) : null}
       </div>
       {account?.status === 'installing' && installation ? <ManagedCliProgress program="CodeBuddy CLI" zh={zh} stage={installation.stage} progress={bytes?.total ? bytes.received / bytes.total : null} bytes={bytes} /> : null}
-      {account?.status === 'sign_in_required' ? <p>{zh ? '请先在终端运行 codebuddy 并完成登录，再回来检查连接。' : 'Run codebuddy in your terminal and sign in, then check the connection again.'}</p> : null}
+      {account?.status === 'sign_in_required' ? (
+        <div className="model-setup-installation-command">
+          <div className="model-setup-actions">
+            <span>{zh ? '请先在终端运行以下命令并完成登录，再回来检查连接：' : 'Run this command in your terminal and sign in, then check the connection again:'}</span>
+            <Button variant="secondary" size="compact" onClick={() => void copyLoginCommand()}>
+              {copiedHint ? (zh ? '已复制' : 'Copied') : zh ? '复制命令' : 'Copy command'}
+            </Button>
+          </div>
+          <pre>
+            <code>{account.managedExecutable ?? 'codebuddy'}</code>
+          </pre>
+        </div>
+      ) : null}
       {account?.status === 'ready' && !ready ? <p>{zh ? '当前账号暂无可用模型。' : 'No models are available for this account.'}</p> : null}
       {error || (account?.status === 'unavailable' && account.message) ? (
         <p className="model-connection-message" role="alert">
