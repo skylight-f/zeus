@@ -523,7 +523,9 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
                   <span>{d === today ? (zh ? '今天' : 'Today') : zh ? '周' + '日一二三四五六'[dow] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dow]}</span> <b>{Number(taskScheduleDate(d).slice(-2))}</b>
                   {!weekend && (
                     <>
-                      <small>{h} / {limit} h</small>
+                      <small>
+                        {h} / {limit} h
+                      </small>
                       <div>
                         <i style={{ width: Math.min(100, (h * 100) / (limit || 0.01)) + '%' }} />
                       </div>

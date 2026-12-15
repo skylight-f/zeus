@@ -522,9 +522,7 @@ function keyedRecordList(value: unknown): Record<string, unknown>[] | null {
   if (!isRecord(value)) return null;
   const entries = Object.entries(value);
   if (entries.length && !entries.every(([key]) => /^\d+$/u.test(key.trim()))) return null;
-  return entries
-    .flatMap(([key, candidate]) => (isRecord(candidate) ? [{ id: key.trim(), ...candidate }] : []))
-    .slice(0, maximumRemoteItems);
+  return entries.flatMap(([key, candidate]) => (isRecord(candidate) ? [{ id: key.trim(), ...candidate }] : [])).slice(0, maximumRemoteItems);
 }
 
 async function appendPlanPages(rows: Record<string, unknown>[], total: number, pageSize: number, readPage: (page: number) => Promise<Record<string, unknown>[]>): Promise<void> {
