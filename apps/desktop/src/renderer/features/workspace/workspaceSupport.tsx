@@ -138,9 +138,9 @@ export type SessionDrawerTarget =
   | undefined;
 export type TaskConversationReopenState = Readonly<{ conversationId: string; status: 'busy' | 'error'; error?: string }> | undefined;
 /** 系统设置仅列出当前设置分区，数字员工由首页管理。 */
-export type SettingsCategory = 'general' | 'usage' | 'memory' | 'agents' | 'tasks' | 'runtime' | 'network' | 'models' | 'browser' | 'terminal' | 'im' | 'zentao' | 'commands' | 'release' | 'data';
+export type SettingsCategory = 'general' | 'projects' | 'usage' | 'memory' | 'agents' | 'tasks' | 'runtime' | 'network' | 'models' | 'browser' | 'terminal' | 'im' | 'zentao' | 'commands' | 'release' | 'data';
 /** 设置哈希只接受真实存在的稳定分区。 */
-export const SETTINGS_CATEGORIES = ['general', 'usage', 'memory', 'agents', 'tasks', 'runtime', 'network', 'models', 'browser', 'terminal', 'im', 'zentao', 'commands', 'release', 'data'] as const satisfies readonly SettingsCategory[];
+export const SETTINGS_CATEGORIES = ['general', 'projects', 'usage', 'memory', 'agents', 'tasks', 'runtime', 'network', 'models', 'browser', 'terminal', 'im', 'zentao', 'commands', 'release', 'data'] as const satisfies readonly SettingsCategory[];
 export type DataPortabilityStatusState = { kind: 'idle' } | { kind: 'exported'; target: string } | { kind: 'imported'; target: string; changedSettings: string[] };
 export type TaskBulkActionStatusState = { kind: 'idle' | 'running' | 'done' | 'failed'; message?: string };
 export type RuntimeLogExportStatusState = { kind: 'idle' } | { kind: 'empty' } | { kind: 'cancelled' } | { kind: 'saved'; filePath: string } | { kind: 'failed' };

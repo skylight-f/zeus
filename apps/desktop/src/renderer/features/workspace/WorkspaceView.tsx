@@ -22,6 +22,8 @@ import { useModelSetup, type TaskModelSetupContext } from '../../settings/useMod
 import { MagnifyingGlassIcon as MagnifyingGlass } from '@phosphor-icons/react/dist/csr/MagnifyingGlass';
 import type { Icon } from '@phosphor-icons/react';
 import { SlidersHorizontalIcon } from '@phosphor-icons/react/dist/csr/SlidersHorizontal';
+import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder';
+import { ProjectSettingsPane } from '../../settings/ProjectSettingsPane.js';
 import { ChartBarIcon } from '@phosphor-icons/react/dist/csr/ChartBar';
 import { BrainIcon } from '@phosphor-icons/react/dist/csr/Brain';
 import { ListChecksIcon } from '@phosphor-icons/react/dist/csr/ListChecks';
@@ -786,6 +788,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
       group: settingsWorkspaceCopy.sectionGroups.personal,
       items: [
         ['general', settingsWorkspaceCopy.categories.general, SlidersHorizontalIcon],
+        ['projects', settingsWorkspaceCopy.categories.projects, FolderIcon],
         ['usage', settingsWorkspaceCopy.categories.usage, ChartBarIcon],
         ['memory', settingsWorkspaceCopy.categories.memory, BrainIcon],
         ['tasks', settingsWorkspaceCopy.categories.tasks, ListChecksIcon],
@@ -822,7 +825,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
   const visibleSettingsGroups = settingsGroups
     .map((group) => ({
       ...group,
-      items: group.items.filter(([id, label]) => `${group.group} ${label} ${id} ${id === 'agents' ? 'AGENTS.md 全局规则 global rules' : ''}`.toLocaleLowerCase().includes(normalizedSettingsQuery)),
+      items: group.items.filter(([id, label]) => `${group.group} ${label} ${id} ${id === 'projects' ? '删除项目 重命名 delete rename' : ''} ${id === 'agents' ? 'AGENTS.md 全局规则 global rules' : ''}`.toLocaleLowerCase().includes(normalizedSettingsQuery)),
     }))
     .filter((group) => group.items.length > 0);
   const visibleSettingsItems = visibleSettingsGroups.flatMap((group) => group.items);
@@ -2352,6 +2355,18 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                   <section key={settingsCategory} id={settingsPanelId} role="tabpanel" tabIndex={0} className="settings-detail-pane" aria-labelledby={`${settingsPanelId}-${settingsCategory}`}>
                     <div className="settings-content-column">
                       {settingsCategory === 'general' ? <GeneralSettingsPane value={appShellSettings} client={props.nativeConversationClient?.settings ?? null} onChange={setAppShellSettings} /> : null}
+                      {settingsCategory === 'projects' ? (
+                        <ProjectSettingsPane
+                          title={settingsWorkspaceCopy.categories.projects}
+                          zh={appShellSettings.appLanguage === 'zh-CN'}
+                          projects={orderedProjects.filter((project) => !isManagedWorkspaceId(project.id))}
+                          currentId={selectedProjectId}
+                          busy={creatingProjectBusy}
+                          onCreate={projectCreationReady ? openProjectCreateDialog : undefined}
+                          onRename={props.onUpdateProject ? renameProjectDisplayName : undefined}
+                          onDelete={props.onDeleteProject ? deleteProject : undefined}
+                        />
+                      ) : null}
                       {settingsCategory === 'agents' ? (
                         <GlobalAgentSettingsPane
                           ref={globalAgentSettingsRef}

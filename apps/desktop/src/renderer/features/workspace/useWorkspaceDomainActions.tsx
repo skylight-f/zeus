@@ -1223,18 +1223,21 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
     }
   }
 
-  async function deleteProject(projectId: string): Promise<void> {
-    if (!props.onDeleteProject) return;
+  async function deleteProject(projectId: string): Promise<boolean> {
+    if (!props.onDeleteProject) return false;
     setActionState('creating-project');
     try {
       const nextSnapshot = await props.onDeleteProject(projectId);
       setSnapshot(nextSnapshot);
-      setProjectDetail(snapshot.projects.find((project) => project.id !== projectId));
+      // 清除被删项目的选中状态，由列表顺序决定回退项目，保留其他项目的选择。
+      setProjectDetail((current) => current?.id === projectId ? undefined : current);
+      setTaskDetail((current) => current?.projectId === projectId ? undefined : current);
       setPendingProjectDeleteId(undefined);
       setActionState('idle');
+      return true;
     } catch (error) {
       recordLocalError('renderer-action', error);
-      setActionState('failed');
+      return false;
     }
   }
 

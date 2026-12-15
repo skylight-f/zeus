@@ -867,6 +867,7 @@ export const languageCopy = {
       localStatus: '本机',
       categories: {
         general: '通用',
+        projects: '项目管理',
         usage: '用量',
         memory: '长期记忆',
         agents: '全局规则',
@@ -2108,6 +2109,7 @@ export const languageCopy = {
       localStatus: 'Local',
       categories: {
         general: 'General',
+        projects: 'Project management',
         usage: 'Usage',
         memory: 'Long-term memory',
         agents: 'Global rules',
