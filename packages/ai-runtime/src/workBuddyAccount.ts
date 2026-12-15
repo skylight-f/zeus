@@ -101,10 +101,7 @@ export type WorkBuddyAccountSnapshot =
 
 /** 手动签到、自动签到或后台补签的实际结果。 */
 export type WorkBuddyCheckinOutcome =
-  | { outcome: 'checked_in'; credit: number; streakDays: number; isStreakDay: boolean }
-  | { outcome: 'already_checked_in'; message?: string }
-  | { outcome: 'unavailable'; message: string }
-  | { outcome: 'failed'; message: string };
+  { outcome: 'checked_in'; credit: number; streakDays: number; isStreakDay: boolean } | { outcome: 'already_checked_in'; message?: string } | { outcome: 'unavailable'; message: string } | { outcome: 'failed'; message: string };
 
 /** 单个账号的签到回执，多账号签到按账号 ID 返回。 */
 export interface WorkBuddyAccountCheckinResult {
@@ -189,17 +186,7 @@ function buildAad(keyId: string, framing: 'file' | 'field', suite = 1): Buffer {
     const bytes = Buffer.from(value, 'utf8');
     return Buffer.concat([uint32(bytes.length), bytes]);
   };
-  return Buffer.concat([
-    Buffer.from('WB-AAD\0', 'ascii'),
-    Buffer.from([1]),
-    lengthPrefixed(label),
-    lengthPrefixed('sym-v1'),
-    uint32(suite),
-    lengthPrefixed(keyId),
-    Buffer.from([framingCode]),
-    Buffer.from([0]),
-    Buffer.from([0]),
-  ]);
+  return Buffer.concat([Buffer.from('WB-AAD\0', 'ascii'), Buffer.from([1]), lengthPrefixed(label), lengthPrefixed('sym-v1'), uint32(suite), lengthPrefixed(keyId), Buffer.from([framingCode]), Buffer.from([0]), Buffer.from([0])]);
 }
 
 /** 32 字节密钥的标识为 SHA-256 摘要前 16 位十六进制。 */
@@ -232,11 +219,12 @@ async function readWorkBuddyProtectorKey(): Promise<Buffer> {
   }
   let payload: unknown;
   try {
-    const { stdout } = await executeFile(
-      executable,
-      ['-e', 'const b=process._linkedBinding("electron_browser_workbuddy_storage");process.stdout.write(b.loggerGet());'],
-      { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, timeout: 5_000, maxBuffer: 64 * 1024, windowsHide: true },
-    );
+    const { stdout } = await executeFile(executable, ['-e', 'const b=process._linkedBinding("electron_browser_workbuddy_storage");process.stdout.write(b.loggerGet());'], {
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+      timeout: 5_000,
+      maxBuffer: 64 * 1024,
+      windowsHide: true,
+    });
     payload = JSON.parse(stdout);
   } catch {
     throw new WorkBuddyCredentialError('credentials_unavailable', '无法读取 WorkBuddy 凭据密钥，请确认 WorkBuddy 可正常运行。');
@@ -334,9 +322,7 @@ async function readCredentialField(value: unknown, getProtectorKey: () => Promis
 
 function describeCredentialFailure(error: unknown, label: string): { status: 'signed_out' | 'error'; message: string } {
   if (error instanceof WorkBuddyCredentialError) {
-    return error.reason === 'workbuddy_not_installed' || error.reason === 'unsupported_platform'
-      ? { status: 'error', message: error.message }
-      : { status: 'signed_out', message: `${label}${error.message}` };
+    return error.reason === 'workbuddy_not_installed' || error.reason === 'unsupported_platform' ? { status: 'error', message: error.message } : { status: 'signed_out', message: `${label}${error.message}` };
   }
   if (error instanceof WorkBuddyApiError && error.kind === 'unauthorized') return { status: 'signed_out', message: '登录已失效，请重新登录该账号。' };
   return { status: 'error', message: error instanceof Error ? error.message : `${label}积分暂时不可用。` };

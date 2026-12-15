@@ -24,7 +24,9 @@ function describeSnapshot(snapshot: Exclude<WorkBuddyAccountSnapshot, { status: 
   if (snapshot.status === 'error') return snapshot.message;
   switch (snapshot.reason) {
     case 'workbuddy_not_installed':
-      return zh ? '未检测到 WorkBuddy 桌面端。安装并登录 WorkBuddy 或在 CodeBuddy 中添加账号后即可在这里查看积分。' : 'The WorkBuddy desktop app was not found. Install and sign in to WorkBuddy or add a CodeBuddy account to view credits here.';
+      return zh
+        ? '未检测到 WorkBuddy 桌面端。安装并登录 WorkBuddy 或在 CodeBuddy 中添加账号后即可在这里查看积分。'
+        : 'The WorkBuddy desktop app was not found. Install and sign in to WorkBuddy or add a CodeBuddy account to view credits here.';
     case 'unsupported_platform':
       return zh ? '当前平台暂不支持读取 WorkBuddy 积分。' : 'Reading WorkBuddy credits is not supported on this platform yet.';
     case 'read_only':

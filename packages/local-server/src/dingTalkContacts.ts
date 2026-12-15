@@ -19,11 +19,7 @@ function text(value: unknown): string {
  * 多人同名时不做默认选择，交由界面让用户逐一确认。
  */
 export async function searchDingTalkContacts(cli: string, profile: string, query: string, signal?: AbortSignal): Promise<ContactSearchResult> {
-  const { stdout } = await exec(
-    cli,
-    ['--profile', profile, 'contact', 'user', 'search', '--query', query, '--format', 'json'],
-    { signal, timeout: 15_000, maxBuffer: 4 * 1024 * 1024, windowsHide: true, cwd: homedir() },
-  );
+  const { stdout } = await exec(cli, ['--profile', profile, 'contact', 'user', 'search', '--query', query, '--format', 'json'], { signal, timeout: 15_000, maxBuffer: 4 * 1024 * 1024, windowsHide: true, cwd: homedir() });
   const response = record(JSON.parse(stdout) as unknown);
   if (response.success !== true || !Array.isArray(response.result)) throw new Error('联系人搜索结果无效');
   const items: DingTalkContact[] = response.result.flatMap((value) => {

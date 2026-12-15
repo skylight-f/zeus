@@ -150,10 +150,9 @@ export function migrateMessageGroupThreads(db: AstraDatabasePort) {
     }
     const threads = db.select<{ id: string; profile: string; origin: string }>('SELECT id,profile,origin FROM message_assistant_threads');
     for (const thread of threads) {
-      const entries = db.select<{ sequence: number; kind: string; conversationId: string }>(
-        'SELECT sequence,kind,conversation_id AS conversationId FROM message_assistant_entries WHERE thread_id=? ORDER BY created_at DESC, sequence DESC',
-        [thread.id],
-      );
+      const entries = db.select<{ sequence: number; kind: string; conversationId: string }>('SELECT sequence,kind,conversation_id AS conversationId FROM message_assistant_entries WHERE thread_id=? ORDER BY created_at DESC, sequence DESC', [
+        thread.id,
+      ]);
       const mentions = entries.filter((entry) => entry.kind === 'mention');
       if (!mentions.length) continue;
       const hasDirect = entries.some((entry) => entry.kind !== 'mention');
@@ -165,10 +164,7 @@ export function migrateMessageGroupThreads(db: AstraDatabasePort) {
         if (nextId === thread.id) continue;
         if (!db.get('SELECT 1 FROM message_assistant_threads WHERE id=?', [nextId])) {
           if (conversationId === carry) {
-            db.execute(
-              `INSERT INTO message_assistant_threads(${migratedThreadColumns}) SELECT ?,${copiedThreadColumns} FROM message_assistant_threads WHERE id=?`,
-              [nextId, thread.id],
-            );
+            db.execute(`INSERT INTO message_assistant_threads(${migratedThreadColumns}) SELECT ?,${copiedThreadColumns} FROM message_assistant_threads WHERE id=?`, [nextId, thread.id]);
           } else {
             db.execute('INSERT INTO message_assistant_threads(id,profile,origin) VALUES(?,?,?)', [nextId, thread.profile, thread.origin]);
           }
@@ -295,7 +291,7 @@ export class MessageAssistantStore {
     const id = digest(profile, 'outbound', openId);
     if (this.db.get('SELECT 1 FROM message_assistant_threads WHERE id=? AND profile=?', [id, profile])) {
       // 仅在还没有回复时覆盖首条草稿，避免打断在途发送。
-      this.db.execute("UPDATE message_assistant_threads SET draft=? WHERE id=? AND message_count=1", [draft, id]);
+      this.db.execute('UPDATE message_assistant_threads SET draft=? WHERE id=? AND message_count=1', [draft, id]);
       return id;
     }
     const receipt = digest(profile, 'outbound', 'anchor', openId);

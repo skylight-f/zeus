@@ -13,12 +13,7 @@ export function MessageAvatar({ name, size = 'md', className }: { name: string; 
   // 群名常以括号或符号开头，优先取第一个文字或数字作为头像字。
   const label = Array.from(name.trim()).find((char) => /[\p{L}\p{N}]/u.test(char)) ?? Array.from(name.trim())[0] ?? '?';
   return (
-    <span
-      className={'ma-avatar' + (className ? ' ' + className : '')}
-      data-size={size}
-      style={{ '--ma-avatar-hue': hueFor(name) } as CSSProperties}
-      aria-hidden="true"
-    >
+    <span className={'ma-avatar' + (className ? ' ' + className : '')} data-size={size} style={{ '--ma-avatar-hue': hueFor(name) } as CSSProperties} aria-hidden="true">
       {label.toLocaleUpperCase()}
     </span>
   );

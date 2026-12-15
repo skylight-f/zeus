@@ -304,9 +304,7 @@ export function MessageAssistantWorkspace({ zh, client, projects, inbox, target,
                   <Button variant="primary" disabled={!data?.settings.profile} onClick={() => setStarting(true)}>
                     {zh ? '发起会话' : 'Start chat'}
                   </Button>
-                  <Button onClick={() => setAdding(true)}>
-                    {zh ? '粘贴消息 · 仅本机' : 'Paste message · local only'}
-                  </Button>
+                  <Button onClick={() => setAdding(true)}>{zh ? '粘贴消息 · 仅本机' : 'Paste message · local only'}</Button>
                   <Button disabled={!data} onClick={() => setSettings('account')}>
                     {zh ? '钉钉账号' : 'DingTalk account'}
                   </Button>

@@ -330,14 +330,7 @@ export function MenuBarUsageWindow(props: { client: UsageClient; language: Langu
   const stale = Boolean(selectedProvider?.stale || error);
   const freshness = updatedAt ? formatUpdatedAt(updatedAt, surfaceSettings.language, stale ? text.stale : '') : loading ? text.loading : error ? text.failed : text.loading;
   const workBuddyCard = (
-    <WorkBuddyMenuBarCredits
-      snapshot={workBuddy}
-      loading={workBuddyLoading}
-      error={workBuddyError}
-      checkingInId={workBuddyCheckingInId}
-      language={surfaceSettings.language}
-      onCheckIn={(accountId) => void checkInWorkBuddy(accountId)}
-    />
+    <WorkBuddyMenuBarCredits snapshot={workBuddy} loading={workBuddyLoading} error={workBuddyError} checkingInId={workBuddyCheckingInId} language={surfaceSettings.language} onCheckIn={(accountId) => void checkInWorkBuddy(accountId)} />
   );
 
   return (
@@ -588,7 +581,9 @@ function WorkBuddyMenuBarCredits(props: { snapshot: WorkBuddyAccountSnapshot | n
   const text = copy[language];
   const zh = language === 'zh-CN';
   const accounts = props.snapshot?.accounts ?? [];
-  const readyAccounts = accounts.filter((account): account is WorkBuddyAccountItem & { status: 'ready'; credits: WorkBuddyCredits; checkIn: WorkBuddyCheckInStatus } => account.status === 'ready' && Boolean(account.credits) && Boolean(account.checkIn));
+  const readyAccounts = accounts.filter(
+    (account): account is WorkBuddyAccountItem & { status: 'ready'; credits: WorkBuddyCredits; checkIn: WorkBuddyCheckInStatus } => account.status === 'ready' && Boolean(account.credits) && Boolean(account.checkIn),
+  );
   const unavailableCount = accounts.length - readyAccounts.length;
   const notice = props.error ?? (props.loading && accounts.length === 0 ? text.loading : props.snapshot ? workBuddySnapshotMessage(props.snapshot, language) : text.loading);
   if (readyAccounts.length === 0) {
@@ -635,13 +630,7 @@ function WorkBuddyMenuBarCredits(props: { snapshot: WorkBuddyAccountSnapshot | n
                     {account.checkIn.todayCredit > 0 ? ` +${formatCreditValue(account.checkIn.todayCredit, language)}` : ''}
                   </small>
                 ) : account.checkIn.active ? (
-                  <button
-                    className="menu-bar-usage-workbuddy-action"
-                    type="button"
-                    disabled={props.checkingInId !== null}
-                    aria-busy={props.checkingInId === account.id || undefined}
-                    onClick={() => props.onCheckIn(account.id)}
-                  >
+                  <button className="menu-bar-usage-workbuddy-action" type="button" disabled={props.checkingInId !== null} aria-busy={props.checkingInId === account.id || undefined} onClick={() => props.onCheckIn(account.id)}>
                     {props.checkingInId === account.id ? text.checkingIn : `${text.checkIn}${account.checkIn.dailyCredit > 0 ? ` +${formatCreditValue(account.checkIn.dailyCredit, language)}` : ''}`}
                   </button>
                 ) : (
@@ -656,7 +645,11 @@ function WorkBuddyMenuBarCredits(props: { snapshot: WorkBuddyAccountSnapshot | n
       {unavailableCount > 0 ? (
         <small className="menu-bar-usage-data-note">{zh ? `${unavailableCount} 个账号暂不可用，请在设置中查看。` : `${unavailableCount} account${unavailableCount > 1 ? 's' : ''} unavailable; check Settings.`}</small>
       ) : null}
-      {props.error ? <small className="menu-bar-usage-workbuddy-error" role="alert">{props.error}</small> : null}
+      {props.error ? (
+        <small className="menu-bar-usage-workbuddy-error" role="alert">
+          {props.error}
+        </small>
+      ) : null}
       {props.loading ? <small className="menu-bar-usage-data-note">{text.loading}</small> : null}
     </div>
   );

@@ -2319,11 +2319,7 @@ export function projectTranscriptFailureRows(rows: readonly TranscriptViewportRo
   const failures: Extract<TranscriptViewportRow, { kind: 'turn_failure' }>[] = knownTurns
     .filter(
       (turn) =>
-        !supersededTurnIds.has(turn.id) &&
-        !(turn.providerTurnId && supersededTurnIds.has(turn.providerTurnId)) &&
-        turn.status === 'failed' &&
-        turn.error &&
-        (turn.error.code !== 'ASTRA_MODEL_RESPONSE_RETRYING' || turn === latestTurn),
+        !supersededTurnIds.has(turn.id) && !(turn.providerTurnId && supersededTurnIds.has(turn.providerTurnId)) && turn.status === 'failed' && turn.error && (turn.error.code !== 'ASTRA_MODEL_RESPONSE_RETRYING' || turn === latestTurn),
     )
     .map<Extract<TranscriptViewportRow, { kind: 'turn_failure' }>>((turn) => ({
       kind: 'turn_failure',

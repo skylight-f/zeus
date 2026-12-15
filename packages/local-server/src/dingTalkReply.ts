@@ -74,23 +74,7 @@ function reply(ticket: Ticket, confirmed: boolean) {
 /** 不引用任何消息时按当前会话直接发送；群聊用群 ID，单聊用真实 openDingTalkId。 */
 function send(ticket: Ticket, confirmed: boolean) {
   const targetArgs = ticket.group ? ['--group', ticket.conversationId] : ['--open-dingtalk-id', ticket.senderId];
-  return execute(
-    ticket,
-    [
-      '+messages-send',
-      '--as',
-      'user',
-      ...targetArgs,
-      '--text',
-      '-',
-      '--body-stdin',
-      '--wait-delivery',
-      '--uuid',
-      ticket.requestId,
-      confirmed ? '--yes' : '--dry-run',
-    ],
-    ticket.draft,
-  );
+  return execute(ticket, ['+messages-send', '--as', 'user', ...targetArgs, '--text', '-', '--body-stdin', '--wait-delivery', '--uuid', ticket.requestId, confirmed ? '--yes' : '--dry-run'], ticket.draft);
 }
 
 async function delivered(ticket: Ticket) {
@@ -173,8 +157,7 @@ export function registerDingTalkReplies(
     if (!item || !cli) return res.code(409).send({ message: '请检查账号与草稿。' });
     if (mode === 'quote' && !address) return res.code(409).send({ message: '请检查所选原消息与账号。' });
     // 单聊直接发送必须有真实 openDingTalkId；伪身份只能复制后手动发送。
-    if (mode === 'direct' && !item.group && (!address || address.senderId.startsWith('direct:')))
-      return res.code(409).send({ message: '缺少收件人身份，仅可复制后在钉钉回复。' });
+    if (mode === 'direct' && !item.group && (!address || address.senderId.startsWith('direct:'))) return res.code(409).send({ message: '缺少收件人身份，仅可复制后在钉钉回复。' });
     const account = (await readDingTalkAccounts().catch(() => [])).find((a) => a.profile === profile);
     if (!account) return res.code(409).send({ message: '钉钉账号不可用。' });
     const view: ReplyPreview = {
@@ -192,10 +175,7 @@ export function registerDingTalkReplies(
     const next: Ticket = { ...view, original: address?.original ?? '', senderId: address?.senderId ?? '', profile, id, lastSequence, cli, requestId: randomUUID(), isOutbound: item.origin === 'outbound' };
     const check = mode === 'quote' ? await reply(next, false) : await send(next, false);
     const addressMatched = mode === 'quote' ? check?.referencedMessage?.messageId === address?.original : true;
-    const checkMatched =
-      mode === 'quote'
-        ? check?.dryRun === true && check?.willSend === false
-        : check?.dryRun !== false && check?.willSend !== true;
+    const checkMatched = mode === 'quote' ? check?.dryRun === true && check?.willSend === false : check?.dryRun !== false && check?.willSend !== true;
     const conversationMatched = next.isOutbound || !check?.conversationId || check.conversationId === item.conversationId;
     if (!checkMatched || !addressMatched || !conversationMatched || !current(id, profile, lastSequence, draft))
       return res.code(409).send({ message: mode === 'quote' ? '钉钉未能核对原会话，请重新预览。' : '钉钉未能核对发送目标，请重新预览。' });
@@ -213,13 +193,7 @@ export function registerDingTalkReplies(
     invalidate();
     const { id, profile, lastSequence, draft, sequence, mode, quotedSequence } = saved;
     const item = current(id, profile, lastSequence, draft);
-    if (
-      !item ||
-      Date.now() >= saved.expiresAt ||
-      findDingTalkCli() !== saved.cli ||
-      item.sequence !== sequence ||
-      item.conversationId !== saved.conversationId
-    )
+    if (!item || Date.now() >= saved.expiresAt || findDingTalkCli() !== saved.cli || item.sequence !== sequence || item.conversationId !== saved.conversationId)
       return res.code(409).send({ message: '收件人、消息或草稿已变更，请重新确认。' });
     if (mode === 'quote') {
       const quote = target(id, profile, quotedSequence ?? sequence);

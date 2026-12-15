@@ -1,4 +1,18 @@
-import type { ReplyPreview, MessageContext, MessageHabits, InputSuggestionModelOption, MessageAiSettings, MessageInput, MessageInbox, MessageEdits, MessageHistory, MessageSourceSettings, MessageSourceSnapshot, DingTalkContact, ContactSearchResult } from '@astra/shared';
+import type {
+  ReplyPreview,
+  MessageContext,
+  MessageHabits,
+  InputSuggestionModelOption,
+  MessageAiSettings,
+  MessageInput,
+  MessageInbox,
+  MessageEdits,
+  MessageHistory,
+  MessageSourceSettings,
+  MessageSourceSnapshot,
+  DingTalkContact,
+  ContactSearchResult,
+} from '@astra/shared';
 import { jsonRequest, type LocalApiTransport } from '../../transport/localApiTransport.js';
 
 export interface MessageAssistantApiClient {
@@ -27,7 +41,8 @@ export function createMessageAssistantApiClient(transport: LocalApiTransport): M
   const base = '/api/message-assistant';
   return {
     loadMessageContext: (id, signal) => transport.request(base + '/threads/' + encodeURIComponent(id) + '/context', { signal }),
-    previewReply: (id, profile, lastSequence, draft, targetSequence) => transport.request(base + '/threads/' + encodeURIComponent(id) + '/preview', jsonRequest('POST', { profile, lastSequence, draft, targetSequence: targetSequence ?? null })),
+    previewReply: (id, profile, lastSequence, draft, targetSequence) =>
+      transport.request(base + '/threads/' + encodeURIComponent(id) + '/preview', jsonRequest('POST', { profile, lastSequence, draft, targetSequence: targetSequence ?? null })),
     recordLocalReply: (id, profile, lastSequence, draft) => transport.request(base + '/threads/' + encodeURIComponent(id) + '/local-reply', jsonRequest('POST', { profile, lastSequence, draft })),
     sendReply: (id, token) => transport.request(base + '/threads/' + encodeURIComponent(id) + '/send', jsonRequest('POST', { token, confirmed: true })),
     learnReply: (id, profile, lastSequence, draft) => transport.request(base + '/threads/' + encodeURIComponent(id) + '/learn', jsonRequest('POST', { profile, lastSequence, draft })),

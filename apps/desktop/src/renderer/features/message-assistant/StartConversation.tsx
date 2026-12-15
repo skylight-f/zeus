@@ -86,19 +86,16 @@ export function StartConversation({ zh, client, profile, onClose, onStart }: Pro
     >
       <label>
         {zh ? '搜索钉钉联系人' : 'Search contacts'}
-        <input
-          type="search"
-          autoFocus
-          maxLength={80}
-          placeholder={zh ? '输入姓名或花名' : 'Name or nickname'}
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
+        <input type="search" autoFocus maxLength={80} placeholder={zh ? '输入姓名或花名' : 'Name or nickname'} value={query} onChange={(event) => setQuery(event.target.value)} />
       </label>
       {query.trim() && (
         <div className="ma-contact-list" role="listbox" aria-label={zh ? '联系人结果' : 'Contacts'}>
           {searching && <p className="ma-contact-empty">{zh ? '搜索中…' : 'Searching…'}</p>}
-          {error && <p className="ma-contact-empty" role="alert">{zh ? '无法搜索钉钉通讯录，请稍后重试。' : 'Contact search unavailable. Try again.'}</p>}
+          {error && (
+            <p className="ma-contact-empty" role="alert">
+              {zh ? '无法搜索钉钉通讯录，请稍后重试。' : 'Contact search unavailable. Try again.'}
+            </p>
+          )}
           {!searching && !error && searched && !items.length && <p className="ma-contact-empty">{zh ? '未找到联系人' : 'No contacts found'}</p>}
           {items.map((item) => (
             <Button
@@ -113,7 +110,10 @@ export function StartConversation({ zh, client, profile, onClose, onStart }: Pro
             >
               <MessageAvatar name={item.name} />
               <span className="ma-contact-meta">
-                <strong>{item.name}{item.nick && item.nick !== item.name ? ` · ${item.nick}` : ''}</strong>
+                <strong>
+                  {item.name}
+                  {item.nick && item.nick !== item.name ? ` · ${item.nick}` : ''}
+                </strong>
                 <small>{[item.title, item.userId].filter(Boolean).join(' · ')}</small>
               </span>
             </Button>

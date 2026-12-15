@@ -200,9 +200,7 @@ export function registerWorkBuddyAccountRoutes(options: { server: FastifyInstanc
     if (options.readOnlyValidation) return readOnlyUnavailable(reply);
     try {
       const accountId = typeof request.body?.accountId === 'string' && request.body.accountId.trim() ? request.body.accountId.trim() : undefined;
-      const results: WorkBuddyAccountCheckinResult[] = accountId
-        ? [{ accountId, result: await checkInWorkBuddyAccount(accountId, { dataRoot: options.dataRoot }) }]
-        : await checkInAllWorkBuddyAccounts({ dataRoot: options.dataRoot });
+      const results: WorkBuddyAccountCheckinResult[] = accountId ? [{ accountId, result: await checkInWorkBuddyAccount(accountId, { dataRoot: options.dataRoot }) }] : await checkInAllWorkBuddyAccounts({ dataRoot: options.dataRoot });
       await rememberManualCheckin(results);
       const snapshot = await readWorkBuddyAccountSnapshot({ autoCheckin: autoCheckinEnabled(), dataRoot: options.dataRoot });
       return { snapshot, results } satisfies WorkBuddyCheckinResponse;
