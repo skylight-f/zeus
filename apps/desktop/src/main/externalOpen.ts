@@ -37,7 +37,7 @@ export async function openExternalHttpsUrl(input: { url: unknown; openExternal: 
  * 这里复用与内置窗口完全相同的链接校验，保证打开范围不比原有行为更宽。
  */
 export async function openThirdPartyTaskExternally(input: { url: unknown; openExternal: (url: string) => Promise<void> }): Promise<ExternalOpenResult> {
-  const url = typeof input.url === 'string' ? parseThirdPartyTaskUrl(input.url)?.url ?? null : null;
+  const url = typeof input.url === 'string' ? (parseThirdPartyTaskUrl(input.url)?.url ?? null) : null;
   if (!url) return { opened: false, error: 'external_url_not_allowed' };
   try {
     await input.openExternal(url);

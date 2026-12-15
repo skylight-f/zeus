@@ -855,41 +855,45 @@ export function SidebarNav(props: {
   /** 紧凑会话侧栏跟随顶部选中的项目。 */
   const scopedConversationGroups = scopeToCurrentProject ? props.conversationGroups.filter((group) => group.projectId === props.activeProjectId) : props.conversationGroups;
   const contextTitle =
-    props.activeNavTarget === 'messages' ? (zh ? '消息助理' : 'Message assistant') : props.activeNavTarget === 'schedule'
+    props.activeNavTarget === 'messages'
       ? zh
-        ? '日程'
-        : 'Schedule'
-      : props.activeNavTarget === 'plan'
+        ? '消息助理'
+        : 'Message assistant'
+      : props.activeNavTarget === 'schedule'
         ? zh
-          ? '计划'
-          : 'Plan'
-        : props.activeNavTarget === 'automations'
+          ? '日程'
+          : 'Schedule'
+        : props.activeNavTarget === 'plan'
           ? zh
-            ? '自动化'
-            : 'Automations'
-          : props.activeNavTarget === 'skills'
-            ? copy.skills
-            : props.activeNavTarget === 'digital-employees'
-              ? zh
-                ? '数字员工'
-                : 'Digital employees'
-              : props.activeNavTarget === 'digital-teams'
+            ? '计划'
+            : 'Plan'
+          : props.activeNavTarget === 'automations'
+            ? zh
+              ? '自动化'
+              : 'Automations'
+            : props.activeNavTarget === 'skills'
+              ? copy.skills
+              : props.activeNavTarget === 'digital-employees'
                 ? zh
-                  ? '数字团队'
-                  : 'Digital teams'
-                : props.activeProjectSection === 'tasks'
+                  ? '数字员工'
+                  : 'Digital employees'
+                : props.activeNavTarget === 'digital-teams'
                   ? zh
-                    ? '任务'
-                    : 'Tasks'
-                  : props.activeProjectSection === 'code'
-                    ? props.activeProjectCodeMode === 'git'
-                      ? 'Git'
+                    ? '数字团队'
+                    : 'Digital teams'
+                  : props.activeProjectSection === 'tasks'
+                    ? zh
+                      ? '任务'
+                      : 'Tasks'
+                    : props.activeProjectSection === 'code'
+                      ? props.activeProjectCodeMode === 'git'
+                        ? 'Git'
+                        : zh
+                          ? '源码'
+                          : 'Source'
                       : zh
-                        ? '源码'
-                        : 'Source'
-                    : zh
-                      ? '会话'
-                      : 'Conversations';
+                        ? '会话'
+                        : 'Conversations';
   const openProjectRenameDialog = (project: ProjectRecord) => {
     closeProjectContextMenu();
     setProjectRenameTarget(project);

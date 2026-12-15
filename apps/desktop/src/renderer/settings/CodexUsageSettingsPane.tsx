@@ -840,11 +840,23 @@ function UsageBreakdownTable(props: { title: string; rows: CodexLocalUsageGroup[
           <thead>
             <tr>
               <th scope="col">{zh ? (props.showModelProvider ? '模型与相对用量' : '名称与相对用量') : 'Name & relative usage'}</th>
-              <th scope="col" data-icon-tooltip={zh ? '输出速率（Token/秒）' : 'Output tokens per second'}>{zh ? '速度' : 'Speed'}</th>
-              <th scope="col" className="usage-input">{zh ? '未缓存' : 'Uncached'}</th>
-              <th scope="col" className="usage-cache">{zh ? '缓存' : 'Cached'}</th>
-              {showWrites && <th scope="col" className="usage-write">{zh ? '缓存写入' : 'Cache writes'}</th>}
-              <th scope="col" className="usage-output">{zh ? '输出' : 'Output'}</th>
+              <th scope="col" data-icon-tooltip={zh ? '输出速率（Token/秒）' : 'Output tokens per second'}>
+                {zh ? '速度' : 'Speed'}
+              </th>
+              <th scope="col" className="usage-input">
+                {zh ? '未缓存' : 'Uncached'}
+              </th>
+              <th scope="col" className="usage-cache">
+                {zh ? '缓存' : 'Cached'}
+              </th>
+              {showWrites && (
+                <th scope="col" className="usage-write">
+                  {zh ? '缓存写入' : 'Cache writes'}
+                </th>
+              )}
+              <th scope="col" className="usage-output">
+                {zh ? '输出' : 'Output'}
+              </th>
               <th scope="col">{zh ? '总消耗' : 'Total'}</th>
               <th scope="col">{zh ? '缓存率' : 'Cache hit'}</th>
               <th scope="col">{usageCostLabel(props.provider, props.language)}</th>
@@ -854,10 +866,16 @@ function UsageBreakdownTable(props: { title: string; rows: CodexLocalUsageGroup[
             {rows.slice((page - 1) * settingsPageSize, page * settingsPageSize).map((row) => (
               <tr key={row.id}>
                 <th scope="row">
-                  <span className="usage-row-name" data-icon-tooltip={row.label}>{row.label}</span>
+                  <span className="usage-row-name" data-icon-tooltip={row.label}>
+                    {row.label}
+                  </span>
                   <span className="usage-row-meta">
                     <span className="usage-provider">{props.provider.name}</span>
-                    {row.priceCoverage !== null && <span>{zh ? '计价覆盖率' : 'Price coverage'} {formatPercent(row.priceCoverage, props.language)}</span>}
+                    {row.priceCoverage !== null && (
+                      <span>
+                        {zh ? '计价覆盖率' : 'Price coverage'} {formatPercent(row.priceCoverage, props.language)}
+                      </span>
+                    )}
                   </span>
                   <progress aria-hidden="true" value={row.totalTokens} max={maximum} />
                 </th>
@@ -868,9 +886,13 @@ function UsageBreakdownTable(props: { title: string; rows: CodexLocalUsageGroup[
                 <td className="usage-cache">{formatTokens(row.cachedInputTokens, 'en-US')}</td>
                 {showWrites && <td className="usage-write">{formatTokens(row.cacheWriteInputTokens, 'en-US')}</td>}
                 <td className="usage-output">{formatTokens(row.outputTokens, 'en-US')}</td>
-                <td><strong>{formatTokens(row.totalTokens, 'en-US')}</strong></td>
+                <td>
+                  <strong>{formatTokens(row.totalTokens, 'en-US')}</strong>
+                </td>
                 <td className={row.cacheHitRate === null ? undefined : 'usage-cache'}>{formatPercent(row.cacheHitRate, props.language)}</td>
-                <td data-icon-tooltip={formatEstimatedCosts(row.costs, row.apiEquivalentUsd)}><strong>{formatUsageCost(row, props.language)}</strong></td>
+                <td data-icon-tooltip={formatEstimatedCosts(row.costs, row.apiEquivalentUsd)}>
+                  <strong>{formatUsageCost(row, props.language)}</strong>
+                </td>
               </tr>
             ))}
           </tbody>
