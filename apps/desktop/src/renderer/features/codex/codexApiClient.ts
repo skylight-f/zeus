@@ -98,8 +98,10 @@ export interface CodexApiClient {
   /** 读取 agy 已观察到的 CodeBuddy 账号状态。 */
   loadCodeBuddyAccount: () => Promise<AntigravityAccountCatalog>;
   refreshCodeBuddyAccount: () => Promise<AntigravityAccountCatalog>;
-  /** 准备受管 CodeBuddy CLI 并检查本机已授权账号。 */
-  startCodeBuddyLogin: () => Promise<AntigravityAccountCatalog>;
+  /** 通过官方 CLI 浏览器授权登录当前或新账号。 */
+  startCodeBuddyLogin: (input?: { newAccount?: boolean; methodId?: string }) => Promise<AntigravityAccountCatalog>;
+  /** 在已保存的 CodeBuddy 账号之间快速切换。 */
+  switchCodeBuddyAccount: (accountId: string) => Promise<AntigravityAccountCatalog>;
   /** 停止当前受管 CLI 准备或账号检查。 */
   cancelCodeBuddyLogin: () => Promise<AntigravityAccountCatalog>;
   loadAntigravityAccount: () => Promise<AntigravityAccountCatalog>;
@@ -250,7 +252,8 @@ export function createCodexApiClient(transport: LocalApiTransport): CodexApiClie
   return {
     loadCodeBuddyAccount: () => transport.request<AntigravityAccountCatalog>('/api/codebuddy/account'),
     refreshCodeBuddyAccount: () => transport.request<AntigravityAccountCatalog>('/api/codebuddy/account/refresh', { method: 'POST', body: '{}' }),
-    startCodeBuddyLogin: () => transport.request<AntigravityAccountCatalog>('/api/codebuddy/account/login', { method: 'POST', body: '{}' }),
+    startCodeBuddyLogin: (input) => transport.request<AntigravityAccountCatalog>('/api/codebuddy/account/login', { method: 'POST', body: JSON.stringify(input ?? {}) }),
+    switchCodeBuddyAccount: (accountId) => transport.request<AntigravityAccountCatalog>('/api/codebuddy/account/switch', { method: 'POST', body: JSON.stringify({ accountId }) }),
     cancelCodeBuddyLogin: () => transport.request<AntigravityAccountCatalog>('/api/codebuddy/account/cancel', { method: 'POST', body: '{}' }),
     loadAntigravityAccount: () => transport.request<AntigravityAccountCatalog>('/api/antigravity/account'),
     loadAntigravityVerification: () => transport.request<{ url: string | null }>('/api/antigravity/account/verification'),

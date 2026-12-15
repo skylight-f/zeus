@@ -1,28 +1,50 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, type RefObject } from 'react';
 import type { MessageThread, ReplyPreview } from '@astra/shared';
 import { Button } from '../../ui/Button.js';
 import { FormDialog } from '../../ui/FormDialog.js';
 import type { MessageAssistantApiClient } from './messageAssistantApiClient.js';
 import type { InboxController } from './useMessageInbox.js';
 
-export function MessageReplyActions({ zh, item, inbox, client }: { zh: boolean; item: MessageThread; inbox: InboxController; client: MessageAssistantApiClient }) {
+export function MessageReplyActions({
+  zh,
+  item,
+  inbox,
+  client,
+  submitRef,
+  onSupplement,
+  onComplete,
+}: {
+  submitRef: RefObject<HTMLButtonElement | null>;
+  onSupplement(): void;
+  onComplete(): void;
+  zh: boolean;
+  item: MessageThread;
+  inbox: InboxController;
+  client: MessageAssistantApiClient;
+}) {
   const [preview, setPreview] = useState<ReplyPreview | null>(null);
   const [feedback, setFeedback] = useState('');
   const [busy, setBusy] = useState(false);
   const [checked, setChecked] = useState(false);
   const lock = useRef(false);
   const profile = inbox.data?.settings.profile ?? '';
-  const eligible = item.origin === 'dingtalk' && item.canReply && !item.delivery;
+  const local = item.origin === 'manual';
+  const duplicate = item.delivery === 'unknown' && item.draft.trim() === item.sentReply?.trim();
+  const eligible = !local && item.canReply && !duplicate && item.delivery !== 'sending';
   const unchanged = preview && preview.sequence === item.sequence && preview.draft === item.draft && preview.conversationId === item.conversationId;
   const learn = inbox.data?.ai.learnStyle;
-  async function run(action: 'preview' | 'learn' | 'send') {
+  async function run(action: 'preview' | 'learn' | 'send' | 'local') {
     if (lock.current) return;
     lock.current = true;
     setBusy(true);
     setFeedback('');
+    let completed = false;
     try {
       await inbox.flush(item.id);
-      if (action === 'learn') {
+      if (action === 'local' && local) {
+        await client.recordLocalReply(item.id, profile, item.lastSequence, item.draft);
+        completed = true;
+      } else if (action === 'learn') {
         const habits = await client.learnReply(item.id, profile, item.lastSequence, item.draft);
         setFeedback(zh ? '已学习 · ' + habits.summary : 'Style updated · ' + habits.count);
       } else if (action === 'preview') {
@@ -30,7 +52,7 @@ export function MessageReplyActions({ zh, item, inbox, client }: { zh: boolean; 
         setPreview(await client.previewReply(item.id, profile, item.lastSequence, item.draft));
       } else if (preview && checked && unchanged && eligible) {
         const response = await client.sendReply(item.id, preview.token);
-        setFeedback(response.delivery === 'sent' ? (zh ? '已发送' : 'Sent') : zh ? '回执不明，请在钉钉核实。' : 'Check delivery in DingTalk.');
+        completed = response.delivery === 'sent';
       }
     } catch {
       setFeedback(
@@ -38,38 +60,30 @@ export function MessageReplyActions({ zh, item, inbox, client }: { zh: boolean; 
           ? zh
             ? '未确认发送结果，请在钉钉核实，避免重复发送。'
             : 'Check DingTalk before trying again.'
-          : action === 'learn'
+          : action === 'local'
             ? zh
-              ? '学习失败，请检查草稿是否已保存。'
-              : 'Save your draft and try again.'
-            : zh
-              ? '无法核对原消息或账号。请刷新后重试，或复制回复。'
-              : 'Could not verify the account or original message. Refresh or copy your reply.',
+              ? '记录失败，草稿已保留，请重试。'
+              : 'Reply not recorded. Check your draft and retry.'
+            : action === 'learn'
+              ? zh
+                ? '学习失败，请检查草稿是否已保存。'
+                : 'Save your draft and try again.'
+              : zh
+                ? '无法核对原消息或账号。请刷新后重试，或复制回复。'
+                : 'Could not verify the account or original message. Refresh or copy your reply.',
       );
     } finally {
       if (action === 'send') setPreview(null);
       await inbox.refresh();
       setBusy(false);
       lock.current = false;
+      if (completed) requestAnimationFrame(onComplete);
     }
   }
   return (
     <>
-      {item.delivery && (
-        <p role="status" className="ma-hint">
-          {item.delivery === 'sending'
-            ? zh
-              ? '正在核实投递…'
-              : 'Checking delivery…'
-            : item.delivery === 'sent'
-              ? zh
-                ? '已回复这条消息'
-                : 'Already replied'
-              : zh
-                ? '上次投递结果不明，请在钉钉核实。已阻止重复发送。'
-                : 'Delivery unknown. Check DingTalk. Resending is blocked.'}
-        </p>
-      )}
+      {item.delivery === 'sending' && <small role="status">{zh ? '正在核实投递…' : 'Checking delivery…'}</small>}
+      {item.delivery === 'unknown' && <small role="alert">{zh ? '上次投递结果不明，请在钉钉核实。已阻止重复发送。' : 'Delivery unknown. Check DingTalk. Resending is blocked.'}</small>}
       {item.origin === 'dingtalk' && !item.canReply && <p className="ma-hint">{zh ? '缺少原消息身份，仅可复制后在钉钉回复。' : 'Missing original message ID. Copy your reply to DingTalk.'}</p>}
       <div className="ma-row ma-wrap">
         {learn && (
@@ -77,9 +91,21 @@ export function MessageReplyActions({ zh, item, inbox, client }: { zh: boolean; 
             {zh ? '从此草稿学习' : 'Learn from draft'}
           </Button>
         )}
-        {eligible && (
-          <Button size="compact" variant="primary" disabled={!item.draft.trim() || busy} onClick={() => run('preview')}>
-            {zh ? '预览并发送…' : 'Review and send…'}
+        {duplicate && (
+          <Button size="compact" disabled={busy} onClick={onSupplement}>
+            {zh ? '另写一条' : 'Write another reply'}
+          </Button>
+        )}
+        {(eligible || local) && (
+          <Button
+            ref={submitRef}
+            size="compact"
+            variant="primary"
+            title={zh ? 'Enter 继续，Shift + Enter 换行' : 'Enter to continue, Shift + Enter for a new line'}
+            disabled={!item.draft.trim() || busy}
+            onClick={() => run(local ? 'local' : 'preview')}
+          >
+            {local ? (zh ? '记录回复 · 仅本机' : 'Record locally') : zh ? '预览并发送…' : 'Review and send…'}
           </Button>
         )}
         {feedback && <small role="status">{feedback}</small>}
@@ -104,6 +130,7 @@ export function MessageReplyActions({ zh, item, inbox, client }: { zh: boolean; 
           </p>
           <strong>{preview.group ? (zh ? '群聊 · ' : 'Group · ') + preview.group + (zh ? '（全群可见）' : ' (visible to all members)') : (zh ? '私聊 · ' : 'Direct · ') + preview.sender}</strong>
           <small className="ma-target">{preview.conversationId}</small>
+          {item.delivery === 'unknown' && <p role="alert">{zh ? '上条回复仍待核实，请确认补充内容没有重复。' : 'The previous reply is unverified. Check for duplicate content.'}</p>}
           {unchanged && eligible ? (
             <>
               <p className="ma-target">

@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { createMessageImageReader } from './dingTalkMessageImage.js';
 import { registerDingTalkReplies } from './dingTalkReply.js';
 import { createMessageContext, learnReply, replyHabits } from './messageAssistantContext.js';
 import { defaultMessageAiSettings, type MessageAiSettings } from '@astra/shared';
@@ -12,7 +14,7 @@ import { readDingTalkAccounts } from './dingTalkCalendarSource.js';
 const key = 'message-assistant.source.v1';
 const api = '/api/message-assistant';
 const initial: MessageSourceSettings = { profile: '', listening: false, direct: true, mentions: true, mentionAll: false, skipBots: true };
-const validText = (value: unknown, length: number) => typeof value === 'string' && value.length <= length;
+const validText = (value: unknown, length: number): value is string => typeof value === 'string' && value.length <= length;
 const validId = (id: unknown): id is string => typeof id === 'string' && /^[a-f0-9]{64}$/.test(id);
 function validPatch(value: Partial<MessageEdits>) {
   return (
@@ -20,6 +22,8 @@ function validPatch(value: Partial<MessageEdits>) {
     typeof value === 'object' &&
     Object.keys(value).length > 0 &&
     Object.entries(value).every(([key, v]) => {
+      if (key === 'replyModel') return validText(v, 2000) && (!v || !!v.trim());
+      if (key === 'replyStyle') return v === null || (typeof v === 'object' && 'style' in v && 'instruction' in v && Object.keys(v).length === 2 && validAi({ ...defaultMessageAiSettings, style: v.style, instruction: v.instruction }));
       if (key === 'relatedIds') return Array.isArray(v) && v.length <= 1000 && v.every(validId);
       if (key === 'status') return typeof v === 'string' && ['pending', 'done', 'later', 'ignored'].includes(v);
       if (key === 'projectId' || key === 'libraryId') return validText(v, 512);
@@ -29,7 +33,7 @@ function validPatch(value: Partial<MessageEdits>) {
 }
 
 export function registerMessageAssistantRoutes(
-  options: MessageGenerationOptions & { server: FastifyInstance; db: AstraDatabase; settings: SettingRepository; enabled: boolean; projectPath(id: string): string | undefined; canSync(): boolean; changed(): void },
+  options: MessageGenerationOptions & { ocrExecutable?: string; server: FastifyInstance; db: AstraDatabase; settings: SettingRepository; enabled: boolean; projectPath(id: string): string | undefined; canSync(): boolean; changed(): void },
 ) {
   const { server, db, settings, enabled, changed } = options;
   const store = new MessageAssistantStore(db);
@@ -50,7 +54,9 @@ export function registerMessageAssistantRoutes(
   let ai: MessageAiSettings = { ...defaultMessageAiSettings, ...(enabled ? settings.getJson<MessageAiSettings>(key + '.ai') : null) };
   const context = createMessageContext(db, store, options.projectPath);
   const habits = (profile: string) => replyHabits(db, profile);
+  const reader = createMessageImageReader(store, () => (active() ? config.settings.profile : ''), options.ocrExecutable);
   const analysis = createMessageAnalysis({
+    reader,
     ...options,
     store,
     active,
@@ -169,12 +175,42 @@ export function registerMessageAssistantRoutes(
   server.get(api, async () => ({
     ...status(),
     libraries: enabled ? context.libraries() : [],
-    threads: enabled ? store.list(config.settings.profile).map((t) => ({ ...t, delivery: replies.sending(t.id) && t.delivery === 'unknown' ? 'sending' : t.delivery, analysisState: analysis.state(t.id) })) : [],
+    threads: enabled ? store.list(config.settings.profile).map((t) => ({ ...t, delivery: replies.sending(t.id) ? 'sending' : t.delivery, analysisState: analysis.state(t.id) })) : [],
   }));
   server.get<{ Params: { id: string }; Querystring: { before?: string } }>(api + '/threads/:id', async (req, reply) => {
     const before = req.query.before === undefined ? undefined : Number(req.query.before);
     if (!enabled || !validId(req.params.id) || (before !== undefined && (!Number.isSafeInteger(before) || before <= 0))) return invalid(reply);
-    return store.history(config.settings.profile, req.params.id, before);
+    const history = store.history(config.settings.profile, req.params.id, before);
+    const sending = replies.sendingSequence(req.params.id);
+    for (const entry of history.entries) if (entry.sequence === sending) entry.delivery = 'sending';
+    return history;
+  });
+  // 手动录入的会话只能在本地记录回复，绝不根据联系人姓名推断钉钉地址。
+  server.post<{ Params: { id: string }; Body: { profile: string; lastSequence: number; draft: string } }>(api + '/threads/:id/local-reply', async (req, reply) => {
+    const { profile, lastSequence, draft } = req.body ?? {};
+    if (!active() || !validId(req.params.id) || profile !== config.settings.profile || !validText(draft, 64000) || !draft.trim()) return invalid(reply);
+    const item = store.list(profile, req.params.id)[0];
+    if (!item || item.origin !== 'manual' || item.lastSequence !== lastSequence || item.draft !== draft) return unavailable(reply);
+    db.durableTransactionSync(() => store.recordReply(item, randomUUID(), 'local'));
+    analysis.cancel(item.id);
+    changed();
+    return { delivery: 'local' };
+  });
+  server.post<{ Params: { id: string }; Body: { sequence: number; index: number; recognize?: boolean } }>(api + '/threads/:id/image', async (req, reply) => {
+    const { sequence, index } = req.body ?? {};
+    const { id } = req.params;
+    if (!validId(id) || !Number.isSafeInteger(sequence) || sequence < 1 || !Number.isSafeInteger(index) || index < 0) return invalid(reply);
+    const profile = config.settings.profile;
+    if (!profile || !active()) return unavailable(reply);
+    try {
+      const signal = AbortSignal.timeout(60000);
+      const image = await reader.read(profile, id, sequence, index, signal);
+      const preview = req.body.recognize === true ? { recognizedText: await reader.recognize(image, signal) } : { dataUrl: `data:image/${image.extension};base64,${image.bytes.toString('base64')}` };
+      if (!active() || profile !== config.settings.profile || !store.imageTarget(profile, id, sequence, index)) return unavailable(reply);
+      return reply.header('Cache-Control', 'no-store').send(preview);
+    } catch {
+      return reply.code(422).send({ message: '图片暂时无法读取，请在钉钉查看原消息。' });
+    }
   });
   server.post<{ Body: { profile: string } }>(api + '/recover', async (req, reply) => {
     if (!active() || job || configuring || !config.settings.profile || req.body?.profile !== config.settings.profile || (!config.settings.direct && !config.settings.mentions)) return unavailable(reply);
@@ -207,7 +243,8 @@ export function registerMessageAssistantRoutes(
   });
   server.post<{ Params: { id: string }; Body: { profile: string; lastSequence: number } }>(api + '/threads/:id/analyze', async (req, reply) => {
     const body = req.body;
-    if (!active() || !validId(req.params.id) || body?.profile !== config.settings.profile || !Number.isSafeInteger(body.lastSequence) || !analysis.schedule(req.params.id, true, body.lastSequence)) return unavailable(reply);
+    if (!active() || !validId(req.params.id) || replies.sending(req.params.id) || body?.profile !== config.settings.profile || !Number.isSafeInteger(body.lastSequence) || !analysis.schedule(req.params.id, true, body.lastSequence))
+      return unavailable(reply);
     changed();
     return { accepted: true };
   });
@@ -250,6 +287,7 @@ export function registerMessageAssistantRoutes(
       cancelRecovery();
       since = checkpoint;
       enabledAt = checkpoint;
+      if (next.settings.profile !== config.settings.profile) reader.clear();
       config = next;
       analysis.reset();
       ai = nextAi;
@@ -294,9 +332,13 @@ export function registerMessageAssistantRoutes(
     if (body.patch?.projectId && !options.projectPath(body.patch.projectId)) return invalid(reply);
     const updated = db.durableTransactionSync(() => store.edit(body.profile, req.params.id, body.lastSequence, body.patch));
     if (!updated) return unavailable(reply);
-    if (!body.patch || body.patch.status || body.patch.relatedIds || body.patch.projectId !== undefined || body.patch.libraryId !== undefined) analysis.cancel(req.params.id);
+    const scopeChanged = !body.patch || body.patch.status !== undefined || body.patch.relatedIds || body.patch.projectId !== undefined || body.patch.libraryId !== undefined;
+    const preferencesChanged = body.patch?.replyModel !== undefined || body.patch?.replyStyle !== undefined;
+    // 尚在等待合并的消息会在执行时读取新偏好，不丢弃原定分析。
+    if (scopeChanged || (preferencesChanged && analysis.state(req.params.id) !== 'waiting')) analysis.cancel(req.params.id);
+    if (!body.patch) reader.clear();
     if (!body.patch || body.patch.draft !== undefined) replies.invalidate();
-    if (!body.patch || body.patch.status !== undefined || body.patch.relatedIds || body.patch.projectId !== undefined || body.patch.libraryId !== undefined) changed();
+    if (scopeChanged || preferencesChanged) changed();
     return { updated };
   });
   server.addHook('onReady', async () => {
@@ -307,6 +349,7 @@ export function registerMessageAssistantRoutes(
   });
   server.addHook('preClose', async () => {
     closed = true;
+    reader.clear();
     replies.invalidate();
     cancelRecovery();
     await Promise.all([source.configure(null), analysis.close()]);

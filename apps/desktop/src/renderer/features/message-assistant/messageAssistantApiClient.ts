@@ -4,6 +4,7 @@ import { jsonRequest, type LocalApiTransport } from '../../transport/localApiTra
 export interface MessageAssistantApiClient {
   loadMessageContext(id: string, signal: AbortSignal): Promise<MessageContext>;
   previewReply(id: string, profile: string, lastSequence: number, draft: string): Promise<ReplyPreview>;
+  recordLocalReply(id: string, profile: string, lastSequence: number, draft: string): Promise<{ delivery: 'local' }>;
   sendReply(id: string, token: string): Promise<{ delivery: 'sent' | 'unknown' }>;
   learnReply(id: string, profile: string, lastSequence: number, draft: string): Promise<MessageHabits>;
   clearReplyHabits(profile: string): Promise<MessageHabits>;
@@ -13,6 +14,8 @@ export interface MessageAssistantApiClient {
   loadMessageSource(): Promise<MessageSourceSnapshot>;
   analyzeMessageThread(id: string, profile: string, lastSequence: number): Promise<{ accepted: true }>;
   configureMessageSource(input: MessageSourceSettings & { ai: MessageAiSettings }): Promise<MessageSourceSnapshot>;
+  loadMessageImage(id: string, sequence: number, index: number, signal: AbortSignal): Promise<{ dataUrl: string }>;
+  recognizeMessageImage(id: string, sequence: number, index: number, signal: AbortSignal): Promise<{ recognizedText: string | null }>;
   loadMessageHistory(id: string, before?: number): Promise<MessageHistory>;
   addInboxMessage(input: MessageInput & { id: string; profile: string }): Promise<{ id: string }>;
   editMessageThread(id: string, profile: string, lastSequence: number, patch: Partial<MessageEdits> | null): Promise<{ updated: true }>;
@@ -23,6 +26,7 @@ export function createMessageAssistantApiClient(transport: LocalApiTransport): M
   return {
     loadMessageContext: (id, signal) => transport.request(base + '/threads/' + encodeURIComponent(id) + '/context', { signal }),
     previewReply: (id, profile, lastSequence, draft) => transport.request(base + '/threads/' + encodeURIComponent(id) + '/preview', jsonRequest('POST', { profile, lastSequence, draft })),
+    recordLocalReply: (id, profile, lastSequence, draft) => transport.request(base + '/threads/' + encodeURIComponent(id) + '/local-reply', jsonRequest('POST', { profile, lastSequence, draft })),
     sendReply: (id, token) => transport.request(base + '/threads/' + encodeURIComponent(id) + '/send', jsonRequest('POST', { token, confirmed: true })),
     learnReply: (id, profile, lastSequence, draft) => transport.request(base + '/threads/' + encodeURIComponent(id) + '/learn', jsonRequest('POST', { profile, lastSequence, draft })),
     clearReplyHabits: (profile) => transport.request(base + '/habits/clear', jsonRequest('POST', { profile })),
@@ -32,6 +36,8 @@ export function createMessageAssistantApiClient(transport: LocalApiTransport): M
     recoverMessages: (profile) => transport.request(base + '/recover', jsonRequest('POST', { profile })),
     loadMessageSource: () => transport.request(base + '/status'),
     configureMessageSource: (input) => transport.request(base + '/source', jsonRequest('PUT', input)),
+    loadMessageImage: (id, sequence, index, signal) => transport.request(base + '/threads/' + encodeURIComponent(id) + '/image', { ...jsonRequest('POST', { sequence, index }), signal }),
+    recognizeMessageImage: (id, sequence, index, signal) => transport.request(base + '/threads/' + encodeURIComponent(id) + '/image', { ...jsonRequest('POST', { sequence, index, recognize: true }), signal }),
     loadMessageHistory: (id, before) => transport.request(base + '/threads/' + encodeURIComponent(id) + (before ? '?before=' + before : '')),
     addInboxMessage: (input) => transport.request(base + '/messages', jsonRequest('POST', input)),
     editMessageThread: (id, profile, lastSequence, patch) => transport.request(base + '/threads/' + encodeURIComponent(id), jsonRequest('PATCH', { profile, lastSequence, patch })),

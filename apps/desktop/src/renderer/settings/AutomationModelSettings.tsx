@@ -4,7 +4,7 @@ import type { AppShellSettings } from '../features/settings/settingsContracts.js
 import type { SettingsApiClient } from '../features/settings/settingsApiClient.js';
 import { codexCapabilitiesChangedEvent } from '../features/codex/codexApiClient.js';
 import { NativeControlRow } from '../features/workspace/workspaceSupport.js';
-import { modelProviderOptionForRef, presentModelOptions } from '../modelOptionPresentation.js';
+import { SettingsModelSelect } from './SettingsModelSelect.js';
 import { selectionFromEffectiveServiceTier, serviceTierOptions, serviceTierPickerValue, serviceTierWireOverride } from '../session/serviceTierSelection.js';
 import { AstraSelect } from '../AstraSelect.js';
 import { VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
@@ -35,8 +35,6 @@ export function AutomationModelSettings(props: {
   const [error, setError] = useState<unknown>(null);
   /** 单个来源失效时仍显示其他可用模型。 */
   const [warning, setWarning] = useState('');
-  /** 置顶沿用会话的目录 ID，保存时使用带来源的运行引用。 */
-  const catalog = models.map((model) => ({ ...model, id: model.catalogId ?? model.id, modelRef: model.id, model: model.model ?? model.id, displayName: model.displayName ?? model.label }));
 
   useEffect(() => {
     /** 返回设置窗口或登录变化后更新可选目录。 */
@@ -99,18 +97,7 @@ export function AutomationModelSettings(props: {
         {(['browser', 'computer'] as const).map((capability) => {
           /** 两种操作分别保留固定模型；空值交给当前会话。 */
           const selected = settings[capability];
-          /** 原有设置按带来源的引用查找，列表使用共享置顶身份。 */
-          const model = catalog.find((item) => item.modelRef === selected?.modelRef);
-          /** 目录离线或模型被移除时仍保留原选择。 */
-          const selectedId = model?.id ?? selected?.modelRef ?? '';
-          /** 供应商分组、排序、搜索、置顶沿用会话模型列表。 */
-          const presentation = presentModelOptions(catalog, selectedId, props.value.appLanguage, { preserveMissingSelection: true });
-          /** 跟随选项没有模型身份，不参与置顶。 */
-          const options = [
-            { value: '', label: zh ? '跟随当前会话' : 'Follow conversation' },
-            ...presentation.options,
-            ...(selected && !model ? [{ value: selectedId, label: `${selectedId}${loading ? '' : zh ? '（目录不可用）' : ' (unavailable)'}`, disabled: true, ...modelProviderOptionForRef(selectedId) }] : []),
-          ];
+          const model = models.find((item) => item.id === selected?.modelRef);
           /** 只有目录提供加速档位的固定模型才需要速度选择。 */
           const speedModel = { serviceTiers: model?.serviceTiers ?? [] };
           /** 档位名称、标准速度及目录筛选与会话一致。 */
@@ -119,24 +106,15 @@ export function AutomationModelSettings(props: {
           const title = capability === 'browser' ? 'Browser Use' : 'Computer Use';
           return (
             <NativeControlRow title={title} className="browser-settings-row automation-model-settings-row" key={capability}>
-              <AstraSelect
-                size="regular"
+              <SettingsModelSelect
+                zh={zh}
                 ariaLabel={zh ? `${title} 模型` : `${title} model`}
-                value={selectedId}
-                triggerLabel={model ? presentation.triggerLabel : undefined}
-                triggerTitle={model ? presentation.triggerLabel : undefined}
-                options={options}
-                pinning={presentation.pinning}
+                placeholder={zh ? '跟随当前会话' : 'Follow conversation'}
+                models={models}
+                value={selected?.modelRef ?? ''}
+                loading={loading}
                 disabled={!props.client || status === 'saving'}
-                onChange={(value) => {
-                  if (value === selectedId) return;
-                  /** 切换模型从标准速度开始；空选项跟随当前会话。 */
-                  const next = catalog.find((item) => item.id === value);
-                  if (next || !value) void save(capability, next ? { modelRef: next.modelRef, serviceTier: null } : null);
-                }}
-                searchable
-                searchPlaceholder={zh ? '搜索模型' : 'Search models'}
-                emptyLabel={zh ? '没有匹配模型' : 'No matching models'}
+                onChange={(modelRef) => void save(capability, modelRef ? { modelRef, serviceTier: null } : null)}
               />
               {selected && speeds.length > 1 ? (
                 <AstraSelect

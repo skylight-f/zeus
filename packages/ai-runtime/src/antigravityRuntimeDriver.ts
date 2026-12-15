@@ -1,4 +1,4 @@
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
 import { mkdtemp, open, rm, writeFile } from 'node:fs/promises';
@@ -8,6 +8,7 @@ import { codeBuddyCreditModelId, codeBuddyFreeModelId, tokenUsageFields } from '
 import type {
   AcceptedAgentRun,
   AgentDescriptor,
+  AgentImageInput,
   AgentRuntimeEvent,
   AgentRuntimeHealthSnapshot,
   AgentRuntimeProbe,
@@ -25,6 +26,19 @@ import type {
 import type { AgentRuntimeRegistration } from './agentRuntimeRegistry.js';
 import { installManagedAntigravity, readManagedAntigravity, type AntigravityInstallProgress } from './antigravityInstallation.js';
 import { installManagedCodeBuddy, readManagedCodeBuddy, type CodeBuddyInstallProgress } from './codeBuddyInstallation.js';
+import {
+  cleanupCodeBuddyAccountFiles,
+  codeBuddyAccountAuthPath,
+  defaultCodeBuddyAccountId,
+  prepareCodeBuddyAccountDirectory,
+  promoteCodeBuddyAccountAuthFile,
+  readCodeBuddyAccountStore,
+  sanitizeCodeBuddyUserInfo,
+  saveCodeBuddyAccountStore,
+  type CodeBuddyAccountStore,
+  type CodeBuddyStoredAccount,
+  type CodeBuddyUserInfo,
+} from './codeBuddyAccounts.js';
 import { acpPermissionOptions, acpQuestionContent, acpQuestions, acpRecord as record, acpToolProgress, mergeAcpTool, readAcpTool, type AntigravityInteraction } from './antigravityAcpInteractions.js';
 export type { AntigravityInteraction } from './antigravityAcpInteractions.js';
 import { resolveCliSearchPath } from './cliSearchPath.js';
@@ -38,6 +52,8 @@ export interface AntigravityModel {
   name: string;
   /** CLI 声明的积分倍率，不能当作单次请求总费用。 */
   creditRate?: string;
+  /** 按型号读取 CLI 的明确声明，不能从积分倍率或名称推断。 */
+  supportsImages?: boolean;
   /** 当前型号选中后，agy 返回的原生 thought_level 值。 */
   supportedReasoningEfforts?: string[];
   /** 探测会话切换至该型号后，agy 选定的档位。 */
@@ -54,7 +70,35 @@ export interface AntigravityAccountCatalog {
   installation?: AntigravityInstallProgress | CodeBuddyInstallProgress;
   /** 受管 CLI 的完整路径：未加入系统 PATH 时，指引用户用完整命令完成登录。 */
   managedExecutable?: string;
+  /** CodeBuddy 当前激活账号的非敏感身份。 */
+  account?: CodeBuddyAccountIdentity;
+  /** CodeBuddy 已保存的可切换账号列表。 */
+  accounts?: CodeBuddySavedAccount[];
+  /** CodeBuddy CLI 声明的登录方式。 */
+  loginMethods?: CodeBuddyLoginMethod[];
+  /** 下次自动登录优先采用的登录方式。 */
+  loginMethod?: string;
   message?: string;
+}
+
+/** CodeBuddy 当前账号身份，仅包含界面需要的非敏感字段。 */
+export interface CodeBuddyAccountIdentity {
+  id: string;
+  name: string;
+  authType?: string;
+  enterpriseName?: string;
+}
+
+/** 设置页用于快速切换的已保存账号。 */
+export interface CodeBuddySavedAccount extends CodeBuddyAccountIdentity {
+  active?: boolean;
+}
+
+/** CodeBuddy CLI 在 ACP initialize 中声明的登录方式。 */
+export interface CodeBuddyLoginMethod {
+  id: string;
+  name: string;
+  description?: string;
 }
 
 /** 能力目录和用量共用 Antigravity 的运行身份。 */
@@ -127,6 +171,8 @@ class AcpConnection {
   private nextId = 0;
   /** 终止后拒绝新写入。 */
   private closed = false;
+  /** 该连接初始化时官方 CLI 声明的认证方式。 */
+  authMethods: unknown[] = [];
 
   /** 建立子进程读写边界，stderr 可能包含 OAuth 信息，直接消费且不保存。 */
   constructor(
@@ -287,6 +333,10 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
   private googleAccountSelected = false;
   /** Core 终止后不再创建 agy 进程。 */
   private disposed = false;
+  /** CodeBuddy 账号档案保存在 Astra 数据根，默认账号沿用本机全局登录。 */
+  private codeBuddyAccounts: CodeBuddyAccountStore = { activeId: defaultCodeBuddyAccountId, accounts: [] };
+  /** 正在进行的 CodeBuddy 登录目标，用于取消或失败时恢复原账号。 */
+  private codeBuddyLogin: { accountId: string; newAccount: boolean; methodId?: string; previousCatalog: AntigravityAccountCatalog } | null = null;
   /** 同一进程内的实时事件排序。 */
   private sequence = 0;
 
@@ -299,6 +349,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     private readonly options: AntigravityRuntimeOptions,
   ) {
     this.kind = options.kind ?? 'antigravity';
+    if (this.kind === 'codebuddy') this.codeBuddyAccounts = readCodeBuddyAccountStore(this.probeDirectory);
   }
 
   private get connection(): AcpConnection | undefined {
@@ -313,7 +364,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
 
   /** 读取缓存的状态，无副作用。 */
   readAccount(): AntigravityAccountCatalog {
-    return this.catalog;
+    return this.withCodeBuddyCatalogExtras(this.catalog);
   }
 
   /** 只有通过账号检查的目录可以供模型选择器使用。 */
@@ -348,11 +399,37 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
   }
 
   /** 在后台推进官方浏览器授权，界面可以取消。 */
-  beginLogin(): AntigravityAccountCatalog {
-    if (!this.accountOperation && ![...this.sessions.values()].some((session) => session.run)) {
-      void this.checkAccount(true);
+  beginLogin(options: { newAccount?: boolean; methodId?: string } = {}): AntigravityAccountCatalog {
+    if (this.accountOperation || [...this.sessions.values()].some((session) => session.run)) return this.readAccount();
+    if (this.kind === 'codebuddy') {
+      const newAccount = options.newAccount === true;
+      const accountId = newAccount ? randomUUID() : this.codeBuddyAccounts.activeId;
+      this.codeBuddyLogin = {
+        accountId,
+        newAccount,
+        ...(options.methodId ? { methodId: options.methodId } : {}),
+        previousCatalog: this.readAccount(),
+      };
+      if (newAccount) prepareCodeBuddyAccountDirectory(this.probeDirectory, accountId);
     }
-    return this.catalog;
+    void this.checkAccount(true);
+    return this.readAccount();
+  }
+
+  /** 快速切换到已保存的 CodeBuddy 账号，凭据文件无需重新授权。 */
+  async switchAccount(accountId: string): Promise<AntigravityAccountCatalog> {
+    if (this.kind !== 'codebuddy') throw agyError('ASTRA_AGY_OPERATION_UNAVAILABLE', '此操作仅适用于 CodeBuddy 账号。');
+    if (this.accountOperation || [...this.sessions.values()].some((session) => session.run)) {
+      throw agyError('ASTRA_AGY_BUSY', '请等 CodeBuddy 当前操作或会话结束后再切换账号。');
+    }
+    const target = this.codeBuddyAccounts.accounts.find((account) => account.id === accountId);
+    if (!target) throw agyError('ASTRA_AGY_ACCOUNT_NOT_FOUND', '未找到要切换的 CodeBuddy 账号。');
+    if (this.codeBuddyAccounts.activeId === target.id) return this.refreshAccount();
+    this.codeBuddyAccounts.activeId = target.id;
+    saveCodeBuddyAccountStore(this.probeDirectory, this.codeBuddyAccounts);
+    this.setAccountCatalog({ status: 'checking', models: [] });
+    this.closeConnections();
+    return this.refreshAccount();
   }
 
   /** 取消正在等待的登录，不影响已建立的项目会话。 */
@@ -361,11 +438,24 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
       this.accountRevision++;
       this.installationAbort?.abort();
       this.accountOperation = null;
+      if (this.kind === 'codebuddy' && this.codeBuddyLogin) {
+        const login = this.codeBuddyLogin;
+        this.codeBuddyLogin = null;
+        if (login.newAccount) {
+          if (login.accountId !== defaultCodeBuddyAccountId) cleanupCodeBuddyAccountFiles(this.probeDirectory, login.accountId);
+          this.closeConnections();
+          if (login.previousCatalog.status === 'ready') {
+            this.setAccountCatalog({ status: 'checking', models: [] });
+            void this.refreshAccount().catch(() => undefined);
+          } else this.setAccountCatalog(login.previousCatalog);
+          return this.readAccount();
+        }
+      }
       const managedExecutable = this.managedExecutableHint();
-      this.setAccountCatalog({ status: managedExecutable ? 'sign_in_required' : 'missing_cli', models: [], managedExecutable });
+      this.setAccountCatalog({ status: managedExecutable ? 'sign_in_required' : 'missing_cli', models: [], ...(managedExecutable ? { managedExecutable } : {}) });
       this.closeConnections();
     }
-    return this.catalog;
+    return this.readAccount();
   }
 
   /** 提交 Astra 的接入退出后，释放当前连接、模型目录和验证链接。 */
@@ -634,6 +724,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     this.disposed = true;
     this.accountRevision++;
     this.installationAbort?.abort();
+    this.clearPendingCodeBuddyLogin();
     this.closeConnections();
     this.catalog = { status: 'idle', models: [] };
   }
@@ -660,11 +751,36 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     return () => this.listeners.delete(listener);
   }
 
+  /** 在新进程内用目标账号凭据文件完成浏览器授权，成功后再用活动账号探测模型。 */
+  private async loginCodeBuddy(revision: number): Promise<void> {
+    const login = this.codeBuddyLogin;
+    if (!login) return;
+    const connection = await this.connect(`codebuddy-login:${randomUUID()}`, this.probeDirectory, this.codeBuddyLoginAuthFile());
+    try {
+      if (revision !== this.accountRevision) return;
+      const methodId = this.chooseCodeBuddyLoginMethod(connection, login.methodId);
+      if (!methodId) throw agyError('ASTRA_AGY_PROTOCOL', 'CodeBuddy CLI 未提供可用的登录方式。');
+      const result = record(await connection.request('authenticate', { methodId }, 10 * 60_000));
+      if (revision !== this.accountRevision) return;
+      const meta = record(result._meta);
+      let info = sanitizeCodeBuddyUserInfo(meta['codebuddy.ai/userinfo']);
+      if (!info) info = await this.readCodeBuddyUserInfo(connection);
+      if (!info) throw agyError('ASTRA_AGY_AUTH_REQUIRED', 'CodeBuddy 登录未返回账号信息，请重试。');
+      connection.close();
+      if (revision !== this.accountRevision) return;
+      this.completeCodeBuddyLogin(info, methodId);
+    } finally {
+      connection.close();
+    }
+  }
+
   /** 登录走官方个人账号，后台探测期间保留已有的可用目录。 */
   private checkAccount(login: boolean, background = false): Promise<AntigravityAccountCatalog> {
     const revision = ++this.accountRevision;
     const needsInstallation = login && !readManagedCli(this.kind, this.probeDirectory);
     if (!background && (login || this.catalog.status !== 'ready')) this.catalog = needsInstallation ? { status: 'installing', models: [], installation: { stage: 'preparing' } } : { status: login ? 'signing_in' : 'checking', models: [] };
+    /** CodeBuddy 登录会切换凭据文件，先关闭旧连接，避免复用旧账号的进程环境。 */
+    if (login && this.kind === 'codebuddy') this.closeConnections();
     const operation = (async () => {
       /** 同一连接的诊断也用于识别授权或建探测会话时的验证要求。 */
       let connection: AcpConnection | undefined;
@@ -681,17 +797,25 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
           } finally {
             if (this.installationAbort === abort) this.installationAbort = null;
           }
-          if (revision !== this.accountRevision) return this.catalog;
+          if (revision !== this.accountRevision) return this.readAccount();
           this.catalog = { status: 'signing_in', models: [] };
         }
+        if (login && this.kind === 'codebuddy') {
+          await this.loginCodeBuddy(revision);
+          if (revision !== this.accountRevision) return this.readAccount();
+        }
         connection = await this.connect();
-        if (revision !== this.accountRevision) return this.catalog;
-        /** CodeBuddy 复用本机已授权账号，login 只负责准备受管 CLI，不走 Google 浏览器授权。 */
+        if (revision !== this.accountRevision) return this.readAccount();
         if (login && this.kind === 'antigravity') {
           if (!this.authMethods.some((item) => record(item).id === googleLoginMethod)) throw agyError('ASTRA_AGY_PROTOCOL', '请更新 Antigravity CLI 以使用个人 Google 账号登录。');
           await connection.request('authenticate', { methodId: googleLoginMethod }, 5 * 60_000);
-          if (revision !== this.accountRevision) return this.catalog;
+          if (revision !== this.accountRevision) return this.readAccount();
           this.googleAccountSelected = true;
+        }
+        if (this.kind === 'codebuddy') {
+          const info = await this.readCodeBuddyUserInfo(connection);
+          if (info) this.syncActiveCodeBuddyUserInfo(info);
+          if (revision !== this.accountRevision) return this.readAccount();
         }
         const probe = record(await connection.request('session/new', { cwd: this.probeDirectory, mcpServers: [] }));
         const verification = await connection.readVerification();
@@ -722,6 +846,14 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
       } catch (error) {
         const verification = login || this.googleAccountSelected ? await connection?.readVerification() : null;
         if (revision === this.accountRevision) {
+          if (this.kind === 'codebuddy' && this.codeBuddyLogin?.newAccount) {
+            /** 添加新账号失败时保留原账号，不改变当前可用状态。 */
+            const login = this.clearPendingCodeBuddyLogin();
+            const previous = login?.previousCatalog ?? this.readAccount();
+            this.setAccountCatalog({ ...previous, message: error instanceof Error ? error.message : previous.message });
+            return this.readAccount();
+          }
+          if (this.kind === 'codebuddy') this.clearPendingCodeBuddyLogin();
           if (verification) {
             this.googleAccountSelected = true;
             this.requireVerification([], verification.url);
@@ -730,23 +862,23 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
           this.verificationUrl = null;
           const code = record(error).code;
           if (background && this.catalog.status === 'ready' && code !== 'ASTRA_AGY_AUTH_REQUIRED') return this.catalog;
-          const managedExecutable = code === 'ASTRA_AGY_AUTH_REQUIRED' ? this.managedExecutableHint() : undefined;
+          const managedExecutable = this.kind === 'antigravity' && code === 'ASTRA_AGY_AUTH_REQUIRED' ? this.managedExecutableHint() : undefined;
           this.setAccountCatalog({
             status: code === 'ASTRA_AGY_MISSING' ? 'missing_cli' : code === 'ASTRA_AGY_AUTH_REQUIRED' ? 'sign_in_required' : 'unavailable',
             models: [],
-            managedExecutable,
+            ...(managedExecutable ? { managedExecutable } : {}),
             message:
               this.kind === 'codebuddy' && code === 'ASTRA_AGY_AUTH_REQUIRED'
-                ? managedExecutable
-                  ? `请在终端运行 "${managedExecutable}" 并完成腾讯账号登录。`
-                  : '请在终端运行 codebuddy 并完成腾讯账号登录。'
+                ? error instanceof Error && error.message && !error.message.includes('终端')
+                  ? error.message
+                  : 'CodeBuddy 登录未完成，请重试。'
                 : error instanceof Error
                   ? error.message
                   : undefined,
           });
         }
       }
-      return this.catalog;
+      return this.readAccount();
     })();
     this.accountOperation = operation;
     void operation.finally(() => {
@@ -793,8 +925,170 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
   /** 检查结果、账号退出和连接中断都使各窗口重新读取同一份目录。 */
   private setAccountCatalog(catalog: AntigravityAccountCatalog): void {
     const previous = this.catalog;
-    this.catalog = catalog;
-    if (catalog.status !== previous.status || catalog.verificationAvailable !== previous.verificationAvailable || JSON.stringify(catalog.models) !== JSON.stringify(previous.models)) this.options.onAccountCatalogChanged();
+    const next = this.withCodeBuddyCatalogExtras(catalog);
+    this.catalog = next;
+    if (
+      next.status !== previous.status ||
+      next.verificationAvailable !== previous.verificationAvailable ||
+      JSON.stringify(next.models) !== JSON.stringify(previous.models) ||
+      JSON.stringify(next.account) !== JSON.stringify(previous.account) ||
+      JSON.stringify(next.accounts) !== JSON.stringify(previous.accounts) ||
+      JSON.stringify(next.loginMethods) !== JSON.stringify(previous.loginMethods) ||
+      next.loginMethod !== previous.loginMethod
+    )
+      this.options.onAccountCatalogChanged();
+  }
+
+  /** 从 ACP initialize 结果读取可用的 CodeBuddy 登录方式。 */
+  private codeBuddyLoginMethods(source: unknown[] = this.authMethods): CodeBuddyLoginMethod[] {
+    return source.flatMap((item) => {
+      const method = record(item);
+      if (typeof method.id !== 'string' || !method.id) return [];
+      return [
+        {
+          id: method.id,
+          name: typeof method.name === 'string' && method.name ? method.name : method.id,
+          ...(typeof method.description === 'string' && method.description ? { description: method.description } : {}),
+        },
+      ];
+    });
+  }
+
+  /** 优先沿用已保存的登录方式；首次登录优先微信，其次 Google/GitHub。 */
+  private preferredCodeBuddyLoginMethod(methods: CodeBuddyLoginMethod[]): string | undefined {
+    const saved = this.codeBuddyAccounts.preferredLoginMethod;
+    if (saved && methods.some((method) => method.id === saved)) return saved;
+    for (const id of ['internal', 'external']) if (methods.some((method) => method.id === id)) return id;
+    return methods.find((method) => method.id !== 'iOA')?.id ?? methods[0]?.id;
+  }
+
+  /** 把已保存账号和登录方式附在目录上，供设置页切换。 */
+  private codeBuddyCatalogExtras(): Pick<AntigravityAccountCatalog, 'account' | 'accounts' | 'loginMethods' | 'loginMethod'> {
+    if (this.kind !== 'codebuddy') return {};
+    const store = this.codeBuddyAccounts;
+    const accounts: CodeBuddySavedAccount[] = store.accounts.map((entry) => ({
+      id: entry.id,
+      name: entry.name,
+      ...(entry.authType ? { authType: entry.authType } : {}),
+      ...(entry.enterpriseName ? { enterpriseName: entry.enterpriseName } : {}),
+      ...(entry.id === store.activeId ? { active: true } : {}),
+    }));
+    const active = accounts.find((entry) => entry.active);
+    const methods = this.codeBuddyLoginMethods();
+    const loginMethod = this.preferredCodeBuddyLoginMethod(methods);
+    return {
+      ...(active
+        ? {
+            account: {
+              id: active.id,
+              name: active.name,
+              ...(active.authType ? { authType: active.authType } : {}),
+              ...(active.enterpriseName ? { enterpriseName: active.enterpriseName } : {}),
+            },
+          }
+        : {}),
+      accounts,
+      ...(methods.length ? { loginMethods: methods } : {}),
+      ...(loginMethod ? { loginMethod } : {}),
+    };
+  }
+
+  private withCodeBuddyCatalogExtras(catalog: AntigravityAccountCatalog): AntigravityAccountCatalog {
+    if (this.kind !== 'codebuddy') return catalog;
+    return { ...catalog, ...this.codeBuddyCatalogExtras() };
+  }
+
+  /** 当前活动账号的独立凭据文件；默认账号不设置覆盖，沿用官方 CLI 全局登录。 */
+  private activeCodeBuddyAuthFile(): string | undefined {
+    return this.kind === 'codebuddy' ? codeBuddyAccountAuthPath(this.probeDirectory, this.codeBuddyAccounts.activeId) : undefined;
+  }
+
+  /** 登录需要写入的凭据文件；添加新账号时它属于尚未保存的临时档案。 */
+  private codeBuddyLoginAuthFile(): string | undefined {
+    if (this.kind !== 'codebuddy') return undefined;
+    const login = this.codeBuddyLogin;
+    const accountId = login?.newAccount ? login.accountId : this.codeBuddyAccounts.activeId;
+    return codeBuddyAccountAuthPath(this.probeDirectory, accountId);
+  }
+
+  /** 校验界面选择的登录方式，否则回落到保存值或默认顺序。 */
+  private chooseCodeBuddyLoginMethod(connection: AcpConnection, requested?: string): string | undefined {
+    const methods = this.codeBuddyLoginMethods(connection.authMethods);
+    if (requested && methods.some((method) => method.id === requested)) return requested;
+    return this.preferredCodeBuddyLoginMethod(methods);
+  }
+
+  /** 读取当前登录账号的非敏感信息；令牌等字段在解析时立即丢弃。 */
+  private async readCodeBuddyUserInfo(connection: AcpConnection): Promise<CodeBuddyUserInfo | null> {
+    try {
+      const result = record(await connection.request('_codebuddy.ai/getUserInfo', {}));
+      return sanitizeCodeBuddyUserInfo(result.userInfo);
+    } catch {
+      return null;
+    }
+  }
+
+  /** 登录成功后保存账号元数据；重复账号复用既有档案并替换凭据文件。 */
+  private completeCodeBuddyLogin(info: CodeBuddyUserInfo, methodId: string): void {
+    const store = this.codeBuddyAccounts;
+    const pending = this.codeBuddyLogin;
+    const originalId = pending?.newAccount ? pending.accountId : store.activeId;
+    let targetId = originalId;
+    let account = store.accounts.find((item) => item.id === originalId);
+    if (pending?.newAccount && info.key) {
+      const duplicate = store.accounts.find((item) => item.id !== originalId && item.key === info.key);
+      if (duplicate?.id === defaultCodeBuddyAccountId) {
+        /** 新登录仍是本机默认账号的同一用户时，不重复建立档案。 */
+        cleanupCodeBuddyAccountFiles(this.probeDirectory, originalId);
+        store.accounts = store.accounts.filter((item) => item.id !== originalId);
+        account = duplicate;
+        targetId = duplicate.id;
+      } else if (duplicate && promoteCodeBuddyAccountAuthFile(this.probeDirectory, originalId, duplicate.id)) {
+        store.accounts = store.accounts.filter((item) => item.id !== originalId);
+        account = duplicate;
+        targetId = duplicate.id;
+      }
+    }
+    if (!account) {
+      account = { id: targetId, name: info.name };
+      store.accounts.push(account);
+    }
+    Object.assign(account, {
+      name: info.name || account.name,
+      ...(info.key ? { key: info.key } : {}),
+      ...(info.authType ? { authType: info.authType } : {}),
+      ...(info.enterpriseName ? { enterpriseName: info.enterpriseName } : {}),
+      loginMethod: methodId,
+    });
+    store.activeId = account.id;
+    store.preferredLoginMethod = methodId;
+    this.codeBuddyLogin = null;
+    if (originalId !== targetId) cleanupCodeBuddyAccountFiles(this.probeDirectory, originalId);
+    saveCodeBuddyAccountStore(this.probeDirectory, store);
+  }
+
+  /** 正常探测时同步账号昵称等变化，不修改当前激活账号。 */
+  private syncActiveCodeBuddyUserInfo(info: CodeBuddyUserInfo): void {
+    const store = this.codeBuddyAccounts;
+    const account: CodeBuddyStoredAccount | undefined = store.accounts.find((item) => item.id === store.activeId);
+    if (!account) return;
+    if (account.name === (info.name || account.name) && account.key === (info.key ?? account.key) && account.authType === (info.authType ?? account.authType) && account.enterpriseName === (info.enterpriseName ?? account.enterpriseName))
+      return;
+    Object.assign(account, {
+      ...(info.name ? { name: info.name } : {}),
+      ...(info.key ? { key: info.key } : {}),
+      ...(info.authType ? { authType: info.authType } : {}),
+      ...(info.enterpriseName ? { enterpriseName: info.enterpriseName } : {}),
+    });
+    saveCodeBuddyAccountStore(this.probeDirectory, store);
+  }
+
+  /** 清理未完成的登录档案；已保存账号的旧凭据由 CLI 自己管理。 */
+  private clearPendingCodeBuddyLogin(): { accountId: string; newAccount: boolean; previousCatalog: AntigravityAccountCatalog } | null {
+    const login = this.codeBuddyLogin;
+    this.codeBuddyLogin = null;
+    if (login?.newAccount && login.accountId !== defaultCodeBuddyAccountId) cleanupCodeBuddyAccountFiles(this.probeDirectory, login.accountId);
+    return login;
   }
 
   /** CodeBuddy 受管 CLI 的完整路径：终端登录指引需要它，因为受管目录不在系统 PATH 中。 */
@@ -821,25 +1115,117 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     return this.connect(`codebuddy-session:${randomUUID()}`, cwd);
   }
 
-  private connect(historyStore: AcpConnectionKey = probeConnectionKey, cwd = this.probeDirectory): Promise<AcpConnection> {
+  private async cliEnvironment() {
+    const env = businessProcessEnvironment({ ...process.env, PATH: await resolveCliSearchPath() });
+    if (this.disposed) throw agyError('ASTRA_AGY_EXIT', 'Antigravity CLI 已关闭。');
+    for (const key of Object.keys(env)) {
+      if (/^(?:GOOGLE_(?:APPLICATION_CREDENTIALS|GEMINI_BASE_URL|CLOUD_.*)|AGY_ADC_AUTH)$/iu.test(key) || /(?:_API_KEY|_ACCESS_TOKEN)$/iu.test(key)) delete env[key];
+    }
+    return env;
+  }
+
+  /** 目录、会话和无状态生成使用同一官方 CLI 和本机授权。 */
+  private codeBuddyInvocation(args: string[], env: NodeJS.ProcessEnv, cwd: string, authFile = this.activeCodeBuddyAuthFile()) {
+    for (const key of Object.keys(env)) {
+      if (/^(?:CODEBUDDY_|ANTHROPIC_|CLAUDE_)/iu.test(key)) delete env[key];
+    }
+    /** 官方 CLI 通过该变量读写指定账号凭据；未指定时沿用本机全局登录。 */
+    if (authFile) env.CODEBUDDY_AUTH_FILE_PATH = authFile;
+    const executable = readManagedCodeBuddy(this.probeDirectory) ?? findExecutable('codebuddy', env, cwd);
+    if (!executable) throw agyError('ASTRA_AGY_MISSING', '未找到 CodeBuddy CLI，请在设置中安装或按腾讯官方文档安装。');
+    return resolveExecutableInvocation(executable, args, { env, cwd });
+  }
+
+  /** 只发送一次图文请求，不加载项目设置、工具或 MCP，不续接或保存 CLI 会话。 */
+  async generateCodeBuddyText(input: { model: string; system: string; prepare: (supportsImages: boolean) => Promise<{ prompt: string; images: AgentImageInput[] }>; signal: AbortSignal }): Promise<string> {
+    const { model, system, prepare, signal } = input;
+    signal.throwIfAborted();
+    if (this.kind !== 'codebuddy') throw new Error('CodeBuddy 不可用');
+    await this.requireAccount();
+    const revision = this.accountRevision;
+    const selected = this.readAvailableModels().find((item) => item.id === model);
+    if (!selected) throw new Error('所选 CodeBuddy 模型不可用');
+    const { prompt, images } = await prepare(selected.supportsImages === true);
+    signal.throwIfAborted();
+    if (images.length && !selected.supportsImages) throw new Error('所选 CodeBuddy 模型未声明支持图片');
+    const stdin = images.length
+      ? JSON.stringify({
+          type: 'user',
+          message: {
+            role: 'user',
+            content: [{ type: 'text', text: prompt }, ...images.map(({ data, mimeType }) => ({ type: 'image', source: { type: 'base64', media_type: mimeType, data } }))],
+          },
+        }) + '\n'
+      : prompt;
+    const cwd = this.probeDirectory;
+    const args = [
+      '--print',
+      '--model',
+      model,
+      ...(images.length ? ['--input-format', 'stream-json'] : []),
+      '--tools=',
+      '--strict-mcp-config',
+      '--setting-sources=',
+      '--settings',
+      JSON.stringify({ disableAllHooks: true, permissions: { deny: ['*'] } }),
+      '--no-session-persistence',
+      '--max-turns',
+      '1',
+      '--output-format',
+      'stream-json',
+      '--verbose',
+      '--system-prompt',
+      system,
+    ];
+    const env = await this.cliEnvironment();
+    // 下载或识别图片期间若切换账号，不能把这批来信交给新账号。
+    if (revision !== this.accountRevision || this.catalog.status !== 'ready') throw new Error('CodeBuddy 账号或模型目录已变更，请重新生成');
+    const invocation = this.codeBuddyInvocation(args, env, cwd);
+    signal.throwIfAborted();
+    // 私人来信仅经标准输入传递，错误信息不包含 CLI 输出或参数。
+    const output = await new Promise<string>((resolve, reject) => {
+      const child = execFile(
+        invocation.command,
+        invocation.args,
+        {
+          cwd,
+          env: invocation.env,
+          windowsHide: true,
+          windowsVerbatimArguments: invocation.windowsVerbatimArguments,
+          signal,
+          timeout: 60000,
+          killSignal: 'SIGKILL',
+          maxBuffer: 2 * 1024 * 1024,
+        },
+        (error, stdout) => {
+          if (error) reject(new Error('CodeBuddy 文本生成失败'));
+          else resolve(stdout);
+        },
+      );
+      child.stdin?.on('error', () => child.kill('SIGKILL'));
+      child.stdin?.end(stdin);
+    });
+    signal.throwIfAborted();
+    // init 使用目录原始 ID，后续消息可能使用服务端别名。仅接受确认该 ID 的单轮成功结果。
+    const events = output
+      .trim()
+      .split(/\r?\n/u)
+      .map((line) => record(JSON.parse(line)));
+    const init = events.find((event) => event.type === 'system' && event.subtype === 'init');
+    const result = events.at(-1);
+    if (init?.model !== model || result?.type !== 'result' || result.subtype !== 'success' || result.is_error !== false || typeof result.result !== 'string') throw new Error('CodeBuddy 未确认所选模型或生成结果');
+    return result.result;
+  }
+
+  private connect(historyStore: AcpConnectionKey = probeConnectionKey, cwd = this.probeDirectory, authFile = this.activeCodeBuddyAuthFile()): Promise<AcpConnection> {
     const connecting = this.connecting.get(historyStore);
     if (connecting) return connecting;
     const existing = this.connections.get(historyStore);
     if (existing) return Promise.resolve(existing);
     const operation = (async () => {
-      const env = businessProcessEnvironment({ ...process.env, PATH: await resolveCliSearchPath() });
-      if (this.disposed) throw agyError('ASTRA_AGY_EXIT', 'Antigravity CLI 已关闭。');
-      for (const key of Object.keys(env)) {
-        if (/^(?:GOOGLE_(?:APPLICATION_CREDENTIALS|GEMINI_BASE_URL|CLOUD_.*)|AGY_ADC_AUTH)$/iu.test(key) || /(?:_API_KEY|_ACCESS_TOKEN)$/iu.test(key)) delete env[key];
-      }
+      const env = await this.cliEnvironment();
       if (this.kind === 'codebuddy') {
-        for (const key of Object.keys(env)) {
-          if (/^(?:CODEBUDDY_|ANTHROPIC_|CLAUDE_)/iu.test(key)) delete env[key];
-        }
-        /** 优先使用 Astra 受管 CLI，未安装时仍复用用户通过官方脚本装在本机 PATH 的版本。 */
-        const executable = readManagedCodeBuddy(this.probeDirectory) ?? findExecutable('codebuddy', env, cwd);
-        if (!executable) throw agyError('ASTRA_AGY_MISSING', '未找到 CodeBuddy CLI，请在设置中安装或按腾讯官方文档安装。');
-        const invocation = resolveExecutableInvocation(executable, ['--acp'], { env, cwd });
+        const invocation = this.codeBuddyInvocation(['--acp'], env, cwd, authFile);
         const child = spawn(invocation.command, invocation.args, { cwd, env: invocation.env, windowsHide: true, windowsVerbatimArguments: invocation.windowsVerbatimArguments, stdio: 'pipe' });
         return this.initializeConnection(historyStore, child, null);
       }
@@ -893,7 +1279,9 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     try {
       const result = record(await connection.request('initialize', { protocolVersion: 1, clientInfo: { name: 'astra', version: '0.1.0' }, clientCapabilities: { elicitation: { form: {} } } }));
       if (result.protocolVersion !== 1) throw agyError('ASTRA_AGY_PROTOCOL', '当前 Antigravity CLI 的 ACP 协议不可用。');
-      if (historyStore === 'antigravity-cli') this.authMethods = Array.isArray(result.authMethods) ? result.authMethods : [];
+      const authMethods = Array.isArray(result.authMethods) ? result.authMethods : [];
+      connection.authMethods = authMethods;
+      if (historyStore === probeConnectionKey || this.kind === 'codebuddy') this.authMethods = authMethods;
       return connection;
     } catch (error) {
       connection.close();
@@ -903,9 +1291,10 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
 
   /** 只有已连通的官方 Google 账号才能创建会话。 */
   private async requireAccount(): Promise<AcpConnection> {
-    const account = this.catalog.status === 'ready' || this.catalog.status === 'verification_required' ? this.catalog : await this.refreshAccount();
+    let account = this.catalog.status === 'ready' || this.catalog.status === 'verification_required' ? this.catalog : await this.refreshAccount();
+    if (this.kind === 'codebuddy' && account.status === 'ready' && !this.connection) account = await this.refreshAccount();
     if (account.status === 'verification_required') throw antigravityVerificationError();
-    if (account.status !== 'ready' || !this.connection) throw agyError('ASTRA_AGY_AUTH_REQUIRED', account.message ?? (this.kind === 'codebuddy' ? '请先在终端运行 codebuddy 完成账号登录。' : '请在模型供应商中登录 Google 账号。'));
+    if (account.status !== 'ready' || !this.connection) throw agyError('ASTRA_AGY_AUTH_REQUIRED', account.message ?? (this.kind === 'codebuddy' ? '请在 CodeBuddy 账号卡片中重新登录。' : '请在模型供应商中登录 Google 账号。'));
     return this.connection;
   }
 
@@ -1132,12 +1521,12 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     if (record(error).code === 'ASTRA_AGY_VERIFICATION_REQUIRED') session.run.verificationNotice = null;
     this.endMessage(session);
     if (record(error).code === 'ASTRA_AGY_AUTH_REQUIRED') {
-      const managedExecutable = this.managedExecutableHint();
+      const managedExecutable = this.kind === 'antigravity' ? this.managedExecutableHint() : undefined;
       this.setAccountCatalog({
         status: 'sign_in_required',
         models: [],
-        managedExecutable,
-        message: this.kind === 'codebuddy' ? (managedExecutable ? `请在终端运行 "${managedExecutable}" 重新登录。` : '请在终端运行 codebuddy 重新登录。') : error!.message,
+        ...(managedExecutable ? { managedExecutable } : {}),
+        message: this.kind === 'codebuddy' ? 'CodeBuddy 登录已失效，请重新登录。' : error!.message,
       });
     }
     /** 上下文是即时读数，账本用量由 ACP 响应单独归一化。 */
@@ -1300,9 +1689,9 @@ function selectConfig(result: Record<string, unknown>, category: 'model' | 'mode
     .flatMap((item: unknown) => {
       const option = record(item);
       if (typeof option.value !== 'string' || !option.value || typeof option.name !== 'string') return [];
-      const credits = record(option._meta).credits;
+      const { credits, supportsImages } = record(option._meta);
       const rate = typeof credits === 'string' ? /^x(\d+(?:\.\d+)?) credits$/i.exec(credits)?.[1] : undefined;
-      return [{ id: option.value, name: option.name, ...(rate ? { creditRate: Number(rate) === 0 ? '免费' : `积分 ×${rate}` } : {}) }];
+      return [{ id: option.value, name: option.name, ...(typeof supportsImages === 'boolean' ? { supportsImages } : {}), ...(rate ? { creditRate: Number(rate) === 0 ? '免费' : `积分 ×${rate}` } : {}) }];
     });
   return { id: config.id, current: typeof config.currentValue === 'string' ? config.currentValue : null, options };
 }
@@ -1348,7 +1737,7 @@ function agyRpcError(error: { code: number; message: string }, kind: AcpAgentKin
     return agyError('ASTRA_AGY_QUOTA', '当前 CodeBuddy 模型额度已用尽或受到限流，请稍后重试或切换模型。');
   if (/quota|rate limit|resource.exhausted|429/i.test(error.message)) return agyError('ASTRA_AGY_QUOTA', `${name} 额度已用尽或受到限流，请稍后重试。`);
   if (/authentication required|unauthenticated/i.test(error.message) || (kind === 'antigravity' && error.code === -32000)) {
-    return agyError('ASTRA_AGY_AUTH_REQUIRED', kind === 'codebuddy' ? '请在终端运行 codebuddy 重新登录。' : '请重新登录 Google 账号。');
+    return agyError('ASTRA_AGY_AUTH_REQUIRED', kind === 'codebuddy' ? '请在 CodeBuddy 账号卡片中重新登录。' : '请重新登录 Google 账号。');
   }
   const detail = sanitizeAgyRpcDetail(error.message);
   return agyError('ASTRA_AGY_RPC', detail ? `${name} CLI 拒绝了请求：${detail}` : `${name} CLI 拒绝了请求。`);

@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, type ReactNode, type PointerEvent, type CSSProperties } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect, type ReactNode, type PointerEvent, type CSSProperties } from 'react';
 import { taskScheduleDate, taskScheduleDay } from '@astra/shared';
 import { CaretLeftIcon } from '@phosphor-icons/react/dist/csr/CaretLeft';
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight';
@@ -22,8 +22,23 @@ interface Props {
   loading: boolean;
   scopeFields: ReactNode;
 }
-type Gesture = { lastDelta?: number; pointer: number; item: ScheduleItem; works: Work[]; mode: Adjustment; day: number; x: number; top: number; positions: number[] };
+type Gesture = { lastDelta?: number; pointer: number; item: ScheduleItem; works: Work[]; mode: Adjustment; day: number; x: number; top: number; start: number; positions: number[] };
 const dateLabel = (d: number) => taskScheduleDate(d).slice(5).replace('-', '/');
+const weekdayWidth = 72;
+const weekendWidth = 60;
+const initialPastWeeks = 2;
+const initialFutureWeeks = 6;
+const extendWeeks = 4;
+const isWeekendDay = (d: number) => {
+  const day = new Date(taskScheduleDate(d) + 'T00:00:00Z').getUTCDay();
+  return day === 0 || day === 6;
+};
+const dayWidth = (d: number) => (isWeekendDay(d) ? weekendWidth : weekdayWidth);
+const daysWidth = (from: number, to: number) => {
+  let width = 0;
+  for (let d = from; d < to; d++) width += dayWidth(d);
+  return width;
+};
 const tint = (index: number) => ({ '--ps-color': ['var(--astra-accent)', '#16877c', '#8155cc', '#bc7026', '#3378b9'][index % 5] }) as CSSProperties;
 function difference(data: ScheduleData, item: ScheduleItem, work: Work[]): ScheduleData {
   const entries = { ...data.entries };
@@ -33,7 +48,17 @@ function difference(data: ScheduleData, item: ScheduleItem, work: Work[]): Sched
 }
 export function PersonalSchedule({ zh, items, projects, schedule, directory, identity, scopeFields, loading }: Props) {
   const { data } = schedule;
-  const [first, setFirst] = useState(() => planPeriod(todayForPlan(), 'week').first);
+  const [initial] = useState(() => {
+    const first = planPeriod(todayForPlan(), 'week').first;
+    return { first, rangeStart: first - initialPastWeeks * 7, rangeEnd: first + (initialFutureWeeks + 1) * 7 - 1 };
+  });
+  const [weekStart, setWeekStart] = useState(initial.first);
+  const [dateRange, setDateRange] = useState(() => ({ start: initial.rangeStart, end: initial.rangeEnd }));
+  const dateRangeRef = useRef(dateRange);
+  dateRangeRef.current = dateRange;
+  const pendingScrollTargetDay = useRef<number | null>(initial.first);
+  const pendingScrollLeftDelta = useRef(0);
+  const scrollFrame = useRef<number | null>(null);
   const [query, setQuery] = useState('');
   const [project, setProject] = useState('');
   const [code, setCode] = useState('');
@@ -50,12 +75,13 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
   const suppress = useRef(false);
   const backlog = useRef<{ item: ScheduleItem; work: Work } | null>(null);
   const today = taskScheduleDay(todayForPlan())!;
-  const days = Array.from({ length: 7 }, (_, k) => first + k);
-  const last = first + 6;
+  const weekDays = Array.from({ length: 7 }, (_, k) => weekStart + k);
+  const weekEnd = weekStart + 6;
+  const days = Array.from({ length: dateRange.end - dateRange.start + 1 }, (_, k) => dateRange.start + k);
   const current = preview?.next ?? data;
   const loads = loadDays(items, current);
-  const week = days.reduce((sum, d) => sum + (loads.get(d) ?? 0), 0);
-  const spare = days.filter((d) => d >= today).reduce((sum, d) => sum + Math.max(0, capacity(d, data.limit) - (loads.get(d) ?? 0)), 0);
+  const week = weekDays.reduce((sum, d) => sum + (loads.get(d) ?? 0), 0);
+  const spare = weekDays.filter((d) => d >= today).reduce((sum, d) => sum + Math.max(0, capacity(d, data.limit) - (loads.get(d) ?? 0)), 0);
   const active = items.filter((i) => !data.ignored[i.group]);
   const groups = new Map(directory);
   for (const i of items) if (i.group.startsWith('zt:')) groups.set(i.group, i.groupName);
@@ -78,8 +104,8 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
     const rows = shown(item),
       range = span(rows);
     if (!rows.length) continue;
-    const visible = range && range.start <= last && range.end >= first;
-    const original = item.start != null && item.end != null ? item.start <= last && item.end >= first : days.includes(item.end ?? item.start ?? NaN);
+    const visible = range && range.start <= dateRange.end && range.end >= dateRange.start;
+    const original = item.start != null && item.end != null ? item.start <= dateRange.end && item.end >= dateRange.start : days.includes(item.end ?? item.start ?? NaN);
     if (!visible && (!original || item.complete)) continue;
     if (!lanes.has(item.group)) lanes.set(item.group, []);
     lanes.get(item.group)!.push(item);
@@ -107,6 +133,76 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
     const timer = setTimeout(() => setMessage(''), 3600);
     return () => clearTimeout(timer);
   }, [message]);
+  useEffect(
+    () => () => {
+      if (scrollFrame.current != null) cancelAnimationFrame(scrollFrame.current);
+    },
+    [],
+  );
+  function firstVisibleDay(el: HTMLElement) {
+    const label = el.querySelector<HTMLElement>('.ps-head > div:first-child');
+    const cutoff = (label?.getBoundingClientRect().right ?? el.getBoundingClientRect().left) + 1;
+    const cells = Array.from(el.querySelectorAll<HTMLElement>('.ps-day'));
+    const index = cells.findIndex((cell) => cell.getBoundingClientRect().right > cutoff);
+    return index >= 0 ? dateRangeRef.current.start + index : null;
+  }
+  function extendRange(leftDays: number, rightDays: number) {
+    const current = dateRangeRef.current;
+    if (!leftDays && !rightDays) return;
+    const next = { start: current.start - leftDays, end: current.end + rightDays };
+    dateRangeRef.current = next;
+    if (leftDays) pendingScrollLeftDelta.current += daysWidth(next.start, current.start);
+    setDateRange(next);
+  }
+  function scrollToWeek(day: number) {
+    const target = planPeriod(taskScheduleDate(day), 'week').first;
+    const current = dateRangeRef.current;
+    const pad = extendWeeks * 7;
+    const left = target < current.start + 7 ? Math.max(pad, current.start - target + pad) : 0;
+    const right = target + 6 > current.end - 7 ? Math.max(pad, target + 6 - current.end + pad) : 0;
+    if (left || right) {
+      const next = { start: current.start - left, end: current.end + right };
+      dateRangeRef.current = next;
+      pendingScrollLeftDelta.current = 0;
+      pendingScrollTargetDay.current = target;
+      setDateRange(next);
+    } else {
+      pendingScrollTargetDay.current = null;
+      const el = board.current;
+      if (el) el.scrollLeft = daysWidth(current.start, target);
+    }
+    setWeekStart(target);
+  }
+  function handleBoardScroll() {
+    if (scrollFrame.current != null) return;
+    scrollFrame.current = requestAnimationFrame(() => {
+      scrollFrame.current = null;
+      const el = board.current;
+      if (!el) return;
+      const visible = firstVisibleDay(el);
+      if (visible != null) {
+        const monday = planPeriod(taskScheduleDate(visible), 'week').first;
+        setWeekStart((prev) => (prev === monday ? prev : monday));
+      }
+      const edge = 180;
+      const leftDays = el.scrollLeft < edge ? extendWeeks * 7 : 0;
+      const rightDays = el.scrollWidth - el.scrollLeft - el.clientWidth < edge ? extendWeeks * 7 : 0;
+      if (leftDays || rightDays) extendRange(leftDays, rightDays);
+    });
+  }
+  useLayoutEffect(() => {
+    const el = board.current;
+    if (!el) return;
+    if (pendingScrollLeftDelta.current) {
+      el.scrollLeft += pendingScrollLeftDelta.current;
+      pendingScrollLeftDelta.current = 0;
+      return;
+    }
+    const target = pendingScrollTargetDay.current;
+    if (target == null || target < dateRange.start || target > dateRange.end) return;
+    pendingScrollTargetDay.current = null;
+    el.scrollLeft = daysWidth(dateRange.start, target);
+  }, [dateRange.start, dateRange.end]);
   function save(next: ScheduleData) {
     if (schedule.save(next)) {
       setDialog(null);
@@ -140,7 +236,7 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
     const apply = () => {
       if (!save(next)) return;
       const range = span(work);
-      if (range && (range.start > last || range.end < first)) setFirst(planPeriod(taskScheduleDate(range.start), 'week').first);
+      if (range && (range.start > dateRangeRef.current.end || range.end < dateRangeRef.current.start)) scrollToWeek(range.start);
       setHidden((prev) => {
         const open = new Set(prev);
         open.delete(item.id);
@@ -152,7 +248,7 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
     else apply();
   }
   function edit(item: ScheduleItem, work: Work, d?: number) {
-    const day = d ?? days.find((x) => work.hours[x]) ?? (today >= first && today <= last ? today : first);
+    const day = d ?? days.find((x) => work.hours[x]) ?? (today >= weekStart && today <= weekEnd ? today : weekStart);
     setDialog({ type: 'edit', item, work, day });
   }
   function toggle(key: string) {
@@ -168,29 +264,33 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
     return Array.from(board.current?.querySelectorAll<HTMLElement>('.ps-day') ?? [], (el) => el.getBoundingClientRect());
   }
   function dayAt(x: number) {
-    return days[columns().findIndex((r) => r.left <= x && x < r.right)];
+    const index = columns().findIndex((r) => r.left <= x && x < r.right);
+    return index >= 0 ? dateRangeRef.current.start + index : undefined;
   }
   function begin(event: PointerEvent<HTMLButtonElement>, item: ScheduleItem, works: Work[], mode: Adjustment) {
     if (!event.isPrimary || event.button !== 0) return;
     suppress.current = false;
+    const start = dateRangeRef.current.start;
     const range = span(works)!;
-    const day = mode === 'move' ? (dayAt(event.clientX) ?? first) : range[mode];
+    const day = mode === 'move' ? (dayAt(event.clientX) ?? start) : range[mode];
     const positions = columns().map((rect) => (mode === 'move' ? (rect.left + rect.right) / 2 : mode === 'start' ? rect.left : rect.right));
-    gesture.current = { pointer: event.pointerId, item, works, mode, day, x: event.clientX, top: event.currentTarget.getBoundingClientRect().top, positions };
+    gesture.current = { pointer: event.pointerId, item, works, mode, day, x: event.clientX, top: event.currentTarget.getBoundingClientRect().top, start, positions };
     event.currentTarget.setPointerCapture(event.pointerId);
   }
   function movement(event: PointerEvent<HTMLDivElement>, done: boolean) {
     const state = gesture.current;
     if (!state || state.pointer !== event.pointerId) return;
-    const { item, works, mode, day, positions, top } = state;
+    const { item, works, mode, day, positions, top, start } = state;
+    const index = day - start;
+    if (index < 0 || index >= positions.length) return;
     const dx = event.clientX - state.x;
     if (Math.abs(dx) > 4) suppress.current = true;
-    const x = positions[day - first] + dx;
+    const x = positions[index] + dx;
     let k = 0;
-    while (k < 6 && x > (positions[k] + positions[k + 1]) / 2) k++;
-    if (mode !== 'move' && k === 6 && x > positions[6]) k += Math.round((x - positions[6]) / (positions[6] - positions[5]));
-    if (mode !== 'move' && k === 0 && x < positions[0]) k -= Math.round((positions[0] - x) / (positions[1] - positions[0]));
-    const delta = first + k - day;
+    while (k < positions.length - 1 && x > (positions[k] + positions[k + 1]) / 2) k++;
+    if (mode !== 'move' && k === positions.length - 1 && x > positions[positions.length - 1]) k += Math.round((x - positions[positions.length - 1]) / dayWidth(start + positions.length - 1));
+    if (mode !== 'move' && k === 0 && x < positions[0]) k -= Math.round((positions[0] - x) / dayWidth(start));
+    const delta = start + k - day;
     if (!done) {
       if (!suppress.current || state.lastDelta === delta) return;
       state.lastDelta = delta;
@@ -207,7 +307,7 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
   }
   function bar(item: ScheduleItem, works: Work[], summary: boolean) {
     const range = span(works);
-    if (!range || range.end < first || range.start > last) return null;
+    if (!range || range.end < dateRange.start || range.start > dateRange.end) return null;
     const { start, end } = range;
     const name = summary || !works[0].project ? item.title : workName(works[0], projects, zh);
     const label = name + ' · ' + dateLabel(start) + ' – ' + dateLabel(end) + ' · ' + sumHours(works) + ' h';
@@ -233,9 +333,9 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
     return (
       <div
         className={'ps-bar' + (summary ? ' ps-summary' : '') + (item.end != null && end > item.end ? ' ps-late' : '')}
-        style={{ gridColumn: Math.max(start, first) - first + 2 + ' / ' + (Math.min(end, last) - first + 3) }}
-        data-left={start < first || undefined}
-        data-right={end > last || undefined}
+        style={{ gridColumn: Math.max(start, dateRange.start) - dateRange.start + 2 + ' / ' + (Math.min(end, dateRange.end) - dateRange.start + 3) }}
+        data-left={start < dateRange.start || undefined}
+        data-right={end > dateRange.end || undefined}
       >
         <button
           title={label + '\n' + details}
@@ -291,7 +391,7 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
         {days.map((d, k) => {
           const reference = !child && item.start != null && item.end != null && d >= item.start && d <= item.end;
           return (
-            <div className="ps-cell" key={d} style={{ gridColumn: k + 2 }} data-today={d === today || undefined} data-active={target === d || undefined} data-weekend={k >= 5 || undefined}>
+            <div className="ps-cell" key={d} style={{ gridColumn: k + 2 }} data-today={d === today || undefined} data-active={target === d || undefined} data-weekend={isWeekendDay(d) || undefined}>
               {!summary && (
                 <button aria-label={name + ' ' + taskScheduleDate(d)} onClick={() => edit(item, w, d)}>
                   +
@@ -313,6 +413,8 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
   }
   const ignored = Array.from(groups.keys()).filter((k) => data.ignored[k]).length;
   const counts = Array.from(lanes.values()).flat().length;
+  const weeks = Math.max(1, Math.round(days.length / 7));
+  const gridTemplate = `var(--label) repeat(${weeks}, ${Array.from({ length: 5 }, () => weekdayWidth + 'px').join(' ')} ${weekendWidth}px ${weekendWidth}px)`;
   return (
     <section className="ps" aria-label={zh ? '我的排期' : 'My schedule'}>
       <div className="task-plan-toolbar ps-tools">
@@ -340,14 +442,14 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
         {scopeFields}
       </div>
       <div className="ps-line ps-nav">
-        <Button aria-label={zh ? '上一周' : 'Previous week'} onClick={() => setFirst(first - 7)}>
+        <Button aria-label={zh ? '上一周' : 'Previous week'} onClick={() => scrollToWeek(weekStart - 7)}>
           <CaretLeftIcon />
         </Button>
-        <Button aria-label={zh ? '下一周' : 'Next week'} onClick={() => setFirst(first + 7)}>
+        <Button aria-label={zh ? '下一周' : 'Next week'} onClick={() => scrollToWeek(weekStart + 7)}>
           <CaretRightIcon />
         </Button>
-        <strong>{formatPlanRange({ startDate: taskScheduleDate(first), endDate: taskScheduleDate(last) }, zh ? 'zh-CN' : 'en-US', true)}</strong>
-        <Button onClick={() => setFirst(planPeriod(todayForPlan(), 'week').first)}>{zh ? '本周' : 'This week'}</Button>
+        <strong>{formatPlanRange({ startDate: taskScheduleDate(weekStart), endDate: taskScheduleDate(weekEnd) }, zh ? 'zh-CN' : 'en-US', true)}</strong>
+        <Button onClick={() => scrollToWeek(planPeriod(todayForPlan(), 'week').first)}>{zh ? '本周' : 'This week'}</Button>
         <div className="ps-right" />
         <Button onClick={() => setDialog({ type: 'scope' })}>
           {zh ? '排期范围' : 'Scope'}
@@ -380,6 +482,8 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
         <div
           className="ps-board"
           ref={board}
+          style={{ '--ps-columns': gridTemplate } as CSSProperties}
+          onScroll={handleBoardScroll}
           onPointerMove={(e) => movement(e, false)}
           onPointerUp={(e) => movement(e, true)}
           onPointerCancel={cancel}
@@ -407,19 +511,25 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
               <b>
                 {week} / {data.limit * 5} h
               </b>
-              <small>{last < today ? (zh ? '历史排期' : 'Past week') : (zh ? '剩余可排 ' : 'Available ') + spare + ' h'}</small>
+              <small>{weekEnd < today ? (zh ? '历史排期' : 'Past week') : (zh ? '剩余可排 ' : 'Available ') + spare + ' h'}</small>
             </div>
-            {days.map((d, k) => {
-              const h = loads.get(d) ?? 0,
-                limit = capacity(d, data.limit);
+            {days.map((d) => {
+              const h = loads.get(d) ?? 0;
+              const limit = capacity(d, data.limit);
+              const dow = new Date(taskScheduleDate(d) + 'T00:00:00Z').getUTCDay();
+              const weekend = dow === 0 || dow === 6;
               return (
-                <div key={d} className="ps-day" data-today={d === today || undefined} data-weekend={k > 4 || undefined} data-active={target === d || undefined} data-over={h > limit || undefined}>
-                  <span>{d === today ? (zh ? '今天' : 'Today') : zh ? '周' + '一二三四五六日'[k] : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][k]}</span> <b>{Number(taskScheduleDate(d).slice(-2))}</b>
-                  <small>{h || limit ? h + ' / ' + limit + ' h' : zh ? '休息' : 'Off'}</small>
-                  <div>
-                    <i style={{ width: Math.min(100, (h * 100) / (limit || 0.01)) + '%' }} />
-                  </div>
-                  <small>{h > limit ? (zh ? '超出 ' : 'Over ') + (h - limit) + ' h' : h && h === limit ? (zh ? '已排满' : 'Full') : ''}</small>
+                <div key={d} className="ps-day" data-today={d === today || undefined} data-weekend={weekend || undefined} data-active={target === d || undefined} data-over={h > limit || undefined}>
+                  <span>{d === today ? (zh ? '今天' : 'Today') : zh ? '周' + '日一二三四五六'[dow] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dow]}</span> <b>{Number(taskScheduleDate(d).slice(-2))}</b>
+                  {!weekend && (
+                    <>
+                      <small>{h} / {limit} h</small>
+                      <div>
+                        <i style={{ width: Math.min(100, (h * 100) / (limit || 0.01)) + '%' }} />
+                      </div>
+                      <small>{h > limit ? (zh ? '超出 ' : 'Over ') + (h - limit) + ' h' : h && h === limit ? (zh ? '已排满' : 'Full') : ''}</small>
+                    </>
+                  )}
                 </div>
               );
             })}
@@ -431,7 +541,7 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
                   {hidden.has(id) ? <CaretRightIcon /> : <CaretDownIcon />}
                   <b>{rows[0].groupName}</b>
                   <small>{rows.length}</small>
-                  <small className="ps-right">{rows.reduce((n, i) => n + sumHours(shown(i), first, last), 0)} h</small>
+                  <small className="ps-right">{rows.reduce((n, i) => n + sumHours(shown(i), dateRange.start, dateRange.end), 0)} h</small>
                 </button>
                 {groups.has(id) && (
                   <button className="ps-ignore" onClick={() => setDialog({ type: 'scope', exclude: id })}>
@@ -530,7 +640,7 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
           items={items}
           groups={groups}
           projects={projects}
-          first={first}
+          first={weekStart}
           loads={loads}
           data={data}
           zh={zh}

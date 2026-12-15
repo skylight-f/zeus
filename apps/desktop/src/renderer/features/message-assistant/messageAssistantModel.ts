@@ -57,7 +57,7 @@ export function replyStyles(zh: boolean) {
 }
 
 /** 手动交接只包含当前原文和用户写下的说明，不拼入其他会话、联系人或项目资料。 */
-export function buildReplyRequest(message: InboxMessage, prefs: Preferences, zh: boolean) {
+export function buildReplyRequest(message: InboxMessage, prefs: Pick<Preferences, 'style' | 'instruction'>, zh: boolean) {
   const style = replyStyles(zh).find((item) => item.value === prefs.style)?.label;
   return [
     zh

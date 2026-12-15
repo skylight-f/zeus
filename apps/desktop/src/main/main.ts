@@ -61,7 +61,6 @@ import { waitForSavedWindowDisplay } from './windowRestoration.js';
 import { createPersistentWindow } from './persistentWindow.js';
 import { createGitDeliveryWindowPresentation } from './gitDeliveryWindowPresentation.js';
 import { activeSystemWindow, registerSystemWindowIpc, systemWindowChrome, systemWindowOpenHandler, trackSystemWindowAppearance } from './systemWindows.js';
-import { registerConversationAudio } from './conversationAudio.js';
 import { resolveTestDisplayPlacement } from './testDisplayPlacement.js';
 import {
   buildTaskAttachmentPreviewDataUrl,
@@ -1821,11 +1820,6 @@ function sanitizeRendererRuntimeLogDetail(message: unknown): string {
 
 function setupIpc(): void {
   registerSystemWindowIpc();
-  registerConversationAudio(nativeDesktopHelperPath('AstraConversationAudio'), (event) => {
-    /** Only the main frame of a conversation-capable Astra window may request the tap. */
-    const window = BrowserWindow.fromWebContents(event.sender);
-    return Boolean(window && windows.has(window) && event.senderFrame === event.sender.mainFrame && !readOnlyValidationDescriptor);
-  });
   ipcMain.handle('astra:conversation-store-migration:get-status', () => {
     if (dataRootPreparationError !== undefined) return null;
     return readUnifiedConversationStoreMigrationStatus(activeAstraDataLayout());

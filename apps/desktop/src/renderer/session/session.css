@@ -219,8 +219,8 @@
 /* ZEUS-0160：宽屏空闲区直接承载环境卡；右侧工作面或窄窗口继续使用顶部按钮。 */
 .session-codex-parity-v1 .session-quick-actions-surface[data-presentation='persistent'] {
   inline-size: 300px;
-  /* 顶部与正文首条消息对齐：正文列的 session-transcript 上内边距为 28px。 */
-  inset-block-start: 28px;
+  /* 顶部对齐会话主面板上沿，与左侧导航面板顶部保持同一水平线。 */
+  inset-block-start: 0;
   inset-inline: 16px auto;
   max-block-size: var(--session-quick-actions-available-height, calc(100vh - 90px));
   pointer-events: auto;
@@ -243,8 +243,21 @@
   z-index: 30;
 }
 
-.session-codex-parity-v1 .session-quick-actions-persistent-host:has(> .session-quick-actions-surface[data-presentation='persistent']:not([hidden])) {
+.session-codex-parity-v1 .session-primary-pane:has(.session-quick-actions-surface[data-presentation='persistent']:not([hidden])) .session-quick-actions-persistent-host {
   flex-basis: 332px;
+}
+/* 环境卡层相对会话主面板定位，右侧让出已展开的上下文工作面。 */
+.session-codex-parity-v1 .session-quick-actions-persistent-layer {
+  inset-block: 0;
+  inset-inline: auto var(--session-context-width, 0px);
+  inline-size: 332px;
+  pointer-events: none;
+  position: absolute;
+  z-index: 32;
+}
+/* 常驻卡进入顶栏高度后，标题和顶栏工具在卡片左侧收住，不伸入卡片下方。 */
+.session-codex-parity-v1 .session-sidecar-layout:has(.session-quick-actions-surface[data-presentation='persistent']:not([hidden])) > .session-thread-header {
+  padding-inline-end: 332px;
 }
 
 .session-codex-parity-v1 .session-quick-actions-card > [data-astra-primitive='collapsible'] > div > header,
@@ -2652,6 +2665,7 @@
   min-block-size: 0;
   min-inline-size: 0;
   overflow: hidden;
+  position: relative;
 }
 
 /* 仅改变同一组节点的排列方向，切换位置不卸载终端或正文。 */
@@ -14311,14 +14325,6 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 .session-codex-parity-v1 button.session-navigation-tick:focus-visible {
   outline: 1px solid var(--session-text-muted);
   outline-offset: 1px;
-}
-
-/* 系统播放仅驱动静置的刻度。悬停、焦点和摘录继续使用对应的导航反馈。 */
-@media (prefers-reduced-motion: no-preference) {
-  .session-codex-parity-v1 .session-navigation-rail[data-audio-playing]:not(:hover, :has(:focus-visible, [data-preview])) .session-navigation-tick > span {
-    transform: scaleX(calc((6 + 20 * var(--conversation-audio-level, 0)) / 26));
-    transition: opacity 160ms ease-out;
-  }
 }
 
 /* 门户继承主题；固定宽度与淡入位移避免内容切换缩放或闪烁。 */

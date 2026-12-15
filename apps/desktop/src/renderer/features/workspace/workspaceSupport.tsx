@@ -283,6 +283,7 @@ export type NativeConversationAppClient = import('../../git/GitDeliveryRunContro
     | 'loadCodeBuddyAccount'
     | 'refreshCodeBuddyAccount'
     | 'startCodeBuddyLogin'
+    | 'switchCodeBuddyAccount'
     | 'cancelCodeBuddyLogin'
     | 'loadAntigravityAccount'
     | 'loadAntigravityVerification'

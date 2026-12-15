@@ -3693,7 +3693,7 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
                   ) : null}
                 </div>
                 {/* 常驻环境卡与会话并排占位，让正文和输入框一起避让。 */}
-                <div ref={setQuickActionsPersistentHost} className="session-quick-actions-persistent-host" />
+                <div className="session-quick-actions-persistent-host" />
                 {props.conversation && contextPresent && contextWorkspace.kind !== 'none' ? (
                   <aside
                     className="session-browser-sidecar session-context-sidecar"
@@ -3938,6 +3938,8 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
         style={{ '--session-context-width': `${contextOpen ? resolvedBrowserTargetWidth : 0}px` } as CSSProperties}
       >
         {primaryPane}
+        {/* 常驻环境卡挂到会话主面板上沿，顶部与左侧导航面板对齐。 */}
+        {!legacy && props.conversation && props.state ? <div ref={setQuickActionsPersistentHost} className="session-quick-actions-persistent-layer" /> : null}
       </div>
       {(terminalMounted || terminalOpen) && terminalAvailable && props.terminalClient && props.conversation && props.projectPath ? (
         <SessionTerminalPanel

@@ -85,7 +85,6 @@ async function buildMacHelpers() {
     ['GitAskpass.swift', 'AstraGitAskpass', ['AppKit', 'Security']],
     ['UpdateProgressPanel.swift', 'AstraUpdateProgress', ['AppKit']],
     ['BrowserNativeMessagingHost.swift', 'AstraBrowserNativeHost', []],
-    ['ConversationAudio.swift', 'AstraConversationAudio', ['CoreAudio', 'Accelerate']],
     ['KnowledgeOCR.swift', 'AstraKnowledgeOCR', ['AppKit', 'ImageIO', 'PDFKit', 'Vision']],
   ];
   await mkdir(cacheRoot, { recursive: true });

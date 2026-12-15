@@ -1,8 +1,10 @@
-import { defaultMessageAiSettings, type InputSuggestionModelOption } from '@astra/shared';
+import type { MessageModels } from './useMessageModels.js';
+import { defaultMessageAiSettings } from '@astra/shared';
 import type { MessageAssistantApiClient } from './messageAssistantApiClient.js';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { PersonalScheduleAccount, MessageSourceSnapshot } from '@astra/shared';
 import { Button } from '../../ui/Button.js';
+import { SettingsModelSelect } from '../../settings/SettingsModelSelect.js';
 import { FormDialog } from '../../ui/FormDialog.js';
 import type { PersonalScheduleApiClient } from '../schedule/personalScheduleApiClient.js';
 import { sourceLabel, defaultPreferences, preferenceKey, replyStyles, type Preferences } from './messageAssistantModel.js';
@@ -18,6 +20,7 @@ export function MessageAssistantSettings({
   source,
   initial,
   first,
+  modelCatalog: { models, catalog, refreshed, refresh },
   onClose,
   onSave,
 }: {
@@ -26,33 +29,13 @@ export function MessageAssistantSettings({
   source: MessageSourceSnapshot | null;
   initial: Preferences;
   first: SettingsSection;
+  modelCatalog: MessageModels;
   onClose(): void;
   onSave(prefs: Preferences): Promise<void>;
 }) {
   const [clearing, setClearing] = useState(false);
   const [section, setSection] = useState(first);
   const [prefs, setPrefs] = useState(initial);
-  const [models, setModels] = useState<InputSuggestionModelOption[]>([]);
-  const [catalog, setCatalog] = useState<'loading' | 'ready' | 'failed'>('loading');
-  const [requiresLogin, setRequiresLogin] = useState(false);
-  const [reload, setReload] = useState(0);
-  useEffect(() => {
-    if (!client || section !== 'reply') return;
-    const controller = new AbortController();
-    setCatalog('loading');
-    void client
-      .loadMessageModels(reload > 0, controller.signal)
-      .then((result) => {
-        if (controller.signal.aborted) return;
-        setModels(result.items);
-        setRequiresLogin(!!result.codexLoginRequired);
-        setCatalog(result.items.length ? 'ready' : 'failed');
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setCatalog('failed');
-      });
-    return () => controller.abort();
-  }, [client, section, reload]);
   const [accounts, setAccounts] = useState<PersonalScheduleAccount[]>(source?.account ? [source.account] : []);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState(false);
@@ -94,7 +77,7 @@ export function MessageAssistantSettings({
   function flag(key: Flag, label: string) {
     return row(label, <input type="checkbox" checked={prefs[key]} onChange={(event) => change({ [key]: event.target.checked })} />);
   }
-  function choice(key: 'mergeSeconds' | 'style' | 'model' | 'alerts', label: string, options: { value: string; label: string }[]) {
+  function choice(key: 'mergeSeconds' | 'style' | 'alerts', label: string, options: { value: string; label: string }[]) {
     return row(
       label,
       <select value={prefs[key]} onChange={(event) => change({ [key]: event.target.value })}>
@@ -193,33 +176,45 @@ export function MessageAssistantSettings({
           {section === 'reply' && (
             <>
               {flag('automatic', zh ? '自动分析新消息并拟回复' : 'Analyze incoming messages')}
-              {choice('model', zh ? '分析模型' : 'Analysis model', [
-                { value: '', label: zh ? '选择模型' : 'Select model' },
-                ...(prefs.model && !models.some((m) => m.id === prefs.model) ? [{ value: prefs.model, label: prefs.model }] : []),
-                ...models.map((m) => ({ value: m.id, label: m.label })),
-              ])}
+              <div className="ma-option">
+                <span>{zh ? '全局默认模型' : 'Default model'}</span>
+                <SettingsModelSelect
+                  zh={zh}
+                  ariaLabel={zh ? '全局默认模型' : 'Default model'}
+                  placeholder={zh ? '选择模型' : 'Select model'}
+                  models={models}
+                  value={prefs.model}
+                  loading={catalog === 'loading'}
+                  disabled={!client}
+                  onChange={(model) => change({ model })}
+                />
+              </div>
               {catalog === 'loading' && <p>{zh ? '正在读取模型…' : 'Loading models…'}</p>}
-              {catalog === 'failed' && (
-                <p role="status">
-                  {requiresLogin ? (zh ? '请先登录 Codex，再刷新模型。' : 'Sign in to Codex and refresh.') : zh ? '暂时没有可用模型。请在设置中配置模型或安装并登录 Codex。' : 'Configure a model or install and sign in to Codex in Settings.'}
-                </p>
+              {catalog === 'failed' && <p role="status">{zh ? '暂时没有可用模型。请在设置中添加模型连接，或登录 Codex、CodeBuddy 后刷新。' : 'Add a model connection or sign in to Codex or CodeBuddy in Settings, then refresh.'}</p>}
+              {catalog === 'ready' && (refreshed || prefs.model.startsWith('codebuddy:')) && !models.some((item) => item.sourceId === 'codebuddy') && (
+                <p role="status">{zh ? '未找到 CodeBuddy 模型。请在「设置 → 模型供应商 → CodeBuddy」检查连接后刷新。' : 'No CodeBuddy models found. Check the connection in Settings → Model providers → CodeBuddy, then refresh.'}</p>
               )}
               {catalog !== 'loading' && (
-                <Button type="button" size="compact" onClick={() => setReload((v) => v + 1)}>
+                <Button type="button" size="compact" onClick={refresh}>
                   {zh ? '刷新模型列表' : 'Refresh models'}
                 </Button>
               )}
               {prefs.automatic && !prefs.model && <p role="alert">{zh ? '请选择模型后保存。' : 'Choose a model before saving.'}</p>}
               <p>
                 {zh
-                  ? '开启后，新收到或手动添加的消息会发给所选模型，包含同一来源最多 8 条来信、回复偏好和已开启的关联资料，可能产生费用。手动分析还包含备注和草稿。不会自动发送。'
-                  : 'The selected model receives up to eight incoming messages from the same source plus your preferences and enabled context. Manual analysis includes notes and draft. Charges may apply. Replies are never sent automatically.'}
+                  ? '开启后，新收到或手动添加的消息会发给所选模型，包含同一来源最近 8 条来信和 8 条已发或手动记录的回复、回复偏好和已开启的关联资料，可能产生费用。支持图片的模型接收原图，其他模型接收本机识别的文字。手动分析还包含备注和草稿。不会自动发送。'
+                  : 'The selected model receives up to eight incoming messages and eight sent or manually recorded replies from the same source plus your preferences and enabled context. Images are included when supported. Otherwise, locally recognized text is used. Manual analysis includes notes and draft. Charges may apply. Replies are never sent automatically.'}
               </p>
-              {choice('style', zh ? '回复风格' : 'Reply style', replyStyles(zh))}
+              {choice('style', zh ? '全局回复风格' : 'Default reply style', replyStyles(zh))}
               <label>
-                {zh ? '补充要求' : 'Instructions'}
+                {zh ? '全局补充要求' : 'Default instructions'}
                 <textarea rows={3} maxLength={500} value={prefs.instruction} onChange={(event) => change({ instruction: event.target.value })} placeholder={zh ? '例如，先确认需求范围，不承诺日期' : 'For example, clarify scope first.'} />
               </label>
+              <p>
+                {zh
+                  ? '聊天框可为每位联系人单独选择模型和风格。跟随全局时使用这里的设置，单独设置的风格会替代全局风格和补充要求。'
+                  : 'Set a model and style per contact in the reply box. A contact style replaces both the default style and instructions.'}
+              </p>
               {flag('learnStyle', zh ? '学习我的回复习惯' : 'Learn from my replies')}
               <p>
                 {zh

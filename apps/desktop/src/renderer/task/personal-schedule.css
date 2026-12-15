@@ -97,12 +97,15 @@
 .ps-board {
   flex: 1;
   isolation: isolate;
-  --label: clamp(212px, 22cqw, 340px);
+  overscroll-behavior-inline: contain;
+  scrollbar-gutter: stable;
+  --label: clamp(210px, 19cqw, 300px);
 }
 .ps-grid {
   display: grid;
-  grid-template-columns: var(--label) repeat(5, minmax(78px, 1fr)) repeat(2, minmax(64px, 0.75fr));
-  min-width: calc(var(--label) + 518px);
+  grid-template-columns: var(--ps-columns);
+  inline-size: max-content;
+  min-inline-size: 0;
 }
 .ps-grid > * {
   grid-row: 1;
@@ -119,7 +122,7 @@
   z-index: 2;
 }
 .ps-grid [data-weekend] {
-  background: var(--plan-subtle);
+  background: color-mix(in srgb, var(--astra-task-status-green, #2f9e67) 12%, var(--plan-surface));
 }
 .ps-grid [data-today] {
   background: color-mix(in srgb, var(--ps-accent) 6%, var(--plan-surface));
@@ -135,12 +138,12 @@
   background: var(--plan-surface);
 }
 .ps-head > div {
-  padding: 11px 5px;
+  padding: 11px 3px;
   text-align: center;
 }
 .ps-head > div:first-child {
   text-align: left;
-  padding: 12px 15px;
+  padding: 12px 13px;
 }
 .ps-head strong {
   margin-inline-end: 8px;
@@ -217,8 +220,8 @@
 .ps-name {
   display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 6px 9px;
+  gap: 4px;
+  padding: 6px 7px;
   min-height: 69px;
 }
 .ps .ps-name button:first-child {
@@ -304,7 +307,7 @@
   position: relative;
   align-self: center;
   height: 29px;
-  margin: 0 5px;
+  margin: 0 3px;
   z-index: 1;
   border: 0;
   border-radius: 6px;

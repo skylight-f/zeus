@@ -1,5 +1,5 @@
 import type { CodexServiceTierId } from '@astra/shared';
-import { createCodexAppServerManager, type CodexAppServerManager } from '@astra/ai-runtime';
+import { type AgentImageInput, createCodexAppServerManager, type CodexAppServerManager } from '@astra/ai-runtime';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -138,8 +138,8 @@ export interface CodexTextGenerationInput {
   modelRef: string;
   /** 当前生成场景的固定系统规则。 */
   system: string;
-  /** 当前生成场景提供的有界材料。 */
-  prompt: string;
+  /** 需要图片时，在同一进程核实实际型号后再读取来信或识别文字。 */
+  prompt: string | ((supportsImages: boolean) => Promise<{ prompt: string; images: AgentImageInput[] }>);
   /** 行内后缀需要保留衔接空格与换行；其他调用沿用首尾清理。 */
   preserveWhitespace?: boolean;
   /** 可选的目录推理档位；调用前再次核对支持范围。 */
@@ -247,6 +247,12 @@ export async function generateCodexText(input: CodexTextGenerationInput, options
       const account = await manager.readAccount();
       if (cancelled) throw new Error('提交说明生成已取消。');
       if (!account.signedIn && account.requiresOpenaiAuth) throw new Error('请先在 Astra 中登录 Codex。');
+      const modalities = model.raw.inputModalities ?? model.raw.input_modalities;
+      const supportsImages = Array.isArray(modalities) && modalities.includes('image');
+      const { prompt, images } = typeof input.prompt === 'string' ? { prompt: input.prompt, images: [] } : await input.prompt(supportsImages);
+      if (cancelled) throw new Error('生成已取消。');
+      if (images.length && !supportsImages) throw new Error('所选 Codex 模型未声明支持图片');
+      const parts = [{ type: 'text', text: prompt, text_elements: [] }, ...images.map(({ data, mimeType }) => ({ type: 'image', url: `data:${mimeType};base64,${data}` }))];
       progress('创建临时会话');
       const thread = await manager.startThread({
         model: model.model,
@@ -256,7 +262,7 @@ export async function generateCodexText(input: CodexTextGenerationInput, options
         approvalPolicy: 'never',
         sandbox: { type: 'readOnly', networkAccess: false },
         baseInstructions: input.system,
-        developerInstructions: '仅根据给定文本生成结果。不要调用任何工具，不读取文件、不访问网络、不执行命令。',
+        developerInstructions: '仅根据给定材料生成结果。不要调用任何工具，不读取文件、不访问网络、不执行命令。',
       });
       threadId = thread.id;
       if (cancelled) throw new Error('提交说明生成已取消。');
@@ -308,7 +314,7 @@ export async function generateCodexText(input: CodexTextGenerationInput, options
       progress('等待模型响应');
       armTimeout(options.timeoutMs ?? 80_000);
       const [, text] = await Promise.all([
-        manager.startTurn({ threadId, model: model.model, serviceTier: input.serviceTier ?? null, input: [{ type: 'text', text: input.prompt, text_elements: [] }], ...(effort ? { effort } : {}) }).then((turn) => {
+        manager.startTurn({ threadId, model: model.model, serviceTier: input.serviceTier ?? null, input: parts, ...(effort ? { effort } : {}) }).then((turn) => {
           if (stage === '等待模型响应') progress('请求已接受，等待生成');
           return turn;
         }),

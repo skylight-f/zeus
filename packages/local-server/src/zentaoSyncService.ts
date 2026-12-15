@@ -210,9 +210,15 @@ export function createZentaoSyncService(options: { credentials: ZentaoCredential
       const readPage = (page: number) => successfulRequest(instanceId, `${parent}/${collection}?page=${page}&limit=${maximumPageSize}`);
       const first = await readPage(1);
       const rows = extractRecords(first.payload, [collection, 'items']);
-      const envelope = isRecord(first.payload) && isRecord(first.payload.data) ? first.payload.data : first.payload;
-      const total = isRecord(envelope) ? readNonnegativeNumber(envelope.total) : null;
-      const pageSize = isRecord(envelope) ? readNonnegativeNumber(envelope.limit) || maximumPageSize : maximumPageSize;
+      const content = nestedPayloadCandidates(first.payload).find((candidate): candidate is Record<string, unknown> => {
+        if (!isRecord(candidate)) return false;
+        const records = candidate[collection];
+        return Array.isArray(records) || isRecord(records);
+      });
+      const pager = content && isRecord(content.pager) ? content.pager : {};
+      const envelope = content ?? (isRecord(first.payload) && isRecord(first.payload.data) ? first.payload.data : isRecord(first.payload) ? first.payload : {});
+      const total = readNonnegativeNumber(pager.recTotal) ?? readNonnegativeNumber(envelope.total);
+      const pageSize = readNonnegativeNumber(pager.recPerPage) || readNonnegativeNumber(envelope.limit) || maximumPageSize;
       await appendPlanPages(rows, total ?? rows.length, pageSize, async (page) => extractRecords((await readPage(page)).payload, [collection, 'items']));
       return { items: normalizePlanItems(input.kind, rows.slice(0, maximumRemoteItems), first.instance, { projectId, executionId }), truncated: (total ?? rows.length) > maximumRemoteItems };
     },
@@ -502,12 +508,23 @@ function extractRecords(payload: unknown, preferredKeys: string[]): Record<strin
   if (Array.isArray(payload)) return payload.filter(isRecord).slice(0, maximumRemoteItems);
   if (!isRecord(payload)) return [];
   for (const key of preferredKeys) {
-    const value = payload[key];
-    if (Array.isArray(value)) return value.filter(isRecord).slice(0, maximumRemoteItems);
+    const records = keyedRecordList(payload[key]);
+    if (records) return records;
   }
   if (Array.isArray(payload.data)) return payload.data.filter(isRecord).slice(0, maximumRemoteItems);
   if (isRecord(payload.data)) return extractRecords(payload.data, preferredKeys);
   return [];
+}
+
+// 部分禅道接口按对象编号返回字典而不是数组，统一展开成记录列表。
+function keyedRecordList(value: unknown): Record<string, unknown>[] | null {
+  if (Array.isArray(value)) return value.filter(isRecord).slice(0, maximumRemoteItems);
+  if (!isRecord(value)) return null;
+  const entries = Object.entries(value);
+  if (entries.length && !entries.every(([key]) => /^\d+$/u.test(key.trim()))) return null;
+  return entries
+    .flatMap(([key, candidate]) => (isRecord(candidate) ? [{ id: key.trim(), ...candidate }] : []))
+    .slice(0, maximumRemoteItems);
 }
 
 async function appendPlanPages(rows: Record<string, unknown>[], total: number, pageSize: number, readPage: (page: number) => Promise<Record<string, unknown>[]>): Promise<void> {

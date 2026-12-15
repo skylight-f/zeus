@@ -86,14 +86,18 @@ async function readPdf(bytes: Buffer, signal: AbortSignal, scan: boolean): Promi
   }
 }
 
+// 已校验的图片直接交给本机识别器，避免将未知扩展名的图片按文本解码。
+export async function recognizeLocalImage(bytes: Buffer, ocrExecutable: string | undefined, signal: AbortSignal) {
+  signal.throwIfAborted();
+  if (ocrExecutable) return recognize(ocrExecutable, 'image', bytes, signal);
+  const model = (await installedKnowledgeModels()).find(({ capabilities }) => capabilities?.includes('vision'))?.name;
+  if (!model) throw new Error('本机 Ollama 尚未安装视觉模型。');
+  return recognizeKnowledgeImage(model, bytes, signal);
+}
+
 export async function parseKnowledgeFile(bytes: Buffer, extension: string, ocrExecutable?: string, signal = AbortSignal.timeout(60_000)): Promise<string> {
   signal.throwIfAborted();
-  if (images.has(extension)) {
-    if (ocrExecutable) return recognize(ocrExecutable, 'image', bytes, signal);
-    const model = (await installedKnowledgeModels()).find(({ capabilities }) => capabilities?.includes('vision'))?.name;
-    if (!model) throw new Error('本机 Ollama 尚未安装视觉模型。');
-    return recognizeKnowledgeImage(model, bytes, signal);
-  }
+  if (images.has(extension)) return recognizeLocalImage(bytes, ocrExecutable, signal);
   if (extension === 'pdf') {
     if (!ocrExecutable) return readPdf(bytes, signal, true);
     try {

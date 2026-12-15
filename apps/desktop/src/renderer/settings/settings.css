@@ -2693,6 +2693,20 @@
   margin: 0;
   padding: 16px var(--settings-card-padding, 16px);
 }
+
+/* CodeBuddy 账号切换与登录方式选择沿用输入控件规格。 */
+.model-setup-actions .codebuddy-account-select,
+.model-setup-actions .codebuddy-login-method-select {
+  inline-size: auto;
+  min-block-size: var(--astra-control-height, 34px);
+  max-inline-size: 190px;
+  padding: 6px 10px;
+  border: 1px solid var(--astra-control-border);
+  border-radius: 10px;
+  background: var(--astra-control-bg);
+  color: var(--astra-product-text);
+  font-size: 13px;
+}
 .macos-ai-app :is(.model-provider-accounts, .model-setup-subscription) .model-setup-actions {
   display: flex;
   grid-column: 2;

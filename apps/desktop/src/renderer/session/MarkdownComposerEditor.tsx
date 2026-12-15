@@ -47,6 +47,8 @@ interface MarkdownComposerEditorProps {
   tokens: StructuredToken[];
   disabled?: boolean;
   autoFocus?: boolean;
+  /** 接收方有正文长度上限时，拒绝超长编辑，保留原有草稿。 */
+  maxLength?: number;
   ariaLabel: string;
   ariaKeyShortcuts?: string;
   placeholder: string;
@@ -212,6 +214,7 @@ export function MarkdownComposerEditor(props: MarkdownComposerEditorProps) {
       effects: options.current.reconfigure([
         EditorState.readOnly.of(Boolean(props.disabled)),
         EditorView.editable.of(!props.disabled),
+        props.maxLength === undefined ? [] : EditorState.changeFilter.of((transaction) => transaction.newDoc.length <= props.maxLength!),
         placeholder(props.suggestion ?? props.placeholder),
         EditorView.contentAttributes.of({
           role: 'textbox',
@@ -236,7 +239,7 @@ export function MarkdownComposerEditor(props: MarkdownComposerEditorProps) {
         }),
       ]),
     });
-  }, [props.disabled, props.placeholder, props.suggestion, props.completion, props.language, props.ariaLabel, props.ariaKeyShortcuts, props.listboxId, props.activeDescendant]);
+  }, [props.disabled, props.maxLength, props.placeholder, props.suggestion, props.completion, props.language, props.ariaLabel, props.ariaKeyShortcuts, props.listboxId, props.activeDescendant]);
 
   useLayoutEffect(() => {
     /** 本地输入的回显不替换文档；发送清空同时清理撤销，避免下一轮撤销恢复已发消息。 */

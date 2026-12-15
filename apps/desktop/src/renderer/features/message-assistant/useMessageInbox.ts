@@ -32,7 +32,7 @@ export function useMessageInbox(client: MessageAssistantApiClient | null, subscr
           ...next,
           threads: next.threads.map((item) => {
             const recent = existing?.get(item.id);
-            return { ...item, ...(recent ? { draft: recent.draft, notes: recent.notes } : {}), ...dirty.get(item.id) };
+            return { ...item, ...(recent ? { draft: recent.draft, notes: recent.notes, replyModel: recent.replyModel, replyStyle: recent.replyStyle } : {}), ...dirty.get(item.id) };
           }),
         };
       });
@@ -83,7 +83,7 @@ export function useMessageInbox(client: MessageAssistantApiClient | null, subscr
         savedRevision.current++;
         if (edits.current.get(id) === delta) edits.current.delete(id);
         setError(null);
-        if (delta.status !== undefined) await refresh();
+        if (delta.status !== undefined || delta.replyModel !== undefined || delta.replyStyle !== undefined) await refresh();
       } catch {
         // 发送失败的草稿留在编辑器，状态冲突则重新读取，避免误覆盖新消息。
         if (edits.current.get(id) === delta) {

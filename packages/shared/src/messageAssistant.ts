@@ -29,13 +29,28 @@ export interface MessageInput {
   text: string;
 }
 export interface MessageEntry extends MessageInput {
+  /** 图片按原始位置穿插在文本片段中。资源身份只由后台按消息序号解析。 */
+  imageParts?: string[];
   delivery?: MessageDelivery | null;
-  sentReply?: string | null;
   sequence: number;
   createdAt: number;
   conversationId: string;
 }
+export type MessageReplyStyle = Pick<MessageAiSettings, 'style' | 'instruction'>;
+
+/** 联系人只覆盖模型与措辞，自动分析、资料和提醒权限由账号统一控制。 */
+export function resolveMessageReplySettings(global: MessageAiSettings, contact: Pick<MessageEdits, 'replyModel' | 'replyStyle'>): MessageAiSettings {
+  return {
+    ...global,
+    model: contact.replyModel || global.model,
+    style: contact.replyStyle?.style ?? global.style,
+    instruction: contact.replyStyle?.instruction ?? global.instruction,
+  };
+}
+
 export interface MessageEdits {
+  replyModel: string;
+  replyStyle: MessageReplyStyle | null;
   status: 'pending' | 'later' | 'done' | 'ignored';
   projectId: string;
   notes: string;
@@ -44,6 +59,9 @@ export interface MessageEdits {
   libraryId: string;
 }
 export interface MessageThread extends MessageEntry, MessageEdits {
+  /** 最新来信仍是回复目标。若其后有回复，收件箱显示最后一条回复。 */
+  sentReply: string | null;
+  repliedAt: number | null;
   canReply: boolean;
   analysis: MessageAnalysis | null;
   analysisState?: MessageAnalysisState;
@@ -105,7 +123,7 @@ export const defaultMessageAiSettings: MessageAiSettings = {
 };
 export type MessageAnalysisState = 'waiting' | 'working' | 'failed' | 'idle';
 
-export type MessageDelivery = 'sent' | 'unknown' | 'sending';
+export type MessageDelivery = 'sent' | 'unknown' | 'sending' | 'local';
 export interface MessageHabits {
   count: number;
   summary: string;

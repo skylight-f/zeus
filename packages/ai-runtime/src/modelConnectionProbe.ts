@@ -5,6 +5,7 @@ import { openAIResponsesApi } from '@earendil-works/pi-ai/api/openai-responses.l
 import { Type } from 'typebox';
 import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript';
 import { userFacingErrorCause } from '@astra/shared';
+import type { AgentImageInput } from './agentRuntimeContracts.js';
 import { applyModelAuthentication, toPiModel } from './piSdkRuntimeDriver.js';
 import { resolvePiThinkingLevel, type ConfiguredModelCapability, type ConfiguredModelDefinition, type ModelCapabilityEvidence, type ModelCapabilityState, type ModelConnectionRecord, type PiThinkingLevel } from './modelConnectionCatalog.js';
 
@@ -286,6 +287,7 @@ export async function generateConfiguredModelText(
     system: string;
     /** 已授权发送的正文材料，不写入诊断日志。 */
     text: string;
+    images?: AgentImageInput[];
     /** 调用方的总取消边界。 */
     signal?: AbortSignal;
     /** 所选模型支持的推理档位。 */
@@ -350,8 +352,10 @@ export async function generateConfiguredModelText(
   };
   /** 用户的密钥只发往原模型连接，不发往输入文本中的网址。 */
   const authenticated = (applyModelAuthentication(options, input.model.authenticationScheme) ?? options) as SimpleStreamOptions;
+  if (input.images?.length && input.model.capability.imageInput.state !== 'supported') throw new Error('所选模型未声明支持图片');
+  const content = input.images?.length ? [{ type: 'text' as const, text: input.text }, ...input.images.map((image) => ({ type: 'image' as const, ...image }))] : input.text;
   try {
-    for await (const event of streamApiFor(model).streamSimple(model, normalizeContext({ systemPrompt: input.system, messages: [{ role: 'user', content: input.text, timestamp: Date.now() }] }), authenticated)) {
+    for await (const event of streamApiFor(model).streamSimple(model, normalizeContext({ systemPrompt: input.system, messages: [{ role: 'user', content, timestamp: Date.now() }] }), authenticated)) {
       if (event.type === 'text_delta') {
         if (textCharacters === 0 && event.delta.length > 0) observe({ event: 'provider_first_text' });
         textCharacters += event.delta.length;

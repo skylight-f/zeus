@@ -387,12 +387,6 @@ export function createDesktopApi(transport: DesktopTransport) {
     /** 收起菜单栏用量窗口。 */
     hideMenuBarUsage: () => transport.invoke('astra:menu-bar-usage:hide'),
     updateMenuBarUsageTray: (image: unknown) => transport.invoke('astra:menu-bar-usage:tray', image),
-    /** 可见刻度订阅只影响本窗口的采集生命周期，由 Electron 提供。 */
-    subscribeConversationAudio: transport.kind === 'electron-ipc' ? (active: boolean) => transport.invoke('astra:conversation-audio:subscribe', active) : undefined,
-    /** 输入仅包含频谱能量和音量，不包含音频样本。 */
-    onConversationAudioFrame: transport.kind === 'electron-ipc' ? (listener: (frame: { hzPerBin: number; rms: number; powers: string }) => void) => transport.subscribe('astra:conversation-audio:frame', listener) : undefined,
-    /** 采集不可用时刻度恢复静态样式。 */
-    onConversationAudioUnavailable: transport.kind === 'electron-ipc' ? (listener: () => void) => transport.subscribe('astra:conversation-audio:unavailable', listener) : undefined,
     /** 订阅菜单栏用量窗口的设置变化。 */
     onMenuBarUsageSettingsChanged: (listener: (settings: unknown) => void) => {
       const handler = (settings: unknown) => listener(settings);

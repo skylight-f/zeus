@@ -1068,9 +1068,20 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
   /** 消息助理只需要文本能力。用户主动刷新时才初始化尚未就绪的 Codex。 */
   server.get<{ Querystring: { refresh?: string } }>('/api/message-assistant/models', async (request) => {
     if (readOnlyValidation) return { items: [], warning: '只读模式下无法连接模型。' };
-    if (request.query.refresh !== '1') return loadTextGenerationModels(undefined, 'text');
-    const [custom, codex] = await Promise.all([loadTextGenerationModels(undefined, 'text', 'custom'), loadTextGenerationModels(undefined, 'text', 'codex')]);
-    return { ...codex, items: [...custom.items, ...codex.items] };
+    const refresh = request.query.refresh === '1';
+    const driver = settings.getJson('codebuddy.enabled') === true ? codeBuddyNativeCoordinator.antigravityDriver : null;
+    // 首次打开等待已接入账号的启动检查，手动刷新时重新读取权益。其他文本入口没有 CodeBuddy 派发能力。
+    const checkCodeBuddy = driver && (refresh || driver.readAccount().status === 'checking') ? driver.refreshAccount().catch(() => null) : null;
+    const [catalog, custom] = await Promise.all([loadTextGenerationModels(undefined, 'text', refresh ? 'codex' : undefined), refresh ? loadTextGenerationModels(undefined, 'text', 'custom') : null, checkCodeBuddy]);
+    const codeBuddy = (driver?.readAvailableModels() ?? []).map(({ id, name }) => ({
+      id: modelRef('codebuddy', id),
+      model: id,
+      label: `CodeBuddy · ${name}`,
+      sourceId: 'codebuddy',
+      sourceName: 'CodeBuddy',
+      displayName: name,
+    }));
+    return { ...catalog, items: [...(custom?.items ?? []), ...catalog.items, ...codeBuddy] };
   });
 
   const commitCodexPool = createCommitCodexPool();
@@ -2087,34 +2098,78 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
   registerAntigravityAccountRoutes({ server, driver: antigravityNativeCoordinator.antigravityDriver, settings, persist: () => db.save() });
   /** 停止、继续与工具审批返回会话原有的 Provider。 */
   server.get('/api/codebuddy/account', async () => codeBuddyNativeCoordinator.antigravityDriver?.readAccount() ?? { status: 'unavailable', models: [] });
-  server.post('/api/codebuddy/account/refresh', async () => {
-    const catalog = await codeBuddyNativeCoordinator.antigravityDriver?.refreshAccount();
-    if (catalog?.status === 'ready' && settings.getJson('codebuddy.enabled') !== true) {
+  /** 读取账号操作请求中的可选登录方式、新账号标记或目标账号。 */
+  const readCodeBuddyAccountInput = (body: unknown): { methodId?: string; newAccount?: boolean; accountId?: string } => {
+    if (!body || typeof body !== 'object') return {};
+    const value = body as Record<string, unknown>;
+    return {
+      ...(typeof value.methodId === 'string' && value.methodId ? { methodId: value.methodId } : {}),
+      ...(value.newAccount === true ? { newAccount: true } : {}),
+      ...(typeof value.accountId === 'string' && value.accountId ? { accountId: value.accountId } : {}),
+    };
+  };
+  /** 登录成功后记住 CodeBuddy 接入选择。 */
+  const rememberCodeBuddyConnection = async (catalog: { status: string }): Promise<void> => {
+    if (catalog.status === 'ready' && settings.getJson('codebuddy.enabled') !== true) {
       settings.setJson('codebuddy.enabled', true);
       await db.save();
     }
+  };
+  server.post('/api/codebuddy/account/refresh', async () => {
+    const driver = codeBuddyNativeCoordinator.antigravityDriver;
+    const catalog = await driver?.refreshAccount();
+    if (catalog) await rememberCodeBuddyConnection(catalog);
+    if (catalog?.status === 'sign_in_required' && driver) {
+      const login = driver.beginLogin();
+      void driver
+        .refreshAccount()
+        .then(rememberCodeBuddyConnection)
+        .catch(() => undefined);
+      return login;
+    }
     return catalog ?? { status: 'unavailable', models: [] };
   });
-  /** 准备受管 CodeBuddy CLI 并检查本机已授权账号，成功后记住接入选择。 */
-  server.post('/api/codebuddy/account/login', async () => {
+  /** 用官方 CLI 浏览器授权登录；可向当前账号重新授权或添加新账号。 */
+  server.post('/api/codebuddy/account/login', async (request) => {
     const driver = codeBuddyNativeCoordinator.antigravityDriver;
     if (!driver) return { status: 'unavailable', models: [] };
-    const catalog = driver.beginLogin();
+    const input = readCodeBuddyAccountInput(request.body);
+    const catalog = driver.beginLogin({ ...(input.newAccount ? { newAccount: true } : {}), ...(input.methodId ? { methodId: input.methodId } : {}) });
     void driver
       .refreshAccount()
-      .then((next) => {
-        if (next.status === 'ready' && settings.getJson('codebuddy.enabled') !== true) {
-          settings.setJson('codebuddy.enabled', true);
-          return db.save();
-        }
-      })
+      .then(rememberCodeBuddyConnection)
       .catch(() => undefined);
     return catalog;
+  });
+  /** 在已保存凭据文件之间快速切换账号，成功后刷新模型目录。 */
+  server.post('/api/codebuddy/account/switch', async (request, reply) => {
+    const driver = codeBuddyNativeCoordinator.antigravityDriver;
+    if (!driver) return reply.code(409).send({ error: 'ASTRA_CODEBUDDY_UNAVAILABLE' });
+    const { accountId } = readCodeBuddyAccountInput(request.body);
+    if (!accountId) return reply.code(400).send({ error: 'ASTRA_CODEBUDDY_ACCOUNT_INVALID', message: '缺少 CodeBuddy 账号。' });
+    try {
+      const catalog = await driver.switchAccount(accountId);
+      await rememberCodeBuddyConnection(catalog);
+      return catalog;
+    } catch (cause) {
+      const code = cause && typeof cause === 'object' && 'code' in cause ? String(cause.code) : '';
+      const message = cause instanceof Error ? cause.message : '';
+      if (code === 'ASTRA_AGY_BUSY') return reply.code(409).send({ error: code, message });
+      if (code === 'ASTRA_AGY_ACCOUNT_NOT_FOUND') return reply.code(404).send({ error: code, message });
+      return reply.code(503).send({ error: 'ASTRA_CODEBUDDY_SWITCH_FAILED', message: '暂时无法切换 CodeBuddy 账号。' });
+    }
   });
   server.post('/api/codebuddy/account/cancel', async () => codeBuddyNativeCoordinator.antigravityDriver?.cancelLogin() ?? { status: 'unavailable', models: [] });
   if (settings.getJson('codebuddy.enabled') === true) {
     server.addHook('onReady', async () => {
-      void codeBuddyNativeCoordinator.antigravityDriver?.refreshAccount();
+      const driver = codeBuddyNativeCoordinator.antigravityDriver;
+      if (!driver) return;
+      void driver
+        .refreshAccount()
+        .then((catalog) => {
+          if (catalog.status === 'sign_in_required') driver.beginLogin();
+        })
+        .catch(() => undefined);
     });
   }
   const managedCoordinatorFor = (kind: ManagedAgentKind) => (kind === 'codebuddy' ? codeBuddyNativeCoordinator : kind === 'antigravity' ? antigravityNativeCoordinator : kind === 'copilot' ? copilotNativeCoordinator : piNativeCoordinator);

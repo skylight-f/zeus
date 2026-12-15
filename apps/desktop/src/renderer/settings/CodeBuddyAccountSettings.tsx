@@ -1,42 +1,59 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AntigravityAccountCatalog } from '@astra/ai-runtime';
+import { codexCapabilitiesChangedEvent } from '../features/codex/codexApiClient.js';
 import type { NativeConversationAppClient } from '../features/workspace/workspaceSupport.js';
 import { Button } from '../ui/Button.js';
 import { ManagedCliProgress } from './ManagedCliProgress.js';
 import { ModelProviderAvailableModels, ModelProviderIdentity } from './ModelProviderIdentity.js';
 
-/** CodeBuddy 复用本机已授权账号；缺失 CLI 时由 Astra 准备受管 CLI。 */
+/** 修改 CodeBuddy 账号接入状态的操作。 */
+type AccountAction = 'login' | 'add' | 'refresh' | 'cancel' | 'switch';
+
+/** 登录方式的中文名称优先于 CLI 自带英文说明。 */
+function loginMethodLabel(method: { id: string; name: string }, zh: boolean): string {
+  switch (method.id) {
+    case 'internal':
+      return zh ? '微信登录' : 'WeChat';
+    case 'external':
+      return zh ? 'Google / GitHub 登录' : 'Google / GitHub';
+    case 'selfhosted':
+      return zh ? '企业域名登录' : 'Enterprise domain';
+    case 'iOA':
+      return zh ? 'iOA 登录' : 'iOA';
+    default:
+      return method.name;
+  }
+}
+
+/** 账号没有昵称时使用可区分的本地名称。 */
+function accountLabel(account: { id: string; name?: string; enterpriseName?: string }, zh: boolean): string {
+  const fallback = account.id === 'default' ? (zh ? '本机账号' : 'Local account') : zh ? 'CodeBuddy 账号' : 'CodeBuddy account';
+  const name = account.name?.trim() || fallback;
+  return account.enterpriseName ? `${name} · ${account.enterpriseName}` : name;
+}
+
+/** CodeBuddy 账号由 Astra 保存多份独立凭据，支持浏览器登录、自动登录和快速切换。 */
 export function CodeBuddyAccountSettings({ client, language, choosingModel, onChooseModel }: { client: NativeConversationAppClient | null; language: 'zh-CN' | 'en-US'; choosingModel?: boolean; onChooseModel?: () => Promise<void> }) {
   const zh = language === 'zh-CN';
-  const [account, setAccount] = useState<AntigravityAccountCatalog>();
-  const [busyAction, setBusyAction] = useState<'login' | 'refresh' | 'cancel' | null>(null);
+  const [catalog, setCatalog] = useState<AntigravityAccountCatalog>();
+  const [busyAction, setBusyAction] = useState<AccountAction | null>(null);
   /** 自动读取与按钮操作共用同步锁，避免同一帧发出两个请求。 */
   const actionInFlight = useRef(false);
   /** 只接受最后一次读取或账号操作的回执。 */
   const catalogRevision = useRef(0);
   const [error, setError] = useState<string | null>(null);
-  const [copiedHint, setCopiedHint] = useState(false);
-
-  /** 受管 CLI 不在系统 PATH 中，复制完整路径供用户在终端完成登录。 */
-  async function copyLoginCommand(): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(account?.managedExecutable ?? 'codebuddy');
-      setCopiedHint(true);
-      setTimeout(() => setCopiedHint(false), 2000);
-    } catch {
-      // 剪贴板不可用时忽略，路径仍可在界面直接选中复制。
-    }
-  }
+  const [loginMethod, setLoginMethod] = useState('');
 
   useEffect(() => {
     if (!client) return;
     let active = true;
+    /** 读取冷启动、自动登录和其他窗口更新的账号目录。 */
     const read = () => {
       if (actionInFlight.current) return;
       const revision = ++catalogRevision.current;
       void client.loadCodeBuddyAccount().then(
         (value) => {
-          if (active && revision === catalogRevision.current) setAccount(value);
+          if (active && revision === catalogRevision.current) setCatalog(value);
         },
         (cause: unknown) => {
           if (active && revision === catalogRevision.current) setError(cause instanceof Error ? cause.message : String(cause));
@@ -44,14 +61,16 @@ export function CodeBuddyAccountSettings({ client, language, choosingModel, onCh
       );
     };
     read();
+    window.addEventListener(codexCapabilitiesChangedEvent, read);
     return () => {
       active = false;
+      window.removeEventListener(codexCapabilitiesChangedEvent, read);
     };
   }, [client]);
 
-  /** 准备 CLI 或检查账号期间持续读取受管安装进度。 */
-  const connecting = account?.status === 'installing' || account?.status === 'signing_in';
-  const checking = account?.status === 'checking';
+  /** 准备 CLI、等待浏览器授权和检查账号期间持续读取最新状态。 */
+  const connecting = catalog?.status === 'installing' || catalog?.status === 'signing_in';
+  const checking = catalog?.status === 'checking';
   const busy = busyAction !== null;
   useEffect(() => {
     if (!client || (!connecting && !checking) || busy) return;
@@ -63,7 +82,7 @@ export function CodeBuddyAccountSettings({ client, language, choosingModel, onCh
       try {
         const value = await client.loadCodeBuddyAccount();
         if (!active) return;
-        if (revision === catalogRevision.current) setAccount(value);
+        if (revision === catalogRevision.current) setCatalog(value);
         if (value.status !== 'installing' && value.status !== 'signing_in' && value.status !== 'checking') return;
       } catch (cause) {
         if (!active) return;
@@ -78,16 +97,25 @@ export function CodeBuddyAccountSettings({ client, language, choosingModel, onCh
     };
   }, [busy, checking, client, connecting]);
 
-  /** 账号操作完成后更新卡片状态。 */
-  async function changeAccount(action: 'login' | 'refresh' | 'cancel'): Promise<void> {
+  const loginMethods = catalog?.loginMethods ?? [];
+  const defaultMethod = catalog?.loginMethod && loginMethods.some((method) => method.id === catalog.loginMethod) ? catalog.loginMethod : (loginMethods[0]?.id ?? '');
+  const selectedMethod = loginMethods.some((method) => method.id === loginMethod) ? loginMethod : defaultMethod;
+
+  /** 账号操作完成后更新卡片状态及模型目录。 */
+  async function changeAccount(action: AccountAction, input?: { accountId?: string; newAccount?: boolean }): Promise<void> {
     if (!client || actionInFlight.current) return;
     actionInFlight.current = true;
     catalogRevision.current += 1;
     setBusyAction(action);
     setError(null);
     try {
-      const update = { login: client.startCodeBuddyLogin, refresh: client.refreshCodeBuddyAccount, cancel: client.cancelCodeBuddyLogin };
-      setAccount(await update[action]());
+      let next: AntigravityAccountCatalog;
+      if (action === 'login') next = await client.startCodeBuddyLogin({ ...(selectedMethod ? { methodId: selectedMethod } : {}) });
+      else if (action === 'add') next = await client.startCodeBuddyLogin({ newAccount: true, ...(selectedMethod ? { methodId: selectedMethod } : {}) });
+      else if (action === 'switch') next = await client.switchCodeBuddyAccount(input?.accountId ?? '');
+      else if (action === 'refresh') next = await client.refreshCodeBuddyAccount();
+      else next = await client.cancelCodeBuddyLogin();
+      setCatalog(next);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -96,8 +124,10 @@ export function CodeBuddyAccountSettings({ client, language, choosingModel, onCh
     }
   }
 
-  const ready = account?.status === 'ready' && account.models.length > 0;
-  const installation = account?.installation;
+  const ready = catalog?.status === 'ready' && catalog.models.length > 0;
+  const activeAccount = catalog?.account;
+  const accounts = catalog?.accounts ?? [];
+  const installation = catalog?.installation;
   const bytes = installation?.stage === 'downloading' ? { received: installation.receivedBytes, total: installation.totalBytes } : undefined;
   const statusLabels = {
     idle: zh ? '未连接' : 'Not connected',
@@ -105,30 +135,65 @@ export function CodeBuddyAccountSettings({ client, language, choosingModel, onCh
     missing_cli: zh ? '需要准备 CLI' : 'CLI setup needed',
     installing: zh ? '正在准备 CLI' : 'Preparing CLI',
     sign_in_required: zh ? '需要登录' : 'Sign-in required',
-    signing_in: zh ? '正在检查账号' : 'Checking account',
+    signing_in: zh ? '等待浏览器授权' : 'Waiting for browser sign-in',
     verification_required: zh ? '待验证' : 'Verification required',
     ready: zh ? '已连接' : 'Connected',
     unavailable: zh ? '暂不可用' : 'Unavailable',
   };
+  const message = error ?? catalog?.message;
   return (
     <section className="settings-product-section model-setup-account" aria-label="CodeBuddy">
       <ModelProviderIdentity provider="codebuddy" name="CodeBuddy" connected={ready} busy={connecting || checking || busy}>
-        {account ? statusLabels[account.status] : zh ? '正在读取状态' : 'Checking status'}
+        {catalog ? (ready && activeAccount ? (zh ? `已连接 · ${accountLabel(activeAccount, zh)}` : `Connected · ${accountLabel(activeAccount, zh)}`) : statusLabels[catalog.status]) : zh ? '正在读取状态' : 'Checking status'}
       </ModelProviderIdentity>
-      <div className="model-setup-actions" data-account-status={account?.status}>
+      <div className="model-setup-actions" data-account-status={catalog?.status}>
         {!connecting ? (
-          <Button variant="secondary" busy={busyAction === 'refresh'} disabled={!client || busy || checking || !account} onClick={() => void changeAccount('refresh')}>
+          <Button variant="secondary" busy={busyAction === 'refresh'} disabled={!client || busy || checking || !catalog} onClick={() => void changeAccount('refresh')}>
             {zh ? '检查连接' : 'Check connection'}
+          </Button>
+        ) : null}
+        {!connecting && accounts.length > 1 ? (
+          <select
+            className="codebuddy-account-select"
+            aria-label={zh ? '切换账号' : 'Switch account'}
+            value={activeAccount?.id ?? ''}
+            disabled={!client || busy || checking}
+            onChange={(event) => {
+              const next = event.currentTarget.value;
+              if (next && next !== activeAccount?.id) void changeAccount('switch', { accountId: next });
+            }}
+          >
+            {accounts.map((item) => (
+              <option key={item.id} value={item.id}>
+                {accountLabel(item, zh)}
+              </option>
+            ))}
+          </select>
+        ) : null}
+        {ready ? (
+          <Button variant="secondary" busy={busyAction === 'add'} disabled={!client || busy || checking} onClick={() => void changeAccount('add')}>
+            {zh ? '添加账号' : 'Add account'}
           </Button>
         ) : null}
         {connecting ? (
           <Button variant="secondary" busy={busyAction === 'cancel'} disabled={!client || busy} onClick={() => void changeAccount('cancel')}>
-            {zh ? '取消准备' : 'Cancel setup'}
+            {zh ? '取消登录' : 'Cancel sign-in'}
           </Button>
-        ) : account && account.status !== 'ready' ? (
-          <Button variant="primary" busy={busyAction === 'login'} disabled={!client || busy || checking} onClick={() => void changeAccount('login')}>
-            {zh ? '安装并连接' : 'Install and connect'}
-          </Button>
+        ) : catalog && catalog.status !== 'ready' ? (
+          <>
+            {loginMethods.length > 1 ? (
+              <select className="codebuddy-login-method-select" aria-label={zh ? '登录方式' : 'Sign-in method'} value={selectedMethod} disabled={!client || busy || checking} onChange={(event) => setLoginMethod(event.currentTarget.value)}>
+                {loginMethods.map((method) => (
+                  <option key={method.id} value={method.id}>
+                    {loginMethodLabel(method, zh)}
+                  </option>
+                ))}
+              </select>
+            ) : null}
+            <Button variant="primary" busy={busyAction === 'login'} disabled={!client || busy || checking} onClick={() => void changeAccount('login')}>
+              {catalog.status === 'missing_cli' ? (zh ? '安装并登录' : 'Install and sign in') : catalog.status === 'sign_in_required' || catalog.status === 'unavailable' ? (zh ? '重新登录' : 'Sign in again') : zh ? '登录' : 'Sign in'}
+            </Button>
+          </>
         ) : null}
         {ready && onChooseModel ? (
           <Button variant="primary" disabled={busy} busy={choosingModel} onClick={() => void onChooseModel()}>
@@ -136,31 +201,18 @@ export function CodeBuddyAccountSettings({ client, language, choosingModel, onCh
           </Button>
         ) : null}
       </div>
-      {account?.status === 'installing' && installation ? <ManagedCliProgress program="CodeBuddy CLI" zh={zh} stage={installation.stage} progress={bytes?.total ? bytes.received / bytes.total : null} bytes={bytes} /> : null}
-      {account?.status === 'sign_in_required' ? (
-        <div className="model-setup-installation-command">
-          <div className="model-setup-actions">
-            <span>{zh ? '请先在终端运行以下命令并完成登录，再回来检查连接：' : 'Run this command in your terminal and sign in, then check the connection again:'}</span>
-            <Button variant="secondary" size="compact" onClick={() => void copyLoginCommand()}>
-              {copiedHint ? (zh ? '已复制' : 'Copied') : zh ? '复制命令' : 'Copy command'}
-            </Button>
-          </div>
-          <pre>
-            <code>{account.managedExecutable ?? 'codebuddy'}</code>
-          </pre>
-        </div>
-      ) : null}
-      {account?.status === 'ready' && !ready ? <p>{zh ? '当前账号暂无可用模型。' : 'No models are available for this account.'}</p> : null}
-      {error || (account?.status === 'unavailable' && account.message) ? (
+      {catalog?.status === 'installing' && installation ? <ManagedCliProgress program="CodeBuddy CLI" zh={zh} stage={installation.stage} progress={bytes?.total ? bytes.received / bytes.total : null} bytes={bytes} /> : null}
+      {catalog?.status === 'ready' && !ready ? <p>{zh ? '当前账号暂无可用模型。' : 'No models are available for this account.'}</p> : null}
+      {message ? (
         <p className="model-connection-message" role="alert">
-          {error ?? account?.message}
+          {message}
         </p>
       ) : null}
-      {account?.status === 'ready' && ready && !onChooseModel ? (
+      {catalog?.status === 'ready' && ready && !onChooseModel ? (
         <ModelProviderAvailableModels
           provider="codebuddy"
           zh={zh}
-          models={account.models.map((model) => ({ id: model.id, model: model.id, displayName: model.name }))}
+          models={catalog.models.map((model) => ({ id: model.id, model: model.id, displayName: model.name }))}
           message={zh ? '此账号暂无可用模型。' : 'No models are available for this account.'}
         />
       ) : null}

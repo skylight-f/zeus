@@ -1,6 +1,7 @@
 import { MessageSources } from './MessageSources.js';
-import { MessageReplyActions } from './MessageReplyActions.js';
-import type { MessageInput, MessageEdits } from '@astra/shared';
+import { MessageReplyComposer } from './MessageReplyComposer.js';
+import { useMessageModels, type MessageModels } from './useMessageModels.js';
+import { resolveMessageReplySettings, type MessageInput, type MessageEdits } from '@astra/shared';
 import { MessageTimeline } from './MessageTimeline.js';
 import type { InboxController } from './useMessageInbox.js';
 import type { MessageAssistantApiClient } from './messageAssistantApiClient.js';
@@ -9,8 +10,7 @@ import { TrayIcon } from '@phosphor-icons/react/dist/csr/Tray';
 import { GearSixIcon } from '@phosphor-icons/react/dist/csr/GearSix';
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus';
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass';
-import { SparkleIcon } from '@phosphor-icons/react/dist/csr/Sparkle';
-import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft';
+import type { MessageTaskDraft, SaveMessageImages } from './messageTaskDraft.js';
 import { Button } from '../../ui/Button.js';
 import { FormDialog } from '../../ui/FormDialog.js';
 import { MessageAssistantSettings, type AccountReader, type SettingsSection } from './MessageAssistantSettings.js';
@@ -23,7 +23,8 @@ type Props = {
   zh: boolean;
   projects: readonly { id: string; name: string }[];
   inbox: InboxController;
-  onCreateTask(message: InboxMessage): void;
+  saveImages: SaveMessageImages;
+  onCreateTask(draft: MessageTaskDraft & { projectId: string }): void;
 };
 type Filter = InboxMessage['status'] | 'all';
 
@@ -84,7 +85,7 @@ function AddMessage({ zh, onAdd, onClose }: { zh: boolean; onAdd(message: Messag
   );
 }
 
-export function MessageAssistantWorkspace({ zh, client, projects, inbox, target, clearTarget, onCreateTask }: Props) {
+export function MessageAssistantWorkspace({ zh, client, projects, inbox, target, clearTarget, onCreateTask, saveImages }: Props) {
   const { data } = inbox;
   const messages = data?.threads ?? [];
   const [prefs, setPrefs] = useState(readPreferences);
@@ -99,11 +100,15 @@ export function MessageAssistantWorkspace({ zh, client, projects, inbox, target,
   const labels = zh ? { all: '全部', pending: '待处理', later: '稍后', done: '已处理', ignored: '忽略' } : { all: 'All', pending: 'Pending', later: 'Later', done: 'Done', ignored: 'Ignored' };
   const kinds = zh ? { all: '全部来源', direct: '私聊', mention: '群聊 @ 我' } : { all: 'All sources', direct: 'Direct', mention: 'Mention' };
   const results = messages.filter(
-    (item) => (kind === 'all' || (kind === 'direct' ? item.hasDirect : item.hasMention)) && [item.sender, item.group, item.text, item.notes, item.draft].some((value) => value.toLowerCase().includes(query.trim().toLowerCase())),
+    (item) =>
+      (kind === 'all' || (kind === 'direct' ? item.hasDirect : item.hasMention)) &&
+      [item.sender, item.group, item.text, item.sentReply ?? '', item.notes, item.draft].some((value) => value.toLowerCase().includes(query.trim().toLowerCase())),
   );
   const visible = results.filter((item) => filter === 'all' || item.status === filter);
-  const current = visible.find((item) => item.id === selectedId) ?? visible[0];
+  // 收到发送回执时保留正在交谈的对象，避免在待处理列表中跳到下一位。
+  const current = visible.find((item) => item.id === selectedId) ?? results.find((item) => item.id === selectedId && item.status === 'done' && item.delivery === 'sent') ?? visible[0];
   const currentId = current?.id;
+  const modelCatalog = useMessageModels(client, Boolean(current || settings));
   useEffect(() => {
     if (currentId && currentId !== selectedId) setSelectedId(currentId);
   }, [currentId, selectedId]);
@@ -174,7 +179,16 @@ export function MessageAssistantWorkspace({ zh, client, projects, inbox, target,
             </div>
             <div className="ma-segments">
               {(['all', 'pending', 'later', 'done', 'ignored'] as const).map((key) => (
-                <Button key={key} type="button" unstyled aria-pressed={filter === key} onClick={() => setFilter(key)}>
+                <Button
+                  key={key}
+                  type="button"
+                  unstyled
+                  aria-pressed={filter === key}
+                  onClick={() => {
+                    setSelectedId(null);
+                    setFilter(key);
+                  }}
+                >
                   {labels[key]}
                 </Button>
               ))}
@@ -190,9 +204,9 @@ export function MessageAssistantWorkspace({ zh, client, projects, inbox, target,
                       {item.sender}
                       {item.count > 1 ? ' · ' + item.count : ''}
                     </strong>
-                    <time>{new Date(item.createdAt).toLocaleTimeString(zh ? 'zh-CN' : 'en-GB', { hour: '2-digit', minute: '2-digit' })}</time>
+                    <time>{new Date(item.repliedAt ?? item.createdAt).toLocaleTimeString(zh ? 'zh-CN' : 'en-GB', { hour: '2-digit', minute: '2-digit' })}</time>
                   </span>
-                  <span>{item.text}</span>
+                  <span>{item.sentReply ? (item.delivery === 'unknown' ? (zh ? '待核实 · ' : 'Unverified · ') : zh ? '我 · ' : 'Me · ') + item.sentReply : item.text}</span>
                   {item.analysisState === 'working' || item.analysisState === 'waiting' ? (
                     <small>{zh ? '分析中…' : 'Analyzing…'}</small>
                   ) : item.analysis ? (
@@ -248,6 +262,7 @@ export function MessageAssistantWorkspace({ zh, client, projects, inbox, target,
             item={current}
             messages={messages}
             projects={projects}
+            modelCatalog={modelCatalog}
             prefs={{ ...prefs, ...data?.ai }}
             onAnalyze={() => inbox.analyze(current)}
             onSettings={setSettings}
@@ -261,6 +276,7 @@ export function MessageAssistantWorkspace({ zh, client, projects, inbox, target,
               if (await inbox.remove(current)) setShowDetail(false);
             }}
             onCreateTask={onCreateTask}
+            saveImages={saveImages}
           />
         ) : (
           <div className="ma-welcome">
@@ -332,6 +348,7 @@ export function MessageAssistantWorkspace({ zh, client, projects, inbox, target,
           zh={zh}
           client={client}
           first={settings}
+          modelCatalog={modelCatalog}
           source={data}
           initial={{ ...prefs, ...data?.settings, ...data?.ai }}
           onClose={() => setSettings(null)}
@@ -364,6 +381,8 @@ function MessageDetail({
   projects,
   messages,
   prefs,
+  modelCatalog,
+  saveImages,
   onCreateTask,
   onSelect,
   onUpdate,
@@ -371,11 +390,12 @@ function MessageDetail({
   onBack,
   onSettings,
   onAnalyze,
-}: Pick<Props, 'zh' | 'projects' | 'onCreateTask'> & {
+}: Pick<Props, 'zh' | 'projects' | 'onCreateTask' | 'saveImages'> & {
   inbox: InboxController;
   messages: InboxMessage[];
   client: MessageAssistantApiClient;
   item: InboxMessage;
+  modelCatalog: MessageModels;
   prefs: ReturnType<typeof readPreferences>;
   onSelect(id: string): void;
   onUpdate(patch: Partial<MessageEdits>): void;
@@ -384,9 +404,9 @@ function MessageDetail({
   onSettings(section: SettingsSection): void;
   onAnalyze(): Promise<void>;
 }) {
-  const busy = item.analysisState === 'waiting' || item.analysisState === 'working';
   const result = item.analysis;
-  const [panel, setPanel] = useState<'analysis' | 'related'>('analysis');
+  const effective = resolveMessageReplySettings(prefs, item);
+  const [panel, setPanel] = useState<'analysis' | 'related' | null>(null);
   const [dialog, setDialog] = useState<'prompt' | 'delete' | null>(null);
   const [request, setRequest] = useState('');
   const [feedback, setFeedback] = useState('');
@@ -408,104 +428,54 @@ function MessageDetail({
 
   return (
     <article className="ma-detail">
-      <header className="ma-row">
-        <Button className="ma-back" aria-label={zh ? '返回收件箱' : 'Back to inbox'} size="compact" onClick={onBack}>
-          <ArrowLeftIcon />
-        </Button>
-        <div className="ma-from">
-          <h2>{item.sender}</h2>
-          <small>
-            {item.origin === 'manual' ? (zh ? '手动添加' : 'Manual') : zh ? '钉钉' : 'DingTalk'} · {item.count}
-            {zh ? ' 条消息' : ' messages'}
-          </small>
-        </div>
-        <div className="ma-spacer" />
-        <Button size="compact" onClick={() => onCreateTask({ ...item, projectId })}>
-          {zh ? '转为任务' : 'Create task'}
-        </Button>
-        <Button
-          size="compact"
-          onClick={() => {
-            setFeedback('');
-            setDialog('delete');
-          }}
-        >
-          {zh ? '移除' : 'Remove'}
-        </Button>
-      </header>
-      <div className="ma-scroll">
-        <MessageTimeline item={item} client={client} zh={zh} />
+      <MessageTimeline
+        {...{ item, client, zh, onBack, saveImages }}
+        onCreateTask={(draft) => onCreateTask({ ...draft, projectId })}
+        onRemove={() => {
+          setFeedback('');
+          setDialog('delete');
+        }}
+      />
+      <div className="ma-reply-area">
         <div className="ma-row ma-tabs">
-          <Button unstyled aria-pressed={panel === 'analysis'} onClick={() => setPanel('analysis')}>
-            <SparkleIcon size={16} />
-            {zh ? '分析与建议' : 'Analysis'}
+          <Button unstyled aria-expanded={panel === 'analysis'} onClick={() => setPanel(panel === 'analysis' ? null : 'analysis')}>
+            {zh ? '分析与备注' : 'Analysis & notes'}
+            {item.notes && ' •'}
           </Button>
-          <Button unstyled aria-pressed={panel === 'related'} onClick={() => setPanel('related')}>
+          <Button unstyled aria-expanded={panel === 'related'} onClick={() => setPanel(panel === 'related' ? null : 'related')}>
             {zh ? '关联资料' : 'Context'} · {linked.length + (projectId ? 1 : 0) + (item.libraryId ? 1 : 0)}
           </Button>
+          <div className="ma-spacer" />
+          <Button unstyled onClick={() => onSettings('reply')}>
+            <GearSixIcon size={15} />
+            {zh ? '全局设置' : 'Defaults'}
+          </Button>
         </div>
-        {panel === 'analysis' ? (
-          <>
-            <div className="ma-analysis">
-              <div className="ma-row ma-wrap">
-                <strong>{zh ? 'AI 分析' : 'AI analysis'}</strong>
-                {result && <small>{result.priority === 'important' ? (zh ? '重要' : 'Important') : result.priority === 'ignore' ? (zh ? '无需回复' : 'No reply needed') : zh ? '一般' : 'Normal'}</small>}
-                <div className="ma-spacer" />
-                {prefs.model ? (
-                  <Button size="compact" disabled={busy} onClick={onAnalyze}>
-                    {busy ? (item.analysisState === 'waiting' ? (zh ? '等待合并…' : 'Waiting…') : zh ? '分析中…' : 'Analyzing…') : result ? (zh ? '重新生成' : 'Regenerate') : zh ? '分析并拟回复' : 'Analyze and draft'}
-                  </Button>
-                ) : (
-                  <Button size="compact" onClick={() => onSettings('reply')}>
-                    {zh ? '选择分析模型' : 'Choose a model'}
-                  </Button>
+        {panel === 'analysis' && (
+          <div className="ma-panel">
+            {result && (
+              <div className="ma-analysis">
+                <strong>{result.priority === 'important' ? (zh ? '重要' : 'Important') : result.priority === 'ignore' ? (zh ? '无需回复' : 'No reply needed') : zh ? '一般' : 'Normal'}</strong>
+                <p>{result.intent}</p>
+                {result.verify && (
+                  <p className="ma-hint">
+                    {zh ? '待确认 · ' : 'Check · '}
+                    {result.verify}
+                  </p>
                 )}
+                {result.sources?.length ? (
+                  <details className="ma-evidence">
+                    <summary>
+                      {zh ? '本次参考资料' : 'Sources used'} · {result.sources.length}
+                    </summary>
+                    {result.sources.map((label, index) => (
+                      <small key={index}>{label}</small>
+                    ))}
+                  </details>
+                ) : null}
+                <small>{result.model}</small>
               </div>
-              {item.analysisState === 'failed' && <p role="alert">{zh ? '本次分析失败，请检查模型连接后重试。原有建议和草稿已保留。' : 'Analysis failed. Check your model and retry. Existing content was kept.'}</p>}
-              {result ? (
-                <>
-                  <p>{result.intent}</p>
-                  {result.verify && (
-                    <p className="ma-hint">
-                      {zh ? '待确认 · ' : 'Check · '}
-                      {result.verify}
-                    </p>
-                  )}
-                  {result.reply && (
-                    <>
-                      <strong>{zh ? '建议回复' : 'Suggested reply'}</strong>
-                      <blockquote>{result.reply}</blockquote>
-                      <div className="ma-row ma-wrap">
-                        <Button size="compact" onClick={() => copy(result.reply)}>
-                          {zh ? '复制建议' : 'Copy suggestion'}
-                        </Button>
-                        <Button
-                          size="compact"
-                          disabled={item.draft === result.reply || item.draft.endsWith('\n' + result.reply) || item.draft.length + result.reply.length + Number(!!item.draft) > 64000}
-                          onClick={() => onUpdate({ draft: [item.draft, result.reply].filter(Boolean).join('\n') })}
-                        >
-                          {item.draft ? (zh ? '追加到草稿' : 'Append to draft') : zh ? '采用建议' : 'Use suggestion'}
-                        </Button>
-                      </div>
-                    </>
-                  )}
-                  {result.sources?.length ? (
-                    <details className="ma-evidence">
-                      <summary>
-                        {zh ? '本次参考资料' : 'Sources used'} · {result.sources.length}
-                      </summary>
-                      {result.sources.map((label, index) => (
-                        <small key={index}>{label}</small>
-                      ))}
-                    </details>
-                  ) : null}
-                  <small>{result.model}</small>
-                </>
-              ) : (
-                <p className="ma-hint">{zh ? '手动分析会将当前来源的来信、已开启的关联资料、备注和草稿发送给所选模型。' : 'Manual analysis includes messages, enabled context, notes and draft.'}</p>
-              )}
-              {result && <p className="ma-hint">{zh ? '重新生成会将当前备注和草稿一并发送给所选模型。' : 'Regeneration includes your notes and draft.'}</p>}
-            </div>
+            )}
             <textarea
               aria-label={zh ? '补充背景或追问' : 'Context or follow-up'}
               rows={3}
@@ -518,7 +488,7 @@ function MessageDetail({
               <Button
                 size="compact"
                 onClick={() => {
-                  setRequest(buildReplyRequest(item, prefs, zh));
+                  setRequest(buildReplyRequest(item, effective, zh));
                   setFeedback('');
                   setDialog('prompt');
                 }}
@@ -529,7 +499,7 @@ function MessageDetail({
                 <Button
                   size="compact"
                   onClick={() => {
-                    setRequest([buildReplyRequest(item, prefs, zh), zh ? '请根据上述要求改写以下草稿。' : 'Rewrite this draft using the instructions above.', item.draft].join('\n\n'));
+                    setRequest([buildReplyRequest(item, effective, zh), zh ? '请根据上述要求改写以下草稿。' : 'Rewrite this draft using the instructions above.', item.draft].join('\n\n'));
                     setFeedback('');
                     setDialog('prompt');
                   }}
@@ -537,13 +507,11 @@ function MessageDetail({
                   {zh ? '改写草稿提示词' : 'Rewrite prompt'}
                 </Button>
               )}
-              <Button size="compact" onClick={() => onSettings('reply')}>
-                {zh ? '模型与风格' : 'Model & style'}
-              </Button>
             </div>
-          </>
-        ) : (
-          <>
+          </div>
+        )}
+        {panel === 'related' && (
+          <div className="ma-panel">
             <label className="ma-option">
               {zh ? '关联项目' : 'Project'}
               <select value={projectId} onChange={(event) => onUpdate({ projectId: event.target.value })}>
@@ -584,30 +552,18 @@ function MessageDetail({
               </div>
             ))}
             <MessageSources {...{ zh, item, client, inbox, onUpdate }} />
-          </>
-        )}
-        <div className="ma-composer">
-          <strong>{zh ? '回复草稿' : 'Reply draft'}</strong>
-          <textarea
-            rows={4}
-            aria-label={zh ? '回复草稿' : 'Reply draft'}
-            placeholder={zh ? '在这里写回复，或粘贴 AI 建议…' : 'Write a reply or paste a suggestion…'}
-            maxLength={64000}
-            value={item.draft}
-            onChange={(event) => {
-              setFeedback('');
-              onUpdate({ draft: event.target.value });
-            }}
-          />
-          <div className="ma-row ma-wrap">
-            <small role="status">{!dialog && feedback}</small>
-            <div className="ma-spacer" />
-            <MessageReplyActions key={item.sequence} {...{ zh, item, inbox, client }} />
-            <Button size="compact" disabled={!item.draft.trim()} onClick={() => copy(item.draft)}>
-              {zh ? '复制回复' : 'Copy reply'}
-            </Button>
           </div>
-        </div>
+        )}
+        <MessageReplyComposer
+          {...{ zh, item, inbox, client, onUpdate, onAnalyze }}
+          configured={Boolean(effective.model)}
+          defaults={prefs}
+          modelCatalog={modelCatalog}
+          onSettings={() => onSettings('reply')}
+          feedback={dialog ? '' : feedback}
+          onCopy={copy}
+          clearFeedback={() => setFeedback('')}
+        />
       </div>
       <footer className="ma-row ma-wrap">
         {item.status !== 'ignored' && (

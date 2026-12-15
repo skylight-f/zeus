@@ -94,12 +94,16 @@ export function registerDingTalkReplies(
     clearTimeout(expiry);
     ticket = undefined;
   }
-  const pending = new Set<string>();
+  const pending = new Map<string, number>();
   const route = api + '/threads/:id';
   function current(id: string, profile: string, lastSequence: number, draft: string) {
     if (!options.active() || !profile || profile !== options.profile() || pending.has(id)) return;
     const item = store.list(profile, id)[0];
-    if (item?.origin === 'dingtalk' && item.canReply && !item.delivery && item.lastSequence === lastSequence && item.draft === draft && draft.trim() && !draft.includes('\0')) return item;
+    if (item?.origin !== 'dingtalk' || !item.canReply || item.lastSequence !== lastSequence || item.draft !== draft || !draft.trim() || draft.includes('\0')) return;
+    // 未知回执不可重试。即使已另发过补充，也不能重发这条来信下仍待核实的原文。
+    const uncertain = db.select<{ body: string }>("SELECT d.body FROM message_assistant_entries e JOIN message_assistant_deliveries d ON d.sequence=e.sequence WHERE e.reply_to=? AND d.state='unknown'", [item.sequence]);
+    const normalize = (body: string) => body.trim().replace(/\r\n?/g, '\n');
+    if (!uncertain.some(({ body }) => normalize(body) === normalize(draft))) return item;
   }
   function target(item: MessageThread) {
     return db.get<Target>('SELECT original_id AS original,sender_id AS senderId FROM message_assistant_entries WHERE thread_id=? AND sequence=?', [item.id, item.sequence]);
@@ -143,8 +147,8 @@ export function registerDingTalkReplies(
     )
       return res.code(409).send({ message: '收件人、消息或草稿已变更，请重新确认。' });
     // 调用前持久占位。异常中断后仍按未知处理，重启和重复点击都不能触发二次投递。
-    db.durableTransactionSync(() => db.execute("INSERT INTO message_assistant_deliveries(sequence,request_id,state,body,created_at) VALUES(?,?,'unknown',?,?)", [sequence, saved.requestId, draft, Date.now()]));
-    pending.add(id);
+    const outgoing = db.durableTransactionSync(() => store.recordReply(item, saved.requestId, 'unknown'));
+    pending.set(id, outgoing);
     options.cancel(id);
     options.changed();
     const learn = options.learn();
@@ -152,8 +156,7 @@ export function registerDingTalkReplies(
       const sent = await delivered(saved).catch(() => false);
       if (sent)
         db.durableTransactionSync(() => {
-          db.execute("UPDATE message_assistant_deliveries SET state='sent' WHERE request_id=?", [saved.requestId]);
-          db.execute("UPDATE message_assistant_threads SET draft='', status='done' WHERE id=? AND latest=? AND draft=?", [id, sequence, draft]);
+          store.confirmReply(item, saved.requestId);
           if (learn && options.learn() && profile === options.profile()) learnReply(db, profile, item);
         });
       return { delivery: sent ? 'sent' : 'unknown' };
@@ -164,6 +167,7 @@ export function registerDingTalkReplies(
   });
   return {
     sending: (id: string) => pending.has(id),
+    sendingSequence: (id: string) => pending.get(id),
     busy: () => pending.size > 0,
     invalidate,
   };

@@ -79,6 +79,7 @@ import {
   PROJECT_SIDEBAR_MIN_WIDTH,
   type SettingsCategory,
   TaskCreateModal,
+  withTaskAttachmentField,
   TaskDeleteRelationshipDialog,
   TaskEnumOrderEditor,
   taskHierarchyDepth,
@@ -1544,15 +1545,10 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                   inbox={inbox}
                   target={messageTarget}
                   clearTarget={setMessageTarget}
-                  onCreateTask={(message) => {
-                    openTaskCreateModal(null, { taskType: 'task' });
-                    setTaskCreateForm((current) => ({
-                      ...current,
-                      chooseProject: true,
-                      projectId: message.projectId,
-                      title: message.text.split('\n')[0]!.slice(0, 60),
-                      description: [message.group, message.sender, message.text].filter(Boolean).join('\n\n'),
-                    }));
+                  saveImages={materializeTaskCreateResources}
+                  onCreateTask={({ projectId, title, description, attachments }) => {
+                    openTaskCreateModal(null, { taskType: 'task', chooseProject: true, projectId });
+                    setTaskCreateForm((current) => ({ ...current, title, description, attachments: withTaskAttachmentField(attachments, 'description') }));
                   }}
                 />
               ) : null}
