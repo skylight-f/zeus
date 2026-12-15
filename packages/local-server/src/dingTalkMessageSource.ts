@@ -31,7 +31,7 @@ export function parseDingTalkEvent(event: Record<string, unknown>, settings: Mes
   const timestamp = Number(event.event_time || event.timestamp) || Date.parse(string(event.create_time));
   const text = content || (Array.isArray(event.forward_messages) && event.forward_messages.length ? '[合并转发]' : '[非文本消息]');
   return {
-    input: { kind: direct ? 'direct' : 'mention', sender: sender || '钉钉用户', group: direct ? '' : string(event.conversation_title) || string(event.group_name) || '群聊 · ' + conversationId.slice(3, 9), text },
+    input: { kind: direct ? 'direct' : 'mention', sender: sender || '钉钉用户', group: direct ? '' : string(event.conversation_title) || string(event.group_name) || '群聊', text },
     senderId: senderId || 'direct:' + conversationId,
     conversationId,
     originalId: string(event.message_id),

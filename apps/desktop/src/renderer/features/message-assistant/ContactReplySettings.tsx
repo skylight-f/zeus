@@ -3,7 +3,7 @@ import type { MessageAiSettings, MessageEdits, MessageThread } from '@astra/shar
 import { ComposerDropdown } from '../../session/ComposerDropdown.js';
 import { SettingsModelSelect } from '../../settings/SettingsModelSelect.js';
 import { FormDialog } from '../../ui/FormDialog.js';
-import { replyStyles } from './messageAssistantModel.js';
+import { replyStyles, conversationName } from './messageAssistantModel.js';
 import type { MessageModels } from './useMessageModels.js';
 
 /** 联系人设置随收件箱身份保存，空选择始终读取当前全局值。 */
@@ -20,11 +20,12 @@ export function ContactReplySettings({ zh, item, modelCatalog, defaults, onUpdat
     ...styles.map((option) => (option.value === 'custom' ? { ...option, label: option.label + '…' } : option)),
     ...(style === 'custom' ? [{ value: 'edit', label: zh ? '编辑自定义风格…' : 'Edit custom style…' }] : []),
   ];
+  const name = conversationName(item, zh);
   return (
     <>
       <ComposerDropdown
         label={zh ? '回复风格' : 'Reply style'}
-        triggerLabel={zh ? `${item.sender} 的回复风格 · ${styleLabel}` : `Reply style for ${item.sender} · ${styleLabel}`}
+        triggerLabel={zh ? `${name} 的回复风格 · ${styleLabel}` : `Reply style for ${name} · ${styleLabel}`}
         displayLabel={styleLabel}
         value={style ?? ''}
         options={styleOptions}
@@ -35,7 +36,7 @@ export function ContactReplySettings({ zh, item, modelCatalog, defaults, onUpdat
       />
       <SettingsModelSelect
         zh={zh}
-        ariaLabel={zh ? `${item.sender} 的回复模型` : `Reply model for ${item.sender}`}
+        ariaLabel={zh ? `${name} 的回复模型` : `Reply model for ${name}`}
         composerDefault={defaults.model}
         placeholder={globalModel ? follow + ' · ' + globalModel : zh ? '跟随全局（未设置）' : 'Use default (not set)'}
         value={item.replyModel ?? ''}
@@ -48,8 +49,8 @@ export function ContactReplySettings({ zh, item, modelCatalog, defaults, onUpdat
         <FormDialog
           className="ma-dialog"
           zh={zh}
-          title={zh ? `给${item.sender}的回复风格` : `Reply style for ${item.sender}`}
-          description={zh ? '仅用于这位联系人的私聊和群聊，替代全局回复风格和补充要求。' : 'Applies to direct and group messages from this contact, replacing the default style and instructions.'}
+          title={zh ? `给${name}的回复风格` : `Reply style for ${name}`}
+          description={zh ? '仅用于当前会话的回复，替代全局回复风格和补充要求。' : 'Applies to this conversation, replacing the default style and instructions.'}
           busy={false}
           submitDisabled={!instruction.trim()}
           submitLabel={zh ? '保存风格' : 'Save style'}

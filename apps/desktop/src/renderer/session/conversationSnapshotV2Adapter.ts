@@ -524,6 +524,7 @@ function snapshotTurns(snapshot: NativeConversationSnapshotV2): NativeTurnSnapsh
       id: turn.id,
       providerTurnId: turn.providerTurnId,
       submissionId: turn.submissionId,
+      ...(turn.retryOfTurnId ? { retryOfTurnId: turn.retryOfTurnId } : {}),
       status: turn.status,
       error: turn.error ?? null,
       plan: turn.plan,

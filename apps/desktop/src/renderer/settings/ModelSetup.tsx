@@ -166,7 +166,7 @@ const subscriptionProviderNames: Record<SubscriptionSetupProvider, string> = {
   codex: 'Codex',
   copilot: 'GitHub Copilot',
   antigravity: 'Google Antigravity',
-  codebuddy: 'CodeBuddy',
+  codebuddy: 'WorkBuddy / CodeBuddy',
 };
 
 /** 单一模态面按步骤展示登录和配置，供应商编辑器在返回首屏时保留普通字段。 */
@@ -193,7 +193,7 @@ export function ModelSetupDialog({ controller: c }: { controller: ModelSetupCont
     codex: ['连接 Codex', 'Connect Codex'],
     copilot: ['连接账号', 'Connect an account'],
     antigravity: ['连接账号', 'Connect an account'],
-    codebuddy: ['连接 CodeBuddy', 'Connect CodeBuddy'],
+    codebuddy: ['连接 WorkBuddy / CodeBuddy', 'Connect WorkBuddy / CodeBuddy'],
     select_model: ['选择模型', 'Choose a model'],
     custom: ['自定义供应商', 'Custom providers'],
     config: ['导入 Codex 配置', 'Import Codex configuration'],
@@ -203,7 +203,7 @@ export function ModelSetupDialog({ controller: c }: { controller: ModelSetupCont
     { provider: 'codex', name: subscriptionProviderNames.codex, detail: zh ? 'ChatGPT 订阅或账户点数' : 'ChatGPT subscription or credits' },
     { provider: 'copilot', name: subscriptionProviderNames.copilot, detail: zh ? 'GitHub Copilot 订阅' : 'GitHub Copilot subscription' },
     { provider: 'antigravity', name: subscriptionProviderNames.antigravity, detail: zh ? 'Google 账号和 Google One AI 额度' : 'Google account and Google One AI quota' },
-    { provider: 'codebuddy', name: subscriptionProviderNames.codebuddy, detail: zh ? '腾讯账号可用的模型与积分倍率' : 'Models and credit rates for your Tencent account' },
+    { provider: 'codebuddy', name: subscriptionProviderNames.codebuddy, detail: zh ? '腾讯账号的模型、积分与每日签到' : 'Models, credits, and daily check-in for your Tencent account' },
     { provider: 'custom', name: zh ? '自定义供应商' : 'Custom provider', detail: zh ? 'API Key 或已有连接' : 'API key or existing connection' },
   ];
   return (

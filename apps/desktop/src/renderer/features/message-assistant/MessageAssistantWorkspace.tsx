@@ -1,8 +1,9 @@
 import { MessageSources } from './MessageSources.js';
 import { MessageReplyComposer } from './MessageReplyComposer.js';
 import { useMessageModels, type MessageModels } from './useMessageModels.js';
-import { resolveMessageReplySettings, type MessageInput, type MessageEdits } from '@astra/shared';
+import { resolveMessageReplySettings, type MessageInput, type MessageEdits, type ReplyTarget } from '@astra/shared';
 import { MessageTimeline } from './MessageTimeline.js';
+import { MessageAvatar } from './MessageAvatar.js';
 import type { InboxController } from './useMessageInbox.js';
 import type { MessageAssistantApiClient } from './messageAssistantApiClient.js';
 import { useState, useEffect } from 'react';
@@ -14,7 +15,8 @@ import type { MessageTaskDraft, SaveMessageImages } from './messageTaskDraft.js'
 import { Button } from '../../ui/Button.js';
 import { FormDialog } from '../../ui/FormDialog.js';
 import { MessageAssistantSettings, type AccountReader, type SettingsSection } from './MessageAssistantSettings.js';
-import { sourceLabel, buildReplyRequest, readPreferences, type InboxMessage } from './messageAssistantModel.js';
+import { StartConversation } from './StartConversation.js';
+import { sourceLabel, buildReplyRequest, readPreferences, conversationName, type InboxMessage } from './messageAssistantModel.js';
 
 type Props = {
   target: { id: string } | null;
@@ -92,6 +94,7 @@ export function MessageAssistantWorkspace({ zh, client, projects, inbox, target,
   const [settings, setSettings] = useState<SettingsSection | null>(null);
   const [recovering, setRecovering] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [filter, setFilter] = useState<Filter>('all');
   const [kind, setKind] = useState<'all' | InboxMessage['kind']>('all');
   const [query, setQuery] = useState('');
@@ -148,9 +151,9 @@ export function MessageAssistantWorkspace({ zh, client, projects, inbox, target,
           <GearSixIcon size={16} />
           {zh ? '设置' : 'Settings'}
         </Button>
-        <Button size="compact" disabled={!data} variant="primary" onClick={() => setAdding(true)}>
+        <Button size="compact" disabled={!data?.settings.profile} variant="primary" onClick={() => setStarting(true)}>
           <PlusIcon size={16} />
-          {addLabel}
+          {zh ? '发起会话' : 'Start chat'}
         </Button>
       </header>
       {(!client || inbox.error) && (
@@ -197,11 +200,11 @@ export function MessageAssistantWorkspace({ zh, client, projects, inbox, target,
           <div className="ma-list">
             {visible.map((item) => (
               <Button unstyled type="button" key={item.id} className="ma-item" aria-current={current === item ? 'true' : undefined} onClick={() => open(item.id)}>
-                <span className="ma-avatar">{Array.from(item.sender)[0]}</span>
+                <MessageAvatar name={conversationName(item, zh)} />
                 <span className="ma-summary">
                   <span className="ma-row">
                     <strong>
-                      {item.sender}
+                      {conversationName(item, zh)}
                       {item.count > 1 ? ' · ' + item.count : ''}
                     </strong>
                     <time>{new Date(item.repliedAt ?? item.createdAt).toLocaleTimeString(zh ? 'zh-CN' : 'en-GB', { hour: '2-digit', minute: '2-digit' })}</time>
@@ -216,7 +219,7 @@ export function MessageAssistantWorkspace({ zh, client, projects, inbox, target,
                     </small>
                   ) : null}
                   <span className="ma-row">
-                    <small>{item.group || kinds[item.kind]}</small>
+                    <small>{item.kind === 'mention' ? item.sender + ' · ' + kinds.mention : kinds.direct}</small>
                     <small data-status={item.status}>{labels[item.status]}</small>
                   </span>
                 </span>
@@ -298,8 +301,11 @@ export function MessageAssistantWorkspace({ zh, client, projects, inbox, target,
                 <Button onClick={reset}>{zh ? '清除筛选' : 'Reset filters'}</Button>
               ) : (
                 <>
-                  <Button variant="primary" onClick={() => setAdding(true)}>
-                    {zh ? '粘贴消息' : 'Paste message'}
+                  <Button variant="primary" disabled={!data?.settings.profile} onClick={() => setStarting(true)}>
+                    {zh ? '发起会话' : 'Start chat'}
+                  </Button>
+                  <Button onClick={() => setAdding(true)}>
+                    {zh ? '粘贴消息 · 仅本机' : 'Paste message · local only'}
                   </Button>
                   <Button disabled={!data} onClick={() => setSettings('account')}>
                     {zh ? '钉钉账号' : 'DingTalk account'}
@@ -328,6 +334,22 @@ export function MessageAssistantWorkspace({ zh, client, projects, inbox, target,
           </p>
           <p>{zh ? '按当前范围查找并保存到本机。已有消息会跳过，不改变监听开关。' : 'Retrieve matching messages into this inbox. Duplicates are skipped. The live subscription setting will not change.'}</p>
         </FormDialog>
+      )}
+      {starting && client && data?.settings.profile && (
+        <StartConversation
+          zh={zh}
+          client={client}
+          profile={data.settings.profile}
+          onClose={() => setStarting(false)}
+          onStart={async (contact, draft) => {
+            const id = await inbox.startChat(contact, draft);
+            if (!id) return false;
+            reset();
+            open(id);
+            setStarting(false);
+            return true;
+          }}
+        />
       )}
       {adding && (
         <AddMessage
@@ -408,6 +430,8 @@ function MessageDetail({
   const effective = resolveMessageReplySettings(prefs, item);
   const [panel, setPanel] = useState<'analysis' | 'related' | null>(null);
   const [dialog, setDialog] = useState<'prompt' | 'delete' | null>(null);
+  /** 选中的引用目标；未选中时按直接发送给联系人处理。切换会话由 key 重置。 */
+  const [replyTarget, setReplyTarget] = useState<ReplyTarget | null>(null);
   const [request, setRequest] = useState('');
   const [feedback, setFeedback] = useState('');
   const linked = messages.filter((other) => item.relatedIds.includes(other.id));
@@ -430,6 +454,9 @@ function MessageDetail({
     <article className="ma-detail">
       <MessageTimeline
         {...{ item, client, zh, onBack, saveImages }}
+        selfName={inbox.data?.account?.label?.split(' · ')[0] ?? ''}
+        replyTarget={replyTarget}
+        onPickTarget={setReplyTarget}
         onCreateTask={(draft) => onCreateTask({ ...draft, projectId })}
         onRemove={() => {
           setFeedback('');
@@ -556,6 +583,9 @@ function MessageDetail({
         )}
         <MessageReplyComposer
           {...{ zh, item, inbox, client, onUpdate, onAnalyze }}
+          replyTarget={replyTarget}
+          onClearTarget={() => setReplyTarget(null)}
+          onSent={() => setReplyTarget(null)}
           configured={Boolean(effective.model)}
           defaults={prefs}
           modelCatalog={modelCatalog}

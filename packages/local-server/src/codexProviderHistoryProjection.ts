@@ -42,6 +42,7 @@ import { interruptedQueueSubmissions } from './codexNativeRunStateProjection.js'
 import { threadPath } from './codexThreadMetadataProjection.js';
 import type { NativeUserMessageProjection } from './codexNativeUserMessageProjection.js';
 import type { TurnProcessProjector } from './turnProcessProjector.js';
+import { conversationRetryOfTurnId } from './nativeConversationSubmissionInputs.js';
 
 const compatibilitySnapshotItemIdPattern = /^item-\d+$/u;
 const providerHistoryReconcilePageLimit = 20;
@@ -605,6 +606,8 @@ export function createCodexProviderHistoryProjection(dependencies: CodexProvider
           : { type: 'active', turnId: providerTurn.id, phase: 'prework' },
       );
       if (stateChanged) {
+        const retrySubmission = turn.clientSubmissionId ? submissions.find((candidate) => candidate.id === turn.clientSubmissionId) : undefined;
+        const retryOfTurnId = conversationRetryOfTurnId(retrySubmission?.idempotencyKey);
         options.broadcast('conversation.turn.started', {
           conversationId: conversation.id,
           providerThreadId,
@@ -612,6 +615,7 @@ export function createCodexProviderHistoryProjection(dependencies: CodexProvider
           ...(turn.clientSubmissionId ? { submissionId: turn.clientSubmissionId } : {}),
           status,
           startedAt,
+          ...(retryOfTurnId ? { retryOfTurnId } : {}),
         });
       }
     } else {

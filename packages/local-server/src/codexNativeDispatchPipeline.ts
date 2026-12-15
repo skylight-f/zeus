@@ -38,6 +38,7 @@ import { readDelegatedTaskText } from './localUserSubmissionProjection.js';
 import { isServiceTierUnavailableError } from './codexServiceTierDowngrade.js';
 import { persistThreadProviderSettings } from './codexThreadMetadataProjection.js';
 import type { AstraToolBroker } from './astraToolRegistry.js';
+import { conversationRetryOfTurnId } from './nativeConversationSubmissionInputs.js';
 
 /** 新建和恢复共用完整宿主目录，补充来源工具时保留已有工具与 Plugin 入口。 */
 export function codexConversationDynamicTools(broker: AstraToolBroker | undefined, pluginTools: CodexDynamicToolSpec[] = []): CodexDynamicToolSpec[] {
@@ -726,6 +727,7 @@ export function createCodexNativeDispatchPipeline(dependencies: CodexNativeDispa
         submissionId: submission.id,
       });
       if (!existingProviderTurn) {
+        const retryOfTurnId = conversationRetryOfTurnId(submission.idempotencyKey);
         options.broadcast('conversation.turn.started', {
           conversationId: conversation.id,
           providerThreadId,
@@ -733,6 +735,7 @@ export function createCodexNativeDispatchPipeline(dependencies: CodexNativeDispa
           submissionId: submission.id,
           status: 'running',
           startedAt: timestamp,
+          ...(retryOfTurnId ? { retryOfTurnId } : {}),
         });
       }
       return accepted(submission, 'active', providerThreadId, turn.id);

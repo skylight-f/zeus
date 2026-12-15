@@ -23,8 +23,6 @@ interface SessionContextState {
   workspace: SessionContextWorkspace;
   /** 用户选择的全宽模式。 */
   fullWidth: boolean;
-  /** 独立于右侧工作区的图片预览入口。 */
-  imagePreviewRequest: FilePreviewRequest | null;
   /** 源码标签与当前阅读模式。 */
   sourceState: SourceWorkspaceState | null;
   /** 右侧会话及未发送评论跨面板关闭和会话切换保留。 */
@@ -32,7 +30,7 @@ interface SessionContextState {
 }
 
 /** 未打开内容的会话共用稳定空快照。 */
-const emptyState: SessionContextState = { workspace: { kind: 'none' }, fullWidth: false, imagePreviewRequest: null, sourceState: null, questionState: null };
+const emptyState: SessionContextState = { workspace: { kind: 'none' }, fullWidth: false, sourceState: null, questionState: null };
 /** 与终端可见性一致，状态跨组件卸载保留到当前窗口结束。 */
 const workspaces = new Map<string, SessionContextState>();
 /** 只有正在展示的工作区订阅变化。 */
@@ -116,7 +114,7 @@ export function useSessionContextWorkspace(projectId: string | undefined, conver
       /** 状态不变时无需通知订阅方。 */
       const next = update(current);
       if (next === current) return;
-      if (next.workspace.kind === 'none' && !next.imagePreviewRequest && !next.questionState) workspaces.delete(key);
+      if (next.workspace.kind === 'none' && !next.questionState) workspaces.delete(key);
       else workspaces.set(key, next);
       for (const listener of listeners) listener();
     },
@@ -136,8 +134,6 @@ export function useSessionContextWorkspace(projectId: string | undefined, conver
   );
   /** 全宽选择跟随会话，不被导航重置。 */
   const setContextFullWidth = useCallback((update: SetStateAction<boolean>) => setState((current) => ({ ...current, fullWidth: typeof update === 'function' ? update(current.fullWidth) : update })), [setState]);
-  /** 图片关闭只改变图片预览，不改变右侧内容。 */
-  const setImagePreviewRequest = useCallback((request: FilePreviewRequest | null) => setState((current) => ({ ...current, imagePreviewRequest: request })), [setState]);
   /** 源码组件卸载后保留已打开标签及选择。 */
   const setSourceWorkspaceState = useCallback(
     (update: SetStateAction<SourceWorkspaceState | null>) =>
@@ -157,8 +153,6 @@ export function useSessionContextWorkspace(projectId: string | undefined, conver
     setContextWorkspace,
     contextFullWidth: state.fullWidth,
     setContextFullWidth,
-    imagePreviewRequest: state.imagePreviewRequest,
-    setImagePreviewRequest,
     sourceWorkspaceState: state.sourceState,
     setSourceWorkspaceState,
   };

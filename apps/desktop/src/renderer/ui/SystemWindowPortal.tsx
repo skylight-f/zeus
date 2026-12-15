@@ -87,7 +87,9 @@ export function SystemWindowPortal(props: { kind: SystemWindowKind; title: strin
     systemWindowDocuments.add(targetDocument);
     /** 系统关闭按钮和 Cmd+W 先走该文档最上层，提交期间保持原关闭保护。 */
     const unsubscribe = bridge.onSystemWindowCloseRequest((requested) => {
-      if (requested === name) closeDocumentLayer(targetDocument);
+      if (requested !== name) return;
+      /** 无浮层可关时（如窗口刚显示、层尚未注册）直接关业务弹窗，避免其挂载残留后被再次 show 而自动弹出。 */
+      if (!closeDocumentLayer(targetDocument)) closeRef.current?.();
     });
     setError('');
     setTarget({ name, document: targetDocument });

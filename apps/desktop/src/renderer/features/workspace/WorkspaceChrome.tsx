@@ -342,7 +342,7 @@ function OpenProjectSlots(props: ProjectWorkspaceNavigationProps & { project: Pr
       {zh ? '创建新项目' : 'Create new project'}
     </Button>
   );
-  /** 顶部允许并列打开多个项目槽位；每个槽位保留独立的项目下拉。 */
+  /** 顶部允许并列打开多个项目槽位；点击标签直接切换项目。 */
   const projectSlotSequenceRef = useRef(1);
   const activeSlotRef = useRef<HTMLSpanElement>(null);
   const projectStatuses = useMemo(() => summarizeProjectConversationStatuses(props.conversationGroups, props.conversationStates, props.language), [props.conversationGroups, props.conversationStates, props.language]);
@@ -423,41 +423,14 @@ function OpenProjectSlots(props: ProjectWorkspaceNavigationProps & { project: Pr
   return (
     <>
       <nav className="project-workspace-project-slots" aria-label={zh ? '已打开的项目' : 'Open projects'}>
-        {projectSlots.map((slot, index) => {
+        {projectSlots.map((slot) => {
           const slotProject = props.projects.find((project) => project.id === slot.projectId);
           const active = slotProject?.id === props.project.id;
-          const emptyValue = `__empty_project_slot_${slot.id}`;
           const projectStatus = projectStatuses.get(slot.projectId);
           const locationWarning = slotProject && props.hasLocationIssue(slotProject) ? (zh ? '检查项目目录' : 'Check project folder') : undefined;
           const selectLabel = slotProject ? (zh ? `选择项目 ${slotProject.name}` : `Select project ${slotProject.name}`) : zh ? '尚未选择项目' : 'No project selected';
           return (
             <span key={slot.id} ref={active ? activeSlotRef : undefined} className={`project-workspace-project-slot${active ? ' is-active' : ''}`} data-project-slot-id={slot.id}>
-              <AstraSelect
-                ariaLabel={zh ? `更改第 ${index + 1} 个项目` : `Change project ${index + 1}`}
-                value={slot.projectId || emptyValue}
-                options={props.projects.map((project) => ({
-                  value: project.id,
-                  label: project.name,
-                  searchText: project.localPath,
-                  disabled: project.id !== slot.projectId && openedProjectIds.has(project.id),
-                }))}
-                onChange={(id) => {
-                  const project = props.projects.find((item) => item.id === id);
-                  if (!project) return;
-                  setProjectSlots((current) => current.map((item) => (item.id === slot.id ? { ...item, projectId: project.id } : item)));
-                  if (project.id !== props.project.id) return props.onSelectProject(project);
-                }}
-                hideSelectedLabel
-                triggerClassName="project-workspace-project-slot-trigger"
-                triggerTitle={zh ? '切换项目' : 'Change project'}
-                searchable
-                searchPlaceholder={zh ? '搜索项目' : 'Search projects'}
-                emptyLabel={zh ? '没有可选择的项目' : 'No projects available'}
-                popoverMinWidth={260}
-                popoverClassName="project-select-popover"
-                footer={createProjectFooter}
-                size="compact"
-              />
               <Button
                 unstyled
                 type="button"

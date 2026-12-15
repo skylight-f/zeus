@@ -367,6 +367,8 @@ export interface ConversationSnapshotV2TurnSummary {
   id: string;
   providerTurnId: string | null;
   submissionId: string | null;
+  /** 手动重试生成的续接轮次指向被接管的原失败轮次。 */
+  retryOfTurnId?: string | null;
   status: string;
   hasError: boolean;
   error: ConversationSnapshotV2TurnFailure | null;
@@ -709,6 +711,7 @@ interface TurnRow {
   id: string;
   provider_turn_id: string | null;
   client_submission_id: string | null;
+  retry_of_turn_id: string | null;
   status: string;
   has_error: number;
   error_code: string | null;
@@ -2430,6 +2433,7 @@ export class ConversationSnapshotV2Repository {
       id: row.id,
       providerTurnId: row.provider_turn_id,
       submissionId: row.client_submission_id,
+      retryOfTurnId: row.retry_of_turn_id,
       status: row.status,
       hasError: row.has_error === 1,
       error: turnFailure(row),
@@ -2831,6 +2835,14 @@ function turnSummarySelectSql(): string {
   /** 仅在合法 JSON 内选择官方错误对象；两种已存储结构共用有界字段读取。 */
   const providerErrorJson = "CASE WHEN json_valid(error_json) THEN CASE WHEN json_type(error_json, '$.providerError') = 'object' THEN json_extract(error_json, '$.providerError') ELSE error_json END ELSE NULL END";
   return `SELECT id, provider_turn_id, client_submission_id, status,
+                 (SELECT CASE
+                           WHEN retry_submission.idempotency_key LIKE 'connection-retry:%'
+                             THEN substr(retry_submission.idempotency_key, length('connection-retry:') + 1)
+                           ELSE NULL
+                         END
+                    FROM conversation_submissions AS retry_submission
+                   WHERE retry_submission.id = conversation_turns.client_submission_id
+                     AND retry_submission.conversation_id = conversation_turns.conversation_id) AS retry_of_turn_id,
                  CASE WHEN error_json IS NULL THEN 0 ELSE 1 END AS has_error,
                  CASE
                    WHEN json_valid(error_json) THEN

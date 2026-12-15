@@ -28810,14 +28810,8 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
     padding: 3px;
   }
 
-  /* 切换、激活和关闭按视觉顺序排列，焦点只标记当前按钮。 */
-  .macos-ai-app.astra-shell .project-workspace-project-slot > .astra-select {
-    flex: 0 0 24px;
-    inline-size: 24px;
-  }
-
-  .macos-ai-app.astra-shell .project-workspace-project-slot > button,
-  .macos-ai-app.astra-shell .project-workspace-project-slot .astra-select[data-icon-only] > .project-workspace-project-slot-trigger {
+  /* 标签激活和关闭按视觉顺序排列，焦点只标记当前按钮。 */
+  .macos-ai-app.astra-shell .project-workspace-project-slot > button {
     align-items: center;
     appearance: none;
     background: transparent;
@@ -28859,14 +28853,12 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
     white-space: nowrap;
   }
 
-  .macos-ai-app.astra-shell .project-workspace-project-slot .project-workspace-project-slot-close,
-  .macos-ai-app.astra-shell .project-workspace-project-slot .astra-select[data-icon-only] > .project-workspace-project-slot-trigger {
+  .macos-ai-app.astra-shell .project-workspace-project-slot .project-workspace-project-slot-close {
     color: var(--astra-product-muted);
     flex: none;
   }
 
-  .macos-ai-app.astra-shell .project-workspace-project-slot .project-workspace-project-slot-close:hover,
-  .macos-ai-app.astra-shell .project-workspace-project-slot .astra-select[data-icon-only] > .project-workspace-project-slot-trigger:is(:hover, [aria-expanded='true']) {
+  .macos-ai-app.astra-shell .project-workspace-project-slot .project-workspace-project-slot-close:hover {
     background: color-mix(in srgb, currentColor 10%, transparent);
     color: var(--astra-product-text);
   }

@@ -64,6 +64,7 @@ import {
   tokenUsageBreakdown,
 } from './codexNativeConversationPolicy.js';
 import { codexMcpStartupNotification, compactNewCommandOutput } from './conversationStorageCompaction.js';
+import { conversationRetryOfTurnId } from './nativeConversationSubmissionInputs.js';
 
 export interface CodexProviderEventProjectionDependencies {
   options: CreateCodexNativeConversationCoordinatorOptions;
@@ -549,6 +550,8 @@ export async function projectCodexProviderEvent(dependencies: CodexProviderEvent
       options.conversations.bindProvider(conversation.id, { providerId: 'codex', providerThreadId: threadId, providerModel: conversation.providerModel, providerState: 'active' });
       runStates.set(conversation.id, { type: 'active', turnId: providerTurnId, phase: 'prework' });
       /** 队列会预建持久轮次；是否已有数据库记录不能决定 Renderer 是否收到开始通知。 */
+      const retrySubmission = turn.clientSubmissionId ? submissions.find((candidate) => candidate.id === turn.clientSubmissionId) : undefined;
+      const retryOfTurnId = conversationRetryOfTurnId(retrySubmission?.idempotencyKey);
       broadcast = {
         type: 'conversation.turn.started',
         payload: {
@@ -559,6 +562,7 @@ export async function projectCodexProviderEvent(dependencies: CodexProviderEvent
           ...(turn.clientSubmissionId ? { submissionId: turn.clientSubmissionId } : {}),
           status: 'running',
           startedAt: turn.startedAt ?? timestamp,
+          ...(retryOfTurnId ? { retryOfTurnId } : {}),
         },
       };
     }

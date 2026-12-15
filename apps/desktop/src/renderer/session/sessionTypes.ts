@@ -119,6 +119,8 @@ export interface NativeTurnSnapshot {
   id: string;
   providerTurnId: string | null;
   submissionId: string | null;
+  /** 手动重试生成的续接轮次指向被接管的原失败轮次。 */
+  retryOfTurnId?: string | null;
   status: string;
   /** 轮次已交接操作任务，摘要沿用任务进度语义。 */
   operationHandoff?: true;
@@ -637,6 +639,7 @@ export interface NativeConversationSnapshotV2Turn {
   id: string;
   providerTurnId: string | null;
   submissionId: string | null;
+  retryOfTurnId?: string | null;
   status: string;
   hasError: boolean;
   error?: NativeTurnFailureSnapshot | null;
@@ -1757,6 +1760,8 @@ type NativeTurnEventPayload = NativeEventIdentity & {
   error?: NativeTurnFailureSnapshot | null;
   severity?: 'warning' | 'error';
   submissionId?: string;
+  /** 手动重试的续接轮次指向被接管的原失败轮次。 */
+  retryOfTurnId?: string;
   startedAt?: string;
   completedAt?: string;
   hasUnreadAttention?: boolean;

@@ -1,8 +1,9 @@
 import { distributionAppName } from '../tooling/distribution.js';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ArrowRightIcon } from '@phosphor-icons/react/dist/csr/ArrowRight';
 import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown';
 import type { CodexOfficialRateWindow, UsageModelCostBreakdown, UsageModelOutputRateBreakdown, UsageOverviewSnapshot, UsageProviderSummary, UsageOverviewRange, CodexLocalUsageTotals } from '@astra/shared';
+import type { WorkBuddyAccountItem, WorkBuddyAccountSnapshot, WorkBuddyCheckInStatus, WorkBuddyCredits } from '@astra/ai-runtime';
 import { isCodexSubscriptionUsage, hasPositiveCodexCredits, formatCodexCredits } from '@astra/shared';
 import type { AppShellSettings, DashboardClient } from '../apiClient.js';
 import { VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
@@ -12,7 +13,7 @@ import './AstraMenuBarUsageWindow.css';
 
 type Language = AppShellSettings['appLanguage'];
 type Appearance = AppShellSettings['appearance'];
-type UsageClient = Pick<DashboardClient, 'loadUsageOverview' | 'subscribeEvents'>;
+type UsageClient = Pick<DashboardClient, 'loadUsageOverview' | 'loadWorkBuddyAccount' | 'checkInWorkBuddy' | 'subscribeEvents'>;
 
 // 两端共用界面。原生浮窗由系统提供玻璃背景，隐藏时仍需绘制菜单栏额度。
 const parameters = new URLSearchParams(window.location.search);
@@ -70,6 +71,15 @@ const copy = {
     subscription: '订阅账户',
     api: 'API 供应源',
     deleted: '配置已移除，历史用量保留',
+    workBuddyCredits: 'WorkBuddy 积分余额',
+    availableCredits: '可用积分',
+    workBuddySignedOut: '登录 WorkBuddy 后显示积分与签到。',
+    workBuddyNotInstalled: '未检测到 WorkBuddy 桌面端。',
+    workBuddyUnavailable: '暂时无法读取 WorkBuddy 积分。',
+    workBuddyCheckedIn: '今日已签到',
+    workBuddyNotCheckedIn: '今日未签到',
+    checkingIn: '签到中',
+    checkIn: '签到',
   },
   'en-US': {
     overviewRanges: { today: 'Today', '7d': '7 days', '30d': '30 days', all: 'All' },
@@ -115,6 +125,15 @@ const copy = {
     subscription: 'Subscription',
     api: 'API provider',
     deleted: 'Configuration removed; usage history retained',
+    workBuddyCredits: 'WorkBuddy credit balance',
+    availableCredits: 'Available credits',
+    workBuddySignedOut: 'Sign in to WorkBuddy to see credits and check-in.',
+    workBuddyNotInstalled: 'WorkBuddy desktop app not found.',
+    workBuddyUnavailable: 'WorkBuddy credits are temporarily unavailable.',
+    workBuddyCheckedIn: 'Checked in today',
+    workBuddyNotCheckedIn: 'Not checked in today',
+    checkingIn: 'Checking in',
+    checkIn: 'Check in',
   },
 } as const;
 
@@ -129,16 +148,39 @@ export function MenuBarUsageWindow(props: { client: UsageClient; language: Langu
   const [error, setError] = useState<unknown>(null);
   const requestRef = useRef<Promise<void> | null>(null);
   const [hasLoaded, setHasLoaded] = useState(false);
+  const [workBuddy, setWorkBuddy] = useState<WorkBuddyAccountSnapshot | null>(null);
+  const [workBuddyLoading, setWorkBuddyLoading] = useState(false);
+  const [workBuddyError, setWorkBuddyError] = useState<string | null>(null);
+  const [workBuddyCheckingInId, setWorkBuddyCheckingInId] = useState<string | null>(null);
+  const workBuddyRevision = useRef(0);
 
   useEffect(() => window.astra?.onMenuBarUsageSettingsChanged?.(setSurfaceSettings), []);
   useEffect(() => {
     document.title = surfaceSettings.language === 'zh-CN' ? `${applicationName} 用量` : `${applicationName} Usage`;
   }, [surfaceSettings.language]);
+  /** 积分与用量分别请求；WorkBuddy 读取失败不阻断本机 Token 统计。 */
+  const loadWorkBuddy = useCallback(async () => {
+    const revision = ++workBuddyRevision.current;
+    setWorkBuddyLoading(true);
+    try {
+      const next = await props.client.loadWorkBuddyAccount();
+      if (revision !== workBuddyRevision.current) return;
+      setWorkBuddy(next);
+      setWorkBuddyError(null);
+    } catch (cause) {
+      if (revision !== workBuddyRevision.current) return;
+      setWorkBuddyError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      if (revision === workBuddyRevision.current) setWorkBuddyLoading(false);
+    }
+  }, [props.client]);
+
   const load = useCallback(
     (refresh?: 'if-stale' | 'force') => {
       if (requestRef.current) return requestRef.current;
       const request = (async () => {
         setLoading(true);
+        void loadWorkBuddy();
         try {
           const next = await props.client.loadUsageOverview(refresh);
           if (!Array.isArray(next.providers)) throw new Error('用量概览缺少供应商列表，请重试。');
@@ -156,7 +198,7 @@ export function MenuBarUsageWindow(props: { client: UsageClient; language: Langu
       requestRef.current = request;
       return request;
     },
-    [props.client],
+    [loadWorkBuddy, props.client],
   );
 
   useEffect(() => {
@@ -231,6 +273,23 @@ export function MenuBarUsageWindow(props: { client: UsageClient; language: Langu
     setSelection(providerId);
     storeSelection(providerId);
   };
+
+  /** 状态栏按账号提供今日签到快捷动作，自动签到开关仍留在设置页。 */
+  async function checkInWorkBuddy(accountId: string): Promise<void> {
+    if (workBuddyCheckingInId !== null) return;
+    setWorkBuddyCheckingInId(accountId);
+    setWorkBuddyError(null);
+    try {
+      const response = await props.client.checkInWorkBuddy(accountId);
+      setWorkBuddy(response.snapshot);
+      const result = response.results.find((item) => item.accountId === accountId)?.result;
+      if (result?.outcome === 'failed' || result?.outcome === 'unavailable') setWorkBuddyError(result.message);
+    } catch (cause) {
+      setWorkBuddyError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setWorkBuddyCheckingInId(null);
+    }
+  }
   /** 已保存供应商按偏好排列，新出现的供应商沿用后台顺序追加。 */
   const providerRanks = new Map(providerOrder.map((id, index) => [id, index]));
   /** 列表与标签始终使用同一份排序结果，不修改原始快照。 */
@@ -270,6 +329,16 @@ export function MenuBarUsageWindow(props: { client: UsageClient; language: Langu
   const updatedAt = snapshot?.updatedAt;
   const stale = Boolean(selectedProvider?.stale || error);
   const freshness = updatedAt ? formatUpdatedAt(updatedAt, surfaceSettings.language, stale ? text.stale : '') : loading ? text.loading : error ? text.failed : text.loading;
+  const workBuddyCard = (
+    <WorkBuddyMenuBarCredits
+      snapshot={workBuddy}
+      loading={workBuddyLoading}
+      error={workBuddyError}
+      checkingInId={workBuddyCheckingInId}
+      language={surfaceSettings.language}
+      onCheckIn={(accountId) => void checkInWorkBuddy(accountId)}
+    />
+  );
 
   return (
     <main
@@ -321,9 +390,12 @@ export function MenuBarUsageWindow(props: { client: UsageClient; language: Langu
           ) : !snapshot ? (
             <UsageSkeleton label={text.loading} />
           ) : selectedProvider ? (
-            <ProviderDetail provider={selectedProvider} language={surfaceSettings.language} />
+            <ProviderDetail provider={selectedProvider} language={surfaceSettings.language} workBuddy={isCodeBuddyProvider(selectedProvider) ? workBuddyCard : null} />
           ) : (
-            <AllProviders providers={providers} language={surfaceSettings.language} onSelect={select} onMove={moveProvider} />
+            <>
+              {workBuddy?.status === 'ready' ? workBuddyCard : null}
+              <AllProviders providers={providers} language={surfaceSettings.language} onSelect={select} onMove={moveProvider} />
+            </>
           )}
         </div>
 
@@ -385,9 +457,11 @@ function AllProviders(props: { providers: UsageProviderSummary[]; language: Lang
         const quotaCount = menuBarRateLimitWindows(provider).length;
         const providerDetail = provider.deleted
           ? text.deleted
-          : provider.kind === 'subscription'
-            ? [provider.planType || text.subscription, quotaCount ? (props.language === 'zh-CN' ? `${quotaCount} 项官方额度` : `${quotaCount} quota windows`) : null].filter(Boolean).join(' · ')
-            : text.api;
+          : isCodeBuddyProvider(provider)
+            ? [props.language === 'zh-CN' ? 'CodeBuddy 模型' : 'CodeBuddy models', provider.planType || (provider.kind === 'subscription' ? text.subscription : text.api)].join(' · ')
+            : provider.kind === 'subscription'
+              ? [provider.planType || text.subscription, quotaCount ? (props.language === 'zh-CN' ? `${quotaCount} 项官方额度` : `${quotaCount} quota windows`) : null].filter(Boolean).join(' · ')
+              : text.api;
         return (
           <div
             className="menu-bar-usage-provider-row"
@@ -465,7 +539,7 @@ function AllProviders(props: { providers: UsageProviderSummary[]; language: Lang
   );
 }
 
-function ProviderDetail(props: { provider: UsageProviderSummary; language: Language }) {
+function ProviderDetail(props: { provider: UsageProviderSummary; language: Language; workBuddy?: ReactNode }) {
   const { provider, language } = props;
   const text = copy[language];
   const [range, setRange] = useState<UsageOverviewRange>('7d');
@@ -477,6 +551,7 @@ function ProviderDetail(props: { provider: UsageProviderSummary; language: Langu
   const costLabel = equivalentCost ? text.equivalentCost : text.estimatedCost;
   return (
     <article className="menu-bar-usage-detail">
+      {props.workBuddy}
       <ProviderSummaryCard provider={provider} language={language} />
       <section className="menu-bar-usage-local" aria-label={text.localUsage}>
         <header className="menu-bar-usage-local-header">
@@ -505,6 +580,103 @@ function ProviderDetail(props: { provider: UsageProviderSummary; language: Langu
       <DailyBars provider={provider} language={language} />
     </article>
   );
+}
+
+/** 状态栏只展示积分总数和今日签到，详细分类与自动签到留在设置页。 */
+function WorkBuddyMenuBarCredits(props: { snapshot: WorkBuddyAccountSnapshot | null; loading: boolean; error: string | null; checkingInId: string | null; language: Language; onCheckIn: (accountId: string) => void }) {
+  const { language } = props;
+  const text = copy[language];
+  const zh = language === 'zh-CN';
+  const accounts = props.snapshot?.accounts ?? [];
+  const readyAccounts = accounts.filter((account): account is WorkBuddyAccountItem & { status: 'ready'; credits: WorkBuddyCredits; checkIn: WorkBuddyCheckInStatus } => account.status === 'ready' && Boolean(account.credits) && Boolean(account.checkIn));
+  const unavailableCount = accounts.length - readyAccounts.length;
+  const notice = props.error ?? (props.loading && accounts.length === 0 ? text.loading : props.snapshot ? workBuddySnapshotMessage(props.snapshot, language) : text.loading);
+  if (readyAccounts.length === 0) {
+    return (
+      <div className="menu-bar-usage-workbuddy-list">
+        <section className="menu-bar-usage-account-card menu-bar-usage-workbuddy" aria-label={text.workBuddyCredits}>
+          <div className="menu-bar-usage-workbuddy-status">
+            <strong>{text.workBuddyCredits}</strong>
+            <small>{notice}</small>
+          </div>
+        </section>
+        {props.loading && accounts.length > 0 ? <small className="menu-bar-usage-data-note">{text.loading}</small> : null}
+      </div>
+    );
+  }
+  return (
+    <div className="menu-bar-usage-workbuddy-list">
+      {readyAccounts.map((account) => {
+        const totalCapacity = account.credits.groups.reduce((sum, group) => sum + Math.max(0, group.total), 0);
+        const remainingCapacity = account.credits.groups.reduce((sum, group) => sum + Math.max(0, group.remain), 0);
+        const remainingPercent = totalCapacity > 0 ? Math.max(0, Math.min(100, (remainingCapacity / totalCapacity) * 100)) : null;
+        const meterText = [account.name, account.credits.planName].filter(Boolean).join(' · ');
+        const checkInSecondary = [
+          ...(account.checkIn.streakDays > 0 ? [zh ? `连续签到 ${account.checkIn.streakDays} 天` : `Streak ${account.checkIn.streakDays} days`] : []),
+          zh ? `自动签到${account.checkIn.active ? (props.snapshot?.autoCheckin ? '已开启' : '未开启') : '不可用'}` : `Auto check-in ${props.snapshot?.autoCheckin ? 'on' : 'off'}`,
+        ].join(' · ');
+        return (
+          <section key={account.id} className="menu-bar-usage-account-card menu-bar-usage-workbuddy" aria-label={`${text.workBuddyCredits} · ${account.name}`}>
+            <div className="menu-bar-usage-account-quota">
+              <div className="menu-bar-usage-quota-heading">
+                <span>{text.workBuddyCredits}</span>
+                <strong>{formatCreditValue(account.credits.total, language)}</strong>
+              </div>
+              {remainingPercent !== null ? (
+                <span className="menu-bar-usage-progress" role="progressbar" aria-label={`${account.name} ${text.availableCredits}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(remainingPercent)}>
+                  <i style={{ inlineSize: `${remainingPercent}%` }} />
+                </span>
+              ) : null}
+              <div className="menu-bar-usage-quota-meta menu-bar-usage-workbuddy-meta">
+                <span>{meterText}</span>
+                {account.checkIn.todayCheckedIn ? (
+                  <small>
+                    {text.workBuddyCheckedIn}
+                    {account.checkIn.todayCredit > 0 ? ` +${formatCreditValue(account.checkIn.todayCredit, language)}` : ''}
+                  </small>
+                ) : account.checkIn.active ? (
+                  <button
+                    className="menu-bar-usage-workbuddy-action"
+                    type="button"
+                    disabled={props.checkingInId !== null}
+                    aria-busy={props.checkingInId === account.id || undefined}
+                    onClick={() => props.onCheckIn(account.id)}
+                  >
+                    {props.checkingInId === account.id ? text.checkingIn : `${text.checkIn}${account.checkIn.dailyCredit > 0 ? ` +${formatCreditValue(account.checkIn.dailyCredit, language)}` : ''}`}
+                  </button>
+                ) : (
+                  <small>{text.workBuddyNotCheckedIn}</small>
+                )}
+              </div>
+              <small className="menu-bar-usage-workbuddy-note">{checkInSecondary}</small>
+            </div>
+          </section>
+        );
+      })}
+      {unavailableCount > 0 ? (
+        <small className="menu-bar-usage-data-note">{zh ? `${unavailableCount} 个账号暂不可用，请在设置中查看。` : `${unavailableCount} account${unavailableCount > 1 ? 's' : ''} unavailable; check Settings.`}</small>
+      ) : null}
+      {props.error ? <small className="menu-bar-usage-workbuddy-error" role="alert">{props.error}</small> : null}
+      {props.loading ? <small className="menu-bar-usage-data-note">{text.loading}</small> : null}
+    </div>
+  );
+}
+
+function workBuddySnapshotMessage(snapshot: WorkBuddyAccountSnapshot, language: Language): string {
+  const text = copy[language];
+  if (snapshot.status === 'ready') return snapshot.accounts.map((account) => account.name).join(' · ');
+  if (snapshot.status === 'signed_out') return snapshot.message || text.workBuddySignedOut;
+  if (snapshot.status === 'error') return snapshot.message || text.workBuddyUnavailable;
+  if (snapshot.reason === 'workbuddy_not_installed') return text.workBuddyNotInstalled;
+  return snapshot.message || text.workBuddyUnavailable;
+}
+
+function formatCreditValue(value: number, language: Language): string {
+  return new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(Number.isFinite(value) ? Math.max(0, value) : 0);
+}
+
+function isCodeBuddyProvider(provider: UsageProviderSummary): boolean {
+  return provider.providerId === 'codebuddy' || provider.sourceId === 'codebuddy';
 }
 
 /** 官方额度按自身周期展示，不受本机统计范围影响。 */
@@ -749,6 +921,7 @@ function RefreshIcon() {
 }
 
 function providerDisplayName(provider: UsageProviderSummary): string {
+  if (!provider.deleted && isCodeBuddyProvider(provider)) return 'WorkBuddy';
   return provider.deleted ? provider.sourceId.trim() || provider.providerId : provider.name;
 }
 

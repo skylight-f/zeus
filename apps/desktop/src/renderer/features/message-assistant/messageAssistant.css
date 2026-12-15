@@ -204,7 +204,6 @@
   background: var(--ma-selected);
   color: var(--astra-accent);
 }
-.ma-avatar,
 .ma-emblem {
   display: grid;
   place-items: center;
@@ -212,11 +211,49 @@
   color: var(--astra-accent);
 }
 .ma-avatar {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
+  --ma-avatar-hue: 250;
+  --ma-avatar-bg-l: 94%;
+  --ma-avatar-bg-c: 0.045;
+  --ma-avatar-fg-l: 43%;
+  --ma-avatar-fg-c: 0.115;
+  display: grid;
+  place-items: center;
   flex: none;
-  font-weight: 600;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: oklch(var(--ma-avatar-bg-l) var(--ma-avatar-bg-c) var(--ma-avatar-hue));
+  color: oklch(var(--ma-avatar-fg-l) var(--ma-avatar-fg-c) var(--ma-avatar-hue));
+  box-shadow: inset 0 0 0 1px oklch(var(--ma-avatar-fg-l) var(--ma-avatar-fg-c) var(--ma-avatar-hue) / 0.12);
+  font-size: 14.5px;
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: 0;
+  user-select: none;
+}
+.ma-avatar[data-size='sm'] {
+  width: 28px;
+  height: 28px;
+  font-size: 12px;
+}
+.ma-avatar[data-size='lg'] {
+  width: 44px;
+  height: 44px;
+  font-size: 17px;
+}
+.theme-dark .ma-avatar {
+  --ma-avatar-bg-l: 31%;
+  --ma-avatar-bg-c: 0.045;
+  --ma-avatar-fg-l: 86%;
+  --ma-avatar-fg-c: 0.085;
+}
+@media (prefers-color-scheme: dark) {
+  .theme-system .ma-avatar {
+    --ma-avatar-bg-l: 31%;
+    --ma-avatar-bg-c: 0.045;
+    --ma-avatar-fg-l: 86%;
+    --ma-avatar-fg-c: 0.085;
+  }
 }
 .ma-summary {
   display: grid;
@@ -309,10 +346,16 @@
   border-top: 1px solid var(--ma-line);
 }
 .ma-from {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   min-width: 0;
   overflow-wrap: anywhere;
   max-height: 84px;
   overflow: auto;
+}
+.ma-from-text {
+  min-width: 0;
 }
 .ma-from h2 {
   font-size: 15px;
@@ -591,13 +634,28 @@
 }
 .ma-incoming,
 .ma-outgoing {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   margin-bottom: 4px;
 }
+.ma-incoming {
+  padding-left: 38px;
+}
 .ma-outgoing {
+  padding-right: 38px;
   align-items: flex-end;
+}
+.ma-message-avatar {
+  position: absolute;
+  top: 0;
+}
+.ma-incoming > .ma-message-avatar {
+  left: 0;
+}
+.ma-outgoing > .ma-message-avatar {
+  right: 0;
 }
 .ma-timeline blockquote {
   width: fit-content;
@@ -618,20 +676,105 @@
 .ma-outgoing .ma-message-meta {
   flex-direction: row-reverse;
 }
-.ma-message-task {
-  flex: none;
-  font-size: 12px;
-  color: var(--astra-accent);
-  padding: 3px 6px;
-  border-radius: 5px;
+.ma-message-line {
+  position: relative;
+  display: flex;
+  max-width: min(84%, calc(100% - 88px));
+  min-width: 0;
 }
-.ma-message-task:hover {
+.ma-message-line > blockquote {
+  max-width: 100%;
+}
+.ma-message-actions {
+  position: absolute;
+  top: calc(50% - 3px);
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--astra-product-panel);
+  box-shadow:
+    0 2px 8px rgb(0 0 0 / 0.1),
+    0 0 0 1px var(--ma-line);
+  transition: opacity 0.12s ease;
+  z-index: 2;
+}
+.ma-incoming .ma-message-actions {
+  left: calc(100% + 8px);
+}
+.ma-outgoing .ma-message-actions {
+  right: calc(100% + 8px);
+}
+.ma-message-action {
+  position: relative;
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ma-muted);
+  cursor: pointer;
+  transition:
+    background-color 0.12s ease,
+    color 0.12s ease;
+}
+.ma-message-action + .ma-message-action::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: 6px;
+  bottom: 6px;
+  width: 1px;
+  background: var(--ma-line);
+}
+.ma-message-action:hover,
+.ma-message-action[aria-pressed='true'] {
+  color: var(--astra-accent);
   background: var(--ma-selected);
 }
+.ma-message-action:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 @media (hover: hover) {
-  :is(.ma-incoming, .ma-outgoing):not(:hover, :focus-within) .ma-message-task {
+  :is(.ma-incoming, .ma-outgoing):not(:hover, :focus-within) .ma-message-actions {
     opacity: 0;
+    pointer-events: none;
   }
+}
+.ma-timeline [data-reply-target='true'] {
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--astra-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--astra-accent) 8%, transparent);
+}
+.ma-reply-quote {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+  max-width: 800px;
+  margin: 0 auto 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--ma-selected);
+  color: var(--ma-muted);
+  font-size: 12px;
+}
+.ma-reply-quote > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ma-reply-quote button {
+  flex: none;
+  color: var(--astra-accent);
 }
 .ma-timeline [data-selected] {
   position: relative;
@@ -700,5 +843,72 @@
   max-height: 24vh;
   overflow: auto;
   white-space: pre-wrap;
+  user-select: text;
+}
+
+/* 发起会话：联系人选择与首条消息 */
+.ma-contact-list {
+  display: grid;
+  gap: 4px;
+  max-height: 220px;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--ma-line);
+  border-radius: 8px;
+  background: var(--ma-soft);
+}
+.ma-contact-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px;
+  border-radius: 6px;
+  text-align: left;
+  color: inherit;
+}
+.ma-contact-item:hover {
+  background: var(--ma-soft);
+}
+.ma-contact-item[data-selected='true'] {
+  background: var(--ma-selected);
+}
+.ma-contact-item .ma-avatar {
+  flex: 0 0 auto;
+}
+.ma-contact-meta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.ma-contact-meta strong,
+.ma-contact-meta small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ma-contact-meta small {
+  color: var(--ma-muted);
+}
+.ma-contact-empty {
+  margin: 0;
+  padding: 10px;
+  color: var(--ma-muted);
+}
+.ma-start-note {
+  display: grid;
+  gap: 8px;
+  padding: 10px 0;
+}
+.ma-start-note p {
+  margin: 0;
+}
+.ma-start-note textarea {
+  width: 100%;
+  resize: vertical;
+}
+.ma-incoming .ma-started-note {
+  color: var(--ma-muted);
+  font-style: italic;
   user-select: text;
 }

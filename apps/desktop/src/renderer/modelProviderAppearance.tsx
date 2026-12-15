@@ -10,7 +10,7 @@ const brands = new Map<string, { name: string; url: string; monochrome?: boolean
   ['codex', { name: 'Codex', url: new URL('./assets/model-providers/openai-compact.svg', import.meta.url).href, monochrome: true }],
   ['copilot', { name: 'GitHub Copilot', url: new URL('./assets/model-providers/copilot.svg', import.meta.url).href, monochrome: true }],
   ['antigravity', { name: 'Google Antigravity', url: new URL('./assets/model-providers/antigravity.svg', import.meta.url).href }],
-  ['codebuddy', { name: 'CodeBuddy', url: new URL('./assets/model-providers/codebuddy-color.svg', import.meta.url).href }],
+  ['codebuddy', { name: 'WorkBuddy / CodeBuddy', url: new URL('./assets/model-providers/codebuddy-color.svg', import.meta.url).href }],
   ['xiaomi', { name: 'Xiaomi MiMo', url: new URL('./assets/model-providers/xiaomi.png', import.meta.url).href }],
   ['doubao', { name: '豆包', url: new URL('./assets/model-providers/doubao-color.svg', import.meta.url).href }],
   ['qwen', { name: 'Qwen', url: new URL('./assets/model-providers/qwen-color.svg', import.meta.url).href }],

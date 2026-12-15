@@ -10,6 +10,12 @@ export interface MessageSourceSettings {
 }
 
 export type MessageSourceState = 'off' | 'connecting' | 'subscribed' | 'connected' | 'reconnecting' | 'unavailable' | 'storage_error' | 'invalid_event';
+
+/** 实时事件可能缺少群名；旧版本还会把截断的会话 ID 拼成占位名，界面和后台都按缺失处理。 */
+export function isPlaceholderGroupName(value: string) {
+  const name = value.trim();
+  return !name || name === '群聊' || name.startsWith('群聊 · ');
+}
 export interface MessageSourceSnapshot {
   ai: MessageAiSettings;
   habits: MessageHabits;
@@ -35,6 +41,21 @@ export interface MessageEntry extends MessageInput {
   sequence: number;
   createdAt: number;
   conversationId: string;
+  /** 时间线区分手动录入、钉钉来信与主动发起的会话；仅钉钉来信可指定引用目标。 */
+  origin?: 'manual' | 'dingtalk' | 'outbound';
+}
+
+/** 从钉钉通讯录搜索到的联系人；openDingTalkId 是当前登录用户视角下的真实收件人身份。 */
+export interface DingTalkContact {
+  name: string;
+  nick?: string;
+  userId: string;
+  openDingTalkId: string;
+  title?: string;
+  corp?: string;
+}
+export interface ContactSearchResult {
+  items: DingTalkContact[];
 }
 export type MessageReplyStyle = Pick<MessageAiSettings, 'style' | 'instruction'>;
 
@@ -66,7 +87,7 @@ export interface MessageThread extends MessageEntry, MessageEdits {
   analysis: MessageAnalysis | null;
   analysisState?: MessageAnalysisState;
   id: string;
-  origin: 'manual' | 'dingtalk';
+  origin: 'manual' | 'dingtalk' | 'outbound';
   count: number;
   lastSequence: number;
   hasDirect: boolean;
@@ -137,6 +158,12 @@ export interface MessageContext {
   notices: string[];
   suggestions: string[];
 }
+/** 用户在时间线中选中的引用目标；未选中时按直接发送给联系人处理。 */
+export interface ReplyTarget {
+  sequence: number;
+  sender: string;
+  text: string;
+}
 export interface ReplyPreview {
   token: string;
   account: string;
@@ -146,4 +173,8 @@ export interface ReplyPreview {
   draft: string;
   sequence: number;
   expiresAt: number;
+  /** quote 引用选中的来信；direct 不引用，直接发给联系人或群。 */
+  mode: 'quote' | 'direct';
+  /** quote 模式下被引用来信的本地序号，供确认发送时复核。 */
+  quotedSequence?: number;
 }

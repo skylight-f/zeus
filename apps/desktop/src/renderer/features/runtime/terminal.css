@@ -13,9 +13,10 @@
 }
 
 .astra-terminal-tabs {
-  align-items: stretch;
+  align-items: center;
   display: flex;
   flex: 1 1 auto;
+  gap: 4px;
   min-inline-size: 0;
   overflow-x: auto;
   scrollbar-width: none;
@@ -27,36 +28,53 @@
 
 .astra-terminal-tab-shell {
   align-items: center;
-  border-inline-end: 1px solid var(--astra-control-border);
+  background: var(--astra-interaction-hover);
+  block-size: 32px;
+  border-radius: 10px 10px 0 0;
+  box-sizing: border-box;
+  color: var(--astra-control-muted-text);
   display: flex;
-  flex: 0 1 184px;
-  min-inline-size: 104px;
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 500;
+  max-inline-size: 200px;
+  min-inline-size: 96px;
+  padding-inline-end: 3px;
   position: relative;
 }
 
+.astra-terminal-tab-shell:hover {
+  background: var(--astra-control-bg-hover);
+}
+
 .astra-terminal-tab-shell[data-active='true'] {
-  background: var(--astra-card-background, var(--astra-product-panel));
-  box-shadow: inset 0 2px 0 var(--astra-brand-text);
+  background: var(--astra-control-bg);
+  color: var(--astra-control-text);
 }
 
 .astra-terminal-tab {
   align-items: center;
+  align-self: stretch;
   background: transparent;
   border: 0;
-  display: grid;
+  border-radius: 5px;
+  color: inherit;
+  display: flex;
   flex: 1 1 auto;
-  gap: 7px;
-  grid-template-columns: 15px minmax(0, 1fr) 7px;
-  min-block-size: 37px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  gap: 6px;
   min-inline-size: 0;
-  padding: 0 5px 0 10px;
+  padding: 0 6px 0 8px;
   text-align: start;
 }
 
 .astra-terminal-tab > svg {
-  block-size: 15px;
+  block-size: 14px;
   color: var(--astra-control-muted-text);
-  inline-size: 15px;
+  flex: 0 0 auto;
+  inline-size: 14px;
 }
 
 .astra-terminal-tab > span {
@@ -95,9 +113,10 @@
 
 .astra-terminal-tab-close {
   block-size: 24px;
+  border-radius: 4px;
+  color: var(--astra-control-muted-text);
   flex: 0 0 24px;
   inline-size: 24px;
-  margin-inline-end: 4px;
   opacity: 0;
 }
 
@@ -105,6 +124,10 @@
 .astra-terminal-tab-shell[data-active='true'] .astra-terminal-tab-close,
 .astra-terminal-tab-close:focus-visible {
   opacity: 1;
+}
+
+.astra-terminal-tab-close:hover:not(:disabled) {
+  color: var(--astra-control-text);
 }
 
 .astra-terminal-action {
@@ -116,7 +139,7 @@
 }
 
 :is(.astra-terminal-tab-close, .astra-terminal-action):hover:not(:disabled) {
-  background: var(--astra-control-bg-hover);
+  background: var(--astra-interaction-hover);
 }
 
 :is(.astra-terminal-tab-close, .astra-terminal-action) svg {
@@ -263,7 +286,7 @@
 
 @media (max-width: 560px) {
   .astra-terminal-tab-shell {
-    flex-basis: 144px;
+    max-inline-size: 144px;
   }
 }
 

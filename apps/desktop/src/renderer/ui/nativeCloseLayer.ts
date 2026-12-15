@@ -44,9 +44,11 @@ export function useNativeCloseLayer(active: boolean, close: () => void): void {
   }, [active, ownerDocument]);
 }
 
-/** 系统关闭和应用快捷键共用每个文档的顶层关闭规则。 */
-export function closeDocumentLayer(ownerDocument: Document): void {
-  closeLayers.findLast((entry) => entry.document === ownerDocument)?.close();
+/** 系统关闭和应用快捷键共用每个文档的顶层关闭规则；返回是否关闭了一个浮层。 */
+export function closeDocumentLayer(ownerDocument: Document): boolean {
+  const entry = closeLayers.findLast((candidate) => candidate.document === ownerDocument);
+  entry?.close();
+  return Boolean(entry);
 }
 
 function syncNativeCloseLayerActivity(): void {

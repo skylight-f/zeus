@@ -85,7 +85,12 @@ export class TurnProcessProjector {
   projectPiEvent(identity: PiTurnIdentity, event: AgentRuntimeEvent): ConversationProcessItemRecord[] {
     const payload = asRecord(event.payload);
     // 限额错误由轮次失败卡统一展示，避免再生成一条相同的过程警告。
-    if (event.agentKind === 'codebuddy' && event.type === 'runtime_error' && (payload.code === 'ASTRA_CODEBUDDY_FREE_QUOTA' || payload.code === 'ASTRA_CODEBUDDY_CREDIT_QUOTA')) return [];
+    if (
+      event.agentKind === 'codebuddy' &&
+      event.type === 'runtime_error' &&
+      (payload.code === 'ASTRA_CODEBUDDY_FREE_QUOTA' || payload.code === 'ASTRA_CODEBUDDY_CREDIT_QUOTA' || payload.code === 'ASTRA_AGY_QUOTA')
+    )
+      return [];
     if (event.type === 'message_end') {
       const message = asRecord(payload.message);
       const blocks = Array.isArray(message.content) ? message.content : [];

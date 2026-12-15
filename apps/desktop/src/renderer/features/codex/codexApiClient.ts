@@ -1,4 +1,4 @@
-import type { AntigravityAccountCatalog } from '@astra/ai-runtime';
+import type { AntigravityAccountCatalog, WorkBuddyAccountSnapshot, WorkBuddyAutoCheckinResponse, WorkBuddyCheckinResponse } from '@astra/ai-runtime';
 import { codexCapabilitiesChangedEvent } from '../integrations/modelCatalogEvents.js';
 import type {
   AgentCatalogSnapshot,
@@ -104,6 +104,12 @@ export interface CodexApiClient {
   switchCodeBuddyAccount: (accountId: string) => Promise<AntigravityAccountCatalog>;
   /** 停止当前受管 CLI 准备或账号检查。 */
   cancelCodeBuddyLogin: () => Promise<AntigravityAccountCatalog>;
+  /** 读取本机 WorkBuddy 登录态的积分余额与签到状态。 */
+  loadWorkBuddyAccount: () => Promise<WorkBuddyAccountSnapshot>;
+  /** 领取指定 WorkBuddy 账号今日签到积分，省略时检查全部账号；已签到时不重复请求。 */
+  checkInWorkBuddy: (accountId?: string) => Promise<WorkBuddyCheckinResponse>;
+  /** 保存是否在 Astra 运行期间自动补签 WorkBuddy。 */
+  setWorkBuddyAutoCheckin: (enabled: boolean) => Promise<WorkBuddyAutoCheckinResponse>;
   loadAntigravityAccount: () => Promise<AntigravityAccountCatalog>;
   /** 用户主动验证时读取一次 Google 的验证链接。 */
   loadAntigravityVerification: () => Promise<{ url: string | null }>;
@@ -255,6 +261,9 @@ export function createCodexApiClient(transport: LocalApiTransport): CodexApiClie
     startCodeBuddyLogin: (input) => transport.request<AntigravityAccountCatalog>('/api/codebuddy/account/login', { method: 'POST', body: JSON.stringify(input ?? {}) }),
     switchCodeBuddyAccount: (accountId) => transport.request<AntigravityAccountCatalog>('/api/codebuddy/account/switch', { method: 'POST', body: JSON.stringify({ accountId }) }),
     cancelCodeBuddyLogin: () => transport.request<AntigravityAccountCatalog>('/api/codebuddy/account/cancel', { method: 'POST', body: '{}' }),
+    loadWorkBuddyAccount: () => transport.request<WorkBuddyAccountSnapshot>('/api/workbuddy/account'),
+    checkInWorkBuddy: (accountId) => transport.request<WorkBuddyCheckinResponse>('/api/workbuddy/account/checkin', { method: 'POST', body: JSON.stringify(accountId ? { accountId } : {}) }),
+    setWorkBuddyAutoCheckin: (enabled) => transport.request<WorkBuddyAutoCheckinResponse>('/api/workbuddy/account/auto-checkin', { method: 'POST', body: JSON.stringify({ enabled }) }),
     loadAntigravityAccount: () => transport.request<AntigravityAccountCatalog>('/api/antigravity/account'),
     loadAntigravityVerification: () => transport.request<{ url: string | null }>('/api/antigravity/account/verification'),
     refreshAntigravityAccount: () => transport.request<AntigravityAccountCatalog>('/api/antigravity/account/refresh', { method: 'POST', body: '{}' }),

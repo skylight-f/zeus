@@ -1084,10 +1084,12 @@ function reduceNativeEvent(state: NativeSessionState, event: NativeConversationE
       const submissionId = stringValue(payload.submissionId);
       const existingTurn = turnBase.turnsByProviderId[turnId];
       const startedAt = stringValue(payload.startedAt) ?? existingTurn?.startedAt ?? event.createdAt;
+      const retryOfTurnId = existingTurn?.retryOfTurnId ?? stringValue(payload.retryOfTurnId);
       const turn: NativeTurnSnapshot = {
         id: existingTurn?.id ?? turnId,
         providerTurnId: existingTurn?.providerTurnId ?? turnId,
         submissionId: existingTurn?.submissionId ?? submissionId,
+        ...(retryOfTurnId ? { retryOfTurnId } : {}),
         status: stringValue(payload.status) ?? 'running',
         error: existingTurn?.error ?? null,
         plan: existingTurn?.plan ?? null,
@@ -1145,10 +1147,12 @@ function reduceNativeEvent(state: NativeSessionState, event: NativeConversationE
       const warning = payload.severity === 'warning';
       const existingTurn = base.turnsByProviderId[turnId] ?? Object.values(base.turnsByProviderId).find((candidate) => candidate.id === turnId || candidate.providerTurnId === turnId);
       const completedAt = stringValue(payload.completedAt) ?? existingTurn?.completedAt ?? event.createdAt;
+      const retryOfTurnId = existingTurn?.retryOfTurnId ?? stringValue(payload.retryOfTurnId);
       const turn: NativeTurnSnapshot = {
         id: existingTurn?.id ?? turnId,
         providerTurnId: existingTurn?.providerTurnId ?? turnId,
         submissionId: existingTurn?.submissionId ?? stringValue(payload.submissionId),
+        ...(retryOfTurnId ? { retryOfTurnId } : {}),
         status,
         ...(payload.operationHandoff === true || existingTurn?.operationHandoff === true ? { operationHandoff: true } : {}),
         error: nativeTurnFailureFrom(payload.error) ?? existingTurn?.error ?? null,

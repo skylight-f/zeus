@@ -5,6 +5,7 @@ import type { NativeConversationAppClient } from '../features/workspace/workspac
 import { Button } from '../ui/Button.js';
 import { ManagedCliProgress } from './ManagedCliProgress.js';
 import { ModelProviderAvailableModels, ModelProviderIdentity } from './ModelProviderIdentity.js';
+import { WorkBuddyCreditsPanel } from './WorkBuddyCreditsPanel.js';
 
 /** 修改 CodeBuddy 账号接入状态的操作。 */
 type AccountAction = 'login' | 'add' | 'refresh' | 'cancel' | 'switch';
@@ -27,7 +28,7 @@ function loginMethodLabel(method: { id: string; name: string }, zh: boolean): st
 
 /** 账号没有昵称时使用可区分的本地名称。 */
 function accountLabel(account: { id: string; name?: string; enterpriseName?: string }, zh: boolean): string {
-  const fallback = account.id === 'default' ? (zh ? '本机账号' : 'Local account') : zh ? 'CodeBuddy 账号' : 'CodeBuddy account';
+  const fallback = account.id === 'default' ? (zh ? '本机账号' : 'Local account') : zh ? '腾讯账号' : 'Tencent account';
   const name = account.name?.trim() || fallback;
   return account.enterpriseName ? `${name} · ${account.enterpriseName}` : name;
 }
@@ -43,6 +44,10 @@ export function CodeBuddyAccountSettings({ client, language, choosingModel, onCh
   const catalogRevision = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [loginMethod, setLoginMethod] = useState('');
+  /** 合并后的 WorkBuddy 积分面板跟随“检查连接”一起刷新。 */
+  const [workBuddyRefresh, setWorkBuddyRefresh] = useState(0);
+  /** 添加或切换 CodeBuddy 账号后同步刷新 WorkBuddy 多账号积分与签到。 */
+  const lastAccountSignature = useRef<string | null>(null);
 
   useEffect(() => {
     if (!client) return;
@@ -70,6 +75,19 @@ export function CodeBuddyAccountSettings({ client, language, choosingModel, onCh
 
   /** 准备 CLI、等待浏览器授权和检查账号期间持续读取最新状态。 */
   const connecting = catalog?.status === 'installing' || catalog?.status === 'signing_in';
+
+  useEffect(() => {
+    if (!catalog) return;
+    const signature = `${catalog.account?.id ?? ''}:${catalog.accounts?.length ?? 0}`;
+    if (lastAccountSignature.current === null) {
+      lastAccountSignature.current = signature;
+      return;
+    }
+    if (lastAccountSignature.current !== signature) {
+      lastAccountSignature.current = signature;
+      setWorkBuddyRefresh((value) => value + 1);
+    }
+  }, [catalog]);
   const checking = catalog?.status === 'checking';
   const busy = busyAction !== null;
   useEffect(() => {
@@ -116,6 +134,7 @@ export function CodeBuddyAccountSettings({ client, language, choosingModel, onCh
       else if (action === 'refresh') next = await client.refreshCodeBuddyAccount();
       else next = await client.cancelCodeBuddyLogin();
       setCatalog(next);
+      if (action === 'refresh') setWorkBuddyRefresh((value) => value + 1);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -142,9 +161,9 @@ export function CodeBuddyAccountSettings({ client, language, choosingModel, onCh
   };
   const message = error ?? catalog?.message;
   return (
-    <section className="settings-product-section model-setup-account" aria-label="CodeBuddy">
-      <ModelProviderIdentity provider="codebuddy" name="CodeBuddy" connected={ready} busy={connecting || checking || busy}>
-        {catalog ? (ready && activeAccount ? (zh ? `已连接 · ${accountLabel(activeAccount, zh)}` : `Connected · ${accountLabel(activeAccount, zh)}`) : statusLabels[catalog.status]) : zh ? '正在读取状态' : 'Checking status'}
+    <section className="settings-product-section model-setup-account" aria-label="WorkBuddy / CodeBuddy">
+      <ModelProviderIdentity provider="codebuddy" name="WorkBuddy / CodeBuddy" connected={ready} busy={connecting || checking || busy}>
+        {catalog ? (ready && activeAccount ? (zh ? `模型已连接 · ${accountLabel(activeAccount, zh)}` : `Models connected · ${accountLabel(activeAccount, zh)}`) : statusLabels[catalog.status]) : zh ? '正在读取状态' : 'Checking status'}
       </ModelProviderIdentity>
       <div className="model-setup-actions" data-account-status={catalog?.status}>
         {!connecting ? (
@@ -216,6 +235,7 @@ export function CodeBuddyAccountSettings({ client, language, choosingModel, onCh
           message={zh ? '此账号暂无可用模型。' : 'No models are available for this account.'}
         />
       ) : null}
+      <WorkBuddyCreditsPanel client={client} language={language} refreshSignal={workBuddyRefresh} />
     </section>
   );
 }

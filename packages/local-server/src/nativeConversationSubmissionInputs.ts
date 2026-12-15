@@ -10,6 +10,15 @@ import { coordinatorError, isRecord, parseJsonRecord } from './codexNativeConver
 /** 用户手动重试从原失败处继续，先核对已完成操作以免重复执行。 */
 export const failedTurnRetryPrompt = '请从上次失败的中断处继续完成我的请求。先检查已经完成的操作，避免重复执行。';
 
+const conversationRetryIdempotencyPrefix = 'connection-retry:';
+
+/** 手动重试提交使用原轮次身份作为幂等键，续接轮次据此关联被接管的失败轮次。 */
+export function conversationRetryOfTurnId(idempotencyKey: string | null | undefined): string | null {
+  if (!idempotencyKey?.startsWith(conversationRetryIdempotencyPrefix)) return null;
+  const turnId = idempotencyKey.slice(conversationRetryIdempotencyPrefix.length);
+  return turnId || null;
+}
+
 /** 所有引导入口共用正式交付判断，后台收尾不能重新开放已经交付的轮次。 */
 export function conversationTurnHasCompletedOutput(
   conversationId: string,

@@ -83,7 +83,7 @@ import { isQueueMemberStatus, projectConversationTurnFailure } from '@astra/stor
 import type { ModelConnectionService } from './modelConnectionService.js';
 import type { BrowserAutomationPort } from './browserAutomation.js';
 import type { CreateCodexNativeConversationCoordinatorOptions, NativeConversationAttachmentInput, NativeConversationSkillInput } from './codexNativeConversationContracts.js';
-import { appendConversationResourceContext, conversationTurnHasCompletedOutput, readNativeSubmissionSkills } from './nativeConversationSubmissionInputs.js';
+import { appendConversationResourceContext, conversationRetryOfTurnId, conversationTurnHasCompletedOutput, readNativeSubmissionSkills } from './nativeConversationSubmissionInputs.js';
 import { hasUnwrittenSubmissionEvidence } from './unboundConversationArchiveApplication.js';
 import type { ConversationSegmentLifecycle } from './conversationExecutionCoordinator.js';
 import type { ManagedConversationToolResultStore } from './conversationPortableContext.js';
@@ -1262,7 +1262,8 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
       turnTextSegments: [],
     });
     await options.db.save();
-    publish('conversation.turn.started', input.conversationId, { turnId: run.nativeRunId, submissionId: submission.id, status: 'running', startedAt: run.acceptedAt });
+    const retryOfTurnId = conversationRetryOfTurnId(submission.idempotencyKey);
+    publish('conversation.turn.started', input.conversationId, { turnId: run.nativeRunId, submissionId: submission.id, status: 'running', startedAt: run.acceptedAt, ...(retryOfTurnId ? { retryOfTurnId } : {}) });
     publishAcceptedUserProjection(options.providerItems.getByProvider(session.nativeSessionId, `${runtimeKind}_user_${input.clientUserMessageId}`), input.cwd);
     publish('conversation.queue.changed', input.conversationId, { turnId: run.nativeRunId, submissionId: submission.id });
     return { conversationId: input.conversationId, submissionId: submission.id, providerThreadId: session.nativeSessionId, providerTurnId: run.nativeRunId, status: 'active' as const };
@@ -1659,7 +1660,8 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
       turnTextSegments: [],
     });
     await options.db.save();
-    publish('conversation.turn.started', input.conversation.id, { turnId: run.nativeRunId, submissionId: submission.id, status: 'running', startedAt: run.acceptedAt });
+    const retryOfTurnId = conversationRetryOfTurnId(submission.idempotencyKey);
+    publish('conversation.turn.started', input.conversation.id, { turnId: run.nativeRunId, submissionId: submission.id, status: 'running', startedAt: run.acceptedAt, ...(retryOfTurnId ? { retryOfTurnId } : {}) });
     publishAcceptedUserProjection(options.providerItems.getByProvider(context.session.nativeSessionId, `${runtimeKind}_user_${input.clientUserMessageId}`), context.cwd);
     publish('conversation.queue.changed', input.conversation.id, { turnId: run.nativeRunId, submissionId: submission.id });
     return { conversationId: input.conversation.id, submissionId: submission.id, providerThreadId: context.session.nativeSessionId, providerTurnId: run.nativeRunId, status: 'active' as const };

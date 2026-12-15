@@ -32,7 +32,7 @@ import { migrateDigitalEmployeeSchema } from './digitalEmployeeStore.js';
 import { migrateDigitalEmployeeGlobalIdentity } from './digitalEmployeeIdentityMigration.js';
 import { migrateAutomationSchema } from './automationStore.js';
 import { migrateDigitalEmployeeCapabilitySchema } from './digitalEmployeeCapabilityMigration.js';
-import { migrateMessageAssistant, migrateMessageAnalysis, migrateMessageReplies } from './messageAssistantStore.js';
+import { migrateMessageAssistant, migrateMessageAnalysis, migrateMessageGroupThreads, migrateMessageReplies } from './messageAssistantStore.js';
 export * from './messageAssistantStore.js';
 import { migrateImSchema } from './imStore.js';
 import { migrateDigitalEmployeeStageHandoffSchema } from './digitalEmployeeStageHandoffMigration.js';
@@ -1043,6 +1043,7 @@ export async function createAstraDatabase(filePath: string, options: CreateAstra
     migrateMessageAssistant(astraDb);
     migrateMessageAnalysis(astraDb);
     migrateMessageReplies(astraDb);
+    migrateMessageGroupThreads(astraDb);
     migrateAutomationSchema(astraDb);
     migrateCodexNativeConversationSchema(astraDb);
     migrateConversationGoalSchema(astraDb);

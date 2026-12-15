@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { SparkleIcon } from '@phosphor-icons/react/dist/csr/Sparkle';
 import { ContactReplySettings } from './ContactReplySettings.js';
 import type { MessageModels } from './useMessageModels.js';
-import type { MessageAiSettings, MessageEdits, MessageThread } from '@astra/shared';
+import type { MessageAiSettings, MessageEdits, MessageThread, ReplyTarget } from '@astra/shared';
 import type { StructuredToken } from '../../session/StructuredComposerInput.js';
 import { MarkdownComposerEditor, type ComposerInputHandle } from '../../session/MarkdownComposerEditor.js';
 import { Button } from '../../ui/Button.js';
@@ -22,6 +22,9 @@ type Props = {
   defaults: MessageAiSettings;
   modelCatalog: MessageModels;
   feedback: string;
+  replyTarget: ReplyTarget | null;
+  onClearTarget(): void;
+  onSent(): void;
   onUpdate(patch: Partial<MessageEdits>): void;
   onSettings(): void;
   onAnalyze(): Promise<void>;
@@ -29,8 +32,8 @@ type Props = {
   clearFeedback(): void;
 };
 
-/** 灰字不进入草稿，预览、发送和学习始终只读取用户确认过的正文。 */
-export function MessageReplyComposer({ zh, item, inbox, client, configured, defaults, modelCatalog, feedback, onUpdate, onSettings, onAnalyze, onCopy, clearFeedback }: Props) {
+/** 灰字不进入草稿，发送和学习始终只读取输入框里的正文。 */
+export function MessageReplyComposer({ zh, item, inbox, client, configured, defaults, modelCatalog, feedback, replyTarget, onClearTarget, onSent, onUpdate, onSettings, onAnalyze, onCopy, clearFeedback }: Props) {
   const editor = useRef<ComposerInputHandle | null>(null);
   const composing = useRef(false);
   const submitRef = useRef<HTMLButtonElement>(null);
@@ -83,6 +86,16 @@ export function MessageReplyComposer({ zh, item, inbox, client, configured, defa
               {item.draft ? (zh ? '替换草稿' : 'Replace draft') : zh ? '采纳' : 'Accept'}
             </Button>
           </div>
+        </div>
+      )}
+      {replyTarget && (
+        <div className="ma-reply-quote">
+          <span>
+            {zh ? '引用' : 'Quoting'} · {replyTarget.sender}：{replyTarget.text.slice(0, 120)}
+          </span>
+          <Button unstyled onClick={onClearTarget}>
+            {zh ? '取消引用' : 'Clear quote'}
+          </Button>
         </div>
       )}
       <div className="session-composer-input-frame">
@@ -179,7 +192,7 @@ export function MessageReplyComposer({ zh, item, inbox, client, configured, defa
           </Button>
           <MessageReplyActions
             key={item.sequence}
-            {...{ zh, item, inbox, client, submitRef }}
+            {...{ zh, item, inbox, client, submitRef, replyTarget }}
             onSupplement={() => {
               if (editor.current?.replaceDraft?.(item.draft, '')) editor.current.focus();
             }}
@@ -187,6 +200,7 @@ export function MessageReplyComposer({ zh, item, inbox, client, configured, defa
               clearFeedback();
               setPreview(false);
               editor.current?.focus();
+              onSent();
             }}
           />
         </div>

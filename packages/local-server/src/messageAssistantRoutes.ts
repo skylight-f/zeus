@@ -2,14 +2,16 @@ import { randomUUID } from 'node:crypto';
 import { createMessageImageReader } from './dingTalkMessageImage.js';
 import { registerDingTalkReplies } from './dingTalkReply.js';
 import { createMessageContext, learnReply, replyHabits } from './messageAssistantContext.js';
-import { defaultMessageAiSettings, type MessageAiSettings } from '@astra/shared';
+import { defaultMessageAiSettings, isPlaceholderGroupName, type MessageAiSettings } from '@astra/shared';
 import { createMessageAnalysis, validAi, type MessageGenerationOptions } from './messageAssistantAnalysis.js';
 import { recoverDingTalkMessages } from './dingTalkMessageRecovery.js';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { MessageAssistantStore, type SettingRepository, type AstraDatabase } from '@astra/storage';
-import type { MessageInput, MessageEdits, MessageSourceSnapshot, MessageSourceSettings } from '@astra/shared';
+import type { MessageInput, MessageEdits, MessageSourceSnapshot, MessageSourceSettings, DingTalkContact } from '@astra/shared';
 import { DingTalkMessageSource } from './dingTalkMessageSource.js';
-import { readDingTalkAccounts } from './dingTalkCalendarSource.js';
+import { findDingTalkCli, readDingTalkAccounts } from './dingTalkCalendarSource.js';
+import { searchDingTalkContacts } from './dingTalkContacts.js';
+import { readDingTalkGroupName } from './dingTalkGroups.js';
 
 const key = 'message-assistant.source.v1';
 const api = '/api/message-assistant';
@@ -67,6 +69,32 @@ export function registerMessageAssistantRoutes(
     persist: (item, result) => db.durableTransactionSync(() => store.saveAnalysis(item, result)),
   });
   const replies = registerDingTalkReplies(server, api, db, store, { active: () => active() && !configuring, profile: () => config.settings.profile, learn: () => ai.learnStyle, changed, cancel: analysis.cancel });
+  const groupNames = new Map<string, string>();
+  const resolvingGroups = new Set<string>();
+  function applyGroupName(profile: string, conversationId: string, name: string) {
+    if (closed) return;
+    if (db.durableTransactionSync(() => store.updateGroupName(profile, conversationId, name))) changed();
+  }
+  function resolveGroupName(profile: string, conversationId: string) {
+    const cacheKey = profile + '\0' + conversationId;
+    const cached = groupNames.get(cacheKey);
+    if (cached) return applyGroupName(profile, conversationId, cached);
+    if (resolvingGroups.has(cacheKey)) return;
+    const cli = findDingTalkCli();
+    if (!cli) return;
+    resolvingGroups.add(cacheKey);
+    void readDingTalkGroupName(cli, profile, conversationId, AbortSignal.timeout(15000))
+      .then((name) => {
+        groupNames.set(cacheKey, name);
+        applyGroupName(profile, conversationId, name);
+      })
+      .catch(() => {})
+      .finally(() => resolvingGroups.delete(cacheKey));
+  }
+  function backfillGroupNames(profile: string) {
+    if (!profile || closed) return;
+    for (const { conversationId } of store.placeholderGroupConversations(profile)) resolveGroupName(profile, conversationId);
+  }
   const source = new DingTalkMessageSource({
     canListen: active,
     changed(next) {
@@ -78,6 +106,7 @@ export function registerMessageAssistantRoutes(
     receive(profile, message) {
       if (profile !== config.settings.profile || !config.settings.listening) return;
       const id = db.durableTransactionSync(() => store.append(profile, message.input, { ...message, origin: 'dingtalk' }));
+      if (message.input.kind === 'mention' && isPlaceholderGroupName(message.input.group)) resolveGroupName(profile, message.conversationId);
       if (id) {
         analysis.schedule(id);
         changed();
@@ -128,6 +157,7 @@ export function registerMessageAssistantRoutes(
       const added = db.durableTransactionSync(() => {
         let count = 0;
         for (const message of result.messages) {
+          if (message.input.kind === 'mention' && !isPlaceholderGroupName(message.input.group)) store.updateGroupName(scope.profile, message.conversationId, message.input.group);
           const id = store.append(scope.profile, message.input, { ...message, origin: 'dingtalk' });
           if (id) {
             count++;
@@ -147,6 +177,7 @@ export function registerMessageAssistantRoutes(
       // 权限不够的会话不在后台反复重放。用户可在恢复授权后手动补收。
       if (scope.listening) since = end;
       recovery = result.complete ? 'complete' : 'partial';
+      backfillGroupNames(scope.profile);
     } catch {
       if (job === controller) recovery = 'failed';
     } finally {
@@ -177,6 +208,31 @@ export function registerMessageAssistantRoutes(
     libraries: enabled ? context.libraries() : [],
     threads: enabled ? store.list(config.settings.profile).map((t) => ({ ...t, delivery: replies.sending(t.id) ? 'sending' : t.delivery, analysisState: analysis.state(t.id) })) : [],
   }));
+  // 搜索钉钉通讯录。姓名是搜索词而非秘密，但搜索与发送必须落在同一账号下。
+  server.get<{ Querystring: { query?: string; profile?: string } }>(api + '/contacts', async (req, reply) => {
+    const query = (req.query.query ?? '').trim();
+    const profile = (req.query.profile ?? '').trim();
+    if (!active() || !profile || profile !== config.settings.profile || !query || query.length > 80) return invalid(reply);
+    const cli = findDingTalkCli();
+    if (!cli) return unavailable(reply);
+    try {
+      return await searchDingTalkContacts(cli, profile, query, AbortSignal.timeout(15000));
+    } catch {
+      return unavailable(reply);
+    }
+  });
+  // 主动发起会话：仅登记真实收件人身份，首条消息存为草稿，发送仍走既有预览确认流程。
+  server.post<{ Body: { profile: string; contact?: DingTalkContact; draft?: string } }>(api + '/threads/outbound', async (req, reply) => {
+    const { profile, contact, draft } = req.body ?? {};
+    const openDingTalkId = typeof contact?.openDingTalkId === 'string' ? contact.openDingTalkId.trim() : '';
+    const name = typeof contact?.name === 'string' ? contact.name.trim() : '';
+    if (!active() || !profile || profile !== config.settings.profile) return invalid(reply);
+    if (!openDingTalkId || openDingTalkId.length > 512 || /\s/.test(openDingTalkId) || openDingTalkId.startsWith('direct:') || !name || name.length > 80 || !validText(draft ?? '', 64000)) return invalid(reply);
+    const id = db.durableTransactionSync(() => store.openOutboundThread(profile, { name, userId: contact?.userId ?? '', openDingTalkId }, (draft ?? '').trim()));
+    if (!id) return unavailable(reply);
+    changed();
+    return { id };
+  });
   server.get<{ Params: { id: string }; Querystring: { before?: string } }>(api + '/threads/:id', async (req, reply) => {
     const before = req.query.before === undefined ? undefined : Number(req.query.before);
     if (!enabled || !validId(req.params.id) || (before !== undefined && (!Number.isSafeInteger(before) || before <= 0))) return invalid(reply);
@@ -292,6 +348,7 @@ export function registerMessageAssistantRoutes(
       analysis.reset();
       ai = nextAi;
       await source.configure(config.settings);
+      backfillGroupNames(config.settings.profile);
       changed();
       return status();
     } finally {
@@ -345,6 +402,7 @@ export function registerMessageAssistantRoutes(
     if (active()) {
       await source.configure(config.settings);
       if (config.settings.listening) schedule(3000);
+      backfillGroupNames(config.settings.profile);
     }
   });
   server.addHook('preClose', async () => {

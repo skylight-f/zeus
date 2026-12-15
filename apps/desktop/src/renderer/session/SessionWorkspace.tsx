@@ -2187,14 +2187,14 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
   /** 底部切换时量取接替内容的自然高度。 */
   const bottomInputRef = useRef<HTMLDivElement>(null);
   const [interruptArmed, setInterruptArmed] = useState(false);
+  /** 图片预览是临时弹窗，不随会话持久化；切换或重新挂载后不再自动出现。 */
+  const [imagePreviewRequest, setImagePreviewRequest] = useState<FilePreviewRequest | null>(null);
   /** 打开的工作区与源码标签属于会话，切换或卸载不自动关闭。 */
   const {
     contextWorkspace,
     setContextWorkspace,
     contextFullWidth: requestedContextFullWidth,
     setContextFullWidth,
-    imagePreviewRequest,
-    setImagePreviewRequest,
     sourceWorkspaceState,
     setSourceWorkspaceState,
     sideQuestionState,

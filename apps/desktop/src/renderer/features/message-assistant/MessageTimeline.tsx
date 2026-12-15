@@ -1,22 +1,29 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
-import type { MessageEntry, MessageHistory, MessageThread } from '@astra/shared';
+import type { MessageEntry, MessageHistory, MessageThread, ReplyTarget } from '@astra/shared';
 import type { MessageAssistantApiClient } from './messageAssistantApiClient.js';
 import { Button } from '../../ui/Button.js';
+import { MessageAvatar } from './MessageAvatar.js';
 
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft';
+import { ChatCircleDotsIcon } from '@phosphor-icons/react/dist/csr/ChatCircleDots';
+import { ListChecksIcon } from '@phosphor-icons/react/dist/csr/ListChecks';
 import { buildMessageTaskDraft, messageDeliveryLabels, type MessageTaskDraft, type SaveMessageImages } from './messageTaskDraft.js';
+import { conversationName } from './messageAssistantModel.js';
 
 type Props = {
   client: MessageAssistantApiClient;
   item: MessageThread;
   zh: boolean;
+  replyTarget: ReplyTarget | null;
+  onPickTarget(target: ReplyTarget | null): void;
   onBack(): void;
   onRemove(): void;
   saveImages: SaveMessageImages;
   onCreateTask(draft: MessageTaskDraft): void;
+  selfName: string;
 };
 
-export function MessageTimeline({ client, item, zh, onBack, onRemove, saveImages, onCreateTask }: Props) {
+export function MessageTimeline({ client, item, zh, replyTarget, onPickTarget, onBack, onRemove, saveImages, onCreateTask, selfName }: Props) {
   const [selected, setSelected] = useState<Set<number> | null>(null);
   const [preparing, setPreparing] = useState(false);
   const pending = useRef<AbortController | null>(null);
@@ -133,11 +140,15 @@ export function MessageTimeline({ client, item, zh, onBack, onRemove, saveImages
           <ArrowLeftIcon />
         </Button>
         <div className="ma-from">
-          <h2>{item.sender}</h2>
-          <small>
-            {item.origin === 'manual' ? (zh ? '手动添加' : 'Manual') : zh ? '钉钉' : 'DingTalk'} · {item.count}
-            {zh ? ' 条消息' : ' messages'}
-          </small>
+          <MessageAvatar name={conversationName(item, zh)} size="lg" />
+          <div className="ma-from-text">
+            <h2>{conversationName(item, zh)}</h2>
+            <small>
+              {item.origin === 'manual' ? (zh ? '手动添加' : 'Manual') : item.origin === 'outbound' ? (zh ? '发起会话' : 'Started') : zh ? '钉钉' : 'DingTalk'}
+              {item.kind === 'mention' && ' · ' + (zh ? '群聊' : 'Group')} · {item.count}
+              {zh ? ' 条消息' : ' messages'}
+            </small>
+          </div>
         </div>
         <div className="ma-spacer" />
         {selected || preparing ? (
@@ -180,11 +191,17 @@ export function MessageTimeline({ client, item, zh, onBack, onRemove, saveImages
           </Button>
         )}
         <div ref={body}>
-          {entries.map((entry) => (
+          {entries.map((entry) => {
+            const quoteEligible = entry.origin === 'dingtalk' && !entry.delivery;
+            const taskEligible = Boolean(entry.text.trim());
+            const quoteTarget = replyTarget?.sequence === entry.sequence;
+            const quoteLabel = quoteTarget ? (zh ? '取消引用' : 'Clear quote') : zh ? '引用此条回复' : 'Quote this';
+            return (
             <div
               key={entry.sequence}
               className={entry.delivery ? 'ma-outgoing' : 'ma-incoming'}
               data-selected={selected?.has(entry.sequence)}
+              data-reply-target={!entry.delivery && replyTarget?.sequence === entry.sequence ? 'true' : undefined}
               onClick={
                 selected && !preparing
                   ? (event) => {
@@ -194,6 +211,13 @@ export function MessageTimeline({ client, item, zh, onBack, onRemove, saveImages
                   : undefined
               }
             >
+              {!selected && (
+                <MessageAvatar
+                  name={entry.delivery ? selfName || (zh ? '我' : 'Me') : entry.sender}
+                  size="sm"
+                  className="ma-message-avatar"
+                />
+              )}
               {selected && <input type="checkbox" checked={selected.has(entry.sequence)} disabled={preparing} aria-label={(zh ? '选择消息 ' : 'Select message ') + entry.text.slice(0, 60)} onChange={() => toggle(entry.sequence)} />}
               <div className="ma-row ma-message-meta">
                 <small>
@@ -201,24 +225,53 @@ export function MessageTimeline({ client, item, zh, onBack, onRemove, saveImages
                   {entry.group && ' · ' + entry.group} · <time>{new Date(entry.createdAt).toLocaleString(zh ? 'zh-CN' : 'en-GB', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</time>
                   {entry.delivery && ' · ' + deliveryLabels[entry.delivery]}
                 </small>
-                {!selected && (
-                  <Button unstyled className="ma-message-task" disabled={preparing} onClick={() => createTask([entry])}>
-                    {zh ? '转为任务' : 'Create task'}
-                  </Button>
+              </div>
+              <div className="ma-message-line">
+                <blockquote>
+                  {entry.origin === 'outbound' && !entry.delivery && !entry.text && (
+                    <span className="ma-started-note">{zh ? '已建立会话 · 发送给 ' + entry.sender : 'Conversation started · to ' + entry.sender}</span>
+                  )}
+                  {entry.imageParts
+                    ? entry.imageParts.map((part, index) => (
+                        <Fragment key={index}>
+                          {index > 0 && <MessageImage client={client} id={id} sequence={entry.sequence} index={index - 1} zh={zh} />}
+                          {part}
+                        </Fragment>
+                      ))
+                    : entry.text}
+                </blockquote>
+                {!selected && (quoteEligible || taskEligible) && (
+                  <div className="ma-message-actions">
+                    {!preparing && quoteEligible && (
+                      <Button
+                        unstyled
+                        className="ma-message-action ma-message-quote"
+                        aria-pressed={quoteTarget}
+                        aria-label={quoteLabel}
+                        title={quoteLabel}
+                        onClick={() => onPickTarget(quoteTarget ? null : { sequence: entry.sequence, sender: entry.sender, text: entry.text })}
+                      >
+                        <ChatCircleDotsIcon size={16} />
+                      </Button>
+                    )}
+                    {taskEligible && (
+                      <Button
+                        unstyled
+                        className="ma-message-action ma-message-task"
+                        disabled={preparing}
+                        aria-label={zh ? '转为任务' : 'Create task'}
+                        title={zh ? '转为任务' : 'Create task'}
+                        onClick={() => createTask([entry])}
+                      >
+                        <ListChecksIcon size={16} />
+                      </Button>
+                    )}
+                  </div>
                 )}
               </div>
-              <blockquote>
-                {entry.imageParts
-                  ? entry.imageParts.map((part, index) => (
-                      <Fragment key={index}>
-                        {index > 0 && <MessageImage client={client} id={id} sequence={entry.sequence} index={index - 1} zh={zh} />}
-                        {part}
-                      </Fragment>
-                    ))
-                  : entry.text}
-              </blockquote>
             </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </>

@@ -8,6 +8,7 @@ import { type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEf
 import { createPortal } from 'react-dom';
 import { FileTypeIcon } from '../code/FileTypeIcon.js';
 import { PlusIcon as Plus } from '@phosphor-icons/react/dist/csr/Plus';
+import { FolderOpenIcon as FolderOpen } from '@phosphor-icons/react/dist/csr/FolderOpen';
 import { ShareNetworkIcon as ShareNetwork } from '@phosphor-icons/react/dist/csr/ShareNetwork';
 import { conversationAttachmentIdentity } from './ConversationComposerAttachments.js';
 import { isImageResource, isPendingImageAttachment, ResourceIcon } from './ConversationResources.js';
@@ -19,13 +20,14 @@ import type { SessionUiLanguage } from './ThreadItemView.js';
 import { VisibleApplicationError, reportApplicationError } from '../ui/ApplicationErrorDialog.js';
 import type { DashboardClient, ProjectRecord } from '../apiClient.js';
 import type { GitEnvironmentStatus, GitEnvironmentWorkspace } from '@astra/shared';
-import { platformShortcutLabel } from '../platform.js';
+import { platformShortcutLabel, isMacOSPlatform } from '../platform.js';
 import { conversationGitDeliveryTarget } from '../git/conversationGitDeliveryTarget.js';
 import { GitDeliveryProgress } from '../git/GitDeliveryProgress.js';
 import { GitDeliveryRunActions } from '../git/GitDeliveryRunActions.js';
 import { subscribeProjectGitChanged } from '../git/projectGitWorkbenchState.js';
 import { useGitDeliveryRuns } from '../git/useGitDeliveryRuns.js';
 import { Button } from '../ui/Button.js';
+import { useAsyncAction } from '../ui/useAsyncAction.js';
 
 interface SessionQuickActionsCardProps {
   gitContext?: { client: DashboardClient; project: ProjectRecord };
@@ -82,6 +84,12 @@ const DEFAULT_VISIBLE_SOURCE_COUNT = 3;
 /** 只保留最近 32 个范围的显示结果，打开时仍重新读取真实 Git 状态。 */
 const environmentStatusCache = new WeakMap<DashboardClient, Map<string, GitEnvironmentStatus>>();
 
+/** 工作目录行内的文件管理器入口沿用系统名称，提示具体动作。 */
+function finderLabel(zh: boolean): string {
+  if (isMacOSPlatform()) return zh ? '在 Finder 中打开' : 'Open in Finder';
+  return zh ? '在文件资源管理器中打开' : 'Open in File Explorer';
+}
+
 /** 分支引用一致时提供单键复制，存在差异时按仓库展示。 */
 function SessionBranchCard(props: { kind: 'source' | 'current'; zh: boolean; branches?: GitEnvironmentStatus['sourceBranches']; branch: string | null; emptyLabel: string }) {
   /** 来源是工作树创建时的引用，当前分支是实际签出的引用。 */
@@ -117,6 +125,8 @@ export function SessionQuickActionsCard(props: SessionQuickActionsCardProps) {
   const [workspaceError, setWorkspaceError] = useState<unknown>(null);
   /** 打开中的窗口按发起会话归属，迟到回执不能清除另一次打开状态。 */
   const [openingDelivery, setOpeningDelivery] = useState<{ conversationId: string } | null>(null);
+  /** 工作目录行内的文件管理器入口独立反馈失败，不阻塞其他操作。 */
+  const [finderError, setFinderError] = useState<unknown>(null);
   /** 异步窗口回执只关闭发起会话自己的面板。 */
   const currentConversationId = useRef(props.conversation.id);
   currentConversationId.current = props.conversation.id;
@@ -268,6 +278,7 @@ export function SessionQuickActionsCard(props: SessionQuickActionsCardProps) {
     setOpen(false);
     setShowAllSources(false);
     setReviewDialogOpen(false);
+    setFinderError(null);
   }, [props.conversation.id]);
 
   /** 切换范围先清除旧状态，不把上个工作区的更改状态带入当前会话。 */
@@ -430,6 +441,17 @@ export function SessionQuickActionsCard(props: SessionQuickActionsCardProps) {
     }
   }
 
+  /** 文件管理器入口沿用宿主对会话目录与身份的核对。 */
+  const { pending: openingFinder, execute: openInFileManager } = useAsyncAction(async () => {
+    if (!cwd || !window.astra?.openWorkingDirectory) return;
+    setFinderError(null);
+    try {
+      await window.astra.openWorkingDirectory({ projectId: props.conversation.projectId, conversationId: props.conversation.id, cwd, target: 'file_manager' });
+    } catch (error) {
+      setFinderError(error);
+    }
+  });
+
   /** 浮层关闭后使用环境入口恢复焦点，避免引用已经卸载的工具行。 */
   function toggleTool(trigger: HTMLButtonElement, action: ((trigger: HTMLButtonElement) => void) | undefined): void {
     if (!action) return;
@@ -509,8 +531,31 @@ export function SessionQuickActionsCard(props: SessionQuickActionsCardProps) {
                     <span className="session-quick-actions-copy">
                       <strong>{workingDirectoryLabel}</strong>
                     </span>
-                    {cwd ? <RuntimeCopyButton text={cwd} label={zh ? '复制工作目录' : 'Copy working directory'} copiedLabel={zh ? '工作目录已复制' : 'Working directory copied'} icon={<WorkspaceIcon name="copy" />} /> : null}
+                    {cwd ? (
+                      <span className="session-quick-actions-row-actions">
+                        {window.astra?.openWorkingDirectory ? (
+                          <Button
+                            unstyled
+                            type="button"
+                            className="session-runtime-copy-button"
+                            disabled={openingFinder}
+                            aria-busy={openingFinder || undefined}
+                            aria-label={finderLabel(zh)}
+                            data-icon-tooltip={finderLabel(zh)}
+                            onClick={() => void openInFileManager()}
+                          >
+                            <FolderOpen aria-hidden="true" />
+                          </Button>
+                        ) : null}
+                        <RuntimeCopyButton text={cwd} label={zh ? '复制工作目录' : 'Copy working directory'} copiedLabel={zh ? '工作目录已复制' : 'Working directory copied'} icon={<WorkspaceIcon name="copy" />} />
+                      </span>
+                    ) : null}
                   </div>
+                  {finderError ? (
+                    <div className="session-quick-actions-error" role="alert">
+                      <VisibleApplicationError error={finderError} language={zh ? 'zh-CN' : 'en'} />
+                    </div>
+                  ) : null}
                   {cwd && window.astra?.openWorkingDirectory ? (
                     <SessionWorkingDirectoryLauncher
                       key={JSON.stringify([props.conversation.projectId, props.conversation.id, cwd])}

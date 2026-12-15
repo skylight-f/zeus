@@ -847,4 +847,58 @@
     margin-block-start: 4px;
     font-size: 10px;
   }
+
+  /* WorkBuddy 积分余额沿用 Codex 额度卡片结构，多账号逐张卡片排列。 */
+  .menu-bar-usage-workbuddy-list {
+    display: grid;
+    gap: 8px;
+    min-inline-size: 0;
+  }
+
+  .menu-bar-usage-content > .menu-bar-usage-workbuddy-list {
+    margin-block-end: 10px;
+  }
+
+  .menu-bar-usage-workbuddy .menu-bar-usage-quota-meta {
+    align-items: center;
+  }
+
+  .menu-bar-usage-workbuddy-status {
+    display: grid;
+    gap: 2px;
+    min-inline-size: 0;
+  }
+
+  .menu-bar-usage-workbuddy-status strong {
+    font-size: 13px;
+    font-weight: 650;
+  }
+
+  .menu-bar-usage-workbuddy-status small,
+  .menu-bar-usage-workbuddy-note,
+  .menu-bar-usage-workbuddy-error {
+    color: var(--usage-muted);
+    font-size: 11px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
+  .menu-bar-usage-workbuddy-error {
+    color: var(--usage-danger);
+  }
+
+  .menu-bar-usage-workbuddy-action {
+    flex: 0 0 auto;
+    min-block-size: 24px;
+    padding: 2px 9px;
+    border: 1px solid var(--usage-accent-border);
+    border-radius: var(--usage-radius-pill);
+    background: var(--usage-panel-strong);
+    color: var(--usage-accent-strong);
+    font: inherit;
+    font-size: 11px;
+    font-weight: 680;
+    cursor: pointer;
+  }
+
 }

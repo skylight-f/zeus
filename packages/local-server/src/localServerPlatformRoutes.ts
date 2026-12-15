@@ -1,4 +1,5 @@
 import { registerAntigravityAccountRoutes } from './antigravityAccountRoutes.js';
+import { registerWorkBuddyAccountRoutes } from './workBuddyAccountRoutes.js';
 import { invokeWorkflowPluginTool } from './workflowToolAdapter.js';
 import { GitDeliveryExecution } from './gitDeliveryExecution.js';
 import { GitEnvironmentSummaryService } from './gitEnvironmentSummary.js';
@@ -2096,6 +2097,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
   });
   registerCopilotAccountRoutes({ server, manager: copilotRuntimeManager, readOnlyValidation });
   registerAntigravityAccountRoutes({ server, driver: antigravityNativeCoordinator.antigravityDriver, settings, persist: () => db.save() });
+  registerWorkBuddyAccountRoutes({ server, settings, persist: () => db.save(), readOnlyValidation: Boolean(readOnlyValidation), dataRoot: dataLayout.root });
   /** 停止、继续与工具审批返回会话原有的 Provider。 */
   server.get('/api/codebuddy/account', async () => codeBuddyNativeCoordinator.antigravityDriver?.readAccount() ?? { status: 'unavailable', models: [] });
   /** 读取账号操作请求中的可选登录方式、新账号标记或目标账号。 */

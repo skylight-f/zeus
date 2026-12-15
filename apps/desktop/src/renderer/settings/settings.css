@@ -2853,3 +2853,193 @@
   gap: 10px;
   justify-content: flex-end;
 }
+
+/* WorkBuddy 积分与签到并入 CodeBuddy 账号卡片，设置页和接入弹窗共用同一布局。 */
+.model-setup-account .workbuddy-credits-panel {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 6px;
+  min-inline-size: 0;
+  margin-block-start: 0;
+  padding-block-start: 8px;
+  padding-inline-start: 0;
+  border-block-start: 1px solid var(--astra-product-line-soft);
+  color: var(--astra-product-text);
+  font-size: 12px;
+}
+.model-setup-account .workbuddy-credits-panel p {
+  margin: 0;
+  color: var(--astra-product-muted);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.model-setup-account .workbuddy-credits-panel .workbuddy-panel-message[role='alert'] {
+  color: var(--astra-status-danger-text);
+}
+.workbuddy-credits-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  flex-wrap: wrap;
+}
+.workbuddy-credits-heading > span {
+  display: flex;
+  align-items: baseline;
+  gap: 2px 8px;
+  flex-wrap: wrap;
+  min-inline-size: 0;
+  flex: 1 1 220px;
+}
+.workbuddy-credits-heading strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+.workbuddy-credits-heading small,
+.workbuddy-checkin-copy small,
+.workbuddy-auto-copy small {
+  color: var(--astra-product-muted);
+  font-size: 11px;
+  line-height: 1.35;
+}
+.workbuddy-credits-summary {
+  display: flex;
+  align-items: baseline;
+  gap: 6px 8px;
+  flex-wrap: wrap;
+}
+.workbuddy-credits-total {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.workbuddy-credits-total strong {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+}
+.workbuddy-credits-total small {
+  color: var(--astra-product-muted);
+  font-size: 11px;
+}
+.workbuddy-credits-plan {
+  padding: 1px 7px;
+  font-size: 11px;
+  border: 1px solid var(--astra-product-line-soft);
+  border-radius: var(--astra-radius-pill);
+  background: var(--astra-product-panel-muted);
+  color: var(--astra-product-muted);
+}
+.workbuddy-credit-groups li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--astra-product-muted);
+  line-height: 1.35;
+}
+.workbuddy-credit-groups li > span:last-child {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.workbuddy-checkin-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  border: 1px solid var(--astra-product-line-soft);
+  border-radius: 10px;
+  background: var(--astra-product-panel-muted);
+}
+.workbuddy-auto-copy {
+  display: flex;
+  align-items: baseline;
+  gap: 2px 8px;
+  flex-wrap: wrap;
+  min-inline-size: 0;
+  flex: 1 1 180px;
+}
+.workbuddy-auto-copy strong {
+  font-size: 12px;
+  font-weight: 600;
+}
+.workbuddy-auto-checkin {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+}
+/* 多个 WorkBuddy 账号在设置卡片中逐项展示，每个账号保持单行紧凑排列。 */
+.model-setup-account .workbuddy-account-list {
+  display: grid;
+  gap: 0;
+  min-inline-size: 0;
+}
+.model-setup-account .workbuddy-account-entry {
+  display: flex;
+  align-items: center;
+  gap: 6px 14px;
+  flex-wrap: wrap;
+  min-inline-size: 0;
+  padding-block: 6px;
+}
+.model-setup-account .workbuddy-account-entry + .workbuddy-account-entry {
+  border-block-start: 1px solid var(--astra-product-line-soft);
+}
+.model-setup-account .workbuddy-account-row {
+  display: flex;
+  align-items: center;
+  gap: 6px 14px;
+  flex-wrap: wrap;
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+.model-setup-account .workbuddy-account-identity {
+  display: flex;
+  align-items: center;
+  gap: 4px 8px;
+  flex-wrap: wrap;
+  min-inline-size: 0;
+}
+.model-setup-account .workbuddy-account-identity > strong {
+  font-size: 12px;
+  font-weight: 600;
+}
+.model-setup-account .workbuddy-account-tags {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.model-setup-account .workbuddy-account-groups {
+  flex: 1 1 180px;
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--astra-product-muted);
+  font-size: 11px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.model-setup-account .workbuddy-account-checkin {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px 8px;
+  flex-wrap: wrap;
+  flex: 0 0 auto;
+}
+.model-setup-account .workbuddy-account-checkin strong {
+  font-size: 12px;
+  font-weight: 600;
+}
+.model-setup-account .workbuddy-account-checkin small {
+  color: var(--astra-product-muted);
+  font-size: 11px;
+  line-height: 1.35;
+}
+.model-setup-account .workbuddy-account-message {
+  color: var(--astra-product-muted);
+  font-size: 11px;
+  line-height: 1.35;
+}

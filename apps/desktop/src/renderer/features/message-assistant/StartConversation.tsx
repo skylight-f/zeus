@@ -1,0 +1,135 @@
+import { useEffect, useRef, useState } from 'react';
+import type { DingTalkContact } from '@astra/shared';
+import { FormDialog } from '../../ui/FormDialog.js';
+import { Button } from '../../ui/Button.js';
+import type { MessageAssistantApiClient } from './messageAssistantApiClient.js';
+import { MessageAvatar } from './MessageAvatar.js';
+
+type Props = {
+  zh: boolean;
+  client: MessageAssistantApiClient;
+  profile: string;
+  onClose(): void;
+  onStart(contact: DingTalkContact, draft: string): Promise<boolean>;
+};
+
+/** 搜索钉钉通讯录并选定唯一收件人；同名候选不自动选择，必须由用户点选。 */
+export function StartConversation({ zh, client, profile, onClose, onStart }: Props) {
+  const [query, setQuery] = useState('');
+  const [items, setItems] = useState<DingTalkContact[]>([]);
+  const [selected, setSelected] = useState<DingTalkContact | null>(null);
+  const [draft, setDraft] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [searched, setSearched] = useState(false);
+  const [error, setError] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const abort = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    abort.current?.abort();
+    const term = query.trim();
+    setItems([]);
+    setSelected(null);
+    setError(false);
+    if (!term) {
+      setSearching(false);
+      setSearched(false);
+      return;
+    }
+    const controller = new AbortController();
+    abort.current = controller;
+    setSearching(true);
+    setSearched(false);
+    const timer = setTimeout(() => {
+      client
+        .searchMessageContacts(term, profile, controller.signal)
+        .then((result) => {
+          if (controller.signal.aborted) return;
+          setItems(result.items);
+          setSearched(true);
+        })
+        .catch(() => {
+          if (controller.signal.aborted) return;
+          setError(true);
+          setSearched(true);
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setSearching(false);
+        });
+    }, 250);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query, client, profile]);
+
+  return (
+    <FormDialog
+      className="ma-dialog ma-start-dialog"
+      zh={zh}
+      title={zh ? '发起会话' : 'Start a chat'}
+      description={zh ? '搜索钉钉联系人，选中后可向对方发起私聊。' : 'Search DingTalk contacts and start a direct chat.'}
+      busy={busy}
+      submitLabel={zh ? '建立会话' : 'Start chat'}
+      submitDisabled={!selected || !draft.trim()}
+      onClose={onClose}
+      onSubmit={async (event) => {
+        event.preventDefault();
+        if (!selected || !draft.trim()) return;
+        setBusy(true);
+        try {
+          await onStart(selected, draft.trim());
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <label>
+        {zh ? '搜索钉钉联系人' : 'Search contacts'}
+        <input
+          type="search"
+          autoFocus
+          maxLength={80}
+          placeholder={zh ? '输入姓名或花名' : 'Name or nickname'}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </label>
+      {query.trim() && (
+        <div className="ma-contact-list" role="listbox" aria-label={zh ? '联系人结果' : 'Contacts'}>
+          {searching && <p className="ma-contact-empty">{zh ? '搜索中…' : 'Searching…'}</p>}
+          {error && <p className="ma-contact-empty" role="alert">{zh ? '无法搜索钉钉通讯录，请稍后重试。' : 'Contact search unavailable. Try again.'}</p>}
+          {!searching && !error && searched && !items.length && <p className="ma-contact-empty">{zh ? '未找到联系人' : 'No contacts found'}</p>}
+          {items.map((item) => (
+            <Button
+              unstyled
+              type="button"
+              role="option"
+              aria-selected={selected?.openDingTalkId === item.openDingTalkId}
+              data-selected={selected?.openDingTalkId === item.openDingTalkId ? 'true' : undefined}
+              key={item.openDingTalkId}
+              className="ma-contact-item"
+              onClick={() => setSelected(item)}
+            >
+              <MessageAvatar name={item.name} />
+              <span className="ma-contact-meta">
+                <strong>{item.name}{item.nick && item.nick !== item.name ? ` · ${item.nick}` : ''}</strong>
+                <small>{[item.title, item.userId].filter(Boolean).join(' · ')}</small>
+              </span>
+            </Button>
+          ))}
+        </div>
+      )}
+      {selected && (
+        <div className="ma-start-note">
+          <p>{zh ? `将向 ${selected.name} 发起私聊。` : `Start a direct chat with ${selected.name}.`}</p>
+          <label>
+            {zh ? '首条消息' : 'First message'}
+            <textarea rows={4} maxLength={16000} placeholder={zh ? '输入要发送的内容…' : 'Type your message…'} value={draft} onChange={(event) => setDraft(event.target.value)} />
+          </label>
+          <p className="ma-hint">{zh ? '建立后进入会话，首条消息已填入输入框，点击发送即可发出。' : 'The chat opens with your first message in the input box. Press Send to deliver it.'}</p>
+        </div>
+      )}
+    </FormDialog>
+  );
+}

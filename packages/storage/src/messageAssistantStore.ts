@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import type { MessageAnalysis, MessageEdits, MessageEntry, MessageHistory, MessageInput, MessageThread } from '@astra/shared';
+import { isPlaceholderGroupName } from '@astra/shared';
+import type { MessageAnalysis, MessageEdits, MessageEntry, MessageHistory, MessageInput, MessageThread, DingTalkContact } from '@astra/shared';
 import type { AstraDatabasePort } from './databasePort.js';
 
 const schema = [
@@ -102,6 +103,95 @@ function migrateReplyFields(db: AstraDatabasePort, migration: string, statements
   });
 }
 
+function refreshMessageThread(db: AstraDatabasePort, id: string) {
+  const top = db.get<{ sequence: number }>('SELECT sequence FROM message_assistant_entries WHERE thread_id=? ORDER BY created_at DESC, sequence DESC LIMIT 1', [id]);
+  if (!top) return;
+  const stats = db.get<{ last: number; count: number; direct: number; mention: number }>(
+    "SELECT max(sequence) AS last,count(*) AS count,coalesce(max(kind='direct'),0) AS direct,coalesce(max(kind='mention'),0) AS mention FROM message_assistant_entries WHERE thread_id=?",
+    [id],
+  );
+  db.execute('UPDATE message_assistant_threads SET latest=?,last_sequence=?,message_count=?,has_direct=?,has_mention=? WHERE id=?', [
+    top.sequence,
+    stats?.last ?? top.sequence,
+    stats?.count ?? 1,
+    stats?.direct ?? 0,
+    stats?.mention ?? 0,
+    id,
+  ]);
+}
+
+function replaceThreadLinks(db: AstraDatabasePort, from: string, to: string) {
+  if (from === to) return;
+  const rows = db.select<{ id: string; related_json: string }>('SELECT id,related_json FROM message_assistant_threads WHERE instr(related_json, ?) > 0', [from]);
+  for (const row of rows) {
+    let links: unknown;
+    try {
+      links = JSON.parse(row.related_json);
+    } catch {
+      continue;
+    }
+    if (!Array.isArray(links) || !links.includes(from)) continue;
+    db.execute('UPDATE message_assistant_threads SET related_json=? WHERE id=?', [JSON.stringify(links.map((value) => (value === from ? to : value))), row.id]);
+  }
+}
+
+const migratedThreadColumns = 'id,profile,origin,status,project_id,notes,draft,related_json,latest,last_sequence,message_count,has_direct,has_mention,library_id,reply_model,reply_style';
+const copiedThreadColumns = 'profile,origin,status,project_id,notes,draft,related_json,latest,last_sequence,message_count,has_direct,has_mention,library_id,reply_model,reply_style';
+
+/** 群聊按会话归集：旧版本按发送人建会话，升级时把群聊消息拆到对应群会话，私聊和其它字段保持不变。 */
+export function migrateMessageGroupThreads(db: AstraDatabasePort) {
+  const migration = '20261215_message_group_threads_v1';
+  const checksum = 'sha256:' + createHash('sha256').update(migration).digest('hex');
+  db.transaction(() => {
+    const existing = db.get<{ checksum: string }>('SELECT checksum FROM schema_migrations WHERE migration_id=?', [migration]);
+    if (existing) {
+      if (existing.checksum !== checksum) throw new Error('消息助理群聊会话迁移校验失败。');
+      return;
+    }
+    const threads = db.select<{ id: string; profile: string; origin: string }>('SELECT id,profile,origin FROM message_assistant_threads');
+    for (const thread of threads) {
+      const entries = db.select<{ sequence: number; kind: string; conversationId: string }>(
+        'SELECT sequence,kind,conversation_id AS conversationId FROM message_assistant_entries WHERE thread_id=? ORDER BY created_at DESC, sequence DESC',
+        [thread.id],
+      );
+      const mentions = entries.filter((entry) => entry.kind === 'mention');
+      if (!mentions.length) continue;
+      const hasDirect = entries.some((entry) => entry.kind !== 'mention');
+      const conversations = [...new Set(mentions.map((entry) => entry.conversationId))];
+      // 没有私聊的旧群聊线程把会话级状态（草稿、备注、状态等）交给最新消息所属的群会话。
+      const carry = hasDirect ? '' : mentions[0]!.conversationId;
+      for (const conversationId of conversations) {
+        const nextId = digest(thread.profile, thread.origin, 'group', conversationId);
+        if (nextId === thread.id) continue;
+        if (!db.get('SELECT 1 FROM message_assistant_threads WHERE id=?', [nextId])) {
+          if (conversationId === carry) {
+            db.execute(
+              `INSERT INTO message_assistant_threads(${migratedThreadColumns}) SELECT ?,${copiedThreadColumns} FROM message_assistant_threads WHERE id=?`,
+              [nextId, thread.id],
+            );
+          } else {
+            db.execute('INSERT INTO message_assistant_threads(id,profile,origin) VALUES(?,?,?)', [nextId, thread.profile, thread.origin]);
+          }
+        }
+        db.execute('UPDATE message_assistant_entries SET thread_id=? WHERE thread_id=? AND kind=? AND conversation_id=?', [nextId, thread.id, 'mention', conversationId]);
+        refreshMessageThread(db, nextId);
+      }
+      if (hasDirect) {
+        refreshMessageThread(db, thread.id);
+      } else {
+        const carryId = digest(thread.profile, thread.origin, 'group', carry);
+        if (carryId !== thread.id) {
+          db.execute('UPDATE OR IGNORE message_assistant_analysis SET thread_id=? WHERE thread_id=?', [carryId, thread.id]);
+          replaceThreadLinks(db, thread.id, carryId);
+          db.execute('DELETE FROM message_assistant_analysis WHERE thread_id=?', [thread.id]);
+          db.execute('DELETE FROM message_assistant_threads WHERE id=?', [thread.id]);
+        }
+      }
+    }
+    db.execute('INSERT INTO schema_migrations(migration_id,description,checksum,applied_at) VALUES(?,?,?,?)', [migration, '群聊消息按群会话归集', checksum, new Date().toISOString()]);
+  });
+}
+
 // DWS 的图片占位符包含账号内的资源标识。仅在读取时解析，旧消息无需重写。
 const imageMarker = /\[图片消息\]\(mediaId=([^()\s]{1,2048})\)/gu;
 
@@ -120,10 +210,36 @@ export class MessageAssistantStore {
     return this.db.get<{ n: number }>("SELECT count(*) AS n FROM message_assistant_threads WHERE profile=? AND status='pending'", [profile])?.n ?? 0;
   }
 
+  /** 补齐群聊消息的真实群名；返回是否改写了已有记录。 */
+  updateGroupName(profile: string, conversationId: string, name: string) {
+    const count =
+      this.db.get<{ n: number }>(
+        `SELECT count(*) AS n FROM message_assistant_entries e JOIN message_assistant_threads t ON t.id=e.thread_id
+         WHERE t.profile=? AND t.origin='dingtalk' AND e.kind='mention' AND e.conversation_id=? AND e.group_name<>?`,
+        [profile, conversationId, name],
+      )?.n ?? 0;
+    if (!count) return false;
+    this.db.execute(
+      `UPDATE message_assistant_entries SET group_name=?
+       WHERE kind='mention' AND conversation_id=? AND thread_id IN (SELECT id FROM message_assistant_threads WHERE profile=? AND origin='dingtalk')`,
+      [name, conversationId, profile],
+    );
+    return true;
+  }
+
+  /** 仍未解析出真实群名的群聊会话，供后台补齐。 */
+  placeholderGroupConversations(profile: string) {
+    return this.db.select<{ conversationId: string }>(
+      `SELECT DISTINCT e.conversation_id AS conversationId FROM message_assistant_entries e JOIN message_assistant_threads t ON t.id=e.thread_id
+       WHERE t.profile=? AND t.origin='dingtalk' AND e.kind='mention' AND (e.group_name='' OR e.group_name='群聊' OR e.group_name LIKE '群聊 · %')`,
+      [profile],
+    );
+  }
+
   list(profile: string, id?: string): MessageThread[] {
     return this.db
       .select<Omit<MessageThread, 'relatedIds' | 'analysis' | 'replyStyle'> & { styleJson: string | null; links: string; result: string | null }>(
-        `SELECT t.reply_model AS replyModel, t.reply_style AS styleJson, t.library_id AS libraryId, (e.original_id IS NOT NULL AND e.sender_id IS NOT NULL) AS canReply,a.result_json AS result,t.id,t.origin,t.status,t.project_id AS projectId,t.notes,t.draft,t.related_json AS links,
+        `SELECT t.reply_model AS replyModel, t.reply_style AS styleJson, t.library_id AS libraryId, ((e.original_id IS NOT NULL AND e.sender_id IS NOT NULL) OR (t.origin='outbound' AND e.sender_id IS NOT NULL)) AS canReply,a.result_json AS result,t.id,t.origin,t.status,t.project_id AS projectId,t.notes,t.draft,t.related_json AS links,
       t.message_count AS count,t.has_direct AS hasDirect,t.has_mention AS hasMention,t.last_sequence AS lastSequence,e.body AS text,d.body AS sentReply,o.created_at AS repliedAt,${fields}
       FROM message_assistant_threads t JOIN message_assistant_entries e ON e.sequence=t.latest
       LEFT JOIN message_assistant_entries o ON o.sequence=(SELECT max(sequence) FROM message_assistant_entries WHERE reply_to=e.sequence)
@@ -162,9 +278,37 @@ export class MessageAssistantStore {
       entries: rows
         .slice(0, 50)
         .reverse()
-        .map(({ origin, ...entry }) => (entry.delivery ? entry : presentMessage(entry, origin))),
+        .map(({ origin, ...entry }) => ({
+          ...(entry.delivery ? entry : presentMessage(entry, origin)),
+          origin: origin as MessageEntry['origin'],
+        })),
       more: rows.length > 50,
     };
+  }
+
+  /**
+   * 主动发起会话：只为真实收件人登记一条锚点消息，不产生任何出站回执。
+   * 会话按账号 + openDingTalkId 归集，重复选择同一联系人复用同一会话。
+   */
+  openOutboundThread(profile: string, contact: Pick<DingTalkContact, 'name' | 'userId' | 'openDingTalkId'>, draft: string) {
+    const openId = contact.openDingTalkId;
+    const id = digest(profile, 'outbound', openId);
+    if (this.db.get('SELECT 1 FROM message_assistant_threads WHERE id=? AND profile=?', [id, profile])) {
+      // 仅在还没有回复时覆盖首条草稿，避免打断在途发送。
+      this.db.execute("UPDATE message_assistant_threads SET draft=? WHERE id=? AND message_count=1", [draft, id]);
+      return id;
+    }
+    const receipt = digest(profile, 'outbound', 'anchor', openId);
+    const now = Date.now();
+    this.db.execute('INSERT INTO message_assistant_threads(id,profile,origin,status,draft) VALUES(?,?,?,?,?)', [id, profile, 'outbound', 'pending', draft]);
+    this.db.execute(
+      `INSERT INTO message_assistant_entries(thread_id,receipt,created_at,sender,conversation_id,kind,group_name,body,original_id,sender_id)
+       VALUES(?,?,?,?,?,?,?,?,NULL,?)`,
+      [id, receipt, now, contact.name, openId, 'direct', '', '', openId],
+    );
+    const sequence = this.db.get<{ sequence: number }>('SELECT sequence FROM message_assistant_entries WHERE receipt=?', [receipt])!.sequence;
+    this.db.execute('UPDATE message_assistant_threads SET latest=?,last_sequence=?,message_count=1,has_direct=1 WHERE id=?', [sequence, sequence, id]);
+    return id;
   }
 
   /** 调用方在持久事务内先登记再投递。来信版本、草稿或目标变化时，不得追加。 */
@@ -175,8 +319,8 @@ export class MessageAssistantStore {
       `INSERT INTO message_assistant_entries(thread_id,receipt,created_at,sender,conversation_id,kind,group_name,body,reply_to)
        SELECT t.id,?,max(e.created_at,?),e.sender,e.conversation_id,e.kind,e.group_name,'',e.sequence
        FROM message_assistant_threads t JOIN message_assistant_entries e ON e.sequence=t.latest
-       WHERE t.id=? AND t.latest=? AND t.last_sequence=? AND t.draft=? AND t.origin=?`,
-      [receipt, now, item.id, item.sequence, item.lastSequence, item.draft, state === 'local' ? 'manual' : 'dingtalk'],
+       WHERE t.id=? AND t.latest=? AND t.last_sequence=? AND t.draft=? AND ${state === 'local' ? "t.origin='manual'" : "t.origin IN ('dingtalk','outbound')"}`,
+      [receipt, now, item.id, item.sequence, item.lastSequence, item.draft],
     );
     const row = this.db.get<{ sequence: number }>('SELECT sequence FROM message_assistant_entries WHERE receipt=?', [receipt]);
     if (!row) throw new Error('来信或草稿已变更，请重新核对。');
@@ -202,10 +346,10 @@ export class MessageAssistantStore {
     return resourceId ? { resourceId, messageId: row.messageId, conversationId: row.conversationId } : null;
   }
 
-  /** 发送人决定会话，原始会话和消息标识决定去重。手动录入与真实钉钉身份互不合并。 */
+  /** 群聊按群会话归集，私聊按发送人决定会话；原始会话和消息标识决定去重。手动录入与真实钉钉身份互不合并。 */
   append(profile: string, input: MessageInput, source: { originalId?: string; origin: MessageThread['origin']; senderId: string; conversationId: string; messageId: string; createdAt: number }) {
     const { origin, senderId, conversationId, messageId, createdAt } = source;
-    const id = digest(profile, origin, senderId);
+    const id = input.kind === 'mention' ? digest(profile, origin, 'group', conversationId) : digest(profile, origin, senderId);
     const receipt = digest(profile, origin, conversationId, messageId);
     return this.db.transaction(() => {
       if (this.db.get('SELECT 1 FROM message_assistant_entries WHERE receipt=?', [receipt])) {
@@ -213,6 +357,7 @@ export class MessageAssistantStore {
         if (origin === 'dingtalk' && source.originalId && !senderId.startsWith('direct:')) {
           this.db.execute('UPDATE message_assistant_entries SET original_id=?,sender_id=? WHERE receipt=? AND thread_id=? AND conversation_id=? AND original_id IS NULL', [source.originalId, senderId, receipt, id, conversationId]);
         }
+        if (origin === 'dingtalk' && input.kind === 'mention' && !isPlaceholderGroupName(input.group)) this.updateGroupName(profile, conversationId, input.group);
         return null;
       }
       this.db.execute('INSERT OR IGNORE INTO message_assistant_threads(id,profile,origin) VALUES(?,?,?)', [id, profile, origin]);

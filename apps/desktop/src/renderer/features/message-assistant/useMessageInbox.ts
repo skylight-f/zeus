@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { MessageAiSettings, MessageInbox, MessageEdits, MessageInput, MessageThread, MessageSourceSettings } from '@astra/shared';
+import type { MessageAiSettings, MessageInbox, MessageEdits, MessageInput, MessageThread, MessageSourceSettings, DingTalkContact } from '@astra/shared';
 import type { WorkspacePageProps } from '../workspace/workspaceContracts.js';
 import type { MessageAssistantApiClient } from './messageAssistantApiClient.js';
 
@@ -122,6 +122,19 @@ export function useMessageInbox(client: MessageAssistantApiClient | null, subscr
       return null;
     }
   }
+  async function startChat(contact: DingTalkContact, draft: string) {
+    if (!data || !client) return null;
+    await pending.current;
+    try {
+      const { id } = await client.createOutboundThread(data.settings.profile, contact, draft);
+      setError(null);
+      await refresh();
+      return id;
+    } catch {
+      setError('write');
+      return null;
+    }
+  }
   async function analyze(item: MessageThread) {
     if (!client || !data) return;
     await pending.current;
@@ -160,5 +173,5 @@ export function useMessageInbox(client: MessageAssistantApiClient | null, subscr
     await pending.current;
     if (edits.current.has(id)) throw new Error('请先保存草稿');
   }, []);
-  return { flush, data, error, analyze, save, remove, refresh, add, configure, recover };
+  return { flush, data, error, analyze, save, remove, refresh, add, startChat, configure, recover };
 }
