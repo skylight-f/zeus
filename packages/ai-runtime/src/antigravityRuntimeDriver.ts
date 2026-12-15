@@ -24,6 +24,7 @@ import type {
 } from './agentRuntimeContracts.js';
 import type { AgentRuntimeRegistration } from './agentRuntimeRegistry.js';
 import { installManagedAntigravity, readManagedAntigravity, type AntigravityInstallProgress } from './antigravityInstallation.js';
+import { installManagedCodeBuddy, readManagedCodeBuddy, type CodeBuddyInstallProgress } from './codeBuddyInstallation.js';
 import { acpPermissionOptions, acpQuestionContent, acpQuestions, acpRecord as record, acpToolProgress, mergeAcpTool, readAcpTool, type AntigravityInteraction } from './antigravityAcpInteractions.js';
 export type { AntigravityInteraction } from './antigravityAcpInteractions.js';
 import { resolveCliSearchPath } from './cliSearchPath.js';
@@ -50,7 +51,9 @@ export interface AntigravityAccountCatalog {
   /** 验证地址仅在用户点击验证时单独读取。 */
   verificationAvailable?: boolean;
   /** 仅在准备受管 CLI 时公开具体阶段。 */
-  installation?: AntigravityInstallProgress;
+  installation?: AntigravityInstallProgress | CodeBuddyInstallProgress;
+  /** 受管 CLI 的完整路径：未加入系统 PATH 时，指引用户用完整命令完成登录。 */
+  managedExecutable?: string;
   message?: string;
 }
 
@@ -99,6 +102,11 @@ export interface AntigravityRuntimeOptions {
 type AcpConnectionKey = string;
 const probeConnectionKey = 'antigravity-cli';
 const codeBuddyCancelTimeoutMs = 5_000;
+
+/** 按运行时类型读取 Astra 受管 CLI，两种供应商共用数据根下的独立目录。 */
+function readManagedCli(kind: AcpAgentKind, dataRoot: string): string | null {
+  return kind === 'codebuddy' ? readManagedCodeBuddy(dataRoot) : readManagedAntigravity(dataRoot);
+}
 
 /** 与一条官方 ACP 请求对应的回执。 */
 interface PendingRpc {
@@ -328,7 +336,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
   refreshAccount(): Promise<AntigravityAccountCatalog> {
     if (this.accountOperation) return this.accountOperation;
     if (this.kind === 'antigravity' && !this.googleAccountSelected) {
-      this.setAccountCatalog({ status: readManagedAntigravity(this.probeDirectory) ? 'sign_in_required' : 'missing_cli', models: [] });
+      this.setAccountCatalog({ status: readManagedCli(this.kind, this.probeDirectory) ? 'sign_in_required' : 'missing_cli', models: [] });
       return Promise.resolve(this.catalog);
     }
     if (this.catalog.status === 'verification_required') {
@@ -353,7 +361,8 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
       this.accountRevision++;
       this.installationAbort?.abort();
       this.accountOperation = null;
-      this.setAccountCatalog({ status: readManagedAntigravity(this.probeDirectory) ? 'sign_in_required' : 'missing_cli', models: [] });
+      const managedExecutable = this.managedExecutableHint();
+      this.setAccountCatalog({ status: managedExecutable ? 'sign_in_required' : 'missing_cli', models: [], managedExecutable });
       this.closeConnections();
     }
     return this.catalog;
@@ -654,7 +663,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
   /** 登录走官方个人账号，后台探测期间保留已有的可用目录。 */
   private checkAccount(login: boolean, background = false): Promise<AntigravityAccountCatalog> {
     const revision = ++this.accountRevision;
-    const needsInstallation = this.kind === 'antigravity' && login && !readManagedAntigravity(this.probeDirectory);
+    const needsInstallation = login && !readManagedCli(this.kind, this.probeDirectory);
     if (!background && (login || this.catalog.status !== 'ready')) this.catalog = needsInstallation ? { status: 'installing', models: [], installation: { stage: 'preparing' } } : { status: login ? 'signing_in' : 'checking', models: [] };
     const operation = (async () => {
       /** 同一连接的诊断也用于识别授权或建探测会话时的验证要求。 */
@@ -664,9 +673,11 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
           const abort = new AbortController();
           this.installationAbort = abort;
           try {
-            await installManagedAntigravity(this.probeDirectory, abort.signal, (installation) => {
+            const report = (installation: AntigravityInstallProgress | CodeBuddyInstallProgress) => {
               if (revision === this.accountRevision) this.catalog = { status: 'installing', models: [], installation };
-            });
+            };
+            if (this.kind === 'codebuddy') await installManagedCodeBuddy(this.probeDirectory, abort.signal, report);
+            else await installManagedAntigravity(this.probeDirectory, abort.signal, report);
           } finally {
             if (this.installationAbort === abort) this.installationAbort = null;
           }
@@ -675,7 +686,8 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
         }
         connection = await this.connect();
         if (revision !== this.accountRevision) return this.catalog;
-        if (login) {
+        /** CodeBuddy 复用本机已授权账号，login 只负责准备受管 CLI，不走 Google 浏览器授权。 */
+        if (login && this.kind === 'antigravity') {
           if (!this.authMethods.some((item) => record(item).id === googleLoginMethod)) throw agyError('ASTRA_AGY_PROTOCOL', '请更新 Antigravity CLI 以使用个人 Google 账号登录。');
           await connection.request('authenticate', { methodId: googleLoginMethod }, 5 * 60_000);
           if (revision !== this.accountRevision) return this.catalog;
@@ -718,10 +730,19 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
           this.verificationUrl = null;
           const code = record(error).code;
           if (background && this.catalog.status === 'ready' && code !== 'ASTRA_AGY_AUTH_REQUIRED') return this.catalog;
+          const managedExecutable = code === 'ASTRA_AGY_AUTH_REQUIRED' ? this.managedExecutableHint() : undefined;
           this.setAccountCatalog({
             status: code === 'ASTRA_AGY_MISSING' ? 'missing_cli' : code === 'ASTRA_AGY_AUTH_REQUIRED' ? 'sign_in_required' : 'unavailable',
             models: [],
-            message: this.kind === 'codebuddy' && code === 'ASTRA_AGY_AUTH_REQUIRED' ? '请在终端运行 codebuddy 登录腾讯账号。' : error instanceof Error ? error.message : undefined,
+            managedExecutable,
+            message:
+              this.kind === 'codebuddy' && code === 'ASTRA_AGY_AUTH_REQUIRED'
+                ? managedExecutable
+                  ? `请在终端运行 "${managedExecutable}" 并完成腾讯账号登录。`
+                  : '请在终端运行 codebuddy 并完成腾讯账号登录。'
+                : error instanceof Error
+                  ? error.message
+                  : undefined,
           });
         }
       }
@@ -776,6 +797,11 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     if (catalog.status !== previous.status || catalog.verificationAvailable !== previous.verificationAvailable || JSON.stringify(catalog.models) !== JSON.stringify(previous.models)) this.options.onAccountCatalogChanged();
   }
 
+  /** CodeBuddy 受管 CLI 的完整路径：终端登录指引需要它，因为受管目录不在系统 PATH 中。 */
+  private managedExecutableHint(): string | undefined {
+    return this.kind === 'codebuddy' ? (readManagedCli(this.kind, this.probeDirectory) ?? undefined) : undefined;
+  }
+
   /** 会话的模型或可选档位变化时，用账号探测结果刷新公共目录。 */
   private updateSessionConfig(session: SessionBinding, configOptions: unknown): void {
     if (!Array.isArray(configOptions)) return;
@@ -810,8 +836,9 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
         for (const key of Object.keys(env)) {
           if (/^(?:CODEBUDDY_|ANTHROPIC_|CLAUDE_)/iu.test(key)) delete env[key];
         }
-        const executable = findExecutable('codebuddy', env, cwd);
-        if (!executable) throw agyError('ASTRA_AGY_MISSING', '未找到 CodeBuddy CLI，请按腾讯官方文档安装。');
+        /** 优先使用 Astra 受管 CLI，未安装时仍复用用户通过官方脚本装在本机 PATH 的版本。 */
+        const executable = readManagedCodeBuddy(this.probeDirectory) ?? findExecutable('codebuddy', env, cwd);
+        if (!executable) throw agyError('ASTRA_AGY_MISSING', '未找到 CodeBuddy CLI，请在设置中安装或按腾讯官方文档安装。');
         const invocation = resolveExecutableInvocation(executable, ['--acp'], { env, cwd });
         const child = spawn(invocation.command, invocation.args, { cwd, env: invocation.env, windowsHide: true, windowsVerbatimArguments: invocation.windowsVerbatimArguments, stdio: 'pipe' });
         return this.initializeConnection(historyStore, child, null);
@@ -1104,7 +1131,15 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     }
     if (record(error).code === 'ASTRA_AGY_VERIFICATION_REQUIRED') session.run.verificationNotice = null;
     this.endMessage(session);
-    if (record(error).code === 'ASTRA_AGY_AUTH_REQUIRED') this.setAccountCatalog({ status: 'sign_in_required', models: [], message: this.kind === 'codebuddy' ? '请在终端运行 codebuddy 重新登录。' : error!.message });
+    if (record(error).code === 'ASTRA_AGY_AUTH_REQUIRED') {
+      const managedExecutable = this.managedExecutableHint();
+      this.setAccountCatalog({
+        status: 'sign_in_required',
+        models: [],
+        managedExecutable,
+        message: this.kind === 'codebuddy' ? (managedExecutable ? `请在终端运行 "${managedExecutable}" 重新登录。` : '请在终端运行 codebuddy 重新登录。') : error!.message,
+      });
+    }
     /** 上下文是即时读数，账本用量由 ACP 响应单独归一化。 */
     const context = { stopReason: run.stopReason, contextUsed: run.contextUsed, contextSize: run.contextSize };
     const usage = readAntigravityTurnUsage(this.kind === 'codebuddy' ? summarizeCodeBuddyUsage(run.codeBuddyUsage) : run.usage);
@@ -1295,7 +1330,18 @@ function acpStopError(reason: unknown): Error | null {
   }
 }
 
-/** 仅转述 ACP 的已知故障类别，不记录包含授权信息的原始诊断。 */
+/** 未知 RPC 故障需要保留 CLI 的原始说明才能定位，转述前压平为单行并遮蔽疑似凭据。 */
+function sanitizeAgyRpcDetail(message: string): string {
+  const detail = message
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/(?:api[_-]?key|access[_-]?token|refresh[_-]?token|token|secret|authorization)[=:]\s*\S+/gi, '$1=…')
+    .replace(/bearer\s+\S+/gi, 'bearer …')
+    .replace(/[A-Za-z0-9_-]{32,}/g, '…');
+  return detail.length > 200 ? `${detail.slice(0, 200)}…` : detail;
+}
+
+/** 已知故障类别沿用固定提示；未知类别附带脱敏截断后的原始诊断，避免只剩兜底文案无法定位。 */
 function agyRpcError(error: { code: number; message: string }, kind: AcpAgentKind): Error {
   const name = acpRuntimeIdentities[kind].displayName;
   if (kind === 'codebuddy' && (/quota|rate[ _-]?limit|resource.exhausted|429|免费额度已超出频率限制|额度已用尽/i.test(error.message) || error.code === 429))
@@ -1304,7 +1350,8 @@ function agyRpcError(error: { code: number; message: string }, kind: AcpAgentKin
   if (/authentication required|unauthenticated/i.test(error.message) || (kind === 'antigravity' && error.code === -32000)) {
     return agyError('ASTRA_AGY_AUTH_REQUIRED', kind === 'codebuddy' ? '请在终端运行 codebuddy 重新登录。' : '请重新登录 Google 账号。');
   }
-  return agyError('ASTRA_AGY_RPC', `${name} CLI 拒绝了请求。`);
+  const detail = sanitizeAgyRpcDetail(error.message);
+  return agyError('ASTRA_AGY_RPC', detail ? `${name} CLI 拒绝了请求：${detail}` : `${name} CLI 拒绝了请求。`);
 }
 
 /** 通过 Astra 通用错误契约传递稳定错误码。 */

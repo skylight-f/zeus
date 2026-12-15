@@ -3,6 +3,11 @@ export function isMacOSPlatform(): boolean {
   return typeof navigator !== 'undefined' && navigator.platform.startsWith('Mac');
 }
 
+/** Windows 没有 macOS 的辅助功能与录屏授权，权限文案使用交互桌面语义。 */
+export function isWindowsPlatform(): boolean {
+  return typeof navigator !== 'undefined' && navigator.platform.startsWith('Win');
+}
+
 /** 快捷键提示沿用系统符号；Windows 显示实际可用的 Ctrl、Alt 和 Shift。 */
 export function platformShortcutLabel(label: string): string {
   return isMacOSPlatform() ? label : label.replaceAll('⌥⌘', 'Ctrl+Alt+').replaceAll('⇧⌘', 'Ctrl+Shift+').replaceAll('⌘ ', 'Ctrl+').replaceAll('⌘', 'Ctrl+').replaceAll('⌥', 'Alt+').replaceAll('⇧', 'Shift+');

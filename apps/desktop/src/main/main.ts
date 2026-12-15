@@ -80,7 +80,6 @@ import { createBrowserTranslationClient } from './browserTranslationClient.js';
 import { computerBackgroundLaunchSwitch, type ComputerHost, computerTargetDisplaySwitch, createComputerHost } from './computerHost.js';
 import { createNativeAutomationHost } from './nativeAutomationHost.js';
 import { createExternalBrowserHost, type ExternalBrowserHost } from './externalBrowserHost.js';
-import { RetiredNativeRuntimeCleanup } from './retiredNativeRuntimeCleanup.js';
 import {
   type ConversationResourceRequest,
   listConversationResourceOpenTargets,
@@ -4562,7 +4561,6 @@ async function initializeApplication(): Promise<void> {
       legacySystemDownloadDirectory: app.getPath('downloads'),
       readOnlyValidation: Boolean(readOnlyValidationDescriptor),
       configureExternalBrowsers: (settings) => externalBrowserHost!.configure(settings),
-      retiredNativeRuntimeCleanup: new RetiredNativeRuntimeCleanup(join(homedir(), '.codex'), dataLayout.retiredNativeRuntimeBackups),
     });
     for (const window of windows) browserHost.registerWindow(window);
     browserHost.registerIpc();

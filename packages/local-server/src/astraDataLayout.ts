@@ -64,7 +64,6 @@ export type AstraDataPathKey =
   | 'piSessions'
   | 'codexLegacyImports'
   | 'codexConfigImportBackups'
-  | 'retiredNativeRuntimeBackups'
   | 'databaseMigrationBackup'
   | 'executionHost'
   | 'browserExtensionRuntime'
@@ -112,7 +111,6 @@ export interface AstraDataLayout {
   piSessions: string;
   codexLegacyImports: string;
   codexConfigImportBackups: string;
-  retiredNativeRuntimeBackups: string;
   databaseBackups: string;
   databaseMigrationBackup: string;
   executionHost: string;
@@ -176,7 +174,6 @@ export function createAstraDataLayout(rootPath: string): AstraDataLayout {
     piSessions: join(providersDirectory, 'pi', 'sessions'),
     codexLegacyImports: join(backupsDirectory, 'imports', 'codex-legacy'),
     codexConfigImportBackups: join(backupsDirectory, 'imports', 'codex'),
-    retiredNativeRuntimeBackups: join(backupsDirectory, 'retired-native-runtimes'),
     databaseBackups: join(backupsDirectory, 'database'),
     databaseMigrationBackup: existingDataPath(join(backupsDirectory, 'database'), 'astra.db.pre-native-sqlite.bak', 'zeus.db.pre-native-sqlite.bak'),
     executionHost: join(runtimeDirectory, 'execution-host'),
@@ -233,7 +230,6 @@ export function createLegacyFlatAstraDataLayout(rootPath: string): AstraDataLayo
     piSessions: join(root, 'agent-runtimes', 'pi', 'sessions'),
     codexLegacyImports: join(root, 'codex-legacy-import'),
     codexConfigImportBackups: join(root, 'imports', 'codex'),
-    retiredNativeRuntimeBackups: join(root, 'retired-native-runtimes'),
     databaseBackups: root,
     databaseMigrationBackup: existingDataPath(root, 'astra.db.pre-native-sqlite.bak', 'zeus.db.pre-native-sqlite.bak'),
     executionHost: join(root, 'execution-host'),
@@ -295,7 +291,6 @@ function finalizeLayout(layout: Omit<AstraDataLayout, 'entries'>): AstraDataLayo
       entry('piSessions', 'provider', 'managed', false, false, null),
       entry('codexLegacyImports', 'provider', 'backup', false, false, null),
       entry('codexConfigImportBackups', 'astra', 'backup', false, false, null),
-      entry('retiredNativeRuntimeBackups', 'astra', 'backup', false, false, null),
       entry('databaseMigrationBackup', 'astra', 'backup', false, false, null),
       entry('executionHost', 'astra', 'runtime', true, false, null),
       entry('browserExtensionRuntime', 'browser', 'runtime', true, false, null),

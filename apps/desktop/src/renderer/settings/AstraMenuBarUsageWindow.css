@@ -1,3 +1,6 @@
+/* 与基础层同样的顺序声明；无论哪个 CSS chunk 先注入，覆盖层始终胜出。 */
+@layer usage-base, usage-mac;
+@layer usage-mac {
 @scope (:root[data-native-menu-bar-usage]) {
   :scope:has(.menu-bar-usage-root),
   body:has(.menu-bar-usage-root),
@@ -924,4 +927,34 @@
     margin-block-start: 4px;
     font-size: 10px;
   }
+
+  /* 基础层已全局化，以下覆盖抵消 Windows 实色材质在原生玻璃浮窗上的残留。 */
+  .menu-bar-usage-root:not(.menu-bar-usage-cost-detail-window-root) {
+    background: var(--usage-glass-tint, transparent);
+  }
+  .menu-bar-usage-root,
+  .menu-bar-usage-root[data-appearance='system'] {
+    --usage-panel: rgb(255 255 255 / 52%);
+    --usage-panel-strong: rgb(255 255 255 / 68%);
+    --usage-line: rgb(0 0 0 / 7%);
+    --usage-edge: rgb(0 0 0 / 22%);
+    --usage-accent-soft: color-mix(in srgb, var(--astra-brand-primary) 12%, transparent);
+  }
+  .menu-bar-usage-actions button:not(.menu-bar-usage-primary-action) {
+    background: transparent;
+    color: var(--usage-muted);
+  }
+  .menu-bar-usage-root button:focus-visible {
+    box-shadow: none;
+    border-color: transparent;
+    outline: 2px solid var(--usage-accent);
+    outline-offset: 2px;
+  }
+  /* 窗内明细使用系统原生 popover 定位，不继承独立明细窗口的内边距与阴影。 */
+  .menu-bar-usage-cost-detail-window-root,
+  .menu-bar-usage-cost-detail-window {
+    padding: 0;
+    box-shadow: none;
+  }
+}
 }

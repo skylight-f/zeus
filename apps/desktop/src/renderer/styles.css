@@ -29501,3 +29501,17 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
     }
   }
 }
+
+/* Windows 平台标题栏避让收窄：Windows 使用系统标题栏，没有 macOS 红绿灯按钮
+   和隐藏标题栏安全区，根级安全区变量按实际布局收窄，避免顶部出现大片空白。
+   平台类与 macos-ai-app 同在主工作区根元素上，选择器必须同类匹配。 */
+.macos-ai-app.astra-platform-windows {
+  --astra-hidden-titlebar-safe-top: 8px;
+  --astra-traffic-light-no-content-zone: 0px;
+}
+
+/* 项目标签栏左侧留白原为 macOS 红绿灯预留（100px/92px）；
+   Windows 系统标题栏已承担窗口控制，恢复与右侧一致的常规内边距。 */
+.macos-ai-app.astra-platform-windows.astra-shell .project-workspace-project-switcher {
+  padding-inline-start: 12px;
+}
