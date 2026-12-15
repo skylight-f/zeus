@@ -1,6 +1,6 @@
 {
   "name": "@astra/desktop",
-  "version": "0.1.76",
+  "version": "0.1.77",
   "type": "module",
   "license": "GPL-3.0-only",
   "main": "dist/main/main.js",
