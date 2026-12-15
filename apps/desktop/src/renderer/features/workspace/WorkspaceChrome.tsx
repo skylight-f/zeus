@@ -299,11 +299,10 @@ export function ProjectRenameDialog(props: {
   return surface;
 }
 
-/** 项目切换器固定在左上角，左侧活动栏保留会话、任务与全局入口。 */
-export function ProjectWorkspaceNavigation(props: {
+type ProjectWorkspaceNavigationProps = {
   hasLocationIssue: (project: ProjectRecord) => boolean;
   onRevealLocationIssue: () => void;
-  project: ProjectRecord;
+  project?: ProjectRecord;
   projects: ProjectRecord[];
   onSelectProject: (project: ProjectRecord) => void;
   canCreateProject: boolean;
@@ -322,23 +321,11 @@ export function ProjectWorkspaceNavigation(props: {
   onChangeOpenProjectSlots?: (slotProjectIds: string[]) => void;
   conversationGroups: ProjectConversationGroup[];
   conversationStates?: Record<string, ConversationTreeRuntimeState>;
-}) {
-  /** 导航文案跟随当前应用语言。 */
+};
+
+/** 仅在选中项目后恢复和保存槽位，避免空态覆盖已有顺序。 */
+function OpenProjectSlots(props: ProjectWorkspaceNavigationProps & { project: ProjectRecord }) {
   const zh = props.language === 'zh-CN';
-  /** 会话入口支持 Option 点击创建新会话。 */
-  const conversationLabel = zh ? '会话' : 'Conversations';
-  const modifier = isMacOSPlatform() ? 'Option' : 'Alt';
-  const conversationTitle = zh ? `按住 ${modifier} 点击可新建会话` : `${modifier}-click to start a conversation`;
-  /** 各工作区的可见名称。 */
-  const labels: Record<ProjectWorkspaceEntryId, string> = {
-    tasks: zh ? '任务' : 'Tasks',
-  };
-  /** 导航图标保留轻填色，选中和悬停色由入口统一提供。 */
-  const icons: Record<ProjectWorkspaceEntryId, ReactNode> = {
-    tasks: <WorkspaceIcon name="tasks" size={20} weight="duotone" />,
-  };
-  /** 全局工作区激活时不保留上一个项目工作区的伪选中态。 */
-  const projectWorkspaceActive = props.activeNavTarget === 'projects' || props.activeNavTarget === 'conversations';
   /** 顶部允许并列打开多个项目槽位；每个槽位保留独立的项目下拉。 */
   const projectSlotSequenceRef = useRef(1);
   const activeSlotRef = useRef<HTMLSpanElement>(null);
@@ -361,6 +348,21 @@ export function ProjectWorkspaceNavigation(props: {
     if (!openProjectSlotsReadyRef.current) return;
     onChangeOpenProjectSlotsRef.current?.(projectSlots.map((slot) => slot.projectId).filter((projectId) => Boolean(projectId)));
   }, [projectSlots]);
+  /** 设置晚于首屏就绪时补一次恢复；用户已手动增删槽位后不再覆盖。 */
+  const restoredSlotsRef = useRef(props.openProjectSlotIds !== undefined);
+  useEffect(() => {
+    if (restoredSlotsRef.current || props.openProjectSlotIds === undefined) return;
+    restoredSlotsRef.current = true;
+    const savedIds = props.openProjectSlotIds;
+    if (savedIds.length === 0) return;
+    setProjectSlots((current) => {
+      if (current.length !== 1 || current[0]?.projectId !== props.project.id) return current;
+      const knownIds = new Set(props.projects.map((project) => project.id));
+      const next = savedIds.filter((id) => knownIds.has(id)).map((id, index) => ({ id: `project-slot-restored-${index + 1}`, projectId: id }));
+      if (!next.some((slot) => slot.projectId === props.project.id)) next.push({ id: 'project-slot-0', projectId: props.project.id });
+      return next;
+    });
+  }, [props.openProjectSlotIds, props.projects, props.project.id]);
   const projectIdsKey = props.projects.map((project) => project.id).join('\u0000');
   useEffect(() => {
     const knownProjectIds = new Set(props.projects.map((project) => project.id));
@@ -408,129 +410,161 @@ export function ProjectWorkspaceNavigation(props: {
   };
   return (
     <>
-      <header className="project-workspace-project-switcher" aria-label={props.project.name}>
+      <nav className="project-workspace-project-slots" aria-label={zh ? '已打开的项目' : 'Open projects'}>
+        {projectSlots.map((slot, index) => {
+          const slotProject = props.projects.find((project) => project.id === slot.projectId);
+          const active = slotProject?.id === props.project.id;
+          const emptyValue = `__empty_project_slot_${slot.id}`;
+          const projectStatus = projectStatuses.get(slot.projectId);
+          const locationWarning = slotProject && props.hasLocationIssue(slotProject) ? (zh ? '检查项目目录' : 'Check project folder') : undefined;
+          const selectLabel = slotProject ? (zh ? `选择项目 ${slotProject.name}` : `Select project ${slotProject.name}`) : zh ? '尚未选择项目' : 'No project selected';
+          return (
+            <span key={slot.id} ref={active ? activeSlotRef : undefined} className={`project-workspace-project-slot${active ? ' is-active' : ''}`} data-project-slot-id={slot.id}>
+              <AstraSelect
+                ariaLabel={zh ? `更改第 ${index + 1} 个项目` : `Change project ${index + 1}`}
+                value={slot.projectId || emptyValue}
+                options={[
+                  ...props.projects.map((project) => ({
+                    value: project.id,
+                    label: project.name,
+                    searchText: project.localPath,
+                    disabled: project.id !== slot.projectId && openedProjectIds.has(project.id),
+                  })),
+                  {
+                    value: projectSlotCreateValue,
+                    label: zh ? '创建新项目' : 'Create new project',
+                    icon: <Plus size={16} aria-hidden="true" />,
+                    disabled: !props.canCreateProject,
+                  },
+                ]}
+                onChange={(id) => {
+                  if (id === projectSlotCreateValue) {
+                    props.onCreateProject();
+                    return;
+                  }
+                  const project = props.projects.find((item) => item.id === id);
+                  if (!project) return;
+                  setProjectSlots((current) => current.map((item) => (item.id === slot.id ? { ...item, projectId: project.id } : item)));
+                  if (project.id !== props.project.id) return props.onSelectProject(project);
+                }}
+                hideSelectedLabel
+                triggerClassName="project-workspace-project-slot-trigger"
+                triggerTitle={zh ? '切换项目' : 'Change project'}
+                searchable
+                searchPlaceholder={zh ? '搜索项目' : 'Search projects'}
+                emptyLabel={zh ? '没有可选择的项目' : 'No projects available'}
+                popoverMinWidth={260}
+                size="compact"
+              />
+              <Button
+                unstyled
+                type="button"
+                className="project-workspace-project-slot-primary"
+                aria-label={[selectLabel, locationWarning, projectStatus?.label].filter(Boolean).join(' · ')}
+                data-icon-tooltip={[slotProject?.name, locationWarning, projectStatus?.label].filter(Boolean).join(' · ')}
+                aria-pressed={active}
+                disabled={!slotProject}
+                onClick={() => {
+                  if (active && locationWarning) props.onRevealLocationIssue();
+                  if (slotProject && !active) return props.onSelectProject(slotProject);
+                }}
+              >
+                {locationWarning ? <WarningIcon className="project-location-warning" size={16} weight="fill" aria-hidden /> : projectStatus ? <ConversationStatusIcon {...projectStatus} /> : <FolderOpen size={16} aria-hidden="true" />}
+                <span className="project-workspace-project-name">{slotProject?.name ?? (zh ? '选择项目' : 'Select project')}</span>
+              </Button>
+              {projectSlots.length > 1 ? (
+                <Button
+                  unstyled
+                  type="button"
+                  className="project-workspace-project-slot-close"
+                  aria-label={slotProject ? (zh ? `关闭项目 ${slotProject.name}` : `Close project ${slotProject.name}`) : zh ? '关闭项目槽位' : 'Close project slot'}
+                  data-icon-tooltip={slotProject ? (zh ? `关闭 ${slotProject.name}` : `Close ${slotProject.name}`) : zh ? '关闭项目槽位' : 'Close project slot'}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    closeProjectSlot(slot.id);
+                  }}
+                >
+                  <X size={15} weight="regular" aria-hidden="true" />
+                </Button>
+              ) : null}
+            </span>
+          );
+        })}
+      </nav>
+      <AstraSelect
+        className="project-workspace-add-project-select"
+        ariaLabel={zh ? '打开项目菜单' : 'Open project menu'}
+        value={props.project.id}
+        options={[
+          ...props.projects.map((project) => ({ value: project.id, label: project.name, searchText: project.localPath })),
+          {
+            value: projectSlotCreateValue,
+            label: zh ? '创建新项目' : 'Create new project',
+            icon: <Plus size={16} aria-hidden="true" />,
+            disabled: !props.canCreateProject,
+          },
+        ]}
+        onChange={selectProjectFromAddMenu}
+        triggerIcon={<Plus size={18} weight="regular" aria-hidden="true" />}
+        triggerClassName="project-workspace-add-project"
+        triggerTitle={zh ? '打开项目菜单' : 'Open project menu'}
+        hideSelectedLabel
+        searchable
+        searchPlaceholder={zh ? '搜索项目' : 'Search projects'}
+        emptyLabel={zh ? '没有可选择的项目' : 'No projects available'}
+        popoverMinWidth={260}
+        popoverArrowAlignment="center"
+        disabled={props.createProjectBusy}
+        size="compact"
+      />
+    </>
+  );
+}
+
+/** 项目切换器固定在左上角，左侧活动栏保留会话、任务与全局入口。 */
+export function ProjectWorkspaceNavigation(props: ProjectWorkspaceNavigationProps) {
+  /** 导航文案跟随当前应用语言。 */
+  const zh = props.language === 'zh-CN';
+  /** 会话入口支持 Option 点击创建新会话。 */
+  const conversationLabel = zh ? '会话' : 'Conversations';
+  const modifier = isMacOSPlatform() ? 'Option' : 'Alt';
+  const conversationTitle = zh ? `按住 ${modifier} 点击可新建会话` : `${modifier}-click to start a conversation`;
+  /** 各工作区的可见名称。 */
+  const labels: Record<ProjectWorkspaceEntryId, string> = {
+    tasks: zh ? '任务' : 'Tasks',
+  };
+  /** 导航图标保留轻填色，选中和悬停色由入口统一提供。 */
+  const icons: Record<ProjectWorkspaceEntryId, ReactNode> = {
+    tasks: <WorkspaceIcon name="tasks" size={20} weight="duotone" />,
+  };
+  /** 全局工作区激活时不保留上一个项目工作区的伪选中态。 */
+  const projectWorkspaceActive = props.activeNavTarget === 'projects' || props.activeNavTarget === 'conversations';
+  return (
+    <>
+      <header className="project-workspace-project-switcher" aria-label={props.project?.name ?? (zh ? '项目' : 'Projects')}>
         <div className="project-workspace-project-switcher-leading">
-          <nav className="project-workspace-project-slots" aria-label={zh ? '已打开的项目' : 'Open projects'}>
-            {projectSlots.map((slot, index) => {
-              const slotProject = props.projects.find((project) => project.id === slot.projectId);
-              const active = slotProject?.id === props.project.id;
-              const emptyValue = `__empty_project_slot_${slot.id}`;
-              const projectStatus = projectStatuses.get(slot.projectId);
-              const locationWarning = slotProject && props.hasLocationIssue(slotProject) ? (zh ? '检查项目目录' : 'Check project folder') : undefined;
-              const selectLabel = slotProject ? (zh ? `选择项目 ${slotProject.name}` : `Select project ${slotProject.name}`) : zh ? '尚未选择项目' : 'No project selected';
-              return (
-                <span key={slot.id} ref={active ? activeSlotRef : undefined} className={`project-workspace-project-slot${active ? ' is-active' : ''}`} data-project-slot-id={slot.id}>
-                  <AstraSelect
-                    ariaLabel={zh ? `更改第 ${index + 1} 个项目` : `Change project ${index + 1}`}
-                    value={slot.projectId || emptyValue}
-                    options={[
-                      ...props.projects.map((project) => ({
-                        value: project.id,
-                        label: project.name,
-                        searchText: project.localPath,
-                        disabled: project.id !== slot.projectId && openedProjectIds.has(project.id),
-                      })),
-                      {
-                        value: projectSlotCreateValue,
-                        label: zh ? '创建新项目' : 'Create new project',
-                        icon: <Plus size={16} aria-hidden="true" />,
-                        disabled: !props.canCreateProject,
-                      },
-                    ]}
-                    onChange={(id) => {
-                      if (id === projectSlotCreateValue) {
-                        props.onCreateProject();
-                        return;
-                      }
-                      const project = props.projects.find((item) => item.id === id);
-                      if (!project) return;
-                      setProjectSlots((current) => current.map((item) => (item.id === slot.id ? { ...item, projectId: project.id } : item)));
-                      if (project.id !== props.project.id) return props.onSelectProject(project);
-                    }}
-                    hideSelectedLabel
-                    triggerClassName="project-workspace-project-slot-trigger"
-                    triggerTitle={zh ? '切换项目' : 'Change project'}
-                    searchable
-                    searchPlaceholder={zh ? '搜索项目' : 'Search projects'}
-                    emptyLabel={zh ? '没有可选择的项目' : 'No projects available'}
-                    popoverMinWidth={260}
-                    size="compact"
-                  />
-                  <Button
-                    unstyled
-                    type="button"
-                    className="project-workspace-project-slot-primary"
-                    aria-label={[selectLabel, locationWarning, projectStatus?.label].filter(Boolean).join(' · ')}
-                    data-icon-tooltip={[slotProject?.name, locationWarning, projectStatus?.label].filter(Boolean).join(' · ')}
-                    aria-pressed={active}
-                    disabled={!slotProject}
-                    onClick={() => {
-                      if (active && locationWarning) props.onRevealLocationIssue();
-                      if (slotProject && !active) return props.onSelectProject(slotProject);
-                    }}
-                  >
-                    {locationWarning ? <WarningIcon className="project-location-warning" size={16} weight="fill" aria-hidden /> : projectStatus ? <ConversationStatusIcon {...projectStatus} /> : <FolderOpen size={16} aria-hidden="true" />}
-                    <span className="project-workspace-project-name">{slotProject?.name ?? (zh ? '选择项目' : 'Select project')}</span>
-                  </Button>
-                  {projectSlots.length > 1 ? (
-                    <Button
-                      unstyled
-                      type="button"
-                      className="project-workspace-project-slot-close"
-                      aria-label={slotProject ? (zh ? `关闭项目 ${slotProject.name}` : `Close project ${slotProject.name}`) : zh ? '关闭项目槽位' : 'Close project slot'}
-                      data-icon-tooltip={slotProject ? (zh ? `关闭 ${slotProject.name}` : `Close ${slotProject.name}`) : zh ? '关闭项目槽位' : 'Close project slot'}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        closeProjectSlot(slot.id);
-                      }}
-                    >
-                      <X size={15} weight="regular" aria-hidden="true" />
-                    </Button>
-                  ) : null}
-                </span>
-              );
-            })}
-          </nav>
-          <AstraSelect
-            className="project-workspace-add-project-select"
-            ariaLabel={zh ? '打开项目菜单' : 'Open project menu'}
-            value={props.project.id}
-            options={[
-              ...props.projects.map((project) => ({ value: project.id, label: project.name, searchText: project.localPath })),
-              {
-                value: projectSlotCreateValue,
-                label: zh ? '创建新项目' : 'Create new project',
-                icon: <Plus size={16} aria-hidden="true" />,
-                disabled: !props.canCreateProject,
-              },
-            ]}
-            onChange={selectProjectFromAddMenu}
-            triggerIcon={<Plus size={18} weight="regular" aria-hidden="true" />}
-            triggerClassName="project-workspace-add-project"
-            triggerTitle={zh ? '打开项目菜单' : 'Open project menu'}
-            hideSelectedLabel
-            searchable
-            searchPlaceholder={zh ? '搜索项目' : 'Search projects'}
-            emptyLabel={zh ? '没有可选择的项目' : 'No projects available'}
-            popoverMinWidth={260}
-            popoverArrowAlignment="center"
-            disabled={props.createProjectBusy}
-            size="compact"
-          />
+          {props.project ? (
+            <OpenProjectSlots {...props} project={props.project} />
+          ) : (
+            <Button variant="secondary" size="compact" onClick={props.onCreateProject} disabled={!props.canCreateProject}>
+              <Plus size={18} aria-hidden="true" />
+              {zh ? '创建新项目' : 'Create new project'}
+            </Button>
+          )}
         </div>
       </header>
       <nav className="project-workspace-mode-rail" aria-label={zh ? '项目工作区' : 'Project workspace'} data-icon-tooltip-placement="right">
         <Button
           data-busy-behavior="background"
           unstyled
-          data-icon-tooltip={`${conversationLabel} · ${conversationTitle}`}
+          data-icon-tooltip={props.project ? `${conversationLabel} · ${conversationTitle}` : conversationLabel}
           type="button"
           className={projectWorkspaceActive && props.section === 'sessions' ? 'is-active' : ''}
           aria-label={conversationLabel}
-          aria-description={conversationTitle}
+          aria-description={props.project ? conversationTitle : undefined}
           aria-current={projectWorkspaceActive && props.section === 'sessions' ? 'page' : undefined}
           onClick={(event) => {
-            if (event.altKey) return props.onCreateConversation();
+            if (event.altKey && props.project) return props.onCreateConversation();
             else return props.onOpen('sessions');
           }}
         >
@@ -539,7 +573,7 @@ export function ProjectWorkspaceNavigation(props: {
           </span>
           <span className="project-workspace-mode-label">{conversationLabel}</span>
         </Button>
-        {props.project.id !== automationWorkspaceId &&
+        {props.project && props.project.id !== automationWorkspaceId &&
           PROJECT_WORKSPACE_ENTRIES.map((item) => {
             /** 只对当前可见的项目页面显示选中态。 */
             const active = projectWorkspaceActive && props.section === item.section;
@@ -721,7 +755,6 @@ export function SidebarNav(props: {
   onRenameConversation?: (conversation: NativeConversationChoice, title: string) => Promise<void>;
   /** 只在真实会话客户端就绪时提供彻底删除能力。 */
   onDeleteConversation?: (conversation: NativeConversationChoice) => Promise<void>;
-  onNavigate: (target: WorkspaceViewId) => void;
   onOpenAutomaticUpdate: () => void;
   onOpenProjectSection: (project: ProjectRecord, section: ProjectWorkspaceSection, codeMode?: ProjectCodeWorkspaceMode) => void;
   onTogglePinnedProject: (projectId: string) => void;
@@ -1298,69 +1331,6 @@ export function SidebarNav(props: {
       <footer className="project-sidebar-footer">
         <AutomaticUpdateIndicatorButton state={props.automaticUpdateIndicator} language={props.appLanguage} onOpen={props.onOpenAutomaticUpdate} />
         {/* 无项目时由底部提供全局入口。 */}
-        {!props.activeProjectId ? (
-          <nav className="project-global-tools" aria-label={copy.quickActionsLabel}>
-            <Button unstyled type="button" className={props.activeNavTarget === 'plan' ? 'active' : ''} aria-current={props.activeNavTarget === 'plan' ? 'page' : undefined} onClick={() => props.onNavigate('plan')}>
-              <KanbanIcon size={18} aria-hidden="true" />
-              {zh ? '计划' : 'Plan'}
-            </Button>
-            <Button unstyled type="button" className={props.activeNavTarget === 'schedule' ? 'active' : ''} aria-current={props.activeNavTarget === 'schedule' ? 'page' : undefined} onClick={() => props.onNavigate('schedule')}>
-              <CalendarDotsIcon size={18} aria-hidden="true" />
-              {zh ? '日程' : 'Schedule'}
-            </Button>
-            <Button unstyled type="button" className={props.activeNavTarget === 'knowledge' ? 'active' : ''} aria-current={props.activeNavTarget === 'knowledge' ? 'page' : undefined} onClick={() => props.onNavigate('knowledge')}>
-              <BooksIcon size={18} aria-hidden="true" />
-              {zh ? '知识库' : 'Knowledge base'}
-            </Button>
-            <Button unstyled type="button" className={props.activeNavTarget === 'automations' ? 'active' : ''} aria-current={props.activeNavTarget === 'automations' ? 'page' : undefined} onClick={() => props.onNavigate('automations')}>
-              <span aria-hidden="true">
-                <WorkspaceIcon name="automation" />
-              </span>
-              {zh ? '自动化' : 'Automations'}
-            </Button>
-            <Button unstyled type="button" className={props.activeNavTarget === 'skills' ? 'active' : ''} aria-current={props.activeNavTarget === 'skills' ? 'page' : undefined} onClick={() => props.onNavigate('skills')}>
-              <span aria-hidden="true">
-                <WorkspaceIcon name="extensions" />
-              </span>
-              {copy.skills}
-            </Button>
-            {/* 无项目首页仍可管理全局员工。 */}
-            <Button
-              unstyled
-              type="button"
-              className={props.activeNavTarget === 'digital-employees' ? 'active' : ''}
-              aria-current={props.activeNavTarget === 'digital-employees' ? 'page' : undefined}
-              onClick={() => props.onNavigate('digital-employees')}
-            >
-              <span aria-hidden="true">
-                <WorkspaceIcon name="employee" />
-              </span>
-              {zh ? '数字员工' : 'Digital employees'}
-            </Button>
-            <Button
-              unstyled
-              type="button"
-              className={props.activeNavTarget === 'digital-teams' ? 'active' : ''}
-              aria-current={props.activeNavTarget === 'digital-teams' ? 'page' : undefined}
-              onClick={() => props.onNavigate('digital-teams')}
-            >
-              <span aria-hidden="true">
-                <WorkspaceIcon name="users" />
-              </span>
-              {zh ? '数字团队' : 'Digital teams'}
-            </Button>
-          </nav>
-        ) : null}
-        {!props.activeProjectId ? (
-          <section className="project-global-settings" aria-label={copy.globalSettingsLabel}>
-            <Button unstyled type="button" className={props.activeNavTarget === 'settings' ? 'active' : ''} onClick={() => props.onNavigate('settings')}>
-              <span aria-hidden="true">
-                <GearSix weight="regular" />
-              </span>
-              {copy.settings}
-            </Button>
-          </section>
-        ) : null}
       </footer>
       <MotionPresence>
         {projectRenameTarget ? (

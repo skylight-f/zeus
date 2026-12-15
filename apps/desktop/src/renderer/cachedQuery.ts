@@ -16,12 +16,17 @@ export class CachedQuery<T> extends ExternalStore<CachedQuerySnapshot<T>> {
   /** 同一缓存代次只持有一个在途读取。 */
   private pending: Promise<T> | null = null;
 
-  /** 新鲜期以毫秒计，缓存仅属于创建它的读取范围。 */
+  /** 新鲜期以毫秒计，缓存仅属于创建它的读取范围。initial 为持久化的旧值，首帧即可读，但立即触发后台刷新。 */
   constructor(
     private readonly read: () => Promise<T>,
     private readonly freshForMs: number,
+    initial?: { value: T; updatedAt: number },
   ) {
-    super({ value: null, hasValue: false, loading: false, refreshing: false, error: null, updatedAt: 0 });
+    super(
+      initial
+        ? { value: initial.value, hasValue: true, loading: false, refreshing: false, error: null, updatedAt: initial.updatedAt }
+        : { value: null, hasValue: false, loading: false, refreshing: false, error: null, updatedAt: 0 },
+    );
   }
 
   /** 强制刷新仍合并当前请求；业务身份变化须先 invalidate。 */

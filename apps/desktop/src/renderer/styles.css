@@ -10400,23 +10400,25 @@ html[data-astra-theme='dark'] .startup-failure-shell {
   margin-block-start: 1px;
 }
 
-/* 日期分栏标题对齐会话标题列，弱化视觉权重只作浏览锚点。 */
+/* 日期分栏是分组小标签而非条目：贴行首起排、字号更小、颜色更浅，组间距上大下小，与会话行明确区分。 */
 .macos-ai-app .session-conversation-date-group {
-  color: var(--astra-product-muted);
-  font-size: 11px;
-  font-weight: 560;
+  color: var(--astra-product-subtle);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 12px;
   list-style: none;
   overflow: hidden;
-  padding-block: 4px 2px;
-  padding-inline: calc(var(--astra-sidebar-label-start, 29px) + var(--astra-sidebar-icon-column, 18px) + var(--astra-sidebar-label-gap, 8px)) 6px;
+  padding-block: 8px 2px;
+  padding-inline: var(--astra-sidebar-label-start, 29px) 6px;
   text-overflow: ellipsis;
   user-select: none;
   white-space: nowrap;
 }
 
-/* 平铺列表的行从行首内边距开始且图标更紧凑，标题列同步收紧。 */
+/* 平铺列表的行从行首内边距起排，分组标签同样贴行首，与条目图标列对齐。 */
 .macos-ai-app .project-sidebar-conversations-flat .session-conversation-date-group {
-  padding-inline-start: calc(var(--astra-sidebar-row-inset, 3px) + 18px + var(--astra-sidebar-label-gap, 6px) + 14px + var(--astra-sidebar-label-gap, 6px));
+  padding-inline-start: var(--astra-sidebar-row-inset, 3px);
 }
 
 .macos-ai-app .session-conversation-project-empty {

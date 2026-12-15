@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { CachedQuery } from '../cachedQuery.js';
 import type { IntegrationApiClient } from '../features/integrations/integrationApiClient.js';
 import { AstraApiError } from '../transport/localApiTransport.js';
+import { readPlanFeedCache, writePlanFeedCache } from './zentaoPlanFeedCache.js';
 
 export type ZentaoPlanClient = Pick<IntegrationApiClient, 'loadZentaoProjects' | 'loadZentaoExecutions' | 'loadZentaoPlanItems'>;
 type ZentaoPlanScope = ZentaoPlanItemsRequest['scope'];
@@ -23,7 +24,18 @@ function planQuery<Key extends keyof PlanResources>(client: ZentaoPlanClient, re
   const cache = planCacheByClient.get(client) ?? { projects: new Map(), executions: new Map(), items: new Map() };
   planCacheByClient.set(client, cache);
   const queries: PlanCache[Key] = cache[resource];
-  const query = queries.get(key) ?? new CachedQuery(load, planFreshForMs);
+  /** 成功取数写回本地副本；重启后由快照首帧显示，旧快照立即触发后台刷新。 */
+  const query =
+    queries.get(key) ??
+    new CachedQuery<PlanResources[Key]>(
+      async () => {
+        const value = await load();
+        writePlanFeedCache(resource, key, value);
+        return value;
+      },
+      planFreshForMs,
+      readPlanFeedCache(resource, key),
+    );
   queries.delete(key);
   queries.set(key, query);
   if (queries.size > 32) queries.delete(queries.keys().next().value!);
@@ -38,7 +50,8 @@ function usePlanResource<Key extends keyof PlanResources>(client: ZentaoPlanClie
   }, [query]);
   const denied = result?.error instanceof AstraApiError && [401, 403, 404].includes(result.error.status);
   return {
-    data: denied ? undefined : (result?.value ?? undefined),
+    /** 认证失效但已有本地副本时继续展示，避免同步失败清空列表。 */
+    data: denied && !result?.hasValue ? undefined : (result?.value ?? undefined),
     loading: Boolean(query && !result?.hasValue && !result?.error),
     refreshing: result?.refreshing ?? false,
     failed: Boolean(result?.error),

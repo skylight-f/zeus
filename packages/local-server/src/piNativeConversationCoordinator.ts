@@ -509,7 +509,9 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
     const cwd = resolve(context.cwd, tool.cwd ?? '.');
     const paths = [...new Set(tool.paths.map((path) => resolve(cwd, path)))];
     // move 的源和目标都需要可见，未知工具只接受有确切调用身份的参数。
-    const namedOperation = tool.kind === 'fetch' || tool.kind === 'search' || (typeof args.ServerName === 'string' && typeof args.ToolName === 'string');
+    // CodeBuddy 延迟调用的目标在 toolName 中，无参工具也会传入空的 params 对象。
+    const deferredCall = runtimeKind === 'codebuddy' && tool.toolName === 'DeferExecuteTool' && typeof args.toolName === 'string' && args.toolName.trim().length > 0 && isRecord(args.params);
+    const namedOperation = tool.kind === 'fetch' || tool.kind === 'search' || deferredCall || (typeof args.ServerName === 'string' && typeof args.ToolName === 'string');
     const actionable = file ? paths.length >= (tool.kind === 'move' ? 2 : 1) : nativeTool ? namedOperation && Object.keys(args).length > 0 : Boolean(tool.command);
 
     if ((context.workMode === 'plan' || context.permissionMode === 'read-only') && !(file && read)) return { decision: 'decline' };

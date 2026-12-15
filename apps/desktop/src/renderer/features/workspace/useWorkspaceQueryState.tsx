@@ -348,20 +348,8 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
     const restored = lastActiveId && projects?.length && !isManagedWorkspaceId(lastActiveId) ? projects.find((project) => project.id === lastActiveId) : undefined;
     return restored ?? projects?.[0];
   });
-  /** 启动恢复只执行一次；目录晚于首屏到达时仍按上次活跃项目回填。 */
+  /** 启动恢复只执行一次；目录或设置晚于首屏到达时仍按上次活跃项目回填。 */
   const activeProjectRestoredRef = useRef(Boolean(props.snapshot?.projects.length));
-  useEffect(() => {
-    if (activeProjectRestoredRef.current) return;
-    const projects = snapshot.projects;
-    if (projects.length === 0) return;
-    activeProjectRestoredRef.current = true;
-    const lastActiveId = props.initialAppShellSettings?.lastActiveProjectId;
-    if (!lastActiveId || isManagedWorkspaceId(lastActiveId) || lastActiveId === projects[0]?.id) return;
-    /** 用户已在目录就绪前手动切换项目时不再覆盖。 */
-    if (projectDetail && projectDetail.id !== projects[0]?.id) return;
-    const restored = projects.find((project) => project.id === lastActiveId);
-    if (restored) setProjectDetail(restored);
-  }, [snapshot.projects, projectDetail, props.initialAppShellSettings?.lastActiveProjectId]);
   const [taskDetail, updateTaskDetail] = useState<TaskRecord | undefined>(() => props.snapshot?.tasks[0]);
   /** 详情、实时事件与写回执统一比较修订，旧读取不能覆盖同一任务的新内容。 */
   const setTaskDetail = useCallback((value: SetStateAction<TaskRecord | undefined>): void => {
@@ -534,6 +522,19 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
   const appShellSettingsRef = useRef(appShellSettings);
   const codeWorkspacePreferenceTimerRef = useRef<number | null>(null);
   appShellSettingsRef.current = appShellSettings;
+  useEffect(() => {
+    if (activeProjectRestoredRef.current) return;
+    const projects = snapshot.projects;
+    if (projects.length === 0) return;
+    activeProjectRestoredRef.current = true;
+    /** 优先用启动注入的设置；启动读取失败时改用重试加载后的实时设置。 */
+    const lastActiveId = props.initialAppShellSettings?.lastActiveProjectId ?? appShellSettings.lastActiveProjectId;
+    if (!lastActiveId || isManagedWorkspaceId(lastActiveId) || lastActiveId === projects[0]?.id) return;
+    /** 用户已在目录或设置就绪前手动切换项目时不再覆盖。 */
+    if (projectDetail && projectDetail.id !== projects[0]?.id) return;
+    const restored = projects.find((project) => project.id === lastActiveId);
+    if (restored) setProjectDetail(restored);
+  }, [snapshot.projects, projectDetail, appShellSettings.lastActiveProjectId, props.initialAppShellSettings?.lastActiveProjectId]);
   useEffect(() => {
     const failures = props.initialReadFailures;
     const zh = appShellSettingsRef.current.appLanguage === 'zh-CN';

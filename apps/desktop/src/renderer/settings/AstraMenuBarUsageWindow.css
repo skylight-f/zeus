@@ -174,6 +174,12 @@
     cursor: pointer;
   }
 
+  /* 选中描边任何时候都不展示；焦点状态由下拉列表本身呈现。 */
+  .menu-bar-usage-provider-select:focus,
+  .menu-bar-usage-provider-select:focus-visible {
+    outline: none;
+  }
+
   /* Chromium 在网页内打开选项，避免原生弹出菜单让宿主浮窗失焦。 */
   @supports (appearance: base-select) {
     .menu-bar-usage-provider-select,

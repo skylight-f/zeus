@@ -1464,7 +1464,8 @@ export function inferInitialProjectSection(props: {
   )
     return 'sessions';
   if (props.initialArchivedProjects?.length) return 'code';
-  return 'tasks';
+  /** 默认落到会话（聊天）界面，而不是任务页。 */
+  return 'sessions';
 }
 
 export function syncRecordFromSnapshot<T extends { id: string }>(current: T | undefined, records: T[]): T | undefined {

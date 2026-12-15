@@ -77,6 +77,8 @@ interface TaskPlanWorkspaceProps {
   appearance: AppShellSettings['appearance'];
   zentaoInstances: readonly ZentaoInstanceRecord[];
   zentaoClient?: ZentaoPlanClient;
+  /** 无已认证禅道实例时，三个禅道操作按钮统一跳转此回调进入设置页。 */
+  onOpenZentaoSettings(): void;
   onCreate(type: TaskType, projectId: string, parent?: TaskRecord): void;
   onImport?(projectId: string, tasks: TaskRecord[]): void;
   onImportStory?(projectId: string, tasks: TaskRecord[]): void;
@@ -131,6 +133,8 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
   const items = useMemo(() => buildPlanItems(tasks), [tasks]);
   const byId = useMemo(() => new Map(items.map((item) => [item.task.id, item])), [items]);
   const showZentao = sourceFilter !== 'local' && sourceFilter !== 'imported' && Boolean(props.zentaoClient);
+  /** 三按钮常驻渲染，仅用已认证实例数决定点击走原流程还是进入设置。 */
+  const hasZentaoInstances = props.zentaoInstances.length > 0;
   const remoteKind = showZentao ? (view === 'all' || view === 'gantt' ? 'all' : zentaoKinds[view]) : undefined;
   const feed = useZentaoPlanFeed(props.zentaoClient, props.zentaoInstances, remoteKind);
   const remoteItems = useMemo(() => new Map(feed.items.map((item) => [zentaoPlanKey(item), item])), [feed.items]);
@@ -478,9 +482,17 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
           </div>
         </div>
         <div className="task-plan-heading-actions">
-          {showZentao ? <ZentaoPlanRefreshAction instances={props.zentaoInstances} feed={feed} language={lang} /> : null}
-          {importProject && props.onImportStory && (view === 'all' || view === 'requirement') ? <Button onClick={() => props.onImportStory?.(importProject, tasks)}>{zh ? '按编号导入需求' : 'Import requirement by ID'}</Button> : null}
-          {importProject && props.onImport && view !== 'requirement' ? <Button onClick={() => props.onImport?.(importProject, tasks)}>{zh ? '导入禅道任务 / Bug' : 'Import ZenTao tasks / bugs'}</Button> : null}
+          <ZentaoPlanRefreshAction instances={props.zentaoInstances} feed={feed} language={lang} onOpenSettings={props.onOpenZentaoSettings} />
+          {importProject && (view === 'all' || view === 'requirement') ? (
+            <Button onClick={() => (hasZentaoInstances ? props.onImportStory?.(importProject, tasks) : props.onOpenZentaoSettings())}>
+              {zh ? '按编号导入需求' : 'Import requirement by ID'}
+            </Button>
+          ) : null}
+          {importProject && view !== 'requirement' ? (
+            <Button onClick={() => (hasZentaoInstances ? props.onImport?.(importProject, tasks) : props.onOpenZentaoSettings())}>
+              {zh ? '导入禅道任务 / Bug' : 'Import ZenTao tasks / bugs'}
+            </Button>
+          ) : null}
           <Button
             type="primary"
             disabled={!projects.length}
@@ -815,14 +827,23 @@ function ZentaoPlanScopeFields({
 }
 
 // 刷新动作与读取状态放在标题操作区，和导入、新建按钮并列。
-function ZentaoPlanRefreshAction({ instances, feed, language }: { instances: readonly ZentaoInstanceRecord[]; feed: ReturnType<typeof useZentaoPlanFeed>; language: Language }) {
+function ZentaoPlanRefreshAction({
+  instances,
+  feed,
+  language,
+  onOpenSettings,
+}: {
+  instances: readonly ZentaoInstanceRecord[];
+  feed: ReturnType<typeof useZentaoPlanFeed>;
+  language: Language;
+  onOpenSettings(): void;
+}) {
   const zh = language === 'zh-CN';
-  if (!instances.length) return null;
   const message = zentaoFeedMessage(feed, zh);
   return (
     <>
-      <Button disabled={feed.loading || feed.refreshing} onClick={feed.refresh}>
-        {feed.failed ? (zh ? '重试' : 'Retry') : zh ? '刷新禅道' : 'Refresh ZenTao'}
+      <Button disabled={feed.loading || feed.refreshing} onClick={() => (instances.length ? feed.refresh() : onOpenSettings())}>
+        {instances.length && feed.failed ? (zh ? '重试' : 'Retry') : zh ? '刷新禅道' : 'Refresh ZenTao'}
       </Button>
       {message ? (
         <span className="task-plan-zentao-message" role={feed.failed ? 'alert' : 'status'}>

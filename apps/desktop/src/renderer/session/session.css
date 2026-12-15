@@ -219,7 +219,8 @@
 /* ZEUS-0160：宽屏空闲区直接承载环境卡；右侧工作面或窄窗口继续使用顶部按钮。 */
 .session-codex-parity-v1 .session-quick-actions-surface[data-presentation='persistent'] {
   inline-size: 300px;
-  inset-block-start: 16px;
+  /* 顶部与正文首条消息对齐：正文列的 session-transcript 上内边距为 28px。 */
+  inset-block-start: 28px;
   inset-inline: 16px auto;
   max-block-size: var(--session-quick-actions-available-height, calc(100vh - 90px));
   pointer-events: auto;
@@ -6404,9 +6405,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   position: relative;
 }
 
-.session-codex-parity-v1 .session-approval-grant-control > .session-request-accept,
-.session-codex-parity-v1 .session-request-grant-menu-trigger,
-.session-codex-parity-v1 .session-request-grant-chevron {
+.session-codex-parity-v1 .session-approval-grant-control > :is(.session-request-accept, .session-request-grant-menu-trigger, .session-request-grant-chevron) {
   background: var(--session-text);
   border-color: var(--session-text);
   color: var(--session-canvas);
@@ -6423,7 +6422,6 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
 
 .session-codex-parity-v1 .session-request-grant-chevron {
   border-end-start-radius: 0;
-  border-inline-start-color: color-mix(in srgb, var(--session-canvas) 22%, transparent);
   border-start-start-radius: 0;
   inline-size: 28px;
   padding: 0;
@@ -11109,7 +11107,6 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   padding: 0;
   border-end-start-radius: 0 !important;
   border-start-start-radius: 0 !important;
-  margin-inline-start: -1px;
 }
 
 .session-codex-parity-v1 .session-approval-grant-control > .session-request-grant-chevron > svg {

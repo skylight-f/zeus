@@ -828,19 +828,8 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
   const visibleSettingsItems = visibleSettingsGroups.flatMap((group) => group.items);
   const CreateTaskDialog = activeNavTarget === 'plan' ? PlanTaskCreateModal : TaskCreateModal;
   const settingsNavigationTabStop = visibleSettingsItems.some(([id]) => id === settingsCategory) ? settingsCategory : visibleSettingsItems[0]?.[0];
-  const projectWorkspaceNavigationVisible = Boolean(selectedProject);
-  /** 会话使用项目/会话来源列表；其他模式由各自工作区提供紧邻活动栏的上下文导航。 */
-  const projectSessionSourceListVisible =
-    Boolean(selectedProject) &&
-    activeNavTarget !== 'settings' &&
-    activeNavTarget !== 'skills' &&
-    activeNavTarget !== 'digital-employees' &&
-    activeNavTarget !== 'digital-teams' &&
-    activeNavTarget !== 'automations' &&
-    activeNavTarget !== 'plan' &&
-    activeNavTarget !== 'schedule' &&
-    activeNavTarget !== 'knowledge' &&
-    activeProjectSection === 'sessions';
+  const projectViewActive = activeNavTarget === 'projects' || activeNavTarget === 'conversations';
+  const projectSessionSourceListVisible = projectViewActive && Boolean(selectedProject) && activeProjectSection === 'sessions';
   const sessionCodexParityVisible = projectSessionSourceListVisible;
   const checkLocation = props.commandClient?.projects.checkProjectLocation;
   const location = useProjectLocation(activeNavTarget === 'projects' || activeNavTarget === 'conversations' ? selectedProject : undefined, checkLocation);
@@ -1060,7 +1049,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
   /** 会话与停靠侧栏中的命令详情共用工作台弹窗。 */
   const workspace = (
     <main
-      className={`astra-shell ai-native-shell macos-ai-app codex-thread-workbench workspace-product-shell theme-${appShellSettings.appearance}${activeNavTarget === 'settings' ? ' settings-dedicated-shell' : ''}${activeNavTarget === 'skills' ? ' skills-dedicated-shell' : ''}${activeNavTarget === 'digital-teams' ? ' digital-teams-dedicated-shell' : ''}${activeNavTarget === 'automations' ? ' automations-dedicated-shell' : ''}${sessionCodexParityVisible ? ' session-codex-parity-v1' : ''}${projectSessionSourceListVisible ? ' project-session-source-list-shell' : ''}${projectWorkspaceNavigationVisible ? ' project-navigation-rail-shell' : ''}`}
+      className={`astra-shell ai-native-shell macos-ai-app codex-thread-workbench workspace-product-shell theme-${appShellSettings.appearance}${activeNavTarget === 'settings' ? ' settings-dedicated-shell' : ''}${activeNavTarget === 'skills' ? ' skills-dedicated-shell' : ''}${activeNavTarget === 'digital-teams' ? ' digital-teams-dedicated-shell' : ''}${activeNavTarget === 'automations' ? ' automations-dedicated-shell' : ''}${sessionCodexParityVisible ? ' session-codex-parity-v1' : ''}${projectSessionSourceListVisible ? ' project-session-source-list-shell' : ''} project-navigation-rail-shell`}
       data-theme={appShellSettings.appearance}
       data-language={appShellSettings.appLanguage}
       data-project-tools-visible="true"
@@ -1294,31 +1283,29 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
           />
         ) : null}
       </MotionPresence>
-      {projectWorkspaceNavigationVisible && selectedProject ? (
-        <ProjectWorkspaceNavigation
-          hasLocationIssue={location.hasIssue}
-          onRevealLocationIssue={location.reveal}
-          project={selectedProject}
-          projects={orderedProjects}
-          onSelectProject={(project) => openProjectView(project, isManagedWorkspaceId(project.id) ? 'sessions' : activeProjectSection, 'source')}
-          canCreateProject={projectCreationReady && !creatingProjectBusy}
-          createProjectBusy={creatingProjectBusy}
-          activeNavTarget={activeNavTarget}
-          section={activeProjectSection}
-          codeMode={projectCodeWorkspaceMode}
-          language={appShellSettings.appLanguage}
-          onOpen={(section, codeMode) => openProjectView(selectedProject, section, codeMode)}
-          onNavigate={handleMainNavigate}
-          onCreateProject={openProjectCreateDialog}
-          onCreateConversation={() => prepareNewConversationDraft()}
-          openProjectSlotIds={appShellSettings.openProjectSlotIds}
-          onChangeOpenProjectSlots={saveOpenProjectSlots}
-          conversationGroups={nativeConversationGroups}
-          conversationStates={nativeConversationRuntimeStates}
-        />
-      ) : null}
-      {projectWorkspaceNavigationVisible ? <div className="project-workspace-status-bar" data-workspace-tool-slot="bottom" aria-hidden="true" /> : null}
-      {activeNavTarget !== 'settings' && (!selectedProject || projectSessionSourceListVisible) ? (
+      <ProjectWorkspaceNavigation
+        hasLocationIssue={location.hasIssue}
+        onRevealLocationIssue={location.reveal}
+        project={selectedProject}
+        projects={orderedProjects}
+        onSelectProject={(project) => openProjectView(project, isManagedWorkspaceId(project.id) ? 'sessions' : activeProjectSection, 'source')}
+        canCreateProject={projectCreationReady && !creatingProjectBusy}
+        createProjectBusy={creatingProjectBusy}
+        activeNavTarget={activeNavTarget}
+        section={selectedProject ? activeProjectSection : 'sessions'}
+        codeMode={projectCodeWorkspaceMode}
+        language={appShellSettings.appLanguage}
+        onOpen={(section, codeMode) => selectedProject ? openProjectView(selectedProject, section, codeMode) : handleMainNavigate('projects')}
+        onNavigate={handleMainNavigate}
+        onCreateProject={openProjectCreateDialog}
+        onCreateConversation={() => prepareNewConversationDraft()}
+        openProjectSlotIds={appShellSettings.openProjectSlotIds}
+        onChangeOpenProjectSlots={saveOpenProjectSlots}
+        conversationGroups={nativeConversationGroups}
+        conversationStates={nativeConversationRuntimeStates}
+      />
+      <div className="project-workspace-status-bar" data-workspace-tool-slot="bottom" aria-hidden="true" />
+      {projectSessionSourceListVisible ? (
         <SidebarNav
           activeNavTarget={activeNavTarget}
           activeProjectId={activeProjectId}
@@ -1345,7 +1332,6 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
           onCompleteTask={props.onUpdateTaskManagementStatus ? completeSidebarTask : undefined}
           onRenameConversation={props.nativeConversationClient ? renameConversation : undefined}
           onDeleteConversation={props.nativeConversationClient ? deleteConversation : undefined}
-          onNavigate={handleMainNavigate}
           onOpenAutomaticUpdate={() => openAutomaticUpdateIndicatorInMain({ astra: globalThis.window.astra })}
           onOpenProjectSection={openProjectSection}
           onTogglePinnedProject={togglePinnedProject}
@@ -1357,8 +1343,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
           pendingProjectDeleteId={pendingProjectDeleteId}
         />
       ) : null}
-      {/* 无项目时沿用首页三列布局，分隔列必须存在，避免内容误占一像素列。 */}
-      {(!selectedProject && activeNavTarget !== 'settings') || projectSessionSourceListVisible ? (
+      {projectSessionSourceListVisible ? (
         <div
           className="project-sidebar-resizer"
           role="separator"
@@ -1447,8 +1432,8 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
               </div>
             ) : null}
             <Suspense fallback={null}>
-              {activeNavTarget === 'projects' && snapshot.projects.length === 0 ? (
-                <ProjectStartGuide language={appShellSettings.appLanguage} busy={projectDirectoryChoosing || creatingProjectBusy} available={Boolean(props.onCreateCurrentProject)} onChooseFolder={() => chooseProjectDirectoryForCreate()} />
+              {projectViewActive && !selectedProject ? (
+                <ProjectStartGuide language={appShellSettings.appLanguage} busy={projectDirectoryChoosing || creatingProjectBusy} available={projectCreationReady} onChooseFolder={() => chooseProjectDirectoryForCreate()} />
               ) : null}
               {activeNavTarget === 'skills' ? (
                 <toolPages.extensions client={props.nativeConversationClient ?? null} language={appShellSettings.appLanguage} projectId={activeProjectId} onChooseDirectory={props.onChooseProjectDirectory} />
@@ -1568,12 +1553,16 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                     appearance={appShellSettings.appearance}
                     zentaoInstances={zentaoInstances}
                     zentaoClient={props.commandClient ?? undefined}
+                    onOpenZentaoSettings={() => {
+                      setSettingsCategory('zentao');
+                      handleMainNavigate('settings');
+                    }}
                     onCreate={(taskType, projectId, parent) => {
                       if (parent) mergeTaskRecord(parent);
                       openTaskCreateModal(parent?.id ?? null, { projectId, taskType, chooseProject: true });
                     }}
-                    onImport={zentaoInstances.length && props.commandClient ? (projectId, tasks) => setPlanImport({ kind: 'items', projectId, tasks }) : undefined}
-                    onImportStory={zentaoInstances.length && props.commandClient ? (projectId, tasks) => setPlanImport({ kind: 'story', projectId, tasks }) : undefined}
+                    onImport={props.commandClient ? (projectId, tasks) => setPlanImport({ kind: 'items', projectId, tasks }) : undefined}
+                    onImportStory={props.commandClient ? (projectId, tasks) => setPlanImport({ kind: 'story', projectId, tasks }) : undefined}
                     onOpenSource={openThirdPartyLinkInBrowser}
                     onOpen={openPlannedTask}
                     onContinue={continuePlannedTask}
@@ -1613,14 +1602,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                 </Suspense>
               ) : null}
 
-              {activeNavTarget !== 'settings' &&
-              activeNavTarget !== 'skills' &&
-              activeNavTarget !== 'digital-employees' &&
-              activeNavTarget !== 'digital-teams' &&
-              activeNavTarget !== 'automations' &&
-              activeNavTarget !== 'plan' &&
-              activeNavTarget !== 'schedule' &&
-              activeNavTarget !== 'knowledge' &&
+              {projectViewActive &&
               snapshot.projects.length > 0 &&
               (activeProjectSection === 'tasks' || activeProjectSection === 'sessions') ? (
                 <section
