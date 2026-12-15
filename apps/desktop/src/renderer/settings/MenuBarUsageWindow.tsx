@@ -6,7 +6,6 @@ import { compareModelNames } from '../modelOptionPresentation.js';
 import { ModelProviderBadge, useModelProviderAppearances } from '../modelProviderAppearance.js';
 import type { UsageModelProviderAppearance } from '@astra/shared';
 import { VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
-import { distributionAppName } from '../tooling/distribution.js';
 import { renderClassicTray } from './menuBarClassicTray.js';
 import { Button } from '../ui/Button.js';
 // 两个样式层由 @layer 声明决定优先级，与构建产物的注入顺序无关。
@@ -20,7 +19,7 @@ type UsageClient = Pick<DashboardClient, 'loadUsageOverview' | 'subscribeEvents'
 /** macOS 原生浮窗由主进程标记，模块顶层识别后立即用于各平台分支。 */
 const isMac = document.documentElement.hasAttribute('data-native-menu-bar-usage');
 /** 与 macOS 实现一致，使用主进程传入的运行名称适配开发、测试与正式应用。 */
-const applicationName = new URLSearchParams(window.location.search).get('applicationName')?.trim() || distributionAppName;
+const applicationName = new URLSearchParams(window.location.search).get('applicationName')?.trim() || document.title;
 
 /** 用量快照沿用原键；读取时校验当前渲染必需结构，让旧版缓存自然失效。 */
 const snapshotStorageKey = 'zeus.menu-bar-usage.snapshot';
