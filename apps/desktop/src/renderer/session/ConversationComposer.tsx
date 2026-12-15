@@ -167,6 +167,9 @@ export function ConversationComposer(props: ConversationComposerProps) {
   /** 目标输入只在打开它的会话中生效。 */
   const [goalInputScope, setGoalInputScope] = useState<string | null>(null);
   const [goalSubmitting, setGoalSubmitting] = useState(false);
+  /** 附件导入时保留发送意图，完成后用最新会话状态继续。 */
+  const submitAfterResourcesRef = useRef<FollowUpBehavior | null>(null);
+  const submitRef = useRef<(delivery: FollowUpBehavior) => Promise<void>>(async () => undefined);
   /** 输入区只记录系统消息，正文区域负责按持久位置展示。 */
   const systemScope = systemMessageScope(props.state.projectId ?? props.projectId ?? '', props.state.conversationId);
   const pendingSystemMessages = useConversationSystemMessages(systemScope);
@@ -306,7 +309,12 @@ export function ConversationComposer(props: ConversationComposerProps) {
 
   /** 只提交用户实际编辑或明确采纳的内容，按键和按钮都校验同一轮次。 */
   async function submit(nextDelivery: FollowUpBehavior): Promise<void> {
-    if (!hasDraft || !inputWritable || sendBlocked || goalOperationBusy || isComposing || composingRef.current || inputResources.processing) return;
+    if (inputResources.processing) {
+      submitAfterResourcesRef.current = nextDelivery;
+      return;
+    }
+    submitAfterResourcesRef.current = null;
+    if (!hasDraft || !inputWritable || sendBlocked || goalOperationBusy || isComposing || composingRef.current) return;
     const structured = structuredSelectionRef.current;
     if (nextDelivery === 'queue' && !settingsWritable) return;
     if (nextDelivery === 'steer_now' && (!canSteer || structured.composerTokens?.length)) return;
@@ -341,6 +349,14 @@ export function ConversationComposer(props: ConversationComposerProps) {
       recordSystemMessage(systemScope, error, 'message_send', '消息提交失败。');
     }
   }
+
+  submitRef.current = submit;
+  useEffect(() => {
+    if (inputResources.processing || !submitAfterResourcesRef.current) return;
+    const pendingDelivery = submitAfterResourcesRef.current;
+    submitAfterResourcesRef.current = null;
+    void submitRef.current(pendingDelivery);
+  }, [inputResources.processing]);
 
   /** 普通消息和目标共用会话草稿，输入法组词期间只更新本地文本。 */
   function changeDraft(value: string): void {

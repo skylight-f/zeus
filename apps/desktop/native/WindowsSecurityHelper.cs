@@ -43,6 +43,8 @@ internal static class WindowsSecurityHelper
                 "assert-private" => AssertPrivate(value),
                 "assert-owned" => AssertOwned(value),
                 "inspect-path" => new { canonicalPath = CanonicalPath(RequiredString(value, "path")) },
+                "assert-private-many" => AssertPrivatePaths(value),
+                "publish-private-file" => PublishPrivateFile(value),
                 "read-private" => new { bytes = Convert.ToBase64String(ReadPrivateFile(RequiredString(value, "path"), value.GetProperty("maximumBytes").GetInt32())) },
                 "publish-file" => Publish(value),
                 "move-entry" => MoveEntry(value),
@@ -86,6 +88,53 @@ internal static class WindowsSecurityHelper
         }
         if (builder.Length == 0) throw new ArgumentException("安全请求为空。");
         return builder.ToString();
+    }
+
+    /// <summary>批量校验账本等受管路径的归属、DACL 与重解析点，避免逐文件启动原生组件。</summary>
+    private static object AssertPrivatePaths(JsonElement value)
+    {
+        if (!value.TryGetProperty("paths", out JsonElement paths) || paths.ValueKind != JsonValueKind.Array) throw new ArgumentException("安全路径列表无效。");
+        int count = 0;
+        foreach (JsonElement item in paths.EnumerateArray())
+        {
+            if (++count > 1024) throw new ArgumentException("安全路径列表超出上限。");
+            string path = RequiredString(item, "path");
+            string kind = RequiredString(item, "kind");
+            if (kind != "file" && kind != "directory") throw new ArgumentException("安全路径类型无效。");
+            bool directory = kind == "directory";
+            string canonical = CanonicalPath(path);
+            if (directory ? !Directory.Exists(canonical) : !File.Exists(canonical)) throw new FileNotFoundException("安全文件或目录不存在。");
+            AssertPrivatePath(canonical, directory);
+        }
+        return new { count };
+    }
+
+    /// <summary>校验来源、目标与父目录均为私有普通对象后一次性写穿透发布。</summary>
+    private static object PublishPrivateFile(JsonElement value)
+    {
+        string source = RequiredString(value, "source");
+        string target = RequiredString(value, "target");
+        bool replace = value.GetProperty("replace").GetBoolean();
+        string parent = Path.GetDirectoryName(Path.GetFullPath(target)) ?? throw new ArgumentException("发布目标路径无效。");
+        parent = CanonicalPath(parent);
+        if (!Directory.Exists(parent)) EnsurePrivatePath(parent, true);
+        else AssertPrivatePath(parent, true);
+        string canonicalSource = CanonicalPath(source);
+        AssertPrivatePath(canonicalSource, false);
+        using (SafeFileHandle handle = CreateFile(canonicalSource, 0x80000000, 1, IntPtr.Zero, 3, 0x00200000, IntPtr.Zero))
+        {
+            ThrowIfInvalid(handle);
+            AssertHandleOrdinary(handle);
+        }
+        string canonicalTarget = CanonicalPath(target);
+        if (Directory.Exists(canonicalTarget)) throw new IOException("安全文件目标不能是目录。");
+        if (File.Exists(canonicalTarget))
+        {
+            if (!replace) throw new Win32Exception(183);
+            AssertPrivatePath(canonicalTarget, false);
+        }
+        PublishFile(canonicalSource, canonicalTarget, replace);
+        return new { published = true };
     }
 
     /// <summary>读取不可为空的字符串字段。</summary>

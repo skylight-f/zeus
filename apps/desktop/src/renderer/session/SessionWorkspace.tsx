@@ -4177,6 +4177,9 @@ export function NewConversationComposer(props: {
   const [serviceTierSelection, setServiceTierSelection] = useState<NativeServiceTierSelection>(() => restoredDraft?.serviceTierSelection ?? { type: 'standard' });
   const [isComposing, setIsComposing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  /** 附件仍导入时保留用户的发送意图，导入完成后用最新草稿继续发送。 */
+  const submitAfterResourcesRef = useRef(false);
+  const submitRef = useRef<(goalDraft?: string) => Promise<void>>(async () => undefined);
   /** 仅主动发送受阻时在输入区显示网络状态，结果未知时保留原请求。 */
   const [offlineSubmission, setOfflineSubmission] = useState<'blocked' | 'unconfirmed' | null>(null);
   /** 实际联网事件触发一次目录重读，初次挂载仍使用现有缓存。 */
@@ -4516,8 +4519,12 @@ export function NewConversationComposer(props: {
 
   /** 创建会话时，目标模式以同一段草稿作为首条消息和目标。 */
   async function submit(goalDraft = goalInputActive ? content : undefined): Promise<void> {
-    // 键盘提交也需等待导入完成，避免附件落回已发送的草稿。
-    if (inputResources.processing) return;
+    // 附件导入结束前保留发送意图，完成后按最新草稿、附件与模型状态继续。
+    if (inputResources.processing) {
+      submitAfterResourcesRef.current = true;
+      return;
+    }
+    submitAfterResourcesRef.current = false;
     /** 目标输入期间，引用来自当前正文及其标签位置。 */
     const structured = goalDraft === undefined ? structuredSelectionRef.current : selectionFromTokens(goalDraft, tokenDraft.current);
     const submittedContent = goalDraft ?? structured.promptText;
@@ -4722,6 +4729,13 @@ export function NewConversationComposer(props: {
       }
     }
   }
+
+  submitRef.current = submit;
+  useEffect(() => {
+    if (inputResources.processing || !submitAfterResourcesRef.current) return;
+    submitAfterResourcesRef.current = false;
+    void submitRef.current();
+  }, [inputResources.processing]);
 
   /** 新草稿支持停顿补全与主动润色，按项目和任务隔离请求结果。 */
   const suggestion = useInputSuggestion({
@@ -4970,9 +4984,15 @@ export function NewConversationComposer(props: {
                   Boolean(selectedModel && !contextCapacitySelectionAllowed(contextCapacityTokens, selectedModel.contextCapacity)) ||
                   (!needsModelSetup && (goalInputActive ? !goalDraftValid : !content.trim() && attachments.length === 0 && !browserDraft.submission))
                 }
-                aria-busy={submitting || undefined}
+                aria-busy={submitting || inputResources.processing || undefined}
               >
-                {submitting ? <span className="session-command-spinner" aria-hidden="true" /> : needsModelSetup ? <span>{props.language === 'zh-CN' ? '配置模型' : 'Set up model'}</span> : <ArrowUp aria-hidden="true" weight="bold" />}
+                {submitting || inputResources.processing ? (
+                  <span className="session-command-spinner" aria-hidden="true" />
+                ) : needsModelSetup ? (
+                  <span>{props.language === 'zh-CN' ? '配置模型' : 'Set up model'}</span>
+                ) : (
+                  <ArrowUp aria-hidden="true" weight="bold" />
+                )}
               </Button>
             </span>
           </span>

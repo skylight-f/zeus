@@ -2740,6 +2740,15 @@
   }
 }
 
+/* 消息助理与日程中的 DWS CLI 安装控件。 */
+.dws-cli-setup {
+  display: grid;
+  gap: 10px;
+  min-inline-size: 0;
+}
+.dws-cli-setup p {
+  margin: 0;
+}
 /* 设置页和订阅登录弹窗共用同一进度表面。 */
 .managed-cli-progress {
   display: grid;

@@ -10,6 +10,7 @@ import { buildPlanItems, formatPlanRange } from '../../task/taskPlanModel.js';
 import { resolveTaskManagementStatus } from '../../task/taskWorkspaceModel.js';
 import { usePlanTasks } from '../../task/usePlanTasks.js';
 import { Button } from '../../ui/Button.js';
+import { DwsCliSetup } from '../../settings/DwsCliSetup.js';
 import { FormDialog } from '../../ui/FormDialog.js';
 import { PopoverSurface } from '../../ui/MotionPresence.js';
 import type { TaskRecord } from '../tasks/taskContracts.js';
@@ -221,6 +222,7 @@ export function PersonalScheduleWorkspace(props: {
       setAccounts(result.accounts);
       setSourceError(result.error);
       setSelectedProfile(result.accounts.find(({ profile }) => profile === snapshot?.account?.profile)?.profile ?? (result.accounts.length === 1 ? result.accounts[0].profile : ''));
+      if (result.error === null && snapshot?.error === 'cli_missing') setSnapshot(await client.refreshPersonalSchedule());
     });
   }
 
@@ -379,7 +381,11 @@ export function PersonalScheduleWorkspace(props: {
           </Button>
         </div>
       </div>
-      {failure || snapshot?.error ? (
+      {snapshot?.error === 'cli_missing' && client ? (
+        <div className="personal-schedule-error">
+          <DwsCliSetup client={client} zh={zh} onReady={loadAccounts} />
+        </div>
+      ) : failure || snapshot?.error ? (
         <div className="personal-schedule-error" role="alert">
           {failure || errorLabel(snapshot?.error ?? null, zh)}
         </div>
@@ -517,7 +523,7 @@ export function PersonalScheduleWorkspace(props: {
             });
           }}
         >
-          {sourceError || failure ? <p role="alert">{failure || errorLabel(sourceError, zh)}</p> : null}
+          {sourceError === 'cli_missing' && client ? <DwsCliSetup client={client} zh={zh} onReady={loadAccounts} /> : sourceError || failure ? <p role="alert">{failure || errorLabel(sourceError, zh)}</p> : null}
           {accounts.length ? (
             <label>
               <span>{zh ? '钉钉账号' : 'DingTalk account'}</span>

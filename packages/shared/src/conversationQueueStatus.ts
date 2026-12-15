@@ -21,5 +21,7 @@ export function conversationQueueIssue(submissions: readonly QueueSubmission[], 
         awaitingResume = true;
     }
   }
-  if (awaitingResume || (latestTurn?.status === 'paused' && latestTurn.providerTurnId && !latestTurn.completedAt)) return 'paused';
+  // 末轮停留在暂停或已中断且无新的排队、活动执行时，会话仍可继续；这与输入框的续跑入口一致。
+  if (awaitingResume) return 'paused';
+  if (latestTurn?.providerTurnId && ((latestTurn.status === 'paused' && !latestTurn.completedAt) || latestTurn.status === 'interrupted')) return 'paused';
 }

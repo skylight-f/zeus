@@ -1021,3 +1021,4 @@ export type { GitEnvironmentScope, GitEnvironmentWorkspace, GitEnvironmentSummar
 export * from './workflowPrimitives.js';
 export * from './personalSchedule.js';
 export * from './knowledge.js';
+export * from './dwsCli.js';

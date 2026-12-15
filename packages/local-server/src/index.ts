@@ -175,6 +175,8 @@ import { ConversationStartCommandApplication } from './conversationStartCommandA
 import { activateHeavyWorkerJobs, closeHeavyWorkerJobs, runGitDiffHeavyJob, runGitStatusHeavyJob } from './heavyWorkerPool.js';
 import { IntegrationCommandApplication } from './integrationCommandApplication.js';
 import { migrateLegacyCodexThreads } from './legacyCodexThreadMigration.js';
+import { configureManagedDingTalkCli } from './dingTalkCalendarSource.js';
+import { registerDwsCliRoutes } from './dwsCliRoutes.js';
 import { registerLocalServerPlatformRoutes } from './localServerPlatformRoutes.js';
 import { registerMessageAssistantRoutes } from './messageAssistantRoutes.js';
 import { registerPersonalScheduleRoutes } from './personalScheduleRoutes.js';
@@ -750,6 +752,8 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
   const now = () => new Date();
   const readOnlyValidation = options.readOnlyValidation;
   const dataLayout = options.dataLayout ?? createAstraDataLayoutForDatabase(options.dbPath);
+  /** DWS CLI 的检测同时覆盖系统安装与 Astra 受管安装。 */
+  configureManagedDingTalkCli(dataLayout.dataDirectory);
   /** Copilot SDK 使用专属历史目录；账户及进程只在用户操作时启动。 */
   const copilotRuntimeManager = new CopilotRuntimeManager(join(dataLayout.root, 'copilot'), dataLayout.root);
   if (resolve(dataLayout.database) !== resolve(options.dbPath)) throw new Error('Astra 数据路径登记表与数据库路径不一致。');
@@ -4435,6 +4439,7 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     canSync: () => executionHostMutationFence.state() === 'open' && db.storageHealthSnapshot().writesAllowed,
     save: () => db.save(),
   });
+  registerDwsCliRoutes({ server, dataRoot: dataLayout.dataDirectory, enabled: executionHostDispatchMayResume });
   const unsubscribeCodexRpcRetries = codexAppServerManager.subscribeRpcRetries((progress) => {
     publishRealtimeEvent('codex.rpc.retrying', { ...progress });
   });

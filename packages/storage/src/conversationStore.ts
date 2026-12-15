@@ -2211,6 +2211,27 @@ export class ConversationTurnRepository {
     );
   }
 
+  /** 列表投影批量取末轮仍停留在中断的轮次；无更新轮次时才代表会话可续跑。 */
+  listLatestInterruptedTurns(projectIds: readonly string[]): Pick<AstraConversationTurnRecord, 'conversationId' | 'status' | 'providerTurnId' | 'completedAt'>[] {
+    return this.db.select(
+      `SELECT turn.conversation_id AS conversationId, turn.status, turn.provider_turn_id AS providerTurnId, turn.completed_at AS completedAt
+         FROM conversation_turns turn
+         JOIN conversations conversation ON conversation.id = turn.conversation_id
+        WHERE conversation.project_id IN (SELECT value FROM json_each(?))
+          AND conversation.archived = 0
+          AND turn.status = 'interrupted'
+          AND turn.provider_turn_id IS NOT NULL
+          AND (conversation.agent_kind <> 'codex' OR conversation.provider_thread_id IS NULL OR turn.provider_thread_id = conversation.provider_thread_id)
+          AND NOT EXISTS (
+            SELECT 1 FROM conversation_turns newer
+             WHERE newer.conversation_id = turn.conversation_id
+               AND (newer.created_at > turn.created_at OR (newer.created_at = turn.created_at AND newer.id > turn.id))
+          )
+        ORDER BY turn.created_at, turn.id`,
+      [JSON.stringify(projectIds)],
+    );
+  }
+
   /** 启动恢复只枚举尚未产生计划操作的计划轮次，避免逐会话读取全部历史轮次和提交。 */
   listCompletedPlanRecoveryCandidates(agentKind: ConversationAgentKind): AstraConversationTurnRecord[] {
     return this.db

@@ -6,10 +6,11 @@ import type { PersonalScheduleAccount, MessageSourceSnapshot } from '@astra/shar
 import { Button } from '../../ui/Button.js';
 import { SettingsModelSelect } from '../../settings/SettingsModelSelect.js';
 import { FormDialog } from '../../ui/FormDialog.js';
+import { DwsCliSetup } from '../../settings/DwsCliSetup.js';
 import type { PersonalScheduleApiClient } from '../schedule/personalScheduleApiClient.js';
 import { sourceLabel, defaultPreferences, preferenceKey, replyStyles, type Preferences } from './messageAssistantModel.js';
 
-export type AccountReader = (Pick<PersonalScheduleApiClient, 'loadPersonalScheduleAccounts'> & Pick<MessageAssistantApiClient, 'loadMessageModels' | 'clearReplyHabits'>) | null;
+export type AccountReader = (Pick<PersonalScheduleApiClient, 'loadPersonalScheduleAccounts' | 'loadDwsCliStatus' | 'installDwsCli' | 'cancelDwsCliInstall'> & Pick<MessageAssistantApiClient, 'loadMessageModels' | 'clearReplyHabits'>) | null;
 const sections = ['account', 'filter', 'reply', 'sources', 'alerts', 'privacy'] as const;
 export type SettingsSection = (typeof sections)[number];
 type Flag = { [K in keyof Preferences]: Preferences[K] extends boolean ? K : never }[keyof Preferences];
@@ -38,6 +39,7 @@ export function MessageAssistantSettings({
   const [prefs, setPrefs] = useState(initial);
   const [accounts, setAccounts] = useState<PersonalScheduleAccount[]>(source?.account ? [source.account] : []);
   const [notice, setNotice] = useState('');
+  const [cliMissing, setCliMissing] = useState(false);
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(false);
   const labels = zh ? ['钉钉账号', '监听与过滤', '分析与回复', '关联资料', '通知', '隐私'] : ['DingTalk', 'Filters', 'Replies', 'Sources', 'Alerts', 'Privacy'];
@@ -48,9 +50,11 @@ export function MessageAssistantSettings({
     if (!client) return;
     setLoading(true);
     setNotice('');
+    setCliMissing(false);
     setAccounts([]);
     try {
       const result = await client.loadPersonalScheduleAccounts();
+      setCliMissing(result.error === 'cli_missing');
       if (result.error === 'cli_missing') {
         setNotice(zh ? '未找到钉钉 DWS CLI。' : 'DingTalk DWS CLI not found.');
       } else if (result.error) {
@@ -139,7 +143,7 @@ export function MessageAssistantSettings({
                 {zh ? '读取钉钉账号' : 'List accounts'}
               </Button>
               {!client && <p>{zh ? '后台服务未连接' : 'Local service offline'}</p>}
-              <div role="status">{notice}</div>
+              {cliMissing && client ? <DwsCliSetup client={client} zh={zh} onReady={checkAccounts} /> : <div role="status">{notice}</div>}
               {accounts.length > 0 &&
                 row(
                   zh ? '收件箱账号' : 'Account',

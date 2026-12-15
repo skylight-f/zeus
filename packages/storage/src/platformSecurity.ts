@@ -60,6 +60,21 @@ export function windowsSecurityRequestAsync<T>(request: Readonly<Record<string, 
   });
 }
 
+/** 批量校验私有目录与文件，单次原生启动覆盖整批路径，避免逐文件启动安全组件。 */
+export async function assertPrivatePathsAsync(paths: ReadonlyArray<{ path: string; kind: PrivatePathKind }>): Promise<void> {
+  if (paths.length === 0) return;
+  if (process.platform !== 'win32') {
+    for (const entry of paths) assertPrivatePathSync(entry.path, entry.kind);
+    return;
+  }
+  for (let offset = 0; offset < paths.length; offset += 512) {
+    await windowsSecurityRequestAsync({
+      operation: 'assert-private-many',
+      paths: paths.slice(offset, offset + 512).map((entry) => ({ path: entry.path, kind: entry.kind })),
+    });
+  }
+}
+
 /** 创建或收紧应用自有文件权限；Windows 使用受保护 DACL，POSIX 使用 mode。 */
 export function ensurePrivatePathSync(path: string, kind: PrivatePathKind): void {
   if (process.platform === 'win32') {
@@ -142,9 +157,10 @@ export function openRegularFileNoFollowSync(path: string, flags: number): number
 }
 
 /** 异步大文件流同样复核实际句柄身份，避免只检查路径名称。 */
-export async function openRegularFileNoFollow(path: string, flags: number): Promise<FileHandle> {
+export async function openRegularFileNoFollow(path: string, flags: number, options: { validatePath?: boolean } = {}): Promise<FileHandle> {
   if (process.platform !== 'win32') return open(path, flags | constants.O_NOFOLLOW);
-  windowsSecurityRequest({ operation: 'inspect-path', path });
+  const validatePath = options.validatePath !== false;
+  if (validatePath) await windowsSecurityRequestAsync({ operation: 'inspect-path', path });
   /** 打开前记录普通目录项身份，打开后必须仍是同一文件。 */
   const before = await lstat(path, { bigint: true });
   if (!before.isFile() || before.isSymbolicLink()) throw new Error('文件读取目标必须是普通文件。');
@@ -152,7 +168,7 @@ export async function openRegularFileNoFollow(path: string, flags: number): Prom
   try {
     const opened = await handle.stat({ bigint: true });
     const current = await lstat(path, { bigint: true });
-    windowsSecurityRequest({ operation: 'inspect-path', path });
+    if (validatePath) await windowsSecurityRequestAsync({ operation: 'inspect-path', path });
     if (!opened.isFile() || current.isSymbolicLink() || before.dev !== opened.dev || before.ino !== opened.ino || current.dev !== opened.dev || current.ino !== opened.ino) throw new Error('文件路径在打开期间发生替换。');
     return handle;
   } catch (error) {
@@ -188,6 +204,15 @@ export async function publishFile(source: string, target: string, options: { rep
       await handle.close();
     }
   }
+}
+
+/** Windows 在一次原生请求内验证来源、目标与父目录权限后发布，避免逐项启动安全组件。 */
+export async function publishPrivateFile(source: string, target: string, options: { replace: boolean }): Promise<void> {
+  if (process.platform === 'win32') {
+    await windowsSecurityRequestAsync({ operation: 'publish-private-file', source, target, replace: options.replace });
+    return;
+  }
+  await publishFile(source, target, options);
 }
 
 /** 同步调用方沿用相同的持久化发布语义。 */

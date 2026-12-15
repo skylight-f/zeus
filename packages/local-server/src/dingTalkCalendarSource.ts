@@ -13,6 +13,13 @@ export class DingTalkCalendarError extends Error {
 
 const exec = promisify(execFile);
 
+/** Astra 受管安装的 DWS CLI 路径，由 local-server 启动时配置。 */
+let managedCliPath: string | null = null;
+
+export function configureManagedDingTalkCli(dataRoot: string): void {
+  managedCliPath = join(dataRoot, 'dws', 'bin', process.platform === 'win32' ? 'dws.exe' : 'dws');
+}
+
 export function findDingTalkCli(): string | null {
   const names = process.platform === 'win32' ? ['dws.exe'] : ['dws'];
   const directories = [join(homedir(), '.local', 'bin'), '/opt/homebrew/bin', '/usr/local/bin', ...(process.env.PATH ?? '').split(delimiter)];
@@ -33,6 +40,15 @@ export function findDingTalkCli(): string | null {
       } catch {
         continue;
       }
+    }
+  }
+  /** 系统安装优先；Astra 受管安装只在找不到时可回退。 */
+  if (managedCliPath) {
+    try {
+      accessSync(managedCliPath, constants.X_OK);
+      return managedCliPath;
+    } catch {
+      return null;
     }
   }
   return null;

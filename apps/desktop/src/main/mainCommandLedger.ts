@@ -3,7 +3,7 @@ import { constants as fsConstants } from 'node:fs';
 import { chmod, lstat, mkdir, open, readdir, realpath, rename, unlink } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { canonicalCommandInputJson, type CommandEnvelope, parseCommandEnvelope, userFacingErrorCause, type UserFacingErrorCause } from '@astra/shared';
-import { openRegularFileNoFollow, windowsSecurityRequestAsync } from '@astra/storage/platform-security';
+import { assertPrivatePathsAsync, openRegularFileNoFollow, publishPrivateFile, windowsSecurityRequestAsync } from '@astra/storage/platform-security';
 import type { ProjectGitConsoleStart, ProjectGitConsoleOutput, ProjectGitOperationRecord } from '@astra/git-core';
 
 export interface MainCommandRequest<TBody = unknown> {
@@ -83,6 +83,12 @@ export interface MainCommandLedgerOptions {
   inlineReceiptByteLimit?: number;
 }
 
+/** 账本目录安全检查复用实例内已验证目录，避免每次读写都启动原生安全组件。 */
+interface LedgerDirectoryChecks {
+  ensure(path: string): Promise<void>;
+  assert(path: string): Promise<void>;
+}
+
 /** 分页锚点只使用不会随执行结果推进的接纳时间和命令身份。 */
 export interface MainCommandHistoryCursor {
   acceptedAt: string;
@@ -141,7 +147,15 @@ export class MainCommandLedger {
   readonly #inFlight = new Map<string, { identitySha256: string; promise: Promise<unknown> }>();
   /** 启动扫描重建范围索引；不缓存结果正文或可变化的执行状态。 */
   readonly #historyIndex = new Map<string, Map<string, MainCommandHistoryCursor>>();
+  /** 仅缓存本进程已验证的私有目录；目录由应用独占，写入前仍校验文件身份。 */
+  readonly #verifiedDirectories = new Set<string>();
+  readonly #directoryChecks: LedgerDirectoryChecks = {
+    ensure: (path) => this.#ensureSecureDirectory(path),
+    assert: (path) => this.#assertSecureDirectory(path),
+  };
   #prepared: Promise<void> | undefined;
+  /** 历史索引、孤儿封口与中断恢复按需构建，不阻塞首次附件导入。 */
+  #historyPrepared: Promise<void> | undefined;
 
   constructor(options: MainCommandLedgerOptions) {
     this.#root = resolve(options.root);
@@ -179,7 +193,10 @@ export class MainCommandLedger {
     await this.#prepare();
     const safeCommandId = assertSafeCommandId(commandId);
     const path = this.#outcomePath(safeCommandId);
-    if (!(await lexicalPathExists(path))) return null;
+    if (!(await lexicalPathExists(path))) {
+      await this.#sealOrphanOutcome(safeCommandId);
+      if (!(await lexicalPathExists(path))) return null;
+    }
     return this.#readOutcome(path, safeCommandId);
   }
 
@@ -208,7 +225,7 @@ export class MainCommandLedger {
     /** 恢复只推进回执，不重新执行副作用。 */
     const recovered: MainCommandOutcome = { ...outcome, state: 'receipted', result: await this.#storeResult(commandId, result), updatedAt: this.#now() };
     delete recovered.failure;
-    await writeAtomicJson(this.#outcomePath(commandId), recovered);
+    await writeAtomicJson(this.#outcomePath(commandId), recovered, this.#directoryChecks);
     return result;
   }
 
@@ -218,6 +235,7 @@ export class MainCommandLedger {
     project: (scopeId: string, outcome: MainCommandOutcome, result: unknown) => T,
   ): Promise<{ items: T[]; total: number; nextCursor: MainCommandHistoryCursor | null }> {
     await this.#prepare();
+    await this.#ensureHistoryIndex();
     /** 只遍历所选范围的内存元信息，磁盘正文在截取页后才读取。 */
     const entries = [...new Set(input.scopeIds)].flatMap((scopeId) => [...(this.#historyIndex.get(`${input.commandType}\0${input.scopeKind}\0${scopeId}`)?.values() ?? [])].map((entry) => ({ ...entry, scopeId })));
     // ponytail: 范围内元信息在分页时排序；历史量使排序可感知时再维护有序索引，不重复扫描磁盘。
@@ -262,7 +280,7 @@ export class MainCommandLedger {
       envelope,
       requestSha256,
     };
-    const created = await writeImmutableJson(envelopePath, envelopeRecord);
+    const created = await writeImmutableJson(envelopePath, envelopeRecord, this.#directoryChecks);
     if (!created) {
       const existingEnvelope = await this.#readEnvelopeRecord(envelopePath, envelope.commandId);
       if (canonicalCommandInputJson(existingEnvelope) !== canonicalCommandInputJson(envelopeRecord)) {
@@ -282,7 +300,7 @@ export class MainCommandLedger {
       acceptedAt,
       updatedAt: acceptedAt,
     };
-    await writeAtomicJson(outcomePath, outcome);
+    await writeAtomicJson(outcomePath, outcome, this.#directoryChecks);
     this.#indexHistory(envelope, outcome);
     let writeStarted = false;
     let markerInFlight: Promise<void> | undefined;
@@ -295,7 +313,7 @@ export class MainCommandLedger {
         const commandLog = update(outcome.commandLog ?? { commands: [], truncated: false });
         if (!commandLog || commandLog === outcome.commandLog) return;
         const next = { ...outcome, commandLog };
-        await writeAtomicJson(outcomePath, next);
+        await writeAtomicJson(outcomePath, next, this.#directoryChecks);
         outcome = next;
       });
       return commandRecording;
@@ -348,7 +366,7 @@ export class MainCommandLedger {
             updatedAt: startedAt,
           };
           // 平台持久发布完成后才允许进入 after-write；Windows 使用写穿透移动。
-          await writeAtomicJson(outcomePath, durableMarkerOutcome);
+          await writeAtomicJson(outcomePath, durableMarkerOutcome, this.#directoryChecks);
           outcome = durableMarkerOutcome;
           writeStarted = true;
         })();
@@ -377,7 +395,7 @@ export class MainCommandLedger {
         result: await this.#storeResult(envelope.commandId, result),
         updatedAt: completedAt,
       };
-      await writeAtomicJson(outcomePath, completedOutcome);
+      await writeAtomicJson(outcomePath, completedOutcome, this.#directoryChecks);
       return result;
     } catch (error) {
       // 写入终态前先等已开始的记录写完，不能让记录覆盖终态。
@@ -390,7 +408,7 @@ export class MainCommandLedger {
         failure,
         updatedAt: failedAt,
       };
-      await writeAtomicJson(outcomePath, outcome);
+      await writeAtomicJson(outcomePath, outcome, this.#directoryChecks);
       if (!writeStarted) throw error;
       const errorCode = error && typeof error === 'object' && 'code' in error && typeof (error as { code?: unknown }).code === 'string' ? (error as { code: string }).code : '';
       throw new MainCommandLedgerError(
@@ -414,16 +432,20 @@ export class MainCommandLedger {
   async #resolveExisting<TResult>(outcomePath: string, envelope: CommandEnvelope, requestSha256: string): Promise<TResult> {
     if (!(await lexicalPathExists(outcomePath))) {
       const interruptedAt = this.#now();
-      await writeAtomicJson(outcomePath, {
-        schemaVersion: 1,
-        commandId: envelope.commandId,
-        commandType: envelope.commandType,
-        requestSha256,
-        state: 'failed_before_write',
-        acceptedAt: interruptedAt,
-        updatedAt: interruptedAt,
-        failure: boundedFailure(new Error('replayed_after_immutable_envelope_before_initial_outcome'), this.#root, false),
-      } satisfies MainCommandOutcome);
+      await writeAtomicJson(
+        outcomePath,
+        {
+          schemaVersion: 1,
+          commandId: envelope.commandId,
+          commandType: envelope.commandType,
+          requestSha256,
+          state: 'failed_before_write',
+          acceptedAt: interruptedAt,
+          updatedAt: interruptedAt,
+          failure: boundedFailure(new Error('replayed_after_immutable_envelope_before_initial_outcome'), this.#root, false),
+        } satisfies MainCommandOutcome,
+        this.#directoryChecks,
+      );
       // 同一进程内补齐的孤立记录也须通过身份校验进入历史索引。
       await this.#readOutcome(outcomePath, envelope.commandId);
       throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_FAILED_BEFORE_WRITE', 'Main command replay recovered an immutable envelope that never reached its initial outcome.', {
@@ -465,9 +487,9 @@ export class MainCommandLedger {
     const sha256 = createHash('sha256').update(bytes).digest('hex');
     const artifactId = `main-command-result-${sha256}`;
     const path = join(this.#artifactRoot, sha256.slice(0, 2), `${sha256}.json`);
-    const created = await writeImmutableBytes(path, bytes);
+    const created = await writeImmutableBytes(path, bytes, this.#directoryChecks);
     if (!created) {
-      const existing = await readBoundedBytes(path, maximumArtifactReceiptBytes);
+      const existing = await readBoundedBytes(path, maximumArtifactReceiptBytes, this.#directoryChecks);
       if (existing.byteLength !== bytes.byteLength || !existing.equals(bytes)) {
         throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_RECEIPT_CORRUPT', 'Existing Main command result artifact does not match its content-addressed identity.');
       }
@@ -495,86 +517,141 @@ export class MainCommandLedger {
     }
     const path = resolve(this.#root, result.artifactRef.relativePath);
     if (!isPathInside(path, this.#artifactRoot)) throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_RECEIPT_CORRUPT', 'Main command ArtifactRef escaped the ledger root.');
-    const bytes = await readBoundedBytes(path, maximumArtifactReceiptBytes);
+    const bytes = await readBoundedBytes(path, maximumArtifactReceiptBytes, this.#directoryChecks);
     if (bytes.byteLength !== result.artifactRef.byteLength || createHash('sha256').update(bytes).digest('hex') !== result.artifactRef.sha256) {
       throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_RECEIPT_CORRUPT', 'Main command ArtifactRef hash or size does not match its receipt.');
     }
     return parseLedgerJson(bytes, path);
   }
 
+  /** 首次命令只验证账本根目录；完整历史扫描延后到真正读取历史时执行。 */
   async #prepare(): Promise<void> {
     this.#prepared ??= (async () => {
-      await ensureSecureDirectory(this.#root);
-      await Promise.all([ensureSecureDirectory(this.#envelopeRoot), ensureSecureDirectory(this.#outcomeRoot), ensureSecureDirectory(this.#artifactRoot)]);
-      await this.#sealOrphanEnvelopes();
-      await this.#sealInterruptedOutcomes();
+      await this.#ensureSecureDirectory(this.#root);
+      await Promise.all([this.#ensureSecureDirectory(this.#envelopeRoot), this.#ensureSecureDirectory(this.#outcomeRoot), this.#ensureSecureDirectory(this.#artifactRoot)]);
     })();
     return this.#prepared;
   }
 
-  async #sealOrphanEnvelopes(): Promise<void> {
-    for (const shard of await readLedgerDirectory(this.#envelopeRoot)) {
-      assertShardName(shard);
-      const shardPath = join(this.#envelopeRoot, shard);
-      await assertSecureDirectory(shardPath);
-      for (const file of await readLedgerDirectory(shardPath)) {
-        if (isAtomicLedgerTempFile(file)) continue;
-        const commandId = commandIdFromLedgerFile(file, shard);
-        const envelopePath = join(shardPath, file);
-        const envelopeRecord = await this.#readEnvelopeRecord(envelopePath, commandId);
-        const outcomePath = this.#outcomePath(commandId);
-        if (await lexicalPathExists(outcomePath)) continue;
-        const interruptedAt = this.#now();
-        await writeAtomicJson(outcomePath, {
-          schemaVersion: 1,
-          commandId,
-          commandType: envelopeRecord.envelope.commandType,
-          requestSha256: envelopeRecord.requestSha256,
-          state: 'failed_before_write',
-          acceptedAt: interruptedAt,
-          updatedAt: interruptedAt,
-          failure: boundedFailure(new Error('interrupted_after_immutable_envelope_before_initial_outcome'), this.#root, false),
-        } satisfies MainCommandOutcome);
-      }
+  async #ensureSecureDirectory(path: string): Promise<void> {
+    const target = resolve(path);
+    if (this.#verifiedDirectories.has(target)) return;
+    await ensureSecureDirectory(target);
+    this.#verifiedDirectories.add(target);
+  }
+
+  async #assertSecureDirectory(path: string): Promise<void> {
+    const target = resolve(path);
+    if (this.#verifiedDirectories.has(target)) return;
+    await assertSecureDirectory(target);
+    this.#verifiedDirectories.add(target);
+  }
+
+  async #ensureHistoryIndex(): Promise<void> {
+    this.#historyPrepared ??= this.#rebuildHistoryIndex();
+    return this.#historyPrepared;
+  }
+
+  /** 重建历史与崩溃恢复索引：先批量校验全部路径，再一次性读取记录，避免逐文件启动原生组件。 */
+  async #rebuildHistoryIndex(): Promise<void> {
+    const listShards = async (root: string): Promise<string[]> => {
+      const entries = await readdir(root).catch(() => {
+        throw receiptCorrupt('Main command ledger directory could not be read.', root);
+      });
+      if (entries.length > 100_000) throw receiptCorrupt('Main command ledger directory exceeds its entry budget.', root);
+      for (const shard of entries) assertShardName(shard);
+      return entries.sort();
+    };
+    const envelopeShards = await listShards(this.#envelopeRoot);
+    const outcomeShards = await listShards(this.#outcomeRoot);
+    const enclosureDirs = envelopeShards.map((shard) => join(this.#envelopeRoot, shard));
+    const outcomeDirs = outcomeShards.map((shard) => join(this.#outcomeRoot, shard));
+    await assertPrivatePathsAsync([...enclosureDirs.map((path) => ({ path, kind: 'directory' as const })), ...outcomeDirs.map((path) => ({ path, kind: 'directory' as const }))]);
+    for (const path of [...enclosureDirs, ...outcomeDirs]) this.#verifiedDirectories.add(resolve(path));
+    const listFiles = async (shardPath: string, shard: string): Promise<string[]> => {
+      const entries = await readdir(shardPath).catch(() => {
+        throw receiptCorrupt('Main command ledger directory could not be read.', shardPath);
+      });
+      if (entries.length > 100_000) throw receiptCorrupt('Main command ledger directory exceeds its entry budget.', shardPath);
+      const files = entries.sort().filter((file) => !isAtomicLedgerTempFile(file));
+      for (const file of files) commandIdFromLedgerFile(file, shard);
+      return files;
+    };
+    const envelopeFiles: Array<{ path: string; commandId: string }> = [];
+    for (const [index, shard] of envelopeShards.entries()) {
+      const shardPath = enclosureDirs[index]!;
+      for (const file of await listFiles(shardPath, shard)) envelopeFiles.push({ path: join(shardPath, file), commandId: commandIdFromLedgerFile(file, shard) });
+    }
+    const outcomeFiles: Array<{ path: string; commandId: string }> = [];
+    for (const [index, shard] of outcomeShards.entries()) {
+      const shardPath = outcomeDirs[index]!;
+      for (const file of await listFiles(shardPath, shard)) outcomeFiles.push({ path: join(shardPath, file), commandId: commandIdFromLedgerFile(file, shard) });
+    }
+    await assertPrivatePathsAsync([...envelopeFiles, ...outcomeFiles].map((entry) => ({ path: entry.path, kind: 'file' as const })));
+    const existingOutcomes = new Set(outcomeFiles.map((entry) => entry.commandId));
+    for (const entry of envelopeFiles) {
+      if (existingOutcomes.has(entry.commandId)) continue;
+      if (!(await this.#sealOrphanOutcome(entry.commandId, true))) continue;
+      existingOutcomes.add(entry.commandId);
+      outcomeFiles.push({ path: this.#outcomePath(entry.commandId), commandId: entry.commandId });
+    }
+    for (const entry of outcomeFiles) {
+      // readOutcome 会把上次进程遗留的 accepted 记录收敛为写前失败或写后未知。
+      await this.#readOutcome(entry.path, entry.commandId, true);
     }
   }
 
-  async #sealInterruptedOutcomes(): Promise<void> {
-    for (const shard of await readLedgerDirectory(this.#outcomeRoot)) {
-      assertShardName(shard);
-      const shardPath = join(this.#outcomeRoot, shard);
-      await assertSecureDirectory(shardPath);
-      for (const file of await readLedgerDirectory(shardPath)) {
-        if (isAtomicLedgerTempFile(file)) continue;
-        const commandId = commandIdFromLedgerFile(file, shard);
-        const path = join(shardPath, file);
-        const outcome = await this.#readOutcome(path, commandId);
-        if (outcome.state !== 'accepted') continue;
-        const updatedAt = this.#now();
-        await writeAtomicJson(path, {
-          ...outcome,
-          state: outcome.writeMarker ? 'unknown_after_write' : 'failed_before_write',
-          failure: boundedFailure(new Error(outcome.writeMarker ? 'interrupted_after_write_marker' : 'interrupted_before_write_marker'), this.#root, Boolean(outcome.writeMarker)),
-          updatedAt,
-        } satisfies MainCommandOutcome);
-      }
-    }
+  /** 崩溃可能停在 Envelope 已发布但初始 Outcome 尚未落盘的窗口；读取时按需封口。 */
+  async #sealOrphanOutcome(commandId: string, securityChecked = false): Promise<boolean> {
+    if (this.#inFlight.has(commandId)) return false;
+    const envelopePath = this.#envelopePath(commandId);
+    if (!(await lexicalPathExists(envelopePath))) return false;
+    const outcomePath = this.#outcomePath(commandId);
+    if (await lexicalPathExists(outcomePath)) return false;
+    const envelopeRecord = await this.#readEnvelopeRecord(envelopePath, commandId, securityChecked);
+    if (await lexicalPathExists(outcomePath)) return false;
+    const interruptedAt = this.#now();
+    await writeAtomicJson(
+      outcomePath,
+      {
+        schemaVersion: 1,
+        commandId,
+        commandType: envelopeRecord.envelope.commandType,
+        requestSha256: envelopeRecord.requestSha256,
+        state: 'failed_before_write',
+        acceptedAt: interruptedAt,
+        updatedAt: interruptedAt,
+        failure: boundedFailure(new Error('interrupted_after_immutable_envelope_before_initial_outcome'), this.#root, false),
+      } satisfies MainCommandOutcome,
+      this.#directoryChecks,
+    );
+    return true;
   }
 
-  async #readEnvelopeRecord(path: string, expectedCommandId: string): Promise<MainCommandEnvelopeRecord> {
+  async #readEnvelopeRecord(path: string, expectedCommandId: string, securityChecked = false): Promise<MainCommandEnvelopeRecord> {
     const safeCommandId = assertSafeCommandId(expectedCommandId);
     if (resolve(path) !== this.#envelopePath(safeCommandId)) throw receiptCorrupt('Main command envelope path does not match its command identity.', path);
-    const record = parseMainCommandEnvelopeRecord(await readBoundedJson<unknown>(path, maximumLedgerJsonBytes), safeCommandId, path);
+    const record = parseMainCommandEnvelopeRecord(await readBoundedJson<unknown>(path, maximumLedgerJsonBytes, this.#directoryChecks, securityChecked), safeCommandId, path);
     return record;
   }
 
-  async #readOutcome(path: string, expectedCommandId: string): Promise<MainCommandOutcome> {
+  async #readOutcome(path: string, expectedCommandId: string, securityChecked = false): Promise<MainCommandOutcome> {
     const safeCommandId = assertSafeCommandId(expectedCommandId);
     if (resolve(path) !== this.#outcomePath(safeCommandId)) throw receiptCorrupt('Main command outcome path does not match its command identity.', path);
-    const outcome = parseMainCommandOutcome(await readBoundedJson<unknown>(path, maximumLedgerJsonBytes), safeCommandId, path);
-    const envelopeRecord = await this.#readEnvelopeRecord(this.#envelopePath(safeCommandId), safeCommandId);
+    let outcome = parseMainCommandOutcome(await readBoundedJson<unknown>(path, maximumLedgerJsonBytes, this.#directoryChecks, securityChecked), safeCommandId, path);
+    const envelopeRecord = await this.#readEnvelopeRecord(this.#envelopePath(safeCommandId), safeCommandId, securityChecked);
     if (outcome.commandType !== envelopeRecord.envelope.commandType || outcome.requestSha256 !== envelopeRecord.requestSha256) {
       throw receiptCorrupt('Main command outcome identity does not match its immutable envelope.', path);
+    }
+    /** 上次进程遗留的 accepted 记录不能再等待内存状态，按原写标记语义一次性收口。 */
+    if (outcome.state === 'accepted' && !this.#inFlight.has(safeCommandId)) {
+      outcome = {
+        ...outcome,
+        state: outcome.writeMarker ? 'unknown_after_write' : 'failed_before_write',
+        failure: boundedFailure(new Error(outcome.writeMarker ? 'interrupted_after_write_marker' : 'interrupted_before_write_marker'), this.#root, Boolean(outcome.writeMarker)),
+        updatedAt: this.#now(),
+      };
+      await writeAtomicJson(path, outcome, this.#directoryChecks);
     }
     this.#indexHistory(envelopeRecord.envelope, outcome);
     return outcome;
@@ -916,13 +993,13 @@ function boundedFailure(error: unknown, root: string, afterWrite: boolean): Main
   };
 }
 
-async function writeImmutableJson(path: string, value: unknown): Promise<boolean> {
-  return writeImmutableBytes(path, Buffer.from(`${canonicalCommandInputJson(value)}\n`, 'utf8'));
+async function writeImmutableJson(path: string, value: unknown, directories: LedgerDirectoryChecks): Promise<boolean> {
+  return writeImmutableBytes(path, Buffer.from(`${canonicalCommandInputJson(value)}\n`, 'utf8'), directories);
 }
 
 /** 不可变记录只允许首次发布，已有记录交给调用方校验身份。 */
-async function writeImmutableBytes(path: string, bytes: Buffer): Promise<boolean> {
-  await ensureSecureDirectory(dirname(path));
+async function writeImmutableBytes(path: string, bytes: Buffer, directories: LedgerDirectoryChecks): Promise<boolean> {
+  await directories.ensure(dirname(path));
   if (process.platform === 'win32') return writeWindowsLedgerBytes(path, bytes, false);
   let handle;
   try {
@@ -951,13 +1028,13 @@ async function writeImmutableBytes(path: string, bytes: Buffer): Promise<boolean
 }
 
 /** 状态推进必须持久发布，不能用 Windows 不支持的目录 fsync 代替。 */
-async function writeAtomicJson(path: string, value: unknown): Promise<void> {
-  await ensureSecureDirectory(dirname(path));
-  if (await lexicalPathExists(path)) await assertSecureRegularFile(path);
+async function writeAtomicJson(path: string, value: unknown, directories: LedgerDirectoryChecks): Promise<void> {
+  await directories.ensure(dirname(path));
   if (process.platform === 'win32') {
     await writeWindowsLedgerBytes(path, Buffer.from(`${canonicalCommandInputJson(value)}\n`, 'utf8'), true);
     return;
   }
+  if (await lexicalPathExists(path)) await assertSecureRegularFile(path);
   const temporaryPath = join(dirname(path), `.${basename(path)}.${randomUUID()}.tmp`);
   const handle = await open(temporaryPath, fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL | fsConstants.O_NOFOLLOW, 0o600);
   let published = false;
@@ -989,8 +1066,7 @@ async function writeWindowsLedgerBytes(path: string, bytes: Buffer, replace: boo
     } finally {
       await handle.close();
     }
-    await assertSecureRegularFile(temporaryPath);
-    await windowsSecurityRequestAsync({ operation: 'publish-file', source: temporaryPath, target: path, replace });
+    await publishPrivateFile(temporaryPath, path, { replace });
     return true;
   } catch (error) {
     if (!replace && isFileExistsError(error)) {
@@ -1017,18 +1093,18 @@ async function fsyncDirectory(path: string): Promise<void> {
   }
 }
 
-async function readBoundedJson<T>(path: string, maximumBytes: number): Promise<T> {
-  const bytes = await readBoundedBytes(path, maximumBytes);
+async function readBoundedJson<T>(path: string, maximumBytes: number, directories: LedgerDirectoryChecks, securityChecked = false): Promise<T> {
+  const bytes = await readBoundedBytes(path, maximumBytes, directories, securityChecked);
   if (bytes.byteLength <= 0) throw new MainCommandLedgerError('ASTRA_MAIN_COMMAND_RECEIPT_CORRUPT', 'Main command ledger file is empty.', { file: basename(path) });
   return parseLedgerJson(bytes, path) as T;
 }
 
 /** 有界读取同时核对真实文件身份及本平台权限，不以 Windows mode 位代替 ACL。 */
-async function readBoundedBytes(path: string, maximumBytes: number): Promise<Buffer> {
+async function readBoundedBytes(path: string, maximumBytes: number, directories: LedgerDirectoryChecks, securityChecked = false): Promise<Buffer> {
   if (!Number.isSafeInteger(maximumBytes) || maximumBytes < 1) throw receiptCorrupt('Main command bounded read budget is invalid.', path);
-  await assertSecureDirectory(dirname(path));
-  if (process.platform === 'win32') await assertSecureRegularFile(path);
-  const handle = await openRegularFileNoFollow(path, fsConstants.O_RDONLY).catch(() => {
+  await directories.assert(dirname(path));
+  if (!securityChecked && process.platform === 'win32') await assertSecureRegularFile(path);
+  const handle = await openRegularFileNoFollow(path, fsConstants.O_RDONLY, { validatePath: false }).catch(() => {
     throw receiptCorrupt('Main command ledger file could not be opened without following links.', path);
   });
   try {
@@ -1064,7 +1140,7 @@ async function readBoundedBytes(path: string, maximumBytes: number): Promise<Buf
     ) {
       throw receiptCorrupt('Main command ledger file changed while it was being read.', path);
     }
-    if (process.platform === 'win32') await assertSecureRegularFile(path);
+    if (!securityChecked && process.platform === 'win32') await assertSecureRegularFile(path);
     return Buffer.concat(chunks, totalBytes);
   } finally {
     await handle.close();
@@ -1172,15 +1248,6 @@ async function lexicalPathExists(path: string): Promise<boolean> {
     if (isMissingFileError(error)) return false;
     throw error;
   }
-}
-
-async function readLedgerDirectory(path: string): Promise<string[]> {
-  await assertSecureDirectory(path);
-  const entries = await readdir(path).catch(() => {
-    throw receiptCorrupt('Main command ledger directory could not be read.', path);
-  });
-  if (entries.length > 100_000) throw receiptCorrupt('Main command ledger directory exceeds its entry budget.', path);
-  return entries.sort();
 }
 
 function assertShardName(value: string): void {

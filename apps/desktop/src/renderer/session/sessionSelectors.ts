@@ -11,8 +11,11 @@ export function selectLatestTurn(turns: NativeSessionState['turnsByProviderId'])
 
 /** 侧栏和任务列表共用服务端的暂停规则，避免打开会话后仅因连接恢复失败而改变图标。 */
 export function selectConversationQueueIssue(state: NativeSessionState) {
-  const latest = Object.values(state.turnsByProviderId).some((turn) => turn.status === 'paused') ? selectLatestTurn(state.turnsByProviderId) : undefined;
-  return conversationQueueIssue(state.queue?.submissions ?? [], latest?.providerTurnId && state.terminalTurnIds[latest.providerTurnId] ? undefined : latest);
+  const latest = selectLatestTurn(state.turnsByProviderId);
+  const terminal = latest?.providerTurnId ? state.terminalTurnIds[latest.providerTurnId] : undefined;
+  /** 末轮已中断且无排队或活动执行时与输入框的续跑入口一致，仍属于可继续的暂停。 */
+  const resumableLatest = latest && ((latest.status === 'paused' && !terminal) || (latest.status === 'interrupted' && (!terminal || terminal === 'interrupted') && canResumeTerminalTurn(state))) ? latest : undefined;
+  return conversationQueueIssue(state.queue?.submissions ?? [], resumableLatest);
 }
 
 export function canResumeTerminalTurn(state: NativeSessionState): boolean {

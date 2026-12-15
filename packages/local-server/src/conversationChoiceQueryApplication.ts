@@ -33,6 +33,8 @@ interface ConversationActivity {
   recoverableSubmissionsByConversationId: ReadonlyMap<string, readonly ChoiceSubmission[]>;
   runningTurnConversationIds: ReadonlySet<string>;
   latestPausedTurnsByConversationId: ReadonlyMap<string, ChoiceTurn>;
+  /** 末轮停留在已中断的会话；侧栏与输入框共用这一可续跑状态。 */
+  latestInterruptedTurnsByConversationId: ReadonlyMap<string, ChoiceTurn>;
   operationRunningConversationIds: ReadonlySet<string>;
 }
 
@@ -55,7 +57,7 @@ interface ConversationChoiceQueryPorts {
   plans: Pick<ConversationPlanActionRepository, 'pendingConversationIds'>;
   requests: Pick<ConversationServerRequestRepository, 'listPendingForDisplay'>;
   submissions: Pick<ConversationSubmissionRepository, 'listQueueActivity' | 'getEarliestCreatedByConversation' | 'getEarliestOperationIdentityByConversation' | 'getSourceConversationId'>;
-  turns: Pick<ConversationTurnRepository, 'listCurrentActivity'>;
+  turns: Pick<ConversationTurnRepository, 'listCurrentActivity' | 'listLatestInterruptedTurns'>;
   subagents?: Pick<ConversationRuntimeRepository, 'getSubagent'>;
   workspaces: Pick<TaskWorkspaceRepository, 'listByProject' | 'getById'>;
   codexNativeEnabled: boolean;
@@ -107,6 +109,13 @@ export class ConversationChoiceQueryApplication {
       if (turn.status === 'paused') latestPausedTurnsByConversationId.set(turn.conversationId, turn);
       else runningTurnConversationIds.add(turn.conversationId);
     }
+    const latestInterruptedTurnsByConversationId = new Map<string, ChoiceTurn>();
+    for (const turn of this.ports.turns.listLatestInterruptedTurns(projectIds)) {
+      const submissions = recoverableSubmissionsByConversationId.get(turn.conversationId) ?? [];
+      // 与输入框的续跑入口一致：仍有排队、暂停或执行中的提交时不算等待恢复。
+      if (submissions.some((submission) => ['queued', 'paused', 'dispatching', 'active'].includes(submission.status))) continue;
+      latestInterruptedTurnsByConversationId.set(turn.conversationId, turn);
+    }
     const runningConversationIds = new Set(runningTurnConversationIds);
     for (const [id, submissions] of recoverableSubmissionsByConversationId) {
       if (submissions.some(isInFlightSubmission)) runningConversationIds.add(id);
@@ -123,6 +132,7 @@ export class ConversationChoiceQueryApplication {
       recoverableSubmissionsByConversationId,
       runningTurnConversationIds,
       latestPausedTurnsByConversationId,
+      latestInterruptedTurnsByConversationId,
       operationRunningConversationIds,
     };
   }
@@ -385,7 +395,8 @@ export class ConversationChoiceQueryApplication {
     if (context.runningTurnConversationIds.has(id) || submissions.some((submission) => submission.status === 'dispatching' || submission.status === 'active')) {
       return { runtimeState: 'streaming' as const, taskRunStatus: 'running' as const };
     }
-    const issue = conversationQueueIssue(submissions, context.latestPausedTurnsByConversationId.get(id));
+    const latestTurn = context.latestPausedTurnsByConversationId.get(id) ?? context.latestInterruptedTurnsByConversationId.get(id);
+    const issue = conversationQueueIssue(submissions, latestTurn);
     if (issue === 'error') return { runtimeState: 'error' as const, taskRunStatus: 'failed' as const };
     if (issue === 'paused') return { runtimeState: 'paused' as const, taskRunStatus: 'paused' as const };
     if (submissions.some((submission) => submission.status === 'queued')) return { runtimeState: 'queued' as const, taskRunStatus: 'running' as const };
