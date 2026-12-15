@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { isMacOSPlatform } from '../../platform.js';
 import { SearchAddon } from '@xterm/addon-search';
 import type { Terminal } from '@xterm/xterm';
 import { MagnifyingGlassIcon as MagnifyingGlass } from '@phosphor-icons/react/dist/csr/MagnifyingGlass';
@@ -9,70 +10,80 @@ import './terminal.css';
 import { Button } from '../../ui/Button.js';
 
 /** 两个终端入口共用搜索状态，绑定和释放只针对现有 xterm 实例。 */
-export function useTerminalSearch() {
-  /** 插件随当前显示实例释放，不共享其他标签的缓冲区。 */
-  const bindingRef = useRef<{ terminal: Terminal; addon: SearchAddon } | null>(null);
-  /** 搜索框展开后取得输入焦点，不把搜索文字交给 Shell。 */
+export function useTerminalSearch(activeId: string | null, visible: boolean, focusRequest = 0) {
+  const [bindings, setBindings] = useState(new Map<string, { terminal: Terminal; addon: SearchAddon }>());
+  const binding = activeId ? bindings.get(activeId) : undefined;
   const inputRef = useRef<HTMLInputElement>(null);
-  /** 终端完成初始化前禁用工具栏入口。 */
-  const [ready, setReady] = useState(false);
-  /** 展开状态只属于当前显示的标签。 */
   const [open, setOpen] = useState(false);
-  /** 普通文本查询不区分大小写。 */
   const [query, setQuery] = useState('');
-  /** 只有非空查询未命中时显示反馈。 */
   const [found, setFound] = useState(true);
 
-  /** 更换标签会创建新的显示实例，旧实例清理不能解除新实例的绑定。 */
-  const bind = useCallback((terminal: Terminal): (() => void) => {
-    /** 搜索直接交给官方插件处理换行、中文和缓冲区边界。 */
+  /** 每个分屏只安装一次插件，非活动分屏完成加载时不会改变焦点。 */
+  const bind = useCallback((id: string, terminal: Terminal): (() => void) => {
     const addon = new SearchAddon();
     terminal.loadAddon(addon);
-    bindingRef.current = { terminal, addon };
-    setReady(true);
-    setOpen(false);
-    setQuery('');
-    setFound(true);
+    setBindings((current) => new Map(current).set(id, { terminal, addon }));
     return () => {
       addon.dispose();
-      if (bindingRef.current?.addon !== addon) return;
-      bindingRef.current = null;
-      setReady(false);
-      setOpen(false);
-      setQuery('');
-      setFound(true);
+      setBindings((current) => {
+        if (current.get(id)?.addon !== addon) return current;
+        const next = new Map(current);
+        next.delete(id);
+        return next;
+      });
     };
   }, []);
 
-  /** 重复打开时选中当前查询，首次打开时由展开后的焦点效果接管。 */
-  const openSearch = useCallback(() => {
-    if (!bindingRef.current) return;
-    setOpen(true);
-    inputRef.current?.focus();
-    inputRef.current?.select();
-  }, []);
+  const focus = useCallback(() => {
+    if (visible) binding?.terminal.focus();
+  }, [binding, visible]);
 
-  /** 清空查询也清空插件缓存和选区，避免关闭后仍更新旧命中。 */
-  const closeSearch = useCallback(() => {
-    bindingRef.current?.addon.findNext('');
+  useEffect(() => {
     setOpen(false);
     setQuery('');
     setFound(true);
-    bindingRef.current?.terminal.focus();
-  }, []);
+    focus();
+  }, [focus, focusRequest]);
 
-  /** 增量输入保持当前匹配位置；显式前后查找沿用插件的首尾循环。 */
-  const find = useCallback((text: string, previous = false, incremental = false) => {
-    /** 清理后的控件不能搜索已经销毁的终端。 */
-    const binding = bindingRef.current;
+  /** 只清理由搜索生成的命中，不影响另一个分屏的文本选择。 */
+  useEffect(() => {
+    if (!open || !binding) return;
+    return () => {
+      if (binding.terminal.element?.isConnected) binding.addon.findNext('');
+    };
+  }, [open, binding]);
+
+  const find = useCallback(
+    (text: string, previous = true, incremental = false) => {
+      if (!binding) return;
+      setQuery(text);
+      setFound(previous ? binding.addon.findPrevious(text, { incremental }) : binding.addon.findNext(text));
+    },
+    [binding],
+  );
+
+  const openSearch = useCallback(() => {
     if (!binding) return;
-    setQuery(text);
-    setFound(previous ? binding.addon.findPrevious(text, { caseSensitive: false }) : binding.addon.findNext(text, { caseSensitive: false, incremental }));
-  }, []);
+    const selection = binding.terminal.getSelection();
+    if (!open && selection && !/[\r\n]/u.test(selection)) find(selection, true, true);
+    else if (!open && query) find(query, true, true);
+    setOpen(true);
+    inputRef.current?.focus();
+    inputRef.current?.select();
+  }, [binding, find, open, query]);
+
+  const closeSearch = useCallback(() => {
+    binding?.addon.clearDecorations();
+    binding?.terminal.clearSelection();
+    setOpen(false);
+    focus();
+  }, [binding, focus]);
 
   /** 捕获终端范围内的查找与关闭按键，阻止其进入 xterm 输入处理。 */
   function onKeyDownCapture(event: KeyboardEvent<HTMLElement>): void {
-    if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'f' && bindingRef.current) {
+    if (event.nativeEvent.isComposing || event.defaultPrevented) return;
+    const shortcut = isMacOSPlatform() ? event.metaKey && !event.ctrlKey && !event.shiftKey : event.ctrlKey && !event.metaKey;
+    if (shortcut && !event.altKey && event.key.toLowerCase() === 'f' && binding) {
       event.preventDefault();
       event.stopPropagation();
       openSearch();
@@ -89,7 +100,7 @@ export function useTerminalSearch() {
     inputRef.current?.select();
   }, [open]);
 
-  return { ready, open, query, found, inputRef, bind, openSearch, closeSearch, find, onKeyDownCapture };
+  return { ready: Boolean(binding), focus, open, query, found, inputRef, bind, openSearch, closeSearch, find, onKeyDownCapture };
 }
 
 /** 工具栏入口始终可发现，查询只在用户打开时覆盖于终端顶部。 */
@@ -118,20 +129,20 @@ export function TerminalSearchBar(props: { search: ReturnType<typeof useTerminal
         aria-label={zh ? '搜索终端内容' : 'Search terminal contents'}
         placeholder={zh ? '搜索终端内容' : 'Search terminal contents'}
         value={search.query}
-        onChange={(event) => search.find(event.currentTarget.value, false, true)}
+        onChange={(event) => search.find(event.currentTarget.value, true, true)}
         onKeyDown={(event) => {
           // 输入框内的前后查找不提交表单，也不把回车交给 Shell。
-          if (event.key !== 'Enter') return;
+          if (event.nativeEvent.isComposing || event.key !== 'Enter') return;
           event.preventDefault();
           event.stopPropagation();
-          search.find(search.query, event.shiftKey);
+          search.find(search.query, !event.shiftKey);
         }}
       />
       {search.query && !search.found ? <span role="status">{zh ? '未找到' : 'No matches'}</span> : null}
       <Button unstyled type="button" aria-label={zh ? '上一个匹配' : 'Previous match'} data-icon-tooltip={zh ? '上一个匹配' : 'Previous match'} disabled={!search.query} onClick={() => search.find(search.query, true)}>
         <ArrowUp aria-hidden="true" />
       </Button>
-      <Button unstyled type="button" aria-label={zh ? '下一个匹配' : 'Next match'} data-icon-tooltip={zh ? '下一个匹配' : 'Next match'} disabled={!search.query} onClick={() => search.find(search.query)}>
+      <Button unstyled type="button" aria-label={zh ? '下一个匹配' : 'Next match'} data-icon-tooltip={zh ? '下一个匹配' : 'Next match'} disabled={!search.query} onClick={() => search.find(search.query, false)}>
         <ArrowDown aria-hidden="true" />
       </Button>
       <Button unstyled type="button" aria-label={zh ? '关闭搜索' : 'Close search'} data-icon-tooltip={zh ? '关闭搜索' : 'Close search'} onClick={search.closeSearch}>

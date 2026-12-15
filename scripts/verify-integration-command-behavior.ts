@@ -370,7 +370,7 @@ function fakeModelConnectionService(options: {
     update: async (id, input) => options.onUpdate(id, input),
     remove: async () => undefined,
     clearApiKey: async (id) => modelRecord(id, 'Probe'),
-    refreshModels: async (id) => ({ connection: modelRecord(id, 'Probe'), discoveredModelIds: [], addedModelIds: [], checkedAt: now().toISOString() }),
+    prepareModelRefresh: async (id) => async () => ({ connection: modelRecord(id, 'Probe'), discoveredModelIds: [], addedModelIds: [], removedModelIds: [], checkedAt: now().toISOString() }),
     diagnose: async () => options.onDiagnose(),
     listSelectableModels: async () => [],
     getProjectSelection: async (projectId) => ({ projectId, allowedModelRefs: [], defaultModelRef: null }),

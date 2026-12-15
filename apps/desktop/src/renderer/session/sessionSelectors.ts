@@ -1,4 +1,4 @@
-import { classifyAssistantMessage } from '@astra/shared';
+import { classifyAssistantMessage, conversationQueueIssue } from '@astra/shared';
 import type { NativeSessionItemBuffer, NativeSessionState } from './sessionTypes.js';
 import { isSubmissionWaitingInQueue } from './conversationQueuePresentation.js';
 
@@ -7,6 +7,12 @@ export function selectLatestTurn(turns: NativeSessionState['turnsByProviderId'])
   return Object.values(turns)
     .toSorted((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id))
     .at(-1);
+}
+
+/** 侧栏和任务列表共用服务端的暂停规则，避免打开会话后仅因连接恢复失败而改变图标。 */
+export function selectConversationQueueIssue(state: NativeSessionState) {
+  const latest = Object.values(state.turnsByProviderId).some((turn) => turn.status === 'paused') ? selectLatestTurn(state.turnsByProviderId) : undefined;
+  return conversationQueueIssue(state.queue?.submissions ?? [], latest?.providerTurnId && state.terminalTurnIds[latest.providerTurnId] ? undefined : latest);
 }
 
 export function canResumeTerminalTurn(state: NativeSessionState): boolean {

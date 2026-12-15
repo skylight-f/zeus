@@ -276,3 +276,78 @@
     forced-color-adjust: none;
   }
 }
+
+/* 标签滚动时保留操作按钮，长目录名只截断名称，不截断同名序号。 */
+.astra-terminal-tabs {
+  overscroll-behavior: contain;
+}
+
+.astra-terminal-tab > span {
+  display: flex;
+}
+
+.astra-terminal-tab > span > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.astra-terminal-tab > span > :last-child:not(:first-child) {
+  flex: none;
+  white-space: pre;
+}
+
+.astra-terminal-tab-shell[data-paired]:not([data-active]) {
+  box-shadow: inset 0 2px color-mix(in srgb, var(--astra-brand-text) 35%, transparent);
+}
+
+.astra-terminal-panes,
+.astra-terminal-pane {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+.astra-terminal-panes[data-stacked],
+.astra-terminal-pane {
+  flex-direction: column;
+}
+
+.astra-terminal-pane[data-active] {
+  outline: 1px solid color-mix(in srgb, var(--astra-brand-text) 60%, transparent);
+  outline-offset: -1px;
+  z-index: 1;
+}
+
+/* 分隔线两侧各留 5px 可拖动范围，布局只占 1px。 */
+.astra-terminal-divider {
+  position: relative;
+  z-index: 2;
+  flex: 0 0 11px;
+  margin-inline: -5px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.astra-terminal-divider::after {
+  content: '';
+  position: absolute;
+  inset: 0 5px;
+  background: var(--astra-control-border);
+  pointer-events: none;
+}
+
+.astra-terminal-panes[data-stacked] > .astra-terminal-divider {
+  margin: -5px 0;
+  cursor: row-resize;
+}
+
+.astra-terminal-panes[data-stacked] > .astra-terminal-divider::after {
+  inset: 5px 0;
+}
+
+.astra-terminal-divider:is(:hover, :active, :focus-visible)::after {
+  background: var(--astra-brand-text);
+  box-shadow: 0 0 0 1px var(--astra-brand-text);
+}

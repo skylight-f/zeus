@@ -1,5 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { CircleNotchIcon as CircleNotch } from '@phosphor-icons/react/dist/csr/CircleNotch';
+import { ColumnsIcon as Columns } from '@phosphor-icons/react/dist/csr/Columns';
+import { UniteIcon as Unite } from '@phosphor-icons/react/dist/csr/Unite';
+import { isMacOSPlatform } from '../../platform.js';
 import { PlusIcon as Plus } from '@phosphor-icons/react/dist/csr/Plus';
 import { TerminalIcon as TerminalGlyph } from '@phosphor-icons/react/dist/csr/Terminal';
 import { XIcon as X } from '@phosphor-icons/react/dist/csr/X';
@@ -31,6 +34,10 @@ interface TerminalTabsProps {
   onSelect: (id: string) => void;
   /** 由入口新建终端。 */
   onNew: () => void;
+  pair?: [string, string];
+  stacked?: boolean;
+  onSplit: () => void;
+  onFocusTerminal: () => void;
   /** 由入口决定结束进程或移除已结束标签。 */
   onClose: (session: AiRuntimeSession) => void;
 }
@@ -39,6 +46,9 @@ interface TerminalTabsProps {
 export function TerminalTabs(props: TerminalTabsProps) {
   /** 当前语言只影响文案，不影响终端身份。 */
   const zh = props.language === 'zh-CN';
+  const newLabel = zh ? '新建终端' : 'New terminal';
+  const splitLabel = props.pair ? (zh ? '取消分屏，保留两个终端' : 'Unsplit and keep both terminals') : zh ? '拆分终端' : 'Split terminal';
+  const splitDisabled = !props.activeId || (props.pair ? props.closeDisabled : props.newDisabled);
   /** 选中标签变化后让它进入可视区域。 */
   const selectedRef = useRef<HTMLButtonElement>(null);
   /** 两个终端入口共用焦点归属和原生关闭动作。 */
@@ -49,7 +59,7 @@ export function TerminalTabs(props: TerminalTabsProps) {
   useEffect(() => {
     if (!props.visible) return;
     /** 面板包含标签与终端输入区，点击任意位置都切换快捷键归属。 */
-    const panel = tabsRef.current?.closest('.session-terminal-panel, .project-terminal');
+    const panel = tabsRef.current?.closest<HTMLElement>('.session-terminal-panel, .project-terminal');
     if (!panel) return;
     /** 记录本面板是否曾取得焦点，避免覆盖其他工作面的通知。 */
     let active = false;
@@ -63,6 +73,19 @@ export function TerminalTabs(props: TerminalTabsProps) {
       if (next || active) notifyTerminalActivity(target);
       active = next;
     };
+    function shortcut(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.isComposing || event.altKey) return;
+      const create = event.ctrlKey && !event.metaKey && event.shiftKey && event.code === 'Backquote';
+      const split = isMacOSPlatform() ? event.metaKey && !event.ctrlKey && !event.shiftKey && event.code === 'Backslash' : event.ctrlKey && !event.metaKey && event.shiftKey && event.code === 'Digit5';
+      if (!create && !split) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const current = currentPropsRef.current;
+      if (event.repeat || current.newDisabled) return;
+      if (create) current.onNew();
+      else if (current.activeId && !current.pair) current.onSplit();
+    }
+    panel.addEventListener('keydown', shortcut, true);
     document.addEventListener('focusin', updateActivity);
     document.addEventListener('pointerdown', updateActivity);
     updateActivity();
@@ -76,6 +99,7 @@ export function TerminalTabs(props: TerminalTabsProps) {
       if (session) current.onClose(session);
     });
     return () => {
+      panel.removeEventListener('keydown', shortcut, true);
       document.removeEventListener('focusin', updateActivity);
       document.removeEventListener('pointerdown', updateActivity);
       unsubscribe?.();
@@ -98,63 +122,104 @@ export function TerminalTabs(props: TerminalTabsProps) {
   }, [props.visible, props.activeId]);
 
   return (
-    <div ref={tabsRef} className="astra-terminal-tabs" role="tablist" aria-label={zh ? '终端' : 'Terminal'}>
-      {props.sessions.map((session, index) => {
-        /** 路径最后一段作为短标题，完整路径保留在悬浮提示。 */
-        const base =
-          session.cwd
-            .split(/[\\/]+/u)
-            .filter(Boolean)
-            .at(-1) ?? 'terminal';
-        /** 当前目录名已出现的次数。 */
-        const count = (nameCounts.get(base) ?? 0) + 1;
-        nameCounts.set(base, count);
-        /** 多个同名目录添加序号，避免标签完全相同。 */
-        const title = count > 1 ? `${base} ${count}` : base;
-        /** 当前标签决定高亮与键盘入口。 */
-        const active = session.id === props.activeId;
-        /** 关闭状态使用文字和图标同时呈现。 */
-        const closeLabel = `${zh ? '关闭终端标签' : 'Close terminal tab'}: ${title}`;
-        return (
-          <div key={session.id} className="astra-terminal-tab-shell" data-active={active || undefined} role="presentation">
-            <Button
-              data-busy-behavior="background"
-              unstyled
-              ref={active ? selectedRef : undefined}
-              type="button"
-              role="tab"
-              id={`${props.panelId}-${session.id}`}
-              aria-controls={props.panelId}
-              aria-selected={active}
-              tabIndex={active ? 0 : -1}
-              data-icon-tooltip={session.cwd}
-              className="astra-terminal-tab"
-              onClick={() => props.onSelect(session.id)}
-              onKeyDown={(event) => {
-                if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-                event.preventDefault();
-                /** 方向键循环选择，首尾键直接定位边界。 */
-                const nextIndex = event.key === 'Home' ? 0 : event.key === 'End' ? props.sessions.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + props.sessions.length) % props.sessions.length;
-                props.onSelect(props.sessions[nextIndex]!.id);
-                /** 仅聚焦标签按钮，不把独立关闭按钮计入顺序。 */
-                const tabs = event.currentTarget.closest('[role="tablist"]')?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
-                tabs?.[nextIndex]?.focus();
-              }}
-            >
-              <TerminalGlyph aria-hidden="true" />
-              <span>{title}</span>
-              <i data-status={session.status} aria-label={statusLabels[session.status]} data-icon-tooltip={statusLabels[session.status]} />
-            </Button>
-            <Button unstyled className="astra-terminal-tab-close" type="button" aria-label={closeLabel} data-icon-tooltip={closeLabel} disabled={props.closeDisabled} onClick={() => props.onClose(session)}>
-              {props.closingId === session.id ? <CircleNotch aria-hidden="true" className="astra-terminal-spinner" /> : <X aria-hidden="true" />}
-            </Button>
-          </div>
-        );
-      })}
-      <Button unstyled className="astra-terminal-action" type="button" aria-label={zh ? '新建终端' : 'New terminal'} data-icon-tooltip={zh ? '新建终端' : 'New terminal'} disabled={props.newDisabled} onClick={props.onNew}>
+    <>
+      <div
+        ref={tabsRef}
+        onWheel={(event) => {
+          const strip = event.currentTarget;
+          if (!event.ctrlKey && !event.shiftKey && !event.deltaX && strip.scrollWidth > strip.clientWidth) strip.scrollLeft += event.deltaY;
+        }}
+        className="astra-terminal-tabs"
+        role="tablist"
+        aria-label={zh ? '终端' : 'Terminal'}
+      >
+        {props.sessions.map((session, index) => {
+          /** 路径最后一段作为短标题，完整路径保留在悬浮提示。 */
+          const base =
+            session.cwd
+              .split(/[\\/]+/u)
+              .filter(Boolean)
+              .at(-1) ?? 'terminal';
+          /** 当前目录名已出现的次数。 */
+          const count = (nameCounts.get(base) ?? 0) + 1;
+          nameCounts.set(base, count);
+          /** 多个同名目录添加序号，避免标签完全相同。 */
+          const title = count > 1 ? `${base} ${count}` : base;
+          /** 当前标签决定高亮与键盘入口。 */
+          const active = session.id === props.activeId;
+          /** 关闭状态使用文字和图标同时呈现。 */
+          const closeLabel = `${zh ? '关闭终端标签' : 'Close terminal tab'}: ${title}`;
+          return (
+            <div key={session.id} className="astra-terminal-tab-shell" data-active={active || undefined} data-paired={props.pair?.includes(session.id) || undefined} role="presentation">
+              <Button
+                data-busy-behavior="background"
+                unstyled
+                ref={active ? selectedRef : undefined}
+                type="button"
+                role="tab"
+                id={`${props.panelId}-${session.id}`}
+                aria-controls={props.panelId}
+                aria-selected={active}
+                tabIndex={active ? 0 : -1}
+                data-icon-tooltip={session.cwd}
+                className="astra-terminal-tab"
+                onClick={() => (active ? props.onFocusTerminal() : props.onSelect(session.id))}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    if (active) props.onFocusTerminal();
+                    else props.onSelect(session.id);
+                    return;
+                  }
+                  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+                  event.preventDefault();
+                  /** 方向键循环选择，首尾键直接定位边界。 */
+                  const nextIndex = event.key === 'Home' ? 0 : event.key === 'End' ? props.sessions.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + props.sessions.length) % props.sessions.length;
+                  /** 仅聚焦标签按钮，不把独立关闭按钮计入顺序。 */
+                  const tabs = event.currentTarget.closest('[role="tablist"]')?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+                  tabs?.[nextIndex]?.focus();
+                }}
+              >
+                <TerminalGlyph aria-hidden="true" />
+                <span>
+                  <span>{base}</span>
+                  {count > 1 && <span> {count}</span>}
+                </span>
+                <i data-status={session.status} aria-label={statusLabels[session.status]} data-icon-tooltip={statusLabels[session.status]} />
+              </Button>
+              <Button unstyled className="astra-terminal-tab-close" type="button" aria-label={closeLabel} data-icon-tooltip={closeLabel} disabled={props.closeDisabled} onClick={() => props.onClose(session)}>
+                {props.closingId === session.id ? <CircleNotch aria-hidden="true" className="astra-terminal-spinner" /> : <X aria-hidden="true" />}
+              </Button>
+            </div>
+          );
+        })}
+      </div>
+      <Button
+        unstyled
+        className="astra-terminal-action"
+        type="button"
+        aria-label={newLabel}
+        data-icon-tooltip={newLabel + ' (Ctrl+Shift+`)'}
+        disabled={props.newDisabled}
+        onClick={(event) => {
+          if (event.altKey && props.activeId && !props.pair) props.onSplit();
+          else props.onNew();
+        }}
+      >
         {props.starting ? <CircleNotch aria-hidden="true" className="astra-terminal-spinner" /> : <Plus aria-hidden="true" />}
       </Button>
-    </div>
+      <Button
+        unstyled
+        className="astra-terminal-action"
+        type="button"
+        aria-label={splitLabel}
+        data-icon-tooltip={props.pair ? splitLabel : splitLabel + (isMacOSPlatform() ? ' (⌘\\)' : ' (Ctrl+Shift+5)')}
+        disabled={splitDisabled}
+        onClick={props.onSplit}
+      >
+        {props.pair ? <Unite aria-hidden="true" /> : <Columns aria-hidden="true" style={props.stacked ? { transform: 'rotate(90deg)' } : undefined} />}
+      </Button>
+    </>
   );
 }
 

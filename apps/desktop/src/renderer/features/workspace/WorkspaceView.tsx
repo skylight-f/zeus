@@ -40,7 +40,7 @@ import { useMessageInbox } from '../message-assistant/useMessageInbox.js';
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ProjectToolsWorkspace } from './ProjectToolsWorkspace.js';
 import type { ProjectRecord } from '../../apiClient.js';
-import { openAutomaticUpdateIndicatorInMain } from '../../appShellBridge.js';
+import { openAutomaticUpdateIndicatorInMain, openThirdPartyTaskExternalInMain } from '../../appShellBridge.js';
 import { conversationDisplayTitle } from '../../session/conversationDisplayTitle.js';
 import { resolveConversationTreeRuntimeState } from '../../session/ProjectConversationTree.js';
 import { NotificationCenter } from '../notifications/NotificationCenter.js';
@@ -936,18 +936,6 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
   /** 右侧入口、原有导航与草稿保护不另存项目身份。 */
   const projectToolRail = (
     <nav className="project-workspace-tool-rail" data-workspace-tool-slot="right" aria-label={codeWorkspaceZh ? '工作区工具' : 'Workspace tools'}>
-      <NotificationCenter
-        model={notifications}
-        language={appShellSettings.appLanguage}
-        pendingApprovals={state.nativeConversationChoices.filter(
-          (choice) =>
-            !choice.archived &&
-            !choice.taskPushCreating &&
-            choice.listingScope !== 'subagent_internal' &&
-            choice.listingScope !== 'expert_internal' &&
-            resolveConversationTreeRuntimeState(choice, state.nativeConversationRuntimeStates) === 'pending_approval',
-        )}
-      />
       {projectToolsVisible && selectedProject ? (
         <>
           <Button
@@ -1012,6 +1000,18 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
           )}
         </>
       ) : null}
+      <NotificationCenter
+        model={notifications}
+        language={appShellSettings.appLanguage}
+        pendingApprovals={state.nativeConversationChoices.filter(
+          (choice) =>
+            !choice.archived &&
+            !choice.taskPushCreating &&
+            choice.listingScope !== 'subagent_internal' &&
+            choice.listingScope !== 'expert_internal' &&
+            resolveConversationTreeRuntimeState(choice, state.nativeConversationRuntimeStates) === 'pending_approval',
+        )}
+      />
     </nav>
   );
 
@@ -1603,7 +1603,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                     }}
                     onImport={props.commandClient ? (projectId, tasks) => setPlanImport({ kind: 'items', projectId, tasks }) : undefined}
                     onImportStory={props.commandClient ? (projectId, tasks) => setPlanImport({ kind: 'story', projectId, tasks }) : undefined}
-                    onOpenSource={openThirdPartyLinkInBrowser}
+                    onOpenSource={async (url) => (await openThirdPartyTaskExternalInMain({ astra: globalThis.window.astra, url })).opened}
                     onOpen={openPlannedTask}
                     onContinue={continuePlannedTask}
                     onUpdateContent={updateTaskContent}

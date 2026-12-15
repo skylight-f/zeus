@@ -1,5 +1,6 @@
 import type { CodexAppServerManager } from '@astra/ai-runtime';
 import type { ConversationProviderSyncCheckpointRepository, ConversationSubmissionRepository, ConversationTurnRepository, AstraConversationWithMessagesRecord } from '@astra/storage';
+import type { CodexThreadBinding } from './codexNativeConversationContracts.js';
 import { classifySnapshotTurn, isProviderThreadArchivedError } from './codexNativeConversationPolicy.js';
 
 interface CodexRemoteControlConversationSyncPorts {
@@ -12,7 +13,7 @@ interface CodexRemoteControlConversationSyncPorts {
   /** 先核对候选线程，接纳后再沿新的会话绑定追赶历史。 */
   reconcileOutcomeUnknownSwitches?: (conversationId: string) => Promise<void>;
   /** 追赶读取撞到 Provider 归档时收口本地状态，避免周期同步静默失败。 */
-  markProviderArchived(conversationId: string, error: unknown): Promise<void>;
+  markProviderArchived(input: CodexThreadBinding, error: unknown): Promise<void>;
   ensureGenerationReconciled(conversationIds: readonly string[]): Promise<void>;
   reconcile(conversation: AstraConversationWithMessagesRecord): Promise<void>;
   persist(): Promise<void>;
@@ -44,6 +45,7 @@ export function createCodexRemoteControlConversationSyncApplication(ports: Codex
     const minimumIntervalMs = Math.max(0, input.minimumIntervalMs ?? 0);
     if (startedAt - (lastCheckStartedAt.get(input.conversationId) ?? 0) < minimumIntervalMs) return Promise.resolve();
     const work = (async () => {
+      let providerThreadId: string | null = null;
       try {
         if (ports.isClosed()) return;
         const conversation = ports.getConversation(input.conversationId);
@@ -58,10 +60,12 @@ export function createCodexRemoteControlConversationSyncApplication(ports: Codex
         if (ports.isClosed() || !recovered || recovered.archived || !recovered.providerThreadId) return;
         // 新执行宿主必须先完成当前世代对账和活动线程订阅恢复；本地仍标记为活动
         // 恰好是断线现场，不能在世代恢复之前用普通轮询门禁把它短路。
+        providerThreadId = recovered.providerThreadId;
         await ports.ensureGenerationReconciled([conversation.id]);
         const current = ports.getConversation(conversation.id);
         if (!current || current.archived || !current.providerThreadId) return;
         // 同一世代也可能漏收实时事件；运行态必须允许补同步，只避让发送窗口。
+        providerThreadId = current.providerThreadId;
         if (hasProviderDispatch(current.id)) return;
         if (!(await providerWaterlineAdvanced(ports, current))) return;
         /** 读取期间可能开始新发送或切换会话，旧读取不能继续推进该会话。 */
@@ -72,8 +76,8 @@ export function createCodexRemoteControlConversationSyncApplication(ports: Codex
       } catch (error) {
         // 线程在 Codex 端被归档后，追赶读取只会反复失败；分类后收口本地状态，
         // 不能让打开会话的周期兜底把归档事实吞进后台静默。
-        if (ports.isClosed() || !isProviderThreadArchivedError(error)) throw error;
-        await ports.markProviderArchived(input.conversationId, error);
+        if (ports.isClosed() || !providerThreadId || !isProviderThreadArchivedError(error)) throw error;
+        await ports.markProviderArchived({ conversationId: input.conversationId, providerThreadId }, error);
       }
     })();
     const tracked = work.finally(() => {

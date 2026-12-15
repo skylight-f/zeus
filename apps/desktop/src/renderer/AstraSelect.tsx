@@ -67,8 +67,8 @@ export interface AstraSelectProps<T extends string> {
   popoverClassName?: string;
   /** 列表之外的标题和操作区域，清除操作不应作为可选值。 */
   header?: ReactNode;
-  /** 列表之外的独立操作区域，例如筛选结果的显示开关。 */
-  footer?: ReactNode;
+  /** 列表之外的独立操作区域，例如筛选结果的显示开关；函数形式可主动关闭浮层。 */
+  footer?: ReactNode | ((close: () => void) => ReactNode);
   size: 'compact' | 'regular' | 'roomy';
   /** 临时入口挂载后直接展示选项。 */
   defaultOpen?: boolean;
@@ -636,7 +636,7 @@ export function AstraSelect<T extends string>(props: AstraSelectProps<T>) {
             </span>
           )}
         </span>
-        {props.footer ? <span className="astra-select-footer">{props.footer}</span> : null}
+        {props.footer ? <span className="astra-select-footer">{typeof props.footer === 'function' ? props.footer(() => closeListbox(false)) : props.footer}</span> : null}
       </span>
     </span>
   ) : null;

@@ -70,9 +70,6 @@ import { Form } from '../../ui/Form.js';
 const defaultVisibleConversationCount = 6;
 /** 每次展开更多追加的普通会话数量。 */
 const additionalVisibleConversationCount = 10;
-/** 项目下拉中的独立操作值，不会写入任何项目槽位。 */
-const projectSlotCreateValue = '__create_new_project__';
-
 /** 仅用于接收旧界面缓存；之后以本机设置数据库为准。 */
 const sidebarConversationFilterStorageKey = 'zeus.sidebar.conversation-filters';
 
@@ -329,6 +326,22 @@ type ProjectWorkspaceNavigationProps = {
 /** 仅在选中项目后恢复和保存槽位，避免空态覆盖已有顺序。 */
 function OpenProjectSlots(props: ProjectWorkspaceNavigationProps & { project: ProjectRecord }) {
   const zh = props.language === 'zh-CN';
+  /** 创建项目作为独立操作固定在下拉底部，不随项目列表滚动。 */
+  const createProjectFooter = (close: () => void) => (
+    <Button
+      unstyled
+      type="button"
+      className="project-select-create-action"
+      disabled={!props.canCreateProject}
+      onClick={() => {
+        close();
+        props.onCreateProject();
+      }}
+    >
+      <Plus size={16} aria-hidden="true" />
+      {zh ? '创建新项目' : 'Create new project'}
+    </Button>
+  );
   /** 顶部允许并列打开多个项目槽位；每个槽位保留独立的项目下拉。 */
   const projectSlotSequenceRef = useRef(1);
   const activeSlotRef = useRef<HTMLSpanElement>(null);
@@ -386,10 +399,6 @@ function OpenProjectSlots(props: ProjectWorkspaceNavigationProps & { project: Pr
   }, [props.project.id, projectSlots]);
   /** 加号也打开项目选择菜单：已打开项目直接激活，未打开项目新增槽位。 */
   const selectProjectFromAddMenu = (id: string) => {
-    if (id === projectSlotCreateValue) {
-      props.onCreateProject();
-      return;
-    }
     const project = props.projects.find((item) => item.id === id);
     if (!project) return;
     if (!openedProjectIds.has(project.id)) {
@@ -426,25 +435,13 @@ function OpenProjectSlots(props: ProjectWorkspaceNavigationProps & { project: Pr
               <AstraSelect
                 ariaLabel={zh ? `更改第 ${index + 1} 个项目` : `Change project ${index + 1}`}
                 value={slot.projectId || emptyValue}
-                options={[
-                  ...props.projects.map((project) => ({
-                    value: project.id,
-                    label: project.name,
-                    searchText: project.localPath,
-                    disabled: project.id !== slot.projectId && openedProjectIds.has(project.id),
-                  })),
-                  {
-                    value: projectSlotCreateValue,
-                    label: zh ? '创建新项目' : 'Create new project',
-                    icon: <Plus size={16} aria-hidden="true" />,
-                    disabled: !props.canCreateProject,
-                  },
-                ]}
+                options={props.projects.map((project) => ({
+                  value: project.id,
+                  label: project.name,
+                  searchText: project.localPath,
+                  disabled: project.id !== slot.projectId && openedProjectIds.has(project.id),
+                }))}
                 onChange={(id) => {
-                  if (id === projectSlotCreateValue) {
-                    props.onCreateProject();
-                    return;
-                  }
                   const project = props.projects.find((item) => item.id === id);
                   if (!project) return;
                   setProjectSlots((current) => current.map((item) => (item.id === slot.id ? { ...item, projectId: project.id } : item)));
@@ -457,6 +454,8 @@ function OpenProjectSlots(props: ProjectWorkspaceNavigationProps & { project: Pr
                 searchPlaceholder={zh ? '搜索项目' : 'Search projects'}
                 emptyLabel={zh ? '没有可选择的项目' : 'No projects available'}
                 popoverMinWidth={260}
+                popoverClassName="project-select-popover"
+                footer={createProjectFooter}
                 size="compact"
               />
               <Button
@@ -498,15 +497,7 @@ function OpenProjectSlots(props: ProjectWorkspaceNavigationProps & { project: Pr
         className="project-workspace-add-project-select"
         ariaLabel={zh ? '打开项目菜单' : 'Open project menu'}
         value={props.project.id}
-        options={[
-          ...props.projects.map((project) => ({ value: project.id, label: project.name, searchText: project.localPath })),
-          {
-            value: projectSlotCreateValue,
-            label: zh ? '创建新项目' : 'Create new project',
-            icon: <Plus size={16} aria-hidden="true" />,
-            disabled: !props.canCreateProject,
-          },
-        ]}
+        options={props.projects.map((project) => ({ value: project.id, label: project.name, searchText: project.localPath }))}
         onChange={selectProjectFromAddMenu}
         triggerIcon={<Plus size={18} weight="regular" aria-hidden="true" />}
         triggerClassName="project-workspace-add-project"
@@ -517,6 +508,8 @@ function OpenProjectSlots(props: ProjectWorkspaceNavigationProps & { project: Pr
         emptyLabel={zh ? '没有可选择的项目' : 'No projects available'}
         popoverMinWidth={260}
         popoverArrowAlignment="center"
+        popoverClassName="project-select-popover"
+        footer={createProjectFooter}
         disabled={props.createProjectBusy}
         size="compact"
       />
@@ -862,45 +855,41 @@ export function SidebarNav(props: {
   /** 紧凑会话侧栏跟随顶部选中的项目。 */
   const scopedConversationGroups = scopeToCurrentProject ? props.conversationGroups.filter((group) => group.projectId === props.activeProjectId) : props.conversationGroups;
   const contextTitle =
-    props.activeNavTarget === 'messages'
+    props.activeNavTarget === 'messages' ? (zh ? '消息助理' : 'Message assistant') : props.activeNavTarget === 'schedule'
       ? zh
-        ? '消息助理'
-        : 'Message assistant'
-      : props.activeNavTarget === 'schedule'
+        ? '日程'
+        : 'Schedule'
+      : props.activeNavTarget === 'plan'
         ? zh
-          ? '日程'
-          : 'Schedule'
-        : props.activeNavTarget === 'plan'
+          ? '计划'
+          : 'Plan'
+        : props.activeNavTarget === 'automations'
           ? zh
-            ? '计划'
-            : 'Plan'
-          : props.activeNavTarget === 'automations'
-            ? zh
-              ? '自动化'
-              : 'Automations'
-            : props.activeNavTarget === 'skills'
-              ? copy.skills
-              : props.activeNavTarget === 'digital-employees'
+            ? '自动化'
+            : 'Automations'
+          : props.activeNavTarget === 'skills'
+            ? copy.skills
+            : props.activeNavTarget === 'digital-employees'
+              ? zh
+                ? '数字员工'
+                : 'Digital employees'
+              : props.activeNavTarget === 'digital-teams'
                 ? zh
-                  ? '数字员工'
-                  : 'Digital employees'
-                : props.activeNavTarget === 'digital-teams'
+                  ? '数字团队'
+                  : 'Digital teams'
+                : props.activeProjectSection === 'tasks'
                   ? zh
-                    ? '数字团队'
-                    : 'Digital teams'
-                  : props.activeProjectSection === 'tasks'
-                    ? zh
-                      ? '任务'
-                      : 'Tasks'
-                    : props.activeProjectSection === 'code'
-                      ? props.activeProjectCodeMode === 'git'
-                        ? 'Git'
-                        : zh
-                          ? '源码'
-                          : 'Source'
+                    ? '任务'
+                    : 'Tasks'
+                  : props.activeProjectSection === 'code'
+                    ? props.activeProjectCodeMode === 'git'
+                      ? 'Git'
                       : zh
-                        ? '会话'
-                        : 'Conversations';
+                        ? '源码'
+                        : 'Source'
+                    : zh
+                      ? '会话'
+                      : 'Conversations';
   const openProjectRenameDialog = (project: ProjectRecord) => {
     closeProjectContextMenu();
     setProjectRenameTarget(project);

@@ -1629,33 +1629,115 @@
   }
   .codex-usage-table-wrap table {
     inline-size: 100%;
-    min-inline-size: 620px;
-    border-collapse: collapse;
-    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 0;
     font-size: 12px;
-  }
-  .codex-usage-table-wrap :where(th, td) {
-    padding: 12px 8px;
-    border-block-end: 1px solid var(--astra-card-border);
     font-variant-numeric: tabular-nums;
   }
-  .codex-usage-table-wrap thead th {
-    color: var(--astra-product-muted);
-    font-size: 11px;
-    font-weight: 500;
+  .codex-usage-table-wrap :where(th, td) {
+    padding: 9px 7px;
+    border: 0;
+    text-align: end;
+    white-space: nowrap;
+    vertical-align: middle;
+    font-weight: 550;
   }
   .codex-usage-table-wrap th:first-child {
-    inline-size: 35%;
+    inline-size: 100%;
+    min-inline-size: 200px;
+    padding-inline-start: 10px;
     text-align: start;
   }
-  .codex-usage-table-wrap tbody th {
-    font-weight: 500;
+  .codex-usage-table-wrap :where(th, td):last-child {
+    padding-inline-end: 10px;
+  }
+  .codex-usage-table-wrap thead th {
+    padding-block: 7px;
+    border-block: 1px solid var(--astra-card-border);
+    color: var(--astra-product-muted);
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .codex-usage-table-wrap thead th:not(:first-child) {
+    min-inline-size: 52px;
+  }
+  .codex-usage-table-wrap thead th:first-child {
+    border-inline-start: 1px solid var(--astra-card-border);
+    border-radius: 9px 0 0 9px;
+  }
+  .codex-usage-table-wrap thead th:last-child {
+    border-inline-end: 1px solid var(--astra-card-border);
+    border-radius: 0 9px 9px 0;
+  }
+  .codex-usage-table-wrap tbody tr {
+    --row-color: light-dark(#cc9818, #efbd4c);
+  }
+  .codex-usage-table-wrap tr:nth-child(6n + 2) { --row-color: light-dark(#5296eb, #76aff6); }
+  .codex-usage-table-wrap tr:nth-child(6n + 3) { --row-color: light-dark(#df795e, #ff9379); }
+  .codex-usage-table-wrap tr:nth-child(6n + 4) { --row-color: light-dark(#3065ee, #799aff); }
+  .codex-usage-table-wrap tr:nth-child(6n + 5) { --row-color: light-dark(#8662ec, #ad96ff); }
+  .codex-usage-table-wrap tr:nth-child(6n) { --row-color: light-dark(#c23f90, #ee83ca); }
+  .usage-row-name {
+    display: block;
+    inline-size: 0;
+    min-inline-size: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
+    font-weight: 650;
+    line-height: 16px;
   }
-  .codex-usage-table-wrap :where(th, td):not(:first-child) {
-    text-align: end;
+  .usage-row-meta {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-block: 3px 4px;
+    font-weight: 500;
+    color: var(--astra-product-muted);
+    font-size: 10px;
+    line-height: 16px;
+  }
+  .usage-provider {
+    max-inline-size: 100px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    border-radius: 8px;
+    padding-inline: 6px;
+    color: color-mix(in srgb, var(--row-color) 78%, light-dark(black, white));
+    background: color-mix(in srgb, var(--row-color) 13%, transparent);
+  }
+  .codex-usage-table-wrap progress {
+    display: block;
+    appearance: none;
+    color: inherit;
+    inline-size: min(100%, 240px);
+    block-size: 4px;
+    border: 0;
+  }
+  .codex-usage-table-wrap progress::-webkit-progress-bar {
+    background: color-mix(in srgb, currentColor 10%, transparent);
+    border-radius: 4px;
+  }
+  .codex-usage-table-wrap progress::-webkit-progress-value {
+    background: var(--row-color);
+    border-radius: 4px;
+  }
+  .usage-speed { --metric-color: light-dark(#df4939, #ff887a); }
+  .usage-input { --metric-color: light-dark(#087bef, #63b2ff); }
+  .usage-cache { --metric-color: light-dark(#8052ec, #b199ff); }
+  .usage-write { --metric-color: light-dark(#008577, #54d5c0); }
+  .usage-output { --metric-color: light-dark(#d77300, #ffb044); }
+  .codex-usage-table-wrap thead :is(.usage-input, .usage-cache, .usage-write, .usage-output)::before {
+    content: '';
+    display: inline-block;
+    inline-size: 6px;
+    block-size: 6px;
+    margin-inline-end: 4px;
+    vertical-align: 2px;
+    border-radius: 50%;
+    background: var(--metric-color);
+  }
+  .codex-usage-table-wrap td {
+    color: var(--metric-color, inherit);
   }
 
   /* 记忆、任务和归档沿用行布局；空状态使用完整内容宽度。 */

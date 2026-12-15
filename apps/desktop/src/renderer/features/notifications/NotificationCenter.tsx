@@ -40,7 +40,7 @@ export function NotificationCenter({
   const zh = language === 'zh-CN';
   /** 同一工作台的弹层身份保持稳定。 */
   const id = useId();
-  /** 弹层开关用于可访问属性与定位。 */
+  /** 弹层开关同步到按钮的可访问属性。 */
   const [open, setOpen] = useState(false);
   /** 关闭后将焦点交还铃铛。 */
   const trigger = useRef<HTMLButtonElement>(null);
@@ -61,31 +61,7 @@ export function NotificationCenter({
   }, []);
 
   useLayoutEffect(() => {
-    if (!open || !trigger.current || !surface.current) return;
-    /** 以真实按钮位置适配侧栏宽度。 */
-    const anchor = trigger.current;
-    /** 原生顶层表面保留视口边距。 */
-    const panel = surface.current;
-    /** 布局变化时重新计算位置，不依赖通知内容高度。 */
-    const position = () => {
-      /** 每轮只读取按钮所需矩形。 */
-      const rect = anchor.getBoundingClientRect();
-      /** 窄窗和矮窗均保留最小边距。 */
-      const top = Math.max(8, Math.min(rect.bottom + 8, window.innerHeight - 100));
-      panel.style.left = `${Math.max(8, Math.min(rect.right - panel.offsetWidth, window.innerWidth - panel.offsetWidth - 8))}px`;
-      panel.style.top = `${top}px`;
-      panel.style.maxHeight = `${Math.max(0, Math.min(520, window.innerHeight - top - 8))}px`;
-    };
-    position();
-    panel.focus({ preventScroll: true });
-    /** 只观察标题宽度，避免列表与定位相互触发。 */
-    const observer = new ResizeObserver(position);
-    observer.observe(anchor.parentElement ?? anchor);
-    window.addEventListener('resize', position);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('resize', position);
-    };
+    if (open) surface.current?.focus({ preventScroll: true });
   }, [open]);
 
   return (

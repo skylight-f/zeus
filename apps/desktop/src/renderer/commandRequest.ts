@@ -44,6 +44,13 @@ export async function prepareRendererCommandRequest(path: string, init: RequestI
   const rawCommand = suppliedCommand ?? embedded;
   if (typeof rawCommand !== 'object' || rawCommand === null || !('schemaGeneration' in rawCommand) || rawCommand.schemaGeneration !== commandEnvelopeSchemaGeneration) return init;
   const original = parseCommandEnvelope<RendererCommandPayload>(rawCommand);
+  const headers = new Headers(init.headers);
+  // 获取模型的正文恒为空。每次手动刷新都要读取最新目录，不能复用上次失败后留在本地的命令。
+  // 同一次请求重连仍复用这里生成的请求头和原始正文。
+  if (original.commandType === 'integration.model_connection.models.refresh') {
+    headers.set('idempotency-key', original.idempotencyKey);
+    return { ...init, headers };
+  }
   const scopeId = original.scope.id.replace(original.payload.operationIdentity, '{operation}');
   const value = suppliedCommand ? body : Object.fromEntries(Object.entries(body as Record<string, unknown>).filter(([key]) => key !== 'command'));
   const stableIdentity = await commandInputSha256({
@@ -68,7 +75,6 @@ export async function prepareRendererCommandRequest(path: string, init: RequestI
   if (command.actor.id !== original.actor.id || command.actor.kind !== original.actor.kind || command.scope.id.replace(command.payload.operationIdentity, '{operation}') !== scopeId || command.expectedRevision !== original.expectedRevision)
     throw new Error('待核对命令与当前操作范围不一致。');
   pendingCommandIdentities.set(command.idempotencyKey, stableIdentity);
-  const headers = new Headers(init.headers);
   headers.set('idempotency-key', command.idempotencyKey);
   return { ...init, headers, body: suppliedCommand ? init.body : JSON.stringify({ ...(body as Record<string, unknown>), command }) };
 }

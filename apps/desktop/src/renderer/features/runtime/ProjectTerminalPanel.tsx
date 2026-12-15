@@ -8,6 +8,7 @@ import { isMacOSPlatform, platformShortcutLabel } from '../../platform.js';
 import { XIcon as X } from '@phosphor-icons/react/dist/csr/X';
 import { ArrowClockwiseIcon as ArrowClockwise } from '@phosphor-icons/react/dist/csr/ArrowClockwise';
 import { StopIcon as Stop } from '@phosphor-icons/react/dist/csr/Stop';
+import { TerminalPanes, useTerminalSplit } from './TerminalPanes.js';
 import { TerminalTabs } from './TerminalTabs.js';
 import { observeTerminalTheme, terminalDisplayOptions } from './terminalPresentation.js';
 import { VisibleApplicationError } from '../../ui/ApplicationErrorDialog.js';
@@ -51,8 +52,6 @@ export function ProjectTerminalPanel(props: {
 }) {
   /** 当前界面语言。 */
   const zh = props.language === 'zh-CN';
-  /** 搜索绑定当前标签的现有终端，独立于启停和连接状态。 */
-  const search = useTerminalSearch();
   /** 工具栏与底栏使用同一个显示状态。 */
   const open = props.open;
   /** 首次打开后保留显示实例，收起不重新回放或连接。 */
@@ -66,6 +65,8 @@ export function ProjectTerminalPanel(props: {
   /** 当前项目的交互 shell 与选中身份。 */
   const [sessions, setSessions] = useState<AiRuntimeSession[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const split = useTerminalSplit(sessions, selectedId);
+  const search = useTerminalSearch(selectedId, open);
   /** 首次读取完成后才能决定恢复会话还是新建。 */
   const [loading, setLoading] = useState(true);
   /** 启停期间防止重复提交。 */
@@ -76,7 +77,7 @@ export function ProjectTerminalPanel(props: {
   const [loadFailed, setLoadFailed] = useState(false);
   const [error, setError] = useState<unknown>(null);
   /** 重连只重建显示端，不重启进程。 */
-  const [connection, setConnection] = useState(0);
+  const [connections, setConnections] = useState<Record<string, number>>({});
   /** 最新选中会话始终来自后台状态。 */
   const selected = sessions.find((session) => session.id === selectedId);
   /** 启停结果不能被更早发出的列表读取覆盖。 */
@@ -145,7 +146,7 @@ export function ProjectTerminalPanel(props: {
   }, [props.client, props.project.id, open]);
 
   /** 点击即授权开启终端，沿用后台权限与一次性确认记录，不再弹二次提示。 */
-  async function start(): Promise<void> {
+  async function start(splitFrom?: string): Promise<void> {
     if (busy || startInFlightRef.current || loadFailed) return;
     startInFlightRef.current = true;
     setBusy(true);
@@ -167,6 +168,7 @@ export function ProjectTerminalPanel(props: {
       const session = await props.client.startRuntimeSession({ ...sessionInput, confirmationId: confirmation.id });
       revisionRef.current += 1;
       setSessions((current) => [session, ...current.filter((item) => item.id !== session.id)]);
+      if (splitFrom) split.join(splitFrom, session.id);
       setSelectedId(session.id);
     } catch (failure) {
       setError(failure);
@@ -236,7 +238,9 @@ export function ProjectTerminalPanel(props: {
       /** 保留所有未关闭的终端，输出与历史记录不做删除。 */
       const remaining = displayed.filter((item) => item.id !== session.id);
       setSessions((current) => current.filter((item) => item.id !== session.id));
-      setSelectedId((current) => (current === session.id ? (remaining[Math.max(0, Math.min(index, remaining.length - 1))]?.id ?? null) : current));
+      const sibling = split.pair?.includes(session.id) ? split.pair.find((id) => id !== session.id) : undefined;
+      split.separate(session.id);
+      setSelectedId((current) => (current === session.id ? (sibling ?? remaining[Math.max(0, Math.min(index, remaining.length - 1))]?.id ?? null) : current));
       if (remaining.length === 0) hide();
     } catch (failure) {
       setError(failure);
@@ -321,6 +325,15 @@ export function ProjectTerminalPanel(props: {
                   newDisabled={busy || loadFailed}
                   closingId={closingId}
                   closeDisabled={busy || loadFailed}
+                  pair={split.pair}
+                  onSplit={() => {
+                    if (!selected) return;
+                    if (split.pair) {
+                      split.separate(selected.id);
+                      search.focus();
+                    } else void start(selected.id);
+                  }}
+                  onFocusTerminal={search.focus}
                   onSelect={setSelectedId}
                   onNew={() => start()}
                   onClose={(session) => closeTab(session)}
@@ -328,7 +341,14 @@ export function ProjectTerminalPanel(props: {
                 <TerminalSearchButton search={search} language={props.language} />
                 {selected ? (
                   <>
-                    <Button unstyled className="astra-terminal-action" type="button" data-icon-tooltip={zh ? '重新连接' : 'Reconnect'} aria-label={zh ? '重新连接' : 'Reconnect'} onClick={() => setConnection((value) => value + 1)}>
+                    <Button
+                      unstyled
+                      className="astra-terminal-action"
+                      type="button"
+                      data-icon-tooltip={zh ? '重新连接' : 'Reconnect'}
+                      aria-label={zh ? '重新连接' : 'Reconnect'}
+                      onClick={() => setConnections((current) => ({ ...current, [selected.id]: (current[selected.id] ?? 0) + 1 }))}
+                    >
                       <ArrowClockwise aria-hidden="true" />
                     </Button>
                     <Button
@@ -357,7 +377,9 @@ export function ProjectTerminalPanel(props: {
                   </p>
                 ) : null}
                 {selected ? (
-                  <InteractiveTerminalPane key={`${selected.id}:${connection}`} client={props.client} session={selected} zh={zh} bindSearch={search.bind} />
+                  <TerminalPanes panes={split.panes} activeId={selectedId} language={props.language} onSelect={setSelectedId} onFocusTerminal={search.focus}>
+                    {(session) => <InteractiveTerminalPane key={connections[session.id] ?? 0} client={props.client} session={session} zh={zh} bindSearch={search.bind} />}
+                  </TerminalPanes>
                 ) : (
                   <p role="status">{busy ? (zh ? '正在开启终端…' : 'Opening terminal…') : zh ? '尚无终端会话' : 'No terminal sessions'}</p>
                 )}
@@ -376,7 +398,7 @@ function TerminalDock(props: { open: boolean; heightShare: number; label: string
   const ref = useRef<HTMLElement>(null);
   /** 打开即取得焦点，连接期间 Cmd+W 也归属终端。 */
   useEffect(() => {
-    if (props.open) (ref.current?.querySelector<HTMLTextAreaElement>('.xterm-helper-textarea') ?? ref.current)?.focus();
+    if (props.open && !ref.current?.querySelector('.xterm-helper-textarea')) ref.current?.focus();
   }, [props.open]);
   return (
     <section
@@ -397,7 +419,7 @@ function TerminalDock(props: { open: boolean; heightShare: number; label: string
   );
 }
 
-/** xterm 按日志游标增量渲染，键盘输入及尺寸变更通过同一有序队列发送。 */
+/** xterm 按终端事件游标增量渲染，键盘输入及尺寸变更通过同一有序队列发送。 */
 function InteractiveTerminalPane(props: { client: DashboardClient; session: AiRuntimeSession; zh: boolean; bindSearch: ReturnType<typeof useTerminalSearch>['bind'] }) {
   /** 终端容器只绑定当前会话。 */
   const containerRef = useRef<HTMLDivElement>(null);
@@ -420,6 +442,8 @@ function InteractiveTerminalPane(props: { client: DashboardClient; session: AiRu
     let unsubscribe: (() => void) | undefined;
     let pollTimer: number | undefined;
     let refreshTimer: number | undefined;
+    let resizeTimer: number | undefined;
+    let lastSize: { cols: number; rows: number } | undefined;
     let loading = false;
     let offset: number | undefined;
     let ready = false;
@@ -441,32 +465,43 @@ function InteractiveTerminalPane(props: { client: DashboardClient; session: AiRu
       });
     }
 
+    function flushResize(): void {
+      if (resizeTimer === undefined || !terminal) return;
+      window.clearTimeout(resizeTimer);
+      resizeTimer = undefined;
+      const { cols, rows } = terminal;
+      send(() => props.client.resizeRuntimeSession(props.session.id, { cols, rows }));
+    }
+
     function resize(): void {
       if (!terminal || !fitAddon || !containerRef.current || !ready || !runningRef.current) return;
       // 收起动画和隐藏状态不能把零尺寸同步给后台终端。
       if (containerRef.current.closest('[inert]') || !containerRef.current.clientHeight) return;
       /** 只在字体和容器已可测量时同步，避免用初始默认值覆盖真实 PTY 尺寸。 */
       const proposed = fitAddon.proposeDimensions();
-      if (!proposed) return;
+      if (!proposed || (lastSize?.cols === proposed.cols && lastSize.rows === proposed.rows)) return;
+      lastSize = proposed;
       fitAddon.fit();
-      send(() => props.client.resizeRuntimeSession(props.session.id, { cols: terminal!.cols, rows: terminal!.rows }));
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(flushResize, 100);
     }
 
     async function refresh(): Promise<void> {
       if (disposed || loading || !terminal) return;
       loading = true;
       try {
+        // 缩放也占用事件序号。总数和分页必须来自同一张事件表，不能按输出条数追赶事件序号。
         if (offset === undefined) {
-          const head = await props.client.loadRuntimeSessionLogsPage(props.session.id, { limit: 1 });
+          const head = await props.client.loadRuntimeTerminalEvents(props.session.id, { limit: 1 });
           if (disposed) return;
           offset = Math.max(0, head.total - 2_000);
           if (offset > 0) terminal.writeln(props.zh ? '…仅回放最近的终端输出。' : '…Replaying recent terminal output only.');
         }
-        const page = await props.client.loadRuntimeSessionLogsPage(props.session.id, { offset, limit: 200 });
+        const page = await props.client.loadRuntimeTerminalEvents(props.session.id, { offset, limit: 200 });
         if (disposed) return;
         const output = page.items
-          .filter((entry) => entry.stream !== 'system')
-          .map((entry) => entry.text)
+          .filter((entry) => entry.eventType === 'stdout' || entry.eventType === 'stderr')
+          .map((entry) => entry.content)
           .join('');
         if (output) await new Promise<void>((resolve) => terminal!.write(output, resolve));
         if (disposed) return;
@@ -475,7 +510,6 @@ function InteractiveTerminalPane(props: { client: DashboardClient; session: AiRu
         if (caughtUp && !ready) {
           ready = true;
           resize();
-          if (!containerRef.current?.closest('[inert]')) terminal.focus();
         }
         // 首屏回放完成后，后续输出积压不代表连接断开，也不重复禁用输入。
         terminal.options.disableStdin = !ready || !runningRef.current || inputFailed;
@@ -507,10 +541,12 @@ function InteractiveTerminalPane(props: { client: DashboardClient; session: AiRu
         terminal.loadAddon(fitAddon);
         disposeTheme = observeTerminalTheme(terminal, containerRef.current);
         terminal.open(containerRef.current);
-        disposeSearch = props.bindSearch(terminal);
+        disposeSearch = props.bindSearch(props.session.id, terminal);
         terminal.textarea?.setAttribute('aria-label', props.zh ? '终端输入' : 'Terminal input');
         terminal.onData((input) => {
-          if (!terminal!.options.disableStdin) send(() => props.client.sendRuntimeInput(props.session.id, input));
+          if (terminal!.options.disableStdin) return;
+          flushResize();
+          send(() => props.client.sendRuntimeInput(props.session.id, input));
         });
         observer = new ResizeObserver(resize);
         observer.observe(containerRef.current);
@@ -539,6 +575,7 @@ function InteractiveTerminalPane(props: { client: DashboardClient; session: AiRu
       unsubscribe?.();
       window.clearInterval(pollTimer);
       window.clearTimeout(refreshTimer);
+      window.clearTimeout(resizeTimer);
       disposeSearch?.();
       terminal?.dispose();
     };

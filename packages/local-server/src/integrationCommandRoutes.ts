@@ -207,13 +207,17 @@ export function registerIntegrationCommandRoutes(options: {
     try {
       const parsed = parseResourceCommand<EmptyInput>(application, request.body, integrationCommandTypes.modelConnectionModelsRefresh, 'provider_configuration', request.params.connectionId);
       assertExactKeys(parsed.input, [], parsed.command.commandType);
+      let applyRefresh: () => Promise<ModelCatalogRefreshResult>;
       const mutation = await application.executeExternal({
         parsed,
         destinationId: 'model_catalog',
         resourceId: request.params.connectionId,
         externalOperationId: externalOperationId(parsed),
-        invoke: async (): Promise<ModelCatalogRefreshResult> => {
-          const result = await options.modelConnections.refreshModels(request.params.connectionId);
+        beforeWrite: async () => {
+          applyRefresh = await options.modelConnections.prepareModelRefresh(request.params.connectionId);
+        },
+        invoke: async () => {
+          const result = await applyRefresh();
           await options.refreshModelRuntime();
           return result;
         },

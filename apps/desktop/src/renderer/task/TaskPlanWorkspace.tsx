@@ -31,10 +31,12 @@ import { buildPlanItems, formatPlanRange, planPeriod, todayForPlan, type PlanIte
 import { resolveTaskManagementStatus } from './taskWorkspaceModel.js';
 import { useZentaoPlanFeed, type ZentaoPlanClient } from './useZentaoPlanFeed.js';
 import { usePlanTasks } from './usePlanTasks.js';
+import { buildScheduleItems, scheduleIdentity, usePersonalSchedule } from './personalScheduleModel.js';
+import { PersonalSchedule } from './PersonalSchedule.js';
 import './task-plan.css';
 
 type Language = 'zh-CN' | 'en-US';
-type PlanView = PlanKind | 'all' | 'gantt';
+type PlanView = PlanKind | 'personal' | 'all' | 'gantt';
 type PlanProject = { id: string; name: string };
 type PlanSource = 'all' | 'zentao' | 'imported' | 'local';
 type PlanColumn = 'title' | 'source' | 'project' | 'requirement' | 'severity' | 'status' | 'priority' | 'dates' | 'startDate' | 'endDate' | 'actions';
@@ -57,13 +59,13 @@ function PlanFilterSelect<Value extends string>({ options, ...props }: SelectPro
 }
 
 const planKinds: readonly PlanKind[] = ['requirement', 'task', 'defect'];
-const views: readonly PlanView[] = ['all', ...planKinds, 'gantt'];
+const views: readonly PlanView[] = ['personal', 'all', 'gantt'];
 const zentaoKinds: Record<PlanKind, ZentaoLinkKind> = { requirement: 'story', task: 'task', defect: 'bug' };
 const participationBatchSize = 40;
 const planKindsByZentao: Record<ZentaoLinkKind, PlanKind> = { story: 'requirement', task: 'task', bug: 'defect' };
 const viewLabels = {
-  'zh-CN': { all: '全部计划', requirement: '需求池', task: '任务', defect: 'Bug', gantt: '甘特图' },
-  'en-US': { all: 'All plans', requirement: 'Backlog', task: 'Tasks', defect: 'Bugs', gantt: 'Gantt' },
+  'zh-CN': { personal: '我的排期', all: '事项清单', requirement: '需求池', task: '任务', defect: 'Bug', gantt: '项目甘特图' },
+  'en-US': { personal: 'My schedule', all: 'Items', requirement: 'Backlog', task: 'Tasks', defect: 'Bugs', gantt: 'Gantt' },
 };
 
 interface TaskPlanWorkspaceProps {
@@ -96,7 +98,9 @@ function usesLocalRequirementTitle(item: PlanItem): boolean {
 export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
   const lang = props.language;
   const zh = lang === 'zh-CN';
-  const [view, setView] = useState<PlanView>('all');
+  const [view, setView] = useState<PlanView>('personal');
+  const personal = view === 'personal';
+  const schedule = usePersonalSchedule();
   const [projectFilter, setProjectFilter] = useState('');
   const [query, setQuery] = useState('');
   const [sourceFilter, setSourceFilter] = useState<PlanSource>('all');
@@ -122,7 +126,7 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
 
   const projects = useMemo(() => props.projects.filter((project) => project.id !== temporaryWorkspaceId), [props.projects]);
   const projectNames = useMemo(() => new Map(projects.map((project) => [project.id, project.name])), [projects]);
-  const scope = projectNames.has(projectFilter) ? projectFilter : '';
+  const scope = !personal && projectNames.has(projectFilter) ? projectFilter : '';
   const createProject = scope || (projects.length === 1 ? projects[0].id : '');
   const importProject = scope || (props.activeProjectId && projectNames.has(props.activeProjectId) ? props.activeProjectId : projects[0]?.id);
   const projectIds = projects
@@ -132,13 +136,20 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
   const { tasks, loading, failed, reload } = usePlanTasks(projectIds, props.loadProjectTasks, props.knownTasks);
   const items = useMemo(() => buildPlanItems(tasks), [tasks]);
   const byId = useMemo(() => new Map(items.map((item) => [item.task.id, item])), [items]);
-  const showZentao = sourceFilter !== 'local' && sourceFilter !== 'imported' && Boolean(props.zentaoClient);
+  const showZentao = (personal || (sourceFilter !== 'local' && sourceFilter !== 'imported')) && Boolean(props.zentaoClient);
   /** 三按钮常驻渲染，仅用已认证实例数决定点击走原流程还是进入设置。 */
   const hasZentaoInstances = props.zentaoInstances.length > 0;
-  const remoteKind = showZentao ? (view === 'all' || view === 'gantt' ? 'all' : zentaoKinds[view]) : undefined;
+  const remoteKind = showZentao ? (view === 'personal' || view === 'all' || view === 'gantt' ? 'all' : zentaoKinds[view]) : undefined;
   const feed = useZentaoPlanFeed(props.zentaoClient, props.zentaoInstances, remoteKind);
   const remoteItems = useMemo(() => new Map(feed.items.map((item) => [zentaoPlanKey(item), item])), [feed.items]);
-  const scopedItems = items.filter((item) => !scope || item.task.projectId === scope);
+  const identity = useMemo(() => scheduleIdentity(props.zentaoInstances), [props.zentaoInstances]);
+  const directory = useMemo(() => new Map(feed.directory?.map((p) => [identity.project(feed.instanceId, p.id), p.name])), [feed.directory, feed.instanceId, identity]);
+  const scheduleItems = useMemo(
+    () => buildScheduleItems(items, feed.items, identity, feed.instanceId, projectNames, directory, props.completedStatusId, schedule.data, zh),
+    [items, feed.items, identity, feed.instanceId, projectNames, directory, props.completedStatusId, schedule.data, zh],
+  );
+  const excluded = new Set(scheduleItems.filter((i) => schedule.data.ignored[i.group]).map((i) => i.id));
+  const scopedItems = items.filter((i) => (!scope || i.task.projectId === scope) && !excluded.has(i.source ? identity.issue(i.source.instanceId, i.source.kind, i.source.objectId) : 'local:' + i.task.id));
   const remoteKeyOf = (item: PlanItem) => (item.source?.instanceId === feed.instanceId ? zentaoPlanKey(item.source) : '');
   const linkedKeys = new Set(scopedItems.map(remoteKeyOf));
   const snapshotOf = (item: PlanItem) => (item.kind === 'requirement' && !item.fromZentao ? undefined : remoteItems.get(remoteKeyOf(item)));
@@ -177,13 +188,14 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
     });
   const remoteList = [...remoteItems.values()].filter(
     (item) =>
+      !excluded.has(identity.issue(feed.instanceId, item.kind, item.objectId)) &&
       !linkedKeys.has(zentaoPlanKey(item)) &&
       (view !== 'requirement' || requirementFilter === 'all' || !item.schedule) &&
       (view === 'gantt' || !status || `zentao:${item.status}` === status) &&
       (view === 'gantt' || !priorityFilter || zentaoPlanPriority(item.priority) === priorityFilter) &&
       (!search || [item.title, `#${item.objectId}`, item.projectName ?? feed.project?.name].some((word) => word?.toLocaleLowerCase().includes(search))),
   );
-  const listKinds = view === 'all' ? planKinds : view === 'gantt' ? [] : [view];
+  const listKinds = view === 'all' ? planKinds : personal || view === 'gantt' ? [] : [view];
   const listGroups = listKinds.map((kind) => {
     const localRows = list.filter((item) => item.kind === kind);
     const remoteRows = remoteList.filter((item) => planKindsByZentao[item.kind] === kind);
@@ -478,12 +490,21 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
         <div className="task-plan-heading-main">
           <h1>{zh ? '计划' : 'Plan'}</h1>
           <div className="task-view-tabs">
-            <Segmented<PlanView> aria-label={zh ? '计划视图' : 'Planning views'} value={view} options={views.map((value) => ({ value, label: viewLabels[lang][value] }))} onChange={setView} />
+            <Segmented<PlanView>
+              aria-label={zh ? '计划视图' : 'Planning views'}
+              value={view === 'personal' || view === 'gantt' ? view : 'all'}
+              options={views.map((value) => ({ value, label: viewLabels[lang][value] }))}
+              onChange={(value) => {
+                closeDetails();
+                setView(value);
+                if (value === 'personal') feed.setScope('assigned');
+              }}
+            />
           </div>
         </div>
         <div className="task-plan-heading-actions">
           <ZentaoPlanRefreshAction instances={props.zentaoInstances} feed={feed} language={lang} onOpenSettings={props.onOpenZentaoSettings} />
-          {importProject && (view === 'all' || view === 'requirement') ? (
+          {importProject && (personal || view === 'all' || view === 'requirement') ? (
             <Button onClick={() => (hasZentaoInstances ? props.onImportStory?.(importProject, tasks) : props.onOpenZentaoSettings())}>{zh ? '按编号导入需求' : 'Import requirement by ID'}</Button>
           ) : null}
           {importProject && view !== 'requirement' ? (
@@ -493,95 +514,108 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
             type="primary"
             disabled={!projects.length}
             onClick={() => {
-              props.onCreate(view === 'all' || view === 'gantt' ? 'requirement' : view, createProject);
+              props.onCreate(view === 'personal' || view === 'all' || view === 'gantt' ? 'requirement' : view, createProject);
             }}
           >
             {zh ? '新建' : 'New'}
           </Button>
         </div>
       </header>
-      <div className="task-plan-toolbar">
-        <PlanFilterSelect
-          aria-label={zh ? 'Astra 项目' : 'Astra project'}
-          value={scope}
-          options={[{ value: '', label: zh ? '全部 Astra 项目' : 'All Astra projects' }, ...projects.map((project) => ({ value: project.id, label: project.name }))]}
-          onChange={(value) => {
-            setProjectFilter(value);
-            if (value && selected?.task.projectId !== value) closeDetails();
-          }}
-        />
-        <PlanFilterSelect<PlanSource>
-          aria-label={zh ? '来源' : 'Source'}
-          value={sourceFilter}
-          options={[
-            { value: 'all', label: zh ? '全部来源' : 'All sources' },
-            { value: 'zentao', label: zh ? '禅道' : 'ZenTao' },
-            { value: 'imported', label: zh ? '已导入的禅道事项' : 'Imported ZenTao items' },
-            { value: 'local', label: 'Astra' },
-          ]}
-          onChange={(value) => {
-            setSourceFilter(value);
-            setStatusFilter('');
-          }}
-        />
-        <Input
-          className="task-plan-search"
+      {!personal && (
+        <div className="task-plan-toolbar">
+          {view !== 'gantt' && (
+            <Segmented<PlanView>
+              aria-label={zh ? '事项类型' : 'Item type'}
+              value={view}
+              options={(['all', ...planKinds] as PlanView[]).map((value) => ({ value, label: value === 'all' ? (zh ? '全部' : 'All') : viewLabels[lang][value] }))}
+              onChange={(value) => {
+                closeDetails();
+                setView(value);
+              }}
+            />
+          )}
+          <PlanFilterSelect
+            aria-label={zh ? 'Astra 项目' : 'Astra project'}
+            value={scope}
+            options={[{ value: '', label: zh ? '全部 Astra 项目' : 'All Astra projects' }, ...projects.map((project) => ({ value: project.id, label: project.name }))]}
+            onChange={(value) => {
+              setProjectFilter(value);
+              if (value && selected?.task.projectId !== value) closeDetails();
+            }}
+          />
+          <PlanFilterSelect<PlanSource>
+            aria-label={zh ? '来源' : 'Source'}
+            value={sourceFilter}
+            options={[
+              { value: 'all', label: zh ? '全部来源' : 'All sources' },
+              { value: 'zentao', label: zh ? '禅道' : 'ZenTao' },
+              { value: 'imported', label: zh ? '已导入的禅道事项' : 'Imported ZenTao items' },
+              { value: 'local', label: 'Astra' },
+            ]}
+            onChange={(value) => {
+              setSourceFilter(value);
+              setStatusFilter('');
+            }}
+          />
+          <Input
+            className="task-plan-search"
 
-          prefix={<MagnifyingGlassIcon size={16} aria-hidden="true" />}
-          aria-label={zh ? '搜索编号或标题' : 'Search by ID or title'}
-          placeholder={zh ? '搜索编号或标题' : 'Search by ID or title'}
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-        {view === 'gantt' ? (
-          <>
-            <Button aria-pressed={onlyUnscheduled} onClick={() => setOnlyUnscheduled(!onlyUnscheduled)}>
-              {zh ? '未排期' : 'Unscheduled'} {awaiting.length}
-            </Button>
-            <div className="task-plan-period">
-              <Button onClick={() => setPeriod(planPeriod(todayForPlan(), scale))}>{zh ? '今天' : 'Today'}</Button>
-              <div className="task-plan-period-step">
-                <Button type="text" aria-label={zh ? '上一时段' : 'Previous period'} onClick={() => setPeriod(planPeriod(middleDate, scale, -1))}>
-                  <CaretLeftIcon size={14} />
-                </Button>
-                <span>{formatPlanRange({ startDate: firstDate, endDate: lastDate }, lang, !firstDate.startsWith(year) || !lastDate.startsWith(year))}</span>
-                <Button type="text" aria-label={zh ? '下一时段' : 'Next period'} onClick={() => setPeriod(planPeriod(middleDate, scale, 1))}>
-                  <CaretRightIcon size={14} />
-                </Button>
+            prefix={<MagnifyingGlassIcon size={16} aria-hidden="true" />}
+            aria-label={zh ? '搜索编号或标题' : 'Search by ID or title'}
+            placeholder={zh ? '搜索编号或标题' : 'Search by ID or title'}
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          {view === 'gantt' ? (
+            <>
+              <Button aria-pressed={onlyUnscheduled} onClick={() => setOnlyUnscheduled(!onlyUnscheduled)}>
+                {zh ? '未排期' : 'Unscheduled'} {awaiting.length}
+              </Button>
+              <div className="task-plan-period">
+                <Button onClick={() => setPeriod(planPeriod(todayForPlan(), scale))}>{zh ? '今天' : 'Today'}</Button>
+                <div className="task-plan-period-step">
+                  <Button type="text" aria-label={zh ? '上一时段' : 'Previous period'} onClick={() => setPeriod(planPeriod(middleDate, scale, -1))}>
+                    <CaretLeftIcon size={14} />
+                  </Button>
+                  <span>{formatPlanRange({ startDate: firstDate, endDate: lastDate }, lang, !firstDate.startsWith(year) || !lastDate.startsWith(year))}</span>
+                  <Button type="text" aria-label={zh ? '下一时段' : 'Next period'} onClick={() => setPeriod(planPeriod(middleDate, scale, 1))}>
+                    <CaretRightIcon size={14} />
+                  </Button>
+                </div>
+                <div className="task-view-tabs">
+                  <Segmented<PlanScale>
+                    aria-label={zh ? '日期范围' : 'Date scale'}
+                    value={scale}
+                    options={[
+                      { value: 'week', label: zh ? '周' : 'Week' },
+                      { value: 'month', label: zh ? '月' : 'Month' },
+                    ]}
+                    onChange={(next) => setPeriod(planPeriod(today >= firstDate && today <= lastDate ? today : middleDate, next))}
+                  />
+                </div>
               </div>
-              <div className="task-view-tabs">
-                <Segmented<PlanScale>
-                  aria-label={zh ? '日期范围' : 'Date scale'}
-                  value={scale}
+            </>
+          ) : (
+            <>
+              {view === 'requirement' ? (
+                <PlanFilterSelect
+                  aria-label={zh ? '排期状态' : 'Scheduling state'}
+                  value={requirementFilter}
                   options={[
-                    { value: 'week', label: zh ? '周' : 'Week' },
-                    { value: 'month', label: zh ? '月' : 'Month' },
+                    { value: 'unscheduled', label: zh ? '未排期' : 'Unscheduled' },
+                    { value: 'all', label: zh ? '全部需求' : 'All requirements' },
                   ]}
-                  onChange={(next) => setPeriod(planPeriod(today >= firstDate && today <= lastDate ? today : middleDate, next))}
+                  onChange={setRequirementFilter}
                 />
-              </div>
-            </div>
-          </>
-        ) : (
-          <>
-            {view === 'requirement' ? (
-              <PlanFilterSelect
-                aria-label={zh ? '排期状态' : 'Scheduling state'}
-                value={requirementFilter}
-                options={[
-                  { value: 'unscheduled', label: zh ? '未排期' : 'Unscheduled' },
-                  { value: 'all', label: zh ? '全部需求' : 'All requirements' },
-                ]}
-                onChange={setRequirementFilter}
-              />
-            ) : null}
-            <PlanFilterSelect aria-label={zh ? '状态' : 'Status'} value={status} options={[{ value: '', label: zh ? '全部状态' : 'All statuses' }, ...statusOptions]} onChange={setStatusFilter} />
-            <PlanFilterSelect aria-label={zh ? '优先级' : 'Priority'} value={priorityFilter} options={[{ value: '', label: zh ? '全部优先级' : 'All priorities' }, ...priorityOptions]} onChange={setPriorityFilter} />
-          </>
-        )}
-        {showZentao ? <ZentaoPlanScopeFields instances={props.zentaoInstances} feed={feed} language={lang} showSetupHint={sourceFilter === 'zentao'} onScopeChange={closeDetails} /> : null}
-      </div>
+              ) : null}
+              <PlanFilterSelect aria-label={zh ? '状态' : 'Status'} value={status} options={[{ value: '', label: zh ? '全部状态' : 'All statuses' }, ...statusOptions]} onChange={setStatusFilter} />
+              <PlanFilterSelect aria-label={zh ? '优先级' : 'Priority'} value={priorityFilter} options={[{ value: '', label: zh ? '全部优先级' : 'All priorities' }, ...priorityOptions]} onChange={setPriorityFilter} />
+            </>
+          )}
+          {showZentao ? <ZentaoPlanScopeFields instances={props.zentaoInstances} feed={feed} language={lang} showSetupHint={sourceFilter === 'zentao'} onScopeChange={closeDetails} /> : null}
+        </div>
+      )}
       {loading || failed || feedback ? (
         <Alert
           className="task-plan-feedback"
@@ -603,7 +637,18 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
         </nav>
       ) : null}
       <div className="task-plan-content" data-view={view}>
-        {view === 'gantt' ? (
+        {personal ? (
+          <PersonalSchedule
+            zh={zh}
+            items={scheduleItems}
+            projects={projects}
+            schedule={schedule}
+            directory={directory}
+            identity={identity}
+            loading={loading || feed.loading}
+            scopeFields={showZentao ? <ZentaoPlanScopeFields instances={props.zentaoInstances} feed={feed} language={lang} showSetupHint={false} onScopeChange={closeDetails} /> : null}
+          />
+        ) : view === 'gantt' ? (
           <TaskPlanTimeline
             language={lang}
             today={today}

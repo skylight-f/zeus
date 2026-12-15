@@ -548,6 +548,12 @@ export interface RestoreArchivedConversationInput {
   beforeLocalRestore?: () => void;
 }
 
+/** 只在本地会话与原生线程仍一致时应用外部回执。 */
+export interface CodexThreadBinding {
+  conversationId: string;
+  providerThreadId: string;
+}
+
 /** 归档使用执行证据门禁，实际 Provider 调用前才记录写出。 */
 export interface ArchiveConversationInput {
   conversationId: string;

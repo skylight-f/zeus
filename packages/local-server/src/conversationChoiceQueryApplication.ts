@@ -1,12 +1,13 @@
 import { isAcpAgentKind } from '@astra/ai-runtime';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { managedWorktreeContainer } from '@astra/git-core';
-import { compareConversationWorkStartedDesc } from '@astra/shared';
+import { compareConversationWorkStartedDesc, conversationQueueIssue } from '@astra/shared';
 import { parseModelRef } from '@astra/ai-runtime';
 import {
   isInFlightSubmission,
   type ConversationAttentionKind,
   type ConversationRepository,
+  type ConversationPlanActionRepository,
   type ConversationRuntimeRepository,
   type ConversationSnapshotV2Repository,
   type ConversationServerRequestRepository,
@@ -22,22 +23,22 @@ import { automationAgentContextFromRelation } from './automationAgentDynamicTool
 
 export type ProjectConversationAttentionState = 'idle' | 'running' | 'unread' | 'completed' | 'failed' | 'interrupted' | 'reply_required';
 
-type ChoiceSubmission = ReturnType<ConversationSubmissionRepository['listRecoverable']>[number];
-type ChoiceTurn = ReturnType<ConversationTurnRepository['listInProgress']>[number];
+type ChoiceSubmission = ReturnType<ConversationSubmissionRepository['listQueueActivity']>[number];
+type ChoiceTurn = ReturnType<ConversationTurnRepository['listCurrentActivity']>[number];
 
-export interface NativeConversationChoiceProjectionContext {
-  /** 同批投影复用项目路径，避免逐条会话重复读取项目活跃聚合。 */
-  projectLocalPath: string | null;
-  /** 异步问题只影响侧栏注意力，不改变真实运行状态。 */
+interface ConversationActivity {
+  pendingPlanConversationIds: ReadonlySet<string>;
   pendingAsyncQuestionConversationIds: ReadonlySet<string>;
   pendingRequestKindByConversationId: ReadonlyMap<string, 'approval' | 'user_input'>;
-  workspaceById: ReadonlyMap<string, AstraTaskWorkspaceRecord>;
   recoverableSubmissionsByConversationId: ReadonlyMap<string, readonly ChoiceSubmission[]>;
-  inProgressTurnsByConversationId: ReadonlyMap<string, readonly ChoiceTurn[]>;
-  /** 末轮停留在中断的会话；侧栏把它显示为可继续的暂停状态。 */
-  latestInterruptedTurnsByConversationId: ReadonlyMap<string, ChoiceTurn>;
-  /** 有操作代理在队列中或正在执行的主会话身份。 */
+  runningTurnConversationIds: ReadonlySet<string>;
+  latestPausedTurnsByConversationId: ReadonlyMap<string, ChoiceTurn>;
   operationRunningConversationIds: ReadonlySet<string>;
+}
+
+export interface NativeConversationChoiceProjectionContext extends ConversationActivity {
+  projectLocalPath: string | null;
+  workspaceById: ReadonlyMap<string, AstraTaskWorkspaceRecord>;
   /** 列表批量读取时，未命中的会话没有交付冲突来源。 */
   deliveryConflictOrigins?: ReturnType<ConversationRepository['listDeliveryConflictOriginsByProject']>;
 }
@@ -51,9 +52,10 @@ interface ConversationChoiceQueryPorts {
     ConversationRepository,
     'getById' | 'getDeliveryConflictOrigin' | 'hasMessages' | 'listDeliveryConflictOriginsByProject' | 'listRecordsByProject' | 'listRecordsByTask' | 'listUnarchivedRecords' | 'meaningfulActivityAt' | 'workStartedAt'
   >;
-  requests: Pick<ConversationServerRequestRepository, 'listPending' | 'listPendingByConversation'>;
-  submissions: Pick<ConversationSubmissionRepository, 'listRecoverable' | 'getEarliestCreatedByConversation' | 'getEarliestOperationIdentityByConversation' | 'getSourceConversationId'>;
-  turns: Pick<ConversationTurnRepository, 'listInProgress' | 'listLatestInterruptedTurnsByProject'>;
+  plans: Pick<ConversationPlanActionRepository, 'pendingConversationIds'>;
+  requests: Pick<ConversationServerRequestRepository, 'listPendingForDisplay'>;
+  submissions: Pick<ConversationSubmissionRepository, 'listQueueActivity' | 'getEarliestCreatedByConversation' | 'getEarliestOperationIdentityByConversation' | 'getSourceConversationId'>;
+  turns: Pick<ConversationTurnRepository, 'listCurrentActivity'>;
   subagents?: Pick<ConversationRuntimeRepository, 'getSubagent'>;
   workspaces: Pick<TaskWorkspaceRepository, 'listByProject' | 'getById'>;
   codexNativeEnabled: boolean;
@@ -77,45 +79,51 @@ export class ConversationChoiceQueryApplication {
 
   /** 列表批量读取冲突来源，单条投影只查自己的归属。 */
   buildContext(projectId: string, batchDeliveryOrigins = false): NativeConversationChoiceProjectionContext {
+    return {
+      ...this.buildActivity([projectId]),
+      projectLocalPath: this.ports.projects.getById(projectId)?.localPath ?? null,
+      workspaceById: new Map(this.ports.workspaces.listByProject(projectId).map((workspace) => [workspace.id, workspace])),
+      ...(batchDeliveryOrigins ? { deliveryConflictOrigins: this.ports.conversations.listDeliveryConflictOriginsByProject(projectId) } : {}),
+    };
+  }
+
+  /** 项目汇总和单行共用同一批待处理请求、活动轮次和队列，避免连接状态冒充任务。 */
+  private buildActivity(projectIds: readonly string[]): ConversationActivity {
     const pendingRequestKindByConversationId = new Map<string, 'approval' | 'user_input'>();
-    for (const request of this.ports.requests.listPending()) {
+    for (const request of this.ports.requests.listPendingForDisplay()) {
       if (!pendingRequestKindByConversationId.has(request.conversationId)) {
         pendingRequestKindByConversationId.set(request.conversationId, request.requestKind === 'request_user_input' ? 'user_input' : 'approval');
       }
     }
     const recoverableSubmissionsByConversationId = new Map<string, ChoiceSubmission[]>();
-    for (const submission of this.ports.submissions.listRecoverable()) {
+    for (const submission of this.ports.submissions.listQueueActivity()) {
       const entries = recoverableSubmissionsByConversationId.get(submission.conversationId) ?? [];
       entries.push(submission);
       recoverableSubmissionsByConversationId.set(submission.conversationId, entries);
     }
-    const inProgressTurnsByConversationId = new Map<string, ChoiceTurn[]>();
-    for (const turn of this.ports.turns.listInProgress()) {
-      const entries = inProgressTurnsByConversationId.get(turn.conversationId) ?? [];
-      entries.push(turn);
-      inProgressTurnsByConversationId.set(turn.conversationId, entries);
+    const runningTurnConversationIds = new Set<string>();
+    const latestPausedTurnsByConversationId = new Map<string, ChoiceTurn>();
+    for (const turn of this.ports.turns.listCurrentActivity()) {
+      if (turn.status === 'paused') latestPausedTurnsByConversationId.set(turn.conversationId, turn);
+      else runningTurnConversationIds.add(turn.conversationId);
     }
-    const latestInterruptedTurnsByConversationId = new Map<string, ChoiceTurn>();
-    for (const turn of this.ports.turns.listLatestInterruptedTurnsByProject(projectId)) {
-      latestInterruptedTurnsByConversationId.set(turn.conversationId, turn);
+    const runningConversationIds = new Set(runningTurnConversationIds);
+    for (const [id, submissions] of recoverableSubmissionsByConversationId) {
+      if (submissions.some(isInFlightSubmission)) runningConversationIds.add(id);
     }
-    /** 运行状态沿用已经批量读取的轮次和队列，归属只查活动会话。 */
     const operationRunningConversationIds = new Set<string>();
-    const runningConversationIds = new Set([...inProgressTurnsByConversationId.keys(), ...[...recoverableSubmissionsByConversationId].filter(([, submissions]) => submissions.some(isInFlightSubmission)).map(([id]) => id)]);
     for (const id of runningConversationIds) {
       const owner = this.operationOwner(id);
       if (owner) operationRunningConversationIds.add(owner);
     }
     return {
-      projectLocalPath: this.ports.projects.getById(projectId)?.localPath ?? null,
-      pendingAsyncQuestionConversationIds: this.ports.snapshots.pendingAsyncQuestionConversationIds([projectId]),
+      pendingPlanConversationIds: this.ports.plans.pendingConversationIds(),
+      pendingAsyncQuestionConversationIds: this.ports.snapshots.pendingAsyncQuestionConversationIds(projectIds),
       pendingRequestKindByConversationId,
-      workspaceById: new Map(this.ports.workspaces.listByProject(projectId).map((workspace) => [workspace.id, workspace])),
       recoverableSubmissionsByConversationId,
-      inProgressTurnsByConversationId,
-      latestInterruptedTurnsByConversationId,
+      runningTurnConversationIds,
+      latestPausedTurnsByConversationId,
       operationRunningConversationIds,
-      ...(batchDeliveryOrigins ? { deliveryConflictOrigins: this.ports.conversations.listDeliveryConflictOriginsByProject(projectId) } : {}),
     };
   }
 
@@ -178,9 +186,7 @@ export class ConversationChoiceQueryApplication {
     const state = this.projectState(conversation, context);
     const summary = this.toSummary(conversation, context);
     // 运行轮次使用已下发的模型。下轮选择只影响后续执行，不覆盖当前轮次。
-    const active =
-      context.inProgressTurnsByConversationId.get(conversation.id)?.some((turn) => turn.providerTurnId || turn.nativeRunId) ||
-      context.recoverableSubmissionsByConversationId.get(conversation.id)?.some((submission) => submission.status === 'active');
+    const active = context.runningTurnConversationIds.has(conversation.id) || context.recoverableSubmissionsByConversationId.get(conversation.id)?.some((submission) => submission.status === 'active');
     const nextModel = !active && !conversation.archived && conversation.transportKind === 'codex_native' ? parseJsonObject(conversation.nextTurnSettingsJson).model : undefined;
     const selected = typeof nextModel === 'string' && nextModel.trim() ? nextModel.trim() : null;
     const reference = parseModelRef(selected ?? (!summary.model.sourceId ? (summary.model.id ?? '') : ''));
@@ -203,27 +209,14 @@ export class ConversationChoiceQueryApplication {
   }
 
   attentionByProject(projectIds: readonly string[]): Record<string, ProjectConversationAttentionState> {
-    /** 未回答的异步问题跨页面保留提醒，不依赖消息是否已读。 */
-    const pendingAsyncQuestionConversationIds = this.ports.snapshots.pendingAsyncQuestionConversationIds(projectIds);
-    const targetProjectIds = new Set(projectIds);
+    const context = this.buildActivity(projectIds);
     const states = new Map<string, ProjectConversationAttentionState>(projectIds.map((projectId) => [projectId, 'idle']));
-    const pendingRequestConversationIds = new Set(this.ports.requests.listPending().map((request) => request.conversationId));
-    const runningSubmissionConversationIds = new Set(
-      this.ports.submissions
-        .listRecoverable()
-        .filter(isInFlightSubmission)
-        .map((submission) => submission.conversationId),
-    );
-    for (const conversation of this.ports.conversations.listUnarchivedRecords()) {
-      if (!targetProjectIds.has(conversation.projectId) || this.isEphemeral(conversation)) continue;
-      const replyRequired = pendingRequestConversationIds.has(conversation.id) || pendingAsyncQuestionConversationIds.has(conversation.id) || conversation.providerState === 'waiting' || conversation.stage === 'waiting_user';
+    for (const conversation of this.ports.conversations.listUnarchivedRecords(projectIds)) {
+      if (!this.isProjectHistoryItem(conversation)) continue;
+      const { taskRunStatus } = this.projectState(conversation, context);
+      const replyRequired = taskRunStatus === 'waiting_user' || taskRunStatus === 'waiting_approval';
       const legacyRuntimeRunning = conversation.transportKind === 'legacy_cli' && (conversation.status === 'starting' || conversation.status === 'running');
-      const running = runningSubmissionConversationIds.has(conversation.id) || conversation.providerState === 'binding' || conversation.providerState === 'active' || legacyRuntimeRunning;
-      // 内部操作的结果由主会话呈现，内部轮次只为项目贡献进行中状态。
-      if (conversation.listingScope === 'subagent_internal' && this.operationOwner(conversation.id)) {
-        if (running && states.get(conversation.projectId) === 'idle') states.set(conversation.projectId, 'running');
-        continue;
-      }
+      const running = taskRunStatus === 'running' || legacyRuntimeRunning;
       if (replyRequired) {
         states.set(conversation.projectId, 'reply_required');
       } else if (states.get(conversation.projectId) !== 'reply_required' && conversation.attentionUnread) {
@@ -237,11 +230,9 @@ export class ConversationChoiceQueryApplication {
   }
 
   unreadCountByProject(projectIds: readonly string[]): Record<string, number> {
-    const targetProjectIds = new Set(projectIds);
     const counts = new Map<string, number>(projectIds.map((projectId) => [projectId, 0]));
-    for (const conversation of this.ports.conversations.listUnarchivedRecords()) {
-      if (!targetProjectIds.has(conversation.projectId) || !conversation.attentionUnread || this.isEphemeral(conversation)) continue;
-      if (conversation.listingScope === 'subagent_internal' && this.operationOwner(conversation.id)) continue;
+    for (const conversation of this.ports.conversations.listUnarchivedRecords(projectIds)) {
+      if (!conversation.attentionUnread || !this.isProjectHistoryItem(conversation)) continue;
       counts.set(conversation.projectId, (counts.get(conversation.projectId) ?? 0) + 1);
     }
     return Object.fromEntries(counts);
@@ -380,42 +371,27 @@ export class ConversationChoiceQueryApplication {
     };
   }
 
-  private projectState(conversation: AstraConversationRecord, context: NativeConversationChoiceProjectionContext) {
+  private projectState(conversation: AstraConversationRecord, context: ConversationActivity) {
     if (conversation.transportKind !== 'codex_native') return { runtimeState: 'legacy_readonly' as const, taskRunStatus: 'legacy_readonly' as const };
-    const providerState = `${conversation.providerState ?? ''}`.toLowerCase();
-    const recordState = conversation.status.toLowerCase();
-    if (providerState.includes('failed') || providerState.includes('error') || recordState.includes('failed') || recordState.includes('error')) return { runtimeState: 'error' as const, taskRunStatus: 'failed' as const };
-    const submissions = context.recoverableSubmissionsByConversationId.get(conversation.id) ?? [];
-    const pendingRequestKind = context.pendingRequestKindByConversationId.get(conversation.id);
-    if (providerState === 'archived') {
-      const queued = submissions.some((submission) => (submission.status === 'queued' || submission.status === 'paused') && !submission.providerTurnId);
-      return queued ? { runtimeState: 'queued' as const, taskRunStatus: 'running' as const } : { runtimeState: 'ready' as const, taskRunStatus: 'idle' as const };
+    const idle = { runtimeState: 'ready', taskRunStatus: 'idle' } as const;
+    if (conversation.archived || conversation.providerState === 'closed' || conversation.providerState === 'archived') return idle;
+    const { id } = conversation;
+    const pendingRequestKind = context.pendingRequestKindByConversationId.get(id);
+    if (pendingRequestKind === 'approval') return { runtimeState: 'pending_approval' as const, taskRunStatus: 'waiting_approval' as const };
+    if (pendingRequestKind === 'user_input' || context.pendingPlanConversationIds.has(id) || context.pendingAsyncQuestionConversationIds.has(id)) {
+      return { runtimeState: 'pending_user_input' as const, taskRunStatus: 'waiting_user' as const };
     }
-    // `conversation_plan_actions` 与普通 server request 使用不同的持久表，但都会同步
-    // 到同一个权威会话阶段。列表只消费该持久投影，避免为计划确认再增加一套接口字段。
-    if (conversation.stage === 'waiting_user') return { runtimeState: 'pending_user_input' as const, taskRunStatus: 'waiting_user' as const };
-    if (conversation.stage === 'waiting_approval') return { runtimeState: 'pending_approval' as const, taskRunStatus: 'waiting_approval' as const };
-    const activeTurn = [...(context.inProgressTurnsByConversationId.get(conversation.id) ?? [])].reverse().find((turn) => (turn.status === 'running' || turn.status === 'dispatching' || turn.status === 'waiting') && turn.providerTurnId);
-    if (activeTurn) {
-      if (activeTurn.status === 'waiting' && pendingRequestKind === 'user_input') return { runtimeState: 'pending_user_input' as const, taskRunStatus: 'waiting_user' as const };
-      if (activeTurn.status === 'waiting' && pendingRequestKind === 'approval') return { runtimeState: 'pending_approval' as const, taskRunStatus: 'waiting_approval' as const };
+    const submissions = context.recoverableSubmissionsByConversationId.get(id) ?? [];
+    if (context.runningTurnConversationIds.has(id) || submissions.some((submission) => submission.status === 'dispatching' || submission.status === 'active')) {
       return { runtimeState: 'streaming' as const, taskRunStatus: 'running' as const };
     }
-    const paused = submissions.filter((submission) => submission.status === 'paused');
-    if (paused.some((submission) => submission.pausedReason === 'runtime_rejected'))
-      return {
-        runtimeState: 'error' as const,
-        taskRunStatus: 'failed' as const,
-      };
-    if (paused.some((submission) => submission.pausedReason === 'recovery_required') || providerState === 'paused') return { runtimeState: 'paused' as const, taskRunStatus: 'paused' as const };
-    if (paused.length > 0 && !paused.every((submission) => submission.pausedReason === 'user_confirmation')) return { runtimeState: 'paused' as const, taskRunStatus: 'paused' as const };
-    if (pendingRequestKind === 'user_input') return { runtimeState: 'pending_user_input' as const, taskRunStatus: 'waiting_user' as const };
-    if (pendingRequestKind === 'approval') return { runtimeState: 'pending_approval' as const, taskRunStatus: 'waiting_approval' as const };
-    if (submissions.some((submission) => submission.status === 'dispatching' || submission.status === 'active')) return { runtimeState: 'streaming' as const, taskRunStatus: 'running' as const };
+    const issue = conversationQueueIssue(submissions, context.latestPausedTurnsByConversationId.get(id));
+    if (issue === 'error') return { runtimeState: 'error' as const, taskRunStatus: 'failed' as const };
+    if (issue === 'paused') return { runtimeState: 'paused' as const, taskRunStatus: 'paused' as const };
     if (submissions.some((submission) => submission.status === 'queued')) return { runtimeState: 'queued' as const, taskRunStatus: 'running' as const };
-    // 末轮已中断且没有新的排队执行时，会话处于可继续的暂停状态；已关闭的 Provider 不再可续跑。
-    if (context.latestInterruptedTurnsByConversationId.has(conversation.id) && conversation.providerState !== 'closed') return { runtimeState: 'paused' as const, taskRunStatus: 'paused' as const };
-    return { runtimeState: 'ready' as const, taskRunStatus: 'idle' as const };
+    if (context.operationRunningConversationIds.has(id)) return { runtimeState: 'streaming' as const, taskRunStatus: 'running' as const };
+    if (conversation.providerState === 'failed' || conversation.status === 'failed' || conversation.status === 'error') return { runtimeState: 'error' as const, taskRunStatus: 'failed' as const };
+    return idle;
   }
 }
 

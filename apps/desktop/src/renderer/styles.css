@@ -10400,13 +10400,13 @@ html[data-astra-theme='dark'] .startup-failure-shell {
   margin-block-start: 1px;
 }
 
-/* 日期分栏是分组小标签而非条目：贴行首起排、字号更小、颜色更浅，组间距上大下小，与会话行明确区分。 */
+/* 日期分栏是分组小标签而非条目：贴行首起排、字号略小于会话行、字重偏重、颜色较浅但可辨认，组间距上大下小，与会话行明确区分。 */
 .macos-ai-app .session-conversation-date-group {
-  color: var(--astra-product-subtle);
-  font-size: 10px;
-  font-weight: 600;
+  color: var(--astra-product-muted);
+  font-size: 12px;
+  font-weight: 700;
   letter-spacing: 0.04em;
-  line-height: 12px;
+  line-height: 15px;
   list-style: none;
   overflow: hidden;
   padding-block: 8px 2px;
@@ -11482,6 +11482,42 @@ html[data-astra-theme='dark'] .startup-failure-shell {
   font-size: 13px;
   font-weight: 600;
   padding: 10px 12px 12px;
+}
+
+/* 项目选择浮层：列表在有限高度内滚动，创建项目作为独立操作固定在底部。 */
+.macos-ai-app .project-select-popover .astra-select-listbox {
+  max-block-size: min(340px, calc(100dvh - 220px));
+}
+.macos-ai-app .project-select-popover .astra-select-footer {
+  border-block-start: 1px solid var(--astra-product-line);
+  margin: 4px 4px 0;
+  padding-block: 5px 0;
+}
+.macos-ai-app .project-select-create-action {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  box-shadow: none;
+  color: var(--astra-brand-text);
+  cursor: pointer;
+  display: flex;
+  font-size: 12px;
+  font-weight: 640;
+  gap: 6px;
+  inline-size: 100%;
+  min-block-size: 28px;
+  padding: 3px 10px;
+  text-align: start;
+}
+.macos-ai-app .project-select-create-action:hover:not(:disabled),
+.macos-ai-app .project-select-create-action:focus-visible {
+  background: var(--astra-select-option-hover-bg);
+  outline: 0;
+}
+.macos-ai-app .project-select-create-action:disabled {
+  cursor: default;
+  opacity: 0.5;
 }
 
 /* 2026-06-18 Runtime 日志命令 rail 最终覆盖：运行中终端和日志操作统一收进紧凑 command rail，不再散成一排松散按钮。 */
@@ -27023,7 +27059,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
   }
 
   /* 分段导航使用扁平轨道，选中项依靠底色区分，不增加投影或高光。 */
-  .macos-ai-app.astra-shell :where(.project-git-tabs, .project-settings-section-tabs, .digital-employee-section-tabs, .menu-bar-usage-tabs) {
+  .macos-ai-app.astra-shell :where(.project-git-tabs, .project-settings-section-tabs, .digital-employee-section-tabs) {
     background: var(--astra-card-background) !important;
     background-image: none !important;
     border: 0 !important;

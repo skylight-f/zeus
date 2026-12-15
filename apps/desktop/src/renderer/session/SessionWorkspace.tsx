@@ -2229,6 +2229,7 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
   const [quickActionsPopoverOpen, setQuickActionsPopoverOpen] = useState(false);
   const [terminalOpen, setTerminalOpen] = useSessionTerminalVisibility(props.conversation?.projectId, navigationId);
   const [terminalMounted, setTerminalMounted] = useState(false);
+  const [terminalNewRequested, setTerminalNewRequested] = useState(false);
   const [terminalFocusRequest, setTerminalFocusRequest] = useState(0);
   const [browserLayoutWidth, setBrowserLayoutWidth] = useState(0);
   const [goalPanelOpen, setGoalPanelOpen] = useState(false);
@@ -2326,6 +2327,7 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
   /** 收起面板保留终端进程，再将焦点交还会话内的可见入口。 */
   const closeSessionTerminal = useCallback((): void => {
     setTerminalOpen(false);
+    setTerminalNewRequested(false);
     /** 先保存本次入口，再清理旧引用，避免后续关闭复用失效节点。 */
     const returnFocus = terminalReturnFocusRef.current;
     terminalReturnFocusRef.current = null;
@@ -2457,6 +2459,7 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
     setBrowserResizing(false);
     setQuickActionsPopoverOpen(false);
     setTerminalMounted(false);
+    setTerminalNewRequested(false);
     terminalReturnFocusRef.current = null;
     browserResizeActiveRef.current = false;
   }, [escapeController, navigationId]);
@@ -2585,13 +2588,17 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
     if (!terminalAvailable || projectTools.open) return;
     const handleShortcut = (event: KeyboardEvent): void => {
       if (event.target instanceof Element && event.target.closest('.session-workspace-root') !== workspaceRootRef.current) return;
-      if (event.repeat || !isSessionTerminalShortcut(event)) return;
+      if (event.defaultPrevented || event.isComposing || !isSessionTerminalShortcut(event)) return;
+      const inside = event.target instanceof Element && Boolean(event.target.closest('.session-terminal-panel'));
+      if (inside && event.shiftKey) return;
       event.preventDefault();
       event.stopPropagation();
-      if (terminalOpen) {
+      if (event.repeat) return;
+      if (terminalOpen && inside) {
         closeSessionTerminal();
         return;
       }
+      setTerminalNewRequested(event.shiftKey);
       terminalReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setTerminalMounted(true);
       setTerminalOpen(true);
@@ -3943,6 +3950,8 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
           conversationId={props.conversation.id}
           taskId={props.task?.id ?? props.conversation.taskId ?? undefined}
           focusRequest={terminalFocusRequest}
+          newRequested={terminalNewRequested}
+          onNewHandled={() => setTerminalNewRequested(false)}
           onClose={closeSessionTerminal}
         />
       ) : null}
@@ -4038,6 +4047,17 @@ function isComposerWritableForFocus(state: NativeSessionState | null, readOnly: 
   return Boolean(!readOnly && state && !state.busyOperation && state.conversationState !== 'legacy_readonly');
 }
 
+const newConversationGreetings = [
+  { 'zh-CN': '今天想做什么？', 'en-US': 'What would you like to work on?' },
+  { 'zh-CN': '我们从哪儿开始？', 'en-US': 'Where should we start?' },
+  { 'zh-CN': '有什么新点子？', 'en-US': 'Any new ideas?' },
+  { 'zh-CN': '今天想试试什么？', 'en-US': 'What would you like to try?' },
+  { 'zh-CN': '想一起解决什么难题？', 'en-US': 'What should we solve together?' },
+  { 'zh-CN': '说说你的计划吧', 'en-US': 'Tell me about your plans' },
+  { 'zh-CN': '接下来想做点什么？', 'en-US': 'What’s next?' },
+  { 'zh-CN': '有什么我能帮忙的？', 'en-US': 'How can I help?' },
+];
+
 export function NewConversationComposer(props: {
   /** 新建项目、临时和任务会话使用同一专用模型设置。 */
   inputSuggestionSettings?: ConversationComposerProps['inputSuggestionSettings'];
@@ -4072,6 +4092,7 @@ export function NewConversationComposer(props: {
   onAccepted?: () => void | Promise<void>;
 }) {
   const copy = labels[props.language];
+  const [greeting] = useState(() => newConversationGreetings[Math.floor(Math.random() * newConversationGreetings.length)]);
   const textareaRef = useRef<ComposerInputHandle | null>(null);
   /** 项目入口在切换执行项目后仍保留当前未发送的内容。 */
   const draftKey = props.owner?.kind === 'task' ? `task:${props.task?.id}` : 'project';
@@ -5041,7 +5062,7 @@ export function NewConversationComposer(props: {
                 {showWelcome ? (
                   <h1 className="session-new-conversation-heading">
                     <img src={new URL('../../../assets/icon.png', import.meta.url).href} alt="" draggable={false} />
-                    {props.language === 'zh-CN' ? '今天想做什么？' : 'What would you like to work on?'}
+                    {greeting[props.language]}
                   </h1>
                 ) : null}
                 {composer}

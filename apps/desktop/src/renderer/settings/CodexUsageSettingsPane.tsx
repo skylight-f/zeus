@@ -828,6 +828,9 @@ function UsageBreakdownTable(props: { title: string; rows: CodexLocalUsageGroup[
   const page = settingsPage(props.rows.length, requestedPage);
   /** 模型、项目和会话都按 Token 降序展示，分页不会改变排序。 */
   const rows = useMemo(() => [...props.rows].sort((left, right) => right.totalTokens - left.totalTokens || left.label.localeCompare(right.label)), [props.rows]);
+  const zh = props.language === 'zh-CN';
+  const showWrites = rows.some((row) => row.cacheWriteInputTokens > 0);
+  const maximum = rows[0]?.totalTokens || 1;
   if (props.rows.length === 0) return null;
   return (
     <section className="codex-usage-table-wrap" aria-label={props.title}>
@@ -836,32 +839,38 @@ function UsageBreakdownTable(props: { title: string; rows: CodexLocalUsageGroup[
         <table>
           <thead>
             <tr>
-              <th>{props.language === 'zh-CN' ? '名称' : 'Name'}</th>
-              <th>Token</th>
-              <th>{props.language === 'zh-CN' ? '命中率' : 'Cache hit'}</th>
-              <th>{props.language === 'zh-CN' ? '输出速率' : 'Output rate'}</th>
-              <th>{usageCostLabel(props.provider, props.language)}</th>
-              <th>{props.language === 'zh-CN' ? '覆盖率' : 'Coverage'}</th>
+              <th scope="col">{zh ? (props.showModelProvider ? '模型与相对用量' : '名称与相对用量') : 'Name & relative usage'}</th>
+              <th scope="col" data-icon-tooltip={zh ? '输出速率（Token/秒）' : 'Output tokens per second'}>{zh ? '速度' : 'Speed'}</th>
+              <th scope="col" className="usage-input">{zh ? '未缓存' : 'Uncached'}</th>
+              <th scope="col" className="usage-cache">{zh ? '缓存' : 'Cached'}</th>
+              {showWrites && <th scope="col" className="usage-write">{zh ? '缓存写入' : 'Cache writes'}</th>}
+              <th scope="col" className="usage-output">{zh ? '输出' : 'Output'}</th>
+              <th scope="col">{zh ? '总消耗' : 'Total'}</th>
+              <th scope="col">{zh ? '缓存率' : 'Cache hit'}</th>
+              <th scope="col">{usageCostLabel(props.provider, props.language)}</th>
             </tr>
           </thead>
           <tbody>
             {rows.slice((page - 1) * settingsPageSize, page * settingsPageSize).map((row) => (
               <tr key={row.id}>
-                <th scope="row" data-icon-tooltip={row.label} data-icon-tooltip-provider={props.showModelProvider || undefined}>
-                  {props.showModelProvider ? (
-                    <span className="model-provider-labelled">
-                      <ModelProviderBadge sourceId={props.provider.sourceId} sourceName={props.provider.name} />
-                      {row.label}
-                    </span>
-                  ) : (
-                    row.label
-                  )}
+                <th scope="row">
+                  <span className="usage-row-name" data-icon-tooltip={row.label}>{row.label}</span>
+                  <span className="usage-row-meta">
+                    <span className="usage-provider">{props.provider.name}</span>
+                    {row.priceCoverage !== null && <span>{zh ? '计价覆盖率' : 'Price coverage'} {formatPercent(row.priceCoverage, props.language)}</span>}
+                  </span>
+                  <progress aria-hidden="true" value={row.totalTokens} max={maximum} />
                 </th>
-                <td>{formatTokens(row.totalTokens, props.language)}</td>
-                <td>{formatPercent(row.cacheHitRate, props.language)}</td>
-                <td>{formatOutputRate(row.outputTokensPerSecond, props.language)}</td>
-                <td data-icon-tooltip={formatEstimatedCosts(row.costs, row.apiEquivalentUsd)}>{formatUsageCost(row, props.language)}</td>
-                <td>{formatPercent(row.priceCoverage, props.language)}</td>
+                <td className={row.outputTokensPerSecond === null ? undefined : 'usage-speed'} data-icon-tooltip={formatOutputRate(row.outputTokensPerSecond, props.language)}>
+                  {row.outputTokensPerSecond === null ? '—' : `${Number(row.outputTokensPerSecond.toFixed(1))}/s`}
+                </td>
+                <td className="usage-input">{formatTokens(calculateUncachedInputTokens(row), 'en-US')}</td>
+                <td className="usage-cache">{formatTokens(row.cachedInputTokens, 'en-US')}</td>
+                {showWrites && <td className="usage-write">{formatTokens(row.cacheWriteInputTokens, 'en-US')}</td>}
+                <td className="usage-output">{formatTokens(row.outputTokens, 'en-US')}</td>
+                <td><strong>{formatTokens(row.totalTokens, 'en-US')}</strong></td>
+                <td className={row.cacheHitRate === null ? undefined : 'usage-cache'}>{formatPercent(row.cacheHitRate, props.language)}</td>
+                <td data-icon-tooltip={formatEstimatedCosts(row.costs, row.apiEquivalentUsd)}><strong>{formatUsageCost(row, props.language)}</strong></td>
               </tr>
             ))}
           </tbody>

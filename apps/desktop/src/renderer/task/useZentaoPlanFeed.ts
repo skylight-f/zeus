@@ -73,8 +73,8 @@ export function useZentaoPlanFeed(client: ZentaoPlanClient | undefined, instance
   // 当前已验证实例及配置版本共同隔离数据，账号或凭据变化后重新读取。
   const instanceKey = instance ? JSON.stringify([instance.id, instance.host, instance.basePath, instance.account, instance.updatedAt]) : '';
   const loadProjects = useCallback((api: ZentaoPlanClient) => api.loadZentaoProjects(instanceId), [instanceId]);
-  const projects = usePlanResource(client, 'projects', kind && scope === 'project' ? instanceKey : '', loadProjects);
-  const project = projects.data?.find((entry) => entry.id === selection.projectId) ?? projects.data?.[0];
+  const projects = usePlanResource(client, 'projects', kind ? instanceKey : '', loadProjects);
+  const project = scope === 'project' ? (projects.data?.find((entry) => entry.id === selection.projectId) ?? projects.data?.[0]) : undefined;
   const projectId = project?.id ?? '';
   const loadExecutions = useCallback((api: ZentaoPlanClient) => api.loadZentaoExecutions(instanceId, projectId), [instanceId, projectId]);
   const includeTasks = kind === 'task' || kind === 'all';
@@ -89,6 +89,7 @@ export function useZentaoPlanFeed(client: ZentaoPlanClient | undefined, instance
     instanceId,
     project,
     executionId,
+    directory: projects.data,
     projects: projects.data,
     executions: executions.data,
     items,
@@ -96,9 +97,9 @@ export function useZentaoPlanFeed(client: ZentaoPlanClient | undefined, instance
     setScope,
     showExecution,
     truncated: Boolean(stories.data?.truncated || tasks.data?.truncated || bugs.data?.truncated),
-    loading: projects.loading || executions.loading || stories.loading || tasks.loading || bugs.loading,
-    refreshing: projects.refreshing || executions.refreshing || stories.refreshing || tasks.refreshing || bugs.refreshing,
-    failed: projects.failed || executions.failed || stories.failed || tasks.failed || bugs.failed,
+    loading: (scope === 'project' && projects.loading) || executions.loading || stories.loading || tasks.loading || bugs.loading,
+    refreshing: (scope === 'project' && projects.refreshing) || executions.refreshing || stories.refreshing || tasks.refreshing || bugs.refreshing,
+    failed: (scope === 'project' && projects.failed) || executions.failed || stories.failed || tasks.failed || bugs.failed,
     selectInstance: (value: string) => setSelection({ instanceId: value, projectId: '', executionId: '' }),
     selectProject: (value: string) => setSelection({ instanceId, projectId: value, executionId: '' }),
     selectExecution: (value: string) => setSelection({ instanceId, projectId, executionId: value }),

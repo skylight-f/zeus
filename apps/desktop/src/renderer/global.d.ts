@@ -21,8 +21,6 @@ import type {
   SaveProjectSourceFileInput,
   ThirdPartyTaskExtract,
   TrashProjectSourceEntryInput,
-  UsageModelCostBreakdown,
-  UsageModelOutputRateBreakdown,
   AstraBrowserCommand,
   AstraBrowserConversationSnapshot,
   AstraBrowserEvent,
@@ -61,21 +59,6 @@ type TaskInputResourceBridge = {
   previewUrl?: string;
   restorableText?: string;
 };
-
-/** 菜单栏主体与独立透明指标窗口之间共享的基础展示数据。 */
-type MenuBarUsageDetailBridgeBase = {
-  id: string;
-  label: string;
-  language: 'zh-CN' | 'en-US';
-  appearance: 'light' | 'dark' | 'system';
-  anchor: { x: number; y: number };
-  pinned: boolean;
-  /** 所有模型行共享同一个供应商图标，不按条目重复传输图片。 */
-  provider?: import('@astra/shared').UsageModelProviderAppearance;
-};
-
-/** 费用或模型速率明细使用可判别联合，Renderer 不猜测条目结构。 */
-type MenuBarUsageCostDetailBridgePayload = MenuBarUsageDetailBridgeBase & ({ kind: 'cost'; entries: UsageModelCostBreakdown[]; equivalentCost: boolean } | { kind: 'output-rate'; entries: UsageModelOutputRateBreakdown[] });
 
 declare global {
   interface Window {
@@ -227,26 +210,9 @@ declare global {
       onRequestingWindowForegroundChanged: (listener: (foreground: boolean) => void) => () => void;
       hideMenuBarUsage: () => Promise<{ hidden: true }>;
       updateMenuBarUsageTray: (image: { dataUrl: string; darkDataUrl: string; tooltip: string }) => Promise<void>;
-      /** 菜单栏浮窗仅随内容调整高度，原生宽度保持 360px。 */
-      resizeMenuBarUsage: (height: number) => Promise<{ width: number; height: number }>;
-      /** 在指定屏幕锚点旁打开或更新独立透明费用明细窗口。 */
-      showMenuBarUsageCostDetail: (payload: MenuBarUsageCostDetailBridgePayload) => Promise<{ shown: true }>;
-      /** 未固定时延迟关闭费用明细，允许指针跨越原生窗口间距。 */
-      scheduleHideMenuBarUsageCostDetail: () => Promise<{ scheduled: true }>;
-      /** 指针进入触发器或明细窗口时取消延迟关闭。 */
-      cancelHideMenuBarUsageCostDetail: () => Promise<{ cancelled: true }>;
-      /** 立即关闭独立费用明细窗口。 */
-      hideMenuBarUsageCostDetail: () => Promise<{ hidden: true }>;
-      /** 独立费用 Renderer 读取首次展示数据。 */
-      getMenuBarUsageCostDetail: () => Promise<MenuBarUsageCostDetailBridgePayload | null>;
-      /** 独立费用 Renderer 按真实内容请求原生尺寸和位置。 */
-      resizeMenuBarUsageCostDetail: (width: number, height: number) => Promise<{ x: number; y: number; width: number; height: number }>;
-      /** 两个相关 Renderer 同步当前明细或关闭状态。 */
-      onMenuBarUsageCostDetailChanged: (listener: (payload: MenuBarUsageCostDetailBridgePayload | null) => void) => () => void;
       onMenuBarUsageSettingsChanged: (listener: (settings: { language: 'zh-CN' | 'en-US'; appearance: 'light' | 'dark' | 'system' }) => void) => () => void;
       showMainWindowFromMenuBarUsage: () => Promise<{ shown: boolean }>;
       openMenuBarUsageSettings: (category: 'usage' | 'runtime') => Promise<{ opened: boolean; category: 'usage' | 'runtime' }>;
-      quitFromMenuBarUsage: () => Promise<{ quitting: true }>;
       /** 只读取项目已有的 worktree，切换结果复用源码工作区身份。 */
       listProjectSourceWorktrees: (projectId: string) => Promise<import('@astra/shared').ProjectSourceWorktree[]>;
       /** 查询本窗口已有工作树身份中确认消失的根目录。 */
@@ -399,6 +365,8 @@ declare global {
         lineStart?: number | null;
       }>;
       openExternalHttpsUrl: (url: string) => Promise<{ opened: boolean; url?: string; error?: string }>;
+      /** 计划页原单通过系统默认浏览器打开，返回是否成功唤起。 */
+      openThirdPartyTaskExternal: (url: string) => Promise<{ opened: boolean; url?: string; error?: string }>;
       activateRequestingWindow: () => Promise<{ activated: boolean; error?: string }>;
       /** 更新状态与侧栏共用同一声明，防止手动更新阶段在桥接层遗漏。 */
       getAutomaticUpdateIndicator: () => Promise<AutomaticUpdateIndicatorState | null>;

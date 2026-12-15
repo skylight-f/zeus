@@ -13,7 +13,7 @@ import type {
   TaskTableSortState,
   TaskType,
 } from '../apiClient.js';
-import type { NativeConversationChoice, NativeSessionState } from '../session/sessionTypes.js';
+import type { NativeConversationChoice } from '../session/sessionTypes.js';
 import { compareConversationStageUpdatedDesc } from '../session/conversationOrdering.js';
 
 export type TaskWorkspaceEmptyState = 'empty' | 'no-results' | undefined;
@@ -707,49 +707,28 @@ function parseTaskDateSortValue(value: string | undefined): number | null {
   return Number.isFinite(timestamp) ? timestamp : null;
 }
 
-export function taskAgentRunStatusFromSession(state: NativeSessionState): TaskAgentRunStatus {
-  if (state.conversationState === 'turn_failed') return 'failed';
-  if (state.queue?.state.type === 'paused' && state.queue.state.reason === 'recovery_required') return 'paused';
-  if (state.planImplementationRequests.some((request) => request.status === 'pending')) return 'waiting_user';
-  if (state.queue?.state.type === 'paused') return 'paused';
-  if (state.conversationState === 'waiting_user_input') return 'waiting_user';
-  if (state.conversationState === 'waiting_approval') return 'waiting_approval';
-  // 末轮已中断且没有新的排队或活动执行时，任务显示为可继续的已暂停状态。
-  const latestTurn = Object.values(state.turnsByProviderId)
-    .toSorted((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id))
-    .at(-1);
-  const queueBusy = state.queue?.submissions.some((submission) => ['queued', 'paused', 'dispatching', 'active'].includes(submission.status)) ?? false;
-  if (latestTurn?.status === 'interrupted' && !state.activeTurnId && !queueBusy) return 'paused';
-  if (state.conversationState === 'legacy_readonly') return 'legacy_readonly';
-  if (state.conversationState === 'native_idle' || state.conversationState === 'native_loading') return 'idle';
-  return 'running';
-}
-
 export function taskAgentRunStatusFromConversation(conversation: Pick<NativeConversationChoice, 'status' | 'stage' | 'transportKind' | 'providerState' | 'pendingRequestKind' | 'taskRunStatus'> & { readOnly?: boolean }): TaskAgentRunStatus {
   if (conversation.taskRunStatus) return conversation.taskRunStatus;
   if (conversation.transportKind !== 'codex_native') return 'legacy_readonly';
-  const providerState = `${conversation.providerState ?? ''}`.toLowerCase();
-  const recordState = conversation.status.toLowerCase();
-  if (providerState.includes('failed') || providerState.includes('error') || recordState.includes('failed') || recordState.includes('error')) return 'failed';
-  if (conversation.stage === 'waiting_user') return 'waiting_user';
-  if (conversation.stage === 'waiting_approval') return 'waiting_approval';
-  if (providerState.includes('paused') || recordState.includes('paused')) return 'paused';
-  if (conversation.pendingRequestKind === 'user_input' || providerState.includes('user_input') || providerState.includes('user input')) return 'waiting_user';
-  if (conversation.pendingRequestKind === 'approval' || providerState.includes('approval') || providerState.includes('waiting')) return 'waiting_approval';
+  if (conversation.pendingRequestKind === 'approval') return 'waiting_approval';
+  if (conversation.pendingRequestKind === 'user_input') return 'waiting_user';
+  if (conversation.providerState === 'failed' || conversation.status === 'failed' || conversation.status === 'error') return 'failed';
   return 'idle';
 }
 
 export function resolveTaskAgentRunStatus(conversations: NativeConversationChoice[], liveStatuses: Record<string, TaskAgentRunStatus>): TaskAgentRunStatus {
   const latest = resolveTaskAgentRunStatusConversation(conversations);
   if (!latest) return 'not_started';
-  const liveStatus = liveStatuses[latest.id];
-  if (liveStatus) return liveStatus;
-  return taskAgentRunStatusFromConversation(latest);
+  if (latest.archived) return 'idle';
+  const status = liveStatuses[latest.id] ?? taskAgentRunStatusFromConversation(latest);
+  if (latest.hasPendingAsyncQuestion && status !== 'waiting_approval') return 'waiting_user';
+  return latest.operationAgentRunning && status === 'idle' ? 'running' : status;
 }
 
 export function resolveTaskAgentRunStatusConversation(conversations: NativeConversationChoice[]): NativeConversationChoice | undefined {
   if (conversations.length === 0) return undefined;
-  return [...conversations].sort(compareConversationStageUpdatedDesc)[0];
+  const sorted = [...conversations].sort(compareConversationStageUpdatedDesc);
+  return sorted.find((conversation) => !conversation.archived) ?? sorted[0];
 }
 
 /** 优先显示当前配置的名称，缺少配置时使用内置中文名称。 */

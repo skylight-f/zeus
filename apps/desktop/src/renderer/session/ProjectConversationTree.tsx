@@ -18,7 +18,8 @@ import { ShieldCheckIcon as ShieldCheck } from '@phosphor-icons/react/dist/csr/S
 import { WarningIcon as Warning } from '@phosphor-icons/react/dist/csr/Warning';
 import { WarningCircleIcon as WarningCircle } from '@phosphor-icons/react/dist/csr/WarningCircle';
 import type { NativeConversationChoice, NativeSessionState } from './sessionTypes.js';
-import { canResumeTerminalTurn, selectLatestTurn } from './sessionSelectors.js';
+import { hasUnfinishedConversationTurn } from './conversationQueuePresentation.js';
+import { selectConversationQueueIssue } from './sessionSelectors.js';
 import { compareConversationWorkStartedDesc, parseModelRef } from '@astra/shared';
 import type { SessionUiLanguage } from './ThreadItemView.js';
 import { conversationDisplayTitle } from './conversationDisplayTitle.js';
@@ -96,7 +97,7 @@ const labels = {
     workspaceMode: { worktree: '工作树', direct: '项目目录' },
     connecting: '正在连接',
     reconnecting: '正在重连',
-    paused: '处理已暂停',
+    paused: '任务已暂停，等待恢复',
     queued: '待发送',
     streaming: '正在响应',
     pending_approval: '等待批准',
@@ -121,7 +122,7 @@ const labels = {
     workspaceMode: { worktree: 'Worktree', direct: 'Project folder' },
     connecting: 'Connecting',
     reconnecting: 'Reconnecting',
-    paused: 'Processing paused',
+    paused: 'Task paused, waiting to resume',
     queued: 'Queued',
     streaming: 'Responding',
     pending_approval: 'Approval required',
@@ -617,6 +618,7 @@ function ConversationRowState(props: { conversation: NativeConversationChoice; r
 /** 会话行和项目汇总使用相同的运行态、未读提示及文案。 */
 function conversationStatusPresentation(conversation: NativeConversationChoice, runtimeState: ConversationTreeRuntimeState, language: SessionUiLanguage): { status: ConversationStatusIconKind; label: string } | null {
   const runStatus = taskRunStatusFromConversationTreeState(runtimeState);
+  if (runStatus === 'paused') return { status: runStatus, label: labels[language].paused };
   if (runStatus !== 'idle') {
     return { status: runStatus, label: taskAgentRunStatusLabels[language][runStatus] };
   }
@@ -741,31 +743,27 @@ function flattenProjectConversations(project: ProjectConversationGroup, normaliz
 
 /** 将当前已连接 controller 的权威状态映射为全局 source tree 的可读状态。 */
 export function conversationTreeRuntimeStateFromSession(state: NativeSessionState): ConversationTreeRuntimeState {
+  if (state.conversationState === 'legacy_readonly') return 'legacy_readonly';
+  if (state.snapshot?.archived || state.snapshot?.providerState === 'closed' || state.snapshot?.providerState === 'archived' || (state.queue?.state.type === 'paused' && state.queue.state.reason === 'provider_archived')) return 'ready';
+  // 回复和审批只依据仍待处理的请求。队列的 waiting 可能是解决请求前的快照。
+  const pending = state.pendingRequests.find((request) => {
+    if (request.status !== 'pending' || (request.turnId && state.terminalTurnIds[request.turnId])) return false;
+    // 实时请求可能仍携带本地轮次 ID，而终态事件使用原生 ID。
+    const providerTurnId = request.payload.turnId;
+    return typeof providerTurnId !== 'string' || !state.terminalTurnIds[providerTurnId];
+  });
+  if (pending) return pending.type === 'request_user_input' || pending.type === 'userInput' ? 'pending_user_input' : 'pending_approval';
+  if (state.planImplementationRequests.some((request) => request.status === 'pending') || hasPendingAsyncQuestion(state)) return 'pending_user_input';
+
+  // 工具单次报错不能盖过未结束的任务。反过来，终态回执应覆盖迟到的活动快照。
+  const queue = state.queue;
+  const activeSubmission = queue?.submissions.some((submission) => (submission.status === 'dispatching' || submission.status === 'active') && (!submission.providerTurnId || !state.terminalTurnIds[submission.providerTurnId]));
+  if (hasUnfinishedConversationTurn(state) || activeSubmission || state.conversationState === 'starting_turn') return 'streaming';
+  if (!state.activeTurnId && (state.conversationState === 'active_prework' || state.conversationState === 'active_final_answer')) return 'streaming';
+  const issue = selectConversationQueueIssue(state);
+  if (issue) return issue;
+  if (queue?.submissions.some((submission) => submission.status === 'queued')) return 'queued';
   if (state.conversationState === 'turn_failed') return 'error';
-  // 侧栏表达会话本身的运行态，不表达当前窗口读取本地快照或建立实时订阅的短暂状态。
-  // 读取、连接、重连失败都属于当前窗口的瞬时 transport，不再污染全局会话树状态。
-  if (state.snapshot?.providerState === 'archived' || (state.queue?.state.type === 'paused' && state.queue.state.reason === 'provider_archived')) {
-    return (state.queue?.submissions.length ?? 0) > 0 ? 'queued' : 'ready';
-  }
-  if (state.queue?.state.type === 'paused' && state.queue.state.reason === 'recovery_required') return 'paused';
-  if (state.planImplementationRequests.some((request) => request.status === 'pending')) return 'pending_user_input';
-  const pendingRequest = state.pendingRequests.find((request) => request.status === 'pending');
-  if (pendingRequest?.type === 'request_user_input' || pendingRequest?.type === 'userInput' || state.conversationState === 'waiting_user_input') return 'pending_user_input';
-  if (pendingRequest || state.conversationState === 'waiting_approval') return 'pending_approval';
-  if (hasPendingAsyncQuestion(state)) return 'pending_user_input';
-  if (state.queue?.state.type === 'paused') return 'paused';
-  if (
-    state.conversationState === 'starting_turn' ||
-    state.conversationState === 'active_prework' ||
-    state.conversationState === 'active_final_answer' ||
-    state.conversationState === 'interrupt_confirm' ||
-    state.conversationState === 'interrupting'
-  )
-    return 'streaming';
-  // 已入队但尚未开始轮次的提交仍会执行，侧栏继续显示进行中。
-  if (state.queue?.submissions.some((submission) => submission.status === 'queued')) return 'queued';
-  // 末轮已中断且没有新的排队或活动执行时，会话处于可继续的暂停状态，与列表投影一致。
-  if (selectLatestTurn(state.turnsByProviderId)?.status === 'interrupted' && canResumeTerminalTurn(state)) return 'paused';
   return 'ready';
 }
 
@@ -774,16 +772,9 @@ export function conversationTreeRuntimeStateFromConversation(
 ): ConversationTreeRuntimeState {
   if (conversation.listRuntimeState) return conversation.listRuntimeState;
   if (conversation.transportKind !== 'codex_native') return 'legacy_readonly';
-  const providerState = `${conversation.providerState ?? ''}`.toLocaleLowerCase();
-  const recordState = conversation.status.toLocaleLowerCase();
-  if (providerState.includes('failed') || providerState.includes('error') || recordState.includes('failed') || recordState.includes('error')) return 'error';
-  if (conversation.stage === 'waiting_user') return 'pending_user_input';
-  if (conversation.stage === 'waiting_approval') return 'pending_approval';
-  if (providerState.includes('paused') || recordState.includes('paused')) return 'paused';
-  if (conversation.pendingRequestKind === 'user_input') return 'pending_user_input';
   if (conversation.pendingRequestKind === 'approval') return 'pending_approval';
-  if (providerState.includes('user_input')) return 'pending_user_input';
-  if (providerState.includes('waiting')) return 'pending_approval';
+  if (conversation.pendingRequestKind === 'user_input') return 'pending_user_input';
+  if (conversation.providerState === 'failed' || conversation.status === 'failed' || conversation.status === 'error') return 'error';
   return 'ready';
 }
 

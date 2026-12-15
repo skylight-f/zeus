@@ -1808,6 +1808,7 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
   const ownsCodexAppServerManager = options.codexAppServerManager === undefined;
   const codexNativeEnabled = !readOnlyValidation && options.codexNativeEnabled !== false;
   const conversationChoiceQueries = new ConversationChoiceQueryApplication({
+    plans: conversationPlanActions,
     snapshots: conversationSnapshotV2,
     projects,
     tasks,
@@ -2135,6 +2136,7 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
   const officialCodexConversationDiscovery = officialCodexHistoryAvailable
     ? createOfficialCodexConversationDiscovery({
         home: officialCodexHome,
+        archiveRemovedThread: (input) => codexNativeCoordinator.archiveRemovedThread(input),
         db,
         projects,
         conversations,

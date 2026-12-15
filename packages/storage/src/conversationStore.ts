@@ -1528,9 +1528,16 @@ export class ConversationRepository {
     return (this.db.get<{ count: number }>(`SELECT changes() AS count`)?.count ?? 0) === 1;
   }
 
-  /** 侧边栏状态聚合只读取会话主记录，不加载消息正文。 */
-  listUnarchivedRecords(): AstraConversationRecord[] {
-    return this.db.select<DbConversationRow>(`SELECT ${selectConversationFields} FROM conversations WHERE archived = 0 AND listing_scope = 'ordinary' ORDER BY updated_at DESC, id DESC`).map(mapConversationRow);
+  /** 聚合范围与项目会话列表一致。自动化收件箱只计入自己的项目。 */
+  listUnarchivedRecords(projectIds: readonly string[]): AstraConversationRecord[] {
+    return this.db
+      .select<DbConversationRow>(
+        `SELECT ${selectConversationFields} FROM conversations
+        WHERE archived = 0 AND project_id IN (SELECT value FROM json_each(?))
+          AND listing_scope = CASE WHEN project_id = ? THEN 'automation_inbox' ELSE 'ordinary' END`,
+        [JSON.stringify(projectIds), automationWorkspaceId],
+      )
+      .map(mapConversationRow);
   }
 
   /** 会话选择列表只读取主记录，避免为每条会话加载完整消息正文。 */
@@ -2185,25 +2192,23 @@ export class ConversationTurnRepository {
     return this.db.select<DbConversationTurnRow>(`SELECT * FROM conversation_turns WHERE conversation_id = ? ORDER BY created_at, id`, [conversationId]).map(mapConversationTurnRow);
   }
 
-  /** 列表投影批量取每个会话最新一轮已中断的轮次；只有整体末轮仍停留在中断的会话才返回。 */
-  listLatestInterruptedTurnsByProject(projectId: string): AstraConversationTurnRecord[] {
-    return this.db
-      .select<DbConversationTurnRow>(
-        `SELECT turn.*
-           FROM conversation_turns turn
-           JOIN conversations conversation ON conversation.id = turn.conversation_id
-          WHERE conversation.project_id = ?
-            AND turn.status = 'interrupted'
-            AND turn.provider_turn_id IS NOT NULL
-            AND NOT EXISTS (
-              SELECT 1 FROM conversation_turns newer
-               WHERE newer.conversation_id = turn.conversation_id
-                 AND (newer.created_at > turn.created_at OR (newer.created_at = turn.created_at AND newer.id > turn.id))
-            )
-          ORDER BY turn.created_at, turn.id`,
-        [projectId],
-      )
-      .map(mapConversationTurnRow);
+  /** 导航只读取当前线程尚未结束的轮次。暂停必须仍是末轮，已封存线程不参与聚合。 */
+  listCurrentActivity(): Pick<AstraConversationTurnRecord, 'conversationId' | 'status' | 'providerTurnId' | 'completedAt'>[] {
+    return this.db.select(
+      `SELECT turn.conversation_id AS conversationId, turn.status, turn.provider_turn_id AS providerTurnId, turn.completed_at AS completedAt
+         FROM conversation_turns turn
+         JOIN conversations conversation ON conversation.id = turn.conversation_id
+        WHERE conversation.archived = 0
+          AND turn.status IN ('dispatching', 'running', 'waiting', 'paused')
+          AND turn.completed_at IS NULL
+          AND (conversation.agent_kind <> 'codex' OR conversation.provider_thread_id IS NULL OR turn.provider_thread_id = conversation.provider_thread_id)
+          AND (turn.provider_turn_id IS NOT NULL OR turn.native_run_id IS NOT NULL)
+          AND (turn.status <> 'paused' OR NOT EXISTS (
+            SELECT 1 FROM conversation_turns newer
+             WHERE newer.conversation_id = turn.conversation_id
+               AND (newer.created_at > turn.created_at OR (newer.created_at = turn.created_at AND newer.id > turn.id))
+          ))`,
+    );
   }
 
   /** 启动恢复只枚举尚未产生计划操作的计划轮次，避免逐会话读取全部历史轮次和提交。 */
@@ -2709,6 +2714,22 @@ export class ConversationSubmissionRepository {
     return this.listByConversation(conversationId).some(isInFlightSubmission);
   }
 
+  /** 状态标识不加载用户输入，也不把旧线程或已结束轮次残留的活动提交当作正在执行。 */
+  listQueueActivity(): Pick<AstraConversationSubmissionRecord, 'conversationId' | 'status' | 'providerTurnId' | 'pausedReason'>[] {
+    return this.db.select(
+      `SELECT s.conversation_id AS conversationId, s.status, s.provider_turn_id AS providerTurnId, s.paused_reason AS pausedReason
+         FROM conversation_submissions s JOIN conversations c ON c.id = s.conversation_id
+        WHERE c.archived = 0 AND s.status IN ('queued','dispatching','active','paused')
+          AND COALESCE(json_extract(s.input_json, '$.expertRound'), 0) <> 1
+          AND (s.provider_turn_id IS NULL OR NOT EXISTS (
+            SELECT 1 FROM conversation_turns t
+             WHERE t.conversation_id = s.conversation_id AND t.provider_turn_id = s.provider_turn_id
+               AND (t.completed_at IS NOT NULL OR t.status IN ('completed','failed','interrupted')
+                 OR (c.agent_kind = 'codex' AND c.provider_thread_id IS NOT NULL AND t.provider_thread_id <> c.provider_thread_id))
+          ))`,
+    );
+  }
+
   listRecoverable(): AstraConversationSubmissionRecord[] {
     return this.db
       .select<DbConversationSubmissionRow>(
@@ -3119,6 +3140,20 @@ export class ConversationServerRequestRepository {
     return this.db.select<DbConversationServerRequestRow>(`SELECT * FROM conversation_server_requests WHERE status = 'pending' ORDER BY created_at, id`).map(mapConversationServerRequestRow);
   }
 
+  /** 轮次终态可能先于审批关闭通知。仅过滤导航提示，不改请求记录和授权判断。 */
+  listPendingForDisplay(): Pick<AstraConversationServerRequestRecord, 'conversationId' | 'requestKind'>[] {
+    return this.db.select(
+      `SELECT r.conversation_id AS conversationId, r.request_kind AS requestKind
+         FROM conversation_server_requests r
+         JOIN conversations c ON c.id = r.conversation_id
+         LEFT JOIN conversation_turns t ON t.id = r.turn_id AND t.conversation_id = r.conversation_id
+        WHERE r.status = 'pending' AND c.archived = 0
+          AND (t.id IS NULL OR (t.completed_at IS NULL AND t.status NOT IN ('completed','failed','interrupted')
+            AND (c.agent_kind <> 'codex' OR c.provider_thread_id IS NULL OR c.provider_thread_id = t.provider_thread_id)))
+        ORDER BY r.created_at, r.id`,
+    );
+  }
+
   /** 问题创建与回答只更新同一张问答卡，不形成普通用户输入边界。 */
   private registerRequestTranscript(record: AstraConversationServerRequestRecord): void {
     this.transcript.registerSource({
@@ -3165,6 +3200,11 @@ export class ConversationPlanActionRepository {
   getById(id: string): AstraConversationPlanActionRecord | undefined {
     const row = this.db.get<DbConversationPlanActionRow>(`SELECT * FROM conversation_plan_actions WHERE id = ?`, [id]);
     return row ? mapConversationPlanActionRow(row) : undefined;
+  }
+
+  /** 计划确认与普通提问分表保存，状态列表只需要仍在等待确认的会话身份。 */
+  pendingConversationIds(): Set<string> {
+    return new Set(this.db.select<{ conversation_id: string }>("SELECT DISTINCT conversation_id FROM conversation_plan_actions WHERE status = 'pending'").map((row) => row.conversation_id));
   }
 
   getLatestPending(conversationId: string): AstraConversationPlanActionRecord | undefined {

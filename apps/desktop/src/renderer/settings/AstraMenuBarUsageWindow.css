@@ -1,10 +1,7 @@
-/* 与基础层同样的顺序声明；无论哪个 CSS chunk 先注入，覆盖层始终胜出。 */
-@layer usage-base, usage-mac;
-@layer usage-mac {
-@scope (:root[data-native-menu-bar-usage]) {
-  :scope:has(.menu-bar-usage-root),
-  body:has(.menu-bar-usage-root),
-  #root:has(.menu-bar-usage-root) {
+@scope (:root:has(.menu-bar-usage-root)) {
+  :scope,
+  body,
+  #root {
     inline-size: 100%;
     block-size: 100%;
     min-block-size: 0;
@@ -14,25 +11,36 @@
   }
 
   .menu-bar-usage-root {
-    --usage-bg: rgb(251 251 252 / 97%);
-    --usage-panel: rgb(255 255 255 / 76%);
-    --usage-panel-strong: rgb(255 255 255 / 94%);
-    --usage-text: #202126;
-    --usage-muted: #747780;
-    --usage-faint: #9699a2;
-    --usage-line: rgb(20 22 28 / 9%);
-    --usage-edge: rgb(20 22 28 / 14%);
+    color-scheme: light;
+    --usage-bg: light-dark(#fbfbfc, #232326);
+    --usage-panel: light-dark(rgb(255 255 255 / 52%), rgb(255 255 255 / 8%));
+    --usage-panel-strong: light-dark(rgb(255 255 255 / 68%), rgb(255 255 255 / 10%));
+    --usage-text: light-dark(#29292c, #f2f2f7);
+    --usage-muted: light-dark(#515156, #c6c6cb);
+    --usage-faint: light-dark(#88888d, #929297);
+    --usage-line: light-dark(rgb(0 0 0 / 7%), rgb(255 255 255 / 10%));
+    --usage-edge: light-dark(rgb(0 0 0 / 22%), rgb(255 255 255 / 20%));
     --usage-accent: var(--astra-brand-primary);
-    --usage-accent-soft: color-mix(in srgb, var(--astra-brand-primary) 10%, white);
-    --usage-danger: #b64949;
+    --usage-accent-strong: var(--astra-brand-text);
+    --usage-accent-secondary: var(--astra-brand-highlight);
+    --usage-accent-soft: color-mix(in srgb, var(--astra-brand-primary) 12%, transparent);
+    --usage-accent-border: color-mix(in srgb, var(--astra-brand-primary) 34%, transparent);
+    --usage-progress-track: color-mix(in srgb, var(--astra-brand-primary) 10%, transparent);
+    --usage-warning: light-dark(#a25c00, #ffb340);
+    --usage-danger: light-dark(#ff453a, #ff9393);
+    --usage-radius-control: 8px;
+    --usage-radius-card: 8px;
+    --usage-radius-pill: 999px;
+    position: relative;
+    isolation: isolate;
     box-sizing: border-box;
     inline-size: 100%;
     block-size: 100%;
-    /* 缩小浮窗外侧留白，让固定宽度更多用于内容。 */
-    padding: 12px 10px;
+    padding: 14px;
+    border-radius: 22px;
+    background: var(--usage-bg);
     color: var(--usage-text);
-    color-scheme: light;
-    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
     font-size: 13px;
     font-synthesis: none;
     text-rendering: optimizeLegibility;
@@ -40,35 +48,16 @@
   }
 
   .menu-bar-usage-root[data-appearance='dark'] {
-    --usage-bg: rgb(35 35 38 / 97%);
-    --usage-panel: rgb(255 255 255 / 5%);
-    --usage-panel-strong: rgb(255 255 255 / 9%);
-    --usage-text: #f3f3f5;
-    --usage-muted: #a7a8b0;
-    --usage-faint: #858690;
-    --usage-line: rgb(255 255 255 / 10%);
-    --usage-edge: rgb(255 255 255 / 15%);
-    --usage-accent: var(--astra-brand-primary);
-    --usage-accent-soft: color-mix(in srgb, var(--astra-brand-primary) 18%, transparent);
-    --usage-danger: #ff9393;
     color-scheme: dark;
   }
 
-  @media (prefers-color-scheme: dark) {
-    .menu-bar-usage-root[data-appearance='system'] {
-      --usage-bg: rgb(35 35 38 / 97%);
-      --usage-panel: rgb(255 255 255 / 5%);
-      --usage-panel-strong: rgb(255 255 255 / 9%);
-      --usage-text: #f3f3f5;
-      --usage-muted: #a7a8b0;
-      --usage-faint: #858690;
-      --usage-line: rgb(255 255 255 / 10%);
-      --usage-edge: rgb(255 255 255 / 15%);
-      --usage-accent: var(--astra-brand-primary);
-      --usage-accent-soft: color-mix(in srgb, var(--astra-brand-primary) 18%, transparent);
-      --usage-danger: #ff9393;
-      color-scheme: dark;
-    }
+  .menu-bar-usage-root[data-appearance='system'] {
+    color-scheme: light dark;
+  }
+
+  /* 仅原生浮窗由系统绘制玻璃背景，窗内明细始终保留实底。 */
+  .menu-bar-usage-root[data-native-popover='true'] {
+    background: light-dark(transparent, rgb(0 0 0 / 65%));
   }
 
   .menu-bar-usage-root *,
@@ -91,7 +80,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    min-block-size: 28px;
+    min-block-size: 30px;
+    padding: 0;
     margin-block-end: 8px;
   }
 
@@ -103,6 +93,8 @@
   }
 
   .menu-bar-usage-identity strong {
+    color: var(--usage-text);
+    letter-spacing: -0.015em;
     font-size: 14px;
     font-weight: 730;
   }
@@ -333,8 +325,8 @@
   .menu-bar-usage-provider-list {
     display: grid;
     overflow: hidden;
-    border: 0;
-    border-radius: var(--usage-radius-card, 12px);
+    border: 1px solid var(--usage-line);
+    border-radius: var(--usage-radius-card);
     background: var(--usage-panel);
   }
 
@@ -457,7 +449,7 @@
   }
 
   .menu-bar-usage-provider-value {
-    max-inline-size: 102px;
+    max-inline-size: 116px;
     text-align: end;
   }
 
@@ -667,6 +659,12 @@
     font-weight: 600;
   }
 
+  /* 三列费用表为模型名和用量保留空间，避免长单价挤压两侧。 */
+  .menu-bar-usage-cost-detail thead th:first-child:nth-last-child(3),
+  .menu-bar-usage-cost-detail thead th:nth-child(3) {
+    inline-size: 26%;
+  }
+
   .menu-bar-usage-bars {
     display: grid;
     gap: 5px;
@@ -791,79 +789,6 @@
     }
   }
 
-  /* 底层为原生 Liquid Glass，不叠加实色或整窗 opacity。 */
-  .menu-bar-usage-root {
-    --usage-bg: transparent;
-    --usage-panel: rgb(255 255 255 / 52%);
-    --usage-panel-strong: rgb(255 255 255 / 68%);
-    --usage-text: #29292c;
-    --usage-muted: #515156;
-    --usage-faint: #88888d;
-    --usage-line: rgb(0 0 0 / 7%);
-    --usage-edge: rgb(0 0 0 / 22%);
-    --usage-accent: var(--astra-brand-primary);
-    --usage-accent-strong: var(--astra-brand-text);
-    --usage-accent-secondary: var(--astra-brand-highlight);
-    --usage-accent-soft: color-mix(in srgb, var(--astra-brand-primary) 12%, transparent);
-    --usage-accent-border: color-mix(in srgb, var(--astra-brand-primary) 34%, transparent);
-    --usage-progress-track: color-mix(in srgb, var(--astra-brand-primary) 10%, transparent);
-    --usage-warning: #a25c00;
-    --usage-danger: #ff453a;
-    --usage-radius-control: 8px;
-    --usage-radius-card: 8px;
-    --usage-radius-pill: 999px;
-    position: relative;
-    isolation: isolate;
-    padding: 14px;
-    /* 在浅色桌面上保留深色文字对比度，圆角外仍由系统玻璃绘制。 */
-    border-radius: 22px;
-    background: var(--usage-glass-tint, transparent);
-    color: var(--usage-text);
-  }
-  /* 原生 NSPopover 在网页外绘制箭头，网页只保留内容内边距。 */
-  .menu-bar-usage-root::before,
-  .menu-bar-usage-root::after {
-    content: none;
-  }
-  .menu-bar-usage-root[data-appearance='dark'] {
-    --usage-bg: transparent;
-    --usage-glass-tint: rgb(0 0 0 / 65%);
-    --usage-panel: rgb(255 255 255 / 8%);
-    --usage-panel-strong: rgb(255 255 255 / 10%);
-    --usage-text: #f2f2f7;
-    --usage-muted: #c6c6cb;
-    --usage-faint: #929297;
-    --usage-line: rgb(255 255 255 / 10%);
-    --usage-edge: rgb(255 255 255 / 20%);
-    --usage-accent-soft: color-mix(in srgb, var(--astra-brand-primary) 12%, transparent);
-    --usage-warning: #ffb340;
-  }
-  @media (prefers-color-scheme: dark) {
-    .menu-bar-usage-root[data-appearance='system'] {
-      --usage-bg: transparent;
-      --usage-glass-tint: rgb(0 0 0 / 65%);
-      --usage-panel: rgb(255 255 255 / 8%);
-      --usage-panel-strong: rgb(255 255 255 / 10%);
-      --usage-text: #f2f2f7;
-      --usage-muted: #c6c6cb;
-      --usage-faint: #929297;
-      --usage-line: rgb(255 255 255 / 10%);
-      --usage-edge: rgb(255 255 255 / 20%);
-      --usage-accent-soft: color-mix(in srgb, var(--astra-brand-primary) 12%, transparent);
-      --usage-warning: #ffb340;
-    }
-  }
-  .menu-bar-usage-surface {
-    background: transparent;
-  }
-  .menu-bar-usage-header {
-    min-block-size: 30px;
-    padding: 0;
-  }
-  .menu-bar-usage-identity strong {
-    color: var(--usage-text);
-    letter-spacing: -0.015em;
-  }
   .menu-bar-usage-root button:hover:not(:disabled) {
     background: var(--usage-accent-soft);
   }
@@ -886,11 +811,6 @@
   }
   .menu-bar-usage-freshness[data-stale='true'] {
     color: var(--usage-warning);
-  }
-  .menu-bar-usage-provider-list {
-    border: 1px solid var(--usage-line);
-    border-radius: var(--usage-radius-card);
-    background: var(--usage-panel);
   }
 
   .menu-bar-usage-range {
@@ -927,34 +847,4 @@
     margin-block-start: 4px;
     font-size: 10px;
   }
-
-  /* 基础层已全局化，以下覆盖抵消 Windows 实色材质在原生玻璃浮窗上的残留。 */
-  .menu-bar-usage-root:not(.menu-bar-usage-cost-detail-window-root) {
-    background: var(--usage-glass-tint, transparent);
-  }
-  .menu-bar-usage-root,
-  .menu-bar-usage-root[data-appearance='system'] {
-    --usage-panel: rgb(255 255 255 / 52%);
-    --usage-panel-strong: rgb(255 255 255 / 68%);
-    --usage-line: rgb(0 0 0 / 7%);
-    --usage-edge: rgb(0 0 0 / 22%);
-    --usage-accent-soft: color-mix(in srgb, var(--astra-brand-primary) 12%, transparent);
-  }
-  .menu-bar-usage-actions button:not(.menu-bar-usage-primary-action) {
-    background: transparent;
-    color: var(--usage-muted);
-  }
-  .menu-bar-usage-root button:focus-visible {
-    box-shadow: none;
-    border-color: transparent;
-    outline: 2px solid var(--usage-accent);
-    outline-offset: 2px;
-  }
-  /* 窗内明细使用系统原生 popover 定位，不继承独立明细窗口的内边距与阴影。 */
-  .menu-bar-usage-cost-detail-window-root,
-  .menu-bar-usage-cost-detail-window {
-    padding: 0;
-    box-shadow: none;
-  }
-}
 }

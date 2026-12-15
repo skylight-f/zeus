@@ -64,6 +64,7 @@ export interface AppShellBridgeWindow {
     onRequestingWindowForegroundChanged?: (listener: (foreground: boolean) => void) => () => void;
     openSource?: (source: SourceOpenRequest) => Promise<SourceOpenResult>;
     openExternalHttpsUrl?: (url: string) => Promise<ExternalHttpsOpenResult>;
+    openThirdPartyTaskExternal?: (url: string) => Promise<ExternalHttpsOpenResult>;
     activateRequestingWindow?: () => Promise<RequestingWindowActivationResult>;
     getAutomaticUpdateIndicator?: () => Promise<AutomaticUpdateIndicatorState | null>;
     openAutomaticUpdateIndicator?: () => Promise<{ opened: boolean }>;
@@ -111,6 +112,12 @@ export async function openExternalHttpsUrlInMain(input: { astra: AppShellBridgeW
   if (!url) return { opened: false, error: 'external_url_not_allowed' };
   if (!input.astra?.openExternalHttpsUrl) return { opened: false, error: 'external_open_unavailable' };
   return input.astra.openExternalHttpsUrl(url);
+}
+
+/** 计划页原单在 Renderer 只提交地址，由 Main 校验后用系统默认浏览器打开。 */
+export async function openThirdPartyTaskExternalInMain(input: { astra: AppShellBridgeWindow['astra']; url: unknown }): Promise<ExternalHttpsOpenResult> {
+  if (!input.astra?.openThirdPartyTaskExternal) return { opened: false, error: 'external_open_unavailable' };
+  return input.astra.openThirdPartyTaskExternal(typeof input.url === 'string' ? input.url : '');
 }
 
 /** 外部登录完成后只激活发起请求的受信 Astra 窗口；非 Electron 预览环境安全降级。 */

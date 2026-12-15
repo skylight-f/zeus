@@ -14,8 +14,10 @@ type Language = AppShellSettings['appLanguage'];
 type Appearance = AppShellSettings['appearance'];
 type UsageClient = Pick<DashboardClient, 'loadUsageOverview' | 'subscribeEvents'>;
 
-// 使用主进程提供的运行名称，让开发、测试和正式应用与状态栏提示保持一致。
-const applicationName = new URLSearchParams(window.location.search).get('applicationName')?.trim() || distributionAppName;
+// 两端共用界面。原生浮窗由系统提供玻璃背景，隐藏时仍需绘制菜单栏额度。
+const parameters = new URLSearchParams(window.location.search);
+const nativePopover = parameters.get('nativePopover') === '1';
+const applicationName = parameters.get('applicationName')?.trim() || distributionAppName;
 
 const overviewRangeOrder: UsageOverviewRange[] = ['today', '7d', '30d', 'all'];
 const snapshotStorageKey = 'zeus.menu-bar-usage.snapshot';
@@ -158,37 +160,47 @@ export function MenuBarUsageWindow(props: { client: UsageClient; language: Langu
   );
 
   useEffect(() => {
-    void load('if-stale');
-    // 浮窗在后台也持续更新状态栏，用户无需先点击才看到额度。
-    const refreshTimer = window.setInterval(() => void load('if-stale'), 60_000);
-    /** 同一批用量通知只请求一次；请求中出现新变化则在完成后再读。 */
-    let dirty = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    // 托盘窗口隐藏时只记录变化，原生菜单栏的额度图标则需要持续更新。
+    const canRefresh = () => nativePopover || (document.visibilityState === 'visible' && (!window.astra || document.hasFocus()));
     let disposed = false;
+    let dirty = false;
+    let refresh: 'if-stale' | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const schedule = () => {
-      if (disposed || timer || !dirty) return;
-      timer = setTimeout(() => {
-        timer = undefined;
-        if (disposed || !dirty) return;
-        if (requestRef.current) {
-          void requestRef.current.finally(schedule);
-          return;
-        }
-        dirty = false;
-        // 通知只读快照。发起刷新会再次发布同类通知，形成循环。
-        void load().finally(schedule);
-      }, 150);
+      if (disposed || timer || !dirty || !canRefresh()) return;
+      timer = setTimeout(
+        () => {
+          timer = undefined;
+          if (disposed || !canRefresh()) return;
+          if (requestRef.current) {
+            void requestRef.current.finally(schedule);
+            return;
+          }
+          dirty = false;
+          const requestedRefresh = refresh;
+          refresh = undefined;
+          void load(requestedRefresh).finally(schedule);
+        },
+        refresh ? 0 : 150,
+      );
     };
     const unsubscribe = props.client.subscribeEvents(
       (event) => {
-        if (event.type === 'usage.changed' || event.type === 'codex.usage.changed') {
-          dirty = true;
-          schedule();
-        }
+        // 通知只读快照，避免刷新再次发出用量通知。
+        if (event.type !== 'usage.changed' && event.type !== 'codex.usage.changed') return;
+        dirty = true;
+        schedule();
       },
       () => undefined,
     );
-    const refreshWhenShown = () => void load('if-stale');
+    const refreshWhenShown = () => {
+      if (!canRefresh()) return;
+      dirty = true;
+      refresh = 'if-stale';
+      schedule();
+    };
+    refreshWhenShown();
+    const refreshTimer = nativePopover ? window.setInterval(refreshWhenShown, 60_000) : undefined;
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       if (document.querySelector('.menu-bar-usage-cost-detail:popover-open, .menu-bar-usage-provider-select:open')) return;
@@ -196,6 +208,7 @@ export function MenuBarUsageWindow(props: { client: UsageClient; language: Langu
       void window.astra?.hideMenuBarUsage?.();
     };
     window.addEventListener('focus', refreshWhenShown);
+    document.addEventListener('visibilitychange', refreshWhenShown);
     window.addEventListener('keydown', closeOnEscape);
     return () => {
       disposed = true;
@@ -203,6 +216,7 @@ export function MenuBarUsageWindow(props: { client: UsageClient; language: Langu
       window.clearInterval(refreshTimer);
       unsubscribe();
       window.removeEventListener('focus', refreshWhenShown);
+      document.removeEventListener('visibilitychange', refreshWhenShown);
       window.removeEventListener('keydown', closeOnEscape);
     };
   }, [load, props.client]);
@@ -241,7 +255,7 @@ export function MenuBarUsageWindow(props: { client: UsageClient; language: Langu
   const selectedProvider = providers.find((provider) => provider.providerId === selection) ?? null;
   const trayProvider = selectedProvider ?? snapshot?.providers.find((provider) => provider.providerId === 'codex') ?? snapshot?.providers[0] ?? null;
   useEffect(() => {
-    if (!window.astra?.updateMenuBarUsageTray) return;
+    if (!nativePopover || !window.astra?.updateMenuBarUsageTray) return;
     let cancelled = false;
     void renderClassicTray(trayProvider, !hasLoaded || Boolean(error), surfaceSettings.language)
       .then((image) => {
@@ -261,6 +275,7 @@ export function MenuBarUsageWindow(props: { client: UsageClient; language: Langu
     <main
       className="menu-bar-usage-root"
       data-appearance={surfaceSettings.appearance}
+      data-native-popover={nativePopover}
       lang={surfaceSettings.language}
       aria-label={surfaceSettings.language === 'zh-CN' ? `${applicationName} 菜单栏用量浮窗` : `${applicationName} menu bar usage`}
     >

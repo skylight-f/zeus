@@ -387,31 +387,12 @@ export function createDesktopApi(transport: DesktopTransport) {
     /** 收起菜单栏用量窗口。 */
     hideMenuBarUsage: () => transport.invoke('astra:menu-bar-usage:hide'),
     updateMenuBarUsageTray: (image: unknown) => transport.invoke('astra:menu-bar-usage:tray', image),
-    /** 将内容高度交给主进程校验，菜单栏浮窗宽度保持不变。 */
-    resizeMenuBarUsage: (height: number) => transport.invoke('astra:menu-bar-usage:resize', height),
     /** 可见刻度订阅只影响本窗口的采集生命周期，由 Electron 提供。 */
     subscribeConversationAudio: transport.kind === 'electron-ipc' ? (active: boolean) => transport.invoke('astra:conversation-audio:subscribe', active) : undefined,
     /** 输入仅包含频谱能量和音量，不包含音频样本。 */
     onConversationAudioFrame: transport.kind === 'electron-ipc' ? (listener: (frame: { hzPerBin: number; rms: number; powers: string }) => void) => transport.subscribe('astra:conversation-audio:frame', listener) : undefined,
     /** 采集不可用时刻度恢复静态样式。 */
     onConversationAudioUnavailable: transport.kind === 'electron-ipc' ? (listener: () => void) => transport.subscribe('astra:conversation-audio:unavailable', listener) : undefined,
-    /** 在鼠标屏幕锚点旁显示独立透明费用明细窗口。 */
-    showMenuBarUsageCostDetail: (input: unknown) => transport.invoke('astra:menu-bar-usage:cost-detail-show', input),
-    /** 指针离开触发器或明细窗口时延迟关闭。 */
-    scheduleHideMenuBarUsageCostDetail: () => transport.invoke('astra:menu-bar-usage:cost-detail-schedule-hide'),
-    /** 指针进入任一关联窗口时取消延迟关闭。 */
-    cancelHideMenuBarUsageCostDetail: () => transport.invoke('astra:menu-bar-usage:cost-detail-cancel-hide'),
-    /** 点击取消固定、Escape 或外部点击时立即关闭。 */
-    hideMenuBarUsageCostDetail: () => transport.invoke('astra:menu-bar-usage:cost-detail-hide'),
-    /** 独立费用明细 Renderer 读取当前展示数据。 */
-    getMenuBarUsageCostDetail: () => transport.invoke('astra:menu-bar-usage:cost-detail-get'),
-    /** 独立费用窗口按内容请求真实原生尺寸。 */
-    resizeMenuBarUsageCostDetail: (width: number, height: number) => transport.invoke('astra:menu-bar-usage:cost-detail-resize', width, height),
-    /** 菜单栏主体和独立明细窗口同步当前展开内容。 */
-    onMenuBarUsageCostDetailChanged: (listener: (payload: unknown) => void) => {
-      const handler = (payload: unknown) => listener(payload);
-      return transport.subscribe('astra:menu-bar-usage:cost-detail-changed', handler);
-    },
     /** 订阅菜单栏用量窗口的设置变化。 */
     onMenuBarUsageSettingsChanged: (listener: (settings: unknown) => void) => {
       const handler = (settings: unknown) => listener(settings);
@@ -421,8 +402,6 @@ export function createDesktopApi(transport: DesktopTransport) {
     showMainWindowFromMenuBarUsage: () => transport.invoke('astra:menu-bar-usage:show-main'),
     /** 从菜单栏用量窗口打开设置。 */
     openMenuBarUsageSettings: (category: 'usage' | 'runtime') => transport.invoke('astra:menu-bar-usage:open-settings', category),
-    /** 从菜单栏用量窗口请求退出应用。 */
-    quitFromMenuBarUsage: () => transport.invoke('astra:menu-bar-usage:quit'),
     /** 查询和选择项目的源码工作树。 */
     listProjectSourceWorktrees: (projectId: string) => transport.invoke('astra:project-source:list-worktrees', projectId),
     /** 返回当前窗口已授权身份中，磁盘上已消失的根目录。 */
@@ -589,6 +568,8 @@ export function createDesktopApi(transport: DesktopTransport) {
     openSource: (source: unknown) => transport.invoke('astra:open-source', source),
     /** 通过系统浏览器打开经宿主校验的 HTTPS 地址。 */
     openExternalHttpsUrl: (url: string) => transport.invoke('astra:open-external-https-url', url),
+    /** 通过系统默认浏览器打开计划页的第三方任务原单。 */
+    openThirdPartyTaskExternal: (url: string) => transport.invoke('astra:third-party-task:open-external', url),
     /** 按用户操作激活发起请求的窗口。 */
     activateRequestingWindow: () => transport.invoke('astra:activate-requesting-window'),
     /** 读取自动更新提示状态。 */

@@ -301,10 +301,10 @@ async function renderWithClient(
 }
 
 async function renderMenuBarUsageWithClient(client: DashboardClient): Promise<void> {
-  const macPopover = new URLSearchParams(window.location.search).get('nativePopover') === '1';
-  // 共享组件在模块顶层读取该标记识别平台，必须先于动态 import 设置。
-  document.documentElement.toggleAttribute('data-native-menu-bar-usage', macPopover);
-  const [{ MenuBarUsageWindow }, appShellSettings] = await Promise.all([import('./settings/MenuBarUsageWindow.js'), client.settings.loadAppShellSettings().catch(() => ({ appLanguage: 'zh-CN' as const, appearance: 'system' as const }))]);
+  const [{ MenuBarUsageWindow }, appShellSettings] = await Promise.all([
+    import('./settings/AstraMenuBarUsageWindow.js'),
+    client.settings.loadAppShellSettings().catch(() => ({ appLanguage: 'zh-CN' as const, appearance: 'system' as const })),
+  ]);
   const root = document.getElementById('root');
   if (!root) throw new Error('Astra renderer root element is missing');
   initializeWindowAccent('accentColor' in appShellSettings ? appShellSettings.accentColor : undefined);
@@ -319,30 +319,6 @@ async function renderMenuBarUsageWithClient(client: DashboardClient): Promise<vo
       </RendererErrorBoundary>
       <ApplicationErrorDialogHost language={errorLanguage} />
     </ModelProviderAppearanceScope>,
-  );
-}
-
-/** 独立用量明细只依赖主进程桥接数据，不启动 Dashboard API 客户端。 */
-async function renderMenuBarUsageCostDetail(): Promise<void> {
-  const [{ MenuBarUsageCostDetailWindow }, initialPayload = null] = await Promise.all([import('./settings/MenuBarUsageWindow.js'), window.astra?.getMenuBarUsageCostDetail?.()]);
-  /** 独立窗口使用自己的透明 surface，避免继承菜单栏主体尺寸。 */
-  const root = document.getElementById('root');
-  if (!root) throw new Error('Astra renderer root element is missing');
-  document.body.dataset.surface = 'menu-bar-usage-cost-detail';
-  /** 首次悬停可能在窗口加载完成前结束；无载荷时保持空白并等待下一次主进程广播。 */
-  const initialLanguage = initialPayload?.language ?? startupLanguage;
-  if (initialPayload) document.title = initialPayload.label;
-  startupLanguage = initialLanguage;
-  /** 错误界面语言与当前明细语言保持一致。 */
-  const errorLanguage = initialLanguage === 'zh-CN' ? 'zh-CN' : 'en';
-  createRoot(root).render(
-    <>
-      <RendererErrorBoundary appLanguage={initialLanguage} onFatalError={(error) => reportSurfaceFatalError(error, errorLanguage, 'MenuBarUsageCostDetailWindow')}>
-        <MenuBarUsageCostDetailWindow initialPayload={initialPayload} />
-        <RendererBootstrapReady />
-      </RendererErrorBoundary>
-      <ApplicationErrorDialogHost language={errorLanguage} />
-    </>,
   );
 }
 
@@ -510,11 +486,6 @@ async function hydrateRenderer(): Promise<void> {
   if (!window.astra?.getLocalServerConfig) throw new Error('Electron 本地桥接未就绪');
   const parameters = new URLSearchParams(window.location.search);
   const surface = parameters.get('surface');
-  /** 明细窗口不依赖本地服务或数据库迁移，避免无关启动状态阻塞短时悬浮展示。 */
-  if (surface === 'menu-bar-usage-cost-detail') {
-    await renderMenuBarUsageCostDetail();
-    return;
-  }
   await waitForConversationStoreMigration();
   showStartupStep(2, startupLanguage === 'zh-CN' ? '正在准备项目和会话' : 'Preparing projects and chats');
   // App 模块与宿主就绪检查并行；会话缓存只在选择会话后读取。
@@ -737,17 +708,8 @@ const startupElapsedTimer = window.setInterval(() => {
 hydrateRendererWithExecutionHostRecovery()
   .catch((error: unknown) => {
     const surface = new URLSearchParams(window.location.search).get('surface');
-    const auxiliarySurface = surface === 'menu-bar-usage' || surface === 'menu-bar-usage-cost-detail' || surface === 'task-git-delivery' || surface === 'project-git-diff';
-    console.error(
-      surface === 'menu-bar-usage'
-        ? 'Astra menu bar usage hydration failed'
-        : surface === 'menu-bar-usage-cost-detail'
-          ? 'Astra menu bar usage cost detail hydration failed'
-          : surface === 'task-git-delivery'
-            ? 'Astra task Git delivery hydration failed'
-            : 'Astra dashboard hydration failed',
-      error,
-    );
+    const auxiliarySurface = surface === 'menu-bar-usage' || surface === 'task-git-delivery' || surface === 'project-git-diff';
+    console.error(surface === 'menu-bar-usage' ? 'Astra menu bar usage hydration failed' : surface === 'task-git-delivery' ? 'Astra task Git delivery hydration failed' : 'Astra dashboard hydration failed', error);
     renderStartupFailure(error);
     if (!auxiliarySurface) window.astra?.reportRendererBootstrapReady?.();
   })

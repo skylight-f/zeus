@@ -1,5 +1,7 @@
 /* 紧凑入口保留可点击面积，角标不挤压工具栏。 */
 .macos-ai-app.astra-shell .automation-notification-trigger {
+  anchor-name: --astra-notification-trigger;
+  margin-block-start: auto;
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -46,14 +48,17 @@
   pointer-events: none;
   white-space: nowrap;
 }
-/* 原生顶层表面继承主题；视口约束防止窄窗溢出。 */
+/* 弹窗贴在铃铛左侧并与其底边对齐，宽高受左上方可用空间限制。 */
 .automation-notification-popover {
   position: fixed;
+  position-anchor: --astra-notification-trigger;
+  position-area: left span-top;
+  place-self: end;
   inset: auto;
-  margin: 0;
+  margin: 8px 8px 0;
   padding: 0;
-  width: min(380px, calc(100vw - 16px));
-  max-height: min(520px, calc(100dvh - 16px));
+  width: min(380px, calc(100% - 16px));
+  max-height: min(520px, calc(100% - 8px));
   box-sizing: border-box;
   border: 1px solid var(--astra-card-border);
   border-radius: 10px;

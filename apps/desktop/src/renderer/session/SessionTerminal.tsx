@@ -19,6 +19,7 @@ import type {
   AstraRealtimeEvent,
 } from '../apiClient.js';
 
+import { TerminalPanes, useTerminalSplit } from '../features/runtime/TerminalPanes.js';
 import { TerminalTabs } from '../features/runtime/TerminalTabs.js';
 import { VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
 import { observeTerminalTheme, terminalDisplayOptions } from '../features/runtime/terminalPresentation.js';
@@ -74,12 +75,12 @@ export interface SessionTerminalPanelProps {
   conversationId: string;
   taskId?: string;
   focusRequest: number;
+  newRequested: boolean;
+  onNewHandled: () => void;
   onClose: () => void;
 }
 
 interface TerminalSurfaceHandle {
-  sessionId: string;
-  focus(): void;
   refresh(): void;
   write(event: AstraRealtimeEvent): void;
 }
@@ -130,14 +131,14 @@ const terminalCopy = {
 } as const;
 
 export function SessionTerminalPanel(props: SessionTerminalPanelProps) {
-  /** 搜索独立于会话输入队列，只访问当前显示实例的缓冲区。 */
-  const search = useTerminalSearch();
   /** 标签与输出面板共享的唯一标识。 */
   const panelId = useId();
   const copy = terminalCopy[props.language];
   const [phase, setPhase] = useState<TerminalPanelPhase>({ kind: 'loading' });
   const [sessions, setSessions] = useState<AiRuntimeSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const search = useTerminalSearch(activeSessionId, props.visible, props.focusRequest);
+  const split = useTerminalSplit(sessions, activeSessionId);
   const [starting, setStarting] = useState(false);
   const [closingSessionId, setClosingSessionId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -158,7 +159,7 @@ export function SessionTerminalPanel(props: SessionTerminalPanelProps) {
   /** 每个会话保留最近一次实际字符网格，标签切换时不回退到默认尺寸。 */
   const sessionSizesRef = useRef(new Map<string, { cols: number; rows: number }>());
   const resizeStateRef = useRef<{ pointerId: number; startCoordinate: number; startSize: number } | null>(null);
-  const activeSurfaceRef = useRef<TerminalSurfaceHandle | null>(null);
+  const surfacesRef = useRef(new Map<string, TerminalSurfaceHandle>());
   const mountedRef = useRef(true);
   const loadRevisionRef = useRef(0);
   const startInFlightRef = useRef(false);
@@ -178,7 +179,7 @@ export function SessionTerminalPanel(props: SessionTerminalPanelProps) {
         return;
       }
       const terminals = runtimeSessions.filter((session) => !session.archived && isIntegratedTerminalSession(session) && terminalSessionCanReattach(session.status)).slice(0, maximumTerminalTabs);
-      setSessions(terminals);
+      setSessions(terminals.slice().reverse());
       setActiveSessionId((current) => (current && terminals.some((session) => session.id === current) ? current : (terminals[0]?.id ?? null)));
       setPhase({ kind: 'ready', shellAllowed: projectConfig.security.allowShell });
     } catch (loadError) {
@@ -214,7 +215,7 @@ export function SessionTerminalPanel(props: SessionTerminalPanelProps) {
         const sessionId = typeof event.payload.sessionId === 'string' ? event.payload.sessionId : null;
         if (!sessionId) return;
         if (event.type === 'runtime.session.output' || event.type === 'runtime.session.error') {
-          if (activeSurfaceRef.current?.sessionId === sessionId) activeSurfaceRef.current.write(event);
+          surfacesRef.current.get(sessionId)?.write(event);
           return;
         }
         if (event.type !== 'runtime.session.ended' && event.type !== 'runtime.session.stopped') return;
@@ -226,18 +227,14 @@ export function SessionTerminalPanel(props: SessionTerminalPanelProps) {
               : session,
           ),
         );
-        if (activeSurfaceRef.current?.sessionId === sessionId) activeSurfaceRef.current.refresh();
+        surfacesRef.current.get(sessionId)?.refresh();
       },
       (connectionState) => {
-        if (connectionState === 'connected') activeSurfaceRef.current?.refresh();
+        if (connectionState === 'connected') surfacesRef.current.forEach((surface) => surface.refresh());
       },
     );
     return () => unsubscribe?.();
   }, [props.client]);
-
-  useEffect(() => {
-    if (props.visible) activeSurfaceRef.current?.focus();
-  }, [props.focusRequest, props.visible]);
 
   useEffect(() => {
     const panel = panelRef.current;
@@ -251,8 +248,9 @@ export function SessionTerminalPanel(props: SessionTerminalPanelProps) {
     return () => observer.disconnect();
   }, []);
 
-  const registerSurface = useCallback((surface: TerminalSurfaceHandle | null): void => {
-    activeSurfaceRef.current = surface;
+  const registerSurface = useCallback((id: string, surface: TerminalSurfaceHandle | null): void => {
+    if (surface) surfacesRef.current.set(id, surface);
+    else surfacesRef.current.delete(id);
   }, []);
 
   /** 记录终端本地适配后的实际字符网格。 */
@@ -260,57 +258,63 @@ export function SessionTerminalPanel(props: SessionTerminalPanelProps) {
     sessionSizesRef.current.set(sessionId, size);
   }, []);
 
-  const startTerminal = useCallback(async (): Promise<void> => {
-    if (startInFlightRef.current || phase.kind !== 'ready') return;
-    startInFlightRef.current = true;
-    setStarting(true);
-    setError(null);
-    try {
-      let shellAllowed = phase.shellAllowed;
-      if (!shellAllowed) {
-        if (!props.client.enableProjectShell) throw new Error(copy.permissionUnavailable);
-        const config = await props.client.enableProjectShell(props.projectId);
-        shellAllowed = config.security.allowShell;
-        if (!shellAllowed) throw new Error(copy.permissionUnavailable);
-        if (mountedRef.current) setPhase({ kind: 'ready', shellAllowed: true });
+  const startTerminal = useCallback(
+    async (splitFrom?: string): Promise<void> => {
+      if (startInFlightRef.current || closeInFlightRef.current || sessions.length >= maximumTerminalTabs || phase.kind !== 'ready') return;
+      startInFlightRef.current = true;
+      setStarting(true);
+      setError(null);
+      try {
+        let shellAllowed = phase.shellAllowed;
+        if (!shellAllowed) {
+          if (!props.client.enableProjectShell) throw new Error(copy.permissionUnavailable);
+          const config = await props.client.enableProjectShell(props.projectId);
+          shellAllowed = config.security.allowShell;
+          if (!shellAllowed) throw new Error(copy.permissionUnavailable);
+          if (mountedRef.current) setPhase({ kind: 'ready', shellAllowed: true });
+        }
+        /** 必须先等面板动画结束再创建 PTY，否则 zsh 会先按默认列数绘制一次 prompt。 */
+        const terminalSize = await measureTerminalSize(bodyRef.current, splitFrom ? position : undefined);
+        const request: Omit<StartRuntimeSessionRequest, 'confirmationId'> = {
+          projectId: props.projectId,
+          conversationId: props.conversationId,
+          ...(props.taskId ? { taskId: props.taskId } : {}),
+          command: integratedTerminalCommand,
+          args: [...integratedTerminalArgs],
+          cols: terminalSize.cols,
+          rows: terminalSize.rows,
+        };
+        const confirmation = await props.client.createRuntimeConfirmation({
+          action: 'start_generic_session',
+          reason: `用户在会话终端中确认启动项目 Shell：${props.projectName}`,
+          session: request,
+        });
+        const confirmed = await props.client.confirmRuntimeOperation(confirmation.id);
+        const session = await props.client.startRuntimeSession({ ...request, confirmationId: confirmed.id });
+        if (mountedRef.current) {
+          sessionSizesRef.current.set(session.id, terminalSize);
+          setSessions((current) => [...current.filter((candidate) => candidate.id !== session.id), session]);
+          if (splitFrom) split.join(splitFrom, session.id);
+          setActiveSessionId(session.id);
+        }
+      } catch (startError) {
+        if (mountedRef.current) setError(terminalErrorMessage(startError, props.language, copy.startupFailed));
+      } finally {
+        startInFlightRef.current = false;
+        if (mountedRef.current) setStarting(false);
       }
-      /** 必须先等面板动画结束再创建 PTY，否则 zsh 会先按默认列数绘制一次 prompt。 */
-      const terminalSize = await measureTerminalSize(bodyRef.current);
-      const request: Omit<StartRuntimeSessionRequest, 'confirmationId'> = {
-        projectId: props.projectId,
-        conversationId: props.conversationId,
-        ...(props.taskId ? { taskId: props.taskId } : {}),
-        command: integratedTerminalCommand,
-        args: [...integratedTerminalArgs],
-        cols: terminalSize.cols,
-        rows: terminalSize.rows,
-      };
-      const confirmation = await props.client.createRuntimeConfirmation({
-        action: 'start_generic_session',
-        reason: `用户在会话终端中确认启动项目 Shell：${props.projectName}`,
-        session: request,
-      });
-      const confirmed = await props.client.confirmRuntimeOperation(confirmation.id);
-      const session = await props.client.startRuntimeSession({ ...request, confirmationId: confirmed.id });
-      if (mountedRef.current) {
-        sessionSizesRef.current.set(session.id, terminalSize);
-        setSessions((current) => [session, ...current.filter((candidate) => candidate.id !== session.id)].slice(0, maximumTerminalTabs));
-        setActiveSessionId(session.id);
-      }
-    } catch (startError) {
-      if (mountedRef.current) setError(terminalErrorMessage(startError, props.language, copy.startupFailed));
-    } finally {
-      startInFlightRef.current = false;
-      if (mountedRef.current) setStarting(false);
-    }
-  }, [copy.permissionUnavailable, copy.startupFailed, phase, props.client, props.conversationId, props.language, props.projectId, props.projectName, props.taskId]);
+    },
+    [copy.permissionUnavailable, copy.startupFailed, phase, position, sessions.length, split.join, props.client, props.conversationId, props.language, props.projectId, props.projectName, props.taskId],
+  );
 
   useEffect(() => {
-    if (!props.visible || phase.kind !== 'ready' || !phase.shellAllowed || sessions.length > 0 || startInFlightRef.current) return;
-    if (autoStartAttemptRef.current === props.projectId) return;
+    if (!props.visible || phase.kind === 'loading') return;
+    if (props.newRequested) props.onNewHandled();
+    if (phase.kind !== 'ready' || !phase.shellAllowed || startInFlightRef.current) return;
+    if (!props.newRequested && (sessions.length > 0 || autoStartAttemptRef.current === props.projectId)) return;
     autoStartAttemptRef.current = props.projectId;
     void startTerminal();
-  }, [phase, props.projectId, props.visible, sessions.length, startTerminal]);
+  }, [phase, props.newRequested, props.onNewHandled, props.projectId, props.visible, sessions.length, startTerminal]);
 
   function requestCloseSession(session: AiRuntimeSession): void {
     if (!terminalSessionIsLive(session.status)) {
@@ -342,8 +346,11 @@ export function SessionTerminalPanel(props: SessionTerminalPanelProps) {
     const index = sessions.findIndex((session) => session.id === sessionId);
     if (index < 0) return;
     const next = sessions.filter((session) => session.id !== sessionId);
-    setSessions(next);
-    setActiveSessionId((current) => (current === sessionId ? (next[Math.min(Math.max(index, 0), Math.max(next.length - 1, 0))]?.id ?? null) : current));
+    sessionSizesRef.current.delete(sessionId);
+    const sibling = split.pair?.includes(sessionId) ? split.pair.find((id) => id !== sessionId) : undefined;
+    split.separate(sessionId);
+    setSessions((current) => current.filter((session) => session.id !== sessionId));
+    setActiveSessionId((current) => (current === sessionId ? (sibling ?? next[Math.min(Math.max(index, 0), Math.max(next.length - 1, 0))]?.id ?? null) : current));
     if (next.length === 0) {
       autoStartAttemptRef.current = null;
       props.onClose();
@@ -416,6 +423,7 @@ export function SessionTerminalPanel(props: SessionTerminalPanelProps) {
     /** 两种停靠方向互相切换，不创建或结束后台进程。 */
     const next = right ? 'bottom' : 'right';
     setPosition(next);
+    search.focus();
     try {
       window.localStorage.setItem(positionStorageKey, next);
     } catch {
@@ -500,9 +508,19 @@ export function SessionTerminalPanel(props: SessionTerminalPanelProps) {
           language={props.language}
           visible={props.visible}
           starting={starting}
-          newDisabled={starting || Boolean(closingSessionId) || phase.kind !== 'ready' || sessions.length >= maximumTerminalTabs}
+          newDisabled={starting || Boolean(closingSessionId) || phase.kind !== 'ready' || !phase.shellAllowed || sessions.length >= maximumTerminalTabs}
           closingId={closingSessionId}
           closeDisabled={starting || Boolean(closingSessionId)}
+          pair={split.pair}
+          stacked={right}
+          onSplit={() => {
+            if (!activeSessionId) return;
+            if (split.pair) {
+              split.separate(activeSessionId);
+              search.focus();
+            } else void startTerminal(activeSessionId);
+          }}
+          onFocusTerminal={search.focus}
           onSelect={setActiveSessionId}
           onNew={() => startTerminal()}
           onClose={requestCloseSession}
@@ -550,19 +568,21 @@ export function SessionTerminalPanel(props: SessionTerminalPanelProps) {
             }
           />
         ) : activeSession ? (
-          <TerminalViewport
-            key={activeSession.id}
-            client={props.client}
-            language={props.language}
-            session={activeSession}
-            initialSize={sessionSizesRef.current.get(activeSession.id) ?? interactiveTerminalInitialSize}
-            focusRequest={props.focusRequest}
-            registerSurface={registerSurface}
-            bindSearch={search.bind}
-            onSizeChange={rememberTerminalSize}
-            onStatusChange={(status) => updateSessionStatus(activeSession.id, status)}
-            onError={setError}
-          />
+          <TerminalPanes panes={split.panes} activeId={activeSessionId} stacked={right} language={props.language} onSelect={setActiveSessionId} onFocusTerminal={search.focus}>
+            {(session) => (
+              <TerminalViewport
+                client={props.client}
+                language={props.language}
+                session={session}
+                initialSize={sessionSizesRef.current.get(session.id) ?? interactiveTerminalInitialSize}
+                registerSurface={registerSurface}
+                bindSearch={search.bind}
+                onSizeChange={rememberTerminalSize}
+                onStatusChange={(status) => updateSessionStatus(session.id, status)}
+                onError={setError}
+              />
+            )}
+          </TerminalPanes>
         ) : phase.shellAllowed ? (
           <TerminalEmptyState
             icon={error ? <WarningCircle aria-hidden="true" /> : <CircleNotch className="session-terminal-spinner" aria-hidden="true" />}
@@ -599,8 +619,7 @@ function TerminalViewport(props: {
   language: 'zh-CN' | 'en-US';
   session: AiRuntimeSession;
   initialSize: { cols: number; rows: number };
-  focusRequest: number;
-  registerSurface: (surface: TerminalSurfaceHandle | null) => void;
+  registerSurface: (id: string, surface: TerminalSurfaceHandle | null) => void;
   /** 搜索插件绑定后由显示实例清理，保持现有终端身份。 */
   bindSearch: ReturnType<typeof useTerminalSearch>['bind'];
   onSizeChange: (sessionId: string, size: { cols: number; rows: number }) => void;
@@ -663,7 +682,7 @@ function TerminalViewport(props: {
         terminal.loadAddon(fitAddon);
         terminalRef.current = terminal;
         terminal.open(hostRef.current);
-        disposeSearch = props.bindSearch(terminal);
+        disposeSearch = props.bindSearch(props.session.id, terminal);
         const dataSubscription = terminal.onData((value) => {
           /** 用户输入前先提交最新尺寸，保证输入与 resize 在同一队列中有序执行。 */
           flushPendingResize();
@@ -675,8 +694,6 @@ function TerminalViewport(props: {
         const disposeTheme = observeTerminalTheme(terminal, hostRef.current);
 
         const surface: TerminalSurfaceHandle = {
-          sessionId: props.session.id,
-          focus: () => terminal.focus(),
           refresh: () => void refresh(false),
           write: (event) => {
             if (hydrating) {
@@ -686,7 +703,7 @@ function TerminalViewport(props: {
             writeRealtimeEvent(terminal, event, seenLogIds);
           },
         };
-        props.registerSurface(surface);
+        props.registerSurface(props.session.id, surface);
 
         /** 取消尚未稳定的远端尺寸，不影响 xterm 已完成的本地适配。 */
         function cancelPendingResize(): void {
@@ -794,7 +811,6 @@ function TerminalViewport(props: {
           }
           hydrating = false;
           scheduleFit();
-          terminal.focus();
         }
 
         void refresh(true).finally(() => {
@@ -813,7 +829,7 @@ function TerminalViewport(props: {
 
     return () => {
       disposed = true;
-      props.registerSurface(null);
+      props.registerSurface(props.session.id, null);
       disposeSearch?.();
       disposeBindings?.();
       io.dispose();
@@ -828,10 +844,6 @@ function TerminalViewport(props: {
   useEffect(() => {
     if (terminalRef.current) terminalRef.current.options.disableStdin = !terminalSessionIsLive(props.session.status);
   }, [props.session.status]);
-
-  useEffect(() => {
-    terminalRef.current?.focus();
-  }, [props.focusRequest]);
 
   return <div ref={hostRef} className="astra-terminal-screen" aria-label={copy.terminalAria} data-terminal-status={props.session.status} />;
 }
@@ -878,7 +890,7 @@ function waitForTerminalLayout(container: HTMLElement): Promise<void> {
 }
 
 /** 在创建 PTY 前用真实 xterm 字体与边框测出首屏字符网格。 */
-async function measureTerminalSize(container: HTMLElement | null): Promise<{ cols: number; rows: number }> {
+async function measureTerminalSize(container: HTMLElement | null, splitPosition?: TerminalPosition): Promise<{ cols: number; rows: number }> {
   if (!container) return interactiveTerminalInitialSize;
   await waitForTerminalLayout(container);
   const bounds = container.getBoundingClientRect();
@@ -891,8 +903,8 @@ async function measureTerminalSize(container: HTMLElement | null): Promise<{ col
   host.style.position = 'fixed';
   host.style.left = '-10000px';
   host.style.top = '0';
-  host.style.width = `${Math.round(bounds.width)}px`;
-  host.style.height = `${Math.round(bounds.height)}px`;
+  host.style.width = `${Math.round(splitPosition === 'bottom' ? (bounds.width - 1) / 2 : bounds.width)}px`;
+  host.style.height = `${Math.round(splitPosition === 'right' ? (bounds.height - 1) / 2 : bounds.height)}px`;
   host.style.visibility = 'hidden';
   host.style.pointerEvents = 'none';
   document.body.append(host);
@@ -1084,7 +1096,7 @@ export function isIntegratedTerminalSession(session: Pick<AiRuntimeSession, 'com
 }
 
 export function isSessionTerminalShortcut(event: Pick<KeyboardEvent, 'altKey' | 'code' | 'ctrlKey' | 'key' | 'metaKey' | 'shiftKey'>): boolean {
-  return event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && (event.code === 'Backquote' || event.key === '`');
+  return event.ctrlKey && !event.metaKey && !event.altKey && (event.code === 'Backquote' || event.key === '`');
 }
 
 /** 只接受明确保存的底部选择；缺失、损坏或不可读取时默认右侧。 */

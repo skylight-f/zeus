@@ -17,7 +17,13 @@ import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useR
 import { reuseConversationQueryValue } from '../conversations/conversationQueryReuse.js';
 import type { GlobalAgentSettingsHandle } from '../../settings/GlobalAgentSettingsPane.js';
 import { type AutomaticUpdateIndicatorState, loadAutomaticUpdateIndicatorFromMain } from '../../appShellBridge.js';
-import { type ConversationTreeRuntimeState, conversationTreeRuntimeStateFromConversation, conversationTreeRuntimeStateFromSession, type ProjectConversationGroup } from '../../session/ProjectConversationTree.js';
+import {
+  type ConversationTreeRuntimeState,
+  conversationTreeRuntimeStateFromConversation,
+  conversationTreeRuntimeStateFromSession,
+  taskRunStatusFromConversationTreeState,
+  type ProjectConversationGroup,
+} from '../../session/ProjectConversationTree.js';
 import { createNativeConversationStartEnvelopeManager, createProjectConversationStartEnvelopeManager, preloadCodexConversationCapabilities, type SessionWorkspaceTask } from '../../session/SessionWorkspace.js';
 import { conversationStartClientCommandTypes, forgetConversationStartCommandRequest } from '../conversations/conversationStartCommandClient.js';
 import type { CodexConversationCapabilities, CodexTaskPushCapabilities, NativeConversationChoice, NativeSessionState, SessionConversationOwner, StartTaskModelPushRequest } from '../../session/sessionTypes.js';
@@ -31,7 +37,7 @@ import { useGitFeatureController } from '../git/useGitFeatureController.js';
 import { useProjectFeatureController } from '../projects/useProjectFeatureController.js';
 import { useSettingsFeatureController } from '../settings/useSettingsFeatureController.js';
 import { useTaskFeatureController } from '../tasks/useTaskFeatureController.js';
-import { defaultTaskTableEnumSortOrders, filterVisibleTasks, normalizeTaskTableColumnPreferences, resolveTaskManagementStatus, taskAgentRunStatusFromConversation, taskAgentRunStatusFromSession } from '../../task/taskWorkspaceModel.js';
+import { defaultTaskTableEnumSortOrders, filterVisibleTasks, normalizeTaskTableColumnPreferences, resolveTaskManagementStatus, taskAgentRunStatusFromConversation } from '../../task/taskWorkspaceModel.js';
 import { reportApplicationError, useApplicationErrorDialog } from '../../ui/ApplicationErrorDialog.js';
 import type { StorageRecoveryFaultState } from '../../storageRecoveryError.js';
 import { createSessionOperationId } from '../../sessionOperationIdentity.js';
@@ -1401,7 +1407,7 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
       }
       const runtimeState = conversationTreeRuntimeStateFromSession(state);
       setNativeConversationRuntimeStates((current) => (current[conversationId] === runtimeState ? current : { ...current, [conversationId]: runtimeState }));
-      const taskRunStatus = taskAgentRunStatusFromSession(state);
+      const taskRunStatus = taskRunStatusFromConversationTreeState(runtimeState);
       setNativeConversationTaskRunStatuses((current) =>
         current[conversationId] === taskRunStatus
           ? current

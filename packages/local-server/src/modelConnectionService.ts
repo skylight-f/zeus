@@ -96,7 +96,8 @@ export interface ModelConnectionService {
   saveModelReasoningOptions(id: string, modelId: string, input: ModelReasoningOverrideInput | null): Promise<ModelConnectionRecord>;
   /** 逐档体检：对清单里每个档位各发一次真实请求并比较思考用量；只出证据，不写配置。 */
   auditModelReasoningLevels(id: string, modelId: string): Promise<ReasoningLevelAuditResult>;
-  refreshModels(id: string): Promise<ModelCatalogRefreshResult>;
+  /** 先只读获取候选目录，调用返回的函数时才写入连接。 */
+  prepareModelRefresh(id: string): Promise<() => Promise<ModelCatalogRefreshResult>>;
   /** 对已启用模型真实探测一次，用观测结果替换静态能力声明。 */
   probeModels(id: string): Promise<ModelCapabilityProbeSummary>;
   diagnose(id: string): Promise<ModelConnectionDiagnostic>;
@@ -278,15 +279,12 @@ export function createModelConnectionService(options: {
         headers: { Accept: 'application/json', Authorization: `Bearer ${apiKey}` },
         signal: controller.signal,
       });
-      if (response.status === 401 || response.status === 403) {
-        throw serviceError(`ASTRA_MODEL_HTTP_${response.status}`, `模型目录请求被拒绝，HTTP ${response.status}。`, 502);
-      }
-      if (!response.ok)
-        throw Object.assign(serviceError('ASTRA_MODEL_CATALOG_REQUEST_FAILED', `模型目录请求失败，HTTP ${response.status}。`, 502), { cause: { code: `ASTRA_MODEL_HTTP_${response.status}`, message: `HTTP ${response.status}` } });
+      if (!response.ok) throw serviceError(`ASTRA_MODEL_HTTP_${response.status}`, `模型目录请求失败，HTTP ${response.status}。`, 502);
       let payload: unknown;
       try {
         payload = await response.json();
-      } catch {
+      } catch (error) {
+        if (controller.signal.aborted) throw error;
         throw serviceError('ASTRA_MODEL_CATALOG_RESPONSE_INVALID', '模型目录没有返回有效的 JSON。', 502);
       }
       if (!isRecord(payload) || !Array.isArray(payload.data)) throw serviceError('ASTRA_MODEL_CATALOG_RESPONSE_INVALID', '模型目录没有返回兼容的 data 数组。', 502);
@@ -375,19 +373,22 @@ export function createModelConnectionService(options: {
       await requireConnection(id);
       return (await options.secretStore.getSecret(modelConnectionSecretAccount(id))) ?? null;
     },
-    async refreshModels(id) {
+    async prepareModelRefresh(id) {
       const connection = await requireConnection(id);
       const modelIds = await fetchModelIds(connection);
       assertConnectionUnchanged(connection);
       const thinkingFormat = connection.templateId === 'custom' ? 'openai' : modelConnectionTemplates[connection.templateId].thinkingFormat;
       const sync = syncDiscoveredModels(connection.models, modelIds, thinkingFormat, { templateId: connection.templateId, baseUrl: connection.baseUrl });
-      const updated = await saveConnection(connection.id, { ...connection, models: sync.models }, connection);
-      return {
-        connection: updated,
-        discoveredModelIds: modelIds,
-        addedModelIds: sync.addedModelIds,
-        removedModelIds: sync.removedModelIds,
-        checkedAt: now(),
+      return async () => {
+        assertConnectionUnchanged(connection);
+        const updated = await saveConnection(connection.id, { ...connection, models: sync.models }, connection);
+        return {
+          connection: updated,
+          discoveredModelIds: modelIds,
+          addedModelIds: sync.addedModelIds,
+          removedModelIds: sync.removedModelIds,
+          checkedAt: now(),
+        };
       };
     },
     async probeModels(id) {
