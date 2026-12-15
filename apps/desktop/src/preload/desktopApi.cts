@@ -356,6 +356,10 @@ export function createDesktopApi(transport: DesktopTransport) {
       const handler = (input: unknown) => listener(input);
       return transport.subscribe('astra:task-git-delivery:open-conversation', handler);
     },
+    onOpenMessageThread: (listener: (id: string) => void) =>
+      transport.subscribe('astra:message-assistant:open', (id: unknown) => {
+        if (typeof id === 'string' && /^[a-f0-9]{64}$/.test(id)) listener(id);
+      }),
     /** 系统提醒只携带任务身份，Renderer 沿用现有导航和草稿保护。 */
     onOpenTaskNotification: (listener: (input: unknown) => void) => {
       /** 精确频道不向页面暴露通用 IPC 能力。 */

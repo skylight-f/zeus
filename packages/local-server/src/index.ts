@@ -176,6 +176,7 @@ import { activateHeavyWorkerJobs, closeHeavyWorkerJobs, runGitDiffHeavyJob, runG
 import { IntegrationCommandApplication } from './integrationCommandApplication.js';
 import { migrateLegacyCodexThreads } from './legacyCodexThreadMigration.js';
 import { registerLocalServerPlatformRoutes } from './localServerPlatformRoutes.js';
+import { registerMessageAssistantRoutes } from './messageAssistantRoutes.js';
 import { registerPersonalScheduleRoutes } from './personalScheduleRoutes.js';
 import {
   type AppShellSettingsSnapshot,
@@ -4408,6 +4409,18 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     workManagementCommands,
     workspaceGitCommands,
     zentaoCredentials,
+  });
+  registerMessageAssistantRoutes({
+    projectPath: (id) => projects.getById(id)?.localPath,
+    modelConnections,
+    codexOptions: () => ({ commandPath: currentCodexRuntimeCommandPath(), codexHome: options.codexHome ?? dataLayout.codexHome, ...(codexExternalAgentHome ? { externalAgentHome: codexExternalAgentHome } : {}) }),
+    notify: (payload) => publishRealtimeEvent('message-assistant.notification', payload),
+    server,
+    db,
+    settings,
+    enabled: executionHostDispatchMayResume,
+    canSync: () => executionHostMutationFence.state() === 'open' && db.storageHealthSnapshot().writesAllowed,
+    changed: () => publishRealtimeEvent('message-assistant.changed', {}),
   });
   registerPersonalScheduleRoutes({
     server,

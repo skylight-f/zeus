@@ -7,6 +7,7 @@ export interface AstraRealtimeEvent {
 }
 
 export interface AstraSystemNotificationPayload {
+  messageThreadId?: string;
   /** 任务提醒点击使用任务身份或打开汇总列表。 */
   taskId?: string;
   reminderId?: string;
@@ -49,6 +50,17 @@ export function buildSystemNotificationFromRealtimeEvent(event: AstraRealtimeEve
   // 通知与桌面界面使用同一种语言。
   const zh = language === 'zh-CN';
   const payload = event.payload ?? {};
+  if (event.type === 'message-assistant.notification') {
+    const id = payload.threadId;
+    if (typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id)) return null;
+    const sender = typeof payload.sender === 'string' ? payload.sender : '';
+    const preview = typeof payload.preview === 'string' ? payload.preview : '';
+    return {
+      messageThreadId: id,
+      title: [zh ? 'Astra · 消息助理' : 'Astra · Messages', sender].filter(Boolean).join(' · '),
+      body: preview || (payload.suggested ? (zh ? '已生成回复建议，点击查看。' : 'A reply suggestion is ready.') : zh ? '有新的钉钉消息待处理。' : 'New DingTalk message.'),
+    };
+  }
   if (event.type === 'task.created') {
     return {
       title: zh ? 'Astra 新任务' : 'Astra new task',

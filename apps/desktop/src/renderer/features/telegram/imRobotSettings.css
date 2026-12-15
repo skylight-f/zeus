@@ -54,7 +54,7 @@
     flex-shrink: 0;
   }
 
-  /* 平台栏只展示当前可接入的 Telegram。 */
+  /* 个人消息和机器人各自展示独立入口。 */
   .im-platform-bar {
     display: flex;
     align-items: center;

@@ -1,0 +1,303 @@
+import { defaultMessageAiSettings, type InputSuggestionModelOption } from '@astra/shared';
+import type { MessageAssistantApiClient } from './messageAssistantApiClient.js';
+import { useEffect, useState, type ReactNode } from 'react';
+import type { PersonalScheduleAccount, MessageSourceSnapshot } from '@astra/shared';
+import { Button } from '../../ui/Button.js';
+import { FormDialog } from '../../ui/FormDialog.js';
+import type { PersonalScheduleApiClient } from '../schedule/personalScheduleApiClient.js';
+import { sourceLabel, defaultPreferences, preferenceKey, replyStyles, type Preferences } from './messageAssistantModel.js';
+
+export type AccountReader = (Pick<PersonalScheduleApiClient, 'loadPersonalScheduleAccounts'> & Pick<MessageAssistantApiClient, 'loadMessageModels' | 'clearReplyHabits'>) | null;
+const sections = ['account', 'filter', 'reply', 'sources', 'alerts', 'privacy'] as const;
+export type SettingsSection = (typeof sections)[number];
+type Flag = { [K in keyof Preferences]: Preferences[K] extends boolean ? K : never }[keyof Preferences];
+
+export function MessageAssistantSettings({
+  zh,
+  client,
+  source,
+  initial,
+  first,
+  onClose,
+  onSave,
+}: {
+  zh: boolean;
+  client: AccountReader;
+  source: MessageSourceSnapshot | null;
+  initial: Preferences;
+  first: SettingsSection;
+  onClose(): void;
+  onSave(prefs: Preferences): Promise<void>;
+}) {
+  const [clearing, setClearing] = useState(false);
+  const [section, setSection] = useState(first);
+  const [prefs, setPrefs] = useState(initial);
+  const [models, setModels] = useState<InputSuggestionModelOption[]>([]);
+  const [catalog, setCatalog] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [requiresLogin, setRequiresLogin] = useState(false);
+  const [reload, setReload] = useState(0);
+  useEffect(() => {
+    if (!client || section !== 'reply') return;
+    const controller = new AbortController();
+    setCatalog('loading');
+    void client
+      .loadMessageModels(reload > 0, controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setModels(result.items);
+        setRequiresLogin(!!result.codexLoginRequired);
+        setCatalog(result.items.length ? 'ready' : 'failed');
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setCatalog('failed');
+      });
+    return () => controller.abort();
+  }, [client, section, reload]);
+  const [accounts, setAccounts] = useState<PersonalScheduleAccount[]>(source?.account ? [source.account] : []);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const labels = zh ? ['钉钉账号', '监听与过滤', '分析与回复', '关联资料', '通知', '隐私'] : ['DingTalk', 'Filters', 'Replies', 'Sources', 'Alerts', 'Privacy'];
+  function change(update: Partial<Preferences>) {
+    setPrefs((old) => ({ ...old, ...update }));
+  }
+  async function checkAccounts() {
+    if (!client) return;
+    setLoading(true);
+    setNotice('');
+    setAccounts([]);
+    try {
+      const result = await client.loadPersonalScheduleAccounts();
+      if (result.error === 'cli_missing') {
+        setNotice(zh ? '未找到钉钉 DWS CLI。' : 'DingTalk DWS CLI not found.');
+      } else if (result.error) {
+        setNotice(zh ? '读取失败，请检查 DWS 登录。' : 'Check your DWS sign-in.');
+      } else {
+        setAccounts(result.accounts);
+        if (!result.accounts.length) setNotice(zh ? '没有已登录账号，请先运行 dws auth login。' : 'No accounts. Run dws auth login first.');
+        else if (prefs.profile && !result.accounts.some((item) => item.profile === prefs.profile)) setNotice(zh ? '之前选择的账号不可用，请重新选择。' : 'The previous account is unavailable. Select another account.');
+      }
+    } catch {
+      setNotice(zh ? '读取失败，请检查后台连接。' : 'Cannot reach the local service.');
+    } finally {
+      setLoading(false);
+    }
+  }
+  function row(label: string, control: ReactNode) {
+    return (
+      <label className="ma-option">
+        <span>{label}</span>
+        {control}
+      </label>
+    );
+  }
+  function flag(key: Flag, label: string) {
+    return row(label, <input type="checkbox" checked={prefs[key]} onChange={(event) => change({ [key]: event.target.checked })} />);
+  }
+  function choice(key: 'mergeSeconds' | 'style' | 'model' | 'alerts', label: string, options: { value: string; label: string }[]) {
+    return row(
+      label,
+      <select value={prefs[key]} onChange={(event) => change({ [key]: event.target.value })}>
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>,
+    );
+  }
+  return (
+    <FormDialog
+      className="ma-dialog ma-settings"
+      title={zh ? '消息助理设置' : 'Message assistant settings'}
+      zh={zh}
+      busy={loading}
+      onClose={onClose}
+      submitDisabled={!client || !source || (prefs.automatic && !prefs.model) || (prefs.listening && (!prefs.profile || (!prefs.direct && !prefs.mentions)))}
+      submitLabel={
+        prefs.listening && !source?.settings.listening ? (zh ? '保存并开始监听' : 'Save and listen') : !prefs.listening && source?.settings.listening ? (zh ? '保存并停止监听' : 'Save and stop') : zh ? '保存偏好' : 'Save preferences'
+      }
+      onSubmit={async (event) => {
+        event.preventDefault();
+        setLoading(true);
+        try {
+          localStorage.setItem(preferenceKey, JSON.stringify({ ...prefs, ...defaultMessageAiSettings, listening: false, profile: '' }));
+          await onSave(prefs);
+        } catch {
+          setError(true);
+        } finally {
+          setLoading(false);
+        }
+      }}
+    >
+      <p className="ma-hint">
+        {zh
+          ? '开启后，Astra 运行期间会接收选定范围的新消息并保存到本机，重启后自动恢复，启动和重连时最多补收近 30 分钟。停止监听保留历史。不会自动发送。'
+          : 'Listen while Astra runs and resume on restart. New messages are saved locally. Catch-up covers up to 30 minutes. Stopping keeps history. No automatic sending.'}
+        {prefs.listening && !prefs.direct && !prefs.mentions && <strong>{zh ? '请至少选择一种监听范围。' : 'Choose at least one source.'}</strong>}
+        {prefs.listening && !prefs.profile && <strong>{zh ? '请先选择账号。' : 'Select an account.'}</strong>}
+      </p>
+      <div className="ma-settings-layout">
+        <nav aria-label={zh ? '设置分类' : 'Settings sections'}>
+          {sections.map((key, index) => (
+            <Button key={key} type="button" unstyled aria-pressed={section === key} onClick={() => setSection(key)}>
+              {labels[index]}
+            </Button>
+          ))}
+        </nav>
+        <div className="ma-options">
+          {section === 'account' && (
+            <>
+              <strong>
+                {zh ? '个人钉钉' : 'DingTalk'} · {source ? sourceLabel(source.state, zh) : '…'}
+              </strong>
+              <p>{zh ? '读取本机 DWS 账号。切换账号会切换收件箱，不影响日程。' : 'List local DWS accounts without reading chats or changing your calendar account.'}</p>
+              <Button disabled={!client} busy={loading} onClick={checkAccounts}>
+                {zh ? '读取钉钉账号' : 'List accounts'}
+              </Button>
+              {!client && <p>{zh ? '后台服务未连接' : 'Local service offline'}</p>}
+              <div role="status">{notice}</div>
+              {accounts.length > 0 &&
+                row(
+                  zh ? '收件箱账号' : 'Account',
+                  <select value={accounts.some((item) => item.profile === prefs.profile) ? prefs.profile : ''} onChange={(event) => change({ ...defaultMessageAiSettings, profile: event.target.value, listening: false })}>
+                    <option value="">{zh ? '未选择' : 'None'}</option>
+                    {accounts.map((item) => (
+                      <option key={item.profile} value={item.profile}>
+                        {item.label}
+                      </option>
+                    ))}
+                  </select>,
+                )}
+              {flag('listening', zh ? '实时监听钉钉消息' : 'Listen for new messages')}
+              <Button size="compact" onClick={() => setSection('filter')}>
+                {zh ? '选择监听范围' : 'Choose scope'} · {[prefs.direct && (zh ? '私聊' : 'Direct'), prefs.mentions && (zh ? '群聊 @ 我' : 'Mentions')].filter(Boolean).join(' / ') || '—'}
+              </Button>
+              {prefs.profile && !accounts.length && <Button onClick={() => change({ ...defaultMessageAiSettings, profile: '', listening: false })}>{zh ? '清除首选账号' : 'Forget preferred account'}</Button>}
+            </>
+          )}
+          {section === 'filter' && (
+            <>
+              {flag('direct', zh ? '私聊消息' : 'Direct messages')}
+              {flag('mentions', zh ? '群聊中 @ 我' : 'Group mentions')}
+              {flag('mentionAll', zh ? '@所有人' : '@everyone')}
+              {flag('skipBots', zh ? '过滤带标识的机器人和系统通知' : 'Skip bots and system notices')}
+              {choice(
+                'mergeSeconds',
+                zh ? '连续消息合并间隔' : 'Merge interval',
+                ['0', '5', '10', '30'].map((value) => ({ value, label: value + (zh ? ' 秒' : ' s') })),
+              )}
+              <p>{zh ? '同一人连续发来的消息会等待上述间隔再分析和提醒。' : 'Analysis and notifications wait this long after the last message from the same sender.'}</p>
+            </>
+          )}
+          {section === 'reply' && (
+            <>
+              {flag('automatic', zh ? '自动分析新消息并拟回复' : 'Analyze incoming messages')}
+              {choice('model', zh ? '分析模型' : 'Analysis model', [
+                { value: '', label: zh ? '选择模型' : 'Select model' },
+                ...(prefs.model && !models.some((m) => m.id === prefs.model) ? [{ value: prefs.model, label: prefs.model }] : []),
+                ...models.map((m) => ({ value: m.id, label: m.label })),
+              ])}
+              {catalog === 'loading' && <p>{zh ? '正在读取模型…' : 'Loading models…'}</p>}
+              {catalog === 'failed' && (
+                <p role="status">
+                  {requiresLogin ? (zh ? '请先登录 Codex，再刷新模型。' : 'Sign in to Codex and refresh.') : zh ? '暂时没有可用模型。请在设置中配置模型或安装并登录 Codex。' : 'Configure a model or install and sign in to Codex in Settings.'}
+                </p>
+              )}
+              {catalog !== 'loading' && (
+                <Button type="button" size="compact" onClick={() => setReload((v) => v + 1)}>
+                  {zh ? '刷新模型列表' : 'Refresh models'}
+                </Button>
+              )}
+              {prefs.automatic && !prefs.model && <p role="alert">{zh ? '请选择模型后保存。' : 'Choose a model before saving.'}</p>}
+              <p>
+                {zh
+                  ? '开启后，新收到或手动添加的消息会发给所选模型，包含同一来源最多 8 条来信、回复偏好和已开启的关联资料，可能产生费用。手动分析还包含备注和草稿。不会自动发送。'
+                  : 'The selected model receives up to eight incoming messages from the same source plus your preferences and enabled context. Manual analysis includes notes and draft. Charges may apply. Replies are never sent automatically.'}
+              </p>
+              {choice('style', zh ? '回复风格' : 'Reply style', replyStyles(zh))}
+              <label>
+                {zh ? '补充要求' : 'Instructions'}
+                <textarea rows={3} maxLength={500} value={prefs.instruction} onChange={(event) => change({ instruction: event.target.value })} placeholder={zh ? '例如，先确认需求范围，不承诺日期' : 'For example, clarify scope first.'} />
+              </label>
+              {flag('learnStyle', zh ? '学习我的回复习惯' : 'Learn from my replies')}
+              <p>
+                {zh
+                  ? '开启后，只学习已确认发出且经过你撰写或修改的回复，也可在草稿下主动学习。每条来信保留一份风格统计，最近 50 份用于生成，不保留额外原文。'
+                  : 'Learn from your own sent replies or explicitly selected drafts. The latest 50 samples contribute style statistics only.'}
+              </p>
+              {source && source.settings.profile === prefs.profile && source.habits.count > 0 && (
+                <>
+                  <p>
+                    {zh ? '学习样本' : 'Samples'} · {source.habits.count} · {source.habits.summary}
+                  </p>
+                  <Button
+                    type="button"
+                    size="compact"
+                    onClick={async () => {
+                      if (!clearing) {
+                        setClearing(true);
+                        return;
+                      }
+                      setLoading(true);
+                      try {
+                        await client?.clearReplyHabits(prefs.profile);
+                        setClearing(false);
+                      } catch {
+                        setError(true);
+                      } finally {
+                        setLoading(false);
+                      }
+                    }}
+                  >
+                    {clearing ? (zh ? '确认清除本账号的学习记录' : 'Confirm clearing samples') : zh ? '清除学习记录' : 'Clear learned style'}
+                  </Button>
+                </>
+              )}
+            </>
+          )}
+          {section === 'sources' && (
+            <>
+              {flag('linkThreads', zh ? '跨会话关联' : 'Related conversations')}
+              {flag('sourceCode', zh ? '项目代码和 Git 记录' : 'Project code and Git history')}
+              {flag('knowledge', zh ? 'Astra 知识库' : 'Astra knowledge')}
+              <p>
+                {zh
+                  ? '先在会话中关联资料。开启后，手动和自动分析都会把关联来信、所选知识库的匹配段落、关联项目已提交的代码或文档片段及提交标题按所选范围发给模型。请仅开启允许分享的来源。'
+                  : 'Enabled links, selected library excerpts and matching committed code, documents and Git subjects go to the model during automatic and manual analysis. Only enable sources you can share.'}
+              </p>
+              <p>{zh ? '语雀、禅道和 Apifox 直连暂未启用。可将项目文档导入 Astra 知识库。' : 'Yuque, ZenTao and Apifox are not connected. Import documents into Astra Knowledge.'}</p>
+            </>
+          )}
+          {section === 'alerts' && <p>{zh ? '需开启 Astra 和系统通知权限。Astra 在后台时提醒，关闭 AI 时仅重要消息按群聊 @ 处理。' : 'Requires system and Astra notifications. Background only. Without AI, mentions count as important.'}</p>}
+          {section === 'alerts' && (
+            <>
+              {choice('alerts', zh ? '桌面通知' : 'Desktop alerts', [
+                { value: 'important', label: zh ? '仅重要消息' : 'Important only' },
+                { value: 'all', label: zh ? '全部待处理' : 'All pending' },
+                { value: 'off', label: zh ? '关闭' : 'Off' },
+              ])}
+              {flag('hideContent', zh ? '隐藏通知正文' : 'Hide message previews')}
+              {flag('quiet', zh ? '定时免打扰' : 'Quiet hours')}
+              {prefs.quiet && (
+                <>
+                  {row(zh ? '开始' : 'Start', <input required type="time" value={prefs.quietFrom} onChange={(event) => change({ quietFrom: event.target.value })} />)}
+                  {row(zh ? '结束' : 'End', <input required type="time" value={prefs.quietTo} onChange={(event) => change({ quietTo: event.target.value })} />)}
+                </>
+              )}
+            </>
+          )}
+          {section === 'privacy' && (
+            <>
+              <strong>{zh ? '本机存储' : 'Local storage'}</strong>
+              <p>{zh ? '消息、草稿、备注和关联保存在本机数据库，按钉钉账号隔离。移除整个会话可清除本地记录，不影响钉钉。' : 'Messages, drafts, notes and links are saved locally by account. Removing a thread does not affect DingTalk.'}</p>
+              <p>{zh ? '仅在开启自动分析或点击手动分析时调用所选模型。不会设置钉钉已读或自动发送。' : 'Only explicit or enabled automatic analysis calls the model. No read receipts or automatic replies.'}</p>
+              <Button onClick={() => setPrefs(defaultPreferences)}>{zh ? '恢复默认偏好' : 'Reset preferences'}</Button>
+            </>
+          )}
+        </div>
+      </div>
+      {error && <p role="alert">{zh ? '保存失败，请检查钉钉账号与本机服务。' : 'Could not save local preferences.'}</p>}
+    </FormDialog>
+  );
+}

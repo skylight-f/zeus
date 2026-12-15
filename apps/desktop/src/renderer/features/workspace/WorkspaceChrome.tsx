@@ -24,6 +24,8 @@ import { DownloadSimpleIcon as DownloadSimple } from '@phosphor-icons/react/dist
 import { SpinnerGapIcon as SpinnerGap } from '@phosphor-icons/react/dist/csr/SpinnerGap';
 import { ListChecksIcon as WorkspaceTasksIcon } from '@phosphor-icons/react/dist/csr/ListChecks';
 import { KanbanIcon } from '@phosphor-icons/react/dist/csr/Kanban';
+import { TrayIcon } from '@phosphor-icons/react/dist/csr/Tray';
+import '../message-assistant/messageAssistant.css';
 import { CalendarDotsIcon } from '@phosphor-icons/react/dist/csr/CalendarDots';
 import { BooksIcon } from '@phosphor-icons/react/dist/csr/Books';
 import { ChatCircleDotsIcon as ChatCircleDots } from '@phosphor-icons/react/dist/csr/ChatCircleDots';
@@ -300,6 +302,7 @@ export function ProjectRenameDialog(props: {
 }
 
 type ProjectWorkspaceNavigationProps = {
+  pendingMessages: number;
   hasLocationIssue: (project: ProjectRecord) => boolean;
   onRevealLocationIssue: () => void;
   project?: ProjectRecord;
@@ -605,6 +608,21 @@ export function ProjectWorkspaceNavigation(props: ProjectWorkspaceNavigationProp
         <Button
           unstyled
           type="button"
+          data-icon-tooltip={zh ? '消息助理' : 'Message assistant'}
+          aria-label={zh ? `消息助理，${props.pendingMessages} 条待处理` : `Message assistant, ${props.pendingMessages} pending`}
+          className={props.activeNavTarget === 'messages' ? 'is-active' : ''}
+          aria-current={props.activeNavTarget === 'messages' ? 'page' : undefined}
+          onClick={() => props.onNavigate('messages')}
+        >
+          <span className="project-workspace-mode-icon message-rail-icon" aria-hidden="true">
+            <TrayIcon size={20} weight="duotone" />
+            {props.pendingMessages > 0 ? <b>{props.pendingMessages > 99 ? '99+' : props.pendingMessages}</b> : null}
+          </span>
+          <span className="project-workspace-mode-label">{zh ? '消息' : 'Messages'}</span>
+        </Button>
+        <Button
+          unstyled
+          type="button"
           data-icon-tooltip={zh ? '计划' : 'Plan'}
           aria-label={zh ? '计划' : 'Plan'}
           className={props.activeNavTarget === 'plan' ? 'is-active' : ''}
@@ -844,41 +862,45 @@ export function SidebarNav(props: {
   /** 紧凑会话侧栏跟随顶部选中的项目。 */
   const scopedConversationGroups = scopeToCurrentProject ? props.conversationGroups.filter((group) => group.projectId === props.activeProjectId) : props.conversationGroups;
   const contextTitle =
-    props.activeNavTarget === 'schedule'
+    props.activeNavTarget === 'messages'
       ? zh
-        ? '日程'
-        : 'Schedule'
-      : props.activeNavTarget === 'plan'
+        ? '消息助理'
+        : 'Message assistant'
+      : props.activeNavTarget === 'schedule'
         ? zh
-          ? '计划'
-          : 'Plan'
-        : props.activeNavTarget === 'automations'
+          ? '日程'
+          : 'Schedule'
+        : props.activeNavTarget === 'plan'
           ? zh
-            ? '自动化'
-            : 'Automations'
-          : props.activeNavTarget === 'skills'
-            ? copy.skills
-            : props.activeNavTarget === 'digital-employees'
-              ? zh
-                ? '数字员工'
-                : 'Digital employees'
-              : props.activeNavTarget === 'digital-teams'
+            ? '计划'
+            : 'Plan'
+          : props.activeNavTarget === 'automations'
+            ? zh
+              ? '自动化'
+              : 'Automations'
+            : props.activeNavTarget === 'skills'
+              ? copy.skills
+              : props.activeNavTarget === 'digital-employees'
                 ? zh
-                  ? '数字团队'
-                  : 'Digital teams'
-                : props.activeProjectSection === 'tasks'
+                  ? '数字员工'
+                  : 'Digital employees'
+                : props.activeNavTarget === 'digital-teams'
                   ? zh
-                    ? '任务'
-                    : 'Tasks'
-                  : props.activeProjectSection === 'code'
-                    ? props.activeProjectCodeMode === 'git'
-                      ? 'Git'
+                    ? '数字团队'
+                    : 'Digital teams'
+                  : props.activeProjectSection === 'tasks'
+                    ? zh
+                      ? '任务'
+                      : 'Tasks'
+                    : props.activeProjectSection === 'code'
+                      ? props.activeProjectCodeMode === 'git'
+                        ? 'Git'
+                        : zh
+                          ? '源码'
+                          : 'Source'
                       : zh
-                        ? '源码'
-                        : 'Source'
-                    : zh
-                      ? '会话'
-                      : 'Conversations';
+                        ? '会话'
+                        : 'Conversations';
   const openProjectRenameDialog = (project: ProjectRecord) => {
     closeProjectContextMenu();
     setProjectRenameTarget(project);
@@ -1175,6 +1197,7 @@ export function SidebarNav(props: {
                   props.activeNavTarget !== 'digital-employees' &&
                   props.activeNavTarget !== 'digital-teams' &&
                   props.activeNavTarget !== 'plan' &&
+                  props.activeNavTarget !== 'messages' &&
                   props.activeNavTarget !== 'schedule' &&
                   props.activeNavTarget !== 'knowledge' &&
                   props.activeNavTarget !== 'automations';

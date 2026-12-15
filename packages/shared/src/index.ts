@@ -35,6 +35,7 @@ export * from './conversationSnapshotV2Wire.js';
 export * from './conversationTranscriptWire.js';
 export * from './conversationSystemMessage.js';
 export * from './im.js';
+export * from './messageAssistant.js';
 export * from './skillIdentity.js';
 export * from './userFacingError.js';
 export * from './networkProxy.js';

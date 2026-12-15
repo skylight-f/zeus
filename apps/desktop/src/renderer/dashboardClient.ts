@@ -13,6 +13,7 @@ import { createProjectApiClient, type ProjectApiClient } from './features/projec
 import { createRemoteControlApiClient, type RemoteControlApiClient } from './features/remote/remoteControlApiClient.js';
 import { createRuntimeApiClient, type RuntimeApiClient } from './features/runtime/runtimeApiClient.js';
 import { createSettingsApiClient, type SettingsApiClient } from './features/settings/settingsApiClient.js';
+import { createMessageAssistantApiClient, type MessageAssistantApiClient } from './features/message-assistant/messageAssistantApiClient.js';
 import { createPersonalScheduleApiClient, type PersonalScheduleApiClient } from './features/schedule/personalScheduleApiClient.js';
 import { createKnowledgeApiClient, type KnowledgeApiClient } from './features/knowledge/knowledgeApiClient.js';
 import { createTaskApiClient, type TaskApiClient } from './features/tasks/taskApiClient.js';
@@ -38,6 +39,7 @@ export interface DashboardClient
     RuntimeApiClient,
     SettingsApiClient,
     PersonalScheduleApiClient,
+    MessageAssistantApiClient,
     TaskApiClient,
     TelegramApiClient {
   memory: MemoryApiClient;
@@ -123,6 +125,7 @@ export function createDashboardClient(options: DashboardClientOptions): Dashboar
     ...git,
     ...createIntegrationApiClient(transport),
     ...createPersonalScheduleApiClient(transport),
+    ...createMessageAssistantApiClient(transport),
     ...projects,
     ...remoteControl,
     ...createRuntimeApiClient(transport),

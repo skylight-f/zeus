@@ -36,6 +36,7 @@ import { PuzzlePieceIcon } from '@phosphor-icons/react/dist/csr/PuzzlePiece';
 import { TerminalIcon } from '@phosphor-icons/react/dist/csr/Terminal';
 import { ArrowCircleUpIcon } from '@phosphor-icons/react/dist/csr/ArrowCircleUp';
 import { DatabaseIcon } from '@phosphor-icons/react/dist/csr/Database';
+import { useMessageInbox } from '../message-assistant/useMessageInbox.js';
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ProjectToolsWorkspace } from './ProjectToolsWorkspace.js';
 import type { ProjectRecord } from '../../apiClient.js';
@@ -92,6 +93,7 @@ import type { TaskRecord } from '../tasks/taskContracts.js';
 
 const TaskWorkspace = lazy(() => import('../../task/TaskWorkspace.js').then((module) => ({ default: module.TaskWorkspace })));
 const TaskPlanWorkspace = lazy(() => import('../../task/TaskPlanWorkspace.js').then((module) => ({ default: module.TaskPlanWorkspace })));
+const MessageAssistantWorkspace = lazy(() => import('../message-assistant/MessageAssistantWorkspace.js').then((module) => ({ default: module.MessageAssistantWorkspace })));
 const PersonalScheduleWorkspace = lazy(() => import('../schedule/PersonalScheduleWorkspace.js').then((module) => ({ default: module.PersonalScheduleWorkspace })));
 const KnowledgeWorkspace = lazy(() => import('../knowledge/KnowledgeWorkspace.js').then((module) => ({ default: module.KnowledgeWorkspace })));
 const PlanTaskCreateModal = lazy(() => import('../../task/PlanDialogs.js').then((module) => ({ default: module.PlanTaskCreateModal })));
@@ -166,6 +168,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
   /** 项目以当前目录为准，删除后不继续展示可操作详情。 */
   const commandRunProject = state.snapshot.projects.find((project) => project.id === commandRunTarget?.projectId);
   /** 进入会话后通知状态仍驻留，等待准确正文可见再确认已读。 */
+  const inbox = useMessageInbox(state.props.commandClient ?? null, state.props.onSubscribeRealtimeEvents, state.activeNavTarget === 'messages');
   const notifications = useNotifications({
     client: state.props.commandClient ?? null,
     subscribe: state.props.onSubscribeRealtimeEvents,
@@ -561,6 +564,15 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     }
     openProjectSection(project, section, codeMode);
   };
+  const [messageTarget, setMessageTarget] = useState<{ id: string } | null>(null);
+  useEffect(
+    () =>
+      window.astra?.onOpenMessageThread?.((id) => {
+        handleMainNavigate('messages');
+        setMessageTarget({ id });
+      }),
+    [handleMainNavigate],
+  );
   /** 编辑器懒加载完成后才消费全局源码搜索，避免首次打开丢失文件定位。 */
   const [sourceReady, setSourceReady] = useState(false);
   /** 源码页懒加载时保留已获准的 Compare 请求和已挂载的标签内容节点。 */
@@ -1291,6 +1303,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
         ) : null}
       </MotionPresence>
       <ProjectWorkspaceNavigation
+        pendingMessages={inbox.data?.pending ?? 0}
         hasLocationIssue={location.hasIssue}
         onRevealLocationIssue={location.reveal}
         project={selectedProject}
@@ -1522,6 +1535,26 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                 <Suspense fallback={null}>
                   <KnowledgeWorkspace client={props.commandClient?.knowledge} language={appShellSettings.appLanguage} />
                 </Suspense>
+              ) : null}
+              {activeNavTarget === 'messages' ? (
+                <MessageAssistantWorkspace
+                  client={props.commandClient ?? null}
+                  zh={appShellSettings.appLanguage === 'zh-CN'}
+                  projects={snapshot.projects.filter((project) => !isManagedWorkspaceId(project.id))}
+                  inbox={inbox}
+                  target={messageTarget}
+                  clearTarget={setMessageTarget}
+                  onCreateTask={(message) => {
+                    openTaskCreateModal(null, { taskType: 'task' });
+                    setTaskCreateForm((current) => ({
+                      ...current,
+                      chooseProject: true,
+                      projectId: message.projectId,
+                      title: message.text.split('\n')[0]!.slice(0, 60),
+                      description: [message.group, message.sender, message.text].filter(Boolean).join('\n\n'),
+                    }));
+                  }}
+                />
               ) : null}
               {activeNavTarget === 'schedule' ? (
                 <PersonalScheduleWorkspace
@@ -2524,7 +2557,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                         </>
                       ) : null}
                       {settingsCategory === 'zentao' ? <ZentaoSettingsPane language={appShellSettings.appLanguage} client={props.nativeConversationClient ?? null} /> : null}
-                      {settingsCategory === 'im' ? <ImRobotSettingsPane client={props.commandClient ?? null} language={appShellSettings.appLanguage} /> : null}
+                      {settingsCategory === 'im' ? <ImRobotSettingsPane onOpenMessages={() => handleMainNavigate('messages')} client={props.commandClient ?? null} language={appShellSettings.appLanguage} /> : null}
                       {settingsCategory === 'commands' && props.commandClient ? <CommandCenterPanel mode="global" client={props.commandClient} language={appShellSettings.appLanguage} /> : null}
                       {settingsCategory === 'release' ? (
                         <section className="settings-product-pane" aria-label={settingsWorkspaceCopy.categories.release}>

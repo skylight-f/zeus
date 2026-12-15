@@ -1065,6 +1065,14 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     return { items, warning, codexLoginRequired };
   }
 
+  /** 消息助理只需要文本能力。用户主动刷新时才初始化尚未就绪的 Codex。 */
+  server.get<{ Querystring: { refresh?: string } }>('/api/message-assistant/models', async (request) => {
+    if (readOnlyValidation) return { items: [], warning: '只读模式下无法连接模型。' };
+    if (request.query.refresh !== '1') return loadTextGenerationModels(undefined, 'text');
+    const [custom, codex] = await Promise.all([loadTextGenerationModels(undefined, 'text', 'custom'), loadTextGenerationModels(undefined, 'text', 'codex')]);
+    return { ...codex, items: [...custom.items, ...codex.items] };
+  });
+
   const commitCodexPool = createCommitCodexPool();
   server.addHook('onClose', () => commitCodexPool.close());
   server.post(

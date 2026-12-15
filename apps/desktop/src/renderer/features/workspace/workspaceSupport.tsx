@@ -91,7 +91,7 @@ import { Form } from '../../ui/Form.js';
 import { ResourceLoading } from '../../ui/ResourceLoading.js';
 
 /** 全局数字员工与数字团队均从首页独立进入。 */
-export type MainNavTarget = 'projects' | 'conversations' | 'plan' | 'schedule' | 'knowledge' | 'automations' | 'skills' | 'digital-employees' | 'digital-teams' | 'settings';
+export type MainNavTarget = 'projects' | 'conversations' | 'plan' | 'messages' | 'schedule' | 'knowledge' | 'automations' | 'skills' | 'digital-employees' | 'digital-teams' | 'settings';
 export type LegacyMainNavTarget = MainNavTarget | 'dashboard' | 'tasks' | 'runtime' | 'git-diff' | 'telegram' | 'settings-data';
 /** 项目工作区仅保留任务、源码和会话，Git 归属源码内部。 */
 export type ProjectWorkspaceSection = 'tasks' | 'code' | 'sessions';
@@ -1345,6 +1345,7 @@ export function normalizeMainNavTarget(hash: string | undefined): MainNavTarget 
   if (target === 'digital-teams') return 'digital-teams';
   if (target === 'automations') return 'automations';
   if (target === 'plan') return 'plan';
+  if (target === 'messages') return 'messages';
   if (target === 'schedule') return 'schedule';
   if (target === 'knowledge') return 'knowledge';
   if (target === 'telegram' || target === 'settings' || target?.startsWith('settings-')) return 'settings';

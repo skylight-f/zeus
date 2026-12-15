@@ -107,6 +107,7 @@ function routeFromHash(hash: string | undefined): MainNavTarget {
   if (target === 'digital-teams') return 'digital-teams';
   if (target === 'automations') return 'automations';
   if (target === 'plan') return 'plan';
+  if (target === 'messages') return 'messages';
   if (target === 'schedule') return 'schedule';
   if (target === 'knowledge') return 'knowledge';
   if (target === 'telegram' || target === 'settings' || target.startsWith('settings-')) return 'settings';

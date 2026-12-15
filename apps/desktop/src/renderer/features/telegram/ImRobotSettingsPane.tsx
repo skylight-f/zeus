@@ -26,6 +26,7 @@ import './imRobotSettings.css';
 
 /** 机器人设置页只接收接口客户端和显示语言。 */
 export interface ImRobotSettingsPaneProps {
+  onOpenMessages(): void;
   client: TelegramApiClient | null;
   language: AppLanguage;
 }
@@ -326,6 +327,16 @@ export function ImRobotSettingsPane(props: ImRobotSettingsPaneProps) {
         <SettingsSaveStatus language={props.language} status={saveState} />
         <p>{zh ? '在聊天中交办任务，随时查看项目进展。' : 'Delegate tasks in chat and follow your project’s progress.'}</p>
       </header>
+
+      <div className="im-platform-bar">
+        <div className="im-platform-identity">
+          <strong>{zh ? '钉钉' : 'DingTalk'}</strong>
+          <span>{zh ? '私聊与群聊 @ 消息' : 'Direct messages and mentions'}</span>
+        </div>
+        <Button size="compact" onClick={props.onOpenMessages}>
+          {zh ? '打开消息助理' : 'Open message assistant'}
+        </Button>
+      </div>
 
       <div className="im-platform-bar">
         <div className="im-platform-identity">
