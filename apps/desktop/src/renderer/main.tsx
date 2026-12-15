@@ -304,10 +304,7 @@ async function renderMenuBarUsageWithClient(client: DashboardClient): Promise<vo
   const macPopover = new URLSearchParams(window.location.search).get('nativePopover') === '1';
   // 共享组件在模块顶层读取该标记识别平台，必须先于动态 import 设置。
   document.documentElement.toggleAttribute('data-native-menu-bar-usage', macPopover);
-  const [{ MenuBarUsageWindow }, appShellSettings] = await Promise.all([
-    import('./settings/MenuBarUsageWindow.js'),
-    client.settings.loadAppShellSettings().catch(() => ({ appLanguage: 'zh-CN' as const, appearance: 'system' as const })),
-  ]);
+  const [{ MenuBarUsageWindow }, appShellSettings] = await Promise.all([import('./settings/MenuBarUsageWindow.js'), client.settings.loadAppShellSettings().catch(() => ({ appLanguage: 'zh-CN' as const, appearance: 'system' as const }))]);
   const root = document.getElementById('root');
   if (!root) throw new Error('Astra renderer root element is missing');
   initializeWindowAccent('accentColor' in appShellSettings ? appShellSettings.accentColor : undefined);

@@ -573,7 +573,8 @@ export function ProjectWorkspaceNavigation(props: ProjectWorkspaceNavigationProp
           </span>
           <span className="project-workspace-mode-label">{conversationLabel}</span>
         </Button>
-        {props.project && props.project.id !== automationWorkspaceId &&
+        {props.project &&
+          props.project.id !== automationWorkspaceId &&
           PROJECT_WORKSPACE_ENTRIES.map((item) => {
             /** 只对当前可见的项目页面显示选中态。 */
             const active = projectWorkspaceActive && props.section === item.section;

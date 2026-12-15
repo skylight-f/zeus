@@ -116,7 +116,7 @@
     color: var(--astra-product-muted);
     pointer-events: none;
   }
-  .settings-query-control {
+  .settings-query-field > .settings-query-control {
     box-sizing: border-box;
     inline-size: 100%;
     block-size: 34px;

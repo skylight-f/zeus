@@ -417,13 +417,11 @@ export function BrowserSettingsPane(props: BrowserSettingsPaneProps) {
                 {computerSettings.enabled ? (
                   <span className="computer-permission-details" role="status" aria-live="polite">
                     <span className={computerSettings.permissionCheckState !== 'checked' ? undefined : computerSettings.accessibilityTrusted ? 'granted' : 'missing'}>
-                      {windowsPlatform ? labels.computerInteractiveDesktop : labels.computerAccessibility}：
-                      {permissionText(computerSettings.accessibilityTrusted)}
+                      {windowsPlatform ? labels.computerInteractiveDesktop : labels.computerAccessibility}：{permissionText(computerSettings.accessibilityTrusted)}
                     </span>
                     {windowsPlatform ? null : (
                       <span className={computerSettings.permissionCheckState !== 'checked' ? undefined : computerSettings.screenCaptureAvailable ? 'granted' : 'missing'}>
-                        {labels.computerScreenCapture}：
-                        {permissionText(computerSettings.screenCaptureAvailable)}
+                        {labels.computerScreenCapture}：{permissionText(computerSettings.screenCaptureAvailable)}
                       </span>
                     )}
                     <span className="browser-settings-actions">

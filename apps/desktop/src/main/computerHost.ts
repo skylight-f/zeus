@@ -795,8 +795,7 @@ export class ComputerHost implements BrowserAutomationPort {
               await new Promise<void>((resolveWait) => setTimeout(resolveWait, 150));
               continue;
             }
-            if (identity.parentPid !== driver.workerParentPid || normalizeWindowsPath(identity.imagePath) !== expected)
-              throw computerError('ASTRA_COMPUTER_WORKER_IDENTITY_INVALID', '无法核对本任务私有 worker 身份。');
+            if (identity.parentPid !== driver.workerParentPid || normalizeWindowsPath(identity.imagePath) !== expected) throw computerError('ASTRA_COMPUTER_WORKER_IDENTITY_INVALID', '无法核对本任务私有 worker 身份。');
             this.workerPid = metadata.pid;
             return;
           }

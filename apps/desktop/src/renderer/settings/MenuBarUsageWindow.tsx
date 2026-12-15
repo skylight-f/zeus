@@ -428,7 +428,12 @@ export function MenuBarUsageWindow(props: { client: UsageClient; language: Langu
   const freshness = updatedAt ? formatUpdatedAt(updatedAt, surfaceSettings.language) : loading ? text.loading : error ? text.failed : text.loading;
 
   return (
-    <main className="menu-bar-usage-root" data-appearance={surfaceSettings.appearance} lang={surfaceSettings.language} aria-label={surfaceSettings.language === 'zh-CN' ? `${applicationName} 菜单栏用量浮窗` : `${applicationName} menu bar usage`}>
+    <main
+      className="menu-bar-usage-root"
+      data-appearance={surfaceSettings.appearance}
+      lang={surfaceSettings.language}
+      aria-label={surfaceSettings.language === 'zh-CN' ? `${applicationName} 菜单栏用量浮窗` : `${applicationName} menu bar usage`}
+    >
       <section ref={surfaceRef} className="menu-bar-usage-surface">
         <header className="menu-bar-usage-header">
           <span className="menu-bar-usage-identity">
@@ -1057,13 +1062,7 @@ function InWindowMetricDetail({ detail, language }: { detail: MetricDetail; lang
       >
         <span aria-hidden="true">?</span>
       </button>
-      <div
-        ref={panelRef}
-        id={detailId}
-        className="menu-bar-usage-cost-detail"
-        popover="auto"
-        onToggle={(event) => setOpen(event.currentTarget.matches(':popover-open'))}
-      >
+      <div ref={panelRef} id={detailId} className="menu-bar-usage-cost-detail" popover="auto" onToggle={(event) => setOpen(event.currentTarget.matches(':popover-open'))}>
         <strong>{detail.label}</strong>
         {detail.kind === 'output-rate' ? (
           <table>
@@ -1098,9 +1097,7 @@ function InWindowMetricDetail({ detail, language }: { detail: MetricDetail; lang
                 <tr key={`${entry.model}:${index}`}>
                   <th scope="row">
                     {entry.model}
-                    {entry.serviceTier || entry.longContext ? (
-                      <small>{[entry.serviceTier ? formatModelPriceTier(entry.serviceTier) : null, entry.longContext ? 'LongContext' : null].filter(Boolean).join(' · ')}</small>
-                    ) : null}
+                    {entry.serviceTier || entry.longContext ? <small>{[entry.serviceTier ? formatModelPriceTier(entry.serviceTier) : null, entry.longContext ? 'LongContext' : null].filter(Boolean).join(' · ')}</small> : null}
                   </th>
                   <td>
                     {formatModelRate(entry, language).map((line) => (

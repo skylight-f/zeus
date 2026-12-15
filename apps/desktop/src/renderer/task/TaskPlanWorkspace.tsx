@@ -484,14 +484,10 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
         <div className="task-plan-heading-actions">
           <ZentaoPlanRefreshAction instances={props.zentaoInstances} feed={feed} language={lang} onOpenSettings={props.onOpenZentaoSettings} />
           {importProject && (view === 'all' || view === 'requirement') ? (
-            <Button onClick={() => (hasZentaoInstances ? props.onImportStory?.(importProject, tasks) : props.onOpenZentaoSettings())}>
-              {zh ? '按编号导入需求' : 'Import requirement by ID'}
-            </Button>
+            <Button onClick={() => (hasZentaoInstances ? props.onImportStory?.(importProject, tasks) : props.onOpenZentaoSettings())}>{zh ? '按编号导入需求' : 'Import requirement by ID'}</Button>
           ) : null}
           {importProject && view !== 'requirement' ? (
-            <Button onClick={() => (hasZentaoInstances ? props.onImport?.(importProject, tasks) : props.onOpenZentaoSettings())}>
-              {zh ? '导入禅道任务 / Bug' : 'Import ZenTao tasks / bugs'}
-            </Button>
+            <Button onClick={() => (hasZentaoInstances ? props.onImport?.(importProject, tasks) : props.onOpenZentaoSettings())}>{zh ? '导入禅道任务 / Bug' : 'Import ZenTao tasks / bugs'}</Button>
           ) : null}
           <Button
             type="primary"
@@ -827,17 +823,7 @@ function ZentaoPlanScopeFields({
 }
 
 // 刷新动作与读取状态放在标题操作区，和导入、新建按钮并列。
-function ZentaoPlanRefreshAction({
-  instances,
-  feed,
-  language,
-  onOpenSettings,
-}: {
-  instances: readonly ZentaoInstanceRecord[];
-  feed: ReturnType<typeof useZentaoPlanFeed>;
-  language: Language;
-  onOpenSettings(): void;
-}) {
+function ZentaoPlanRefreshAction({ instances, feed, language, onOpenSettings }: { instances: readonly ZentaoInstanceRecord[]; feed: ReturnType<typeof useZentaoPlanFeed>; language: Language; onOpenSettings(): void }) {
   const zh = language === 'zh-CN';
   const message = zentaoFeedMessage(feed, zh);
   return (

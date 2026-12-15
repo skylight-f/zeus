@@ -1230,8 +1230,8 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
       const nextSnapshot = await props.onDeleteProject(projectId);
       setSnapshot(nextSnapshot);
       // 清除被删项目的选中状态，由列表顺序决定回退项目，保留其他项目的选择。
-      setProjectDetail((current) => current?.id === projectId ? undefined : current);
-      setTaskDetail((current) => current?.projectId === projectId ? undefined : current);
+      setProjectDetail((current) => (current?.id === projectId ? undefined : current));
+      setTaskDetail((current) => (current?.projectId === projectId ? undefined : current));
       setPendingProjectDeleteId(undefined);
       setActionState('idle');
       return true;

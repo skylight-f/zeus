@@ -234,6 +234,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     activeTaskManagementStatusLabels,
     activeTaskTableColumns,
     appShellSettings,
+    projectRestored,
     archivedConversationError,
     archivedConversationLoadState,
     archivedConversations,
@@ -671,16 +672,17 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
   const savedActiveProjectIdRef = useRef<string | null>(null);
   const selectedProjectId = selectedProject?.id ?? null;
   useEffect(() => {
-    if (savedActiveProjectIdRef.current === selectedProjectId) return;
+    if (!projectRestored || savedActiveProjectIdRef.current === selectedProjectId) return;
+    const firstSelection = savedActiveProjectIdRef.current === null;
     savedActiveProjectIdRef.current = selectedProjectId;
     const client = props.nativeConversationClient?.settings;
     if (!client || !selectedProjectId) return;
     /** 启动恢复的同一项目不重复写盘。 */
-    if (appShellSettings.lastActiveProjectId === selectedProjectId) return;
+    if (firstSelection && appShellSettings.lastActiveProjectId === selectedProjectId) return;
     void client.saveAppShellSettings({ lastActiveProjectId: selectedProjectId }).catch((error: unknown) => {
       reportApplicationError(error, { language: appShellSettings.appLanguage === 'zh-CN' ? 'zh-CN' : 'en' });
     });
-  }, [selectedProjectId, appShellSettings.lastActiveProjectId, appShellSettings.appLanguage, props.nativeConversationClient]);
+  }, [projectRestored, selectedProjectId, appShellSettings.lastActiveProjectId, appShellSettings.appLanguage, props.nativeConversationClient]);
   /** 归档筛选只作用于当前列表，不修改任何会话。 */
   const [archiveQuery, setArchiveQuery] = useState('');
   /** 恢复失败归属于归档列表，不升级为全局弹窗。 */
@@ -825,7 +827,9 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
   const visibleSettingsGroups = settingsGroups
     .map((group) => ({
       ...group,
-      items: group.items.filter(([id, label]) => `${group.group} ${label} ${id} ${id === 'projects' ? '删除项目 重命名 delete rename' : ''} ${id === 'agents' ? 'AGENTS.md 全局规则 global rules' : ''}`.toLocaleLowerCase().includes(normalizedSettingsQuery)),
+      items: group.items.filter(([id, label]) =>
+        `${group.group} ${label} ${id} ${id === 'projects' ? '删除项目 重命名 delete rename' : ''} ${id === 'agents' ? 'AGENTS.md 全局规则 global rules' : ''}`.toLocaleLowerCase().includes(normalizedSettingsQuery),
+      ),
     }))
     .filter((group) => group.items.length > 0);
   const visibleSettingsItems = visibleSettingsGroups.flatMap((group) => group.items);
@@ -1298,7 +1302,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
         section={selectedProject ? activeProjectSection : 'sessions'}
         codeMode={projectCodeWorkspaceMode}
         language={appShellSettings.appLanguage}
-        onOpen={(section, codeMode) => selectedProject ? openProjectView(selectedProject, section, codeMode) : handleMainNavigate('projects')}
+        onOpen={(section, codeMode) => (selectedProject ? openProjectView(selectedProject, section, codeMode) : handleMainNavigate('projects'))}
         onNavigate={handleMainNavigate}
         onCreateProject={openProjectCreateDialog}
         onCreateConversation={() => prepareNewConversationDraft()}
@@ -1605,9 +1609,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                 </Suspense>
               ) : null}
 
-              {projectViewActive &&
-              snapshot.projects.length > 0 &&
-              (activeProjectSection === 'tasks' || activeProjectSection === 'sessions') ? (
+              {projectViewActive && snapshot.projects.length > 0 && (activeProjectSection === 'tasks' || activeProjectSection === 'sessions') ? (
                 <section
                   className={`workspace-view ${activeProjectSection === 'tasks' ? 'workspace-view-project-tasks' : 'workspace-view-project-sessions'}`}
                   aria-label={activeProjectSection === 'tasks' ? taskWorkspaceCopy.viewAria : sessionWorkspaceCopy.viewAria}

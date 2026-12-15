@@ -22,11 +22,7 @@ export class CachedQuery<T> extends ExternalStore<CachedQuerySnapshot<T>> {
     private readonly freshForMs: number,
     initial?: { value: T; updatedAt: number },
   ) {
-    super(
-      initial
-        ? { value: initial.value, hasValue: true, loading: false, refreshing: false, error: null, updatedAt: initial.updatedAt }
-        : { value: null, hasValue: false, loading: false, refreshing: false, error: null, updatedAt: 0 },
-    );
+    super(initial ? { value: initial.value, hasValue: true, loading: false, refreshing: false, error: null, updatedAt: 0 } : { value: null, hasValue: false, loading: false, refreshing: false, error: null, updatedAt: 0 });
   }
 
   /** 强制刷新仍合并当前请求；业务身份变化须先 invalidate。 */
