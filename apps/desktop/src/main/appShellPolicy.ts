@@ -14,6 +14,8 @@ export interface AppShellMenuActions {
   createNewConversation: () => void | Promise<void>;
   toggleMenuBarUsage?: () => void;
   showMainWindow: () => void;
+  /** 使用应用自身样式展示版本与品牌信息。 */
+  showAbout: () => void | Promise<void>;
   openSettings: () => void | Promise<void>;
   /** 退出清理后没有可用的更新窗口，菜单项以禁用状态显示。 */
   checkForUpdates?: () => void | Promise<void>;
@@ -56,7 +58,7 @@ export function buildAppShellMenuTemplate(actions: AppShellMenuActions): AppShel
     {
       label: appName,
       submenu: [
-        { role: 'about', label: zh ? `关于 ${appName}` : `About ${appName}` },
+        { label: zh ? `关于 ${appName}` : `About ${appName}`, click: actions.showAbout },
         { type: 'separator' },
         {
           label: zh ? '设置…' : 'Settings...',

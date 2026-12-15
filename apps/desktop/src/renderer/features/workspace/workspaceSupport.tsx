@@ -1502,8 +1502,8 @@ export function selectCreatedProjectTask(snapshot: WorkspaceSnapshot, previousTa
 
 export function normalizeProjectLocalPath(localPath: string): string {
   const trimmed = localPath.trim();
-  if (trimmed === '/') return trimmed;
-  return trimmed.replace(/\/+$/u, '');
+  if (trimmed === '/' || /^[a-zA-Z]:[\\/]$/u.test(trimmed)) return trimmed;
+  return trimmed.replace(/[\\/]+$/u, '');
 }
 
 export interface ProjectCreateFormState {
@@ -1514,7 +1514,12 @@ export interface ProjectCreateFormState {
 export function defaultProjectNameFromLocalPath(localPath: string): string {
   const normalizedPath = normalizeProjectLocalPath(localPath);
   if (normalizedPath === '/') return 'Root';
-  return normalizedPath.split('/').filter(Boolean).at(-1) ?? '';
+  return (
+    normalizedPath
+      .split(/[\\/]+/u)
+      .filter(Boolean)
+      .at(-1) ?? ''
+  );
 }
 
 export function dedupeProjectRecordsByLocalPath(projects: ProjectRecord[]): ProjectRecord[] {
@@ -1526,7 +1531,9 @@ export function dedupeProjectRecordsByLocalPath(projects: ProjectRecord[]): Proj
       continue;
     }
     seen.add(key);
-    deduped.push({ ...project, localPath: key });
+    /** 旧版 Windows 默认名称把完整路径保存为项目名，展示时还原为目录名。 */
+    const name = project.name.trim() && project.name.trim() !== project.localPath.trim() && project.name.trim() !== key ? project.name : defaultProjectNameFromLocalPath(key) || project.name;
+    deduped.push({ ...project, name, localPath: key });
   }
   return deduped;
 }

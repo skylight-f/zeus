@@ -287,6 +287,8 @@ export interface StartPiConversationInput {
   holdDispatch?: boolean;
   operationContext?: Record<string, unknown>;
   internalOperation?: boolean;
+  /** 队列派发沿用冻结设置，不覆盖用户排队后重新选择的下一轮配置。 */
+  preserveNextTurnSettings?: boolean;
   providerWriteLifecycle?: {
     markPrepared(submissionId: string): Promise<void>;
     markRpcStarted(submissionId: string): void;
@@ -807,8 +809,8 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
         modelId: input.model.modelId,
       });
     }
-    // 积分续接会创建新分段，仍须保留用户下一轮的模型与权限选择。
-    if (!input.internalOperation) {
+    // 积分续接与队列派发都沿用冻结设置，不能覆盖用户随后选择的下一轮配置。
+    if (!input.internalOperation && !input.preserveNextTurnSettings) {
       options.conversations.updateNextTurnSettings(input.conversationId, {
         model: input.model.sourceId ? modelRef(input.model.sourceId, input.model.modelId) : input.model.modelId,
         ...(input.thinkingLevel ? { effort: input.thinkingLevel } : {}),
@@ -1293,6 +1295,8 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
     computerUseRequested?: boolean;
     providerWriteLifecycle?: { markPrepared(submissionId: string): Promise<void>; markRpcStarted(submissionId: string): void };
     segmentLifecycle?: ConversationSegmentLifecycle;
+    /** 队列派发沿用冻结设置，不覆盖用户排队后重新选择的下一轮配置。 */
+    preserveNextTurnSettings?: boolean;
   }) {
     /** 已接纳消息使用冻结容量，后续编辑不会改变队列中的请求。 */
     const queuedSubmission = options.submissions.getById(input.submissionId);
@@ -1602,8 +1606,8 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
         providerModel,
       });
     }
-    // 已持久化的内部续接不改变用户下一轮的设置。
-    if (parseJsonRecord(submission.inputJson).internalOperation !== true)
+    // 已持久化的内部续接与队列派发不改变用户下一轮的设置。
+    if (parseJsonRecord(submission.inputJson).internalOperation !== true && !input.preserveNextTurnSettings)
       options.conversations.updateNextTurnSettings(input.conversation.id, {
         model: providerModel,
         ...(input.thinkingLevel ? { effort: input.thinkingLevel } : {}),

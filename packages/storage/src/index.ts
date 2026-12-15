@@ -1037,6 +1037,7 @@ export async function createAstraDatabase(filePath: string, options: CreateAstra
     migrateTaskTypesAndContents(astraDb);
     migrateTaskNote(astraDb);
     migrateTaskSchedule(astraDb);
+    migrateProjectPathNames(astraDb);
     migrateKnowledgeSchema(astraDb);
     migrateDigitalEmployeeSchema(astraDb);
     migrateImSchema(astraDb);
@@ -1898,6 +1899,22 @@ function migrateTaskSchedule(db: AstraDatabase): void {
   db.transaction(() => {
     db.execute('ALTER TABLE tasks ADD COLUMN schedule_json TEXT');
     recordSchemaMigration(db, { migrationId, description: '保存任务计划起止日期', checksumSource: 'tasks.schedule_json:TEXT:nullable' });
+  });
+}
+
+/** Windows 旧版默认名称只按正斜杠切分，修复误把完整本地路径保存为项目名的记录。 */
+function migrateProjectPathNames(db: AstraDatabase): void {
+  const migrationId = '20261215_0001_project_path_names';
+  if (db.get('SELECT migration_id FROM schema_migrations WHERE migration_id = ?', [migrationId])) return;
+  db.transaction(() => {
+    const rows = db.select<{ id: string; name: string; local_path: string }>('SELECT id, name, local_path FROM projects WHERE name = local_path');
+    for (const row of rows) {
+      const normalizedPath = row.local_path.trim().replace(/[\\/]+$/u, '');
+      const name = normalizedPath.split(/[\\/]/u).filter(Boolean).at(-1) ?? '';
+      if (!name || name === row.name) continue;
+      db.execute('UPDATE projects SET name = ?, updated_at = ? WHERE id = ?', [name, nowIso(), row.id]);
+    }
+    recordSchemaMigration(db, { migrationId, description: '修复 Windows 项目默认名称误用完整路径', checksumSource: 'projects.name:path-basename' });
   });
 }
 

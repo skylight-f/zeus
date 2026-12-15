@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Windows.Forms;
@@ -8,6 +9,22 @@ namespace Zeus.Platform;
 /// <summary>承载既有更新协议的 Windows 原生窗口；不下载、不安装，也不决定重试策略。</summary>
 internal sealed class WindowsUpdateProgress : Form
 {
+    /// <summary>置顶保持在主窗口之上，避免后台辅助进程被前景窗口遮挡。</summary>
+    private const uint SwpNoMove = 0x0002;
+    private const uint SwpNoSize = 0x0001;
+    private const uint SwpShowWindow = 0x0040;
+    private const uint SwpNoActivate = 0x0010;
+    private static readonly IntPtr TopmostWindow = new(-1);
+
+    /// <summary>原生窗口覆盖层需要显式置顶和激活，不能依赖另一个进程的前台状态。</summary>
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowPos(IntPtr window, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetForegroundWindow(IntPtr window);
+
     // 所有显示内容和动作都来自主进程的既有状态机。
     private readonly Label heading = new() { AutoSize = true, Dock = DockStyle.Fill };
     private readonly Label detail = new() { AutoSize = true, Dock = DockStyle.Fill };
@@ -71,6 +88,7 @@ internal sealed class WindowsUpdateProgress : Form
     {
         Text = "Astra";
         AutoScaleMode = AutoScaleMode.Dpi;
+        TopMost = true;
         ClientSize = new Size(480, 260);
         MinimumSize = new Size(360, 230);
         StartPosition = FormStartPosition.CenterScreen;
@@ -166,9 +184,7 @@ internal sealed class WindowsUpdateProgress : Form
         switch (GetText(command, "type"))
         {
             case "show":
-                if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
-                Show();
-                Activate();
+                RevealWindow(activate: true);
                 break;
             case "hide": Hide(); break;
             case "quit": Quit(); break;
@@ -227,7 +243,18 @@ internal sealed class WindowsUpdateProgress : Form
         AcceptButton = primary.Visible ? primary : null;
         RefreshDetails();
         FitContent();
-        if ((!command.TryGetProperty("present", out JsonElement present) || present.ValueKind != JsonValueKind.False) && !Visible && WindowState != FormWindowState.Minimized) Show();
+        if ((!command.TryGetProperty("present", out JsonElement present) || present.ValueKind != JsonValueKind.False) && !Visible && WindowState != FormWindowState.Minimized) RevealWindow(activate: false);
+    }
+
+    /// <summary>显示并置顶进度窗口；只有用户主动打开时才同时激活到前台。</summary>
+    private void RevealWindow(bool activate)
+    {
+        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        if (!Visible) Show();
+        SetWindowPos(Handle, TopmostWindow, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpShowWindow | (activate ? 0u : SwpNoActivate));
+        if (!activate) return;
+        Activate();
+        SetForegroundWindow(Handle);
     }
 
     /// <summary>详情只在失败状态出现，文本可选择复制，按钮提供键盘访问。</summary>

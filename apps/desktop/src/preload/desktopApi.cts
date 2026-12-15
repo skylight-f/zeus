@@ -245,6 +245,8 @@ export function createDesktopApi(transport: DesktopTransport) {
   return {
     /** 保留现有桌面应用名称。 */
     appName: 'Astra',
+    /** 仅 Electron 桌面宿主启用 Windows 自定义标题栏。 */
+    desktopWindowChrome: transport.kind === 'electron-ipc',
     /** 读取会话存储迁移状态。 */
     getConversationStoreMigrationStatus: () => transport.invoke('astra:conversation-store-migration:get-status'),
     /** 通过命令账本重试会话存储迁移。 */
@@ -633,6 +635,12 @@ export function createDesktopApi(transport: DesktopTransport) {
     moveWindowDrag: (point: unknown) => transport.invoke('astra:window-drag-move', point),
     /** 通知原生宿主结束窗口拖动。 */
     endWindowDrag: () => transport.invoke('astra:window-drag-end'),
+    /** 读取 Windows 自定义标题栏的菜单模型。 */
+    getWindowTitleBarMenuModel: () => transport.invoke('astra:window-titlebar:get-menu-model'),
+    /** 在标题栏按钮下方打开对应的原生菜单。 */
+    showWindowTitleBarMenu: (input: unknown) => transport.invoke('astra:window-titlebar:show-menu', input),
+    /** 订阅菜单模型更新；语言或设置变化后重新生成菜单。 */
+    onWindowTitleBarMenuModelChanged: (listener: (model: unknown) => void) => transport.subscribe('astra:window-titlebar:menu-model-changed', listener),
     /** 接收原生菜单新建会话请求。 */
     onNativeNewConversation: (listener: () => void) => {
       const handler = () => listener();

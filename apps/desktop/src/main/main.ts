@@ -61,6 +61,8 @@ import { waitForSavedWindowDisplay } from './windowRestoration.js';
 import { createPersistentWindow } from './persistentWindow.js';
 import { createGitDeliveryWindowPresentation } from './gitDeliveryWindowPresentation.js';
 import { activeSystemWindow, registerSystemWindowIpc, systemWindowChrome, systemWindowOpenHandler, trackSystemWindowAppearance } from './systemWindows.js';
+import { broadcastWindowTitleBarMenuModel, registerWindowTitleBarIpc, trackWindowsMainWindowTitleBar, windowsMainWindowChrome } from './windowTitleBar.js';
+import { showAboutWindow } from './aboutWindow.js';
 import { resolveTestDisplayPlacement } from './testDisplayPlacement.js';
 import {
   buildTaskAttachmentPreviewDataUrl,
@@ -1347,9 +1349,9 @@ async function createWindow(): Promise<void> {
       minWidth: 640,
       minHeight: 560,
       title: desktopDisplayName(),
-      // 透明窗口不支持可靠缩放；主工作区使用不透明底板，macOS 保留交通灯，Windows 保留系统标题栏。
+      // 透明窗口不支持可靠缩放；主工作区使用不透明底板，macOS 保留交通灯，Windows 使用自定义标题栏与原生窗口按钮覆盖层。
       backgroundColor: nativeTheme.shouldUseDarkColors ? '#18181b' : '#f5f5f7',
-      ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 14, y: 16 } } : { titleBarStyle: 'default' as const }),
+      ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 14, y: 16 } } : process.platform === 'win32' ? windowsMainWindowChrome() : { titleBarStyle: 'default' as const }),
       show: false,
       webPreferences: {
         preload: join(desktopRoot(), 'dist/preload/index.cjs'),
@@ -1362,6 +1364,7 @@ async function createWindow(): Promise<void> {
     },
     restoredWindowState,
   );
+  trackWindowsMainWindowTitleBar(window);
   traceApplicationStartup('browser_window_created');
   window.webContents.on('page-title-updated', (event) => {
     event.preventDefault();
@@ -1449,6 +1452,7 @@ async function createWindow(): Promise<void> {
 function setupMenu(): void {
   if (readOnlyValidationDescriptor) {
     Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: 'Zeus Test · 只读验证', submenu: [{ role: 'quit' }] }]));
+    broadcastWindowTitleBarMenuModel();
     return;
   }
   Menu.setApplicationMenu(
@@ -1488,11 +1492,23 @@ function setupMenu(): void {
         showMainWindow: () => {
           void requestMainWindow();
         },
+        showAbout: () => {
+          showAboutWindow({
+            appName: desktopDisplayName(),
+            version: desktopDisplayVersion(),
+            language: appShellSettings.appLanguage,
+            iconPath: applicationIconPath(),
+            markPath: join(desktopRoot(), 'assets', 'startup-mark.png'),
+            preloadPath: join(desktopRoot(), 'dist/preload/about-dialog.cjs'),
+            parent: mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined,
+          });
+        },
         closeFocusedWindow: closeFocusedWindowOrContextTab,
         quit: () => app.quit(),
       }) as Electron.MenuItemConstructorOptions[],
     ),
   );
+  broadcastWindowTitleBarMenuModel();
 }
 
 /** Cmd+W 依次关闭最上层模态层、获得焦点的终端或右侧标签，最后才关闭窗口。 */
@@ -1584,7 +1600,7 @@ async function recoverWindowsUpdateFromMenu(): Promise<void> {
   await activeMainCommandLedger().execute({ envelope, body: null }, 'desktop.release.recover', async (_body, command) => {
     await auxiliaryServicesReady;
     if (!releaseUpdateService) throw new Error('Astra 更新服务尚未就绪。');
-    const answer = await dialog.showMessageBox({
+    const answer = await showForegroundMessageBox({
       type: 'question',
       title: '恢复 Astra 安装',
       message: '重新安装上次保留的已校验版本？',
@@ -1613,7 +1629,7 @@ async function manageWindowsSandboxFromMenu(): Promise<void> {
     `当前运行中的受限任务：${status.activeSessions}。\n初始化或更新权限恢复组件需要 Windows 授权，用于异常退出后的授权清理；取消授权会保持未配置。日常命令仍以普通用户运行，并在当前 Astra 数据目录保存私有配置。每次执行创建临时隔离身份，授予已授权目录权限，并提供独立的临时工作目录和 AppContainer 私有存储。退出后清理本次身份、授权和临时空间。受限命令不能访问网络。\n清理会移除此数据目录的隔离配置、残留授权和对应恢复组件；有任务运行或恢复未完成时拒绝卸载。不会自动改为完整权限。`,
     `Active restricted tasks: ${status.activeSessions}.\nSetup or a recovery component update requests Windows permission. The component removes remaining permissions after an unexpected exit. Cancelling leaves setup incomplete. Daily commands still run as the standard user, with private configuration in this Astra data directory. Each run creates a temporary isolation identity, grants access to authorized directories, and provides a separate scratch directory and private AppContainer storage. Its identity, grants, and temporary storage are removed after exit. Restricted commands cannot access the network.\nCleanup removes the configuration, remaining grants, and recovery component for this data directory. Removal is refused while tasks are running or recovery is incomplete. Full access is never enabled as a fallback.`,
   );
-  const answer = await dialog.showMessageBox({
+  const answer = await showForegroundMessageBox({
     type: 'info',
     title,
     message: status.recoveryPending ? nativeText('隔离状态需要核对', 'Isolation needs attention') : status.configured ? nativeText('已初始化', 'Configured') : nativeText('尚未初始化', 'Not configured'),
@@ -1633,7 +1649,7 @@ async function manageWindowsSandboxFromMenu(): Promise<void> {
       throw new Error('隔离配置未达到目标状态，请重新查看状态；不会自动重试。');
     return { completed: true, externalOperationId: command.externalOperationId };
   });
-  await dialog.showMessageBox({ type: 'info', title, message: setup ? nativeText('隔离初始化完成', 'Isolation setup completed') : nativeText('隔离配置已清理', 'Isolation configuration removed'), buttons: [nativeText('关闭', 'Close')] });
+  await showForegroundMessageBox({ type: 'info', title, message: setup ? nativeText('隔离初始化完成', 'Isolation setup completed') : nativeText('隔离配置已清理', 'Isolation configuration removed'), buttons: [nativeText('关闭', 'Close')] });
 }
 
 /** 打开本机日志目录；长日志和导出文件留在用户 Mac 上，不发送到远端渠道。 */
@@ -1820,6 +1836,7 @@ function sanitizeRendererRuntimeLogDetail(message: unknown): string {
 
 function setupIpc(): void {
   registerSystemWindowIpc();
+  registerWindowTitleBarIpc((window) => windows.has(window));
   ipcMain.handle('astra:conversation-store-migration:get-status', () => {
     if (dataRootPreparationError !== undefined) return null;
     return readUnifiedConversationStoreMigrationStatus(activeAstraDataLayout());
@@ -4050,11 +4067,6 @@ async function initializeApplication(): Promise<void> {
     return previews.respond(url.hostname, url.pathname, request);
   });
   traceApplicationStartup('electron_ready');
-  app.setAboutPanelOptions({
-    applicationVersion: desktopDisplayVersion(),
-    version: desktopDisplayVersion(),
-    credits: '聚智能，成所想。\nMany minds. One purpose.',
-  });
   ensureMacOSDockIconVisible();
   applyApplicationVisualIdentity();
   if (readOnlyValidationDescriptor) {
@@ -4724,6 +4736,30 @@ async function cancelRequestedRestart(): Promise<'cancel'> {
   return 'cancel';
 }
 
+/**
+ * 主窗口相关确认框必须显示在置顶更新窗口之上：
+ * 先收起更新窗口并把主窗口带到前面，结束后恢复原窗口可见性。
+ */
+async function showForegroundMessageBox(options: Electron.MessageBoxOptions): Promise<Electron.MessageBoxReturnValue> {
+  const targetWindow = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+  const restoreHidden = Boolean(targetWindow && !targetWindow.isVisible());
+  const show = () => {
+    /** 先收起置顶更新窗口，再把主窗口带到最前，避免焦点和层级仍停在更新窗口。 */
+    if (targetWindow) {
+      if (targetWindow.isMinimized()) targetWindow.restore();
+      if (!targetWindow.isVisible()) targetWindow.show();
+      targetWindow.moveTop();
+      targetWindow.focus();
+    }
+    return targetWindow ? dialog.showMessageBox(targetWindow, options) : dialog.showMessageBox(options);
+  };
+  try {
+    return await (homebrewUpdateController ? homebrewUpdateController.withWindowSuspended(show) : show());
+  } finally {
+    if (restoreHidden && targetWindow && !targetWindow.isDestroyed()) targetWindow.hide();
+  }
+}
+
 async function confirmRequestedRestart(detail: string): Promise<boolean> {
   const options = {
     type: 'warning' as const,
@@ -4735,8 +4771,7 @@ async function confirmRequestedRestart(detail: string): Promise<boolean> {
     cancelId: 1,
     noLink: true,
   };
-  const targetWindow = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
-  const result = targetWindow ? await dialog.showMessageBox(targetWindow, options) : await dialog.showMessageBox(options);
+  const result = await showForegroundMessageBox(options);
   return result.response === 0;
 }
 
@@ -4752,9 +4787,7 @@ async function showRestartCancelled(detail: string, message = nativeText('重启
     cancelId: 0,
     noLink: true,
   };
-  const targetWindow = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
-  if (targetWindow) await dialog.showMessageBox(targetWindow, options);
-  else await dialog.showMessageBox(options);
+  await showForegroundMessageBox(options);
 }
 
 app.on(

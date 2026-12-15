@@ -29528,6 +29528,12 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
       position: static;
     }
   }
+
+  /* 项目标签栏左侧留白原为 macOS 红绿灯预留（100px/92px）；Windows 使用系统标题栏，
+     恢复常规内边距。必须留在 @scope 内并提高特异性，同特异性下 @scope 内规则会压过外部覆盖。 */
+  .macos-ai-app.astra-shell.astra-platform-windows.project-navigation-rail-shell > .project-workspace-project-switcher {
+    padding-inline-start: 12px;
+  }
 }
 
 /* Windows 平台标题栏避让收窄：Windows 使用系统标题栏，没有 macOS 红绿灯按钮
@@ -29536,10 +29542,4 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
 .macos-ai-app.astra-platform-windows {
   --astra-hidden-titlebar-safe-top: 8px;
   --astra-traffic-light-no-content-zone: 0px;
-}
-
-/* 项目标签栏左侧留白原为 macOS 红绿灯预留（100px/92px）；
-   Windows 系统标题栏已承担窗口控制，恢复与右侧一致的常规内边距。 */
-.macos-ai-app.astra-platform-windows.astra-shell .project-workspace-project-switcher {
-  padding-inline-start: 12px;
 }

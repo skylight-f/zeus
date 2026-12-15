@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const desktopDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 // sandbox: true 的 Electron preload 只能加载受限内建模块，项目内相对依赖必须内联进单文件。
-for (const entry of ['index', 'browser-page']) {
+for (const entry of ['index', 'browser-page', 'about-dialog']) {
   await build({
     configFile: false,
     logLevel: 'warn',
@@ -23,7 +23,7 @@ for (const entry of ['index', 'browser-page']) {
       sourcemap: true,
       rollupOptions: {
         external: ['electron'],
-        output: {exports: 'auto'},
+        output: { exports: 'auto' },
       },
     },
   });

@@ -25,6 +25,8 @@ export interface HomebrewUpdateController {
   show(): Promise<void>;
   /** 已提前显示时不再次打开窗口，保留用户在等待期间的关闭选择。 */
   showOrCheck(input?: { present?: boolean }): Promise<void>;
+  /** 原生确认框显示期间暂时收起更新窗口，结束后恢复原可见状态。 */
+  withWindowSuspended<T>(task: () => Promise<T>): Promise<T>;
   /** 检查开始前的记录失败结束等待状态，不覆盖已运行的下载或安装。 */
   reportOpenFailure(error: unknown): Promise<void>;
   checkAutomatically(input?: { blockedPrepareVersion?: string | null }): Promise<boolean>;
@@ -73,6 +75,8 @@ export function createHomebrewUpdateController(options: CreateHomebrewUpdateCont
   let phase: ControllerPhase = 'idle';
   /** 预热和恢复状态都保持隐藏，只有用户主动打开才显示。 */
   let hidden = true;
+  /** 原生确认框显示期间更新窗口不参与显示和置顶。 */
+  let dialogSuspended = false;
   let closed = false;
   let currentUpdate: DesktopReleaseUpdateStatus | null = null;
   let prepared: PreparedUpdate | null = null;
@@ -125,7 +129,7 @@ export function createHomebrewUpdateController(options: CreateHomebrewUpdateCont
       }
       hidden = true;
     });
-    if (lastState) created.update({ ...lastState, present: !hidden });
+    if (lastState) created.update({ ...lastState, present: !hidden && !dialogSuspended });
     return created;
   }
 
@@ -149,8 +153,8 @@ export function createHomebrewUpdateController(options: CreateHomebrewUpdateCont
 
   async function publish(state: NativeUpdateProgressState): Promise<void> {
     if (closed) return;
-    lastState = { ...state, present: !hidden };
-    if (hidden && !host) return;
+    lastState = { ...state, present: !hidden && !dialogSuspended };
+    if ((hidden || dialogSuspended) && !host) return;
     const currentHost = await ensureHost();
     currentHost.update(lastState);
   }
@@ -404,8 +408,23 @@ export function createHomebrewUpdateController(options: CreateHomebrewUpdateCont
     hidden = false;
     lastState ??= copyFor(options.language(), 'checking', options.currentVersion);
     const currentHost = await ensureHost();
-    if (lastState) currentHost.update({ ...lastState, present: true });
-    currentHost.show();
+    if (lastState) currentHost.update({ ...lastState, present: !dialogSuspended });
+    if (!dialogSuspended) currentHost.show();
+  }
+
+  /** 重启确认框显示时先收起置顶更新窗口，取消后恢复原可见状态。 */
+  async function withWindowSuspended<T>(task: () => Promise<T>): Promise<T> {
+    if (closed || dialogSuspended) return task();
+    const currentHost = host;
+    const restoreVisible = !hidden && currentHost !== null;
+    dialogSuspended = true;
+    if (restoreVisible) currentHost?.hide();
+    try {
+      return await task();
+    } finally {
+      dialogSuspended = false;
+      if (restoreVisible && !closed && !hidden && host) host.show();
+    }
   }
 
   /** 自动调度不改变正在执行的手动操作或窗口可见性。 */
@@ -446,6 +465,7 @@ export function createHomebrewUpdateController(options: CreateHomebrewUpdateCont
       await ensureHost();
     },
     show: showCurrent,
+    withWindowSuspended,
     showOrCheck: (input) => {
       /** 提前显示后仅推进检查，不能重新弹出用户刚关闭的窗口。 */
       const present = input?.present !== false;

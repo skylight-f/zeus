@@ -4,6 +4,7 @@ import { ProjectTerminalPanel } from '../runtime/ProjectTerminalPanel.js';
 import { WorkspaceSearch } from '../../code/WorkspaceSearch.js';
 import { AccentColorContext } from '../../ui/accentColor.js';
 import { WorkspaceIcon } from '../../ui/WorkspaceIcon.js';
+import { hasDesktopWindowsTitleBar, WindowsTitleBar } from '../../ui/WindowsTitleBar.js';
 import type { ProjectGitWorkbenchSnapshot } from '../git/gitContracts.js';
 import type { ProjectSourceWorkspaceHandle } from '../../code/ProjectSourceWorkspace.js';
 import type { GitBranchComparisonEditor, GitBranchComparisonTarget, GitSourceEditorTarget } from '../../git/gitWorkbenchTypes.js';
@@ -1066,10 +1067,12 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     </Button>
   );
 
+  /** Windows 桌面宿主使用自定义标题栏，其余平台保留系统窗口边框。 */
+  const customWindowsTitleBar = hasDesktopWindowsTitleBar();
   /** 会话与停靠侧栏中的命令详情共用工作台弹窗。 */
   const workspace = (
     <main
-      className={`astra-shell ai-native-shell macos-ai-app${isMacOSPlatform() ? '' : ' astra-platform-windows'} codex-thread-workbench workspace-product-shell theme-${appShellSettings.appearance}${activeNavTarget === 'settings' ? ' settings-dedicated-shell' : ''}${activeNavTarget === 'skills' ? ' skills-dedicated-shell' : ''}${activeNavTarget === 'digital-teams' ? ' digital-teams-dedicated-shell' : ''}${activeNavTarget === 'automations' ? ' automations-dedicated-shell' : ''}${sessionCodexParityVisible ? ' session-codex-parity-v1' : ''}${projectSessionSourceListVisible ? ' project-session-source-list-shell' : ''} project-navigation-rail-shell`}
+      className={`astra-shell ai-native-shell macos-ai-app${isMacOSPlatform() ? '' : ' astra-platform-windows'}${customWindowsTitleBar ? ' astra-windows-custom-titlebar' : ''} codex-thread-workbench workspace-product-shell theme-${appShellSettings.appearance}${activeNavTarget === 'settings' ? ' settings-dedicated-shell' : ''}${activeNavTarget === 'skills' ? ' skills-dedicated-shell' : ''}${activeNavTarget === 'digital-teams' ? ' digital-teams-dedicated-shell' : ''}${activeNavTarget === 'automations' ? ' automations-dedicated-shell' : ''}${sessionCodexParityVisible ? ' session-codex-parity-v1' : ''}${projectSessionSourceListVisible ? ' project-session-source-list-shell' : ''} project-navigation-rail-shell`}
       data-theme={appShellSettings.appearance}
       data-language={appShellSettings.appLanguage}
       data-project-tools-visible="true"
@@ -2898,7 +2901,10 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
   );
   return (
     <AccentColorContext.Provider value={appShellSettings.accentColor}>
-      <GitDeliveryCommandRunContext.Provider value={props.commandClient ? setCommandRunTarget : null}>{workspace}</GitDeliveryCommandRunContext.Provider>
+      <GitDeliveryCommandRunContext.Provider value={props.commandClient ? setCommandRunTarget : null}>
+        {customWindowsTitleBar ? <WindowsTitleBar appearance={appShellSettings.appearance} language={appShellSettings.appLanguage} /> : null}
+        {workspace}
+      </GitDeliveryCommandRunContext.Provider>
     </AccentColorContext.Provider>
   );
 }

@@ -1,0 +1,134 @@
+/* Windows 自定义标题栏：对齐 VS Code 的 35px 单行高度、13px 菜单字号和 46px 宽窗口按钮区域。 */
+.astra-windows-titlebar {
+  --astra-windows-titlebar-height: 35px;
+  align-items: stretch;
+  app-region: drag;
+  -webkit-app-region: drag;
+  background: light-dark(#f3f3f3, #242424);
+  block-size: var(--astra-windows-titlebar-height);
+  box-sizing: border-box;
+  color: light-dark(#1f1f1f, #ebebeb);
+  display: flex;
+  font-family: 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 400;
+  inset: 0 0 auto 0;
+  line-height: 1;
+  /* 原生窗口按钮覆盖层绘制在右侧，标题栏内容与可拖动区为它让出宽度。 */
+  padding-inline-end: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+  position: fixed;
+  user-select: none;
+  z-index: 13000;
+}
+
+.astra-windows-titlebar.theme-light {
+  color-scheme: light;
+}
+
+.astra-windows-titlebar.theme-dark {
+  color-scheme: dark;
+}
+
+.astra-windows-titlebar.theme-system {
+  color-scheme: light dark;
+}
+
+.astra-windows-titlebar-menus {
+  align-items: stretch;
+  app-region: no-drag;
+  -webkit-app-region: no-drag;
+  display: flex;
+  flex: 0 0 auto;
+  min-inline-size: 0;
+}
+
+.astra-windows-titlebar-app,
+.astra-windows-titlebar-menu {
+  align-items: center;
+  appearance: none;
+  app-region: no-drag;
+  -webkit-app-region: no-drag;
+  background: transparent;
+  block-size: 100%;
+  border: 0;
+  color: inherit;
+  cursor: default;
+  display: inline-flex;
+  font: inherit;
+  justify-content: center;
+  line-height: 1;
+  margin: 0;
+  padding-block: 0;
+  white-space: nowrap;
+}
+
+/* 图标位置对齐 VS Code：左侧留 10px，图标 16px，随后菜单项从 8px 内边距开始。 */
+.astra-windows-titlebar-app {
+  inline-size: 34px;
+  padding-inline: 10px 8px;
+}
+
+.astra-windows-titlebar-app img {
+  block-size: 16px;
+  display: block;
+  inline-size: 16px;
+  object-fit: contain;
+}
+
+.astra-windows-titlebar-menu {
+  padding-inline: 8px;
+}
+
+.astra-windows-titlebar-app:hover:not(:disabled),
+.astra-windows-titlebar-menu:hover:not(:disabled) {
+  background: light-dark(rgb(0 0 0 / 8%), rgb(255 255 255 / 10%));
+}
+
+.astra-windows-titlebar-app:active:not(:disabled),
+.astra-windows-titlebar-menu:active:not(:disabled) {
+  background: light-dark(rgb(0 0 0 / 13%), rgb(255 255 255 / 16%));
+}
+
+.astra-windows-titlebar-app:focus-visible,
+.astra-windows-titlebar-menu:focus-visible {
+  outline: 1px solid light-dark(rgb(0 0 0 / 55%), rgb(255 255 255 / 55%));
+  outline-offset: -2px;
+}
+
+.astra-windows-titlebar-app:disabled,
+.astra-windows-titlebar-menu:disabled {
+  opacity: 0.45;
+}
+
+/* 自定义标题栏占顶部 35px：壳层用内边距让出标题栏，同时保持 fixed 元素仍以窗口顶部为基准。 */
+.macos-ai-app.astra-shell.ai-native-shell.astra-platform-windows.astra-windows-custom-titlebar.project-navigation-rail-shell {
+  box-sizing: border-box;
+  padding-block-start: var(--astra-windows-titlebar-height, 35px);
+}
+
+/* 原先占满视口高度的侧栏与工作区改为填满网格内容区，避免被标题栏挤出窗口。 */
+.macos-ai-app.astra-shell.ai-native-shell.astra-platform-windows.astra-windows-custom-titlebar.project-navigation-rail-shell .project-first-sidebar,
+.macos-ai-app.astra-shell.ai-native-shell.astra-platform-windows.astra-windows-custom-titlebar.project-navigation-rail-shell .project-sidebar-resizer {
+  min-block-size: 0;
+  min-height: 0;
+}
+
+.macos-ai-app.astra-shell.ai-native-shell.astra-platform-windows.astra-windows-custom-titlebar.project-navigation-rail-shell .ai-sidebar,
+.macos-ai-app.astra-shell.ai-native-shell.astra-platform-windows.astra-windows-custom-titlebar.project-navigation-rail-shell .ai-workspace {
+  block-size: auto;
+  height: auto;
+  min-block-size: 0;
+  min-height: 0;
+}
+
+/* 顶部拖拽条和右上角搜索入口随内容区下移到标题栏下方。 */
+.macos-ai-app.astra-shell.ai-native-shell.astra-platform-windows.astra-windows-custom-titlebar.project-navigation-rail-shell > .window-drag-strip,
+.macos-ai-app.astra-shell.ai-native-shell.astra-platform-windows.astra-windows-custom-titlebar.project-navigation-rail-shell > .project-workspace-tool-rail.project-workspace-search-rail {
+  inset-block-start: var(--astra-windows-titlebar-height, 35px);
+}
+
+/* 窄窗口抽屉同样避开标题栏，避免顶部被窗口按钮遮挡。 */
+.macos-ai-app.astra-shell.ai-native-shell.astra-platform-windows.astra-windows-custom-titlebar.project-navigation-rail-shell .session-list-pane {
+  block-size: calc(100vh - var(--astra-windows-titlebar-height, 35px));
+  inset-block-start: var(--astra-windows-titlebar-height, 35px);
+}

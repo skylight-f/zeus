@@ -66,6 +66,7 @@ declare global {
     __astraPerformanceSnapshot?: () => import('./rendererPerformanceObservability.js').RendererPerformanceSnapshot;
     astra?: {
       appName: 'Astra';
+      desktopWindowChrome: boolean;
       getConversationStoreMigrationStatus: () => Promise<{
         phase: 'not_required' | 'preflight' | 'candidate_build' | 'candidate_validation' | 'promotion' | 'promoted_but_validation_failed' | 'completed' | 'failed';
         migrationId: string;
@@ -427,6 +428,10 @@ declare global {
       beginWindowDrag: (point: { screenX: number; screenY: number }) => Promise<{ dragging: boolean }>;
       moveWindowDrag: (point: { screenX: number; screenY: number }) => Promise<{ dragging: boolean; x?: number; y?: number }>;
       endWindowDrag: () => Promise<{ dragging: false }>;
+      /** Windows 自定义标题栏的菜单项；命令仍由主进程原生菜单执行。 */
+      getWindowTitleBarMenuModel: () => Promise<Array<{ index: number; label: string; kind: 'app' | 'menu'; enabled: boolean }>>;
+      showWindowTitleBarMenu: (input: { index: number; x: number; y: number }) => Promise<boolean>;
+      onWindowTitleBarMenuModelChanged: (listener: (model: Array<{ index: number; label: string; kind: 'app' | 'menu'; enabled: boolean }>) => void) => () => void;
       onNativeNewConversation: (listener: () => void) => () => void;
       /** 原生关闭快捷键仅交给获得焦点的终端。 */
       onNativeCloseActiveTerminalTab: (listener: () => void) => () => void;

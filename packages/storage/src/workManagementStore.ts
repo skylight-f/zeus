@@ -561,8 +561,8 @@ function slugifyProjectName(name: string): string {
 
 function normalizeProjectLocalPath(localPath: string): string {
   const trimmed = localPath.trim();
-  if (trimmed === '/') return trimmed;
-  return trimmed.replace(/\/+$/u, '');
+  if (trimmed === '/' || /^[a-zA-Z]:[\\/]$/u.test(trimmed)) return trimmed;
+  return trimmed.replace(/[\\/]+$/u, '');
 }
 
 function dedupeProjectsByLocalPath(projects: AstraProjectRecord[]): AstraProjectRecord[] {

@@ -30,7 +30,7 @@ try {
     const stoppedRuntimeSessions: string[] = [];
     const killedRuntimeSessions: string[] = [];
     const updatedTurns: Array<Record<string, unknown>> = [];
-    const updatedSubmissions: Array<{ id: string; status: string }> = [];
+    const updatedSubmissions: Array<{ id: string; status: string; pausedReason?: string | null }> = [];
     const failedRequests: string[] = [];
     const published: Array<{ type: string; payload: Record<string, unknown> }> = [];
     let resolveParallelInterrupts: (() => void) | undefined;
@@ -96,8 +96,8 @@ try {
       },
       submissions: {
         listRecoverable: () => submissions,
-        updateStatus: (id: string, status: string) => {
-          updatedSubmissions.push({ id, status });
+        updateStatus: (id: string, status: string, input?: { pausedReason?: string | null }) => {
+          updatedSubmissions.push({ id, status, pausedReason: input?.pausedReason });
           return {};
         },
       },
@@ -159,7 +159,14 @@ try {
     assertProbe(codexInterrupts === 1 && piInterrupts === 1, '同一 Provider turn 只能并行发送一次 interrupt，重复 submission 与 HTTP replay 不得二次执行。');
     assertProbe(goalPauses === 1 && saveCalls === 1 && commandRunStops === 1, 'accepted replay 不得再次暂停 Goal、停止命令或提交本机事实。');
     assertProbe(updatedTurns.length === 1 && updatedTurns[0]?.status === 'interrupted', '本机 turn 必须持久化为 interrupted。');
-    assertProbe(updatedSubmissions.length === submissions.length && updatedSubmissions.every((entry) => entry.status === 'cancelled'), '所有可恢复 submission 必须持久化为 cancelled。');
+    assertProbe(
+      updatedSubmissions.filter((entry) => entry.status === 'cancelled').length === 3 && updatedSubmissions.filter((entry) => entry.status === 'cancelled').every((entry) => entry.id !== 'submission-queued'),
+      '已进入 Provider 的 submission 必须持久化为 cancelled。',
+    );
+    assertProbe(
+      updatedSubmissions.some((entry) => entry.id === 'submission-queued' && entry.status === 'paused' && entry.pausedReason === 'interrupted') && acceptedBody.result.closedSubmissionCount === 3,
+      '尚未发送的排队 submission 必须保留为暂停 interrupted，不能被退出当成已取消。',
+    );
     assertProbe(failedRequests.join(',') === 'request-pending', '等待中的本机请求必须收口失败。');
     assertProbe(stoppedRuntimeSessions.join(',') === 'runtime-active' && killedRuntimeSessions.join(',') === 'runtime-active', '只停止运行中的 Runtime。');
     assertProbe(acceptedBody.result.providerOutcomeUnconfirmed === false, 'Codex 与 Pi 均已确认终态时，不得继续误报 Provider 结果未知。');

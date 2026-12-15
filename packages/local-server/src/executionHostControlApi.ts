@@ -302,13 +302,23 @@ async function stopActiveWork(options: ExecutionHostControlApiOptions, plan: Sto
       updatedAt: requestedAt,
     });
   }
+  let closedSubmissionCount = 0;
   for (const submission of plan.recoverableSubmissions) {
+    // 尚未交给 Provider 的排队或暂停消息不是活动工作：退出与重启时保留为暂停队列，避免被当作已取消而丢失。
+    if (!submission.providerTurnId && (submission.status === 'queued' || submission.status === 'paused')) {
+      if (submission.status === 'queued') {
+        options.submissions.updateStatus(submission.id, 'paused', { pausedReason: 'interrupted', updatedAt: requestedAt });
+      }
+      interruptedConversationIds.add(submission.conversationId);
+      continue;
+    }
     options.submissions.updateStatus(submission.id, 'cancelled', {
       providerTurnId: submission.providerTurnId,
       error: forcedExitError,
       resolvedAt: requestedAt,
       updatedAt: requestedAt,
     });
+    closedSubmissionCount += 1;
     interruptedConversationIds.add(submission.conversationId);
   }
   for (const request of plan.pendingRequests) options.requests.fail(request.id, { error: forcedExitError, resolvedAt: requestedAt });
@@ -325,7 +335,7 @@ async function stopActiveWork(options: ExecutionHostControlApiOptions, plan: Sto
   return {
     requestedTurnCount: plan.providerInterrupts.length,
     providerInterruptFailureCount,
-    closedSubmissionCount: plan.recoverableSubmissions.length,
+    closedSubmissionCount,
     failedRequestCount: plan.pendingRequests.length,
     stoppedRuntimeCount: plan.activeRuntimeSessions.length,
     stoppedCommandRunCount,

@@ -2666,6 +2666,7 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
             ...(conversationContext ? { conversationContext } : {}),
             skills,
             segmentLifecycle: lifecycle,
+            preserveNextTurnSettings: true,
           });
         } else {
           await managedCoordinator.submitMessage({
@@ -2685,6 +2686,7 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
             ...(conversationContext ? { conversationContext } : {}),
             skills,
             segmentLifecycle: lifecycle,
+            preserveNextTurnSettings: true,
           });
         }
       } else {
