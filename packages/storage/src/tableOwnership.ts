@@ -67,6 +67,11 @@ const ownershipGroups = [
       'im_delivery_cursors',
       'im_action_capabilities',
       'im_connection_logs',
+      'message_assistant_threads',
+      'message_assistant_entries',
+      'message_assistant_analysis',
+      'message_assistant_deliveries',
+      'message_assistant_style',
     ],
   },
   {
