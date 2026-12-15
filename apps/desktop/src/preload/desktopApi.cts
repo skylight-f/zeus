@@ -718,12 +718,6 @@ export function createDesktopApi(transport: DesktopTransport) {
     updateBrowserSettings: (input: unknown) => invokeMainCommand('astra:browser:update-settings', 'desktop.browser.update_settings', 'settings', 'browser-settings', input),
     /** 通过命令入口清理内置浏览器数据。 */
     clearBrowserData: () => invokeMainCommand('astra:browser:clear-data', 'desktop.browser.clear_data', 'settings', 'browser-settings'),
-    /** 读取旧原生运行时的归档状态。 */
-    getRetiredNativeRuntimeState: () => transport.invoke('astra:browser:get-retired-runtime-state'),
-    /** 通过命令入口归档旧原生运行时。 */
-    archiveRetiredNativeRuntimes: () => invokeMainCommand('astra:browser:archive-retired-runtimes', 'desktop.browser.archive_retired_runtimes', 'settings', 'retired-native-runtimes'),
-    /** 通过命令入口恢复已归档的旧运行时。 */
-    restoreRetiredNativeRuntimes: () => invokeMainCommand('astra:browser:restore-retired-runtimes', 'desktop.browser.restore_retired_runtimes', 'settings', 'retired-native-runtimes'),
     /** 读取计算机控制设置。 */
     getComputerSettings: () => transport.invoke('astra:computer:get-settings'),
     /** 只读获取对应会话的控制画面，不启动采集。 */

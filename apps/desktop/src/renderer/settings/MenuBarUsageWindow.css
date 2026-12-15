@@ -1,5 +1,7 @@
-@scope (:root:not([data-native-menu-bar-usage])) {
-  :scope:has(.menu-bar-usage-root),
+/* 显式声明层顺序，避免构建产物注入顺序影响 macOS 覆盖层。 */
+@layer usage-base, usage-mac;
+@layer usage-base {
+:root:not([data-native-menu-bar-usage]):has(.menu-bar-usage-root),
   body:has(.menu-bar-usage-root),
   #root:has(.menu-bar-usage-root) {
     inline-size: 100%;

@@ -398,13 +398,15 @@ export class MainCommandLedger {
         // Electron IPC 只保证传递 message；附件错误同时携带已脱敏原因，仍保留禁止自动重试的状态。
         envelope.commandType.startsWith('desktop.conversation_resources.')
           ? `附件处理未完成，操作结果尚未确认，未自动重试。${userFacingErrorCause(error).message.slice(0, 512)}`
-          : 'Main command outcome is unknown after a durable write marker; automatic retry is forbidden.',
+          : errorCode.startsWith('ASTRA_COMPUTER_')
+            ? `Computer Use 操作未完成，结果尚未确认，未自动重试。${userFacingErrorCause(error).message.slice(0, 512)}`
+            : 'Main command outcome is unknown after a durable write marker; automatic retry is forbidden.',
         {
           commandId: envelope.commandId,
           commandType: envelope.commandType,
           externalOperationId,
         },
-        errorCode.startsWith('ASTRA_GIT_') ? userFacingErrorCause(error) : undefined,
+        errorCode.startsWith('ASTRA_GIT_') || errorCode.startsWith('ASTRA_COMPUTER_') ? userFacingErrorCause(error) : undefined,
       );
     }
   }

@@ -58,7 +58,6 @@ import {
 } from '@astra/local-server';
 import { googleWorkspaceExportRequest, sanitizeBrowserArtifactName } from './browserArtifactExport.js';
 import { createSystemMainCommandEnvelope, type MainCommandLedger, type MainCommandRequest } from './mainCommandLedger.js';
-import type { RetiredNativeRuntimeCleanup } from './retiredNativeRuntimeCleanup.js';
 import { BrowserPasswordStore, browserPasswordOrigin } from './browserPasswords.js';
 import { BrowserCuaHost } from './browserCuaHost.js';
 import type { BrowserCuaSurface } from './browserCuaBridge.js';
@@ -202,7 +201,6 @@ interface CreateBrowserHostOptions {
     state: NonNullable<AstraBrowserSettings['externalConnectionState']>;
     detail?: string;
   }>;
-  retiredNativeRuntimeCleanup?: RetiredNativeRuntimeCleanup;
   now?: () => string;
 }
 
@@ -697,28 +695,6 @@ export class BrowserHost implements BrowserAutomationPort {
         await command.markWriteStarted();
         await this.clearBrowsingData();
         return { cleared: true };
-      });
-    });
-    ipcMain.handle('astra:browser:get-retired-runtime-state', async (event) => {
-      this.requireRendererWindow(event);
-      return this.options.retiredNativeRuntimeCleanup?.inspect() ?? { sourceRoot: '', entries: [], latestBackupRoot: null };
-    });
-    ipcMain.handle('astra:browser:archive-retired-runtimes', async (event, request: MainCommandRequest) => {
-      this.requireRendererWindow(event);
-      return this.options.mainCommandLedger().execute(request, 'desktop.browser.archive_retired_runtimes', async (_body, command) => {
-        this.assertWritableBrowserCapability();
-        if (!this.options.retiredNativeRuntimeCleanup) throw new Error('旧 Browser/Computer runtime 清理服务不可用。');
-        await command.markWriteStarted();
-        return this.options.retiredNativeRuntimeCleanup.archive();
-      });
-    });
-    ipcMain.handle('astra:browser:restore-retired-runtimes', async (event, request: MainCommandRequest) => {
-      this.requireRendererWindow(event);
-      return this.options.mainCommandLedger().execute(request, 'desktop.browser.restore_retired_runtimes', async (_body, command) => {
-        this.assertWritableBrowserCapability();
-        if (!this.options.retiredNativeRuntimeCleanup) throw new Error('旧 Browser/Computer runtime 恢复服务不可用。');
-        await command.markWriteStarted();
-        return this.options.retiredNativeRuntimeCleanup.restoreLatest();
       });
     });
     ipcMain.handle('astra:browser-page:translate', async (event, input: unknown) => {

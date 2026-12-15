@@ -1,11 +1,12 @@
 import { AstraSelect } from '../AstraSelect.js';
 import { SettingsSaveStatus, useSettingsAutosave } from './useSettingsAutosave.js';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { AstraBrowserSettings, AstraComputerSettings, AstraRetiredNativeRuntimeState } from '@astra/shared';
+import type { AstraBrowserSettings, AstraComputerSettings } from '@astra/shared';
 import { Button } from '../ui/Button.js';
 import { VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
 import { BrowserPasswordsSection } from './BrowserPasswordsSection.js';
 import { AutomationModelSettings } from './AutomationModelSettings.js';
+import { isWindowsPlatform } from '../platform.js';
 import type { AppShellSettings } from '../features/settings/settingsContracts.js';
 import type { SettingsApiClient } from '../features/settings/settingsApiClient.js';
 
@@ -52,10 +53,12 @@ const copy = {
     computerTitle: 'Computer Use',
     // 全局启用后会话即可按需使用，无需逐条消息选择。
     computerHelp: '通过内置 CUA Driver 操作已明确观察的应用窗口。Astra 只使用后台投递，不会自动切到前台；应用不支持后台操作时会直接失败。首次授权后请重新启动 Astra。',
+    computerHelpWindows: '通过内置 CUA Driver 操作已明确观察的应用窗口。Astra 只使用后台投递，不会自动切到前台；应用不支持后台操作时会直接失败。仅在当前已登录的交互桌面可用，管理员窗口不会自动提权。',
     computerEnable: '启用 Computer Use',
     computerStop: '立即停止控制',
     computerAccessibility: '辅助功能',
     computerScreenCapture: '屏幕与系统音频录制',
+    computerInteractiveDesktop: '交互桌面',
     computerGranted: '已授权',
     computerMissing: '待授权',
     // 未完成探针时不引导用户反复授权。
@@ -69,15 +72,6 @@ const copy = {
     chromeHelp: '连接后，AI 可以在你授权的 Chrome 标签页中读取内容和操作页面。',
     edgeEnable: '连接 Edge 预览扩展',
     edgeHelp: '连接 Edge 浏览器，授权与 Chrome 分开管理。',
-    retiredTitle: '旧版浏览器和电脑工具',
-    retiredHelp: 'Astra 已不再依赖 Codex Browser、Chrome、Computer Use 缓存或 Codex Computer Use.app。清理会把现有目录移入 Astra 备份，不卸载插件，可随时恢复。',
-    retiredArchive: '备份并移除旧工具',
-    retiredRestore: '恢复最近归档',
-    retiredArchiveConfirm: '将把检测到的旧 Browser/Computer 插件缓存与 Codex Computer Use.app 移入 Astra 可恢复备份。不会卸载插件。确定继续吗？',
-    retiredRestoreConfirm: '将恢复最近一次由 Astra 归档的旧运行时；若原位置已有新内容会安全拒绝。确定继续吗？',
-    retiredNone: '未检测到待归档旧运行时。',
-    retiredArchived: '旧运行时已归档，可从最近备份恢复。',
-    retiredRestored: '旧运行时已恢复。',
     saveFailed: '保存浏览器设置失败。',
     clearFailed: '清除浏览器数据失败。',
   },
@@ -115,10 +109,13 @@ const copy = {
     // 英文同步说明全局开关生效后的会话能力。
     computerHelp:
       'Use the embedded CUA Driver only on explicitly observed app windows. Astra forces background delivery and never falls back to foreground activation; unsupported apps fail explicitly. Restart Astra after the first permission grant.',
+    computerHelpWindows:
+      'Use the embedded CUA Driver only on explicitly observed app windows. Astra forces background delivery and never falls back to foreground activation; unsupported apps fail explicitly. Requires the current signed-in interactive desktop; elevated windows are not auto-elevated.',
     computerEnable: 'Enable Computer Use',
     computerStop: 'Stop control now',
     computerAccessibility: 'Accessibility',
     computerScreenCapture: 'Screen & System Audio Recording',
+    computerInteractiveDesktop: 'Interactive desktop',
     computerGranted: 'Granted',
     computerMissing: 'Required',
     // 组件失败与系统权限缺失分别显示。
@@ -132,15 +129,6 @@ const copy = {
     chromeHelp: 'Once connected, the AI can read and operate Chrome tabs you authorize.',
     edgeEnable: 'Connect Edge preview extension',
     edgeHelp: 'Connect Edge with permissions managed separately from Chrome.',
-    retiredTitle: 'Older browser and computer tools',
-    retiredHelp: 'Astra no longer depends on Codex Browser, Chrome, Computer Use caches, or Codex Computer Use.app. Cleanup moves existing directories into a Astra backup without uninstalling plugins, and can be reversed.',
-    retiredArchive: 'Back up and remove older tools',
-    retiredRestore: 'Restore latest archive',
-    retiredArchiveConfirm: 'Move detected Browser/Computer plugin caches and Codex Computer Use.app into a recoverable Astra backup? Plugins will not be uninstalled.',
-    retiredRestoreConfirm: 'Restore the latest Astra archive? Restore safely fails if new content already exists at the original location.',
-    retiredNone: 'No retired runtime is waiting to be archived.',
-    retiredArchived: 'Retired runtimes were archived and remain recoverable.',
-    retiredRestored: 'Retired runtimes were restored.',
     saveFailed: 'Browser settings could not be saved.',
     clearFailed: 'Browser data could not be cleared.',
   },
@@ -148,13 +136,12 @@ const copy = {
 
 export function BrowserSettingsPane(props: BrowserSettingsPaneProps) {
   const labels = copy[props.language];
+  const windowsPlatform = isWindowsPlatform();
   const [settings, setSettings] = useState<AstraBrowserSettings | null>(null);
   const [computerSettings, setComputerSettings] = useState<AstraComputerSettings | null>(null);
-  const [retiredRuntimeState, setRetiredRuntimeState] = useState<AstraRetiredNativeRuntimeState | null>(null);
-  /** 浏览器偏好串行保存，电脑权限与旧资料迁移只锁定各自的操作组。 */
+  /** 浏览器偏好串行保存，电脑权限只锁定自己的操作组。 */
   const saving = useSettingsAutosave(window.astra);
   const [computerBusy, setComputerBusy] = useState(false);
-  const [retiredBusy, setRetiredBusy] = useState(false);
   /** 回滚只使用已确认的设置，不把上次未保存的值当成成功结果。 */
   const confirmedSettings = useRef<AstraBrowserSettings | null>(null);
   const fieldRevisions = useRef<Partial<Record<keyof AstraBrowserSettings, number>>>({});
@@ -184,16 +171,6 @@ export function BrowserSettingsPane(props: BrowserSettingsPaneProps) {
         .getComputerSettings()
         .then((value) => {
           if (active) setComputerSettings(value);
-        })
-        .catch((loadError) => {
-          if (active) setError(loadError instanceof Error ? loadError : labels.unavailable);
-        });
-    }
-    if (bridge.getRetiredNativeRuntimeState) {
-      void bridge
-        .getRetiredNativeRuntimeState()
-        .then((value) => {
-          if (active) setRetiredRuntimeState(value);
         })
         .catch((loadError) => {
           if (active) setError(loadError instanceof Error ? loadError : labels.unavailable);
@@ -265,34 +242,6 @@ export function BrowserSettingsPane(props: BrowserSettingsPaneProps) {
     }
   }
 
-  async function archiveRetiredRuntimes(): Promise<void> {
-    if (!window.astra?.archiveRetiredNativeRuntimes || !window.confirm(labels.retiredArchiveConfirm)) return;
-    setRetiredBusy(true);
-    setError(null);
-    try {
-      setRetiredRuntimeState(await window.astra.archiveRetiredNativeRuntimes());
-      setStatus(labels.retiredArchived);
-    } catch (archiveError) {
-      setError(archiveError);
-    } finally {
-      setRetiredBusy(false);
-    }
-  }
-
-  async function restoreRetiredRuntimes(): Promise<void> {
-    if (!window.astra?.restoreRetiredNativeRuntimes || !window.confirm(labels.retiredRestoreConfirm)) return;
-    setRetiredBusy(true);
-    setError(null);
-    try {
-      setRetiredRuntimeState(await window.astra.restoreRetiredNativeRuntimes());
-      setStatus(labels.retiredRestored);
-    } catch (restoreError) {
-      setError(restoreError);
-    } finally {
-      setRetiredBusy(false);
-    }
-  }
-
   /** 仅保存此次选择或输入完成的字段。 */
   async function save(patch: Partial<AstraBrowserSettings>): Promise<void> {
     if (!settings || !window.astra?.updateBrowserSettings) return;
@@ -332,6 +281,13 @@ export function BrowserSettingsPane(props: BrowserSettingsPaneProps) {
     } catch (clearError) {
       setError(clearError instanceof Error ? clearError : labels.clearFailed);
     }
+  }
+
+  /** Windows 两项权限共用交互桌面布尔值，文案只显示一次。 */
+  function permissionText(granted: boolean): string {
+    if (computerSettings?.permissionCheckState === 'error') return labels.computerUnavailable;
+    if (computerSettings?.permissionCheckState !== 'checked') return labels.computerUnchecked;
+    return granted ? labels.computerGranted : labels.computerMissing;
   }
 
   if (!settings) {
@@ -450,7 +406,7 @@ export function BrowserSettingsPane(props: BrowserSettingsPaneProps) {
             <BrowserSwitch label={labels.edgeEnable} checked={settings.externalEdgeEnabled} onChange={(checked) => setBoolean('externalEdgeEnabled', checked)} />
           </BrowserSettingRow>
           {computerSettings ? (
-            <BrowserSettingRow title={labels.computerTitle} description={`${labels.computerHelp}${computerSettings.detail ? ` ${computerSettings.detail}` : ''}`} danger>
+            <BrowserSettingRow title={labels.computerTitle} description={`${windowsPlatform ? labels.computerHelpWindows : labels.computerHelp}${computerSettings.detail ? ` ${computerSettings.detail}` : ''}`} danger>
               <span className="computer-permission-panel">
                 <span className="browser-settings-actions">
                   <BrowserSwitch label={labels.computerEnable} checked={computerSettings.enabled} disabled={computerBusy} onChange={(checked) => setComputerEnabled(checked)} />
@@ -461,35 +417,25 @@ export function BrowserSettingsPane(props: BrowserSettingsPaneProps) {
                 {computerSettings.enabled ? (
                   <span className="computer-permission-details" role="status" aria-live="polite">
                     <span className={computerSettings.permissionCheckState !== 'checked' ? undefined : computerSettings.accessibilityTrusted ? 'granted' : 'missing'}>
-                      {labels.computerAccessibility}：
-                      {computerSettings.permissionCheckState === 'error'
-                        ? labels.computerUnavailable
-                        : computerSettings.permissionCheckState !== 'checked'
-                          ? labels.computerUnchecked
-                          : computerSettings.accessibilityTrusted
-                            ? labels.computerGranted
-                            : labels.computerMissing}
+                      {windowsPlatform ? labels.computerInteractiveDesktop : labels.computerAccessibility}：
+                      {permissionText(computerSettings.accessibilityTrusted)}
                     </span>
-                    <span className={computerSettings.permissionCheckState !== 'checked' ? undefined : computerSettings.screenCaptureAvailable ? 'granted' : 'missing'}>
-                      {labels.computerScreenCapture}：
-                      {computerSettings.permissionCheckState === 'error'
-                        ? labels.computerUnavailable
-                        : computerSettings.permissionCheckState !== 'checked'
-                          ? labels.computerUnchecked
-                          : computerSettings.screenCaptureAvailable
-                            ? labels.computerGranted
-                            : labels.computerMissing}
-                    </span>
+                    {windowsPlatform ? null : (
+                      <span className={computerSettings.permissionCheckState !== 'checked' ? undefined : computerSettings.screenCaptureAvailable ? 'granted' : 'missing'}>
+                        {labels.computerScreenCapture}：
+                        {permissionText(computerSettings.screenCaptureAvailable)}
+                      </span>
+                    )}
                     <span className="browser-settings-actions">
                       <Button variant="secondary" size="compact" disabled={computerBusy} onClick={() => requestComputerPermissions()}>
                         {labels.computerRequestPermissions}
                       </Button>
-                      {computerSettings.permissionCheckState === 'checked' && !computerSettings.accessibilityTrusted ? (
+                      {!windowsPlatform && computerSettings.permissionCheckState === 'checked' && !computerSettings.accessibilityTrusted ? (
                         <Button variant="secondary" size="compact" disabled={computerBusy} onClick={() => openComputerPermissionSettings('accessibility')}>
                           {labels.computerOpenAccessibility}
                         </Button>
                       ) : null}
-                      {computerSettings.permissionCheckState === 'checked' && !computerSettings.screenCaptureAvailable ? (
+                      {!windowsPlatform && computerSettings.permissionCheckState === 'checked' && !computerSettings.screenCaptureAvailable ? (
                         <Button variant="secondary" size="compact" disabled={computerBusy} onClick={() => openComputerPermissionSettings('screen_capture')}>
                           {labels.computerOpenScreenCapture}
                         </Button>
@@ -505,21 +451,6 @@ export function BrowserSettingsPane(props: BrowserSettingsPaneProps) {
       <section className="settings-product-section">
         <h3>{props.language === 'zh-CN' ? '浏览器数据' : 'Browser data'}</h3>
         <section className="native-settings-pane browser-settings-pane" aria-label={props.language === 'zh-CN' ? '浏览器数据' : 'Browser data'}>
-          {retiredRuntimeState ? (
-            <BrowserSettingRow
-              title={labels.retiredTitle}
-              description={`${labels.retiredHelp} ${retiredRuntimeState.entries.length > 0 ? retiredRuntimeState.entries.join('、') : labels.retiredNone}${retiredRuntimeState.latestBackupRoot ? ` ${retiredRuntimeState.latestBackupRoot}` : ''}`}
-            >
-              <span className="browser-settings-actions">
-                <Button variant="secondary" size="compact" onClick={() => archiveRetiredRuntimes()} disabled={retiredBusy || retiredRuntimeState.entries.length === 0}>
-                  {labels.retiredArchive}
-                </Button>
-                <Button variant="secondary" size="compact" onClick={() => restoreRetiredRuntimes()} disabled={retiredBusy || !retiredRuntimeState.latestBackupRoot || Boolean(retiredRuntimeState.restoredAt)}>
-                  {labels.retiredRestore}
-                </Button>
-              </span>
-            </BrowserSettingRow>
-          ) : null}
           <div className="browser-settings-actions">
             <Button variant="danger" size="compact" onClick={() => clear()}>
               {labels.clear}

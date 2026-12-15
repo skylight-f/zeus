@@ -6,12 +6,21 @@ import { compareModelNames } from '../modelOptionPresentation.js';
 import { ModelProviderBadge, useModelProviderAppearances } from '../modelProviderAppearance.js';
 import type { UsageModelProviderAppearance } from '@astra/shared';
 import { VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
-import './MenuBarUsageWindow.css';
+import { distributionAppName } from '../tooling/distribution.js';
+import { renderClassicTray } from './menuBarClassicTray.js';
 import { Button } from '../ui/Button.js';
+// 两个样式层由 @layer 声明决定优先级，与构建产物的注入顺序无关。
+import './MenuBarUsageWindow.css';
+import './AstraMenuBarUsageWindow.css';
 
 type Language = AppShellSettings['appLanguage'];
 type Appearance = AppShellSettings['appearance'];
 type UsageClient = Pick<DashboardClient, 'loadUsageOverview' | 'subscribeEvents'>;
+
+/** macOS 原生浮窗由主进程标记，模块顶层识别后立即用于各平台分支。 */
+const isMac = document.documentElement.hasAttribute('data-native-menu-bar-usage');
+/** 与 macOS 实现一致，使用主进程传入的运行名称适配开发、测试与正式应用。 */
+const applicationName = new URLSearchParams(window.location.search).get('applicationName')?.trim() || distributionAppName;
 
 /** 用量快照沿用原键；读取时校验当前渲染必需结构，让旧版缓存自然失效。 */
 const snapshotStorageKey = 'zeus.menu-bar-usage.snapshot';
@@ -83,7 +92,7 @@ const copy = {
     /** 订阅费用明细沿用相同的等价金额口径。 */
     equivalentCostDetail: '模型等价费用明细',
     /** 等价费用说明保持本地估算与官方扣款的区别。 */
-    equivalentCostHint: '按已知模型费率估算 Astra 本地等价费用，非实际扣款。',
+    equivalentCostHint: `按已知模型费率估算 ${applicationName} 本地等价费用，非实际扣款。`,
     /** 官方账户剩余点数与订阅额度分别展示。 */
     remainingCredits: '剩余点数',
     costDetail: '模型费用明细',
@@ -109,9 +118,9 @@ const copy = {
     dimensionTokens: 'Token',
     dimensionCost: '费用',
     statisticsSource: '统计来源',
-    astraLocalUsage: 'Astra 本地统计',
-    astraLocalUsageHint: '只统计在 Astra 中产生的用量；费用由本地账本按模型单价计算。',
-    costEstimateHint: '费用由 Astra 本地账本按请求单价计算，只合计已计价部分；覆盖率按可计费 Token 计算，不代表费用比例。',
+    astraLocalUsage: `${applicationName} 本地统计`,
+    astraLocalUsageHint: `只统计在 ${applicationName} 中产生的用量；费用由本地账本按模型单价计算。`,
+    costEstimateHint: `费用由 ${applicationName} 本地账本按请求单价计算，只合计已计价部分；覆盖率按可计费 Token 计算，不代表费用比例。`,
     noPrice: '暂无价格',
     recentUsage: '每日 Token',
     accountUsage: 'Codex 账户统计',
@@ -119,8 +128,8 @@ const copy = {
     insufficientHistory: '用量积累后显示趋势',
     missingDay: '暂无数据',
     fullStatistics: '用量详情',
-    showAstra: '显示 Astra',
-    quitAstra: '退出 Astra',
+    showAstra: `显示 ${applicationName}`,
+    quitAstra: `退出 ${applicationName}`,
     retry: '重新读取',
     failed: '暂时无法更新用量',
     failedDetail: '未能读取本地用量数据，请重试。',
@@ -170,7 +179,7 @@ const copy = {
     /** 英文订阅费用明细标题。 */
     equivalentCostDetail: 'Model equivalent cost details',
     /** 英文等价费用与实际扣款的边界说明。 */
-    equivalentCostHint: 'Astra-local equivalent cost estimated at known model rates; not actual charges.',
+    equivalentCostHint: `${applicationName}-local equivalent cost estimated at known model rates; not actual charges.`,
     /** 英文官方剩余点数标签。 */
     remainingCredits: 'Credits remaining',
     costDetail: 'Model cost details',
@@ -196,8 +205,8 @@ const copy = {
     dimensionTokens: 'Tokens',
     dimensionCost: 'Cost',
     statisticsSource: 'Statistics source',
-    astraLocalUsage: 'Astra local stats',
-    astraLocalUsageHint: 'Includes usage generated in Astra only; cost is calculated from the local ledger using model rates.',
+    astraLocalUsage: `${applicationName} local stats`,
+    astraLocalUsageHint: `Includes usage generated in ${applicationName} only; cost is calculated from the local ledger using model rates.`,
     costEstimateHint: 'The local ledger sums priced requests only. Coverage measures billable tokens, not the share of total cost.',
     noPrice: 'No pricing',
     recentUsage: 'Daily tokens',
@@ -206,8 +215,8 @@ const copy = {
     insufficientHistory: 'A trend appears after usage is recorded',
     missingDay: 'No data',
     fullStatistics: 'Usage details',
-    showAstra: 'Show Astra',
-    quitAstra: 'Quit Astra',
+    showAstra: `Show ${applicationName}`,
+    quitAstra: `Quit ${applicationName}`,
     retry: 'Reload',
     failed: 'Usage cannot be updated',
     failedDetail: 'Local usage data could not be read. Please retry.',
@@ -238,6 +247,8 @@ export function MenuBarUsageWindow(props: { client: UsageClient; language: Langu
   useEffect(() => window.astra?.onMenuBarUsageSettingsChanged?.(setSurfaceSettings), []);
 
   useEffect(() => {
+    /** macOS 原生 NSPopover 自行布局，跳过显式尺寸 IPC。 */
+    if (isMac) return;
     /** 只有原生浮窗调整窗口；浏览器预览继续使用自身视口。 */
     const resizeWindow = window.astra?.resizeMenuBarUsage;
     const surface = surfaceRef.current;
@@ -331,7 +342,9 @@ export function MenuBarUsageWindow(props: { client: UsageClient; language: Langu
     };
     schedule();
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      /** macOS 明细用窗内原生 popover，先保留明细再关整窗。 */
+      if (isMac && document.querySelector('.menu-bar-usage-cost-detail:popover-open')) return;
       event.preventDefault();
       void window.astra?.hideMenuBarUsage?.();
     };
@@ -395,17 +408,32 @@ export function MenuBarUsageWindow(props: { client: UsageClient; language: Langu
     }
   };
   const selectedProvider = providers.find((provider) => provider.providerId === selection) ?? null;
+  /** macOS 由渲染进程绘制经典状态栏；Windows 托盘图标由主进程维护。 */
+  useEffect(() => {
+    if (!isMac || !window.astra?.updateMenuBarUsageTray) return;
+    const trayProvider = selectedProvider ?? snapshot?.providers.find((provider) => provider.providerId === 'codex') ?? snapshot?.providers[0] ?? null;
+    const unavailable = loading || Boolean(error);
+    let cancelled = false;
+    void renderClassicTray(trayProvider, unavailable, surfaceSettings.language)
+      .then((image) => {
+        if (!cancelled) return window.astra?.updateMenuBarUsageTray(image);
+      })
+      .catch((cause: unknown) => console.warn('状态栏额度更新失败', cause));
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedProvider, snapshot, loading, error, surfaceSettings.language]);
   // 顶部时间表示本次用量读取完成时间，供应源数据的新鲜度仍由卡片单独提示。
   const updatedAt = snapshot?.updatedAt;
   const freshness = updatedAt ? formatUpdatedAt(updatedAt, surfaceSettings.language) : loading ? text.loading : error ? text.failed : text.loading;
 
   return (
-    <main className="menu-bar-usage-root" data-appearance={surfaceSettings.appearance} lang={surfaceSettings.language} aria-label={surfaceSettings.language === 'zh-CN' ? 'Astra 菜单栏用量浮窗' : 'Astra menu bar usage'}>
+    <main className="menu-bar-usage-root" data-appearance={surfaceSettings.appearance} lang={surfaceSettings.language} aria-label={surfaceSettings.language === 'zh-CN' ? `${applicationName} 菜单栏用量浮窗` : `${applicationName} menu bar usage`}>
       <section ref={surfaceRef} className="menu-bar-usage-surface">
         <header className="menu-bar-usage-header">
           <span className="menu-bar-usage-identity">
             <span className="menu-bar-usage-mark" aria-hidden="true" />
-            <strong>Astra</strong>
+            <strong>{applicationName}</strong>
           </span>
           <span className="menu-bar-usage-refresh-status">
             <small className="menu-bar-usage-freshness" aria-live="polite" data-icon-tooltip={freshness}>
@@ -970,10 +998,127 @@ function Metric(props: MetricValue & { language: Language; provider: UsageProvid
     <div>
       <dt>
         <span>{props.label}</span>
-        {props.detail ? <MetricDetailPopover detail={props.detail} language={props.language} provider={props.provider} /> : null}
+        {props.detail ? isMac ? <InWindowMetricDetail detail={props.detail} language={props.language} /> : <MetricDetailPopover detail={props.detail} language={props.language} provider={props.provider} /> : null}
       </dt>
       <dd>{props.value}</dd>
     </div>
+  );
+}
+
+/** macOS 原生浮窗内直接展开明细，避免第二个原生窗口让 NSPopover 失焦关闭。 */
+function InWindowMetricDetail({ detail, language }: { detail: MetricDetail; language: Language }) {
+  const text = copy[language];
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const detailId = useId();
+  const [open, setOpen] = useState(false);
+
+  /** 明细浮层锚定触发图标，并始终留在可视区域内。 */
+  const positionDetail = useCallback(() => {
+    const trigger = triggerRef.current;
+    const panel = panelRef.current;
+    if (!trigger || !panel?.matches(':popover-open')) return;
+    const anchor = trigger.getBoundingClientRect();
+    const width = panel.getBoundingClientRect().width;
+    const height = panel.getBoundingClientRect().height;
+    panel.style.left = `${Math.max(12, Math.min(anchor.left, window.innerWidth - width - 12))}px`;
+    panel.style.top = `${Math.max(12, Math.min(anchor.bottom + 8, window.innerHeight - height - 12))}px`;
+  }, []);
+  useEffect(() => {
+    window.addEventListener('resize', positionDetail);
+    window.addEventListener('scroll', positionDetail, true);
+    return () => {
+      window.removeEventListener('resize', positionDetail);
+      window.removeEventListener('scroll', positionDetail, true);
+    };
+  }, [positionDetail]);
+
+  const toggle = () => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    if (panel.matches(':popover-open')) panel.hidePopover();
+    else {
+      panel.showPopover();
+      positionDetail();
+    }
+  };
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        className="menu-bar-usage-cost-detail-trigger"
+        type="button"
+        aria-label={`${detail.label} · ${detail.kind === 'cost' ? text.showCostDetail : text.showOutputRateDetail}`}
+        aria-controls={detailId}
+        aria-expanded={open}
+        title={detail.kind === 'cost' ? text.showCostDetail : text.showOutputRateDetail}
+        onClick={toggle}
+      >
+        <span aria-hidden="true">?</span>
+      </button>
+      <div
+        ref={panelRef}
+        id={detailId}
+        className="menu-bar-usage-cost-detail"
+        popover="auto"
+        onToggle={(event) => setOpen(event.currentTarget.matches(':popover-open'))}
+      >
+        <strong>{detail.label}</strong>
+        {detail.kind === 'output-rate' ? (
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">{text.model}</th>
+                <th scope="col">{text.outputRateSpeed}</th>
+                <th scope="col">{text.outputRate}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {detail.entries.map((entry) => (
+                <tr key={`${entry.model}:${entry.serviceTier ?? ''}`}>
+                  <th scope="row">{entry.model}</th>
+                  <td lang="en">{formatOutputRateServiceTier(entry.serviceTier)}</td>
+                  <td>{formatOutputRate(entry.outputTokensPerSecond, language)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">{text.model}</th>
+                <th scope="col">{text.unitPrice}</th>
+                <th scope="col">{text.consumedTokens}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {detail.entries.map((entry, index) => (
+                <tr key={`${entry.model}:${index}`}>
+                  <th scope="row">
+                    {entry.model}
+                    {entry.serviceTier || entry.longContext ? (
+                      <small>{[entry.serviceTier ? formatModelPriceTier(entry.serviceTier) : null, entry.longContext ? 'LongContext' : null].filter(Boolean).join(' · ')}</small>
+                    ) : null}
+                  </th>
+                  <td>
+                    {formatModelRate(entry, language).map((line) => (
+                      <span key={line}>{line}</span>
+                    ))}
+                    {entry.pricePeriod ? <small>{formatPricePeriod(entry.pricePeriod, language)}</small> : null}
+                  </td>
+                  <td>
+                    {formatTokens(entry.usage.totalTokens, language)} Token
+                    {formatModelEstimatedCost(entry, language) ? <small>{formatModelEstimatedCost(entry, language)}</small> : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </>
   );
 }
 

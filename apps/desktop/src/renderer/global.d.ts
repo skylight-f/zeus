@@ -35,7 +35,6 @@ import type {
   AstraComputerControlIdentity,
   AstraComputerPreview,
   AstraComputerSettings,
-  AstraRetiredNativeRuntimeState,
 } from '@astra/shared';
 import type { GitFileBlame } from '@astra/git-core';
 import type { AutomaticUpdateIndicatorState } from './appShellBridge.js';
@@ -543,9 +542,6 @@ declare global {
       deleteBrowserPassword: (id: string) => Promise<{ deleted: boolean }>;
       updateBrowserSettings: (input: Partial<AstraBrowserSettings>) => Promise<AstraBrowserSettings>;
       clearBrowserData: () => Promise<{ cleared: boolean }>;
-      getRetiredNativeRuntimeState: () => Promise<AstraRetiredNativeRuntimeState>;
-      archiveRetiredNativeRuntimes: () => Promise<AstraRetiredNativeRuntimeState>;
-      restoreRetiredNativeRuntimes: () => Promise<AstraRetiredNativeRuntimeState>;
       getComputerSettings: () => Promise<AstraComputerSettings>;
       /** 仅返回该会话正在进行的控制预览。 */
       getComputerPreview: (conversationId: string, imageId?: string | null) => Promise<AstraComputerPreview | null>;

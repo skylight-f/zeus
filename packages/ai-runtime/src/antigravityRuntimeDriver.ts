@@ -1330,7 +1330,18 @@ function acpStopError(reason: unknown): Error | null {
   }
 }
 
-/** 仅转述 ACP 的已知故障类别，不记录包含授权信息的原始诊断。 */
+/** 未知 RPC 故障需要保留 CLI 的原始说明才能定位，转述前压平为单行并遮蔽疑似凭据。 */
+function sanitizeAgyRpcDetail(message: string): string {
+  const detail = message
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/(?:api[_-]?key|access[_-]?token|refresh[_-]?token|token|secret|authorization)[=:]\s*\S+/gi, '$1=…')
+    .replace(/bearer\s+\S+/gi, 'bearer …')
+    .replace(/[A-Za-z0-9_-]{32,}/g, '…');
+  return detail.length > 200 ? `${detail.slice(0, 200)}…` : detail;
+}
+
+/** 已知故障类别沿用固定提示；未知类别附带脱敏截断后的原始诊断，避免只剩兜底文案无法定位。 */
 function agyRpcError(error: { code: number; message: string }, kind: AcpAgentKind): Error {
   const name = acpRuntimeIdentities[kind].displayName;
   if (kind === 'codebuddy' && (/quota|rate[ _-]?limit|resource.exhausted|429|免费额度已超出频率限制|额度已用尽/i.test(error.message) || error.code === 429))
@@ -1339,7 +1350,8 @@ function agyRpcError(error: { code: number; message: string }, kind: AcpAgentKin
   if (/authentication required|unauthenticated/i.test(error.message) || (kind === 'antigravity' && error.code === -32000)) {
     return agyError('ASTRA_AGY_AUTH_REQUIRED', kind === 'codebuddy' ? '请在终端运行 codebuddy 重新登录。' : '请重新登录 Google 账号。');
   }
-  return agyError('ASTRA_AGY_RPC', `${name} CLI 拒绝了请求。`);
+  const detail = sanitizeAgyRpcDetail(error.message);
+  return agyError('ASTRA_AGY_RPC', detail ? `${name} CLI 拒绝了请求：${detail}` : `${name} CLI 拒绝了请求。`);
 }
 
 /** 通过 Astra 通用错误契约传递稳定错误码。 */

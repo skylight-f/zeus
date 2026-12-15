@@ -175,7 +175,6 @@ export class ComputerHost implements BrowserAutomationPort {
     ipcMain.handle('astra:computer:update-settings', async (_event, request: MainCommandRequest) => {
       return this.options.mainCommandLedger().execute(request, 'desktop.computer.update_settings', async (input, command) => {
         this.assertWritable();
-        await command.markWriteStarted();
         /** 只有显式 true 才开启高权限能力。 */
         const enabled = isRecord(input) && input.enabled === true;
         this.settings = {
@@ -184,23 +183,21 @@ export class ComputerHost implements BrowserAutomationPort {
           serviceState: enabled ? 'idle' : 'disabled',
           detail: enabled ? 'Computer Use 已启用，等待核对 Astra 的系统权限。' : 'Computer Use 已关闭。',
         };
+        /** 权限与停止都不写持久状态；在真正写入前完成，失败仍可安全重试。 */
+        if (enabled) await this.requestPermissions();
+        else await this.stop('disabled', true);
+        await command.markWriteStarted();
         await this.persistSettings();
-        if (!enabled) {
-          await this.stop('disabled', true);
-          return this.getSettings();
-        }
-        await this.requestPermissions();
-        if (this.hasRequiredPermissions()) await this.ensureDriver();
+        if (enabled) await this.startDriverFromSettings();
         return this.getSettings();
       });
     });
     ipcMain.handle('astra:computer:request-permissions', async (_event, request: MainCommandRequest) => {
-      return this.options.mainCommandLedger().execute(request, 'desktop.computer.request_permissions', async (_input, command) => {
+      return this.options.mainCommandLedger().execute(request, 'desktop.computer.request_permissions', async () => {
         this.assertWritable();
         if (!this.settings.enabled) throw computerError('ASTRA_COMPUTER_DISABLED', '请先启用 Computer Use。');
-        await command.markWriteStarted();
         await this.requestPermissions();
-        if (this.hasRequiredPermissions()) await this.ensureDriver();
+        await this.startDriverFromSettings();
         return this.getSettings();
       });
     });
@@ -769,7 +766,7 @@ export class ComputerHost implements BrowserAutomationPort {
       process.env.CUA_DRIVER_RS_TELEMETRY_ENABLED = 'false';
       // 主题只从应用自带目录读取，避免写入或共享其他 CUA 应用的用户配置。
       process.env.CUA_DRIVER_CURSOR_THEME_DIR = resolve(app.getAppPath().replace(/\.asar$/u, '.asar.unpacked'), 'assets/computer-cursor');
-      this.cuaModule = import(computerSdkUrl('@trycua/cua-driver')).catch((error: unknown) => {
+      this.cuaModule = import(computerSdkUrl('@trycua/cua-driver', app.isPackaged)).catch((error: unknown) => {
         // 原始加载原因留在开发日志，设置页不把加载失败误报成权限缺失。
         console.error('Computer Use 原生 SDK 加载失败。', error);
         throw computerError('ASTRA_COMPUTER_RUNTIME_LOAD_FAILED', 'Computer Use 原生组件加载失败，尚未检查系统权限。请使用完整构建的应用包；重复授权不能修复组件加载问题。');
@@ -781,7 +778,36 @@ export class ComputerHost implements BrowserAutomationPort {
   /** 权限入口使用官方 Electron 适配层。 */
   private async loadCuaElectronModule(): Promise<CuaElectronModule> {
     await this.loadCuaModule();
-    return import(computerSdkUrl('@trycua/cua-driver/electron')) as Promise<CuaElectronModule>;
+    return import(computerSdkUrl('@trycua/cua-driver/electron', app.isPackaged)) as Promise<CuaElectronModule>;
+  }
+
+  /** Windows 私有 worker 身份核对；ToolHelp 快照尚未给出父进程时只做有界重试。 */
+  private async verifyWindowsWorkerIdentity(driver: ComputerDriver): Promise<void> {
+    const expected = normalizeWindowsPath(computerNativePath('cua-driver.exe', app.isPackaged));
+    try {
+      await computerBounded(
+        (async () => {
+          for (let attempt = 0; attempt < 6; attempt += 1) {
+            const metadata = await computerBounded(driver.metadata(), 1_500);
+            const identity = (await runWindowsRuntimeHelper('info', { pid: metadata.pid }, { timeoutMs: 3_000 })) as WindowsRuntimeIdentity;
+            if (identity.pid !== metadata.pid) throw computerError('ASTRA_COMPUTER_WORKER_IDENTITY_INVALID', '无法核对本任务私有 worker 身份。');
+            if (!Number.isInteger(identity.parentPid)) {
+              await new Promise<void>((resolveWait) => setTimeout(resolveWait, 150));
+              continue;
+            }
+            if (identity.parentPid !== driver.workerParentPid || normalizeWindowsPath(identity.imagePath) !== expected)
+              throw computerError('ASTRA_COMPUTER_WORKER_IDENTITY_INVALID', '无法核对本任务私有 worker 身份。');
+            this.workerPid = metadata.pid;
+            return;
+          }
+          throw computerError('ASTRA_COMPUTER_WORKER_IDENTITY_INVALID', '无法核对本任务私有 worker 身份。');
+        })(),
+        8_000,
+      );
+    } catch (error) {
+      if (isRecord(error) && error.code === 'ASTRA_COMPUTER_WORKER_TIMEOUT') throw computerError('ASTRA_COMPUTER_WORKER_IDENTITY_INVALID', '无法核对本任务私有 worker 身份。');
+      throw error;
+    }
   }
 
   /** 合并并发启动，在应用生命周期内复用同一 Driver。 */
@@ -818,6 +844,8 @@ export class ComputerHost implements BrowserAutomationPort {
         const key = Object.keys(process.env).find((candidate) => (process.platform === 'win32' ? candidate.toLowerCase() === name.toLowerCase() : candidate === name));
         return key && process.env[key] !== undefined ? [{ name: key, value: process.env[key]! }] : [];
       });
+      /** SDK 后台进程与宿主使用同一份打包身份，不从文件系统猜测资源位置。 */
+      environment.push({ name: 'ASTRA_COMPUTER_PACKAGED', value: app.isPackaged ? '1' : '0' });
       environment.push({ name: 'CUA_DRIVER_RS_TELEMETRY_ENABLED', value: 'false' });
       /** 通知密钥仅在本次私有进程之间传递，防止应用文本伪造暂停事件。 */
       environment.push({ name: 'ASTRA_CUA_EVENT_TOKEN', value: randomBytes(32).toString('hex') });
@@ -832,7 +860,7 @@ export class ComputerHost implements BrowserAutomationPort {
         process.platform === 'darwin' || process.platform === 'win32'
           ? new ComputerDriverProxy(
               cua.PrivateWorkerOptions.new({
-                binaryPath: computerNativePath(process.platform === 'win32' ? 'cua-driver.exe' : 'AstraComputerWorker'),
+                binaryPath: computerNativePath(process.platform === 'win32' ? 'cua-driver.exe' : 'AstraComputerWorker', app.isPackaged),
                 hostBundleId: this.options.hostBundleId,
                 configuredDriver,
                 environment,
@@ -852,11 +880,7 @@ export class ComputerHost implements BrowserAutomationPort {
         }
         if (process.platform === 'win32') {
           /** 私有 stdio 只证明握手；再核对 Windows 内核给出的父进程和映像。 */
-          const metadata = await computerBounded(driver.metadata(), 1_500);
-          const identity = (await runWindowsRuntimeHelper('info', { pid: metadata.pid })) as WindowsRuntimeIdentity;
-          if (identity.pid !== metadata.pid || identity.parentPid !== driver.workerParentPid || identity.imagePath.toLowerCase() !== computerNativePath('cua-driver.exe').toLowerCase())
-            throw computerError('ASTRA_COMPUTER_WORKER_IDENTITY_INVALID', '无法核对本任务私有 worker 身份。');
-          this.workerPid = metadata.pid;
+          await this.verifyWindowsWorkerIdentity(driver);
         } else if (process.platform === 'darwin') {
           /** 仅核对本次 SDK 创建的真实子进程，不接受模型或页面提供的 PID。 */
           const metadata = await computerBounded(driver.metadata(), 1_500);
@@ -907,7 +931,7 @@ export class ComputerHost implements BrowserAutomationPort {
       try {
         /** 先确认 SDK 与真实交互桌面；每个目标的权限仍由原生操作准确报告。 */
         await this.loadCuaModule();
-        const capability = (await runWindowsRuntimeHelper('capabilities', {})) as { interactiveDesktop?: unknown };
+        const capability = (await runWindowsRuntimeHelper('capabilities', {}, { timeoutMs: 15_000 })) as { interactiveDesktop?: unknown };
         const available = capability.interactiveDesktop === true;
         if (!available && this.driver) await this.stop('permission_changed', true);
         this.settings = {
@@ -975,6 +999,16 @@ export class ComputerHost implements BrowserAutomationPort {
   /** 两项系统权限都就绪才允许创建 Driver。 */
   private hasRequiredPermissions(): boolean {
     return this.settings.permissionCheckState === 'checked' && this.settings.accessibilityTrusted && this.settings.screenCaptureAvailable;
+  }
+
+  /** 启动失败只记录状态，不把已确认的开关变成结果未知的命令。 */
+  private async startDriverFromSettings(): Promise<void> {
+    if (!this.hasRequiredPermissions()) return;
+    try {
+      await this.ensureDriver();
+    } catch (error) {
+      this.settings = { ...this.settings, serviceState: 'error', detail: computerErrorMessage(error).slice(0, 1000) };
+    }
   }
 
   /** 校验迟到调用、关闭状态、轮次撤销与期限。 */
@@ -1154,6 +1188,11 @@ function computerText(text: string, success: boolean): { contentItems: BrowserAu
 /** 构造带稳定错误码的宿主异常。 */
 function computerError(code: string, message: string): Error & { code: string } {
   return Object.assign(new Error(message), { code });
+}
+
+/** Windows 路径只做等价归一化，不放宽身份匹配对象。 */
+function normalizeWindowsPath(value: string): string {
+  return resolve(value.replace(/^\\\\\?\\/u, '')).toLowerCase();
 }
 
 /** 将未知异常投影为不泄露堆栈的模型文本。 */

@@ -259,14 +259,6 @@ export interface AstraComputerPreview extends AstraComputerControlIdentity {
   imageUrl: string | null;
 }
 
-export interface AstraRetiredNativeRuntimeState {
-  sourceRoot: string;
-  entries: string[];
-  latestBackupRoot: string | null;
-  archivedAt?: string;
-  restoredAt?: string;
-}
-
 export interface AstraBrowserConversationSnapshot {
   conversationId: string;
   tabs: AstraBrowserTabSnapshot[];
