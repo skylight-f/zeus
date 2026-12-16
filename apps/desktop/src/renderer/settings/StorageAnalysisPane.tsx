@@ -159,9 +159,7 @@ export function StorageAnalysisPane(props: StorageAnalysisPaneProps) {
 
   const categories = useMemo(() => {
     if (!usage) return [];
-    return usage.categories
-      .filter((category) => category.bytes > 0)
-      .map((category) => ({ ...category, label: text.categories[category.key] ?? category.key }));
+    return usage.categories.filter((category) => category.bytes > 0).map((category) => ({ ...category, label: text.categories[category.key] ?? category.key }));
   }, [usage, text]);
 
   async function loadPlan(): Promise<void> {
@@ -251,10 +249,16 @@ export function StorageAnalysisPane(props: StorageAnalysisPaneProps) {
             </Button>
           </div>
         ) : null}
-        {result ? <p className="settings-storage-analysis-result" role="status">{result}</p> : null}
+        {result ? (
+          <p className="settings-storage-analysis-result" role="status">
+            {result}
+          </p>
+        ) : null}
         {usage && !loading ? (
           <>
-            <div className="settings-storage-root">{text.root}: {usage.root}</div>
+            <div className="settings-storage-root">
+              {text.root}: {usage.root}
+            </div>
             <table className="settings-storage-table">
               <thead>
                 <tr>
@@ -266,7 +270,8 @@ export function StorageAnalysisPane(props: StorageAnalysisPaneProps) {
               </thead>
               <tbody>
                 {categories.map((category) => {
-                  const reclaimable = category.key === 'updateDownloads' || category.key === 'skillSnapshots' || category.key === 'database' ? formatBytes(category.key === 'database' ? usage.database.reclaimableBytes : category.bytes) : '—';
+                  const reclaimable =
+                    category.key === 'updateDownloads' || category.key === 'skillSnapshots' || category.key === 'database' ? formatBytes(category.key === 'database' ? usage.database.reclaimableBytes : category.bytes) : '—';
                   return (
                     <tr key={category.key}>
                       <td>{category.label}</td>

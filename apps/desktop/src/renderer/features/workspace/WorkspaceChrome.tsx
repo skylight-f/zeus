@@ -155,9 +155,7 @@ export function ProjectStartGuide(props: { language: AppLanguage; busy: boolean;
           {zh ? '选择工作文件夹' : 'Choose working folder'}
         </Button>
       </div>
-      <p className="project-start-note">
-        {zh ? '项目与任务保存在本机 · 高风险操作需二次确认 · 模型可稍后接入' : 'Projects stay on your Mac · Confirm high-risk actions · Connect a model later'}
-      </p>
+      <p className="project-start-note">{zh ? '项目与任务保存在本机 · 高风险操作需二次确认 · 模型可稍后接入' : 'Projects stay on your Mac · Confirm high-risk actions · Connect a model later'}</p>
     </section>
   );
 }
