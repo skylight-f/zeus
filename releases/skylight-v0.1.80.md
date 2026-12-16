@@ -1,0 +1,23 @@
+# Astra 0.1.80 更新内容
+
+## 本次更新
+
+- 本版本收录了 skylight-v0.1.79 之后进入固定候选提交的功能改进与问题修复。
+
+## 如何升级
+
+- Homebrew 用户可执行 `brew upgrade --cask skylight-f/tap/astra`。
+- macOS 用户也可以下载 `Astra-0.1.80-arm64.dmg`，退出正在运行的 Astra 后覆盖安装。
+- Windows 用户请按系统架构下载 `Astra-0.1.80-win32-x64.exe` 或 `Astra-0.1.80-win32-arm64.exe`，退出应用后安装。
+
+## 系统要求与已知限制
+
+- 最低系统版本：macOS 13.0。
+- Windows 支持 Windows 10 22H2 和 Windows 11，提供 x64 与 ARM64 安装包。
+- 若公开清单显示应用尚未完成 Developer ID 签名或 Apple 公证，首次启动可能需要按 macOS 提示手动确认。
+- 若 Windows 清单标记为未签名，系统可能提示未知发布者；请核对官方来源后手动安装。
+
+## 发布验证
+
+- 公开 Release 只在固定候选提交通过静态检查、macOS 与 Windows 双架构正式打包及安装包完整性校验后创建；两端更新清单与安装包摘要核对一致后公开。
+- 公开资产必须与 GitHub 服务端摘要、更新清单和 Homebrew Cask 保持一致。
