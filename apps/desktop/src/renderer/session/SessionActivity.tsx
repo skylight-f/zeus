@@ -1,6 +1,6 @@
 import { Collapsible } from '../ui/Collapsible.js';
 import { AnimatedSize } from '../ui/AnimatedSize.js';
-import { type FocusEvent, type KeyboardEvent, createContext, useContext, memo, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type FocusEvent, type KeyboardEvent, memo, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useReadingScroll, useReadingState } from '../ui/readingState.js';
 import { CaretDownIcon as CaretDown } from '@phosphor-icons/react/dist/csr/CaretDown';
 import { CheckCircleIcon as CheckCircle } from '@phosphor-icons/react/dist/csr/CheckCircle';
@@ -26,59 +26,7 @@ import { ConversationResourceCards, defaultOpenTarget, isImageResource } from '.
 import { isAssistantDeliverableItem, type NativeConversationToolResultPage, type NativePendingRequest, type NativeSessionItemBuffer, type NativeTurnPlanSnapshot, type NativeTurnSnapshot } from './sessionTypes.js';
 import type { SessionUiLanguage } from './ThreadItemView.js';
 import { VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
-import type { CodexApiClient } from '../features/codex/codexApiClient.js';
 import { Button } from '../ui/Button.js';
-
-/** 会话及其子线程共用当前连接的技能清单读取入口。 */
-export const ActivitySkillCatalogContext = createContext<CodexApiClient['loadSkills'] | undefined>(undefined);
-
-/** 冻结路径仅用于定位清单，目录哈希不作为用户可见名称。 */
-const frozenSkillPath = /(?:^|[\\/])skill-resources[\\/]([a-f0-9]{64})[\\/][a-f0-9]{24}[\\/]SKILL\.md$/u;
-
-/** 只补充展示字段，原始命令、路径和历史身份保持不变。 */
-function useNamedSkillItems(items: NativeSessionItemBuffer[]): NativeSessionItemBuffer[] {
-  /** 读取入口由工作区提供，避免组件自行建立服务连接。 */
-  const loadSkills = useContext(ActivitySkillCatalogContext);
-  /** 只在实际读取的快照集合改变时加载，流式输出不重复触发请求。 */
-  const snapshotIds = [
-    ...new Set(
-      items.flatMap((item) =>
-        commandActions(item).flatMap((action) => {
-          /** 普通文件与插件目录无需请求冻结清单。 */
-          const match = primitive(action.path ?? action.filePath)?.match(frozenSkillPath);
-          return match ? [match[1]!] : [];
-        }),
-      ),
-    ),
-  ]
-    .sort()
-    .join(',');
-  /** 路径和名称来自同一不可变清单，不能从当前技能目录猜测旧名称。 */
-  const [resolved, setResolved] = useState<{ loader: typeof loadSkills; names: Map<string, string> } | null>(null);
-  useEffect(() => {
-    if (!loadSkills || !snapshotIds) return;
-    /** 旧请求返回后不能覆盖已经切换的会话或连接。 */
-    let cancelled = false;
-    void Promise.allSettled(snapshotIds.split(',').map((id) => loadSkills(undefined, false, id))).then((results) => {
-      if (cancelled) return;
-      /** 缺失清单降级为通用技能标题，其余清单仍正常显示。 */
-      const names = new Map<string, string>();
-      for (const result of results) if (result.status === 'fulfilled') for (const skill of result.value.skills) names.set(skill.path.replace(/\\/gu, '/'), skill.name);
-      setResolved({ loader: loadSkills, names });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [loadSkills, snapshotIds]);
-  return useMemo(
-    () =>
-      items.map((item) => {
-        if (!resolved || resolved.loader !== loadSkills || !commandActions(item).some((action) => primitive(action.path ?? action.filePath)?.match(frozenSkillPath))) return item;
-        return { ...item, payload: { ...item.payload, commandActions: commandActions(item).map((action) => ({ ...action, skillName: resolved.names.get((primitive(action.path ?? action.filePath) ?? '').replace(/\\/gu, '/')) })) } };
-      }),
-    [items, resolved, loadSkills],
-  );
-}
 
 const operationalTypes = new Set(['commandexecution', 'command', 'mcptoolcall', 'dynamictoolcall', 'websearch', 'imageview', 'toolcall', 'tool', 'filechange', 'file', 'contextcompaction', 'providerevent']);
 /** 单次展示按四万个字符推进，关闭命令时不挂载长输出。 */
@@ -136,10 +84,10 @@ export const SessionActivityGroup = memo(function SessionActivityGroup(props: Se
   );
 }, sameActivityGroupProps);
 
-/** 用户打开操作列表后才解析标题、图片和技能名称，继续复用客户端冻结清单缓存。 */
+/** 用户打开操作列表后才解析标题、图片和技能名称。 */
 function SessionActivityGroupContent(props: SessionActivityGroupProps) {
-  /** 活动行与展开详情使用同一份名称投影。 */
-  const items = useNamedSkillItems(props.items);
+  /** 技能名称在 activitySkillNames 中按当前名字/目录名解析，无需读取历史快照。 */
+  const items = props.items;
   const liveItem = [...items].reverse().find((item) => activityOutcome(item) === 'running') ?? null;
   const active = Boolean(liveItem);
   const imageResources = activityImageResources(items);

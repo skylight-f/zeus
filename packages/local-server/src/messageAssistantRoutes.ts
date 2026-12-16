@@ -29,7 +29,7 @@ function validPatch(value: Partial<MessageEdits>) {
       if (key === 'replyModel') return validText(v, 2000) && (!v || !!v.trim());
       if (key === 'replyStyle') return v === null || (typeof v === 'object' && 'style' in v && 'instruction' in v && Object.keys(v).length === 2 && validAi({ ...defaultMessageAiSettings, style: v.style, instruction: v.instruction }));
       if (key === 'relatedIds') return Array.isArray(v) && v.length <= 1000 && v.every(validId);
-      if (key === 'status') return typeof v === 'string' && ['pending', 'done', 'later', 'ignored'].includes(v);
+      if (key === 'status') return typeof v === 'string' && ['unread', 'read'].includes(v);
       if (key === 'projectId' || key === 'libraryId') return validText(v, 512);
       return (key === 'draft' || key === 'notes') && validText(v, 64000);
     })
@@ -215,7 +215,7 @@ export function registerMessageAssistantRoutes(
     recovered,
     lastCheck,
     state,
-    pending: enabled ? store.pending(config.settings.profile) : 0,
+    unread: enabled ? store.unread(config.settings.profile) : 0,
   });
   const unavailable = (reply: FastifyReply) => reply.code(409).send({ message: '消息助理当前不可写或账号已变更，请刷新重试。' });
   const invalid = (reply: FastifyReply) => reply.code(400).send({ message: '请检查消息或监听范围。' });

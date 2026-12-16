@@ -630,7 +630,7 @@ export function ProjectWorkspaceNavigation(props: ProjectWorkspaceNavigationProp
           unstyled
           type="button"
           data-icon-tooltip={zh ? '消息助理' : 'Message assistant'}
-          aria-label={zh ? `消息助理，${props.pendingMessages} 条待处理` : `Message assistant, ${props.pendingMessages} pending`}
+          aria-label={zh ? `消息助理，${props.pendingMessages} 条未读` : `Message assistant, ${props.pendingMessages} unread`}
           className={props.activeNavTarget === 'messages' ? 'is-active' : ''}
           aria-current={props.activeNavTarget === 'messages' ? 'page' : undefined}
           onClick={() => props.onNavigate('messages')}

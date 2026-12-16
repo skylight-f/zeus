@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { Button } from '../ui/Button.js';
 import { ModalPortal } from '../ui/ModalPortal.js';
 
@@ -6,10 +6,22 @@ interface StorageAnalysisPaneProps {
   language: 'zh-CN' | 'en-US';
 }
 
+/** 清理候选的两种类别；数据库整理单独走「下次启动整理」，不走文件删除。 */
+type ReleaseKind = 'updateDownload' | 'skillSnapshot';
+
+interface ReleaseTarget {
+  kind: ReleaseKind;
+  label: string;
+  token: string;
+  paths: string[];
+  bytes: number;
+  count: number;
+}
+
 const copy = {
   'zh-CN': {
     title: '存储分析与清理',
-    description: '按类别统计当前数据根占用。清理只删除历史更新包和未被会话引用的冻结 Skill 快照，不触碰数据库业务数据。',
+    description: '按类别统计当前数据根占用。只有明确可安全回收的类别显示释放按钮；清理不触碰数据库业务数据。',
     refresh: '重新分析',
     analyzing: '正在统计数据目录…',
     analysisError: '读取存储占用失败。',
@@ -17,7 +29,7 @@ const copy = {
     root: '数据根',
     total: '合计',
     files: (value: number) => `${value.toLocaleString('zh-CN')} 个文件`,
-    reclaimable: '可释放',
+    reclaimable: '可释放 / 操作',
     categories: {
       updateDownloads: '历史更新包',
       skillSnapshots: 'Skill 冻结快照',
@@ -29,23 +41,18 @@ const copy = {
       commandLedger: '主命令账本',
       other: '其他',
     } as Record<string, string>,
-    plan: '分析可清理项',
-    planning: '正在检查引用…',
-    planError: '分析清理候选失败。',
-    emptyPlan: '没有发现可安全清理的项目。',
-    candidateUpdate: '历史更新包',
-    candidateSnapshot: '未引用的 Skill 快照',
-    selected: (value: number, total: number) => `已选 ${value} / ${total} 项`,
-    cleanup: '清理所选',
+    release: '释放',
+    analyzingCandidates: '检查中…',
+    emptyUpdate: '没有可安全清理的历史更新包。',
+    emptySnapshot: '没有未被引用的 Skill 快照。',
+    errorCandidates: '分析清理候选失败。',
     cleanupTitle: '确认清理',
-    cleanupDescription: (bytes: string, count: number) => `将删除 ${count} 项、约 ${bytes} 的历史文件。删除后不可恢复，正在使用的更新包和被引用的快照会被保留。`,
+    cleanupDescription: (bytes: string, count: number, label: string) => `将删除 ${count} 项、约 ${bytes} 的${label}。删除后不可恢复，正在使用的更新包和被引用的快照会被保留。`,
     cancel: '取消',
     confirm: '确认清理',
     cleaning: '正在清理…',
-    cleaned: (bytes: string, count: number) => `已清理 ${count} 项，释放约 ${bytes}。`,
+    cleaned: (bytes: string, count: number, failures: number) => `已清理 ${count} 项，释放约 ${bytes}${failures > 0 ? `，${failures} 项失败（详见审计记录）` : ''}。`,
     cleanupError: '清理失败。',
-    audit: '审计记录',
-    dbTitle: '数据库整理',
     dbDescription: '数据库运行期间保留空闲页以减少反复扩容。整理会在下次启动、Core 打开数据库之前执行，不会中断当前会话。',
     dbReclaimable: (bytes: string) => `当前空闲页约 ${bytes}`,
     dbIdle: '未安排整理',
@@ -58,7 +65,7 @@ const copy = {
   },
   'en-US': {
     title: 'Storage analysis & cleanup',
-    description: 'Shows usage by category for the current data root. Cleanup only removes old update packages and unreferenced frozen skill snapshots; database business data is untouched.',
+    description: 'Shows usage by category for the current data root. A release button appears only for categories that can be safely reclaimed; database business data is untouched.',
     refresh: 'Re-analyze',
     analyzing: 'Analyzing data root…',
     analysisError: 'Failed to read storage usage.',
@@ -66,7 +73,7 @@ const copy = {
     root: 'Data root',
     total: 'Total',
     files: (value: number) => `${value.toLocaleString('en-US')} files`,
-    reclaimable: 'Reclaimable',
+    reclaimable: 'Reclaimable / Action',
     categories: {
       updateDownloads: 'Old update packages',
       skillSnapshots: 'Frozen skill snapshots',
@@ -78,23 +85,18 @@ const copy = {
       commandLedger: 'Main command ledger',
       other: 'Other',
     } as Record<string, string>,
-    plan: 'Find cleanup candidates',
-    planning: 'Checking references…',
-    planError: 'Failed to analyze cleanup candidates.',
-    emptyPlan: 'Nothing can be safely cleaned up.',
-    candidateUpdate: 'Old update packages',
-    candidateSnapshot: 'Unreferenced skill snapshots',
-    selected: (value: number, total: number) => `${value} / ${total} selected`,
-    cleanup: 'Clean selected',
+    release: 'Release',
+    analyzingCandidates: 'Checking…',
+    emptyUpdate: 'No old update packages can be safely cleaned.',
+    emptySnapshot: 'No unreferenced skill snapshots.',
+    errorCandidates: 'Failed to analyze cleanup candidates.',
     cleanupTitle: 'Confirm cleanup',
-    cleanupDescription: (bytes: string, count: number) => `This removes ${count} historical items, about ${bytes}. The operation cannot be undone. The active update package and referenced snapshots are kept.`,
+    cleanupDescription: (bytes: string, count: number, label: string) => `This removes ${count} ${label} item(s), about ${bytes}. The operation cannot be undone. The active update package and referenced snapshots are kept.`,
     cancel: 'Cancel',
     confirm: 'Clean up',
     cleaning: 'Cleaning…',
-    cleaned: (bytes: string, count: number) => `Removed ${count} items, about ${bytes} reclaimed.`,
+    cleaned: (bytes: string, count: number, failures: number) => `Removed ${count} items, about ${bytes} reclaimed${failures > 0 ? `, ${failures} failed (see audit record)` : ''}.`,
     cleanupError: 'Cleanup failed.',
-    audit: 'Audit record',
-    dbTitle: 'Database compaction',
     dbDescription: 'The database keeps free pages while running. Compaction runs at the next launch, before Core opens the database, and does not interrupt this session.',
     dbReclaimable: (bytes: string) => `About ${bytes} in free pages`,
     dbIdle: 'Not scheduled',
@@ -127,11 +129,11 @@ function messageOf(error: unknown): string {
 export function StorageAnalysisPane(props: StorageAnalysisPaneProps) {
   const text = copy[props.language];
   const [usage, setUsage] = useState<AstraDataStorageUsage | null>(null);
-  const [plan, setPlan] = useState<AstraDataCleanupPlan | null>(null);
   const [status, setStatus] = useState<AstraDataCompactionStatus | null>(null);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [cleanupPlan, setCleanupPlan] = useState<AstraDataCleanupPlan | null>(null);
+  const [releaseTarget, setReleaseTarget] = useState<ReleaseTarget | null>(null);
   const [loading, setLoading] = useState(true);
-  const [planBusy, setPlanBusy] = useState(false);
+  const [planBusy, setPlanBusy] = useState<ReleaseKind | null>(null);
   const [cleanupBusy, setCleanupBusy] = useState(false);
   const [compactBusy, setCompactBusy] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -143,9 +145,14 @@ export function StorageAnalysisPane(props: StorageAnalysisPaneProps) {
     setLoading(true);
     setError(null);
     try {
-      const [usageValue, statusValue] = await Promise.all([window.astra.getDataStorageUsage(), window.astra.getDataStorageCleanupStatus?.() ?? Promise.resolve(null)]);
+      const [usageValue, statusValue, planValue] = await Promise.all([
+        window.astra.getDataStorageUsage(),
+        window.astra.getDataStorageCleanupStatus?.() ?? Promise.resolve(null),
+        window.astra.getDataStorageCleanupPlan?.() ?? Promise.resolve(null),
+      ]);
       setUsage(usageValue);
       setStatus(statusValue);
+      setCleanupPlan(planValue);
     } catch (cause) {
       setError(messageOf(cause));
     } finally {
@@ -162,32 +169,44 @@ export function StorageAnalysisPane(props: StorageAnalysisPaneProps) {
     return usage.categories.filter((category) => category.bytes > 0).map((category) => ({ ...category, label: text.categories[category.key] ?? category.key }));
   }, [usage, text]);
 
-  async function loadPlan(): Promise<void> {
+  /** 点击右侧释放按钮：内部即时分析出该类别的候选，弹出确认后直接清理，无需单独的分析步骤。 */
+  async function releaseCategory(kind: ReleaseKind): Promise<void> {
     if (!window.astra?.getDataStorageCleanupPlan) return;
-    setPlanBusy(true);
+    setPlanBusy(kind);
     setError(null);
     setResult(null);
     try {
-      const value = await window.astra.getDataStorageCleanupPlan();
-      setPlan(value);
-      setSelected(new Set(value.candidates.map((candidate) => candidate.path)));
+      const plan = await window.astra.getDataStorageCleanupPlan();
+      const candidates = plan.candidates.filter((candidate) => candidate.kind === kind);
+      if (candidates.length === 0) {
+        setResult(kind === 'updateDownload' ? text.emptyUpdate : text.emptySnapshot);
+        return;
+      }
+      setReleaseTarget({
+        kind,
+        label: kind === 'updateDownload' ? text.categories.updateDownloads : text.categories.skillSnapshots,
+        token: plan.confirmationToken,
+        paths: candidates.map((candidate) => candidate.path),
+        bytes: candidates.reduce((sum, candidate) => sum + candidate.bytes, 0),
+        count: candidates.length,
+      });
+      setConfirmOpen(true);
     } catch (cause) {
       setError(messageOf(cause));
     } finally {
-      setPlanBusy(false);
+      setPlanBusy(null);
     }
   }
 
   async function executeCleanup(): Promise<void> {
-    if (!plan || !window.astra?.applyDataStorageCleanup) return;
+    if (!releaseTarget || !window.astra?.applyDataStorageCleanup) return;
     setCleanupBusy(true);
     setError(null);
     try {
-      const outcome = await window.astra.applyDataStorageCleanup({ token: plan.confirmationToken, paths: [...selected] });
-      setResult(text.cleaned(formatBytes(outcome.freedBytes), outcome.removed));
+      const outcome = await window.astra.applyDataStorageCleanup({ token: releaseTarget.token, paths: releaseTarget.paths });
+      setResult(text.cleaned(formatBytes(outcome.freedBytes), outcome.removed, outcome.failures.length));
       setConfirmOpen(false);
-      setPlan(null);
-      setSelected(new Set());
+      setReleaseTarget(null);
       await refresh();
     } catch (cause) {
       setError(messageOf(cause));
@@ -210,23 +229,37 @@ export function StorageAnalysisPane(props: StorageAnalysisPaneProps) {
     }
   }
 
-  function toggle(path: string): void {
-    setSelected((current) => {
-      const next = new Set(current);
-      if (next.has(path)) next.delete(path);
-      else next.add(path);
-      return next;
-    });
-  }
-
-  const selectedBytes = plan?.candidates.filter((candidate) => selected.has(candidate.path)).reduce((sum, candidate) => sum + candidate.bytes, 0) ?? 0;
-
   function compactionCopy(): string {
     if (!status) return text.dbIdle;
     if (status.state === 'pending') return text.dbPending;
     if (status.state === 'completed') return text.dbCompleted(formatBytes(status.freedBytes ?? 0));
     if (status.state === 'failed') return text.dbFailed(status.message ?? '');
     return text.dbIdle;
+  }
+
+  /** 真实可释放量来自清理计划候选，而不是整个类别大小。 */
+  function reclaimableBytes(category: AstraDataStorageCategory): number {
+    if (!cleanupPlan) return 0;
+    const kind: ReleaseKind | null = category.key === 'updateDownloads' ? 'updateDownload' : category.key === 'skillSnapshots' ? 'skillSnapshot' : null;
+    if (!kind) return 0;
+    return cleanupPlan.candidates.filter((candidate) => candidate.kind === kind).reduce((sum, candidate) => sum + candidate.bytes, 0);
+  }
+
+  function releaseCell(category: AstraDataStorageCategory & { label: string }): ReactNode {
+    if (category.key === 'updateDownloads' || category.key === 'skillSnapshots') {
+      const kind: ReleaseKind = category.key === 'updateDownloads' ? 'updateDownload' : 'skillSnapshot';
+      const bytes = reclaimableBytes(category);
+      if (bytes <= 0) return <span>—</span>;
+      return (
+        <span className="settings-storage-release">
+          <span>{formatBytes(bytes)}</span>
+          <Button size="compact" variant="danger" onClick={() => void releaseCategory(kind)} busy={planBusy === kind} disabled={planBusy !== null || cleanupBusy}>
+            {planBusy === kind ? text.analyzingCandidates : text.release}
+          </Button>
+        </span>
+      );
+    }
+    return <span>—</span>;
   }
 
   return (
@@ -269,75 +302,29 @@ export function StorageAnalysisPane(props: StorageAnalysisPaneProps) {
                 </tr>
               </thead>
               <tbody>
-                {categories.map((category) => {
-                  const reclaimable =
-                    category.key === 'updateDownloads' || category.key === 'skillSnapshots' || category.key === 'database' ? formatBytes(category.key === 'database' ? usage.database.reclaimableBytes : category.bytes) : '—';
-                  return (
-                    <tr key={category.key}>
-                      <td>{category.label}</td>
-                      <td>{formatBytes(category.bytes)}</td>
-                      <td>{text.files(category.files)}</td>
-                      <td>{reclaimable}</td>
-                    </tr>
-                  );
-                })}
+                {categories.map((category) => (
+                  <tr key={category.key}>
+                    <td>{category.label}</td>
+                    <td>{formatBytes(category.bytes)}</td>
+                    <td>{text.files(category.files)}</td>
+                    <td>{releaseCell(category)}</td>
+                  </tr>
+                ))}
               </tbody>
             </table>
-          </>
-        ) : null}
-      </section>
-
-      <section className="settings-storage-analysis" aria-label={text.plan}>
-        <div className="settings-storage-analysis-heading">
-          <div className="settings-row-copy">
-            <strong>{text.plan}</strong>
-            <small>{plan ? text.selected(selected.size, plan.candidates.length) : text.description}</small>
-          </div>
-          <Button size="compact" onClick={() => void loadPlan()} busy={planBusy} disabled={planBusy}>
-            {planBusy ? text.planning : text.plan}
-          </Button>
-        </div>
-        {plan && plan.candidates.length === 0 ? <p className="settings-storage-empty">{text.emptyPlan}</p> : null}
-        {plan && plan.candidates.length > 0 ? (
-          <>
-            <ul className="settings-storage-candidates">
-              {plan.candidates.map((candidate) => (
-                <li key={candidate.path}>
-                  <label>
-                    <input type="checkbox" checked={selected.has(candidate.path)} onChange={() => toggle(candidate.path)} />
-                    <span>{candidate.kind === 'updateDownload' ? text.candidateUpdate : text.candidateSnapshot}</span>
-                    <code>{candidate.relativePath}</code>
-                    <span>{formatBytes(candidate.bytes)}</span>
-                  </label>
-                </li>
-              ))}
-            </ul>
-            <div className="settings-storage-actions">
-              <Button variant="danger" size="compact" onClick={() => setConfirmOpen(true)} disabled={selected.size === 0 || cleanupBusy}>
-                {text.cleanup}
+            <div className="settings-storage-db-note">
+              <span>{text.dbDescription}</span>
+              <span>{usage ? text.dbReclaimable(formatBytes(usage.database.reclaimableBytes)) : ''}</span>
+              <span>{compactionCopy()}</span>
+              <Button size="compact" onClick={() => void requestCompact()} busy={compactBusy} disabled={compactBusy || status?.state === 'pending'}>
+                {compactBusy ? text.compacting : text.compact}
               </Button>
             </div>
           </>
         ) : null}
       </section>
 
-      <section className="settings-storage-analysis" aria-label={text.dbTitle}>
-        <div className="settings-row-copy">
-          <strong>{text.dbTitle}</strong>
-          <small>{text.dbDescription}</small>
-        </div>
-        <div className="settings-storage-db-state">
-          <span>{usage ? text.dbReclaimable(formatBytes(usage.database.reclaimableBytes)) : ''}</span>
-          <span>{compactionCopy()}</span>
-        </div>
-        <div className="settings-storage-actions">
-          <Button size="compact" onClick={() => void requestCompact()} busy={compactBusy} disabled={compactBusy || status?.state === 'pending'}>
-            {compactBusy ? text.compacting : text.compact}
-          </Button>
-        </div>
-      </section>
-
-      {confirmOpen && plan ? (
+      {confirmOpen && releaseTarget ? (
         <ModalPortal
           rootClassName="settings-storage-cleanup-dialog-portal-root"
           backdropClassName="settings-storage-cleanup-dialog-backdrop"
@@ -352,7 +339,7 @@ export function StorageAnalysisPane(props: StorageAnalysisPaneProps) {
               <strong id="settings-storage-cleanup-dialog-title">{text.cleanupTitle}</strong>
             </header>
             <div className="settings-storage-cleanup-dialog-body">
-              <p id="settings-storage-cleanup-dialog-description">{text.cleanupDescription(formatBytes(selectedBytes), selected.size)}</p>
+              <p id="settings-storage-cleanup-dialog-description">{text.cleanupDescription(formatBytes(releaseTarget.bytes), releaseTarget.count, releaseTarget.label)}</p>
             </div>
             <footer className="settings-storage-cleanup-dialog-footer">
               <Button variant="secondary" onClick={() => setConfirmOpen(false)} disabled={cleanupBusy}>

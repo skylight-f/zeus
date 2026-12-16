@@ -969,6 +969,109 @@ export class ArtifactStore {
     });
   }
 
+  /**
+   * 删除会话时释放其专属 owner/hold，并在对象不再被任何 owner 或有效 hold 引用时
+   * 立即隔离并删除内容寻址对象。共享对象只释放本会话引用，保留文件。
+   * 所有失败逐条上报，绝不抛出，避免阻断会话删除。
+   */
+  async purgeConversationArtifacts(input: { conversationId: string; ownerKinds: readonly string[]; deletedAt?: string }): Promise<{
+    ownersDetached: number;
+    holdsReleased: number;
+    objectsDeleted: number;
+    objectsKeptShared: number;
+    bytesFreed: number;
+    failures: Array<{ sha256: string; message: string }>;
+  }> {
+    const report = {
+      ownersDetached: 0,
+      holdsReleased: 0,
+      objectsDeleted: 0,
+      objectsKeptShared: 0,
+      bytesFreed: 0,
+      failures: [] as Array<{ sha256: string; message: string }>,
+    };
+    const fail = (sha: string, error: unknown): void => {
+      report.failures.push({ sha256: sha, message: error instanceof Error ? error.message : String(error) });
+    };
+    try {
+      await this.initialize();
+    } catch (error) {
+      fail('', error);
+      return report;
+    }
+    const conversationId = normalizeIdentity(input.conversationId, 'conversationId');
+    const deletedAt = normalizeTimestamp(input.deletedAt ?? this.now());
+    const ownerKinds = input.ownerKinds.map((kind) => normalizeIdentity(kind, 'ownerKinds'));
+    if (ownerKinds.length === 0) return report;
+    const placeholders = ownerKinds.map(() => '?').join(', ');
+    const owners = this.db.select<{ owner_kind: string; owner_id: string; artifact_sha256: string }>(
+      `SELECT owner_kind, owner_id, artifact_sha256
+         FROM artifact_owners
+        WHERE conversation_id = ? AND owner_kind IN (${placeholders})`,
+      [conversationId, ...ownerKinds],
+    );
+    for (const owner of owners) {
+      try {
+        report.holdsReleased += this.releaseOwnerHolds({ owner: { kind: owner.owner_kind, id: owner.owner_id }, sha256: owner.artifact_sha256 });
+        if (this.detachOwner({ sha256: owner.artifact_sha256, owner: { kind: owner.owner_kind, id: owner.owner_id } })) report.ownersDetached += 1;
+      } catch (error) {
+        fail(owner.artifact_sha256, error);
+      }
+    }
+    const shaList = [...new Set(owners.map((owner) => owner.artifact_sha256))];
+    const quarantineScope = `conversation-delete/${sha256(Buffer.from(conversationId, 'utf8'))}`;
+    for (const sha of shaList) {
+      try {
+        const object = this.db.get<ArtifactObjectRow>(`SELECT * FROM artifact_objects WHERE sha256 = ?`, [sha]);
+        if (!object || object.state !== 'promoted') continue;
+        const referenced = this.db.get<{ present: number }>(
+          `SELECT 1 AS present
+             FROM artifact_objects AS object
+            WHERE object.sha256 = ? AND (
+              EXISTS (SELECT 1 FROM artifact_owners AS owner WHERE owner.artifact_sha256 = object.sha256)
+              OR EXISTS (SELECT 1 FROM artifact_retention_holds AS hold WHERE hold.artifact_sha256 = object.sha256 AND hold.state = 'active')
+            )`,
+          [sha],
+        );
+        if (referenced) {
+          report.objectsKeptShared += 1;
+          continue;
+        }
+        const source = this.absolute(object.relative_path);
+        const quarantineRelativePath = `.quarantine/${quarantineScope}/${sha}`;
+        const destination = this.absolute(quarantineRelativePath);
+        await ensurePrivateDirectory(dirname(destination));
+        if (await regularFileExists(source)) {
+          await verifyImmutableFile(source, sha, object.byte_length, true);
+          await renameNoReplace(source, destination, sha, object.byte_length);
+        } else {
+          await verifyImmutableFile(destination, sha, object.byte_length, true);
+        }
+        await chmod(destination, 0o600);
+        this.db.durableTransactionSync(() => {
+          const raced = this.db.get<{ present: number }>(
+            `SELECT 1 AS present
+               FROM artifact_objects AS object
+              WHERE object.sha256 = ? AND (
+                EXISTS (SELECT 1 FROM artifact_owners AS owner WHERE owner.artifact_sha256 = object.sha256)
+                OR EXISTS (SELECT 1 FROM artifact_retention_holds AS hold WHERE hold.artifact_sha256 = object.sha256 AND hold.state = 'active')
+              )`,
+            [sha],
+          );
+          if (raced) throw artifactError('ASTRA_ARTIFACT_GC_CONFLICT', `会话删除期间对象重新获得引用：${sha}`);
+          this.db.execute(`UPDATE artifact_objects SET state = 'quarantined', quarantined_at = ? WHERE sha256 = ? AND state = 'promoted'`, [deletedAt, sha]);
+        });
+        await unlink(destination);
+        this.db.durableTransactionSync(() => this.db.execute(`UPDATE artifact_objects SET state = 'deleted', deleted_at = ? WHERE sha256 = ? AND state = 'quarantined'`, [deletedAt, sha]));
+        report.objectsDeleted += 1;
+        report.bytesFreed += object.byte_length;
+      } catch (error) {
+        fail(sha, error);
+      }
+    }
+    return report;
+  }
+
   async capacityDiagnostic(input: { recordSample?: boolean; largestLimit?: number } = {}): Promise<ArtifactCapacityDiagnostic> {
     await this.initialize();
     const observedAt = normalizeTimestamp(this.now());

@@ -90,11 +90,8 @@ interface PathFacts {
 
 const cleanupPolicyVersion = 'astra-data-storage-cleanup-v1';
 const analysisCacheTtlMs = 60_000;
-const maximumSkillSnapshotsToKeep = 20;
-const recentSnapshotWindowMs = 7 * 24 * 60 * 60 * 1000;
 const freeSpaceReserveBytes = 512 * 1024 * 1024;
 const skillSnapshotPattern = /^[a-f0-9]{64}$/u;
-const frozenSkillReference = /skill-resources[\\/]([a-f0-9]{64})[\\/]/gu;
 const categoryKeys: DataStorageCategoryKey[] = ['updateDownloads', 'skillSnapshots', 'artifacts', 'providers', 'database', 'localData', 'electron', 'commandLedger', 'other'];
 
 let cachedAnalysis: { root: string; expiresAt: number; value: DataStorageUsage } | null = null;
@@ -271,51 +268,6 @@ function readUpdateDownloadCandidates(layout: AstraDataLayout, entries: ReturnTy
   }));
 }
 
-function collectReferencedSkillSnapshots(layout: AstraDataLayout): Set<string> {
-  const referenced = new Set<string>();
-  if (existsSync(layout.database)) {
-    const database = new DatabaseSync(layout.database, { readOnly: true, enableForeignKeyConstraints: false });
-    try {
-      const tables = (database.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all() as Array<{ name: string }>).map((row) => row.name).filter((name) => /^[A-Za-z0-9_]+$/u.test(name));
-      for (const table of tables) {
-        const columns = (database.prepare(`PRAGMA table_info("${table}")`).all() as Array<{ name: string }>).map((row) => row.name).filter((name) => /^[A-Za-z0-9_]+$/u.test(name));
-        for (const column of columns) {
-          const rows = database.prepare(`SELECT CAST("${column}" AS TEXT) AS value FROM "${table}" WHERE CAST("${column}" AS TEXT) LIKE '%skill-resources/%' LIMIT 200000`).all() as Array<{ value: string | null }>;
-          for (const row of rows) {
-            if (typeof row.value !== 'string') continue;
-            for (const match of row.value.matchAll(frozenSkillReference)) referenced.add(match[1]!);
-          }
-        }
-      }
-    } finally {
-      database.close();
-    }
-  }
-  for (const sessionRoot of [join(layout.providersDirectory, 'codex', 'sessions'), join(layout.providersDirectory, 'codex', 'archived_sessions')]) {
-    if (!existsSync(sessionRoot)) continue;
-    for (const file of listJsonlFiles(sessionRoot)) {
-      for (const line of readFileSync(file, 'utf8').split(/\r?\n/u)) {
-        for (const match of line.matchAll(frozenSkillReference)) referenced.add(match[1]!);
-      }
-    }
-  }
-  return referenced;
-}
-
-function listJsonlFiles(root: string): string[] {
-  const files: string[] = [];
-  const pending = [root];
-  while (pending.length > 0) {
-    const current = pending.pop()!;
-    for (const entry of readdirSync(current, { withFileTypes: true })) {
-      const path = join(current, entry.name);
-      if (entry.isDirectory()) pending.push(path);
-      else if (entry.isFile() && entry.name.endsWith('.jsonl')) files.push(path);
-    }
-  }
-  return files;
-}
-
 function readSkillSnapshotCandidates(layout: AstraDataLayout): {
   candidates: CleanupCandidate[];
   kept: number;
@@ -324,33 +276,22 @@ function readSkillSnapshotCandidates(layout: AstraDataLayout): {
   const snapshotsRoot = join(layout.artifactsDirectory, 'skill-resources');
   if (!existsSync(snapshotsRoot)) return { candidates: [], kept: 0, referenced: 0 };
   requireDirectory(snapshotsRoot);
-  const referenced = collectReferencedSkillSnapshots(layout);
-  const entries = readdirSync(snapshotsRoot, { withFileTypes: true })
+  /** Astra 已移除冻结 Skill 的读取链，历史快照不再被任何代码使用，全部可清理。 */
+  const candidates = readdirSync(snapshotsRoot, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && skillSnapshotPattern.test(entry.name))
     .map((entry) => {
       const path = join(snapshotsRoot, entry.name);
-      return { id: entry.name, path, modifiedAt: Number(lstatSync(path, { bigint: true }).mtimeMs), facts: scanPath(path) };
+      return { path, facts: scanPath(path) };
     })
-    .sort((left, right) => right.modifiedAt - left.modifiedAt || left.id.localeCompare(right.id));
-  const now = Date.now();
-  const candidates: CleanupCandidate[] = [];
-  let kept = 0;
-  for (let index = 0; index < entries.length; index += 1) {
-    const entry = entries[index]!;
-    if (referenced.has(entry.id) || index < maximumSkillSnapshotsToKeep || now - entry.modifiedAt < recentSnapshotWindowMs) {
-      kept += 1;
-      continue;
-    }
-    candidates.push({
-      path: entry.path,
-      relativePath: relative(layout.root, entry.path),
-      kind: 'skillSnapshot',
-      bytes: entry.facts.bytes,
-      files: entry.facts.files,
-      reason: '冻结的 Skill 快照，未被会话或 Provider 记录引用',
-    });
-  }
-  return { candidates, kept, referenced: referenced.size };
+    .map(({ path, facts }) => ({
+      path,
+      relativePath: relative(layout.root, path),
+      kind: 'skillSnapshot' as const,
+      bytes: facts.bytes,
+      files: facts.files,
+      reason: '历史冻结的 Skill 快照，当前版本不再读取',
+    }));
+  return { candidates, kept: 0, referenced: 0 };
 }
 
 function identityOf(path: string): { path: string; device: string; inode: string; modifiedAtMs: string } {

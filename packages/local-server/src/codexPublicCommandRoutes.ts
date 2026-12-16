@@ -91,11 +91,9 @@ export function registerCodexPublicCommandRoutes(options: {
 }): void {
   const { server, application } = options;
 
-  server.get('/api/skills', async (request: FastifyRequest<{ Querystring: { projectId?: string; forceReload?: string; snapshotId?: string } }>, reply) => {
+  server.get('/api/skills', async (request: FastifyRequest<{ Querystring: { projectId?: string; forceReload?: string } }>, reply) => {
     if (!options.skills) return unavailable(reply, 'ASTRA_SKILLS_UNAVAILABLE', 'Astra Skill 管理不可用。');
     try {
-      // 旧会话的历史名称来自既有快照；当前发送不再创建 Skill 快照。
-      if (request.query.snapshotId !== undefined) return await options.skills.readFrozen(request.query.snapshotId);
       const projectId = optionalProjectId(request.query.projectId);
       const forceReload = request.query.forceReload === 'true';
       if (request.query.forceReload !== undefined && request.query.forceReload !== 'true' && request.query.forceReload !== 'false') {

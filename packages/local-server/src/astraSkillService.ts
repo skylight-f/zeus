@@ -33,8 +33,6 @@ export interface AstraSkillDescriptor {
   removable: boolean;
   interface?: Record<string, unknown>;
   dependencies?: Record<string, unknown>;
-  /** 冻结 Skill 的内容摘要；旧清单迁移后补齐。 */
-  contentHash?: string;
 }
 
 export interface AstraSkillCatalog {
@@ -53,8 +51,6 @@ export interface AstraSkillService {
     /** 发送链路传 false，只读取本地目录并隔离 Provider 网络状态。 */
     includeProvider?: boolean;
   }): Promise<AstraSkillCatalog>;
-  /** 只读历史版本生成的技能清单，不再创建新的 Skill 快照。 */
-  readFrozen(snapshotId: string): Promise<AstraSkillCatalog>;
   install(input: { cwd: string; source: AstraSkillInstallSource }): Promise<{ skill: AstraSkillDescriptor; installedAt: string }>;
   remove(input: { cwd: string; skillId: string }): Promise<{ removed: true; skillId: string; name: string }>;
   resolve(input: { cwd: string; skillId: string }): Promise<{ id: string; name: string; description: string; path: string }>;
@@ -86,7 +82,7 @@ export class AstraSkillServiceError extends Error {
 
 const CodexSkillServiceError = AstraSkillServiceError;
 
-export function createAstraSkillService(options: { skillsRoot: string; snapshotRoot?: string; manager: Pick<CodexAppServerManager, 'listSkills'>; ensureReady(): Promise<void>; now?: () => Date }): AstraSkillService {
+export function createAstraSkillService(options: { skillsRoot: string; manager: Pick<CodexAppServerManager, 'listSkills'>; ensureReady(): Promise<void>; now?: () => Date }): AstraSkillService {
   const skillsRoot = requireAbsolutePath(options.skillsRoot, 'Astra Skill Root');
   const skillProfileRoot = dirname(skillsRoot);
   const now = options.now ?? (() => new Date());
@@ -224,20 +220,7 @@ export function createAstraSkillService(options: { skillsRoot: string; snapshotR
     return { id: skill.id, name: skill.name, description: skill.description, path: skill.path };
   }
 
-  /** 仅接受受管快照编号，禁止将请求参数作为任意文件路径读取。 */
-  async function readFrozen(snapshotId: string): Promise<AstraSkillCatalog> {
-    if (typeof snapshotId !== 'string' || !/^[a-f0-9]{64}$/u.test(snapshotId)) throw new CodexSkillServiceError('ASTRA_CODEX_SKILL_INPUT_INVALID', '技能快照编号无效。');
-    /** 历史展示只读取清单，不重建快照或启动服务。 */
-    const root = options.snapshotRoot ?? join(dirname(skillProfileRoot), 'artifacts', 'skill-resources');
-    try {
-      return JSON.parse(await readFile(join(root, snapshotId, 'catalog.json'), 'utf8')) as AstraSkillCatalog;
-    } catch (error) {
-      if (isNodeError(error, 'ENOENT')) throw new CodexSkillServiceError('ASTRA_CODEX_SKILL_NOT_FOUND', '技能快照已不存在。', 404);
-      throw error;
-    }
-  }
-
-  return { list, readFrozen, install, remove, resolve: resolveSkill };
+  return { list, install, remove, resolve: resolveSkill };
 }
 
 async function materializeSource(source: AstraSkillInstallSource, stagingRoot: string): Promise<string> {

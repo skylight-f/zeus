@@ -143,7 +143,7 @@ export function createMessageAnalysis(
   function current(job: Job) {
     if (closed || jobs.get(job.id) !== job || job.controller.signal.aborted || !options.active() || job.profile !== options.profile()) return;
     const item = options.store.list(job.profile, job.id)[0];
-    if (item?.sequence === job.version && (job.manual || item.status === 'pending')) return item;
+    if (item?.sequence === job.version) return item;
   }
   function notify(job: Job, item: MessageThread, prefs: MessageAiSettings, result?: MessageAnalysis) {
     if (job.manual || item.origin !== 'dingtalk' || prefs.alerts === 'off' || result?.priority === 'ignore' || silent(prefs)) return;

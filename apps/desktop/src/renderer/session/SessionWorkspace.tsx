@@ -10,7 +10,6 @@ import { ProjectToolContext } from '../features/workspace/projectToolContext.js'
 import { platformShortcutLabel } from '../platform.js';
 import { systemMessageScope, recordSystemMessage, recoverSystemMessageOperation, bindDraftSystemMessages, useConversationSystemMessages, handledMessageDeliveryErrors } from './conversationSystemMessages.js';
 import type { ConversationProcessGroup } from '@astra/shared';
-import { ActivitySkillCatalogContext } from './SessionActivity.js';
 import { FilePreviewDialog, FilePreviewOpenContext } from '../code/FilePreview.js';
 import { MotionPresence } from '../ui/MotionPresence.js';
 import { useMotionPresence } from '../ui/useMotionPresence.js';
@@ -3989,11 +3988,9 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
     </section>
   );
   return (
-    <ActivitySkillCatalogContext.Provider value={actions.onLoadSkills}>
-      <FilePreviewOpenContext.Provider value={props.conversation ? openFilePreview : null}>
-        <FileSelectionQuestionContext.Provider value={props.renderSideQuestion ? askAboutFileInSidebar : null}>{workspace}</FileSelectionQuestionContext.Provider>
-      </FilePreviewOpenContext.Provider>
-    </ActivitySkillCatalogContext.Provider>
+    <FilePreviewOpenContext.Provider value={props.conversation ? openFilePreview : null}>
+      <FileSelectionQuestionContext.Provider value={props.renderSideQuestion ? askAboutFileInSidebar : null}>{workspace}</FileSelectionQuestionContext.Provider>
+    </FilePreviewOpenContext.Provider>
   );
 }
 

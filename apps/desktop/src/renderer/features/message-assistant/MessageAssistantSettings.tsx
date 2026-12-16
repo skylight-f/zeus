@@ -322,7 +322,7 @@ export function MessageAssistantSettings({
             <>
               {choice('alerts', zh ? '桌面通知' : 'Desktop alerts', [
                 { value: 'important', label: zh ? '仅重要消息' : 'Important only' },
-                { value: 'all', label: zh ? '全部待处理' : 'All pending' },
+                { value: 'all', label: zh ? '全部消息' : 'All messages' },
                 { value: 'off', label: zh ? '关闭' : 'Off' },
               ])}
               {flag('hideContent', zh ? '隐藏通知正文' : 'Hide message previews')}

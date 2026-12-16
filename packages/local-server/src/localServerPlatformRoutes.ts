@@ -9,6 +9,7 @@ import type { createPiNativeConversationCoordinator } from './piNativeConversati
 import { registerTaskReminderService } from './taskReminderService.js';
 import { registerNotificationRoutes } from './notificationRoutes.js';
 import { repairTaskAttachmentReferences } from './taskAttachmentLifecycle.js';
+import { createConversationDiskCleanup } from './conversationDiskCleanup.js';
 import { resolveContextCapacityPolicy } from './contextCapacitySupport.js';
 import { resolveArchivedTaskManagementStatus, type ArchivedProjectTaskStatuses } from './taskManagementStatusMigration.js';
 import { resolveConversationGitRepository, resolveConversationGitWorkspace, resolveRecoveredConversationGitRepositories } from './conversationGitWorkspace.js';
@@ -2256,6 +2257,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     archiveNativeConversation,
     prepareConversationArchive,
     deleteNativeConversationForDeletion,
+    diskCleanup: createConversationDiskCleanup({ db, artifacts: artifactStore, layout: dataLayout, conversationAttachmentRoot: conversationAttachmentRoot ?? dataLayout.conversationAttachments }),
     restoreNativeConversation,
     validateContextCapacity: async (conversation, model) => {
       if (conversation.contextCapacityTokens === null) return;

@@ -2215,7 +2215,6 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
   const astraSkillService = codexHome
     ? createAstraSkillService({
         skillsRoot: join(codexHome, 'skills'),
-        snapshotRoot: join(dataLayout.artifactsDirectory, 'skill-resources'),
         manager: codexAppServerManager,
         ensureReady: ensureSkillProviderCatalogReady,
         now,

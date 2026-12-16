@@ -59,7 +59,7 @@ const labels = {
     renameSaving: '保存中...',
     delete: '删除',
     deleteTitle: '删除会话',
-    deleteDescription: '彻底删除该会话及其在本机的资料与索引，无法恢复。源目录文件和用量记录会保留。',
+    deleteDescription: '彻底删除该会话及本机保存的全部内容（附件、图片、工具结果、Skill 快照与变更记录），无法恢复。源目录文件和用量记录会保留。',
     deleteCancel: '取消',
     deleteConfirm: '确认删除',
     deleteDeleting: '删除中...',
@@ -77,7 +77,8 @@ const labels = {
     renameSaving: 'Saving...',
     delete: 'Delete',
     deleteTitle: 'Delete conversation',
-    deleteDescription: 'Permanently delete this conversation and its local documents and index. This cannot be undone. Source files and usage records are kept.',
+    deleteDescription:
+      'Permanently delete this conversation and all its locally stored content (attachments, images, tool results, skill snapshots and change records). This cannot be undone. Source project files and usage records are kept.',
     deleteCancel: 'Cancel',
     deleteConfirm: 'Delete',
     deleteDeleting: 'Deleting...',

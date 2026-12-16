@@ -1315,7 +1315,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
         ) : null}
       </MotionPresence>
       <ProjectWorkspaceNavigation
-        pendingMessages={inbox.data?.pending ?? 0}
+        pendingMessages={inbox.data?.unread ?? 0}
         hasLocationIssue={location.hasIssue}
         onRevealLocationIssue={location.reveal}
         project={selectedProject}

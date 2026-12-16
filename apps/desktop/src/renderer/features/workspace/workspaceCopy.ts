@@ -1130,7 +1130,7 @@ export const languageCopy = {
         archivedConversationSelectionAria: (title: string) => `选择归档会话：${title}`,
         archivedSelectedCount: (count: number) => `已选 ${count} 条`,
         archivedDeleteDialogTitle: '删除归档会话',
-        archivedDeleteDialogDescription: (count: number) => `将彻底删除 ${count} 条归档会话及其在本机的资料与索引，无法恢复。源目录文件和用量记录会保留。`,
+        archivedDeleteDialogDescription: (count: number) => `将彻底删除 ${count} 条归档会话及本机保存的全部内容（附件、图片、工具结果、Skill 快照与变更记录），无法恢复。源目录文件和用量记录会保留。`,
         archivedDeleteDialogCancel: '取消',
         archivedDeleteDialogConfirm: (count: number) => `确认删除 ${count} 条`,
         archivedDeleteDialogBusy: '正在删除…',
@@ -2370,7 +2370,8 @@ export const languageCopy = {
         archivedConversationSelectionAria: (title: string) => `Select archived conversation: ${title}`,
         archivedSelectedCount: (count: number) => `${count} selected`,
         archivedDeleteDialogTitle: 'Delete archived conversations',
-        archivedDeleteDialogDescription: (count: number) => `This will permanently delete ${count} archived conversation(s) and their local documents and index. This cannot be undone. Source files and usage records are kept.`,
+        archivedDeleteDialogDescription: (count: number) =>
+          `This will permanently delete ${count} archived conversation(s) and all their locally stored content (attachments, images, tool results, skill snapshots and change records). This cannot be undone. Source project files and usage records are kept.`,
         archivedDeleteDialogCancel: 'Cancel',
         archivedDeleteDialogConfirm: (count: number) => `Delete ${count}`,
         archivedDeleteDialogBusy: 'Deleting…',

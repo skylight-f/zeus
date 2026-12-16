@@ -1739,6 +1739,10 @@ export class ConversationRepository {
         'im_chat_bindings',
         'im_delivery_cursors',
       ];
+      /** turn_change_files 无 conversation_id，须在 turn_change_sets 删除前按所属 change_set 连带删除，避免留下孤儿行。 */
+      if (present.has('turn_change_files') && present.has('turn_change_sets')) {
+        this.db.execute(`DELETE FROM turn_change_files WHERE change_set_id IN (SELECT id FROM turn_change_sets WHERE conversation_id = ?)`, [conversationId]);
+      }
       for (const table of ownedTables) {
         if (present.has(table)) this.db.execute(`DELETE FROM ${table} WHERE conversation_id = ?`, [conversationId]);
       }

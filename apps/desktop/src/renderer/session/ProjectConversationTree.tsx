@@ -492,7 +492,11 @@ export function ProjectConversationTree(props: ProjectConversationTreeProps) {
               <strong>{deleteTitle}</strong>
             </header>
             <div className="conversation-rename-dialog-body">
-              <p>{zh ? '会话及其本机资料与索引将被永久删除，无法恢复。源目录文件和用量记录会保留。' : 'Conversations and their local documents and indexes will be permanently deleted. Source files and usage records are kept.'}</p>
+              <p>
+                {zh
+                  ? '这些会话及本机保存的全部内容（附件、图片、工具结果、Skill 快照与变更记录）将被永久删除，无法恢复。源目录文件和用量记录会保留。'
+                  : 'These conversations and all their locally stored content (attachments, images, tool results, skill snapshots and change records) will be permanently deleted. Source project files and usage records are kept.'}
+              </p>
             </div>
             <footer className="conversation-rename-dialog-footer">
               <Button variant="secondary" onClick={() => setConfirmDelete(false)}>

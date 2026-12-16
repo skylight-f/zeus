@@ -23,6 +23,7 @@ import {
   type ConversationMutationRequest,
   type ParsedConversationMutation,
 } from './conversationCommandApplication.js';
+import type { ConversationDiskPurgePlan, ConversationDiskPurgeReport } from './conversationDiskCleanup.js';
 
 type EmptyInput = Record<string, never>;
 /** 只有明确确认后，归档才允许清理包含未提交内容的工作树。 */
@@ -124,6 +125,11 @@ export function registerConversationCommandRoutes(options: {
   prepareConversationArchive(conversation: AstraConversationRecord, confirmed: boolean): Promise<(beforeExternalWrite?: () => void) => Promise<void>>;
   /** 删除前先归档 Provider 线程；本地记录由路由在资源清理完成后删除。 */
   deleteNativeConversationForDeletion(conversation: AstraConversationRecord, beforeExternalWrite?: () => void): Promise<void>;
+  /** 会话本地存储清理：删除前收集计划，DB 删除后尽力删除文件。 */
+  diskCleanup: {
+    plan(input: { conversation: AstraConversationRecord }): ConversationDiskPurgePlan;
+    apply(input: { plan: ConversationDiskPurgePlan }): Promise<ConversationDiskPurgeReport>;
+  };
   /** 纯本地恢复不记录外部写出。 */
   restoreNativeConversation(conversation: AstraConversationRecord, beforeExternalWrite?: () => void): Promise<void>;
   /** 模型变更前校验会话已冻结预算，不修改任何持久状态。 */
@@ -426,6 +432,8 @@ export function registerConversationCommandRoutes(options: {
       let taskId: string | null = null;
       /** 清理计划只在本次命令接纳时创建，重试重新检查目录与共享使用者。 */
       let cleanup: ((beforeExternalWrite?: () => void) => Promise<void>) | undefined;
+      /** 磁盘清理计划在 Provider/DB 删除前收集，删除后执行。 */
+      let purgePlan: ConversationDiskPurgePlan | undefined;
       await application.executeExternal({
         parsed,
         destinationId: 'conversation-delete-application',
@@ -435,6 +443,8 @@ export function registerConversationCommandRoutes(options: {
           requireProject(request.params.projectId);
           const current = requireConversation(request.params);
           taskId = current.taskId;
+          /** 本地存储引用扫描必须在会话行与 Provider 会话仍存在时完成。 */
+          purgePlan = options.diskCleanup.plan({ conversation: current });
           cleanup = await options.prepareConversationArchive(current, parsed.input.confirmWorktreeCleanup === true);
         },
         invoke: async (beforeExternalWrite) => {
@@ -443,7 +453,30 @@ export function registerConversationCommandRoutes(options: {
           await options.deleteNativeConversationForDeletion(current, beforeExternalWrite);
           await cleanup?.(beforeExternalWrite);
           options.conversations.deleteConversation(current.id);
-          return { conversationId: current.id, deleted: true };
+          /** 磁盘清理尽力而为：失败只写入审计，不撤销已完成的会话删除。 */
+          let diskCleanup: (Pick<ConversationDiskPurgeReport, 'artifactObjectsDeleted' | 'changeSetsRemoved' | 'attachmentDirectoriesRemoved' | 'skillSnapshotsRemoved' | 'failures'> & { auditPath?: string }) | undefined;
+          if (purgePlan) {
+            try {
+              const report = await options.diskCleanup.apply({ plan: purgePlan });
+              diskCleanup = {
+                artifactObjectsDeleted: report.artifactObjectsDeleted,
+                changeSetsRemoved: report.changeSetsRemoved,
+                attachmentDirectoriesRemoved: report.attachmentDirectoriesRemoved,
+                skillSnapshotsRemoved: report.skillSnapshotsRemoved,
+                failures: report.failures,
+                auditPath: report.auditPath,
+              };
+            } catch (error) {
+              diskCleanup = {
+                artifactObjectsDeleted: 0,
+                changeSetsRemoved: 0,
+                attachmentDirectoriesRemoved: 0,
+                skillSnapshotsRemoved: [],
+                failures: [{ category: 'apply', path: '', message: error instanceof Error ? error.message : String(error) }],
+              };
+            }
+          }
+          return { conversationId: current.id, deleted: true, diskCleanup };
         },
         isExplicitRejection: isConversationLifecycleExplicitRejection,
         mutateAcceptedBusinessState: (accepted) => {

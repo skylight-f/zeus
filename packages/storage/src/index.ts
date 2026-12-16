@@ -38,6 +38,7 @@ import {
   migrateMessageAssistant,
   migrateMessageAnalysis,
   migrateMessageGroupThreads,
+  migrateMessageReadStatus,
   migrateMessageReplies,
   reclassifySelfMessageDirections,
   restoreSelfMessageBodies,
@@ -1059,6 +1060,7 @@ export async function createAstraDatabase(filePath: string, options: CreateAstra
     reclassifySelfMessageDirections(astraDb);
     restoreSelfMessageBodies(astraDb);
     mergeSelfMessageEchoes(astraDb);
+    migrateMessageReadStatus(astraDb);
     migrateAutomationSchema(astraDb);
     migrateCodexNativeConversationSchema(astraDb);
     migrateConversationGoalSchema(astraDb);

@@ -138,6 +138,22 @@ function replaceThreadLinks(db: AstraDatabasePort, from: string, to: string) {
 const migratedThreadColumns = 'id,profile,origin,status,project_id,notes,draft,related_json,latest,last_sequence,message_count,has_direct,has_mention,library_id,reply_model,reply_style';
 const copiedThreadColumns = 'profile,origin,status,project_id,notes,draft,related_json,latest,last_sequence,message_count,has_direct,has_mention,library_id,reply_model,reply_style';
 
+/** 状态简化为已读/未读：升级时存量会话一律视为已读，避免旧待办状态出现在新界面。 */
+export function migrateMessageReadStatus(db: AstraDatabasePort) {
+  const migration = '20261216_message_read_status_v1';
+  const sql = "UPDATE message_assistant_threads SET status='read'";
+  const checksum = 'sha256:' + createHash('sha256').update(sql).digest('hex');
+  db.transaction(() => {
+    const existing = db.get<{ checksum: string }>('SELECT checksum FROM schema_migrations WHERE migration_id=?', [migration]);
+    if (existing) {
+      if (existing.checksum !== checksum) throw new Error('消息已读状态迁移校验失败。');
+      return;
+    }
+    db.execute(sql);
+    db.execute('INSERT INTO schema_migrations(migration_id,description,checksum,applied_at) VALUES(?,?,?,?)', [migration, '存量消息状态迁移为已读', checksum, new Date().toISOString()]);
+  });
+}
+
 /** 群聊按会话归集：旧版本按发送人建会话，升级时把群聊消息拆到对应群会话，私聊和其它字段保持不变。 */
 export function migrateMessageGroupThreads(db: AstraDatabasePort) {
   const migration = '20261215_message_group_threads_v1';
@@ -377,8 +393,8 @@ function presentMessage<T extends { text: string }>(entry: T, origin: string): T
 export class MessageAssistantStore {
   constructor(private readonly db: AstraDatabasePort) {}
 
-  pending(profile: string) {
-    return this.db.get<{ n: number }>("SELECT count(*) AS n FROM message_assistant_threads WHERE profile=? AND status='pending'", [profile])?.n ?? 0;
+  unread(profile: string) {
+    return this.db.get<{ n: number }>("SELECT count(*) AS n FROM message_assistant_threads WHERE profile=? AND status='unread'", [profile])?.n ?? 0;
   }
 
   /** 补齐群聊消息的真实群名；返回是否改写了已有记录。 */
@@ -479,7 +495,7 @@ export class MessageAssistantStore {
     const id = digest(profile, 'outbound', openId);
     const receipt = digest(profile, 'outbound', 'anchor', openId);
     const now = Date.now();
-    this.db.execute('INSERT INTO message_assistant_threads(id,profile,origin,status,draft) VALUES(?,?,?,?,?)', [id, profile, 'outbound', 'pending', draft]);
+    this.db.execute('INSERT INTO message_assistant_threads(id,profile,origin,status,draft) VALUES(?,?,?,?,?)', [id, profile, 'outbound', 'read', draft]);
     this.db.execute(
       `INSERT INTO message_assistant_entries(thread_id,receipt,created_at,sender,conversation_id,kind,group_name,body,original_id,sender_id)
        VALUES(?,?,?,?,?,?,?,?,NULL,?)`,
@@ -511,7 +527,7 @@ export class MessageAssistantStore {
   confirmReply(item: MessageThread, requestId: string) {
     this.db.execute("UPDATE message_assistant_deliveries SET state='sent' WHERE request_id=?", [requestId]);
     // 投递过程中如收到新来信，保留其待处理状态；不得清除另写的补充草稿。
-    this.db.execute("UPDATE message_assistant_threads SET draft='',status=CASE WHEN latest=? THEN 'done' ELSE status END WHERE id=? AND draft=?", [item.sequence, item.id, item.draft]);
+    this.db.execute("UPDATE message_assistant_threads SET draft='',status=CASE WHEN latest=? THEN 'read' ELSE status END WHERE id=? AND draft=?", [item.sequence, item.id, item.draft]);
   }
 
   /** 自动回复直接写入指定来信的时间线，不改动用户草稿，也不重复回复同一封来信。 */
@@ -529,7 +545,7 @@ export class MessageAssistantStore {
     const row = this.db.get<{ sequence: number }>('SELECT sequence FROM message_assistant_entries WHERE receipt=?', [receipt]);
     if (!row) return 0;
     this.db.execute('INSERT INTO message_assistant_deliveries(sequence,request_id,state,body,created_at) VALUES(?,?,?,?,?)', [row.sequence, requestId, state, body, now]);
-    this.db.execute("UPDATE message_assistant_threads SET last_sequence=?,message_count=message_count+1,status=CASE WHEN latest=? THEN 'done' ELSE status END WHERE id=?", [row.sequence, incomingSequence, id]);
+    this.db.execute("UPDATE message_assistant_threads SET last_sequence=?,message_count=message_count+1,status=CASE WHEN latest=? THEN 'read' ELSE status END WHERE id=?", [row.sequence, incomingSequence, id]);
     return row.sequence;
   }
 
@@ -572,7 +588,7 @@ export class MessageAssistantStore {
         if (origin === 'dingtalk' && input.kind === 'mention' && !isPlaceholderGroupName(input.group)) this.updateGroupName(profile, conversationId, input.group);
         return null;
       }
-      this.db.execute('INSERT OR IGNORE INTO message_assistant_threads(id,profile,origin) VALUES(?,?,?)', [id, profile, origin]);
+      this.db.execute('INSERT OR IGNORE INTO message_assistant_threads(id,profile,origin,status) VALUES(?,?,?,?)', [id, profile, origin, 'unread']);
       this.db.execute(`INSERT INTO message_assistant_entries(thread_id,receipt,created_at,sender,conversation_id,kind,group_name,body,original_id,sender_id) VALUES(?,?,?,?,?,?,?,?,?,?)`, [
         id,
         receipt,
@@ -590,7 +606,7 @@ export class MessageAssistantStore {
         `UPDATE message_assistant_threads SET
         origin=CASE WHEN ? THEN 'dingtalk' ELSE origin END,
         latest=CASE WHEN ? >= coalesce((SELECT created_at FROM message_assistant_entries WHERE sequence=latest),0) THEN ? ELSE latest END,
-        last_sequence=?,message_count=message_count+1,status=CASE WHEN ? >= coalesce((SELECT created_at FROM message_assistant_entries WHERE sequence=latest),0) THEN 'pending' ELSE status END,has_direct=max(has_direct,?),has_mention=max(has_mention,?)
+        last_sequence=?,message_count=message_count+1,status=CASE WHEN ? >= coalesce((SELECT created_at FROM message_assistant_entries WHERE sequence=latest),0) THEN 'unread' ELSE status END,has_direct=max(has_direct,?),has_mention=max(has_mention,?)
         WHERE id=?`,
         [Number(Boolean(outbound)), createdAt, sequence, sequence, createdAt, Number(input.kind === 'direct'), Number(input.kind === 'mention'), id],
       );

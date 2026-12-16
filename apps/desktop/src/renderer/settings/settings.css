@@ -3134,6 +3134,28 @@
   color: var(--astra-product-muted);
   font-size: 12px;
 }
+.settings-storage-release {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.settings-storage-db-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 4px 0 0;
+  color: var(--astra-product-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.settings-storage-db-note > span:first-child {
+  flex-basis: 100%;
+}
+.settings-storage-db-note > .astra-button {
+  margin-inline-start: auto;
+}
 .settings-storage-candidates {
   display: flex;
   flex-direction: column;

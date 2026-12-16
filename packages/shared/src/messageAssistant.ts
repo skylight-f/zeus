@@ -22,7 +22,7 @@ export interface MessageSourceSnapshot {
   settings: MessageSourceSettings;
   account: PersonalScheduleAccount | null;
   state: MessageSourceState;
-  pending: number;
+  unread: number;
   recovery: 'idle' | 'running' | 'complete' | 'partial' | 'failed';
   recovered: number;
   lastCheck: number | null;
@@ -72,7 +72,7 @@ export function resolveMessageReplySettings(global: MessageAiSettings, contact: 
 export interface MessageEdits {
   replyModel: string;
   replyStyle: MessageReplyStyle | null;
-  status: 'pending' | 'later' | 'done' | 'ignored';
+  status: 'unread' | 'read';
   projectId: string;
   notes: string;
   draft: string;

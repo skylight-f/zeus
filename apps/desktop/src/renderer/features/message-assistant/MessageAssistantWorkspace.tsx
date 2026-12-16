@@ -28,7 +28,7 @@ type Props = {
   saveImages: SaveMessageImages;
   onCreateTask(draft: MessageTaskDraft & { projectId: string }): void;
 };
-type Filter = InboxMessage['status'] | 'all';
+type Filter = 'all' | 'unread' | 'read' | 'todo';
 
 function AddMessage({ zh, onAdd, onClose }: { zh: boolean; onAdd(message: MessageInput & { id: string }): Promise<boolean>; onClose(): void }) {
   const [failure, setFailure] = useState(false);
@@ -100,16 +100,20 @@ export function MessageAssistantWorkspace({ zh, client, projects, inbox, target,
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showDetail, setShowDetail] = useState(false);
-  const labels = zh ? { all: '全部', pending: '待处理', later: '稍后', done: '已处理', ignored: '忽略' } : { all: 'All', pending: 'Pending', later: 'Later', done: 'Done', ignored: 'Ignored' };
+  const labels = zh ? { all: '全部', unread: '未读', read: '已读', todo: '待处理' } : { all: 'All', unread: 'Unread', read: 'Read', todo: 'To do' };
   const kinds = zh ? { all: '全部来源', direct: '私聊', mention: '群聊 @ 我' } : { all: 'All sources', direct: 'Direct', mention: 'Mention' };
   const results = messages.filter(
     (item) =>
       (kind === 'all' || (kind === 'direct' ? item.hasDirect : item.hasMention)) &&
       [item.sender, item.group, item.text, item.sentReply ?? '', item.notes, item.draft].some((value) => value.toLowerCase().includes(query.trim().toLowerCase())),
   );
-  const visible = results.filter((item) => filter === 'all' || item.status === filter);
-  // 收到发送回执时保留正在交谈的对象，避免在待处理列表中跳到下一位。
-  const current = visible.find((item) => item.id === selectedId) ?? results.find((item) => item.id === selectedId && item.status === 'done' && item.delivery === 'sent') ?? visible[0];
+  const visible = results.filter((item) => {
+    if (filter === 'all') return true;
+    if (filter === 'todo') return Boolean(item.analysis && item.analysis.priority !== 'ignore');
+    return item.status === filter;
+  });
+  // 选中的会话保持显示，不因标记已读或筛选变化而跳到下一位；切换筛选时会清空 selectedId。
+  const current = results.find((item) => item.id === selectedId) ?? visible[0];
   const currentId = current?.id;
   const modelCatalog = useMessageModels(client, Boolean(current || settings));
   const effectivePrefs = { ...prefs, ...data?.ai };
@@ -142,7 +146,10 @@ export function MessageAssistantWorkspace({ zh, client, projects, inbox, target,
     setShowDetail(true);
     clearTarget(null);
   }, [messages, target, clearTarget]);
+  // 仅在用户明确打开会话时标记已读；筛选切换与初始选中不清除未读。
   function open(id: string) {
+    const item = messages.find((m) => m.id === id);
+    if (item && client && item.status === 'unread') void inbox.save(item, { status: 'read' });
     setSelectedId(id);
     setShowDetail(true);
   }
@@ -199,7 +206,7 @@ export function MessageAssistantWorkspace({ zh, client, projects, inbox, target,
               </select>
             </div>
             <div className="ma-segments">
-              {(['all', 'pending', 'later', 'done', 'ignored'] as const).map((key) => (
+              {(['all', 'unread', 'read', 'todo'] as const).map((key) => (
                 <Button
                   key={key}
                   type="button"
@@ -231,8 +238,8 @@ export function MessageAssistantWorkspace({ zh, client, projects, inbox, target,
                   {item.analysisState === 'working' || item.analysisState === 'waiting' ? (
                     <small>{zh ? '分析中…' : 'Analyzing…'}</small>
                   ) : item.analysis ? (
-                    <small>
-                      {item.analysis.priority === 'important' ? (zh ? '重要 · ' : 'Important · ') : 'AI · '}
+                    <small data-need={item.analysis.priority !== 'ignore' ? 'todo' : 'none'}>
+                      {item.analysis.priority !== 'ignore' ? (zh ? '需处理 · ' : 'To do · ') : zh ? '无需处理 · ' : 'No action · '}
                       {item.analysis.intent}
                     </small>
                   ) : null}
@@ -611,29 +618,6 @@ function MessageDetail({
           clearFeedback={() => setFeedback('')}
         />
       </div>
-      <footer className="ma-row ma-wrap">
-        {item.status !== 'ignored' && (
-          <Button size="compact" onClick={() => onUpdate({ status: 'ignored' })}>
-            {zh ? '忽略' : 'Ignore'}
-          </Button>
-        )}
-        {item.status !== 'later' && (
-          <Button size="compact" onClick={() => onUpdate({ status: 'later' })}>
-            {zh ? '稍后处理' : 'Later'}
-          </Button>
-        )}
-        <div className="ma-spacer" />
-        {item.status !== 'pending' && (
-          <Button size="compact" onClick={() => onUpdate({ status: 'pending' })}>
-            {zh ? '恢复待处理' : 'Reopen'}
-          </Button>
-        )}
-        {item.status !== 'done' && (
-          <Button size="compact" onClick={() => onUpdate({ status: 'done' })}>
-            {zh ? '标为已处理' : 'Mark done'}
-          </Button>
-        )}
-      </footer>
       {dialog === 'delete' ? (
         <FormDialog
           zh={zh}

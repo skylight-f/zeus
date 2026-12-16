@@ -281,9 +281,14 @@
 .ma-summary :is(time, small:last-child) {
   flex: none;
 }
-.ma-summary small[data-status='pending'],
+.ma-summary small[data-status='unread'],
+.ma-from-text small[data-need='todo'],
 .ma-link button:first-child {
   color: var(--astra-accent);
+}
+.ma-summary small[data-need='none'],
+.ma-from-text small[data-need='none'] {
+  color: var(--ma-muted);
 }
 .ma-workspace :is(small, time),
 .ma-inbox footer,

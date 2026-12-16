@@ -62,7 +62,7 @@ export const imChannels: ImSettingsSnapshot['channels'] = [
   { id: 'wecom', name: '企业微信', availability: 'unsupported' },
   { id: 'qq', name: 'QQ', availability: 'unsupported' },
   { id: 'slack', name: 'Slack', availability: 'unsupported' },
-  { id: 'telegram', name: 'Telegram', availability: 'available' },
+  { id: 'telegram', name: 'Telegram', availability: 'unsupported' },
   { id: 'discord', name: 'Discord', availability: 'unsupported' },
   { id: 'whatsapp', name: 'WhatsApp', availability: 'unsupported' },
   { id: 'ai_office', name: 'AI Office', availability: 'unsupported' },

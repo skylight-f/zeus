@@ -56,7 +56,7 @@ export function createMessageContext(db: AstraDatabase, store: MessageAssistantS
       // 推荐只在本机排序，不把未勾选的候选发给模型。
       context.suggestions = store
         .list(profile)
-        .filter((t) => t.id !== item.id && !item.relatedIds.includes(t.id) && t.status !== 'ignored')
+        .filter((t) => t.id !== item.id && !item.relatedIds.includes(t.id))
         .map((t) => ({ id: t.id, score: (item.projectId && t.projectId === item.projectId ? 2 : 0) + words.filter((w) => t.text.toLowerCase().includes(w)).length }))
         .filter((t) => t.score > 0)
         .sort((a, b) => b.score - a.score)

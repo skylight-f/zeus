@@ -148,6 +148,14 @@ export function MessageTimeline({ client, item, zh, replyTarget, onPickTarget, o
               {item.kind === 'mention' && ' · ' + (zh ? '群聊' : 'Group')} · {item.count}
               {zh ? ' 条消息' : ' messages'}
             </small>
+            {item.analysisState === 'working' || item.analysisState === 'waiting' ? (
+              <small>{zh ? '分析中…' : 'Analyzing…'}</small>
+            ) : item.analysis ? (
+              <small data-need={item.analysis.priority !== 'ignore' ? 'todo' : 'none'}>
+                {item.analysis.priority !== 'ignore' ? (zh ? '需处理 · ' : 'To do · ') : zh ? '无需处理 · ' : 'No action · '}
+                {item.analysis.intent}
+              </small>
+            ) : null}
           </div>
         </div>
         <div className="ma-spacer" />
