@@ -1,16 +1,15 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { homedir } from 'node:os';
 import { createInterface } from 'node:readline';
-import { personalScheduleStages, type PersonalScheduleAccount, type PersonalScheduleEvent, type PersonalScheduleSnapshot, type PersonalScheduleStage } from '@astra/shared';
+import { personalScheduleResponses, personalScheduleStages, type PersonalScheduleAccount, type PersonalScheduleEvent, type PersonalScheduleResponse, type PersonalScheduleSnapshot, type PersonalScheduleStage } from '@astra/shared';
 import type { SettingRepository } from '@astra/storage';
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { DingTalkCalendarError, findDingTalkCli, readDingTalkAccounts, readPrimaryDingTalkCalendar } from './dingTalkCalendarSource.js';
+import { DingTalkCalendarError, findDingTalkCli, readDingTalkAccounts, readPrimaryDingTalkCalendar, respondPrimaryDingTalkEvent } from './dingTalkCalendarSource.js';
 import { restartDwsEventBusForConsumer, stopStaleDwsEventBus } from './dingTalkEventBus.js';
 
 interface CachedScheduleEvent extends PersonalScheduleEvent {
   isMeeting?: boolean;
   stageManuallySet?: true;
-  selfDeclined?: true;
 }
 
 interface CachedSchedule {
@@ -65,6 +64,8 @@ function visibleEvent(event: CachedScheduleEvent, now: number): PersonalSchedule
     location: event.location,
     sourceStatus: event.sourceStatus,
     stage: event.stage,
+    isMeeting: event.isMeeting,
+    selfResponseStatus: event.selfResponseStatus ?? null,
   };
   // 旧缓存已经能区分手动设置的非默认状态，新写入也记录显式选择的「待跟进」。
   if (event.stageManuallySet || event.stage !== 'todo' || event.sourceStatus !== 'available' || !event.isMeeting) return visible;
@@ -84,7 +85,7 @@ function mergeSchedule(previous: CachedSchedule, incoming: Awaited<ReturnType<ty
       id: event.id === event.sourceId && matchingTime ? matchingTime.id : event.id,
       stage: previousOccurrence?.stage ?? 'todo',
       stageManuallySet: previousOccurrence?.stageManuallySet,
-      selfDeclined: event.selfDeclined ? true : undefined,
+      selfResponseStatus: event.selfResponseStatus ?? previousOccurrence?.selfResponseStatus ?? null,
     };
   });
   for (const event of oldEvents.values()) {
@@ -115,7 +116,7 @@ export function registerPersonalScheduleRoutes(options: { server: FastifyInstanc
   const cancellations = new Set<string>();
   const snapshot = (): PersonalScheduleSnapshot => {
     const now = Date.now();
-    return { account, ...cache, events: cache.events.filter((event) => !event.selfDeclined).map((event) => visibleEvent(event, now)), connected, syncing: inFlight !== null, error };
+    return { account, ...cache, events: cache.events.filter((event) => event.selfResponseStatus !== 'declined').map((event) => visibleEvent(event, now)), connected, syncing: inFlight !== null, error };
   };
 
   function writeCache(profile: string, update: (previous: CachedSchedule) => CachedSchedule): Promise<void> {
@@ -353,6 +354,30 @@ export function registerPersonalScheduleRoutes(options: { server: FastifyInstanc
       return { ...previous, events: previous.events.map((entry) => (entry === event ? { ...entry, stage: input.stage, stageManuallySet: true } : entry)) };
     });
     if (!available) return reply.code(409).send({ code: 'ASTRA_SCHEDULE_EVENT_UNAVAILABLE', message: '此日程当前无法更新。' });
+    return snapshot();
+  });
+  server.put<{ Body: { profile: string; id: string; response: PersonalScheduleResponse } }>('/api/personal-schedule/event-response', async (request, reply) => {
+    if (!enabled) return unavailable(reply);
+    const input = request.body;
+    if (!account || !input || input.profile !== account.profile || !personalScheduleResponses.includes(input.response)) {
+      return reply.code(409).send({ code: 'ASTRA_SCHEDULE_RESPONSE_INVALID', message: '日程来源或响应状态已变更，请刷新后重试。' });
+    }
+    const event = cache.events.find(({ id }) => id === input.id);
+    if (event?.sourceStatus !== 'available') return reply.code(409).send({ code: 'ASTRA_SCHEDULE_EVENT_UNAVAILABLE', message: '此日程当前无法更新。' });
+    const cli = findDingTalkCli();
+    if (!cli) return reply.code(409).send({ code: 'ASTRA_SCHEDULE_EVENT_UNAVAILABLE', message: '未找到钉钉 DWS CLI。' });
+    const signal = abort.signal;
+    try {
+      await respondPrimaryDingTalkEvent(cli, account.profile, event.sourceId, input.response, signal);
+    } catch {
+      return reply.code(502).send({ code: 'ASTRA_SCHEDULE_RESPONSE_FAILED', message: '无法向钉钉提交日程响应，请重试。' });
+    }
+    await writeCache(input.profile, (previous) => {
+      if (signal.aborted) return previous;
+      const current = previous.events.find(({ id }) => id === input.id);
+      if (current?.sourceStatus !== 'available') return previous;
+      return { ...previous, events: previous.events.map((entry) => (entry === current ? { ...entry, selfResponseStatus: input.response } : entry)) };
+    });
     return snapshot();
   });
 

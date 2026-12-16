@@ -12792,7 +12792,7 @@ html[data-astra-theme='dark'] .startup-failure-shell {
   }
 
   .macos-ai-app.astra-shell.ai-native-shell.session-codex-parity-v1 .session-mobile-source-backdrop {
-    background: rgb(12 14 18 / 0.36);
+    background: rgb(12 14 18 / 0.2);
     border: 0;
     display: block;
     inset: 0;
@@ -18593,7 +18593,7 @@ body[data-surface='task-git-delivery'] .task-git-merge-header :where(button, inp
 }
 
 .macos-ai-app .task-attachment-zoom-dialog::backdrop {
-  background: oklch(20% 0.004 255 / 0.16);
+  background: oklch(20% 0.004 255 / 0.2);
 }
 
 .macos-ai-app .task-attachment-zoom-sheet {
@@ -23471,7 +23471,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .native-switch-input {
   font-weight: 650;
 }
 
-.macos-ai-app .zentao-sync-field :where(select, input, textarea) {
+.macos-ai-app .zentao-sync-field > :where(select, input, textarea) {
   background: var(--astra-control-bg);
   border: 1px solid var(--astra-control-border);
   border-radius: 7px;
@@ -23481,6 +23481,12 @@ html[data-astra-theme='dark'] body > .macos-ai-app .native-switch-input {
   padding: 0 9px;
 }
 
+/* 禅道日期使用 tl-design 日期选择器，铺满所在列。 */
+.macos-ai-app .zentao-sync-field .zentao-sync-date-picker {
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
 /* 创建与同步共用字段布局，窄窗口沿用既有单列规则。 */
 .macos-ai-app :where(.zentao-sync-target-fields, .task-create-zentao-options) {
   display: grid;
@@ -23488,7 +23494,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .native-switch-input {
   min-inline-size: 0;
 }
 
-/* 同步选项仅在已登录时插入表单，不保留空白占位。 */
+/* 禅道选项始终展示；缺少已验证实例时在表单内提示配置入口。 */
 .macos-ai-app .task-create-zentao-options {
   border-block-start: 1px solid var(--astra-product-line-soft);
   padding-block-start: 12px;
@@ -23681,6 +23687,13 @@ html[data-astra-theme='dark'] body > .macos-ai-app .native-switch-input {
   background-repeat: no-repeat;
   background-size: 12px 12px;
   padding-inline-end: 30px;
+}
+
+/* 可筛选的禅道下拉沿用相邻原生选择框的尺寸与圆角。 */
+.macos-ai-app .zentao-sync-field .astra-select-trigger {
+  border-radius: 7px;
+  font-weight: 500;
+  padding-inline: 9px 10px;
 }
 
 .macos-ai-app .zentao-sync-groups {
@@ -24318,8 +24331,8 @@ html[data-astra-theme='dark'] body > .macos-ai-app .native-switch-input {
   --astra-motion-ease-in: var(--astra-ease-in);
   --astra-button-motion: var(--astra-motion-fast) var(--astra-motion-ease-out);
   --astra-control-danger-focus: 0 0 0 2px color-mix(in oklch, var(--astra-control-danger-line) 42%, transparent);
-  --astra-overlay-backdrop-bg: oklch(18% 0.006 255 / 0.22);
-  --astra-overlay-backdrop-filter: blur(4px) saturate(0.96);
+  --astra-overlay-backdrop-bg: oklch(18% 0.006 255 / 0.2);
+  --astra-overlay-backdrop-filter: none;
   --astra-drawer-section-bg: var(--astra-product-panel-muted);
   --astra-drawer-action-bg: var(--astra-product-panel);
   --astra-scrollbar-thumb: oklch(58% 0.004 255 / 0.2);
@@ -26389,9 +26402,9 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
   }
 
   .macos-ai-app.astra-shell :where(.astra-modal-backdrop, .workspace-drawer-backdrop) {
-    background: light-dark(rgb(26 12 72 / 0.2), rgb(0 0 0 / 40%));
-    -webkit-backdrop-filter: blur(7px) saturate(125%);
-    backdrop-filter: blur(7px) saturate(125%);
+    background: light-dark(rgb(26 12 72 / 0.2), rgb(0 0 0 / 0.2));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 
   /* Source list、项目列表和会话列表共用中性选中底色与清晰文字。 */

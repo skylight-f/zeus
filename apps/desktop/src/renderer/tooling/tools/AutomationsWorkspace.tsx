@@ -65,7 +65,7 @@ export function AutomationsWorkspace(props: { onOpenConversation(session: { conv
   const viewOwner = useRef(props.client);
   viewOwner.current = props.client;
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [draft, setDraft] = useState<Draft>(() => emptyDraft(props.projects));
+  const [draft, setDraft] = useState<Draft>(() => emptyDraft());
   /** 一次性输入按规则时区解析，未改动的已保存时间保留原精度。 */
   const onceAt = draft.triggerKind === 'once' ? resolveDraftOnceAt(draft) : null;
   /** 表单和提交入口共用校验，单次需要执行时间，每周需要执行日。 */
@@ -164,7 +164,7 @@ export function AutomationsWorkspace(props: { onOpenConversation(session: { conv
   /** 创建时重置草稿，弹窗负责初始焦点。 */
   function startCreate(): void {
     setEditingId('new');
-    setDraft(emptyDraft(props.projects));
+    setDraft(emptyDraft());
     setFullAccessAcknowledged(false);
     setError(null);
     setTaskSelectionConfirmed(true);
@@ -181,7 +181,7 @@ export function AutomationsWorkspace(props: { onOpenConversation(session: { conv
       name: task.name,
       description: task.description,
       prompt: task.prompt,
-      projectIds: task.projectIds,
+      projectIds: task.projectIds.filter((id) => userProjects.some((project) => project.id === id)),
       action: task.action,
       triggerKind: task.triggerKind,
       triggerConfig: task.triggerConfig,
@@ -783,10 +783,8 @@ function TriggerFields(props: { draft: Draft; setDraft(value: Draft): void; trig
   return null;
 }
 
-/** 新建规则只选择员工动作，执行配置由统一默认提供。 */
-function emptyDraft(projects: ProjectRecord[]): Draft {
-  /** 新建时仍沿用首个真实项目；用户可显式切换为无项目。 */
-  const firstProject = projects.find((project) => project.id !== temporaryWorkspaceId);
+/** 新建规则默认不绑定项目，执行不依赖任何项目。 */
+function emptyDraft(): Draft {
   return {
     action: { kind: 'conversation', employeeId: null },
     taskStatusesText: '',
@@ -795,7 +793,7 @@ function emptyDraft(projects: ProjectRecord[]): Draft {
     name: '',
     description: '',
     prompt: '',
-    projectIds: firstProject ? [firstProject.id] : [],
+    projectIds: [],
     triggerKind: 'manual',
     triggerConfig: {},
     onceAtText: '',
@@ -878,9 +876,10 @@ function triggerOptions(zh: boolean): Array<[string, string]> {
   ];
 }
 
-/** 把空目标明确展示成无项目，避免空白被误解为加载失败。 */
+/** 把空目标或已删除项目呈现为无项目，避免展示内部项目标识。 */
 function projectNames(ids: string[], projects: ProjectRecord[], zh: boolean): string {
-  return ids.length === 0 ? (zh ? '无项目' : 'No project') : ids.map((id) => projects.find((project) => project.id === id)?.name ?? id).join(', ');
+  const names = ids.map((id) => projects.find((project) => project.id === id)?.name).filter((name): name is string => Boolean(name));
+  return names.length === 0 ? (zh ? '无项目' : 'No project') : names.join(', ');
 }
 
 function formatDate(value: string): string {

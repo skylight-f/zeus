@@ -2033,8 +2033,8 @@
   z-index: 1600;
 }
 .session-goal-backdrop {
-  background: rgb(12 14 21 / 46%);
-  backdrop-filter: blur(6px);
+  background: rgb(12 14 21 / 0.2);
+  backdrop-filter: none;
 }
 
 .session-goal-panel {
@@ -13782,7 +13782,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 .conversation-rename-dialog-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.4);
+  background: rgba(0, 0, 0, 0.2);
 }
 
 .conversation-rename-dialog {

@@ -3,7 +3,7 @@ import { accessSync, constants, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
-import type { PersonalScheduleAccount, PersonalScheduleEvent, PersonalScheduleSnapshot } from '@astra/shared';
+import type { PersonalScheduleAccount, PersonalScheduleEvent, PersonalScheduleResponse, PersonalScheduleResponseStatus, PersonalScheduleSnapshot } from '@astra/shared';
 
 export class DingTalkCalendarError extends Error {
   constructor(readonly code: NonNullable<PersonalScheduleSnapshot['error']>) {
@@ -92,18 +92,22 @@ export async function readDingTalkAccounts(signal?: AbortSignal): Promise<Person
   }
 }
 
-type SourceEvent = Omit<PersonalScheduleEvent, 'stage'> & { isMeeting: boolean; selfDeclined: boolean };
+type SourceEvent = Omit<PersonalScheduleEvent, 'stage'> & { isMeeting: boolean; selfResponseStatus: PersonalScheduleResponseStatus | null };
 type ScheduleRange = NonNullable<PersonalScheduleSnapshot['range']>;
 
-/** 参会对日程的拒绝只体现在当前用户的参会响应上，日程本身的 status 仍是 confirmed。 */
-function declinedBySelf(source: Record<string, unknown>): boolean {
-  if (!Array.isArray(source.attendees)) return false;
+/** 参会人对日程的响应体现在当前用户的参会响应上，日程本身的 status 仍是 confirmed。 */
+function selfResponseStatus(source: Record<string, unknown>): PersonalScheduleResponseStatus | null {
+  if (!Array.isArray(source.attendees)) return null;
   for (const value of source.attendees) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
     const attendee = value as Record<string, unknown>;
-    if (attendee.self === true && string(attendee.responseStatus).toLowerCase() === 'declined') return true;
+    if (attendee.self !== true) continue;
+    const status = string(attendee.responseStatus).toLowerCase();
+    if (status === 'accepted' || status === 'declined' || status === 'tentative') return status;
+    if (status === 'needsaction') return 'needsAction';
+    return null;
   }
-  return false;
+  return null;
 }
 
 function eventTime(value: unknown): { value: string; allDay: boolean } {
@@ -137,8 +141,17 @@ function normalizeEvent(value: unknown): SourceEvent {
     location: string(location).slice(0, 2048),
     sourceStatus: rawStatus === 'cancelled' || rawStatus === 'canceled' ? 'cancelled' : 'available',
     isMeeting,
-    selfDeclined: declinedBySelf(source),
+    selfResponseStatus: selfResponseStatus(source),
   };
+}
+
+export async function respondPrimaryDingTalkEvent(cli: string, profile: string, eventId: string, status: PersonalScheduleResponse, signal?: AbortSignal): Promise<void> {
+  try {
+    const response = record(await readJson(cli, ['--profile', profile, 'calendar', 'event', 'respond', '--id', eventId, '--status', status, '--calendar-id', 'primary', '--yes'], signal));
+    if (response.success !== true) throw new Error('日程响应提交失败');
+  } catch {
+    throw new Error('日程响应提交失败');
+  }
 }
 
 export async function readPrimaryDingTalkCalendar(cli: string, profile: string, range: ScheduleRange, signal: AbortSignal): Promise<SourceEvent[]> {

@@ -164,7 +164,9 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
   /** 创建和导入入口共用服务端验证的实例，不按是否保存密码猜测登录。 */
   const zentaoInstances = useZentaoInstances(state.props.commandClient);
   useEffect(() => {
-    if (state.taskCreateForm.zentao && !zentaoInstances.some((instance) => instance.id === state.taskCreateForm.zentao?.instanceId)) state.setTaskCreateForm((current) => ({ ...current, zentao: undefined, zentaoOnly: false }));
+    /** 尚未选择实例时保留入口开关；已选实例失效（退出登录或删除）才清空禅道目标。 */
+    const selectedInstanceId = state.taskCreateForm.zentao?.instanceId;
+    if (selectedInstanceId && !zentaoInstances.some((instance) => instance.id === selectedInstanceId)) state.setTaskCreateForm((current) => ({ ...current, zentao: undefined, zentaoOnly: false }));
   }, [zentaoInstances, state.taskCreateForm.zentao?.instanceId, state.setTaskCreateForm]);
   /** 通知和交付时间线打开同一命令详情，底层会话保留原位置。 */
   const [commandRunTarget, setCommandRunTarget] = useState<Pick<CommandRun, 'id' | 'projectId'> | null>(null);

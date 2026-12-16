@@ -4,9 +4,6 @@ import { flushSync } from 'react-dom';
 import { taskScheduleDate, taskScheduleDay, type TaskSchedule } from '@astra/shared';
 import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown';
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight';
-import { BugIcon } from '@phosphor-icons/react/dist/csr/Bug';
-import { FileTextIcon } from '@phosphor-icons/react/dist/csr/FileText';
-import { CheckSquareIcon } from '@phosphor-icons/react/dist/csr/CheckSquare';
 import { TrashIcon } from '@phosphor-icons/react/dist/csr/Trash';
 import { formatPlanDate, formatPlanRange, planDays, type planPeriod, type PlanKind } from './taskPlanModel.js';
 
@@ -43,9 +40,22 @@ interface TimelineProps {
   onToggle(id: string): void;
 }
 
-export function TaskPlanTypeIcon({ kind }: { kind: PlanKind }) {
-  const Icon = kind === 'requirement' ? FileTextIcon : kind === 'defect' ? BugIcon : CheckSquareIcon;
-  return <Icon className={'task-plan-kind task-plan-kind-' + kind} size={17} aria-hidden="true" />;
+export function TaskPlanTypeTag({ kind, language, label }: { kind: PlanKind; language: TimelineProps['language']; label?: string }) {
+  const zh = language === 'zh-CN';
+  const text = label ?? (kind === 'requirement' ? (zh ? '需求' : 'Requirement') : kind === 'defect' ? 'Bug' : zh ? '任务' : 'Task');
+  return (
+    <Tag variant="outlined" color={kind === 'requirement' ? 'blue' : kind === 'defect' ? 'error' : undefined} className={'task-plan-kind task-plan-kind-' + kind}>
+      {text}
+    </Tag>
+  );
+}
+
+/** 计划表格与甘特图的状态标签沿用 tl-design 的描边语义色。 */
+export function planStatusTagColor(statusId?: string): 'success' | 'processing' | 'error' | undefined {
+  if (statusId === 'completed') return 'success';
+  if (statusId === 'blocked') return 'error';
+  if (statusId === 'in_development' || statusId === 'in_testing' || statusId === 'awaiting_acceptance') return 'processing';
+  return undefined;
 }
 
 export function TaskPlanEditAction({ title, language, remote, onEdit }: { title: string; language: TimelineProps['language']; remote?: boolean; onEdit(trigger: HTMLElement): void }) {
@@ -192,7 +202,7 @@ export function TaskPlanTimeline(props: TimelineProps) {
 
   function itemStatus(item: PlanTimelineItem) {
     return (
-      <Tag variant="filled" role="cell" className="task-plan-status" data-status={item.statusId}>
+      <Tag variant="outlined" color={planStatusTagColor(item.statusId)} role="cell" className="task-plan-status">
         {item.status}
       </Tag>
     );
@@ -252,7 +262,7 @@ export function TaskPlanTimeline(props: TimelineProps) {
                   ) : (
                     <span className="task-plan-chevron-spacer" aria-hidden="true" />
                   )}
-                  <TaskPlanTypeIcon kind={item.kind} />
+                  <TaskPlanTypeTag kind={item.kind} language={props.language} />
                   {itemTitle(item)}
                 </div>
                 {itemStatus(item)}
@@ -275,7 +285,7 @@ export function TaskPlanTimeline(props: TimelineProps) {
                 <div className="task-plan-frozen" role="presentation">
                   <div className="task-plan-item-cell" role="cell">
                     <span className="task-plan-chevron-spacer" aria-hidden="true" />
-                    <TaskPlanTypeIcon kind={item.kind} />
+                    <TaskPlanTypeTag kind={item.kind} language={props.language} />
                     {itemTitle(item)}
                   </div>
                   {itemStatus(item)}

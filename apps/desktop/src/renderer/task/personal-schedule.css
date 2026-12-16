@@ -174,22 +174,6 @@
   background: var(--ps-accent);
   color: white;
 }
-.ps-day > div {
-  height: 5px;
-  margin: 5px 7%;
-  border-radius: 6px;
-  background: var(--plan-line);
-}
-.ps-day i {
-  height: 100%;
-  background: color-mix(in srgb, var(--ps-accent) 65%, var(--plan-surface));
-  display: block;
-  border-radius: 6px;
-}
-.ps-day[data-over] i {
-  background: #e98647;
-}
-.ps-day[data-over] small,
 .ps .ps-warn {
   color: var(--astra-danger, #d76835);
 }
@@ -463,7 +447,7 @@
   max-height: 88vh;
 }
 .ps-modal::backdrop {
-  background: #16223c40;
+  background: rgb(22 34 60 / 0.2);
 }
 .ps-modal form {
   display: grid;

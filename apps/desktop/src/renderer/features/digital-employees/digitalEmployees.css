@@ -1011,8 +1011,8 @@
   position: absolute;
   inset: 0;
   padding: 24px;
-  background: rgb(12 14 21 / 46%);
-  backdrop-filter: blur(6px);
+  background: rgb(12 14 21 / 0.2);
+  backdrop-filter: none;
 }
 
 .macos-ai-app .digital-collaboration-dialog,
@@ -1536,7 +1536,7 @@
   align-items: center;
   justify-content: center;
   padding: 20px;
-  background: rgb(7 10 18 / 36%);
+  background: rgb(7 10 18 / 0.2);
 }
 
 .macos-ai-app .task-work-run-dialog {
@@ -1655,7 +1655,7 @@
 .macos-ai-app .task-work-decision-backdrop {
   position: fixed;
   inset: 0;
-  background: rgb(7 10 18 / 32%);
+  background: rgb(7 10 18 / 0.2);
 }
 
 .macos-ai-app .task-work-assignment-drawer,

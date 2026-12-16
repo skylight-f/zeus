@@ -2,6 +2,11 @@
 export const personalScheduleStages = ['todo', 'doing', 'done'] as const;
 export type PersonalScheduleStage = (typeof personalScheduleStages)[number];
 
+/** 参会人可以在钉钉里接受的日程响应状态。 */
+export const personalScheduleResponses = ['accepted', 'declined', 'tentative'] as const;
+export type PersonalScheduleResponse = (typeof personalScheduleResponses)[number];
+export type PersonalScheduleResponseStatus = PersonalScheduleResponse | 'needsAction';
+
 export interface PersonalScheduleAccount {
   profile: string;
   label: string;
@@ -18,6 +23,8 @@ export interface PersonalScheduleEvent {
   location: string;
   sourceStatus: 'available' | 'cancelled' | 'missing';
   stage: PersonalScheduleStage;
+  isMeeting?: boolean;
+  selfResponseStatus?: PersonalScheduleResponseStatus | null;
 }
 
 export interface PersonalScheduleSnapshot {

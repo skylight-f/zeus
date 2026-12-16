@@ -4157,6 +4157,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     db,
     notifications: automationNotifications,
     ensureTemporaryWorkspace: ensureAutomationTemporaryWorkspace,
+    getProject: (projectId) => projects.getById(projectId),
     kick: () => automationScheduler?.kick(),
     now: automationNow,
   });

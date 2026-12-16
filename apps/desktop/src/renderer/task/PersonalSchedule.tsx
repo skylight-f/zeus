@@ -6,7 +6,7 @@ import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown';
 import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowCounterClockwise';
 import { FlagIcon } from '@phosphor-icons/react/dist/csr/Flag';
 import { Input, Select, Button } from '@skylight-f/tl-design';
-import { TaskPlanTypeIcon } from './TaskPlanTimeline.js';
+import { TaskPlanTypeTag } from './TaskPlanTimeline.js';
 import { planPeriod, todayForPlan, formatPlanRange, type PlanKind } from './taskPlanModel.js';
 import { adjust, loadDays, span, sumHours, workFor, sharedWork, type Adjustment, type ScheduleData, type ScheduleItem, type Project, type ScheduleState, type Work, type scheduleIdentity } from './personalScheduleModel.js';
 import { capacity, PersonalScheduleDialog, workName, type DialogState } from './PersonalScheduleDialogs.js';
@@ -25,7 +25,6 @@ interface Props {
 type Gesture = { lastDelta?: number; pointer: number; item: ScheduleItem; works: Work[]; mode: Adjustment; day: number; x: number; top: number; start: number; positions: number[] };
 const dateLabel = (d: number) => taskScheduleDate(d).slice(5).replace('-', '/');
 const weekdayWidth = 72;
-const weekendWidth = 60;
 const initialPastWeeks = 2;
 const initialFutureWeeks = 6;
 const extendWeeks = 4;
@@ -33,10 +32,10 @@ const isWeekendDay = (d: number) => {
   const day = new Date(taskScheduleDate(d) + 'T00:00:00Z').getUTCDay();
   return day === 0 || day === 6;
 };
-const dayWidth = (d: number) => (isWeekendDay(d) ? weekendWidth : weekdayWidth);
+const dayWidth = () => weekdayWidth;
 const daysWidth = (from: number, to: number) => {
   let width = 0;
-  for (let d = from; d < to; d++) width += dayWidth(d);
+  for (let d = from; d < to; d++) width += dayWidth();
   return width;
 };
 const tint = (index: number) => ({ '--ps-color': ['var(--astra-accent)', '#16877c', '#8155cc', '#bc7026', '#3378b9'][index % 5] }) as CSSProperties;
@@ -288,8 +287,8 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
     const x = positions[index] + dx;
     let k = 0;
     while (k < positions.length - 1 && x > (positions[k] + positions[k + 1]) / 2) k++;
-    if (mode !== 'move' && k === positions.length - 1 && x > positions[positions.length - 1]) k += Math.round((x - positions[positions.length - 1]) / dayWidth(start + positions.length - 1));
-    if (mode !== 'move' && k === 0 && x < positions[0]) k -= Math.round((positions[0] - x) / dayWidth(start));
+    if (mode !== 'move' && k === positions.length - 1 && x > positions[positions.length - 1]) k += Math.round((x - positions[positions.length - 1]) / dayWidth());
+    if (mode !== 'move' && k === 0 && x < positions[0]) k -= Math.round((positions[0] - x) / dayWidth());
     const delta = start + k - day;
     if (!done) {
       if (!suppress.current || state.lastDelta === delta) return;
@@ -374,7 +373,7 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
       <div key={summary ? item.id : JSON.stringify([item.id, w.project])} className={'ps-grid ps-row' + (child ? ' ps-child' : '')} style={tint(color)}>
         <div className="ps-name">
           <button title={name} onClick={() => (summary ? toggle(item.id) : edit(item, w))} aria-expanded={summary ? open : undefined}>
-            {summary ? open ? <CaretDownIcon /> : <CaretRightIcon /> : child ? <i /> : <TaskPlanTypeIcon kind={item.kind} />}
+            {summary ? open ? <CaretDownIcon /> : <CaretRightIcon /> : child ? <i /> : <TaskPlanTypeTag kind={item.kind} language={zh ? 'zh-CN' : 'en-US'} />}
             <span>
               <b>{name}</b>
               {!child && (
@@ -414,7 +413,7 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
   const ignored = Array.from(groups.keys()).filter((k) => data.ignored[k]).length;
   const counts = Array.from(lanes.values()).flat().length;
   const weeks = Math.max(1, Math.round(days.length / 7));
-  const gridTemplate = `var(--label) repeat(${weeks}, ${Array.from({ length: 5 }, () => weekdayWidth + 'px').join(' ')} ${weekendWidth}px ${weekendWidth}px)`;
+  const gridTemplate = `var(--label) repeat(${weeks}, repeat(7, ${weekdayWidth}px))`;
   return (
     <section className="ps" aria-label={zh ? '我的排期' : 'My schedule'}>
       <div className="task-plan-toolbar ps-tools">
@@ -514,24 +513,11 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
               <small>{weekEnd < today ? (zh ? '历史排期' : 'Past week') : (zh ? '剩余可排 ' : 'Available ') + spare + ' h'}</small>
             </div>
             {days.map((d) => {
-              const h = loads.get(d) ?? 0;
-              const limit = capacity(d, data.limit);
               const dow = new Date(taskScheduleDate(d) + 'T00:00:00Z').getUTCDay();
               const weekend = dow === 0 || dow === 6;
               return (
-                <div key={d} className="ps-day" data-today={d === today || undefined} data-weekend={weekend || undefined} data-active={target === d || undefined} data-over={h > limit || undefined}>
+                <div key={d} className="ps-day" data-today={d === today || undefined} data-weekend={weekend || undefined} data-active={target === d || undefined}>
                   <span>{d === today ? (zh ? '今天' : 'Today') : zh ? '周' + '日一二三四五六'[dow] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dow]}</span> <b>{Number(taskScheduleDate(d).slice(-2))}</b>
-                  {!weekend && (
-                    <>
-                      <small>
-                        {h} / {limit} h
-                      </small>
-                      <div>
-                        <i style={{ width: Math.min(100, (h * 100) / (limit || 0.01)) + '%' }} />
-                      </div>
-                      <small>{h > limit ? (zh ? '超出 ' : 'Over ') + (h - limit) + ' h' : h && h === limit ? (zh ? '已排满' : 'Full') : ''}</small>
-                    </>
-                  )}
                 </div>
               );
             })}
@@ -593,7 +579,7 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
                 }}
               >
                 <small>
-                  <TaskPlanTypeIcon kind={item.kind} /> {item.code} {item.priority}
+                  <TaskPlanTypeTag kind={item.kind} language={zh ? 'zh-CN' : 'en-US'} /> {item.code} {item.priority}
                   {item.end != null && (
                     <span className="ps-right">
                       {dateLabel(item.end)} {zh ? '截止' : 'Due'}

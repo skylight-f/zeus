@@ -2285,43 +2285,42 @@ export function TaskCreateModal(props: {
                   </div>
                 </>
               ) : null}
-              {props.zentaoInstances?.length ? (
-                <section className="task-create-zentao-options">
-                  {Toggle ? (
-                    <Toggle className="task-create-zentao-toggle" checked={Boolean(props.form.zentao) && !props.form.zentaoOnly} disabled={interactionBusy} onChange={syncToZentao}>
-                      {zentaoLabel}
+              <section className="task-create-zentao-options">
+                {!props.zentaoInstances?.length ? <p className="zentao-sync-empty">{props.copy.taskCreateZentaoInstanceMissing}</p> : null}
+                {Toggle ? (
+                  <Toggle className="task-create-zentao-toggle" checked={Boolean(props.form.zentao) && !props.form.zentaoOnly} disabled={interactionBusy} onChange={syncToZentao}>
+                    {zentaoLabel}
+                  </Toggle>
+                ) : (
+                  <label className="task-create-zentao-toggle">
+                    <input type="checkbox" checked={Boolean(props.form.zentao) && !props.form.zentaoOnly} onChange={(event) => syncToZentao(event.currentTarget.checked)} disabled={interactionBusy} />
+                    <span>{zentaoLabel}</span>
+                  </label>
+                )}
+                {props.form.allowZentaoOnly ? (
+                  Toggle ? (
+                    <Toggle className="task-create-zentao-toggle" checked={Boolean(props.form.zentaoOnly)} disabled={interactionBusy} onChange={onlyToZentao}>
+                      {props.copy.taskCreateZentaoOnlyLabel}
                     </Toggle>
                   ) : (
                     <label className="task-create-zentao-toggle">
-                      <input type="checkbox" checked={Boolean(props.form.zentao) && !props.form.zentaoOnly} onChange={(event) => syncToZentao(event.currentTarget.checked)} disabled={interactionBusy} />
-                      <span>{zentaoLabel}</span>
+                      <input type="checkbox" checked={Boolean(props.form.zentaoOnly)} onChange={(event) => onlyToZentao(event.currentTarget.checked)} disabled={interactionBusy} />
+                      <span>{props.copy.taskCreateZentaoOnlyLabel}</span>
                     </label>
-                  )}
-                  {props.form.allowZentaoOnly ? (
-                    Toggle ? (
-                      <Toggle className="task-create-zentao-toggle" checked={Boolean(props.form.zentaoOnly)} disabled={interactionBusy} onChange={onlyToZentao}>
-                        {props.copy.taskCreateZentaoOnlyLabel}
-                      </Toggle>
-                    ) : (
-                      <label className="task-create-zentao-toggle">
-                        <input type="checkbox" checked={Boolean(props.form.zentaoOnly)} onChange={(event) => onlyToZentao(event.currentTarget.checked)} disabled={interactionBusy} />
-                        <span>{props.copy.taskCreateZentaoOnlyLabel}</span>
-                      </label>
-                    )
-                  ) : null}
-                  {props.form.zentao ? (
-                    <ZentaoTaskDestinationFields
-                      controls={props.controls}
-                      client={props.zentaoClient}
-                      instances={props.zentaoInstances}
-                      value={props.form.zentao}
-                      onChange={(value) => props.onZentaoChange?.(value, props.form.zentaoOnly)}
-                      zh={props.copy.taskCountPrefix !== 'Tasks'}
-                      disabled={interactionBusy}
-                    />
-                  ) : null}
-                </section>
-              ) : null}
+                  )
+                ) : null}
+                {props.form.zentao ? (
+                  <ZentaoTaskDestinationFields
+                    controls={props.controls}
+                    client={props.zentaoClient}
+                    instances={props.zentaoInstances ?? []}
+                    value={props.form.zentao}
+                    onChange={(value) => props.onZentaoChange?.(value, props.form.zentaoOnly)}
+                    zh={props.copy.taskCountPrefix !== 'Tasks'}
+                    disabled={interactionBusy}
+                  />
+                ) : null}
+              </section>
               {settingsOpen ? (
                 <div ref={settingsPanelRef} id="task-create-options" className="task-create-options">
                   <div className="task-create-field task-create-parent-field">

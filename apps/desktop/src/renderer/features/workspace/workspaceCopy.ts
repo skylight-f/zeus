@@ -312,6 +312,8 @@ export const languageCopy = {
       /** 日历转任务可直接建禅道任务，不产生本地任务。 */
       taskCreateZentaoOnlyLabel: '仅禅道任务（不创建本地任务）',
       taskCreateSubmitZentaoOnly: '创建禅道任务',
+      /** 缺少已验证实例时仍展示禅道选项，并在表单内说明配置入口。 */
+      taskCreateZentaoInstanceMissing: '尚未配置已验证的禅道实例，请先在「设置 → 禅道」中配置并登录。',
       /** 保存成功后进入已有推送配置，不直接绕过执行确认。 */
       taskCreateSubmitAndPush: '创建并推送任务',
       taskCreateSubmitting: '创建中',
@@ -1555,6 +1557,8 @@ export const languageCopy = {
       /** Calendar events can be converted into a ZenTao task without a local task. */
       taskCreateZentaoOnlyLabel: 'ZenTao task only (no local task)',
       taskCreateSubmitZentaoOnly: 'Create ZenTao task',
+      /** Keep ZenTao options visible without a verified instance and point to settings. */
+      taskCreateZentaoInstanceMissing: 'No verified ZenTao instance is configured yet. Add and sign in to one in Settings → ZenTao first.',
       /** 保存成功后进入已有推送配置，不直接绕过执行确认。 */
       taskCreateSubmitAndPush: 'Create and push task',
       taskCreateSubmitting: 'Creating',

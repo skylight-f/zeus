@@ -4,7 +4,7 @@ import { CaretLeftIcon } from '@phosphor-icons/react/dist/csr/CaretLeft';
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight';
 import { ColumnsIcon } from '@phosphor-icons/react/dist/csr/Columns';
 import { XIcon } from '@phosphor-icons/react/dist/csr/X';
-import { personalScheduleStages, temporaryWorkspaceId, type PersonalScheduleAccount, type PersonalScheduleEvent, type PersonalScheduleSnapshot, type PersonalScheduleStage, type TaskManagementStatusRoles } from '@astra/shared';
+import { personalScheduleStages, temporaryWorkspaceId, type PersonalScheduleAccount, type PersonalScheduleEvent, type PersonalScheduleResponse, type PersonalScheduleResponseStatus, type PersonalScheduleSnapshot, type PersonalScheduleStage, type TaskManagementStatusRoles } from '@astra/shared';
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { buildPlanItems, formatPlanRange } from '../../task/taskPlanModel.js';
 import { resolveTaskManagementStatus } from '../../task/taskWorkspaceModel.js';
@@ -142,6 +142,9 @@ export function PersonalScheduleWorkspace(props: {
   const labels: Record<PersonalScheduleStage | 'inactive', string> = zh
     ? { todo: '待跟进', doing: '跟进中', done: '已完成', inactive: '已取消或移出' }
     : { todo: 'To follow up', doing: 'In progress', done: 'Done', inactive: 'Cancelled or removed' };
+  const responseLabels: Record<PersonalScheduleResponseStatus, string> = zh
+    ? { needsAction: '待回应', accepted: '已接受', tentative: '已暂定', declined: '已拒绝' }
+    : { needsAction: 'Awaiting response', accepted: 'Accepted', tentative: 'Tentative', declined: 'Declined' };
   const today = new Date();
   const todayKey = dayKey(today);
   const monthLabel = new Intl.DateTimeFormat(language, { year: 'numeric', month: 'long' }).format(month);
@@ -216,6 +219,12 @@ export function PersonalScheduleWorkspace(props: {
       setBusy(false);
       busyRef.current = false;
     }
+  }
+
+  function respond(event: PersonalScheduleEvent, response: PersonalScheduleResponse): void {
+    const profile = snapshot?.account?.profile;
+    if (!client || !profile) return;
+    void run(async () => setSnapshot(await client.respondPersonalScheduleEvent(profile, event.id, response)));
   }
 
   function loadAccounts(autoStartAuth = false): void {
@@ -294,6 +303,22 @@ export function PersonalScheduleWorkspace(props: {
       {selected.location ? <p>{selected.location}</p> : null}
       {selected.sourceStatus === 'available' ? (
         <>
+          {selected.isMeeting ? (
+            <div className="personal-schedule-response">
+              <span>
+                {zh ? `当前状态：${responseLabels[selected.selfResponseStatus ?? 'needsAction']}` : `Status: ${responseLabels[selected.selfResponseStatus ?? 'needsAction']}`}
+              </span>
+              <Button size="compact" disabled={busy || selected.selfResponseStatus === 'accepted'} onClick={() => respond(selected, 'accepted')}>
+                {zh ? '接受' : 'Accept'}
+              </Button>
+              <Button size="compact" disabled={busy} onClick={() => respond(selected, 'declined')}>
+                {zh ? '拒绝' : 'Decline'}
+              </Button>
+              <Button size="compact" disabled={busy || selected.selfResponseStatus === 'tentative'} onClick={() => respond(selected, 'tentative')}>
+                {zh ? '待定' : 'Tentative'}
+              </Button>
+            </div>
+          ) : null}
           <label>
             <span>{zh ? '看板状态' : 'Board status'}</span>
             <select

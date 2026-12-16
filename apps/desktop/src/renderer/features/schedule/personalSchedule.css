@@ -435,6 +435,20 @@
   margin: 14px 0 10px;
 }
 
+.personal-schedule-response {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 10px;
+  font-size: 12px;
+}
+
+.personal-schedule-response > span {
+  margin-inline-end: auto;
+  color: var(--astra-product-muted);
+}
+
 .personal-schedule .personal-schedule-detail {
   position: fixed;
   inset: auto;

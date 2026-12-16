@@ -497,7 +497,7 @@
   position: absolute;
   inset: 0;
   border: 0;
-  background: rgb(0 0 0 / 34%);
+  background: rgb(0 0 0 / 0.2);
 }
 .project-source-operation-modal {
   position: relative;
@@ -597,7 +597,7 @@
     inset: 0;
     display: block;
     border: 0;
-    background: rgb(0 0 0 / 20%);
+    background: rgb(0 0 0 / 0.2);
   }
 }
 

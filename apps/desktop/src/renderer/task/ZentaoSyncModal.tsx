@@ -1,16 +1,28 @@
 import { parseZentaoTaskSyncLink, type TaskPriority, type ZentaoRemoteItemDetail, type ZentaoRemoteItemSummary, type ZentaoRemoteKind, type ZentaoTaskSyncLink } from '@astra/shared';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ZentaoInstanceRecord } from '@astra/shared';
+import { DatePicker } from '@skylight-f/tl-design';
+import zentaoDatePickerChineseModule from '@skylight-f/tl-design/es/date-picker/locale/zh_CN.js';
+import dayjs from 'dayjs';
+import 'dayjs/locale/zh-cn.js';
 import { isZentaoWriteUnknown } from './useZentaoInstances.js';
 import type { DashboardClient } from '../dashboardClient.js';
 import type { CreateTaskRequest, TaskRecord, UpdateTaskRequest } from '../apiClient.js';
 import { Button } from '../ui/Button.js';
+import { AstraSelect } from '../AstraSelect.js';
 import type { PlanDialogControls } from './PlanDialogs.js';
 import { ModalPortal } from '../ui/ModalPortal.js';
 import { VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
 import type { ZentaoRemoteExecutionSummary, ZentaoRemoteProjectSummary, ZentaoTaskSyncResult } from '../features/integrations/integrationContracts.js';
 
 const pageSize = 24;
+const zentaoDateFormat = 'YYYY-MM-DD';
+const zentaoDatePickerChinese = zentaoDatePickerChineseModule.default ?? zentaoDatePickerChineseModule;
+
+/** 空串保持空值，避免日期控件把已清空的值当成今天。 */
+function zentaoPickerDate(value: string) {
+  return value ? dayjs(new Date(`${value}T00:00:00`)) : null;
+}
 
 export interface ZentaoImportModalProps {
   controls?: PlanDialogControls;
@@ -334,7 +346,7 @@ export interface ZentaoTaskDestination {
 
 /** 每次新建均使用独立目标草稿，不继承复制来源的远端身份。 */
 export function createZentaoTaskDestination(instanceId = ''): ZentaoTaskDestination {
-  return { instanceId, projectId: '', executionId: '', estStarted: todayDate(), deadline: tomorrowDate(), estimate: '' };
+  return { instanceId, projectId: '', executionId: '', estStarted: todayDate(), deadline: todayDate(), estimate: '' };
 }
 
 /** 提交前校验目标完整性，避免本地创建后才发现必填信息缺失。 */
@@ -445,6 +457,9 @@ export function ZentaoTaskDestinationFields(props: {
             ...(props.lockedTarget && projectId && !projects.some((item) => item.id === projectId) ? [{ value: projectId, label: `#${projectId}` }] : []),
           ]}
           disabled={props.disabled || props.lockedTarget || loadingProjects || !instanceId}
+          searchable
+          searchPlaceholder={props.zh ? '输入筛选禅道项目' : 'Filter ZenTao projects'}
+          emptyLabel={props.zh ? '无匹配项目' : 'No matching projects'}
         />
         <SelectField
           controls={props.controls}
@@ -462,11 +477,27 @@ export function ZentaoTaskDestinationFields(props: {
       <div className="zentao-sync-toolbar">
         <label className="zentao-sync-field">
           <span>{props.zh ? '预计开始' : 'Estimated start'}</span>
-          <TextField type="date" required value={props.value.estStarted} onChange={(event) => props.onChange({ ...props.value, estStarted: event.currentTarget.value })} disabled={props.disabled} />
+          <DatePicker
+            className="zentao-sync-date-picker"
+            format={zentaoDateFormat}
+            locale={props.zh ? zentaoDatePickerChinese : undefined}
+            value={zentaoPickerDate(props.value.estStarted)}
+            allowClear={false}
+            onChange={(date) => props.onChange({ ...props.value, estStarted: date?.format(zentaoDateFormat) ?? '' })}
+            disabled={props.disabled}
+          />
         </label>
         <label className="zentao-sync-field">
           <span>{props.zh ? '截止日期' : 'Deadline'}</span>
-          <TextField type="date" required value={props.value.deadline} onChange={(event) => props.onChange({ ...props.value, deadline: event.currentTarget.value })} disabled={props.disabled} />
+          <DatePicker
+            className="zentao-sync-date-picker"
+            format={zentaoDateFormat}
+            locale={props.zh ? zentaoDatePickerChinese : undefined}
+            value={zentaoPickerDate(props.value.deadline)}
+            allowClear={false}
+            onChange={(date) => props.onChange({ ...props.value, deadline: date?.format(zentaoDateFormat) ?? '' })}
+            disabled={props.disabled}
+          />
         </label>
         <label className="zentao-sync-field">
           <span>{props.zh ? '预计工时（小时）' : 'Estimated hours'}</span>
@@ -546,7 +577,7 @@ export function ZentaoPushModal(props: ZentaoPushModalProps) {
           projectId: detail.projectId ?? initialLink.projectId ?? '',
           executionId: detail.executionId ?? initialLink.executionId ?? '',
           estStarted: detail.estStarted?.slice(0, 10) ?? todayDate(),
-          deadline: detail.deadline?.slice(0, 10) ?? tomorrowDate(),
+          deadline: detail.deadline?.slice(0, 10) ?? todayDate(),
           estimate: detail.estimate === undefined ? '' : String(detail.estimate),
         });
       })
@@ -690,12 +721,56 @@ function ConfirmImportView(props: { controls?: PlanDialogControls; zh: boolean; 
   );
 }
 
-function SelectField(props: { controls?: PlanDialogControls; label: string; value: string; onChange: (value: string) => void; options: Array<{ value: string; label: string }>; disabled?: boolean }) {
+function SelectField(props: {
+  controls?: PlanDialogControls;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: Array<{ value: string; label: string }>;
+  disabled?: boolean;
+  /** 项目较多时允许在展开层里直接输入筛选。 */
+  searchable?: boolean;
+  searchPlaceholder?: string;
+  emptyLabel?: string;
+}) {
+  const options = [{ value: '', label: '—' }, ...props.options];
   if (props.controls) {
     return (
       <div className="zentao-sync-field">
         <span>{props.label}</span>
-        <props.controls.Select ariaLabel={props.label} value={props.value} disabled={props.disabled} onChange={props.onChange} options={[{ value: '', label: '—' }, ...props.options]} size="regular" />
+        <props.controls.Select
+          ariaLabel={props.label}
+          value={props.value}
+          disabled={props.disabled}
+          onChange={props.onChange}
+          options={options}
+          size="regular"
+          searchable={props.searchable}
+          searchPlaceholder={props.searchPlaceholder}
+          emptyLabel={props.emptyLabel}
+        />
+      </div>
+    );
+  }
+  if (props.searchable) {
+    /** 调用方已带空值占位时不再叠加第二个空选项；触发器仍沿用原来的「—」外观。 */
+    const searchableOptions = props.options.some((option) => option.value === '') ? props.options : options;
+    return (
+      <div className="zentao-sync-field">
+        <span>{props.label}</span>
+        <AstraSelect
+          ariaLabel={props.label}
+          value={props.value}
+          triggerLabel={props.value === '' ? '—' : undefined}
+          options={searchableOptions}
+          onChange={props.onChange}
+          disabled={props.disabled}
+          size="regular"
+          searchable
+          searchPlaceholder={props.searchPlaceholder ?? props.label}
+          emptyLabel={props.emptyLabel}
+          popoverBoundarySelector=".task-create-modal"
+        />
       </div>
     );
   }
@@ -803,13 +878,6 @@ export function zentaoImportPriority(value: string): TaskPriority {
 export function todayDate(): string {
   const date = new Date();
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
-
-/** 以日历加一天，跨夏令时不使用固定毫秒数。 */
-function tomorrowDate(): string {
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  return `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
 }
 
 function readError(reason: unknown, fallback: string): string {

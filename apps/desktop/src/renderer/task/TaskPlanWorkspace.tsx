@@ -26,7 +26,7 @@ import { PopoverSurface } from '../ui/MotionPresence.js';
 import { useAsyncAction } from '../ui/useAsyncAction.js';
 import type { TaskRecord, UpdateTaskRelationshipsRequest, UpdateTaskRequest } from '../features/tasks/taskContracts.js';
 import type { TaskEditResult } from './TaskDetailPaneContent.js';
-import { TaskPlanRowActions, TaskPlanTimeline, TaskPlanTypeIcon, type PlanTimelineItem, type PlanTimelineRow } from './TaskPlanTimeline.js';
+import { TaskPlanRowActions, TaskPlanTimeline, TaskPlanTypeTag, planStatusTagColor, type PlanTimelineItem, type PlanTimelineRow } from './TaskPlanTimeline.js';
 import { buildPlanItems, formatPlanRange, planPeriod, todayForPlan, type PlanItem, type PlanKind, type PlanScale } from './taskPlanModel.js';
 import { resolveTaskManagementStatus } from './taskWorkspaceModel.js';
 import { useZentaoPlanFeed, type ZentaoPlanClient } from './useZentaoPlanFeed.js';
@@ -394,8 +394,7 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
             onClick={() => togglePlanGroup(kind)}
           >
             <CaretRightIcon className="task-plan-group-caret" size={14} aria-hidden="true" />
-            <TaskPlanTypeIcon kind={kind} />
-            <span>{label}</span>
+            <TaskPlanTypeTag kind={kind} language={lang} label={label} />
             <span className="task-plan-group-count">{count}</span>
           </Button>
         ),
@@ -413,7 +412,7 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
         selected: item.task.id === selectedId,
         title: (
           <div className="task-plan-item-cell">
-            <TaskPlanTypeIcon kind={item.kind} />
+            <TaskPlanTypeTag kind={item.kind} language={lang} />
             <Button type="link" className="task-plan-item-title" title={title} aria-haspopup="dialog" onClick={(event) => selectItem(item, event.currentTarget)}>
               {code ? <small>{code}</small> : null}
               <span>{title}</span>
@@ -425,7 +424,7 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
         requirement: (item.requirementId && byId.get(item.requirementId)?.task.title) || (remote && zentaoStoryLabel(remote)) || '—',
         severity: remote?.bugSeverity ?? item.source?.bugSeverity ?? '—',
         status: (
-          <Tag variant="filled" className="task-plan-status" data-status={remote ? undefined : item.task.managementStatus}>
+          <Tag variant="outlined" color={remote ? undefined : planStatusTagColor(item.task.managementStatus)} className="task-plan-status">
             {remote ? zentaoStatusLabel(remote, lang) : statusLabel(item)}
           </Tag>
         ),
@@ -441,7 +440,7 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
         key: 'zentao:' + zentaoPlanKey(item),
         title: (
           <div className="task-plan-item-cell">
-            <TaskPlanTypeIcon kind={planKindsByZentao[item.kind]} />
+            <TaskPlanTypeTag kind={planKindsByZentao[item.kind]} language={lang} />
             <Button
               type="link"
               className="task-plan-item-title"
@@ -459,7 +458,7 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
         requirement: zentaoStoryLabel(item),
         severity: item.bugSeverity ?? '—',
         status: (
-          <Tag variant="filled" className="task-plan-status">
+          <Tag variant="outlined" className="task-plan-status">
             {zentaoStatusLabel(item, lang)}
           </Tag>
         ),
@@ -632,8 +631,7 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
         <nav className="task-plan-group-navigation" aria-label={zh ? '定位分组' : 'Jump to a group'}>
           {listGroups.map(({ kind, label, count }) => (
             <Button type="text" key={kind} data-kind={kind} aria-label={zh ? `定位${label}，${count} 条` : `Jump to ${label}, ${count} items`} onClick={() => jumpToGroup(kind)}>
-              <TaskPlanTypeIcon kind={kind} />
-              <span>{label}</span>
+              <TaskPlanTypeTag kind={kind} language={lang} label={label} />
               <span className="task-plan-group-count">{count}</span>
             </Button>
           ))}
@@ -675,12 +673,11 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
           <div className="task-plan-scroll" role="region" aria-label={viewLabels[lang][view]}>
             <Table<PlanTableRow>
               className="task-plan-list"
-              size="small"
+              size="medium"
               rowKey="key"
               columns={columns}
               dataSource={tableRows}
               pagination={false}
-              rowHoverable={false}
               tableLayout="fixed"
               locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={zh ? '没有匹配的事项' : 'No matching items'} /> }}
               onRow={(row) => ({
@@ -769,7 +766,7 @@ function zentaoStoryLabel(item: ZentaoPlanItem) {
 function PlanSourceTag({ zentao, language }: { zentao: boolean; language: Language }) {
   const zh = language === 'zh-CN';
   return (
-    <Tag variant="filled" className="task-plan-source" data-zentao={zentao || undefined}>
+    <Tag variant="outlined" color={zentao ? 'cyan' : 'blue'}>
       {zentao ? (zh ? '禅道' : 'ZenTao') : 'Astra'}
     </Tag>
   );
@@ -982,7 +979,7 @@ function PlanDetails(props: PlanDetailsProps) {
         </Button>
       </header>
       <div className="task-plan-detail-status">
-        <Tag variant="filled" className="task-plan-status" data-status={item.task.managementStatus}>
+        <Tag variant="outlined" color={planStatusTagColor(item.task.managementStatus)} className="task-plan-status">
           {props.status}
         </Tag>
       </div>
@@ -1059,7 +1056,7 @@ function PlanDetails(props: PlanDetailsProps) {
             <ul className="task-plan-child-list">
               {props.children.map((child) => (
                 <li key={child.task.id}>
-                  <TaskPlanTypeIcon kind={child.kind} />
+                  <TaskPlanTypeTag kind={child.kind} language={props.language} />
                   <Button type="text" className="task-plan-item-title" onClick={() => props.onSelect(child)}>
                     <span>{child.task.title}</span>
                   </Button>
