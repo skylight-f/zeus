@@ -529,11 +529,7 @@ export class MessageAssistantStore {
     const row = this.db.get<{ sequence: number }>('SELECT sequence FROM message_assistant_entries WHERE receipt=?', [receipt]);
     if (!row) return 0;
     this.db.execute('INSERT INTO message_assistant_deliveries(sequence,request_id,state,body,created_at) VALUES(?,?,?,?,?)', [row.sequence, requestId, state, body, now]);
-    this.db.execute("UPDATE message_assistant_threads SET last_sequence=?,message_count=message_count+1,status=CASE WHEN latest=? THEN 'done' ELSE status END WHERE id=?", [
-      row.sequence,
-      incomingSequence,
-      id,
-    ]);
+    this.db.execute("UPDATE message_assistant_threads SET last_sequence=?,message_count=message_count+1,status=CASE WHEN latest=? THEN 'done' ELSE status END WHERE id=?", [row.sequence, incomingSequence, id]);
     return row.sequence;
   }
 

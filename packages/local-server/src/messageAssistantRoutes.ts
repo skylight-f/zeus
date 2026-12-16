@@ -3,15 +3,7 @@ import { createMessageImageReader } from './dingTalkMessageImage.js';
 import { registerDingTalkReplies } from './dingTalkReply.js';
 import { createMessageContext, learnReply, replyHabits } from './messageAssistantContext.js';
 import { createMessageAutoReply } from './messageAutoReply.js';
-import {
-  defaultMessageAiSettings,
-  defaultMessageAutoReplySettings,
-  isPlaceholderGroupName,
-  normalizeMessageAutoReplySettings,
-  validMessageAutoReplySettings,
-  type MessageAiSettings,
-  type MessageAutoReplySettings,
-} from '@astra/shared';
+import { defaultMessageAiSettings, defaultMessageAutoReplySettings, isPlaceholderGroupName, normalizeMessageAutoReplySettings, validMessageAutoReplySettings, type MessageAiSettings, type MessageAutoReplySettings } from '@astra/shared';
 import { createMessageAnalysis, validAi, type MessageGenerationOptions } from './messageAssistantAnalysis.js';
 import { recoverDingTalkMessages } from './dingTalkMessageRecovery.js';
 import type { FastifyInstance, FastifyReply } from 'fastify';

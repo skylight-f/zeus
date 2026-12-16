@@ -32,7 +32,16 @@ import { migrateDigitalEmployeeSchema } from './digitalEmployeeStore.js';
 import { migrateDigitalEmployeeGlobalIdentity } from './digitalEmployeeIdentityMigration.js';
 import { migrateAutomationSchema } from './automationStore.js';
 import { migrateDigitalEmployeeCapabilitySchema } from './digitalEmployeeCapabilityMigration.js';
-import { mergeMessageOutboundThreads, mergeSelfMessageEchoes, migrateMessageAssistant, migrateMessageAnalysis, migrateMessageGroupThreads, migrateMessageReplies, reclassifySelfMessageDirections, restoreSelfMessageBodies } from './messageAssistantStore.js';
+import {
+  mergeMessageOutboundThreads,
+  mergeSelfMessageEchoes,
+  migrateMessageAssistant,
+  migrateMessageAnalysis,
+  migrateMessageGroupThreads,
+  migrateMessageReplies,
+  reclassifySelfMessageDirections,
+  restoreSelfMessageBodies,
+} from './messageAssistantStore.js';
 export * from './messageAssistantStore.js';
 import { migrateImSchema, migrateImWechatSchema } from './imStore.js';
 import { migrateDigitalEmployeeStageHandoffSchema } from './digitalEmployeeStageHandoffMigration.js';

@@ -202,8 +202,7 @@ export function validMessageAutoReplyRule(value: unknown): value is MessageAutoR
     ['contains', 'equals', 'regex'].includes(String(rule.match)) &&
     ['any', 'all'].includes(String(rule.mode)) &&
     ['all', 'direct', 'mention'].includes(String(rule.scope)) &&
-    (rule.contacts === undefined ||
-      (Array.isArray(rule.contacts) && rule.contacts.length <= 100 && rule.contacts.every((contact) => textField(contact, 512) && !!contact.trim()))) &&
+    (rule.contacts === undefined || (Array.isArray(rule.contacts) && rule.contacts.length <= 100 && rule.contacts.every((contact) => textField(contact, 512) && !!contact.trim()))) &&
     textField(rule.reply, 4000) &&
     !!rule.reply.trim() &&
     (rule.match !== 'regex' || rule.keywords.every(validAutoReplyRegex))

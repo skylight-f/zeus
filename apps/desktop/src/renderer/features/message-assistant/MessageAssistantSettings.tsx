@@ -12,7 +12,10 @@ import { DwsCliSetup } from '../../settings/DwsCliSetup.js';
 import type { PersonalScheduleApiClient } from '../schedule/personalScheduleApiClient.js';
 import { sourceLabel, defaultPreferences, preferenceKey, replyStyles, type Preferences } from './messageAssistantModel.js';
 
-export type AccountReader = (Pick<PersonalScheduleApiClient, 'loadPersonalScheduleAccounts' | 'loadDwsCliStatus' | 'installDwsCli' | 'cancelDwsCliInstall'> & Pick<MessageAssistantApiClient, 'loadMessageModels' | 'clearReplyHabits' | 'loadMessageAutoReply' | 'saveMessageAutoReply'>) | null;
+export type AccountReader =
+  | (Pick<PersonalScheduleApiClient, 'loadPersonalScheduleAccounts' | 'loadDwsCliStatus' | 'installDwsCli' | 'cancelDwsCliInstall'> &
+      Pick<MessageAssistantApiClient, 'loadMessageModels' | 'clearReplyHabits' | 'loadMessageAutoReply' | 'saveMessageAutoReply'>)
+  | null;
 const sections = ['account', 'filter', 'autoReply', 'reply', 'sources', 'alerts', 'privacy'] as const;
 export type SettingsSection = (typeof sections)[number];
 type Flag = { [K in keyof Preferences]: Preferences[K] extends boolean ? K : never }[keyof Preferences];
@@ -219,11 +222,7 @@ export function MessageAssistantSettings({
                 <p>{zh ? '正在读取自动回复设置…' : 'Loading auto-reply settings…'}</p>
               )}
               {preparedAutoReply && !validMessageAutoReplySettings(preparedAutoReply) && (
-                <p role="alert">
-                  {zh
-                    ? '请完善自动回复规则：至少填写一个关键字和回复内容；正则需有效且不超过 200 字。'
-                    : 'Complete every rule with at least one keyword and a reply. Regex patterns must be valid and under 200 characters.'}
-                </p>
+                <p role="alert">{zh ? '请完善自动回复规则：至少填写一个关键字和回复内容；正则需有效且不超过 200 字。' : 'Complete every rule with at least one keyword and a reply. Regex patterns must be valid and under 200 characters.'}</p>
               )}
             </>
           )}

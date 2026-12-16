@@ -56,10 +56,9 @@ export function createMessageAutoReply(options: {
   }
   function cooling(id: string, seconds: number) {
     if (seconds <= 0) return false;
-    const last = options.db.get<{ last: number | null }>(
-      "SELECT max(d.created_at) AS last FROM message_assistant_deliveries d JOIN message_assistant_entries r ON r.sequence=d.sequence WHERE r.thread_id=? AND r.reply_to IS NOT NULL",
-      [id],
-    )?.last;
+    const last = options.db.get<{ last: number | null }>('SELECT max(d.created_at) AS last FROM message_assistant_deliveries d JOIN message_assistant_entries r ON r.sequence=d.sequence WHERE r.thread_id=? AND r.reply_to IS NOT NULL', [
+      id,
+    ])?.last;
     return Boolean(last && Date.now() - last < seconds * 1000);
   }
   /** 只评估最新的真实钉钉来信；命中后同步完成占位或本地演练记录，返回是否已接管本次来信。 */

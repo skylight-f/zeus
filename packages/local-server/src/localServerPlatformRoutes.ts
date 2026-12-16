@@ -3479,499 +3479,499 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
   const taskWorkDecisions = new TaskWorkDecisionRepository(db, () => now().toISOString());
   const imRepository = new ImRepository(db);
   const imBridgeOperations: ConstructorParameters<typeof ImTelegramService>[0]['operations'] = {
-      listConversations: (projectId) => conversations.listRecordsByProject(projectId),
-      createProjectConversation: async ({ project, content, attachments, preset, operationIdentity }) => {
-        const value: Record<string, unknown> = {
-          mode: 'create',
-          content,
-          attachments,
-          agentKind: preset.agentKind,
-          permissionMode: preset.permissionMode,
-          collaborationMode: preset.workMode,
-          clientUserMessageId: stableIdentity('im_client_message', operationIdentity),
-          ...(preset.model ? { model: preset.model } : {}),
-          ...(preset.reasoningEffort ? { effort: preset.reasoningEffort } : {}),
-          ...(preset.skillId ? { skillId: preset.skillId } : {}),
-          ...(preset.pluginReferences.length > 0 ? { pluginReferences: preset.pluginReferences } : {}),
-        };
-        const request = imInternalCommandRequest({
-          commandType: conversationStartCommandTypes.projectConversationCreate,
-          scopeKind: 'project',
-          scopeId: project.id,
-          operationIdentity,
-          input: value,
-          inputSha256: conversationStartInputSha256(value),
-        });
-        const parsed = conversationStartCommands.parse<Record<string, unknown>>({
-          value: request,
-          commandType: conversationStartCommandTypes.projectConversationCreate,
-          scopeKind: 'project',
-          scopeId: project.id,
-        });
-        const executed = await conversationStartCommands.executeExternal<Record<string, unknown>, { statusCode: number; body: unknown }>({
-          parsed,
-          destinationId: 'project-conversation-create',
-          resourceId: project.id,
-          externalOperationId: `conversation.project.create:${project.id}:${parsed.operationIdentity}`,
-          invoke: (markExternalWriteStarted) => executeProjectConversationIdempotent(project, value, parsed.operationIdentity, markExternalWriteStarted),
-          isExplicitRejection: isExplicitConversationStartRejection,
-        });
-        const body = executed.result.body as { conversation?: { id?: unknown } };
-        const conversationId = typeof body.conversation?.id === 'string' ? body.conversation.id : '';
-        if (!conversationId) throw nativeApiError('ASTRA_IM_CONVERSATION_ACCEPTANCE_INVALID', 'IM project conversation acceptance omitted its durable conversation identity.');
-        return { conversationId };
-      },
-      sendConversationMessage: async ({ projectId, conversationId, content, attachments, delivery, operationIdentity }) => {
-        const value: Record<string, unknown> = {
-          idempotencyKey: operationIdentity,
-          content,
-          attachments,
-          delivery,
-          clientUserMessageId: stableIdentity('im_client_message', operationIdentity),
-        };
-        const request = imInternalCommandRequest({
-          commandType: conversationDispatchCommandTypes.messageSubmit,
-          scopeKind: 'product_conversation',
-          scopeId: conversationId,
-          operationIdentity,
-          input: value,
-          inputSha256: conversationDispatchInputSha256(value),
-        });
-        const parsed = conversationDispatchCommands.parse<Record<string, unknown>>({
-          value: request,
-          commandType: conversationDispatchCommandTypes.messageSubmit,
-          scopeKind: 'product_conversation',
-          scopeId: conversationId,
-        });
-        await conversationDispatchCommands.executeExternal({
-          parsed,
-          destinationId: 'conversation-message-dispatch',
-          resourceId: conversationId,
-          externalOperationId: `conversation-message:${conversationId}:${operationIdentity}`,
-          invoke: (markExternalWriteStarted) =>
-            executeConversationDispatchMessage({
-              params: { projectId, conversationId },
-              body: value,
-              operationIdentity,
-              providerWriteLifecycle: { markPrepared: async () => undefined, markRpcStarted: markExternalWriteStarted },
-            }),
-          isExplicitRejection: isExplicitConversationStartRejection,
-        });
-      },
-      interruptConversation: async ({ projectId, conversationId, operationIdentity }) => {
-        const conversation = conversations.getRecordById(conversationId);
-        if (!conversation || conversation.projectId !== projectId) return false;
-        const turn = conversationTurns.getLatestActiveByConversation(conversationId);
-        if (!turn?.providerTurnId) return false;
-        const value: Record<string, never> = {};
-        const request = imInternalCommandRequest({
-          commandType: conversationDispatchCommandTypes.turnInterrupt,
-          scopeKind: 'turn',
-          scopeId: turn.providerTurnId,
-          operationIdentity,
-          input: value,
-          inputSha256: conversationDispatchInputSha256(value),
-        });
-        const parsed = conversationDispatchCommands.parse<Record<string, never>>({ value: request, commandType: conversationDispatchCommandTypes.turnInterrupt, scopeKind: 'turn', scopeId: turn.providerTurnId });
-        await conversationDispatchCommands.executeExternal({
-          parsed,
-          destinationId: 'conversation-provider-turn-interrupt',
-          resourceId: turn.providerTurnId,
-          externalOperationId: `provider-turn-interrupt:${turn.providerTurnId}`,
-          invoke: async () => {
-            const operation = isManagedAgentKind(conversation.agentKind)
-              ? await managedCoordinatorFor(conversation.agentKind).interruptTurn({ conversation, providerTurnId: turn.providerTurnId! })
-              : await codexNativeCoordinator.interruptTurn({ conversationId, providerTurnId: turn.providerTurnId! });
-            return { operation, acknowledged: true };
-          },
-          isExplicitRejection: isExplicitConversationStartRejection,
-        });
-        return true;
-      },
-      resumeConversation: async ({ projectId, conversationId, operationIdentity }) => {
-        const conversation = conversations.getRecordById(conversationId);
-        if (!conversation || conversation.projectId !== projectId || isManagedAgentKind(conversation.agentKind)) return false;
-        const value: Record<string, never> = {};
-        const request = imInternalCommandRequest({
-          commandType: conversationDispatchCommandTypes.queueResume,
-          scopeKind: 'product_conversation',
-          scopeId: conversationId,
-          operationIdentity,
-          input: value,
-          inputSha256: conversationDispatchInputSha256(value),
-        });
-        const parsed = conversationDispatchCommands.parse<Record<string, never>>({ value: request, commandType: conversationDispatchCommandTypes.queueResume, scopeKind: 'product_conversation', scopeId: conversationId });
-        await conversationDispatchCommands.executeExternal({
-          parsed,
-          destinationId: 'conversation-provider-queue-resume',
-          resourceId: conversationId,
-          externalOperationId: `provider-queue-resume:${conversationId}`,
-          invoke: () => codexNativeCoordinator.resumeInterruptedQueue({ conversationId }),
-          isExplicitRejection: isExplicitConversationStartRejection,
-        });
-        return true;
-      },
-      latestConversationOutputSequence: ({ projectId, conversationId }) => {
-        const conversation = conversations.getRecordById(conversationId);
-        if (!conversation || conversation.projectId !== projectId || conversation.archived) return 0;
-        return conversationSnapshotV2.latestAssistantOutputSequence(conversationId);
-      },
-      readConversationOutput: async ({ projectId, conversationId, afterSequence }) => {
-        const conversation = conversations.getRecordById(conversationId);
-        if (!conversation || conversation.projectId !== projectId || conversation.archived) return [];
-        // 每批最多读取 128 个待发送结果，完成送达后再继续下一批。
-        const projected = conversationSnapshotV2.listModelHistoryPage({ conversationId, afterSequence, assistantOutputOnly: true, entryLimit: 128, byteLimit: 1024 * 1024 }).items;
-        if (projected.length === 0) return [];
+    listConversations: (projectId) => conversations.listRecordsByProject(projectId),
+    createProjectConversation: async ({ project, content, attachments, preset, operationIdentity }) => {
+      const value: Record<string, unknown> = {
+        mode: 'create',
+        content,
+        attachments,
+        agentKind: preset.agentKind,
+        permissionMode: preset.permissionMode,
+        collaborationMode: preset.workMode,
+        clientUserMessageId: stableIdentity('im_client_message', operationIdentity),
+        ...(preset.model ? { model: preset.model } : {}),
+        ...(preset.reasoningEffort ? { effort: preset.reasoningEffort } : {}),
+        ...(preset.skillId ? { skillId: preset.skillId } : {}),
+        ...(preset.pluginReferences.length > 0 ? { pluginReferences: preset.pluginReferences } : {}),
+      };
+      const request = imInternalCommandRequest({
+        commandType: conversationStartCommandTypes.projectConversationCreate,
+        scopeKind: 'project',
+        scopeId: project.id,
+        operationIdentity,
+        input: value,
+        inputSha256: conversationStartInputSha256(value),
+      });
+      const parsed = conversationStartCommands.parse<Record<string, unknown>>({
+        value: request,
+        commandType: conversationStartCommandTypes.projectConversationCreate,
+        scopeKind: 'project',
+        scopeId: project.id,
+      });
+      const executed = await conversationStartCommands.executeExternal<Record<string, unknown>, { statusCode: number; body: unknown }>({
+        parsed,
+        destinationId: 'project-conversation-create',
+        resourceId: project.id,
+        externalOperationId: `conversation.project.create:${project.id}:${parsed.operationIdentity}`,
+        invoke: (markExternalWriteStarted) => executeProjectConversationIdempotent(project, value, parsed.operationIdentity, markExternalWriteStarted),
+        isExplicitRejection: isExplicitConversationStartRejection,
+      });
+      const body = executed.result.body as { conversation?: { id?: unknown } };
+      const conversationId = typeof body.conversation?.id === 'string' ? body.conversation.id : '';
+      if (!conversationId) throw nativeApiError('ASTRA_IM_CONVERSATION_ACCEPTANCE_INVALID', 'IM project conversation acceptance omitted its durable conversation identity.');
+      return { conversationId };
+    },
+    sendConversationMessage: async ({ projectId, conversationId, content, attachments, delivery, operationIdentity }) => {
+      const value: Record<string, unknown> = {
+        idempotencyKey: operationIdentity,
+        content,
+        attachments,
+        delivery,
+        clientUserMessageId: stableIdentity('im_client_message', operationIdentity),
+      };
+      const request = imInternalCommandRequest({
+        commandType: conversationDispatchCommandTypes.messageSubmit,
+        scopeKind: 'product_conversation',
+        scopeId: conversationId,
+        operationIdentity,
+        input: value,
+        inputSha256: conversationDispatchInputSha256(value),
+      });
+      const parsed = conversationDispatchCommands.parse<Record<string, unknown>>({
+        value: request,
+        commandType: conversationDispatchCommandTypes.messageSubmit,
+        scopeKind: 'product_conversation',
+        scopeId: conversationId,
+      });
+      await conversationDispatchCommands.executeExternal({
+        parsed,
+        destinationId: 'conversation-message-dispatch',
+        resourceId: conversationId,
+        externalOperationId: `conversation-message:${conversationId}:${operationIdentity}`,
+        invoke: (markExternalWriteStarted) =>
+          executeConversationDispatchMessage({
+            params: { projectId, conversationId },
+            body: value,
+            operationIdentity,
+            providerWriteLifecycle: { markPrepared: async () => undefined, markRpcStarted: markExternalWriteStarted },
+          }),
+        isExplicitRejection: isExplicitConversationStartRejection,
+      });
+    },
+    interruptConversation: async ({ projectId, conversationId, operationIdentity }) => {
+      const conversation = conversations.getRecordById(conversationId);
+      if (!conversation || conversation.projectId !== projectId) return false;
+      const turn = conversationTurns.getLatestActiveByConversation(conversationId);
+      if (!turn?.providerTurnId) return false;
+      const value: Record<string, never> = {};
+      const request = imInternalCommandRequest({
+        commandType: conversationDispatchCommandTypes.turnInterrupt,
+        scopeKind: 'turn',
+        scopeId: turn.providerTurnId,
+        operationIdentity,
+        input: value,
+        inputSha256: conversationDispatchInputSha256(value),
+      });
+      const parsed = conversationDispatchCommands.parse<Record<string, never>>({ value: request, commandType: conversationDispatchCommandTypes.turnInterrupt, scopeKind: 'turn', scopeId: turn.providerTurnId });
+      await conversationDispatchCommands.executeExternal({
+        parsed,
+        destinationId: 'conversation-provider-turn-interrupt',
+        resourceId: turn.providerTurnId,
+        externalOperationId: `provider-turn-interrupt:${turn.providerTurnId}`,
+        invoke: async () => {
+          const operation = isManagedAgentKind(conversation.agentKind)
+            ? await managedCoordinatorFor(conversation.agentKind).interruptTurn({ conversation, providerTurnId: turn.providerTurnId! })
+            : await codexNativeCoordinator.interruptTurn({ conversationId, providerTurnId: turn.providerTurnId! });
+          return { operation, acknowledged: true };
+        },
+        isExplicitRejection: isExplicitConversationStartRejection,
+      });
+      return true;
+    },
+    resumeConversation: async ({ projectId, conversationId, operationIdentity }) => {
+      const conversation = conversations.getRecordById(conversationId);
+      if (!conversation || conversation.projectId !== projectId || isManagedAgentKind(conversation.agentKind)) return false;
+      const value: Record<string, never> = {};
+      const request = imInternalCommandRequest({
+        commandType: conversationDispatchCommandTypes.queueResume,
+        scopeKind: 'product_conversation',
+        scopeId: conversationId,
+        operationIdentity,
+        input: value,
+        inputSha256: conversationDispatchInputSha256(value),
+      });
+      const parsed = conversationDispatchCommands.parse<Record<string, never>>({ value: request, commandType: conversationDispatchCommandTypes.queueResume, scopeKind: 'product_conversation', scopeId: conversationId });
+      await conversationDispatchCommands.executeExternal({
+        parsed,
+        destinationId: 'conversation-provider-queue-resume',
+        resourceId: conversationId,
+        externalOperationId: `provider-queue-resume:${conversationId}`,
+        invoke: () => codexNativeCoordinator.resumeInterruptedQueue({ conversationId }),
+        isExplicitRejection: isExplicitConversationStartRejection,
+      });
+      return true;
+    },
+    latestConversationOutputSequence: ({ projectId, conversationId }) => {
+      const conversation = conversations.getRecordById(conversationId);
+      if (!conversation || conversation.projectId !== projectId || conversation.archived) return 0;
+      return conversationSnapshotV2.latestAssistantOutputSequence(conversationId);
+    },
+    readConversationOutput: async ({ projectId, conversationId, afterSequence }) => {
+      const conversation = conversations.getRecordById(conversationId);
+      if (!conversation || conversation.projectId !== projectId || conversation.archived) return [];
+      // 每批最多读取 128 个待发送结果，完成送达后再继续下一批。
+      const projected = conversationSnapshotV2.listModelHistoryPage({ conversationId, afterSequence, assistantOutputOnly: true, entryLimit: 128, byteLimit: 1024 * 1024 }).items;
+      if (projected.length === 0) return [];
 
-        const resourcesByTurn = Map.groupBy(conversationResources.listByConversation(conversationId), (resource) => resource.turnId);
-        const output = [];
-        for (const item of projected) {
-          if (item.sequence <= afterSequence || item.role !== 'assistant' || item.reasoningSummary || item.toolPairId) continue;
-          let text = item.content.preview;
-          if (item.content.truncated) {
-            if (!item.content.contentHandle || item.content.refreshRequired) throw nativeApiError('ASTRA_IM_CONTENT_INCOMPLETE', 'Snapshot V2 正文句柄不可用于完整 Telegram 回传。');
-            let offset = 0;
-            let complete = '';
-            for (let pageIndex = 0; pageIndex < 16_384; pageIndex += 1) {
-              const page = conversationSnapshotV2.readContentPage({ conversationId, handle: item.content.contentHandle, offset, byteLimit: 64 * 1024 });
-              if (page.kind !== 'model_content' || page.offset !== offset || page.totalBytes !== item.content.byteLength) throw nativeApiError('ASTRA_IM_CONTENT_INTEGRITY_FAILED', 'Snapshot V2 完整正文分页身份或总量不一致。');
-              complete += page.text;
-              if (page.nextOffset === null) {
-                text = complete;
-                break;
-              }
-              if (page.nextOffset <= offset) throw nativeApiError('ASTRA_IM_CONTENT_INTEGRITY_FAILED', 'Snapshot V2 完整正文分页偏移未前进。');
-              offset = page.nextOffset;
-              if (pageIndex === 16_383) throw nativeApiError('ASTRA_IM_CONTENT_INTEGRITY_FAILED', 'Snapshot V2 完整正文分页超过安全上限。');
+      const resourcesByTurn = Map.groupBy(conversationResources.listByConversation(conversationId), (resource) => resource.turnId);
+      const output = [];
+      for (const item of projected) {
+        if (item.sequence <= afterSequence || item.role !== 'assistant' || item.reasoningSummary || item.toolPairId) continue;
+        let text = item.content.preview;
+        if (item.content.truncated) {
+          if (!item.content.contentHandle || item.content.refreshRequired) throw nativeApiError('ASTRA_IM_CONTENT_INCOMPLETE', 'Snapshot V2 正文句柄不可用于完整 Telegram 回传。');
+          let offset = 0;
+          let complete = '';
+          for (let pageIndex = 0; pageIndex < 16_384; pageIndex += 1) {
+            const page = conversationSnapshotV2.readContentPage({ conversationId, handle: item.content.contentHandle, offset, byteLimit: 64 * 1024 });
+            if (page.kind !== 'model_content' || page.offset !== offset || page.totalBytes !== item.content.byteLength) throw nativeApiError('ASTRA_IM_CONTENT_INTEGRITY_FAILED', 'Snapshot V2 完整正文分页身份或总量不一致。');
+            complete += page.text;
+            if (page.nextOffset === null) {
+              text = complete;
+              break;
             }
+            if (page.nextOffset <= offset) throw nativeApiError('ASTRA_IM_CONTENT_INTEGRITY_FAILED', 'Snapshot V2 完整正文分页偏移未前进。');
+            offset = page.nextOffset;
+            if (pageIndex === 16_383) throw nativeApiError('ASTRA_IM_CONTENT_INTEGRITY_FAILED', 'Snapshot V2 完整正文分页超过安全上限。');
           }
-          const resources = [];
-          let resourceFailures = 0;
-          const turnResources = resourcesByTurn.get(item.turnId);
-          if (turnResources?.length) {
-            /** 转发同时接受规范正文身份与原生条目的存储身份。 */
-            const entryId = item.transcript.placement.entryId;
-            const itemIds = new Set([entryId, item.providerItemId]);
-            const envelope = conversationTranscripts.envelopeForEntry(conversationId, entryId);
-            for (const source of envelope?.sources ?? []) {
-              if (source.domain !== 'provider_item' || source.facet !== 'body') continue;
-              const provider = conversationProviderItems.getByProvider(source.scope, source.sourceId);
-              if (provider?.conversationId === conversationId && provider.turnId === item.turnId) itemIds.add(provider.id);
+        }
+        const resources = [];
+        let resourceFailures = 0;
+        const turnResources = resourcesByTurn.get(item.turnId);
+        if (turnResources?.length) {
+          /** 转发同时接受规范正文身份与原生条目的存储身份。 */
+          const entryId = item.transcript.placement.entryId;
+          const itemIds = new Set([entryId, item.providerItemId]);
+          const envelope = conversationTranscripts.envelopeForEntry(conversationId, entryId);
+          for (const source of envelope?.sources ?? []) {
+            if (source.domain !== 'provider_item' || source.facet !== 'body') continue;
+            const provider = conversationProviderItems.getByProvider(source.scope, source.sourceId);
+            if (provider?.conversationId === conversationId && provider.turnId === item.turnId) itemIds.add(provider.id);
+          }
+          for (const record of turnResources) {
+            if (!itemIds.has(record.itemId) || record.kind === 'website') continue;
+            const resource = toConversationResource(record);
+            if (!resource || resource.kind === 'website') {
+              resourceFailures += 1;
+              continue;
             }
-            for (const record of turnResources) {
-              if (!itemIds.has(record.itemId) || record.kind === 'website') continue;
-              const resource = toConversationResource(record);
-              if (!resource || resource.kind === 'website') {
+            try {
+              /** 单个附件归档失败计入该条资源，不中断其他已完成输出。 */
+              const intent = toConversationResourceOpenIntent(record);
+              const absolutePath = typeof intent.target.absolutePath === 'string' ? resolve(intent.target.absolutePath) : '';
+              const allowedRoot = typeof intent.authority.allowedRoot === 'string' ? resolve(intent.authority.allowedRoot) : '';
+              if (!absolutePath || !allowedRoot || absolutePath === allowedRoot || !isPathInsideRoot(absolutePath, allowedRoot)) {
                 resourceFailures += 1;
                 continue;
               }
-              try {
-                /** 单个附件归档失败计入该条资源，不中断其他已完成输出。 */
-                const intent = toConversationResourceOpenIntent(record);
-                const absolutePath = typeof intent.target.absolutePath === 'string' ? resolve(intent.target.absolutePath) : '';
-                const allowedRoot = typeof intent.authority.allowedRoot === 'string' ? resolve(intent.authority.allowedRoot) : '';
-                if (!absolutePath || !allowedRoot || absolutePath === allowedRoot || !isPathInsideRoot(absolutePath, allowedRoot)) {
-                  resourceFailures += 1;
-                  continue;
-                }
-                const realRoot = realpathSync(allowedRoot);
-                const realFile = realpathSync(absolutePath);
-                const stats = statSync(realFile);
-                if (!isPathInsideRoot(realFile, realRoot) || !stats.isFile() || stats.size > 50 * 1024 * 1024) {
-                  resourceFailures += 1;
-                  continue;
-                }
-                const display = intent.display;
-                const mime = typeof display.mimeType === 'string' ? display.mimeType : resource.kind === 'attachment' && resource.mimeType ? resource.mimeType : 'application/octet-stream';
-                resources.push({ id: record.id, displayName: typeof display.displayName === 'string' ? display.displayName : basename(realFile), mime, localPath: realFile });
-              } catch {
+              const realRoot = realpathSync(allowedRoot);
+              const realFile = realpathSync(absolutePath);
+              const stats = statSync(realFile);
+              if (!isPathInsideRoot(realFile, realRoot) || !stats.isFile() || stats.size > 50 * 1024 * 1024) {
                 resourceFailures += 1;
+                continue;
               }
+              const display = intent.display;
+              const mime = typeof display.mimeType === 'string' ? display.mimeType : resource.kind === 'attachment' && resource.mimeType ? resource.mimeType : 'application/octet-stream';
+              resources.push({ id: record.id, displayName: typeof display.displayName === 'string' ? display.displayName : basename(realFile), mime, localPath: realFile });
+            } catch {
+              resourceFailures += 1;
             }
           }
-          output.push({ id: item.id, sequence: item.sequence, text, resources, resourceFailures });
         }
-        return output;
-      },
-      listPendingRequests: ({ projectId, conversationId }) => {
-        const conversation = conversations.getRecordById(conversationId);
-        return conversation?.projectId === projectId ? conversationRequests.listPendingByConversation(conversationId) : [];
-      },
-      getPendingRequest: ({ projectId, conversationId, requestId }) => {
-        const conversation = conversations.getRecordById(conversationId);
-        const request = conversationRequests.getById(requestId);
-        return conversation?.projectId === projectId && request?.conversationId === conversationId && request.status === 'pending' ? request : undefined;
-      },
-      respondToRequest: async ({ projectId, conversationId, requestId, response, operationIdentity }) => {
-        const request = imInternalCommandRequest({
-          commandType: conversationDispatchCommandTypes.serverRequestRespond,
-          scopeKind: 'approval',
-          scopeId: requestId,
-          operationIdentity,
-          input: response,
-          inputSha256: conversationDispatchInputSha256(response),
-        });
-        const parsed = conversationDispatchCommands.parse<Record<string, unknown>>({ value: request, commandType: conversationDispatchCommandTypes.serverRequestRespond, scopeKind: 'approval', scopeId: requestId });
-        await conversationDispatchCommands.executeExternal({
-          parsed,
-          destinationId: 'conversation-provider-server-request',
-          resourceId: requestId,
-          externalOperationId: `provider-server-request:${requestId}`,
-          invoke: () => executeConversationDispatchRequestResponse({ params: { projectId, conversationId, requestId }, response, operationIdentity }),
-          isExplicitRejection: isExplicitConversationStartRejection,
-        });
-      },
-      getPendingPlan: ({ projectId, conversationId }) => {
-        const conversation = conversations.getRecordById(conversationId);
-        return conversation?.projectId === projectId ? conversationPlanActions.getLatestPending(conversationId) : undefined;
-      },
-      getPlan: ({ projectId, conversationId, requestId }) => {
-        const conversation = conversations.getRecordById(conversationId);
-        const plan = conversationPlanActions.getById(requestId);
-        return conversation?.projectId === projectId && plan?.conversationId === conversationId ? plan : undefined;
-      },
-      respondToPlan: async ({ projectId, conversationId, requestId, action, feedback, operationIdentity }) => {
-        const conversation = conversations.getRecordById(conversationId);
-        const pending = conversationPlanActions.getById(requestId);
-        if (!conversation || conversation.projectId !== projectId || !pending || pending.conversationId !== conversationId || pending.status !== 'pending')
-          throw nativeApiError('ASTRA_IM_PLAN_REQUEST_NOT_FOUND', 'IM plan request is not pending in the bound project.');
-        const input = { action, ...(feedback !== undefined ? { feedback } : {}) };
-        const request = imInternalCommandRequest({
-          commandType: conversationDispatchCommandTypes.planImplementationRespond,
-          scopeKind: 'approval',
-          scopeId: requestId,
-          operationIdentity,
-          input,
-          inputSha256: conversationDispatchInputSha256(input),
-        });
-        const parsed = conversationDispatchCommands.parse<typeof input>({ value: request, commandType: conversationDispatchCommandTypes.planImplementationRespond, scopeKind: 'approval', scopeId: requestId });
-        await conversationDispatchCommands.executeExternal({
-          parsed,
-          destinationId: 'conversation-plan-implementation',
-          resourceId: requestId,
-          externalOperationId: `plan-implementation-response:${requestId}`,
-          invoke: () =>
-            conversationCoordinatorFor(conversation.agentKind).respondToPlanImplementationRequest({
-              conversationId,
-              requestId,
-              action,
-              operationIdentity,
-              ...(feedback !== undefined ? { feedback } : {}),
-            }),
-          isExplicitRejection: isExplicitConversationStartRejection,
-        });
-        const accepted = conversationPlanActions.getById(requestId);
-        if (!accepted || accepted.conversationId !== conversationId || conversations.getRecordById(conversationId)?.projectId !== projectId)
-          throw nativeApiError('ASTRA_NATIVE_ACCEPTANCE_NOT_DURABLE', 'Plan implementation response was not persisted.');
-      },
-      listTasks: (projectId) => tasks.listByProject(projectId),
-      listTaskManagementStatuses: (projectId) => {
-        const config = resolveTaskManagementStatusConfigForProject(projectId);
-        return config.statuses.map((status: { id: string; label: string | null }) => ({
-          id: status.id,
-          label: status.label,
-          terminal: status.id === config.roles.completedStatusId || status.id === config.roles.cancelledStatusId,
-        }));
-      },
-      taskRuntimeConversationChoiceRequired: (task) => platformMutableState.runtimeSettings.defaultAdapterId === 'codex' && conversationChoiceQueries.listTaskHistory(task.id, task.projectId).length > 0,
-      getTask: (taskId) => tasks.getById(taskId),
-      readTaskNotifications: ({ projectId, taskId, afterSequence }) => {
-        const task = tasks.getById(taskId);
-        if (!task || task.projectId !== projectId) return [];
-        return taskEvents.listByTask(taskId).flatMap((event) => {
-          const cursor = taskEvents.getProjectionCursor(event.id);
-          return cursor && cursor.sequence > afterSequence ? [{ sequence: cursor.sequence, eventType: event.eventType, title: event.title, createdAt: event.createdAt }] : [];
-        });
-      },
-      readTaskAttachments: (task) => {
-        let source: Record<string, unknown> = {};
+        output.push({ id: item.id, sequence: item.sequence, text, resources, resourceFailures });
+      }
+      return output;
+    },
+    listPendingRequests: ({ projectId, conversationId }) => {
+      const conversation = conversations.getRecordById(conversationId);
+      return conversation?.projectId === projectId ? conversationRequests.listPendingByConversation(conversationId) : [];
+    },
+    getPendingRequest: ({ projectId, conversationId, requestId }) => {
+      const conversation = conversations.getRecordById(conversationId);
+      const request = conversationRequests.getById(requestId);
+      return conversation?.projectId === projectId && request?.conversationId === conversationId && request.status === 'pending' ? request : undefined;
+    },
+    respondToRequest: async ({ projectId, conversationId, requestId, response, operationIdentity }) => {
+      const request = imInternalCommandRequest({
+        commandType: conversationDispatchCommandTypes.serverRequestRespond,
+        scopeKind: 'approval',
+        scopeId: requestId,
+        operationIdentity,
+        input: response,
+        inputSha256: conversationDispatchInputSha256(response),
+      });
+      const parsed = conversationDispatchCommands.parse<Record<string, unknown>>({ value: request, commandType: conversationDispatchCommandTypes.serverRequestRespond, scopeKind: 'approval', scopeId: requestId });
+      await conversationDispatchCommands.executeExternal({
+        parsed,
+        destinationId: 'conversation-provider-server-request',
+        resourceId: requestId,
+        externalOperationId: `provider-server-request:${requestId}`,
+        invoke: () => executeConversationDispatchRequestResponse({ params: { projectId, conversationId, requestId }, response, operationIdentity }),
+        isExplicitRejection: isExplicitConversationStartRejection,
+      });
+    },
+    getPendingPlan: ({ projectId, conversationId }) => {
+      const conversation = conversations.getRecordById(conversationId);
+      return conversation?.projectId === projectId ? conversationPlanActions.getLatestPending(conversationId) : undefined;
+    },
+    getPlan: ({ projectId, conversationId, requestId }) => {
+      const conversation = conversations.getRecordById(conversationId);
+      const plan = conversationPlanActions.getById(requestId);
+      return conversation?.projectId === projectId && plan?.conversationId === conversationId ? plan : undefined;
+    },
+    respondToPlan: async ({ projectId, conversationId, requestId, action, feedback, operationIdentity }) => {
+      const conversation = conversations.getRecordById(conversationId);
+      const pending = conversationPlanActions.getById(requestId);
+      if (!conversation || conversation.projectId !== projectId || !pending || pending.conversationId !== conversationId || pending.status !== 'pending')
+        throw nativeApiError('ASTRA_IM_PLAN_REQUEST_NOT_FOUND', 'IM plan request is not pending in the bound project.');
+      const input = { action, ...(feedback !== undefined ? { feedback } : {}) };
+      const request = imInternalCommandRequest({
+        commandType: conversationDispatchCommandTypes.planImplementationRespond,
+        scopeKind: 'approval',
+        scopeId: requestId,
+        operationIdentity,
+        input,
+        inputSha256: conversationDispatchInputSha256(input),
+      });
+      const parsed = conversationDispatchCommands.parse<typeof input>({ value: request, commandType: conversationDispatchCommandTypes.planImplementationRespond, scopeKind: 'approval', scopeId: requestId });
+      await conversationDispatchCommands.executeExternal({
+        parsed,
+        destinationId: 'conversation-plan-implementation',
+        resourceId: requestId,
+        externalOperationId: `plan-implementation-response:${requestId}`,
+        invoke: () =>
+          conversationCoordinatorFor(conversation.agentKind).respondToPlanImplementationRequest({
+            conversationId,
+            requestId,
+            action,
+            operationIdentity,
+            ...(feedback !== undefined ? { feedback } : {}),
+          }),
+        isExplicitRejection: isExplicitConversationStartRejection,
+      });
+      const accepted = conversationPlanActions.getById(requestId);
+      if (!accepted || accepted.conversationId !== conversationId || conversations.getRecordById(conversationId)?.projectId !== projectId)
+        throw nativeApiError('ASTRA_NATIVE_ACCEPTANCE_NOT_DURABLE', 'Plan implementation response was not persisted.');
+    },
+    listTasks: (projectId) => tasks.listByProject(projectId),
+    listTaskManagementStatuses: (projectId) => {
+      const config = resolveTaskManagementStatusConfigForProject(projectId);
+      return config.statuses.map((status: { id: string; label: string | null }) => ({
+        id: status.id,
+        label: status.label,
+        terminal: status.id === config.roles.completedStatusId || status.id === config.roles.cancelledStatusId,
+      }));
+    },
+    taskRuntimeConversationChoiceRequired: (task) => platformMutableState.runtimeSettings.defaultAdapterId === 'codex' && conversationChoiceQueries.listTaskHistory(task.id, task.projectId).length > 0,
+    getTask: (taskId) => tasks.getById(taskId),
+    readTaskNotifications: ({ projectId, taskId, afterSequence }) => {
+      const task = tasks.getById(taskId);
+      if (!task || task.projectId !== projectId) return [];
+      return taskEvents.listByTask(taskId).flatMap((event) => {
+        const cursor = taskEvents.getProjectionCursor(event.id);
+        return cursor && cursor.sequence > afterSequence ? [{ sequence: cursor.sequence, eventType: event.eventType, title: event.title, createdAt: event.createdAt }] : [];
+      });
+    },
+    readTaskAttachments: (task) => {
+      let source: Record<string, unknown> = {};
+      try {
+        const parsed = task.sourceContextJson ? (JSON.parse(task.sourceContextJson) as unknown) : null;
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) source = parsed as Record<string, unknown>;
+      } catch {
+        source = {};
+      }
+      const rawAttachments = Array.isArray(source.attachments) ? source.attachments : [];
+      if (rawAttachments.length === 0) return [];
+      if (!taskAttachmentRoot) throw nativeApiError('ASTRA_IM_TASK_ATTACHMENT_ROOT_UNAVAILABLE', '任务附件授权根不可用，已阻止 Telegram 推送。');
+      return rawAttachments.map((raw) => {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw nativeApiError('ASTRA_IM_TASK_ATTACHMENT_INVALID', '任务附件记录无效，已阻止 Telegram 推送。');
+        const attachment = raw as Record<string, unknown>;
+        const path = typeof attachment.path === 'string' ? resolve(attachment.path) : '';
+        const root = resolve(taskAttachmentRoot);
+        if (!path || path === root || !isPathInsideRoot(path, root)) throw nativeApiError('ASTRA_IM_TASK_ATTACHMENT_FORBIDDEN', '任务附件不在授权根内，已阻止 Telegram 推送。');
         try {
-          const parsed = task.sourceContextJson ? (JSON.parse(task.sourceContextJson) as unknown) : null;
-          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) source = parsed as Record<string, unknown>;
-        } catch {
-          source = {};
+          const realRoot = realpathSync(root);
+          const realFile = realpathSync(path);
+          const stats = statSync(realFile);
+          if (!isPathInsideRoot(realFile, realRoot) || !stats.isFile() || stats.size > 20 * 1024 * 1024) throw nativeApiError('ASTRA_IM_TASK_ATTACHMENT_FORBIDDEN', '任务附件未通过文件身份或大小校验，已阻止 Telegram 推送。');
+          const mime = typeof attachment.mimeType === 'string' ? attachment.mimeType : 'application/octet-stream';
+          const name = typeof attachment.name === 'string' && attachment.name.trim() ? attachment.name.trim() : basename(realFile);
+          return { name, mime, size: stats.size, localPath: realFile };
+        } catch (error) {
+          if (error && typeof error === 'object' && 'code' in error && String((error as { code?: unknown }).code).startsWith('ASTRA_IM_')) throw error;
+          throw nativeApiError('ASTRA_IM_TASK_ATTACHMENT_UNAVAILABLE', '任务附件文件不可用，已阻止 Telegram 推送。');
         }
-        const rawAttachments = Array.isArray(source.attachments) ? source.attachments : [];
-        if (rawAttachments.length === 0) return [];
-        if (!taskAttachmentRoot) throw nativeApiError('ASTRA_IM_TASK_ATTACHMENT_ROOT_UNAVAILABLE', '任务附件授权根不可用，已阻止 Telegram 推送。');
-        return rawAttachments.map((raw) => {
-          if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw nativeApiError('ASTRA_IM_TASK_ATTACHMENT_INVALID', '任务附件记录无效，已阻止 Telegram 推送。');
-          const attachment = raw as Record<string, unknown>;
-          const path = typeof attachment.path === 'string' ? resolve(attachment.path) : '';
-          const root = resolve(taskAttachmentRoot);
-          if (!path || path === root || !isPathInsideRoot(path, root)) throw nativeApiError('ASTRA_IM_TASK_ATTACHMENT_FORBIDDEN', '任务附件不在授权根内，已阻止 Telegram 推送。');
-          try {
-            const realRoot = realpathSync(root);
-            const realFile = realpathSync(path);
-            const stats = statSync(realFile);
-            if (!isPathInsideRoot(realFile, realRoot) || !stats.isFile() || stats.size > 20 * 1024 * 1024) throw nativeApiError('ASTRA_IM_TASK_ATTACHMENT_FORBIDDEN', '任务附件未通过文件身份或大小校验，已阻止 Telegram 推送。');
-            const mime = typeof attachment.mimeType === 'string' ? attachment.mimeType : 'application/octet-stream';
-            const name = typeof attachment.name === 'string' && attachment.name.trim() ? attachment.name.trim() : basename(realFile);
-            return { name, mime, size: stats.size, localPath: realFile };
-          } catch (error) {
-            if (error && typeof error === 'object' && 'code' in error && String((error as { code?: unknown }).code).startsWith('ASTRA_IM_')) throw error;
-            throw nativeApiError('ASTRA_IM_TASK_ATTACHMENT_UNAVAILABLE', '任务附件文件不可用，已阻止 Telegram 推送。');
-          }
-        });
-      },
-      createTask: async ({ projectId, title, attachments, operationIdentity }) => {
-        const taskId = `task_${createHash('sha256').update(operationIdentity).digest('hex').slice(0, 32)}`;
-        const value = {
-          projectId,
-          title,
-          taskType: 'requirement' as const,
-          description: '',
-          sourceContext: {
-            source: 'telegram_im',
-            ...(attachments.length
-              ? {
-                  attachments: attachments.map((attachment) => ({
-                    path: attachment.localPath,
-                    name: attachment.name,
-                    kind: attachment.mime.startsWith('image/') ? ('image' as const) : ('file' as const),
-                    field: 'description' as const,
-                    mimeType: attachment.mime,
-                    size: attachment.size,
-                  })),
-                }
-              : {}),
-          },
-        };
-        const request = imInternalCommandRequest({
-          commandType: workManagementCommandTypes.taskCreate,
-          scopeKind: 'task',
-          scopeId: taskId,
-          operationIdentity: taskId,
-          input: value,
-          inputSha256: workManagementInputSha256(value),
-        });
-        const parsed = workManagementCommands.parse<typeof value>({ value: request, commandType: workManagementCommandTypes.taskCreate, scopeKind: 'task', expectedScopeId: ({ operationIdentity: identity }) => identity });
-        const executed = workManagementCommands.executeCore({
-          parsed,
-          destinationId: 'work-management-task-application',
-          resourceId: taskId,
-          mutateBusinessState: () => workManagementCoreOperations.createUserTask(value, taskId, { commandId: parsed.command.commandId, operationIdentity: parsed.operationIdentity, actor: parsed.command.actor }),
-        });
-        return executed.result;
-      },
-      updateTask: async ({ task, field, value, attachments, operationIdentity }) => {
-        let existingAttachments: TaskAttachmentReference[] = [];
-        try {
-          const source = task.sourceContextJson ? (JSON.parse(task.sourceContextJson) as unknown) : null;
-          if (source && typeof source === 'object' && !Array.isArray(source) && Array.isArray((source as Record<string, unknown>).attachments))
-            existingAttachments = (source as Record<string, unknown>).attachments as TaskAttachmentReference[];
-        } catch {
-          existingAttachments = [];
-        }
-        const additions: TaskAttachmentReference[] = attachments.map((attachment) => ({
-          path: attachment.localPath,
-          name: attachment.name,
-          kind: attachment.mime.startsWith('image/') ? ('image' as const) : ('file' as const),
-          field: 'description',
-          mimeType: attachment.mime,
-          size: attachment.size,
-        }));
-        const input = { expectedUpdatedAt: task.updatedAt, [field]: value, ...(additions.length ? { attachments: [...existingAttachments, ...additions] } : {}) };
-        const request = imInternalCommandRequest({
-          commandType: workManagementCommandTypes.taskUpdate,
-          scopeKind: 'task',
-          scopeId: task.id,
-          operationIdentity,
-          input,
-          inputSha256: workManagementInputSha256(input),
-        });
-        const parsed = workManagementCommands.parse<typeof input>({ value: request, commandType: workManagementCommandTypes.taskUpdate, scopeKind: 'task', expectedScopeId: () => task.id });
+      });
+    },
+    createTask: async ({ projectId, title, attachments, operationIdentity }) => {
+      const taskId = `task_${createHash('sha256').update(operationIdentity).digest('hex').slice(0, 32)}`;
+      const value = {
+        projectId,
+        title,
+        taskType: 'requirement' as const,
+        description: '',
+        sourceContext: {
+          source: 'telegram_im',
+          ...(attachments.length
+            ? {
+                attachments: attachments.map((attachment) => ({
+                  path: attachment.localPath,
+                  name: attachment.name,
+                  kind: attachment.mime.startsWith('image/') ? ('image' as const) : ('file' as const),
+                  field: 'description' as const,
+                  mimeType: attachment.mime,
+                  size: attachment.size,
+                })),
+              }
+            : {}),
+        },
+      };
+      const request = imInternalCommandRequest({
+        commandType: workManagementCommandTypes.taskCreate,
+        scopeKind: 'task',
+        scopeId: taskId,
+        operationIdentity: taskId,
+        input: value,
+        inputSha256: workManagementInputSha256(value),
+      });
+      const parsed = workManagementCommands.parse<typeof value>({ value: request, commandType: workManagementCommandTypes.taskCreate, scopeKind: 'task', expectedScopeId: ({ operationIdentity: identity }) => identity });
+      const executed = workManagementCommands.executeCore({
+        parsed,
+        destinationId: 'work-management-task-application',
+        resourceId: taskId,
+        mutateBusinessState: () => workManagementCoreOperations.createUserTask(value, taskId, { commandId: parsed.command.commandId, operationIdentity: parsed.operationIdentity, actor: parsed.command.actor }),
+      });
+      return executed.result;
+    },
+    updateTask: async ({ task, field, value, attachments, operationIdentity }) => {
+      let existingAttachments: TaskAttachmentReference[] = [];
+      try {
+        const source = task.sourceContextJson ? (JSON.parse(task.sourceContextJson) as unknown) : null;
+        if (source && typeof source === 'object' && !Array.isArray(source) && Array.isArray((source as Record<string, unknown>).attachments))
+          existingAttachments = (source as Record<string, unknown>).attachments as TaskAttachmentReference[];
+      } catch {
+        existingAttachments = [];
+      }
+      const additions: TaskAttachmentReference[] = attachments.map((attachment) => ({
+        path: attachment.localPath,
+        name: attachment.name,
+        kind: attachment.mime.startsWith('image/') ? ('image' as const) : ('file' as const),
+        field: 'description',
+        mimeType: attachment.mime,
+        size: attachment.size,
+      }));
+      const input = { expectedUpdatedAt: task.updatedAt, [field]: value, ...(additions.length ? { attachments: [...existingAttachments, ...additions] } : {}) };
+      const request = imInternalCommandRequest({
+        commandType: workManagementCommandTypes.taskUpdate,
+        scopeKind: 'task',
+        scopeId: task.id,
+        operationIdentity,
+        input,
+        inputSha256: workManagementInputSha256(input),
+      });
+      const parsed = workManagementCommands.parse<typeof input>({ value: request, commandType: workManagementCommandTypes.taskUpdate, scopeKind: 'task', expectedScopeId: () => task.id });
+      return workManagementCommands.executeCore({
+        parsed,
+        destinationId: 'work-management-task-application',
+        resourceId: task.id,
+        mutateBusinessState: () => workManagementTaskOperations.updateTask(task.id, input, { commandId: parsed.command.commandId, operationIdentity: parsed.operationIdentity, actor: parsed.command.actor }),
+      }).result;
+    },
+    updateTaskStatus: async ({ task, managementStatus, operationIdentity }) => {
+      const input = { status: managementStatus, expectedUpdatedAt: task.updatedAt };
+      const request = imInternalCommandRequest({
+        commandType: workManagementCommandTypes.taskManagementStatusUpdate,
+        scopeKind: 'task',
+        scopeId: task.id,
+        operationIdentity,
+        input,
+        inputSha256: workManagementInputSha256(input),
+      });
+      const parsed = workManagementCommands.parse<typeof input>({ value: request, commandType: workManagementCommandTypes.taskManagementStatusUpdate, scopeKind: 'task', expectedScopeId: () => task.id });
+      const prepared = await workManagementTaskOperations.prepareManagementStatus(task.id, input);
+      const context = { commandId: parsed.command.commandId, operationIdentity: parsed.operationIdentity, actor: parsed.command.actor };
+      if (!prepared.requiresExternal) {
         return workManagementCommands.executeCore({
           parsed,
-          destinationId: 'work-management-task-application',
-          resourceId: task.id,
-          mutateBusinessState: () => workManagementTaskOperations.updateTask(task.id, input, { commandId: parsed.command.commandId, operationIdentity: parsed.operationIdentity, actor: parsed.command.actor }),
-        }).result;
-      },
-      updateTaskStatus: async ({ task, managementStatus, operationIdentity }) => {
-        const input = { status: managementStatus, expectedUpdatedAt: task.updatedAt };
-        const request = imInternalCommandRequest({
-          commandType: workManagementCommandTypes.taskManagementStatusUpdate,
-          scopeKind: 'task',
-          scopeId: task.id,
-          operationIdentity,
-          input,
-          inputSha256: workManagementInputSha256(input),
-        });
-        const parsed = workManagementCommands.parse<typeof input>({ value: request, commandType: workManagementCommandTypes.taskManagementStatusUpdate, scopeKind: 'task', expectedScopeId: () => task.id });
-        const prepared = await workManagementTaskOperations.prepareManagementStatus(task.id, input);
-        const context = { commandId: parsed.command.commandId, operationIdentity: parsed.operationIdentity, actor: parsed.command.actor };
-        if (!prepared.requiresExternal) {
-          return workManagementCommands.executeCore({
-            parsed,
-            destinationId: 'work-management-task-management-status-application',
-            resourceId: prepared.resourceId,
-            mutateBusinessState: () => workManagementTaskOperations.mutateManagementStatus(prepared.state, null, context),
-          }).result;
-        }
-        return (
-          await workManagementCommands.executeExternal({
-            parsed,
-            destinationId: 'work-management-task-management-status-external',
-            resourceId: prepared.resourceId,
-            externalOperationId: `task-management-status:${parsed.operationIdentity}`,
-            manualExternalWriteStart: true,
-            invoke: (beforeExternalWrite) => workManagementTaskOperations.invokeManagementStatus(prepared.state, beforeExternalWrite),
-            mutateAcceptedBusinessState: (effect) => workManagementTaskOperations.mutateManagementStatus(prepared.state, effect, context),
-          })
-        ).result;
-      },
-      controlTask: async ({ task, action, operationIdentity }) => {
-        const commandType = { run: workManagementCommandTypes.taskRun, pause: workManagementCommandTypes.taskPause, continue: workManagementCommandTypes.taskContinue, cancel: workManagementCommandTypes.taskCancel }[action];
-        const value: Record<string, never> = {};
-        const request = imInternalCommandRequest({ commandType, scopeKind: 'task', scopeId: task.id, operationIdentity, input: value, inputSha256: workManagementInputSha256(value) });
-        const parsed = workManagementCommands.parse<Record<string, never>>({ value: request, commandType, scopeKind: 'task', expectedScopeId: () => task.id });
-        const prepared = await workManagementTaskOperations.prepareRuntimeAction(action, task.id);
-        if (action === 'run' || action === 'continue') {
-          workManagementRuntimePreflights.set(operationIdentity, await prepareWorkManagementRuntimeStart(action, prepared.state.project, tasks.getById(prepared.state.taskId)!));
-        }
-        const context = { commandId: parsed.command.commandId, operationIdentity: parsed.operationIdentity, actor: parsed.command.actor };
-        const executed = await workManagementCommands.executeExternal({
-          parsed,
-          destinationId: `work-management-task-runtime-${action}`,
+          destinationId: 'work-management-task-management-status-application',
           resourceId: prepared.resourceId,
-          externalOperationId: `task-runtime-${action}:${operationIdentity}`,
-          invoke: () => workManagementTaskOperations.invokeRuntimeAction(action, prepared.state, operationIdentity),
-          mutateAcceptedBusinessState: (effect) => workManagementTaskOperations.mutateRuntimeAction(action, prepared.state, effect, context),
-          mutateFailureBusinessState: () => workManagementRuntimePreflights.delete(operationIdentity),
-        });
-        return tasks.getById(task.id) ?? (executed.result as AstraTaskRecord);
-      },
-      pushTask: async ({ task, content, preset, operationIdentity }) => {
-        const project = projects.getById(task.projectId);
-        if (!project) throw nativeApiError('ASTRA_PROJECT_NOT_FOUND', 'Project not found');
-        const value: Record<string, unknown> = {
-          mode: 'create',
-          content,
-          agentKind: preset.agentKind,
-          permissionMode: preset.permissionMode,
-          collaborationMode: preset.workMode,
-          clientUserMessageId: stableIdentity('im_client_message', operationIdentity),
-          ...(preset.model ? { model: preset.model } : {}),
-          ...(preset.reasoningEffort ? { effort: preset.reasoningEffort } : {}),
-          ...(preset.skillId ? { skillId: preset.skillId } : {}),
-          ...(preset.pluginReferences.length > 0 ? { pluginReferences: preset.pluginReferences } : {}),
-        };
-        const request = imInternalCommandRequest({ commandType: conversationStartCommandTypes.taskConversationCreate, scopeKind: 'task', scopeId: task.id, operationIdentity, input: value, inputSha256: conversationStartInputSha256(value) });
-        const parsed = conversationStartCommands.parse<Record<string, unknown>>({ value: request, commandType: conversationStartCommandTypes.taskConversationCreate, scopeKind: 'task', scopeId: task.id });
-        const executed = await conversationStartCommands.executeExternal<Record<string, unknown>, { statusCode: number; body: unknown }>({
+          mutateBusinessState: () => workManagementTaskOperations.mutateManagementStatus(prepared.state, null, context),
+        }).result;
+      }
+      return (
+        await workManagementCommands.executeExternal({
           parsed,
-          destinationId: 'task-conversation-create',
-          resourceId: task.id,
-          externalOperationId: `conversation.task.create:${task.id}:${operationIdentity}`,
-          invoke: (markExternalWriteStarted) => executeTaskConversationIdempotent(project, task, value, operationIdentity, markExternalWriteStarted),
-          isExplicitRejection: isExplicitConversationStartRejection,
-        });
-        const body = executed.result.body as { conversation?: { id?: unknown } };
-        const conversationId = typeof body.conversation?.id === 'string' ? body.conversation.id : '';
-        if (!conversationId) throw nativeApiError('ASTRA_IM_CONVERSATION_ACCEPTANCE_INVALID', 'IM task conversation acceptance omitted its durable conversation identity.');
-        return { conversationId };
-      },
+          destinationId: 'work-management-task-management-status-external',
+          resourceId: prepared.resourceId,
+          externalOperationId: `task-management-status:${parsed.operationIdentity}`,
+          manualExternalWriteStart: true,
+          invoke: (beforeExternalWrite) => workManagementTaskOperations.invokeManagementStatus(prepared.state, beforeExternalWrite),
+          mutateAcceptedBusinessState: (effect) => workManagementTaskOperations.mutateManagementStatus(prepared.state, effect, context),
+        })
+      ).result;
+    },
+    controlTask: async ({ task, action, operationIdentity }) => {
+      const commandType = { run: workManagementCommandTypes.taskRun, pause: workManagementCommandTypes.taskPause, continue: workManagementCommandTypes.taskContinue, cancel: workManagementCommandTypes.taskCancel }[action];
+      const value: Record<string, never> = {};
+      const request = imInternalCommandRequest({ commandType, scopeKind: 'task', scopeId: task.id, operationIdentity, input: value, inputSha256: workManagementInputSha256(value) });
+      const parsed = workManagementCommands.parse<Record<string, never>>({ value: request, commandType, scopeKind: 'task', expectedScopeId: () => task.id });
+      const prepared = await workManagementTaskOperations.prepareRuntimeAction(action, task.id);
+      if (action === 'run' || action === 'continue') {
+        workManagementRuntimePreflights.set(operationIdentity, await prepareWorkManagementRuntimeStart(action, prepared.state.project, tasks.getById(prepared.state.taskId)!));
+      }
+      const context = { commandId: parsed.command.commandId, operationIdentity: parsed.operationIdentity, actor: parsed.command.actor };
+      const executed = await workManagementCommands.executeExternal({
+        parsed,
+        destinationId: `work-management-task-runtime-${action}`,
+        resourceId: prepared.resourceId,
+        externalOperationId: `task-runtime-${action}:${operationIdentity}`,
+        invoke: () => workManagementTaskOperations.invokeRuntimeAction(action, prepared.state, operationIdentity),
+        mutateAcceptedBusinessState: (effect) => workManagementTaskOperations.mutateRuntimeAction(action, prepared.state, effect, context),
+        mutateFailureBusinessState: () => workManagementRuntimePreflights.delete(operationIdentity),
+      });
+      return tasks.getById(task.id) ?? (executed.result as AstraTaskRecord);
+    },
+    pushTask: async ({ task, content, preset, operationIdentity }) => {
+      const project = projects.getById(task.projectId);
+      if (!project) throw nativeApiError('ASTRA_PROJECT_NOT_FOUND', 'Project not found');
+      const value: Record<string, unknown> = {
+        mode: 'create',
+        content,
+        agentKind: preset.agentKind,
+        permissionMode: preset.permissionMode,
+        collaborationMode: preset.workMode,
+        clientUserMessageId: stableIdentity('im_client_message', operationIdentity),
+        ...(preset.model ? { model: preset.model } : {}),
+        ...(preset.reasoningEffort ? { effort: preset.reasoningEffort } : {}),
+        ...(preset.skillId ? { skillId: preset.skillId } : {}),
+        ...(preset.pluginReferences.length > 0 ? { pluginReferences: preset.pluginReferences } : {}),
+      };
+      const request = imInternalCommandRequest({ commandType: conversationStartCommandTypes.taskConversationCreate, scopeKind: 'task', scopeId: task.id, operationIdentity, input: value, inputSha256: conversationStartInputSha256(value) });
+      const parsed = conversationStartCommands.parse<Record<string, unknown>>({ value: request, commandType: conversationStartCommandTypes.taskConversationCreate, scopeKind: 'task', scopeId: task.id });
+      const executed = await conversationStartCommands.executeExternal<Record<string, unknown>, { statusCode: number; body: unknown }>({
+        parsed,
+        destinationId: 'task-conversation-create',
+        resourceId: task.id,
+        externalOperationId: `conversation.task.create:${task.id}:${operationIdentity}`,
+        invoke: (markExternalWriteStarted) => executeTaskConversationIdempotent(project, task, value, operationIdentity, markExternalWriteStarted),
+        isExplicitRejection: isExplicitConversationStartRejection,
+      });
+      const body = executed.result.body as { conversation?: { id?: unknown } };
+      const conversationId = typeof body.conversation?.id === 'string' ? body.conversation.id : '';
+      if (!conversationId) throw nativeApiError('ASTRA_IM_CONVERSATION_ACCEPTANCE_INVALID', 'IM task conversation acceptance omitted its durable conversation identity.');
+      return { conversationId };
+    },
   };
 
   const imTelegramService = new ImTelegramService({
@@ -4015,12 +4015,16 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
   });
   registerImConnectionRoutes({ server, application: telegramCommands, service: imTelegramService, wechatService: imWechatService, redactSensitiveText });
   if (!readOnlyValidation) {
-    void imTelegramService.restore().catch((error) =>
-      appendAuditLog({ actorType: 'system', action: 'im.telegram.restore_failed', resourceType: 'telegram', payload: { error: redactSensitiveText(error instanceof Error ? error.message : String(error)).text.slice(0, 2_048) } }),
-    );
-    void imWechatService.restore().catch((error) =>
-      appendAuditLog({ actorType: 'system', action: 'im.wechat.restore_failed', resourceType: 'wechat', payload: { error: redactSensitiveText(error instanceof Error ? error.message : String(error)).text.slice(0, 2_048) } }),
-    );
+    void imTelegramService
+      .restore()
+      .catch((error) =>
+        appendAuditLog({ actorType: 'system', action: 'im.telegram.restore_failed', resourceType: 'telegram', payload: { error: redactSensitiveText(error instanceof Error ? error.message : String(error)).text.slice(0, 2_048) } }),
+      );
+    void imWechatService
+      .restore()
+      .catch((error) =>
+        appendAuditLog({ actorType: 'system', action: 'im.wechat.restore_failed', resourceType: 'wechat', payload: { error: redactSensitiveText(error instanceof Error ? error.message : String(error)).text.slice(0, 2_048) } }),
+      );
   }
   const automationTasks = new AutomationTaskRepository(db);
   const automationRuns = new AutomationRunRepository(db);

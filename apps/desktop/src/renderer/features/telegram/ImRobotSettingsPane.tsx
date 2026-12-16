@@ -363,133 +363,133 @@ export function ImRobotSettingsPane(props: ImRobotSettingsPaneProps) {
         </div>
 
         {!props.client || error ? (
-        <div className="im-state-message danger" role="alert">
-          <WarningCircle aria-hidden="true" />
-          {error ?? (zh ? '无法连接 Astra 后台，暂时不能读取机器人状态。' : 'Astra cannot connect to its background service to load the bot status.')}
-        </div>
-      ) : null}
-      {notice ? (
-        <div className="im-state-message success" role="status">
-          <CheckCircle aria-hidden="true" />
-          {notice}
-        </div>
-      ) : null}
-      {props.client && !snapshot && !error ? (
-        <div className="im-empty-state" role="status" aria-busy="true">
-          {zh ? '正在读取连接状态…' : 'Loading connection status…'}
-        </div>
-      ) : null}
-
-      {snapshot && !connection ? (
-        <section className="im-connect-wizard" aria-labelledby="im-connect-title">
-          <div className="im-section-title">
-            <h3 id="im-connect-title">{zh ? '连接你的 Telegram 机器人' : 'Connect your Telegram bot'}</h3>
+          <div className="im-state-message danger" role="alert">
+            <WarningCircle aria-hidden="true" />
+            {error ?? (zh ? '无法连接 Astra 后台，暂时不能读取机器人状态。' : 'Astra cannot connect to its background service to load the bot status.')}
           </div>
-          <ol className="im-step-list">
-            <li>
-              <span className="im-step-number" aria-hidden="true">
-                1
-              </span>
-              <div className="im-step-body">
-                <h4>{zh ? '选择工作范围' : 'Choose the workspace'}</h4>
-                <div className="im-form-grid">
-                  <label className="im-form-field">
-                    <span>{zh ? '绑定项目' : 'Project'}</span>
-                    <span className="im-select-control">
-                      <select
-                        value={projectId}
-                        onChange={(event) => {
-                          setProjectId(event.currentTarget.value);
-                          setPresetKey('zeus_default');
-                        }}
-                        disabled={busy || !options.length}
-                      >
-                        {!options.length ? <option value="">{zh ? '暂无可绑定项目' : 'No projects available'}</option> : null}
-                        {options.map((option) => (
-                          <option key={option.id} value={option.id}>
-                            {option.name}
-                          </option>
-                        ))}
-                      </select>
-                      <CaretDown aria-hidden="true" />
-                    </span>
-                  </label>
-                  <label className="im-form-field">
-                    <span>{zh ? '智能体配置' : 'Agent settings'}</span>
-                    <span className="im-select-control">
-                      <select value={presetKey} onChange={(event) => setPresetKey(event.currentTarget.value)} disabled={busy || !presetOptions.length}>
-                        {presetOptions.map((preset) => (
-                          <option key={agentPresetKey(preset.ref)} value={agentPresetKey(preset.ref)}>
-                            {preset.name}
-                          </option>
-                        ))}
-                      </select>
-                      <CaretDown aria-hidden="true" />
-                    </span>
-                  </label>
+        ) : null}
+        {notice ? (
+          <div className="im-state-message success" role="status">
+            <CheckCircle aria-hidden="true" />
+            {notice}
+          </div>
+        ) : null}
+        {props.client && !snapshot && !error ? (
+          <div className="im-empty-state" role="status" aria-busy="true">
+            {zh ? '正在读取连接状态…' : 'Loading connection status…'}
+          </div>
+        ) : null}
+
+        {snapshot && !connection ? (
+          <section className="im-connect-wizard" aria-labelledby="im-connect-title">
+            <div className="im-section-title">
+              <h3 id="im-connect-title">{zh ? '连接你的 Telegram 机器人' : 'Connect your Telegram bot'}</h3>
+            </div>
+            <ol className="im-step-list">
+              <li>
+                <span className="im-step-number" aria-hidden="true">
+                  1
+                </span>
+                <div className="im-step-body">
+                  <h4>{zh ? '选择工作范围' : 'Choose the workspace'}</h4>
+                  <div className="im-form-grid">
+                    <label className="im-form-field">
+                      <span>{zh ? '绑定项目' : 'Project'}</span>
+                      <span className="im-select-control">
+                        <select
+                          value={projectId}
+                          onChange={(event) => {
+                            setProjectId(event.currentTarget.value);
+                            setPresetKey('zeus_default');
+                          }}
+                          disabled={busy || !options.length}
+                        >
+                          {!options.length ? <option value="">{zh ? '暂无可绑定项目' : 'No projects available'}</option> : null}
+                          {options.map((option) => (
+                            <option key={option.id} value={option.id}>
+                              {option.name}
+                            </option>
+                          ))}
+                        </select>
+                        <CaretDown aria-hidden="true" />
+                      </span>
+                    </label>
+                    <label className="im-form-field">
+                      <span>{zh ? '智能体配置' : 'Agent settings'}</span>
+                      <span className="im-select-control">
+                        <select value={presetKey} onChange={(event) => setPresetKey(event.currentTarget.value)} disabled={busy || !presetOptions.length}>
+                          {presetOptions.map((preset) => (
+                            <option key={agentPresetKey(preset.ref)} value={agentPresetKey(preset.ref)}>
+                              {preset.name}
+                            </option>
+                          ))}
+                        </select>
+                        <CaretDown aria-hidden="true" />
+                      </span>
+                    </label>
+                  </div>
+                  {!options.length ? <p className="im-field-hint">{zh ? '请先在 Astra 中添加项目，再回来连接机器人。' : 'Add a project in Astra before connecting your bot.'}</p> : null}
                 </div>
-                {!options.length ? <p className="im-field-hint">{zh ? '请先在 Astra 中添加项目，再回来连接机器人。' : 'Add a project in Astra before connecting your bot.'}</p> : null}
-              </div>
-            </li>
-            <li>
-              <span className="im-step-number" aria-hidden="true">
-                2
-              </span>
-              <div className="im-step-body">
-                <h4>{zh ? '验证机器人' : 'Verify the bot'}</h4>
-                <p className="im-field-hint">{zh ? '在 Telegram 的 @BotFather 中创建机器人，复制密钥并粘贴到下方。' : 'Create a bot with @BotFather in Telegram, then paste its token below.'}</p>
-                {snapshot.legacyTelegramTokenPending ? (
-                  <label className="im-legacy-token-choice">
-                    <input type="checkbox" checked={useLegacyToken} onChange={(event) => setUseLegacyToken(event.currentTarget.checked)} disabled={busy} />
-                    <span>
-                      <strong>{zh ? '使用本机已有的机器人密钥' : 'Use the bot token already on this Mac'}</strong>
-                      <small>{zh ? '导入后仍需重新配对，之前允许的用户不会自动获得访问权限。' : 'Pair again after importing. Previously allowed users will not automatically receive access.'}</small>
-                    </span>
-                  </label>
-                ) : null}
-                {!useLegacyToken ? (
-                  <label className="im-form-field">
-                    <span>{zh ? '机器人密钥（BotFather Token）' : 'BotFather token'}</span>
-                    <input type="password" autoComplete="off" spellCheck={false} value={botToken} onChange={(event) => setBotToken(event.currentTarget.value)} placeholder="123456789:AA…" disabled={busy} />
-                  </label>
-                ) : null}
-                <p className="im-field-hint">
-                  <LockSimple aria-hidden="true" />
-                  {zh ? '密钥仅保存在本机 macOS 钥匙串中。' : 'The token is stored in this Mac’s Keychain.'}
-                </p>
-                <Button className="im-primary-action" variant="primary" busy={action === 'create'} onClick={createConnection} disabled={busy || !projectId || (!useLegacyToken && !botToken.trim())}>
-                  <QrCode aria-hidden="true" />
-                  {action === 'create' ? (zh ? '正在校验…' : 'Verifying…') : zh ? '验证并开始配对' : 'Verify and pair'}
-                </Button>
-              </div>
-            </li>
-          </ol>
-          <AccessNote zh={zh} />
-        </section>
-      ) : null}
-      {connection ? (
-        <>
-          {connection.state === 'pending_pairing' ? <PairingPanel zh={zh} pairing={pairing} qrCodeDataUrl={qrCodeDataUrl} remainingSeconds={remainingSeconds} busy={busy} onRecreate={recreatePairing} /> : null}
-          <ConnectionCard
-            zh={zh}
-            connection={connection}
-            options={options}
-            presetKey={presetKey}
-            busy={busy}
-            action={action}
-            logs={logsOpen ? logsSnapshot.value : null}
-            logsOpen={logsOpen}
-            logsLoading={logsOpen && logsSnapshot.refreshing}
-            logsError={logsOpen && logsSnapshot.error ? errorMessage(logsSnapshot.error, zh ? 'zh-CN' : 'en') : null}
-            onPresetChange={updatePreset}
-            onRemoteApprovalChange={updateRemoteApproval}
-            onCheck={checkConnection}
-            onPair={recreatePairing}
-            onRemove={removeConnection}
-            onToggleLogs={loadLogs}
-          />
-        </>
-      ) : null}
+              </li>
+              <li>
+                <span className="im-step-number" aria-hidden="true">
+                  2
+                </span>
+                <div className="im-step-body">
+                  <h4>{zh ? '验证机器人' : 'Verify the bot'}</h4>
+                  <p className="im-field-hint">{zh ? '在 Telegram 的 @BotFather 中创建机器人，复制密钥并粘贴到下方。' : 'Create a bot with @BotFather in Telegram, then paste its token below.'}</p>
+                  {snapshot.legacyTelegramTokenPending ? (
+                    <label className="im-legacy-token-choice">
+                      <input type="checkbox" checked={useLegacyToken} onChange={(event) => setUseLegacyToken(event.currentTarget.checked)} disabled={busy} />
+                      <span>
+                        <strong>{zh ? '使用本机已有的机器人密钥' : 'Use the bot token already on this Mac'}</strong>
+                        <small>{zh ? '导入后仍需重新配对，之前允许的用户不会自动获得访问权限。' : 'Pair again after importing. Previously allowed users will not automatically receive access.'}</small>
+                      </span>
+                    </label>
+                  ) : null}
+                  {!useLegacyToken ? (
+                    <label className="im-form-field">
+                      <span>{zh ? '机器人密钥（BotFather Token）' : 'BotFather token'}</span>
+                      <input type="password" autoComplete="off" spellCheck={false} value={botToken} onChange={(event) => setBotToken(event.currentTarget.value)} placeholder="123456789:AA…" disabled={busy} />
+                    </label>
+                  ) : null}
+                  <p className="im-field-hint">
+                    <LockSimple aria-hidden="true" />
+                    {zh ? '密钥仅保存在本机 macOS 钥匙串中。' : 'The token is stored in this Mac’s Keychain.'}
+                  </p>
+                  <Button className="im-primary-action" variant="primary" busy={action === 'create'} onClick={createConnection} disabled={busy || !projectId || (!useLegacyToken && !botToken.trim())}>
+                    <QrCode aria-hidden="true" />
+                    {action === 'create' ? (zh ? '正在校验…' : 'Verifying…') : zh ? '验证并开始配对' : 'Verify and pair'}
+                  </Button>
+                </div>
+              </li>
+            </ol>
+            <AccessNote zh={zh} />
+          </section>
+        ) : null}
+        {connection ? (
+          <>
+            {connection.state === 'pending_pairing' ? <PairingPanel zh={zh} pairing={pairing} qrCodeDataUrl={qrCodeDataUrl} remainingSeconds={remainingSeconds} busy={busy} onRecreate={recreatePairing} /> : null}
+            <ConnectionCard
+              zh={zh}
+              connection={connection}
+              options={options}
+              presetKey={presetKey}
+              busy={busy}
+              action={action}
+              logs={logsOpen ? logsSnapshot.value : null}
+              logsOpen={logsOpen}
+              logsLoading={logsOpen && logsSnapshot.refreshing}
+              logsError={logsOpen && logsSnapshot.error ? errorMessage(logsSnapshot.error, zh ? 'zh-CN' : 'en') : null}
+              onPresetChange={updatePreset}
+              onRemoteApprovalChange={updateRemoteApproval}
+              onCheck={checkConnection}
+              onPair={recreatePairing}
+              onRemove={removeConnection}
+              onToggleLogs={loadLogs}
+            />
+          </>
+        ) : null}
       </section>
     </section>
   );

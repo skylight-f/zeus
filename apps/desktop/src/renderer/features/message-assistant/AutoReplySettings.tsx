@@ -14,10 +14,7 @@ export function AutoReplySettings({ zh, value, onChange }: { zh: boolean; value:
   function addRule() {
     onChange({
       ...value,
-      rules: [
-        ...value.rules,
-        { id: crypto.randomUUID(), enabled: true, name: '', keywords: [], match: 'contains', mode: 'any', scope: 'all', reply: '' },
-      ],
+      rules: [...value.rules, { id: crypto.randomUUID(), enabled: true, name: '', keywords: [], match: 'contains', mode: 'any', scope: 'all', reply: '' }],
     });
   }
   const matches = zh
@@ -63,14 +60,7 @@ export function AutoReplySettings({ zh, value, onChange }: { zh: boolean; value:
       </label>
       <label className="ma-option">
         <span>{zh ? '同一会话冷却（秒）' : 'Per-conversation cooldown (s)'}</span>
-        <input
-          type="number"
-          min={0}
-          max={86400}
-          step={1}
-          value={value.cooldownSeconds}
-          onChange={(event) => patch({ cooldownSeconds: Math.max(0, Math.min(86400, Math.round(Number(event.target.value) || 0))) })}
-        />
+        <input type="number" min={0} max={86400} step={1} value={value.cooldownSeconds} onChange={(event) => patch({ cooldownSeconds: Math.max(0, Math.min(86400, Math.round(Number(event.target.value) || 0))) })} />
       </label>
       <p>{zh ? '按列表顺序匹配，命中第一条启用的规则后停止；每封来信最多自动回复一次。' : 'Rules are checked in order and the first enabled match wins. Each incoming message is answered at most once.'}</p>
       {value.rules.map((rule, index) => (
