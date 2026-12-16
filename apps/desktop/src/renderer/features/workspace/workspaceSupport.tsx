@@ -187,6 +187,10 @@ export type TaskCreateFormState = {
   note?: string;
   /** 仅当前创建表单的可选同步意图，不进入本地任务创建请求。 */
   zentao?: ZentaoTaskDestination;
+  /** 日历转任务入口允许直接创建禅道任务而不产生本地任务。 */
+  allowZentaoOnly?: boolean;
+  /** 选中时只在禅道建单，不创建 Astra 本地任务。 */
+  zentaoOnly?: boolean;
   /** 独立的截止配置，不从父任务继承。 */
   deadline?: TaskDeadline | null;
   /** 草稿提交目标，与当前浏览的项目独立。 */
@@ -1605,8 +1609,8 @@ export function TaskCreateModal(props: {
   zentaoInstances?: ZentaoInstanceRecord[];
   /** 沿用现有集成客户端。 */
   zentaoClient?: DashboardClient;
-  /** 勾选、取消和目标编辑均只修改本次草稿。 */
-  onZentaoChange?: (value: ZentaoTaskDestination | undefined) => void;
+  /** 勾选、取消、直建切换和目标编辑均只修改本次草稿。 */
+  onZentaoChange?: (value: ZentaoTaskDestination | undefined, only?: boolean) => void;
   open: boolean;
   /** 复制和跨项目新建时可选择目标项目。 */
   projects: ProjectRecord[];
@@ -1951,12 +1955,17 @@ export function TaskCreateModal(props: {
   }
 
   const submitDisabled =
-    interactionBusy || thirdPartyParsing || Boolean(props.form.zentao && !isZentaoDestinationComplete(props.form.zentao)) || Boolean(props.form.chooseProject && !props.projects.some((project) => project.id === props.form.projectId));
+    interactionBusy ||
+    thirdPartyParsing ||
+    Boolean(props.form.zentao && !isZentaoDestinationComplete(props.form.zentao)) ||
+    Boolean(props.form.chooseProject && !props.form.zentaoOnly && !props.projects.some((project) => project.id === props.form.projectId));
   const ActionButton = props.controls?.Button ?? Button;
   const TextField = props.controls?.Input ?? 'input';
   const TextAreaField = props.controls?.Textarea ?? 'textarea';
   const Toggle = props.controls?.Checkbox;
-  const syncToZentao = (checked: boolean) => props.onZentaoChange?.(checked ? createZentaoTaskDestination(props.zentaoInstances?.[0]?.id) : undefined);
+  const zentaoDestination = () => props.form.zentao ?? createZentaoTaskDestination(props.zentaoInstances?.[0]?.id);
+  const syncToZentao = (checked: boolean) => props.onZentaoChange?.(checked ? zentaoDestination() : undefined, false);
+  const onlyToZentao = (checked: boolean) => props.onZentaoChange?.(checked ? zentaoDestination() : undefined, checked);
   const zentaoLabel = props.copy.taskCountPrefix === 'Tasks' ? 'Create in ZenTao too' : '同步创建到禅道';
   const modalSurface = (
     <ModalPortal
@@ -2076,7 +2085,7 @@ export function TaskCreateModal(props: {
                   {props.copy.taskCountPrefix === 'Tasks' ? 'Copy content, tags and attachments into a new task. History and relationships stay with the original.' : '复制正文、标签和附件为新任务，原任务的执行历史和任务关系保留在原处。'}
                 </p>
               ) : null}
-              {props.form.copiedFromTaskId || props.form.chooseProject ? (
+              {(props.form.copiedFromTaskId || props.form.chooseProject) && !props.form.zentaoOnly ? (
                 <label className="task-create-field">
                   <span>{props.copy.taskCountPrefix === 'Tasks' ? 'Target project' : '目标项目'}</span>
                   <select value={props.form.projectId} onChange={(event) => props.onProjectChange(event.currentTarget.value)} disabled={interactionBusy} required>
@@ -2279,22 +2288,34 @@ export function TaskCreateModal(props: {
               {props.zentaoInstances?.length ? (
                 <section className="task-create-zentao-options">
                   {Toggle ? (
-                    <Toggle className="task-create-zentao-toggle" checked={Boolean(props.form.zentao)} disabled={interactionBusy} onChange={syncToZentao}>
+                    <Toggle className="task-create-zentao-toggle" checked={Boolean(props.form.zentao) && !props.form.zentaoOnly} disabled={interactionBusy} onChange={syncToZentao}>
                       {zentaoLabel}
                     </Toggle>
                   ) : (
                     <label className="task-create-zentao-toggle">
-                      <input type="checkbox" checked={Boolean(props.form.zentao)} onChange={(event) => syncToZentao(event.currentTarget.checked)} disabled={interactionBusy} />
+                      <input type="checkbox" checked={Boolean(props.form.zentao) && !props.form.zentaoOnly} onChange={(event) => syncToZentao(event.currentTarget.checked)} disabled={interactionBusy} />
                       <span>{zentaoLabel}</span>
                     </label>
                   )}
+                  {props.form.allowZentaoOnly ? (
+                    Toggle ? (
+                      <Toggle className="task-create-zentao-toggle" checked={Boolean(props.form.zentaoOnly)} disabled={interactionBusy} onChange={onlyToZentao}>
+                        {props.copy.taskCreateZentaoOnlyLabel}
+                      </Toggle>
+                    ) : (
+                      <label className="task-create-zentao-toggle">
+                        <input type="checkbox" checked={Boolean(props.form.zentaoOnly)} onChange={(event) => onlyToZentao(event.currentTarget.checked)} disabled={interactionBusy} />
+                        <span>{props.copy.taskCreateZentaoOnlyLabel}</span>
+                      </label>
+                    )
+                  ) : null}
                   {props.form.zentao ? (
                     <ZentaoTaskDestinationFields
                       controls={props.controls}
                       client={props.zentaoClient}
                       instances={props.zentaoInstances}
                       value={props.form.zentao}
-                      onChange={(value) => props.onZentaoChange?.(value)}
+                      onChange={(value) => props.onZentaoChange?.(value, props.form.zentaoOnly)}
                       zh={props.copy.taskCountPrefix !== 'Tasks'}
                       disabled={interactionBusy}
                     />
@@ -2378,12 +2399,14 @@ export function TaskCreateModal(props: {
               >
                 {props.copy.taskCreateMoreSettings}
               </ActionButton>
-              <ActionButton type="submit" variant="secondary" size="regular" className="task-create-submit-button" busy={props.busy} disabled={submitDisabled}>
-                {props.busy ? props.copy.taskCreateSubmitting : props.copy.taskCreateSubmit}
+              <ActionButton type="submit" variant={props.form.zentaoOnly ? 'primary' : 'secondary'} size="regular" className="task-create-submit-button" busy={props.busy} disabled={submitDisabled}>
+                {props.busy ? props.copy.taskCreateSubmitting : props.form.zentaoOnly ? props.copy.taskCreateSubmitZentaoOnly : props.copy.taskCreateSubmit}
               </ActionButton>
-              <ActionButton type="submit" name="task-create-action" value="create-and-push" variant="primary" size="regular" className="task-create-push-button" disabled={submitDisabled}>
-                {props.copy.taskCreateSubmitAndPush}
-              </ActionButton>
+              {props.form.zentaoOnly ? null : (
+                <ActionButton type="submit" name="task-create-action" value="create-and-push" variant="primary" size="regular" className="task-create-push-button" disabled={submitDisabled}>
+                  {props.copy.taskCreateSubmitAndPush}
+                </ActionButton>
+              )}
             </>
           )}
         </footer>

@@ -1,4 +1,4 @@
-import type { UserFacingErrorCause, ZentaoRemoteItemSummary } from '@astra/shared';
+import type { UserFacingErrorCause, ZentaoRemoteItemSummary, ZentaoTaskSyncLink } from '@astra/shared';
 import type { TaskRecord } from '../tasks/taskContracts.js';
 
 export type { ZentaoRemoteExecutionSummary, ZentaoRemoteItemDetail, ZentaoRemoteItemSummary, ZentaoRemoteListResult, ZentaoRemoteProductSummary, ZentaoRemoteProjectSummary, ZentaoTaskSyncRequest } from '@astra/shared';
@@ -7,6 +7,13 @@ export interface ZentaoTaskSyncResult {
   mode: 'created' | 'updated';
   task: TaskRecord;
   remote: ZentaoRemoteItemSummary;
+}
+
+/** 直建禅道任务没有本地任务可返回，只回传远端结果与关联。 */
+export interface ZentaoTaskCreateResult {
+  mode: 'created';
+  remote: ZentaoRemoteItemSummary;
+  link: ZentaoTaskSyncLink;
 }
 
 export interface SecretPresence {

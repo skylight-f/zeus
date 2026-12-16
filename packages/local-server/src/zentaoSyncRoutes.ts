@@ -1,8 +1,8 @@
-import type { ZentaoRemoteKind, ZentaoTaskSyncRequest, ZentaoTaskEffortRequest } from '@astra/shared';
+import type { ZentaoRemoteKind, ZentaoTaskSyncRequest, ZentaoTaskCreateRequest, ZentaoTaskEffortRequest } from '@astra/shared';
 import type { AppendAuditLogInput, TaskRepository } from '@astra/storage';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { IntegrationCommandApplication, integrationCommandHttpError, integrationCommandTypes, type IntegrationCommandRequest } from './integrationCommandApplication.js';
-import { requireZentaoTaskLink, validateZentaoEffort, validateZentaoTaskSyncInput, type ZentaoSyncService } from './zentaoSyncService.js';
+import { requireZentaoTaskLink, validateZentaoEffort, validateZentaoTaskCreateInput, validateZentaoTaskSyncInput, type ZentaoSyncService } from './zentaoSyncService.js';
 
 /** 禅道列表是只读直连；远端写入必须经过 IntegrationCommandApplication 的确认后命令。 */
 export function registerZentaoSyncRoutes(options: {
@@ -174,6 +174,37 @@ export function registerZentaoSyncRoutes(options: {
       return sendZentaoError(reply, error, options.redactSensitiveText, '同步任务到禅道失败。');
     }
   });
+  /** 日历转任务可直接建禅道任务，不产生本地任务，因此不需要 expectedUpdatedAt 冲突校验。 */
+  server.post('/api/zentao-instances/:instanceId/create-task', async (request: FastifyRequest<{ Params: { instanceId: string }; Body: IntegrationCommandRequest<ZentaoTaskCreateRequest> }>, reply) => {
+    try {
+      const parsed = options.application.parse<ZentaoTaskCreateRequest>({
+        value: request.body,
+        commandType: integrationCommandTypes.zentaoTaskCreate,
+        scopeKind: 'integration_account',
+        expectedScopeId: () => request.params.instanceId,
+      });
+      assertCreateInput(parsed.input);
+      const mutation = await options.application.executeExternal({
+        parsed,
+        destinationId: 'zentao_task',
+        resourceId: `${request.params.instanceId}:${parsed.operationIdentity}`,
+        externalOperationId: `${parsed.command.commandType}:${parsed.operationIdentity}`,
+        invoke: () => options.service.createTask(request.params.instanceId, parsed.input),
+        mutateAcceptedBusinessState: (result) => {
+          options.appendAuditLog({
+            actorType: 'local_api',
+            action: 'zentao.task.created',
+            resourceType: 'task',
+            resourceId: result.link.objectId,
+            payload: { instanceId: request.params.instanceId, kind: result.link.kind, objectId: result.link.objectId, fromCalendar: true },
+          });
+        },
+      });
+      return { ...mutation.result };
+    } catch (error) {
+      return sendZentaoError(reply, error, options.redactSensitiveText, '创建禅道任务失败。');
+    }
+  });
   /** 工时查询的 taskId 是本地任务身份，不能作为任意远端编号透传。 */
   server.get('/api/zentao-instances/:instanceId/tasks/:taskId/efforts', async (request: FastifyRequest<{ Params: { instanceId: string; taskId: string } }>, reply) => {
     try {
@@ -264,6 +295,32 @@ function assertSyncInput(value: ZentaoTaskSyncRequest): void {
     if (typeof id !== 'string' || !/^\d+$/u.test(id)) throw routeError('ASTRA_ZENTAO_ID_INVALID', '禅道目标编号无效。', 400);
   }
   validateZentaoTaskSyncInput(value);
+}
+
+function assertCreateInput(value: ZentaoTaskCreateRequest): void {
+  const allowed = [
+    'title',
+    'description',
+    'priority',
+    'defectCurrentState',
+    'defectReproductionSteps',
+    'defectExpectedOutcome',
+    'optimizationCurrentState',
+    'optimizationExpectedOutcome',
+    'projectId',
+    'executionId',
+    'estStarted',
+    'deadline',
+    'remoteType',
+    'estimate',
+  ];
+  const unexpected = Object.keys(value as object).filter((key) => !allowed.includes(key));
+  if (unexpected.length > 0) throw routeError('ASTRA_INTEGRATION_COMMAND_INVALID', `禅道创建参数包含不支持的字段：${unexpected.join(', ')}。`, 400);
+  if (typeof value.title !== 'string' || typeof value.description !== 'string' || typeof value.priority !== 'string') throw routeError('ASTRA_ZENTAO_CREATE_INPUT_INVALID', '禅道创建参数不完整。', 400);
+  for (const key of ['defectCurrentState', 'defectReproductionSteps', 'defectExpectedOutcome', 'optimizationCurrentState', 'optimizationExpectedOutcome'] as const) {
+    if (value[key] !== undefined && typeof value[key] !== 'string') throw routeError('ASTRA_ZENTAO_CREATE_INPUT_INVALID', '禅道任务内容字段必须为文本。', 400);
+  }
+  validateZentaoTaskCreateInput(value);
 }
 
 function parseSourceContext(value: string): Record<string, unknown> {

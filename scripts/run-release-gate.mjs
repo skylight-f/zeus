@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { distributionAppName, distributionArtifactPrefix } from './desktop-distribution.mjs';
-import { astraDistribution, releaseTag, versionFromReleaseTag, releaseVersionPaths } from './desktop-distribution.mjs';
+import { releaseTag, versionFromReleaseTag, releaseVersionPaths } from './desktop-distribution.mjs';
 /* global console, process */
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -125,7 +125,7 @@ async function main() {
 }
 
 function resolveLatestStableTag() {
-  const tag = git(['describe', '--tags', '--abbrev=0', '--match', `${astraDistribution.releaseTagPrefix}[0-9]*`]);
+  const tag = git(['describe', '--tags', '--abbrev=0']);
   if (!versionFromReleaseTag(tag)) throw new Error(`最新稳定标签格式无效：${tag}`);
   return tag;
 }

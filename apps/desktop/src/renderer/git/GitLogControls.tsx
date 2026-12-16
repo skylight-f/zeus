@@ -14,6 +14,7 @@ import { Button } from '../ui/Button.js';
 import { MenuSurface } from '../ui/MenuSurface.js';
 import { ModalPortal } from '../ui/ModalPortal.js';
 import { repositoryColor } from './repositoryColor.js';
+import { GitTlButton } from './gitTlControls.js';
 
 /** 当前 Log 页的仓库、路径与提交筛选。null 根列表表示全部。 */
 export interface GitLogScope {
@@ -75,15 +76,13 @@ export interface GitToolbarItem {
 }
 
 /** 所有 Git 下拉操作使用共享菜单的键盘、定位和关闭行为。 */
-export function GitToolbarMenu(props: { label: string; caption?: string; icon?: ReactNode; items: GitToolbarItem[]; onClear?: () => void }) {
+export function GitToolbarMenu(props: { label: string; caption?: string; icon?: ReactNode; items: GitToolbarItem[]; onClear?: () => void; zh?: boolean }) {
   const anchor = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState<{ x: number; y: number }>();
   return (
     <div className="git-log-menu-anchor">
-      <Button
-        unstyled
+      <GitTlButton
         ref={anchor}
-        type="button"
         aria-label={props.label}
         data-icon-tooltip={props.label}
         aria-haspopup="menu"
@@ -99,11 +98,11 @@ export function GitToolbarMenu(props: { label: string; caption?: string; icon?: 
             <CaretDown aria-hidden="true" />
           </>
         )}
-      </Button>
+      </GitTlButton>
       {props.onClear ? (
-        <Button unstyled type="button" aria-label={'Clear ' + props.label} onClick={props.onClear}>
+        <GitTlButton aria-label={(props.zh ? '清除' : 'Clear') + ' ' + props.label} onClick={props.onClear}>
           <X aria-hidden="true" />
-        </Button>
+        </GitTlButton>
       ) : null}
       {menu
         ? createPortal(
@@ -176,6 +175,7 @@ export function GitCherryPickIcon() {
 
 /** Log 顶栏包括分支、作者、日期、路径及拓扑呈现操作。 */
 export function GitLogControls(props: {
+  zh: boolean;
   projectId: string;
   repositories: ProjectGitRepositoryWorkbenchItem[];
   repository: ProjectGitRepositoryWorkbenchItem | null;
@@ -196,6 +196,7 @@ export function GitLogControls(props: {
   /** Compare 的 Git 根和提交差集固定，其他筛选与动作照常提供。 */
   fixedRange?: boolean;
 }) {
+  const label = (cn: string, en: string) => (props.zh ? cn : en);
   const [dialog, setDialog] = useState<'author' | 'date' | 'paths' | 'tree' | 'jump'>();
   const [recent, setRecent] = useState<string[]>(() => readRecentAuthors(props.projectId));
   const [searches, setSearches] = useState<string[]>([]);
@@ -228,7 +229,7 @@ export function GitLogControls(props: {
     props.onScope({ ...scope, dateLabel: label, filter: { ...filter, since: new Date(Date.now() - hours * 3600 * 1000).toISOString(), until: undefined } });
   }
   const branchItems: GitToolbarItem[] = [
-    { label: 'All', checked: !props.refName, run: () => props.onRef?.('') },
+    { label: label('全部', 'All'), checked: !props.refName, run: () => props.onRef?.('') },
     { label: 'HEAD', checked: props.refName === 'HEAD', run: () => props.onRef?.('HEAD') },
     ...(['localBranches', 'remoteBranches', 'tags'] as const).flatMap((kind) =>
       (repository?.snapshot[kind] ?? []).map((name) => {
@@ -244,8 +245,8 @@ export function GitLogControls(props: {
         <Search aria-hidden="true" />
         <input
           type="search"
-          aria-label="Text or hash"
-          placeholder="Text or hash"
+          aria-label={label('文本或哈希', 'Text or hash')}
+          placeholder={label('文本或哈希', 'Text or hash')}
           value={props.text}
           onChange={(event) => props.onText(event.currentTarget.value)}
           onKeyDown={(event) => {
@@ -253,42 +254,53 @@ export function GitLogControls(props: {
           }}
         />
       </label>
-      {searches.length ? <GitToolbarMenu label="Recent searches" icon={<CaretDown aria-hidden="true" />} items={searches.map((text) => ({ label: text, run: () => props.onText(text) }))} /> : null}
-      <Button unstyled type="button" aria-label="Regex" data-icon-tooltip="Regex" aria-pressed={Boolean(filter.regex)} onClick={() => setFilter({ regex: !filter.regex })}>
+      {searches.length ? <GitToolbarMenu label={label('最近搜索', 'Recent searches')} icon={<CaretDown aria-hidden="true" />} items={searches.map((text) => ({ label: text, run: () => props.onText(text) }))} /> : null}
+      <GitTlButton aria-label={label('正则', 'Regex')} data-icon-tooltip={label('正则', 'Regex')} aria-pressed={Boolean(filter.regex)} onClick={() => setFilter({ regex: !filter.regex })}>
         .*
-      </Button>
-      <Button unstyled type="button" aria-label="Match Case" data-icon-tooltip="Match Case" aria-pressed={Boolean(filter.matchCase)} onClick={() => setFilter({ matchCase: !filter.matchCase })}>
+      </GitTlButton>
+      <GitTlButton aria-label={label('区分大小写', 'Match Case')} data-icon-tooltip={label('区分大小写', 'Match Case')} aria-pressed={Boolean(filter.matchCase)} onClick={() => setFilter({ matchCase: !filter.matchCase })}>
         Cc
-      </Button>
-      {!props.fixedRange ? <GitToolbarMenu label="Branch" caption={props.refName ? 'Branch: ' + gitLogRefName(props.refName) : 'Branch'} items={branchItems} onClear={props.refName ? () => props.onRef?.('') : undefined} /> : null}
+      </GitTlButton>
+      {!props.fixedRange ? (
+        <GitToolbarMenu
+          zh={props.zh}
+          label={label('分支', 'Branch')}
+          caption={props.refName ? label('分支：', 'Branch: ') + gitLogRefName(props.refName) : label('分支', 'Branch')}
+          items={branchItems}
+          onClear={props.refName ? () => props.onRef?.('') : undefined}
+        />
+      ) : null}
       <GitToolbarMenu
-        label="User"
-        caption={filter.me ? 'User: me' : filter.authors?.length ? 'User (' + filter.authors.length + ')' : 'User'}
+        zh={props.zh}
+        label={label('用户', 'User')}
+        caption={filter.me ? label('用户：我', 'User: me') : filter.authors?.length ? label('用户（', 'User (') + filter.authors.length + (props.zh ? '）' : ')') : label('用户', 'User')}
         onClear={filter.me || filter.authors?.length ? () => chooseAuthors([]) : undefined}
         items={[
-          { label: 'Select...', run: () => setDialog('author') },
-          { label: 'me', checked: Boolean(filter.me), run: () => chooseAuthors([], !filter.me) },
-          ...(recent.length ? [{ label: 'Recent' }, ...recent.map((email) => ({ label: email, run: () => chooseAuthors(email === 'me' ? [] : [email], email === 'me') }))] : []),
+          { label: label('选择…', 'Select...'), run: () => setDialog('author') },
+          { label: label('我', 'me'), checked: Boolean(filter.me), run: () => chooseAuthors([], !filter.me) },
+          ...(recent.length ? [{ label: label('最近', 'Recent') }, ...recent.map((email) => ({ label: email, run: () => chooseAuthors(email === 'me' ? [] : [email], email === 'me') }))] : []),
         ]}
       />
       <GitToolbarMenu
-        label="Date"
-        caption={scope.dateLabel ? 'Date: ' + scope.dateLabel : 'Date'}
+        zh={props.zh}
+        label={label('日期', 'Date')}
+        caption={scope.dateLabel ? label('日期：', 'Date: ') + scope.dateLabel : label('日期', 'Date')}
         onClear={scope.dateLabel ? () => props.onScope({ ...scope, dateLabel: undefined, filter: { ...filter, since: undefined, until: undefined } }) : undefined}
         items={[
-          { label: 'Select...', run: () => setDialog('date') },
-          { label: 'Last 24 hours', run: () => datePreset('Last 24 hours', 24) },
-          { label: 'Last 7 days', run: () => datePreset('Last 7 days', 168) },
+          { label: label('选择…', 'Select...'), run: () => setDialog('date') },
+          { label: label('最近 24 小时', 'Last 24 hours'), run: () => datePreset(props.zh ? '最近 24 小时' : 'Last 24 hours', 24) },
+          { label: label('最近 7 天', 'Last 7 days'), run: () => datePreset(props.zh ? '最近 7 天' : 'Last 7 days', 168) },
         ]}
       />
       <GitToolbarMenu
-        label="Paths"
-        caption={pathCount ? 'Paths (' + pathCount + ')' : 'Paths'}
+        zh={props.zh}
+        label={label('路径', 'Paths')}
+        caption={pathCount ? label('路径（', 'Paths (') + pathCount + (props.zh ? '）' : ')') : label('路径', 'Paths')}
         onClear={pathCount || scope.roots ? () => props.onScope({ ...scope, paths: {}, roots: null }) : undefined}
         items={[
-          { label: 'Select...', run: () => setDialog('paths') },
-          { label: 'Select in Tree...', run: () => setDialog('tree') },
-          ...(props.fixedRange ? [] : [{ label: 'Roots' }]),
+          { label: label('选择…', 'Select...'), run: () => setDialog('paths') },
+          { label: label('在树中选择…', 'Select in Tree...'), run: () => setDialog('tree') },
+          ...(props.fixedRange ? [] : [{ label: label('根目录', 'Roots') }]),
           ...(props.fixedRange ? [] : props.repositories).map((item) => ({
             label: item.name,
             color: repositoryColor(item.id),
@@ -299,55 +311,58 @@ export function GitLogControls(props: {
         ]}
       />
       <GitToolbarMenu
-        label="Graph Options"
+        zh={props.zh}
+        label={label('图谱选项', 'Graph Options')}
         icon={<SortDescending aria-hidden="true" />}
         items={[
-          { label: 'Sort' },
-          { label: 'By Commit Date', checked: filter.sort !== 'topo', run: () => setFilter({ sort: 'date' }) },
-          { label: 'Topologically', checked: filter.sort === 'topo', run: () => setFilter({ sort: 'topo' }) },
-          { label: 'Options' },
-          { label: 'First Parent', checked: Boolean(filter.firstParent), run: () => setFilter({ firstParent: !filter.firstParent }) },
-          { label: 'No Merges', checked: Boolean(filter.noMerges), run: () => setFilter({ noMerges: !filter.noMerges }) },
-          { label: 'Branch Actions' },
-          { label: 'Collapse Linear Branches', run: () => props.onPresentation?.({ ...presentation, collapsed: true, foldRevision: presentation.foldRevision + 1 }) },
-          { label: 'Expand Linear Branches', run: () => props.onPresentation?.({ ...presentation, collapsed: false, foldRevision: presentation.foldRevision + 1 }) },
+          { label: label('排序', 'Sort') },
+          { label: label('按提交日期', 'By Commit Date'), checked: filter.sort !== 'topo', run: () => setFilter({ sort: 'date' }) },
+          { label: label('按拓扑', 'Topologically'), checked: filter.sort === 'topo', run: () => setFilter({ sort: 'topo' }) },
+          { label: label('选项', 'Options') },
+          { label: label('第一父提交', 'First Parent'), checked: Boolean(filter.firstParent), run: () => setFilter({ firstParent: !filter.firstParent }) },
+          { label: label('不含合并', 'No Merges'), checked: Boolean(filter.noMerges), run: () => setFilter({ noMerges: !filter.noMerges }) },
+          { label: label('分支操作', 'Branch Actions') },
+          { label: label('收起线性分支', 'Collapse Linear Branches'), run: () => props.onPresentation?.({ ...presentation, collapsed: true, foldRevision: presentation.foldRevision + 1 }) },
+          { label: label('展开线性分支', 'Expand Linear Branches'), run: () => props.onPresentation?.({ ...presentation, collapsed: false, foldRevision: presentation.foldRevision + 1 }) },
         ]}
       />
       <div className="git-log-toolbar-actions">
-        <Button unstyled type="button" aria-label="Refresh" data-icon-tooltip={'Refresh ' + props.refreshShortcut} onClick={props.onRefresh}>
+        <GitTlButton aria-label={label('刷新', 'Refresh')} data-icon-tooltip={label('刷新', 'Refresh') + ' ' + props.refreshShortcut} onClick={props.onRefresh}>
           <Refresh aria-hidden="true" />
-        </Button>
-        <Button unstyled type="button" aria-label="Cherry-Pick" data-icon-tooltip="Cherry-Pick" disabled={!props.canCherryPick} onClick={props.onCherryPick}>
+        </GitTlButton>
+        <GitTlButton aria-label="Cherry-Pick" data-icon-tooltip="Cherry-Pick" disabled={!props.canCherryPick} onClick={props.onCherryPick}>
           <GitCherryPickIcon />
-        </Button>
+        </GitTlButton>
         <GitToolbarMenu
-          label="Presentation Settings"
+          zh={props.zh}
+          label={label('呈现设置', 'Presentation Settings')}
           icon={<Eye aria-hidden="true" />}
           items={[
-            { label: 'Show' },
-            viewItem('compactRefs', 'Compact References View'),
-            viewItem('tagNames', 'Tag Names'),
-            viewItem('longEdges', 'Long Edges'),
-            viewItem('commitTimestamp', 'Commit Timestamp'),
-            viewItem('refsOnLeft', 'References on the Left'),
-            viewItem('rootNames', 'Show Root Names'),
-            { label: 'Columns' },
-            viewItem('author', 'Author'),
-            viewItem('date', 'Date'),
-            viewItem('hash', 'Hash'),
-            { label: 'Highlight' },
-            viewItem('myCommits', 'My Commits'),
-            viewItem('mergeHighlight', 'Merge Commits'),
-            viewItem('currentHighlight', 'Current Branch'),
-            viewItem('notCherryPicked', 'Not Cherry-Picked Commits'),
+            { label: label('显示', 'Show') },
+            viewItem('compactRefs', label('紧凑引用视图', 'Compact References View')),
+            viewItem('tagNames', label('标签名', 'Tag Names')),
+            viewItem('longEdges', label('长连线', 'Long Edges')),
+            viewItem('commitTimestamp', label('提交时间戳', 'Commit Timestamp')),
+            viewItem('refsOnLeft', label('引用靠左', 'References on the Left')),
+            viewItem('rootNames', label('显示根名称', 'Show Root Names')),
+            { label: label('列', 'Columns') },
+            viewItem('author', label('作者', 'Author')),
+            viewItem('date', label('日期', 'Date')),
+            viewItem('hash', label('哈希', 'Hash')),
+            { label: label('高亮', 'Highlight') },
+            viewItem('myCommits', label('我的提交', 'My Commits')),
+            viewItem('mergeHighlight', label('合并提交', 'Merge Commits')),
+            viewItem('currentHighlight', label('当前分支', 'Current Branch')),
+            viewItem('notCherryPicked', label('未 Cherry-Pick 的提交', 'Not Cherry-Picked Commits')),
           ]}
         />
-        <Button unstyled type="button" aria-label="Go to Hash/Branch/Tag" data-icon-tooltip="Go to Hash/Branch/Tag" onClick={() => setDialog('jump')}>
+        <GitTlButton aria-label={label('跳转到哈希/分支/标签', 'Go to Hash/Branch/Tag')} data-icon-tooltip={label('跳转到哈希/分支/标签', 'Go to Hash/Branch/Tag')} onClick={() => setDialog('jump')}>
           <Search aria-hidden="true" />
-        </Button>
+        </GitTlButton>
       </div>
       {dialog ? (
         <GitLogFilterDialog
+          zh={props.zh}
           kind={dialog}
           projectId={props.projectId}
           repositories={pickerRepositories}
@@ -377,6 +392,7 @@ function readRecentAuthors(projectId: string): string[] {
 
 /** 实际仓库范围由下拉控件选择，日期、作者和路径取消后不修改活动过滤器。 */
 function GitLogFilterDialog(props: {
+  zh: boolean;
   kind: 'author' | 'date' | 'paths' | 'tree' | 'jump';
   projectId: string;
   repositories: ProjectGitRepositoryWorkbenchItem[];
@@ -402,6 +418,7 @@ function GitLogFilterDialog(props: {
   const { kind, projectId, refName, excludedRef, repositories } = props;
   const [chosenRef, setChosenRef] = useState<GitJumpChoice>();
   const [resolvedChoices, setResolvedChoices] = useState<GitJumpChoice[]>();
+  const label = (cn: string, en: string) => (props.zh ? cn : en);
   useEffect(() => {
     if (kind !== 'author' && kind !== 'tree' && kind !== 'paths') return;
     let active = true;
@@ -409,14 +426,14 @@ function GitLogFilterDialog(props: {
     setError('');
     const roots = kind === 'author' ? repositories : repositories.filter((item) => item.id === repositoryId);
     if (!roots.length) {
-      setError('No Git roots selected.');
+      setError(label('未选择 Git 根目录。', 'No Git roots selected.'));
       return;
     }
     void Promise.allSettled(roots.map((item) => readGitLogInfo(projectId, item.id, { kind: kind === 'author' ? 'authors' : 'history_paths', ref: refName || undefined, before: excludedRef }))).then((result) => {
       if (!active) return;
       const available = result.flatMap((item) => (item.status === 'fulfilled' ? [item.value] : []));
       const failed = roots.filter((_, index) => result[index]?.status === 'rejected');
-      if (failed.length) setError('Could not read Git history for ' + failed.map((item) => item.name).join(', ') + '.');
+      if (failed.length) setError(label('无法读取以下仓库的 Git 历史：', 'Could not read Git history for ') + failed.map((item) => item.name).join(', ') + '.');
       if (kind !== 'author') {
         setData(available[0]);
         return;
@@ -428,7 +445,13 @@ function GitLogFilterDialog(props: {
       active = false;
     };
   }, [kind, projectId, repositories, repositoryId, refName, excludedRef]);
-  const title = { author: 'Select Users', date: 'Select Date Range', paths: 'Select Paths', tree: 'Select in Tree', jump: 'Go to Hash/Branch/Tag' }[kind];
+  const title = {
+    author: label('选择用户', 'Select Users'),
+    date: label('选择日期范围', 'Select Date Range'),
+    paths: label('选择路径', 'Select Paths'),
+    tree: label('在树中选择', 'Select in Tree'),
+    jump: label('跳转到哈希/分支/标签', 'Go to Hash/Branch/Tag'),
+  }[kind];
   /** 平面选择和树选择共用按仓库保存的相对路径集合。 */
   const setRepositoryPaths = (values: string[]) => setPaths((current) => ({ ...current, [repositoryId]: values }));
   const selectedPaths = paths[repositoryId] ?? [];
@@ -460,10 +483,10 @@ function GitLogFilterDialog(props: {
           }),
         );
         const resolved = found.flatMap((item) => (item.status === 'fulfilled' && item.value ? [item.value] : []));
-        if (resolved.length === 0) throw new Error('No matching hash, branch or tag in the selected Git roots.');
+        if (resolved.length === 0) throw new Error(label('所选 Git 根中没有匹配的哈希、分支或标签。', 'No matching hash, branch or tag in the selected Git roots.'));
         if (resolved.length > 1) {
           setResolvedChoices(resolved);
-          setError('Select a reference and repository.');
+          setError(label('请选择引用和仓库。', 'Select a reference and repository.'));
           return;
         }
         await props.onJump?.(resolved[0]!.repository, resolved[0]!.revision);
@@ -495,7 +518,7 @@ function GitLogFilterDialog(props: {
         <main>
           {(kind === 'paths' || kind === 'tree') && repositories.length > 1 ? (
             <label>
-              Repository
+              {label('仓库', 'Repository')}
               <select value={repositoryId} onChange={(event) => setRepositoryId(event.currentTarget.value)}>
                 {props.repositories.map((item) => (
                   <option key={item.id} value={item.id}>
@@ -507,10 +530,10 @@ function GitLogFilterDialog(props: {
           ) : null}
           {kind === 'author' ? (
             <>
-              <input autoFocus type="search" aria-label="Search authors" placeholder="Search authors" value={query} onChange={(event) => setQuery(event.currentTarget.value)} />
+              <input autoFocus type="search" aria-label={label('搜索作者', 'Search authors')} placeholder={label('搜索作者', 'Search authors')} value={query} onChange={(event) => setQuery(event.currentTarget.value)} />
               <div className="git-log-picker-list">
                 <label>
-                  <input type="checkbox" checked={me} onChange={(event) => setMe(event.currentTarget.checked)} /> me
+                  <input type="checkbox" checked={me} onChange={(event) => setMe(event.currentTarget.checked)} /> {label('我', 'me')}
                 </label>
                 {data?.authors
                   ?.filter((author) => (author.name + ' ' + author.email).toLocaleLowerCase().includes(searchText))
@@ -526,18 +549,18 @@ function GitLogFilterDialog(props: {
           {kind === 'date' ? (
             <>
               <label>
-                From
+                {label('从', 'From')}
                 <input type="date" value={since} max={until || undefined} onChange={(event) => setSince(event.currentTarget.value)} />
               </label>
               <label>
-                To
+                {label('到', 'To')}
                 <input type="date" value={until} min={since || undefined} onChange={(event) => setUntil(event.currentTarget.value)} />
               </label>
             </>
           ) : null}
           {kind === 'paths' || kind === 'tree' ? (
             <>
-              <input autoFocus type="search" aria-label="Search paths" placeholder="Search paths" value={query} onChange={(event) => setQuery(event.currentTarget.value)} />
+              <input autoFocus type="search" aria-label={label('搜索路径', 'Search paths')} placeholder={label('搜索路径', 'Search paths')} value={query} onChange={(event) => setQuery(event.currentTarget.value)} />
               <div className="git-log-picker-list">
                 {kind === 'tree' ? (
                   <GitLogPathTree paths={data?.paths ?? []} search={searchText} selected={selectedPaths} onChange={setRepositoryPaths} />
@@ -558,8 +581,8 @@ function GitLogFilterDialog(props: {
             <>
               <input
                 autoFocus
-                aria-label="Hash, branch or tag"
-                placeholder="Hash, branch or tag"
+                aria-label={label('哈希、分支或标签', 'Hash, branch or tag')}
+                placeholder={label('哈希、分支或标签', 'Hash, branch or tag')}
                 value={query}
                 onChange={(event) => {
                   setQuery(event.currentTarget.value);
@@ -592,15 +615,15 @@ function GitLogFilterDialog(props: {
               </div>
             </>
           ) : null}
-          {!data && !error && (kind === 'tree' || kind === 'paths' || kind === 'author') ? <span role="status">Loading...</span> : null}
+          {!data && !error && (kind === 'tree' || kind === 'paths' || kind === 'author') ? <span role="status">{label('加载中…', 'Loading...')}</span> : null}
           {error ? <span role="alert">{error}</span> : null}
         </main>
         <footer>
           <Button variant="secondary" disabled={busy} onClick={props.onClose}>
-            Cancel
+            {label('取消', 'Cancel')}
           </Button>
           <Button variant="primary" busy={busy} disabled={busy || (kind === 'jump' && !query.trim()) || Boolean(since && until && since > until)} onClick={apply}>
-            {kind === 'jump' ? 'Go to Commit' : 'Apply'}
+            {kind === 'jump' ? label('跳转到提交', 'Go to Commit') : label('应用', 'Apply')}
           </Button>
         </footer>
       </section>

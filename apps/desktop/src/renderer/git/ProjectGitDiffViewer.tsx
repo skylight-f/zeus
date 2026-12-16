@@ -210,7 +210,7 @@ export function ProjectGitDiffWindow(props: {
                 })}
               </div>
             </aside>
-            <GitPaneSeparator name="diff-files" label={zh ? '调整文件列表宽度' : 'Resize file list'} initial={24} min={15} max={50} />
+            <GitPaneSeparator name="diff-files" label={zh ? '调整文件列表宽度' : 'Resize file list'} zh={zh} initial={24} min={15} max={50} />
           </>
         ) : null}
         {viewer ??

@@ -164,7 +164,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
   /** 创建和导入入口共用服务端验证的实例，不按是否保存密码猜测登录。 */
   const zentaoInstances = useZentaoInstances(state.props.commandClient);
   useEffect(() => {
-    if (state.taskCreateForm.zentao && !zentaoInstances.some((instance) => instance.id === state.taskCreateForm.zentao?.instanceId)) state.setTaskCreateForm((current) => ({ ...current, zentao: undefined }));
+    if (state.taskCreateForm.zentao && !zentaoInstances.some((instance) => instance.id === state.taskCreateForm.zentao?.instanceId)) state.setTaskCreateForm((current) => ({ ...current, zentao: undefined, zentaoOnly: false }));
   }, [zentaoInstances, state.taskCreateForm.zentao?.instanceId, state.setTaskCreateForm]);
   /** 通知和交付时间线打开同一命令详情，底层会话保留原位置。 */
   const [commandRunTarget, setCommandRunTarget] = useState<Pick<CommandRun, 'id' | 'projectId'> | null>(null);
@@ -1404,6 +1404,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
             mainRef={workspaceScrollRef}
             gitClient={props.nativeConversationClient}
             language={appShellSettings.appLanguage}
+            appearance={appShellSettings.appearance}
             onSnapshot={setProjectCodeGitSnapshot}
             comparisonEditors={comparisonEditors}
             onOpenGitEditor={openGitEditor}
@@ -1500,7 +1501,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                       {...(activeNavTarget === 'plan' ? { appearance: appShellSettings.appearance } : {})}
                       zentaoClient={props.commandClient}
                       zentaoInstances={zentaoInstances}
-                      onZentaoChange={(zentao) => setTaskCreateForm((current) => ({ ...current, zentao }))}
+                      onZentaoChange={(zentao, only) => setTaskCreateForm((current) => ({ ...current, zentao, zentaoOnly: Boolean(only) }))}
                       projects={taskCreateForm.chooseProject ? snapshot.projects.filter((project) => project.id !== temporaryWorkspaceId) : snapshot.projects}
                       onProjectChange={(projectId) => setTaskCreateForm((current) => ({ ...current, projectId, parentTaskId: null }))}
                       open={taskCreateModalOpen}
@@ -1576,7 +1577,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                     const zh = appShellSettings.appLanguage === 'zh-CN';
                     const dateTime = new Intl.DateTimeFormat(appShellSettings.appLanguage, { dateStyle: 'medium', timeStyle: 'short' });
                     const range = event.allDay ? `${event.start.slice(0, 10)} · ${zh ? '全天' : 'All day'}` : dateTime.formatRange(new Date(event.start), new Date(event.end));
-                    openTaskCreateModal(null, { taskType: 'task' });
+                    openTaskCreateModal(null, { taskType: 'task', allowZentaoOnly: true });
                     setTaskCreateForm((current) => ({
                       ...current,
                       chooseProject: true,

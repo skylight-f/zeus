@@ -4,7 +4,7 @@
   "id": "skylight-f.zeus",
   "repository": "skylight-f/Astra",
   "releaseBranch": "develop",
-  "releaseTagPrefix": "skylight-v",
+  "releaseTagPrefix": "",
   "channel": "stable",
   "homebrewEnabled": true,
   "homebrewTap": "skylight-f/tap",

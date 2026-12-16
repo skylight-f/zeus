@@ -333,7 +333,7 @@ try {
       !durableText.includes(secretSentinel) && !JSON.stringify(auditEntries).includes(secretSentinel) && acceptedArtifacts.every((value) => !value.includes(secretSentinel)),
       'API key/token/password 明文不得进入 Inbox、Receipt、Audit 或 Artifact。',
     );
-    assertProbe((observed.routeCounts as { total: number }).total === 16, 'Integration Credentials/Model Configuration 清单必须精确覆盖 16 个入口。');
+    assertProbe((observed.routeCounts as { total: number }).total === 19, 'Integration Credentials/Model Configuration 清单必须精确覆盖 19 个入口（含新增的直建禅道任务入口）。');
     assertProbe(observed.quickCheck === 'ok', '临时 SQLite quick_check 必须通过。');
 
     console.log(JSON.stringify({ status: 'passed', observed }, null, 2));

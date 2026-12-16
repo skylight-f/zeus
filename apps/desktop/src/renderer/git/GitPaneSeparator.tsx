@@ -7,6 +7,8 @@ const paneSizeChangeEvent = 'astra:git-pane-size-change';
 export function GitPaneSeparator(props: {
   name: string;
   label: string;
+  /** 与 label 同语言，用于双击恢复默认提示。 */
+  zh?: boolean;
   axis?: 'x' | 'y';
   /** 像素尺寸跨窗口保持相同宽度，比例用于等分阅读区。 */ unit?: 'px' | '%';
   initial: number;
@@ -92,7 +94,7 @@ export function GitPaneSeparator(props: {
       aria-valuemin={minimum}
       aria-valuemax={maximum}
       aria-valuenow={props.initial}
-      data-icon-tooltip={`${props.label} · 双击恢复默认`}
+      data-icon-tooltip={`${props.label}${props.zh ? ' · 双击恢复默认' : ' · Double-click to restore default'}`}
       onDoubleClick={() => apply(props.initial, true)}
       onPointerDown={(event) => {
         if (event.button !== 0) return;

@@ -275,7 +275,7 @@ function assertRepositoryPreflight() {
 }
 
 function inspectCommittedCandidateWhitespace(headSha) {
-  const baseTagResult = capture('git', ['describe', '--tags', '--match', `${astraDistribution.releaseTagPrefix}[0-9]*.[0-9]*.[0-9]*`, '--abbrev=0', headSha], true);
+  const baseTagResult = capture('git', ['describe', '--tags', '--abbrev=0', headSha], true);
   const baseTag = baseTagResult.stdout.trim();
   if (baseTagResult.status !== 0 || !versionFromReleaseTag(baseTag)) {
     throw new Error(`发布前无法确认候选提交的本地稳定基线：${baseTagResult.stderr.trim() || baseTagResult.stdout.trim() || 'missing'}`);

@@ -20,6 +20,8 @@ export const integrationCommandTypes = {
   zentaoInstancePasswordClear: 'integration.zentao_instance.password.clear',
   zentaoInstanceVerify: 'integration.zentao_instance.verify',
   zentaoTaskSync: 'integration.zentao_task.sync',
+  /** 日历转任务可直接创建禅道任务，不产生本地任务。 */
+  zentaoTaskCreate: 'integration.zentao_task.create',
   /** 禅道工时写入使用独立操作身份和耐久回执。 */
   zentaoTaskEffortRecord: 'integration.zentao_task.effort.record',
   telegramBotTokenPut: 'integration.telegram_bot_token.put',
@@ -96,6 +98,7 @@ export const integrationCommandRoutePolicy = {
     'DELETE /api/zentao-instances/:instanceId',
     'DELETE /api/zentao-instances/:instanceId/password',
     'POST /api/zentao-instances/:instanceId/sync-task',
+    'POST /api/zentao-instances/:instanceId/create-task',
     'PUT /api/security/secrets/telegram-bot-token',
     'DELETE /api/security/secrets/telegram-bot-token',
     'PUT /api/security/secrets/external-api-key',

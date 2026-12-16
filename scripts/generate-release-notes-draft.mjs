@@ -223,9 +223,9 @@ function git(args, options = {}) {
 
 function resolveBaseTag(rawValue) {
   const requested = rawValue?.trim();
-  const tag = requested || git(['describe', '--tags', '--abbrev=0', '--match', `${astraDistribution.releaseTagPrefix}[0-9]*`]);
+  const tag = requested || git(['describe', '--tags', '--abbrev=0']);
   if (!versionFromReleaseTag(tag)) {
-    throw new Error(`BASE_TAG 必须是稳定版本标签，例如 v0.1.9；当前值为 ${tag || 'empty'}。`);
+    throw new Error(`BASE_TAG 必须是稳定版本标签，例如 0.1.9；当前值为 ${tag || 'empty'}。`);
   }
   git(['rev-parse', '--verify', `${tag}^{commit}`]);
   return tag;

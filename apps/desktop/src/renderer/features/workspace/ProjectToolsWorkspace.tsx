@@ -33,6 +33,8 @@ interface ProjectToolsWorkspaceProps {
   gitClient?: ProjectGitWorkbenchProps['client'];
   /** 控件文案跟随应用语言。 */
   language: 'zh-CN' | 'en-US';
+  /** Git 内的 tl-design 控件沿用应用外观。 */
+  appearance: 'system' | 'light' | 'dark';
   /** 源码文件状态继续读取同一 Git 快照。 */
   onSnapshot(snapshot: ProjectGitWorkbenchSnapshot | null): void;
   /** 分支操作需要显示 Git 时只打开底栏。 */
@@ -188,6 +190,7 @@ function ProjectGitPanel(props: ProjectToolsWorkspaceProps) {
             project={props.project}
             client={props.gitClient}
             language={props.language}
+            appearance={props.appearance}
             updateRequest={updateRequest}
             onSnapshot={props.onSnapshot}
             onOpenPanel={props.onOpenGit}

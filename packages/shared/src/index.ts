@@ -856,6 +856,25 @@ export interface ZentaoTaskSyncRequest {
   estimate?: number;
 }
 
+/** 从表单直接创建禅道任务，不依赖 Astra 本地任务。 */
+export interface ZentaoTaskCreateRequest {
+  title: string;
+  description: string;
+  priority: TaskPriority;
+  defectCurrentState?: string;
+  defectReproductionSteps?: string;
+  defectExpectedOutcome?: string;
+  optimizationCurrentState?: string;
+  optimizationExpectedOutcome?: string;
+  projectId: string;
+  executionId: string;
+  estStarted?: string;
+  deadline?: string;
+  remoteType?: string;
+  /** 单位为小时，空值表示不提交预计工时。 */
+  estimate?: number;
+}
+
 /** 一次由当前禅道账号登记的工时，不使用 AI 运行时长推算。 */
 export interface ZentaoTaskEffortRequest {
   /** Astra 本地任务编号，远端编号由服务端关联解析。 */

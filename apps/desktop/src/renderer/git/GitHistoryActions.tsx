@@ -14,8 +14,9 @@ export interface GitHistoryDialogTarget {
 }
 
 /** 历史动作共用工作台确认和 Git 实际选项。 */
-export function GitHistoryDialog(props: { target: GitHistoryDialogTarget; projectId: string; onClose: () => void; onExecute: (action: ProjectGitHistoryAction, title: string) => Promise<boolean> }) {
+export function GitHistoryDialog(props: { zh: boolean; target: GitHistoryDialogTarget; projectId: string; onClose: () => void; onExecute: (action: ProjectGitHistoryAction, title: string) => Promise<boolean> }) {
   const { kind, repository, revision } = props.target;
+  const label = (cn: string, en: string) => (props.zh ? cn : en);
   const [mode, setMode] = useState<NonNullable<ProjectGitHistoryAction['mode']>>('mixed');
   const [plan, setPlan] = useState<GitRebasePlanEntry[]>([]);
   const [data, setData] = useState<ProjectGitLogInfo>();
@@ -39,7 +40,11 @@ export function GitHistoryDialog(props: { target: GitHistoryDialogTarget; projec
       active = false;
     };
   }, [kind, props.projectId, repository.id, revision]);
-  const title = { reset: 'Reset Current Branch to Here', interactive: 'Interactively Rebase from Here', revision: 'Repository at Revision' }[kind];
+  const title = {
+    reset: label('将当前分支重置到此处', 'Reset Current Branch to Here'),
+    interactive: label('从这里开始交互式变基', 'Interactively Rebase from Here'),
+    revision: label('指定版本的仓库', 'Repository at Revision'),
+  }[kind];
   /** 计划可覆盖长历史，标题通过 ID 直接定位。 */
   const summaries = useMemo(() => new Map(data?.commits?.map((commit) => [commit.hash, commit.subject])), [data]);
   const incomplete = plan.some((entry) => entry.action === 'reword' && !entry.message?.trim());
@@ -70,7 +75,7 @@ export function GitHistoryDialog(props: { target: GitHistoryDialogTarget; projec
     try {
       const completed = await props.onExecute({ type: 'history_edit', operation: kind, revision, expectedBranch: repository.snapshot.branch, expectedHeadSha: repository.snapshot.headSha, mode, plan }, title);
       if (completed) props.onClose();
-      else setError('See the Git workbench for the operation result.');
+      else setError(label('请到 Git 工作台查看操作结果。', 'See the Git workbench for the operation result.'));
     } finally {
       setBusy(false);
     }
@@ -89,21 +94,21 @@ export function GitHistoryDialog(props: { target: GitHistoryDialogTarget; projec
           {kind === 'reset' ? (
             <>
               <label>
-                Reset Type
+                {label('重置类型', 'Reset Type')}
                 <select value={mode} onChange={(event) => setMode(event.currentTarget.value as typeof mode)}>
-                  <option value="soft">Soft</option>
-                  <option value="mixed">Mixed</option>
-                  <option value="hard">Hard</option>
-                  <option value="keep">Keep</option>
+                  <option value="soft">{label('软重置', 'Soft')}</option>
+                  <option value="mixed">{label('混合重置', 'Mixed')}</option>
+                  <option value="hard">{label('硬重置', 'Hard')}</option>
+                  <option value="keep">{label('保留', 'Keep')}</option>
                 </select>
               </label>
               <p>
                 {
                   {
-                    soft: 'Move HEAD and preserve the index and working tree.',
-                    mixed: 'Move HEAD and reset the index. Keep working tree changes.',
-                    hard: 'Move HEAD and overwrite tracked changes in the index and working tree.',
-                    keep: 'Move HEAD and keep local changes when Git can do so.',
+                    soft: label('移动 HEAD，保留暂存区和工作区。', 'Move HEAD and preserve the index and working tree.'),
+                    mixed: label('移动 HEAD 并重置暂存区，保留工作区改动。', 'Move HEAD and reset the index. Keep working tree changes.'),
+                    hard: label('移动 HEAD，覆盖暂存区和工作区中已跟踪的改动。', 'Move HEAD and overwrite tracked changes in the index and working tree.'),
+                    keep: label('移动 HEAD，在 Git 允许时保留本地改动。', 'Move HEAD and keep local changes when Git can do so.'),
                   }[mode]
                 }
               </p>
@@ -113,14 +118,14 @@ export function GitHistoryDialog(props: { target: GitHistoryDialogTarget; projec
             <>
               {data.rebaseMerges ? (
                 <p className="git-rebase-merge-notice" role="status">
-                  Git will replay the individual commits and remove {data.rebaseMerges} {data.rebaseMerges === 1 ? 'merge commit' : 'merge commits'}.
+                  {label('Git 将逐个重放提交，并移除', 'Git will replay the individual commits and remove')} {data.rebaseMerges} {data.rebaseMerges === 1 ? label('个合并提交', 'merge commit') : label('个合并提交', 'merge commits')}.
                 </p>
               ) : null}
               <div className="git-rebase-plan">
                 {plan.map((entry, index) => (
                   <div key={entry.revision}>
                     <select
-                      aria-label={'Action for ' + entry.revision.slice(0, 8)}
+                      aria-label={label('操作：', 'Action for ') + entry.revision.slice(0, 8)}
                       value={entry.action}
                       disabled={busy}
                       onChange={(event) => {
@@ -136,15 +141,15 @@ export function GitHistoryDialog(props: { target: GitHistoryDialogTarget; projec
                     </select>
                     <code>{entry.revision.slice(0, 8)}</code>
                     <span data-icon-tooltip={summaries.get(entry.revision)}>{summaries.get(entry.revision)}</span>
-                    <Button unstyled type="button" aria-label="Move commit up" disabled={busy || index === 0} onClick={() => move(index, -1)}>
+                    <Button unstyled type="button" aria-label={label('上移提交', 'Move commit up')} disabled={busy || index === 0} onClick={() => move(index, -1)}>
                       ↑
                     </Button>
-                    <Button unstyled type="button" aria-label="Move commit down" disabled={busy || index === plan.length - 1} onClick={() => move(index, 1)}>
+                    <Button unstyled type="button" aria-label={label('下移提交', 'Move commit down')} disabled={busy || index === plan.length - 1} onClick={() => move(index, 1)}>
                       ↓
                     </Button>
                     {entry.action === 'reword' ? (
                       <textarea
-                        aria-label={'Commit message for ' + entry.revision.slice(0, 8)}
+                        aria-label={label('提交说明：', 'Commit message for ') + entry.revision.slice(0, 8)}
                         value={entry.message ?? ''}
                         rows={3}
                         maxLength={4096}
@@ -157,36 +162,40 @@ export function GitHistoryDialog(props: { target: GitHistoryDialogTarget; projec
                     ) : null}
                   </div>
                 ))}
-                {!plan.length ? <p role="status">No commits after the selected revision</p> : null}
+                {!plan.length ? <p role="status">{label('所选版本之后没有提交', 'No commits after the selected revision')}</p> : null}
               </div>
             </>
           ) : null}
           {kind === 'revision' && data ? (
             <div className="git-revision-browser">
               <aside>
-                <input autoFocus type="search" placeholder="Search paths" aria-label="Search paths" value={search} onChange={(event) => setSearch(event.currentTarget.value)} />
+                <input autoFocus type="search" placeholder={label('搜索路径', 'Search paths')} aria-label={label('搜索路径', 'Search paths')} value={search} onChange={(event) => setSearch(event.currentTarget.value)} />
                 <GitLogPathTree paths={data.paths ?? []} search={search.trim().toLocaleLowerCase()} selected={file ? [file] : []} onChange={() => {}} onOpen={setFile} />
               </aside>
-              <div aria-label="File at revision">
-                {file && data.revision ? <FilePreview zh={false} request={{ kind: 'project-git', projectId: props.projectId, repositoryId: repository.id, path: file, snapshotRef: data.revision }} /> : <p>Select a file</p>}
+              <div aria-label={label('指定版本的文件', 'File at revision')}>
+                {file && data.revision ? (
+                  <FilePreview zh={props.zh} request={{ kind: 'project-git', projectId: props.projectId, repositoryId: repository.id, path: file, snapshotRef: data.revision }} />
+                ) : (
+                  <p>{label('选择文件', 'Select a file')}</p>
+                )}
               </div>
             </div>
           ) : null}
-          {kind !== 'reset' && !data && !error ? <span role="status">Loading...</span> : null}
+          {kind !== 'reset' && !data && !error ? <span role="status">{label('加载中…', 'Loading...')}</span> : null}
           {error ? <p role="alert">{error}</p> : null}
         </main>
         <footer>
           {kind === 'interactive' && data ? (
             <Button variant="secondary" disabled={busy} onClick={() => setPlan((data.commits ?? []).map((commit) => ({ revision: commit.hash, action: 'pick' })))}>
-              Reset
+              {label('重置', 'Reset')}
             </Button>
           ) : null}
           <Button variant="secondary" disabled={busy} onClick={props.onClose}>
-            {kind === 'revision' ? 'Close' : 'Cancel'}
+            {kind === 'revision' ? label('关闭', 'Close') : label('取消', 'Cancel')}
           </Button>
           {kind !== 'revision' ? (
             <Button variant={kind === 'reset' && mode === 'hard' ? 'danger' : 'primary'} busy={busy} disabled={busy || (kind === 'interactive' && (!plan.length || incomplete))} onClick={execute}>
-              {kind === 'reset' ? 'Reset' : 'Start Rebase'}
+              {kind === 'reset' ? label('重置', 'Reset') : label('开始变基', 'Start Rebase')}
             </Button>
           ) : null}
         </footer>

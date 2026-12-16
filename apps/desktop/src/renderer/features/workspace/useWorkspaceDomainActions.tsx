@@ -38,6 +38,7 @@ import {
   renderTaskPushLayoutText,
   temporaryWorkspaceId,
   automationWorkspaceId,
+  type ZentaoTaskCreateRequest,
   type ThirdPartyTaskExtract,
   userFacingErrorCause,
   userFacingNetworkIssue,
@@ -180,6 +181,8 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
   const taskCreatePushTaskIdRef = useRef<string | null>(null);
   /** 同一草稿保存期间只接纳一次提交意图。 */
   const taskCreateSubmittingRef = useRef(false);
+  /** 仅禅道直建按内容签名复用写入身份，避免重复提交产生多个远端任务。 */
+  const zentaoCreateIdentityRef = useRef<{ signature: string; requestId: string } | null>(null);
   /** 后台发现与当前推送弹窗的仓库更新共用独立生命周期。 */
   const refreshTaskModelPushRepositories = useProjectRepositoryDiscovery(state);
   const {
@@ -1426,10 +1429,11 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
   }
 
   /** 跨项目入口允许选择目标，其余入口沿用当前项目。 */
-  function openTaskCreateModal(parentTaskId: string | null = null, preset?: { projectId?: string; taskType?: TaskType; chooseProject?: boolean }): void {
+  function openTaskCreateModal(parentTaskId: string | null = null, preset?: { projectId?: string; taskType?: TaskType; chooseProject?: boolean; allowZentaoOnly?: boolean }): void {
     taskCopyRevisionRef.current += 1;
     setTaskCopyLoading(false);
     setTaskCreateTeamId(null);
+    zentaoCreateIdentityRef.current = null;
     taskCreateReturnFocusRef.current = typeof document !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setTaskCreateForm({
       ...buildTaskCreateInitialForm(appShellSettings.appLanguage),
@@ -1610,7 +1614,7 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
   async function submitTaskCreateModal(event: FormEvent<HTMLFormElement>, pushAfterCreate = false): Promise<void> {
     event.preventDefault();
     if (taskCreateSubmittingRef.current) return;
-    if (taskCreateForm.chooseProject && !snapshot.projects.some((project) => project.id !== temporaryWorkspaceId && project.id === taskCreateForm.projectId)) {
+    if (taskCreateForm.chooseProject && !taskCreateForm.zentaoOnly && !snapshot.projects.some((project) => project.id !== temporaryWorkspaceId && project.id === taskCreateForm.projectId)) {
       setTaskCreateError(appShellSettings.appLanguage === 'zh-CN' ? '请选择目标项目。' : 'Select a target project.');
       return;
     }
@@ -1640,6 +1644,36 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
           setTaskCreateError('禅道登录已失效，请在设置中重新登录。');
           return;
         }
+      }
+      if (taskCreateForm.zentaoOnly) {
+        /** 仅禅道直建：表单内容即最终任务，不创建本地任务也不推送。 */
+        if (!zentao || !props.commandClient) {
+          setTaskCreateError('请选择完整的禅道目标并填写有效预计工时。');
+          return;
+        }
+        const input: ZentaoTaskCreateRequest = {
+          title: normalized.draft.title,
+          description: normalized.draft.description,
+          priority: normalized.draft.priority,
+          defectCurrentState: normalized.draft.defectCurrentState,
+          defectReproductionSteps: normalized.draft.defectReproductionSteps,
+          defectExpectedOutcome: normalized.draft.defectExpectedOutcome,
+          optimizationCurrentState: normalized.draft.optimizationCurrentState,
+          optimizationExpectedOutcome: normalized.draft.optimizationExpectedOutcome,
+          projectId: zentao.projectId,
+          executionId: zentao.executionId,
+          estStarted: zentao.estStarted,
+          deadline: zentao.deadline,
+          estimate: zentao.estimate === '' ? undefined : Number(zentao.estimate),
+        };
+        const signature = JSON.stringify(input);
+        const previous = zentaoCreateIdentityRef.current;
+        const identity = previous?.signature === signature ? previous : { signature, requestId: createSessionOperationId() };
+        zentaoCreateIdentityRef.current = identity;
+        await props.commandClient.createZentaoTask(zentao.instanceId, input, identity.requestId);
+        zentaoCreateIdentityRef.current = null;
+        closeTaskCreateModal();
+        return;
       }
       /** 创建成功与推送检查成功是独立事实，推送失败不重复创建。 */
       const created = await createProjectTaskFromDraft(normalized.draft, taskCreateForm.projectId, pushAfterCreate, zentao);

@@ -39,8 +39,8 @@ export function releaseTag(version) {
   return `${astraDistribution.releaseTagPrefix}${version}`;
 }
 
+/** 从标签尾部提取版本号，兼容改名前的旧标签，不绑定任何固定前缀。 */
 export function versionFromReleaseTag(tag) {
-  if (typeof tag !== 'string' || !tag.startsWith(astraDistribution.releaseTagPrefix)) return null;
-  const version = tag.slice(astraDistribution.releaseTagPrefix.length);
-  return /^\d+\.\d+\.\d+$/u.test(version) ? version : null;
+  if (typeof tag !== 'string') return null;
+  return /(\d+\.\d+\.\d+)$/u.exec(tag)?.[1] ?? null;
 }

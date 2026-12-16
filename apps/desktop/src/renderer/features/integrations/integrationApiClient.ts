@@ -7,6 +7,7 @@ import type {
   ZentaoRemoteKind,
   ZentaoStoryDetail,
   ZentaoTaskSyncRequest,
+  ZentaoTaskCreateRequest,
   ZentaoTaskEffortRequest,
   ZentaoTaskEffortsResult,
 } from '@astra/shared';
@@ -26,6 +27,7 @@ import type {
   ZentaoRemoteProductSummary,
   ZentaoRemoteProjectSummary,
   ZentaoTaskSyncResult,
+  ZentaoTaskCreateResult,
 } from './integrationContracts.js';
 import { jsonRequest, AstraApiError, type LocalApiTransport } from '../../transport/localApiTransport.js';
 import { buildIntegrationCommandRequest, integrationClientCommandTypes } from './integrationCommandClient.js';
@@ -74,6 +76,8 @@ export interface IntegrationApiClient {
   loadZentaoItem: (instanceId: string, kind: ZentaoRemoteKind, objectId: string) => Promise<ZentaoRemoteItemDetail>;
   loadZentaoStory: (instanceId: string, objectId: string) => Promise<ZentaoStoryDetail>;
   syncTaskToZentao: (instanceId: string, input: ZentaoTaskSyncRequest) => Promise<ZentaoTaskSyncResult>;
+  /** 从表单直建禅道任务；requestId 是本次提交的稳定去重身份。 */
+  createZentaoTask: (instanceId: string, input: ZentaoTaskCreateRequest, requestId: string) => Promise<ZentaoTaskCreateResult>;
   /** 读取已关联任务的禅道工时，不传任意远端身份。 */
   loadZentaoTaskEfforts: (instanceId: string, taskId: string) => Promise<ZentaoTaskEffortsResult>;
   /** 当前账号显式提交一次工时登记。 */
@@ -153,8 +157,9 @@ export function createIntegrationApiClient(transport: LocalApiTransport): Integr
     method: 'POST' | 'PUT' | 'DELETE',
     suffix: string,
     value: TInput,
+    retentionKey?: string,
   ) => {
-    const key = 'taskId' in value ? `zentao:${instanceId}:${operation}:${String(value.taskId)}` : null;
+    const key = retentionKey ?? ('taskId' in value ? `zentao:${instanceId}:${operation}:${String(value.taskId)}` : null);
     try {
       return await retainedCommand(
         key,
@@ -278,6 +283,8 @@ export function createIntegrationApiClient(transport: LocalApiTransport): Integr
     loadZentaoItem: (instanceId, kind, objectId) => zentaoRead(`${zentaoInstancePath(instanceId)}/items/${encodeURIComponent(kind)}/${encodeURIComponent(objectId)}`),
     loadZentaoStory: (instanceId, objectId) => zentaoRead(`${zentaoInstancePath(instanceId)}/stories/${encodeURIComponent(objectId)}`),
     syncTaskToZentao: (instanceId, input) => zentaoCommand(instanceId, integrationClientCommandTypes.zentaoTaskSync, 'task_sync', 'POST', '/sync-task', input) as ReturnType<IntegrationApiClient['syncTaskToZentao']>,
+    createZentaoTask: (instanceId, input, requestId) =>
+      zentaoCommand(instanceId, integrationClientCommandTypes.zentaoTaskCreate, 'task_create', 'POST', '/create-task', input, `zentao:${instanceId}:task_create:${requestId}`) as ReturnType<IntegrationApiClient['createZentaoTask']>,
     loadZentaoTaskEfforts: (instanceId, taskId) => zentaoRead(`${zentaoInstancePath(instanceId)}/tasks/${encodeURIComponent(taskId)}/efforts`),
     recordZentaoTaskEffort: (instanceId, input) =>
       zentaoCommand(instanceId, integrationClientCommandTypes.zentaoTaskEffortRecord, 'task_effort_record', 'POST', `/tasks/${encodeURIComponent(input.taskId)}/efforts`, input) as ReturnType<IntegrationApiClient['recordZentaoTaskEffort']>,

@@ -409,7 +409,7 @@ export function PushDialog(props: PushDialogProps) {
                 ) : null}
               </div>
             </section>
-            <GitPaneSeparator name="push-sidebar" label={props.zh ? '调整仓库与文件面板宽度' : 'Resize repository and file panels'} initial={54} min={30} max={72} />
+            <GitPaneSeparator name="push-sidebar" label={props.zh ? '调整仓库与文件面板宽度' : 'Resize repository and file panels'} zh={props.zh} initial={54} min={30} max={72} />
             <section className="git-push-files" aria-label={props.zh ? '推送文件' : 'Push files'} aria-busy={!diff && !previewError && !!active.sourceBranch && !!active.remote}>
               <header>
                 <strong>{repository?.name ?? active.repositoryId}</strong>

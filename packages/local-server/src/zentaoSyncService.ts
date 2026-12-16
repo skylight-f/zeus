@@ -15,6 +15,7 @@ import {
   type ZentaoRemoteProjectSummary,
   type ZentaoTaskSyncLink,
   type ZentaoTaskSyncRequest,
+  type ZentaoTaskCreateRequest,
   type ZentaoStoryDetail,
   type ZentaoInstanceRecord,
   type ZentaoTaskEffort,
@@ -50,6 +51,8 @@ export interface ZentaoSyncService {
   getItem(instanceId: string, kind: ZentaoRemoteKind, objectId: string): Promise<ZentaoRemoteItemDetail>;
   getStory(instanceId: string, objectId: string): Promise<ZentaoStoryDetail>;
   pushTask(instanceId: string, input: ZentaoTaskSyncRequest, task: AstraTaskRecord): Promise<ZentaoRemoteWriteResult>;
+  /** 从表单直建禅道任务，不依赖本地任务。 */
+  createTask(instanceId: string, input: ZentaoTaskCreateRequest): Promise<ZentaoRemoteWriteResult>;
   /** 根据本地受控关联读取禅道工时汇总和日志。 */
   getEfforts(instanceId: string, task: AstraTaskRecord): Promise<ZentaoTaskEffortsResult>;
   /** 为已关联的禅道任务登记一次实际工时。 */
@@ -296,7 +299,7 @@ export function createZentaoSyncService(options: { credentials: ZentaoCredential
       if (input.kind === 'task') {
         if (!remoteId && !executionId) throw syncError('ASTRA_ZENTAO_EXECUTION_REQUIRED', '创建禅道任务前必须选择执行。', 400);
         path = remoteId ? `/tasks/${encodeURIComponent(remoteId)}` : `/executions/${encodeURIComponent(executionId!)}/tasks`;
-        body = taskPayload(task, { ...input, projectId, executionId });
+        body = buildZentaoTaskPayload(task, { ...input, projectId, executionId });
         if (remoteId && input.remoteType === undefined) delete body.type;
         if (!remoteId) {
           /** 新建任务默认指派给当前验证账号。 */
@@ -354,24 +357,75 @@ export function createZentaoSyncService(options: { credentials: ZentaoCredential
         },
       };
     },
+    async createTask(instanceId, input) {
+      validateZentaoTaskCreateInput(input);
+      const projectId = requireId(input.projectId, '禅道项目');
+      const executionId = requireId(input.executionId, '禅道执行');
+      const payload = buildZentaoTaskPayload(input, input);
+      /** 新建任务默认指派给当前验证账号，与本地同步保持一致。 */
+      const instance = await options.credentials.get(instanceId);
+      payload.assignedTo = instance?.account;
+      const response = await successfulRequest(instanceId, `/executions/${encodeURIComponent(executionId)}/tasks`, 'POST', payload);
+      const objectId = extractObjectId(response.payload, 'task');
+      if (!objectId) throw syncError('ASTRA_ZENTAO_OBJECT_ID_MISSING', '禅道已响应，但未返回对象编号，请先在禅道核对写入结果。', 502);
+      const remote = normalizeSummary('task', unwrapRecord(response.payload), response.instance, objectId) ?? {
+        kind: 'task',
+        objectId,
+        title: input.title,
+        status: '已创建',
+        priority: String(remotePriority(input.priority)),
+        sourceUrl: buildSourceUrl(response.instance, 'task', objectId),
+        projectId,
+        executionId,
+        updatedAt: now(),
+      };
+      const syncedAt = now();
+      return {
+        mode: 'created',
+        remote,
+        link: {
+          instanceId,
+          kind: 'task',
+          objectId,
+          sourceUrl: remote.sourceUrl,
+          projectId,
+          executionId,
+          remoteTitle: remote.title || input.title,
+          remoteUpdatedAt: remote.updatedAt,
+          lastSyncedAt: syncedAt,
+        },
+      };
+    },
   };
 }
 
-function taskPayload(task: AstraTaskRecord, input: ZentaoTaskSyncRequest & { projectId: string; executionId?: string }): Record<string, unknown> {
+/** 禅道任务正文与优先级字段，本地任务与表单草稿共用同一请求体构造。 */
+type ZentaoTaskPayloadFields = {
+  title: string;
+  description: string;
+  priority: string;
+  defectCurrentState?: string;
+  defectReproductionSteps?: string;
+  defectExpectedOutcome?: string;
+  optimizationCurrentState?: string;
+  optimizationExpectedOutcome?: string;
+};
+
+function buildZentaoTaskPayload(source: ZentaoTaskPayloadFields, input: { remoteType?: string; projectId: string; executionId?: string; estStarted?: string; deadline?: string; estimate?: number }): Record<string, unknown> {
   const payload: Record<string, unknown> = {
-    name: task.title,
+    name: source.title,
     desc: [
-      task.description,
-      task.defectCurrentState ? `缺陷现象：\n${task.defectCurrentState}` : '',
-      task.defectReproductionSteps ? `重现步骤：\n${task.defectReproductionSteps}` : '',
-      task.defectExpectedOutcome ? `期望结果：\n${task.defectExpectedOutcome}` : '',
-      task.optimizationCurrentState ? `优化现状：\n${task.optimizationCurrentState}` : '',
-      task.optimizationExpectedOutcome ? `优化目标：\n${task.optimizationExpectedOutcome}` : '',
+      source.description,
+      source.defectCurrentState ? `缺陷现象：\n${source.defectCurrentState}` : '',
+      source.defectReproductionSteps ? `重现步骤：\n${source.defectReproductionSteps}` : '',
+      source.defectExpectedOutcome ? `期望结果：\n${source.defectExpectedOutcome}` : '',
+      source.optimizationCurrentState ? `优化现状：\n${source.optimizationCurrentState}` : '',
+      source.optimizationExpectedOutcome ? `优化目标：\n${source.optimizationExpectedOutcome}` : '',
     ]
       .filter(Boolean)
       .join('\n\n'),
     type: input.remoteType?.trim() || 'devel',
-    pri: remotePriority(task.priority),
+    pri: remotePriority(source.priority),
     project: input.projectId,
   };
   if (input.executionId) payload.execution = input.executionId;
@@ -704,6 +758,19 @@ function readTaskZentaoLink(sourceContextJson: string): ReturnType<typeof parseZ
   } catch {
     return null;
   }
+}
+
+/** 直建禅道任务时校验表单目标，日期与工时规则和同步流程一致。 */
+export function validateZentaoTaskCreateInput(input: ZentaoTaskCreateRequest): void {
+  if (!input.title.trim()) throw syncError('ASTRA_ZENTAO_CREATE_INPUT_INVALID', '任务标题不能为空。', 400);
+  if (!input.projectId.trim() || !input.executionId.trim()) throw syncError('ASTRA_ZENTAO_CREATE_INPUT_INVALID', '请选择完整的禅道项目和执行。', 400);
+  if (!/^\d+$/u.test(input.projectId.trim()) || !/^\d+$/u.test(input.executionId.trim())) throw syncError('ASTRA_ZENTAO_ID_INVALID', '禅道目标编号无效。', 400);
+  for (const value of [input.estStarted, input.deadline, input.remoteType]) {
+    if (value !== undefined && typeof value !== 'string') throw syncError('ASTRA_ZENTAO_CREATE_INPUT_INVALID', '禅道日期和任务类型必须为文本。', 400);
+  }
+  if (input.estStarted && !/^\d{4}-\d{2}-\d{2}$/u.test(input.estStarted)) throw syncError('ASTRA_ZENTAO_DATE_INVALID', '预计开始日期格式无效。', 400);
+  if (input.deadline && !/^\d{4}-\d{2}-\d{2}$/u.test(input.deadline)) throw syncError('ASTRA_ZENTAO_DATE_INVALID', '截止日期格式无效。', 400);
+  if (input.estimate !== undefined && (typeof input.estimate !== 'number' || !Number.isFinite(input.estimate) || input.estimate < 0)) throw syncError('ASTRA_ZENTAO_HOURS_INVALID', '预计工时必须为非负数，单位为小时。', 400);
 }
 
 /** 在远端写入标记之前检查同步字段，错误输入可以安全修正后再提交。 */
