@@ -92,8 +92,19 @@ export async function readDingTalkAccounts(signal?: AbortSignal): Promise<Person
   }
 }
 
-type SourceEvent = Omit<PersonalScheduleEvent, 'stage'> & { isMeeting: boolean };
+type SourceEvent = Omit<PersonalScheduleEvent, 'stage'> & { isMeeting: boolean; selfDeclined: boolean };
 type ScheduleRange = NonNullable<PersonalScheduleSnapshot['range']>;
+
+/** 参会对日程的拒绝只体现在当前用户的参会响应上，日程本身的 status 仍是 confirmed。 */
+function declinedBySelf(source: Record<string, unknown>): boolean {
+  if (!Array.isArray(source.attendees)) return false;
+  for (const value of source.attendees) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
+    const attendee = value as Record<string, unknown>;
+    if (attendee.self === true && string(attendee.responseStatus).toLowerCase() === 'declined') return true;
+  }
+  return false;
+}
 
 function eventTime(value: unknown): { value: string; allDay: boolean } {
   const fields = typeof value === 'string' ? { dateTime: value } : record(value);
@@ -126,6 +137,7 @@ function normalizeEvent(value: unknown): SourceEvent {
     location: string(location).slice(0, 2048),
     sourceStatus: rawStatus === 'cancelled' || rawStatus === 'canceled' ? 'cancelled' : 'available',
     isMeeting,
+    selfDeclined: declinedBySelf(source),
   };
 }
 

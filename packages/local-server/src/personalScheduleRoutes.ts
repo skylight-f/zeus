@@ -10,6 +10,7 @@ import { restartDwsEventBusForConsumer, stopStaleDwsEventBus } from './dingTalkE
 interface CachedScheduleEvent extends PersonalScheduleEvent {
   isMeeting?: boolean;
   stageManuallySet?: true;
+  selfDeclined?: true;
 }
 
 interface CachedSchedule {
@@ -52,11 +53,23 @@ function overlapsRange(event: PersonalScheduleEvent, range: ReturnType<typeof ca
   return start < Date.parse(range.end) && end > Date.parse(range.start);
 }
 
-function visibleEvent({ stageManuallySet, isMeeting, ...event }: CachedScheduleEvent, now: number): PersonalScheduleEvent {
+function visibleEvent(event: CachedScheduleEvent, now: number): PersonalScheduleEvent {
+  const visible: PersonalScheduleEvent = {
+    id: event.id,
+    sourceId: event.sourceId,
+    seriesId: event.seriesId,
+    title: event.title,
+    start: event.start,
+    end: event.end,
+    allDay: event.allDay,
+    location: event.location,
+    sourceStatus: event.sourceStatus,
+    stage: event.stage,
+  };
   // 旧缓存已经能区分手动设置的非默认状态，新写入也记录显式选择的「待跟进」。
-  if (stageManuallySet || event.stage !== 'todo' || event.sourceStatus !== 'available' || !isMeeting) return event;
+  if (event.stageManuallySet || event.stage !== 'todo' || event.sourceStatus !== 'available' || !event.isMeeting) return visible;
   const endsAt = Date.parse(event.end.length === 10 ? `${event.end}T00:00:00` : event.end);
-  return endsAt <= now ? { ...event, stage: 'done' } : event;
+  return endsAt <= now ? { ...visible, stage: 'done' } : visible;
 }
 
 function mergeSchedule(previous: CachedSchedule, incoming: Awaited<ReturnType<typeof readPrimaryDingTalkCalendar>>, range: ReturnType<typeof calendarRange>, cancellations: ReadonlySet<string>): CachedSchedule {
@@ -71,6 +84,7 @@ function mergeSchedule(previous: CachedSchedule, incoming: Awaited<ReturnType<ty
       id: event.id === event.sourceId && matchingTime ? matchingTime.id : event.id,
       stage: previousOccurrence?.stage ?? 'todo',
       stageManuallySet: previousOccurrence?.stageManuallySet,
+      selfDeclined: event.selfDeclined ? true : undefined,
     };
   });
   for (const event of oldEvents.values()) {
@@ -101,7 +115,7 @@ export function registerPersonalScheduleRoutes(options: { server: FastifyInstanc
   const cancellations = new Set<string>();
   const snapshot = (): PersonalScheduleSnapshot => {
     const now = Date.now();
-    return { account, ...cache, events: cache.events.map((event) => visibleEvent(event, now)), connected, syncing: inFlight !== null, error };
+    return { account, ...cache, events: cache.events.filter((event) => !event.selfDeclined).map((event) => visibleEvent(event, now)), connected, syncing: inFlight !== null, error };
   };
 
   function writeCache(profile: string, update: (previous: CachedSchedule) => CachedSchedule): Promise<void> {

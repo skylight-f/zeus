@@ -9,11 +9,12 @@ import { Button } from '../../ui/Button.js';
 import { SettingsModelSelect } from '../../settings/SettingsModelSelect.js';
 import { FormDialog } from '../../ui/FormDialog.js';
 import { DwsCliSetup } from '../../settings/DwsCliSetup.js';
+import { DwsCliAuth } from '../../settings/DwsCliAuth.js';
 import type { PersonalScheduleApiClient } from '../schedule/personalScheduleApiClient.js';
 import { sourceLabel, defaultPreferences, preferenceKey, replyStyles, type Preferences } from './messageAssistantModel.js';
 
 export type AccountReader =
-  | (Pick<PersonalScheduleApiClient, 'loadPersonalScheduleAccounts' | 'loadDwsCliStatus' | 'installDwsCli' | 'cancelDwsCliInstall'> &
+  | (Pick<PersonalScheduleApiClient, 'loadPersonalScheduleAccounts' | 'loadDwsCliStatus' | 'installDwsCli' | 'cancelDwsCliInstall' | 'loadDwsCliAuthStatus' | 'startDwsCliAuth' | 'cancelDwsCliAuth'> &
       Pick<MessageAssistantApiClient, 'loadMessageModels' | 'clearReplyHabits' | 'loadMessageAutoReply' | 'saveMessageAutoReply'>)
   | null;
 const sections = ['account', 'filter', 'autoReply', 'reply', 'sources', 'alerts', 'privacy'] as const;
@@ -45,6 +46,8 @@ export function MessageAssistantSettings({
   const [accounts, setAccounts] = useState<PersonalScheduleAccount[]>(source?.account ? [source.account] : []);
   const [notice, setNotice] = useState('');
   const [cliMissing, setCliMissing] = useState(false);
+  const [showAuth, setShowAuth] = useState(false);
+  const [autoAuth, setAutoAuth] = useState(false);
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(false);
   const [autoReply, setAutoReply] = useState<MessageAutoReplySettings | null>(null);
@@ -58,9 +61,11 @@ export function MessageAssistantSettings({
           name: rule.name.trim(),
           keywords: rule.keywords.map((keyword) => keyword.trim()).filter(Boolean),
           reply: rule.reply.trim(),
+          ...(rule.match === 'ai' ? { intent: (rule.intent ?? '').trim() } : {}),
         })),
       }
     : null;
+  const autoReplyNeedsModel = Boolean(preparedAutoReply?.enabled && preparedAutoReply.rules.some((rule) => rule.enabled && rule.match === 'ai') && !prefs.model.trim());
   useEffect(() => {
     if (!client) return;
     let active = true;
@@ -79,11 +84,13 @@ export function MessageAssistantSettings({
   function change(update: Partial<Preferences>) {
     setPrefs((old) => ({ ...old, ...update }));
   }
-  async function checkAccounts() {
+  async function checkAccounts(autoStartAuth = false) {
     if (!client) return;
     setLoading(true);
     setNotice('');
     setCliMissing(false);
+    setShowAuth(false);
+    setAutoAuth(autoStartAuth);
     setAccounts([]);
     try {
       const result = await client.loadPersonalScheduleAccounts();
@@ -92,9 +99,11 @@ export function MessageAssistantSettings({
         setNotice(zh ? '未找到钉钉 DWS CLI。' : 'DingTalk DWS CLI not found.');
       } else if (result.error) {
         setNotice(zh ? '读取失败，请检查 DWS 登录。' : 'Check your DWS sign-in.');
+        setShowAuth(result.error === 'profiles_unavailable');
       } else {
         setAccounts(result.accounts);
-        if (!result.accounts.length) setNotice(zh ? '没有已登录账号，请先运行 dws auth login。' : 'No accounts. Run dws auth login first.');
+        setShowAuth(result.accounts.length === 0);
+        if (!result.accounts.length) setNotice(zh ? '还没有授权钉钉账号，请先完成钉钉授权。' : 'No authorized DingTalk account yet. Complete authorization first.');
         else if (prefs.profile && !result.accounts.some((item) => item.profile === prefs.profile)) setNotice(zh ? '之前选择的账号不可用，请重新选择。' : 'The previous account is unavailable. Select another account.');
       }
     } catch {
@@ -133,13 +142,15 @@ export function MessageAssistantSettings({
       zh={zh}
       busy={loading}
       onClose={onClose}
-      submitDisabled={!client || !source || !preparedAutoReply || !validMessageAutoReplySettings(preparedAutoReply) || (prefs.automatic && !prefs.model) || (prefs.listening && (!prefs.profile || (!prefs.direct && !prefs.mentions)))}
+      submitDisabled={
+        !client || !source || !preparedAutoReply || !validMessageAutoReplySettings(preparedAutoReply) || autoReplyNeedsModel || (prefs.automatic && !prefs.model) || (prefs.listening && (!prefs.profile || (!prefs.direct && !prefs.mentions)))
+      }
       submitLabel={
         prefs.listening && !source?.settings.listening ? (zh ? '保存并开始监听' : 'Save and listen') : !prefs.listening && source?.settings.listening ? (zh ? '保存并停止监听' : 'Save and stop') : zh ? '保存偏好' : 'Save preferences'
       }
       onSubmit={async (event) => {
         event.preventDefault();
-        if (!client || !preparedAutoReply || !validMessageAutoReplySettings(preparedAutoReply)) return;
+        if (!client || !preparedAutoReply || autoReplyNeedsModel || !validMessageAutoReplySettings(preparedAutoReply)) return;
         setLoading(true);
         try {
           localStorage.setItem(preferenceKey, JSON.stringify({ ...prefs, ...defaultMessageAiSettings, listening: false, profile: '' }));
@@ -174,11 +185,18 @@ export function MessageAssistantSettings({
                 {zh ? '个人钉钉' : 'DingTalk'} · {source ? sourceLabel(source.state, zh) : '…'}
               </strong>
               <p>{zh ? '读取本机 DWS 账号。切换账号会切换收件箱，不影响日程。' : 'List local DWS accounts without reading chats or changing your calendar account.'}</p>
-              <Button disabled={!client} busy={loading} onClick={checkAccounts}>
+              <Button disabled={!client} busy={loading} onClick={() => void checkAccounts()}>
                 {zh ? '读取钉钉账号' : 'List accounts'}
               </Button>
               {!client && <p>{zh ? '后台服务未连接' : 'Local service offline'}</p>}
-              {cliMissing && client ? <DwsCliSetup client={client} zh={zh} onReady={checkAccounts} /> : <div role="status">{notice}</div>}
+              {cliMissing && client ? (
+                <DwsCliSetup client={client} zh={zh} onReady={() => void checkAccounts(true)} />
+              ) : (
+                <>
+                  <div role="status">{notice}</div>
+                  {showAuth && client ? <DwsCliAuth client={client} zh={zh} autoStart={autoAuth} onAuthorized={() => void checkAccounts()} /> : null}
+                </>
+              )}
               {accounts.length > 0 &&
                 row(
                   zh ? '收件箱账号' : 'Account',
@@ -215,14 +233,11 @@ export function MessageAssistantSettings({
           {section === 'autoReply' && (
             <>
               {autoReply ? (
-                <AutoReplySettings zh={zh} value={autoReply} onChange={setAutoReply} />
+                <AutoReplySettings zh={zh} value={autoReply} model={prefs.model} onConfigureModel={() => setSection('reply')} onChange={setAutoReply} />
               ) : autoReplyFailed ? (
                 <p role="alert">{zh ? '读取自动回复设置失败，请重新打开设置。' : 'Could not load auto-reply settings. Reopen settings and retry.'}</p>
               ) : (
                 <p>{zh ? '正在读取自动回复设置…' : 'Loading auto-reply settings…'}</p>
-              )}
-              {preparedAutoReply && !validMessageAutoReplySettings(preparedAutoReply) && (
-                <p role="alert">{zh ? '请完善自动回复规则：至少填写一个关键字和回复内容；正则需有效且不超过 200 字。' : 'Complete every rule with at least one keyword and a reply. Regex patterns must be valid and under 200 characters.'}</p>
               )}
             </>
           )}

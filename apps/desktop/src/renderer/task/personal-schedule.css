@@ -500,9 +500,19 @@
   border: 1px solid var(--astra-product-line);
   border-radius: 7px;
 }
-.ps-modal input {
-  accent-color: var(--ps-accent);
+.ps-modal input:not([type='checkbox']) {
   flex: 1;
+}
+.ps-modal input[type='checkbox'] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--ps-accent);
+  cursor: pointer;
+}
+.ps-modal input[type='checkbox']:disabled {
+  cursor: default;
 }
 .ps .ps-modal button {
   white-space: nowrap;
@@ -527,8 +537,19 @@
   border-top: 1px solid var(--plan-line);
 }
 .ps-choices > .ps-line {
-  padding: 10px 1px;
+  padding: 10px 4px;
   border-bottom: 1px solid var(--plan-line);
+}
+.ps-modal label.ps-line {
+  gap: 10px;
+  cursor: pointer;
+}
+.ps-modal label.ps-line:has(input:disabled) {
+  cursor: default;
+  color: var(--ps-muted);
+}
+.ps-modal label.ps-line small.ps-right {
+  display: inline;
 }
 @container (max-width:1010px) {
   .ps-frame {

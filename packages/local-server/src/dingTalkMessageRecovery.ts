@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { homedir } from 'node:os';
-import type { MessageSourceSettings } from '@astra/shared';
+import { isIgnoredDingTalkServiceConversation, type MessageSourceSettings } from '@astra/shared';
 import { findDingTalkCli } from './dingTalkCalendarSource.js';
 import { parseDingTalkEvent, type IncomingMessage } from './dingTalkMessageSource.js';
 
@@ -36,7 +36,7 @@ export async function recoverDingTalkMessages(settings: MessageSourceSettings, s
   const recent = (await read('chat', '+recent-conversations', ...range)).data;
   if (!Array.isArray(recent?.conversations)) throw new Error('会话目录不可用');
   const conversations = new Map(recent.conversations.map((c) => [c.conversationId, c]));
-  const direct = settings.direct ? recent.conversations.filter((c) => c.type === 'direct' && c.conversationId) : [];
+  const direct = settings.direct ? recent.conversations.filter((c) => c.type === 'direct' && c.conversationId && !isIgnoredDingTalkServiceConversation(c.name)) : [];
   let complete = recent.complete === true && direct.length <= 15;
   const collected: IncomingMessage[] = [];
   const search = async (id?: string) => {
@@ -45,6 +45,7 @@ export async function recoverDingTalkMessages(settings: MessageSourceSettings, s
       if (!response.complete || !Array.isArray(response.messages)) complete = false;
       for (const m of response.messages ?? []) {
         if (typeof m.conversationId !== 'string' || (id ? m.conversationId !== id : conversations.get(m.conversationId)?.type === 'direct')) continue;
+        if (isIgnoredDingTalkServiceConversation(conversations.get(m.conversationId)?.name ?? '')) continue;
         if (!m.senderId) {
           complete = false;
           continue;

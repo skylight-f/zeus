@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { MessageAiSettings, MessageInbox, MessageEdits, MessageInput, MessageThread, MessageSourceSettings, DingTalkContact } from '@astra/shared';
+import type { MessageAiSettings, MessageInbox, MessageDraftImage, MessageEdits, MessageInput, MessageThread, MessageSourceSettings, DingTalkContact } from '@astra/shared';
 import type { WorkspacePageProps } from '../workspace/workspaceContracts.js';
 import type { MessageAssistantApiClient } from './messageAssistantApiClient.js';
 
@@ -150,6 +150,17 @@ export function useMessageInbox(client: MessageAssistantApiClient | null, subscr
     }
     await refresh();
   }
+  async function setPriority(item: MessageThread, sequence: number, priority: NonNullable<MessageThread['analysis']>['priority']) {
+    if (!client || !data) return;
+    await pending.current;
+    try {
+      await client.setMessagePriority(item.id, data.settings.profile, sequence, priority);
+      setError(null);
+    } catch {
+      setError('write');
+    }
+    await refresh();
+  }
   async function configure(input: MessageSourceSettings & { ai: MessageAiSettings }) {
     if (!client) throw new Error('消息服务未连接');
     await pending.current;
@@ -173,5 +184,20 @@ export function useMessageInbox(client: MessageAssistantApiClient | null, subscr
     await pending.current;
     if (edits.current.has(id)) throw new Error('请先保存草稿');
   }, []);
-  return { flush, data, error, analyze, save, remove, refresh, add, startChat, configure, recover };
+  async function addImages(item: MessageThread, images: Array<{ name: string; base64: string }>): Promise<MessageDraftImage[]> {
+    if (!data || !client) throw new Error('消息服务未连接');
+    await pending.current;
+    const result = await client.addDraftImages(item.id, data.settings.profile, images);
+    setData((prev) => prev && { ...prev, threads: prev.threads.map((thread) => (thread.id === item.id ? { ...thread, draftImages: result.images } : thread)) });
+    await refresh();
+    return result.images;
+  }
+  async function removeImage(item: MessageThread, imageId: string): Promise<MessageDraftImage[]> {
+    if (!data || !client) throw new Error('消息服务未连接');
+    const result = await client.removeDraftImage(item.id, data.settings.profile, imageId);
+    setData((prev) => prev && { ...prev, threads: prev.threads.map((thread) => (thread.id === item.id ? { ...thread, draftImages: result.images } : thread)) });
+    await refresh();
+    return result.images;
+  }
+  return { flush, data, error, analyze, save, remove, refresh, add, startChat, configure, recover, addImages, removeImage, setPriority };
 }

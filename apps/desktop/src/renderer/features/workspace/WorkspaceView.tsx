@@ -1614,6 +1614,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                     onOpenSource={async (url) => (await openThirdPartyTaskExternalInMain({ astra: globalThis.window.astra, url })).opened}
                     onOpen={openPlannedTask}
                     onContinue={continuePlannedTask}
+                    onDeleteTask={(taskId) => void deleteTaskWithRelationshipStrategy(taskId, { childStrategy: 'make_roots' })}
                     onUpdateContent={updateTaskContent}
                     onUpdateRelationship={domainActions.updateTaskRelationships}
                   />

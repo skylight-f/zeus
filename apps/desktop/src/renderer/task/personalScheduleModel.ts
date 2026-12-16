@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { taskScheduleDay, type ZentaoInstanceRecord, type ZentaoPlanItem } from '@astra/shared';
+import { taskScheduleDay, type ZentaoInstanceRecord, type ZentaoLinkKind, type ZentaoPlanItem } from '@astra/shared';
 import type { PlanItem, PlanKind } from './taskPlanModel.js';
 
 export type Project = { id: string; name: string };
@@ -21,7 +21,7 @@ export type Allocation = { item: ScheduleItem; work: Work[] };
 export type ScheduleData = { limit: number; ignored: Record<string, string>; entries: Record<string, Allocation> };
 export const sharedWork = ':integration';
 const key = 'astra:personal-schedule:v1';
-const empty = (): ScheduleData => ({ limit: 6, ignored: {}, entries: {} });
+const empty = (): ScheduleData => ({ limit: 8, ignored: {}, entries: {} });
 const dictionary = (v: unknown) => v != null && typeof v === 'object' && !Array.isArray(v);
 function readSchedule(): ScheduleData {
   const raw = window.localStorage.getItem(key);
@@ -89,6 +89,7 @@ export function buildScheduleItems(
   completed: string,
   data: ScheduleData,
   zh: boolean,
+  confirmedKinds: Readonly<Record<ZentaoLinkKind, boolean>>,
 ) {
   const result = new Map<string, ScheduleItem>();
   const day = (date?: string) => (date ? (taskScheduleDay(date) ?? undefined) : undefined);
@@ -143,9 +144,12 @@ export function buildScheduleItems(
       complete: ['closed', 'done', 'cancel', 'resolved'].includes(r.status) || Boolean(existing?.complete),
     });
   }
-  // 远端切换查询范围或临时失败时，仍计入本人主动安排的远端工作。
+  // 远端成功返回且完整时，缺失的远端事项不再回填；读取失败、未完成或被截断时保留本地已安排记录。
   for (const { item } of Object.values(data.entries)) {
-    if (!result.has(item.id) && item.id.startsWith(identity.prefix(instance))) result.set(item.id, item);
+    if (result.has(item.id) || !item.id.startsWith(identity.prefix(instance))) continue;
+    const remoteKind: ZentaoLinkKind = item.kind === 'requirement' ? 'story' : item.kind === 'defect' ? 'bug' : 'task';
+    if (confirmedKinds[remoteKind]) continue;
+    result.set(item.id, item);
   }
   return [...result.values()];
 }

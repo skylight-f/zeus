@@ -7,12 +7,14 @@ import type {
   MessageAutoReplySettings,
   MessageInput,
   MessageInbox,
+  MessageAnalysis,
   MessageEdits,
   MessageHistory,
   MessageSourceSettings,
   MessageSourceSnapshot,
   DingTalkContact,
   ContactSearchResult,
+  MessageDraftImage,
 } from '@astra/shared';
 import { jsonRequest, type LocalApiTransport } from '../../transport/localApiTransport.js';
 
@@ -28,13 +30,18 @@ export interface MessageAssistantApiClient {
   recoverMessages(profile: string): Promise<MessageSourceSnapshot>;
   loadMessageSource(): Promise<MessageSourceSnapshot>;
   analyzeMessageThread(id: string, profile: string, lastSequence: number): Promise<{ accepted: true }>;
+  setMessagePriority(id: string, profile: string, sequence: number, priority: MessageAnalysis['priority']): Promise<{ analysis: MessageAnalysis | null }>;
   configureMessageSource(input: MessageSourceSettings & { ai: MessageAiSettings }): Promise<MessageSourceSnapshot>;
   loadMessageAutoReply(): Promise<MessageAutoReplySettings>;
   saveMessageAutoReply(input: MessageAutoReplySettings): Promise<MessageAutoReplySettings>;
   loadMessageImage(id: string, sequence: number, index: number, signal: AbortSignal): Promise<{ dataUrl: string }>;
   recognizeMessageImage(id: string, sequence: number, index: number, signal: AbortSignal): Promise<{ recognizedText: string | null }>;
+  loadDraftImage(id: string, imageId: string, signal: AbortSignal): Promise<{ dataUrl: string }>;
+  addDraftImages(id: string, profile: string, images: Array<{ name: string; base64: string }>): Promise<{ images: MessageDraftImage[] }>;
+  removeDraftImage(id: string, profile: string, imageId: string): Promise<{ images: MessageDraftImage[] }>;
   loadMessageHistory(id: string, before?: number): Promise<MessageHistory>;
   searchMessageContacts(query: string, profile: string, signal: AbortSignal): Promise<ContactSearchResult>;
+  resolveMessageRecipient(id: string, profile: string, sequence: number, signal: AbortSignal): Promise<DingTalkContact | null>;
   createOutboundThread(profile: string, contact: DingTalkContact, draft?: string): Promise<{ id: string }>;
   addInboxMessage(input: MessageInput & { id: string; profile: string }): Promise<{ id: string }>;
   editMessageThread(id: string, profile: string, lastSequence: number, patch: Partial<MessageEdits> | null): Promise<{ updated: true }>;
@@ -52,6 +59,7 @@ export function createMessageAssistantApiClient(transport: LocalApiTransport): M
     clearReplyHabits: (profile) => transport.request(base + '/habits/clear', jsonRequest('POST', { profile })),
     loadMessageModels: (refresh, signal) => transport.request(base + '/models' + (refresh ? '?refresh=1' : ''), { signal }),
     analyzeMessageThread: (id, profile, lastSequence) => transport.request(base + '/threads/' + encodeURIComponent(id) + '/analyze', jsonRequest('POST', { profile, lastSequence })),
+    setMessagePriority: (id, profile, sequence, priority) => transport.request(base + '/threads/' + encodeURIComponent(id) + '/priority', jsonRequest('POST', { profile, sequence, priority })),
     loadMessageInbox: () => transport.request(base),
     recoverMessages: (profile) => transport.request(base + '/recover', jsonRequest('POST', { profile })),
     loadMessageSource: () => transport.request(base + '/status'),
@@ -60,8 +68,12 @@ export function createMessageAssistantApiClient(transport: LocalApiTransport): M
     saveMessageAutoReply: (input) => transport.request(base + '/auto-reply', jsonRequest('PUT', input)),
     loadMessageImage: (id, sequence, index, signal) => transport.request(base + '/threads/' + encodeURIComponent(id) + '/image', { ...jsonRequest('POST', { sequence, index }), signal }),
     recognizeMessageImage: (id, sequence, index, signal) => transport.request(base + '/threads/' + encodeURIComponent(id) + '/image', { ...jsonRequest('POST', { sequence, index, recognize: true }), signal }),
+    loadDraftImage: (id, imageId, signal) => transport.request(base + '/threads/' + encodeURIComponent(id) + '/draft-images/' + encodeURIComponent(imageId), { signal }),
+    addDraftImages: (id, profile, images) => transport.request(base + '/threads/' + encodeURIComponent(id) + '/draft-images', jsonRequest('POST', { profile, images })),
+    removeDraftImage: (id, profile, imageId) => transport.request(base + '/threads/' + encodeURIComponent(id) + '/draft-images/remove', jsonRequest('POST', { profile, imageId })),
     loadMessageHistory: (id, before) => transport.request(base + '/threads/' + encodeURIComponent(id) + (before ? '?before=' + before : '')),
     searchMessageContacts: (query, profile, signal) => transport.request(base + '/contacts?query=' + encodeURIComponent(query) + '&profile=' + encodeURIComponent(profile), { signal }),
+    resolveMessageRecipient: (id, profile, sequence, signal) => transport.request(base + '/threads/' + encodeURIComponent(id) + '/recipient?profile=' + encodeURIComponent(profile) + '&sequence=' + sequence, { signal }),
     createOutboundThread: (profile, contact, draft) => transport.request(base + '/threads/outbound', jsonRequest('POST', { profile, contact, draft })),
     addInboxMessage: (input) => transport.request(base + '/messages', jsonRequest('POST', input)),
     editMessageThread: (id, profile, lastSequence, patch) => transport.request(base + '/threads/' + encodeURIComponent(id), jsonRequest('PATCH', { profile, lastSequence, patch })),

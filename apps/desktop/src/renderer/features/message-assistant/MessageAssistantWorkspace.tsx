@@ -1,7 +1,7 @@
 import { MessageSources } from './MessageSources.js';
 import { MessageReplyComposer } from './MessageReplyComposer.js';
 import { useMessageModels, type MessageModels } from './useMessageModels.js';
-import { resolveMessageReplySettings, type MessageInput, type MessageEdits, type ReplyTarget } from '@astra/shared';
+import { resolveMessageReplySettings, type MessageInput, type MessageEdits, type MessageThread, type ReplyTarget } from '@astra/shared';
 import { MessageTimeline } from './MessageTimeline.js';
 import { MessageAvatar } from './MessageAvatar.js';
 import type { InboxController } from './useMessageInbox.js';
@@ -95,6 +95,7 @@ export function MessageAssistantWorkspace({ zh, client, projects, inbox, target,
   const [recovering, setRecovering] = useState(false);
   const [adding, setAdding] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [privateSource, setPrivateSource] = useState<{ threadId: string; sequence: number; sender: string; draft: string } | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
   const [kind, setKind] = useState<'all' | InboxMessage['kind']>('all');
   const [query, setQuery] = useState('');
@@ -109,7 +110,7 @@ export function MessageAssistantWorkspace({ zh, client, projects, inbox, target,
   );
   const visible = results.filter((item) => {
     if (filter === 'all') return true;
-    if (filter === 'todo') return Boolean(item.analysis && item.analysis.priority !== 'ignore');
+    if (filter === 'todo') return item.todoCount > 0;
     return item.status === filter;
   });
   // 选中的会话保持显示，不因标记已读或筛选变化而跳到下一位；切换筛选时会清空 selectedId。
@@ -176,7 +177,15 @@ export function MessageAssistantWorkspace({ zh, client, projects, inbox, target,
           <GearSixIcon size={16} />
           {zh ? '设置' : 'Settings'}
         </Button>
-        <Button size="compact" disabled={!data?.settings.profile} variant="primary" onClick={() => setStarting(true)}>
+        <Button
+          size="compact"
+          disabled={!data?.settings.profile}
+          variant="primary"
+          onClick={() => {
+            setPrivateSource(null);
+            setStarting(true);
+          }}
+        >
           <PlusIcon size={16} />
           {zh ? '发起会话' : 'Start chat'}
         </Button>
@@ -237,9 +246,11 @@ export function MessageAssistantWorkspace({ zh, client, projects, inbox, target,
                   <span>{item.sentReply ? (item.delivery === 'unknown' ? (zh ? '待核实 · ' : 'Unverified · ') : zh ? '我 · ' : 'Me · ') + item.sentReply : item.text}</span>
                   {item.analysisState === 'working' || item.analysisState === 'waiting' ? (
                     <small>{zh ? '分析中…' : 'Analyzing…'}</small>
+                  ) : item.todoCount > 0 ? (
+                    <small data-need="todo">{(zh ? '需处理 · ' + item.todoCount + ' 条' : 'To do · ' + item.todoCount) + (item.latestTodoIntent ? ' · ' + item.latestTodoIntent : '')}</small>
                   ) : item.analysis ? (
-                    <small data-need={item.analysis.priority !== 'ignore' ? 'todo' : 'none'}>
-                      {item.analysis.priority !== 'ignore' ? (zh ? '需处理 · ' : 'To do · ') : zh ? '无需处理 · ' : 'No action · '}
+                    <small data-need="none">
+                      {zh ? '无需处理 · ' : 'No action · '}
                       {item.analysis.intent}
                     </small>
                   ) : null}
@@ -293,6 +304,7 @@ export function MessageAssistantWorkspace({ zh, client, projects, inbox, target,
             modelCatalog={modelCatalog}
             prefs={effectivePrefs}
             onAnalyze={() => inbox.analyze(current)}
+            onSetPriority={(sequence, priority) => inbox.setPriority(current, sequence, priority)}
             onSettings={setSettings}
             onBack={() => setShowDetail(false)}
             onUpdate={(patch) => inbox.save(current, patch)}
@@ -305,6 +317,10 @@ export function MessageAssistantWorkspace({ zh, client, projects, inbox, target,
             }}
             onCreateTask={onCreateTask}
             saveImages={saveImages}
+            onPrivateReply={(source) => {
+              setPrivateSource(source);
+              setStarting(true);
+            }}
           />
         ) : (
           <div className="ma-welcome">
@@ -326,7 +342,14 @@ export function MessageAssistantWorkspace({ zh, client, projects, inbox, target,
                 <Button onClick={reset}>{zh ? '清除筛选' : 'Reset filters'}</Button>
               ) : (
                 <>
-                  <Button variant="primary" disabled={!data?.settings.profile} onClick={() => setStarting(true)}>
+                  <Button
+                    variant="primary"
+                    disabled={!data?.settings.profile}
+                    onClick={() => {
+                      setPrivateSource(null);
+                      setStarting(true);
+                    }}
+                  >
                     {zh ? '发起会话' : 'Start chat'}
                   </Button>
                   <Button onClick={() => setAdding(true)}>{zh ? '粘贴消息 · 仅本机' : 'Paste message · local only'}</Button>
@@ -363,13 +386,19 @@ export function MessageAssistantWorkspace({ zh, client, projects, inbox, target,
           zh={zh}
           client={client}
           profile={data.settings.profile}
-          onClose={() => setStarting(false)}
+          source={privateSource && { threadId: privateSource.threadId, sequence: privateSource.sequence, sender: privateSource.sender }}
+          initialDraft={privateSource?.draft}
+          onClose={() => {
+            setStarting(false);
+            setPrivateSource(null);
+          }}
           onStart={async (contact, draft) => {
             const id = await inbox.startChat(contact, draft);
             if (!id) return false;
             reset();
             open(id);
             setStarting(false);
+            setPrivateSource(null);
             return true;
           }}
         />
@@ -435,6 +464,8 @@ function MessageDetail({
   onBack,
   onSettings,
   onAnalyze,
+  onSetPriority,
+  onPrivateReply,
 }: Pick<Props, 'zh' | 'projects' | 'onCreateTask' | 'saveImages'> & {
   inbox: InboxController;
   messages: InboxMessage[];
@@ -448,6 +479,8 @@ function MessageDetail({
   onBack(): void;
   onSettings(section: SettingsSection): void;
   onAnalyze(): Promise<void>;
+  onSetPriority(sequence: number, priority: NonNullable<MessageThread['analysis']>['priority']): Promise<void>;
+  onPrivateReply(source: { threadId: string; sequence: number; sender: string; draft: string }): void;
 }) {
   const result = item.analysis;
   const effective = resolveMessageReplySettings(prefs, item);
@@ -480,11 +513,13 @@ function MessageDetail({
         selfName={inbox.data?.account?.label?.split(' · ')[0] ?? ''}
         replyTarget={replyTarget}
         onPickTarget={setReplyTarget}
+        onPrivateReply={(entry) => onPrivateReply({ threadId: item.id, sequence: entry.sequence, sender: entry.sender, draft: item.draft })}
         onCreateTask={(draft) => onCreateTask({ ...draft, projectId })}
         onRemove={() => {
           setFeedback('');
           setDialog('delete');
         }}
+        onSetPriority={(sequence, priority) => onSetPriority(sequence, priority)}
       />
       <div className="ma-reply-area">
         <div className="ma-row ma-tabs">
@@ -505,7 +540,7 @@ function MessageDetail({
           <div className="ma-panel">
             {result && (
               <div className="ma-analysis">
-                <strong>{result.priority === 'important' ? (zh ? '重要' : 'Important') : result.priority === 'ignore' ? (zh ? '无需回复' : 'No reply needed') : zh ? '一般' : 'Normal'}</strong>
+                <strong>{result.priority === 'important' ? (zh ? '重要' : 'Important') : result.priority === 'ignore' ? (zh ? '无需处理' : 'No action') : zh ? '一般' : 'Normal'}</strong>
                 <p>{result.intent}</p>
                 {result.verify && (
                   <p className="ma-hint">

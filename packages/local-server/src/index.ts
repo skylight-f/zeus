@@ -4421,6 +4421,7 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
   });
   registerMessageAssistantRoutes({
     ocrExecutable: options.knowledgeOcrExecutable,
+    replyImagesRoot: join(dataLayout.artifactsDirectory, 'message-assistant-reply-images'),
     codeBuddy: () => (settings.getJson('codebuddy.enabled') === true ? codeBuddyNativeCoordinator.antigravityDriver : null),
     projectPath: (id) => projects.getById(id)?.localPath,
     modelConnections,

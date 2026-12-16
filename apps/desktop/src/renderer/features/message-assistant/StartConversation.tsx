@@ -9,21 +9,26 @@ type Props = {
   zh: boolean;
   client: MessageAssistantApiClient;
   profile: string;
+  /** 传入时进入「转到私聊回复」模式：按群消息解析默认收件人，并预填草稿。 */
+  source?: { threadId: string; sequence: number; sender: string } | null;
+  initialDraft?: string;
   onClose(): void;
   onStart(contact: DingTalkContact, draft: string): Promise<boolean>;
 };
 
 /** 搜索钉钉通讯录并选定唯一收件人；同名候选不自动选择，必须由用户点选。 */
-export function StartConversation({ zh, client, profile, onClose, onStart }: Props) {
-  const [query, setQuery] = useState('');
+export function StartConversation({ zh, client, profile, source, initialDraft, onClose, onStart }: Props) {
+  const [query, setQuery] = useState(source?.sender ?? '');
   const [items, setItems] = useState<DingTalkContact[]>([]);
   const [selected, setSelected] = useState<DingTalkContact | null>(null);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(initialDraft ?? '');
   const [searching, setSearching] = useState(false);
   const [searched, setSearched] = useState(false);
   const [error, setError] = useState(false);
+  const [resolveFailed, setResolveFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const abort = useRef<AbortController | null>(null);
+  const touched = useRef(false);
 
   useEffect(() => {
     abort.current?.abort();
@@ -63,12 +68,44 @@ export function StartConversation({ zh, client, profile, onClose, onStart }: Pro
     };
   }, [query, client, profile]);
 
+  // 私聊回复模式：按群来信序号解析真实发件人身份作为默认收件人。
+  // 用独立 controller，避免与通讯录搜索共用 abort 而互相取消；用户一旦改选就不再覆盖。
+  const sourceThreadId = source?.threadId;
+  const sourceSequence = source?.sequence;
+  useEffect(() => {
+    if (!sourceThreadId || !sourceSequence) return;
+    const controller = new AbortController();
+    setResolveFailed(false);
+    client
+      .resolveMessageRecipient(sourceThreadId, profile, sourceSequence, controller.signal)
+      .then((contact) => {
+        if (controller.signal.aborted || touched.current || !contact) {
+          if (!controller.signal.aborted && !contact) setResolveFailed(true);
+          return;
+        }
+        setSelected(contact);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setResolveFailed(true);
+      });
+    return () => controller.abort();
+  }, [sourceThreadId, sourceSequence, profile, client]);
+
+  const privateMode = Boolean(source);
   return (
     <FormDialog
       className="ma-dialog ma-start-dialog"
       zh={zh}
-      title={zh ? '发起会话' : 'Start a chat'}
-      description={zh ? '搜索钉钉联系人，选中后可向对方发起私聊。' : 'Search DingTalk contacts and start a direct chat.'}
+      title={privateMode ? (zh ? '转到私聊回复' : 'Reply privately') : zh ? '发起会话' : 'Start a chat'}
+      description={
+        privateMode
+          ? zh
+            ? '默认发给群里这条消息的发送人，也可搜索改选其他联系人。'
+            : 'Defaults to the sender of this group message. Search to pick another contact.'
+          : zh
+            ? '搜索钉钉联系人，选中后可向对方发起私聊。'
+            : 'Search DingTalk contacts and start a direct chat.'
+      }
       busy={busy}
       submitLabel={zh ? '建立会话' : 'Start chat'}
       submitDisabled={!selected || !draft.trim()}
@@ -86,7 +123,17 @@ export function StartConversation({ zh, client, profile, onClose, onStart }: Pro
     >
       <label>
         {zh ? '搜索钉钉联系人' : 'Search contacts'}
-        <input type="search" autoFocus maxLength={80} placeholder={zh ? '输入姓名或花名' : 'Name or nickname'} value={query} onChange={(event) => setQuery(event.target.value)} />
+        <input
+          type="search"
+          autoFocus
+          maxLength={80}
+          placeholder={zh ? '输入姓名或花名' : 'Name or nickname'}
+          value={query}
+          onChange={(event) => {
+            touched.current = true;
+            setQuery(event.target.value);
+          }}
+        />
       </label>
       {query.trim() && (
         <div className="ma-contact-list" role="listbox" aria-label={zh ? '联系人结果' : 'Contacts'}>
@@ -106,7 +153,10 @@ export function StartConversation({ zh, client, profile, onClose, onStart }: Pro
               data-selected={selected?.openDingTalkId === item.openDingTalkId ? 'true' : undefined}
               key={item.openDingTalkId}
               className="ma-contact-item"
-              onClick={() => setSelected(item)}
+              onClick={() => {
+                touched.current = true;
+                setSelected(item);
+              }}
             >
               <MessageAvatar name={item.name} />
               <span className="ma-contact-meta">
@@ -119,6 +169,11 @@ export function StartConversation({ zh, client, profile, onClose, onStart }: Pro
             </Button>
           ))}
         </div>
+      )}
+      {privateMode && resolveFailed && !selected && (
+        <p className="ma-hint" role="status">
+          {zh ? '未能识别这条群消息的发送人，请搜索选择联系人。' : 'Could not identify this group message sender. Search for a contact.'}
+        </p>
       )}
       {selected && (
         <div className="ma-start-note">

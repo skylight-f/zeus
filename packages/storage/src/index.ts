@@ -33,6 +33,8 @@ import { migrateDigitalEmployeeGlobalIdentity } from './digitalEmployeeIdentityM
 import { migrateAutomationSchema } from './automationStore.js';
 import { migrateDigitalEmployeeCapabilitySchema } from './digitalEmployeeCapabilityMigration.js';
 import {
+  migrateMessageDraftImages,
+  migrateMessageEntryAnalysis,
   mergeMessageOutboundThreads,
   mergeSelfMessageEchoes,
   migrateMessageAssistant,
@@ -1061,6 +1063,8 @@ export async function createAstraDatabase(filePath: string, options: CreateAstra
     restoreSelfMessageBodies(astraDb);
     mergeSelfMessageEchoes(astraDb);
     migrateMessageReadStatus(astraDb);
+    migrateMessageDraftImages(astraDb);
+    migrateMessageEntryAnalysis(astraDb);
     migrateAutomationSchema(astraDb);
     migrateCodexNativeConversationSchema(astraDb);
     migrateConversationGoalSchema(astraDb);

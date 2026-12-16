@@ -26,7 +26,7 @@ import { PopoverSurface } from '../ui/MotionPresence.js';
 import { useAsyncAction } from '../ui/useAsyncAction.js';
 import type { TaskRecord, UpdateTaskRelationshipsRequest, UpdateTaskRequest } from '../features/tasks/taskContracts.js';
 import type { TaskEditResult } from './TaskDetailPaneContent.js';
-import { TaskPlanEditAction, TaskPlanTimeline, TaskPlanTypeIcon, type PlanTimelineItem, type PlanTimelineRow } from './TaskPlanTimeline.js';
+import { TaskPlanRowActions, TaskPlanTimeline, TaskPlanTypeIcon, type PlanTimelineItem, type PlanTimelineRow } from './TaskPlanTimeline.js';
 import { buildPlanItems, formatPlanRange, planPeriod, todayForPlan, type PlanItem, type PlanKind, type PlanScale } from './taskPlanModel.js';
 import { resolveTaskManagementStatus } from './taskWorkspaceModel.js';
 import { useZentaoPlanFeed, type ZentaoPlanClient } from './useZentaoPlanFeed.js';
@@ -87,6 +87,8 @@ interface TaskPlanWorkspaceProps {
   onOpenSource(url: string): Promise<boolean>;
   onOpen(task: TaskRecord): void;
   onContinue(task: TaskRecord): Promise<void>;
+  /** 操作列的快捷删除；由工作台决定子任务处理策略并弹出确认。 */
+  onDeleteTask?(taskId: string): void | Promise<void>;
   onUpdateContent(id: string, input: UpdateTaskRequest): Promise<TaskEditResult>;
   onUpdateRelationship(id: string, input: UpdateTaskRelationshipsRequest): Promise<TaskEditResult>;
 }
@@ -145,8 +147,8 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
   const identity = useMemo(() => scheduleIdentity(props.zentaoInstances), [props.zentaoInstances]);
   const directory = useMemo(() => new Map(feed.directory?.map((p) => [identity.project(feed.instanceId, p.id), p.name])), [feed.directory, feed.instanceId, identity]);
   const scheduleItems = useMemo(
-    () => buildScheduleItems(items, feed.items, identity, feed.instanceId, projectNames, directory, props.completedStatusId, schedule.data, zh),
-    [items, feed.items, identity, feed.instanceId, projectNames, directory, props.completedStatusId, schedule.data, zh],
+    () => buildScheduleItems(items, feed.items, identity, feed.instanceId, projectNames, directory, props.completedStatusId, schedule.data, zh, feed.confirmedKinds),
+    [items, feed.items, identity, feed.instanceId, projectNames, directory, props.completedStatusId, schedule.data, zh, feed.confirmedKinds],
   );
   const excluded = new Set(scheduleItems.filter((i) => schedule.data.ignored[i.group]).map((i) => i.id));
   const scopedItems = items.filter((i) => (!scope || i.task.projectId === scope) && !excluded.has(i.source ? identity.issue(i.source.instanceId, i.source.kind, i.source.objectId) : 'local:' + i.task.id));
@@ -231,6 +233,7 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
         busy: busyIds.has(task.id),
         onOpen: (trigger) => selectItem(item, trigger),
         onEdit: () => props.onOpen(task),
+        onDelete: props.onDeleteTask ? () => props.onDeleteTask?.(task.id) : undefined,
         onSave: task.schedule ? (dates) => saveSchedule(item, dates) : undefined,
       });
     }
@@ -346,8 +349,8 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
   }
 
   const columnDefinitions: { key: PlanColumn; title: string; width?: number | string }[] = [
-    { key: 'title', title: zh ? '事项' : 'Item' },
     { key: 'source', title: zh ? '来源' : 'Source', width: 80 },
+    { key: 'title', title: zh ? '事项' : 'Item' },
     { key: 'project', title: zh ? '项目' : 'Project', width: 'clamp(104px, 14vw, 204px)' },
     { key: 'requirement', title: zh ? '关联需求' : 'Requirement', width: 'clamp(104px, 13vw, 208px)' },
     { key: 'severity', title: zh ? '严重程度' : 'Severity', width: 82 },
@@ -356,7 +359,7 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
     { key: 'dates', title: zh ? '计划日期' : 'Planned dates', width: 125 },
     { key: 'startDate', title: zh ? '开始时间' : 'Start date', width: 112 },
     { key: 'endDate', title: zh ? '结束时间' : 'End date', width: 112 },
-    { key: 'actions', title: zh ? '操作' : 'Actions', width: 108 },
+    { key: 'actions', title: zh ? '操作' : 'Actions', width: 128 },
   ];
   const visibleColumns = columnDefinitions.filter(({ key }) => {
     if (key === 'dates') return view !== 'all';
@@ -430,7 +433,7 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
         dates: item.schedule ? formatPlanRange(item.schedule, lang) : '—',
         startDate: item.schedule?.startDate ?? '—',
         endDate: item.schedule?.endDate ?? '—',
-        actions: <TaskPlanEditAction title={item.task.title} language={lang} onEdit={() => props.onOpen(item.task)} />,
+        actions: <TaskPlanRowActions title={item.task.title} language={lang} onEdit={() => props.onOpen(item.task)} onDelete={props.onDeleteTask ? () => props.onDeleteTask?.(item.task.id) : undefined} />,
       });
     }
     for (const item of remoteRows.slice(0, remoteLimit)) {
@@ -464,7 +467,7 @@ export function TaskPlanWorkspace(props: TaskPlanWorkspaceProps) {
         dates: item.schedule ? formatPlanRange(item.schedule, lang) : (item.deadline ?? '—'),
         startDate: item.schedule?.startDate ?? item.startDate ?? '—',
         endDate: item.schedule?.endDate ?? item.deadline ?? '—',
-        actions: <TaskPlanEditAction title={item.title} language={lang} remote onEdit={() => void openSource(item.sourceUrl)} />,
+        actions: <TaskPlanRowActions title={item.title} language={lang} remote onEdit={() => void openSource(item.sourceUrl)} />,
       });
     }
     if (remoteRows.length > remoteLimit) {

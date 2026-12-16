@@ -94,7 +94,7 @@ export function DwsCliSetup({ client, zh, onReady }: { client: DwsCliClient | nu
 
   return (
     <div className="dws-cli-setup">
-      {status?.status === 'ready' ? <p role="status">{zh ? 'DWS CLI 已就绪。请运行 dws auth login 授权后重新读取账号。' : 'DWS CLI is ready. Run dws auth login, then reload accounts.'}</p> : null}
+      {status?.status === 'ready' ? <p role="status">{zh ? 'DWS CLI 已就绪。' : 'DWS CLI is ready.'}</p> : null}
       {status?.status === 'installing' && installation ? <ManagedCliProgress program="DWS CLI" zh={zh} stage={installation.stage} progress={bytes?.total ? bytes.received / bytes.total : null} bytes={bytes} /> : null}
       {status?.status === 'missing' || status?.status === 'error' ? (
         <>

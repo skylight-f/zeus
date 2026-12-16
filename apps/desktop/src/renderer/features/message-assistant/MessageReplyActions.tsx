@@ -11,10 +11,14 @@ export function MessageReplyActions({
   client,
   submitRef,
   replyTarget,
+  hasImages,
+  attachmentsBusy = false,
   onSupplement,
   onComplete,
 }: {
   submitRef: RefObject<HTMLButtonElement | null>;
+  hasImages: boolean;
+  attachmentsBusy?: boolean;
   onSupplement(): void;
   onComplete(): void;
   zh: boolean;
@@ -28,7 +32,8 @@ export function MessageReplyActions({
   const lock = useRef(false);
   const profile = inbox.data?.settings.profile ?? '';
   const local = item.origin === 'manual';
-  const duplicate = item.delivery === 'unknown' && item.draft.trim() === item.sentReply?.trim();
+  const sentReply = item.sentReply?.trim() ?? '';
+  const duplicate = item.delivery === 'unknown' && (item.draft.trim() === sentReply || (hasImages && (item.draft.trim() || '[图片]') === sentReply));
   const eligible = !local && item.canReply && !duplicate && item.delivery !== 'sending';
   const learn = inbox.data?.ai.learnStyle;
   async function run(action: 'send' | 'learn' | 'local') {
@@ -68,8 +73,8 @@ export function MessageReplyActions({
                 ? '学习失败，请检查草稿是否已保存。'
                 : 'Save your draft and try again.'
               : zh
-                ? '无法核对原消息或账号。请刷新后重试，或复制回复。'
-                : 'Could not verify the account or original message. Refresh or copy your reply.',
+                ? '无法核对原消息或账号。请刷新后重试。'
+                : 'Could not verify the account or original message. Refresh and try again.',
       );
     } finally {
       await inbox.refresh();
@@ -82,7 +87,7 @@ export function MessageReplyActions({
     <>
       {item.delivery === 'sending' && <small role="status">{zh ? '正在核实投递…' : 'Checking delivery…'}</small>}
       {item.delivery === 'unknown' && <small role="alert">{zh ? '上次投递结果不明，请在钉钉核实。已阻止重复发送。' : 'Delivery unknown. Check DingTalk. Resending is blocked.'}</small>}
-      {(item.origin === 'dingtalk' || item.origin === 'outbound') && !item.canReply && <p className="ma-hint">{zh ? '缺少收件人身份，仅可复制后在钉钉回复。' : 'Missing recipient identity. Copy your reply to DingTalk.'}</p>}
+      {(item.origin === 'dingtalk' || item.origin === 'outbound') && !item.canReply && <p className="ma-hint">{zh ? '缺少收件人身份，无法直接发送。' : 'Missing recipient identity. This reply cannot be sent directly.'}</p>}
       <div className="ma-row ma-wrap">
         {learn && (
           <Button size="compact" disabled={busy || !item.draft.trim() || item.draft.trim() === item.analysis?.reply} onClick={() => run('learn')}>
@@ -100,7 +105,7 @@ export function MessageReplyActions({
             size="compact"
             variant="primary"
             title={zh ? 'Enter 发送，Shift + Enter 换行' : 'Enter to send, Shift + Enter for a new line'}
-            disabled={!item.draft.trim() || busy}
+            disabled={(!item.draft.trim() && !hasImages) || busy || attachmentsBusy}
             onClick={() => run(local ? 'local' : 'send')}
           >
             {local ? (zh ? '记录回复 · 仅本机' : 'Record locally') : zh ? '发送' : 'Send'}

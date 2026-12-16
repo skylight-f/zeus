@@ -1,4 +1,4 @@
-import type { DwsCliStatus, PersonalScheduleAccount, PersonalScheduleSnapshot, PersonalScheduleStage } from '@astra/shared';
+import type { DwsCliAuthStatus, DwsCliStatus, PersonalScheduleAccount, PersonalScheduleSnapshot, PersonalScheduleStage } from '@astra/shared';
 import { jsonRequest, type LocalApiTransport } from '../../transport/localApiTransport.js';
 
 export interface PersonalScheduleApiClient {
@@ -10,6 +10,9 @@ export interface PersonalScheduleApiClient {
   loadDwsCliStatus(): Promise<DwsCliStatus>;
   installDwsCli(): Promise<DwsCliStatus>;
   cancelDwsCliInstall(): Promise<DwsCliStatus>;
+  loadDwsCliAuthStatus(): Promise<DwsCliAuthStatus>;
+  startDwsCliAuth(): Promise<DwsCliAuthStatus>;
+  cancelDwsCliAuth(): Promise<DwsCliAuthStatus>;
 }
 
 export function createPersonalScheduleApiClient(transport: LocalApiTransport): PersonalScheduleApiClient {
@@ -23,5 +26,8 @@ export function createPersonalScheduleApiClient(transport: LocalApiTransport): P
     loadDwsCliStatus: () => transport.request('/api/dws-cli/status'),
     installDwsCli: () => transport.request('/api/dws-cli/install', jsonRequest('POST', {})),
     cancelDwsCliInstall: () => transport.request('/api/dws-cli/cancel', jsonRequest('POST', {})),
+    loadDwsCliAuthStatus: () => transport.request('/api/dws-cli/auth/status'),
+    startDwsCliAuth: () => transport.request('/api/dws-cli/auth/start', jsonRequest('POST', {})),
+    cancelDwsCliAuth: () => transport.request('/api/dws-cli/auth/cancel', jsonRequest('POST', {})),
   };
 }

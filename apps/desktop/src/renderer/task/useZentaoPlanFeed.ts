@@ -85,6 +85,11 @@ export function useZentaoPlanFeed(client: ZentaoPlanClient | undefined, instance
   const bugs = useZentaoPlanItems(client, instanceKey, instanceId, 'bug', scope, kind === 'bug' || kind === 'all', projectId);
   const tasks = useZentaoPlanItems(client, instanceKey, instanceId, 'task', scope, includeTasks, projectId, executionId);
   const items = useMemo(() => [...(stories.data?.items ?? []), ...(tasks.data?.items ?? []), ...(bugs.data?.items ?? [])], [stories.data, tasks.data, bugs.data]);
+  const confirmed = (resource: typeof stories) => Boolean(resource.data) && !resource.failed && !resource.refreshing && !resource.data?.truncated;
+  const confirmedKinds = useMemo<Record<ZentaoLinkKind, boolean>>(
+    () => ({ story: confirmed(stories), task: confirmed(tasks), bug: confirmed(bugs) }),
+    [stories.data, stories.failed, stories.refreshing, tasks.data, tasks.failed, tasks.refreshing, bugs.data, bugs.failed, bugs.refreshing],
+  );
   return {
     instanceId,
     project,
@@ -93,6 +98,8 @@ export function useZentaoPlanFeed(client: ZentaoPlanClient | undefined, instance
     projects: projects.data,
     executions: executions.data,
     items,
+    /** 各类型远端数据已成功返回且未被截断；缺失项可视为远端已不存在。 */
+    confirmedKinds,
     scope,
     setScope,
     showExecution,

@@ -6,6 +6,7 @@ import { MessageAvatar } from './MessageAvatar.js';
 
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft';
 import { ChatCircleDotsIcon } from '@phosphor-icons/react/dist/csr/ChatCircleDots';
+import { ChatsCircleIcon } from '@phosphor-icons/react/dist/csr/ChatsCircle';
 import { ListChecksIcon } from '@phosphor-icons/react/dist/csr/ListChecks';
 import { buildMessageTaskDraft, messageDeliveryLabels, type MessageTaskDraft, type SaveMessageImages } from './messageTaskDraft.js';
 import { conversationName } from './messageAssistantModel.js';
@@ -16,16 +17,19 @@ type Props = {
   zh: boolean;
   replyTarget: ReplyTarget | null;
   onPickTarget(target: ReplyTarget | null): void;
+  onPrivateReply(entry: MessageEntry): void;
   onBack(): void;
   onRemove(): void;
+  onSetPriority(sequence: number, priority: NonNullable<MessageThread['analysis']>['priority']): Promise<void>;
   saveImages: SaveMessageImages;
   onCreateTask(draft: MessageTaskDraft): void;
   selfName: string;
 };
 
-export function MessageTimeline({ client, item, zh, replyTarget, onPickTarget, onBack, onRemove, saveImages, onCreateTask, selfName }: Props) {
+export function MessageTimeline({ client, item, zh, replyTarget, onPickTarget, onPrivateReply, onBack, onRemove, onSetPriority, saveImages, onCreateTask, selfName }: Props) {
   const [selected, setSelected] = useState<Set<number> | null>(null);
   const [preparing, setPreparing] = useState(false);
+  const [priorityBusy, setPriorityBusy] = useState<number | null>(null);
   const pending = useRef<AbortController | null>(null);
   const [history, setHistory] = useState<MessageHistory | null>(null);
   const [error, setError] = useState(false);
@@ -55,6 +59,15 @@ export function MessageTimeline({ client, item, zh, replyTarget, onPickTarget, o
     setSelected(null);
   }
   useEffect(() => () => pending.current?.abort(), []);
+  async function setEntryPriority(sequence: number, priority: NonNullable<MessageThread['analysis']>['priority']) {
+    if (priorityBusy !== null) return;
+    setPriorityBusy(sequence);
+    try {
+      await onSetPriority(sequence, priority);
+    } finally {
+      setPriorityBusy(null);
+    }
+  }
   async function createTask(messages: MessageEntry[]) {
     if (!messages.length || pending.current) return;
     const controller = new AbortController();
@@ -96,7 +109,7 @@ export function MessageTimeline({ client, item, zh, replyTarget, onPickTarget, o
     return () => {
       revision.current++;
     };
-  }, [client, id, lastSequence, retry, item.delivery]);
+  }, [client, id, lastSequence, retry, item.delivery, item.todoCount, item.latestTodoIntent, item.analysis?.intent, item.analysis?.priority]);
   useEffect(() => {
     const node = box.current;
     if (!node || !history) return;
@@ -150,10 +163,12 @@ export function MessageTimeline({ client, item, zh, replyTarget, onPickTarget, o
             </small>
             {item.analysisState === 'working' || item.analysisState === 'waiting' ? (
               <small>{zh ? '分析中…' : 'Analyzing…'}</small>
+            ) : item.todoCount > 0 ? (
+              <small data-need="todo">{zh ? `需处理 · ${item.todoCount} 条消息` : `To do · ${item.todoCount} message${item.todoCount === 1 ? '' : 's'}`}</small>
             ) : item.analysis ? (
-              <small data-need={item.analysis.priority !== 'ignore' ? 'todo' : 'none'}>
-                {item.analysis.priority !== 'ignore' ? (zh ? '需处理 · ' : 'To do · ') : zh ? '无需处理 · ' : 'No action · '}
-                {item.analysis.intent}
+              <small data-need="none">
+                {zh ? '无需处理' : 'No action'}
+                {item.analysis.intent && ' · ' + item.analysis.intent}
               </small>
             ) : null}
           </div>
@@ -201,6 +216,7 @@ export function MessageTimeline({ client, item, zh, replyTarget, onPickTarget, o
         <div ref={body}>
           {entries.map((entry) => {
             const quoteEligible = entry.origin === 'dingtalk' && !entry.delivery;
+            const privateEligible = entry.kind === 'mention' && entry.origin === 'dingtalk' && !entry.delivery;
             const taskEligible = Boolean(entry.text.trim());
             const quoteTarget = replyTarget?.sequence === entry.sequence;
             const quoteLabel = quoteTarget ? (zh ? '取消引用' : 'Clear quote') : zh ? '引用此条回复' : 'Quote this';
@@ -240,7 +256,7 @@ export function MessageTimeline({ client, item, zh, replyTarget, onPickTarget, o
                         ))
                       : entry.text}
                   </blockquote>
-                  {!selected && (quoteEligible || taskEligible) && (
+                  {!selected && (quoteEligible || privateEligible || taskEligible) && (
                     <div className="ma-message-actions">
                       {!preparing && quoteEligible && (
                         <Button
@@ -254,6 +270,11 @@ export function MessageTimeline({ client, item, zh, replyTarget, onPickTarget, o
                           <ChatCircleDotsIcon size={16} />
                         </Button>
                       )}
+                      {!preparing && privateEligible && (
+                        <Button unstyled className="ma-message-action ma-message-private" aria-label={zh ? '转到私聊回复' : 'Reply privately'} title={zh ? '转到私聊回复' : 'Reply privately'} onClick={() => onPrivateReply(entry)}>
+                          <ChatsCircleIcon size={16} />
+                        </Button>
+                      )}
                       {taskEligible && (
                         <Button unstyled className="ma-message-action ma-message-task" disabled={preparing} aria-label={zh ? '转为任务' : 'Create task'} title={zh ? '转为任务' : 'Create task'} onClick={() => createTask([entry])}>
                           <ListChecksIcon size={16} />
@@ -262,6 +283,26 @@ export function MessageTimeline({ client, item, zh, replyTarget, onPickTarget, o
                     </div>
                   )}
                 </div>
+                {!selected && entry.analysis && (
+                  <div className="ma-message-analysis" data-need={entry.analysis.priority !== 'ignore' ? 'todo' : 'none'}>
+                    <small>
+                      {entry.analysis.priority !== 'ignore' ? (zh ? '需处理 · ' : 'To do · ') : zh ? '无需处理 · ' : 'No action · '}
+                      {entry.analysis.intent}
+                    </small>
+                    <Button
+                      unstyled
+                      type="button"
+                      className="ma-priority-toggle"
+                      disabled={priorityBusy !== null}
+                      onClick={() => {
+                        const priority = entry.analysis?.priority;
+                        if (priority) void setEntryPriority(entry.sequence, priority === 'ignore' ? 'normal' : 'ignore');
+                      }}
+                    >
+                      {entry.analysis.priority === 'ignore' ? (zh ? '设为需处理' : 'Mark to do') : zh ? '设为无需处理' : 'Mark no action'}
+                    </Button>
+                  </div>
+                )}
               </div>
             );
           })}

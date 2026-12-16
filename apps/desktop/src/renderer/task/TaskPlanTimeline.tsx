@@ -1,4 +1,4 @@
-import { Button, Empty, Tag } from '@skylight-f/tl-design';
+import { Button, Empty, Popconfirm, Tag } from '@skylight-f/tl-design';
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { taskScheduleDate, taskScheduleDay, type TaskSchedule } from '@astra/shared';
@@ -7,6 +7,7 @@ import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight';
 import { BugIcon } from '@phosphor-icons/react/dist/csr/Bug';
 import { FileTextIcon } from '@phosphor-icons/react/dist/csr/FileText';
 import { CheckSquareIcon } from '@phosphor-icons/react/dist/csr/CheckSquare';
+import { TrashIcon } from '@phosphor-icons/react/dist/csr/Trash';
 import { formatPlanDate, formatPlanRange, planDays, type planPeriod, type PlanKind } from './taskPlanModel.js';
 
 export interface PlanTimelineItem {
@@ -23,6 +24,7 @@ export interface PlanTimelineItem {
   sourceUrl?: string;
   onOpen(trigger: HTMLElement): void;
   onEdit?(): void;
+  onDelete?(): void;
   onSave?(schedule: TaskSchedule): Promise<boolean>;
 }
 
@@ -52,6 +54,31 @@ export function TaskPlanEditAction({ title, language, remote, onEdit }: { title:
     <Button type="text" size="small" className="task-plan-text-action" aria-label={label + ' ' + title} onClick={(event) => onEdit(event.currentTarget)}>
       {label}
     </Button>
+  );
+}
+
+/** 表格与甘特图共用的操作列：编辑常驻，本地任务另有轻量气泡删除确认。 */
+export function TaskPlanRowActions({ title, language, remote, onEdit, onDelete }: { title: string; language: TimelineProps['language']; remote?: boolean; onEdit(trigger: HTMLElement): void; onDelete?(): void }) {
+  const edit = <TaskPlanEditAction title={title} language={language} remote={remote} onEdit={onEdit} />;
+  if (!onDelete) return edit;
+  const zh = language === 'zh-CN';
+  return (
+    <span className="task-plan-row-actions">
+      {edit}
+      <Popconfirm
+        title={zh ? `删除“${title}”？` : `Delete “${title}”?`}
+        description={zh ? '删除后该任务会从计划中移除；如有子任务，它们会保留为顶层任务。' : 'The task will be removed; its direct children, if any, become top-level tasks.'}
+        okText={zh ? '删除' : 'Delete'}
+        cancelText={zh ? '取消' : 'Cancel'}
+        okType="danger"
+        placement="topRight"
+        onConfirm={onDelete}
+      >
+        <Button type="text" size="small" className="task-plan-text-action task-plan-delete-action" aria-label={(zh ? '删除 ' : 'Delete ') + title}>
+          <TrashIcon size={14} aria-hidden="true" />
+        </Button>
+      </Popconfirm>
+    </span>
   );
 }
 
@@ -174,7 +201,7 @@ export function TaskPlanTimeline(props: TimelineProps) {
   function itemActions(item: PlanTimelineItem) {
     return (
       <div className="task-plan-chart-actions" role="cell">
-        <TaskPlanEditAction title={item.title} language={props.language} remote={Boolean(item.sourceUrl)} onEdit={item.onEdit ?? item.onOpen} />
+        <TaskPlanRowActions title={item.title} language={props.language} remote={Boolean(item.sourceUrl)} onEdit={item.onEdit ?? item.onOpen} onDelete={item.onDelete} />
       </div>
     );
   }

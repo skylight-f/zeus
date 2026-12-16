@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { isPlaceholderGroupName } from '@astra/shared';
-import type { MessageAnalysis, MessageEdits, MessageEntry, MessageHistory, MessageInput, MessageThread, DingTalkContact } from '@astra/shared';
+import type { MessageAnalysis, MessageDraftImage, MessageEdits, MessageEntry, MessageHistory, MessageInput, MessageThread, DingTalkContact } from '@astra/shared';
 import type { AstraDatabasePort } from './databasePort.js';
 
 const schema = [
@@ -33,6 +33,9 @@ export function migrateMessageAssistant(db: AstraDatabasePort) {
 
 const digest = (...parts: string[]) => createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 const fields = 'd.state AS delivery,e.sequence,e.created_at AS createdAt,e.sender,e.conversation_id AS conversationId,e.kind,e.group_name AS "group"';
+const ignoredServiceThreadSql = `EXISTS (SELECT 1 FROM message_assistant_entries x WHERE x.thread_id=t.id AND x.reply_to IS NULL
+  AND ((x.kind='direct' AND (trim(x.sender) LIKE 'AI听记%' OR trim(x.sender) IN ('钉钉电话','钉钉通话')))
+    OR (x.kind='mention' AND (trim(x.group_name) LIKE 'AI听记%' OR trim(x.group_name) IN ('钉钉电话','钉钉通话')))))`;
 
 // 旧收件箱升级时保留所有历史和草稿，仅为当前消息版本保留一份建议。
 export function migrateMessageAnalysis(db: AstraDatabasePort) {
@@ -152,6 +155,40 @@ export function migrateMessageReadStatus(db: AstraDatabasePort) {
     db.execute(sql);
     db.execute('INSERT INTO schema_migrations(migration_id,description,checksum,applied_at) VALUES(?,?,?,?)', [migration, '存量消息状态迁移为已读', checksum, new Date().toISOString()]);
   });
+}
+
+/** 本地回复草稿附带的图片；文件由调用方保存，数据库只记录元信息与受管文件名。 */
+export function migrateMessageDraftImages(db: AstraDatabasePort) {
+  const migration = '20261216_message_draft_images_v1';
+  const statements = [
+    `CREATE TABLE IF NOT EXISTS message_assistant_draft_images (
+    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+    id TEXT UNIQUE NOT NULL,
+    thread_id TEXT NOT NULL REFERENCES message_assistant_threads(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    mime TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    file_name TEXT UNIQUE NOT NULL,
+    created_at INTEGER NOT NULL)`,
+    'CREATE INDEX IF NOT EXISTS message_assistant_draft_images_thread ON message_assistant_draft_images(thread_id,sequence)',
+  ];
+  migrateReplyFields(db, migration, statements, '增加回复草稿图片附件');
+}
+
+/** 分析结果归属到具体消息，同一会话中多条消息可分别保留与处理。 */
+export function migrateMessageEntryAnalysis(db: AstraDatabasePort) {
+  const migration = '20261216_message_entry_analysis_v1';
+  const statements = [
+    'ALTER TABLE message_assistant_entries ADD COLUMN analysis_json TEXT',
+    `UPDATE message_assistant_entries SET analysis_json=(
+      SELECT a.result_json FROM message_assistant_analysis a
+      WHERE a.thread_id=message_assistant_entries.thread_id AND a.last_sequence=message_assistant_entries.sequence
+    ) WHERE EXISTS (
+      SELECT 1 FROM message_assistant_analysis a
+      WHERE a.thread_id=message_assistant_entries.thread_id AND a.last_sequence=message_assistant_entries.sequence
+    )`,
+  ];
+  migrateReplyFields(db, migration, statements, '消息分析归属到具体消息');
 }
 
 /** 群聊按会话归集：旧版本按发送人建会话，升级时把群聊消息拆到对应群会话，私聊和其它字段保持不变。 */
@@ -382,8 +419,17 @@ export function mergeMessageOutboundThreads(db: AstraDatabasePort) {
 // DWS 的图片占位符包含账号内的资源标识。仅在读取时解析，旧消息无需重写。
 const imageMarker = /\[图片消息\]\(mediaId=([^()\s]{1,2048})\)/gu;
 
+function parseAnalysis(value: string | null | undefined): MessageAnalysis | null {
+  if (!value) return null;
+  try {
+    return JSON.parse(value) as MessageAnalysis;
+  } catch {
+    return null;
+  }
+}
+
 function presentMessage<T extends { text: string }>(entry: T, origin: string): T & { imageParts?: string[] } {
-  if (origin !== 'dingtalk' || !entry.text.includes('[图片消息](mediaId=')) return entry;
+  if (origin === 'manual' || !entry.text.includes('[图片消息](mediaId=')) return entry;
   const parts = entry.text.split(imageMarker);
   if (parts.length === 1) return entry;
   const imageParts = parts.filter((_part, index) => index % 2 === 0);
@@ -394,7 +440,7 @@ export class MessageAssistantStore {
   constructor(private readonly db: AstraDatabasePort) {}
 
   unread(profile: string) {
-    return this.db.get<{ n: number }>("SELECT count(*) AS n FROM message_assistant_threads WHERE profile=? AND status='unread'", [profile])?.n ?? 0;
+    return this.db.get<{ n: number }>(`SELECT count(*) AS n FROM message_assistant_threads t WHERE t.profile=? AND t.status='unread' AND NOT (t.origin='dingtalk' AND ${ignoredServiceThreadSql})`, [profile])?.n ?? 0;
   }
 
   /** 补齐群聊消息的真实群名；返回是否改写了已有记录。 */
@@ -425,40 +471,135 @@ export class MessageAssistantStore {
 
   list(profile: string, id?: string): MessageThread[] {
     return this.db
-      .select<Omit<MessageThread, 'relatedIds' | 'analysis' | 'replyStyle'> & { styleJson: string | null; links: string; result: string | null }>(
-        `SELECT t.reply_model AS replyModel, t.reply_style AS styleJson, t.library_id AS libraryId, ((e.original_id IS NOT NULL AND e.sender_id IS NOT NULL) OR (t.origin='outbound' AND e.sender_id IS NOT NULL)) AS canReply,a.result_json AS result,t.id,t.origin,t.status,t.project_id AS projectId,t.notes,t.draft,t.related_json AS links,
+      .select<Omit<MessageThread, 'relatedIds' | 'analysis' | 'replyStyle' | 'todoCount' | 'latestTodoIntent'> & { styleJson: string | null; links: string; result: string | null }>(
+        `SELECT t.reply_model AS replyModel, t.reply_style AS styleJson, t.library_id AS libraryId, ((e.original_id IS NOT NULL AND e.sender_id IS NOT NULL) OR (t.origin='outbound' AND e.sender_id IS NOT NULL)) AS canReply,
+      CASE WHEN o.sequence IS NOT NULL THEN o.analysis_json ELSE e.analysis_json END AS result,
+      t.id,t.origin,t.status,t.project_id AS projectId,t.notes,t.draft,t.related_json AS links,
       t.message_count AS count,t.has_direct AS hasDirect,t.has_mention AS hasMention,t.last_sequence AS lastSequence,e.body AS text,d.body AS sentReply,o.created_at AS repliedAt,${fields}
       FROM message_assistant_threads t JOIN message_assistant_entries e ON e.sequence=t.latest
       LEFT JOIN message_assistant_entries o ON o.sequence=(SELECT max(sequence) FROM message_assistant_entries WHERE reply_to=e.sequence)
       LEFT JOIN message_assistant_deliveries d ON d.sequence=o.sequence
-      LEFT JOIN message_assistant_analysis a ON a.thread_id=t.id AND a.last_sequence=coalesce(o.sequence,t.latest)
-      WHERE t.profile=? ${id ? 'AND t.id=?' : ''} ORDER BY coalesce(o.created_at,e.created_at) DESC, t.last_sequence DESC`,
+      WHERE t.profile=? AND NOT (t.origin='dingtalk' AND ${ignoredServiceThreadSql}) ${id ? 'AND t.id=?' : ''} ORDER BY coalesce(o.created_at,e.created_at) DESC, t.last_sequence DESC`,
         id ? [profile, id] : [profile],
       )
-      .map(({ links, result, styleJson, ...row }) => ({
-        replyStyle: styleJson ? (JSON.parse(styleJson) as MessageThread['replyStyle']) : null,
-        ...presentMessage(row, row.origin),
-        canReply: Boolean(row.canReply),
-        analysis: result ? (JSON.parse(result) as MessageAnalysis) : null,
-        relatedIds: JSON.parse(links) as string[],
-        hasDirect: Boolean(row.hasDirect),
-        hasMention: Boolean(row.hasMention),
-      }));
+      .map(({ links, result, styleJson, ...row }) => {
+        const todo = this.todoSummary(row.id);
+        return {
+          replyStyle: styleJson ? (JSON.parse(styleJson) as MessageThread['replyStyle']) : null,
+          ...presentMessage(row, row.origin),
+          canReply: Boolean(row.canReply),
+          analysis: parseAnalysis(result),
+          todoCount: todo.todoCount,
+          latestTodoIntent: todo.latestTodoIntent,
+          relatedIds: JSON.parse(links) as string[],
+          hasDirect: Boolean(row.hasDirect),
+          hasMention: Boolean(row.hasMention),
+          draftImages: this.draftImages(row.id),
+        };
+      });
   }
 
-  /** 建议跟随按时间排序的最新消息，补入更早的历史不能使当前建议失效。 */
+  private todoSummary(threadId: string) {
+    const rows = this.db.select<{ analysisJson: string }>('SELECT analysis_json AS analysisJson FROM message_assistant_entries WHERE thread_id=? AND analysis_json IS NOT NULL ORDER BY sequence DESC', [threadId]);
+    let todoCount = 0;
+    let latestTodoIntent: string | null = null;
+    for (const row of rows) {
+      const analysis = parseAnalysis(row.analysisJson);
+      if (!analysis || analysis.priority === 'ignore') continue;
+      todoCount += 1;
+      if (latestTodoIntent === null && analysis.intent) latestTodoIntent = analysis.intent;
+    }
+    return { todoCount, latestTodoIntent };
+  }
+
+  draftImages(threadId: string): MessageDraftImage[] {
+    return this.db.select<MessageDraftImage>('SELECT id,name,mime,size FROM message_assistant_draft_images WHERE thread_id=? ORDER BY sequence', [threadId]);
+  }
+
+  /** 发送与预览需要受管文件名；只返回当前账号会话里的附件。 */
+  draftImageFiles(profile: string, threadId: string): (MessageDraftImage & { fileName: string })[] {
+    return this.db.select<MessageDraftImage & { fileName: string }>(
+      `SELECT i.id,i.name,i.mime,i.size,i.file_name AS fileName FROM message_assistant_draft_images i
+       JOIN message_assistant_threads t ON t.id=i.thread_id WHERE t.profile=? AND i.thread_id=? ORDER BY i.sequence`,
+      [profile, threadId],
+    );
+  }
+
+  findDraftImage(profile: string, threadId: string, imageId: string): (MessageDraftImage & { fileName: string }) | undefined {
+    return this.db.get<MessageDraftImage & { fileName: string }>(
+      `SELECT i.id,i.name,i.mime,i.size,i.file_name AS fileName FROM message_assistant_draft_images i
+       JOIN message_assistant_threads t ON t.id=i.thread_id WHERE t.profile=? AND i.thread_id=? AND i.id=?`,
+      [profile, threadId, imageId],
+    );
+  }
+
+  addDraftImage(threadId: string, image: MessageDraftImage & { fileName: string }) {
+    this.db.execute('INSERT INTO message_assistant_draft_images(id,thread_id,name,mime,size,file_name,created_at) VALUES(?,?,?,?,?,?,?)', [image.id, threadId, image.name, image.mime, image.size, image.fileName, Date.now()]);
+    return { id: image.id, name: image.name, mime: image.mime, size: image.size } satisfies MessageDraftImage;
+  }
+
+  removeDraftImage(profile: string, threadId: string, imageId: string): string | null {
+    const image = this.findDraftImage(profile, threadId, imageId);
+    if (!image) return null;
+    this.db.execute('DELETE FROM message_assistant_draft_images WHERE thread_id=? AND id=?', [threadId, imageId]);
+    return image.fileName;
+  }
+
+  deleteDraftImages(threadId: string, imageIds?: readonly string[]): string[] {
+    const rows = imageIds
+      ? imageIds.length
+        ? this.db.select<{ fileName: string }>(`SELECT file_name AS fileName FROM message_assistant_draft_images WHERE thread_id=? AND id IN (${imageIds.map(() => '?').join(',')})`, [threadId, ...imageIds])
+        : []
+      : this.db.select<{ fileName: string }>('SELECT file_name AS fileName FROM message_assistant_draft_images WHERE thread_id=?', [threadId]);
+    if (imageIds) {
+      if (imageIds.length) this.db.execute(`DELETE FROM message_assistant_draft_images WHERE thread_id=? AND id IN (${imageIds.map(() => '?').join(',')})`, [threadId, ...imageIds]);
+    } else {
+      this.db.execute('DELETE FROM message_assistant_draft_images WHERE thread_id=?', [threadId]);
+    }
+    return rows.map((row) => row.fileName);
+  }
+
+  /** 建议跟随当前轮次消息；补入更早的历史不能使当前建议失效。 */
   saveAnalysis(thread: MessageThread, result: MessageAnalysis) {
     this.db.execute(
-      'INSERT OR REPLACE INTO message_assistant_analysis(thread_id,last_sequence,result_json) SELECT id,coalesce((SELECT max(sequence) FROM message_assistant_entries WHERE reply_to=latest),latest),? FROM message_assistant_threads WHERE id=? AND latest=?',
-      [JSON.stringify(result), thread.id, thread.sequence],
+      `UPDATE message_assistant_entries SET analysis_json=?
+       WHERE thread_id=? AND sequence=coalesce((SELECT max(sequence) FROM message_assistant_entries WHERE thread_id=? AND reply_to=?), ?)`,
+      [JSON.stringify(result), thread.id, thread.id, thread.sequence, thread.sequence],
     );
+  }
+
+  /** 当前轮次分析的归属消息；用于判断是否需要取消正在进行的分析。 */
+  analysisTarget(profile: string, id: string) {
+    return (
+      this.db.get<{ sequence: number }>(
+        `SELECT coalesce((SELECT max(sequence) FROM message_assistant_entries WHERE thread_id=t.id AND reply_to=t.latest),t.latest) AS sequence
+         FROM message_assistant_threads t WHERE t.profile=? AND t.id=?`,
+        [profile, id],
+      )?.sequence ?? null
+    );
+  }
+
+  /** 人工覆盖单条消息的分析优先级；保留原文和建议正文，新分析仍可再次更新。 */
+  setAnalysisPriority(profile: string, id: string, sequence: number, priority: MessageAnalysis['priority']): MessageAnalysis | null {
+    return this.db.transaction(() => {
+      const row = this.db.get<{ analysisJson: string | null }>(
+        `SELECT e.analysis_json AS analysisJson FROM message_assistant_entries e JOIN message_assistant_threads t ON t.id=e.thread_id
+         WHERE t.profile=? AND t.id=? AND e.sequence=?`,
+        [profile, id, sequence],
+      );
+      const analysis = parseAnalysis(row?.analysisJson);
+      if (!analysis || typeof analysis.intent !== 'string' || typeof analysis.reply !== 'string' || !['important', 'normal', 'ignore'].includes(analysis.priority)) return null;
+      const next = { ...analysis, priority };
+      this.db.execute('UPDATE message_assistant_entries SET analysis_json=? WHERE sequence=?', [JSON.stringify(next), sequence]);
+      return next;
+    });
   }
 
   history(profile: string, id: string, before?: number): MessageHistory {
     // 合并后的发起会话仍保留空白锚点；单独识别它以便时间线显示“已建立会话”而不是空白来信。
     const anchor = "e.reply_to IS NULL AND e.original_id IS NULL AND e.body='' AND e.kind='direct' AND e.sender_id IS NOT NULL AND t.origin IN ('dingtalk','outbound')";
-    const rows = this.db.select<MessageEntry & { origin: string }>(
-      `SELECT CASE WHEN ${anchor} THEN 'outbound' ELSE t.origin END AS origin,coalesce(d.body,e.body) AS text,${fields} FROM message_assistant_entries e JOIN message_assistant_threads t ON t.id=e.thread_id LEFT JOIN message_assistant_deliveries d ON d.sequence=e.sequence
+    const rows = this.db.select<MessageEntry & { origin: string; analysisJson: string | null }>(
+      `SELECT CASE WHEN ${anchor} THEN 'outbound' ELSE t.origin END AS origin,coalesce(d.body,e.body) AS text,e.analysis_json AS analysisJson,${fields} FROM message_assistant_entries e JOIN message_assistant_threads t ON t.id=e.thread_id LEFT JOIN message_assistant_deliveries d ON d.sequence=e.sequence
       WHERE t.profile=? AND t.id=? ${before ? 'AND (e.created_at,e.sequence)<(SELECT created_at,sequence FROM message_assistant_entries WHERE thread_id=? AND sequence=?)' : ''}
       ORDER BY e.created_at DESC,e.sequence DESC LIMIT 51`,
       before ? [profile, id, id, before] : [profile, id],
@@ -467,8 +608,9 @@ export class MessageAssistantStore {
       entries: rows
         .slice(0, 50)
         .reverse()
-        .map(({ origin, ...entry }) => ({
+        .map(({ origin, analysisJson, ...entry }) => ({
           ...presentMessage(entry, origin),
+          analysis: parseAnalysis(analysisJson),
           origin: origin as MessageEntry['origin'],
         })),
       more: rows.length > 50,
@@ -507,7 +649,7 @@ export class MessageAssistantStore {
   }
 
   /** 调用方在持久事务内先登记再投递。来信版本、草稿或目标变化时，不得追加。 */
-  recordReply(item: MessageThread, requestId: string, state: 'local' | 'unknown') {
+  recordReply(item: MessageThread, requestId: string, state: 'local' | 'unknown', body = item.draft) {
     const receipt = 'reply:' + requestId;
     const now = Date.now();
     this.db.execute(
@@ -519,9 +661,20 @@ export class MessageAssistantStore {
     );
     const row = this.db.get<{ sequence: number }>('SELECT sequence FROM message_assistant_entries WHERE receipt=?', [receipt]);
     if (!row) throw new Error('来信或草稿已变更，请重新核对。');
-    this.db.execute('INSERT INTO message_assistant_deliveries(sequence,request_id,state,body,created_at) VALUES(?,?,?,?,?)', [row.sequence, requestId, state, item.draft, now]);
+    this.db.execute('INSERT INTO message_assistant_deliveries(sequence,request_id,state,body,created_at) VALUES(?,?,?,?,?)', [row.sequence, requestId, state, body, now]);
     this.db.execute("UPDATE message_assistant_threads SET last_sequence=?,message_count=message_count+1,draft=CASE WHEN ? THEN '' ELSE draft END WHERE id=?", [row.sequence, Number(state === 'local'), item.id]);
     return row.sequence;
+  }
+
+  /** 钉钉确认投递后回填实际消息身份与含图片占位符的正文，时间线可复用图片渲染。 */
+  applySentImageMessage(sequence: number, requestId: string, input: { messageId?: string | null; conversationId?: string | null; text?: string | null }) {
+    const receipt = 'reply:' + requestId;
+    if (input.text?.includes('[图片消息](mediaId=')) {
+      this.db.execute('UPDATE message_assistant_entries SET body=? WHERE sequence=? AND receipt=?', [input.text, sequence, receipt]);
+      this.db.execute('UPDATE message_assistant_deliveries SET body=? WHERE sequence=? AND request_id=?', [input.text, sequence, requestId]);
+    }
+    if (input.messageId) this.db.execute('UPDATE message_assistant_entries SET original_id=? WHERE sequence=? AND receipt=?', [input.messageId, sequence, receipt]);
+    if (input.conversationId) this.db.execute('UPDATE message_assistant_entries SET conversation_id=? WHERE sequence=? AND receipt=?', [input.conversationId, sequence, receipt]);
   }
 
   confirmReply(item: MessageThread, requestId: string) {
@@ -556,7 +709,7 @@ export class MessageAssistantStore {
   imageTarget(profile: string, id: string, sequence: number, index: number) {
     const row = this.db.get<{ body: string; messageId: string; conversationId: string }>(
       `SELECT e.body,e.original_id AS messageId,e.conversation_id AS conversationId FROM message_assistant_entries e JOIN message_assistant_threads t ON e.thread_id=t.id
-       WHERE t.profile=? AND t.id=? AND t.origin='dingtalk' AND e.sequence=? AND e.original_id IS NOT NULL`,
+       WHERE t.profile=? AND t.id=? AND t.origin IN ('dingtalk','outbound') AND e.sequence=? AND e.original_id IS NOT NULL`,
       [profile, id, sequence],
     );
     if (!row?.messageId || !row.conversationId) return null;
@@ -623,6 +776,21 @@ export class MessageAssistantStore {
     const receipt = digest(profile, origin, conversationId, messageId);
     return this.db.transaction(() => {
       if (this.db.get('SELECT 1 FROM message_assistant_entries WHERE receipt=?', [receipt])) return null;
+      // 本地回复已回填真实消息 ID 后，回显只用于补全图片正文，不再重复插入。
+      if (source.originalId) {
+        const linked = this.db.get<{ sequence: number }>(
+          `SELECT e.sequence FROM message_assistant_entries e JOIN message_assistant_deliveries d ON d.sequence=e.sequence
+           WHERE e.original_id=? AND d.request_id NOT LIKE 'dingtalk:%' ORDER BY e.sequence LIMIT 1`,
+          [source.originalId],
+        );
+        if (linked) {
+          if (input.text.includes('[图片消息](mediaId=')) {
+            this.db.execute('UPDATE message_assistant_entries SET body=? WHERE sequence=?', [input.text, linked.sequence]);
+            this.db.execute("UPDATE message_assistant_deliveries SET state='sent',body=? WHERE sequence=?", [input.text, linked.sequence]);
+          }
+          return null;
+        }
+      }
       const target =
         input.kind === 'direct'
           ? this.db.get<{ id: string }>(
@@ -645,8 +813,14 @@ export class MessageAssistantStore {
       );
       const echo = replies.find((reply) => normalize(reply.body) === normalize(input.text));
       if (echo) {
-        this.db.execute('UPDATE message_assistant_entries SET receipt=?,original_id=? WHERE sequence=?', [receipt, source.originalId ?? null, echo.sequence]);
-        this.db.execute("UPDATE message_assistant_deliveries SET state='sent' WHERE sequence=? AND state='unknown'", [echo.sequence]);
+        this.db.execute('UPDATE message_assistant_entries SET receipt=?,original_id=?,body=CASE WHEN ? THEN ? ELSE body END WHERE sequence=?', [
+          receipt,
+          source.originalId ?? null,
+          Number(input.text.includes('[图片消息](mediaId=')),
+          input.text,
+          echo.sequence,
+        ]);
+        this.db.execute("UPDATE message_assistant_deliveries SET state='sent',body=CASE WHEN ? THEN ? ELSE body END WHERE sequence=?", [Number(input.text.includes('[图片消息](mediaId=')), input.text, echo.sequence]);
         return null;
       }
       const previous = this.db.get<{ sequence: number }>(

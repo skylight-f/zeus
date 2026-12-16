@@ -16,6 +16,12 @@ export function isPlaceholderGroupName(value: string) {
   const name = value.trim();
   return !name || name === '群聊' || name.startsWith('群聊 · ');
 }
+
+/** 钉钉官方 AI 听记与电话服务会话不属于需要处理的消息，监听、补收和展示都跳过。 */
+export function isIgnoredDingTalkServiceConversation(value: string) {
+  const name = value.trim();
+  return /^AI听记/i.test(name) || name === '钉钉电话' || name === '钉钉通话';
+}
 export interface MessageSourceSnapshot {
   ai: MessageAiSettings;
   habits: MessageHabits;
@@ -37,6 +43,8 @@ export interface MessageInput {
 export interface MessageEntry extends MessageInput {
   /** 图片按原始位置穿插在文本片段中。资源身份只由后台按消息序号解析。 */
   imageParts?: string[];
+  /** 该条消息自己的分析结果；同一会话的多条消息可分别保留。 */
+  analysis?: MessageAnalysis | null;
   delivery?: MessageDelivery | null;
   sequence: number;
   createdAt: number;
@@ -69,6 +77,12 @@ export function resolveMessageReplySettings(global: MessageAiSettings, contact: 
   };
 }
 
+export interface MessageDraftImage {
+  id: string;
+  name: string;
+  mime: string;
+  size: number;
+}
 export interface MessageEdits {
   replyModel: string;
   replyStyle: MessageReplyStyle | null;
@@ -85,6 +99,9 @@ export interface MessageThread extends MessageEntry, MessageEdits {
   repliedAt: number | null;
   canReply: boolean;
   analysis: MessageAnalysis | null;
+  /** 当前会话中仍标为需处理的消息数量；多条消息可各自有状态。 */
+  todoCount: number;
+  latestTodoIntent: string | null;
   analysisState?: MessageAnalysisState;
   id: string;
   origin: 'manual' | 'dingtalk' | 'outbound';
@@ -92,6 +109,7 @@ export interface MessageThread extends MessageEntry, MessageEdits {
   lastSequence: number;
   hasDirect: boolean;
   hasMention: boolean;
+  draftImages: MessageDraftImage[];
 }
 export interface MessageInbox extends MessageSourceSnapshot {
   libraries: { id: string; name: string }[];
@@ -144,12 +162,14 @@ export const defaultMessageAiSettings: MessageAiSettings = {
 };
 export type MessageAnalysisState = 'waiting' | 'working' | 'failed' | 'idle';
 
-export type MessageAutoReplyMatch = 'contains' | 'equals' | 'regex';
+export type MessageAutoReplyMatch = 'contains' | 'equals' | 'regex' | 'ai';
 export interface MessageAutoReplyRule {
   id: string;
   enabled: boolean;
   name: string;
   keywords: string[];
+  /** AI 意图匹配时的自然语言意图描述。 */
+  intent?: string;
   match: MessageAutoReplyMatch;
   /** 任一关键字命中还是全部关键字都命中。 */
   mode: 'any' | 'all';
@@ -190,22 +210,22 @@ function validAutoReplyRegex(pattern: string) {
 export function validMessageAutoReplyRule(value: unknown): value is MessageAutoReplyRule {
   if (!value || typeof value !== 'object') return false;
   const rule = value as Partial<MessageAutoReplyRule>;
+  const ai = String(rule.match) === 'ai';
   return (
     textField(rule.id, 128) &&
     !!rule.id &&
     typeof rule.enabled === 'boolean' &&
     textField(rule.name, 100) &&
     Array.isArray(rule.keywords) &&
-    rule.keywords.length >= 1 &&
     rule.keywords.length <= 50 &&
-    rule.keywords.every((keyword) => textField(keyword, 200) && !!keyword.trim()) &&
-    ['contains', 'equals', 'regex'].includes(String(rule.match)) &&
+    rule.keywords.every((keyword) => textField(keyword, 200)) &&
+    ['contains', 'equals', 'regex', 'ai'].includes(String(rule.match)) &&
     ['any', 'all'].includes(String(rule.mode)) &&
     ['all', 'direct', 'mention'].includes(String(rule.scope)) &&
     (rule.contacts === undefined || (Array.isArray(rule.contacts) && rule.contacts.length <= 100 && rule.contacts.every((contact) => textField(contact, 512) && !!contact.trim()))) &&
     textField(rule.reply, 4000) &&
     !!rule.reply.trim() &&
-    (rule.match !== 'regex' || rule.keywords.every(validAutoReplyRegex))
+    (ai ? textField(rule.intent, 1000) && !!rule.intent.trim() : rule.keywords.length >= 1 && rule.keywords.every((keyword) => !!keyword.trim()) && (rule.match !== 'regex' || rule.keywords.every(validAutoReplyRegex)))
   );
 }
 

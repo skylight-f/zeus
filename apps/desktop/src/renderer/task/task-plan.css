@@ -433,7 +433,7 @@
 
 .task-plan-timeline {
   --plan-fixed-width: calc(var(--plan-item-width) + var(--plan-status-width));
-  --plan-actions-width: 108px;
+  --plan-actions-width: 128px;
   --plan-min-day: 64px;
   --plan-side-width: calc(var(--plan-fixed-width) + var(--plan-actions-width));
   --plan-available: calc(100cqi - var(--plan-side-width));
@@ -662,6 +662,28 @@
   justify-self: start;
   color: var(--astra-accent);
   white-space: nowrap;
+}
+
+.task-plan-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.task-plan-delete-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--astra-product-muted);
+}
+
+.task-plan-delete-action:hover {
+  color: var(--astra-danger-text);
+  text-decoration: none;
+}
+
+.task-plan-chart-actions .task-plan-row-actions {
+  justify-self: center;
 }
 
 .task-plan-backlog .task-plan-text-action {

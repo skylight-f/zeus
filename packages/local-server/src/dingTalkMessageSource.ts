@@ -1,7 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { homedir } from 'node:os';
 import { createInterface } from 'node:readline';
-import type { MessageInput, MessageSourceSettings, MessageSourceState } from '@astra/shared';
+import { isIgnoredDingTalkServiceConversation, type MessageInput, type MessageSourceSettings, type MessageSourceState } from '@astra/shared';
 import { findDingTalkCli } from './dingTalkCalendarSource.js';
 import { restartDwsEventBusForConsumer, stopStaleDwsEventBus } from './dingTalkEventBus.js';
 import { readDingTalkSelfIds } from './dingTalkSelf.js';
@@ -30,12 +30,14 @@ export function parseDingTalkEvent(event: Record<string, unknown>, settings: Mes
   if (!conversationId || !messageId || (!senderId && !direct)) throw new Error('消息身份不完整');
   const sender = string(event.sender);
   const content = string(event.content);
+  const group = direct ? '' : string(event.conversation_title) || string(event.group_name) || '群聊';
+  if (isIgnoredDingTalkServiceConversation(sender) || (!direct && isIgnoredDingTalkServiceConversation(group))) return null;
   if (settings.skipBots && (event.is_robot === true || event.sender_type === 'robot' || event.sender_type === 'system')) return null;
   if (!direct && !settings.mentionAll && (event.at_all === true || /^@(所有人|全体成员|all)(?:\s|$)/i.test(content))) return null;
   const timestamp = Number(event.event_time || event.timestamp) || Date.parse(string(event.create_time));
   const text = content || (Array.isArray(event.forward_messages) && event.forward_messages.length ? '[合并转发]' : '[非文本消息]');
   return {
-    input: { kind: direct ? 'direct' : 'mention', sender: sender || '钉钉用户', group: direct ? '' : string(event.conversation_title) || string(event.group_name) || '群聊', text },
+    input: { kind: direct ? 'direct' : 'mention', sender: sender || '钉钉用户', group, text },
     senderId: senderId || 'direct:' + conversationId,
     conversationId,
     originalId: string(event.message_id),

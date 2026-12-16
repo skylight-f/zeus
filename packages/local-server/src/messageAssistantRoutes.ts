@@ -1,10 +1,23 @@
 import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { createMessageImageReader } from './dingTalkMessageImage.js';
 import { registerDingTalkReplies } from './dingTalkReply.js';
 import { createMessageContext, learnReply, replyHabits } from './messageAssistantContext.js';
 import { createMessageAutoReply } from './messageAutoReply.js';
-import { defaultMessageAiSettings, defaultMessageAutoReplySettings, isPlaceholderGroupName, normalizeMessageAutoReplySettings, validMessageAutoReplySettings, type MessageAiSettings, type MessageAutoReplySettings } from '@astra/shared';
-import { createMessageAnalysis, validAi, type MessageGenerationOptions } from './messageAssistantAnalysis.js';
+import {
+  defaultMessageAiSettings,
+  defaultMessageAutoReplySettings,
+  isPlaceholderGroupName,
+  normalizeMessageAutoReplySettings,
+  validMessageAutoReplySettings,
+  type MessageAnalysis,
+  type MessageAiSettings,
+  type MessageAutoReplySettings,
+  type MessageDraftImage,
+} from '@astra/shared';
+import { createMessageAnalysis, matchMessageIntent, validAi, type MessageGenerationOptions } from './messageAssistantAnalysis.js';
+import { createCodexTextPool } from './gitCommitCodexGeneration.js';
 import { recoverDingTalkMessages } from './dingTalkMessageRecovery.js';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { MessageAssistantStore, type SettingRepository, type AstraDatabase } from '@astra/storage';
@@ -13,13 +26,40 @@ import { DingTalkMessageSource } from './dingTalkMessageSource.js';
 import { findDingTalkCli, readDingTalkAccounts } from './dingTalkCalendarSource.js';
 import { searchDingTalkContacts } from './dingTalkContacts.js';
 import { readDingTalkGroupName } from './dingTalkGroups.js';
+import { hasTaskImageSignature } from './taskAttachmentLifecycle.js';
 
 const key = 'message-assistant.source.v1';
 const autoReplyKey = 'message-assistant.autoReply.v1';
 const api = '/api/message-assistant';
 const initial: MessageSourceSettings = { profile: '', listening: false, direct: true, mentions: true, mentionAll: false, skipBots: true };
+const draftImageLimit = 4;
+const draftImageMaxBytes = 8 * 1024 * 1024;
+const draftImageFormats = ['png', 'jpeg', 'webp', 'gif'] as const;
+const draftImageId = /^[a-f0-9]{8}-[a-f0-9]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[a-f0-9]{12}$/;
+const draftImageFile = /^[a-f0-9-]{36}\.(png|jpg|jpeg|webp|gif)$/;
 const validText = (value: unknown, length: number): value is string => typeof value === 'string' && value.length <= length;
 const validId = (id: unknown): id is string => typeof id === 'string' && /^[a-f0-9]{64}$/.test(id);
+function decodeDraftImage(value: unknown) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const record = value as { name?: unknown; base64?: unknown };
+  if (typeof record.name !== 'string' || typeof record.base64 !== 'string') return null;
+  const cleaned = Array.from(record.name)
+    .map((char) => {
+      const code = char.charCodeAt(0);
+      return code < 32 || code === 127 ? ' ' : char;
+    })
+    .join('')
+    .trim();
+  const name = Array.from(cleaned).slice(0, 120).join('');
+  if (!name || record.base64.length > Math.ceil(draftImageMaxBytes / 3) * 4 + 16 || !/^[A-Za-z0-9+/]+={0,2}$/.test(record.base64)) return null;
+  const bytes = Buffer.from(record.base64, 'base64');
+  if (!bytes.length || bytes.length > draftImageMaxBytes) return null;
+  const extension = draftImageFormats.find((format) => hasTaskImageSignature('image/' + format, bytes));
+  if (!extension) return null;
+  const mime = 'image/' + extension;
+  const suffix = extension === 'jpeg' ? 'jpg' : extension;
+  return { name, mime, suffix, bytes };
+}
 function validPatch(value: Partial<MessageEdits>) {
   return (
     value &&
@@ -37,7 +77,17 @@ function validPatch(value: Partial<MessageEdits>) {
 }
 
 export function registerMessageAssistantRoutes(
-  options: MessageGenerationOptions & { ocrExecutable?: string; server: FastifyInstance; db: AstraDatabase; settings: SettingRepository; enabled: boolean; projectPath(id: string): string | undefined; canSync(): boolean; changed(): void },
+  options: MessageGenerationOptions & {
+    ocrExecutable?: string;
+    server: FastifyInstance;
+    db: AstraDatabase;
+    settings: SettingRepository;
+    enabled: boolean;
+    projectPath(id: string): string | undefined;
+    canSync(): boolean;
+    changed(): void;
+    replyImagesRoot: string;
+  },
 ) {
   const { server, db, settings, enabled, changed } = options;
   const store = new MessageAssistantStore(db);
@@ -71,7 +121,18 @@ export function registerMessageAssistantRoutes(
     habits: (profile) => habits(profile).summary,
     persist: (item, result) => db.durableTransactionSync(() => store.saveAnalysis(item, result)),
   });
-  const replies = registerDingTalkReplies(server, api, db, store, { active: () => active() && !configuring, profile: () => config.settings.profile, learn: () => ai.learnStyle, changed, cancel: analysis.cancel });
+  const replies = registerDingTalkReplies(server, api, db, store, {
+    active: () => active() && !configuring,
+    profile: () => config.settings.profile,
+    learn: () => ai.learnStyle,
+    changed,
+    cancel: analysis.cancel,
+    imageRoot: options.replyImagesRoot,
+  });
+  async function removeDraftImageFiles(fileNames: string[]) {
+    await Promise.all(fileNames.map((fileName) => unlink(join(options.replyImagesRoot, fileName)).catch(() => {})));
+  }
+  const intentPool = createCodexTextPool();
   const autoReply = createMessageAutoReply({
     db,
     store,
@@ -79,6 +140,7 @@ export function registerMessageAssistantRoutes(
     profile: () => config.settings.profile,
     settings: () => autoReplySettings,
     ai: () => ai,
+    matchIntent: (prefs, rule, entries, signal) => matchMessageIntent(prefs, rule, entries, { pool: intentPool, codexOptions: options.codexOptions, codeBuddy: options.codeBuddy, modelConnections: options.modelConnections }, signal),
     cancel: analysis.cancel,
     changed,
     send: (profile, id, sequence, requestId, body) => replies.autoSend(profile, id, sequence, requestId, body),
@@ -122,8 +184,17 @@ export function registerMessageAssistantRoutes(
       const id = db.durableTransactionSync(() => store.append(profile, message.input, { ...message, origin: 'dingtalk' }));
       if (message.input.kind === 'mention' && isPlaceholderGroupName(message.input.group)) resolveGroupName(profile, message.conversationId);
       if (id) {
-        if (!message.outgoing && autoReply.evaluate(profile, id)) {
+        if (!message.outgoing) {
           changed();
+          void autoReply
+            .evaluate(profile, id)
+            .catch(() => false)
+            .then((handled) => {
+              if (!handled) {
+                analysis.schedule(id);
+                changed();
+              }
+            });
           return;
         }
         analysis.schedule(id);
@@ -191,7 +262,17 @@ export function registerMessageAssistantRoutes(
         const thread = store.list(scope.profile, id)[0];
         if (thread && thread.lastSequence === thread.sequence) analysis.cancel(id);
       }
-      for (const id of fresh) if (!autoReply.evaluate(scope.profile, id)) analysis.schedule(id);
+      for (const id of fresh) {
+        void autoReply
+          .evaluate(scope.profile, id)
+          .catch(() => false)
+          .then((handled) => {
+            if (!handled && scope.profile === config.settings.profile) {
+              analysis.schedule(id);
+              changed();
+            }
+          });
+      }
       // 权限不够的会话不在后台反复重放。用户可在恢复授权后手动补收。
       if (scope.listening) since = end;
       recovery = result.complete ? 'complete' : 'partial';
@@ -226,6 +307,7 @@ export function registerMessageAssistantRoutes(
     if (!active()) return unavailable(reply);
     if (!validMessageAutoReplySettings(req.body)) return reply.code(400).send({ message: '请检查自动回复规则。' });
     const next = normalizeMessageAutoReplySettings(req.body);
+    if (next.enabled && next.rules.some((rule) => rule.enabled && rule.match === 'ai') && !ai.model.trim()) return reply.code(400).send({ message: 'AI 意图匹配需要先选择全局默认模型。' });
     db.durableTransactionSync(() => settings.setJson(autoReplyKey, next));
     autoReplySettings = next;
     changed();
@@ -248,6 +330,23 @@ export function registerMessageAssistantRoutes(
     } catch {
       return unavailable(reply);
     }
+  });
+  // 群消息转到私聊回复：按来信序号解析发送人的真实 openDingTalkId 作为默认收件人。
+  // 只取 mention 来信的真实身份，direct: 伪身份不可用于私聊发送。
+  server.get<{ Params: { id: string }; Querystring: { profile?: string; sequence?: string } }>(api + '/threads/:id/recipient', async (req, reply) => {
+    const profile = (req.query.profile ?? '').trim();
+    const sequence = Number(req.query.sequence);
+    if (!active() || !validId(req.params.id) || !profile || profile !== config.settings.profile || !Number.isSafeInteger(sequence) || sequence <= 0) return invalid(reply);
+    const address = db.get<{ name: string; openDingTalkId: string }>(
+      `SELECT e.sender AS name,e.sender_id AS openDingTalkId FROM message_assistant_entries e
+       JOIN message_assistant_threads t ON t.id=e.thread_id
+       WHERE t.profile=? AND t.id=? AND e.sequence=? AND t.origin='dingtalk'
+         AND e.kind='mention' AND e.reply_to IS NULL
+         AND e.sender_id IS NOT NULL AND e.sender_id NOT LIKE 'direct:%'`,
+      [profile, req.params.id, sequence],
+    );
+    if (!address || !validText(address.name, 80) || !address.name.trim() || !validText(address.openDingTalkId, 512) || /\s/.test(address.openDingTalkId) || address.openDingTalkId.startsWith('direct:')) return unavailable(reply);
+    return { name: address.name.trim(), openDingTalkId: address.openDingTalkId.trim(), userId: '' };
   });
   // 主动发起会话：仅登记真实收件人身份，首条消息存为草稿，发送仍走既有预览确认流程。
   server.post<{ Body: { profile: string; contact?: DingTalkContact; draft?: string } }>(api + '/threads/outbound', async (req, reply) => {
@@ -296,6 +395,64 @@ export function registerMessageAssistantRoutes(
       return reply.code(422).send({ message: '图片暂时无法读取，请在钉钉查看原消息。' });
     }
   });
+  // 本地回复草稿图片：仅当前账号下的钉钉会话可附加，文件保存在受管目录并按需读取。
+  server.get<{ Params: { id: string; imageId: string } }>(api + '/threads/:id/draft-images/:imageId', async (req, reply) => {
+    const profile = config.settings.profile;
+    const { id, imageId } = req.params;
+    if (!active() || !validId(id) || !draftImageId.test(imageId)) return invalid(reply);
+    const image = store.findDraftImage(profile, id, imageId);
+    if (!image || !draftImageFile.test(image.fileName)) return reply.code(404).send({ message: '图片不可用。' });
+    try {
+      const bytes = await readFile(join(options.replyImagesRoot, image.fileName));
+      if (!hasTaskImageSignature(image.mime, bytes)) throw new Error('图片不可用');
+      return reply.header('Cache-Control', 'no-store').send({ dataUrl: `data:${image.mime};base64,${bytes.toString('base64')}` });
+    } catch {
+      return reply.code(422).send({ message: '图片暂时无法读取，请重新添加。' });
+    }
+  });
+  server.post<{ Params: { id: string }; Body: { profile: string; images?: unknown } }>(api + '/threads/:id/draft-images', { bodyLimit: 48 * 1024 * 1024 }, async (req, reply) => {
+    const folder = req.params.id;
+    const body = req.body;
+    if (!active() || !validId(folder) || body?.profile !== config.settings.profile || !Array.isArray(body.images) || body.images.length < 1 || body.images.length > draftImageLimit) return invalid(reply);
+    if (replies.sending(folder)) return unavailable(reply);
+    const decoded = body.images.map(decodeDraftImage);
+    if (decoded.some((image) => !image)) return reply.code(400).send({ message: '仅支持 PNG、JPEG、WebP、GIF 图片，单张不超过 8 MB。' });
+    const profile = config.settings.profile;
+    const item = store.list(profile, folder)[0];
+    if (!item || item.origin === 'manual' || !item.canReply) return unavailable(reply);
+    if (store.draftImages(folder).length + decoded.length > draftImageLimit) return reply.code(400).send({ message: '每条回复最多添加 4 张图片。' });
+    const saved: Array<MessageDraftImage & { fileName: string }> = [];
+    try {
+      await mkdir(options.replyImagesRoot, { recursive: true, mode: 0o700 });
+      for (const image of decoded) {
+        const id = randomUUID();
+        const fileName = `${id}.${image!.suffix}`;
+        await writeFile(join(options.replyImagesRoot, fileName), image!.bytes, { mode: 0o600, flag: 'wx' });
+        saved.push({ id, name: image!.name, mime: image!.mime, size: image!.bytes.length, fileName });
+      }
+      db.durableTransactionSync(() => {
+        for (const image of saved) store.addDraftImage(folder, image);
+      });
+    } catch {
+      await removeDraftImageFiles(saved.map((image) => image.fileName));
+      return unavailable(reply);
+    }
+    changed();
+    const images: MessageDraftImage[] = store.draftImages(folder);
+    return { images };
+  });
+  server.post<{ Params: { id: string }; Body: { profile: string; imageId?: unknown } }>(api + '/threads/:id/draft-images/remove', async (req, reply) => {
+    const body = req.body;
+    const folder = req.params.id;
+    if (!active() || !validId(folder) || body?.profile !== config.settings.profile || typeof body.imageId !== 'string' || !draftImageId.test(body.imageId)) return invalid(reply);
+    if (replies.sending(folder)) return unavailable(reply);
+    const fileName = store.removeDraftImage(config.settings.profile, folder, body.imageId);
+    if (!fileName) return reply.code(404).send({ message: '图片已不存在。' });
+    await removeDraftImageFiles([fileName]);
+    changed();
+    const images: MessageDraftImage[] = store.draftImages(folder);
+    return { images };
+  });
   server.post<{ Body: { profile: string } }>(api + '/recover', async (req, reply) => {
     if (!active() || job || configuring || !config.settings.profile || req.body?.profile !== config.settings.profile || (!config.settings.direct && !config.settings.mentions)) return unavailable(reply);
     await recover(true);
@@ -324,6 +481,17 @@ export function registerMessageAssistantRoutes(
     analysis.reset();
     changed();
     return habits(req.body.profile);
+  });
+  server.post<{ Params: { id: string }; Body: { profile: string; sequence: number; priority?: unknown } }>(api + '/threads/:id/priority', async (req, reply) => {
+    const body = req.body;
+    if (!active() || !validId(req.params.id) || body?.profile !== config.settings.profile || !Number.isSafeInteger(body.sequence) || body.sequence < 1 || !['important', 'normal', 'ignore'].includes(String(body.priority)))
+      return invalid(reply);
+    const target = store.analysisTarget(body.profile, req.params.id);
+    const updated = db.durableTransactionSync(() => store.setAnalysisPriority(body.profile, req.params.id, body.sequence, body.priority as MessageAnalysis['priority']));
+    if (!updated) return unavailable(reply);
+    if (target === body.sequence) analysis.cancel(req.params.id);
+    changed();
+    return { analysis: updated };
   });
   server.post<{ Params: { id: string }; Body: { profile: string; lastSequence: number } }>(api + '/threads/:id/analyze', async (req, reply) => {
     const body = req.body;
@@ -415,8 +583,10 @@ export function registerMessageAssistantRoutes(
     if (!body.patch && replies.sending(req.params.id)) return unavailable(reply);
     if (body.patch?.libraryId && !context.libraries().some((l) => l.id === body.patch?.libraryId)) return invalid(reply);
     if (body.patch?.projectId && !options.projectPath(body.patch.projectId)) return invalid(reply);
+    const draftImageFiles = !body.patch ? store.draftImageFiles(body.profile, req.params.id).map((image) => image.fileName) : [];
     const updated = db.durableTransactionSync(() => store.edit(body.profile, req.params.id, body.lastSequence, body.patch));
     if (!updated) return unavailable(reply);
+    if (draftImageFiles.length) await removeDraftImageFiles(draftImageFiles);
     const scopeChanged = !body.patch || body.patch.status !== undefined || body.patch.relatedIds || body.patch.projectId !== undefined || body.patch.libraryId !== undefined;
     const preferencesChanged = body.patch?.replyModel !== undefined || body.patch?.replyStyle !== undefined;
     // 尚在等待合并的消息会在执行时读取新偏好，不丢弃原定分析。
@@ -435,9 +605,10 @@ export function registerMessageAssistantRoutes(
   });
   server.addHook('preClose', async () => {
     closed = true;
+    autoReply.close();
     reader.clear();
     replies.invalidate();
     cancelRecovery();
-    await Promise.all([source.configure(null), analysis.close()]);
+    await Promise.all([source.configure(null), analysis.close(), intentPool.close()]);
   });
 }

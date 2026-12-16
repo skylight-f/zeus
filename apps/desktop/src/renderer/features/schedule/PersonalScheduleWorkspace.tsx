@@ -11,6 +11,7 @@ import { resolveTaskManagementStatus } from '../../task/taskWorkspaceModel.js';
 import { usePlanTasks } from '../../task/usePlanTasks.js';
 import { Button } from '../../ui/Button.js';
 import { DwsCliSetup } from '../../settings/DwsCliSetup.js';
+import { DwsCliAuth } from '../../settings/DwsCliAuth.js';
 import { FormDialog } from '../../ui/FormDialog.js';
 import { PopoverSurface } from '../../ui/MotionPresence.js';
 import type { TaskRecord } from '../tasks/taskContracts.js';
@@ -95,7 +96,7 @@ function eventTime(event: PersonalScheduleEvent, language: string): string {
 function errorLabel(error: PersonalScheduleSnapshot['error'], zh: boolean): string {
   switch (error) {
     case 'cli_missing':
-      return zh ? '未找到钉钉 DWS CLI。安装后运行 dws auth login 进行授权，再重新读取账号。' : 'DingTalk DWS CLI is missing. Install it, run dws auth login, then load accounts again.';
+      return zh ? '未找到钉钉 DWS CLI。请先安装 DWS CLI。' : 'DingTalk DWS CLI is missing. Install it first.';
     case 'profiles_unavailable':
       return zh ? '无法读取钉钉账号。请检查 DWS 登录后重试。' : 'DingTalk accounts could not be loaded. Check your DWS sign-in and try again.';
     case 'calendar_unavailable':
@@ -132,6 +133,8 @@ export function PersonalScheduleWorkspace(props: {
   const [accounts, setAccounts] = useState<PersonalScheduleAccount[]>([]);
   const [selectedProfile, setSelectedProfile] = useState('');
   const [sourceError, setSourceError] = useState<PersonalScheduleSnapshot['error']>(null);
+  const [showAuth, setShowAuth] = useState(false);
+  const [autoAuth, setAutoAuth] = useState(false);
   const requestVersion = useRef(0);
   const busyRef = useRef(false);
   const labelTitle = zh ? '日程' : 'Schedule';
@@ -215,12 +218,14 @@ export function PersonalScheduleWorkspace(props: {
     }
   }
 
-  function loadAccounts(): void {
+  function loadAccounts(autoStartAuth = false): void {
     if (!client) return;
+    setAutoAuth(autoStartAuth);
     void run(async () => {
       const result = await client.loadPersonalScheduleAccounts();
       setAccounts(result.accounts);
       setSourceError(result.error);
+      setShowAuth(result.error === 'profiles_unavailable' || (result.error === null && result.accounts.length === 0));
       setSelectedProfile(result.accounts.find(({ profile }) => profile === snapshot?.account?.profile)?.profile ?? (result.accounts.length === 1 ? result.accounts[0].profile : ''));
       if (result.error === null && snapshot?.error === 'cli_missing') setSnapshot(await client.refreshPersonalSchedule());
     });
@@ -383,11 +388,16 @@ export function PersonalScheduleWorkspace(props: {
       </div>
       {snapshot?.error === 'cli_missing' && client ? (
         <div className="personal-schedule-error">
-          <DwsCliSetup client={client} zh={zh} onReady={loadAccounts} />
+          <DwsCliSetup client={client} zh={zh} onReady={() => loadAccounts(true)} />
         </div>
       ) : failure || snapshot?.error ? (
         <div className="personal-schedule-error" role="alert">
           {failure || errorLabel(snapshot?.error ?? null, zh)}
+        </div>
+      ) : null}
+      {!sourceOpen && showAuth && client ? (
+        <div className="personal-schedule-error">
+          <DwsCliAuth client={client} zh={zh} autoStart={autoAuth} onAuthorized={() => loadAccounts()} />
         </div>
       ) : null}
       {!snapshot?.account ? (
@@ -523,7 +533,19 @@ export function PersonalScheduleWorkspace(props: {
             });
           }}
         >
-          {sourceError === 'cli_missing' && client ? <DwsCliSetup client={client} zh={zh} onReady={loadAccounts} /> : sourceError || failure ? <p role="alert">{failure || errorLabel(sourceError, zh)}</p> : null}
+          {sourceError === 'cli_missing' && client ? (
+            <DwsCliSetup client={client} zh={zh} onReady={() => loadAccounts(true)} />
+          ) : sourceError ? (
+            <p role="alert">{failure || errorLabel(sourceError, zh)}</p>
+          ) : failure ? (
+            <p role="alert">{failure}</p>
+          ) : null}
+          {showAuth && client ? (
+            <>
+              <p>{zh ? '还没有已授权账号，请先完成钉钉授权。' : 'No authorized account yet. Complete DingTalk authorization first.'}</p>
+              <DwsCliAuth client={client} zh={zh} autoStart={autoAuth} onAuthorized={() => loadAccounts()} />
+            </>
+          ) : null}
           {accounts.length ? (
             <label>
               <span>{zh ? '钉钉账号' : 'DingTalk account'}</span>
@@ -538,10 +560,8 @@ export function PersonalScheduleWorkspace(props: {
                 ))}
               </select>
             </label>
-          ) : !busy && !sourceError ? (
-            <p>{zh ? '还没有已授权账号。请先运行 dws auth login。' : 'No authorized accounts. Run dws auth login first.'}</p>
           ) : null}
-          <Button disabled={busy} onClick={loadAccounts}>
+          <Button disabled={busy} onClick={() => loadAccounts()}>
             {zh ? '重新读取账号' : 'Reload accounts'}
           </Button>
           {snapshot?.account && client ? (
