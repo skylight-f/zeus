@@ -5,6 +5,7 @@ import { personalScheduleStages, type PersonalScheduleAccount, type PersonalSche
 import type { SettingRepository } from '@astra/storage';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { DingTalkCalendarError, findDingTalkCli, readDingTalkAccounts, readPrimaryDingTalkCalendar } from './dingTalkCalendarSource.js';
+import { restartDwsEventBusForConsumer, stopStaleDwsEventBus } from './dingTalkEventBus.js';
 
 interface CachedScheduleEvent extends PersonalScheduleEvent {
   isMeeting?: boolean;
@@ -169,7 +170,15 @@ export function registerPersonalScheduleRoutes(options: { server: FastifyInstanc
       error = 'cli_missing';
       return;
     }
-    const child = spawn(cli, ['--profile', account.profile, 'event', 'consume', 'user_calendar_event_changed', '--calendar-ids', 'primary', '--change-types', 'eventCreated,eventUpdated,eventCancelled', '--flatten', '--format', 'ndjson'], {
+    const profile = account.profile;
+    void stopStaleDwsEventBus(profile).then(() => {
+      if (closed || !canSync() || stream || stoppingStream || account?.profile !== profile) return;
+      spawnStream(cli, profile);
+    });
+  }
+
+  function spawnStream(cli: string, profile: string): void {
+    const child = spawn(cli, ['--profile', profile, 'event', 'consume', 'user_calendar_event_changed', '--calendar-ids', 'primary', '--change-types', 'eventCreated,eventUpdated,eventCancelled', '--flatten', '--format', 'ndjson'], {
       cwd: homedir(),
       windowsHide: true,
       stdio: 'pipe',
@@ -181,6 +190,22 @@ export function registerPersonalScheduleRoutes(options: { server: FastifyInstanc
     connectionDeadline.unref();
     const output = createInterface({ input: child.stdout });
     const diagnostics = createInterface({ input: child.stderr });
+    let reconnecting = false;
+    let watchdog: ReturnType<typeof setTimeout> | undefined;
+    const clearWatchdog = () => {
+      if (watchdog) clearTimeout(watchdog);
+      watchdog = undefined;
+    };
+    /** 长期重连通常是总线仍在使用旧宿主的回环代理，主动重启总线以刷新环境。 */
+    const armWatchdog = () => {
+      if (watchdog || !connected || !reconnecting || stream !== child) return;
+      watchdog = setTimeout(() => {
+        watchdog = undefined;
+        if (stream !== child || !connected || !reconnecting) return;
+        void restartDwsEventBusForConsumer(profile, child.pid ?? 0);
+      }, 20000);
+      watchdog.unref();
+    };
     output.on('line', (line) => {
       if (stream !== child) return;
       try {
@@ -193,12 +218,29 @@ export function registerPersonalScheduleRoutes(options: { server: FastifyInstanc
       }
     });
     diagnostics.on('line', (line) => {
-      if (stream !== child || !line.startsWith('[event] ready ')) return;
+      if (stream !== child) return;
+      if (line.startsWith('[event] transport ')) {
+        try {
+          const payload = JSON.parse(line.slice('[event] transport '.length)) as { state?: string };
+          if (payload.state === 'connected') {
+            reconnecting = false;
+            clearWatchdog();
+          } else if (payload.state === 'reconnecting' || payload.state === 'disconnected') {
+            reconnecting = true;
+            armWatchdog();
+          }
+        } catch {
+          // 未识别的诊断不改变连接状态。
+        }
+      }
+      if (!line.startsWith('[event] ready ')) return;
       if (connectionDeadline) clearTimeout(connectionDeadline);
       connected = true;
+      if (reconnecting) armWatchdog();
       reconcileSoon();
     });
     const ended = () => {
+      clearWatchdog();
       output.close();
       diagnostics.close();
       if (stream !== child) return;

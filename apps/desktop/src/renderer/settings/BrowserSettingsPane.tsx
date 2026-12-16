@@ -21,7 +21,7 @@ interface BrowserSettingsPaneProps {
 }
 const copy = {
   'zh-CN': {
-    title: '内置浏览器',
+    title: '电脑操控',
     // 明确即时保存的开关与需要手动保存的其他输入。
     intro: 'Astra 使用独立的浏览器资料。网站登录会在 Astra 对话之间保留，但不与 Chrome 共享。开关修改后立即保存；其他设置请点击“保存浏览器设置”。',
     unavailable: '此处无法使用内置浏览器设置。',
@@ -76,7 +76,7 @@ const copy = {
     clearFailed: '清除浏览器数据失败。',
   },
   'en-US': {
-    title: 'Built-in browser',
+    title: 'Computer Use',
     // 英文说明保持相同的保存规则。
     intro: 'Astra uses a separate browser profile. Website sign-ins persist across Astra conversations but are not shared with Chrome. Switches save immediately; use “Save browser settings” for other changes.',
     unavailable: 'Built-in browser settings are unavailable here.',

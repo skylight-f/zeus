@@ -29,6 +29,7 @@ import type {
   NativePendingRequest,
   NativeQueuedSubmission,
   NativeQueueSnapshot,
+  NativeConversationAttachment,
   NativeSessionError,
   NativeSessionItemBuffer,
   NativeSessionState,
@@ -72,6 +73,27 @@ import { ConversationNavigation, mergeNavigationEntries, navigationRowKey, useCo
 import { ReadingStateScope, useReadingSnapshot, useReadingState } from '../ui/readingState.js';
 import { Button } from '../ui/Button.js';
 
+/** 原执行路由已失效时的暂停原因，需要改用当前输入框模型重建替换。 */
+const rerouteRequiredPausedReasons = new Set(['semantic_route_changed', 'upgrade_interrupted', 'configuration_mismatch']);
+/** 允许重建替换的暂停原因，与原队列头恢复语义保持一致。 */
+const rerouteEligiblePausedReasons = new Set([...rerouteRequiredPausedReasons, 'preflight_failed', 'runtime_rejected', 'recovery_required']);
+/** 暂停但仍需要展示送达结果与恢复入口的原因；其余暂停只表示等待前序处理。 */
+const deliveryFeedbackPausedReasons = new Set([
+  'outcome_unknown',
+  'recovery_required',
+  'recovered_unsent',
+  'preflight_failed',
+  'runtime_rejected',
+  'provider_stop_pending',
+  'semantic_route_changed',
+  'upgrade_interrupted',
+  'configuration_mismatch',
+  'transport_unavailable',
+  'provider_archived',
+  'route_switch_failed',
+  'user_confirmation',
+]);
+
 export interface ConversationTranscriptProps {
   /** 创建前使用原草稿身份读取系统消息，不借用尚未生成的会话或任务身份。 */
   draftSystemMessageScope?: string;
@@ -93,7 +115,7 @@ export interface ConversationTranscriptProps {
   transcriptHydrated?: boolean;
   /** 从历史入口打开后持续补齐已持久化计划；首次续聊不能让旧计划从时间线消失。 */
   projectPersistedPlans?: boolean;
-  onEditUserItem?: (item: NativeSessionItemBuffer, content: string) => void | Promise<void>;
+  onEditUserItem?: (item: NativeSessionItemBuffer, content: string, attachments: NativeConversationAttachment[]) => void | Promise<void>;
   openPlanItem?: NativeSessionItemBuffer | null;
   /** 选中计划以打开预览，传空值时收起并归还入口焦点。 */
   onSelectPlan?: (item: NativeSessionItemBuffer | null, trigger: HTMLButtonElement | null) => void;
@@ -140,6 +162,12 @@ export interface ConversationTranscriptProps {
   onReconnectCodex?: () => void | Promise<void>;
   onInterrupt?: (turnId: string) => void | Promise<void>;
   onRetryQueuedSubmission?: (submissionId: string, intent?: 'check' | 'continue') => void | Promise<void>;
+  /** 原执行路由已失效时，用当前输入框模型创建改路由替换。 */
+  onRerouteQueuedSubmission?: (submissionId: string) => void | Promise<void>;
+  /** 恢复已归档会话，让因 Provider 归档而暂停的消息回到可处理状态。 */
+  onRestoreArchivedConversation?: () => void | Promise<void>;
+  /** 重试失败的工作区冲突准备，恢复队列派发。 */
+  onRecoverQueue?: () => void | Promise<void>;
   onRetryPendingSend?: (clientUserMessageId: string, intent: 'check' | 'continue') => void | Promise<void>;
   onCancelPendingSend?: (clientUserMessageId: string) => void | Promise<void>;
   onCancelQueuedSubmission?: (submissionId: string) => void | Promise<void>;
@@ -852,6 +880,7 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
   const operationSummaryVisible = waitingForOperation && [...projectedTurnWorkKeyByTurn.keys(), ...Object.keys(turnSummaryAnchorKeyByTurn)].some(isPendingOperationTurn);
   const motionFocus = props.historyOnly ? null : resolveSessionMotionFocus(props.state, transcriptItems, showActiveStatus);
   const interactionAuthorityMissing = props.state.queue?.state.type === 'paused' && props.state.queue.state.reason === 'interaction_authority_missing' && Boolean(props.state.activeTurnId);
+  const conflictPreparationFailed = props.state.queue?.state.type === 'paused' && props.state.queue.state.reason === 'conflict_preparation_failed';
   const responseAnnotationsByItemId = useMemo(() => {
     const byItemId = new Map<string, ConversationResponseAnnotation[]>();
     for (const annotation of props.state.contextDraft.responseAnnotations) {
@@ -881,6 +910,9 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
     onLoadV2ToolResult: useStableOptionalCallback(props.onLoadV2ToolResult),
     onReconnectCodex: useStableOptionalCallback(props.onReconnectCodex),
     onRetryQueuedSubmission: useStableOptionalCallback(props.onRetryQueuedSubmission),
+    onRerouteQueuedSubmission: useStableOptionalCallback(props.onRerouteQueuedSubmission),
+    onRestoreArchivedConversation: useStableOptionalCallback(props.onRestoreArchivedConversation),
+    onRecoverQueue: useStableOptionalCallback(props.onRecoverQueue),
   };
   const itemsNeedingInlineResources = useMemo(() => items.filter(itemNeedsInlineResources), [items]);
   /** 当前显示的完成正文按持久身份补登记，单次只提交有界条目。 */
@@ -1875,6 +1907,7 @@ function ConversationTranscriptContent(props: ConversationTranscriptProps) {
             </ConversationNotice>
           ) : null}
           {interactionAuthorityMissing && props.state.activeTurnId ? <InteractionAuthorityMissingNotice language={props.language} turnId={props.state.activeTurnId} onInterrupt={props.onInterrupt} /> : null}
+          {!props.historyOnly && conflictPreparationFailed ? <QueuePreparationFailureNotice language={props.language} onRetry={props.onRecoverQueue} /> : null}
           <span ref={latestContentMarkerRef} className="session-latest-content-marker" aria-hidden="true" />
         </section>
         {showNavigation ? <ConversationNavigation key={props.state.conversationId} entries={navigationEntries} activeRowKey={activeNavigationKey} language={props.language} shellRef={shellRef} onNavigate={navigateToEntry} /> : null}
@@ -2036,10 +2069,10 @@ function SessionCreationNotice(props: { status: SessionCreationStatus; language:
 }
 
 /** 核对只查询送达状态，重试沿用原消息的恢复入口。按钮在等待时保留两种文案中较宽的尺寸。 */
-function NoticeRecoveryButton(props: { language: SessionUiLanguage; checking?: boolean; busy?: boolean; disabled?: boolean; label?: string; onClick: () => void | Promise<void> }) {
+function NoticeRecoveryButton(props: { language: SessionUiLanguage; checking?: boolean; busy?: boolean; disabled?: boolean; label?: string; busyLabel?: string; onClick: () => void | Promise<void> }) {
   const zh = props.language === 'zh-CN';
   const label = props.label ?? (zh ? '重试' : 'Retry');
-  const busyLabel = props.checking ? (zh ? '正在检查…' : 'Checking…') : zh ? '正在重试…' : 'Retrying…';
+  const busyLabel = props.busyLabel ?? (props.checking ? (zh ? '正在检查…' : 'Checking…') : zh ? '正在重试…' : 'Retrying…');
   const Icon = props.busy ? CircleNotchIcon : props.checking ? MagnifyingGlassIcon : ArrowClockwiseIcon;
   return (
     <Button unstyled type="button" className="session-recovery-action" busy={props.busy} aria-label={props.busy ? busyLabel : label} disabled={props.disabled} onClick={props.onClick} data-reserve-label={props.busy ? label : busyLabel}>
@@ -2675,6 +2708,7 @@ function renderTranscriptRow(row: TranscriptRow, options: TranscriptRowRenderOpt
   const taskCreation = row.item.payload.taskPushLayout ? options.props.creationStatus : undefined;
   const queuedSubmission = queuedSubmissionForItem(row.item, options.props.state.queue);
   const recoverySubmission = deliveryProblemForItem(row.item, queuedSubmission);
+  const queuedEligibility = queuedSubmissionEligibility(options.props.state.queue, queuedSubmission);
   // 已保存的用户气泡可能先到达，送达状态以同一提交的队列记录为准。
   const deliveryItem = recoverySubmission ? { ...row.item, status: recoverySubmission.status, payload: { ...row.item.payload, pausedReason: recoverySubmission.pausedReason, deliveryError: recoverySubmission.error } } : row.item;
   const showPendingDeliveryFeedback = (row.item.optimistic || recoverySubmission) && (!taskCreation || taskCreation.state === 'failed') && shouldShowPendingMessageDeliveryFeedback(deliveryItem, options.showActiveStatus);
@@ -2685,9 +2719,13 @@ function renderTranscriptRow(row: TranscriptRow, options: TranscriptRowRenderOpt
         submissionId={queuedSubmission?.id}
         language={options.props.language}
         onRetryQueuedSubmission={options.props.onRetryQueuedSubmission}
+        onRerouteQueuedSubmission={options.props.onRerouteQueuedSubmission}
+        onRestoreArchivedConversation={options.props.onRestoreArchivedConversation}
         onReconnectCodex={options.props.onReconnectCodex}
         onCancelQueuedSubmission={options.props.onCancelQueuedSubmission}
         onOpenAiSettings={options.props.onOpenAiSettings}
+        queuedSubmissionRecoverable={queuedEligibility.recoverable}
+        queuedSubmissionCancelable={queuedEligibility.cancelable}
       />
     );
   }
@@ -2726,7 +2764,11 @@ function renderTranscriptRow(row: TranscriptRow, options: TranscriptRowRenderOpt
           onOpenAiSettings={options.props.onOpenAiSettings}
           onReconnectCodex={options.props.onReconnectCodex}
           onRetryQueuedSubmission={options.props.onRetryQueuedSubmission}
+          onRerouteQueuedSubmission={options.props.onRerouteQueuedSubmission}
+          onRestoreArchivedConversation={options.props.onRestoreArchivedConversation}
           onCancelQueuedSubmission={options.props.onCancelQueuedSubmission}
+          queuedSubmissionRecoverable={queuedEligibility.recoverable}
+          queuedSubmissionCancelable={queuedEligibility.cancelable}
           clientUserMessageId={row.item.clientUserMessageId ?? row.item.durableClientUserMessageId}
           onRetryPendingSend={taskCreation?.state === 'failed' && deliveryItem.status === 'failed' ? taskCreation.onRetry : options.props.onRetryPendingSend}
           onCancelPendingSend={options.props.onCancelPendingSend}
@@ -2884,6 +2926,34 @@ function InteractionAuthorityMissingNotice(props: { language: SessionUiLanguage;
   );
 }
 
+/** 冲突工作区准备失败后队列保持暂停，提供显式重试准备入口而不是留空正文。 */
+function QueuePreparationFailureNotice(props: { language: SessionUiLanguage; onRetry?: () => void | Promise<void> }): ReactNode {
+  const [pending, setPending] = useState(false);
+  const [retryError, setRetryError] = useState<unknown>(null);
+  const zh = props.language === 'zh-CN';
+  async function retry(): Promise<void> {
+    if (pending || !props.onRetry) return;
+    setPending(true);
+    setRetryError(null);
+    try {
+      await props.onRetry();
+    } catch (error) {
+      setRetryError(error);
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <ConversationNotice deliveryState="unconfirmed" label={zh ? '队列准备失败' : 'Queue preparation failed'}>
+      <span data-astra-selectable="text">{zh ? '冲突工作区准备失败，尚未发送的消息仍保留在队列中。' : 'Preparing the conflict workspace failed. Pending messages are still kept in the queue.'}</span>
+      {retryError ? <span role="status">{describeUserFacingError(retryError, zh ? 'zh-CN' : 'en').message}</span> : null}
+      <div className="session-message-delivery-actions">
+        {props.onRetry ? <NoticeRecoveryButton language={props.language} disabled={pending} busy={pending} onClick={retry} label={zh ? '重试准备' : 'Retry preparation'} busyLabel={zh ? '正在重试准备…' : 'Retrying preparation…'} /> : null}
+      </div>
+    </ConversationNotice>
+  );
+}
+
 /** 错误只显示一次；手动重试沿用控制器的送达检查，避免重复发送。 */
 export function MessageDeliveryOutcomeFeedback(props: {
   item: NativeSessionItemBuffer;
@@ -2893,13 +2963,19 @@ export function MessageDeliveryOutcomeFeedback(props: {
   onOpenAiSettings?: (section: 'runtime' | 'models') => void;
   onReconnectCodex?: () => void | Promise<void>;
   onRetryQueuedSubmission?: ConversationTranscriptProps['onRetryQueuedSubmission'];
+  onRerouteQueuedSubmission?: ConversationTranscriptProps['onRerouteQueuedSubmission'];
+  onRestoreArchivedConversation?: ConversationTranscriptProps['onRestoreArchivedConversation'];
   onCancelQueuedSubmission?: (submissionId: string) => void | Promise<void>;
+  /** 队列提交是否满足队首恢复条件；省略时沿用原入口可用性。 */
+  queuedSubmissionRecoverable?: boolean;
+  /** 队列提交是否允许取消；已进入 Provider 轮次的提交不能删除。 */
+  queuedSubmissionCancelable?: boolean;
   clientUserMessageId?: string;
   onRetryPendingSend?: (clientUserMessageId: string, intent: 'check' | 'continue') => void | Promise<void>;
   onCancelPendingSend?: (clientUserMessageId: string) => void | Promise<void>;
 }): ReactNode {
   /** 同一失败消息一次只执行一个恢复动作，失败原因仍留在原消息旁。 */
-  const [pendingAction, setPendingAction] = useState<'retry' | 'check' | 'cancel' | null>(null);
+  const [pendingAction, setPendingAction] = useState<'retry' | 'check' | 'cancel' | 'reroute' | 'restore' | null>(null);
   /** 保留本次重试或核对的错误，不覆盖原消息的持久送达记录。 */
   const [actionError, setActionError] = useState<unknown>(null);
   /** 次数由发送控制器的真实只读核对循环提供，结束后恢复既有错误操作。 */
@@ -2915,7 +2991,7 @@ export function MessageDeliveryOutcomeFeedback(props: {
       />
     );
   }
-  const pausedReason = props.item.payload.pausedReason;
+  const pausedReason = typeof props.item.payload.pausedReason === 'string' ? props.item.payload.pausedReason : null;
   const interactionResponseRecovery = props.item.payload.recoveryKind === 'interaction_response';
   if (interactionResponseRecovery && props.item.status === 'queued') {
     return (
@@ -2932,8 +3008,10 @@ export function MessageDeliveryOutcomeFeedback(props: {
     );
   }
   const deliveryError = nativeSessionErrorFrom(props.item.payload.deliveryError) ?? nativeSessionErrorFrom(props.item.payload.error);
+  /** 原执行路由失效的暂停消息只能改用当前模型重建替换，原路由重试会被服务端拒绝。 */
+  const routeChanged = rerouteRequiredPausedReasons.has(pausedReason ?? '');
   /** 运行内核和发送前检查明确拒绝时，持久暂停状态也表示未发送。 */
-  const failed = props.item.status === 'failed' || pausedReason === 'preflight_failed' || pausedReason === 'runtime_rejected';
+  const failed = props.item.status === 'failed' || pausedReason === 'preflight_failed' || pausedReason === 'runtime_rejected' || routeChanged;
   /** 只有尚无明确拒绝事实的暂停或未知状态才显示待确认。 */
   const unconfirmed = !failed && (props.item.status === 'unconfirmed' || props.item.status === 'paused');
   const unknownOutcome = pausedReason === 'outcome_unknown' || props.item.status === 'unconfirmed';
@@ -2951,7 +3029,7 @@ export function MessageDeliveryOutcomeFeedback(props: {
       if (actionError) return zh ? '操作未完成，仍无法确认消息是否送达。' : 'The operation failed. Delivery is still unconfirmed.';
       return zh ? '暂时无法确认消息是否送达。' : 'Message delivery is not yet confirmed.';
     }
-    if (!failed && !actionError && pausedReason === 'user_confirmation' && deliveryError?.code === 'ASTRA_NATIVE_SUBMISSION_NOT_DISPATCHED') {
+    if (!failed && !actionError && pausedReason === 'user_confirmation') {
       return zh ? '这条消息尚未发送给 AI，正在等待你确认。' : 'This message is waiting for your confirmation before it is sent to the AI.';
     }
     if (pausedReason === 'recovery_required' && nativeSessionErrorFrom(feedbackError)?.code === 'ASTRA_CODEX_CLOSED') {
@@ -2959,12 +3037,20 @@ export function MessageDeliveryOutcomeFeedback(props: {
     }
     // 核对操作不影响已知原因的展示，例如队首消息因工作目录缺失而暂停。
     if (explanation) return explanation.message;
+    if (routeChanged) return zh ? '原执行配置已变化，这条消息尚未发送。请改用当前模型重新发送。' : 'The original execution configuration changed, so this message was not sent. Use the current model to send it again.';
+    if (pausedReason === 'provider_archived') return zh ? '会话已归档，消息尚未发送。请先恢复会话。' : 'The conversation is archived and this message was not sent. Restore the conversation first.';
     if (unconfirmed && pausedReason !== 'recovered_unsent') return zh ? '无法获取请求结果，请重试。' : 'Unable to retrieve the request result. Please retry.';
     return zh ? '消息尚未发送。' : 'This message has not been sent.';
   }
   const message = deliveryMessage();
-  const canRecover = props.submissionId ? Boolean(props.onRetryQueuedSubmission) : Boolean(props.clientUserMessageId && props.onRetryPendingSend);
-  const canCheck = canRecover && unknownOutcome;
+  /** 队列提交只展示服务端实际允许的恢复动作；本地待发消息沿用原幂等入口。 */
+  const queuedRecoverable = props.submissionId ? props.queuedSubmissionRecoverable !== false : false;
+  const queuedCancelable = props.submissionId ? props.queuedSubmissionCancelable !== false : false;
+  const canRequestRecovery = props.submissionId ? Boolean(props.onRetryQueuedSubmission) : Boolean(props.clientUserMessageId && props.onRetryPendingSend);
+  const canRecover = props.submissionId ? canRequestRecovery && queuedRecoverable : canRequestRecovery;
+  const canReroute = Boolean(props.submissionId && props.onRerouteQueuedSubmission) && queuedRecoverable;
+  const canRestoreArchived = pausedReason === 'provider_archived' && Boolean(props.onRestoreArchivedConversation);
+  const canCheck = canRequestRecovery && unknownOutcome;
   // 服务端队列结果未知时只核对。纯本地请求可能根本没到服务端，自动核对结束后允许用户用原幂等键重试。
   const exhaustedLocalSend =
     props.item.status === 'unconfirmed' &&
@@ -2974,8 +3060,10 @@ export function MessageDeliveryOutcomeFeedback(props: {
     pausedReason !== 'outcome_unknown' &&
     Number(props.item.payload.deliveryReconnectAttempts) > 0 &&
     deliveryReconnectAttempt === 0;
-  const canRetry = canRecover && (!unknownOutcome || exhaustedLocalSend);
+  const canRetry = canRecover && !routeChanged && (!unknownOutcome || exhaustedLocalSend);
+  const showReroute = canReroute && !unknownOutcome && rerouteEligiblePausedReasons.has(pausedReason ?? '');
   const canCancelLocalSend = failed && !unknownOutcome && !props.submissionId && Boolean(props.clientUserMessageId && props.onCancelPendingSend);
+  const canCancelQueuedSubmission = !unknownOutcome && Boolean(props.submissionId && props.onCancelQueuedSubmission) && queuedCancelable;
   const retryLabel = exhaustedLocalSend ? (zh ? '重试原消息' : 'Retry original message') : zh ? '重试' : 'Retry';
 
   /** 一次点击只执行用户选择的动作，核对中收到新状态也不升级成写入。 */
@@ -2990,6 +3078,44 @@ export function MessageDeliveryOutcomeFeedback(props: {
         await props.onRetryPendingSend?.(props.clientUserMessageId, intent);
       }
     } catch (error) {
+      // 原执行路由在暂停后失效时，服务端要求用当前输入框模型重建替换；沿用同一重试动作继续完成。
+      if (intent === 'continue' && props.submissionId && props.onRerouteQueuedSubmission && userFacingErrorCause(error).code === 'ASTRA_NATIVE_SUBMISSION_REROUTE_REQUIRED') {
+        setPendingAction('reroute');
+        try {
+          await props.onRerouteQueuedSubmission(props.submissionId);
+        } catch (rerouteError) {
+          setActionError(rerouteError);
+        }
+      } else {
+        setActionError(error);
+      }
+    } finally {
+      setPendingAction(null);
+    }
+  }
+
+  /** 原消息路由已变化时，用当前输入框模型创建可执行替换。 */
+  async function rerouteDelivery(): Promise<void> {
+    if (pendingAction || !canReroute || !props.submissionId || !props.onRerouteQueuedSubmission) return;
+    setPendingAction('reroute');
+    setActionError(null);
+    try {
+      await props.onRerouteQueuedSubmission(props.submissionId);
+    } catch (error) {
+      setActionError(error);
+    } finally {
+      setPendingAction(null);
+    }
+  }
+
+  /** 归档会话恢复后，由服务端把暂停提交交接给可重试状态。 */
+  async function restoreArchivedDelivery(): Promise<void> {
+    if (pendingAction || !props.onRestoreArchivedConversation) return;
+    setPendingAction('restore');
+    setActionError(null);
+    try {
+      await props.onRestoreArchivedConversation();
+    } catch (error) {
       setActionError(error);
     } finally {
       setPendingAction(null);
@@ -2998,7 +3124,21 @@ export function MessageDeliveryOutcomeFeedback(props: {
 
   /** 取消只清理原消息；明确失败已经提前释放会话发送锁。 */
   async function cancelDelivery(): Promise<void> {
-    if (pendingAction || !canCancelLocalSend || !props.clientUserMessageId) return;
+    if (pendingAction) return;
+    if (props.submissionId) {
+      if (!canCancelQueuedSubmission || !props.onCancelQueuedSubmission) return;
+      setPendingAction('cancel');
+      setActionError(null);
+      try {
+        await props.onCancelQueuedSubmission(props.submissionId);
+      } catch (error) {
+        setActionError(error);
+      } finally {
+        setPendingAction(null);
+      }
+      return;
+    }
+    if (!canCancelLocalSend || !props.clientUserMessageId) return;
     setPendingAction('cancel');
     setActionError(null);
     try {
@@ -3013,7 +3153,7 @@ export function MessageDeliveryOutcomeFeedback(props: {
   return (
     <ConversationNotice deliveryState={feedbackState} label={unknownOutcome ? (zh ? '送达状态待确认' : 'Delivery unconfirmed') : zh ? '请求错误' : 'Request error'}>
       <span data-astra-selectable="text">{message}</span>
-      {canRecover || canCancelLocalSend || feedbackError ? (
+      {canRecover || canReroute || canRestoreArchived || canCancelLocalSend || canCancelQueuedSubmission || feedbackError ? (
         <div className="session-message-delivery-actions">
           {feedbackError ? (
             <Button unstyled type="button" className="application-error-details-link" onClick={() => reportApplicationError(feedbackError, { language: zh ? 'zh-CN' : 'en', summary: message, showDetails: true })}>
@@ -3023,8 +3163,28 @@ export function MessageDeliveryOutcomeFeedback(props: {
           {canCheck ? (
             <NoticeRecoveryButton language={props.language} checking disabled={pendingAction !== null} busy={pendingAction === 'check'} onClick={() => recoverDelivery('check')} label={zh ? '检查处理状态' : 'Check processing status'} />
           ) : null}
+          {canRestoreArchived ? (
+            <NoticeRecoveryButton
+              language={props.language}
+              disabled={pendingAction !== null}
+              busy={pendingAction === 'restore'}
+              onClick={restoreArchivedDelivery}
+              label={zh ? '恢复会话' : 'Restore conversation'}
+              busyLabel={zh ? '正在恢复会话…' : 'Restoring…'}
+            />
+          ) : null}
+          {showReroute ? (
+            <NoticeRecoveryButton
+              language={props.language}
+              disabled={pendingAction !== null}
+              busy={pendingAction === 'reroute'}
+              onClick={rerouteDelivery}
+              label={zh ? '改用当前模型' : 'Use current model'}
+              busyLabel={zh ? '正在改用当前模型…' : 'Switching model…'}
+            />
+          ) : null}
           {canRetry ? <NoticeRecoveryButton language={props.language} disabled={pendingAction !== null} busy={pendingAction === 'retry'} onClick={() => recoverDelivery('continue')} label={retryLabel} /> : null}
-          {canCancelLocalSend ? (
+          {canCancelLocalSend || canCancelQueuedSubmission ? (
             <Button unstyled type="button" disabled={pendingAction !== null} onClick={() => cancelDelivery()}>
               {pendingAction === 'cancel' ? (zh ? '正在取消…' : 'Cancelling…') : zh ? '取消发送' : 'Cancel send'}
             </Button>
@@ -3039,16 +3199,10 @@ function shouldShowPendingMessageDeliveryFeedback(item: NativeSessionItemBuffer,
   if (item.payload.recoveryKind === 'interaction_response' && item.status === 'queued') return true;
   if (item.status === 'failed' || item.status === 'unconfirmed') return true;
   if (item.status === 'queued') return false;
-  if (item.status === 'paused')
-    return (
-      Boolean(item.payload.deliveryError || item.payload.error) ||
-      item.payload.pausedReason === 'preflight_failed' ||
-      item.payload.pausedReason === 'runtime_rejected' ||
-      item.payload.pausedReason === 'outcome_unknown' ||
-      item.payload.pausedReason === 'recovery_required' ||
-      item.payload.pausedReason === 'provider_stop_pending' ||
-      item.payload.pausedReason === 'recovered_unsent'
-    );
+  if (item.status === 'paused') {
+    const pausedReason = typeof item.payload.pausedReason === 'string' ? item.payload.pausedReason : '';
+    return Boolean(item.payload.deliveryError || item.payload.error) || deliveryFeedbackPausedReasons.has(pausedReason);
+  }
   return !showActiveStatus;
 }
 
@@ -3768,7 +3922,20 @@ function deliveryProblemForItem(item: NativeSessionItemBuffer, submission: Nativ
   if (itemRole(item) !== 'user' || !submission || submission.providerTurnId) return null;
   if (submission.status === 'failed') return submission;
   if (submission.status !== 'paused') return null;
-  return ['outcome_unknown', 'recovery_required', 'recovered_unsent', 'preflight_failed', 'runtime_rejected'].includes(submission.pausedReason ?? '') ? submission : null;
+  return deliveryFeedbackPausedReasons.has(submission.pausedReason ?? '') ? submission : null;
+}
+
+/** 与服务端队列头校验保持一致，避免非队首或已进入轮次的提交展示必然失败的恢复按钮。 */
+function queuedSubmissionEligibility(queue: NativeQueueSnapshot | null, submission: NativeQueuedSubmission | null): { recoverable: boolean; cancelable: boolean } {
+  if (!submission || submission.providerTurnId) return { recoverable: false, cancelable: false };
+  const queueEntries = (queue?.submissions ?? [])
+    .filter((entry) => ['queued', 'paused', 'failed'].includes(entry.status))
+    .toSorted((left, right) => left.position - right.position || (left.createdAt ?? '').localeCompare(right.createdAt ?? '') || left.id.localeCompare(right.id));
+  const head = queueEntries.find((entry) => entry.pausedReason !== 'route_switch_failed');
+  const statusAllowsRecovery = submission.status === 'paused' || submission.status === 'failed';
+  const recoverable = statusAllowsRecovery && (head?.id === submission.id || submission.pausedReason === 'recovered_unsent' || (submission.pausedReason === 'route_switch_failed' && (!head || head.status === 'queued')));
+  const cancelable = ['queued', 'paused', 'failed'].includes(submission.status);
+  return { recoverable, cancelable };
 }
 
 /**

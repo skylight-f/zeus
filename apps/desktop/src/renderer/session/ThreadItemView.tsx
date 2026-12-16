@@ -10,6 +10,7 @@ import { ArrowBendUpRightIcon as ArrowBendUpRight } from '@phosphor-icons/react/
 import { ClockIcon as Clock } from '@phosphor-icons/react/dist/csr/Clock';
 import { TrashIcon as Trash } from '@phosphor-icons/react/dist/csr/Trash';
 import { TerminalWindowIcon as TerminalWindow } from '@phosphor-icons/react/dist/csr/TerminalWindow';
+import { PaperclipIcon as Paperclip } from '@phosphor-icons/react/dist/csr/Paperclip';
 import { MessageCheckIcon, MessageCopyIcon, MessageCostIcon, MessageEditIcon, MessageExpandIcon, MessageRemoteDeviceIcon, MessageThumbIcon, MessageTokenIcon } from './SessionMessageIcons.js';
 import { isAssistantDeliverableItem, type NativeConversationAttachment, type NativeSessionItemBuffer } from './sessionTypes.js';
 import {
@@ -32,7 +33,8 @@ import { ResourceLoading } from '../ui/ResourceLoading.js';
 import { pendingResourceDisplayName } from '../ui/pendingResourcePolicy.js';
 import { McpAppFrame, type McpAppToolCall, type McpAppToolResult } from './McpAppFrame.js';
 import { AnsweredRequestHistory, type AnsweredRequestHistoryProps } from './AnsweredRequestHistory.js';
-import { ConversationComposerAttachments } from './ConversationComposerAttachments.js';
+import { ConversationComposerAttachments, conversationAttachmentIdentity } from './ConversationComposerAttachments.js';
+import { useConversationInputResources } from './useConversationInputResources.js';
 import { SessionSweepText } from './SessionSweepText.js';
 import { Button } from '../ui/Button.js';
 import { Form } from '../ui/Form.js';
@@ -66,6 +68,8 @@ const copy = {
     editInput: '在原消息中编辑',
     cancelEdit: '取消',
     sendEdit: '发送编辑内容',
+    addAttachments: '添加图片或文件',
+    editAttachments: (count: number) => `${count} 个附件`,
     good: '好的回答',
     bad: '不好的回答',
     expandMessage: '展开消息',
@@ -114,6 +118,8 @@ const copy = {
     editInput: 'Edit in the original message',
     cancelEdit: 'Cancel',
     sendEdit: 'Send edited message',
+    addAttachments: 'Add images or files',
+    editAttachments: (count: number) => `${count} attachment${count === 1 ? '' : 's'}`,
     good: 'Good response',
     bad: 'Bad response',
     expandMessage: 'Expand message',
@@ -158,7 +164,7 @@ export interface ThreadItemViewProps {
   motionActive?: boolean;
   showAssistantActions?: boolean;
   isLatestUser?: boolean;
-  onEdit?: (item: NativeSessionItemBuffer, content: string) => void | Promise<void>;
+  onEdit?: (item: NativeSessionItemBuffer, content: string, attachments: NativeConversationAttachment[]) => void | Promise<void>;
   onOpenResource?: (resource: ConversationResource, target: ConversationOpenTarget, location?: ConversationFileLocation) => void | Promise<void>;
   onLoadResourcePreview?: (resource: ConversationResource) => Promise<ConversationResourcePreview>;
   onLoadResources?: (turnId: string) => void | Promise<void>;
@@ -471,6 +477,8 @@ export const ThreadItemView = memo(function ThreadItemView(props: ThreadItemView
   const [feedback, setFeedback] = useState<'good' | 'bad' | null>(null);
   const [editing, setEditing] = useState(false);
   const [editDraft, setEditDraft] = useState('');
+  /** 编辑态独立的图片与附件草稿，取消时不污染原消息。 */
+  const [editAttachments, setEditAttachments] = useState<NativeConversationAttachment[]>([]);
   const [editError, setEditError] = useState<unknown>(null);
   const [queuedAction, setQueuedAction] = useState<'steer' | 'delete' | null>(null);
   const [queuedActionError, setQueuedActionError] = useState<unknown>(null);
@@ -482,6 +490,24 @@ export const ThreadItemView = memo(function ThreadItemView(props: ThreadItemView
   const editButtonRef = useRef<HTMLButtonElement | null>(null);
   const returnEditFocus = useRef(false);
   const articleRef = useRef<HTMLElement | null>(null);
+  /** 编辑框沿用会话输入资源：选择、粘贴与拖放共用授权和即时预览，锁定期间禁止导入。 */
+  const editInputResources = useConversationInputResources({
+    attachments: editAttachments,
+    language: props.language === 'zh-CN' ? 'zh-CN' : 'en',
+    textareaRef: editTextareaRef,
+    text: editDraft,
+    disabled: submittingEdit,
+    onTextChange: setEditDraft,
+    onAddAttachments: (added) => {
+      setEditAttachments((current) => {
+        /** 同一资源重复导入只保留一份，名称相同的不同资源仍可并存。 */
+        const byIdentity = new Map(current.map((attachment) => [conversationAttachmentIdentity(attachment), attachment]));
+        added.forEach((attachment) => byIdentity.set(conversationAttachmentIdentity(attachment), attachment));
+        return [...byIdentity.values()];
+      });
+    },
+    onError: (message) => setEditError(new Error(message)),
+  });
   const role = itemRole(props.item);
   const recoveredRequestUserInput = role === 'request' && normalizeType(props.item.type) === 'requestuserinput' && props.item.payload.recovery === 'content_only';
   /** 显式显示正文优先，内部任务布局仍保留在发送快照中供模型使用。 */
@@ -603,13 +629,19 @@ export const ThreadItemView = memo(function ThreadItemView(props: ThreadItemView
     void Promise.resolve(props.onLoadResources(props.item.turnId)).catch(() => undefined);
   }, [needsAuthoritativeAttachmentResources, props.item.turnId, props.onLoadResources]);
 
+  /** 按真实资源身份移除，保留其他同名附件；编辑态不影响原消息。 */
+  function removeEditAttachment(attachment: NativeConversationAttachment): void {
+    setEditAttachments((current) => current.filter((candidate) => conversationAttachmentIdentity(candidate) !== conversationAttachmentIdentity(attachment)));
+  }
+
   async function submitEditedMessage(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
-    if (!props.onEdit || !editDraft.trim() || submittingEdit) return;
+    /** 附件导入未完成时不能提交，避免发出缺少图片的消息。 */
+    if (!props.onEdit || (!editDraft.trim() && editAttachments.length === 0) || submittingEdit || editInputResources.processing) return;
     setEditError(null);
     setSubmittingEdit(true);
     try {
-      await props.onEdit(props.item, editDraft);
+      await props.onEdit(props.item, editDraft, editAttachments);
       setEditing(false);
     } catch (error) {
       setEditError(error);
@@ -623,10 +655,12 @@ export const ThreadItemView = memo(function ThreadItemView(props: ThreadItemView
     setEditing(false);
     setEditError(null);
     setEditDraft('');
+    setEditAttachments([]);
   }
 
   function handleEditKeyDown(event: KeyboardEvent<HTMLTextAreaElement>): void {
     if (event.defaultPrevented || event.repeat || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+    editInputResources.handlePasteShortcut(event);
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
@@ -665,8 +699,8 @@ export const ThreadItemView = memo(function ThreadItemView(props: ThreadItemView
           ) : null}
         </header>
       ) : null}
-      {/* 结构化问答已按题展示附件，提交中也不重复绘制普通消息附件区。 */}
-      {showUserMessageAttachmentGroup && !props.questionAnswer ? (
+      {/* 结构化问答已按题展示附件，编辑态改由编辑框展示可增删的图片与附件。 */}
+      {showUserMessageAttachmentGroup && !props.questionAnswer && !editing ? (
         <div className="session-user-message-attachments">
           <ItemAttachments item={props.item} language={props.language} hideImages={pendingImageAttachments.length > 0} excludedNames={browserScreenshotNames} onLoadResources={props.onLoadResources} />
           <ConversationPendingAttachmentImages attachments={pendingImageAttachments} language={props.language} onVisibleContentChange={props.onVisibleContentChange} />
@@ -676,7 +710,25 @@ export const ThreadItemView = memo(function ThreadItemView(props: ThreadItemView
       ) : null}
       {browserComments.length > 0 ? <BrowserCommentPreview comments={browserComments} zh={props.language === 'zh-CN'} /> : null}
       {editing ? (
-        <Form className="session-user-message-editor" onSubmit={(event) => submitEditedMessage(event)}>
+        <Form
+          className="session-user-message-editor"
+          onSubmit={(event) => submitEditedMessage(event)}
+          aria-busy={submittingEdit || editInputResources.processing || undefined}
+          data-resource-dragging={editInputResources.dragging || undefined}
+          onDragEnter={editInputResources.handleDragEnter}
+          onDragOver={editInputResources.handleDragOver}
+          onDragLeave={editInputResources.handleDragLeave}
+          onDrop={editInputResources.handleDrop}
+        >
+          <ConversationComposerAttachments
+            attachments={editAttachments}
+            pendingResources={editInputResources.pendingResources}
+            language={props.language}
+            disabled={submittingEdit}
+            ariaLabel={labels.editAttachments(editAttachments.length)}
+            className="session-user-message-editor-attachments"
+            onRemove={removeEditAttachment}
+          />
           <label className="session-sr-only" htmlFor={`session-edit-${props.item.itemId}`}>
             {labels.editInput}
           </label>
@@ -687,6 +739,7 @@ export const ThreadItemView = memo(function ThreadItemView(props: ThreadItemView
             value={editDraft}
             disabled={submittingEdit}
             onChange={(event) => setEditDraft(event.currentTarget.value)}
+            onPaste={editInputResources.handlePaste}
             onKeyDown={handleEditKeyDown}
           />
           {editError ? (
@@ -695,11 +748,21 @@ export const ThreadItemView = memo(function ThreadItemView(props: ThreadItemView
             </span>
           ) : null}
           <footer>
-            <span />
+            <Button
+              unstyled
+              type="button"
+              data-icon-tooltip={labels.addAttachments}
+              aria-label={labels.addAttachments}
+              aria-haspopup="menu"
+              onClick={editInputResources.chooseAttachments}
+              disabled={submittingEdit || editInputResources.processing}
+            >
+              <Paperclip aria-hidden="true" />
+            </Button>
             <Button unstyled type="button" onClick={cancelEditing} disabled={submittingEdit}>
               {labels.cancelEdit}
             </Button>
-            <Button unstyled type="submit" className="session-user-message-editor-submit" disabled={!editDraft.trim() || submittingEdit}>
+            <Button unstyled type="submit" className="session-user-message-editor-submit" disabled={(!editDraft.trim() && editAttachments.length === 0) || submittingEdit || editInputResources.processing}>
               {labels.sendEdit}
             </Button>
           </footer>
@@ -874,6 +937,7 @@ export const ThreadItemView = memo(function ThreadItemView(props: ThreadItemView
           buttonRef={editButtonRef}
           onClick={() => {
             setEditDraft(itemText);
+            setEditAttachments(pendingAttachments);
             setEditError(null);
             setEditing(true);
           }}

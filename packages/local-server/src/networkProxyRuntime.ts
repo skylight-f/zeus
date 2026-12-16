@@ -14,6 +14,8 @@ let restoreGlobalProxy: (() => void) | undefined;
 let networkProxyBridge: Awaited<ReturnType<typeof startSystemProxyBridge>> | undefined;
 /** 并发读取运行地址时只创建一个监听端口。 */
 let startingNetworkProxyBridge: ReturnType<typeof startSystemProxyBridge> | undefined;
+/** 本次宿主回环代理的开始时间；用于识别仍持有旧代理环境的持久事件总线。 */
+let networkProxyRuntimeStartedAt = 0;
 
 /** 控制新出口是否同时进入后续子进程的环境。 */
 interface NetworkProxyEnvironmentOptions {
@@ -86,13 +88,21 @@ export function readActiveNetworkProxySettings(): NetworkProxySettings {
   return { ...activeNetworkProxy };
 }
 
+/** 当前宿主代理入口的启动时间；未初始化时返回 0。 */
+export function readNetworkProxyRuntimeStartedAt(): number {
+  return networkProxyRuntimeStartedAt;
+}
+
 /** 模型、Main 和浏览器始终连接固定入口，绕过规则在转发器内实时执行。 */
 export async function networkProxyRuntimeEnvironment(): Promise<Record<string, string>> {
   if (!startingNetworkProxyBridge) {
     /** 关闭与重建交错时，旧监听端口的回执不能替换新入口。 */
     const startup: ReturnType<typeof startSystemProxyBridge> = startSystemProxyBridge(resolveNetworkProxyRoutes)
       .then((bridge) => {
-        if (startingNetworkProxyBridge === startup) networkProxyBridge = bridge;
+        if (startingNetworkProxyBridge === startup) {
+          networkProxyBridge = bridge;
+          networkProxyRuntimeStartedAt = Date.now();
+        }
         return bridge;
       })
       .catch((error: unknown) => {

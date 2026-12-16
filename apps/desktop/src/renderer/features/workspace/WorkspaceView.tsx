@@ -35,6 +35,7 @@ import { GlobeIcon } from '@phosphor-icons/react/dist/csr/Globe';
 import { ChatCircleDotsIcon } from '@phosphor-icons/react/dist/csr/ChatCircleDots';
 import { PuzzlePieceIcon } from '@phosphor-icons/react/dist/csr/PuzzlePiece';
 import { TerminalIcon } from '@phosphor-icons/react/dist/csr/Terminal';
+import { CommandIcon } from '@phosphor-icons/react/dist/csr/Command';
 import { ArrowCircleUpIcon } from '@phosphor-icons/react/dist/csr/ArrowCircleUp';
 import { DatabaseIcon } from '@phosphor-icons/react/dist/csr/Database';
 import { useMessageInbox } from '../message-assistant/useMessageInbox.js';
@@ -804,18 +805,23 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
       group: settingsWorkspaceCopy.sectionGroups.personal,
       items: [
         ['general', settingsWorkspaceCopy.categories.general, SlidersHorizontalIcon],
-        ['projects', settingsWorkspaceCopy.categories.projects, FolderIcon],
-        ['usage', settingsWorkspaceCopy.categories.usage, ChartBarIcon],
         ['memory', settingsWorkspaceCopy.categories.memory, BrainIcon],
+        ['network', settingsWorkspaceCopy.categories.network, GlobeIcon],
+      ],
+    },
+    {
+      group: settingsWorkspaceCopy.sectionGroups.workspace,
+      items: [
+        ['projects', settingsWorkspaceCopy.categories.projects, FolderIcon],
         ['tasks', settingsWorkspaceCopy.categories.tasks, ListChecksIcon],
       ],
     },
     {
       group: settingsWorkspaceCopy.sectionGroups.integrations,
       items: [
-        ['runtime', settingsWorkspaceCopy.categories.runtime, PlugsConnectedIcon],
-        ['network', settingsWorkspaceCopy.categories.network, GlobeIcon],
         ['models', settingsWorkspaceCopy.categories.models, CubeIcon],
+        ['usage', settingsWorkspaceCopy.categories.usage, ChartBarIcon],
+        ['runtime', settingsWorkspaceCopy.categories.runtime, PlugsConnectedIcon],
         ['browser', settingsWorkspaceCopy.categories.browser, BrowserIcon],
         // IM 接入名称同时用于侧栏展示与设置搜索。
         ['im', appShellSettings.appLanguage === 'zh-CN' ? 'IM 接入' : 'IM Integrations', ChatCircleDotsIcon],
@@ -826,7 +832,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
       group: settingsWorkspaceCopy.sectionGroups.coding,
       items: [
         ['agents', settingsWorkspaceCopy.categories.agents, FileTextIcon],
-        ['commands', settingsWorkspaceCopy.categories.commands, TerminalIcon],
+        ['commands', settingsWorkspaceCopy.categories.commands, CommandIcon],
         ['terminal', settingsWorkspaceCopy.categories.terminal, TerminalIcon],
       ],
     },

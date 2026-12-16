@@ -446,6 +446,8 @@ export interface SessionController {
       content: string;
       /** 本次直接发送的引用。 */
       conversationContext: ConversationContextDraft;
+      /** 随正文直接发送的附件，用于原消息编辑后重发；不传则不带附件。 */
+      attachments?: NativeConversationAttachment[];
     },
   ): Promise<NativeOperationAcceptance | void>;
   /** 回答绑定原问题，独立于 Composer 普通消息草稿。 */
@@ -3882,7 +3884,7 @@ export function createSessionController(options: CreateSessionControllerOptions)
       // 暂停期间的新消息先留在本地，等停止请求收口后再送到服务端。
       if (activeOperation && (delivery !== 'queue' || !activeOperation.key.startsWith('interrupt:'))) return rejectSend(new Error(`Session operation already in progress: ${activeOperation.key}`));
       const draft = message ? message.content : state.draft;
-      const composerAttachments = message ? [] : [...state.attachments];
+      const composerAttachments = message ? [...(message.attachments ?? [])] : [...state.attachments];
       const browserSubmission = !message && state.browserSubmission ? structuredClone(state.browserSubmission) : null;
       const contextDraft = structuredClone(message ? message.conversationContext : state.contextDraft);
       if (!draft.trim() && composerAttachments.length === 0 && !browserSubmission && !hasConversationContext(contextDraft)) {

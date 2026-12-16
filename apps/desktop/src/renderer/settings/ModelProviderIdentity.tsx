@@ -45,7 +45,7 @@ export function ModelProviderAvailableModels({ provider, zh, models, message }: 
           {available.map((model) => (
             <li key={model.id}>
               <span className="model-provider-labelled">
-                <ModelProviderBadge sourceId={provider} />
+                <ModelProviderBadge sourceId={provider} model={model.model} />
                 {model.displayName?.trim() || model.model}
               </span>
             </li>

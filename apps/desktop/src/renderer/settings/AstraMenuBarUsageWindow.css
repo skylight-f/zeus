@@ -395,8 +395,9 @@
     display: grid;
     /* 移除字母头像后，供应商名称直接占据首列。 */
     grid-template-columns: minmax(0, 1fr) auto 14px;
+    grid-template-rows: auto auto;
     align-items: center;
-    gap: 9px;
+    gap: 2px 9px;
     min-block-size: 65px;
     padding: 9px 4px;
     border: 0;
@@ -411,11 +412,10 @@
     background: var(--astra-brand-hover);
   }
 
+  /* 两列内容都直接参与行网格：首行名称可延伸到用量数字前，次行余额与用量文案各自占位。 */
   .menu-bar-usage-provider-copy,
   .menu-bar-usage-provider-value {
-    display: grid;
-    min-inline-size: 0;
-    gap: 2px;
+    display: contents;
   }
 
   .menu-bar-usage-provider-copy strong,
@@ -427,7 +427,11 @@
     white-space: nowrap;
   }
 
+  /* 名称横跨到用量数字前，只在真正碰到数字时省略。 */
   .menu-bar-usage-provider-copy strong {
+    grid-column: 1 / 3;
+    grid-row: 1;
+    padding-inline-end: 22px;
     font-size: 12px;
   }
 
@@ -437,9 +441,21 @@
   }
 
   .menu-bar-usage-provider-copy .model-provider-labelled > span:last-child {
+    min-inline-size: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .menu-bar-usage-provider-plan {
+    flex: 0 1 auto;
+    min-inline-size: 0;
+    font-weight: 500;
+  }
+
+  .menu-bar-usage-provider-copy small {
+    grid-column: 1;
+    grid-row: 2;
   }
 
   .menu-bar-usage-provider-copy small,
@@ -448,13 +464,55 @@
     font-size: 11px;
   }
 
-  .menu-bar-usage-provider-value {
+  /* 周额度用状态栏同款圆环展示，放在点数前，不额外占文字宽度。 */
+  .menu-bar-usage-provider-balance {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-inline-size: 0;
+  }
+
+  .menu-bar-usage-provider-balance-text {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .menu-bar-usage-provider-weekly {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    inline-size: 22px;
+    block-size: 22px;
+    line-height: 1;
+  }
+
+  .menu-bar-usage-root .menu-bar-usage-provider-weekly > svg {
+    display: block;
+    inline-size: 22px;
+    block-size: 22px;
+  }
+
+  .menu-bar-usage-provider-value small {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: end;
     max-inline-size: 116px;
     text-align: end;
   }
 
   .menu-bar-usage-provider-value strong {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
     font-size: 13px;
+  }
+
+  .menu-bar-usage-provider-open > svg {
+    grid-column: 3;
+    grid-row: 1 / 3;
   }
 
   .menu-bar-usage-root svg {
@@ -859,6 +917,59 @@
     margin-block-end: 10px;
   }
 
+  /* 快速切换账号与积分卡片同宽排列，下拉沿用供应商选择器的视觉样式。 */
+  .menu-bar-usage-workbuddy-switch {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-inline-size: 0;
+    color: var(--usage-muted);
+    font-size: 11px;
+    font-weight: 620;
+  }
+
+  .menu-bar-usage-workbuddy-switch-control {
+    position: relative;
+    min-inline-size: 0;
+    max-inline-size: 65%;
+  }
+
+  .menu-bar-usage-workbuddy-switch-control select {
+    max-inline-size: 100%;
+    min-block-size: 26px;
+    padding: 3px 26px 3px 9px;
+    appearance: none;
+    border: 1px solid var(--usage-edge);
+    border-radius: var(--usage-radius-control);
+    background: var(--usage-panel);
+    color: var(--usage-text);
+    font: inherit;
+    font-size: 11px;
+    font-weight: 650;
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+
+  .menu-bar-usage-workbuddy-switch-control select:focus,
+  .menu-bar-usage-workbuddy-switch-control select:focus-visible {
+    outline: none;
+  }
+
+  .menu-bar-usage-workbuddy-switch-control select:disabled {
+    cursor: default;
+  }
+
+  .menu-bar-usage-root .menu-bar-usage-workbuddy-switch-control > svg {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-end: 8px;
+    transform: translateY(-50%);
+    fill: currentColor;
+    stroke: none;
+    pointer-events: none;
+  }
+
   .menu-bar-usage-workbuddy .menu-bar-usage-quota-meta {
     align-items: center;
   }
@@ -900,5 +1011,4 @@
     font-weight: 680;
     cursor: pointer;
   }
-
 }

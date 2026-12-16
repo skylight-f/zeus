@@ -280,9 +280,10 @@ export interface SessionWorkspaceActions {
   /** 保留调序回执水位，让卡片即时顺序平稳交给权威快照。 */
   onReorderQueue?: QueuedConversationMessagesProps['onReorder'];
   onResumeQueue?: () => void | Promise<void>;
+  onRecoverQueue?: () => void | Promise<void>;
   onRestoreArchivedConversation?: () => void | Promise<void>;
   onRespondToRequest?: (requestId: string, response: Record<string, unknown>) => void | Promise<void>;
-  onEditUserItem?: (item: NativeSessionItemBuffer, content: string) => void | Promise<void>;
+  onEditUserItem?: (item: NativeSessionItemBuffer, content: string, attachments: NativeConversationAttachment[]) => void | Promise<void>;
   onSelectTask?: (task: SessionWorkspaceTask) => void;
   onOpenTaskDetail?: (taskId: string) => void;
   onTaskManagementStatusChange?: (taskId: string, status: string) => void | Promise<unknown>;
@@ -1187,7 +1188,10 @@ export function createConnectedSessionActions(input: { controller: SessionContro
     onCancelPendingSend: async (clientUserMessageId) => {
       await input.controller.cancelPendingSend(clientUserMessageId);
     },
-    onRerouteQueuedSubmission: (submissionId, settings) => settle(input.controller.rerouteQueuedSubmission(submissionId, settings)),
+    // 改路由失败必须回到原消息旁，不能吞掉拒绝原因或重复弹出全局错误。
+    onRerouteQueuedSubmission: async (submissionId, settings) => {
+      await input.controller.rerouteQueuedSubmission(submissionId, settings);
+    },
     // 删除未进入 provider turn 的内容是本地软删除；失败必须回到气泡，不得静默制造“点了没反应”。
     onDeleteQueuedSubmission: async (submissionId) => {
       await input.controller.deleteQueuedSubmission(submissionId);
@@ -1202,7 +1206,13 @@ export function createConnectedSessionActions(input: { controller: SessionContro
     // 回执携带权威水位；失败由原卡片展示，不能静默吞掉。
     onReorderQueue: (orderedSubmissionIds) => input.controller.reorderQueue(orderedSubmissionIds),
     onResumeQueue: () => settle(input.controller.resumeQueue()),
-    onRestoreArchivedConversation: () => settle(input.controller.restoreArchivedConversation()),
+    // 冲突现场准备重试和归档恢复都在原提示旁反馈失败原因。
+    onRecoverQueue: async () => {
+      await input.controller.recoverQueue('continue');
+    },
+    onRestoreArchivedConversation: async () => {
+      await input.controller.restoreArchivedConversation();
+    },
     onRespondToRequest: (requestId, response) => input.controller.respondToRequest(requestId, response).then(() => undefined),
     onRespondToPlanImplementationRequest: (requestId, response) => input.controller.respondToPlanImplementationRequest(requestId, response),
     onSnoozeRequest: (requestId) => input.controller.snoozeRequest(requestId).then(() => undefined),
@@ -1217,7 +1227,7 @@ export function createConnectedSessionActions(input: { controller: SessionContro
     onLoadTurnArtifacts: (turnId) => settle(input.controller.loadTurnArtifacts(turnId)),
     onLoadV2Content: (handle) => input.controller.loadV2Content(handle),
     onLoadV2ToolResult: (handle, offset) => input.controller.loadV2ToolResult(handle, offset),
-    onEditUserItem: async (_item, content) => {
+    onEditUserItem: async (_item, content, attachments) => {
       const current = input.controller.getState();
       const active = current.conversationState === 'active_prework' || current.conversationState === 'active_final_answer';
       if (current.transportState !== 'ready' || (!active && current.conversationState !== 'native_idle')) {
@@ -1238,8 +1248,8 @@ export function createConnectedSessionActions(input: { controller: SessionContro
               collaborationMode: current.snapshot?.nextTurnSettings?.collaborationMode ?? current.snapshot?.collaborationMode ?? 'default',
             }
           : undefined;
-      // 原消息编辑器只提交自己的正文，保留主输入框中尚未发送的草稿、附件和评论。
-      await input.controller.send('queue', undefined, settings, { content, conversationContext: emptyConversationContextDraft });
+      // 原消息编辑器只提交自己的正文与图片等附件，保留主输入框中尚未发送的草稿和评论。
+      await input.controller.send('queue', undefined, settings, { content, conversationContext: emptyConversationContextDraft, attachments });
     },
   };
 }
@@ -3591,9 +3601,9 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
                     creationStatus={props.creationStatus}
                     onEditUserItem={
                       transcriptInteractionsEnabled && actions.onEditUserItem
-                        ? (item, content) => {
+                        ? (item, content, attachments) => {
                             setLocalSubmissionRevision((revision) => revision + 1);
-                            return actions.onEditUserItem?.(item, content);
+                            return actions.onEditUserItem?.(item, content, attachments);
                           }
                         : undefined
                     }
@@ -3604,6 +3614,25 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
                     onReconnectCodex={transcriptInteractionsEnabled ? actions.onReconnectCodex : undefined}
                     onInterrupt={!props.historyOnly && actions.onInterrupt ? actions.onInterrupt : undefined}
                     onRetryQueuedSubmission={transcriptInteractionsEnabled ? actions.onRetryQueuedSubmission : undefined}
+                    onRestoreArchivedConversation={actions.onRestoreArchivedConversation}
+                    onRecoverQueue={!props.historyOnly ? actions.onRecoverQueue : undefined}
+                    onRerouteQueuedSubmission={
+                      transcriptInteractionsEnabled && actions.onRerouteQueuedSubmission
+                        ? (submissionId) => {
+                            const settings = composerRuntimeSettings ?? composerRuntimeSettingsFromState(props.state, props.capabilities, props.conversation);
+                            if (!settings) {
+                              throw new Error(props.language === 'zh-CN' ? '当前没有可用的模型选择，请重新选择模型。' : 'No current model selection is available. Choose a model again.');
+                            }
+                            return actions.onRerouteQueuedSubmission?.(submissionId, {
+                              model: settings.model,
+                              ...(settings.effort ? { effort: settings.effort } : {}),
+                              serviceTier: settings.serviceTier ?? null,
+                              permissionMode: settings.permissionMode,
+                              collaborationMode: settings.collaborationMode,
+                            });
+                          }
+                        : undefined
+                    }
                     onRetryPendingSend={transcriptInteractionsEnabled ? actions.onRetryPendingSend : undefined}
                     onCancelPendingSend={transcriptInteractionsEnabled ? actions.onCancelPendingSend : undefined}
                     onCancelQueuedSubmission={transcriptInteractionsEnabled ? actions.onDeleteQueuedSubmission : undefined}

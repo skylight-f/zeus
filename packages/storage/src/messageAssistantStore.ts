@@ -188,6 +188,44 @@ export function migrateMessageGroupThreads(db: AstraDatabasePort) {
   });
 }
 
+/** 主动发起的会话曾单独成会话，和同一联系人的钉钉来信分裂成两条；合并到来信会话。 */
+export function mergeMessageOutboundThreads(db: AstraDatabasePort) {
+  const migration = '20261216_message_outbound_merge_v1';
+  const checksum = 'sha256:' + createHash('sha256').update(migration).digest('hex');
+  db.transaction(() => {
+    const existing = db.get<{ checksum: string }>('SELECT checksum FROM schema_migrations WHERE migration_id=?', [migration]);
+    if (existing) {
+      if (existing.checksum !== checksum) throw new Error('消息助理会话合并迁移校验失败。');
+      return;
+    }
+    const outbound = db.select<{ id: string; profile: string; draft: string }>("SELECT id,profile,draft FROM message_assistant_threads WHERE origin='outbound'");
+    for (const thread of outbound) {
+      const anchor = db.get<{ senderId: string }>('SELECT sender_id AS senderId FROM message_assistant_entries WHERE thread_id=? AND reply_to IS NULL AND sender_id IS NOT NULL ORDER BY sequence LIMIT 1', [thread.id]);
+      if (!anchor?.senderId) continue;
+      const target = db.get<{ id: string }>(
+        `SELECT t.id FROM message_assistant_threads t JOIN message_assistant_entries e ON e.thread_id=t.id
+         WHERE t.profile=? AND t.origin='dingtalk' AND e.kind='direct' AND e.sender_id=? AND e.reply_to IS NULL
+         ORDER BY e.created_at DESC LIMIT 1`,
+        [thread.profile, anchor.senderId],
+      );
+      if (!target || target.id === thread.id) continue;
+      // 已有草稿不覆盖，避免丢失用户正在写的内容。
+      db.execute('UPDATE message_assistant_threads SET draft=? WHERE id=? AND draft=?', [thread.draft, target.id, '']);
+      db.execute('UPDATE message_assistant_entries SET thread_id=? WHERE thread_id=?', [target.id, thread.id]);
+      db.execute('UPDATE OR IGNORE message_assistant_analysis SET thread_id=? WHERE thread_id=?', [target.id, thread.id]);
+      db.execute('DELETE FROM message_assistant_analysis WHERE thread_id=?', [thread.id]);
+      replaceThreadLinks(db, thread.id, target.id);
+      const stats = db.get<{ count: number; direct: number; mention: number; last: number }>(
+        "SELECT count(*) AS count,coalesce(max(kind='direct'),0) AS direct,coalesce(max(kind='mention'),0) AS mention,coalesce(max(sequence),0) AS last FROM message_assistant_entries WHERE thread_id=?",
+        [target.id],
+      );
+      db.execute('UPDATE message_assistant_threads SET message_count=?,has_direct=?,has_mention=?,last_sequence=? WHERE id=?', [stats?.count ?? 0, stats?.direct ?? 0, stats?.mention ?? 0, stats?.last ?? 0, target.id]);
+      db.execute('DELETE FROM message_assistant_threads WHERE id=?', [thread.id]);
+    }
+    db.execute('INSERT INTO schema_migrations(migration_id,description,checksum,applied_at) VALUES(?,?,?,?)', [migration, '合并主动发起会话与同一联系人的钉钉会话', checksum, new Date().toISOString()]);
+  });
+}
+
 // DWS 的图片占位符包含账号内的资源标识。仅在读取时解析，旧消息无需重写。
 const imageMarker = /\[图片消息\]\(mediaId=([^()\s]{1,2048})\)/gu;
 
@@ -264,8 +302,10 @@ export class MessageAssistantStore {
   }
 
   history(profile: string, id: string, before?: number): MessageHistory {
+    // 合并后的发起会话仍保留空白锚点；单独识别它以便时间线显示“已建立会话”而不是空白来信。
+    const anchor = "e.reply_to IS NULL AND e.original_id IS NULL AND e.body='' AND e.kind='direct' AND e.sender_id IS NOT NULL AND t.origin IN ('dingtalk','outbound')";
     const rows = this.db.select<MessageEntry & { origin: string }>(
-      `SELECT t.origin,coalesce(d.body,e.body) AS text,${fields} FROM message_assistant_entries e JOIN message_assistant_threads t ON t.id=e.thread_id LEFT JOIN message_assistant_deliveries d ON d.sequence=e.sequence
+      `SELECT CASE WHEN ${anchor} THEN 'outbound' ELSE t.origin END AS origin,coalesce(d.body,e.body) AS text,${fields} FROM message_assistant_entries e JOIN message_assistant_threads t ON t.id=e.thread_id LEFT JOIN message_assistant_deliveries d ON d.sequence=e.sequence
       WHERE t.profile=? AND t.id=? ${before ? 'AND (e.created_at,e.sequence)<(SELECT created_at,sequence FROM message_assistant_entries WHERE thread_id=? AND sequence=?)' : ''}
       ORDER BY e.created_at DESC,e.sequence DESC LIMIT 51`,
       before ? [profile, id, id, before] : [profile, id],
@@ -284,16 +324,22 @@ export class MessageAssistantStore {
 
   /**
    * 主动发起会话：只为真实收件人登记一条锚点消息，不产生任何出站回执。
-   * 会话按账号 + openDingTalkId 归集，重复选择同一联系人复用同一会话。
+   * 同一联系人只保留一个会话：已有钉钉来信会话时直接复用，自己的消息不再单独成会话。
    */
   openOutboundThread(profile: string, contact: Pick<DingTalkContact, 'name' | 'userId' | 'openDingTalkId'>, draft: string) {
     const openId = contact.openDingTalkId;
-    const id = digest(profile, 'outbound', openId);
-    if (this.db.get('SELECT 1 FROM message_assistant_threads WHERE id=? AND profile=?', [id, profile])) {
-      // 仅在还没有回复时覆盖首条草稿，避免打断在途发送。
-      this.db.execute('UPDATE message_assistant_threads SET draft=? WHERE id=? AND message_count=1', [draft, id]);
-      return id;
+    const existing = this.db.get<{ id: string }>(
+      `SELECT t.id FROM message_assistant_threads t JOIN message_assistant_entries e ON e.thread_id=t.id
+       WHERE t.profile=? AND t.origin IN ('dingtalk','outbound') AND e.kind='direct' AND e.sender_id=? AND e.reply_to IS NULL
+       ORDER BY (t.origin='dingtalk') DESC, e.created_at DESC LIMIT 1`,
+      [profile, openId],
+    );
+    if (existing) {
+      // 仅在还没有回复时覆盖草稿，避免打断在途发送。
+      this.db.execute('UPDATE message_assistant_threads SET draft=? WHERE id=? AND NOT EXISTS (SELECT 1 FROM message_assistant_entries WHERE thread_id=? AND reply_to IS NOT NULL)', [draft, existing.id, existing.id]);
+      return existing.id;
     }
+    const id = digest(profile, 'outbound', openId);
     const receipt = digest(profile, 'outbound', 'anchor', openId);
     const now = Date.now();
     this.db.execute('INSERT INTO message_assistant_threads(id,profile,origin,status,draft) VALUES(?,?,?,?,?)', [id, profile, 'outbound', 'pending', draft]);
@@ -345,7 +391,16 @@ export class MessageAssistantStore {
   /** 群聊按群会话归集，私聊按发送人决定会话；原始会话和消息标识决定去重。手动录入与真实钉钉身份互不合并。 */
   append(profile: string, input: MessageInput, source: { originalId?: string; origin: MessageThread['origin']; senderId: string; conversationId: string; messageId: string; createdAt: number }) {
     const { origin, senderId, conversationId, messageId, createdAt } = source;
-    const id = input.kind === 'mention' ? digest(profile, origin, 'group', conversationId) : digest(profile, origin, senderId);
+    // 该联系人已有只含自己消息的发起会话时，把来信并入同一会话，不再生成第二个。
+    const outbound =
+      origin === 'dingtalk' && input.kind === 'direct' && senderId && !senderId.startsWith('direct:')
+        ? this.db.get<{ id: string }>(
+            `SELECT t.id FROM message_assistant_threads t JOIN message_assistant_entries e ON e.thread_id=t.id
+           WHERE t.profile=? AND t.origin='outbound' AND e.kind='direct' AND e.sender_id=? AND e.reply_to IS NULL LIMIT 1`,
+            [profile, senderId],
+          )
+        : undefined;
+    const id = input.kind === 'mention' ? digest(profile, origin, 'group', conversationId) : (outbound?.id ?? digest(profile, origin, senderId));
     const receipt = digest(profile, origin, conversationId, messageId);
     return this.db.transaction(() => {
       if (this.db.get('SELECT 1 FROM message_assistant_entries WHERE receipt=?', [receipt])) {
@@ -372,10 +427,11 @@ export class MessageAssistantStore {
       const sequence = this.db.get<{ sequence: number }>('SELECT sequence FROM message_assistant_entries WHERE receipt=?', [receipt])!.sequence;
       this.db.execute(
         `UPDATE message_assistant_threads SET
+        origin=CASE WHEN ? THEN 'dingtalk' ELSE origin END,
         latest=CASE WHEN ? >= coalesce((SELECT created_at FROM message_assistant_entries WHERE sequence=latest),0) THEN ? ELSE latest END,
         last_sequence=?,message_count=message_count+1,status=CASE WHEN ? >= coalesce((SELECT created_at FROM message_assistant_entries WHERE sequence=latest),0) THEN 'pending' ELSE status END,has_direct=max(has_direct,?),has_mention=max(has_mention,?)
         WHERE id=?`,
-        [createdAt, sequence, sequence, createdAt, Number(input.kind === 'direct'), Number(input.kind === 'mention'), id],
+        [Number(Boolean(outbound)), createdAt, sequence, sequence, createdAt, Number(input.kind === 'direct'), Number(input.kind === 'mention'), id],
       );
       return id;
     });

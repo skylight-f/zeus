@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { createInterface } from 'node:readline';
 import type { MessageInput, MessageSourceSettings, MessageSourceState } from '@astra/shared';
 import { findDingTalkCli } from './dingTalkCalendarSource.js';
+import { restartDwsEventBusForConsumer, stopStaleDwsEventBus } from './dingTalkEventBus.js';
 
 const directEvent = 'user_im_message_receive_o2o_all';
 const mentionEvent = 'user_im_message_receive_at';
@@ -94,6 +95,14 @@ export class DingTalkMessageSource {
       this.update('off');
       return;
     }
+    const generation = this.generation;
+    void stopStaleDwsEventBus(settings.profile).then(() => {
+      if (generation !== this.generation || this.current || !this.handlers.canListen()) return;
+      this.spawnConsumer(cli, keys, settings, attempt);
+    });
+  }
+
+  private spawnConsumer(cli: string, keys: string[], settings: MessageSourceSettings, attempt: number) {
     const child = spawn(cli, ['--profile', settings.profile, 'event', 'consume', ...keys, '--flatten', '--format', 'ndjson'], { cwd: homedir(), windowsHide: true, stdio: 'pipe' });
     this.current = child;
     child.stdin.on('error', () => {});
@@ -102,10 +111,31 @@ export class DingTalkMessageSource {
     let ready = false;
     let failed = false;
     let connection: MessageSourceState = 'subscribed';
+    let retryAttempt = attempt;
+    let watchdog: ReturnType<typeof setTimeout> | undefined;
     const timeout = setTimeout(() => {
       if (this.current === child && !ready) child.kill('SIGTERM');
     }, 60000);
     const buffered: string[] = [];
+    const clearWatchdog = () => {
+      if (watchdog) clearTimeout(watchdog);
+      watchdog = undefined;
+    };
+    /** 长期重连通常是总线仍在使用旧宿主的回环代理，主动重启总线以刷新环境。 */
+    const armWatchdog = () => {
+      if (watchdog || !ready || failed || connection !== 'reconnecting' || this.current !== child) return;
+      watchdog = setTimeout(() => {
+        watchdog = undefined;
+        if (this.current !== child || failed || !ready || connection !== 'reconnecting') return;
+        void restartDwsEventBusForConsumer(settings.profile, child.pid ?? 0);
+      }, 20000);
+      watchdog.unref();
+    };
+    const markConnected = () => {
+      connection = 'connected';
+      retryAttempt = 0;
+      clearWatchdog();
+    };
     function transport(line: string) {
       if (!line.startsWith('[event] transport ')) return;
       try {
@@ -139,7 +169,7 @@ export class DingTalkMessageSource {
       try {
         if (!this.handlers.canListen()) throw new Error('存储不可写');
         this.handlers.receive(settings.profile, message);
-        connection = 'connected';
+        markConnected();
         this.update(connection);
       } catch {
         failed = true;
@@ -152,11 +182,16 @@ export class DingTalkMessageSource {
       if (this.current !== child || failed) return;
       if (line.startsWith('[event] transport ')) {
         transport(line);
-        if (ready) this.update(connection);
+        if (ready) {
+          if (connection === 'connected') markConnected();
+          else if (connection === 'reconnecting') armWatchdog();
+          this.update(connection);
+        }
       }
       if (!line.startsWith('[event] ready ')) return;
       clearTimeout(timeout);
       ready = true;
+      if (connection === 'reconnecting') armWatchdog();
       this.update(connection);
       for (const raw of buffered.splice(0)) receive(raw);
     });
@@ -165,18 +200,19 @@ export class DingTalkMessageSource {
     });
     child.once('close', () => {
       clearTimeout(timeout);
+      clearWatchdog();
       events.close();
       diagnostic.close();
       if (this.current !== child) return;
       this.current = null;
       if (failed) return;
       // 建联前的权限或订阅保护错误交给用户处理，已建立的流意外退出后有限重建。
-      if (!ready || attempt >= 2) {
+      if (!ready || retryAttempt >= 2) {
         this.update('unavailable');
         return;
       }
       this.update('reconnecting');
-      this.retry = setTimeout(() => this.start(settings, attempt + 1), 15000 * (attempt + 1));
+      this.retry = setTimeout(() => this.start(settings, retryAttempt + 1), 15000 * (retryAttempt + 1));
     });
   }
 }
