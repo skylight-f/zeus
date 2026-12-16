@@ -4,6 +4,7 @@ import { createInterface } from 'node:readline';
 import type { MessageInput, MessageSourceSettings, MessageSourceState } from '@astra/shared';
 import { findDingTalkCli } from './dingTalkCalendarSource.js';
 import { restartDwsEventBusForConsumer, stopStaleDwsEventBus } from './dingTalkEventBus.js';
+import { readDingTalkSelfIds } from './dingTalkSelf.js';
 
 const directEvent = 'user_im_message_receive_o2o_all';
 const mentionEvent = 'user_im_message_receive_at';
@@ -16,9 +17,11 @@ export interface IncomingMessage {
   originalId?: string;
   messageId: string;
   createdAt: number;
+  /** 发送人是当前账号自己：该消息属于用户已发出的消息，不是来信。 */
+  outgoing?: boolean;
 }
 
-export function parseDingTalkEvent(event: Record<string, unknown>, settings: MessageSourceSettings): IncomingMessage | null {
+export function parseDingTalkEvent(event: Record<string, unknown>, settings: MessageSourceSettings, selfIds: readonly string[] = []): IncomingMessage | null {
   const direct = event.type === directEvent;
   if (direct ? !settings.direct : event.type !== mentionEvent || !settings.mentions) return null;
   const senderId = string(event.sender_open_dingtalk_id);
@@ -38,6 +41,7 @@ export function parseDingTalkEvent(event: Record<string, unknown>, settings: Mes
     originalId: string(event.message_id),
     messageId,
     createdAt: Number.isSafeInteger(timestamp) && timestamp > 0 ? timestamp : Date.now(),
+    ...(senderId && selfIds.includes(senderId) ? { outgoing: true } : {}),
   };
 }
 
@@ -48,6 +52,7 @@ export class DingTalkMessageSource {
   private closing: Promise<void> = Promise.resolve();
   private generation = 0;
   private state: MessageSourceState = 'off';
+  private selfIdsByProfile = new Map<string, Promise<string[]>>();
 
   constructor(
     private readonly handlers: {
@@ -96,13 +101,34 @@ export class DingTalkMessageSource {
       return;
     }
     const generation = this.generation;
-    void stopStaleDwsEventBus(settings.profile).then(() => {
-      if (generation !== this.generation || this.current || !this.handlers.canListen()) return;
-      this.spawnConsumer(cli, keys, settings, attempt);
-    });
+    const profile = settings.profile;
+    void Promise.all([stopStaleDwsEventBus(profile), this.resolveSelfIds(profile, cli)])
+      .then(([, selfIds]) => {
+        if (generation !== this.generation || this.current || !this.handlers.canListen()) return;
+        if (!selfIds.length) {
+          this.update('unavailable');
+          return;
+        }
+        this.spawnConsumer(cli, keys, settings, attempt, selfIds);
+      })
+      .catch(() => {
+        if (generation === this.generation && !this.current) this.update('unavailable');
+      });
   }
 
-  private spawnConsumer(cli: string, keys: string[], settings: MessageSourceSettings, attempt: number) {
+  private resolveSelfIds(profile: string, cli: string) {
+    let pending = this.selfIdsByProfile.get(profile);
+    if (!pending) {
+      pending = readDingTalkSelfIds(cli, profile).catch((error) => {
+        this.selfIdsByProfile.delete(profile);
+        throw error;
+      });
+      this.selfIdsByProfile.set(profile, pending);
+    }
+    return pending;
+  }
+
+  private spawnConsumer(cli: string, keys: string[], settings: MessageSourceSettings, attempt: number, selfIds: readonly string[]) {
     const child = spawn(cli, ['--profile', settings.profile, 'event', 'consume', ...keys, '--flatten', '--format', 'ndjson'], { cwd: homedir(), windowsHide: true, stdio: 'pipe' });
     this.current = child;
     child.stdin.on('error', () => {});
@@ -160,7 +186,7 @@ export class DingTalkMessageSource {
       }
       let message: IncomingMessage | null;
       try {
-        message = parseDingTalkEvent(JSON.parse(line) as Record<string, unknown>, settings);
+        message = parseDingTalkEvent(JSON.parse(line) as Record<string, unknown>, settings, selfIds);
       } catch {
         this.update('invalid_event');
         return;

@@ -188,6 +188,120 @@ export function migrateMessageGroupThreads(db: AstraDatabasePort) {
   });
 }
 
+/** 补回已转换自发消息的原始正文，供图片定位与新消息内容保持一致。 */
+export function restoreSelfMessageBodies(db: AstraDatabasePort) {
+  const migration = '20261216_message_self_body_v1';
+  const checksum = 'sha256:' + createHash('sha256').update(migration).digest('hex');
+  db.transaction(() => {
+    const existing = db.get<{ checksum: string }>('SELECT checksum FROM schema_migrations WHERE migration_id=?', [migration]);
+    if (existing) {
+      if (existing.checksum !== checksum) throw new Error('消息助理自发消息正文迁移校验失败。');
+      return;
+    }
+    db.execute(
+      `UPDATE message_assistant_entries SET body=coalesce((SELECT d.body FROM message_assistant_deliveries d WHERE d.sequence=message_assistant_entries.sequence),body)
+       WHERE body='' AND original_id IS NOT NULL AND EXISTS (SELECT 1 FROM message_assistant_deliveries d WHERE d.sequence=message_assistant_entries.sequence AND d.body<>'')`,
+    );
+    db.execute('INSERT INTO schema_migrations(migration_id,description,checksum,applied_at) VALUES(?,?,?,?)', [migration, '保留自发消息原始正文以支持图片查看', checksum, new Date().toISOString()]);
+  });
+}
+
+/** 旧版本把用户自己发出的单聊消息也当成来信，按发送人（自己）单独成会话；把它们并回对应联系人会话。 */
+export function reclassifySelfMessageDirections(db: AstraDatabasePort) {
+  const migration = '20261216_message_self_direction_v1';
+  const checksum = 'sha256:' + createHash('sha256').update(migration).digest('hex');
+  db.transaction(() => {
+    const existing = db.get<{ checksum: string }>('SELECT checksum FROM schema_migrations WHERE migration_id=?', [migration]);
+    if (existing) {
+      if (existing.checksum !== checksum) throw new Error('消息助理自发消息方向迁移校验失败。');
+      return;
+    }
+    const affected = new Set<string>();
+    const profiles = db.select<{ profile: string }>("SELECT DISTINCT profile FROM message_assistant_threads WHERE origin='dingtalk'");
+    for (const { profile } of profiles) {
+      // 同一发送人在多个单聊会话里出现，只能是当前账号自己；普通联系人只存在于自己的单聊会话。
+      const selfIds = db
+        .select<{ senderId: string }>(
+          `SELECT e.sender_id AS senderId FROM message_assistant_entries e JOIN message_assistant_threads t ON t.id=e.thread_id
+           WHERE t.profile=? AND t.origin='dingtalk' AND e.kind='direct' AND e.sender_id IS NOT NULL AND e.reply_to IS NULL AND e.original_id IS NOT NULL
+           GROUP BY e.sender_id HAVING count(DISTINCT e.conversation_id)>1`,
+          [profile],
+        )
+        .map((row) => row.senderId);
+      for (const selfId of selfIds) {
+        const rows = db.select<{ sequence: number; threadId: string; receipt: string; createdAt: number; conversationId: string; body: string; kind: string; sender: string; groupName: string }>(
+          `SELECT e.sequence,e.thread_id AS threadId,e.receipt,e.created_at AS createdAt,e.conversation_id AS conversationId,e.body,e.kind,e.sender,e.group_name AS groupName
+           FROM message_assistant_entries e JOIN message_assistant_threads t ON t.id=e.thread_id
+           WHERE t.profile=? AND t.origin='dingtalk' AND e.sender_id=? AND e.reply_to IS NULL AND e.original_id IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM message_assistant_deliveries d WHERE d.sequence=e.sequence)
+           ORDER BY e.created_at,e.sequence`,
+          [profile, selfId],
+        );
+        for (const row of rows) {
+          const target =
+            row.kind === 'direct'
+              ? db.get<{ id: string }>(
+                  `SELECT t.id FROM message_assistant_threads t JOIN message_assistant_entries e ON e.thread_id=t.id
+                   WHERE t.profile=? AND t.origin='dingtalk' AND e.kind='direct' AND e.conversation_id=? AND e.sender_id IS NOT NULL AND e.sender_id<>? AND t.id<>?
+                   ORDER BY e.created_at DESC LIMIT 1`,
+                  [profile, row.conversationId, selfId, row.threadId],
+                )
+              : db.get<{ id: string }>('SELECT id FROM message_assistant_threads WHERE profile=? AND origin=? AND id=? AND id<>?', [
+                  profile,
+                  'dingtalk',
+                  digest(profile, 'dingtalk', 'group', row.conversationId),
+                  row.threadId,
+                ]);
+          if (!target) continue;
+          const previous = db.get<{ sequence: number }>(
+            `SELECT e.sequence FROM message_assistant_entries e
+             WHERE e.thread_id=? AND e.reply_to IS NULL AND e.original_id IS NOT NULL AND e.sender_id IS NOT NULL AND e.sender_id<>? AND e.created_at<=?
+             AND NOT EXISTS (SELECT 1 FROM message_assistant_deliveries d WHERE d.sequence=e.sequence)
+             ORDER BY e.created_at DESC, e.sequence DESC LIMIT 1`,
+            [target.id, selfId, row.createdAt],
+          );
+          db.execute('UPDATE message_assistant_entries SET thread_id=?,reply_to=? WHERE sequence=?', [target.id, previous?.sequence ?? null, row.sequence]);
+          db.execute("INSERT OR IGNORE INTO message_assistant_deliveries(sequence,request_id,state,body,created_at) VALUES(?,?,'sent',?,?)", [
+            row.sequence,
+            'dingtalk:' + row.receipt,
+            row.body,
+            row.createdAt,
+          ]);
+          affected.add(row.threadId);
+          affected.add(target.id);
+        }
+      }
+    }
+    for (const id of affected) {
+      const exists = db.get<{ id: string }>('SELECT id FROM message_assistant_threads WHERE id=?', [id]);
+      if (!exists) continue;
+      const latest = db.get<{ sequence: number }>(
+        `SELECT e.sequence FROM message_assistant_entries e
+         WHERE e.thread_id=? AND e.reply_to IS NULL AND NOT EXISTS (SELECT 1 FROM message_assistant_deliveries d WHERE d.sequence=e.sequence)
+         ORDER BY e.created_at DESC, e.sequence DESC LIMIT 1`,
+        [id],
+      );
+      const stats = db.get<{ count: number; direct: number; mention: number; last: number }>(
+        "SELECT count(*) AS count,coalesce(max(kind='direct'),0) AS direct,coalesce(max(kind='mention'),0) AS mention,coalesce(max(sequence),0) AS last FROM message_assistant_entries WHERE thread_id=?",
+        [id],
+      );
+      if (!stats?.count) {
+        db.execute('DELETE FROM message_assistant_threads WHERE id=?', [id]);
+        continue;
+      }
+      db.execute('UPDATE message_assistant_threads SET latest=?,last_sequence=?,message_count=?,has_direct=?,has_mention=? WHERE id=?', [
+        latest?.sequence ?? stats.last,
+        stats.last,
+        stats.count,
+        stats.direct,
+        stats.mention,
+        id,
+      ]);
+    }
+    db.execute('INSERT INTO schema_migrations(migration_id,description,checksum,applied_at) VALUES(?,?,?,?)', [migration, '区分自己发出的消息并归入联系人会话', checksum, new Date().toISOString()]);
+  });
+}
+
 /** 主动发起的会话曾单独成会话，和同一联系人的钉钉来信分裂成两条；合并到来信会话。 */
 export function mergeMessageOutboundThreads(db: AstraDatabasePort) {
   const migration = '20261216_message_outbound_merge_v1';
@@ -315,7 +429,7 @@ export class MessageAssistantStore {
         .slice(0, 50)
         .reverse()
         .map(({ origin, ...entry }) => ({
-          ...(entry.delivery ? entry : presentMessage(entry, origin)),
+          ...presentMessage(entry, origin),
           origin: origin as MessageEntry['origin'],
         })),
       more: rows.length > 50,
@@ -389,7 +503,12 @@ export class MessageAssistantStore {
   }
 
   /** 群聊按群会话归集，私聊按发送人决定会话；原始会话和消息标识决定去重。手动录入与真实钉钉身份互不合并。 */
-  append(profile: string, input: MessageInput, source: { originalId?: string; origin: MessageThread['origin']; senderId: string; conversationId: string; messageId: string; createdAt: number }) {
+  append(
+    profile: string,
+    input: MessageInput,
+    source: { originalId?: string; origin: MessageThread['origin']; senderId: string; conversationId: string; messageId: string; createdAt: number; outgoing?: boolean },
+  ) {
+    if (source.outgoing && source.origin === 'dingtalk') return this.appendOutgoing(profile, input, source);
     const { origin, senderId, conversationId, messageId, createdAt } = source;
     // 该联系人已有只含自己消息的发起会话时，把来信并入同一会话，不再生成第二个。
     const outbound =
@@ -434,6 +553,57 @@ export class MessageAssistantStore {
         [Number(Boolean(outbound)), createdAt, sequence, sequence, createdAt, Number(input.kind === 'direct'), Number(input.kind === 'mention'), id],
       );
       return id;
+    });
+  }
+
+  /**
+   * 用户在钉钉客户端自己发出的消息也会进入订阅事件。按会话归入对应联系人的来信会话并记为已发送，
+   * 绝不按发送人（自己）新立会话；找不到联系会话时忽略，等待有来信身份后再记录。
+   */
+  private appendOutgoing(
+    profile: string,
+    input: MessageInput,
+    source: { originalId?: string; origin: MessageThread['origin']; senderId: string; conversationId: string; messageId: string; createdAt: number },
+  ) {
+    const { origin, senderId, conversationId, messageId, createdAt } = source;
+    const receipt = digest(profile, origin, conversationId, messageId);
+    return this.db.transaction(() => {
+      if (this.db.get('SELECT 1 FROM message_assistant_entries WHERE receipt=?', [receipt])) return null;
+      const target =
+        input.kind === 'direct'
+          ? this.db.get<{ id: string }>(
+              `SELECT t.id FROM message_assistant_threads t JOIN message_assistant_entries e ON e.thread_id=t.id
+               WHERE t.profile=? AND t.origin='dingtalk' AND e.kind='direct' AND e.conversation_id=? AND e.sender_id IS NOT NULL AND e.sender_id<>?
+               ORDER BY e.created_at DESC LIMIT 1`,
+              [profile, conversationId, senderId],
+            )
+          : this.db.get<{ id: string }>('SELECT id FROM message_assistant_threads WHERE profile=? AND origin=? AND id=?', [
+              profile,
+              origin,
+              digest(profile, origin, 'group', conversationId),
+            ]);
+      if (!target) return null;
+      const previous = this.db.get<{ sequence: number }>(
+        `SELECT e.sequence FROM message_assistant_entries e
+         WHERE e.thread_id=? AND e.reply_to IS NULL AND e.original_id IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM message_assistant_deliveries d WHERE d.sequence=e.sequence)
+         ORDER BY e.created_at DESC, e.sequence DESC LIMIT 1`,
+        [target.id],
+      );
+      this.db.execute(
+        `INSERT INTO message_assistant_entries(thread_id,receipt,created_at,sender,conversation_id,kind,group_name,body,original_id,sender_id,reply_to)
+         VALUES(?,?,?,?,?,?,?,?,?,NULL,?)`,
+        [target.id, receipt, createdAt, input.sender, conversationId, input.kind, input.group, input.text, source.originalId ?? null, previous?.sequence ?? null],
+      );
+      const sequence = this.db.get<{ sequence: number }>('SELECT sequence FROM message_assistant_entries WHERE receipt=?', [receipt])!.sequence;
+      this.db.execute("INSERT INTO message_assistant_deliveries(sequence,request_id,state,body,created_at) VALUES(?,?,'sent',?,?)", [sequence, 'dingtalk:' + receipt, input.text, createdAt]);
+      this.db.execute('UPDATE message_assistant_threads SET last_sequence=?,message_count=message_count+1,has_direct=max(has_direct,?),has_mention=max(has_mention,?) WHERE id=?', [
+        sequence,
+        Number(input.kind === 'direct'),
+        Number(input.kind === 'mention'),
+        target.id,
+      ]);
+      return target.id;
     });
   }
 

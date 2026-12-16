@@ -142,6 +142,7 @@ export function registerDingTalkReplies(
       `SELECT coalesce(e.original_id,'') AS original,e.sender_id AS senderId FROM message_assistant_entries e
        JOIN message_assistant_threads t ON t.id=e.thread_id
        WHERE t.profile=? AND t.id=? AND e.sequence=? AND e.reply_to IS NULL AND e.sender_id IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM message_assistant_deliveries d WHERE d.sequence=e.sequence)
        AND (t.origin='outbound' OR e.original_id IS NOT NULL)`,
       [profile, id, sequence],
     );
