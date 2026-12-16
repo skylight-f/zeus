@@ -61,6 +61,57 @@ type TaskInputResourceBridge = {
 };
 
 declare global {
+  interface AstraDataStorageCategory {
+    key: 'updateDownloads' | 'skillSnapshots' | 'artifacts' | 'providers' | 'database' | 'localData' | 'electron' | 'commandLedger' | 'other';
+    bytes: number;
+    allocatedBytes: number;
+    files: number;
+    dirs: number;
+  }
+
+  interface AstraDataStorageUsage {
+    root: string;
+    categories: AstraDataStorageCategory[];
+    totalBytes: number;
+    totalFiles: number;
+    database: { path: string; bytes: number; pageSize: number; pageCount: number; freelistCount: number; reclaimableBytes: number };
+    scannedAt: string;
+  }
+
+  interface AstraDataCleanupCandidate {
+    path: string;
+    relativePath: string;
+    kind: 'updateDownload' | 'skillSnapshot';
+    bytes: number;
+    files: number;
+    reason: string;
+  }
+
+  interface AstraDataCleanupPlan {
+    root: string;
+    candidates: AstraDataCleanupCandidate[];
+    reclaimableBytes: number;
+    confirmationToken: string;
+    kept: { updateDownload: string | null; skillSnapshots: number; referencedSkillSnapshots: number };
+    generatedAt: string;
+  }
+
+  interface AstraDataCleanupResult {
+    freedBytes: number;
+    removed: number;
+    failures: Array<{ path: string; message: string }>;
+    auditPath: string;
+    completedAt: string;
+  }
+
+  interface AstraDataCompactionStatus {
+    state: 'idle' | 'pending' | 'completed' | 'failed';
+    requestedAt?: string;
+    completedAt?: string;
+    freedBytes?: number;
+    message?: string;
+  }
+
   interface Window {
     /** 仅返回当前窗口的无正文、有界性能投影，供隔离 Test 现场提取。 */
     __astraPerformanceSnapshot?: () => import('./rendererPerformanceObservability.js').RendererPerformanceSnapshot;
@@ -351,6 +402,16 @@ declare global {
         snapshot?: LocalBusinessDataSnapshot;
       }>;
       clearNetworkCache: () => Promise<{ cleared: boolean; clearedAt: string }>;
+      /** 只读分析当前数据根的存储占用。 */
+      getDataStorageUsage: () => Promise<AstraDataStorageUsage>;
+      /** 生成可审阅的清理候选，不修改文件。 */
+      getDataStorageCleanupPlan: () => Promise<AstraDataCleanupPlan>;
+      /** 读取数据库整理请求与结果。 */
+      getDataStorageCleanupStatus: () => Promise<AstraDataCompactionStatus>;
+      /** 执行审阅后的清理；token 必须来自当前 plan。 */
+      applyDataStorageCleanup: (input: { token: string; paths?: string[] }) => Promise<AstraDataCleanupResult>;
+      /** 登记下次启动前的数据库整理请求。 */
+      requestDatabaseCompaction: () => Promise<AstraDataCompactionStatus>;
       /** 使用当前草稿检查指定的浏览器或模型宿主网络。 */
       checkNetworkProxyConnection: (address: string, checkTarget: NetworkProxyCheckTarget) => Promise<NetworkProxyConnectionResult>;
       exportPatchToFile: (patch: unknown) => Promise<{ saved: boolean; filePath: string | null }>;

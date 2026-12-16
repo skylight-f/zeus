@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createLegacyFlatAstraDataLayout, createAstraDataLayout, type AstraDataLayout } from '@astra/local-server/astra-data-layout';
 import { prepareAstraDataRootIdentity, withAstraDataRootPreparationLock, type ExpectedAstraDataRootIdentity, type AstraDataRootIdentityMarker } from './dataRootIdentity.js';
 import { canonicalizeAstraDataRootPath } from './astraDataRootPath.js';
+import { runPendingDatabaseCompaction } from './dataStorageMaintenance.js';
 
 export type AstraDataPreparationStatus = 'initialized' | 'already-layered' | 'migrated' | 'legacy-host-active';
 
@@ -153,6 +154,12 @@ function prepareAstraDataRootWithoutLock(root: string, legacyRoots: readonly str
 
   if (hasLayeredDatabase) {
     ensureLayeredDirectories(layered);
+    // 数据库整理只在 Core 打开数据库之前执行；失败由模块内部写入状态文件，不阻断启动。
+    try {
+      runPendingDatabaseCompaction(layered);
+    } catch (error) {
+      console.warn('Astra 数据库整理状态写入失败。', error);
+    }
     // 正常分层目录已经完成过迁移校验；每次启动再全库 quick_check 会随历史数据线性变慢。
     // SQLite 打开、迁移和业务读写仍会显式报错，完整校验保留给迁移、维护与正式发布验证。
     return { status: 'already-layered', layout: layered, rootIdentity, migrationManifestPath: null };

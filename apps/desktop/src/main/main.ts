@@ -54,6 +54,7 @@ import { createSystemNotificationBridge, type SystemNotificationBridge } from '.
 import { openLocalLogDirectory } from './localLogDirectory.js';
 import { openExternalHttpsUrl, openThirdPartyTaskExternally } from './externalOpen.js';
 import { readSessionViewCache, writeSessionViewCache } from './sessionViewCache.js';
+import { analyzeDataStorage, applyDataStorageCleanup, getDatabaseCompactionStatus, planDataStorageCleanup, requestDatabaseCompaction } from './dataStorageMaintenance.js';
 import type { ZentaoExtractServices } from './zentaoTaskExtract.js';
 import { extractThirdPartyTaskInfo, openThirdPartyTaskLogin } from './thirdPartyTaskExtract.js';
 import { defaultMainWindowSize, findSavedWindowDisplay, minimumMainWindowSize, type PersistedMainWindowState, readPersistedMainWindowState, type ResolvedMainWindowState, resolveMainWindowState } from './windowState.js';
@@ -3197,6 +3198,41 @@ function setupIpc(): void {
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) throw new Error('Network cache cleanup is unavailable for this window.');
     await session.defaultSession.clearCache();
     return { cleared: true, clearedAt: new Date().toISOString() };
+  });
+  /** 存储分析只读查询：扫描当前真实数据根，不接受渲染进程提供的路径。 */
+  ipcMain.handle('astra:data-storage:usage', (event) => {
+    const requestingWindow = BrowserWindow.fromWebContents(event.sender);
+    if (!requestingWindow || requestingWindow.isDestroyed() || !isTrustedAstraRendererWindow(requestingWindow)) throw new Error('存储分析请求来自不受信任的 Astra 窗口。');
+    return analyzeDataStorage(activeAstraDataLayout());
+  });
+  ipcMain.handle('astra:data-storage:cleanup-plan', (event) => {
+    const requestingWindow = BrowserWindow.fromWebContents(event.sender);
+    if (!requestingWindow || requestingWindow.isDestroyed() || !isTrustedAstraRendererWindow(requestingWindow)) throw new Error('存储清理计划请求来自不受信任的 Astra 窗口。');
+    return planDataStorageCleanup(activeAstraDataLayout());
+  });
+  ipcMain.handle('astra:data-storage:compaction-status', (event) => {
+    const requestingWindow = BrowserWindow.fromWebContents(event.sender);
+    if (!requestingWindow || requestingWindow.isDestroyed() || !isTrustedAstraRendererWindow(requestingWindow)) throw new Error('数据库整理状态请求来自不受信任的 Astra 窗口。');
+    return getDatabaseCompactionStatus(activeAstraDataLayout());
+  });
+  ipcMain.handle('astra:data-storage:cleanup-apply', async (event, request: MainCommandRequest) => {
+    const requestingWindow = BrowserWindow.fromWebContents(event.sender);
+    if (!requestingWindow || requestingWindow.isDestroyed() || !isTrustedAstraRendererWindow(requestingWindow)) throw new Error('存储清理请求来自不受信任的 Astra 窗口。');
+    return activeMainCommandLedger().execute(request, 'desktop.data_storage.cleanup', async (body, command) => {
+      const input = body && typeof body === 'object' && !Array.isArray(body) ? (body as { token?: unknown; paths?: unknown }) : {};
+      if (typeof input.token !== 'string' || !input.token) throw new Error('清理确认令牌无效，请重新分析。');
+      const paths = Array.isArray(input.paths) ? input.paths.filter((path): path is string => typeof path === 'string') : undefined;
+      await command.markWriteStarted();
+      return applyDataStorageCleanup(activeAstraDataLayout(), input.token, paths);
+    });
+  });
+  ipcMain.handle('astra:data-storage:compact-request', async (event, request: MainCommandRequest) => {
+    const requestingWindow = BrowserWindow.fromWebContents(event.sender);
+    if (!requestingWindow || requestingWindow.isDestroyed() || !isTrustedAstraRendererWindow(requestingWindow)) throw new Error('数据库整理请求来自不受信任的 Astra 窗口。');
+    return activeMainCommandLedger().execute(request, 'desktop.data_storage.compact_request', async (_body, command) => {
+      await command.markWriteStarted();
+      return requestDatabaseCompaction(activeAstraDataLayout());
+    });
   });
   // 仅主设置窗口可以检查网络，网页子框架不能借此发起任意请求。
   ipcMain.handle('astra:network-proxy:check', (event, address: unknown, checkTarget: unknown) => {

@@ -3052,3 +3052,142 @@
   font-size: 11px;
   line-height: 1.35;
 }
+
+/* 存储分析与清理：沿用设置行的三列节奏，长路径用等宽字体并限宽省略。 */
+.settings-storage-analysis {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--astra-product-line-soft);
+}
+.settings-storage-analysis:last-of-type {
+  border-bottom: none;
+}
+.settings-storage-analysis-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.settings-storage-analysis .settings-row-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-inline-size: 0;
+}
+.settings-storage-analysis .settings-row-copy strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+.settings-storage-analysis .settings-row-copy small {
+  color: var(--astra-product-muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.settings-storage-root {
+  color: var(--astra-product-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.settings-storage-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.settings-storage-table th,
+.settings-storage-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--astra-product-line-soft);
+  text-align: left;
+}
+.settings-storage-table th {
+  color: var(--astra-product-muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+.settings-storage-table td:not(:first-child),
+.settings-storage-table th:not(:first-child) {
+  white-space: nowrap;
+}
+.settings-storage-analysis-error,
+.settings-storage-analysis-result {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--astra-product-line);
+  border-radius: 6px;
+  color: var(--astra-product-danger);
+  font-size: 12px;
+}
+.settings-storage-analysis-result {
+  color: var(--astra-product-accent);
+}
+.settings-storage-analysis-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.settings-storage-empty {
+  margin: 0;
+  color: var(--astra-product-muted);
+  font-size: 12px;
+}
+.settings-storage-candidates {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  max-block-size: 220px;
+  overflow-y: auto;
+  list-style: none;
+}
+.settings-storage-candidates label {
+  display: grid;
+  grid-template-columns: auto 140px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+.settings-storage-candidates code {
+  color: var(--astra-product-muted);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-storage-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.settings-storage-db-state {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  color: var(--astra-product-muted);
+  font-size: 12px;
+}
+.settings-storage-cleanup-dialog {
+  inline-size: min(440px, calc(100vw - 48px));
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.settings-storage-cleanup-dialog-header strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.settings-storage-cleanup-dialog-body p {
+  margin: 0;
+  color: var(--astra-product-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.settings-storage-cleanup-dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

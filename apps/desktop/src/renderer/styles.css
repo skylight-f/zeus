@@ -23023,12 +23023,78 @@ html[data-astra-theme='dark'] body > .macos-ai-app .native-switch-input {
   letter-spacing: -0.025em;
   text-wrap: balance;
 }
+/* 理念段落说明定位与数据边界，沿用弱化的说明文字配色。 */
+.macos-ai-app .project-start-description {
+  margin: 16px 0 0;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--astra-product-muted);
+  text-wrap: pretty;
+}
+/* 功能愿景以两列卡片呈现，标题与卡片都沿用当前主题的表面与配色。 */
+.macos-ai-app .project-start-vision {
+  margin-block-start: 32px;
+}
+.macos-ai-app .project-start-vision-title {
+  margin: 0 0 14px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--astra-product-muted);
+}
+.macos-ai-app .project-start-vision-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: start;
+}
+.macos-ai-app .project-start-vision-card {
+  box-sizing: border-box;
+  padding: 14px 16px;
+  border: 1px solid var(--astra-card-border);
+  border-radius: 12px;
+  background: var(--astra-product-panel);
+}
+.macos-ai-app .project-start-vision-icon {
+  display: inline-grid;
+  place-items: center;
+  margin-block-end: 8px;
+  color: var(--astra-product-accent);
+}
+.macos-ai-app .project-start-vision-card strong {
+  display: block;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 600;
+}
+.macos-ai-app .project-start-vision-card small {
+  display: block;
+  margin-block-start: 4px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--astra-product-muted);
+}
 .macos-ai-app .project-start-action {
   margin-block-start: 24px;
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
   justify-content: center;
+}
+/* 底部注释补充本机存储与高风险确认，保持轻量不抢主入口。 */
+.macos-ai-app .project-start-note {
+  margin: 20px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--astra-product-muted);
+}
+@media (max-width: 600px) {
+  .macos-ai-app .project-start-vision-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 /* 步骤仅作流程提示；每段与前导箭头一起换行，避免窄窗口出现孤立箭头。 */
 .macos-ai-app .project-start-steps {

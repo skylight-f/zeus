@@ -135,18 +135,18 @@ export function useMessageInbox(client: MessageAssistantApiClient | null, subscr
       return null;
     }
   }
-  async function analyze(item: MessageThread) {
+  async function analyze(item: MessageThread, silent = false) {
     if (!client || !data) return;
     await pending.current;
     if (edits.current.has(item.id)) {
-      setError('write');
+      if (!silent) setError('write');
       return;
     }
     try {
       await client.analyzeMessageThread(item.id, data.settings.profile, item.lastSequence);
       setError(null);
     } catch {
-      setError('write');
+      if (!silent) setError('write');
     }
     await refresh();
   }

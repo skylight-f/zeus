@@ -246,12 +246,7 @@ export function reclassifySelfMessageDirections(db: AstraDatabasePort) {
                    ORDER BY e.created_at DESC LIMIT 1`,
                   [profile, row.conversationId, selfId, row.threadId],
                 )
-              : db.get<{ id: string }>('SELECT id FROM message_assistant_threads WHERE profile=? AND origin=? AND id=? AND id<>?', [
-                  profile,
-                  'dingtalk',
-                  digest(profile, 'dingtalk', 'group', row.conversationId),
-                  row.threadId,
-                ]);
+              : db.get<{ id: string }>('SELECT id FROM message_assistant_threads WHERE profile=? AND origin=? AND id=? AND id<>?', [profile, 'dingtalk', digest(profile, 'dingtalk', 'group', row.conversationId), row.threadId]);
           if (!target) continue;
           const previous = db.get<{ sequence: number }>(
             `SELECT e.sequence FROM message_assistant_entries e
@@ -261,12 +256,7 @@ export function reclassifySelfMessageDirections(db: AstraDatabasePort) {
             [target.id, selfId, row.createdAt],
           );
           db.execute('UPDATE message_assistant_entries SET thread_id=?,reply_to=? WHERE sequence=?', [target.id, previous?.sequence ?? null, row.sequence]);
-          db.execute("INSERT OR IGNORE INTO message_assistant_deliveries(sequence,request_id,state,body,created_at) VALUES(?,?,'sent',?,?)", [
-            row.sequence,
-            'dingtalk:' + row.receipt,
-            row.body,
-            row.createdAt,
-          ]);
+          db.execute("INSERT OR IGNORE INTO message_assistant_deliveries(sequence,request_id,state,body,created_at) VALUES(?,?,'sent',?,?)", [row.sequence, 'dingtalk:' + row.receipt, row.body, row.createdAt]);
           affected.add(row.threadId);
           affected.add(target.id);
         }
@@ -289,14 +279,7 @@ export function reclassifySelfMessageDirections(db: AstraDatabasePort) {
         db.execute('DELETE FROM message_assistant_threads WHERE id=?', [id]);
         continue;
       }
-      db.execute('UPDATE message_assistant_threads SET latest=?,last_sequence=?,message_count=?,has_direct=?,has_mention=? WHERE id=?', [
-        latest?.sequence ?? stats.last,
-        stats.last,
-        stats.count,
-        stats.direct,
-        stats.mention,
-        id,
-      ]);
+      db.execute('UPDATE message_assistant_threads SET latest=?,last_sequence=?,message_count=?,has_direct=?,has_mention=? WHERE id=?', [latest?.sequence ?? stats.last, stats.last, stats.count, stats.direct, stats.mention, id]);
     }
     db.execute('INSERT INTO schema_migrations(migration_id,description,checksum,applied_at) VALUES(?,?,?,?)', [migration, '区分自己发出的消息并归入联系人会话', checksum, new Date().toISOString()]);
   });
@@ -503,11 +486,7 @@ export class MessageAssistantStore {
   }
 
   /** 群聊按群会话归集，私聊按发送人决定会话；原始会话和消息标识决定去重。手动录入与真实钉钉身份互不合并。 */
-  append(
-    profile: string,
-    input: MessageInput,
-    source: { originalId?: string; origin: MessageThread['origin']; senderId: string; conversationId: string; messageId: string; createdAt: number; outgoing?: boolean },
-  ) {
+  append(profile: string, input: MessageInput, source: { originalId?: string; origin: MessageThread['origin']; senderId: string; conversationId: string; messageId: string; createdAt: number; outgoing?: boolean }) {
     if (source.outgoing && source.origin === 'dingtalk') return this.appendOutgoing(profile, input, source);
     const { origin, senderId, conversationId, messageId, createdAt } = source;
     // 该联系人已有只含自己消息的发起会话时，把来信并入同一会话，不再生成第二个。
@@ -560,11 +539,7 @@ export class MessageAssistantStore {
    * 用户在钉钉客户端自己发出的消息也会进入订阅事件。按会话归入对应联系人的来信会话并记为已发送，
    * 绝不按发送人（自己）新立会话；找不到联系会话时忽略，等待有来信身份后再记录。
    */
-  private appendOutgoing(
-    profile: string,
-    input: MessageInput,
-    source: { originalId?: string; origin: MessageThread['origin']; senderId: string; conversationId: string; messageId: string; createdAt: number },
-  ) {
+  private appendOutgoing(profile: string, input: MessageInput, source: { originalId?: string; origin: MessageThread['origin']; senderId: string; conversationId: string; messageId: string; createdAt: number }) {
     const { origin, senderId, conversationId, messageId, createdAt } = source;
     const receipt = digest(profile, origin, conversationId, messageId);
     return this.db.transaction(() => {
@@ -577,11 +552,7 @@ export class MessageAssistantStore {
                ORDER BY e.created_at DESC LIMIT 1`,
               [profile, conversationId, senderId],
             )
-          : this.db.get<{ id: string }>('SELECT id FROM message_assistant_threads WHERE profile=? AND origin=? AND id=?', [
-              profile,
-              origin,
-              digest(profile, origin, 'group', conversationId),
-            ]);
+          : this.db.get<{ id: string }>('SELECT id FROM message_assistant_threads WHERE profile=? AND origin=? AND id=?', [profile, origin, digest(profile, origin, 'group', conversationId)]);
       if (!target) return null;
       const previous = this.db.get<{ sequence: number }>(
         `SELECT e.sequence FROM message_assistant_entries e

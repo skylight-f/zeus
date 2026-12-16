@@ -144,6 +144,8 @@ const CodexConfigImportSettings = lazy(() => import('../../settings/CodexConfigI
 const CodexRemoteControlSettings = lazy(() => import('../../settings/CodexRemoteControlSettings.js').then((module) => ({ default: module.CodexRemoteControlSettings })));
 /** TaskManagementStatusEditor 仅在对应页面打开时加载。 */
 const TaskManagementStatusEditor = lazy(() => import('../../settings/TaskManagementStatusEditor.js').then((module) => ({ default: module.TaskManagementStatusEditor })));
+/** StorageAnalysisPane 只在缓存与数据页打开时加载，避免启动时扫描数据根。 */
+const StorageAnalysisPane = lazy(() => import('../../settings/StorageAnalysisPane.js').then((module) => ({ default: module.StorageAnalysisPane })));
 
 /** 源码整页继续使用现有编辑器，首次打开时加载。 */
 const ProjectSourceWorkspace = lazy(() => import('../../code/ProjectSourceWorkspace.js').then((module) => ({ default: module.ProjectSourceWorkspace })));
@@ -2716,6 +2718,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                         <section className="settings-product-pane" aria-label={settingsWorkspaceCopy.categories.data}>
                           <h2 className="settings-page-title">{settingsWorkspaceCopy.categories.data}</h2>
                           <NativeSettingsPane label={settingsWorkspaceCopy.data.paneTitle} className="deep-settings-pane data-settings-pane">
+                            <StorageAnalysisPane language={appShellSettings.appLanguage === 'zh-CN' ? 'zh-CN' : 'en-US'} />
                             <section className="settings-data-portability-row" aria-label={settingsWorkspaceCopy.data.portabilityAria}>
                               <span className="settings-row-copy">
                                 <strong>{settingsWorkspaceCopy.data.localLogDirectoryTitle}</strong>

@@ -6,7 +6,7 @@ import { MessageTimeline } from './MessageTimeline.js';
 import { MessageAvatar } from './MessageAvatar.js';
 import type { InboxController } from './useMessageInbox.js';
 import type { MessageAssistantApiClient } from './messageAssistantApiClient.js';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { TrayIcon } from '@phosphor-icons/react/dist/csr/Tray';
 import { GearSixIcon } from '@phosphor-icons/react/dist/csr/GearSix';
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus';
@@ -112,9 +112,27 @@ export function MessageAssistantWorkspace({ zh, client, projects, inbox, target,
   const current = visible.find((item) => item.id === selectedId) ?? results.find((item) => item.id === selectedId && item.status === 'done' && item.delivery === 'sent') ?? visible[0];
   const currentId = current?.id;
   const modelCatalog = useMessageModels(client, Boolean(current || settings));
+  const effectivePrefs = { ...prefs, ...data?.ai };
+  const lastViewed = useRef<{ id: string; sequence: number } | null>(null);
   useEffect(() => {
     if (currentId && currentId !== selectedId) setSelectedId(currentId);
   }, [currentId, selectedId]);
+  // 切到当前会话或该会话收到新来信时，若还没有回复建议则尝试生成一次。
+  useEffect(() => {
+    if (!current || !client) {
+      lastViewed.current = null;
+      return;
+    }
+    const previous = lastViewed.current;
+    lastViewed.current = { id: current.id, sequence: current.sequence };
+    const switched = !previous || previous.id !== current.id;
+    const received = !!previous && previous.id === current.id && previous.sequence !== current.sequence;
+    if (!switched && !received) return;
+    if (current.analysis || current.analysisState === 'waiting' || current.analysisState === 'working') return;
+    if (current.delivery === 'sending') return;
+    if (!resolveMessageReplySettings(effectivePrefs, current).model) return;
+    void inbox.analyze(current, true);
+  }, [current, client, effectivePrefs, inbox]);
   useEffect(() => {
     if (!target || !messages.some((m) => m.id === target.id)) return;
     setQuery('');
@@ -266,7 +284,7 @@ export function MessageAssistantWorkspace({ zh, client, projects, inbox, target,
             messages={messages}
             projects={projects}
             modelCatalog={modelCatalog}
-            prefs={{ ...prefs, ...data?.ai }}
+            prefs={effectivePrefs}
             onAnalyze={() => inbox.analyze(current)}
             onSettings={setSettings}
             onBack={() => setShowDetail(false)}

@@ -29,6 +29,8 @@ import '../message-assistant/messageAssistant.css';
 import { CalendarDotsIcon } from '@phosphor-icons/react/dist/csr/CalendarDots';
 import { BooksIcon } from '@phosphor-icons/react/dist/csr/Books';
 import { ChatCircleDotsIcon as ChatCircleDots } from '@phosphor-icons/react/dist/csr/ChatCircleDots';
+import { CodeIcon as Code } from '@phosphor-icons/react/dist/csr/Code';
+import { LightningIcon as Lightning } from '@phosphor-icons/react/dist/csr/Lightning';
 import { type AutomaticUpdateIndicatorState } from '../../appShellBridge.js';
 import {
   type ConversationTreeRuntimeState,
@@ -89,18 +91,73 @@ function readLegacySidebarConversationFilters(): SidebarConversationFilters | un
 export function ProjectStartGuide(props: { language: AppLanguage; busy: boolean; available: boolean; onChooseFolder: () => void }) {
   /** 引导文案沿用应用语言。 */
   const zh = props.language === 'zh-CN';
+  /** 功能愿景卡片：图标、标题与一句话说明，均随应用语言切换。 */
+  const visionItems: Array<{ icon: ReactNode; title: string; description: string }> = [
+    {
+      icon: <WorkspaceTasksIcon size={20} aria-hidden="true" />,
+      title: zh ? '任务与计划' : 'Tasks & planning',
+      description: zh ? '列表看板、排期与跨项目协作' : 'Boards, scheduling and cross-project work',
+    },
+    {
+      icon: <ChatCircleDots size={20} aria-hidden="true" />,
+      title: zh ? 'AI 会话' : 'AI conversations',
+      description: zh ? '带上项目上下文讨论、规划与执行' : 'Discuss, plan and execute with project context',
+    },
+    {
+      icon: <Code size={20} aria-hidden="true" />,
+      title: zh ? '源码与 Git' : 'Source & Git',
+      description: zh ? '浏览编辑代码，审查变更与提交' : 'Browse, edit and review changes',
+    },
+    {
+      icon: <TrayIcon size={20} aria-hidden="true" />,
+      title: zh ? '消息助理' : 'Message assistant',
+      description: zh ? '汇聚钉钉消息，辅助分析与回复' : 'Gather messages, analyze and reply',
+    },
+    {
+      icon: <CalendarDotsIcon size={20} aria-hidden="true" />,
+      title: zh ? '日程与知识库' : 'Schedule & knowledge',
+      description: zh ? '日历同步、本地检索与问答' : 'Calendar, local search and Q&A',
+    },
+    {
+      icon: <Lightning size={20} aria-hidden="true" />,
+      title: zh ? '数字员工与自动化' : 'Employees & automations',
+      description: zh ? '配置 AI 角色，自动触发任务' : 'Configure AI roles and scheduled tasks',
+    },
+  ];
   return (
     <section className="project-start-guide" aria-labelledby="project-start-title">
       <div className="project-start-symbol" aria-hidden="true">
         <FolderOpen size={32} weight="regular" />
       </div>
       <h1 id="project-start-title">{zh ? '让想法，从这里开始' : 'Your ideas start here'}</h1>
+      <p className="project-start-description">
+        {zh
+          ? '本地优先的 AI 研发工作台。项目、任务、代码和 AI 团队在同一个空间协作，数据始终留在你的电脑上。'
+          : 'A local-first AI workbench. Projects, tasks, code and your AI team work together in one space — your data stays on your machine.'}
+      </p>
+      <div className="project-start-vision">
+        <h2 className="project-start-vision-title">{zh ? '能为你做什么' : 'What Astra can do'}</h2>
+        <ul className="project-start-vision-grid">
+          {visionItems.map((item) => (
+            <li className="project-start-vision-card" key={item.title}>
+              <span className="project-start-vision-icon" aria-hidden="true">
+                {item.icon}
+              </span>
+              <strong>{item.title}</strong>
+              <small>{item.description}</small>
+            </li>
+          ))}
+        </ul>
+      </div>
       <div className="project-start-action">
         <Button variant="primary" size="regular" onClick={props.onChooseFolder} disabled={props.busy || !props.available} busy={props.busy}>
           <FolderPlus size={18} aria-hidden="true" />
           {zh ? '选择工作文件夹' : 'Choose working folder'}
         </Button>
       </div>
+      <p className="project-start-note">
+        {zh ? '项目与任务保存在本机 · 高风险操作需二次确认 · 模型可稍后接入' : 'Projects stay on your Mac · Confirm high-risk actions · Connect a model later'}
+      </p>
     </section>
   );
 }

@@ -3,6 +3,10 @@ import type { ReadOnlyValidationDescriptor } from '@astra/shared';
 
 const allowedChannels = new Set([
   'astra:get-local-server-config',
+  // 存储分析三路只读查询不会创建采集或恢复控制。
+  'astra:data-storage:usage',
+  'astra:data-storage:cleanup-plan',
+  'astra:data-storage:compaction-status',
   'astra:execution-host-maintenance:get-status',
   'astra:conversation-store-migration:get-status',
   'astra:browser:get-snapshot',

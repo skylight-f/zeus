@@ -556,6 +556,16 @@ export function createDesktopApi(transport: DesktopTransport) {
     importBusinessDataSnapshotFromFile: () => transport.invoke('astra:import-business-data-snapshot'),
     /** 请求清理当前宿主的网络缓存。 */
     clearNetworkCache: () => transport.invoke('astra:clear-network-cache'),
+    /** 分析当前数据根的存储占用，只读。 */
+    getDataStorageUsage: () => transport.invoke('astra:data-storage:usage'),
+    /** 生成可审阅的清理候选，不修改文件。 */
+    getDataStorageCleanupPlan: () => transport.invoke('astra:data-storage:cleanup-plan'),
+    /** 读取数据库整理请求与结果。 */
+    getDataStorageCleanupStatus: () => transport.invoke('astra:data-storage:compaction-status'),
+    /** 通过命令账本执行审阅后的清理。 */
+    applyDataStorageCleanup: (input: unknown) => invokeMainCommand('astra:data-storage:cleanup-apply', 'desktop.data_storage.cleanup', 'settings', 'data-root', input),
+    /** 登记下次启动前的数据库整理请求。 */
+    requestDatabaseCompaction: () => invokeMainCommand('astra:data-storage:compact-request', 'desktop.data_storage.compact_request', 'settings', 'data-root'),
     /** 仅检查当前草稿，不保存或切换运行代理。 */
     checkNetworkProxyConnection: (address: string, checkTarget: 'browser' | 'node') => transport.invoke('astra:network-proxy:check', address, checkTarget),
     /** 将补丁保存到用户选定的文件。 */
