@@ -32,9 +32,9 @@ import { migrateDigitalEmployeeSchema } from './digitalEmployeeStore.js';
 import { migrateDigitalEmployeeGlobalIdentity } from './digitalEmployeeIdentityMigration.js';
 import { migrateAutomationSchema } from './automationStore.js';
 import { migrateDigitalEmployeeCapabilitySchema } from './digitalEmployeeCapabilityMigration.js';
-import { mergeMessageOutboundThreads, migrateMessageAssistant, migrateMessageAnalysis, migrateMessageGroupThreads, migrateMessageReplies, reclassifySelfMessageDirections, restoreSelfMessageBodies } from './messageAssistantStore.js';
+import { mergeMessageOutboundThreads, mergeSelfMessageEchoes, migrateMessageAssistant, migrateMessageAnalysis, migrateMessageGroupThreads, migrateMessageReplies, reclassifySelfMessageDirections, restoreSelfMessageBodies } from './messageAssistantStore.js';
 export * from './messageAssistantStore.js';
-import { migrateImSchema } from './imStore.js';
+import { migrateImSchema, migrateImWechatSchema } from './imStore.js';
 import { migrateDigitalEmployeeStageHandoffSchema } from './digitalEmployeeStageHandoffMigration.js';
 import { migrateDigitalEmployeeLegacyRetirement } from './digitalEmployeeLegacyRetirementMigration.js';
 import { migrateConversationExpertSchema } from './conversationExpertStore.js';
@@ -1041,6 +1041,7 @@ export async function createAstraDatabase(filePath: string, options: CreateAstra
     migrateKnowledgeSchema(astraDb);
     migrateDigitalEmployeeSchema(astraDb);
     migrateImSchema(astraDb);
+    migrateImWechatSchema(astraDb);
     migrateMessageAssistant(astraDb);
     migrateMessageAnalysis(astraDb);
     migrateMessageReplies(astraDb);
@@ -1048,6 +1049,7 @@ export async function createAstraDatabase(filePath: string, options: CreateAstra
     mergeMessageOutboundThreads(astraDb);
     reclassifySelfMessageDirections(astraDb);
     restoreSelfMessageBodies(astraDb);
+    mergeSelfMessageEchoes(astraDb);
     migrateAutomationSchema(astraDb);
     migrateCodexNativeConversationSchema(astraDb);
     migrateConversationGoalSchema(astraDb);

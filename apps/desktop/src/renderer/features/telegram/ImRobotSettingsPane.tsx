@@ -22,6 +22,7 @@ import QRCode from 'qrcode';
 import type { ImAgentPresetRef, ImConnectionSnapshot, ImPairingSessionSnapshot, ImProjectSelectionOption, ImSettingsSnapshot, ImTelegramConnectionLogEntry } from '../../apiClient.js';
 import type { AppLanguage } from '../workspace/workspaceCopy.js';
 import type { TelegramApiClient } from './telegramApiClient.js';
+import { WechatImSettingsSection } from './WechatImSettingsSection.js';
 import './imRobotSettings.css';
 
 /** 机器人设置页只接收接口客户端和显示语言。 */
@@ -74,7 +75,7 @@ export function ImRobotSettingsPane(props: ImRobotSettingsPaneProps) {
     setSnapshot(nextSnapshot);
     setOptions(nextOptions);
     setProjectId((current) => current || nextOptions[0]?.id || '');
-    const connection = nextSnapshot.connections[0];
+    const connection = nextSnapshot.connections.find((candidate) => candidate.channelId === 'telegram');
     if (connection) {
       setProjectId(connection.projectId);
       setPresetKey(agentPresetKey(connection.agentPreset));
@@ -119,8 +120,9 @@ export function ImRobotSettingsPane(props: ImRobotSettingsPaneProps) {
     return () => window.clearInterval(timer);
   }, [pairing]);
 
-  /** 当前仅支持一个 Telegram 连接。 */
-  const connection = snapshot?.connections[0] ?? null;
+  /** 每个渠道最多保留一个连接，分别维护配对与日志状态。 */
+  const connection = snapshot?.connections.find((candidate) => candidate.channelId === 'telegram') ?? null;
+  const wechatConnection = snapshot?.connections.find((candidate) => candidate.channelId === 'wechat') ?? null;
   /** 日志查询只以连接身份分区，不随连接快照修订重建。 */
   const logsConnectionId = connection?.id;
   /** 日志读取独立合并在途请求，不占用连接变更的忙碌状态。 */
@@ -146,7 +148,7 @@ export function ImRobotSettingsPane(props: ImRobotSettingsPaneProps) {
       try {
         const next = await props.client!.loadTelegramImPairing(connection.id);
         if (!active) return;
-        replaceConnection(setSnapshot, next.connection);
+        upsertConnection(setSnapshot, next.connection);
         setPairing(next.pairing);
         if (next.connection.state === 'active') {
           setNotice(zh ? 'Telegram 私聊已完成安全配对。' : 'Telegram private chat paired securely.');
@@ -217,7 +219,8 @@ export function ImRobotSettingsPane(props: ImRobotSettingsPaneProps) {
       'create',
       () => props.client!.createTelegramImConnection({ projectId, agentPreset, ...(useLegacyToken ? { useLegacyToken: true } : { botToken: botToken.trim() }) }),
       async (created) => {
-        setSnapshot((current) => (current ? { ...current, connections: [created.connection], legacyTelegramTokenPending: false } : current));
+        upsertConnection(setSnapshot, created.connection);
+        setSnapshot((current) => (current ? { ...current, legacyTelegramTokenPending: false } : current));
         setPairing(created.pairing);
         setBotToken('');
         setNotice(zh ? '机器人已验证。请在 Telegram 私聊中完成配对。' : 'Bot verified. Complete pairing in a Telegram private chat.');
@@ -234,7 +237,7 @@ export function ImRobotSettingsPane(props: ImRobotSettingsPaneProps) {
       () => props.client!.recreateTelegramImPairing(connection.id),
       async (created) => {
         setPairing(created.pairing);
-        setSnapshot((current) => (current ? { ...current, connections: [created.connection] } : current));
+        upsertConnection(setSnapshot, created.connection);
         setNotice(zh ? '旧配对码已撤销，新的配对码将在 10 分钟后过期。' : 'The old code was revoked. The new pairing code expires in 10 minutes.');
       },
     );
@@ -247,7 +250,7 @@ export function ImRobotSettingsPane(props: ImRobotSettingsPaneProps) {
       'check',
       () => props.client!.checkTelegramImConnection(connection.id),
       (updated) => {
-        replaceConnection(setSnapshot, updated);
+        upsertConnection(setSnapshot, updated);
         setNotice(zh ? '已检查机器人密钥并更新连接状态。' : 'Checked the bot token and updated the connection status.');
       },
     );
@@ -260,7 +263,7 @@ export function ImRobotSettingsPane(props: ImRobotSettingsPaneProps) {
       'update',
       () => props.client!.updateTelegramImConnection(connection.id, { expectedRevision: connection.revision, agentPreset: parseAgentPresetKey(value) }),
       (updated) => {
-        replaceConnection(setSnapshot, updated);
+        upsertConnection(setSnapshot, updated);
         setPresetKey(agentPresetKey(updated.agentPreset));
         setNotice(zh ? '默认智能体配置已更新，将用于之后新建的对话和任务。' : 'The default agent settings have been updated and will apply to new conversations and tasks.');
       },
@@ -283,7 +286,7 @@ export function ImRobotSettingsPane(props: ImRobotSettingsPaneProps) {
       'update',
       () => props.client!.updateTelegramImConnection(connection.id, { expectedRevision: connection.revision, remoteApprovalEnabled: enabled }),
       (updated) => {
-        replaceConnection(setSnapshot, updated);
+        upsertConnection(setSnapshot, updated);
         setNotice(enabled ? (zh ? '远程审批已开启。' : 'Remote approvals enabled.') : zh ? '远程审批已关闭。' : 'Remote approvals disabled.');
       },
     );
@@ -302,7 +305,7 @@ export function ImRobotSettingsPane(props: ImRobotSettingsPaneProps) {
       async () => {
         setPairing(null);
         setOpenedLogsQuery(null);
-        setSnapshot((current) => (current ? { ...current, connections: [] } : current));
+        setSnapshot((current) => (current ? { ...current, connections: current.connections.filter((item) => item.id !== connection.id) } : current));
         setNotice(zh ? '连接已移除；任务与会话历史未删除。' : 'Connection removed. Task and conversation history was preserved.');
         await refresh();
       },
@@ -328,25 +331,38 @@ export function ImRobotSettingsPane(props: ImRobotSettingsPaneProps) {
         <p>{zh ? '在聊天中交办任务，随时查看项目进展。' : 'Delegate tasks in chat and follow your project’s progress.'}</p>
       </header>
 
-      <div className="im-platform-bar">
-        <div className="im-platform-identity">
-          <strong>{zh ? '钉钉' : 'DingTalk'}</strong>
-          <span>{zh ? '私聊与群聊 @ 消息' : 'Direct messages and mentions'}</span>
+      <section className="im-channel-section">
+        <div className="im-platform-bar">
+          <div className="im-platform-identity">
+            <strong>{zh ? '钉钉' : 'DingTalk'}</strong>
+            <span>{zh ? '私聊与群聊 @ 消息' : 'Direct messages and mentions'}</span>
+          </div>
+          <Button size="compact" onClick={props.onOpenMessages}>
+            {zh ? '打开消息助理' : 'Open message assistant'}
+          </Button>
         </div>
-        <Button size="compact" onClick={props.onOpenMessages}>
-          {zh ? '打开消息助理' : 'Open message assistant'}
-        </Button>
-      </div>
+      </section>
 
-      <div className="im-platform-bar">
-        <div className="im-platform-identity">
-          <TelegramMark />
-          <strong>Telegram</strong>
-          <span>{zh ? '私聊机器人' : 'Private chat bot'}</span>
+      <WechatImSettingsSection
+        client={props.client}
+        language={props.language}
+        options={options}
+        connection={wechatConnection}
+        onConnectionUpdated={(updated) => upsertConnection(setSnapshot, updated)}
+        onConnectionRemoved={(connectionId) => setSnapshot((current) => (current ? { ...current, connections: current.connections.filter((item) => item.id !== connectionId) } : current))}
+        onRefreshSettings={refresh}
+      />
+
+      <section className="im-channel-section">
+        <div className="im-platform-bar">
+          <div className="im-platform-identity">
+            <TelegramMark />
+            <strong>Telegram</strong>
+            <span>{zh ? '私聊机器人' : 'Private chat bot'}</span>
+          </div>
         </div>
-      </div>
 
-      {!props.client || error ? (
+        {!props.client || error ? (
         <div className="im-state-message danger" role="alert">
           <WarningCircle aria-hidden="true" />
           {error ?? (zh ? '无法连接 Astra 后台，暂时不能读取机器人状态。' : 'Astra cannot connect to its background service to load the bot status.')}
@@ -474,6 +490,7 @@ export function ImRobotSettingsPane(props: ImRobotSettingsPaneProps) {
           />
         </>
       ) : null}
+      </section>
     </section>
   );
 }
@@ -756,9 +773,9 @@ function parseAgentPresetKey(value: string): ImAgentPresetRef {
   return value === 'zeus_default' ? { kind: 'zeus_default', digitalEmployeeId: null } : { kind: 'digital_employee', digitalEmployeeId: value.replace(/^digital_employee:/, '') };
 }
 
-/** 用服务端结果替换唯一连接，保留渠道目录。 */
-function replaceConnection(setter: (value: ImSettingsSnapshot | null | ((current: ImSettingsSnapshot | null) => ImSettingsSnapshot | null)) => void, connection: ImConnectionSnapshot): void {
-  setter((current) => (current ? { ...current, connections: [connection] } : current));
+/** 用服务端结果替换同一渠道的唯一连接，保留其他渠道连接。 */
+function upsertConnection(setter: (value: ImSettingsSnapshot | null | ((current: ImSettingsSnapshot | null) => ImSettingsSnapshot | null)) => void, connection: ImConnectionSnapshot): void {
+  setter((current) => (current ? { ...current, connections: [...current.connections.filter((item) => item.channelId !== connection.channelId), connection] } : current));
 }
 
 /** 将剩余秒数显示为分钟和秒。 */

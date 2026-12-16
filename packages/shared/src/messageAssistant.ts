@@ -144,6 +144,97 @@ export const defaultMessageAiSettings: MessageAiSettings = {
 };
 export type MessageAnalysisState = 'waiting' | 'working' | 'failed' | 'idle';
 
+export type MessageAutoReplyMatch = 'contains' | 'equals' | 'regex';
+export interface MessageAutoReplyRule {
+  id: string;
+  enabled: boolean;
+  name: string;
+  keywords: string[];
+  match: MessageAutoReplyMatch;
+  /** 任一关键字命中还是全部关键字都命中。 */
+  mode: 'any' | 'all';
+  scope: 'all' | 'direct' | 'mention';
+  /** 可选：限定发送人身份白名单。 */
+  contacts?: string[];
+  reply: string;
+}
+export interface MessageAutoReplySettings {
+  enabled: boolean;
+  rules: MessageAutoReplyRule[];
+  cooldownSeconds: number;
+  respectQuiet: boolean;
+  dryRun: boolean;
+}
+export const defaultMessageAutoReplySettings: MessageAutoReplySettings = {
+  enabled: false,
+  rules: [],
+  cooldownSeconds: 60,
+  respectQuiet: true,
+  dryRun: false,
+};
+
+const textField = (value: unknown, max: number): value is string => typeof value === 'string' && value.length <= max;
+
+/** 拒绝嵌套量词等容易拖慢匹配的表达式，并限制模式长度。 */
+function validAutoReplyRegex(pattern: string) {
+  if (!pattern.trim() || pattern.length > 200) return false;
+  if (/\([^()]*[+*{][^()]*\)\s*[+*{]/.test(pattern)) return false;
+  try {
+    new RegExp(pattern, 'iu');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function validMessageAutoReplyRule(value: unknown): value is MessageAutoReplyRule {
+  if (!value || typeof value !== 'object') return false;
+  const rule = value as Partial<MessageAutoReplyRule>;
+  return (
+    textField(rule.id, 128) &&
+    !!rule.id &&
+    typeof rule.enabled === 'boolean' &&
+    textField(rule.name, 100) &&
+    Array.isArray(rule.keywords) &&
+    rule.keywords.length >= 1 &&
+    rule.keywords.length <= 50 &&
+    rule.keywords.every((keyword) => textField(keyword, 200) && !!keyword.trim()) &&
+    ['contains', 'equals', 'regex'].includes(String(rule.match)) &&
+    ['any', 'all'].includes(String(rule.mode)) &&
+    ['all', 'direct', 'mention'].includes(String(rule.scope)) &&
+    (rule.contacts === undefined ||
+      (Array.isArray(rule.contacts) && rule.contacts.length <= 100 && rule.contacts.every((contact) => textField(contact, 512) && !!contact.trim()))) &&
+    textField(rule.reply, 4000) &&
+    !!rule.reply.trim() &&
+    (rule.match !== 'regex' || rule.keywords.every(validAutoReplyRegex))
+  );
+}
+
+export function validMessageAutoReplySettings(value: unknown): value is MessageAutoReplySettings {
+  if (!value || typeof value !== 'object') return false;
+  const settings = value as Partial<MessageAutoReplySettings>;
+  return (
+    typeof settings.enabled === 'boolean' &&
+    typeof settings.respectQuiet === 'boolean' &&
+    typeof settings.dryRun === 'boolean' &&
+    typeof settings.cooldownSeconds === 'number' &&
+    Number.isSafeInteger(settings.cooldownSeconds) &&
+    settings.cooldownSeconds >= 0 &&
+    settings.cooldownSeconds <= 86400 &&
+    Array.isArray(settings.rules) &&
+    settings.rules.length <= 100 &&
+    settings.rules.every(validMessageAutoReplyRule)
+  );
+}
+
+export function normalizeMessageAutoReplySettings(value: unknown): MessageAutoReplySettings {
+  if (value && typeof value === 'object') {
+    const candidate = { ...defaultMessageAutoReplySettings, ...(value as Partial<MessageAutoReplySettings>) };
+    if (validMessageAutoReplySettings(candidate)) return candidate;
+  }
+  return { ...defaultMessageAutoReplySettings, rules: [] };
+}
+
 export type MessageDelivery = 'sent' | 'unknown' | 'sending' | 'local';
 export interface MessageHabits {
   count: number;

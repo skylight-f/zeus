@@ -57,7 +57,7 @@ function parseResult(raw: string, model: string): MessageAnalysis {
   return { model, priority: result.priority, intent: result.intent.trim().slice(0, 800), verify: result.verify.trim().slice(0, 800), reply: result.priority === 'ignore' ? '' : result.reply.trim().slice(0, 4000) };
 }
 
-function silent(prefs: MessageAiSettings) {
+export function silent(prefs: MessageAiSettings) {
   if (!prefs.quiet) return false;
   const now = new Date();
   const local = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');

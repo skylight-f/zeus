@@ -206,6 +206,46 @@ export function restoreSelfMessageBodies(db: AstraDatabasePort) {
   });
 }
 
+/** 本地发送成功后钉钉会把同一条消息作为自发消息回显；合并历史重复记录，保留本地回复与投递回执。 */
+export function mergeSelfMessageEchoes(db: AstraDatabasePort) {
+  const migration = '20261216_message_echo_merge_v1';
+  const checksum = 'sha256:' + createHash('sha256').update(migration).digest('hex');
+  db.transaction(() => {
+    const existing = db.get<{ checksum: string }>('SELECT checksum FROM schema_migrations WHERE migration_id=?', [migration]);
+    if (existing) {
+      if (existing.checksum !== checksum) throw new Error('消息助理回显合并迁移校验失败。');
+      return;
+    }
+    const normalize = (body: string) => body.trim().replace(/\r\n?/g, '\n');
+    const echoes = db.select<{ sequence: number; threadId: string; receipt: string; body: string; originalId: string | null; createdAt: number }>(
+      `SELECT e.sequence,e.thread_id AS threadId,e.receipt,e.body,e.original_id AS originalId,e.created_at AS createdAt
+       FROM message_assistant_entries e JOIN message_assistant_deliveries d ON d.sequence=e.sequence
+       WHERE e.reply_to IS NOT NULL AND e.original_id IS NOT NULL AND d.request_id LIKE 'dingtalk:%' AND e.body<>''
+       ORDER BY e.created_at,e.sequence`,
+    );
+    const affected = new Set<string>();
+    for (const echo of echoes) {
+      const replies = db.select<{ sequence: number; body: string }>(
+        `SELECT e.sequence,d.body FROM message_assistant_entries e JOIN message_assistant_deliveries d ON d.sequence=e.sequence
+         WHERE e.thread_id=? AND e.reply_to IS NOT NULL AND e.original_id IS NULL AND d.request_id NOT LIKE 'dingtalk:%'
+         AND d.state IN ('sent','unknown') AND abs(e.created_at-?)<=300000
+         ORDER BY abs(e.created_at-?)`,
+        [echo.threadId, echo.createdAt, echo.createdAt],
+      );
+      const match = replies.find((reply) => normalize(reply.body) === normalize(echo.body));
+      if (!match) continue;
+      // 先删回显再改写回执，避免 receipt 唯一索引冲突。
+      db.execute('DELETE FROM message_assistant_entries WHERE sequence=?', [echo.sequence]);
+      db.execute('UPDATE message_assistant_entries SET receipt=?,original_id=? WHERE sequence=?', [echo.receipt, echo.originalId, match.sequence]);
+      db.execute("UPDATE message_assistant_deliveries SET state='sent' WHERE sequence=? AND state='unknown'", [match.sequence]);
+      db.execute('UPDATE message_assistant_analysis SET last_sequence=? WHERE thread_id=? AND last_sequence=?', [match.sequence, echo.threadId, echo.sequence]);
+      affected.add(echo.threadId);
+    }
+    for (const id of affected) refreshMessageThread(db, id);
+    db.execute('INSERT INTO schema_migrations(migration_id,description,checksum,applied_at) VALUES(?,?,?,?)', [migration, '合并本地回复与钉钉自发回显', checksum, new Date().toISOString()]);
+  });
+}
+
 /** 旧版本把用户自己发出的单聊消息也当成来信，按发送人（自己）单独成会话；把它们并回对应联系人会话。 */
 export function reclassifySelfMessageDirections(db: AstraDatabasePort) {
   const migration = '20261216_message_self_direction_v1';
@@ -474,6 +514,33 @@ export class MessageAssistantStore {
     this.db.execute("UPDATE message_assistant_threads SET draft='',status=CASE WHEN latest=? THEN 'done' ELSE status END WHERE id=? AND draft=?", [item.sequence, item.id, item.draft]);
   }
 
+  /** 自动回复直接写入指定来信的时间线，不改动用户草稿，也不重复回复同一封来信。 */
+  recordAutoReply(profile: string, id: string, incomingSequence: number, requestId: string, body: string, state: 'local' | 'unknown') {
+    const receipt = 'reply:' + requestId;
+    const now = Date.now();
+    this.db.execute(
+      `INSERT INTO message_assistant_entries(thread_id,receipt,created_at,sender,conversation_id,kind,group_name,body,reply_to)
+       SELECT t.id,?,max(e.created_at,?),e.sender,e.conversation_id,e.kind,e.group_name,'',e.sequence
+       FROM message_assistant_threads t JOIN message_assistant_entries e ON e.sequence=t.latest
+       WHERE t.id=? AND t.profile=? AND t.origin='dingtalk' AND t.latest=? AND e.reply_to IS NULL AND e.original_id IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM message_assistant_entries r JOIN message_assistant_deliveries d ON d.sequence=r.sequence WHERE r.reply_to=e.sequence)`,
+      [receipt, now, id, profile, incomingSequence],
+    );
+    const row = this.db.get<{ sequence: number }>('SELECT sequence FROM message_assistant_entries WHERE receipt=?', [receipt]);
+    if (!row) return 0;
+    this.db.execute('INSERT INTO message_assistant_deliveries(sequence,request_id,state,body,created_at) VALUES(?,?,?,?,?)', [row.sequence, requestId, state, body, now]);
+    this.db.execute("UPDATE message_assistant_threads SET last_sequence=?,message_count=message_count+1,status=CASE WHEN latest=? THEN 'done' ELSE status END WHERE id=?", [
+      row.sequence,
+      incomingSequence,
+      id,
+    ]);
+    return row.sequence;
+  }
+
+  confirmAutoReply(requestId: string) {
+    this.db.execute("UPDATE message_assistant_deliveries SET state='sent' WHERE request_id=?", [requestId]);
+  }
+
   imageTarget(profile: string, id: string, sequence: number, index: number) {
     const row = this.db.get<{ body: string; messageId: string; conversationId: string }>(
       `SELECT e.body,e.original_id AS messageId,e.conversation_id AS conversationId FROM message_assistant_entries e JOIN message_assistant_threads t ON e.thread_id=t.id
@@ -554,6 +621,22 @@ export class MessageAssistantStore {
             )
           : this.db.get<{ id: string }>('SELECT id FROM message_assistant_threads WHERE profile=? AND origin=? AND id=?', [profile, origin, digest(profile, origin, 'group', conversationId)]);
       if (!target) return null;
+      // 本地发送或自动回复成功后，钉钉会把同一条消息回显为自发消息。按同会话、同正文、发送时间接近匹配，
+      // 合并到已有回复并接管回显回执，避免时间线出现两条相同消息。
+      const normalize = (body: string) => body.trim().replace(/\r\n?/g, '\n');
+      const replies = this.db.select<{ sequence: number; body: string }>(
+        `SELECT e.sequence,d.body FROM message_assistant_entries e JOIN message_assistant_deliveries d ON d.sequence=e.sequence
+         WHERE e.thread_id=? AND e.reply_to IS NOT NULL AND e.original_id IS NULL AND d.request_id NOT LIKE 'dingtalk:%'
+         AND d.state IN ('sent','unknown') AND abs(e.created_at-?)<=300000
+         ORDER BY abs(e.created_at-?)`,
+        [target.id, createdAt, createdAt],
+      );
+      const echo = replies.find((reply) => normalize(reply.body) === normalize(input.text));
+      if (echo) {
+        this.db.execute('UPDATE message_assistant_entries SET receipt=?,original_id=? WHERE sequence=?', [receipt, source.originalId ?? null, echo.sequence]);
+        this.db.execute("UPDATE message_assistant_deliveries SET state='sent' WHERE sequence=? AND state='unknown'", [echo.sequence]);
+        return null;
+      }
       const previous = this.db.get<{ sequence: number }>(
         `SELECT e.sequence FROM message_assistant_entries e
          WHERE e.thread_id=? AND e.reply_to IS NULL AND e.original_id IS NOT NULL

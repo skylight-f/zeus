@@ -1,4 +1,4 @@
-/** 首期渠道目录；只有 Telegram 具有可用适配器，其余条目仅用于统一入口展示。 */
+/** 渠道目录；当前 Telegram 与微信具有可用适配器，其余条目仅用于统一入口展示。 */
 export const imChannelIds = ['wechat', 'feishu', 'dingtalk', 'wecom', 'qq', 'slack', 'telegram', 'discord', 'whatsapp', 'ai_office'] as const;
 export type ImChannelId = (typeof imChannelIds)[number];
 
@@ -32,7 +32,7 @@ export interface ImConnectionHealth {
 
 export interface ImConnectionSnapshot {
   id: string;
-  channelId: 'telegram';
+  channelId: 'telegram' | 'wechat';
   projectId: string;
   projectName: string;
   agentPreset: ImAgentPresetRef;
@@ -82,6 +82,20 @@ export interface UpdateTelegramImConnectionInput {
   expectedRevision: number;
   agentPreset?: ImAgentPresetRef;
   remoteApprovalEnabled?: boolean;
+}
+
+export interface ImWechatLoginSessionSnapshot {
+  id: string;
+  qrUrl: string;
+  status: 'wait' | 'scaned' | 'confirmed' | 'expired' | 'failed';
+  expiresAt: string;
+  remainingSeconds: number;
+  message: string | null;
+}
+
+export interface CreateWechatImConnectionInput {
+  projectId: string;
+  agentPreset: ImAgentPresetRef;
 }
 
 export interface ImTelegramConnectionCreated {

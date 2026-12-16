@@ -4,6 +4,8 @@ export type {
   ImAgentPresetRef,
   ImConnectionSnapshot,
   ImPairingSessionSnapshot,
+  ImWechatLoginSessionSnapshot,
+  CreateWechatImConnectionInput,
   ImSettingsSnapshot,
   ImTelegramConnectionCreated,
   ImTelegramConnectionLogEntry,

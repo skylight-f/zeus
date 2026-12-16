@@ -55,8 +55,8 @@ const telegramPollSuccessDelayMs = 50;
 const telegramPollFailureBaseDelayMs = 2_000;
 const telegramPollFailureMaximumDelayMs = 30_000;
 const telegramTaskPageSize = 8;
-const imChannels: ImSettingsSnapshot['channels'] = [
-  { id: 'wechat', name: '微信', availability: 'unsupported' },
+export const imChannels: ImSettingsSnapshot['channels'] = [
+  { id: 'wechat', name: '微信', availability: 'available' },
   { id: 'feishu', name: '飞书', availability: 'unsupported' },
   { id: 'dingtalk', name: '钉钉', availability: 'unsupported' },
   { id: 'wecom', name: '企业微信', availability: 'unsupported' },
@@ -270,10 +270,13 @@ export class ImTelegramService {
   async settingsSnapshot(): Promise<ImSettingsSnapshot & { legacyTelegramTokenPending: boolean }> {
     return {
       channels: imChannels,
-      connections: this.options.repository.listConnections().flatMap((record) => {
-        const snapshot = this.toConnectionSnapshot(record);
-        return snapshot ? [snapshot] : [];
-      }),
+      connections: this.options.repository
+        .listConnections()
+        .filter((record) => record.channelId === 'telegram')
+        .flatMap((record) => {
+          const snapshot = this.toConnectionSnapshot(record);
+          return snapshot ? [snapshot] : [];
+        }),
       legacyTelegramTokenPending: Boolean(await this.options.readLegacyToken()),
     };
   }

@@ -4,6 +4,7 @@ import type {
   MessageHabits,
   InputSuggestionModelOption,
   MessageAiSettings,
+  MessageAutoReplySettings,
   MessageInput,
   MessageInbox,
   MessageEdits,
@@ -28,6 +29,8 @@ export interface MessageAssistantApiClient {
   loadMessageSource(): Promise<MessageSourceSnapshot>;
   analyzeMessageThread(id: string, profile: string, lastSequence: number): Promise<{ accepted: true }>;
   configureMessageSource(input: MessageSourceSettings & { ai: MessageAiSettings }): Promise<MessageSourceSnapshot>;
+  loadMessageAutoReply(): Promise<MessageAutoReplySettings>;
+  saveMessageAutoReply(input: MessageAutoReplySettings): Promise<MessageAutoReplySettings>;
   loadMessageImage(id: string, sequence: number, index: number, signal: AbortSignal): Promise<{ dataUrl: string }>;
   recognizeMessageImage(id: string, sequence: number, index: number, signal: AbortSignal): Promise<{ recognizedText: string | null }>;
   loadMessageHistory(id: string, before?: number): Promise<MessageHistory>;
@@ -53,6 +56,8 @@ export function createMessageAssistantApiClient(transport: LocalApiTransport): M
     recoverMessages: (profile) => transport.request(base + '/recover', jsonRequest('POST', { profile })),
     loadMessageSource: () => transport.request(base + '/status'),
     configureMessageSource: (input) => transport.request(base + '/source', jsonRequest('PUT', input)),
+    loadMessageAutoReply: () => transport.request(base + '/auto-reply'),
+    saveMessageAutoReply: (input) => transport.request(base + '/auto-reply', jsonRequest('PUT', input)),
     loadMessageImage: (id, sequence, index, signal) => transport.request(base + '/threads/' + encodeURIComponent(id) + '/image', { ...jsonRequest('POST', { sequence, index }), signal }),
     recognizeMessageImage: (id, sequence, index, signal) => transport.request(base + '/threads/' + encodeURIComponent(id) + '/image', { ...jsonRequest('POST', { sequence, index, recognize: true }), signal }),
     loadMessageHistory: (id, before) => transport.request(base + '/threads/' + encodeURIComponent(id) + (before ? '?before=' + before : '')),

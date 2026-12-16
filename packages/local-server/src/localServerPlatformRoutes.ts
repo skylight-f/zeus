@@ -170,6 +170,7 @@ import { registerZentaoSyncRoutes } from './zentaoSyncRoutes.js';
 import { createZentaoSyncService } from './zentaoSyncService.js';
 import { registerImConnectionRoutes } from './imConnectionRoutes.js';
 import { ImTelegramService, stableIdentity } from './imTelegramService.js';
+import { ImWechatService } from './imWechatService.js';
 import {
   exportLocalBusinessData,
   findInvalidPortableProjectPaths,
@@ -3477,21 +3478,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
   const taskWorkDeliverables = new TaskWorkDeliverableRepository(db, () => now().toISOString());
   const taskWorkDecisions = new TaskWorkDecisionRepository(db, () => now().toISOString());
   const imRepository = new ImRepository(db);
-  const imTelegramService = new ImTelegramService({
-    language: () => platformMutableState.appShellSettings.appLanguage,
-    repository: imRepository,
-    secretStore,
-    telegramCommands,
-    projects,
-    digitalEmployees,
-    conversationAttachmentRoot,
-    taskAttachmentRoot,
-    now,
-    redactSensitiveText,
-    save: () => db.save(),
-    readLegacyToken: readTelegramToken,
-    clearLegacyToken: () => secretStore.deleteSecret('telegram.botToken'),
-    operations: {
+  const imBridgeOperations: ConstructorParameters<typeof ImTelegramService>[0]['operations'] = {
       listConversations: (projectId) => conversations.listRecordsByProject(projectId),
       createProjectConversation: async ({ project, content, attachments, preset, operationIdentity }) => {
         const value: Record<string, unknown> = {
@@ -3985,21 +3972,56 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
         if (!conversationId) throw nativeApiError('ASTRA_IM_CONVERSATION_ACCEPTANCE_INVALID', 'IM task conversation acceptance omitted its durable conversation identity.');
         return { conversationId };
       },
-    },
+  };
+
+  const imTelegramService = new ImTelegramService({
+    language: () => platformMutableState.appShellSettings.appLanguage,
+    repository: imRepository,
+    secretStore,
+    telegramCommands,
+    projects,
+    digitalEmployees,
+    conversationAttachmentRoot,
+    taskAttachmentRoot,
+    now,
+    redactSensitiveText,
+    save: () => db.save(),
+    readLegacyToken: readTelegramToken,
+    clearLegacyToken: () => secretStore.deleteSecret('telegram.botToken'),
+    operations: imBridgeOperations,
+  });
+  const imWechatService = new ImWechatService({
+    language: () => platformMutableState.appShellSettings.appLanguage,
+    repository: imRepository,
+    secretStore,
+    telegramCommands,
+    projects,
+    digitalEmployees,
+    conversationAttachmentRoot,
+    taskAttachmentRoot,
+    now,
+    redactSensitiveText,
+    save: () => db.save(),
+    operations: imBridgeOperations,
   });
 
   // 复用已有提交后广播，变化只唤醒对应连接，不建立第二套消息队列。
-  setImRealtimeObserver((event: import('./index.js').AstraRealtimeEvent) => imTelegramService.notifyChange(event));
+  setImRealtimeObserver((event: import('./index.js').AstraRealtimeEvent) => {
+    imTelegramService.notifyChange(event);
+    imWechatService.notifyChange(event);
+  });
   server.addHook('onClose', async () => {
     setImRealtimeObserver(undefined);
   });
-  registerImConnectionRoutes({ server, application: telegramCommands, service: imTelegramService, redactSensitiveText });
-  if (!readOnlyValidation)
-    void imTelegramService
-      .restore()
-      .catch((error) =>
-        appendAuditLog({ actorType: 'system', action: 'im.telegram.restore_failed', resourceType: 'telegram', payload: { error: redactSensitiveText(error instanceof Error ? error.message : String(error)).text.slice(0, 2_048) } }),
-      );
+  registerImConnectionRoutes({ server, application: telegramCommands, service: imTelegramService, wechatService: imWechatService, redactSensitiveText });
+  if (!readOnlyValidation) {
+    void imTelegramService.restore().catch((error) =>
+      appendAuditLog({ actorType: 'system', action: 'im.telegram.restore_failed', resourceType: 'telegram', payload: { error: redactSensitiveText(error instanceof Error ? error.message : String(error)).text.slice(0, 2_048) } }),
+    );
+    void imWechatService.restore().catch((error) =>
+      appendAuditLog({ actorType: 'system', action: 'im.wechat.restore_failed', resourceType: 'wechat', payload: { error: redactSensitiveText(error instanceof Error ? error.message : String(error)).text.slice(0, 2_048) } }),
+    );
+  }
   const automationTasks = new AutomationTaskRepository(db);
   const automationRuns = new AutomationRunRepository(db);
   /** 自动化通知复用原执行仓库和事件连接，避免独立业务事实源。 */
@@ -5541,6 +5563,11 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     }
     try {
       await imTelegramService.close();
+    } catch (error) {
+      cleanupErrors.push(error);
+    }
+    try {
+      await imWechatService.close();
     } catch (error) {
       cleanupErrors.push(error);
     }

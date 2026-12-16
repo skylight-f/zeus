@@ -4,10 +4,13 @@ import type { ImAgentPresetRef, ImConnectionState } from '@astra/shared';
 import type { AstraDatabasePort } from './databasePort.js';
 
 export const imSchemaMigrationId = '20260829_0001_im_connections_v1';
+export const imWechatSchemaMigrationId = '20261216_0001_im_wechat_state_v1';
+
+export type ImConnectionChannelId = 'telegram' | 'wechat';
 
 export interface ImConnectionRecord {
   id: string;
-  channelId: 'telegram';
+  channelId: ImConnectionChannelId;
   projectId: string;
   agentPreset: ImAgentPresetRef;
   remoteApprovalEnabled: boolean;
@@ -22,6 +25,15 @@ export interface ImConnectionRecord {
   pollingOffset: number;
   revision: number;
   createdAt: string;
+  updatedAt: string;
+}
+
+export interface ImWechatConnectionStateRecord {
+  connectionId: string;
+  syncBuf: string;
+  contextToken: string | null;
+  baseUrl: string;
+  cdnBaseUrl: string;
   updatedAt: string;
 }
 
@@ -96,6 +108,15 @@ interface ImConnectionRow {
   polling_offset: number;
   revision: number;
   created_at: string;
+  updated_at: string;
+}
+
+interface ImWechatConnectionStateRow {
+  connection_id: string;
+  sync_buf: string;
+  context_token: string | null;
+  base_url: string;
+  cdn_base_url: string;
   updated_at: string;
 }
 
@@ -289,6 +310,30 @@ export function migrateImSchema(db: AstraDatabasePort): void {
   });
 }
 
+/** 微信 iLink 通道的同步游标与会话令牌独立建表，不改动已冻结的首期 IM 迁移校验和。 */
+export function migrateImWechatSchema(db: AstraDatabasePort): void {
+  const checksumSource = ['im_wechat_connection_state:v1'].join(';');
+  const checksum = `sha256:${createHash('sha256').update(checksumSource).digest('hex')}`;
+  db.transaction(() => {
+    const existing = db.get<{ checksum: string }>(`SELECT checksum FROM schema_migrations WHERE migration_id = ?`, [imWechatSchemaMigrationId]);
+    if (existing && existing.checksum !== checksum) throw new Error('微信 IM 状态迁移账本与当前结构定义不一致。');
+    db.execute(`
+      CREATE TABLE IF NOT EXISTS im_wechat_connection_state (
+        connection_id TEXT PRIMARY KEY,
+        sync_buf TEXT NOT NULL DEFAULT '',
+        context_token TEXT,
+        base_url TEXT NOT NULL,
+        cdn_base_url TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(connection_id) REFERENCES im_connections(id)
+      )
+    `);
+    if (!existing) {
+      db.execute(`INSERT INTO schema_migrations (migration_id, description, checksum, applied_at) VALUES (?, ?, ?, ?)`, [imWechatSchemaMigrationId, '新增微信 iLink 通道同步游标、会话令牌与接口基座状态', checksum, new Date().toISOString()]);
+    }
+  });
+}
+
 export class ImRepository {
   constructor(private readonly db: AstraDatabasePort) {}
 
@@ -301,17 +346,17 @@ export class ImRepository {
     return row ? mapConnection(row) : undefined;
   }
 
-  getConnectionByChannel(channelId: 'telegram'): ImConnectionRecord | undefined {
+  getConnectionByChannel(channelId: ImConnectionChannelId): ImConnectionRecord | undefined {
     const row = this.db.get<ImConnectionRow>(`${selectConnectionFields} WHERE channel_id = ? AND removed_at IS NULL`, [channelId]);
     return row ? mapConnection(row) : undefined;
   }
 
-  createConnection(input: { id?: string; projectId: string; agentPreset: ImAgentPresetRef; botId: string; botUsername: string; botDisplayName: string; now: string }): ImConnectionRecord {
+  createConnection(input: { id?: string; channelId?: ImConnectionChannelId; projectId: string; agentPreset: ImAgentPresetRef; botId: string; botUsername: string; botDisplayName: string; now: string }): ImConnectionRecord {
     const id = input.id ?? `im_connection_${randomId(16)}`;
     this.db.execute(
       `INSERT INTO im_connections (id, channel_id, project_id, agent_preset_kind, agent_preset_id, state, bot_id, bot_username, bot_display_name, token_validated_at, last_checked_at, created_at, updated_at)
-       VALUES (?, 'telegram', ?, ?, ?, 'pending_pairing', ?, ?, ?, ?, ?, ?, ?)`,
-      [id, input.projectId, input.agentPreset.kind, input.agentPreset.digitalEmployeeId, input.botId, input.botUsername, input.botDisplayName, input.now, input.now, input.now, input.now],
+       VALUES (?, ?, ?, ?, ?, 'pending_pairing', ?, ?, ?, ?, ?, ?, ?)`,
+      [id, input.channelId ?? 'telegram', input.projectId, input.agentPreset.kind, input.agentPreset.digitalEmployeeId, input.botId, input.botUsername, input.botDisplayName, input.now, input.now, input.now, input.now],
     );
     return this.getConnection(id)!;
   }
@@ -337,6 +382,31 @@ export class ImRepository {
       [preset.kind, preset.digitalEmployeeId, approval ? 1 : 0, input.agentPreset ? 1 : 0, input.agentPreset ? 1 : 0, input.now, id, input.expectedRevision],
     );
     return (this.db.get<{ count: number }>(`SELECT changes() AS count`)?.count ?? 0) === 1 ? this.getConnection(id)! : null;
+  }
+
+  /** 扫码确认即证明机器人身份并绑定扫码用户；微信只允许该用户私聊。 */
+  activateTrustedEndpoint(input: { connectionId: string; providerUserId: string; providerChatId: string; displayName?: string | null; now: string }): { connection: ImConnectionRecord; endpoint: ImTrustedEndpointRecord } {
+    return this.db.transaction(() => {
+      const connection = this.getConnection(input.connectionId);
+      if (!connection) throw new Error(`IM connection not found: ${input.connectionId}`);
+      const existing = this.getTrustedEndpoint(input.connectionId);
+      if (existing) return { connection, endpoint: existing };
+      const endpointId = `im_endpoint_${randomId(16)}`;
+      this.db.execute(`INSERT INTO im_trusted_endpoints (id, connection_id, provider_user_id, provider_chat_id, display_name, paired_at) VALUES (?, ?, ?, ?, ?, ?)`, [
+        endpointId,
+        input.connectionId,
+        input.providerUserId,
+        input.providerChatId,
+        input.displayName ?? null,
+        input.now,
+      ]);
+      this.db.execute(`UPDATE im_connections SET state = 'active', last_error = NULL, revision = revision + 1, updated_at = ? WHERE id = ? AND removed_at IS NULL`, [input.now, input.connectionId]);
+      return { connection: this.getConnection(input.connectionId)!, endpoint: this.getTrustedEndpoint(input.connectionId)! };
+    });
+  }
+
+  markReconfigurationRequired(id: string, message: string, now: string): void {
+    this.db.execute(`UPDATE im_connections SET state = 'reconfiguration_required', last_error = ?, last_checked_at = ?, revision = revision + 1, updated_at = ? WHERE id = ? AND removed_at IS NULL`, [message.slice(0, 2_048), now, now, id]);
   }
 
   markChecked(id: string, input: { now: string; botId?: string; botUsername?: string; botDisplayName?: string; error?: string | null }): ImConnectionRecord {
@@ -378,6 +448,7 @@ export class ImRepository {
     this.db.transaction(() => {
       this.db.execute(`UPDATE im_trusted_endpoints SET revoked_at = ? WHERE connection_id = ? AND revoked_at IS NULL`, [now, id]);
       this.db.execute(`UPDATE im_pairing_sessions SET consumed_at = COALESCE(consumed_at, ?) WHERE connection_id = ?`, [now, id]);
+      this.db.execute(`DELETE FROM im_wechat_connection_state WHERE connection_id = ?`, [id]);
       this.db.execute(`UPDATE im_connections SET state = 'disabled', removed_at = ?, revision = revision + 1, updated_at = ? WHERE id = ? AND removed_at IS NULL`, [now, now, id]);
     });
   }
@@ -588,6 +659,29 @@ export class ImRepository {
       .map((row) => ({ id: row.id, connectionId: row.connection_id, level: row.level, event: row.event, message: row.message, occurredAt: row.occurred_at }));
   }
 
+  getWechatState(connectionId: string): ImWechatConnectionStateRecord | undefined {
+    const row = this.db.get<ImWechatConnectionStateRow>(`SELECT connection_id, sync_buf, context_token, base_url, cdn_base_url, updated_at FROM im_wechat_connection_state WHERE connection_id = ?`, [connectionId]);
+    return row ? mapWechatState(row) : undefined;
+  }
+
+  ensureWechatState(input: { connectionId: string; baseUrl: string; cdnBaseUrl: string; now: string }): ImWechatConnectionStateRecord {
+    this.db.execute(
+      `INSERT INTO im_wechat_connection_state (connection_id, sync_buf, context_token, base_url, cdn_base_url, updated_at)
+       VALUES (?, '', NULL, ?, ?, ?)
+       ON CONFLICT(connection_id) DO UPDATE SET base_url = excluded.base_url, cdn_base_url = excluded.cdn_base_url, updated_at = excluded.updated_at`,
+      [input.connectionId, input.baseUrl, input.cdnBaseUrl, input.now],
+    );
+    return this.getWechatState(input.connectionId)!;
+  }
+
+  setWechatSyncBuf(connectionId: string, syncBuf: string, now: string): void {
+    this.db.execute(`UPDATE im_wechat_connection_state SET sync_buf = ?, updated_at = ? WHERE connection_id = ?`, [syncBuf, now, connectionId]);
+  }
+
+  setWechatContextToken(connectionId: string, contextToken: string | null, now: string): void {
+    this.db.execute(`UPDATE im_wechat_connection_state SET context_token = ?, updated_at = ? WHERE connection_id = ?`, [contextToken, now, connectionId]);
+  }
+
   private getActionCapabilityByHash(tokenHash: string): ImActionCapabilityRecord | undefined {
     const row = this.db.get<ImActionCapabilityRow>(
       `SELECT id, connection_id, endpoint_id, token_hash, action_kind, target_kind, target_id, expected_revision, expires_at, consumed_at, created_at FROM im_action_capabilities WHERE token_hash = ?`,
@@ -603,7 +697,7 @@ function mapConnection(row: ImConnectionRow): ImConnectionRecord {
   const agentPreset: ImAgentPresetRef = row.agent_preset_kind === 'digital_employee' && row.agent_preset_id ? { kind: 'digital_employee', digitalEmployeeId: row.agent_preset_id } : { kind: 'zeus_default', digitalEmployeeId: null };
   return {
     id: row.id,
-    channelId: 'telegram',
+    channelId: row.channel_id === 'wechat' ? 'wechat' : 'telegram',
     projectId: row.project_id,
     agentPreset,
     remoteApprovalEnabled: row.remote_approval_enabled === 1,
@@ -648,4 +742,8 @@ function mapActionCapability(row: ImActionCapabilityRow): ImActionCapabilityReco
     consumedAt: row.consumed_at,
     createdAt: row.created_at,
   };
+}
+
+function mapWechatState(row: ImWechatConnectionStateRow): ImWechatConnectionStateRecord {
+  return { connectionId: row.connection_id, syncBuf: row.sync_buf, contextToken: row.context_token, baseUrl: row.base_url, cdnBaseUrl: row.cdn_base_url, updatedAt: row.updated_at };
 }

@@ -16,6 +16,10 @@ export const telegramClientCommandTypes = {
   imConnectionCheck: 'im.telegram.connection.check',
   imConnectionUpdate: 'im.telegram.connection.update',
   imConnectionRemove: 'im.telegram.connection.remove',
+  imWechatConnectionCreate: 'im.wechat.connection.create',
+  imWechatConnectionCheck: 'im.wechat.connection.check',
+  imWechatConnectionUpdate: 'im.wechat.connection.update',
+  imWechatConnectionRemove: 'im.wechat.connection.remove',
 } as const;
 
 type TelegramClientCommandType = (typeof telegramClientCommandTypes)[keyof typeof telegramClientCommandTypes];

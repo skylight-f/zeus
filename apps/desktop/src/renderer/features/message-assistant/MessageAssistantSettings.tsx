@@ -1,7 +1,9 @@
 import type { MessageModels } from './useMessageModels.js';
-import { defaultMessageAiSettings } from '@astra/shared';
+import { defaultMessageAiSettings, validMessageAutoReplySettings } from '@astra/shared';
+import type { MessageAutoReplySettings } from '@astra/shared';
 import type { MessageAssistantApiClient } from './messageAssistantApiClient.js';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { AutoReplySettings } from './AutoReplySettings.js';
 import type { PersonalScheduleAccount, MessageSourceSnapshot } from '@astra/shared';
 import { Button } from '../../ui/Button.js';
 import { SettingsModelSelect } from '../../settings/SettingsModelSelect.js';
@@ -10,8 +12,8 @@ import { DwsCliSetup } from '../../settings/DwsCliSetup.js';
 import type { PersonalScheduleApiClient } from '../schedule/personalScheduleApiClient.js';
 import { sourceLabel, defaultPreferences, preferenceKey, replyStyles, type Preferences } from './messageAssistantModel.js';
 
-export type AccountReader = (Pick<PersonalScheduleApiClient, 'loadPersonalScheduleAccounts' | 'loadDwsCliStatus' | 'installDwsCli' | 'cancelDwsCliInstall'> & Pick<MessageAssistantApiClient, 'loadMessageModels' | 'clearReplyHabits'>) | null;
-const sections = ['account', 'filter', 'reply', 'sources', 'alerts', 'privacy'] as const;
+export type AccountReader = (Pick<PersonalScheduleApiClient, 'loadPersonalScheduleAccounts' | 'loadDwsCliStatus' | 'installDwsCli' | 'cancelDwsCliInstall'> & Pick<MessageAssistantApiClient, 'loadMessageModels' | 'clearReplyHabits' | 'loadMessageAutoReply' | 'saveMessageAutoReply'>) | null;
+const sections = ['account', 'filter', 'autoReply', 'reply', 'sources', 'alerts', 'privacy'] as const;
 export type SettingsSection = (typeof sections)[number];
 type Flag = { [K in keyof Preferences]: Preferences[K] extends boolean ? K : never }[keyof Preferences];
 
@@ -42,7 +44,35 @@ export function MessageAssistantSettings({
   const [cliMissing, setCliMissing] = useState(false);
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(false);
-  const labels = zh ? ['钉钉账号', '监听与过滤', '分析与回复', '关联资料', '通知', '隐私'] : ['DingTalk', 'Filters', 'Replies', 'Sources', 'Alerts', 'Privacy'];
+  const [autoReply, setAutoReply] = useState<MessageAutoReplySettings | null>(null);
+  const [autoReplyFailed, setAutoReplyFailed] = useState(false);
+  const labels = zh ? ['钉钉账号', '监听与过滤', '自动回复', '分析与回复', '关联资料', '通知', '隐私'] : ['DingTalk', 'Filters', 'Auto-reply', 'Replies', 'Sources', 'Alerts', 'Privacy'];
+  const preparedAutoReply = autoReply
+    ? {
+        ...autoReply,
+        rules: autoReply.rules.map((rule) => ({
+          ...rule,
+          name: rule.name.trim(),
+          keywords: rule.keywords.map((keyword) => keyword.trim()).filter(Boolean),
+          reply: rule.reply.trim(),
+        })),
+      }
+    : null;
+  useEffect(() => {
+    if (!client) return;
+    let active = true;
+    client
+      .loadMessageAutoReply()
+      .then((value) => {
+        if (active) setAutoReply(value);
+      })
+      .catch(() => {
+        if (active) setAutoReplyFailed(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [client]);
   function change(update: Partial<Preferences>) {
     setPrefs((old) => ({ ...old, ...update }));
   }
@@ -100,15 +130,17 @@ export function MessageAssistantSettings({
       zh={zh}
       busy={loading}
       onClose={onClose}
-      submitDisabled={!client || !source || (prefs.automatic && !prefs.model) || (prefs.listening && (!prefs.profile || (!prefs.direct && !prefs.mentions)))}
+      submitDisabled={!client || !source || !preparedAutoReply || !validMessageAutoReplySettings(preparedAutoReply) || (prefs.automatic && !prefs.model) || (prefs.listening && (!prefs.profile || (!prefs.direct && !prefs.mentions)))}
       submitLabel={
         prefs.listening && !source?.settings.listening ? (zh ? '保存并开始监听' : 'Save and listen') : !prefs.listening && source?.settings.listening ? (zh ? '保存并停止监听' : 'Save and stop') : zh ? '保存偏好' : 'Save preferences'
       }
       onSubmit={async (event) => {
         event.preventDefault();
+        if (!client || !preparedAutoReply || !validMessageAutoReplySettings(preparedAutoReply)) return;
         setLoading(true);
         try {
           localStorage.setItem(preferenceKey, JSON.stringify({ ...prefs, ...defaultMessageAiSettings, listening: false, profile: '' }));
+          await client.saveMessageAutoReply(preparedAutoReply);
           await onSave(prefs);
         } catch {
           setError(true);
@@ -175,6 +207,24 @@ export function MessageAssistantSettings({
                 ['0', '5', '10', '30'].map((value) => ({ value, label: value + (zh ? ' 秒' : ' s') })),
               )}
               <p>{zh ? '同一人连续发来的消息会等待上述间隔再分析和提醒。' : 'Analysis and notifications wait this long after the last message from the same sender.'}</p>
+            </>
+          )}
+          {section === 'autoReply' && (
+            <>
+              {autoReply ? (
+                <AutoReplySettings zh={zh} value={autoReply} onChange={setAutoReply} />
+              ) : autoReplyFailed ? (
+                <p role="alert">{zh ? '读取自动回复设置失败，请重新打开设置。' : 'Could not load auto-reply settings. Reopen settings and retry.'}</p>
+              ) : (
+                <p>{zh ? '正在读取自动回复设置…' : 'Loading auto-reply settings…'}</p>
+              )}
+              {preparedAutoReply && !validMessageAutoReplySettings(preparedAutoReply) && (
+                <p role="alert">
+                  {zh
+                    ? '请完善自动回复规则：至少填写一个关键字和回复内容；正则需有效且不超过 200 字。'
+                    : 'Complete every rule with at least one keyword and a reply. Regex patterns must be valid and under 200 characters.'}
+                </p>
+              )}
             </>
           )}
           {section === 'reply' && (

@@ -1,5 +1,7 @@
 import type {
   CreateTelegramImConnectionInput,
+  CreateWechatImConnectionInput,
+  ImWechatLoginSessionSnapshot,
   ImConnectionSnapshot,
   ImPairingSessionSnapshot,
   ImProjectSelectionOption,
@@ -32,6 +34,12 @@ export interface TelegramApiClient {
   updateTelegramImConnection: (connectionId: string, input: UpdateTelegramImConnectionInput) => Promise<ImConnectionSnapshot>;
   removeTelegramImConnection: (connectionId: string) => Promise<{ removed: boolean; connectionId: string }>;
   loadTelegramImConnectionLogs: (connectionId: string) => Promise<ImTelegramConnectionLogEntry[]>;
+  createWechatImConnection: (input: CreateWechatImConnectionInput) => Promise<ImWechatLoginSessionSnapshot>;
+  loadWechatImLogin: () => Promise<{ login: ImWechatLoginSessionSnapshot | null }>;
+  checkWechatImConnection: (connectionId: string) => Promise<ImConnectionSnapshot>;
+  updateWechatImConnection: (connectionId: string, input: UpdateTelegramImConnectionInput) => Promise<ImConnectionSnapshot>;
+  removeWechatImConnection: (connectionId: string) => Promise<{ removed: boolean; connectionId: string }>;
+  loadWechatImConnectionLogs: (connectionId: string) => Promise<ImTelegramConnectionLogEntry[]>;
   resetSecurity: () => Promise<SecurityResetResult>;
   loadTelegramStatus: () => Promise<TelegramStatusSnapshot>;
   saveTelegramSettings: (input: UpdateTelegramSettingsRequest) => Promise<TelegramSettingsSnapshot>;
@@ -110,6 +118,37 @@ export function createTelegramApiClient(transport: LocalApiTransport): TelegramA
         path: `/api/im/telegram/connections/${encodeURIComponent(connectionId)}`,
       }),
     loadTelegramImConnectionLogs: (connectionId) => transport.request(`/api/im/telegram/connections/${encodeURIComponent(connectionId)}/logs`),
+    createWechatImConnection: (value) =>
+      command({ commandType: telegramClientCommandTypes.imWechatConnectionCreate, scopeId: 'im.wechat.connections', operationPrefix: 'im_wechat_connection_create', value, method: 'POST', path: '/api/im/wechat/connections' }),
+    loadWechatImLogin: () => transport.request('/api/im/wechat/login'),
+    checkWechatImConnection: (connectionId) =>
+      command({
+        commandType: telegramClientCommandTypes.imWechatConnectionCheck,
+        scopeId: `im.connection.${connectionId}`,
+        operationPrefix: 'im_wechat_connection_check',
+        value: {},
+        method: 'POST',
+        path: `/api/im/wechat/connections/${encodeURIComponent(connectionId)}/check`,
+      }),
+    updateWechatImConnection: (connectionId, value) =>
+      command({
+        commandType: telegramClientCommandTypes.imWechatConnectionUpdate,
+        scopeId: `im.connection.${connectionId}`,
+        operationPrefix: 'im_wechat_connection_update',
+        value,
+        method: 'PATCH',
+        path: `/api/im/wechat/connections/${encodeURIComponent(connectionId)}`,
+      }),
+    removeWechatImConnection: (connectionId) =>
+      command({
+        commandType: telegramClientCommandTypes.imWechatConnectionRemove,
+        scopeId: `im.connection.${connectionId}`,
+        operationPrefix: 'im_wechat_connection_remove',
+        value: {},
+        method: 'DELETE',
+        path: `/api/im/wechat/connections/${encodeURIComponent(connectionId)}`,
+      }),
+    loadWechatImConnectionLogs: (connectionId) => transport.request(`/api/im/wechat/connections/${encodeURIComponent(connectionId)}/logs`),
     resetSecurity: () => command({ commandType: telegramClientCommandTypes.securityReset, scopeId: 'security.reset', operationPrefix: 'security_reset', value: {}, method: 'POST', path: '/api/security/reset' }),
     loadTelegramStatus: () => transport.request('/api/telegram/status'),
     saveTelegramSettings: (value) => command({ commandType: telegramClientCommandTypes.settingsUpdate, scopeId: 'telegram.settings', operationPrefix: 'telegram_settings_update', value, method: 'PATCH', path: '/api/telegram/settings' }),

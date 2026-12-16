@@ -67,6 +67,7 @@ const ownershipGroups = [
       'im_delivery_cursors',
       'im_action_capabilities',
       'im_connection_logs',
+      'im_wechat_connection_state',
       'message_assistant_threads',
       'message_assistant_entries',
       'message_assistant_analysis',

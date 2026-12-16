@@ -124,6 +124,59 @@ export function registerDingTalkReplies(
   }
   const pending = new Map<string, number>();
   const route = api + '/threads/:id';
+  /** 自动回复固定引用被回复的真实来信，复用同一套投递核对与未知回执保护。 */
+  function autoSend(profile: string, id: string, sequence: number, requestId: string, body: string) {
+    const skipped = { started: false as const, done: Promise.resolve('skipped' as const) };
+    if (!options.active() || !profile || profile !== options.profile() || pending.has(id)) return skipped;
+    const cli = findDingTalkCli();
+    if (!cli) return skipped;
+    const item = store.list(profile, id)[0];
+    const address = db.get<{ original: string; senderId: string; conversationId: string; kind: string; group: string; sender: string }>(
+      `SELECT coalesce(e.original_id,'') AS original,e.sender_id AS senderId,e.conversation_id AS conversationId,e.kind,e.group_name AS "group",e.sender
+       FROM message_assistant_entries e JOIN message_assistant_threads t ON t.id=e.thread_id
+       WHERE t.profile=? AND t.id=? AND t.origin='dingtalk' AND e.sequence=? AND e.reply_to IS NULL AND e.sender_id IS NOT NULL AND e.original_id IS NOT NULL`,
+      [profile, id, sequence],
+    );
+    if (!item || !address?.original || !address.senderId) return skipped;
+    const ticket: Ticket = {
+      token: '',
+      account: '',
+      conversationId: address.conversationId,
+      sender: address.sender,
+      group: address.kind === 'mention' ? address.group : '',
+      draft: body,
+      sequence,
+      expiresAt: 0,
+      mode: 'quote',
+      original: address.original,
+      senderId: address.senderId,
+      profile,
+      id,
+      requestId,
+      cli,
+      lastSequence: item.lastSequence,
+      isOutbound: false,
+    };
+    const outgoing = db.durableTransactionSync(() => store.recordAutoReply(profile, id, sequence, requestId, body, 'unknown'));
+    if (!outgoing) return skipped;
+    pending.set(id, outgoing);
+    options.cancel(id);
+    options.changed();
+    const done = (async () => {
+      let sent = false;
+      try {
+        sent = await delivered(ticket).catch(() => false);
+        if (sent) db.durableTransactionSync(() => store.confirmAutoReply(requestId));
+      } catch {
+        /* 未知回执保留占位，不重试。 */
+      } finally {
+        pending.delete(id);
+        options.changed();
+      }
+      return sent ? ('sent' as const) : ('unknown' as const);
+    })();
+    return { started: true as const, done };
+  }
   function current(id: string, profile: string, lastSequence: number, draft: string) {
     if (!options.active() || !profile || profile !== options.profile() || pending.has(id)) return;
     const item = store.list(profile, id)[0];
@@ -227,5 +280,6 @@ export function registerDingTalkReplies(
     sendingSequence: (id: string) => pending.get(id),
     busy: () => pending.size > 0,
     invalidate,
+    autoSend,
   };
 }

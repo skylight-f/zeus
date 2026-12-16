@@ -2,7 +2,16 @@ import { randomUUID } from 'node:crypto';
 import { createMessageImageReader } from './dingTalkMessageImage.js';
 import { registerDingTalkReplies } from './dingTalkReply.js';
 import { createMessageContext, learnReply, replyHabits } from './messageAssistantContext.js';
-import { defaultMessageAiSettings, isPlaceholderGroupName, type MessageAiSettings } from '@astra/shared';
+import { createMessageAutoReply } from './messageAutoReply.js';
+import {
+  defaultMessageAiSettings,
+  defaultMessageAutoReplySettings,
+  isPlaceholderGroupName,
+  normalizeMessageAutoReplySettings,
+  validMessageAutoReplySettings,
+  type MessageAiSettings,
+  type MessageAutoReplySettings,
+} from '@astra/shared';
 import { createMessageAnalysis, validAi, type MessageGenerationOptions } from './messageAssistantAnalysis.js';
 import { recoverDingTalkMessages } from './dingTalkMessageRecovery.js';
 import type { FastifyInstance, FastifyReply } from 'fastify';
@@ -14,6 +23,7 @@ import { searchDingTalkContacts } from './dingTalkContacts.js';
 import { readDingTalkGroupName } from './dingTalkGroups.js';
 
 const key = 'message-assistant.source.v1';
+const autoReplyKey = 'message-assistant.autoReply.v1';
 const api = '/api/message-assistant';
 const initial: MessageSourceSettings = { profile: '', listening: false, direct: true, mentions: true, mentionAll: false, skipBots: true };
 const validText = (value: unknown, length: number): value is string => typeof value === 'string' && value.length <= length;
@@ -54,6 +64,7 @@ export function registerMessageAssistantRoutes(
   let configuring = false;
   const active = () => enabled && !closed && options.canSync();
   let ai: MessageAiSettings = { ...defaultMessageAiSettings, ...(enabled ? settings.getJson<MessageAiSettings>(key + '.ai') : null) };
+  let autoReplySettings: MessageAutoReplySettings = enabled ? normalizeMessageAutoReplySettings(settings.getJson(autoReplyKey)) : { ...defaultMessageAutoReplySettings, rules: [] };
   const context = createMessageContext(db, store, options.projectPath);
   const habits = (profile: string) => replyHabits(db, profile);
   const reader = createMessageImageReader(store, () => (active() ? config.settings.profile : ''), options.ocrExecutable);
@@ -69,6 +80,17 @@ export function registerMessageAssistantRoutes(
     persist: (item, result) => db.durableTransactionSync(() => store.saveAnalysis(item, result)),
   });
   const replies = registerDingTalkReplies(server, api, db, store, { active: () => active() && !configuring, profile: () => config.settings.profile, learn: () => ai.learnStyle, changed, cancel: analysis.cancel });
+  const autoReply = createMessageAutoReply({
+    db,
+    store,
+    active: () => active() && !configuring,
+    profile: () => config.settings.profile,
+    settings: () => autoReplySettings,
+    ai: () => ai,
+    cancel: analysis.cancel,
+    changed,
+    send: (profile, id, sequence, requestId, body) => replies.autoSend(profile, id, sequence, requestId, body),
+  });
   const groupNames = new Map<string, string>();
   const resolvingGroups = new Set<string>();
   function applyGroupName(profile: string, conversationId: string, name: string) {
@@ -108,6 +130,10 @@ export function registerMessageAssistantRoutes(
       const id = db.durableTransactionSync(() => store.append(profile, message.input, { ...message, origin: 'dingtalk' }));
       if (message.input.kind === 'mention' && isPlaceholderGroupName(message.input.group)) resolveGroupName(profile, message.conversationId);
       if (id) {
+        if (!message.outgoing && autoReply.evaluate(profile, id)) {
+          changed();
+          return;
+        }
         analysis.schedule(id);
         changed();
       }
@@ -173,7 +199,7 @@ export function registerMessageAssistantRoutes(
         const thread = store.list(scope.profile, id)[0];
         if (thread && thread.lastSequence === thread.sequence) analysis.cancel(id);
       }
-      for (const id of fresh) analysis.schedule(id);
+      for (const id of fresh) if (!autoReply.evaluate(scope.profile, id)) analysis.schedule(id);
       // 权限不够的会话不在后台反复重放。用户可在恢复授权后手动补收。
       if (scope.listening) since = end;
       recovery = result.complete ? 'complete' : 'partial';
@@ -203,6 +229,16 @@ export function registerMessageAssistantRoutes(
   const invalid = (reply: FastifyReply) => reply.code(400).send({ message: '请检查消息或监听范围。' });
 
   server.get(api + '/status', async () => status());
+  server.get(api + '/auto-reply', async () => autoReplySettings);
+  server.put<{ Body: MessageAutoReplySettings }>(api + '/auto-reply', async (req, reply) => {
+    if (!active()) return unavailable(reply);
+    if (!validMessageAutoReplySettings(req.body)) return reply.code(400).send({ message: '请检查自动回复规则。' });
+    const next = normalizeMessageAutoReplySettings(req.body);
+    db.durableTransactionSync(() => settings.setJson(autoReplyKey, next));
+    autoReplySettings = next;
+    changed();
+    return autoReplySettings;
+  });
   server.get(api, async () => ({
     ...status(),
     libraries: enabled ? context.libraries() : [],

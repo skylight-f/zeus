@@ -505,6 +505,40 @@
   height: 16px;
   accent-color: var(--astra-accent);
 }
+.ma-auto-rule {
+  border: 1px solid var(--ma-line);
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 12px;
+  display: grid;
+  gap: 10px;
+}
+.ma-auto-rule label:not(.ma-inline-check) {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--ma-muted);
+}
+.ma-auto-rule label:not(.ma-inline-check) > :is(input, select, textarea) {
+  color: var(--astra-product-text);
+  font-size: 13px;
+}
+.ma-auto-rule select {
+  width: 100%;
+}
+.ma-auto-rule-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+}
+.ma-inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--ma-muted);
+}
 :is(.ma-dialog, .ma-workspace) select,
 .ma-workspace textarea,
 .ma-dialog textarea,
