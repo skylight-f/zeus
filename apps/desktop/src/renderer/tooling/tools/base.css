@@ -161,10 +161,6 @@
   padding: 0;
 }
 
-.macos-ai-app .astra-form-dialog.automation-editor {
-  inline-size: min(1160px, 100%);
-}
-
 /* 只扩展自动化表单的内容布局，头尾和滚动仍由公共弹窗管理。 */
 .macos-ai-app .automation-editor-layout {
   display: grid;
