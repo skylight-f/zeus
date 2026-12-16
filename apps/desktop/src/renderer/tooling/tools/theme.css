@@ -120,6 +120,9 @@
 }
 
 .macos-ai-app.astra-shell.project-navigation-rail-shell > .ai-workspace > .project-tools-layout > .project-main-content > .workspace-view.extensions-workspace {
+  box-sizing: border-box;
   overflow-x: hidden;
   overflow-y: auto;
+  /* 页头与卡片顶边之间留出与同类页面一致的内边距，避免标题贴住分隔线。 */
+  padding: 28px clamp(20px, 4vw, 48px) 40px !important;
 }
