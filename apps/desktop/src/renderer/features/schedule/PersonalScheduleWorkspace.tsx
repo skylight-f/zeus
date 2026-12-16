@@ -4,7 +4,17 @@ import { CaretLeftIcon } from '@phosphor-icons/react/dist/csr/CaretLeft';
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight';
 import { ColumnsIcon } from '@phosphor-icons/react/dist/csr/Columns';
 import { XIcon } from '@phosphor-icons/react/dist/csr/X';
-import { personalScheduleStages, temporaryWorkspaceId, type PersonalScheduleAccount, type PersonalScheduleEvent, type PersonalScheduleResponse, type PersonalScheduleResponseStatus, type PersonalScheduleSnapshot, type PersonalScheduleStage, type TaskManagementStatusRoles } from '@astra/shared';
+import {
+  personalScheduleStages,
+  temporaryWorkspaceId,
+  type PersonalScheduleAccount,
+  type PersonalScheduleEvent,
+  type PersonalScheduleResponse,
+  type PersonalScheduleResponseStatus,
+  type PersonalScheduleSnapshot,
+  type PersonalScheduleStage,
+  type TaskManagementStatusRoles,
+} from '@astra/shared';
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { buildPlanItems, formatPlanRange } from '../../task/taskPlanModel.js';
 import { resolveTaskManagementStatus } from '../../task/taskWorkspaceModel.js';
@@ -305,9 +315,7 @@ export function PersonalScheduleWorkspace(props: {
         <>
           {selected.isMeeting ? (
             <div className="personal-schedule-response">
-              <span>
-                {zh ? `当前状态：${responseLabels[selected.selfResponseStatus ?? 'needsAction']}` : `Status: ${responseLabels[selected.selfResponseStatus ?? 'needsAction']}`}
-              </span>
+              <span>{zh ? `当前状态：${responseLabels[selected.selfResponseStatus ?? 'needsAction']}` : `Status: ${responseLabels[selected.selfResponseStatus ?? 'needsAction']}`}</span>
               <Button size="compact" disabled={busy || selected.selfResponseStatus === 'accepted'} onClick={() => respond(selected, 'accepted')}>
                 {zh ? '接受' : 'Accept'}
               </Button>
