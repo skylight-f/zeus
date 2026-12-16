@@ -1,4 +1,4 @@
-import { ensurePrivatePathSync } from '@astra/storage/platform-security';
+import { ensurePrivatePathSync, ensurePrivatePathsSync } from '@astra/storage/platform-security';
 import { createHash, randomUUID } from 'node:crypto';
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -352,7 +352,9 @@ function ensureLayeredDirectories(layout: AstraDataLayout): void {
     layout.computerArtifacts,
     layout.browserExtensionRuntime,
   ];
-  for (const directory of directories) mkdirSecure(directory);
+  for (const directory of directories) mkdirSync(directory, { recursive: true, mode: 0o700 });
+  // Windows 一次原生请求收紧整批目录，避免启动时逐目录拉起安全组件。
+  ensurePrivatePathsSync(directories.map((path) => ({ path, kind: 'directory' as const })));
 }
 
 function buildPathMappings(flat: AstraDataLayout, layered: AstraDataLayout, legacyRoots: readonly string[]): PathMapping[] {

@@ -1,7 +1,7 @@
 import { astraDistribution } from './desktopDistribution.js';
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { closeSync, existsSync, fstatSync, openSync, readSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, lstatSync, openSync, readSync } from 'node:fs';
 import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
@@ -1007,7 +1007,7 @@ async function discoverOrLaunchExecutionHost(options: StartDesktopLocalServerOpt
   assertExecutionHostIdentities(ownerBeforeConnect, options.dataRootIdentity, expectedValidationIdentity);
   const incompatible = await readIncompatibleExecutionHostIdentity(options.userDataPath);
   if (incompatible && (ownerBeforeConnect.kernelLeaseHeld || processExists(incompatible.pid) || ownerBeforeConnect.lock.kind !== 'absent')) throw new ExecutionHostCompatibilityError(incompatible);
-  const existing = await readHealthyExecutionHost(options.userDataPath, options.dataRootIdentity, expectedValidationIdentity);
+  const existing = ownerBeforeConnect.rendezvous ? await readHealthyExecutionHost(options.userDataPath, options.dataRootIdentity, expectedValidationIdentity) : null;
   if (existing) return existingExecutionHostConnection(existing);
 
   // 内核租约可能早于诊断身份、控制面与 rendezvous 写出。只要租约仍被持有，就等待唯一 Core；
@@ -1222,7 +1222,8 @@ async function waitForExecutionHostReady(input: {
   let childFailureObservedAt: number | null = null;
   while (Date.now() < deadline) {
     input.shutdownSignal?.throwIfAborted();
-    const healthy = await readHealthyExecutionHost(input.userDataPath, input.expectedDataRootIdentity, input.expectedValidationIdentity);
+    // rendezvous 尚未发布时不可能存在可附着宿主，避免每轮都做一次内核租约探测。
+    const healthy = pathEntryExists(executionHostRendezvousPath(input.userDataPath)) ? await readHealthyExecutionHost(input.userDataPath, input.expectedDataRootIdentity, input.expectedValidationIdentity) : null;
     if (healthy) return healthy;
 
     const owner = await readExecutionHostOwnerState(input.userDataPath, input.expectedDataRootIdentity, input.expectedValidationIdentity);
@@ -1633,6 +1634,17 @@ function processExists(pid: number | null): boolean {
     return true;
   } catch (error) {
     return error instanceof Error && 'code' in error && error.code === 'EPERM';
+  }
+}
+
+/** 只判断目录项是否存在；读取内容仍由安全元数据通道校验私有权限。 */
+function pathEntryExists(path: string): boolean {
+  try {
+    lstatSync(path);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw error;
   }
 }
 
