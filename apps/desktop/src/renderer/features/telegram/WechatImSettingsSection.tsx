@@ -17,6 +17,7 @@ import { UserCircleIcon as UserCircle } from '@phosphor-icons/react/dist/csr/Use
 import { WarningCircleIcon as WarningCircle } from '@phosphor-icons/react/dist/csr/WarningCircle';
 import { WechatLogoIcon as WechatLogo } from '@phosphor-icons/react/dist/csr/WechatLogo';
 import { Button } from '../../ui/Button.js';
+import { SettingsModelSelect } from '../../settings/SettingsModelSelect.js';
 import QRCode from 'qrcode';
 import type { ImConnectionSnapshot, ImProjectSelectionOption, ImTelegramConnectionLogEntry, ImWechatLoginSessionSnapshot } from '../../apiClient.js';
 import type { AppLanguage } from '../workspace/workspaceCopy.js';
@@ -322,9 +323,8 @@ export function WechatImSettingsSection(props: WechatImSettingsSectionProps) {
                   </label>
                   <label className="im-form-field">
                     <span>{zh ? '模型' : 'Model'}</span>
-                    <span className="im-select-control">
+                    <span className="im-model-select">
                       <WechatModelSelect key={projectId} projectId={projectId} client={props.client} zh={zh} value={modelRef} disabled={busy || (!!login && !loginExpired)} onChange={setModelRef} />
-                      <CaretDown aria-hidden="true" />
                     </span>
                   </label>
                 </div>
@@ -401,6 +401,21 @@ export function WechatImSettingsSection(props: WechatImSettingsSectionProps) {
           logsError={logsOpen && logsSnapshot.error ? errorMessage(logsSnapshot.error, zh ? 'zh-CN' : 'en') : null}
           onProjectChange={updateProject}
           onModelChange={updateModel}
+          onPushChange={(enabled, ruleId) => {
+            if (!props.client) return;
+            if (
+              enabled &&
+              ruleId &&
+              connection.automationPush?.rules.find((rule) => rule.id === ruleId)?.outsideProject &&
+              !window.confirm(zh ? '允许已绑定微信接收这条规则在其他项目的结果，并回复指令继续执行？' : 'Allow the paired WeChat user to receive results and continue this rule across projects?')
+            )
+              return;
+            void execute(
+              'update',
+              () => props.client!.updateWechatImConnection(connection.id, { expectedRevision: connection.revision, automationPush: { enabled, ruleId } }),
+              (updated) => props.onConnectionUpdated(updated),
+            );
+          }}
           onRemoteApprovalChange={updateRemoteApproval}
           onCheck={checkConnection}
           onRemove={removeConnection}
@@ -442,6 +457,7 @@ function WechatConnectionCard(props: {
   logsError: string | null;
   onProjectChange(value: string): void;
   onModelChange(value: string): void;
+  onPushChange(enabled: boolean, ruleId?: string): void;
   onRemoteApprovalChange(enabled: boolean): void;
   onCheck(): void;
   onRemove(): void;
@@ -567,11 +583,44 @@ function WechatConnectionCard(props: {
             <strong>{props.zh ? '模型' : 'Model'}</strong>
             <small>{props.zh ? '用于当前对话的下一条普通消息、新对话和新任务。' : 'Applies to the next regular message, new conversations and new tasks.'}</small>
           </span>
-          <span className="im-select-control">
+          <span className="im-model-select">
             <WechatModelSelect key={props.connection.projectId} projectId={props.connection.projectId} client={props.client} zh={props.zh} value={props.connection.modelRef ?? ''} disabled={props.busy} onChange={props.onModelChange} />
-            <CaretDown aria-hidden="true" />
           </span>
         </label>
+        {props.connection.automationPush && (
+          <>
+            <label className="im-setting-row im-approval-row">
+              <WechatLogo aria-hidden="true" />
+              <span className="im-setting-copy">
+                <strong>{props.zh ? '自动化结果推送' : 'Automation results'}</strong>
+                <small>
+                  {props.zh
+                    ? '默认推送绑定项目和无项目规则的结果。引用消息或发送「#编号 指令」继续执行。'
+                    : 'Results for this project and rules without a project are on by default. Quote a result or send #code and instructions to continue.'}
+                </small>
+              </span>
+              <input className="im-switch" type="checkbox" role="switch" disabled={props.busy} checked={props.connection.automationPush.enabled} onChange={(e) => props.onPushChange(e.currentTarget.checked)} />
+            </label>
+            {props.connection.automationPush.enabled && props.connection.automationPush.rules.length > 0 && (
+              <details>
+                <summary className="im-setting-row">
+                  <SlidersHorizontal aria-hidden="true" />
+                  <span className="im-setting-copy">{props.zh ? '按规则设置推送' : 'Manage individual rules'}</span>
+                </summary>
+                {props.connection.automationPush.rules.map((rule) => (
+                  <label className="im-setting-row im-approval-row" key={rule.id}>
+                    <span aria-hidden="true" />
+                    <span className="im-setting-copy">
+                      <strong>{rule.name}</strong>
+                      {rule.outsideProject && <small>{props.zh ? '包含其他项目' : 'Includes other projects'}</small>}
+                    </span>
+                    <input className="im-switch" type="checkbox" role="switch" disabled={props.busy} checked={rule.enabled} onChange={(e) => props.onPushChange(e.currentTarget.checked, rule.id)} />
+                  </label>
+                ))}
+              </details>
+            )}
+          </>
+        )}
         <label className="im-setting-row im-approval-row">
           <ShieldCheck aria-hidden="true" />
           <span className="im-setting-copy">
@@ -635,6 +684,7 @@ function WechatConnectionCard(props: {
   );
 }
 
+/** 复用会话与设置页共用的模型目录及选择器；空选择表示沿用 Astra 默认模型。 */
 function WechatModelSelect(props: { client: ImApiClient | null; projectId: string; zh: boolean; value: string; disabled: boolean; onChange(value: string): void }) {
   const { client, projectId, zh, value } = props;
   const [options, setOptions] = useState<Awaited<ReturnType<ImApiClient['loadWechatModels']>> | null>(null);
@@ -642,6 +692,8 @@ function WechatModelSelect(props: { client: ImApiClient | null; projectId: strin
   useEffect(() => {
     if (!client || !projectId) return;
     let active = true;
+    setOptions(null);
+    setFailed(false);
     void client.loadWechatModels(projectId).then(
       (result) => {
         if (active) setOptions(result);
@@ -655,37 +707,22 @@ function WechatModelSelect(props: { client: ImApiClient | null; projectId: strin
     };
   }, [client, projectId]);
   const models = options?.models ?? [];
-  const current = models.some((model) => model.ref === value);
-  const preferred = models.find((model) => model.ref === options?.preferredModel);
+  const preferred = models.find((model) => model.id === options?.preferredModel);
+  const placeholder = failed
+    ? zh
+      ? '模型加载失败'
+      : 'Could not load models'
+    : !projectId || (options && !models.length)
+      ? zh
+        ? '暂无可用模型'
+        : 'No available models'
+      : !options
+        ? zh
+          ? '正在加载模型…'
+          : 'Loading models…'
+        : (zh ? 'Astra 默认模型' : 'Astra default') + (preferred ? ` · ${preferred.name}` : '');
   return (
-    <select value={value} disabled={props.disabled || !models.length} onChange={(event) => props.onChange(event.currentTarget.value)}>
-      <option value="">
-        {failed
-          ? zh
-            ? '模型加载失败'
-            : 'Could not load models'
-          : !projectId || (options && !models.length)
-            ? zh
-              ? '暂无可用模型'
-              : 'No available models'
-            : !options
-              ? zh
-                ? '正在加载模型…'
-                : 'Loading models…'
-              : (zh ? 'Astra 默认模型' : 'Astra default') + (preferred ? ` · ${preferred.name}` : '')}
-      </option>
-      {value && !current ? (
-        <option value={value} disabled>
-          {value}
-          {options ? (zh ? '（不可用）' : ' (unavailable)') : ''}
-        </option>
-      ) : null}
-      {models.map((model) => (
-        <option key={model.ref} value={model.ref}>
-          {model.name} · {model.sourceName}
-        </option>
-      ))}
-    </select>
+    <SettingsModelSelect zh={zh} ariaLabel={zh ? '模型' : 'Model'} placeholder={placeholder} models={models} value={value} loading={!options && !failed} disabled={props.disabled || failed || !models.length} onChange={props.onChange} />
   );
 }
 

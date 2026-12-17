@@ -42,7 +42,8 @@ import { useMessageInbox } from '../message-assistant/useMessageInbox.js';
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ProjectToolsWorkspace } from './ProjectToolsWorkspace.js';
 import type { ProjectRecord } from '../../apiClient.js';
-import { openAutomaticUpdateIndicatorInMain, openThirdPartyTaskExternalInMain } from '../../appShellBridge.js';
+import { openThirdPartyTaskExternalInMain } from '../../appShellBridge.js';
+import { AutomaticUpdateDialog } from '../release/AutomaticUpdateDialog.js';
 import { conversationDisplayTitle } from '../../session/conversationDisplayTitle.js';
 import { resolveConversationTreeRuntimeState } from '../../session/ProjectConversationTree.js';
 import { NotificationCenter } from '../notifications/NotificationCenter.js';
@@ -111,6 +112,7 @@ const CodexAccountSettings = lazy(() => import('../../settings/ModelSetup.js').t
 /** 模型供应商页复用原生账号区块。 */
 const AntigravityAccountSettings = lazy(() => import('../../settings/AntigravityAccountSettings.js').then((module) => ({ default: module.AntigravityAccountSettings })));
 const CodeBuddyAccountSettings = lazy(() => import('../../settings/CodeBuddyAccountSettings.js').then((module) => ({ default: module.CodeBuddyAccountSettings })));
+const DoubaoAccountSettings = lazy(() => import('../../settings/DoubaoAccountSettings.js').then((module) => ({ default: module.DoubaoAccountSettings })));
 const CopilotAccountSettings = lazy(() => import('../../settings/CopilotAccountSettings.js').then((module) => ({ default: module.CopilotAccountSettings })));
 /** GlobalAgentSettingsPane 仅在对应页面打开时加载。 */
 const GlobalAgentSettingsPane = lazy(() => import('../../settings/GlobalAgentSettingsPane.js').then((module) => ({ default: module.GlobalAgentSettingsPane })));
@@ -887,6 +889,19 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
   const projectToolsVisible = Boolean(selectedProject && !isManagedWorkspaceId(selectedProject.id));
   /** 搜索入口和平台快捷键共用弹窗状态，项目范围在弹窗内选择。 */
   const [searchOpen, setSearchOpen] = useState(false);
+  /** 更新入口先展示当前版本的更新日志，再由主进程执行既有安全更新动作。 */
+  const [automaticUpdateDialogOpen, setAutomaticUpdateDialogOpen] = useState(false);
+  useEffect(() => {
+    if (!automaticUpdateDialogOpen) return;
+    if (!automaticUpdateIndicator || automaticUpdateIndicator.phase === 'idle') setAutomaticUpdateDialogOpen(false);
+  }, [automaticUpdateDialogOpen, automaticUpdateIndicator]);
+  function openAutomaticUpdate(): void {
+    if (automaticUpdateIndicator && automaticUpdateIndicator.phase !== 'idle') {
+      setAutomaticUpdateDialogOpen(true);
+      return;
+    }
+    void checkReleaseUpdate();
+  }
   /** 所有项目源码搜索结果共用文件导航与未保存保护。 */
   function openSourceMatch(project: ProjectRecord, match: ProjectSourceContentMatch): void {
     if (activeSourceTarget?.project.id === project.id) {
@@ -1116,6 +1131,11 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
         onOpenConversation={(conversation) => selectNativeConversation(conversation)}
         onOpenSourceMatch={openSourceMatch}
       />
+      <MotionPresence>
+        {automaticUpdateDialogOpen && automaticUpdateIndicator && automaticUpdateIndicator.phase !== 'idle' ? (
+          <AutomaticUpdateDialog state={automaticUpdateIndicator} language={appShellSettings.appLanguage} onClose={() => setAutomaticUpdateDialogOpen(false)} />
+        ) : null}
+      </MotionPresence>
       <MotionPresence>
         {commandsProject && props.commandClient ? (
           <Suspense fallback={null}>
@@ -1455,7 +1475,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
           onRenameConversation={props.nativeConversationClient ? renameConversation : undefined}
           onAssignRequirement={props.nativeConversationClient ? assignConversationRequirement : undefined}
           onDeleteConversation={props.nativeConversationClient ? deleteConversation : undefined}
-          onOpenAutomaticUpdate={() => openAutomaticUpdateIndicatorInMain({ astra: globalThis.window.astra })}
+          onOpenAutomaticUpdate={openAutomaticUpdate}
           onOpenProjectSection={openProjectSection}
           onTogglePinnedProject={togglePinnedProject}
           onToggleProjectCollapsed={(projectId) => toggleCollapsedProject(projectId)}
@@ -2581,13 +2601,16 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                             <CopilotAccountSettings client={props.nativeConversationClient ?? null} language={appShellSettings.appLanguage} />
                             <AntigravityAccountSettings client={props.nativeConversationClient ?? null} language={appShellSettings.appLanguage} />
                             <CodeBuddyAccountSettings client={props.nativeConversationClient ?? null} language={appShellSettings.appLanguage} />
+                            <DoubaoAccountSettings client={props.nativeConversationClient ?? null} language={appShellSettings.appLanguage} />
                           </section>
                           <ModelConnectionsSettingsPane language={appShellSettings.appLanguage} client={props.nativeConversationClient ?? null} onSaveStateChange={setModelSaveState} />
                         </>
                       ) : null}
                       {settingsCategory === 'zentao' ? <ZentaoSettingsPane language={appShellSettings.appLanguage} client={props.nativeConversationClient ?? null} /> : null}
                       {settingsCategory === 'im' ? <ImRobotSettingsPane onOpenMessages={() => handleMainNavigate('messages')} client={props.commandClient ?? null} language={appShellSettings.appLanguage} /> : null}
-                      {settingsCategory === 'commands' && props.commandClient ? <CommandCenterPanel mode="global" client={props.commandClient} language={appShellSettings.appLanguage} /> : null}
+                      {settingsCategory === 'commands' && props.commandClient ? (
+                        <CommandCenterPanel mode="settings" projects={orderedProjects.filter((project) => !isManagedWorkspaceId(project.id))} client={props.commandClient} language={appShellSettings.appLanguage} />
+                      ) : null}
                       {settingsCategory === 'release' ? (
                         <section className="settings-product-pane" aria-label={settingsWorkspaceCopy.categories.release}>
                           <h2 className="settings-page-title">{settingsWorkspaceCopy.categories.release}</h2>
@@ -2605,7 +2628,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                                   </small>
                                 </span>
                                 <span className="release-update-field">
-                                  {/* 进入页面只读取清单，主动检查才打开原生更新窗口。 */}
+                                  {/* 进入页面只读取清单，主动检查由更新日志弹窗或原生更新窗口继续处理。 */}
                                   <span>
                                     {releaseUpdateBusy
                                       ? settingsWorkspaceCopy.release.checking
@@ -2618,7 +2641,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
                                   {automaticUpdateIndicator ? <small>{settingsWorkspaceCopy.release.installHelp}</small> : null}
                                 </span>
                                 <span className="release-update-command-rail">
-                                  <Button unstyled type="button" onClick={() => checkReleaseUpdate()} disabled={updateButtonBusy || (!automaticUpdateIndicator && !props.onCheckReleaseUpdate)} {...controlBusyProps(updateButtonBusy)}>
+                                  <Button unstyled type="button" onClick={() => openAutomaticUpdate()} disabled={updateButtonBusy || (!automaticUpdateIndicator && !props.onCheckReleaseUpdate)} {...controlBusyProps(updateButtonBusy)}>
                                     {updateButtonBusy ? settingsWorkspaceCopy.release.checking : releaseUpdateCheckState === 'failed' ? settingsWorkspaceCopy.release.retryCheck : settingsWorkspaceCopy.release.checkUpdates}
                                   </Button>
                                 </span>

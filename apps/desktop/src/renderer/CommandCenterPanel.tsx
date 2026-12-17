@@ -1,6 +1,6 @@
 import { XIcon as X } from '@phosphor-icons/react/dist/csr/X';
 import { MotionPresence, usePresenceOpen } from './ui/MotionPresence.js';
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { commandDefinitionsQuery, invalidateCommandDefinitions } from './features/command-center/commandDefinitionsQuery.js';
 import { createPortal } from 'react-dom';
 import { ClockCounterClockwiseIcon as ClockCounterClockwise } from '@phosphor-icons/react/dist/csr/ClockCounterClockwise';
@@ -49,7 +49,8 @@ export interface CommandCenterPanelProps {
   initialRunId?: string;
   /** 只有准确执行详情已渲染时回传；收起或关闭后清除可见身份。 */
   onRunDetailVisible?: (run: CommandRun | null) => void;
-  mode: 'global' | 'project';
+  mode: 'settings' | 'project';
+  projects?: ProjectRecord[];
   project?: ProjectRecord;
   client: DashboardClient;
   language: 'zh-CN' | 'en-US';
@@ -471,7 +472,18 @@ export function CommandCenterPanel(props: CommandCenterPanelProps) {
   /** 已读目录立即展示；不同项目和客户端的在途结果互不回填。 */
   const definitionsQuery = useMemo(() => commandDefinitionsQuery(props.client, props.mode, props.project?.id), [props.client, props.mode, props.project?.id]);
   const definitionsSnapshot = useSyncExternalStore(definitionsQuery.subscribe, definitionsQuery.getSnapshot);
-  const commands = definitionsSnapshot.value ?? [];
+  const settings = props.mode === 'settings';
+  const [createScope, setCreateScope] = useState('global');
+  const scopeLabels = new Map<string, string>([['global', zh ? '全局' : 'Global'], ...(props.projects ?? []).map((project) => [project.id, project.name] as const)]);
+
+  const scopeLabel = (command: CommandDefinition) => scopeLabels.get(command.projectId ?? 'global') ?? command.projectId;
+  const commands = useMemo(() => {
+    const items = definitionsSnapshot.value ?? [];
+    if (!settings) return items;
+    const order = new Map(props.projects?.map((project, index) => [project.id, index]));
+    const rank = (id: string | null) => (id === null ? -1 : (order.get(id) ?? Number.MAX_SAFE_INTEGER));
+    return [...items].sort((a, b) => rank(a.projectId) - rank(b.projectId) || (a.projectId ?? '').localeCompare(b.projectId ?? ''));
+  }, [definitionsSnapshot.value, props.projects, settings]);
   const loading = definitionsSnapshot.loading;
   const currentDefinitionsQuery = useRef(definitionsQuery);
   currentDefinitionsQuery.current = definitionsQuery;
@@ -495,7 +507,7 @@ export function CommandCenterPanel(props: CommandCenterPanelProps) {
   /** 通知和交付入口按原执行 ID 打开一次，关闭后轮询不得重新打开。 */
   const initialRunToOpen = useRef<string | null>(props.initialRunId ?? null);
 
-  const canMaintain = props.mode === 'global' || Boolean(props.project);
+  const canMaintain = settings || Boolean(props.project);
   /** 当前选中的执行决定详情是否需要实时更新。 */
   const selectedRun = history?.runs.find((run) => run.id === selectedRunId);
   const selectedRunIsActive = selectedRun?.status === 'running';
@@ -740,6 +752,7 @@ export function CommandCenterPanel(props: CommandCenterPanelProps) {
 
   function openCreate(): void {
     setDraft({ ...emptyDraft, riskFlags: { ...emptyDraft.riskFlags }, parameters: [] });
+    setCreateScope('global');
     setEditing('new');
     setError(null);
   }
@@ -771,12 +784,13 @@ export function CommandCenterPanel(props: CommandCenterPanelProps) {
       /** 保存回执已包含定义，目录补读不再阻塞编辑器关闭。 */
       let saved: CommandDefinition | undefined;
       if (editing === 'new') {
-        if (props.mode === 'global') saved = await props.client.createGlobalCommand(input);
-        else if (props.project) saved = await props.client.createProjectCommand(props.project.id, input);
+        const target = settings ? createScope : props.project?.id;
+        if (target === 'global') saved = await props.client.createGlobalCommand(input);
+        else if (target) saved = await props.client.createProjectCommand(target, input);
       } else if (editing.scope === 'global') {
         saved = await props.client.updateGlobalCommand(editing.id, input, editing.revision);
-      } else if (props.project) {
-        saved = await props.client.updateProjectCommand(props.project.id, editing.id, input, editing.revision);
+      } else if (editing.projectId) {
+        saved = await props.client.updateProjectCommand(editing.projectId, editing.id, input, editing.revision);
       }
       if (!saved) throw new Error(zh ? '请选择命令所属项目。' : 'Select a project for this command.');
       invalidateCommandDefinitions(props.client);
@@ -804,7 +818,7 @@ export function CommandCenterPanel(props: CommandCenterPanelProps) {
     setError(null);
     try {
       if (command.scope === 'global') await props.client.deleteGlobalCommand(command.id, command.revision);
-      else if (props.project) await props.client.deleteProjectCommand(props.project.id, command.id, command.revision);
+      else if (command.projectId) await props.client.deleteProjectCommand(command.projectId, command.id, command.revision);
       invalidateCommandDefinitions(props.client);
       definitionsQuery.set((definitionsQuery.getSnapshot().value ?? []).filter((item) => item.id !== command.id));
       void reloadCommands().catch(() => undefined);
@@ -919,7 +933,7 @@ export function CommandCenterPanel(props: CommandCenterPanelProps) {
   }
 
   /** 项目已由工作区导航标明，页面标题只说明当前操作。 */
-  const heading = props.mode === 'global' ? (zh ? '全局命令' : 'Global commands') : zh ? '命令' : 'Commands';
+  const heading = zh ? '命令' : 'Commands';
   /** 等待回执或读取历史的错误在当前弹窗内显示。 */
   const panelError = (editing || runningCommand || history ? null : error) ?? definitionsSnapshot.error;
 
@@ -929,7 +943,7 @@ export function CommandCenterPanel(props: CommandCenterPanelProps) {
         <header className="command-center-header">
           <span>
             <h2 id="command-center-title">{props.onClose && props.project ? `${props.project.name} · ${heading}` : heading}</h2>
-            {props.mode === 'global' ? <p>{zh ? '在项目中运行' : 'Run from a project'}</p> : null}
+            {settings ? <p>{zh ? '管理全局命令和所有项目的命令' : 'Manage global commands and commands for all projects'}</p> : null}
           </span>
           <div className="command-center-header-actions">
             {!props.onClose ? (
@@ -963,74 +977,76 @@ export function CommandCenterPanel(props: CommandCenterPanelProps) {
               <p className="command-center-empty">{zh ? '尚未配置命令。' : 'No commands configured.'}</p>
             )
           ) : (
-            commands.map((command) => {
-              /** 项目弹窗合并展示全局与项目命令，两类命令都允许在当前弹窗直接维护。 */
-              const editable = canMaintain && (props.mode === 'global' ? command.scope === 'global' : true);
+            commands.map((command, index) => {
+              const editable = canMaintain && (command.scope === 'global' || Boolean(command.projectId));
               return (
-                <article className="command-definition-row" key={command.id} data-enabled={command.enabled ? 'true' : 'false'}>
-                  <details className="command-definition-copy">
-                    <summary className="command-definition-title">
-                      <CaretDown aria-hidden="true" />
-                      <strong>{command.title}</strong>
-                      <small>{command.scope === 'global' ? (zh ? '全局' : 'Global') : zh ? '项目' : 'Project'}</small>
-                      {!command.enabled ? <small>{zh ? '已停用' : 'Disabled'}</small> : null}
-                    </summary>
-                    <CommandDefinitionDetails command={command} zh={zh} />
-                  </details>
-                  <span className="command-definition-actions">
-                    {props.mode === 'project' ? (
-                      <>
-                        <Button
-                          data-busy-behavior="background"
-                          unstyled
-                          type="button"
-                          className="command-definition-icon-action"
-                          onClick={() => openRunHistory(command)}
-                          disabled={!props.project || busy}
-                          aria-label={`${zh ? '查看执行历史' : 'View run history'} ${command.title}`}
-                          data-icon-tooltip={zh ? '查看执行历史' : 'View run history'}
-                        >
-                          <ClockCounterClockwise aria-hidden="true" />
-                        </Button>
-                        <Button size="compact" onClick={() => openRun(command)} disabled={!command.enabled || !props.project || busy} aria-label={`${zh ? '运行' : 'Run'} ${command.title}`}>
-                          <Play aria-hidden="true" />
-                          {zh ? '运行' : 'Run'}
-                        </Button>
-                      </>
-                    ) : null}
-                    <span className="command-definition-management">
-                      {editable ? (
+                <Fragment key={command.id}>
+                  {settings && (index === 0 || commands[index - 1]?.projectId !== command.projectId) ? <h3 className="command-scope-heading">{scopeLabel(command)}</h3> : null}
+                  <article className="command-definition-row" data-enabled={command.enabled ? 'true' : 'false'}>
+                    <details className="command-definition-copy">
+                      <summary className="command-definition-title">
+                        <CaretDown aria-hidden="true" />
+                        <strong>{command.title}</strong>
+                        <small>{command.scope === 'global' ? (zh ? '全局' : 'Global') : zh ? '项目' : 'Project'}</small>
+                        {!command.enabled ? <small>{zh ? '已停用' : 'Disabled'}</small> : null}
+                      </summary>
+                      <CommandDefinitionDetails command={command} zh={zh} />
+                    </details>
+                    <span className="command-definition-actions">
+                      {props.mode === 'project' ? (
                         <>
                           <Button
+                            data-busy-behavior="background"
                             unstyled
-                            data-icon-tooltip={`${zh ? '编辑命令' : 'Edit command'} ${command.title}`}
                             type="button"
                             className="command-definition-icon-action"
-                            onClick={() => openEdit(command)}
-                            disabled={busy}
-                            aria-label={`${zh ? '编辑' : 'Edit'} ${command.title}`}
+                            onClick={() => openRunHistory(command)}
+                            disabled={!props.project || busy}
+                            aria-label={`${zh ? '查看执行历史' : 'View run history'} ${command.title}`}
+                            data-icon-tooltip={zh ? '查看执行历史' : 'View run history'}
                           >
-                            <PencilSimple aria-hidden="true" />
+                            <ClockCounterClockwise aria-hidden="true" />
                           </Button>
-                          <Button
-                            unstyled
-                            data-icon-tooltip={`${pendingDeleteId === command.id ? (zh ? '确认删除命令' : 'Confirm command deletion') : zh ? '删除命令' : 'Delete command'} ${command.title}`}
-                            type="button"
-                            className="command-definition-icon-action"
-                            data-confirm={pendingDeleteId === command.id ? 'true' : undefined}
-                            data-danger="true"
-                            onClick={() => removeCommand(command)}
-                            disabled={busy}
-                            aria-label={`${pendingDeleteId === command.id ? (zh ? '确认删除' : 'Confirm delete') : zh ? '删除' : 'Delete'} ${command.title}`}
-                          >
-                            <Trash aria-hidden="true" />
-                            {pendingDeleteId === command.id ? (zh ? '确认' : 'Confirm') : null}
+                          <Button size="compact" onClick={() => openRun(command)} disabled={!command.enabled || !props.project || busy} aria-label={`${zh ? '运行' : 'Run'} ${command.title}`}>
+                            <Play aria-hidden="true" />
+                            {zh ? '运行' : 'Run'}
                           </Button>
                         </>
                       ) : null}
+                      <span className="command-definition-management">
+                        {editable ? (
+                          <>
+                            <Button
+                              unstyled
+                              data-icon-tooltip={`${zh ? '编辑命令' : 'Edit command'} ${command.title}`}
+                              type="button"
+                              className="command-definition-icon-action"
+                              onClick={() => openEdit(command)}
+                              disabled={busy}
+                              aria-label={`${zh ? '编辑' : 'Edit'} ${command.title}`}
+                            >
+                              <PencilSimple aria-hidden="true" />
+                            </Button>
+                            <Button
+                              unstyled
+                              data-icon-tooltip={`${pendingDeleteId === command.id ? (zh ? '确认删除命令' : 'Confirm command deletion') : zh ? '删除命令' : 'Delete command'} ${command.title}`}
+                              type="button"
+                              className="command-definition-icon-action"
+                              data-confirm={pendingDeleteId === command.id ? 'true' : undefined}
+                              data-danger="true"
+                              onClick={() => removeCommand(command)}
+                              disabled={busy}
+                              aria-label={`${pendingDeleteId === command.id ? (zh ? '确认删除' : 'Confirm delete') : zh ? '删除' : 'Delete'} ${command.title}`}
+                            >
+                              <Trash aria-hidden="true" />
+                              {pendingDeleteId === command.id ? (zh ? '确认' : 'Confirm') : null}
+                            </Button>
+                          </>
+                        ) : null}
+                      </span>
                     </span>
-                  </span>
-                </article>
+                  </article>
+                </Fragment>
               );
             })
           )}
@@ -1043,7 +1059,15 @@ export function CommandCenterPanel(props: CommandCenterPanelProps) {
               busy={busy}
               error={error}
               language={errorLanguage}
-              title={editing === 'new' ? (zh ? '新建命令' : 'New command') : zh ? '编辑命令' : 'Edit command'}
+              title={editing === 'new' ? (zh ? '新建命令' : 'New command') : (zh ? '编辑命令' : 'Edit command') + (settings ? ' · ' + scopeLabel(editing) : '')}
+              scopePicker={
+                settings && editing === 'new' ? (
+                  <div className="wide">
+                    <span>{zh ? '适用范围' : 'Scope'}</span>
+                    <AstraSelect<string> ariaLabel={zh ? '适用范围' : 'Scope'} size="regular" value={createScope} options={Array.from(scopeLabels, ([value, label]) => ({ value, label }))} onChange={setCreateScope} disabled={busy} />
+                  </div>
+                ) : null
+              }
               onChange={setDraft}
               onClose={() => setEditing(null)}
               onSubmit={(event) => saveDefinition(event)}
@@ -1369,6 +1393,7 @@ function CommandRunHistoryModal(props: {
 }
 
 function CommandDefinitionModal(props: {
+  scopePicker: React.ReactNode;
   draft: CommandDraft;
   title: string;
   busy: boolean;
@@ -1404,6 +1429,7 @@ function CommandDefinitionModal(props: {
         </p>
       ) : null}
       <div className="command-editor-grid">
+        {props.scopePicker}
         <label>
           {zh ? '名称' : 'Name'}
           <input autoFocus required value={props.draft.name} onChange={(event) => update('name', event.currentTarget.value)} placeholder="my-command" />

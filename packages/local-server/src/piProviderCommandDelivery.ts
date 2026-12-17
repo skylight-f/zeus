@@ -17,7 +17,7 @@ export interface PreparePiProviderCommandInput {
 }
 
 interface PiProviderCommandPayload extends Record<string, unknown> {
-  provider: 'pi' | 'copilot' | 'antigravity' | 'codebuddy';
+  provider: 'pi' | 'copilot' | 'antigravity' | 'codebuddy' | 'doubao';
   operation: PiProviderCommandOperation;
   resourceId: string;
   requestSha256: string;
@@ -40,7 +40,7 @@ export class PiProviderCommandAttempt {
     readonly outboxId: string,
     readonly traceIdentity: string | null,
     private readonly providerGenerationId: string | null,
-    private readonly providerKind: 'pi' | 'copilot' | 'antigravity' | 'codebuddy',
+    private readonly providerKind: 'pi' | 'copilot' | 'antigravity' | 'codebuddy' | 'doubao',
     private readonly now: () => string,
     private readonly redactSensitiveText: (value: string) => { text: string },
   ) {}
@@ -177,7 +177,7 @@ export class PiProviderCommandApplicationService {
     private readonly commandDeliveries: CommandDeliveryRepository,
     private readonly now: () => string,
     private readonly redactSensitiveText: (value: string) => { text: string },
-    private readonly providerKind: 'pi' | 'copilot' | 'antigravity' | 'codebuddy' = 'pi',
+    private readonly providerKind: 'pi' | 'copilot' | 'antigravity' | 'codebuddy' | 'doubao' = 'pi',
   ) {}
 
   prepare(input: PreparePiProviderCommandInput): PiProviderCommandAttempt {
@@ -217,7 +217,7 @@ export class PiProviderCommandApplicationService {
   }
 }
 
-function commandType(providerKind: 'pi' | 'copilot' | 'antigravity' | 'codebuddy', operation: PiProviderCommandOperation): string {
+function commandType(providerKind: 'pi' | 'copilot' | 'antigravity' | 'codebuddy' | 'doubao', operation: PiProviderCommandOperation): string {
   switch (operation) {
     case 'session_open':
       return `provider.${providerKind}.session.open`;

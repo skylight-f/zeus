@@ -859,6 +859,8 @@ export function ConversationStatusIcon(props: { status: ConversationStatusIconKi
     icon = <WarningCircle aria-hidden="true" />;
   } else if (props.status === 'completed') {
     icon = <CheckCircle aria-hidden="true" />;
+  } else if (props.status === 'unread') {
+    icon = <span className="workspace-unread-dot" aria-hidden="true" />;
   } else if (props.status === 'legacy_readonly') {
     icon = <EyeSlash aria-hidden="true" />;
   } else if (props.status === 'not_started' || props.status === 'idle') {

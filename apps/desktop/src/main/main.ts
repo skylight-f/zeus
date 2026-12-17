@@ -102,11 +102,12 @@ import {
   readOrCreateConversationAttachmentGrantSecret,
 } from './conversationInputResources.js';
 import { cleanupStaleReleaseBackups, createReleaseUpdateService, readDesktopReleaseUpdateStatus, type ReleaseUpdateService } from './releaseUpdateService.js';
+import { readDesktopReleaseNotes, releaseNotesPageUrl } from './releaseNotesService.js';
 import { completeWindowsReleaseInstall } from './windowsReleaseInstaller.js';
 import { publishFile, windowsSecurityRequestAsync } from '@astra/storage/platform-security';
 import { businessProcessEnvironment, codexRemoteControlBootstrapTimeoutMs, runWindowsRuntimeHelper } from '@astra/ai-runtime';
 import { createHomebrewUpdateService } from './homebrewUpdateService.js';
-import { createHomebrewUpdateController, type HomebrewUpdateController, type HomebrewUpdateIndicatorState } from './homebrewUpdateController.js';
+import { createHomebrewUpdateController, type HomebrewUpdateAction, type HomebrewUpdateController, type HomebrewUpdateIndicatorState } from './homebrewUpdateController.js';
 import { type AutomaticUpdateScheduler, createAutomaticUpdateScheduler, isAutomaticCodexUpdateTarget, type ReserveAutomaticCodexUpdate } from './automaticUpdateScheduler.js';
 import { createAstraDataLayout, createLegacyFlatAstraDataLayout, type AstraDataLayout } from '@astra/local-server/astra-data-layout';
 import { closeNetworkProxyRuntime, createInputSuggestionDiagnosticLog, createPlatformSecretStore, readUnifiedConversationStoreMigrationStatus } from '@astra/local-server';
@@ -1528,6 +1529,14 @@ async function openSettingsFromMenuBarUsage(category: 'usage' | 'runtime'): Prom
   await mainWindow?.webContents.executeJavaScript(`globalThis.location.hash = "#settings-${category}";`, true).catch(() => undefined);
 }
 
+/** 更新弹窗只能触发既有更新动作，不接受任意命令或参数。 */
+function parseHomebrewUpdateAction(body: unknown): HomebrewUpdateAction {
+  if (!body || typeof body !== 'object' || Array.isArray(body) || !('action' in body)) throw new Error('更新操作缺少有效动作。');
+  const action = (body as { action?: unknown }).action;
+  if (action !== 'download' && action !== 'restart' && action !== 'check') throw new Error('更新操作动作无效。');
+  return action;
+}
+
 /** 菜单与工作区共用系统错误提示，更新窗口未能打开时仍能看到失败原因。 */
 function showUpdateOpenFailure(error: unknown): { opened: false } {
   if (desktopShutdown.signal.aborted) return { opened: false };
@@ -2859,6 +2868,34 @@ function setupIpc(): void {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);
     if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) throw new Error('Automatic update open request came from an untrusted window.');
     return openAutomaticUpdateWindow('desktop.automatic_update.open', request).catch(showUpdateOpenFailure);
+  });
+  ipcMain.handle('astra:automatic-update-indicator:release-notes', async (event, version: unknown) => {
+    const requestingWindow = BrowserWindow.fromWebContents(event.sender);
+    if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) throw new Error('Automatic update release notes request came from an untrusted window.');
+    if (!desktopShutdown.signal.aborted) await auxiliaryServicesReady;
+    const requestedVersion = typeof version === 'string' ? version.trim() : '';
+    const latestVersion = automaticUpdateIndicatorState?.latestVersion ?? homebrewUpdateController?.getIndicatorState().latestVersion ?? null;
+    /** 只读取当前待更新版本对应的官方发行说明，避免 Renderer 借入口读取任意版本。 */
+    if (desktopShutdown.signal.aborted || !requestedVersion || !latestVersion || requestedVersion !== latestVersion) {
+      return { version: requestedVersion, markdown: null, releaseUrl: releaseNotesPageUrl(requestedVersion) };
+    }
+    const markdown = await readDesktopReleaseNotes(requestedVersion);
+    return { version: requestedVersion, markdown, releaseUrl: releaseNotesPageUrl(requestedVersion) };
+  });
+  ipcMain.handle('astra:automatic-update-indicator:action', async (event, request: MainCommandRequest) => {
+    const requestingWindow = BrowserWindow.fromWebContents(event.sender);
+    if (!requestingWindow || requestingWindow.isDestroyed() || !windows.has(requestingWindow)) throw new Error('Automatic update action request came from an untrusted window.');
+    if (!desktopShutdown.signal.aborted) await auxiliaryServicesReady;
+    if (desktopShutdown.signal.aborted) return { accepted: false };
+    const controller = homebrewUpdateController;
+    if (!controller) throw new Error(nativeText('Astra 更新控制器尚未就绪。', 'The Astra update controller is unavailable.'));
+    return activeMainCommandLedger().execute(request, 'desktop.automatic_update.action', async (body, command) => {
+      const action = parseHomebrewUpdateAction(body);
+      await command.markWriteStarted();
+      if (desktopShutdown.signal.aborted) return { accepted: false };
+      controller.performAction(action);
+      return { accepted: true, externalOperationId: command.externalOperationId };
+    });
   });
   ipcMain.handle('astra:conversation-resource:list-open-targets', (event, request: ConversationResourceRequest) => {
     const requestingWindow = BrowserWindow.fromWebContents(event.sender);

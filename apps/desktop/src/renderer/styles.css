@@ -4,6 +4,9 @@
 
 /* 全局视觉基础值。使用规则见仓库根目录 STYLE_GUIDE.md。 */
 :root {
+  /* 危险操作与挂载到文档根的菜单共用此色。 */
+  --astra-danger-accent: #FF2E00;
+
   /* 字体与紧凑桌面表单。 */
   --astra-font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   --astra-font-code: 'SFMono-Regular', 'SF Mono', Consolas, 'Liberation Mono', Menlo, monospace;
@@ -3111,8 +3114,8 @@ a {
   block-size: 16px;
   inline-size: 16px;
 }
-:is(.project-sidebar-conversations, .macos-ai-app.astra-shell .project-workspace-project-slot) .session-conversation-status-icon:is(.is-connecting, .is-reconnecting, .is-running) {
-  color: var(--astra-task-status-blue);
+:is(.project-sidebar-conversations, .macos-ai-app.astra-shell .project-workspace-project-slot) .session-conversation-status-icon > .session-conversation-state-spinner {
+  color: var(--astra-brand-text);
 }
 :is(.project-sidebar-conversations, .macos-ai-app.astra-shell .project-workspace-project-slot) .session-conversation-status-icon:is(.is-waiting_user, .is-waiting_approval, .is-paused) {
   color: var(--astra-task-status-amber);
@@ -3127,12 +3130,15 @@ a {
 :is(.project-sidebar-conversations, .macos-ai-app.astra-shell .project-workspace-project-slot) .session-conversation-status-icon.is-completed {
   color: var(--astra-status-success-text);
 }
-:is(.project-sidebar-conversations, .macos-ai-app.astra-shell .project-workspace-project-slot) .session-conversation-status-icon.is-unread::before {
-  background: var(--session-accent);
-  block-size: 7px;
-  border-radius: 999px;
-  content: '';
+/* 未读和待审批徽标共用同一红点，行内默认居中，工具栏按钮单独定位。 */
+.workspace-unread-dot {
+  display: inline-block;
+  flex: none;
   inline-size: 7px;
+  block-size: 7px;
+  border-radius: 50%;
+  background: var(--astra-danger-accent);
+  pointer-events: none;
 }
 .project-sidebar-conversations .session-conversation-show-more {
   background: transparent;
@@ -5123,7 +5129,7 @@ a {
 .project-git-diff-hunk-commands button.is-danger:hover:not(:disabled) {
   background: var(--astra-control-danger-bg, #fff5f5);
   border-color: var(--astra-control-danger-line, #e3a3a3);
-  color: var(--astra-control-danger-text, #a52c2c);
+  color: var(--astra-danger-accent);
 }
 .project-git-diff-hunk-commands button:disabled {
   cursor: default;
@@ -5602,7 +5608,7 @@ body[data-surface='project-git-diff'] .macos-ai-app.astra-shell.project-git-diff
 
 .macos-ai-app .model-definition-remove:hover:not(:disabled):not([aria-disabled='true']) {
   background: var(--astra-control-danger-bg);
-  color: var(--astra-control-danger-text);
+  color: var(--astra-danger-accent);
 }
 
 .macos-ai-app .model-definition-remove:focus-visible {
@@ -7922,7 +7928,7 @@ body[data-surface='project-git-diff'] .macos-ai-app.astra-shell.project-git-diff
 .macos-ai-app .runtime-session-danger-action {
   background: var(--astra-product-danger-bg);
   border-color: var(--astra-product-danger-line);
-  color: oklch(44% 0.12 24);
+  color: var(--astra-danger-accent);
 }
 
 /* 2026-06-17 Runtime 会话筛选控件行最终覆盖：搜索和开关分成显式行，不再用 label 承担布局。 */
@@ -8034,7 +8040,7 @@ body[data-surface='project-git-diff'] .macos-ai-app.astra-shell.project-git-diff
 .macos-ai-app .runtime-session-stop-action {
   background: var(--astra-product-danger-bg);
   border-color: var(--astra-product-danger-line);
-  color: oklch(44% 0.12 24);
+  color: var(--astra-danger-accent);
 }
 
 /* 2026-06-17 Runtime 孤儿会话控制最终覆盖：孤儿进程只呈现风险说明和终止入口，不再复用运行中表单。 */
@@ -8069,7 +8075,7 @@ body[data-surface='project-git-diff'] .macos-ai-app.astra-shell.project-git-diff
 .macos-ai-app .runtime-session-orphan-stop-action {
   background: oklch(98.8% 0.012 24);
   border-color: var(--astra-product-danger-line);
-  color: oklch(42% 0.14 24);
+  color: var(--astra-danger-accent);
   font-weight: 680;
 }
 
@@ -10227,6 +10233,158 @@ html[data-astra-theme='dark'] .startup-failure-shell {
   }
 }
 
+/* 更新弹窗沿用 AstraGit 的底部左侧定位，贴近侧栏更新入口并保留主界面可读性。 */
+.astra-modal-portal-root.macos-ai-app.astra-update-dialog-portal[data-astra-primitive='modal'] .astra-update-dialog-backdrop {
+  background: color-mix(in srgb, var(--astra-product-text) 4%, transparent);
+  backdrop-filter: none;
+  padding: 16px 16px 56px 48px;
+  place-items: end start;
+}
+
+.astra-update-dialog {
+  background: var(--astra-product-panel);
+  border: 1px solid var(--astra-product-line);
+  border-radius: 16px;
+  box-shadow: var(--astra-popover-shadow);
+  box-sizing: border-box;
+  color: var(--astra-product-text);
+  display: flex;
+  flex-direction: column;
+  inline-size: min(100%, 448px);
+  max-block-size: min(560px, calc(100dvh - 72px));
+  overflow: hidden;
+}
+
+.astra-update-dialog-heading {
+  background: radial-gradient(ellipse 165px 108px at 50% 28px, var(--astra-product-accent-soft), transparent);
+  flex: none;
+  padding: 24px 24px 16px;
+  text-align: center;
+}
+
+.astra-update-dialog-mark {
+  align-items: center;
+  background: var(--astra-product-panel);
+  border: 1px solid var(--astra-control-border);
+  border-radius: 16px;
+  block-size: 68px;
+  display: grid;
+  inline-size: 68px;
+  justify-items: center;
+  margin: 0 auto 12px;
+}
+
+.astra-update-dialog-mark > img {
+  display: block;
+  object-fit: contain;
+}
+
+.astra-update-dialog-heading > h2 {
+  font-size: 17px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.astra-update-dialog-body {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-inline: 24px;
+  scrollbar-gutter: stable;
+}
+
+.astra-update-dialog-notes {
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.astra-update-dialog-notes :where(h5, p) {
+  margin: 0 0 8px;
+}
+
+.astra-update-dialog-notes :where(h5) {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.astra-update-dialog-notes :where(ul, ol) {
+  margin: 0 0 8px;
+  padding-inline-start: 18px;
+}
+
+.astra-update-dialog-notes li + li {
+  margin-block-start: 6px;
+}
+
+.astra-update-dialog-notes li::marker {
+  color: var(--astra-product-muted);
+}
+
+.astra-update-dialog-notes code {
+  background: var(--astra-product-panel-muted);
+  border-radius: 4px;
+  font-size: 12px;
+  padding: 1px 4px;
+}
+
+.astra-update-dialog-notes a,
+.astra-update-dialog-empty a {
+  color: var(--astra-product-accent);
+  text-decoration: none;
+}
+
+.astra-update-dialog-notes a:hover,
+.astra-update-dialog-empty a:hover {
+  text-decoration: underline;
+}
+
+.astra-update-dialog-empty {
+  color: var(--astra-product-muted);
+  font-size: 13px;
+  margin: 0;
+}
+
+.astra-update-dialog-footer {
+  display: grid;
+  flex: none;
+  gap: 12px;
+  padding: 16px 24px 20px;
+}
+
+.astra-update-dialog-footer > p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.astra-update-dialog-footer > p:not(.astra-update-dialog-error) {
+  color: var(--astra-product-muted);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.astra-update-dialog-error {
+  color: var(--astra-control-danger-text);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.astra-update-dialog-footer progress {
+  accent-color: var(--astra-control-accent);
+  inline-size: 100%;
+}
+
+.astra-update-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
 .macos-ai-app.astra-shell .project-first-sidebar .project-global-settings button {
   align-items: center;
   background: transparent;
@@ -10768,7 +10926,7 @@ html[data-astra-theme='dark'] .startup-failure-shell {
 }
 .macos-ai-app .browser-password-delete:is(:hover, :focus-visible):not(:disabled) {
   background: var(--astra-danger-bg);
-  color: var(--astra-danger-text);
+  color: var(--astra-danger-accent);
 }
 .macos-ai-app .browser-password-revealed-value {
   grid-column: 1 / -1;
@@ -10857,7 +11015,7 @@ html[data-astra-theme='dark'] .startup-failure-shell {
 }
 
 .macos-ai-app .browser-settings-row.danger .native-control-copy > strong {
-  color: var(--astra-danger-text, oklch(42% 0.095 28));
+  color: var(--astra-danger-accent);
 }
 
 .macos-ai-app .browser-settings-actions {
@@ -10874,7 +11032,7 @@ html[data-astra-theme='dark'] .startup-failure-shell {
 .macos-ai-app .browser-settings-actions button.danger {
   background: var(--astra-danger-bg, oklch(96.5% 0.024 28));
   border-color: var(--astra-product-danger-line, oklch(83% 0.055 24));
-  color: var(--astra-danger-text, oklch(42% 0.095 28));
+  color: var(--astra-danger-accent);
 }
 
 .macos-ai-app .computer-permission-panel,
@@ -10963,7 +11121,7 @@ html[data-astra-theme='dark'] .startup-failure-shell {
 .macos-ai-app :where(.danger-action, .settings-danger-row button, .git-confirmation-risk-rail button, .git-confirmation-command-rail button, .runtime-generic-shell-command-rail button, .runtime-session-danger-action) {
   background: var(--astra-control-danger-bg);
   border-color: var(--astra-control-danger-line);
-  color: var(--astra-control-danger-text);
+  color: var(--astra-danger-accent);
   font-weight: 680;
 }
 
@@ -10974,7 +11132,7 @@ html[data-astra-theme='dark'] .startup-failure-shell {
 .macos-ai-app :where(.danger-action, .settings-danger-row button, .git-confirmation-risk-rail button, .git-confirmation-command-rail button, .runtime-generic-shell-command-rail button, .runtime-session-danger-action):focus-visible {
   background: var(--astra-control-danger-bg-hover);
   border-color: var(--astra-control-danger-line);
-  color: var(--astra-control-danger-text);
+  color: var(--astra-danger-accent);
 }
 
 @keyframes astra-popover-enter {
@@ -11585,7 +11743,7 @@ html[data-astra-theme='dark'] .startup-failure-shell {
 .macos-ai-app :where(.runtime-session-stop-action, .runtime-session-orphan-stop-action) {
   background: var(--astra-control-danger-bg);
   border-color: var(--astra-control-danger-line);
-  color: var(--astra-control-danger-text);
+  color: var(--astra-danger-accent);
   font-weight: 680;
 }
 
@@ -11593,7 +11751,7 @@ html[data-astra-theme='dark'] .startup-failure-shell {
 .macos-ai-app :where(.runtime-session-stop-action, .runtime-session-orphan-stop-action):focus-visible {
   background: var(--astra-control-danger-bg-hover);
   border-color: var(--astra-control-danger-line);
-  color: var(--astra-control-danger-text);
+  color: var(--astra-danger-accent);
 }
 
 /* 2026-06-18 行内操作按钮最终覆盖：节点、Diff、模板和空态命令统一成低噪音 row action rail，不再各自保留紫色小按钮。 */
@@ -13706,7 +13864,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
 .macos-ai-app .task-table-bulk-delete-button {
   background: var(--astra-danger-bg, oklch(96.5% 0.024 28));
   border: 1px solid var(--astra-danger-line, oklch(82.5% 0.05 28));
-  color: var(--astra-danger-text, oklch(42% 0.095 28));
+  color: var(--astra-danger-accent);
 }
 
 .macos-ai-app .task-table-bulk-secondary-button:hover:not(:disabled):not([aria-disabled='true']),
@@ -16060,7 +16218,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
   gap: 10px;
   padding: 9px 16px;
   border-block-end: 0;
-  background: color-mix(in srgb, var(--astra-danger-text) 7%, var(--astra-product-panel));
+  background: color-mix(in srgb, var(--astra-danger-accent) 7%, var(--astra-product-panel));
 }
 
 .macos-ai-app .task-git-review-discard small {
@@ -19432,7 +19590,7 @@ body[data-surface='task-git-delivery'] .task-git-merge-header :where(button, inp
 }
 
 .macos-ai-app .task-terminal-cleanup-dialog-icon {
-  color: var(--astra-danger-text);
+  color: var(--astra-danger-accent);
   display: inline-flex;
 }
 
@@ -19474,7 +19632,7 @@ body[data-surface='task-git-delivery'] .task-git-merge-header :where(button, inp
 }
 
 .macos-ai-app .task-terminal-cleanup-dialog li:last-child {
-  color: var(--astra-danger-text);
+  color: var(--astra-danger-accent);
   font-weight: 600;
 }
 
@@ -19715,7 +19873,7 @@ body[data-surface='task-git-delivery'] .task-git-merge-header :where(button, inp
 }
 
 .macos-ai-app .task-status-config-actions .task-status-config-delete {
-  color: var(--astra-danger-text);
+  color: var(--astra-danger-accent);
   font-size: 16px;
 }
 
@@ -20397,7 +20555,7 @@ body[data-surface='task-git-delivery'] .task-git-merge-header :where(button, inp
 }
 .macos-ai-app .project-more-popover .project-menu-confirm-remove-action {
   background: var(--astra-control-danger-bg);
-  color: var(--astra-control-danger-text);
+  color: var(--astra-danger-accent);
 }
 
 .project-rename-dialog-portal-root.macos-ai-app {
@@ -21144,62 +21302,6 @@ html[data-astra-theme='dark'] body > .macos-ai-app .native-switch-input {
 .macos-ai-app .project-conversation-filter-display .settings-switch-state .native-switch-input:focus-visible + .native-switch-track {
   box-shadow: var(--astra-control-focus);
 }
-/* 项目会话入口显示未读会话数；没有未读时，运行态仍保留轻量动效。 */
-.macos-ai-app.astra-shell .project-first-sidebar .project-session-attention-indicator {
-  block-size: 9px;
-  box-sizing: border-box;
-  display: inline-block;
-  inline-size: 9px;
-  vertical-align: middle;
-}
-
-.macos-ai-app.astra-shell .project-first-sidebar .project-session-attention-indicator[data-has-count='true'] {
-  align-items: center;
-  background: var(--astra-product-accent);
-  border-radius: 999px;
-  color: white;
-  display: inline-flex;
-  font-size: 9px;
-  font-weight: 700;
-  inline-size: auto;
-  justify-content: center;
-  line-height: 16px;
-  min-inline-size: 16px;
-  padding-inline: 4px;
-}
-
-.macos-ai-app.astra-shell .project-first-sidebar .project-session-attention-indicator[data-attention-state='reply_required'] {
-  background: var(--astra-danger-text);
-  border-radius: 999px;
-  box-shadow: 0 0 0 2px color-mix(in oklch, var(--astra-danger-text) 14%, transparent);
-}
-
-.macos-ai-app.astra-shell .project-first-sidebar .project-session-attention-indicator[data-attention-state='reply_required'][data-has-count='true'],
-.macos-ai-app.astra-shell .project-first-sidebar .project-session-attention-indicator[data-attention-state='failed'][data-has-count='true'],
-.macos-ai-app.astra-shell .project-first-sidebar .project-session-attention-indicator[data-attention-state='interrupted'][data-has-count='true'] {
-  background: var(--astra-danger-text);
-}
-
-.macos-ai-app.astra-shell .project-first-sidebar .project-session-attention-indicator[data-attention-state='running'] {
-  animation: project-session-attention-spin 900ms linear infinite;
-  border: 1.5px solid color-mix(in oklch, var(--astra-product-accent) 38%, transparent);
-  border-block-start-color: var(--astra-product-accent);
-  border-radius: 999px;
-}
-
-@keyframes project-session-attention-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .macos-ai-app.astra-shell .project-first-sidebar .project-session-attention-indicator[data-attention-state='running'] {
-    animation: none;
-    border-color: var(--astra-product-accent);
-  }
-}
-
 /* 单目录创建弹窗复用 Astra 表面、按钮与主题变量，先选目录再确认名称。 */
 .project-create-dialog-portal-root.macos-ai-app {
   background: transparent;
@@ -22690,7 +22792,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .native-switch-input {
   padding-inline: 7px;
   border: 0;
   border-radius: 5px;
-  color: var(--astra-control-danger-text, var(--astra-control-text));
+  color: var(--astra-danger-accent);
   background: transparent;
 }
 
@@ -24596,7 +24698,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
 }
 
 .astra-context-menu > button[data-danger] {
-  color: var(--astra-control-danger-text);
+  color: var(--astra-danger-accent);
 }
 
 .astra-context-menu > button[data-danger] > svg {
@@ -24850,9 +24952,9 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
 }
 /* 菜单危险项共用深浅主题的警示色，悬停、键盘定位和按下保持同一含义。 */
 .macos-ai-app :is([role='menuitem'][data-danger], [role='menu'] button.danger):is(:hover, :focus-visible):not(:disabled):not([aria-disabled='true']) {
-  color: var(--astra-control-danger-text);
+  color: var(--astra-danger-accent);
   background: var(--astra-control-danger-bg-hover);
-  outline-color: var(--astra-control-danger-text);
+  outline-color: var(--astra-danger-accent);
 }
 .macos-ai-app :is([role='menuitem'][data-danger], [role='menu'] button.danger):active:not(:disabled):not([aria-disabled='true']) {
   background: color-mix(in srgb, var(--astra-control-danger-bg-hover) 82%, var(--astra-control-danger-line));
@@ -25176,7 +25278,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
 .macos-ai-app .astra-button[data-astra-primitive='button'][data-button-variant='danger'] {
   background: var(--astra-control-danger-bg);
   border-color: var(--astra-control-danger-line);
-  color: var(--astra-control-danger-text);
+  color: var(--astra-danger-accent);
 }
 
 .macos-ai-app .astra-button[data-astra-primitive='button'][data-button-variant='secondary']:hover:not(:disabled):not([aria-disabled='true']) {
@@ -25252,7 +25354,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
   background: var(--astra-control-danger-bg);
   border: 1px solid var(--astra-control-danger-line);
   box-shadow: none;
-  color: var(--astra-control-danger-text);
+  color: var(--astra-danger-accent);
 }
 
 .macos-ai-app
@@ -25266,7 +25368,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
   ):hover:not(:disabled):not([aria-disabled='true']) {
   background: var(--astra-control-danger-bg-hover);
   border-color: var(--astra-control-danger-line);
-  color: var(--astra-control-danger-text);
+  color: var(--astra-danger-accent);
 }
 
 .macos-ai-app
@@ -25281,7 +25383,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
   background: var(--astra-control-danger-bg-hover);
   border-color: var(--astra-control-danger-line);
   box-shadow: var(--astra-control-danger-focus);
-  color: var(--astra-control-danger-text);
+  color: var(--astra-danger-accent);
   outline: 0;
 }
 
@@ -26875,9 +26977,9 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
   .macos-ai-app.astra-shell :is(button.danger, button[data-variant='danger'], [class*='-danger-action'], [class*='-danger-button']):where(:not(.astra-button)) {
     min-block-size: 32px;
     border-radius: var(--agentdesk-radius-control);
-    background: rgb(224 72 82 / 12%);
-    border-color: rgb(224 72 82 / 28%);
-    color: #b4232d;
+    background: color-mix(in srgb, var(--astra-danger-accent) 12%, transparent);
+    border-color: color-mix(in srgb, var(--astra-danger-accent) 28%, transparent);
+    color: var(--astra-danger-accent);
   }
 
   .macos-ai-app.astra-shell :is(.settings-section-button, .project-git-tabs > button, .task-table-view-pill) {
@@ -28927,6 +29029,16 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
     padding: 3px;
   }
 
+  .macos-ai-app.astra-shell .project-workspace-project-slot[data-dragging] {
+    z-index: 1;
+    background: var(--astra-product-panel);
+    box-shadow: 0 2px 8px rgb(0 0 0 / 14%);
+  }
+
+  .macos-ai-app.astra-shell .project-workspace-project-slot[data-dragging] > button {
+    cursor: grabbing;
+  }
+
   /* 标签激活和关闭按视觉顺序排列，焦点只标记当前按钮。 */
   .macos-ai-app.astra-shell .project-workspace-project-slot > button {
     align-items: center;
@@ -28948,6 +29060,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
   }
 
   .macos-ai-app.astra-shell .project-workspace-project-slot .project-workspace-project-slot-primary {
+    touch-action: none;
     flex: 1 1 auto;
     font-size: var(--astra-font-size-ui);
     font-weight: 560;
@@ -29116,6 +29229,13 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
     display: block;
     flex: none;
     inline-size: var(--astra-workspace-tool-icon-size, 20px);
+  }
+
+  /* 消息和通知的红点相对图标中心定位，数量保留在按钮的无障碍标签中。 */
+  .macos-ai-app.astra-shell button > .workspace-unread-dot {
+    position: absolute;
+    inset-block-start: calc(50% - 12px);
+    inset-inline-end: calc(50% - 12px);
   }
 
   /* 仅图标活动栏隐藏文字。 */

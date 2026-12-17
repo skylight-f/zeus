@@ -39,7 +39,7 @@ export function mergeAcpTool(previous: Record<string, unknown> | undefined, upda
 }
 
 /** 路径来自工具参数、ACP 位置及编辑差异；命令标题仅用作名称。 */
-export function readAcpTool(call: Record<string, unknown>, agentKind: 'antigravity' | 'codebuddy'): AntigravityTool {
+export function readAcpTool(call: Record<string, unknown>, agentKind: 'antigravity' | 'codebuddy' | 'doubao'): AntigravityTool {
   const args = acpRecord(call.rawInput);
   const kind = textField(call.kind) ?? 'other';
   // CodeBuddy 可能将查看图片归为 other。仅识别单一图片参数，避免把其他操作降为只读。
@@ -82,7 +82,7 @@ export function readAcpTool(call: Record<string, unknown>, agentKind: 'antigravi
 }
 
 /** 只有 ACP 发来的字段才能成为命令输出、退出码或文件变更。 */
-export function acpToolProgress(call: Record<string, unknown>, agentKind: 'antigravity' | 'codebuddy'): Record<string, unknown> {
+export function acpToolProgress(call: Record<string, unknown>, agentKind: 'antigravity' | 'codebuddy' | 'doubao'): Record<string, unknown> {
   const tool = readAcpTool(call, agentKind);
   const output = acpRecord(call.rawOutput);
   const blocks = Array.isArray(call.content) ? call.content.map(acpRecord) : [];

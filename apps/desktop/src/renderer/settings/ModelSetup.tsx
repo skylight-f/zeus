@@ -12,6 +12,7 @@ import { ModelConnectionsSettingsPane } from './ModelConnectionsSettingsPane.js'
 import { CodexInstallationGuide } from './CodexInstallationGuide.js';
 import { AntigravityAccountSettings } from './AntigravityAccountSettings.js';
 import { CodeBuddyAccountSettings } from './CodeBuddyAccountSettings.js';
+import { DoubaoAccountSettings } from './DoubaoAccountSettings.js';
 import { CopilotAccountSettings } from './CopilotAccountSettings.js';
 import { presentModelOptions } from '../modelOptionPresentation.js';
 
@@ -167,6 +168,7 @@ const subscriptionProviderNames: Record<SubscriptionSetupProvider, string> = {
   copilot: 'GitHub Copilot',
   antigravity: 'Google Antigravity',
   codebuddy: 'WorkBuddy / CodeBuddy',
+  doubao: '豆包',
 };
 
 /** 单一模态面按步骤展示登录和配置，供应商编辑器在返回首屏时保留普通字段。 */
@@ -194,6 +196,7 @@ export function ModelSetupDialog({ controller: c }: { controller: ModelSetupCont
     copilot: ['连接账号', 'Connect an account'],
     antigravity: ['连接账号', 'Connect an account'],
     codebuddy: ['连接 WorkBuddy / CodeBuddy', 'Connect WorkBuddy / CodeBuddy'],
+    doubao: ['连接豆包', 'Connect Doubao'],
     select_model: ['选择模型', 'Choose a model'],
     custom: ['自定义供应商', 'Custom providers'],
     config: ['导入 Codex 配置', 'Import Codex configuration'],
@@ -204,6 +207,7 @@ export function ModelSetupDialog({ controller: c }: { controller: ModelSetupCont
     { provider: 'copilot', name: subscriptionProviderNames.copilot, detail: zh ? 'GitHub Copilot 订阅' : 'GitHub Copilot subscription' },
     { provider: 'antigravity', name: subscriptionProviderNames.antigravity, detail: zh ? 'Google 账号和 Google One AI 额度' : 'Google account and Google One AI quota' },
     { provider: 'codebuddy', name: subscriptionProviderNames.codebuddy, detail: zh ? '腾讯账号的模型、积分与每日签到' : 'Models, credits, and daily check-in for your Tencent account' },
+    { provider: 'doubao', name: subscriptionProviderNames.doubao, detail: zh ? '豆包账号扫码登录，通过官方 CLI 执行' : 'Doubao account via official CLI QR sign-in' },
     { provider: 'custom', name: zh ? '自定义供应商' : 'Custom provider', detail: zh ? 'API Key 或已有连接' : 'API key or existing connection' },
   ];
   return (
@@ -281,6 +285,11 @@ export function ModelSetupDialog({ controller: c }: { controller: ModelSetupCont
           {c.step === 'codebuddy' ? (
             <div className="model-setup-subscription">
               <CodeBuddyAccountSettings client={c.input.client} language={language} choosingModel={c.operation === 'activating'} onChooseModel={() => c.chooseSubscriptionModels('codebuddy')} />
+            </div>
+          ) : null}
+          {c.step === 'doubao' ? (
+            <div className="model-setup-subscription">
+              <DoubaoAccountSettings client={c.input.client} language={language} choosingModel={c.operation === 'activating'} onChooseModel={() => c.chooseSubscriptionModels('doubao')} />
             </div>
           ) : null}
           {c.step === 'select_model' && selection ? (

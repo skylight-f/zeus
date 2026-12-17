@@ -374,3 +374,101 @@
   background: var(--astra-brand-text);
   box-shadow: 0 0 0 1px var(--astra-brand-text);
 }
+
+.project-terminal .astra-terminal-toolbar {
+  background: var(--astra-interaction-hover);
+  border: 0;
+  flex-basis: 34px;
+}
+
+.project-terminal .astra-terminal-tabs {
+  align-items: end;
+  gap: 0;
+}
+
+.project-terminal .astra-terminal-tabs .astra-terminal-tab-shell:not([data-active], :hover) {
+  background: transparent;
+}
+
+.project-terminal .astra-terminal-tabs .astra-terminal-tab-shell[data-active],
+.project-terminal-workspace {
+  background: var(--astra-code-editor-bg, var(--astra-product-canvas, #fff));
+}
+
+.project-terminal .astra-terminal-tabs .astra-terminal-tab-shell:not([data-active]) + .astra-terminal-tab-shell:not([data-active])::before {
+  content: '';
+  position: absolute;
+  block-size: 16px;
+  border-inline-start: 1px solid var(--astra-control-border);
+}
+
+.project-terminal-workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.project-terminal-pane-list {
+  flex: 0 0 clamp(128px, 15%, 160px);
+  box-sizing: border-box;
+  border-inline-start: 1px solid var(--astra-control-border);
+  padding: 4px;
+  overflow: auto;
+}
+
+.project-terminal-pane-list .astra-terminal-tab-shell {
+  background: transparent;
+  border-radius: 4px;
+  block-size: 25px;
+  padding-inline-start: 9px;
+}
+
+.project-terminal-pane-list .astra-terminal-tab-shell:hover {
+  background: var(--astra-interaction-hover);
+}
+
+.project-terminal-pane-list .astra-terminal-tab-shell[data-active] {
+  background: color-mix(in srgb, var(--astra-brand-text) 16%, transparent);
+}
+
+.project-terminal-pane-list .astra-terminal-tab-shell::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 9px;
+  inline-size: 6px;
+  block-size: 50%;
+  border-inline-start: 1px solid currentColor;
+  opacity: 0.65;
+}
+
+.project-terminal-pane-list .astra-terminal-tab-shell:first-child::before {
+  bottom: 0;
+  border-top: 1px solid currentColor;
+}
+
+.project-terminal-pane-list .astra-terminal-tab-shell:last-child::before {
+  top: 0;
+  border-bottom: 1px solid currentColor;
+}
+
+.project-terminal-workspace .astra-terminal-panes {
+  overflow-x: auto;
+}
+
+.project-terminal-workspace .astra-terminal-pane {
+  min-inline-size: 160px;
+}
+
+.project-terminal-pane-list .astra-terminal-tab-shell:not(:first-child, :last-child)::before {
+  block-size: 100%;
+}
+
+.project-terminal-pane-list .astra-terminal-tab-shell:not(:first-child, :last-child)::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: 9px;
+  inline-size: 6px;
+  border-top: 1px solid currentColor;
+  opacity: 0.65;
+}

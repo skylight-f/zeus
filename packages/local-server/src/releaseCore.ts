@@ -1,4 +1,4 @@
-import { createDistributionContext, type DistributionConfig } from '@astra/shared';
+import { boundedReleaseNotes, createDistributionContext, type DistributionConfig } from '@astra/shared';
 import { desktopDistribution, isPreviousReleaseManifestUrl, resolveUpdateDistribution } from '@astra/distribution';
 import { describeUserFacingError, userFacingErrorCause, type UserFacingErrorCause } from '@astra/shared';
 import * as http from 'node:http';
@@ -120,6 +120,8 @@ export interface ReleaseUpdateManifest {
   releasePageUrl: string;
   latestReleaseUrl: string;
   releaseNotesUrl: string;
+  /** 发布时从 Release notes 提取的更新内容，旧清单缺省。 */
+  releaseNotes?: string;
   publishedAt: string;
   signed: boolean;
   notarized: boolean;
@@ -144,6 +146,8 @@ export interface ReleaseUpdateStatus {
   latestVersion: string;
   channel: ReleaseUpdateChannel;
   releasePageUrl: string;
+  /** 当前待更新版本的内置更新内容；旧清单或当前版本可能缺省。 */
+  releaseNotes?: string;
   artifact: ReleaseUpdateArtifact | null;
   executionHostProtocolVersion: number;
   automaticInstallEnabled: boolean;
@@ -217,6 +221,7 @@ export function evaluateReleaseUpdateAvailability(input: EvaluateReleaseUpdateAv
       latestVersion,
       channel: input.manifest.channel,
       releasePageUrl: input.manifest.releasePageUrl,
+      ...(input.manifest.releaseNotes ? { releaseNotes: input.manifest.releaseNotes } : {}),
       artifact,
       executionHostProtocolVersion: input.manifest.executionHostProtocolVersion,
       automaticInstallEnabled: false,
@@ -233,6 +238,7 @@ export function evaluateReleaseUpdateAvailability(input: EvaluateReleaseUpdateAv
       latestVersion,
       channel: input.manifest.channel,
       releasePageUrl: input.manifest.releasePageUrl,
+      ...(input.manifest.releaseNotes ? { releaseNotes: input.manifest.releaseNotes } : {}),
       artifact: null,
       executionHostProtocolVersion: input.manifest.executionHostProtocolVersion,
       automaticInstallEnabled: false,
@@ -250,6 +256,7 @@ export function evaluateReleaseUpdateAvailability(input: EvaluateReleaseUpdateAv
     latestVersion,
     channel: input.manifest.channel,
     releasePageUrl: input.manifest.releasePageUrl,
+    ...(input.manifest.releaseNotes ? { releaseNotes: input.manifest.releaseNotes } : {}),
     artifact,
     executionHostProtocolVersion: input.manifest.executionHostProtocolVersion,
     automaticInstallEnabled,
@@ -316,6 +323,8 @@ export function parseReleaseUpdateManifest(value: unknown, options: { allowLoopb
   ) {
     throw new Error('Release update manifest links are invalid.');
   }
+  if (value.releaseNotes !== undefined && typeof value.releaseNotes !== 'string') throw new Error('Release update manifest releaseNotes is invalid.');
+  const releaseNotes = boundedReleaseNotes(value.releaseNotes);
   return {
     app: 'Zeus',
     distributionId: astraDistribution.id,
@@ -327,6 +336,7 @@ export function parseReleaseUpdateManifest(value: unknown, options: { allowLoopb
     releasePageUrl: value.releasePageUrl,
     latestReleaseUrl: value.latestReleaseUrl,
     releaseNotesUrl: value.releaseNotesUrl,
+    ...(releaseNotes ? { releaseNotes } : {}),
     publishedAt: value.publishedAt,
     signed: value.signed,
     notarized: value.notarized,

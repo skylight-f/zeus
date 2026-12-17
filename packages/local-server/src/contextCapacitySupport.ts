@@ -5,7 +5,7 @@ import type { CodexCapabilitiesSnapshot, ModelConnectionRecord } from '@astra/ai
 
 /** 选项由引擎窗口配置能力及模型目录上限共同决定。 */
 export function readContextCapacitySupport(identity: {
-  runtime: 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy';
+  runtime: 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy' | 'doubao';
   runtimeVersion: string | null;
   sourceId: string;
   sourceRevision: string;
@@ -13,6 +13,7 @@ export function readContextCapacitySupport(identity: {
   contextWindow: number | null;
 }): ContextCapacityCapability {
   if (identity.runtime === 'codebuddy') return { choices: [], reason: 'CodeBuddy 由官方 CLI 管理上下文容量。' };
+  if (identity.runtime === 'doubao') return { choices: [], reason: '豆包由官方 CLI 管理上下文容量。' };
   if (identity.runtime === 'antigravity') return { choices: [], reason: 'Antigravity 由 agy 管理上下文容量。' };
   if (identity.runtime === 'copilot') return { choices: [], reason: 'Copilot SDK 当前只报告模型窗口，不提供修改上下文容量的会话配置。' };
   const maximum = identity.contextWindow;
@@ -25,7 +26,7 @@ export function resolveContextCapacityPolicy(
   native: CodexCapabilitiesSnapshot | null,
   connection: ModelConnectionRecord | undefined,
   modelId: string,
-  runtime: 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy',
+  runtime: 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy' | 'doubao',
   managedContextWindow: number | null = null,
 ) {
   const model = connection?.models.find((candidate) => candidate.id === modelId);

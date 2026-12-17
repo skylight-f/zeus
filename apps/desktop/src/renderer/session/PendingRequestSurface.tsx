@@ -605,7 +605,7 @@ function FileApprovalTargetList(props: { paths: readonly string[]; moreLabel: (c
 function approvalFilePaths(request: NativePendingRequest, linkedPaths: readonly string[] | undefined): string[] {
   const audit = fileApprovalAudit(request);
   if (audit) return audit.paths;
-  const nativePaths = (request.payload.agentKind === 'antigravity' || request.payload.agentKind === 'codebuddy') && Array.isArray(request.payload.paths) ? request.payload.paths : [];
+  const nativePaths = (request.payload.agentKind === 'antigravity' || request.payload.agentKind === 'codebuddy' || request.payload.agentKind === 'doubao') && Array.isArray(request.payload.paths) ? request.payload.paths : [];
   const candidates = [request.payload.path, request.payload.filePath, request.payload.targetPath, ...nativePaths, ...(linkedPaths ?? [])];
   return [...new Set(candidates.flatMap((value) => (typeof value === 'string' && value.trim() ? [value.trim()] : [])))];
 }
@@ -1497,7 +1497,7 @@ export function supportedRequestDecisions(request: NativePendingRequest): Suppor
     if (request.payload.grantRoot !== undefined && request.payload.grantRoot !== null) decisions = decisions.filter((decision) => decision !== 'accept' && decision !== 'acceptForSession');
   }
   if (kind === 'file' && decisions.length === 0 && advertised.length === 0 && hasCanonicalLinkedFileApprovalDetails(request)) decisions = ['accept', 'acceptForSession', 'decline', 'cancel'];
-  if (request.payload.agentKind === 'antigravity' || request.payload.agentKind === 'codebuddy') return hasCompleteApprovalDetails(request) ? decisions : decisions.filter(isFailClosedDecision);
+  if (request.payload.agentKind === 'antigravity' || request.payload.agentKind === 'codebuddy' || request.payload.agentKind === 'doubao') return hasCompleteApprovalDetails(request) ? decisions : decisions.filter(isFailClosedDecision);
   if (decisions.length === 0) decisions = ['decline', 'cancel'];
   if (!hasCompleteApprovalDetails(request)) return ensureFailClosedDecisions(decisions.filter(isFailClosedDecision));
   return ensureFailClosedDecisions(decisions);
@@ -1566,7 +1566,7 @@ function ensureFailClosedDecisions(decisions: readonly SupportedRequestDecision[
 function hasCompleteApprovalDetails(request: NativePendingRequest): boolean {
   const kind = requestKind(request);
   if (kind === 'command') {
-    if ((request.payload.agentKind === 'antigravity' || request.payload.agentKind === 'codebuddy') && request.payload.nativeTool === true)
+    if ((request.payload.agentKind === 'antigravity' || request.payload.agentKind === 'codebuddy' || request.payload.agentKind === 'doubao') && request.payload.nativeTool === true)
       return Boolean(stringValue(request.payload.toolName)) && isRecord(request.payload.args) && Object.keys(request.payload.args).length > 0;
     const command = request.payload.command;
     return typeof command === 'string' ? Boolean(command.trim()) : Array.isArray(command) && command.length > 0 && command.every((part) => typeof part === 'string' && Boolean(part.trim()));
@@ -1613,7 +1613,7 @@ function requestPreview(request: NativePendingRequest, cwdLabel: string): string
   const command = request.payload.command;
   const commandText = Array.isArray(command) ? command.filter((value): value is string => typeof value === 'string').join(' ') : typeof command === 'string' ? command : '';
   const cwd = stringValue(request.payload.cwd) ?? stringValue(request.payload.workingDirectory);
-  if ((request.payload.agentKind === 'antigravity' || request.payload.agentKind === 'codebuddy') && request.payload.nativeTool === true) return JSON.stringify(request.payload.args, null, 2);
+  if ((request.payload.agentKind === 'antigravity' || request.payload.agentKind === 'codebuddy' || request.payload.agentKind === 'doubao') && request.payload.nativeTool === true) return JSON.stringify(request.payload.args, null, 2);
   if (commandText) return cwd ? `${commandText}\n${cwdLabel}: ${cwd}` : commandText;
   const filePath = stringValue(request.payload.path) ?? stringValue(request.payload.filePath);
   if (filePath) return filePath;

@@ -586,6 +586,10 @@ export function createDesktopApi(transport: DesktopTransport) {
     checkReleaseUpdate: () => transport.invoke('astra:release:check-update'),
     /** 通过命令入口打开更新提示。 */
     openAutomaticUpdateIndicator: () => invokeMainCommand('astra:automatic-update-indicator:open', 'desktop.automatic_update.open', 'execution_host', 'desktop-update'),
+    /** 读取当前待更新版本的官方更新日志。 */
+    getAutomaticUpdateReleaseNotes: (version: string) => transport.invoke('astra:automatic-update-indicator:release-notes', version),
+    /** 更新日志弹窗触发与原生更新窗口相同的更新动作。 */
+    performAutomaticUpdateAction: (action: string) => invokeMainCommand('astra:automatic-update-indicator:action', 'desktop.automatic_update.action', 'execution_host', 'desktop-update', { action }),
     /** 原生更新检查返回的清单可直接刷新设置页。 */
     onReleaseUpdateStatusChanged: (listener: (status: unknown) => void) => transport.subscribe('astra:release:update-status', listener),
     /** 订阅更新提示状态变化。 */

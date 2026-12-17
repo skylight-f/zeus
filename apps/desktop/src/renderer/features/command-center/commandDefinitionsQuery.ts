@@ -5,11 +5,11 @@ import type { CommandCenterApiClient } from './commandCenterApiClient.js';
 /** 命令定义缓存只属于当前客户端，跨项目最多保留十六个目录。 */
 const definitionsByClient = new WeakMap<CommandCenterApiClient, Map<string, CachedQuery<CommandDefinition[]>>>();
 
-/** 全局目录与各项目目录独立读取，短暂返回同一页面不重做网络往返。 */
-export function commandDefinitionsQuery(client: CommandCenterApiClient, mode: 'global' | 'project', projectId?: string): CachedQuery<CommandDefinition[]> {
+/** 设置页汇总目录与各项目目录独立读取，短暂返回同一页面不重做网络往返。 */
+export function commandDefinitionsQuery(client: CommandCenterApiClient, mode: 'settings' | 'project', projectId?: string): CachedQuery<CommandDefinition[]> {
   const queries = definitionsByClient.get(client) ?? new Map<string, CachedQuery<CommandDefinition[]>>();
-  const key = mode === 'global' ? 'global' : `project:${projectId ?? ''}`;
-  const query = queries.get(key) ?? new CachedQuery(() => (mode === 'global' ? client.loadGlobalCommands() : projectId ? client.loadProjectCommands(projectId) : Promise.resolve([])), 30_000);
+  const key = mode === 'settings' ? 'settings' : `project:${projectId ?? ''}`;
+  const query = queries.get(key) ?? new CachedQuery(() => (mode === 'settings' ? client.loadAllCommands() : projectId ? client.loadProjectCommands(projectId) : Promise.resolve([])), 30_000);
   queries.delete(key);
   queries.set(key, query);
   while (queries.size > 16) queries.delete(queries.keys().next().value!);

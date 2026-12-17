@@ -1,7 +1,7 @@
-import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { execFile, spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
-import { mkdtemp, open, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { codeBuddyCreditModelId, codeBuddyFreeModelId, tokenUsageFields } from '@astra/shared';
@@ -26,6 +26,7 @@ import type {
 import type { AgentRuntimeRegistration } from './agentRuntimeRegistry.js';
 import { installManagedAntigravity, readManagedAntigravity, type AntigravityInstallProgress } from './antigravityInstallation.js';
 import { installManagedCodeBuddy, readManagedCodeBuddy, type CodeBuddyInstallProgress } from './codeBuddyInstallation.js';
+import { installManagedDoubao, readManagedDoubao, type DoubaoInstallProgress } from './doubaoInstallation.js';
 import {
   cleanupCodeBuddyAccountFiles,
   codeBuddyAccountAuthPath,
@@ -64,10 +65,12 @@ export interface AntigravityModel {
 export interface AntigravityAccountCatalog {
   status: 'idle' | 'checking' | 'missing_cli' | 'installing' | 'sign_in_required' | 'signing_in' | 'verification_required' | 'ready' | 'unavailable';
   models: AntigravityModel[];
+  /** 扫码登录流程当前展示的二维码图片，仅内存保存。 */
+  qrImageDataUrl?: string;
   /** 验证地址仅在用户点击验证时单独读取。 */
   verificationAvailable?: boolean;
   /** 仅在准备受管 CLI 时公开具体阶段。 */
-  installation?: AntigravityInstallProgress | CodeBuddyInstallProgress;
+  installation?: AntigravityInstallProgress | CodeBuddyInstallProgress | DoubaoInstallProgress;
   /** 受管 CLI 的完整路径：未加入系统 PATH 时，指引用户用完整命令完成登录。 */
   managedExecutable?: string;
   /** CodeBuddy 当前激活账号的非敏感身份。 */
@@ -105,6 +108,7 @@ export interface CodeBuddyLoginMethod {
 const acpRuntimeIdentities = {
   antigravity: { kind: 'antigravity', displayName: 'Google Antigravity', transport: 'rpc' },
   codebuddy: { kind: 'codebuddy', displayName: 'CodeBuddy', transport: 'rpc' },
+  doubao: { kind: 'doubao', displayName: '豆包', transport: 'rpc' },
 } as const;
 
 type AcpAgentKind = keyof typeof acpRuntimeIdentities;
@@ -149,6 +153,7 @@ const codeBuddyCancelTimeoutMs = 5_000;
 
 /** 按运行时类型读取 Astra 受管 CLI，两种供应商共用数据根下的独立目录。 */
 function readManagedCli(kind: AcpAgentKind, dataRoot: string): string | null {
+  if (kind === 'doubao') return readManagedDoubao(dataRoot);
   return kind === 'codebuddy' ? readManagedCodeBuddy(dataRoot) : readManagedAntigravity(dataRoot);
 }
 
@@ -337,6 +342,8 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
   private codeBuddyAccounts: CodeBuddyAccountStore = { activeId: defaultCodeBuddyAccountId, accounts: [] };
   /** 正在进行的 CodeBuddy 登录目标，用于取消或失败时恢复原账号。 */
   private codeBuddyLogin: { accountId: string; newAccount: boolean; methodId?: string; previousCatalog: AntigravityAccountCatalog } | null = null;
+  /** 豆包扫码登录进程与二维码状态，取消或完成时清理。 */
+  private doubaoLogin: { child: ChildProcess; qrPath: string | null; cancelled: boolean } | null = null;
   /** 同一进程内的实时事件排序。 */
   private sequence = 0;
 
@@ -401,6 +408,10 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
   /** 在后台推进官方浏览器授权，界面可以取消。 */
   beginLogin(options: { newAccount?: boolean; methodId?: string } = {}): AntigravityAccountCatalog {
     if (this.accountOperation || [...this.sessions.values()].some((session) => session.run)) return this.readAccount();
+    if (this.kind === 'doubao') {
+      void this.checkAccount(true);
+      return this.readAccount();
+    }
     if (this.kind === 'codebuddy') {
       const newAccount = options.newAccount === true;
       const accountId = newAccount ? randomUUID() : this.codeBuddyAccounts.activeId;
@@ -438,6 +449,16 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
       this.accountRevision++;
       this.installationAbort?.abort();
       this.accountOperation = null;
+      if (this.kind === 'doubao' && this.doubaoLogin) {
+        const login = this.doubaoLogin;
+        login.cancelled = true;
+        this.doubaoLogin = null;
+        login.child.kill();
+        const maybeExecutable = readManagedCli(this.kind, this.probeDirectory) ?? findExecutable('doubao', process.env, this.probeDirectory);
+        this.setAccountCatalog({ status: maybeExecutable ? 'sign_in_required' : 'missing_cli', models: [] });
+        this.closeConnections();
+        return this.readAccount();
+      }
       if (this.kind === 'codebuddy' && this.codeBuddyLogin) {
         const login = this.codeBuddyLogin;
         this.codeBuddyLogin = null;
@@ -467,6 +488,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     this.catalog = { status: 'checking', models: [] };
     const operation = (async () => {
       await disableRestore();
+      if (this.kind === 'doubao') await this.logoutDoubao();
       this.googleAccountSelected = false;
       this.verificationUrl = null;
       this.setAccountCatalog({ status: 'sign_in_required', models: [] });
@@ -559,10 +581,11 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     const session = this.requireSession(input.session);
     const { connection } = session;
     if (session.run) throw agyError('ASTRA_AGY_BUSY', `${acpRuntimeIdentities[this.kind].displayName} 会话已有运行中的轮次。`);
+    if (this.kind === 'doubao' && input.images?.length) throw agyError('ASTRA_AGY_UNSUPPORTED', '豆包 CLI 的 ACP 会话当前不接受图片内容，请移除图片后重试。');
     const sessionId = session.identity.nativeSessionId;
     const config = selectConfig(session.config, 'model');
-    if (this.kind === 'codebuddy' && (!config || !input.model || !this.catalog.models.some((model) => model.id === input.model?.modelId))) {
-      throw agyError('ASTRA_ACP_MODEL_UNCONFIRMED', 'CodeBuddy 未确认所选模型，消息尚未发送。');
+    if ((this.kind === 'codebuddy' || this.kind === 'doubao') && (!config || !input.model || !this.catalog.models.some((model) => model.id === input.model?.modelId))) {
+      throw agyError('ASTRA_ACP_MODEL_UNCONFIRMED', `${acpRuntimeIdentities[this.kind].displayName} 未确认所选模型，消息尚未发送。`);
     }
     if (input.model && config) {
       if (!config.options.some((model) => model.id === input.model?.modelId)) throw agyError('ASTRA_AGY_MODEL_UNAVAILABLE', '当前账号无法使用所选模型。');
@@ -605,7 +628,8 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
       }
     }
     // 模式和思考档位切换可能重算配置，发送前再核对实际计费模型。
-    if (this.kind === 'codebuddy' && selectConfig(session.config, 'model')?.current !== input.model?.modelId) throw agyError('ASTRA_ACP_MODEL_UNCONFIRMED', 'CodeBuddy 模型已改变，消息尚未发送。');
+    if ((this.kind === 'codebuddy' || this.kind === 'doubao') && selectConfig(session.config, 'model')?.current !== input.model?.modelId)
+      throw agyError('ASTRA_ACP_MODEL_UNCONFIRMED', `${acpRuntimeIdentities[this.kind].displayName} 模型已改变，消息尚未发送。`);
     if (this.connections.get(connection.historyStore) !== connection) throw agyError('ASTRA_AGY_EXIT', 'Antigravity CLI 已断开，消息尚未发送。');
     const acceptance = { nativeRunId: randomUUID(), acceptedAt: this.now() };
     /** 该轮持有 ACP 原生会话内的正文和工具状态。 */
@@ -725,6 +749,11 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     this.accountRevision++;
     this.installationAbort?.abort();
     this.clearPendingCodeBuddyLogin();
+    if (this.doubaoLogin) {
+      this.doubaoLogin.cancelled = true;
+      this.doubaoLogin.child.kill();
+      this.doubaoLogin = null;
+    }
     this.closeConnections();
     this.catalog = { status: 'idle', models: [] };
   }
@@ -774,6 +803,69 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     }
   }
 
+  /** 启动豆包 CLI 的二维码登录，二维码图片只保存在当前账号目录内存中。 */
+  private async loginDoubao(revision: number): Promise<void> {
+    const env = await this.cliEnvironment();
+    const executable = readManagedDoubao(this.probeDirectory) ?? findExecutable('doubao', env, this.probeDirectory);
+    if (!executable) throw agyError('ASTRA_AGY_MISSING', '未找到豆包 CLI，请在设置中点击登录准备。');
+    const invocation = resolveExecutableInvocation(executable, ['login', '--qr=png'], { env, cwd: this.probeDirectory });
+    const child = spawn(invocation.command, invocation.args, { cwd: this.probeDirectory, env: invocation.env, windowsHide: true, windowsVerbatimArguments: invocation.windowsVerbatimArguments, stdio: ['ignore', 'pipe', 'pipe'] });
+    const login: { child: ChildProcess; qrPath: string | null; cancelled: boolean } = { child, qrPath: null, cancelled: false };
+    this.doubaoLogin = login;
+    child.stdout?.setEncoding('utf8');
+    child.stderr?.resume();
+    let buffer = '';
+    let exitCode: number | null = null;
+    const readQr = async (path: string) => {
+      try {
+        const png = await readFile(path);
+        if (revision !== this.accountRevision || this.doubaoLogin !== login || login.cancelled) return;
+        login.qrPath = path;
+        if (this.catalog.status === 'signing_in') this.setAccountCatalog({ ...this.catalog, qrImageDataUrl: `data:image/png;base64,${png.toString('base64')}` });
+      } catch {
+        // 文件可能刚写出或已被 CLI 清理，下一次输出或状态刷新会继续核对。
+      }
+    };
+    child.stdout?.on('data', (chunk: string | Buffer) => {
+      buffer += String(chunk);
+      for (let index = buffer.indexOf('\n'); index >= 0; index = buffer.indexOf('\n')) {
+        const line = buffer.slice(0, index).trim();
+        buffer = buffer.slice(index + 1);
+        if (line.startsWith('QR_IMAGE=')) void readQr(line.slice('QR_IMAGE='.length));
+      }
+    });
+    const completed = new Promise<number>((resolve) => {
+      const timer = setTimeout(() => {
+        if (exitCode === null && this.doubaoLogin === login) child.kill();
+      }, 10 * 60_000);
+      timer.unref?.();
+      child.once('error', () => resolve(1));
+      child.once('close', (code) => {
+        clearTimeout(timer);
+        exitCode = code ?? 1;
+        resolve(exitCode);
+      });
+    });
+    const code = await completed;
+    if (this.doubaoLogin === login) this.doubaoLogin = null;
+    if (login.cancelled || revision !== this.accountRevision) return;
+    if (code !== 0) throw agyError('ASTRA_AGY_AUTH_REQUIRED', '豆包扫码登录未完成，请重试。');
+  }
+
+  /** 退出豆包官方 CLI 当前保存的账号，再清除界面目录。 */
+  private async logoutDoubao(): Promise<void> {
+    const env = await this.cliEnvironment();
+    const executable = readManagedDoubao(this.probeDirectory) ?? findExecutable('doubao', env, this.probeDirectory);
+    if (!executable) return;
+    const invocation = resolveExecutableInvocation(executable, ['logout'], { env, cwd: this.probeDirectory });
+    await new Promise<void>((resolve, reject) => {
+      execFile(invocation.command, invocation.args, { cwd: this.probeDirectory, env: invocation.env, windowsHide: true, windowsVerbatimArguments: invocation.windowsVerbatimArguments, timeout: 30_000 }, (error) => {
+        if (error) reject(agyError('ASTRA_AGY_RPC', '退出豆包账号失败，请检查 CLI 后重试。'));
+        else resolve();
+      });
+    });
+  }
+
   /** 登录走官方个人账号，后台探测期间保留已有的可用目录。 */
   private checkAccount(login: boolean, background = false): Promise<AntigravityAccountCatalog> {
     const revision = ++this.accountRevision;
@@ -789,10 +881,11 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
           const abort = new AbortController();
           this.installationAbort = abort;
           try {
-            const report = (installation: AntigravityInstallProgress | CodeBuddyInstallProgress) => {
+            const report = (installation: AntigravityInstallProgress | CodeBuddyInstallProgress | DoubaoInstallProgress) => {
               if (revision === this.accountRevision) this.catalog = { status: 'installing', models: [], installation };
             };
             if (this.kind === 'codebuddy') await installManagedCodeBuddy(this.probeDirectory, abort.signal, report);
+            else if (this.kind === 'doubao') await installManagedDoubao(this.probeDirectory, abort.signal, report);
             else await installManagedAntigravity(this.probeDirectory, abort.signal, report);
           } finally {
             if (this.installationAbort === abort) this.installationAbort = null;
@@ -803,6 +896,12 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
         if (login && this.kind === 'codebuddy') {
           await this.loginCodeBuddy(revision);
           if (revision !== this.accountRevision) return this.readAccount();
+        }
+        if (login && this.kind === 'doubao') {
+          this.closeConnections();
+          await this.loginDoubao(revision);
+          if (revision !== this.accountRevision) return this.readAccount();
+          this.catalog = { status: 'checking', models: [] };
         }
         connection = await this.connect();
         if (revision !== this.accountRevision) return this.readAccount();
@@ -823,7 +922,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
         let models = options?.options ?? legacyModels(record(probe.models));
         if (typeof probe.sessionId === 'string') {
           try {
-            if (this.kind === 'codebuddy' && !options) models = [];
+            if ((this.kind === 'codebuddy' || this.kind === 'doubao') && !options) models = [];
             else if (options && !verification) {
               models = await this.readModelReasoningEfforts(connection, probe.sessionId, probe, options);
               if (this.kind === 'codebuddy') {
@@ -872,9 +971,13 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
                 ? error instanceof Error && error.message && !error.message.includes('终端')
                   ? error.message
                   : 'CodeBuddy 登录未完成，请重试。'
-                : error instanceof Error
-                  ? error.message
-                  : undefined,
+                : this.kind === 'doubao' && code === 'ASTRA_AGY_AUTH_REQUIRED'
+                  ? error instanceof Error && error.message && !error.message.includes('Authentication required')
+                    ? error.message
+                    : '请在豆包账号卡片中扫码登录。'
+                  : error instanceof Error
+                    ? error.message
+                    : undefined,
           });
         }
       }
@@ -934,7 +1037,8 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
       JSON.stringify(next.account) !== JSON.stringify(previous.account) ||
       JSON.stringify(next.accounts) !== JSON.stringify(previous.accounts) ||
       JSON.stringify(next.loginMethods) !== JSON.stringify(previous.loginMethods) ||
-      next.loginMethod !== previous.loginMethod
+      next.loginMethod !== previous.loginMethod ||
+      next.qrImageDataUrl !== previous.qrImageDataUrl
     )
       this.options.onAccountCatalogChanged();
   }
@@ -1229,6 +1333,13 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
         const child = spawn(invocation.command, invocation.args, { cwd, env: invocation.env, windowsHide: true, windowsVerbatimArguments: invocation.windowsVerbatimArguments, stdio: 'pipe' });
         return this.initializeConnection(historyStore, child, null);
       }
+      if (this.kind === 'doubao') {
+        const executable = readManagedDoubao(this.probeDirectory) ?? findExecutable('doubao', env, this.probeDirectory);
+        if (!executable) throw agyError('ASTRA_AGY_MISSING', '未找到豆包 CLI，请在设置中点击登录准备。');
+        const invocation = resolveExecutableInvocation(executable, ['acp', 'serve'], { env, cwd: this.probeDirectory });
+        const child = spawn(invocation.command, invocation.args, { cwd: this.probeDirectory, env: invocation.env, windowsHide: true, windowsVerbatimArguments: invocation.windowsVerbatimArguments, stdio: 'pipe' });
+        return this.initializeConnection(historyStore, child, null);
+      }
       const executable = readManagedAntigravity(this.probeDirectory);
       if (!executable) throw agyError('ASTRA_AGY_MISSING', '点击登录 Google，Astra 会准备 Antigravity CLI。');
       /** 独占诊断目录只在子进程存活期间保留，避免读取其他 agy 实例的账号挑战。 */
@@ -1294,7 +1405,8 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     let account = this.catalog.status === 'ready' || this.catalog.status === 'verification_required' ? this.catalog : await this.refreshAccount();
     if (this.kind === 'codebuddy' && account.status === 'ready' && !this.connection) account = await this.refreshAccount();
     if (account.status === 'verification_required') throw antigravityVerificationError();
-    if (account.status !== 'ready' || !this.connection) throw agyError('ASTRA_AGY_AUTH_REQUIRED', account.message ?? (this.kind === 'codebuddy' ? '请在 CodeBuddy 账号卡片中重新登录。' : '请在模型供应商中登录 Google 账号。'));
+    if (account.status !== 'ready' || !this.connection)
+      throw agyError('ASTRA_AGY_AUTH_REQUIRED', account.message ?? (this.kind === 'codebuddy' ? '请在 CodeBuddy 账号卡片中重新登录。' : this.kind === 'doubao' ? '请在豆包账号卡片中扫码登录。' : '请在模型供应商中登录 Google 账号。'));
     return this.connection;
   }
 
@@ -1526,7 +1638,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
         status: 'sign_in_required',
         models: [],
         ...(managedExecutable ? { managedExecutable } : {}),
-        message: this.kind === 'codebuddy' ? 'CodeBuddy 登录已失效，请重新登录。' : error!.message,
+        message: this.kind === 'codebuddy' ? 'CodeBuddy 登录已失效，请重新登录。' : this.kind === 'doubao' ? '豆包登录已失效，请重新扫码登录。' : error!.message,
       });
     }
     /** 上下文是即时读数，账本用量由 ACP 响应单独归一化。 */
@@ -1679,7 +1791,15 @@ function antigravityVerificationError(): Error & { code: string } {
 
 /** 读取 ACP 的分组选项。agy 的 thought_level 也可由配置 ID 识别。 */
 function selectConfig(result: Record<string, unknown>, category: 'model' | 'mode' | typeof thoughtLevelConfig): { id: string; current: string | null; options: AntigravityModel[] } | undefined {
-  const config = Array.isArray(result.configOptions) ? result.configOptions.map(record).find((item) => item.type === 'select' && (item.category === category || item.id === category)) : undefined;
+  const matchesCategory = (item: Record<string, unknown>): boolean => {
+    if (item.category === category || item.id === category) return true;
+    if (category === thoughtLevelConfig) {
+      const value = `${String(item.category ?? '')}:${String(item.id ?? '')}`.toLowerCase();
+      return value.includes('thought') || value.includes('reason') || value.includes('effort');
+    }
+    return false;
+  };
+  const config = Array.isArray(result.configOptions) ? result.configOptions.map(record).find((item) => item.type === 'select' && matchesCategory(item)) : undefined;
   if (!config || typeof config.id !== 'string' || !Array.isArray(config.options)) return undefined;
   const options = config.options
     .flatMap((item: unknown) => {
@@ -1737,7 +1857,7 @@ function agyRpcError(error: { code: number; message: string }, kind: AcpAgentKin
     return agyError('ASTRA_AGY_QUOTA', '当前 CodeBuddy 模型额度已用尽或受到限流，请稍后重试或切换模型。');
   if (/quota|rate limit|resource.exhausted|429/i.test(error.message)) return agyError('ASTRA_AGY_QUOTA', `${name} 额度已用尽或受到限流，请稍后重试。`);
   if (/authentication required|unauthenticated/i.test(error.message) || (kind === 'antigravity' && error.code === -32000)) {
-    return agyError('ASTRA_AGY_AUTH_REQUIRED', kind === 'codebuddy' ? '请在 CodeBuddy 账号卡片中重新登录。' : '请重新登录 Google 账号。');
+    return agyError('ASTRA_AGY_AUTH_REQUIRED', kind === 'codebuddy' ? '请在 CodeBuddy 账号卡片中重新登录。' : kind === 'doubao' ? '请在豆包账号卡片中扫码登录。' : '请重新登录 Google 账号。');
   }
   const detail = sanitizeAgyRpcDetail(error.message);
   return agyError('ASTRA_AGY_RPC', detail ? `${name} CLI 拒绝了请求：${detail}` : `${name} CLI 拒绝了请求。`);

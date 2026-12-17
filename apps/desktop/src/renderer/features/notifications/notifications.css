@@ -28,26 +28,6 @@
   outline: 2px solid var(--astra-brand-primary);
   outline-offset: 2px;
 }
-/* 高对比角标不依赖颜色单独表达未读状态。 */
-.macos-ai-app.astra-shell .automation-notification-badge {
-  position: absolute;
-  inset-block-start: -2px;
-  inset-inline-end: -3px;
-  box-sizing: border-box;
-  min-inline-size: 16px;
-  block-size: 16px;
-  padding-inline: 4px;
-  border-radius: 10px;
-  background: var(--astra-brand-primary);
-  /* 深浅主题共用紫底白字，不跟随铃铛的灰色文字。 */
-  color: white;
-  font-size: 10px;
-  line-height: 16px;
-  font-weight: 650;
-  text-align: center;
-  pointer-events: none;
-  white-space: nowrap;
-}
 /* 弹窗贴在铃铛左侧并与其底边对齐，宽高受左上方可用空间限制。 */
 .automation-notification-popover {
   position: fixed;
@@ -179,14 +159,6 @@
   font-weight: 550;
   line-height: 1.4;
   white-space: nowrap;
-}
-/* 状态圆点不依赖颜色单独表达含义。 */
-.automation-notification-status-pending::before {
-  content: '';
-  inline-size: 6px;
-  block-size: 6px;
-  border-radius: 50%;
-  background: currentcolor;
 }
 /* 恢复动作置于异常下方，窄窗中不挤占标题和时间。 */
 .macos-ai-app .automation-notification-resume.astra-button[data-button-size='compact'] {

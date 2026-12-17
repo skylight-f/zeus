@@ -48,7 +48,7 @@ import {
   restoreSelfMessageBodies,
 } from './messageAssistantStore.js';
 export * from './messageAssistantStore.js';
-import { migrateImModelSchema, migrateImSchema, migrateImWechatSchema } from './imStore.js';
+import { migrateWechatAutomation, migrateImModelSchema, migrateImSchema, migrateImWechatSchema } from './imStore.js';
 import { migrateDigitalEmployeeStageHandoffSchema } from './digitalEmployeeStageHandoffMigration.js';
 import { migrateDigitalEmployeeLegacyRetirement } from './digitalEmployeeLegacyRetirementMigration.js';
 import { migrateConversationExpertSchema } from './conversationExpertStore.js';
@@ -59,7 +59,7 @@ import { migrateLongTermMemorySchema } from './longTermMemoryStore.js';
 import { migratePluginStoreSchema } from './pluginStore.js';
 import { migrateTaskEventFileProjectionSchema } from './taskEventFileProjectionStore.js';
 import { migrateInputSuggestionSchema } from './inputSuggestionStore.js';
-import { migrateTaskStageAntigravitySchema, migrateTaskStageCodeBuddySchema, migrateTaskStageCopilotSchema, migrateTaskStageSchema } from './taskStageStore.js';
+import { migrateTaskStageAntigravitySchema, migrateTaskStageCodeBuddySchema, migrateTaskStageDoubaoSchema, migrateTaskStageCopilotSchema, migrateTaskStageSchema } from './taskStageStore.js';
 import { migrateTaskWorkReviewSchema } from './taskWorkReviewStore.js';
 import { migrateTaskWorkDeploymentSchema } from './taskWorkDeploymentStore.js';
 import { migrateTaskWorkPlanningSchema } from './taskWorkPlanningStore.js';
@@ -1071,6 +1071,7 @@ export async function createAstraDatabase(filePath: string, options: CreateAstra
     migrateMessageIncomingAnalysis(astraDb);
     migrateMessageAutomations(astraDb);
     migrateAutomationSchema(astraDb);
+    migrateWechatAutomation(astraDb);
     migrateCodexNativeConversationSchema(astraDb);
     migrateConversationGoalSchema(astraDb);
     // 用量身份迁移会读取模型来源字段，新库必须先建立 Agent 会话身份列。
@@ -1098,6 +1099,7 @@ export async function createAstraDatabase(filePath: string, options: CreateAstra
     migrateTaskStageCopilotSchema(astraDb);
     migrateTaskStageAntigravitySchema(astraDb);
     migrateTaskStageCodeBuddySchema(astraDb);
+    migrateTaskStageDoubaoSchema(astraDb);
     migrateTaskWorkReviewSchema(astraDb);
     migrateTaskWorkDeploymentSchema(astraDb);
     migrateDigitalTeamWorkflowSchema(astraDb);

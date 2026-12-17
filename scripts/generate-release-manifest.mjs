@@ -4,9 +4,11 @@ import { releaseTag } from './desktop-distribution.mjs';
 /* global console, process */
 import { astraDistribution } from './desktop-distribution.mjs';
 import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readdir, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { boundedReleaseNotes, extractReleaseNotes } from '../packages/shared/src/releaseNotes.ts';
 import { parseBoolean, sha256File } from './release-script-utils.mjs';
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
@@ -65,6 +67,7 @@ export function renderReleaseManifest(input) {
     releasePageUrl: `${releaseBaseUrl}/tag/${tag}`,
     latestReleaseUrl: `${releaseBaseUrl}/latest`,
     releaseNotesUrl: `${releaseBaseUrl}/tag/${tag}`,
+    ...(input.releaseNotes ? { releaseNotes: input.releaseNotes } : {}),
     publishedAt: input.publishedAt ?? new Date(0).toISOString(),
     signed: Boolean(input.signed),
     notarized: Boolean(input.notarized),
@@ -92,6 +95,13 @@ export function renderReleaseManifest(input) {
         : null,
   };
   return `${JSON.stringify(manifest, null, 2)}\n`;
+}
+
+function readReleaseNotes(version) {
+  const tag = releaseTag(version);
+  const notesPath = join(rootDir, 'releases', `${tag}.md`);
+  if (!existsSync(notesPath)) return undefined;
+  return boundedReleaseNotes(extractReleaseNotes(readFileSync(notesPath, 'utf8')));
 }
 
 async function discoverArtifacts({ distDir, version, repository, platform }) {
@@ -145,6 +155,7 @@ export async function generateReleaseManifest({
     signed,
     notarized,
     publishedAt: new Date().toISOString(),
+    releaseNotes: readReleaseNotes(normalizedVersion),
     artifacts,
   });
   await mkdir(dirname(outputPath), { recursive: true });

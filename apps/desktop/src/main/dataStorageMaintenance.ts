@@ -159,7 +159,7 @@ function categoryFor(relativePath: string, layout: AstraDataLayout): DataStorage
   const top = parts[0] ?? '';
   if (top === 'runtime') return parts[1] === 'updates' && parts[2] === 'downloads' ? 'updateDownloads' : 'other';
   if (top === 'artifacts') return parts[1] === 'skill-resources' ? 'skillSnapshots' : 'artifacts';
-  if (top === 'providers' || top === 'tool-runtimes' || top === 'antigravity' || top === 'codebuddy' || top === 'copilot') return 'providers';
+  if (top === 'providers' || top === 'tool-runtimes' || top === 'antigravity' || top === 'codebuddy' || top === 'doubao' || top === 'copilot') return 'providers';
   if (top === 'backups' && parts[1] === 'database') return 'database';
   if (top === 'data') {
     const databaseName = basename(layout.database);

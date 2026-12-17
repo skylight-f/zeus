@@ -5,7 +5,7 @@ import type { CodexTaskPushModelCapability, TaskPushSupplementalAttachmentInput 
 import type { TaskWorkflowSnapshot } from '../tasks/taskContracts.js';
 
 /** 员工模型绑定可保存所有已接入的原生运行时。 */
-export type DigitalEmployeeAgentKind = 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy';
+export type DigitalEmployeeAgentKind = 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy' | 'doubao';
 export type DigitalEmployeePermissionMode = 'read-only' | 'auto' | 'auto-review' | 'full-access';
 export type DigitalEmployeeWorkMode = 'default' | 'plan';
 export type DigitalEmployeeAutomationTriggerKind = 'immediate' | 'once' | 'daily' | 'weekly' | 'interval' | 'task_created' | 'task_updated' | 'task_status_changed' | 'code_changed';

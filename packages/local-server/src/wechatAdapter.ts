@@ -44,6 +44,7 @@ export interface WechatInboundItem {
 }
 
 export interface WechatInboundMessage {
+  quotedText?: string;
   id: string;
   fromUserId: string;
   toUserId: string;
@@ -97,6 +98,7 @@ interface WechatRawMedia {
 }
 
 interface WechatRawItem {
+  ref_msg?: { message_item?: { text_item?: { text?: unknown } }; title?: unknown };
   type?: unknown;
   text_item?: { text?: unknown };
   voice_item?: { text?: unknown; media?: WechatRawMedia };
@@ -328,7 +330,11 @@ function parseInboundMessage(raw: WechatRawMessage): WechatInboundMessage {
   const rawItems = Array.isArray(raw.item_list) ? (raw.item_list as WechatRawItem[]) : [];
   const items = rawItems.map(parseInboundItem).filter((item): item is WechatInboundItem => item !== null);
   return {
-    id: stringValue(raw.message_id) ?? stringValue(raw.client_id) ?? '',
+    quotedText: rawItems
+      .flatMap((item) => (item?.ref_msg ? [stringValue(item.ref_msg.message_item?.text_item?.text), stringValue(item.ref_msg.title)] : []))
+      .filter(Boolean)
+      .join('\n'),
+    id: stringValue(raw.message_id) ?? stringValue(raw.client_id) ?? (typeof raw.message_id === 'number' && raw.message_id > 0 ? String(raw.message_id) : ''),
     fromUserId: stringValue(raw.from_user_id) ?? '',
     toUserId: stringValue(raw.to_user_id) ?? '',
     clientId: stringValue(raw.client_id),

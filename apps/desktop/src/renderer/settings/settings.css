@@ -401,8 +401,8 @@
   }
   .settings-content-column [data-button-variant='danger'],
   .settings-content-column button.is-danger {
-    color: var(--astra-danger-text);
-    border-color: color-mix(in srgb, var(--astra-danger-text) 25%, transparent);
+    color: var(--astra-danger-accent);
+    border-color: color-mix(in srgb, var(--astra-danger-accent) 25%, transparent);
     background: transparent;
   }
   .settings-content-column button > svg {
@@ -1876,7 +1876,7 @@
     cursor: pointer;
   }
   .settings-archive-delete-button {
-    color: var(--astra-control-danger-text);
+    color: var(--astra-danger-accent);
   }
   .settings-content-column .command-center {
     padding: 0;
@@ -1894,6 +1894,15 @@
     border-radius: 0;
     background: transparent;
     box-shadow: none;
+  }
+  .command-scope-heading {
+    margin: 0;
+    padding: 18px 0 0;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+  .command-definition-row + .command-scope-heading {
+    border-block-start: 1px solid var(--astra-card-border);
   }
   .command-definition-row + .command-definition-row {
     border-block-start: 1px solid var(--astra-card-border);
@@ -2658,6 +2667,24 @@
 }
 .model-provider-symbol[data-provider='codebuddy']::before {
   background: url('../assets/model-providers/codebuddy-color.svg') center / contain no-repeat;
+}
+.model-provider-symbol[data-provider='doubao']::before {
+  background: url('../assets/model-providers/doubao-color.svg') center / contain no-repeat;
+}
+.doubao-login-qr {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 12px;
+  color: var(--astra-product-muted);
+  font-size: 12px;
+}
+.doubao-login-qr img {
+  inline-size: 132px;
+  block-size: 132px;
+  border: 1px solid var(--astra-product-line-soft);
+  border-radius: 10px;
+  background: #fff;
 }
 .model-provider-symbol[data-provider='custom']::before {
   display: none;

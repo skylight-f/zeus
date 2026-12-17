@@ -46,6 +46,7 @@ export interface ReleaseUpdateStatusSnapshot {
   latestVersion: string;
   channel: 'stable' | 'preview';
   releasePageUrl: string;
+  releaseNotes?: string;
   artifact: ReleaseUpdateArtifactSnapshot | null;
   executionHostProtocolVersion: number;
   automaticInstallEnabled: boolean;

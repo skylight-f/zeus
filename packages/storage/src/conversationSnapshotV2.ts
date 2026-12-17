@@ -2479,6 +2479,18 @@ export class ConversationSnapshotV2Repository {
     return row ? (this.mapModelHistoryRows(conversationId, [row])[0] ?? null) : null;
   }
 
+  /** 自动化只读取指定轮次的最终正文，不回退到相邻轮次。 */
+  readAutomationReply(conversationId: string, turnId: string): string {
+    return (
+      this.db.get<{ body: string }>(
+        `SELECT ${modelHistoryVisibleContentSql} AS body FROM conversation_model_history
+      WHERE conversation_id=? AND turn_id=? AND ${modelHistoryCompletedReplySql} AND ${modelHistoryVisibleInTranscriptSql}
+      ORDER BY sequence DESC LIMIT 1`,
+        [conversationId, turnId],
+      )?.body ?? ''
+    );
+  }
+
   /** 读取轮次的最后一条完成输出，命名可限定为非空正文。 */
   private completionOutput(conversationId: string, turnId: string, requireReply = false): ConversationModelHistoryPageItem | null {
     const row = this.db.get<ModelHistoryProjectionRow>(

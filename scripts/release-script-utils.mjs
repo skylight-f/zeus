@@ -30,6 +30,9 @@ export function validatePlatformManifest(manifest, platform, version, sourceComm
     typeof manifest.signed !== 'boolean'
   )
     throw new Error(`${platform} 清单与 Astra 发行身份或候选提交不一致。`);
+  if (manifest.releaseNotes !== undefined && (typeof manifest.releaseNotes !== 'string' || manifest.releaseNotes.length > 32_000)) {
+    throw new Error(`${platform} 清单更新内容格式无效。`);
+  }
   const architectures = singleArch ? [singleArch] : platform === 'win32' ? windowsArchitectures : ['arm64'];
   if (!Array.isArray(manifest.artifacts) || manifest.artifacts.length !== architectures.length) throw new Error(`${platform} 清单安装器数量错误。`);
   return architectures.map((arch) => {

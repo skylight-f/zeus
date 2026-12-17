@@ -1,10 +1,13 @@
-import { formatAstraDateTime, describeUserFacingError, redactUserFacingErrorDetails } from '@astra/shared';
+import { boundedReleaseNotes, formatAstraDateTime, describeUserFacingError, redactUserFacingErrorDetails } from '@astra/shared';
 import type { DesktopReleaseUpdateStatus, ReleaseUpdateService } from './releaseUpdateService.js';
 import { type HomebrewInstalledUpdate, type HomebrewPreparedUpdate, type HomebrewUpdateProgress, type HomebrewUpdateService } from './homebrewUpdateService.js';
 import { createNativeUpdateProgressHost, type NativeUpdateProgressHost, type NativeUpdateProgressState } from './nativeUpdateProgress.js';
 
 /** 已校验等待安装与已确认需要手动安装是两个不同状态。 */
 export type HomebrewUpdateIndicatorPhase = 'idle' | 'available' | 'manual' | 'downloaded' | 'preparing' | 'retrying' | 'ready' | 'failed';
+
+/** Renderer 更新弹窗可触发与原生窗口相同的更新动作。 */
+export type HomebrewUpdateAction = 'download' | 'restart' | 'check';
 
 export interface HomebrewUpdateIndicatorState {
   phase: HomebrewUpdateIndicatorPhase;
@@ -14,6 +17,8 @@ export interface HomebrewUpdateIndicatorState {
   updatedAt: string;
   progress?: number;
   retryAt?: string;
+  /** 待更新版本的官方更新内容，供 Renderer 更新弹窗直接展示。 */
+  releaseNotes?: string;
   /** 保存可读原因和失败阶段，重新打开应用后仍能解释和安全重试。 */
   failure?: { step: UpdateFailureStep; title: string; technicalDetail?: string; canRetry: boolean };
 }
@@ -27,6 +32,8 @@ export interface HomebrewUpdateController {
   showOrCheck(input?: { present?: boolean }): Promise<void>;
   /** 原生确认框显示期间暂时收起更新窗口，结束后恢复原可见状态。 */
   withWindowSuspended<T>(task: () => Promise<T>): Promise<T>;
+  /** 复用原生窗口动作入口，供 Renderer 更新日志弹窗触发下载、打开安装包或重启安装。 */
+  performAction(action: HomebrewUpdateAction): void;
   /** 检查开始前的记录失败结束等待状态，不覆盖已运行的下载或安装。 */
   reportOpenFailure(error: unknown): Promise<void>;
   checkAutomatically(input?: { blockedPrepareVersion?: string | null }): Promise<boolean>;
@@ -105,23 +112,7 @@ export function createHomebrewUpdateController(options: CreateHomebrewUpdateCont
     }
     if (host) return host;
     host = created;
-    created.onAction((action) => {
-      if (action === 'closed' || action === 'later' || action === 'close') {
-        hidden = true;
-        return;
-      }
-      hidden = false;
-      if (action === 'download') void runExclusive(() => prepareUpdate(false));
-      else if (action === 'check') void runExclusive(() => checkAndPrepareUpdate(true));
-      else if (action === 'open_download_page') void runExclusive(openDownloadPage);
-      else if (action === 'open_installer') void runExclusive(openDownloadedUpdate);
-      else if (action === 'restart') void runExclusive(installPreparedUpdate);
-      else if (action === 'retry') {
-        if (lastFailureStep === 'install' && prepared) void runExclusive(installPreparedUpdate);
-        else if (lastFailureStep === 'prepare' || lastFailureStep === 'download') void runExclusive(() => prepareUpdate(false));
-        else void runExclusive(() => checkAndPrepareUpdate(true));
-      }
-    });
+    created.onAction((action) => handleAction(action, false));
     created.onExit(() => {
       if (host === created) {
         host = null;
@@ -131,6 +122,25 @@ export function createHomebrewUpdateController(options: CreateHomebrewUpdateCont
     });
     if (lastState) created.update({ ...lastState, present: !hidden && !dialogSuspended });
     return created;
+  }
+
+  /** fromRenderer 时只在弹窗内展示进度，显式打开原生窗口仍走原有 show 路径。 */
+  function handleAction(action: 'download' | 'check' | 'open_download_page' | 'open_installer' | 'reconnect' | 'restart' | 'retry' | 'later' | 'closed' | 'close', fromRenderer = false): void {
+    if (action === 'closed' || action === 'later' || action === 'close') {
+      hidden = true;
+      return;
+    }
+    hidden = fromRenderer;
+    if (action === 'download') void runExclusive(() => prepareUpdate(false));
+    else if (action === 'check') void runExclusive(() => checkAndPrepareUpdate(true));
+    else if (action === 'open_download_page') void runExclusive(openDownloadPage);
+    else if (action === 'open_installer') void runExclusive(openDownloadedUpdate);
+    else if (action === 'restart') void runExclusive(installPreparedUpdate);
+    else if (action === 'retry') {
+      if (lastFailureStep === 'install' && prepared) void runExclusive(installPreparedUpdate);
+      else if (lastFailureStep === 'prepare' || lastFailureStep === 'download') void runExclusive(() => prepareUpdate(false));
+      else void runExclusive(() => checkAndPrepareUpdate(true));
+    }
   }
 
   function runExclusive(task: () => Promise<void>): Promise<void> {
@@ -144,8 +154,10 @@ export function createHomebrewUpdateController(options: CreateHomebrewUpdateCont
   }
 
   function setIndicator(next: Omit<HomebrewUpdateIndicatorState, 'updatedAt'> & { updatedAt?: string }): void {
+    const releaseNotes = currentUpdate?.latestVersion === next.latestVersion ? boundedReleaseNotes(currentUpdate?.releaseNotes) : undefined;
     indicatorState = {
       ...next,
+      ...(releaseNotes ? { releaseNotes } : {}),
       updatedAt: next.updatedAt ?? new Date().toISOString(),
     };
     for (const listener of indicatorListeners) listener({ ...indicatorState });
@@ -466,6 +478,7 @@ export function createHomebrewUpdateController(options: CreateHomebrewUpdateCont
     },
     show: showCurrent,
     withWindowSuspended,
+    performAction: (action) => handleAction(action, true),
     showOrCheck: (input) => {
       /** 提前显示后仅推进检查，不能重新弹出用户刚关闭的窗口。 */
       const present = input?.present !== false;
@@ -483,7 +496,9 @@ export function createHomebrewUpdateController(options: CreateHomebrewUpdateCont
     getIndicatorState: () => ({ ...indicatorState }),
     restoreIndicatorState: (state) => {
       if (!isIndicatorState(state) || state.currentVersion !== options.currentVersion || state.phase === 'idle') return;
-      indicatorState = { ...state };
+      const { releaseNotes, ...saved } = state;
+      const notes = boundedReleaseNotes(releaseNotes);
+      indicatorState = { ...saved, ...(notes ? { releaseNotes: notes } : {}) };
       phase = state.phase === 'ready' ? 'ready' : state.phase === 'failed' ? 'failed' : state.phase === 'manual' || state.phase === 'downloaded' ? state.phase : 'available';
       lastFailureStep = state.failure?.step ?? 'check';
       lastState = nativeStateFromIndicator(options.language(), state);
@@ -779,6 +794,7 @@ function isIndicatorState(value: HomebrewUpdateIndicatorState): boolean {
     typeof value.currentVersion === 'string' &&
     (value.latestVersion === null || typeof value.latestVersion === 'string') &&
     typeof value.detail === 'string' &&
+    (value.releaseNotes === undefined || typeof value.releaseNotes === 'string') &&
     validIsoDate(value.updatedAt) !== null
   );
 }

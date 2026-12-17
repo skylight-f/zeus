@@ -35,7 +35,7 @@ import type {
   AstraComputerSettings,
 } from '@astra/shared';
 import type { GitFileBlame } from '@astra/git-core';
-import type { AutomaticUpdateIndicatorState } from './appShellBridge.js';
+import type { AutomaticUpdateIndicatorState, AutomaticUpdateReleaseNotes } from './appShellBridge.js';
 import type { ReleaseUpdateStatusSnapshot } from './features/release/releaseContracts.js';
 import type { DashboardClientOptions, LocalBusinessDataSnapshot, LocalSettingsExportSnapshot } from './apiClient.js';
 
@@ -430,6 +430,8 @@ declare global {
       /** 桌面检查复用原生更新服务的网络与清单校验。 */
       checkReleaseUpdate: () => Promise<ReleaseUpdateStatusSnapshot>;
       openAutomaticUpdateIndicator: () => Promise<{ opened: boolean }>;
+      getAutomaticUpdateReleaseNotes: (version: string) => Promise<AutomaticUpdateReleaseNotes>;
+      performAutomaticUpdateAction: (action: 'download' | 'restart' | 'check') => Promise<{ accepted: boolean }>;
       onReleaseUpdateStatusChanged: (listener: (status: ReleaseUpdateStatusSnapshot) => void) => () => void;
       /** 空值表示当前进程的更新入口已停用。 */
       onAutomaticUpdateIndicatorChanged: (listener: (state: AutomaticUpdateIndicatorState | null) => void) => () => void;

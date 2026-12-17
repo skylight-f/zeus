@@ -152,6 +152,7 @@ export type ConversationApplicationOperationDependencies = Record<string, any> &
   /** ACP 与其他托管运行时使用独立的会话绑定。 */
   antigravityNativeCoordinator: ReturnType<typeof createPiNativeConversationCoordinator>;
   codeBuddyNativeCoordinator: ReturnType<typeof createPiNativeConversationCoordinator>;
+  doubaoNativeCoordinator: ReturnType<typeof createPiNativeConversationCoordinator>;
   platformMutableState: { appShellSettings: AppShellSettingsSnapshot; runtimeSettings: RuntimeSettingsSnapshot };
   projectRepositories: ProjectRepositoryRegistrationRepository;
   projectSharedPaths: ProjectSharedPathRepository;
@@ -325,6 +326,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
     copilotNativeCoordinator,
     antigravityNativeCoordinator,
     codeBuddyNativeCoordinator,
+    doubaoNativeCoordinator,
     platformMutableState,
     prepareTaskIntegrationAiAttempt,
     projects,
@@ -356,7 +358,8 @@ export function createConversationApplicationOperations(dependencies: Conversati
     trustedConversationAttachmentRoots,
   } = dependencies;
   /** SDK 会话按持久 Agent 身份选择原生协调器，其他运行时仍由 Codex 路径处理。 */
-  const sdkCoordinator = (kind: ManagedAgentKind) => (kind === 'codebuddy' ? codeBuddyNativeCoordinator : kind === 'antigravity' ? antigravityNativeCoordinator : kind === 'copilot' ? copilotNativeCoordinator : piNativeCoordinator);
+  const sdkCoordinator = (kind: ManagedAgentKind) =>
+    kind === 'codebuddy' ? codeBuddyNativeCoordinator : kind === 'antigravity' ? antigravityNativeCoordinator : kind === 'doubao' ? doubaoNativeCoordinator : kind === 'copilot' ? copilotNativeCoordinator : piNativeCoordinator;
   /** 目录投影不改变真实 Provider 身份。 */
   const providerIdForModel = (model: { agentKind: 'codex' | ManagedAgentKind; sourceId?: string | null }) => (model.agentKind === 'pi' ? `pi:${model.sourceId ?? 'custom'}` : model.agentKind);
 
@@ -1864,13 +1867,15 @@ export function createConversationApplicationOperations(dependencies: Conversati
           configuredModel?.protocolFamily ??
           (selectedModel.agentKind === 'codebuddy'
             ? 'codebuddy_acp'
-            : selectedModel.agentKind === 'antigravity'
-              ? 'antigravity_acp'
-              : selectedModel.agentKind === 'copilot'
-                ? 'copilot_sdk'
-                : selectedModel.agentKind === 'pi'
-                  ? 'openai_completions'
-                  : 'openai_responses'),
+            : selectedModel.agentKind === 'doubao'
+              ? 'doubao_acp'
+              : selectedModel.agentKind === 'antigravity'
+                ? 'antigravity_acp'
+                : selectedModel.agentKind === 'copilot'
+                  ? 'copilot_sdk'
+                  : selectedModel.agentKind === 'pi'
+                    ? 'openai_completions'
+                    : 'openai_responses'),
         modelId: selectedModel.model,
         effort,
         serviceTier,
@@ -3306,7 +3311,17 @@ export function createConversationApplicationOperations(dependencies: Conversati
       endpointIdentity: connection?.baseUrl ?? `${input.agentKind}://managed-account`,
       protocolFamily:
         configuredModel?.protocolFamily ??
-        (input.agentKind === 'codebuddy' ? 'codebuddy_acp' : input.agentKind === 'antigravity' ? 'antigravity_acp' : input.agentKind === 'copilot' ? 'copilot_sdk' : input.agentKind === 'codex' ? 'openai_responses' : 'openai_completions'),
+        (input.agentKind === 'codebuddy'
+          ? 'codebuddy_acp'
+          : input.agentKind === 'doubao'
+            ? 'doubao_acp'
+            : input.agentKind === 'antigravity'
+              ? 'antigravity_acp'
+              : input.agentKind === 'copilot'
+                ? 'copilot_sdk'
+                : input.agentKind === 'codex'
+                  ? 'openai_responses'
+                  : 'openai_completions'),
       modelId: input.modelId,
       effort: input.effort,
       serviceTier: input.serviceTier,

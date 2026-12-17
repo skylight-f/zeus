@@ -79,11 +79,7 @@ export function NotificationCenter({
         data-icon-tooltip={zh ? '通知' : 'Notifications'}
       >
         <BellIcon size={20} weight="regular" aria-hidden="true" />
-        {count > 0 ? (
-          <span className="automation-notification-badge" aria-hidden="true">
-            {count > 99 ? '99+' : count}
-          </span>
-        ) : null}
+        {count > 0 ? <span className="workspace-unread-dot" aria-hidden="true" /> : null}
       </Button>
       {portalHost
         ? createPortal(
@@ -157,7 +153,10 @@ export function NotificationCenter({
                           <strong>{choice.title || (zh ? '未命名会话' : 'Untitled conversation')}</strong>
                         </Button>
                       </div>
-                      <p className="automation-notification-description automation-notification-status-pending">{zh ? '待审批' : 'Approval required'}</p>
+                      <p className="automation-notification-description automation-notification-status-pending">
+                        <span className="workspace-unread-dot" aria-hidden="true" />
+                        {zh ? '待审批' : 'Approval required'}
+                      </p>
                     </li>
                   ))}
                   {model.items.map((item) => {

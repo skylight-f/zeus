@@ -38,6 +38,7 @@ export interface ImConnectionSnapshot {
   agentPreset: ImAgentPresetRef;
   agentPresetName: string;
   modelRef: string | null;
+  automationPush?: { enabled: boolean; rules: { id: string; name: string; enabled: boolean; outsideProject: boolean }[] };
   remoteApprovalEnabled: boolean;
   state: ImConnectionState;
   bot: { idMasked: string; username: string; displayName: string };
@@ -76,6 +77,7 @@ export interface UpdateTelegramImConnectionInput {
   projectId?: string;
   agentPreset?: ImAgentPresetRef;
   modelRef?: string | null;
+  automationPush?: { ruleId?: string; enabled: boolean };
   remoteApprovalEnabled?: boolean;
 }
 

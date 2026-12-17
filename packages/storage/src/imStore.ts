@@ -354,7 +354,86 @@ export function migrateImModelSchema(db: AstraDatabasePort): void {
   });
 }
 
+const pushMigrationId = '20261217_0002_im_wechat_automation_v1';
+
+/** 只保存推送身份，消息正文与交互状态仍从原会话读取。 */
+export function migrateWechatAutomation(db: AstraDatabasePort): void {
+  db.transaction(() => {
+    const statements = [
+      `CREATE TABLE IF NOT EXISTS im_wechat_push_settings (
+        connection_id TEXT NOT NULL, rule_id TEXT NOT NULL, enabled INTEGER NOT NULL, since TEXT NOT NULL,
+        PRIMARY KEY(connection_id,rule_id))`,
+      `CREATE TABLE IF NOT EXISTS im_wechat_push_receipts (
+        endpoint_id TEXT NOT NULL, code TEXT NOT NULL, run_id TEXT NOT NULL, operation TEXT NOT NULL,
+        phase TEXT NOT NULL, sent_at TEXT NOT NULL, PRIMARY KEY(endpoint_id,code),
+        UNIQUE(endpoint_id,run_id,operation,phase))`,
+      `CREATE TABLE IF NOT EXISTS im_wechat_followups (
+        endpoint_id TEXT NOT NULL, operation TEXT PRIMARY KEY, run_id TEXT NOT NULL, created_at TEXT NOT NULL)`,
+      'CREATE INDEX IF NOT EXISTS idx_wechat_runs_updated ON automation_runs(updated_at)',
+    ];
+    const checksum = createHash('sha256').update(statements.join(';')).digest('hex');
+    const existing = db.get<{ checksum: string }>('SELECT checksum FROM schema_migrations WHERE migration_id=?', [pushMigrationId]);
+    if (existing && existing.checksum !== checksum) throw new Error('微信自动化推送迁移校验失败。');
+    for (const statement of statements) db.execute(statement);
+    if (!existing) db.execute('INSERT INTO schema_migrations(migration_id,description,checksum,applied_at) VALUES(?,?,?,?)', [pushMigrationId, '微信自动化推送与回复', checksum, new Date().toISOString()]);
+  });
+}
+
+export interface WechatPushSource {
+  runId: string;
+  operation: string;
+  submissionId: string | null;
+  changed: string;
+}
+
 export class ImRepository {
+  pushPreferences(connectionId: string) {
+    const since = this.db.get<{ applied_at: string }>('SELECT applied_at FROM schema_migrations WHERE migration_id=?', [pushMigrationId])!.applied_at;
+    const rows = this.db.select<{ rule_id: string; enabled: number; since: string }>('SELECT * FROM im_wechat_push_settings WHERE connection_id=?', [connectionId]);
+    return { since, rules: new Map(rows.map((row) => [row.rule_id, { enabled: !!row.enabled, since: row.since }])) };
+  }
+
+  /** 已结算的运行按状态去重，进行中的问题按请求与题号单独去重。 */
+  pendingPushes(endpoint: string, since: string) {
+    return this.db.select<WechatPushSource>(
+      `
+      SELECT id AS runId,'' AS operation,submission_id AS submissionId,updated_at AS changed FROM automation_runs r
+      WHERE updated_at>=? AND status NOT IN ('queued','dispatching')
+        AND NOT EXISTS(SELECT 1 FROM im_wechat_push_receipts WHERE endpoint_id=? AND run_id=r.id AND operation='' AND phase=r.status)
+      UNION ALL
+      SELECT f.run_id,f.operation,s.id,f.created_at FROM im_wechat_followups f
+      JOIN automation_runs r ON r.id=f.run_id
+      JOIN conversation_submissions s ON s.conversation_id=r.conversation_id AND s.idempotency_key=f.operation
+      WHERE f.endpoint_id=? AND f.created_at>=? AND NOT EXISTS(
+        SELECT 1 FROM im_wechat_push_receipts WHERE endpoint_id=f.endpoint_id AND run_id=f.run_id AND operation=f.operation AND phase='finished')
+      ORDER BY changed`,
+      [since, endpoint, endpoint, since],
+    );
+  }
+
+  watchFollowup(endpoint: string, operation: string, runId: string, now: string) {
+    this.db.execute('INSERT INTO im_wechat_followups(endpoint_id,operation,run_id,created_at) VALUES(?,?,?,?)', [endpoint, operation, runId, now]);
+  }
+
+  pushReceipt(endpoint: string, code: string) {
+    return this.db.get<{ runId: string; operation: string; phase: string; sentAt: string }>('SELECT run_id AS runId,operation,phase,sent_at AS sentAt FROM im_wechat_push_receipts WHERE endpoint_id=? AND code=?', [endpoint, code]);
+  }
+
+  recordPush(endpoint: string, code: string, runId: string, operation: string, phase: string, now: string) {
+    this.db.execute('INSERT INTO im_wechat_push_receipts(endpoint_id,code,run_id,operation,phase,sent_at) VALUES(?,?,?,?,?,?)', [endpoint, code, runId, operation, phase, now]);
+  }
+
+  latestSubmission(conversationId: string) {
+    return this.db.get<{ id: string; operation: string }>('SELECT id,idempotency_key AS operation FROM conversation_submissions WHERE conversation_id=? ORDER BY created_at DESC,rowid DESC LIMIT 1', [conversationId]);
+  }
+
+  submissionTurn(conversationId: string, submissionId: string) {
+    return this.db.get<{ id: string; provider: string | null }>('SELECT id,provider_turn_id AS provider FROM conversation_turns WHERE conversation_id=? AND client_submission_id=? ORDER BY created_at DESC LIMIT 1', [
+      conversationId,
+      submissionId,
+    ]);
+  }
+
   constructor(private readonly db: AstraDatabasePort) {}
 
   listConnections(): ImConnectionRecord[] {
@@ -409,7 +488,16 @@ export class ImRepository {
 
   updateConnectionConfig(
     id: string,
-    input: { projectId?: string; agentPreset?: ImAgentPresetRef; modelRef?: string | null; modelAgentKind?: string | null; remoteApprovalEnabled?: boolean; expectedRevision: number; now: string },
+    input: {
+      projectId?: string;
+      agentPreset?: ImAgentPresetRef;
+      modelRef?: string | null;
+      modelAgentKind?: string | null;
+      automationPush?: { ruleId?: string; enabled: boolean };
+      remoteApprovalEnabled?: boolean;
+      expectedRevision: number;
+      now: string;
+    },
   ): ImConnectionRecord | null {
     const current = this.getConnection(id);
     if (!current || current.revision !== input.expectedRevision) return null;
@@ -440,12 +528,25 @@ export class ImRepository {
         [projectId, preset.kind, preset.digitalEmployeeId, modelRef, modelAgentKind, approval ? 1 : 0, input.agentPreset ? 1 : 0, input.agentPreset ? 1 : 0, input.now, id, input.expectedRevision],
       );
       changed = (this.db.get<{ count: number }>(`SELECT changes() AS count`)?.count ?? 0) === 1;
+      if (changed && input.automationPush) {
+        const ruleId = input.automationPush.ruleId;
+        if (ruleId) {
+          const rule = this.db.get<{ current_revision_id: string }>('SELECT current_revision_id FROM automation_tasks WHERE id=? AND deleted_at IS NULL', [ruleId]);
+          if (!rule) throw new Error('自动化规则已失效。');
+          this.db.execute(`INSERT OR REPLACE INTO im_wechat_push_settings(connection_id,rule_id,enabled,since) VALUES(?,?,?,?)`, [id, ruleId + '@' + rule.current_revision_id, Number(input.automationPush.enabled), input.now]);
+        }
+        this.db.execute(
+          `INSERT INTO im_wechat_push_settings(connection_id,rule_id,enabled,since) VALUES(?,?,?,?)
+          ON CONFLICT(connection_id,rule_id) DO UPDATE SET enabled=excluded.enabled,since=excluded.since`,
+          [id, input.automationPush.ruleId ?? '', Number(input.automationPush.enabled), input.now],
+        );
+      }
       if (changed && projectChanged) {
         this.db.execute('DELETE FROM im_chat_bindings WHERE connection_id = ?', [id]);
         this.db.execute('DELETE FROM im_delivery_cursors WHERE connection_id = ?', [id]);
       }
     };
-    if (projectChanged) this.db.transaction(apply);
+    if (projectChanged || input.automationPush) this.db.transaction(apply);
     else apply();
     return changed ? this.getConnection(id)! : null;
   }

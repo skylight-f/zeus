@@ -13,7 +13,7 @@ export type TaskStageAttemptStatus = 'starting' | 'active' | 'completed' | 'fail
 export type TaskStageDeliverableStatus = 'submitted' | 'accepted' | 'changes_requested' | 'superseded';
 export type TaskStageAdvanceMode = 'manual' | 'auto';
 /** 阶段和执行尝试使用同一组原生运行时身份。 */
-const taskStageAgentKinds = ['codex', 'pi', 'copilot', 'antigravity', 'codebuddy'] as const;
+const taskStageAgentKinds = ['codex', 'pi', 'copilot', 'antigravity', 'codebuddy', 'doubao'] as const;
 export type TaskStageAgentKind = (typeof taskStageAgentKinds)[number];
 export type TaskStagePermissionMode = 'read-only' | 'auto' | 'auto-review' | 'full-access';
 export type TaskStageWorkMode = 'default' | 'plan';
@@ -482,8 +482,13 @@ export function migrateTaskStageCodeBuddySchema(db: AstraDatabasePort): void {
   migrateTaskStageAgentConstraint(db, '20261211_task_stage_codebuddy', 'codebuddy', '任务阶段与执行尝试允许 CodeBuddy Agent');
 }
 
+/** 扩大任务阶段与执行尝试的 Agent 约束。 */
+export function migrateTaskStageDoubaoSchema(db: AstraDatabasePort): void {
+  migrateTaskStageAgentConstraint(db, '20261217_task_stage_doubao', 'doubao', '任务阶段与执行尝试允许豆包 Agent');
+}
+
 /** 事务内扩大阶段 Agent 约束，保留原有行、列、外键和索引。 */
-function migrateTaskStageAgentConstraint(db: AstraDatabasePort, migrationId: string, agentKind: 'copilot' | 'antigravity' | 'codebuddy', description: string): void {
+function migrateTaskStageAgentConstraint(db: AstraDatabasePort, migrationId: string, agentKind: 'copilot' | 'antigravity' | 'codebuddy' | 'doubao', description: string): void {
   if (db.get('SELECT 1 FROM schema_migrations WHERE migration_id = ?', [migrationId])) return;
   /** SQLite 重建两张表时暂时关闭外键，提交前用 foreign_key_check 核对完整引用。 */
   const foreignKeysEnabled = db.get<{ foreign_keys: number }>('PRAGMA foreign_keys')?.foreign_keys === 1;
@@ -510,8 +515,8 @@ function migrateTaskStageAgentConstraint(db: AstraDatabasePort, migrationId: str
         db.execute(`ALTER TABLE ${replacement} RENAME TO ${table}`);
         for (const definition of definitions) db.execute(definition.sql);
       }
-      /** 检查所有表的外键，发现孤儿记录时回滚整个迁移。 */
-      const broken = db.select('PRAGMA foreign_key_check');
+      /** 只核对本次重建的两张表；其他表的历史孤儿不能阻断无关的约束扩展。 */
+      const broken = [...db.select('PRAGMA foreign_key_check(task_stages)'), ...db.select('PRAGMA foreign_key_check(task_stage_attempts)')];
       if (broken.length > 0) throw new Error('任务阶段 Agent 迁移发现外键不完整，已回滚。');
       db.execute('INSERT INTO schema_migrations(migration_id, description, checksum, applied_at) VALUES (?, ?, ?, ?)', [
         migrationId,

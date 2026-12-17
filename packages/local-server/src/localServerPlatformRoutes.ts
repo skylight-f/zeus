@@ -524,6 +524,7 @@ export type LocalServerPlatformRouteDependencies = Record<string, any> & {
   /** Antigravity 会话和账号共用同一官方 ACP 进程。 */
   antigravityNativeCoordinator: ReturnType<typeof createPiNativeConversationCoordinator>;
   codeBuddyNativeCoordinator: ReturnType<typeof createPiNativeConversationCoordinator>;
+  doubaoNativeCoordinator: ReturnType<typeof createPiNativeConversationCoordinator>;
   conversationChoiceQueries: ConversationChoiceQueryApplication;
   conversationExecution: ConversationExecutionRepository;
   conversationExperts: ConversationExpertRepository;
@@ -737,6 +738,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     copilotNativeCoordinator,
     antigravityNativeCoordinator,
     codeBuddyNativeCoordinator,
+    doubaoNativeCoordinator,
     prepareConversationQueueReroute,
     prepareWorkManagementRuntimeStart,
     prepareWorkspaceGitCommand,
@@ -1594,6 +1596,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     },
     readCodeBuddyModels: () => codeBuddyNativeCoordinator.antigravityDriver?.readAvailableModels() ?? [],
     readAntigravityModels: () => antigravityNativeCoordinator.antigravityDriver?.readAvailableModels() ?? [],
+    readDoubaoModels: () => doubaoNativeCoordinator.antigravityDriver?.readAvailableModels() ?? [],
     copilotCatalog: {
       readAccount: () => copilotRuntimeManager.readAccount(),
       readModels: () => copilotRuntimeManager.readModels(),
@@ -2133,6 +2136,54 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     }
   });
   server.post('/api/codebuddy/account/cancel', async () => codeBuddyNativeCoordinator.antigravityDriver?.cancelLogin() ?? { status: 'unavailable', models: [] });
+  /** 豆包账号使用官方 CLI 扫码登录，Astra 只保存脱敏状态与当前模型目录。 */
+  server.get('/api/doubao/account', async () => doubaoNativeCoordinator.antigravityDriver?.readAccount() ?? { status: 'unavailable', models: [] });
+  const rememberDoubaoConnection = async (catalog: { status: string }): Promise<void> => {
+    if (catalog.status === 'ready' && settings.getJson('doubao.enabled') !== true) {
+      settings.setJson('doubao.enabled', true);
+      await db.save();
+    }
+  };
+  server.post('/api/doubao/account/refresh', async () => {
+    const driver = doubaoNativeCoordinator.antigravityDriver;
+    const catalog = await driver?.refreshAccount();
+    if (catalog) await rememberDoubaoConnection(catalog);
+    return catalog ?? { status: 'unavailable', models: [] };
+  });
+  server.post('/api/doubao/account/login', async () => {
+    const driver = doubaoNativeCoordinator.antigravityDriver;
+    if (!driver) return { status: 'unavailable', models: [] };
+    const catalog = driver.beginLogin();
+    void driver
+      .refreshAccount()
+      .then(rememberDoubaoConnection)
+      .catch(() => undefined);
+    return catalog;
+  });
+  server.post('/api/doubao/account/cancel', async () => doubaoNativeCoordinator.antigravityDriver?.cancelLogin() ?? { status: 'unavailable', models: [] });
+  server.post('/api/doubao/account/logout', async (_request, reply) => {
+    const driver = doubaoNativeCoordinator.antigravityDriver;
+    if (!driver) return reply.code(409).send({ error: 'ASTRA_DOUBAO_UNAVAILABLE' });
+    try {
+      const catalog = await driver.logoutAccount(async () => {
+        if (settings.getJson('doubao.enabled') === true) {
+          settings.setJson('doubao.enabled', false);
+          await db.save();
+        }
+      });
+      return catalog;
+    } catch (cause) {
+      if (cause && typeof cause === 'object' && 'code' in cause && cause.code === 'ASTRA_AGY_BUSY') return reply.code(409).send({ error: cause.code, message: cause instanceof Error ? cause.message : '' });
+      return reply.code(503).send({ error: 'ASTRA_DOUBAO_LOGOUT_FAILED', message: '暂时无法退出豆包账号，请重试。' });
+    }
+  });
+  if (settings.getJson('doubao.enabled') === true) {
+    server.addHook('onReady', async () => {
+      const driver = doubaoNativeCoordinator.antigravityDriver;
+      if (!driver) return;
+      void driver.refreshAccount().catch(() => undefined);
+    });
+  }
   if (settings.getJson('codebuddy.enabled') === true) {
     server.addHook('onReady', async () => {
       const driver = codeBuddyNativeCoordinator.antigravityDriver;
@@ -2145,7 +2196,8 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
         .catch(() => undefined);
     });
   }
-  const managedCoordinatorFor = (kind: ManagedAgentKind) => (kind === 'codebuddy' ? codeBuddyNativeCoordinator : kind === 'antigravity' ? antigravityNativeCoordinator : kind === 'copilot' ? copilotNativeCoordinator : piNativeCoordinator);
+  const managedCoordinatorFor = (kind: ManagedAgentKind) =>
+    kind === 'codebuddy' ? codeBuddyNativeCoordinator : kind === 'antigravity' ? antigravityNativeCoordinator : kind === 'doubao' ? doubaoNativeCoordinator : kind === 'copilot' ? copilotNativeCoordinator : piNativeCoordinator;
   /** 原生 app-server 与托管客户端共用产品队列和对话操作。 */
   const conversationCoordinatorFor = (kind: unknown) => (isManagedAgentKind(kind) ? managedCoordinatorFor(kind) : codexNativeCoordinator);
   registerAstraPluginRoutes({
@@ -3431,12 +3483,24 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
         preferredModel: snapshot.preferredModel,
         models: snapshot.models
           .filter((model) => model.available !== false)
-          .map((model) => ({
-            ref: model.id,
-            name: model.displayName?.trim() || model.model,
-            sourceName: model.sourceName,
-            agentKind: model.agentKind,
-          })),
+          .map((model) => {
+            /** 同一份会话目录同时提供运行引用与选择器展示所需身份。 */
+            const displayName = model.displayName?.trim() || model.model;
+            const speedLabel = model.speedLabel === 'high_speed' || model.speedLabel === 'flash' || model.speedLabel === 'turbo' || model.speedLabel === 'standard' ? model.speedLabel : undefined;
+            return {
+              ref: model.id,
+              id: model.id,
+              label: `${model.sourceName} · ${displayName}`,
+              name: displayName,
+              model: model.model,
+              displayName,
+              sourceId: model.sourceId,
+              sourceName: model.sourceName,
+              supports1MContext: model.supports1MContext,
+              ...(speedLabel ? { speedLabel } : {}),
+              agentKind: model.agentKind,
+            };
+          }),
       };
     },
     createProjectConversation: async ({ project, content, attachments, preset, operationIdentity }) => {
@@ -3934,7 +3998,10 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     },
   };
 
+  const automationTasks = new AutomationTaskRepository(db);
+  const automationRuns = new AutomationRunRepository(db);
   const imWechatService = new ImWechatService({
+    automations: { tasks: automationTasks, runs: automationRuns, submissions: conversationSubmissions, conversations, snapshot: conversationSnapshotV2 },
     language: () => platformMutableState.appShellSettings.appLanguage,
     repository: imRepository,
     secretStore,
@@ -3964,8 +4031,6 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
         appendAuditLog({ actorType: 'system', action: 'im.wechat.restore_failed', resourceType: 'wechat', payload: { error: redactSensitiveText(error instanceof Error ? error.message : String(error)).text.slice(0, 2_048) } }),
       );
   }
-  const automationTasks = new AutomationTaskRepository(db);
-  const automationRuns = new AutomationRunRepository(db);
   /** 自动化通知复用原执行仓库和事件连接，避免独立业务事实源。 */
   const automationNotifications = createAutomationNotificationService({
     db,
@@ -5375,6 +5440,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       await copilotNativeCoordinator.close();
       await antigravityNativeCoordinator.close();
       await codeBuddyNativeCoordinator.close();
+      await doubaoNativeCoordinator.close();
     } catch (error) {
       cleanupErrors.push(error);
     }

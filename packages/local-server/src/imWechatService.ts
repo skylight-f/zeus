@@ -1,4 +1,5 @@
 /** 微信（ClawBot / iLink）远程连接服务：扫码接入、长轮询收消息、接入现有对话与任务桥接。 */
+import { pushCode, pushState, wechatAutomationScope, type WechatAutomationOptions } from './wechatAutomation.js';
 import { describeUserFacingError, formatTaskManagementStatusLabel, type UserFacingErrorLanguage } from '@astra/shared';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
@@ -123,6 +124,7 @@ export class ImWechatService {
   constructor(
     private readonly options: {
       language?: () => UserFacingErrorLanguage;
+      automations: WechatAutomationOptions;
       repository: ImRepository;
       secretStore: SecretStore;
       telegramCommands: TelegramCommandApplication;
@@ -150,7 +152,7 @@ export class ImWechatService {
 
   notifyChange(event?: import('./index.js').AstraRealtimeEvent): void {
     if (!this.synchronizeNow) return;
-    if (event) {
+    if (event && !event.type.startsWith('automation.run.')) {
       if (!event.type.startsWith('conversation.') && !event.type.startsWith('task.') && !event.type.startsWith('codex.')) return;
       if (event.payload.projectId && event.payload.projectId !== this.watchedProjectId) return;
       if (event.payload.conversationId && event.payload.conversationId !== this.watchedConversationId) return;
@@ -429,7 +431,10 @@ export class ImWechatService {
     }
   }
 
-  async update(connectionId: string, input: { expectedRevision: number; projectId?: string; agentPreset?: ImAgentPresetRef; modelRef?: string | null; remoteApprovalEnabled?: boolean }): Promise<ImConnectionSnapshot> {
+  async update(
+    connectionId: string,
+    input: { expectedRevision: number; projectId?: string; agentPreset?: ImAgentPresetRef; modelRef?: string | null; automationPush?: { ruleId?: string; enabled: boolean }; remoteApprovalEnabled?: boolean },
+  ): Promise<ImConnectionSnapshot> {
     const connection = this.requireConnection(connectionId);
     const projectId = input.projectId ?? connection.projectId;
     const project = this.options.projects.getById(projectId);
@@ -461,13 +466,15 @@ export class ImWechatService {
       event: 'connection.updated',
       message: projectChanged
         ? '绑定项目已更新；已解除原会话绑定并重置默认智能体配置，将用于之后新建的会话和任务。'
-        : modelChanged
-          ? '微信会话默认模型已更新。'
-          : input.remoteApprovalEnabled === true
-            ? '用户已明确开启微信远程审批。'
-            : input.remoteApprovalEnabled === false
-              ? '微信远程审批已关闭。'
-              : 'Agent Preset 已更新；只影响之后创建的会话和任务推送。',
+        : input.automationPush
+          ? '微信自动化结果推送设置已更新。'
+          : modelChanged
+            ? '微信会话默认模型已更新。'
+            : input.remoteApprovalEnabled === true
+              ? '用户已明确开启微信远程审批。'
+              : input.remoteApprovalEnabled === false
+                ? '微信远程审批已关闭。'
+                : 'Agent Preset 已更新；只影响之后创建的会话和任务推送。',
       now: this.nowIso(),
     });
     await this.options.save();
@@ -651,7 +658,11 @@ export class ImWechatService {
     const connection = this.requireConnection(connectionId);
     if (message.messageType === 2) return;
     const updateIdentity =
-      message.id || stableIdentity('wechat_message', `${message.clientId ?? ''}:${message.fromUserId}:${message.items.map((item) => `${item.kind}:${item.text ?? item.voiceText ?? item.media?.encryptQueryParam ?? ''}`).join('|')}`);
+      message.id ||
+      stableIdentity(
+        'wechat_message',
+        `${message.clientId ?? ''}:${message.fromUserId}:${message.quotedText ?? ''}:${message.items.map((item) => `${item.kind}:${item.text ?? item.voiceText ?? item.media?.encryptQueryParam ?? ''}`).join('|')}`,
+      );
     const operationIdentity = stableIdentity('im_inbound', `${connection.id}:${updateIdentity}`);
     if (!this.options.repository.reserveInbound({ connectionId, updateId: updateIdentity, operationIdentity, now: this.nowIso() })) return;
     try {
@@ -792,8 +803,13 @@ export class ImWechatService {
   }
 
   private async handleTrustedMessage(connection: ImConnectionRecord, endpoint: ImTrustedEndpointRecord, message: WechatInboundMessage, operationIdentity: string): Promise<void> {
+    const plain = inboundText(message)
+      .trim()
+      .match(/^\/chat\s+([\s\S]+)$/iu);
+    if (plain) message = { ...message, items: [{ kind: 'text', text: plain[1]!, voiceText: null, media: null }] };
     const text = inboundText(message);
-    const command = parseImCommand(text);
+    if (!plain && (await this.replyToAutomation(connection, endpoint, message, text.trim(), operationIdentity))) return;
+    const command = plain ? null : parseImCommand(text);
     const pending = this.pendingTextActions.get(endpoint.id) ?? this.recoverPendingTextAction(connection, endpoint);
     if (command && pending) {
       this.clearPendingAction(connection, endpoint, pending);
@@ -934,7 +950,7 @@ export class ImWechatService {
     return undefined;
   }
 
-  private async handlePendingTextAction(connection: ImConnectionRecord, endpoint: ImTrustedEndpointRecord, message: WechatInboundMessage, pending: WechatPendingTextAction, operationIdentity: string): Promise<void> {
+  private async handlePendingTextAction(connection: ImConnectionRecord, endpoint: ImTrustedEndpointRecord, message: WechatInboundMessage, pending: WechatPendingTextAction, operationIdentity: string, automation = false): Promise<void> {
     const text = inboundText(message).trim();
     if (pending.kind === 'conversation_switch') {
       if (Date.now() - pending.createdAt > interactionLifetimeMs) {
@@ -987,7 +1003,7 @@ export class ImWechatService {
     if (pending.kind === 'approval') {
       const request = this.options.operations.getPendingRequest({ projectId: connection.projectId, conversationId: pending.conversationId, requestId: pending.requestId });
       if (!request || request.status !== 'pending' || interactionRevision(request.createdAt) !== pending.expectedRevision) {
-        this.pendingTextActions.delete(endpoint.id);
+        if (!automation) this.pendingTextActions.delete(endpoint.id);
         throw imError('ASTRA_IM_REQUEST_STALE', '请求已过期、已处理或 revision 已变化。', 409);
       }
       if (!connection.remoteApprovalEnabled) throw imError('ASTRA_IM_REMOTE_APPROVAL_DISABLED', '远程审批已经关闭。', 403);
@@ -1003,7 +1019,7 @@ export class ImWechatService {
             : { type: request.requestKind, decision };
       await this.options.operations.respondToRequest({ projectId: connection.projectId, conversationId: request.conversationId, requestId: request.id, response, operationIdentity });
       this.options.repository.consumeCapabilitiesForTarget({ connectionId: connection.id, endpointId: endpoint.id, targetKind: 'server_request', targetId: request.id, now: this.nowIso() });
-      this.pendingTextActions.delete(endpoint.id);
+      if (!automation) this.pendingTextActions.delete(endpoint.id);
       await this.sendTracked(
         connection,
         endpoint.providerChatId,
@@ -1015,7 +1031,7 @@ export class ImWechatService {
     if (pending.kind === 'request_user_input') {
       const request = this.options.operations.getPendingRequest({ projectId: connection.projectId, conversationId: pending.conversationId, requestId: pending.requestId });
       if (!request || request.status !== 'pending') {
-        this.pendingTextActions.delete(endpoint.id);
+        if (!automation) this.pendingTextActions.delete(endpoint.id);
         throw imError('ASTRA_IM_REQUEST_STALE', '请求已过期或已处理。', 409);
       }
       if (request.requestKind !== 'request_user_input' || request.containsSecret) throw imError('ASTRA_IM_REQUEST_STALE', '该输入请求不能通过微信回答。', 409);
@@ -1029,10 +1045,10 @@ export class ImWechatService {
       draft.answers[question.id] = answer;
       this.interactionDrafts.set(draftKey, draft);
       this.options.repository.consumeCapabilitiesForTarget({ connectionId: connection.id, endpointId: endpoint.id, targetKind: 'server_request', targetId: request.id, now: this.nowIso() });
-      this.pendingTextActions.delete(endpoint.id);
+      if (!automation) this.pendingTextActions.delete(endpoint.id);
       const nextIndex = parsed.questions.findIndex((candidate) => !draft.answers[candidate.id]?.length);
-      if (nextIndex < 0) await this.submitRequestUserInput(connection, endpoint, request, draft);
-      else await this.sendRequestQuestion(connection, endpoint, request, parsed.questions, nextIndex, draft, interactionRevision(request.createdAt));
+      if (nextIndex < 0) await this.submitRequestUserInput(connection, endpoint, request, draft, automation);
+      else if (!automation) await this.sendRequestQuestion(connection, endpoint, request, parsed.questions, nextIndex, draft, interactionRevision(request.createdAt));
       return;
     }
     if (pending.kind === 'plan_decision') {
@@ -1150,6 +1166,142 @@ export class ImWechatService {
     ].join('\n');
   }
 
+  /** 只有已送达且仍对应原问题的消息才能接受直接回复。 */
+  private automationMessages(connection: ImConnectionRecord, endpoint: ImTrustedEndpointRecord, promptsOnly = false) {
+    const { automations, repository, operations } = this.options;
+    const scope = wechatAutomationScope(automations, repository, connection);
+    const messages = [];
+    for (const source of scope.pending(endpoint)) {
+      const state = pushState(automations, repository, scope, source);
+      if (!state) continue;
+      const { run, conversation, turn, status, name } = state;
+      const entry = (phase: string, body: string, action?: WechatPendingTextAction) => {
+        const code = pushCode(endpoint.id, source, phase);
+        return { source, code, phase, name, body, action, conversation, sent: repository.pushReceipt(endpoint.id, code), status };
+      };
+      if (status !== 'waiting_input') {
+        if (promptsOnly) continue;
+        const phase = source.operation ? 'finished' : status;
+        if (repository.pushReceipt(endpoint.id, pushCode(endpoint.id, source, phase))) continue;
+        const answer = status === 'succeeded' && conversation && turn ? automations.snapshot.readAutomationReply(conversation.id, turn.id) : '';
+        messages.push(entry(phase, answer || (!source.operation && run.errorMessage) || '请在 Astra 查看执行详情。'));
+        continue;
+      }
+      if (!conversation) continue;
+      const conversationId = conversation.id;
+      const requests = operations.listPendingRequests({ projectId: conversation.projectId, conversationId }).filter((r) => turn && r.turnId && (r.turnId === turn.id || r.turnId === turn.provider));
+      if (!requests.length) messages.push(entry('paused', '请在 Astra 查看并恢复本轮执行。'));
+      for (const request of requests) {
+        const key = 'request:' + request.id + ':' + request.createdAt;
+        const payload = parseJsonRecord(request.payloadJson);
+        if (request.containsSecret || (request.expiresAt && request.expiresAt <= this.nowIso())) {
+          messages.push(entry(key, '请求涉及敏感信息或已过期，请在 Astra 处理。'));
+        } else if (request.requestKind === 'request_user_input') {
+          const parsed = parseCanonicalRequestUserInputQuestions(payload);
+          if (!parsed.ok || parsed.questions.some((q) => q.isSecret)) {
+            messages.push(entry(key, '这个问题需要在 Astra 中回答。'));
+            continue;
+          }
+          const draft = this.interactionDrafts.get(interactionDraftKey(connection.id, endpoint.id, request.id));
+          const questionIndex = parsed.questions.findIndex((q) => !draft?.answers[q.id]?.length);
+          const q = parsed.questions[questionIndex];
+          if (!q) continue;
+          const body = [q.header, q.question, ...(q.options ?? []).map((opt, i) => `${i + 1}. ${opt.label} ${opt.description ?? ''}`), q.multiple ? '可回复多个序号，用逗号分隔。' : ''].filter(Boolean).join('\n');
+          messages.push(entry(key + ':' + questionIndex, body, { kind: 'request_user_input', conversationId, requestId: request.id, questionIndex, questionId: q.id }));
+        } else if (connection.remoteApprovalEnabled) {
+          const allow = (request.requestKind === 'command' || request.requestKind === 'file') && approvalDecisionAdvertised(payload, 'accept');
+          messages.push(
+            entry(key + ':approval', approvalDetail(request.requestKind, payload, this.options.redactSensitiveText) + (allow ? '\n回复「允许」批准一次或「拒绝」。' : '\n仅支持回复「拒绝」。'), {
+              kind: 'approval',
+              conversationId,
+              requestId: request.id,
+              expectedRevision: interactionRevision(request.createdAt),
+            }),
+          );
+        } else messages.push(entry(key, '远程审批未开启，请在 Astra 处理。'));
+      }
+    }
+    return messages;
+  }
+
+  private async pushAutomations(connection: ImConnectionRecord, endpoint: ImTrustedEndpointRecord) {
+    const { repository } = this.options;
+    const labels: Record<string, string> = { succeeded: '已完成', failed: '执行失败', cancelled: '已取消', blocked: '执行受阻', outcome_unknown: '结果未知', awaiting_review: '待验收', waiting_input: '等待回复' };
+    for (const msg of this.automationMessages(connection, endpoint)) {
+      if (msg.sent) continue;
+      const { source, code, phase, conversation } = msg;
+      const current = repository.getConnection(connection.id);
+      if (!current || current.state !== 'active' || current.revision !== connection.revision || repository.getTrustedEndpoint(connection.id)?.id !== endpoint.id) return;
+      const replyable = msg.action || (conversation && ['succeeded', 'failed'].includes(msg.status));
+      const time = new Date(source.changed).toLocaleString(this.options.language?.() ?? 'zh-CN', { dateStyle: 'short', timeStyle: 'short' });
+      const header = `【自动化 #${code}】${this.options.redactSensitiveText(msg.name).text} · ${labels[msg.status]}\n${time}`;
+      const hint = replyable ? `\n引用本消息或回复 #${code} 指令` : '';
+      const body = this.options.redactSensitiveText(msg.body).text;
+      const text = header + '\n' + body + hint;
+      const identity = stableIdentity('wechat_automation', endpoint.id + ':' + code);
+      const long = [...text].length > wechatLongMessageLimit;
+      await this.sendTracked(connection, endpoint.providerChatId, long ? takeCodePoints(header + '\n' + body, 2600) + '…\n完整内容请在 Astra 查看。' + hint : text, identity);
+      // 文本已送达即可回复，附件失败不应阻断后续运行。
+      repository.recordPush(endpoint.id, code, source.runId, source.operation, phase, this.nowIso());
+      await this.options.save();
+      if (long && conversation && msg.status === 'succeeded' && repository.getConnection(connection.id)?.revision === connection.revision) {
+        const path = await this.materializeLongReply(connection, conversation.id, { id: code, text: body, sequence: 0, resources: [], resourceFailures: 0 });
+        await this.sendTrackedFile(connection, endpoint.providerChatId, { id: code, displayName: 'astra-' + code + '.md', mime: 'text/markdown', localPath: path }, identity + ':file');
+      }
+    }
+  }
+
+  private async replyToAutomation(connection: ImConnectionRecord, endpoint: ImTrustedEndpointRecord, message: WechatInboundMessage, text: string, operation: string) {
+    const quote = message.quotedText?.match(/【自动化 #([A-F0-9]{10})】/iu)?.[1];
+    const prefix = text.match(/^#([A-F0-9]{10})(?:\s+|$)/iu);
+    const code = (quote ?? prefix?.[1])?.toUpperCase();
+    const content = text.slice(prefix?.[0].length ?? 0).trim();
+    const { repository, automations, operations } = this.options;
+    const stale = () => imError('ASTRA_IM_AUTOMATION_STALE', '这条自动化消息已失效或无法继续，请查看最新推送。', 409);
+    if (quote && prefix && code !== prefix[1]?.toUpperCase()) throw stale();
+    if (!code) {
+      if (message.quotedText?.includes('【自动化') || /^#[a-f0-9]{6,}/iu.test(text)) throw stale();
+      if (text.startsWith('/') || message.quotedText || !content) return false;
+    }
+    const prompts = this.automationMessages(connection, endpoint, true).filter((m) => m.sent && m.action);
+    if (!code && !prompts.length) return false;
+    if (!code && (this.pendingTextActions.has(endpoint.id) || this.recoverPendingTextAction(connection, endpoint))) {
+      await this.sendTracked(connection, endpoint.providerChatId, '普通对话和自动化都有待处理的交互。请使用「#编号 答案」回答自动化，或用「/chat 答案」回复普通对话。', operation + ':choose');
+      return true;
+    }
+    if (!code && prompts.length > 1) {
+      await this.sendTracked(
+        connection,
+        endpoint.providerChatId,
+        '请引用待回答的消息，或用「#编号 答案」指定自动化：\n' + prompts.map((p) => '#' + p.code + ' ' + this.options.redactSensitiveText(p.name).text).join('\n'),
+        operation + ':choose',
+      );
+      return true;
+    }
+    if (!content || message.items.some((item) => item.media && item.kind !== 'voice')) throw imError('ASTRA_IM_AUTOMATION_TEXT', '请用文字回复自动化消息。', 400);
+    const prompt = code ? prompts.find((m) => m.code === code) : prompts[0];
+    if (prompt?.action && prompt.conversation) {
+      const reply = { ...message, items: [{ kind: 'text' as const, text: content, voiceText: null, media: null }] };
+      await this.handlePendingTextAction({ ...connection, projectId: prompt.conversation.projectId }, endpoint, reply, prompt.action, operation, true);
+      this.notifyChange();
+      return true;
+    }
+    const receipt = code && repository.pushReceipt(endpoint.id, code);
+    if (!receipt || !['finished', 'succeeded', 'failed'].includes(receipt.phase)) throw stale();
+    const target = wechatAutomationScope(automations, repository, connection).resolve(receipt.runId, receipt.sentAt);
+    if (!target?.conversation || (!receipt.operation && target.run.status !== receipt.phase)) throw stale();
+    const { conversation, run } = target;
+    const latest = repository.latestSubmission(conversation.id);
+    if (!latest || (receipt.operation ? latest.operation !== receipt.operation : latest.id !== run.submissionId) || operations.listPendingRequests({ projectId: conversation.projectId, conversationId: conversation.id }).length)
+      throw stale();
+    repository.watchFollowup(endpoint.id, operation, run.id, this.nowIso());
+    await this.options.save();
+    const current = repository.getConnection(connection.id);
+    if (current?.state !== 'active' || current.revision !== connection.revision || repository.getTrustedEndpoint(connection.id)?.id !== endpoint.id || repository.latestSubmission(conversation.id)?.id !== latest.id) throw stale();
+    await operations.sendConversationMessage({ projectId: conversation.projectId, conversationId: conversation.id, content, attachments: [], delivery: 'queue', operationIdentity: operation });
+    this.notifyChange();
+    return true;
+  }
   private async synchronizeConnection(connectionId: string): Promise<void> {
     const connection = this.requireConnection(connectionId);
     if (connection.state !== 'active') return;
@@ -1173,6 +1325,7 @@ export class ImWechatService {
     );
     if (binding?.taskId) subscribedTaskIds.add(binding.taskId);
     for (const taskId of subscribedTaskIds) await this.synchronizeTaskNotifications(connection, endpoint, taskId);
+    await this.pushAutomations(connection, endpoint);
   }
 
   private async synchronizeTaskNotifications(connection: ImConnectionRecord, endpoint: ImTrustedEndpointRecord, taskId: string): Promise<void> {
@@ -1347,7 +1500,7 @@ export class ImWechatService {
     await this.options.save();
   }
 
-  private async submitRequestUserInput(connection: ImConnectionRecord, endpoint: ImTrustedEndpointRecord, request: AstraConversationServerRequestRecord, draft: ImInteractionDraft): Promise<void> {
+  private async submitRequestUserInput(connection: ImConnectionRecord, endpoint: ImTrustedEndpointRecord, request: AstraConversationServerRequestRecord, draft: ImInteractionDraft, automation = false): Promise<void> {
     await this.options.operations.respondToRequest({
       projectId: connection.projectId,
       conversationId: request.conversationId,
@@ -1357,7 +1510,7 @@ export class ImWechatService {
     });
     this.options.repository.consumeCapabilitiesForTarget({ connectionId: connection.id, endpointId: endpoint.id, targetKind: 'server_request', targetId: request.id, now: this.nowIso() });
     this.interactionDrafts.delete(interactionDraftKey(connection.id, endpoint.id, request.id));
-    this.pendingTextActions.delete(endpoint.id);
+    if (!automation) this.pendingTextActions.delete(endpoint.id);
     await this.sendTracked(connection, endpoint.providerChatId, this.text('回答已发送。', 'Answer sent.'), stableIdentity('im_request_response_ack', request.id));
   }
 
@@ -1729,6 +1882,7 @@ export class ImWechatService {
       agentPreset: record.agentPreset,
       agentPresetName: presetName,
       modelRef: record.modelRef,
+      automationPush: wechatAutomationScope(this.options.automations, this.options.repository, record).settings(),
       remoteApprovalEnabled: record.remoteApprovalEnabled,
       state: record.state,
       bot: { idMasked: maskProviderId(record.botId), username: record.botUsername, displayName: record.botDisplayName },
@@ -1859,6 +2013,9 @@ function helpText(language: UserFacingErrorLanguage): string {
     imText(language, '/steer <消息> — 补充当前请求', '/steer <message> — Add instructions to the current request'),
     imText(language, '/stop — 停止当前处理', '/stop — Stop the current work'),
     imText(language, '/continue — 检查并恢复当前对话', '/continue — Check and restore the current conversation'),
+    '',
+    imText(language, '自动化', 'Automations'),
+    imText(language, '引用自动化消息或发送「#编号 指令」继续执行。只有一个待回答问题时可直接回复。', 'Quote an automation message or send #code and instructions. Reply directly to a single pending question.'),
     '',
     imText(language, '任务', 'Tasks'),
     imText(language, '/tasks [页码] — 查看未完成任务', '/tasks [page] — Browse unfinished tasks'),
@@ -2097,7 +2254,7 @@ function boundedError(error: unknown, redactor: (value: string) => { text: strin
 }
 
 function isImModelAgentKind(value: string | null | undefined): value is ImModelAgentKind {
-  return value === 'codex' || value === 'pi' || value === 'copilot' || value === 'antigravity' || value === 'codebuddy';
+  return value === 'codex' || value === 'pi' || value === 'copilot' || value === 'antigravity' || value === 'codebuddy' || value === 'doubao';
 }
 
 function errorCode(error: unknown): string {

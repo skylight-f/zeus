@@ -3,7 +3,7 @@
  * Telegram 服务已移除；保留文件名与导出名是为了不改动微信 IM 已落库的命令标识与错误码。
  */
 import { createHash } from 'node:crypto';
-import type { ImAgentPresetRef, ImSettingsSnapshot } from '@astra/shared';
+import type { ImAgentPresetRef, ImSettingsSnapshot, InputSuggestionModelOption } from '@astra/shared';
 import type { AstraConversationPlanActionRecord, AstraConversationRecord, AstraConversationServerRequestRecord, AstraProjectRecord, AstraTaskRecord } from '@astra/storage';
 
 export const imChannels: ImSettingsSnapshot['channels'] = [
@@ -24,12 +24,12 @@ interface ImTaskManagementStatusOption {
   terminal: boolean;
 }
 
-export type ImModelAgentKind = 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy';
+export type ImModelAgentKind = 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy' | 'doubao';
 
-export interface ImModelOption {
+/** 携带会话目录身份，供设置页复用同一套模型选择器与供应商图标。 */
+export interface ImModelOption extends InputSuggestionModelOption {
   ref: string;
   name: string;
-  sourceName: string;
   agentKind: ImModelAgentKind;
 }
 

@@ -1,13 +1,13 @@
 import type { TokenUsageBreakdown } from '@astra/shared';
 
-export type AgentKind = 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy' | 'claude';
+export type AgentKind = 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy' | 'doubao' | 'claude';
 
 /** 会话由 Astra 的托管运行时编排持久派发。 */
-export type ManagedAgentKind = Extract<AgentKind, 'pi' | 'copilot' | 'antigravity' | 'codebuddy'>;
+export type ManagedAgentKind = Extract<AgentKind, 'pi' | 'copilot' | 'antigravity' | 'codebuddy' | 'doubao'>;
 
 /** 将托管 Provider 和 app-server/legacy Provider 的路由分开。 */
-export function isAcpAgentKind(kind: unknown): kind is 'antigravity' | 'codebuddy' {
-  return kind === 'antigravity' || kind === 'codebuddy';
+export function isAcpAgentKind(kind: unknown): kind is 'antigravity' | 'codebuddy' | 'doubao' {
+  return kind === 'antigravity' || kind === 'codebuddy' || kind === 'doubao';
 }
 
 export function isManagedAgentKind(kind: unknown): kind is ManagedAgentKind {

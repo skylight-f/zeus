@@ -122,6 +122,8 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
     recoverInterruptedRuns();
   }
 
+  options.server.get('/api/commands', async () => definitions.listAll());
+
   options.server.get('/api/commands/global', async () => definitions.listGlobal());
 
   options.server.post('/api/commands/global', async (request: FastifyRequest<{ Body: CommandCenterMutationRequest<CommandDefinitionInput> }>, reply) => runCommandRoute(reply, () => createDefinition('global', null, request.body, reply)));

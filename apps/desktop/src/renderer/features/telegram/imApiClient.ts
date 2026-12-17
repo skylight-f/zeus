@@ -1,3 +1,4 @@
+import type { InputSuggestionModelOption } from '@astra/shared';
 import type {
   CreateWechatImConnectionInput,
   ImConnectionSnapshot,
@@ -13,7 +14,7 @@ import { buildImCommandRequest, imClientCommandTypes } from './imCommandClient.j
 
 export interface ImApiClient {
   loadImSettings: () => Promise<ImSettingsSnapshot>;
-  loadWechatModels: (projectId: string) => Promise<{ preferredModel: string | null; models: Array<{ ref: string; name: string; sourceName: string }> }>;
+  loadWechatModels: (projectId: string) => Promise<{ preferredModel: string | null; models: Array<InputSuggestionModelOption & { ref: string; name: string }> }>;
   loadImOptions: () => Promise<ImProjectSelectionOption[]>;
   createWechatImConnection: (input: CreateWechatImConnectionInput) => Promise<ImWechatLoginSessionSnapshot>;
   loadWechatImLogin: () => Promise<{ login: ImWechatLoginSessionSnapshot | null }>;

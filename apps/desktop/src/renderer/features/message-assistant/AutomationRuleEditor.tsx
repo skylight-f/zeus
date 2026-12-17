@@ -314,9 +314,7 @@ export function AutomationRuleEditor({
                 />
                 {actionErrors.get(action.id) && <small className="ma-rule-field-error">{actionErrors.get(action.id)}</small>}
                 <small className="ma-rule-field-hint">
-                  {zh
-                    ? '命中后按字段映射插入一条记录；写入使用幂等 token，结果未知时不会自动重发，可在时间线查看写入状态。'
-                    : 'Inserts one record using the field mappings. Ambiguous writes are never replayed automatically; check status in the timeline.'}
+                  {zh ? '每次命中新增一条记录。写入结果未知时不会自动重试，可在时间线查看状态。' : 'Inserts one record using the field mappings. Ambiguous writes are never replayed automatically; check status in the timeline.'}
                 </small>
               </div>
             ),

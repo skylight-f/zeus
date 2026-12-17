@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import type { MessageEntry, MessageHistory, MessageThread, ReplyTarget } from '@astra/shared';
 import type { MessageAssistantApiClient } from './messageAssistantApiClient.js';
 import { Button } from '../../ui/Button.js';
@@ -37,6 +37,9 @@ export function MessageTimeline({ client, item, zh, replyTarget, onPickTarget, o
   const revision = useRef(0);
   const box = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
+  const [locating, setLocating] = useState(false);
+  const todoRow = useRef<HTMLDivElement>(null);
+  const latestTodo = history?.entries.findLast((entry) => !entry.delivery && entry.analysis && entry.analysis.priority !== 'ignore');
   const scroll = useRef<'bottom' | number | null>('bottom');
   const { id, lastSequence } = item;
   const deliveryLabels = messageDeliveryLabels(zh);
@@ -132,18 +135,41 @@ export function MessageTimeline({ client, item, zh, replyTarget, onPickTarget, o
     if (body.current) observer.observe(body.current);
     return () => observer.disconnect();
   }, []);
-  async function earlier() {
+  const earlier = useCallback(async () => {
+    if (!history?.more) return;
     const token = revision.current;
     try {
-      const page = await client.loadMessageHistory(id, history?.entries[0]?.sequence);
-      if (token !== revision.current || !history) return;
+      const page = await client.loadMessageHistory(id, history.entries[0]?.sequence);
+      if (token !== revision.current) return;
       scroll.current = box.current?.scrollHeight ?? 0;
       setHistory({ entries: [...page.entries, ...history.entries], more: page.more, automations: page.automations ?? history.automations });
       setError(false);
     } catch {
-      setError(true);
+      if (token === revision.current) setError(true);
     }
-  }
+  }, [client, id, history]);
+  useEffect(() => {
+    if (!locating) return;
+    if (!item.todoCount || error) {
+      setLocating(false);
+      return;
+    }
+    if (!history) return;
+    const row = todoRow.current;
+    if (!row && history.more) {
+      void earlier();
+      return;
+    }
+    setLocating(false);
+    if (!row) return;
+    scroll.current = null;
+    const analysis = row.querySelector('.ma-message-analysis');
+    const target = analysis && row.offsetHeight > (box.current?.clientHeight ?? 0) ? analysis : row;
+    target.scrollIntoView({ block: 'center', inline: 'nearest' });
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      (analysis ?? row).animate([{ backgroundColor: 'var(--ma-soft)' }, { backgroundColor: 'transparent' }], 1500);
+    }
+  }, [locating, item.todoCount, error, history, earlier]);
   function escapeSelection(event: React.KeyboardEvent) {
     if ((selected || preparing) && event.key === 'Escape') {
       event.stopPropagation();
@@ -168,7 +194,20 @@ export function MessageTimeline({ client, item, zh, replyTarget, onPickTarget, o
             {item.analysisState === 'working' || item.analysisState === 'waiting' ? (
               <small>{zh ? '分析中…' : 'Analyzing…'}</small>
             ) : item.todoCount > 0 ? (
-              <small data-need="todo">{zh ? `需处理 · ${item.todoCount} 条消息` : `To do · ${item.todoCount} message${item.todoCount === 1 ? '' : 's'}`}</small>
+              <Button
+                unstyled
+                type="button"
+                className="ma-priority-toggle ma-jump-todo"
+                title={zh ? '定位到最近一条需处理的消息' : 'Jump to the latest to-do message'}
+                disabled={locating}
+                onClick={() => {
+                  if (error && !history) setRetry((v) => v + 1);
+                  setError(false);
+                  setLocating(true);
+                }}
+              >
+                {zh ? `需处理 · ${item.todoCount} 条消息` : `To do · ${item.todoCount} message${item.todoCount === 1 ? '' : 's'}`}
+              </Button>
             ) : item.analysis ? (
               <small data-need="none">
                 {zh ? '无需处理' : 'No action'}
@@ -208,7 +247,7 @@ export function MessageTimeline({ client, item, zh, replyTarget, onPickTarget, o
         }}
       >
         {history?.more && (
-          <Button size="compact" onClick={earlier}>
+          <Button size="compact" disabled={locating} onClick={earlier}>
             {zh ? '查看更早消息' : 'Earlier messages'}
           </Button>
         )}
@@ -227,6 +266,7 @@ export function MessageTimeline({ client, item, zh, replyTarget, onPickTarget, o
             return (
               <div
                 key={entry.sequence}
+                ref={entry === latestTodo ? todoRow : undefined}
                 className={entry.delivery ? 'ma-outgoing' : 'ma-incoming'}
                 data-selected={selected?.has(entry.sequence)}
                 data-reply-target={!entry.delivery && replyTarget?.sequence === entry.sequence ? 'true' : undefined}

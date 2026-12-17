@@ -1260,6 +1260,7 @@ function providerRoleLabel(item: NativeSessionItemBuffer, role: ThreadItemRole, 
   if (agentKind === 'pi') return 'Pi';
   if (agentKind === 'copilot') return 'GitHub Copilot';
   if (agentKind === 'codebuddy') return 'CodeBuddy';
+  if (agentKind === 'doubao') return '豆包';
   if (agentKind === 'antigravity') return 'Google Antigravity';
   if (agentKind === 'claude') return 'Claude';
   if (agentKind === 'codex') return 'Codex';

@@ -108,6 +108,12 @@ export interface CodexRuntimeUpdateProgress {
 export interface CodexApiClient {
   /** 读取 agy 已观察到的 CodeBuddy 账号状态。 */
   loadCodeBuddyAccount: () => Promise<AntigravityAccountCatalog>;
+  /** 豆包账号与模型状态；扫码登录仍由官方 CLI 完成。 */
+  loadDoubaoAccount: () => Promise<AntigravityAccountCatalog>;
+  refreshDoubaoAccount: () => Promise<AntigravityAccountCatalog>;
+  startDoubaoLogin: () => Promise<AntigravityAccountCatalog>;
+  cancelDoubaoLogin: () => Promise<AntigravityAccountCatalog>;
+  logoutDoubaoAccount: () => Promise<AntigravityAccountCatalog>;
   refreshCodeBuddyAccount: () => Promise<AntigravityAccountCatalog>;
   /** 通过官方 CLI 浏览器授权登录当前或新账号。 */
   startCodeBuddyLogin: (input?: { newAccount?: boolean; methodId?: string }) => Promise<AntigravityAccountCatalog>;
@@ -271,6 +277,11 @@ export function createCodexApiClient(transport: LocalApiTransport): CodexApiClie
     startCodeBuddyLogin: (input) => transport.request<AntigravityAccountCatalog>('/api/codebuddy/account/login', { method: 'POST', body: JSON.stringify(input ?? {}) }),
     switchCodeBuddyAccount: (accountId) => transport.request<AntigravityAccountCatalog>('/api/codebuddy/account/switch', { method: 'POST', body: JSON.stringify({ accountId }) }),
     cancelCodeBuddyLogin: () => transport.request<AntigravityAccountCatalog>('/api/codebuddy/account/cancel', { method: 'POST', body: '{}' }),
+    loadDoubaoAccount: () => transport.request<AntigravityAccountCatalog>('/api/doubao/account'),
+    refreshDoubaoAccount: () => transport.request<AntigravityAccountCatalog>('/api/doubao/account/refresh', { method: 'POST', body: '{}' }),
+    startDoubaoLogin: () => transport.request<AntigravityAccountCatalog>('/api/doubao/account/login', { method: 'POST', body: '{}' }),
+    cancelDoubaoLogin: () => transport.request<AntigravityAccountCatalog>('/api/doubao/account/cancel', { method: 'POST', body: '{}' }),
+    logoutDoubaoAccount: () => transport.request<AntigravityAccountCatalog>('/api/doubao/account/logout', { method: 'POST', body: '{}' }),
     loadWorkBuddyAccount: () => transport.request<WorkBuddyAccountSnapshot>('/api/workbuddy/account'),
     checkInWorkBuddy: (accountId) => transport.request<WorkBuddyCheckinResponse>('/api/workbuddy/account/checkin', { method: 'POST', body: JSON.stringify(accountId ? { accountId } : {}) }),
     setWorkBuddyAutoCheckin: (enabled) => transport.request<WorkBuddyAutoCheckinResponse>('/api/workbuddy/account/auto-checkin', { method: 'POST', body: JSON.stringify({ enabled }) }),

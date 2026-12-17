@@ -907,7 +907,7 @@
 
 /* 队列删除是破坏性操作，静止状态也直接使用危险色。 */
 .session-codex-parity-v1 .session-queued-thread-actions .session-queued-thread-delete {
-  color: var(--session-danger);
+  color: var(--astra-danger-accent);
 }
 
 .session-codex-parity-v1 .session-queued-thread-actions button:hover:not(:disabled):not([aria-disabled='true']),
@@ -918,7 +918,7 @@
 
 .session-codex-parity-v1 .session-queued-thread-actions .session-queued-thread-delete:hover:not(:disabled):not([aria-disabled='true']),
 .session-codex-parity-v1 .session-queued-thread-actions .session-queued-thread-delete:focus-visible:not(:disabled) {
-  color: var(--session-danger);
+  color: var(--astra-danger-accent);
 }
 
 .session-codex-parity-v1 .session-queued-thread-actions button:focus-visible {
@@ -1295,8 +1295,8 @@
 
 /* 删除操作在鼠标悬停和键盘聚焦时使用同一危险色反馈。 */
 .session-codex-parity-v1 .session-queued-message-actions .session-queued-message-delete:is(:hover, :focus-visible):not(:disabled, [aria-disabled='true']) {
-  background: color-mix(in srgb, var(--session-danger) 9%, transparent);
-  color: var(--session-danger);
+  background: color-mix(in srgb, var(--astra-danger-accent) 9%, transparent);
+  color: var(--astra-danger-accent);
 }
 
 .session-codex-parity-v1 .session-queued-message-actions button:focus-visible,
@@ -2177,7 +2177,7 @@
   margin: 16px 0;
   padding: 12px;
   border-radius: 12px;
-  background: rgb(205 72 72 / 9%);
+  background: color-mix(in srgb, var(--astra-danger-accent) 9%, transparent);
 }
 .session-goal-clear-confirm strong,
 .session-goal-clear-confirm p {
@@ -2586,7 +2586,7 @@
 
 .session-codex-parity-v1 .session-code-comment-panel button.is-delete,
 .session-codex-parity-v1 .session-saved-code-comment button:last-child {
-  color: var(--session-danger);
+  color: var(--astra-danger-accent);
 }
 
 .session-codex-parity-v1 .session-code-comment-panel button:disabled {
@@ -6481,7 +6481,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
 
 /* 完全访问沿用权限选择器的警示语义，说明由标题旁图标展开。 */
 .session-codex-parity-v1 .session-approval-grant-menu button[data-danger] {
-  color: var(--astra-danger-text);
+  color: var(--astra-danger-accent);
 }
 
 .session-codex-parity-v1 .session-rui-question {
@@ -8445,6 +8445,10 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   padding: 0;
 }
 
+.session-codex-parity-v1 .session-new-conversation-workspace .session-browser-toggle {
+  align-self: flex-start;
+}
+
 .session-codex-parity-v1 .session-browser-toggle:hover:not(:disabled):not([aria-disabled='true']),
 .session-codex-parity-v1 .session-browser-toggle.selected {
   background: var(--session-control-hover);
@@ -8839,7 +8843,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
 }
 
 .session-codex-parity-v1 .browser-comment-delete:hover:not(:disabled):not([aria-disabled='true']) {
-  color: var(--session-danger);
+  color: var(--astra-danger-accent);
 }
 
 @media (max-width: 760px) {
@@ -11703,7 +11707,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
 
 .macos-ai-app .session-permission-dialog-header > svg {
   block-size: 27px;
-  color: var(--astra-danger-text);
+  color: var(--astra-danger-accent);
   flex: 0 0 auto;
   inline-size: 27px;
 }
@@ -12441,10 +12445,10 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   --session-composer-trigger-color: var(--astra-brand-text);
 }
 
-/* 完全访问沿用确认弹窗的警示色，由通用触发器读取，避免悬停或展开时被中性色覆盖。 */
+/* 完全访问使用警示强调色，由通用触发器读取，避免悬停或展开时被中性色覆盖。 */
 .session-codex-parity-v1 .session-permission-dropdown[data-value='full-access'] {
-  --session-composer-trigger-color: var(--astra-danger-text);
-  --session-composer-trigger-active-bg: color-mix(in srgb, var(--astra-danger-text) 10%, transparent);
+  --session-composer-trigger-color: var(--astra-danger-accent);
+  --session-composer-trigger-active-bg: color-mix(in srgb, var(--astra-danger-accent) 10%, transparent);
 }
 
 /* 菜单通过共享浮层渲染；副标题统一弱化，仅完全访问的标题、勾选和交互底色带警示语义。 */
@@ -12463,9 +12467,9 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 }
 
 .macos-ai-app .session-permission-popover .astra-select-option[data-value='full-access'] {
-  --astra-product-text: var(--astra-danger-text);
-  --astra-select-check: var(--astra-danger-text);
-  --astra-select-option-hover-bg: color-mix(in srgb, var(--astra-danger-text) 10%, transparent);
+  --astra-product-text: var(--astra-danger-accent);
+  --astra-select-check: var(--astra-danger-accent);
+  --astra-select-option-hover-bg: color-mix(in srgb, var(--astra-danger-accent) 10%, transparent);
 }
 
 .session-codex-parity-v1 .session-collaboration-mode {
@@ -13728,7 +13732,7 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
 
 /* 删除会话的危险菜单项，与归档等操作区分 */
 .conversation-context-menu .conversation-context-menu-danger {
-  color: var(--danger-color, #d13438);
+  color: var(--astra-danger-accent);
 }
 
 .conversation-rename-dialog-body p {

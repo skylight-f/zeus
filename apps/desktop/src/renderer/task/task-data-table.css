@@ -54,7 +54,7 @@
 
 .task-data-table .task-table-row-action-delete:is(:hover, :focus-visible):enabled {
   background: var(--astra-danger-bg);
-  color: var(--astra-danger-text);
+  color: var(--astra-danger-accent);
 }
 
 .task-data-table .task-table-row-action:focus-visible {

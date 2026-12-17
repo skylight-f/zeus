@@ -39,6 +39,7 @@ export * from './im.js';
 export * from './messageAssistant.js';
 export * from './skillIdentity.js';
 export * from './userFacingError.js';
+export * from './releaseNotes.js';
 export * from './networkProxy.js';
 export * from './globalAgentSettings.js';
 export * from './contextCapacity.js';

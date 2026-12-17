@@ -312,11 +312,11 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
   const runtimeKind = options.runtimeKind ?? 'pi';
   if (runtimeKind === 'copilot' && !options.copilotRuntimeManager) throw new Error('Copilot SDK 会话缺少托管运行时。');
   /** 记录真实的原生协议来源。 */
-  const messageSource = runtimeKind === 'codebuddy' ? 'codebuddy_acp' : runtimeKind === 'antigravity' ? 'antigravity_acp' : runtimeKind === 'copilot' ? 'copilot_sdk' : 'pi_sdk';
+  const messageSource = runtimeKind === 'codebuddy' ? 'codebuddy_acp' : runtimeKind === 'antigravity' ? 'antigravity_acp' : runtimeKind === 'doubao' ? 'doubao_acp' : runtimeKind === 'copilot' ? 'copilot_sdk' : 'pi_sdk';
   /** 身份和版本均来自当前原生运行时。 */
   const protocolVersion = isAcpAgentKind(runtimeKind) ? 'acp' : runtimeKind === 'copilot' ? 'copilot-sdk' : piRuntimeWorkerProtocolVersion;
   /** 托管模型在响应与会话列表中显示的供应商。 */
-  const providerName = runtimeKind === 'codebuddy' ? 'CodeBuddy' : runtimeKind === 'antigravity' ? 'Google Antigravity' : runtimeKind === 'copilot' ? 'GitHub Copilot' : 'Pi';
+  const providerName = runtimeKind === 'codebuddy' ? 'CodeBuddy' : runtimeKind === 'antigravity' ? 'Google Antigravity' : runtimeKind === 'doubao' ? '豆包' : runtimeKind === 'copilot' ? 'GitHub Copilot' : 'Pi';
   /** Provider ID 不借用 Pi 的模型连接身份。 */
   const managedProviderId = (sourceId: string | null): string => (runtimeKind === 'pi' ? `pi:${sourceId ?? 'custom'}` : runtimeKind);
   /** Pi 的实时增量与完成消息共用同一来源说明，避免显示阶段切换时身份漂移。 */
@@ -591,11 +591,12 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
   /** 将模型配置投影为运行诊断使用的协议、实际认证方式与端点。 */
   function adapterRouteForModel(model: AgentModelIdentity): {
     api: ReturnType<typeof modelProtocolApi> | 'copilot-sdk' | 'acp';
-    authenticationScheme: 'bearer' | 'x_api_key' | 'github_oauth' | 'google_oauth' | 'tencent_oauth';
+    authenticationScheme: 'bearer' | 'x_api_key' | 'github_oauth' | 'google_oauth' | 'tencent_oauth' | 'doubao_oauth';
     endpoint: string | null;
   } {
     if (runtimeKind === 'codebuddy') return { api: 'acp', authenticationScheme: 'tencent_oauth', endpoint: 'codebuddy://managed-account' };
     if (runtimeKind === 'antigravity') return { api: 'acp', authenticationScheme: 'google_oauth', endpoint: 'antigravity://managed-account' };
+    if (runtimeKind === 'doubao') return { api: 'acp', authenticationScheme: 'doubao_oauth', endpoint: 'doubao://managed-account' };
     if (runtimeKind === 'copilot') return { api: 'copilot-sdk', authenticationScheme: 'github_oauth', endpoint: 'copilot://managed-account' };
     const connection = model.sourceId ? options.modelConnections.listMetadata().find((candidate) => candidate.id === model.sourceId) : undefined;
     const configuredModel = connection?.models.find((candidate) => candidate.id === model.modelId);
@@ -608,9 +609,10 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
   }
 
   /** 优先读取排队时冻结的协议族，避免运行中模型目录变更造成展示语义漂移。 */
-  function projectionProtocolFamily(run: PiRunContext, segment: { executionSnapshotId: string | null }): ModelProtocolFamily | 'copilot_sdk' | 'antigravity_acp' | 'codebuddy_acp' {
+  function projectionProtocolFamily(run: PiRunContext, segment: { executionSnapshotId: string | null }): ModelProtocolFamily | 'copilot_sdk' | 'antigravity_acp' | 'codebuddy_acp' | 'doubao_acp' {
     if (runtimeKind === 'codebuddy') return 'codebuddy_acp';
     if (runtimeKind === 'antigravity') return 'antigravity_acp';
+    if (runtimeKind === 'doubao') return 'doubao_acp';
     if (runtimeKind === 'copilot') return 'copilot_sdk';
     const frozenProtocol = segment.executionSnapshotId ? options.execution.getExecutionSnapshot(segment.executionSnapshotId)?.protocolFamily : null;
     if (frozenProtocol === 'anthropic_messages' || frozenProtocol === 'openai_responses' || frozenProtocol === 'openai_completions' || frozenProtocol === 'openai_images') return frozenProtocol;
@@ -2098,7 +2100,10 @@ export function createPiNativeConversationCoordinator(options: CreatePiNativeCon
         const segment = turn && options.execution.segmentByNativeSession(event.nativeSessionId, turn.conversationId);
         const existing = segment && options.execution.processItemBySourceEventId(segment.id, `${event.agentKind}:tool_execution:${payload.toolCallId}`);
         if (turn && segment && existing?.turnId === turn.id) {
-          const items = processProjector.projectPiEvent({ conversationId: turn.conversationId, turnId: turn.id, segment, protocolFamily: event.agentKind === 'codebuddy' ? 'codebuddy_acp' : 'antigravity_acp', stageId: null }, event);
+          const items = processProjector.projectPiEvent(
+            { conversationId: turn.conversationId, turnId: turn.id, segment, protocolFamily: event.agentKind === 'codebuddy' ? 'codebuddy_acp' : event.agentKind === 'doubao' ? 'doubao_acp' : 'antigravity_acp', stageId: null },
+            event,
+          );
           await options.db.save();
           publishPiProcessItems({ conversationId: turn.conversationId, providerTurnId: event.nativeRunId }, items);
         }
@@ -4137,7 +4142,10 @@ function isPathInsideDirectory(path: string, directory: string): boolean {
 }
 
 function isPersistedPiMessageEvidence(message: { source: string; providerThreadId: string | null; metadataJson: string }, nativeSessionId: string, runtimeKind: ManagedAgentKind): boolean {
-  if (message.source !== (runtimeKind === 'codebuddy' ? 'codebuddy_acp' : runtimeKind === 'antigravity' ? 'antigravity_acp' : runtimeKind === 'copilot' ? 'copilot_sdk' : 'pi_sdk') || message.providerThreadId !== nativeSessionId)
+  if (
+    message.source !== (runtimeKind === 'codebuddy' ? 'codebuddy_acp' : runtimeKind === 'antigravity' ? 'antigravity_acp' : runtimeKind === 'doubao' ? 'doubao_acp' : runtimeKind === 'copilot' ? 'copilot_sdk' : 'pi_sdk') ||
+    message.providerThreadId !== nativeSessionId
+  )
     return false;
   try {
     return asRecord(JSON.parse(message.metadataJson)).agentKind === runtimeKind;

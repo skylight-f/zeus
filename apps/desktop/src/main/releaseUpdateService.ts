@@ -30,6 +30,7 @@ export interface DesktopReleaseUpdateStatus {
   latestVersion: string;
   channel: 'stable' | 'preview';
   releasePageUrl: string;
+  releaseNotes?: string;
   artifact: {
     arch: 'arm64' | 'x64';
     /** 安装器类型严格匹配本机平台。 */

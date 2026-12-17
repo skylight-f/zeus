@@ -4,6 +4,7 @@ import { buildCommandCenterCommandRequest, commandCenterClientCommandTypes } fro
 import type { LocalApiTransport } from '../../transport/localApiTransport.js';
 
 export interface CommandCenterApiClient {
+  loadAllCommands: () => Promise<CommandDefinition[]>;
   loadGlobalCommands: () => Promise<CommandDefinition[]>;
   createGlobalCommand: (input: CommandDefinitionInput) => Promise<CommandDefinition>;
   updateGlobalCommand: (commandId: string, input: Partial<CommandDefinitionInput>, expectedRevision: number) => Promise<CommandDefinition>;
@@ -24,6 +25,7 @@ export interface CommandCenterApiClient {
 
 export function createCommandCenterApiClient(transport: LocalApiTransport): CommandCenterApiClient {
   return {
+    loadAllCommands: () => transport.request<CommandDefinition[]>('/api/commands'),
     loadGlobalCommands: () => transport.request<CommandDefinition[]>('/api/commands/global'),
     createGlobalCommand: async (input) => {
       const body = await buildCommandCenterCommandRequest({

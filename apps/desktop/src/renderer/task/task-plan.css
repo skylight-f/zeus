@@ -601,7 +601,7 @@
 }
 
 .task-plan-delete-action:hover {
-  color: var(--astra-danger-text);
+  color: var(--astra-danger-accent);
   text-decoration: none;
 }
 

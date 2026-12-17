@@ -195,7 +195,7 @@ export interface SessionWorkspaceStartInput {
   serviceTierSelection: NativeServiceTierSelection;
   model?: string;
   effort?: string;
-  agentKind?: 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy';
+  agentKind?: 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy' | 'doubao';
   goalObjective?: string;
   skillId?: string;
   pluginReferences?: PluginSkillReference[];
@@ -369,7 +369,7 @@ type StartNativeConversationPayload =
       serviceTier?: string | null;
       model?: string;
       effort?: string;
-      agentKind?: 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy';
+      agentKind?: 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy' | 'doubao';
       goalObjective?: string;
       skillId?: string;
       pluginReferences?: PluginSkillReference[];
@@ -1826,7 +1826,7 @@ function isStartNativeConversationRequest(value: unknown): value is StartNativeC
           typeof request.model === 'string' &&
           Boolean(request.model) &&
           (request.effort === undefined || typeof request.effort === 'string') &&
-          (request.agentKind === 'codex' || request.agentKind === 'pi' || request.agentKind === 'copilot' || request.agentKind === 'antigravity' || request.agentKind === 'codebuddy'))) &&
+          (request.agentKind === 'codex' || request.agentKind === 'pi' || request.agentKind === 'copilot' || request.agentKind === 'antigravity' || request.agentKind === 'codebuddy' || request.agentKind === 'doubao'))) &&
       permissionModeField(request.permissionMode) !== undefined &&
       (request.collaborationMode === 'default' || request.collaborationMode === 'plan') &&
       serviceTierOverrideField(request.serviceTier) &&
@@ -2781,7 +2781,8 @@ export function SessionWorkspace(props: SessionWorkspaceProps) {
   const sessionAgentKind: string = props.state?.snapshot?.agent?.kind ?? props.conversation?.providerId ?? '';
   /** 当轮放行覆盖 codex 与 sdk 托管运行时；只读会话不允许升级。 */
   const canApproveRemainingTurn =
-    (sessionAgentKind === 'codex' || sessionAgentKind === 'pi' || sessionAgentKind === 'copilot' || sessionAgentKind === 'antigravity' || sessionAgentKind === 'codebuddy') && props.state?.snapshot?.permissionMode !== 'read-only';
+    (sessionAgentKind === 'codex' || sessionAgentKind === 'pi' || sessionAgentKind === 'copilot' || sessionAgentKind === 'antigravity' || sessionAgentKind === 'codebuddy' || sessionAgentKind === 'doubao') &&
+    props.state?.snapshot?.permissionMode !== 'read-only';
 
   async function respond(request: NativePendingRequest, response: Record<string, unknown>, fullAccess = false): Promise<void> {
     if (!actions.onRespondToRequest || !responseGuard.begin(request.id)) return;
@@ -4633,7 +4634,10 @@ export function NewConversationComposer(props: {
     )
       return;
     /** Codex 和 Copilot 依赖远端服务；自定义模型仍可通过本机端点运行。 */
-    if (window.navigator.onLine === false && (selectedModel?.sourceId === 'codex' || selectedModel?.sourceId === 'copilot' || selectedModel?.sourceId === 'antigravity' || selectedModel?.sourceId === 'codebuddy')) {
+    if (
+      window.navigator.onLine === false &&
+      (selectedModel?.sourceId === 'codex' || selectedModel?.sourceId === 'copilot' || selectedModel?.sourceId === 'antigravity' || selectedModel?.sourceId === 'codebuddy' || selectedModel?.sourceId === 'doubao')
+    ) {
       setOfflineSubmission('blocked');
       return;
     }

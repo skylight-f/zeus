@@ -358,7 +358,7 @@
 
 .command-definition-icon-action[data-danger='true'],
 .command-definition-icon-action[data-confirm='true'] {
-  color: var(--astra-control-danger-text);
+  color: var(--astra-danger-accent);
 }
 
 /* 说明和配置只在展开后显示，仍可读取完整脚本与别名。 */
@@ -1090,7 +1090,7 @@
 /* 风险范围始终可见，不重复等级卡片和授权说明。 */
 .command-run-risk {
   align-items: flex-start;
-  color: var(--astra-control-danger-text);
+  color: var(--astra-danger-accent);
   display: flex;
   font-size: 12px;
   gap: 7px;

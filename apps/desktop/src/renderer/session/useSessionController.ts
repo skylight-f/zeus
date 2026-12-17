@@ -530,7 +530,7 @@ interface PendingSendEnvelope {
   delivery: 'queue' | 'steer_now';
   expectedTurnId?: string;
   model?: string;
-  agentKind?: 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy';
+  agentKind?: 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy' | 'doubao';
   effort?: string;
   /** 本次发送冻结的窗口容量。 */
   contextCapacityTokens?: number | null;

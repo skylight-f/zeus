@@ -56,6 +56,9 @@ export interface AstraSelectProps<T extends string> {
   searchPlaceholder?: string;
   emptyLabel?: string;
   searchable?: boolean;
+  /** 远程搜索由调用方提供匹配结果，允许空列表打开。 */
+  searchMaxLength?: number;
+  onRemoteSearch?: (query: string) => void;
   popoverMinWidth?: number;
   /** 浮层横向限制在触发器最近匹配的面板内，未匹配时沿用窗口边界。 */
   popoverBoundarySelector?: string;
@@ -196,7 +199,7 @@ export function AstraSelect<T extends string>(props: AstraSelectProps<T>) {
   const enabledOptions = useMemo(() => props.options.filter((option) => !option.disabled), [props.options]);
   const selectedValues = useMemo(() => new Set(props.selectedValues), [props.selectedValues]);
   const multiple = props.selectedValues !== undefined;
-  const searchable = props.searchable ?? props.options.length > 8;
+  const searchable = props.searchable ?? (Boolean(props.onRemoteSearch) || props.options.length > 8);
   const selectedOption = props.options.find((option) => option.value === props.value);
   const triggerIcon = (selectedOption?.showIconInTrigger ? selectedOption.icon : undefined) ?? props.triggerIcon;
   const [open, setOpen] = useState(false);
@@ -218,7 +221,7 @@ export function AstraSelect<T extends string>(props: AstraSelectProps<T>) {
   }, [pinnedValues, props.options, props.pinning]);
   /** 置顶项只出现一次，未置顶项沿用业务原有分组顺序。 */
   const orderedOptions = useMemo(() => [...pinnedOptions, ...props.options.filter((option) => !pinnedOptions.includes(option))], [pinnedOptions, props.options]);
-  const visibleOptions = useMemo(() => (searchable ? filterSelectOptions(orderedOptions, query) : orderedOptions), [orderedOptions, query, searchable]);
+  const visibleOptions = useMemo(() => (searchable && !props.onRemoteSearch ? filterSelectOptions(orderedOptions, query) : orderedOptions), [orderedOptions, query, searchable, props.onRemoteSearch]);
   const enabledVisibleOptions = useMemo(() => visibleOptions.filter((option) => !option.disabled), [visibleOptions]);
   const rootId = `astra-select-${generatedId}`;
   const listboxId = `${rootId}-listbox`;
@@ -294,10 +297,10 @@ export function AstraSelect<T extends string>(props: AstraSelectProps<T>) {
   };
 
   const openListbox = (nextActiveValue = props.value) => {
-    if (props.disabled || enabledOptions.length === 0) return;
-    const resolvedActiveValue = enabledOptions.some((option) => option.value === nextActiveValue) ? nextActiveValue : enabledOptions[0]?.value;
-    if (resolvedActiveValue === undefined) return;
+    if (props.disabled || (!props.onRemoteSearch && enabledOptions.length === 0)) return;
+    const resolvedActiveValue = enabledOptions.some((option) => option.value === nextActiveValue) ? nextActiveValue : (enabledOptions[0]?.value ?? props.value);
     setQuery('');
+    props.onRemoteSearch?.('');
     if (props.pinning) setPinnedValues(readPinnedValues(props.pinning.storageKey));
     setPinSaveFailed(false);
     setActiveValue(resolvedActiveValue);
@@ -424,6 +427,10 @@ export function AstraSelect<T extends string>(props: AstraSelectProps<T>) {
 
   const handleSearchChange = (value: string) => {
     setQuery(value);
+    if (props.onRemoteSearch) {
+      props.onRemoteSearch(value);
+      return;
+    }
     const nextVisibleOptions = filterSelectOptions(orderedOptions, value).filter((option) => !option.disabled);
     const selectedVisibleOption = nextVisibleOptions.find((option) => option.value === props.value);
     setActiveValue(selectedVisibleOption?.value ?? nextVisibleOptions[0]?.value ?? props.value);
@@ -540,6 +547,7 @@ export function AstraSelect<T extends string>(props: AstraSelectProps<T>) {
               className="astra-select-search-input"
               type="search"
               aria-label={searchPlaceholder}
+              maxLength={props.searchMaxLength}
               aria-controls={listboxId}
               placeholder={searchPlaceholder}
               value={query}

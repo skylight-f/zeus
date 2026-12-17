@@ -9,7 +9,7 @@ import { XIcon as X } from '@phosphor-icons/react/dist/csr/X';
 import { ArrowClockwiseIcon as ArrowClockwise } from '@phosphor-icons/react/dist/csr/ArrowClockwise';
 import { StopIcon as Stop } from '@phosphor-icons/react/dist/csr/Stop';
 import { TerminalPanes, useTerminalSplit } from './TerminalPanes.js';
-import { TerminalTabs } from './TerminalTabs.js';
+import { ProjectTerminalPaneList, TerminalTabs } from './TerminalTabs.js';
 import { observeTerminalTheme, terminalDisplayOptions } from './terminalPresentation.js';
 import { VisibleApplicationError } from '../../ui/ApplicationErrorDialog.js';
 import { TerminalSearchBar, TerminalSearchButton, useTerminalSearch } from './TerminalSearch.js';
@@ -220,30 +220,44 @@ export function ProjectTerminalPanel(props: {
     }
   }
 
-  /** 关闭标签直接结束运行进程；只有成功后才移除，失败保留标签和错误。 */
-  async function closeTab(session: AiRuntimeSession): Promise<void> {
+  /** 只有顶部组标签传入整组身份。右侧分栏与原生快捷键仍只关闭单个终端。 */
+  async function closeTab(session: AiRuntimeSession, groupIds?: readonly string[]): Promise<void> {
     if (busy || closeInFlightRef.current) return;
     closeInFlightRef.current = true;
     setBusy(true);
     setClosingId(session.id);
     setError(null);
     try {
-      if (['running', 'orphan_detected'].includes(session.status)) await props.client.stopRuntimeSession(session.id);
-      closedIdsRef.current.add(session.id);
+      const ids = groupIds ?? [session.id];
+      const closed = new Set<string>();
+      // 单栏停止失败时继续处理其余分栏，失败项留在原组供重试。
+      for (const id of ids) {
+        const target = sessionsRef.current.find((item) => item.id === id);
+        try {
+          if (target && ['running', 'orphan_detected'].includes(target.status)) await props.client.stopRuntimeSession(id);
+          closed.add(id);
+        } catch (failure) {
+          setError(failure);
+        }
+      }
+      if (!closed.size) return;
       revisionRef.current += 1;
-      /** 按屏幕上的顺序选择右邻标签，末尾关闭时选择左邻标签。 */
-      const displayed = sessionsRef.current.slice().reverse();
-      /** 当前标签在最新列表中的位置。 */
-      const index = displayed.findIndex((item) => item.id === session.id);
-      /** 保留所有未关闭的终端，输出与历史记录不做删除。 */
-      const remaining = displayed.filter((item) => item.id !== session.id);
-      setSessions((current) => current.filter((item) => item.id !== session.id));
-      const sibling = split.pair?.includes(session.id) ? split.pair.find((id) => id !== session.id) : undefined;
-      split.separate(session.id);
-      setSelectedId((current) => (current === session.id ? (sibling ?? remaining[Math.max(0, Math.min(index, remaining.length - 1))]?.id ?? null) : current));
-      if (remaining.length === 0) hide();
-    } catch (failure) {
-      setError(failure);
+      for (const id of closed) {
+        closedIdsRef.current.add(id);
+        split.separate(id);
+      }
+      const group = split.groups.find((members) => members.includes(session.id)) ?? [session.id];
+      const position = group.indexOf(session.id);
+      const sibling = [...group.slice(position), ...group.slice(0, position).reverse()].find((id) => !closed.has(id));
+      const displayed = sessionsRef.current
+        .slice()
+        .reverse()
+        .filter((item) => !split.groups.some((members) => members.indexOf(item.id) > 0));
+      const index = displayed.findIndex((item) => item.id === group[0]);
+      const neighbor = displayed[index + 1] ?? displayed[index - 1];
+      setSessions((current) => current.filter((item) => !closed.has(item.id)));
+      setSelectedId((current) => (current && closed.has(current) ? (sibling ?? neighbor?.id ?? null) : current));
+      if (!sibling && !neighbor) hide();
     } finally {
       closeInFlightRef.current = false;
       setClosingId(null);
@@ -325,18 +339,17 @@ export function ProjectTerminalPanel(props: {
                   newDisabled={busy || loadFailed}
                   closingId={closingId}
                   closeDisabled={busy || loadFailed}
-                  pair={split.pair}
-                  onSplit={() => {
-                    if (!selected) return;
-                    if (split.pair) {
-                      split.separate(selected.id);
-                      search.focus();
-                    } else void start(selected.id);
+                  groups={split.groups}
+                  group={split.group}
+                  onSplit={() => selected && void start(selected.id)}
+                  onDetach={() => {
+                    if (selected) split.separate(selected.id);
+                    search.focus();
                   }}
                   onFocusTerminal={search.focus}
                   onSelect={setSelectedId}
                   onNew={() => start()}
-                  onClose={(session) => closeTab(session)}
+                  onClose={closeTab}
                 />
                 <TerminalSearchButton search={search} language={props.language} />
                 {selected ? (
@@ -369,7 +382,7 @@ export function ProjectTerminalPanel(props: {
                 </Button>
               </header>
               <TerminalSearchBar search={search} language={props.language} />
-              <div className="project-terminal-content" role="tabpanel" id={panelId} aria-labelledby={selectedId ? `${panelId}-${selectedId}` : undefined}>
+              <div className="project-terminal-content" role="tabpanel" id={panelId} aria-labelledby={selectedId ? `${panelId}-${split.group?.[0] ?? selectedId}` : undefined}>
                 {loadFailed ? <p role="status">{zh ? '终端列表连接中断，正在重连…' : 'Terminal list disconnected. Reconnecting…'}</p> : null}
                 {error ? (
                   <p role="alert">
@@ -377,9 +390,23 @@ export function ProjectTerminalPanel(props: {
                   </p>
                 ) : null}
                 {selected ? (
-                  <TerminalPanes panes={split.panes} activeId={selectedId} language={props.language} onSelect={setSelectedId} onFocusTerminal={search.focus}>
-                    {(session) => <InteractiveTerminalPane key={connections[session.id] ?? 0} client={props.client} session={session} zh={zh} bindSearch={search.bind} />}
-                  </TerminalPanes>
+                  <div className="project-terminal-workspace">
+                    <TerminalPanes panes={split.panes} activeId={selectedId} language={props.language} onSelect={setSelectedId} onFocusTerminal={search.focus}>
+                      {(session) => <InteractiveTerminalPane key={connections[session.id] ?? 0} client={props.client} session={session} zh={zh} bindSearch={search.bind} />}
+                    </TerminalPanes>
+                    {split.group && (
+                      <ProjectTerminalPaneList
+                        sessions={split.panes}
+                        activeId={selectedId}
+                        language={props.language}
+                        closingId={closingId}
+                        closeDisabled={busy || loadFailed}
+                        onSelect={setSelectedId}
+                        onFocusTerminal={search.focus}
+                        onClose={closeTab}
+                      />
+                    )}
+                  </div>
                 ) : (
                   <p role="status">{busy ? (zh ? '正在开启终端…' : 'Opening terminal…') : zh ? '尚无终端会话' : 'No terminal sessions'}</p>
                 )}

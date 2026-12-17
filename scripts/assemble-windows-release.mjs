@@ -23,15 +23,17 @@ export async function assembleWindowsRelease(directory, version, sourceCommit) {
       const path = join(directory, artifact.fileName);
       const [information, digest] = await Promise.all([stat(path), sha256File(path)]);
       if (information.size <= 0 || information.size !== artifact.sizeBytes || digest !== artifact.sha256) throw new Error(`Windows ${arch} 安装包完整性校验失败。`);
-      return { artifact, signed: candidate.signed, builtAt };
+      return { artifact, signed: candidate.signed, builtAt, releaseNotes: candidate.releaseNotes };
     }),
   );
   /** 签名策略必须一致，时间和顺序固定来自原构建，不随重跑改变。 */
   const signed = candidates[0].signed;
   if (candidates.some((candidate) => candidate.signed !== signed)) throw new Error('Windows 两个架构的构建清单签名状态不一致。');
+  const releaseNotes = candidates[0].releaseNotes;
+  if (candidates.some((candidate) => candidate.releaseNotes !== releaseNotes)) throw new Error('Windows 两个架构的构建清单更新内容不一致。');
   const artifacts = candidates.map((candidate) => candidate.artifact);
   const publishedAt = Math.max(...candidates.map((candidate) => candidate.builtAt));
-  await writeFile(join(directory, 'zeus-release-manifest-win32.json'), renderReleaseManifest({ version, sourceCommit, platform: 'win32', signed, artifacts, publishedAt: new Date(publishedAt).toISOString() }));
+  await writeFile(join(directory, 'zeus-release-manifest-win32.json'), renderReleaseManifest({ version, sourceCommit, platform: 'win32', signed, artifacts, publishedAt: new Date(publishedAt).toISOString(), releaseNotes }));
 }
 
 /** CI 发布作业只组装本地已下载制品，不创建标签或上传远端。 */

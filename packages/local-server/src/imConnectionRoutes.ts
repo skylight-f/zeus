@@ -15,6 +15,7 @@ interface UpdateConnectionInput {
   projectId?: unknown;
   agentPreset?: unknown;
   modelRef?: unknown;
+  automationPush?: { ruleId?: unknown; enabled?: unknown };
   remoteApprovalEnabled?: unknown;
 }
 
@@ -80,13 +81,19 @@ export function registerImConnectionRoutes(options: { server: FastifyInstance; a
   server.patch('/api/im/wechat/connections/:connectionId', async (request: FastifyRequest<{ Params: ConnectionParams; Body: TelegramCommandRequest<UpdateConnectionInput> }>, reply) => {
     try {
       const parsed = application.parse<UpdateConnectionInput>({ value: request.body, commandType: telegramCommandTypes.imWechatConnectionUpdate, scopeId: `im.connection.${request.params.connectionId}` });
-      assertOnlyKeys(parsed.input, ['agentPreset', 'modelRef', 'expectedRevision', 'projectId', 'remoteApprovalEnabled']);
+      assertOnlyKeys(parsed.input, ['agentPreset', 'modelRef', 'expectedRevision', 'projectId', 'remoteApprovalEnabled', 'automationPush']);
       const expectedRevision = requiredRevision(parsed.input.expectedRevision);
       const projectId = parsed.input.projectId === undefined ? undefined : requiredIdentity(parsed.input.projectId, 'projectId');
       const modelRef = parsed.input.modelRef == null ? parsed.input.modelRef : requiredIdentity(parsed.input.modelRef, 'modelRef');
       const agentPreset = parsed.input.agentPreset === undefined ? undefined : parseAgentPreset(parsed.input.agentPreset);
       const remoteApprovalEnabled = parsed.input.remoteApprovalEnabled === undefined ? undefined : requiredBoolean(parsed.input.remoteApprovalEnabled, 'remoteApprovalEnabled');
-      if (!projectId && !agentPreset && modelRef === undefined && remoteApprovalEnabled === undefined) throw routeError('ASTRA_IM_CONNECTION_UPDATE_EMPTY', '没有可更新的连接配置。', 400);
+      const push = parsed.input.automationPush;
+      if (push !== undefined) {
+        if (!push || typeof push !== 'object' || Array.isArray(push)) throw routeError('ASTRA_IM_INVALID_PUSH', '推送配置无效。', 400);
+        assertOnlyKeys(push, ['ruleId', 'enabled']);
+      }
+      const automationPush = push ? { enabled: requiredBoolean(push.enabled, 'enabled'), ...(push.ruleId === undefined ? {} : { ruleId: requiredIdentity(push.ruleId, 'ruleId') }) } : undefined;
+      if (!automationPush && !projectId && !agentPreset && modelRef === undefined && remoteApprovalEnabled === undefined) throw routeError('ASTRA_IM_CONNECTION_UPDATE_EMPTY', '没有可更新的连接配置。', 400);
       const execution = await application.executeExternal({
         parsed,
         destinationId: 'im-wechat-connection-update',
@@ -98,6 +105,7 @@ export function registerImConnectionRoutes(options: { server: FastifyInstance; a
             modelRef,
             ...(projectId ? { projectId } : {}),
             ...(agentPreset ? { agentPreset } : {}),
+            ...(automationPush ? { automationPush } : {}),
             ...(remoteApprovalEnabled === undefined ? {} : { remoteApprovalEnabled }),
           }),
       });

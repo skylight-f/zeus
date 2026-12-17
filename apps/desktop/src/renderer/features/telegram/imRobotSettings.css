@@ -291,9 +291,14 @@
     font-size: 12px;
     line-height: 1.5;
   }
-  .im-preset-row .im-select-control {
+  .im-preset-row .im-select-control,
+  .im-preset-row .im-model-select {
     inline-size: 220px;
     max-inline-size: 100%;
+  }
+  .im-model-select {
+    display: block;
+    min-inline-size: 0;
   }
   .im-access-note {
     display: flex;
@@ -381,7 +386,7 @@
   }
   .im-danger-action {
     border-color: transparent;
-    color: var(--astra-danger-text);
+    color: var(--astra-danger-accent);
   }
   :is(.im-secondary-action, .im-danger-action):hover:not(:disabled):not([aria-disabled='true']) {
     background: var(--astra-control-bg-hover);
@@ -393,7 +398,7 @@
     color: #fff;
   }
   .im-danger-action:hover:not(:disabled):not([aria-disabled='true']) {
-    color: var(--astra-danger-text);
+    color: var(--astra-danger-accent);
   }
   :is(button, input, select):disabled {
     opacity: 0.5;
@@ -637,7 +642,8 @@
     .im-preset-row {
       grid-template-columns: 20px minmax(0, 1fr);
     }
-    .im-preset-row .im-select-control {
+    .im-preset-row .im-select-control,
+    .im-preset-row .im-model-select {
       grid-column: 2;
       inline-size: 100%;
     }

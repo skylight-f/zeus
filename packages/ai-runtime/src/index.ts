@@ -1387,4 +1387,5 @@ function requireRuntimeSession(sessions: Map<string, AiRuntimeSession>, sessionI
 
 export * from './antigravityRuntimeDriver.js';
 export * from './codeBuddyInstallation.js';
+export * from './doubaoInstallation.js';
 export * from './workBuddyAccount.js';

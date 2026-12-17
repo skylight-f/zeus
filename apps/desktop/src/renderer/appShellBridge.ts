@@ -36,6 +36,16 @@ export interface RequestingWindowActivationResult {
 /** 手动安装包下载完成后独立提示，不显示为等待重启。 */
 export type AutomaticUpdateIndicatorPhase = 'idle' | 'available' | 'manual' | 'downloaded' | 'preparing' | 'retrying' | 'ready' | 'failed';
 
+/** 更新日志弹窗可触发的更新动作与原生窗口保持一致。 */
+export type AutomaticUpdateAction = 'download' | 'restart' | 'check';
+
+/** 当前待更新版本的官方更新日志；读取失败时 markdown 为空并保留发布页兜底链接。 */
+export interface AutomaticUpdateReleaseNotes {
+  version: string;
+  markdown: string | null;
+  releaseUrl: string | null;
+}
+
 export interface AutomaticUpdateIndicatorState {
   phase: AutomaticUpdateIndicatorPhase;
   currentVersion: string;
@@ -44,6 +54,7 @@ export interface AutomaticUpdateIndicatorState {
   updatedAt: string;
   progress?: number;
   retryAt?: string;
+  releaseNotes?: string;
   /** 保留更新失败阶段和真实说明，避免将安装条件错误显示为下载失败。 */
   failure?: { step: 'check' | 'prepare' | 'download' | 'install'; title: string; technicalDetail?: string; canRetry: boolean };
 }
@@ -68,6 +79,8 @@ export interface AppShellBridgeWindow {
     activateRequestingWindow?: () => Promise<RequestingWindowActivationResult>;
     getAutomaticUpdateIndicator?: () => Promise<AutomaticUpdateIndicatorState | null>;
     openAutomaticUpdateIndicator?: () => Promise<{ opened: boolean }>;
+    getAutomaticUpdateReleaseNotes?: (version: string) => Promise<AutomaticUpdateReleaseNotes>;
+    performAutomaticUpdateAction?: (action: AutomaticUpdateAction) => Promise<{ accepted: boolean }>;
     /** 空值表示当前进程的更新入口已停用。 */
     onAutomaticUpdateIndicatorChanged?: (listener: (state: AutomaticUpdateIndicatorState | null) => void) => () => void;
     listConversationResourceOpenTargets?: (request: { projectId: string; conversationId: string; resourceId: string }) => Promise<{ resourceId: string; targets: ConversationResourceOpenTarget[] }>;
@@ -132,6 +145,16 @@ export async function loadAutomaticUpdateIndicatorFromMain(input: { astra: AppSh
 
 export async function openAutomaticUpdateIndicatorInMain(input: { astra: AppShellBridgeWindow['astra'] }): Promise<{ opened: boolean }> {
   return input.astra?.openAutomaticUpdateIndicator ? input.astra.openAutomaticUpdateIndicator() : { opened: false };
+}
+
+export async function loadAutomaticUpdateReleaseNotesFromMain(input: { astra: AppShellBridgeWindow['astra']; version: string }): Promise<AutomaticUpdateReleaseNotes> {
+  if (!input.astra?.getAutomaticUpdateReleaseNotes) return { version: input.version, markdown: null, releaseUrl: null };
+  return input.astra.getAutomaticUpdateReleaseNotes(input.version);
+}
+
+export async function performAutomaticUpdateActionInMain(input: { astra: AppShellBridgeWindow['astra']; action: AutomaticUpdateAction }): Promise<{ accepted: boolean }> {
+  if (!input.astra?.performAutomaticUpdateAction) return { accepted: false };
+  return input.astra.performAutomaticUpdateAction(input.action);
 }
 
 export async function listConversationResourceOpenTargetsInMain(input: {

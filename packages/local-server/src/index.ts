@@ -508,7 +508,7 @@ export interface CreateConversationMessageBody {
   serviceTier?: string | null;
   permissionMode?: ConversationPermissionMode;
   collaborationMode?: ConversationCollaborationMode;
-  agentKind?: 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy' | 'claude';
+  agentKind?: 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy' | 'doubao' | 'claude';
   pluginReferences?: unknown;
   expertMentions?: Array<{ employeeId: string }>;
   skillReferences?: Array<{ id: string }>;
@@ -596,7 +596,7 @@ export type StartTaskConversationBody = (
   clientUserMessageId?: string;
   displayText?: string;
   collaborationMode?: ConversationCollaborationMode;
-  agentKind?: 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy' | 'claude';
+  agentKind?: 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy' | 'doubao' | 'claude';
   expertMentions?: Array<{ employeeId: string }>;
   skillReferences?: Array<{ id: string }>;
   computerUseRequested?: boolean;
@@ -626,7 +626,7 @@ export interface StartProjectConversationBody {
   model?: string;
   effort?: string;
   clientUserMessageId?: string;
-  agentKind?: 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy' | 'claude';
+  agentKind?: 'codex' | 'pi' | 'copilot' | 'antigravity' | 'codebuddy' | 'doubao' | 'claude';
   goalObjective?: string;
   pluginReferences?: unknown;
   displayText?: string;
@@ -1609,6 +1609,7 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
           join(dataLayout.root, 'copilot'),
           join(dataLayout.root, 'codebuddy', 'accounts'),
           join(dataLayout.root, 'codebuddy', 'accounts.json'),
+          join(dataLayout.root, 'doubao'),
           ...['auth.json', 'config.toml', 'sessions', 'archived_sessions', 'sqlite', 'logs', 'app-server-daemon'].map((name) => join(options.codexHome ?? dataLayout.codexHome, name)),
         ],
         environment: () => buildRuntimeProcessEnv(),
@@ -1653,7 +1654,10 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
   const antigravityNativeCoordinator = readOnlyValidation ? createReadOnlyValidationPiCoordinator(() => now().toISOString()) : createSdkCoordinator('antigravity');
   /** 托管会话的派发和停止均使用原始运行类型。 */
   const codeBuddyNativeCoordinator = readOnlyValidation ? createReadOnlyValidationPiCoordinator(() => now().toISOString()) : createSdkCoordinator('codebuddy');
-  const managedCoordinatorFor = (kind: ManagedAgentKind) => (kind === 'codebuddy' ? codeBuddyNativeCoordinator : kind === 'antigravity' ? antigravityNativeCoordinator : kind === 'copilot' ? copilotNativeCoordinator : piNativeCoordinator);
+  /** 豆包通过官方 CLI 的账号登录与会话 ACP 接入。 */
+  const doubaoNativeCoordinator = readOnlyValidation ? createReadOnlyValidationPiCoordinator(() => now().toISOString()) : createSdkCoordinator('doubao');
+  const managedCoordinatorFor = (kind: ManagedAgentKind) =>
+    kind === 'codebuddy' ? codeBuddyNativeCoordinator : kind === 'antigravity' ? antigravityNativeCoordinator : kind === 'doubao' ? doubaoNativeCoordinator : kind === 'copilot' ? copilotNativeCoordinator : piNativeCoordinator;
   const repairedPiConversationIdentityCount = piNativeCoordinator.repairPersistedConversationIdentities();
   const repairedPiAgentMessageProjectionCount = piNativeCoordinator.repairPersistedAgentMessageProjections();
   if (repairedPiConversationIdentityCount > 0 || repairedPiAgentMessageProjectionCount > 0) await db.save();
@@ -2229,6 +2233,7 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
       createCopilotRuntimeRegistration(copilotRuntimeManager),
       createAntigravityRuntimeRegistration(() => antigravityNativeCoordinator.antigravityDriver?.readAccount()),
       createAntigravityRuntimeRegistration(() => codeBuddyNativeCoordinator.antigravityDriver?.readAccount(), 'codebuddy'),
+      createAntigravityRuntimeRegistration(() => doubaoNativeCoordinator.antigravityDriver?.readAccount(), 'doubao'),
     ],
   );
   const usageOverviewService = createUsageOverviewService({
@@ -3611,6 +3616,7 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     copilotNativeCoordinator,
     antigravityNativeCoordinator,
     codeBuddyNativeCoordinator,
+    doubaoNativeCoordinator,
     artifactStore,
     appendAuditLog,
     assertCodexAccountReady,
@@ -4180,6 +4186,7 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     copilotNativeCoordinator,
     antigravityNativeCoordinator,
     codeBuddyNativeCoordinator,
+    doubaoNativeCoordinator,
     prepareConversationQueueReroute,
     prepareWorkManagementRuntimeStart,
     prepareWorkspaceGitCommand,

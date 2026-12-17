@@ -324,6 +324,10 @@ export class CommandDefinitionRepository {
     return row ? this.mapRow(row) : undefined;
   }
 
+  listAll(): CommandDefinition[] {
+    return this.listWhere(`(command_definitions.scope = 'global' OR command_definitions.project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL))`);
+  }
+
   listGlobal(): CommandDefinition[] {
     return this.listWhere(`command_definitions.scope = 'global'`);
   }

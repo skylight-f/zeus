@@ -347,7 +347,7 @@ export function SessionTerminalPanel(props: SessionTerminalPanelProps) {
     if (index < 0) return;
     const next = sessions.filter((session) => session.id !== sessionId);
     sessionSizesRef.current.delete(sessionId);
-    const sibling = split.pair?.includes(sessionId) ? split.pair.find((id) => id !== sessionId) : undefined;
+    const sibling = split.group?.includes(sessionId) ? split.group.find((id) => id !== sessionId) : undefined;
     split.separate(sessionId);
     setSessions((current) => current.filter((session) => session.id !== sessionId));
     setActiveSessionId((current) => (current === sessionId ? (sibling ?? next[Math.min(Math.max(index, 0), Math.max(next.length - 1, 0))]?.id ?? null) : current));
@@ -511,11 +511,11 @@ export function SessionTerminalPanel(props: SessionTerminalPanelProps) {
           newDisabled={starting || Boolean(closingSessionId) || phase.kind !== 'ready' || !phase.shellAllowed || sessions.length >= maximumTerminalTabs}
           closingId={closingSessionId}
           closeDisabled={starting || Boolean(closingSessionId)}
-          pair={split.pair}
+          group={split.group}
           stacked={right}
           onSplit={() => {
             if (!activeSessionId) return;
-            if (split.pair) {
+            if (split.group) {
               split.separate(activeSessionId);
               search.focus();
             } else void startTerminal(activeSessionId);
