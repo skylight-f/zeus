@@ -1390,4 +1390,5 @@ export * from './codeBuddyInstallation.js';
 export * from './doubaoInstallation.js';
 export * from './doubaoAccounts.js';
 export * from './doubaoCheckin.js';
+export * from './doubaoWebLogin.js';
 export * from './workBuddyAccount.js';

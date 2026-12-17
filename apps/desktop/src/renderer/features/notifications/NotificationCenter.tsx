@@ -79,7 +79,11 @@ export function NotificationCenter({
         data-icon-tooltip={zh ? '通知' : 'Notifications'}
       >
         <BellIcon size={20} weight="regular" aria-hidden="true" />
-        {count > 0 ? <span className="workspace-unread-dot" aria-hidden="true" /> : null}
+        {count > 0 ? (
+          <span className="workspace-unread-badge" aria-hidden="true">
+            {count > 99 ? '99+' : count}
+          </span>
+        ) : null}
       </Button>
       {portalHost
         ? createPortal(

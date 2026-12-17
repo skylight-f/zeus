@@ -2085,6 +2085,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
         name: account.name?.trim() || `豆包账号 ${index + 1}`,
         active: account.active === true,
       })),
+    renameAccount: (accountId, name) => doubaoNativeCoordinator.antigravityDriver?.updateDoubaoAccountName(accountId, name) === true,
   });
   /** 停止、继续与工具审批返回会话原有的 Provider。 */
   server.get('/api/codebuddy/account', async () => codeBuddyNativeCoordinator.antigravityDriver?.readAccount() ?? { status: 'unavailable', models: [] });

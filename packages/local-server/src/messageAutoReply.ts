@@ -46,14 +46,22 @@ function keywordMatches(rule: MessageAutoReplyRule, text: string) {
   return rule.mode === 'all' ? matched.length === rule.keywords.length && rule.keywords.length > 0 : matched.length > 0;
 }
 
-export function matchesAutoReplyRule(rule: MessageAutoReplyRule, text: string, kind: IncomingMessage['kind'], senderId: string) {
+function timeRangeMatches(rule: MessageAutoReplyRule, now = new Date()) {
+  if (rule.timeFrom === undefined && rule.timeTo === undefined) return true;
+  if (!rule.timeFrom || !rule.timeTo || rule.timeFrom === rule.timeTo) return false;
+  const local = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+  return rule.timeFrom < rule.timeTo ? local >= rule.timeFrom && local < rule.timeTo : local >= rule.timeFrom || local < rule.timeTo;
+}
+
+export function matchesAutoReplyRule(rule: MessageAutoReplyRule, text: string, kind: IncomingMessage['kind'], senderId: string, now = new Date()) {
   if (rule.match === 'ai') return false;
-  if (!scopeMatches(rule, kind, senderId)) return false;
+  if (!scopeMatches(rule, kind, senderId) || !timeRangeMatches(rule, now)) return false;
+  if (rule.match === 'any') return true;
   return keywordMatches(rule, text);
 }
 
 function ruleLabel(rule: MessageAutoReplyRule) {
-  return rule.name.trim() || (rule.intent ?? '').trim().slice(0, 24) || rule.keywords[0]?.trim() || '规则';
+  return rule.name.trim() || (rule.match === 'any' ? '任意消息' : (rule.intent ?? '').trim().slice(0, 24)) || rule.keywords[0]?.trim() || '规则';
 }
 
 function utc8Now() {
@@ -179,9 +187,9 @@ export function createMessageAutoReply(options: {
       [profile, id],
     );
   }
-  function cooling(id: string, seconds: number) {
+  function cooling(id: string, ruleId: string, seconds: number) {
     if (seconds <= 0) return false;
-    const last = options.store.lastAutomationAt(id);
+    const last = options.store.lastAutomationAt(id, ruleId);
     return Boolean(last && Date.now() - last < seconds * 1000);
   }
   function intentEntries(profile: string, id: string, item: IncomingMessage) {
@@ -341,14 +349,15 @@ export function createMessageAutoReply(options: {
     const item = incoming(profile, id);
     if (!item) return false;
     if (config.respectQuiet && silent(options.ai())) return false;
-    if (cooling(id, config.cooldownSeconds)) return false;
     const previous = tasks.get(id);
     if (previous) previous.abort();
     const controller = new AbortController();
     tasks.set(id, controller);
     try {
       for (const rule of config.rules) {
-        if (!scopeMatches(rule, item.kind, item.senderId)) continue;
+        if (!scopeMatches(rule, item.kind, item.senderId) || !timeRangeMatches(rule)) continue;
+        // 冷却按每条自动化单独计时：未单独设置时沿用全局会话冷却。
+        if (cooling(id, rule.id, rule.cooldownSeconds ?? config.cooldownSeconds)) continue;
         let extracted: Record<string, unknown> = {};
         let reason = '';
         if (rule.match === 'ai') {
@@ -372,13 +381,15 @@ export function createMessageAutoReply(options: {
           if (!matched) continue;
           if (!options.active() || profile !== options.profile()) return false;
           const latestConfig = options.settings();
-          if (!latestConfig.enabled || (latestConfig.respectQuiet && silent(options.ai())) || cooling(id, latestConfig.cooldownSeconds)) return false;
+          if (!latestConfig.enabled || (latestConfig.respectQuiet && silent(options.ai()))) return false;
           const latestRule = latestConfig.rules.find((candidate) => candidate.id === rule.id);
-          if (!latestRule || JSON.stringify(latestRule) !== JSON.stringify(rule)) return false;
+          if (!latestRule || JSON.stringify(latestRule) !== JSON.stringify(rule) || !timeRangeMatches(latestRule)) return false;
+          if (cooling(id, latestRule.id, latestRule.cooldownSeconds ?? latestConfig.cooldownSeconds)) return false;
           const latestItem = incoming(profile, id);
           if (!latestItem || latestItem.sequence !== item.sequence) return true;
           return executeRule(latestConfig, profile, id, item, latestRule, extracted, reason);
         }
+        if (rule.match === 'any') return executeRule(config, profile, id, item, rule, extracted, reason);
         if (!keywordMatches(rule, item.text)) continue;
         return executeRule(config, profile, id, item, rule, extracted, reason);
       }

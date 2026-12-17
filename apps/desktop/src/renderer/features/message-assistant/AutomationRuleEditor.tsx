@@ -7,7 +7,7 @@ import { TableRecordConfig } from './TableRecordConfig.js';
 import type { MessageAssistantApiClient } from './messageAssistantApiClient.js';
 
 type TableClient = Pick<MessageAssistantApiClient, 'searchMessageAutoReplyBases' | 'loadMessageAutoReplyTables'> | null;
-type RuleField = 'keywords' | 'intent';
+type RuleField = 'keywords' | 'intent' | 'time' | 'cooldown';
 
 function cleanedKeywords(rule: MessageAutoReplyRule) {
   return rule.keywords.map((keyword) => keyword.trim()).filter(Boolean);
@@ -26,7 +26,7 @@ function validRegex(pattern: string) {
 }
 
 function keywordError(rule: MessageAutoReplyRule, zh: boolean) {
-  if (rule.match === 'ai') return '';
+  if (rule.match === 'ai' || rule.match === 'any') return '';
   const keywords = cleanedKeywords(rule);
   if (!keywords.length) return zh ? '至少填写一个关键词' : 'Enter at least one keyword';
   if (keywords.length > 50) return zh ? '最多填写 50 个关键词' : 'Use at most 50 keywords';
@@ -45,6 +45,46 @@ function intentError(rule: MessageAutoReplyRule, zh: boolean) {
   return '';
 }
 
+const clockTime = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+
+export type CooldownUnit = 's' | 'm' | 'h';
+export const cooldownUnitFactor: Record<CooldownUnit, number> = { s: 1, m: 60, h: 3600 };
+
+export function cooldownUnitOptions(zh: boolean) {
+  return [
+    { value: 's' as const, label: zh ? '秒' : 'seconds' },
+    { value: 'm' as const, label: zh ? '分钟' : 'minutes' },
+    { value: 'h' as const, label: zh ? '小时' : 'hours' },
+  ];
+}
+
+export function displayCooldown(seconds: number, unit?: CooldownUnit) {
+  const selected: CooldownUnit = unit ?? (seconds > 0 && seconds % 3600 === 0 ? 'h' : seconds >= 60 && seconds % 60 === 0 ? 'm' : 's');
+  const amount = Math.round((seconds / cooldownUnitFactor[selected]) * 100) / 100;
+  return { amount: String(amount), unit: selected };
+}
+
+export function cooldownSummaryText(seconds: number, zh: boolean) {
+  if (seconds > 0 && seconds % 3600 === 0) return zh ? `${seconds / 3600} 小时` : `${seconds / 3600}h`;
+  if (seconds >= 60 && seconds % 60 === 0) return zh ? `${seconds / 60} 分钟` : `${seconds / 60}m`;
+  return zh ? `${seconds} 秒` : `${seconds}s`;
+}
+
+function timeError(rule: MessageAutoReplyRule, zh: boolean) {
+  if (rule.timeFrom === undefined && rule.timeTo === undefined) return '';
+  if (!clockTime.test(rule.timeFrom ?? '') || !clockTime.test(rule.timeTo ?? '')) return zh ? '请填写完整的生效时段' : 'Enter both start and end times';
+  if (rule.timeFrom === rule.timeTo) return zh ? '开始时间和结束时间不能相同' : 'Start and end times must differ';
+  return '';
+}
+
+function cooldownError(rule: MessageAutoReplyRule, zh: boolean) {
+  if (rule.cooldownSeconds === undefined) return '';
+  if (!Number.isSafeInteger(rule.cooldownSeconds) || rule.cooldownSeconds < 0 || rule.cooldownSeconds > 86400) {
+    return zh ? '冷却时间需在 0–86400 秒（24 小时）范围内' : 'Cooldown must be between 0 and 86400 seconds (24 hours)';
+  }
+  return '';
+}
+
 function tableError(rule: MessageAutoReplyRule, action: MessageTableRuleAction, zh: boolean) {
   if (!action.baseId || !action.tableId) return zh ? '请选择目标钉钉表格和数据表' : 'Choose a target DingTalk table';
   if (action.fields.length === 0) return zh ? '至少配置一个写入字段' : 'Configure at least one field';
@@ -57,12 +97,14 @@ function tableError(rule: MessageAutoReplyRule, action: MessageTableRuleAction, 
 export function automationRuleErrors(rule: MessageAutoReplyRule, zh: boolean) {
   const keyword = rule.match === 'ai' ? '' : keywordError(rule, zh);
   const intent = intentError(rule, zh);
+  const time = timeError(rule, zh);
+  const cooldown = cooldownError(rule, zh);
   const actions = (rule.actions ?? []).map((action) => ({
     id: action.id,
     error: action.type === 'reply' ? (action.reply.trim() ? '' : zh ? '请填写回复内容' : 'Enter a reply') : tableError(rule, action, zh),
   }));
   const actionsMissing = actions.length === 0 ? (zh ? '请至少添加一个执行动作' : 'Add at least one action') : '';
-  return { keyword, intent, actions, actionsMissing, invalid: Boolean(keyword || intent || actionsMissing || actions.some((action) => action.error)) };
+  return { keyword, intent, time, cooldown, actions, actionsMissing, invalid: Boolean(keyword || intent || time || cooldown || actionsMissing || actions.some((action) => action.error)) };
 }
 
 function cloneRule(rule: MessageAutoReplyRule): MessageAutoReplyRule {
@@ -77,6 +119,7 @@ export function AutomationRuleEditor({
   zh,
   client,
   model,
+  globalCooldownSeconds,
   initial,
   isNew,
   onCancel,
@@ -85,12 +128,14 @@ export function AutomationRuleEditor({
   zh: boolean;
   client: TableClient;
   model: string;
+  globalCooldownSeconds: number;
   initial: MessageAutoReplyRule;
   isNew?: boolean;
   onCancel(): void;
   onSave(rule: MessageAutoReplyRule): void;
 }) {
   const [rule, setRule] = useState<MessageAutoReplyRule>(() => cloneRule(initial));
+  const [cooldownInput, setCooldownInput] = useState(() => displayCooldown(initial.cooldownSeconds ?? globalCooldownSeconds));
   const [actionMenuOpen, setActionMenuOpen] = useState(false);
   const [pendingTablePicker, setPendingTablePicker] = useState<string | null>(null);
   const [touched, setTouched] = useState<Partial<Record<RuleField, boolean>>>({});
@@ -102,12 +147,14 @@ export function AutomationRuleEditor({
         { value: 'equals', label: '完全匹配' },
         { value: 'regex', label: '正则表达式' },
         { value: 'ai', label: 'AI 分析意图' },
+        { value: 'any', label: '任意消息' },
       ]
     : [
         { value: 'contains', label: 'Contains' },
         { value: 'equals', label: 'Exact match' },
         { value: 'regex', label: 'Regex' },
         { value: 'ai', label: 'AI intent analysis' },
+        { value: 'any', label: 'Any message' },
       ];
   const scopes = zh
     ? [
@@ -167,9 +214,14 @@ export function AutomationRuleEditor({
 
   const keywords = cleanedKeywords(rule);
   const isAi = rule.match === 'ai';
+  const isAny = rule.match === 'any';
+  const timeEnabled = rule.timeFrom !== undefined || rule.timeTo !== undefined;
+  const cooldownEnabled = rule.cooldownSeconds !== undefined;
+  const cooldownFactor = cooldownUnitFactor[cooldownInput.unit];
+  const cooldownOptions = cooldownUnitOptions(zh);
   const errors = automationRuleErrors(rule, zh);
   const actionErrors = new Map(errors.actions.map((item) => [item.id, item.error]));
-  const headingName = rule.name.trim() || (isAi ? (rule.intent ?? '').replace(/\s+/g, ' ').trim().slice(0, 24) : keywords[0]) || '';
+  const headingName = rule.name.trim() || (isAny ? (zh ? '任意消息' : 'Any message') : isAi ? (rule.intent ?? '').replace(/\s+/g, ' ').trim().slice(0, 24) : keywords[0]) || '';
 
   return (
     <FormDialog
@@ -207,7 +259,7 @@ export function AutomationRuleEditor({
               ))}
             </select>
           </label>
-          {!isAi && keywords.length > 1 && (
+          {!isAi && !isAny && keywords.length > 1 && (
             <label className="ma-rule-field">
               <span>{zh ? '关键词组合' : 'Keyword match'}</span>
               <select value={rule.mode} onChange={(event) => updateRule({ mode: event.target.value as MessageAutoReplyRule['mode'] })}>
@@ -231,6 +283,132 @@ export function AutomationRuleEditor({
             <input type="text" maxLength={100} value={rule.name} placeholder={zh ? '便于在自动化列表中识别它' : 'Shown in the automation list'} onChange={(event) => updateRule({ name: event.target.value })} />
           </label>
         </div>
+        {isAny && (
+          <p className="ma-rule-field-hint">
+            {zh ? '任意消息不筛选内容，作用范围内收到的每条来信都会命中（可再限定生效时段）。' : 'Any message matches every incoming message within the scope, optionally limited to the active time window.'}
+          </p>
+        )}
+        <div className="ma-rule-field ma-rule-time-field">
+          <label className="ma-rule-time-toggle">
+            <span>{zh ? '限定生效时段' : 'Limit to a time window'}</span>
+            <input
+              type="checkbox"
+              checked={timeEnabled}
+              onChange={(event) => {
+                if (event.target.checked) updateRule({ timeFrom: '18:00', timeTo: '08:00' });
+                else updateRule({ timeFrom: undefined, timeTo: undefined });
+                touch('time');
+              }}
+            />
+          </label>
+          {timeEnabled && (
+            <div className="ma-rule-time-range">
+              <label>
+                <span>{zh ? '开始' : 'Start'}</span>
+                <input
+                  type="time"
+                  required
+                  value={rule.timeFrom ?? ''}
+                  aria-invalid={touched.time && errors.time ? true : undefined}
+                  onChange={(event) => {
+                    updateRule({ timeFrom: event.target.value });
+                    touch('time');
+                  }}
+                  onBlur={() => touch('time')}
+                />
+              </label>
+              <span aria-hidden="true">{zh ? '至' : 'to'}</span>
+              <label>
+                <span>{zh ? '结束' : 'End'}</span>
+                <input
+                  type="time"
+                  required
+                  value={rule.timeTo ?? ''}
+                  aria-invalid={touched.time && errors.time ? true : undefined}
+                  onChange={(event) => {
+                    updateRule({ timeTo: event.target.value });
+                    touch('time');
+                  }}
+                  onBlur={() => touch('time')}
+                />
+              </label>
+              <small className="ma-rule-field-hint">
+                {zh ? '每天按本机时间生效；结束时间早于开始时间表示跨零点，例如 18:00 至次日 08:00。' : 'Repeats daily in local time; an end earlier than the start crosses midnight, e.g. 18:00 to 08:00.'}
+              </small>
+            </div>
+          )}
+          {touched.time && errors.time && <small className="ma-rule-field-error">{errors.time}</small>}
+        </div>
+        <div className="ma-rule-field ma-rule-cooldown-field">
+          <label className="ma-rule-time-toggle">
+            <span>{zh ? '单独设置会话冷却' : 'Set a custom cooldown'}</span>
+            <input
+              type="checkbox"
+              checked={cooldownEnabled}
+              onChange={(event) => {
+                if (event.target.checked) {
+                  const seconds = rule.cooldownSeconds ?? globalCooldownSeconds;
+                  setCooldownInput(displayCooldown(seconds));
+                  updateRule({ cooldownSeconds: seconds });
+                } else {
+                  updateRule({ cooldownSeconds: undefined });
+                }
+                touch('cooldown');
+              }}
+            />
+          </label>
+          {cooldownEnabled ? (
+            <div className="ma-rule-time-range ma-rule-cooldown-range">
+              <label>
+                <span>{zh ? '冷却时间' : 'Cooldown'}</span>
+                <span className="ma-cooldown-fields">
+                  <input
+                    type="number"
+                    min={0}
+                    max={Math.floor(86400 / cooldownFactor)}
+                    step={cooldownInput.unit === 's' ? 1 : 'any'}
+                    value={cooldownInput.amount}
+                    aria-invalid={touched.cooldown && errors.cooldown ? true : undefined}
+                    onChange={(event) => {
+                      const raw = event.target.value;
+                      setCooldownInput((current) => ({ ...current, amount: raw }));
+                      const parsed = Number(raw);
+                      const seconds = raw.trim() && Number.isFinite(parsed) ? Math.max(0, Math.min(86400, Math.round(parsed * cooldownFactor))) : 0;
+                      updateRule({ cooldownSeconds: seconds });
+                      touch('cooldown');
+                    }}
+                    onBlur={() => {
+                      touch('cooldown');
+                      setCooldownInput(displayCooldown(rule.cooldownSeconds ?? 0, cooldownInput.unit));
+                    }}
+                  />
+                  <select
+                    value={cooldownInput.unit}
+                    aria-label={zh ? '冷却时间单位' : 'Cooldown unit'}
+                    onChange={(event) => {
+                      const unit = event.target.value as CooldownUnit;
+                      setCooldownInput(displayCooldown(rule.cooldownSeconds ?? 0, unit));
+                    }}
+                  >
+                    {cooldownOptions.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </span>
+              </label>
+              <small className="ma-rule-field-hint">
+                {zh
+                  ? '同一会话中，距上次自动执行不足该时长时不会再次执行本条自动化；设为 0 表示不限制。'
+                  : 'In the same conversation, this automation will not run again until the cooldown has passed since the last automated run; 0 disables the cooldown.'}
+              </small>
+            </div>
+          ) : (
+            <small className="ma-rule-field-hint">{zh ? `跟随全局会话冷却（${cooldownSummaryText(globalCooldownSeconds, zh)}）` : `Uses the global per-conversation cooldown (${cooldownSummaryText(globalCooldownSeconds, zh)}).`}</small>
+          )}
+          {touched.cooldown && errors.cooldown && <small className="ma-rule-field-error">{errors.cooldown}</small>}
+        </div>
         {isAi ? (
           <label className="ma-rule-field">
             <span>{zh ? '意图描述' : 'Intent description'}</span>
@@ -249,7 +427,7 @@ export function AutomationRuleEditor({
             {touched.intent && errors.intent && <small className="ma-rule-field-error">{errors.intent}</small>}
             <small className="ma-rule-field-hint">{zh ? 'AI 会分析来信意图是否匹配，命中后再依次执行下面添加的动作。' : 'AI analyzes the incoming intent before running the added actions.'}</small>
           </label>
-        ) : (
+        ) : isAny ? null : (
           <label className="ma-rule-field">
             <span>{rule.match === 'regex' ? (zh ? '正则表达式（每行一个）' : 'Regex patterns (one per line)') : zh ? '关键词（每行一个）' : 'Keywords (one per line)'}</span>
             <textarea

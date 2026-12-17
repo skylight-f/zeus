@@ -3130,7 +3130,7 @@ a {
 :is(.project-sidebar-conversations, .macos-ai-app.astra-shell .project-workspace-project-slot) .session-conversation-status-icon.is-completed {
   color: var(--astra-status-success-text);
 }
-/* 未读和待审批徽标共用同一红点，行内默认居中，工具栏按钮单独定位。 */
+/* 行内未读和待审批状态共用红点，工具栏按钮改用数字角标。 */
 .workspace-unread-dot {
   display: inline-block;
   flex: none;
@@ -3138,6 +3138,24 @@ a {
   block-size: 7px;
   border-radius: 50%;
   background: var(--astra-danger-accent);
+  pointer-events: none;
+}
+.workspace-unread-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  box-sizing: border-box;
+  min-inline-size: 16px;
+  block-size: 16px;
+  padding-inline: 4px;
+  border-radius: 999px;
+  background: var(--astra-danger-accent);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
   pointer-events: none;
 }
 .project-sidebar-conversations .session-conversation-show-more {
@@ -25735,9 +25753,9 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
   opacity: 1;
 }
 
-/* 小窗口给搜索和弹层边距留出空间，列表在内部滚动。 */
+/* 模型选择带搜索和分组，列表适当加高；小窗口仍为边距留出空间并在内部滚动。 */
 .macos-ai-app .astra-select-popover[data-pinnable='true'] .astra-select-listbox {
-  max-block-size: min(340px, calc(100dvh - 100px));
+  max-block-size: min(400px, calc(100dvh - 100px));
 }
 
 .macos-ai-app .astra-select[data-astra-primitive='select'][data-control-size='regular'] > .astra-select-trigger {
@@ -29232,11 +29250,11 @@ html[data-astra-theme='dark'] body > .macos-ai-app {
     inline-size: var(--astra-workspace-tool-icon-size, 20px);
   }
 
-  /* 消息和通知的红点相对图标中心定位，数量保留在按钮的无障碍标签中。 */
-  .macos-ai-app.astra-shell button > .workspace-unread-dot {
+  /* 消息和通知的数字角标贴近按钮右上角，避免遮挡图标主体。 */
+  .macos-ai-app.astra-shell button > .workspace-unread-badge {
     position: absolute;
-    inset-block-start: calc(50% - 12px);
-    inset-inline-end: calc(50% - 12px);
+    inset-block-start: 0;
+    inset-inline-end: 0;
   }
 
   /* 仅图标活动栏隐藏文字。 */

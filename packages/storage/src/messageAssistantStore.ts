@@ -886,9 +886,14 @@ export class MessageAssistantStore {
     return { items, total, limit };
   }
 
-  /** 同一会话冷却只看自动执行，不把用户手动发出的消息算入。 */
-  lastAutomationAt(threadId: string): number | null {
-    return this.db.get<{ last: number | null }>("SELECT max(created_at) AS last FROM message_assistant_automations WHERE thread_id=? AND status IN ('planned','pending','succeeded','unknown','dry_run')", [threadId])?.last ?? null;
+  /** 同一会话冷却按自动化分开计时，只看自动执行，不把用户手动发出的消息算入。 */
+  lastAutomationAt(threadId: string, ruleId?: string): number | null {
+    return (
+      this.db.get<{ last: number | null }>(
+        `SELECT max(created_at) AS last FROM message_assistant_automations WHERE thread_id=? ${ruleId ? 'AND rule_id=?' : ''} AND status IN ('planned','pending','succeeded','unknown','dry_run')`,
+        ruleId ? [threadId, ruleId] : [threadId],
+      )?.last ?? null
+    );
   }
 
   findAutomation(sequence: number, ruleId: string, actionId: string) {

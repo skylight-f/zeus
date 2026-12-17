@@ -1,4 +1,5 @@
 /** 豆包工作每日签到：使用豆包网页 Cookie 调用官方活动接口，多账号由上层逐个调用。 */
+import { randomUUID } from 'node:crypto';
 
 /** 豆包签到结果；成功必须由活动详情回读 checked_in_today=true 确认。 */
 export type DoubaoCheckinOutcome =
@@ -21,11 +22,32 @@ export interface DoubaoCheckinStatus {
   message?: string;
 }
 
+/** 豆包账号额度分组；total/used/remaining 均来自官方订阅总览接口。 */
+export interface DoubaoQuotaGroup {
+  name: string;
+  total: number;
+  used: number;
+  remaining: number;
+}
+
+/** 豆包当前账号的可用额度与订阅信息。 */
+export interface DoubaoQuotaSummary {
+  planName: string | null;
+  gift: boolean;
+  expiresAt: number | null;
+  total: number;
+  used: number;
+  remaining: number;
+  groups: DoubaoQuotaGroup[];
+}
+
 export interface DoubaoCheckinAccountSnapshot {
   id: string;
   name: string;
   active: boolean;
   cookieConfigured: boolean;
+  nameUpdated?: boolean;
+  quota?: DoubaoQuotaSummary;
   checkIn?: DoubaoCheckinStatus;
   message?: string;
 }
@@ -135,13 +157,14 @@ function firstText(value: unknown, keys: readonly string[]): string {
   return '';
 }
 
-function buildQuery(pairs: Record<string, string>): string {
+function buildQuery(pairs: Record<string, string>, desktop = false): string {
   const deviceId = pairs.device_id ?? '';
   const webId = pairs.web_id ?? '';
   const fingerprint = deviceId ? `verify_${deviceId}` : pairs.s_v_web_id || pairs.fp || '';
+  const aid = desktop ? '582478' : '1044603';
   const params = [
-    ['aid', '1044603'],
-    ['real_aid', '1044603'],
+    ['aid', aid],
+    ['real_aid', aid],
     ['device_platform', 'web'],
     ['version_code', '20800'],
     ['samantha_web', '1'],
@@ -157,6 +180,12 @@ function buildQuery(pairs: Record<string, string>): string {
     ['language', 'zh'],
     ['region', 'CN'],
     ['sys_region', 'CN'],
+    ...(desktop
+      ? [
+          ['channel', 'win'],
+          ['tz_name', 'Asia/Shanghai'],
+        ]
+      : []),
     ...(deviceId ? [['device_id', deviceId]] : []),
     ...(webId ? [['web_id', webId]] : []),
     ...(fingerprint ? [['fp', fingerprint]] : []),
@@ -164,24 +193,46 @@ function buildQuery(pairs: Record<string, string>): string {
   return new URLSearchParams(params).toString();
 }
 
-/** 调用豆包工作活动接口并归一化业务错误。 */
-async function postDoubaoApi(cookie: string, path: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+interface DoubaoApiRequestOptions {
+  method: 'GET' | 'POST';
+  body?: Record<string, unknown>;
+  /** 账号资料等接口可能省略 code，只在 HTTP 成功且信封可解析时放行。 */
+  allowMissingCode?: boolean;
+  /** 账号资料与额度总览沿用客户端请求头（Referer 必须为 chrome://doubao-chat/）。 */
+  desktop?: boolean;
+}
+
+/** 调用豆包网页接口并归一化业务错误。 */
+async function sendDoubaoApi(cookie: string, path: string, options: DoubaoApiRequestOptions): Promise<Record<string, unknown>> {
   const pairs = parseCookiePairs(cookie);
   if (!pairs) throw new DoubaoCheckinError('invalid', '豆包网页 Cookie 格式无效。');
   let response: Response;
   try {
-    response = await fetch(`${baseUrl}${path}?${buildQuery(pairs)}`, {
-      method: 'POST',
+    response = await fetch(`${baseUrl}${path}?${buildQuery(pairs, options.desktop === true)}`, {
+      method: options.method,
       headers: {
         Cookie: cookie,
-        Origin: baseUrl,
-        Referer: `${baseUrl}/chat/`,
+        ...(options.desktop === true
+          ? {
+              Referer: 'chrome://doubao-chat/',
+              Accept: '*/*',
+              'Accept-Language': 'zh-CN,zh;q=0.9',
+              'Sec-Fetch-Dest': 'empty',
+              'Sec-Fetch-Mode': 'cors',
+              'Sec-Fetch-Site': 'same-origin',
+              'x-flow-trace': `${randomUUID().replace(/-/gu, '')}-${randomUUID().replace(/-/gu, '')}-01`,
+              'last-event-id': 'undefined',
+            }
+          : {
+              Origin: baseUrl,
+              Referer: `${baseUrl}/chat/`,
+              Accept: 'application/json, text/plain, */*',
+            }),
         'User-Agent': userAgent,
         'Agw-Js-Conv': 'str',
-        'Content-Type': 'application/json',
-        Accept: 'application/json, text/plain, */*',
+        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
       },
-      body: JSON.stringify(body),
+      ...(options.body ? { body: JSON.stringify(options.body) } : {}),
       signal: AbortSignal.timeout(30_000),
     });
   } catch {
@@ -197,7 +248,7 @@ async function postDoubaoApi(cookie: string, path: string, body: Record<string, 
   const code = toInteger(payload.code);
   const detail = isRecord(payload.error_detail) ? payload.error_detail : isRecord(payload.error) ? payload.error : payload;
   const message = firstText(detail, ['message', 'msg', 'error_msg', 'error_message', 'detail']) || firstText(payload, ['msg', 'message']);
-  const okCode = code === 0 || (code === 200 && path.startsWith('/alice/ug/'));
+  const okCode = code === 0 || (code === 200 && path.startsWith('/alice/ug/')) || (options.allowMissingCode === true && (code === null || code === 200));
   if (response.status < 200 || response.status >= 300 || !okCode) {
     if (response.status === 401 || code === 710012001 || message.toLowerCase().includes('not logged in')) {
       throw new DoubaoCheckinError('auth', '豆包网页登录态已失效，请更新该账号的网页 Cookie。', { code, status: response.status });
@@ -211,6 +262,11 @@ async function postDoubaoApi(cookie: string, path: string, body: Record<string, 
     throw new DoubaoCheckinError('api', `豆包工作接口失败：${message || `HTTP ${response.status}`}`, { code, status: response.status });
   }
   return payload;
+}
+
+/** 调用豆包工作活动接口并归一化业务错误。 */
+async function postDoubaoApi(cookie: string, path: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+  return sendDoubaoApi(cookie, path, { method: 'POST', body });
 }
 
 function activityGroup(payload: Record<string, unknown>): string {
@@ -292,6 +348,104 @@ export async function readDoubaoCheckinStatus(cookie: string): Promise<DoubaoChe
     rewardAmount: result.task.points,
     streakDays: result.task.streak,
     title: result.task.title,
+  };
+}
+
+/** 在账号信息响应中查找展示昵称，不读取或返回手机号等敏感字段。 */
+function findDoubaoNickname(value: unknown, depth = 0): string | null {
+  if (depth > 5 || !isRecord(value)) return null;
+  for (const key of ['nickname', 'nick_name', 'user_nickname', 'screen_name', 'user_name', 'username']) {
+    const item = value[key];
+    if (typeof item === 'string' && item.trim()) return item.trim().slice(0, 80);
+  }
+  for (const child of Object.values(value)) {
+    const found = findDoubaoNickname(child, depth + 1);
+    if (found) return found;
+  }
+  const name = value.name;
+  return typeof name === 'string' && name.trim() ? name.trim().slice(0, 80) : null;
+}
+
+/** 只读查询豆包网页账号资料中的昵称。 */
+export async function readDoubaoAccountProfile(cookie: string): Promise<{ nickname: string | null }> {
+  const normalized = normalizeDoubaoCookie(cookie);
+  if (!normalized) return { nickname: null };
+  const payload = await sendDoubaoApi(normalized, '/passport/account/info/v2/', { method: 'GET', allowMissingCode: true, desktop: true });
+  return { nickname: findDoubaoNickname(isRecord(payload.data) ? payload.data : payload) };
+}
+
+/** 官方额度字段可能是带千分位的字符串或 `<1` 阈值，保守解析为数字。 */
+export function parseDoubaoAmount(value: unknown): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  let text = value.trim();
+  if (!text) return null;
+  if (text.startsWith('<')) text = text.slice(1);
+  text = text.replace(/[,_\s]/gu, '');
+  if (!/^-?\d+(?:\.\d+)?$/u.test(text)) return null;
+  const parsed = Number(text);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/** 汇总窗口限额与活动赠送额度中的可用额度。 */
+function collectDoubaoQuotaGroups(data: Record<string, unknown>): DoubaoQuotaGroup[] {
+  const groups = new Map<string, DoubaoQuotaGroup>();
+  for (const sectionKey of ['window_limit_section', 'incentive_quota_section'] as const) {
+    const section = data[sectionKey];
+    if (!isRecord(section) || !Array.isArray(section.window_limit_groups)) continue;
+    for (const rawGroup of section.window_limit_groups) {
+      if (!isRecord(rawGroup) || !Array.isArray(rawGroup.window_limits)) continue;
+      const name = firstText(rawGroup, ['feature_group_name', 'feature_group']) || '额度';
+      for (const rawLimit of rawGroup.window_limits) {
+        if (!isRecord(rawLimit)) continue;
+        const total = parseDoubaoAmount(rawLimit.total_amount);
+        const used = parseDoubaoAmount(rawLimit.used_amount);
+        if (total === null && used === null) continue;
+        const safeTotal = Math.max(0, total ?? 0);
+        const safeUsed = Math.max(0, used ?? 0);
+        const existing = groups.get(name);
+        if (existing) {
+          existing.total += safeTotal;
+          existing.used += safeUsed;
+          existing.remaining += Math.max(0, safeTotal - safeUsed);
+        } else {
+          groups.set(name, { name, total: safeTotal, used: safeUsed, remaining: Math.max(0, safeTotal - safeUsed) });
+        }
+      }
+    }
+  }
+  return [...groups.values()];
+}
+
+/** 只读查询豆包订阅额度总览；无可用额度字段时返回 null。 */
+export async function readDoubaoQuota(cookie: string): Promise<DoubaoQuotaSummary | null> {
+  const normalized = normalizeDoubaoCookie(cookie);
+  if (!normalized) return null;
+  const payload = await sendDoubaoApi(normalized, '/alice/commerce/sale/subscription/overview/', {
+    method: 'POST',
+    body: { product_line: 'membership' },
+    allowMissingCode: true,
+    desktop: true,
+  });
+  const data = isRecord(payload.data) ? payload.data : null;
+  if (!data) return null;
+  const groups = collectDoubaoQuotaGroups(data);
+  const subscription = isRecord(data.current_subscription) ? data.current_subscription : null;
+  const display = subscription && isRecord(subscription.display) ? subscription.display : null;
+  const planName = display ? firstText(display, ['short_name', 'product_name']) || null : null;
+  const expiresAt = subscription ? toInteger(subscription.end_time) : null;
+  if (groups.length === 0 && !planName) return null;
+  const total = groups.reduce((sum, group) => sum + group.total, 0);
+  const used = groups.reduce((sum, group) => sum + group.used, 0);
+  const remaining = groups.reduce((sum, group) => sum + group.remaining, 0);
+  return {
+    planName,
+    gift: data.is_membership_gift === true,
+    expiresAt,
+    total,
+    used,
+    remaining,
+    groups,
   };
 }
 

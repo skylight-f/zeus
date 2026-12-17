@@ -473,6 +473,17 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     return this.refreshAccount();
   }
 
+  /** 用豆包网页账号昵称补全本地账号显示名；只保存昵称，不保存原始账号 ID。 */
+  updateDoubaoAccountName(accountId: string, name: string): boolean {
+    if (this.kind !== 'doubao') return false;
+    const account = this.doubaoAccounts.accounts.find((item) => item.id === accountId);
+    const trimmed = name.trim().slice(0, 80);
+    if (!account || !trimmed || account.name === trimmed) return false;
+    account.name = trimmed;
+    saveDoubaoAccountStore(this.probeDirectory, this.doubaoAccounts);
+    return true;
+  }
+
   /** 取消正在等待的登录，不影响已建立的项目会话。 */
   cancelLogin(): AntigravityAccountCatalog {
     if (this.catalog.status === 'installing' || this.catalog.status === 'signing_in') {

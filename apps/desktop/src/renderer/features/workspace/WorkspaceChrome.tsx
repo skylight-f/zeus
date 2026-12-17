@@ -692,7 +692,11 @@ export function ProjectWorkspaceNavigation(props: ProjectWorkspaceNavigationProp
           <span className="project-workspace-mode-icon" aria-hidden="true">
             <TrayIcon size={20} weight="duotone" />
           </span>
-          {props.pendingMessages > 0 ? <span className="workspace-unread-dot" aria-hidden="true" /> : null}
+          {props.pendingMessages > 0 ? (
+            <span className="workspace-unread-badge" aria-hidden="true">
+              {props.pendingMessages > 99 ? '99+' : props.pendingMessages}
+            </span>
+          ) : null}
           <span className="project-workspace-mode-label">{zh ? '消息' : 'Messages'}</span>
         </Button>
         <Button

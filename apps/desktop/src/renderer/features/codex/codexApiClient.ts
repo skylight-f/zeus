@@ -1,4 +1,13 @@
-import type { AntigravityAccountCatalog, DoubaoAutoCheckinResponse, DoubaoCheckinResponse, DoubaoCheckinSnapshot, WorkBuddyAccountSnapshot, WorkBuddyAutoCheckinResponse, WorkBuddyCheckinResponse } from '@astra/ai-runtime';
+import type {
+  AntigravityAccountCatalog,
+  DoubaoAutoCheckinResponse,
+  DoubaoCheckinResponse,
+  DoubaoCheckinSnapshot,
+  DoubaoWebLoginResponse,
+  WorkBuddyAccountSnapshot,
+  WorkBuddyAutoCheckinResponse,
+  WorkBuddyCheckinResponse,
+} from '@astra/ai-runtime';
 import { codexCapabilitiesChangedEvent } from '../integrations/modelCatalogEvents.js';
 import type {
   AgentCatalogSnapshot,
@@ -126,6 +135,12 @@ export interface CodexApiClient {
   loadDoubaoCheckin: () => Promise<DoubaoCheckinSnapshot>;
   /** 保存或清除指定豆包账号的网页 Cookie。 */
   saveDoubaoCheckinCookie: (accountId: string, cookie: string) => Promise<DoubaoCheckinSnapshot>;
+  /** 发起豆包网页扫码登录并获取二维码。 */
+  startDoubaoWebLogin: (accountId: string) => Promise<DoubaoWebLoginResponse>;
+  /** 轮询豆包网页扫码状态；确认后服务端会自动保存 Cookie。 */
+  pollDoubaoWebLogin: (accountId: string) => Promise<DoubaoWebLoginResponse>;
+  /** 取消豆包网页扫码登录。 */
+  cancelDoubaoWebLogin: (accountId: string) => Promise<void>;
   /** 手动执行指定或全部豆包账号今日签到。 */
   runDoubaoCheckin: (accountId?: string) => Promise<DoubaoCheckinResponse>;
   /** 保存豆包自动签到开关。 */
@@ -294,6 +309,11 @@ export function createCodexApiClient(transport: LocalApiTransport): CodexApiClie
     logoutDoubaoAccount: () => transport.request<AntigravityAccountCatalog>('/api/doubao/account/logout', { method: 'POST', body: '{}' }),
     loadDoubaoCheckin: () => transport.request<DoubaoCheckinSnapshot>('/api/doubao/checkin'),
     saveDoubaoCheckinCookie: (accountId, cookie) => transport.request<DoubaoCheckinSnapshot>('/api/doubao/checkin/cookie', { method: 'POST', body: JSON.stringify({ accountId, cookie }) }),
+    startDoubaoWebLogin: (accountId) => transport.request<DoubaoWebLoginResponse>('/api/doubao/checkin/web-login', { method: 'POST', body: JSON.stringify({ accountId }) }),
+    pollDoubaoWebLogin: (accountId) => transport.request<DoubaoWebLoginResponse>(`/api/doubao/checkin/web-login?accountId=${encodeURIComponent(accountId)}`),
+    cancelDoubaoWebLogin: async (accountId) => {
+      await transport.request('/api/doubao/checkin/web-login/cancel', { method: 'POST', body: JSON.stringify({ accountId }) });
+    },
     runDoubaoCheckin: (accountId) => transport.request<DoubaoCheckinResponse>('/api/doubao/checkin/run', { method: 'POST', body: JSON.stringify(accountId ? { accountId } : {}) }),
     setDoubaoAutoCheckin: (enabled) => transport.request<DoubaoAutoCheckinResponse>('/api/doubao/checkin/auto', { method: 'POST', body: JSON.stringify({ enabled }) }),
     loadWorkBuddyAccount: () => transport.request<WorkBuddyAccountSnapshot>('/api/workbuddy/account'),

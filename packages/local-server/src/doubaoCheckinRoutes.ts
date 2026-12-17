@@ -1,14 +1,19 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import {
   checkInDoubaoAccount,
+  DoubaoWebLoginSession,
   isDoubaoSettledOutcome,
   normalizeDoubaoCookie,
+  readDoubaoAccountProfile,
   readDoubaoCheckinStatus,
+  readDoubaoQuota,
   type DoubaoAutoCheckinResponse,
   type DoubaoCheckinAccountResult,
   type DoubaoCheckinAccountSnapshot,
   type DoubaoCheckinResponse,
   type DoubaoCheckinSnapshot,
+  type DoubaoQuotaSummary,
+  type DoubaoWebLoginResponse,
 } from '@astra/ai-runtime';
 import type { SettingRepository } from '@astra/storage';
 
@@ -68,9 +73,12 @@ export function registerDoubaoCheckinRoutes(options: {
   readOnlyValidation: boolean;
   secretStore: CookieSecretStore;
   accounts: () => DoubaoCheckinAccountOption[];
+  /** 用网页账号昵称补全本地账号显示名；返回是否实际更新。 */
+  renameAccount?: (accountId: string, name: string) => boolean;
 }): void {
   const { server } = options;
   const autoCheckinEnabled = (): boolean => options.settings.getJson(autoCheckinSetting) === true;
+  const webLoginSessions = new Map<string, DoubaoWebLoginSession>();
   const readOnlySnapshot = (): DoubaoCheckinSnapshot => ({ accounts: [], autoCheckin: autoCheckinEnabled(), updatedAt: new Date().toISOString() });
 
   const readAutoCheckinState = (): AutoCheckinState | null => {
@@ -106,14 +114,37 @@ export function registerDoubaoCheckinRoutes(options: {
       const cookie = await options.secretStore.getSecret(cookieSecretAccount(account.id)).catch(() => undefined);
       const base = { id: account.id, name: account.name, active: account.active === true, cookieConfigured: Boolean(cookie) };
       if (!cookie) {
-        accounts.push({ ...base, message: '未绑定豆包网页 Cookie（需要包含 sessionid 或 sessionid_ss）。' });
+        accounts.push({ ...base, message: '尚未登录豆包网页账号，登录后即可读取昵称、可用额度并签到。' });
         continue;
       }
-      try {
-        const checkIn = await readDoubaoCheckinStatus(cookie);
-        accounts.push({ ...base, checkIn, ...(checkIn.message ? { message: checkIn.message } : {}) });
-      } catch (error) {
-        accounts.push({ ...base, message: error instanceof Error ? error.message : '读取豆包签到状态失败。' });
+      const [checkResult, profileResult, quotaResult] = await Promise.allSettled([readDoubaoCheckinStatus(cookie), readDoubaoAccountProfile(cookie), readDoubaoQuota(cookie)]);
+      let name = base.name;
+      let nameUpdated = false;
+      let quota: DoubaoQuotaSummary | undefined;
+      if (profileResult.status === 'fulfilled' && profileResult.value.nickname) {
+        name = profileResult.value.nickname;
+        nameUpdated = options.renameAccount?.(account.id, name) === true;
+      }
+      if (quotaResult.status === 'fulfilled' && quotaResult.value) quota = quotaResult.value;
+      if (checkResult.status === 'fulfilled') {
+        const checkIn = checkResult.value;
+        accounts.push({
+          ...base,
+          name,
+          ...(nameUpdated ? { nameUpdated: true } : {}),
+          ...(quota ? { quota } : {}),
+          checkIn,
+          ...(checkIn.message ? { message: checkIn.message } : {}),
+        });
+      } else {
+        const error = checkResult.reason;
+        accounts.push({
+          ...base,
+          name,
+          ...(nameUpdated ? { nameUpdated: true } : {}),
+          ...(quota ? { quota } : {}),
+          message: error instanceof Error ? error.message : '读取豆包签到状态失败。',
+        });
       }
     }
     return { accounts, autoCheckin: autoCheckinEnabled(), updatedAt: new Date().toISOString() };
@@ -236,6 +267,62 @@ export function registerDoubaoCheckinRoutes(options: {
     }
   });
 
+  /** 发起豆包网页扫码登录：服务端保存临时 Cookie 与二维码 token，界面只拿到二维码图片。 */
+  server.post<{ Body?: { accountId?: unknown } }>('/api/doubao/checkin/web-login', async (request, reply) => {
+    if (options.readOnlyValidation) return readOnlyUnavailable(reply);
+    const accountId = typeof request.body?.accountId === 'string' ? request.body.accountId.trim() : '';
+    const account = options.accounts().find((item) => item.id === accountId);
+    if (!account) return reply.code(400).send({ error: 'ASTRA_DOUBAO_ACCOUNT_INVALID', message: '找不到指定豆包账号。' });
+    const session = new DoubaoWebLoginSession();
+    webLoginSessions.set(accountId, session);
+    try {
+      return await session.start();
+    } catch (cause) {
+      if (webLoginSessions.get(accountId) === session) webLoginSessions.delete(accountId);
+      console.warn('Doubao web login start failed', cause instanceof Error ? cause.message : String(cause));
+      return reply.code(502).send({ error: 'ASTRA_DOUBAO_WEB_LOGIN_FAILED', message: cause instanceof Error ? cause.message : '暂时无法获取豆包网页登录二维码，请重试。' });
+    }
+  });
+
+  /** 轮询一次豆包网页扫码状态；确认后自动保存会话 Cookie 并返回最新账号快照。 */
+  server.get<{ Querystring?: { accountId?: unknown } }>('/api/doubao/checkin/web-login', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    if (options.readOnlyValidation) return readOnlyUnavailable(reply);
+    const accountId = typeof request.query?.accountId === 'string' ? request.query.accountId.trim() : '';
+    const account = options.accounts().find((item) => item.id === accountId);
+    if (!account) return reply.code(400).send({ error: 'ASTRA_DOUBAO_ACCOUNT_INVALID', message: '找不到指定豆包账号。' });
+    const session = webLoginSessions.get(accountId);
+    if (!session) return reply.code(404).send({ error: 'ASTRA_DOUBAO_WEB_LOGIN_MISSING', message: '豆包网页登录已结束，请重新发起。' });
+    const result = await session.poll();
+    if (result.status === 'confirmed' && result.cookie) {
+      try {
+        await options.secretStore.setSecret(cookieSecretAccount(accountId), result.cookie);
+      } catch (cause) {
+        webLoginSessions.delete(accountId);
+        console.warn('Doubao web login cookie save failed', cause instanceof Error ? cause.message : String(cause));
+        return reply.code(503).send({ error: 'ASTRA_DOUBAO_COOKIE_SAVE_FAILED', message: '暂时无法保存豆包网页登录状态，请重试。' });
+      }
+      webLoginSessions.delete(accountId);
+      const snapshot = await readSnapshot();
+      return { status: result.status, snapshot } satisfies DoubaoWebLoginResponse;
+    }
+    if (result.status === 'expired' || result.status === 'refused' || result.status === 'failed') webLoginSessions.delete(accountId);
+    return {
+      status: result.status,
+      ...(result.qrImageDataUrl ? { qrImageDataUrl: result.qrImageDataUrl } : {}),
+      ...(result.expiresAt ? { expiresAt: result.expiresAt } : {}),
+      ...(result.message ? { message: result.message } : {}),
+    } satisfies DoubaoWebLoginResponse;
+  });
+
+  /** 取消指定账号尚未完成的网页扫码登录。 */
+  server.post<{ Body?: { accountId?: unknown } }>('/api/doubao/checkin/web-login/cancel', async (request, reply) => {
+    if (options.readOnlyValidation) return readOnlyUnavailable(reply);
+    const accountId = typeof request.body?.accountId === 'string' ? request.body.accountId.trim() : '';
+    if (accountId) webLoginSessions.delete(accountId);
+    return { status: 'cancelled' as const };
+  });
+
   /** 手动签到；指定账号时只签该账号，省略时逐个账号检查今日状态。 */
   server.post<{ Body?: { accountId?: unknown } }>('/api/doubao/checkin/run', async (request, reply) => {
     if (options.readOnlyValidation) return readOnlyUnavailable(reply);
@@ -280,7 +367,10 @@ export function registerDoubaoCheckinRoutes(options: {
     }
     void runAutoCheckin();
   });
-  server.addHook('onClose', async () => clearAutoTimer());
+  server.addHook('onClose', async () => {
+    clearAutoTimer();
+    webLoginSessions.clear();
+  });
 }
 
 function readOnlyUnavailable(reply: FastifyReply): FastifyReply {

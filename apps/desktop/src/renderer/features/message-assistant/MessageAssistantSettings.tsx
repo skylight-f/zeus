@@ -59,7 +59,7 @@ export function MessageAssistantSettings({
         rules: autoReply.rules.map((rule) => ({
           ...rule,
           name: rule.name.trim(),
-          keywords: rule.keywords.map((keyword) => keyword.trim()).filter(Boolean),
+          keywords: rule.match === 'any' ? [] : rule.keywords.map((keyword) => keyword.trim()).filter(Boolean),
           ...(rule.match === 'ai' ? { intent: (rule.intent ?? '').trim() } : {}),
           actions: rule.actions.map((action) =>
             action.type === 'reply'

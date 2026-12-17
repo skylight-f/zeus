@@ -2694,6 +2694,11 @@
   border-radius: 10px;
   background: #fff;
 }
+.doubao-web-login-copy {
+  display: grid;
+  gap: 6px;
+  min-inline-size: 0;
+}
 .model-provider-symbol[data-provider='custom']::before {
   display: none;
 }

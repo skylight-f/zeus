@@ -6,7 +6,7 @@ import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown';
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus';
 import { TrashIcon } from '@phosphor-icons/react/dist/csr/Trash';
 import { Button } from '../../ui/Button.js';
-import { AutomationRuleEditor, automationRuleErrors } from './AutomationRuleEditor.js';
+import { AutomationRuleEditor, automationRuleErrors, cooldownSummaryText, cooldownUnitFactor, cooldownUnitOptions, displayCooldown, type CooldownUnit } from './AutomationRuleEditor.js';
 import { AutomationHistoryDialog } from './AutomationHistoryDialog.js';
 import type { MessageAssistantApiClient } from './messageAssistantApiClient.js';
 
@@ -20,7 +20,7 @@ function normalizedRule(rule: MessageAutoReplyRule): MessageAutoReplyRule {
   return {
     ...rule,
     name: rule.name.trim(),
-    keywords: cleanedKeywords(rule),
+    keywords: rule.match === 'any' ? [] : cleanedKeywords(rule),
     ...(rule.match === 'ai' ? { intent: (rule.intent ?? '').trim() } : {}),
     actions: rule.actions.map((action) =>
       action.type === 'reply'
@@ -61,18 +61,23 @@ export function AutoReplySettings({
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [editor, setEditor] = useState<{ rule: MessageAutoReplyRule; isNew: boolean } | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [globalCooldown, setGlobalCooldown] = useState(() => displayCooldown(value.cooldownSeconds));
+  const globalCooldownFactor = cooldownUnitFactor[globalCooldown.unit];
+  const cooldownOptions = cooldownUnitOptions(zh);
   const matches = zh
     ? [
         { value: 'contains', label: '包含关键词' },
         { value: 'equals', label: '完全匹配' },
         { value: 'regex', label: '正则表达式' },
         { value: 'ai', label: 'AI 分析意图' },
+        { value: 'any', label: '任意消息' },
       ]
     : [
         { value: 'contains', label: 'Contains' },
         { value: 'equals', label: 'Exact match' },
         { value: 'regex', label: 'Regex' },
         { value: 'ai', label: 'AI intent analysis' },
+        { value: 'any', label: 'Any message' },
       ];
   const scopes = zh
     ? [
@@ -145,18 +150,38 @@ export function AutoReplySettings({
         <input type="checkbox" checked={value.respectQuiet} onChange={(event) => patch({ respectQuiet: event.target.checked })} />
       </label>
       <label className="ma-option ma-option-number">
-        <span>{zh ? '同一会话冷却' : 'Per-conversation cooldown'}</span>
+        <span>{zh ? '全局会话冷却' : 'Global per-conversation cooldown'}</span>
         <span className="ma-cooldown-field">
           <input
             type="number"
             min={0}
-            max={86400}
-            step={1}
-            value={value.cooldownSeconds}
-            aria-label={zh ? '同一会话冷却（秒）' : 'Per-conversation cooldown in seconds'}
-            onChange={(event) => patch({ cooldownSeconds: Math.max(0, Math.min(86400, Math.round(Number(event.target.value) || 0))) })}
+            max={Math.floor(86400 / globalCooldownFactor)}
+            step={globalCooldown.unit === 's' ? 1 : 'any'}
+            value={globalCooldown.amount}
+            aria-label={zh ? '全局会话冷却' : 'Global per-conversation cooldown'}
+            onChange={(event) => {
+              const raw = event.target.value;
+              setGlobalCooldown((current) => ({ ...current, amount: raw }));
+              const parsed = Number(raw);
+              const seconds = raw.trim() && Number.isFinite(parsed) ? Math.max(0, Math.min(86400, Math.round(parsed * globalCooldownFactor))) : 0;
+              patch({ cooldownSeconds: seconds });
+            }}
+            onBlur={() => setGlobalCooldown(displayCooldown(value.cooldownSeconds, globalCooldown.unit))}
           />
-          <span aria-hidden="true">{zh ? '秒' : 's'}</span>
+          <select
+            value={globalCooldown.unit}
+            aria-label={zh ? '全局会话冷却单位' : 'Global cooldown unit'}
+            onChange={(event) => {
+              const unit = event.target.value as CooldownUnit;
+              setGlobalCooldown(displayCooldown(value.cooldownSeconds, unit));
+            }}
+          >
+            {cooldownOptions.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
         </span>
       </label>
       <div className="ma-auto-rules-toolbar">
@@ -213,12 +238,16 @@ export function AutoReplySettings({
           {value.rules.map((rule, index) => {
             const keywords = cleanedKeywords(rule);
             const isAi = rule.match === 'ai';
+            const isAny = rule.match === 'any';
             const matchLabel = matches.find((option) => option.value === rule.match)?.label ?? rule.match;
             const scopeLabel = scopes.find((option) => option.value === rule.scope)?.label ?? rule.scope;
             const intentText = (rule.intent ?? '').replace(/\s+/g, ' ').trim();
-            const headingName = rule.name.trim() || (isAi ? intentText.slice(0, 24) : keywords[0]) || '';
+            const headingName = rule.name.trim() || (isAny ? (zh ? '任意消息' : 'Any message') : isAi ? intentText.slice(0, 24) : keywords[0]) || '';
             const keywordSummary = keywords.length ? keywords.slice(0, 3).join(zh ? '、' : ', ') + (keywords.length > 3 ? (zh ? ` 等 ${keywords.length} 个` : ` +${keywords.length - 3}`) : '') : zh ? '未填写关键词' : 'No keywords';
             const intentSummary = intentText || (zh ? '未填写意图描述' : 'No intent description');
+            const timeSummary = rule.timeFrom && rule.timeTo ? `${zh ? '生效时段' : 'Active'} ${rule.timeFrom}–${rule.timeTo}` : '';
+            const cooldownSummary = rule.cooldownSeconds !== undefined ? `${zh ? '冷却' : 'Cooldown'} ${cooldownSummaryText(rule.cooldownSeconds, zh)}` : '';
+            const conditionSummary = isAi ? `${matchLabel}：${intentSummary}` : isAny ? matchLabel : `${matchLabel}：${keywordSummary}`;
             const replyActions = rule.actions.filter((action): action is MessageReplyRuleAction => action.type === 'reply' && Boolean(action.reply.trim()));
             const tableActions = rule.actions.filter((action): action is MessageTableRuleAction => action.type === 'table-record' && Boolean(action.tableId));
             const actionParts: string[] = [];
@@ -248,7 +277,9 @@ export function AutoReplySettings({
                       </span>
                       <span className="ma-auto-rule-meta">
                         <span>
-                          {matchLabel}：{isAi ? intentSummary : keywordSummary} · {scopeLabel}
+                          {conditionSummary} · {scopeLabel}
+                          {timeSummary ? ` · ${timeSummary}` : ''}
+                          {cooldownSummary ? ` · ${cooldownSummary}` : ''}
                         </span>
                         <span>{actionSummary}</span>
                       </span>
@@ -311,7 +342,9 @@ export function AutoReplySettings({
           })}
         </div>
       )}
-      {editor && <AutomationRuleEditor key={editor.rule.id} zh={zh} client={client} model={model} initial={editor.rule} isNew={editor.isNew} onCancel={() => setEditor(null)} onSave={saveRule} />}
+      {editor && (
+        <AutomationRuleEditor key={editor.rule.id} zh={zh} client={client} model={model} globalCooldownSeconds={value.cooldownSeconds} initial={editor.rule} isNew={editor.isNew} onCancel={() => setEditor(null)} onSave={saveRule} />
+      )}
       {historyOpen && <AutomationHistoryDialog zh={zh} client={client} onClose={() => setHistoryOpen(false)} />}
     </>
   );

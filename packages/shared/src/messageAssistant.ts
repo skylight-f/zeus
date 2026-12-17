@@ -178,7 +178,7 @@ export const defaultMessageAiSettings: MessageAiSettings = {
 };
 export type MessageAnalysisState = 'waiting' | 'working' | 'failed' | 'idle';
 
-export type MessageAutoReplyMatch = 'contains' | 'equals' | 'regex' | 'ai';
+export type MessageAutoReplyMatch = 'contains' | 'equals' | 'regex' | 'ai' | 'any';
 export type MessageTableFieldSource = 'ai' | 'fixed' | 'sender' | 'today' | 'now' | 'message';
 export interface MessageTableFieldMapping {
   fieldId: string;
@@ -221,6 +221,11 @@ export interface MessageAutoReplyRule {
   scope: 'all' | 'direct' | 'mention';
   /** 可选：限定发送人身份白名单。 */
   contacts?: string[];
+  /** 可选：每天生效的本地时间段（HH:MM），结束早于开始表示跨零点。 */
+  timeFrom?: string;
+  timeTo?: string;
+  /** 可选：本条自动化的同一会话冷却秒数；未设置时沿用全局会话冷却。 */
+  cooldownSeconds?: number;
   /** 命中后按顺序执行的执行动作，可配置多个。 */
   actions: MessageRuleAction[];
 }
@@ -357,13 +362,19 @@ function validRuleAction(value: unknown): value is MessageRuleAction {
   return false;
 }
 
+const clockTime = (value: unknown): value is string => typeof value === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+
 export function validMessageAutoReplyRule(value: unknown): value is MessageAutoReplyRule {
   if (!value || typeof value !== 'object') return false;
   const rule = value as Partial<MessageAutoReplyRule>;
-  const ai = String(rule.match) === 'ai';
+  const match = String(rule.match);
+  const ai = match === 'ai';
+  const any = match === 'any';
   const actions = Array.isArray(rule.actions) ? rule.actions : [];
   const actionsValid = actions.length > 0 && actions.length <= 30 && actions.every(validRuleAction) && new Set(actions.map((action) => action.id)).size === actions.length;
   const tableNeedsAi = actions.some((action) => action && typeof action === 'object' && action.type === 'table-record' && Array.isArray(action.fields) && action.fields.some((field) => field && field.source === 'ai'));
+  const timeValid = (rule.timeFrom === undefined && rule.timeTo === undefined) || (clockTime(rule.timeFrom) && clockTime(rule.timeTo) && rule.timeFrom !== rule.timeTo);
+  const cooldownValid = rule.cooldownSeconds === undefined || (typeof rule.cooldownSeconds === 'number' && Number.isSafeInteger(rule.cooldownSeconds) && rule.cooldownSeconds >= 0 && rule.cooldownSeconds <= 86400);
   return (
     textField(rule.id, 128) &&
     !!rule.id &&
@@ -372,13 +383,15 @@ export function validMessageAutoReplyRule(value: unknown): value is MessageAutoR
     Array.isArray(rule.keywords) &&
     rule.keywords.length <= 50 &&
     rule.keywords.every((keyword) => textField(keyword, 200)) &&
-    ['contains', 'equals', 'regex', 'ai'].includes(String(rule.match)) &&
+    ['contains', 'equals', 'regex', 'ai', 'any'].includes(match) &&
     ['any', 'all'].includes(String(rule.mode)) &&
     ['all', 'direct', 'mention'].includes(String(rule.scope)) &&
     (rule.contacts === undefined || (Array.isArray(rule.contacts) && rule.contacts.length <= 100 && rule.contacts.every((contact) => textField(contact, 512) && !!contact.trim()))) &&
+    timeValid &&
+    cooldownValid &&
     actionsValid &&
     (!tableNeedsAi || ai) &&
-    (ai ? textField(rule.intent, 1000) && !!rule.intent.trim() : rule.keywords.length >= 1 && rule.keywords.every((keyword) => !!keyword.trim()) && (rule.match !== 'regex' || rule.keywords.every(validAutoReplyRegex)))
+    (ai ? textField(rule.intent, 1000) && !!rule.intent.trim() : any ? true : rule.keywords.length >= 1 && rule.keywords.every((keyword) => !!keyword.trim()) && (rule.match !== 'regex' || rule.keywords.every(validAutoReplyRegex)))
   );
 }
 

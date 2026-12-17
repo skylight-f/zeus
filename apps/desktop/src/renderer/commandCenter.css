@@ -77,8 +77,6 @@
 
 .command-center-header,
 .command-center-header > span,
-.command-run-detail > header,
-.command-run-detail > header > span,
 .command-parameter-editor > header,
 .command-parameter-editor > header > span {
   display: flex;
@@ -96,7 +94,6 @@
 }
 
 .command-center-header > span,
-.command-run-detail > header > span,
 .command-parameter-editor > header > span {
   flex-direction: column;
   gap: 5px;
@@ -242,18 +239,16 @@
   gap: 8px;
 }
 
+/* 执行状态保持紧凑，底色跟随状态色，避免长文案挤压时间和操作按钮。 */
 .command-run-status {
-  background: var(--astra-product-panel-muted);
   border-radius: 999px;
-  padding: 3px 7px;
-}
-
-/* 执行状态保持紧凑，避免长文案挤压时间和操作按钮。 */
-.command-run-status {
+  color: var(--astra-control-muted-text);
   flex: 0 0 auto;
   font-size: 11px;
   font-weight: 600;
+  padding: 3px 8px;
   white-space: nowrap;
+  background: color-mix(in oklch, currentColor 10%, transparent);
 }
 
 .command-run-detail small,
@@ -409,17 +404,70 @@
 
 .command-run-layout {
   display: grid;
-  grid-template-columns: 224px minmax(0, 1fr);
+  gap: 18px;
+  grid-template-columns: 264px minmax(0, 1fr);
   height: 100%;
   min-height: 0;
 }
 
-/* 历史列表沿用弹窗表面，固定宽度为长日志保留横向空间。 */
+/* 历史列表独立成浅色面板，与右侧详情形成清晰分区并为日志让出宽度。 */
 .command-run-sidebar {
+  background: var(--astra-product-panel-muted);
+  border: 1px solid var(--astra-product-line-soft);
+  border-radius: 12px;
   display: flex;
   flex-direction: column;
   min-height: 0;
   min-width: 0;
+  overflow: hidden;
+}
+
+.command-run-sidebar-head {
+  align-items: center;
+  border-bottom: 1px solid var(--astra-product-line-soft);
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+  justify-content: space-between;
+  padding: 10px 12px;
+}
+
+/* 项目与命令名称过长时先省略名称，运行中数量始终完整展示。 */
+.command-run-context {
+  align-items: baseline;
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.command-run-context strong,
+.command-run-context code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.command-run-context strong {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.command-run-context code {
+  color: var(--astra-control-muted-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+}
+
+.command-run-running-count {
+  background: color-mix(in oklch, var(--astra-brand-text) 12%, transparent);
+  border-radius: 999px;
+  color: var(--astra-brand-text);
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  white-space: nowrap;
 }
 
 .command-run-list {
@@ -429,7 +477,7 @@
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 8px;
+  padding: 6px;
 }
 
 /* 分页反馈随列表滚动，窄窗口内保持可读。 */
@@ -449,7 +497,7 @@
 }
 
 .command-run-list > li + li {
-  margin-top: 4px;
+  margin-top: 2px;
 }
 
 .command-run-list > li > button {
@@ -462,10 +510,10 @@
   cursor: pointer;
   display: flex;
   font: inherit;
-  justify-content: space-between;
   gap: 8px;
-  min-height: 64px;
-  padding: 10px 12px;
+  justify-content: space-between;
+  min-height: 58px;
+  padding: 9px 10px;
   text-align: left;
   width: 100%;
 }
@@ -477,6 +525,7 @@
 /* 选中记录使用共用中性底色，避免侧边色条抢占视觉重心。 */
 .command-run-list > li > button.selected {
   background: var(--astra-source-list-selected);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--astra-product-line) 50%, transparent);
 }
 
 /* 借助同一焦点样式区分列表键盘滚动与记录选择。 */
@@ -489,7 +538,8 @@
 .command-run-list > li > button > span:first-child {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
+  min-width: 0;
 }
 
 .command-run-list small {
@@ -526,42 +576,66 @@
 .command-run-detail {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
   min-height: 0;
   min-width: 0;
   overflow: hidden;
-  padding: 20px;
+  padding: 4px 0 0;
 }
 
-.command-run-detail > header {
+/* 单行概览直接衔接日志，运行时间与状态由左侧选中记录承担。 */
+.command-run-summary {
   align-items: center;
+  display: flex;
   flex: 0 0 auto;
   gap: 12px;
   justify-content: space-between;
+  min-height: 30px;
+  padding: 0 2px;
 }
 
-.command-run-detail > header > span {
+.command-run-summary dl {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
   min-width: 0;
 }
 
-.command-run-detail > header strong {
-  font-size: 15px;
-  font-variant-numeric: tabular-nums;
+.command-run-summary dl div {
+  align-items: baseline;
+  display: flex;
+  gap: 5px;
+  min-width: 0;
 }
 
-.command-run-detail > header small {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+.command-run-summary dl div + div {
+  border-left: 1px solid var(--astra-product-line-soft);
+  padding-left: 14px;
+}
+
+.command-run-summary dt {
+  color: var(--astra-control-muted-text);
   font-size: 11px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.4;
   white-space: nowrap;
+}
+
+.command-run-summary dd {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1.4;
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .command-run-detail-actions {
   align-items: center;
   display: flex;
   flex: 0 0 auto;
-  gap: 10px;
+  gap: 8px;
 }
 
 .command-run-sync-warning {
@@ -586,52 +660,6 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-}
-
-.command-run-detail dl {
-  display: grid;
-  gap: 8px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin: 14px 0;
-}
-
-.command-run-detail dl {
-  flex: 0 0 auto;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin: 0;
-  padding-bottom: 12px;
-}
-
-.command-run-detail dl div {
-  background: var(--astra-product-panel-muted);
-  border-radius: 8px;
-  padding: 8px;
-}
-
-.command-run-detail dt {
-  color: var(--astra-control-muted-text);
-  font-size: 12px;
-}
-
-.command-run-detail dd {
-  margin: 4px 0 0;
-  overflow-wrap: anywhere;
-}
-
-/* 元信息使用一行轻量统计，不与日志争夺视觉重心。 */
-.command-run-detail dl div {
-  background: transparent;
-  border-radius: 0;
-  padding: 0;
-}
-
-.command-run-detail dt {
-  font-size: 11px;
-}
-
-.command-run-detail dd {
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
 }
 
 /* 运行说明在终端内用单行提示，展开后保留完整内容。 */
@@ -739,6 +767,31 @@
   color: #9ba9bb;
   height: 16px;
   width: 16px;
+}
+
+/* 运行目录随终端工具栏展示，长路径只在空间不足时省略。 */
+.command-run-log-toolbar > .command-run-log-cwd {
+  align-items: center;
+  color: #9ba9bb;
+  display: flex;
+  flex: 1 1 auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  gap: 5px;
+  min-width: 0;
+}
+
+.command-run-log-cwd > img {
+  flex: 0 0 auto;
+  height: 14px;
+  width: 14px;
+}
+
+.command-run-log-cwd > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* 文件操作和复制共用工具栏，不在日志底部保留文件区。 */
@@ -916,9 +969,18 @@
   overflow: hidden;
 }
 
-.command-history-fields > .astra-form-description {
-  flex: 0 0 auto;
-  overflow-wrap: anywhere;
+.command-history-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.command-history-empty > .command-run-context {
+  padding: 8px 2px 0;
+}
+
+.command-history-empty .command-center-empty {
+  padding: 12px 2px;
 }
 
 .command-history-modal-body {
@@ -1161,6 +1223,7 @@
 
   /* 窄窗口把记录改为横向浏览，保持终端的可用高度。 */
   .command-run-layout {
+    gap: 12px;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
   }
@@ -1181,7 +1244,11 @@
 
   .command-run-detail {
     gap: 10px;
-    padding: 14px;
+    padding: 4px 0 0;
+  }
+
+  .command-run-summary {
+    flex-wrap: wrap;
   }
 }
 

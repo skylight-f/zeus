@@ -307,7 +307,18 @@ function CommandRunFileActions(props: { artifacts: CommandArtifact[]; client: Da
 }
 
 /** 运行说明并入终端，正文保留独立滚动、尾部跟随、完整复制与文件导出。 */
-function CommandRunLog(props: { runId: string; content: string; ariaLabel: string; hasLogs: boolean; failureReason: string | null; artifacts: CommandArtifact[]; client: DashboardClient; zh: boolean }) {
+function CommandRunLog(props: {
+  runId: string;
+  /** 运行目录随日志展示，完整路径保留在悬浮提示中。 */
+  cwd: string;
+  content: string;
+  ariaLabel: string;
+  hasLogs: boolean;
+  failureReason: string | null;
+  artifacts: CommandArtifact[];
+  client: DashboardClient;
+  zh: boolean;
+}) {
   /** 正文容器只负责日志滚动和选区。 */
   const containerRef = useRef<HTMLPreElement>(null);
   /** 切换记录时重新定位到日志尾部。 */
@@ -387,6 +398,10 @@ function CommandRunLog(props: { runId: string; content: string; ariaLabel: strin
           <TerminalWindow aria-hidden="true" />
           {props.ariaLabel}
         </strong>
+        <span className="command-run-log-cwd" data-icon-tooltip={props.cwd}>
+          <FileTypeIcon path={props.cwd} kind="directory" size={14} />
+          <span>{props.cwd}</span>
+        </span>
         <div className="command-run-log-actions">
           <Button
             unstyled
@@ -1247,6 +1262,13 @@ function CommandRunHistoryModal(props: {
       <VisibleApplicationError error={props.error} language={props.language} />
     </p>
   ) : null;
+  /** 项目与命令信息跟随历史列表，空列表也保留当前上下文。 */
+  const context = (
+    <span className="command-run-context" title={`${props.project.name} · ${command.name}`}>
+      <strong>{props.project.name}</strong>
+      <code>{command.name}</code>
+    </span>
+  );
   return (
     <ModalPortal rootClassName="command-modal-portal-root" backdropClassName="command-modal-backdrop" dismissDisabled={props.busy} onDismiss={props.onClose} role="dialog" aria-labelledby="command-history-modal-title">
       <div className="astra-form-dialog command-history-dialog astra-solid-form-surface" data-modal-surface="dialog">
@@ -1257,24 +1279,27 @@ function CommandRunHistoryModal(props: {
           </Button>
         </header>
         <div className="astra-form-fields command-history-fields">
-          <p className="astra-form-description">
-            {props.project.name} · <code>{command.name}</code>
-            {activeRunCount > 0 ? ` · ${zh ? `${activeRunCount} 条运行中` : `${activeRunCount} running`}` : ''}
-          </p>
           <div className="command-history-modal-body">
             {runs.length === 0 ? (
-              historyError ? (
-                <div className="command-center-empty command-run-pagination">{pageControls}</div>
-              ) : nextCursor === undefined ? (
-                <p className="command-center-empty" role="status">
-                  {zh ? '正在读取执行记录…' : 'Loading run records…'}
-                </p>
-              ) : (
-                <p className="command-center-empty">{zh ? '此命令在当前项目中尚无执行记录。' : 'This command has no run history in the current project.'}</p>
-              )
+              <div className="command-history-empty">
+                {context}
+                {historyError ? (
+                  <div className="command-center-empty command-run-pagination">{pageControls}</div>
+                ) : nextCursor === undefined ? (
+                  <p className="command-center-empty" role="status">
+                    {zh ? '正在读取执行记录…' : 'Loading run records…'}
+                  </p>
+                ) : (
+                  <p className="command-center-empty">{zh ? '此命令在当前项目中尚无执行记录。' : 'This command has no run history in the current project.'}</p>
+                )}
+              </div>
             ) : (
               <div className="command-run-layout">
                 <aside className="command-run-sidebar">
+                  <div className="command-run-sidebar-head">
+                    {context}
+                    {activeRunCount > 0 ? <span className="command-run-running-count">{zh ? `${activeRunCount} 条运行中` : `${activeRunCount} running`}</span> : null}
+                  </div>
                   <ul ref={listRef} className="command-run-list" aria-label={zh ? '执行记录' : 'Run records'} aria-busy={request !== null || undefined} tabIndex={0}>
                     {runs.map((run) => {
                       /** 历史记录同步展示运行状态与连接状态。 */
@@ -1302,11 +1327,33 @@ function CommandRunHistoryModal(props: {
                 </aside>
                 {props.runDetail ? (
                   <section className="command-run-detail" aria-label={zh ? '执行详情' : 'Run details'}>
-                    <header>
-                      <span>
-                        <strong>{formatRunTime(props.runDetail.run.createdAt)}</strong>
-                        <small data-icon-tooltip={props.runDetail.run.cwd}>{props.runDetail.run.cwd}</small>
-                      </span>
+                    {visibleError}
+                    {activeRunSyncState === 'stale' ? (
+                      <p className="command-run-sync-warning" role="status" aria-live="polite">
+                        <WarningCircle aria-hidden="true" />
+                        <span>
+                          <strong>{zh ? '连接中断，命令可能仍在执行。' : 'Connection lost; the command may still be running.'}</strong>
+                          <small>{zh ? '正在重新连接，连接恢复后会更新日志和命令状态。' : 'Reconnecting. Logs and command status will update when the connection returns.'}</small>
+                        </span>
+                      </p>
+                    ) : null}
+                    <div className="command-run-summary">
+                      <dl>
+                        <div>
+                          <dt>{zh ? '实际耗时' : 'Duration'}</dt>
+                          <dd>
+                            <CommandRunDurationValue run={props.runDetail.run} zh={zh} />
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>{zh ? '超时上限' : 'Timeout limit'}</dt>
+                          <dd>{props.runDetail.run.timeoutSeconds}s</dd>
+                        </div>
+                        <div>
+                          <dt>{zh ? '退出码' : 'Exit code'}</dt>
+                          <dd>{props.runDetail.run.exitCode ?? '—'}</dd>
+                        </div>
+                      </dl>
                       <div className="command-run-detail-actions">
                         {selectedStatus ? <span className={`command-run-status ${selectedStatus.className}`}>{selectedStatus.label}</span> : null}
                         {props.runDetail.run.status === 'running' ? (
@@ -1322,36 +1369,11 @@ function CommandRunHistoryModal(props: {
                           </Button>
                         ) : null}
                       </div>
-                    </header>
-                    {visibleError}
-                    {activeRunSyncState === 'stale' ? (
-                      <p className="command-run-sync-warning" role="status" aria-live="polite">
-                        <WarningCircle aria-hidden="true" />
-                        <span>
-                          <strong>{zh ? '连接中断，命令可能仍在执行。' : 'Connection lost; the command may still be running.'}</strong>
-                          <small>{zh ? '正在重新连接，连接恢复后会更新日志和命令状态。' : 'Reconnecting. Logs and command status will update when the connection returns.'}</small>
-                        </span>
-                      </p>
-                    ) : null}
-                    <dl>
-                      <div>
-                        <dt>{zh ? '实际耗时' : 'Duration'}</dt>
-                        <dd>
-                          <CommandRunDurationValue run={props.runDetail.run} zh={zh} />
-                        </dd>
-                      </div>
-                      <div>
-                        <dt>{zh ? '超时上限' : 'Timeout limit'}</dt>
-                        <dd>{props.runDetail.run.timeoutSeconds}s</dd>
-                      </div>
-                      <div>
-                        <dt>{zh ? '退出码' : 'Exit code'}</dt>
-                        <dd>{props.runDetail.run.exitCode ?? '—'}</dd>
-                      </div>
-                    </dl>
+                    </div>
                     <CommandRunLog
                       key={props.runDetail.run.id}
                       runId={props.runDetail.run.id}
+                      cwd={props.runDetail.run.cwd}
                       ariaLabel={zh ? '终端日志' : 'Terminal logs'}
                       content={props.runDetail.logs.length > 0 ? props.projectedRunLogContent : zh ? '暂无日志。' : 'No logs yet.'}
                       hasLogs={props.runDetail.logTotal > 0}
