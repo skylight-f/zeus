@@ -9,7 +9,7 @@ import type { ProjectGitWorkbenchSnapshot } from '../git/gitContracts.js';
 import type { ProjectSourceWorkspaceHandle } from '../../code/ProjectSourceWorkspace.js';
 import type { GitBranchComparisonEditor, GitBranchComparisonTarget, GitSourceEditorTarget } from '../../git/gitWorkbenchTypes.js';
 import { isMacOSPlatform, platformShortcutLabel } from '../../platform.js';
-import { astraReleaseBaseUrl, toolPages } from '../../tooling/index.js';
+import { astraDistribution, astraReleaseBaseUrl, toolPages } from '../../tooling/index.js';
 import { compareConversationWorkStartedDesc, describeUserFacingError, faultReportContext, isManagedWorkspaceId, temporaryWorkspaceId, type CommandRun } from '@astra/shared';
 import { MotionPresence } from '../../ui/MotionPresence.js';
 import { SettingsSaveStatus, useSettingsAutosave, type SettingsSaveState } from '../../settings/useSettingsAutosave.js';
@@ -1133,7 +1133,14 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
       />
       <MotionPresence>
         {automaticUpdateDialogOpen && automaticUpdateIndicator && automaticUpdateIndicator.phase !== 'idle' ? (
-          <AutomaticUpdateDialog state={automaticUpdateIndicator} language={appShellSettings.appLanguage} onClose={() => setAutomaticUpdateDialogOpen(false)} />
+          <AutomaticUpdateDialog
+            state={automaticUpdateIndicator}
+            language={appShellSettings.appLanguage}
+            releaseBaseUrl={astraReleaseBaseUrl}
+            releaseRepository={astraDistribution.repository}
+            releaseTagPrefix={astraDistribution.releaseTagPrefix}
+            onClose={() => setAutomaticUpdateDialogOpen(false)}
+          />
         ) : null}
       </MotionPresence>
       <MotionPresence>

@@ -8,7 +8,6 @@ import {
   type AutomaticUpdateAction,
   type AutomaticUpdateIndicatorState,
 } from '../../appShellBridge.js';
-import { astraDistribution, astraReleaseBaseUrl } from '../../tooling/distribution.js';
 import { Button } from '../../ui/Button.js';
 import { ModalPortal } from '../../ui/ModalPortal.js';
 
@@ -17,7 +16,7 @@ const appIcon = new URL('../../../assets/icon.png', import.meta.url).href;
 type DialogBusyAction = AutomaticUpdateAction | 'details';
 
 /** 更新弹窗只触发主进程既有动作，下载、安装门禁与重启决策留在更新控制器。 */
-export function AutomaticUpdateDialog(props: { state: AutomaticUpdateIndicatorState; language: 'zh-CN' | 'en-US'; onClose: () => void }) {
+export function AutomaticUpdateDialog(props: { state: AutomaticUpdateIndicatorState; language: 'zh-CN' | 'en-US'; releaseBaseUrl: string; releaseRepository: string; releaseTagPrefix: string; onClose: () => void }) {
   const zh = props.language === 'zh-CN';
   const text = (cn: string, en: string) => (zh ? cn : en);
   const titleId = useId();
@@ -34,7 +33,7 @@ export function AutomaticUpdateDialog(props: { state: AutomaticUpdateIndicatorSt
   const fallbackMatches = fallbackNotes?.version === version ? fallbackNotes : null;
   const notes = providedNotes || fallbackMatches?.markdown || '';
   const notesLoading = !providedNotes && !fallbackMatches;
-  const releaseUrl = fallbackMatches?.releaseUrl ?? `${astraReleaseBaseUrl}/tag/${encodeURIComponent(`${astraDistribution.releaseTagPrefix}${version}`)}`;
+  const releaseUrl = fallbackMatches?.releaseUrl ?? `${props.releaseBaseUrl}/tag/${encodeURIComponent(`${props.releaseTagPrefix}${version}`)}`;
   const title = ready ? text(`新版 ${version} 已就绪`, `Version ${version} is ready`) : `Astra ${version}`;
   const detail = failed ? null : state.detail;
   const failure = error ?? (failed ? state.detail : null);
@@ -124,7 +123,7 @@ export function AutomaticUpdateDialog(props: { state: AutomaticUpdateIndicatorSt
         <div className="astra-update-dialog-body">
           {notes ? (
             <section className="astra-update-dialog-notes" aria-label={text('更新内容', 'Release notes')}>
-              {renderNotes(notes, releaseUrl)}
+              {renderNotes(notes, releaseUrl, props.releaseRepository)}
             </section>
           ) : notesLoading ? (
             <p className="astra-update-dialog-empty" role="status">
@@ -168,7 +167,7 @@ export function AutomaticUpdateDialog(props: { state: AutomaticUpdateIndicatorSt
   );
 }
 
-function renderNotes(markdown: string, baseUrl: string): ReactNode[] {
+function renderNotes(markdown: string, baseUrl: string, repository: string): ReactNode[] {
   const blocks: ReactNode[] = [];
   for (const [index, block] of markdown.split(/\n[\t ]*\n/u).entries()) {
     const textBlock = block.trim();
@@ -180,19 +179,19 @@ function renderNotes(markdown: string, baseUrl: string): ReactNode[] {
       blocks.push(
         <List key={index}>
           {list.map((item, position) => (
-            <li key={position}>{inlineNotes(item[1]!, baseUrl)}</li>
+            <li key={position}>{inlineNotes(item[1]!, baseUrl, repository)}</li>
           ))}
         </List>,
       );
       continue;
     }
     const heading = /^#{1,6}\s+(.+)$/u.exec(textBlock);
-    blocks.push(heading ? <h5 key={index}>{inlineNotes(heading[1]!, baseUrl)}</h5> : <p key={index}>{inlineNotes(textBlock, baseUrl)}</p>);
+    blocks.push(heading ? <h5 key={index}>{inlineNotes(heading[1]!, baseUrl, repository)}</h5> : <p key={index}>{inlineNotes(textBlock, baseUrl, repository)}</p>);
   }
   return blocks;
 }
 
-function inlineNotes(text: string, baseUrl: string): ReactNode[] {
+function inlineNotes(text: string, baseUrl: string, repository: string): ReactNode[] {
   const content: ReactNode[] = [];
   let cursor = 0;
   for (const match of text.matchAll(/(!?)\[([^\]\n]+)\]\(([^)\s]+)\)|`([^`\n]+)`|\*\*([^*\n]+)\*\*/gu)) {
@@ -202,7 +201,7 @@ function inlineNotes(text: string, baseUrl: string): ReactNode[] {
     if (code) content.push(<code key={index}>{code}</code>);
     else if (bold) content.push(<strong key={index}>{bold}</strong>);
     else {
-      const url = !image && href ? releaseNoteLink(href, baseUrl) : null;
+      const url = !image && href ? releaseNoteLink(href, baseUrl, repository) : null;
       content.push(
         url ? (
           <a key={index} href={url} target="_blank" rel="noreferrer">
@@ -219,10 +218,10 @@ function inlineNotes(text: string, baseUrl: string): ReactNode[] {
   return content;
 }
 
-function releaseNoteLink(href: string, baseUrl: string): string | null {
+function releaseNoteLink(href: string, baseUrl: string, repository: string): string | null {
   try {
     const url = new URL(href, baseUrl);
-    return url.origin === 'https://github.com' && !url.username && !url.password && url.pathname.toLowerCase().startsWith(`/${astraDistribution.repository.toLowerCase()}/`) ? url.href : null;
+    return url.origin === 'https://github.com' && !url.username && !url.password && url.pathname.toLowerCase().startsWith(`/${repository.toLowerCase()}/`) ? url.href : null;
   } catch {
     return null;
   }
