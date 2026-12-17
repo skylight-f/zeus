@@ -3,6 +3,7 @@ import type { DingTalkContact } from '@astra/shared';
 import { FormDialog } from '../../ui/FormDialog.js';
 import { Button } from '../../ui/Button.js';
 import type { MessageAssistantApiClient } from './messageAssistantApiClient.js';
+import { ContactDirectory } from './ContactDirectory.js';
 import { MessageAvatar } from './MessageAvatar.js';
 
 type Props = {
@@ -100,11 +101,11 @@ export function StartConversation({ zh, client, profile, source, initialDraft, o
       description={
         privateMode
           ? zh
-            ? '默认发给群里这条消息的发送人，也可搜索改选其他联系人。'
-            : 'Defaults to the sender of this group message. Search to pick another contact.'
+            ? '默认发给群里这条消息的发送人，也可搜索或从通讯录改选其他联系人。'
+            : 'Defaults to the sender of this group message. Search or browse the directory to pick another contact.'
           : zh
-            ? '搜索钉钉联系人，选中后可向对方发起私聊。'
-            : 'Search DingTalk contacts and start a direct chat.'
+            ? '搜索钉钉联系人，或从钉钉通讯录中选择对方发起私聊。'
+            : 'Search DingTalk contacts or choose someone from the directory to start a direct chat.'
       }
       busy={busy}
       submitLabel={zh ? '建立会话' : 'Start chat'}
@@ -135,6 +136,18 @@ export function StartConversation({ zh, client, profile, source, initialDraft, o
           }}
         />
       </label>
+      {!query.trim() && (
+        <ContactDirectory
+          zh={zh}
+          client={client}
+          profile={profile}
+          selected={selected}
+          onSelect={(contact) => {
+            touched.current = true;
+            setSelected(contact);
+          }}
+        />
+      )}
       {query.trim() && (
         <div className="ma-contact-list" role="listbox" aria-label={zh ? '联系人结果' : 'Contacts'}>
           {searching && <p className="ma-contact-empty">{zh ? '搜索中…' : 'Searching…'}</p>}

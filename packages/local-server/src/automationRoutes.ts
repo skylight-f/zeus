@@ -16,7 +16,6 @@ export interface RegisterAutomationRoutesOptions {
   /** 无项目触发在写运行前按需创建托管工作区。 */
   ensureTemporaryWorkspace(runIdentity: string): { id: string };
   ensureConversation(id: string): { conversationId: string; projectId: string };
-  getProject(projectId: string): { id: string } | undefined;
   kick(): void;
   now(): string;
 }
@@ -121,18 +120,16 @@ export function registerAutomationRoutes(options: RegisterAutomationRoutesOption
       if (automationEventTaskMissing(task.action)) throw new Error('ASTRA_AUTOMATION_EVENT_TASK_REQUIRED: 该规则只能由携带任务的事件触发。');
       const scheduledAt = options.now();
       const nonce = request.headers['idempotency-key'];
-      /** 手动触发冻结当前启用项目，并只创建一条运行。 */
-      const enabledProjectIds = tasks
-        .listTargets(task.id)
-        .filter((target) => target.enabled)
-        .map((target) => target.projectId);
-      /** 独立自动化会话不依赖项目是否存在，已删除项目只从目标范围移除。 */
-      const standaloneConversation = task.action.kind === 'conversation' && task.conversationMode === 'independent';
-      const projectIds = standaloneConversation ? enabledProjectIds.filter((id) => Boolean(options.getProject(id))) : enabledProjectIds;
+      /** 手动触发冻结当前启用项目，并只创建一条运行；自动化会话始终不绑定项目。 */
+      const projectIds =
+        task.action.kind === 'conversation'
+          ? []
+          : tasks
+              .listTargets(task.id)
+              .filter((target) => target.enabled)
+              .map((target) => target.projectId);
       /** 先满足回执外键，再以空 projectIds 保留真实业务语义。 */
-      const projectId = standaloneConversation
-        ? options.ensureConversation(task.id).projectId
-        : (enabledProjectIds[0] ?? (task.action.kind === 'conversation' ? options.ensureConversation(task.id).projectId : options.ensureTemporaryWorkspace(`manual:${String(nonce)}`).id));
+      const projectId = task.action.kind === 'conversation' ? options.ensureConversation(task.id).projectId : (projectIds[0] ?? options.ensureTemporaryWorkspace(`manual:${String(nonce)}`).id);
       /** 响应仍保留 items 结构，但一次触发只含一个运行。 */
       const items = [
         runs.enqueue({

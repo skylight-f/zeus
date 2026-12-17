@@ -181,7 +181,7 @@ export function AutomationsWorkspace(props: { onOpenConversation(session: { conv
       name: task.name,
       description: task.description,
       prompt: task.prompt,
-      projectIds: task.projectIds.filter((id) => userProjects.some((project) => project.id === id)),
+      projectIds: task.action.kind === 'conversation' ? [] : task.projectIds.filter((id) => userProjects.some((project) => project.id === id)),
       action: task.action,
       triggerKind: task.triggerKind,
       triggerConfig: task.triggerConfig,
@@ -402,32 +402,36 @@ export function AutomationsWorkspace(props: { onOpenConversation(session: { conv
                   <span>{zh ? '指令' : 'Instruction'}</span>
                   <textarea required rows={7} value={draft.prompt} onChange={(event) => setDraft({ ...draft, prompt: event.currentTarget.value })} />
                 </label>
-                <div className="automation-form-field">
-                  <span>{zh ? '目标项目' : 'Target projects'}</span>
-                  <AstraSelect
-                    size="regular"
-                    ariaLabel={zh ? '选择目标项目' : 'Choose target projects'}
-                    value=""
-                    selectedValues={projectSelectionValues}
-                    options={projectOptions}
-                    onChange={(value) => {
-                      if (value === noProjectValue) {
-                        setDraft({ ...draft, projectIds: [] });
-                        return;
-                      }
-                      if (value === allProjectsValue) {
-                        setDraft({ ...draft, projectIds: allProjectsSelected ? [] : userProjects.map((project) => project.id) });
-                        return;
-                      }
-                      setDraft({ ...draft, projectIds: draft.projectIds.includes(value) ? draft.projectIds.filter((id) => id !== value) : [...draft.projectIds, value] });
-                    }}
-                    triggerLabel={projectTriggerLabel}
-                    searchable={userProjects.length > 8}
-                    searchPlaceholder={zh ? '搜索项目' : 'Search projects'}
-                    emptyLabel={zh ? '没有匹配的项目' : 'No matching projects'}
-                  />
-                  {draft.projectIds.length === 0 ? <small>{zh ? '本次运行不会读取或修改任何用户项目，仅使用 Astra 内部工作区。' : 'This run cannot read or modify user projects and only uses an internal Astra workspace.'}</small> : null}
-                </div>
+                {draft.action?.kind !== 'conversation' ? (
+                  <div className="automation-form-field">
+                    <span>{zh ? '目标项目' : 'Target projects'}</span>
+                    <AstraSelect
+                      size="regular"
+                      ariaLabel={zh ? '选择目标项目' : 'Choose target projects'}
+                      value=""
+                      selectedValues={projectSelectionValues}
+                      options={projectOptions}
+                      onChange={(value) => {
+                        if (value === noProjectValue) {
+                          setDraft({ ...draft, projectIds: [] });
+                          return;
+                        }
+                        if (value === allProjectsValue) {
+                          setDraft({ ...draft, projectIds: allProjectsSelected ? [] : userProjects.map((project) => project.id) });
+                          return;
+                        }
+                        setDraft({ ...draft, projectIds: draft.projectIds.includes(value) ? draft.projectIds.filter((id) => id !== value) : [...draft.projectIds, value] });
+                      }}
+                      triggerLabel={projectTriggerLabel}
+                      searchable={userProjects.length > 8}
+                      searchPlaceholder={zh ? '搜索项目' : 'Search projects'}
+                      emptyLabel={zh ? '没有匹配的项目' : 'No matching projects'}
+                    />
+                    {draft.projectIds.length === 0 ? <small>{zh ? '本次运行不会读取或修改任何用户项目，仅使用 Astra 内部工作区。' : 'This run cannot read or modify user projects and only uses an internal Astra workspace.'}</small> : null}
+                  </div>
+                ) : (
+                  <small>{zh ? '自动化会话始终使用内部工作区，不绑定也不依赖任何项目。' : 'Automation conversations always use the internal workspace and never depend on any project.'}</small>
+                )}
               </fieldset>
               <div className="automation-editor-settings">
                 <fieldset className="automation-form-section">
@@ -445,13 +449,15 @@ export function AutomationsWorkspace(props: { onOpenConversation(session: { conv
                       setDraft({
                         ...draft,
                         action: value === 'conversation' ? { kind: 'conversation', employeeId: null } : { ...draft.action, kind: value as AutomationActionKind, employeeId: draft.action?.employeeId ?? null },
+                        projectIds: value === 'conversation' ? [] : draft.projectIds,
+                        triggerKind: value === 'conversation' && draft.triggerKind === 'event' ? 'manual' : draft.triggerKind,
                         conversationMode: 'independent',
                         originalConversationId: null,
                       });
                       setFullAccessAcknowledged(false);
                     }}
                   />
-                  {draft.action?.kind === 'conversation' ? <small>{zh ? '每条规则使用独立的自动化会话。更换目标项目不会切换会话。' : 'Each rule keeps its own conversation when you change target projects.'}</small> : null}
+                  {draft.action?.kind === 'conversation' ? <small>{zh ? '每条规则使用独立的自动化会话，不绑定任何项目。' : 'Each rule uses its own automation conversation and never binds to a project.'}</small> : null}
                   {draft.action?.kind !== 'conversation' && draft.action?.kind ? (
                     <SelectField
                       label={zh ? '员工' : 'Employee'}
@@ -549,7 +555,12 @@ export function AutomationsWorkspace(props: { onOpenConversation(session: { conv
                 <fieldset className="automation-form-section">
                   <legend>{zh ? '运行安排' : 'Schedule'}</legend>
                   <div className="automation-form-grid">
-                    <SelectField label={zh ? '触发方式' : 'Trigger'} value={draft.triggerKind ?? 'manual'} options={triggerOptions(zh)} onChange={(value) => setDraft({ ...draft, triggerKind: value as AutomationTriggerKind })} />
+                    <SelectField
+                      label={zh ? '触发方式' : 'Trigger'}
+                      value={draft.triggerKind ?? 'manual'}
+                      options={triggerOptions(zh).filter(([value]) => draft.action?.kind !== 'conversation' || value !== 'event')}
+                      onChange={(value) => setDraft({ ...draft, triggerKind: value as AutomationTriggerKind })}
+                    />
                     <SelectField
                       label={zh ? '重复触发时' : 'Overlapping triggers'}
                       value={draft.blockStrategy ?? 'serial'}
@@ -825,7 +836,7 @@ function normalizeDraft(draft: Draft, onceAt: string | null): AutomationTaskInpu
     name: draft.name,
     description: draft.description,
     prompt: draft.prompt,
-    projectIds: draft.projectIds,
+    projectIds: draft.action?.kind === 'conversation' ? [] : draft.projectIds,
     action:
       draft.action?.kind === 'project_task'
         ? {

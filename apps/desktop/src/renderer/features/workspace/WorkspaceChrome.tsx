@@ -42,6 +42,7 @@ import {
   taskRunStatusFromConversationTreeState,
 } from '../../session/ProjectConversationTree.js';
 import type { NativeConversationChoice } from '../../session/sessionTypes.js';
+import { conversationDisplayTitle } from '../../session/conversationDisplayTitle.js';
 import { type AppLanguage } from './workspaceCopy.js';
 import { Button } from '../../ui/Button.js';
 import { AstraSelect } from '../../AstraSelect.js';
@@ -761,7 +762,7 @@ export function ProjectWorkspaceNavigation(props: ProjectWorkspaceNavigationProp
 /** 项目会话列表的开合时序，时长单位为毫秒。 */
 const projectConversationHeightMotion = { enterMs: 280, exitMs: 220, easing: 'cubic-bezier(0.2, 0, 0.2, 1)' };
 
-/** 项目导航保留状态筛选，会话始终平铺，文字检索统一在搜索弹窗。 */
+/** 项目导航保留状态筛选与标题关键词搜索，会话始终平铺。 */
 export function SidebarNav(props: {
   activeNavTarget: WorkspaceViewId;
   activeProjectId?: string;
@@ -828,6 +829,8 @@ export function SidebarNav(props: {
     props.onConversationFiltersChange(next);
   }
   const [visibleConversationCountByProject, setVisibleConversationCountByProject] = useState<Record<string, number>>({});
+  /** 会话标题关键词只影响当前侧栏筛选，不写入持久设置。 */
+  const [conversationSearchQuery, setConversationSearchQuery] = useState('');
   const [projectRenameTarget, setProjectRenameTarget] = useState<ProjectRecord | undefined>();
   const [projectRenameDraft, setProjectRenameDraft] = useState('');
   const [projectRenameBusy, setProjectRenameBusy] = useState(false);
@@ -851,6 +854,7 @@ export function SidebarNav(props: {
     if (previousActiveProjectIdRef.current === props.activeProjectId) return;
     previousActiveProjectIdRef.current = props.activeProjectId;
     setVisibleConversationCountByProject({});
+    setConversationSearchQuery('');
   }, [props.activeProjectId]);
   useEffect(() => {
     return () => {
@@ -986,8 +990,15 @@ export function SidebarNav(props: {
       activeRunStatusFilters.length === 0 || activeRunStatusFilters.includes(`run:${sidebarConversationRunStatusGroup(taskRunStatusFromConversationTreeState(resolveConversationTreeRuntimeState(conversation, props.conversationStates)))}`)
     );
   }
+  /** 关键词按界面展示的会话标题匹配，忽略大小写与首尾空白。 */
+  const normalizedConversationSearch = conversationSearchQuery.trim().toLocaleLowerCase();
+  const hasKeywordFilter = normalizedConversationSearch.length > 0;
+  function matchesConversationKeyword(conversation: NativeConversationChoice, taskTitle?: string | null): boolean {
+    return !hasKeywordFilter || conversationDisplayTitle(conversation.title, taskTitle, props.appLanguage).toLocaleLowerCase().includes(normalizedConversationSearch);
+  }
   /** 状态筛选或同任务去重生效时，漏斗和空项目选项都反映当前筛选。 */
-  const hasConversationFilter = hasStatusFilter || latestConversationOnly;
+  const hasActiveConversationFilters = hasStatusFilter || hasKeywordFilter;
+  const hasConversationFilter = hasActiveConversationFilters || latestConversationOnly;
   /** 已选状态只出现在漏斗悬停提示中，不额外占用侧栏空间。 */
   const statusFilterLabel = hasStatusFilter
     ? statusFilterOptions
@@ -999,11 +1010,14 @@ export function SidebarNav(props: {
   const filteredConversationGroups = scopedConversationGroups.map((group) => {
     return {
       ...group,
-      conversations: !hasTaskStatusFilter || activeStatusFilters.includes('project') ? group.conversations?.filter((conversation) => matchesConversationRunStatus(conversation)) : [],
-      tasks: (!hasTaskStatusFilter ? group.tasks : group.tasks.filter((task) => activeStatusFilters.includes(`status:${task.managementStatus}`))).map((task) => ({
-        ...task,
-        conversations: (latestConversationOnly ? task.conversations.slice(0, 1) : task.conversations).filter((conversation) => matchesConversationRunStatus(conversation)),
-      })),
+      conversations: !hasTaskStatusFilter || activeStatusFilters.includes('project') ? group.conversations?.filter((conversation) => matchesConversationRunStatus(conversation) && matchesConversationKeyword(conversation)) : [],
+      tasks: (!hasTaskStatusFilter ? group.tasks : group.tasks.filter((task) => activeStatusFilters.includes(`status:${task.managementStatus}`))).map((task) => {
+        const keywordMatches = task.conversations.filter((conversation) => matchesConversationKeyword(conversation, task.taskTitle));
+        return {
+          ...task,
+          conversations: (latestConversationOnly ? keywordMatches.slice(0, 1) : keywordMatches).filter((conversation) => matchesConversationRunStatus(conversation)),
+        };
+      }),
     };
   });
   /** 空项目是否隐藏由独立显示选项决定；全部模式仍保留空项目。 */
@@ -1029,6 +1043,7 @@ export function SidebarNav(props: {
 
   function clearStatusFilters() {
     updateConversationFilters({ conversationStatusFilters: [] });
+    setConversationSearchQuery('');
     setVisibleConversationCountByProject({});
   }
 
@@ -1044,17 +1059,37 @@ export function SidebarNav(props: {
       }}
       triggerIcon={<Funnel aria-hidden="true" weight={hasConversationFilter ? 'fill' : 'regular'} />}
       triggerClassName={`project-conversation-filter-button${hasConversationFilter ? ' is-filtered' : ''}`}
-      triggerTooltip={hasConversationFilter ? [copy.conversationFilterTitle, statusFilterLabel, latestConversationOnly && copy.latestConversationOnly].filter(Boolean).join(' · ') : copy.conversationFilterTitle}
+      triggerTooltip={
+        hasConversationFilter
+          ? [copy.conversationFilterTitle, statusFilterLabel, hasKeywordFilter && `${zh ? '搜索：' : 'Search: '}${conversationSearchQuery.trim()}`, latestConversationOnly && copy.latestConversationOnly].filter(Boolean).join(' · ')
+          : copy.conversationFilterTitle
+      }
       searchable={false}
       hideSelectedLabel
       popoverClassName="project-conversation-filter-popover"
       popoverMinWidth={248}
       header={
         <>
-          <span>{copy.conversationFilterTitle}</span>
-          <Button unstyled type="button" className="project-conversation-filter-clear" disabled={!hasStatusFilter} onClick={clearStatusFilters}>
-            {copy.clearConversationSelection}
-          </Button>
+          <span className="project-conversation-filter-heading">
+            <span>{copy.conversationFilterTitle}</span>
+            <Button unstyled type="button" className="project-conversation-filter-clear" disabled={!hasActiveConversationFilters} onClick={clearStatusFilters}>
+              {copy.clearConversationSelection}
+            </Button>
+          </span>
+          <label className="astra-select-search-row project-conversation-filter-search-row">
+            <span className="astra-select-search-icon" aria-hidden="true" />
+            <input
+              className="astra-select-search-input"
+              type="search"
+              value={conversationSearchQuery}
+              aria-label={copy.searchConversationTitles}
+              placeholder={copy.searchConversationTitles}
+              onChange={(event) => {
+                setConversationSearchQuery(event.currentTarget.value);
+                setVisibleConversationCountByProject({});
+              }}
+            />
+          </label>
         </>
       }
       footer={
@@ -1113,9 +1148,10 @@ export function SidebarNav(props: {
         onDeleteConversation={props.onDeleteConversation}
         language={props.appLanguage}
         compactProjectLabel
+        query={conversationSearchQuery}
         showEmptyState={scopeToCurrentProject}
         emptyState={
-          scopeToCurrentProject && hasStatusFilter ? (
+          scopeToCurrentProject && hasActiveConversationFilters ? (
             <>
               <span role="status">{copy.noConversationMatches}</span>
               <Button unstyled type="button" onClick={clearStatusFilters}>

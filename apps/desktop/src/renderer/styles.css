@@ -3054,6 +3054,22 @@ a {
   padding: 28px var(--astra-space-8);
   text-align: center;
 }
+/* 扁平会话侧栏没有会话时，空态在列表剩余区域内水平、垂直居中。 */
+.project-sidebar-conversations-flat .session-project-conversation-tree {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-block-size: 0;
+}
+.project-sidebar-conversations-flat .session-conversation-project-group:has(> .session-conversation-project-empty) {
+  align-content: center;
+  flex: 1 1 auto;
+  justify-items: center;
+  min-block-size: 0;
+}
+.project-sidebar-conversations-flat .session-conversation-project-group:has(> .session-conversation-project-empty) > .session-conversation-project-items:empty {
+  display: none;
+}
 .project-sidebar-conversations-flat .session-conversation-project-empty > svg {
   color: var(--astra-product-subtle);
 }
@@ -20981,17 +20997,28 @@ html[data-astra-theme='dark'] body > .macos-ai-app .native-switch-input {
 }
 /* 清除选择是操作，独立于带复选框的状态和会话类型。 */
 .macos-ai-app .project-conversation-filter-popover .astra-select-header {
-  align-items: center;
+  align-items: stretch;
   display: flex;
+  flex-direction: column;
   font-size: 13px;
   font-weight: 600;
+  gap: 8px;
+  padding: 2px 2px 8px;
+}
+.macos-ai-app .project-conversation-filter-popover .project-conversation-filter-heading {
+  align-items: center;
+  display: flex;
   gap: 20px;
   justify-content: space-between;
-  padding: 2px 8px 8px;
+  padding-inline: 6px;
 }
-/* 标题和选项保留主文字层级，分区与辅助操作使用各自的次级颜色。 */
-.macos-ai-app.astra-shell .project-conversation-filter-popover .astra-select-header > span {
+.macos-ai-app.astra-shell .project-conversation-filter-popover .project-conversation-filter-heading > span {
   color: var(--astra-product-text);
+}
+.macos-ai-app .project-conversation-filter-popover .project-conversation-filter-search-row {
+  margin: 0;
+  min-block-size: 32px;
+  padding: 2px 8px;
 }
 .macos-ai-app .project-conversation-filter-popover .project-conversation-filter-clear {
   background: transparent;

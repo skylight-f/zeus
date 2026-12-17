@@ -489,11 +489,11 @@ export function AstraSelect<T extends string>(props: AstraSelectProps<T>) {
     };
   }, [open, props.popoverBoundarySelector, searchPlaceholder, searchable, syncPopoverLayout, visibleOptions]);
 
-  // 只在打开时自动聚焦；方向键移动后不能把焦点抢回搜索框。
+  // 打开时优先聚焦搜索框或头部输入入口；方向键移动后不能把焦点抢回搜索框。
   useEffect(() => {
     if (!open || typeof window === 'undefined') return undefined;
     // 选项已挂载即可聚焦，避免旧帧在关闭后把焦点带回退出中的菜单。
-    focusElement(searchable ? (searchRef.current ?? undefined) : (optionRefs.current.get(activeValue) ?? undefined));
+    focusElement(searchable ? (searchRef.current ?? undefined) : (popoverRef.current?.querySelector<HTMLInputElement>('.astra-select-header input') ?? optionRefs.current.get(activeValue) ?? undefined));
   }, [open, searchable]);
   useEffect(() => {
     setActiveValue(props.value);

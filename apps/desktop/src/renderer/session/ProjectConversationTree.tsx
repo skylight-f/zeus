@@ -738,7 +738,7 @@ export function resolveConversationTreeRuntimeState(conversation: NativeConversa
 /** 合并项目直属与任务会话，按显示标题搜索，再按最近创建或主动输入时间排序。 */
 function flattenProjectConversations(project: ProjectConversationGroup, normalizedQuery: string, language: 'zh-CN' | 'en-US'): FlattenedConversation[] {
   return [
-    ...(project.conversations ?? []).map((conversation) => ({ conversation, displayTitle: conversationDisplayTitle(conversation.title) })),
+    ...(project.conversations ?? []).map((conversation) => ({ conversation, displayTitle: conversationDisplayTitle(conversation.title, undefined, language) })),
     ...project.tasks.flatMap((task) => task.conversations.map((conversation) => ({ conversation, displayTitle: conversationDisplayTitle(conversation.title, task.taskTitle, language), canCompleteTask: task.canComplete }))),
   ]
     .filter((entry) => !normalizedQuery || entry.displayTitle.toLocaleLowerCase().includes(normalizedQuery))

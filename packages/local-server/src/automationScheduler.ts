@@ -226,19 +226,17 @@ export function createAutomationScheduler(options: AutomationSchedulerOptions): 
         options.publish('automation.schedule.skipped', { automationId: task.id, scheduledAt: task.nextRunAt, reason: '启动前已错过的时间点不补跑' });
         continue;
       }
-      /** 定时触发同样把全部启用项目冻结到一条运行。 */
-      const enabledProjectIds = options.tasks
-        .listTargets(task.id)
-        .filter((entry) => entry.enabled)
-        .map((entry) => entry.projectId);
-      /** 独立自动化会话不依赖项目是否存在，已删除项目只从目标范围移除。 */
-      const standaloneConversation = task.action.kind === 'conversation' && task.conversationMode === 'independent';
-      const projectIds = standaloneConversation ? enabledProjectIds.filter((id) => Boolean(options.getProject(id))) : enabledProjectIds;
+      /** 独立自动化会话始终不绑定项目；只有项目动作才冻结目标项目。 */
+      const projectIds =
+        task.action.kind === 'conversation'
+          ? []
+          : options.tasks
+              .listTargets(task.id)
+              .filter((entry) => entry.enabled)
+              .map((entry) => entry.projectId);
       const scheduledAt = task.nextRunAt ?? now;
-      /** 无项目定时触发必须先建立回执外键所需的托管工作区。 */
-      const projectId = standaloneConversation
-        ? options.ensureConversation(task.id).projectId
-        : (projectIds[0] ?? (task.action.kind === 'conversation' ? options.ensureConversation(task.id).projectId : options.ensureTemporaryWorkspace(`schedule:${task.id}:${scheduledAt}`).id));
+      /** 自动化会话使用内部工作区，无项目动作使用托管临时工作区。 */
+      const projectId = task.action.kind === 'conversation' ? options.ensureConversation(task.id).projectId : (projectIds[0] ?? options.ensureTemporaryWorkspace(`schedule:${task.id}:${scheduledAt}`).id);
       options.runs.enqueue({
         automationId: task.id,
         projectIds,
@@ -431,12 +429,10 @@ export function createAutomationScheduler(options: AutomationSchedulerOptions): 
         assertFullAccessGrant(running, revision);
         const session = options.ensureConversation(running.automationId);
         const project = options.getProject(session.projectId);
-        /** 独立自动化会话始终可运行；已删除或不可用的目标项目不再阻塞本轮执行。 */
-        const projects = running.projectIds.map((id) => options.getProject(id)).filter((target): target is AstraProjectRecord => Boolean(target));
         if (!project) throw new Error('ASTRA_AUTOMATION_CONFIG_TARGET_UNAVAILABLE: 自动化会话工作区已不可用。');
         if (session.archived) throw new Error('ASTRA_AUTOMATION_DISPATCH_ARCHIVED: 请先恢复已归档的自动化会话。');
-        // 仅按本次提交身份结算，用户追问及其他运行不会改变本次结果。
-        const result = await options.dispatch({ run: running, snapshot: revision.snapshot, project, projects, conversationId: session.conversationId });
+        // 自动化会话不依赖任何项目，历史冻结的目标项目也不再参与本轮执行。
+        const result = await options.dispatch({ run: running, snapshot: revision.snapshot, project, projects: [], conversationId: session.conversationId });
         options.runs.markRunning(running.id, result.conversationId, result.submissionId);
         options.publish('automation.run.started', { automationId: running.automationId, runId: running.id, ...result });
       } catch (error) {

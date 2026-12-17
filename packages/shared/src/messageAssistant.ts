@@ -65,6 +65,18 @@ export interface DingTalkContact {
 export interface ContactSearchResult {
   items: DingTalkContact[];
 }
+export interface DingTalkContactPage {
+  items: DingTalkContact[];
+  nextCursor?: string;
+}
+export interface DingTalkDepartment {
+  deptId: string;
+  name: string;
+}
+export interface DingTalkDepartmentMember {
+  name: string;
+  userId: string;
+}
 export type MessageReplyStyle = Pick<MessageAiSettings, 'style' | 'instruction'>;
 
 /** 联系人只覆盖模型与措辞，自动分析、资料和提醒权限由账号统一控制。 */

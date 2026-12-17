@@ -13,6 +13,9 @@ import type {
   MessageSourceSettings,
   MessageSourceSnapshot,
   DingTalkContact,
+  DingTalkContactPage,
+  DingTalkDepartment,
+  DingTalkDepartmentMember,
   ContactSearchResult,
   MessageDraftImage,
 } from '@astra/shared';
@@ -41,6 +44,10 @@ export interface MessageAssistantApiClient {
   removeDraftImage(id: string, profile: string, imageId: string): Promise<{ images: MessageDraftImage[] }>;
   loadMessageHistory(id: string, before?: number): Promise<MessageHistory>;
   searchMessageContacts(query: string, profile: string, signal: AbortSignal): Promise<ContactSearchResult>;
+  listMessageContactFriends(profile: string, cursor: string | undefined, signal: AbortSignal): Promise<DingTalkContactPage>;
+  listMessageDepartments(profile: string, parentId: string, signal: AbortSignal): Promise<{ items: DingTalkDepartment[] }>;
+  listMessageDepartmentMembers(profile: string, deptId: string, signal: AbortSignal): Promise<{ items: DingTalkDepartmentMember[] }>;
+  resolveMessageContact(profile: string, userId: string, name: string, signal: AbortSignal): Promise<DingTalkContact | null>;
   resolveMessageRecipient(id: string, profile: string, sequence: number, signal: AbortSignal): Promise<DingTalkContact | null>;
   createOutboundThread(profile: string, contact: DingTalkContact, draft?: string): Promise<{ id: string }>;
   addInboxMessage(input: MessageInput & { id: string; profile: string }): Promise<{ id: string }>;
@@ -73,6 +80,14 @@ export function createMessageAssistantApiClient(transport: LocalApiTransport): M
     removeDraftImage: (id, profile, imageId) => transport.request(base + '/threads/' + encodeURIComponent(id) + '/draft-images/remove', jsonRequest('POST', { profile, imageId })),
     loadMessageHistory: (id, before) => transport.request(base + '/threads/' + encodeURIComponent(id) + (before ? '?before=' + before : '')),
     searchMessageContacts: (query, profile, signal) => transport.request(base + '/contacts?query=' + encodeURIComponent(query) + '&profile=' + encodeURIComponent(profile), { signal }),
+    listMessageContactFriends: (profile, cursor, signal) =>
+      transport.request(base + '/contacts/friends?profile=' + encodeURIComponent(profile) + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''), { signal }),
+    listMessageDepartments: (profile, parentId, signal) =>
+      transport.request(base + '/contacts/departments?profile=' + encodeURIComponent(profile) + '&parent=' + encodeURIComponent(parentId), { signal }),
+    listMessageDepartmentMembers: (profile, deptId, signal) =>
+      transport.request(base + '/contacts/department-members?profile=' + encodeURIComponent(profile) + '&dept=' + encodeURIComponent(deptId), { signal }),
+    resolveMessageContact: (profile, userId, name, signal) =>
+      transport.request(base + '/contacts/resolve?profile=' + encodeURIComponent(profile) + '&userId=' + encodeURIComponent(userId) + '&name=' + encodeURIComponent(name), { signal }),
     resolveMessageRecipient: (id, profile, sequence, signal) => transport.request(base + '/threads/' + encodeURIComponent(id) + '/recipient?profile=' + encodeURIComponent(profile) + '&sequence=' + sequence, { signal }),
     createOutboundThread: (profile, contact, draft) => transport.request(base + '/threads/outbound', jsonRequest('POST', { profile, contact, draft })),
     addInboxMessage: (input) => transport.request(base + '/messages', jsonRequest('POST', input)),

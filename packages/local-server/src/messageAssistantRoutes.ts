@@ -24,7 +24,7 @@ import { MessageAssistantStore, type SettingRepository, type AstraDatabase } fro
 import type { MessageInput, MessageEdits, MessageSourceSnapshot, MessageSourceSettings, DingTalkContact } from '@astra/shared';
 import { DingTalkMessageSource } from './dingTalkMessageSource.js';
 import { findDingTalkCli, readDingTalkAccounts } from './dingTalkCalendarSource.js';
-import { searchDingTalkContacts } from './dingTalkContacts.js';
+import { listDingTalkDepartmentMembers, listDingTalkDepartments, listDingTalkFriends, resolveDingTalkContactByUserId, searchDingTalkContacts } from './dingTalkContacts.js';
 import { readDingTalkGroupName } from './dingTalkGroups.js';
 import { hasTaskImageSignature } from './taskAttachmentLifecycle.js';
 
@@ -327,6 +327,57 @@ export function registerMessageAssistantRoutes(
     if (!cli) return unavailable(reply);
     try {
       return await searchDingTalkContacts(cli, profile, query, AbortSignal.timeout(15000));
+    } catch {
+      return unavailable(reply);
+    }
+  });
+  // 通讯录浏览：好友列表、部门树与部门成员，均只读当前账号可见范围。
+  server.get<{ Querystring: { profile?: string; cursor?: string } }>(api + '/contacts/friends', async (req, reply) => {
+    const profile = (req.query.profile ?? '').trim();
+    const cursor = (req.query.cursor ?? '').trim();
+    if (!active() || !profile || profile !== config.settings.profile || (cursor && !/^\d{1,20}$/.test(cursor))) return invalid(reply);
+    const cli = findDingTalkCli();
+    if (!cli) return unavailable(reply);
+    try {
+      return await listDingTalkFriends(cli, profile, cursor || undefined, AbortSignal.timeout(15000));
+    } catch {
+      return unavailable(reply);
+    }
+  });
+  server.get<{ Querystring: { profile?: string; parent?: string } }>(api + '/contacts/departments', async (req, reply) => {
+    const profile = (req.query.profile ?? '').trim();
+    const parent = (req.query.parent ?? '1').trim();
+    if (!active() || !profile || profile !== config.settings.profile || !/^\d{1,20}$/.test(parent)) return invalid(reply);
+    const cli = findDingTalkCli();
+    if (!cli) return unavailable(reply);
+    try {
+      return await listDingTalkDepartments(cli, profile, parent, AbortSignal.timeout(15000));
+    } catch {
+      return unavailable(reply);
+    }
+  });
+  server.get<{ Querystring: { profile?: string; dept?: string } }>(api + '/contacts/department-members', async (req, reply) => {
+    const profile = (req.query.profile ?? '').trim();
+    const dept = (req.query.dept ?? '').trim();
+    if (!active() || !profile || profile !== config.settings.profile || !/^\d{1,20}$/.test(dept)) return invalid(reply);
+    const cli = findDingTalkCli();
+    if (!cli) return unavailable(reply);
+    try {
+      return await listDingTalkDepartmentMembers(cli, profile, dept, AbortSignal.timeout(15000));
+    } catch {
+      return unavailable(reply);
+    }
+  });
+  // 部门成员按 userId 精确匹配搜索候选，解析出可直接发送的真实 openDingTalkId。
+  server.get<{ Querystring: { profile?: string; userId?: string; name?: string } }>(api + '/contacts/resolve', async (req, reply) => {
+    const profile = (req.query.profile ?? '').trim();
+    const userId = (req.query.userId ?? '').trim();
+    const name = (req.query.name ?? '').trim();
+    if (!active() || !profile || profile !== config.settings.profile || !userId || userId.length > 128 || /\s/.test(userId) || !name || name.length > 80) return invalid(reply);
+    const cli = findDingTalkCli();
+    if (!cli) return unavailable(reply);
+    try {
+      return await resolveDingTalkContactByUserId(cli, profile, name, userId, AbortSignal.timeout(15000));
     } catch {
       return unavailable(reply);
     }

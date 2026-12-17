@@ -568,8 +568,28 @@ export function migrateAutomationSchema(db: AstraDatabasePort): void {
   migrateAutomationDispatchProgress(db);
   migrateAutomationTaskCreationGrants(db);
   migrateAutomationConversationRules(db);
+  migrateAutomationStandaloneConversationTargets(db);
   migrateAutomationNotifications(db);
   migrateAutomationDispatchNotifications(db);
+}
+
+/** 自动化会话不依赖项目：清理历史规则遗留的项目目标绑定。 */
+function migrateAutomationStandaloneConversationTargets(db: AstraDatabasePort): void {
+  const migrationId = '20261216_automation_standalone_conversation_targets';
+  if (db.get('SELECT migration_id FROM schema_migrations WHERE migration_id = ?', [migrationId])) return;
+  db.transaction(() => {
+    db.execute(
+      `DELETE FROM automation_task_targets WHERE automation_id IN (
+        SELECT id FROM automation_tasks WHERE json_extract(action_json, '$.kind') = 'conversation'
+      )`,
+    );
+    db.execute('INSERT INTO schema_migrations (migration_id, description, checksum, applied_at) VALUES (?, ?, ?, ?)', [
+      migrationId,
+      '自动化会话解除历史项目目标绑定',
+      `sha256:${createHash('sha256').update(migrationId).digest('hex')}`,
+      nowIso(),
+    ]);
+  });
 }
 
 /** 旧普通会话只保留历史，规则需显式改选员工动作才可再次启用。 */
@@ -710,7 +730,8 @@ export class AutomationTaskRepository {
 
   create(input: CreateAutomationTaskInput): AutomationTaskRecord {
     const snapshot = normalizeSnapshot(input);
-    const projectIds = stringArray(input.projectIds, '项目');
+    /** 自动化会话始终不绑定项目。 */
+    const projectIds = snapshot.action.kind === 'conversation' ? [] : stringArray(input.projectIds, '项目');
     validateConversationProjects(snapshot, projectIds);
     const id = input.id ?? `automation_${randomId(12)}`;
     const revisionId = `automation_revision_${randomId(12)}`;
@@ -731,13 +752,15 @@ export class AutomationTaskRepository {
     if (existing.revision !== input.expectedRevision) throw new Error('ASTRA_AUTOMATION_CONFIG_REVISION_CONFLICT: 配置已被更新，请刷新后重试。');
     /** 原目标范围用于辨别新增项目，普通编辑不推进既有游标。 */
     const previousProjectIds = this.listTargets(id).map((target) => target.projectId);
-    const projectIds = input.projectIds === undefined ? previousProjectIds : stringArray(input.projectIds, '项目');
+    const requestedProjectIds = input.projectIds === undefined ? previousProjectIds : stringArray(input.projectIds, '项目');
     /** 普通编辑沿用原绑定；改选员工或移除项目时不能把旧映射带到新范围。 */
     const projectEmployeeIds =
       (input.action?.employeeId ?? existing.action.employeeId) === existing.action.employeeId
-        ? Object.fromEntries(Object.entries(existing.action.projectEmployeeIds ?? {}).filter(([projectId]) => projectIds.includes(projectId)))
+        ? Object.fromEntries(Object.entries(existing.action.projectEmployeeIds ?? {}).filter(([projectId]) => requestedProjectIds.includes(projectId)))
         : undefined;
-    const snapshot = normalizeSnapshot({ ...existing, ...input, projectIds }, projectEmployeeIds);
+    const snapshot = normalizeSnapshot({ ...existing, ...input, projectIds: requestedProjectIds }, projectEmployeeIds);
+    /** 自动化会话始终不绑定项目。 */
+    const projectIds = snapshot.action.kind === 'conversation' ? [] : requestedProjectIds;
     validateConversationProjects(snapshot, projectIds);
     const revision = existing.revision + 1;
     const revisionId = `automation_revision_${randomId(12)}`;

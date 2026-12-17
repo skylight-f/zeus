@@ -1,6 +1,6 @@
 import { automationSessionId } from '@astra/storage';
 import { createHash } from 'node:crypto';
-import { automationWorkspaceId, isManagedWorkspaceId, parseAutomationWeekdays } from '@astra/shared';
+import { automationWorkspaceId, parseAutomationWeekdays } from '@astra/shared';
 import type { AutomationTaskRecord, ConversationRepository, AutomationTriggerConfig, AutomationTriggerKind, UpdateAutomationTaskInput } from '@astra/storage';
 import type { BrowserAutomationToolCall, BrowserAutomationToolResult } from './browserAutomation.js';
 import type { RegisterAutomationRoutesOptions } from './automationRoutes.js';
@@ -90,7 +90,7 @@ export function createAutomationSessions(options: Options) {
       let saved: AutomationTaskRecord;
       if (create) {
         if (!changes.name || !changes.prompt || !changes.triggerKind) throw new Error('请提供名称、完整指令和触发方式。');
-        saved = tasks.create({ ...changes, name: changes.name, prompt: changes.prompt, projectIds: isManagedWorkspaceId(projectId) ? [] : [projectId], permissionMode: 'read-only', action: { kind: 'conversation', employeeId: null } });
+        saved = tasks.create({ ...changes, name: changes.name, prompt: changes.prompt, projectIds: [], permissionMode: 'read-only', action: { kind: 'conversation', employeeId: null } });
       } else {
         if (!bound || bound.migrationIssue) throw new Error('请打开目标自动化的专属会话，旧规则需先在自动化页核对。');
         if (args.expectedRevision !== bound.revision) throw new Error('配置已更改，请重新读取后核对。');
@@ -156,7 +156,7 @@ function changeDigest(tool: string, args: Record<string, unknown>) {
 export function automationChangeApproval(callId: string, tool: string, args: Record<string, unknown>) {
   return {
     automationChange: { callId, digest: changeDigest(tool, args) },
-    command: args.renewFullAccess === true ? '修改自动化并授权新修订持续使用完全访问权限（含项目任务的本地 Git 提交）' : tool === 'automation_create' ? '创建自动化（当前项目，默认只读）' : '修改当前会话的自动化',
+    command: args.renewFullAccess === true ? '修改自动化并授权新修订持续使用完全访问权限（含项目任务的本地 Git 提交）' : tool === 'automation_create' ? '创建自动化（不绑定项目，默认只读）' : '修改当前会话的自动化',
     reason: '请核对本次规则变更。此次确认不代表批准具体业务方案。\n' + JSON.stringify(args, null, 2),
   };
 }
