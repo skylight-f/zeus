@@ -35,28 +35,7 @@ internal static class WindowsSecurityHelper
         try
         {
             using JsonDocument request = JsonDocument.Parse(ReadRequest());
-            JsonElement value = request.RootElement;
-            string operation = RequiredString(value, "operation");
-            object? result = operation switch
-            {
-                "ensure-private" => EnsurePrivate(value),
-                "assert-private" => AssertPrivate(value),
-                "assert-owned" => AssertOwned(value),
-                "inspect-path" => new { canonicalPath = CanonicalPath(RequiredString(value, "path")) },
-                "assert-private-many" => AssertPrivatePaths(value),
-                "publish-private-file" => PublishPrivateFile(value),
-                "read-private" => new { bytes = Convert.ToBase64String(ReadPrivateFile(RequiredString(value, "path"), value.GetProperty("maximumBytes").GetInt32())) },
-                "publish-file" => Publish(value),
-                "move-entry" => MoveEntry(value),
-                "secret-set" => SetSecret(value),
-                "secret-get" => GetSecret(value),
-                "secret-delete" => DeleteSecret(value),
-                "offline-check" => CheckOffline(value),
-                "verify-authenticode" => VerifyAuthenticode(RequiredString(value, "path")),
-                "open-wechat-application" => WindowsDesktopBridge.OpenWechatApplication(value),
-                "token-status" => ReadTokenStatus(),
-                _ => throw new ArgumentException("未知 Windows 安全操作。"),
-            };
+            object? result = DispatchOperation(request.RootElement);
             Console.WriteLine(JsonSerializer.Serialize(new { ok = true, result }));
             return 0;
         }
@@ -66,6 +45,49 @@ internal static class WindowsSecurityHelper
             Console.WriteLine(JsonSerializer.Serialize(new { ok = false, error = new { code = ErrorCode(error), message = error.Message } }));
             return 1;
         }
+    }
+
+    /// <summary>单次原生启动内顺序执行多条独立安全请求；任一条失败即中止整批。</summary>
+    private static object RunBatch(JsonElement value)
+    {
+        if (!value.TryGetProperty("requests", out JsonElement requests) || requests.ValueKind != JsonValueKind.Array) throw new ArgumentException("批量安全请求无效。");
+        List<object?> results = new();
+        int count = 0;
+        foreach (JsonElement item in requests.EnumerateArray())
+        {
+            if (++count > 1024) throw new ArgumentException("批量安全请求超出上限。");
+            if (RequiredString(item, "operation") == "batch") throw new ArgumentException("批量安全请求不能嵌套。");
+            results.Add(DispatchOperation(item));
+        }
+        return new { results };
+    }
+
+    /// <summary>请求入口统一分发；批量模式复用同一套操作校验。</summary>
+    private static object? DispatchOperation(JsonElement value)
+    {
+        string operation = RequiredString(value, "operation");
+        return operation switch
+        {
+            "batch" => RunBatch(value),
+            "ensure-private" => EnsurePrivate(value),
+            "assert-private" => AssertPrivate(value),
+            "assert-owned" => AssertOwned(value),
+            "inspect-path" => new { canonicalPath = CanonicalPath(RequiredString(value, "path")) },
+            "assert-private-many" => AssertPrivatePaths(value),
+            "publish-private-file" => PublishPrivateFile(value),
+            "read-private" => new { bytes = Convert.ToBase64String(ReadPrivateFile(RequiredString(value, "path"), value.GetProperty("maximumBytes").GetInt32())) },
+            "publish-file" => Publish(value),
+            "write-private-file" => WritePrivateFile(value),
+            "move-entry" => MoveEntry(value),
+            "secret-set" => SetSecret(value),
+            "secret-get" => GetSecret(value),
+            "secret-delete" => DeleteSecret(value),
+            "offline-check" => CheckOffline(value),
+            "verify-authenticode" => VerifyAuthenticode(RequiredString(value, "path")),
+            "open-wechat-application" => WindowsDesktopBridge.OpenWechatApplication(value),
+            "token-status" => ReadTokenStatus(),
+            _ => throw new ArgumentException("未知 Windows 安全操作。"),
+        };
     }
 
     /// <summary>保留既有 Node 文件错误语义，冲突和占用不能误报为成功。</summary>
@@ -220,6 +242,8 @@ internal static class WindowsSecurityHelper
         path = CanonicalPath(path);
         if (directory) Directory.CreateDirectory(path);
         AssertOwnedPath(path, directory);
+        // 已满足目标受保护 DACL 时不再重写，避免大目录重复设置继承规则导致启动阻塞。
+        if (HasExactPrivatePath(path, directory)) return;
         FileSystemSecurity security = directory ? new DirectorySecurity() : new FileSecurity();
         security.SetOwner(CurrentSid);
         security.SetAccessRuleProtection(true, false);
@@ -228,6 +252,24 @@ internal static class WindowsSecurityHelper
         if (directory) new DirectoryInfo(path).SetAccessControl((DirectorySecurity)security);
         else new FileInfo(path).SetAccessControl((FileSecurity)security);
         AssertPrivatePath(path, directory);
+    }
+
+    /// <summary>只读校验对象是否已等于 EnsurePrivatePath 的目标安全描述符。</summary>
+    private static bool HasExactPrivatePath(string path, bool directory)
+    {
+        FileSystemSecurity security = ReadSecurity(path, directory);
+        if (!security.AreAccessRulesProtected) return false;
+        if (!CurrentSid.Equals(security.GetOwner(typeof(SecurityIdentifier)))) return false;
+        InheritanceFlags expectedInheritance = directory ? InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit : InheritanceFlags.None;
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        foreach (FileSystemAccessRule rule in security.GetAccessRules(true, true, typeof(SecurityIdentifier)))
+        {
+            if (rule.IsInherited || rule.AccessControlType != AccessControlType.Allow || rule.FileSystemRights != FileSystemRights.FullControl) return false;
+            if (rule.InheritanceFlags != expectedInheritance || rule.PropagationFlags != PropagationFlags.None) return false;
+            string sid = ((SecurityIdentifier)rule.IdentityReference).Value;
+            if (!TrustedSids.Contains(sid) || !seen.Add(sid)) return false;
+        }
+        return seen.SetEquals(TrustedSids);
     }
 
     /// <summary>持有拒绝写入/删除的句柄读取，防止检查后替换目标。</summary>
@@ -452,6 +494,33 @@ internal static class WindowsSecurityHelper
     private static object AssertOwned(JsonElement value) { AssertOwnedPath(RequiredString(value, "path"), value.GetProperty("kind").GetString() == "directory"); return new { verified = true }; }
     /// <summary>适配 JSON 文件发布请求。</summary>
     private static object Publish(JsonElement value) { PublishFile(RequiredString(value, "source"), RequiredString(value, "target"), value.GetProperty("replace").GetBoolean()); return new { published = true }; }
+
+    /// <summary>在单次原生请求内创建私有目录内临时文件、刷新落盘并原子发布目标，避免逐项拉起安全组件。</summary>
+    private static object WritePrivateFile(JsonElement value)
+    {
+        string directory = CanonicalPath(RequiredString(value, "directory"));
+        string target = CanonicalPath(RequiredString(value, "target"));
+        if (!string.Equals(Path.GetDirectoryName(target), directory, StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("安全写入目标必须位于指定私有目录内。");
+        bool replace = value.GetProperty("replace").GetBoolean();
+        string content = RequiredString(value, "content");
+        EnsurePrivatePath(directory, true);
+        if (File.Exists(target))
+        {
+            AssertPrivatePath(target, false);
+            if (!replace) throw new Win32Exception(183);
+        }
+        string temporary = Path.Combine(directory, "." + Path.GetFileName(target) + "." + Guid.NewGuid().ToString("N") + ".tmp");
+        try
+        {
+            byte[] bytes = Encoding.UTF8.GetBytes(content);
+            using (FileStream file = new(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough)) { file.Write(bytes); file.Flush(true); }
+            EnsurePrivatePath(temporary, false);
+            PublishFile(temporary, target, replace);
+            EnsurePrivatePath(target, false);
+            return new { published = true };
+        }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+    }
 
     /// <summary>同卷写穿透移动文件或目录，禁止覆盖；链接只移动目录项，不访问链接目标。</summary>
     private static object MoveEntry(JsonElement value)

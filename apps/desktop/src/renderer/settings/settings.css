@@ -3193,10 +3193,16 @@
   font-size: 12px;
 }
 .settings-storage-cleanup-dialog {
+  box-sizing: border-box;
   inline-size: min(440px, calc(100vw - 48px));
   display: flex;
   flex-direction: column;
   gap: 16px;
+  padding: 20px;
+  border: 1px solid var(--astra-product-line);
+  border-radius: 16px;
+  background: var(--astra-solid-surface-bg);
+  box-shadow: var(--astra-popover-shadow);
 }
 .settings-storage-cleanup-dialog-header strong {
   font-size: 14px;

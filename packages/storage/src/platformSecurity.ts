@@ -1,6 +1,7 @@
 import { execFile, spawnSync } from 'node:child_process';
-import { chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readSync, renameSync, unlinkSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { link, lstat, open, rename, unlink, type FileHandle } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -60,6 +61,17 @@ export function windowsSecurityRequestAsync<T>(request: Readonly<Record<string, 
   });
 }
 
+/** 一次原生启动执行多条独立安全请求；任一条失败即中止整批，不留下部分结果。 */
+export function windowsSecurityBatchSync<T = unknown>(requests: ReadonlyArray<Readonly<Record<string, unknown>>>): T[] {
+  if (requests.length === 0) return [];
+  if (requests.length === 1) return [windowsSecurityRequest<unknown>(requests[0]!)] as T[];
+  const result = windowsSecurityRequest<{ results?: unknown }>({ operation: 'batch', requests });
+  if (!Array.isArray(result.results) || result.results.length !== requests.length) {
+    throw Object.assign(new Error('Windows 安全组件返回了无效结果。'), { code: 'ASTRA_WINDOWS_SECURITY_PROTOCOL_INVALID', failClosed: true });
+  }
+  return result.results as T[];
+}
+
 /** 批量校验私有目录与文件，单次原生启动覆盖整批路径，避免逐文件启动安全组件。 */
 export async function assertPrivatePathsAsync(paths: ReadonlyArray<{ path: string; kind: PrivatePathKind }>): Promise<void> {
   if (paths.length === 0) return;
@@ -84,6 +96,72 @@ export function ensurePrivatePathSync(path: string, kind: PrivatePathKind): void
   if (kind === 'directory') mkdirSync(path, { recursive: true, mode: 0o700 });
   assertOwnedPathSync(path, kind);
   chmodSync(path, kind === 'directory' ? 0o700 : 0o600);
+}
+
+/** 批量收紧多个应用自有路径权限；Windows 单次原生请求完成整批，POSIX 逐项处理。 */
+export function ensurePrivatePathsSync(entries: ReadonlyArray<{ path: string; kind: PrivatePathKind }>): void {
+  if (entries.length === 0) return;
+  if (process.platform !== 'win32') {
+    for (const entry of entries) ensurePrivatePathSync(entry.path, entry.kind);
+    return;
+  }
+  for (let offset = 0; offset < entries.length; offset += 512) {
+    windowsSecurityBatchSync(entries.slice(offset, offset + 512).map((entry) => ({ operation: 'ensure-private', path: entry.path, kind: entry.kind })));
+  }
+}
+
+/** Windows 单次原生请求完成私有目录准备、临时文件写穿透和原子发布；POSIX 复用既有逐项原子写入。 */
+export function writePrivateFileContentSync(input: { directory: string; target: string; content: string; replace: boolean }): void {
+  if (process.platform === 'win32') {
+    windowsSecurityRequest({ operation: 'write-private-file', directory: input.directory, target: input.target, content: input.content, replace: input.replace });
+    return;
+  }
+  mkdirSync(input.directory, { recursive: true, mode: 0o700 });
+  ensurePrivatePathSync(input.directory, 'directory');
+  const temporary = join(input.directory, `.${basename(input.target)}.${randomUUID()}.tmp`);
+  try {
+    writeFileSync(temporary, input.content, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+    ensurePrivatePathSync(temporary, 'file');
+    publishFileSync(temporary, input.target, { replace: input.replace });
+    ensurePrivatePathSync(input.target, 'file');
+  } finally {
+    try {
+      unlinkSync(temporary);
+    } catch {
+      // 发布成功后临时路径已不存在；清理失败不覆盖主结果。
+    }
+  }
+}
+
+/** 写入临时文件后的私有发布：Windows 同一次原生请求内收紧临时文件、发布并复核目标权限。 */
+export function securePrivatePublishSync(input: { temporary: string; target: string; replace: boolean }): void {
+  if (process.platform === 'win32') {
+    windowsSecurityBatchSync([
+      { operation: 'ensure-private', path: input.temporary, kind: 'file' },
+      { operation: 'publish-file', source: input.temporary, target: input.target, replace: input.replace },
+      { operation: 'ensure-private', path: input.target, kind: 'file' },
+    ]);
+    return;
+  }
+  ensurePrivatePathSync(input.temporary, 'file');
+  publishFileSync(input.temporary, input.target, { replace: input.replace });
+  ensurePrivatePathSync(input.target, 'file');
+}
+
+/** 读取指定归属目录内的私有文件：Windows 单次原生请求同时验证目录归属和私有文件句柄。 */
+export function readPrivateFileInOwnedDirectorySync(path: string, ownedDirectory: string, maximumBytes: number): Buffer {
+  if (process.platform !== 'win32') {
+    assertOwnedPathSync(ownedDirectory, 'directory');
+    return readPrivateFileSync(path, maximumBytes);
+  }
+  const [, result] = windowsSecurityBatchSync<{ bytes?: unknown }>([
+    { operation: 'assert-owned', path: ownedDirectory, kind: 'directory' },
+    { operation: 'read-private', path, maximumBytes },
+  ]);
+  if (!result || typeof result.bytes !== 'string') {
+    throw Object.assign(new Error('Windows 安全组件返回了无效结果。'), { code: 'ASTRA_WINDOWS_SECURITY_PROTOCOL_INVALID', failClosed: true });
+  }
+  return Buffer.from(result.bytes, 'base64');
 }
 
 /** 验证当前用户归属和普通对象类型，不更改现有对象。 */

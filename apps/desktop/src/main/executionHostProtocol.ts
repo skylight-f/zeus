@@ -1,6 +1,6 @@
-import { assertPrivatePathSync, ensurePrivatePathSync, publishFileSync, readPrivateFileSync } from '@astra/storage/platform-security';
+import { assertPrivatePathSync, ensurePrivatePathSync, publishFileSync, readPrivateFileSync, securePrivatePublishSync, windowsSecurityBatchSync, writePrivateFileContentSync } from '@astra/storage/platform-security';
 import { createHash, randomUUID } from 'node:crypto';
-import { constants as fsConstants, existsSync, lstatSync, realpathSync, type BigIntStats } from 'node:fs';
+import { constants as fsConstants, existsSync, lstatSync, mkdirSync, realpathSync, type BigIntStats } from 'node:fs';
 import { link, mkdir, open, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -345,41 +345,66 @@ export async function readExecutionHostLockObservation(userDataPath: string): Pr
 export function acquireExecutionHostKernelLease(userDataPath: string, dataRootIdentity: AstraDataRootHostIdentity, purpose: 'host' | 'probe' = 'host'): ExecutionHostKernelLease {
   verifyAstraDataRootHostIdentity({ rootPath: userDataPath, expected: dataRootIdentity });
   const directory = executionHostDirectory(userDataPath);
+  const path = executionHostKernelLeasePath(userDataPath);
+  if (process.platform === 'win32') {
+    // Windows 合并目录与租约文件的权限请求，避免每次探测都多次同步拉起安全组件。
+    const leaseExists = existsSync(path);
+    const requests: Array<Record<string, unknown>> = [{ operation: 'ensure-private', path: directory, kind: 'directory' }];
+    if (leaseExists) requests.push({ operation: 'ensure-private', path, kind: 'file' }, { operation: 'assert-private', path, kind: 'file' });
+    windowsSecurityBatchSync(requests);
+    if (realpathSync(directory) !== directory) throw executionHostLockError('ASTRA_EXECUTION_HOST_PATH_DRIFT', 'Astra execution-host 目录包含符号链接或规范路径漂移。');
+    const database = new DatabaseSync(path);
+    let acquired = false;
+    try {
+      if (!leaseExists) {
+        windowsSecurityBatchSync([
+          { operation: 'ensure-private', path, kind: 'file' },
+          { operation: 'assert-private', path, kind: 'file' },
+        ]);
+      }
+      database.exec(`PRAGMA busy_timeout = ${purpose === 'host' ? 1000 : 0}; BEGIN EXCLUSIVE`);
+      acquired = true;
+      return createKernelLease(
+        userDataPath,
+        dataRootIdentity,
+        database,
+        () => acquired,
+        (value) => {
+          acquired = value;
+        },
+      );
+    } catch (error) {
+      database.close();
+      if (isSqliteBusy(error)) {
+        throw Object.assign(new Error('Astra execution-host kernel lease is already held.'), {
+          code: 'ASTRA_EXECUTION_HOST_LEASE_HELD' as const,
+        });
+      }
+      throw error;
+    }
+  }
   if (existsSync(directory)) assertSecureLeasePath(directory, 'directory');
   else ensurePrivatePathSync(directory, 'directory');
   assertSecureLeasePath(directory, 'directory');
   if (realpathSync(directory) !== directory) throw executionHostLockError('ASTRA_EXECUTION_HOST_PATH_DRIFT', 'Astra execution-host 目录包含符号链接或规范路径漂移。');
   ensurePrivatePathSync(directory, 'directory');
-  const path = executionHostKernelLeasePath(userDataPath);
   if (existsSync(path)) assertSecureLeasePath(path, 'file');
   const database = new DatabaseSync(path);
   let acquired = false;
   try {
     ensurePrivatePathSync(path, 'file');
     assertSecureLeasePath(path, 'file');
-    // 状态探针会短暂持锁；真正启动者允许其释放，探针自身仍须立即返回。
-    // 已运行宿主持续持有内核锁，等待超时后仍拒绝第二个宿主，绝不抢占。
     database.exec(`PRAGMA busy_timeout = ${purpose === 'host' ? 1000 : 0}; BEGIN EXCLUSIVE`);
     acquired = true;
-    const state: InternalExecutionHostKernelLease[typeof executionHostKernelLeaseCapability] = {
-      active: true,
+    return createKernelLease(
       userDataPath,
       dataRootIdentity,
-    };
-    const lease: InternalExecutionHostKernelLease = {
-      [executionHostKernelLeaseCapability]: state,
-      close() {
-        if (!acquired) return;
-        acquired = false;
-        state.active = false;
-        try {
-          if (database.isTransaction) database.exec('ROLLBACK');
-        } finally {
-          database.close();
-        }
+      database,
+      () => acquired,
+      (value) => {
+        acquired = value;
       },
-    };
-    return lease;
+    );
   } catch (error) {
     database.close();
     if (isSqliteBusy(error)) {
@@ -389,6 +414,28 @@ export function acquireExecutionHostKernelLease(userDataPath: string, dataRootId
     }
     throw error;
   }
+}
+
+function createKernelLease(userDataPath: string, dataRootIdentity: AstraDataRootHostIdentity, database: DatabaseSync, isAcquired: () => boolean, setAcquired: (value: boolean) => void): InternalExecutionHostKernelLease {
+  const state: InternalExecutionHostKernelLease[typeof executionHostKernelLeaseCapability] = {
+    active: true,
+    userDataPath,
+    dataRootIdentity,
+  };
+  const lease: InternalExecutionHostKernelLease = {
+    [executionHostKernelLeaseCapability]: state,
+    close() {
+      if (!isAcquired()) return;
+      setAcquired(false);
+      state.active = false;
+      try {
+        if (database.isTransaction) database.exec('ROLLBACK');
+      } finally {
+        database.close();
+      }
+    },
+  };
+  return lease;
 }
 
 /** 只探测内核租约，不读取或修改业务数据库，也不删除任何发现文件。 */
@@ -413,8 +460,7 @@ export async function writeExecutionHostLockIdentity(userDataPath: string, input
   assertActiveExecutionHostKernelLease(lease, userDataPath, input.dataRootIdentity);
   const directory = executionHostDirectory(userDataPath);
   await mkdir(directory, { recursive: true, mode: 0o700 });
-  ensurePrivatePathSync(directory, 'directory');
-  assertSecureLeasePath(directory, 'directory');
+  secureLeaseDirectory(directory);
   if (realpathSync(directory) !== directory) throw executionHostLockError('ASTRA_EXECUTION_HOST_PATH_DRIFT', 'Astra execution-host lock 目录包含符号链接或规范路径漂移。');
   const target = executionHostLockPath(userDataPath);
   const temporary = join(directory, `.host-lock-${input.generationId}-${randomUUID()}.tmp`);
@@ -427,8 +473,7 @@ export async function writeExecutionHostLockIdentity(userDataPath: string, input
       await handle.close();
     }
     try {
-      ensurePrivatePathSync(temporary, 'file');
-      publishFileSync(temporary, target, { replace: false });
+      securePrivatePublishSync({ temporary, target, replace: false });
     } catch (error) {
       if (!isNodeError(error, 'EEXIST')) throw error;
       await replaceRecoverableStaleExecutionHostLock({ userDataPath, input, lease, target, temporary, directory });
@@ -626,15 +671,12 @@ export async function readExecutionHostStartupStatus(userDataPath: string): Prom
 
 export async function writeExecutionHostStartupStatus(userDataPath: string, input: ExecutionHostStartupStatus): Promise<void> {
   verifyAstraDataRootHostIdentity({ rootPath: userDataPath, expected: input.dataRootIdentity });
-  const directory = executionHostDirectory(userDataPath);
-  await mkdir(directory, { recursive: true, mode: 0o700 });
-  ensurePrivatePathSync(directory, 'directory');
-  const target = executionHostStartupPath(userDataPath);
-  const temporary = join(directory, `.startup-${input.generationId}-${randomUUID()}.tmp`);
-  await writeFile(temporary, `${JSON.stringify(input, null, 2)}\n`, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
-  ensurePrivatePathSync(temporary, 'file');
-  publishFileSync(temporary, target, { replace: true });
-  ensurePrivatePathSync(target, 'file');
+  writePrivateFileContentSync({
+    directory: executionHostDirectory(userDataPath),
+    target: executionHostStartupPath(userDataPath),
+    content: `${JSON.stringify(input, null, 2)}\n`,
+    replace: true,
+  });
 }
 
 export async function removeExecutionHostStartupStatus(userDataPath: string, generationId: string, dataRootIdentity: AstraDataRootHostIdentity): Promise<void> {
@@ -650,15 +692,10 @@ export async function writeExecutionHostBootstrap(userDataPath: string, input: E
   const layout = executionHostBootstrapDataLayout(input);
   if (userDataPath !== layout.root) throw new Error('Astra execution-host bootstrap writer root does not match the canonical bootstrap root.');
   const directory = layout.executionHost;
-  ensurePrivatePathSync(directory, 'directory');
-  assertSecureLeasePath(directory, 'directory');
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
   if (realpathSync(directory) !== directory) throw new Error('Astra execution-host bootstrap directory must be canonical and must not traverse symbolic links.');
-  ensurePrivatePathSync(directory, 'directory');
   const path = join(directory, `bootstrap-${input.requestedInstanceId}-${randomUUID()}.json`);
-  const temporary = `${path}.${randomUUID()}.tmp`;
-  await writeFile(temporary, `${JSON.stringify(input)}\n`, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
-  ensurePrivatePathSync(temporary, 'file');
-  publishFileSync(temporary, path, { replace: false });
+  writePrivateFileContentSync({ directory, target: path, content: `${JSON.stringify(input)}\n`, replace: false });
   return path;
 }
 
@@ -690,15 +727,12 @@ export async function readExecutionHostRendezvous(userDataPath: string): Promise
 
 export async function writeExecutionHostRendezvous(userDataPath: string, input: ExecutionHostRendezvous): Promise<void> {
   verifyAstraDataRootHostIdentity({ rootPath: userDataPath, expected: input.dataRootIdentity });
-  const directory = executionHostDirectory(userDataPath);
-  await mkdir(directory, { recursive: true, mode: 0o700 });
-  ensurePrivatePathSync(directory, 'directory');
-  const target = executionHostRendezvousPath(userDataPath);
-  const temporary = join(directory, `.rendezvous-${input.instanceId}-${randomUUID()}.tmp`);
-  await writeFile(temporary, `${JSON.stringify(input, null, 2)}\n`, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
-  ensurePrivatePathSync(temporary, 'file');
-  publishFileSync(temporary, target, { replace: true });
-  ensurePrivatePathSync(target, 'file');
+  writePrivateFileContentSync({
+    directory: executionHostDirectory(userDataPath),
+    target: executionHostRendezvousPath(userDataPath),
+    content: `${JSON.stringify(input, null, 2)}\n`,
+    replace: true,
+  });
 }
 
 export async function removeExecutionHostRendezvous(userDataPath: string, instanceId: string, dataRootIdentity: AstraDataRootHostIdentity): Promise<void> {
@@ -1067,6 +1101,19 @@ function readOnlyValidationBootstrapError(message: string): Error {
 
 function executionHostLockError(code: string, message: string, cause?: unknown): Error {
   return Object.assign(new Error(message, cause === undefined ? undefined : { cause }), { code, failClosed: true as const });
+}
+
+/** 目录权限收紧与复核；Windows 合并在一次原生请求内。 */
+function secureLeaseDirectory(path: string): void {
+  if (process.platform === 'win32') {
+    windowsSecurityBatchSync([
+      { operation: 'ensure-private', path, kind: 'directory' },
+      { operation: 'assert-private', path, kind: 'directory' },
+    ]);
+    return;
+  }
+  ensurePrivatePathSync(path, 'directory');
+  assertSecureLeasePath(path, 'directory');
 }
 
 function assertSecureLeasePath(path: string, kind: 'directory' | 'file'): void {

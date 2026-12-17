@@ -1,4 +1,4 @@
-import { assertOwnedPathSync, ensurePrivatePathSync, openRegularFileNoFollowSync, publishFileSync, readPrivateFileSync, windowsSecurityRequest } from '@astra/storage/platform-security';
+import { assertOwnedPathSync, ensurePrivatePathSync, openRegularFileNoFollowSync, publishFileSync, readPrivateFileInOwnedDirectorySync, windowsSecurityRequest } from '@astra/storage/platform-security';
 import { astraDataRootIdentityPath, usesLegacyAstraDataNames } from '@astra/local-server/astra-data-layout';
 import { createHash, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
@@ -22,6 +22,8 @@ const sqliteHeader = Buffer.from('SQLite format 3\0', 'binary');
 const offlineAdoptionConfirmationVersion = 'zeus-data-root-offline-adoption-v1';
 const dataRootPreparationTimeoutMs = 15_000;
 const dataRootPreparationWaitBuffer = new Int32Array(new SharedArrayBuffer(4));
+/** 进程内缓存已完整校验的不可变身份 marker；文件身份或时间戳变化时失效重新走原生读取。 */
+const verifiedMarkerCache = new Map<string, { signature: string; marker: AstraDataRootIdentityMarker }>();
 const executionHostMetadataNames = new Set(['host.lock', 'rendezvous.json', 'startup.json', 'owner-lease.sqlite']);
 
 export type AstraDataRootProfile = 'production' | 'test' | 'development';
@@ -245,9 +247,23 @@ export function publishProvisionedAstraDataRootIdentity(
 
 export function readAndVerifyAstraDataRootIdentity(rootPath: string, expected?: ExpectedAstraDataRootIdentity): AstraDataRootIdentityMarker {
   const root = normalizeRoot(rootPath);
-  assertCanonicalOwnedRoot(root);
   const markerPath = astraDataRootIdentityPath(root);
-  if (process.platform === 'win32') return parseAndVerifyMarker(readPrivateFileSync(markerPath, maximumMarkerBytes), root, expected);
+  if (process.platform === 'win32') {
+    // Windows 先在本地校验真实路径，再按文件身份复用已完整解析的 marker，避免启动期每次状态写入都拉起安全组件。
+    assertCanonicalRootDirectory(root);
+    const signature = markerFileSignature(markerPath);
+    const cached = signature ? verifiedMarkerCache.get(root) : undefined;
+    let marker: AstraDataRootIdentityMarker;
+    if (signature && cached?.signature === signature) {
+      marker = cached.marker;
+    } else {
+      marker = parseAndVerifyMarker(readPrivateFileInOwnedDirectorySync(markerPath, root, maximumMarkerBytes), root);
+      if (signature) verifiedMarkerCache.set(root, { signature, marker });
+    }
+    if (expected) assertMarkerMatchesExpected(marker, normalizeExpectedIdentity(expected));
+    return marker;
+  }
+  assertCanonicalOwnedRoot(root);
   const descriptor = openSync(markerPath, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW);
   try {
     const before = fstatSync(descriptor, { bigint: true });
@@ -764,9 +780,25 @@ function assertPrivateMarkerStats(stats: BigIntStats): void {
   if (stats.size <= 0n || stats.size > BigInt(maximumMarkerBytes)) throw dataRootIdentityError('ASTRA_DATA_ROOT_IDENTITY_INVALID', 'Astra 数据根身份标记超出有界读取范围。');
 }
 
+/** 读取 marker 文件身份签名；缺失、非普通文件或符号链接返回 null，由原生读取路径给出明确失败。 */
+function markerFileSignature(markerPath: string): string | null {
+  try {
+    const stats = lstatSync(markerPath, { bigint: true });
+    if (!stats.isFile() || stats.isSymbolicLink()) return null;
+    return `${stats.dev}:${stats.ino}:${stats.size}:${stats.mtimeNs}:${stats.ctimeNs}`;
+  } catch {
+    return null;
+  }
+}
+
 /** 数据根只校验目录归属与真实路径；私有权限由敏感文件和专用子目录各自保证。 */
 function assertCanonicalOwnedRoot(root: string): void {
   if (process.platform === 'win32') assertOwnedPathSync(root, 'directory');
+  assertCanonicalRootDirectory(root);
+}
+
+/** 本地文件属性校验；Windows 的当前用户归属由原生请求或 assertCanonicalOwnedRoot 补足。 */
+function assertCanonicalRootDirectory(root: string): void {
   const stats = lstatSync(root);
   if (!stats.isDirectory() || stats.isSymbolicLink()) throw dataRootIdentityError('ASTRA_DATA_ROOT_PATH_UNSAFE', `Astra 数据根必须是普通目录且不能是符号链接：${root}`);
   if (typeof process.getuid === 'function' && stats.uid !== process.getuid()) throw dataRootIdentityError('ASTRA_DATA_ROOT_PATH_UNSAFE', `Astra 数据根不属于当前用户：${root}`);

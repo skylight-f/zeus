@@ -143,11 +143,6 @@
   font-style: normal;
 }
 
-/* 新增员工先选模板，弹窗宽度只扩到足够展示身份说明。 */
-.macos-ai-app .astra-form-dialog.digital-employee-template-picker-dialog {
-  inline-size: min(640px, 100%);
-}
-
 /* 模板选项沿用员工列表的行结构，保持身份信息和来源可扫描。 */
 .macos-ai-app .digital-employee-template-picker {
   display: grid;
