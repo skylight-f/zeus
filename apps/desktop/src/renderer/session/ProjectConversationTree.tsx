@@ -31,7 +31,7 @@ import { useNewItemMotionIds } from '../ui/useNewItemMotion.js';
 import type { TaskAgentRunStatus } from '../apiClient.js';
 import { taskAgentRunStatusLabels } from '../task/TaskRunStatusChip.js';
 import { beginConversationNavigationTrace } from '../performanceTraceContext.js';
-import { ConversationContextMenu, type ConversationContextMenuLanguage } from './ConversationContextMenu.js';
+import { ConversationContextMenu, type ConversationContextMenuLanguage, type ConversationRequirementOption } from './ConversationContextMenu.js';
 import { VisibleApplicationError } from '../ui/ApplicationErrorDialog.js';
 import { Button } from '../ui/Button.js';
 import { builtinModelProviderName, ModelProviderBadge, useModelProviderAppearances } from '../modelProviderAppearance.js';
@@ -81,6 +81,8 @@ export interface ProjectConversationTreeProps {
   onCompleteTask?: (taskId: string) => Promise<void>;
   /** 重命名会话 */
   onRenameConversation?: (conversation: NativeConversationChoice, newTitle: string) => Promise<void> | void;
+  /** 调整会话所属需求；null 表示移出需求。 */
+  onAssignRequirement?: (conversation: NativeConversationChoice, requirementId: string | null) => Promise<void> | void;
   /** 彻底删除会话 */
   onDeleteConversation?: (conversation: NativeConversationChoice) => Promise<void> | void;
   language: SessionUiLanguage;
@@ -465,6 +467,10 @@ export function ProjectConversationTree(props: ProjectConversationTreeProps) {
     });
   }
 
+  const contextMenuProject = contextMenuState ? flattenedGroups.find(({ project }) => project.projectId === contextMenuState.conversation.projectId)?.project : undefined;
+  const contextMenuRequirement = contextMenuProject ? buildRequirementContext(contextMenuProject) : null;
+  const contextMenuRequirementId = contextMenuRequirement && contextMenuState ? contextMenuRequirement.requirementIdOf(contextMenuState.conversation.taskId) : null;
+
   return (
     <>
       <nav ref={conversationListRef} className="session-project-conversation-tree" aria-label={copy.aria} onKeyDown={handleListKeyDown}>
@@ -486,14 +492,18 @@ export function ProjectConversationTree(props: ProjectConversationTreeProps) {
           </div>
         )}
         {flattenedGroups.map(({ project, conversations, visibleConversations }) => {
-          /** 当前项目视图按需求聚合会话；搜索保持平铺命中。 */
-          const requirementGroups = props.compactProjectLabel && !normalizedQuery ? buildRequirementConversationGroups(project, visibleConversations, props.language) : null;
+          /** 当前项目视图把已归属需求的会话按需求成组，其余会话按时间平铺，两类按最近活跃混排。 */
+          const requirementLayout = props.compactProjectLabel && !normalizedQuery ? buildRequirementConversationLayout(project, visibleConversations) : null;
           return (
             <section className="session-conversation-project-group" key={project.projectId} aria-label={project.projectName}>
               {!props.compactProjectLabel && props.onStartConversation ? <ProjectConversationHeader project={project} language={props.language} onStartConversation={props.onStartConversation} /> : null}
-              {requirementGroups && requirementGroups.length > 0 ? (
+              {requirementLayout && requirementLayout.length > 0 ? (
                 <ul className="session-conversation-project-items session-requirement-groups">
-                  {requirementGroups.map((group) => {
+                  {requirementLayout.map((item) => {
+                    if (item.kind === 'conversation') {
+                      return renderConversationItems([item.entry], { showDateGroups: false, preferConversationTitle: true });
+                    }
+                    const group = item.group;
                     const collapsed = collapsedRequirements.has(group.id);
                     const groupConversations = group.conversations;
                     const toggleLabel = collapsed
@@ -504,7 +514,7 @@ export function ProjectConversationTree(props: ProjectConversationTreeProps) {
                         ? `折叠需求：${group.title}`
                         : `Collapse requirement: ${group.title}`;
                     return (
-                      <li key={group.id} className="session-requirement-group" data-unassigned={group.unassigned || undefined}>
+                      <li key={group.id} className="session-requirement-group">
                         <div className="session-requirement-group-header">
                           <Button
                             unstyled
@@ -521,9 +531,9 @@ export function ProjectConversationTree(props: ProjectConversationTreeProps) {
                             }
                           >
                             {collapsed ? <CaretRight aria-hidden="true" /> : <CaretDown aria-hidden="true" />}
-                            {!group.unassigned ? <span className="session-requirement-kind">{props.language === 'zh-CN' ? '需求' : 'Req'}</span> : null}
+                            <span className="session-requirement-kind">{props.language === 'zh-CN' ? '需求' : 'Req'}</span>
                             <span className="session-requirement-title" data-icon-tooltip={group.title}>
-                              {group.unassigned ? (props.language === 'zh-CN' ? '未归属需求的会话' : 'Unassigned conversations') : group.title}
+                              {group.title}
                             </span>
                             {group.statusLabel ? (
                               <span className="session-requirement-status" data-status={group.statusId}>
@@ -532,7 +542,7 @@ export function ProjectConversationTree(props: ProjectConversationTreeProps) {
                             ) : null}
                             <span className="session-requirement-count">{groupConversations.length}</span>
                           </Button>
-                          {!group.unassigned && props.onStartTaskConversation ? (
+                          {props.onStartTaskConversation ? (
                             <Button
                               unstyled
                               type="button"
@@ -598,6 +608,9 @@ export function ProjectConversationTree(props: ProjectConversationTreeProps) {
         onArchive={props.onArchiveConversation && contextMenuState && resolveConversationTreeRuntimeState(contextMenuState.conversation, props.conversationStates) !== 'legacy_readonly' ? archiveConversation : undefined}
         onRename={props.onRenameConversation}
         onDelete={props.onDeleteConversation ? deleteConversation : undefined}
+        onAssignRequirement={props.onAssignRequirement}
+        requirements={contextMenuRequirement?.options}
+        currentRequirementId={contextMenuRequirementId}
       />
     </>
   );
@@ -608,12 +621,13 @@ interface RequirementConversationGroup {
   title: string;
   statusId?: string;
   statusLabel?: string;
-  unassigned?: boolean;
   conversations: FlattenedConversation[];
 }
 
-/** 把当前项目的会话按所属需求聚合；没有需求归属的会话放入单独分组。 */
-function buildRequirementConversationGroups(project: ProjectConversationGroup, conversations: FlattenedConversation[], language: 'zh-CN' | 'en-US'): RequirementConversationGroup[] {
+type RequirementConversationLayoutItem = { kind: 'requirement'; group: RequirementConversationGroup } | { kind: 'conversation'; entry: FlattenedConversation };
+
+/** 需求分组与需求归属解析共用的任务索引。 */
+function buildRequirementContext(project: ProjectConversationGroup) {
   const tasksById = new Map(project.tasks.map((task) => [task.taskId, task]));
   const requirements = new Map(project.tasks.filter((task) => task.taskType === 'requirement').map((task) => [task.taskId, task]));
   const requirementIdOf = (taskId: string | null): string | null => {
@@ -626,13 +640,28 @@ function buildRequirementConversationGroups(project: ProjectConversationGroup, c
     }
     return null;
   };
+  const options: ConversationRequirementOption[] = project.tasks
+    .filter((task) => task.taskType === 'requirement')
+    .map((task) => ({
+      taskId: task.taskId,
+      taskCode: task.taskCode,
+      title: task.taskTitle,
+      statusLabel: project.taskStatuses.find((status) => status.id === task.managementStatus)?.label || undefined,
+    }))
+    .sort((left, right) => left.taskCode.localeCompare(right.taskCode, undefined, { numeric: true }));
+  return { requirements, requirementIdOf, options };
+}
+
+/** 已归属需求的会话按需求成组；未归属需求的会话保持单条平铺，二者按最近活跃时间混排。 */
+function buildRequirementConversationLayout(project: ProjectConversationGroup, conversations: FlattenedConversation[]): RequirementConversationLayoutItem[] {
+  const { requirements, requirementIdOf } = buildRequirementContext(project);
   const groups = new Map<string, RequirementConversationGroup>();
-  const unassigned: FlattenedConversation[] = [];
+  const items: RequirementConversationLayoutItem[] = [];
   for (const entry of conversations) {
     const requirementId = requirementIdOf(entry.conversation.taskId);
     const requirement = requirementId ? requirements.get(requirementId) : undefined;
     if (!requirementId || !requirement) {
-      unassigned.push(entry);
+      items.push({ kind: 'conversation', entry });
       continue;
     }
     let group = groups.get(requirementId);
@@ -646,19 +675,12 @@ function buildRequirementConversationGroups(project: ProjectConversationGroup, c
         conversations: [],
       };
       groups.set(requirementId, group);
+      items.push({ kind: 'requirement', group });
     }
     group.conversations.push(entry);
   }
-  const result = [...groups.values()].sort((left, right) => compareConversationWorkStartedDesc(left.conversations[0]!.conversation, right.conversations[0]!.conversation));
-  if (unassigned.length > 0) {
-    result.push({
-      id: '__unassigned__',
-      title: language === 'zh-CN' ? '未归属需求的会话' : 'Unassigned conversations',
-      unassigned: true,
-      conversations: unassigned,
-    });
-  }
-  return result;
+  const conversationOf = (item: RequirementConversationLayoutItem): NativeConversationChoice => (item.kind === 'requirement' ? item.group.conversations[0]!.conversation : item.entry.conversation);
+  return items.sort((left, right) => compareConversationWorkStartedDesc(conversationOf(left), conversationOf(right)));
 }
 
 function conversationNavigationId(conversation: NativeConversationChoice): string {

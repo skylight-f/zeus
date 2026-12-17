@@ -35,8 +35,6 @@ export interface ImportSettingsSnapshotResult {
     settings: {
       appShell?: Record<string, unknown>;
       runtime?: Record<string, unknown>;
-      telegramNotification?: Record<string, unknown>;
-      telegramSecurity?: Record<string, unknown>;
     };
   };
 }
@@ -128,8 +126,6 @@ export async function importSettingsSnapshotFromFile(input: ImportSettingsSnapsh
   const settings = parsed.settings as {
     appShell?: Record<string, unknown>;
     runtime?: Record<string, unknown>;
-    telegramNotification?: Record<string, unknown>;
-    telegramSecurity?: Record<string, unknown>;
   };
   return {
     imported: true,
@@ -143,8 +139,6 @@ export async function importSettingsSnapshotFromFile(input: ImportSettingsSnapsh
       settings: {
         appShell: settings.appShell,
         runtime: settings.runtime,
-        telegramNotification: settings.telegramNotification,
-        telegramSecurity: settings.telegramSecurity,
       },
     },
   };

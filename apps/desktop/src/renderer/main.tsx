@@ -274,17 +274,9 @@ async function renderWithClient(
             }}
             onLoadSecuritySecrets={() => client.loadSecuritySecrets()}
             onLoadSecurityAuditLogs={() => client.loadSecurityAuditLogs()}
-            onSaveTelegramBotToken={(token) => client.saveTelegramBotToken(token)}
-            onClearTelegramBotToken={() => client.clearTelegramBotToken()}
             onSaveExternalApiKey={(key) => client.saveExternalApiKey(key)}
             onClearExternalApiKey={() => client.clearExternalApiKey()}
             onResetSecurity={() => client.resetSecurity()}
-            onLoadTelegramPollingStatus={() => client.loadTelegramPollingStatus()}
-            onTestTelegramConnection={() => client.testTelegramConnection()}
-            onLoadTelegramNotificationSettings={() => client.loadTelegramNotificationSettings()}
-            onSaveTelegramNotificationSettings={(input) => client.saveTelegramNotificationSettings(input)}
-            onLoadTelegramSecuritySettings={() => client.loadTelegramSecuritySettings()}
-            onSaveTelegramSecuritySettings={(input) => client.saveTelegramSecuritySettings(input)}
             onLoadTaskEvents={(taskId) => client.tasks.loadTaskEvents(taskId)}
             onUpdateTaskManagementStatus={async (taskId, status, expectedUpdatedAt, confirmWorktreeCleanup, reopenConversationId) => {
               return changed({ tasks: [await client.tasks.updateTaskManagementStatus(taskId, status, expectedUpdatedAt, confirmWorktreeCleanup, reopenConversationId)] });
@@ -360,7 +352,7 @@ async function renderTaskGitDeliveryWithClient(client: DashboardClient, paramete
   /** 不接受从其他项目借用的会话或缺失记录。 */
   if (project && project.id !== (task?.projectId ?? projectId)) throw new Error('代码交付项目归属无效，请从当前项目重新打开。');
   if (!task && !project) throw new Error('代码交付项目不存在，请从当前项目重新打开。');
-  // 自动创建任务的会话仍使用自有目录；已绑定任务工作区或环境的会话须走任务交付入口。
+  // 未绑定任务工作区或环境的会话使用自有目录，须走会话交付入口。
   if (conversationId && (!conversation || conversation.projectId !== project?.id || conversation.id !== conversationId || conversation.workspaceId || conversation.environmentId))
     throw new Error('代码交付会话归属无效，请从当前会话重新打开。');
   /** 控制器能力由真实记录选择，原生窗口壳与交付视图保持一致。 */

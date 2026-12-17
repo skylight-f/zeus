@@ -14,7 +14,6 @@ export const builtinReleaseCommand: CommandDefinitionInput = {
   parameters: [],
   timeoutSeconds: 3_600,
   enabled: true,
-  telegramEnabled: false,
   riskFlags: { gitWrite: true, outsideProjectWrite: true, externalServiceWrite: true },
 };
 

@@ -90,16 +90,9 @@ export function createConversationExecutionContextOperations(dependencies: Conve
     return task.managementStatus === config.roles.completedStatusId || task.managementStatus === config.roles.cancelledStatusId;
   }
 
-  /** 从新对话建立的任务保留会话自有目录；已有任务工作区仍走任务恢复链路。 */
+  /** 未绑定任务的会话使用项目自有目录；任务会话走任务工作区恢复链路。 */
   function usesProjectConversationWorkspace(conversation: AstraConversationRecord): boolean {
-    if (!conversation.taskId) return true;
-    if (conversation.workspaceId || conversation.environmentId) return false;
-    /** 任务来源绑定最初会话，专家子通道共用同一目录归属。 */
-    const task = tasks.getById(conversation.taskId);
-    if (task?.createdFrom !== 'conversation') return false;
-    const source = parseJsonObject(task.sourceContextJson);
-    const root = typeof source.conversationId === 'string' ? conversations.getRecordById(source.conversationId) : undefined;
-    return root?.taskId === task.id && root.projectId === conversation.projectId;
+    return !conversation.taskId;
   }
   function taskConflictExecutionForConversation(conversation: AstraConversationRecord): { operationId: string; integration: AstraTaskIntegrationRecord; worktreePath: string } | null {
     const persistedAttempt = taskIntegrationAttempts.getByConversationId(conversation.id);
@@ -188,7 +181,7 @@ export function createConversationExecutionContextOperations(dependencies: Conve
     const environmentId = conversation.environmentId ?? workspace?.environmentId;
     const environment = environmentId ? taskEnvironments.getById(environmentId) : undefined;
     const project = projects.getById(conversation.projectId);
-    if (conversation.taskId && !usesProjectConversationWorkspace(conversation)) {
+    if (conversation.taskId) {
       const conflictExecution = taskConflictExecutionForConversation(conversation);
       if (conflictExecution) return existsSync(conflictExecution.worktreePath) ? resolve(conflictExecution.worktreePath) : null;
       const executionMode = taskConversationExecutionWorkspaceMode(conversation, project);

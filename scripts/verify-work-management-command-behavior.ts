@@ -179,7 +179,6 @@ try {
       scopeKind: 'task',
       expectedScopeId: () => acceptedTask.result.id,
     });
-    let readyTelegramEffect: ReturnType<WorkManagementCommandApplication['enqueueTaskStatusTelegramEffectInCurrentTransaction']> | null = null;
     let readyMutations = 0;
     const mutateReadyStatus = () =>
       application.executeCore({
@@ -191,42 +190,17 @@ try {
           const updated = tasks.updateStatus(acceptedTask.result.id, readyStatusInput.status);
           const event = taskEvents.create({ taskId: updated.id, eventType: 'task.status.patch', title: '任务等待执行', payload: { from: 'draft', to: 'ready' } });
           projectionOutbox.enqueue(updated.id, event.id, event.createdAt);
-          readyTelegramEffect = application.enqueueTaskStatusTelegramEffectInCurrentTransaction({ parent: parsedReadyStatus, taskId: updated.id, status: updated.status });
           return updated;
         },
       });
     const readyStatus = mutateReadyStatus();
     const readyStatusReplay = mutateReadyStatus();
-    const readyChildSnapshot = readyTelegramEffect ? deliveries.get(readyTelegramEffect.parsed.command.commandId) : undefined;
     observed.statusCoreAtomic =
       readyStatus.result.status === 'ready' &&
       readyStatusReplay.replayed &&
       readyMutations === 1 &&
       taskEvents.listByTask(acceptedTask.result.id).some((event) => event.eventType === 'task.status.patch') &&
-      projectionOutbox.get(acceptedTask.result.id)?.state === 'pending' &&
-      readyChildSnapshot?.attempts.at(-1)?.state === 'prepared';
-    observed.statusChildEnvelopeSensitive = readyChildSnapshot ? /probe-token|chatIds|messageBody/u.test(readyChildSnapshot.inbox.envelopeJson) : true;
-
-    let fakeTelegramSends = 0;
-    if (!readyTelegramEffect) throw new Error('Work Management Command 行为探针没有生成 Telegram 子效果。');
-    const dispatchReadyTelegram = () =>
-      application.dispatchTaskStatusTelegramEffect({
-        effect: readyTelegramEffect!,
-        beforeWrite: async () => undefined,
-        invoke: async () => {
-          fakeTelegramSends += 1;
-          return { taskId: acceptedTask.result.id, status: 'ready', delivered: true as const, recipientCount: 1 };
-        },
-        mutateAcceptedBusinessState: (result) => {
-          const event = taskEvents.create({ taskId: acceptedTask.result.id, eventType: 'telegram.notification.sent', title: 'Telegram 通知已发送', payload: { childCommandId: readyTelegramEffect!.parsed.command.commandId } });
-          projectionOutbox.enqueue(event.taskId, event.id, event.createdAt);
-          return result;
-        },
-        mutateFailureBusinessState: () => undefined,
-      });
-    const telegramAccepted = await dispatchReadyTelegram();
-    const telegramReplay = await dispatchReadyTelegram();
-    observed.telegramAcceptedReplay = telegramAccepted.result.delivered && telegramReplay.replayed && fakeTelegramSends === 1;
+      projectionOutbox.get(acceptedTask.result.id)?.state === 'pending';
 
     const runningStatusInput = { status: 'running' as const };
     const runningStatusRequest = commandRequest({
@@ -242,7 +216,6 @@ try {
       scopeKind: 'task',
       expectedScopeId: () => acceptedTask.result.id,
     });
-    let rolledBackChildCommandId: string | null = null;
     const taskEventCountBeforeRollback = taskEvents.listByTask(acceptedTask.result.id).length;
     observed.statusAtomicRollback = captureCode(() =>
       application.executeCore({
@@ -253,9 +226,7 @@ try {
           const updated = tasks.updateStatus(acceptedTask.result.id, runningStatusInput.status);
           const event = taskEvents.create({ taskId: updated.id, eventType: 'task.status.patch', title: '任务已开始', payload: { from: 'ready', to: 'running' } });
           projectionOutbox.enqueue(updated.id, event.id, event.createdAt);
-          const child = application.enqueueTaskStatusTelegramEffectInCurrentTransaction({ parent: parsedRunningStatus, taskId: updated.id, status: updated.status });
-          rolledBackChildCommandId = child.parsed.command.commandId;
-          throw Object.assign(new Error('rollback status with child outbox'), { code: 'ASTRA_STATUS_CHILD_ROLLBACK_PROBE' });
+          throw Object.assign(new Error('rollback status with outbox'), { code: 'ASTRA_STATUS_ROLLBACK_PROBE' });
         },
       }),
     );
@@ -264,47 +235,7 @@ try {
       taskEventCount: taskEvents.listByTask(acceptedTask.result.id).length,
       expectedTaskEventCount: taskEventCountBeforeRollback,
       parentInboxRows: db.get<{ count: number }>(`SELECT COUNT(*) AS count FROM command_inbox WHERE command_id = ?`, [parsedRunningStatus.command.commandId])?.count ?? -1,
-      childInboxRows: rolledBackChildCommandId ? (db.get<{ count: number }>(`SELECT COUNT(*) AS count FROM command_inbox WHERE command_id = ?`, [rolledBackChildCommandId])?.count ?? -1) : -1,
     };
-    let runningTelegramEffect: ReturnType<WorkManagementCommandApplication['enqueueTaskStatusTelegramEffectInCurrentTransaction']> | null = null;
-    application.executeCore({
-      parsed: parsedRunningStatus,
-      destinationId: 'work-management-task-status-application',
-      resourceId: acceptedTask.result.id,
-      mutateBusinessState: () => {
-        const updated = tasks.updateStatus(acceptedTask.result.id, runningStatusInput.status);
-        const event = taskEvents.create({ taskId: updated.id, eventType: 'task.status.patch', title: '任务已开始', payload: { from: 'ready', to: 'running' } });
-        projectionOutbox.enqueue(updated.id, event.id, event.createdAt);
-        runningTelegramEffect = application.enqueueTaskStatusTelegramEffectInCurrentTransaction({ parent: parsedRunningStatus, taskId: updated.id, status: updated.status });
-        return updated;
-      },
-    });
-    if (!runningTelegramEffect) throw new Error('Work Management Command 行为探针没有生成 unknown Telegram 子效果。');
-    observed.telegramUnknownError = await captureAsyncCode(() =>
-      application.dispatchTaskStatusTelegramEffect({
-        effect: runningTelegramEffect!,
-        beforeWrite: async () => undefined,
-        invoke: async () => {
-          throw Object.assign(new Error(`probe-secret ${'x'.repeat(1_100_000)}`), { code: 'ASTRA_TELEGRAM_CONNECTION_LOST' });
-        },
-        mutateAcceptedBusinessState: (result) => result,
-        mutateFailureBusinessState: () => undefined,
-      }),
-    );
-    const telegramUnknownSnapshot = deliveries.get(runningTelegramEffect.parsed.command.commandId);
-    const telegramUnknownEvidence = telegramUnknownSnapshot?.attempts.at(-1)?.receipt?.evidenceJson ?? '';
-    observed.telegramUnknownOutcome = telegramUnknownSnapshot?.attempts.at(-1)?.outcome ?? null;
-    observed.telegramUnknownEvidenceBytes = Buffer.byteLength(telegramUnknownEvidence, 'utf8');
-    observed.telegramUnknownEvidenceRedacted = !telegramUnknownEvidence.includes('probe-secret');
-    observed.telegramUnknownReplay = await captureAsyncCode(() =>
-      application.dispatchTaskStatusTelegramEffect({
-        effect: runningTelegramEffect!,
-        beforeWrite: async () => undefined,
-        invoke: async () => ({ taskId: acceptedTask.result.id, status: 'running', delivered: true as const, recipientCount: 1 }),
-        mutateAcceptedBusinessState: (result) => result,
-        mutateFailureBusinessState: () => undefined,
-      }),
-    );
 
     const tampered = { ...projectRequest, input: { ...projectInput, name: '被篡改' } };
     observed.tamperedInput = captureCode(() =>
@@ -664,21 +595,11 @@ try {
     assertProbe(createCalls === 1 && replay.replayed && observed.immutableReplayName === projectInput.name && observed.currentProjectName === '后续真实修改', 'Core accepted replay 必须只 mutation 一次并返回不可变结果');
     assertProbe(observed.rollbackError === 'ASTRA_WORK_MANAGEMENT_PROBE_REJECTED' && observed.rollbackTaskRows === 0 && observed.rollbackInboxRows === 0, '领域拒绝必须整体回滚业务事实与命令账本');
     assertProbe(observed.acceptedTaskId === parsedTask.operationIdentity, '回滚后的同一命令必须仍可首次成功接纳');
-    assertProbe(observed.statusCoreAtomic === true && observed.statusChildEnvelopeSensitive === false, 'Task status、TaskEvent、投影 outbox、父 receipt 与无敏感正文的 Telegram 子 outbox 必须原子接纳');
-    assertProbe(observed.telegramAcceptedReplay === true, 'Telegram 子效果 accepted replay 必须保持不可变且只写出一次');
+    assertProbe(observed.statusCoreAtomic === true, 'Task status、TaskEvent、投影 outbox 与父 receipt 必须原子接纳');
     assertProbe(
-      observed.statusAtomicRollback === 'ASTRA_STATUS_CHILD_ROLLBACK_PROBE' &&
-        JSON.stringify(observed.statusRollbackFacts) === JSON.stringify({ status: 'ready', taskEventCount: taskEventCountBeforeRollback, expectedTaskEventCount: taskEventCountBeforeRollback, parentInboxRows: 0, childInboxRows: 0 }),
-      '父 Task status 失败必须整体回滚任务事实、TaskEvent、投影 outbox、父账本与子外部 outbox',
-    );
-    assertProbe(
-      observed.telegramUnknownError === 'ASTRA_TELEGRAM_CONNECTION_LOST' &&
-        observed.telegramUnknownOutcome === 'outcome_unknown_after_write' &&
-        observed.telegramUnknownReplay === 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED' &&
-        observed.telegramUnknownEvidenceRedacted === true &&
-        typeof observed.telegramUnknownEvidenceBytes === 'number' &&
-        observed.telegramUnknownEvidenceBytes <= 3_000,
-      'Telegram 写出后错误必须有界脱敏、保守 unknown 并阻断盲目重放',
+      observed.statusAtomicRollback === 'ASTRA_STATUS_ROLLBACK_PROBE' &&
+        JSON.stringify(observed.statusRollbackFacts) === JSON.stringify({ status: 'ready', taskEventCount: taskEventCountBeforeRollback, expectedTaskEventCount: taskEventCountBeforeRollback, parentInboxRows: 0 }),
+      '父 Task status 失败必须整体回滚任务事实、TaskEvent、投影 outbox 与父账本',
     );
     assertProbe(observed.tamperedInput === 'ASTRA_WORK_MANAGEMENT_COMMAND_INVALID', '正文摘要不匹配必须在写入前拒绝');
     assertProbe(observed.externalAccepted === 'merged' && observed.externalAcceptedReplay === true && acceptedInvocations === 1, 'external accepted replay 必须返回不可变结果且不二次调用');

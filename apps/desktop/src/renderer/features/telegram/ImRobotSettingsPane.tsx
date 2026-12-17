@@ -4,14 +4,14 @@ import { WarningCircleIcon as WarningCircle } from '@phosphor-icons/react/dist/c
 import { Button } from '../../ui/Button.js';
 import type { ImConnectionSnapshot, ImProjectSelectionOption, ImSettingsSnapshot } from '../../apiClient.js';
 import type { AppLanguage } from '../workspace/workspaceCopy.js';
-import type { TelegramApiClient } from './telegramApiClient.js';
+import type { ImApiClient } from './imApiClient.js';
 import { WechatImSettingsSection } from './WechatImSettingsSection.js';
 import './imRobotSettings.css';
 
 /** 机器人设置页只接收接口客户端和显示语言。 */
 export interface ImRobotSettingsPaneProps {
   onOpenMessages(): void;
-  client: TelegramApiClient | null;
+  client: ImApiClient | null;
   language: AppLanguage;
 }
 

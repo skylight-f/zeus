@@ -44,7 +44,6 @@ export interface CommandDefinition {
   parameters: CommandParameterDefinition[];
   timeoutSeconds: number;
   enabled: boolean;
-  telegramEnabled: boolean;
   riskFlags: CommandRiskFlags;
   revision: number;
   createdAt: string;
@@ -62,12 +61,11 @@ export interface CommandDefinitionInput {
   parameters?: CommandParameterDefinition[];
   timeoutSeconds?: number;
   enabled?: boolean;
-  telegramEnabled?: boolean;
   riskFlags?: Partial<CommandRiskFlags>;
 }
 
 export type CommandRunStatus = 'pending_confirmation' | 'starting' | 'running' | 'stopping' | 'succeeded' | 'failed' | 'timed_out' | 'cancelled' | 'rejected';
-export type CommandRunTrigger = 'desktop' | 'telegram';
+export type CommandRunTrigger = 'desktop' | 'telegram'; // 'telegram' 仅用于兼容历史记录，不再产生
 
 export interface CommandRun {
   id: string;

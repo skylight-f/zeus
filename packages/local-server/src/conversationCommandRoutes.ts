@@ -63,6 +63,10 @@ interface RenameInput {
   title?: unknown;
 }
 
+interface RequirementAssignInput {
+  requirementId?: unknown;
+}
+
 interface GoalClearResult {
   cleared: boolean;
 }
@@ -107,6 +111,7 @@ export function registerConversationCommandRoutes(options: {
     | 'restore'
     | 'deleteConversation'
     | 'updateTitle'
+    | 'updateTaskId'
   >;
   /** 在命令事务内写系统消息与耐久事件。 */
   saveSystemMessage(conversationId: string, input: ConversationSystemMessageInput): ConversationSystemMessage;
@@ -370,6 +375,39 @@ export function registerConversationCommandRoutes(options: {
           options.conversations.updateTitle(conversation.id, title);
           options.publishNativeEvent('conversation.title.changed', { conversationId: conversation.id, title });
           return { conversationId: conversation.id, title };
+        },
+      });
+      const current = options.conversations.getById(request.params.conversationId);
+      if (!current) throw notFound('ASTRA_NATIVE_CONVERSATION_NOT_FOUND', 'Native conversation not found');
+      return options.toConversationChoice(current);
+    } catch (error) {
+      return sendRouteError(reply, error);
+    }
+  });
+
+  server.put('/api/projects/:projectId/conversations/:conversationId/requirement', async (request: FastifyRequest<{ Params: ConversationParams; Body: ConversationMutationRequest<RequirementAssignInput> }>, reply) => {
+    try {
+      const parsed = parseCommand(request, conversationCommandTypes.requirementAssign);
+      assertExactInputKeys(parsed.input, ['requirementId'], parsed.command.commandType);
+      const requirementId = parsed.input.requirementId;
+      if (requirementId !== null && (typeof requirementId !== 'string' || !requirementId.trim())) {
+        throw routeError('ASTRA_REQUIREMENT_ASSIGNMENT_INVALID', 'requirementId must be a requirement task id or null.', 400);
+      }
+      const normalizedRequirementId = requirementId === null ? null : (requirementId as string).trim();
+      if (normalizedRequirementId) {
+        const requirement = options.tasks.getById(normalizedRequirementId, { includeArchived: false });
+        if (!requirement || requirement.projectId !== request.params.projectId || requirement.taskType !== 'requirement') {
+          throw routeError('ASTRA_REQUIREMENT_ASSIGNMENT_INVALID', 'Target requirement does not exist in this project.', 400);
+        }
+      }
+      application.executeCore({
+        parsed,
+        destinationId: 'conversation-requirement-assignment',
+        resourceId: request.params.conversationId,
+        mutateBusinessState: () => {
+          const conversation = requireNativeConversation(request.params, false);
+          options.conversations.updateTaskId(conversation.id, normalizedRequirementId);
+          return { conversationId: conversation.id, requirementId: normalizedRequirementId };
         },
       });
       const current = options.conversations.getById(request.params.conversationId);

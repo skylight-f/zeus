@@ -128,7 +128,6 @@ import {
   retireLegacyConversationItems,
 } from '@astra/storage';
 import { type TaskStatus } from './taskCore.js';
-import { type TelegramMessageSender, type TelegramPollingService, type TelegramUpdate } from './telegramAdapter.js';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { createHash, randomUUID } from 'node:crypto';
 import { accessSync, appendFileSync, closeSync, existsSync, constants as fsConstants, mkdirSync, openSync, readSync, realpathSync, statSync, writeFileSync } from 'node:fs';
@@ -190,7 +189,7 @@ import {
   runtimeSettingsKey,
   type TaskAgentRunStatus,
 } from './localServerSettingsNormalization.js';
-import { createLocalServerSupportOperations, normalizeTelegramNotificationSettings, normalizeTelegramSecuritySettings } from './localServerSupportOperations.js';
+import { createLocalServerSupportOperations } from './localServerSupportOperations.js';
 import { applyLocalCorsHeaders, isAllowedLocalAppOrigin, isPathInsideProjectRoot, normalizeHeaderValue, resolveRegisteredRuntimeAdapter } from './localServerPlatformSupport.js';
 import { ManagedPortableContextStore } from './managedPortableContextStore.js';
 import { migrateMisplacedCodexThreadRollouts } from './misplacedCodexThreadMigration.js';
@@ -315,9 +314,6 @@ export interface CreateLocalServerOptions {
     startedAt: string;
     mode: 'embedded' | 'detached';
   };
-  telegramToken?: string;
-  telegramAllowedUserIds?: number[];
-  telegramNotificationChatIds?: number[];
   codexAppServerManager?: CodexAppServerManager;
   codexNativeEnabled?: boolean;
   /** 宿主可在当前 Astra 受管目录内指定 Codex 程序。 */
@@ -417,14 +413,12 @@ export interface DashboardSnapshot {
   conversationUnreadCountByProject: Record<string, number>;
   runtime: {
     aiCli: { available: boolean; reason: string };
-    telegram: { enabled: boolean; reason: string };
   };
   git: GitStatusSummary;
 }
 
 export interface RuntimeStatusSnapshot {
   aiCli: { name: string; command: string; available: boolean; reason: string };
-  telegram: { enabled: boolean; reason: string };
   terminal: {
     provider: 'node-pty' | 'child_process';
     pty: { available: boolean; reason: string };
@@ -434,7 +428,6 @@ export interface RuntimeStatusSnapshot {
 }
 
 export interface SecuritySecretsSnapshot {
-  telegramBotToken: SecretPresenceLabel;
   externalApiKey: SecretPresenceLabel;
 }
 
@@ -445,8 +438,6 @@ export interface ProjectDatabaseSecretSnapshot {
 
 export interface SecurityResetResult {
   secrets: SecuritySecretsSnapshot;
-  telegramNotificationSettings: TelegramNotificationSettingsSnapshot;
-  telegramSecuritySettings: TelegramSecuritySettingsSnapshot;
 }
 
 export interface ReleaseStatusSnapshot {
@@ -460,48 +451,6 @@ export interface ReleaseStatusSnapshot {
 
 export interface SaveProjectDatabaseSecretBody {
   password?: string;
-}
-
-export interface TelegramNotificationSettingsSnapshot {
-  enabled: boolean;
-  chatIds: number[];
-  silentMode: boolean;
-}
-
-export interface TelegramSecuritySettingsSnapshot {
-  allowedUserIds: number[];
-}
-
-export interface TelegramTestConnectionResult {
-  ok: boolean;
-  chatIds: number[];
-  attempts: number;
-  sentAt: string;
-}
-
-export interface TelegramStatusSnapshot {
-  configured: boolean;
-  reason: string;
-  polling: ReturnType<TelegramPollingService['status']>;
-  notificationSettings: TelegramNotificationSettingsSnapshot;
-  securitySettings: TelegramSecuritySettingsSnapshot;
-}
-
-export interface TelegramSettingsSnapshot {
-  notificationSettings: TelegramNotificationSettingsSnapshot;
-  securitySettings: TelegramSecuritySettingsSnapshot;
-}
-
-export interface UpdateTelegramSettingsBody extends UpdateTelegramNotificationSettingsBody, UpdateTelegramSecuritySettingsBody {}
-
-export interface UpdateTelegramNotificationSettingsBody {
-  enabled?: boolean;
-  chatIds?: number[];
-  silentMode?: boolean;
-}
-
-export interface UpdateTelegramSecuritySettingsBody {
-  allowedUserIds?: number[];
 }
 
 /** 归档确认只投影提示文案，不写项目、审计、Command 或外部状态。 */
@@ -654,8 +603,6 @@ export type StartTaskConversationBody = (
 };
 
 export interface StartProjectConversationBody {
-  /** 与新会话一起创建关联任务，缺省不创建。 */
-  createTask?: boolean;
   /** 首发与后续消息共用选区评论，保留原文与用户问题。 */
   conversationContext?: Record<string, unknown>;
   /** 新对话首条消息的结构化网页批注。 */
@@ -704,23 +651,7 @@ export interface TaskConversationAcceptanceReservation {
 
 export type ProjectConversationAcceptanceReservation = TaskConversationAcceptanceReservation;
 
-export type TelegramDispatchPreviewBody = TelegramUpdate;
-const telegramNotificationSettingsKey = 'telegram.notificationSettings';
-const telegramSecuritySettingsKey = 'telegram.securitySettings';
-
-const telegramRuntimeSummaryLogInterval = 5;
 const NON_CODEX_LEGACY_HISTORY_LIMIT = 12;
-
-export interface TelegramRuntimeConfirmation {
-  id: string;
-  taskId: string;
-  projectId: string;
-  action: 'run' | 'continue' | 'stop' | 'logs_full' | 'diff';
-  createdAt: string;
-  expiresAt: number;
-  affectsTaskStatus: boolean;
-  execute: () => Promise<string>;
-}
 
 /** 创建 Astra 本地服务实例；监听动作由 Electron Main 决定。 */
 export async function createLocalServer(options: CreateLocalServerOptions): Promise<FastifyInstance> {
@@ -966,10 +897,6 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
   const readGitDiff = async (cwd: string): Promise<GitDiffSummary> => (await runGitDiffHeavyJob(cwd)).diff;
   const releaseEnvironment = process.env;
   const releaseUpdateManifestUrl = resolveReleaseUpdateManifestUrl(options.releaseUpdateManifestUrl, Boolean(options.allowUntrustedReleaseUpdateTest), options.distribution);
-  const telegramRuntimeConfirmations = new Map<string, TelegramRuntimeConfirmation>();
-  const telegramRuntimeSummarySentLogCounts = new Map<string, Set<number>>();
-  const telegramCommandRunMessages = new Map<string, { chatId: number; messageId?: number }>();
-  const telegramCommandRunLogCounts = new Map<string, number>();
   const eventSubscribers = new Set<ConversationRealtimeSocket>();
   /** IM 复用现有提交后事件；未启用连接时监听回调只作常量时间判断。 */
   let imRealtimeObserver: ((event: AstraRealtimeEvent) => void) | undefined;
@@ -1010,7 +937,6 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
   let nativeDeltaFlushTimer: ReturnType<typeof setTimeout> | null = null;
   let nativeEventSaveTimer: ReturnType<typeof setTimeout> | null = null;
   const nativeIdempotentInFlight = new Map<string, { requestHash: string; promise: Promise<{ statusCode: number; body: unknown }> }>();
-  const telegramConfirmationTtlMs = 10 * 60 * 1000;
   const appShellSettingsKey = 'app.shell.settings';
   const codexAccountFingerprintSaltKey = 'codex.usage.account_fingerprint_salt';
   const conversationResourceBackfillSettingKey = 'conversation.resource_backfill';
@@ -1030,12 +956,6 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     now,
   });
   const runtimeSessionDirectory = dataLayout.runtimeSessions;
-  let telegramNotificationSettings: TelegramNotificationSettingsSnapshot = normalizeTelegramNotificationSettings(settings.getJson<TelegramNotificationSettingsSnapshot>(telegramNotificationSettingsKey), {
-    enabled: true,
-    chatIds: options.telegramNotificationChatIds ?? options.telegramAllowedUserIds ?? [],
-    silentMode: false,
-  });
-  let telegramSecuritySettings: TelegramSecuritySettingsSnapshot = normalizeTelegramSecuritySettings(settings.getJson<TelegramSecuritySettingsSnapshot>(telegramSecuritySettingsKey), { allowedUserIds: options.telegramAllowedUserIds ?? [] });
   let runtimeSettings: RuntimeSettingsSnapshot = normalizeRuntimeSettings(settings.getJson<RuntimeSettingsSnapshot>(runtimeSettingsKey));
   const runRuntimeLogRetention = async (retentionDays = runtimeSettings.logRetentionDays): Promise<RuntimeLogRetentionResult> => {
     const result = applyRuntimeLogRetention({
@@ -2988,9 +2908,6 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     return event;
   }
 
-  let telegramPollingService: TelegramPollingService | undefined;
-  let telegramMessageSender: TelegramMessageSender | undefined;
-  let telegramPollingTimer: ReturnType<typeof setInterval> | undefined;
   const platformMutableState = {
     get appShellSettings() {
       return appShellSettings;
@@ -3022,36 +2939,6 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     },
     set runtimeSettings(value: RuntimeSettingsSnapshot) {
       runtimeSettings = value;
-    },
-    get telegramMessageSender() {
-      return telegramMessageSender;
-    },
-    set telegramMessageSender(value: TelegramMessageSender | undefined) {
-      telegramMessageSender = value;
-    },
-    get telegramNotificationSettings() {
-      return telegramNotificationSettings;
-    },
-    set telegramNotificationSettings(value: TelegramNotificationSettingsSnapshot) {
-      telegramNotificationSettings = value;
-    },
-    get telegramPollingService() {
-      return telegramPollingService;
-    },
-    set telegramPollingService(value: TelegramPollingService | undefined) {
-      telegramPollingService = value;
-    },
-    get telegramPollingTimer() {
-      return telegramPollingTimer;
-    },
-    set telegramPollingTimer(value: ReturnType<typeof setInterval> | undefined) {
-      telegramPollingTimer = value;
-    },
-    get telegramSecuritySettings() {
-      return telegramSecuritySettings;
-    },
-    set telegramSecuritySettings(value: TelegramSecuritySettingsSnapshot) {
-      telegramSecuritySettings = value;
     },
     get usageRefreshTimer() {
       return usageRefreshTimer;
@@ -3581,11 +3468,9 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     createNonCodexTaskRuntimeInvocation: (...args: Parameters<ReturnType<typeof createLocalServerSupportOperations>['createNonCodexTaskRuntimeInvocation']>) => supportOperations.createNonCodexTaskRuntimeInvocation(...args),
     createTaskRuntimeConversation: (...args: Parameters<ReturnType<typeof createLocalServerSupportOperations>['createTaskRuntimeConversation']>) => supportOperations.createTaskRuntimeConversation(...args),
     createTaskRuntimePrompt: (...args: Parameters<ReturnType<typeof createLocalServerSupportOperations>['createTaskRuntimePrompt']>) => supportOperations.createTaskRuntimePrompt(...args),
-    createTelegramRuntimeConfirmation: (...args: Parameters<ReturnType<typeof createLocalServerSupportOperations>['createTelegramRuntimeConfirmation']>) => supportOperations.createTelegramRuntimeConfirmation(...args),
     currentCodexRuntimeCommandPath,
     db,
     getProjectGitQueries: () => projectGitQueries,
-    handleTelegramBusinessCommand: (...args: Parameters<ReturnType<typeof createLocalServerSupportOperations>['handleTelegramBusinessCommand']>) => supportOperations.handleTelegramBusinessCommand(...args),
     localLogDirectory,
     normalizeNativeConversationAttachments: (value: unknown, projectLocalPath: string) => conversationOperations.normalizeNativeConversationAttachments(value, projectLocalPath),
     now,
@@ -3594,7 +3479,6 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     publishRealtimeEvent,
     readGitDiff,
     readProjectConfig: (...args: Parameters<ReturnType<typeof createLocalServerSupportOperations>['readProjectConfig']>) => supportOperations.readProjectConfig(...args),
-    readTelegramToken: (...args: Parameters<ReturnType<typeof createLocalServerSupportOperations>['readTelegramToken']>) => supportOperations.readTelegramToken(...args),
     recordTaskEvent,
     redactSensitiveText,
     resolveCodexModel: () => conversationOperations.resolveCodexModel(),
@@ -3604,7 +3488,6 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     taskPushContentAttachmentFields: (...args: Parameters<ReturnType<typeof createLocalServerSupportOperations>['taskPushContentAttachmentFields']>) => supportOperations.taskPushContentAttachmentFields(...args),
     taskStatusEventTitle,
     tasks,
-    telegramCommandRouteError: (...args: Parameters<ReturnType<typeof createLocalServerSupportOperations>['telegramCommandRouteError']>) => supportOperations.telegramCommandRouteError(...args),
     toConversationHistoryItem,
     trustedConversationAttachmentRoots,
   });
@@ -3636,10 +3519,6 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     moveTaskToPushedManagementStatus,
     moveTaskToWaitingConfirmation,
     moveTaskToCancelled,
-    parseTelegramLogsArgs,
-    formatTelegramTaskLogs,
-    formatTelegramTaskDiff,
-    requireTelegramPollingService,
   } = taskRuntimeOperations;
   supportOperations = createLocalServerSupportOperations({
     readManagedCodexStandalone,
@@ -3654,8 +3533,6 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     dataLayout,
     db,
     findProjectByRef,
-    formatTelegramTaskDiff,
-    formatTelegramTaskLogs,
     isNativeApiRecord,
     moveTaskToCancelled,
     moveTaskToWaitingConfirmation,
@@ -3664,7 +3541,6 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     now,
     options,
     parseTaskSourceContext,
-    parseTelegramLogsArgs,
     platformMutableState,
     projectRoot,
     projectionDatabases,
@@ -3682,26 +3558,8 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     startTaskNativeConversation,
     taskEvents,
     tasks,
-    telegramCommandRunLogCounts,
-    telegramCommandRunMessages,
-    telegramConfirmationTtlMs,
-    telegramRuntimeConfirmations,
-    telegramRuntimeSummaryLogInterval,
-    telegramRuntimeSummarySentLogCounts,
   });
   const {
-    readTelegramToken,
-    notifyTelegramRuntimeProgressSummary,
-    telegramTaskNotificationTitle,
-    isCriticalTelegramTaskStatus,
-    assertTelegramCommandInputKeys,
-    parseTelegramNotificationSettingsInput,
-    parseTelegramSecuritySettingsInput,
-    parseTelegramDispatchPreviewInput,
-    telegramCommandRouteError,
-    isExplicitTelegramApiRejection,
-    normalizeImportedTelegramNotificationSettings,
-    normalizeImportedTelegramSecuritySettings,
     getProjectDatabasePasswordSecretKey,
     readProjectDatabaseSecretSnapshot,
     readProjectConfig,
@@ -3714,9 +3572,6 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     buildReleaseUpdateStatus,
     readProjectVersion,
     isAuthorizedRealtimeRequest,
-    getTelegramPollingService,
-    notifyTelegramCommandRunLog,
-    notifyTelegramCommandRunSession,
     createTaskRuntimePrompt,
     resolveExistingRuntimeSessionAdapter,
     resolveNonCodexLiveSession,
@@ -3739,8 +3594,6 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     conversations,
     submissions: conversationSubmissions,
     snapshots: conversationSnapshotV2,
-    tasks,
-    taskEvents,
     modelConnections,
     codexOptions: () => ({ commandPath: currentCodexRuntimeCommandPath(), codexHome: options.codexHome ?? dataLayout.codexHome, ...(codexExternalAgentHome ? { externalAgentHome: codexExternalAgentHome } : {}) }),
     publish: (type, payload) => (type.startsWith('conversation.') ? publishNativeConversationEvent(type, payload) : publishRealtimeEvent(type, payload)),
@@ -4022,7 +3875,6 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     if (session.status === 'stopped') publishRuntimeSessionEvent('runtime.session.stopped', session);
     writeRuntimeSessionMetadata(session);
     commandCenter.handleRuntimeSessionChange(session);
-    void notifyTelegramCommandRunSession(session);
     scheduleRuntimePersistenceSave(session.status !== 'running');
   }
 
@@ -4034,8 +3886,6 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     terminalEvents.setRawChunkPathByRuntimeLogId(log.id, rawChunkPath);
     publishRuntimeLogEvent(log, terminalText);
     commandCenter.handleRuntimeLog(log);
-    void notifyTelegramCommandRunLog(log);
-    void notifyTelegramRuntimeProgressSummary(log);
     scheduleRuntimePersistenceSave();
   }
 
@@ -4225,7 +4075,6 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     applyLocalCorsHeaders,
     artifactStore,
     assertRequestedAgentKind,
-    assertTelegramCommandInputKeys,
     auditLogs,
     authorizeReleaseNotesRequest,
     getBoundPort: () => boundPort,
@@ -4304,7 +4153,6 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     flushRuntimeLogFileWrites,
     flushRuntimePersistenceWrites,
     getProjectDatabasePasswordSecretKey,
-    getTelegramPollingService,
     gitCommands,
     conversationStartCommands,
     inferNativeConversationSnapshotState,
@@ -4315,8 +4163,6 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     isAllowedLocalAppOrigin,
     isAuthorizedRealtimeRequest,
     isConfiguredTaskManagementStatus,
-    isCriticalTelegramTaskStatus,
-    isExplicitTelegramApiRejection,
     isNativeApiRecord,
     isReadOnlyValidationExternalRead,
     isWorkspaceGitExplicitRejection,
@@ -4327,14 +4173,9 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     nativeApiError,
     normalizeHeaderValue,
     normalizeTaskPushSupplementalAttachments,
-    normalizeImportedTelegramNotificationSettings,
-    normalizeImportedTelegramSecuritySettings,
     now,
     options,
     ownsCodexAppServerManager,
-    parseTelegramDispatchPreviewInput,
-    parseTelegramNotificationSettingsInput,
-    parseTelegramSecuritySettingsInput,
     piNativeCoordinator,
     copilotNativeCoordinator,
     antigravityNativeCoordinator,
@@ -4358,13 +4199,11 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     readProjectDatabaseSecretSnapshot,
     readProjectVersion,
     readTaskWorkspaceSnapshot,
-    readTelegramToken,
     recordTaskEvent,
     redactSensitiveText,
     releaseNotesAuthorizedRequests,
     releaseNotesCapabilities,
     requireNativeQueueConversation,
-    requireTelegramPollingService,
     resolveNativeConversationExecutionRoot,
     resolveTaskIntegrationRequest,
     resolveTaskManagementStatusConfigForProject,
@@ -4399,13 +4238,8 @@ async function createLocalServerWithDatabase(options: CreateLocalServerOptions, 
     taskTemplates,
     taskWorkspaces,
     tasks,
-    telegramCommandRouteError,
     telegramCommands,
-    telegramConfirmationTtlMs,
     platformMutableState,
-    telegramNotificationSettingsKey,
-    telegramSecuritySettingsKey,
-    telegramTaskNotificationTitle,
     toConversationHistoryItem,
     toNativeDurableAcceptance,
     toNativeInterruptAcceptance,

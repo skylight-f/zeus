@@ -21,7 +21,6 @@ if (formalSourcePath) {
   }
 }
 if (process.env.ASTRA_CODEX_NATIVE_ENABLED !== '0') fail('ASTRA_TEST_STARTUP_CODEX_NOT_DISABLED', '隔离副本验收必须显式设置 ASTRA_CODEX_NATIVE_ENABLED=0。');
-if (process.env.ASTRA_TELEGRAM_BOT_TOKEN?.trim()) fail('ASTRA_TEST_STARTUP_TELEGRAM_TOKEN_PRESENT', '隔离副本验收环境不得携带 Telegram token。');
 if (process.env.ASTRA_ALLOW_UNTRUSTED_UPDATE_TEST === '1' || process.env.ASTRA_RELEASE_UPDATE_MANIFEST_URL?.trim()) {
   fail('ASTRA_TEST_STARTUP_UPDATE_OVERRIDE_PRESENT', '隔离副本验收不得启用 Test 更新 override 或外部更新清单。');
 }
@@ -68,7 +67,6 @@ try {
         quickCheck: 'ok',
         environment: {
           codexNativeEnabled: false,
-          telegramTokenPresent: false,
           untrustedUpdateOverride: false,
         },
         readOnlyValidation: readOnlyValidation

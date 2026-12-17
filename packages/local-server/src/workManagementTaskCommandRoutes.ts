@@ -4,7 +4,6 @@ import type { CommandActor, TaskAttachmentReference, TaskBoardMoveRequest } from
 import type { CommandDeliveryOutcome, TaskPriority, TaskType, AstraTaskRecord } from '@astra/storage';
 import type { TaskStatus } from './taskCore.js';
 import {
-  type PreparedTaskStatusTelegramEffect,
   WorkManagementCommandApplication,
   WorkManagementCommandApplicationError,
   workManagementCommandHttpError,
@@ -94,14 +93,14 @@ type ErrorMapping = { statusCode: number; payload: Record<string, unknown> };
 
 /**
  * 第二波 Work Management 只注册七条公开写入口。Core 与 External 共用同一命令应用；
- * Runtime、资源清理和 Telegram 不允许绕过 write marker。
+ * Runtime 与资源清理不允许绕过 write marker。
  */
 export function registerWorkManagementTaskCommandRoutes<TStatusPlan, TStatusResult, TManagementPlan, TManagementEffect, TManagementResult, TBoardPlan, TBoardEffect, TBoardResult, TRuntimePlan, TRuntimeEffect, TRuntimeResult>(options: {
   server: FastifyInstance;
   application: WorkManagementCommandApplication;
   prepareStatus(taskId: string, input: UpdateTaskStatusCommandInput): TStatusPlan;
-  mutateStatus(plan: TStatusPlan, context: WorkManagementTaskCommandContext): { result: TStatusResult; telegramStatus?: string };
-  bindStatusPostCommit(result: TStatusResult, effect: PreparedTaskStatusTelegramEffect | null): void;
+  mutateStatus(plan: TStatusPlan, context: WorkManagementTaskCommandContext): { result: TStatusResult };
+  bindStatusPostCommit?(result: TStatusResult): void;
   prepareManagementStatus(taskId: string, input: UpdateTaskManagementStatusCommandInput): Promise<PreparedConditionalTaskOperation<TManagementPlan>>;
   beforeManagementStatusWrite?(plan: TManagementPlan): Promise<void>;
   invokeManagementStatus(plan: TManagementPlan, beforeExternalWrite: () => void): Promise<TManagementEffect>;
@@ -149,8 +148,7 @@ export function registerWorkManagementTaskCommandRoutes<TStatusPlan, TStatusResu
         resourceId: request.params.taskId,
         mutateBusinessState: () => {
           const changed = options.mutateStatus(plan, contextOf(parsed));
-          const effect = changed.telegramStatus ? options.application.enqueueTaskStatusTelegramEffectInCurrentTransaction({ parent: parsed, taskId: request.params.taskId, status: changed.telegramStatus }) : null;
-          options.bindStatusPostCommit(changed.result, effect);
+          options.bindStatusPostCommit?.(changed.result);
           return changed.result;
         },
       });

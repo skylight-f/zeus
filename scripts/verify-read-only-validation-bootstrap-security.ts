@@ -142,7 +142,6 @@ try {
     ['codex_native', (candidate) => (candidate.codexNativeEnabled = true)],
     ['release_url', (candidate) => (candidate.releaseUpdateManifestUrl = 'https://example.invalid/manifest.json')],
     ['untrusted_release', (candidate) => (candidate.allowUntrustedReleaseUpdateTest = true)],
-    ['telegram', (candidate) => (candidate.telegramAllowedUserIds = [1])],
   ];
   const mutationRejections: string[] = [];
   for (const [name, mutate] of mutationCases) {

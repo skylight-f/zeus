@@ -22,7 +22,6 @@ export interface SecretPresence {
 }
 
 export interface SecuritySecretsSnapshot {
-  telegramBotToken: SecretPresence;
   externalApiKey: SecretPresence;
 }
 

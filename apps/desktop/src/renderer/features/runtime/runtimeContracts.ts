@@ -66,10 +66,6 @@ export interface RuntimeStatusSnapshot {
     available: boolean;
     reason: string;
   };
-  telegram: {
-    enabled: boolean;
-    reason: string;
-  };
   terminal?: {
     provider: 'node-pty' | 'child_process';
     pty: { available: boolean; reason: string };
@@ -131,7 +127,7 @@ export interface LoadCommandRunOptions {
 
 export interface CreateCommandConfirmationRequest {
   parameters: Record<string, string | number | boolean>;
-  trigger?: 'desktop' | 'telegram';
+  trigger?: 'desktop';
 }
 
 export interface StartCommandRunRequest {

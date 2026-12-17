@@ -302,7 +302,6 @@ export function importLocalBusinessData(db: AstraDatabase, snapshot: LocalDataEx
       scope: command.scope,
       projectId: command.projectId,
       enabled: false,
-      telegramEnabled: false,
       revision: Math.max(1, command.revision),
       createdAt: command.createdAt,
     });

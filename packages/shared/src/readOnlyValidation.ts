@@ -1,7 +1,7 @@
 /**
  * SQLite Backup API 生成的正式数据副本，经 Main 核验后才会产生该描述符。
  *
- * 描述符只携带不可变身份和摘要，不携带 Provider、Telegram、Keychain 或 API 凭据；
+ * 描述符只携带不可变身份和摘要，不携带 Provider、Keychain 或 API 凭据；
  * Main、Detached Core 与 Local Server 必须逐层原样绑定同一 manifestHash。
  */
 export interface ReadOnlyValidationDescriptor {

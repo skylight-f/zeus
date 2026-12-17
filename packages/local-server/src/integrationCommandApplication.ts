@@ -24,8 +24,6 @@ export const integrationCommandTypes = {
   zentaoTaskCreate: 'integration.zentao_task.create',
   /** 禅道工时写入使用独立操作身份和耐久回执。 */
   zentaoTaskEffortRecord: 'integration.zentao_task.effort.record',
-  telegramBotTokenPut: 'integration.telegram_bot_token.put',
-  telegramBotTokenDelete: 'integration.telegram_bot_token.delete',
   externalApiKeyPut: 'integration.external_api_key.put',
   externalApiKeyDelete: 'integration.external_api_key.delete',
 } as const;
@@ -99,8 +97,6 @@ export const integrationCommandRoutePolicy = {
     'DELETE /api/zentao-instances/:instanceId/password',
     'POST /api/zentao-instances/:instanceId/sync-task',
     'POST /api/zentao-instances/:instanceId/create-task',
-    'PUT /api/security/secrets/telegram-bot-token',
-    'DELETE /api/security/secrets/telegram-bot-token',
     'PUT /api/security/secrets/external-api-key',
     'DELETE /api/security/secrets/external-api-key',
   ],

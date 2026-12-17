@@ -44,10 +44,6 @@ import {
   type TaskManagementStatus,
   type TaskRecord,
   type TaskTemplateRecord,
-  type TelegramNotificationSettings,
-  type TelegramPollingStatus,
-  type TelegramSecuritySettings,
-  type TelegramTestConnectionResult,
   type UpdateTaskRelationshipsRequest,
   type UpdateTaskRequest,
   type AstraRealtimeConnectionState,
@@ -171,17 +167,9 @@ export type WorkspacePageProps = {
   onLoadReleaseStatus?: () => Promise<ReleaseStatusSnapshot>;
   onLoadReleaseUpdateStatus?: () => Promise<ReleaseUpdateStatusSnapshot>;
   onCheckReleaseUpdate?: () => Promise<ReleaseUpdateStatusSnapshot>;
-  onSaveTelegramBotToken?: (token: string) => Promise<SecuritySecretsSnapshot>;
-  onClearTelegramBotToken?: () => Promise<SecuritySecretsSnapshot>;
   onSaveExternalApiKey?: (key: string) => Promise<SecuritySecretsSnapshot>;
   onClearExternalApiKey?: () => Promise<SecuritySecretsSnapshot>;
   onResetSecurity?: () => Promise<SecurityResetResult>;
-  onLoadTelegramPollingStatus?: () => Promise<TelegramPollingStatus>;
-  onTestTelegramConnection?: () => Promise<TelegramTestConnectionResult>;
-  onLoadTelegramNotificationSettings?: () => Promise<TelegramNotificationSettings>;
-  onSaveTelegramNotificationSettings?: (input: TelegramNotificationSettings) => Promise<TelegramNotificationSettings>;
-  onLoadTelegramSecuritySettings?: () => Promise<TelegramSecuritySettings>;
-  onSaveTelegramSecuritySettings?: (input: TelegramSecuritySettings) => Promise<TelegramSecuritySettings>;
   onLoadTaskTemplates?: (projectId?: string) => Promise<TaskTemplateRecord[]>;
   onLoadTaskEvents?: (taskId: string) => Promise<TaskEventRecord[]>;
   onUpdateTaskManagementStatus?: (taskId: string, status: TaskManagementStatus, expectedUpdatedAt: string, confirmWorktreeCleanup?: boolean, reopenConversationId?: string) => Promise<WorkspaceSnapshot>;

@@ -24,10 +24,6 @@ export interface NewConversationExecutionContextProps {
   projectId: string;
   projects: readonly Pick<ProjectRecord, 'id' | 'name' | 'localPath'>[];
   workspaceMode: 'direct' | 'worktree';
-  /** 首发时同时创建关联任务，按项目恢复最近选择。 */
-  createTask: boolean;
-  /** 开关更新项目偏好，发送前不创建任务。 */
-  onCreateTaskChange: (enabled: boolean) => void;
   /** 新工作树分支必须使用的当前全局前缀。 */
   taskBranchPrefix: string;
   worktree?: ConversationWorktreeOptions;
@@ -143,7 +139,7 @@ export function NewConversationExecutionContext(props: NewConversationExecutionC
     repositories.every((repository) => {
       /** 发送前检查全部成员，不能只检查当前展开的仓库。 */
       const options = selectionForRepository(repository);
-      return Boolean(options && (props.createTask || (options.branchName.trim().startsWith(branchNamespace) && options.branchName.trim().length > branchNamespace.length)) && isSourceAvailable(repository.snapshot, options));
+      return Boolean(options && options.branchName.trim().startsWith(branchNamespace) && options.branchName.trim().length > branchNamespace.length && isSourceAvailable(repository.snapshot, options));
     });
   const projectOptions = useMemo(
     () => [
@@ -448,36 +444,32 @@ export function NewConversationExecutionContext(props: NewConversationExecutionC
                   : undefined
               }
               footer={
-                sourceMode && ((!props.createTask && selectedRepository) || (selection && !sourceAvailable)) ? (
+                sourceMode && (selectedRepository || (selection && !sourceAvailable)) ? (
                   <span className="session-new-worktree-fields">
-                    {!props.createTask ? (
-                      <>
-                        <label>
-                          <span>
-                            {zh ? '工作树分支名' : 'Worktree branch name'} · {scopeLabel}
-                          </span>
-                          <input
-                            aria-label={zh ? '工作树分支名' : 'Worktree branch name'}
-                            value={commonBranchName}
-                            placeholder={selection && !commonBranchName ? (zh ? '多个分支名' : 'Multiple branch names') : `${props.taskBranchPrefix}/conversation-example`}
-                            spellCheck={false}
-                            disabled={props.disabled || projectBusy || branchBusy || !selection}
-                            onChange={(event) => {
-                              if (selection) updateSelection({ branchName: event.currentTarget.value });
-                            }}
-                          />
-                        </label>
-                        <small>
-                          {scopedRepositories.some((repository, index) => !repository.snapshot.headSha && selections[index]?.sourceKind === 'local' && selections[index]?.sourceRef === repository.snapshot.branch)
-                            ? zh
-                              ? `空仓库会把当前项目文件带入工作树；分支名须以 ${branchNamespace} 开头。`
-                              : `The current project files will seed this empty repository worktree. The new name must start with ${branchNamespace}.`
-                            : zh
-                              ? `从所选分支创建，分支名须以 ${branchNamespace} 开头。`
-                              : `Create from the selected branch. The new name must start with ${branchNamespace}.`}
-                        </small>
-                      </>
-                    ) : null}
+                    <label>
+                      <span>
+                        {zh ? '工作树分支名' : 'Worktree branch name'} · {scopeLabel}
+                      </span>
+                      <input
+                        aria-label={zh ? '工作树分支名' : 'Worktree branch name'}
+                        value={commonBranchName}
+                        placeholder={selection && !commonBranchName ? (zh ? '多个分支名' : 'Multiple branch names') : `${props.taskBranchPrefix}/conversation-example`}
+                        spellCheck={false}
+                        disabled={props.disabled || projectBusy || branchBusy || !selection}
+                        onChange={(event) => {
+                          if (selection) updateSelection({ branchName: event.currentTarget.value });
+                        }}
+                      />
+                    </label>
+                    <small>
+                      {scopedRepositories.some((repository, index) => !repository.snapshot.headSha && selections[index]?.sourceKind === 'local' && selections[index]?.sourceRef === repository.snapshot.branch)
+                        ? zh
+                          ? `空仓库会把当前项目文件带入工作树；分支名须以 ${branchNamespace} 开头。`
+                          : `The current project files will seed this empty repository worktree. The new name must start with ${branchNamespace}.`
+                        : zh
+                          ? `从所选分支创建，分支名须以 ${branchNamespace} 开头。`
+                          : `Create from the selected branch. The new name must start with ${branchNamespace}.`}
+                    </small>
                     {selection && !sourceAvailable && loadState === 'ready' ? <span role="alert">{zh ? '来源分支已不可用，请重新选择。' : 'The source branch is no longer available. Choose another branch.'}</span> : null}
                   </span>
                 ) : undefined
@@ -485,33 +477,6 @@ export function NewConversationExecutionContext(props: NewConversationExecutionC
             />
           </span>
         )}
-        <label className="session-new-conversation-create-task">
-          <span>{zh ? '自动创建任务' : 'Automatically create task'}</span>
-          <span className="settings-switch-state">
-            <input
-              className="native-switch-input"
-              type="checkbox"
-              role="switch"
-              aria-label={zh ? '自动创建任务' : 'Automatically create task'}
-              checked={props.createTask}
-              onChange={(event) => {
-                // 自动命名仍保留完整来源草稿；关闭开关后可以继续编辑原分支名。
-                if (event.currentTarget.checked && props.worktree) {
-                  /** 草稿空名称不阻断任务自动命名，最终名称由服务端按真实任务生成。 */
-                  const branchName = `${props.taskBranchPrefix}/conversation-${crypto.randomUUID().slice(0, 8)}`;
-                  props.onWorktreeChange(
-                    'repositories' in props.worktree
-                      ? { repositories: props.worktree.repositories.map((entry) => ({ ...entry, branchName: entry.branchName.trim() || branchName })) }
-                      : { ...props.worktree, branchName: props.worktree.branchName.trim() || branchName },
-                  );
-                }
-                return props.onCreateTaskChange(event.currentTarget.checked);
-              }}
-              disabled={props.disabled}
-            />
-            <span className="native-switch-track" aria-hidden="true" />
-          </span>
-        </label>
       </div>
 
       <MotionPresence>

@@ -914,7 +914,6 @@ async function startProbeServer(manager: CodexAppServerManager, instanceId: stri
     codexNativeEnabled: true,
     codexRuntimeCommandPath: '/usr/bin/true',
     codexHome,
-    telegramToken: '',
     executionHost: {
       instanceId: `conversation-queue-restart-${instanceId}`,
       protocolVersion: 1,

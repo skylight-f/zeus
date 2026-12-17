@@ -36,7 +36,6 @@ export const builtinWechatCommands: CommandDefinitionInput[] = [
   ],
   timeoutSeconds: 600,
   enabled: true,
-  telegramEnabled: false,
   riskFlags: { gitWrite: false, outsideProjectWrite: true, externalServiceWrite: true },
 }));
 

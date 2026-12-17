@@ -115,8 +115,6 @@ import {
   type AstraTaskRecord,
   type AstraTaskEnvironmentRecord,
 } from '@astra/storage';
-import { type TaskStatus } from './taskCore.js';
-import { createTelegramBotMessageClient, getTelegramConfigurationState, type TelegramMessageSender, type TelegramPollingService } from './telegramAdapter.js';
 import { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { createHash } from 'node:crypto';
 import { existsSync, realpathSync, rmSync, statSync } from 'node:fs';
@@ -146,7 +144,7 @@ import { type ConversationFileOpenGrant, createConversationFileOpenGrant, toConv
 import { registerConversationSnapshotV2Api } from './conversationSnapshotV2Api.js';
 import { registerConversationSyncRoutes } from './conversationSyncRoutes.js';
 import { registerExecutionHostControlApi } from './executionHostControlApi.js';
-import { createPollingAdmissionPause, registerExecutionHostHandoffApi } from './executionHostHandoffApi.js';
+import { registerExecutionHostHandoffApi } from './executionHostHandoffApi.js';
 import { registerGitCommandRoutes } from './gitCommandRoutes.js';
 import { readTaskIntegrationSnapshot } from './gitIntegrationOperations.js';
 import { conversationStartReject, isExplicitConversationStartRejection, registerConversationStartCommandRoutes } from './conversationStartCommandRoutes.js';
@@ -163,14 +161,12 @@ import type {
   SecurityAuditLogEntry,
   SecurityResetResult,
   SecuritySecretsSnapshot,
-  TelegramNotificationSettingsSnapshot,
-  TelegramSecuritySettingsSnapshot,
 } from './index.js';
 import { registerIntegrationCommandRoutes } from './integrationCommandRoutes.js';
 import { registerZentaoSyncRoutes } from './zentaoSyncRoutes.js';
 import { createZentaoSyncService } from './zentaoSyncService.js';
 import { registerImConnectionRoutes } from './imConnectionRoutes.js';
-import { ImTelegramService, stableIdentity } from './imTelegramService.js';
+import { stableIdentity, type ImTelegramBridgeOperations } from './imTelegramService.js';
 import { ImWechatService } from './imWechatService.js';
 import {
   exportLocalBusinessData,
@@ -228,8 +224,6 @@ import { TaskStageApplication } from './taskStageApplication.js';
 import { registerTaskStageRoutes } from './taskStageRoutes.js';
 import { registerTaskWorkManagement, type TaskWorkManagementController } from './taskWorkManagement.js';
 import { telegramChildOperation, TelegramCommandApplication, telegramCommandHttpError, type TelegramCommandRequest, telegramCommandTypes } from './telegramCommandApplication.js';
-import { registerTelegramPollingApi } from './telegramPollingApi.js';
-import { registerTelegramSettingsRoutes } from './telegramSettingsRoutes.js';
 import { changeSetErrorStatus, errorCode as turnChangeSetErrorCode } from './turnChangeSets.js';
 import { WorkManagementCommandApplication, workManagementCommandTypes, workManagementInputSha256 } from './workManagementCommandApplication.js';
 import { registerWorkManagementCoreCommandRoutes } from './workManagementCoreCommandRoutes.js';
@@ -239,7 +233,6 @@ import { ensureSessionDirectory, WorkManagementProjectOperations } from './workM
 import { WorkManagementQueryApplication } from './workManagementQueryApplication.js';
 import { registerWorkManagementQueryRoutes } from './workManagementQueryRoutes.js';
 import { registerWorkManagementTaskCommandRoutes } from './workManagementTaskCommandRoutes.js';
-import { WorkManagementTaskEffectService } from './workManagementTaskEffectService.js';
 import { WorkManagementTaskOperations } from './workManagementTaskOperations.js';
 import { registerWorkspaceGitCommandRoutes } from './workspaceGitCommandRoutes.js';
 import { registerAstraPluginRoutes } from './astraPluginRoutes.js';
@@ -557,11 +550,6 @@ export type LocalServerPlatformRouteDependencies = Record<string, any> & {
     nativeEventSaveTimer: ReturnType<typeof setTimeout> | null;
     removeStorageWriteFaultListener: (() => void) | null;
     runtimeSettings: RuntimeSettingsSnapshot;
-    telegramMessageSender: TelegramMessageSender | undefined;
-    telegramNotificationSettings: TelegramNotificationSettingsSnapshot;
-    telegramPollingService: TelegramPollingService | undefined;
-    telegramPollingTimer: ReturnType<typeof setInterval> | undefined;
-    telegramSecuritySettings: TelegramSecuritySettingsSnapshot;
     usageRefreshTimer: ReturnType<typeof setInterval> | undefined;
   };
   projectionDatabases: ProjectionDatabaseRuntimeManager;
@@ -650,7 +638,6 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     applyLocalCorsHeaders,
     artifactStore,
     assertRequestedAgentKind,
-    assertTelegramCommandInputKeys,
     auditLogs,
     authorizeReleaseNotesRequest,
     getBoundPort,
@@ -722,7 +709,6 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     flushRuntimeLogFileWrites,
     flushRuntimePersistenceWrites,
     getProjectDatabasePasswordSecretKey,
-    getTelegramPollingService,
     gitCommands,
     conversationStartCommands,
     inferNativeConversationSnapshotState,
@@ -733,8 +719,6 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     isAllowedLocalAppOrigin,
     isAuthorizedRealtimeRequest,
     isConfiguredTaskManagementStatus,
-    isCriticalTelegramTaskStatus,
-    isExplicitTelegramApiRejection,
     isNativeApiRecord,
     isReadOnlyValidationExternalRead,
     isWorkspaceGitExplicitRejection,
@@ -746,14 +730,9 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     normalizeNativeConversationAttachments,
     normalizeHeaderValue,
     normalizeTaskPushSupplementalAttachments,
-    normalizeImportedTelegramNotificationSettings,
-    normalizeImportedTelegramSecuritySettings,
     now,
     options,
     ownsCodexAppServerManager,
-    parseTelegramDispatchPreviewInput,
-    parseTelegramNotificationSettingsInput,
-    parseTelegramSecuritySettingsInput,
     piNativeCoordinator,
     copilotNativeCoordinator,
     antigravityNativeCoordinator,
@@ -777,13 +756,11 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     readProjectDatabaseSecretSnapshot,
     readProjectVersion,
     readTaskWorkspaceSnapshot,
-    readTelegramToken,
     recordTaskEvent,
     redactSensitiveText,
     releaseNotesAuthorizedRequests,
     releaseNotesCapabilities,
     requireNativeQueueConversation,
-    requireTelegramPollingService,
     resolveNativeConversationExecutionRoot,
     resolveTaskIntegrationRequest,
     resolveTaskManagementStatusConfigForProject,
@@ -818,13 +795,9 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     taskTemplates,
     taskWorkspaces,
     tasks,
-    telegramCommandRouteError,
     telegramCommands,
     telegramConfirmationTtlMs,
     platformMutableState,
-    telegramNotificationSettingsKey,
-    telegramSecuritySettingsKey,
-    telegramTaskNotificationTitle,
     toConversationHistoryItem,
     toNativeDurableAcceptance,
     toNativeInterruptAcceptance,
@@ -903,7 +876,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     if (readOnlyValidation && (isMutation || isReadOnlyValidationExternalRead(requestPath))) {
       await reply.code(503).send({
         error: 'ASTRA_READ_ONLY_VALIDATION_CAPABILITY_BLOCKED',
-        message: '该能力在正式数据只读验证中已失败关闭；不会写副本，也不会访问 Provider、Keychain、Git、Runtime、Telegram、更新服务器或网页。',
+        message: '该能力在正式数据只读验证中已失败关闭；不会写副本，也不会访问 Provider、Keychain、Git、Runtime、更新服务器或网页。',
         limitation: '复制库中的路径只作历史投影；只读验证不解析记录、不生成打开意图，也不读取目标文件。',
         mode: readOnlyValidation.mode,
         runId: readOnlyValidation.runId,
@@ -1951,12 +1924,8 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     readOnlyValidation: Boolean(readOnlyValidation),
   });
 
-  const pauseTelegramAdmission = createPollingAdmissionPause(
-    executionHostMutationFence,
-    getTelegramPollingService,
-    () => platformMutableState.telegramPollingTimer,
-    (timer) => (platformMutableState.telegramPollingTimer = timer),
-  );
+  // Telegram 后台轮询已移除；执行宿主交接不再需要暂停 Telegram 轮询。
+  const pauseBackgroundAdmission = async (): Promise<() => Promise<void>> => async () => {};
 
   registerExecutionHostHandoffApi({
     server,
@@ -1965,7 +1934,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     sourceInstanceId: executionHostInstanceId,
     sourceAppVersion: executionHostAppVersion,
     save: () => db.save(),
-    pauseBackgroundAdmission: pauseTelegramAdmission,
+    pauseBackgroundAdmission,
     readBackgroundMutationBlockers: () => {
       const workers = heavyWorkerPoolSnapshot();
       const activeTaskIntegrationOperationIds = new Set(taskIntegrationAttempts.listByState('preparing').map((attempt: AstraTaskIntegrationAttemptRecord) => attempt.id));
@@ -2007,7 +1976,6 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
   });
   server.get('/api/dashboard/runtime', async () => ({
     aiCli: toPassiveRuntimeStatus(platformMutableState.runtimeSettings),
-    telegram: readOnlyValidation ? getTelegramConfigurationState(undefined, []) : getTelegramConfigurationState(await readTelegramToken(), platformMutableState.telegramSecuritySettings.allowedUserIds),
   }));
 
   server.get('/api/dashboard', async (): Promise<DashboardSnapshot> => {
@@ -2022,7 +1990,6 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       conversationUnreadCountByProject: conversationChoiceQueries.unreadCountByProject(currentProjects.map((project) => project.id)),
       runtime: {
         aiCli: toPassiveRuntimeStatus(platformMutableState.runtimeSettings),
-        telegram: readOnlyValidation ? getTelegramConfigurationState(undefined, []) : getTelegramConfigurationState(await readTelegramToken(), platformMutableState.telegramSecuritySettings.allowedUserIds),
       },
       git: readOnlyValidation ? projectGitQueries.unsupportedStatus('只读验证模式不访问仓库或启动 Heavy Worker；仅展示复制库中的持久投影。') : await readGitStatus(projectRoot),
     };
@@ -3299,35 +3266,6 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     createTaskFromTemplate: (templateId, input, taskId, context) => workManagementCoreOperations.createTaskFromTemplate(templateId, input, taskId, context),
   });
 
-  const workManagementTaskEffects = new WorkManagementTaskEffectService({
-    application: workManagementCommands,
-    prepareTelegramNotification: async ({ taskId, status }) => {
-      const task = tasks.getById(taskId);
-      if (!task) throw nativeApiError('ASTRA_TASK_NOT_FOUND', 'Task not found');
-      const taskStatus = status as TaskStatus;
-      const notificationTitle = telegramTaskNotificationTitle(taskStatus);
-      if (!notificationTitle) throw nativeApiError('ASTRA_TELEGRAM_TASK_STATUS_UNSUPPORTED', 'The task status does not produce a Telegram notification.');
-      if (!platformMutableState.telegramNotificationSettings.enabled || (platformMutableState.telegramNotificationSettings.silentMode && !isCriticalTelegramTaskStatus(taskStatus))) {
-        throw nativeApiError('ASTRA_TELEGRAM_NOTIFICATION_DISABLED', 'Telegram task notifications are disabled by the current local settings.');
-      }
-      const chatIds = [...platformMutableState.telegramNotificationSettings.chatIds];
-      const token = await readTelegramToken();
-      if (!token || chatIds.length === 0) throw nativeApiError('ASTRA_TELEGRAM_NOTIFICATION_UNAVAILABLE', 'Telegram task notification has no configured bot token or recipient.');
-      const project = projects.getById(task.projectId);
-      const text = [`Astra ${notificationTitle}`, `任务：${task.title} (${task.id})`, `状态：${taskStatus}`, project ? `项目：${project.name}` : `项目：${task.projectId}`].join('\n');
-      const sender = createTelegramBotMessageClient({ token });
-      return {
-        recipientCount: chatIds.length,
-        send: async () => {
-          // write marker 已在调用前耐久提交；任一收件人结果不明时整批保持 unknown，禁止盲目补发。
-          for (const chatId of chatIds) await sender.sendMessage(chatId, text);
-        },
-      };
-    },
-    recordTaskEvent,
-    redactSensitiveText,
-  });
-
   type WorkManagementTaskCleanup = Awaited<ReturnType<typeof inspectTaskTerminalCleanup>>;
   type WorkManagementRuntimePreflight = Awaited<ReturnType<typeof prepareWorkManagementRuntimeStart>>;
   type WorkManagementRuntimeEffect = Awaited<ReturnType<typeof invokeWorkManagementRuntimeStart>> | { kind: 'stop'; stoppedSessionCount: number };
@@ -3418,11 +3356,6 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     afterCommit: (callback) => db.afterCommit(callback),
     publishRealtimeEvent,
     taskStatusEventTitle,
-    shouldEnqueueTelegram: (status) =>
-      Boolean(telegramTaskNotificationTitle(status)) &&
-      platformMutableState.telegramNotificationSettings.enabled &&
-      (!platformMutableState.telegramNotificationSettings.silentMode || isCriticalTelegramTaskStatus(status)) &&
-      platformMutableState.telegramNotificationSettings.chatIds.length > 0,
   });
 
   registerWorkManagementTaskCommandRoutes({
@@ -3430,9 +3363,6 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     application: workManagementCommands,
     prepareStatus: (taskId, input) => workManagementTaskOperations.prepareStatus(taskId, input),
     mutateStatus: (plan, context) => workManagementTaskOperations.mutateStatus(plan, context),
-    bindStatusPostCommit: (_result, effect) => {
-      if (effect) db.afterCommit(() => workManagementTaskEffects.schedule(effect));
-    },
     prepareManagementStatus: (taskId, input) => workManagementTaskOperations.prepareManagementStatus(taskId, input),
     invokeManagementStatus: (plan, beforeExternalWrite) => workManagementTaskOperations.invokeManagementStatus(plan, beforeExternalWrite),
     mutateManagementStatus: (plan, effect, context) => workManagementTaskOperations.mutateManagementStatus(plan, effect, context),
@@ -3483,8 +3413,32 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
   const taskWorkDeliverables = new TaskWorkDeliverableRepository(db, () => now().toISOString());
   const taskWorkDecisions = new TaskWorkDecisionRepository(db, () => now().toISOString());
   const imRepository = new ImRepository(db);
-  const imBridgeOperations: ConstructorParameters<typeof ImTelegramService>[0]['operations'] = {
+  const imBridgeOperations: ImTelegramBridgeOperations = {
     listConversations: (projectId) => conversations.listRecordsByProject(projectId),
+    readModelOptions: async (projectId) => {
+      const project = projects.getById(projectId);
+      if (!project) return { preferredModel: null, models: [] };
+      if (codexNativeEnabled && codexAppServerManager.getState().type !== 'ready') {
+        await codexAppServerManager
+          .ensureReady({
+            commandPath: currentCodexRuntimeCommandPath(),
+            ...(codexExternalAgentHome ? { externalAgentHome: codexExternalAgentHome } : {}),
+          })
+          .catch(() => undefined);
+      }
+      const snapshot = await conversationCapabilityQueries.readConversation(project.id, { readProviderAccount: false });
+      return {
+        preferredModel: snapshot.preferredModel,
+        models: snapshot.models
+          .filter((model) => model.available !== false)
+          .map((model) => ({
+            ref: model.id,
+            name: model.displayName?.trim() || model.model,
+            sourceName: model.sourceName,
+            agentKind: model.agentKind,
+          })),
+      };
+    },
     createProjectConversation: async ({ project, content, attachments, preset, operationIdentity }) => {
       const value: Record<string, unknown> = {
         mode: 'create',
@@ -3526,13 +3480,14 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       if (!conversationId) throw nativeApiError('ASTRA_IM_CONVERSATION_ACCEPTANCE_INVALID', 'IM project conversation acceptance omitted its durable conversation identity.');
       return { conversationId };
     },
-    sendConversationMessage: async ({ projectId, conversationId, content, attachments, delivery, operationIdentity }) => {
+    sendConversationMessage: async ({ projectId, conversationId, content, attachments, delivery, model, operationIdentity }) => {
       const value: Record<string, unknown> = {
         idempotencyKey: operationIdentity,
         content,
         attachments,
         delivery,
         clientUserMessageId: stableIdentity('im_client_message', operationIdentity),
+        ...(model ? { model } : {}),
       };
       const request = imInternalCommandRequest({
         commandType: conversationDispatchCommandTypes.messageSubmit,
@@ -3634,7 +3589,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
         if (item.sequence <= afterSequence || item.role !== 'assistant' || item.reasoningSummary || item.toolPairId) continue;
         let text = item.content.preview;
         if (item.content.truncated) {
-          if (!item.content.contentHandle || item.content.refreshRequired) throw nativeApiError('ASTRA_IM_CONTENT_INCOMPLETE', 'Snapshot V2 正文句柄不可用于完整 Telegram 回传。');
+          if (!item.content.contentHandle || item.content.refreshRequired) throw nativeApiError('ASTRA_IM_CONTENT_INCOMPLETE', 'Snapshot V2 正文句柄不可用于完整 IM 回传。');
           let offset = 0;
           let complete = '';
           for (let pageIndex = 0; pageIndex < 16_384; pageIndex += 1) {
@@ -3798,24 +3753,24 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       }
       const rawAttachments = Array.isArray(source.attachments) ? source.attachments : [];
       if (rawAttachments.length === 0) return [];
-      if (!taskAttachmentRoot) throw nativeApiError('ASTRA_IM_TASK_ATTACHMENT_ROOT_UNAVAILABLE', '任务附件授权根不可用，已阻止 Telegram 推送。');
+      if (!taskAttachmentRoot) throw nativeApiError('ASTRA_IM_TASK_ATTACHMENT_ROOT_UNAVAILABLE', '任务附件授权根不可用，已阻止机器人推送。');
       return rawAttachments.map((raw) => {
-        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw nativeApiError('ASTRA_IM_TASK_ATTACHMENT_INVALID', '任务附件记录无效，已阻止 Telegram 推送。');
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw nativeApiError('ASTRA_IM_TASK_ATTACHMENT_INVALID', '任务附件记录无效，已阻止机器人推送。');
         const attachment = raw as Record<string, unknown>;
         const path = typeof attachment.path === 'string' ? resolve(attachment.path) : '';
         const root = resolve(taskAttachmentRoot);
-        if (!path || path === root || !isPathInsideRoot(path, root)) throw nativeApiError('ASTRA_IM_TASK_ATTACHMENT_FORBIDDEN', '任务附件不在授权根内，已阻止 Telegram 推送。');
+        if (!path || path === root || !isPathInsideRoot(path, root)) throw nativeApiError('ASTRA_IM_TASK_ATTACHMENT_FORBIDDEN', '任务附件不在授权根内，已阻止机器人推送。');
         try {
           const realRoot = realpathSync(root);
           const realFile = realpathSync(path);
           const stats = statSync(realFile);
-          if (!isPathInsideRoot(realFile, realRoot) || !stats.isFile() || stats.size > 20 * 1024 * 1024) throw nativeApiError('ASTRA_IM_TASK_ATTACHMENT_FORBIDDEN', '任务附件未通过文件身份或大小校验，已阻止 Telegram 推送。');
+          if (!isPathInsideRoot(realFile, realRoot) || !stats.isFile() || stats.size > 20 * 1024 * 1024) throw nativeApiError('ASTRA_IM_TASK_ATTACHMENT_FORBIDDEN', '任务附件未通过文件身份或大小校验，已阻止机器人推送。');
           const mime = typeof attachment.mimeType === 'string' ? attachment.mimeType : 'application/octet-stream';
           const name = typeof attachment.name === 'string' && attachment.name.trim() ? attachment.name.trim() : basename(realFile);
           return { name, mime, size: stats.size, localPath: realFile };
         } catch (error) {
           if (error && typeof error === 'object' && 'code' in error && String((error as { code?: unknown }).code).startsWith('ASTRA_IM_')) throw error;
-          throw nativeApiError('ASTRA_IM_TASK_ATTACHMENT_UNAVAILABLE', '任务附件文件不可用，已阻止 Telegram 推送。');
+          throw nativeApiError('ASTRA_IM_TASK_ATTACHMENT_UNAVAILABLE', '任务附件文件不可用，已阻止机器人推送。');
         }
       });
     },
@@ -3979,22 +3934,6 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     },
   };
 
-  const imTelegramService = new ImTelegramService({
-    language: () => platformMutableState.appShellSettings.appLanguage,
-    repository: imRepository,
-    secretStore,
-    telegramCommands,
-    projects,
-    digitalEmployees,
-    conversationAttachmentRoot,
-    taskAttachmentRoot,
-    now,
-    redactSensitiveText,
-    save: () => db.save(),
-    readLegacyToken: readTelegramToken,
-    clearLegacyToken: () => secretStore.deleteSecret('telegram.botToken'),
-    operations: imBridgeOperations,
-  });
   const imWechatService = new ImWechatService({
     language: () => platformMutableState.appShellSettings.appLanguage,
     repository: imRepository,
@@ -4012,19 +3951,13 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
 
   // 复用已有提交后广播，变化只唤醒对应连接，不建立第二套消息队列。
   setImRealtimeObserver((event: import('./index.js').AstraRealtimeEvent) => {
-    imTelegramService.notifyChange(event);
     imWechatService.notifyChange(event);
   });
   server.addHook('onClose', async () => {
     setImRealtimeObserver(undefined);
   });
-  registerImConnectionRoutes({ server, application: telegramCommands, service: imTelegramService, wechatService: imWechatService, redactSensitiveText });
+  registerImConnectionRoutes({ server, application: telegramCommands, wechatService: imWechatService, redactSensitiveText });
   if (!readOnlyValidation) {
-    void imTelegramService
-      .restore()
-      .catch((error) =>
-        appendAuditLog({ actorType: 'system', action: 'im.telegram.restore_failed', resourceType: 'telegram', payload: { error: redactSensitiveText(error instanceof Error ? error.message : String(error)).text.slice(0, 2_048) } }),
-      );
     void imWechatService
       .restore()
       .catch((error) =>
@@ -4885,7 +4818,6 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
       }
     },
     readSecuritySecrets: async () => ({
-      telegramBotToken: getSecretPresenceLabel(await readTelegramToken()),
       externalApiKey: getSecretPresenceLabel(await secretStore.getSecret('external.apiKey')),
     }),
     appendAuditLog,
@@ -5075,8 +5007,6 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
           logRetentionDays: platformMutableState.runtimeSettings.logRetentionDays,
           autoConfirmationPolicy: platformMutableState.runtimeSettings.autoConfirmationPolicy,
         },
-        telegramNotification: platformMutableState.telegramNotificationSettings,
-        telegramSecurity: platformMutableState.telegramSecuritySettings,
       },
     };
   });
@@ -5110,11 +5040,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
             ...(parsed.input.settings.runtime.terminalStartupCommand !== undefined ? { terminalStartupShell: parsed.input.settings.runtime.terminalStartupShell ?? 'sh' } : {}),
           })
         : null;
-      const plannedTelegramNotification = parsed.input.settings.telegramNotification ? normalizeImportedTelegramNotificationSettings(parsed.input.settings.telegramNotification) : null;
-      const plannedTelegramSecurity = parsed.input.settings.telegramSecurity ? normalizeImportedTelegramSecuritySettings(parsed.input.settings.telegramSecurity) : null;
       if (parsed.input.settings.runtime && !plannedRuntime) return reply.code(400).send({ error: 'ASTRA_INVALID_SETTINGS_IMPORT', message: 'runtime settings are invalid or unsafe' });
-      if (parsed.input.settings.telegramNotification && !plannedTelegramNotification) return reply.code(400).send({ error: 'ASTRA_INVALID_SETTINGS_IMPORT', message: 'telegram notification settings are invalid' });
-      if (parsed.input.settings.telegramSecurity && !plannedTelegramSecurity) return reply.code(400).send({ error: 'ASTRA_INVALID_SETTINGS_IMPORT', message: 'telegram security settings are invalid' });
       if (plannedAppShell && Object.prototype.hasOwnProperty.call(parsed.input.settings.appShell, 'taskManagementStatusTemplate')) {
         for (const project of [...projects.list(), ...projects.listArchived()]) {
           const previousConfig = platformMutableState.appShellSettings.taskManagementStatusTemplate;
@@ -5134,9 +5060,7 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
           }
         }
       }
-      const importedSettings = [plannedAppShell && 'app-shell', plannedRuntime && 'runtime', plannedTelegramNotification && 'telegram-notification', plannedTelegramSecurity && 'telegram-security'].filter(
-        (value): value is string => typeof value === 'string',
-      );
+      const importedSettings = [plannedAppShell && 'app-shell', plannedRuntime && 'runtime'].filter((value): value is string => typeof value === 'string');
       const importedAt = now().toISOString();
       const publicResult: ImportLocalSettingsResult = { imported: true, importedSettings, importedAt };
       const mutation = await settingsCommands.executeExternal({
@@ -5148,13 +5072,11 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
           publicResult,
           sourceArtifact: await settingsCommands.stageImportArtifact({ parsed: parsed as ParsedSettingsCommand<object>, value: parsed.input, kind: 'settings' }),
           retention: plannedRuntime ? await runRuntimeLogRetention(plannedRuntime.logRetentionDays) : null,
-          planned: { appShell: plannedAppShell, runtime: plannedRuntime, telegramNotification: plannedTelegramNotification, telegramSecurity: plannedTelegramSecurity },
+          planned: { appShell: plannedAppShell, runtime: plannedRuntime },
         }),
         mutateAcceptedBusinessState: (result) => {
           if (result.planned.appShell) settings.setJson(appShellSettingsKey, result.planned.appShell);
           if (result.planned.runtime) settings.setJson(runtimeSettingsKey, result.planned.runtime);
-          if (result.planned.telegramNotification) settings.setJson(telegramNotificationSettingsKey, result.planned.telegramNotification);
-          if (result.planned.telegramSecurity) settings.setJson(telegramSecuritySettingsKey, result.planned.telegramSecurity);
           appendAuditLog({
             actorType: 'local_api',
             action: 'settings.data_import.completed',
@@ -5175,8 +5097,6 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
         inputSuggestionService.settingsChanged();
       }
       if (mutation.result.planned.runtime) platformMutableState.runtimeSettings = mutation.result.planned.runtime;
-      if (mutation.result.planned.telegramNotification) platformMutableState.telegramNotificationSettings = mutation.result.planned.telegramNotification;
-      if (mutation.result.planned.telegramSecurity) platformMutableState.telegramSecuritySettings = mutation.result.planned.telegramSecurity;
       return mutation.result.publicResult;
     } catch (error) {
       const mapped = settingsCommandHttpError(error, redactSensitiveText);
@@ -5316,7 +5236,6 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
 
   server.get('/api/settings/runtime-status', async (): Promise<RuntimeStatusSnapshot> => ({
     aiCli: toPassiveRuntimeStatus(platformMutableState.runtimeSettings),
-    telegram: getTelegramConfigurationState(await readTelegramToken(), platformMutableState.telegramSecuritySettings.allowedUserIds),
     terminal: {
       ...runtimeTerminalStatus,
       /** 用户显式配置优先，图形界面没有 SHELL 时使用系统账户登记值。 */
@@ -5340,7 +5259,6 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
   }
 
   server.get('/api/security/secrets', async (): Promise<SecuritySecretsSnapshot> => ({
-    telegramBotToken: getSecretPresenceLabel(await readTelegramToken()),
     externalApiKey: getSecretPresenceLabel(await secretStore.getSecret('external.apiKey')),
   }));
 
@@ -5365,54 +5283,32 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
   server.post('/api/security/reset', async (request: FastifyRequest<{ Body: TelegramCommandRequest<Record<string, never>> }>, reply): Promise<SecurityResetResult | unknown> => {
     try {
       const parsed = telegramCommands.parse<Record<string, never>>({ value: request.body, commandType: telegramCommandTypes.securityReset, scopeId: 'security.reset' });
-      assertTelegramCommandInputKeys(parsed.input, []);
+      if (Object.keys(parsed.input).length > 0) throw new Error('security reset command must have empty input');
       const projectSecretKeys = projects
         .list()
         .map((project) => getProjectDatabasePasswordSecretKey(project.id)?.key)
         .filter((key): key is string => Boolean(key))
         .sort();
-      const nextNotificationSettings: TelegramNotificationSettingsSnapshot = { enabled: false, chatIds: [], silentMode: true };
-      const nextSecuritySettings: TelegramSecuritySettingsSnapshot = { allowedUserIds: [] };
       const execution = await telegramCommands.executeExternal({
         parsed,
-        destinationId: 'telegram-security-reset',
+        destinationId: 'security-reset',
         resourceId: 'security.reset',
-        children: [
-          telegramChildOperation(parsed.operationIdentity, 'polling_timer_stop'),
-          telegramChildOperation(parsed.operationIdentity, 'polling_service_stop'),
-          telegramChildOperation(parsed.operationIdentity, 'telegram_token_delete'),
-          telegramChildOperation(parsed.operationIdentity, 'external_api_key_delete'),
-          ...projectSecretKeys.map((_key, index) => telegramChildOperation(parsed.operationIdentity, `project_database_password_delete_${index}`)),
-        ],
+        children: [telegramChildOperation(parsed.operationIdentity, 'external_api_key_delete'), ...projectSecretKeys.map((_key, index) => telegramChildOperation(parsed.operationIdentity, `project_database_password_delete_${index}`))],
         invoke: async () => {
-          if (platformMutableState.telegramPollingTimer) clearInterval(platformMutableState.telegramPollingTimer);
-          platformMutableState.telegramPollingTimer = undefined;
-          if (platformMutableState.telegramPollingService) await platformMutableState.telegramPollingService.stop();
-          platformMutableState.telegramPollingService = undefined;
-          platformMutableState.telegramMessageSender = undefined;
-          await secretStore.deleteSecret('telegram.botToken');
           await secretStore.deleteSecret('external.apiKey');
           for (const secretKey of projectSecretKeys) await secretStore.deleteSecret(secretKey);
           return {
-            secrets: { telegramBotToken: getSecretPresenceLabel(undefined), externalApiKey: getSecretPresenceLabel(undefined) },
-            telegramNotificationSettings: nextNotificationSettings,
-            telegramSecuritySettings: nextSecuritySettings,
+            secrets: { externalApiKey: getSecretPresenceLabel(undefined) },
           };
         },
         mutateAcceptedBusinessState: () => {
-          platformMutableState.telegramNotificationSettings = nextNotificationSettings;
-          platformMutableState.telegramSecuritySettings = nextSecuritySettings;
-          settings.setJson(telegramNotificationSettingsKey, nextNotificationSettings);
-          settings.setJson(telegramSecuritySettingsKey, nextSecuritySettings);
           appendAuditLog({
             actorType: 'local_api',
             action: 'security.reset.completed',
             resourceType: 'security',
             payload: {
-              clearedSecretClasses: ['telegram.botToken', 'external.apiKey', 'project.database.password'],
+              clearedSecretClasses: ['external.apiKey', 'project.database.password'],
               projectDatabaseSecretCount: projectSecretKeys.length,
-              telegramNotificationsDisabled: true,
-              telegramAllowedUserIdsCleared: true,
             },
           });
         },
@@ -5421,37 +5317,6 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     } catch (error) {
       return sendTelegramCommandRouteError(reply, error);
     }
-  });
-
-  registerTelegramSettingsRoutes({
-    server,
-    telegramCommands,
-    assertTelegramCommandInputKeys,
-    parseTelegramNotificationSettingsInput,
-    parseTelegramSecuritySettingsInput,
-    parseTelegramDispatchPreviewInput,
-    platformMutableState,
-    settings,
-    telegramNotificationSettingsKey,
-    telegramSecuritySettingsKey,
-    appendAuditLog,
-    readTelegramToken,
-    now,
-    getTelegramPollingService,
-    redactSensitiveText,
-    isExplicitTelegramApiRejection,
-    sendTelegramCommandRouteError,
-    telegramCommandRouteError,
-  });
-
-  registerTelegramPollingApi({
-    server,
-    application: telegramCommands,
-    requireService: requireTelegramPollingService,
-    getService: getTelegramPollingService,
-    getTimer: () => platformMutableState.telegramPollingTimer,
-    setTimer: (timer) => (platformMutableState.telegramPollingTimer = timer),
-    redactSensitiveText,
   });
 
   // eslint-disable-next-line prefer-const
@@ -5490,10 +5355,6 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     if (platformMutableState.usageRefreshTimer) {
       clearInterval(platformMutableState.usageRefreshTimer);
       platformMutableState.usageRefreshTimer = undefined;
-    }
-    if (platformMutableState.telegramPollingTimer) {
-      clearInterval(platformMutableState.telegramPollingTimer);
-      platformMutableState.telegramPollingTimer = undefined;
     }
     try {
       await codexLegacyImportService?.close();
@@ -5562,12 +5423,6 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     }
     try {
       await repositoryDiscovery.close();
-      await workManagementTaskEffects.close();
-    } catch (error) {
-      cleanupErrors.push(error);
-    }
-    try {
-      await imTelegramService.close();
     } catch (error) {
       cleanupErrors.push(error);
     }
@@ -5610,7 +5465,6 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     recover: () => {
       if (!readOnlyValidation) {
         gitDelivery.recover();
-        workManagementTaskEffects.recover();
         repositoryDiscovery.recover();
         digitalTeamWorkflowCoordinator?.kick();
       }

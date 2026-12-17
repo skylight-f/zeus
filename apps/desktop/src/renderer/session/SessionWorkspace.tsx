@@ -206,8 +206,6 @@ export interface SessionWorkspaceStartInput {
 }
 
 export interface ProjectSessionWorkspaceStartInput {
-  /** 本次首发是否同时创建任务。 */
-  createTask?: boolean;
   /** 首发与后续消息共用选区评论，保留原文与用户问题。 */
   conversationContext?: ConversationContextDraft;
   /** 新对话的浏览器上下文，首发失败时仍属于原草稿。 */
@@ -1434,7 +1432,7 @@ export async function startProjectConversationWithDurableAcceptance<T>(options: 
   options.envelopeManager.clearAccepted(options.input, request, acceptance, operationIdentity);
   const choice = projectConversationChoiceFromAcceptance(acceptance, options.input.owner);
   recordConversationAcceptancePerformance(choice.id, request.clientUserMessageId, startedAtMs);
-  // 自动创建任务不改变源草稿身份，无草稿入口不迁移其他新会话的错误。
+  // 浏览器草稿绑定首个成功会话；无草稿入口不迁移其他新会话的错误。
   if (options.input.browserDraft) bindDraftSystemMessages(options.input.owner.projectId, options.input.browserDraft.conversationId, choice.id);
   // 继承目录时不把尚未加载的工作树事实猜成项目直连。
   if (!request.inheritConversationId || request.workspaceMode) choice.workspaceMode ??= request.workspaceMode ?? 'direct';
@@ -1498,7 +1496,6 @@ function buildProjectConversationStartPayload(input: ProjectSessionWorkspaceStar
   if (!input.content.trim() && input.attachments.length === 0 && !input.browserDraft?.submission?.comments.length) throw new Error('Project conversation start content or attachments are required.');
   return {
     mode: 'create',
-    ...(input.createTask !== undefined ? { createTask: input.createTask } : {}),
     ...(input.source ? { source: input.source, inheritConversationId: input.inheritConversationId } : input.inheritConversationId ? { inheritConversationId: input.inheritConversationId } : {}),
     ...(!input.inheritConversationId || input.source ? { workspaceMode: input.workspaceMode ?? 'direct' } : {}),
     ...(input.workspaceMode === 'worktree' && input.worktree ? { worktree: input.worktree } : {}),
@@ -1541,7 +1538,6 @@ function isProjectConversationStartRequest(value: unknown): value is StartProjec
   if (!isRecord(value)) return false;
   return (
     value.mode === 'create' &&
-    (value.createTask === undefined || typeof value.createTask === 'boolean') &&
     (value.workspaceMode === undefined || value.workspaceMode === 'direct' || value.workspaceMode === 'worktree') &&
     (value.worktree === undefined || isConversationWorktreeOptions(value.worktree)) &&
     (value.source === undefined || value.source === 'code_review') &&
@@ -4287,7 +4283,7 @@ export function NewConversationComposer(props: {
   /** 创建方式按项目持久化，发送后清理草稿不会清理偏好。 */
   const [creationPreferences, setCreationPreferences] = useState(() => readProjectConversationCreationPreferences(browserConversationStorage(), props.owner?.projectId ?? ''));
   /** 提交与控件消费同一组创建选项。 */
-  const { createTask, workspaceMode } = creationPreferences;
+  const { workspaceMode } = creationPreferences;
   useLayoutEffect(() => {
     setCreationPreferences(readProjectConversationCreationPreferences(browserConversationStorage(), props.owner?.projectId ?? ''));
   }, [props.owner?.projectId]);
@@ -4321,7 +4317,6 @@ export function NewConversationComposer(props: {
   }
   /** 用户修改即保存，切换项目和重新打开创建入口时恢复。 */
   function changeCreationPreferences(change: Partial<ProjectConversationCreationPreferences>): void {
-    /** 保留同项目未修改的另一项选择。 */
     const next = { ...creationPreferences, ...change };
     setCreationPreferences(next);
     try {
@@ -4723,7 +4718,6 @@ export function NewConversationComposer(props: {
         if (!props.onStartProject) throw new Error('Project conversation start is unavailable.');
         accepted = await props.onStartProject({
           owner: props.owner,
-          createTask,
           workspaceMode: props.owner.projectId === temporaryWorkspaceId ? 'direct' : workspaceMode,
           ...(props.owner.projectId !== temporaryWorkspaceId && workspaceMode === 'worktree' && worktree ? { worktree } : {}),
           content: submittedContent,
@@ -5098,8 +5092,6 @@ export function NewConversationComposer(props: {
           taskBranchPrefix={props.taskBranchPrefix ?? 'astra'}
           projectId={props.owner.projectId}
           projects={props.projects}
-          createTask={createTask}
-          onCreateTaskChange={(enabled) => changeCreationPreferences({ createTask: enabled })}
           workspaceMode={workspaceMode}
           worktree={worktree}
           onWorktreeChange={updateWorktree}

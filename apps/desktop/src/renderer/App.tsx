@@ -90,7 +90,7 @@ function initialSettingsCategory(props: AppProps): SettingsCategory {
   const fromHash = typeof window === 'undefined' ? undefined : settingsCategoryFromHash(window.location.hash);
   if (fromHash) return fromHash;
   if (props.initialMainNavTarget === 'settings-data') return 'data';
-  if (props.initialMainNavTarget === 'telegram' || props.initialSecuritySecrets?.telegramBotToken.configured) return 'im';
+  if (props.initialMainNavTarget === 'telegram') return 'im';
   if (props.initialRuntimeSettings || props.initialRuntimeStatus) return 'runtime';
   if (props.initialReleaseStatus) return 'release';
   return 'general';

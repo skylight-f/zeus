@@ -10,7 +10,6 @@ export interface DashboardSnapshot {
   conversationUnreadCountByProject: Record<string, number>;
   runtime: {
     aiCli: { available: boolean; reason: string };
-    telegram: { enabled: boolean; reason: string };
   };
   git: {
     isRepository: boolean;

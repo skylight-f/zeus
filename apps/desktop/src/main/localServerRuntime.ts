@@ -108,10 +108,8 @@ export interface StartDesktopLocalServerOptions {
   appVersion?: string;
   currentAppVersion?: () => string;
   apiToken?: string;
-  telegramToken?: string;
   /** 仅供已完成同一轮旧宿主清退与迁移预检的内嵌启动链使用。 */
   conversationStoreMigrationPrepared?: boolean;
-  telegramAllowedUserIds?: number[];
   codexNativeEnabled?: boolean;
   codexLegacyImportRoot?: string;
   codexHome?: string;
@@ -267,7 +265,7 @@ class ExecutionHostOwnershipError extends Error {
 
 /**
  * 写入可追踪的本机运行配置文件；该文件只记录路径与监听边界，
- * 严禁写入 Renderer API token、Telegram token 等敏感凭据。
+ * 严禁写入 Renderer API token 等敏感凭据。
  */
 async function writeDesktopLocalAppConfig(input: { configPath: string; userDataPath: string; projectRoot: string; dbPath: string; /** 日志目录来自本次运行的数据布局，不按数据库文件名猜测。 */ localLogDirectory: string }): Promise<void> {
   const configFile: DesktopLocalAppConfigFile = {
@@ -688,8 +686,6 @@ export async function startOwnedDesktopLocalServer(options: StartDesktopLocalSer
       projectRoot: options.projectRoot,
       keychainService: options.keychainService,
       currentAppVersion: options.currentAppVersion ?? options.appVersion,
-      telegramToken: options.telegramToken,
-      telegramAllowedUserIds: options.telegramAllowedUserIds,
       codexNativeEnabled: options.codexNativeEnabled ?? true,
       codexLegacyImportRoot: options.codexLegacyImportRoot,
       codexHome: options.codexHome,
@@ -1046,7 +1042,6 @@ async function discoverOrLaunchExecutionHost(options: StartDesktopLocalServerOpt
     browserAttachmentRoot: options.browserAttachmentRoot ?? dataLayout.browserComments,
     conversationAttachmentRoot: options.conversationAttachmentRoot ?? dataLayout.conversationAttachments,
     conversationAttachmentGrantSecretPath: options.conversationAttachmentGrantSecretPath!,
-    telegramAllowedUserIds: options.readOnlyValidation ? undefined : options.telegramAllowedUserIds,
     appVersion: options.appVersion?.trim() || '0.0.0',
     createdAt: new Date().toISOString(),
     readOnlyValidation: options.readOnlyValidation,
@@ -1054,7 +1049,7 @@ async function discoverOrLaunchExecutionHost(options: StartDesktopLocalServerOpt
   const entryPath = join(dirname(fileURLToPath(import.meta.url)), 'executionHost.js');
   const childEnvironment = { ...process.env };
   if (options.readOnlyValidation) {
-    for (const key of ['CODEX_HOME', 'ASTRA_TELEGRAM_BOT_TOKEN', 'ASTRA_TELEGRAM_ALLOWED_USER_IDS', 'ASTRA_RELEASE_UPDATE_MANIFEST_URL', 'ASTRA_ALLOW_UNTRUSTED_UPDATE_TEST']) delete childEnvironment[key];
+    for (const key of ['CODEX_HOME', 'ASTRA_RELEASE_UPDATE_MANIFEST_URL', 'ASTRA_ALLOW_UNTRUSTED_UPDATE_TEST']) delete childEnvironment[key];
   }
   /** 两个平台传给实际 Core 的环境一致；Windows helper 在启动前移除内部请求字段。 */
   const executionEnvironment = {
@@ -1062,7 +1057,6 @@ async function discoverOrLaunchExecutionHost(options: StartDesktopLocalServerOpt
     ELECTRON_RUN_AS_NODE: '1',
     ASTRA_EXECUTION_HOST_BOOTSTRAP_PATH: bootstrapPath,
     ...(options.readOnlyValidation ? {} : { CODEX_HOME: options.codexHome ?? dataLayout.codexHome }),
-    ...(!options.readOnlyValidation && options.telegramToken ? { ASTRA_TELEGRAM_BOT_TOKEN: options.telegramToken } : {}),
   };
   // bootstrap 已验证宿主目录私有权限；每轮独占文件防止并发启动混入其他 Core 的报错。
   // 继承文件句柄让 Core 在 Main 退出后继续运行，不把后台宿主绑定到 Main 的管道寿命。
@@ -1179,13 +1173,11 @@ export function assertReadOnlyValidationDesktopOptions(options: StartDesktopLoca
     options.dataRootIdentity.profile !== 'test' ||
     options.keychainService !== expectedKeychainService ||
     options.codexNativeEnabled !== false ||
-    options.telegramToken !== undefined ||
-    options.telegramAllowedUserIds !== undefined ||
     options.releaseUpdateManifestUrl !== undefined ||
     options.allowUntrustedReleaseUpdateTest === true ||
     (options.conversationAttachmentGrantSecret !== undefined && options.conversationAttachmentGrantSecret !== expectedGrantSecret)
   ) {
-    throw readOnlyValidationDesktopBindingError('启动选项混入可写根、Provider、Keychain、Telegram 或 Release 身份。');
+    throw readOnlyValidationDesktopBindingError('启动选项混入可写根、Provider、Keychain 或 Release 身份。');
   }
   return expected;
 }

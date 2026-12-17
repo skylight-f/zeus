@@ -74,10 +74,6 @@ import {
   type TaskStatusFilter,
   type TaskTableColumnPreferences,
   type TaskTemplateRecord,
-  type TelegramNotificationSettings,
-  type TelegramPollingLogEntry,
-  type TelegramPollingStatus,
-  type TelegramSecuritySettings,
   type WorkspaceSnapshot,
   type AstraRealtimeConnectionState,
 } from '../../apiClient.js';
@@ -724,7 +720,6 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
   const [securitySecrets, setSecuritySecrets] = useState<SecuritySecretsSnapshot>(
     () =>
       props.initialSecuritySecrets ?? {
-        telegramBotToken: { configured: false, label: '未配置' },
         externalApiKey: { configured: false, label: '未配置' },
       },
   );
@@ -769,23 +764,6 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
     [applyReleaseUpdateStatus],
   );
   const [automaticUpdateIndicator, setAutomaticUpdateIndicator] = useState<AutomaticUpdateIndicatorState | null>(null);
-  const [telegramTokenInput, setTelegramTokenInput] = useState('');
-  const [telegramPollingStatus, setTelegramPollingStatus] = useState<TelegramPollingStatus>({
-    running: false,
-    offset: 0,
-    lastError: null,
-    handledUpdates: 0,
-  });
-  const [telegramPollingLogs] = useState<TelegramPollingLogEntry[]>([]);
-  const [telegramNotificationSettings, setTelegramNotificationSettings] = useState<TelegramNotificationSettings>({
-    enabled: true,
-    chatIds: [],
-    silentMode: false,
-  });
-  const [telegramNotificationChatIdsInput, setTelegramNotificationChatIdsInput] = useState('');
-  const [telegramTestStatus, setTelegramTestStatus] = useState<string>(() => getLanguageCopy(props.initialAppShellSettings?.appLanguage ?? 'zh-CN').settingsWorkspace.telegram.notTested);
-  const [telegramSecuritySettings, setTelegramSecuritySettings] = useState<TelegramSecuritySettings>({ allowedUserIds: [] });
-  const [telegramAllowedUserIdsInput, setTelegramAllowedUserIdsInput] = useState('');
   const [actionState, setActionState] = useState<
     'idle' | 'creating-project' | 'creating-task' | 'loading-diff' | 'loading-runtime' | 'loading-templates' | 'updating-task' | 'creating-git-confirmation' | 'confirming-git-operation' | 'executing-git-operation' | 'failed'
   >('idle');
@@ -859,7 +837,6 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
       available: snapshot.runtime?.aiCli.available ?? false,
       reason: snapshot.runtime?.aiCli.reason ?? (homeSectionStates.runtime.state === 'error' ? '运行状态读取失败。' : homeSectionStates.runtime.state === 'loading' ? '正在读取运行状态。' : '运行状态尚未读取。'),
     },
-    telegram: snapshot.runtime?.telegram ?? { enabled: false, reason: homeSectionStates.runtime.state === 'error' ? '集成状态读取失败。' : homeSectionStates.runtime.state === 'loading' ? '正在读取集成状态。' : '集成状态尚未读取。' },
     terminal: {
       provider: 'child_process' as const,
       pty: {
@@ -896,7 +873,7 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
     const categoryFromHash = readSettingsCategoryFromHash();
     if (categoryFromHash) return categoryFromHash;
     if (props.initialMainNavTarget === 'settings-data') return 'data';
-    if (props.initialMainNavTarget === 'telegram' || props.initialSecuritySecrets?.telegramBotToken.configured) return 'im';
+    if (props.initialMainNavTarget === 'telegram') return 'im';
     if (props.initialRuntimeSettings || props.initialRuntimeStatus) return 'runtime';
     if (props.initialReleaseStatus) return 'release';
     return 'general';
@@ -1973,13 +1950,6 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
     setTaskTagFilter,
     setTaskTemplates,
     setTaskTerminalCleanupConfirmation,
-    setTelegramAllowedUserIdsInput,
-    setTelegramNotificationChatIdsInput,
-    setTelegramNotificationSettings,
-    setTelegramPollingStatus,
-    setTelegramSecuritySettings,
-    setTelegramTestStatus,
-    setTelegramTokenInput,
     setProjectCommandsProjectId,
     setAstraWindowForeground,
     settingsCategory,
@@ -2051,14 +2021,6 @@ export function useWorkspaceQueryState(props: WorkspacePageProps) {
     taskTemplates,
     taskTerminalCleanupConfirmation,
     taskWorkspaceCopy,
-    telegramAllowedUserIdsInput,
-    telegramNotificationChatIdsInput,
-    telegramNotificationSettings,
-    telegramPollingLogs,
-    telegramPollingStatus,
-    telegramSecuritySettings,
-    telegramTestStatus,
-    telegramTokenInput,
     templateTaskIdentityRef,
     uiCopy,
     updateTaskModelPushPendingByTask,

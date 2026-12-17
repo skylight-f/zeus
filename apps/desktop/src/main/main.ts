@@ -1179,37 +1179,6 @@ function parkTaskGitDeliveryWindow(window: BrowserWindow): void {
   if (previous && previous !== window && !previous.isDestroyed()) previous.destroy();
 }
 
-/** 未指定任务工作区时，自动创建任务沿用持久来源会话的目录和窗口身份。 */
-async function resolveTaskGitDeliveryTarget(taskId: string): Promise<GitDeliveryWindowTarget> {
-  if (!localServerRuntime) throw new Error('Astra local server is not ready.');
-  /** 记录从当前宿主读取，客户端不能指定来源会话或本机目录。 */
-  const config = await localServerRuntime.refreshConfig();
-  /** 读取任务及来源会话时保留接口失败，不降级到其他工作目录。 */
-  async function readRecord(path: string): Promise<Record<string, unknown>> {
-    /** 只访问当前认证宿主，读取最长等待 10 秒。 */
-    const response = await fetch(`${config.baseUrl}${path}`, { headers: { authorization: `Bearer ${config.apiToken}` }, signal: AbortSignal.timeout(10000) });
-    /** 响应先核对对象形状，再读取业务字段。 */
-    const value = (await response.json()) as Record<string, unknown>;
-    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('代码交付来源记录无效。');
-    if (!response.ok) throw new Error(typeof value.message === 'string' ? value.message : '无法读取代码交付来源。');
-    return value;
-  }
-  /** 任务创建来源决定默认交付范围。 */
-  const task = await readRecord(`/api/tasks/${encodeURIComponent(taskId)}`);
-  if (task.id !== taskId || typeof task.projectId !== 'string') throw new Error('代码交付任务身份无效。');
-  if (task.createdFrom !== 'conversation') return { taskId };
-  /** 来源只取创建任务时保存的会话，不猜测最近会话或第一条开发线。 */
-  const source = JSON.parse(typeof task.sourceContextJson === 'string' ? task.sourceContextJson : '{}') as { conversationId?: unknown } | null;
-  if (!source || typeof source.conversationId !== 'string' || !source.conversationId) throw new Error('任务缺少来源会话，请从目标会话打开代码交付。');
-  /** 来源会话必须仍归属于该任务和项目。 */
-  const conversation = await readRecord(`/api/projects/${encodeURIComponent(task.projectId)}/conversations/${encodeURIComponent(source.conversationId)}/choice`);
-  if (conversation.id !== source.conversationId || conversation.taskId !== taskId || conversation.projectId !== task.projectId) throw new Error('代码交付来源会话不属于当前任务。');
-  if (conversation.workspaceMode === 'direct') return { projectId: task.projectId };
-  if (conversation.workspaceId || conversation.environmentId) return { taskId };
-  if (conversation.workspaceMode !== 'worktree') throw new Error('来源会话的工作目录尚未就绪。');
-  return { projectId: task.projectId, conversationId: source.conversationId };
-}
-
 /** 所有代码交付按钮共用窗口创建、尺寸记忆、安全配置及实例复用。 */
 async function openTaskGitDeliveryWindow(parent: BrowserWindow, target: GitDeliveryWindowTarget, preload = false, requestedAt = performance.now()): Promise<GitDeliveryWindowTarget & { opened: boolean; reused: boolean }> {
   /** 按真实交付范围隔离身份，同一范围重复点击唤回原窗口。 */
@@ -2075,7 +2044,7 @@ function setupIpc(): void {
       mainWindowTaskGitContexts.set(requestingWindow.id, context);
       broadcastTaskGitDeliveryCurrentContext(context);
     }
-    return open(typeof candidate.workspaceId === 'string' ? { taskId: candidate.taskId } : await resolveTaskGitDeliveryTarget(candidate.taskId));
+    return open({ taskId: candidate.taskId });
   });
   /** 受信任页面只上报实际绘制帧，毫秒值写入现有诊断日志。 */
   ipcMain.on('astra:task-git-delivery:frame', (event, input: { kind?: unknown; durationMs?: unknown; reduceMotion?: unknown }) => {
@@ -3367,15 +3336,6 @@ function setupIpc(): void {
   browserHost?.registerIpc();
 }
 
-/** 解析 Telegram 白名单，非法值直接忽略，避免把错误配置当作授权用户。 */
-function parseTelegramAllowedUserIds(raw: string | undefined): number[] {
-  if (!raw) return [];
-  return raw
-    .split(',')
-    .map((item) => Number(item.trim()))
-    .filter((item) => Number.isSafeInteger(item));
-}
-
 function requireMenuBarUsageWindow(event: Electron.IpcMainInvokeEvent): BrowserWindow {
   const requestingWindow = BrowserWindow.fromWebContents(event.sender);
   if (!requestingWindow || requestingWindow.isDestroyed() || requestingWindow !== menuBarUsageWindow) {
@@ -3819,7 +3779,7 @@ async function resolveAttachmentPreviewSource(resource: { localPath?: string; up
   return isInsideTaskAttachmentDirectory(path) ? { path, root: taskAttachmentDirectory() } : null;
 }
 
-/** 读取已授权的任务图片，包括自动创建任务引用的会话附件。 */
+/** 读取已授权的任务图片，包括任务引用的会话附件。 */
 async function loadSavedTaskAttachmentPreview(path: string): Promise<{ previewUrl: string; mimeType: string } | null> {
   /** 两种预览沿用同一附件来源，不要求复制会话图片。 */
   const source = await resolveAttachmentPreviewSource({ localPath: path });
@@ -4370,8 +4330,6 @@ async function initializeApplication(): Promise<void> {
       dataRootIdentity: astraDataRootHostIdentity(activeDataRootIdentity()),
       appVersion: desktopDisplayVersion(),
       keychainService,
-      telegramToken: readOnlyValidationDescriptor ? undefined : process.env.ASTRA_TELEGRAM_BOT_TOKEN,
-      telegramAllowedUserIds: readOnlyValidationDescriptor ? undefined : parseTelegramAllowedUserIds(process.env.ASTRA_TELEGRAM_ALLOWED_USER_IDS),
       codexNativeEnabled,
       codexLegacyImportRoot: readOnlyValidationDescriptor ? undefined : dataLayout.codexLegacyImports,
       codexHome: readOnlyValidationDescriptor ? undefined : dataLayout.codexHome,

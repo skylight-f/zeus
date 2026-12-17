@@ -235,7 +235,7 @@ export function commandCenterInputSha256(input: unknown): string {
   return createHash('sha256').update(canonicalCommandCenterJson(input)).digest('hex');
 }
 
-/** Core 内部适配器（如 Telegram）也必须生成与公开 HTTP 完全相同的 Envelope，而不能旁路写入口。 */
+/** Core 内部适配器也必须生成与公开 HTTP 完全相同的 Envelope，而不能旁路写入口。 */
 export function createCommandCenterCommandRequest<TInput extends object>(input: {
   commandType: CommandCenterCommandType;
   actor: CommandActor;

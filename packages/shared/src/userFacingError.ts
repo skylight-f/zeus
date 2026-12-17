@@ -888,7 +888,7 @@ const explanations: ReadonlyArray<readonly [codes: readonly string[], explanatio
   [['ASTRA_IM_ANSWER_REQUIRED'], ['请至少选择一个答案后再提交。', 'Select at least one answer before submitting.']],
   [
     ['ASTRA_IM_APPROVAL_FAIL_CLOSED', 'ASTRA_IM_APPROVAL_NOT_ADVERTISED'],
-    ['Telegram 暂不支持允许这种操作。请在 Astra 桌面端查看并处理请求。', 'Telegram cannot approve this type of action. Review and handle the request in the Astra desktop app.'],
+    ['当前渠道暂不支持允许这种操作。请在 Astra 桌面端查看并处理请求。', 'This channel cannot approve this type of action. Review and handle the request in the Astra desktop app.'],
   ],
   [
     ['ASTRA_IM_ATTACHMENT_INTEGRITY_FAILED', 'ASTRA_IM_LONG_REPLY_INTEGRITY_FAILED'],
@@ -914,10 +914,10 @@ const explanations: ReadonlyArray<readonly [codes: readonly string[], explanatio
   ],
   [['ASTRA_IM_COMMAND_INPUT_REQUIRED'], ['请在 /steer 后填写要补充给 AI 的内容。', 'Enter the additional instructions for the AI after /steer.']],
   [['ASTRA_IM_COMMAND_UNSUPPORTED'], ['无法识别此命令。发送 /help 查看可用命令。', 'This command is not recognized. Send /help to see available commands.']],
-  [['ASTRA_IM_CONNECTION_EXISTS'], ['已经连接了一个 Telegram 机器人。请先移除现有连接，再添加新的机器人。', 'A Telegram bot is already connected. Remove the existing connection before adding another.', 'settings']],
+  [['ASTRA_IM_CONNECTION_EXISTS'], ['已经连接了一个 IM 机器人。请先移除现有连接，再添加新的机器人。', 'An IM bot is already connected. Remove the existing connection before adding another.', 'settings']],
   [
     ['ASTRA_IM_CONNECTION_NOT_FOUND', 'ASTRA_IM_CONNECTION_RECONFIGURE_REQUIRED'],
-    ['Telegram 连接不可用。请在 Astra 桌面端重新配置机器人连接。', 'The Telegram connection is unavailable. Configure the bot connection again in the Astra desktop app.', 'settings'],
+    ['IM 连接不可用。请在 Astra 桌面端重新配置机器人连接。', 'The IM connection is unavailable. Configure the bot connection again in the Astra desktop app.', 'settings'],
   ],
   [['ASTRA_IM_CONNECTION_REVISION_CONFLICT'], ['机器人设置已被更新。请刷新后再修改。', 'The bot settings have changed. Refresh before editing them.']],
   [['ASTRA_IM_CONVERSATION_NOT_SELECTED'], ['尚未选择对话。发送消息开始新对话，或发送 /conversations 选择已有对话。', 'No conversation is selected. Send a message to start one, or send /conversations to select an existing conversation.']],
@@ -928,11 +928,11 @@ const explanations: ReadonlyArray<readonly [codes: readonly string[], explanatio
   ],
   [
     ['ASTRA_IM_ENDPOINT_INVALID', 'ASTRA_IM_TRUSTED_ENDPOINT_MISSING', 'ASTRA_IM_UNTRUSTED_ENDPOINT'],
-    ['当前 Telegram 用户尚未与此机器人配对。请在 Astra 桌面端完成配对。', 'This Telegram user is not paired with the bot. Complete pairing in the Astra desktop app.'],
+    ['当前用户尚未与此机器人配对。请在 Astra 桌面端完成配对。', 'This user is not paired with the bot. Complete pairing in the Astra desktop app.'],
   ],
   [
     ['ASTRA_IM_SENDER_UNAVAILABLE', 'ASTRA_IM_FILE_SENDER_UNAVAILABLE', 'ASTRA_IM_MESSAGE_EDITOR_UNAVAILABLE'],
-    ['Astra 的 Telegram 发送服务暂不可用。请在桌面端检查机器人连接。', 'The Astra Telegram sending service is unavailable. Check the bot connection in the desktop app.'],
+    ['Astra 的 IM 发送服务暂不可用。请在桌面端检查机器人连接。', 'The Astra IM sending service is unavailable. Check the bot connection in the desktop app.'],
   ],
   [
     ['ASTRA_IM_PAIRING_INVALID', 'ASTRA_IM_PAIRING_PLAINTEXT_UNAVAILABLE'],
@@ -940,9 +940,9 @@ const explanations: ReadonlyArray<readonly [codes: readonly string[], explanatio
   ],
   [
     ['ASTRA_IM_PLAN_STALE', 'ASTRA_IM_REQUEST_STALE'],
-    ['这个请求已变化、已处理或无法通过 Telegram 回答。请在 Astra 桌面端查看最新请求。', 'This request has changed, was already handled, or cannot be answered through Telegram. Check the latest request in the Astra desktop app.'],
+    ['这个请求已变化、已处理或无法通过机器人回答。请在 Astra 桌面端查看最新请求。', 'This request has changed, was already handled, or cannot be answered through the bot. Check the latest request in the Astra desktop app.'],
   ],
-  [['ASTRA_IM_REQUEST_INVALID'], ['Telegram 无法显示这个问题，请在 Astra 桌面端回答。', 'Telegram cannot display this question. Answer it in the Astra desktop app.']],
+  [['ASTRA_IM_REQUEST_INVALID'], ['当前渠道无法显示这个问题，请在 Astra 桌面端回答。', 'This channel cannot display this question. Answer it in the Astra desktop app.']],
   [['ASTRA_IM_PRIVATE_CHAT_REQUIRED'], ['请使用已配对账号与机器人进行一对一私聊，群聊不受支持。', 'Use a one-to-one private chat with the bot from the paired account. Group chats are not supported.']],
   [['ASTRA_IM_PROJECT_NOT_FOUND'], ['机器人绑定的项目已不可用。请在 Astra 桌面端检查项目并重新配置连接。', 'The project linked to the bot is unavailable. Check the project and configure the connection again in the Astra desktop app.']],
   [['ASTRA_IM_REMOTE_APPROVAL_DISABLED'], ['远程授权已关闭，请在 Astra 桌面端处理操作请求。', 'Remote approvals are disabled. Handle action requests in the Astra desktop app.']],

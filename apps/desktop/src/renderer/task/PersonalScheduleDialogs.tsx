@@ -1,9 +1,8 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { taskScheduleDay, taskScheduleDate } from '@astra/shared';
-import { setHours, sharedWork, sumHours, workFor, type Project, type ScheduleData, type ScheduleItem, type Work } from './personalScheduleModel.js';
+import { setHours, sharedWork, workFor, type Project, type ScheduleData, type ScheduleItem, type Work } from './personalScheduleModel.js';
 
-export type DialogState =
-  { type: 'edit'; item: ScheduleItem; work: Work; day: number } | { type: 'split'; item: ScheduleItem } | { type: 'scope'; exclude?: string } | { type: 'limit' } | { type: 'confirm'; message: string; apply: () => void };
+export type DialogState = { type: 'edit'; item: ScheduleItem; work: Work; day: number } | { type: 'split'; item: ScheduleItem } | { type: 'scope'; exclude?: string } | { type: 'confirm'; message: string; apply: () => void };
 
 type Common = { zh: boolean; close: () => void };
 function Panel({ title, zh, children, close, submit, disabled = false, action }: Common & { title: string; children: ReactNode; submit: () => void; disabled?: boolean; action?: string }) {
@@ -49,22 +48,16 @@ type Props = Common & {
   items: ScheduleItem[];
   projects: readonly Project[];
   groups: Map<string, string>;
-  first: number;
-  loads: Map<number, number>;
   save: (data: ScheduleData) => void;
   change: (item: ScheduleItem, work: Work[]) => void;
   split: (item: ScheduleItem) => void;
 };
-export function capacity(d: number, limit: number) {
-  return [0, 6].includes(new Date(taskScheduleDate(d) + 'T00:00:00Z').getUTCDay()) ? 0 : limit;
-}
 export function workName(work: Work, projects: readonly Project[], zh: boolean) {
   if (work.project === sharedWork) return zh ? '跨端联调' : 'Integration';
   return projects.find((p) => p.id === work.project)?.name ?? (work.project ? (zh ? '已移除的代码项目' : 'Removed project') : zh ? '未拆分' : 'Unsplit');
 }
 export function PersonalScheduleDialog(p: Props) {
-  const { state, data, save, close, zh, items, first, groups, projects, loads, change } = p;
-  const [value, setValue] = useState(() => String(state.type === 'limit' ? data.limit : state.type === 'edit' ? (state.work.hours[state.day] ?? 1) : 1));
+  const { state, data, save, close, zh, items, groups, projects, change } = p;
   const [date, setDate] = useState(() => (state.type === 'edit' ? taskScheduleDate(state.day) : ''));
   const [query, setQuery] = useState('');
   const [onlyIgnored, setOnlyIgnored] = useState(false);
@@ -78,17 +71,6 @@ export function PersonalScheduleDialog(p: Props) {
   );
   const [destination, setDestination] = useState('');
   const common = { zh, close };
-  const hours = <input type="number" required step={0.5} min={0.5} max={24} value={value} onChange={(e) => setValue(e.target.value)} />;
-  if (state.type === 'limit')
-    return (
-      <Panel {...common} title={zh ? '可排时间' : 'Capacity'} submit={() => save({ ...data, limit: Number(value) })}>
-        <label>
-          {zh ? '每个工作日可安排的小时数' : 'Hours per weekday'}
-          {hours}
-        </label>
-        <small>{zh ? '周末默认休息，超量时会提醒。' : 'Weekends have zero capacity. Overbooking triggers a warning.'}</small>
-      </Panel>
-    );
   if (state.type === 'confirm')
     return (
       <Panel {...common} title={zh ? '确认调整排期' : 'Confirm change'} submit={state.apply} action={zh ? '确认调整' : 'Confirm'}>
@@ -96,16 +78,15 @@ export function PersonalScheduleDialog(p: Props) {
       </Panel>
     );
   if (state.type === 'scope') {
-    const counts = new Map<string, { items: number; hours: number; pending: number }>();
+    const counts = new Map<string, { items: number; pending: number }>();
     for (const item of items) {
-      const stat = counts.get(item.group) ?? { items: 0, hours: 0, pending: 0 };
+      const stat = counts.get(item.group) ?? { items: 0, pending: 0 };
       const work = workFor(item, data);
       stat.items++;
-      stat.hours += sumHours(work, first, first + 6);
       stat.pending += item.complete ? 0 : work.filter((w) => w.start == null).length;
       counts.set(item.group, stat);
     }
-    const stats = (ignored: Record<string, string>) => Array.from(counts).reduce((n, [id, s]) => (ignored[id] ? n : { hours: n.hours + s.hours, pending: n.pending + s.pending }), { hours: 0, pending: 0 });
+    const stats = (ignored: Record<string, string>) => Array.from(counts).reduce((n, [id, s]) => (ignored[id] ? n : { items: n.items + s.items, pending: n.pending + s.pending }), { items: 0, pending: 0 });
     const before = stats(data.ignored),
       after = stats(draft);
     const rows = Array.from(groups).filter(([key, name]) => (!onlyIgnored || draft[key]) && name.toLowerCase().includes(query.trim().toLowerCase()));
@@ -127,7 +108,7 @@ export function PersonalScheduleDialog(p: Props) {
                 <div>
                   <strong>{name}</strong>
                   <small>
-                    {zh ? '当前数据' : 'Current selection'} · {s?.items ?? 0} {zh ? '项' : 'items'} · {s?.hours ?? 0} h · {zh ? '待安排' : 'Pending'} {s?.pending ?? 0}
+                    {zh ? '当前数据' : 'Current selection'} · {s?.items ?? 0} {zh ? '项' : 'items'} · {zh ? '待安排' : 'Pending'} {s?.pending ?? 0}
                   </small>
                 </div>
                 <button
@@ -149,7 +130,7 @@ export function PersonalScheduleDialog(p: Props) {
           {!rows.length && <p>{zh ? '没有匹配的禅道项目' : 'No matching ZenTao projects'}</p>}
         </section>
         <p role="status">
-          {zh ? '本周投入' : 'This week'} {before.hours} → {after.hours} h · {zh ? '待安排' : 'Pending'} {before.pending} → {after.pending}
+          {zh ? '本周事项' : 'This week'} {before.items} → {after.items} · {zh ? '待安排' : 'Pending'} {before.pending} → {after.pending}
         </p>
         <small>{zh ? '对所有周次生效。项目未确认的事项单独保留。' : 'Applies to all weeks. Items without a known project remain visible.'}</small>
       </Panel>
@@ -184,7 +165,7 @@ export function PersonalScheduleDialog(p: Props) {
               <label key={id} className="ps-line">
                 <input type="checkbox" disabled={!!planned} checked={selected.includes(id)} onChange={(e) => setSelected(e.target.checked ? [...selected, id] : selected.filter((x) => x !== id))} />
                 {name}
-                {planned && <small className="ps-right">{sumHours([planned])} h</small>}
+                {planned && <small className="ps-right">{zh ? '已安排' : 'Scheduled'}</small>}
               </label>
             );
           })}
@@ -208,9 +189,6 @@ export function PersonalScheduleDialog(p: Props) {
   const { work, day } = state;
   const target = taskScheduleDay(date);
   const existing = work.hours[day];
-  const conflict = target != null && target !== day && !!work.hours[target];
-  const sum = target == null ? 0 : (loads.get(target) ?? 0) - (target === day ? (existing ?? 0) : 0) + Number(value);
-  const limit = target == null ? 0 : capacity(target, data.limit);
   const update = (n: number) => {
     if (target != null)
       change(
@@ -219,7 +197,7 @@ export function PersonalScheduleDialog(p: Props) {
       );
   };
   return (
-    <Panel {...common} title={zh ? '个人排期' : 'Schedule work'} disabled={target == null || conflict} submit={() => update(Number(value))}>
+    <Panel {...common} title={zh ? '个人排期' : 'Schedule work'} disabled={target == null} submit={() => update(1)}>
       <strong>{heading}</strong>
       <div className="ps-line">
         <small>
@@ -233,16 +211,9 @@ export function PersonalScheduleDialog(p: Props) {
         {zh ? '工作日期' : 'Date'}
         <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
       </label>
-      <label>
-        {zh ? '当天投入（小时）' : 'Hours'}
-        {hours}
-      </label>
-      <p className={sum > limit || conflict ? 'ps-warn' : ''}>
-        {conflict ? (zh ? '这一天已有投入，请直接编辑当天工时。' : 'Already scheduled. Edit that date directly.') : (zh ? '调整后当天共 ' : 'Daily total ') + sum + ' / ' + limit + ' h'}
-      </p>
       {existing != null && (
         <button type="button" className="ps-warn" onClick={() => update(0)}>
-          {zh ? '移除此日工时' : 'Remove these hours'}
+          {zh ? '移除此日安排' : 'Remove this day'}
         </button>
       )}
       <small>{zh ? '仅保存在本机，不修改禅道或项目原始排期。' : 'Saved locally. Original dates are unchanged.'}</small>

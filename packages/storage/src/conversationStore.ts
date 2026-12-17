@@ -1859,6 +1859,21 @@ export class ConversationRepository {
     return updated;
   }
 
+  /** 会话归属需求时绑定需求任务，移出需求时清空；不改变会话消息或运行态。 */
+  updateTaskId(conversationId: string, taskId: string | null): AstraConversationWithMessagesRecord {
+    const existing = this.getById(conversationId);
+    if (!existing) {
+      throw new Error(`Astra conversation not found: ${conversationId}`);
+    }
+    const timestamp = nowIso();
+    this.db.execute(`UPDATE conversations SET task_id = ?, updated_at = ? WHERE id = ?`, [taskId, timestamp, conversationId]);
+    const updated = this.getById(conversationId);
+    if (!updated) {
+      throw new Error(`Astra conversation not found: ${conversationId}`);
+    }
+    return updated;
+  }
+
   listByProjectLegacy(projectId: string, limit = 20): AstraConversationWithMessagesRecord[] {
     return this.listByProject(projectId, { limit }).items;
   }

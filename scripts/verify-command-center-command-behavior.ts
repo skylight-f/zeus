@@ -27,7 +27,6 @@ try {
       command: 'printf probe',
       timeoutSeconds: 30,
       enabled: true,
-      telegramEnabled: false,
     };
     const createRequest = createCommandCenterCommandRequest({
       commandType: commandCenterCommandTypes.definitionCreate,
@@ -345,7 +344,7 @@ async function verifyBuiltinWechatCommands(): Promise<void> {
       if (hasExisting) assertProbe(definitions.findByToken('another-project', 'wx-dev-upload', false)?.command === 'echo user', '不得覆盖用户已有的同名或同别名命令');
       else
         assertProbe(
-          initial.every((command) => command.enabled && !command.telegramEnabled && command.riskFlags.externalServiceWrite && command.command.includes('$ASTRA_BUILTIN_WECHAT')),
+          initial.every((command) => command.enabled && command.riskFlags.externalServiceWrite && command.command.includes('$ASTRA_BUILTIN_WECHAT')),
           '内置命令必须使用随包入口并保留风险声明',
         );
       /** 模拟用户编辑、停用和删除，重启初始化必须尊重这些操作。 */

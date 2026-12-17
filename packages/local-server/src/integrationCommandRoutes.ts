@@ -8,14 +8,10 @@ import type { ModelCapabilityProbeSummary, ModelCatalogRefreshResult, ModelConne
 import type { ZentaoCredentialService } from './zentaoCredentialService.js';
 
 type EmptyInput = Record<string, never>;
-interface SaveTelegramTokenInput {
-  token?: string;
-}
 interface SaveExternalApiKeyInput {
   key?: string;
 }
 interface SecuritySecretsSnapshot {
-  telegramBotToken: SecretPresenceLabel;
   externalApiKey: SecretPresenceLabel;
 }
 
@@ -393,19 +389,6 @@ export function registerIntegrationCommandRoutes(options: {
   });
 
   registerSecretPutRoute(options, {
-    path: '/api/security/secrets/telegram-bot-token',
-    commandType: integrationCommandTypes.telegramBotTokenPut,
-    account: 'telegram.botToken',
-    inputKey: 'token',
-    action: 'security.secret.telegram_bot_token.saved',
-  });
-  registerSecretDeleteRoute(options, {
-    path: '/api/security/secrets/telegram-bot-token',
-    commandType: integrationCommandTypes.telegramBotTokenDelete,
-    account: 'telegram.botToken',
-    action: 'security.secret.telegram_bot_token.deleted',
-  });
-  registerSecretPutRoute(options, {
     path: '/api/security/secrets/external-api-key',
     commandType: integrationCommandTypes.externalApiKeyPut,
     account: 'external.apiKey',
@@ -423,16 +406,16 @@ export function registerIntegrationCommandRoutes(options: {
 function registerSecretPutRoute(
   options: Parameters<typeof registerIntegrationCommandRoutes>[0],
   route: {
-    path: '/api/security/secrets/telegram-bot-token' | '/api/security/secrets/external-api-key';
-    commandType: typeof integrationCommandTypes.telegramBotTokenPut | typeof integrationCommandTypes.externalApiKeyPut;
-    account: 'telegram.botToken' | 'external.apiKey';
+    path: '/api/security/secrets/external-api-key';
+    commandType: typeof integrationCommandTypes.externalApiKeyPut;
+    account: 'external.apiKey';
     inputKey: 'token' | 'key';
     action: string;
   },
 ): void {
-  options.server.put(route.path, async (request: FastifyRequest<{ Body: IntegrationCommandRequest<SaveTelegramTokenInput | SaveExternalApiKeyInput> }>, reply) => {
+  options.server.put(route.path, async (request: FastifyRequest<{ Body: IntegrationCommandRequest<SaveExternalApiKeyInput> }>, reply) => {
     try {
-      const parsed = parseResourceCommand<SaveTelegramTokenInput | SaveExternalApiKeyInput>(options.application, request.body, route.commandType, 'provider_account', route.account);
+      const parsed = parseResourceCommand<SaveExternalApiKeyInput>(options.application, request.body, route.commandType, 'provider_account', route.account);
       assertExactKeys(parsed.input, [route.inputKey], parsed.command.commandType);
       const rawSecret = (parsed.input as Record<string, unknown>)[route.inputKey];
       const secret = typeof rawSecret === 'string' ? rawSecret.trim() : '';
@@ -461,9 +444,9 @@ function registerSecretPutRoute(
 function registerSecretDeleteRoute(
   options: Parameters<typeof registerIntegrationCommandRoutes>[0],
   route: {
-    path: '/api/security/secrets/telegram-bot-token' | '/api/security/secrets/external-api-key';
-    commandType: typeof integrationCommandTypes.telegramBotTokenDelete | typeof integrationCommandTypes.externalApiKeyDelete;
-    account: 'telegram.botToken' | 'external.apiKey';
+    path: '/api/security/secrets/external-api-key';
+    commandType: typeof integrationCommandTypes.externalApiKeyDelete;
+    account: 'external.apiKey';
     action: string;
   },
 ): void {

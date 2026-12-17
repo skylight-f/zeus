@@ -10,7 +10,6 @@
       "parameters": [],
       "timeoutSeconds": 3600,
       "enabled": true,
-      "telegramEnabled": false,
       "riskFlags": {
         "gitWrite": true,
         "outsideProjectWrite": true,

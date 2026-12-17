@@ -103,7 +103,6 @@ try {
 function runPreflight(overrides: NodeJS.ProcessEnv, paths: { databasePath: string; expectedRoot: string; validationManifestPath?: string } = { databasePath, expectedRoot: sourceRoot }): ReturnType<typeof spawnSync> {
   const environment = { ...process.env, ...overrides };
   if (!Object.prototype.hasOwnProperty.call(overrides, 'ASTRA_CODEX_NATIVE_ENABLED')) delete environment.ASTRA_CODEX_NATIVE_ENABLED;
-  delete environment.ASTRA_TELEGRAM_BOT_TOKEN;
   delete environment.ASTRA_ALLOW_UNTRUSTED_UPDATE_TEST;
   delete environment.ASTRA_RELEASE_UPDATE_MANIFEST_URL;
   return spawnSync(

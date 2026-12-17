@@ -81,7 +81,6 @@ export function createEmptyDashboardSnapshot(): DashboardSnapshot {
         available: false,
         reason: 'Astra 不会在启动时扫描或执行外部 CLI；请在 Runtime 适配器中手动检查。',
       },
-      telegram: { enabled: false, reason: 'Telegram Bot Token 未配置。' },
     },
     git: {
       isRepository: false,

@@ -65,7 +65,6 @@ export interface ExecutionHostBootstrap {
   browserAttachmentRoot: string;
   conversationAttachmentRoot: string;
   conversationAttachmentGrantSecretPath: string;
-  telegramAllowedUserIds?: number[];
   appVersion: string;
   createdAt: string;
   readOnlyValidation?: ReadOnlyValidationDescriptor;
@@ -284,8 +283,7 @@ export function executionHostBootstrapDataLayout(bootstrap: ExecutionHostBootstr
     bootstrap.keychainService !== expectedKeychainService ||
     bootstrap.codexNativeEnabled !== false ||
     bootstrap.releaseUpdateManifestUrl !== undefined ||
-    bootstrap.allowUntrustedReleaseUpdateTest === true ||
-    bootstrap.telegramAllowedUserIds !== undefined
+    bootstrap.allowUntrustedReleaseUpdateTest === true
   ) {
     const detail = mismatch ? ` 路径字段 ${mismatch[0]} 未绑定 validationRoot。` : '';
     throw readOnlyValidationBootstrapError(`Astra read_only_validation bootstrap 与 descriptor 规范身份不一致。${detail}`);
@@ -874,7 +872,6 @@ function isExecutionHostBootstrap(value: unknown): value is ExecutionHostBootstr
     isNonEmptyString(value.browserAttachmentRoot) &&
     isNonEmptyString(value.conversationAttachmentRoot) &&
     isNonEmptyString(value.conversationAttachmentGrantSecretPath) &&
-    (value.telegramAllowedUserIds === undefined || (Array.isArray(value.telegramAllowedUserIds) && value.telegramAllowedUserIds.every((entry) => Number.isSafeInteger(entry) && Number(entry) > 0))) &&
     isNonEmptyString(value.appVersion) &&
     isNonEmptyString(value.createdAt) &&
     (value.readOnlyValidation === undefined || isReadOnlyValidationDescriptor(value.readOnlyValidation));

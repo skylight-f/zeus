@@ -76,7 +76,6 @@ interface CommandDraft {
   shell: CommandShell;
   timeoutSeconds: string;
   enabled: boolean;
-  telegramEnabled: boolean;
   riskFlags: CommandRiskFlags;
   parameters: CommandParameterDefinition[];
 }
@@ -96,7 +95,6 @@ const emptyDraft: CommandDraft = {
   shell: typeof navigator !== 'undefined' && navigator.platform.startsWith('Win') ? 'powershell' : 'sh',
   timeoutSeconds: '300',
   enabled: true,
-  telegramEnabled: false,
   riskFlags: { gitWrite: false, outsideProjectWrite: false, externalServiceWrite: false },
   parameters: [],
 };
@@ -756,7 +754,6 @@ export function CommandCenterPanel(props: CommandCenterPanelProps) {
       shell: command.shell ?? 'sh',
       timeoutSeconds: String(command.timeoutSeconds),
       enabled: command.enabled,
-      telegramEnabled: command.telegramEnabled,
       riskFlags: { ...command.riskFlags },
       parameters: command.parameters.map((parameter) => ({ ...parameter })),
     });
@@ -965,8 +962,8 @@ export function CommandCenterPanel(props: CommandCenterPanelProps) {
             )
           ) : (
             commands.map((command) => {
-              /** 项目页只允许维护项目命令，全局页维护全局命令。 */
-              const editable = props.mode === 'global' ? command.scope === 'global' : command.scope === 'project';
+              /** 项目弹窗合并展示全局与项目命令，两类命令都允许在当前弹窗直接维护。 */
+              const editable = canMaintain && (props.mode === 'global' ? command.scope === 'global' : true);
               return (
                 <article className="command-definition-row" key={command.id} data-enabled={command.enabled ? 'true' : 'false'}>
                   <details className="command-definition-copy">
@@ -1122,10 +1119,6 @@ function CommandDefinitionDetails(props: { command: CommandDefinition; zh: boole
         <div>
           <dt>{props.zh ? '超时' : 'Timeout'}</dt>
           <dd>{props.command.timeoutSeconds}s</dd>
-        </div>
-        <div>
-          <dt>Telegram</dt>
-          <dd>{props.command.telegramEnabled ? (props.zh ? '开启' : 'On') : props.zh ? '关闭' : 'Off'}</dd>
         </div>
       </dl>
     </div>
@@ -1433,7 +1426,6 @@ function CommandDefinitionModal(props: {
           <fieldset className="command-editor-switches">
             <legend>{zh ? '可用性与风险' : 'Availability and risk'}</legend>
             <Check label={zh ? '启用命令' : 'Enable command'} checked={props.draft.enabled} onChange={(checked) => update('enabled', checked)} />
-            <Check label={zh ? '允许 Telegram' : 'Allow Telegram'} checked={props.draft.telegramEnabled} onChange={(checked) => update('telegramEnabled', checked)} />
             <Check label={zh ? 'Git 写入' : 'Git write'} checked={props.draft.riskFlags.gitWrite} onChange={(checked) => update('riskFlags', { ...props.draft.riskFlags, gitWrite: checked })} />
             <Check label={zh ? '项目外写入' : 'Outside-project write'} checked={props.draft.riskFlags.outsideProjectWrite} onChange={(checked) => update('riskFlags', { ...props.draft.riskFlags, outsideProjectWrite: checked })} />
             <Check label={zh ? '外部服务写入' : 'External service write'} checked={props.draft.riskFlags.externalServiceWrite} onChange={(checked) => update('riskFlags', { ...props.draft.riskFlags, externalServiceWrite: checked })} />
@@ -1742,7 +1734,6 @@ function draftToInput(draft: CommandDraft): CommandDefinitionInput {
     shell: draft.shell,
     timeoutSeconds: Number(draft.timeoutSeconds),
     enabled: draft.enabled,
-    telegramEnabled: draft.telegramEnabled,
     riskFlags: draft.riskFlags,
     parameters: draft.parameters.map((parameter) => ({ ...parameter, key: parameter.key.trim(), label: parameter.label.trim(), description: parameter.description.trim() })),
   };

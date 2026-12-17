@@ -120,8 +120,8 @@ function readManifest() {
     if (issues.length > 0) {
       throw new Error(`命令 ${command?.name ?? '（未命名）'} 定义无效：${issues.map((issue) => `${issue.field}: ${issue.message}`).join('；')}`);
     }
-    if (command.enabled !== true || command.telegramEnabled !== false) {
-      throw new Error(`命令 ${command.name} 必须启用桌面执行并关闭 Telegram。`);
+    if (command.enabled !== true) {
+      throw new Error(`命令 ${command.name} 必须启用桌面执行。`);
     }
     if (!hasCompleteRiskFlags(command.riskFlags)) throw new Error(`命令 ${command.name} 必须显式声明三类风险。`);
     for (const token of [command.name, ...(command.aliases ?? [])]) {
@@ -147,7 +147,6 @@ function toDefinitionInput(command) {
     parameters: command.parameters ?? [],
     timeoutSeconds: command.timeoutSeconds ?? 300,
     enabled: command.enabled ?? true,
-    telegramEnabled: command.telegramEnabled ?? false,
     riskFlags: {
       gitWrite: command.riskFlags?.gitWrite ?? false,
       outsideProjectWrite: command.riskFlags?.outsideProjectWrite ?? false,

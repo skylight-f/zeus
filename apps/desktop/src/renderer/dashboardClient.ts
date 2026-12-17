@@ -17,7 +17,7 @@ import { createMessageAssistantApiClient, type MessageAssistantApiClient } from 
 import { createPersonalScheduleApiClient, type PersonalScheduleApiClient } from './features/schedule/personalScheduleApiClient.js';
 import { createKnowledgeApiClient, type KnowledgeApiClient } from './features/knowledge/knowledgeApiClient.js';
 import { createTaskApiClient, type TaskApiClient } from './features/tasks/taskApiClient.js';
-import { createTelegramApiClient, type TelegramApiClient } from './features/telegram/telegramApiClient.js';
+import { createImApiClient, type ImApiClient } from './features/telegram/imApiClient.js';
 import type { DashboardClientOptions, AstraRealtimeConnectionState, AstraRealtimeEvent } from './transport/dashboardClientContracts.js';
 import { createLocalApiEventSubscription } from './transport/localApiEventSubscription.js';
 import { createLocalApiTransport } from './transport/localApiTransport.js';
@@ -41,7 +41,7 @@ export interface DashboardClient
     PersonalScheduleApiClient,
     MessageAssistantApiClient,
     TaskApiClient,
-    TelegramApiClient {
+    ImApiClient {
   memory: MemoryApiClient;
   knowledge: KnowledgeApiClient;
   conversations: ConversationApiClient;
@@ -131,6 +131,6 @@ export function createDashboardClient(options: DashboardClientOptions): Dashboar
     ...createRuntimeApiClient(transport),
     ...settings,
     ...tasks,
-    ...createTelegramApiClient(transport),
+    ...createImApiClient(transport),
   };
 }

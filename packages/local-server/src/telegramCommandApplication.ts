@@ -1,3 +1,7 @@
+/**
+ * 历史命名：本文件提供 IM 命令投递的幂等/回执引擎，供微信 IM 复用。
+ * Telegram 专用命令类型已移除；保留文件名与导出名是为了不改动已落库的命令标识与错误码。
+ */
 import { userFacingErrorCause, type UserFacingErrorCause } from '@astra/shared';
 import { createHash } from 'node:crypto';
 import { canonicalCommandInputJson, CommandEnvelopeError, parseCommandEnvelope, type CommandEnvelope } from '@astra/shared';
@@ -5,21 +9,6 @@ import { CommandDeliveryRepository, CommandDeliveryStoreError, type CommandDeliv
 
 export const telegramCommandTypes = {
   securityReset: 'security.reset',
-  notificationSettingsUpdate: 'telegram.notification_settings.update',
-  connectionTest: 'telegram.connection.test',
-  securitySettingsUpdate: 'telegram.security_settings.update',
-  dispatchPreview: 'telegram.dispatch_preview',
-  settingsUpdate: 'telegram.settings.update',
-  pollingStart: 'telegram.polling.start',
-  pollingStop: 'telegram.polling.stop',
-  pollingOnce: 'telegram.polling.poll_once',
-  imConnectionCreate: 'im.telegram.connection.create',
-  imConnectionRepair: 'im.telegram.connection.repair',
-  imConnectionCheck: 'im.telegram.connection.check',
-  imConnectionUpdate: 'im.telegram.connection.update',
-  imConnectionRemove: 'im.telegram.connection.remove',
-  imMessageSend: 'im.telegram.message.send',
-  imMessageEdit: 'im.telegram.message.edit',
   imWechatConnectionCreate: 'im.wechat.connection.create',
   imWechatConnectionCheck: 'im.wechat.connection.check',
   imWechatConnectionUpdate: 'im.wechat.connection.update',
@@ -71,19 +60,8 @@ interface ReplayedExternal {
 type ExternalPreparation = PreparedExternal | ReplayedExternal;
 
 export const telegramCommandRoutePolicy = {
-  externalOperations: [
-    'POST /api/security/reset',
-    'POST /api/telegram/test',
-    'PUT /api/telegram/security-settings',
-    'POST /api/telegram/dispatch-preview',
-    'PATCH /api/telegram/settings',
-    'POST /api/telegram/start',
-    'POST /api/telegram/stop',
-    'POST /api/telegram/polling/start',
-    'POST /api/telegram/polling/poll-once',
-    'POST /api/telegram/polling/stop',
-  ],
-  coreApplications: ['PUT /api/telegram/notification-settings'],
+  externalOperations: ['POST /api/security/reset'],
+  coreApplications: [],
   pollingOnceMaximumActive: 1,
   maximumReceiptBytes: 64 * 1024,
   maximumErrorBytes: 2 * 1024,
@@ -107,7 +85,7 @@ export class TelegramCommandApplicationError extends Error {
 }
 
 /**
- * Telegram 与安全设置的统一命令边界。
+ * IM 与安全设置的统一命令边界（文件名与导出名保留历史命名以兼容已落库标识）。
  *
  * 纯 Core 设置和 accepted receipt 在同一耐久事务中提交。Keychain、Telegram 网络与
  * poller 生命周期在调用前先写 external_operation marker；写出后不能证明结果时只记
@@ -132,8 +110,8 @@ export class TelegramCommandApplication {
     assertExactKeys(request, ['command', 'input'], input.commandType);
     const command = parseCommandEnvelope<TelegramCommandPayload>(request.command);
     if (command.commandType !== input.commandType) throw invalidCommand(`Expected commandType ${input.commandType}.`);
-    if (command.scope.kind !== 'settings' || command.scope.id !== input.scopeId) throw invalidCommand('Telegram command scope does not match the addressed settings resource.');
-    if (command.expectedRevision !== null) throw invalidCommand('Telegram commands require expectedRevision=null.');
+    if (command.scope.kind !== 'settings' || command.scope.id !== input.scopeId) throw invalidCommand('IM command scope does not match the addressed settings resource.');
+    if (command.expectedRevision !== null) throw invalidCommand('IM commands require expectedRevision=null.');
     assertExactKeys(command.payload, ['inputSha256', 'operationIdentity'], input.commandType);
     const operationIdentity = boundedIdentity(command.payload.operationIdentity, 'command.payload.operationIdentity');
     const declaredInputSha256 = validSha256(command.payload.inputSha256, 'command.payload.inputSha256');
@@ -305,7 +283,7 @@ export class TelegramCommandApplication {
     const entries = this.activeCapacityGroups.get(group) ?? new Set<string>();
     const maximum = this.options.pollingOnceMaximumActive ?? telegramCommandRoutePolicy.pollingOnceMaximumActive;
     if (!entries.has(identity) && entries.size >= maximum) {
-      throw new TelegramCommandApplicationError('ASTRA_TELEGRAM_POLL_CAPACITY_EXCEEDED', 'Telegram poll-once 并发容量已满，请稍后使用新的用户意图重试。', 429);
+      throw new TelegramCommandApplicationError('ASTRA_TELEGRAM_POLL_CAPACITY_EXCEEDED', 'IM poll-once 并发容量已满，请稍后使用新的用户意图重试。', 429);
     }
     entries.add(identity);
     this.activeCapacityGroups.set(group, entries);
@@ -343,18 +321,18 @@ export function telegramCommandHttpError(error: unknown): { statusCode: number; 
     return { statusCode, payload: { error: error.code, message: error.message, cause: userFacingErrorCause(error).cause, details: error.details, recoveryRequired: error.code === 'ASTRA_COMMAND_DELIVERY_REPLAY_BLOCKED' } };
   }
   if (isExplicitTelegramRejection(error)) {
-    return { statusCode: 502, payload: { error: 'ASTRA_TELEGRAM_EXPLICITLY_REJECTED', message: 'Telegram 已明确拒绝该操作，本次未自动重试。', recoveryRequired: false } };
+    return { statusCode: 502, payload: { error: 'ASTRA_TELEGRAM_EXPLICITLY_REJECTED', message: '渠道已明确拒绝该操作，本次未自动重试。', recoveryRequired: false } };
   }
   return undefined;
 }
 
 function normalizeChildren(children: readonly TelegramExternalChildOperation[]): TelegramExternalChildOperation[] {
-  if (children.length === 0 || children.length > 256) throw invalidCommand('Telegram external commands require between 1 and 256 stable child operations.');
+  if (children.length === 0 || children.length > 256) throw invalidCommand('IM external commands require between 1 and 256 stable child operations.');
   const seen = new Set<string>();
   return children.map((child) => {
     const operationId = boundedIdentity(child.operationId, 'child.operationId');
     const kind = boundedIdentity(child.kind, 'child.kind');
-    if (seen.has(operationId)) throw invalidCommand('Telegram child operation identities must be unique.');
+    if (seen.has(operationId)) throw invalidCommand('IM child operation identities must be unique.');
     seen.add(operationId);
     return { operationId, kind };
   });
@@ -380,7 +358,7 @@ function readResult<TResult>(receipt: CommandDeliveryReceiptRecord, commandType:
 function assertReceiptBudget(value: unknown): void {
   const bytes = Buffer.byteLength(JSON.stringify(value), 'utf8');
   if (bytes > telegramCommandRoutePolicy.maximumReceiptBytes) {
-    throw new TelegramCommandApplicationError('ASTRA_TELEGRAM_COMMAND_RESULT_TOO_LARGE', 'Telegram command receipt exceeds the bounded evidence budget.', 500, true);
+    throw new TelegramCommandApplicationError('ASTRA_TELEGRAM_COMMAND_RESULT_TOO_LARGE', 'IM command receipt exceeds the bounded evidence budget.', 500, true);
   }
 }
 
@@ -393,7 +371,7 @@ function serializeError(error: unknown, redactor: (value: string) => { text: str
 
 function outcomeUnknown(error: unknown, redactor: (value: string) => { text: string }): TelegramCommandApplicationError {
   const message = serializeError(error, redactor).message;
-  return new TelegramCommandApplicationError('ASTRA_TELEGRAM_COMMAND_OUTCOME_UNKNOWN', `Telegram 外部操作写出后结果未知，已阻断自动重试：${String(message)}`, 409, true, userFacingErrorCause(error));
+  return new TelegramCommandApplicationError('ASTRA_TELEGRAM_COMMAND_OUTCOME_UNKNOWN', `IM 外部操作写出后结果未知，已阻断自动重试：${String(message)}`, 409, true, userFacingErrorCause(error));
 }
 
 function isExplicitTelegramRejection(error: unknown): boolean {
@@ -445,5 +423,5 @@ function invalidCommand(message: string): TelegramCommandApplicationError {
 }
 
 function missingResult(commandId: string): TelegramCommandApplicationError {
-  return new TelegramCommandApplicationError('ASTRA_TELEGRAM_COMMAND_RESULT_MISSING', `Telegram command ${commandId} has no replayable accepted result.`, 500, true);
+  return new TelegramCommandApplicationError('ASTRA_TELEGRAM_COMMAND_RESULT_MISSING', `IM command ${commandId} has no replayable accepted result.`, 500, true);
 }

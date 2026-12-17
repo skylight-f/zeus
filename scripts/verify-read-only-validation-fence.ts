@@ -231,9 +231,9 @@ try {
       diagnostics.body.runId === descriptor.runId &&
       diagnostics.body.manifestHash === descriptor.manifestHash &&
       Array.isArray(diagnostics.body.skipped) &&
-      diagnostics.body.skipped.length === 15 &&
-      new Set(diagnostics.body.skipped.map((entry) => (isRecord(entry) ? entry.id : null))).size === 15,
-    '诊断接口必须给出同一副本身份和 15 项互异的启动副作用跳过证据。',
+      diagnostics.body.skipped.length === 14 &&
+      new Set(diagnostics.body.skipped.map((entry) => (isRecord(entry) ? entry.id : null))).size === 14,
+    '诊断接口必须给出同一副本身份和 14 项互异的启动副作用跳过证据。',
   );
   assertProbe(
     heavyWorkers.statusCode === 200 && isRecord(heavyWorkers.body) && heavyWorkers.body.acceptingJobs === false && heavyWorkers.body.activeJobs === 0 && heavyWorkers.body.queuedJobs === 0,
@@ -268,7 +268,6 @@ try {
     '/api/codex/account',
     '/api/provider-runtime/health',
     '/api/runtime/sessions',
-    '/api/telegram/settings',
     '/api/model-connections',
     '/api/models/catalog',
     '/api/zentao-instances',

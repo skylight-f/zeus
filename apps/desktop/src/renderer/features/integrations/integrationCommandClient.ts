@@ -21,8 +21,6 @@ export const integrationClientCommandTypes = {
   zentaoTaskCreate: 'integration.zentao_task.create',
   /** 当前账号手动登记禅道任务工时。 */
   zentaoTaskEffortRecord: 'integration.zentao_task.effort.record',
-  telegramBotTokenPut: 'integration.telegram_bot_token.put',
-  telegramBotTokenDelete: 'integration.telegram_bot_token.delete',
   externalApiKeyPut: 'integration.external_api_key.put',
   externalApiKeyDelete: 'integration.external_api_key.delete',
 } as const;

@@ -2,7 +2,6 @@ import type { AppAccentColor, CommandDefinition, ProjectCodeWorkspacePreference,
 import type { ProjectRecord } from '../projects/projectContracts.js';
 import type { RuntimeSettings } from '../runtime/runtimeContracts.js';
 import type { TaskEventRecord, TaskRecord, TaskTableColumnPreferences, TaskTableEnumSortOrders, TaskTemplateRecord } from '../tasks/taskContracts.js';
-import type { TelegramNotificationSettings, TelegramSecuritySettings } from '../telegram/telegramContracts.js';
 import type { InputSuggestionSettings, NetworkProxySettings, SidebarConversationFilters } from '@astra/shared';
 
 export interface AppShellSettings {
@@ -120,8 +119,6 @@ export interface LocalSettingsExportSnapshot {
     appShell: AppShellSettings;
     /** 导出保留模型和程序路径，不包含可能携带凭据的执行文本。 */
     runtime: Pick<RuntimeSettings, 'defaultAdapterId' | 'adapterModels' | 'adapterCliPaths' | 'shell' | 'executionTimeoutSeconds' | 'logRetentionDays' | 'autoConfirmationPolicy'>;
-    telegramNotification: TelegramNotificationSettings;
-    telegramSecurity: TelegramSecuritySettings;
   };
 }
 
@@ -131,8 +128,6 @@ export interface ImportLocalSettingsRequest {
     appShell?: UpdateAppShellSettingsRequest;
     /** 省略字段由服务端保留本机已有值。 */
     runtime?: Partial<RuntimeSettings>;
-    telegramNotification?: TelegramNotificationSettings;
-    telegramSecurity?: TelegramSecuritySettings;
   };
 }
 

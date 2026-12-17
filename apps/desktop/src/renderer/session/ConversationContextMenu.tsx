@@ -8,6 +8,8 @@ import { platformShortcutLabel } from '../platform.js';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ArchiveIcon as Archive } from '@phosphor-icons/react/dist/csr/Archive';
+import { FolderIcon as Folder } from '@phosphor-icons/react/dist/csr/Folder';
+import { MagnifyingGlassIcon as MagnifyingGlass } from '@phosphor-icons/react/dist/csr/MagnifyingGlass';
 import { PencilSimpleIcon as PencilSimple } from '@phosphor-icons/react/dist/csr/PencilSimple';
 import { TrashIcon as Trash } from '@phosphor-icons/react/dist/csr/Trash';
 import { MenuSurface } from '../ui/MenuSurface.js';
@@ -20,6 +22,14 @@ import { Form } from '../ui/Form.js';
 
 /** 会话菜单使用会话界面的既有语言范围。 */
 export type ConversationContextMenuLanguage = SessionUiLanguage;
+
+/** 归属到需求时可选的需求任务摘要。 */
+export interface ConversationRequirementOption {
+  taskId: string;
+  taskCode?: string;
+  title: string;
+  statusLabel?: string;
+}
 
 /** 菜单只接收真实可执行的会话操作。 */
 export interface ConversationContextMenuProps {
@@ -40,6 +50,12 @@ export interface ConversationContextMenuProps {
   onRestore?: (conversation: NativeConversationChoice) => void | Promise<void>;
   /** 重命名会话 */
   onRename?: (conversation: NativeConversationChoice, newTitle: string) => void | Promise<void>;
+  /** 调整会话所属需求；null 表示移出需求。 */
+  onAssignRequirement?: (conversation: NativeConversationChoice, requirementId: string | null) => void | Promise<void>;
+  /** 当前项目可选的需求列表。 */
+  requirements?: readonly ConversationRequirementOption[];
+  /** 会话当前所属需求；未归属需求时为 null。 */
+  currentRequirementId?: string | null;
   /** 彻底删除会话 */
   onDelete?: (conversation: NativeConversationChoice) => void | Promise<void>;
 }
@@ -49,6 +65,15 @@ const labels = {
   'zh-CN': {
     rename: '重命名',
     renameShortcut: platformShortcutLabel('⌥⌘R'),
+    assign: '归属到需求…',
+    assignDialogTitle: '归属到需求',
+    assignDialogDescription: '选择该会话所属的需求；不归属需求时按时间平铺显示。',
+    assignSearchPlaceholder: '搜索需求',
+    assignSearchLabel: '搜索需求',
+    assignNone: '不归属需求',
+    assignNoneHint: '按时间平铺显示',
+    assignNoMatches: '没有匹配的需求',
+    assignEmpty: '当前项目还没有需求',
     archive: '归档',
     archiveShortcut: platformShortcutLabel('⇧⌘A'),
     renameDialogTitle: '重命名会话',
@@ -67,6 +92,15 @@ const labels = {
   'en-US': {
     rename: 'Rename',
     renameShortcut: platformShortcutLabel('⌥⌘R'),
+    assign: 'Assign to requirement…',
+    assignDialogTitle: 'Assign to requirement',
+    assignDialogDescription: 'Choose the requirement this conversation belongs to; unassigned conversations are listed by time.',
+    assignSearchPlaceholder: 'Search requirements',
+    assignSearchLabel: 'Search requirements',
+    assignNone: 'No requirement',
+    assignNoneHint: 'List by time',
+    assignNoMatches: 'No matching requirements',
+    assignEmpty: 'This project has no requirements yet',
     archive: 'Archive',
     archiveShortcut: platformShortcutLabel('⇧⌘A'),
     renameDialogTitle: 'Rename conversation',
@@ -89,7 +123,7 @@ const labels = {
  * 会话右键菜单
  */
 export function ConversationContextMenu(props: ConversationContextMenuProps) {
-  const { conversation, open, position, onClose, language, onArchive, onRestore, onRename, onDelete } = props;
+  const { conversation, open, position, onClose, language, onArchive, onRestore, onRename, onAssignRequirement, onDelete } = props;
 
   /** 当前语言下的菜单文案。 */
   const copy = labels[language];
@@ -105,6 +139,17 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const deletePending = useRef(false);
+  /** 需求归属弹窗的筛选、选择和提交状态。 */
+  const [assignDialogOpen, setAssignDialogOpen] = useState(false);
+  const [assignBusy, setAssignBusy] = useState(false);
+  const [assignSelection, setAssignSelection] = useState<string | null>(null);
+  const [assignFilter, setAssignFilter] = useState('');
+  const assignPending = useRef(false);
+  const assignSearchRef = useRef<HTMLInputElement>(null);
+  const requirementOptions = props.requirements ?? [];
+  const canAssignRequirement = Boolean(onAssignRequirement && (requirementOptions.length > 0 || props.currentRequirementId));
+  const normalizedAssignFilter = assignFilter.trim().toLocaleLowerCase();
+  const filteredRequirements = requirementOptions.filter((requirement) => !normalizedAssignFilter || `${requirement.taskCode ?? ''} ${requirement.title}`.toLocaleLowerCase().includes(normalizedAssignFilter));
 
   // 打开重命名对话框时聚焦输入框
   useEffect(() => {
@@ -116,6 +161,13 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
     return () => window.cancelAnimationFrame(frame);
   }, [renameDialogOpen]);
 
+  // 打开需求归属弹窗时聚焦搜索框
+  useEffect(() => {
+    if (!assignDialogOpen) return;
+    const frame = window.requestAnimationFrame(() => assignSearchRef.current?.focus());
+    return () => window.cancelAnimationFrame(frame);
+  }, [assignDialogOpen]);
+
   // 对话关闭时重置重命名状态
   useEffect(() => {
     if (!open) {
@@ -124,6 +176,11 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
       setDeleteDialogOpen(false);
       setDeleteBusy(false);
       deletePending.current = false;
+      setAssignDialogOpen(false);
+      setAssignBusy(false);
+      setAssignSelection(null);
+      setAssignFilter('');
+      assignPending.current = false;
     }
   }, [open, conversation.title]);
 
@@ -165,6 +222,45 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
   /** 打开删除确认弹窗。 */
   function handleDelete(): void {
     setDeleteDialogOpen(true);
+  }
+
+  /** 打开需求归属弹窗，默认选中当前所属需求。 */
+  function handleAssignOpen(): void {
+    setAssignSelection(props.currentRequirementId ?? null);
+    setAssignFilter('');
+    setAssignDialogOpen(true);
+  }
+
+  function handleAssignCancel(): void {
+    if (assignBusy) return;
+    setAssignDialogOpen(false);
+    setAssignFilter('');
+  }
+
+  /** 保存需求归属；失败时保留弹窗，错误由全局弹窗呈现。 */
+  function handleAssignSubmit(event: FormEvent<HTMLFormElement>): void | Promise<void> {
+    event.preventDefault();
+    if (assignPending.current || !onAssignRequirement) return;
+    const nextRequirementId = assignSelection;
+    if (nextRequirementId === (conversation.taskId ?? null)) {
+      setAssignDialogOpen(false);
+      onClose();
+      return;
+    }
+    assignPending.current = true;
+    setAssignBusy(true);
+    return Promise.resolve(onAssignRequirement(conversation, nextRequirementId))
+      .then(() => {
+        setAssignDialogOpen(false);
+        onClose();
+      })
+      .catch((error: unknown) => {
+        reportApplicationError(error, { language: language === 'zh-CN' ? 'zh-CN' : 'en' });
+      })
+      .finally(() => {
+        assignPending.current = false;
+        setAssignBusy(false);
+      });
   }
 
   /** 确认删除；失败时保留弹窗，错误由全局弹窗呈现。 */
@@ -209,6 +305,14 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
               <PencilSimple aria-hidden="true" />
               <span>{copy.rename}</span>
               <kbd>{copy.renameShortcut}</kbd>
+            </Button>
+          ) : null}
+
+          {/* 归属到需求 */}
+          {canAssignRequirement ? (
+            <Button unstyled type="button" role="menuitem" onClick={handleAssignOpen}>
+              <Folder aria-hidden="true" />
+              <span>{copy.assign}</span>
             </Button>
           ) : null}
 
@@ -271,6 +375,80 @@ export function ConversationContextMenu(props: ConversationContextMenuProps) {
               </Button>
               <Button type="submit" variant="primary" size="regular" busy={renameBusy} disabled={!renameDraft.trim() || renameBusy}>
                 {renameBusy ? copy.renameSaving : copy.renameSave}
+              </Button>
+            </footer>
+          </Form>
+        </ModalPortal>
+      )}
+
+      {/* 归属到需求对话框 */}
+      {assignDialogOpen && (
+        <ModalPortal
+          rootClassName="conversation-rename-dialog-portal-root"
+          backdropClassName="conversation-rename-dialog-backdrop"
+          dismissDisabled={assignBusy}
+          onDismiss={handleAssignCancel}
+          role="dialog"
+          aria-labelledby="conversation-assign-dialog-title"
+          aria-describedby="conversation-assign-dialog-description"
+        >
+          <Form className="conversation-rename-dialog conversation-assign-dialog astra-solid-form-surface" onSubmit={handleAssignSubmit}>
+            <header className="conversation-rename-dialog-header">
+              <strong id="conversation-assign-dialog-title">{copy.assignDialogTitle}</strong>
+              <small id="conversation-assign-dialog-description">{copy.assignDialogDescription}</small>
+            </header>
+            <div className="conversation-rename-dialog-body">
+              <div className="conversation-assign-search">
+                <MagnifyingGlass aria-hidden="true" />
+                <input
+                  ref={assignSearchRef}
+                  id="conversation-assign-search"
+                  value={assignFilter}
+                  placeholder={copy.assignSearchPlaceholder}
+                  aria-label={copy.assignSearchLabel}
+                  spellCheck={false}
+                  disabled={assignBusy}
+                  onChange={(event) => setAssignFilter(event.currentTarget.value)}
+                />
+              </div>
+              <div className="conversation-assign-options" role="radiogroup" aria-label={copy.assignDialogTitle}>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={assignSelection === null}
+                  className={`conversation-assign-option${assignSelection === null ? ' is-selected' : ''}`}
+                  disabled={assignBusy}
+                  onClick={() => setAssignSelection(null)}
+                >
+                  <span className="conversation-assign-option-title">{copy.assignNone}</span>
+                  <small className="conversation-assign-option-meta">{copy.assignNoneHint}</small>
+                </button>
+                {filteredRequirements.map((requirement) => {
+                  const selected = assignSelection === requirement.taskId;
+                  return (
+                    <button
+                      key={requirement.taskId}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      className={`conversation-assign-option${selected ? ' is-selected' : ''}`}
+                      disabled={assignBusy}
+                      onClick={() => setAssignSelection(requirement.taskId)}
+                    >
+                      <span className="conversation-assign-option-title">{requirement.title}</span>
+                      {requirement.taskCode || requirement.statusLabel ? <small className="conversation-assign-option-meta">{[requirement.taskCode, requirement.statusLabel].filter(Boolean).join(' · ')}</small> : null}
+                    </button>
+                  );
+                })}
+                {requirementOptions.length === 0 ? <p className="conversation-assign-empty">{copy.assignEmpty}</p> : filteredRequirements.length === 0 ? <p className="conversation-assign-empty">{copy.assignNoMatches}</p> : null}
+              </div>
+            </div>
+            <footer className="conversation-rename-dialog-footer">
+              <Button variant="secondary" size="regular" onClick={handleAssignCancel} disabled={assignBusy}>
+                {copy.renameCancel}
+              </Button>
+              <Button type="submit" variant="primary" size="regular" busy={assignBusy} disabled={assignBusy}>
+                {assignBusy ? copy.renameSaving : copy.renameSave}
               </Button>
             </footer>
           </Form>

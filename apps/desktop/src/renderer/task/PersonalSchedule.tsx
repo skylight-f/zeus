@@ -8,8 +8,8 @@ import { FlagIcon } from '@phosphor-icons/react/dist/csr/Flag';
 import { Input, Select, Button } from '@skylight-f/tl-design';
 import { TaskPlanTypeTag } from './TaskPlanTimeline.js';
 import { planPeriod, todayForPlan, formatPlanRange, type PlanKind } from './taskPlanModel.js';
-import { adjust, loadDays, span, sumHours, workFor, sharedWork, type Adjustment, type ScheduleData, type ScheduleItem, type Project, type ScheduleState, type Work, type scheduleIdentity } from './personalScheduleModel.js';
-import { capacity, PersonalScheduleDialog, workName, type DialogState } from './PersonalScheduleDialogs.js';
+import { adjust, span, workFor, sharedWork, type Adjustment, type ScheduleData, type ScheduleItem, type Project, type ScheduleState, type Work, type scheduleIdentity } from './personalScheduleModel.js';
+import { PersonalScheduleDialog, workName, type DialogState } from './PersonalScheduleDialogs.js';
 import './personal-schedule.css';
 
 interface Props {
@@ -74,13 +74,9 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
   const suppress = useRef(false);
   const backlog = useRef<{ item: ScheduleItem; work: Work } | null>(null);
   const today = taskScheduleDay(todayForPlan())!;
-  const weekDays = Array.from({ length: 7 }, (_, k) => weekStart + k);
   const weekEnd = weekStart + 6;
   const days = Array.from({ length: dateRange.end - dateRange.start + 1 }, (_, k) => dateRange.start + k);
   const current = preview?.next ?? data;
-  const loads = loadDays(items, current);
-  const week = weekDays.reduce((sum, d) => sum + (loads.get(d) ?? 0), 0);
-  const spare = weekDays.filter((d) => d >= today).reduce((sum, d) => sum + Math.max(0, capacity(d, data.limit) - (loads.get(d) ?? 0)), 0);
   const active = items.filter((i) => !data.ignored[i.group]);
   const groups = new Map(directory);
   for (const i of items) if (i.group.startsWith('zt:')) groups.set(i.group, i.groupName);
@@ -214,22 +210,11 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
   function warnings(item: ScheduleItem, work: Work[]) {
     const prior = workFor(item, data),
       range = span(work);
-    const changed = new Set(work.flatMap((w) => Object.keys(w.hours).map(Number)));
-    const before = loadDays(items, data);
     const warnings: string[] = [];
-    for (const d of changed) {
-      const extra = sumHours(work, d, d) - sumHours(prior, d, d);
-      const total = (before.get(d) ?? 0) + extra;
-      if (extra > 0 && total > capacity(d, data.limit)) warnings.push(dateLabel(d) + ' · ' + total + ' / ' + capacity(d, data.limit) + ' h');
-    }
     if (item.end != null && range && range.end > item.end && range.end > (span(prior)?.end ?? -Infinity)) warnings.push((zh ? '超过原截止日 ' : 'Past deadline ') + dateLabel(item.end));
     return warnings;
   }
   function change(item: ScheduleItem, work: Work[]) {
-    if (work.some((w) => Object.values(w.hours).some((h) => h > 24))) {
-      setMessage(zh ? '单项每日不能超过 24 小时' : 'Maximum 24 hours per item per day');
-      return;
-    }
     const next = difference(data, item, work);
     const problems = warnings(item, work);
     const apply = () => {
@@ -302,15 +287,14 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
       return;
     }
     const warn = warnings(item, work);
-    setPreview({ next: difference(data, item, work), left: event.clientX, top, label: dateLabel(range.start) + ' – ' + dateLabel(range.end) + ' · ' + sumHours(works) + ' h' + (warn.length ? ' · ' + warn[0] : ''), warn: !!warn.length });
+    setPreview({ next: difference(data, item, work), left: event.clientX, top, label: dateLabel(range.start) + ' – ' + dateLabel(range.end) + (warn.length ? ' · ' + warn[0] : ''), warn: !!warn.length });
   }
   function bar(item: ScheduleItem, works: Work[], summary: boolean) {
     const range = span(works);
     if (!range || range.end < dateRange.start || range.start > dateRange.end) return null;
     const { start, end } = range;
     const name = summary || !works[0].project ? item.title : workName(works[0], projects, zh);
-    const label = name + ' · ' + dateLabel(start) + ' – ' + dateLabel(end) + ' · ' + sumHours(works) + ' h';
-    const details = days.flatMap((d) => (sumHours(works, d, d) ? [dateLabel(d) + ' ' + sumHours(works, d, d) + ' h'] : [])).join(' · ');
+    const label = name + ' · ' + dateLabel(start) + ' – ' + dateLabel(end);
     const handle = (mode: 'start' | 'end') => {
       if (!days.includes(range[mode]) && !(gesture.current?.mode === mode && gesture.current.item.id === item.id)) return null;
       const text = mode === 'start' ? (zh ? '开始日期' : 'Start date') : zh ? '结束日期' : 'End date';
@@ -337,7 +321,7 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
         data-right={end > dateRange.end || undefined}
       >
         <button
-          title={label + '\n' + details}
+          title={label}
           className="ps-bar-body"
           aria-label={label}
           onPointerDown={(e) => {
@@ -347,9 +331,7 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
             if (summary) return toggle(item.id);
             if (!suppress.current || !e.detail) edit(item, works[0], e.detail ? dayAt(e.clientX) : undefined);
           }}
-        >
-          {sumHours(works)} h
-        </button>
+        />
         {handle('start')}
         {handle('end')}
       </div>
@@ -453,10 +435,6 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
           {zh ? '排期范围' : 'Scope'}
           {ignored ? ' · ' + (zh ? '已忽略 ' : 'Ignored ') + ignored : ''}
         </Button>
-        <Button onClick={() => setDialog({ type: 'limit' })}>
-          {zh ? '工作日 ' : 'Weekdays '}
-          {data.limit} h
-        </Button>
         <Button aria-pressed={side} onClick={() => setSide(!side)}>
           {zh ? '待安排' : 'Pending'} {pending.length}
         </Button>
@@ -504,12 +482,8 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
         >
           <div className="ps-grid ps-head">
             <div>
-              <strong>{zh ? '我的投入' : 'My workload'}</strong>
+              <strong>{zh ? '我的排期' : 'My schedule'}</strong>
               <small>{zh ? '全部已纳入项目' : 'All included projects'}</small>
-              <b>
-                {week} / {data.limit * 5} h
-              </b>
-              <small>{weekEnd < today ? (zh ? '历史排期' : 'Past week') : (zh ? '剩余可排 ' : 'Available ') + spare + ' h'}</small>
             </div>
             {days.map((d) => {
               const dow = new Date(taskScheduleDate(d) + 'T00:00:00Z').getUTCDay();
@@ -528,7 +502,6 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
                   {hidden.has(id) ? <CaretRightIcon /> : <CaretDownIcon />}
                   <b>{rows[0].groupName}</b>
                   <small>{rows.length}</small>
-                  <small className="ps-right">{rows.reduce((n, i) => n + sumHours(shown(i), dateRange.start, dateRange.end), 0)} h</small>
                 </button>
                 {groups.has(id) && (
                   <button className="ps-ignore" onClick={() => setDialog({ type: 'scope', exclude: id })}>
@@ -608,7 +581,7 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
         {zh ? '原始日期范围' : 'Original dates'}
         <FlagIcon />
         {zh ? '截止日' : 'Deadline'}
-        <span className="ps-right">{zh ? '拖两端改起止 · 拖中间平移 · 点击调工时' : 'Drag edges to resize · Drag to move · Click to edit hours'}</span>
+        <span className="ps-right">{zh ? '拖两端改起止 · 拖中间平移 · 点击改日期' : 'Drag edges to resize · Drag to move · Click to change date'}</span>
       </div>
       {preview && (
         <div className="ps-toast" style={{ left: Math.min(window.innerWidth - 140, Math.max(140, preview.left)), top: Math.max(10, preview.top - 48) }} data-over={preview.warn || undefined}>
@@ -627,8 +600,6 @@ export function PersonalSchedule({ zh, items, projects, schedule, directory, ide
           items={items}
           groups={groups}
           projects={projects}
-          first={weekStart}
-          loads={loads}
           data={data}
           zh={zh}
           close={() => setDialog(null)}

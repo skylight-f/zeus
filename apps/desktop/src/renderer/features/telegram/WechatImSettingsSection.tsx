@@ -20,12 +20,12 @@ import { Button } from '../../ui/Button.js';
 import QRCode from 'qrcode';
 import type { ImAgentPresetRef, ImConnectionSnapshot, ImProjectSelectionOption, ImTelegramConnectionLogEntry, ImWechatLoginSessionSnapshot } from '../../apiClient.js';
 import type { AppLanguage } from '../workspace/workspaceCopy.js';
-import type { TelegramApiClient } from './telegramApiClient.js';
+import type { ImApiClient } from './imApiClient.js';
 
 type WechatAsyncAction = 'create' | 'check' | 'update' | 'remove' | null;
 
 export interface WechatImSettingsSectionProps {
-  client: TelegramApiClient | null;
+  client: ImApiClient | null;
   language: AppLanguage;
   options: ImProjectSelectionOption[];
   connection: ImConnectionSnapshot | null;
@@ -193,6 +193,20 @@ export function WechatImSettingsSection(props: WechatImSettingsSectionProps) {
         props.onConnectionUpdated(updated);
         setPresetKey(agentPresetKey(updated.agentPreset));
         setNotice(zh ? '默认智能体配置已更新，将用于之后新建的对话和任务。' : 'The default agent settings have been updated and will apply to new conversations and tasks.');
+      },
+    );
+  };
+
+  const updateProject = (value: string): void | Promise<void> => {
+    if (!props.client || !connection) return;
+    return execute(
+      'update',
+      () => props.client!.updateWechatImConnection(connection.id, { expectedRevision: connection.revision, projectId: value }),
+      (updated) => {
+        props.onConnectionUpdated(updated);
+        setProjectId(updated.projectId);
+        setPresetKey(agentPresetKey(updated.agentPreset));
+        setNotice(zh ? '绑定项目已更新，当前会话绑定已解除，默认智能体配置已重置。' : 'The project has been updated, the current conversation binding was cleared, and agent settings were reset.');
       },
     );
   };
@@ -395,6 +409,7 @@ export function WechatImSettingsSection(props: WechatImSettingsSectionProps) {
           logsOpen={logsOpen}
           logsLoading={logsOpen && logsSnapshot.refreshing}
           logsError={logsOpen && logsSnapshot.error ? errorMessage(logsSnapshot.error, zh ? 'zh-CN' : 'en') : null}
+          onProjectChange={updateProject}
           onPresetChange={updatePreset}
           onRemoteApprovalChange={updateRemoteApproval}
           onCheck={checkConnection}
@@ -435,6 +450,7 @@ function WechatConnectionCard(props: {
   logsOpen: boolean;
   logsLoading: boolean;
   logsError: string | null;
+  onProjectChange(value: string): void;
   onPresetChange(value: string): void;
   onRemoteApprovalChange(enabled: boolean): void;
   onCheck(): void;
@@ -533,6 +549,28 @@ function WechatConnectionCard(props: {
             {props.zh ? '当前微信登录已失效或配置不可用。请移除连接后重新扫码接入。' : 'The WeChat login expired or the settings are unavailable. Remove the connection and scan again.'}
           </div>
         ) : null}
+        <label className="im-setting-row im-preset-row">
+          <Folder aria-hidden="true" />
+          <span className="im-setting-copy">
+            <strong>{props.zh ? '绑定项目' : 'Project'}</strong>
+            <small>{props.zh ? '用于新对话和新任务；切换项目会解除当前会话绑定并重置智能体配置。' : 'Applies to new conversations and tasks. Changing the project clears the current conversation binding and resets agent settings.'}</small>
+          </span>
+          <span className="im-select-control">
+            <select value={props.connection.projectId} onChange={(event) => props.onProjectChange(event.currentTarget.value)} disabled={props.busy || props.options.length <= 1}>
+              {!project ? (
+                <option value={props.connection.projectId} disabled>
+                  {props.connection.projectName}
+                </option>
+              ) : null}
+              {props.options.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.name}
+                </option>
+              ))}
+            </select>
+            <CaretDown aria-hidden="true" />
+          </span>
+        </label>
         <label className="im-setting-row im-preset-row">
           <SlidersHorizontal aria-hidden="true" />
           <span className="im-setting-copy">

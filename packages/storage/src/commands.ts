@@ -252,9 +252,9 @@ export class CommandDefinitionRepository {
       this.db.execute(
         `INSERT INTO command_definitions
            (id, scope, project_id, name, normalized_name, title, description, command_text, command_shell,
-            parameters_json, timeout_seconds, enabled, telegram_enabled, risk_flags_json,
+            parameters_json, timeout_seconds, enabled, risk_flags_json,
             revision, created_at, updated_at, deleted_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
         [
           id,
           input.scope,
@@ -268,7 +268,6 @@ export class CommandDefinitionRepository {
           JSON.stringify(input.parameters ?? []),
           input.timeoutSeconds ?? 300,
           input.enabled === false ? 0 : 1,
-          input.telegramEnabled ? 1 : 0,
           JSON.stringify({ ...defaultCommandRiskFlags, ...(input.riskFlags ?? {}) }),
           input.revision ?? 1,
           timestamp,
@@ -288,7 +287,7 @@ export class CommandDefinitionRepository {
       this.db.execute(
         `UPDATE command_definitions
          SET name = ?, normalized_name = ?, title = ?, description = ?, command_text = ?, command_shell = ?,
-             parameters_json = ?, timeout_seconds = ?, enabled = ?, telegram_enabled = ?,
+             parameters_json = ?, timeout_seconds = ?, enabled = ?,
              risk_flags_json = ?, revision = ?, updated_at = ?
          WHERE id = ? AND deleted_at IS NULL`,
         [
@@ -301,7 +300,6 @@ export class CommandDefinitionRepository {
           JSON.stringify(input.parameters ?? []),
           input.timeoutSeconds ?? 300,
           input.enabled === false ? 0 : 1,
-          input.telegramEnabled ? 1 : 0,
           JSON.stringify({ ...defaultCommandRiskFlags, ...(input.riskFlags ?? {}) }),
           input.revision,
           timestamp,
@@ -317,7 +315,7 @@ export class CommandDefinitionRepository {
     const existing = this.getById(id);
     if (!existing) throw new Error(`Command definition not found: ${id}`);
     const timestamp = nowIso();
-    this.db.execute(`UPDATE command_definitions SET deleted_at = ?, enabled = 0, telegram_enabled = 0, revision = revision + 1, updated_at = ? WHERE id = ?`, [timestamp, timestamp, id]);
+    this.db.execute(`UPDATE command_definitions SET deleted_at = ?, enabled = 0, revision = revision + 1, updated_at = ? WHERE id = ?`, [timestamp, timestamp, id]);
     return existing;
   }
 
@@ -429,7 +427,6 @@ export class CommandDefinitionRepository {
       parameters: parseJsonArray(row.parameters_json),
       timeoutSeconds: row.timeout_seconds,
       enabled: row.enabled === 1,
-      telegramEnabled: row.telegram_enabled === 1,
       riskFlags: { ...defaultCommandRiskFlags, ...parseJsonObject(row.risk_flags_json) },
       revision: row.revision,
       createdAt: row.created_at,
@@ -605,7 +602,7 @@ function commandDefinitionSelectSql(): string {
                  command_definitions.name, command_definitions.title, command_definitions.description,
                  command_definitions.command_text, command_definitions.command_shell, command_definitions.parameters_json,
                  command_definitions.timeout_seconds, command_definitions.enabled,
-                 command_definitions.telegram_enabled, command_definitions.risk_flags_json,
+                 command_definitions.risk_flags_json,
                  command_definitions.revision, command_definitions.created_at, command_definitions.updated_at
           FROM command_definitions`;
 }

@@ -233,8 +233,6 @@ async function runExecutionHost(): Promise<void> {
     dataRootIdentity: bootstrap.dataRootIdentity,
     currentAppVersion: () => currentUiAppVersion,
     apiToken,
-    telegramToken: bootstrap.readOnlyValidation ? undefined : process.env.ASTRA_TELEGRAM_BOT_TOKEN,
-    telegramAllowedUserIds: bootstrap.readOnlyValidation ? undefined : bootstrap.telegramAllowedUserIds,
     codexNativeEnabled: bootstrap.readOnlyValidation ? false : bootstrap.codexNativeEnabled,
     codexLegacyImportRoot: bootstrap.readOnlyValidation ? undefined : bootstrap.codexLegacyImportRoot,
     codexHome: bootstrap.readOnlyValidation ? undefined : bootstrap.codexHome,

@@ -1909,6 +1909,19 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
     await (conversation.taskId ? refreshNativeConversationChoices(conversation.taskId) : refreshNativeProjectConversationChoices(conversation.projectId));
   }
 
+  /** 调整会话需求归属后刷新项目目录及新旧任务的会话投影。 */
+  async function assignConversationRequirement(conversation: NativeConversationChoice, requirementId: string | null): Promise<void> {
+    const client = props.nativeConversationClient;
+    if (!client) return;
+    const previousTaskId = conversation.taskId;
+    if ((previousTaskId ?? null) === requirementId) return;
+    await client.conversations.assignConversationRequirement(conversation.projectId, conversation.id, requirementId);
+    const refreshes: Promise<unknown>[] = [refreshNativeProjectConversationChoices(conversation.projectId)];
+    if (previousTaskId) refreshes.push(refreshNativeConversationChoices(previousTaskId));
+    if (requirementId && requirementId !== previousTaskId) refreshes.push(refreshNativeConversationChoices(requirementId));
+    await Promise.all(refreshes);
+  }
+
   async function restoreTaskConversation(conversation: NativeConversationChoice): Promise<void> {
     const client = props.nativeConversationClient;
     if (!client || restoringArchivedConversationId) return;
@@ -3495,6 +3508,7 @@ export function useWorkspaceDomainActions(state: WorkspaceQueryState) {
     changeConversations,
     archiveConversation,
     renameConversation,
+    assignConversationRequirement,
     deleteConversation,
     deleteArchivedConversations,
     authorizeTaskCreateFiles,

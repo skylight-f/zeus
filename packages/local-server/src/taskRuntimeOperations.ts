@@ -19,13 +19,11 @@ import {
 } from '@astra/shared';
 import { type ConversationSnapshotV2Repository, type AstraConversationRecord, type AstraProjectRecord, type AstraTaskRecord, type AstraTaskWorkspaceRecord } from '@astra/storage';
 import { getNextTaskStatus, type TaskStatus } from './taskCore.js';
-import { createTelegramBotMessageClient, createTelegramLongPollingClient, createTelegramPollingService, getTelegramConfigurationState, type TelegramPollingService } from './telegramAdapter.js';
 import { createHash, randomUUID } from 'node:crypto';
-import { appendFileSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { isAbsolute, join, parse, relative, sep } from 'node:path';
+import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { isAbsolute, parse, relative, sep } from 'node:path';
 import { isNativeApiRecord, nativeApiError } from './conversationApplicationOperations.js';
 import type { NativeConversationAttachment } from './index.js';
-import { sanitizeRuntimeFileName } from './runtimeLogRetention.js';
 import { compactUtf8Tail, toAiRuntimeLogEntry, toAiRuntimeSession } from './runtimeQueryApplication.js';
 import { hasTaskImageSignature, historicalTaskAttachmentField, resolveCurrentManagedTaskAttachmentPath } from './taskAttachmentLifecycle.js';
 import { resolveModelCapability, type ConversationCapabilitiesSnapshot } from './conversationCapabilityQueryApplication.js';
@@ -88,21 +86,13 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
     createNonCodexTaskRuntimeInvocation,
     createTaskRuntimeConversation,
     createTaskRuntimePrompt,
-    createTelegramRuntimeConfirmation,
     currentCodexRuntimeCommandPath,
     db,
-    getProjectGitQueries,
-    handleTelegramBusinessCommand,
-    localLogDirectory,
     normalizeNativeConversationAttachments,
-    now,
     platformMutableState,
     projects,
     publishRealtimeEvent,
-    readGitDiff,
-    readTelegramToken,
     recordTaskEvent,
-    redactSensitiveText,
     resolveCodexModel,
     resolveTaskManagementStatusConfigForProject,
     runtimeSessions,
@@ -110,7 +100,6 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
     taskPushContentAttachmentFields,
     taskStatusEventTitle,
     tasks,
-    telegramCommandRouteError,
     toConversationHistoryItem,
     trustedConversationAttachmentRoots,
   } = dependencies;
@@ -998,7 +987,7 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
   }
 
   /** 将任务推进到运行态，提交后通知桌面端读取新的任务版本。 */
-  function moveTaskTowardRunning(taskId: string, eventType = 'telegram.status.changed'): AstraTaskRecord {
+  function moveTaskTowardRunning(taskId: string, eventType = 'task.runtime.status.changed'): AstraTaskRecord {
     const found: AstraTaskRecord | undefined = tasks.getById(taskId);
     if (!found) throw new Error(`Task not found: ${taskId}`);
     let current: AstraTaskRecord = found;
@@ -1072,7 +1061,7 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
     current = tasks.updateStatus(current.id, nextStatus);
     recordTaskEvent({
       taskId: current.id,
-      eventType: 'telegram.status.changed',
+      eventType: 'task.runtime.status.changed',
       title: taskStatusEventTitle(nextStatus),
       payload: { to: nextStatus },
     });
@@ -1090,19 +1079,11 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
     current = tasks.updateStatus(current.id, nextStatus);
     recordTaskEvent({
       taskId: current.id,
-      eventType: 'telegram.status.changed',
+      eventType: 'task.runtime.status.changed',
       title: taskStatusEventTitle(nextStatus),
       payload: { to: nextStatus },
     });
     return current;
-  }
-
-  function parseTelegramLogsArgs(args: string[]): {
-    taskId: string | undefined;
-    full: boolean;
-  } {
-    const full = args.includes('--full');
-    return { taskId: args.find((arg) => arg !== '--full'), full };
   }
 
   function listTaskRuntimeSessions(task: AstraTaskRecord): AiRuntimeSession[] {
@@ -1117,62 +1098,6 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
     return listTaskRuntimeSessions(task)
       .flatMap((session) => runtimeSessions.listRecentLogs(session.id, 8).map((log: Parameters<typeof toAiRuntimeLogEntry>[0]) => ({ session, log: toAiRuntimeLogEntry(log) })))
       .sort((left, right) => left.log.createdAt.localeCompare(right.log.createdAt) || left.log.id.localeCompare(right.log.id));
-  }
-
-  async function formatTelegramTaskLogs(taskId: string | undefined, options: { full?: boolean } = {}): Promise<string> {
-    if (!taskId) return '请提供任务 ID：/logs <taskId>';
-    const task = tasks.getById(taskId);
-    if (!task) return `未找到任务：${taskId}`;
-    const rows = collectRecentTaskRuntimeLogRows(task);
-    if (rows.length === 0) return `Runtime 日志为空：任务 ${task.title} (${task.id}) 暂无真实会话日志。`;
-    if (options.full) {
-      const project = projects.getById(task.projectId);
-      if (!project) return `未找到任务所属项目：${task.projectId}`;
-      return createTelegramRuntimeConfirmation(
-        'logs_full',
-        project,
-        task,
-        async () => {
-          const currentTask = tasks.getById(task.id);
-          if (!currentTask) return `未找到任务：${task.id}`;
-          const currentSessions = listTaskRuntimeSessions(currentTask);
-          if (currentSessions.length === 0 || currentSessions.every((session) => runtimeSessions.listRecentLogs(session.id, 1).length === 0)) {
-            return `Runtime 日志为空：任务 ${currentTask.title} (${currentTask.id}) 暂无真实会话日志。`;
-          }
-          return exportTelegramTaskLogs(currentTask, currentSessions);
-        },
-        { affectsTaskStatus: false },
-      );
-    }
-    const latestRows = rows.slice(-8);
-    return [`Runtime 日志：${task.title} (${task.id})`, ...latestRows.map(({ session, log }) => `- ${session.command} · ${log.stream}: ${redactSensitiveText(log.text.trim()).text}`)].join('\n');
-  }
-
-  function exportTelegramTaskLogs(task: AstraTaskRecord, sessions: readonly AiRuntimeSession[]): string {
-    const exportDirectory = join(localLogDirectory, 'telegram-exports', sanitizeRuntimeFileName(task.id));
-    mkdirSync(exportDirectory, { recursive: true });
-    const exportFileName = `${now().toISOString().replace(/[:.]/gu, '-')}-${sanitizeRuntimeFileName(task.id)}.log`;
-    const exportPath = join(exportDirectory, exportFileName);
-    writeFileSync(exportPath, '', 'utf8');
-    let logCount = 0;
-    for (const session of sessions) {
-      let afterSeq = 0;
-      while (true) {
-        const page = runtimeSessions.searchLogs(session.id, { afterSeq, limit: 1_000 });
-        if (page.items.length === 0) break;
-        const body = page.items
-          .map((log: Parameters<typeof toAiRuntimeLogEntry>[0]) => {
-            const text = redactSensitiveText(log.text.trimEnd()).text;
-            return `${log.createdAt} ${session.id} ${session.command} [${log.stream}] ${text}`;
-          })
-          .join('\n');
-        appendFileSync(exportPath, `${body}\n`, 'utf8');
-        logCount += page.items.length;
-        if (!page.hasMore || page.nextSeq <= afterSeq) break;
-        afterSeq = page.nextSeq;
-      }
-    }
-    return [`Runtime 日志已导出：${task.title} (${task.id})`, `会话 ${sessions.length} 个 · 日志 ${logCount} 行`, `文件：${exportPath}`].join('\n');
   }
 
   async function waitForRuntimeSessionExit(sessionId: string, timeoutMs: number): Promise<void> {
@@ -1203,58 +1128,6 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
       .join('\n')
       .trim();
     return page.truncated ? `[Runtime 输出过长，仅采用最近 4MB；完整历史请查看 Runtime 日志。]\n${answer}`.trim() : answer;
-  }
-
-  async function formatTelegramTaskDiff(taskId: string | undefined): Promise<string> {
-    if (!taskId) return '请提供任务 ID：/diff <taskId>';
-    const task = tasks.getById(taskId);
-    if (!task) return `未找到任务：${taskId}`;
-    const project = projects.getById(task.projectId);
-    if (!project) return `未找到任务所属项目：${task.projectId}`;
-    return createTelegramRuntimeConfirmation('diff', project, task, async () => formatTelegramTaskDiffAfterConfirmation(task.id), { affectsTaskStatus: false });
-  }
-
-  async function formatTelegramTaskDiffAfterConfirmation(taskId: string): Promise<string> {
-    const task = tasks.getById(taskId);
-    if (!task) return `未找到任务：${taskId}`;
-    const project = projects.getById(task.projectId);
-    if (!project) return `未找到任务所属项目：${task.projectId}`;
-    const gitScope = getProjectGitQueries().resolveProjectScope(project);
-    if ('limitation' in gitScope) return `Git Diff：${gitScope.limitation}`;
-    const diff = await readGitDiff(gitScope.path);
-    if (!diff.isRepository) return `Git Diff：${project.localPath} 不是 Git 仓库。`;
-    if (diff.files.length === 0) return `Git Diff：${project.localPath} 当前没有未提交变更。`;
-    const diffText = redactSensitiveText(diff.diffText).text;
-    if (diff.diffText.length > 1200 || diff.files.length > 12) {
-      return [
-        `Git Diff 摘要：${project.name} (${project.localPath})`,
-        `变更文件 ${diff.files.length} 个，diffTextLength=${diff.diffText.length}`,
-        ...diff.files.slice(0, 12).map((file: string) => `- ${file}`),
-        diff.files.length > 12 ? `…另有 ${diff.files.length - 12} 个文件未在 Telegram 中展开` : '完整 diff 请在 Astra 桌面端或补丁导出中查看。',
-      ].join('\n');
-    }
-    return [`Git Diff：${project.name} (${project.localPath})`, `变更文件 ${diff.files.length} 个：`, ...diff.files.slice(0, 12).map((file: string) => `- ${file}`), diffText ? diffText.slice(0, 1200) : '无 diff 文本。'].join('\n');
-  }
-
-  async function requireTelegramPollingService(): Promise<TelegramPollingService> {
-    const token = await readTelegramToken();
-    const allowedUserIds = platformMutableState.telegramSecuritySettings.allowedUserIds;
-    const state = getTelegramConfigurationState(token, allowedUserIds);
-    if (!state.enabled || !token) throw telegramCommandRouteError('ASTRA_TELEGRAM_UNCONFIGURED', state.reason, 400);
-    platformMutableState.telegramMessageSender ??= createTelegramBotMessageClient({ token });
-    const sender = platformMutableState.telegramMessageSender;
-    platformMutableState.telegramPollingService ??= createTelegramPollingService({
-      client: createTelegramLongPollingClient({ token }),
-      allowedUserIds,
-      reply: (chatId, text, replyOptions) => {
-        if (replyOptions?.editMessageId && sender.editMessage) {
-          return sender.editMessage(chatId, replyOptions.editMessageId, text, { inlineKeyboard: replyOptions.inlineKeyboard });
-        }
-        return sender.sendMessage(chatId, text, { inlineKeyboard: replyOptions?.inlineKeyboard });
-      },
-      handleCommand: (command, update) => handleTelegramBusinessCommand(command, update),
-    });
-    return platformMutableState.telegramPollingService;
   }
 
   return {
@@ -1296,15 +1169,9 @@ export function createTaskRuntimeOperations(dependencies: TaskRuntimeOperationDe
     moveTaskToPushedManagementStatus,
     moveTaskToWaitingConfirmation,
     moveTaskToCancelled,
-    parseTelegramLogsArgs,
     listTaskRuntimeSessions,
     collectRecentTaskRuntimeLogRows,
-    formatTelegramTaskLogs,
-    exportTelegramTaskLogs,
     waitForRuntimeSessionExit,
     collectRuntimeAnswer,
-    formatTelegramTaskDiff,
-    formatTelegramTaskDiffAfterConfirmation,
-    requireTelegramPollingService,
   };
 }

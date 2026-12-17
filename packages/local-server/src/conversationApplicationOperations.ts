@@ -1,6 +1,5 @@
 import { isAcpAgentKind } from '@astra/ai-runtime';
 import { isManagedAgentKind, type ManagedAgentKind } from '@astra/ai-runtime';
-import { normalizeWorkManagementTaskAttachments } from './workManagementTaskInput.js';
 import { codeBuddyCreditModelId, codeBuddyFreeModelId, isCodeBuddyFreeQuotaError, normalizeAutomationModelSettings } from '@astra/shared';
 import type { BrowserAutomationPort, BrowserAutomationToolCall, BrowserAutomationToolResult } from './browserAutomation.js';
 import { automationAgentContextFromRelation, type AutomationAgentContext } from './automationAgentDynamicTools.js';
@@ -547,20 +546,10 @@ export function createConversationApplicationOperations(dependencies: Conversati
       ? resolveNativeConversationExecutionRoot(input.conversation)
       : input.task
         ? input.project.localPath
-        : await prepareProjectConversationWorkspace(
-            input.project,
-            input.reservedConversationId,
-            input.body.workspaceMode,
-            input.body.worktree,
-            platformMutableState.appShellSettings.taskBranchPrefix,
-            {
-              repositories: dependencies.projectRepositories.listByProject(input.project.id),
-              sharedPaths: dependencies.projectSharedPaths.listByProject(input.project.id),
-            },
-            input.body.createTask === true && input.body.workspaceMode === 'worktree'
-              ? ensureProjectConversationTask({ id: input.reservedConversationId, projectId: input.project.id, title: displayText.slice(0, 60) || '专家群聊', permissionMode }, displayText || content, attachments)
-              : undefined,
-          );
+        : await prepareProjectConversationWorkspace(input.project, input.reservedConversationId, input.body.workspaceMode, input.body.worktree, platformMutableState.appShellSettings.taskBranchPrefix, {
+            repositories: dependencies.projectRepositories.listByProject(input.project.id),
+            sharedPaths: dependencies.projectSharedPaths.listByProject(input.project.id),
+          });
     /** 与普通任务会话共用目录模式，冻结后供各员工通道继承。 */
     const executionWorkspaceMode = input.task ? (input.conversation ? taskConversationExecutionWorkspaceMode(input.conversation, input.project) : 'direct') : input.body.workspaceMode === 'worktree' ? 'worktree' : 'direct';
     if (!executionRoot || (input.task && !executionWorkspaceMode)) throw nativeApiError('ASTRA_NATIVE_CONVERSATION_WORKTREE_UNAVAILABLE', '讨论会话的工作目录身份不可用。');
@@ -627,27 +616,23 @@ export function createConversationApplicationOperations(dependencies: Conversati
     });
     let conversation: AstraConversationRecord | null = input.conversation ?? null;
     if (!conversation) {
-      conversation = createProjectConversationRecord(
-        {
-          id: input.reservedConversationId,
-          contextCapacityTokens: Object.prototype.hasOwnProperty.call(input.body, 'contextCapacityTokens') ? (input.body.contextCapacityTokens as number | null) : null,
-          projectId: input.project.id,
-          ...(input.task ? { taskId: input.task.id } : input.body.createTask === true ? { taskId: `task_${input.reservedConversationId}` } : {}),
-          title: input.task ? input.task.title : displayText.slice(0, 60) || '专家群聊',
-          transportKind: 'codex_native',
-          providerId: providerIdForModel(selectedModel),
-          providerModel: selectedModel.model,
-          providerState: 'unbound',
-          permissionMode,
-          collaborationMode,
-          agentKind: selectedModel.agentKind,
-          agentTransport: selectedModel.agentKind === 'copilot' ? 'sdk' : isManagedAgentKind(selectedModel.agentKind) ? 'rpc' : 'app_server',
-          modelSourceId: selectedModel.sourceId ?? null,
-          modelId: selectedModel.model,
-        },
-        input.task ? undefined : displayText || content,
-        attachments,
-      );
+      conversation = conversations.create({
+        id: input.reservedConversationId,
+        contextCapacityTokens: Object.prototype.hasOwnProperty.call(input.body, 'contextCapacityTokens') ? (input.body.contextCapacityTokens as number | null) : null,
+        projectId: input.project.id,
+        ...(input.task ? { taskId: input.task.id } : {}),
+        title: input.task ? input.task.title : displayText.slice(0, 60) || '专家群聊',
+        transportKind: 'codex_native',
+        providerId: providerIdForModel(selectedModel),
+        providerModel: selectedModel.model,
+        providerState: 'unbound',
+        permissionMode,
+        collaborationMode,
+        agentKind: selectedModel.agentKind,
+        agentTransport: selectedModel.agentKind === 'copilot' ? 'sdk' : isManagedAgentKind(selectedModel.agentKind) ? 'rpc' : 'app_server',
+        modelSourceId: selectedModel.sourceId ?? null,
+        modelId: selectedModel.model,
+      });
     }
     const parentConversation = conversation;
     if (!parentConversation || parentConversation.projectId !== input.project.id || parentConversation.taskId !== (input.task?.id ?? parentConversation.taskId)) {
@@ -2826,8 +2811,6 @@ export function createConversationApplicationOperations(dependencies: Conversati
     markExternalWriteStarted?: () => void,
     executionProjectIds?: string[],
   ) {
-    if (body.createTask !== undefined && typeof body.createTask !== 'boolean') throw nativeApiError('ASTRA_INVALID_CONVERSATION_START', 'createTask 必须是布尔值。');
-    if (body.createTask && (body.source || body.inheritConversationId)) throw nativeApiError('ASTRA_INVALID_CONVERSATION_START', '审查和继承会话不能同时创建任务。');
     assertRequestedAgentKind(body);
     /** 跨项目目录只能来自服务端调用参数，不能读取客户端正文中的路径。 */
     const executionProjects = executionProjectIds?.map((projectId) => projects.getById(projectId)) ?? [project];
@@ -2862,55 +2845,6 @@ export function createConversationApplicationOperations(dependencies: Conversati
 
   function encodeProjectConversationAcceptanceReservation(reservation: ProjectConversationAcceptanceReservation): string {
     return `project-acceptance:${Buffer.from(JSON.stringify(reservation), 'utf8').toString('base64url')}`;
-  }
-
-  /** 在准备 Git 目录前保存真实任务编号；失败重试复用同一任务。 */
-  function ensureProjectConversationTask(
-    record: Pick<Parameters<ConversationRepository['create']>[0], 'id' | 'projectId' | 'title' | 'permissionMode'>,
-    description: string,
-    attachments: readonly NativeConversationAttachment[],
-  ): AstraTaskRecord {
-    return db.transaction(() => {
-      /** 自动创建任务的身份与会话预留一致，不接受客户端指定任务。 */
-      const taskId = `task_${record.id}`;
-      /** 重放请求保留任务已保存的内容和用户编辑。 */
-      const existing = tasks.getById(taskId);
-      if (existing) return existing;
-      /** 会话附件已通过路径授权校验，复用任务字段附件格式和数量约束。 */
-      const taskAttachments = normalizeWorkManagementTaskAttachments(
-        attachments.map((attachment) => ({
-          path: attachment.localPath,
-          name: attachment.name,
-          kind: attachment.mime === 'inode/directory' ? 'directory' : attachment.mime.startsWith('image/') ? 'image' : 'file',
-          field: 'description',
-          mimeType: attachment.mime,
-          size: attachment.size,
-        })),
-      );
-      if (!taskAttachments) throw nativeApiError('ASTRA_INVALID_TASK_ATTACHMENTS', '任务描述最多支持 24 个有效附件。');
-      return tasks.create({
-        id: taskId,
-        projectId: record.projectId,
-        title: record.title,
-        taskType: 'task',
-        // 新对话已开始推进任务，初始状态复用项目的推送后状态（默认开发中）。
-        managementStatus: dependencies.resolveTaskManagementStatusConfigForProject(record.projectId).roles.pushedStatusId,
-        description,
-        createdFrom: 'conversation',
-        sourceContext: { conversationId: record.id, attachments: taskAttachments },
-        allowCodeChanges: record.permissionMode !== 'read-only',
-        allowTests: record.permissionMode !== 'read-only',
-        allowGitCommit: false,
-      });
-    });
-  }
-
-  /** 直接目录在接纳时创建任务；工作树接纳复用准备目录前保存的任务。 */
-  function createProjectConversationRecord(record: Parameters<ConversationRepository['create']>[0], description: string | undefined, attachments: readonly NativeConversationAttachment[]): AstraConversationRecord {
-    return db.transaction(() => {
-      if (record.taskId && description !== undefined) ensureProjectConversationTask(record, description, attachments);
-      return conversations.create(record);
-    });
   }
 
   function decodeProjectConversationAcceptanceReservation(value: string | null): ProjectConversationAcceptanceReservation | null {
@@ -3056,26 +2990,13 @@ export function createConversationApplicationOperations(dependencies: Conversati
         return providerWriteLifecycle.markRpcStarted(resourceId);
       },
     };
-    /** 工作树准备前先保留任务身份，重放时优先使用已登记任务。 */
-    const workspaceTask =
-      reservation.taskId && body.workspaceMode === 'worktree'
-        ? ensureProjectConversationTask({ id: reservation.conversationId, projectId: project.id, title: temporaryTitle ?? initialTitle, permissionMode }, displayText || content, attachments)
-        : undefined;
     const executionRoot =
       deliveryWorkspace?.localPath ??
       inheritedWorkspace?.localPath ??
-      (await prepareProjectConversationWorkspace(
-        project,
-        reservation.conversationId,
-        body.workspaceMode,
-        body.worktree,
-        platformMutableState.appShellSettings.taskBranchPrefix,
-        {
-          repositories: dependencies.projectRepositories.listByProject(project.id),
-          sharedPaths: dependencies.projectSharedPaths.listByProject(project.id),
-        },
-        workspaceTask && { taskCode: workspaceTask.taskCode, title: workspaceTask.title === temporaryTitle ? initialTitle : workspaceTask.title },
-      ));
+      (await prepareProjectConversationWorkspace(project, reservation.conversationId, body.workspaceMode, body.worktree, platformMutableState.appShellSettings.taskBranchPrefix, {
+        repositories: dependencies.projectRepositories.listByProject(project.id),
+        sharedPaths: dependencies.projectSharedPaths.listByProject(project.id),
+      }));
     /** 首项目始终使用实际执行目录，普通工作树不能授权回原项目。 */
     const executionRoots = inheritedWorkspace || deliveryWorkspace ? [executionRoot] : [executionRoot, ...(executionProjects?.slice(1).map((target) => target.localPath) ?? [])];
     /** 目录清单保存授权上限；只读和计划模式由运行策略统一禁止写入。 */
@@ -3117,7 +3038,7 @@ export function createConversationApplicationOperations(dependencies: Conversati
     const createRecord: ConversationRepository['create'] = (record) => {
       /** 审查、继承和跨项目会话沿用各自的标题。 */
       const titledRecord = temporaryTitle === undefined ? record : { ...record, title: temporaryTitle, automaticTitle: true };
-      return reservation.taskId && !deliveryWorkspace ? createProjectConversationRecord(titledRecord, displayText || content, attachments) : conversations.create(titledRecord);
+      return conversations.create(titledRecord);
     };
     const nativeOperation = isManagedAgentKind(selectedAgentKind)
       ? await sdkCoordinator(selectedAgentKind).startConversation({
@@ -3299,7 +3220,6 @@ export function createConversationApplicationOperations(dependencies: Conversati
       operationId,
       conversationId,
       submissionId: `conversation_submission_${createHash('sha256').update(`${operationId}\0submission`).digest('hex').slice(0, 24)}`,
-      ...(scope.startsWith('project-conversation:') && isNativeApiRecord(body) && body.createTask === true ? { taskId: `task_${conversationId}` } : {}),
       ...(deliveryTaskId ? { taskId: deliveryTaskId } : {}),
     };
   }

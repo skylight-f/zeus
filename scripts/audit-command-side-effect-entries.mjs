@@ -13,7 +13,6 @@ const slices = [
   slice('conversation-dispatch', ['--require-conversation-dispatch-command-slice'], ['conversationDispatchCommandApplication.ts', 'conversationDispatchCommandRoutes.ts'], ['features/conversations/conversationDispatchCommandClient.ts']),
   slice('integration', ['--require-integration-command-slice'], ['integrationCommandApplication.ts', 'integrationCommandRoutes.ts'], ['features/integrations/integrationCommandClient.ts']),
   slice('settings', ['--require-settings-command-slice'], ['settingsCommandApplication.ts', 'localServerPlatformRoutes.ts'], ['features/settings/settingsCommandClient.ts']),
-  slice('telegram', ['--require-telegram-command-slice'], ['telegramCommandApplication.ts', 'telegramPollingApi.ts'], ['features/telegram/telegramCommandClient.ts']),
   slice('git', ['--require-git-command-slice'], ['gitCommandApplication.ts', 'gitCommandRoutes.ts'], ['features/git/gitCommandClient.ts']),
   slice('workspace-git', ['--require-workspace-git-command-slice'], ['workspaceGitCommandApplication.ts', 'workspaceGitCommandRoutes.ts'], ['features/git/workspaceGitCommandClient.ts']),
   slice('conversation-start', ['--require-conversation-start-create-command-slice'], ['conversationStartCommandApplication.ts', 'conversationStartCommandRoutes.ts'], ['features/conversations/conversationStartCommandClient.ts']),

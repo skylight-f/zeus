@@ -31,7 +31,6 @@ const riskyPackageEffects = new Map([
   ['@astra/ai-runtime', 'process_runtime'],
   ['@astra/git-core', 'git'],
   ['./securityCore.js', 'keychain'],
-  ['./telegramAdapter.js', 'provider_network'],
   ['./releaseCore.js', 'provider_network'],
   ['node:child_process', 'process_runtime'],
   ['node:fs', 'filesystem_workspace'],

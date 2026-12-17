@@ -25,16 +25,6 @@ import { parse, isAbsolute } from 'node:path';
 import type { RuntimeAutoConfirmationPolicy, RuntimeSettingsSnapshot } from './runtimeQueryApplication.js';
 import { SettingsCommandApplicationError } from './settingsCommandApplication.js';
 
-interface TelegramNotificationSettingsSnapshot {
-  enabled: boolean;
-  chatIds: number[];
-  silentMode: boolean;
-}
-
-interface TelegramSecuritySettingsSnapshot {
-  allowedUserIds: number[];
-}
-
 export interface SettingsIdentityCatalog {
   hasProjectId(projectId: string): boolean;
   hasTaskTemplateId(templateId: string): boolean;
@@ -443,8 +433,6 @@ export interface LocalSettingsExportSnapshot {
     appShell: AppShellSettingsSnapshot;
     /** 导出模型、程序路径与受限偏好，不携带可能含凭据的执行文本。 */
     runtime: Pick<RuntimeSettingsSnapshot, 'defaultAdapterId' | 'adapterModels' | 'adapterCliPaths' | 'shell' | 'executionTimeoutSeconds' | 'logRetentionDays' | 'autoConfirmationPolicy'>;
-    telegramNotification: TelegramNotificationSettingsSnapshot;
-    telegramSecurity: TelegramSecuritySettingsSnapshot;
   };
 }
 
@@ -454,8 +442,6 @@ export interface ImportLocalSettingsBody {
     appShell?: UpdateAppShellSettingsBody;
     /** 脱敏快照省略的执行配置保留本机已有值。 */
     runtime?: Partial<RuntimeSettingsSnapshot>;
-    telegramNotification?: TelegramNotificationSettingsSnapshot;
-    telegramSecurity?: TelegramSecuritySettingsSnapshot;
   };
 }
 

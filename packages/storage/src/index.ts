@@ -48,7 +48,7 @@ import {
   restoreSelfMessageBodies,
 } from './messageAssistantStore.js';
 export * from './messageAssistantStore.js';
-import { migrateImSchema, migrateImWechatSchema } from './imStore.js';
+import { migrateImModelSchema, migrateImSchema, migrateImWechatSchema } from './imStore.js';
 import { migrateDigitalEmployeeStageHandoffSchema } from './digitalEmployeeStageHandoffMigration.js';
 import { migrateDigitalEmployeeLegacyRetirement } from './digitalEmployeeLegacyRetirementMigration.js';
 import { migrateConversationExpertSchema } from './conversationExpertStore.js';
@@ -1056,6 +1056,7 @@ export async function createAstraDatabase(filePath: string, options: CreateAstra
     migrateDigitalEmployeeSchema(astraDb);
     migrateImSchema(astraDb);
     migrateImWechatSchema(astraDb);
+    migrateImModelSchema(astraDb);
     migrateMessageAssistant(astraDb);
     migrateMessageAnalysis(astraDb);
     migrateMessageReplies(astraDb);

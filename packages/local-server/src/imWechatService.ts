@@ -39,7 +39,17 @@ import {
   type WechatInboundMessage,
   type WechatMediaRef,
 } from './wechatAdapter.js';
-import { imError, stableIdentity, type ImConversationOutboundItem, type ImConversationOutboundResource, type ImDownloadedAttachment, type ImTelegramBridgeOperations, type ImTelegramPresetSnapshot } from './imTelegramService.js';
+import {
+  imError,
+  stableIdentity,
+  type ImConversationOutboundItem,
+  type ImConversationOutboundResource,
+  type ImDownloadedAttachment,
+  type ImModelAgentKind,
+  type ImModelOption,
+  type ImTelegramBridgeOperations,
+  type ImTelegramPresetSnapshot,
+} from './imTelegramService.js';
 import { telegramChildOperation, TelegramCommandApplication, telegramCommandTypes } from './telegramCommandApplication.js';
 
 const interactionLifetimeMs = 10 * 60 * 1_000;
@@ -57,7 +67,9 @@ type WechatPendingTextAction =
   | { kind: 'request_user_input'; conversationId: string; requestId: string; questionId: string; questionIndex: number }
   | { kind: 'plan_decision'; conversationId: string; planId: string; expectedRevision: number }
   | { kind: 'plan_refinement'; conversationId: string; planId: string; expectedRevision: number }
-  | { kind: 'conversation_switch'; conversationIds: string[]; createdAt: number };
+  | { kind: 'conversation_switch'; conversationIds: string[]; createdAt: number }
+  | { kind: 'project_switch'; projectIds: string[]; createdAt: number }
+  | { kind: 'model_switch'; modelRefs: string[]; createdAt: number };
 
 interface ImInteractionDraft {
   requestId: string;
@@ -80,7 +92,7 @@ interface WechatLoginSession {
 }
 
 interface WechatParsedCommand {
-  name: 'start' | 'help' | 'new' | 'conversations' | 'steer' | 'stop' | 'continue' | 'tasks' | 'task';
+  name: 'start' | 'help' | 'new' | 'conversations' | 'steer' | 'stop' | 'continue' | 'tasks' | 'task' | 'project' | 'model';
   rest: string;
 }
 
@@ -113,7 +125,11 @@ export class ImWechatService {
       secretStore: SecretStore;
       telegramCommands: TelegramCommandApplication;
       projects: { getById(id: string): AstraProjectRecord | undefined; list(): AstraProjectRecord[] };
-      digitalEmployees: { getById(id: string): DigitalEmployeeRecord | undefined; listByProject(projectId: string): DigitalEmployeeRecord[] };
+      digitalEmployees: {
+        getById(id: string): DigitalEmployeeRecord | undefined;
+        listSelectableByProject(projectId: string): DigitalEmployeeRecord[];
+        ensureProjectEmployee(projectId: string, employeeId: string): DigitalEmployeeRecord;
+      };
       operations: ImTelegramBridgeOperations;
       conversationAttachmentRoot?: string;
       taskAttachmentRoot?: string;
@@ -196,7 +212,7 @@ export class ImWechatService {
       presets: [
         { ref: { kind: 'zeus_default', digitalEmployeeId: null }, name: this.text('使用 Astra 默认配置', 'Use Astra defaults') },
         ...this.options.digitalEmployees
-          .listByProject(project.id)
+          .listSelectableByProject(project.id)
           .filter((employee) => employee.enabled)
           .map((employee) => ({ ref: { kind: 'digital_employee' as const, digitalEmployeeId: employee.id }, name: employee.name })),
       ],
@@ -211,7 +227,7 @@ export class ImWechatService {
     if (this.options.repository.getConnectionByChannel('wechat')) throw imError('ASTRA_IM_CONNECTION_EXISTS', '微信已有接入；请先移除现有连接。', 409);
     const project = this.options.projects.getById(input.projectId);
     if (!project) throw imError('ASTRA_IM_PROJECT_NOT_FOUND', '所选 Astra 项目不存在或不可用。', 404);
-    this.resolvePreset(project.id, input.agentPreset);
+    const agentPreset = this.bindPreset(project.id, input.agentPreset);
     this.cancelLogin();
     let qr: { qrcode: string; qrUrl: string };
     try {
@@ -229,7 +245,7 @@ export class ImWechatService {
       message: null,
       expiresAt: now.getTime() + wechatLoginLifetimeMs,
       projectId: project.id,
-      agentPreset: input.agentPreset,
+      agentPreset,
       operationIdentity: input.operationIdentity,
       createdAt: now.getTime(),
       controller: new AbortController(),
@@ -406,16 +422,46 @@ export class ImWechatService {
     }
   }
 
-  async update(connectionId: string, input: { expectedRevision: number; agentPreset?: ImAgentPresetRef; remoteApprovalEnabled?: boolean }): Promise<ImConnectionSnapshot> {
+  async update(
+    connectionId: string,
+    input: { expectedRevision: number; projectId?: string; agentPreset?: ImAgentPresetRef; modelRef?: string | null; modelAgentKind?: ImModelAgentKind | null; remoteApprovalEnabled?: boolean },
+  ): Promise<ImConnectionSnapshot> {
     const connection = this.requireConnection(connectionId);
-    if (input.agentPreset) this.resolvePreset(connection.projectId, input.agentPreset);
-    const updated = this.options.repository.updateConnectionConfig(connectionId, { ...input, now: this.nowIso() });
+    const projectId = input.projectId ?? connection.projectId;
+    const project = this.options.projects.getById(projectId);
+    if (!project) throw imError('ASTRA_IM_PROJECT_NOT_FOUND', '所选 Astra 项目不存在或不可用。', 404);
+    const projectChanged = projectId !== connection.projectId;
+    const modelChanged = input.modelRef !== undefined || input.modelAgentKind !== undefined;
+    const requestedPreset = input.agentPreset ?? (projectChanged ? ({ kind: 'zeus_default', digitalEmployeeId: null } satisfies ImAgentPresetRef) : undefined);
+    const agentPreset = requestedPreset ? this.bindPreset(projectId, requestedPreset) : undefined;
+    const updated = this.options.repository.updateConnectionConfig(connectionId, {
+      ...input,
+      ...(projectId !== connection.projectId ? { projectId } : {}),
+      ...(agentPreset ? { agentPreset } : {}),
+      now: this.nowIso(),
+    });
     if (!updated) throw imError('ASTRA_IM_CONNECTION_REVISION_CONFLICT', '连接配置已变化，请刷新后重试。', 409);
+    if (projectChanged) {
+      this.pendingTextActions.clear();
+      this.interactionDrafts.clear();
+      if (this.activeConnectionId === connectionId) {
+        this.watchedProjectId = updated.projectId;
+        this.watchedConversationId = undefined;
+      }
+    }
     this.options.repository.appendLog({
       connectionId,
       level: 'info',
       event: 'connection.updated',
-      message: input.remoteApprovalEnabled === true ? '用户已明确开启微信远程审批。' : input.remoteApprovalEnabled === false ? '微信远程审批已关闭。' : 'Agent Preset 已更新；只影响之后创建的会话和任务推送。',
+      message: projectChanged
+        ? '绑定项目已更新；已解除原会话绑定并重置默认智能体配置，将用于之后新建的会话和任务。'
+        : modelChanged
+          ? '微信会话默认模型已更新。'
+          : input.remoteApprovalEnabled === true
+            ? '用户已明确开启微信远程审批。'
+            : input.remoteApprovalEnabled === false
+              ? '微信远程审批已关闭。'
+              : 'Agent Preset 已更新；只影响之后创建的会话和任务推送。',
       now: this.nowIso(),
     });
     await this.options.save();
@@ -635,6 +681,110 @@ export class ImWechatService {
     }
   }
 
+  private async handleProjectCommand(connection: ImConnectionRecord, endpoint: ImTrustedEndpointRecord, command: WechatParsedCommand, operationIdentity: string): Promise<void> {
+    const projects = this.options.projects.list();
+    if (command.rest) {
+      const index = Number(command.rest);
+      const project = Number.isSafeInteger(index) ? projects[index - 1] : undefined;
+      if (!project) throw imError('ASTRA_IM_PROJECT_CHOICE_INVALID', '请回复项目列表中的序号，或发送 /project 查看列表。', 400);
+      await this.switchProject(connection, endpoint, project, operationIdentity);
+      return;
+    }
+    if (projects.length === 0) {
+      await this.sendTracked(connection, endpoint.providerChatId, this.text('当前没有可切换的项目。', 'No projects are available to switch to.'), `${operationIdentity}:project-list-empty`);
+      return;
+    }
+    this.pendingTextActions.set(endpoint.id, { kind: 'project_switch', projectIds: projects.map((project) => project.id), createdAt: Date.now() });
+    const current = this.options.projects.getById(connection.projectId)?.name ?? connection.projectId;
+    const lines = projects.map((project, index) => `${index + 1}. ${project.name}${project.id === connection.projectId ? this.text('（当前）', ' (current)') : ''}`);
+    await this.sendTracked(
+      connection,
+      endpoint.providerChatId,
+      [
+        this.text(`当前绑定项目：${current}`, `Bound project: ${current}`),
+        '',
+        this.text('请回复序号切换项目。切换后会解除当前会话绑定并重置智能体配置：', 'Reply with a number to switch projects. This clears the current conversation binding and resets agent settings:'),
+        ...lines,
+      ].join('\n'),
+      `${operationIdentity}:project-list`,
+    );
+  }
+
+  private async switchProject(connection: ImConnectionRecord, endpoint: ImTrustedEndpointRecord, project: { id: string; name: string }, operationIdentity: string): Promise<void> {
+    if (project.id === connection.projectId) {
+      await this.sendTracked(connection, endpoint.providerChatId, this.text(`当前已经绑定项目「${project.name}」。`, `Already bound to project “${project.name}”.`), `${operationIdentity}:project-unchanged`);
+      return;
+    }
+    await this.update(connection.id, { expectedRevision: connection.revision, projectId: project.id });
+    this.pendingTextActions.clear();
+    await this.sendTracked(
+      connection,
+      endpoint.providerChatId,
+      this.text(
+        `已切换到项目「${project.name}」。当前会话绑定已解除，智能体配置已重置为 Astra 默认配置。发送消息即可开始新对话。`,
+        `Switched to project “${project.name}”. The current conversation binding was cleared and agent settings were reset to Astra defaults. Send a message to start a new conversation.`,
+      ),
+      `${operationIdentity}:project-switched`,
+    );
+  }
+
+  private async handleModelCommand(connection: ImConnectionRecord, endpoint: ImTrustedEndpointRecord, command: WechatParsedCommand, operationIdentity: string): Promise<void> {
+    const options = await this.options.operations.readModelOptions(connection.projectId);
+    const models = options.models;
+    const defaultModel = options.preferredModel ? (models.find((model) => model.ref === options.preferredModel) ?? null) : null;
+    if (command.rest) {
+      const value = command.rest.trim();
+      if (value.toLowerCase() === 'default' || value === '默认') {
+        await this.switchModel(connection, endpoint, defaultModel, operationIdentity, true);
+        return;
+      }
+      const index = Number(value);
+      const model = Number.isSafeInteger(index) ? models[index - 1] : models.find((candidate) => candidate.ref === value || candidate.name.toLowerCase() === value.toLowerCase());
+      if (!model) throw imError('ASTRA_IM_MODEL_CHOICE_INVALID', '请回复模型列表中的序号，或发送 /model 查看可用模型。', 400);
+      await this.switchModel(connection, endpoint, model, operationIdentity, false);
+      return;
+    }
+    if (models.length === 0) {
+      await this.sendTracked(connection, endpoint.providerChatId, this.text('当前项目没有可用模型。', 'No models are available for the current project.'), `${operationIdentity}:model-list-empty`);
+      return;
+    }
+    this.pendingTextActions.set(endpoint.id, { kind: 'model_switch', modelRefs: models.map((model) => model.ref), createdAt: Date.now() });
+    const current = connection.modelRef ? (models.find((model) => model.ref === connection.modelRef)?.name ?? connection.modelRef) : (defaultModel?.name ?? this.text('Astra 默认模型', 'Astra default model'));
+    const lines = models.map((model, index) => {
+      const marker = model.ref === connection.modelRef ? this.text('（当前）', ' (current)') : !connection.modelRef && model.ref === defaultModel?.ref ? this.text('（默认）', ' (default)') : '';
+      return `${index + 1}. ${this.modelLabel(model)}${marker}`;
+    });
+    await this.sendTracked(
+      connection,
+      endpoint.providerChatId,
+      [
+        this.text(`当前模型：${current}`, `Current model: ${current}`),
+        '',
+        this.text('请回复序号切换模型；发送 /model default 恢复默认模型：', 'Reply with a number to switch models; send /model default to restore the default model:'),
+        ...lines,
+      ].join('\n'),
+      `${operationIdentity}:model-list`,
+    );
+  }
+
+  private async switchModel(connection: ImConnectionRecord, endpoint: ImTrustedEndpointRecord, model: ImModelOption | null, operationIdentity: string, restoreDefault: boolean): Promise<void> {
+    await this.update(connection.id, { expectedRevision: connection.revision, modelRef: model?.ref ?? null, modelAgentKind: model?.agentKind ?? null });
+    this.pendingTextActions.delete(endpoint.id);
+    const label = model ? this.modelLabel(model) : this.text('Astra 默认模型', 'Astra default model');
+    await this.sendTracked(
+      connection,
+      endpoint.providerChatId,
+      restoreDefault
+        ? this.text(`已恢复默认模型「${label}」。之后新建的对话、任务和当前对话的下一条消息都会使用该模型。`, `Restored the default model “${label}”. New conversations, tasks, and the next message in the current conversation will use it.`)
+        : this.text(`已切换模型为「${label}」。之后新建的对话、任务和当前对话的下一条消息都会使用该模型。`, `Switched to model “${label}”. New conversations, tasks, and the next message in the current conversation will use it.`),
+      `${operationIdentity}:model-selected`,
+    );
+  }
+
+  private modelLabel(model: ImModelOption): string {
+    return model.sourceName && model.sourceName !== model.name ? `${model.name} · ${model.sourceName}` : model.name;
+  }
+
   private async handleTrustedMessage(connection: ImConnectionRecord, endpoint: ImTrustedEndpointRecord, message: WechatInboundMessage, operationIdentity: string): Promise<void> {
     const text = inboundText(message);
     const command = parseImCommand(text);
@@ -643,14 +793,13 @@ export class ImWechatService {
       this.clearPendingAction(connection, endpoint, pending);
     }
     if (!command && pending) {
-      if (pending.kind === 'conversation_switch' && !/^\d+$/u.test(text.trim())) {
+      if ((pending.kind === 'conversation_switch' || pending.kind === 'project_switch' || pending.kind === 'model_switch') && !/^\d+$/u.test(text.trim())) {
         this.pendingTextActions.delete(endpoint.id);
       } else {
         await this.handlePendingTextAction(connection, endpoint, message, pending, operationIdentity);
         return;
       }
     }
-    const preset = this.resolvePreset(connection.projectId, connection.agentPreset, connection.id);
     if (command?.name === 'start') {
       await this.sendTracked(connection, endpoint.providerChatId, this.startViewText(connection, endpoint), `${operationIdentity}:start`);
       return;
@@ -659,6 +808,15 @@ export class ImWechatService {
       await this.sendTracked(connection, endpoint.providerChatId, helpText(this.options.language?.() ?? 'zh-CN'), `${operationIdentity}:help`);
       return;
     }
+    if (command?.name === 'project') {
+      await this.handleProjectCommand(connection, endpoint, command, operationIdentity);
+      return;
+    }
+    if (command?.name === 'model') {
+      await this.handleModelCommand(connection, endpoint, command, operationIdentity);
+      return;
+    }
+    const preset = this.resolvePreset(connection);
     if (command?.name === 'new') {
       this.options.repository.clearBinding(connection.id, endpoint.id);
       if (!command.rest) {
@@ -791,6 +949,34 @@ export class ImWechatService {
       await this.sendTracked(connection, endpoint.providerChatId, this.text(`已切换到“${conversation.title}”。`, `Switched to “${conversation.title}”.`), `${operationIdentity}:switched`);
       return;
     }
+    if (pending.kind === 'project_switch') {
+      if (Date.now() - pending.createdAt > interactionLifetimeMs) {
+        this.pendingTextActions.delete(endpoint.id);
+        throw imError('ASTRA_IM_PROJECT_LIST_EXPIRED', '项目列表已过期，请重新发送 /project。', 409);
+      }
+      const index = Number(text);
+      const projectId = Number.isSafeInteger(index) ? pending.projectIds[index - 1] : undefined;
+      const project = projectId ? this.options.projects.getById(projectId) : undefined;
+      if (!project) throw imError('ASTRA_IM_PROJECT_CHOICE_INVALID', '请回复项目列表中的序号。', 400);
+      this.pendingTextActions.delete(endpoint.id);
+      await this.switchProject(connection, endpoint, project, operationIdentity);
+      return;
+    }
+    if (pending.kind === 'model_switch') {
+      if (Date.now() - pending.createdAt > interactionLifetimeMs) {
+        this.pendingTextActions.delete(endpoint.id);
+        throw imError('ASTRA_IM_MODEL_LIST_EXPIRED', '模型列表已过期，请重新发送 /model。', 409);
+      }
+      const index = Number(text);
+      const modelRef = Number.isSafeInteger(index) ? pending.modelRefs[index - 1] : undefined;
+      if (!modelRef) throw imError('ASTRA_IM_MODEL_CHOICE_INVALID', '请回复模型列表中的序号。', 400);
+      this.pendingTextActions.delete(endpoint.id);
+      const options = await this.options.operations.readModelOptions(connection.projectId);
+      const model = options.models.find((candidate) => candidate.ref === modelRef);
+      if (!model) throw imError('ASTRA_IM_MODEL_UNAVAILABLE', '目标模型已不可用，请重新发送 /model。', 409);
+      await this.switchModel(connection, endpoint, model, operationIdentity, false);
+      return;
+    }
     if (!text) throw imError('ASTRA_IM_INTERACTION_TEXT_REQUIRED', '该交互需要非空文本输入。', 400);
     if (pending.kind === 'approval') {
       const request = this.options.operations.getPendingRequest({ projectId: connection.projectId, conversationId: pending.conversationId, requestId: pending.requestId });
@@ -904,7 +1090,15 @@ export class ImWechatService {
       throw imError('ASTRA_IM_CONVERSATION_UNAVAILABLE', '当前绑定会话已不可用；已清除绑定，请重新发送消息创建会话。', 409);
     }
     const attachments = await this.downloadAttachments(connection, message, operationIdentity);
-    await this.options.operations.sendConversationMessage({ projectId: connection.projectId, conversationId: conversation.id, content, attachments, delivery, operationIdentity });
+    await this.options.operations.sendConversationMessage({
+      projectId: connection.projectId,
+      conversationId: conversation.id,
+      content,
+      attachments,
+      delivery,
+      ...(delivery === 'queue' && connection.modelRef ? { model: connection.modelRef } : {}),
+      operationIdentity,
+    });
     await this.sendTracked(
       connection,
       endpoint.providerChatId,
@@ -1407,6 +1601,7 @@ export class ImWechatService {
       content,
       attachments: this.options.operations.readTaskAttachments(task),
       delivery: 'queue',
+      ...(connection.modelRef ? { model: connection.modelRef } : {}),
       operationIdentity,
     });
     const latestTaskEvent = this.options.operations.readTaskNotifications({ projectId: connection.projectId, taskId: task.id, afterSequence: 0 }).at(-1);
@@ -1474,12 +1669,30 @@ export class ImWechatService {
     return downloaded;
   }
 
-  private resolvePreset(projectId: string, ref: ImAgentPresetRef, connectionId?: string): ImTelegramPresetSnapshot {
+  private bindPreset(projectId: string, ref: ImAgentPresetRef): ImAgentPresetRef {
+    if (ref.kind === 'zeus_default') return ref;
+    let employee: DigitalEmployeeRecord;
+    try {
+      employee = this.options.digitalEmployees.ensureProjectEmployee(projectId, ref.digitalEmployeeId);
+    } catch (error) {
+      if (errorCode(error) === 'ASTRA_DIGITAL_EMPLOYEE_GLOBAL_UNAVAILABLE') {
+        throw imError('ASTRA_IM_AGENT_PRESET_UNAVAILABLE', '所选数字员工不可用或不属于该项目，请在 Astra 桌面端重新选择。', 409);
+      }
+      throw error;
+    }
+    if (!employee.enabled || employee.projectId !== projectId) {
+      throw imError('ASTRA_IM_AGENT_PRESET_UNAVAILABLE', '绑定的数字员工已停用、删除或不属于该项目，请在 Astra 桌面端重新选择。', 409);
+    }
+    return { kind: 'digital_employee', digitalEmployeeId: employee.id };
+  }
+
+  private resolvePreset(connection: ImConnectionRecord): ImTelegramPresetSnapshot {
+    const ref = connection.agentPreset;
     const preset: ImTelegramPresetSnapshot = {
       ref,
       name: this.text('使用 Astra 默认配置', 'Use Astra defaults'),
-      agentKind: 'codex',
-      model: null,
+      agentKind: isImModelAgentKind(connection.modelAgentKind) ? connection.modelAgentKind : 'codex',
+      model: connection.modelRef,
       reasoningEffort: null,
       permissionMode: 'auto',
       workMode: 'default',
@@ -1489,8 +1702,8 @@ export class ImWechatService {
     };
     if (ref.kind === 'zeus_default') return preset;
     const employee = this.options.digitalEmployees.getById(ref.digitalEmployeeId);
-    if (!employee || employee.projectId !== projectId || !employee.enabled) {
-      if (connectionId) this.options.repository.markPresetUnavailable(connectionId, this.nowIso());
+    if (!employee || employee.projectId !== connection.projectId || !employee.enabled) {
+      this.options.repository.markPresetUnavailable(connection.id, this.nowIso());
       throw imError('ASTRA_IM_AGENT_PRESET_UNAVAILABLE', '绑定的数字员工已停用、删除或不属于该项目，请在 Astra 桌面端重新选择。', 409);
     }
     return { ...preset, name: employee.name, prompt: employee.prompt };
@@ -1620,7 +1833,7 @@ function parseImCommand(text: string): WechatParsedCommand | null {
   if (!trimmed.startsWith('/')) return null;
   const [raw = '', ...parts] = trimmed.split(/\s+/u);
   const name = raw.slice(1).split('@')[0]?.toLowerCase();
-  if (!name || !['start', 'help', 'new', 'conversations', 'steer', 'stop', 'continue', 'tasks', 'task'].includes(name)) throw imError('ASTRA_IM_COMMAND_UNSUPPORTED', '未知 IM 命令。发送 /help 查看可用命令。', 400);
+  if (!name || !['start', 'help', 'new', 'conversations', 'steer', 'stop', 'continue', 'tasks', 'task', 'project', 'model'].includes(name)) throw imError('ASTRA_IM_COMMAND_UNSUPPORTED', '未知 IM 命令。发送 /help 查看可用命令。', 400);
   return { name: name as WechatParsedCommand['name'], rest: parts.join(' ').trim() };
 }
 
@@ -1634,6 +1847,8 @@ function helpText(language: UserFacingErrorLanguage): string {
     imText(language, '/start — 查看连接和当前对话', '/start — Show the connection and current conversation'),
     imText(language, '/new [消息] — 开始新对话', '/new [message] — Start a new conversation'),
     imText(language, '/conversations — 切换项目对话', '/conversations — Switch project conversations'),
+    imText(language, '/project [序号] — 查看或切换绑定项目', '/project [number] — Show or switch the bound project'),
+    imText(language, '/model [序号|default] — 查看或切换模型', '/model [number|default] — Show or switch the model'),
     imText(language, '/steer <消息> — 补充当前请求', '/steer <message> — Add instructions to the current request'),
     imText(language, '/stop — 停止当前处理', '/stop — Stop the current work'),
     imText(language, '/continue — 检查并恢复当前对话', '/continue — Check and restore the current conversation'),
@@ -1872,6 +2087,10 @@ function isUserVisibleTaskNotification(eventType: string): boolean {
 
 function boundedError(error: unknown, redactor: (value: string) => { text: string }): string {
   return redactor(error instanceof Error ? error.message : String(error)).text.slice(0, 2_048);
+}
+
+function isImModelAgentKind(value: string | null | undefined): value is ImModelAgentKind {
+  return value === 'codex' || value === 'pi' || value === 'copilot' || value === 'antigravity' || value === 'codebuddy';
 }
 
 function errorCode(error: unknown): string {

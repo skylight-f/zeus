@@ -655,6 +655,22 @@ export class DigitalEmployeeRepository {
       .map((row) => this.resolveRow(row));
   }
 
+  /** 智能体选择同时包含项目已绑定员工与尚未绑定的全局员工。 */
+  listSelectableByProject(projectId: string): DigitalEmployeeRecord[] {
+    const global = new DigitalEmployeeTemplateRepository(this.db)
+      .list()
+      .filter((template) => !template.builtIn)
+      .flatMap((template) => this.previewProjectEmployee(projectId, template.id) ?? []);
+    const seen = new Set<string>();
+    return [...this.listByProject(projectId), ...global]
+      .filter((employee) => {
+        if (!employee.enabled || seen.has(employee.id)) return false;
+        seen.add(employee.id);
+        return true;
+      })
+      .sort((left, right) => left.name.localeCompare(right.name, 'zh-CN'));
+  }
+
   listEnabled(): DigitalEmployeeRecord[] {
     return this.db.select<DigitalEmployeeRow>(`SELECT * FROM digital_employees WHERE deleted_at IS NULL ORDER BY project_id ASC, created_at ASC`).map((row) => this.resolveRow(row));
   }

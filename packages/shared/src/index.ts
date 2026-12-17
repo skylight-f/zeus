@@ -368,7 +368,6 @@ export enum AstraEventKind {
   RuntimeUpdated = 'astra.runtime.updated',
   TerminalOutput = 'astra.terminal.output',
   GitUpdated = 'astra.git.updated',
-  TelegramUpdated = 'astra.telegram.updated',
   SecurityWarning = 'astra.security.warning',
 }
 

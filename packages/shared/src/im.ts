@@ -1,5 +1,5 @@
-/** 渠道目录；当前 Telegram 与微信具有可用适配器，其余条目仅用于统一入口展示。 */
-export const imChannelIds = ['wechat', 'feishu', 'dingtalk', 'wecom', 'qq', 'slack', 'telegram', 'discord', 'whatsapp', 'ai_office'] as const;
+/** 渠道目录；微信具有可用适配器，Telegram 保留仅为兼容历史数据，其余条目仅用于统一入口展示。 */
+export const imChannelIds = ['wechat', 'feishu', 'dingtalk', 'wecom', 'qq', 'slack', 'discord', 'whatsapp', 'ai_office'] as const;
 export type ImChannelId = (typeof imChannelIds)[number];
 
 export type ImChannelAvailability = 'available' | 'unsupported';
@@ -68,18 +68,11 @@ export interface ImTelegramConnectionLogEntry {
 export interface ImSettingsSnapshot {
   channels: ImChannelSnapshot[];
   connections: ImConnectionSnapshot[];
-  legacyTelegramTokenPending?: boolean;
-}
-
-export interface CreateTelegramImConnectionInput {
-  projectId: string;
-  agentPreset: ImAgentPresetRef;
-  botToken?: string;
-  useLegacyToken?: boolean;
 }
 
 export interface UpdateTelegramImConnectionInput {
   expectedRevision: number;
+  projectId?: string;
   agentPreset?: ImAgentPresetRef;
   remoteApprovalEnabled?: boolean;
 }
@@ -96,11 +89,6 @@ export interface ImWechatLoginSessionSnapshot {
 export interface CreateWechatImConnectionInput {
   projectId: string;
   agentPreset: ImAgentPresetRef;
-}
-
-export interface ImTelegramConnectionCreated {
-  connection: ImConnectionSnapshot;
-  pairing: ImPairingSessionSnapshot;
 }
 
 export const imAttachmentLimits = Object.freeze({

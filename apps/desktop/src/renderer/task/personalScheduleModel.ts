@@ -156,21 +156,10 @@ export function buildScheduleItems(
 export function workFor(item: ScheduleItem, data: ScheduleData): Work[] {
   return data.entries[item.id]?.work ?? [{ project: '', hours: {} }];
 }
-export function sumHours(work: Work[], first = -Infinity, last = Infinity) {
-  return work.reduce((sum, w) => sum + Object.entries(w.hours).reduce((n, [d, h]) => n + (+d >= first && +d <= last ? h : 0), 0), 0);
-}
 export function span(work: Work[]) {
   const planned = work.filter((w) => w.start != null && w.end != null);
   if (!planned.length) return null;
   return { start: Math.min(...planned.map((w) => w.start!)), end: Math.max(...planned.map((w) => w.end!)) };
-}
-export function loadDays(items: ScheduleItem[], data: ScheduleData) {
-  const hours = new Map<number, number>();
-  for (const item of items) {
-    if (data.ignored[item.group]) continue;
-    for (const w of workFor(item, data)) for (const [key, h] of Object.entries(w.hours)) hours.set(+key, (hours.get(+key) ?? 0) + h);
-  }
-  return hours;
 }
 export function setHours(w: Work, day: number, value: number, from?: number): Work {
   const hours = { ...w.hours };

@@ -324,7 +324,6 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
       parameters: patch.parameters ?? existing.parameters,
       timeoutSeconds: patch.timeoutSeconds ?? existing.timeoutSeconds,
       enabled: patch.enabled ?? existing.enabled,
-      telegramEnabled: patch.telegramEnabled ?? existing.telegramEnabled,
       riskFlags: patch.riskFlags ?? existing.riskFlags,
     });
     if (!input) return invalidDefinition(reply, [{ field: 'body', message: '命令定义格式无效。' }]);
@@ -428,7 +427,7 @@ export function createCommandCenter(options: CommandCenterOptions): CommandCente
     const parameters = normalizeCommandRunParameters(command.parameters, parsed.input.parameters ?? {});
     if ('issues' in parameters) return reply.code(400).send({ error: 'ASTRA_INVALID_COMMAND_PARAMETERS', message: 'Command parameters are invalid', issues: parameters.issues });
     const riskLevel = commandNeedsHighRiskConfirmation(command.riskFlags) ? 'high' : 'normal';
-    const trigger = parsed.input.trigger === 'telegram' ? 'telegram' : 'desktop';
+    const trigger = 'desktop' as const;
     const parameterSnapshot = nonSensitiveParameterSnapshot(command.parameters, parameters.values);
     const createdAt = now();
     const confirmation: StoredCommandConfirmation = {
@@ -1255,7 +1254,6 @@ function normalizeDefinitionInput(input: CommandDefinitionInput | undefined): Co
   if (input.parameters !== undefined && (!Array.isArray(input.parameters) || !input.parameters.every(isCommandParameterDefinition))) return null;
   if (input.timeoutSeconds !== undefined && typeof input.timeoutSeconds !== 'number') return null;
   if (input.enabled !== undefined && typeof input.enabled !== 'boolean') return null;
-  if (input.telegramEnabled !== undefined && typeof input.telegramEnabled !== 'boolean') return null;
   if (input.riskFlags !== undefined && (!input.riskFlags || typeof input.riskFlags !== 'object' || Array.isArray(input.riskFlags))) return null;
   for (const key of ['gitWrite', 'outsideProjectWrite', 'externalServiceWrite'] as const) {
     if (input.riskFlags?.[key] !== undefined && typeof input.riskFlags[key] !== 'boolean') return null;
@@ -1270,7 +1268,6 @@ function normalizeDefinitionInput(input: CommandDefinitionInput | undefined): Co
     parameters: input.parameters ?? [],
     timeoutSeconds: input.timeoutSeconds ?? 300,
     enabled: input.enabled ?? true,
-    telegramEnabled: input.telegramEnabled ?? false,
     riskFlags: { ...defaultCommandRiskFlags, ...(input.riskFlags ?? {}) },
   };
 }
@@ -1373,7 +1370,6 @@ function definitionAuditPayload(definition: CommandDefinition): Record<string, u
     aliases: definition.aliases,
     revision: definition.revision,
     enabled: definition.enabled,
-    telegramEnabled: definition.telegramEnabled,
     timeoutSeconds: definition.timeoutSeconds,
     parameterKeys: definition.parameters.map((parameter) => parameter.key),
     riskFlags: definition.riskFlags,

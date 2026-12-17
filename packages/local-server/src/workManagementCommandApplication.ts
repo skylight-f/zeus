@@ -1,6 +1,6 @@
 import { userFacingErrorCause, type UserFacingErrorCause } from '@astra/shared';
 import { createHash } from 'node:crypto';
-import { canonicalCommandInputJson, CommandEnvelopeError, commandEnvelopeSchemaGeneration, parseCommandEnvelope, type CommandEnvelope, type CommandScopeKind } from '@astra/shared';
+import { canonicalCommandInputJson, CommandEnvelopeError, parseCommandEnvelope, type CommandEnvelope, type CommandScopeKind } from '@astra/shared';
 import { CommandDeliveryRepository, CommandDeliveryStoreError, type CommandDeliveryOutcome, type CommandDeliveryReceiptRecord, type CommandOutboxRecord, type AstraDatabase } from '@astra/storage';
 import { createCommandValidation } from './commandApplicationPrimitives.js';
 
@@ -106,20 +106,6 @@ export const workManagementCommandTypes = {
 
 export type WorkManagementCommandType = (typeof workManagementCommandTypes)[keyof typeof workManagementCommandTypes];
 export type WorkManagementCommandPayload = { operationIdentity: string; inputSha256: string };
-
-export const workManagementChildEffectCommandTypes = {
-  taskStatusTelegramNotify: 'work_management.task.status.telegram_notify',
-} as const;
-
-export interface TaskStatusTelegramEffectInput {
-  taskId: string;
-  status: string;
-}
-
-export interface PreparedTaskStatusTelegramEffect {
-  parsed: ParsedWorkManagementMutation<TaskStatusTelegramEffectInput>;
-  externalOperationId: string;
-}
 
 export interface WorkManagementMutationRequest<TInput extends object> {
   command: CommandEnvelope<WorkManagementCommandPayload>;
@@ -237,85 +223,6 @@ export class WorkManagementCommandApplication {
       replayed: !delivery.created,
       result: resolved,
     };
-  }
-
-  /**
-   * Task status 是 Core 事实，Telegram 是从该事实派生的可恢复外部效果。子命令必须在父 Core
-   * transaction 内准备；提交后的 dispatcher 才允许设置 write marker 并访问 Telegram。
-   */
-  enqueueTaskStatusTelegramEffectInCurrentTransaction(input: { parent: ParsedWorkManagementMutation<object>; taskId: string; status: string }): PreparedTaskStatusTelegramEffect {
-    const taskId = boundedIdentity(input.taskId, 'taskStatusTelegram.taskId');
-    const status = boundedTaskStatus(input.status);
-    const effectInput = { taskId, status };
-    const inputSha256 = workManagementInputSha256(effectInput);
-    const childDigest = createHash('sha256').update(`${input.parent.command.commandId}\0${input.parent.operationIdentity}\0${taskId}\0${status}`).digest('hex');
-    const operationIdentity = `task-status-telegram:${status}:${childDigest}`;
-    const command: CommandEnvelope<WorkManagementCommandPayload> = {
-      schemaGeneration: commandEnvelopeSchemaGeneration,
-      commandId: `command_work_management_child_${childDigest}`,
-      commandType: workManagementChildEffectCommandTypes.taskStatusTelegramNotify,
-      actor: input.parent.command.actor,
-      scope: { kind: 'task', id: taskId },
-      expectedRevision: null,
-      idempotencyKey: `${workManagementChildEffectCommandTypes.taskStatusTelegramNotify}:${childDigest}`,
-      issuedAt: input.parent.command.issuedAt,
-      payload: { operationIdentity, inputSha256 },
-    };
-    const parsed: ParsedWorkManagementMutation<TaskStatusTelegramEffectInput> = {
-      command,
-      input: effectInput,
-      inputSha256,
-      operationIdentity,
-    };
-    const externalOperationId = `task-status-telegram:${childDigest}`;
-    this.options.deliveries.acceptAndPrepareInCurrentTransaction({
-      envelope: command,
-      requestSha256: inputSha256,
-      destinationKind: 'external_operation',
-      destinationId: workManagementTelegramDestinationId,
-      resourceId: taskId,
-      externalOperationId,
-      occurredAt: this.options.now().toISOString(),
-    });
-    return { parsed, externalOperationId };
-  }
-
-  listPreparedTaskStatusTelegramEffects(afterCommandId: string | null = null, limit = 256): PreparedTaskStatusTelegramEffect[] {
-    return this.options.deliveries.listPreparedExternalByDestination(workManagementTelegramDestinationId, afterCommandId, limit).flatMap((snapshot) => {
-      const latest = snapshot.attempts.at(-1);
-      if (
-        snapshot.inbox.commandType !== workManagementChildEffectCommandTypes.taskStatusTelegramNotify ||
-        latest?.destinationKind !== 'external_operation' ||
-        latest.destinationId !== workManagementTelegramDestinationId ||
-        latest.state !== 'prepared' ||
-        !latest.externalOperationId
-      ) {
-        return [];
-      }
-      const parsed = parseTaskStatusTelegramEffect(snapshot.inbox.envelopeJson, snapshot.inbox.requestSha256);
-      return [{ parsed, externalOperationId: latest.externalOperationId }];
-    });
-  }
-
-  dispatchTaskStatusTelegramEffect<TResult>(input: {
-    effect: PreparedTaskStatusTelegramEffect;
-    beforeWrite(): Promise<void>;
-    invoke(): Promise<TResult>;
-    mutateAcceptedBusinessState(result: TResult): TResult;
-    mutateFailureBusinessState(outcome: Exclude<CommandDeliveryOutcome, 'accepted'>, error: unknown): void;
-    isExplicitRejection?(error: unknown): boolean;
-  }): Promise<WorkManagementMutationResult<TResult>> {
-    return this.executeExternal({
-      parsed: input.effect.parsed,
-      destinationId: workManagementTelegramDestinationId,
-      resourceId: input.effect.parsed.input.taskId,
-      externalOperationId: input.effect.externalOperationId,
-      beforeWrite: input.beforeWrite,
-      invoke: input.invoke,
-      mutateAcceptedBusinessState: input.mutateAcceptedBusinessState,
-      mutateFailureBusinessState: input.mutateFailureBusinessState,
-      isExplicitRejection: input.isExplicitRejection,
-    });
   }
 
   replayAcceptedCore<TInput extends object, TResult>(input: { parsed: ParsedWorkManagementMutation<TInput>; destinationId: string; resourceId: string }): WorkManagementMutationResult<TResult> | undefined {
@@ -516,36 +423,6 @@ const { requireRecord, assertExactKeys, boundedIdentity, validSha256 } = createC
 
 const maximumReplayResultBytes = 64 * 1024;
 const maximumErrorMessageBytes = 2 * 1024;
-const workManagementTelegramDestinationId = 'work-management-telegram-notification';
-const taskStatusValues = new Set(['draft', 'ready', 'running', 'waiting_confirmation', 'paused', 'completed', 'failed', 'cancelled']);
-
-function parseTaskStatusTelegramEffect(envelopeJson: string, requestSha256: string): ParsedWorkManagementMutation<TaskStatusTelegramEffectInput> {
-  let command: CommandEnvelope<WorkManagementCommandPayload>;
-  try {
-    command = parseCommandEnvelope<WorkManagementCommandPayload>(JSON.parse(envelopeJson));
-  } catch (error) {
-    if (error instanceof CommandEnvelopeError) throw error;
-    throw invalidCommand('Stored Telegram child command envelope is invalid.');
-  }
-  if (command.commandType !== workManagementChildEffectCommandTypes.taskStatusTelegramNotify || command.scope.kind !== 'task') {
-    throw invalidCommand('Stored Telegram child command has an invalid type or scope.');
-  }
-  assertExactKeys(command.payload, ['inputSha256', 'operationIdentity'], command.commandType);
-  const operationIdentity = boundedIdentity(command.payload.operationIdentity, 'command.payload.operationIdentity');
-  const match = /^task-status-telegram:([^:]+):[0-9a-f]{64}$/u.exec(operationIdentity);
-  if (!match) throw invalidCommand('Stored Telegram child operation identity is invalid.');
-  const input = { taskId: command.scope.id, status: boundedTaskStatus(match[1]) };
-  const inputSha256 = workManagementInputSha256(input);
-  if (inputSha256 !== requestSha256 || inputSha256 !== command.payload.inputSha256) {
-    throw invalidCommand('Stored Telegram child input digest is inconsistent.');
-  }
-  return { command, input, inputSha256, operationIdentity };
-}
-
-function boundedTaskStatus(value: string): string {
-  if (!taskStatusValues.has(value)) throw invalidCommand('Task status is invalid for a Telegram child effect.');
-  return value;
-}
 
 function boundedReplayResult<TResult>(result: TResult, commandId: string): TResult {
   const json = JSON.stringify(result);

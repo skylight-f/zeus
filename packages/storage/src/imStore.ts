@@ -5,6 +5,7 @@ import type { AstraDatabasePort } from './databasePort.js';
 
 export const imSchemaMigrationId = '20260829_0001_im_connections_v1';
 export const imWechatSchemaMigrationId = '20261216_0001_im_wechat_state_v1';
+export const imModelSchemaMigrationId = '20261217_0001_im_connection_model_v1';
 
 export type ImConnectionChannelId = 'telegram' | 'wechat';
 
@@ -13,6 +14,8 @@ export interface ImConnectionRecord {
   channelId: ImConnectionChannelId;
   projectId: string;
   agentPreset: ImAgentPresetRef;
+  modelRef: string | null;
+  modelAgentKind: string | null;
   remoteApprovalEnabled: boolean;
   state: ImConnectionState;
   botId: string;
@@ -96,6 +99,8 @@ interface ImConnectionRow {
   project_id: string;
   agent_preset_kind: string;
   agent_preset_id: string | null;
+  model_ref: string | null;
+  model_agent_kind: string | null;
   remote_approval_enabled: number;
   state: ImConnectionState;
   bot_id: string;
@@ -334,6 +339,21 @@ export function migrateImWechatSchema(db: AstraDatabasePort): void {
   });
 }
 
+export function migrateImModelSchema(db: AstraDatabasePort): void {
+  const checksumSource = ['im_connections:model_ref:v1', 'im_connections:model_agent_kind:v1'].join(';');
+  const checksum = `sha256:${createHash('sha256').update(checksumSource).digest('hex')}`;
+  db.transaction(() => {
+    const existing = db.get<{ checksum: string }>(`SELECT checksum FROM schema_migrations WHERE migration_id = ?`, [imModelSchemaMigrationId]);
+    if (existing && existing.checksum !== checksum) throw new Error('IM 模型配置迁移账本与当前结构定义不一致。');
+    const columns = new Set(db.select<{ name: string }>('PRAGMA table_info(im_connections)').map((column) => column.name));
+    if (!columns.has('model_ref')) db.execute('ALTER TABLE im_connections ADD COLUMN model_ref TEXT');
+    if (!columns.has('model_agent_kind')) db.execute('ALTER TABLE im_connections ADD COLUMN model_agent_kind TEXT');
+    if (!existing) {
+      db.execute(`INSERT INTO schema_migrations (migration_id, description, checksum, applied_at) VALUES (?, ?, ?, ?)`, [imModelSchemaMigrationId, '新增 IM 连接默认模型配置', checksum, new Date().toISOString()]);
+    }
+  });
+}
+
 export class ImRepository {
   constructor(private readonly db: AstraDatabasePort) {}
 
@@ -361,27 +381,47 @@ export class ImRepository {
     return this.getConnection(id)!;
   }
 
-  updateConnectionConfig(id: string, input: { agentPreset?: ImAgentPresetRef; remoteApprovalEnabled?: boolean; expectedRevision: number; now: string }): ImConnectionRecord | null {
+  updateConnectionConfig(
+    id: string,
+    input: { projectId?: string; agentPreset?: ImAgentPresetRef; modelRef?: string | null; modelAgentKind?: string | null; remoteApprovalEnabled?: boolean; expectedRevision: number; now: string },
+  ): ImConnectionRecord | null {
     const current = this.getConnection(id);
     if (!current || current.revision !== input.expectedRevision) return null;
+    const projectId = input.projectId ?? current.projectId;
+    const projectChanged = projectId !== current.projectId;
     const preset = input.agentPreset ?? current.agentPreset;
+    const modelRef = input.modelRef === undefined ? current.modelRef : input.modelRef;
+    const modelAgentKind = input.modelAgentKind === undefined ? current.modelAgentKind : input.modelAgentKind;
     const approval = input.remoteApprovalEnabled ?? current.remoteApprovalEnabled;
-    this.db.execute(
-      `UPDATE im_connections
-       SET agent_preset_kind = ?,
-           agent_preset_id = ?,
-           remote_approval_enabled = ?,
-           state = CASE
-             WHEN ? = 1 THEN CASE WHEN EXISTS (SELECT 1 FROM im_trusted_endpoints WHERE connection_id = im_connections.id AND revoked_at IS NULL) THEN 'active' ELSE 'pending_pairing' END
-             ELSE state
-           END,
-           last_error = CASE WHEN ? = 1 THEN NULL ELSE last_error END,
-           revision = revision + 1,
-           updated_at = ?
-       WHERE id = ? AND revision = ? AND removed_at IS NULL`,
-      [preset.kind, preset.digitalEmployeeId, approval ? 1 : 0, input.agentPreset ? 1 : 0, input.agentPreset ? 1 : 0, input.now, id, input.expectedRevision],
-    );
-    return (this.db.get<{ count: number }>(`SELECT changes() AS count`)?.count ?? 0) === 1 ? this.getConnection(id)! : null;
+    let changed = false;
+    const apply = (): void => {
+      this.db.execute(
+        `UPDATE im_connections
+         SET project_id = ?,
+             agent_preset_kind = ?,
+             agent_preset_id = ?,
+             model_ref = ?,
+             model_agent_kind = ?,
+             remote_approval_enabled = ?,
+             state = CASE
+               WHEN ? = 1 THEN CASE WHEN EXISTS (SELECT 1 FROM im_trusted_endpoints WHERE connection_id = im_connections.id AND revoked_at IS NULL) THEN 'active' ELSE 'pending_pairing' END
+               ELSE state
+             END,
+             last_error = CASE WHEN ? = 1 THEN NULL ELSE last_error END,
+             revision = revision + 1,
+             updated_at = ?
+         WHERE id = ? AND revision = ? AND removed_at IS NULL`,
+        [projectId, preset.kind, preset.digitalEmployeeId, modelRef, modelAgentKind, approval ? 1 : 0, input.agentPreset ? 1 : 0, input.agentPreset ? 1 : 0, input.now, id, input.expectedRevision],
+      );
+      changed = (this.db.get<{ count: number }>(`SELECT changes() AS count`)?.count ?? 0) === 1;
+      if (changed && projectChanged) {
+        this.db.execute('DELETE FROM im_chat_bindings WHERE connection_id = ?', [id]);
+        this.db.execute('DELETE FROM im_delivery_cursors WHERE connection_id = ?', [id]);
+      }
+    };
+    if (projectChanged) this.db.transaction(apply);
+    else apply();
+    return changed ? this.getConnection(id)! : null;
   }
 
   /** 扫码确认即证明机器人身份并绑定扫码用户；微信只允许该用户私聊。 */
@@ -691,7 +731,7 @@ export class ImRepository {
   }
 }
 
-const selectConnectionFields = `SELECT id, channel_id, project_id, agent_preset_kind, agent_preset_id, remote_approval_enabled, state, bot_id, bot_username, bot_display_name, token_validated_at, last_checked_at, last_successful_poll_at, last_error, polling_offset, revision, created_at, updated_at FROM im_connections`;
+const selectConnectionFields = `SELECT id, channel_id, project_id, agent_preset_kind, agent_preset_id, model_ref, model_agent_kind, remote_approval_enabled, state, bot_id, bot_username, bot_display_name, token_validated_at, last_checked_at, last_successful_poll_at, last_error, polling_offset, revision, created_at, updated_at FROM im_connections`;
 
 function mapConnection(row: ImConnectionRow): ImConnectionRecord {
   const agentPreset: ImAgentPresetRef = row.agent_preset_kind === 'digital_employee' && row.agent_preset_id ? { kind: 'digital_employee', digitalEmployeeId: row.agent_preset_id } : { kind: 'zeus_default', digitalEmployeeId: null };
@@ -700,6 +740,8 @@ function mapConnection(row: ImConnectionRow): ImConnectionRecord {
     channelId: row.channel_id === 'wechat' ? 'wechat' : 'telegram',
     projectId: row.project_id,
     agentPreset,
+    modelRef: row.model_ref,
+    modelAgentKind: row.model_agent_kind,
     remoteApprovalEnabled: row.remote_approval_enabled === 1,
     state: row.state,
     botId: row.bot_id,

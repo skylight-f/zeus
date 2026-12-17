@@ -124,7 +124,6 @@ export class WorkManagementTaskOperations<TCleanup, TConversation extends Reopen
       afterCommit(callback: () => void | Promise<void>): void;
       publishRealtimeEvent(type: string, payload: Record<string, unknown>): void;
       taskStatusEventTitle(status: TaskStatus): string;
-      shouldEnqueueTelegram(status: TaskStatus): boolean;
     },
   ) {}
 
@@ -135,7 +134,7 @@ export class WorkManagementTaskOperations<TCleanup, TConversation extends Reopen
     return { taskId, requestedStatus: input.status };
   }
 
-  mutateStatus(plan: TaskStatusMutationPlan, context: WorkManagementTaskCommandContext): { result: AstraTaskRecord; telegramStatus?: string } {
+  mutateStatus(plan: TaskStatusMutationPlan, context: WorkManagementTaskCommandContext): { result: AstraTaskRecord } {
     const existing = this.requireTask(plan.taskId);
     const nextStatus = getNextTaskStatus(existing.status, plan.requestedStatus);
     const updated = this.options.tasks.updateStatus(existing.id, nextStatus);
@@ -143,10 +142,7 @@ export class WorkManagementTaskOperations<TCleanup, TConversation extends Reopen
     this.options.afterCommit(() => {
       this.options.publishRealtimeEvent('task.status.changed', statusRealtimePayload(updated, existing.status, nextStatus, 'task.status.patch'));
     });
-    return {
-      result: updated,
-      ...(this.options.shouldEnqueueTelegram(nextStatus) ? { telegramStatus: nextStatus } : {}),
-    };
+    return { result: updated };
   }
 
   /** 校验状态变更，并确定终态清理或精确会话恢复的范围。 */

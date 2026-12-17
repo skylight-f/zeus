@@ -30,7 +30,7 @@ export const httpReadEffectPolicy = Object.freeze({
         '^options\\.(?:projects\\.getById|repository\\.isPrepared|runtimeSessions\\.(?:getById|searchLogs)|work\\.(?:readCounts|readCountsForReadOnlyCompatibility))$',
         '^options\\.(?:conversationRequests|decisions|deliverables|items|legacyExecutions|runs|submissions|tasks)\\.(?:getById|list[A-Za-z_$]*)$',
         '^options\\.(?:automations|conversations|employees|executions|stages|templates)\\.(?:getById|getWorkflowByTask|list[A-Za-z_$]*)$',
-        '^this\\.options\\.digitalEmployees\\.(?:getById|listByProject)$',
+        '^this\\.options\\.digitalEmployees\\.(?:getById|listByProject|listSelectableByProject)$',
         '^(?:conversationProviderItems\\.(?:getById|listByConversation)|turnChangeSetService\\.getByTurn)$',
         '^runtimeSessions\\.(?:list|listRecentLogs|searchLogs)$',
         '^this\\.ports\\.(?:providerItems|runtimeSessions|terminalEvents)\\.(?:getById|list|listByConversation|listBySessionPage|listRecentLogs|searchLogs)$',
@@ -77,7 +77,6 @@ export const httpReadEffectPolicy = Object.freeze({
         '^options\\.buildUpdateStatus$',
         '^options\\.remoteControl\\.buildSnapshot$',
         '^options\\.getService(?:\\(\\)\\?\\.(?:logs|status))?$',
-        '^(?:getTelegramPollingService\\(\\)\\?\\.(?:logs|status))$',
         '^(?:modelConnections)\\.(?:listSelectableModels|refresh|readRemote[A-Za-z_$]*)$',
         '^options\\.application\\.(?:list|read|readTaskPush|readConversation)$',
         '^this\\.ports\\.provider\\.(?:getState|listThreads|readAccount|readThread)$',
@@ -86,11 +85,7 @@ export const httpReadEffectPolicy = Object.freeze({
     Object.freeze({
       id: 'keychain-read-port',
       effect: 'keychain',
-      calleePatterns: Object.freeze([
-        '^(?:secretStore|options\\.secretStore)\\.(?:get|getSecret|hasSecret|list)$',
-        '^(?:readTelegramToken|readSecuritySecrets)$',
-        '^(?:modelConnections|zentaoCredentials)\\.(?:getCredential|list|readSecret|status)$',
-      ]),
+      calleePatterns: Object.freeze(['^(?:secretStore|options\\.secretStore)\\.(?:get|getSecret|hasSecret|list)$', '^(?:readSecuritySecrets)$', '^(?:modelConnections|zentaoCredentials)\\.(?:getCredential|list|readSecret|status)$']),
     }),
     Object.freeze({
       id: 'process-runtime-read-port',
@@ -131,7 +126,7 @@ export const httpReadEffectPolicy = Object.freeze({
     '^(?:Array|Boolean|Buffer|Date|JSON|Math|Number|Object|Promise|Reflect|String|URL)\\.',
     '^(?:basename|dirname|extname|isAbsolute|join|relative|resolve)$',
     '^(?:createAgentCapabilityCatalog|readOnlyValidationIdentity|sameReadOnlyValidationIdentity)$',
-    '^(?:buildAiRuntimePrompt|buildAutoUpdatePolicy|buildTaskBranchName|detectReleaseReadiness|getTelegramConfigurationState|listAiCliAdapters)$',
+    '^(?:buildAiRuntimePrompt|buildAutoUpdatePolicy|buildTaskBranchName|detectReleaseReadiness|listAiCliAdapters)$',
     '^options\\.application\\.listAdapters$',
     '^projectGitQueries\\.unsupportedStatus$',
     '^(?:parseBoundedInteger|parseInt|parseFloat|decodeURIComponent|encodeURIComponent)$',
@@ -197,7 +192,7 @@ export const httpReadEffectPolicy = Object.freeze({
       externalInValidation: false,
       validation: Object.freeze({
         disposition: 'fail_closed_projection',
-        sourceMarkers: Object.freeze(['telegram: readOnlyValidation ?', 'git: readOnlyValidation ?']),
+        sourceMarkers: Object.freeze(['git: readOnlyValidation ?']),
         verifierMarkers: Object.freeze(['const dashboard = await requestJson', 'Dashboard 必须能读取副本中的正式项目投影']),
       }),
     }),
@@ -374,13 +369,6 @@ export const httpReadEffectPolicy = Object.freeze({
       effects: Object.freeze(['filesystem_workspace', 'process_runtime', 'provider_network']),
       externalInValidation: true,
       validation: Object.freeze({ disposition: 'fail_closed', representativePaths: Object.freeze(['/api/release/update']) }),
-    }),
-    Object.freeze({
-      id: 'telegram-device-read-family',
-      operationPatterns: Object.freeze(['^GET /api/telegram(?:/|$)']),
-      effects: Object.freeze(['copied_db', 'keychain', 'provider_network']),
-      externalInValidation: true,
-      validation: Object.freeze({ disposition: 'fail_closed', representativePaths: Object.freeze(['/api/telegram/settings']) }),
     }),
     Object.freeze({
       id: 'command-artifact-validation-root',

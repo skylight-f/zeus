@@ -84,8 +84,6 @@ export interface IntegrationApiClient {
   recordZentaoTaskEffort: (instanceId: string, input: ZentaoTaskEffortRequest) => Promise<Pick<ZentaoTaskEffortsResult, 'task'>>;
   loadSelectablePiModels: () => Promise<SelectablePiModel[]>;
   loadSecuritySecrets: () => Promise<SecuritySecretsSnapshot>;
-  saveTelegramBotToken: (token: string) => Promise<SecuritySecretsSnapshot>;
-  clearTelegramBotToken: () => Promise<SecuritySecretsSnapshot>;
   saveExternalApiKey: (key: string) => Promise<SecuritySecretsSnapshot>;
   clearExternalApiKey: () => Promise<SecuritySecretsSnapshot>;
 }
@@ -181,7 +179,7 @@ export function createIntegrationApiClient(transport: LocalApiTransport): Integr
   };
 
   const secretCommand = async <TInput extends object>(
-    account: 'telegram.botToken' | 'external.apiKey',
+    account: 'external.apiKey',
     commandType: Parameters<typeof buildIntegrationCommandRequest>[0]['commandType'],
     operation: string,
     method: 'PUT' | 'DELETE',
@@ -290,10 +288,6 @@ export function createIntegrationApiClient(transport: LocalApiTransport): Integr
       zentaoCommand(instanceId, integrationClientCommandTypes.zentaoTaskEffortRecord, 'task_effort_record', 'POST', `/tasks/${encodeURIComponent(input.taskId)}/efforts`, input) as ReturnType<IntegrationApiClient['recordZentaoTaskEffort']>,
     loadSelectablePiModels: async () => (await transport.request<{ items: Awaited<ReturnType<IntegrationApiClient['loadSelectablePiModels']>> }>('/api/models/catalog')).items,
     loadSecuritySecrets: () => transport.request('/api/security/secrets'),
-    saveTelegramBotToken: (token) =>
-      secretCommand('telegram.botToken', integrationClientCommandTypes.telegramBotTokenPut, 'telegram_token_put', 'PUT', '/api/security/secrets/telegram-bot-token', { token }) as ReturnType<IntegrationApiClient['saveTelegramBotToken']>,
-    clearTelegramBotToken: () =>
-      secretCommand('telegram.botToken', integrationClientCommandTypes.telegramBotTokenDelete, 'telegram_token_delete', 'DELETE', '/api/security/secrets/telegram-bot-token', {}) as ReturnType<IntegrationApiClient['clearTelegramBotToken']>,
     saveExternalApiKey: (key) =>
       secretCommand('external.apiKey', integrationClientCommandTypes.externalApiKeyPut, 'external_api_key_put', 'PUT', '/api/security/secrets/external-api-key', { key }) as ReturnType<IntegrationApiClient['saveExternalApiKey']>,
     clearExternalApiKey: () =>

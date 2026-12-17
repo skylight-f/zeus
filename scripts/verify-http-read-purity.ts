@@ -116,7 +116,6 @@ try {
     apiToken,
     projectRoot: probeRoot,
     keychainService: 'dev.hypha.zeus.test.http-read-purity',
-    telegramToken: '',
     codexAppServerManager: createPassiveCodexManager(providerCalls),
     codexNativeEnabled: false,
     executionHost: {

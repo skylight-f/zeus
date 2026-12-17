@@ -89,22 +89,6 @@
     color: var(--astra-product-muted);
     font-size: 12px;
   }
-  .im-telegram-mark {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    inline-size: 26px;
-    block-size: 26px;
-    border-radius: 50%;
-    background: var(--im-brand);
-    color: #fff;
-  }
-  .im-telegram-mark svg {
-    color: #fff;
-    inline-size: 16px;
-    block-size: 16px;
-  }
   .im-wechat-mark {
     display: inline-flex;
     align-items: center;
@@ -170,12 +154,10 @@
     align-items: center;
     gap: 10px;
   }
-  .im-account-heading .im-telegram-mark,
   .im-account-heading .im-wechat-mark {
     inline-size: 36px;
     block-size: 36px;
   }
-  .im-account-heading .im-telegram-mark svg,
   .im-account-heading .im-wechat-mark svg {
     inline-size: 22px;
     block-size: 22px;
@@ -672,7 +654,6 @@
     .im-bot-identity h3 {
       font-size: 16px;
     }
-    .im-account-heading .im-telegram-mark,
     .im-account-heading .im-wechat-mark {
       inline-size: 32px;
       block-size: 32px;

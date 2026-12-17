@@ -112,7 +112,6 @@ try {
         runtimeRefreshInvocations += 1;
       },
       readSecuritySecrets: async () => ({
-        telegramBotToken: presence(secrets.has('telegram.botToken')),
         externalApiKey: presence(secrets.has('external.apiKey')),
       }),
       appendAuditLog: (input) => auditEntries.push({ ...input, createdAt: input.createdAt ?? now().toISOString() }),
@@ -163,16 +162,16 @@ try {
     };
 
     const secretPut = commandRequest({
-      label: 'telegram-token-put',
-      commandType: integrationCommandTypes.telegramBotTokenPut,
+      label: 'external-api-key-put',
+      commandType: integrationCommandTypes.externalApiKeyPut,
       scopeKind: 'provider_account',
-      scopeId: 'telegram.botToken',
-      operationIdentity: 'telegram_token_put_probe',
-      input: { token: secretSentinel },
+      scopeId: 'external.apiKey',
+      operationIdentity: 'external_api_key_put_probe',
+      input: { key: secretSentinel },
     });
-    const secretFirst = await inject('PUT', '/api/security/secrets/telegram-bot-token', secretPut.body);
-    const secretReplay = await inject('PUT', '/api/security/secrets/telegram-bot-token', secretPut.body);
-    observed.secretExternal = { firstStatus: secretFirst.statusCode, replayStatus: secretReplay.statusCode, writes: secretWrites, configured: secretReplay.body.telegramBotToken };
+    const secretFirst = await inject('PUT', '/api/security/secrets/external-api-key', secretPut.body);
+    const secretReplay = await inject('PUT', '/api/security/secrets/external-api-key', secretPut.body);
+    observed.secretExternal = { firstStatus: secretFirst.statusCode, replayStatus: secretReplay.statusCode, writes: secretWrites, configured: secretReplay.body.externalApiKey };
 
     const selection = commandRequest({
       label: 'project-model-selection',

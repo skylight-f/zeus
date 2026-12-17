@@ -27,7 +27,7 @@ import {
   type TaskStatusFilter,
   AstraApiError,
 } from '../../apiClient.js';
-import { normalizeProjectConfig, normalizeRuntimeSettings, parseNumericList, resolveRuntimeNormalizedLogPath, toProjectConfigForm } from './WorkspaceChrome.js';
+import { normalizeProjectConfig, normalizeRuntimeSettings, resolveRuntimeNormalizedLogPath, toProjectConfigForm } from './WorkspaceChrome.js';
 import { buildGitHunkReviewKey, buildGitOperationExecutionInput, formatGitOperationLabel, formatRuntimeLogLine, toSafeAppShellImport } from './workspaceFormatters.js';
 import {
   adjustProjectSidebarWidthForKeyboard,
@@ -193,15 +193,7 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
     setTaskTableLayoutLeaveDialogOpen,
     setTaskTableLayoutSaveBusy,
     setTaskTemplates,
-    setTelegramAllowedUserIdsInput,
-    setTelegramNotificationChatIdsInput,
-    setTelegramNotificationSettings,
-    setTelegramPollingStatus,
-    setTelegramSecuritySettings,
-    setTelegramTestStatus,
-    setTelegramTokenInput,
     setProjectCommandsProjectId,
-    settingsWorkspaceCopy,
     snapshot,
     sourceWorkspaceDirty,
     sourceWorkspaceTarget,
@@ -216,10 +208,6 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
     taskTableLayoutDraftRef,
     taskTableLayoutSaveBusy,
     taskWorkspaceCopy,
-    telegramAllowedUserIdsInput,
-    telegramNotificationChatIdsInput,
-    telegramNotificationSettings,
-    telegramTokenInput,
     templateTaskIdentityRef,
     uiCopy,
     updatingTaskBusy,
@@ -559,16 +547,6 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
       if (props.onLoadSecuritySecrets) setSecuritySecrets(await props.onLoadSecuritySecrets());
       if (props.onLoadSecurityAuditLogs) setSecurityAuditLogs(await props.onLoadSecurityAuditLogs());
       if (props.onLoadReleaseStatus) setReleaseStatus(await props.onLoadReleaseStatus());
-      if (props.onLoadTelegramNotificationSettings) {
-        const settings = await props.onLoadTelegramNotificationSettings();
-        setTelegramNotificationSettings(settings);
-        setTelegramNotificationChatIdsInput(settings.chatIds.join(', '));
-      }
-      if (props.onLoadTelegramSecuritySettings) {
-        const settings = await props.onLoadTelegramSecuritySettings();
-        setTelegramSecuritySettings(settings);
-        setTelegramAllowedUserIdsInput(settings.allowedUserIds.join(', '));
-      }
       if (props.onLoadRuntimeAdapters) setRuntimeAdapters(await props.onLoadRuntimeAdapters());
       if (props.onLoadRuntimeSettings) setRuntimeSettings(normalizeRuntimeSettings(await props.onLoadRuntimeSettings()));
       if (props.onLoadProjectConfig && firstProjectId) {
@@ -968,22 +946,10 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
         settings: {
           appShell: toSafeAppShellImport(selected.snapshot.settings.appShell),
           runtime: selected.snapshot.settings.runtime,
-          telegramNotification: selected.snapshot.settings.telegramNotification,
-          telegramSecurity: selected.snapshot.settings.telegramSecurity,
         },
       });
       if (props.onLoadAppShellSettings) setAppShellSettings(normalizeRendererAppShellSettings(await props.onLoadAppShellSettings()));
       if (props.onLoadRuntimeSettings) setRuntimeSettings(normalizeRuntimeSettings(await props.onLoadRuntimeSettings()));
-      if (props.onLoadTelegramNotificationSettings) {
-        const settings = await props.onLoadTelegramNotificationSettings();
-        setTelegramNotificationSettings(settings);
-        setTelegramNotificationChatIdsInput(settings.chatIds.join(', '));
-      }
-      if (props.onLoadTelegramSecuritySettings) {
-        const settings = await props.onLoadTelegramSecuritySettings();
-        setTelegramSecuritySettings(settings);
-        setTelegramAllowedUserIdsInput(settings.allowedUserIds.join(', '));
-      }
       setDataPortabilityStatus({ kind: 'imported', target: selected.filePath ?? result.importedAt, changedSettings: result.importedSettings });
       setActionState('idle');
     } catch (error) {
@@ -1290,34 +1256,6 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
     }
   }
 
-  async function saveTelegramBotToken(): Promise<void> {
-    const token = telegramTokenInput.trim();
-    if (!props.onSaveTelegramBotToken || !token) return;
-    setActionState('loading-runtime');
-    try {
-      setSecuritySecrets(await props.onSaveTelegramBotToken(token));
-      setTelegramTokenInput('');
-      if (props.onLoadRuntimeStatus) setRuntimeStatus(await props.onLoadRuntimeStatus());
-      if (props.onLoadSecurityAuditLogs) setSecurityAuditLogs(await props.onLoadSecurityAuditLogs());
-      setActionState('idle');
-    } catch (error) {
-      recordLocalError('renderer-action', error);
-    }
-  }
-
-  async function clearTelegramBotToken(): Promise<void> {
-    if (!props.onClearTelegramBotToken) return;
-    setActionState('loading-runtime');
-    try {
-      setSecuritySecrets(await props.onClearTelegramBotToken());
-      if (props.onLoadRuntimeStatus) setRuntimeStatus(await props.onLoadRuntimeStatus());
-      if (props.onLoadSecurityAuditLogs) setSecurityAuditLogs(await props.onLoadSecurityAuditLogs());
-      setActionState('idle');
-    } catch (error) {
-      recordLocalError('renderer-action', error);
-    }
-  }
-
   async function saveExternalApiKey(): Promise<void> {
     const key = externalApiKeyInput.trim();
     if (!props.onSaveExternalApiKey || !key) return;
@@ -1350,60 +1288,8 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
     try {
       const reset = await props.onResetSecurity();
       setSecuritySecrets(reset.secrets);
-      setTelegramNotificationSettings(reset.telegramNotificationSettings);
-      setTelegramNotificationChatIdsInput(reset.telegramNotificationSettings.chatIds.join(', '));
-      setTelegramSecuritySettings(reset.telegramSecuritySettings);
-      setTelegramAllowedUserIdsInput(reset.telegramSecuritySettings.allowedUserIds.join(', '));
       if (props.onLoadRuntimeStatus) setRuntimeStatus(await props.onLoadRuntimeStatus());
-      if (props.onLoadTelegramPollingStatus) setTelegramPollingStatus(await props.onLoadTelegramPollingStatus());
       if (props.onLoadSecurityAuditLogs) setSecurityAuditLogs(await props.onLoadSecurityAuditLogs());
-      setActionState('idle');
-    } catch (error) {
-      recordLocalError('renderer-action', error);
-    }
-  }
-
-  async function saveTelegramNotificationSettings(): Promise<void> {
-    if (!props.onSaveTelegramNotificationSettings) return;
-    setActionState('loading-runtime');
-    try {
-      const settings = await props.onSaveTelegramNotificationSettings({
-        enabled: telegramNotificationSettings.enabled,
-        chatIds: parseNumericList(telegramNotificationChatIdsInput),
-        silentMode: telegramNotificationSettings.silentMode,
-      });
-      setTelegramNotificationSettings(settings);
-      setTelegramNotificationChatIdsInput(settings.chatIds.join(', '));
-      setActionState('idle');
-    } catch (error) {
-      recordLocalError('renderer-action', error);
-    }
-  }
-
-  async function testTelegramConnection(): Promise<void> {
-    if (!props.onTestTelegramConnection) return;
-    setActionState('loading-runtime');
-    try {
-      // 主动测试只回显 Chat ID、尝试次数和时间，不把 Bot Token 或消息明文写入界面状态。
-      const result = await props.onTestTelegramConnection();
-      setTelegramTestStatus(settingsWorkspaceCopy.telegram.testSuccess(result.chatIds.join(', '), result.attempts, result.sentAt));
-      setActionState('idle');
-    } catch {
-      setTelegramTestStatus(settingsWorkspaceCopy.telegram.testFailed);
-      setActionState('failed');
-    }
-  }
-
-  async function saveTelegramSecuritySettings(): Promise<void> {
-    if (!props.onSaveTelegramSecuritySettings) return;
-    setActionState('loading-runtime');
-    try {
-      const settings = await props.onSaveTelegramSecuritySettings({
-        allowedUserIds: parseNumericList(telegramAllowedUserIdsInput),
-      });
-      setTelegramSecuritySettings(settings);
-      setTelegramAllowedUserIdsInput(settings.allowedUserIds.join(', '));
-      setRuntimeStatus(await props.onLoadRuntimeStatus?.());
       setActionState('idle');
     } catch (error) {
       recordLocalError('renderer-action', error);
@@ -2093,7 +1979,6 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
     clearExternalApiKey,
     clearNetworkCache,
     clearTaskSelection,
-    clearTelegramBotToken,
     closeTaskDetail,
     confirmAndStartGenericRuntime,
     confirmGitOperation,
@@ -2151,15 +2036,11 @@ export function useWorkspaceOperations(state: WorkspaceQueryState, domainActions
     saveTaskPageViewMode,
     saveTaskStatusFilter,
     saveTaskTableLayout,
-    saveTelegramBotToken,
-    saveTelegramNotificationSettings,
-    saveTelegramSecuritySettings,
     sendRuntimeInput,
     setGitHunkDecision,
     setRuntimeSessionFavorite,
     startRuntimeSession,
     stopRuntimeSession,
-    testTelegramConnection,
     toggleAllVisibleTaskSelection,
     toggleCollapsedProject,
     togglePinnedProject,

@@ -454,7 +454,7 @@ export function readOnlyValidationCapabilityError(capability: string): Error {
 /** GET/HEAD 也可能启动 Provider、Keychain、Git、Worker 或读取真实进程；只允许明确的复制库查询面。 */
 export function isReadOnlyValidationExternalRead(path: string): boolean {
   const blockedPatterns = [
-    /^\/api\/(?:codex|provider-runtime|runtime|telegram|model-connections|models\/catalog|zentao-instances|usage-overview|release)(?:\/|$)/u,
+    /^\/api\/(?:codex|provider-runtime|runtime|model-connections|models\/catalog|zentao-instances|usage-overview|release)(?:\/|$)/u,
     /^\/api\/security\/(?:secrets|reset)(?:\/|$)/u,
     /^\/api\/git(?:\/|$)/u,
     /^\/api\/skills(?:\/|$)/u,
@@ -494,10 +494,6 @@ export function readOnlyValidationSkippedCapabilities(): Array<{ id: string; rea
       reason: 'query-only validation exposes history but does not construct the digital employee scheduler or dispatch Provider, Git, deployment and completion actions',
     },
     { id: 'heavy_worker_pool_activation', reason: 'worker pool remains closed' },
-    {
-      id: 'telegram_polling_and_notification',
-      reason: 'token and Keychain port unavailable; all Telegram admission blocked',
-    },
     { id: 'release_update_scheduler', reason: 'update endpoints blocked and Main scheduler not constructed' },
     {
       id: 'browser_host_state_restore',

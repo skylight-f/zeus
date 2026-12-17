@@ -2629,25 +2629,6 @@
   position: relative;
 }
 
-/* 创建任务复用全局开关，并保留不参与收缩的操作宽度。 */
-.session-codex-parity-v1 .session-new-conversation-create-task {
-  align-items: center;
-  flex: 0 0 auto;
-  display: inline-flex;
-  gap: 8px;
-  margin-inline-start: auto;
-  order: 1;
-  white-space: nowrap;
-  font-size: 12px;
-}
-
-/* 内联任务开关仅保留轨道，去掉设置页容器的外层底色和边框。 */
-.macos-ai-app .session-new-conversation-create-task .settings-switch-state {
-  background: transparent;
-  border: 0;
-  padding: 0;
-}
-
 .session-codex-parity-v1 .session-new-conversation-context-spinner {
   animation: session-context-spin 900ms linear infinite;
 }
@@ -13034,21 +13015,6 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   .session-codex-parity-v1 .session-new-conversation-context-branch > .project-git-branch-trigger > .project-git-branch-trigger-prefix {
     display: none;
   }
-
-  .session-codex-parity-v1 .session-new-conversation-create-task {
-    gap: 6px;
-    min-inline-size: 0;
-    padding-inline-end: 6px;
-  }
-
-  .session-codex-parity-v1 .session-new-conversation-create-task > span:first-child {
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .session-codex-parity-v1 .session-new-conversation-context:not(:has(.session-new-conversation-context-branch)) .session-new-conversation-create-task {
-    grid-column: 1 / -1;
-  }
 }
 
 /* 仅在空间不足时收起模型名，排队、引导与停止按钮优先留在同一行。 */
@@ -13841,6 +13807,100 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 {
   display: flex;
   gap: 10px;
   justify-content: flex-end;
+}
+
+.conversation-assign-dialog {
+  inline-size: min(460px, 100%);
+}
+
+.conversation-assign-search {
+  position: relative;
+}
+
+.conversation-assign-search > svg {
+  color: var(--astra-product-muted);
+  inline-size: 15px;
+  block-size: 15px;
+  inset-inline-start: 10px;
+  inset-block-start: 50%;
+  pointer-events: none;
+  position: absolute;
+  transform: translateY(-50%);
+}
+
+.conversation-assign-dialog .conversation-assign-search input {
+  box-sizing: border-box;
+  inline-size: 100%;
+  padding-inline-start: 32px;
+}
+
+.conversation-assign-options {
+  background: var(--astra-product-panel);
+  border: 1px solid var(--astra-product-line);
+  border-radius: 10px;
+  display: grid;
+  gap: 2px;
+  max-block-size: 280px;
+  overflow-y: auto;
+  padding: 4px;
+}
+
+.conversation-assign-option {
+  align-items: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: var(--astra-product-text);
+  cursor: pointer;
+  display: grid;
+  gap: 2px;
+  inline-size: 100%;
+  padding: 7px 10px;
+  text-align: start;
+}
+
+.conversation-assign-option:hover:enabled {
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
+
+.conversation-assign-option.is-selected {
+  background: var(--astra-product-accent-soft, color-mix(in srgb, var(--agentdesk-accent, #6d5efc) 12%, transparent));
+  border-color: color-mix(in srgb, var(--agentdesk-accent, #6d5efc) 35%, transparent);
+  color: var(--agentdesk-accent, #6d5efc);
+}
+
+.conversation-assign-option:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.conversation-assign-option-title {
+  font-size: 13px;
+  font-weight: 560;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conversation-assign-option-meta {
+  color: var(--astra-product-muted);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conversation-assign-option.is-selected .conversation-assign-option-meta {
+  color: inherit;
+  opacity: 0.78;
+}
+
+.conversation-assign-empty {
+  color: var(--astra-product-muted);
+  font-size: 12px;
+  margin: 0;
+  padding: 12px 10px;
+  text-align: center;
 }
 
 .session-codex-parity-v1 .session-extension-mention-selector > button {

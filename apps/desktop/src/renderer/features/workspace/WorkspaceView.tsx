@@ -420,6 +420,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
     changeConversations,
     archiveConversation,
     renameConversation,
+    assignConversationRequirement,
     deleteConversation,
     deleteArchivedConversations,
     authorizeTaskCreateFiles,
@@ -1452,6 +1453,7 @@ export function WorkspaceView(input: { state: WorkspaceQueryState; domainActions
           onStartTaskConversation={props.onUpdateTaskManagementStatus ? (taskId) => void openTaskModelPush(taskId) : undefined}
           onCompleteTask={props.onUpdateTaskManagementStatus ? completeSidebarTask : undefined}
           onRenameConversation={props.nativeConversationClient ? renameConversation : undefined}
+          onAssignRequirement={props.nativeConversationClient ? assignConversationRequirement : undefined}
           onDeleteConversation={props.nativeConversationClient ? deleteConversation : undefined}
           onOpenAutomaticUpdate={() => openAutomaticUpdateIndicatorInMain({ astra: globalThis.window.astra })}
           onOpenProjectSection={openProjectSection}
