@@ -1023,27 +1023,18 @@ export function SidebarNav(props: {
       setProjectRenameBusy(false);
     }
   };
-  /** 相同状态身份合并为一个选项；项目自定义名称不同则并列显示，避免误读。 */
-  const statusLabelsById = new Map<string, Set<string>>();
-  for (const group of scopedConversationGroups) {
-    for (const status of [...group.taskStatuses, ...group.tasks.filter((task) => !group.taskStatuses.some((status) => status.id === task.managementStatus)).map((task) => ({ id: task.managementStatus, label: task.managementStatus }))]) {
-      if (!statusLabelsById.has(status.id)) statusLabelsById.set(status.id, new Set());
-      statusLabelsById.get(status.id)!.add(status.label);
-    }
-  }
-  /** 任务状态、会话运行状态与其他会话分区展示；清除选择不属于可选值。 */
+  /** 会话运行状态与其他会话分区展示；清除选择不属于可选值。 */
   const statusFilterOptions = [
-    ...Array.from(statusLabelsById, ([id, labels]) => ({ value: `status:${id}`, label: [...labels].join(' / '), group: copy.taskStatusFilterGroup })),
     ...sidebarConversationRunStatusGroups.map(({ value }) => ({ value: `run:${value}`, label: copy.conversationRunStatusGroups[value], group: copy.conversationStatusFilterGroup })),
     { value: 'project', label: copy.projectConversationsOnly, group: copy.otherConversationFilterGroup },
   ];
-  /** 忽略已删除的状态；未选择状态时显示全部会话。 */
+  /** 忽略旧偏好中已移除的任务状态筛选项；未选择状态时显示全部会话。 */
   const activeStatusFilters = conversationStatusFilters.filter((value) => statusFilterOptions.some((option) => option.value === value));
   /** 任意维度已选择时，漏斗与清除操作同步显示已筛选。 */
   const hasStatusFilter = activeStatusFilters.length > 0;
-  /** 任务状态与直属会话沿用并集，未选择该维度时不限。 */
-  const hasTaskStatusFilter = activeStatusFilters.some((value) => value === 'project' || value.startsWith('status:'));
-  /** 运行状态独立多选，再与任务维度取交集。 */
+  /** 仅看无关联任务会话时隐藏归属任务的会话。 */
+  const hasProjectOnlyFilter = activeStatusFilters.includes('project');
+  /** 运行状态独立多选，再与其他会话筛选取交集。 */
   const activeRunStatusFilters = activeStatusFilters.filter((value) => value.startsWith('run:'));
   /** 从当前权威投影派生所属分组，连接、等待等细分状态更新无需额外同步。 */
   function matchesConversationRunStatus(conversation: NativeConversationChoice): boolean {
@@ -1071,8 +1062,8 @@ export function SidebarNav(props: {
   const filteredConversationGroups = scopedConversationGroups.map((group) => {
     return {
       ...group,
-      conversations: !hasTaskStatusFilter || activeStatusFilters.includes('project') ? group.conversations?.filter((conversation) => matchesConversationRunStatus(conversation) && matchesConversationKeyword(conversation)) : [],
-      tasks: (!hasTaskStatusFilter ? group.tasks : group.tasks.filter((task) => activeStatusFilters.includes(`status:${task.managementStatus}`))).map((task) => {
+      conversations: group.conversations?.filter((conversation) => matchesConversationRunStatus(conversation) && matchesConversationKeyword(conversation)),
+      tasks: (hasProjectOnlyFilter ? [] : group.tasks).map((task) => {
         const keywordMatches = task.conversations.filter((conversation) => matchesConversationKeyword(conversation, task.taskTitle));
         return {
           ...task,

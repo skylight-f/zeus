@@ -108,12 +108,11 @@ export const languageCopy = {
       selectLocalRepository: '选择本地项目文件夹',
       noProjectMatches: '没有匹配项目',
       addProject: '新增项目',
-      filterConversationsByTaskStatus: '按任务状态和会话状态筛选',
+      filterConversationsByTaskStatus: '按会话状态筛选',
       /** 筛选标题、独立清除操作与选项分区，避免把操作误认成状态。 */
       conversationFilterTitle: '筛选会话',
       searchConversationTitles: '搜索会话标题',
       clearConversationSelection: '清除选择',
-      taskStatusFilterGroup: '任务状态',
       /** 会话状态仅表达运行情况，不混入未读提示。 */
       conversationStatusFilterGroup: '会话状态',
       /** 三项筛选只归并选择，列表仍展示具体运行状态。 */
@@ -1310,12 +1309,11 @@ export const languageCopy = {
       selectLocalRepository: 'Choose a local project folder',
       noProjectMatches: 'No matching projects',
       addProject: 'Add project',
-      filterConversationsByTaskStatus: 'Filter by task and conversation status',
+      filterConversationsByTaskStatus: 'Filter by conversation status',
       /** 英文界面沿用相同的筛选操作与分区语义。 */
       conversationFilterTitle: 'Filter conversations',
       searchConversationTitles: 'Search conversation titles',
       clearConversationSelection: 'Clear selection',
-      taskStatusFilterGroup: 'Task status',
       /** 英文会话状态分组与中文保持相同语义。 */
       conversationStatusFilterGroup: 'Conversation status',
       /** 英文筛选与中文共用相同分组身份。 */

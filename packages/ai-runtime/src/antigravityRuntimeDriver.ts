@@ -1815,12 +1815,7 @@ export class AntigravityRuntimeDriver implements PiSdkRuntimeDriver, SupervisedA
     /** 上下文是即时读数，账本用量由 ACP 响应单独归一化。 */
     const context = { stopReason: run.stopReason, contextUsed: run.contextUsed, contextSize: run.contextSize };
     const usage = readAntigravityTurnUsage(this.kind === 'codebuddy' ? summarizeCodeBuddyUsage(run.codeBuddyUsage) : run.usage);
-    if (this.kind === 'codebuddy' && record(error).code === 'ASTRA_AGY_QUOTA' && (run.modelId === codeBuddyFreeModelId || run.modelId === codeBuddyCreditModelId)) {
-      error =
-        run.modelId === codeBuddyFreeModelId
-          ? agyError('ASTRA_CODEBUDDY_FREE_QUOTA', 'Hy4 flash 免费额度已用尽或受到限流，可稍后重试。')
-          : agyError('ASTRA_CODEBUDDY_CREDIT_QUOTA', 'Hy4 flash 积分额度不足或受到限流，请检查积分或稍后重试。');
-    }
+    if (error instanceof CodeBuddyQuotaError) error = error.forModel(run.modelId);
     if (error) this.emit(session, 'runtime_error', { ...context, code: record(error).code ?? 'ASTRA_AGY_RUN_FAILED', message: error.message }, run.id, usage);
     else this.emit(session, 'agent_settled', { ...context, cancelled }, run.id, usage);
     session.run = undefined;
@@ -2022,11 +2017,29 @@ function sanitizeAgyRpcDetail(message: string): string {
   return detail.length > 200 ? `${detail.slice(0, 200)}…` : detail;
 }
 
+/** 只保留供应商明确标注的重置时间和时区，避免把请求标识带入会话。 */
+class CodeBuddyQuotaError extends Error {
+  readonly code = 'ASTRA_AGY_QUOTA';
+  readonly resetAt?: string;
+
+  constructor(detail: string) {
+    const resetAt = /(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\s*UTC[+-]\d{1,2}(?::\d{2})?)?)\s*重置/.exec(detail)?.[1];
+    super(`当前 CodeBuddy 模型额度已用尽或受到限流，${resetAt ? `将在 ${resetAt} 重置，可切换模型。` : '请稍后重试或切换模型。'}`);
+    this.resetAt = resetAt;
+  }
+
+  forModel(modelId?: string): Error {
+    const reset = this.resetAt && `将在 ${this.resetAt} 重置。`;
+    if (modelId === codeBuddyFreeModelId) return agyError('ASTRA_CODEBUDDY_FREE_QUOTA', `Hy4 flash 免费额度已用尽或受到限流，${reset || '可稍后重试。'}`);
+    if (modelId === codeBuddyCreditModelId) return agyError('ASTRA_CODEBUDDY_CREDIT_QUOTA', `Hy4 flash 积分额度不足或受到限流，${reset || '请检查积分或稍后重试。'}`);
+    return this;
+  }
+}
+
 /** 已知故障类别沿用固定提示；未知类别附带脱敏截断后的原始诊断，避免只剩兜底文案无法定位。 */
 function agyRpcError(error: { code: number; message: string }, kind: AcpAgentKind): Error {
   const name = acpRuntimeIdentities[kind].displayName;
-  if (kind === 'codebuddy' && (/quota|rate[ _-]?limit|resource.exhausted|429|免费额度已超出频率限制|额度已用尽/i.test(error.message) || error.code === 429))
-    return agyError('ASTRA_AGY_QUOTA', '当前 CodeBuddy 模型额度已用尽或受到限流，请稍后重试或切换模型。');
+  if (kind === 'codebuddy' && (/quota|rate[ _-]?limit|resource.exhausted|429|超出频率限制|额度已用尽/i.test(error.message) || error.code === 429)) return new CodeBuddyQuotaError(error.message);
   if (/quota|rate limit|resource.exhausted|429/i.test(error.message)) return agyError('ASTRA_AGY_QUOTA', `${name} 额度已用尽或受到限流，请稍后重试。`);
   if (/authentication required|unauthenticated/i.test(error.message) || (kind === 'antigravity' && error.code === -32000)) {
     return agyError('ASTRA_AGY_AUTH_REQUIRED', kind === 'codebuddy' ? '请在 CodeBuddy 账号卡片中重新登录。' : kind === 'doubao' ? '请在豆包账号卡片中扫码登录。' : '请重新登录 Google 账号。');
