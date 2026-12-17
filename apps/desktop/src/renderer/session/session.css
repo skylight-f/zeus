@@ -11311,6 +11311,8 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
 /* 过程间距统一由上层排版容器承担，入口不重复叠加上下留白。 */
 .session-codex-parity-v1 .session-turn-process {
   display: grid;
+  /* 显式约束列宽，避免长活动标题的最小内容宽度把过程入口撑出正文列。 */
+  grid-template-columns: minmax(0, 1fr);
   inline-size: min(var(--session-thread-max), 100%);
   margin-block: 0;
   min-inline-size: 0;
@@ -11323,7 +11325,9 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   display: flex;
   font-size: 13px;
   justify-content: flex-start;
+  max-inline-size: 100%;
   min-block-size: 24px;
+  min-inline-size: 0;
   padding-block-end: 0;
 }
 
@@ -11349,7 +11353,9 @@ html[data-astra-theme='dark'] body > .macos-ai-app .session-codex-parity-v1 .ses
   flex: 0 0 auto;
   font: inherit;
   gap: 6px;
+  max-inline-size: 100%;
   min-block-size: 24px;
+  min-inline-size: 0;
   padding: 0;
 }
 

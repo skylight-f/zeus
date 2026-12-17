@@ -1,6 +1,6 @@
 import { useId, type FormEvent, type ReactNode } from 'react';
 import { XIcon as X } from '@phosphor-icons/react/dist/csr/X';
-import { Button } from './Button.js';
+import { Button, type ButtonVariant } from './Button.js';
 import { ModalPortal } from './ModalPortal.js';
 import { Form } from './Form.js';
 
@@ -15,11 +15,13 @@ export function FormDialog(props: {
   submitLabel: string;
   /** 保存等操作在表单原位等待提交回执时可提供具体文案。 */
   submitBusyLabel?: string;
+  /** 保留标准弹窗尺寸时，用按钮颜色区分高危确认。 */
+  submitVariant?: ButtonVariant;
   submitDisabled?: boolean;
   danger?: boolean;
   children?: ReactNode;
   onClose(): void;
-  onSubmit(event: FormEvent): void;
+  onSubmit(event: FormEvent<HTMLFormElement>): void | Promise<void>;
 }) {
   /** 同页多层弹窗保持独立的可访问名称。 */
   const id = useId();
@@ -44,7 +46,7 @@ export function FormDialog(props: {
           <Button onClick={props.onClose} disabled={props.busy}>
             {props.zh ? '取消' : 'Cancel'}
           </Button>
-          <Button type="submit" variant={props.danger ? 'danger' : 'primary'} busy={props.busy} busyLabel={props.submitBusyLabel ?? (props.zh ? '处理中…' : 'Working…')} disabled={props.submitDisabled}>
+          <Button type="submit" variant={props.submitVariant ?? (props.danger ? 'danger' : 'primary')} busy={props.busy} busyLabel={props.submitBusyLabel ?? (props.zh ? '处理中…' : 'Working…')} disabled={props.submitDisabled}>
             {props.submitLabel}
           </Button>
         </footer>

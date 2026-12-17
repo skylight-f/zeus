@@ -39,8 +39,8 @@ import { Button } from './ui/Button.js';
 import { ModalPortal } from './ui/ModalPortal.js';
 import { MenuSurface } from './ui/MenuSurface.js';
 import { type ApplicationErrorLanguage, VisibleApplicationError } from './ui/ApplicationErrorDialog.js';
+import { FormDialog } from './ui/FormDialog.js';
 import './commandCenter.css';
-import { Form } from './ui/Form.js';
 
 export interface CommandCenterPanelProps {
   /** 项目弹窗的关闭入口；关闭显示层不终止后台运行。 */
@@ -59,7 +59,7 @@ export interface CommandCenterPanelProps {
 export function ProjectCommandDialog(props: Omit<CommandCenterPanelProps, 'mode'> & { project: ProjectRecord; onClose: () => void }) {
   return (
     <ModalPortal role="dialog" aria-label={`${props.project.name} · ${props.language === 'zh-CN' ? '命令' : 'Commands'}`} rootClassName="project-command-portal" onDismiss={props.onClose}>
-      <section className="project-command-dialog astra-solid-form-surface" data-modal-surface="dialog">
+      <section className="astra-form-dialog project-command-dialog astra-solid-form-surface" data-modal-surface="dialog">
         <CommandCenterPanel {...props} mode="project" />
       </section>
     </ModalPortal>
@@ -932,12 +932,14 @@ export function CommandCenterPanel(props: CommandCenterPanelProps) {
             {props.mode === 'global' ? <p>{zh ? '在项目中运行' : 'Run from a project'}</p> : null}
           </span>
           <div className="command-center-header-actions">
-            <Button variant="primary" onClick={openCreate} disabled={!canMaintain || busy}>
-              <Plus aria-hidden="true" />
-              {zh ? '新建命令' : 'New command'}
-            </Button>
+            {!props.onClose ? (
+              <Button variant="primary" onClick={openCreate} disabled={!canMaintain || busy}>
+                <Plus aria-hidden="true" />
+                {zh ? '新建命令' : 'New command'}
+              </Button>
+            ) : null}
             {props.onClose ? (
-              <Button unstyled type="button" className="command-center-close" disabled={busy} onClick={props.onClose} aria-label={zh ? '关闭命令' : 'Close commands'} data-icon-tooltip={zh ? '关闭命令' : 'Close commands'}>
+              <Button type="button" className="astra-form-dialog-close" disabled={busy} onClick={props.onClose} aria-label={zh ? '关闭命令' : 'Close commands'} data-icon-tooltip={zh ? '关闭命令' : 'Close commands'}>
                 <X aria-hidden="true" />
               </Button>
             ) : null}
@@ -1016,6 +1018,7 @@ export function CommandCenterPanel(props: CommandCenterPanelProps) {
                             type="button"
                             className="command-definition-icon-action"
                             data-confirm={pendingDeleteId === command.id ? 'true' : undefined}
+                            data-danger="true"
                             onClick={() => removeCommand(command)}
                             disabled={busy}
                             aria-label={`${pendingDeleteId === command.id ? (zh ? '确认删除' : 'Confirm delete') : zh ? '删除' : 'Delete'} ${command.title}`}
@@ -1090,6 +1093,17 @@ export function CommandCenterPanel(props: CommandCenterPanelProps) {
             />
           ) : null}
         </MotionPresence>
+        {props.onClose ? (
+          <footer className="command-center-footer">
+            <Button type="button" onClick={props.onClose} disabled={busy}>
+              {zh ? '关闭' : 'Close'}
+            </Button>
+            <Button variant="primary" onClick={openCreate} disabled={!canMaintain || busy}>
+              <Plus aria-hidden="true" />
+              {zh ? '新建命令' : 'New command'}
+            </Button>
+          </footer>
+        ) : null}
       </section>
     </div>
   );
@@ -1188,7 +1202,7 @@ function CommandRunHistoryModal(props: {
   const pageControls = (
     <>
       {historyError ? (
-        <p className="command-modal-error" role="alert">
+        <p className="command-dialog-error" role="alert">
           <VisibleApplicationError error={historyError} language={props.language} />
         </p>
       ) : null}
@@ -1205,145 +1219,150 @@ function CommandRunHistoryModal(props: {
   const selectedStatus = props.runDetail ? commandRunStatusPresentation(props.runDetail.run, props.runDetail.run.id, props.syncState, zh) : null;
   /** 执行详情和停止错误显示在详情区。 */
   const visibleError = props.error ? (
-    <p className="command-modal-error" role="alert">
+    <p className="command-dialog-error" role="alert">
       <VisibleApplicationError error={props.error} language={props.language} />
     </p>
   ) : null;
   return (
     <ModalPortal rootClassName="command-modal-portal-root" backdropClassName="command-modal-backdrop" dismissDisabled={props.busy} onDismiss={props.onClose} role="dialog" aria-labelledby="command-history-modal-title">
-      <div className="command-modal command-history-modal astra-solid-form-surface" data-modal-surface="dialog">
-        <header className="command-modal-header">
-          <span>
-            <h3 id="command-history-modal-title">{zh ? `${command.title} · 执行历史` : `${command.title} · Run history`}</h3>
-            <p>
-              {props.project.name} · <code>{command.name}</code>
-              {activeRunCount > 0 ? ` · ${zh ? `${activeRunCount} 条运行中` : `${activeRunCount} running`}` : ''}
-            </p>
-          </span>
-          <Button ref={closeRef} unstyled type="button" aria-label={zh ? '关闭执行历史' : 'Close run history'} onClick={props.onClose} disabled={props.busy}>
-            ×
+      <div className="astra-form-dialog command-history-dialog astra-solid-form-surface" data-modal-surface="dialog">
+        <header>
+          <h2 id="command-history-modal-title">{zh ? `${command.title} · 执行历史` : `${command.title} · Run history`}</h2>
+          <Button ref={closeRef} type="button" className="astra-form-dialog-close" aria-label={zh ? '关闭执行历史' : 'Close run history'} onClick={props.onClose} disabled={props.busy}>
+            <X aria-hidden="true" />
           </Button>
         </header>
-        <div className="command-history-modal-body">
-          {runs.length === 0 ? (
-            historyError ? (
-              <div className="command-center-empty command-run-pagination">{pageControls}</div>
-            ) : nextCursor === undefined ? (
-              <p className="command-center-empty" role="status">
-                {zh ? '正在读取执行记录…' : 'Loading run records…'}
-              </p>
-            ) : (
-              <p className="command-center-empty">{zh ? '此命令在当前项目中尚无执行记录。' : 'This command has no run history in the current project.'}</p>
-            )
-          ) : (
-            <div className="command-run-layout">
-              <aside className="command-run-sidebar">
-                <ul ref={listRef} className="command-run-list" aria-label={zh ? '执行记录' : 'Run records'} aria-busy={request !== null || undefined} tabIndex={0}>
-                  {runs.map((run) => {
-                    /** 历史记录同步展示运行状态与连接状态。 */
-                    const status = commandRunStatusPresentation(run, props.selectedRunId, props.syncState, zh);
-                    return (
-                      <li key={run.id}>
-                        <Button unstyled type="button" aria-pressed={props.selectedRunId === run.id} className={props.selectedRunId === run.id ? 'selected' : ''} onClick={() => props.onSelectRun(run.id)}>
-                          <span>
-                            <strong>{formatRunTime(run.createdAt)}</strong>
-                            <small>
-                              {zh ? '耗时' : 'Duration'} <CommandRunDurationValue run={run} zh={zh} />
-                            </small>
-                          </span>
-                          <span className={`command-run-status ${status.className}`}>{status.label}</span>
-                        </Button>
-                      </li>
-                    );
-                  })}
-                  {nextCursor !== null ? (
-                    <li ref={pageEndRef}>
-                      <div className="command-run-pagination">{pageControls}</div>
-                    </li>
-                  ) : null}
-                </ul>
-              </aside>
-              {props.runDetail ? (
-                <section className="command-run-detail" aria-label={zh ? '执行详情' : 'Run details'}>
-                  <header>
-                    <span>
-                      <strong>{formatRunTime(props.runDetail.run.createdAt)}</strong>
-                      <small data-icon-tooltip={props.runDetail.run.cwd}>{props.runDetail.run.cwd}</small>
-                    </span>
-                    <div className="command-run-detail-actions">
-                      {selectedStatus ? <span className={`command-run-status ${selectedStatus.className}`}>{selectedStatus.label}</span> : null}
-                      {props.runDetail.run.status === 'running' ? (
-                        <Button
-                          variant="danger"
-                          size="compact"
-                          onClick={() => props.onStopRun(props.runDetail!.run)}
-                          disabled={props.busy || stopUnavailable}
-                          title={stopUnavailable ? (zh ? '连接恢复并确认命令状态后才能停止。' : 'Stop is available after the connection recovers and the run state is confirmed.') : undefined}
-                        >
-                          <Stop aria-hidden="true" />
-                          {zh ? '停止' : 'Stop'}
-                        </Button>
-                      ) : null}
-                    </div>
-                  </header>
-                  {visibleError}
-                  {activeRunSyncState === 'stale' ? (
-                    <p className="command-run-sync-warning" role="status" aria-live="polite">
-                      <WarningCircle aria-hidden="true" />
-                      <span>
-                        <strong>{zh ? '连接中断，命令可能仍在执行。' : 'Connection lost; the command may still be running.'}</strong>
-                        <small>{zh ? '正在重新连接，连接恢复后会更新日志和命令状态。' : 'Reconnecting. Logs and command status will update when the connection returns.'}</small>
-                      </span>
-                    </p>
-                  ) : null}
-                  <dl>
-                    <div>
-                      <dt>{zh ? '实际耗时' : 'Duration'}</dt>
-                      <dd>
-                        <CommandRunDurationValue run={props.runDetail.run} zh={zh} />
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>{zh ? '超时上限' : 'Timeout limit'}</dt>
-                      <dd>{props.runDetail.run.timeoutSeconds}s</dd>
-                    </div>
-                    <div>
-                      <dt>{zh ? '退出码' : 'Exit code'}</dt>
-                      <dd>{props.runDetail.run.exitCode ?? '—'}</dd>
-                    </div>
-                  </dl>
-                  <CommandRunLog
-                    key={props.runDetail.run.id}
-                    runId={props.runDetail.run.id}
-                    ariaLabel={zh ? '终端日志' : 'Terminal logs'}
-                    content={props.runDetail.logs.length > 0 ? props.projectedRunLogContent : zh ? '暂无日志。' : 'No logs yet.'}
-                    hasLogs={props.runDetail.logTotal > 0}
-                    failureReason={props.runDetail.run.failureReason}
-                    artifacts={props.runDetail.artifacts}
-                    client={props.client}
-                    zh={zh}
-                  />
-                </section>
+        <div className="astra-form-fields command-history-fields">
+          <p className="astra-form-description">
+            {props.project.name} · <code>{command.name}</code>
+            {activeRunCount > 0 ? ` · ${zh ? `${activeRunCount} 条运行中` : `${activeRunCount} running`}` : ''}
+          </p>
+          <div className="command-history-modal-body">
+            {runs.length === 0 ? (
+              historyError ? (
+                <div className="command-center-empty command-run-pagination">{pageControls}</div>
+              ) : nextCursor === undefined ? (
+                <p className="command-center-empty" role="status">
+                  {zh ? '正在读取执行记录…' : 'Loading run records…'}
+                </p>
               ) : (
-                (visibleError ?? (
-                  <p className="command-center-empty" role="status">
-                    {props.syncState === 'stale'
-                      ? zh
-                        ? '连接中断，执行状态待确认。'
-                        : 'Connection lost. Run status is unconfirmed.'
-                      : props.selectedRunId
+                <p className="command-center-empty">{zh ? '此命令在当前项目中尚无执行记录。' : 'This command has no run history in the current project.'}</p>
+              )
+            ) : (
+              <div className="command-run-layout">
+                <aside className="command-run-sidebar">
+                  <ul ref={listRef} className="command-run-list" aria-label={zh ? '执行记录' : 'Run records'} aria-busy={request !== null || undefined} tabIndex={0}>
+                    {runs.map((run) => {
+                      /** 历史记录同步展示运行状态与连接状态。 */
+                      const status = commandRunStatusPresentation(run, props.selectedRunId, props.syncState, zh);
+                      return (
+                        <li key={run.id}>
+                          <Button unstyled type="button" aria-pressed={props.selectedRunId === run.id} className={props.selectedRunId === run.id ? 'selected' : ''} onClick={() => props.onSelectRun(run.id)}>
+                            <span>
+                              <strong>{formatRunTime(run.createdAt)}</strong>
+                              <small>
+                                {zh ? '耗时' : 'Duration'} <CommandRunDurationValue run={run} zh={zh} />
+                              </small>
+                            </span>
+                            <span className={`command-run-status ${status.className}`}>{status.label}</span>
+                          </Button>
+                        </li>
+                      );
+                    })}
+                    {nextCursor !== null ? (
+                      <li ref={pageEndRef}>
+                        <div className="command-run-pagination">{pageControls}</div>
+                      </li>
+                    ) : null}
+                  </ul>
+                </aside>
+                {props.runDetail ? (
+                  <section className="command-run-detail" aria-label={zh ? '执行详情' : 'Run details'}>
+                    <header>
+                      <span>
+                        <strong>{formatRunTime(props.runDetail.run.createdAt)}</strong>
+                        <small data-icon-tooltip={props.runDetail.run.cwd}>{props.runDetail.run.cwd}</small>
+                      </span>
+                      <div className="command-run-detail-actions">
+                        {selectedStatus ? <span className={`command-run-status ${selectedStatus.className}`}>{selectedStatus.label}</span> : null}
+                        {props.runDetail.run.status === 'running' ? (
+                          <Button
+                            variant="danger"
+                            size="compact"
+                            onClick={() => props.onStopRun(props.runDetail!.run)}
+                            disabled={props.busy || stopUnavailable}
+                            title={stopUnavailable ? (zh ? '连接恢复并确认命令状态后才能停止。' : 'Stop is available after the connection recovers and the run state is confirmed.') : undefined}
+                          >
+                            <Stop aria-hidden="true" />
+                            {zh ? '停止' : 'Stop'}
+                          </Button>
+                        ) : null}
+                      </div>
+                    </header>
+                    {visibleError}
+                    {activeRunSyncState === 'stale' ? (
+                      <p className="command-run-sync-warning" role="status" aria-live="polite">
+                        <WarningCircle aria-hidden="true" />
+                        <span>
+                          <strong>{zh ? '连接中断，命令可能仍在执行。' : 'Connection lost; the command may still be running.'}</strong>
+                          <small>{zh ? '正在重新连接，连接恢复后会更新日志和命令状态。' : 'Reconnecting. Logs and command status will update when the connection returns.'}</small>
+                        </span>
+                      </p>
+                    ) : null}
+                    <dl>
+                      <div>
+                        <dt>{zh ? '实际耗时' : 'Duration'}</dt>
+                        <dd>
+                          <CommandRunDurationValue run={props.runDetail.run} zh={zh} />
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>{zh ? '超时上限' : 'Timeout limit'}</dt>
+                        <dd>{props.runDetail.run.timeoutSeconds}s</dd>
+                      </div>
+                      <div>
+                        <dt>{zh ? '退出码' : 'Exit code'}</dt>
+                        <dd>{props.runDetail.run.exitCode ?? '—'}</dd>
+                      </div>
+                    </dl>
+                    <CommandRunLog
+                      key={props.runDetail.run.id}
+                      runId={props.runDetail.run.id}
+                      ariaLabel={zh ? '终端日志' : 'Terminal logs'}
+                      content={props.runDetail.logs.length > 0 ? props.projectedRunLogContent : zh ? '暂无日志。' : 'No logs yet.'}
+                      hasLogs={props.runDetail.logTotal > 0}
+                      failureReason={props.runDetail.run.failureReason}
+                      artifacts={props.runDetail.artifacts}
+                      client={props.client}
+                      zh={zh}
+                    />
+                  </section>
+                ) : (
+                  (visibleError ?? (
+                    <p className="command-center-empty" role="status">
+                      {props.syncState === 'stale'
                         ? zh
-                          ? '正在读取执行详情…'
-                          : 'Loading run details…'
-                        : zh
-                          ? '选择一条记录查看执行详情。'
-                          : 'Select a run to view its details.'}
-                  </p>
-                ))
-              )}
-            </div>
-          )}
+                          ? '连接中断，执行状态待确认。'
+                          : 'Connection lost. Run status is unconfirmed.'
+                        : props.selectedRunId
+                          ? zh
+                            ? '正在读取执行详情…'
+                            : 'Loading run details…'
+                          : zh
+                            ? '选择一条记录查看执行详情。'
+                            : 'Select a run to view its details.'}
+                    </p>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
         </div>
+        <footer>
+          <Button type="button" onClick={props.onClose} disabled={props.busy}>
+            {zh ? '关闭' : 'Close'}
+          </Button>
+        </footer>
       </div>
     </ModalPortal>
   );
@@ -1368,212 +1387,183 @@ function CommandDefinitionModal(props: {
       props.draft.parameters.map((parameter, parameterIndex) => (parameterIndex === index ? { ...parameter, ...patch } : parameter)),
     );
   return (
-    <ModalPortal rootClassName="command-modal-portal-root" backdropClassName="command-modal-backdrop" dismissDisabled={props.busy} onDismiss={props.onClose} role="dialog" aria-labelledby="command-definition-modal-title">
-      <Form className="command-modal command-definition-modal command-editor-form astra-solid-form-surface" onSubmit={props.onSubmit} data-modal-surface="dialog">
-        <header className="command-modal-header">
+    <FormDialog
+      className="command-editor-dialog"
+      title={props.title}
+      description={zh ? '命令在目标项目目录中执行。解释器与脚本一起保存，切换解释器不会自动转换脚本。' : 'Commands run in the project folder. The shell is saved with the script; changing it does not convert the script.'}
+      zh={zh}
+      busy={props.busy}
+      submitLabel={zh ? '保存命令' : 'Save command'}
+      submitBusyLabel={zh ? '保存中…' : 'Saving…'}
+      onClose={props.onClose}
+      onSubmit={props.onSubmit}
+    >
+      {props.error ? (
+        <p className="command-dialog-error" role="alert">
+          <VisibleApplicationError error={props.error} language={props.language} />
+        </p>
+      ) : null}
+      <div className="command-editor-grid">
+        <label>
+          {zh ? '名称' : 'Name'}
+          <input autoFocus required value={props.draft.name} onChange={(event) => update('name', event.currentTarget.value)} placeholder="my-command" />
+        </label>
+        <label>
+          {zh ? '标题' : 'Title'}
+          <input required maxLength={80} value={props.draft.title} onChange={(event) => update('title', event.currentTarget.value)} />
+        </label>
+        <label className="wide">
+          {zh ? '别名（逗号分隔）' : 'Aliases (comma separated)'}
+          <input value={props.draft.aliases} onChange={(event) => update('aliases', event.currentTarget.value)} />
+        </label>
+        <label className="wide">
+          {zh ? '说明' : 'Description'}
+          <textarea maxLength={400} rows={2} value={props.draft.description} onChange={(event) => update('description', event.currentTarget.value)} />
+        </label>
+        <label className="wide">
+          {zh ? '命令' : 'Command'}
+          {/* 可执行命令保留原始缩进和内容。 */}
+          <textarea data-markdown-lists="off" required maxLength={1024} rows={4} value={props.draft.command} onChange={(event) => update('command', event.currentTarget.value)} />
+        </label>
+        <div>
+          <span>{zh ? '命令解释器' : 'Command shell'}</span>
+          <AstraSelect<CommandShell>
+            ariaLabel={zh ? '命令解释器' : 'Command shell'}
+            size="regular"
+            value={props.draft.shell}
+            options={commandShells.map((shell) => ({ value: shell, label: shell === 'powershell' ? 'Windows PowerShell' : shell }))}
+            onChange={(shell) => update('shell', shell)}
+            disabled={props.busy}
+          />
+        </div>
+        <label>
+          {zh ? '超时（秒）' : 'Timeout (seconds)'}
+          <input required type="number" min={5} max={3600} value={props.draft.timeoutSeconds} onChange={(event) => update('timeoutSeconds', event.currentTarget.value)} />
+        </label>
+      </div>
+      <fieldset className="command-editor-switches">
+        <legend>{zh ? '可用性与风险' : 'Availability and risk'}</legend>
+        <Check label={zh ? '启用命令' : 'Enable command'} checked={props.draft.enabled} onChange={(checked) => update('enabled', checked)} />
+        <Check label={zh ? 'Git 写入' : 'Git write'} checked={props.draft.riskFlags.gitWrite} onChange={(checked) => update('riskFlags', { ...props.draft.riskFlags, gitWrite: checked })} />
+        <Check label={zh ? '项目外写入' : 'Outside-project write'} checked={props.draft.riskFlags.outsideProjectWrite} onChange={(checked) => update('riskFlags', { ...props.draft.riskFlags, outsideProjectWrite: checked })} />
+        <Check label={zh ? '外部服务写入' : 'External service write'} checked={props.draft.riskFlags.externalServiceWrite} onChange={(checked) => update('riskFlags', { ...props.draft.riskFlags, externalServiceWrite: checked })} />
+      </fieldset>
+      <section className="command-parameter-editor" aria-labelledby="command-parameter-heading">
+        <header>
           <span>
-            <h3 id="command-definition-modal-title">{props.title}</h3>
-            <p>{zh ? '命令在目标项目目录中执行。解释器与脚本一起保存，切换解释器不会自动转换脚本。' : 'Commands run in the project folder. The shell is saved with the script; changing it does not convert the script.'}</p>
+            <strong id="command-parameter-heading">{zh ? '运行参数' : 'Run parameters'}</strong>
+            <small>{zh ? '参数以环境变量注入；ASTRA_* 为保留名称。' : 'Parameters are injected as environment variables; ASTRA_* is reserved.'}</small>
           </span>
-          <Button unstyled type="button" aria-label={zh ? '关闭' : 'Close'} onClick={props.onClose} disabled={props.busy}>
-            ×
+          <Button size="compact" onClick={() => update('parameters', [...props.draft.parameters, newParameter()])}>
+            <Plus aria-hidden="true" />
+            {zh ? '添加参数' : 'Add parameter'}
           </Button>
         </header>
-        <div className="command-modal-body" inert={props.busy} aria-busy={props.busy || undefined}>
-          {props.error ? (
-            <p className="command-modal-error" role="alert">
-              <VisibleApplicationError error={props.error} language={props.language} />
-            </p>
-          ) : null}
-          <div className="command-editor-grid">
+        {props.draft.parameters.map((parameter, index) => (
+          <fieldset className="command-parameter-row" key={index}>
+            <legend>{zh ? `参数 ${index + 1}` : `Parameter ${index + 1}`}</legend>
             <label>
-              {zh ? '名称' : 'Name'}
-              <input autoFocus required value={props.draft.name} onChange={(event) => update('name', event.currentTarget.value)} placeholder="my-command" />
+              {zh ? '环境变量' : 'Environment key'}
+              <input required value={parameter.key} onChange={(event) => updateParameter(index, { key: event.currentTarget.value.toLocaleUpperCase() })} placeholder="DEPTH" />
             </label>
             <label>
-              {zh ? '标题' : 'Title'}
-              <input required maxLength={80} value={props.draft.title} onChange={(event) => update('title', event.currentTarget.value)} />
+              {zh ? '标签' : 'Label'}
+              <input required value={parameter.label} onChange={(event) => updateParameter(index, { label: event.currentTarget.value })} />
             </label>
-            <label className="wide">
-              {zh ? '别名（逗号分隔）' : 'Aliases (comma separated)'}
-              <input value={props.draft.aliases} onChange={(event) => update('aliases', event.currentTarget.value)} />
+            <label>
+              {zh ? '类型' : 'Type'}
+              <select value={parameter.type} onChange={(event) => updateParameter(index, { type: event.currentTarget.value as CommandParameterDefinition['type'], defaultValue: undefined })}>
+                <option value="string">string</option>
+                <option value="number">number</option>
+                <option value="boolean">boolean</option>
+              </select>
+            </label>
+            <label>
+              {zh ? '默认值' : 'Default value'}
+              {parameter.type === 'boolean' ? (
+                <select
+                  value={parameter.defaultValue === undefined ? '' : parameter.defaultValue ? 'true' : 'false'}
+                  disabled={parameter.sensitive}
+                  onChange={(event) => updateParameter(index, { defaultValue: event.currentTarget.value === '' ? undefined : event.currentTarget.value === 'true' })}
+                >
+                  <option value="">{zh ? '无' : 'None'}</option>
+                  <option value="true">true</option>
+                  <option value="false">false</option>
+                </select>
+              ) : (
+                <input
+                  type={parameter.type === 'number' ? 'number' : 'text'}
+                  step={parameter.type === 'number' ? 'any' : undefined}
+                  disabled={parameter.sensitive}
+                  value={parameter.defaultValue === undefined ? '' : String(parameter.defaultValue)}
+                  onChange={(event) => updateParameter(index, { defaultValue: event.currentTarget.value === '' ? undefined : parameter.type === 'number' ? Number(event.currentTarget.value) : event.currentTarget.value })}
+                />
+              )}
             </label>
             <label className="wide">
               {zh ? '说明' : 'Description'}
-              <textarea maxLength={400} rows={2} value={props.draft.description} onChange={(event) => update('description', event.currentTarget.value)} />
+              <input maxLength={200} value={parameter.description} onChange={(event) => updateParameter(index, { description: event.currentTarget.value })} />
             </label>
-            <label className="wide">
-              {zh ? '命令' : 'Command'}
-              {/* 可执行命令保留原始缩进和内容。 */}
-              <textarea data-markdown-lists="off" required maxLength={1024} rows={4} value={props.draft.command} onChange={(event) => update('command', event.currentTarget.value)} />
-            </label>
-            <div>
-              <span>{zh ? '命令解释器' : 'Command shell'}</span>
-              <AstraSelect<CommandShell>
-                ariaLabel={zh ? '命令解释器' : 'Command shell'}
-                size="regular"
-                value={props.draft.shell}
-                options={commandShells.map((shell) => ({ value: shell, label: shell === 'powershell' ? 'Windows PowerShell' : shell }))}
-                onChange={(shell) => update('shell', shell)}
-                disabled={props.busy}
-              />
-            </div>
-            <label>
-              {zh ? '超时（秒）' : 'Timeout (seconds)'}
-              <input required type="number" min={5} max={3600} value={props.draft.timeoutSeconds} onChange={(event) => update('timeoutSeconds', event.currentTarget.value)} />
-            </label>
-          </div>
-          <fieldset className="command-editor-switches">
-            <legend>{zh ? '可用性与风险' : 'Availability and risk'}</legend>
-            <Check label={zh ? '启用命令' : 'Enable command'} checked={props.draft.enabled} onChange={(checked) => update('enabled', checked)} />
-            <Check label={zh ? 'Git 写入' : 'Git write'} checked={props.draft.riskFlags.gitWrite} onChange={(checked) => update('riskFlags', { ...props.draft.riskFlags, gitWrite: checked })} />
-            <Check label={zh ? '项目外写入' : 'Outside-project write'} checked={props.draft.riskFlags.outsideProjectWrite} onChange={(checked) => update('riskFlags', { ...props.draft.riskFlags, outsideProjectWrite: checked })} />
-            <Check label={zh ? '外部服务写入' : 'External service write'} checked={props.draft.riskFlags.externalServiceWrite} onChange={(checked) => update('riskFlags', { ...props.draft.riskFlags, externalServiceWrite: checked })} />
-          </fieldset>
-          <section className="command-parameter-editor" aria-labelledby="command-parameter-heading">
-            <header>
-              <span>
-                <strong id="command-parameter-heading">{zh ? '运行参数' : 'Run parameters'}</strong>
-                <small>{zh ? '参数以环境变量注入；ASTRA_* 为保留名称。' : 'Parameters are injected as environment variables; ASTRA_* is reserved.'}</small>
-              </span>
-              <Button size="compact" onClick={() => update('parameters', [...props.draft.parameters, newParameter()])}>
-                <Plus aria-hidden="true" />
-                {zh ? '添加参数' : 'Add parameter'}
+            <span className="command-parameter-flags">
+              <Check label={zh ? '必填' : 'Required'} checked={parameter.required} onChange={(checked) => updateParameter(index, { required: checked })} />
+              <Check label={zh ? '敏感' : 'Sensitive'} checked={parameter.sensitive} onChange={(checked) => updateParameter(index, { sensitive: checked, defaultValue: checked ? undefined : parameter.defaultValue })} />
+              <Button
+                size="compact"
+                variant="danger"
+                onClick={() =>
+                  update(
+                    'parameters',
+                    props.draft.parameters.filter((_, parameterIndex) => parameterIndex !== index),
+                  )
+                }
+              >
+                <Trash aria-hidden="true" />
+                {zh ? '移除' : 'Remove'}
               </Button>
-            </header>
-            {props.draft.parameters.map((parameter, index) => (
-              <fieldset className="command-parameter-row" key={index}>
-                <legend>{zh ? `参数 ${index + 1}` : `Parameter ${index + 1}`}</legend>
-                <label>
-                  {zh ? '环境变量' : 'Environment key'}
-                  <input required value={parameter.key} onChange={(event) => updateParameter(index, { key: event.currentTarget.value.toLocaleUpperCase() })} placeholder="DEPTH" />
-                </label>
-                <label>
-                  {zh ? '标签' : 'Label'}
-                  <input required value={parameter.label} onChange={(event) => updateParameter(index, { label: event.currentTarget.value })} />
-                </label>
-                <label>
-                  {zh ? '类型' : 'Type'}
-                  <select value={parameter.type} onChange={(event) => updateParameter(index, { type: event.currentTarget.value as CommandParameterDefinition['type'], defaultValue: undefined })}>
-                    <option value="string">string</option>
-                    <option value="number">number</option>
-                    <option value="boolean">boolean</option>
-                  </select>
-                </label>
-                <label>
-                  {zh ? '默认值' : 'Default value'}
-                  {parameter.type === 'boolean' ? (
-                    <select
-                      value={parameter.defaultValue === undefined ? '' : parameter.defaultValue ? 'true' : 'false'}
-                      disabled={parameter.sensitive}
-                      onChange={(event) => updateParameter(index, { defaultValue: event.currentTarget.value === '' ? undefined : event.currentTarget.value === 'true' })}
-                    >
-                      <option value="">{zh ? '无' : 'None'}</option>
-                      <option value="true">true</option>
-                      <option value="false">false</option>
-                    </select>
-                  ) : (
-                    <input
-                      type={parameter.type === 'number' ? 'number' : 'text'}
-                      step={parameter.type === 'number' ? 'any' : undefined}
-                      disabled={parameter.sensitive}
-                      value={parameter.defaultValue === undefined ? '' : String(parameter.defaultValue)}
-                      onChange={(event) => updateParameter(index, { defaultValue: event.currentTarget.value === '' ? undefined : parameter.type === 'number' ? Number(event.currentTarget.value) : event.currentTarget.value })}
-                    />
-                  )}
-                </label>
-                <label className="wide">
-                  {zh ? '说明' : 'Description'}
-                  <input maxLength={200} value={parameter.description} onChange={(event) => updateParameter(index, { description: event.currentTarget.value })} />
-                </label>
-                <span className="command-parameter-flags">
-                  <Check label={zh ? '必填' : 'Required'} checked={parameter.required} onChange={(checked) => updateParameter(index, { required: checked })} />
-                  <Check label={zh ? '敏感' : 'Sensitive'} checked={parameter.sensitive} onChange={(checked) => updateParameter(index, { sensitive: checked, defaultValue: checked ? undefined : parameter.defaultValue })} />
-                  <Button
-                    size="compact"
-                    variant="danger"
-                    onClick={() =>
-                      update(
-                        'parameters',
-                        props.draft.parameters.filter((_, parameterIndex) => parameterIndex !== index),
-                      )
-                    }
-                  >
-                    <Trash aria-hidden="true" />
-                    {zh ? '移除' : 'Remove'}
-                  </Button>
-                </span>
-              </fieldset>
-            ))}
-          </section>
-        </div>
-        <footer className="command-modal-footer">
-          <Button onClick={props.onClose} disabled={props.busy}>
-            {zh ? '取消' : 'Cancel'}
-          </Button>
-          <Button type="submit" variant="primary" busy={props.busy} busyLabel={zh ? '保存中…' : 'Saving…'}>
-            {zh ? '保存命令' : 'Save command'}
-          </Button>
-        </footer>
-      </Form>
-    </ModalPortal>
+            </span>
+          </fieldset>
+        ))}
+      </section>
+    </FormDialog>
   );
 }
 
-function CommandPermissionModal(props: { request: CommandPermissionRequest; project: ProjectRecord; busy: boolean; language: 'zh-CN' | 'en-US'; onClose: () => void; onContinue: () => void }) {
+function CommandPermissionModal(props: { request: CommandPermissionRequest; project: ProjectRecord; busy: boolean; language: 'zh-CN' | 'en-US'; onClose: () => void; onContinue: () => void | Promise<void> }) {
   const zh = props.language === 'zh-CN';
   return (
-    <ModalPortal
-      rootClassName="command-modal-portal-root"
-      backdropClassName="command-modal-backdrop"
-      dismissDisabled={props.busy}
-      onDismiss={props.onClose}
-      role="dialog"
-      aria-labelledby="command-permission-modal-title"
-      aria-describedby="command-permission-modal-description"
+    <FormDialog
+      className="command-permission-dialog"
+      title={zh ? '开启项目命令权限' : 'Enable project command permissions'}
+      description={zh ? '运行此命令前需要开启下列项目权限。权限会保存到当前项目，但不会因此立即执行命令。' : 'This command needs the following project permissions. They will be saved for this project, but the command will not run yet.'}
+      zh={zh}
+      busy={props.busy}
+      submitLabel={zh ? '开启并继续' : 'Enable and continue'}
+      submitVariant={props.request.missingGitWrite ? 'danger' : 'primary'}
+      onClose={props.onClose}
+      onSubmit={(event) => {
+        event.preventDefault();
+        return props.onContinue();
+      }}
     >
-      <div className="command-modal command-permission-modal astra-solid-form-surface" data-modal-surface="dialog">
-        <header className="command-modal-header">
-          <span>
-            <h3 id="command-permission-modal-title">{zh ? '开启项目命令权限' : 'Enable project command permissions'}</h3>
-            <p>
-              {props.project.name} · {props.request.command.title}
-            </p>
-          </span>
-          <Button unstyled type="button" aria-label={zh ? '关闭' : 'Close'} onClick={props.onClose} disabled={props.busy}>
-            ×
-          </Button>
-        </header>
-        <div className="command-modal-body command-permission-body">
-          <p id="command-permission-modal-description">
-            {zh ? '运行此命令前需要开启下列项目权限。权限会保存到当前项目，但不会因此立即执行命令。' : 'This command needs the following project permissions. They will be saved for this project, but the command will not run yet.'}
-          </p>
-          <ul>
-            {props.request.missingShell ? (
-              <li>
-                <strong>{zh ? 'Shell' : 'Shell'}</strong>
-                <span>{zh ? '允许任务在当前项目中执行终端命令。' : 'Allow tasks to run terminal commands in this project.'}</span>
-              </li>
-            ) : null}
-            {props.request.missingGitWrite ? (
-              <li>
-                <strong>{zh ? 'Git 写操作' : 'Git write'}</strong>
-                <span>{zh ? '允许此项目中的命令执行 Git 写操作。' : 'Allow commands in this project to perform Git writes.'}</span>
-              </li>
-            ) : null}
-          </ul>
-          <p className="command-permission-next-step">{zh ? '开启后还需确认运行。' : 'Confirm the run after enabling.'}</p>
-        </div>
-        <footer className="command-modal-footer">
-          <Button autoFocus onClick={props.onClose} disabled={props.busy}>
-            {zh ? '取消' : 'Cancel'}
-          </Button>
-          <Button variant={props.request.missingGitWrite ? 'danger' : 'primary'} busy={props.busy} onClick={props.onContinue}>
-            {zh ? '开启并继续' : 'Enable and continue'}
-          </Button>
-        </footer>
-      </div>
-    </ModalPortal>
+      <p className="command-permission-context">
+        {props.project.name} · {props.request.command.title}
+      </p>
+      <ul>
+        {props.request.missingShell ? (
+          <li>
+            <strong>Shell</strong>
+            <span>{zh ? '允许任务在当前项目中执行终端命令。' : 'Allow tasks to run terminal commands in this project.'}</span>
+          </li>
+        ) : null}
+        {props.request.missingGitWrite ? (
+          <li>
+            <strong>{zh ? 'Git 写操作' : 'Git write'}</strong>
+            <span>{zh ? '允许此项目中的命令执行 Git 写操作。' : 'Allow commands in this project to perform Git writes.'}</span>
+          </li>
+        ) : null}
+      </ul>
+      <p className="command-permission-next-step">{zh ? '开启后还需确认运行。' : 'Confirm the run after enabling.'}</p>
+    </FormDialog>
   );
 }
 
@@ -1603,108 +1593,89 @@ function CommandRunModal(props: {
   /** 整分钟超时使用易读单位，其余仍显示精确秒数。 */
   const timeoutLabel = props.command.timeoutSeconds % 60 === 0 ? `${props.command.timeoutSeconds / 60}${zh ? ' 分钟' : ' min'}` : `${props.command.timeoutSeconds}${zh ? ' 秒' : ' s'}`;
   return (
-    <ModalPortal
-      rootClassName="command-modal-portal-root"
-      backdropClassName="command-modal-backdrop"
-      dismissDisabled={props.busy}
-      onDismiss={props.onClose}
-      role="dialog"
-      aria-labelledby="command-run-modal-title"
-      aria-describedby={highRisk ? `${fieldPrefix}-risk` : undefined}
+    <FormDialog
+      className="command-run-dialog"
+      title={props.command.title}
+      zh={zh}
+      busy={props.busy}
+      submitLabel={zh ? '运行' : 'Run'}
+      submitBusyLabel={zh ? '启动中…' : 'Starting…'}
+      submitVariant={highRisk ? 'danger' : 'primary'}
+      onClose={props.onClose}
+      onSubmit={props.onSubmit}
     >
-      <Form className="command-modal command-run-modal command-run-form astra-solid-form-surface" onSubmit={props.onSubmit} data-modal-surface="dialog">
-        <header className="command-modal-header">
+      {props.error ? (
+        <p className="command-dialog-error" role="alert">
+          <VisibleApplicationError error={props.error} language={props.language} />
+        </p>
+      ) : null}
+      <div className="command-run-context">
+        <FileTypeIcon path={props.project.localPath} kind="directory" />
+        <span data-icon-tooltip={props.project.localPath} aria-label={`${zh ? '项目目录' : 'Project directory'} ${props.project.localPath}`}>
+          {props.project.localPath}
+        </span>
+        <small data-icon-tooltip={zh ? '超时上限' : 'Timeout limit'}>{timeoutLabel}</small>
+      </div>
+      <div className="command-run-parameters">
+        {requiredParameters.map((parameter, index) => (
+          <div className="command-run-parameter" data-type={parameter.type} key={parameter.key}>
+            <div className="command-run-parameter-heading">
+              <label htmlFor={`${fieldPrefix}-${index}`}>
+                {parameter.label}
+                {parameter.required ? (
+                  <span className="command-run-required" aria-label={zh ? '必填' : 'Required'}>
+                    {' '}
+                    *
+                  </span>
+                ) : null}
+              </label>
+              {parameter.description ? (
+                <p className="command-parameter-help" id={`${fieldPrefix}-${index}-help`}>
+                  {parameter.description}
+                </p>
+              ) : null}
+            </div>
+            {parameter.type === 'boolean' ? (
+              <input
+                id={`${fieldPrefix}-${index}`}
+                aria-describedby={parameter.description ? `${fieldPrefix}-${index}-help` : undefined}
+                autoFocus={index === 0}
+                type="checkbox"
+                checked={Boolean(props.values[parameter.key])}
+                onChange={(event) => props.onValuesChange({ ...props.values, [parameter.key]: event.currentTarget.checked })}
+              />
+            ) : (
+              <input
+                id={`${fieldPrefix}-${index}`}
+                aria-describedby={parameter.description ? `${fieldPrefix}-${index}-help` : undefined}
+                autoFocus={index === 0}
+                required={parameter.required}
+                type={parameter.sensitive ? 'password' : parameter.type === 'number' ? 'number' : 'text'}
+                step={parameter.type === 'number' ? 'any' : undefined}
+                value={String(props.values[parameter.key] ?? '')}
+                onChange={(event) => props.onValuesChange({ ...props.values, [parameter.key]: parameter.type === 'number' && event.currentTarget.value !== '' ? Number(event.currentTarget.value) : event.currentTarget.value })}
+              />
+            )}
+          </div>
+        ))}
+      </div>
+      <details className="command-run-details">
+        <summary>
+          <CaretDown aria-hidden="true" />
+          {zh ? '命令详情' : 'Command details'}
+        </summary>
+        <CommandDefinitionDetails command={props.command} zh={zh} />
+      </details>
+      {highRisk ? (
+        <p className="command-run-risk" id={`${fieldPrefix}-risk`}>
+          <WarningCircle aria-hidden="true" />
           <span>
-            <h3 id="command-run-modal-title">{props.command.title}</h3>
+            {zh ? '涉及：' : 'Includes: '}
+            {riskLabels.join(zh ? '、' : ', ')}
           </span>
-          <Button unstyled type="button" aria-label={zh ? '关闭' : 'Close'} onClick={props.onClose} disabled={props.busy}>
-            ×
-          </Button>
-        </header>
-        <div className="command-modal-body command-run-body" inert={props.busy} aria-busy={props.busy || undefined}>
-          {props.error ? (
-            <p className="command-modal-error" role="alert">
-              <VisibleApplicationError error={props.error} language={props.language} />
-            </p>
-          ) : null}
-          <div className="command-run-context">
-            <FileTypeIcon path={props.project.localPath} kind="directory" />
-            <span data-icon-tooltip={props.project.localPath} aria-label={`${zh ? '项目目录' : 'Project directory'} ${props.project.localPath}`}>
-              {props.project.localPath}
-            </span>
-            <small data-icon-tooltip={zh ? '超时上限' : 'Timeout limit'}>{timeoutLabel}</small>
-          </div>
-          <div className="command-run-parameters">
-            {requiredParameters.map((parameter, index) => (
-              <div className="command-run-parameter" data-type={parameter.type} key={parameter.key}>
-                <div className="command-run-parameter-heading">
-                  <label htmlFor={`${fieldPrefix}-${index}`}>
-                    {parameter.label}
-                    {parameter.required ? (
-                      <span className="command-run-required" aria-label={zh ? '必填' : 'Required'}>
-                        {' '}
-                        *
-                      </span>
-                    ) : null}
-                  </label>
-                  {parameter.description ? (
-                    <p className="command-parameter-help" id={`${fieldPrefix}-${index}-help`}>
-                      {parameter.description}
-                    </p>
-                  ) : null}
-                </div>
-                {parameter.type === 'boolean' ? (
-                  <input
-                    id={`${fieldPrefix}-${index}`}
-                    aria-describedby={parameter.description ? `${fieldPrefix}-${index}-help` : undefined}
-                    autoFocus={index === 0}
-                    type="checkbox"
-                    checked={Boolean(props.values[parameter.key])}
-                    onChange={(event) => props.onValuesChange({ ...props.values, [parameter.key]: event.currentTarget.checked })}
-                  />
-                ) : (
-                  <input
-                    id={`${fieldPrefix}-${index}`}
-                    aria-describedby={parameter.description ? `${fieldPrefix}-${index}-help` : undefined}
-                    autoFocus={index === 0}
-                    required={parameter.required}
-                    type={parameter.sensitive ? 'password' : parameter.type === 'number' ? 'number' : 'text'}
-                    step={parameter.type === 'number' ? 'any' : undefined}
-                    value={String(props.values[parameter.key] ?? '')}
-                    onChange={(event) => props.onValuesChange({ ...props.values, [parameter.key]: parameter.type === 'number' && event.currentTarget.value !== '' ? Number(event.currentTarget.value) : event.currentTarget.value })}
-                  />
-                )}
-              </div>
-            ))}
-          </div>
-          <details className="command-run-details">
-            <summary>
-              <CaretDown aria-hidden="true" />
-              {zh ? '命令详情' : 'Command details'}
-            </summary>
-            <CommandDefinitionDetails command={props.command} zh={zh} />
-          </details>
-          {highRisk ? (
-            <p className="command-run-risk" id={`${fieldPrefix}-risk`}>
-              <WarningCircle aria-hidden="true" />
-              <span>
-                {zh ? '涉及：' : 'Includes: '}
-                {riskLabels.join(zh ? '、' : ', ')}
-              </span>
-            </p>
-          ) : null}
-        </div>
-        <footer className="command-modal-footer">
-          <Button onClick={props.onClose} disabled={props.busy}>
-            {zh ? '取消' : 'Cancel'}
-          </Button>
-          <Button autoFocus={requiredParameters.length === 0} type="submit" variant={highRisk ? 'danger' : 'primary'} busy={props.busy} busyLabel={zh ? '启动中…' : 'Starting…'}>
-            <Play aria-hidden="true" />
-            {zh ? '运行' : 'Run'}
-          </Button>
-        </footer>
-      </Form>
-    </ModalPortal>
+        </p>
+      ) : null}
+    </FormDialog>
   );
 }
 

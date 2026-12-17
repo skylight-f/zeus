@@ -1,52 +1,48 @@
-/* 项目命令复用完整工作区，弹窗随可用视口收缩并在内部滚动。 */
-.project-command-dialog {
+/* 项目命令弹窗沿用应用标准弹窗尺寸，标题固定、列表独立滚动。 */
+.macos-ai-app .astra-form-dialog.project-command-dialog {
   display: flex;
   flex-direction: column;
-  width: min(1100px, calc(100vw - 32px));
-  height: min(800px, calc(100dvh - 64px));
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  border-radius: 12px;
+}
+
+.project-command-dialog .command-center-workspace {
+  flex: 1 1 0;
 }
 
 .project-command-dialog .command-center {
-  padding: 20px;
-  gap: 14px;
+  gap: 0;
+  overflow: hidden;
+  padding: 0;
 }
 
 .project-command-dialog .command-center-header {
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
+  padding: 20px 20px 12px;
 }
 
-.command-center-close {
-  display: inline-flex;
+.project-command-dialog .command-center-live:not(:empty) {
+  padding: 0 20px 8px;
+}
+
+.project-command-dialog .command-center-empty {
+  padding: 8px 20px;
+}
+
+.project-command-dialog .command-definition-list {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 20px 16px;
+}
+
+.project-command-dialog .command-center-footer {
   align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--astra-control-muted-text);
-}
-
-.command-center-close svg {
-  width: 16px;
-  height: 16px;
-}
-
-.command-center-close:hover:not(:disabled) {
-  background: var(--astra-interaction-hover);
-  color: var(--astra-control-text);
-}
-
-.command-center-close:focus-visible {
-  outline: 2px solid var(--astra-control-accent);
-  outline-offset: -2px;
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+  justify-content: flex-end;
+  padding: 16px 20px 20px;
 }
 
 /* 命令正文和终端占用各自空间，停靠面板不遮挡页面与导航。 */
@@ -240,9 +236,7 @@
 
 .command-definition-title,
 .command-definition-actions,
-.command-parameter-flags,
-.command-editor-form footer,
-.command-run-form footer {
+.command-parameter-flags {
   align-items: center;
   display: flex;
   gap: 8px;
@@ -362,6 +356,7 @@
   opacity: 0.48;
 }
 
+.command-definition-icon-action[data-danger='true'],
 .command-definition-icon-action[data-confirm='true'] {
   color: var(--astra-control-danger-text);
 }
@@ -375,6 +370,10 @@
   line-height: 1.55;
   min-width: 0;
   padding: 10px 0 4px 20px;
+}
+
+.command-definition-details p {
+  margin: 0;
 }
 
 .command-definition-details > code {
@@ -444,7 +443,7 @@
   padding: 4px;
 }
 
-.command-run-pagination > .command-modal-error {
+.command-run-pagination > .command-dialog-error {
   margin: 0;
   overflow-wrap: anywhere;
 }
@@ -909,135 +908,36 @@
   padding: 7px 9px;
 }
 
-.command-modal {
-  background: var(--astra-solid-surface-bg);
-  border: 1px solid var(--astra-control-border);
-  border-radius: 16px;
-  box-shadow: 0 24px 72px oklch(20% 0.01 255 / 0.28);
-  color: var(--astra-control-text);
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  max-height: min(860px, calc(100vh - 40px));
-  overflow: hidden;
-  width: min(640px, calc(100vw - 40px));
-}
-
-.command-definition-modal {
-  width: min(820px, calc(100vw - 40px));
-}
-
-.command-history-modal {
-  grid-template-rows: auto minmax(0, 1fr);
-  height: min(820px, calc(100dvh - 40px));
-  max-height: calc(100dvh - 40px);
-  width: min(1280px, calc(100vw - 40px));
-}
-
-.command-history-modal-body {
-  min-height: 0;
-  overflow: hidden;
-}
-
-.command-history-modal-body > .command-modal-error {
-  margin: 16px 18px 0;
-}
-
-/* 标题与工作区之间保持清晰分隔。 */
-.command-history-modal > .command-modal-header {
-  border-bottom: 1px solid var(--astra-control-border);
-}
-
-.command-permission-modal {
-  width: min(560px, calc(100vw - 40px));
-}
-
-.command-editor-form.command-modal,
-.command-run-form.command-modal {
-  display: grid;
-  gap: 0;
-  padding: 0;
-}
-
-.command-modal h3,
-.command-modal p {
-  margin: 0;
-}
-
-.command-modal-header,
-.command-modal-footer {
-  align-items: center;
-  background: var(--astra-solid-surface-bg);
-  display: flex;
-  gap: 14px;
-  justify-content: space-between;
-  padding-inline: 22px;
-}
-
-.command-modal-header {
-  border-bottom: 0;
-  padding-block: 18px 14px;
-}
-
-.command-modal-header > span {
+/* 命令弹窗沿用标准表单弹窗的尺寸与头尾结构，各业务区只负责内部布局。 */
+.macos-ai-app .astra-form-dialog.command-history-dialog .astra-form-fields {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  min-width: 0;
+  gap: 8px;
+  overflow: hidden;
 }
 
-.command-modal-header p,
-.command-modal-header code {
-  color: var(--astra-control-muted-text);
+.command-history-fields > .astra-form-description {
+  flex: 0 0 auto;
   overflow-wrap: anywhere;
 }
 
-.command-modal-header > button {
-  align-items: center;
-  appearance: none;
-  background: var(--astra-control-bg);
-  border: 1px solid var(--astra-control-border);
-  border-radius: 8px;
-  color: inherit;
-  cursor: pointer;
-  display: inline-flex;
-  flex: 0 0 auto;
-  font: inherit;
-  height: 32px;
-  justify-content: center;
-  padding: 0;
-  width: 32px;
-}
-
-.command-modal-header > button:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--astra-interaction-hover);
-}
-
-.command-modal-header > button:focus-visible {
-  outline: 2px solid var(--astra-control-accent);
-  outline-offset: 2px;
-}
-
-.command-modal-body {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
+.command-history-modal-body {
+  flex: 1 1 0;
   min-height: 0;
-  overflow: auto;
-  padding: 18px 22px;
+  overflow: hidden;
 }
 
-.command-modal-error {
+.command-history-dialog .command-center-empty {
+  margin: 0;
+}
+
+.command-dialog-error {
   background: color-mix(in oklch, var(--astra-control-danger-bg) 55%, transparent);
   border: 1px solid var(--astra-control-danger-line);
   border-radius: 10px;
   color: var(--astra-control-danger-text);
+  margin: 0;
   padding: 10px 12px;
-}
-
-.command-modal-footer {
-  border-top: 0;
-  justify-content: flex-end;
-  padding-block: 14px 18px;
 }
 
 .command-editor-grid,
@@ -1047,38 +947,26 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.command-editor-form label,
-.command-run-form label,
-.command-parameter-row label {
+.macos-ai-app .astra-form-dialog .command-check {
+  align-items: center;
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  flex-direction: row;
+  gap: 8px;
+  min-height: 28px;
 }
 
-.command-editor-form input,
-.command-editor-form textarea,
-.command-editor-form select,
-.command-run-form input {
-  background: var(--astra-control-bg);
-  border: 1px solid var(--astra-control-border);
-  border-radius: 8px;
-  color: inherit;
-  font: inherit;
-  min-height: 36px;
-  padding: 8px 10px;
-  width: 100%;
+.command-check input {
+  height: 18px;
+  min-height: 18px;
+  width: 18px;
 }
 
-.command-run-form input[type='checkbox'] {
+.command-run-dialog input[type='checkbox'] {
   align-self: flex-start;
   height: 18px;
   min-height: 18px;
   padding: 0;
   width: 18px;
-}
-
-.command-editor-form textarea {
-  resize: vertical;
 }
 
 .command-editor-grid .wide,
@@ -1090,6 +978,7 @@
 .command-parameter-row {
   border: 0;
   border-radius: 10px;
+  margin: 0;
   padding: 12px;
 }
 
@@ -1097,18 +986,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 14px;
-}
-
-.command-check {
-  align-items: center !important;
-  flex-direction: row !important;
-  min-height: 28px;
-}
-
-.command-check input {
-  height: 18px;
-  min-height: 18px;
-  width: 18px;
 }
 
 .command-parameter-editor {
@@ -1128,21 +1005,6 @@
 }
 
 /* 运行表单以目录、参数和具体影响组织内容，不再使用统计卡片。 */
-.command-run-modal.command-modal {
-  width: min(520px, calc(100vw - 40px));
-}
-
-.command-run-modal h3 {
-  font-size: 17px;
-  font-weight: 600;
-  line-height: 1.4;
-}
-
-.command-run-body {
-  gap: 20px;
-  padding-top: 6px;
-}
-
 .command-run-context {
   align-items: center;
   color: var(--astra-control-muted-text);
@@ -1186,7 +1048,7 @@
   min-width: 0;
 }
 
-.command-run-parameter-heading > label {
+.macos-ai-app .astra-form-dialog .command-run-parameter-heading > label {
   display: block;
   font-size: 12px;
   font-weight: 500;
@@ -1233,6 +1095,7 @@
   font-size: 12px;
   gap: 7px;
   line-height: 1.5;
+  margin: 0;
 }
 
 .command-run-risk > svg {
@@ -1249,11 +1112,16 @@
   }
 }
 
-.command-permission-body > p {
+.command-permission-dialog .astra-form-fields > p {
+  margin: 0;
+}
+
+.command-permission-context,
+.command-permission-next-step {
   color: var(--astra-control-muted-text);
 }
 
-.command-permission-body ul {
+.command-permission-dialog .astra-form-fields > ul {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1262,7 +1130,7 @@
   padding: 0;
 }
 
-.command-permission-body li {
+.command-permission-dialog .astra-form-fields li {
   background: var(--astra-product-panel-muted);
   border: 0;
   border-radius: 10px;
@@ -1272,7 +1140,7 @@
   padding: 12px;
 }
 
-.command-permission-body li span {
+.command-permission-dialog .astra-form-fields li span {
   color: var(--astra-control-muted-text);
 }
 
@@ -1314,31 +1182,6 @@
   .command-run-detail {
     gap: 10px;
     padding: 14px;
-  }
-
-  .command-modal {
-    max-height: calc(100vh - 24px);
-    width: min(100%, calc(100vw - 24px));
-  }
-
-  .command-modal-header,
-  .command-modal-footer {
-    padding-inline: 16px;
-  }
-
-  .command-modal-body {
-    padding-inline: 16px;
-  }
-}
-
-@media (max-width: 560px) {
-  .command-modal-footer {
-    align-items: stretch;
-    flex-direction: column-reverse;
-  }
-
-  .command-modal-footer .astra-button {
-    width: 100%;
   }
 }
 
