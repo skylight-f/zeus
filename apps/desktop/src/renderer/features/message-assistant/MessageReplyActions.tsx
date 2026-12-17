@@ -77,10 +77,10 @@ export function MessageReplyActions({
                 : 'Could not verify the account or original message. Refresh and try again.',
       );
     } finally {
+      if (completed) onComplete();
       await inbox.refresh();
       setBusy(false);
       lock.current = false;
-      if (completed) requestAnimationFrame(onComplete);
     }
   }
   return (

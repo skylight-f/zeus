@@ -4,10 +4,16 @@ import { codexCapabilitiesChangedEvent } from '../features/codex/codexApiClient.
 import type { NativeConversationAppClient } from '../features/workspace/workspaceSupport.js';
 import { Button } from '../ui/Button.js';
 import { ManagedCliProgress } from './ManagedCliProgress.js';
+import { DoubaoCheckinPanel } from './DoubaoCheckinPanel.js';
 import { ModelProviderAvailableModels, ModelProviderIdentity } from './ModelProviderIdentity.js';
 
 /** 修改豆包账号接入状态的操作。 */
-type AccountAction = 'login' | 'refresh' | 'cancel' | 'logout';
+type AccountAction = 'login' | 'add' | 'switch' | 'refresh' | 'cancel' | 'logout';
+
+/** 账号列表用于区分多个豆包账号。 */
+function accountLabel(account: { id: string; name?: string }, index: number, zh: boolean): string {
+  return account.name?.trim() || (zh ? `豆包账号 ${index + 1}` : `Doubao account ${index + 1}`);
+}
 
 /** 豆包通过官方 CLI 扫码登录，设置页只展示脱敏状态、二维码和当前模型目录。 */
 export function DoubaoAccountSettings({ client, language, choosingModel, onChooseModel }: { client: NativeConversationAppClient | null; language: 'zh-CN' | 'en-US'; choosingModel?: boolean; onChooseModel?: () => Promise<void> }) {
@@ -19,6 +25,22 @@ export function DoubaoAccountSettings({ client, language, choosingModel, onChoos
   const actionInFlight = useRef(false);
   /** 只接纳最后一次读取或账号操作的回执。 */
   const catalogRevision = useRef(0);
+  /** 添加或切换豆包账号后刷新签到面板中的账号列表。 */
+  const [checkinRefresh, setCheckinRefresh] = useState(0);
+  const lastAccountSignature = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!catalog) return;
+    const signature = `${catalog.account?.id ?? ''}:${catalog.accounts?.length ?? 0}`;
+    if (lastAccountSignature.current === null) {
+      lastAccountSignature.current = signature;
+      return;
+    }
+    if (lastAccountSignature.current !== signature) {
+      lastAccountSignature.current = signature;
+      setCheckinRefresh((value) => value + 1);
+    }
+  }, [catalog]);
 
   useEffect(() => {
     if (!client) return;
@@ -72,20 +94,21 @@ export function DoubaoAccountSettings({ client, language, choosingModel, onChoos
     };
   }, [busy, checking, client, connecting]);
 
-  async function changeAccount(action: AccountAction): Promise<void> {
+  async function changeAccount(action: AccountAction, input?: { accountId?: string }): Promise<void> {
     if (!client || actionInFlight.current) return;
     actionInFlight.current = true;
     catalogRevision.current += 1;
     setBusyAction(action);
     setError(null);
     try {
-      const update = {
-        login: client.startDoubaoLogin,
-        refresh: client.refreshDoubaoAccount,
-        cancel: client.cancelDoubaoLogin,
-        logout: client.logoutDoubaoAccount,
-      };
-      setCatalog(await update[action]());
+      let next: AntigravityAccountCatalog;
+      if (action === 'login') next = await client.startDoubaoLogin();
+      else if (action === 'add') next = await client.startDoubaoLogin({ newAccount: true });
+      else if (action === 'switch') next = await client.switchDoubaoAccount(input?.accountId ?? '');
+      else if (action === 'refresh') next = await client.refreshDoubaoAccount();
+      else if (action === 'logout') next = await client.logoutDoubaoAccount();
+      else next = await client.cancelDoubaoLogin();
+      setCatalog(next);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -95,6 +118,8 @@ export function DoubaoAccountSettings({ client, language, choosingModel, onChoos
   }
 
   const ready = catalog?.status === 'ready' && catalog.models.length > 0;
+  const activeAccount = catalog?.account;
+  const accounts = catalog?.accounts ?? [];
   const installation = catalog?.installation;
   const bytes = installation?.stage === 'downloading' ? { received: installation.receivedBytes, total: installation.totalBytes } : undefined;
   const statusLabels = {
@@ -112,13 +137,47 @@ export function DoubaoAccountSettings({ client, language, choosingModel, onChoos
   return (
     <section className="settings-product-section model-setup-account" aria-label="豆包">
       <ModelProviderIdentity provider="doubao" name="豆包" connected={ready} busy={connecting || checking || busy}>
-        {catalog ? (ready ? (zh ? '模型已连接' : 'Models connected') : statusLabels[catalog.status]) : zh ? '正在读取状态' : 'Checking status'}
+        {catalog
+          ? ready && activeAccount
+            ? zh
+              ? `模型已连接 · ${accountLabel(
+                  activeAccount,
+                  accounts.findIndex((item) => item.id === activeAccount.id),
+                  zh,
+                )}`
+              : `Models connected · ${accountLabel(
+                  activeAccount,
+                  accounts.findIndex((item) => item.id === activeAccount.id),
+                  zh,
+                )}`
+            : statusLabels[catalog.status]
+          : zh
+            ? '正在读取状态'
+            : 'Checking status'}
       </ModelProviderIdentity>
       <div className="model-setup-actions" data-account-status={catalog?.status}>
         {!connecting ? (
           <Button variant="secondary" busy={busyAction === 'refresh'} disabled={!client || busy || checking || !catalog} onClick={() => void changeAccount('refresh')}>
             {zh ? '检查连接' : 'Check connection'}
           </Button>
+        ) : null}
+        {!connecting && accounts.length > 1 ? (
+          <select
+            className="codebuddy-account-select"
+            aria-label={zh ? '切换账号' : 'Switch account'}
+            value={activeAccount?.id ?? ''}
+            disabled={!client || busy || checking}
+            onChange={(event) => {
+              const next = event.currentTarget.value;
+              if (next && next !== activeAccount?.id) void changeAccount('switch', { accountId: next });
+            }}
+          >
+            {accounts.map((item, index) => (
+              <option key={item.id} value={item.id}>
+                {accountLabel(item, index, zh)}
+              </option>
+            ))}
+          </select>
         ) : null}
         {connecting ? (
           <Button variant="secondary" busy={busyAction === 'cancel'} disabled={!client || busy} onClick={() => void changeAccount('cancel')}>
@@ -127,6 +186,11 @@ export function DoubaoAccountSettings({ client, language, choosingModel, onChoos
         ) : catalog && catalog.status !== 'ready' ? (
           <Button variant="primary" busy={busyAction === 'login'} disabled={!client || busy || checking} onClick={() => void changeAccount('login')}>
             {catalog.status === 'missing_cli' ? (zh ? '安装并登录' : 'Install and sign in') : catalog.status === 'sign_in_required' || catalog.status === 'unavailable' ? (zh ? '重新扫码登录' : 'Sign in again') : zh ? '扫码登录' : 'Sign in'}
+          </Button>
+        ) : null}
+        {ready ? (
+          <Button variant="secondary" busy={busyAction === 'add'} disabled={!client || busy || checking} onClick={() => void changeAccount('add')}>
+            {zh ? '添加账号' : 'Add account'}
           </Button>
         ) : null}
         {ready ? (
@@ -161,6 +225,7 @@ export function DoubaoAccountSettings({ client, language, choosingModel, onChoos
           message={zh ? '此账号暂无可用模型。' : 'No models are available for this account.'}
         />
       ) : null}
+      <DoubaoCheckinPanel client={client} language={language} refreshSignal={checkinRefresh} />
     </section>
   );
 }

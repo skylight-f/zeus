@@ -954,7 +954,7 @@
     animation: astra-settings-content-enter var(--astra-motion-duration-object) var(--astra-motion-ease-out) both;
     display: grid;
     align-content: start;
-    gap: 18px;
+    gap: 14px;
     min-inline-size: 0;
     margin: 0;
     padding: var(--settings-card-padding);
@@ -962,12 +962,12 @@
   .model-connection-field-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
+    gap: 12px 16px;
   }
   .model-connection-field-grid > label {
     display: grid;
     align-content: start;
-    gap: 6px;
+    gap: 4px;
     min-inline-size: 0;
   }
   .model-connection-field-grid label > span:first-child {
@@ -988,22 +988,30 @@
     cursor: pointer;
   }
   /* 价格输入与更新同行，窄窗口按控件宽度自然换行。 */
-  .model-connection-pricing,
-  .model-connection-pricing-field {
+  .model-connection-pricing {
     display: grid;
     gap: 6px;
     min-inline-size: 0;
+  }
+  .model-connection-pricing-field {
+    display: grid;
+    gap: 4px;
+    min-inline-size: 0;
+  }
+  .model-connection-pricing-field > label {
+    font-size: 12px;
+    font-weight: 550;
   }
   .model-connection-pricing-input,
   .model-connection-pricing-status {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px 12px;
+    gap: 8px;
     min-inline-size: 0;
   }
   .model-connection-pricing-input > input {
-    flex: 1 1 240px;
+    flex: 1 1 100px;
     min-inline-size: 0;
   }
   /* 价格源配置以紧凑图标与更新按钮并列。 */
@@ -1407,8 +1415,8 @@
     border-inline-end: 1px solid var(--astra-product-line-soft, var(--astra-card-border));
   }
   .model-connections-settings-page .model-connection-editor {
-    /* 主从布局里编辑器自带左右边距，列表列读取失败时内容也不会贴住分栏边缘。 */
-    padding: 0 var(--settings-card-padding);
+    /* 编辑器自带卡片边框，四边都保留内边距，内容不贴住边框。 */
+    padding: var(--settings-card-padding);
   }
   .model-connection-list-error {
     display: grid;
@@ -2890,6 +2898,29 @@
   justify-content: flex-end;
 }
 
+.doubao-cookie-form {
+  display: grid;
+  gap: 6px;
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+.doubao-cookie-input {
+  inline-size: 100%;
+  min-block-size: 52px;
+  padding: 7px 9px;
+  border: 1px solid var(--astra-control-border);
+  border-radius: 10px;
+  background: var(--astra-control-bg);
+  color: var(--astra-product-text);
+  font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+  -webkit-text-security: disc;
+  resize: vertical;
+}
+.doubao-cookie-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
 /* WorkBuddy 积分与签到并入 CodeBuddy 账号卡片，设置页和接入弹窗共用同一布局。 */
 .model-setup-account .workbuddy-credits-panel {
   grid-column: 1 / -1;

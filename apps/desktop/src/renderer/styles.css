@@ -23594,7 +23594,8 @@ html[data-astra-theme='dark'] body > .macos-ai-app .native-switch-input {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-.macos-ai-app .zentao-sync-import-toolbar {
+.macos-ai-app .zentao-sync-import-toolbar,
+.macos-ai-app .zentao-sync-story-toolbar {
   grid-template-columns: minmax(0, 1fr);
 }
 

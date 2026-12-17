@@ -1,5 +1,6 @@
 import { registerAntigravityAccountRoutes } from './antigravityAccountRoutes.js';
 import { registerWorkBuddyAccountRoutes } from './workBuddyAccountRoutes.js';
+import { registerDoubaoCheckinRoutes } from './doubaoCheckinRoutes.js';
 import { invokeWorkflowPluginTool } from './workflowToolAdapter.js';
 import { GitDeliveryExecution } from './gitDeliveryExecution.js';
 import { GitEnvironmentSummaryService } from './gitEnvironmentSummary.js';
@@ -2072,6 +2073,19 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
   registerCopilotAccountRoutes({ server, manager: copilotRuntimeManager, readOnlyValidation });
   registerAntigravityAccountRoutes({ server, driver: antigravityNativeCoordinator.antigravityDriver, settings, persist: () => db.save() });
   registerWorkBuddyAccountRoutes({ server, settings, persist: () => db.save(), readOnlyValidation: Boolean(readOnlyValidation), dataRoot: dataLayout.root });
+  registerDoubaoCheckinRoutes({
+    server,
+    settings,
+    persist: () => db.save(),
+    readOnlyValidation: Boolean(readOnlyValidation),
+    secretStore,
+    accounts: () =>
+      (doubaoNativeCoordinator.antigravityDriver?.readAccount().accounts ?? []).map((account, index) => ({
+        id: account.id,
+        name: account.name?.trim() || `豆包账号 ${index + 1}`,
+        active: account.active === true,
+      })),
+  });
   /** 停止、继续与工具审批返回会话原有的 Provider。 */
   server.get('/api/codebuddy/account', async () => codeBuddyNativeCoordinator.antigravityDriver?.readAccount() ?? { status: 'unavailable', models: [] });
   /** 读取账号操作请求中的可选登录方式、新账号标记或目标账号。 */
@@ -2150,15 +2164,42 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     if (catalog) await rememberDoubaoConnection(catalog);
     return catalog ?? { status: 'unavailable', models: [] };
   });
-  server.post('/api/doubao/account/login', async () => {
+  const readDoubaoAccountInput = (body: unknown): { newAccount?: boolean; accountId?: string } => {
+    if (!body || typeof body !== 'object') return {};
+    const value = body as Record<string, unknown>;
+    return {
+      ...(value.newAccount === true ? { newAccount: true } : {}),
+      ...(typeof value.accountId === 'string' && value.accountId ? { accountId: value.accountId } : {}),
+    };
+  };
+  server.post('/api/doubao/account/login', async (request) => {
     const driver = doubaoNativeCoordinator.antigravityDriver;
     if (!driver) return { status: 'unavailable', models: [] };
-    const catalog = driver.beginLogin();
+    const input = readDoubaoAccountInput(request.body);
+    const catalog = driver.beginLogin(input.newAccount ? { newAccount: true } : {});
     void driver
       .refreshAccount()
       .then(rememberDoubaoConnection)
       .catch(() => undefined);
     return catalog;
+  });
+  /** 在已保存的隔离账号目录之间切换，无需重新扫码授权。 */
+  server.post('/api/doubao/account/switch', async (request, reply) => {
+    const driver = doubaoNativeCoordinator.antigravityDriver;
+    if (!driver) return reply.code(409).send({ error: 'ASTRA_DOUBAO_UNAVAILABLE' });
+    const { accountId } = readDoubaoAccountInput(request.body);
+    if (!accountId) return reply.code(400).send({ error: 'ASTRA_DOUBAO_ACCOUNT_INVALID', message: '缺少豆包账号。' });
+    try {
+      const catalog = await driver.switchAccount(accountId);
+      await rememberDoubaoConnection(catalog);
+      return catalog;
+    } catch (cause) {
+      const code = cause && typeof cause === 'object' && 'code' in cause ? String(cause.code) : '';
+      const message = cause instanceof Error ? cause.message : '';
+      if (code === 'ASTRA_AGY_BUSY') return reply.code(409).send({ error: code, message });
+      if (code === 'ASTRA_AGY_ACCOUNT_NOT_FOUND') return reply.code(404).send({ error: code, message });
+      return reply.code(503).send({ error: 'ASTRA_DOUBAO_SWITCH_FAILED', message: '暂时无法切换豆包账号。' });
+    }
   });
   server.post('/api/doubao/account/cancel', async () => doubaoNativeCoordinator.antigravityDriver?.cancelLogin() ?? { status: 'unavailable', models: [] });
   server.post('/api/doubao/account/logout', async (_request, reply) => {
@@ -2166,7 +2207,8 @@ export async function registerLocalServerPlatformRoutes(dependencies: LocalServe
     if (!driver) return reply.code(409).send({ error: 'ASTRA_DOUBAO_UNAVAILABLE' });
     try {
       const catalog = await driver.logoutAccount(async () => {
-        if (settings.getJson('doubao.enabled') === true) {
+        const hasOtherAccounts = (driver.readAccount().accounts?.length ?? 0) > 1;
+        if (!hasOtherAccounts && settings.getJson('doubao.enabled') === true) {
           settings.setJson('doubao.enabled', false);
           await db.save();
         }

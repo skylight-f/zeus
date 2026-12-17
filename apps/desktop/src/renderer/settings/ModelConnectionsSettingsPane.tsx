@@ -799,7 +799,7 @@ export function ModelConnectionsSettingsPane(props: {
                     }}
                   />
                 </label>
-                <label className="model-connection-wide-field">
+                <label>
                   <span>{zh ? '服务地址' : 'Base URL'}</span>
                   <input
                     value={draft.baseUrl}
@@ -807,6 +807,16 @@ export function ModelConnectionsSettingsPane(props: {
                     onChange={(event) => {
                       const baseUrl = event.currentTarget.value;
                       setDraft((value) => ({ ...value, baseUrl }));
+                    }}
+                  />
+                </label>
+                <label>
+                  <span>{zh ? '模型目录路径' : 'Models path'}</span>
+                  <input
+                    value={draft.modelsPath}
+                    onChange={(event) => {
+                      const modelsPath = event.currentTarget.value;
+                      setDraft((value) => ({ ...value, modelsPath }));
                     }}
                   />
                 </label>
@@ -840,67 +850,54 @@ export function ModelConnectionsSettingsPane(props: {
                 </Button>
               </span>
             </label>
-            {draft.templateId === 'custom' ? (
-              <label>
-                <span>{zh ? '模型目录路径' : 'Models path'}</span>
-                <input
-                  value={draft.modelsPath}
-                  onChange={(event) => {
-                    const modelsPath = event.currentTarget.value;
-                    setDraft((value) => ({ ...value, modelsPath }));
-                  }}
-                />
-              </label>
-            ) : null}
-          </div>
-
-          <section className="model-connection-pricing" aria-label={zh ? '价格源' : 'Pricing source'}>
-            <div className="model-connection-pricing-field">
-              <label htmlFor={pricingInputId}>{zh ? '价格源地址' : 'Pricing source URL'}</label>
-              <span className="model-connection-pricing-input">
-                <input
-                  id={pricingInputId}
-                  type="url"
-                  value={pricingUrl}
-                  placeholder={draft.templateId === 'custom' ? 'https://example.com/pricing' : zh ? '供应商默认价格页面' : 'Provider pricing page'}
-                  onChange={(event) => {
-                    draftRevision.current += 1;
-                    setPricingUrlDraft({ connectionId: draft.id, value: event.currentTarget.value });
-                  }}
-                  disabled={busy}
-                />
-                <Button variant="secondary" size="compact" disabled={busy || !current} onClick={() => refreshPricing()}>
-                  {zh ? '更新价格' : 'Refresh prices'}
-                </Button>
-                <Button
-                  unstyled
-                  type="button"
-                  className="model-connection-pricing-source-button"
-                  aria-label={zh ? '价格源配置' : 'Price source settings'}
-                  data-icon-tooltip={pricingUrlChanged ? (zh ? '先更新价格源地址' : 'Update the pricing source URL first') : zh ? '价格源配置' : 'Price source settings'}
-                  disabled={busy || !current || pricingUrlChanged}
-                  onClick={() => setPricingSourceDraft({ profile: current?.pricingProfile ?? '', token: '' })}
-                >
-                  <GearIcon size={16} aria-hidden="true" />
-                </Button>
-              </span>
-            </div>
-            <div className="model-connection-pricing-status" role="status">
-              {pricingCatalog?.retrievedAt ? (
-                <small>
-                  {zh ? '上次读取：' : 'Last read: '}
-                  {formatAstraDateTime(pricingCatalog.retrievedAt, props.language)}
-                </small>
+            <section className="model-connection-pricing" aria-label={zh ? '价格源' : 'Pricing source'}>
+              <div className="model-connection-pricing-field">
+                <label htmlFor={pricingInputId}>{zh ? '价格源地址' : 'Pricing source URL'}</label>
+                <span className="model-connection-pricing-input">
+                  <input
+                    id={pricingInputId}
+                    type="url"
+                    value={pricingUrl}
+                    placeholder={draft.templateId === 'custom' ? 'https://example.com/pricing' : zh ? '供应商默认价格页面' : 'Provider pricing page'}
+                    onChange={(event) => {
+                      draftRevision.current += 1;
+                      setPricingUrlDraft({ connectionId: draft.id, value: event.currentTarget.value });
+                    }}
+                    disabled={busy}
+                  />
+                  <Button variant="secondary" size="compact" disabled={busy || !current} onClick={() => refreshPricing()}>
+                    {zh ? '更新价格' : 'Refresh prices'}
+                  </Button>
+                  <Button
+                    unstyled
+                    type="button"
+                    className="model-connection-pricing-source-button"
+                    aria-label={zh ? '价格源配置' : 'Price source settings'}
+                    data-icon-tooltip={pricingUrlChanged ? (zh ? '先更新价格源地址' : 'Update the pricing source URL first') : zh ? '价格源配置' : 'Price source settings'}
+                    disabled={busy || !current || pricingUrlChanged}
+                    onClick={() => setPricingSourceDraft({ profile: current?.pricingProfile ?? '', token: '' })}
+                  >
+                    <GearIcon size={16} aria-hidden="true" />
+                  </Button>
+                </span>
+              </div>
+              <div className="model-connection-pricing-status" role="status">
+                {pricingCatalog?.retrievedAt ? (
+                  <small>
+                    {zh ? '上次读取：' : 'Last read: '}
+                    {formatAstraDateTime(pricingCatalog.retrievedAt, props.language)}
+                  </small>
+                ) : null}
+                {pricingCatalog && enabledModelCount > 0 ? <ProviderRatePopover key={current?.id} modelIds={enabledModelIds} prices={pricingCatalog.prices} language={props.language} provider={draftAppearance} /> : null}
+                {missingPriceCount > 0 ? <small>{zh ? `${missingPriceCount}/${enabledModelCount} 缺价` : `${missingPriceCount}/${enabledModelCount} missing`}</small> : null}
+              </div>
+              {pricingCatalog?.error ? (
+                <p className="model-connection-pricing-failure" role="alert">
+                  <VisibleApplicationError error={pricingCatalog.error} language={zh ? 'zh-CN' : 'en'} summary={priceFailureSummary} title={zh ? '读取价格失败' : 'Price refresh failed'} />
+                </p>
               ) : null}
-              {pricingCatalog && enabledModelCount > 0 ? <ProviderRatePopover key={current?.id} modelIds={enabledModelIds} prices={pricingCatalog.prices} language={props.language} provider={draftAppearance} /> : null}
-              {missingPriceCount > 0 ? <small>{zh ? `${missingPriceCount}/${enabledModelCount} 缺价` : `${missingPriceCount}/${enabledModelCount} missing`}</small> : null}
-            </div>
-            {pricingCatalog?.error ? (
-              <p className="model-connection-pricing-failure" role="alert">
-                <VisibleApplicationError error={pricingCatalog.error} language={zh ? 'zh-CN' : 'en'} summary={priceFailureSummary} title={zh ? '读取价格失败' : 'Price refresh failed'} />
-              </p>
-            ) : null}
-          </section>
+            </section>
+          </div>
           {pricingSourceDraft ? (
             <FormDialog
               title={zh ? '价格源配置' : 'Price source settings'}

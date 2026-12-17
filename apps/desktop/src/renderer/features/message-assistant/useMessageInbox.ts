@@ -192,6 +192,23 @@ export function useMessageInbox(client: MessageAssistantApiClient | null, subscr
     await refresh();
     return result.images;
   }
+  // 发送成功后服务端已清空该草稿；本地立即同步清空，避免刷新往返期间输入框残留已发送内容。
+  function clearSentDraft(id: string, sentDraft: string) {
+    const pendingEdit = edits.current.get(id);
+    if (pendingEdit && pendingEdit.draft === sentDraft) {
+      const rest = { ...pendingEdit };
+      delete rest.draft;
+      if (Object.keys(rest).length) edits.current.set(id, rest);
+      else edits.current.delete(id);
+    }
+    setData(
+      (prev) =>
+        prev && {
+          ...prev,
+          threads: prev.threads.map((thread) => (thread.id === id && thread.draft === sentDraft ? { ...thread, draft: '', draftImages: [] } : thread)),
+        },
+    );
+  }
   async function removeImage(item: MessageThread, imageId: string): Promise<MessageDraftImage[]> {
     if (!data || !client) throw new Error('消息服务未连接');
     const result = await client.removeDraftImage(item.id, data.settings.profile, imageId);
@@ -199,5 +216,5 @@ export function useMessageInbox(client: MessageAssistantApiClient | null, subscr
     await refresh();
     return result.images;
   }
-  return { flush, data, error, analyze, save, remove, refresh, add, startChat, configure, recover, addImages, removeImage, setPriority };
+  return { flush, clearSentDraft, data, error, analyze, save, remove, refresh, add, startChat, configure, recover, addImages, removeImage, setPriority };
 }

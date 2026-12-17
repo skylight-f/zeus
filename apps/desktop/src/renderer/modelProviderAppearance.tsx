@@ -16,10 +16,13 @@ const brands = new Map<string, { name: string; url: string; monochrome?: boolean
   ['qwen', { name: 'Qwen', url: new URL('./assets/model-providers/qwen-color.svg', import.meta.url).href }],
   ['claude', { name: 'Claude', url: new URL('./assets/model-providers/claude-color.svg', import.meta.url).href }],
   ['deepseek', { name: 'DeepSeek', url: new URL('./assets/model-providers/deepseek-color.svg', import.meta.url).href }],
+  ['minimax', { name: 'MiniMax', url: new URL('./assets/model-providers/minimax-color.svg', import.meta.url).href }],
+  ['stepfun', { name: 'StepFun', url: new URL('./assets/model-providers/stepfun-color.svg', import.meta.url).href }],
   ['bailian', { name: '阿里云百炼', url: new URL('./assets/model-providers/bailian-color.svg', import.meta.url).href }],
   ['kilo', { name: 'Kilo', url: new URL('./assets/model-providers/kilocode.svg', import.meta.url).href, monochrome: true }],
   ['kimi', { name: 'Kimi', url: new URL('./assets/model-providers/kimi-color.svg', import.meta.url).href }],
   ['zai', { name: 'Z.ai', url: new URL('./assets/model-providers/zai.svg', import.meta.url).href, monochrome: true }],
+  ['custom', { name: 'Custom provider', url: new URL('./assets/model-providers/custom.svg', import.meta.url).href, monochrome: true }],
 ]);
 
 /** 将就绪的网站图标并入外观，手动上传字段仍只代表用户的选择。 */
@@ -105,17 +108,21 @@ export function builtinModelProviderName(sourceId: string | null | undefined): s
 }
 
 /** 同一外观也可以直接来自设置草稿或原生用量载荷。 */
-type ModelProviderBadgeProps = { model?: string | null; sourceId?: string | null; sourceName?: string | null; templateId?: string; iconDataUrl?: string | null };
+type ModelProviderBadgeProps = { model?: string | null; displayName?: string | null; sourceId?: string | null; sourceName?: string | null; templateId?: string; iconDataUrl?: string | null };
 
 /** 聚合渠道与内置连接的型号都可按名称识别品牌。只匹配名称开头或路径末段，避免误认含有品牌子串的站点。 */
 function customModelBrand(value?: string | null): string | undefined {
-  const name = value?.trim().toLowerCase().split('/').at(-1);
-  if (!name) return undefined;
-  const prefix = name.match(/^(xiaomi|小米|mimo|doubao|glm|zhipu|智谱|z\.ai|kimi|moonshot|qwen|通义千问|deepseek|claude|codebuddy|gpt|openai)(?=$|[\d\s._:-])/u)?.[1];
+  const raw = value?.trim().toLowerCase().split('/').at(-1);
+  if (!raw) return undefined;
+  /** 豆包等聚合目录会给模型 ID 加渠道前缀（如 person-），品牌识别只看模型自身名称。 */
+  const name = raw.replace(/^(?:person|volc|ark|channel|byok)[-_]+/u, '');
+  const prefix = name.match(/^(xiaomi|小米|mimo|doubao|豆包|glm|zhipu|智谱|z\.ai|kimi|moonshot|qwen|通义千问|千问|deepseek|minimax|stepfun|step|claude|codebuddy|gpt|openai)(?=$|[\d\s._:-])/u)?.[1];
   switch (prefix) {
     case '小米':
     case 'mimo':
       return 'xiaomi';
+    case '豆包':
+      return 'doubao';
     case 'glm':
     case 'zhipu':
     case '智谱':
@@ -124,7 +131,11 @@ function customModelBrand(value?: string | null): string | undefined {
     case 'moonshot':
       return 'kimi';
     case '通义千问':
+    case '千问':
       return 'qwen';
+    case 'step':
+    case 'stepfun':
+      return 'stepfun';
     case 'gpt':
     case 'openai':
       return 'codex';
@@ -137,10 +148,10 @@ function customModelBrand(value?: string | null): string | undefined {
 function modelProviderVisual(props: ModelProviderBadgeProps, appearance?: ModelProviderAppearance) {
   const template = props.templateId ?? appearance?.templateId;
   const source = template ?? props.sourceId ?? '';
-  const brandId = customModelBrand(props.model) ?? (brands.has(source) ? source : undefined) ?? customModelBrand(props.sourceName || appearance?.name) ?? source;
+  const brandId = customModelBrand(props.model) ?? customModelBrand(props.displayName) ?? (brands.has(source) ? source : undefined) ?? customModelBrand(props.sourceName || appearance?.name) ?? source;
   const brand = brands.get(brandId);
   const custom = props.iconDataUrl === undefined ? appearance?.iconDataUrl : props.iconDataUrl;
-  const images = [custom, brand?.url, template === 'custom' ? appearance?.websiteIconDataUrl : undefined];
+  const images = [custom, template === 'custom' ? appearance?.websiteIconDataUrl : undefined, brand?.url];
   const name = props.sourceName?.trim() || appearance?.name || brand?.name || '';
   const initial = name.match(/[\p{L}\p{N}]/u)?.[0]?.toLocaleUpperCase() ?? '·';
   return { brandId, brand, images, initial };

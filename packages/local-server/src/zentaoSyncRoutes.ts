@@ -284,14 +284,14 @@ function parseQueryInteger(value: string | undefined): number | undefined {
 }
 
 function assertSyncInput(value: ZentaoTaskSyncRequest): void {
-  const allowed = ['taskId', 'expectedUpdatedAt', 'kind', 'projectId', 'executionId', 'productId', 'estStarted', 'deadline', 'remoteType', 'estimate'];
+  const allowed = ['taskId', 'expectedUpdatedAt', 'kind', 'projectId', 'executionId', 'productId', 'storyId', 'estStarted', 'deadline', 'remoteType', 'estimate'];
   const actual = Object.keys(value as object);
   const unexpected = actual.filter((key) => !allowed.includes(key));
   if (unexpected.length > 0) throw routeError('ASTRA_INTEGRATION_COMMAND_INVALID', `禅道同步参数包含不支持的字段：${unexpected.join(', ')}。`, 400);
   if (typeof value.taskId !== 'string' || typeof value.expectedUpdatedAt !== 'string' || typeof value.projectId !== 'string' || !parseRemoteKind(value.kind)) {
     throw routeError('ASTRA_ZENTAO_SYNC_INPUT_INVALID', '禅道同步参数不完整。', 400);
   }
-  for (const id of [value.projectId, value.executionId, value.productId].filter((candidate): candidate is string => candidate !== undefined)) {
+  for (const id of [value.projectId, value.executionId, value.productId, value.storyId].filter((candidate): candidate is string => candidate !== undefined)) {
     if (typeof id !== 'string' || !/^\d+$/u.test(id)) throw routeError('ASTRA_ZENTAO_ID_INVALID', '禅道目标编号无效。', 400);
   }
   validateZentaoTaskSyncInput(value);
@@ -309,6 +309,7 @@ function assertCreateInput(value: ZentaoTaskCreateRequest): void {
     'optimizationExpectedOutcome',
     'projectId',
     'executionId',
+    'storyId',
     'estStarted',
     'deadline',
     'remoteType',

@@ -849,6 +849,8 @@ export interface ZentaoTaskSyncRequest {
   projectId: string;
   executionId?: string;
   productId?: string;
+  /** 仅新建任务时提交的关联需求编号。 */
+  storyId?: string;
   estStarted?: string;
   deadline?: string;
   remoteType?: string;
@@ -868,6 +870,8 @@ export interface ZentaoTaskCreateRequest {
   optimizationExpectedOutcome?: string;
   projectId: string;
   executionId: string;
+  /** 关联的禅道需求编号，可不填。 */
+  storyId?: string;
   estStarted?: string;
   deadline?: string;
   remoteType?: string;

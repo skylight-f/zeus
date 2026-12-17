@@ -299,7 +299,7 @@ export function createZentaoSyncService(options: { credentials: ZentaoCredential
       if (input.kind === 'task') {
         if (!remoteId && !executionId) throw syncError('ASTRA_ZENTAO_EXECUTION_REQUIRED', '创建禅道任务前必须选择执行。', 400);
         path = remoteId ? `/tasks/${encodeURIComponent(remoteId)}` : `/executions/${encodeURIComponent(executionId!)}/tasks`;
-        body = buildZentaoTaskPayload(task, { ...input, projectId, executionId });
+        body = buildZentaoTaskPayload(task, { ...input, projectId, executionId, storyId: remoteId ? undefined : input.storyId });
         if (remoteId && input.remoteType === undefined) delete body.type;
         if (!remoteId) {
           /** 新建任务默认指派给当前验证账号。 */
@@ -411,7 +411,10 @@ type ZentaoTaskPayloadFields = {
   optimizationExpectedOutcome?: string;
 };
 
-function buildZentaoTaskPayload(source: ZentaoTaskPayloadFields, input: { remoteType?: string; projectId: string; executionId?: string; estStarted?: string; deadline?: string; estimate?: number }): Record<string, unknown> {
+function buildZentaoTaskPayload(
+  source: ZentaoTaskPayloadFields,
+  input: { remoteType?: string; projectId: string; executionId?: string; storyId?: string; estStarted?: string; deadline?: string; estimate?: number },
+): Record<string, unknown> {
   const payload: Record<string, unknown> = {
     name: source.title,
     desc: [
@@ -429,6 +432,7 @@ function buildZentaoTaskPayload(source: ZentaoTaskPayloadFields, input: { remote
     project: input.projectId,
   };
   if (input.executionId) payload.execution = input.executionId;
+  if (input.storyId) payload.story = Number(input.storyId);
   if (input.estStarted) payload.estStarted = input.estStarted;
   if (input.deadline) payload.deadline = input.deadline;
   if (input.estimate !== undefined) payload.estimate = input.estimate;
@@ -765,6 +769,7 @@ export function validateZentaoTaskCreateInput(input: ZentaoTaskCreateRequest): v
   if (!input.title.trim()) throw syncError('ASTRA_ZENTAO_CREATE_INPUT_INVALID', '任务标题不能为空。', 400);
   if (!input.projectId.trim() || !input.executionId.trim()) throw syncError('ASTRA_ZENTAO_CREATE_INPUT_INVALID', '请选择完整的禅道项目和执行。', 400);
   if (!/^\d+$/u.test(input.projectId.trim()) || !/^\d+$/u.test(input.executionId.trim())) throw syncError('ASTRA_ZENTAO_ID_INVALID', '禅道目标编号无效。', 400);
+  if (input.storyId !== undefined && (typeof input.storyId !== 'string' || !/^\d+$/u.test(input.storyId.trim()))) throw syncError('ASTRA_ZENTAO_ID_INVALID', '关联需求编号无效。', 400);
   for (const value of [input.estStarted, input.deadline, input.remoteType]) {
     if (value !== undefined && typeof value !== 'string') throw syncError('ASTRA_ZENTAO_CREATE_INPUT_INVALID', '禅道日期和任务类型必须为文本。', 400);
   }
@@ -777,6 +782,7 @@ export function validateZentaoTaskCreateInput(input: ZentaoTaskCreateRequest): v
 export function validateZentaoTaskSyncInput(input: ZentaoTaskSyncRequest): void {
   if (!input.taskId.trim() || !input.expectedUpdatedAt.trim() || !input.projectId.trim()) throw syncError('ASTRA_ZENTAO_SYNC_INPUT_INVALID', '禅道同步参数不完整。', 400);
   if (input.kind !== 'task' && input.kind !== 'bug') throw syncError('ASTRA_ZENTAO_SYNC_KIND_INVALID', '禅道同步对象类型无效。', 400);
+  if (input.storyId !== undefined && (typeof input.storyId !== 'string' || !/^\d+$/u.test(input.storyId.trim()))) throw syncError('ASTRA_ZENTAO_ID_INVALID', '关联需求编号无效。', 400);
   for (const value of [input.estStarted, input.deadline, input.remoteType]) {
     if (value !== undefined && typeof value !== 'string') throw syncError('ASTRA_ZENTAO_SYNC_INPUT_INVALID', '禅道日期和任务类型必须为文本。', 400);
   }

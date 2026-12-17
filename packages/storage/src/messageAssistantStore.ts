@@ -1129,6 +1129,15 @@ export class MessageAssistantStore {
     return this.db.transaction(() => {
       const thread = this.db.get<{ seq: number }>('SELECT last_sequence AS seq FROM message_assistant_threads WHERE profile=? AND id=?', [profile, id]);
       if (!thread || ((patch?.status !== undefined || !patch) && thread.seq !== lastSequence)) return false;
+      // 已发送并清空的回复不接受携带旧来信版本的迟到草稿保存，避免把刚发送的内容写回输入框。
+      if (patch?.draft && thread.seq !== lastSequence) {
+        const sent = this.db.get<{ body: string }>(
+          `SELECT d.body AS body FROM message_assistant_entries e JOIN message_assistant_deliveries d ON d.sequence=e.sequence
+           WHERE e.thread_id=? AND e.reply_to IS NOT NULL ORDER BY e.sequence DESC LIMIT 1`,
+          [id],
+        );
+        if (sent?.body === patch.draft) return false;
+      }
       if (!patch) {
         this.db.execute('DELETE FROM message_assistant_deliveries WHERE sequence IN (SELECT sequence FROM message_assistant_entries WHERE thread_id=?)', [id]);
         this.db.execute('DELETE FROM message_assistant_style WHERE sequence IN (SELECT sequence FROM message_assistant_entries WHERE thread_id=?)', [id]);

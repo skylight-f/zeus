@@ -646,7 +646,10 @@ function MessageDetail({
           {...{ zh, item, inbox, client, onUpdate, onAnalyze }}
           replyTarget={replyTarget}
           onClearTarget={() => setReplyTarget(null)}
-          onSent={() => setReplyTarget(null)}
+          onSent={() => {
+            setReplyTarget(null);
+            inbox.clearSentDraft(item.id, item.draft);
+          }}
           configured={Boolean(effective.model)}
           defaults={prefs}
           modelCatalog={modelCatalog}

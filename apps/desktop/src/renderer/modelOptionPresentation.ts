@@ -31,8 +31,8 @@ export interface PresentedModelOption extends Pick<AstraSelectOption<string>, 'i
 }
 
 /** 手工构造选项的入口与共享目录使用同一个供应商图标。 */
-export function modelProviderOption({ sourceId, sourceName, templateId, iconDataUrl, model }: Parameters<typeof ModelProviderBadge>[0]): Pick<AstraSelectOption<string>, 'icon' | 'showIconInTrigger'> {
-  return { icon: createElement(ModelProviderBadge, { sourceId, sourceName, templateId, iconDataUrl, model }), showIconInTrigger: true };
+export function modelProviderOption({ sourceId, sourceName, templateId, iconDataUrl, model, displayName }: Parameters<typeof ModelProviderBadge>[0]): Pick<AstraSelectOption<string>, 'icon' | 'showIconInTrigger'> {
+  return { icon: createElement(ModelProviderBadge, { sourceId, sourceName, templateId, iconDataUrl, model, displayName }), showIconInTrigger: true };
 }
 
 /** 目录暂时缺失时，已保存的复合引用仍带有供应商身份。 */

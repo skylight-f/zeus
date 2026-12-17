@@ -1,4 +1,4 @@
-import { parseZentaoTaskSyncLink, type TaskPriority, type ZentaoRemoteItemDetail, type ZentaoRemoteItemSummary, type ZentaoRemoteKind, type ZentaoTaskSyncLink } from '@astra/shared';
+import { parseZentaoTaskSyncLink, type TaskPriority, type ZentaoPlanItem, type ZentaoRemoteItemDetail, type ZentaoRemoteItemSummary, type ZentaoRemoteKind, type ZentaoTaskSyncLink } from '@astra/shared';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ZentaoInstanceRecord } from '@astra/shared';
 import { DatePicker } from '@skylight-f/tl-design';
@@ -336,6 +336,8 @@ export interface ZentaoTaskDestination {
   projectId: string;
   /** 禅道执行编号。 */
   executionId: string;
+  /** 关联的禅道需求编号，空串表示不关联。 */
+  storyId: string;
   /** 预计开始日期。 */
   estStarted: string;
   /** 预计结束日期。 */
@@ -346,7 +348,7 @@ export interface ZentaoTaskDestination {
 
 /** 每次新建均使用独立目标草稿，不继承复制来源的远端身份。 */
 export function createZentaoTaskDestination(instanceId = ''): ZentaoTaskDestination {
-  return { instanceId, projectId: '', executionId: '', estStarted: todayDate(), deadline: todayDate(), estimate: '' };
+  return { instanceId, projectId: '', executionId: '', storyId: '', estStarted: todayDate(), deadline: todayDate(), estimate: '' };
 }
 
 /** 提交前校验目标完整性，避免本地创建后才发现必填信息缺失。 */
@@ -388,6 +390,10 @@ export function ZentaoTaskDestinationFields(props: {
   const [loadingProjects, setLoadingProjects] = useState(false);
   /** 执行列表读取中的交互锁。 */
   const [loadingExecutions, setLoadingExecutions] = useState(false);
+  /** 当前项目可选关联需求。 */
+  const [stories, setStories] = useState<ZentaoPlanItem[]>([]);
+  /** 需求列表读取中的交互锁。 */
+  const [loadingStories, setLoadingStories] = useState(false);
   /** 用户显式重新读取的操作计数。 */
   const [reload, setReload] = useState(0);
   /** 只依赖稳定目标身份，编辑工时不会重新请求列表。 */
@@ -435,6 +441,30 @@ export function ZentaoTaskDestinationFields(props: {
       cancelled = true;
     };
   }, [props.client, instanceId, projectId, reload]);
+  useEffect(() => {
+    /** 关闭或切换目标后丢弃旧响应。 */
+    let cancelled = false;
+    setStories([]);
+    if (!props.client || !instanceId || !projectId || props.lockedTarget) {
+      setLoadingStories(false);
+      return;
+    }
+    setLoadingStories(true);
+    void props.client
+      .loadZentaoPlanItems(instanceId, { kind: 'story', scope: 'project', projectId })
+      .then((result) => {
+        if (!cancelled) setStories(result.items.filter((item) => item.kind === 'story'));
+      })
+      .catch((reason: unknown) => {
+        if (!cancelled) setError(readError(reason, '禅道需求读取失败。'));
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingStories(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [props.client, instanceId, projectId, reload, props.lockedTarget]);
   return (
     <div className="zentao-sync-target-fields">
       <div className="zentao-sync-toolbar">
@@ -442,7 +472,7 @@ export function ZentaoTaskDestinationFields(props: {
           controls={props.controls}
           label={props.zh ? '禅道实例' : 'ZenTao instance'}
           value={instanceId}
-          onChange={(next) => props.onChange({ ...props.value, instanceId: next, projectId: '', executionId: '' })}
+          onChange={(next) => props.onChange({ ...props.value, instanceId: next, projectId: '', executionId: '', storyId: '' })}
           options={[{ value: '', label: props.zh ? '请选择实例' : 'Choose instance' }, ...props.instances.map((item) => ({ value: item.id, label: `${item.host}${item.basePath} · ${item.account}` }))]}
           disabled={props.disabled || props.lockedTarget}
         />
@@ -450,7 +480,7 @@ export function ZentaoTaskDestinationFields(props: {
           controls={props.controls}
           label={props.zh ? '禅道项目' : 'ZenTao project'}
           value={projectId}
-          onChange={(next) => props.onChange({ ...props.value, projectId: next, executionId: '' })}
+          onChange={(next) => props.onChange({ ...props.value, projectId: next, executionId: '', storyId: '' })}
           options={[
             { value: '', label: props.zh ? '请选择项目' : 'Choose project' },
             ...projects.map((item) => ({ value: item.id, label: item.name })),
@@ -504,6 +534,25 @@ export function ZentaoTaskDestinationFields(props: {
           <TextField type="number" min="0" step="any" value={props.value.estimate} onChange={(event) => props.onChange({ ...props.value, estimate: event.currentTarget.value })} disabled={props.disabled || props.estimateDisabled} />
         </label>
       </div>
+      {!props.lockedTarget ? (
+        <div className="zentao-sync-toolbar zentao-sync-story-toolbar">
+          <SelectField
+            controls={props.controls}
+            label={props.zh ? '关联需求（可选）' : 'Linked requirement (optional)'}
+            value={props.value.storyId}
+            onChange={(next) => props.onChange({ ...props.value, storyId: next })}
+            options={[
+              { value: '', label: props.zh ? '不关联需求' : 'No linked requirement' },
+              ...stories.map((item) => ({ value: item.objectId, label: `#${item.objectId} · ${item.title}` })),
+              ...(props.value.storyId && !stories.some((item) => item.objectId === props.value.storyId) ? [{ value: props.value.storyId, label: `#${props.value.storyId}` }] : []),
+            ]}
+            disabled={props.disabled || loadingStories || !projectId}
+            searchable
+            searchPlaceholder={props.zh ? '按编号或标题筛选需求' : 'Filter requirements by ID or title'}
+            emptyLabel={props.zh ? '无匹配需求' : 'No matching requirements'}
+          />
+        </div>
+      ) : null}
       {props.estimateDisabled ? <small>{props.zh ? '已开始的任务保留最初预计工时；历史 Bug 不登记任务工时。' : 'Started tasks keep their original estimate; task hours do not apply to bugs.'}</small> : null}
       {error ? (
         <div role="alert" className="zentao-sync-error">
@@ -576,6 +625,7 @@ export function ZentaoPushModal(props: ZentaoPushModalProps) {
           instanceId: initialLink.instanceId,
           projectId: detail.projectId ?? initialLink.projectId ?? '',
           executionId: detail.executionId ?? initialLink.executionId ?? '',
+          storyId: '',
           estStarted: detail.estStarted?.slice(0, 10) ?? todayDate(),
           deadline: detail.deadline?.slice(0, 10) ?? todayDate(),
           estimate: detail.estimate === undefined ? '' : String(detail.estimate),
@@ -606,6 +656,7 @@ export function ZentaoPushModal(props: ZentaoPushModalProps) {
         projectId: destination.projectId,
         executionId: destination.executionId || undefined,
         productId: linked?.productId,
+        storyId: linked ? undefined : destination.storyId || undefined,
         estStarted: destination.estStarted,
         deadline: destination.deadline,
         estimate: linked && (linked.kind !== 'task' || remoteStatus !== 'wait') ? undefined : destination.estimate === '' ? undefined : Number(destination.estimate),
@@ -733,7 +784,7 @@ function SelectField(props: {
   searchPlaceholder?: string;
   emptyLabel?: string;
 }) {
-  const options = [{ value: '', label: '—' }, ...props.options];
+  const options = props.options.some((option) => option.value === '') ? props.options : [{ value: '', label: '—' }, ...props.options];
   if (props.controls) {
     return (
       <div className="zentao-sync-field">
@@ -753,8 +804,6 @@ function SelectField(props: {
     );
   }
   if (props.searchable) {
-    /** 调用方已带空值占位时不再叠加第二个空选项；触发器仍沿用原来的「—」外观。 */
-    const searchableOptions = props.options.some((option) => option.value === '') ? props.options : options;
     return (
       <div className="zentao-sync-field">
         <span>{props.label}</span>
@@ -762,7 +811,7 @@ function SelectField(props: {
           ariaLabel={props.label}
           value={props.value}
           triggerLabel={props.value === '' ? '—' : undefined}
-          options={searchableOptions}
+          options={options}
           onChange={props.onChange}
           disabled={props.disabled}
           size="regular"
@@ -778,8 +827,7 @@ function SelectField(props: {
     <label className="zentao-sync-field">
       <span>{props.label}</span>
       <select value={props.value} disabled={props.disabled} onChange={(event) => props.onChange(event.currentTarget.value)}>
-        <option value="">—</option>
-        {props.options.map((option) => (
+        {options.map((option) => (
           <option value={option.value} key={option.value}>
             {option.label}
           </option>
